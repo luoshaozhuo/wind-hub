@@ -12,6 +12,7 @@ defineProps<{
   free?: string[]
   presets?: boolean
 }>()
+const emit = defineEmits<{ fieldChange: [name: string, value: string | null | undefined] }>()
 const choices: Record<string, string[]> = {
   target_type: ['kafka', 'redis', 'gateway', 'modbus_tcp'],
   protocol: ['ads', 'iec104', 'modbus'],
@@ -86,6 +87,7 @@ const longFields = new Set([
         filterable
         clearable
         :disabled="(editing && c.key > 0) || locked?.includes(c.name)"
+        @change="(value: string | null | undefined) => emit('fieldChange', c.name, value)"
       />
       <el-input
         v-else

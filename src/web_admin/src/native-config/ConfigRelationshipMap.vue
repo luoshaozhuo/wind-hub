@@ -37,7 +37,10 @@ const drawerOpen = ref(false)
 const contentReady = useDrawerContent(drawerOpen, selected)
 const error = ref('')
 const counts = ref<Record<string, number>>({})
-const loaded = ref('')
+const loaded = ref<{ hash: string; farm: string }>()
+const scopeReady = computed(
+  () => loaded.value?.hash === nativeDraft.value?.hash && loaded.value?.farm === props.farm,
+)
 const activeEntity = computed(() => entities.find((item) => item.id === selected.value))
 const byId = Object.fromEntries(entities.map((item) => [item.id, item]))
 const fallback: Record<string, DraftTable[]> = {
@@ -89,7 +92,7 @@ watch(
 )
 const totals = computed(() => {
   const old = oldRows.value
-  if (!old) return counts.value
+  if (!old) return scopeReady.value ? counts.value : {}
   return {
     ...compatible.value?.counts,
     pt_point: old.points.length,
@@ -142,9 +145,7 @@ const drawEdges = computed<Edge[]>(() =>
     }
   }),
 )
-const inLoad = computed(
-  () => props.native && loaded.value !== nativeDraft.value?.hash && !error.value,
-)
+const inLoad = computed(() => props.native && !scopeReady.value && !error.value)
 const configured = computed(
   () => Object.values(statuses.value).filter((s) => s.state === 'ready').length,
 )
@@ -200,7 +201,7 @@ watch(
       )
       if (active) {
         counts.value = result
-        loaded.value = file.hash
+        loaded.value = { hash: file.hash, farm }
       }
     } catch (e) {
       if (active) error.value = e instanceof Error ? e.message : String(e)
@@ -233,6 +234,7 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
 }
 const statusText = (id: string) => {
   const status = statuses.value[id]
+  if (inLoad.value) return '读取中'
   if (status?.count) return byId[id]?.builtin ? '系统内置' : '已配置'
   if (!props.native && ['standards', 'units', 'sets', 'brokers', 'outputs'].includes(id)) {
     const views = compatible.value?.byEntity[id]
@@ -326,7 +328,11 @@ const statusText = (id: string) => {
   >
     <template v-if="drawerOpen && activeEntity">
       <p class="entity-summary">{{ activeEntity.detail }}</p>
-      <div v-if="native && currentStatus?.missing.length" class="dependency-callout" role="status">
+      <div
+        v-if="native && scopeReady && currentStatus?.missing.length"
+        class="dependency-callout"
+        role="status"
+      >
         <strong>请先配置</strong>
         <el-button
           v-for="id in currentStatus.missing"
@@ -356,7 +362,7 @@ const statusText = (id: string) => {
         :key="activeEntity.id"
         :tables="activeEntity.tables"
         guided
-        :blocked="!!currentStatus?.missing.length"
+        :blocked="!scopeReady || !!currentStatus?.missing.length"
       />
       <ConfigDraftEditor
         v-else-if="fallback[selected]"

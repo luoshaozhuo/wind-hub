@@ -19,7 +19,8 @@ import {
   getOptions,
   getMembership,
   pointAttached,
-  getModelProtocol,
+  getDeviceModelChoices,
+  getDeliveryCollectorPairs,
   type PointIdentity,
   getTable,
   related,
@@ -71,6 +72,65 @@ const memberChoices = computed(() =>
     (option) => editingTable.value !== 'pt_table' || option.protocol === form.value.protocol,
   ),
 )
+const deviceModels = ref<Awaited<ReturnType<typeof getDeviceModelChoices>>>([])
+const deliveryPairs = ref<Awaited<ReturnType<typeof getDeliveryCollectorPairs>>>([])
+const groupManuallySet = ref(false)
+const collectorGroups = computed(() =>
+  deliveryPairs.value.filter((p) => p.collector === form.value.collector_id).map((p) => p.group),
+)
+const fieldOptions = computed(() => {
+  const fields = { ...options.value }
+  if (editingTable.value === 'inst_device') {
+    fields['dev_model.id'] = deviceModels.value
+      .filter((m) => !current.value || m.protocol === current.value.protocol)
+      .map((m) => m.id)
+  }
+  if (editingTable.value === 'task_delivery') {
+    fields['serv_collector.id'] = [...new Set(deliveryPairs.value.map((p) => p.collector))]
+    fields['dev_group.group'] = collectorGroups.value
+  }
+  return fields
+})
+const relationshipIssue = computed(() => {
+  if (loadingForm.value) return ''
+  if (editingTable.value === 'inst_device' && form.value.model_id) {
+    const model = deviceModels.value.find((m) => m.id === form.value.model_id)
+    if (!model || model.protocol !== form.value.protocol) return '请选择与设备协议匹配的型号。'
+  }
+  if (editingTable.value === 'task_delivery') {
+    if (!deliveryPairs.value.length) return '请先在当前风场配置对应设备分组的采集任务。'
+    if (
+      !form.value.collector_id ||
+      !form.value.device_group ||
+      !collectorGroups.value.includes(form.value.device_group)
+    ) {
+      return '请选择已有采集任务的采集服务和设备分组。'
+    }
+  }
+  return ''
+})
+function onFieldChange(name: string, value: string | null | undefined) {
+  if (editingTable.value === 'inst_device' && !current.value) {
+    if (name === 'group') groupManuallySet.value = true
+    if (name === 'model_id') {
+      const model = deviceModels.value.find((item) => item.id === value)
+      form.value.protocol = model?.protocol ?? ''
+      if (!groupManuallySet.value) {
+        const suggestion = model ? modelGroupName(model.id) : ''
+        form.value.group = fieldsContainGroup(suggestion) ? suggestion : ''
+      }
+    }
+  }
+  if (
+    editingTable.value === 'task_delivery' &&
+    name === 'collector_id' &&
+    !deliveryPairs.value.some((p) => p.collector === value && p.group === form.value.device_group)
+  )
+    form.value.device_group = ''
+}
+function fieldsContainGroup(group: string) {
+  return !!group && !!options.value['dev_group.group']?.includes(group)
+}
 const scope = ref(false),
   conflict = ref('')
 const needsFarm = computed(() => scope.value && !nativeFarm.value)
@@ -202,6 +262,9 @@ function start(row?: Row) {
   baseUnit.value = { scale_to_base: '1', offset_to_base: '0' }
   children.value = undefined
   options.value = {}
+  deviceModels.value = []
+  deliveryPairs.value = []
+  groupManuallySet.value = false
   conflict.value = ''
   editingCols.value = cols.value
   editingTable.value = table.value
@@ -229,13 +292,16 @@ watch(
       const refs = [...columns, ...(child?.columns ?? [])].flatMap((c) =>
         c.reference ? [c.reference] : [],
       )
-      const next = await getOptions(
-        draft,
-        refs,
-        editFarm.value,
-        form.value['protocol'] ?? undefined,
-      )
-      if (active) options.value = next
+      const [next, models, pairs] = await Promise.all([
+        getOptions(draft, refs, editFarm.value, form.value['protocol'] ?? undefined),
+        t === 'inst_device' ? getDeviceModelChoices(draft) : [],
+        t === 'task_delivery' ? getDeliveryCollectorPairs(draft, editFarm.value) : [],
+      ])
+      if (active) {
+        options.value = next
+        deviceModels.value = models
+        deliveryPairs.value = pairs
+      }
     } catch (e) {
       if (active) conflict.value = e instanceof Error ? e.message : String(e)
     } finally {
@@ -267,35 +333,6 @@ watch([opened, editingTable, editingVersion], async ([open, t, draft], _, onClea
   }
 })
 watch(
-  () => form.value.model_id,
-  async (model, _, onCleanup) => {
-    const draft = editingVersion.value
-    if (
-      !props.guided ||
-      !opened.value ||
-      current.value ||
-      editingTable.value !== 'inst_device' ||
-      !draft ||
-      !model
-    )
-      return
-    let active = true
-    onCleanup(() => {
-      active = false
-    })
-    try {
-      const protocol = await getModelProtocol(draft, model)
-      const groups = await getOptions(draft, [['dev_group', 'group']], editFarm.value)
-      if (!active) return
-      if (protocol) form.value.protocol = protocol
-      const preferred = modelGroupName(model)
-      if (groups['dev_group.group']?.includes(preferred)) form.value.group = preferred
-    } catch (e) {
-      if (active) conflict.value = e instanceof Error ? e.message : String(e)
-    }
-  },
-)
-watch(
   () => form.value.protocol,
   (protocol, previous) => {
     if (!opened.value || current.value || !previous || !protocol || !props.guided) return
@@ -315,6 +352,7 @@ async function save() {
     busy.value ||
     loadingForm.value ||
     loadingMembers.value ||
+    relationshipIssue.value ||
     editFarm.value !== nativeFarm.value
   )
     return
@@ -446,6 +484,7 @@ async function remove(row: Row) {
     >
       <el-alert v-if="conflict" :title="conflict" type="error" show-icon :closable="false" />
       <el-form v-loading="loadingForm" label-position="top">
+        <p v-if="relationshipIssue" class="app-caption" role="status">{{ relationshipIssue }}</p>
         <p v-if="guided && editingTable === 'dev_model' && !current" class="app-caption">
           保存时会在当前风场建立或复用「{{
             form.id ? modelGroupName(form.id) : '机型 · 型号编号'
@@ -463,11 +502,14 @@ async function remove(row: Row) {
           :columns="editingCols"
           :presets="guided"
           :values="form"
-          :options="options"
+          :options="fieldOptions"
+          @field-change="onFieldChange"
           :editing="!!current"
           :free="newQuantity ? ['base_unit'] : []"
           :locked="[
             'farm_id',
+            ...(editingTable === 'inst_device' ? ['protocol'] : []),
+            ...(editingTable === 'task_delivery' && !form.collector_id ? ['device_group'] : []),
             ...(guided && editingTable === 'inst_broker' ? ['type'] : []),
             ...(guided && editingTable === 'pt_point' && current
               ? editingCols.map((c) => c.name)
@@ -514,7 +556,7 @@ async function remove(row: Row) {
         <el-button @click="opened = false">取消</el-button>
         <el-button
           :loading="busy"
-          :disabled="loadingForm || loadingMembers"
+          :disabled="loadingForm || loadingMembers || !!relationshipIssue"
           type="primary"
           @click="save"
           >保存</el-button

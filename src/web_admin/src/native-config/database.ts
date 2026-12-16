@@ -97,6 +97,33 @@ function basicIntegrity(db: Database) {
   if (!same(query(db, 'SELECT id FROM serv_configuration ORDER BY id'), [['configuration']]))
     throw Error('配置库必须包含唯一的 configuration 自身记录。')
 }
+const modelProtocolRule = '设备协议与型号点表不一致'
+const deliveryCollectorRule = '分发任务缺少对应设备分组的采集任务'
+const relationshipRules = [
+  {
+    message: modelProtocolRule,
+    recordTable: 'inst_device',
+    watched: ['inst_device', 'dev_model', 'pt_table'],
+  },
+  {
+    message: deliveryCollectorRule,
+    recordTable: 'task_delivery',
+    watched: ['task_delivery', 'task_collector'],
+  },
+] as const
+const relationshipSql = new Map(
+  resourceContracts.map(([message, sql]) => [message, sql!.replace(/ LIMIT 1$/i, '')]),
+)
+function watchedRelationships(db: Database, table: Table) {
+  return relationshipRules
+    .filter((r) => (r.watched as readonly string[]).includes(table))
+    .map((rule) => {
+      const sql = relationshipSql.get(rule.message)
+      if (!sql) throw Error('缺少配置校验规则。')
+      const read = () => query(db, sql).map(([id]) => String(id))
+      return { ...rule, read, before: new Set(read()) }
+    })
+}
 function validateResourceContracts(db: Database) {
   for (const [message, sql] of resourceContracts) {
     const bad = query(db, sql!)[0]?.[0]
@@ -257,7 +284,8 @@ export function tableColumns(db: Database, table: Table): Column[] {
       defaultSql: def === null ? null : String(def),
       key: Number(key),
       reference:
-        table === 'inst_device' && name === 'group'
+        (table === 'inst_device' && name === 'group') ||
+        ((table === 'task_collector' || table === 'task_delivery') && name === 'device_group')
           ? ['dev_group', 'group']
           : table === 'pt_point' && name === 'raw_dtype'
             ? ['meta_protocol_datatype', 'raw_dtype']
@@ -481,6 +509,25 @@ export async function related(file: Snapshot, table: Table, input: Input, carrie
     }
   })
 }
+export async function getDeviceModelChoices(file: Snapshot) {
+  return withDb(file, (db) =>
+    query(
+      db,
+      'SELECT m.id, t.protocol FROM dev_model m JOIN pt_table t ON t.name=m.point_table_name ORDER BY m.id',
+    ).map(([id, protocol]) => ({ id: String(id), protocol: String(protocol) })),
+  )
+}
+export async function getDeliveryCollectorPairs(file: Snapshot, farm: string) {
+  return withDb(file, (db) =>
+    query(
+      db,
+      'SELECT DISTINCT t.collector_id, t.device_group FROM task_collector t ' +
+        'JOIN serv_collector c ON c.id=t.collector_id WHERE c.farm_id=? ' +
+        'ORDER BY t.collector_id, t.device_group',
+      [farm],
+    ).map(([collector, group]) => ({ collector: String(collector), group: String(group) })),
+  )
+}
 export async function getOptions(
   file: Snapshot,
   refs: [string, string][],
@@ -545,6 +592,7 @@ export async function editConfig(file: Snapshot, edit: Edit) {
       keys = childIdentity(table, current ?? input)
     const before = Number(query(db, 'SELECT total_changes()')[0]?.[0])
     try {
+      const relationships = watchedRelationships(db, table)
       if (edit.remove && current) {
         if (child) {
           const match = keyWhere(tableColumns(db, child), keys)
@@ -590,6 +638,12 @@ export async function editConfig(file: Snapshot, edit: Edit) {
       if (Number(query(db, 'SELECT total_changes()')[0]?.[0]) === before) {
         db.run('ROLLBACK')
         return file
+      }
+      for (const rule of relationships) {
+        const target =
+          edit.remove || rule.recordTable !== table ? undefined : (input.id ?? current?.id)
+        const invalid = rule.read().find((id) => id === target || !rule.before.has(id))
+        if (invalid !== undefined) throw Error(rule.message + '：' + invalid)
       }
       basicIntegrity(db)
       if (file.version === '1.0.0')

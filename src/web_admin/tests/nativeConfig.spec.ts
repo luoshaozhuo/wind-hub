@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resolve } from 'node:path'
 import { writeFileSync } from 'node:fs'
+import initSqlJs from 'sql.js'
 import {
   editConfig,
   getTable,
   getOptions,
+  getDeviceModelChoices,
+  getDeliveryCollectorPairs,
   newConfig,
   openConfig,
   validateForExport,
@@ -99,6 +102,72 @@ describe('authorable native SQLite', () => {
       )
       expect((await getTable(file, 'inst_device', 'qa_farm', '', 1)).total).toBe(0)
       await write('inst_device', device, { child: { slave_id: '1' } })
+      await write('pt_table', { name: 'qa_ads_table', protocol: 'ads' })
+      await write('pt_table', { name: 'qa_iec_table', protocol: 'iec104' })
+      await write(
+        'dev_model',
+        {
+          id: 'qa_ads_model',
+          name: 'QA ADS Model',
+          device_type: 'turbine',
+          point_table_name: 'qa_ads_table',
+        },
+        { modelFarm: 'qa_farm' },
+      )
+      await write('dev_model', {
+        id: 'qa_iec_model',
+        name: 'QA IEC Model',
+        device_type: 'turbine',
+        point_table_name: 'qa_iec_table',
+      })
+      expect(await getDeviceModelChoices(file)).toContainEqual({
+        id: 'qa_ads_model',
+        protocol: 'ads',
+      })
+      const validDeviceFile = file
+      await expect(
+        editConfig(file, {
+          table: 'inst_device',
+          input: { ...device, model_id: 'qa_ads_model' },
+          current: device,
+          child: { slave_id: '1' },
+        }),
+      ).rejects.toThrow('设备协议与型号点表不一致：qa_device')
+      await expect(
+        editConfig(file, {
+          table: 'dev_model',
+          input: {
+            id: 'qa_model',
+            name: 'QA Model',
+            device_type: 'turbine',
+            point_table_name: 'qa_ads_table',
+          },
+          current: { id: 'qa_model' },
+        }),
+      ).rejects.toThrow(/model referenced by device|设备协议与型号点表不一致/)
+      expect(file).toBe(validDeviceFile)
+
+      // An older draft may already contain the known mismatch. Opening it and repairing
+      // the exact record remains possible, as does editing an unrelated resource.
+      const sql = await initSqlJs({
+        locateFile: () => resolve('node_modules/sql.js/dist/sql-wasm.wasm'),
+      })
+      const legacyDb = new sql.Database(file.bytes)
+      legacyDb.run("UPDATE inst_device SET model_id='qa_ads_model' WHERE id='qa_device'")
+      const legacy = await openConfig(legacyDb.export())
+      legacyDb.close()
+      const unrelated = await editConfig(legacy, {
+        table: 'dev_group',
+        input: { group: 'unrelated', farm_id: 'qa_farm' },
+      })
+      const repaired = await editConfig(unrelated, {
+        table: 'inst_device',
+        input: device,
+        current: { ...device, model_id: 'qa_ads_model' },
+        child: { slave_id: '1' },
+      })
+      await validateForExport(repaired)
+
       await write('inst_broker', {
         id: 'qa_broker',
         name: 'QA Broker',
@@ -128,14 +197,14 @@ describe('authorable native SQLite', () => {
         delivery_mode: 'realtime',
         metrics_windows_s: '[60,300,3600]',
       })
-      await write('task_collector', {
+      const collect = {
         id: 'qa_collect',
         collector_id: 'qa_collector',
         device_group: 'qa_devices',
         point_group: 'qa_points',
         interval_ms: '1000',
         enabled: '1',
-      })
+      }
       await write('serv_sink', {
         ...defaults.serv_sink,
         ...common,
@@ -144,7 +213,7 @@ describe('authorable native SQLite', () => {
         hostname: 'sink',
         port: '50053',
       })
-      await write('task_delivery', {
+      const delivery = {
         id: 'qa_delivery',
         sink_service_id: 'qa_sink',
         collector_id: 'qa_collector',
@@ -156,7 +225,30 @@ describe('authorable native SQLite', () => {
         policy: 'periodic',
         period_ms: '1000',
         enabled: '1',
-      })
+      }
+      expect(await getDeliveryCollectorPairs(file, 'qa_farm')).toEqual([])
+      const beforeDelivery = file.hash
+      await expect(editConfig(file, { table: 'task_delivery', input: delivery })).rejects.toThrow(
+        '分发任务缺少对应设备分组的采集任务：qa_delivery',
+      )
+      expect(file.hash).toBe(beforeDelivery)
+      expect((await getTable(file, 'task_delivery', 'qa_farm', '', 1)).data).toHaveLength(0)
+      await write('task_collector', collect)
+      await write('pt_group', { group: 'qa_delivery_points' })
+      await write('task_delivery', { ...delivery, point_group: 'qa_delivery_points' })
+      expect(await getDeliveryCollectorPairs(file, 'qa_farm')).toEqual([
+        { collector: 'qa_collector', group: 'qa_devices' },
+      ])
+      expect(await getDeliveryCollectorPairs(file, 'other_farm')).toEqual([])
+      await expect(
+        editConfig(file, {
+          table: 'task_collector',
+          input: collect,
+          current: collect,
+          remove: true,
+        }),
+      ).rejects.toThrow('分发任务缺少对应设备分组的采集任务：qa_delivery')
+      expect((await getTable(file, 'task_collector', 'qa_farm', '', 1)).total).toBe(1)
       await write('serv_gateway', {
         ...defaults.serv_gateway,
         ...common,
