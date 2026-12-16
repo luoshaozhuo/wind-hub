@@ -178,7 +178,7 @@ describe('configuration relationship map', () => {
     expect(status('tables')).toMatchObject({ state: 'blocked', count: 1 })
     expect(status('models')).toMatchObject({ state: 'blocked', missing: ['tables'] })
     expect(status('devices')).toMatchObject({ state: 'blocked', missing: ['models'] })
-    expect(status('outputs')).toMatchObject({ state: 'empty', missing: [] })
+    expect(status('servers')).toMatchObject({ state: 'empty', missing: [] })
     totals.pt_set = 1
     expect(status('points').state).toBe('blocked')
     totals.pt_group = 1
@@ -192,11 +192,9 @@ describe('configuration relationship map', () => {
     expect(status('pointGroups').state).toBe('ready')
   })
 
-  it('keeps deployment resources independent and makes groups upstream of points', () => {
-    expect(entities).toHaveLength(14)
-    expect(entities.find((node) => node.id === 'brokers')).toMatchObject({
-      tables: ['inst_broker'],
-    })
+  it('shows only servers as an independent deployment resource and makes groups upstream of points', () => {
+    expect(entities).toHaveLength(12)
+    expect(entities.some((node) => ['brokers', 'outputs'].includes(node.id))).toBe(false)
     const servers = entities.find((node) => node.id === 'servers')!
     expect(servers.tables).toEqual([])
     expect(entityStatus(servers, { deploymentServers: 2 })).toEqual({
@@ -204,7 +202,6 @@ describe('configuration relationship map', () => {
       state: 'ready',
       missing: [],
     })
-    expect(entities.find((node) => node.id === 'outputs')).toMatchObject({ tables: ['inst_sink'] })
     expect(links).toContainEqual({ from: 'pointGroups', to: 'points' })
     expect(links).toContainEqual({ from: 'quantities', to: 'units' })
     expect(links).not.toContainEqual({ from: 'units', to: 'quantities' })
@@ -212,7 +209,7 @@ describe('configuration relationship map', () => {
     const connected = new Set(links.flatMap(({ from, to }) => [from, to]))
     expect([...connected].sort()).toEqual(
       entities
-        .filter((node) => !['outputs', 'brokers', 'servers'].includes(node.id))
+        .filter((node) => node.id !== 'servers')
         .map((node) => node.id)
         .sort(),
     )
