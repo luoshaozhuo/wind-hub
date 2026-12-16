@@ -71,6 +71,7 @@ def _bare_runtime(*, backlog: int | None, progress_age: float = 0.0) -> Any:
     runtime = object.__new__(CurrentReliableDeliveryRuntime)
     runtime._backlog = backlog
     runtime._reliable = {"replay_starvation_alarm_seconds": 30}
+    runtime._capacity_alarm = ""
     runtime._starvation_alarm = ""
     runtime._last_backlog_progress = 0.0
     runtime._definition = SimpleNamespace(delivery_id="delivery-rel")
@@ -154,3 +155,12 @@ def test_diagnose_is_read_only_and_labels_unproven_target_not_run() -> None:
     assert details["source_jetstream.delivery-rel"]["status"] == "PASS"
     assert details["target.delivery-rel"]["status"] == "NOT_RUN"
     assert "actual business I/O" in details["target.delivery-rel"]["detail"]
+
+
+def test_history_retention_risk_is_visible_in_worker_status() -> None:
+    runtime = _bare_runtime(backlog=50)
+    runtime.last_error = ""
+    runtime._task = SimpleNamespace(done=lambda: False)
+    runtime._capacity_alarm = "SOURCE_RETENTION_RISK: first=100 ack_floor=30"
+    status = _bare_worker(runtime).status()["deliveries"]["delivery-rel"]
+    assert status == {"state": "DEGRADED", "error": runtime._capacity_alarm}

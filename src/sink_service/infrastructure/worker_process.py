@@ -204,7 +204,11 @@ class SinkDataWorker:
         source_task = runtime._task
         if source_task is None or source_task.done():
             return "FAILED"
-        return "DEGRADED" if runtime.last_error or runtime._starvation_alarm else "RUNNING"
+        return (
+            "DEGRADED"
+            if runtime.last_error or runtime._starvation_alarm or runtime._capacity_alarm
+            else "RUNNING"
+        )
 
     def status(self) -> dict[str, Any]:
         items = {
@@ -216,6 +220,7 @@ class SinkDataWorker:
                     else (
                         self._reliable[task.delivery_id].last_error
                         or self._reliable[task.delivery_id]._starvation_alarm
+                        or self._reliable[task.delivery_id]._capacity_alarm
                     )
                 )
                 if task.enabled

@@ -160,3 +160,20 @@ CLI 只管理业务 windhub-business Compose project；Configuration 独立。
 删除业务：docker compose -p windhub-business down；不得默认 down -v。
 Configuration、基础设施、第三方镜像、工业网络和持久卷需独立授权处理。
 任何实际就绪证明以真实 NATS/Kafka/TDengine/DCEMS 联测证据为准。
+
+
+Reliable 历史链升级（2026-12-16）
+仅在已授权的停机窗口备份配置和流状态。旧配置在离线副本上先执行
+PRAGMA table_info(serv_sink)，仅为缺失列执行对应语句，核对完整性和外键后按原发布流程激活。
+ALTER TABLE serv_sink ADD COLUMN "pull_max_messages" INTEGER NOT NULL DEFAULT 1024 CHECK(pull_max_messages BETWEEN 1 AND 4096);
+ALTER TABLE serv_sink ADD COLUMN "pull_max_bytes" INTEGER NOT NULL DEFAULT 16777216 CHECK(pull_max_bytes BETWEEN 1024 AND 67108864);
+ALTER TABLE serv_sink ADD COLUMN "pull_max_wait_ms" INTEGER NOT NULL DEFAULT 100 CHECK(pull_max_wait_ms BETWEEN 1 AND 1000);
+pull_max_bytes 至少为 max_batch_bytes 加 1024 字节，pull_max_wait_ms 不超过
+ack_wait_seconds 的一半。历史限速按每秒源消息计。原 50 条/s 对高负载可能无法追平，
+标准种子改为 900 条/s，power_history_sim 继承服务重试区间 1～10 s。
+存量站点按峰值和恢复余量核定，检查 task_delivery 的 retry_base_ms、retry_max_ms 覆盖值。
+WH_HISTORY 在原流上修改为 File、Limits、DiscardOld，保留正数 MaxAge/MaxBytes。
+按峰值字节率和容许中断时间规划容量，超过任一上限可淘汰未交付历史。WH_DLQ 仍为
+DiscardNew，容量及保留期须与活动配置一致。切勿删除流或 Durable。启动前确认具备
+Consumer 更新权限，核对原过滤条件及游标。Sink 仅原位调整 MaxAckPending。
+核查 SOURCE_RETENTION_RISK 时按过滤范围和数据身份对账，序号差不能直接计作丢数。

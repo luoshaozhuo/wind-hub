@@ -67,17 +67,6 @@ class DeliveryPoint:
         )
 
 
-def select_delivery_points(
-    batch: SampleBatch, point_ids: frozenset[str] | None = None
-) -> tuple[DeliveryPoint, ...]:
-    """Project a filtered source batch once for non-Kafka targets."""
-    return tuple(
-        DeliveryPoint.from_batch(batch, item)
-        for item in batch.samples
-        if point_ids is None or item.point_id in point_ids
-    )
-
-
 class DeliveryValue(NamedTuple):
     """已选择层级的单点值，保留独立的业务身份。"""
 

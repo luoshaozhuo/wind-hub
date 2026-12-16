@@ -13,7 +13,10 @@ import pytest
 from nats.js.api import DiscardPolicy, StorageType, StreamConfig
 
 from sink_service.application.delivery_definition import DeliveryDefinition
-from sink_service.infrastructure.adapters.inbound.reliable_message import JetStreamMessage
+from sink_service.infrastructure.adapters.inbound.reliable_message import (
+    BoundedPull,
+    JetStreamMessage,
+)
 from sink_service.infrastructure.reliable_runtime import CurrentReliableDeliveryRuntime
 from tests.fixtures.services import r5_stack
 
@@ -54,7 +57,7 @@ async def _exercise_dead_letter(
                     name=stream,
                     subjects=[stream],
                     storage=StorageType.FILE,
-                    discard=DiscardPolicy.NEW,
+                    discard=DiscardPolicy.NEW if stream == dlq else DiscardPolicy.OLD,
                     max_bytes=4 * 1024 * 1024,
                     max_age=300,
                 )
@@ -176,7 +179,9 @@ async def _restart_delivery(nats_service: str, *, lose_confirmation: bool) -> No
             runtime_type = StopDuringRedelivery if attempt == 1 else CurrentReliableDeliveryRuntime
             engine = object.__new__(runtime_type)
             engine._client = client
-            engine._subscription = sub
+            engine._subscription = BoundedPull(
+                client, source, "delivery", messages=16, size=200000, wait_ms=100
+            )
             engine._definition = DeliveryDefinition("delivery", "sink", "reliable", "START")
             engine._config_hash = "b" * 64
             engine._nats = {
@@ -189,6 +194,7 @@ async def _restart_delivery(nats_service: str, *, lose_confirmation: bool) -> No
                 "retry_base_ms": 500,
                 "retry_max_ms": 500,
                 "ack_wait_seconds": 10,
+                "replay_max_rate_per_second": 900,
                 "replay_starvation_alarm_seconds": 60,
             }
             engine._stop = asyncio.Event()
@@ -199,6 +205,8 @@ async def _restart_delivery(nats_service: str, *, lose_confirmation: bool) -> No
             engine.reliable_source_fetch_operations_total = 0
             engine.received_batches_total = engine.rejected_batches_total = 0
             engine.dlq_invalid_batches_total = engine.acknowledged_batches_total = 0
+            engine.reliable_source_ack_seconds_total = 0.0
+            engine.reliable_source_ack_operations_total = 0
             engine.retry_total = 0
             worker = asyncio.create_task(engine._run())
             try:
