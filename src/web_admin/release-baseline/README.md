@@ -12,4 +12,4 @@ Release-owned, read-only SQLite baseline. Schema 2.1.0, pinned to the release qu
         --source-revision "$(git -C /path/to/release-checkout rev-parse HEAD)" \
         --manifest original_db.manifest.json
 
-Check the manifest's input and output SHA-256 and review the contents on each release. The builder refuses unknown schema versions rather than guessing which data is safe to seed. Packaging can copy the same verified binary to both Web Server and Web Admin.
+Check the manifest's input and output SHA-256 and review the contents on each release. The builder refuses unknown schema versions rather than guessing which data is safe to seed. Web Admin bundles this exact binary and verifies its size and digest before using a copy for a new 2.1.0 DB. Import, reopen and adding a farm to an existing DB do not load the baseline or replace existing records. Web Server packaging can consume this same file and manifest.

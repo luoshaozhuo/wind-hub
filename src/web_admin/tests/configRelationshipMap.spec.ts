@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resolve } from 'node:path'
 import { entities, entityStatus, modelGroupName } from '../src/native-config/configMap'
 import {
@@ -11,6 +11,13 @@ import {
   openConfig,
   type Edit,
 } from '../src/native-config/database'
+
+import { serveReleaseFixture } from './releaseFixture'
+
+beforeEach(() => {
+  serveReleaseFixture()
+})
+afterEach(() => vi.unstubAllGlobals())
 
 vi.mock('sql.js/dist/sql-wasm.wasm?url', () => ({
   default: resolve(process.cwd(), 'node_modules/sql.js/dist/sql-wasm.wasm'),

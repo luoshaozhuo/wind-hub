@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resolve } from 'node:path'
 import { writeFileSync } from 'node:fs'
 import {
@@ -13,6 +13,14 @@ import {
 } from '../src/native-config/database'
 import defaults from '../src/native-config/defaults.json'
 
+import { serveReleaseFixture } from './releaseFixture'
+import { releasePreset } from '../src/native-config/releaseOriginal'
+
+beforeEach(() => {
+  serveReleaseFixture()
+})
+afterEach(() => vi.unstubAllGlobals())
+
 vi.mock('sql.js/dist/sql-wasm.wasm?url', () => ({
   default: resolve(process.cwd(), 'node_modules/sql.js/dist/sql-wasm.wasm'),
 }))
@@ -23,7 +31,9 @@ describe('authorable native SQLite', () => {
     async (version: Version) => {
       let file = await newConfig(version)
       expect(file.farms).toHaveLength(0)
-      expect((await getTable(file, 'pt_business_point', '', '', 1)).total).toBe(0)
+      expect((await getTable(file, 'pt_business_point', '', '', 1)).total).toBe(
+        version === '2.1.0' ? releasePreset.seed_rows.pt_business_point : 0,
+      )
       expect((await getTable(file, 'meta_unit', '', '', 1)).total).toBeGreaterThan(10)
       const write = async (
         table: Edit['table'],

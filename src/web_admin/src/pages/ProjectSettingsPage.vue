@@ -57,6 +57,7 @@ import {
   seedDraft,
   type FarmDraft,
 } from '../mocks/configDraft'
+import { releasePreset } from '../native-config/releaseOriginal'
 import { useConfigStore } from '../stores/config'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 
@@ -679,9 +680,15 @@ const canNotify = computed(
       </el-form-item>
       <el-form-item v-if="newFarm.basis === 'blank'" label="配置库版本">
         <el-select v-model="newFarm.version" aria-label="配置库版本">
-          <el-option label="2.1.0 · 发布版 Config Service" value="2.1.0" />
-          <el-option label="1.0.0 · Web Admin 分支" value="1.0.0" />
+          <el-option label="2.1.0 · 发布基线" value="2.1.0" />
+          <el-option label="1.0.0 · 兼容模板" value="1.0.0" />
         </el-select>
+        <p v-if="newFarm.version === '2.1.0'" class="app-caption">
+          内置 {{ releasePreset.seed_rows.pt_business_point }} 个业务点、{{
+            releasePreset.seed_rows.meta_quantity
+          }}
+          个物理量、{{ releasePreset.seed_rows.meta_unit }} 个单位，不继承旧库现场配置。
+        </p>
       </el-form-item>
     </el-form>
     <template #footer>
