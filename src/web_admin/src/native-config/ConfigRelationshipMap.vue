@@ -305,19 +305,21 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
 <template>
   <el-card shadow="never" class="config-map">
     <template #header>
-      <div class="map-head">
-        <div class="map-title">
+      <div class="admin-diagram-header">
+        <div class="admin-diagram-title">
           <el-icon><Connection /></el-icon>
           <h2 class="app-panel-title">配置关系图</h2>
         </div>
-        <div class="map-legend" aria-label="图例">
-          <span class="ready"><i class="dot" />已配置 {{ configured }}</span>
-          <span class="builtin"><i class="dot" />内置字典</span>
-          <span class="empty"><i class="dot" />未配置</span>
+        <div class="admin-diagram-legend" aria-label="图例">
+          <span class="ready"
+            ><i class="diagram-dot" aria-hidden="true" />已配置 {{ configured }}</span
+          >
+          <span class="builtin"><i class="diagram-dot" aria-hidden="true" />内置字典</span>
+          <span class="empty"><i class="diagram-dot" aria-hidden="true" />未配置</span>
           <span class="blocked"
             ><el-icon class="state-icon" aria-hidden="true"><Remove /></el-icon>缺少上游</span
           >
-          <span class="locked-legend"
+          <span
             ><el-icon aria-hidden="true"><Lock /></el-icon>不可点击</span
           >
         </div>
@@ -328,7 +330,11 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
     </template>
     <p v-if="exampleMode" class="example-banner" role="status">状态示例 · 不使用当前配置库</p>
     <el-alert v-if="error && !exampleMode" :title="error" type="error" :closable="false" />
-    <div v-loading="inLoad" class="map-viewport" aria-label="基本配置实体关系图">
+    <div
+      v-loading="inLoad"
+      class="map-viewport admin-diagram-canvas"
+      aria-label="基本配置实体关系图"
+    >
       <VueFlow
         id="configuration-relationship-map"
         :nodes="drawNodes"
@@ -364,7 +370,7 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
           <Handle id="out" type="source" :position="Position.Right" class="map-handle" />
           <button
             type="button"
-            class="map-node nodrag nopan"
+            class="map-node admin-diagram-node nodrag nopan"
             :class="badges[id] ?? 'loading'"
             :aria-label="byId[id]?.title + '，' + statusText(id)"
             :disabled="!!lockedNodes[id]"
@@ -472,33 +478,11 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
 </template>
 
 <style scoped>
-.map-head,
-.map-title,
-.map-legend,
-.map-legend > span,
 .node-heading,
 .node-status {
   display: flex;
   align-items: center;
 }
-.map-head {
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.map-title {
-  gap: 8px;
-}
-.map-title .el-icon {
-  color: var(--el-color-primary);
-}
-.map-legend {
-  gap: 14px;
-  flex-wrap: wrap;
-  color: var(--el-text-color-secondary);
-  font-size: 12px;
-}
-.map-legend > span,
 .node-status {
   gap: 6px;
 }
@@ -524,18 +508,13 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
 .loading {
   --graph-accent: var(--el-text-color-secondary);
 }
-.map-legend .dot,
-.map-legend .state-icon {
-  color: var(--graph-accent);
+.admin-diagram-legend > span {
+  --diagram-accent: var(--graph-accent, var(--el-text-color-secondary));
 }
 .map-viewport {
   position: relative;
   height: clamp(390px, 58vh, 640px);
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 8px;
   overflow: hidden;
-  background: radial-gradient(circle, var(--el-border-color) 0.75px, transparent 0.9px) 0 0 / 18px
-    18px var(--el-fill-color-extra-light);
 }
 .map-node {
   box-sizing: border-box;
@@ -549,30 +528,19 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
   gap: 4px;
   padding: 8px 11px;
   font: inherit;
-  background: var(--el-fill-color-light);
-  border: 1px solid var(--el-border-color);
-  border-left: 3px solid var(--el-border-color-darker);
-  border-radius: 8px;
   color: var(--el-text-color-secondary);
   cursor: pointer;
   pointer-events: auto;
 }
 .map-node:is(.ready, .empty, .blocked):not(:disabled) {
-  background: color-mix(in srgb, var(--graph-accent) 8%, var(--el-bg-color));
-  border-color: color-mix(in srgb, var(--graph-accent) 34%, var(--el-border-color));
-  border-left-color: var(--graph-accent);
+  border-left: 3px solid var(--graph-accent);
   color: var(--el-text-color-primary);
 }
 .map-node.builtin:not(:disabled) {
-  background: var(--el-bg-color);
-  border-left: 1px solid var(--el-border-color);
   color: var(--el-text-color-primary);
 }
 .map-node:disabled {
   --graph-accent: var(--el-text-color-secondary);
-  background: var(--el-fill-color-light);
-  border-color: var(--el-border-color);
-  border-left: 1px solid var(--el-border-color);
   color: var(--el-text-color-secondary);
   cursor: not-allowed;
 }
@@ -604,10 +572,6 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
 }
 .node-status .el-icon {
   font-size: 13px;
-}
-.locked-legend {
-  padding-left: 10px;
-  border-left: 1px solid var(--el-border-color);
 }
 .example-banner {
   margin: 0 0 10px;

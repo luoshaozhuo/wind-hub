@@ -12,6 +12,7 @@ import {
   type Node,
 } from '@xyflow/vue'
 import '@xyflow/vue/style.css'
+import { Connection } from '@element-plus/icons-vue'
 import { reachLabel, type Selection } from '../../domain/overview'
 import ServiceLinkCard from './ServiceLinkCard.vue'
 import type { LinkView } from '../../domain/linkViewCache'
@@ -119,8 +120,18 @@ function selectNode(id: string) {
 <template>
   <el-card shadow="never">
     <template #header>
-      <div class="link-card-header">
-        <h2 class="app-panel-title">服务链路</h2>
+      <div class="admin-diagram-header">
+        <div class="admin-diagram-title">
+          <el-icon><Connection /></el-icon>
+          <h2 class="app-panel-title">服务链路</h2>
+        </div>
+        <div v-if="nodes.length" class="admin-diagram-legend" aria-label="图例">
+          <span><i class="diagram-line" aria-hidden="true" />数据流</span>
+          <span><i class="diagram-line is-dashed" aria-hidden="true" />控制流</span>
+          <span class="link-healthy"><i class="diagram-dot" aria-hidden="true" />正常</span>
+          <span class="link-fault"><i class="diagram-dot" aria-hidden="true" />异常</span>
+          <span><i class="diagram-dot" aria-hidden="true" />未检测</span>
+        </div>
       </div>
       <p v-if="cached" class="app-caption" role="status">上次观测缓存，等待当前状态更新。</p>
     </template>
@@ -130,13 +141,7 @@ function selectNode(id: string) {
       :image-size="72"
     />
     <template v-else>
-      <div v-if="nodes.length" class="link-legend app-caption" aria-label="链路图例">
-        <span>实线：数据流</span><span>虚线：控制流</span>
-        <el-tag size="small" type="success" effect="plain">正常</el-tag>
-        <el-tag size="small" type="danger" effect="plain">异常</el-tag>
-        <el-tag size="small" type="info" effect="plain">未检测</el-tag>
-      </div>
-      <div v-if="nodes.length" class="link-scroll">
+      <div v-if="nodes.length" class="link-scroll admin-diagram-canvas">
         <div class="link-viewport" aria-label="业务服务链路图">
           <VueFlow
             id="service-link-canvas"
@@ -177,7 +182,7 @@ function selectNode(id: string) {
               />
             </template>
             <template #node-service="{ id }">
-              <div class="service-node">
+              <div class="service-node admin-diagram-node">
                 <template v-for="[name, position] in ports" :key="name">
                   <Handle
                     :id="'in-' + name"
@@ -229,28 +234,19 @@ function selectNode(id: string) {
   </el-card>
 </template>
 <style scoped>
-.link-card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+.link-healthy {
+  --diagram-accent: var(--el-color-success);
 }
-.link-legend {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--app-space-3);
-  padding-block-end: var(--app-space-2);
+.link-fault {
+  --diagram-accent: var(--el-color-danger);
 }
 .link-scroll {
   overflow: hidden;
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-panel-radius);
 }
 .link-viewport {
   min-width: 0;
   height: clamp(285px, calc(100dvh - 330px), 670px);
   overflow: hidden;
-  background: var(--el-bg-color);
 }
 .service-node {
   box-sizing: border-box;
@@ -260,9 +256,6 @@ function selectNode(id: string) {
   align-content: center;
   gap: var(--app-space-1);
   position: relative;
-  background: var(--el-bg-color);
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-panel-radius);
   padding: var(--app-space-2) var(--app-space-3);
 }
 .unlinked-services {

@@ -123,17 +123,18 @@ function lit(kind: TaskConfigTab) {
 <template>
   <el-card shadow="never" class="task-flow">
     <template #header>
-      <div class="flow-header">
-        <div class="flow-title">
+      <div class="admin-diagram-header">
+        <div class="admin-diagram-title">
           <el-icon><Connection /></el-icon>
           <h2 class="app-panel-title">任务数据流</h2>
         </div>
-        <div class="flow-legend" aria-label="图例">
-          <span><i />数据流</span><span><i class="control" />指令流</span>
+        <div class="admin-diagram-legend" aria-label="图例">
+          <span class="data-key"><i class="diagram-line" aria-hidden="true" />数据流</span>
+          <span class="control-key"><i class="diagram-line" aria-hidden="true" />指令流</span>
         </div>
       </div>
     </template>
-    <div class="flow-scroll">
+    <div class="flow-scroll admin-diagram-canvas">
       <div class="flow-canvas" aria-label="任务数据流图">
         <svg
           class="flow-edges"
@@ -183,7 +184,7 @@ function lit(kind: TaskConfigTab) {
           v-for="item in endpoints"
           :key="item.title"
           :style="cardStyle(item.x, item.y)"
-          class="flow-node endpoint"
+          class="flow-node endpoint admin-diagram-node"
         >
           <el-icon><component :is="item.icon" /></el-icon>
           <div>
@@ -195,7 +196,7 @@ function lit(kind: TaskConfigTab) {
           v-for="id in tasks"
           :key="id"
           type="button"
-          class="flow-node task"
+          class="flow-node task admin-diagram-node"
           :class="{ lit: lit(id), control: id === 'gateway' || id === 'commander' }"
           :style="cardStyle(metadata[id].x, metadata[id].y)"
           :aria-label="'配置' + metadata[id].title"
@@ -253,49 +254,19 @@ function lit(kind: TaskConfigTab) {
 </template>
 
 <style scoped>
-.flow-header,
-.flow-title,
-.flow-legend,
-.flow-legend span {
-  display: flex;
-  align-items: center;
+.data-key {
+  --diagram-accent: var(--el-color-primary);
 }
-.flow-header {
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.flow-title,
-.flow-legend span {
-  gap: 7px;
-}
-.flow-title > .el-icon {
-  color: var(--el-color-primary);
-}
-.flow-legend {
-  gap: 16px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-.flow-legend i {
-  display: inline-block;
-  width: 17px;
-  border-top: 2px solid var(--el-color-primary);
-}
-.flow-legend i.control {
-  border-color: var(--el-color-warning);
+.control-key {
+  --diagram-accent: var(--el-color-warning);
 }
 .flow-scroll {
   overflow: auto;
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 8px;
 }
 .flow-canvas {
   position: relative;
   min-width: 790px;
   height: 435px;
-  background: radial-gradient(circle, var(--el-border-color) 0.75px, transparent 0.9px) 0 0 / 18px
-    18px var(--el-fill-color-extra-light);
 }
 .flow-edges {
   position: absolute;
@@ -322,15 +293,12 @@ function lit(kind: TaskConfigTab) {
   position: absolute;
   width: 16.6%;
   height: 80px;
-  border: 1px solid var(--el-border-color);
-  border-radius: 8px;
   display: flex;
   gap: 8px;
   align-items: center;
   text-align: left;
   padding: 8px 9px;
   color: var(--el-text-color-primary);
-  background: var(--el-fill-color-light);
   font: inherit;
 }
 .flow-node .el-icon {
@@ -356,11 +324,11 @@ function lit(kind: TaskConfigTab) {
 .flow-node.task.control {
   border-left-color: var(--el-color-warning);
 }
-.flow-node.task.lit {
-  background: var(--el-color-primary-light-9);
+.flow-node.task.lit .task-count {
+  color: var(--el-color-primary);
 }
-.flow-node.task.control.lit {
-  background: var(--el-color-warning-light-9);
+.flow-node.task.control.lit .task-count {
+  color: var(--el-color-warning);
 }
 .flow-node.task:hover,
 .flow-node.task:focus-visible {
