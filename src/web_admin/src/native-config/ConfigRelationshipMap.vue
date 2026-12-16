@@ -11,7 +11,7 @@ import {
   type Edge,
   type Node,
 } from '@xyflow/vue'
-import { Connection, Lock, Remove, Right } from '@element-plus/icons-vue'
+import { Connection, Lock, Remove } from '@element-plus/icons-vue'
 import '@xyflow/vue/style.css'
 import { useConfigStore } from '../stores/config'
 import { getFarmDraft, workingFarmRows } from '../mocks/configDraft'
@@ -21,14 +21,7 @@ import NativeConfigTable from './NativeConfigTable.vue'
 import CompatibleCatalogPanel from './CompatibleCatalogPanel.vue'
 import { compatibleCatalog } from './compatibleCatalog'
 import { useDrawerContent } from '../composables/useDrawerContent'
-import {
-  badgeText,
-  entities,
-  entityBadge,
-  entityStatus,
-  graphStateExample,
-  links,
-} from './configMap'
+import { badgeText, entities, entityBadge, entityStatus, links } from './configMap'
 import { releasePreset } from './releaseOriginal'
 import {
   getConfigCounts,
@@ -41,7 +34,6 @@ import { nativeDraft } from './store'
 const props = defineProps<{ farm: string; base: string; native: boolean; initial?: string }>()
 const store = useConfigStore()
 const selected = ref('')
-const exampleMode = ref(false)
 const drawerOpen = ref(false)
 const contentReady = useDrawerContent(drawerOpen, selected)
 const error = ref('')
@@ -122,12 +114,7 @@ const totals = computed(() => {
   }
 })
 const statuses = computed(() =>
-  Object.fromEntries(
-    entities.map((item) => [
-      item.id,
-      entityStatus(item, exampleMode.value ? graphStateExample.totals : totals.value),
-    ]),
-  ),
+  Object.fromEntries(entities.map((item) => [item.id, entityStatus(item, totals.value)])),
 )
 const currentStatus = computed(() => statuses.value[selected.value])
 const drawNodes: Node[] = entities.map((item) => ({
@@ -166,11 +153,8 @@ const drawEdges: Edge[] = links.map((link) => {
     focusable: false,
   }
 })
-const inLoad = computed(
-  () => !exampleMode.value && props.native && !scopeReady.value && !error.value,
-)
-const lockedNodes = computed<Readonly<Record<string, string>>>(() => {
-  if (exampleMode.value) return graphStateExample.unavailable
+const inLoad = computed(() => props.native && !scopeReady.value && !error.value)
+const lockedNodes = computed<Readonly<Record<string, string | undefined>>>(() => {
   if (props.native) return {}
   return { sets: '兼容配置不单独维护测点集，可到点表查看测点。' }
 })
@@ -182,18 +166,16 @@ const badges = computed(() =>
     entities.map((node) => [
       node.id,
       entityBadge(node, statuses.value[node.id]!, {
-        native: exampleMode.value || props.native,
+        native: props.native,
         loading: inLoad.value,
         builtInReference:
-          !exampleMode.value &&
           !props.native &&
           ['standards', 'units'].includes(node.id) &&
           referenceStatus.value !== 'unavailable' &&
           node.tables.some(
             (key) => compatible.value?.counts[key] === undefined && !!bundledCounts[key],
           ),
-        compatibleReadOnly:
-          !exampleMode.value && !props.native && readonlyCompatibility.has(node.id),
+        compatibleReadOnly: !props.native && readonlyCompatibility.has(node.id),
       }),
     ]),
   ),
@@ -202,52 +184,56 @@ const configured = computed(
   () => Object.values(badges.value).filter((badge) => badge === 'ready').length,
 )
 const statusText = (id: string) =>
-  lockedNodes.value[id] ? '不可点击' : badgeText[badges.value[id] ?? 'loading']
-const examples: Record<string, string> = {
-  builtin: '随版本提供，可打开查阅，不需要先配置。',
-  ready: '这个节点已有示例配置。',
-  empty: '没有配置记录，可打开并开始配置。',
-  blocked: '可打开查看缺失的上游；补齐后才能新增。',
-}
-function toggleExample() {
-  drawerOpen.value = false
-  selected.value = ''
-  exampleMode.value = !exampleMode.value
-}
+  lockedNodes.value[id] ? '只读' : badgeText[badges.value[id] ?? 'loading']
+const nodeUnavailable = (id: string) =>
+  !!lockedNodes.value[id] || (props.native && (!scopeReady.value || badges.value[id] === 'blocked'))
+const upstreamHint = (id: string) =>
+  badges.value[id] === 'blocked'
+    ? '先配置：' + statuses.value[id]!.missing.map((key) => byId[key]?.title ?? key).join('、')
+    : ''
 const compatibleViews = computed(() => compatible.value?.byEntity[selected.value])
-watch(
-  [contentReady, selected, () => props.native, exampleMode],
-  async ([ready, id, native, example]) => {
-    if (
-      !ready ||
-      native ||
-      example ||
-      !['standards', 'units'].includes(id) ||
-      Object.keys(releaseDictionary.value).length ||
-      referenceStatus.value === 'loading'
-    )
-      return
-    referenceStatus.value = 'loading'
-    try {
-      releaseDictionary.value = await readReleasedDictionary()
-      referenceStatus.value = ''
-    } catch {
-      referenceStatus.value = 'unavailable'
-    }
-  },
-)
+watch([contentReady, selected, () => props.native], async ([ready, id, native]) => {
+  if (
+    !ready ||
+    native ||
+    !['standards', 'units'].includes(id) ||
+    Object.keys(releaseDictionary.value).length ||
+    referenceStatus.value === 'loading'
+  )
+    return
+  referenceStatus.value = 'loading'
+  try {
+    releaseDictionary.value = await readReleasedDictionary()
+    referenceStatus.value = ''
+  } catch {
+    referenceStatus.value = 'unavailable'
+  }
+})
 function openNode(id: string) {
-  if (!byId[id] || lockedNodes.value[id]) return
+  if (!byId[id] || nodeUnavailable(id)) return
   selected.value = id
   drawerOpen.value = true
 }
+const pendingInitial = ref('')
 watch(
   () => props.initial,
   (id) => {
-    if (id) openNode(id)
+    pendingInitial.value = id ?? ''
   },
   { immediate: true },
 )
+watch(
+  [pendingInitial, scopeReady, () => props.native],
+  ([id, ready, native]) => {
+    if (!id || (native && !ready)) return
+    pendingInitial.value = ''
+    openNode(id)
+  },
+  { immediate: true },
+)
+watch([currentStatus, scopeReady], ([status, ready]) => {
+  if (props.native && ready && status?.state === 'blocked') drawerOpen.value = false
+})
 watch([() => props.farm, () => props.native], () => {
   drawerOpen.value = false
   selected.value = ''
@@ -319,17 +305,10 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
           <span class="blocked"
             ><el-icon class="state-icon" aria-hidden="true"><Remove /></el-icon>缺少上游</span
           >
-          <span
-            ><el-icon aria-hidden="true"><Lock /></el-icon>不可点击</span
-          >
         </div>
-        <el-button size="small" :aria-pressed="exampleMode" @click="toggleExample">{{
-          exampleMode ? '返回当前配置' : '状态示例'
-        }}</el-button>
       </div>
     </template>
-    <p v-if="exampleMode" class="example-banner" role="status">状态示例 · 不使用当前配置库</p>
-    <el-alert v-if="error && !exampleMode" :title="error" type="error" :closable="false" />
+    <el-alert v-if="error" :title="error" type="error" :closable="false" />
     <div
       v-loading="inLoad"
       class="map-viewport admin-diagram-canvas"
@@ -373,8 +352,8 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
             class="map-node admin-diagram-node nodrag nopan"
             :class="badges[id] ?? 'loading'"
             :aria-label="byId[id]?.title + '，' + statusText(id)"
-            :disabled="!!lockedNodes[id]"
-            :title="lockedNodes[id]"
+            :disabled="nodeUnavailable(id)"
+            :title="upstreamHint(id) || lockedNodes[id]"
             @click="openNode(id)"
           >
             <span class="node-heading"
@@ -386,9 +365,13 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
                 statuses[id]?.count
               }}</span>
             </span>
-            <span class="node-detail" :title="lockedNodes[id] ?? byId[id]?.detail">{{
-              lockedNodes[id] ?? byId[id]?.diagramDetail ?? byId[id]?.detail
-            }}</span>
+            <span
+              class="node-detail"
+              :title="upstreamHint(id) || lockedNodes[id] || byId[id]?.detail"
+              >{{
+                upstreamHint(id) || lockedNodes[id] || byId[id]?.diagramDetail || byId[id]?.detail
+              }}</span
+            >
             <span class="node-status">
               <el-icon v-if="!lockedNodes[id] && badges[id] === 'blocked'" aria-hidden="true"
                 ><Remove
@@ -406,51 +389,30 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
     append-to-body
     modal-class="config-fast-drawer"
     size="min(820px, 100vw)"
-    :title="activeEntity ? activeEntity.title + (exampleMode ? ' · 示例' : '') : '配置'"
+    :title="activeEntity?.title ?? '配置'"
   >
     <template v-if="drawerOpen && activeEntity">
       <p class="entity-summary">{{ activeEntity.detail }}</p>
-      <div
-        v-if="(exampleMode || (native && scopeReady)) && currentStatus?.missing.length"
-        class="dependency-callout"
-        role="status"
-      >
-        <strong>请先配置</strong>
+      <p v-if="native && selected === 'pointGroups' && !totals.pt_point" class="app-caption">
+        可以先建立测点分组，创建
         <el-button
-          v-for="id in currentStatus.missing"
-          :key="id"
           link
           type="primary"
-          @click="openNode(id)"
-        >
-          {{ byId[id]?.title }}<el-icon><Right /></el-icon>
-        </el-button>
-      </div>
-      <p
-        v-if="
-          !exampleMode &&
-          native &&
-          (selected === 'tables' || selected === 'pointGroups') &&
-          !totals.pt_point
-        "
-        class="app-caption"
-      >
-        可以先建立{{ activeEntity.title }}，创建
-        <el-button link type="primary" @click="openNode('points')">测点</el-button
+          :disabled="nodeUnavailable('points')"
+          @click="openNode('points')"
+          >测点</el-button
         >后再回来选择成员。
       </p>
-      <p
-        v-if="!exampleMode && native && selected === 'groups' && !totals.dev_model"
-        class="app-caption"
-      >
-        新增<el-button link type="primary" @click="openNode('models')">设备型号</el-button
+      <p v-if="native && selected === 'groups' && !totals.dev_model" class="app-caption">
+        新增<el-button
+          link
+          type="primary"
+          :disabled="nodeUnavailable('models')"
+          @click="openNode('models')"
+          >设备型号</el-button
         >后，当前风场会自动新增机型组；也可在这里新增自定义组。
       </p>
-      <section v-if="exampleMode" class="example-description">
-        <el-tag type="info" effect="plain">{{ statusText(selected) }}</el-tag>
-        <p>{{ examples[badges[selected] ?? ''] }} 此处只演示状态，不会写入 DB。</p>
-      </section>
-      <el-skeleton v-else-if="!contentReady" :rows="3" animated />
+      <el-skeleton v-if="!contentReady" :rows="3" animated />
       <NativeConfigTable
         v-else-if="native"
         :key="activeEntity.id"
@@ -500,9 +462,11 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
 .builtin {
   --graph-accent: var(--el-text-color-secondary);
 }
-.empty,
-.blocked {
+.empty {
   --graph-accent: var(--el-color-warning);
+}
+.blocked {
+  --graph-accent: var(--el-color-danger);
 }
 .readonly,
 .loading {
@@ -532,7 +496,7 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
   cursor: pointer;
   pointer-events: auto;
 }
-.map-node:is(.ready, .empty, .blocked):not(:disabled) {
+.map-node:is(.ready, .empty, .blocked) {
   border-left: 3px solid var(--graph-accent);
   color: var(--el-text-color-primary);
 }
@@ -540,7 +504,6 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
   color: var(--el-text-color-primary);
 }
 .map-node:disabled {
-  --graph-accent: var(--el-text-color-secondary);
   color: var(--el-text-color-secondary);
   cursor: not-allowed;
 }
@@ -573,15 +536,6 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
 .node-status .el-icon {
   font-size: 13px;
 }
-.example-banner {
-  margin: 0 0 10px;
-  color: var(--el-text-color-secondary);
-  font-size: 12px;
-}
-.example-description {
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
-}
 .node-count {
   flex: none;
   font-size: 12px;
@@ -610,16 +564,5 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
 .entity-summary {
   margin-top: 0;
   color: var(--el-text-color-secondary);
-}
-.dependency-callout {
-  display: flex;
-  gap: 8px 12px;
-  flex-wrap: wrap;
-  align-items: center;
-  padding: 8px 12px;
-  margin-bottom: 12px;
-  border-radius: 6px;
-  background: var(--el-color-warning-light-9);
-  font-size: 13px;
 }
 </style>

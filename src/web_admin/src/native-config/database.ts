@@ -9,7 +9,7 @@ import {
   type Table,
 } from './catalog'
 import { modelGroupName } from './configMap'
-import { loadReleaseOriginal } from './releaseOriginal'
+import { loadReleaseOriginal, releasePreset } from './releaseOriginal'
 import resourceContracts from './contracts.json'
 import template10 from './template-1.0.0.sql?raw'
 import template21 from './template-2.1.0.sql?raw'
@@ -198,13 +198,14 @@ async function snapshot(db: Database, version: Version): Promise<Snapshot> {
   ).join('')
   return { hash, bytes, version, farms }
 }
+export async function newReleaseConfig() {
+  const seed = await openConfig(await loadReleaseOriginal())
+  if (seed.version !== releasePreset.schema_version || seed.farms.length)
+    throw Error('内置发布基线的版本或风场状态不正确。当前 DB 未更改。')
+  return seed
+}
 export async function newConfig(version: Version) {
-  if (version === '2.1.0') {
-    const seed = await openConfig(await loadReleaseOriginal())
-    if (seed.version !== version || seed.farms.length)
-      throw Error('内置发布基线的版本或风场状态不正确。当前 DB 未更改。')
-    return seed
-  }
+  if (version === '2.1.0') return newReleaseConfig()
   const { Database } = await getEngine()
   const db = new Database()
   try {

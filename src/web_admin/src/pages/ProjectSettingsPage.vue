@@ -6,11 +6,10 @@ import type { WindFarmOption } from '../domain/projectConfig'
 import { normalizePreviewId, validPreviewId } from '../mocks/farmCatalog'
 import {
   editConfig,
-  newConfig,
+  newReleaseConfig,
   openConfig,
   validateForExport,
   type Snapshot,
-  type Version,
 } from '../native-config/database'
 import {
   nativeDraft,
@@ -57,7 +56,6 @@ import {
   seedDraft,
   type FarmDraft,
 } from '../mocks/configDraft'
-import { releasePreset } from '../native-config/releaseOriginal'
 import { useConfigStore } from '../stores/config'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 
@@ -80,8 +78,7 @@ const newFarm = reactive<{
   name: string
   id: string
   basis: 'current' | 'blank'
-  version: Version
-}>({ name: '', id: '', basis: 'blank', version: '2.1.0' })
+}>({ name: '', id: '', basis: 'blank' })
 function reportError(e: unknown, fallback: string) {
   ElMessage({
     message: e instanceof Error ? e.message : fallback,
@@ -96,7 +93,6 @@ function openCreateFarm() {
     name: '',
     id: '',
     basis: currentEditable.value ? 'current' : 'blank',
-    version: native.value?.version ?? '2.1.0',
   })
   creatingFarm.value = true
 }
@@ -148,7 +144,7 @@ async function createFarm() {
       )
         return
       if (database.value?.hash !== previous?.hash) throw Error('当前 DB 已变化，请重新确认。')
-      const blank = await newConfig(newFarm.version)
+      const blank = await newReleaseConfig()
       const next = await editConfig(blank, { table: 'dev_farm', input: { id, name, enabled: '1' } })
       if (database.value?.hash !== previous?.hash) throw Error('当前 DB 已变化，未替换。')
       await useNative(next, priorNativeHash)
@@ -678,18 +674,9 @@ const canNotify = computed(
           <el-radio value="blank">新建空白数据库</el-radio>
         </el-radio-group>
       </el-form-item>
-      <el-form-item v-if="newFarm.basis === 'blank'" label="配置库版本">
-        <el-select v-model="newFarm.version" aria-label="配置库版本">
-          <el-option label="2.1.0 · 发布基线" value="2.1.0" />
-          <el-option label="1.0.0 · 兼容模板" value="1.0.0" />
-        </el-select>
-        <p v-if="newFarm.version === '2.1.0'" class="app-caption">
-          内置 {{ releasePreset.seed_rows.pt_business_point }} 个业务点、{{
-            releasePreset.seed_rows.meta_quantity
-          }}
-          个物理量、{{ releasePreset.seed_rows.meta_unit }} 个单位，不继承旧库现场配置。
-        </p>
-      </el-form-item>
+      <p v-if="newFarm.basis === 'blank'" class="app-caption">
+        使用发布内置的字典和业务点，不继承旧库现场配置。
+      </p>
     </el-form>
     <template #footer>
       <el-button :disabled="savingFarm" @click="creatingFarm = false">取消</el-button>

@@ -68,6 +68,7 @@ export const entities: readonly Entity[] = [
     tables: ['pt_table'],
     x: 738,
     y: 78,
+    needs: { points: ['pt_point'] },
   },
   {
     id: 'pointGroups',
@@ -112,7 +113,7 @@ export const links: readonly Link[] = [
   { from: 'units', to: 'points', route: 220 },
   { from: 'sets', to: 'points' },
   { from: 'standards', to: 'points', route: 15 },
-  { from: 'points', to: 'tables', kind: 'optional' },
+  { from: 'points', to: 'tables' },
   { from: 'points', to: 'pointGroups', kind: 'optional' },
   { from: 'tables', to: 'models' },
   { from: 'models', to: 'devices' },
@@ -128,12 +129,25 @@ export const modelTypes: Record<string, string> = {
 }
 export const modelGroupName = (model: string) => '机型 · ' + model
 
-export const entityStatus = (node: Entity, totals: Record<string, number>) => {
+const entityById = new Map(entities.map((node) => [node.id, node]))
+
+type EntityStatus = { count: number; missing: string[]; state: 'blocked' | 'ready' | 'empty' }
+
+export function entityStatus(node: Entity, totals: Record<string, number>): EntityStatus {
   const count = node.tables.reduce((n, table) => n + (totals[table] ?? 0), 0)
   const missing = Object.entries(node.needs ?? {})
-    .filter(([, tables]) => tables.some((table) => !totals[table]))
+    .filter(([id, tables]) => {
+      if (tables.some((table) => !totals[table])) return true
+      const upstream = entityById.get(id)
+      return !!upstream && entityStatus(upstream, totals).missing.length > 0
+    })
     .map(([id]) => id)
-  return { count, missing, state: count > 0 ? 'ready' : missing.length ? 'blocked' : 'empty' }
+  const state: 'blocked' | 'ready' | 'empty' = missing.length
+    ? 'blocked'
+    : count
+      ? 'ready'
+      : 'empty'
+  return { count, missing, state }
 }
 
 export const badgeText = {
@@ -155,26 +169,10 @@ export function entityBadge(
   },
 ): keyof typeof badgeText {
   if (options.loading) return 'loading'
+  if (options.native && status.state === 'blocked') return 'blocked'
   if (node.builtin && status.count) return 'builtin'
   if (status.count) return 'ready'
   if (options.builtInReference) return 'builtin'
   if (node.builtin || options.compatibleReadOnly) return 'readonly'
-  return options.native && status.missing.length ? 'blocked' : 'empty'
-}
-
-/** Synthetic graph data only; never passed to the configuration editor or persistence. */
-export const graphStateExample = {
-  totals: {
-    meta_datatype: 13,
-    meta_protocol_datatype: 23,
-    meta_iec104_type: 21,
-    meta_quantity: 80,
-    meta_unit: 269,
-    pt_business_point: 12,
-    pt_set: 2,
-    dev_group: 1,
-  },
-  unavailable: {
-    sets: '示例只展示测点集的关系。',
-  } as Readonly<Record<string, string>>,
+  return 'empty'
 }

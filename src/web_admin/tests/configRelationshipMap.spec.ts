@@ -4,7 +4,6 @@ import {
   entities,
   entityBadge,
   entityStatus,
-  graphStateExample,
   links,
   modelGroupName,
 } from '../src/native-config/configMap'
@@ -15,6 +14,7 @@ import {
   getOptions,
   getTable,
   newConfig,
+  newReleaseConfig,
   openConfig,
   type Edit,
 } from '../src/native-config/database'
@@ -80,16 +80,21 @@ describe('configuration relationship map', () => {
         totals,
       )
     expect(status('business', { meta_datatype: 1, meta_unit: 1 }).missing).toEqual([])
-    expect(status('points', { meta_unit: 1, pt_business_point: 1, pt_set: 1 }).missing).toEqual([
-      'standards',
-    ])
     expect(
-      status('points', { meta_unit: 1, pt_business_point: 1, pt_set: 1, meta_protocol_datatype: 1 })
-        .missing,
+      status('points', { meta_datatype: 1, meta_unit: 1, pt_business_point: 1, pt_set: 1 }).missing,
+    ).toEqual(['standards'])
+    expect(
+      status('points', {
+        meta_datatype: 1,
+        meta_unit: 1,
+        pt_business_point: 1,
+        pt_set: 1,
+        meta_protocol_datatype: 1,
+      }).missing,
     ).toEqual([])
-    expect(status('tables', {}).missing).toEqual([])
+    expect(status('tables', {}).missing).toEqual(['points'])
     expect(status('pointGroups', {}).missing).toEqual([])
-    expect(status('devices', { dev_model: 1 }).missing).toEqual(['groups'])
+    expect(status('devices', { dev_model: 1 }).missing).toEqual(['models', 'groups'])
   })
 
   it('distinguishes available built-in dictionaries, writable empty nodes and compatibility read-only nodes', () => {
@@ -125,23 +130,40 @@ describe('configuration relationship map', () => {
     expect(entityBadge(model, entityStatus(model, {}), normal)).toBe('blocked')
   })
 
-  it('shows a complete synthetic example without deriving access from prerequisite status', () => {
-    const status = (id: string) => {
-      const node = entities.find((entry) => entry.id === id)!
-      const summary = entityStatus(node, graphStateExample.totals)
-      const badge = entityBadge(node, summary, {
-        native: true,
-        loading: false,
-        builtInReference: false,
-        compatibleReadOnly: false,
-      })
-      return { badge, canOpen: !graphStateExample.unavailable[id], missing: summary.missing }
-    }
-    expect(status('standards')).toMatchObject({ badge: 'builtin', canOpen: true })
-    expect(status('business')).toMatchObject({ badge: 'ready', canOpen: true })
-    expect(status('tables')).toMatchObject({ badge: 'empty', canOpen: true })
-    expect(status('models')).toMatchObject({ badge: 'blocked', canOpen: true, missing: ['tables'] })
-    expect(status('sets')).toMatchObject({ badge: 'ready', canOpen: false })
+  it('gates the real release baseline and prevents existing downstream rows from bypassing prerequisites', async () => {
+    const file = await newReleaseConfig()
+    expect(file.version).toBe('2.1.0')
+    expect(file.farms).toEqual([])
+    const totals = await getConfigCounts(
+      file,
+      entities.flatMap((node) => node.tables),
+      '',
+    )
+    const status = (id: string) =>
+      entityStatus(
+        entities.find((node) => node.id === id)!,
+        totals,
+      )
+    expect(status('units').count).toBe(349)
+    expect(status('business').count).toBe(449)
+    expect(status('sets').state).toBe('empty')
+    expect(status('points')).toMatchObject({ state: 'blocked', missing: ['sets'] })
+    expect(status('tables')).toMatchObject({ state: 'blocked', missing: ['points'] })
+    totals.pt_table = 1
+    totals.dev_model = 1
+    totals.dev_group = 1
+    expect(status('tables')).toMatchObject({ state: 'blocked', count: 1 })
+    expect(status('models')).toMatchObject({ state: 'blocked', missing: ['tables'] })
+    expect(status('devices')).toMatchObject({ state: 'blocked', missing: ['models'] })
+    totals.pt_set = 1
+    expect(status('points').state).toBe('empty')
+    expect(status('tables').state).toBe('blocked')
+    totals.pt_point = 1
+    expect(status('points').state).toBe('ready')
+    expect(status('tables').state).toBe('ready')
+    expect(status('models').state).toBe('ready')
+    expect(status('devices').state).toBe('empty')
+    expect(status('pointGroups').state).toBe('empty')
   })
 
   it('includes only connected configuration entities and preserves optional memberships', () => {
@@ -150,10 +172,7 @@ describe('configuration relationship map', () => {
     expect(entities.flatMap((node) => node.tables)).not.toContain('inst_sink')
     expect(
       links.filter((edge) => edge.kind === 'optional').map(({ from, to }) => [from, to]),
-    ).toEqual([
-      ['points', 'tables'],
-      ['points', 'pointGroups'],
-    ])
+    ).toEqual([['points', 'pointGroups']])
     const index = new Map(entities.map((node) => [node.id, node]))
     const connected = new Set(links.flatMap(({ from, to }) => [from, to]))
     expect([...connected].sort()).toEqual(entities.map((node) => node.id).sort())
@@ -188,7 +207,7 @@ describe('configuration relationship map', () => {
 
       const input = { name: 'named_table', protocol: 'modbus', description: '' }
       await write({ table: 'pt_table', input, members: [] })
-      expect((await status('models')).state).toBe('empty')
+      expect((await status('models')).state).toBe('blocked')
 
       await write({
         table: 'dev_group',

@@ -10,7 +10,7 @@
 | 业务点 | pt_business_point | name/dtype/unit/description；只要求实际用到的数据类型表和单位表 |
 | 测点集 | pt_set | id/name/description；兼容旧 Mock 不冒充当前 DB 有独立测点集 |
 | 测点 | pt_point | 复合身份 name + set_id；业务点、原始单位、原始协议类型及换算；三种 pt_point_ext_* 在测点内 |
-| 点表 | pt_table | pt_member 在点表内选同协议测点，不单设关系节点，也允许新建空点表 |
+| 点表 | pt_table | 先配置测点才可进入点表；pt_member 在点表内选同协议测点，不单设关系节点 |
 | 测点分组 | pt_group | pt_point_group 在分组内选测点；不要求先有成员才能建组 |
 | 设备型号 | dev_model | 必选点表；原生模式建立/复用当前风场机型分组 |
 | 设备分组 | dev_group | farm_id + group；独立可建，不要求先有型号 |
