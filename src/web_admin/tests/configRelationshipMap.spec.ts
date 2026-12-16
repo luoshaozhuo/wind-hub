@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resolve } from 'node:path'
-import { entities, entityBadge, entityStatus, modelGroupName } from '../src/native-config/configMap'
+import {
+  entities,
+  entityBadge,
+  entityStatus,
+  graphStateExample,
+  modelGroupName,
+} from '../src/native-config/configMap'
 import {
   editConfig,
   getConfigCounts,
@@ -116,6 +122,25 @@ describe('configuration relationship map', () => {
     )
     const model = pick('models')
     expect(entityBadge(model, entityStatus(model, {}), normal)).toBe('blocked')
+  })
+
+  it('shows a complete synthetic example without deriving access from prerequisite status', () => {
+    const status = (id: string) => {
+      const node = entities.find((entry) => entry.id === id)!
+      const summary = entityStatus(node, graphStateExample.totals)
+      const badge = entityBadge(node, summary, {
+        native: true,
+        loading: false,
+        builtInReference: false,
+        compatibleReadOnly: false,
+      })
+      return { badge, canOpen: !graphStateExample.unavailable[id], missing: summary.missing }
+    }
+    expect(status('standards')).toMatchObject({ badge: 'builtin', canOpen: true })
+    expect(status('business')).toMatchObject({ badge: 'ready', canOpen: true })
+    expect(status('tables')).toMatchObject({ badge: 'empty', canOpen: true })
+    expect(status('models')).toMatchObject({ badge: 'blocked', canOpen: true, missing: ['tables'] })
+    expect(status('brokers')).toMatchObject({ badge: 'empty', canOpen: false })
   })
 
   it.each(['1.0.0', '2.1.0'] as const)(

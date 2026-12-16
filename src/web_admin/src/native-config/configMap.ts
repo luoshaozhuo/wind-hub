@@ -178,3 +178,19 @@ export function entityBadge(
   if (node.builtin || options.compatibleReadOnly) return 'readonly'
   return options.native && status.missing.length ? 'blocked' : 'empty'
 }
+
+/** Synthetic graph data only; never passed to the configuration editor or persistence. */
+export const graphStateExample = {
+  totals: {
+    meta_datatype: 13,
+    meta_iec104_type: 21,
+    meta_quantity: 80,
+    meta_unit: 269,
+    pt_business_point: 12,
+    pt_set: 2,
+    dev_group: 1,
+  },
+  unavailable: {
+    brokers: '示例权限：消息代理不可打开。',
+  } as Readonly<Record<string, string>>,
+}
