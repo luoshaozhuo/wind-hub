@@ -90,6 +90,7 @@ watch(
           'meta_quantity',
           'meta_unit',
           'pt_business_point',
+          'inst_sink',
         ],
       )
       if (active) actualDictionary.value = { hash: file.hash, data }
@@ -159,7 +160,7 @@ const lockedNodes = computed<Readonly<Record<string, string | undefined>>>(() =>
   return { sets: '兼容配置不单独维护测点集，可到点表查看测点。' }
 })
 const referenceStatus = ref<'loading' | 'unavailable' | ''>('')
-const readonlyCompatibility = new Set(['standards', 'units', 'quantities', 'sets'])
+const readonlyCompatibility = new Set(['standards', 'units', 'quantities', 'sets', 'outputs'])
 const bundledCounts: Partial<Record<string, number>> = releasePreset.seed_rows
 const badges = computed(() =>
   Object.fromEntries(

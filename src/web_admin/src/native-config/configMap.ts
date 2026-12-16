@@ -118,6 +118,15 @@ export const entities: readonly Entity[] = [
     y: 146,
     needs: { models: ['dev_model'], groups: ['dev_group'] },
   },
+  {
+    id: 'outputs',
+    title: 'Sink 实例',
+    detail: '与任务配置的输出目标共用。可配置 Redis、Kafka、网关或 Modbus。',
+    diagramDetail: '供分发任务选用的输出目标',
+    tables: ['inst_sink'],
+    x: 1230,
+    y: 272,
+  },
 ]
 export type Link = { from: string; to: string; route?: number }
 export const links: readonly Link[] = [

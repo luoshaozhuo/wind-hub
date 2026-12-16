@@ -165,6 +165,7 @@ describe('configuration relationship map', () => {
     expect(status('tables')).toMatchObject({ state: 'blocked', count: 1 })
     expect(status('models')).toMatchObject({ state: 'blocked', missing: ['tables'] })
     expect(status('devices')).toMatchObject({ state: 'blocked', missing: ['models'] })
+    expect(status('outputs')).toMatchObject({ state: 'empty', missing: [] })
     totals.pt_set = 1
     expect(status('points').state).toBe('blocked')
     totals.pt_group = 1
@@ -178,14 +179,19 @@ describe('configuration relationship map', () => {
     expect(status('pointGroups').state).toBe('ready')
   })
 
-  it('includes only connected configuration entities and makes groups upstream of points', () => {
-    expect(entities).toHaveLength(11)
+  it('keeps only Sink independent and makes groups upstream of points', () => {
+    expect(entities).toHaveLength(12)
     expect(entities.flatMap((node) => node.tables)).not.toContain('inst_broker')
-    expect(entities.flatMap((node) => node.tables)).not.toContain('inst_sink')
+    expect(entities.find((node) => node.id === 'outputs')).toMatchObject({ tables: ['inst_sink'] })
     expect(links).toContainEqual({ from: 'pointGroups', to: 'points' })
     const index = new Map(entities.map((node) => [node.id, node]))
     const connected = new Set(links.flatMap(({ from, to }) => [from, to]))
-    expect([...connected].sort()).toEqual(entities.map((node) => node.id).sort())
+    expect([...connected].sort()).toEqual(
+      entities
+        .filter((node) => node.id !== 'outputs')
+        .map((node) => node.id)
+        .sort(),
+    )
     for (const edge of links)
       expect(index.get(edge.to)?.needs?.[edge.from]?.length).toBeGreaterThan(0)
   })
