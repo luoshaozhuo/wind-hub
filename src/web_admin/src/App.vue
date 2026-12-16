@@ -3,7 +3,6 @@ import { Expand, Fold } from '@element-plus/icons-vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import OverviewPage from './pages/OverviewPage.vue'
 import ConfigRelationshipMap from './native-config/ConfigRelationshipMap.vue'
-import ConnectionResources from './native-config/ConnectionResources.vue'
 import {
   initializeNative,
   nativeDraft,
@@ -105,14 +104,11 @@ async function reenterPreview() {
   }
 }
 const selectedSite = ref('')
-const configTabFor = (tab: typeof location.value.configurationTab) =>
-  tab === 'resources' ? 'resources' : tab ? 'map' : 'project'
+const configTabFor = (tab: typeof location.value.configurationTab) => (tab ? 'map' : 'project')
 const configurationTab = ref(configTabFor(location.value.configurationTab))
 const legacyMapNodes = { 'device-types': 'models', points: 'tables', devices: 'devices' }
 const mapInitial = computed(() =>
-  location.value.configurationTab &&
-  location.value.configurationTab !== 'map' &&
-  location.value.configurationTab !== 'resources'
+  location.value.configurationTab && location.value.configurationTab !== 'map'
     ? legacyMapNodes[location.value.configurationTab]
     : '',
 )
@@ -127,7 +123,6 @@ const auditAttempt = useAuditAttempt()
 const governanceSection = computed(() => {
   if (WORKBENCH_MOCK && menu.value === 'Config') {
     if (configurationTab.value === 'map') return '基本配置'
-    if (configurationTab.value === 'resources') return '连接资源'
   }
   if (WORKBENCH_MOCK && menu.value === 'TaskConfig')
     return taskConfigTabs.find(([key]) => key === taskTab.value)?.[1]
@@ -203,10 +198,7 @@ const { connecting, apiError, retry, settingsPending } = useServerSnapshot(
 )
 function setConfigTab(tab: string | number) {
   if (!WORKBENCH_MOCK || menu.value !== 'Config') return
-  const path =
-    !farmLocked.value && (tab === 'map' || tab === 'resources')
-      ? '#/admin/Config/' + tab
-      : '#/admin/Config'
+  const path = !farmLocked.value && tab === 'map' ? '#/admin/Config/map' : '#/admin/Config'
   if (window.location.hash !== path) window.history.pushState(null, '', path)
   syncLocation()
 }
@@ -499,20 +491,6 @@ const energySection = computed(() =>
                   :base="configStore.systemInfo.siteId.trim()"
                   :native="nativeActive"
                   :initial="mapInitial"
-                />
-              </el-tab-pane>
-              <el-tab-pane
-                v-if="WORKBENCH_MOCK"
-                label="连接资源"
-                name="resources"
-                :disabled="farmLocked"
-                lazy
-              >
-                <ConnectionResources
-                  v-if="!farmLocked && configurationTab === 'resources'"
-                  :farm="activeSite"
-                  :base="configStore.systemInfo.siteId.trim()"
-                  :native="nativeActive"
                 />
               </el-tab-pane>
             </el-tabs>

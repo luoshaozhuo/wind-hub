@@ -67,12 +67,13 @@ describe('task configuration previews', () => {
   })
 })
 
-it('allows the separate resources tab only with an active wind farm', () => {
-  const path = '#/admin/Config/resources'
-  expect(previewRoute(path, true)).toMatchObject({
-    redirect: false,
-    target: { page: 'Config', configurationTab: 'resources' },
-  })
-  expect(previewRoute(path, false)).toMatchObject({ redirect: true, target: { page: 'Config' } })
-  expect(previewRoute(path, false).target.configurationTab).toBeUndefined()
-})
+it.each([false, true])(
+  'redirects the retired resources tab to project settings (hasFarm=%s)',
+  (hasFarm) => {
+    const path = '#/admin/Config/resources'
+    const result = previewRoute(path, hasFarm)
+    expect(result).toMatchObject({ redirect: true, target: { page: 'Config' } })
+    expect(result.target.configurationTab).toBeUndefined()
+    expect(resolveAdminPreviewLocation(path).configurationTab).toBeUndefined()
+  },
+)

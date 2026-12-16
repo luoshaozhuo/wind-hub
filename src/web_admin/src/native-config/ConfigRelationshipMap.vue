@@ -139,7 +139,7 @@ const drawNodes: Node[] = entities.map((item) => ({
   selectable: false,
   draggable: false,
 }))
-const fitOptions = { padding: 0.14, maxZoom: 1 }
+const fitOptions = { padding: '22px' as const, maxZoom: 1 }
 const ariaLabels = {
   'controls.ariaLabel': '配置关系图视图控件',
   'controls.zoomIn.ariaLabel': '放大',
