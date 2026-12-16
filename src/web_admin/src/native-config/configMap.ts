@@ -183,6 +183,7 @@ export function entityBadge(
 export const graphStateExample = {
   totals: {
     meta_datatype: 13,
+    meta_protocol_datatype: 23,
     meta_iec104_type: 21,
     meta_quantity: 80,
     meta_unit: 269,
@@ -191,6 +192,6 @@ export const graphStateExample = {
     dev_group: 1,
   },
   unavailable: {
-    brokers: '示例权限：消息代理不可打开。',
+    brokers: '本示例不开放此项。',
   } as Readonly<Record<string, string>>,
 }

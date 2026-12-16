@@ -570,6 +570,7 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
   color: var(--el-text-color-primary);
 }
 .map-node:disabled {
+  --graph-accent: var(--el-text-color-secondary);
   background: var(--el-fill-color-light);
   border-color: var(--el-border-color);
   border-left: 1px solid var(--el-border-color);
