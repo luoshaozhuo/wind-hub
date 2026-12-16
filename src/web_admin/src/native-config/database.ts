@@ -361,7 +361,10 @@ export async function getTable(
 }
 export type GraphDictionaryData = Partial<Record<GraphDictionaryTable, Row[]>>
 /** Read named ordinary tables from a previously accepted compatible DB, never its views/triggers. */
-export async function readGraphDictionary(bytes: Uint8Array): Promise<GraphDictionaryData> {
+export async function readGraphDictionary(
+  bytes: Uint8Array,
+  selected?: readonly GraphDictionaryTable[],
+): Promise<GraphDictionaryData> {
   const { Database } = await getEngine()
   const db = new Database(bytes)
   try {
@@ -369,6 +372,7 @@ export async function readGraphDictionary(bytes: Uint8Array): Promise<GraphDicti
     const objects = schema(db)
     const result: GraphDictionaryData = {}
     for (const [key, columns] of Object.entries(graphDictionaryFields)) {
+      if (selected && !selected.some((table) => table === key)) continue
       if (
         !objects.some(
           ([kind, name, , ddl]) =>

@@ -57,7 +57,7 @@ export const taskConfigTabs = [
 export type TaskConfigTab = (typeof taskConfigTabs)[number][0]
 
 export function resolveAdminPreviewLocation(hash: string): ReturnType<typeof resolveLocation> & {
-  configurationTab?: NonNullable<ReturnType<typeof legacyConfigurationTab>> | 'map'
+  configurationTab?: NonNullable<ReturnType<typeof legacyConfigurationTab>> | 'map' | 'resources'
   taskTab?: TaskConfigTab
 } {
   const next = resolveLocation(hash)
@@ -75,7 +75,9 @@ export function resolveAdminPreviewLocation(hash: string): ReturnType<typeof res
       return { ...next, page: 'TaskConfig' as const, taskTab }
     }
     const configurationTab =
-      next.page === 'Config' && tab === 'map' ? 'map' : legacyConfigurationTab(next.page)
+      next.page === 'Config' && (tab === 'map' || tab === 'resources')
+        ? tab
+        : legacyConfigurationTab(next.page)
     if (configurationTab) return { ...next, page: 'Config' as const, configurationTab }
   }
   return next
@@ -233,7 +235,13 @@ export function previewPageAvailable(workspace: WorkspaceId, page: PageId, hasFa
 }
 export function previewRoute(hash: string, hasFarm: boolean) {
   const next = resolveAdminPreviewLocation(hash)
-  if (!previewPageAvailable(next.workspace.id, next.page, hasFarm))
+  if (
+    (!hasFarm &&
+      next.workspace.id === 'admin' &&
+      next.page === 'Config' &&
+      next.configurationTab === 'resources') ||
+    !previewPageAvailable(next.workspace.id, next.page, hasFarm)
+  )
     return { target: resolveAdminPreviewLocation('#/admin/Config'), redirect: true }
   return { target: next, redirect: false }
 }

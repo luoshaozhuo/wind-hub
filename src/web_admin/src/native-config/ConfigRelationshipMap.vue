@@ -90,6 +90,15 @@ watch(
     try {
       const data = await readGraphDictionary(
         Uint8Array.from(atob(file.bytes), (c) => c.charCodeAt(0)),
+        [
+          'meta_datatype',
+          'meta_protocol_datatype',
+          'meta_iec104_type',
+          'meta_iec104_cot',
+          'meta_quantity',
+          'meta_unit',
+          'pt_business_point',
+        ],
       )
       if (active) actualDictionary.value = { hash: file.hash, data }
     } catch {
@@ -146,10 +155,14 @@ const drawEdges: Edge[] = links.map((link) => {
     source: link.from,
     target: link.to,
     type: 'dependency',
-    sourceHandle: link.kind === 'automatic' ? 'down' : 'out',
-    targetHandle: link.kind === 'automatic' ? 'up' : 'in',
+    sourceHandle: 'out',
+    targetHandle: 'in',
     markerEnd: { type: MarkerType.ArrowClosed, color, width: 15, height: 15 },
-    style: { stroke: color, strokeWidth: 1.5, strokeDasharray: link.kind ? '5 4' : undefined },
+    style: {
+      stroke: color,
+      strokeWidth: 1.5,
+      strokeDasharray: link.kind === 'optional' ? '5 4' : undefined,
+    },
     selectable: false,
     focusable: false,
   }
@@ -160,18 +173,10 @@ const inLoad = computed(
 const lockedNodes = computed<Readonly<Record<string, string>>>(() => {
   if (exampleMode.value) return graphStateExample.unavailable
   if (props.native) return {}
-  const views = compatible.value?.byEntity
-  const result: Record<string, string> = {
-    sets: '兼容配置不单独维护测点集，可到点表查看测点。',
-  }
-  for (const id of ['brokers', 'outputs']) {
-    if (!views?.[id]?.some((view) => view.source !== 'unavailable'))
-      result[id] = '当前兼容配置不提供此项。'
-  }
-  return result
+  return { sets: '兼容配置不单独维护测点集，可到点表查看测点。' }
 })
 const referenceStatus = ref<'loading' | 'unavailable' | ''>('')
-const readonlyCompatibility = new Set(['standards', 'units', 'sets', 'brokers', 'outputs'])
+const readonlyCompatibility = new Set(['standards', 'units', 'sets'])
 const bundledCounts: Partial<Record<string, number>> = releasePreset.seed_rows
 const badges = computed(() =>
   Object.fromEntries(
@@ -358,8 +363,6 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
         <template #node-entity="{ id }">
           <Handle id="in" type="target" :position="Position.Left" class="map-handle" />
           <Handle id="out" type="source" :position="Position.Right" class="map-handle" />
-          <Handle id="up" type="target" :position="Position.Top" class="map-handle" />
-          <Handle id="down" type="source" :position="Position.Bottom" class="map-handle" />
           <button
             type="button"
             class="map-node nodrag nopan"
@@ -392,7 +395,11 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
         </template>
       </VueFlow>
     </div>
-    <div class="map-foot">箭头指向使用它的配置项；虚线表示成员选择或自动分组。</div>
+    <div class="map-foot" aria-label="连线图例">
+      <span><i class="edge-key" aria-hidden="true" />实线：必需引用</span>
+      <span><i class="edge-key dashed" aria-hidden="true" />虚线：可选测点成员</span>
+      <span>箭头指向引用方</span>
+    </div>
   </el-card>
   <el-drawer
     v-model="drawerOpen"
@@ -645,9 +652,23 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
   pointer-events: none;
 }
 .map-foot {
+  justify-content: flex-start;
+  gap: 8px 18px;
   margin-top: 9px;
   color: var(--el-text-color-secondary);
   font-size: 12px;
+}
+.map-foot span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.edge-key {
+  width: 20px;
+  border-top: 2px solid var(--el-text-color-placeholder);
+}
+.edge-key.dashed {
+  border-top-style: dashed;
 }
 .entity-summary {
   margin-top: 0;

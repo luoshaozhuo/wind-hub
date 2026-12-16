@@ -103,24 +103,8 @@ export const entities: readonly Entity[] = [
     y: 146,
     needs: { models: ['dev_model'], groups: ['dev_group'] },
   },
-  {
-    id: 'brokers',
-    title: '消息代理',
-    detail: '采集与分发服务使用的代理',
-    tables: ['inst_broker'],
-    x: 0,
-    y: 373,
-  },
-  {
-    id: 'outputs',
-    title: '输出目标',
-    detail: 'Redis、Kafka、网关或 Modbus',
-    tables: ['inst_sink'],
-    x: 246,
-    y: 373,
-  },
 ]
-export type Link = { from: string; to: string; kind?: 'optional' | 'automatic'; route?: number }
+export type Link = { from: string; to: string; kind?: 'optional'; route?: number }
 export const links: readonly Link[] = [
   { from: 'standards', to: 'business' },
   { from: 'units', to: 'business' },
@@ -131,7 +115,6 @@ export const links: readonly Link[] = [
   { from: 'points', to: 'tables', kind: 'optional' },
   { from: 'points', to: 'pointGroups', kind: 'optional' },
   { from: 'tables', to: 'models' },
-  { from: 'models', to: 'groups', kind: 'automatic' },
   { from: 'models', to: 'devices' },
   { from: 'groups', to: 'devices' },
 ]
@@ -192,6 +175,6 @@ export const graphStateExample = {
     dev_group: 1,
   },
   unavailable: {
-    brokers: '本示例不开放此项。',
+    sets: '示例只展示测点集的关系。',
   } as Readonly<Record<string, string>>,
 }

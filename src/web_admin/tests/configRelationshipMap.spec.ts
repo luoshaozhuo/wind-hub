@@ -5,6 +5,7 @@ import {
   entityBadge,
   entityStatus,
   graphStateExample,
+  links,
   modelGroupName,
 } from '../src/native-config/configMap'
 import {
@@ -140,7 +141,24 @@ describe('configuration relationship map', () => {
     expect(status('business')).toMatchObject({ badge: 'ready', canOpen: true })
     expect(status('tables')).toMatchObject({ badge: 'empty', canOpen: true })
     expect(status('models')).toMatchObject({ badge: 'blocked', canOpen: true, missing: ['tables'] })
-    expect(status('brokers')).toMatchObject({ badge: 'empty', canOpen: false })
+    expect(status('sets')).toMatchObject({ badge: 'ready', canOpen: false })
+  })
+
+  it('includes only connected configuration entities and reserves dashed links for optional members', () => {
+    expect(entities).toHaveLength(10)
+    expect(entities.flatMap((node) => node.tables)).not.toContain('inst_broker')
+    expect(entities.flatMap((node) => node.tables)).not.toContain('inst_sink')
+    expect(
+      links.filter((edge) => edge.kind === 'optional').map(({ from, to }) => [from, to]),
+    ).toEqual([
+      ['points', 'tables'],
+      ['points', 'pointGroups'],
+    ])
+    const index = new Map(entities.map((node) => [node.id, node]))
+    const connected = new Set(links.flatMap(({ from, to }) => [from, to]))
+    expect([...connected].sort()).toEqual(entities.map((node) => node.id).sort())
+    for (const edge of links.filter((edge) => !edge.kind))
+      expect(index.get(edge.to)?.needs?.[edge.from]?.length).toBeGreaterThan(0)
   })
 
   it.each(['1.0.0', '2.1.0'] as const)(

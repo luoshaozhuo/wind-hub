@@ -49,6 +49,7 @@ export const configTables = {
   inst_sink_ext_redis: 'Redis 输出参数',
 } as const
 export type Table = keyof typeof configTables
+export const connectionResourceTables = ['inst_broker', 'inst_sink'] as const
 export const readonlyTables = new Set<Table>([
   'meta_datatype',
   'meta_protocol',

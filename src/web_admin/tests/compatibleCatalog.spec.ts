@@ -66,3 +66,13 @@ describe('task configuration previews', () => {
     expect(previewRoute('#/admin/TaskConfig/gateway', false).redirect).toBe(true)
   })
 })
+
+it('allows the separate resources tab only with an active wind farm', () => {
+  const path = '#/admin/Config/resources'
+  expect(previewRoute(path, true)).toMatchObject({
+    redirect: false,
+    target: { page: 'Config', configurationTab: 'resources' },
+  })
+  expect(previewRoute(path, false)).toMatchObject({ redirect: true, target: { page: 'Config' } })
+  expect(previewRoute(path, false).target.configurationTab).toBeUndefined()
+})
