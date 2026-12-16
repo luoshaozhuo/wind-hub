@@ -117,3 +117,8 @@
   --el-button-hover-bg-color:var(--app-status-fault);
   --el-button-hover-border-color:var(--app-status-fault);
 }
+
+.config-fast-drawer { --el-transition-duration: .14s; }
+@media (prefers-reduced-motion: reduce) {
+  .config-fast-drawer { --el-transition-duration: .01s; }
+}

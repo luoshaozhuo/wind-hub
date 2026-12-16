@@ -2,8 +2,6 @@
 import { Expand, Fold } from '@element-plus/icons-vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import OverviewPage from './pages/OverviewPage.vue'
-import NativeConfigTable from './native-config/NativeConfigTable.vue'
-import { taskTable } from './native-config/catalog'
 import ConfigRelationshipMap from './native-config/ConfigRelationshipMap.vue'
 import {
   initializeNative,
@@ -27,8 +25,7 @@ import SettingsPage from './pages/SettingsPage.vue'
 import ConfigPage from './pages/ConfigPage.vue'
 import OperatingBenefitsPage from './pages/OperatingBenefitsPage.vue'
 import DataLineagePreview from './pages/DataLineagePreview.vue'
-import NativeTaskPreview from './components/workbench/NativeTaskPreview.vue'
-import ConfigDraftEditor from './components/workbench/ConfigDraftEditor.vue'
+import TaskFlowMap from './components/workbench/TaskFlowMap.vue'
 import WorkbenchHeader from './components/workbench/WorkbenchHeader.vue'
 import ProjectSettingsPage from './pages/ProjectSettingsPage.vue'
 import LogsPage from './pages/LogsPage.vue'
@@ -243,18 +240,13 @@ function logoutPreview() {
   signInPassword.value = ''
   account.signOut()
 }
-const lastTaskTab = ref<TaskConfigTab>(taskTab.value)
-watch(taskTab, (tab) => {
-  if (menu.value === 'TaskConfig') lastTaskTab.value = tab
-})
-function navigate(id: WorkspaceId, page: PageId, tab: TaskConfigTab = lastTaskTab.value) {
-  const path = `#/${id}/${page}${page === 'TaskConfig' ? '/' + tab : ''}`
+function navigate(id: WorkspaceId, page: PageId, tab?: TaskConfigTab) {
+  const path = '#/' + id + '/' + page + (page === 'TaskConfig' && tab ? '/' + tab : '')
   if (window.location.hash !== path) window.history.pushState(null, '', path)
   syncLocation()
 }
-function selectTaskTab(value: string | number) {
-  const tab = taskConfigTabs.find(([key]) => key === value)?.[0]
-  if (tab) navigate('admin', 'TaskConfig', tab)
+function selectTaskTab(value?: TaskConfigTab) {
+  navigate('admin', 'TaskConfig', value)
 }
 function selectWorkspace(value: string | number | boolean) {
   const target = workspaces.find(({ id }) => id === value)
@@ -499,7 +491,6 @@ const energySection = computed(() =>
                   :base="configStore.systemInfo.siteId.trim()"
                   :native="nativeActive"
                   :initial="mapInitial"
-                  @project="openSiteConfig"
                 />
               </el-tab-pane>
             </el-tabs>
@@ -511,72 +502,13 @@ const energySection = computed(() =>
             <header class="configuration-heading">
               <h1 class="app-section-title">任务配置</h1>
             </header>
-            <el-tabs :model-value="taskTab" aria-label="任务配置视图" @tab-change="selectTaskTab">
-              <el-tab-pane label="采集任务" name="collect" lazy>
-                <NativeConfigTable
-                  v-if="nativeActive && taskTab === 'collect'"
-                  :tables="[taskTable.collect]"
-                />
-                <template v-else-if="taskTab === 'collect'">
-                  <ConfigDraftEditor
-                    :key="activeSite"
-                    :farm="activeSite"
-                    :base="configStore.systemInfo.siteId.trim()"
-                    :tables="['collector_tasks', 'collector_routes']"
-                  />
-                  <el-collapse
-                    v-if="activeSite && activeSite === configStore.systemInfo.siteId.trim()"
-                  >
-                    <el-collapse-item title="查看当前示例采集工作台（与 SQLite 草稿分开）"
-                      ><TasksPage
-                    /></el-collapse-item>
-                  </el-collapse>
-                </template>
-              </el-tab-pane>
-              <el-tab-pane label="分发任务" name="delivery" lazy>
-                <NativeConfigTable
-                  v-if="nativeActive && taskTab === 'delivery'"
-                  :tables="[taskTable.delivery]"
-                />
-                <template v-else-if="taskTab === 'delivery'">
-                  <ConfigDraftEditor
-                    :key="activeSite"
-                    :farm="activeSite"
-                    :base="configStore.systemInfo.siteId.trim()"
-                    :tables="['delivery_tasks']"
-                  />
-                  <el-collapse
-                    v-if="activeSite && activeSite === configStore.systemInfo.siteId.trim()"
-                  >
-                    <el-collapse-item title="查看当前示例分发工作台（与 SQLite 草稿分开）"
-                      ><SinksPage
-                    /></el-collapse-item>
-                  </el-collapse>
-                </template>
-              </el-tab-pane>
-              <el-tab-pane
-                v-for="[key, label] in taskConfigTabs.slice(2)"
-                :key="key"
-                :label="label"
-                :name="key"
-                lazy
-              >
-                <NativeConfigTable
-                  v-if="
-                    nativeActive &&
-                    taskTab === key &&
-                    taskTab !== 'collect' &&
-                    taskTab !== 'delivery'
-                  "
-                  :tables="[taskTable[taskTab]]"
-                />
-                <NativeTaskPreview
-                  v-else-if="taskTab === key && taskTab !== 'collect' && taskTab !== 'delivery'"
-                  :farm="activeSite"
-                  :kind="taskTab"
-                />
-              </el-tab-pane>
-            </el-tabs>
+            <TaskFlowMap
+              :farm="activeSite"
+              :base="configStore.systemInfo.siteId.trim()"
+              :native="nativeActive"
+              :task="location.taskTab"
+              @choose="selectTaskTab"
+            />
           </section>
           <SettingsPage
             v-else-if="menu === 'Settings'"

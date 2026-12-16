@@ -48,7 +48,7 @@ watch(
     <el-empty v-else-if="!farm" description="请先在基本配置选择风场" :image-size="52" />
     <el-empty
       v-else-if="!draft?.native"
-      description="导入受支持的原生配置库后，可查看当前风场的任务。"
+      description="当前配置格式没有保存此类任务。"
       :image-size="52"
     />
     <el-table

@@ -14,19 +14,22 @@ import {
 import { CircleCheck, Connection, Right } from '@element-plus/icons-vue'
 import '@xyflow/vue/style.css'
 import { useConfigStore } from '../stores/config'
-import { workingFarmRows } from '../mocks/configDraft'
+import { getFarmDraft, workingFarmRows } from '../mocks/configDraft'
 import type { DraftTable } from '../domain/configDraftSchema'
 import ConfigDraftEditor from '../components/workbench/ConfigDraftEditor.vue'
 import NativeConfigTable from './NativeConfigTable.vue'
+import CompatibleCatalogPanel from './CompatibleCatalogPanel.vue'
+import { compatibleCatalog } from './compatibleCatalog'
+import { useDrawerContent } from '../composables/useDrawerContent'
 import { entities, entityStatus, links } from './configMap'
 import { getConfigCounts } from './database'
 import { nativeDraft } from './store'
 
 const props = defineProps<{ farm: string; base: string; native: boolean; initial?: string }>()
-const emit = defineEmits<{ project: [] }>()
 const store = useConfigStore()
 const selected = ref('')
 const drawerOpen = ref(false)
+const contentReady = useDrawerContent(drawerOpen, selected)
 const error = ref('')
 const counts = ref<Record<string, number>>({})
 const loaded = ref('')
@@ -44,10 +47,14 @@ const fallback: Record<string, DraftTable[]> = {
 const oldRows = computed(() =>
   !props.native ? workingFarmRows(props.farm, props.base, store) : undefined,
 )
+const compatible = computed(() =>
+  oldRows.value ? compatibleCatalog(oldRows.value, getFarmDraft(props.farm)?.pointCatalog) : null,
+)
 const totals = computed(() => {
   const old = oldRows.value
   if (!old) return counts.value
   return {
+    ...compatible.value?.counts,
     pt_set: old.point_tables.length,
     pt_point: old.points.length,
     pt_table: old.point_tables.length,
@@ -105,7 +112,7 @@ const inLoad = computed(
 const configured = computed(
   () => Object.values(statuses.value).filter((s) => s.state === 'ready').length,
 )
-const supports = (id: string) => props.native || !!fallback[id]
+const compatibleViews = computed(() => compatible.value?.byEntity[selected.value])
 function openNode(id: string) {
   if (!byId[id]) return
   selected.value = id
@@ -171,9 +178,8 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
   return getSmoothStepPath({ ...edge, borderRadius: 8, offset: 15 })[0]
 }
 const statusText = (id: string) => {
-  if (!supports(id)) return '需原生配置库'
   const status = statuses.value[id]
-  if (status?.count) return byId[id]?.builtin ? '系统内置' : '已配置'
+  if (status?.count) return props.native && byId[id]?.builtin ? '系统内置' : '已配置'
   return status?.missing.length && props.native ? '缺少上游' : '未配置'
 }
 </script>
@@ -233,7 +239,7 @@ const statusText = (id: string) => {
           <button
             type="button"
             class="map-node nodrag nopan"
-            :class="[supports(id) ? (statuses[id]?.state ?? 'empty') : 'empty']"
+            :class="[statuses[id]?.state ?? 'empty']"
             :aria-label="byId[id]?.title + '，' + statusText(id)"
             @click="openNode(id)"
           >
@@ -250,16 +256,12 @@ const statusText = (id: string) => {
         </template>
       </VueFlow>
     </div>
-    <div class="map-foot">
-      <span>箭头指向使用它的配置项；虚线表示成员选择或自动分组。</span>
-      <el-button v-if="!native" link type="primary" @click="emit('project')"
-        >使用完整原生库</el-button
-      >
-    </div>
+    <div class="map-foot">箭头指向使用它的配置项；虚线表示成员选择或自动分组。</div>
   </el-card>
   <el-drawer
     v-model="drawerOpen"
     append-to-body
+    modal-class="config-fast-drawer"
     size="min(820px, 100vw)"
     :title="activeEntity?.title ?? '配置'"
   >
@@ -289,8 +291,9 @@ const statusText = (id: string) => {
         新增<el-button link type="primary" @click="openNode('models')">设备型号</el-button
         >后，当前风场会自动新增机型组；也可在这里新增自定义组。
       </p>
+      <el-skeleton v-if="!contentReady" :rows="3" animated />
       <NativeConfigTable
-        v-if="native"
+        v-else-if="native"
         :key="activeEntity.id"
         :tables="activeEntity.tables"
         guided
@@ -305,9 +308,12 @@ const statusText = (id: string) => {
         guided
         :drill-points="['sets', 'points', 'tables'].includes(selected)"
       />
-      <el-empty v-else :image-size="56" description="该项需使用原生 SQLite 配置库">
-        <el-button type="primary" plain @click="emit('project')">前往项目设定</el-button>
-      </el-empty>
+      <CompatibleCatalogPanel
+        v-else-if="compatibleViews"
+        :key="activeEntity.id"
+        :views="compatibleViews"
+        :entity="activeEntity.id"
+      />
     </template>
   </el-drawer>
 </template>

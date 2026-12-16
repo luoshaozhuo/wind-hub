@@ -69,7 +69,9 @@ export function resolveAdminPreviewLocation(hash: string): ReturnType<typeof res
           ? 'collect'
           : next.page === 'Sinks'
             ? 'delivery'
-            : (taskConfigTabs.find(([key]) => key === tab)?.[0] ?? 'collect')
+            : tab
+              ? (taskConfigTabs.find(([key]) => key === tab)?.[0] ?? 'collect')
+              : undefined
       return { ...next, page: 'TaskConfig' as const, taskTab }
     }
     const configurationTab =
