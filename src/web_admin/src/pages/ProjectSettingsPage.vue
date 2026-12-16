@@ -56,6 +56,7 @@ import {
   seedDraft,
   type FarmDraft,
 } from '../mocks/configDraft'
+import { defaultPreset, hasDefaultPreset, loadDefaultPreset } from '../native-config/defaultPreset'
 import { useConfigStore } from '../stores/config'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 
@@ -372,6 +373,35 @@ async function importDatabase(event: Event) {
     importing.value = false
   }
 }
+async function loadExample() {
+  if (!hasDefaultPreset || !nativeReady.value || importing.value || busy.value || savingFarm.value)
+    return
+  const previous = database.value
+  const priorNativeHash = nativeDraft.value?.hash
+  const previousFarm = activeSite.value
+  importing.value = true
+  try {
+    if (
+      previous &&
+      !(await confirmReplacement(
+        '载入预设 DB',
+        '将以离线风光储示例整库替换当前 DB，不会下发。需保留当前配置时，请先导出。',
+      ))
+    )
+      return
+    const sample = await loadDefaultPreset()
+    if (!mounted || database.value?.hash !== previous?.hash || activeSite.value !== previousFarm)
+      throw Error('当前 DB 或风场已变化，未载入示例。')
+    await useNative(sample, priorNativeHash)
+    activeSite.value = defaultPreset.farm_id
+    auditAttempt('载入预设 DB', defaultPreset.name, '修改')('成功')
+    ElMessage.success('已载入离线示例，未推送。')
+  } catch (error) {
+    if (mounted) reportError(error, '预设 DB 未载入。')
+  } finally {
+    importing.value = false
+  }
+}
 async function run(action: (id: string) => Promise<void> | void) {
   const id = activeSite.value
   if (!farm.value || busy.value || importing.value) return
@@ -567,6 +597,13 @@ const canNotify = computed(
             @click="input?.click()"
             >导入 DB</el-button
           >
+          <el-button
+            v-if="hasDefaultPreset"
+            size="small"
+            :disabled="!nativeReady || busy || importing || savingFarm"
+            @click="loadExample"
+            >载入预设 DB</el-button
+          >
           <el-button size="small" :icon="RefreshRight" :disabled="!canPull" @click="pull"
             >从 Config Service 加载 DB</el-button
           >
@@ -601,6 +638,9 @@ const canNotify = computed(
         </div>
       </div>
     </div>
+    <p v-if="activeSite === defaultPreset.farm_id" class="app-caption">
+      离线示例配置。设备、服务和任务默认停用，不连接现场。
+    </p>
     <input
       ref="input"
       hidden

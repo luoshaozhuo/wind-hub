@@ -13,3 +13,7 @@
 **/*.pem
 **/.env
 **/.env.*
+
+# The optional demo database ships only in explicitly selected release bundles.
+src/web_admin/release-baseline/default_db.sqlite3
+src/web_admin/release-baseline/default_db.manifest.json

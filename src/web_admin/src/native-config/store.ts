@@ -54,13 +54,26 @@ async function reloadNative() {
   })
   activate(file ? await refreshEnabledFarms(file) : undefined)
 }
-export async function initializeNative() {
+export async function initializeNative(initial?: () => Promise<Snapshot | undefined>) {
   if (initialized) return
   initialized = true
   try {
     nativeMode.value = localStorage.getItem('windhub.native-config.mode') === '1'
     nativeFarm.value = localStorage.getItem('windhub.native-config.farm') ?? ''
     await reloadNative()
+    if (!nativeDraft.value && initial) {
+      const first = await initial()
+      if (first && !nativeDraft.value) {
+        try {
+          await persistNative(first, undefined)
+          toggleNativeMode(true)
+          selectNativeFarm(first.farms[0]?.id ?? '')
+        } catch (error) {
+          if (!nativeDraft.value) throw error
+          // Another tab already selected a DB while the optional sample was downloading.
+        }
+      }
+    }
     if (typeof BroadcastChannel !== 'undefined') {
       channel = new BroadcastChannel('windhub-native-config-v1')
       channel.onmessage = () =>

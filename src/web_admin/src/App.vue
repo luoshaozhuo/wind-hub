@@ -3,6 +3,7 @@ import { Expand, Fold } from '@element-plus/icons-vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import OverviewPage from './pages/OverviewPage.vue'
 import ConfigRelationshipMap from './native-config/ConfigRelationshipMap.vue'
+import { hasDefaultPreset, loadDefaultPreset } from './native-config/defaultPreset'
 import {
   initializeNative,
   nativeDraft,
@@ -70,7 +71,17 @@ import {
 import type { PageId, TaskConfigTab, WorkspaceId } from './domain/workspaces'
 
 const configStore = useConfigStore()
-if (WORKBENCH_MOCK) void initializeNative()
+if (WORKBENCH_MOCK)
+  void initializeNative(
+    hasDefaultPreset
+      ? async () => {
+          if (openDatabase()) return
+          const file = await loadDefaultPreset()
+          return openDatabase() ? undefined : file
+        }
+      : undefined,
+  )
+
 const nativeActive = computed(() => WORKBENCH_MOCK && nativeMode.value && !!nativeDraft.value)
 const account = useAccountPreview()
 const signedOut = computed(() => WORKBENCH_MOCK && !account.signedIn)
