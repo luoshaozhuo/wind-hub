@@ -37,7 +37,8 @@ const longFields = new Set([
       v-for="c in columns"
       :key="c.name"
       :class="{
-        'business-wide': table === 'pt_business_point' && ['name', 'description'].includes(c.name),
+        'native-field-wide':
+          longFields.has(c.name) || (table === 'pt_business_point' && c.name === 'name'),
       }"
       :label="
         table === 'inst_sink_ext_gateway' && c.name === 'gateway_id'
@@ -117,7 +118,7 @@ const longFields = new Set([
   grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
   gap: 0 0.9rem;
 }
-.business-wide {
+.native-field-wide {
   grid-column: 1 / -1;
 }
 .native-field-grid :deep(.el-select),

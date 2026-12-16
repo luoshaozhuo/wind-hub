@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { Plus, Search } from '@element-plus/icons-vue'
 import { facetOptions, type TableFilters, type TableSort } from '../domain/tableControls'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import { modelGroupName, modelTypes } from './configMap'
@@ -241,6 +242,20 @@ const titles = computed(() => {
   )
   return (first.length ? first : cols.value).slice(0, 8)
 })
+const outputColumnWidths: Record<string, number> = {
+  id: 96,
+  target_type: 104,
+  hostname: 98,
+  ip: 105,
+  port: 72,
+  enabled: 72,
+  description: 96,
+}
+const hasTableQuery = computed(
+  () =>
+    !!search.value.trim() || Object.values(columnFilters.value).some((values) => values.length > 0),
+)
+const isOutputTable = computed(() => table.value === 'inst_sink')
 const defaults: Partial<Record<Table, Input>> = serviceDefaults
 watch(table, () => {
   page.value = 1
@@ -499,7 +514,14 @@ async function remove(row: Row) {
 }
 </script>
 <template>
-  <WorkbenchPanel v-if="table" v-show="!inDrawer || !opened" compact :title="configTables[table]">
+  <WorkbenchPanel
+    v-if="table"
+    v-show="!inDrawer || !opened"
+    compact
+    :title="configTables[table]"
+    :hide-header="inDrawer"
+    :class="{ 'drawer-list': inDrawer }"
+  >
     <template #actions>
       <el-tag v-if="readonlyTables.has(table)" effect="plain" type="info">系统只读</el-tag>
       <el-button
@@ -510,13 +532,14 @@ async function remove(row: Row) {
         >新增</el-button
       >
     </template>
+    <div v-if="$slots.intro" class="native-drawer-intro"><slot name="intro" /></div>
     <div class="native-toolbar">
       <el-select
         v-if="choices.length > 1"
         v-model="selected"
         :placeholder="configTables[table]"
         aria-label="配置表"
-        style="width: 240px"
+        class="native-table-picker"
       >
         <el-option v-for="t in choices" :key="t" :label="configTables[t]" :value="t" />
       </el-select>
@@ -525,12 +548,31 @@ async function remove(row: Row) {
         placeholder="搜索记录"
         aria-label="搜索记录"
         clearable
-        style="width: 220px"
+        class="native-table-search"
+        :prefix-icon="Search"
         @update:model-value="page = 1"
       />
       <el-tag size="small" effect="plain" type="info">{{
         scope ? nativeFarm || '未选风场' : '全库共享'
       }}</el-tag>
+      <template v-if="inDrawer">
+        <el-tag
+          v-if="readonlyTables.has(table)"
+          class="native-toolbar-end"
+          effect="plain"
+          type="info"
+          >系统只读</el-tag
+        >
+        <el-button
+          v-else
+          class="native-toolbar-end"
+          type="primary"
+          :icon="Plus"
+          :disabled="loading || needsFarm || !!error || blocked"
+          @click="start(undefined, $event.currentTarget)"
+          >新增</el-button
+        >
+      </template>
     </div>
     <el-alert v-if="error" :title="error" :closable="false" type="error" />
     <el-empty v-else-if="needsFarm" description="请在基本配置先创建并选择风场" :image-size="56" />
@@ -539,7 +581,8 @@ async function remove(row: Row) {
         v-loading="loading"
         :key="table"
         :data="data"
-        empty-text="暂无记录"
+        :class="{ 'output-table': isOutputTable }"
+        :empty-text="hasTableQuery ? '没有匹配记录' : '暂无记录'"
         @sort-change="sortColumns"
         @filter-change="filterColumns"
       >
@@ -552,7 +595,9 @@ async function remove(row: Row) {
           sortable="custom"
           :filters="facets[c.name]"
           :width="c.name === 'code' ? 80 : undefined"
-          :min-width="c.name === 'description' ? 180 : 104"
+          :min-width="
+            isOutputTable ? outputColumnWidths[c.name] : c.name === 'description' ? 180 : 104
+          "
           show-overflow-tooltip
         >
           <template #default="{ row }">{{
@@ -565,14 +610,32 @@ async function remove(row: Row) {
                 : valueText(row[c.name]) || '—'
           }}</template>
         </el-table-column>
-        <el-table-column v-if="!readonlyTables.has(table)" label="操作" width="122" fixed="right">
+        <el-table-column
+          v-if="!readonlyTables.has(table)"
+          label="操作"
+          :width="isOutputTable ? 96 : 122"
+          :fixed="isOutputTable ? false : 'right'"
+        >
           <template #default="{ row }">
-            <el-button link type="primary" @click="start(row, $event.currentTarget)"
+            <el-button
+              link
+              type="primary"
+              :disabled="loading || busy"
+              @click="start(row, $event.currentTarget)"
               >编辑</el-button
             >
-            <el-button link type="danger" @click="remove(row)">删除</el-button>
+            <el-button link type="danger" :disabled="loading || busy" @click="remove(row)"
+              >删除</el-button
+            >
           </template>
         </el-table-column>
+        <template #empty>
+          <div v-if="isOutputTable && !hasTableQuery && !loading" class="output-empty">
+            <strong>还没有输出目标</strong>
+            <span>点「新增」配置 Redis、Kafka、网关或 Modbus。</span>
+          </div>
+          <span v-else>{{ hasTableQuery ? '没有匹配记录' : '暂无记录' }}</span>
+        </template>
       </el-table>
       <div class="native-catalog-footer">
         <span aria-live="polite">共 {{ total }} 条</span>
@@ -677,7 +740,7 @@ async function remove(row: Row) {
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button :disabled="busy" @click="opened = false">取消</el-button>
+      <el-button v-if="!inDrawer" :disabled="busy" @click="opened = false">取消</el-button>
       <el-button
         :loading="busy"
         :disabled="loadingForm || loadingMembers || !!relationshipIssue"
@@ -701,5 +764,58 @@ async function remove(row: Row) {
   flex-wrap: wrap;
   gap: 0.65rem;
   margin-bottom: 0.65rem;
+}
+
+.drawer-list {
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+}
+.drawer-list :deep(.el-card__body) {
+  padding: 0;
+}
+.native-drawer-intro {
+  margin-bottom: 12px;
+}
+.native-table-picker {
+  width: min(224px, 100%);
+}
+.native-table-search {
+  width: min(210px, 100%);
+}
+.native-toolbar-end {
+  margin-inline-start: auto;
+}
+.output-table :deep(th.el-table__cell > .cell) {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-inline: 8px;
+  white-space: nowrap;
+}
+.output-table :deep(th .caret-wrapper) {
+  width: 14px;
+  flex: none;
+}
+.output-table :deep(th .sort-caret) {
+  left: 2px;
+}
+.output-table :deep(th .el-table__column-filter-trigger) {
+  flex: none;
+  padding-inline: 1px;
+}
+.output-table :deep(.el-table__fixed-right-patch) {
+  display: none;
+}
+.output-empty {
+  display: grid;
+  gap: 3px;
+  padding: 20px 8px;
+  line-height: 1.55;
+  color: var(--el-text-color-secondary);
+}
+.output-empty strong {
+  font-weight: var(--app-font-weight-medium);
+  color: var(--el-text-color-primary);
 }
 </style>

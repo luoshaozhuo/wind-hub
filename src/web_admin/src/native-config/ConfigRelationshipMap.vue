@@ -407,16 +407,7 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
     :title="activeEntity?.title ?? '配置'"
   >
     <template v-if="drawerOpen && activeEntity">
-      <p class="entity-summary">{{ activeEntity.detail }}</p>
-      <p v-if="native && selected === 'groups' && !totals.dev_model" class="app-caption">
-        新增<el-button
-          link
-          type="primary"
-          :disabled="nodeUnavailable('models')"
-          @click="openNode('models')"
-          >设备型号</el-button
-        >后，当前风场会自动新增机型组；也可在这里新增自定义组。
-      </p>
+      <p v-if="!native || !contentReady" class="entity-summary">{{ activeEntity.detail }}</p>
       <el-skeleton v-if="!contentReady" :rows="3" animated />
       <NativeConfigTable
         v-else-if="native"
@@ -425,7 +416,20 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
         in-drawer
         guided
         :blocked="!scopeReady || !!currentStatus?.missing.length"
-      />
+      >
+        <template #intro>
+          <p class="entity-summary">{{ activeEntity.detail }}</p>
+          <p v-if="native && selected === 'groups' && !totals.dev_model" class="app-caption">
+            新增<el-button
+              link
+              type="primary"
+              :disabled="nodeUnavailable('models')"
+              @click="openNode('models')"
+              >设备型号</el-button
+            >后，当前风场会自动新增机型组；也可在这里新增自定义组。
+          </p>
+        </template>
+      </NativeConfigTable>
       <ConfigDraftEditor
         v-else-if="fallback[selected]"
         :key="activeEntity.id"

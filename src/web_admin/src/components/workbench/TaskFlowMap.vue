@@ -265,7 +265,7 @@ function lit(kind: TaskConfigTab) {
     size="min(1040px, 100vw)"
   >
     <template v-if="endpoint">
-      <div class="app-caption drawer-intro">
+      <div v-if="!native || !dataReady" class="app-caption drawer-intro">
         <template v-if="endpoint === 'outputs'">
           在这里维护 Sink 实例和协议参数；发送范围在<el-button
             link
@@ -290,15 +290,42 @@ function lit(kind: TaskConfigTab) {
         :tables="endpoint === 'outputs' ? ['inst_sink'] : ['inst_device']"
         in-drawer
         guided
-      />
+      >
+        <template #intro>
+          <div class="app-caption drawer-intro">
+            <template v-if="endpoint === 'outputs'">
+              在这里维护 Sink 实例和协议参数；发送范围在<el-button
+                link
+                type="primary"
+                @click="chooseTask('delivery')"
+                >分发任务</el-button
+              >里选择。
+            </template>
+            <template v-else>
+              在这里维护当前风场的设备实例；在<el-button
+                link
+                type="primary"
+                @click="chooseTask('commander')"
+                >指令任务</el-button
+              >里绑定目标设备和执行通道。
+            </template>
+          </div>
+        </template>
+      </NativeConfigTable>
       <TaskOutputCatalog v-else-if="endpoint === 'outputs'" :farm="farm" :base="base" />
       <ConfigDraftEditor v-else :farm="farm" :base="base" :tables="['instances']" guided />
     </template>
     <template v-else-if="task">
-      <p class="app-caption drawer-intro">{{ metadata[task].details }}</p>
+      <p v-if="!native || !dataReady" class="app-caption drawer-intro">
+        {{ metadata[task].details }}
+      </p>
       <el-skeleton v-if="!dataReady" :rows="4" animated />
       <template v-else>
-        <NativeConfigTable v-if="native" :key="task" :tables="[taskTable[task]]" in-drawer />
+        <NativeConfigTable v-if="native" :key="task" :tables="[taskTable[task]]" in-drawer>
+          <template #intro
+            ><p class="app-caption drawer-intro">{{ metadata[task].details }}</p></template
+          >
+        </NativeConfigTable>
         <ConfigDraftEditor
           v-else-if="task === 'collect' || task === 'delivery'"
           :key="task + ':' + farm"
