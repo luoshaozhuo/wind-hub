@@ -487,7 +487,7 @@ async function deleteGroup(row: { id: string; points: number; tasks: number; sys
               </div>
             </template>
           </el-table-column>
-          <el-table-column width="82" align="right">
+          <el-table-column width="82" align="right" fixed="right">
             <template #default="{ row }">
               <el-tag v-if="row.system" type="info" size="small">System</el-tag>
               <template v-else-if="manageSection === 'table'">

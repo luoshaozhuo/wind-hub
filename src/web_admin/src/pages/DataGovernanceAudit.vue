@@ -135,7 +135,7 @@ watch(
             </template>
           </el-table-column>
           <el-table-column prop="source" label="记录来源" width="90" />
-          <el-table-column label="详情" width="70">
+          <el-table-column fixed="right" label="详情" width="70">
             <template #default="{ row }">
               <el-button link type="primary" @click="selectedId = row.id">查看</el-button>
             </template>

@@ -68,11 +68,11 @@ const shown = computed(() => rows.value.slice((page.value - 1) * 8, page.value *
     </el-form>
     <div v-if="showRows && !rangeOnly" class="workbench-stack exploration-preview">
       <el-table :data="shown" size="small" aria-label="合成数据预览">
-        <el-table-column prop="time" label="相对时间（s）" />
-        <el-table-column label="风速（m/s）">
+        <el-table-column prop="time" label="相对时间（s）" min-width="108" />
+        <el-table-column label="风速（m/s）" min-width="100">
           <template #default="{ row }">{{ row.wind.toFixed(2) }}</template>
         </el-table-column>
-        <el-table-column :label="'所选信号（' + signalUnit(selection.signal) + '）'">
+        <el-table-column :label="'所选信号（' + signalUnit(selection.signal) + '）'" min-width="160">
           <template #default="{ row }">{{ row[selection.signal].toFixed(2) }}</template>
         </el-table-column>
       </el-table>

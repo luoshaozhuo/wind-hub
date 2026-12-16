@@ -164,7 +164,7 @@ function openEdit(p: PointDef) {
             unitSymbolOf(s.row.unit) || s.row.unit
           }}</template></el-table-column
         >
-        <el-table-column label="Operation" :width="isMobile ? 108 : 170">
+        <el-table-column fixed="right" label="Operation" :width="isMobile ? 108 : 170">
           <template #default="s">
             <el-button
               v-if="originOf(s.row) === 'override'"

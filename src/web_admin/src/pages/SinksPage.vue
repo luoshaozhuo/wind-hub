@@ -316,7 +316,7 @@ async function remove(sink: SinkDef) {
           </template>
         </el-table-column>
         <el-table-column prop="queue_depth" label="队列深度" width="110" />
-        <el-table-column label="操作" min-width="210">
+        <el-table-column fixed="right" label="操作" min-width="210">
           <template #default="{ row }">
             <el-space wrap>
               <el-button link :disabled="busy" @click="verify(row)">验证</el-button>

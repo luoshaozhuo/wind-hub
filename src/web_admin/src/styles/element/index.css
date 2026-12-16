@@ -56,7 +56,25 @@
   color:var(--app-text-secondary);
   font-size:var(--app-font-label);
   font-weight:var(--app-font-weight-semibold);
+  display:flex;
+  align-items:center;
+  gap:2px;
+  white-space:nowrap;
 }
+.el-table th.is-center>.cell{justify-content:center}
+.el-table th.is-right>.cell{justify-content:flex-end}
+.el-table th .caret-wrapper{flex:0 0 16px}
+.el-table th .sort-caret{left:3px}
+.el-table th .el-table__column-filter-trigger{flex:none;margin:0}
+.el-table [class*="el-table-fixed-column--right"]>.cell{white-space:nowrap}
+/* The horizontal bar stays visible only when the table actually overflows. */
+.el-table--scrollable-x .el-table__body-wrapper>.el-scrollbar>.el-scrollbar__bar.is-horizontal{
+  display:block!important;
+  opacity:1;
+  height:8px;
+}
+.el-table--scrollable-x .el-table__body-wrapper>.el-scrollbar>.el-scrollbar__bar.is-horizontal
+.el-scrollbar__thumb{background:var(--app-text-muted)}
 .el-tag{font-size:var(--app-font-caption);font-weight:var(--app-font-weight-medium)}
 .el-tabs__item{font-size:var(--app-font-body);font-weight:var(--app-font-weight-regular)}
 .el-segmented{font-size:var(--app-font-body)}

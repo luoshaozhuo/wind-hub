@@ -129,7 +129,7 @@ function change(module: ModuleSummary, action: 'start' | 'stop' | 'reload') {
               >
             </template>
           </el-table-column>
-          <el-table-column label="操作" min-width="130">
+          <el-table-column fixed="right" label="操作" min-width="130">
             <template #default="{ row }">
               <span v-if="!row.manageable" class="subtle">独立管理</span>
               <el-button

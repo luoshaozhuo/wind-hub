@@ -342,7 +342,7 @@ defineExpose({
                 aria-label="有效期（s）"
                 @update:model-value="updateBinding($index, 'ttl', $event ?? NaN)" /></template
           ></el-table-column>
-          <el-table-column label="" width="50"
+          <el-table-column label="" width="50" fixed="right"
             ><template #default="{ $index }"
               ><el-button
                 text
@@ -377,7 +377,7 @@ defineExpose({
                 :aria-label="'功率点 ' + ($index + 1)"
                 @update:model-value="curveCell($index, 'power', $event)" /></template
           ></el-table-column>
-          <el-table-column width="54"
+          <el-table-column width="54" fixed="right"
             ><template #default="{ $index }"
               ><el-button
                 text

@@ -30,6 +30,7 @@ import {
 import {
   applyTableView,
   facetOptions,
+  tableHeaderMinWidth,
   type TableFilters,
   type TableSort,
 } from '../../domain/tableControls'
@@ -611,7 +612,7 @@ async function remove(row: DraftRow) {
           :column-key="f.id"
           :filters="facets[f.id]"
           sortable="custom"
-          min-width="94"
+          :min-width="tableHeaderMinWidth(f.label, 108, 2)"
           show-overflow-tooltip
         >
           <template #default="{ row }">

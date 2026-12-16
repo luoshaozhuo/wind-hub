@@ -2,7 +2,12 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Search } from '@element-plus/icons-vue'
-import { facetOptions, type TableFilters, type TableSort } from '../domain/tableControls'
+import {
+  facetOptions,
+  tableHeaderMinWidth,
+  type TableFilters,
+  type TableSort,
+} from '../domain/tableControls'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import { modelGroupName, modelTypes } from './configMap'
 import serviceDefaults from './defaults.json'
@@ -243,13 +248,29 @@ const titles = computed(() => {
   return (first.length ? first : cols.value).slice(0, 8)
 })
 const outputColumnWidths: Record<string, number> = {
-  id: 96,
-  target_type: 104,
-  hostname: 98,
-  ip: 105,
-  port: 72,
-  enabled: 72,
-  description: 96,
+  id: 154,
+  target_type: 117,
+  hostname: 155,
+  ip: 115,
+  port: 82,
+  enabled: 86,
+  description: 190,
+}
+const pointColumnWidths: Record<string, number> = {
+  name: 182,
+  set_id: 155,
+  protocol: 100,
+  business_point_name: 176,
+  raw_unit: 125,
+}
+function columnMinWidth(name: string) {
+  const preferred =
+    (isOutputTable.value
+      ? outputColumnWidths[name]
+      : table.value === 'pt_point'
+        ? pointColumnWidths[name]
+        : undefined) ?? (name === 'description' ? 180 : name === 'code' ? 86 : 108)
+  return tableHeaderMinWidth(graphFieldTitle(table.value, name), preferred, 2)
 }
 const hasTableQuery = computed(
   () =>
@@ -581,7 +602,6 @@ async function remove(row: Row) {
         v-loading="loading"
         :key="table"
         :data="data"
-        :class="{ 'output-table': isOutputTable }"
         :empty-text="hasTableQuery ? '没有匹配记录' : '暂无记录'"
         @sort-change="sortColumns"
         @filter-change="filterColumns"
@@ -594,10 +614,7 @@ async function remove(row: Row) {
           :column-key="c.name"
           sortable="custom"
           :filters="facets[c.name]"
-          :width="c.name === 'code' ? 80 : undefined"
-          :min-width="
-            isOutputTable ? outputColumnWidths[c.name] : c.name === 'description' ? 180 : 104
-          "
+          :min-width="columnMinWidth(c.name)"
           show-overflow-tooltip
         >
           <template #default="{ row }">{{
@@ -610,12 +627,7 @@ async function remove(row: Row) {
                 : valueText(row[c.name]) || '—'
           }}</template>
         </el-table-column>
-        <el-table-column
-          v-if="!readonlyTables.has(table)"
-          label="操作"
-          :width="isOutputTable ? 96 : 122"
-          :fixed="isOutputTable ? false : 'right'"
-        >
+        <el-table-column v-if="!readonlyTables.has(table)" label="操作" width="108" fixed="right">
           <template #default="{ row }">
             <el-button
               link
@@ -785,27 +797,6 @@ async function remove(row: Row) {
 }
 .native-toolbar-end {
   margin-inline-start: auto;
-}
-.output-table :deep(th.el-table__cell > .cell) {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding-inline: 8px;
-  white-space: nowrap;
-}
-.output-table :deep(th .caret-wrapper) {
-  width: 14px;
-  flex: none;
-}
-.output-table :deep(th .sort-caret) {
-  left: 2px;
-}
-.output-table :deep(th .el-table__column-filter-trigger) {
-  flex: none;
-  padding-inline: 1px;
-}
-.output-table :deep(.el-table__fixed-right-patch) {
-  display: none;
 }
 .output-empty {
   display: grid;

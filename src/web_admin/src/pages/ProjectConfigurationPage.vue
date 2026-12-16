@@ -254,7 +254,7 @@ watch(
         </el-table-column>
         <el-table-column label="协议" prop="protocol" min-width="90" />
         <el-table-column label="IP 地址" prop="ip" min-width="135" />
-        <el-table-column label="操作" width="128"
+        <el-table-column fixed="right" label="操作" width="128"
           ><template #default="{ row }">
             <el-button link type="primary" @click="openEditor(row.device)">编辑</el-button>
             <el-button link type="danger" @click="remove(row.device)">删除</el-button>

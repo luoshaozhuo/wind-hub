@@ -548,7 +548,7 @@ async function deleteGroup(row: { id: string }) {
               </div>
             </template>
           </el-table-column>
-          <el-table-column width="78" align="right">
+          <el-table-column width="78" align="right" fixed="right">
             <template #default="{ row }"
               ><el-button link type="danger" @click.stop="deleteModel(row)"
                 >Delete</el-button
@@ -576,7 +576,7 @@ async function deleteGroup(row: { id: string }) {
               </div>
             </template>
           </el-table-column>
-          <el-table-column width="78" align="right">
+          <el-table-column width="78" align="right" fixed="right">
             <template #default="{ row }"
               ><el-button link type="danger" @click.stop="deleteType(row)"
                 >Delete</el-button
@@ -604,7 +604,7 @@ async function deleteGroup(row: { id: string }) {
               </div>
             </template>
           </el-table-column>
-          <el-table-column width="78" align="right">
+          <el-table-column width="78" align="right" fixed="right">
             <template #default="{ row }"
               ><el-button link type="danger" @click.stop="deleteGroup(row)"
                 >Delete</el-button

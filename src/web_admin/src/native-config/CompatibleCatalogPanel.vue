@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import {
   applyTableView,
   facetOptions,
+  tableHeaderMinWidth,
   type TableFilters,
   type TableSort,
 } from '../domain/tableControls'
@@ -120,8 +121,13 @@ const source = computed(
         :column-key="key"
         :filters="facets[key]"
         sortable="custom"
-        :width="key === 'code' ? 80 : undefined"
-        :min-width="key === 'description' ? 200 : key === 'name' ? 180 : 100"
+        :min-width="
+          tableHeaderMinWidth(
+            graphFieldTitle(table, key),
+            key === 'description' ? 200 : key === 'name' ? 180 : key === 'code' ? 86 : 108,
+            2,
+          )
+        "
         show-overflow-tooltip
       >
         <template #default="{ row }">{{ display(row, key) || '—' }}</template>

@@ -128,7 +128,7 @@ async function remove(node: Node) {
       <el-table-column label="关联应用" min-width="115"
         ><template #default="{ row }">{{ row.services.length }}</template></el-table-column
       >
-      <el-table-column label="操作" width="142"
+      <el-table-column fixed="right" label="操作" width="142"
         ><template #default="{ row }"
           ><el-button link type="primary" @click="open(row)">编辑</el-button
           ><el-button link type="danger" @click="remove(row)">删除</el-button></template

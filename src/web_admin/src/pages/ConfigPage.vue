@@ -533,7 +533,7 @@ function handleAction(command: string) {
           <el-table-column prop="source" label="Source" width="110" />
           <el-table-column prop="comment" label="Comment" min-width="220" />
           <el-table-column prop="status" label="Status" width="110" />
-          <el-table-column label="Operation" width="140"
+          <el-table-column fixed="right" label="Operation" width="140"
             ><template #default="{ row }"
               ><el-button
                 link
