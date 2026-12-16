@@ -5,7 +5,15 @@ import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import { modelGroupName, modelTypes } from './configMap'
 import serviceDefaults from './defaults.json'
 import NativeConfigFields from './NativeConfigFields.vue'
-import { configTables, fieldTitles, readonlyTables, childTables, type Table } from './catalog'
+import {
+  configTables,
+  graphFieldTitle,
+  graphDictionaryFields,
+  readonlyTables,
+  childTables,
+  type GraphDictionaryTable,
+  type Table,
+} from './catalog'
 import {
   editConfig,
   getOptions,
@@ -66,7 +74,11 @@ const memberChoices = computed(() =>
 const scope = ref(false),
   conflict = ref('')
 const needsFarm = computed(() => scope.value && !nativeFarm.value)
+const pageSize = computed(() => (props.guided ? 12 : 40))
 const titles = computed(() => {
+  const dictionary = graphDictionaryFields[table.value as GraphDictionaryTable] as
+    readonly string[] | undefined
+  if (dictionary) return dictionary.flatMap((name) => cols.value.filter((c) => c.name === name))
   const taskColumns: Partial<Record<Table, string[]>> = {
     task_collector: ['id', 'collector_id', 'device_group', 'point_group', 'interval_ms', 'enabled'],
     task_delivery: [
@@ -135,12 +147,14 @@ watch(
     loading.value = true
     error.value = ''
     try {
-      const result = await getTable(draft, t, f, s, p)
+      const result = await getTable(draft, t, f, s, p, pageSize.value)
       if (active) {
         cols.value = result.columns
         data.value = result.data
         total.value = result.total
         scope.value = result.scoped
+        if (p > 1 && p > Math.ceil(result.total / pageSize.value))
+          page.value = Math.max(1, Math.ceil(result.total / pageSize.value))
       }
     } catch (cause) {
       if (active) error.value = cause instanceof Error ? cause.message : String(cause)
@@ -390,8 +404,9 @@ async function remove(row: Row) {
         <el-table-column
           v-for="c in titles"
           :key="c.name"
-          :label="fieldTitles[c.name] ?? c.name"
-          min-width="120"
+          :label="graphFieldTitle(table, c.name)"
+          :width="c.name === 'code' ? 80 : undefined"
+          :min-width="c.name === 'description' ? 180 : 104"
           show-overflow-tooltip
         >
           <template #default="{ row }">{{
@@ -411,13 +426,16 @@ async function remove(row: Row) {
           </template>
         </el-table-column>
       </el-table>
-      <el-pagination
-        v-if="total > 40"
-        v-model:current-page="page"
-        :page-size="40"
-        :total="total"
-        layout="total, prev, pager, next"
-      />
+      <div class="native-catalog-footer">
+        <span aria-live="polite">共 {{ total }} 条</span>
+        <el-pagination
+          v-if="total > pageSize"
+          v-model:current-page="page"
+          :page-size="pageSize"
+          :total="total"
+          layout="prev, pager, next"
+        />
+      </div>
     </template>
     <el-drawer
       v-model="opened"
@@ -441,6 +459,7 @@ async function remove(row: Row) {
           }}
         </p>
         <NativeConfigFields
+          :table="editingTable"
           :columns="editingCols"
           :presets="guided"
           :values="form"
@@ -461,6 +480,7 @@ async function remove(row: Row) {
         <template v-if="children">
           <el-divider content-position="left">{{ configTables[children.table] }}</el-divider>
           <NativeConfigFields
+            :table="children.table"
             :columns="children.columns"
             :locked="attached ? children.columns.map((c) => c.name) : []"
             :values="extra"
@@ -504,6 +524,12 @@ async function remove(row: Row) {
   </WorkbenchPanel>
 </template>
 <style scoped>
+.native-catalog-footer {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  gap: 0.6rem;
+}
 .native-toolbar {
   display: flex;
   align-items: center;

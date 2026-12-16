@@ -12,7 +12,9 @@ import {
   type Edit,
 } from '../src/native-config/database'
 
-import { serveReleaseFixture } from './releaseFixture'
+import { graphDictionaryFields } from '../src/native-config/catalog'
+import { readGraphDictionary, readReleasedDictionary, related } from '../src/native-config/database'
+import { releaseFixtureBytes, serveReleaseFixture } from './releaseFixture'
 
 beforeEach(() => {
   serveReleaseFixture()
@@ -24,6 +26,65 @@ vi.mock('sql.js/dist/sql-wasm.wasm?url', () => ({
 }))
 
 describe('configuration relationship map', () => {
+  it('covers every configuration table in the release dictionary with exact field names', async () => {
+    const file = await newConfig('2.1.0')
+    const graph = await readReleasedDictionary()
+    for (const [table, fields] of Object.entries(graphDictionaryFields)) {
+      const result = await getTable(file, table as keyof typeof graphDictionaryFields, '', '', 1)
+      expect([...fields].sort()).toEqual(result.columns.map((c) => c.name).sort())
+    }
+    expect(graph.meta_datatype).toHaveLength(13)
+    expect(graph.meta_protocol_datatype).toHaveLength(23)
+    expect(graph.meta_iec104_type).toHaveLength(21)
+    expect(graph.meta_iec104_cot).toHaveLength(39)
+    expect(graph.meta_quantity).toHaveLength(80)
+    expect(graph.meta_unit).toHaveLength(269)
+    expect(graph.pt_business_point).toHaveLength(449)
+    expect(graph.meta_iec104_type?.[0]).toMatchObject({ code: 1, name: 'M_SP_NA_1' })
+    expect(graph.meta_iec104_cot?.[0]).toMatchObject({ code: 1, name: 'periodic' })
+    expect(graph.meta_protocol_datatype?.[0]).toMatchObject({
+      protocol: expect.any(String),
+      raw_dtype: expect.any(String),
+      size: expect.any(Number),
+      description: expect.any(String),
+    })
+    const first = await getTable(file, 'meta_iec104_type', '', '', 1, 12)
+    const second = await getTable(file, 'meta_iec104_type', '', '', 2, 12)
+    expect(first.data).toHaveLength(12)
+    expect(second.data).toHaveLength(9)
+    expect(first.data.map((r) => r.code)).toEqual(
+      graph.meta_iec104_type?.slice(0, 12).map((r) => r.code),
+    )
+    const bytes = releaseFixtureBytes()
+    const saved = bytes.slice()
+    await readGraphDictionary(bytes)
+    expect(bytes).toEqual(saved)
+    const child = await related(file, 'inst_sink', { target_type: 'gateway' }, false)
+    expect(child?.columns.find((c) => c.name === 'gateway_id')?.reference).toEqual([
+      'task_gateway',
+      'id',
+    ])
+  })
+
+  it('requires only key tables for dependency hints, not unrelated IEC dictionaries', () => {
+    const status = (id: string, totals: Record<string, number>) =>
+      entityStatus(
+        entities.find((entry) => entry.id === id)!,
+        totals,
+      )
+    expect(status('business', { meta_datatype: 1, meta_unit: 1 }).missing).toEqual([])
+    expect(status('points', { meta_unit: 1, pt_business_point: 1, pt_set: 1 }).missing).toEqual([
+      'standards',
+    ])
+    expect(
+      status('points', { meta_unit: 1, pt_business_point: 1, pt_set: 1, meta_protocol_datatype: 1 })
+        .missing,
+    ).toEqual([])
+    expect(status('tables', {}).missing).toEqual([])
+    expect(status('pointGroups', {}).missing).toEqual([])
+    expect(status('devices', { dev_model: 1 }).missing).toEqual(['groups'])
+  })
+
   it.each(['1.0.0', '2.1.0'] as const)(
     'builds relationships in valid native %s SQLite',
     async (version) => {

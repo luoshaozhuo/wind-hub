@@ -7,21 +7,15 @@ export type Entity = {
   tables: readonly Table[]
   x: number
   y: number
-  needs?: readonly string[]
+  needs?: Readonly<Record<string, readonly Table[]>>
   builtin?: boolean
 }
 export const entities: readonly Entity[] = [
   {
     id: 'standards',
-    title: '协议与数据类型',
-    detail: '协议、原始类型、IEC 104 字典',
-    tables: [
-      'meta_protocol',
-      'meta_datatype',
-      'meta_protocol_datatype',
-      'meta_iec104_type',
-      'meta_iec104_cot',
-    ],
+    title: '数据类型与 IEC 104',
+    detail: '内置类型、协议原始类型与 IEC 104 字典',
+    tables: ['meta_datatype', 'meta_protocol_datatype', 'meta_iec104_type', 'meta_iec104_cot'],
     x: 0,
     y: 8,
     builtin: true,
@@ -41,7 +35,7 @@ export const entities: readonly Entity[] = [
     tables: ['pt_business_point'],
     x: 246,
     y: 126,
-    needs: ['units', 'standards'],
+    needs: { units: ['meta_unit'], standards: ['meta_datatype'] },
   },
   {
     id: 'sets',
@@ -58,7 +52,12 @@ export const entities: readonly Entity[] = [
     tables: ['pt_point'],
     x: 492,
     y: 126,
-    needs: ['business', 'sets', 'standards', 'units'],
+    needs: {
+      business: ['pt_business_point'],
+      sets: ['pt_set'],
+      standards: ['meta_protocol_datatype'],
+      units: ['meta_unit'],
+    },
   },
   {
     id: 'tables',
@@ -83,7 +82,7 @@ export const entities: readonly Entity[] = [
     tables: ['dev_model'],
     x: 984,
     y: 78,
-    needs: ['tables'],
+    needs: { tables: ['pt_table'] },
   },
   {
     id: 'groups',
@@ -100,7 +99,7 @@ export const entities: readonly Entity[] = [
     tables: ['inst_device'],
     x: 1230,
     y: 146,
-    needs: ['models', 'groups'],
+    needs: { models: ['dev_model'], groups: ['dev_group'] },
   },
   {
     id: 'brokers',
@@ -124,6 +123,7 @@ export const links: readonly Link[] = [
   { from: 'standards', to: 'business' },
   { from: 'units', to: 'business' },
   { from: 'business', to: 'points' },
+  { from: 'units', to: 'points', route: 220 },
   { from: 'sets', to: 'points' },
   { from: 'standards', to: 'points', route: 15 },
   { from: 'points', to: 'tables', kind: 'optional' },
@@ -145,9 +145,8 @@ export const modelGroupName = (model: string) => '机型 · ' + model
 
 export const entityStatus = (node: Entity, totals: Record<string, number>) => {
   const count = node.tables.reduce((n, table) => n + (totals[table] ?? 0), 0)
-  const missing = (node.needs ?? []).filter((id) => {
-    const prerequisite = entities.find((item) => item.id === id)!
-    return !prerequisite.tables.every((table) => (totals[table] ?? 0) > 0)
-  })
+  const missing = Object.entries(node.needs ?? {})
+    .filter(([, tables]) => tables.some((table) => !totals[table]))
+    .map(([id]) => id)
   return { count, missing, state: count > 0 ? 'ready' : missing.length ? 'blocked' : 'empty' }
 }

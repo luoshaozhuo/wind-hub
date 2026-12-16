@@ -4,9 +4,9 @@ export const configTables = {
   pt_business_point: '业务点（Business Point）',
   meta_datatype: '数据类型',
   meta_protocol: '协议',
-  meta_protocol_datatype: '协议数据类型',
-  meta_iec104_cot: 'IEC104 传送原因',
-  meta_iec104_type: 'IEC104 类型',
+  meta_protocol_datatype: '协议原始类型',
+  meta_iec104_cot: 'IEC 104 COT',
+  meta_iec104_type: 'IEC 104 TYPE',
   dev_farm: '风场',
   dev_group: '设备分组',
   dev_model: '设备型号',
@@ -62,7 +62,6 @@ export const dictionaries = [
   'meta_unit',
   'meta_quantity',
   'meta_datatype',
-  'meta_protocol',
   'meta_protocol_datatype',
   'meta_iec104_type',
   'meta_iec104_cot',
@@ -101,6 +100,10 @@ export const fieldTitles: Record<string, string> = {
   id: '编号',
   name: '名称',
   description: '说明',
+  code: 'Code',
+  category: '类别',
+  bit_width: '位宽（bit）',
+  size: '大小（字节）',
   farm_id: '风场',
   enabled: '启用',
   protocol: '协议',
@@ -128,6 +131,7 @@ export const fieldTitles: Record<string, string> = {
   model_id: '型号',
   device_type: '设备类型',
   target_type: '输出类型',
+  target: '目标地址',
   sink_id: '输出目标',
   hostname: '主机名',
   ip: 'IP 地址',
@@ -155,6 +159,31 @@ export const fieldTitles: Record<string, string> = {
   model_parameters: '模型参数（JSON）',
   control: '控制路由（JSON）',
 }
+/** Display order follows the operational meaning of the fields; field names follow SQLite. */
+export const graphDictionaryFields = {
+  meta_datatype: ['dtype', 'category', 'bit_width', 'description'],
+  meta_protocol_datatype: ['protocol', 'raw_dtype', 'size', 'description'],
+  meta_iec104_type: ['code', 'name', 'description'],
+  meta_iec104_cot: ['code', 'name', 'description'],
+  meta_quantity: ['name', 'base_unit'],
+  meta_unit: ['unit', 'symbol', 'quantity', 'scale_to_base', 'offset_to_base'],
+  pt_business_point: ['name', 'dtype', 'unit', 'description'],
+  inst_broker: ['id', 'name', 'type', 'hostname', 'port', 'enabled', 'description'],
+  inst_sink: ['id', 'target_type', 'hostname', 'ip', 'port', 'enabled', 'description'],
+} as const
+export type GraphDictionaryTable = keyof typeof graphDictionaryFields
+export const graphFieldTitles: Partial<Record<GraphDictionaryTable, Record<string, string>>> = {
+  meta_protocol_datatype: { protocol: '协议类型', raw_dtype: '原始类型' },
+  meta_iec104_type: { name: 'Name' },
+  meta_iec104_cot: { name: 'Name' },
+  meta_quantity: { name: '物理量' },
+  meta_unit: { symbol: '单位符号', scale_to_base: '转基准比例', offset_to_base: '转基准偏移' },
+  inst_broker: { type: '代理类型' },
+}
+export function graphFieldTitle(table: string, field: string) {
+  return graphFieldTitles[table as GraphDictionaryTable]?.[field] ?? fieldTitles[field] ?? field
+}
+
 export const childTables: Partial<Record<Table, Record<string, Table>>> = {
   inst_device: {
     ads: 'inst_dev_ext_ads',

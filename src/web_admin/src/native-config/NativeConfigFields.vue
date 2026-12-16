@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { modelTypes } from './configMap'
-import { fieldTitles } from './catalog'
+import { fieldTitles, graphFieldTitle, type Table } from './catalog'
 import type { Input, Column } from './database'
 defineProps<{
+  table?: Table
   columns: Column[]
   values: Input
   options: Record<string, string[]>
@@ -33,7 +34,11 @@ const longFields = new Set([
     <el-form-item
       v-for="c in columns"
       :key="c.name"
-      :label="fieldTitles[c.name] ?? c.name"
+      :label="
+        table === 'inst_sink_ext_gateway' && c.name === 'gateway_id'
+          ? '网关任务'
+          : graphFieldTitle(table ?? '', c.name)
+      "
       :required="c.required && c.defaultSql === null"
     >
       <el-select

@@ -1,5 +1,13 @@
 import type { Database, Value } from 'sql.js'
-import { allowed, childKey, childTables, readonlyTables, type Table } from './catalog'
+import {
+  allowed,
+  childKey,
+  childTables,
+  readonlyTables,
+  graphDictionaryFields,
+  type GraphDictionaryTable,
+  type Table,
+} from './catalog'
 import { modelGroupName } from './configMap'
 import { loadReleaseOriginal } from './releaseOriginal'
 import resourceContracts from './contracts.json'
@@ -254,7 +262,7 @@ export function tableColumns(db: Database, table: Table): Column[] {
           : table === 'pt_point' && name === 'raw_dtype'
             ? ['meta_protocol_datatype', 'raw_dtype']
             : table === 'inst_sink_ext_gateway' && name === 'gateway_id'
-              ? ['serv_gateway', 'id']
+              ? ['task_gateway', 'id']
               : refs[String(name)],
     }),
   )
@@ -276,6 +284,7 @@ export async function getTable(
   farm: string,
   search: string,
   page: number,
+  pageSize = 40,
 ) {
   return withDb(file, (db) => {
     const columns = tableColumns(db, table),
@@ -306,17 +315,76 @@ export async function getTable(
       from = ' FROM ' + quote(table) + where
     const total = Number(query(db, 'SELECT count(*)' + from, args)[0]?.[0])
     const sorted = columns.filter((c) => c.key).sort((a, b) => a.key - b.key)
+    const sort =
+      table === 'meta_iec104_type' || table === 'meta_iec104_cot'
+        ? ['code']
+        : sorted.map((c) => c.name)
+    const limit = Math.min(100, Math.max(1, Math.trunc(pageSize)))
     const data = rows(
       db,
       'SELECT *' +
         from +
-        (sorted.length ? ' ORDER BY ' + sorted.map((c) => quote(c.name)).join(',') : '') +
-        ' LIMIT 40 OFFSET ?',
-      [...args, Math.max(page - 1, 0) * 40],
+        (sort.length ? ' ORDER BY ' + sort.map(quote).join(',') : '') +
+        ' LIMIT ? OFFSET ?',
+      [...args, limit, Math.max(page - 1, 0) * limit],
     )
     return { columns, data, total, scoped: !!scope || columns.some((c) => c.name === 'farm_id') }
   })
 }
+export type GraphDictionaryData = Partial<Record<GraphDictionaryTable, Row[]>>
+/** Read named ordinary tables from a previously accepted compatible DB, never its views/triggers. */
+export async function readGraphDictionary(bytes: Uint8Array): Promise<GraphDictionaryData> {
+  const { Database } = await getEngine()
+  const db = new Database(bytes)
+  try {
+    db.run('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON')
+    const objects = schema(db)
+    const result: GraphDictionaryData = {}
+    for (const [key, columns] of Object.entries(graphDictionaryFields)) {
+      if (
+        !objects.some(
+          ([kind, name, , ddl]) =>
+            kind === 'table' && name === key && /^CREATE TABLE\b/i.test(String(ddl)),
+        )
+      )
+        continue
+      const physical = query(db, 'PRAGMA table_xinfo(' + quote(key) + ')')
+      if (
+        !columns.every((name) => physical.some((column) => column[1] === name && column[6] === 0))
+      )
+        continue
+      const found = rows(
+        db,
+        'SELECT ' +
+          columns.map(quote).join(',') +
+          ' FROM ' +
+          quote(key) +
+          ' ORDER BY ' +
+          columns.slice(0, 2).map(quote).join(',') +
+          ' LIMIT 4501',
+      )
+      if (
+        found.length <= 4500 &&
+        found.every((row) =>
+          Object.values(row).every(
+            (value) =>
+              value === null ||
+              typeof value === 'number' ||
+              (typeof value === 'string' && value.length <= 4096),
+          ),
+        )
+      )
+        result[key as GraphDictionaryTable] = found
+    }
+    return result
+  } finally {
+    db.close()
+  }
+}
+export async function readReleasedDictionary() {
+  return readGraphDictionary(await loadReleaseOriginal())
+}
+
 export function valueText(value: Value | undefined) {
   if (value instanceof Uint8Array)
     return Array.from(value, (b) => b.toString(16).padStart(2, '0')).join('')
@@ -427,8 +495,13 @@ export async function getOptions(
           const cols = tableColumns(db, table as Table)
           if (!cols.some((c) => c.name === key)) return [table + '.' + key, []]
           const filtered = cols.some((c) => c.name === 'farm_id')
+          const gatewayTask = table === 'task_gateway' && !!farm
           const rawType = !!protocol && table === 'meta_protocol_datatype' && key === 'raw_dtype'
-          const filters = [...(filtered ? ['farm_id=?'] : []), ...(rawType ? ['protocol=?'] : [])]
+          const filters = [
+            ...(filtered ? ['farm_id=?'] : []),
+            ...(gatewayTask ? ['gateway_id IN (SELECT id FROM serv_gateway WHERE farm_id=?)'] : []),
+            ...(rawType ? ['protocol=?'] : []),
+          ]
           return [
             table + '.' + key,
             query(
@@ -441,7 +514,7 @@ export async function getOptions(
                 ' ORDER BY ' +
                 quote(key) +
                 ' LIMIT 3000',
-              [...(filtered ? [farm] : []), ...(rawType ? [protocol] : [])],
+              [...(filtered || gatewayTask ? [farm] : []), ...(rawType ? [protocol] : [])],
             ).map((row) => valueText(row[0])),
           ]
         }),

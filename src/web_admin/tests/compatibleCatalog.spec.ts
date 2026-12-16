@@ -1,58 +1,60 @@
 import { describe, expect, it } from 'vitest'
 import { emptyDraftRows } from '../src/domain/configDraftSchema'
 import { emptyPointCatalog } from '../src/domain/pointCatalog'
-import { compatibleCatalog, withIec104Reference } from '../src/native-config/compatibleCatalog'
+import { compatibleCatalog } from '../src/native-config/compatibleCatalog'
 import { resolveAdminPreviewLocation, previewRoute } from '../src/domain/workspaces'
 
 describe('configuration graph with a selected compatible DB', () => {
-  it('lists the imported dictionary and current farm targets without inventing broker rows', () => {
+  it('does not mistake a task reference or an unreadable table for a configured entity', () => {
     const rows = emptyDraftRows()
-    rows.point_tables = [{ id: 'custom_point_table', protocol: 'iec104' }]
     rows.delivery_tasks = [{ id: 'custom_export', kind: 'redis', target: 'redis.test' }]
     const saved = {
       ...emptyPointCatalog(),
-      units: [{ id: 'qa_units', label: 'QA unit' }],
       business: [{ id: 'qa_business', unit: 'qa_units', dtype: 'f32' }],
-      rawTypes: [{ id: 'M_ME_NC_1', protocol: 'iec104' }],
-      iecTypes: [{ id: 'M_ME_NC_1' }],
     }
     const result = compatibleCatalog(rows, saved)
-    expect(result.counts).toMatchObject({
-      meta_protocol: 1,
-      meta_unit: 1,
-      pt_business_point: 1,
-      inst_sink: 1,
-      inst_broker: 0,
+    expect(result.counts).toEqual({ pt_business_point: 1 })
+    expect(result.byEntity.brokers?.[0]?.source).toBe('unavailable')
+    expect(result.byEntity.outputs?.[0]).toMatchObject({
+      source: 'observed',
+      rows: [{ id: 'custom_export', target_type: 'redis', target: 'redis.test' }],
     })
-    expect(result.byEntity.standards?.[0]?.rows).toEqual([{ name: 'iec104' }])
-    expect(result.byEntity.outputs?.[0]?.rows).toEqual([
-      { name: 'custom_export', detail: 'redis · redis.test' },
-    ])
-    expect(compatibleCatalog(emptyDraftRows()).counts.inst_sink).toBe(0)
-    expect(compatibleCatalog(emptyDraftRows()).counts.meta_protocol).toBe(0)
+    expect(compatibleCatalog(rows, saved, { inst_broker: [], inst_sink: [] }).counts).toMatchObject(
+      { inst_broker: 0, inst_sink: 0 },
+    )
   })
 
-  it('derives the visible dictionary from older records if no dedicated dictionary was saved', () => {
+  it('keeps complete release types selectable after one legacy IEC point is added', () => {
     const rows = emptyDraftRows()
+    const release = {
+      meta_iec104_type: [
+        { code: 1, name: 'M_SP_NA_1' },
+        { code: 13, name: 'M_ME_NC_1' },
+      ],
+      meta_iec104_cot: [{ code: 1, name: 'periodic' }],
+    }
     rows.point_tables = [{ id: 'iec', protocol: 'iec104' }]
-    rows.points = [
-      {
-        id: 'p',
-        table_id: 'iec',
-        business: 'frequency',
-        data_type: 'float32',
-        unit: 'Hz',
-        address: '{"type":"M_ME_NC_1"}',
-      },
-    ]
-    expect(compatibleCatalog(rows).counts).toMatchObject({
-      meta_protocol: 1,
-      meta_datatype: 1,
-      meta_protocol_datatype: 1,
-      meta_iec104_type: 1,
-      pt_business_point: 1,
-      meta_unit: 1,
+    rows.points = [{ id: 'p', table_id: 'iec', address: '{"type":"M_ME_NC_1"}' }]
+    const result = compatibleCatalog(rows, undefined, {}, release)
+    expect(result.byEntity.standards?.map((v) => v.title)).toEqual([
+      '数据类型',
+      '协议原始类型',
+      'IEC 104 TYPE',
+      'IEC 104 COT',
+      '当前测点已用类型',
+    ])
+    expect(result.byEntity.standards?.find((v) => v.key === 'meta_iec104_type')).toMatchObject({
+      source: 'release',
+      fields: ['code', 'name', 'description'],
+      rows: release.meta_iec104_type,
     })
+    expect(result.counts.meta_iec104_type).toBeUndefined()
+    const current = compatibleCatalog(rows, undefined, { meta_iec104_type: [] }, release)
+    expect(current.byEntity.standards?.find((v) => v.key === 'meta_iec104_type')).toMatchObject({
+      source: 'current',
+      rows: [],
+    })
+    expect(current.counts.meta_iec104_type).toBe(0)
   })
 })
 
@@ -63,26 +65,4 @@ describe('task configuration previews', () => {
     expect(resolveAdminPreviewLocation('#/admin/TaskConfig/gateway').taskTab).toBe('gateway')
     expect(previewRoute('#/admin/TaskConfig/gateway', false).redirect).toBe(true)
   })
-})
-
-it('labels baseline references without replacing real IEC type data', () => {
-  const type = { key: 'meta_iec104_type', title: 'IEC 104', rows: [] }
-  const reference = [
-    {
-      key: 'meta_iec104_type',
-      title: '类型参考',
-      rows: [{ name: 'M_SP_NA_1' }],
-      reference: true as const,
-    },
-    {
-      key: 'meta_iec104_cot',
-      title: '传送原因参考',
-      rows: [{ name: 'spontaneous' }],
-      reference: true as const,
-    },
-  ]
-  expect(withIec104Reference([type], reference)).toEqual(reference)
-  const saved = { ...type, rows: [{ name: 'stored_type' }] }
-  expect(withIec104Reference([saved], reference)).toEqual([saved, reference[1]])
-  expect(type.rows).toEqual([])
 })

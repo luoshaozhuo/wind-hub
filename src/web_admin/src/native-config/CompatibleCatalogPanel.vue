@@ -1,34 +1,46 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import type { CompatibilityCatalog } from './compatibleCatalog'
+import { computed, ref, watch } from 'vue'
+import { graphFieldTitle } from './catalog'
+import { valueText } from './database'
+import type { CatalogView } from './compatibleCatalog'
 const props = defineProps<{
-  views: CompatibilityCatalog['byEntity'][string]
-  entity: string
+  views: CatalogView[]
   referenceStatus?: '' | 'loading' | 'unavailable'
 }>()
 const selected = ref('')
 const query = ref('')
 const page = ref(1)
-const size = 25
+const size = 12
 const active = computed(() => props.views.find((v) => v.key === selected.value) ?? props.views[0])
+const table = computed(() =>
+  active.value?.key === 'used_iec104_type' ? 'meta_iec104_type' : (active.value?.key ?? ''),
+)
 const matches = computed(() => {
   const term = query.value.trim().toLowerCase()
   return (active.value?.rows ?? []).filter(
     (r) =>
-      !term || [r.name, r.detail, r.unit, r.dtype].some((v) => v?.toLowerCase().includes(term)),
+      !term ||
+      (active.value?.fields ?? []).some((key) => valueText(r[key]).toLowerCase().includes(term)),
   )
 })
 const slice = computed(() => matches.value.slice((page.value - 1) * size, page.value * size))
-const note = computed(() =>
-  active.value?.reference
-    ? '来自随版本发布的字典，仅供查阅，未写入当前 DB。'
-    : ({
-        standards: '显示当前配置中可读取的协议与类型；兼容视图不读取当前 DB 的 IEC 104 传送原因。',
-        units: '当前配置支持查看单位，不保存独立的物理量与换算字典。',
-        business: '显示当前配置中已有的业务点；缺少定义的字段用「—」表示。',
-        brokers: '当前配置格式不保存独立的消息代理记录。',
-        outputs: '目标来自当前风场的分发任务，可在「任务配置 → 分发任务」调整。',
-      }[props.entity] ?? ''),
+watch([() => active.value?.key, query], () => {
+  page.value = 1
+})
+watch(
+  () => matches.value.length,
+  (length) => {
+    page.value = Math.min(page.value, Math.max(1, Math.ceil(length / size)))
+  },
+)
+const source = computed(
+  () =>
+    ({
+      current: '当前 DB · 只读',
+      release: '内置字典 · 只读',
+      observed: '当前配置引用 · 只读',
+      unavailable: '当前视图未读取',
+    })[active.value?.source ?? 'unavailable'],
 )
 </script>
 
@@ -40,70 +52,73 @@ const note = computed(() =>
         v-model="selected"
         :placeholder="active?.title"
         aria-label="字典分类"
-        @change="page = 1"
       >
         <el-option v-for="v in views" :key="v.key" :label="v.title" :value="v.key" />
       </el-select>
-      <el-input
-        v-model="query"
-        aria-label="搜索当前字典"
-        placeholder="搜索"
-        clearable
-        @input="page = 1"
-      />
-      <el-tag effect="plain" type="info">{{
-        active?.reference ? '发布参考 · 只读' : '当前配置 · 只读'
-      }}</el-tag>
+      <el-input v-model="query" aria-label="搜索当前字典" placeholder="搜索" clearable />
+      <el-tag effect="plain" type="info">{{ source }}</el-tag>
     </div>
-    <p class="app-caption">{{ note }}</p>
-    <p v-if="referenceStatus" class="app-caption" role="status">
-      {{
-        referenceStatus === 'loading'
-          ? '正在读取 IEC 104 发布参考…'
-          : '暂时无法读取 IEC 104 发布参考。'
-      }}
-    </p>
     <el-table
+      v-loading="referenceStatus === 'loading' && active?.source === 'unavailable'"
+      :key="active?.key"
       :data="slice"
-      max-height="490"
       :empty-text="
-        entity === 'standards' && !active?.reference
-          ? '当前视图未读取到此类记录'
-          : '当前配置没有此类记录'
+        active?.source === 'unavailable'
+          ? referenceStatus === 'unavailable'
+            ? '内置字典暂不可用'
+            : '兼容视图未读取到这张表'
+          : query
+            ? '没有匹配记录'
+            : '没有记录'
       "
     >
-      <el-table-column prop="name" label="编号" min-width="150" />
-      <el-table-column label="说明" min-width="145">
-        <template #default="{ row }">{{ row.detail || '—' }}</template>
+      <el-table-column
+        v-for="key in active?.fields ?? []"
+        :key="key"
+        :label="graphFieldTitle(table, key)"
+        :width="key === 'code' ? 80 : undefined"
+        :min-width="key === 'description' ? 200 : key === 'name' ? 180 : 100"
+        show-overflow-tooltip
+      >
+        <template #default="{ row }">{{
+          key === 'enabled' && row[key] !== undefined
+            ? Number(row[key]) === 1
+              ? '启用'
+              : '停用'
+            : valueText(row[key]) || '—'
+        }}</template>
       </el-table-column>
-      <template v-if="entity === 'business'">
-        <el-table-column label="单位" min-width="88"
-          ><template #default="{ row }">{{ row.unit || '—' }}</template></el-table-column
-        >
-        <el-table-column label="类型" min-width="88"
-          ><template #default="{ row }">{{ row.dtype || '—' }}</template></el-table-column
-        >
-      </template>
     </el-table>
-    <el-pagination
-      v-if="matches.length > size"
-      v-model:current-page="page"
-      :page-size="size"
-      :total="matches.length"
-      layout="total, prev, pager, next"
-    />
+    <div v-if="active?.source !== 'unavailable'" class="catalog-foot">
+      <span aria-live="polite">共 {{ matches.length }} 条</span>
+      <el-pagination
+        v-if="matches.length > size"
+        v-model:current-page="page"
+        :page-size="size"
+        :total="matches.length"
+        layout="prev, pager, next"
+      />
+    </div>
   </div>
 </template>
 
 <style scoped>
-.catalog-toolbar {
+.catalog-toolbar,
+.catalog-foot {
   display: flex;
   align-items: center;
   gap: 0.6rem;
   flex-wrap: wrap;
 }
+.catalog-toolbar {
+  margin-bottom: 0.65rem;
+}
 .catalog-toolbar .el-select,
 .catalog-toolbar .el-input {
   width: min(220px, 100%);
+}
+.catalog-foot {
+  min-height: 36px;
+  padding-top: 0.35rem;
 }
 </style>

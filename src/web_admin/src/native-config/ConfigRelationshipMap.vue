@@ -19,10 +19,15 @@ import type { DraftTable } from '../domain/configDraftSchema'
 import ConfigDraftEditor from '../components/workbench/ConfigDraftEditor.vue'
 import NativeConfigTable from './NativeConfigTable.vue'
 import CompatibleCatalogPanel from './CompatibleCatalogPanel.vue'
-import { compatibleCatalog, withIec104Reference, type CatalogView } from './compatibleCatalog'
+import { compatibleCatalog } from './compatibleCatalog'
 import { useDrawerContent } from '../composables/useDrawerContent'
 import { entities, entityStatus, links } from './configMap'
-import { getConfigCounts, getTable, newConfig } from './database'
+import {
+  getConfigCounts,
+  readGraphDictionary,
+  readReleasedDictionary,
+  type GraphDictionaryData,
+} from './database'
 import { nativeDraft } from './store'
 
 const props = defineProps<{ farm: string; base: string; native: boolean; initial?: string }>()
@@ -36,7 +41,6 @@ const loaded = ref('')
 const activeEntity = computed(() => entities.find((item) => item.id === selected.value))
 const byId = Object.fromEntries(entities.map((item) => [item.id, item]))
 const fallback: Record<string, DraftTable[]> = {
-  sets: ['point_tables'],
   points: ['point_tables'],
   tables: ['point_tables'],
   pointGroups: ['point_groups'],
@@ -47,15 +51,47 @@ const fallback: Record<string, DraftTable[]> = {
 const oldRows = computed(() =>
   !props.native ? workingFarmRows(props.farm, props.base, store) : undefined,
 )
+const compatDraft = computed(() => (!props.native ? getFarmDraft(props.farm) : undefined))
+const actualDictionary = ref<{ hash: string; data: GraphDictionaryData }>()
+const releaseDictionary = ref<GraphDictionaryData>({})
 const compatible = computed(() =>
-  oldRows.value ? compatibleCatalog(oldRows.value, getFarmDraft(props.farm)?.pointCatalog) : null,
+  oldRows.value
+    ? compatibleCatalog(
+        oldRows.value,
+        compatDraft.value?.pointCatalog,
+        actualDictionary.value?.hash === compatDraft.value?.hash
+          ? actualDictionary.value?.data
+          : undefined,
+        releaseDictionary.value,
+      )
+    : null,
+)
+watch(
+  [() => compatDraft.value?.hash, () => props.native],
+  async (_, __, onCleanup) => {
+    const file = compatDraft.value
+    if (!file?.native || file.bytes.length > 24 * 1024 * 1024) return
+    let active = true
+    onCleanup(() => {
+      active = false
+    })
+    try {
+      const data = await readGraphDictionary(
+        Uint8Array.from(atob(file.bytes), (c) => c.charCodeAt(0)),
+      )
+      if (active) actualDictionary.value = { hash: file.hash, data }
+    } catch {
+      // A compatible file can omit tables or have an unreadable optional dictionary.
+      // Leave those entries unknown; only the independently verified built-in dictionary may fill the UI.
+    }
+  },
+  { immediate: true },
 )
 const totals = computed(() => {
   const old = oldRows.value
   if (!old) return counts.value
   return {
     ...compatible.value?.counts,
-    pt_set: old.point_tables.length,
     pt_point: old.points.length,
     pt_table: old.point_tables.length,
     pt_group: old.point_groups.length,
@@ -112,53 +148,23 @@ const inLoad = computed(
 const configured = computed(
   () => Object.values(statuses.value).filter((s) => s.state === 'ready').length,
 )
-const iecReference = ref<CatalogView[]>([])
 const referenceStatus = ref<'loading' | 'unavailable' | ''>('')
-const compatibleViews = computed(() => {
-  const views = compatible.value?.byEntity[selected.value]
-  return selected.value === 'standards' && views
-    ? withIec104Reference(views, iecReference.value)
-    : views
-})
-watch([contentReady, selected, () => props.native], async ([ready, id, native], _, onCleanup) => {
-  if (!ready || id !== 'standards' || native || iecReference.value.length) return
-  let cancelled = false
-  onCleanup(() => {
-    cancelled = true
-  })
+const compatibleViews = computed(() => compatible.value?.byEntity[selected.value])
+watch([contentReady, selected, () => props.native], async ([ready, id, native]) => {
+  if (
+    !ready ||
+    native ||
+    !['standards', 'units'].includes(id) ||
+    Object.keys(releaseDictionary.value).length ||
+    referenceStatus.value === 'loading'
+  )
+    return
   referenceStatus.value = 'loading'
   try {
-    const seed = await newConfig('2.1.0')
-    const dictionaries = [
-      ['meta_iec104_type', 'IEC 104 类型 · 发布参考'],
-      ['meta_iec104_cot', 'IEC 104 传送原因 · 发布参考'],
-    ] as const
-    const reference = await Promise.all(
-      dictionaries.map(async ([key, title]) => {
-        const first = await getTable(seed, key, '', '', 1)
-        const entries = [...first.data]
-        for (let page = 2; entries.length < first.total; page++) {
-          const next = await getTable(seed, key, '', '', page)
-          if (!next.data.length) break
-          entries.push(...next.data)
-        }
-        return {
-          key,
-          title,
-          reference: true as const,
-          rows: entries.map((row) => ({
-            name: String(row.code) + ' · ' + String(row.name),
-            detail: String(row.description),
-          })),
-        }
-      }),
-    )
-    if (!cancelled) {
-      iecReference.value = reference
-      referenceStatus.value = ''
-    }
+    releaseDictionary.value = await readReleasedDictionary()
+    referenceStatus.value = ''
   } catch {
-    if (!cancelled) referenceStatus.value = 'unavailable'
+    referenceStatus.value = 'unavailable'
   }
 })
 function openNode(id: string) {
@@ -227,7 +233,12 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
 }
 const statusText = (id: string) => {
   const status = statuses.value[id]
-  if (status?.count) return props.native && byId[id]?.builtin ? '系统内置' : '已配置'
+  if (status?.count) return byId[id]?.builtin ? '系统内置' : '已配置'
+  if (!props.native && ['standards', 'units', 'sets', 'brokers', 'outputs'].includes(id)) {
+    const views = compatible.value?.byEntity[id]
+    if (views?.some((v) => v.source === 'current')) return '未配置'
+    return id === 'standards' || id === 'units' ? '可查内置字典' : '兼容视图'
+  }
   return status?.missing.length && props.native ? '缺少上游' : '未配置'
 }
 </script>
@@ -356,12 +367,16 @@ const statusText = (id: string) => {
         guided
         :drill-points="['sets', 'points', 'tables'].includes(selected)"
       />
+      <el-empty
+        v-else-if="selected === 'sets'"
+        description="兼容配置不单独维护测点集；请在点表中查看其测点。"
+        :image-size="56"
+      />
       <CompatibleCatalogPanel
         v-else-if="compatibleViews"
         :key="activeEntity.id"
         :views="compatibleViews"
-        :reference-status="selected === 'standards' ? referenceStatus : ''"
-        :entity="activeEntity.id"
+        :reference-status="['standards', 'units'].includes(selected) ? referenceStatus : ''"
       />
     </template>
   </el-drawer>

@@ -1,62 +1,103 @@
 import type { DraftRows } from '../domain/configDraftSchema'
 import { legacyPointCatalog, type PointCatalog } from '../domain/pointCatalog'
+import { configTables, graphDictionaryFields, type GraphDictionaryTable } from './catalog'
+import type { GraphDictionaryData, Row } from './database'
 
-type ViewRow = { name: string; detail?: string; unit?: string; dtype?: string }
-export type CatalogView = { key: string; title: string; rows: ViewRow[]; reference?: true }
-export type CompatibilityCatalog = ReturnType<typeof compatibleCatalog>
-
-export function compatibleCatalog(rows: DraftRows, saved?: PointCatalog) {
-  const catalog = saved ?? legacyPointCatalog(rows)
-  const protocols = [
-    ...new Set([
-      ...rows.point_tables.map((r) => r.protocol).filter(Boolean),
-      ...catalog.rawTypes.map((r) => r.protocol),
-    ]),
-  ]
-  const describe = (entries: { id: string; label?: string; unit?: string; dtype?: string }[]) =>
-    entries.map(({ id, label, unit, dtype }) => ({ name: id, detail: label, unit, dtype }))
-  const byEntity: Record<string, CatalogView[]> = {
-    standards: [
-      { key: 'meta_protocol', title: '通信协议', rows: protocols.map((name) => ({ name })) },
-      { key: 'meta_datatype', title: '数据类型', rows: describe(catalog.datatypes) },
-      {
-        key: 'meta_protocol_datatype',
-        title: '协议原始类型',
-        rows: catalog.rawTypes.map((r) => ({ name: r.id, detail: r.protocol })),
-      },
-      { key: 'meta_iec104_type', title: 'IEC 104 类型', rows: describe(catalog.iecTypes) },
-    ],
-    units: [{ key: 'meta_unit', title: '单位', rows: describe(catalog.units) }],
-    business: [{ key: 'pt_business_point', title: '业务点', rows: describe(catalog.business) }],
-    brokers: [{ key: 'inst_broker', title: '消息代理', rows: [] }],
-    outputs: [
-      {
-        key: 'inst_sink',
-        title: '输出目标',
-        rows: rows.delivery_tasks
-          .filter((r) => r.target || r.kind)
-          .map((r) => ({
-            name: r.id ?? '',
-            detail: [r.kind, r.target].filter(Boolean).join(' · '),
-          })),
-      },
-    ],
-  }
-  const counts = Object.fromEntries(
-    Object.values(byEntity).flatMap((views) => views.map((view) => [view.key, view.rows.length])),
-  )
-  return { byEntity, counts }
+export type CatalogView = {
+  key: string
+  title: string
+  fields: readonly string[]
+  rows: Row[]
+  source: 'current' | 'release' | 'observed' | 'unavailable'
 }
 
-/** Offer a reference without counting it or writing it into the working configuration. */
-export function withIec104Reference(views: CatalogView[], reference: CatalogView[]) {
-  return [
-    ...views.filter(
-      (view) => view.key !== 'meta_iec104_type' || view.rows.length || !reference.length,
+const standards = [
+  'meta_datatype',
+  'meta_protocol_datatype',
+  'meta_iec104_type',
+  'meta_iec104_cot',
+] as const
+const units = ['meta_quantity', 'meta_unit'] as const
+
+export function compatibleCatalog(
+  rows: DraftRows,
+  saved?: PointCatalog,
+  current: GraphDictionaryData = {},
+  release: GraphDictionaryData = {},
+) {
+  const catalog = saved ?? legacyPointCatalog(rows)
+  const view = (
+    key: GraphDictionaryTable,
+    data = current[key],
+    source: CatalogView['source'] = data === undefined ? 'unavailable' : 'current',
+  ): CatalogView => ({
+    key,
+    title: configTables[key],
+    fields: graphDictionaryFields[key],
+    rows: data ?? [],
+    source,
+  })
+  const dictionary = (key: GraphDictionaryTable) =>
+    current[key] !== undefined
+      ? view(key)
+      : release[key] !== undefined
+        ? view(key, release[key], 'release')
+        : view(key)
+  const usedIec =
+    current.meta_iec104_type === undefined && catalog.iecTypes.length
+      ? [
+          {
+            ...view(
+              'meta_iec104_type',
+              catalog.iecTypes.map(({ id, label }) => ({
+                name: id,
+                description: label ?? null,
+              })),
+              'observed',
+            ),
+            key: 'used_iec104_type',
+            title: '当前测点已用类型',
+            fields: ['name', 'description'],
+          } satisfies CatalogView,
+        ]
+      : []
+  const observedBusiness = catalog.business.map(({ id, label, unit, dtype }) => ({
+    name: id,
+    description: label ?? null,
+    unit: unit ?? null,
+    dtype: dtype ?? null,
+  }))
+  const outputView =
+    current.inst_sink === undefined && rows.delivery_tasks.length
+      ? {
+          ...view(
+            'inst_sink',
+            rows.delivery_tasks.map((r) => ({
+              id: r.id ?? '',
+              target_type: r.kind ?? '',
+              target: r.target ?? '',
+            })),
+            'observed',
+          ),
+          title: '分发任务引用的目标',
+          fields: ['id', 'target_type', 'target'],
+        }
+      : view('inst_sink')
+  const byEntity: Record<string, CatalogView[]> = {
+    standards: [...standards.map(dictionary), ...usedIec],
+    units: units.map(dictionary),
+    business: [
+      current.pt_business_point === undefined
+        ? view('pt_business_point', observedBusiness, saved ? 'current' : 'observed')
+        : view('pt_business_point'),
+    ],
+    brokers: [view('inst_broker')],
+    outputs: [outputView],
+  }
+  const counts = Object.fromEntries(
+    Object.values(byEntity).flatMap((views) =>
+      views.filter((v) => v.source === 'current').map((v) => [v.key, v.rows.length]),
     ),
-    ...reference.filter(
-      (view) =>
-        view.key !== 'meta_iec104_type' || !views.some((v) => v.key === view.key && v.rows.length),
-    ),
-  ]
+  )
+  return { byEntity, counts }
 }
