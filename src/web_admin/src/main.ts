@@ -28,3 +28,9 @@ async function bootstrap() {
 }
 
 void bootstrap()
+
+if (import.meta.env.VITE_API_MODE === 'mock' && import.meta.env.VITE_REVIEW === '1') {
+  void import('./mocks/ReviewTools.vue').then(({ default: ReviewTools }) => {
+    createApp(ReviewTools).mount(document.body.appendChild(document.createElement('div')))
+  })
+}
