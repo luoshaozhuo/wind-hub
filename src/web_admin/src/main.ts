@@ -46,9 +46,3 @@ void bootstrap().catch((error) => {
   const root = document.getElementById('app')
   if (root) root.textContent = 'Web Admin 启动失败，请刷新重试。' + String(error)
 })
-
-if (import.meta.env.VITE_API_MODE === 'mock' && import.meta.env.VITE_REVIEW === '1') {
-  void import('./mocks/ReviewTools.vue').then(({ default: ReviewTools }) => {
-    createApp(ReviewTools).mount(document.body.appendChild(document.createElement('div')))
-  })
-}
