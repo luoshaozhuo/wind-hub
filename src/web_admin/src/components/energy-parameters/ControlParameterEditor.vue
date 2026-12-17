@@ -451,7 +451,7 @@ defineExpose({
 .editor-intro {
   margin-block-end: var(--app-space-4);
   padding: var(--app-space-3);
-  border: 1px solid var(--app-border-soft);
+  border: var(--app-line-thin) var(--app-border-soft);
   border-radius: var(--app-panel-radius);
   background: var(--app-bg-subtle);
 }
@@ -502,7 +502,7 @@ defineExpose({
 .editor-device,
 .algorithm-fields {
   padding-block-end: var(--app-space-3);
-  border-block-end: 1px solid var(--app-border-soft);
+  border-block-end: var(--app-line-thin) var(--app-border-soft);
 }
 .editor-stack :deep(.el-table .el-input-number) {
   width: 100%;
@@ -515,7 +515,7 @@ defineExpose({
   padding: 0;
   margin: 0;
   list-style: none;
-  border: 1px solid var(--app-border-soft);
+  border: var(--app-line-thin) var(--app-border-soft);
   border-radius: var(--app-control-radius);
 }
 .ranking li {
@@ -524,7 +524,7 @@ defineExpose({
   grid-template-columns: auto 1fr auto;
   gap: var(--app-space-2);
   padding-inline: var(--app-space-2);
-  border-bottom: 1px solid var(--app-border-soft);
+  border-bottom: var(--app-line-thin) var(--app-border-soft);
   cursor: grab;
 }
 .ranking li:last-child {
@@ -537,7 +537,7 @@ defineExpose({
   margin-block-end: 0;
 }
 .status-explainer dt {
-  font-weight: 500;
+  font-weight: var(--app-font-weight-medium);
 }
 .status-explainer dd {
   margin: 0;

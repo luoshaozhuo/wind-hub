@@ -225,7 +225,7 @@ const originLabel = { inherited: '继承', local: '本表定义', override: '本
 }
 .lineage-stages li {
   padding: var(--app-space-3);
-  border: 1px solid var(--el-border-color-lighter);
+  border: var(--app-line-thin) var(--el-border-color-lighter);
   border-radius: var(--el-border-radius-base);
   background: var(--el-fill-color-extra-light);
 }

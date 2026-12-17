@@ -997,7 +997,6 @@ async function runWrite() {
 }
 .diagnostics-page {
   min-width: 0;
-  --el-color-primary: var(--app-status-info);
 }
 .diagnostics-heading {
   display: grid;

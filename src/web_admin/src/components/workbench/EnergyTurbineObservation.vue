@@ -212,7 +212,7 @@ const axisRanges = computed(() => {
 }
 .observation-offline {
   height: var(--app-chart-height-sm);
-  border: 1px solid var(--app-border-soft);
+  border: var(--app-line-thin) var(--app-border-soft);
   border-radius: var(--app-control-radius);
   display: grid;
   place-content: center;

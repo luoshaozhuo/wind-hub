@@ -134,7 +134,7 @@ function save() {
 
 <style scoped>
 .topology-editor {
-  border-block-end: 1px solid var(--app-border);
+  border-block-end: var(--app-line-thin) var(--app-border);
   padding-block-end: var(--app-space-3);
 }
 .topology-editor-fields {

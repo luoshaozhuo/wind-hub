@@ -443,7 +443,7 @@ function signals(unit: EnergyDevice, rec: ReturnType<typeof deviceMonitorReading
   padding: 0;
   color: var(--app-text-primary);
   background: var(--app-bg-surface);
-  border: 1px solid var(--app-border);
+  border: var(--app-line-thin) var(--app-border);
   border-radius: var(--app-control-radius);
   text-align: start;
   font: inherit;
@@ -453,7 +453,7 @@ function signals(unit: EnergyDevice, rec: ReturnType<typeof deviceMonitorReading
 }
 .device-status-tile:hover,
 .device-status-tile:focus-visible {
-  outline: 1px solid var(--app-action-primary);
+  outline: var(--app-line-thin) var(--app-action-primary);
   outline-offset: -1px;
 }
 .heat-legend li > .el-icon {
@@ -462,11 +462,11 @@ function signals(unit: EnergyDevice, rec: ReturnType<typeof deviceMonitorReading
 .heat-tile-head {
   justify-content: space-between;
   padding: var(--app-space-2) var(--app-space-2) var(--app-space-1);
-  border-block-end: 1px solid var(--app-border-soft);
+  border-block-end: var(--app-line-thin) var(--app-border-soft);
   min-width: 0;
 }
 .heat-device-id {
-  font-family: ui-monospace, monospace;
+  font-family: var(--app-font-mono);
   white-space: nowrap;
 }
 .heat-indicators {
@@ -477,7 +477,7 @@ function signals(unit: EnergyDevice, rec: ReturnType<typeof deviceMonitorReading
 .heat-indicator {
   display: inline-flex;
   align-items: center;
-  gap: 1px;
+  gap: var(--app-space-hairline);
   color: var(--app-text-regular);
   font-variant-numeric: tabular-nums;
 }
@@ -533,11 +533,11 @@ function signals(unit: EnergyDevice, rec: ReturnType<typeof deviceMonitorReading
 .heat-reading-label {
   display: flex;
   align-items: baseline;
-  gap: 2px;
+  gap: var(--app-space-tiny);
   white-space: nowrap;
 }
 .heat-reading-label small {
-  font-size: 0.9em;
+  font-size: var(--app-font-relative-small);
 }
 
 [data-heat='running'],

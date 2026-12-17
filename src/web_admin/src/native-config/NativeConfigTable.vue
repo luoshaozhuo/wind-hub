@@ -991,7 +991,7 @@ async function remove(row: Row) {
   padding: 0;
 }
 .native-drawer-intro {
-  margin-bottom: 12px;
+  margin-bottom: var(--app-space-3);
 }
 .native-table-picker {
   width: min(224px, 100%);
@@ -1004,9 +1004,9 @@ async function remove(row: Row) {
 }
 .output-empty {
   display: grid;
-  gap: 3px;
-  padding: 20px 8px;
-  line-height: 1.55;
+  gap: var(--app-table-label-gap);
+  padding: var(--app-space-5) var(--app-space-2);
+  line-height: var(--app-line-height-relaxed);
   color: var(--el-text-color-secondary);
 }
 .output-empty strong {

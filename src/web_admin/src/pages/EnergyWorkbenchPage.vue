@@ -572,7 +572,7 @@ function submitTarget() {
 }
 .farm-control-side {
   padding-block-end: var(--app-space-3);
-  border-block-end: 1px solid var(--app-border-soft);
+  border-block-end: var(--app-line-thin) var(--app-border-soft);
 }
 @container (min-width: 45rem) {
   .farm-control-grid {
@@ -582,7 +582,7 @@ function submitTarget() {
     padding-inline-end: var(--app-space-3);
     padding-block-end: 0;
     border-block-end: 0;
-    border-inline-end: 1px solid var(--app-border-soft);
+    border-inline-end: var(--app-line-thin) var(--app-border-soft);
   }
 }
 .farm-control-form {
@@ -601,7 +601,7 @@ function submitTarget() {
   display: grid;
   gap: var(--app-space-1);
   padding-block-end: var(--app-space-2);
-  border-block-end: 1px solid var(--app-border-soft);
+  border-block-end: var(--app-line-thin) var(--app-border-soft);
 }
 .farm-switch-row {
   display: flex;
@@ -613,7 +613,7 @@ function submitTarget() {
 .single-summary {
   margin: var(--app-space-2) 0;
   padding-block: var(--app-space-2);
-  border-block: 1px solid var(--app-border-soft);
+  border-block: var(--app-line-thin) var(--app-border-soft);
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--app-space-2) var(--app-space-3);

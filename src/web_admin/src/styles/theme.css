@@ -1,0 +1,155 @@
+:root {
+  /* 语义颜色、趋势色板与页面间距 */
+  --app-bg-page: #f4f6f8;
+  --app-bg-surface: #ffffff;
+  --app-bg-subtle: #f7f9fb;
+  --app-text-primary: #182230;
+  --app-text-regular: #475467;
+  --app-text-secondary: #77808f;
+  --app-text-muted: #98a2b3;
+  --app-text-inverse: #ffffff;
+  --app-border: #e5e9ef;
+  --app-border-soft: #eef0f3;
+
+  --app-action-primary: #409eff;
+  --app-status-info: #2563a6;
+  --app-status-healthy: #1f7a4d;
+  --app-status-warning: #b26a00;
+  --app-status-fault: #c23a3a;
+  --app-status-disabled: #7b8492;
+  --app-trend-1: #2563a6;
+  --app-trend-2: #08776c;
+  --app-trend-3: #925516;
+  --app-trend-4: #7250bb;
+  --app-trend-5: #b43e70;
+  --app-trend-6: #546477;
+  --app-trend-7: #8f3d14;
+  --app-trend-8: #206398;
+  --app-trend-9: #666f14;
+  --app-trend-10: #624852;
+
+  --app-content-max-width: 1800px;
+  --app-header-height: 64px;
+  --app-sidebar-width: 216px;
+  --app-page-padding: 24px;
+  --app-page-padding-tablet: 18px;
+  --app-page-padding-mobile: 12px;
+  --app-section-gap: 24px;
+  --app-card-gap: 16px;
+  --app-toolbar-gap: 12px;
+
+  --app-space-1: 4px;
+  --app-space-2: 8px;
+  --app-space-3: 12px;
+  --app-space-4: 16px;
+  --app-space-6: 24px;
+  --app-space-8: 32px;
+
+  /* 字体与排版 */
+  --app-font-family:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --app-font-page-title: 26px;
+  --app-font-dialog-title: 18px;
+  --app-font-section-title: 14px;
+  --app-font-panel-title: 13px;
+  --app-font-body: 12px;
+  --app-font-label: 11px;
+  --app-font-caption: 10px;
+  --app-font-metric: 22px;
+  --app-font-metric-lg: 28px;
+  --app-font-weight-regular: 400;
+  --app-font-weight-medium: 500;
+  --app-font-weight-semibold: 600;
+  --app-font-weight-strong: 650;
+  --app-font-weight-bold: 700;
+  --app-line-height-tight: 1.2;
+  --app-line-height-compact: 1.35;
+  --app-line-height-body: 1.5;
+
+  /* 组件尺寸与阴影 */
+  --app-card-radius: 12px;
+  --app-card-padding: 16px;
+  --app-dialog-radius: 8px;
+  --app-panel-radius: 10px;
+  --app-control-radius: 6px;
+  --app-control-height: 32px;
+  --app-control-width-compact: 6rem;
+  --app-control-width-short: 7rem;
+  --app-field-width-sm: 9.375rem;
+  --app-field-width-md: 11.25rem;
+  --app-field-width-lg: 18.75rem;
+  --app-table-row-padding: 8px;
+  --app-table-scroll-height: 12px;
+  --app-elevation-soft: 0 1px 2px rgba(16, 24, 40, 0.03);
+
+  --app-menu-item-height: 2.375rem;
+  --app-mobile-header-min-height: 3.625rem;
+  --app-mobile-nav-width: 16.25rem;
+
+  --app-dialog-width-sm: 35rem;
+  --app-dialog-width-md: 42.5rem;
+  --app-drawer-width-sm: 35rem;
+  --app-drawer-width-md: 56rem;
+  --app-drawer-width-lg: 67.5rem;
+
+  --app-chart-height-sm: 14.5rem;
+  --app-chart-height-md: 16.25rem;
+  --app-chart-height-lg: 22.5rem;
+  --app-chart-height-xl: 31.25rem;
+  --app-table-viewport-height: 35rem;
+
+  --app-layout-pane-min-width: 18rem;
+  --app-master-pane-width: 22.5rem;
+  --app-master-detail-min-height: 27.5rem;
+  --app-picker-max-height: 30rem;
+  --app-tooltip-max-width: 22.5rem;
+
+  --app-card-min-width: 17rem;
+  --app-row-min-height: 1.75rem;
+  --app-meter-height: 0.3125rem;
+  --app-accent-width: 2.125rem;
+  --app-accent-height: 0.125rem;
+  --app-radius-pill: 999px;
+
+  --app-status-dot-size: 0.375rem;
+  --app-help-icon-size: 1.125rem;
+
+  /* 管理页面、线条与图形 */
+  --app-admin-primary: var(--app-status-info);
+  --app-flow-shared: #8060b1;
+  --app-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --app-font-diagram-title: 16px;
+  --app-font-menu-icon: 20px;
+  --app-font-relative-small: 0.9em;
+  --app-line-height-single: 1;
+  --app-line-height-dense: 1.15;
+  --app-line-height-title: 1.25;
+  --app-line-height-normal: 1.4;
+  --app-line-height-relaxed: 1.55;
+  --app-line-thin: 1px solid;
+  --app-line-strong: 2px solid;
+  --app-line-accent: 3px solid;
+  --app-line-dashed: 1px dashed;
+  --app-radius-circle: 50%;
+  --app-radius-small: 2px;
+  --app-diagram-radius: 8px;
+  --app-space-hairline: 1px;
+  --app-space-tiny: 2px;
+  --app-space-compact: 6px;
+  --app-space-medium: 10px;
+  --app-space-5: 20px;
+  --app-diagram-dot-size: 7px;
+  --app-diagram-line-length: 17px;
+  --app-diagram-legend-gap: 14px;
+  --app-task-node-padding-x: 9px;
+  --app-task-node-padding-bottom: 18px;
+  --app-relation-node-padding-x: 11px;
+  --app-relation-node-gap: 5px;
+  --app-relation-badge-padding-x: 7px;
+  --app-table-label-gap: 3px;
+  --app-flow-line-width: 2;
+  --app-flow-line-active-width: 3;
+  --app-task-line-width: 1.6;
+  --app-ring-width: 4;
+  --app-host-trend-width: 1.25;
+}

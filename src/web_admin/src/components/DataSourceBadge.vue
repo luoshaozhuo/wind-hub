@@ -24,10 +24,10 @@ const detail = computed(() => props.reason || dataSourceLabels[props.state])
   align-items: center;
   gap: 0.3rem;
   padding: 0.18rem 0.45rem;
-  border: 1px solid currentColor;
+  border: var(--app-line-thin) currentColor;
   border-radius: var(--app-control-radius, 4px);
   font-size: var(--app-font-caption, 12px);
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold);
   white-space: nowrap;
 }
 .source-badge.pending {

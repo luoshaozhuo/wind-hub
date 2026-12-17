@@ -341,7 +341,7 @@ const statsLabels = [
   margin: 0;
 }
 .farm-secondary {
-  border-block-start: 1px solid var(--app-border-soft);
+  border-block-start: var(--app-line-thin) var(--app-border-soft);
   margin-block: var(--app-space-2) 0;
   padding-block-start: var(--app-space-2);
 }

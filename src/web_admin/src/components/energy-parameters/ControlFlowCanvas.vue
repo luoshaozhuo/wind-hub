@@ -271,13 +271,13 @@ onBeforeUnmount(() => {
 .control-flow {
   --flow-p: var(--el-color-primary);
   --flow-q: var(--el-color-warning);
-  --flow-shared: #8060b1;
+  --flow-shared: var(--app-flow-shared);
   --flow-neutral: var(--el-color-info);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   min-width: 0;
   height: clamp(380px, calc(100dvh - 157px), 830px);
-  border: 1px solid var(--app-border);
+  border: var(--app-line-thin) var(--app-border);
   border-radius: var(--app-panel-radius);
   background: var(--el-bg-color);
   overflow: hidden;
@@ -299,7 +299,7 @@ onBeforeUnmount(() => {
 .control-flow-header {
   justify-content: space-between;
   padding: var(--app-space-2) var(--app-space-3);
-  border-bottom: 1px solid var(--app-border-soft);
+  border-bottom: var(--app-line-thin) var(--app-border-soft);
 }
 .flow-legends span {
   display: inline-flex;
@@ -335,19 +335,19 @@ onBeforeUnmount(() => {
 }
 .control-flow footer {
   padding: var(--app-space-2) var(--app-space-3);
-  border-top: 1px solid var(--app-border-soft);
+  border-top: var(--app-line-thin) var(--app-border-soft);
 }
 .stage-node {
   position: relative;
   box-sizing: border-box;
   width: var(--flow-node-width);
   height: 79px;
-  border: 1px solid var(--app-border);
+  border: var(--app-line-thin) var(--app-border);
   border-radius: var(--app-panel-radius);
   background: var(--el-bg-color);
 }
 .stage-node:not(.tone-neutral) {
-  border-inline-start: 3px solid var(--flow-tone);
+  border-inline-start: var(--app-line-accent) var(--flow-tone);
 }
 .stage-node[data-access='outside'] {
   background: var(--app-bg-subtle);
@@ -373,7 +373,7 @@ button.stage-body {
 }
 button.stage-body:hover,
 button.stage-body:focus-visible {
-  outline: 1px solid var(--el-text-color-secondary);
+  outline: var(--app-line-thin) var(--el-text-color-secondary);
   outline-offset: 1px;
   cursor: pointer;
   background: var(--app-bg-subtle);
@@ -398,10 +398,10 @@ button.stage-body:focus-visible {
   inset-inline-end: 4px;
   inset-block-start: -12px;
   background: var(--el-color-warning-light-9);
-  border: 1px solid var(--el-color-warning-light-5);
+  border: var(--app-line-thin) var(--el-color-warning-light-5);
   color: var(--el-color-warning-dark-2);
   border-radius: var(--app-control-radius);
-  padding: 0 4px;
+  padding: 0 var(--app-space-1);
   font-size: var(--app-font-caption);
 }
 .stage-flag.is-saved {
@@ -428,7 +428,7 @@ button.stage-body:focus-visible {
 }
 .control-flow-viewport :deep(.vue-flow__edge-path) {
   stroke: var(--flow-tone, var(--flow-neutral));
-  stroke-width: 2;
+  stroke-width: var(--app-flow-line-width);
 }
 .control-flow-viewport :deep(.flow-tracking .vue-flow__edge-path) {
   stroke-dasharray: 6 4;

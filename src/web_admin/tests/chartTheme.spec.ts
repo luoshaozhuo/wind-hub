@@ -5,7 +5,7 @@ import { workbenchYGradient, workbenchTrendPalette } from '../src/utils/chartThe
 import { readFileSync } from 'node:fs'
 import { init } from 'echarts'
 
-const tokens = readFileSync('src/styles/tokens/semantic.css', 'utf8')
+const tokens = readFileSync('src/styles/theme.css', 'utf8')
 
 afterEach(() => {
   document.querySelector('#trend-test-tokens')?.remove()

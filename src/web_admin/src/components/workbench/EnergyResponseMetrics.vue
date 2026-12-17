@@ -96,7 +96,7 @@ const measured = computed(() =>
 <style scoped>
 .energy-response {
   min-width: 0;
-  border-block-start: 1px solid var(--app-border-soft);
+  border-block-start: var(--app-line-thin) var(--app-border-soft);
   padding-block-start: var(--app-space-2);
 }
 .energy-response p {
@@ -120,7 +120,7 @@ const measured = computed(() =>
   margin: 0;
   color: var(--app-text-primary);
   font-size: var(--app-font-panel-title);
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;

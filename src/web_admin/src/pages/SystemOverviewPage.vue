@@ -429,5 +429,3 @@ async function run(action: Lifecycle) {
     </div>
   </section>
 </template>
-
-<style src="../styles/overview.css"></style>

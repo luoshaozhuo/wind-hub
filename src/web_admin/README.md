@@ -43,7 +43,7 @@ npm run format:check
 
 ### 前端样式规范
 
-当前[前端编码规则](../../ai_shared/rules/frontend.md)。页面复用 `src/styles/typography.css`、`src/styles/tokens/` 和 `src/styles/element/`，不为单页定义字号或主题。
+当前[前端编码规则](../../ai_shared/rules/frontend.md)。在 `src/styles/theme.css` 统一定义视觉参数，`components.css` 管理通用组件和 Element Plus 映射，`layout.css` 管理页面布局。页面通过变量引用主题。
 
 ### 在 Admin 从零创建原生 SQLite
 

@@ -67,7 +67,7 @@ const options = computed(() =>
   --el-segmented-item-selected-color: var(--el-color-primary-dark-2);
   --el-segmented-item-hover-bg-color: var(--app-bg-page);
   --el-segmented-padding: var(--app-space-1);
-  border: 1px solid var(--app-border);
+  border: var(--app-line-thin) var(--app-border);
   border-radius: var(--app-radius-pill);
 }
 
@@ -85,8 +85,8 @@ const options = computed(() =>
   display: inline-flex;
   align-items: center;
   gap: var(--app-space-1);
-  font-weight: 600;
-  line-height: 1;
+  font-weight: var(--app-font-weight-semibold);
+  line-height: var(--app-line-height-single);
   white-space: nowrap;
 }
 

@@ -105,7 +105,7 @@ const traces = computed(() => {
 }
 circle {
   fill: none;
-  stroke-width: 4;
+  stroke-width: var(--app-ring-width);
 }
 .track {
   stroke: var(--app-border);
@@ -124,7 +124,7 @@ dl > div {
   align-items: baseline;
   justify-content: space-between;
   gap: var(--app-space-1);
-  line-height: 1.4;
+  line-height: var(--app-line-height-normal);
 }
 dt,
 dd {
@@ -139,7 +139,7 @@ dt::before {
   inline-size: var(--app-space-1);
   block-size: var(--app-space-1);
   margin-inline-end: var(--app-space-1);
-  border-radius: 50%;
+  border-radius: var(--app-radius-circle);
   background: var(--ring-tint);
 }
 dd {
@@ -153,7 +153,7 @@ dd {
 }
 .host-load-trends path {
   fill: none;
-  stroke-width: 1.25;
+  stroke-width: var(--app-host-trend-width);
   vector-effect: non-scaling-stroke;
   stroke-linejoin: round;
   stroke-linecap: round;

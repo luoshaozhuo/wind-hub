@@ -481,13 +481,13 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
   align-items: center;
 }
 .node-status {
-  gap: 6px;
+  gap: var(--app-space-compact);
 }
 .dot {
   width: 7px;
   height: 7px;
   flex: 0 0 7px;
-  border-radius: 50%;
+  border-radius: var(--app-radius-circle);
   display: inline-block;
   background: currentColor;
 }
@@ -524,15 +524,15 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 4px;
-  padding: 8px 11px;
+  gap: var(--app-space-1);
+  padding: var(--app-space-2) var(--app-relation-node-padding-x);
   font: inherit;
   color: var(--el-text-color-secondary);
   cursor: pointer;
   pointer-events: auto;
 }
 .map-node:is(.ready, .empty, .blocked) {
-  border-left: 3px solid var(--graph-accent);
+  border-left: var(--app-line-accent) var(--graph-accent);
   color: var(--el-text-color-primary);
 }
 .map-node.builtin:not(:disabled) {
@@ -545,15 +545,15 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
 .map-node:not(:disabled):hover,
 .map-node:focus-visible {
   border-color: var(--el-color-primary);
-  outline: 2px solid var(--el-color-primary-light-5);
+  outline: var(--app-line-strong) var(--el-color-primary-light-5);
 }
 .node-heading {
   width: 100%;
   min-width: 0;
   justify-content: space-between;
-  gap: 5px;
-  font-size: 16px;
-  line-height: 1.15;
+  gap: var(--app-relation-node-gap);
+  font-size: var(--app-font-diagram-title);
+  line-height: var(--app-line-height-dense);
 }
 .node-heading strong {
   min-width: 0;
@@ -569,18 +569,18 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
   flex: none;
 }
 .node-status .el-icon {
-  font-size: 13px;
+  font-size: var(--app-font-panel-title);
 }
 .node-count {
   flex: none;
-  font-size: 12px;
-  border-radius: 10px;
-  padding: 1px 7px;
+  font-size: var(--app-font-body);
+  border-radius: var(--app-panel-radius);
+  padding: var(--app-space-hairline) var(--app-relation-badge-padding-x);
   background: var(--el-color-primary-light-8);
   color: var(--el-color-primary);
 }
 .node-detail {
-  font-size: 12px;
+  font-size: var(--app-font-body);
   color: var(--el-text-color-secondary);
   min-width: 0;
   max-width: 100%;
@@ -590,7 +590,7 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
 }
 .node-status {
   color: var(--graph-accent);
-  font-size: 11px;
+  font-size: var(--app-font-label);
 }
 .map-handle {
   opacity: 0;

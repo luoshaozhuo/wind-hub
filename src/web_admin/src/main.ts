@@ -5,7 +5,9 @@ import ElementPlus from 'element-plus'
 import 'element-plus/dist/index.css'
 import App from './App.vue'
 import { queryClient } from './api/queryClient'
-import './styles/index.css'
+import './styles/theme.css'
+import './styles/components.css'
+import './styles/layout.css'
 
 // 内嵌标注预览直接复用 MSW handlers，避免 Service Worker 握手阻塞 Vue 挂载。
 function installReviewFetch() {

@@ -380,7 +380,6 @@ async function write() {
 <style scoped>
 .site-diagnostics {
   min-width: 0;
-  --el-color-primary: var(--app-status-info);
 }
 .diagnostic-heading {
   display: grid;

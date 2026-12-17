@@ -210,7 +210,7 @@ function pendingGroup(k: string) {
 .toolbar-dot {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: var(--app-radius-circle);
   margin-inline-start: var(--app-space-1);
   background: var(--el-color-warning);
 }

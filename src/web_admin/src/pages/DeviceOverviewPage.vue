@@ -445,7 +445,7 @@ function acknowledgeAlarm(event: DeviceMonitorEvent) {
   font-variant-numeric: tabular-nums;
 }
 .equipment-kpi + .equipment-kpi {
-  border-inline-start: 1px solid var(--app-border-soft);
+  border-inline-start: var(--app-line-thin) var(--app-border-soft);
 }
 .equipment-kpi dt {
   display: flex;
@@ -508,7 +508,7 @@ function acknowledgeAlarm(event: DeviceMonitorEvent) {
   .equipment-kpi:last-child {
     grid-column: 1 / -1;
     border-inline-start: 0;
-    border-block-start: 1px solid var(--app-border-soft);
+    border-block-start: var(--app-line-thin) var(--app-border-soft);
   }
 }
 </style>

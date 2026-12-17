@@ -35,9 +35,9 @@ defineProps<{ node: LinkView['nodes'][number] }>()
 .link-card-details {
   display: grid;
   align-content: start;
-  gap: 2px;
+  gap: var(--app-space-tiny);
   min-width: 0;
-  line-height: 1.25;
+  line-height: var(--app-line-height-title);
 }
 .link-card-details strong,
 .link-card-meta {
@@ -67,7 +67,7 @@ defineProps<{ node: LinkView['nodes'][number] }>()
 .link-card-status i {
   inline-size: 6px;
   block-size: 6px;
-  border-radius: 50%;
+  border-radius: var(--app-radius-circle);
   background: var(--el-color-info);
 }
 .link-card-status[data-tone='success'] i {

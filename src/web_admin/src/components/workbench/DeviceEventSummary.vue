@@ -234,7 +234,7 @@ const stamp = (at: number) => formatTimestamp(new Date(at))
 }
 .event-track + .event-track {
   padding-block-start: var(--app-space-2);
-  border-block-start: 1px solid var(--app-border-soft);
+  border-block-start: var(--app-line-thin) var(--app-border-soft);
 }
 .event-rail {
   display: block;
@@ -252,7 +252,7 @@ const stamp = (at: number) => formatTimestamp(new Date(at))
   cursor: pointer;
 }
 .event-rail:focus-visible {
-  outline: 1px solid var(--app-action-primary);
+  outline: var(--app-line-thin) var(--app-action-primary);
   outline-offset: -1px;
 }
 .event-marquee,
@@ -268,7 +268,7 @@ const stamp = (at: number) => formatTimestamp(new Date(at))
 .event-rail-item {
   min-width: max-content;
   padding: var(--app-space-1) var(--app-space-2);
-  border-inline-end: 1px solid var(--app-border-soft);
+  border-inline-end: var(--app-line-thin) var(--app-border-soft);
 }
 .event-marquee-moving {
   animation: event-marquee var(--event-duration) linear infinite;
@@ -310,7 +310,7 @@ const stamp = (at: number) => formatTimestamp(new Date(at))
   overflow-wrap: anywhere;
 }
 .event-row + .event-row {
-  border-block-start: 1px solid var(--app-border-soft);
+  border-block-start: var(--app-line-thin) var(--app-border-soft);
 }
 .event-row time {
   grid-column: 2;

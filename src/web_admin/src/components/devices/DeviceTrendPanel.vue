@@ -144,7 +144,7 @@ const {
 .trend-view-bar {
   justify-content: space-between;
   padding: var(--app-space-2) 0 var(--app-space-3);
-  border-top: 1px solid var(--app-border-soft);
+  border-top: var(--app-line-thin) var(--app-border-soft);
 }
 .trend-window-control > span {
   color: var(--app-text-secondary);
@@ -165,8 +165,8 @@ const {
   justify-content: center;
   width: var(--app-help-icon-size);
   height: var(--app-help-icon-size);
-  border: 1px solid var(--app-border-soft);
-  border-radius: 50%;
+  border: var(--app-line-thin) var(--app-border-soft);
+  border-radius: var(--app-radius-circle);
   background: transparent;
   padding: 0;
   color: var(--app-text-muted);

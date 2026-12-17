@@ -960,7 +960,7 @@ const statTone = (onlineCount: number, total: number): Tone => {
 .dot {
   width: var(--app-status-dot-size);
   height: var(--app-status-dot-size);
-  border-radius: 50%;
+  border-radius: var(--app-radius-circle);
   display: inline-block;
   background: var(--app-status-disabled);
 }
@@ -1028,7 +1028,7 @@ const statTone = (onlineCount: number, total: number): Tone => {
   min-width: 0;
   padding: var(--app-space-4);
   background: var(--app-bg-surface);
-  border: 1px solid var(--app-border);
+  border: var(--app-line-thin) var(--app-border);
   border-radius: var(--app-dialog-radius);
   box-shadow: var(--app-elevation-soft);
   overflow: hidden;
@@ -1087,7 +1087,7 @@ const statTone = (onlineCount: number, total: number): Tone => {
   display: grid;
   gap: var(--app-space-2);
   font-size: var(--app-font-label);
-  line-height: 1.5;
+  line-height: var(--app-line-height-body);
 }
 .metric-tooltip b {
   font-weight: var(--app-font-weight-bold);
@@ -1097,7 +1097,7 @@ const statTone = (onlineCount: number, total: number): Tone => {
   align-items: center;
   gap: var(--app-space-2);
   padding: var(--app-space-1) var(--app-space-2);
-  border: 1px solid currentColor;
+  border: var(--app-line-thin) currentColor;
   border-radius: var(--app-control-radius);
   font-size: var(--app-font-caption);
   font-weight: var(--app-font-weight-bold);
@@ -1107,14 +1107,14 @@ const statTone = (onlineCount: number, total: number): Tone => {
 .ov-status-pill i {
   width: var(--app-status-dot-size);
   height: var(--app-status-dot-size);
-  border-radius: 50%;
+  border-radius: var(--app-radius-circle);
   background: currentColor;
 }
 .hero-value {
   margin-top: var(--app-space-3);
-  font-family: 'SFMono-Regular', Consolas, monospace;
+  font-family: var(--app-font-mono);
   font-size: var(--app-font-metric-lg);
-  line-height: 1.15;
+  line-height: var(--app-line-height-dense);
   font-weight: var(--app-font-weight-bold);
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
@@ -1139,7 +1139,7 @@ const statTone = (onlineCount: number, total: number): Tone => {
 }
 .value,
 .mono-cell {
-  font-family: 'SFMono-Regular', Consolas, monospace;
+  font-family: var(--app-font-mono);
   font-variant-numeric: tabular-nums;
 }
 .info {
@@ -1159,7 +1159,7 @@ const statTone = (onlineCount: number, total: number): Tone => {
 }
 .kv-list {
   margin-top: var(--app-space-3);
-  border-top: 1px solid var(--app-border-soft);
+  border-top: var(--app-line-thin) var(--app-border-soft);
 }
 .kv-list > div,
 .compact-bars > div,
@@ -1173,7 +1173,7 @@ const statTone = (onlineCount: number, total: number): Tone => {
   min-height: var(--app-row-min-height);
   color: var(--app-text-secondary);
   font-size: var(--app-font-label);
-  border-bottom: 1px solid var(--app-border-soft);
+  border-bottom: var(--app-line-thin) var(--app-border-soft);
 }
 .kv-list > div:last-child,
 .compact-bars > div:last-child,
@@ -1205,7 +1205,7 @@ const statTone = (onlineCount: number, total: number): Tone => {
 }
 .compact-bars {
   margin-top: var(--app-space-1);
-  border-top: 1px solid var(--app-border-soft);
+  border-top: var(--app-line-thin) var(--app-border-soft);
 }
 .ellipsis,
 .model-name {
@@ -1225,14 +1225,14 @@ const statTone = (onlineCount: number, total: number): Tone => {
   grid-template-columns: repeat(2, 1fr);
   gap: 0;
   margin-top: var(--app-space-3);
-  border-top: 1px solid var(--app-border-soft);
-  border-left: 1px solid var(--app-border-soft);
+  border-top: var(--app-line-thin) var(--app-border-soft);
+  border-left: var(--app-line-thin) var(--app-border-soft);
 }
 .four-metrics > div {
   min-width: 0;
   padding: var(--app-space-2) var(--app-space-2);
-  border-right: 1px solid var(--app-border-soft);
-  border-bottom: 1px solid var(--app-border-soft);
+  border-right: var(--app-line-thin) var(--app-border-soft);
+  border-bottom: var(--app-line-thin) var(--app-border-soft);
 }
 .four-metrics span,
 .resource-grid span {
@@ -1247,7 +1247,7 @@ const statTone = (onlineCount: number, total: number): Tone => {
 }
 .sink-list {
   margin-top: var(--app-space-3);
-  border-top: 1px solid var(--app-border-soft);
+  border-top: var(--app-line-thin) var(--app-border-soft);
 }
 .sink-name {
   min-width: 0;
@@ -1285,7 +1285,7 @@ const statTone = (onlineCount: number, total: number): Tone => {
   height: var(--app-meter-height);
   overflow: hidden;
   background: var(--app-border-soft);
-  border-radius: 2px;
+  border-radius: var(--app-radius-small);
 }
 .meter i {
   display: block;
@@ -1298,7 +1298,7 @@ const statTone = (onlineCount: number, total: number): Tone => {
 .health-check {
   margin-top: var(--app-space-3);
   padding-top: var(--app-space-1);
-  border-top: 1px solid var(--app-border-soft);
+  border-top: var(--app-line-thin) var(--app-border-soft);
   border-bottom: 0;
 }
 .compact-card {
@@ -1306,7 +1306,7 @@ const statTone = (onlineCount: number, total: number): Tone => {
 }
 .distribution-list {
   margin-top: var(--app-space-2);
-  border-top: 1px solid var(--app-border-soft);
+  border-top: var(--app-line-thin) var(--app-border-soft);
 }
 .alarm-grid {
   display: grid;
@@ -1350,10 +1350,10 @@ const statTone = (onlineCount: number, total: number): Tone => {
 .count-badge {
   min-width: var(--app-control-height);
   padding: var(--app-space-1) var(--app-space-2);
-  border: 1px solid currentColor;
+  border: var(--app-line-thin) currentColor;
   border-radius: var(--app-control-radius);
   text-align: center;
-  font-family: 'SFMono-Regular', Consolas, monospace;
+  font-family: var(--app-font-mono);
   font-size: var(--app-font-label);
   font-weight: var(--app-font-weight-bold);
 }
@@ -1361,15 +1361,15 @@ const statTone = (onlineCount: number, total: number): Tone => {
   display: inline-block;
   min-width: calc(var(--app-control-height) + var(--app-space-4));
   padding: var(--app-space-1) var(--app-space-1);
-  border: 1px solid currentColor;
+  border: var(--app-line-thin) currentColor;
   border-radius: var(--app-control-radius);
   text-align: center;
   font-size: var(--app-font-caption);
   font-weight: var(--app-font-weight-bold);
-  line-height: 1.35;
+  line-height: var(--app-line-height-compact);
 }
 .state-text {
-  font-family: 'SFMono-Regular', Consolas, monospace;
+  font-family: var(--app-font-mono);
   font-size: var(--app-font-caption);
   font-weight: var(--app-font-weight-bold);
   letter-spacing: 0.03em;

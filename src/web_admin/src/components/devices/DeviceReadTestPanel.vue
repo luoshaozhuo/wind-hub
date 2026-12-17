@@ -204,7 +204,7 @@ async function readSelectedPoint() {
   margin-top: var(--app-space-3);
 }
 .read-result-details code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--app-font-mono);
   font-size: var(--app-font-label);
 }
 @media (max-width: 1199px) {

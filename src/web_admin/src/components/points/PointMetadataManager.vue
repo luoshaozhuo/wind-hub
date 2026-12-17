@@ -615,7 +615,7 @@ async function deleteGroup(row: { id: string; points: number; tasks: number; sys
 .metadata-list-pane {
   min-width: 0;
   padding-right: var(--app-space-3);
-  border-right: 1px solid var(--app-border-soft);
+  border-right: var(--app-line-thin) var(--app-border-soft);
 }
 .metadata-editor-main {
   min-width: 0;
@@ -651,7 +651,7 @@ async function deleteGroup(row: { id: string; points: number; tasks: number; sys
   }
   .metadata-list-pane {
     border-right: 0;
-    border-bottom: 1px solid var(--app-border-soft);
+    border-bottom: var(--app-line-thin) var(--app-border-soft);
     padding: 0 0 var(--app-space-3);
   }
   .metadata-editor-main {

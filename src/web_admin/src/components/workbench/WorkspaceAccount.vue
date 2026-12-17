@@ -147,7 +147,7 @@ async function save() {
 <style scoped>
 .workspace-account {
   flex: none;
-  border-top: 1px solid var(--app-border);
+  border-top: var(--app-line-thin) var(--app-border);
   padding: var(--app-space-2);
   background: var(--app-bg-surface);
 }
@@ -172,7 +172,7 @@ async function save() {
   background: var(--app-bg-subtle);
 }
 .workspace-account-trigger:focus-visible {
-  outline: 2px solid var(--el-color-primary);
+  outline: var(--app-line-strong) var(--el-color-primary);
   outline-offset: -2px;
 }
 .workspace-account-avatar {

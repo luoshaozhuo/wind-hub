@@ -269,7 +269,7 @@ function selectNode(id: string) {
   height: auto;
   margin: 0;
   text-align: start;
-  border: 1px solid var(--app-border);
+  border: var(--app-line-thin) var(--app-border);
 }
 .service-node :deep(.offset-port) {
   left: 76%;
@@ -288,10 +288,10 @@ function selectNode(id: string) {
   pointer-events: none;
 }
 .link-viewport :deep(.vue-flow__edge-path) {
-  stroke-width: 2;
+  stroke-width: var(--app-flow-line-width);
 }
 .link-viewport :deep(.vue-flow__edge.selected .vue-flow__edge-path) {
-  stroke-width: 3;
+  stroke-width: var(--app-flow-line-active-width);
 }
 .link-viewport :deep(.edge-control .vue-flow__edge-path) {
   stroke-dasharray: 6 4;

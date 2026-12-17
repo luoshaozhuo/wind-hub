@@ -294,7 +294,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: var(--app-space-3);
   padding: var(--app-space-2) 0;
-  border-bottom: 1px solid var(--app-border-soft);
+  border-bottom: var(--app-line-thin) var(--app-border-soft);
 }
 .detail-list > div:last-child {
   border-bottom: 0;

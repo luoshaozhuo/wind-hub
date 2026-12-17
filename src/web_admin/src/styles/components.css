@@ -1,4 +1,55 @@
+/* 基础排版 */
+body,button,input,textarea,select{font-family:var(--app-font-family)}
+
+.app-page-title,.head h1{
+  margin:0;
+  color:var(--app-text-primary);
+  font-size:var(--app-font-page-title);
+  line-height:var(--app-line-height-tight);
+  font-weight:var(--app-font-weight-strong);
+  letter-spacing:-.02em;
+}
+.app-section-title{
+  margin:0;
+  color:var(--app-text-primary);
+  font-size:var(--app-font-section-title);
+  line-height:var(--app-line-height-compact);
+  font-weight:var(--app-font-weight-semibold);
+}
+.app-panel-title{
+  margin:0;
+  color:var(--app-text-primary);
+  font-size:var(--app-font-panel-title);
+  line-height:var(--app-line-height-compact);
+  font-weight:var(--app-font-weight-semibold);
+}
+.app-body,.head p{
+  color:var(--app-text-regular);
+  font-size:var(--app-font-body);
+  line-height:var(--app-line-height-body);
+  font-weight:var(--app-font-weight-regular);
+}
+.head p{margin:var(--app-space-2) 0 0;color:var(--app-text-secondary)}
+.app-caption{
+  color:var(--app-text-secondary);
+  font-size:var(--app-font-caption);
+  line-height:var(--app-line-height-body);
+  font-weight:var(--app-font-weight-regular);
+}
+.app-metric{
+  color:var(--app-text-primary);
+  font-size:var(--app-font-metric);
+  line-height:var(--app-line-height-tight);
+  font-weight:var(--app-font-weight-semibold);
+}
+
+.app-reading {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Element Plus */
 :root{
+  --el-color-primary:var(--app-action-primary);
   --el-font-family:var(--app-font-family);
   --el-font-size-base:var(--app-font-body);
   --el-font-size-small:var(--app-font-label);
@@ -58,7 +109,7 @@
   font-weight:var(--app-font-weight-semibold);
   display:flex;
   align-items:center;
-  gap:2px;
+  gap:var(--app-space-tiny);
   white-space:nowrap;
 }
 .el-table th.is-center>.cell{justify-content:center}
@@ -75,7 +126,7 @@
 .app-fit-table>.el-table .el-table__body>tbody>.el-table__row>td>.cell{white-space:nowrap}
 /* Reserve a separate rail below the viewport, instead of covering data cells. */
 .el-table--scrollable-x>.el-table__inner-wrapper>.el-table__body-wrapper>.el-scrollbar:has(>.el-scrollbar__bar.is-horizontal){
-  --app-table-scroll-rail:12px;
+  --app-table-scroll-rail:var(--app-table-scroll-height);
   display:grid;
   grid-template-rows:minmax(0,1fr) var(--app-table-scroll-rail);
 }
@@ -105,7 +156,7 @@
 .el-drawer__header{
   margin-bottom:0;
   padding-bottom:var(--app-space-3);
-  border-bottom:1px solid var(--app-border-soft);
+  border-bottom:var(--app-line-thin) var(--app-border-soft);
 }
 .el-drawer__title{
   color:var(--app-text-primary);
@@ -168,4 +219,122 @@
 .config-fast-drawer { --el-transition-duration: .14s; }
 @media (prefers-reduced-motion: reduce) {
   .config-fast-drawer { --el-transition-duration: .01s; }
+}
+
+.configuration-workspace, .diagnostics-page, .site-diagnostics, .system-overview {
+  --el-color-primary: var(--app-admin-primary);
+}
+
+/* 通用工具类 */
+.app-muted{color:var(--app-text-muted)}
+.app-secondary{color:var(--app-text-secondary)}
+.app-actions{display:flex;align-items:center;gap:var(--app-space-2)}
+.app-full-width{width:100%}
+.app-mono{font-family:var(--app-font-mono)}
+.app-text-fault{color:var(--app-status-fault)}
+.app-mt-3{margin-top:var(--app-space-3)}
+
+/* 元数据表格 */
+/* Master-detail 元数据管理（Points / Devices 的 Manage Metadata Drawer）共享样式。
+ * 两个页面使用同一套对象列表表格与信息排版，避免各自 scoped deep selector 重复定义。 */
+.metadata-object-table {
+  width: 100%;
+  cursor: pointer;
+}
+
+.metadata-object-table .el-table__inner-wrapper::before {
+  display: none;
+}
+
+.metadata-object-table .el-table__cell {
+  padding: var(--app-space-2) 0 !important;
+}
+
+.metadata-object-table .el-table__row.current-row > td.el-table__cell {
+  background: var(--app-bg-subtle);
+}
+
+.metadata-object-info {
+  min-width: 0;
+  padding-left: var(--app-space-1);
+}
+
+.metadata-object-info b,
+.metadata-object-info small {
+  display: block;
+}
+
+.metadata-object-info b {
+  color: var(--app-text-primary);
+  font-size: var(--app-font-body);
+  font-weight: var(--app-font-weight-semibold);
+}
+
+.metadata-object-info small {
+  margin-top: var(--app-space-1);
+  color: var(--app-text-muted);
+  font-size: var(--app-font-caption);
+  line-height: var(--app-line-height-compact);
+  white-space: normal;
+}
+
+/* 关系图与图例 */
+.admin-diagram-header,
+.admin-diagram-title,
+.admin-diagram-legend,
+.admin-diagram-legend > span {
+  display: flex;
+  align-items: center;
+}
+.admin-diagram-header {
+  gap: var(--app-space-2) var(--app-space-3);
+  flex-wrap: wrap;
+}
+.admin-diagram-title {
+  gap: var(--app-space-2);
+}
+.admin-diagram-title > .el-icon {
+  color: var(--el-color-primary);
+}
+.admin-diagram-legend {
+  margin-inline-start: auto;
+  flex-wrap: wrap;
+  gap: var(--app-space-compact) var(--app-diagram-legend-gap);
+  color: var(--el-text-color-secondary);
+  font-size: var(--app-font-body);
+}
+.admin-diagram-legend > span {
+  gap: var(--app-space-compact);
+  white-space: nowrap;
+}
+.admin-diagram-legend :is(.diagram-dot, .diagram-line, .el-icon) {
+  color: var(--diagram-accent, var(--el-text-color-secondary));
+}
+.diagram-dot {
+  display: inline-block;
+  flex: none;
+  width: var(--app-diagram-dot-size);
+  height: var(--app-diagram-dot-size);
+  border-radius: var(--app-radius-circle);
+  background: currentColor;
+}
+.diagram-line {
+  display: inline-block;
+  flex: none;
+  width: var(--app-diagram-line-length);
+  border-block-start: var(--app-line-strong) currentColor;
+}
+.diagram-line.is-dashed {
+  border-block-start-style: dashed;
+}
+.admin-diagram-canvas {
+  border: var(--app-line-thin) var(--el-border-color);
+  border-radius: var(--app-diagram-radius);
+  background: radial-gradient(circle, var(--el-border-color) 0.75px, transparent 0.9px) 0 0 / 18px
+    18px var(--el-fill-color-light);
+}
+.admin-diagram-node {
+  background: var(--el-bg-color);
+  border: var(--app-line-thin) color-mix(in srgb, var(--el-text-color-secondary) 86%, var(--el-bg-color));
+  border-radius: var(--app-diagram-radius);
 }

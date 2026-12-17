@@ -235,7 +235,7 @@ const cursorBinding = computed(
 
 <style scoped>
 .multi-axis-turbine {
-  border: 1px solid var(--app-border-soft);
+  border: var(--app-line-thin) var(--app-border-soft);
   border-radius: var(--app-control-radius);
   min-width: 0;
   overflow: hidden;

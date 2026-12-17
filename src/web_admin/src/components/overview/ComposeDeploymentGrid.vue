@@ -358,7 +358,7 @@ function selectUnit(host: Node, service: string) {
 .compose-toolbar {
   padding: var(--app-space-2);
   background: var(--app-bg-subtle);
-  border: 1px solid var(--app-border);
+  border: var(--app-line-thin) var(--app-border);
   border-radius: var(--app-panel-radius);
 }
 .compose-toolbar-group {
@@ -433,7 +433,7 @@ function selectUnit(host: Node, service: string) {
   flex-wrap: wrap;
   gap: var(--app-space-2);
   padding-block-start: var(--app-space-2);
-  border-block-start: 1px solid var(--app-border);
+  border-block-start: var(--app-line-thin) var(--app-border);
 }
 .compose-sample-note {
   margin: 0;
@@ -455,7 +455,7 @@ function selectUnit(host: Node, service: string) {
   vertical-align: middle;
   width: var(--app-space-2);
   height: var(--app-space-2);
-  border-radius: 50%;
+  border-radius: var(--app-radius-circle);
   margin-inline-end: var(--app-space-1);
   background: var(--el-color-info);
 }
@@ -470,7 +470,7 @@ function selectUnit(host: Node, service: string) {
 }
 .compose-dot.is-unknown {
   background: transparent;
-  border: 1px solid var(--el-color-info);
+  border: var(--app-line-thin) var(--el-color-info);
 }
 .compose-add {
   border-style: dashed;

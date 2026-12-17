@@ -668,7 +668,6 @@ const energySection = computed(() =>
 
 .configuration-workspace {
   min-width: 0;
-  --el-color-primary: var(--app-status-info);
 }
 .configuration-heading {
   display: grid;

@@ -54,12 +54,12 @@ watch(
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: var(--app-space-medium);
   padding: 0.75rem 0;
 }
 .inline-editor-header {
   padding-block: 0 0.75rem;
-  border-bottom: 1px solid var(--el-border-color-light);
+  border-bottom: var(--app-line-thin) var(--el-border-color-light);
   margin-bottom: 1rem;
 }
 .inline-editor-header h2 {
@@ -85,7 +85,7 @@ watch(
   z-index: 1;
   justify-content: flex-end;
   background: var(--el-bg-color);
-  border-top: 1px solid var(--el-border-color-light);
+  border-top: var(--app-line-thin) var(--el-border-color-light);
 }
 .inline-editor-footer :deep(.el-button + .el-button) {
   margin-left: 0;

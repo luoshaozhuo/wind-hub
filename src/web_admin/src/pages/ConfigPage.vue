@@ -682,7 +682,7 @@ function handleAction(command: string) {
   flex-direction: column;
   gap: var(--app-space-1);
   padding-right: var(--app-space-3);
-  border-right: 1px solid var(--app-border-soft);
+  border-right: var(--app-line-thin) var(--app-border-soft);
   min-width: 0;
 }
 .config-nav-title {
@@ -699,7 +699,7 @@ function handleAction(command: string) {
   width: 100%;
   margin: 0;
   padding: var(--app-space-2);
-  border: 1px solid transparent;
+  border: var(--app-line-thin) transparent;
   border-radius: var(--app-control-radius);
   background: transparent;
   color: var(--app-text-primary);
@@ -734,7 +734,7 @@ function handleAction(command: string) {
   gap: var(--app-space-1);
 }
 .yaml-input :deep(textarea) {
-  font-family: monospace;
+  font-family: var(--app-font-mono);
   line-height: var(--app-line-height-body);
 }
 .yaml-actions {
@@ -743,17 +743,17 @@ function handleAction(command: string) {
   margin-top: var(--app-space-3);
 }
 .review-editor {
-  border: 1px solid var(--app-border-soft);
+  border: var(--app-line-thin) var(--app-border-soft);
   border-radius: var(--app-control-radius);
   background: var(--el-bg-color);
   padding: var(--app-space-2) 0;
-  font-family: monospace;
+  font-family: var(--app-font-mono);
   line-height: var(--app-line-height-body);
 }
 .review-line {
   display: grid;
   grid-template-columns: var(--app-space-6) minmax(0, 1fr);
-  border-left: 3px solid transparent;
+  border-left: var(--app-line-accent) transparent;
 }
 .review-line code {
   padding: var(--app-space-1) var(--app-space-2);
@@ -793,10 +793,10 @@ function handleAction(command: string) {
 .diff-preview {
   white-space: pre-wrap;
   padding: var(--app-space-3);
-  border: 1px solid var(--app-border-soft);
+  border: var(--app-line-thin) var(--app-border-soft);
   border-radius: var(--app-control-radius);
   background: var(--el-fill-color-extra-light);
-  font-family: monospace;
+  font-family: var(--app-font-mono);
 }
 .drawer-footer {
   display: flex;
@@ -811,7 +811,7 @@ function handleAction(command: string) {
     flex-direction: row;
     overflow-x: auto;
     border-right: 0;
-    border-bottom: 1px solid var(--app-border-soft);
+    border-bottom: var(--app-line-thin) var(--app-border-soft);
     padding: 0 0 var(--app-space-3);
   }
   .config-nav-title {

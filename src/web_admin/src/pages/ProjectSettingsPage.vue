@@ -747,7 +747,7 @@ const canNotify = computed(
   margin-block: var(--app-space-2) 0;
 }
 .module-section {
-  border-block-start: 1px solid var(--el-border-color-lighter);
+  border-block-start: var(--app-line-thin) var(--el-border-color-lighter);
   margin-block-start: var(--app-space-4);
   padding-block-start: var(--app-space-3);
 }

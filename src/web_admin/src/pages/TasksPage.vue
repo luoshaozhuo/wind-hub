@@ -815,7 +815,7 @@ function chooseDevice(d: DeviceInst) {
 .coverage-devices,
 .coverage-points {
   min-width: 0;
-  border: 1px solid var(--app-border-soft);
+  border: var(--app-line-thin) var(--app-border-soft);
   border-radius: var(--app-card-radius);
   padding: var(--app-space-3);
 }
@@ -839,7 +839,7 @@ function chooseDevice(d: DeviceInst) {
 }
 .task-summary-card,
 .task-runtime-card {
-  border: 1px solid var(--app-border-soft);
+  border: var(--app-line-thin) var(--app-border-soft);
   border-radius: var(--app-card-radius);
   padding: var(--app-space-4);
   min-width: 0;
@@ -881,7 +881,7 @@ function chooseDevice(d: DeviceInst) {
   justify-content: space-between;
   gap: var(--app-space-3);
   padding-bottom: var(--app-space-2);
-  border-bottom: 1px solid var(--app-border-soft);
+  border-bottom: var(--app-line-thin) var(--app-border-soft);
 }
 .runtime-metrics span {
   color: var(--app-text-muted);

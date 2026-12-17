@@ -148,7 +148,7 @@ onBeforeUnmount(() => {
 .parameter-chart {
   position: relative;
   height: 210px;
-  border: 1px solid var(--app-border-soft);
+  border: var(--app-line-thin) var(--app-border-soft);
   border-radius: var(--app-panel-radius);
   background: var(--app-bg-surface);
 }
@@ -161,8 +161,8 @@ onBeforeUnmount(() => {
   transform: translate(-50%, -50%);
   width: 10px;
   height: 10px;
-  border: 2px solid var(--el-color-primary);
-  border-radius: 50%;
+  border: var(--app-line-strong) var(--el-color-primary);
+  border-radius: var(--app-radius-circle);
   background: var(--el-bg-color);
   cursor: grab;
   touch-action: none;

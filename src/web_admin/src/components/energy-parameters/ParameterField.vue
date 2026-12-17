@@ -83,7 +83,7 @@ const hint = computed(() => {
 .parameter-label small {
   margin-inline-start: var(--app-space-2);
   font-size: var(--app-font-caption);
-  font-weight: 400;
+  font-weight: var(--app-font-weight-regular);
   color: var(--el-text-color-secondary);
 }
 </style>

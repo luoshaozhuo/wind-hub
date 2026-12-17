@@ -393,7 +393,7 @@ function lit(kind: TaskConfigTab) {
 }
 .flow-edges g {
   fill: none;
-  stroke-width: 1.6;
+  stroke-width: var(--app-task-line-width);
 }
 .data-edges {
   stroke: var(--el-color-primary);
@@ -410,32 +410,32 @@ function lit(kind: TaskConfigTab) {
   width: 16.6%;
   height: 80px;
   display: flex;
-  gap: 8px;
+  gap: var(--app-space-2);
   align-items: center;
   text-align: left;
-  padding: 8px 9px;
+  padding: var(--app-space-2) var(--app-task-node-padding-x);
   color: var(--el-text-color-primary);
   font: inherit;
 }
 .flow-node .el-icon {
   flex: none;
-  font-size: 16px;
+  font-size: var(--app-font-diagram-title);
   color: var(--el-text-color-secondary);
 }
 .flow-node strong {
   display: block;
-  font-size: 13px;
+  font-size: var(--app-font-panel-title);
 }
 .flow-node p {
   color: var(--el-text-color-secondary);
-  font-size: 11px;
-  margin: 4px 0 0;
-  line-height: 1.4;
+  font-size: var(--app-font-label);
+  margin: var(--app-space-1) 0 0;
+  line-height: var(--app-line-height-normal);
 }
 .flow-node.task {
   cursor: pointer;
-  border-left: 3px solid var(--el-color-primary);
-  padding-bottom: 18px;
+  border-left: var(--app-line-accent) var(--el-color-primary);
+  padding-bottom: var(--app-task-node-padding-bottom);
 }
 .flow-node.task.control {
   border-left-color: var(--el-color-warning);
@@ -449,20 +449,20 @@ function lit(kind: TaskConfigTab) {
 .flow-node.task:hover,
 .flow-node.task:focus-visible {
   border-color: var(--el-color-primary);
-  outline: 2px solid var(--el-color-primary-light-5);
+  outline: var(--app-line-strong) var(--el-color-primary-light-5);
 }
 .task-count {
   position: absolute;
   right: 7px;
   bottom: 5px;
-  font-size: 10px;
+  font-size: var(--app-font-caption);
   color: var(--el-text-color-secondary);
 }
 .lane-label {
   position: absolute;
   left: 1.7%;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--app-font-body);
+  font-weight: var(--app-font-weight-semibold);
   color: var(--el-text-color-secondary);
 }
 .data-label {
@@ -476,6 +476,6 @@ function lit(kind: TaskConfigTab) {
   margin-top: 0;
 }
 .runtime-toggle {
-  margin-top: 10px;
+  margin-top: var(--app-space-medium);
 }
 </style>

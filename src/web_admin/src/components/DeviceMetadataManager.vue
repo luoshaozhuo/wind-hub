@@ -719,7 +719,7 @@ async function deleteGroup(row: { id: string }) {
   min-height: var(--app-master-detail-min-height);
 }
 .metadata-list-aside {
-  border-right: 1px solid var(--app-border-soft);
+  border-right: var(--app-line-thin) var(--app-border-soft);
   padding-right: var(--app-space-3);
 }
 .metadata-editor-main {
@@ -760,7 +760,7 @@ async function deleteGroup(row: { id: string }) {
   .metadata-list-aside {
     width: 100% !important;
     border-right: 0;
-    border-bottom: 1px solid var(--app-border-soft);
+    border-bottom: var(--app-line-thin) var(--app-border-soft);
     padding: 0 0 var(--app-space-3);
   }
   .metadata-editor-main {

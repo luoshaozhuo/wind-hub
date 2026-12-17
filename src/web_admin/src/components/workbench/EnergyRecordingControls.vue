@@ -125,7 +125,7 @@ const actions = computed(() => [
 }
 .energy-recording-actions {
   padding-inline: var(--app-space-1);
-  border: 1px solid var(--app-border);
+  border: var(--app-line-thin) var(--app-border);
   border-radius: var(--app-control-radius);
   background: var(--app-bg-subtle);
 }
@@ -158,7 +158,7 @@ const actions = computed(() => [
 .energy-recording-status::before,
 .energy-recording-glyph {
   display: inline-block;
-  border-radius: 50%;
+  border-radius: var(--app-radius-circle);
   background: currentColor;
   width: 0.5rem;
   height: 0.5rem;

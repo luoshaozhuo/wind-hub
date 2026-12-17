@@ -541,7 +541,7 @@ const option = computed<EChartsOption>(() => {
   gap: var(--app-space-2);
   align-content: start;
   padding: var(--app-space-3);
-  border: 1px solid var(--app-border-soft);
+  border: var(--app-line-thin) var(--app-border-soft);
   border-radius: var(--app-control-radius);
   background: var(--app-bg-subtle);
 }
@@ -568,7 +568,7 @@ const option = computed<EChartsOption>(() => {
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   }
   .device-drawer-lower > :last-child {
-    border-inline-start: 1px solid var(--app-border-soft);
+    border-inline-start: var(--app-line-thin) var(--app-border-soft);
     padding-inline-start: var(--app-space-3);
   }
 }
@@ -583,7 +583,7 @@ const option = computed<EChartsOption>(() => {
 .device-drawer-section {
   display: grid;
   gap: var(--app-space-2);
-  border-block-start: 1px solid var(--app-border-soft);
+  border-block-start: var(--app-line-thin) var(--app-border-soft);
   padding-block-start: var(--app-space-3);
   min-width: 0;
 }
