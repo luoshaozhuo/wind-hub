@@ -69,9 +69,10 @@ def _copy_config_presets(destination: Path, *, include_default_db: bool) -> list
             or meta.get("schema_version") != baseline_version
         ):
             raise ValueError("Optional default_db is not based on this release")
+        published_name = "working_db" if name == "default_db" else name
         for asset in (db, manifest):
-            _copy_regular(asset, destination / asset.name)
-    return names
+            _copy_regular(asset, destination / asset.name.replace(name, published_name, 1))
+    return ["working_db" if name == "default_db" else name for name in names]
 
 
 def _docker_image_ref(image: str) -> str:
@@ -204,8 +205,8 @@ def main() -> int:
         help="complete pre-fetched Ubuntu Docker .deb dependency closure",
     )
     parser.add_argument(
-        "--include-default-db", action="store_true",
-        help="ship the separate offline demo database in addition to required original_db",
+        "--include-working-db", "--include-default-db", dest="include_default_db", action="store_true",
+        help="ship an optional initial working_db in addition to required original_db",
     )
     args = parser.parse_args()
     try:

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import {
+  editConfig,
   getConfigCounts,
   getTable,
   newReleaseConfig,
@@ -65,7 +66,7 @@ it('opens the first available farm in the shipped preset on a clean start', asyn
     const initial = await loadStartupDatabase(() => false, true)
     expect(initial?.farms[0]?.id).toBe(metadata.farm_id)
     expect(fetcher).toHaveBeenCalledWith(
-      expect.stringContaining('config-presets/default_db.sqlite3'),
+      expect.stringContaining('config-presets/working_db.sqlite3'),
     )
   } finally {
     vi.unstubAllGlobals()
@@ -101,8 +102,28 @@ it('reports a damaged included preset rather than silently creating a blank libr
   const fetcher = vi.fn(async () => new Response(new Uint8Array(10)))
   vi.stubGlobal('fetch', fetcher)
   try {
-    await expect(loadStartupDatabase(() => false, true)).rejects.toThrow('预设 DB 校验失败')
+    await expect(loadStartupDatabase(() => false, true)).rejects.toThrow('工作 DB 校验失败')
     expect(fetcher).toHaveBeenCalledTimes(1)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('edits only the initialized working copy while original_db remains immutable', async () => {
+  serveReleaseFixture()
+  try {
+    const working = (await loadStartupDatabase(() => false, false))!
+    const edited = await editConfig(working, {
+      table: 'dev_farm',
+      input: { id: 'qa_working', name: 'QA working database', enabled: '1' },
+    })
+    expect(edited.hash).not.toBe(working.hash)
+    expect(edited.farms[0]?.id).toBe('qa_working')
+    expect(await loadStartupDatabase(() => true, false)).toBeUndefined()
+    const pristine = (await loadStartupDatabase(() => false, false))!
+    expect(pristine.hash).toBe(metadata.base_sha256)
+    expect(pristine.farms).toEqual([])
+    expect(pristine.bytes).toEqual(working.bytes)
   } finally {
     vi.unstubAllGlobals()
   }

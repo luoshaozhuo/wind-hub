@@ -70,7 +70,7 @@ export async function initializeNative(initial?: () => Promise<Snapshot | undefi
           selectNativeFarm(first.farms[0]?.id ?? '')
         } catch (error) {
           if (!nativeDraft.value) throw error
-          // Another tab already selected a DB while the optional sample was downloading.
+          // Another tab already selected a DB while the initial working copy was loading.
         }
       }
     }

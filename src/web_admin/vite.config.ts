@@ -26,9 +26,10 @@ function releaseDatabaseAssets(includeDefault: boolean): Plugin {
       : (['original_db'] as const)
     ).flatMap((name) => {
       const asset = read(name)
+      const publishedName = name === 'default_db' ? 'working_db' : name
       return [
-        [name + '.sqlite3', asset.bytes] as const,
-        [name + '.manifest.json', asset.metadata] as const,
+        [publishedName + '.sqlite3', asset.bytes] as const,
+        [publishedName + '.manifest.json', asset.metadata] as const,
       ]
     })
   return {
@@ -54,7 +55,10 @@ function releaseDatabaseAssets(includeDefault: boolean): Plugin {
 }
 
 export default defineConfig(({ mode }) => {
-  const includeDefault = mode === 'mock' || process.env.WINDHUB_INCLUDE_DEFAULT_DB === '1'
+  const includeDefault =
+    mode === 'mock' ||
+    process.env.WINDHUB_INCLUDE_WORKING_DB === '1' ||
+    process.env.WINDHUB_INCLUDE_DEFAULT_DB === '1'
   return {
     plugins: [vue(), releaseDatabaseAssets(includeDefault)],
     define: { __WINDHUB_DEFAULT_DB_INCLUDED__: JSON.stringify(includeDefault) },

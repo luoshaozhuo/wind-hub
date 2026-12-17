@@ -1,12 +1,12 @@
 import { newReleaseConfig } from './database'
 import { hasDefaultPreset, loadDefaultPreset } from './defaultPreset'
 
-/** Open the shipped working library only when the browser has no active library. */
+/** Initialize a working copy only when no persisted database is active. */
 export async function loadStartupDatabase(
   hasOpenedDatabase: () => boolean,
-  includePreset = hasDefaultPreset,
+  includeShippedWorkingDb = hasDefaultPreset,
 ) {
   if (hasOpenedDatabase()) return
-  const database = await (includePreset ? loadDefaultPreset(true) : newReleaseConfig())
+  const database = await (includeShippedWorkingDb ? loadDefaultPreset(true) : newReleaseConfig())
   if (!hasOpenedDatabase()) return database
 }

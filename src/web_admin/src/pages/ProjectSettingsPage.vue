@@ -57,7 +57,7 @@ import {
   seedDraft,
   type FarmDraft,
 } from '../mocks/configDraft'
-import { defaultPreset, hasDefaultPreset, loadDefaultPreset } from '../native-config/defaultPreset'
+import { defaultPreset } from '../native-config/defaultPreset'
 import { useConfigStore } from '../stores/config'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 
@@ -328,7 +328,7 @@ async function importDatabase(event: Event) {
   importing.value = true
   const previous = database.value
   const priorNativeHash = nativeDraft.value?.hash
-  const record = auditAttempt('导入 DB', target || '当前 DB', '修改')
+  const record = auditAttempt('上传 DB', target || '工作 DB', '修改')
   try {
     if (!file.size || file.size > 16 * 1024 * 1024)
       throw Error('请选择不超过 16 MiB 的 SQLite 配置库。')
@@ -354,7 +354,7 @@ async function importDatabase(event: Event) {
       previous.hash !== hash &&
       !(await confirmReplacement(
         '确认整库替换',
-        '上传后将完整替换当前 DB，不会推送或通知模块。如需保留当前文件，请先导出。',
+        '上传后将完整替换工作 DB，不会推送或通知模块。如需保留当前文件，请先导出。',
       ))
     )
       return
@@ -365,40 +365,11 @@ async function importDatabase(event: Event) {
       activeSite.value = imported.farms[0]?.id ?? ''
     } else if (legacy) chooseCurrent(target, legacy, '上传 SQLite')
     record('成功')
-    ElMessage.success('当前 DB 已整库替换，未推送。')
+    ElMessage.success('工作 DB 已替换，未推送。')
   } catch (e) {
     if (!mounted) return
     record('失败')
     reportError(e, '导入失败。')
-  } finally {
-    importing.value = false
-  }
-}
-async function loadExample() {
-  if (!hasDefaultPreset || !nativeReady.value || importing.value || busy.value || savingFarm.value)
-    return
-  const previous = database.value
-  const priorNativeHash = nativeDraft.value?.hash
-  const previousFarm = activeSite.value
-  importing.value = true
-  try {
-    if (
-      previous &&
-      !(await confirmReplacement(
-        '载入预设 DB',
-        '将以离线风光储示例整库替换当前 DB，不会下发。需保留当前配置时，请先导出。',
-      ))
-    )
-      return
-    const sample = await loadDefaultPreset()
-    if (!mounted || database.value?.hash !== previous?.hash || activeSite.value !== previousFarm)
-      throw Error('当前 DB 或风场已变化，未载入示例。')
-    await useNative(sample, priorNativeHash)
-    activeSite.value = sample.farms[0]?.id ?? ''
-    auditAttempt('载入预设 DB', defaultPreset.name, '修改')('成功')
-    ElMessage.success('已载入离线示例，未推送。')
-  } catch (error) {
-    if (mounted) reportError(error, '预设 DB 未载入。')
   } finally {
     importing.value = false
   }
@@ -582,7 +553,7 @@ const canNotify = computed(
       {{
         database
           ? '当前 DB 没有启用的风场，请先新增风场。'
-          : '请导入 DB，或新增风场并创建空白数据库。'
+          : '请上传工作 DB，或新增风场。'
       }}
     </p>
     <div class="db-toolbar">
@@ -596,14 +567,7 @@ const canNotify = computed(
             :disabled="!nativeReady || busy || savingFarm"
             :loading="importing"
             @click="input?.click()"
-            >导入 DB</el-button
-          >
-          <el-button
-            v-if="hasDefaultPreset"
-            size="small"
-            :disabled="!nativeReady || busy || importing || savingFarm"
-            @click="loadExample"
-            >载入预设 DB</el-button
+            >上传 DB</el-button
           >
           <el-button size="small" :icon="RefreshRight" :disabled="!canPull" @click="pull"
             >从 Config Service 加载 DB</el-button
