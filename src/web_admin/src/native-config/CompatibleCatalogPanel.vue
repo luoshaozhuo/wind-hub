@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useTableViewport } from '../composables/useTableViewport'
 import {
   applyTableView,
   facetOptions,
@@ -19,7 +20,7 @@ const query = ref('')
 const page = ref(1)
 const filters = ref<TableFilters>({})
 const sort = ref<TableSort>()
-const size = 12
+const { tableViewport, tableHeight, pageSize: size } = useTableViewport(page, 12)
 const active = computed(() => props.views.find((v) => v.key === selected.value) ?? props.views[0])
 const table = computed(() =>
   active.value?.key === 'used_iec104_type' ? 'meta_iec104_type' : (active.value?.key ?? ''),
@@ -55,7 +56,9 @@ function changeSort(next: TableSort) {
   sort.value = next
   page.value = 1
 }
-const slice = computed(() => matches.value.slice((page.value - 1) * size, page.value * size))
+const slice = computed(() =>
+  matches.value.slice((page.value - 1) * size.value, page.value * size.value),
+)
 watch(
   () => active.value?.key,
   () => {
@@ -69,7 +72,7 @@ watch([() => active.value?.key, query], () => {
 watch(
   () => matches.value.length,
   (length) => {
-    page.value = Math.min(page.value, Math.max(1, Math.ceil(length / size)))
+    page.value = Math.min(page.value, Math.max(1, Math.ceil(length / size.value)))
   },
 )
 const source = computed(
@@ -97,51 +100,54 @@ const source = computed(
       <el-input v-model="query" aria-label="搜索当前字典" placeholder="搜索" clearable />
       <el-tag effect="plain" type="info">{{ source }}</el-tag>
     </div>
-    <el-table
-      v-loading="referenceStatus === 'loading' && active?.source === 'unavailable'"
-      :key="active?.key"
-      :data="slice"
-      @filter-change="changeFilter"
-      @sort-change="changeSort"
-      :empty-text="
-        active?.source === 'unavailable'
-          ? referenceStatus === 'unavailable'
-            ? '内置字典暂不可用'
-            : '兼容视图未读取到这张表'
-          : query
-            ? '没有匹配记录'
-            : '没有记录'
-      "
-    >
-      <el-table-column
-        v-for="key in active?.fields ?? []"
-        :key="key"
-        :label="graphFieldTitle(table, key)"
-        :prop="key"
-        :column-key="key"
-        :filters="facets[key]"
-        sortable="custom"
-        :min-width="
-          tableHeaderMinWidth(
-            graphFieldTitle(table, key),
-            key === 'description' ? 200 : key === 'name' ? 180 : key === 'code' ? 86 : 108,
-            2,
-          )
+    <div ref="tableViewport" class="app-fit-table">
+      <el-table
+        :height="tableHeight"
+        v-loading="referenceStatus === 'loading' && active?.source === 'unavailable'"
+        :key="active?.key"
+        :data="slice"
+        @filter-change="changeFilter"
+        @sort-change="changeSort"
+        :empty-text="
+          active?.source === 'unavailable'
+            ? referenceStatus === 'unavailable'
+              ? '内置字典暂不可用'
+              : '兼容视图未读取到这张表'
+            : query
+              ? '没有匹配记录'
+              : '没有记录'
         "
-        show-overflow-tooltip
       >
-        <template #default="{ row }">{{ display(row, key) || '—' }}</template>
-      </el-table-column>
-    </el-table>
-    <div v-if="active?.source !== 'unavailable'" class="catalog-foot">
-      <span aria-live="polite">共 {{ matches.length }} 条</span>
-      <el-pagination
-        v-if="matches.length > size"
-        v-model:current-page="page"
-        :page-size="size"
-        :total="matches.length"
-        layout="prev, pager, next"
-      />
+        <el-table-column
+          v-for="key in active?.fields ?? []"
+          :key="key"
+          :label="graphFieldTitle(table, key)"
+          :prop="key"
+          :column-key="key"
+          :filters="facets[key]"
+          sortable="custom"
+          :min-width="
+            tableHeaderMinWidth(
+              graphFieldTitle(table, key),
+              key === 'description' ? 200 : key === 'name' ? 180 : key === 'code' ? 86 : 108,
+              2,
+            )
+          "
+          show-overflow-tooltip
+        >
+          <template #default="{ row }">{{ display(row, key) || '—' }}</template>
+        </el-table-column>
+      </el-table>
+      <div v-if="active?.source !== 'unavailable'" class="catalog-foot app-fit-table-footer">
+        <span aria-live="polite">共 {{ matches.length }} 条</span>
+        <el-pagination
+          v-if="matches.length > size"
+          v-model:current-page="page"
+          :page-size="size"
+          :total="matches.length"
+          layout="prev, pager, next"
+        />
+      </div>
     </div>
   </div>
 </template>

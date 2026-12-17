@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useTableViewport } from '../composables/useTableViewport'
 import { WORKBENCH_MOCK } from '../api/workbench'
 import { auditCategories, auditResults, useAuditPreview } from '../stores/auditPreview'
 import { downloadAuditCsv } from '../utils/auditExport'
@@ -12,7 +13,7 @@ const query = ref('')
 const category = ref('all')
 const result = ref('all')
 const page = ref(1)
-const pageSize = 15
+const { tableViewport, tableHeight, pageSize } = useTableViewport(page, 15)
 watch([query, category, result], () => {
   page.value = 1
 })
@@ -26,7 +27,7 @@ const filtered = computed(() => {
   )
 })
 const rows = computed(() =>
-  filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize),
+  filtered.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value),
 )
 </script>
 <template>
@@ -77,38 +78,48 @@ const rows = computed(() =>
             /> </el-select
         ></el-form-item>
       </el-form>
-      <el-table :data="rows" empty-text="没有符合条件的记录" size="small" aria-label="审计记录">
-        <el-table-column label="时间" min-width="155"
-          ><template #default="{ row }">{{
-            formatTimestamp(new Date(row.at))
-          }}</template></el-table-column
+      <div ref="tableViewport" class="app-fit-table">
+        <el-table
+          :height="tableHeight"
+          show-overflow-tooltip
+          :data="rows"
+          empty-text="没有符合条件的记录"
+          size="small"
+          aria-label="审计记录"
         >
-        <el-table-column prop="actor" label="操作者" min-width="110" />
-        <el-table-column prop="category" label="类别" width="70" />
-        <el-table-column prop="action" label="操作" min-width="125" />
-        <el-table-column prop="target" label="对象" min-width="105" />
-        <el-table-column label="结果" width="95"
-          ><template #default="{ row }">
-            <el-tag
-              :type="
-                row.result === '成功' ? 'success' : row.result === '失败' ? 'danger' : 'warning'
-              "
-              effect="plain"
-              >{{ row.result }}</el-tag
-            >
-          </template></el-table-column
-        >
-        <el-table-column prop="source" label="记录来源" min-width="95" />
-      </el-table>
-      <el-pagination
-        v-if="filtered.length > pageSize"
-        v-model:current-page="page"
-        :total="filtered.length"
-        :page-size="pageSize"
-        layout="prev, pager, next"
-        :pager-count="5"
-        small
-      />
+          <el-table-column label="时间" min-width="155"
+            ><template #default="{ row }">{{
+              formatTimestamp(new Date(row.at))
+            }}</template></el-table-column
+          >
+          <el-table-column prop="actor" label="操作者" min-width="110" />
+          <el-table-column prop="category" label="类别" width="70" />
+          <el-table-column prop="action" label="操作" min-width="125" />
+          <el-table-column prop="target" label="对象" min-width="105" />
+          <el-table-column label="结果" width="95"
+            ><template #default="{ row }">
+              <el-tag
+                :type="
+                  row.result === '成功' ? 'success' : row.result === '失败' ? 'danger' : 'warning'
+                "
+                effect="plain"
+                >{{ row.result }}</el-tag
+              >
+            </template></el-table-column
+          >
+          <el-table-column prop="source" label="记录来源" min-width="95" />
+        </el-table>
+        <el-pagination
+          v-if="filtered.length > pageSize"
+          class="app-fit-table-footer"
+          v-model:current-page="page"
+          :total="filtered.length"
+          :page-size="pageSize"
+          layout="prev, pager, next"
+          :pager-count="5"
+          small
+        />
+      </div>
     </WorkbenchPanel>
   </div>
 </template>

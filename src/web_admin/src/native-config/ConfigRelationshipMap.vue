@@ -458,6 +458,7 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
         :farm="farm"
         :base="base"
         :tables="fallback[selected]"
+        fill-table
         guided
         :drill-points="['sets', 'points', 'tables'].includes(selected)"
       />

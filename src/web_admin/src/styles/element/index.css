@@ -67,6 +67,12 @@
 .el-table th .sort-caret{left:3px}
 .el-table th .el-table__column-filter-trigger{flex:none;margin:0}
 .el-table [class*="el-table-fixed-column--right"]>.cell{white-space:nowrap}
+/* Terminal table pages fit real rows, without inflating or adding placeholders. */
+.app-fit-table>.el-table .el-table__body>tbody>.el-table__row>td{
+  height:35px;
+  padding-block:0;
+}
+.app-fit-table>.el-table .el-table__body>tbody>.el-table__row>td>.cell{white-space:nowrap}
 /* Reserve a separate rail below the viewport, instead of covering data cells. */
 .el-table--scrollable-x>.el-table__inner-wrapper>.el-table__body-wrapper>.el-scrollbar:has(>.el-scrollbar__bar.is-horizontal){
   --app-table-scroll-rail:12px;

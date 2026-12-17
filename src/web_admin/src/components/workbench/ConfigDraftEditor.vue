@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTableViewport } from '../../composables/useTableViewport'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowLeft } from '@element-plus/icons-vue'
@@ -42,6 +43,7 @@ const props = defineProps<{
   tables: DraftTable[]
   drillPoints?: boolean
   guided?: boolean
+  fillTable?: boolean
 }>()
 const store = useConfigStore()
 const record = useAuditAttempt()
@@ -131,6 +133,7 @@ function changeSort(next: TableSort) {
   page.value = 1
 }
 const page = ref(1)
+const { tableViewport, tableHeight, pageSize } = useTableViewport(page, 20, () => !!props.fillTable)
 watch([table, () => props.farm], () => {
   columnFilters.value = {}
   columnSort.value = undefined
@@ -141,7 +144,7 @@ watch([search, table, () => props.farm], () => {
 watch(
   () => shown.value.length,
   (total) => {
-    page.value = Math.min(page.value, Math.max(1, Math.ceil(total / 20)))
+    page.value = Math.min(page.value, Math.max(1, Math.ceil(total / pageSize.value)))
   },
 )
 const open = ref(false)
@@ -596,64 +599,68 @@ async function remove(row: DraftRow) {
       </div>
       <el-alert v-if="native" :title="nativeMessage" type="info" show-icon :closable="false" />
       <el-alert v-if="notice" :title="notice" type="warning" show-icon :closable="false" />
-      <el-table
-        :key="table + ':' + farm"
-        :data="shown.slice((page - 1) * 20, page * 20)"
-        @filter-change="changeFilter"
-        @sort-change="changeSort"
-        size="small"
-        :empty-text="isReady ? '暂无记录' : '正在读取示例配置'"
-      >
-        <el-table-column
-          v-for="f in visibleFields"
-          :key="f.id"
-          :label="f.label"
-          :prop="f.id"
-          :column-key="f.id"
-          :filters="facets[f.id]"
-          sortable="custom"
-          :min-width="tableHeaderMinWidth(f.label, 108, 2)"
-          show-overflow-tooltip
+      <div ref="tableViewport" :class="{ 'app-fit-table': fillTable }">
+        <el-table
+          :height="tableHeight"
+          :key="table + ':' + farm"
+          :data="shown.slice((page - 1) * pageSize, page * pageSize)"
+          @filter-change="changeFilter"
+          @sort-change="changeSort"
+          size="small"
+          :empty-text="isReady ? '暂无记录' : '正在读取示例配置'"
         >
-          <template #default="{ row }">
-            <el-button
-              v-if="drillPoints && table === 'point_tables' && f.id === 'id'"
-              link
-              type="primary"
-              @click="openPointTable(row.id)"
-              >{{ row.id }}</el-button
-            >
-            <template v-else>{{ display(row, f.id) }}</template>
-          </template>
-        </el-table-column>
-        <el-table-column
-          v-if="drillPoints && table === 'point_tables'"
-          label="测点数"
-          prop="__pointCount"
-          column-key="__pointCount"
-          sortable="custom"
-          :filters="facets.__pointCount"
-          width="105"
-        >
-          <template #default="{ row }">{{
-            data.points.filter((p) => p.table_id === row.id).length
-          }}</template>
-        </el-table-column>
-        <el-table-column v-if="editable" label="操作" width="108" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="primary" :disabled="saving" @click="edit(row)">编辑</el-button>
-            <el-button link type="danger" :disabled="saving" @click="remove(row)">删除</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-      <el-pagination
-        v-if="shown.length > 20"
-        v-model:current-page="page"
-        :page-size="20"
-        :total="shown.length"
-        layout="prev, pager, next"
-        small
-      />
+          <el-table-column
+            v-for="f in visibleFields"
+            :key="f.id"
+            :label="f.label"
+            :prop="f.id"
+            :column-key="f.id"
+            :filters="facets[f.id]"
+            sortable="custom"
+            :min-width="tableHeaderMinWidth(f.label, 108, 2)"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">
+              <el-button
+                v-if="drillPoints && table === 'point_tables' && f.id === 'id'"
+                link
+                type="primary"
+                @click="openPointTable(row.id)"
+                >{{ row.id }}</el-button
+              >
+              <template v-else>{{ display(row, f.id) }}</template>
+            </template>
+          </el-table-column>
+          <el-table-column
+            v-if="drillPoints && table === 'point_tables'"
+            label="测点数"
+            prop="__pointCount"
+            column-key="__pointCount"
+            sortable="custom"
+            :filters="facets.__pointCount"
+            width="105"
+          >
+            <template #default="{ row }">{{
+              data.points.filter((p) => p.table_id === row.id).length
+            }}</template>
+          </el-table-column>
+          <el-table-column v-if="editable" label="操作" width="108" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" :disabled="saving" @click="edit(row)">编辑</el-button>
+              <el-button link type="danger" :disabled="saving" @click="remove(row)">删除</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+        <el-pagination
+          v-if="shown.length > pageSize"
+          class="app-fit-table-footer"
+          v-model:current-page="page"
+          :page-size="pageSize"
+          :total="shown.length"
+          layout="prev, pager, next"
+          small
+        />
+      </div>
     </template>
   </WorkbenchPanel>
   <el-dialog

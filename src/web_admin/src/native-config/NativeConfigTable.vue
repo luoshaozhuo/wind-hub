@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { useTableViewport } from '../composables/useTableViewport'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Search } from '@element-plus/icons-vue'
 import {
@@ -46,6 +47,7 @@ const props = defineProps<{
   guided?: boolean
   blocked?: boolean
   inDrawer?: boolean
+  noTableFit?: boolean
 }>()
 const choices = computed(() =>
   props.tables.filter(
@@ -195,7 +197,11 @@ function fieldsContainGroup(group: string) {
 const scope = ref(false),
   conflict = ref('')
 const needsFarm = computed(() => scope.value && !nativeFarm.value)
-const pageSize = computed(() => (props.guided ? 12 : 40))
+const { tableViewport, tableHeight, pageSize } = useTableViewport(
+  page,
+  props.guided ? 12 : 40,
+  () => !props.noTableFit,
+)
 const titles = computed(() => {
   const dictionary = graphDictionaryFields[table.value as GraphDictionaryTable] as
     readonly string[] | undefined
@@ -285,8 +291,8 @@ watch(table, () => {
   facetValues.value = {}
 })
 watch(
-  [nativeDraft, table, nativeFarm, search, page, columnFilters, columnSort],
-  async ([draft, t, f, s, p, filters, sort], _, onCleanup) => {
+  [nativeDraft, table, nativeFarm, search, page, pageSize, columnFilters, columnSort],
+  async ([draft, t, f, s, p, size, filters, sort], _, onCleanup) => {
     let active = true
     onCleanup(() => {
       active = false
@@ -295,14 +301,14 @@ watch(
     loading.value = true
     error.value = ''
     try {
-      const result = await getTable(draft, t, f, s, p, pageSize.value, { filters, sort })
+      const result = await getTable(draft, t, f, s, p, size, { filters, sort })
       if (active) {
         cols.value = result.columns
         data.value = result.data
         total.value = result.total
         scope.value = result.scoped
-        if (p > 1 && p > Math.ceil(result.total / pageSize.value))
-          page.value = Math.max(1, Math.ceil(result.total / pageSize.value))
+        if (p > 1 && p > Math.ceil(result.total / size))
+          page.value = Math.max(1, Math.ceil(result.total / size))
       }
     } catch (cause) {
       if (active) error.value = cause instanceof Error ? cause.message : String(cause)
@@ -590,9 +596,10 @@ async function remove(row: Row) {
     </div>
     <el-alert v-if="error" :title="error" :closable="false" type="error" />
     <el-empty v-else-if="needsFarm" description="请在基本配置先创建并选择风场" :image-size="56" />
-    <template v-else>
+    <div v-else ref="tableViewport" :class="{ 'app-fit-table': !noTableFit }">
       <el-table
         v-loading="loading"
+        :height="tableHeight"
         :key="table"
         :data="data"
         :empty-text="hasTableQuery ? '没有匹配记录' : '暂无记录'"
@@ -642,7 +649,7 @@ async function remove(row: Row) {
           <span v-else>{{ hasTableQuery ? '没有匹配记录' : '暂无记录' }}</span>
         </template>
       </el-table>
-      <div class="native-catalog-footer">
+      <div class="native-catalog-footer app-fit-table-footer">
         <span aria-live="polite">共 {{ total }} 条</span>
         <el-pagination
           v-if="total > pageSize"
@@ -652,7 +659,7 @@ async function remove(row: Row) {
           layout="prev, pager, next"
         />
       </div>
-    </template>
+    </div>
   </WorkbenchPanel>
   <NativeEditorShell
     v-model="opened"

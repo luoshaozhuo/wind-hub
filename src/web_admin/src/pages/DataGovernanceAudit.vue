@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useTableViewport } from '../composables/useTableViewport'
 import { WORKBENCH_MOCK } from '../api/workbench'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import { auditActorType, dataAuditViews, filterDataAudit } from '../domain/dataAudit'
@@ -21,7 +22,7 @@ const outcome = ref('all')
 const query = ref('')
 const page = ref(1)
 const selectedId = ref('')
-const size = 15
+const { tableViewport, tableHeight, pageSize: size } = useTableViewport(page, 15)
 const matches = computed(() =>
   filterDataAudit(audit.events, {
     view: view.value,
@@ -31,7 +32,9 @@ const matches = computed(() =>
     query: query.value,
   }),
 )
-const rows = computed(() => matches.value.slice((page.value - 1) * size, page.value * size))
+const rows = computed(() =>
+  matches.value.slice((page.value - 1) * size.value, page.value * size.value),
+)
 const selected = computed(() => audit.events.find((row) => row.id === selectedId.value))
 const drawer = computed({
   get: () => Boolean(selected.value),
@@ -46,7 +49,7 @@ watch([view, actorType, scope, outcome, query], () => {
 watch(
   () => matches.value.length,
   (count) => {
-    page.value = Math.min(page.value, Math.max(1, Math.ceil(count / size)))
+    page.value = Math.min(page.value, Math.max(1, Math.ceil(count / size.value)))
   },
 )
 </script>
@@ -105,51 +108,56 @@ watch(
             </el-select>
           </el-form-item>
         </el-form>
-        <el-table
-          :data="rows"
-          size="small"
-          row-key="id"
-          empty-text="没有符合条件的记录"
-          aria-label="数据审计记录"
-        >
-          <el-table-column label="时间" min-width="155">
-            <template #default="{ row }">{{ time(row.at) }}</template>
-          </el-table-column>
-          <el-table-column prop="actor" label="操作者" min-width="100" />
-          <el-table-column prop="scope" label="范围" width="85" />
-          <el-table-column prop="kind" label="类型" width="65" />
-          <el-table-column label="访问方式" width="85">
-            <template #default="{ row }">{{ auditActorType(row) }}</template>
-          </el-table-column>
-          <el-table-column prop="action" label="操作" min-width="125" />
-          <el-table-column prop="target" label="对象" min-width="120" show-overflow-tooltip />
-          <el-table-column label="结果" width="90">
-            <template #default="{ row }">
-              <el-tag
-                :type="
-                  row.result === '成功' ? 'success' : row.result === '失败' ? 'danger' : 'warning'
-                "
-                effect="plain"
-                >{{ row.result }}</el-tag
-              >
-            </template>
-          </el-table-column>
-          <el-table-column prop="source" label="记录来源" width="90" />
-          <el-table-column fixed="right" label="详情" width="70">
-            <template #default="{ row }">
-              <el-button link type="primary" @click="selectedId = row.id">查看</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-        <el-pagination
-          v-if="matches.length > size"
-          v-model:current-page="page"
-          :total="matches.length"
-          :page-size="size"
-          layout="prev, pager, next"
-          :pager-count="5"
-          small
-        />
+        <div ref="tableViewport" class="app-fit-table">
+          <el-table
+            :height="tableHeight"
+            show-overflow-tooltip
+            :data="rows"
+            size="small"
+            row-key="id"
+            empty-text="没有符合条件的记录"
+            aria-label="数据审计记录"
+          >
+            <el-table-column label="时间" min-width="155">
+              <template #default="{ row }">{{ time(row.at) }}</template>
+            </el-table-column>
+            <el-table-column prop="actor" label="操作者" min-width="100" />
+            <el-table-column prop="scope" label="范围" width="85" />
+            <el-table-column prop="kind" label="类型" width="65" />
+            <el-table-column label="访问方式" width="85">
+              <template #default="{ row }">{{ auditActorType(row) }}</template>
+            </el-table-column>
+            <el-table-column prop="action" label="操作" min-width="125" />
+            <el-table-column prop="target" label="对象" min-width="120" show-overflow-tooltip />
+            <el-table-column label="结果" width="90">
+              <template #default="{ row }">
+                <el-tag
+                  :type="
+                    row.result === '成功' ? 'success' : row.result === '失败' ? 'danger' : 'warning'
+                  "
+                  effect="plain"
+                  >{{ row.result }}</el-tag
+                >
+              </template>
+            </el-table-column>
+            <el-table-column prop="source" label="记录来源" width="90" />
+            <el-table-column fixed="right" label="详情" width="70">
+              <template #default="{ row }">
+                <el-button link type="primary" @click="selectedId = row.id">查看</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+          <el-pagination
+            v-if="matches.length > size"
+            class="app-fit-table-footer"
+            v-model:current-page="page"
+            :total="matches.length"
+            :page-size="size"
+            layout="prev, pager, next"
+            :pager-count="5"
+            small
+          />
+        </div>
       </div>
     </WorkbenchPanel>
     <el-drawer v-model="drawer" title="数据审计详情" size="min(30rem, 100vw)" append-to-body>
