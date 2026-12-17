@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 import pytest
 
 from contracts.sample_batch import SampleBatch, SampleItem
+from sink_service.application.delivery_point import project_cycle
 from sink_service.infrastructure.adapters.outbound.kafka_wire import encode_kafka_wide
 from storage_service.domain.quality_bitmap import unpack_quality_bitmap
 from storage_service.domain.wide_record import WideRecord
@@ -49,12 +50,10 @@ def test_sink_storage_wide_contract() -> None:
     )
     columns = ("active_power", "wind_speed")
     wire = encode_kafka_wide(
-        batch,
-        batch.samples,
+        project_cycle(batch, batch.samples, "protocol"),
         device_config_id=_DEVICE_CONFIG_ID,
         physical_points=columns,
         point_types={"active_power": "float64", "wind_speed": "float64"},
-        data_level="protocol",
     )
     decoded = WideRecord.from_kafka_json(wire, physical_points=columns)
     assert decoded.values == (None, 8.2)

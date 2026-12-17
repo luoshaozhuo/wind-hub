@@ -22,6 +22,7 @@ import aiokafka
 import pytest
 
 from contracts.sample_batch import SampleBatch, SampleItem
+from sink_service.application.delivery_point import project_cycle
 from sink_service.infrastructure.adapters.outbound.kafka_wire import (
     encode_kafka_wide,
     encode_kafka_wide_key,
@@ -184,12 +185,10 @@ def _encoded(device: str, count: int = 1) -> tuple[bytes, ...]:
         )
         records.append(
             encode_kafka_wide(
-                batch,
-                batch.samples,
+                project_cycle(batch, batch.samples, "protocol"),
                 device_config_id=DEVICE_CONFIG,
                 physical_points=("power",),
                 point_types={"power": "float64"},
-                data_level="protocol",
             )
         )
     return tuple(records)

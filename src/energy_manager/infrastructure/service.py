@@ -331,6 +331,7 @@ class EnergyService:
                 redis_key=item.redis_key,
                 valid_for_s=item.valid_for_s,
                 unit=item.unit,
+                business_point_id=item.business_point_id,
             )
             for item in dto.point_bindings
             if item.scope in {"DEVICE", "FARM"} and item.redis_key

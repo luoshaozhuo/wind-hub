@@ -103,6 +103,9 @@ def test_seed_must_be_integer(make_weather_config) -> None:
 
 def test_writable_inputs_cover_five_kinds_and_unknown_is_empty() -> None:
     assert set(writable_inputs("wtg")) == {
+        "maintenance_mode",
+        "test_mode",
+        "remote_control_enabled",
         "control_mode",
         "active_power_setpoint",
         "power_limit_setpoint",
@@ -129,3 +132,12 @@ def test_validate_weather_input_scales_and_rejects_out_of_range() -> None:
     assert validate_weather_input(0.5, spec) == 0.5
     with pytest.raises(GeneratorError):
         validate_weather_input(3.0, spec)
+
+
+@pytest.mark.parametrize("name", ["maintenance_mode", "test_mode", "remote_control_enabled"])
+def test_binary_turbine_controls_reject_nonbinary_values(name: str) -> None:
+    spec = writable_inputs("wtg")[name]
+    assert validate_input(0, spec) == 0 and validate_input(1, spec) == 1
+    for value in (-1, 2, True, 1.0):
+        with pytest.raises(GeneratorError):
+            validate_input(value, spec)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import json
 import math
 from pathlib import Path
@@ -33,6 +34,7 @@ _ROLES = (
     "generator",
     "energy_manager",
 )
+_SCOPED_ROLES = frozenset({"collector", "sink", "energy_manager"})
 _EXPECTED_METHODS = frozenset(
     {
         "GetServiceInfo",
@@ -64,6 +66,25 @@ def _entry(manifest: dict[str, Any], role: str) -> dict[str, Any]:
 
 def _metadata(entry: dict[str, Any]) -> tuple[tuple[str, str], ...]:
     return (("authorization", f"Bearer {require_token(entry['token_env'])}"),)
+
+
+def _reload_metadata(role: str, entry: dict[str, Any]) -> tuple[tuple[str, str], ...]:
+    """只允许已授权的重载试验，分权服务不得退回查询身份。"""
+    if entry.get("reload_authorized") is not True:
+        pytest.fail(f"BLOCKED: {role} has no approved non-mutating ReloadConfig trial")
+    if role not in _SCOPED_ROLES:
+        return _metadata(entry)
+    reference = entry.get("config_token_env")
+    if not isinstance(reference, str) or not reference.startswith("WIND_HUB_INT_"):
+        pytest.fail(f"BLOCKED: {role} needs an INT config_token_env")
+    if reference == entry["token_env"]:
+        pytest.fail(f"BLOCKED: {role} needs separate query and config references")
+    config = require_token(reference)
+    query = require_token(entry["token_env"])
+    # 不让 pytest 的断言展开把凭据写入失败日志。
+    if hmac.compare_digest(config.encode(), query.encode()):
+        pytest.fail(f"BLOCKED: {role} query and config credentials must differ")
+    return (("authorization", f"Bearer {config}"),)
 
 
 def _save(directory: Path, name: str, evidence: dict[str, Any]) -> None:
@@ -122,11 +143,18 @@ def test_int11_common_nine_methods_and_watch_first_frame(
         assert all(metric.name and math.isfinite(metric.value) for metric in metrics.metrics)
         assert all(event.event_id for event in events.events)
         assert diag.overall_status
-        if entry.get("reload_authorized") is not True:
-            pytest.fail(f"BLOCKED: {role} has no approved non-mutating ReloadConfig trial")
+        reload_metadata = _reload_metadata(role, entry)
+        if role in _SCOPED_ROLES:
+            with pytest.raises(grpc.RpcError) as denied:
+                stub.ReloadConfig(
+                    common.ReloadConfigRequest(request_id=str(uuid4())),
+                    metadata=metadata,
+                    timeout=15,
+                )
+            assert denied.value.code() == grpc.StatusCode.PERMISSION_DENIED
         reload_result = stub.ReloadConfig(
             common.ReloadConfigRequest(request_id=str(uuid4())),
-            metadata=metadata,
+            metadata=reload_metadata,
             timeout=20,
         )
         assert reload_result.result in (common.RELOAD_UNCHANGED, common.RELOAD_APPLIED)
@@ -143,6 +171,7 @@ def test_int11_common_nine_methods_and_watch_first_frame(
             "rpc_count": len(_EXPECTED_METHODS),
             "watch_sequence": first.sequence,
             "watch_hash": first.config_hash,
+            "query_reload_denied": True if role in _SCOPED_ROLES else None,
             "reload_result": common.ReloadResult.Name(reload_result.result),
             "metrics": len(metrics.metrics),
             "events": len(events.events),
@@ -179,3 +208,89 @@ def test_int11_common_rejects_invalid_watch_topic(int_manifest: dict[str, Any], 
             assert denied.value.code() == grpc.StatusCode.INVALID_ARGUMENT
         finally:
             stream.cancel()
+
+
+def test_commander_query_pages_match_cli_without_command_submission(
+    int_manifest: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """只使用已签发的 Commander 查询身份，逐页核对 CLI 与直接 RPC。"""
+    from typer.testing import CliRunner
+
+    from cli.main import app
+    from contracts import commander_pb2 as command
+    from contracts import commander_pb2_grpc as command_rpc
+
+    entry = _entry(int_manifest, "commander")
+    metadata = _metadata(entry)
+    service_id = entry["service_id"]
+    target = {
+        "endpoint": entry["endpoint"],
+        "auth_token_ref": entry["token_env"],
+        "rpc_timeout": 10,
+    }
+    monkeypatch.setenv("WIND_HUB_CLI_SERVICE_TARGETS", json.dumps({service_id: target}))
+    with grpc.insecure_channel(entry["endpoint"]) as channel:
+        stub = command_rpc.CommanderServiceStub(channel)
+        devices: set[str] = set()
+        tokens: set[str] = set()
+        cursor = ""
+        writable = 0
+        while True:
+            assert cursor not in tokens
+            tokens.add(cursor)
+            page = stub.ListDevices(
+                command.ListDevicesRequest(page_size=1, page_token=cursor),
+                metadata=metadata,
+                timeout=10,
+            )
+            assert len(page.devices) == 1
+            device = page.devices[0]
+            assert device.device_id and device.device_id not in devices
+            devices.add(device.device_id)
+            actual = stub.GetDevice(
+                common.ObjectId(id=device.device_id), metadata=metadata, timeout=10
+            )
+            assert actual.device == device
+            result = CliRunner().invoke(
+                app,
+                [
+                    "call",
+                    service_id,
+                    "GetDevice",
+                    "--request",
+                    json.dumps({"id": device.device_id}),
+                ],
+            )
+            assert result.exit_code == 0
+            data = json.loads(
+                next(line for line in result.output.splitlines() if line.startswith("{"))
+            )
+            assert data["device"]["device_id"] == device.device_id
+            assert data["device"]["revision"] == device.revision
+            points: set[str] = set()
+            point_tokens: set[str] = set()
+            token = ""
+            while True:
+                assert token not in point_tokens
+                point_tokens.add(token)
+                subset = stub.ListPoints(
+                    command.ListPointsRequest(
+                        device_id=device.device_id, page_size=32, page_token=token
+                    ),
+                    metadata=metadata,
+                    timeout=10,
+                )
+                assert len(subset.points) <= 32
+                for point in subset.points:
+                    assert point.point_id and point.point_id not in points
+                    assert point.revision == device.revision
+                    writable += int(point.writable)
+                    points.add(point.point_id)
+                token = subset.next_page_token
+                if not token:
+                    break
+            assert points
+            cursor = page.next_page_token
+            if not cursor:
+                break
+        assert devices and writable > 0

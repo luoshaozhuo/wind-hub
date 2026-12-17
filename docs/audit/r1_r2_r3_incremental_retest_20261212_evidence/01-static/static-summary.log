@@ -1,0 +1,21 @@
+=== 01-env-py311 ===
+[PASS] mypy
+[PASS] importlinter
+RESULT: PASS
+=== 02-diff-check ===
+=== 03-test-structure ===
+Test structure PASS: 303 test files, canonical functional directories
+=== 04-ruff-check ===
+All checks passed!
+=== 05-ruff-format ===
+825 files already formatted
+=== 06-mypy ===
+Success: no issues found in 397 source files
+=== 07-lint-imports ===
+[22mdeployment 不能依赖 CLI 或其他业务服务实现 [0m[32m[22mKEPT[0m[33m[22m[0m[22m[0m
+[22m[0m
+[22mContracts: 23 kept, 0 broken.[0m
+=== 08-collect-only ===
+tests/storage_service/test_three_exit_quality_filter.py::test_missing_good_value_cannot_be_counted
+
+3098 tests collected in 2.39s

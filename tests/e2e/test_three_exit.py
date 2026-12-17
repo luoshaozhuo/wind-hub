@@ -196,7 +196,7 @@ def _sync_redis_get(host: str, port: int, key: str) -> bytes | None:
         return remainder[:length]
 
 
-def _redis(config: dict[str, Any]) -> list[dict[str, Any]]:
+def _redis_payload(config: dict[str, Any]) -> dict[str, Any] | None:
     address = os.environ[config["url_env"]]
     assert address.startswith("redis://127.0.0.1:") or address.startswith(
         "redis://localhost:"
@@ -205,13 +205,20 @@ def _redis(config: dict[str, Any]) -> list[dict[str, Any]]:
     host, _, port_text = host_port.rpartition(":")
     raw = _sync_redis_get(host, int(port_text), config["key"])
     if not raw:
-        return []
+        return None
     value = json.loads(raw)
     assert isinstance(value, dict)
     assert value["device_id"] == config["device_id"]
     assert value["point_id"] == config["point_id"]
     sample_id = value.get("sample_id")
     assert isinstance(sample_id, str) and sample_id, "Redis sample identity is required"
+    return value
+
+
+def _redis(config: dict[str, Any]) -> list[dict[str, Any]]:
+    value = _redis_payload(config)
+    if value is None:
+        return []
     return [
         {
             **_sample(
@@ -221,9 +228,30 @@ def _redis(config: dict[str, Any]) -> list[dict[str, Any]]:
                 device_id=value["device_id"],
                 point_id=value["point_id"],
             ),
-            "sample_id": sample_id,
+            "sample_id": value["sample_id"],
+            "data_level": value.get("data_level"),
+            "business_point_id": value.get("business_point_id"),
+            "unit": value.get("unit"),
         }
     ]
+
+
+class _RedisWindow:
+    """在一个取证阶段保留实际读到的短 TTL 样本，按源标识去重。"""
+
+    def __init__(self, since: datetime) -> None:
+        self.since = since
+        self.samples: dict[str, dict[str, Any]] = {}
+
+    def observe(self, config: dict[str, Any]) -> list[dict[str, Any]]:
+        for index in range(6):
+            if index:
+                time.sleep(0.1)
+            for row in _redis(config):
+                if row["time"] >= self.since:
+                    previous = self.samples.setdefault(row["sample_id"], row)
+                    assert previous == row, "Redis sample identity changed within generation"
+        return list(self.samples.values())
 
 
 def _storage_good_value(value: Any, quality: PointQuality) -> int | float | None:
@@ -301,7 +329,9 @@ def _storage(config: dict[str, Any], since: datetime, until: datetime) -> list[d
     raise AssertionError("Storage pagination exceeded 1000 pages")
 
 
-def _truth(config: dict[str, Any], generation_id: str, since: datetime) -> list[dict[str, Any]]:
+def _truth(
+    config: dict[str, Any], generation_id: str, since: datetime, *, with_sequence: bool = False
+) -> list[dict[str, Any]]:
     root = Path(config["recording_dir"])
     assert root.is_dir() and not root.is_symlink(), root
     samples: list[dict[str, Any]] = []
@@ -310,7 +340,9 @@ def _truth(config: dict[str, Any], generation_id: str, since: datetime) -> list[
         filename_matches = generation_id in file.name
         if not filename_matches and file.stat().st_mtime < since.timestamp():
             continue
-        for line in file.read_text(encoding="utf-8").splitlines():
+        # 读取追加中的 JSONL，只消费已提交的完整行。下次轮询会重新读取末行。
+        complete, _, _ = file.read_bytes().rpartition(b"\n")
+        for line in complete.splitlines():
             if not line.strip():
                 continue
             record = json.loads(line)
@@ -330,6 +362,8 @@ def _truth(config: dict[str, Any], generation_id: str, since: datetime) -> list[
                         device_id=point["device_id"],
                         point_id=point["point_id"],
                     )
+                    if with_sequence:
+                        sample["sequence"] = record["sequence"]
                     if sample["time"] >= since - timedelta(seconds=2):
                         samples.append(sample)
     return samples
@@ -384,23 +418,26 @@ def test_one_generation_reaches_dcems_redis_and_persisted_tdengine(
 
             since_query = since - timedelta(seconds=5)
             until_query = since + timedelta(minutes=5)
+            window = _RedisWindow(since)
             final: dict[str, list[dict[str, Any]]] = {}
             deadline = time.monotonic() + 120
             while time.monotonic() < deadline:
                 final = {
-                    "redis": _redis(settings["redis"]),
+                    "redis": window.observe(settings["redis"]),
                     "tdengine": _tdengine(settings["tdengine"]),
                     "storage_rpc": _storage(settings["storage"], since_query, until_query),
                     "dcems": _dcems(settings["dcems"]),
                 }
+                truth = _truth(generator, generation_id, since)
                 # Every outlet must match one and the SAME immutable DG
                 # source sample. Matching four unrelated source rows is not
                 # evidence of a coherent three-exit generation.
                 common_truth = next(
                     (
                         sample
-                        for sample in truth
-                        if all(
+                        for sample in reversed(truth)
+                        if sample["time"] >= since
+                        and all(
                             _matching(
                                 [sample],
                                 observed,
@@ -414,7 +451,6 @@ def test_one_generation_reaches_dcems_redis_and_persisted_tdengine(
                 )
                 if common_truth is not None:
                     break
-                time.sleep(2)
             else:
                 pytest.fail(
                     "FAIL: same source generation was not observed in all three "

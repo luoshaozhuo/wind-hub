@@ -177,17 +177,24 @@ def test_hostname_and_ip_of_one_target_are_both_claimed() -> None:
     validate_sink_ownership(db)
 
 
-def test_known_gap_cross_target_alias_is_not_detected() -> None:
-    """已知边界：跨目标的真实别名仅按字符串比较，可能绕过。
-
-    Service A 用 hostname、Service B 用同一主机的 IP 时，两侧生成不同
-    键，当前实现无法识别为同一物理端点。本用例如实钉住该边界，避免被
-    误当作已解决；修复应引入可信地址解析或部署侧唯一性强制。
-    """
+def test_unmapped_name_has_no_invented_ip_identity() -> None:
+    """没有权威绑定时不在配置事务中查询任意外部 DNS。"""
     db = _db()
     _sink(db, target_id="redis-1", kind="redis", service="sink-a", hostname="redis.local")
     _sink(db, target_id="redis-2", kind="redis", service="sink-b", ip="10.0.0.5")
-    # 当前实现不报冲突 —— 这是缺口，不是期望行为。
+    validate_sink_ownership(db)
+    _sink(
+        db,
+        target_id="inventory",
+        kind="redis",
+        service="sink-a",
+        hostname="REDIS.local.",
+        ip="10.0.0.5",
+        port=6380,
+    )
+    with pytest.raises(ValueError, match="multiple Service owners"):
+        validate_sink_ownership(db)
+    db.execute("UPDATE inst_sink SET enabled=0 WHERE id='inventory'")
     validate_sink_ownership(db)
 
 
@@ -224,3 +231,35 @@ def test_different_protocols_on_one_host_port_are_distinct() -> None:
     _sink(db, target_id="r-1", kind="redis", service="sink-a", hostname="host", port=6379)
     _sink(db, target_id="m-1", kind="modbus", service="sink-b", hostname="host", port=6379)
     validate_sink_ownership(db)
+
+
+def test_equivalent_physical_addresses_conflict_across_owners() -> None:
+    for left, right in (
+        ("cache.example.", "CACHE.EXAMPLE"),
+        ("2001:0db8::1", "2001:db8::1"),
+        ("::ffff:10.0.0.5", "10.0.0.5"),
+    ):
+        db = _db()
+        try:
+            _sink(db, target_id="one", kind="redis", service="sink-a", hostname=left)
+            _sink(db, target_id="two", kind="redis", service="sink-b", hostname=right)
+            with pytest.raises(ValueError, match="multiple Service owners"):
+                validate_sink_ownership(db)
+        finally:
+            db.close()
+
+    db = _db()
+    try:
+        brokers = '["[::ffff:10.0.0.5]:9092"]'
+        _sink(db, target_id="k1", kind="kafka", service="sink-a", brokers=brokers)
+        _sink(db, target_id="k2", kind="kafka", service="sink-b", brokers='["10.0.0.5:9092"]')
+        with pytest.raises(ValueError, match="multiple Service owners"):
+            validate_sink_ownership(db)
+        db.execute(
+            "UPDATE inst_sink_ext_kafka SET bootstrap_servers=? WHERE sink_id='k1'",
+            ('["[::1:9092"]',),
+        )
+        with pytest.raises(ValueError, match="invalid brokers"):
+            validate_sink_ownership(db)
+    finally:
+        db.close()

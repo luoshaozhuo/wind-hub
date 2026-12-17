@@ -14,6 +14,14 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
+# 真实 INT 在系统及发布验收执行，开发验证仍保留可独立运行的跨模块用例。
+DEVELOPMENT_MARKER = "not e2e and not hardware and not requires_int_manifest"
+RELEASE_MATRIX = (
+    "tests/contracts/test_d10_matrix_contract.py",
+    "tests/contracts/test_dcems_vendor_contract.py",
+    "tests/storage_service/queries/test_reconcile_unit.py",
+)
+
 PR_TARGETS: dict[str, tuple[str, ...]] = {
     "integration-protocol": (
         "tests/core/protocol",
@@ -178,11 +186,9 @@ def fast_gate(part: str, targets: str) -> bool:
         checks = [
             (
                 target,
-                _python_module(
-                    "pytest", "tests", "-q", "-m", f"{target} and not e2e and not hardware"
-                ),
+                _python_module("pytest", "tests", "-q", "-m", f"{target} and {DEVELOPMENT_MARKER}"),
             )
-            for target in selected
+            for target in dict.fromkeys(selected)
         ]
         return _run_many(checks)
 
@@ -205,96 +211,63 @@ def pr_gate(targets: str) -> bool:
     for target in selected:
         paths.extend(PR_TARGETS[target])
 
-    unique_paths = list(dict.fromkeys(paths))
+    unique_paths, missing = _resolve_test_paths(paths)
+    if missing:
+        print(f"missing PR test paths: {missing}", file=sys.stderr)
+        return False
     return _run(
         "targeted-pr",
         _python_module("pytest", *unique_paths, "-q"),
     )
 
 
-def release_gate(part: str) -> bool:
+def release_gate(part: str, evidence_dir: Path | None = None) -> bool:
     """执行 Release Gate。"""
-    commands: dict[str, list[tuple[str, Sequence[str]]]] = {
-        "backend": [
-            ("test-structure", _python("scripts/check_test_structure.py")),
-            ("test-collection", _python_module("pytest", "tests", "--collect-only", "-q")),
-            ("ruff", _python_module("ruff", "check", "src", "tests", "scripts")),
-            (
-                "ruff-format",
-                _python_module(
-                    "ruff",
-                    "format",
-                    "--check",
-                    "src",
-                    "tests",
-                    "scripts",
-                ),
-            ),
-            ("mypy", _python_module("mypy", "src")),
-            ("import-linter", _tool("lint-imports")),
-            (
-                "backend-full",
-                _python_module(
-                    "pytest",
-                    "tests",
-                    "--ignore=tests/e2e",
-                    "-q",
-                    "-m",
-                    "functional and not hardware",
-                ),
-            ),
-            (
-                "e2e-matrix-contract",
-                _python_module(
-                    "pytest",
-                    "tests/contracts/test_d10_matrix_contract.py",
-                    "tests/contracts/test_dcems_vendor_contract.py",
-                    "tests/storage_service/queries/test_reconcile_unit.py",
-                    "-q",
-                ),
-            ),
-        ],
-    }
-    selected = commands if part == "all" else {part: commands[part]}
-    return all(_run_many(items) for items in selected.values())
+    if part not in {"all", "backend"}:
+        raise ValueError(f"unknown release part: {part}")
+    if evidence_dir is not None:
+        # 不覆盖首发证据；同一候选的复测也必须另建目录。
+        evidence_dir.mkdir(parents=True, exist_ok=False)
+    static_ok = fast_gate("backend-static", "")
+    collected = _run("test-collection", _python_module("pytest", "tests", "--collect-only", "-q"))
+    functional, _ = _run_pytest_verdict(
+        "backend-full",
+        ("tests",),
+        "functional and not hardware",
+        extra_args=("--ignore=tests/e2e", *(f"--ignore={path}" for path in RELEASE_MATRIX)),
+        output=str(evidence_dir / "backend-full.xml") if evidence_dir else None,
+        blocked_failure_prefixes=("BLOCKED:",),
+    )
+    matrix, _ = _run_pytest_verdict(
+        "e2e-matrix-contract",
+        RELEASE_MATRIX,
+        output=str(evidence_dir / "e2e-matrix-contract.xml") if evidence_dir else None,
+    )
+    return static_ok and collected and functional == matrix == "PASS"
 
 
-def hardware_gate() -> bool:
+def hardware_gate() -> str:
     """执行真实 ADS hardware 测试。"""
-    return _run(
+    verdict, _ = _run_pytest_verdict(
         "ads-hardware",
-        _python_module(
-            "pytest",
-            "tests/core/protocol/ads",
-            "-q",
-            "-m",
-            "hardware",
-        ),
+        ("tests/core/protocol/ads",),
+        "hardware",
+        blocked_failure_prefixes=("BLOCKED:",),
     )
+    return verdict
 
 
-def performance_gate(args: argparse.Namespace) -> bool:
-    """执行 SampleBatch v2 批次管线性能基线（pytest 用例，非旧版 netem Benchmark）。"""
-    command = _python_module(
-        "pytest", "tests", "-q", "-m", "performance and not hardware and not e2e"
+def qualification_gate(args: argparse.Namespace) -> str:
+    """按测试目标运行专项检查，保留未执行项和真实依赖阻断证据。"""
+    objective = {"performance": "performance", "soak": "reliability"}[args.gate]
+    verdict, _ = _run_pytest_verdict(
+        args.gate,
+        ("tests",),
+        f"{objective} and not hardware and not e2e",
+        blocked_failure_prefixes=("BLOCKED:",),
+        output=args.output,
     )
-    if args.output:
-        command.extend(["--junitxml", args.output])
-    return _run("performance", command)
-
-
-def soak_gate(args: argparse.Namespace) -> bool:
-    """执行 v2 批次管线有界负载与资源释放可靠性测试。"""
-    command = _python_module(
-        "pytest",
-        "tests",
-        "-q",
-        "-m",
-        "reliability and not hardware and not e2e",
-    )
-    if args.output:
-        command.extend(["--junitxml", args.output])
-    return _run("soak", command)
+    return verdict
 
 
 # ---------------------------------------------------------------------------
@@ -337,8 +310,17 @@ def verdict_from_junit(
                 if kind == "skipped":
                     counts["skipped"] += 1
                     continue
-                message = (outcome.get("message") or "") + (outcome.text or "")
-                if any(prefix in message for prefix in blocked_failure_prefixes):
+                # pytest 把夹具阶段和异常类型包在消息外层。回溯可能包含无关的阻断文案。
+                message = outcome.get("message", "")
+                if kind == "error":
+                    message = message.removeprefix('failed on setup with "')
+                for wrapper in ("Failed: ", "AssertionError: "):
+                    if message.startswith(wrapper):
+                        message = message.removeprefix(wrapper)
+                        break
+                if any(
+                    prefix and message.startswith(prefix) for prefix in blocked_failure_prefixes
+                ):
                     counts["blocked"] += 1
                 elif kind == "failure":
                     counts["failures"] += 1
@@ -354,6 +336,38 @@ def verdict_from_junit(
     return verdict, counts
 
 
+def _write_runner_report(report: Path, label: str, returncode: int, reason: str) -> None:
+    """JUnit 缺失、损坏或与退出码冲突时记录执行器结果。"""
+    empty = returncode == 5 and reason == "missing"
+    suite = ET.Element(
+        "testsuite",
+        name="ci_gate.runner",
+        tests="0" if empty else "1",
+        errors="0" if empty else "1",
+        failures="0",
+        skipped="0",
+    )
+    properties = ET.SubElement(suite, "properties")
+    for name, value in (("gate", label), ("pytest_returncode", str(returncode)), ("junit", reason)):
+        ET.SubElement(properties, "property", name=name, value=value)
+    if not empty:
+        case = ET.SubElement(suite, "testcase", classname="ci_gate.runner", name=label)
+        ET.SubElement(
+            case,
+            "error",
+            type="PytestRunnerError",
+            message=f"pytest exit={returncode}, JUnit {reason}",
+        )
+    if reason == "exit_mismatch":
+        original = ET.parse(report).getroot()
+        root = ET.Element("testsuites")
+        root.extend(list(original) if original.tag == "testsuites" else [original])
+        root.append(suite)
+    else:
+        root = suite
+    ET.ElementTree(root).write(report, encoding="utf-8", xml_declaration=True)
+
+
 def _run_pytest_verdict(
     label: str,
     paths: Sequence[str],
@@ -361,6 +375,7 @@ def _run_pytest_verdict(
     *,
     blocked_failure_prefixes: Sequence[str] = (),
     extra_args: Sequence[str] = (),
+    output: str | None = None,
 ) -> tuple[str, dict[str, int]]:
     """运行 pytest 并返回严格裁决与计数。"""
     with tempfile.TemporaryDirectory(prefix="ci-gate-") as tmp:
@@ -372,17 +387,33 @@ def _run_pytest_verdict(
         print(f"\n==> {label}")
         print("$ " + " ".join(command), flush=True)
         completed = subprocess.run(list(command), cwd=REPO_ROOT, check=False)
-        if not report.exists():
-            counts = {"tests": 0, "failures": 1, "errors": 0, "skipped": 0, "blocked": 0}
-            if completed.returncode == 5:
-                counts["failures"] = 0
-                return "NOT_RUN", counts
-            return "FAIL", counts
-        verdict, counts = verdict_from_junit(
-            report, blocked_failure_prefixes=blocked_failure_prefixes
-        )
-        if completed.returncode not in (0, 1, 2) and verdict == "PASS":
-            verdict = "FAIL"
+        try:
+            verdict, counts = verdict_from_junit(
+                report, blocked_failure_prefixes=blocked_failure_prefixes
+            )
+        except (FileNotFoundError, ET.ParseError) as exc:
+            reason = "missing" if isinstance(exc, FileNotFoundError) else "malformed"
+            print(f"pytest exit={completed.returncode}, JUnit {reason}: {label}", flush=True)
+            _write_runner_report(report, label, completed.returncode, reason)
+            verdict, counts = verdict_from_junit(report)
+        if (
+            completed.returncode
+            and verdict != "FAIL"
+            and not (
+                (completed.returncode == 1 and counts["blocked"])
+                or (completed.returncode == 5 and verdict == "NOT_RUN")
+            )
+        ):
+            _write_runner_report(report, label, completed.returncode, "exit_mismatch")
+            verdict, counts = verdict_from_junit(
+                report, blocked_failure_prefixes=blocked_failure_prefixes
+            )
+        if output:
+            destination = Path(output)
+            if not destination.is_absolute():
+                destination = REPO_ROOT / destination
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(report, destination)
         print(f"[{verdict}] {label}: {counts}", flush=True)
         return verdict, counts
 
@@ -400,11 +431,36 @@ def module_acceptance(keys: dict[str, str]) -> str:
     return "NO"
 
 
+def _clean_revision() -> str:
+    """拒绝将未提交的测试或产品改动归入已有候选 SHA。"""
+    if subprocess.check_output(["git", "status", "--porcelain"], cwd=REPO_ROOT, timeout=10):
+        raise ValueError("candidate evidence requires a clean worktree")
+    return subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, timeout=10, text=True
+    ).strip()
+
+
+def _modules_accepted(data: dict[str, dict[str, str]], sha: str) -> bool:
+    """同一候选的四项原始裁决与汇总必须同时成立。"""
+    return (
+        isinstance(data, dict)
+        and set(data) == set(MODULE_SUITES)
+        and all(
+            isinstance(entry, dict)
+            and entry.get("SOURCE_SHA") == sha
+            and entry.get("MODULE_ACCEPTANCE") == "YES"
+            and module_acceptance(entry) == "YES"
+            for entry in data.values()
+        )
+    )
+
+
 def module_gate(module: str, part: str, record: Path | None) -> bool:
     """执行模块独立门禁（A）。"""
     if module not in MODULE_SUITES:
         print(f"unknown module: {module}; known: {', '.join(MODULE_SUITES)}", file=sys.stderr)
         return False
+    source = _clean_revision() if record is not None else None
     suites = MODULE_SUITES[module]
     keys: dict[str, str] = {}
     parts = ("design", "static", "tests", "adapter") if part == "all" else (part,)
@@ -422,7 +478,13 @@ def module_gate(module: str, part: str, record: Path | None) -> bool:
                 module,
             ),
         )
-        keys["MODULE_DESIGN_COMPLIANCE"] = "PASS" if passed and ledger_passed else "FAIL"
+        # 台账结构合法只能证明缺口有登记，不能据此声称设计全覆盖。
+        complete = _run(
+            "module-coverage", _python("tests/scripts/ci/test_module_tc_ledger.py", module)
+        )
+        keys["MODULE_DESIGN_COMPLIANCE"] = (
+            "FAIL" if not (passed and ledger_passed) else "PASS" if complete else "BLOCKED"
+        )
     if "static" in parts:
         passed = _run_many(
             [
@@ -443,8 +505,6 @@ def module_gate(module: str, part: str, record: Path | None) -> bool:
         verdict, _ = _run_pytest_verdict(
             f"module-adapter[{module}]", suites, "real_service and not hardware"
         )
-        if verdict == "NOT_RUN":
-            verdict = "NOT_APPLICABLE"
         keys["MODULE_ADAPTER_VERIFICATION"] = verdict
 
     keys["MODULE_ACCEPTANCE"] = module_acceptance(keys)
@@ -462,7 +522,9 @@ def module_gate(module: str, part: str, record: Path | None) -> bool:
         data: dict[str, dict[str, str]] = {}
         if record.exists():
             data = json.loads(record.read_text(encoding="utf-8"))
-        data[module] = keys
+        if not source or source != _clean_revision():
+            raise ValueError("module source changed during verification")
+        data[module] = {**keys, "SOURCE_SHA": source}
         record.parent.mkdir(parents=True, exist_ok=True)
         record.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
     if part == "all":
@@ -480,9 +542,13 @@ def system_gate(part: str, modules_manifest: Path | None) -> bool:
     keys: dict[str, str] = {}
     parts = ("cross-module", "e2e", "safety", "readiness") if part == "all" else (part,)
 
+    source = _clean_revision() if "readiness" in parts and modules_manifest else None
     if "cross-module" in parts:
         verdict, _ = _run_pytest_verdict(
-            "cross-module-test", SYSTEM_SUITES["cross_module"], "not hardware"
+            "cross-module-test",
+            SYSTEM_SUITES["cross_module"],
+            "not hardware",
+            blocked_failure_prefixes=("BLOCKED:",),
         )
         keys["CROSS_MODULE_TEST"] = verdict
     if "e2e" in parts:
@@ -502,11 +568,8 @@ def system_gate(part: str, modules_manifest: Path | None) -> bool:
         data: dict[str, dict[str, str]] = {}
         if modules_manifest is not None and modules_manifest.exists():
             data = json.loads(modules_manifest.read_text(encoding="utf-8"))
-        accepted = bool(data) and all(
-            entry.get("MODULE_ACCEPTANCE") == "YES" for entry in data.values()
-        )
-        complete = set(data) == set(MODULE_SUITES)
-        keys["ALL_MODULES_ACCEPTED"] = "YES" if accepted and complete else "NO"
+        accepted = bool(source and source == _clean_revision() and _modules_accepted(data, source))
+        keys["ALL_MODULES_ACCEPTED"] = "YES" if accepted else "NO"
         production_ready = (
             keys.get("ALL_MODULES_ACCEPTED") == "YES"
             and keys.get("CROSS_MODULE_TEST") == "PASS"
@@ -728,10 +791,10 @@ def merge_gate(paths: list[str]) -> bool:
                     *available,
                     "--import-mode=importlib",
                     "-q",
-                    # 受影响范围全目标执行：只筛掉 e2e/hardware，
+                    # 受影响范围执行全部开发目标，
                     # 不得按 functional 单目标漏掉 reliability/performance 用例。
                     "-m",
-                    "not e2e and not hardware",
+                    DEVELOPMENT_MARKER,
                 ),
             )
         )
@@ -770,18 +833,17 @@ def build_parser() -> argparse.ArgumentParser:
     release = subparsers.add_parser("release")
     release.add_argument("--part", choices=("all", "backend"), default="all")
 
+    release.add_argument("--evidence-dir", type=Path, help="新建目录保留两个阶段的 JUnit 原件")
+
     subparsers.add_parser("hardware")
 
     performance = subparsers.add_parser(
         "performance",
-        help="运行 tests/collector/performance 下的 v2 批次管线性能基线 pytest 用例",
+        help="运行所有适用模块的性能基线测试",
     )
     performance.add_argument(
         "--output",
-        help=(
-            "可选：JUnit XML 测试结果文件路径（透传 pytest --junitxml），"
-            "不是性能 Markdown/JSON 报告"
-        ),
+        help="可选：JUnit XML 测试结果文件路径",
     )
 
     soak = subparsers.add_parser(
@@ -790,7 +852,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     soak.add_argument(
         "--output",
-        help="可选：JUnit XML 测试结果文件路径（透传 pytest --junitxml）",
+        help="可选：JUnit XML 测试结果文件路径",
     )
 
     module = subparsers.add_parser(
@@ -831,6 +893,15 @@ def main() -> int:
     """运行指定 Gate。"""
     args = build_parser().parse_args()
 
+    if sys.version_info[:2] != (3, 12):
+        print("BLOCKED: Python 3.12.x required", file=sys.stderr)
+        return 2
+
+    if args.gate in {"hardware", "performance", "soak"}:
+        verdict = hardware_gate() if args.gate == "hardware" else qualification_gate(args)
+        print(f"\nGATE RESULT: {verdict}")
+        return 0 if verdict == "PASS" else 1
+
     if args.gate == "merge":
         passed = merge_gate(args.file_list.read_text(encoding="utf-8").splitlines())
     elif args.gate == "fast":
@@ -838,13 +909,7 @@ def main() -> int:
     elif args.gate == "pr":
         passed = pr_gate(args.targets)
     elif args.gate == "release":
-        passed = release_gate(args.part)
-    elif args.gate == "hardware":
-        passed = hardware_gate()
-    elif args.gate == "performance":
-        passed = performance_gate(args)
-    elif args.gate == "soak":
-        passed = soak_gate(args)
+        passed = release_gate(args.part, args.evidence_dir)
     elif args.gate == "module":
         passed = module_gate(args.module, args.part, args.record)
     elif args.gate == "system":

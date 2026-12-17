@@ -15,8 +15,11 @@ import asyncio
 import contextlib
 import json
 import socket
+import sqlite3
 import subprocess
 import sys
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -34,8 +37,15 @@ from contracts import energy_manager_config_pb2 as config_pb
 from contracts import energy_manager_pb2 as energy_pb
 from contracts import energy_manager_pb2_grpc as energy_rpc
 from core.infrastructure.runtime_config import RuntimeBootstrap
+from energy_manager.application.dto.commander import CommandBinding
+from energy_manager.application.services.joint_candidate import JointCandidate, JointSetpoint
+from energy_manager.infrastructure.adapters.outbound.commander_client import (
+    CommanderAdapterError,
+    CommanderClient,
+)
+from energy_manager.infrastructure.cycle_runner import _execution_frames
 from tests.configuration_service.runtime_config.test_energy_manager_assembly import (
-    BUSINESS_POINT,
+    DEVICE_ID,
     FARM_ID,
     MODEL_ID,
     SERVICE_ID,
@@ -64,8 +74,23 @@ def _meta(token: str) -> tuple[tuple[str, str], ...]:
     return (("authorization", f"Bearer {token}"),)
 
 
+# 与 Redis 键绑定的电场反馈、设备实测、能力和控制权限。无现场设备。
+_READINGS = {
+    "p_meas": (500.0, "kW"),
+    "q_meas": (0.0, "kvar"),
+    "p_avail_rep": (1500.0, "kW"),
+    "is_fault": (False, "1"),
+    "is_maintenance": (False, "1"),
+    "is_grid_connected": (True, "1"),
+    "is_test": (False, "1"),
+    "local_state_rep": ("REMOTE", "1"),
+    "p_enabled": (True, "1"),
+    "p_external": (False, "1"),
+}
+
+
 class _RespDouble:
-    """Minimal Redis RESP stand-in: PING/AUTH acknowledged, MGET returns nil."""
+    """按绑定键提供当前时刻的 RESP 测量。"""
 
     def __init__(self) -> None:
         self.serving = False
@@ -106,7 +131,7 @@ class _RespDouble:
                 elif command == b"MGET":
                     writer.write(f"*{len(args) - 1}\r\n".encode())
                     for key in args[1:]:
-                        payload = self.sample("WTG_SIM01", key.decode(), 0.5)
+                        payload = self.sample(key.decode())
                         writer.write(
                             b"$" + str(len(payload)).encode() + b"\r\n" + payload + b"\r\n"
                         )
@@ -117,15 +142,27 @@ class _RespDouble:
             return
         finally:
             writer.close()
+            with contextlib.suppress(ConnectionError):
+                await writer.wait_closed()
 
-    def sample(self, device_id: str, key: str, value: float) -> bytes:
+    def sample(self, key: str) -> bytes:
+        _, owner, role = key.split(":")
+        device_id = "" if owner == FARM_ID else owner
+        value, unit = _READINGS[role]
+        if unit == "kW":
+            assert isinstance(value, float)
+            value, unit = value * 1000, "watt"
         return json.dumps(
             {
+                "wind_farm_id": FARM_ID,
                 "device_id": device_id,
-                "point_id": key.split(":")[-1],
+                "point_id": role,
+                "data_level": "business",
+                "business_point_id": role,
+                "unit": unit,
                 "value": value,
                 "quality": "GOOD",
-                "sample_time": "2026-12-07T00:00:00+00:00",
+                "sample_time": datetime.now(UTC).isoformat(),
             }
         ).encode()
 
@@ -136,7 +173,23 @@ class _CommanderDouble(cmd_grpc.CommanderServiceServicer):
     def __init__(self) -> None:
         self.submissions: list[cmd.SubmitCommandsRequest] = []
         self.devices: dict[str, cmd.Device] = {}
-        self.points: dict[str, list[cmd.Point]] = {}
+        self.points: dict[str, list[common.PointMetadata]] = {}
+        self.submitted = asyncio.Event()
+        self.result: cmd.GetRequestResultResponse | None = None
+        self.drop_receipt = False
+        self.receipt_gate: asyncio.Event | None = None
+        self.queries: asyncio.Queue[str] = asyncio.Queue()
+
+    def install_device(self) -> None:
+        """提供可核验的设备和有功指令点。"""
+        self.devices[DEVICE_ID] = cmd.Device(
+            device_id=DEVICE_ID, revision="revision-1", availability="CONFIGURED"
+        )
+        self.points[DEVICE_ID] = [
+            common.PointMetadata(
+                point_id="commander-point-p", writable=True, unit="watt", revision="revision-1"
+            )
+        ]
 
     async def ListDevices(  # noqa: N802
         self, request: cmd.ListDevicesRequest, context: grpc.aio.ServicerContext
@@ -144,7 +197,7 @@ class _CommanderDouble(cmd_grpc.CommanderServiceServicer):
         return cmd.ListDevicesResponse(devices=list(self.devices.values()))
 
     async def GetDevice(  # noqa: N802
-        self, request: cmd.ObjectId, context: grpc.aio.ServicerContext
+        self, request: common.ObjectId, context: grpc.aio.ServicerContext
     ) -> cmd.GetDeviceResponse:
         device = self.devices.get(request.id)
         if device is None:
@@ -160,14 +213,40 @@ class _CommanderDouble(cmd_grpc.CommanderServiceServicer):
         self, request: cmd.SubmitCommandsRequest, context: grpc.aio.ServicerContext
     ) -> cmd.SubmitCommandsResponse:
         self.submissions.append(request)
-        return cmd.SubmitCommandsResponse(request_id=request.request_id, accepted=True)
+        self.submitted.set()
+        if self.receipt_gate is not None:
+            await self.receipt_gate.wait()
+        if self.drop_receipt:
+            await context.abort(grpc.StatusCode.UNAVAILABLE, "receipt lost")
+        return cmd.SubmitCommandsResponse(
+            request_id=request.request_id,
+            accepted=True,
+            state="ACCEPTED",
+            command_ids=[f"{request.request_id}-{i}" for i in range(len(request.commands))],
+        )
 
     async def GetRequestResult(  # noqa: N802
         self, request: cmd.GetRequestResultRequest, context: grpc.aio.ServicerContext
     ) -> cmd.GetRequestResultResponse:
+        if not any(item.request_id == request.request_id for item in self.submissions):
+            await context.abort(grpc.StatusCode.NOT_FOUND, "unknown request")
+        self.queries.put_nowait(request.request_id)
+        if self.result is not None:
+            return self.result
+        batch = next(item for item in self.submissions if item.request_id == request.request_id)
         return cmd.GetRequestResultResponse(
             request_id=request.request_id,
-            io_settled=True,
+            commands=[
+                cmd.GetCommandResultResponse(
+                    command_id=f"{request.request_id}-{i}",
+                    device_id=item.device_id,
+                    point_id=item.point_id,
+                    state="EXECUTING",
+                )
+                for i, item in enumerate(batch.commands)
+            ],
+            state="EXECUTING",
+            io_settled=False,
         )
 
 
@@ -240,7 +319,7 @@ def _seeded_database(tmp_path: Path, *, bind_port: int, redis_port: int, cmd_por
         timeout=60,
     )
     assert result.returncode == 0, result.stderr
-    db = __import__("sqlite3").connect(seed)
+    db = sqlite3.connect(seed)
     try:
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("BEGIN IMMEDIATE")
@@ -257,54 +336,47 @@ def _seeded_database(tmp_path: Path, *, bind_port: int, redis_port: int, cmd_por
             ),
         )
         db.execute("DELETE FROM serv_energy_manager_point WHERE id='em-point-1'")
-        read = config_pb.EnergyPointBinding(
-            device_id="WTG_SIM01",
-            point_role="p_meas",
-            business_point_id=BUSINESS_POINT,
-            data_type="float32",
-            unit="degree",
-            scope="DEVICE",
-            valid_for_s=30.0,
-            channel=energy_pb.CONTROL_CHANNEL_P,
-            redis_key="em:WTG_SIM01:p_meas",
+        mode = config_pb.EnergyControlModeOptions.FromString(
+            db.execute(
+                "SELECT options FROM serv_energy_manager_mode WHERE service_id=?", (SERVICE_ID,)
+            ).fetchone()[0]
         )
-        avail = config_pb.EnergyPointBinding(
-            device_id="WTG_SIM01",
-            point_role="p_avail_rep",
-            scope="DEVICE",
-            unit="kW",
-            valid_for_s=30.0,
-            channel=energy_pb.CONTROL_CHANNEL_P,
-            redis_key="em:WTG_SIM01:p_avail_rep",
-        )
+        mode.target_kind = "absolute"
+        mode.law_params.kp = 1.0
         db.execute(
-            "INSERT INTO serv_energy_manager_point "
-            "(id,service_id,scope,device_id,point_role,channel,options) "
-            "VALUES (?,?,?,?,?,?,?)",
-            (
-                "em-point-1",
-                SERVICE_ID,
-                "DEVICE",
-                "WTG_SIM01",
-                "p_meas",
-                "P",
-                read.SerializeToString(deterministic=True),
-            ),
+            "UPDATE serv_energy_manager_mode SET options=? WHERE service_id=?",
+            (mode.SerializeToString(), SERVICE_ID),
         )
-        db.execute(
-            "INSERT INTO serv_energy_manager_point "
-            "(id,service_id,scope,device_id,point_role,channel,options) "
-            "VALUES (?,?,?,?,?,?,?)",
-            (
-                "em-point-3",
-                SERVICE_ID,
-                "DEVICE",
-                "WTG_SIM01",
-                "p_avail_rep",
-                "P",
-                avail.SerializeToString(deterministic=True),
-            ),
-        )
+        for owner, roles in ((FARM_ID, ("p_meas",)), (DEVICE_ID, tuple(_READINGS))):
+            scope = "FARM" if owner == FARM_ID else "DEVICE"
+            device = None if scope == "FARM" else owner
+            for role in roles:
+                channel = "Q" if role == "q_meas" else "P"
+                point = config_pb.EnergyPointBinding(
+                    device_id=device or "",
+                    point_role=role,
+                    scope=scope,
+                    unit=_READINGS[role][1],
+                    valid_for_s=30.0,
+                    channel=energy_pb.CONTROL_CHANNEL_Q
+                    if channel == "Q"
+                    else energy_pb.CONTROL_CHANNEL_P,
+                    redis_key=f"em:{owner}:{role}",
+                )
+                db.execute(
+                    "INSERT INTO serv_energy_manager_point "
+                    "(id,service_id,scope,device_id,point_role,channel,options) "
+                    "VALUES (?,?,?,?,?,?,?)",
+                    (
+                        point.redis_key,
+                        SERVICE_ID,
+                        scope,
+                        device,
+                        role,
+                        channel,
+                        point.SerializeToString(),
+                    ),
+                )
         db.commit()
     finally:
         db.close()
@@ -394,8 +466,8 @@ async def _wait_serving(stack: _Stack, timeout: float = 15.0) -> bool:
     return False
 
 
-async def _wait_ready(stack: _Stack, timeout: float = 12.0) -> str:
-    """Poll real status until the service reports a control-eligible state."""
+async def _wait_health(stack: _Stack, expected: str, timeout: float = 12.0) -> str:
+    """等待真实服务报告预期健康状态。"""
     channel = stack.channel()
     stub = common_rpc.CommonServiceStub(channel)
     deadline = asyncio.get_event_loop().time() + timeout
@@ -406,7 +478,7 @@ async def _wait_ready(stack: _Stack, timeout: float = 12.0) -> str:
                 common.Empty(), metadata=_meta(QUERY_TOKEN), timeout=2
             )
             health = status.health
-            if health in {"READY", "DISABLED"}:
+            if health == expected:
                 await channel.close()
                 return health
         except (TimeoutError, grpc.RpcError, OSError):
@@ -497,7 +569,7 @@ async def test_real_grpc_control_watch_and_scope_separation(
     await stack.start_config(database)
     await _run_serve(monkeypatch, stack)
     assert await _wait_serving(stack)
-    health = await _wait_ready(stack, timeout=6.0)
+    assert await _wait_health(stack, "DEGRADED", timeout=6) == "DEGRADED"
 
     channel = stack.channel()
     common_stub = common_rpc.CommonServiceStub(channel)
@@ -529,30 +601,22 @@ async def test_real_grpc_control_watch_and_scope_separation(
         )
     assert wrong_scope.value.code() == grpc.StatusCode.PERMISSION_DENIED
 
-    # 未就绪拒控 fail-closed（UR-06-E01）：生产按 runtime.state != RUNTIME_READY
-    # 拒绝 enabled=True。本用例的栈必须先收敛到 control-eligible（_wait_ready
-    # 已断言），因此拒绝分支只在未收敛时适用——此处显式钉死状态，不再让关键
-    # 断言悬挂在不可达条件后；未就绪状态下的拒控+零下发专项用例另行登记。
-    if health not in {"READY", "DISABLED"}:
-        with pytest.raises(grpc.RpcError) as not_ready:
-            await control_stub.SetControlEnabled(
-                energy_pb.SetControlEnabledRequest(
-                    request_id="r2",
-                    scope=energy_pb.CONTROL_SCOPE_SERVICE,
-                    enabled=True,
-                ),
-                metadata=_meta(CONTROL_TOKEN),
-                timeout=5,
-            )
-        assert not_ready.value.code() == grpc.StatusCode.FAILED_PRECONDITION
-        await asyncio.sleep(0.5)
-        assert (
-            stack.commander.submissions == []
-        ), "control-refused state must never dispatch to Commander"
-    else:
-        # 收敛态下 enabled=True 可受理（业务受理≠现场执行）；
-        # 未就绪态拒控路径的专项覆盖见模块台账 EM-TC-05 缺口登记。
-        assert health in {"READY", "DISABLED"}
+    # Commander 缺少设备映射，必须拒绝使能且不得下发。
+    with pytest.raises(grpc.RpcError) as not_ready:
+        await control_stub.SetControlEnabled(
+            energy_pb.SetControlEnabledRequest(
+                request_id="r2",
+                scope=energy_pb.CONTROL_SCOPE_SERVICE,
+                enabled=True,
+            ),
+            metadata=_meta(CONTROL_TOKEN),
+            timeout=5,
+        )
+    assert not_ready.value.code() == grpc.StatusCode.FAILED_PRECONDITION
+    await asyncio.sleep(0.5)
+    assert (
+        stack.commander.submissions == []
+    ), "control-refused state must never dispatch to Commander"
 
     await channel.close()
     await _stop_serve(stack)
@@ -561,19 +625,226 @@ async def test_real_grpc_control_watch_and_scope_separation(
     await stack.redis.stop()
 
 
-@pytest.mark.skip(
-    reason=(
-        "NOT_RUN：遥控受理/遥调生效/循环下发路径需要更完整的测量替身"
-        "（引擎派生信号 p_avail 推导与单位语义），遗留测试夹具工作；"
-        "鉴权拒绝与未就绪 fail-closed 已在上例实证"
-    ),
-)
 @pytest.mark.asyncio
 async def test_remote_enable_and_target_with_valid_measurements(
     env_tokens: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """遥控受理、遥调生效并在有效测量下启动控制循环（NOT_RUN）。"""
-    raise AssertionError("unreachable until the measurement stand-in is completed")
+    """真实 gRPC 使能和 AGC 调度，Commander 替身受理但不提供现场结算。"""
+    stack = _Stack()
+    stack._commander_port = _free_port()
+    database = _seeded_database(
+        env_tokens,
+        bind_port=stack.em_port,
+        redis_port=stack.redis.port,
+        cmd_port=stack._commander_port,
+    )
+    commander = stack.commander
+    commander.install_device()
+    try:
+        await stack.redis.start()
+        await stack.start_commander()
+        await stack.start_config(database)
+        await _run_serve(monkeypatch, stack)
+        assert await _wait_serving(stack)
+        assert await _wait_health(stack, "READY", timeout=6) == "READY"
+        async with stack.channel() as channel:
+            stub = energy_rpc.EnergyManagerServiceStub(channel)
+            common_stub = common_rpc.CommonServiceStub(channel)
+            selected = common.WatchRequest(topic="energy_manager.device_control")
+            selected.filter.Pack(
+                energy_pb.DeviceControlWatchFilter(
+                    scope=energy_pb.SUBSCRIPTION_SCOPE_FARM,
+                    include_inputs=True,
+                    include_output=True,
+                    include_intermediate=True,
+                )
+            )
+            results = common.WatchRequest(topic="energy_manager.control_execution")
+            results.filter.Pack(
+                energy_pb.ControlExecutionWatchFilter(farm_id=FARM_ID, device_ids=[DEVICE_ID])
+            )
+            observations = common_stub.Watch(selected, metadata=_meta(QUERY_TOKEN))
+            executions = common_stub.Watch(results, metadata=_meta(QUERY_TOKEN))
+            headers = await asyncio.wait_for(
+                asyncio.gather(observations.initial_metadata(), executions.initial_metadata()),
+                timeout=5,
+            )
+            for metadata in headers:
+                assert metadata["watch-ready"] == "1"
+            assert not commander.submissions
+            for request in (
+                energy_pb.SetControlEnabledRequest(
+                    request_id="service",
+                    scope=energy_pb.CONTROL_SCOPE_SERVICE,
+                    enabled=True,
+                ),
+                energy_pb.SetControlEnabledRequest(
+                    request_id="mode",
+                    scope=energy_pb.CONTROL_SCOPE_MODE,
+                    enabled=True,
+                    control_mode=energy_pb.CONTROL_MODE_AGC,
+                ),
+                energy_pb.SetControlEnabledRequest(
+                    request_id="device",
+                    scope=energy_pb.CONTROL_SCOPE_DEVICE,
+                    enabled=True,
+                    device_id=DEVICE_ID,
+                    channel=energy_pb.CONTROL_CHANNEL_P,
+                ),
+            ):
+                result = await stub.SetControlEnabled(
+                    request, metadata=_meta(CONTROL_TOKEN), timeout=3
+                )
+                assert result.accepted and result.effective_enabled
+                assert result.request_id == request.request_id
+            assert not commander.submissions
+            target = energy_pb.SetControlTargetRequest(
+                request_id="target",
+                control_mode=energy_pb.CONTROL_MODE_AGC,
+                target=energy_pb.ControlTarget(p_agc_kw=800.0),
+            )
+            now = datetime.now(UTC)
+            expired = energy_pb.SetControlTargetRequest(
+                request_id="expired", control_mode=target.control_mode, target=target.target
+            )
+            expired.target_timestamp.FromDatetime(now - timedelta(seconds=2))
+            expired.expires_at.FromDatetime(now - timedelta(seconds=1))
+            with pytest.raises(grpc.RpcError) as rejected:
+                await stub.SetControlTarget(expired, metadata=_meta(CONTROL_TOKEN), timeout=3)
+            assert rejected.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+            assert not commander.submissions
+            now = datetime.now(UTC)
+            target.target_timestamp.FromDatetime(now)
+            target.expires_at.FromDatetime(now + timedelta(seconds=5))
+            ack = await stub.SetControlTarget(target, metadata=_meta(CONTROL_TOKEN), timeout=3)
+            assert ack.request_id == target.request_id and ack.HasField("processed_at")
+            replay = await stub.SetControlTarget(target, metadata=_meta(CONTROL_TOKEN), timeout=3)
+            assert replay == ack
+            conflict = energy_pb.SetControlTargetRequest()
+            conflict.CopyFrom(target)
+            conflict.target.p_agc_kw = 900.0
+            with pytest.raises(grpc.RpcError) as reused:
+                await stub.SetControlTarget(conflict, metadata=_meta(CONTROL_TOKEN), timeout=3)
+            assert reused.value.code() == grpc.StatusCode.ALREADY_EXISTS
+            assert ack.accepted and ack.target_valid and ack.accepted_target == target.target
+            await asyncio.wait_for(commander.submitted.wait(), timeout=8)
+            (batch,) = commander.submissions
+            (command,) = batch.commands
+            assert batch.request_id
+            assert command.device_id == DEVICE_ID
+            assert command.point_id == "commander-point-p"
+            assert command.expected_revision == "revision-1"
+            runtime = (
+                ConfigurationReader(database)
+                .get_runtime_config(config.SERVICE_ENERGY_MANAGER, SERVICE_ID)
+                .energy_manager
+            )
+            assert {policy.tolerance for policy in runtime.allocation_policies} == {0.5}
+            assert abs(command.value.double_value / 1000 - target.target.p_agc_kw) <= 0.5
+            # 用实际运行时帧关联原分配、下发和查询，不能用当前周期代替。
+            async with asyncio.timeout(6):
+                receipt = energy_pb.CommandExecutionUpdate()
+                first = await executions.read()
+                assert first.data.Unpack(receipt)
+                assert receipt.progress == energy_pb.COMMAND_PROGRESS_ACCEPTED
+                assert receipt.request_id == batch.request_id and receipt.cycle_id
+                assert receipt.dispatch_config_hash == first.config_hash and first.config_hash
+                (accepted_item,) = receipt.items
+                assert accepted_item.command_id == f"{batch.request_id}-0"
+                assert accepted_item.channel == energy_pb.CONTROL_CHANNEL_P
+                assert accepted_item.device_id == DEVICE_ID
+                observed_input = None
+                while True:
+                    frame = await observations.read()
+                    record = energy_pb.EnergyControlObservation()
+                    assert frame.data.Unpack(record)
+                    if record.HasField("calculation"):
+                        calc = record.calculation
+                        assert calc.cycle_id and calc.config_hash == receipt.dispatch_config_hash
+                        inputs = {v.name: v.sample for v in calc.inputs}
+                        if inputs["selected_target"].value.double_value == 800.0:
+                            assert calc.valid and calc.channel == energy_pb.CONTROL_CHANNEL_P
+                            assert inputs["p_meas"].value.double_value == 500.0
+                            intermediate = {v.name: v.sample for v in calc.intermediate_values}
+                            for name in ("reference", "deadband_target"):
+                                sample = intermediate[name]
+                                assert sample.valid and sample.unit == "kW"
+                                assert sample.value.double_value == 800.0
+                            assert calc.HasField("p_ctrl_kw") and not calc.HasField("q_ctrl_kvar")
+                            observed_input = calc
+                        continue
+                    allocation = record.allocation
+                    if allocation.cycle_id == receipt.cycle_id:
+                        assert observed_input is not None
+                        assert allocation.channel == observed_input.channel
+                        # 分配槽允许复用前一个控制槽的目标，但不能回退设备状态。
+                        assert allocation.state_revision >= observed_input.state_revision
+                        assert allocation.requested_total == observed_input.p_ctrl_kw
+                        assert allocation.config_hash == receipt.dispatch_config_hash
+                        (setting,) = allocation.allocations
+                        assert setting.device_id == DEVICE_ID
+                        assert setting.p_set_kw == command.value.double_value / 1000
+                        break
+                follow_up = energy_pb.CommandExecutionUpdate()
+                assert (await executions.read()).data.Unpack(follow_up)
+                assert follow_up.request_id == batch.request_id
+                assert follow_up.cycle_id == receipt.cycle_id
+                assert follow_up.dispatch_config_hash == receipt.dispatch_config_hash
+                (pending_item,) = follow_up.items
+                assert pending_item.command_id == accepted_item.command_id
+                assert pending_item.progress == energy_pb.COMMAND_PROGRESS_PENDING
+                assert not pending_item.io_settled
+            observations.cancel()
+            executions.cancel()
+            # 受理后 I/O 仍未结算，跨轮查询原请求，不能另发命令。
+            for _ in range(2):
+                assert (
+                    await asyncio.wait_for(commander.queries.get(), timeout=4) == batch.request_id
+                )
+            assert len(commander.submissions) == 1
+            # 原目标到期后再给出新目标，分开核验旧目标失效与新周期准入。
+            commander.submitted.clear()
+            commander.result = cmd.GetRequestResultResponse(
+                request_id=batch.request_id,
+                state="UNKNOWN",
+                io_settled=False,
+                commands=[
+                    cmd.GetCommandResultResponse(
+                        command_id=f"{batch.request_id}-0",
+                        device_id=command.device_id,
+                        point_id=command.point_id,
+                        state="UNKNOWN",
+                        outcome="UNKNOWN",
+                        io_settled=False,
+                    )
+                ],
+            )
+            assert await asyncio.wait_for(commander.queries.get(), 4) == batch.request_id
+            assert len(commander.submissions) == 1
+            commander.result.io_settled = True
+            commander.result.commands[0].io_settled = True
+            assert await asyncio.wait_for(commander.queries.get(), 4) == batch.request_id
+            assert datetime.now(UTC) >= target.expires_at.ToDatetime(tzinfo=UTC)
+            assert len(commander.submissions) == 1
+            fresh = energy_pb.SetControlTargetRequest()
+            fresh.CopyFrom(target)
+            fresh.request_id = "fresh-target"
+            fresh.target.p_agc_kw = 900.0
+            now = datetime.now(UTC)
+            fresh.target_timestamp.FromDatetime(now)
+            fresh.expires_at.FromDatetime(now + timedelta(seconds=5))
+            updated = await stub.SetControlTarget(fresh, metadata=_meta(CONTROL_TOKEN), timeout=3)
+            assert updated.accepted
+            await asyncio.wait_for(commander.submitted.wait(), 6)
+            previous, replacement = commander.submissions
+            assert previous == batch and replacement.request_id != batch.request_id
+            assert len(replacement.commands) == 1
+            assert abs(replacement.commands[0].value.double_value / 1000 - 900.0) <= 0.5
+    finally:
+        await _stop_serve(stack)
+        await stack.stop_config()
+        await stack.stop_commander()
+        await stack.redis.stop()
 
 
 @pytest.mark.asyncio
@@ -589,6 +860,7 @@ async def test_dependency_outage_is_visible_and_shutdown_converges(
         redis_port=stack.redis.port,
         cmd_port=stack._commander_port,
     )
+    stack.commander.install_device()
     await stack.redis.start()
     await stack.start_commander()
     await stack.start_config(database)
@@ -596,24 +868,11 @@ async def test_dependency_outage_is_visible_and_shutdown_converges(
     assert await _wait_serving(stack)
 
     channel = stack.channel()
-    common_stub = common_rpc.CommonServiceStub(channel)
-
+    assert await _wait_health(stack, "READY", timeout=6) == "READY"
     await stack.stop_commander()
-    await asyncio.sleep(2.5)  # 超过一轮依赖巡检
-    status = await common_stub.GetServiceStatus(
-        common.Empty(), metadata=_meta(QUERY_TOKEN), timeout=5
-    )
-    commander_health = [d.health for d in status.dependencies if d.dependency_type or d.name]
-    assert (
-        any(h != "READY" for h in commander_health) or status.health != "READY"
-    ), "Commander outage must be visible in real status"
-
+    assert await _wait_health(stack, "DEGRADED", timeout=8) == "DEGRADED"
     await stack.start_commander()
-    await asyncio.sleep(2.5)
-    recovered = await common_stub.GetServiceStatus(
-        common.Empty(), metadata=_meta(QUERY_TOKEN), timeout=5
-    )
-    assert recovered.health in {"READY", "DEGRADED"}
+    assert await _wait_health(stack, "READY", timeout=8) == "READY"
 
     # 受控停机：取消 serve() 后 gRPC 端口关闭、后台巡检任务退出。
     await _stop_serve(stack)
@@ -643,3 +902,624 @@ def test_authoritative_projected_device_type_is_accepted_by_em(tmp_path: Path) -
     response = reader.get_runtime_config(config.SERVICE_ENERGY_MANAGER, SERVICE_ID)
     assert response.energy_manager.device_bindings[0].device_type == "turbine"
     prepare_runtime(ConfigSource(config_hash="a" * 64, config=response))
+
+
+def test_published_optimizer_and_pfr_match_runtime(tmp_path: Path) -> None:
+    """从真实配置快照派生边界输入，同时核对发布拒绝和运行时解析结果。"""
+    from configuration_service.energy_runtime import _allocation_options, _pfr_options
+    from core.application.runtime_config_model import ConfigSource
+    from energy_manager.domain.services.optimization import Objective
+    from energy_manager.domain.services.pfr_target_constraints import PfrRateLimits
+    from energy_manager.domain.services.power_allocation import WeightBasis
+    from energy_manager.infrastructure.config.runtime_config import prepare_runtime
+
+    database = _seeded_database(tmp_path, bind_port=1, redis_port=1, cmd_port=1)
+    response = ConfigurationReader(database).get_runtime_config(
+        config.SERVICE_ENERGY_MANAGER, SERVICE_ID
+    )
+    dto = response.energy_manager
+    source = ConfigSource(config_hash="a" * 64, config=response)
+    policy = next(
+        p for p in dto.allocation_policies if p.direction == config_pb.ENERGY_DIRECTION_UP
+    )
+    policy.strategy = config_pb.ENERGY_ALLOCATION_OPTIMIZATION
+    policy.ClearField("equal_mode")
+    policy.weight_mode = "mixed"
+    policy.weight_components.add(basis=config_pb.ENERGY_WEIGHT_RATED, coefficient=0.6)
+    policy.weight_components.add(basis=config_pb.ENERGY_WEIGHT_HEADROOM, coefficient=0.4)
+    opt = policy.optimization
+    opt.time_budget_s = 0.1
+    opt.iteration_limit = 100
+    lp, qp = config_pb.ENERGY_OPT_SOLVER_LP, config_pb.ENERGY_OPT_SOLVER_QP
+
+    def reject_policy() -> None:
+        with pytest.raises(ValueError):
+            _allocation_options(policy)
+        with pytest.raises(ValueError):
+            prepare_runtime(source)
+
+    for objective, solver, expected in (
+        (config_pb.ENERGY_OPT_MIN_ABSOLUTE_ADJUSTMENT, lp, Objective.MIN_ABSOLUTE_ADJUSTMENT),
+        (config_pb.ENERGY_OPT_MIN_SQUARED_ADJUSTMENT, qp, Objective.MIN_SQUARED_ADJUSTMENT),
+        (config_pb.ENERGY_OPT_BALANCED_LOADING, qp, Objective.BALANCED_LOADING),
+    ):
+        opt.objective, opt.solver = objective, solver
+        if expected is Objective.BALANCED_LOADING:
+            opt.target_loading_ratio = 0.75
+        _allocation_options(policy)
+        runtime = prepare_runtime(source)
+        settings = runtime.allocation[(runtime.control_options[0].mode, "p", "up")]
+        assert settings.strategy is expected
+        assert settings.mixed_weights == {WeightBasis.RATED: 0.6, WeightBasis.HEADROOM: 0.4}
+        assert settings.iteration_limit == 100 and settings.time_budget_s == 0.1
+        assert settings.eta == (0.75 if expected is Objective.BALANCED_LOADING else None)
+        opt.solver = lp if solver == qp else qp
+        reject_policy()
+        opt.solver = solver
+        opt.objective_weights.append(1)
+        reject_policy()
+        opt.ClearField("objective_weights")
+    policy.weight_components[1].coefficient = 0.3
+    reject_policy()
+    policy.weight_components[1].coefficient = 0.4
+
+    mode = dto.control_modes[0]
+    mode.mode = energy_pb.CONTROL_MODE_PFR
+    for direction in dto.allocation_policies:
+        direction.control_mode = mode.mode
+    mode.pfr_target_bias.kind = config_pb.ENERGY_PFR_BIAS_ADD
+    mode.pfr_target_bias.value = -2
+    limits = mode.pfr_target_rate_limit
+    limits.min_sample_interval_s = 1
+    limits.up_1m_kw, limits.down_1m_kw = 100, 90
+    limits.up_10m_kw, limits.down_10m_kw = 300, 280
+    _pfr_options(mode)
+    controller = prepare_runtime(source).control_options[0]
+    assert controller.pfr_bias is not None and controller.pfr_bias.apply(100) == 98
+    assert controller.pfr_rate_limits == PfrRateLimits(100, 90, 300, 280, 1)
+
+    def reject_mode() -> None:
+        with pytest.raises(ValueError):
+            _pfr_options(mode)
+        with pytest.raises(ValueError):
+            prepare_runtime(source)
+
+    limits.down_10m_kw = -1
+    reject_mode()
+    limits.down_10m_kw = 280
+    limits.min_sample_interval_s = 0
+    reject_mode()
+    limits.min_sample_interval_s = 1
+    mode.pfr_target_bias.kind = config_pb.ENERGY_PFR_BIAS_NONE
+    reject_mode()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("lost_receipt", [False, True])
+async def test_unknown_batch_survives_restart_until_complete_settlement(
+    tmp_path: Path, lost_receipt: bool
+) -> None:
+    """双通道共用一台设备，重启后只查询原批次，缺项或结果矛盾不得解锁。"""
+    stack = _Stack()
+    stack._commander_port = _free_port()
+    server = stack.commander
+    server.install_device()
+    server.points[DEVICE_ID].append(
+        common.PointMetadata(point_id="q", writable=True, unit="kvar", revision="revision-1")
+    )
+    server.drop_receipt = lost_receipt
+    bindings = (
+        CommandBinding(DEVICE_ID, "p", "commander-point-p", "revision-1", "kW"),
+        CommandBinding(DEVICE_ID, "q", "q", "revision-1", "kvar"),
+    )
+    now = datetime.now(UTC).timestamp()
+    joint = JointCandidate(
+        config_hash="a" * 64,
+        state_revision=1,
+        p_cycle_id="p1",
+        q_cycle_id="q1",
+        expires_at=now + 60,
+        setpoints=(JointSetpoint(DEVICE_ID, 800.0, 0.0, 800.0, 0.0),),
+    )
+
+    def new_client() -> CommanderClient:
+        return CommanderClient(
+            f"127.0.0.1:{stack._commander_port}",
+            token=COMMANDER_TOKEN,
+            timeout_s=3,
+            journal_path=tmp_path / "pending.sqlite3",
+        )
+
+    client = new_client()
+    await stack.start_commander()
+    try:
+        await client.open()
+        for status in ("BLOCKED", "DISABLED", ""):
+            server.devices[DEVICE_ID].availability = status
+            with pytest.raises(CommanderAdapterError, match="availability"):
+                await client.submit(joint, bindings, now_utc=now, request_id="blocked")
+            assert not client.unresolved and not server.submissions
+        server.devices[DEVICE_ID].availability = "CONFIGURED"
+        if lost_receipt:
+            with pytest.raises(grpc.RpcError) as dropped:
+                await client.submit(joint, bindings, now_utc=now, request_id="original")
+            assert dropped.value.code() == grpc.StatusCode.UNAVAILABLE
+        else:
+            receipt = await client.submit(joint, bindings, now_utc=now, request_id="original")
+            assert receipt.accepted and not receipt.io_settled
+        (batch,) = server.submissions
+        assert batch.request_id == "original" and len(batch.commands) == 2
+        result = cmd.GetRequestResultResponse(
+            request_id="original", state="UNKNOWN", io_settled=False
+        )
+        server.result = result
+        for i, item in enumerate(batch.commands):
+            result.commands.add(
+                command_id=f"original-{i}",
+                device_id=item.device_id,
+                point_id=item.point_id,
+                state="UNKNOWN",
+                outcome="UNKNOWN",
+                io_settled=True,
+            )
+
+        async def check_pending() -> None:
+            ((tracked, _),) = await client.poll_unresolved()
+            assert await asyncio.wait_for(server.queries.get(), timeout=3) == "original"
+            assert tracked.request_id == "original" and tracked.cycle_ids == ("p1", "q1")
+            assert tracked.dispatch_config_hash == joint.config_hash
+            assert tracked.cycle_for("p") == "p1" and tracked.cycle_for("q") == "q1"
+            packet = energy_pb.CommandExecutionUpdate(
+                request_id=tracked.request_id, dispatch_config_hash=tracked.dispatch_config_hash
+            )
+            for channel, command_id in zip(
+                (energy_pb.CONTROL_CHANNEL_P, energy_pb.CONTROL_CHANNEL_Q),
+                tracked.command_ids,
+                strict=True,
+            ):
+                packet.items.add(command_id=command_id, channel=channel, device_id=DEVICE_ID)
+            active, reactive = _execution_frames(tracked, packet)
+            assert active.cycle_id == "p1" and reactive.cycle_id == "q1"
+            assert list(active.items) == [packet.items[0]]
+            assert list(reactive.items) == [packet.items[1]]
+            assert active.request_id == reactive.request_id == "original"
+            assert active.dispatch_config_hash == reactive.dispatch_config_hash == joint.config_hash
+            packet.ClearField("items")
+            packet.progress = energy_pb.COMMAND_PROGRESS_FAILED
+            rejected = _execution_frames(tracked, packet)
+            assert [frame.cycle_id for frame in rejected] == ["p1", "q1"]
+            assert all(not frame.items for frame in rejected)
+            assert tracked.progress == result.state and not tracked.io_settled
+            assert client.unresolved == {"original"}
+            with pytest.raises(CommanderAdapterError, match="unresolved"):
+                await client.submit(
+                    joint, bindings, now_utc=datetime.now(UTC).timestamp(), request_id="other"
+                )
+            assert len(server.submissions) == 1
+
+        async def reject_incomplete() -> None:
+            with pytest.raises(CommanderAdapterError, match="batch identity mismatch"):
+                await client.poll_unresolved()
+            assert server.queries.get_nowait() == "original"
+            assert client.unresolved == {"original"} and len(server.submissions) == 1
+
+        if not lost_receipt:
+            result.commands[1].command_id = "unexpected"
+            await reject_incomplete()
+            result.commands[1].command_id = "original-1"
+        await check_pending()
+        await client.close()
+        client = new_client()
+        await client.open()
+        await check_pending()
+        result.io_settled = True
+        for item in result.commands:
+            item.state = "SUCCEEDED"
+            item.outcome = "CONFIRMED_SUCCESS"
+        result.state = "SUCCEEDED"
+        second = result.commands.pop()
+        await reject_incomplete()
+        result.commands.append(second)
+        second = result.commands[1]
+        second.io_settled = False
+        await check_pending()
+        second.io_settled = True
+        result.io_settled = False
+        await check_pending()
+        result.io_settled = True
+        result.state = "UNKNOWN"
+        await check_pending()
+        result.state = "SUCCEEDED"
+        second.point_id = result.commands[0].point_id
+        await reject_incomplete()
+        second.point_id = "q"
+        second.command_id = "original-0"
+        await reject_incomplete()
+        second.command_id = "foreign"
+        await reject_incomplete()
+        second.command_id = "original-1"
+        second.state = "FAILED"
+        second.outcome = "CONFIRMED_FAILURE"
+        await check_pending()
+        if lost_receipt:
+            second.state = "SUCCEEDED"
+            second.outcome = "CONFIRMED_SUCCESS"
+        else:
+            result.state = "PARTIAL"
+        ((tracked, _),) = await client.poll_unresolved()
+        assert tracked.io_settled and tracked.progress == result.state
+        assert not client.unresolved and len(server.submissions) == 1
+        await client.close()
+        client = new_client()
+        await client.open()
+        assert not client.unresolved and await client.poll_unresolved() == ()
+    finally:
+        await client.close()
+        await stack.stop_commander()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("state", "outcome", "aggregate"),
+    [
+        ("FAILED", "CONFIRMED_FAILURE", "FAILED"),
+        ("EXPIRED", "NOT_SENT", "NOT_SENT"),
+    ],
+)
+async def test_legacy_pending_request_keeps_fence_until_verified(
+    tmp_path: Path, state: str, outcome: str, aggregate: str
+) -> None:
+    """旧日志只含设备序列，首次完整查询后固定命令和点位，重启不丢失。"""
+    path = tmp_path / "pending.sqlite3"
+    with contextlib.closing(sqlite3.connect(path)) as db, db:
+        db.execute(
+            "CREATE TABLE pending(request_id TEXT PRIMARY KEY NOT NULL,"
+            "cycle_ids TEXT NOT NULL,command_devices TEXT NOT NULL,"
+            "accepted INTEGER NOT NULL,progress TEXT NOT NULL)"
+        )
+        db.execute(
+            "INSERT INTO pending VALUES(?,?,?,?,?)",
+            ("legacy", '["cycle"]', json.dumps([DEVICE_ID]), 1, "UNKNOWN"),
+        )
+    stack = _Stack()
+    stack._commander_port = _free_port()
+    server = stack.commander
+    server.submissions.append(cmd.SubmitCommandsRequest(request_id="legacy"))
+    result = cmd.GetRequestResultResponse(request_id="legacy", state="UNKNOWN")
+    item = result.commands.add(
+        command_id="old", device_id=DEVICE_ID, point_id="p", state="UNKNOWN", outcome="UNKNOWN"
+    )
+    server.result = result
+    await stack.start_commander()
+    try:
+        for restart in (False, True):
+            client = CommanderClient(
+                f"127.0.0.1:{stack._commander_port}",
+                token=COMMANDER_TOKEN,
+                timeout_s=3,
+                journal_path=path,
+            )
+            try:
+                await client.open()
+                assert client.unresolved == {"legacy"}
+                if not restart:
+                    ((tracked, _),) = await client.poll_unresolved()
+                    assert tracked.accepted and not tracked.io_settled
+                    assert tracked.dispatch_config_hash == ""
+                    continue
+                result.state = aggregate
+                result.io_settled = True
+                item.state, item.outcome, item.io_settled = state, outcome, True
+                item.point_id = "q"
+                with pytest.raises(CommanderAdapterError, match="batch identity mismatch"):
+                    await client.poll_unresolved()
+                assert client.unresolved == {"legacy"}
+                item.point_id = "p"
+                ((tracked, _),) = await client.poll_unresolved()
+                assert tracked.io_settled and tracked.progress == aggregate
+                assert not client.unresolved and len(server.submissions) == 1
+            finally:
+                await client.close()
+    finally:
+        await stack.stop_commander()
+
+
+async def _submit_in_child(port: int, path: Path) -> None:
+    """在独立进程中提交，父进程在服务端已收到请求、客户端尚未收到回执时终止它。"""
+    client = CommanderClient(
+        f"127.0.0.1:{port}", token=COMMANDER_TOKEN, timeout_s=30, journal_path=path
+    )
+    await client.open()
+    now = datetime.now(UTC).timestamp()
+    joint = JointCandidate(
+        "a" * 64, 1, "cycle", None, now + 60, (JointSetpoint(DEVICE_ID, 800, None, 800, 0),)
+    )
+    binding = CommandBinding(DEVICE_ID, "p", "commander-point-p", "revision-1", "kW")
+    await client.submit(joint, (binding,), now_utc=now, request_id="crash")
+
+
+@pytest.mark.asyncio
+async def test_process_death_before_receipt(tmp_path: Path) -> None:
+    stack = _Stack()
+    stack._commander_port = _free_port()
+    server = stack.commander
+    server.install_device()
+    server.receipt_gate = asyncio.Event()
+    path = tmp_path / "request.sqlite3"
+    client = CommanderClient(
+        f"127.0.0.1:{stack._commander_port}", token=COMMANDER_TOKEN, timeout_s=3, journal_path=path
+    )
+    await stack.start_commander()
+    try:
+        child = await asyncio.create_subprocess_exec(
+            sys.executable,
+            "-c",
+            "import sys,asyncio,pathlib; sys.path.insert(0,'src'); "
+            "from tests.energy_manager.test_runtime_service import _submit_in_child; "
+            "asyncio.run(_submit_in_child(int(sys.argv[1]),pathlib.Path(sys.argv[2])))",
+            str(stack._commander_port),
+            str(path),
+            cwd=ROOT,
+        )
+        try:
+            await asyncio.wait_for(server.submitted.wait(), timeout=15)
+            assert child.returncode is None
+        finally:
+            if child.returncode is None:
+                child.kill()
+            await asyncio.wait_for(child.wait(), timeout=5)
+        assert child.returncode != 0
+        server.receipt_gate.set()
+        await client.open()
+        assert client.unresolved == {"crash"}
+        result = cmd.GetRequestResultResponse(
+            request_id="crash", state="SUCCEEDED", io_settled=True
+        )
+        command = result.commands.add(
+            command_id="crash-0",
+            device_id=DEVICE_ID,
+            point_id="other",
+            state="SUCCEEDED",
+            outcome="CONFIRMED_SUCCESS",
+            io_settled=True,
+        )
+        server.result = result
+        with pytest.raises(CommanderAdapterError, match="batch identity"):
+            await client.poll_unresolved()
+        assert client.unresolved == {"crash"}
+        command.point_id = "commander-point-p"
+        result.state = command.state = command.outcome = "UNKNOWN"
+        command.io_settled = False
+        ((pending, _),) = await client.poll_unresolved()
+        assert not pending.io_settled and pending.cycle_ids == ("cycle",)
+        await client.close()
+        await client.open()
+        command.io_settled = True
+        command.command_id = "foreign"
+        with pytest.raises(CommanderAdapterError, match="batch identity"):
+            await client.poll_unresolved()
+        command.command_id = "crash-0"
+        ((settled, _),) = await client.poll_unresolved()
+        assert settled.io_settled and settled.progress == "UNKNOWN" and not client.unresolved
+        assert len(server.submissions) == 1
+        await client.close()
+        await client.open()
+        assert not client.unresolved
+    finally:
+        server.receipt_gate.set()
+        await client.close()
+        await stack.stop_commander()
+
+
+@pytest.mark.asyncio
+async def test_corrupt_journal_restore_is_atomic(tmp_path: Path) -> None:
+    path = tmp_path / "pending.sqlite3"
+    client = CommanderClient("127.0.0.1:1", token=COMMANDER_TOKEN, timeout_s=1, journal_path=path)
+    await client.open()
+    await client.close()
+    with contextlib.closing(sqlite3.connect(path)) as db, db:
+        for ident, devices in (("good", '["d"]'), ("bad", '"d"')):
+            db.execute(
+                "INSERT INTO pending(request_id,cycle_ids,command_devices,accepted,progress,"
+                "point_ids,command_ids) VALUES(?,?,?,?,?,?,?)",
+                (ident, '["cycle"]', devices, 0, "UNKNOWN", '["p"]', "[]"),
+            )
+    with pytest.raises(CommanderAdapterError, match="failed to restore"):
+        await client.open()
+    assert not client.unresolved
+    with contextlib.closing(sqlite3.connect(path)) as db, db:
+        assert db.execute("SELECT COUNT(*) FROM pending").fetchone()[0] == 2
+        db.execute("UPDATE pending SET command_devices=? WHERE request_id='bad'", ('["d"]',))
+    await client.open()
+    try:
+        assert client.unresolved == {"good", "bad"}
+    finally:
+        await client.close()
+
+
+@pytest.mark.asyncio
+async def test_query_cannot_overtake_command_receipt(tmp_path: Path) -> None:
+    stack = _Stack()
+    stack._commander_port = _free_port()
+    server = stack.commander
+    server.install_device()
+    server.receipt_gate = asyncio.Event()
+    client = CommanderClient(
+        f"127.0.0.1:{stack._commander_port}",
+        token=COMMANDER_TOKEN,
+        timeout_s=5,
+        journal_path=tmp_path / "requests.sqlite3",
+    )
+    await stack.start_commander()
+    try:
+        await client.open()
+        now = datetime.now(UTC).timestamp()
+        joint = JointCandidate(
+            "a" * 64, 1, "cycle", None, now + 60, (JointSetpoint(DEVICE_ID, 800, None, 800, 0),)
+        )
+        binding = CommandBinding(DEVICE_ID, "p", "commander-point-p", "revision-1", "kW")
+        with pytest.raises(CommanderAdapterError, match="duplicate Commander command target"):
+            await client.submit(
+                replace(joint, setpoints=joint.setpoints * 2), (binding,), now_utc=now
+            )
+        assert not server.submissions
+        async with asyncio.TaskGroup() as jobs:
+            sent = jobs.create_task(
+                client.submit(joint, (binding,), now_utc=now, request_id="race")
+            )
+            await asyncio.wait_for(server.submitted.wait(), timeout=3)
+            server.result = cmd.GetRequestResultResponse(
+                request_id="race", state="SUCCEEDED", io_settled=True
+            )
+            server.result.commands.add(
+                command_id="race-0",
+                device_id=DEVICE_ID,
+                point_id="commander-point-p",
+                state="SUCCEEDED",
+                outcome="CONFIRMED_SUCCESS",
+                io_settled=True,
+            )
+            query = jobs.create_task(client.poll_unresolved())
+            with pytest.raises(TimeoutError):
+                await asyncio.wait_for(server.queries.get(), timeout=0.15)
+            server.receipt_gate.set()
+        assert sent.result().accepted
+        ((result, _),) = query.result()
+        assert result.io_settled and result.accepted and not client.unresolved
+        assert len(server.submissions) == 1
+    finally:
+        server.receipt_gate.set()
+        await client.close()
+        await stack.stop_commander()
+
+
+@pytest.mark.asyncio
+async def test_reload_preserves_active_generation_across_rejected_candidates(
+    env_tokens: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stack = _Stack()
+    stack._commander_port = _free_port()
+    database = _seeded_database(
+        env_tokens,
+        bind_port=stack.em_port,
+        redis_port=stack.redis.port,
+        cmd_port=stack._commander_port,
+    )
+    async with contextlib.AsyncExitStack() as cleanup:
+        await stack.redis.start()
+        cleanup.push_async_callback(stack.redis.stop)
+        await stack.start_commander()
+        cleanup.push_async_callback(stack.stop_commander)
+        await stack.start_config(database)
+        cleanup.push_async_callback(stack.stop_config)
+        await _run_serve(monkeypatch, stack)
+        cleanup.push_async_callback(_stop_serve, stack)
+        assert await _wait_serving(stack)
+        channel = await cleanup.enter_async_context(stack.channel())
+        stub = common_rpc.CommonServiceStub(channel)
+
+        async def active() -> common.GetConfigResponse:
+            return await stub.GetConfig(common.Empty(), metadata=_meta(QUERY_TOKEN), timeout=5)
+
+        async def reload_and_check(label: str, expected: int, digest: str) -> None:
+            reply = await stub.ReloadConfig(
+                common.ReloadConfigRequest(request_id=label),
+                metadata=_meta(CONFIG_TOKEN),
+                timeout=15,
+            )
+            assert reply.result == expected, reply
+            status = await stub.GetServiceStatus(
+                common.Empty(), metadata=_meta(QUERY_TOKEN), timeout=5
+            )
+            assert reply.config_hash == digest == status.config_hash == (await active()).config_hash
+
+        old = await active()
+        await reload_and_check("same", common.RELOAD_UNCHANGED, old.config_hash)
+        with contextlib.closing(sqlite3.connect(database)) as db:
+            with db:
+                db.execute(
+                    "UPDATE inst_sink SET description='unrelated-change' WHERE id='ems_redis'"
+                )
+            observed = ConfigurationReader(database).get_runtime_config(
+                config.SERVICE_ENERGY_MANAGER, SERVICE_ID
+            )
+            assert observed.config_hash != old.config_hash
+            await reload_and_check("global", common.RELOAD_APPLIED, observed.config_hash)
+            assert (await active()).applied_config == old.applied_config
+            with db:
+                db.execute(
+                    "UPDATE serv_energy_manager SET port=? WHERE id=?", (_free_port(), SERVICE_ID)
+                )
+            await reload_and_check("port", common.RELOAD_RESTART_REQUIRED, observed.config_hash)
+            with db:
+                db.execute(
+                    "UPDATE serv_energy_manager_mode SET options=X'FF' WHERE service_id=?",
+                    (SERVICE_ID,),
+                )
+            await reload_and_check("invalid", common.RELOAD_FAILED, observed.config_hash)
+        assert (await active()).applied_config == old.applied_config
+        assert not stack.commander.submissions
+
+
+@pytest.mark.asyncio
+async def test_declared_watch_farm_snapshot_is_filtered_and_scoped(env_tokens, monkeypatch) -> None:
+    """核实扩展 Topic 清单、真实场站快照、跨场站拒绝与零控制提交。"""
+    stack = _Stack()
+    stack._commander_port = _free_port()
+    database = _seeded_database(
+        env_tokens,
+        bind_port=stack.em_port,
+        redis_port=stack.redis.port,
+        cmd_port=stack._commander_port,
+    )
+    stack.commander.install_device()
+    try:
+        await stack.redis.start()
+        await stack.start_commander()
+        await stack.start_config(database)
+        await _run_serve(monkeypatch, stack)
+        assert await _wait_serving(stack)
+        assert await _wait_health(stack, "READY", timeout=6) == "READY"
+        async with stack.channel() as channel:
+            stub = common_rpc.CommonServiceStub(channel)
+            options = {"metadata": _meta(QUERY_TOKEN), "timeout": 8}
+            caps = await stub.GetCapabilities(common.Empty(), **options)
+            assert {f for f in caps.features if f.startswith("watch:")} == {
+                "watch:service.status",
+                "watch:energy_manager.farm_statistics",
+                "watch:energy_manager.device_control",
+                "watch:energy_manager.control_execution",
+            }
+            active = await stub.GetConfig(common.Empty(), **options)
+            request = common.WatchRequest(topic="energy_manager.farm_statistics")
+            request.filter.Pack(energy_pb.FarmStatisticsWatchFilter(farm_id="other-farm"))
+            with pytest.raises(grpc.aio.AioRpcError) as denied:
+                await stub.Watch(request, **options).read()
+            assert denied.value.code() == grpc.StatusCode.PERMISSION_DENIED
+            request.filter.Pack(
+                energy_pb.FarmStatisticsWatchFilter(farm_id=FARM_ID, fields=["p_meas"])
+            )
+            stream = stub.Watch(request, **options)
+            try:
+                async with asyncio.timeout(7):
+                    while True:
+                        frame = await stream.read()
+                        snapshot = energy_pb.FarmStatistics()
+                        assert frame.data.Unpack(snapshot)
+                        assert snapshot.config_hash == frame.config_hash == active.config_hash
+                        assert snapshot.farm_id == FARM_ID and snapshot.HasField("sampled_at")
+                        if snapshot.statistics:
+                            break
+                (entry,) = snapshot.statistics
+                assert entry.name == "p_meas" and entry.sample.unit == "kW"
+                assert entry.sample.valid and entry.sample.quality == energy_pb.DATA_QUALITY_GOOD
+                assert entry.sample.value.double_value == 500.0
+                assert entry.sample.HasField("source_timestamp")
+                assert not stack.commander.submissions
+            finally:
+                stream.cancel()
+    finally:
+        await _stop_serve(stack)
+        await stack.stop_config()
+        await stack.stop_commander()
+        await stack.redis.stop()

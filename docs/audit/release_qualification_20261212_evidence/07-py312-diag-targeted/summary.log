@@ -1,0 +1,16 @@
+=== env 检查（3.12 非 canonical，身份不成立） ===
+Repository: /home/luosh/wind-hub
+Python executable: /home/luosh/miniconda3/envs/wind-hub-py312/bin/python
+[PASS] Python >= 3.11: 3.12.16
+[PASS] pytest
+[FAIL] ruff
+[FAIL] mypy
+[FAIL] importlinter
+RESULT: FAIL
+PY312_ENV_CHECK EXIT=2 (期望非0：env 契约仅认 wind-hub)
+
+=== 3.12 诊断定向集摘要 ===
+FAILED tests/scripts/ci/test_tc_nodeid_ledger.py::test_every_formal_tc_keeps_its_collected_entrypoints
+FAILED tests/scripts/ci/test_tc_nodeid_ledger.py::test_every_formal_test_belongs_to_a_claimed_tc
+FAILED tests/sink_service/delivery/test_realtime_fault_matrix.py::test_hung_native_write_is_quarantined_and_other_outlet_keeps_delivering
+3 failed, 437 passed, 1 deselected, 22 errors in 29.90s

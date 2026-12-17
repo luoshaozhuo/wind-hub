@@ -7,7 +7,6 @@ from collections import Counter, deque
 from collections.abc import Iterable
 from datetime import datetime
 from math import ceil
-from typing import TypeAlias
 
 # Configured metrics windows are <= one hour; retain one tick for the edge.
 _TICKS_PER_SECOND = 4
@@ -15,7 +14,7 @@ _LOG_BASE = math.log(1.01)
 _MAX_LATENCY_MS = 3_600_000.0
 _MAX_BUCKET = ceil(math.log1p(_MAX_LATENCY_MS) / _LOG_BASE)
 _OVERFLOW_BUCKET = _MAX_BUCKET + 1
-HistogramSnapshot: TypeAlias = tuple[tuple[int, tuple[tuple[int, int], ...]], ...]
+HistogramSnapshot = tuple[tuple[int, tuple[tuple[int, int], ...]], ...]
 
 
 class LatencyWindow:

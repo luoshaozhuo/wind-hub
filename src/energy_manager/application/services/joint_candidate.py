@@ -67,6 +67,7 @@ class OutputPipeline:
             if (
                 candidate.config_hash != config_hash
                 or candidate.state_revision != state_revision
+                or not math.isfinite(candidate.expires_at)
                 or now >= candidate.expires_at
                 or candidate.channel not in {"p", "q"}
             ):
@@ -86,6 +87,12 @@ class OutputPipeline:
             else {}
         )
         identities = {state.definition.device_id for state in states}
+        if (
+            len(identities) != len(states)
+            or (p_candidate and len(p_items) != len(p_candidate.plan.devices))
+            or (q_candidate and len(q_items) != len(q_candidate.plan.devices))
+        ):
+            raise JointSafetyError("duplicate device in joint arbitration")
         if set(p_items) - identities or set(q_items) - identities:
             raise JointSafetyError("unknown device in channel candidate")
 

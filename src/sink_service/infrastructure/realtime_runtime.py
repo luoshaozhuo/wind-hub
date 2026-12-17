@@ -27,7 +27,7 @@ from sink_service.infrastructure.adapters.outbound.realtime_adapters import (
     RedisOutput,
 )
 from sink_service.infrastructure.quota_config import worker_output_quota
-from sink_service.infrastructure.runtime_config import RuntimeSinkPlan, sink_plan
+from sink_service.infrastructure.runtime_config import RuntimeSinkPlan, bind_projection, sink_plan
 
 
 class _ScopedRealtimeEngine(RealtimeEngine):
@@ -101,6 +101,9 @@ class _SerializedTarget:
                 return await self._quota.run(
                     self._sink_id,
                     lambda: self._writer.write_batch(samples),
+                    fence_unknown=self._writer.fence_unknown
+                    if isinstance(self._writer, RedisOutput)
+                    else None,
                 )
 
             operation = asyncio.create_task(write())
@@ -161,13 +164,14 @@ class CurrentSinkRealtime:
             identities=identities,
         )
         self._engines: dict[str, RealtimeEngine] = {}
+        self._routes: dict[str, dict[tuple[str, str], list[tuple[str, str]]]] = {}
         self._writers: dict[str, _SerializedTarget] = {}
         self._started = False
         self._stopped = False
         self._active_deliveries: set[str] = set()
         self._open_targets: set[str] = set()
         self._unsettled_targets: set[str] = set()
-        self._build(enabled)
+        self._build(enabled, identities)
 
     def _allowed(self, device_group: str, point_group: str) -> dict[str, frozenset[str]]:
         allowed: dict[str, frozenset[str]] = {}
@@ -254,11 +258,11 @@ class CurrentSinkRealtime:
                 quality_start=quality_start,
             )
         elif target.target_type == "gateway":
-            mappings: dict[tuple[str, str], list[str]] = {}
-            conversions: dict[str, str] = {}
+            all_targets: list[str] = []
             for delivery in self._plan.deliveries:
                 if delivery.sink_id != target_id or not delivery.enabled:
                     continue
+                mappings = self._routes.setdefault(delivery.delivery_id, {})
                 raw = delivery.options.get("target_mappings")
                 try:
                     parsed = json.loads(raw) if isinstance(raw, str) else raw
@@ -276,18 +280,18 @@ class CurrentSinkRealtime:
                     variable_id = str(item["variable_id"])
                     if not variable_id:
                         raise ValueError("Gateway target variable name is empty")
-                    mappings.setdefault(source_key, []).append(variable_id)
-                    if "conversion" in item:
-                        conversions[variable_id] = str(item["conversion"])
-            all_targets = [variable for selected in mappings.values() for variable in selected]
+                    conversion = item.get("conversion", "")
+                    if conversion not in ("", "int01_to_bool", "w_to_kw", "var_to_kvar"):
+                        raise ValueError("unsupported Gateway target conversion")
+                    mappings.setdefault(source_key, []).append((variable_id, conversion))
+                    all_targets.append(variable_id)
             if len(all_targets) != len(set(all_targets)):
                 raise ValueError("Gateway target variable has multiple writers")
             writer = GatewayOutput(
                 endpoint=f"{host}:{target.port}",
                 gateway_id=str(data["gateway_id"]),
                 owner_id=self._plan.service_id,
-                mappings={key: tuple(value) for key, value in mappings.items()},
-                conversions=conversions,
+                variable_ids=tuple(sorted(all_targets)),
                 timeout_ms=int(data["write_timeout_ms"]),
                 lease_ms=int(data["lease_ms"]),
                 max_batch_size=int(data["max_batch_size"]),
@@ -303,15 +307,39 @@ class CurrentSinkRealtime:
         self._writers[target_id] = managed
         return managed
 
-    def _build(self, deliveries: tuple[Any, ...]) -> None:
+    def _build(self, deliveries: tuple[Any, ...], identities: dict[str, tuple[str, str]]) -> None:
+        projections = {}
+        levels: dict[tuple[str, str, str, str], str] = {}
         settings = self._plan.service_settings
         for delivery in deliveries:
             if delivery.mode != "realtime":
                 continue
             allowed = self._allowed(delivery.device_group, delivery.point_group)
+            tables = {}
+            for device_id, names in allowed.items():
+                # Gateway 按目标变量排他，允许同一源点分发到不同变量。
+                if delivery.target_type != "gateway":
+                    for name in names:
+                        key = (delivery.sink_id, delivery.collector_id, device_id, name)
+                        if levels.setdefault(key, delivery.data_level) != delivery.data_level:
+                            raise ValueError("conflicting Delivery levels for one target point")
+                if delivery.data_level == "business":
+                    revision, table_id = identities[device_id]
+                    if table_id not in projections:
+                        device = self._devices[device_id]
+                        projections[table_id] = bind_projection(
+                            device, self._tables[device.point_table_name], revision, table_id
+                        )
+                    tables[table_id] = projections[table_id]
             writer = self._target_writer(delivery.sink_id)
             engine = _ScopedRealtimeEngine(
                 allowed=allowed,
+                data_level=delivery.data_level,
+                tables=tables,
+                mappings={
+                    key: tuple(values)
+                    for key, values in self._routes.get(delivery.delivery_id, {}).items()
+                },
                 writer=writer,
                 wind_farm_id=self._plan.farm_id,
                 collector_id=delivery.collector_id,

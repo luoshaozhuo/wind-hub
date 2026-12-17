@@ -9,13 +9,11 @@ delivered message rather than on a stub.
 
 from __future__ import annotations
 
-import asyncio
 import json
 import subprocess
 import time
 import uuid
 from collections.abc import AsyncIterator
-from typing import Any
 
 import nats
 import pytest
@@ -61,23 +59,6 @@ async def nats_url() -> AsyncIterator[str]:
         subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=30, check=False)
 
 
-async def _collect_message(
-    url: str, subject: str, *, timeout: float = 20.0
-) -> tuple[str, dict[str, Any]]:
-    client = await nats.connect(servers=[url])
-    inbox: asyncio.Queue[tuple[str, dict[str, Any]]] = asyncio.Queue()
-
-    async def _handler(message: Any) -> None:
-        await inbox.put((message.subject, json.loads(message.data.decode())))
-
-    subscription = await client.subscribe(subject, cb=_handler)
-    try:
-        return await asyncio.wait_for(inbox.get(), timeout=timeout)
-    finally:
-        await subscription.unsubscribe()
-        await client.close()
-
-
 def _window_covering_now(period: int = 60) -> tuple[int, int]:
     """Return the fixed UTC window that contains the increments just observed."""
     end = (int(time.time()) // period + 1) * period
@@ -97,8 +78,6 @@ async def test_fixed_window_metrics_message_is_delivered_over_real_nats(
         event_limit=100,
         enabled=True,
     )
-    telemetry.increment("collector.poll.executions", 10)
-    telemetry.increment("collector.poll.success", 8)
 
     publisher = CollectorMetricsPublisher(
         servers=[nats_url],
@@ -108,15 +87,25 @@ async def test_fixed_window_metrics_message_is_delivered_over_real_nats(
         delivery_mode="realtime",
     )
     subject = "windhub.metrics.farm-a.collector-rt"
-    delivery = asyncio.create_task(_collect_message(nats_url, subject))
-    await publisher.start()
+    client = await nats.connect(servers=[nats_url])
     try:
+        subscription = await client.subscribe(subject)
+        # 先由服务端确认 SUB 已处理，再启动一次性实时发布。
+        await client.flush(timeout=5)
         start, end = _window_covering_now()
-        publisher._enqueue(end, end - start)
-        publisher.refresh()
-        delivered_subject, payload = await delivery
+        telemetry.increment("collector.poll.executions", 10)
+        telemetry.increment("collector.poll.success", 8)
+        await publisher.start()
+        try:
+            publisher._enqueue(end, end - start)
+            publisher.refresh()
+            message = await subscription.next_msg(timeout=20)
+            delivered_subject = message.subject
+            payload = json.loads(message.data)
+        finally:
+            await publisher.stop()
     finally:
-        await publisher.stop()
+        await client.close()
 
     assert delivered_subject == subject
     assert payload["schema_version"] == 1

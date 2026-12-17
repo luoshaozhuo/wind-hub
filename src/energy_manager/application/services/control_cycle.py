@@ -83,16 +83,29 @@ class CycleSnapshot:
 
 
 @dataclass(frozen=True, slots=True)
+class ControllerResult:
+    """保留同一次计算的参考值、死区处理结果和控制输出。"""
+
+    reference: float
+    deadband_target: float
+    output: float
+
+
+@dataclass(frozen=True, slots=True)
 class Calculation:
     cycle_id: str
     config_hash: str
     state_revision: int
     channel: str
     mode: Mode
-    target: float
+    controller: ControllerResult
     calculated_at: float
     input_timestamp: float
     expires_at: float
+
+    @property
+    def target(self) -> float:
+        return self.controller.output
 
 
 @dataclass(frozen=True, slots=True)
@@ -175,7 +188,7 @@ class ControlCalculator:
         measured: Mapping[str, float],
         sampled_at_s: float,
         agc: ControlInput | None = None,
-    ) -> float:
+    ) -> ControllerResult:
         mode = selected.mode
         config = self._options.get(mode)
         if config is None:
@@ -311,7 +324,7 @@ class ControlCalculator:
             ).value
             if abs(reference - feedback) <= config.epsilon:
                 self._controllers[mode].reset()
-                return target_value
+                return ControllerResult(reference, target_value, target_value)
             output = self._controllers[mode].update(
                 ControllerSample(
                     target=target_value,
@@ -319,7 +332,7 @@ class ControlCalculator:
                     sampled_at_s=sampled_at_s,
                 )
             )
-            return output.value
+            return ControllerResult(reference, target_value, output.value)
         except (KeyError, ValueError) as exc:
             raise CycleError(f"invalid {mode.value} control calculation") from exc
 
@@ -407,7 +420,7 @@ class CycleCoordinator:
     ) -> Calculation:
         with self._lock:
             self._assert_current(snapshot)
-            target = self._calculator.compute(
+            controller = self._calculator.compute(
                 snapshot.selected,
                 measured=measured,
                 sampled_at_s=sampled_at_s,
@@ -421,7 +434,7 @@ class CycleCoordinator:
                 state_revision=snapshot.state_revision,
                 channel=snapshot.channel,
                 mode=snapshot.selected.mode,
-                target=target,
+                controller=controller,
                 calculated_at=snapshot.captured_at,
                 input_timestamp=snapshot.selected.input.timestamp,
                 expires_at=snapshot.selected.input.expires_at,
@@ -501,6 +514,14 @@ class CycleCoordinator:
         """返回同一配置代际的设备状态版本与快照。"""
         with self._lock:
             return self._config.config_hash, self._revision, self._states
+
+    def require_new_cycle(self) -> None:
+        """解除旧写隔离后，旧快照和计算结果不能供新的分配槽使用。"""
+        with self._lock:
+            self._states = ()
+            self._revision += 1
+            self._last_calculation.clear()
+            self._latest_candidates.clear()
 
     def invalidate_candidates(self) -> None:
         """安全相关源状态变化时立即阻断尚未提交的计算结果。"""

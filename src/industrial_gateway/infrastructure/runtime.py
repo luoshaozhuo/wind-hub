@@ -29,6 +29,11 @@ def _make_listener(
             host=resolved.settings.listen_host,
             port=resolved.settings.listen_port,
             unit_id=resolved.unit_id,
+            control_timeout_ms=(
+                resolved.settings.control.target.request_timeout_ms
+                if resolved.settings.control.enabled
+                else None
+            ),
             mappings=resolved.registers,
             store=store,
             on_write=on_write,

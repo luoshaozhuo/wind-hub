@@ -29,11 +29,9 @@ def volume() -> Iterator[dict[str, Any]]:
     需要可挂载命名空间（`unshare -rm` 下执行）；无法挂载时按 NOT_RUN 跳过，
     不以同一文件系统冒充独立卷。
     """
-    meta_root = Path(f"/tmp/sb-final-meta-{uuid4().hex[:8]}")
+    meta_root = Path(f"/tmp/sb-final-meta-{uuid4().hex}")
     meta_root.mkdir(mode=0o700)
-    volume_root = (
-        Path.home() / "wind-hub-testdata" / "stage_b_final_20261209" / f"vol-{uuid4().hex[:8]}"
-    )
+    volume_root = Path.home() / "wind-hub-testdata" / f"archive-{uuid4().hex}" / "primary"
     volume_root.mkdir(parents=True, mode=0o700)
     mountpoint = meta_root / "identity_archive"
     mountpoint.mkdir(mode=0o700)
@@ -45,13 +43,15 @@ def volume() -> Iterator[dict[str, Any]]:
     )
     if mount.returncode != 0:
         shutil.rmtree(meta_root, ignore_errors=True)
-        shutil.rmtree(volume_root, ignore_errors=True)
+        shutil.rmtree(volume_root.parent)
         pytest.skip(
             "NOT_RUN: cannot mount a separate archive filesystem "
             f"(mount --bind failed: {mount.stderr.strip()})"
         )
     if os.stat(mountpoint).st_dev == os.stat(meta_root).st_dev:
-        subprocess.run(["umount", str(mountpoint)], capture_output=True, timeout=30)
+        subprocess.run(["umount", str(mountpoint)], capture_output=True, timeout=30, check=True)
+        shutil.rmtree(meta_root)
+        shutil.rmtree(volume_root.parent)
         pytest.skip("NOT_RUN: archive volume is not a separate filesystem")
     mounts: list[Path] = [mountpoint]
 
@@ -79,7 +79,7 @@ def volume() -> Iterator[dict[str, Any]]:
             "provision": provision,
         }
     finally:
-        for target in mounts:
-            subprocess.run(["umount", str(target)], capture_output=True, timeout=30)
+        for target in reversed(mounts):
+            subprocess.run(["umount", str(target)], capture_output=True, timeout=30, check=True)
         shutil.rmtree(meta_root, ignore_errors=True)
-        shutil.rmtree(volume_root.parent, ignore_errors=True)
+        shutil.rmtree(volume_root.parent)

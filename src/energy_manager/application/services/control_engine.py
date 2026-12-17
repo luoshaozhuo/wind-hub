@@ -129,6 +129,10 @@ class ControlEngine:
                 self._cycle.invalidate_candidates()
             return changed
 
+    def require_new_cycle(self) -> None:
+        with self._lock:
+            self._cycle.require_new_cycle()
+
     def invalidate_candidates(self) -> None:
         """Fail closed after any control-cycle computation failure."""
         with self._lock:

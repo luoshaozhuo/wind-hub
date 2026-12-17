@@ -20,6 +20,9 @@ class InputSpec:
 
 _INPUTS: dict[str, dict[str, InputSpec]] = {
     "wtg": {
+        "remote_control_enabled": InputSpec("uint16", "none", 0, 1),
+        "maintenance_mode": InputSpec("uint16", "none", 0, 1),
+        "test_mode": InputSpec("uint16", "none", 0, 1),
         "control_mode": InputSpec("int16", "none", 0, 2, "0 optimal, 1 constant, 2 curtailed"),
         "active_power_setpoint": InputSpec("float32", "watt", 0),
         "power_limit_setpoint": InputSpec("float32", "watt", 0),

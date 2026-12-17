@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
 # Codex 通过 BASH_ENV source；Claude SessionStart 执行并登记到 CLAUDE_ENV_FILE。
 _wind_hub_activate() {
-    local conda_init="$HOME/miniconda3/etc/profile.d/conda.sh"
-    if [[ ! -f "$conda_init" ]]; then
-        printf 'wind-hub: Conda initialization script missing: %s\n' "$conda_init" >&2
-        return 1
-    fi
-    source "$conda_init" && conda activate wind-hub
+    local root conda_init interpreter
+    for root in "$HOME/miniconda312" "$HOME/miniconda3"; do
+        conda_init="$root/etc/profile.d/conda.sh"
+        interpreter="$root/envs/wind-hub/bin/python"
+        [[ -f "$conda_init" && -x "$interpreter" ]] || continue
+        "$interpreter" -c 'import sys; sys.exit(sys.version_info[:2] != (3, 12))' || continue
+        source "$conda_init" && conda activate "$root/envs/wind-hub" || return 1
+        return 0
+    done
+    printf 'wind-hub: Python 3.12.x Conda environment not found\n' >&2
+    return 1
 }
 
 if ! _wind_hub_activate; then

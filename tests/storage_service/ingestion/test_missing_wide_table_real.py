@@ -32,6 +32,7 @@ from storage_service.domain.wide_record import WideDataLevel, WideIdentity, Wide
 from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
 from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
 from storage_service.infrastructure.adapters.outbound.tdengine_backend import TDengineBackend
+from storage_service.infrastructure.schema_resolver import CurrentStorageResolver
 from tests.fixtures.services.r5_stack import (
     R5Stack,
     docker_available,
@@ -69,7 +70,7 @@ class RealWideEnvironment:
 
 @pytest.fixture(scope="module")
 def stack() -> Iterator[R5Stack]:
-    assert docker_available(), "真实宽表集成测试要求 Docker daemon"
+    assert docker_available(), "BLOCKED: 真实宽表集成测试要求 Docker daemon"
     value = up_stack()
     try:
         version = value.tdengine_sql("SELECT SERVER_VERSION()")
@@ -87,7 +88,7 @@ async def real_wide(
     farm = f"d5-missing-{suffix}"
     point_table = configuration_pb.RuntimePointTable(
         table_name=f"d5_missing_{suffix}",
-        protocol="modbus_tcp",
+        protocol="modbus",
     )
     point_table.points.add(
         point_name=POINT_ID,
@@ -123,13 +124,9 @@ async def real_wide(
         point_table_name=point_table.table_name,
         device_type=DEVICE_TYPE,
     )
-    metadata.register_semantic_binding(
-        SemanticBinding(
-            device=device,
-            point_table=point_table,
-            device_config_id=device_config_identity(device, point_table),
-            point_table_id=point_table_identity(point_table),
-        )
+    # 同一 PointTable 的全部历史设备均须保留磁盘归档，避免仅登记元数据。
+    CurrentStorageResolver(tmp_path / "bindings", metadata).pin_current(
+        (device,), (point_table,), frozenset({farm})
     )
     backend = TDengineBackend(config=config, metadata=metadata)
     now_us = time.time_ns() // 1000
@@ -409,3 +406,313 @@ async def test_replay_unavailable_rejects_absent_table_for_plain_and_quality(
             filter_=_filter(real_wide, "wtg-absent-during-replay", quality=quality),
             device_type=DEVICE_TYPE,
         )
+
+
+async def test_sql_rpc_export_repin_and_latency_distribution(
+    real_wide: RealWideEnvironment,
+    tmp_path: Path,
+    monkeypatch,
+    record_property,
+) -> None:
+    """独立 SQL、回环 gRPC、归档文件逐行对账，翻页期间追加语义版本。"""
+    import asyncio
+    import hashlib
+    import json
+    import math
+    from dataclasses import replace
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    import grpc
+    import taosws
+
+    from contracts import storage_service_pb2 as pb
+    from contracts import storage_service_pb2_grpc as rpc
+    from core.infrastructure.runtime_config import CurrentRuntimeConfig, RuntimeBootstrap
+    from storage_service import main as storage_main
+    from storage_service.application.config import AuthConfig, CallerPermission
+    from storage_service.application.metrics import StorageRuntimeMetrics
+    from storage_service.application.runtime_config import CurrentStoragePlan
+    from storage_service.application.tasks import AsyncStorageTasks
+    from storage_service.domain.quality_bitmap import unpack_quality_bitmap
+    from storage_service.infrastructure.adapters.inbound.grpc_server import StorageServicer
+
+    env = real_wide
+    device = configuration_pb.RuntimeDevice(
+        device_id="wtg-readback",
+        farm_id=env.farm,
+        protocol=env.point_table.protocol,
+        point_table_name=env.point_table.table_name,
+        device_type=DEVICE_TYPE,
+        enabled=True,
+    )
+    device_id = device.device_id
+    config_id = device_config_identity(device, env.point_table)
+    resolver = CurrentStorageResolver(tmp_path / "bindings", env.metadata)
+    farms = frozenset({env.farm})
+    resolver.pin_current((device,), (env.point_table,), farms)
+    await _create_table(env, device_id)
+    base = (env.start_us // 1_000_000) * 1_000_000
+    delta = 2.0**-20
+    expected = [(base + i * 1000, i / 8.0 + delta) for i in range(33)]
+    await env.backend.insert_wide_batch(
+        env.schema,
+        [
+            WideRecord(
+                wind_farm_id=env.farm,
+                device_config_id=config_id,
+                device_id=device_id,
+                data_level=WideDataLevel.PROTOCOL,
+                sample_time_us=stamp,
+                point_ids=(POINT_ID,),
+                values=(value,),
+                quality_bitmap=pack_quality_bitmap([int(PointQuality.GOOD)]),
+            )
+            for stamp, value in expected
+        ],
+    )
+    column = env.schema.columns[0].column_name
+    table = env.physical_name(device_id)
+    host, port = env.stack.tdengine_rest.rsplit(":", 1)
+    connection = taosws.connect(
+        user="root",
+        password="taosdata",
+        host=host,
+        port=int(port),
+        read_timeout="10s",
+    )
+    try:
+        rows = connection.query(f"SELECT CAST(ts AS BIGINT), {column} FROM {table} ORDER BY ts")
+        assert [(int(stamp), float(value)) for stamp, value in rows] == expected
+        (reference,) = list(
+            connection.query(
+                f"SELECT COUNT(*), MIN({column}), MAX({column}), AVG({column}) FROM {table}"
+            )
+        )
+        assert list(map(float, reference)) == [33, delta, 4 + delta, 2 + delta]
+    finally:
+        connection.close()
+    root = tmp_path / "exports"
+    root.mkdir(mode=0o700)
+    token = uuid.uuid4().hex + uuid.uuid4().hex
+    monkeypatch.setenv("WIND_HUB_TEST_STORAGE_READER", token)
+    caller = CallerPermission(
+        token_env="WIND_HUB_TEST_STORAGE_READER",
+        permissions=["storage.read", "storage.export"],
+        wind_farms=[env.farm],
+    )
+    config = env.config.model_copy(
+        update={
+            "auth": AuthConfig(callers=[caller]),
+            "export": env.config.export.model_copy(update={"root": root}),
+        }
+    )
+    for _, _, identity, table_id in env.metadata.list_device_bindings():
+        assert resolver.archive.load(identity, table_id).point_table == env.point_table
+
+    def source(digest, table):
+        dto = configuration_pb.ServiceRuntimeConfigResponse(
+            service_id="storage",
+            service_type=configuration_pb.SERVICE_STORAGE,
+            config_hash=digest,
+        )
+        dto.storage.devices.add().CopyFrom(device)
+        dto.storage.point_tables.add().CopyFrom(table)
+        return CurrentRuntimeConfig(config_hash=digest, config=dto)
+
+    initial = source("a" * 64, env.point_table)
+    revised = configuration_pb.RuntimePointTable()
+    revised.CopyFrom(env.point_table)
+    revised.points[0].business_point_name = "new_power"
+    rotated = source("b" * 64, revised)
+    candidate = source("c" * 64, revised)
+    queue = iter((candidate, rotated, rotated))
+    plan = CurrentStoragePlan(
+        service_id="storage",
+        config_hash=initial.config_hash,
+        bind_address="127.0.0.1:50090",
+        farms=(env.farm,),
+        kafka_servers=(env.stack.kafka,),
+        kafka_topic="samples",
+        kafka_group="readback",
+        tdengine_endpoint=env.stack.tdengine_rest,
+        settings={},
+    )
+
+    async def fetch(bootstrap, service_type):
+        assert (
+            bootstrap.service_id == "storage" and service_type == configuration_pb.SERVICE_STORAGE
+        )
+        return next(queue)
+
+    def decode(item):
+        endpoint = "127.0.0.1:1" if item is candidate else plan.tdengine_endpoint
+        decoded = replace(plan, config_hash=item.config_hash, tdengine_endpoint=endpoint)
+        return config, decoded, tmp_path
+
+    monkeypatch.setattr(storage_main, "get_runtime_config", fetch)
+    monkeypatch.setattr(storage_main, "current_storage_config", decode)
+    manager = storage_main._reload_manager(
+        RuntimeBootstrap("storage", "configuration:50051"),
+        initial,
+        config,
+        plan,
+        tmp_path,
+        resolver,
+    )
+    aggregation = WideAggregationService(history=env.history, secret=b"a" * 32)
+    grouped = WideGroupedHistoryService(
+        history=env.history,
+        aggregation=aggregation,
+        resolver=resolver,
+        type_mapping=config.tdengine.type_mapping,
+        cursor_secret=b"c" * 32,
+    )
+    jobs = AsyncStorageTasks(
+        config=config, metadata=env.metadata, grouped_history=grouped, backup=Mock()
+    )
+    service = StorageServicer(
+        config=config,
+        metadata=env.metadata,
+        wide_query=env.history,
+        wide_aggregation=aggregation,
+        grouped_query=grouped,
+        jobs=jobs,
+        point_tables=resolver,
+        consumer=SimpleNamespace(recovering=False),
+        cursor_secret=b"k" * 32,
+        config_status=lambda: "READY",
+        metrics=StorageRuntimeMetrics(),
+    )
+    selector = pb.StorageFilter(
+        wind_farm_id=env.farm,
+        device_ids=[device_id],
+        device_type=DEVICE_TYPE,
+        point_table_id=env.schema.point_table_id,
+        data_level=pb.STORAGE_DATA_LEVEL_PROTOCOL,
+        point_ids=[POINT_ID],
+    )
+    selector.start_time.FromMicroseconds(base)
+    selector.end_time.FromMicroseconds(base + 1_000_000)
+    server = grpc.aio.server()
+    rpc.add_StorageServiceServicer_to_server(service, server)
+    port = server.add_insecure_port("127.0.0.1:0")
+    options = {"metadata": (("authorization", f"Bearer {token}"),), "timeout": 15}
+    timings = {"page": [], "aggregate": [], "export": []}
+    await server.start()
+    try:
+        async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
+            client = rpc.StorageServiceStub(channel)
+            for run in range(10):
+                cursor = ""
+                captured = []
+                for index in range(5):
+                    began = time.perf_counter()
+                    page = await client.QuerySamples(
+                        pb.QuerySamplesRequest(filter=selector, page_size=8, page_token=cursor),
+                        **options,
+                    )
+                    timings["page"].append(time.perf_counter() - began)
+                    (group,) = page.groups
+                    assert group.device_id == device_id and group.wind_farm_id == env.farm
+                    assert group.point_table_id == env.schema.point_table_id
+                    assert group.schema_fingerprint == env.schema.fingerprint
+                    assert (
+                        group.device_type == DEVICE_TYPE and group.data_level == selector.data_level
+                    )
+                    (field,) = group.columns
+                    assert field.point_id == POINT_ID and field.physical_name == column
+                    for row in group.rows:
+                        assert unpack_quality_bitmap(row.quality, 1) == (PointQuality.GOOD,)
+                        (value,) = row.values
+                        assert value.WhichOneof("value") == "value_f64"
+                        captured.append((row.sample_time.ToMicroseconds(), value.value_f64))
+                    cursor = page.next_page_token
+                    assert page.complete == (index == 4) == (not cursor)
+                    if run == index == 0:
+                        before = env.metadata.list_device_bindings()
+                        rejected = await manager.reload()
+                        assert rejected.result == "RESTART_REQUIRED"
+                        assert rejected.config_hash == initial.config_hash
+                        assert manager.current.resource is initial
+                        assert env.metadata.list_device_bindings() == before
+                        applied = await manager.reload()
+                        assert applied.result == "APPLIED"
+                        assert applied.config_hash == rotated.config_hash
+                        assert manager.current.resource is rotated
+                        assert (await manager.reload()).result == "UNCHANGED"
+                        new_id = device_config_identity(device, revised)
+                        assert resolver.archive.load_device(new_id).point_table == revised
+                        assert len(env.metadata.list_device_bindings()) == len(before) + 1
+                        assert device_config_identity(device, revised) != config_id
+                        assert (
+                            resolver.archive.load_device(config_id).point_table == env.point_table
+                        )
+                assert captured == expected
+                for operation, target in zip(
+                    (
+                        pb.STORAGE_AGGREGATION_COUNT,
+                        pb.STORAGE_AGGREGATION_MIN,
+                        pb.STORAGE_AGGREGATION_MAX,
+                        pb.STORAGE_AGGREGATION_AVG,
+                    ),
+                    reference,
+                    strict=True,
+                ):
+                    began = time.perf_counter()
+                    result = await client.QueryAggregates(
+                        pb.QueryAggregatesRequest(
+                            filter=selector,
+                            aggregation=operation,
+                            window_ms=1000,
+                            page_size=8,
+                        ),
+                        **options,
+                    )
+                    timings["aggregate"].append(time.perf_counter() - began)
+                    assert result.complete and not result.next_page_token
+                    (item,) = result.items
+                    assert item.good_count == item.valid_count == len(expected)
+                    assert item.column.point_id == POINT_ID and item.missing_count == 0
+                    kind = item.result.WhichOneof("value")
+                    assert kind and getattr(item.result, kind) == float(target)
+                began = time.perf_counter()
+                task = await client.CreateExport(
+                    pb.CreateExportRequest(
+                        request_id=uuid.uuid4().hex, filter=selector, export_format="json"
+                    ),
+                    **options,
+                )
+                async with asyncio.timeout(20):
+                    while task.state in (
+                        pb.STORAGE_TASK_STATE_QUEUED,
+                        pb.STORAGE_TASK_STATE_RUNNING,
+                    ):
+                        await asyncio.sleep(0.01)
+                        task = await client.GetExportTask(
+                            pb.GetStorageTaskRequest(task_id=task.task_id), **options
+                        )
+                timings["export"].append(time.perf_counter() - began)
+                assert task.state == pb.STORAGE_TASK_STATE_SUCCEEDED and task.integrity_verified
+                path = Path(task.artifact_path)
+                assert path.parent == root and path.name == task.artifact_id
+                content = path.read_bytes()
+                assert (
+                    len(content) == task.size_bytes
+                    and hashlib.sha256(content).hexdigest() == task.sha256
+                )
+                (exported,) = json.loads(content)["groups"]
+                assert exported["device_config_id"] == config_id
+                assert exported["schema_fingerprint"] == env.schema.fingerprint
+                assert exported["rows"] == [
+                    {"sample_time_us": stamp, "points": {POINT_ID: [v, int(PointQuality.GOOD)]}}
+                    for stamp, v in expected
+                ]
+    finally:
+        await server.stop(0)
+        await jobs.close()
+    for name, samples in timings.items():
+        record_property(f"{name}_count", len(samples))
+        for percentile in (50, 95, 99):
+            pos = math.ceil(len(samples) * percentile / 100) - 1
+            record_property(f"{name}_p{percentile}_ms", sorted(samples)[pos] * 1000)

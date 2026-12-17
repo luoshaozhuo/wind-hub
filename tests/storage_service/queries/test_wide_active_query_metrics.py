@@ -72,3 +72,46 @@ async def test_wide_query_error_releases_active_count() -> None:
     with pytest.raises(RuntimeError, match="backend unavailable"):
         await service.query(schema=_schema(), filter_=_request(), device_type="wind")
     assert service.active_queries == 0
+
+
+@pytest.mark.asyncio
+async def test_cancellation_and_timeout_release_the_only_query_slot() -> None:
+    entered = asyncio.Event()
+    gate = asyncio.Event()
+
+    async def hold(*args: object, **kwargs: object) -> None:
+        entered.set()
+        await gate.wait()
+
+    backend = Mock()
+    backend.verify_existing_wide_table = AsyncMock(side_effect=hold)
+    backend.fetch_wide_history = AsyncMock(return_value=())
+    service = WideHistoryQueryService(
+        backend=backend, codec=WideCursorCodec(b"x" * 32), max_concurrent=1, timeout_ms=500
+    )
+
+    async def read() -> None:
+        await service.query(schema=_schema(), filter_=_request(), device_type="wind")
+
+    first = asyncio.create_task(read())
+    try:
+        await asyncio.wait_for(entered.wait(), 2)
+        queued = asyncio.create_task(read())
+        await asyncio.sleep(0)
+        queued.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await queued
+        assert service.active_queries == 1
+        assert backend.verify_existing_wide_table.await_count == 1
+    finally:
+        first.cancel()
+        await asyncio.gather(first, return_exceptions=True)
+    assert service.active_queries == 0
+    with pytest.raises(TimeoutError):
+        await read()
+    assert service.active_queries == 0
+    backend.fetch_wide_history.assert_not_awaited()
+    gate.set()
+    await asyncio.wait_for(read(), 2)
+    backend.fetch_wide_history.assert_awaited_once()
+    assert service.active_queries == 0

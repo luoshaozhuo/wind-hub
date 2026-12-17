@@ -124,7 +124,7 @@ ensure_license() {
     license_in_db="$(trim "${license_in_db}")"
 
     if [[ -n "${license_in_db}" ]]; then
-        printf '检测到已有授权码，跳过授权流程。\\n'
+        printf '检测到已有授权码，跳过授权流程。\n'
         return 0
     fi
 
@@ -143,10 +143,10 @@ SQL
 SELECT COUNT(*) FROM ems_config WHERE var_path = 'license' AND val <> '';
 SQL
 )" || fail '授权写入失败'
-        [[ "$(printf '%s\\n' "${affected}" | tr -d '[:space:]')" == "1" ]] \
+        [[ "${affected}" == "1" ]] \
             || fail '授权记录不存在或存在多条，拒绝报告安装成功'
         "${DOCKER}" restart dc-ems-dc-ems-server-1 >/dev/null || fail "授权写入成功但 DCEMS 重启失败"
-        printf '授权码已写入并重启服务；必须继续验证业务 API 与授权状态。\\n'
+        printf '授权码已写入并重启服务；必须继续验证业务 API 与授权状态。\n'
         return 0
     fi
 

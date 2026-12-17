@@ -61,15 +61,8 @@ def test_release_inputs_match_shipped_compose_and_configuration() -> None:
     assert "configuration" in document["services"]["configuration"]["profiles"]
     assert "management" in document["services"]["cli"]["profiles"]
     commander_env = document["services"]["commander"]["environment"]
-    for name in (
-        "WIND_HUB_COMMANDER_RECOVERY_AUTHORITY_URL",
-        "WIND_HUB_COMMANDER_RECOVERY_CA_CERT",
-        "WIND_HUB_COMMANDER_RECOVERY_CLIENT_CERT",
-        "WIND_HUB_COMMANDER_RECOVERY_CLIENT_KEY",
-        "WIND_HUB_COMMANDER_RECOVERY_AUTHORITY_TOKEN",
-        "WIND_HUB_COMMANDER_RECOVERY_OPERATOR_TOKEN",
-    ):
-        assert commander_env[name] == "${" + name + "-}"
+    assert not any(name.startswith("WIND_HUB_COMMANDER_RECOVERY_") for name in commander_env)
+    assert "WIND_HUB_COMMANDER_RECOVERY_" not in (DEPLOY / "env.example").read_text()
 
 
 def test_configuration_sqlite_seed_and_cli_endpoint_are_consistent() -> None:
@@ -140,7 +133,7 @@ def test_release_seed_is_migrated_on_private_copy_without_modifying_source(
             assert control["target"]["endpoint"] == f"{commander[0]}:{commander[1]}", task_id
         assert observed_tasks == expected_tasks
     assert hashlib.sha256(source.read_bytes()).hexdigest() == original_hash
-    assert output.is_file()
+    assert hashlib.sha256(output.read_bytes()).hexdigest() == original_hash
 
 
 def test_release_seed_rejects_existing_destination_without_altering_it(
@@ -239,3 +232,30 @@ def test_d10_endpoint_alignment_rejects_non_commander_binding() -> None:
         )
         with pytest.raises(ValueError, match="not bound to Commander"):
             _align_control_endpoints(db)
+
+
+def test_release_builder_upgrades_only_private_legacy_copy(tmp_path: Path) -> None:
+    """从现行 Seed 构造旧版表集合，保留旧版离线升级路径的实际覆盖。"""
+    source = tmp_path / "legacy.sqlite3"
+    source.write_bytes((DEPLOY / "windhub_configuration.sqlite3").read_bytes())
+    with sqlite3.connect(source) as db:
+        for suffix in ("_point", "_device", "_policy", "_mode", ""):
+            db.execute(f"DROP VIEW serv_energy_manager{suffix}_view")
+            db.execute(f"DROP TABLE serv_energy_manager{suffix}")
+        db.execute("DROP TABLE meta_db_version")
+        db.execute("CREATE TABLE meta_db_version(version TEXT PRIMARY KEY CHECK(version='1.0.0'))")
+        db.execute("INSERT INTO meta_db_version VALUES ('1.0.0')")
+        db.execute(
+            "CREATE TABLE meta_config_revision(singleton INTEGER PRIMARY KEY, revision INTEGER)"
+        )
+    before = source.read_bytes()
+    output = tmp_path / "upgraded.sqlite3"
+    _release_module()._prepare_release_seed(source, output)
+    assert source.read_bytes() == before
+    with sqlite3.connect(output) as db:
+        assert db.execute("SELECT version FROM meta_db_version").fetchall() == [("2.1.0",)]
+        assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert db.execute("SELECT count(*) FROM sqlite_schema WHERE type='trigger'").fetchone() == (
+            56,
+        )

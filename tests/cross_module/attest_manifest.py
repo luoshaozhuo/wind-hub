@@ -18,6 +18,7 @@ import grpc
 
 from contracts import common_pb2 as common
 from contracts import configuration_pb2_grpc as config_rpc
+from tests.cross_module.requirements import DATA_SEGMENTS, segment_issues
 from tests.e2e.conftest import docker_inspect, require_token
 
 _PROJECT = re.compile(r"^windhub-int-[a-z0-9-]{6,}$")
@@ -64,18 +65,7 @@ def _has_placeholders(value: object) -> bool:
     return False
 
 
-def attest(draft: dict[str, Any]) -> dict[str, Any]:
-    """Verify isolation and live identities; refuse incomplete operator inputs."""
-    assert draft.get("isolated") is True
-    run_id = draft.get("run_id")
-    assert isinstance(run_id, str) and re.fullmatch(r"int-[a-z0-9-]{12,}", run_id)
-    suffix = run_id[4:]
-    project = draft.get("project")
-    assert isinstance(project, str) and _PROJECT.fullmatch(project)
-    assert project.endswith("-" + suffix)
-    roles = draft.get("roles")
-    assert isinstance(roles, dict) and "configuration" in roles
-    segments = draft.get("segments")
+def _validate_control(segments: object) -> None:
     control = segments.get("XMOD-TC-004-01") if isinstance(segments, dict) else None
     variants = control.get("protocols") if isinstance(control, dict) else None
     if not isinstance(variants, dict) or not {"modbus", "ads", "iec104"} <= set(variants):
@@ -92,6 +82,32 @@ def attest(draft: dict[str, Any]) -> dict[str, Any]:
             or query_token == entry.get("token_env")
         ):
             raise ValueError(f"INT-004 {protocol} lacks Gateway-scoped Commander query identity")
+
+
+def attest(draft: dict[str, Any], *, data_only: bool = False) -> dict[str, Any]:
+    """Verify isolation and live identities; refuse incomplete operator inputs."""
+    assert draft.get("isolated") is True
+    run_id = draft.get("run_id")
+    assert isinstance(run_id, str) and re.fullmatch(r"int-[a-z0-9-]{12,}", run_id)
+    suffix = run_id[4:]
+    project = draft.get("project")
+    assert isinstance(project, str) and _PROJECT.fullmatch(project)
+    assert project.endswith("-" + suffix)
+    roles = draft.get("roles")
+    assert isinstance(roles, dict) and "configuration" in roles
+    segments = draft.get("segments")
+    if data_only:
+        if (
+            not isinstance(segments, dict)
+            or not segments
+            or not set(segments) <= set(DATA_SEGMENTS)
+        ):
+            raise ValueError("data-only requires exclusively INT-001 or INT-003 segments")
+        errors = segment_issues(roles, segments, tuple(segments))
+        if errors:
+            raise ValueError(", ".join(errors))
+    else:
+        _validate_control(segments)
     result = dict(draft)
     sha = _git_sha()
     verified: dict[str, dict[str, Any]] = {}
@@ -124,12 +140,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--draft", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--data-only", action="store_true", help="仅签发 INT-001/003，不接受控制段")
     args = parser.parse_args()
     if not args.draft.is_file() or args.draft.is_symlink():
         raise ValueError("draft must be a regular operator-owned JSON file")
     if args.output.exists() or args.output.is_symlink():
         raise FileExistsError("refusing to overwrite signed INT manifest")
-    manifest = attest(json.loads(args.draft.read_text(encoding="utf-8")))
+    draft = json.loads(args.draft.read_text(encoding="utf-8"))
+    manifest = attest(draft, data_only=args.data_only)
     payload = (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode()
     fd = os.open(args.output, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     with os.fdopen(fd, "wb") as stream:
@@ -139,7 +157,7 @@ def main() -> int:
     # The manifest is a private file, not a stdout payload. Emit only
     # non-secret provenance so the operator can distinguish a successful
     # signature from a failed invocation with empty stdout.
-    print("INT_MANIFEST_SIGNED=YES")
+    print("INT_DATA_MANIFEST_SIGNED=YES" if args.data_only else "INT_MANIFEST_SIGNED=YES")
     print(f"INT_MANIFEST_PATH={args.output}")
     print(f"INT_SOURCE_SHA={manifest['source_sha']}")
     print(f"INT_CONFIG_HASH={manifest['config_hash']}")

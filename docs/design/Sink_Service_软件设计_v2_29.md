@@ -1,6 +1,6 @@
 <h1 class="title">Sink Service 软件设计</h1>
 
-<p class="subtitle">v2_29 · 20261207 · Sink Service 软件设计</p>
+<p class="subtitle">v2_29 修订 2 · 20261216 · Sink Service 软件设计</p>
 
 <style>
 body {
@@ -488,7 +488,7 @@ flowchart TD
 **R02-04 恢复调度。** 恢复积压只在目标空闲额度下限速运行，当前实时写入先占用可用额度；跨进程不能依靠进程内锁宣称实现同一目标的绝对优先权。
 
 
-**R02-05 受控设备级并发。** 在一个 Reliable 进程内，允许不同设备的独立 Reliable Delivery 并发执行；每个 Delivery 仍只有一个未收敛源消息和一个逻辑写入序列。仅当每个 Delivery 的 `RuntimeDeliveryTask.device_group` 解析为恰好一个有效设备、同一物理目标的设备来源互斥、共享 Sink 能力与并发额度经验证时，才允许启用。多设备 Delivery 继续串行，不自动拆分。启用条件、Kafka 设备级顺序与 Durable 迁移按 §2.2.1.2、§8.8 执行。未启用时维持 v1_24 的单 Delivery 串行语义。
+**R02-05 受控设备级并发。** 在一个 Reliable 进程内，允许不同设备的独立 Reliable Delivery 并发执行；每个 Delivery 仅持有一个未收敛拉取批次，同设备按源序组批。仅当每个 Delivery 的 `RuntimeDeliveryTask.device_group` 解析为恰好一个有效设备、同一物理目标的设备来源互斥、共享 Sink 能力与并发额度经验证时，才允许启用。多设备 Delivery 共用一个 Durable，批内按设备分组并受共享额度约束。启用条件、Kafka 设备级顺序与 Durable 迁移按 §2.2.1.2、§8.8 执行。批次间串行。
 
 #### 1.1.2.4 关键约束
 
@@ -562,6 +562,8 @@ flowchart TD
 
 同一进程中多个 Sink ID 即使指向不同 Topic、Namespace、Gateway 逻辑身份或 Modbus Unit，只要共享同一已配置物理服务端点，必须共用目标并发额度与取消后隔离状态。逻辑 Sink ID 仅用于实例引用；目标配额身份按协议类型与物理端点形成。取消原生 I/O Task 不等于其外部副作用已经停止：此时额度不得回收，目标进入隔离状态，后续通过其他 Sink ID 也不得继续提交；只有可靠的 I/O 终止证据或外部 fencing 可以解除隔离。具体进程外或不同地址别名指向同一目标的并发协调不由进程内锁保证，部署必须显式保证唯一物理目标身份与控制权边界。
 
+
+**Redis 会话隔离。** 单实例 Redis 的每个写入器使用独立会话键。在认证并选定数据库后，写入器为新连接写入随机令牌。每次批量脚本在同一原子操作内先核验令牌，再执行原有版本比较、质量与绝对过期处理。令牌缺失或不一致时拒绝整批。会话键设置有限过期时间，写入时续期。回执丢失后保留原生配额并暂停该物理端点的新准入，直至同库新令牌得到确认。此后旧脚本无法再写入，原批结果仍为 UNKNOWN，不计成功，实时通道继续处理新鲜样本。断开连接、PONG 和本地计时均不能单独解除隔离。此机制不授权跨实例接管。
 
 **R03-03 静态归属。** CLI/Web UI 在部署前将完整 Delivery 及其 Sink 引用分配到指定配置域。实例仅执行本地显式配置中的 Delivery，不需要知道其他实例数量及拓扑。任何时刻同一 Delivery 及可能冲突的物理 Sink 只能有一个活动写入所有者；跨实例转移须先停止旧所有者、确认底层 I/O 安全结束，再提交并启动新所有者。无法确认安全结束时拒绝切换，不能通过重新启动冒险接管。
 
@@ -2100,7 +2102,7 @@ flowchart TB
 |---|---|---|
 | gRPC、配置、IPC 与指标聚合 | Main | 超时返回真实 PENDING/UNKNOWN；不处理高频源批 |
 | 最新值缓存 | Realtime Delivery | `max_pending_points` 限制不同测点键；覆盖和过期规则见 §8.5 |
-| Durable 消费 | Reliable Delivery | 每 Delivery 一个源消息在途，积压留在 Broker；ACK 见 §8.6 |
+| Durable 消费 | Reliable Delivery | 每 Delivery 一个拉取批次在途，积压留在 Broker；ACK 见 §8.6 |
 | Sink 连接与目标 I/O | 对应 Worker 的 SinkRuntime | `max_inflight_global` / `max_inflight_per_sink` 双额度；未终局不释放 |
 | Kafka Producer | Reliable 进程内共享 SinkRuntime | 单共享连接，设备顺序算法见 §8.8 |
 | 窗口与事件 | 相应 Worker | 有界存储，按 IPC 向 Main 报告 |
@@ -2169,7 +2171,7 @@ flowchart TB
 
 <p class="figure-caption">图 4-6 设备级任务与共享目标资源</p>
 
-一个单设备 Delivery 对应一个独立异步 Task 与 Durable；**同 Delivery 串行，不同设备异步并发**。相同 `sink_id` 的任务共享连接、配额及资源所有权；能力上限取 Adapter `max_safe_inflight`、进程全局和每 Sink 限额的共同约束。STOP/Reload/崩溃的资源回收按 §4.2、§4.5；设备身份互斥、Kafka 分区、ACK 与顺序算法分别按 §8.4、§8.6、§8.8。不自动将多设备 Delivery 切分为多个 Task。
+一个单设备 Delivery 对应一个独立异步 Task 与 Durable；**同 Delivery 批次间串行，不同设备异步并发**。相同 `sink_id` 的任务共享连接、配额及资源所有权；能力上限取 Adapter `max_safe_inflight`、进程全局和每 Sink 限额的共同约束。STOP/Reload/崩溃的资源回收按 §4.2、§4.5；设备身份互斥、Kafka 分区、ACK 与顺序算法分别按 §8.4、§8.6、§8.8。不自动将多设备 Delivery 切分为多个 Task。
 
 ## 4.5 资源管理与故障恢复
 
@@ -2880,6 +2882,12 @@ flowchart TD
 
 ### 8.6.2 确认顺序与续约
 
+**连续拉取。** 每个 Reliable Delivery 只使用一个持久 Pull Consumer。一个请求最多拉取 `serv_sink.pull_max_messages` 条消息、`pull_max_bytes` 字节（含 Broker 计量开销），最长等待 `pull_max_wait_ms` 毫秒。默认值依次为 1024、16777216、100。达到任一上限或下一条无法放入时立即处理已有消息，不等待凑满。空批继续长轮询，非空批完成后立即发起下一次请求。字节预算须容纳单条合法源消息及协议开销。拉取时限不含 Kafka 与源确认耗时。
+
+**批内结算。** 每条有效源消息仍对应一条完整设备周期 Record。同设备按拉取顺序提交，跨设备共享现有异步 Producer 和物理配额。按返回索引映射到源消息，成功项并发执行显式 `ack_sync`，禁止累计 ACK。零匹配按已验证的选择器结算，永久非法项须先取得 DLQ PubAck。局部失败不得扩大为整组死信。超时或未确认项不 ACK，按配置退避，暂停新拉取。未决期间为整批未结算项续约。Kafka 确认采用目标 `write_timeout_ms` 独立计时，超时报告 UNKNOWN，原生写仍由原任务持有，安全收敛前不得重发或切换。重投可能产生重复或迟到记录，按稳定身份对账。
+
+**有界积压。** 历史流使用 File、Limits、DiscardOld 和有限的 MaxBytes、MaxAge。超过容量或期限允许淘汰尚未交付的历史，保留窗口之外不保证恢复。监测容量与消费位置越界风险，不能把已淘汰消息计为成功。死信流仍为 DiscardNew。Sink 不另建积压队列，不修改流配置。升级时先停消费，核实历史保留窗口并迁移流策略，原 Durable 仅原位调整 MaxAckPending，保留游标。历史限速按源消息数在批次间折算，允许一个批次的突发。标准种子取每秒 900 条，现场按实际输入与追赶余量设置，禁止用该参数代替吞吐实测。
+
 ```mermaid
 %%{init: {"sequence": {"useMaxWidth": true}}}%%
 sequenceDiagram
@@ -3046,7 +3054,7 @@ flowchart TB
 
 | 技术边界 | 规则 |
 |---|---|
-| 设备 Durable | 显式单设备来源使用精确 Subject；多设备或未限定设备的 Delivery 使用范围 Subject 再过滤；`max_ack_pending=1`、`fetch(batch=1)`；前批未终局不处理后批 |
+| 设备 Durable | 显式单设备来源使用精确 Subject；多设备或未限定设备的 Delivery 使用范围 Subject 再过滤；`max_ack_pending=pull_max_messages`；仅一个拉取批次在途，按源消息独立确认 |
 | 不同设备 | 并发受第 4 章资源预算、模板 `supports_concurrent_write/max_safe_inflight` 限制；同分区可合并就绪请求，不同分区可独立提交 |
 | 来源交叉 | 同物理目标同设备重叠拒绝，不能以新 Sink ID 绕过共享额度 |
 | 设备 Key | UTF-8 `wind_farm_id:device_id`；128 stripe 锁保证同设备写入及确认顺序 |
@@ -3079,7 +3087,7 @@ flowchart TB
 
 | 技术边界 | 规则 |
 |---|---|
-| 设备 Durable | 显式单设备来源使用精确 Subject；多设备或未限定设备的 Delivery 使用范围 Subject 再过滤；`max_ack_pending=1`、`fetch(batch=1)`；前批未终局不处理后批 |
+| 设备 Durable | 显式单设备来源使用精确 Subject；多设备或未限定设备的 Delivery 使用范围 Subject 再过滤；`max_ack_pending=pull_max_messages`；仅一个拉取批次在途，按源消息独立确认 |
 | 不同设备 | 并发受第 4 章资源预算、模板 `supports_concurrent_write/max_safe_inflight` 限制；同分区可合并就绪请求，不同分区可独立提交 |
 | 来源交叉 | 同物理目标同设备重叠拒绝，不能以新 Sink ID 绕过共享额度 |
 | 设备 Key | UTF-8 `wind_farm_id:device_id`；128 stripe 锁保证同设备写入及确认顺序 |
@@ -3098,7 +3106,7 @@ flowchart TB
 |---|---|
 | 一个目标故障 | 相关 Sink/Delivery DEGRADED，其他目标继续 |
 | 临时故障恢复 | 有界重连、Broker 待确认消息继续交付 |
-| Realtime 与可靠补发共载 | 当前实时优先、Reliable 新消息次之、历史积压最低；跨进程共享目标须验证物理额度 |
+| Realtime 与可靠补发共载 | 实时链路独立运行，Reliable 按同一 Durable 顺序拉取，不越过积压抢读新消息；跨进程共享目标须验证物理额度 |
 | 长期 backlog | 按每 Delivery `replay_max_inflight/replay_max_rate_per_second` 限制，记录积压年龄与饥饿告警 |
 | UNKNOWN 写入 | 旧底层 I/O 安全结束或可信隔离前不重试冲突写入 |
 

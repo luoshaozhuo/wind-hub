@@ -182,6 +182,7 @@ def _own(
     cursor: int = 0,
 ) -> _AssignedPartition:
     state = _AssignedPartition(
+        committed_next_offset=cursor,
         offsets=PartitionOffsets(
             partition=tp.partition,
             generation=generation,
@@ -1434,3 +1435,40 @@ def test_storage_shutdown_drain_deadline_is_bounded() -> None:
     values["shutdown_drain_timeout_ms"] = 600001
     with pytest.raises(ValueError):
         type(config.kafka).model_validate(values)
+
+
+async def test_progress_excludes_pending_commit(monkeypatch: pytest.MonkeyPatch) -> None:
+    tp = TopicPartition(TOPIC, 0)
+    broker = _Consumer([tp])
+    broker.end[tp] = 1
+    broker.commit_started = asyncio.Event()
+    broker.commit_release = asyncio.Event()
+    consumer = _build(monkeypatch, broker, _Ingestion())
+    _own(consumer, tp)
+    task = asyncio.create_task(
+        consumer._process_partition(tp, [_record(tp, 0)], asyncio.Semaphore(1))
+    )
+    try:
+        await asyncio.wait_for(broker.commit_started.wait(), 2)
+        assert (await consumer.snapshot_progress())[0][2:5] == (0, -1, 1)
+    finally:
+        broker.commit_release.set()
+        await task
+    assert (await consumer.snapshot_progress())[0][2:5] == (1, 0, 0)
+
+
+async def test_progress_rejects_owner_change_during_end_query(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tp = TopicPartition(TOPIC, 0)
+    broker = _Consumer([tp])
+    consumer = _build(monkeypatch, broker, _Ingestion())
+    _own(consumer, tp)
+
+    async def replace_owner(partitions: Sequence[TopicPartition]) -> dict[TopicPartition, int]:
+        consumer.revoke({tp})
+        _own(consumer, tp, generation=2)
+        return {tp: 1}
+
+    monkeypatch.setattr(broker, "end_offsets", replace_owner)
+    assert await consumer.snapshot_progress() == []

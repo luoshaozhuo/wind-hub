@@ -10,6 +10,7 @@ from core.domain.identities import BusinessPointId, PointTableId
 from core.domain.point import Point, PointTable
 from core.domain.value_objects import PointAccess, Protocol
 from sink_service.application.business_projection import BusinessValue
+from sink_service.application.delivery_point import project_cycle
 from sink_service.infrastructure.adapters.outbound.kafka_wire import (
     encode_kafka_wide,
     encode_kafka_wide_key,
@@ -63,12 +64,10 @@ def _batch() -> SampleBatch:
 def test_one_device_record_with_complete_points() -> None:
     batch = _batch()
     raw = encode_kafka_wide(
-        batch,
-        batch.samples,
+        project_cycle(batch, batch.samples, "protocol"),
         device_config_id=_DEVICE_CONFIG_ID,
         physical_points=("active_power", "wind_speed"),
         point_types=_POINT_TYPES,
-        data_level="protocol",
     )
     data = json.loads(raw)
     assert set(data) == {
@@ -122,12 +121,10 @@ def test_partial_device_record_is_rejected() -> None:
     batch = _batch()
     with pytest.raises(ValueError, match="immutable device source batch"):
         encode_kafka_wide(
-            batch,
-            batch.samples[:1],
+            project_cycle(batch, batch.samples[:1], "protocol"),
             device_config_id=_DEVICE_CONFIG_ID,
             physical_points=("active_power", "wind_speed"),
             point_types=_POINT_TYPES,
-            data_level="protocol",
         )
 
 
@@ -139,12 +136,10 @@ def test_mixed_logical_times_are_rejected() -> None:
     mixed = batch.model_copy(update={"samples": (batch.samples[0], delayed)})
     with pytest.raises(ValueError, match="inconsistent timestamps"):
         encode_kafka_wide(
-            mixed,
-            mixed.samples,
+            project_cycle(mixed, mixed.samples, "protocol"),
             device_config_id=_DEVICE_CONFIG_ID,
             physical_points=("active_power", "wind_speed"),
             point_types=_POINT_TYPES,
-            data_level="protocol",
         )
 
 
@@ -152,12 +147,10 @@ def test_raw_requires_original_capture() -> None:
     batch = _batch()
     with pytest.raises(ValueError, match="original bytes"):
         encode_kafka_wide(
-            batch,
-            batch.samples,
+            project_cycle(batch, batch.samples, "raw"),
             device_config_id=_DEVICE_CONFIG_ID,
             physical_points=("active_power", "wind_speed"),
             point_types=_POINT_TYPES,
-            data_level="raw",
         )
 
 
@@ -168,14 +161,11 @@ def test_business_columns_keep_source_point_id_with_business_identity() -> None:
         "s2": BusinessValue("grid_active_power", "kw", None),
     }
     raw = encode_kafka_wide(
-        batch,
-        batch.samples,
+        project_cycle(batch, batch.samples, "business", projected),
         device_config_id=_DEVICE_CONFIG_ID,
         # point_id 保持源物理点身份；业务身份进入 business_point_id/unit。
         physical_points=("active_power", "wind_speed"),
         point_types=_POINT_TYPES,
-        data_level="business",
-        business_values=projected,
     )
     points = json.loads(raw)["points"]
     assert [entry["point_id"] for entry in points] == ["active_power", "wind_speed"]
@@ -226,12 +216,10 @@ def test_raw_encoder_rejects_noncanonical_source_bytes(invalid: str) -> None:
     corrupted = batch.model_copy(update={"samples": (altered, batch.samples[1])})
     with pytest.raises(ValueError, match="canonical original bytes"):
         encode_kafka_wide(
-            corrupted,
-            corrupted.samples,
+            project_cycle(corrupted, corrupted.samples, "raw"),
             device_config_id=batch.device_config_id,
             physical_points=("active_power", "wind_speed"),
             point_types=_POINT_TYPES,
-            data_level="raw",
         )
 
 
@@ -254,12 +242,10 @@ def test_wide_encoder_rejects_unpinned_device_version() -> None:
     batch = _batch()
     with pytest.raises(ValueError, match="device configuration identity mismatch"):
         encode_kafka_wide(
-            batch,
-            batch.samples,
+            project_cycle(batch, batch.samples, "protocol"),
             device_config_id=_OTHER_DEVICE_CONFIG_ID,
             physical_points=("active_power", "wind_speed"),
             point_types=_POINT_TYPES,
-            data_level="protocol",
         )
 
 
@@ -272,10 +258,8 @@ def test_wide_encoder_rejects_timestamp_mismatch_with_batch() -> None:
     inconsistent = batch.model_copy(update={"samples": shifted})
     with pytest.raises(ValueError, match="inconsistent timestamps"):
         encode_kafka_wide(
-            inconsistent,
-            inconsistent.samples,
+            project_cycle(inconsistent, inconsistent.samples, "protocol"),
             device_config_id=batch.device_config_id,
             physical_points=("active_power", "wind_speed"),
             point_types=_POINT_TYPES,
-            data_level="protocol",
         )

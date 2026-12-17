@@ -66,6 +66,10 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
             else ("cross_module" if parts[0] == "cross_module" else "module")
         )
         existing = {marker.name for marker in item.iter_markers()}
+        if "requires_int_manifest" in existing:
+            raise pytest.UsageError(f"{item.nodeid}: requires_int_manifest is fixture-derived")
+        if scope == "cross_module" and "int_manifest" in getattr(item, "fixturenames", ()):
+            item.add_marker(pytest.mark.requires_int_manifest)
         declared_scope = existing & _SCOPE_MARKERS
         if declared_scope and (
             len(declared_scope) != 1

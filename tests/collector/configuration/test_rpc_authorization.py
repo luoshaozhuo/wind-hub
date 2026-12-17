@@ -17,6 +17,7 @@ import grpc
 import grpc.aio
 import pytest
 
+from collector.application.telemetry import CollectorTelemetry
 from collector.infrastructure.adapters.inbound.grpc.service import (
     CollectorCommonService,
     CollectorRpcService,
@@ -57,6 +58,7 @@ class _RecordingIntent:
     """Fails the test if a rejected control RPC still mutates runtime intent."""
 
     def __init__(self) -> None:
+        self.telemetry = CollectorTelemetry()
         self.changes: list[tuple[str, str]] = []
 
     def task_intent(self, task_id: str) -> str:
@@ -123,7 +125,7 @@ async def _serve(monkeypatch: pytest.MonkeyPatch) -> tuple[grpc.aio.Server, int,
             manager,  # type: ignore[arg-type]
             intent,  # type: ignore[arg-type]
             SimpleNamespace(connected=True, validate_encoding=None),  # type: ignore[arg-type]
-            SimpleNamespace(),  # type: ignore[arg-type]
+            intent.telemetry,
         ),
         server,
     )
@@ -131,7 +133,7 @@ async def _serve(monkeypatch: pytest.MonkeyPatch) -> tuple[grpc.aio.Server, int,
         CollectorRpcService(
             manager,  # type: ignore[arg-type]
             intent,  # type: ignore[arg-type]
-            SimpleNamespace(),  # type: ignore[arg-type]
+            intent.telemetry,
         ),
         server,
     )
@@ -240,7 +242,7 @@ async def test_unlisted_rpc_scope_is_denied(monkeypatch: pytest.MonkeyPatch) -> 
         CollectorRpcService(
             manager,  # type: ignore[arg-type]
             intent,  # type: ignore[arg-type]
-            SimpleNamespace(),  # type: ignore[arg-type]
+            intent.telemetry,
         ),
         server,
     )
@@ -255,5 +257,44 @@ async def test_unlisted_rpc_scope_is_denied(monkeypatch: pytest.MonkeyPatch) -> 
             )
         assert denied.value.code() == grpc.StatusCode.PERMISSION_DENIED
         await channel.close()
+    finally:
+        await server.stop(grace=0)
+
+
+async def test_telemetry_cursor_and_diagnosis_do_not_mutate_intent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    server, port, intent = await _serve(monkeypatch)
+    options = {"metadata": _meta(QUERY_TOKEN), "timeout": 5}
+    try:
+        async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
+            stub = common_pb2_grpc.CommonServiceStub(channel)
+            intent.telemetry.increment("collector.poll.executions", 7)
+            metrics = await stub.GetMetrics(common.GetMetricsRequest(window_ms=60000), **options)
+            poll = next(m for m in metrics.metrics if m.name == "collector.poll.executions")
+            assert (poll.value, poll.unit, poll.window_ms) == (7, "count", 60000)
+            assert poll.sampled_at.seconds > 0
+            for code in ("E1", "E2"):
+                intent.telemetry.event("WARNING", "collector", code, "test")
+            first = await stub.GetEvents(common.GetEventsRequest(page_size=1), **options)
+            assert first.next_page_token and len(first.events) == 1
+            intent.telemetry.event("WARNING", "collector", "E3", "later")
+            second = await stub.GetEvents(
+                common.GetEventsRequest(page_size=1, page_token=first.next_page_token), **options
+            )
+            assert len(second.events) == 1 and not second.next_page_token
+            assert [first.events[0].error_code, second.events[0].error_code] == ["E1", "E2"]
+            with pytest.raises(grpc.aio.AioRpcError) as invalid:
+                await stub.GetEvents(
+                    common.GetEventsRequest(filter="another", page_token=first.next_page_token),
+                    **options,
+                )
+            assert invalid.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+            diag = await stub.Diagnose(common.DiagnoseRequest(target_id="collector-svc"), **options)
+            assert [(stage.stage, stage.status) for stage in diag.stages] == [
+                ("NATS_CONNECTION", "PASS"),
+                ("NATS_PUBLISH", "NOT_RUN"),
+            ]
+            assert diag.limitations and not intent.changes
     finally:
         await server.stop(grace=0)

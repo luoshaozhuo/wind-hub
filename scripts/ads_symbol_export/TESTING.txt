@@ -8,7 +8,7 @@ ADS Symbol Export — Linux 独立测试说明
 2. 从零准备环境
 在 Linux Bash 中执行：
   cd scripts/ads_symbol_export
-  conda create -n ads-symbol-export python=3.11 pip -y
+  conda create -n ads-symbol-export python=3.12 pip -y
   conda activate ads-symbol-export
   python -m pip install -e ".[dev]"
   python --version

@@ -69,25 +69,21 @@ class PfrRateLimiter:
     def __init__(self, limits: PfrRateLimits) -> None:
         self._limits = limits
         self._history: deque[tuple[float, float]] = deque()
-        self._initialized = False
+        self._last_input: float | None = None
 
     def initialize(self, *, baseline: float, source_timestamp: float) -> None:
         if not math.isfinite(baseline) or not math.isfinite(source_timestamp):
             raise PfrTargetError("PFR rate limiter requires trusted event baseline")
         self._history.clear()
         self._history.append((source_timestamp, baseline))
-        self._initialized = True
+        self._last_input = baseline
 
     def apply(self, *, target: float, source_timestamp: float) -> float:
-        if (
-            not self._initialized
-            or not self._history
-            or not math.isfinite(target)
-            or not math.isfinite(source_timestamp)
-        ):
+        if not self._history or not math.isfinite(target) or not math.isfinite(source_timestamp):
             raise PfrTargetError("invalid PFR rate-limit state or target")
         last_time, last_target = self._history[-1]
-        if source_timestamp == last_time and target == last_target:
+        # 同一源样本以原始目标判重，限幅后的输出只用于后续变化量计算。
+        if source_timestamp == last_time and target == self._last_input:
             return last_target
         if source_timestamp - last_time < self._limits.min_sample_interval_s:
             raise PfrTargetError("duplicate, backward or too-frequent PFR target")
@@ -107,5 +103,6 @@ class PfrRateLimiter:
         result = min(upper, max(lower, target))
         if not math.isfinite(result):
             raise PfrTargetError("PFR rate limiter overflow")
+        self._last_input = target
         self._history.append((source_timestamp, result))
         return result

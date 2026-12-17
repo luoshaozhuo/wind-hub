@@ -72,22 +72,19 @@ def _release_form(source: Path, target: Path) -> None:
         database.commit()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "正式 Seed 仍为 Schema 1.0.0；受控迁移发布前该断言不可绿"
-        "（READY_FOR_ENERGY_MANAGER_INTEGRATION 阻断项之一）"
-    ),
-)
-def test_shipped_seed_is_canonical() -> None:
+@pytest.mark.parametrize("script", ["align_standard_seed", "align_dcems_seed"])
+def test_shipped_seed_is_canonical(script: str) -> None:
+    before = SEED.read_bytes()
     result = subprocess.run(
-        [sys.executable, str(ALIGN), "--source", str(SEED), "--verify"],
+        [sys.executable, "-m", f"scripts.deployment.{script}", "--source", str(SEED), "--verify"],
+        cwd=ROOT,
         capture_output=True,
         text=True,
         check=False,
         timeout=30,
     )
     assert result.returncode == 0, result.stderr
+    assert SEED.read_bytes() == before
 
 
 def test_migrated_seed_is_canonical(migrated_seed: Path) -> None:

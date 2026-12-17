@@ -481,3 +481,227 @@ def test_invalid_energy_manager_graph_rolls_back_the_whole_update(
             "SELECT COUNT(*) FROM serv_energy_manager WHERE id=?", (SERVICE_ID,)
         ).fetchone()[0]
     assert remaining == 0  # 非法 EnergyManager 配置整笔回滚，不残留部分对象
+
+
+@pytest.mark.parametrize("suffix", [b"\xf8\x7f\x01", _mode_options()])
+def test_mode_rejects_unknown_or_duplicate_wire_fields(
+    seeded_db: sqlite3.Connection, suffix: bytes
+) -> None:
+    seeded_db.execute(
+        "UPDATE serv_energy_manager_mode SET options=? WHERE control_mode='AGC'",
+        (_mode_options() + suffix,),
+    )
+    with pytest.raises(ValueError, match="noncanonical"):
+        assemble_energy_manager(seeded_db, SERVICE_ID)
+
+
+def test_circular_projection_and_wind_curve_are_checked_before_publication(
+    seeded_db: sqlite3.Connection,
+) -> None:
+    binding = config_pb.EnergyDeviceBinding.FromString(_device_options())
+    capacity = binding.capability
+    capacity.kind = config_pb.ENERGY_CAPABILITY_APPARENT_CIRCLE
+    capacity.policy = config_pb.ENERGY_CAPABILITY_POLICY_ACTIVE_PRIORITY
+    capacity.p_max_kw = 800
+    capacity.q_min_kvar = 600
+    capacity.q_max_kvar = 900
+    capacity.s_max_kva = 1000
+    wind = binding.power_model.wind
+    wind.knots.add(wind_speed_m_s=0, power_kw=0)
+    wind.knots.add(wind_speed_m_s=10, power_kw=700)
+
+    def assemble() -> config_pb.EnergyManagerRuntimeConfig:
+        seeded_db.execute(
+            "UPDATE serv_energy_manager_device SET options=? WHERE service_id=?",
+            (binding.SerializeToString(deterministic=True), SERVICE_ID),
+        )
+        return assemble_energy_manager(seeded_db, SERVICE_ID)
+
+    assert assemble().device_bindings[0].power_model.wind == wind
+    capacity.q_min_kvar = 601
+    with pytest.raises(ValueError, match="joint projection"):
+        assemble()
+    capacity.q_min_kvar = 0
+    capacity.policy = config_pb.ENERGY_CAPABILITY_POLICY_REACTIVE_PRIORITY
+    capacity.p_min_kw = 500
+    with pytest.raises(ValueError, match="joint projection"):
+        assemble()
+    capacity.policy = config_pb.ENERGY_CAPABILITY_POLICY_RESERVED_CAPACITY
+    capacity.p_reserve_kw = 499
+    capacity.q_reserve_kvar = 500
+    with pytest.raises(ValueError, match="reservation"):
+        assemble()
+    capacity.p_reserve_kw = 500
+    wind.knots[0].wind_speed_m_s = -0.1
+    with pytest.raises(ValueError, match="wind knots"):
+        assemble()
+
+
+def test_photovoltaic_domain_and_pfr_limits() -> None:
+    from configuration_service.energy_runtime import _pfr_options, _power_model
+
+    binding = config_pb.EnergyDeviceBinding(device_type="photovoltaic")
+    pv = binding.power_model.photovoltaic
+    pv.p_reference_kw = pv.p_ac_limit_kw = 500
+    pv.irradiance_reference_w_m2 = 1000
+    pv.temperature_min_c, pv.temperature_max_c = -20, 70
+    pv.temperature_reference_c = 25
+    _power_model(binding)
+    pv.temperature_reference_c = 71
+    with pytest.raises(ValueError, match="temperature"):
+        _power_model(binding)
+
+    mode = config_pb.EnergyControlModeOptions(mode=energy_pb.CONTROL_MODE_PFR)
+    mode.pfr_target_bias.kind = config_pb.ENERGY_PFR_BIAS_ADD
+    mode.pfr_target_bias.value = -2
+    limits = mode.pfr_target_rate_limit
+    limits.min_sample_interval_s = 0.1
+    limits.up_1m_kw = limits.down_1m_kw = 100
+    limits.up_10m_kw = limits.down_10m_kw = 300
+    _pfr_options(mode)
+    limits.down_10m_kw = -1
+    with pytest.raises(ValueError, match="PFR rate limit"):
+        _pfr_options(mode)
+    limits.down_10m_kw = 300
+    mode.pfr_target_bias.kind = config_pb.ENERGY_PFR_BIAS_NONE
+    with pytest.raises(ValueError, match="disabled PFR"):
+        _pfr_options(mode)
+    mode.mode = energy_pb.CONTROL_MODE_AGC
+    with pytest.raises(ValueError, match="PFR bias mode"):
+        _pfr_options(mode)
+
+
+@pytest.mark.parametrize(
+    ("objective", "solver"),
+    [
+        (config_pb.ENERGY_OPT_MIN_ABSOLUTE_ADJUSTMENT, config_pb.ENERGY_OPT_SOLVER_LP),
+        (config_pb.ENERGY_OPT_MIN_SQUARED_ADJUSTMENT, config_pb.ENERGY_OPT_SOLVER_QP),
+        (config_pb.ENERGY_OPT_BALANCED_LOADING, config_pb.ENERGY_OPT_SOLVER_QP),
+    ],
+)
+def test_solver_and_weight_contract(
+    seeded_db: sqlite3.Connection, objective: int, solver: int
+) -> None:
+    policy = config_pb.EnergyAllocationPolicyOptions.FromString(
+        _policy_options(config_pb.ENERGY_DIRECTION_UP)
+    )
+    policy.strategy = config_pb.ENERGY_ALLOCATION_OPTIMIZATION
+    policy.weight_mode = "mixed"
+    policy.weight_components.add(basis=config_pb.ENERGY_WEIGHT_RATED, coefficient=0.6)
+    policy.weight_components.add(basis=config_pb.ENERGY_WEIGHT_HEADROOM, coefficient=0.4)
+    opt = policy.optimization
+    opt.objective, opt.solver = objective, solver
+    opt.time_budget_s = 0.1
+    opt.iteration_limit = 100
+    if objective == config_pb.ENERGY_OPT_BALANCED_LOADING:
+        opt.target_loading_ratio = 0.75
+
+    def assemble() -> config_pb.EnergyManagerRuntimeConfig:
+        seeded_db.execute(
+            "UPDATE serv_energy_manager_policy SET options=? WHERE service_id=? AND direction='UP'",
+            (policy.SerializeToString(deterministic=True), SERVICE_ID),
+        )
+        return assemble_energy_manager(seeded_db, SERVICE_ID)
+
+    assert policy in assemble().allocation_policies
+    opt.solver = config_pb.ENERGY_OPT_SOLVER_UNSPECIFIED
+    with pytest.raises(ValueError, match="solver"):
+        assemble()
+    opt.solver = solver
+    opt.objective_weights.append(1)
+    with pytest.raises(ValueError, match="weights"):
+        assemble()
+    opt.ClearField("objective_weights")
+    policy.weight_components[1].coefficient = 0.3
+    with pytest.raises(ValueError, match="sum to one"):
+        assemble()
+
+
+@pytest.mark.parametrize(
+    ("table", "column", "key"),
+    [
+        ("serv_energy_manager", "startup_control_policy", "id"),
+        ("serv_energy_manager_mode", "options", "service_id"),
+        ("serv_energy_manager_device", "options", "service_id"),
+        ("serv_energy_manager_point", "options", "service_id"),
+        ("serv_energy_manager_policy", "options", "service_id"),
+    ],
+)
+def test_legacy_blob_never_replaces_typed_snapshot(
+    seeded_db: sqlite3.Connection, table: str, column: str, key: str
+) -> None:
+    """所有 BLOB 入口分别注入旧文本、截断消息和未知字段，回滚后重新装配。"""
+    expected = assemble_energy_manager(seeded_db, SERVICE_ID)
+    for invalid in (b'{"mode":"AGC"}', b"\x80", b"\xf8\x7f\x01"):
+        seeded_db.execute("SAVEPOINT invalid_options")
+        try:
+            cursor = seeded_db.execute(
+                f"UPDATE {table} SET {column}=? WHERE {key}=?", (invalid, SERVICE_ID)
+            )
+            assert cursor.rowcount > 0
+            with pytest.raises(ValueError, match="invalid EnergyManager typed|noncanonical"):
+                assemble_energy_manager(seeded_db, SERVICE_ID)
+        finally:
+            seeded_db.execute("ROLLBACK TO invalid_options")
+            seeded_db.execute("RELEASE invalid_options")
+        assert assemble_energy_manager(seeded_db, SERVICE_ID) == expected
+
+
+def test_publication_and_runtime_agree_on_physical_models() -> None:
+    """同一 DTO 分别送入发布校验器和运行时模型构造器，双向检查边界。"""
+    from configuration_service.energy_runtime import _capability as validate_capability
+    from configuration_service.energy_runtime import _power_model
+    from energy_manager.infrastructure.config.device_config import _definition
+
+    binding = config_pb.EnergyDeviceBinding.FromString(_device_options())
+    binding.device_type = "TURBINE"
+    capability = binding.capability
+
+    def compare(accepted: bool) -> None:
+        if accepted:
+            validate_capability(binding)
+            _power_model(binding)
+            assert _definition(binding).device_id == DEVICE_ID
+        else:
+            with pytest.raises(ValueError):
+                validate_capability(binding)
+                _power_model(binding)
+            with pytest.raises(ValueError):
+                _definition(binding)
+
+    compare(True)
+    capability.kind = config_pb.ENERGY_CAPABILITY_APPARENT_CIRCLE
+    capability.s_max_kva = 1000
+    capability.policy = config_pb.ENERGY_CAPABILITY_POLICY_ACTIVE_PRIORITY
+    capability.p_max_kw = 800
+    capability.q_min_kvar, capability.q_max_kvar = 600, 900
+    compare(True)
+    capability.q_min_kvar = 601
+    compare(False)
+    capability.policy = config_pb.ENERGY_CAPABILITY_POLICY_REACTIVE_PRIORITY
+    capability.q_min_kvar, capability.q_max_kvar = -600, 600
+    capability.p_min_kw = 800
+    compare(True)
+    capability.q_max_kvar = 601
+    compare(False)
+    capability.policy = config_pb.ENERGY_CAPABILITY_POLICY_RESERVED_CAPACITY
+    capability.p_reserve_kw, capability.q_reserve_kvar = 800, 600
+    compare(True)
+    capability.p_reserve_kw = 799
+    compare(False)
+    capability.CopyFrom(_capability())
+    wind = binding.power_model.wind
+    wind.knots.add(wind_speed_m_s=0, power_kw=0)
+    wind.knots.add(wind_speed_m_s=8, power_kw=650)
+    compare(True)
+    wind.knots[1].wind_speed_m_s = 0
+    compare(False)
+    binding.device_type = "PHOTOVOLTAIC"
+    pv = binding.power_model.photovoltaic
+    pv.p_reference_kw = pv.p_ac_limit_kw = 500
+    pv.irradiance_reference_w_m2 = 1000
+    pv.temperature_min_c, pv.temperature_max_c = -20, 70
+    pv.temperature_reference_c = 25
+    compare(True)
+    pv.temperature_reference_c = 71
+    compare(False)

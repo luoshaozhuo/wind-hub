@@ -87,6 +87,18 @@ CREATE TABLE IF NOT EXISTS recovery_blocks (
     device_id TEXT PRIMARY KEY,
     first_unknown_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS io_settlements (
+    command_id TEXT PRIMARY KEY,
+    device_id TEXT NOT NULL,
+    event_id TEXT NOT NULL UNIQUE,
+    occurred_at TEXT NOT NULL,
+    publish_state TEXT NOT NULL DEFAULT 'PENDING',
+    published_at TEXT,
+    attempts INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS settlement_pending ON io_settlements(occurred_at)
+    WHERE publish_state='PENDING';
+-- Retain pre-upgrade audit deliveries. Never consult these rows for write admission.
 CREATE TABLE IF NOT EXISTS recovery_decisions (
     decision_id TEXT PRIMARY KEY,
     caller_id TEXT NOT NULL,
@@ -159,7 +171,8 @@ class EventRepository:
                 "SELECT DISTINCT a.device_id,t.occurred_at FROM command_events AS a "
                 "JOIN command_events AS t ON t.command_id=a.command_id "
                 "AND t.event_type='COMPLETED' AND t.state='UNKNOWN' "
-                "WHERE a.event_type='ACCEPTED'"
+                "WHERE a.event_type='ACCEPTED' AND NOT EXISTS "
+                "(SELECT 1 FROM io_settlements s WHERE s.command_id=a.command_id)"
             )
             row = self._db.execute(
                 "SELECT value FROM repository_meta WHERE key='schema_version'"
@@ -201,8 +214,9 @@ class EventRepository:
                 "WHERE event_type='COMPLETED' GROUP BY state"
             ).fetchall()
             recovery_pending, recovery_oldest = self._db.execute(
-                "SELECT COUNT(*), MIN(occurred_at) FROM recovery_decisions "
-                "WHERE publish_state='PENDING'"
+                "SELECT COUNT(*), MIN(occurred_at) FROM ("
+                "SELECT occurred_at FROM recovery_decisions WHERE publish_state='PENDING' "
+                "UNION ALL SELECT occurred_at FROM io_settlements WHERE publish_state='PENDING')"
             ).fetchone()
             pending += recovery_pending
             if recovery_oldest is not None and (oldest is None or recovery_oldest < oldest):
@@ -287,7 +301,8 @@ class EventRepository:
                 "terminal.command_id = accepted.command_id "
                 "WHERE accepted.event_type='ACCEPTED' AND accepted.device_id=? "
                 "AND terminal.event_type='COMPLETED' AND terminal.state='UNKNOWN' "
-                "ORDER BY accepted.command_id",
+                "AND NOT EXISTS (SELECT 1 FROM io_settlements s "
+                "WHERE s.command_id=accepted.command_id) ORDER BY accepted.command_id",
                 (device_id,),
             ).fetchall()
             return tuple(str(row[0]) for row in rows)
@@ -370,7 +385,8 @@ class EventRepository:
                 self._db.execute(
                     "INSERT OR IGNORE INTO recovery_blocks(device_id,first_unknown_at) "
                     "SELECT device_id,? FROM command_events "
-                    "WHERE command_id=? AND event_type='ACCEPTED'",
+                    "WHERE command_id=? AND event_type='ACCEPTED' AND NOT EXISTS "
+                    "(SELECT 1 FROM io_settlements s WHERE s.command_id=command_events.command_id)",
                     (utc_now().isoformat(), command_id),
                 )
             newest = max((int(item.get("receive_seq") or 0) for item in events), default=0)
@@ -452,109 +468,38 @@ class EventRepository:
         results = (self.get(command_id) for (command_id,) in rows)
         return tuple(result for result in results if result is not None)
 
-    def latest_recovery_epoch(self, device_id: str) -> int:
+    def has_settlement(self, command_id: str) -> bool:
         with self._lock:
-            if not self.operational:
-                raise RepositoryError("command journal is unavailable")
-            value = self._db.execute(
-                "SELECT MAX(fencing_epoch) FROM recovery_decisions WHERE device_id=?",
-                (device_id,),
-            ).fetchone()[0]
-            return int(value) if value is not None else 0
-
-    def recovery_decision(
-        self, caller_id: str, request_id: str
-    ) -> tuple[str, str, str, str, int, str] | None:
-        with self._lock:
-            if not self.operational:
-                raise RepositoryError("command journal is unavailable")
-            row = self._db.execute(
-                "SELECT decision_id,device_id,revision,evidence_digest,"
-                "fencing_epoch,token_id FROM recovery_decisions "
-                "WHERE caller_id=? AND request_id=?",
-                (caller_id, request_id),
-            ).fetchone()
             return (
-                (str(row[0]), str(row[1]), str(row[2]), str(row[3]), int(row[4]), str(row[5]))
-                if row is not None
-                else None
+                self._db.execute(
+                    "SELECT 1 FROM io_settlements WHERE command_id=?", (command_id,)
+                ).fetchone()
+                is not None
             )
 
-    def commit_recovery(
-        self,
-        *,
-        caller_id: str,
-        request_id: str,
-        device_id: str,
-        revision: str,
-        evidence_digest: str,
-        token_id: str,
-        fencing_epoch: int,
-        old_instance: str,
-        new_instance: str,
-    ) -> str:
-        """Commit fenced recovery and an outbox event in one SQLite transaction."""
+    def commit_settlement(self, device_id: str, command_ids: tuple[str, ...]) -> None:
+        """原子记录逐条收敛证据和待发布审计，不覆盖历史结果。"""
 
-        def operation() -> str:
-            previous = self._db.execute(
-                "SELECT decision_id,device_id,revision,evidence_digest,"
-                "fencing_epoch,token_id FROM recovery_decisions "
-                "WHERE caller_id=? AND request_id=?",
-                (caller_id, request_id),
-            ).fetchone()
-            current = self._db.execute(
-                "SELECT MAX(fencing_epoch) FROM recovery_decisions WHERE device_id=?",
-                (device_id,),
-            ).fetchone()[0]
-            if current is not None and fencing_epoch < int(current):
-                raise ValueError("recovery fencing epoch is stale")
-            if previous is not None:
-                # A renewed fencing lease may advance the epoch for the same
-                # immutable recovery request. Keep the original decision and
-                # outbox event; never overwrite the committed audit record.
-                if (
-                    tuple(previous[1:4]) != (device_id, revision, evidence_digest)
-                    or str(previous[5]) != token_id
-                ):
-                    raise FileExistsError("recovery request_id conflict")
-                if fencing_epoch < int(previous[4]):
-                    raise ValueError("recovery fencing epoch is stale")
-                # 同一请求的续期只在它仍持有设备最新裁决时有效；
-                # 更大的新证明不能让已被其他请求超越的旧授权重新生效。
-                if current is not None and int(current) > int(previous[4]):
-                    raise ValueError("recovery request was superseded")
-                return str(previous[0])
-            reused = self._db.execute(
-                "SELECT 1 FROM recovery_decisions WHERE token_id=?", (token_id,)
-            ).fetchone()
-            if reused is not None:
-                raise FileExistsError("recovery attestation already consumed")
-            if current is not None and fencing_epoch <= int(current):
-                raise ValueError("recovery fencing epoch not increasing")
-            self._allow_write_behind_flush()
-            decision_id = str(uuid4())
-            self._db.execute(
-                "INSERT INTO recovery_decisions("
-                "decision_id,caller_id,request_id,device_id,revision,"
-                "evidence_digest,token_id,fencing_epoch,old_instance,new_instance,occurred_at)"
-                " VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                (
-                    decision_id,
-                    caller_id,
-                    request_id,
-                    device_id,
-                    revision,
-                    evidence_digest,
-                    token_id,
-                    fencing_epoch,
-                    old_instance,
-                    new_instance,
-                    utc_now().isoformat(),
-                ),
+        def commit() -> None:
+            if not command_ids or tuple(sorted(command_ids)) != self.unknown_commands_for_device(
+                device_id
+            ):
+                raise RepositoryError("unsettled command identities changed")
+            now = utc_now().isoformat()
+            self._db.executemany(
+                "INSERT INTO io_settlements(command_id,device_id,event_id,occurred_at) "
+                "VALUES(?,?,?,?)",
+                [(item, device_id, str(uuid4()), now) for item in command_ids],
             )
-            return decision_id
+            if (
+                self._db.execute(
+                    "DELETE FROM recovery_blocks WHERE device_id=?", (device_id,)
+                ).rowcount
+                != 1
+            ):
+                raise RepositoryError("missing device block")
 
-        return self._transaction(operation)
+        self._transaction(commit)
 
     def pending_events(self, limit: int = 100) -> tuple[dict[str, Any], ...]:
         if limit <= 0:
@@ -570,6 +515,14 @@ class EventRepository:
                 ).fetchall()
                 events = [dict(row) for row in rows]
                 remaining = max(0, limit - len(events))
+                if remaining:
+                    settlements = self._db.execute(
+                        "SELECT *, 'IO_SETTLED' AS event_type FROM io_settlements "
+                        "WHERE publish_state='PENDING' ORDER BY occurred_at LIMIT ?",
+                        (remaining,),
+                    ).fetchall()
+                    events.extend(dict(row) for row in settlements)
+                    remaining -= len(settlements)
                 if remaining:
                     recovery = self._db.execute(
                         "SELECT decision_id AS event_id,device_id,caller_id,"
@@ -596,6 +549,11 @@ class EventRepository:
                 (utc_now().isoformat(), event_id),
             )
             self._db.execute(
+                "UPDATE io_settlements SET publish_state='PUBLISHED',published_at=? "
+                "WHERE event_id=? AND publish_state='PENDING'",
+                (utc_now().isoformat(), event_id),
+            )
+            self._db.execute(
                 "UPDATE recovery_decisions SET publish_state='PUBLISHED',"
                 "published_at=? WHERE decision_id=? AND publish_state='PENDING'",
                 (utc_now().isoformat(), event_id),
@@ -608,6 +566,9 @@ class EventRepository:
             self._db.execute(
                 "UPDATE command_events SET attempts=attempts+1 WHERE event_id=?",
                 (event_id,),
+            )
+            self._db.execute(
+                "UPDATE io_settlements SET attempts=attempts+1 WHERE event_id=?", (event_id,)
             )
             self._db.execute(
                 "UPDATE recovery_decisions SET attempts=attempts+1 WHERE decision_id=?",
@@ -651,7 +612,8 @@ class EventRepository:
                 self._db.execute(
                     "INSERT OR IGNORE INTO recovery_blocks(device_id,first_unknown_at) "
                     "SELECT device_id,? FROM command_events "
-                    "WHERE command_id=? AND event_type='ACCEPTED'",
+                    "WHERE command_id=? AND event_type='ACCEPTED' AND NOT EXISTS "
+                    "(SELECT 1 FROM io_settlements s WHERE s.command_id=command_events.command_id)",
                     (utc_now().isoformat(), command_id),
                 )
                 recovered.append(command_id)
@@ -676,6 +638,10 @@ class EventRepository:
                            WHERE t.command_id=a.command_id
                              AND t.event_type='COMPLETED'
                              AND t.occurred_at<=?
+                             AND (t.state <> 'UNKNOWN' OR EXISTS (
+                                 SELECT 1 FROM io_settlements s
+                                 WHERE s.command_id=t.command_id AND s.publish_state='PUBLISHED'
+                             ))
                        ) AND NOT EXISTS (
                            SELECT 1 FROM command_events AS e
                            WHERE e.command_id=a.command_id
@@ -694,6 +660,7 @@ class EventRepository:
                     (request_id, caller_id),
                 ).fetchall()
                 for (command_id,) in command_rows:
+                    self._db.execute("DELETE FROM io_settlements WHERE command_id=?", (command_id,))
                     self._db.execute(
                         "DELETE FROM command_events WHERE command_id=?",
                         (command_id,),

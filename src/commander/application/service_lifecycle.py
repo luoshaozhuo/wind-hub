@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import logging
 from collections import deque
 from collections.abc import Callable
@@ -23,7 +22,6 @@ from commander.application.control import CommandControl
 from commander.application.metrics import CommandMetrics
 from commander.application.persistence import BufferedJournal, PersistenceWorker
 from commander.application.ports.journal import JournalMetrics, JournalPort
-from commander.application.ports.recovery import RecoveryAuthority, RecoveryProof
 from commander.application.queued_executor import QueuedExecutor, WriteSession
 from commander.application.settings import ServiceSettings, SimulationGatewayTarget
 from commander.domain.command import CommandSpec
@@ -123,8 +121,6 @@ class CommanderService:
         self._lifecycle_lock = asyncio.Lock()
         self._startup_fencing_enforced = False
         self._startup_native: frozenset[str] = frozenset()
-        self._startup_fences: dict[str, tuple[str, datetime]] = {}
-        self._fence_renewal: asyncio.Task[None] | None = None
         self._metrics = CommandMetrics()
         self._events: deque[RuntimeEvent] = deque(maxlen=1000)
 
@@ -194,44 +190,11 @@ class CommanderService:
             for device_id in sorted(self._startup_native)
         )
 
-    def record_startup_fence(self, proof: RecoveryProof) -> None:
-        """Accept only an unexpired authority proof for this exact device epoch."""
-        revision = self.config_manager.device_revision(proof.device_id)
-        if (
-            proof.device_id not in self._startup_native
-            or not revision
-            or proof.revision != revision
-            or proof.fencing_epoch <= 0
-            or not proof.token_id
-            or proof.expires_at <= datetime.now(UTC)
-        ):
-            raise RuntimeError("startup fencing proof does not match current device")
-        self._startup_fences[proof.device_id] = (proof.revision, proof.expires_at)
-
-    def revoke_startup_fence(self, device_id: str) -> None:
-        """Immediately close native control when the authority loses continuity."""
-        self._startup_fences.pop(device_id, None)
-
-    def own_fencing_renewal(self, task: asyncio.Task[None]) -> None:
-        if self._fence_renewal is not None:
-            raise RuntimeError("startup fencing renewal is already owned")
-        self._fence_renewal = task
-
     def _native_fence_permits(self, device_id: str) -> bool:
-        if not self._startup_fencing_enforced:
-            return True
-        if device_id in self.config_manager.active_settings.simulation_targets:
-            return True
-        proof = self._startup_fences.get(device_id)
         return (
-            proof is not None
-            and proof[0] == self.config_manager.device_revision(device_id)
-            and proof[1] > datetime.now(UTC)
+            not self._startup_fencing_enforced
+            or device_id in self.config_manager.active_settings.simulation_targets
         )
-
-    def require_all_startup_fences(self) -> None:
-        if any(not self._native_fence_permits(name) for name in self._startup_native):
-            raise RuntimeError("external startup control fencing is missing or expired")
 
     async def start(self) -> None:
         async with self._lifecycle_lock:
@@ -297,7 +260,6 @@ class CommanderService:
                 for device_id, device in manager.snapshot.site.devices.items()
                 if device.enabled and str(device_id) not in settings.simulation_targets
             )
-            self._startup_fences.clear()
 
             def authorize_fenced(spec: CommandSpec) -> bool:
                 return manager.authorized(spec) and self._native_fence_permits(spec.device_id)
@@ -381,129 +343,6 @@ class CommanderService:
         if self._executor is None:
             raise RuntimeError("no active executor")
         return await self._executor.quiesce_devices(devices)
-
-    async def recover_device_control(
-        self,
-        *,
-        authority: RecoveryAuthority | None,
-        caller_id: str,
-        device_id: str,
-        expected_revision: str,
-        request_id: str,
-        attestation: bytes,
-    ) -> tuple[str, str]:
-        """Fence externally, commit durable audit, then release one recovered block."""
-        if authority is None:
-            raise RuntimeError("independent isolation attestation verifier is not configured")
-        async with self._lifecycle_lock:
-            if self._state not in (ServiceState.READY, ServiceState.DEGRADED):
-                raise RuntimeError("Commander not ready for recovery")
-            manager = self.config_manager
-            executor = self.executor
-            revision = manager.device_revision(device_id)
-            if revision is None or revision != expected_revision:
-                raise RuntimeError("device configuration revision conflict")
-            journal = self._journal
-            writer = self._writer
-            if (
-                journal is None
-                or writer is None
-                or not journal.operational
-                or self._audit is None
-                or not self._audit.operational
-            ):
-                raise RuntimeError("durable recovery audit unavailable")
-            digest = hashlib.sha256(attestation).hexdigest()
-            loop = asyncio.get_running_loop()
-            previous = await loop.run_in_executor(
-                writer, journal.recovery_decision, caller_id, request_id
-            )
-            if previous is not None and (
-                previous[1] != device_id or previous[2] != revision or previous[3] != digest
-            ):
-                raise FileExistsError("recovery request_id conflict")
-            blocked = device_id in executor.blocked_devices()
-            if not blocked and previous is None:
-                raise RuntimeError("device does not require recovery")
-            # Even an idempotent retry must confirm that fencing remains live.
-            proof = await authority.verify_and_fence(
-                device_id=device_id,
-                revision=revision,
-                caller_id=caller_id,
-                request_id=request_id,
-                attestation=attestation,
-            )
-            if self._state not in (ServiceState.READY, ServiceState.DEGRADED):
-                raise RuntimeError("Commander stopped during recovery")
-            if not blocked:
-                # A past idempotent decision cannot authorize an older owner
-                # after a newer fencing epoch has been durably committed.
-                latest_epoch = await loop.run_in_executor(
-                    writer, journal.latest_recovery_epoch, device_id
-                )
-                if (
-                    previous is None
-                    or previous[4] < latest_epoch
-                    or previous[5] != proof.token_id
-                    or proof.fencing_epoch < latest_epoch
-                    or proof.expires_at <= datetime.now(UTC)
-                    or self._audit is None
-                    or not self._audit.operational
-                ):
-                    raise RuntimeError("no valid current recovery decision")
-                return previous[0], digest
-            if manager.device_revision(device_id) != revision:
-                raise RuntimeError("device revision changed during recovery")
-            if self._audit is None or not self._audit.healthy:
-                raise RuntimeError("recovery audit worker stopped")
-            decision_id = await loop.run_in_executor(
-                writer,
-                partial(
-                    journal.commit_recovery,
-                    caller_id=caller_id,
-                    request_id=request_id,
-                    device_id=device_id,
-                    revision=revision,
-                    evidence_digest=digest,
-                    token_id=proof.token_id,
-                    fencing_epoch=proof.fencing_epoch,
-                    old_instance=proof.old_instance,
-                    new_instance=proof.new_instance,
-                ),
-            )
-            # The SQLite commit is not evidence that physical fencing remains
-            # effective. Re-check the live authority *after* commit, while the
-            # lifecycle lock prevents an overlapping reload or stop.
-            current_proof = await authority.verify_and_fence(
-                device_id=device_id,
-                revision=revision,
-                caller_id=caller_id,
-                request_id=request_id,
-                attestation=attestation,
-            )
-            if (
-                current_proof.device_id != proof.device_id
-                or current_proof.revision != proof.revision
-                or current_proof.old_instance != proof.old_instance
-                or current_proof.new_instance != proof.new_instance
-                or current_proof.token_id != proof.token_id
-                or current_proof.fencing_epoch < proof.fencing_epoch
-                or current_proof.expires_at <= datetime.now(UTC)
-                or self._audit is None
-                or not self._audit.operational
-                or not journal.operational
-                or manager.device_revision(device_id) != revision
-            ):
-                raise RuntimeError("recovery fencing or audit changed before release")
-            # A persisted decision followed by a failed verification remains
-            # blocked; repeat recovery requires fresh external fencing proof.
-            recovered_unknown = await loop.run_in_executor(
-                writer, journal.unknown_commands_for_device, device_id
-            )
-            executor.register_recovered_unknown(device_id, recovered_unknown)
-            executor.release_recovered_device(device_id)
-            self._event("INFO", "Commander device recovery committed", "RECOVERY_UNBLOCKED")
-            return decision_id, digest
 
     async def reload(self) -> ReloadReport:
         async with self._lifecycle_lock:
@@ -609,6 +448,7 @@ class CommanderService:
                 logger.warning("Commander persistence retrying", exc_info=self._persistence.failure)
             if self._executor is None:
                 return
+            self._executor.check_blocked_devices()
             blocked = self._executor.blocked_devices()
             if self._config is not None:
                 blocked |= self._config.blocked_devices()
@@ -616,7 +456,7 @@ class CommanderService:
                 not self._native_fence_permits(name) for name in self._startup_native
             ):
                 self._state = ServiceState.DEGRADED
-                logger.error("Commander external startup fencing expired or unavailable")
+                logger.error("Commander direct native route is not authorized")
             if not self._executor.operational:
                 self._state = ServiceState.FAILED
                 logger.error("Commander dispatcher unavailable")
@@ -650,10 +490,6 @@ class CommanderService:
         if self._state is ServiceState.STOPPED:
             return frozenset()
         self._state = ServiceState.STOPPING
-        if self._fence_renewal is not None:
-            self._fence_renewal.cancel()
-            await asyncio.gather(self._fence_renewal, return_exceptions=True)
-            self._fence_renewal = None
         if self._watchdog is not None:
             self._watchdog.cancel()
             await asyncio.gather(self._watchdog, return_exceptions=True)

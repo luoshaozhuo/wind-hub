@@ -10,6 +10,7 @@ import pytest
 
 from contracts.sample_batch import SampleBatch, SampleItem
 from sink_service.application.business_projection import BusinessValue
+from sink_service.application.delivery_point import project_cycle
 from sink_service.infrastructure.adapters.outbound.kafka_wire import encode_kafka_wide
 from storage_service.domain.wide_record import WideRecord, parse_wide_envelope
 
@@ -94,14 +95,11 @@ def _encode(
     declared_type: str = "float64",
 ) -> bytes:
     return encode_kafka_wide(
-        batch,
-        batch.samples,
+        project_cycle(batch, batch.samples, level, projection),
         device_config_id=CONFIG_ID,
         # point_id 始终是源物理点身份；BUSINESS 业务身份只进 business_point_id。
         physical_points=("p000",),
         point_types={"p000": declared_type},
-        data_level=level,  # type: ignore[arg-type]
-        business_values=projection,
     )
 
 

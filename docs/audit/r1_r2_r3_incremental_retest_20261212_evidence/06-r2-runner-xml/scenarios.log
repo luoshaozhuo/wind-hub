@@ -1,0 +1,24 @@
+pytest exit=139, JUnit missing: r2-crash-139
+[r2-crash-139] verdict=FAIL (期望 FAIL) counts={'tests': 1, 'failures': 0, 'errors': 1, 'skipped': 0, 'blocked': 0}
+[r2-crash-139] output_suite=ci_gate.runner tests=1 errors=1 props={'gate': 'r2-crash-139', 'pytest_returncode': '139', 'junit': 'missing'}
+[r2-crash-139] output可解析 reparse=FAIL 再判一致=True
+[r2-crash-139] 通过=YES
+[r2-exit5-empty] verdict=NOT_RUN (期望 NOT_RUN) counts={'tests': 0, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 0}
+[r2-exit5-empty] output_suite=pytest tests tests=None errors=None props={}
+[r2-exit5-empty] output可解析 reparse=NOT_RUN 再判一致=True
+[r2-exit5-empty] 通过=YES
+[r2-blocked-manifest] verdict=BLOCKED (期望 BLOCKED) counts={'tests': 1, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 1}
+[r2-blocked-manifest] output_suite=pytest tests tests=None errors=None props={}
+[r2-blocked-manifest] output可解析 reparse=FAIL 再判一致=False
+[r2-blocked-manifest] 通过=YES
+[r2-real-fail] verdict=FAIL (期望 FAIL) counts={'tests': 1, 'failures': 1, 'errors': 0, 'skipped': 0, 'blocked': 0}
+[r2-real-fail] output_suite=pytest tests tests=None errors=None props={}
+[r2-real-fail] output可解析 reparse=FAIL 再判一致=True
+[r2-real-fail] 通过=YES
+[r2-truncated] verdict=FAIL (期望 FAIL) counts={'tests': 1, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 0}
+[r2-truncated] output_suite=pytest tests tests=None errors=None props={}
+[r2-truncated] 再判一致=False 通过=NO
+pytest exit=0, JUnit malformed: r2-truncated
+[r2-truncated] verdict=FAIL (期望 FAIL) counts={'tests': 1, 'failures': 0, 'errors': 1, 'skipped': 0, 'blocked': 0}
+[r2-truncated] output_suite=ci_gate.runner tests=1 errors=1 props={'gate': 'r2-truncated', 'pytest_returncode': '0', 'junit': 'malformed'}
+[r2-truncated] 再判一致=True 通过=YES

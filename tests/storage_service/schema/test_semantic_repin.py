@@ -8,6 +8,7 @@ import pytest
 
 from contracts import configuration_pb2 as pb
 from core.configuration.semantic_identity import device_config_identity, point_table_identity
+from storage_service.domain.wide_record import WideDataLevel
 from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
 from storage_service.infrastructure.schema_resolver import CurrentStorageResolver
 
@@ -54,6 +55,23 @@ def test_repin_retains_old_and_new_semantic_device_versions(tmp_path: Path) -> N
         assert ("farm-a", "WT01", old_id, point_table_identity(old_table)) in bindings
         assert ("farm-a", "WT01", new_id, point_table_identity(new_table)) in bindings
         assert len(bindings) == 2
+
+    # 关闭连接并重新创建解析器，交替 pin，不能依靠原进程缓存。
+    for device, table in ((new_device, new_table), (old_device, old_table)):
+        with MetadataStore(tmp_path / "metadata.sqlite3") as reopened:
+            cold = CurrentStorageResolver(tmp_path / "semantic-bindings", reopened)
+            cold.pin_current((device,), (table,), frozenset({"farm-a"}))
+            assert set(reopened.list_device_bindings()) == set(bindings)
+            for version, expected_table in ((old_id, old_table), (new_id, new_table)):
+                selected = cold.list_wide_identities(
+                    wind_farm_id="farm-a",
+                    device_ids=("WT01",),
+                    point_table_id=point_table_identity(expected_table),
+                    device_type="wind_turbine",
+                    data_level=WideDataLevel.PROTOCOL,
+                )
+                assert [item.device_config_id for item in selected] == [version]
+                assert cold.archive.load_device(version).point_table == expected_table
 
 
 def test_invalid_candidate_does_not_partially_pin_valid_devices(tmp_path: Path) -> None:

@@ -49,6 +49,7 @@
     "control_point": "ctrlActPow",
     "command_value_kw": 450,
     "expected_feedback_w": 450000,
+    "feedback_sql_unit": "W",
     "feedback_point": "REAL_DCEMS_FEEDBACK",
     "feedback_sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
     "source_device_id": "REAL_DEVICE",
@@ -82,7 +83,7 @@
   "configuration": {
     "endpoint": "127.0.0.1:PORT",
     "container": "test-owned-configuration",
-    "schema_version": "1.0.0",
+    "schema_version": "2.1.0",
     "token_env": "WIND_HUB_D12_CONFIGURATION_TOKEN",
     "expected_config_hash": "REPLACE_ACTUAL_GLOBAL_CONFIG_HASH"
   },
@@ -105,6 +106,26 @@
     }
   },
   "services": {
+    "energy-manager": {
+      "container": "test-owned-energy-manager",
+      "endpoint": "127.0.0.1:PORT",
+      "exclusive_simulation": false,
+      "farm_id": "simulation",
+      "command_point_id": "sim_active_power_setpoint__wtg_sim",
+      "query_token_env": "WIND_HUB_D12_EM_QUERY_TOKEN",
+      "control_token_env": "WIND_HUB_D12_EM_CONTROL_TOKEN",
+      "commander_query_token_env": "WIND_HUB_D12_COMMANDER_ENERGY_MANAGER_TOKEN",
+      "target_kw": "REPLACE_WITH_VALID_STEP",
+      "power": {
+        "device_id": "WTG_SIM01",
+        "point_id": "sim_active_power__wtg_sim",
+        "business_point_id": "sim_active_power",
+        "key": "windhub:simulation:collector-realtime:WTG_SIM01:sim_active_power__wtg_sim",
+        "unit": "kW",
+        "url_env": "WIND_HUB_D12_REDIS_URL",
+        "tolerance_kw": "REPLACE_WITH_APPROVED_TOLERANCE"
+      }
+    },
     "collector-realtime": {
       "endpoint": "127.0.0.1:PORT",
       "container": "test-owned-collector-realtime",
@@ -398,6 +419,7 @@
             }
           ],
           "phase_kind": "p_positive",
+          "response_point_id": "REPLACE_WITH_MODEL_OUTPUT",
           "expected_direction": "BASELINE"
         },
         {
@@ -420,15 +442,14 @@
             }
           ],
           "phase_kind": "p_zero",
+          "response_point_id": "REPLACE_WITH_MODEL_OUTPUT",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
         },
         {
           "source": "dcems_web",
           "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
-          "control_point": "REPLACE_WITH_VENDOR_POINT",
+          "control_point": "ctrlReActPow",
           "control_value": 0,
           "input_updates": [],
           "feedback_timeout_s": 60,
@@ -445,16 +466,15 @@
             }
           ],
           "phase_kind": "q_negative",
+          "response_point_id": "REPLACE_WITH_MODEL_OUTPUT",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
         },
         {
           "source": "dcems_web",
           "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
-          "control_point": "REPLACE_WITH_VENDOR_POINT",
-          "control_value": 0,
+          "control_point": "ctrlActPow",
+          "control_value": 4500,
           "input_updates": [],
           "feedback_timeout_s": 60,
           "measurements": [
@@ -470,10 +490,9 @@
             }
           ],
           "phase_kind": "limit",
-          "expected_direction": "LIMITED",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "response_point_id": "REPLACE_WITH_MODEL_OUTPUT",
+          "expected_direction": "REJECT_RANGE",
+          "rejection_watch_s": 30
         }
       ]
     },
@@ -524,9 +543,7 @@
           ],
           "phase_kind": "mode_change",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
         },
         {
           "source": "dcems_web",
@@ -549,9 +566,7 @@
           ],
           "phase_kind": "rate_limit",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
         },
         {
           "source": "dcems_web",
@@ -574,9 +589,7 @@
           ],
           "phase_kind": "inertia_setting",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
         }
       ]
     },
@@ -815,9 +828,7 @@
           ],
           "phase_kind": "unreachable_target",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
         },
         {
           "source": "dcems_web",
@@ -934,9 +945,7 @@
           ],
           "phase_kind": "disabled_unit",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
         }
       ]
     },
@@ -947,7 +956,7 @@
         {
           "source": "dcems_web",
           "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
-          "control_point": "REPLACE_WITH_VENDOR_POINT",
+          "control_point": "ctrlReActPow",
           "control_value": 100,
           "input_updates": [],
           "feedback_timeout_s": 60,
@@ -1063,7 +1072,7 @@
         {
           "source": "dcems_web",
           "dcems_device_id": "REPLACE_WITH_ACTUAL_DEVICE",
-          "control_point": "REPLACE_WITH_VENDOR_POINT",
+          "control_point": "ctrlReActPow",
           "control_value": 0,
           "input_updates": [],
           "feedback_timeout_s": 60,
@@ -1175,9 +1184,7 @@
           ],
           "phase_kind": "q_negative",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
         },
         {
           "source": "dcems_web",
@@ -1294,15 +1301,16 @@
           ],
           "phase_kind": "voltage_mode",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
         }
       ]
     },
     "CTRL-05": {
       "id": "CTRL-05",
+      "qualification_mode": "FORMAL",
       "description": "PFR frequency deadband high low and recovery",
+      "nominal_hz": 50.0,
+      "deadband_hz": 0.05,
       "phases": [
         {
           "source": "dg_disturbance",
@@ -1311,9 +1319,9 @@
           "control_value": 100,
           "input_updates": [
             {
-              "device_id": "REPLACE_WITH_MODEL_DEVICE",
-              "point_id": "REPLACE_WITH_GRID_FREQUENCY_OR_ROCOF",
-              "value": 49.5
+              "device_id": "GRID_SIM01",
+              "point_id": "grid_frequency_input",
+              "value": 50.0
             }
           ],
           "feedback_timeout_s": 60,
@@ -1339,9 +1347,9 @@
           "control_value": 0,
           "input_updates": [
             {
-              "device_id": "REPLACE_WITH_MODEL_DEVICE",
-              "point_id": "REPLACE_WITH_GRID_FREQUENCY_OR_ROCOF",
-              "value": 50
+              "device_id": "GRID_SIM01",
+              "point_id": "grid_frequency_input",
+              "value": 49.8
             }
           ],
           "feedback_timeout_s": 60,
@@ -1359,9 +1367,7 @@
           ],
           "phase_kind": "low_frequency",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
         },
         {
           "source": "dg_disturbance",
@@ -1370,9 +1376,9 @@
           "control_value": 0,
           "input_updates": [
             {
-              "device_id": "REPLACE_WITH_MODEL_DEVICE",
-              "point_id": "REPLACE_WITH_GRID_FREQUENCY_OR_ROCOF",
-              "value": 50
+              "device_id": "GRID_SIM01",
+              "point_id": "grid_frequency_input",
+              "value": 50.2
             }
           ],
           "feedback_timeout_s": 60,
@@ -1390,9 +1396,7 @@
           ],
           "phase_kind": "high_frequency",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
         },
         {
           "source": "dg_disturbance",
@@ -1401,9 +1405,9 @@
           "control_value": 0,
           "input_updates": [
             {
-              "device_id": "REPLACE_WITH_MODEL_DEVICE",
-              "point_id": "REPLACE_WITH_GRID_FREQUENCY_OR_ROCOF",
-              "value": 50
+              "device_id": "GRID_SIM01",
+              "point_id": "grid_frequency_input",
+              "value": 50.05
             }
           ],
           "feedback_timeout_s": 60,
@@ -1421,9 +1425,7 @@
           ],
           "phase_kind": "boundary",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
         },
         {
           "source": "dg_disturbance",
@@ -1432,9 +1434,9 @@
           "control_value": 0,
           "input_updates": [
             {
-              "device_id": "REPLACE_WITH_MODEL_DEVICE",
-              "point_id": "REPLACE_WITH_GRID_FREQUENCY_OR_ROCOF",
-              "value": 50
+              "device_id": "GRID_SIM01",
+              "point_id": "grid_frequency_input",
+              "value": 50.0
             }
           ],
           "feedback_timeout_s": 60,
@@ -1452,15 +1454,16 @@
           ],
           "phase_kind": "recovery",
           "expected_direction": "RECOVER",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR"
         }
       ]
     },
     "CTRL-06": {
       "id": "CTRL-06",
+      "qualification_mode": "FORMAL",
       "description": "inertia ROCOF positive negative threshold recovery",
+      "nominal_hz": 50.0,
+      "threshold_hz_s": 0.5,
       "phases": [
         {
           "source": "dg_disturbance",
@@ -1469,9 +1472,9 @@
           "control_value": 100,
           "input_updates": [
             {
-              "device_id": "REPLACE_WITH_MODEL_DEVICE",
-              "point_id": "REPLACE_WITH_GRID_FREQUENCY_OR_ROCOF",
-              "value": 49.5
+              "device_id": "GRID_SIM01",
+              "point_id": "grid_frequency_input",
+              "value": 50.2
             }
           ],
           "feedback_timeout_s": 60,
@@ -1497,9 +1500,9 @@
           "control_value": 0,
           "input_updates": [
             {
-              "device_id": "REPLACE_WITH_MODEL_DEVICE",
-              "point_id": "REPLACE_WITH_GRID_FREQUENCY_OR_ROCOF",
-              "value": 50
+              "device_id": "GRID_SIM01",
+              "point_id": "grid_frequency_input",
+              "value": 49.8
             }
           ],
           "feedback_timeout_s": 60,
@@ -1517,9 +1520,7 @@
           ],
           "phase_kind": "falling_rocof",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
         },
         {
           "source": "dg_disturbance",
@@ -1528,9 +1529,9 @@
           "control_value": 0,
           "input_updates": [
             {
-              "device_id": "REPLACE_WITH_MODEL_DEVICE",
-              "point_id": "REPLACE_WITH_GRID_FREQUENCY_OR_ROCOF",
-              "value": 50
+              "device_id": "GRID_SIM01",
+              "point_id": "grid_frequency_input",
+              "value": 49.85
             }
           ],
           "feedback_timeout_s": 60,
@@ -1548,9 +1549,7 @@
           ],
           "phase_kind": "threshold",
           "expected_direction": "REPLACE_UP_OR_DOWN",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA"
         },
         {
           "source": "dg_disturbance",
@@ -1559,9 +1558,9 @@
           "control_value": 0,
           "input_updates": [
             {
-              "device_id": "REPLACE_WITH_MODEL_DEVICE",
-              "point_id": "REPLACE_WITH_GRID_FREQUENCY_OR_ROCOF",
-              "value": 50
+              "device_id": "GRID_SIM01",
+              "point_id": "grid_frequency_input",
+              "value": 50.0
             }
           ],
           "feedback_timeout_s": 60,
@@ -1579,9 +1578,7 @@
           ],
           "phase_kind": "recovery",
           "expected_direction": "RECOVER",
-          "minimum_delta": "REPLACE_APPROVED_MIN_DELTA",
-          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR",
-          "maximum_delta": "REPLACE_APPROVED_LIMIT"
+          "maximum_recovery_error": "REPLACE_APPROVED_RECOVERY_ERROR"
         }
       ]
     }
@@ -1630,6 +1627,7 @@
   },
   "control_safety": {
     "CTRL-07": {
+      "feedback_timeout_s": 60,
       "commands": [
         {
           "point": "REPLACE_SAME_TARGET_POINT",
@@ -1640,7 +1638,6 @@
           "value": 250
         }
       ],
-      "max_applied": 1,
       "feedback": {
         "sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
         "dcems_device_id": "REPLACE_ACTUAL_DEVICE",
@@ -1654,6 +1651,7 @@
     "CTRL-08": {
       "point": "REPLACE_CONTROL_POINT",
       "value": 450,
+      "vendor_register": "REPLACE_VERIFIED_G1_REGISTER",
       "outage_hold_seconds": 7,
       "stale_expiration_seconds": 30
     },

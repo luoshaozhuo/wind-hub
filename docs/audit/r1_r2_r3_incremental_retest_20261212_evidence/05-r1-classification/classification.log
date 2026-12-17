@@ -1,0 +1,6 @@
+=== r1_blocked ===
+CLASSIFIED verdict=BLOCKED counts={'tests': 3, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 3}
+=== r1_real ===
+CLASSIFIED verdict=FAIL counts={'tests': 5, 'failures': 5, 'errors': 0, 'skipped': 0, 'blocked': 0}
+=== r1_mix ===
+CLASSIFIED verdict=FAIL counts={'tests': 2, 'failures': 1, 'errors': 0, 'skipped': 0, 'blocked': 1}

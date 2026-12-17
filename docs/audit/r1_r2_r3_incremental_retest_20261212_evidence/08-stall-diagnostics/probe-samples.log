@@ -1,0 +1,64 @@
+  TASK Task-252 done=False cancelled=False at locks.py:213 in wait
+  TASK Task-142 done=False cancelled=False at test_realtime_fault_matrix.py:234 in test_hung_native_write_is_quarantined_and_other_outlet_keeps_delivering
+  TASK Task-148 done=False cancelled=False at realtime_runtime.py:100 in write
+  TASK Task-143 done=False cancelled=False at realtime.py:257 in _run
+  TASK Task-253 done=False cancelled=False at locks.py:213 in wait
+--- sample t=1797081641.832 ---
+  TASK Task-144 done=False cancelled=False at realtime.py:257 in _run
+  TASK Task-142 done=False cancelled=False at test_realtime_fault_matrix.py:234 in test_hung_native_write_is_quarantined_and_other_outlet_keeps_delivering
+  TASK Task-271 done=False cancelled=False at locks.py:213 in wait
+  TASK Task-148 done=False cancelled=False at realtime_runtime.py:100 in write
+  TASK Task-143 done=False cancelled=False at realtime.py:257 in _run
+  TASK Task-270 done=False cancelled=False at locks.py:213 in wait
+--- sample t=1797081642.082 ---
+  TASK Task-144 done=False cancelled=False at realtime.py:257 in _run
+  TASK Task-286 done=False cancelled=False at locks.py:213 in wait
+  TASK Task-142 done=False cancelled=False at test_realtime_fault_matrix.py:234 in test_hung_native_write_is_quarantined_and_other_outlet_keeps_delivering
+  TASK Task-148 done=False cancelled=False at realtime_runtime.py:100 in write
+  TASK Task-143 done=False cancelled=False at realtime.py:257 in _run
+  TASK Task-287 done=False cancelled=False at locks.py:213 in wait
+--- sample t=1797081642.333 ---
+  TASK Task-144 done=False cancelled=False at realtime.py:257 in _run
+  TASK Task-142 done=False cancelled=False at test_realtime_fault_matrix.py:234 in test_hung_native_write_is_quarantined_and_other_outlet_keeps_delivering
+  TASK Task-303 done=False cancelled=False at locks.py:213 in wait
+  TASK Task-148 done=False cancelled=False at realtime_runtime.py:100 in write
+  TASK Task-143 done=False cancelled=False at realtime.py:257 in _run
+  TASK Task-302 done=False cancelled=False at locks.py:213 in wait
+--- sample t=1797081642.583 ---
+  TASK Task-144 done=False cancelled=False at realtime.py:257 in _run
+  TASK Task-320 done=False cancelled=False at locks.py:213 in wait
+  TASK Task-142 done=False cancelled=False at test_realtime_fault_matrix.py:234 in test_hung_native_write_is_quarantined_and_other_outlet_keeps_delivering
+  TASK Task-148 done=False cancelled=False at realtime_runtime.py:100 in write
+  TASK Task-143 done=False cancelled=False at realtime.py:257 in _run
+  TASK Task-321 done=False cancelled=False at locks.py:213 in wait
+--- sample t=1797081642.833 ---
+  TASK Task-144 done=False cancelled=False at realtime.py:257 in _run
+  TASK Task-142 done=False cancelled=False at test_realtime_fault_matrix.py:234 in test_hung_native_write_is_quarantined_and_other_outlet_keeps_delivering
+  TASK Task-337 done=False cancelled=False at locks.py:213 in wait
+  TASK Task-148 done=False cancelled=False at realtime_runtime.py:100 in write
+  TASK Task-143 done=False cancelled=False at realtime.py:257 in _run
+  TASK Task-336 done=False cancelled=False at locks.py:213 in wait
+--- v3 状态 ---
+--- sample t=1797082269.175 ---
+  TASK Task-26 in _run
+    STATE {'_retry_pending': '?', '_saturated': '?', '_policy': '?', 'next_tick': 179657.607707788, 'event_fired': '?', 'delay': 0.019999512005597353, 'latest_keys': [('WT001', 'active_power')], 'skipped': {}, 'sent_keys': [], 'last_error': ''}
+--- sample t=1797082268.958 ---
+  TASK Task-34 in _run
+    STATE {'_retry_pending': '?', '_saturated': '?', '_policy': '?', 'next_tick': 179657.84972032293, 'event_fired': False, 'delay': 0.019808397948509082, 'latest_keys': [('WT001', 'active_power')], 'skipped': {}, 'sent_keys': [('WT001', 'active_power')], 'last_error': ''}
+--- sample t=1797082267.169 ---
+--- sample t=1797082267.419 ---
+--- sample t=1797082267.669 ---
+--- sample t=1797082267.919 ---
+--- sample t=1797082268.171 ---
+--- sample t=1797082268.421 ---
+--- sample t=1797082268.671 ---
+--- sample t=1797082268.925 ---
+--- sample t=1797082269.175 ---
+  TASK Task-26 in _run
+    STATE {'_retry_pending': '?', '_saturated': '?', '_policy': '?', 'next_tick': 179657.607707788, 'event_fired': '?', 'delay': 0.019999512005597353, 'latest_keys': [('WT001', 'active_power')], 'skipped': {}, 'sent_keys': [], 'last_error': ''}
+--- sample t=1797082268.958 ---
+  TASK Task-34 in _run
+    STATE {'_retry_pending': '?', '_saturated': '?', '_policy': '?', 'next_tick': 179657.84972032293, 'event_fired': False, 'delay': 0.019808397948509082, 'latest_keys': [('WT001', 'active_power')], 'skipped': {}, 'sent_keys': [('WT001', 'active_power')], 'last_error': ''}
+--- 同批第二失败 ---
+FAILED tests/sink_service/delivery/test_output_policy.py::test_on_change_policy_stays_idle_below_threshold
+FAILED tests/sink_service/delivery/test_realtime_fault_matrix.py::test_hung_native_write_is_quarantined_and_other_outlet_keeps_delivering

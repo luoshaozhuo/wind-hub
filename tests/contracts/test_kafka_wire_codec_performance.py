@@ -15,6 +15,7 @@ import pytest
 
 from collector.application.batch_builder import BatchBuilder
 from core.application import ProtocolSample
+from sink_service.application.delivery_point import project_cycle
 from sink_service.infrastructure.adapters.outbound.kafka_wire import encode_kafka_wide
 from storage_service.domain.wide_record import WideRecord
 
@@ -74,12 +75,10 @@ def test_kafka_v3_encode_and_storage_validation_baseline(record_property: Any) -
     for _ in range(batches):
         started = time.perf_counter()
         payload = encode_kafka_wide(
-            batch,
-            batch.samples,
+            project_cycle(batch, batch.samples, "protocol"),
             device_config_id=batch.device_config_id,
             physical_points=physical_points,
             point_types=point_types,
-            data_level="protocol",
         )
         encode_latency_ms.append((time.perf_counter() - started) * 1000)
     encode_elapsed = time.perf_counter() - encode_started

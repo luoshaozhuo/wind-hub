@@ -8,21 +8,19 @@ from typing import Any
 from zlib import crc32
 
 from contracts.sample_batch import SampleBatch, SampleItem
-from sink_service.application.delivery_point import DeliveryPoint, select_delivery_points
 from sink_service.application.realtime import BatchOutcome
 
 
 @dataclass(frozen=True, slots=True)
 class ReliableSelection:
     items: tuple[SampleItem, ...]
-    points: tuple[DeliveryPoint, ...]
     key: bytes
     stripe: int
     filter_reason: str = ""
 
     @property
     def count(self) -> int:
-        return len(self.items) if self.items else len(self.points)
+        return len(self.items)
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,31 +30,20 @@ class SettlementDecision:
     unresolved: bool
 
 
-def select_reliable(
-    batch: SampleBatch, source: Mapping[str, Any], *, kafka: bool
-) -> ReliableSelection:
+def select_reliable(batch: SampleBatch, source: Mapping[str, Any]) -> ReliableSelection:
     """Apply the authoritative source selector, never untrusted NATS headers."""
     if batch.wind_farm_id != source["wind_farm_id"]:
-        return ReliableSelection((), (), b"", 0, "wind_farm_mismatch")
+        return ReliableSelection((), b"", 0, "wind_farm_mismatch")
     if batch.collector_id != source["collector_id"]:
-        return ReliableSelection((), (), b"", 0, "collector_mismatch")
+        return ReliableSelection((), b"", 0, "collector_mismatch")
     device_points = source["points_by_device"]
     if batch.device_id not in device_points:
-        return ReliableSelection((), (), b"", 0, "device_mismatch")
-    point_ids = frozenset(device_points[batch.device_id])
-    if not point_ids:
+        return ReliableSelection((), b"", 0, "device_mismatch")
+    if not device_points[batch.device_id]:
         raise ValueError("configured Device PointGroup is empty")
-    if kafka:
-        # PointGroup membership for historical Kafka batches is validated
-        # against the archived PointTable at the serialization boundary.
-        # Today's PointGroup must never reject a complete old-version row.
-        items = batch.samples
-        key = ":".join((batch.wind_farm_id, batch.device_id)).encode("utf-8")
-        # Use stable device-lock affinity regardless of Python hash randomization.
-        stripe = crc32(key) % 128
-        return ReliableSelection(items, (), key, stripe, "" if items else "point_filter_no_match")
-    points = select_delivery_points(batch, point_ids)
-    return ReliableSelection((), points, b"", 0, "" if points else "point_filter_no_match")
+    # 完整行按历史点表验证，不用当前点组裁剪旧消息。
+    key = f"{batch.wind_farm_id}:{batch.device_id}".encode()
+    return ReliableSelection(batch.samples, key, crc32(key) % 128)
 
 
 def classify_settlement(outcome: BatchOutcome, length: int, *, kafka: bool) -> SettlementDecision:
@@ -64,7 +51,8 @@ def classify_settlement(outcome: BatchOutcome, length: int, *, kafka: bool) -> S
     settled = set(outcome.settled)
     delivered = set(outcome.delivered)
     if (
-        not delivered.issubset(settled)
+        len(delivered) != len(outcome.delivered)
+        or not delivered.issubset(settled)
         or len(settled) != len(outcome.settled)
         or any(not 0 <= index < length for index in settled)
     ):

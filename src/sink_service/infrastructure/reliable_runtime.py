@@ -15,12 +15,11 @@ import logging
 import time
 from collections import deque
 from datetime import UTC, datetime
-from typing import Any, cast
+from typing import Any
 
 import nats
 from google.protobuf.message import DecodeError
 from nats.aio.client import Client
-from nats.errors import TimeoutError as NatsTimeoutError
 from nats.js.api import AckPolicy, ConsumerConfig
 from nats.js.errors import NotFoundError
 
@@ -29,22 +28,24 @@ from contracts.sample_batch import SampleBatch, SampleItem
 from contracts.scalar_codec import decode_scalar
 from core.configuration.iec104_history import historical_point_readable
 from core.configuration.semantic_archive import SemanticBindingArchive
-from core.configuration.typed_domain import build_runtime_domain
-from core.domain import DeviceId
 from core.domain.protocol_types import normalize_protocol_scalar_type
-from sink_service.application.business_projection import HistoricalPointTable
 from sink_service.application.delivery_definition import DeliveryDefinition
-from sink_service.application.delivery_point import DeliveryPoint
+from sink_service.application.delivery_point import DeliveryPoint, project_cycle
 from sink_service.application.latency_window import LatencyWindow
 from sink_service.application.ports.reliable import ReliableMessagePort
 from sink_service.application.reliable_engine import ReliableDeliveryEngine
-from sink_service.infrastructure.adapters.inbound.reliable_message import JetStreamMessage
+from sink_service.infrastructure.adapters.inbound.reliable_message import (
+    BoundedPull,
+)
 from sink_service.infrastructure.adapters.outbound.kafka_wire import (
-    DataLevel,
     encode_kafka_wide,
 )
 from sink_service.infrastructure.adapters.outbound.realtime_adapters import KafkaOutput
-from sink_service.infrastructure.runtime_config import RuntimeDelivery, RuntimeSinkPlan
+from sink_service.infrastructure.runtime_config import (
+    RuntimeDelivery,
+    RuntimeSinkPlan,
+    bind_projection,
+)
 
 _LOG = logging.getLogger(__name__)
 
@@ -93,8 +94,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             "points_by_device": points_by_device,
             "point_group": delivery.point_group,
         }
-        # kafka_wire._require_protocol 在编码边界校验三值合法性。
-        self._data_level: DataLevel = cast(DataLevel, delivery.data_level)
+        self._data_level = delivery.data_level
         self._archive = archive
         self._config_hash = source.config_hash
         settings = source.service_settings
@@ -150,26 +150,42 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             topic=str(ext["topic"]),
             timeout_ms=int(ext["write_timeout_ms"]),
         )
-        self._kafka_target = True
+        self._reliable["write_timeout_ms"] = int(ext["write_timeout_ms"])
+        for field, lower, upper in (
+            ("pull_max_messages", 1, 4096),
+            ("pull_max_bytes", 1024, 67108864),
+            ("pull_max_wait_ms", 1, 1000),
+        ):
+            value = settings.get(field)
+            if type(value) is not int or not lower <= value <= upper:
+                raise ValueError(f"Invalid Reliable {field}")
+            self._reliable[field] = value
+        if self._reliable["pull_max_bytes"] < self._nats["max_batch_bytes"] + 1024:
+            raise ValueError("pull_max_bytes must accommodate one source batch plus framing")
+        if self._reliable["pull_max_wait_ms"] * 2 > self._reliable["ack_wait_seconds"] * 1000:
+            raise ValueError("pull_max_wait_ms exceeds half of AckWait")
+        if (
+            self._reliable["write_timeout_ms"] <= 0
+            or self._reliable["replay_max_rate_per_second"] <= 0
+        ):
+            raise ValueError("Kafka timeout and replay rate must be positive")
         self._stop = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
         self._client: Client | None = None
-        self._subscription: Any = None
+        self._subscription: BoundedPull | None = None
         self.last_error = ""
         self.received_total = 0
         self.received_batches_total = 0
         self.acknowledged_batches_total = 0
         self.filtered_ack_batches_total = 0
         self.filtered_ack_values_total = 0
-        self._pending_filter_reason = ""
-        self._pending_confirmed_samples: list[dict[str, str]] = []
         self._confirmed_samples: deque[dict[str, str]] = deque(maxlen=4)
         self.rejected_batches_total = 0
         self.input_values_total = 0
         self.delivered_total = 0
         self._backlog: int | None = None
         self._active_io = False
-        self._last_backlog_output = 0.0
+        self._next_replay_at = 0.0
         self.failed_total = 0
         self.write_success_total = 0
         self.reliable_source_fetch_seconds_total = 0.0
@@ -194,6 +210,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         self.dlq_total = 0
         self.dlq_invalid_batches_total = 0
         self._started_at = datetime.now(UTC)
+        self._source_near_limit = False
         self._capacity_alarm = ""
         self._starvation_alarm = ""
         self._last_capacity_check = 0.0
@@ -228,12 +245,14 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
                 raise ValueError("JetStream history subjects do not cover Collector records")
             if (
                 _js_name(stream.config.storage) != "file"
-                or _js_name(stream.config.discard) != "new"
+                or _js_name(stream.config.discard) != "old"
                 or _js_name(stream.config.retention) != "limits"
                 or (stream.config.max_bytes or 0) <= 0
                 or (stream.config.max_age or 0) <= 0
             ):
-                raise ValueError("history Stream must have finite file-based Limits retention")
+                raise ValueError(
+                    "history Stream must have finite file-based Limits retention and DiscardOld"
+                )
             dead = await js.stream_info(self._nats["dead_letter_stream"])
             if (
                 self._nats["dead_letter_subject"] not in (dead.config.subjects or [])
@@ -245,7 +264,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             ):
                 raise ValueError("DLQ Stream is not durable and capacity-bounded")
             subject = (
-                f"{prefix}.{self._selector['wind_farm_id']}." f"{self._selector['collector_id']}.>"
+                f"{prefix}.{self._selector['wind_farm_id']}.{self._selector['collector_id']}.>"
             )
             devices = tuple(self._selector["points_by_device"])
             if len(devices) == 1:
@@ -258,30 +277,48 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
                 current = await js.consumer_info(self._nats["reliable_stream"], durable)
             except NotFoundError:
                 current = None
-            if current is not None and (
-                current.config.filter_subject != subject
-                or current.config.max_ack_pending != 1
-                or current.config.ack_policy != AckPolicy.EXPLICIT
-                or current.config.max_deliver != -1
-                or abs(current.config.ack_wait - self._reliable["ack_wait_seconds"]) > 1e-6
-            ):
+            limit = self._reliable["pull_max_messages"]
+            stream_name = self._nats["reliable_stream"]
+
+            def matches(config: ConsumerConfig) -> bool:
+                return (
+                    config.filter_subject == subject
+                    and not config.deliver_subject
+                    and config.ack_policy == AckPolicy.EXPLICIT
+                    and config.max_deliver == -1
+                    and abs((config.ack_wait or 0) - self._reliable["ack_wait_seconds"]) <= 1e-6
+                )
+
+            if current is None:
+                await js.add_consumer(
+                    stream_name,
+                    config=ConsumerConfig(
+                        durable_name=durable,
+                        filter_subject=subject,
+                        ack_policy=AckPolicy.EXPLICIT,
+                        ack_wait=float(self._reliable["ack_wait_seconds"]),
+                        max_deliver=-1,
+                        max_ack_pending=limit,
+                    ),
+                )
+            elif not matches(current.config):
                 raise ValueError("JetStream Durable configuration requires explicit migration")
-            self._subscription = await js.pull_subscribe(
-                subject,
-                durable=durable,
-                stream=self._nats["reliable_stream"],
-                config=ConsumerConfig(
-                    durable_name=durable,
-                    filter_subject=subject,
-                    ack_policy=AckPolicy.EXPLICIT,
-                    ack_wait=float(self._reliable["ack_wait_seconds"]),
-                    max_deliver=-1,
-                    max_ack_pending=1,
-                ),
-            )
-            actual = await js.consumer_info(self._nats["reliable_stream"], durable)
-            if actual.config.filter_subject != subject or actual.config.max_ack_pending != 1:
+            elif current.config.max_ack_pending != limit:
+                # 仅调整可变额度。保留原 Durable 的过滤范围、未确认责任及消费位置。
+                await js.add_consumer(
+                    stream_name, config=current.config.evolve(max_ack_pending=limit)
+                )
+            actual = await js.consumer_info(stream_name, durable)
+            if not matches(actual.config) or actual.config.max_ack_pending != limit:
                 raise ValueError("JetStream Durable did not bind requested source")
+            self._subscription = BoundedPull(
+                client,
+                stream_name,
+                durable,
+                messages=limit,
+                size=self._reliable["pull_max_bytes"],
+                wait_ms=self._reliable["pull_max_wait_ms"],
+            )
             self._backlog = actual.num_pending + actual.num_ack_pending
             self._last_backlog_progress = time.monotonic()
             self._stop.clear()
@@ -342,13 +379,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
     async def _fetch_messages(self) -> list[ReliableMessagePort]:
         if self._subscription is None:
             raise RuntimeError("JetStream Durable is not bound")
-        try:
-            return [
-                JetStreamMessage(item)
-                for item in await self._subscription.fetch(batch=1, timeout=1.0)
-            ]
-        except (NatsTimeoutError, TimeoutError) as exc:
-            raise TimeoutError from exc
+        return await self._subscription.fetch()
 
     async def _encode_kafka_wide(
         self, batch: SampleBatch, items: tuple[SampleItem, ...]
@@ -405,23 +436,8 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             raise ValueError("Kafka source batch is missing historical physical columns")
         business_values = None
         if self._data_level == "business":
-            shared = build_runtime_domain(
-                farm_id=binding.device.farm_id,
-                revision=batch.device_config_id,
-                devices_source=[binding.device],
-                point_tables_source=[binding.point_table],
-                enabled_ids=frozenset({binding.device.device_id}),
-            )
-            model = shared.device_models[
-                shared.site.devices[DeviceId(batch.device_id)].device_model_id
-            ]
-            table = shared.point_tables[model.point_table_id]
-            history = HistoricalPointTable(
-                point_table_id=batch.point_table_id,
-                device_type=batch.device_type,
-                manifest_sha256=batch.point_table_id[3:],
-                table=table,
-                business_points=dict(shared.business_points),
+            history = bind_projection(
+                binding.device, binding.point_table, batch.device_config_id, batch.point_table_id
             )
             try:
                 business_values = {
@@ -433,13 +449,10 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         # Business identity and unit travel in separate point members.
         names = tuple(sorted(point_types, key=str.encode))
         payload = encode_kafka_wide(
-            batch,
-            items,
+            project_cycle(batch, items, self._data_level, business_values),
             device_config_id=batch.device_config_id,
             physical_points=names,
             point_types=point_types,
-            data_level=self._data_level,
-            business_values=business_values,
         )
         # The Kafka Producer's physical Builder has a stricter ceiling than
         # the Collector's source NATS batch. Detect a permanently impossible
@@ -474,9 +487,9 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         native = message.raw
         metadata = native.metadata
         identity = (
-            f'{self._definition.delivery_id}:{metadata.stream}:'
-            f'{metadata.consumer}:{metadata.sequence.stream}:'
-            f'{sample.sample_id if sample is not None else "invalid-batch"}'
+            f"{self._definition.delivery_id}:{metadata.stream}:"
+            f"{metadata.consumer}:{metadata.sequence.stream}:"
+            f"{sample.sample_id if sample is not None else 'invalid-batch'}"
         ).encode()
         dead_letter_id = hashlib.sha256(identity).hexdigest()
         source: Any = None
@@ -555,8 +568,28 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
                 cap = stream.config.max_bytes
                 if cap is None or cap <= 0:
                     alarms.append(f"{label}_CAPACITY_UNKNOWN: no finite MaxBytes")
+                elif label == "SOURCE":
+                    # Limits 流会正常滚动，单纯接近容量只告警，不长期降级健康消费者。
+                    near = stream.state.bytes >= cap * 0.9
+                    if near and not self._source_near_limit:
+                        _LOG.warning(
+                            "SOURCE_CAPACITY_RISK: %s >=90%% of MaxBytes", cfg["reliable_stream"]
+                        )
+                    self._source_near_limit = near
                 elif stream.state.bytes >= cap * 0.9:
                     alarms.append(f"{label}_CAPACITY_RISK: >=90% of MaxBytes")
-            self._capacity_alarm = "; ".join(alarms)
+            info = await js.consumer_info(
+                cfg["reliable_stream"], self._durable_id(self._definition.delivery_id)
+            )
+            if info.ack_floor and source.state.first_seq > info.ack_floor.stream_seq + 1:
+                # 多设备过滤可能产生正常序号空洞，不能把序号差当作确切丢失条数。
+                alarms.append(
+                    f"SOURCE_RETENTION_RISK: first={source.state.first_seq} "
+                    f"ack_floor={info.ack_floor.stream_seq}"
+                )
+            alarm = "; ".join(alarms)
+            if alarm and alarm != self._capacity_alarm:
+                _LOG.warning("Reliable %s: %s", self._definition.delivery_id, alarm)
+            self._capacity_alarm = alarm
         except Exception as exc:
             self._capacity_alarm = f"SOURCE_CAPACITY_UNKNOWN: {exc}"

@@ -685,3 +685,72 @@ async def test_stop_clears_target_tails_and_workers(tmp_path: Path) -> None:
         assert forwarder.pending == 0
     finally:
         await server.stop(grace=0)
+
+
+async def test_fc15_fc16_forward_each_point_independently(tmp_path: Path) -> None:
+    """回环多点写入经正式转发器交给受控 RPC 对端，拒绝与成功逐点独立。"""
+    from pymodbus.client import AsyncModbusTcpClient
+
+    from industrial_gateway.application.variable_store import Scalar, VariableStore
+    from industrial_gateway.infrastructure.adapters.inbound.modbus.codec import RegisterMapping
+    from industrial_gateway.infrastructure.adapters.inbound.modbus.server import DeviceModbusServer
+    from tests.industrial_gateway.protocol_helpers import free_port
+
+    types = {"c0": "bool", "c1": "bool", "r0": "uint16", "r1": "uint16"}
+    mappings = tuple(
+        RegisterMapping("D01", point, "coil" if kind == "bool" else "holding", int(point[1]), kind)
+        for point, kind in types.items()
+    )
+    port = free_port()
+    forwarder, commander, server = await _pair(tmp_path)
+    commander.set_rejected("D01", "c0")
+    commander.set_rejected("D01", "r1")
+    events: list[tuple[str, Scalar]] = []
+
+    async def capture(point: str, value: Scalar) -> None:
+        event_id = f"batch-{len(events)}"
+        events.append((point, value))
+        assert forwarder.capture(
+            event_id=event_id,
+            gateway_id="g1",
+            device_id="D01",
+            point_id=point,
+            value=value,
+            revision="g1-revision",
+        )
+
+    try:
+        endpoint = DeviceModbusServer(
+            host="127.0.0.1",
+            port=port,
+            unit_id=7,
+            mappings=mappings,
+            store=VariableStore(types),
+            on_write=capture,
+            allowed_writes=frozenset(types),
+        )
+        await endpoint.start()
+        try:
+            client = AsyncModbusTcpClient("127.0.0.1", port=port, timeout=5)
+            try:
+                assert await client.connect()
+                assert not (await client.write_coils(0, [True, False], device_id=7)).isError()
+                assert not (await client.write_registers(0, [12, 34], device_id=7)).isError()
+                assert events == [("c0", True), ("c1", False), ("r0", 12), ("r1", 34)]
+                records = [await _terminal(forwarder, f"batch-{index}") for index in range(4)]
+                assert [(record.point_id, record.value) for record in records] == events
+                assert [record.state for record in records] == [
+                    ForwardState.REJECTED,
+                    ForwardState.ACCEPTED,
+                    ForwardState.ACCEPTED,
+                    ForwardState.REJECTED,
+                ]
+                assert commander.submit_attempts == {("D01", point): 1 for point in types}
+                assert {call.point_id: call.value for call in commander.calls} == dict(events)
+            finally:
+                client.close()
+        finally:
+            await endpoint.stop()
+    finally:
+        await forwarder.stop()
+        await server.stop(grace=0)

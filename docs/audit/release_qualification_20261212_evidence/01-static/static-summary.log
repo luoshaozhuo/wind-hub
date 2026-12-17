@@ -1,0 +1,28 @@
+=== 01-env ===
+[PASS] ruff
+[PASS] mypy
+[PASS] importlinter
+RESULT: PASS
+=== 02-test-structure ===
+Test structure PASS: 303 test files, canonical functional directories
+=== 03-ruff-check ===
+All checks passed!
+=== 04-ruff-format ===
+825 files already formatted
+=== 05-mypy ===
+Success: no issues found in 397 source files
+=== 06-lint-imports ===
+[22menergy manager 业务层不得依赖 wire Proto [0m[32m[22mKEPT[0m[33m[22m[0m[22m[0m
+[22mdeployment 不能依赖 CLI 或其他业务服务实现 [0m[32m[22mKEPT[0m[33m[22m[0m[22m[0m
+[22m[0m
+[22mContracts: 23 kept, 0 broken.[0m
+=== 07-collect-only ===
+tests/storage_service/test_three_exit_quality_filter.py::test_invalid_quality_cannot_be_used_as_good_evidence[3]
+tests/storage_service/test_three_exit_quality_filter.py::test_missing_good_value_cannot_be_counted
+
+3091 tests collected in 3.18s
+=== 08-poetry-build ===
+More details can be found at https://python-poetry.org/docs/libraries/#packaging
+Building wheel
+  - Building wheel
+  - Built wind_hub-0.1.0-py3-none-any.whl

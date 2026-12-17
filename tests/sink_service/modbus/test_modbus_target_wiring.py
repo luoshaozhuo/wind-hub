@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import struct
+from dataclasses import replace
 
 import pytest
 from pymodbus.client import AsyncModbusTcpClient
 
+from core.configuration.semantic_identity import point_table_identity
 from sink_service.infrastructure.adapters.outbound.gateway import GatewayOutput
 from sink_service.infrastructure.adapters.outbound.realtime_adapters import ModbusOutput
 from sink_service.infrastructure.realtime_runtime import CurrentSinkRealtime
@@ -183,3 +185,42 @@ def test_reliable_kafka_delivery_parses_unchanged_and_realtime_kafka_is_refused(
     realtime_on_kafka = modbus_sink_source(port=9092, target_type="kafka")
     with pytest.raises(ValueError, match="transport mode"):
         CurrentSinkRealtime(realtime_on_kafka)
+
+
+async def test_modbus_register_receives_projected_business_value() -> None:
+    port = free_port()
+    source = modbus_sink_source(port=port, points=("p1",))
+    table = source.config.sink.point_tables[0]
+    point = table.points[0]
+    point.business_point_name = "active_power"
+    point.protocol = "modbus"
+    point.raw_dtype = point.dtype = "float64"
+    point.raw_unit = "watt"
+    point.raw_unit_symbol = "W"
+    point.raw_scale_to_base = 1.0
+    point.business_unit = "kilowatt"
+    point.business_unit_symbol = "kW"
+    point.business_scale_to_base = 1000.0
+    point.business_quantity = point.raw_quantity = "active_power"
+    point.scale = 2.0
+    point.offset = 16.0
+    source.config.sink.deliveries[0].data_level = "business"
+    runtime = CurrentSinkRealtime(source)
+    engine = runtime._engines["delivery-0"]
+    original = replace(sample("p1", 42.0), point_table_id=point_table_identity(table))
+    assert engine.offer(original)
+    projected = engine._latest[(original.device_id, "p1")][0]
+    writer = _single_writer(runtime)
+    await writer.open()
+    try:
+        assert (await writer.write_batch((projected,))).delivered == (0,)
+        client = AsyncModbusTcpClient("127.0.0.1", port=port, timeout=5)
+        assert await client.connect()
+        try:
+            reply = await client.read_holding_registers(0, count=2, device_id=UNIT)
+            assert not reply.isError()
+            assert list(reply.registers) == list(struct.unpack(">HH", struct.pack(">f", 0.1)))
+        finally:
+            client.close()
+    finally:
+        await writer.close()

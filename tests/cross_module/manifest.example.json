@@ -41,6 +41,7 @@
       "endpoint": "127.0.0.1:PORT",
       "service_id": "REPLACE_REAL_COLLECTOR_SERVICE_ID",
       "token_env": "WIND_HUB_INT_COLLECTOR_TOKEN",
+      "config_token_env": "WIND_HUB_INT_COLLECTOR_CONFIG_TOKEN",
       "auth_required": true,
       "reload_authorized": "REPLACE_TRUE_ONLY_AFTER_OPERATOR_APPROVAL"
     },
@@ -56,6 +57,7 @@
       "endpoint": "127.0.0.1:PORT",
       "service_id": "REPLACE_REAL_SINK_SERVICE_ID",
       "token_env": "WIND_HUB_INT_SINK_TOKEN",
+      "config_token_env": "WIND_HUB_INT_SINK_CONFIG_TOKEN",
       "auth_required": true,
       "reload_authorized": "REPLACE_TRUE_ONLY_AFTER_OPERATOR_APPROVAL"
     },
@@ -117,6 +119,7 @@
       "endpoint": "127.0.0.1:PORT",
       "service_id": "REPLACE_REAL_EM_SERVICE_ID",
       "token_env": "WIND_HUB_INT_EM_ADMIN_TOKEN",
+      "config_token_env": "WIND_HUB_INT_EM_CONFIG_TOKEN",
       "auth_required": true,
       "reload_authorized": "REPLACE_TRUE_ONLY_AFTER_OPERATOR_APPROVAL"
     }

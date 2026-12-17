@@ -1,0 +1,368 @@
+"""有界拉取、按设备聚合和逐源消息确认。"""
+
+import asyncio
+import json
+import time
+from contextlib import AsyncExitStack
+from datetime import timedelta
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+from uuid import uuid4
+
+import nats
+import pytest
+from nats.js.api import ConsumerConfig, DiscardPolicy, StorageType
+
+from sink_service.application.realtime import BatchOutcome
+from sink_service.infrastructure.adapters.inbound.reliable_message import BoundedPull
+from tests.sink_service.kafka.kafka_producer_fake import build_producer_env
+from tests.sink_service.kafka.test_iec104_reliable_projection import _batch, _runtime, _table
+from tests.sink_service.test_p1_idempotence_and_redis_db import _worker
+
+pytestmark = [pytest.mark.module, pytest.mark.functional]
+
+
+@pytest.fixture
+def engine(tmp_path, monkeypatch):
+    monkeypatch.setenv("WIND_HUB_SINK_SEMANTICS_DIR", str(tmp_path))
+    runtime = _worker()._reliable["delivery-rel"]
+    binding = _runtime(_table())
+    runtime._archive = binding._archive
+    runtime._data_level = "protocol"
+    runtime._selector.update(
+        wind_farm_id="simulation",
+        collector_id="collector-reliable",
+        points_by_device={"WTG_I104_SIM": {"power", "running", "frequency"}},
+    )
+    return runtime
+
+
+def _source(index, *, redelivery=False):
+    batch = _batch().model_copy(update={"batch_id": f"window-{index}"})
+    return SimpleNamespace(
+        data=batch.encode(),
+        subject=batch.subject(),
+        metadata=SimpleNamespace(
+            num_pending=0, num_delivered=2 if redelivery else 1, timestamp=batch.sample_time
+        ),
+        ack=AsyncMock(),
+        retry=AsyncMock(),
+        extend=AsyncMock(),
+    )
+
+
+async def test_one_device_one_submit_partial_confirmations(engine):
+    messages = [_source(i, redelivery=True) for i in range(3)]
+    engine._adapter.write_encoded_batch = AsyncMock(
+        return_value=BatchOutcome((0, 2), (0, 2), "missing 1")
+    )
+    engine._reliable["replay_max_rate_per_second"] = 3
+    started = time.monotonic()
+    assert not await engine._process_window(messages, 0.25)
+    assert engine._next_replay_at >= started + 1
+    writer = engine._adapter.write_encoded_batch
+    writer.assert_awaited_once()
+    records = writer.await_args.args[0]
+    assert len(records) == 3
+    assert all(f"window-{i}".encode() in record for i, record in enumerate(records))
+    assert [item.ack.await_count for item in messages] == [1, 0, 1]
+    messages[1].retry.assert_awaited_once_with(delay=0.25)
+    assert engine.acknowledged_batches_total == 2 and engine.retry_total == 1
+    assert engine.delivered_total == 2 and len(engine._confirmed_samples) == 2
+
+
+async def test_timeout_renews_whole_window_without_releasing_owner(engine):
+    gate = asyncio.Event()
+
+    async def held(*args, **kwargs):
+        await gate.wait()
+        return BatchOutcome((0, 1), (0, 1))
+
+    engine._adapter.write_encoded_batch = held
+    engine._reliable.update(write_timeout_ms=5, ack_wait_seconds=0.09)
+    messages = [_source(i) for i in range(2)]
+    task = asyncio.create_task(engine._process_window(messages, 0.25))
+    try:
+        async with asyncio.timeout(1):
+            while not all(item.extend.await_count for item in messages):
+                if task.done():
+                    await task
+                    pytest.fail("inflight owner was released")
+                await asyncio.sleep(0.005)
+        assert engine.io_inflight and "UNKNOWN" in engine.last_error
+        assert all(not m.ack.called and not m.retry.called for m in messages)
+    finally:
+        gate.set()
+        await task
+    assert engine.acknowledged_batches_total == 2 and not engine.io_inflight
+
+
+async def test_ack_loss_does_not_confirm_neighbour_or_repeat_kafka(engine):
+    items = [_source(i) for i in range(2)]
+    engine._adapter.write_encoded_batch = AsyncMock(return_value=BatchOutcome((0, 1), (0, 1)))
+    items[0].ack.side_effect = TimeoutError("lost")
+    assert not await engine._process_window(items, 0.1)
+    assert engine.acknowledged_batches_total == 1 and engine.retry_total == 1
+    assert len(engine._confirmed_samples) == 1
+    engine._adapter.write_encoded_batch.assert_awaited_once()
+    items[0].retry.assert_not_awaited()
+
+
+@pytest.mark.real_service
+async def test_pull_count_bytes_deadline_and_discard_old(nats_service):
+    """真实 JetStream 按容量淘汰最老消息，字节截断后的下一条仍须可读。"""
+    name = f"RQ_{uuid4().hex}"
+    async with AsyncExitStack() as stack:
+        client = await nats.connect(nats_service, max_reconnect_attempts=0)
+        stack.push_async_callback(client.close)
+        js = client.jetstream()
+        await js.add_stream(
+            name=name,
+            subjects=[name],
+            storage=StorageType.FILE,
+            discard=DiscardPolicy.OLD,
+            max_msgs=5,
+            max_bytes=100000,
+            max_age=300,
+        )
+        stack.push_async_callback(js.delete_stream, name)
+        await js.add_consumer(
+            name, config=ConsumerConfig(durable_name="window", max_ack_pending=10)
+        )
+        for i in range(6):
+            await js.publish(name, bytes([i]) * 900)
+
+        async def fetch(count, size, wait):
+            pull = BoundedPull(client, name, "window", messages=count, size=size, wait_ms=wait)
+            messages = await pull.fetch()
+            for m in messages:
+                await m.ack(timeout=2)
+            return [m.data[0] for m in messages]
+
+        async with asyncio.timeout(0.75):
+            assert await fetch(2, 10000, 1000) == [1, 2]
+            assert await fetch(10, 1400, 1000) == [3]
+        async with asyncio.timeout(0.5):
+            assert await fetch(10, 10000, 100) == [4, 5]
+            assert await fetch(10, 10000, 100) == []
+        info = await js.consumer_info(name, "window")
+        assert info.num_pending == info.num_ack_pending == 0
+
+
+@pytest.mark.real_service
+async def test_existing_durable_preserves_cursor_and_rejects_wrong_discard(engine, nats_service):
+    """先按旧额度确认第一条，原位升级后只允许把第二条坏消息移入死信。"""
+    name = f"RQ_{uuid4().hex}"
+    dlq = f"DLQ_{name}"
+    durable = engine._durable_id(engine._definition.delivery_id)
+    subject = f"{name}.simulation.collector-reliable.WTG_I104_SIM"
+    async with AsyncExitStack() as stack:
+        client = await nats.connect(nats_service, max_reconnect_attempts=0)
+        stack.push_async_callback(client.close)
+        js = client.jetstream()
+        history = await js.add_stream(
+            name=name,
+            subjects=[f"{name}.>"],
+            storage=StorageType.FILE,
+            discard=DiscardPolicy.NEW,
+            max_bytes=1000000,
+            max_age=300,
+        )
+        stack.push_async_callback(js.delete_stream, name)
+        await js.add_stream(
+            name=dlq,
+            subjects=[dlq],
+            storage=StorageType.FILE,
+            discard=DiscardPolicy.NEW,
+            max_bytes=1000000,
+            max_age=300,
+        )
+        stack.push_async_callback(js.delete_stream, dlq)
+        await js.add_consumer(
+            name,
+            config=ConsumerConfig(
+                durable_name=durable,
+                filter_subject=subject,
+                max_ack_pending=1,
+                ack_wait=30,
+                max_deliver=-1,
+            ),
+        )
+        for payload in (b"first", b"second"):
+            await js.publish(subject, payload)
+        first = await BoundedPull(client, name, durable, messages=1, size=4096, wait_ms=500).fetch()
+        await first[0].ack(timeout=2)
+        before = await js.consumer_info(name, durable)
+        assert before.ack_floor.stream_seq == 1
+        engine._nats.update(
+            servers=[nats_service],
+            reliable_stream=name,
+            reliable_subject=name,
+            dead_letter_stream=dlq,
+            dead_letter_subject=dlq,
+            dlq_max_bytes=1000000,
+            dlq_max_age_seconds=300,
+        )
+        engine._adapter = AsyncMock()
+        with pytest.raises(ValueError, match="DiscardOld"):
+            await engine.start()
+        await js.update_stream(config=history.config.evolve(discard=DiscardPolicy.OLD))
+        await engine.start()
+        stack.push_async_callback(engine.stop)
+        async with asyncio.timeout(3):
+            while not engine.acknowledged_batches_total:
+                await asyncio.sleep(0.01)
+        info = await js.consumer_info(name, durable)
+        assert info.created == before.created
+        assert info.config.max_ack_pending == 1024
+        assert info.ack_floor.stream_seq == 2
+        assert engine.received_batches_total == engine.dlq_invalid_batches_total == 1
+        assert (await js.stream_info(dlq)).state.messages == 1
+        engine._adapter.write_encoded_batch.assert_not_awaited()
+
+
+async def test_group_size_rejection_isolates_only_confirmed_oversize_record(engine):
+    items = [_source(i) for i in range(2)]
+    too_large = BatchOutcome((), (), "PERMANENT_KAFKA_RECORD_TOO_LARGE")
+    engine._adapter.write_encoded_batch = AsyncMock(
+        side_effect=[too_large, too_large, BatchOutcome((0,), (0,))]
+    )
+    engine._dead_letter = AsyncMock()
+    assert await engine._process_window(items, 0.1)
+    assert engine._dead_letter.await_args.args[0] is items[0]
+    assert engine.rejected_batches_total == engine.delivered_total == 1
+    assert len(engine._confirmed_samples) == 1
+    assert [m.ack.await_count for m in items] == [1, 1]
+
+
+async def test_failed_window_backs_off_before_next_pull(engine):
+    messages = [_source(0), _source(1)]
+    engine._last_capacity_check = time.monotonic()
+    engine._adapter.write_encoded_batch = AsyncMock(
+        return_value=BatchOutcome((), (), "not available")
+    )
+
+    async def pause(seconds):
+        assert seconds == engine._reliable["retry_base_ms"] / 1000
+        assert engine._fetch_messages.await_count == 1
+        assert all(m.retry.await_count == 1 and not m.ack.called for m in messages)
+        engine._stop.set()
+
+    engine._fetch_messages = AsyncMock(return_value=messages)
+    engine._retry_pause = pause
+    await asyncio.wait_for(engine._run(), 1)
+    assert engine.retry_total == 2 and engine.acknowledged_batches_total == 0
+
+
+@pytest.mark.real_service
+async def test_full_window_jetstream_to_producer_confirmation(engine, nats_service, monkeypatch):
+    """真实源与 ACK，Kafka 用可控制确认时机的 Producer 验证跨 Builder 归属。"""
+
+    env = build_producer_env(monkeypatch)
+    env["capacity"]["value"] = 128
+    gate = asyncio.Event()
+    env["gates"]["confirm_gate"] = gate
+    name = f"RQ_{uuid4().hex}"
+    engine._selector["collector_id"] = name
+    source = _batch().model_copy(update={"collector_id": name})
+    async with AsyncExitStack() as stack:
+        client = await nats.connect(nats_service, max_reconnect_attempts=0)
+        stack.push_async_callback(client.close)
+        js = client.jetstream()
+        await js.add_stream(
+            name=name,
+            subjects=[source.subject()],
+            storage=StorageType.FILE,
+            discard=DiscardPolicy.OLD,
+            max_bytes=16777216,
+            max_age=300,
+        )
+        stack.push_async_callback(js.delete_stream, name)
+        await js.add_consumer(
+            name, config=ConsumerConfig(durable_name="window", max_ack_pending=1024)
+        )
+        for i in range(1024):
+            stamp = source.sample_time - timedelta(milliseconds=1024 - i)
+            points = tuple(
+                point.model_copy(
+                    update={"sample_id": f"{point.point_id}-{i}", "sample_time": stamp}
+                )
+                for point in source.samples
+            )
+            batch = source.model_copy(
+                update={"batch_id": f"source-{i}", "sample_time": stamp, "samples": points}
+            )
+            await client.publish(batch.subject(), batch.encode())
+        await client.flush()
+        pull = BoundedPull(client, name, "window", messages=1024, size=16777216, wait_ms=1000)
+        messages = await pull.fetch()
+        assert len(messages) == 1024
+        await engine._adapter.open()
+        stack.push_async_callback(engine._adapter.close)
+        task = asyncio.create_task(engine._process_window(messages, 0.2))
+        try:
+            async with asyncio.timeout(5):
+                while env["producer"].send_attempts < 8:
+                    if task.done():
+                        await task
+                        pytest.fail("Kafka window ended before confirmations")
+                    await asyncio.sleep(0.005)
+            ids = [
+                json.loads(record)["batch_id"]
+                for builder, _, _ in env["producer"].submissions
+                for _, record in builder.records
+            ]
+            assert ids == [f"source-{i}" for i in range(1024)]
+            before = await js.consumer_info(name, "window")
+            assert before.num_ack_pending == 1024 and before.ack_floor.stream_seq == 0
+        finally:
+            gate.set()
+            await asyncio.wait_for(task, 10)
+        assert task.result() and engine.acknowledged_batches_total == 1024
+        assert engine.reliable_write_operations_total == 1 and engine.write_success_total == 8
+        after = await js.consumer_info(name, "window")
+        assert (
+            after.num_pending == after.num_ack_pending == 0 and after.ack_floor.stream_seq == 1024
+        )
+
+
+async def test_expired_pull_cannot_ack_late_response_or_reuse_inbox():
+    """首窗超时后，迟到消息仍归 Broker，后续独立拉取按实际投递逐条确认。"""
+    from unittest.mock import Mock
+
+    late = SimpleNamespace(
+        data=b"old",
+        subject="x",
+        headers={},
+        reply="old",
+        ack_sync=AsyncMock(),
+        metadata=SimpleNamespace(num_pending=0, num_delivered=2, timestamp=None),
+    )
+    fresh = SimpleNamespace(
+        data=b"new",
+        subject="x",
+        headers={},
+        reply="new",
+        ack_sync=AsyncMock(),
+        metadata=SimpleNamespace(num_pending=0, num_delivered=1, timestamp=None),
+    )
+    first = AsyncMock()
+    first.next_msg.side_effect = TimeoutError()
+    second = AsyncMock()
+    second.next_msg.side_effect = [fresh, late]
+    client = SimpleNamespace(
+        is_connected=True,
+        new_inbox=Mock(side_effect=["i1", "i2"]),
+        subscribe=AsyncMock(side_effect=[first, second]),
+        publish=AsyncMock(),
+    )
+    pull = BoundedPull(client, "history", "consumer", messages=2, size=4096, wait_ms=100)
+    assert await pull.fetch() == []
+    first.unsubscribe.assert_awaited_once()
+    messages = await pull.fetch()
+    assert [m.data for m in messages] == [b"new", b"old"]
+    assert [c.kwargs["reply"] for c in client.publish.await_args_list] == ["i1", "i2"]
+    await messages[0].ack(1)
+    late.ack_sync.assert_not_awaited()
+    await messages[1].ack(1)
+    late.ack_sync.assert_awaited_once()

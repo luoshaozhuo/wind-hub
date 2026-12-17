@@ -1,0 +1,11 @@
+FAILED tests/scripts/ci/test_d12_manifest_attestation.py::test_d12_attestation_binds_all_real_roles_and_live_hash
+FAILED tests/scripts/ci/test_d12_manifest_attestation.py::test_attestation_rejects_missing_isolation_or_real_inputs[<lambda>-schema]
+FAILED tests/scripts/ci/test_d12_manifest_attestation.py::test_attestation_rejects_wrong_candidate_revision
+FAILED tests/scripts/ci/test_d12_manifest_attestation.py::test_attestation_rejects_mixed_first_party_images
+FAILED tests/scripts/ci/test_d12_manifest_attestation.py::test_attestation_signer_writes_private_file_without_secrets
+FAILED tests/scripts/ci/test_int_manifest_attestation.py::test_signer_uses_real_inspected_container_image_and_configuration_hash
+FAILED tests/scripts/ci/test_int_manifest_attestation.py::test_signer_rejects_nonisolated_or_unprovisioned_inputs[<lambda>2]
+FAILED tests/scripts/ci/test_int_manifest_attestation.py::test_signer_rejects_nonisolated_or_unprovisioned_inputs[<lambda>3]
+FAILED tests/scripts/ci/test_int_manifest_attestation.py::test_signer_refuses_stopped_real_container
+FAILED tests/scripts/ci/test_int_manifest_attestation.py::test_signer_refuses_image_built_from_other_commit
+10 failed, 433 passed in 30.41s

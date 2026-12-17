@@ -7,9 +7,8 @@ import math
 import struct
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import TypeAlias
 
-Scalar: TypeAlias = bool | int | float | str | bytes
+Scalar = bool | int | float | str | bytes
 
 _INTEGER_RANGES = {
     "int8": (-(1 << 7), (1 << 7) - 1),

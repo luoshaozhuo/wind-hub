@@ -177,6 +177,22 @@ class GatewaySimulationSession:
             spec.point_id, WriteOutcome.UNKNOWN, response.error_code or response.state
         )
 
+    async def write_settled(self, command_id: str) -> bool:
+        """只查询原命令。接收、未找到、超时均不能排除模型稍后执行。"""
+        if self._client is None:
+            return False
+        response = await self._client.GetSimulationExecutionResult(
+            gateway.SimulationExecutionQuery(
+                gateway_id=self._target.gateway_id, request_id=command_id
+            ),
+            timeout=3.0,
+            metadata=self._metadata,
+        )
+        return response.request_id == command_id and (
+            (response.accepted and response.state == "APPLIED" and bool(response.execution_id))
+            or (not response.accepted and response.state == "REJECTED")
+        )
+
     async def close(self) -> None:
         channel, self._channel = self._channel, None
         self._client = None

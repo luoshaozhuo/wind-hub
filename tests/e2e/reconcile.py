@@ -6,9 +6,15 @@ Suitable for reliable Kafka->TDengine and recovery coverage accounting.
 
 from __future__ import annotations
 
+import argparse
+import json
 import math
+import struct
+from collections import Counter
 from collections.abc import Sequence
 from datetime import datetime
+from pathlib import Path
+from statistics import median
 from typing import Any
 
 
@@ -68,6 +74,22 @@ def reconcile_persisted(
         unused.remove(selected)
         matched += 1
 
+    def nearest(item: dict[str, Any]) -> dict[str, Any] | None:
+        same = (
+            row
+            for row in indexed
+            if row["device_id"] == item["device_id"] and row["point_id"] == item["point_id"]
+        )
+        row = min(same, key=lambda r: abs(r["time"] - item["time"]), default=None)
+        if row is None:
+            return None
+        return {
+            "time": row["time"].isoformat(),
+            "delta_ms": (row["time"] - item["time"]).total_seconds() * 1000,
+            "quality": row["quality"],
+            "value": row["value"],
+        }
+
     assert matched + len(unmatched) == len(truth)
     return {
         "truth_count": len(truth),
@@ -82,9 +104,156 @@ def reconcile_persisted(
                 "device_id": item["device_id"],
                 "point_id": item["point_id"],
                 "source_time": item["time"].isoformat(),
+                "nearest_observation": nearest(item),
                 "value": item["value"],
                 "quality": item["quality"],
             }
             for item in unmatched[:20]
         ],
     }
+
+
+def _float32_timing(
+    truth: list[dict[str, Any]], accepted: list[dict[str, Any]], limit: float
+) -> dict[str, Any]:
+    """单设备单点 Modbus 诊断。只配对双方均唯一的寄存器值，不能替代时标验收。"""
+
+    def index(rows: list[dict[str, Any]]) -> dict[bytes, list[datetime]]:
+        stamps: dict[bytes, list[datetime]] = {}
+        for row in rows:
+            if row["quality"] == "GOOD":
+                stamps.setdefault(struct.pack(">f", row["value"]), []).append(row["time"])
+        return stamps
+
+    source = index(truth)
+    received = index(accepted)
+    differences = sorted(
+        (received[key][0] - times[0]).total_seconds()
+        for key, times in source.items()
+        if len(times) == 1 and len(received.get(key, [])) == 1
+    )
+    return {
+        "unique_pairs": len(differences),
+        "outside_tolerance": sum(abs(d) > limit for d in differences),
+        "min_delta_ms": differences[0] * 1000 if differences else None,
+        "max_delta_ms": differences[-1] * 1000 if differences else None,
+        "median_delta_ms": median(differences) * 1000 if differences else None,
+        "unpaired_dg": len(truth) - len(differences),
+        "unpaired_accepted": len(accepted) - len(differences),
+    }
+
+
+def reconcile_fault_evidence(
+    directory: Path, *, max_time_error_seconds: float, relative_value_error: float
+) -> dict[str, Any]:
+    """离线复核独立观察器的单设备单点窗口，不以 DG 步数代替可靠批次数。"""
+
+    def read(name: str) -> Any:
+        return json.loads((directory / name).read_text(encoding="utf-8"))
+
+    ids = read("ids.json")
+    rows = read("rows.json")
+    target = read("target.json")
+    summary = read("summary.json")
+    assert len(target) == summary["accepted"] and len(rows["dg"]) == summary["dg"]
+    assert ids["source"] == summary["source"] and ids["source"] > 0
+    batches_ok = (
+        ids["source"] == ids["kafka"]
+        and not ids["duplicates"]
+        and not ids["identity_conflict"]
+        and not ids["missing"]
+    )
+    for group in ("dg", "td", "rpc"):
+        for row in rows[group]:
+            row["time"] = datetime.fromisoformat(row["time"])
+    identities = {(r["device_id"], r["point_id"]) for r in rows["dg"]}
+    assert len(identities) == 1
+    ((device, point),) = identities
+    accepted = []
+    sample_ids: set[str] = set()
+    for stamp, source, record in target.values():
+        (item,) = source
+        assert datetime.fromisoformat(item["sample_time"]) == datetime.fromisoformat(stamp)
+        assert (
+            item["point_id"] == point and item["sample_id"] and item["sample_id"] not in sample_ids
+        )
+        sample_ids.add(item["sample_id"])
+        if not record:
+            batches_ok = False
+        else:
+            (stored,) = record[3]
+            if any(
+                item[field] != stored[field]
+                for field in ("sample_id", "point_id", "quality", "value")
+            ) or datetime.fromisoformat(record[2]) != datetime.fromisoformat(stamp):
+                batches_ok = False
+        if item["quality"] == "good":
+            accepted.append(
+                {
+                    "device_id": device,
+                    "point_id": point,
+                    "quality": "GOOD",
+                    "value": item["value"],
+                    "time": datetime.fromisoformat(stamp),
+                }
+            )
+    assert len(accepted) == summary["good"]
+    physical = reconcile_persisted(
+        rows["dg"],
+        accepted,
+        max_time_error_seconds=max_time_error_seconds,
+        relative_value_error=relative_value_error,
+    )
+    physical["float32_timing"] = _float32_timing(rows["dg"], accepted, max_time_error_seconds)
+    outputs = {}
+    for group in ("td", "rpc"):
+        if not accepted:
+            outputs[group] = {
+                "status": "FAIL" if rows[group] else "NO_VALID_SAMPLE",
+                "observed": len(rows[group]),
+            }
+            continue
+
+        # SQL 文本为 float32 的十进制表示，回转到同一位宽后逐样本精确核对。
+        def key(r: dict[str, Any]) -> tuple[Any, ...]:
+            return (
+                r["device_id"],
+                r["point_id"],
+                r["time"],
+                r["quality"],
+                struct.pack(">f", r["value"]),
+            )
+
+        expected = Counter(map(key, accepted))
+        actual = Counter(map(key, rows[group]))
+        outputs[group] = {
+            "status": "PASS" if expected == actual else "FAIL",
+            "matched": sum((expected & actual).values()),
+            "extra": sum((actual - expected).values()),
+        }
+    return {
+        "case": summary["case"],
+        "dg_to_collector": physical,
+        "accepted_good": len(accepted),
+        "source_batches": ids["source"],
+        "js_to_kafka": "PASS" if batches_ok else "FAIL",
+        "persistent_target": outputs,
+    }
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="复核 D12 独立观察器的分段证据")
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("--seconds", type=float, required=True)
+    parser.add_argument("--relative", type=float, required=True)
+    args = parser.parse_args()
+    print(
+        json.dumps(
+            reconcile_fault_evidence(
+                args.directory,
+                max_time_error_seconds=args.seconds,
+                relative_value_error=args.relative,
+            ),
+            indent=2,
+        )
+    )

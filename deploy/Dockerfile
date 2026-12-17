@@ -2,7 +2,9 @@
 # No service configuration, credentials or mutable runtime state is baked in.
 FROM docker:cli AS docker-client
 
-FROM python:3.11-slim AS locked-requirements
+FROM python:3.12.16-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS python-base
+
+FROM python-base AS locked-requirements
 
 ENV PIP_NO_CACHE_DIR=0 \
     PIP_DEFAULT_TIMEOUT=300 \
@@ -15,7 +17,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 RUN poetry export --only main --extras all --format requirements.txt \
     --output /tmp/requirements.txt
 
-FROM python:3.11-slim AS contract-bindings
+FROM python-base AS contract-bindings
 
 WORKDIR /opt/wind-hub
 COPY scripts/generate_rpc.py ./scripts/generate_rpc.py
@@ -24,7 +26,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     python -m pip install grpcio-tools==1.81.1 mypy-protobuf==5.1.0 \
     && python scripts/generate_rpc.py
 
-FROM python:3.11-slim
+FROM python-base
 
 # INT provenance is verified against the live OCI image, never inferred from a tag.
 ARG WIND_HUB_SOURCE_SHA=""

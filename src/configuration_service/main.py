@@ -127,7 +127,11 @@ def _load_bootstrap(
     path: Path,
 ) -> tuple[dict[str, Any], config_pb.ConfigurationBootstrapConfig, tuple[object, ...]]:
     """Validate a fresh YAML bootstrap and return only public typed fields."""
-    root = yaml.safe_load(path.read_text(encoding="utf-8"))
+    try:
+        root = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        # 解析异常可能携带配置文件片段，Reload 只返回分类错误。
+        raise ValueError("invalid Configuration bootstrap YAML") from exc
     settings = _required_mapping(
         root,
         "bootstrap",

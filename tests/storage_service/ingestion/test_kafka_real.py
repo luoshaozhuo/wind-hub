@@ -145,11 +145,18 @@ async def test_commit_timeout_replay_restart_and_rebalance_recovery(tmp_path: Pa
 
         # A real broker restart forces coordinator discovery and a new group
         # generation. Replay remains bounded and the next record is committed.
+        injected = time.monotonic()
         await asyncio.to_thread(stack.stop_container, "kafka")
+        down = time.monotonic()
         await asyncio.to_thread(stack.start_container, "kafka")
         await _wait_offset(admin, group, tp, 1, timeout=90)
         await producer.send_and_wait(topic, b'{"record":1}', key=b"farm:collector:device")
         await _wait_offset(admin, group, tp, 2, timeout=90)
+        recovered = time.monotonic()
+        print(
+            "KAFKA_RESTART_MEASURED",
+            {"stop_s": down - injected, "stop_to_new_commit_s": recovered - injected},
+        )
         assert ingestion.calls[-1] == 1
         assert not runner.done()
 

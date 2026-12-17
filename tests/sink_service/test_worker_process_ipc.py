@@ -65,6 +65,9 @@ def _sink_config(service_id: str = "sink-main") -> config_pb.ServiceRuntimeConfi
         "max_reconnect_interval_ms": 5_000,
         "max_inflight_global": 8,
         "max_inflight_per_sink": 4,
+        "pull_max_messages": 1024,
+        "pull_max_bytes": 16777216,
+        "pull_max_wait_ms": 100,
         "ack_wait_seconds": 30,
         "retry_base_ms": 200,
         "retry_max_ms": 30_000,
@@ -107,7 +110,7 @@ def _sink_config(service_id: str = "sink-main") -> config_pb.ServiceRuntimeConfi
     realtime.sink_service_id = service_id
     realtime.sink_id = "redis-main"
     realtime.device_group = "group-a"
-    realtime.data_level = "raw"
+    realtime.data_level = "protocol"
     realtime.delivery_mode = "realtime"
     realtime.enabled = True
     for column, value in (("policy", "periodic"), ("period_ms", 1000)):

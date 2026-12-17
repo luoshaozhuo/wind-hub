@@ -21,7 +21,7 @@ from tests.e2e.test_recovery import _docker, _recover
 from tests.e2e.test_three_exit import (
     _dcems,
     _matching,
-    _redis,
+    _RedisWindow,
     _storage,
     _tdengine,
     _truth,
@@ -46,12 +46,105 @@ def _storage_stats(config: dict[str, Any]) -> storage.GetStorageStatsResponse:
         )
 
 
+def _progress(stats: storage.GetStorageStatsResponse) -> dict[str, Any]:
+    """区分持续输入、消费滞后、重放及阻塞。"""
+    return {
+        "time": datetime.now(UTC).isoformat(),
+        "buffer_rows": stats.buffer_rows,
+        "persisted": stats.persisted_points_total,
+        "replay": stats.replay_in_progress,
+        "unknown": stats.write_unknown_total,
+        "schema_conflicts": stats.schema_conflicts_total,
+        "partitions": [
+            {
+                "topic": p.topic,
+                "epoch": p.assignment_epoch,
+                "partition": p.partition,
+                "committed": p.committed_next_offset,
+                "confirmed": p.last_confirmed_offset,
+                "lag": p.lag,
+                "block": p.block_reason,
+                "blocked_offset": p.blocked_offset if p.HasField("blocked_offset") else None,
+            }
+            for p in stats.partitions
+        ],
+    }
+
+
+def _watermarks(stats: storage.GetStorageStatsResponse) -> dict[tuple[str, int], int]:
+    """提取各分区下一偏移量，拒绝空分配、重复分区及无效游标。"""
+    marks: dict[tuple[str, int], int] = {}
+    for p in stats.partitions:
+        key = (p.topic, p.partition)
+        if not p.topic or p.partition < 0 or p.committed_next_offset < 0 or key in marks:
+            return {}
+        marks[key] = p.committed_next_offset + p.lag
+    return marks
+
+
+def _prefix_drained(
+    stats: storage.GetStorageStatsResponse, marks: dict[tuple[str, int], int]
+) -> bool:
+    if not marks or _watermarks(stats).keys() != marks.keys() or stats.replay_in_progress:
+        return False
+    for p in stats.partitions:
+        target = marks[p.topic, p.partition]
+        if (
+            p.block_reason
+            or p.HasField("blocked_offset")
+            or p.committed_next_offset < target
+            or p.last_confirmed_offset < target - 1
+        ):
+            return False
+    return True
+
+
+class _DrainWindow:
+    """物理覆盖仍在等待时保留首次达标及其原始快照。"""
+
+    def __init__(
+        self,
+        baseline: dict[tuple[str, int], int],
+        frozen: storage.GetStorageStatsResponse,
+        started: float,
+    ) -> None:
+        self.started = started
+        self.deadline = started + 120
+        self.marks = _watermarks(frozen)
+        self.stable = (
+            bool(baseline)
+            and baseline.keys() == self.marks.keys()
+            and all(self.marks[k] >= v for k, v in baseline.items())
+        )
+        self.first: dict[str, Any] | None = None
+        self.observe(frozen)
+
+    def observe(self, stats: storage.GetStorageStatsResponse) -> None:
+        now = time.monotonic()
+        if (
+            self.first is None
+            and now <= self.deadline
+            and self.stable
+            and _prefix_drained(stats, self.marks)
+        ):
+            self.first = {"elapsed_s": now - self.started, "progress": _progress(stats)}
+
+
+def _drained(stats: storage.GetStorageStatsResponse) -> bool:
+    return (
+        bool(stats.partitions)
+        and not stats.replay_in_progress
+        and not stats.buffer_rows
+        and not any(p.lag or p.block_reason for p in stats.partitions)
+    )
+
+
 def _outlets(
-    config: dict[str, Any], start: datetime, end: datetime
+    config: dict[str, Any], start: datetime, end: datetime, window: _RedisWindow
 ) -> dict[str, list[dict[str, Any]]]:
     return {
         "dcems": _dcems(config["dcems"]),
-        "redis": _redis(config["redis"]),
+        "redis": window.observe(config["redis"]),
         "tdengine": _tdengine(config["tdengine"]),
         "storage_rpc": _storage(config["storage"], start, end),
     }
@@ -67,7 +160,7 @@ def _one_source_at_every_exit(
     return next(
         (
             source
-            for source in truth
+            for source in reversed(truth)
             if all(
                 _matching([source], observed, seconds=seconds, relative=relative)
                 for observed in outlets.values()
@@ -75,6 +168,59 @@ def _one_source_at_every_exit(
         ),
         None,
     )
+
+
+def _wait_common(
+    config: dict[str, Any],
+    generation_id: str,
+    since: datetime,
+    timeout: float,
+    diagnostic: Path,
+) -> tuple[dict[str, Any], dict[str, list[dict[str, Any]]]]:
+    """同一阶段内等待四条读回路径，保留各出口的新鲜样本数和匹配情况。"""
+    window = _RedisWindow(since)
+    deadline = time.monotonic() + timeout
+    tolerance = config["tolerance"]
+    truth: list[dict[str, Any]] = []
+    observed: dict[str, list[dict[str, Any]]] = {}
+    while time.monotonic() < deadline:
+        truth = [r for r in _truth(config["generator"], generation_id, since) if r["time"] >= since]
+        if not truth:
+            time.sleep(0.2)
+            continue
+        observed = {
+            key: [r for r in rows if r["time"] >= since]
+            for key, rows in _outlets(config, since, since + timedelta(minutes=5), window).items()
+        }
+        assert observed.keys() == {"dcems", "redis", "tdengine", "storage_rpc"}
+        matched = _one_source_at_every_exit(truth, observed, tolerance)
+        if matched:
+            return matched, observed
+        time.sleep(0.5)
+    details = {
+        "generation_id": generation_id,
+        "since": since.isoformat(),
+        "source_count": len(truth),
+        "outlets": {
+            name: {
+                "fresh": len(rows),
+                "any_match": _matching(
+                    truth,
+                    rows,
+                    seconds=float(tolerance["seconds"]),
+                    relative=float(tolerance["value_relative"]),
+                ),
+            }
+            for name, rows in observed.items()
+        },
+    }
+    if "storage" in config:
+        try:
+            details["storage"] = _progress(_storage_stats(config["storage"]))
+        except grpc.RpcError as exc:
+            details["storage_rpc_error"] = exc.code().name
+    diagnostic.write_text(json.dumps(details, indent=2), encoding="utf-8")
+    pytest.fail(f"No common fresh source sample: {details}")
 
 
 @pytest.mark.parametrize("fault", ["nats", "kafka", "redis", "tdengine"])
@@ -102,19 +248,16 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
         )
         assert started.accepted and started.generation_id, started
         try:
-            baseline_deadline = time.monotonic() + 90
-            while time.monotonic() < baseline_deadline:
-                baseline = _truth(source, started.generation_id, beginning)
-                if baseline and _one_source_at_every_exit(
-                    baseline,
-                    _outlets(config, beginning, beginning + timedelta(minutes=5)),
-                    config["tolerance"],
-                ):
-                    break
-                time.sleep(2)
-            else:
-                pytest.fail(f"baseline three-outlet chain not ready before {fault} injection")
+            _wait_common(
+                config,
+                started.generation_id,
+                beginning,
+                90,
+                evidence_dir / f"{fault}-baseline.json",
+            )
 
+            baseline = _storage_stats(storage_cfg)
+            baseline_progress = _progress(baseline)
             container = config[fault]["container"]
             project = config["infrastructure_project"]
             docker_inspect(container, project)
@@ -122,88 +265,33 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
             try:
                 _docker("pause", container)
                 assert docker_inspect(container, project)["State"]["Paused"]
-                time.sleep(5)
+                time.sleep(7)
             finally:
                 _recover(container, project)
 
             recovered_at = datetime.now(UTC)
-            deadline = time.monotonic() + 150
-            observed: dict[str, list[dict[str, Any]]] = {}
-            matched: dict[str, Any] | None = None
-            while time.monotonic() < deadline:
-                observed = _outlets(
-                    config,
-                    injected_at - timedelta(seconds=1),
-                    recovered_at + timedelta(minutes=5),
-                )
-                truth = [
-                    item
-                    for item in _truth(source, started.generation_id, beginning)
-                    if item["time"] >= injected_at
-                ]
-                matched = _one_source_at_every_exit(truth, observed, config["tolerance"])
-                if matched:
-                    break
-                time.sleep(2)
-            assert (
-                matched is not None
-            ), f"{fault}: no single post-fault source sample reached all independent outlets"
-            deadline = time.monotonic() + 120
-            after = _storage_stats(storage_cfg)
-            while (after.buffer_rows or sum(p.lag for p in after.partitions)) and (
-                time.monotonic() < deadline
-            ):
-                time.sleep(2)
-                after = _storage_stats(storage_cfg)
-            assert not after.buffer_rows
-            assert not any(p.lag or p.block_reason for p in after.partitions)
-            assert after.persisted_points_total >= before.persisted_points_total
-            source_during_fault = [
-                item
-                for item in _truth(source, started.generation_id, beginning)
-                if injected_at <= item["time"] <= recovered_at
-            ]
-            assert source_during_fault, "physical Generator produced no fault-window truth"
-            durable = _storage(
-                storage_cfg,
-                injected_at - timedelta(seconds=2),
-                recovered_at + timedelta(minutes=2),
+            recovery_start = time.monotonic()
+            matched, observed = _wait_common(
+                config,
+                started.generation_id,
+                recovered_at,
+                150,
+                evidence_dir / f"{fault}-recovery.json",
             )
-            reconciliation = reconcile_persisted(
-                source_during_fault,
-                durable,
-                max_time_error_seconds=float(config["tolerance"]["storage_seconds"]),
-                relative_value_error=float(config["tolerance"]["value_relative"]),
-            )
-            threshold = float(config["recovery"]["min_source_persisted_fraction"][fault])
-            assert 0 <= threshold <= 1
-            assert reconciliation["coverage_fraction"] >= threshold, reconciliation
-            (evidence_dir / f"full-chain-fault-{fault}.json").write_text(
-                json.dumps(
-                    {
-                        "fault": fault,
-                        "generation_id": started.generation_id,
-                        "fault_start": injected_at.isoformat(),
-                        "fault_end": recovered_at.isoformat(),
-                        "matched_device": matched["device_id"],
-                        "matched_point": matched["point_id"],
-                        "matched_time": matched["time"].isoformat(),
-                        "matched_value": matched["value"],
-                        "matched_quality": matched["quality"],
-                        "final_outlets": {name: len(rows) for name, rows in observed.items()},
-                        "persisted_delta_points": (
-                            after.persisted_points_total - before.persisted_points_total
-                        ),
-                        "buffer_rows": after.buffer_rows,
-                        "partition_lag": sum(p.lag for p in after.partitions),
-                        "source_durable_reconciliation": reconciliation,
-                        "approved_min_fraction": threshold,
-                        "kafka_ack_as_persistence_proof": False,
-                    },
-                    indent=2,
-                ),
-                encoding="utf-8",
-            )
+            # 同一源恢复后保留完整观察窗口，再停止本次发生器进行尾部排空。
+            # 保留 Collector、Sink、Kafka 和 Storage，禁止重置消费组或清空缓存。
+            trace = evidence_dir / f"{fault}-storage.jsonl"
+
+            def sample_progress() -> storage.GetStorageStatsResponse:
+                stats = _storage_stats(storage_cfg)
+                with trace.open("a", encoding="utf-8") as stream:
+                    stream.write(json.dumps(_progress(stats)) + "\n")
+                return stats
+
+            live = _progress(sample_progress())
+            while (remaining := 30 - (time.monotonic() - recovery_start)) > 0:
+                time.sleep(min(remaining, 2))
+                live = _progress(sample_progress())
         finally:
             stopped = api.StopGeneration(
                 dg.StopGenerationRequest(generation_id=started.generation_id),
@@ -211,3 +299,75 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
                 timeout=20,
             )
             assert stopped.accepted, stopped
+
+        source_during_fault = [
+            item
+            for item in _truth(source, started.generation_id, beginning)
+            if injected_at <= item["time"] <= recovered_at
+        ]
+        assert source_during_fault, "physical Generator produced no fault-window truth"
+        threshold = float(config["recovery"]["min_source_persisted_fraction"][fault])
+        assert 0 <= threshold <= 1
+        # 空缓冲可能早于上游重放。固定故障窗口和分母，等待持久化追平。
+        drain_start = time.monotonic()
+        frozen = sample_progress()
+        frozen_progress = _progress(frozen)
+        window = _DrainWindow(_watermarks(baseline), frozen, drain_start)
+        while True:
+            after = sample_progress()
+            window.observe(after)
+            tail = _progress(after)
+            durable = _storage(
+                storage_cfg,
+                injected_at - timedelta(seconds=2),
+                recovered_at + timedelta(seconds=2),
+            )
+            reconciliation = reconcile_persisted(
+                source_during_fault,
+                durable,
+                max_time_error_seconds=float(config["tolerance"]["storage_seconds"]),
+                relative_value_error=float(config["tolerance"]["value_relative"]),
+            )
+            drained = window.first is not None
+            if (
+                drained and reconciliation["coverage_fraction"] >= threshold
+            ) or time.monotonic() >= window.deadline:
+                break
+            time.sleep(2)
+        (evidence_dir / f"full-chain-fault-{fault}.json").write_text(
+            json.dumps(
+                {
+                    "fault": fault,
+                    "generation_id": started.generation_id,
+                    "fault_start": injected_at.isoformat(),
+                    "fault_end": recovered_at.isoformat(),
+                    "matched_device": matched["device_id"],
+                    "matched_point": matched["point_id"],
+                    "matched_time": matched["time"].isoformat(),
+                    "matched_value": matched["value"],
+                    "matched_quality": matched["quality"],
+                    "final_outlets": {name: len(rows) for name, rows in observed.items()},
+                    "persisted_delta_points": (
+                        after.persisted_points_total - before.persisted_points_total
+                    ),
+                    "live_observation_end": live,
+                    "baseline": baseline_progress,
+                    "frozen": frozen_progress,
+                    "prefix_drained": drained,
+                    "first_prefix_drain": window.first,
+                    "tail_prefix_drained": _prefix_drained(after, window.marks),
+                    "global_idle": _drained(after),
+                    "tail": tail,
+                    "buffer_rows": after.buffer_rows,
+                    "partition_lag": sum(p.lag for p in after.partitions),
+                    "source_durable_reconciliation": reconciliation,
+                    "approved_min_fraction": threshold,
+                    "kafka_ack_as_persistence_proof": False,
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        assert drained, _progress(after)
+        assert after.persisted_points_total >= before.persisted_points_total
+        assert reconciliation["coverage_fraction"] >= threshold, reconciliation

@@ -111,6 +111,8 @@ class StatefulController:
                 proposed_integral = integral
             d_term = p.kd * derivative if self._law is Law.PID else 0.0
             raw = sample.feedback + p.kp * error + p.ki * proposed_integral + d_term
+            if not math.isfinite(raw) or not math.isfinite(proposed_integral):
+                raise ControllerError("controller numerical overflow")
             bounded = _clamp(raw, p.output_lower, p.output_upper)
             was_saturated = bounded != raw
             if p.ki > 0 and bounded != raw:

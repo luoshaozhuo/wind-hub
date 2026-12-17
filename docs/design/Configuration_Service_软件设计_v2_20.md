@@ -1,6 +1,6 @@
 <h1 class="title">Configuration Service 软件设计</h1>
 
-<p class="subtitle">v2_20 · 20261207 · Configuration Service 软件设计</p>
+<p class="subtitle">v2_20 修订 1 · 20261216 · Configuration Service 软件设计</p>
 
 <style>
 body {
@@ -3360,6 +3360,9 @@ description TEXT) STRICT;
 | `transient_retry_policy` | `TEXT` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
 | `permanent_error_action` | `TEXT` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
 | `replay_max_inflight` | `INTEGER` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
+| `pull_max_messages` | `INTEGER` | 是 | 1024 | `pull_max_messages BETWEEN 1 AND 4096` | Reliable 单次拉取源消息数上限，同步作为 Durable 未确认额度 |
+| `pull_max_bytes` | `INTEGER` | 是 | 16777216 | `pull_max_bytes BETWEEN 1024 AND 67108864` | 单次拉取字节上限，必须大于单源批大小并预留协议开销 |
+| `pull_max_wait_ms` | `INTEGER` | 是 | 100 | `pull_max_wait_ms BETWEEN 1 AND 1000` | 单次拉取最长等待时间（ms），必须短于 ACK 租期 |
 | `replay_max_rate_per_second` | `INTEGER` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
 | `replay_starvation_alarm_seconds` | `INTEGER` | 是 | — | `—` | 以秒为单位的配置参数 |
 | `dedup_key` | `TEXT` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
@@ -3635,6 +3638,9 @@ broker_id TEXT NOT NULL REFERENCES inst_broker(id) ON DELETE RESTRICT,
 "overrun_policy" TEXT NOT NULL CHECK(overrun_policy IN ('skip')),
 "config_apply_timeout_ms" INTEGER NOT NULL CHECK(config_apply_timeout_ms>0),
 "shutdown_grace_s" INTEGER NOT NULL CHECK(shutdown_grace_s>0),
+"pull_max_messages" INTEGER NOT NULL DEFAULT 1024 CHECK(pull_max_messages BETWEEN 1 AND 4096),
+"pull_max_bytes" INTEGER NOT NULL DEFAULT 16777216 CHECK(pull_max_bytes BETWEEN 1024 AND 67108864),
+"pull_max_wait_ms" INTEGER NOT NULL DEFAULT 100 CHECK(pull_max_wait_ms BETWEEN 1 AND 1000),
 CHECK(max_inflight_per_sink<=max_inflight_global),
 CHECK(retry_max_ms>=retry_base_ms),
 CHECK(watchdog_interval_ms BETWEEN 500 AND 60000),

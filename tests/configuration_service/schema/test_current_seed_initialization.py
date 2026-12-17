@@ -84,3 +84,22 @@ def test_seeded_storage_batch_matches_current_design() -> None:
         rows = db.execute("SELECT batch_max_rows, batch_wait_ms FROM serv_storage").fetchall()
         assert rows
         assert all(row == (2000, 5000) for row in rows)
+
+
+def test_startup_rejects_legacy_database_without_migration(tmp_path: Path) -> None:
+    """启动拒绝不兼容版本，已有库与待安装 Seed 均不得自动升级。"""
+    legacy = tmp_path / "legacy.sqlite3"
+    shutil.copyfile(SEED, legacy)
+    with sqlite3.connect(legacy) as db:
+        db.execute("DROP TABLE meta_db_version")
+        db.execute("CREATE TABLE meta_db_version(version TEXT PRIMARY KEY CHECK(version='1.0.0'))")
+        db.execute("INSERT INTO meta_db_version VALUES ('1.0.0')")
+    before = legacy.read_bytes()
+    live = tmp_path / "live.sqlite3"
+    with pytest.raises(ValueError, match="schema version"):
+        _initialize_database(live, legacy)
+    assert not live.exists()
+    with pytest.raises(ValueError, match="schema version"):
+        _initialize_database(legacy, SEED)
+    assert legacy.read_bytes() == before
+    assert not list(tmp_path.glob(".configuration-seed-*"))

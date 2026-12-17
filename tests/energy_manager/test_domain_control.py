@@ -6,6 +6,13 @@ import math
 
 import pytest
 
+from energy_manager.domain.services.control_law import (
+    ControllerError,
+    ControllerParameters,
+    ControllerSample,
+    Law,
+    StatefulController,
+)
 from energy_manager.domain.services.control_target import (
     ControlEvent,
     ControlLaw,
@@ -197,3 +204,106 @@ def test_pfr_does_not_mix_disabled_agc() -> None:
         pfr_target_mode=1,
     )
     assert result == 115
+
+
+def test_pi_pid_anti_windup() -> None:
+    for sign in (1, -1):
+        for policy, expected_integral in (("conditional", 0), ("clamp", 2)):
+            pi = StatefulController(
+                Law.PI,
+                ControllerParameters(
+                    kp=1, ki=1, output_lower=-5, output_upper=5, anti_windup_policy=policy
+                ),
+            )
+            first = pi.update(ControllerSample(sign * 3, 0, 0))
+            assert first.integral == 0 and first.value == sign * 3
+            saturated = pi.update(ControllerSample(sign * 3, 0, 1))
+            assert saturated.saturated and saturated.integral == sign * expected_integral
+            assert saturated.value == sign * (3 + expected_integral)
+            reverse = pi.update(ControllerSample(-sign, 0, 2))
+            assert reverse.integral == sign * (expected_integral - 1)
+            assert reverse.value == sign * (expected_integral - 2)
+    pid = StatefulController(
+        Law.PID, ControllerParameters(kp=1, ki=1, kd=2, derivative_filter_time_s=1)
+    )
+    pid.update(ControllerSample(10, 0, 0))
+    second = pid.update(ControllerSample(10, 2, 1))
+    assert (second.derivative, second.integral, second.value) == (-1, 8, 16)
+    with pytest.raises(ControllerError, match="not increasing"):
+        pid.update(ControllerSample(99, 99, 1))
+    third = pid.update(ControllerSample(2, 2, 2))
+    assert (third.derivative, third.integral, third.value) == (-0.5, 8, 9)
+    pid.reset()
+    assert pid.update(ControllerSample(2, 2, 0)).value == 2
+
+
+def test_integral_overflow_cannot_be_hidden_by_output_limit() -> None:
+    for policy in ("conditional", "clamp"):
+        pi = StatefulController(
+            Law.PI, ControllerParameters(kp=0, ki=1, output_upper=5, anti_windup_policy=policy)
+        )
+        pi.update(ControllerSample(0, 0, 0))
+        with pytest.raises(ControllerError, match="overflow"):
+            pi.update(ControllerSample(1e308, 0, 2))
+        assert pi.update(ControllerSample(1, 0, 1)).integral == 1
+
+
+def test_pfr_replay_uses_original_input_and_both_time_windows() -> None:
+    from energy_manager.domain.services.pfr_target_constraints import (
+        PfrRateLimiter,
+        PfrRateLimits,
+        PfrTargetError,
+    )
+
+    limiter = PfrRateLimiter(PfrRateLimits(10, 5, 15, 8, 0.1))
+    limiter.initialize(baseline=100, source_timestamp=0)
+    assert limiter.apply(target=140, source_timestamp=1) == 110
+    assert limiter.apply(target=140, source_timestamp=1) == 110
+    with pytest.raises(PfrTargetError):
+        limiter.apply(target=110, source_timestamp=1)
+    with pytest.raises(PfrTargetError):
+        limiter.apply(target=140, source_timestamp=1.01)
+    assert limiter.apply(target=140, source_timestamp=60) == 110
+    assert limiter.apply(target=140, source_timestamp=61) == 115
+    assert limiter.apply(target=0, source_timestamp=62) == 110
+    limiter.initialize(baseline=200, source_timestamp=70)
+    assert limiter.apply(target=0, source_timestamp=71) == 195
+    assert limiter.apply(target=0, source_timestamp=132) == 192
+
+
+@pytest.mark.parametrize("name", ["pfr", "inr"])
+def test_fast_mode_first_step_and_calculation_latency(name, record_property) -> None:
+    """阶跃在首个有效样本生效，单独记录目标计算耗时，不推断现场响应时间。"""
+    from time import perf_counter_ns
+
+    from energy_manager.application.dto.control_input import (
+        ControlInput,
+        Mode,
+        SelectedInput,
+        Source,
+    )
+    from energy_manager.application.services.control_cycle import (
+        CalculationConfig,
+        ControlCalculator,
+    )
+
+    mode = Mode(name)
+    calculator = ControlCalculator(
+        (CalculationConfig(mode, Law.DIRECT, ControllerParameters(1.0)),)
+    )
+    elapsed = []
+    for tick in range(200):
+        now = 100.0 + 0.01 * tick
+        requested = 125.0 if tick % 2 == 0 else 75.0
+        selected = SelectedInput(
+            "p",
+            mode,
+            ControlInput(mode, Source.GRPC, "absolute", requested, now, now + 1, "evt", True),
+        )
+        start = perf_counter_ns()
+        result = calculator.compute(selected, measured={"p_filt": 100.0}, sampled_at_s=now)
+        elapsed.append(perf_counter_ns() - start)
+        assert result.reference == result.deadband_target == result.output == requested
+    elapsed.sort()
+    for percentile in (50, 95, 99, 100):
+        record_property(f"{name}_compute_p{percentile}_us", elapsed[2 * percentile - 1] / 1000)

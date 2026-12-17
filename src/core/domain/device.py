@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from math import isfinite
 from types import MappingProxyType
-from typing import Any, TypeAlias
+from typing import Any
 
 from .identities import (
     DeviceGroupId,
@@ -197,8 +197,8 @@ class Device:
 # 协议专有连接参数
 # ---------------------------------------------------------------------------
 
-ProtocolOptionValue: TypeAlias = str | int | float | bool | None
-ProtocolOptions: TypeAlias = Mapping[str, ProtocolOptionValue]
+ProtocolOptionValue = str | int | float | bool | None
+ProtocolOptions = Mapping[str, ProtocolOptionValue]
 
 
 def freeze_protocol_options(values: Mapping[str, ProtocolOptionValue]) -> ProtocolOptions:

@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import TypeAlias
 
-PointScalar: TypeAlias = float | int | bool | str | None
-WritableScalar: TypeAlias = float | int | bool | str
+PointScalar = float | int | bool | str | None
+WritableScalar = float | int | bool | str
 
 
 class Quality(StrEnum):

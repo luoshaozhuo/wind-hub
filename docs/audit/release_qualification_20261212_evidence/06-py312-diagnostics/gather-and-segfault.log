@@ -1,0 +1,20 @@
+=== gather 行为矩阵 ===
+interpreter=3.12.16 loop_impl=_UnixDefaultEventLoopPolicy
+old_style_iterations=100000 set_empty=False
+interp=3.11.16 fixed_style_iterations=1 set_empty=True
+interp=3.12.16 fixed_style_iterations=1 set_empty=True
+interp=3.11.16 old_style_iterations=1 set_empty=True
+=== 段错误复现率（含 faulthandler 超时栈转储节选） ===
+interpreter=Python 3.12.16 sha=b236080c6ea6044a620adaa612530a03180699a6 start=2026-12-12T19:19:54+08:00
+clean_exit 1
+mode=fixed run=1 EXIT=0
+clean_exit 1
+mode=fixed run=2 EXIT=0
+clean_exit 1
+mode=fixed run=1 EXIT=0
+clean_exit 1
+mode=fixed run=2 EXIT=0
+--- 转储损坏帧样本 ---
+  File "<shim>"mode=old run=2 EXIT=139
+  File "<shim>", line 1 in <interpreter trampoline>
+  File "/home/luosh/miniconda3/envs/wind-hub-py312/lib/python3.12/asyncio/futures.py", line ??? in _get_loop

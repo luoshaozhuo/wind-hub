@@ -15,6 +15,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from importlib import import_module
 from typing import Any, Protocol, cast
+from uuid import uuid4
 
 from pymodbus.datastore import ModbusServerContext
 
@@ -32,10 +33,14 @@ def _redis_command(*parts: str) -> bytes:
 
 
 _REDIS_BATCH_CAS = (
+    "if redis.replicate_commands then redis.replicate_commands();end;"
+    "if redis.call('GET',KEYS[#KEYS])~=ARGV[#ARGV] then "
+    "return redis.error_reply('STALE_SESSION');end;"
+    "redis.call('SET',KEYS[#KEYS],ARGV[#ARGV],'PX',86400000);"
     "local result={};"
     "local clock=redis.call('TIME');"
     "local now=clock[1]*1000+math.floor(clock[2]/1000);"
-    "for i=1,#KEYS do "
+    "for i=1,#KEYS-1 do "
     "local base=(i-1)*4;"
     "local code=1;"
     "local cur=redis.call('GET',KEYS[i]);"
@@ -43,7 +48,9 @@ _REDIS_BATCH_CAS = (
     "local old=cjson.decode(cur);"
     "if old.sample_time>ARGV[base+2] then code=0;"
     "elseif old.sample_time==ARGV[base+2] then "
-    "if old.sample_id==ARGV[base+3] then code=2;else code=-1;end;"
+    "if old.sample_id==ARGV[base+3] and "
+    "old.data_level==cjson.decode(ARGV[base+1]).data_level "
+    "then code=2;else code=-1;end;"
     "end;end;"
     "if code==1 and ARGV[base+4]~='' then "
     "if tonumber(ARGV[base+4])<=now then code=0;end;"
@@ -78,6 +85,8 @@ class RedisOutput:
             raise ValueError("invalid Redis namespace")
         self._host, self._port = host, port
         self._namespace = namespace
+        self._session_key = f"{namespace}:__wh_session__:{uuid4().hex}"
+        self._token = ""
         self._credential_ref = credential_ref
         self._db_index = db_index
         self._timeout = timeout_ms / 1000
@@ -86,7 +95,7 @@ class RedisOutput:
         self._lock = asyncio.Lock()
 
     async def _connect(self) -> None:
-        self._reader, self._writer = await asyncio.wait_for(
+        reader, writer = await asyncio.wait_for(
             asyncio.open_connection(self._host, self._port),
             timeout=self._timeout,
         )
@@ -111,10 +120,6 @@ class RedisOutput:
                     arguments = ("AUTH", identity["username"], identity["password"])
                 else:
                     raise ValueError("Redis Secret must be password or ACL JSON")
-                writer = self._writer
-                reader = self._reader
-                if writer is None or reader is None:
-                    raise ConnectionError("Redis authentication channel unavailable")
                 writer.write(_redis_command(*arguments))
                 await asyncio.wait_for(writer.drain(), timeout=self._timeout)
                 answer = await asyncio.wait_for(reader.readline(), timeout=self._timeout)
@@ -123,21 +128,32 @@ class RedisOutput:
             # SELECT is per connection. Reconnect must select again; otherwise
             # Redis silently writes to DB 0 after a transport interruption.
             if self._db_index:
-                writer = self._writer
-                reader = self._reader
-                if writer is None or reader is None:
-                    raise ConnectionError("Redis select channel unavailable")
                 writer.write(_redis_command("SELECT", str(self._db_index)))
                 await asyncio.wait_for(writer.drain(), timeout=self._timeout)
                 selected = await asyncio.wait_for(reader.readline(), timeout=self._timeout)
                 if selected != b"+OK\r\n":
                     raise ConnectionError("Redis SELECT failed")
+            # 认证和选库之后才允许切换会话。旧连接的迟到脚本必须在服务端失效。
+            token = uuid4().hex
+            writer.write(_redis_command("SET", self._session_key, token, "PX", "86400000"))
+            await asyncio.wait_for(writer.drain(), timeout=self._timeout)
+            if await asyncio.wait_for(reader.readline(), timeout=self._timeout) != b"+OK\r\n":
+                raise ConnectionError("Redis session fence not acknowledged")
+            self._reader, self._writer, self._token = reader, writer, token
         except BaseException:
-            writer, self._writer = self._writer, None
-            self._reader = None
-            if writer is not None:
-                writer.close()
+            writer.close()
             raise
+
+    async def fence_unknown(self) -> None:
+        """保持写入所有权，直到新会话得到同库确认，不重发结果未知的旧批次。"""
+        delay = 0.1
+        async with self._lock:
+            while self._writer is None:
+                try:
+                    await self._connect()
+                except OSError:
+                    await asyncio.sleep(delay)
+                    delay = min(2.0, delay * 2)
 
     async def open(self) -> None:
         async with self._lock:
@@ -228,6 +244,10 @@ class RedisOutput:
                         "device_id": sample.device_id,
                         "point_id": sample.point_id,
                         "sample_id": sample.sample_id,
+                        "point_table_id": sample.point_table_id,
+                        "data_level": sample.data_level,
+                        "business_point_id": sample.business_point_id,
+                        "unit": sample.unit,
                         "value": sample.value,
                         "quality": sample.quality,
                         "sample_time": timestamp,
@@ -246,7 +266,13 @@ class RedisOutput:
                     )
                     arguments.extend((encoded, timestamp, sample.sample_id, expiry))
                 command = _redis_command(
-                    "EVAL", _REDIS_BATCH_CAS, str(len(keys)), *keys, *arguments
+                    "EVAL",
+                    _REDIS_BATCH_CAS,
+                    str(len(keys) + 1),
+                    *keys,
+                    self._session_key,
+                    *arguments,
+                    self._token,
                 )
             except Exception as exc:
                 # 本地编码/校验失败发生在任何字节发送之前：确定性未写入。
@@ -288,8 +314,7 @@ class RedisOutput:
                 # Stable sample IDs and versions protect a subsequent retry.
                 self._writer = None
                 self._reader = None
-                writer.close()
-                await writer.wait_closed()
+                writer.transport.abort()
                 return BatchOutcome(
                     (),
                     (),
@@ -706,6 +731,7 @@ class _RegisterImage:
         expiration_times: dict[int, float] = {}
         delivered: list[int] = []
         settled: list[int] = []
+        permanent: list[int] = []
         errors: list[str] = []
         for offset, sample in enumerate(samples):
             key = (
@@ -718,7 +744,7 @@ class _RegisterImage:
             if index is None:
                 errors.append(f"Modbus point not mapped: {key}")
                 continue
-            prior = self._last.get(index)
+            prior = confirmed_versions.get(index, self._last.get(index))
             if prior is not None:
                 old_time, old_id = prior
                 if sample.sample_time < old_time:
@@ -728,11 +754,15 @@ class _RegisterImage:
                 if sample.sample_time == old_time and sample.sample_id == old_id:
                     # A duplicate is confirmed only while the register image
                     # is still readable. Never count an expired image as output.
-                    if datetime.now(UTC).timestamp() < self._expires.get(index, 0.0):
+                    expires = expiration_times.get(index, self._expires.get(index, 0.0))
+                    if datetime.now(UTC).timestamp() < expires:
                         delivered.append(offset)
                     settled.append(offset)
                     continue
                 if sample.sample_time == old_time:
+                    # 同一时标的身份冲突可确定拒绝。保留原镜像，不把冲突记为交付。
+                    settled.append(offset)
+                    permanent.append(offset)
                     errors.append(f"Modbus conflicting identity for sample time: {key}")
                     continue
             if sample.quality not in {"good", "bad", "uncertain"}:
@@ -778,7 +808,12 @@ class _RegisterImage:
         self._last.update(confirmed_versions)
         self._expires.update(expiration_times)
         confirmed = tuple(delivered)
-        return BatchOutcome(delivered=confirmed, settled=tuple(settled), error="; ".join(errors))
+        return BatchOutcome(
+            delivered=confirmed,
+            settled=tuple(settled),
+            permanent=tuple(permanent),
+            error="; ".join(errors),
+        )
 
     def read(self, address: int, count: int) -> list[int] | None:
         if count <= 0 or not (
@@ -899,10 +934,8 @@ class ModbusOutput:
         result = self._image.update(samples)
         if not result.delivered:
             return result
-        return BatchOutcome(
-            delivered=result.delivered,
-            settled=result.settled,
-            error=result.error,
+        return replace(
+            result,
             successful_attempts=1,
             successful_latencies_ms=((time.perf_counter() - started) * 1000,),
         )

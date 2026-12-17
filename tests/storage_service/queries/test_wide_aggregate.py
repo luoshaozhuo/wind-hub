@@ -1,5 +1,8 @@
 """Wide aggregation preserves uint64 precision and explicit quality counters."""
 
+import sqlite3
+from contextlib import closing
+from dataclasses import replace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -432,3 +435,61 @@ async def test_signed_bigint_min_preserves_negative_64_bit_boundary() -> None:
     )
     assert result.rows[0].result == -(2**63)
     assert result.rows[0].result_kind == 1
+
+
+@pytest.mark.parametrize("operation", ["count", "min", "max", "avg"])
+@pytest.mark.asyncio
+async def test_integer_aggregate_matches_independent_sql(operation: str) -> None:
+    samples = [(100, -11, 1), (200, 32000, 2), (300, 21, 1), (400, 3, 1)]
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.execute("CREATE TABLE samples(t INTEGER, value INTEGER, good INTEGER)")
+        db.executemany("INSERT INTO samples VALUES (?,?,?)", samples)
+        expected = db.execute(f"SELECT {operation}(value) FROM samples WHERE good=1").fetchone()[0]
+    history = Mock()
+    history.query = AsyncMock(
+        return_value=WideHistoryPage(
+            rows=tuple(
+                WideHistoryRow(
+                    t, (("status", v, PointQuality.GOOD if q == 1 else PointQuality.BAD),)
+                )
+                for t, v, q in samples
+            ),
+            next_page_token="",
+            complete=True,
+            schema_fingerprint=_schema().fingerprint,
+        )
+    )
+    page = await WideAggregationService(history=history, secret=b"x" * 32).page(
+        schema=_schema(),
+        filter_=replace(_filter(), point_ids=("status",)),
+        device_type="wind",
+        operation=operation,
+        window_ms=60000,
+        page_size=10,
+    )
+    assert page.complete and len(page.rows) == 1
+    assert page.rows[0].result == expected
+    assert page.rows[0].good_count == 3
+
+
+@pytest.mark.parametrize("operation", ["min", "max", "avg"])
+@pytest.mark.asyncio
+async def test_non_numeric_columns_rejected_before_scan(operation: str) -> None:
+    schema = WideSchema.build(
+        point_table_id=_schema().point_table_id,
+        data_level=WideDataLevel.PROTOCOL,
+        points=(PhysicalPoint("status", "BOOL"),),
+        max_row_bytes=65536,
+    )
+    history = Mock()
+    history.query = AsyncMock()
+    with pytest.raises(ValueError, match="requires numeric"):
+        await WideAggregationService(history=history, secret=b"x" * 32).page(
+            schema=schema,
+            filter_=replace(_filter(), point_ids=("status",)),
+            device_type="wind",
+            operation=operation,
+            window_ms=60000,
+            page_size=10,
+        )
+    history.query.assert_not_awaited()

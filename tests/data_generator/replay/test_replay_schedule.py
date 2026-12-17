@@ -110,3 +110,21 @@ async def test_exact_max_records_accepted_but_one_more_rejected(tmp_path: Path) 
     assert len(records) == 4
     with pytest.raises(GeneratorError, match="capacity exceeded"):
         await _records(source, T0, T0 + timedelta(hours=1), max_records=3)
+
+
+async def test_unsorted_and_empty_replay_preserves_source_events(tmp_path: Path) -> None:
+    end = T0 + timedelta(hours=1)
+    assert await _records(_csv(tmp_path, []), T0, end) == []
+    source = _csv(
+        tmp_path,
+        [
+            "GW02,p,2026-01-01T00:00:02Z,1,GOOD,last",
+            "GW02,p,2026-01-01T00:00:00Z,1,GOOD,first",
+            "GW02,p,2026-01-01T00:00:00Z,1,GOOD,second",
+        ],
+    )
+    events = await _records(source, T0, end, read_batch_size=1)
+    assert [event.record_id for event in events] == ["first", "second", "last"]
+    assert [event.source_time for event in events] == [T0, T0, T0 + timedelta(seconds=2)]
+    assert [replay_deadline(T0, event.source_time, 100, 2) for event in events] == [100, 100, 101]
+    assert events[-1].source_time == T0 + timedelta(seconds=2)

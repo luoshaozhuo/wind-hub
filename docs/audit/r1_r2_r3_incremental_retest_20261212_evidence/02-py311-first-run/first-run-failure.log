@@ -1,0 +1,28 @@
+=========================== short test summary info ============================
+FAILED tests/sink_service/delivery/test_realtime_fault_matrix.py::test_hung_native_write_is_quarantined_and_other_outlet_keeps_delivering
+1 failed, 468 passed, 1 deselected in 30.22s
+--- 首发失败原文 ---
+            await _wait_for_batches(healthy_writer, 1)
+            assert healthy.delivered_total == 1
+    
+            # The budget elapses: the write is quarantined as UNKNOWN, not awaited
+            # forever, and the scheduler keeps cycling (target calls keep growing).
+            await _wait_until(lambda: engine.last_error == "TARGET_IO_UNSETTLED", timeout=4.0)
+            assert engine.running is True
+            assert engine.delivered_total == 0
+            assert hung.calls == 1  # UNKNOWN I/O: never a second native write
+            cycles_when_quarantined = counting.calls
+            # 调度周期受事件循环负载影响，等待实际的下一次尝试。
+>           await _wait_until(lambda: counting.calls > cycles_when_quarantined)
+
+tests/sink_service/delivery/test_realtime_fault_matrix.py:234: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+condition = <function test_hung_native_write_is_quarantined_and_other_outlet_keeps_delivering.<locals>.<lambda> at 0x730e8998cc20>
+
+    async def _wait_until(condition: object, *, timeout: float = 2.0) -> None:
+        deadline = asyncio.get_running_loop().time() + timeout
+        while not bool(condition()):  # type: ignore[operator]
+            if asyncio.get_running_loop().time() > deadline:
+>               raise AssertionError("timed out waiting for engine state")
+E               AssertionError: timed out waiting for engine state

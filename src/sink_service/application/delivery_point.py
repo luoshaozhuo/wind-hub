@@ -6,11 +6,16 @@ Contracts alone decode and validate SampleBatch v3.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Literal
+from math import isfinite
+from typing import Literal, NamedTuple
 
 from contracts.sample_batch import SampleBatch, SampleItem
+from sink_service.application.business_projection import BusinessValue
+
+Scalar = float | int | bool | str
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,6 +38,12 @@ class DeliveryPoint:
     receive_time: datetime | None
     max_staleness_ms: int | None
 
+    raw_payload_hex: str | None = None
+    data_level: str = "protocol"
+    business_point_id: str | None = None
+    unit: str | None = None
+    target_values: tuple[tuple[str, Scalar], ...] = ()
+
     @classmethod
     def from_batch(cls, batch: SampleBatch, item: SampleItem) -> DeliveryPoint:
         """Project an already validated point without another Pydantic validation."""
@@ -47,6 +58,7 @@ class DeliveryPoint:
             point_id=item.point_id,
             sample_id=item.sample_id,
             value=item.value,
+            raw_payload_hex=item.raw_payload_hex,
             quality=item.quality,
             sample_time=item.sample_time,
             publish_time=batch.publish_time,
@@ -55,12 +67,92 @@ class DeliveryPoint:
         )
 
 
-def select_delivery_points(
-    batch: SampleBatch, point_ids: frozenset[str] | None = None
-) -> tuple[DeliveryPoint, ...]:
-    """Project a filtered source batch once for non-Kafka targets."""
-    return tuple(
-        DeliveryPoint.from_batch(batch, item)
-        for item in batch.samples
-        if point_ids is None or item.point_id in point_ids
-    )
+class DeliveryValue(NamedTuple):
+    """已选择层级的单点值，保留独立的业务身份。"""
+
+    value: Scalar | None
+    business_point_id: str | None = None
+    unit: str | None = None
+    binary: bool = False
+
+
+def project_value(
+    sample: DeliveryPoint | SampleItem, level: str, business: BusinessValue | None
+) -> DeliveryValue:
+    """所有出口共用层级选择，缺失原始字节时不得回退为协议值。"""
+    if level == "business":
+        if business is None or not business.business_point_id or not business.unit:
+            raise ValueError("BUSINESS requires an identity and standard unit")
+        return DeliveryValue(business.value, business.business_point_id, business.unit)
+    if level == "protocol":
+        return DeliveryValue(sample.value)
+    if level != "raw":
+        raise ValueError("unknown Delivery data level")
+    return DeliveryValue(original_payload(sample), binary=True)
+
+
+def original_payload(sample: DeliveryPoint | SampleItem) -> str | None:
+    """可靠入口可在访问归档前先校验原始字节。"""
+    raw = sample.raw_payload_hex
+    if raw is None:
+        if sample.quality not in {"bad", "not_collected"} or sample.value is not None:
+            raise ValueError("RAW sample lacks original bytes")
+    elif (
+        not isinstance(raw, str)
+        or not 2 <= len(raw) <= 4096
+        or len(raw) % 2
+        or any(char not in "0123456789abcdef" for char in raw)
+    ):
+        raise ValueError("RAW requires canonical original bytes")
+    return raw
+
+
+@dataclass(frozen=True, slots=True)
+class DeliveryCycle:
+    """完整设备周期，源批次仅提供时标、质量和身份。"""
+
+    batch: SampleBatch
+    data_level: str
+    values: Mapping[str, DeliveryValue]
+
+
+def project_cycle(
+    batch: SampleBatch,
+    items: tuple[SampleItem, ...],
+    level: str,
+    business_values: Mapping[str, BusinessValue] | None = None,
+) -> DeliveryCycle:
+    """可靠 Delivery 在编码前完成整批投影，失败时不交付部分列。"""
+    if not items or items != batch.samples:
+        raise ValueError("Kafka requires one entire immutable device source batch")
+    if level == "business":
+        if business_values is None or set(business_values) != {item.sample_id for item in items}:
+            raise ValueError("BUSINESS requires complete historical projection")
+    elif business_values is not None:
+        raise ValueError("RAW/PROTOCOL cannot include business projections")
+    values = {
+        item.point_id: project_value(
+            item, level, business_values[item.sample_id] if business_values is not None else None
+        )
+        for item in items
+    }
+    return DeliveryCycle(batch, level, values)
+
+
+def target_value(value: Scalar, conversion: str, unit: str | None) -> Scalar:
+    """在 Delivery 选值之后执行目标映射显式指定的格式转换。"""
+    if not conversion:
+        return value
+    if conversion == "int01_to_bool":
+        if type(value) is not int or value not in (0, 1):
+            raise ValueError("int01_to_bool requires integer 0 or 1")
+        return bool(value)
+    if conversion in {"w_to_kw", "var_to_kvar"}:
+        if conversion == "w_to_kw" and unit not in {None, "watt", "W"}:
+            raise ValueError("w_to_kw requires a watt business point")
+        if conversion == "var_to_kvar" and unit not in {None, "var"}:
+            raise ValueError("var_to_kvar requires a var business point")
+        if isinstance(value, bool) or not isinstance(value, int | float) or not isfinite(value):
+            raise ValueError(f"{conversion} requires a finite power measurement")
+        return value / 1000.0
+    raise ValueError(f"unsupported target conversion: {conversion}")

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Callable
 from contextvars import ContextVar
+from time import monotonic
 from typing import Any, cast
 
 from pymodbus.constants import ExcCodes
@@ -28,20 +30,35 @@ class _GatewayRequestHandler(ServerRequestHandler):
 
     def __init__(
         self,
-        owner: ModbusTcpServer,
+        owner: GatewayTcpServer,
         trace_packet: Callable[[bool, bytes], bytes] | None,
         trace_pdu: Callable[[bool, ModbusPDU], ModbusPDU] | None,
         trace_connect: Callable[[bool], None] | None,
     ) -> None:
         super_init = cast(Callable[..., None], super().__init__)
         super_init(owner, trace_packet, trace_pdu, trace_connect)
+        self._owner = owner
         self._tcp_pending = bytearray()
         self._request_queue: asyncio.Queue[tuple[ModbusPDU, tuple[Any, ...] | None]] = (
             asyncio.Queue(maxsize=64)
         )
         self._worker: asyncio.Task[None] | None = None
 
+    def _admit(self) -> bool:
+        # 套接字回调可能先于超时定时器运行，禁止先消费第一条旧报文。
+        if self._owner.accepting():
+            return True
+        if self.transport:
+            self.transport.close()
+        return False
+
+    def callback_connected(self) -> None:
+        if self._admit():
+            super().callback_connected()
+
     def datagram_received(self, data: bytes, addr: tuple[Any, ...] | None) -> None:
+        if not self._admit():
+            return
         self._tcp_pending.extend(data)
         if len(self._tcp_pending) > 65536:
             self._tcp_pending.clear()
@@ -81,7 +98,7 @@ class _GatewayRequestHandler(ServerRequestHandler):
         return
 
     async def _run_queue(self) -> None:
-        while not self._request_queue.empty():
+        while not self._request_queue.empty() and self._admit():
             pdu, addr = self._request_queue.get_nowait()
             await self._handle_one(pdu, addr)
 
@@ -130,5 +147,38 @@ class _GatewayRequestHandler(ServerRequestHandler):
 
 
 class GatewayTcpServer(ModbusTcpServer):
+    """一次绑定对应一代监听，超时后只允许生命周期管理器创建新一代。"""
+
+    _deadline: float | None = None
+    _timer: asyncio.TimerHandle | None = None
+    _retired = False
+
+    def arm(self, timeout_ms: int) -> None:
+        """仅在事件循环能按时运行时续期，业务请求不能刷新心跳。"""
+        budget = timeout_ms / 1000
+        self._deadline = monotonic() + budget
+        self._timer = asyncio.get_running_loop().call_later(
+            min(0.5, budget / 4), self._heartbeat, timeout_ms
+        )
+
+    def _heartbeat(self, timeout_ms: int) -> None:
+        if self.accepting():
+            self.arm(timeout_ms)
+
+    def accepting(self) -> bool:
+        if not self._retired and self._deadline is not None and monotonic() >= self._deadline:
+            self._retired = True
+            logging.getLogger(__name__).warning(
+                "Modbus control listener stalled, retiring old sessions: %s",
+                self.comm_params.source_address,
+            )
+        return not self._retired
+
+    def retire(self) -> None:
+        self._retired = True
+        if self._timer is not None:
+            self._timer.cancel()
+            self._timer = None
+
     def callback_new_connection(self) -> ServerRequestHandler:
         return _GatewayRequestHandler(self, self.trace_packet, self.trace_pdu, self.trace_connect)

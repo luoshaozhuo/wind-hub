@@ -50,6 +50,35 @@ _MODES = {
 }
 
 
+def _execution_frames(
+    tracked: TrackedRequest, update: em.CommandExecutionUpdate
+) -> tuple[em.CommandExecutionUpdate, ...]:
+    """按原分配周期分帧，保留请求级进度及实际子命令状态。"""
+    if not update.items:
+        # 拒绝时没有子命令，按原候选周期关联，不捏造设备身份。
+        rejected = []
+        for cycle in dict.fromkeys(tracked.cycle_ids or ("",)):
+            packet = em.CommandExecutionUpdate()
+            packet.CopyFrom(update)
+            packet.cycle_id = cycle
+            rejected.append(packet)
+        return tuple(rejected)
+    groups: dict[str, em.CommandExecutionUpdate] = {}
+    for item in update.items:
+        if item.channel not in (em.CONTROL_CHANNEL_P, em.CONTROL_CHANNEL_Q):
+            raise RunnerError("execution item requires an explicit P/Q channel")
+        channel = "p" if item.channel == em.CONTROL_CHANNEL_P else "q"
+        cycle = tracked.cycle_for(channel)
+        if cycle not in groups:
+            packet = em.CommandExecutionUpdate()
+            packet.CopyFrom(update)
+            packet.ClearField("items")
+            packet.cycle_id = cycle
+            groups[cycle] = packet
+        groups[cycle].items.add().CopyFrom(item)
+    return tuple(groups.values())
+
+
 class EnergyCycleRunner:
     """Cycle orchestrator and dispatcher; one process owns exactly one runner."""
 
@@ -237,6 +266,22 @@ class EnergyCycleRunner:
                 unit=target_unit,
                 now=now_utc,
             )
+            for name, value in (
+                ("reference", calculation.controller.reference),
+                ("deadband_target", calculation.controller.deadband_target),
+            ):
+                intermediate = packet.calculation.intermediate_values.add(name=name)
+                fill_sample(
+                    intermediate.sample,
+                    Sample(
+                        value,
+                        calculation.calculated_at,
+                        "GOOD",
+                        calculation.expires_at - calculation.calculated_at,
+                    ),
+                    unit="kW" if channel == "p" else "kvar",
+                    now=now_utc,
+                )
             if channel == "p":
                 packet.calculation.p_ctrl_kw = calculation.target
             else:
@@ -349,13 +394,42 @@ class EnergyCycleRunner:
             dispatch_config_hash=submitted.config_hash,
         )
         update.observed_at.FromDatetime(datetime.now(UTC))
-        await self._watch.publish("energy_manager.control_execution", update, submitted.config_hash)
+        if receipt.accepted:
+            for device, point, command in zip(
+                receipt.command_devices, receipt.point_ids, receipt.command_ids, strict=True
+            ):
+                update.items.add(
+                    device_id=device,
+                    command_id=command,
+                    channel=_CHANNELS[self._command_channel(device, point)],
+                    progress=update.progress,
+                )
+        await self._publish_execution(receipt, update, submitted.config_hash)
+
+    def _command_channel(self, device: str, point: str) -> str:
+        matches = [
+            binding.channel
+            for binding in self._commands
+            if binding.device_id == device and binding.point_id == point
+        ]
+        if len(matches) != 1:
+            raise RunnerError("Commander result point cannot be mapped to a unique P/Q channel")
+        return matches[0]
+
+    async def _publish_execution(
+        self, tracked: TrackedRequest, update: em.CommandExecutionUpdate, frame_hash: str
+    ) -> None:
+        """一个执行帧只能引用一个分配周期，双通道共享原请求号。"""
+        topic = "energy_manager.control_execution"
+        for packet in _execution_frames(tracked, update):
+            await self._watch.publish(topic, packet, frame_hash)
 
     async def _publish_query(
         self, tracked: TrackedRequest, result: cmd.GetRequestResultResponse
     ) -> None:
         update = em.CommandExecutionUpdate(
             request_id=tracked.request_id,
+            dispatch_config_hash=tracked.dispatch_config_hash,
             progress=(
                 em.COMMAND_PROGRESS_APPLIED
                 if tracked.io_settled
@@ -365,22 +439,15 @@ class EnergyCycleRunner:
                     for item in result.commands
                 )
                 else em.COMMAND_PROGRESS_FAILED
-                if tracked.io_settled and result.commands
+                if tracked.io_settled and result.commands and result.state != "UNKNOWN"
                 else em.COMMAND_PROGRESS_UNKNOWN
             ),
         )
         for item in result.commands:
-            matching = [
-                binding
-                for binding in self._commands
-                if binding.device_id == item.device_id and binding.point_id == item.point_id
-            ]
-            if len(matching) != 1:
-                raise RunnerError("Commander result point cannot be mapped to a unique P/Q channel")
             child = update.items.add(
                 command_id=item.command_id,
                 device_id=item.device_id,
-                channel=_CHANNELS[matching[0].channel],
+                channel=_CHANNELS[self._command_channel(item.device_id, item.point_id)],
                 io_settled=item.io_settled,
                 outcome=item.outcome,
                 error_code=item.error_code,
@@ -404,8 +471,4 @@ class EnergyCycleRunner:
             if item.HasField("updated_at"):
                 child.observed_at.CopyFrom(item.updated_at)
         update.observed_at.FromDatetime(datetime.now(UTC))
-        await self._watch.publish(
-            "energy_manager.control_execution",
-            update,
-            self._cycle.config_hash(),
-        )
+        await self._publish_execution(tracked, update, self._cycle.config_hash())

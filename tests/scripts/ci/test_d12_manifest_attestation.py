@@ -38,7 +38,11 @@ def _draft() -> dict[str, Any]:
             "device_id": "wtg-1",
             "point_id": "p-1",
         },
-        "commander": {"container": "commander"},
+        "commander": {
+            "container": "commander",
+            "token_env": "WIND_HUB_D12_COMMANDER_TOKEN",
+            "gateway_query_token_env": "WIND_HUB_D12_GATEWAY_QUERY_TOKEN",
+        },
         "gateway_g1": {"container": "g1"},
         "gateway_g2": {"container": "g2"},
         "storage": {
@@ -233,3 +237,18 @@ def test_attestation_signer_rejects_symlink_draft(
     with pytest.raises(ValueError, match="regular operator-owned"):
         signer.main()
     assert not output.exists()
+
+
+@pytest.mark.parametrize("reuse", [False, True])
+def test_d12_requires_independent_gateway_query_identity(
+    reuse: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _observations(monkeypatch)
+    draft = _draft()
+    commander = draft["commander"]
+    if reuse:
+        commander["gateway_query_token_env"] = commander["token_env"]
+    else:
+        del commander["gateway_query_token_env"]
+    with pytest.raises(ValueError, match="separate Gateway-scoped"):
+        signer.attest(draft)

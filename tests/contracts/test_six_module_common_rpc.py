@@ -10,13 +10,20 @@ are lightweight stubs; no gRPC boundary is mocked.
 from __future__ import annotations
 
 import asyncio
+import json
 from datetime import UTC, datetime
 from typing import Any
+from unittest.mock import AsyncMock, Mock, PropertyMock, call
 
 import grpc
 import pytest
+from typer.testing import CliRunner
 
+from cli import rpc_commands
+from cli.main import app
+from collector.application.telemetry import CollectorTelemetry
 from collector.infrastructure.adapters.inbound.grpc.service import CollectorCommonService
+from commander.application.metrics import CommandMetrics
 from commander.application.service_lifecycle import ServiceState
 from commander.infrastructure.adapters.inbound.grpc.server import _Authorized
 from commander.infrastructure.adapters.inbound.grpc.service import CommanderCommonService
@@ -37,8 +44,10 @@ from core.infrastructure.rpc_auth import (
 from data_generator.infrastructure.adapters.inbound.grpc_auth import GeneratorAuthorization
 from data_generator.infrastructure.adapters.inbound.service import GeneratorCommonService
 from industrial_gateway.infrastructure.adapters.inbound.grpc.service import GatewayCommonService
+from industrial_gateway.infrastructure.observability import GatewayObservability
 from sink_service.infrastructure.service import SinkCommonService
 from storage_service.application.config import StorageConfig
+from storage_service.application.metrics import StorageRuntimeMetrics
 from storage_service.infrastructure.adapters.inbound.grpc_server import AuthorizationPolicy
 from storage_service.infrastructure.service import StorageCommonService
 
@@ -85,10 +94,6 @@ class _StubPublisher:
     connected = True
 
 
-class _StubTelemetry:
-    pass
-
-
 class _StubCommanderHealth:
     state = ServiceState.READY
     ready = True
@@ -99,6 +104,12 @@ class _StubCommanderHealth:
 
 
 class _StubCommanderService:
+    def __init__(self) -> None:
+        self.metrics = CommandMetrics()
+
+    def events(self) -> list[Any]:
+        return []
+
     def health(self) -> _StubCommanderHealth:
         return _StubCommanderHealth()
 
@@ -109,7 +120,7 @@ class _StubSinkRuntime:
     class _Plan:
         deliveries: list[Any] = []
         config_hash: str = "a" * 64
-        service_settings: Any = None
+        service_settings = {"metrics_window_ms": 60000}
 
     plan = _Plan()
     ready = True
@@ -126,8 +137,11 @@ class _StubSinkRuntime:
     async def set_delivery(self, delivery_id: str, *, start: bool) -> str:
         return "STOPPED"
 
-    def metrics(self) -> list[Any]:
-        return []
+    def metrics(self) -> dict[str, Any]:
+        return {}
+
+    async def diagnose(self, target_id: str) -> dict[str, Any]:
+        return {}
 
     def events(self) -> list[Any]:
         return []
@@ -135,10 +149,6 @@ class _StubSinkRuntime:
 
 class _StubConsumer:
     recovering = False
-
-
-class _StubMetrics:
-    pass
 
 
 class _StubGatewayCaller:
@@ -167,9 +177,13 @@ class _StubGatewayRuntime:
     def __init__(self, callers: list[_StubGatewayCaller]) -> None:
         self.config = _StubGatewayConfig(callers)
         self.instances: dict[str, Any] = {}
+        self.forwarders: dict[str, Any] = {}
+        self.observability = GatewayObservability(window_seconds=60, interval_ms=1000)
 
 
 class _StubDgRuntime:
+    counters = {"cycles": 7}
+    events: tuple[Any, ...] = ()
     generations: dict[str, Any] = {}
 
 
@@ -276,7 +290,9 @@ def _meta(token: str) -> tuple[tuple[str, str], ...]:
     return (("authorization", f"Bearer {token}"),)
 
 
-async def _build(module: str, monkeypatch: pytest.MonkeyPatch) -> Harness:
+async def _build(
+    module: str, monkeypatch: pytest.MonkeyPatch, *, diagnostic_port: Any = None
+) -> Harness:
     control = _FetchControl(module, "a" * 64)
     manager = await _build_manager(control)
     read_meta: tuple[tuple[str, str], ...] | None = None
@@ -290,7 +306,7 @@ async def _build(module: str, monkeypatch: pytest.MonkeyPatch) -> Harness:
 
     if module == "collector":
         servicer = CollectorCommonService(
-            SERVICE_IDS[module], manager, _StubAcquisition(), _StubPublisher(), _StubTelemetry()
+            SERVICE_IDS[module], manager, _StubAcquisition(), _StubPublisher(), CollectorTelemetry()
         )
         # Production main.py enforces Bearer scopes through ScopedBearerInterceptor,
         # not inside the servicer. Mount the same interceptor so these cases observe
@@ -324,7 +340,10 @@ async def _build(module: str, monkeypatch: pytest.MonkeyPatch) -> Harness:
             RELOAD_TOKEN: ("cli-admin", frozenset({"query", "reload"})),
         }
         servicer = CommanderCommonService(
-            _Authorized(service=_StubCommanderService(), permissions=permissions),
+            _Authorized(
+                service=diagnostic_port if diagnostic_port is not None else _StubCommanderService(),
+                permissions=permissions,
+            ),
             manager,
             SERVICE_IDS[module],
         )
@@ -334,7 +353,11 @@ async def _build(module: str, monkeypatch: pytest.MonkeyPatch) -> Harness:
             permissions[READ_TOKEN] = ("cli-read", frozenset())
 
     elif module == "sink":
-        servicer = SinkCommonService(_StubSinkRuntime(), manager, SERVICE_IDS[module])
+        servicer = SinkCommonService(
+            diagnostic_port if diagnostic_port is not None else _StubSinkRuntime(),
+            manager,
+            SERVICE_IDS[module],
+        )
         # Sink main.py registers the same production scoped interceptor as Collector.
         monkeypatch.setenv("WIND_HUB_SINK_QUERY_TOKEN", READ_TOKEN)
         monkeypatch.setenv("WIND_HUB_SINK_CONTROL_TOKEN", CONTROL_TOKEN)
@@ -376,8 +399,8 @@ async def _build(module: str, monkeypatch: pytest.MonkeyPatch) -> Harness:
         servicer = StorageCommonService(
             SERVICE_IDS[module],
             manager,
-            _StubConsumer(),
-            _StubMetrics(),
+            diagnostic_port if diagnostic_port is not None else _StubConsumer(),
+            StorageRuntimeMetrics(),
             AuthorizationPolicy(StorageConfig.model_validate(values)),
         )
         read_meta, reload_meta = _meta(READ_TOKEN), _meta(RELOAD_TOKEN)
@@ -390,7 +413,9 @@ async def _build(module: str, monkeypatch: pytest.MonkeyPatch) -> Harness:
         monkeypatch.setenv("WIND_HUB_GW_ADMIN_TOKEN", RELOAD_TOKEN)
         callers = [
             _StubGatewayCaller("WIND_HUB_GW_READ_TOKEN", "cli-read", ("read",)),
-            _StubGatewayCaller("WIND_HUB_GW_ADMIN_TOKEN", "cli-admin", ("read", "lifecycle")),
+            _StubGatewayCaller(
+                "WIND_HUB_GW_ADMIN_TOKEN", "cli-admin", ("read", "lifecycle", "diagnose")
+            ),
         ]
         servicer = GatewayCommonService(_StubGatewayRuntime(callers), manager, SERVICE_IDS[module])
         read_meta, reload_meta = _meta(READ_TOKEN), _meta(RELOAD_TOKEN)
@@ -449,7 +474,10 @@ async def test_registration_exposes_all_nine_common_rpcs(
             "Watch",
         ):
             assert name in capabilities.rpc_names
-        assert "watch:service.status" in capabilities.features
+        # Common §5.5.2 的业务 Topic 是示例，逐项核实实际声明的能力。
+        assert [v for v in capabilities.features if v.startswith("watch:")] == [
+            "watch:service.status"
+        ]
         await channel.close()
     finally:
         await _close(harness)
@@ -521,6 +549,14 @@ async def test_reload_four_states_are_reported_accurately(
         assert restart.result == common.RELOAD_RESTART_REQUIRED
         assert restart.config_hash == "b" * 64
 
+        # 同时从正式查询和状态出口核对旧代，防止仅应答携带正确 Hash。
+        active = await stub.GetConfig(common.Empty(), metadata=harness.read_meta, timeout=5)
+        status = await stub.GetServiceStatus(common.Empty(), metadata=harness.read_meta, timeout=5)
+        assert active.config_hash == status.config_hash == applied.config_hash
+        typed = BRANCH_TYPES[module][2]()
+        assert active.applied_config.Unpack(typed)
+        assert typed.service.service_id == SERVICE_IDS[module]
+
         with pytest.raises(grpc.RpcError) as invalid:
             await stub.ReloadConfig(
                 common.ReloadConfigRequest(request_id=""), metadata=harness.reload_meta, timeout=5
@@ -547,6 +583,15 @@ async def test_watch_first_frame_change_and_illegal_requests(
             await call.read()
             call.cancel()
         assert unknown_topic.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+
+        with pytest.raises(grpc.RpcError) as foreign:
+            stream = stub.Watch(
+                common.WatchRequest(topic="energy_manager.device_control"),
+                metadata=harness.read_meta,
+                timeout=5,
+            )
+            await stream.read()
+        assert foreign.value.code() == grpc.StatusCode.INVALID_ARGUMENT
 
         request = common.WatchRequest(topic="service.status")
         request.filter.Pack(common.Empty())
@@ -691,5 +736,201 @@ async def test_revoked_credentials_end_the_watch_stream(
         with pytest.raises(grpc.RpcError):
             await asyncio.wait_for(call.read(), timeout=5)
         await channel.close()
+    finally:
+        await _close(harness)
+
+
+@pytest.mark.parametrize("module", MODULES)
+async def test_cli_common_active_hash_and_authorized_reload(
+    module: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """经真实 CLI 和六种服务核对活动代次，独立角色凭据不可越权。"""
+    harness = await _build(module, monkeypatch)
+    service_id = SERVICE_IDS[module]
+    target = {
+        "endpoint": f"127.0.0.1:{harness.port}",
+        "auth_token_ref": "TEST_COMMON_CLI_TOKEN",
+        "rpc_timeout": 5,
+    }
+    monkeypatch.setenv("TEST_COMMON_CLI_QUERY", READ_TOKEN)
+    if module in {"collector", "sink"}:
+        target["query_token_ref"] = "TEST_COMMON_CLI_QUERY"
+    monkeypatch.setenv("WIND_HUB_CLI_SERVICE_TARGETS", json.dumps({service_id: target}))
+
+    async def invoke(
+        method: str, *, token: str = READ_TOKEN, code: int = 0, **request: str
+    ) -> dict[str, Any]:
+        monkeypatch.setenv("TEST_COMMON_CLI_TOKEN", token)
+        args = ["call", service_id, method, "--request", json.dumps(request)]
+        result = await asyncio.to_thread(CliRunner().invoke, app, args)
+        assert token not in result.output and READ_TOKEN not in result.output
+        assert result.exit_code == code, (result.output, result.exception)
+        if code == 2:
+            assert "PERMISSION_DENIED" in result.output
+            return {}
+        (line,) = [line for line in result.output.splitlines() if line.startswith("{")]
+        return dict(json.loads(line))
+
+    try:
+        assert (await invoke("GetServiceInfo"))["service_id"] == service_id
+        assert "ReloadConfig" in (await invoke("GetCapabilities"))["rpc_names"]
+        assert (await invoke("GetServiceStatus"))["config_hash"] == "a" * 64
+        assert (await invoke("GetConfig"))["config_hash"] == "a" * 64
+        metrics = await invoke("GetMetrics")
+        assert isinstance(metrics["metrics"], list)
+        if module == "data_generator":
+            assert metrics["metrics"][0]["value"] == 7
+        assert (await invoke("GetEvents"))["events"] == []
+        if module == "gateway":
+            await invoke("Diagnose", code=2)
+        report = await invoke("Diagnose", token=RELOAD_TOKEN if module == "gateway" else READ_TOKEN)
+        assert report["overall_status"]
+        assert not harness.control.activations
+        assert (await invoke("GetConfig"))["config_hash"] == "a" * 64
+        emit = rpc_commands._output
+
+        def interrupt(frame: Any, tokens: tuple[str, ...]) -> None:
+            emit(frame, tokens)
+            raise KeyboardInterrupt
+
+        with monkeypatch.context() as patch:
+            patch.setattr(rpc_commands, "_output", interrupt)
+            frame = await invoke("Watch", topic="service.status", code=130)
+        assert frame["config_hash"] == "a" * 64
+        assert frame["topic"] == "service.status" and frame["sequence"] == "1"
+        assert frame["data"]["@type"].endswith("/windhub.common.v1.GetServiceStatusResponse")
+        assert frame["data"]["config_hash"] == frame["config_hash"]
+        if module in {"collector", "sink"}:
+            # 发现成功不能让只读身份获得配置权限。
+            await invoke("ReloadConfig", request_id="read-only", code=2)
+            assert not harness.control.activations
+        for mode, candidate, expected, active in (
+            ("normal", "a", "RELOAD_UNCHANGED", "a"),
+            ("normal", "b", "RELOAD_APPLIED", "b"),
+            ("fail", "c", "RELOAD_FAILED", "b"),
+            ("restart", "c", "RELOAD_RESTART_REQUIRED", "b"),
+        ):
+            harness.control.mode = mode
+            harness.control.rehash(candidate * 64)
+            reply = await invoke("ReloadConfig", token=RELOAD_TOKEN, request_id=expected)
+            assert reply["result"] == expected
+            assert reply["config_hash"] == active * 64
+            assert (await invoke("GetConfig"))["config_hash"] == active * 64
+            assert (await invoke("GetServiceStatus"))["config_hash"] == active * 64
+        assert harness.control.activations == ["b" * 64]
+    finally:
+        await _close(harness)
+
+
+@pytest.mark.parametrize("module", MODULES)
+async def test_slow_status_reader_converges_without_fabricated_gap(
+    module: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """暂停消费时连续切换配置。状态流允许合并未观测的变化，已发帧必须连续。"""
+    harness = await _build(module, monkeypatch)
+    try:
+        async with harness.channel() as channel:
+            stub = harness.stub(channel)
+            request = common.WatchRequest(topic="service.status", min_emit_interval_ms=250)
+            stream = stub.Watch(request, metadata=harness.read_meta, timeout=10)
+            try:
+                first = await stream.read()
+                assert first.sequence == 1 and first.config_hash == "a" * 64
+                hashes = [char * 64 for char in "bcdef"]
+                for index, revision in enumerate(hashes):
+                    harness.control.rehash(revision)
+                    reply = await stub.ReloadConfig(
+                        common.ReloadConfigRequest(request_id=f"slow-{index}"),
+                        metadata=harness.reload_meta,
+                        timeout=3,
+                    )
+                    assert reply.result == common.RELOAD_APPLIED
+                    assert reply.config_hash == revision
+                await asyncio.sleep(0.55)
+                previous = -1
+                for sequence in range(2, len(hashes) + 2):
+                    current = await stream.read()
+                    assert current.runtime_instance_id == first.runtime_instance_id
+                    assert current.sequence == sequence and current.HasField("emitted_at")
+                    assert current.WhichOneof("content") == "data"
+                    payload = common.GetServiceStatusResponse()
+                    assert current.data.Unpack(payload)
+                    assert current.config_hash == payload.config_hash
+                    position = hashes.index(current.config_hash)
+                    assert position > previous
+                    previous = position
+                    if position == len(hashes) - 1:
+                        break
+                assert previous == len(hashes) - 1
+            finally:
+                stream.cancel()
+            resumed = stub.Watch(request, metadata=harness.read_meta, timeout=5)
+            try:
+                final = await resumed.read()
+                assert final.sequence == 1 and final.config_hash == hashes[-1]
+                assert final.runtime_instance_id == first.runtime_instance_id
+                assert harness.control.activations == hashes
+            finally:
+                resumed.cancel()
+    finally:
+        await _close(harness)
+
+
+@pytest.mark.parametrize("module", ["commander", "storage", "sink"])
+async def test_diagnose_uses_only_read_operations(
+    module: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """通过正式 RPC 核对完整依赖调用序列，禁止提交、重放、交付启停和配置换代。"""
+    recovering = PropertyMock(return_value=True)
+    if module == "commander":
+        port = Mock(spec_set=_StubCommanderService())
+        port.health.return_value = _StubCommanderHealth()
+        expected = {
+            "command_journal": "PASS",
+            "audit_publisher": "PASS",
+            "control_dispatcher": "PASS",
+            "persistence": "PASS",
+        }
+        overall = "READY"
+    elif module == "storage":
+        port = Mock(spec_set=_StubConsumer())
+        type(port).recovering = recovering
+        expected = {"kafka_commit_and_replay": "RECOVERING"}
+        overall = "DEGRADED"
+    else:
+        port = Mock(spec_set=_StubSinkRuntime())
+        port.plan = _StubSinkRuntime.plan
+        port.diagnose = AsyncMock(
+            return_value={
+                "source_nats": {"status": "PASS", "detail": "connected"},
+                "target": {"status": "NOT_RUN", "detail": "no probe write"},
+            }
+        )
+        expected = {"source_nats": "PASS", "target": "NOT_RUN"}
+        overall = "UNKNOWN"
+    harness = await _build(module, monkeypatch, diagnostic_port=port)
+    try:
+        async with harness.channel() as channel:
+            stub = harness.stub(channel)
+            options = {"metadata": harness.read_meta, "timeout": 5}
+            before = await stub.GetConfig(common.Empty(), **options)
+            activations = tuple(harness.control.activations)
+            report = await stub.Diagnose(common.DiagnoseRequest(), **options)
+            assert report.overall_status == overall
+            assert len(report.stages) == len(expected)
+            assert {s.stage: s.status for s in report.stages} == expected
+            assert all(s.HasField("observed_at") for s in report.stages)
+            if module == "commander":
+                assert port.mock_calls == [call.health()]
+            elif module == "storage":
+                assert recovering.mock_calls == [call()]
+                assert not port.mock_calls
+            else:
+                assert port.mock_calls == [call.diagnose("")]
+                port.diagnose.assert_awaited_once_with("")
+                assert report.limitations
+                assert all(s.source == "sink.worker.read_only" for s in report.stages)
+            assert await stub.GetConfig(common.Empty(), **options) == before
+            assert tuple(harness.control.activations) == activations
     finally:
         await _close(harness)

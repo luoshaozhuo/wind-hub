@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -9,6 +10,7 @@ from typing import Any
 import pytest
 
 from tests.cross_module import attest_manifest
+from tests.cross_module.requirements import DATA_SEGMENTS, REQUIRED_ROLES
 
 pytestmark = [pytest.mark.unit, pytest.mark.functional, pytest.mark.safety]
 
@@ -30,7 +32,19 @@ def _draft() -> dict[str, Any]:
                 "project": "windhub-int-business-20261210-unique-test",
             },
         },
-        "segments": {},
+        "segments": {
+            "XMOD-TC-004-01": {
+                "protocols": {
+                    protocol: {
+                        "commander": {
+                            "token_env": "WIND_HUB_INT_COMMANDER_TOKEN",
+                            "gateway_query_token_env": "WIND_HUB_INT_GATEWAY_QUERY_TOKEN",
+                        }
+                    }
+                    for protocol in ("modbus", "ads", "iec104")
+                }
+            }
+        },
     }
 
 
@@ -153,7 +167,6 @@ def test_configuration_hash_rejects_unready_or_invalid_response(
 def test_manifest_main_creates_private_exclusive_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    import json
     import os
     import stat
     import sys
@@ -164,7 +177,7 @@ def test_manifest_main_creates_private_exclusive_file(
     monkeypatch.setattr(
         attest_manifest,
         "attest",
-        lambda data: {**data, "source_sha": "a" * 40, "config_hash": "b" * 64},
+        lambda data, *, data_only: {**data, "source_sha": "a" * 40, "config_hash": "b" * 64},
     )
     monkeypatch.setattr(
         sys, "argv", ["attest_manifest", "--draft", str(draft), "--output", str(output)]
@@ -194,7 +207,6 @@ def test_manifest_main_creates_private_exclusive_file(
 def test_manifest_main_rejects_symlink_output(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import json
     import sys
 
     draft = tmp_path / "draft.json"
@@ -209,3 +221,189 @@ def test_manifest_main_rejects_symlink_output(
     with pytest.raises(FileExistsError):
         attest_manifest.main()
     assert actual.read_text(encoding="utf-8") == "unchanged"
+
+
+@pytest.mark.parametrize("protocol", ["modbus", "ads", "iec104"])
+def test_int_control_requires_each_protocol_and_query_identity(protocol: str) -> None:
+    draft = _draft()
+    variants = draft["segments"]["XMOD-TC-004-01"]["protocols"]
+    commander = variants[protocol]["commander"]
+    commander["gateway_query_token_env"] = commander["token_env"]
+    with pytest.raises(ValueError, match=f"{protocol} lacks Gateway-scoped"):
+        attest_manifest.attest(draft)
+    del variants[protocol]
+    with pytest.raises(ValueError, match="all three real PLC protocol"):
+        attest_manifest.attest(draft)
+
+
+def test_preflight_collects_all_missing_segments_without_disclosing_secrets(tmp_path, monkeypatch):
+    from tests.support.qualification_preflight import manifest_issues
+
+    name = "WIND_HUB_INT_MANIFEST"
+    path = tmp_path / "candidate.json"
+    monkeypatch.setenv(name, str(path))
+    path.write_text('{"isolated":true,"source_sha":"private-value","roles":[]}', encoding="utf-8")
+    issues = manifest_issues(name, "b" * 40)
+    assert any("SHA mismatch" in item for item in issues)
+    for segment in ("001", "003", "004"):
+        for protocol in ("modbus", "ads", "iec104"):
+            assert f"XMOD-TC-{segment}-01: missing {protocol}" in issues
+    assert "private-value" not in str(issues)
+
+
+def test_qualification_scopes_separate_r5_from_external_probe(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tests.support import qualification_preflight as preflight
+
+    monkeypatch.setattr(preflight.shutil, "which", lambda name: None)
+    monkeypatch.setattr(preflight, "mount_issues", lambda: ["mount isolation unavailable"])
+    monkeypatch.delenv("WIND_HUB_INT_MANIFEST", raising=False)
+    monkeypatch.delenv("WIND_HUB_D12_MANIFEST", raising=False)
+    monkeypatch.delenv("WIND_HUB_TEST_TDENGINE_ENDPOINT", raising=False)
+    monkeypatch.setenv("WIND_HUB_TEST_TDENGINE_PASSWORD", "private-value")
+    sha = "c" * 40
+    compose = preflight.input_issues("compose", sha)
+    assert compose == ["missing tool: docker"]
+    p3 = preflight.input_issues("p3", sha)
+    assert "mount isolation unavailable" in p3
+    assert "missing tool: taosdump" not in p3
+    assert not any("WIND_HUB" in issue for issue in p3)
+    recovery = preflight.input_issues("recovery", sha)
+    assert set(recovery) == {*p3, "missing tool: taosdump"}
+    wide = preflight.input_issues("wide", sha)
+    assert "WIND_HUB_TEST_TDENGINE_ENDPOINT" in wide
+    system = preflight.input_issues("system", sha)
+    assert {"WIND_HUB_INT_MANIFEST", "WIND_HUB_D12_MANIFEST"} <= set(system)
+    combined = preflight.input_issues("all", sha)
+    assert set(combined) == set(recovery + wide + system)
+    assert "private-value" not in str(combined)
+
+
+def test_mount_guard_rejects_shared_or_unverifiable_namespace(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tests.support.qualification_preflight import mount_issues
+
+    monkeypatch.setattr(Path, "samefile", lambda *_: True)
+    assert mount_issues()
+    monkeypatch.setattr(Path, "samefile", lambda *_: False)
+    monkeypatch.setattr(Path, "read_text", lambda *_: "1 2 0:1 / / rw shared:7 - tmpfs tmpfs rw")
+    assert mount_issues()
+    monkeypatch.setattr(Path, "read_text", lambda *_: "1 2 0:1 / / rw - tmpfs tmpfs rw")
+    assert not mount_issues()
+
+    def denied(*args: object) -> str:
+        raise PermissionError
+
+    monkeypatch.setattr(Path, "read_text", denied)
+    assert mount_issues()
+
+
+@pytest.mark.parametrize("tc", DATA_SEGMENTS)
+def test_data_only_signature_and_scope_isolation(
+    tc: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from tests.support import qualification_preflight as preflight
+
+    draft = _draft()
+    draft["segments"] = {
+        tc: {"protocols": {p: {"protocol": p} for p in ("modbus", "ads", "iec104")}}
+    }
+    for role in REQUIRED_ROLES[tc]:
+        draft["roles"].setdefault(role, {"container": f"int-{role}"})
+    with pytest.raises(ValueError, match="INT-004"):
+        attest_manifest.attest(draft)
+    partial = deepcopy(draft)
+    del partial["roles"]["sink"]
+    with pytest.raises(ValueError, match="missing sink"):
+        attest_manifest.attest(partial, data_only=True)
+    partial = deepcopy(draft)
+    del partial["segments"][tc]["protocols"]["ads"]
+    with pytest.raises(ValueError, match="missing ads"):
+        attest_manifest.attest(partial, data_only=True)
+
+    sha = "b" * 40
+    monkeypatch.setattr(attest_manifest, "_git_sha", lambda: sha)
+    monkeypatch.setattr(attest_manifest, "_configuration_hash", lambda _: "c" * 64)
+    state = {
+        "Image": "sha256:" + "a" * 64,
+        "State": {"Running": True},
+        "Config": {"Labels": {"org.opencontainers.image.revision": sha}},
+    }
+    monkeypatch.setattr(attest_manifest, "docker_inspect", lambda *_: state)
+    draft_path = tmp_path / "draft.json"
+    draft_path.write_text(json.dumps(draft), encoding="utf-8")
+    path = tmp_path / "data.json"
+    monkeypatch.setattr(
+        "sys.argv",
+        ["attest_manifest", "--data-only", "--draft", str(draft_path), "--output", str(path)],
+    )
+    assert attest_manifest.main() == 0
+    output = capsys.readouterr().out
+    assert "INT_DATA_MANIFEST_SIGNED=YES" in output
+    assert "INT_MANIFEST_SIGNED=YES" not in output
+    signed = json.loads(path.read_text(encoding="utf-8"))
+    assert set(signed["segments"]) == {tc}
+    assert set(signed["roles"]) == set(REQUIRED_ROLES[tc])
+    monkeypatch.setenv("WIND_HUB_INT_MANIFEST", str(path))
+    monkeypatch.setenv("WIND_HUB_INT_EVIDENCE_DIR", f"/tmp/windhub-int-evidence-{tmp_path.name}")
+    monkeypatch.delenv("WIND_HUB_D12_MANIFEST", raising=False)
+    monkeypatch.delenv("WIND_HUB_D12_EVIDENCE_DIR", raising=False)
+    monkeypatch.setattr(preflight.shutil, "which", lambda _: None)
+    scope = "int-" + tc.split("-")[2]
+    assert preflight.input_issues(scope, sha) == ["missing tool: docker"]
+    for other in ("int", "int-004", "system"):
+        assert "XMOD-TC-004-01: missing dcems" in preflight.input_issues(other, sha)
+    d12 = preflight.input_issues("d12", sha)
+    assert "WIND_HUB_D12_MANIFEST" in d12
+    assert any("WIND_HUB_D12_EVIDENCE_DIR" in issue for issue in d12)
+    assert not any("INT" in issue or "XMOD" in issue for issue in d12)
+
+
+def test_data_only_rejects_control_and_empty_selection() -> None:
+    draft = _draft()
+    for segments in (draft["segments"], {}, {"unknown": {}}):
+        with pytest.raises(ValueError, match="data-only"):
+            attest_manifest.attest({**draft, "segments": segments}, data_only=True)
+
+
+@pytest.mark.parametrize("role", ["collector", "sink", "energy_manager"])
+def test_common_reload_requires_separate_config_identity(
+    role: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.cross_module.common_rpc.test_common_real import _metadata, _reload_metadata
+
+    example = Path(__file__).parents[2] / "cross_module/manifest.example.json"
+    entry = json.loads(example.read_text(encoding="utf-8"))["roles"][role]
+    query, config = entry["token_env"], entry["config_token_env"]
+    monkeypatch.setenv(query, "q" * 32)
+    monkeypatch.setenv(config, "c" * 32)
+    with pytest.raises(pytest.fail.Exception, match="no approved"):
+        _reload_metadata(role, entry)
+    entry["reload_authorized"] = True
+    assert _metadata(entry) == (("authorization", "Bearer " + "q" * 32),)
+    assert _reload_metadata(role, entry) == (("authorization", "Bearer " + "c" * 32),)
+    for invalid in (None, query, "WIND_HUB_D12_OTHER_TOKEN"):
+        with pytest.raises(pytest.fail.Exception, match="BLOCKED"):
+            _reload_metadata(role, {**entry, "config_token_env": invalid})
+    monkeypatch.setenv(config, "q" * 32)
+    with pytest.raises(pytest.fail.Exception, match="must differ") as failure:
+        _reload_metadata(role, entry)
+    assert "q" * 32 not in str(failure.value)
+    monkeypatch.delenv(config)
+    with pytest.raises(AssertionError, match="missing token environment"):
+        _reload_metadata(role, entry)
+
+
+def test_common_single_identity_still_requires_reload_approval(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tests.cross_module.common_rpc.test_common_real import _metadata, _reload_metadata
+
+    entry: dict[str, Any] = {"token_env": "WIND_HUB_INT_CONFIGURATION_TOKEN"}
+    monkeypatch.setenv(entry["token_env"], "x" * 32)
+    with pytest.raises(pytest.fail.Exception, match="no approved"):
+        _reload_metadata("configuration", entry)
+    entry["reload_authorized"] = True
+    assert _reload_metadata("configuration", entry) == _metadata(entry)

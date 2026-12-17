@@ -14,13 +14,18 @@ import pytest
 from contracts import data_generator_pb2 as dg
 from contracts import data_generator_pb2_grpc as dg_rpc
 from tests.e2e.conftest import docker_inspect, require_token
+from tests.e2e.reconcile import reconcile_persisted
 from tests.e2e.test_full_chain_fault import (
-    _one_source_at_every_exit,
-    _outlets,
+    _drained,
+    _DrainWindow,
+    _prefix_drained,
+    _progress,
     _storage_stats,
+    _wait_common,
+    _watermarks,
 )
 from tests.e2e.test_recovery import _docker, _recover
-from tests.e2e.test_three_exit import _truth
+from tests.e2e.test_three_exit import _storage, _truth
 
 pytestmark = [
     pytest.mark.e2e,
@@ -71,19 +76,10 @@ def test_real_business_outage_does_not_make_stale_three_exit_data_new(
         )
         assert started.accepted and started.generation_id
         try:
-            ready_deadline = time.monotonic() + 100
-            while time.monotonic() < ready_deadline:
-                truth = _truth(source, started.generation_id, begun)
-                if truth and _one_source_at_every_exit(
-                    truth,
-                    _outlets(manifest, begun, begun + timedelta(minutes=5)),
-                    manifest["tolerance"],
-                ):
-                    break
-                time.sleep(2)
-            else:
-                pytest.fail(f"baseline FL-DCEMS/Redis/TD not ready before {role} fault")
-
+            _wait_common(
+                manifest, started.generation_id, begun, 100, evidence_dir / f"{role}-baseline.json"
+            )
+            baseline = _watermarks(_storage_stats(manifest["storage"]))
             held_seconds = int(manifest["recovery"]["fault_hold_seconds"])
             assert 5 <= held_seconds <= 30
             injected_at = datetime.now(UTC)
@@ -94,28 +90,13 @@ def test_real_business_outage_does_not_make_stale_three_exit_data_new(
             finally:
                 _recover(container, project)
             recovered_at = datetime.now(UTC)
-
-            proof: dict[str, Any] | None = None
-            independent: dict[str, list[dict[str, Any]]] = {}
-            deadline = time.monotonic() + 180
-            while time.monotonic() < deadline:
-                truth_after = [
-                    item
-                    for item in _truth(source, started.generation_id, begun)
-                    if item["time"] >= recovered_at
-                ]
-                independent = _outlets(
-                    manifest,
-                    injected_at - timedelta(seconds=2),
-                    recovered_at + timedelta(minutes=5),
-                )
-                proof = _one_source_at_every_exit(truth_after, independent, manifest["tolerance"])
-                if proof is not None:
-                    break
-                time.sleep(2)
-            assert (
-                proof is not None
-            ), f"{role}: no common NEW physical DG sample confirmed after recovery"
+            proof, independent = _wait_common(
+                manifest,
+                started.generation_id,
+                recovered_at,
+                180,
+                evidence_dir / f"{role}-recovery.json",
+            )
             after_stats = _storage_stats(manifest["storage"])
             assert (
                 after_stats.persisted_points_total > before_stats.persisted_points_total
@@ -153,3 +134,50 @@ def test_real_business_outage_does_not_make_stale_three_exit_data_new(
                 timeout=20,
             )
             assert stopped.accepted, stopped
+
+    # 补充观察单独归档，不能将实时出口恢复外推为历史数据完整。
+    drain_start = time.monotonic()
+    frozen = _storage_stats(manifest["storage"])
+    frozen_progress = _progress(frozen)
+    window = _DrainWindow(baseline, frozen, drain_start)
+    truth = [
+        row
+        for row in _truth(source, started.generation_id, begun)
+        if injected_at <= row["time"] <= recovered_at
+    ]
+    assert truth, "missing generator truth during business fault"
+    while True:
+        stats = _storage_stats(manifest["storage"])
+        window.observe(stats)
+        tail = _progress(stats)
+        rows = _storage(
+            manifest["storage"],
+            injected_at - timedelta(seconds=2),
+            recovered_at + timedelta(seconds=2),
+        )
+        match = reconcile_persisted(
+            truth,
+            rows,
+            max_time_error_seconds=float(manifest["tolerance"]["storage_seconds"]),
+            relative_value_error=float(manifest["tolerance"]["value_relative"]),
+        )
+        drained = window.first is not None
+        if (drained and not match["missing"]) or time.monotonic() >= window.deadline:
+            break
+        time.sleep(2)
+    (evidence_dir / f"{role}-persistence.json").write_text(
+        json.dumps(
+            {
+                "generation_id": started.generation_id,
+                "frozen": frozen_progress,
+                "tail": tail,
+                "global_idle": _drained(stats),
+                "prefix_drained": drained,
+                "first_prefix_drain": window.first,
+                "tail_prefix_drained": _prefix_drained(stats, window.marks),
+                "source_durable_reconciliation": match,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )

@@ -8,7 +8,6 @@ import logging
 import os
 import signal
 from datetime import UTC, datetime
-from pathlib import Path
 
 import grpc
 
@@ -20,7 +19,6 @@ from commander.infrastructure.adapters.inbound.grpc.server import (
 from commander.infrastructure.adapters.inbound.grpc.service import (
     CommanderCommonService,
 )
-from commander.infrastructure.adapters.outbound.recovery_authority import IsolationAuthorityClient
 from commander.infrastructure.runtime_config import commander_plan
 from contracts import commander_pb2_grpc, common_pb2_grpc
 from contracts import configuration_pb2 as config_pb
@@ -36,41 +34,15 @@ from core.infrastructure.runtime_config import (
 )
 
 _LOG = logging.getLogger(__name__)
-_RECOVERY_ENV = (
-    "WIND_HUB_COMMANDER_RECOVERY_AUTHORITY_URL",
-    "WIND_HUB_COMMANDER_RECOVERY_CA_CERT",
-    "WIND_HUB_COMMANDER_RECOVERY_CLIENT_CERT",
-    "WIND_HUB_COMMANDER_RECOVERY_CLIENT_KEY",
-    "WIND_HUB_COMMANDER_RECOVERY_AUTHORITY_TOKEN",
-    "WIND_HUB_COMMANDER_RECOVERY_OPERATOR_TOKEN",
-)
 
 
-def _recovery_settings() -> tuple[str, Path, Path, Path, str] | None:
-    """只有证书、独立权威 Bearer 和恢复操作令牌齐备才启用外部恢复。"""
-    values = tuple(os.environ.get(name, "") for name in _RECOVERY_ENV)
-    if not any(values):
-        return None
-    if not all(values):
-        raise ValueError("incomplete external Commander recovery configuration")
-    for raw in values[1:4]:
-        path = Path(raw)
-        if not path.is_absolute() or path.is_symlink() or not path.is_file():
-            raise ValueError("Commander recovery certificate paths must be regular absolute files")
-    return values[0], Path(values[1]), Path(values[2]), Path(values[3]), values[4]
-
-
-def _permissions(*, recovery_enabled: bool = False) -> dict[str, tuple[str, frozenset[str]]]:
+def _permissions() -> dict[str, tuple[str, frozenset[str]]]:
     """Bind a distinct token to each fixed Commander caller role."""
     roles: list[tuple[str, str, tuple[str, ...]]] = [
         ("cli", "WIND_HUB_COMMANDER_CLI_TOKEN", ("query", "reload")),
         ("gateway", "WIND_HUB_COMMANDER_GATEWAY_TOKEN", ("query", "control")),
         ("energy_manager", "WIND_HUB_COMMANDER_ENERGY_MANAGER_TOKEN", ("query", "control")),
     ]
-    if recovery_enabled:
-        roles.append(
-            ("recovery_operator", "WIND_HUB_COMMANDER_RECOVERY_OPERATOR_TOKEN", ("recover",))
-        )
     result: dict[str, tuple[str, frozenset[str]]] = {}
     for caller, reference, grants in roles:
         token = os.environ.get(reference, "")
@@ -95,8 +67,7 @@ async def serve() -> None:
     initial = await get_runtime_config(bootstrap, config_pb.SERVICE_COMMANDER)
     plan = commander_plan(initial)
     service, _typed_manager = build_commander(initial)
-    recovery = _recovery_settings()
-    permissions = _permissions(recovery_enabled=recovery is not None)
+    permissions = _permissions()
 
     async def fetch() -> CurrentRuntimeConfig:
         return await get_runtime_config(bootstrap, config_pb.SERVICE_COMMANDER)
@@ -133,23 +104,9 @@ async def serve() -> None:
 
     boundary = _Authorized(service, permissions)
     common_service = CommanderCommonService(boundary, manager, bootstrap.service_id)
-    authority = (
-        IsolationAuthorityClient(
-            url=recovery[0],
-            ca_cert=recovery[1],
-            client_cert=recovery[2],
-            client_key=recovery[3],
-            bearer_token=recovery[4],
-            instance_id=common_service.runtime_instance_id,
-        )
-        if recovery is not None
-        else None
-    )
     max_rpcs = int(dict(plan.settings)["max_active_rpcs"])
     server = grpc.aio.server(maximum_concurrent_rpcs=max_rpcs)
-    commander_pb2_grpc.add_CommanderServiceServicer_to_server(
-        CommanderRpc(boundary, authority=authority), server
-    )
+    commander_pb2_grpc.add_CommanderServiceServicer_to_server(CommanderRpc(boundary), server)
     common_pb2_grpc.add_CommonServiceServicer_to_server(common_service, server)
     host = initial.config.commander.service.bind_host
     port = initial.config.commander.service.port
@@ -167,12 +124,9 @@ async def serve() -> None:
         await service.start()
         service_started = True
         service.enable_startup_fencing()
-        # This generation routes all enabled devices through the authorized
-        # Gateway session. Native direct device control requires an independent
-        # isolation proof and remains unavailable here.
+        # Production routes use the configured authorized Gateway exclusively.
         if service.startup_native_devices():
             raise RuntimeError("unfenced native control is forbidden")
-        service.require_all_startup_fences()
         await server.start()
         grpc_started = True
         _LOG.info("Commander started with durable journal: %s", bootstrap.service_id)

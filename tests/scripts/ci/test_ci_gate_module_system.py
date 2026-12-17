@@ -219,4 +219,226 @@ def test_merge_gate_selects_energy_manager_and_skips_full_e2e(monkeypatch) -> No
     assert any("tests/energy_manager" in command for command in joined)
     assert all("tests/e2e" not in command for command in joined)
     # 受影响范围执行不得只跑 functional——reliability/performance 用例同样在册。
-    assert any("not e2e and not hardware" in command for command in joined)
+    assert "not e2e and not hardware and not requires_int_manifest" in pytest_commands[0]
+
+
+def test_fast_deduplicates_targets_and_keeps_local_cross_module(monkeypatch) -> None:
+    commands = []
+
+    def capture(checks) -> bool:
+        commands.extend(checks)
+        return True
+
+    monkeypatch.setattr(ci_gate, "_run_many", capture)
+    assert ci_gate.fast_gate("backend-tests", "functional,functional,reliability")
+    assert [label for label, _ in commands] == ["functional", "reliability"]
+    for label, command in commands:
+        assert command[-1] == f"{label} and not e2e and not hardware and not requires_int_manifest"
+
+
+def test_pr_keeps_contract_directory_when_matrix_is_requested(monkeypatch) -> None:
+    commands = []
+
+    def capture(label, command) -> bool:
+        commands.append(command)
+        return True
+
+    monkeypatch.setattr(ci_gate, "_run", capture)
+    assert ci_gate.pr_gate("integration-rpc,system-e2e")
+    assert "tests/contracts" in commands[0]
+    assert "tests/configuration_service" in commands[0]
+    assert not any(arg.startswith("tests/contracts/") for arg in commands[0])
+    monkeypatch.setitem(ci_gate.PR_TARGETS, "missing", ("tests/missing_ci_test.py",))
+    assert not ci_gate.pr_gate("integration-rpc,missing")
+    assert len(commands) == 1
+
+
+@pytest.mark.parametrize("gate", ["performance", "soak"])
+@pytest.mark.parametrize(
+    ("result", "code", "expected"),
+    [("", 0, "PASS"), ("<skipped/>", 0, "BLOCKED"), ("", 1, "FAIL"), ("", 2, "FAIL")],
+)
+def test_qualification_requires_completed_passing_cases(
+    gate: str,
+    result: str,
+    code: int,
+    expected: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    output = tmp_path / "out" / "report.xml"
+    args = ci_gate.build_parser().parse_args([gate, "--output", str(output)])
+    xml = f'<testsuite><testcase name="original">{result}</testcase></testsuite>'
+    if gate == "soak":
+        xml = f"<testsuites>{xml}</testsuites>"
+
+    def run(command: list[str], **kwargs: object) -> object:
+        marker = "performance" if gate == "performance" else "reliability"
+        assert command[command.index("-m", 2) + 1] == f"{marker} and not hardware and not e2e"
+        Path(command[command.index("--junitxml") + 1]).write_text(xml, encoding="utf-8")
+        return ci_gate.subprocess.CompletedProcess(command, code)
+
+    monkeypatch.setattr(ci_gate.subprocess, "run", run)
+    assert ci_gate.qualification_gate(args) == expected
+    if code:
+        verdict, counts = ci_gate.verdict_from_junit(output)
+        assert verdict == expected
+        assert counts["tests"] == 2 and counts["errors"] == 1
+        root = ci_gate.ET.parse(output).getroot()
+        assert root.find(".//testcase[@name='original']") is not None
+        assert root.find(".//property[@name='pytest_returncode']").get("value") == str(code)
+        assert root.find(".//property[@name='junit']").get("value") == "exit_mismatch"
+    else:
+        assert output.read_text(encoding="utf-8") == xml
+
+
+@pytest.mark.parametrize("blocked", ["backend-full", "e2e-matrix-contract", "standard-seed", None])
+def test_release_runs_all_stages_and_requires_each_to_pass(
+    blocked: str | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    labels: list[str] = []
+
+    def run(label: str, command: list[str]) -> bool:
+        labels.append(label)
+        return label != blocked
+
+    def verdict(label: str, paths: tuple[str, ...], marker: str = "", **kwargs: object):
+        labels.append(label)
+        if label == "backend-full":
+            assert paths == ("tests",)
+            assert marker == "functional and not hardware"
+            assert kwargs["extra_args"] == (
+                "--ignore=tests/e2e",
+                "--ignore=tests/contracts/test_d10_matrix_contract.py",
+                "--ignore=tests/contracts/test_dcems_vendor_contract.py",
+                "--ignore=tests/storage_service/queries/test_reconcile_unit.py",
+            )
+        else:
+            assert not marker
+            assert paths == (
+                "tests/contracts/test_d10_matrix_contract.py",
+                "tests/contracts/test_dcems_vendor_contract.py",
+                "tests/storage_service/queries/test_reconcile_unit.py",
+            )
+        return ("BLOCKED" if label == blocked else "PASS"), {}
+
+    monkeypatch.setattr(ci_gate, "_run", run)
+    monkeypatch.setattr(ci_gate, "_run_pytest_verdict", verdict)
+    assert ci_gate.release_gate("backend") is (blocked is None)
+    assert {
+        "standard-seed",
+        "dcems-seed",
+        "test-collection",
+        "backend-full",
+        "e2e-matrix-contract",
+    } <= set(labels)
+
+
+def test_pytest_blocked_requires_explicit_message_prefix(tmp_path: Path) -> None:
+    """用真实 pytest 序列化断言及夹具异常，回溯和断言上下文不得影响归类。"""
+    source = tmp_path / "test_gate_sample.py"
+    source.write_text(
+        """import pytest
+
+@pytest.fixture
+def unavailable():
+    pytest.fail("BLOCKED: missing service", pytrace=False)
+
+def test_setup(unavailable):
+    pass
+
+def test_blocked():
+    assert False, "BLOCKED: missing participant"
+
+def test_failed():
+    pytest.fail("BLOCKED: missing credentials", pytrace=False)
+
+def test_comparison():
+    assert "BLOCKED:" == "expected"
+
+def test_traceback():
+    assert False, "wrong answer"  # BLOCKED: irrelevant
+
+def test_message():
+    pytest.fail("unexpected BLOCKED: wrong result")
+""",
+        encoding="utf-8",
+    )
+    verdict, counts = ci_gate._run_pytest_verdict(
+        "sample", [str(source)], blocked_failure_prefixes=("BLOCKED:",)
+    )
+    assert verdict == "FAIL"
+    assert counts == {"tests": 6, "blocked": 3, "failures": 3, "errors": 0, "skipped": 0}
+
+
+@pytest.mark.parametrize(
+    ("code", "payload", "expected"),
+    [
+        (-11, None, "FAIL"),
+        (139, None, "FAIL"),
+        (0, None, "FAIL"),
+        (5, None, "NOT_RUN"),
+        (2, "<testsuite>", "FAIL"),
+        (0, "", "FAIL"),
+    ],
+)
+def test_missing_or_truncated_junit_records_runner_exit(
+    code: int, payload: str | None, expected: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    output = tmp_path / "result.xml"
+    output.write_text('<testsuite><testcase name="stale"/></testsuite>', encoding="utf-8")
+
+    def run(command: list[str], **kwargs: object) -> object:
+        if payload is not None:
+            Path(command[command.index("--junitxml") + 1]).write_text(payload, encoding="utf-8")
+        return ci_gate.subprocess.CompletedProcess(command, code)
+
+    monkeypatch.setattr(ci_gate.subprocess, "run", run)
+    verdict, counts = ci_gate._run_pytest_verdict("soak", ["tests"], output=str(output))
+    assert verdict == expected
+    assert ci_gate.verdict_from_junit(output) == (verdict, counts)
+    root = ci_gate.ET.parse(output).getroot()
+    assert root.get("name") == "ci_gate.runner"
+    assert root.find(".//property[@name='pytest_returncode']").get("value") == str(code)
+    assert root.find(".//property[@name='junit']").get("value") == (
+        "missing" if payload is None else "malformed"
+    )
+    assert counts["errors"] == (0 if code == 5 else 1)
+    assert counts["tests"] == counts["errors"]
+
+
+def test_release_preserves_both_junit_stages(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "first"
+    monkeypatch.setattr(ci_gate, "fast_gate", lambda *args: True)
+    monkeypatch.setattr(ci_gate, "_run", lambda *args: True)
+
+    def run(label, *args, **kwargs):
+        Path(kwargs["output"]).write_text(label, encoding="utf-8")
+        return ("BLOCKED" if label == "backend-full" else "PASS"), {}
+
+    monkeypatch.setattr(ci_gate, "_run_pytest_verdict", run)
+    assert not ci_gate.release_gate("backend", target)
+    with pytest.raises(FileExistsError):
+        ci_gate.release_gate("backend", target)
+    for label in ("backend-full", "e2e-matrix-contract"):
+        assert (target / f"{label}.xml").read_text(encoding="utf-8") == label
+
+
+def test_readiness_recomputes_each_module_for_same_candidate() -> None:
+    sha = "a" * 40
+    data = {
+        name: {**_keys(), "SOURCE_SHA": sha, "MODULE_ACCEPTANCE": "YES"}
+        for name in ci_gate.MODULE_SUITES
+    }
+    assert ci_gate._modules_accepted(data, sha)
+    assert not ci_gate._modules_accepted(data, "b" * 40)
+    for bad in (
+        {"MODULE_ACCEPTANCE": "YES"},
+        {**data["core"], "MODULE_TEST": "BLOCKED"},
+        {**data["core"], "SOURCE_SHA": "b" * 40},
+    ):
+        assert not ci_gate._modules_accepted({**data, "core": bad}, sha)
+    del data["core"]
+    assert not ci_gate._modules_accepted(data, sha)

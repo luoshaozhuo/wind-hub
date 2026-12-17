@@ -219,8 +219,10 @@ async def test_connect_failure_confirmed_not_sent_and_session_removed(control) -
     )
     try:
         result = await _drain(executor, accepted)
-        assert result[0].state is CommandState.FAILED
+        assert result[0].state is CommandState.INTERRUPTED
+        assert result[0].outcome is CommandOutcome.NOT_SENT
         assert result[0].error_code == "CONNECT_FAILED"
+        assert not session.one_calls and not session.many_calls
         # 连接失败后会话被关闭移除；后续命令重建会话再试。
         session._connect_error = None
         second = await executor.accept(
@@ -451,7 +453,7 @@ async def test_accept_after_close_is_rejected(control) -> None:
         await executor.accept([make_spec()], request_id=f"req-qe-{uuid4().hex}", caller_id="op")
 
 
-async def test_unconverged_connect_timeout_is_unknown(control) -> None:
+async def test_connect_timeout_is_not_sent_but_retains_resources(control) -> None:
     release = asyncio.Event()
 
     class SlowConnect(FakeSession):
@@ -465,10 +467,11 @@ async def test_unconverged_connect_timeout_is_unknown(control) -> None:
         [make_spec()], request_id=f"req-qe-{uuid4().hex}", caller_id="op"
     )
     result = await wait_for_result(executor, accepted[0], timeout=2.0)
-    # 原生连接任务尚未收敛时不能证明物理连接未建立，保守保持 UNKNOWN。
-    assert result.state is CommandState.UNKNOWN
-    assert result.outcome is CommandOutcome.UNKNOWN
+    assert result.state is CommandState.INTERRUPTED
+    assert result.outcome is CommandOutcome.NOT_SENT
     assert result.error_code == "CONNECT_TIMEOUT"
+    assert not executor.io_settled(accepted[0].command_id, result.state, result.error_code)
+    assert not session.one_calls and not session.many_calls
     blocked = await executor.close(grace_seconds=0.2)
     assert "WT01" in blocked
     release.set()
@@ -477,11 +480,12 @@ async def test_unconverged_connect_timeout_is_unknown(control) -> None:
 
 async def test_quiesce_drains_device_then_rejects_with_reloading_error(control) -> None:
     gate = asyncio.Event()
+    release = asyncio.Event()
 
     class SerialSession(FakeSession):
         async def write_one(self, write: ProtocolWrite) -> ProtocolWriteResult:
             gate.set()
-            await asyncio.sleep(0.1)
+            await asyncio.wait_for(release.wait(), 3)
             return await super().write_one(write)
 
     session = SerialSession()
@@ -491,10 +495,12 @@ async def test_quiesce_drains_device_then_rejects_with_reloading_error(control) 
     )
     await gate.wait()
     quiesce = asyncio.create_task(executor.quiesce_devices(frozenset({"WT01"})))
-    await asyncio.sleep(0.05)
+    await asyncio.sleep(0)
+    assert not quiesce.done()
     # quiesce 期间新受理直接失败（fail-fast，不入队）。
     with pytest.raises(RuntimeError):
         await executor.accept([make_spec("p2")], request_id=f"req-qe-{uuid4().hex}", caller_id="op")
+    release.set()
     assert await asyncio.wait_for(quiesce, timeout=2.0) == frozenset()
     result = await wait_for_result(executor, first[0], timeout=2.0)
     assert result.state is CommandState.SUCCEEDED

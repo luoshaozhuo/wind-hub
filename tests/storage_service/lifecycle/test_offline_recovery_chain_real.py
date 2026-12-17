@@ -29,7 +29,7 @@ import sys
 import time
 from collections.abc import Iterator
 from contextlib import closing, suppress
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -61,6 +61,7 @@ from storage_service.infrastructure.instance_recovery_preflight import (
     write_kafka_checkpoint,
 )
 from storage_service.infrastructure.instance_recovery_stage import stage_recovery
+from storage_service.infrastructure.schema_resolver import CurrentStorageResolver
 from tests.fixtures.services import r5_stack
 from tests.fixtures.services.r5_stack import R5Stack
 from tests.storage_service.config_factory import build_storage_config
@@ -92,25 +93,33 @@ def _free_port() -> int:
         return int(sock.getsockname()[1])
 
 
-@pytest.fixture(scope="module")
-def namespace() -> Iterator[Path]:
-    """unshare 挂载命名空间：hosts 覆盖（configuration 主机名）可用时生效。"""
-    hosts = Path(f"/tmp/sb-hosts-{uuid4().hex[:8]}")
+@pytest.fixture(scope="module", autouse=True)
+def namespace(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+    """仅在独立、私有挂载命名空间中覆盖 hosts，绝不改宿主解析。"""
+    from tests.support.qualification_preflight import mount_issues
+
+    issues = mount_issues()
+    if issues:
+        pytest.skip("NOT_RUN: " + ", ".join(issues))
+    hosts = tmp_path_factory.mktemp("storage-dns") / "hosts"
     hosts.write_text("127.0.0.1 configuration localhost\n")
     mount = subprocess.run(
         ["mount", "--bind", str(hosts), "/etc/hosts"], capture_output=True, text=True, timeout=20
     )
     if mount.returncode != 0:
-        hosts.unlink(missing_ok=True)
-        pytest.skip(
-            "NOT_RUN: cannot override /etc/hosts for the real startup path "
-            f"(mount --bind failed: {mount.stderr.strip()})"
-        )
+        pytest.skip(f"NOT_RUN: private hosts mount unavailable: {mount.stderr.strip()}")
     try:
+        assert socket.gethostbyname("configuration") == "127.0.0.1"
         yield hosts
     finally:
-        subprocess.run(["umount", "/etc/hosts"], capture_output=True, timeout=20)
-        hosts.unlink(missing_ok=True)
+        subprocess.run(["umount", "/etc/hosts"], check=True, timeout=20)
+
+
+@pytest.fixture(autouse=True)
+def local_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
+    """仅在本用例内使用 R5 实例凭据，不影响后续外部实例探测。"""
+    monkeypatch.setenv("WIND_HUB_TDENGINE_USER", "root")
+    monkeypatch.setenv("WIND_HUB_TDENGINE_PASSWORD", "taosdata")
 
 
 @pytest.fixture(scope="module")
@@ -154,33 +163,37 @@ def target() -> Iterator[_Target]:
     )
     if created.returncode != 0:
         pytest.skip(f"NOT_RUN: cannot start isolated TDengine target: {created.stderr.strip()}")
-    deadline = time.monotonic() + 90
-    import taosws
-
-    last: Exception | None = None
-    while time.monotonic() < deadline:
-        try:
-            connection = taosws.connect(
-                user="root",
-                password="taosdata",
-                host="127.0.0.1",
-                port=port,
-                read_timeout="5s",
-            )
-            try:
-                list(connection.query("SELECT SERVER_VERSION()"))
-            finally:
-                connection.close()
-            break
-        except Exception as exc:  # noqa: BLE001
-            last = exc
-            time.sleep(1.0)
-    else:
-        pytest.skip(f"NOT_RUN: isolated TDengine target not ready: {last}")
+    container_id = created.stdout.strip()
     try:
-        yield _Target(container, "127.0.0.1", port)
+        deadline = time.monotonic() + 90
+        import taosws
+
+        last: Exception | None = None
+        while time.monotonic() < deadline:
+            try:
+                connection = taosws.connect(
+                    user="root",
+                    password="taosdata",
+                    host="127.0.0.1",
+                    port=port,
+                    read_timeout="5s",
+                )
+                try:
+                    version = list(connection.query("SELECT SERVER_VERSION()"))
+                finally:
+                    connection.close()
+                break
+            except Exception as exc:  # noqa: BLE001
+                last = exc
+                time.sleep(1.0)
+        else:
+            pytest.skip(f"NOT_RUN: isolated TDengine target not ready: {last}")
+        assert str(version[0][0]) == "3.3.6.13"
+        yield _Target(container_id, "127.0.0.1", port)
     finally:
-        subprocess.run(["docker", "rm", "-f", container], capture_output=True, timeout=60)
+        subprocess.run(
+            ["docker", "rm", "-f", "-v", container_id], capture_output=True, timeout=60, check=True
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -284,6 +297,7 @@ class _StorageProcess:
             return self.popen.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
             self.popen.kill()
+            self.popen.wait(timeout=10)
             raise AssertionError("Storage did not stop within the drain timeout") from None
 
     def crash(self) -> int:
@@ -631,7 +645,9 @@ async def _prepare_chain(
             assert time.monotonic() < deadline, "old instance did not consume record0"
             await asyncio.sleep(0.5)
     finally:
+        shutdown_started = time.monotonic()
         drain_rc = old_process.stop()
+        drained = time.monotonic()
     assert drain_rc == 0, "旧实例必须干净退出（无未处理故障）"
     # 停机后没有残余写入任务：行集在停机后保持稳定。
     import taosws
@@ -708,8 +724,6 @@ async def _prepare_chain(
     ledger_root.mkdir()
     ledger_artifact = ledger_root / "artifact"
     backup_instance_ledger(old_root / "storage_metadata.sqlite3", ledger_artifact)
-    os.environ["WIND_HUB_TDENGINE_USER"] = "root"
-    os.environ["WIND_HUB_TDENGINE_PASSWORD"] = "taosdata"
     backup_config_root = tmp_path / "backup-config"
     backup_config_root.mkdir()
     base = build_storage_config()
@@ -763,6 +777,9 @@ async def _prepare_chain(
     )
     assert staged["result"] == "STAGED_NOT_ACTIVATED"
     return _Chain(
+        shutdown_started=shutdown_started,
+        drained=drained,
+        staged_at=time.monotonic(),
         suffix=suffix,
         topic=topic,
         group=group,
@@ -818,6 +835,7 @@ async def test_full_offline_recovery_chain_a_to_e(
             tdengine_password="taosdata",
             runtime_tdengine_endpoint=f"{target.host}:{target.port}",
         )
+        installed_at = time.monotonic()
         assert result["result"] == "OFFLINE_FILES_READY"
         assert result["service_started"] is False
         assert result["kafka_offsets_modified"] is False
@@ -848,11 +866,13 @@ async def test_full_offline_recovery_chain_a_to_e(
         # 重启同一 Configuration 服务以读取新参数。
         config_service.stop()
         config_service = _ConfigService(chain.tmp_path / "configuration.sqlite3")
+        restart_started = time.monotonic()
         new_process = _start_storage(
             config_port=config_service.port,
             grpc_port=grpc_port,
             log_path=tmp_path / "recovered-storage.log",
         )
+        first_unavailable: float | None = None
         replay_seen_unavailable = False
         try:
             _wait_serving(new_process)
@@ -871,6 +891,8 @@ async def test_full_offline_recovery_chain_a_to_e(
                     point_table_id=chain.table_id,
                 )
                 if category == "unavailable":
+                    if first_unavailable is None:
+                        first_unavailable = time.monotonic()
                     replay_seen_unavailable = True
                 elif category == "error":
                     raise AssertionError(f"query failed during replay: {payload}")
@@ -912,8 +934,29 @@ async def test_full_offline_recovery_chain_a_to_e(
             ]
             assert len(ts_rows) == 1, f"同 ts 不得产生多行: {len(ts_rows)}"
             assert float(ts_rows[0][1]["p0"]) == 1600.0, ts_rows
-            # 积压独立 ts 行数（1000 条 burst）。
-            assert len(rows) == 3001, len(rows)
+            base_us = _iso_us("2026-12-09 10:00:00.000000")
+            expected = {base_us: {"p0": 1600.0, "p1": 1.0, "p2": 2.0}}
+            for index in range(3000):
+                expected[base_us + 1000 + index] = {"p0": float(index), "p1": 0.5, "p2": 0.25}
+            assert len(rows) == len(expected) and dict(rows) == expected
+            verified = time.monotonic()
+            assert first_unavailable is not None
+            # 计划停机至完整读回含测试造数，不能代替非计划故障检测时间。
+            assert chain.shutdown_started <= chain.drained <= chain.staged_at <= installed_at
+            assert installed_at <= restart_started <= first_unavailable <= verified
+            print(
+                "STORAGE_REPLAY_MEASURED",
+                {
+                    "shutdown_to_drain_s": chain.drained - chain.shutdown_started,
+                    "drain_to_staged_s": chain.staged_at - chain.drained,
+                    "staged_to_installed_s": installed_at - chain.staged_at,
+                    "installed_to_start_s": restart_started - installed_at,
+                    "shutdown_to_verified_s": verified - chain.shutdown_started,
+                    "start_to_unavailable_s": first_unavailable - restart_started,
+                    "unavailable_to_verified_s": verified - first_unavailable,
+                    "start_to_verified_s": verified - restart_started,
+                },
+            )
 
             # 同内容重复消费幂等：重发 off1 同 record_id/内容。
             replay_copy = _wire_record(
@@ -967,39 +1010,63 @@ async def test_full_offline_recovery_chain_a_to_e(
             shutdown_rc = new_process.stop()
         assert shutdown_rc == 0
 
-        # ---- 正常启动不清除不可变历史绑定；重启后归档仍可用 ----
-        assert (data_root / "semantic-bindings" / f"{chain.config_id}.binding").is_file()
-        restarted = _start_storage(
-            config_port=config_service.port,
-            grpc_port=grpc_port,
-            log_path=tmp_path / "recovered-storage-2.log",
+        # 同设备、同表名、同时间戳，不同点表语义和数值。只在实例退出后追加绑定。
+        directory = data_root / "semantic-bindings"
+        original = directory / f"{chain.config_id}.binding"
+        frozen = original.read_bytes()
+        revised = _point_table(chain.suffix)
+        revised.points[0].business_point_name = "revised_active_power"
+        revised_id = point_table_identity(revised)
+        revised_config = device_config_identity(chain.device, revised)
+        assert revised_id != chain.table_id and revised_config != chain.config_id
+        with MetadataStore(data_root / "storage_metadata.sqlite3") as store:
+            resolver = CurrentStorageResolver(directory, store)
+            resolver.pin_current((chain.device,), (revised,), frozenset({_FARM}))
+            assert resolver.archive.load_device(revised_config).point_table == revised
+            assert original.read_bytes() == frozen
+
+        revised_record = _wire_record(
+            table=revised,
+            device=chain.device,
+            device_config_id=revised_config,
+            batch_id=f"revision-two-{chain.suffix}",
+            offset=3004,
+            values=(2300.0, 31.0, 32.0),
         )
-        try:
-            _wait_serving(restarted)
-            category, page = "unavailable", None
-            deadline = time.monotonic() + 60
-            while time.monotonic() < deadline:
-                category, page = _query_samples(
-                    restarted,
-                    device_id=chain.device.device_id,
-                    point_ids=("p0",),
-                    start_us=start_us,
-                    end_us=end_us,
-                    point_table_id=chain.table_id,
-                )
-                if category == "ok":
-                    break
-                await asyncio.sleep(0.3)
-            assert category == "ok"
-            values = {
-                point_id: value
-                for ts, row_values in page
-                if abs(ts - _iso_us("2026-12-09 10:00:00.000000")) <= 1
-                for point_id, value in row_values.items()
-            }
-            assert float(values["p0"]) == 1600.0
-        finally:
-            assert restarted.stop() == 0
+        await _produce(stack.kafka, chain.topic, [revised_record])
+        revised_rows = [(base_us, {"p0": 2300.0, "p1": 31.0, "p2": 32.0})]
+        for number in (2, 3):
+            restarted = _start_storage(
+                config_port=config_service.port,
+                grpc_port=grpc_port,
+                log_path=tmp_path / f"recovered-storage-{number}.log",
+            )
+            try:
+                _wait_serving(restarted)
+                deadline = time.monotonic() + 60
+                while await _read_committed(stack.kafka, chain.group, chain.topic) != 3005:
+                    assert time.monotonic() < deadline, "revised record not committed"
+                    await asyncio.sleep(0.3)
+                for table_id, reference in ((chain.table_id, rows), (revised_id, revised_rows)):
+                    deadline = time.monotonic() + 60
+                    while True:
+                        category, page = _query_samples(
+                            restarted,
+                            device_id=chain.device.device_id,
+                            point_ids=("p0", "p1", "p2"),
+                            start_us=start_us,
+                            end_us=end_us,
+                            point_table_id=table_id,
+                        )
+                        if category == "ok":
+                            break
+                        assert category in {"starting", "unavailable"}, page
+                        assert time.monotonic() < deadline, table_id
+                        await asyncio.sleep(0.3)
+                    assert list(page) == reference, table_id
+                assert original.read_bytes() == frozen
+            finally:
+                assert restarted.stop() == 0
     finally:
         config_service.stop()
 
@@ -1101,13 +1168,22 @@ async def test_install_fault_matrix_never_publishes_partial_history(
     # 1. 复制中断（首个复制即失败）。
     import storage_service.infrastructure.instance_recovery_install as module
 
+    injected_at: float | None = None
+
     def broken_copy(source: Any, destination: Any, *args: Any, **kwargs: Any) -> None:
+        nonlocal injected_at
+        injected_at = time.monotonic()
         raise OSError("injected copy interruption")
 
     real_copy = module.shutil.copyfileobj
     module.shutil.copyfileobj = broken_copy  # type: ignore[assignment]
     try:
-        root = await attempt("copy-interrupt")
+        root = fresh_root("copy-interrupt")
+        with pytest.raises(OSError, match="injected copy interruption"):
+            await install_offline_recovery(data_root=root, **base_kwargs)
+        detected_at = time.monotonic()
+        assert injected_at is not None and detected_at >= injected_at
+        print("STORAGE_COPY_FAULT_MEASURED", {"injection_to_error_s": detected_at - injected_at})
     finally:
         module.shutil.copyfileobj = real_copy  # type: ignore[assignment]
     assert (root / "recovery_state").read_bytes() == b"PREPARING\n"
@@ -1211,6 +1287,7 @@ async def test_old_instance_drain_timeout_never_claims_safety(
     group = f"grp-drain-{suffix}"
     old_root = tmp_path / "drain-instance"
     old_root.mkdir(mode=0o700)
+    volume["provision"](old_root)
     table = _point_table(suffix)
     device = _device(table, suffix)
     config_id = device_config_identity(device, table)
@@ -1375,6 +1452,74 @@ async def test_startup_sigterm_during_native_open_converges(
 # ---------------------------------------------------------------------------
 
 
+def _capacity_stats(port: int) -> dict[str, int]:
+    from contracts import storage_service_pb2 as pb
+
+    with closing(_storage_channel(port)) as channel:
+        stub = storage_service_pb2_grpc.StorageServiceStub(channel)
+        stats = stub.GetStorageStats(pb.GetStorageStatsRequest(), metadata=_metadata(), timeout=5)
+    return {
+        "persisted": stats.persisted_rows_total,
+        "points": stats.persisted_points_total,
+        "confirmed": stats.confirmed_records_total,
+        "buffer": stats.buffer_rows,
+        "unknown": stats.write_unknown_total,
+        "conflicts": stats.schema_conflicts_total,
+    }
+
+
+def _verify_capacity_rows(
+    process: _StorageProcess,
+    endpoint: str,
+    schema: WideSchema,
+    device_ids: tuple[str, ...],
+    start_us: int,
+    cycles: int,
+) -> None:
+    """逐设备流式核对所有 SQL 列和质量位，另从分页 RPC 交叉验证首中尾三列。"""
+    import taosws
+
+    host, port = endpoint.split(":")
+    connection = taosws.connect(
+        user="root", password="taosdata", host=host, port=int(port), read_timeout="30s"
+    )
+    columns = ",".join(column.column_name for column in schema.columns)
+    quality = b"\x55" * 125  # 500 个 GOOD，每点低位在前的 01。
+    indices = (0, 249, 499)
+    try:
+        for index, device_id in enumerate(device_ids):
+            table = f"{schema.database_name(_FARM)}.{schema.subtable_name(device_id)}"
+            rows = connection.query(
+                f"SELECT CAST(ts AS BIGINT),{columns},quality FROM {table} ORDER BY ts"
+            )
+            count = 0
+            for cycle, row in enumerate(rows):
+                assert int(row[0]) == start_us + cycle * 100_000
+                base = index * 10_000_000 + cycle * 1000
+                assert list(row[1:-1]) == [base + point + 0.5 for point in range(500)]
+                assert bytes(row[-1]) == quality
+                count += 1
+            assert count == cycles, (device_id, count)
+            state, samples = _query_samples(
+                process,
+                device_id=device_id,
+                point_ids=tuple(f"p{point:03d}" for point in indices),
+                point_table_id=schema.point_table_id,
+                start_us=start_us,
+                end_us=start_us + cycles * 100_000,
+            )
+            assert state == "ok", samples
+            assert len(samples) == cycles
+            for cycle, (ts, values) in enumerate(samples):
+                assert ts == start_us + cycle * 100_000
+                assert values == {
+                    f"p{point:03d}": index * 10_000_000 + cycle * 1000 + point + 0.5
+                    for point in indices
+                }
+    finally:
+        connection.close()
+
+
 async def test_formal_600s_capacity_30x500x10hz(
     stack: R5Stack, volume: dict[str, Any], tmp_path: Path, namespace: Path
 ) -> None:
@@ -1400,7 +1545,7 @@ async def test_formal_600s_capacity_30x500x10hz(
             dtype="float64",
         )
     table_id = point_table_identity(table)
-    WideSchema.build(
+    schema = WideSchema.build(
         point_table_id=table_id,
         data_level=WideDataLevel.PROTOCOL,
         points=tuple(PhysicalPoint(f"p{index:03d}", "DOUBLE") for index in range(point_count)),
@@ -1409,6 +1554,8 @@ async def test_formal_600s_capacity_30x500x10hz(
 
     root = tmp_path / "capacity-instance"
     root.mkdir(mode=0o700)
+    volume["provision"](root)
+    identities: dict[str, str] = {}
     archive = SemanticBindingArchive(root / "semantic-bindings")
     metadata = MetadataStore(root / "storage_metadata.sqlite3")
     metadata.open()
@@ -1422,11 +1569,12 @@ async def test_formal_600s_capacity_30x500x10hz(
                 device_type="wind_turbine",
             )
             archive.pin(device, table)
+            identities[device.device_id] = device_config_identity(device, table)
             metadata.register_semantic_binding(
                 SemanticBinding(
                     device=device,
                     point_table=table,
-                    device_config_id=device_config_identity(device, table),
+                    device_config_id=identities[device.device_id],
                     point_table_id=table_id,
                 )
             )
@@ -1455,101 +1603,150 @@ async def test_formal_600s_capacity_30x500x10hz(
         log_path=tmp_path / "capacity-storage.log",
     )
     samples: list[dict[str, Any]] = []
+    cycles = int(duration_s * rate_hz)
+    target_rate = device_count * rate_hz
+    start_time = datetime.now(UTC).replace(microsecond=0) - timedelta(seconds=duration_s)
+    load_task: asyncio.Task[None] | None = None
     try:
         _wait_serving(process)
-        started = time.monotonic()
+        producer = AIOKafkaProducer(
+            bootstrap_servers=stack.kafka, acks="all", max_batch_size=800_000
+        )
+        await producer.start()
         produced = 0
+        ack_times: list[float] = []
+        started = time.monotonic()
 
         async def produce_load() -> None:
             nonlocal produced
-            producer = AIOKafkaProducer(bootstrap_servers=stack.kafka)
-            await producer.start()
-            try:
-                batch_interval = 1.0 / rate_hz
-                next_at = time.monotonic()
-                while time.monotonic() - started < duration_s:
-                    for device_index in range(device_count):
-                        device = configuration_pb.RuntimeDevice(
-                            device_id=f"wtg-cap-{device_index:03d}",
-                            farm_id=farm,
-                            protocol=table.protocol,
-                            point_table_name=table.table_name,
-                            device_type="wind_turbine",
+            for cycle in range(cycles):
+                await asyncio.sleep(max(0.0, started + cycle / rate_hz - time.monotonic()))
+                instant = start_time + timedelta(milliseconds=100 * cycle)
+                stamp = instant.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+                pending = []
+                for index, (device_id, config_id) in enumerate(identities.items()):
+                    batch = f"cap-{index}-{cycle}"
+                    entries = [
+                        point_entry(
+                            f"p{point:03d}",
+                            index * 10_000_000 + cycle * 1000 + point + 0.5,
+                            sample_id=f"{batch}-{point}",
                         )
-                        # 500 点载荷
-                        entries = [point_entry(f"p{i:03d}", 0.5 + i) for i in range(point_count)]
-                        payload = build_record(
-                            entries,
-                            batch_id=f"cap-{produced}",
-                            wind_farm_id=farm,
-                            collector_id="collector",
-                            task_id="task",
-                            device_id=f"wtg-cap-{device_index:03d}",
-                            device_type="wind_turbine",
-                            device_config_id=device_config_identity(device, table),
-                            point_table_id=table_id,
-                            data_level=WideDataLevel.PROTOCOL.value,
-                            sample_time="2026-12-09T12:00:00Z",
-                            publish_time="2026-12-09T12:00:01Z",
-                        )
-                        await producer.send_and_wait(
+                        for point in range(point_count)
+                    ]
+                    payload = build_record(
+                        entries,
+                        batch_id=batch,
+                        wind_farm_id=farm,
+                        device_id=device_id,
+                        device_config_id=config_id,
+                        point_table_id=table_id,
+                        data_level=WideDataLevel.PROTOCOL.value,
+                        sample_time=stamp,
+                        publish_time=stamp,
+                    )
+                    pending.append(
+                        await producer.send(
                             topic,
                             encode_record(payload),
                             partition=0,
-                            key=f"{farm}:wtg-cap-{device_index:03d}".encode(),
+                            key=f"{farm}:{device_id}".encode(),
                         )
-                        produced += 1
-                    next_at += batch_interval
-                    delay = next_at - time.monotonic()
-                    if delay > 0:
-                        await asyncio.sleep(delay)
-            finally:
-                await producer.stop()
+                    )
+                confirmed = await asyncio.gather(*pending)
+                assert [item.offset for item in confirmed] == list(
+                    range(produced, produced + device_count)
+                )
+                produced += device_count
+                ack_times.append(time.monotonic() - started)
 
-        load_task = asyncio.create_task(produce_load())
-        deadline = started + duration_s
-        next_sample = started + sample_interval_s
-        while time.monotonic() < deadline:
-            await asyncio.sleep(1)
-            if time.monotonic() >= next_sample:
+        try:
+            load_task = asyncio.create_task(produce_load())
+            for tick in range(1, int(duration_s / sample_interval_s) + 1):
+                due = started + tick * sample_interval_s
+                await asyncio.wait({load_task}, timeout=max(0.0, due - time.monotonic()))
+                if load_task.done():
+                    await load_task
+                    await asyncio.sleep(max(0.0, due - time.monotonic()))
+                sample = await asyncio.to_thread(_capacity_stats, grpc_port)
                 committed = await _read_committed(stack.kafka, group, topic)
                 samples.append(
                     {
-                        "t": round(time.monotonic() - started, 1),
+                        **sample,
+                        "t": time.monotonic() - started,
                         "produced": produced,
                         "committed": committed,
-                        "backlog": (produced - (committed or 0)),
+                        "backlog": produced - (committed or 0),
                     }
                 )
-                next_sample += sample_interval_s
-        await load_task
-        # 结算与最终一致性
-        settle = time.monotonic() + 180
-        while time.monotonic() < settle:
-            committed = await _read_committed(stack.kafka, group, topic)
-            if committed is not None and committed >= produced - device_count:
+                print("P3_SAMPLE=" + json.dumps(samples[-1], sort_keys=True))
+            assert load_task.done(), f"600 秒内未完成全部发送，已确认 {produced} 行"
+            await load_task
+            assert ack_times[-1] <= duration_s
+        finally:
+            if load_task is not None and not load_task.done():
+                load_task.cancel()
+                await asyncio.gather(load_task, return_exceptions=True)
+            await producer.stop()
+
+        settle = started + duration_s + 180
+        while True:
+            final_committed = await _read_committed(stack.kafka, group, topic)
+            final = _capacity_stats(grpc_port)
+            if (
+                final_committed == produced
+                and final["confirmed"] == produced
+                and not final["buffer"]
+            ):
+                break
+            if time.monotonic() >= settle:
                 break
             await asyncio.sleep(2)
-        final_committed = await _read_committed(stack.kafka, group, topic)
+        drain_seconds = time.monotonic() - started - duration_s
+        first, last = samples[1], samples[-3]  # 60 s 到 540 s
+        elapsed = last["t"] - first["t"]
+        rates = {
+            key: (last[key] - first[key]) / elapsed for key in ("persisted", "backlog", "buffer")
+        }
+        # 按固定窗口内实际获得 Kafka 确认的周期计数，避免 RPC 采样抖动改变分母。
+        steady_cycles = sum(60.0 <= instant < 540.0 for instant in ack_times)
+        rates["produced"] = steady_cycles * device_count / 480.0
+        report = {
+            "target": {
+                "devices": device_count,
+                "points": point_count,
+                "hz": rate_hz,
+                "seconds": duration_s,
+            },
+            "produced": produced,
+            "final_committed": final_committed,
+            "final": final,
+            "samples": samples,
+            "steady_rates": rates,
+            "drain_seconds": drain_seconds,
+            "three_outlets": "NOT_RUN (需 D12 部署栈)",
+        }
+        evidence = json.dumps(report, sort_keys=True)
+        print("\nFORMAL_600S_CAPACITY=" + evidence)
+        (tmp_path / "formal_600s_capacity.json").write_text(evidence, encoding="utf-8")
+        assert final_committed == produced == device_count * cycles
+        assert final["persisted"] == final["confirmed"] == produced
+        assert final["points"] == produced * point_count
+        assert final["buffer"] == final["unknown"] == final["conflicts"] == 0
+        _verify_capacity_rows(
+            process,
+            stack.tdengine_rest,
+            schema,
+            tuple(identities),
+            int(start_time.timestamp()) * 1_000_000,
+            cycles,
+        )
+        assert rates["produced"] >= target_rate
+        assert rates["persisted"] >= 0.95 * target_rate
+        assert max(rates["backlog"], rates["buffer"]) <= 0.02 * target_rate
     finally:
-        shutdown_rc = process.stop()
-        config_service.stop()
-    import json as _json
-
-    report = {
-        "target": {
-            "devices": device_count,
-            "points": point_count,
-            "hz": rate_hz,
-            "seconds": duration_s,
-        },
-        "produced": produced,
-        "final_committed": final_committed,
-        "samples": samples,
-        "three_outlets": "NOT_RUN (需 D12 部署栈)",
-    }
-    print("\nFORMAL_600S_CAPACITY=" + _json.dumps(report, sort_keys=True))
-    (tmp_path / "formal_600s_capacity.json").write_text(_json.dumps(report, sort_keys=True))
+        try:
+            shutdown_rc = process.stop()
+        finally:
+            config_service.stop()
     assert shutdown_rc == 0
-    assert produced >= device_count * rate_hz * duration_s * 0.8, produced
-    assert final_committed is not None and final_committed >= produced - device_count

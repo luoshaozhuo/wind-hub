@@ -1,0 +1,35 @@
+=== release gate ===
+==> test-structure
+[PASS] test-structure
+==> standard-seed
+[FAIL] standard-seed: exit=1
+==> dcems-seed
+[FAIL] dcems-seed: exit=1
+==> ruff
+[PASS] ruff
+==> ruff-format
+[PASS] ruff-format
+==> mypy
+[PASS] mypy
+==> import-linter
+[PASS] import-linter
+==> test-collection
+[PASS] test-collection
+==> backend-full
+[BLOCKED] backend-full: {'tests': 2707, 'failures': 0, 'errors': 0, 'skipped': 66, 'blocked': 37}
+==> e2e-matrix-contract
+[PASS] e2e-matrix-contract: {'tests': 17, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 0}
+GATE RESULT: FAIL
+2604 passed, 65 skipped, 335 deselected, 1 xfailed, 37 errors in 459.14s (0:07:39)
+=== performance ===
+[BLOCKED] performance: {'tests': 69, 'failures': 0, 'errors': 0, 'skipped': 52, 'blocked': 0}
+GATE RESULT: BLOCKED
+17 passed, 52 skipped, 3022 deselected, 1 warning in 37.22s
+=== soak ===
+[BLOCKED] soak: {'tests': 402, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 9}
+GATE RESULT: BLOCKED
+393 passed, 2689 deselected, 7 warnings, 9 errors in 84.15s (0:01:24)
+=== hardware（关闭态） ===
+[BLOCKED] ads-hardware: {'tests': 1, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 1}
+
+GATE RESULT: BLOCKED

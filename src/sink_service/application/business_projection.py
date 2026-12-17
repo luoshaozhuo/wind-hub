@@ -1,4 +1,4 @@
-"""Pure historical business standardization using a pinned PointTable."""
+"""Realtime and historical business standardization using a pinned PointTable."""
 
 from __future__ import annotations
 

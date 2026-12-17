@@ -245,6 +245,25 @@ class PhysicalEngine:
             climate = climates[self.weather_refs[device]]
             if isinstance(instance, Turbine | PV | BESS):
                 results[device] = instance.advance(dt, climate, controls, voltage)
+            if isinstance(instance, Turbine):
+                # 控制权与恒功率运行模式分开建模。新一轮仿真默认就地，必须显式切换远方。
+                state = results[device]
+                maintenance = bool(controls.get("maintenance_mode", 0))
+                testing = bool(controls.get("test_mode", 0))
+                state.update(
+                    fault_active=bool(state["fault_status"]),
+                    maintenance_mode=maintenance,
+                    grid_connected=bool(self._grid_ids) and grid_online,
+                    test_mode=testing,
+                    remote_control_enabled=controls.get("remote_control_enabled") == 1,
+                    active_control_enabled=(
+                        bool(state["running_status"])
+                        and state["control_mode"] == 1
+                        and not maintenance
+                        and not testing
+                    ),
+                    external_active_control=self.controller_modes[device] == "ppc",
+                )
         participants = [
             results[d] for d in sorted(results) if self.kinds[d] in {"wtg", "pv", "bess"}
         ]

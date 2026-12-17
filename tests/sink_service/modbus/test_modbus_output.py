@@ -14,6 +14,7 @@ import pytest
 from pymodbus.client import AsyncModbusTcpClient
 from pymodbus.pdu import ExceptionResponse
 
+from sink_service.application.reliable_policy import classify_settlement
 from sink_service.infrastructure.adapters.outbound.realtime_adapters import ModbusOutput
 from tests.industrial_gateway.protocol_helpers import free_port
 from tests.sink_service.modbus.modbus_dto import (
@@ -41,8 +42,8 @@ def _words(value: float) -> tuple[int, int]:
 class _Link:
     """One real ModbusOutput server plus one real connected client."""
 
-    def __init__(self) -> None:
-        self.port = free_port()
+    def __init__(self, port: int | None = None) -> None:
+        self.port = port or free_port()
         self.output = ModbusOutput(
             host="127.0.0.1",
             port=self.port,
@@ -123,6 +124,27 @@ async def test_realtime_updates_replace_earlier_values() -> None:
         assert await link.read(VALUE_START, 2) == list(_words(-2.75))
 
 
+async def test_rebuild_unknown_image_after_output_restart() -> None:
+    """新实例须重新建立只读镜像。确认丢失后只接受同一身份和内容。"""
+    original = sample("p1", 7.5, sample_id="restart", max_staleness_ms=30000)
+    async with _Link() as old:
+        await old.output.write_batch((original,))
+        assert await old.read(VALUE_START, 2) == list(_words(7.5))
+    async with _Link(old.port) as fresh:
+        blank = await fresh.client.read_holding_registers(VALUE_START, count=2, device_id=UNIT)
+        assert blank.isError()
+        for _ in range(2):
+            replay = await fresh.output.write_batch((original,))
+            assert replay.delivered == replay.settled == (0,)
+            assert await fresh.read(VALUE_START, 2) == list(_words(7.5))
+        conflict = sample("p1", 8.0, sample_id="different", sample_time=original.sample_time)
+        rejected = await fresh.output.write_batch((conflict,))
+        assert not rejected.delivered and rejected.settled == (0,)
+        assert rejected.permanent == (0,) and "conflicting identity" in rejected.error
+        assert not rejected.native_unknown and not rejected.successful_attempts
+        assert await fresh.read(VALUE_START, 2) == list(_words(7.5))
+
+
 async def test_duplicate_confirms_only_while_image_is_readable() -> None:
     async with _Link() as link:
         original = sample("p1", 5.0, sample_id="s1", max_staleness_ms=200)
@@ -166,6 +188,29 @@ async def test_conflicting_identity_for_one_sample_time_is_rejected() -> None:
         assert outcome.delivered == ()
         assert "conflicting identity" in outcome.error
         assert await link.read(VALUE_START, 2) == list(_words(2.0))
+
+
+async def test_mixed_batch_preserves_confirmed_and_rejected_indexes() -> None:
+    async with _Link() as link:
+        first = sample("p1", 2.0, sample_id="first", quality="good")
+        conflict = sample(
+            "p1", 9.0, sample_id="other", sample_time=first.sample_time, quality="bad"
+        )
+        second = sample("p2", 4.0, sample_id="second", quality="uncertain")
+        for batch, delivered, permanent in (
+            ((first, conflict, second), (0, 2), (1,)),
+            ((conflict, second), (1,), (0,)),
+        ):
+            outcome = await link.output.write_batch(batch)
+            assert outcome.delivered == delivered
+            assert outcome.settled == tuple(range(len(batch)))
+            assert outcome.permanent == permanent
+            decision = classify_settlement(outcome, len(batch), kafka=False)
+            assert decision.permanent == permanent and not decision.unresolved
+            assert decision.delivered == len(delivered)
+            assert "conflicting identity" in outcome.error and not outcome.native_unknown
+            assert await link.read(VALUE_START, 4) == [*_words(2.0), *_words(4.0)]
+            assert await link.read(QUALITY_START, 2) == [0, 2]
 
 
 async def test_expired_image_is_not_readable_by_the_client() -> None:

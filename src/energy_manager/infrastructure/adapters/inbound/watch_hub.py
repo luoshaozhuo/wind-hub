@@ -256,6 +256,8 @@ class WatchHub:
         last_emit = 0.0
         min_interval = request.min_emit_interval_ms / 1000
         try:
+            # 先登记再确认订阅，首个业务事件可能依赖客户端后续的控制请求。
+            await context.send_initial_metadata((("watch-ready", "1"),))
             while not context.done():
                 if queue in self._revoked:
                     await context.abort(

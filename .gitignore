@@ -69,3 +69,6 @@ third_party/dc-ems/config/ssl/*.key
 third_party/dc-ems/config/ssl/*.crt
 third_party/dc-ems/config/ssl/*.pem
 deploy/.env
+
+# Local ADS hardware settings
+/tests/test.env

@@ -54,9 +54,13 @@ class DeviceModbusServer:
         store: VariableStore,
         on_write: WriteCallback | None = None,
         allowed_writes: frozenset[str] | None = None,
+        control_timeout_ms: int | None = None,
     ) -> None:
         if not 1 <= unit_id <= 247:
             raise ValueError("Modbus Unit ID out of range")
+        if control_timeout_ms is not None and control_timeout_ms <= 0:
+            raise ValueError("invalid Modbus control timeout")
+        self._control_timeout_ms = control_timeout_ms
         self._host = host
         self._port = port
         self._server: GatewayTcpServer | None = None
@@ -166,8 +170,11 @@ class DeviceModbusServer:
                 variable_id not in self._allowed_writes for variable_id, _ in decoded
             ):
                 return ExcCodes.ILLEGAL_ADDRESS
+            owner = self._server
             async with self._access_lock:
                 for variable_id, value in decoded:
+                    if owner is None or self._server is not owner or not owner.accepting():
+                        return ExcCodes.DEVICE_FAILURE
                     if self._on_write is not None:
                         try:
                             await self._on_write(variable_id, value)
@@ -217,7 +224,12 @@ class DeviceModbusServer:
     def is_serving(self) -> bool:
         """Report the actual pymodbus listener state without opening a connection."""
         server = self._server
-        return server is not None and server.transport is not None and not server.serving.done()
+        return (
+            server is not None
+            and server.accepting()
+            and server.transport is not None
+            and not server.serving.done()
+        )
 
     async def start(self) -> None:
         """Bind and start a real pymodbus TCP listener."""
@@ -231,6 +243,8 @@ class DeviceModbusServer:
         )
         self._server = server
         try:
+            if self._control_timeout_ms is not None:
+                server.arm(self._control_timeout_ms)
             await server.serve_forever(background=True)
         except BaseException:
             # Retain ownership if shutdown itself fails; a recovery attempt must
@@ -243,6 +257,7 @@ class DeviceModbusServer:
         server = self._server
         if server is None:
             return
+        server.retire()
         release_listener: Callable[[], Awaitable[None]] = server.shutdown
         await release_listener()
         self._server = None

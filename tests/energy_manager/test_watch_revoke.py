@@ -31,6 +31,12 @@ class _AbortError(Exception):
 class _Context:
     def __init__(self) -> None:
         self._finished = False
+        self.registered = asyncio.Event()
+
+    async def send_initial_metadata(self, metadata: tuple[tuple[str, str], ...]) -> None:
+        assert metadata == (("watch-ready", "1"),)
+        assert not self.registered.is_set()
+        self.registered.set()
 
     async def abort(self, code: grpc.StatusCode, details: str) -> None:
         raise _AbortError(code, details)
@@ -82,7 +88,7 @@ async def _open_stream(hub: WatchHub, request: Any, context: Any, allowed: froze
         authorization_epoch=hub.authorization_epoch,
     )
     first = asyncio.create_task(stream.__anext__())
-    await asyncio.sleep(0.02)
+    await asyncio.wait_for(context.registered.wait(), timeout=2)
     return stream, first
 
 
@@ -292,10 +298,300 @@ async def test_subscription_registered_after_a_revoke_sweep_is_still_revoked() -
         first = asyncio.create_task(stream.__anext__())
         await asyncio.sleep(0.01)
     await revoke
-    await asyncio.sleep(0.02)
 
     # 旧授权快照注册于扫表之后：必须被代际围栏拒绝，而不是收失权设备数据。
     with pytest.raises(_AbortError) as rejected:
         await asyncio.wait_for(first, timeout=1.0)
     assert rejected.value.code == grpc.StatusCode.PERMISSION_DENIED
+    assert not context.registered.is_set()
     await stream.aclose()
+
+
+@pytest.mark.asyncio
+async def test_registration_failure_releases_watch_capacity() -> None:
+    hub = _hub()
+    topic = "energy_manager.device_control"
+
+    class BrokenContext(_Context):
+        async def send_initial_metadata(self, metadata: tuple[tuple[str, str], ...]) -> None:
+            assert len(hub._listeners[topic]) == 1
+            raise ConnectionError("peer closed before headers")
+
+    selected = energy.DeviceControlWatchFilter(scope=energy.SUBSCRIPTION_SCOPE_FARM)
+    stream = hub.subscribe(
+        _request(topic, selected),
+        BrokenContext(),  # type: ignore[arg-type]
+        allowed_farm="farm-a",
+        allowed_devices=frozenset({"dev-a"}),
+        authorization_epoch=hub.authorization_epoch,
+    )
+    with pytest.raises(ConnectionError, match="peer closed"):
+        await _first_frame(stream)
+    assert not hub._listeners[topic]
+    assert not hub._selectors and not hub._losses and not hub._revoked
+
+
+@pytest.mark.asyncio
+async def test_slow_subscription_reports_exact_gap_then_retained_cycles() -> None:
+    hub = WatchHub(runtime_instance_id="bounded", queue_size=2, max_subscribers=1)
+    topic = "energy_manager.device_control"
+    request = _request(
+        topic,
+        energy.DeviceControlWatchFilter(
+            scope=energy.SUBSCRIPTION_SCOPE_DEVICE,
+            device_ids=["dev-a"],
+            include_inputs=True,
+            include_output=True,
+        ),
+    )
+    stream, first = await _open_stream(hub, request, _Context(), frozenset({"dev-a"}))
+    try:
+        await hub.publish(topic, _allocation("dev-a"), "a" * 64)
+        assert (await asyncio.wait_for(first, timeout=2)).sequence == 1
+        async with asyncio.timeout(2):
+            for index in range(10):
+                payload = _allocation("dev-a")
+                payload.allocation.cycle_id = f"cycle-{index}"
+                payload.allocation.config_hash = "b" * 64
+                payload.allocation.state_revision = index + 1
+                output = payload.allocation.allocations[0]
+                output.p_set_kw = 100 + index
+                output.q_set_kvar = -index
+                await hub.publish(topic, payload, "b" * 64)
+        gap = await _first_frame(stream)
+        assert gap.sequence == 2 and gap.gap.count_known and gap.gap.lost_count == 8
+        for seq in (3, 4):
+            frame = await _first_frame(stream)
+            decoded = energy.EnergyControlObservation()
+            assert frame.sequence == seq and frame.config_hash == "b" * 64
+            assert frame.data.Unpack(decoded)
+            assert decoded.allocation.cycle_id == f"cycle-{seq+5}"
+            assert decoded.allocation.config_hash == frame.config_hash
+            assert decoded.allocation.state_revision == seq + 6
+            assert decoded.allocation.device_states[0].device_id == "dev-a"
+            output = decoded.allocation.allocations[0]
+            assert output.device_id == "dev-a"
+            assert (output.p_set_kw, output.q_set_kvar) == (105 + seq, -seq - 5)
+    finally:
+        await stream.aclose()
+    assert not hub._listeners[topic] and not hub._losses
+
+
+@pytest.mark.asyncio
+async def test_calculation_allocation_and_execution_keep_cycle_identity() -> None:
+    hub = WatchHub(runtime_instance_id="cycle", queue_size=4, max_subscribers=2)
+    topic = "energy_manager.device_control"
+    execution = "energy_manager.control_execution"
+    selected = energy.DeviceControlWatchFilter(
+        scope=energy.SUBSCRIPTION_SCOPE_FARM,
+        include_inputs=True,
+        include_intermediate=True,
+        include_output=True,
+    )
+    commands = energy.ControlExecutionWatchFilter(farm_id="farm-a", device_ids=["dev-a"])
+    observed, first = await _open_stream(
+        hub, _request(topic, selected), _Context(), frozenset({"dev-a"})
+    )
+    results, receipt = await _open_stream(
+        hub, _request(execution, commands), _Context(), frozenset({"dev-a"})
+    )
+    try:
+        digest = "c" * 64
+        calculation = energy.EnergyControlObservation()
+        calc = calculation.calculation
+        calc.cycle_id = "cycle-1"
+        calc.config_hash = digest
+        calc.state_revision = 12
+        calc.channel = energy.CONTROL_CHANNEL_P
+        calc.inputs.add(name="p_meas").sample.value.double_value = 80
+        calc.intermediate_values.add(name="error").sample.value.double_value = 10
+        calc.p_ctrl_kw = 90
+        allocation = _allocation("dev-a")
+        allocation.allocation.state_revision = 12
+        allocation.allocation.config_hash = digest
+        allocation.allocation.allocations[0].p_set_kw = 90
+        allocation.allocation.allocations[0].q_set_kvar = -5
+        update = energy.CommandExecutionUpdate(
+            cycle_id="cycle-1", request_id="req-1", dispatch_config_hash=digest
+        )
+        update.items.add(device_id="dev-a", command_id="cmd-1", outcome="UNKNOWN", io_settled=False)
+        await hub.publish(topic, calculation, digest)
+        await hub.publish(topic, allocation, digest)
+        await hub.publish(execution, update, digest)
+        frames = [
+            await asyncio.wait_for(first, 2),
+            await _first_frame(observed),
+            await asyncio.wait_for(receipt, 2),
+        ]
+        for frame, expected in zip(frames, (calculation, allocation, update), strict=True):
+            assert frame.config_hash == digest
+            decoded = type(expected)()
+            assert frame.data.Unpack(decoded)
+            assert decoded == expected
+    finally:
+        for task in (first, receipt):
+            task.cancel()
+        await asyncio.gather(first, receipt, return_exceptions=True)
+        await observed.aclose()
+        await results.aclose()
+    assert not any(hub._listeners.values())
+
+
+@pytest.mark.asyncio
+async def test_avc_deadband_allocation_and_settled_execution() -> None:
+    """真实 AVC 计算、分配与观察帧，命令结算由受控的查询响应提供。"""
+    from dataclasses import replace
+    from unittest.mock import Mock
+
+    from contracts import commander_pb2 as cmd
+    from energy_manager.application.dto.commander import CommandBinding, TrackedRequest
+    from energy_manager.application.dto.control_input import (
+        ControlInput,
+        Mode,
+        ModeAuthorization,
+        Source,
+    )
+    from energy_manager.application.services.control_cycle import (
+        ActiveConfig,
+        CalculationConfig,
+        ControlCalculator,
+        CycleCoordinator,
+    )
+    from energy_manager.application.services.fixed_slots import SlotClaim
+    from energy_manager.application.use_cases.control_cycle import ChannelCycle
+    from energy_manager.application.use_cases.control_input import ControlInputManager
+    from energy_manager.domain.services.allocation_planner import AllocationSettings
+    from energy_manager.domain.services.control_law import ControllerParameters, Law
+    from energy_manager.domain.services.power_allocation import AllocationStrategy
+    from energy_manager.domain.value_objects.device import DispatchPolicy, Interval, Sample
+    from energy_manager.infrastructure.cycle_runner import EnergyCycleRunner
+    from tests.energy_manager.test_p0_regressions import NOW, _definition, _state
+
+    inputs = ControlInputManager(
+        (ModeAuthorization(Mode.AVC, True, Source.GRPC, 30, 30),),
+        service_allowed=True,
+        startup_service_enabled=True,
+        startup_modes={Mode.AVC: True},
+    )
+    inputs.accept(ControlInput(Mode.AVC, Source.GRPC, "reactive", -4.9, NOW, NOW + 20), now=NOW)
+    option = CalculationConfig(Mode.AVC, Law.DIRECT, ControllerParameters(1.0), epsilon=0.2)
+    digest = "e" * 64
+    coordinator = CycleCoordinator(
+        inputs=inputs,
+        calculator=ControlCalculator((option,)),
+        active_config=ActiveConfig(digest, NOW),
+    )
+    base = _state(replace(_definition("dev-a"), dispatch_q=DispatchPolicy.PARTICIPATE))
+    device = replace(
+        base,
+        signals={
+            **base.signals,
+            "q_meas": Sample(-3.0, NOW, "GOOD", 30),
+            "q_enabled": Sample(True, NOW, "GOOD", 30),
+            "q_external": Sample(False, NOW, "GOOD", 30),
+        },
+        owner_q="ENERGY_MANAGER",
+        q_bounds=Interval(-10, 10),
+    )
+    coordinator.publish_states((device,), config_hash=digest)
+    snapshot = coordinator.capture("q", SlotClaim(1, 1, 2, 0), now=NOW)
+    assert snapshot is not None
+    calculation = coordinator.calculate(snapshot, measured={"q_filt": -5.0}, sampled_at_s=NOW)
+    allocation = coordinator.allocate(
+        snapshot, calculation, settings=AllocationSettings(AllocationStrategy.EQUAL_POWER, 0.01)
+    )
+    assert allocation.control_cycle_id == calculation.cycle_id
+    hub = _hub()
+    selected = energy.DeviceControlWatchFilter(
+        scope=energy.SUBSCRIPTION_SCOPE_FARM,
+        include_inputs=True,
+        include_intermediate=True,
+        include_output=True,
+    )
+    topic = "energy_manager.device_control"
+    records = _selector(hub, topic, selected)
+    redacted = energy.DeviceControlWatchFilter()
+    redacted.CopyFrom(selected)
+    redacted.include_intermediate = False
+    hidden = _selector(hub, topic, redacted)
+    results = _selector(
+        hub,
+        "energy_manager.control_execution",
+        energy.ControlExecutionWatchFilter(farm_id="farm-a"),
+    )
+    engine = Mock()
+    engine.config_hash.return_value = digest
+    runner = EnergyCycleRunner(
+        engine=engine,
+        inputs=inputs,
+        mode_signals=Mock(),
+        watch=hub,
+        commander=Mock(),
+        commands=(CommandBinding("dev-a", "q", "set-q", "revision", "kvar"),),
+        farm_id="farm-a",
+        farm_units={"q_meas": "kvar"},
+        targets=Mock(),
+    )
+    cycle = ChannelCycle(
+        "q",
+        snapshot.selected,
+        calculation,
+        allocation,
+        {"q_filt": Sample(-5.0, NOW, "GOOD", 30)},
+        {},
+        snapshot.states,
+    )
+    await runner._publish_channel(cycle, NOW)
+    observed = energy.EnergyControlObservation()
+    assert records.get_nowait().payload.Unpack(observed)
+    calc = observed.calculation
+    assert calc.channel == energy.CONTROL_CHANNEL_Q and calc.cycle_id == calculation.cycle_id
+    assert calc.config_hash == digest and calc.valid
+    assert {v.name: v.sample.value.double_value for v in calc.inputs} == {
+        "selected_target": -4.9,
+        "q_filt": -5.0,
+    }
+    assert {v.name: v.sample.value.double_value for v in calc.intermediate_values} == {
+        "reference": -4.9,
+        "deadband_target": -5.0,
+    }
+    assert all(v.sample.valid and v.sample.unit == "kvar" for v in calc.intermediate_values)
+    assert calc.q_ctrl_kvar == -5.0 and not calc.HasField("p_ctrl_kw")
+    filtered = energy.EnergyControlObservation()
+    assert hidden.get_nowait().payload.Unpack(filtered)
+    assert not filtered.calculation.intermediate_values
+    assert filtered.calculation.inputs == calc.inputs
+    assert records.get_nowait().payload.Unpack(observed)
+    plan = observed.allocation
+    assert plan.cycle_id == allocation.cycle_id and plan.config_hash == digest
+    assert plan.requested_total == plan.allocated_total == -5.0
+    (point,) = plan.allocations
+    assert point.device_id == "dev-a" and point.q_set_kvar == -5.0
+    tracked = TrackedRequest(
+        request_id="req-q",
+        cycle_ids=(plan.cycle_id,),
+        command_devices=("dev-a",),
+        accepted=True,
+        progress="APPLIED",
+        io_settled=True,
+        point_ids=("set-q",),
+        command_ids=("cmd-q",),
+        dispatch_config_hash=digest,
+    )
+    response = cmd.GetRequestResultResponse(request_id="req-q", state="SUCCEEDED", io_settled=True)
+    response.commands.add(
+        command_id="cmd-q",
+        device_id="dev-a",
+        point_id="set-q",
+        state="SUCCEEDED",
+        outcome="CONFIRMED_SUCCESS",
+        io_settled=True,
+    )
+    await runner._publish_query(tracked, response)
+    update = energy.CommandExecutionUpdate()
+    assert results.get_nowait().payload.Unpack(update)
+    assert update.cycle_id == plan.cycle_id and update.dispatch_config_hash == digest
+    assert update.request_id == "req-q" and update.progress == energy.COMMAND_PROGRESS_APPLIED
+    (item,) = update.items
+    assert item.device_id == point.device_id and item.channel == energy.CONTROL_CHANNEL_Q
+    assert item.io_settled and item.command_id == "cmd-q"

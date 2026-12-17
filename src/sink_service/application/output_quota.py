@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Coroutine, Mapping
+from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from typing import Any, TypeVar
 
 from sink_service.application.realtime import BatchOutcome
@@ -39,6 +39,7 @@ class OutputQuota:
         # A cancelled native operation has UNKNOWN external effects. Quarantine
         # the whole endpoint, not merely the Sink ID that submitted it.
         self._quarantined_endpoints: set[str] = set()
+        self._recovering = dict.fromkeys(self._physical_limits, 0)
         self._release_tasks: set[asyncio.Task[None]] = set()
 
     @staticmethod
@@ -62,7 +63,8 @@ class OutputQuota:
                 lambda: (
                     endpoint in self._quarantined_endpoints
                     or (
-                        self._global_active < self._global_limit
+                        not self._recovering[endpoint]
+                        and self._global_active < self._global_limit
                         and self._sink_active[sink_id] < self._sink_limits[sink_id]
                         and self._physical_active[endpoint] < self._physical_limits[endpoint]
                     )
@@ -86,15 +88,37 @@ class OutputQuota:
             self._physical_active[endpoint] -= 1
             self._condition.notify_all()
 
-    async def run(self, sink_id: str, operation: Callable[[], Coroutine[Any, Any, T]]) -> T:
+    async def run(
+        self,
+        sink_id: str,
+        operation: Callable[[], Coroutine[Any, Any, T]],
+        *,
+        fence_unknown: Callable[[], Awaitable[None]] | None = None,
+    ) -> T:
         await self._acquire(sink_id)
 
+        endpoint = self._endpoints[sink_id]
+        fenced = False
+
         async def guarded_operation() -> T:
+            nonlocal fenced
             # An endpoint may become unsafe while this Task was queued for
             # scheduling after admission. Never enter native I/O in that case.
             if self._endpoints[sink_id] in self._quarantined_endpoints:
                 raise RuntimeError("physical Sink endpoint quarantined before native I/O")
-            return await operation()
+            outcome = await operation()
+            if isinstance(outcome, BatchOutcome) and outcome.native_unknown and fence_unknown:
+                # 已准入操作可能并发结束，每个写入器都须独立完成服务端隔离。
+                self._recovering[endpoint] += 1
+                try:
+                    await fence_unknown()
+                    fenced = True
+                except BaseException:
+                    self._quarantined_endpoints.add(endpoint)
+                    raise
+                finally:
+                    self._recovering[endpoint] -= 1
+            return outcome
 
         try:
             native: asyncio.Task[T] = asyncio.create_task(guarded_operation())
@@ -112,7 +136,7 @@ class OutputQuota:
                 asyncio.create_task(self._notify_quarantine())
                 return
             outcome = completed.result()
-            if isinstance(outcome, BatchOutcome) and outcome.native_unknown:
+            if isinstance(outcome, BatchOutcome) and outcome.native_unknown and not fenced:
                 self._quarantined_endpoints.add(self._endpoints[sink_id])
                 asyncio.create_task(self._notify_quarantine())
                 return
@@ -126,7 +150,10 @@ class OutputQuota:
     async def require_safe_shutdown(self) -> None:
         """Wait for accounted terminal callbacks before certifying release."""
         while self._release_tasks:
-            await asyncio.gather(*(asyncio.shield(task) for task in tuple(self._release_tasks)))
+            # 已完成的任务可能同步返回，不能依赖下一轮事件循环才执行的清理回调。
+            pending = tuple(self._release_tasks)
+            await asyncio.gather(*(asyncio.shield(task) for task in pending))
+            self._release_tasks.difference_update(pending)
         if self._quarantined_endpoints:
             raise RuntimeError("physical Sink I/O remains quarantined and unsettled")
         if self._global_active:

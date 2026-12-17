@@ -91,6 +91,7 @@ def configuration_endpoint(tmp_path: Path) -> Any:
         yield f"127.0.0.1:{port}"
     finally:
         server.stop(grace=0).wait(timeout=10)
+        executor.shutdown(wait=True)
 
 
 def _bootstrap(endpoint: str) -> RuntimeBootstrap:
@@ -180,6 +181,7 @@ async def test_configuration_mutation_activates_only_after_explicit_reload(
         assert unchanged.config_hash == disabled.config_hash
         assert len(applied) == 1
 
+        archive = list(stub.ExportDatabase(common.Empty(), metadata=admin, timeout=60))
         restored = stub.UpdateResources(
             config.UpdateResourcesRequest(
                 request_id=f"xmod-{uuid4().hex}",
@@ -204,6 +206,22 @@ async def test_configuration_mutation_activates_only_after_explicit_reload(
         assert round_trip.result == "APPLIED"
         assert round_trip.config_hash == restored.config_hash
         assert manager.current.resource.devices[0].desired_state == "START"
+
+        # 恢复含 STOP 的数据库时，在线资源和代次不得随数据库一同切换。
+        running = manager.current.resource
+        changes = (len(applied), len(closed))
+        result = stub.RestoreDatabase(iter(archive), metadata=admin, timeout=60)
+        assert result.restored
+        assert (await fetch()).config_hash == disabled.config_hash
+        assert manager.current.resource is running
+        assert manager.current.resource.devices[0].desired_state == "START"
+        assert manager.current.source.config_hash == restored.config_hash
+        assert (len(applied), len(closed)) == changes
+        reload_result = await manager.reload()
+        assert reload_result.result == "APPLIED"
+        assert reload_result.config_hash == disabled.config_hash
+        assert manager.current.resource.devices[0].desired_state == "STOP"
+        assert closed[-1] is running
     finally:
         channel.close()
 

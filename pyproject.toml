@@ -21,7 +21,7 @@ packages = [
 ]
 
 [tool.poetry.dependencies]
-python = "^3.11"
+python = ">=3.12,<3.13"
 pydantic = "^2.0"
 pyyaml = "^6.0"
 typer = "^0.27"
@@ -34,7 +34,7 @@ prometheus-client = "^0.21"
 grpcio = "^1.75"
 protobuf = "^6.32"
 pymodbus = "^3.6"
-hat-drivers = "^0.10.10"
+hat-drivers = "^0.10.16"
 pyads = "^3.4"
 nats-py = "^2.10"
 aiokafka = { version = "^0.14", optional = true }
@@ -91,7 +91,7 @@ wind-hub-energy-manager = "energy_manager.main:main"
 
 [tool.ruff]
 line-length = 100
-target-version = "py311"
+target-version = "py312"
 # protobuf 生成的 *_pb2*.py 及其 mypy-protobuf 生成的 .pyi stub
 # 不属于手写源码，不做风格约束。
 extend-exclude = ["*_pb2.py", "*_pb2_grpc.py", "*_pb2.pyi", "*_pb2_grpc.pyi"]
@@ -130,7 +130,7 @@ extend-immutable-calls = [
 
 [tool.mypy]
 strict = true
-python_version = "3.11"
+python_version = "3.12"
 
 # protobuf 生成的 *_pb2*.py 不是手写源码；类型信息由配套的
 # .pyi stub（mypy-protobuf 生成）提供，生成文件本身不做严格检查。
@@ -206,6 +206,7 @@ markers = [
     "unit: 单函数、类或状态机的独立单元测试",
     "module: 单模块全用例、性能与可靠性",
     "cross_module: 跨模块真实协作，不宣称全链路",
+    "requires_int_manifest: 依赖真实 INT 清单，由跨模块 fixture 依赖自动标记",
     "int_tc(id): 真实跨模块验收用例 ID，所有必要对端必须真实运行",
     "e2e: 真实源到三个业务出口及控制闭环",
     "functional: 功能与契约验收目标",

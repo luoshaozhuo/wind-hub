@@ -10,18 +10,199 @@ never allowed to impersonate a cross-module TC claim.
 
 from __future__ import annotations
 
-import subprocess
-import sys
-from pathlib import Path
-
 import pytest
 
 pytestmark = [pytest.mark.module, pytest.mark.functional]
 
-ROOT = Path(__file__).resolve().parents[3]
-
 # TC ID -> every collected nodeid that must exist for that TC.
 LEDGER: dict[str, tuple[str, ...]] = {
+    # Supplementary module evidence in formal files, separate from full-chain claims.
+    "CFG-TC-02": (
+        "tests/energy_manager/test_runtime_service.py"
+        "::test_published_optimizer_and_pfr_match_runtime",
+    ),
+    "COL-TC-02": (
+        "tests/collector/configuration/test_iec104_rpc.py"
+        "::test_authorized_interrogation_returns_exact_station_samples",
+    ),
+    "GW-TC-02": (
+        "tests/commander/execution/test_protocol_process.py"
+        "::test_gateway_modbus_to_commander_and_independent_readback",
+        "tests/industrial_gateway/variables/test_forwarder.py"
+        "::test_fc15_fc16_forward_each_point_independently",
+    ),
+    "CMD-TC-01": (
+        "tests/commander/execution/test_protocol_process.py"
+        "::test_sigterm_inflight_and_exclusive_writer_handoff",
+        "tests/commander/execution/test_protocol_process.py"
+        "::test_late_native_write_after_kill_cannot_be_replayed",
+        "tests/data_generator/models/test_late_command_process.py"
+        "::test_commander_kill_before_physical_step",
+        "tests/commander/audit/test_persistence_service_health.py"
+        "::test_cold_native_route_stays_unready_without_authority",
+    ),
+    "CLI-TC-04": (
+        "tests/commander/execution/test_cli_receipt.py"
+        "::test_cli_receipt_loss_and_result_queries_never_resubmit",
+    ),
+    "GW-TC-03": (
+        "tests/cross_module/test_sink_gateway_leases.py"
+        "::test_independent_g1_watchdog_and_previous_process_lease",
+        "tests/industrial_gateway/lifecycle/test_reload_diagnostics.py"
+        "::test_reload_replaces_only_changed_view_and_fences_its_lease",
+    ),
+    "COMMON-TC-01": (
+        "tests/contracts/test_six_module_common_rpc.py"
+        "::test_diagnose_uses_only_read_operations[commander]",
+        "tests/contracts/test_six_module_common_rpc.py"
+        "::test_diagnose_uses_only_read_operations[storage]",
+        "tests/contracts/test_six_module_common_rpc.py"
+        "::test_diagnose_uses_only_read_operations[sink]",
+    ),
+    "GW-TC-04": (
+        "tests/industrial_gateway/lifecycle/test_reload_diagnostics.py"
+        "::test_simulation_command_replay_and_execution_evidence",
+        "tests/industrial_gateway/lifecycle/test_reload_diagnostics.py"
+        "::test_reload_replaces_only_changed_view_and_fences_its_lease",
+    ),
+    "SINK-TC-03": (
+        "tests/sink_service/modbus/test_modbus_output.py"
+        "::test_mixed_batch_preserves_confirmed_and_rejected_indexes",
+        "tests/cross_module/test_kafka_storage_commit.py"
+        "::test_sink_ack_precedes_storage_commit_and_physical_readback",
+        "tests/sink_service/redis/test_redis_ttl.py"
+        "::test_duplicate_confirms_while_identity_conflict_is_settled",
+        "tests/sink_service/modbus/test_modbus_output.py"
+        "::test_rebuild_unknown_image_after_output_restart",
+        "tests/sink_service/delivery/test_jetstream_dlq_real.py"
+        "::test_restart_after_lost_dlq_confirmation_is_idempotent",
+        "tests/cross_module/configuration_runtime/test_unavailable_startup.py"
+        "::test_configuration_recovery_serves_pinned_hash_until_sigterm[sink_service]",
+        "tests/sink_service/delivery/test_jetstream_dlq_real.py"
+        "::test_engine_restarts_after_blocked_dlq_without_early_ack",
+        "tests/sink_service/test_realtime_real_link.py"
+        "::test_supervised_stop_reload_and_diagnose_preserve_delivery_ownership",
+    ),
+    "EM-TC-03": (
+        "tests/energy_manager/test_runtime_service.py"
+        "::test_declared_watch_farm_snapshot_is_filtered_and_scoped",
+        "tests/energy_manager/test_watch_revoke.py"
+        "::test_registration_failure_releases_watch_capacity",
+        "tests/energy_manager/test_watch_revoke.py"
+        "::test_avc_deadband_allocation_and_settled_execution",
+        "tests/energy_manager/test_runtime_service.py"
+        "::test_remote_enable_and_target_with_valid_measurements",
+    ),
+    "CLI-TC-06": (
+        "tests/cli/deployment/test_network_commands.py"
+        "::test_cancelled_local_diagnostic_releases_resources_and_rechecks_grant",
+        "tests/cli/deployment/test_network_commands.py::test_unauthorized_targets_never_open_a_socket",
+        "tests/cli/deployment/test_network_commands.py::test_authorized_loopback_connect_then_refusal",
+        "tests/cli/deployment/test_network_commands.py::test_timeout_cancels_pending_connector",
+    ),
+    "CMD-TC-03": (
+        "tests/commander/execution/test_cli_receipt.py"
+        "::test_cli_receipt_loss_and_result_queries_never_resubmit",
+        "tests/cross_module/common_rpc/test_common_real.py"
+        "::test_commander_query_pages_match_cli_without_command_submission",
+    ),
+    "SINK-TC-01": (
+        "tests/sink_service/redis/test_redis_ttl.py"
+        "::test_unknown_requires_server_fence_before_next_sample",
+        "tests/cross_module/test_sink_gateway_leases.py"
+        "::test_independent_g1_watchdog_and_previous_process_lease",
+        "tests/sink_service/redis/test_redis_ttl.py::test_redis_preserves_non_good_quality[bad]",
+        "tests/sink_service/redis/test_redis_ttl.py"
+        "::test_redis_preserves_non_good_quality[uncertain]",
+    ),
+    "CMD-TC-04": (
+        "tests/commander/admission/test_ads_control_authorization.py"
+        "::test_route_change_requires_restart_and_preserves_original_command",
+    ),
+    "CFG-TC-03": (
+        "tests/configuration_service/resources/test_sink_physical_ownership.py"
+        "::test_unmapped_name_has_no_invented_ip_identity",
+        "tests/configuration_service/resources/test_sink_physical_ownership.py"
+        "::test_equivalent_physical_addresses_conflict_across_owners",
+    ),
+    "COL-TC-04": (
+        "tests/collector/configuration/test_collector_hot_reload_real_protocol.py"
+        "::test_sigterm_drains_admitted_modbus_cycle",
+        "tests/collector/configuration/test_collector_hot_reload_real_protocol.py"
+        "::test_sigterm_with_unanswered_native_read",
+        "tests/cross_module/configuration_runtime/test_unavailable_startup.py"
+        "::test_configuration_recovery_serves_pinned_hash_until_sigterm[collector]",
+    ),
+    "SINK-TC-02": (
+        "tests/sink_service/delivery/test_jetstream_dlq_real.py"
+        "::test_restart_after_lost_dlq_confirmation_is_idempotent",
+        "tests/cross_module/test_kafka_storage_commit.py"
+        "::test_kafka_all_requires_full_isr_and_recovers",
+        "tests/sink_service/delivery/test_jetstream_dlq_real.py"
+        "::test_engine_restarts_after_blocked_dlq_without_early_ack",
+    ),
+    "DG-TC-03": (
+        "tests/data_generator/models/test_iec104_physical_projection.py"
+        "::test_physical_generation_state_does_not_cross_stop",
+        "tests/data_generator/scenarios/test_generation_target_ownership.py"
+        "::test_fleet_runtime_stops_on_lost_lease_and_requires_explicit_restart[30]",
+        "tests/data_generator/scenarios/test_generation_target_ownership.py"
+        "::test_fleet_runtime_stops_on_lost_lease_and_requires_explicit_restart[100]",
+        "tests/data_generator/scenarios/test_generation_target_ownership.py"
+        "::test_fleet_runtime_stops_on_lost_lease_and_requires_explicit_restart[300]",
+    ),
+    "DG-TC-01": (
+        "tests/cross_module/test_sink_gateway_leases.py"
+        "::test_generator_ack_and_independent_modbus_observation",
+        "tests/data_generator/scenarios/test_generation_target_ownership.py"
+        "::test_fleet_runtime_stops_on_lost_lease_and_requires_explicit_restart[30]",
+        "tests/data_generator/scenarios/test_generation_target_ownership.py"
+        "::test_fleet_runtime_stops_on_lost_lease_and_requires_explicit_restart[100]",
+        "tests/data_generator/scenarios/test_generation_target_ownership.py"
+        "::test_fleet_runtime_stops_on_lost_lease_and_requires_explicit_restart[300]",
+    ),
+    "EM-TC-01": (
+        "tests/energy_manager/test_domain_control.py"
+        "::test_fast_mode_first_step_and_calculation_latency[pfr]",
+        "tests/energy_manager/test_domain_control.py"
+        "::test_fast_mode_first_step_and_calculation_latency[inr]",
+        "tests/energy_manager/test_p0_regressions.py"
+        "::test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change",
+    ),
+    "EM-TC-04": (
+        "tests/energy_manager/test_p0_regressions.py"
+        "::test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change",
+    ),
+    "COMMON-TC-03": (
+        "tests/energy_manager/test_runtime_service.py"
+        "::test_declared_watch_farm_snapshot_is_filtered_and_scoped",
+    ),
+    "STO-TC-004-01": (
+        "tests/storage_service/ingestion/test_missing_wide_table_real.py"
+        "::test_sql_rpc_export_repin_and_latency_distribution",
+    ),
+    "STO-TC-005-01": (
+        "tests/storage_service/ingestion/test_missing_wide_table_real.py"
+        "::test_sql_rpc_export_repin_and_latency_distribution",
+    ),
+    "STO-TC-009-01": (
+        "tests/storage_service/ingestion/test_missing_wide_table_real.py"
+        "::test_sql_rpc_export_repin_and_latency_distribution",
+    ),
+    "STO-TC-011-01": (
+        "tests/storage_service/ingestion/test_missing_wide_table_real.py"
+        "::test_sql_rpc_export_repin_and_latency_distribution",
+    ),
+    "CMD-TC-02": (
+        "tests/commander/execution/test_protocol_process.py"
+        "::test_sigterm_inflight_and_exclusive_writer_handoff",
+        "tests/commander/execution/test_protocol_process.py"
+        "::test_native_write_order_and_request_replay[modbus]",
+        "tests/commander/execution/test_protocol_process.py"
+        "::test_native_write_order_and_request_replay[ads]",
+        "tests/commander/execution/test_protocol_process.py"
+        "::test_native_write_order_and_request_replay[iec104]",
+    ),
     # --- XMOD domain (cross-module segments and chains) ---
     # Real three-protocol INT entrypoints; execution remains BLOCKED without a live stack.
     "XMOD-TC-001-01": (
@@ -172,7 +353,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_int11_common_rejects_invalid_watch_topic[generator]",
         "tests/cross_module/common_rpc/test_common_real.py"
         "::test_int11_common_rejects_invalid_watch_topic[energy_manager]",
-        "tests/e2e/test_runtime_reload.py" "::test_watch_first_frame_carries_effective_status",
+        "tests/e2e/test_runtime_reload.py::test_watch_first_frame_carries_effective_status",
     ),
     "E2E-TC-001-09": (
         "tests/e2e/test_storage_levels.py"
@@ -195,7 +376,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_storage_duplicates_cannot_inflate_coverage",
     ),
     "E2E-TC-001-12": (
-        "tests/e2e/test_storage_operations.py" "::test_storage_export_has_real_completed_artifact",
+        "tests/e2e/test_storage_operations.py::test_storage_export_has_real_completed_artifact",
     ),
     "E2E-TC-001-13": (
         "tests/e2e/test_storage_operations.py"
@@ -231,8 +412,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity",
     ),
     "E2E-TC-002-08": (
-        "tests/e2e/test_control_safety.py"
-        "::test_ctrl08_paused_gateway_cannot_apply_stale_oem_write",
+        "tests/e2e/test_control_safety.py::test_ctrl08_paused_gateway_cannot_apply_stale_oem_write",
     ),
     "E2E-TC-002-09": (
         "tests/e2e/test_control_safety.py"
@@ -309,7 +489,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_real_business_outage_does_not_make_stale_three_exit_data_new[dcems_server]",
     ),
     "E2E-TC-005-05": (
-        "tests/e2e/test_recovery.py" "::test_configuration_disconnect_and_recovery_is_independent",
+        "tests/e2e/test_recovery.py::test_configuration_disconnect_and_recovery_is_independent",
     ),
     "E2E-TC-005-06": (
         "tests/e2e/test_recovery.py::test_infrastructure_fault_is_confined_and_recoverable[nats]",
@@ -317,6 +497,10 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "tests/e2e/test_recovery.py::test_infrastructure_fault_is_confined_and_recoverable[redis]",
         "tests/e2e/test_recovery.py"
         "::test_infrastructure_fault_is_confined_and_recoverable[tdengine]",
+    ),
+    "E2E-TC-006-01": (
+        "tests/e2e/test_energy_manager_loop.py"
+        "::test_energy_manager_agc_reaches_generator_and_returns",
     ),
     # --- Storage/Redis specialty items (测设 §7.3 / §7.4) ---
     "S-1": (
@@ -398,8 +582,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "::test_physical_scenario_reaches_all_three_actual_outlets[E2E-06]",
     ),
     "R-8": (
-        "tests/e2e/test_recovery.py"
-        "::test_infrastructure_fault_is_confined_and_recoverable[redis]",
+        "tests/e2e/test_recovery.py::test_infrastructure_fault_is_confined_and_recoverable[redis]",
     ),
     "R-9": (
         "tests/e2e/test_runtime_reload.py"
@@ -426,6 +609,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
 
 # Formal evidence files: every collected test inside these must be claimed.
 FORMAL_FILES = (
+    "tests/cli/deployment/test_network_commands.py",
     "tests/e2e/",
     "tests/cross_module/independent_observation/",
     "tests/cross_module/configuration_runtime/test_xmod_tc_002_configuration_reload.py",
@@ -441,24 +625,7 @@ FORMAL_FILES = (
 DESIGN_TC_GAPS: frozenset[str] = frozenset()
 
 
-def _collected() -> set[str]:
-    result = subprocess.run(
-        [sys.executable, "-m", "pytest", "tests", "--collect-only", "-q"],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=120,
-    )
-    return {
-        line.strip()
-        for line in result.stdout.splitlines()
-        if line.startswith("tests/") and "::" in line
-    }
-
-
-def test_every_formal_tc_keeps_its_collected_entrypoints() -> None:
-    collected = _collected()
+def test_every_formal_tc_keeps_its_collected_entrypoints(collected: set[str]) -> None:
     missing = {
         tc: [node for node in nodes if node not in collected] for tc, nodes in LEDGER.items()
     }
@@ -466,8 +633,7 @@ def test_every_formal_tc_keeps_its_collected_entrypoints() -> None:
     assert not missing, f"TC entrypoints drifted from the pytest tree: {missing}"
 
 
-def test_every_formal_test_belongs_to_a_claimed_tc() -> None:
-    collected = _collected()
+def test_every_formal_test_belongs_to_a_claimed_tc(collected: set[str]) -> None:
     claimed = {node for nodes in LEDGER.values() for node in nodes}
     orphans = sorted(
         node for node in collected if node.startswith(FORMAL_FILES) and node not in claimed

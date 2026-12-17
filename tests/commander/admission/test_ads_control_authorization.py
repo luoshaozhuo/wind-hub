@@ -92,3 +92,77 @@ def test_ads_missing_symbol_is_not_control_writable() -> None:
     assert not manager.authorized(
         CommandSpec("WTG_ADS", "active_power_setpoint", 450000.0, "a" * 64)
     )
+
+
+@pytest.mark.asyncio
+async def test_route_change_requires_restart_and_preserves_original_command(control) -> None:
+    """重启前固定旧授权和点表，重启后旧 revision 与缺少符号的控制点同时拒绝。"""
+    import asyncio
+
+    from commander.application.queued_executor import QueuedExecutor
+    from commander.domain.command import CommandState
+    from tests.commander.component_helpers import FakeSession, wait_for_result
+
+    old = _manager()
+    spec = CommandSpec("WTG_ADS", "active_power_setpoint", 450000.0, "a" * 64)
+    original = old.prepare_write(spec)
+    report = await old.reload()
+    assert report.restart_required and not report.changed
+    assert report.revision == old.revision == "a" * 64
+    assert old.prepare_write(spec) == original
+    source = _source(has_symbol=False)
+    source.config.config_hash = "b" * 64
+    fresh = CurrentCommanderConfigManager(
+        ConfigSource(config_hash="b" * 64, config=source.config), cast(ServiceSettings, object())
+    )
+    fresh.start()
+    assert fresh.revision == "b" * 64
+    assert not fresh.authorized(spec)
+    for revision in ("a" * 64, "b" * 64):
+        with pytest.raises(PermissionError):
+            fresh.prepare_write(CommandSpec("WTG_ADS", "active_power_setpoint", 450000.0, revision))
+    assert old.prepare_write(spec) == original
+
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    class Paused(FakeSession):
+        async def write_one(self, write):
+            entered.set()
+            await release.wait()
+            return await super().write_one(write)
+
+    session = Paused()
+    executor = QueuedExecutor(
+        control,
+        lambda _: session,
+        old.authorized,
+        old.prepare_write,
+        write_timeout=5,
+    )
+    try:
+        accepted = await executor.accept([spec], caller_id="operator", request_id="before")
+        await asyncio.wait_for(entered.wait(), 3)
+        draining = asyncio.create_task(executor.quiesce_devices(frozenset({spec.device_id})))
+        try:
+            await asyncio.sleep(0)
+            assert not draining.done()
+            with pytest.raises(RuntimeError, match="unavailable"):
+                await executor.accept([spec], caller_id="operator", request_id="racing")
+        finally:
+            release.set()
+            assert await asyncio.wait_for(draining, 5) == frozenset()
+        result = await wait_for_result(executor, accepted[0])
+        assert result.state is CommandState.SUCCEEDED and result.command.spec == spec
+    finally:
+        release.set()
+        await executor.close()
+    current = QueuedExecutor(control, lambda _: session, fresh.authorized, fresh.prepare_write)
+    try:
+        replay = await current.accept([spec], caller_id="operator", request_id="before")
+        assert replay == accepted
+        with pytest.raises(PermissionError):
+            await current.accept([spec], caller_id="operator", request_id="after")
+        assert session.one_calls == [spec.point_id]
+    finally:
+        await current.close()

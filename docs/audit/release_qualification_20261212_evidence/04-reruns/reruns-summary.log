@@ -1,0 +1,16 @@
+=== 40-rerun-output-quota ===
+.............                                                            [100%]
+- generated xml file: /home/luosh/wind-hub-evidence/rq-20261212-b236080c/junit/40-rerun-output-quota.xml -
+13 passed in 0.05s
+=== 41-rerun-scheduler-exit ===
+..                                                                       [100%]
+- generated xml file: /home/luosh/wind-hub-evidence/rq-20261212-b236080c/junit/41-rerun-scheduler-exit.xml -
+2 passed in 0.18s
+=== 42-rerun-tcp-close ===
+.............................................                            [100%]
+- generated xml file: /home/luosh/wind-hub-evidence/rq-20261212-b236080c/junit/42-rerun-tcp-close.xml -
+45 passed in 0.51s
+=== 43-rerun-py311-targeted-full ===
+..............................                                           [100%]
+- generated xml file: /home/luosh/wind-hub-evidence/rq-20261212-b236080c/junit/43-rerun-py311-targeted-full.xml -
+462 passed, 1 deselected in 28.02s
