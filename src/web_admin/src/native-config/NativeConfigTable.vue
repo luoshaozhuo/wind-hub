@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { useTableViewport } from '../composables/useTableViewport'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus'
 import { Plus, Search } from '@element-plus/icons-vue'
 import {
   facetOptions,
@@ -25,6 +25,8 @@ import {
 } from './catalog'
 import {
   editConfig,
+  editPointBatch,
+  type PointBatchPatch,
   getOptions,
   getUnitSymbols,
   getMembership,
@@ -511,6 +513,142 @@ async function save() {
     busy.value = false
   }
 }
+
+const pointBatchEnabled = computed(
+  () => !!props.inDrawer && !!props.guided && table.value === 'pt_point',
+)
+const batchTable = ref<TableInstance>()
+const batchSelection = ref<PointIdentity[]>([])
+const batchOpen = ref(false)
+const batchLoading = ref(false)
+const batchError = ref('')
+const batchSnapshot = shallowRef<typeof nativeDraft.value>()
+const batchPoints = ref<PointIdentity[]>([])
+const batchFarm = ref('')
+const batchSet = ref('')
+const batchMode = ref<'keep' | 'add' | 'remove' | 'replace'>('keep')
+const batchGroups = ref<string[]>([])
+const batchSetsAvailable = ref<string[]>([])
+const batchGroupsAvailable = ref<{ label: string; value: string }[]>([])
+const canSaveBatch = computed(
+  () =>
+    !!batchSnapshot.value &&
+    batchSnapshot.value.hash === nativeDraft.value?.hash &&
+    batchFarm.value === nativeFarm.value &&
+    !props.blocked &&
+    !batchLoading.value &&
+    !busy.value &&
+    !batchError.value &&
+    (!!batchSet.value || batchMode.value !== 'keep') &&
+    (batchMode.value === 'keep' || batchMode.value === 'replace' || !!batchGroups.value.length),
+)
+const pointRowKey = (row: Row) => JSON.stringify([row.name, row.set_id])
+function chooseBatchRows(rows: Row[]) {
+  batchSelection.value = rows.map((row) => [String(row.name), String(row.set_id)])
+}
+function clearBatchSelection() {
+  batchTable.value?.clearSelection()
+  batchSelection.value = []
+}
+watch([table, nativeFarm, () => nativeDraft.value?.hash], () => {
+  clearBatchSelection()
+  if (batchOpen.value && !busy.value) {
+    batchError.value = '工作库或当前风场已变化，请返回列表重新勾选。'
+  }
+})
+async function startBatch(trigger?: EventTarget | null) {
+  const file = nativeDraft.value
+  if (
+    !file ||
+    !pointBatchEnabled.value ||
+    !batchSelection.value.length ||
+    loading.value ||
+    busy.value ||
+    props.blocked
+  )
+    return
+  inlineTrigger = trigger instanceof HTMLElement ? trigger : undefined
+  batchSnapshot.value = file
+  batchPoints.value = batchSelection.value.slice()
+  batchFarm.value = nativeFarm.value
+  batchSet.value = ''
+  batchMode.value = 'keep'
+  batchGroups.value = []
+  batchSetsAvailable.value = []
+  batchGroupsAvailable.value = []
+  batchError.value = ''
+  batchLoading.value = true
+  batchOpen.value = true
+  try {
+    const [sets, groups] = await Promise.all([
+      getOptions(file, [['pt_set', 'id']], batchFarm.value),
+      getPointGroups(file),
+    ])
+    if (!batchOpen.value || batchSnapshot.value !== file) return
+    batchSetsAvailable.value = sets['pt_set.id'] ?? []
+    batchGroupsAvailable.value = groups.options
+  } catch (error) {
+    if (batchOpen.value) batchError.value = error instanceof Error ? error.message : String(error)
+  } finally {
+    if (batchSnapshot.value === file) batchLoading.value = false
+  }
+}
+watch(batchOpen, async (open) => {
+  if (open) return
+  batchSnapshot.value = undefined
+  const trigger = inlineTrigger
+  inlineTrigger = undefined
+  await nextTick()
+  if (trigger?.isConnected) trigger.focus({ preventScroll: true })
+})
+async function saveBatch() {
+  const file = batchSnapshot.value
+  if (!file || !canSaveBatch.value) return
+  busy.value = true
+  const patch: PointBatchPatch = {
+    set: batchSet.value || undefined,
+    groups:
+      batchMode.value === 'keep'
+        ? undefined
+        : {
+            mode: batchMode.value,
+            values: [...batchGroups.value],
+          },
+  }
+  try {
+    if (patch.groups?.mode === 'replace') {
+      try {
+        const message = patch.groups.values.length
+          ? '将用所选分组替换这些测点的所有现有分组。'
+          : '将清空这些测点的所有现有分组。'
+        await ElMessageBox.confirm(
+          message + '共 ' + batchPoints.value.length + ' 个测点，保存后不会自动下发。',
+          '确认替换测点分组',
+          { type: 'warning', confirmButtonText: '确认保存', cancelButtonText: '取消' },
+        )
+      } catch {
+        return
+      }
+    }
+    if (
+      !batchOpen.value ||
+      nativeDraft.value?.hash !== file.hash ||
+      batchFarm.value !== nativeFarm.value
+    )
+      throw Error('工作库或当前风场已变化，未保存。')
+    const next = await editPointBatch(file, batchPoints.value, patch)
+    if (next !== file) await persistNative(next, file.hash)
+    const count = batchPoints.value.length
+    clearBatchSelection()
+    batchOpen.value = false
+    ElMessage.success(next === file ? '没有修改' : '已保存 ' + count + ' 个测点的归属')
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : String(error))
+  } finally {
+    busy.value = false
+  }
+}
+
 async function remove(row: Row) {
   const draft = nativeDraft.value,
     t = table.value
@@ -536,7 +674,7 @@ async function remove(row: Row) {
 <template>
   <WorkbenchPanel
     v-if="table"
-    v-show="!inDrawer || !opened"
+    v-show="!inDrawer || (!opened && !batchOpen)"
     compact
     :title="configTables[table]"
     :hide-header="inDrawer"
@@ -575,6 +713,18 @@ async function remove(row: Row) {
       <el-tag size="small" effect="plain" type="info">{{
         scope ? nativeFarm || '未选风场' : '全库共享'
       }}</el-tag>
+      <template v-if="pointBatchEnabled && batchSelection.length">
+        <el-button link :disabled="busy || loading" @click="clearBatchSelection"
+          >清除 {{ batchSelection.length }} 项勾选</el-button
+        >
+        <el-button
+          plain
+          type="primary"
+          :disabled="busy || loading || blocked"
+          @click="startBatch($event.currentTarget)"
+          >批量修改</el-button
+        >
+      </template>
       <template v-if="inDrawer">
         <el-tag
           v-if="readonlyTables.has(table)"
@@ -598,7 +748,10 @@ async function remove(row: Row) {
     <el-empty v-else-if="needsFarm" description="请在基本配置先创建并选择风场" :image-size="56" />
     <div v-else ref="tableViewport" :class="{ 'app-fit-table': !noTableFit }">
       <el-table
+        ref="batchTable"
         v-loading="loading"
+        :row-key="pointBatchEnabled ? pointRowKey : undefined"
+        @selection-change="chooseBatchRows"
         :height="tableHeight"
         :key="table"
         :data="data"
@@ -606,6 +759,13 @@ async function remove(row: Row) {
         @sort-change="sortColumns"
         @filter-change="filterColumns"
       >
+        <el-table-column
+          v-if="pointBatchEnabled"
+          type="selection"
+          width="44"
+          reserve-selection
+          fixed="left"
+        />
         <el-table-column
           v-for="c in titles"
           :key="c.name"
@@ -661,6 +821,58 @@ async function remove(row: Row) {
       </div>
     </div>
   </WorkbenchPanel>
+  <NativeEditorShell v-model="batchOpen" inline :busy="busy" title="批量修改测点">
+    <p class="app-caption">
+      已勾选 {{ batchPoints.length }} 个测点（含跨页勾选）。未选择修改的字段保持原样。
+    </p>
+    <el-alert v-if="batchError" :title="batchError" type="warning" :closable="false" />
+    <el-skeleton v-else-if="batchLoading" :rows="3" animated />
+    <el-form v-else label-position="top" :disabled="busy" class="point-batch-form" @submit.prevent>
+      <el-form-item label="所属测点集">
+        <el-select
+          v-model="batchSet"
+          aria-label="批量所属测点集"
+          filterable
+          clearable
+          placeholder="保持不变"
+        >
+          <el-option v-for="set in batchSetsAvailable" :key="set" :label="set" :value="set" />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="所属分组">
+        <el-radio-group v-model="batchMode" aria-label="批量分组操作" @change="batchGroups = []">
+          <el-radio-button value="keep">保持不变</el-radio-button>
+          <el-radio-button value="add">追加</el-radio-button>
+          <el-radio-button value="remove">移除</el-radio-button>
+          <el-radio-button value="replace">替换</el-radio-button>
+        </el-radio-group>
+      </el-form-item>
+      <el-form-item v-if="batchMode !== 'keep'" label="选择分组">
+        <el-select
+          v-model="batchGroups"
+          aria-label="批量分组选项"
+          filterable
+          multiple
+          :placeholder="batchMode === 'replace' ? '不选则清空现有分组' : '请选择分组'"
+        >
+          <el-option
+            v-for="group in batchGroupsAvailable"
+            :key="group.value"
+            :label="group.label"
+            :value="group.value"
+          />
+        </el-select>
+      </el-form-item>
+      <p class="app-caption">
+        分组全库共享，修改成员会影响引用该分组的任务选点。保存只更新工作库，协议地址和点表引用不变。
+      </p>
+    </el-form>
+    <template #footer>
+      <el-button type="primary" :disabled="!canSaveBatch" :loading="busy" @click="saveBatch"
+        >保存批量修改</el-button
+      >
+    </template>
+  </NativeEditorShell>
   <NativeEditorShell
     v-model="opened"
     :inline="inDrawer"
@@ -753,6 +965,9 @@ async function remove(row: Row) {
   </NativeEditorShell>
 </template>
 <style scoped>
+.point-batch-form {
+  max-width: 38rem;
+}
 .native-catalog-footer {
   display: flex;
   align-items: center;

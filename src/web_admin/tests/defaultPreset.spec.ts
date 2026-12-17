@@ -27,6 +27,40 @@ it('ships a valid optional demo library and keeps the mandatory blank baseline s
   await validateForExport(demo)
   const tables = Object.keys(metadata.rows) as Parameters<typeof getConfigCounts>[1]
   expect(await getConfigCounts(demo, tables, 'demo_hybrid')).toEqual(metadata.rows)
+  const sets = (await getTable(demo, 'pt_set', '', '', 1, 40)).data.map((row) => row.id)
+  expect(sets).toEqual(
+    expect.arrayContaining([
+      'ads_4xems',
+      'bess_sim',
+      'dcems_g1',
+      'grid_pv_sim_shared',
+      'grid_sim',
+      'gw2mw',
+      'iec104_wtg',
+      'ppc_sim',
+      'pv_sim',
+      'tz2mw',
+      'wtg_sim',
+    ]),
+  )
+  const groups = (await getTable(demo, 'pt_group', '', '', 1, 40)).data.map((row) => row.group)
+  expect(groups).toEqual(
+    expect.arrayContaining([
+      'all',
+      'control',
+      'converter',
+      'electrical',
+      'generator',
+      'hub',
+      'measurement',
+      'meteorology',
+      'pitch',
+      'status',
+      'unclassified',
+      'weather',
+      'yaw',
+    ]),
+  )
   const devices = (await getTable(demo, 'inst_device', 'demo_hybrid', '', 1)).data
   expect(new Set(devices.map((row) => row.protocol))).toEqual(new Set(['ads', 'iec104', 'modbus']))
   expect(devices.every((row) => row.enabled === 0 && String(row.ip).startsWith('192.0.2.'))).toBe(

@@ -799,6 +799,118 @@ export async function editConfig(file: Snapshot, edit: Edit) {
 }
 
 export type PointIdentity = [name: string, set: string]
+
+export type PointBatchPatch = {
+  set?: string
+  groups?: { mode: 'add' | 'remove' | 'replace'; values: readonly string[] }
+}
+
+function movePointSet(db: Database, name: string, from: string, to: string, child: Table) {
+  // Create the new identity first, move the links through the normal triggers,
+  // then delete the old identity. INSERT SELECT preserves inherited NULL/empty/raw values.
+  function copy(table: Table, nameKey: string, setKey: string) {
+    const columns = tableColumns(db, table).map(({ name }) => name)
+    db.run(
+      'INSERT INTO ' +
+        quote(table) +
+        ' (' +
+        columns.map(quote).join(',') +
+        ') SELECT ' +
+        columns.map((column) => (column === setKey ? '?' : quote(column))).join(',') +
+        ' FROM ' +
+        quote(table) +
+        ' WHERE ' +
+        quote(nameKey) +
+        '=? AND ' +
+        quote(setKey) +
+        '=?',
+      [to, name, from],
+    )
+    if (Number(query(db, 'SELECT changes()')[0]?.[0]) !== 1)
+      throw Error('测点缺少原有协议地址，未修改：' + name + ' · ' + from)
+  }
+  copy('pt_point', 'name', 'set_id')
+  copy(child, 'point_name', 'point_set_id')
+  for (const table of ['pt_member', 'pt_point_group'])
+    db.run('UPDATE ' + quote(table) + ' SET point_set_id=? WHERE point_name=? AND point_set_id=?', [
+      to,
+      name,
+      from,
+    ])
+  db.run('DELETE FROM ' + quote(child) + ' WHERE point_name=? AND point_set_id=?', [name, from])
+  db.run('DELETE FROM pt_point WHERE name=? AND set_id=?', [name, from])
+}
+
+export function editPointBatch(
+  file: Snapshot,
+  identities: readonly PointIdentity[],
+  patch: PointBatchPatch,
+) {
+  if (!identities.length || (patch.set === undefined && !patch.groups)) return Promise.resolve(file)
+  return withDb(file, async (db) => {
+    db.run('PRAGMA foreign_keys=ON;BEGIN')
+    try {
+      if (
+        patch.set !== undefined &&
+        !query(db, 'SELECT 1 FROM pt_set WHERE id=?', [patch.set]).length
+      )
+        throw Error('目标测点集不存在，请重新选择。')
+      const groups = patch.groups && new Set(patch.groups.values)
+      if (groups)
+        for (const group of groups)
+          if (!query(db, 'SELECT 1 FROM pt_group WHERE "group"=?', [group]).length)
+            throw Error('测点分组不存在：' + group)
+      const before = Number(query(db, 'SELECT total_changes()')[0]?.[0])
+      const seen = new Set<string>()
+      for (const [name, from] of identities) {
+        const key = JSON.stringify([name, from])
+        if (seen.has(key)) continue
+        seen.add(key)
+        const point = query(db, 'SELECT protocol FROM pt_point WHERE name=? AND set_id=?', [
+          name,
+          from,
+        ])[0]
+        if (!point) throw Error('测点已不存在，请重新勾选：' + name + ' · ' + from)
+        const to = patch.set ?? from
+        if (to !== from) {
+          if (query(db, 'SELECT 1 FROM pt_point WHERE name=? AND set_id=?', [name, to]).length)
+            throw Error('目标测点集已有同名测点：' + name + ' · ' + to)
+          const child = selectedChild('pt_point', { protocol: String(point[0]) })
+          if (!child) throw Error('测点没有支持的协议类型：' + name)
+          movePointSet(db, name, from, to, child)
+        }
+        if (patch.groups && groups) {
+          const identity = { name, set_id: to }
+          const existing = storedPointGroups(db, identity)
+          const next =
+            patch.groups.mode === 'replace'
+              ? [...groups]
+              : patch.groups.mode === 'remove'
+                ? existing.filter((group) => !groups.has(group))
+                : [...new Set([...existing, ...groups])]
+          savePointGroups(db, identity, next)
+        }
+      }
+      if (Number(query(db, 'SELECT total_changes()')[0]?.[0]) === before) {
+        db.run('ROLLBACK')
+        return file
+      }
+      basicIntegrity(db)
+      if (file.version === '1.0.0')
+        db.run('UPDATE meta_config_revision SET revision=revision+1 WHERE singleton=1')
+      db.run('COMMIT')
+      return await snapshot(db, file.version)
+    } catch (error) {
+      try {
+        db.run('ROLLBACK')
+      } catch {
+        /* already rolled back */
+      }
+      throw error
+    }
+  })
+}
+
 type OwnerTable = 'pt_table' | 'pt_group'
 function memberTarget(table: OwnerTable, row: Input) {
   return table === 'pt_table'

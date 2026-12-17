@@ -26,9 +26,45 @@ def insert(db: sqlite3.Connection, table: str, **values: object) -> None:
     db.execute(f'INSERT INTO "{table}" ({fields}) VALUES ({slots})', tuple(values.values()))
 
 
+# Only standard set/group definitions are carried over. Demo devices, addresses
+# and tasks are generated independently, not copied from a user's working file.
+POINT_SETS = {
+    "ads_4xems": "4XEMS 风机 ADS",
+    "bess_sim": "储能仿真",
+    "dcems_g1": "DCEMS 网关 Modbus",
+    "grid_pv_sim_shared": "电网与光伏共用",
+    "grid_sim": "电网仿真",
+    "gw2mw": "2MW 风机 ADS",
+    "iec104_wtg": "风机 IEC 104",
+    "ppc_sim": "电站控制器仿真",
+    "pv_sim": "光伏仿真",
+    "tz2mw": "2MW 风机 Modbus",
+    "wtg_sim": "风机仿真",
+}
+POINT_GROUPS = {
+    "all": "通用测点",
+    "control": "控制测点",
+    "converter": "变流器",
+    "electrical": "电气测点",
+    "generator": "发电机",
+    "hub": "轮毂",
+    "measurement": "测量",
+    "meteorology": "气象测点",
+    "pitch": "变桨",
+    "status": "状态测点",
+    "unclassified": "待审核，非业务分类",
+    "weather": "天气",
+    "yaw": "偏航",
+}
+
+
 def populate(db: sqlite3.Connection) -> dict[str, int]:
     defaults = json.loads((ROOT.parent / "src/native-config/defaults.json").read_text())
     insert(db, "dev_farm", id=FARM, name="海岬风光储示例场", enabled=1, description=DESCRIPTION)
+    for key, label in POINT_SETS.items():
+        insert(db, "pt_set", id=key, name=label)
+    for key, description in POINT_GROUPS.items():
+        insert(db, "pt_group", group=key, description=description)
     fleets = [
         (
             "wind", "风机", "turbine", "modbus", "WTG", 12, 502, "float32",
@@ -75,7 +111,8 @@ def populate(db: sqlite3.Connection) -> dict[str, int]:
             else:
                 insert(db, "pt_point_ext_iec104", **ref, ca=1, ioa=100 + index, type="M_ME_NC_1")
             insert(db, "pt_member", **ref, table_name=table)
-            insert(db, "pt_point_group", **ref, group=metrics)
+            for membership in (metrics, "all", "measurement"):
+                insert(db, "pt_point_group", **ref, group=membership)
             if index < 2:
                 insert(db, "pt_point_group", **ref, group=main)
         for i in range(1, count + 1):

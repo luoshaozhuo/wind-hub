@@ -9,6 +9,7 @@ import {
 } from '../src/native-config/configMap'
 import {
   editConfig,
+  editPointBatch,
   getConfigCounts,
   getMembership,
   getPointGroups,
@@ -380,6 +381,79 @@ describe('configuration relationship map', () => {
       expect(
         (await getMembership(saved, 'pt_group', { group: 'collection' }, true)).selected,
       ).toEqual(['["same_identifier","set_b"]'])
+
+      await write({ table: 'pt_set', input: { id: 'set_c', name: 'C' } })
+      const second = { ...point, name: 'second_point', business_point_name: 'reading_b' }
+      await write({
+        table: 'pt_point',
+        input: second,
+        child: { ...child, address: '20' },
+        pointGroups: ['qa_other'],
+      })
+      const prior = file
+      const keyA: [string, string] = ['same_identifier', 'set_a']
+      const keyB: [string, string] = ['second_point', 'set_a']
+      const firstBytes = prior.bytes.slice()
+      await expect(editPointBatch(prior, [keyB, keyA], { set: 'set_b' })).rejects.toThrow(
+        '目标测点集已有同名测点',
+      )
+      expect(prior.bytes).toEqual(firstBytes)
+      expect((await related(prior, 'pt_point', second, true))?.previous?.address).toBe(20)
+      await expect(editPointBatch(prior, [keyA], { set: 'absent' })).rejects.toThrow(
+        '目标测点集不存在',
+      )
+      await expect(
+        editPointBatch(prior, [keyA], { groups: { mode: 'add', values: ['absent'] } }),
+      ).rejects.toThrow('测点分组不存在')
+      file = await editPointBatch(prior, [keyA, keyB, keyA], {
+        set: 'set_c',
+        groups: { mode: 'add', values: ['collection'] },
+      })
+      expect(
+        (await related(file, 'pt_point', { ...point, set_id: 'set_c' }, true))?.previous?.address,
+      ).toBe(10)
+      expect(
+        (await related(file, 'pt_point', { ...second, set_id: 'set_c' }, true))?.previous?.address,
+      ).toBe(20)
+      expect((await getMembership(file, 'pt_table', input, true)).selected).toEqual([
+        '["same_identifier","set_c"]',
+      ])
+      expect((await getPointGroups(file, { ...point, set_id: 'set_c' })).selected).toEqual([
+        'collection',
+        'qa_primary',
+      ])
+      expect((await getPointGroups(file, { ...second, set_id: 'set_c' })).selected).toEqual([
+        'collection',
+        'qa_other',
+      ])
+      const moved: [string, string][] = [
+        ['same_identifier', 'set_c'],
+        ['second_point', 'set_c'],
+      ]
+      expect(
+        await editPointBatch(file, moved, {
+          set: 'set_c',
+          groups: { mode: 'add', values: ['collection'] },
+        }),
+      ).toBe(file)
+      file = await editPointBatch(file, moved, {
+        groups: { mode: 'remove', values: ['collection'] },
+      })
+      expect((await getPointGroups(file, { ...point, set_id: 'set_c' })).selected).toEqual([
+        'qa_primary',
+      ])
+      file = await editPointBatch(file, moved, {
+        groups: { mode: 'replace', values: ['collection'] },
+      })
+      expect((await getPointGroups(file, { ...second, set_id: 'set_c' })).selected).toEqual([
+        'collection',
+      ])
+      file = await editPointBatch(file, moved, { groups: { mode: 'replace', values: [] } })
+      expect((await getPointGroups(file, { ...point, set_id: 'set_c' })).selected).toEqual([])
+      expect((await getMembership(file, 'pt_table', input, true)).selected).toEqual([
+        '["same_identifier","set_c"]',
+      ])
+      await openConfig(file.bytes)
     },
   )
 })
