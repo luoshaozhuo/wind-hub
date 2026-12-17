@@ -1,0 +1,26 @@
+{
+  "base_sha256": "4b9c79e6b5048a689a91ca0c23177c67f4719c9a5a7446093ad847478a02c1f8",
+  "farm_id": "demo_hybrid",
+  "kind": "offline_demo",
+  "name": "海岬风光储示例场",
+  "rows": {
+    "dev_farm": 1,
+    "dev_group": 6,
+    "dev_model": 3,
+    "inst_broker": 1,
+    "inst_device": 18,
+    "inst_sink": 4,
+    "pt_group": 19,
+    "pt_point": 24,
+    "pt_set": 14,
+    "pt_table": 3,
+    "task_collector": 6,
+    "task_commander": 3,
+    "task_data_generator": 1,
+    "task_delivery": 6,
+    "task_gateway": 3
+  },
+  "schema_version": "2.1.0",
+  "sha256": "5dd1a6d94d7e6b71d00a614ea1a36f47b6a85d7a2566fa8855c905faa819eedf",
+  "size": 272896
+}

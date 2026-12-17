@@ -1,0 +1,1016 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { useTableViewport } from '../composables/useTableViewport'
+import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus'
+import { Plus, Search } from '@element-plus/icons-vue'
+import {
+  facetOptions,
+  tableHeaderMinWidth,
+  type TableFilters,
+  type TableSort,
+} from '../domain/tableControls'
+import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
+import { modelGroupName, modelTypes } from './configMap'
+import serviceDefaults from './defaults.json'
+import NativeEditorShell from './NativeEditorShell.vue'
+import NativeConfigFields from './NativeConfigFields.vue'
+import {
+  configTables,
+  graphFieldTitle,
+  graphDictionaryFields,
+  readonlyTables,
+  childTables,
+  type GraphDictionaryTable,
+  type Table,
+} from './catalog'
+import {
+  editConfig,
+  editPointBatch,
+  type PointBatchPatch,
+  getOptions,
+  getUnitSymbols,
+  getMembership,
+  getPointGroups,
+  getTableFacets,
+  getDeviceModelChoices,
+  getDeliveryCollectorPairs,
+  getDeliveryOutputs,
+  type PointIdentity,
+  getTable,
+  related,
+  valueText,
+  type Column,
+  type Input,
+  type Row,
+} from './database'
+import { nativeDraft, nativeFarm, persistNative } from './store'
+const props = defineProps<{
+  tables: readonly Table[]
+  guided?: boolean
+  blocked?: boolean
+  inDrawer?: boolean
+  noTableFit?: boolean
+}>()
+const choices = computed(() =>
+  props.tables.filter(
+    (t) => !t.startsWith('serv_energy_manager') || nativeDraft.value?.version === '2.1.0',
+  ),
+)
+const selected = ref<Table>()
+const table = computed(() =>
+  selected.value && choices.value.includes(selected.value) ? selected.value : choices.value[0]!,
+)
+const data = ref<Row[]>([]),
+  cols = ref<Column[]>([]),
+  total = ref(0),
+  page = ref(1),
+  search = ref('')
+const error = ref(''),
+  busy = ref(false),
+  loading = ref(false),
+  opened = ref(false)
+const current = ref<Input>(),
+  form = ref<Input>({}),
+  extra = ref<Input>({}),
+  options = ref<Record<string, string[]>>({})
+const unitSymbols = ref<Record<string, string>>({})
+const children = ref<Awaited<ReturnType<typeof related>>>()
+const editingCols = ref<Column[]>([]),
+  editingTable = ref<Table>(),
+  editingVersion = ref<typeof nativeDraft.value>()
+const memberOptions = ref<{ label: string; value: string; protocol: string }[]>([])
+const members = ref<string[]>([])
+const pointGroups = ref<string[]>([])
+const pointGroupsReady = ref(false)
+const pointGroupChoices = ref<{ label: string; value: string }[]>([])
+const columnFilters = ref<TableFilters>({})
+const columnSort = ref<TableSort>()
+const facetValues = ref<Record<string, string[]>>({})
+const facets = computed(() =>
+  Object.fromEntries(
+    Object.entries(facetValues.value).map(([key, values]) => [
+      key,
+      facetOptions(values, (v) =>
+        key === 'enabled' && v
+          ? v === '1'
+            ? '启用'
+            : '停用'
+          : key === 'device_type'
+            ? (modelTypes[v] ?? v)
+            : v,
+      ),
+    ]),
+  ),
+)
+function filterColumns(next: TableFilters) {
+  columnFilters.value = { ...columnFilters.value, ...next }
+  page.value = 1
+}
+function sortColumns(next: TableSort) {
+  columnSort.value = next
+  page.value = 1
+}
+
+const loadingForm = ref(false)
+const loadingMembers = ref(false)
+const editFarm = ref('')
+const membership = computed(
+  () => editingTable.value === 'pt_table' || (!props.guided && editingTable.value === 'pt_group'),
+)
+const memberChoices = computed(() =>
+  memberOptions.value.filter(
+    (option) => editingTable.value !== 'pt_table' || option.protocol === form.value.protocol,
+  ),
+)
+const deviceModels = ref<Awaited<ReturnType<typeof getDeviceModelChoices>>>([])
+const deliveryPairs = ref<Awaited<ReturnType<typeof getDeliveryCollectorPairs>>>([])
+const deliveryOutputs = ref<Awaited<ReturnType<typeof getDeliveryOutputs>>>([])
+const outputChoices = computed(() =>
+  deliveryOutputs.value
+    .filter((output) => output.mode === form.value.delivery_mode)
+    .map((output) => output.id),
+)
+const groupManuallySet = ref(false)
+const collectorGroups = computed(() =>
+  deliveryPairs.value.filter((p) => p.collector === form.value.collector_id).map((p) => p.group),
+)
+const fieldOptions = computed(() => {
+  const fields = { ...options.value }
+  if (editingTable.value === 'inst_device') {
+    fields['dev_model.id'] = deviceModels.value
+      .filter((m) => !current.value || m.protocol === current.value.protocol)
+      .map((m) => m.id)
+  }
+  if (editingTable.value === 'task_delivery') {
+    fields['serv_collector.id'] = [...new Set(deliveryPairs.value.map((p) => p.collector))]
+    fields['dev_group.group'] = collectorGroups.value
+    fields['inst_sink.id'] = outputChoices.value
+  }
+  return fields
+})
+const relationshipIssue = computed(() => {
+  if (loadingForm.value || loadingMembers.value) return ''
+  if (props.guided && editingTable.value === 'pt_point') {
+    if (!pointGroupsReady.value) return '未能读取测点分组。'
+    if (!current.value && !pointGroups.value.length) return '请选择一个已有测点分组。'
+  }
+  if (editingTable.value === 'inst_device' && form.value.model_id) {
+    const model = deviceModels.value.find((m) => m.id === form.value.model_id)
+    if (!model || model.protocol !== form.value.protocol) return '请选择与设备协议匹配的型号。'
+  }
+  if (editingTable.value === 'task_delivery') {
+    if (!deliveryPairs.value.length) return '请先在当前风场配置对应设备分组的采集任务。'
+    if (
+      !form.value.collector_id ||
+      !form.value.device_group ||
+      !collectorGroups.value.includes(form.value.device_group)
+    ) {
+      return '请选择已有采集任务的采集服务和设备分组。'
+    }
+    if (!form.value.delivery_mode) return '请先选择传输模式。'
+    if (!outputChoices.value.length) return '当前风场没有与传输模式匹配的输出目标。'
+    if (form.value.sink_id && !outputChoices.value.includes(form.value.sink_id))
+      return '当前输出目标不匹配，请选择与传输模式和风场匹配的输出目标。'
+  }
+  return ''
+})
+function onFieldChange(name: string, value: string | null | undefined) {
+  if (editingTable.value === 'inst_device' && !current.value) {
+    if (name === 'group') groupManuallySet.value = true
+    if (name === 'model_id') {
+      const model = deviceModels.value.find((item) => item.id === value)
+      form.value.protocol = model?.protocol ?? ''
+      if (!groupManuallySet.value) {
+        const suggestion = model ? modelGroupName(model.id) : ''
+        form.value.group = fieldsContainGroup(suggestion) ? suggestion : ''
+      }
+    }
+  }
+  if (
+    editingTable.value === 'task_delivery' &&
+    name === 'collector_id' &&
+    !deliveryPairs.value.some((p) => p.collector === value && p.group === form.value.device_group)
+  )
+    form.value.device_group = ''
+}
+function fieldsContainGroup(group: string) {
+  return !!group && !!options.value['dev_group.group']?.includes(group)
+}
+const scope = ref(false),
+  conflict = ref('')
+const needsFarm = computed(() => scope.value && !nativeFarm.value)
+const { tableViewport, tableHeight, pageSize } = useTableViewport(
+  page,
+  props.guided ? 12 : 40,
+  () => !props.noTableFit,
+)
+const titles = computed(() => {
+  const dictionary = graphDictionaryFields[table.value as GraphDictionaryTable] as
+    readonly string[] | undefined
+  if (dictionary) return dictionary.flatMap((name) => cols.value.filter((c) => c.name === name))
+  const taskColumns: Partial<Record<Table, string[]>> = {
+    task_collector: ['id', 'collector_id', 'device_group', 'point_group', 'interval_ms', 'enabled'],
+    task_delivery: [
+      'id',
+      'sink_service_id',
+      'collector_id',
+      'device_group',
+      'point_group',
+      'sink_id',
+      'delivery_mode',
+      'enabled',
+    ],
+    task_gateway: ['id', 'gateway_id', 'device_id', 'listen_host', 'listen_port', 'enabled'],
+    task_commander: ['id', 'commander_id', 'device_id', 'gateway_task_id', 'enabled'],
+    task_data_generator: ['id', 'generator_id', 'enabled', 'description'],
+  }
+  const display = taskColumns[table.value]
+  if (display) return display.flatMap((name) => cols.value.filter((c) => c.name === name))
+
+  const first = cols.value.filter(
+    (c) =>
+      c.key ||
+      [
+        'name',
+        'protocol',
+        'target_type',
+        'hostname',
+        'device_type',
+        'point_table_name',
+        'group',
+        'dtype',
+        'unit',
+        'raw_unit',
+        'business_point_name',
+        'symbol',
+        'quantity',
+        'device_id',
+        'enabled',
+        'delivery_mode',
+        'data_level',
+        'description',
+      ].includes(c.name),
+  )
+  return (first.length ? first : cols.value).slice(0, 8)
+})
+const outputColumnWidths: Record<string, number> = {
+  id: 154,
+  target_type: 117,
+  hostname: 155,
+  ip: 115,
+  port: 82,
+  enabled: 86,
+  description: 190,
+}
+const pointColumnWidths: Record<string, number> = {
+  name: 182,
+  set_id: 155,
+  protocol: 100,
+  business_point_name: 176,
+  raw_unit: 125,
+}
+function columnMinWidth(name: string) {
+  const preferred =
+    (isOutputTable.value
+      ? outputColumnWidths[name]
+      : table.value === 'pt_point'
+        ? pointColumnWidths[name]
+        : undefined) ?? (name === 'description' ? 180 : name === 'code' ? 86 : 108)
+  return tableHeaderMinWidth(graphFieldTitle(table.value, name), preferred, 2)
+}
+const hasTableQuery = computed(
+  () =>
+    !!search.value.trim() || Object.values(columnFilters.value).some((values) => values.length > 0),
+)
+const isOutputTable = computed(() => table.value === 'inst_sink')
+const defaults: Partial<Record<Table, Input>> = serviceDefaults
+watch(table, () => {
+  page.value = 1
+  search.value = ''
+  opened.value = false
+  columnFilters.value = {}
+  columnSort.value = undefined
+  facetValues.value = {}
+})
+watch(
+  [nativeDraft, table, nativeFarm, search, page, pageSize, columnFilters, columnSort],
+  async ([draft, t, f, s, p, size, filters, sort], _, onCleanup) => {
+    let active = true
+    onCleanup(() => {
+      active = false
+    })
+    if (!draft || !t) return
+    loading.value = true
+    error.value = ''
+    try {
+      const result = await getTable(draft, t, f, s, p, size, { filters, sort })
+      if (active) {
+        cols.value = result.columns
+        data.value = result.data
+        total.value = result.total
+        scope.value = result.scoped
+        if (p > 1 && p > Math.ceil(result.total / size))
+          page.value = Math.max(1, Math.ceil(result.total / size))
+      }
+    } catch (cause) {
+      if (active) error.value = cause instanceof Error ? cause.message : String(cause)
+    } finally {
+      if (active) loading.value = false
+    }
+  },
+  { immediate: true },
+)
+const facetFields = computed(() => titles.value.map((field) => field.name).join(','))
+watch(
+  [nativeDraft, table, nativeFarm, facetFields],
+  async ([file, t, farm, fields], _, onCleanup) => {
+    if (!file || !t || !fields) return
+    let active = true
+    onCleanup(() => {
+      active = false
+    })
+    try {
+      const values = await getTableFacets(file, t, farm, fields.split(','))
+      if (active) facetValues.value = values
+    } catch (cause) {
+      if (active) error.value = cause instanceof Error ? cause.message : String(cause)
+    }
+  },
+  { immediate: true },
+)
+
+let inlineTrigger: HTMLElement | undefined
+watch(opened, async (value) => {
+  if (value || !props.inDrawer) return
+  const trigger = inlineTrigger
+  inlineTrigger = undefined
+  await nextTick()
+  if (trigger?.isConnected) trigger.focus({ preventScroll: true })
+})
+const getInput = (input: Row) =>
+  Object.fromEntries(
+    Object.entries(input).map(([key, v]) => [key, v === null ? null : valueText(v)]),
+  )
+function start(row?: Row, trigger?: EventTarget | null) {
+  if (!nativeDraft.value || loading.value || needsFarm.value || (!row && props.blocked)) return
+  inlineTrigger = trigger instanceof HTMLElement ? trigger : undefined
+  current.value = row ? getInput(row) : undefined
+  form.value = row
+    ? getInput(row)
+    : Object.fromEntries(
+        cols.value.map((c) => [
+          c.name,
+          c.name === 'farm_id'
+            ? nativeFarm.value
+            : c.name === 'configuration_id'
+              ? 'configuration'
+              : c.name === 'scale'
+                ? '1'
+                : c.name === 'offset'
+                  ? '0'
+                  : table.value === 'inst_broker' && c.name === 'type'
+                    ? 'nats'
+                    : table.value === 'inst_broker' && c.name === 'port'
+                      ? '4222'
+                      : (defaults[table.value]?.[c.name] ?? ''),
+        ]),
+      )
+  editFarm.value = nativeFarm.value
+  loadingForm.value = true
+  loadingMembers.value = props.guided === true && ['pt_table', 'pt_point'].includes(table.value)
+  memberOptions.value = []
+  members.value = []
+  extra.value = {}
+  pointGroupsReady.value = false
+  pointGroups.value = []
+  pointGroupChoices.value = []
+  children.value = undefined
+  options.value = {}
+  unitSymbols.value = {}
+  deviceModels.value = []
+  deliveryPairs.value = []
+  deliveryOutputs.value = []
+  groupManuallySet.value = false
+  conflict.value = ''
+  editingCols.value = cols.value
+  editingTable.value = table.value
+  editingVersion.value = nativeDraft.value
+  opened.value = true
+}
+watch(
+  [opened, editingTable, () => form.value['protocol'], () => form.value['target_type']],
+  async ([open, t], _, onCleanup) => {
+    const draft = editingVersion.value
+    if (!open || !t || !draft) return
+    loadingForm.value = true
+    let active = true
+    onCleanup(() => {
+      active = false
+    })
+    const columns = editingCols.value
+    try {
+      const child = await related(draft, t, form.value, Boolean(current.value))
+      if (!active) return
+      children.value = child
+      extra.value = child?.previous
+        ? getInput(child.previous)
+        : Object.fromEntries((child?.columns ?? []).map((x) => [x.name, '']))
+      const refs = [...columns, ...(child?.columns ?? [])].flatMap((c) =>
+        c.reference ? [c.reference] : [],
+      )
+      const [next, models, pairs, outputs, symbols] = await Promise.all([
+        getOptions(draft, refs, editFarm.value, form.value['protocol'] ?? undefined),
+        t === 'inst_device' ? getDeviceModelChoices(draft) : [],
+        t === 'task_delivery' ? getDeliveryCollectorPairs(draft, editFarm.value) : [],
+        t === 'task_delivery' ? getDeliveryOutputs(draft, editFarm.value) : [],
+        refs.some(([table]) => table === 'meta_unit') ? getUnitSymbols(draft) : {},
+      ])
+      if (active) {
+        options.value = next
+        deviceModels.value = models
+        deliveryPairs.value = pairs
+        deliveryOutputs.value = outputs
+        unitSymbols.value = symbols
+      }
+    } catch (e) {
+      if (active) conflict.value = e instanceof Error ? e.message : String(e)
+    } finally {
+      if (active) loadingForm.value = false
+    }
+  },
+)
+watch([opened, editingTable, editingVersion], async ([open, t, draft], _, onCleanup) => {
+  if (!open || !draft || !props.guided) return
+  let active = true
+  onCleanup(() => {
+    active = false
+  })
+  try {
+    if (t === 'pt_table') {
+      const result = await getMembership(draft, t, form.value, !!current.value)
+      if (active) {
+        memberOptions.value = result.options
+        members.value = result.selected
+      }
+    } else if (t === 'pt_point') {
+      const groups = await getPointGroups(draft, current.value)
+      if (active) {
+        pointGroups.value = groups.selected
+        pointGroupChoices.value = groups.options
+        pointGroupsReady.value = true
+      }
+    }
+  } catch (e) {
+    if (active) conflict.value = e instanceof Error ? e.message : String(e)
+  } finally {
+    if (active) loadingMembers.value = false
+  }
+})
+watch(
+  () => form.value.protocol,
+  (protocol, previous) => {
+    if (!opened.value || current.value || !previous || !protocol || !props.guided) return
+    if (editingTable.value === 'pt_point') form.value.raw_dtype = ''
+    if (editingTable.value === 'pt_table')
+      members.value = members.value.filter((v) =>
+        memberChoices.value.some((item) => item.value === v),
+      )
+  },
+)
+async function save() {
+  const draft = editingVersion.value,
+    t = editingTable.value
+  if (
+    !draft ||
+    !t ||
+    busy.value ||
+    loadingForm.value ||
+    loadingMembers.value ||
+    relationshipIssue.value ||
+    editFarm.value !== nativeFarm.value
+  )
+    return
+  busy.value = true
+  try {
+    const next = await editConfig(draft, {
+      table: t,
+      input: form.value,
+      current: current.value,
+      child: children.value ? extra.value : undefined,
+      pointGroups: props.guided && t === 'pt_point' ? pointGroups.value : undefined,
+      modelFarm: props.guided && t === 'dev_model' ? editFarm.value : undefined,
+      members:
+        props.guided && membership.value
+          ? members.value.map((v) => JSON.parse(v) as PointIdentity)
+          : undefined,
+    })
+    if (next !== draft) await persistNative(next, draft.hash)
+    opened.value = false
+    ElMessage.success(next === draft ? '没有修改' : '已写入原生 SQLite 草稿')
+  } catch (error) {
+    conflict.value = error instanceof Error ? error.message : String(error)
+  } finally {
+    busy.value = false
+  }
+}
+
+const pointBatchEnabled = computed(
+  () => !!props.inDrawer && !!props.guided && table.value === 'pt_point',
+)
+const batchTable = ref<TableInstance>()
+const batchSelection = ref<PointIdentity[]>([])
+const batchOpen = ref(false)
+const batchLoading = ref(false)
+const batchError = ref('')
+const batchSnapshot = shallowRef<typeof nativeDraft.value>()
+const batchPoints = ref<PointIdentity[]>([])
+const batchFarm = ref('')
+const batchSet = ref('')
+const batchMode = ref<'keep' | 'add' | 'remove' | 'replace'>('keep')
+const batchGroups = ref<string[]>([])
+const batchSetsAvailable = ref<string[]>([])
+const batchGroupsAvailable = ref<{ label: string; value: string }[]>([])
+const canSaveBatch = computed(
+  () =>
+    !!batchSnapshot.value &&
+    batchSnapshot.value.hash === nativeDraft.value?.hash &&
+    batchFarm.value === nativeFarm.value &&
+    !props.blocked &&
+    !batchLoading.value &&
+    !busy.value &&
+    !batchError.value &&
+    (!!batchSet.value || batchMode.value !== 'keep') &&
+    (batchMode.value === 'keep' || batchMode.value === 'replace' || !!batchGroups.value.length),
+)
+const pointRowKey = (row: Row) => JSON.stringify([row.name, row.set_id])
+function chooseBatchRows(rows: Row[]) {
+  batchSelection.value = rows.map((row) => [String(row.name), String(row.set_id)])
+}
+function clearBatchSelection() {
+  batchTable.value?.clearSelection()
+  batchSelection.value = []
+}
+watch([table, nativeFarm, () => nativeDraft.value?.hash], () => {
+  clearBatchSelection()
+  if (batchOpen.value && !busy.value) {
+    batchError.value = '工作库或当前风场已变化，请返回列表重新勾选。'
+  }
+})
+async function startBatch(trigger?: EventTarget | null) {
+  const file = nativeDraft.value
+  if (
+    !file ||
+    !pointBatchEnabled.value ||
+    !batchSelection.value.length ||
+    loading.value ||
+    busy.value ||
+    props.blocked
+  )
+    return
+  inlineTrigger = trigger instanceof HTMLElement ? trigger : undefined
+  batchSnapshot.value = file
+  batchPoints.value = batchSelection.value.slice()
+  batchFarm.value = nativeFarm.value
+  batchSet.value = ''
+  batchMode.value = 'keep'
+  batchGroups.value = []
+  batchSetsAvailable.value = []
+  batchGroupsAvailable.value = []
+  batchError.value = ''
+  batchLoading.value = true
+  batchOpen.value = true
+  try {
+    const [sets, groups] = await Promise.all([
+      getOptions(file, [['pt_set', 'id']], batchFarm.value),
+      getPointGroups(file),
+    ])
+    if (!batchOpen.value || batchSnapshot.value !== file) return
+    batchSetsAvailable.value = sets['pt_set.id'] ?? []
+    batchGroupsAvailable.value = groups.options
+  } catch (error) {
+    if (batchOpen.value) batchError.value = error instanceof Error ? error.message : String(error)
+  } finally {
+    if (batchSnapshot.value === file) batchLoading.value = false
+  }
+}
+watch(batchOpen, async (open) => {
+  if (open) return
+  batchSnapshot.value = undefined
+  const trigger = inlineTrigger
+  inlineTrigger = undefined
+  await nextTick()
+  if (trigger?.isConnected) trigger.focus({ preventScroll: true })
+})
+async function saveBatch() {
+  const file = batchSnapshot.value
+  if (!file || !canSaveBatch.value) return
+  busy.value = true
+  const patch: PointBatchPatch = {
+    set: batchSet.value || undefined,
+    groups:
+      batchMode.value === 'keep'
+        ? undefined
+        : {
+            mode: batchMode.value,
+            values: [...batchGroups.value],
+          },
+  }
+  try {
+    if (patch.groups?.mode === 'replace') {
+      try {
+        const message = patch.groups.values.length
+          ? '将用所选分组替换这些测点的所有现有分组。'
+          : '将清空这些测点的所有现有分组。'
+        await ElMessageBox.confirm(
+          message + '共 ' + batchPoints.value.length + ' 个测点，保存后不会自动下发。',
+          '确认替换测点分组',
+          { type: 'warning', confirmButtonText: '确认保存', cancelButtonText: '取消' },
+        )
+      } catch {
+        return
+      }
+    }
+    if (
+      !batchOpen.value ||
+      nativeDraft.value?.hash !== file.hash ||
+      batchFarm.value !== nativeFarm.value
+    )
+      throw Error('工作库或当前风场已变化，未保存。')
+    const next = await editPointBatch(file, batchPoints.value, patch)
+    if (next !== file) await persistNative(next, file.hash)
+    const count = batchPoints.value.length
+    clearBatchSelection()
+    batchOpen.value = false
+    ElMessage.success(next === file ? '没有修改' : '已保存 ' + count + ' 个测点的归属')
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : String(error))
+  } finally {
+    busy.value = false
+  }
+}
+
+async function remove(row: Row) {
+  const draft = nativeDraft.value,
+    t = table.value
+  if (!draft || busy.value || loading.value) return
+  try {
+    await ElMessageBox.confirm(
+      '将从当前原生草稿删除这条记录。仍被引用的记录不会删除。',
+      '删除配置记录',
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' },
+    )
+    const input = getInput(row)
+    await persistNative(
+      await editConfig(draft, { table: t, input, current: input, remove: true }),
+      draft.hash,
+    )
+    ElMessage.success('已删除')
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close')
+      ElMessage.error(error instanceof Error ? error.message : String(error))
+  }
+}
+</script>
+<template>
+  <WorkbenchPanel
+    v-if="table"
+    v-show="!inDrawer || (!opened && !batchOpen)"
+    compact
+    :title="configTables[table]"
+    :hide-header="inDrawer"
+    :class="{ 'drawer-list': inDrawer }"
+  >
+    <template #actions>
+      <el-tag v-if="readonlyTables.has(table)" effect="plain" type="info">系统只读</el-tag>
+      <el-button
+        v-else
+        type="primary"
+        :disabled="loading || needsFarm || !!error || blocked"
+        @click="start(undefined, $event.currentTarget)"
+        >新增</el-button
+      >
+    </template>
+    <div v-if="$slots.intro" class="native-drawer-intro"><slot name="intro" /></div>
+    <div class="native-toolbar">
+      <el-select
+        v-if="choices.length > 1"
+        v-model="selected"
+        :placeholder="configTables[table]"
+        aria-label="配置表"
+        class="native-table-picker"
+      >
+        <el-option v-for="t in choices" :key="t" :label="configTables[t]" :value="t" />
+      </el-select>
+      <el-input
+        v-model="search"
+        placeholder="搜索记录"
+        aria-label="搜索记录"
+        clearable
+        class="native-table-search"
+        :prefix-icon="Search"
+        @update:model-value="page = 1"
+      />
+      <el-tag size="small" effect="plain" type="info">{{
+        scope ? nativeFarm || '未选风场' : '全库共享'
+      }}</el-tag>
+      <template v-if="pointBatchEnabled && batchSelection.length">
+        <el-button link :disabled="busy || loading" @click="clearBatchSelection"
+          >清除 {{ batchSelection.length }} 项勾选</el-button
+        >
+        <el-button
+          plain
+          type="primary"
+          :disabled="busy || loading || blocked"
+          @click="startBatch($event.currentTarget)"
+          >批量修改</el-button
+        >
+      </template>
+      <template v-if="inDrawer">
+        <el-tag
+          v-if="readonlyTables.has(table)"
+          class="native-toolbar-end"
+          effect="plain"
+          type="info"
+          >系统只读</el-tag
+        >
+        <el-button
+          v-else
+          class="native-toolbar-end"
+          type="primary"
+          :icon="Plus"
+          :disabled="loading || needsFarm || !!error || blocked"
+          @click="start(undefined, $event.currentTarget)"
+          >新增</el-button
+        >
+      </template>
+    </div>
+    <el-alert v-if="error" :title="error" :closable="false" type="error" />
+    <el-empty v-else-if="needsFarm" description="请在基本配置先创建并选择风场" :image-size="56" />
+    <div v-else ref="tableViewport" :class="{ 'app-fit-table': !noTableFit }">
+      <el-table
+        ref="batchTable"
+        v-loading="loading"
+        :row-key="pointBatchEnabled ? pointRowKey : undefined"
+        @selection-change="chooseBatchRows"
+        :height="tableHeight"
+        :key="table"
+        :data="data"
+        :empty-text="hasTableQuery ? '没有匹配记录' : '暂无记录'"
+        @sort-change="sortColumns"
+        @filter-change="filterColumns"
+      >
+        <el-table-column
+          v-if="pointBatchEnabled"
+          type="selection"
+          width="44"
+          reserve-selection
+          fixed="left"
+        />
+        <el-table-column
+          v-for="c in titles"
+          :key="c.name"
+          :label="graphFieldTitle(table, c.name)"
+          :prop="c.name"
+          :column-key="c.name"
+          sortable="custom"
+          :filters="facets[c.name]"
+          :min-width="columnMinWidth(c.name)"
+          show-overflow-tooltip
+        >
+          <template #default="{ row }">{{
+            c.name === 'enabled'
+              ? row[c.name]
+                ? '启用'
+                : '停用'
+              : c.name === 'device_type'
+                ? (modelTypes[valueText(row[c.name])] ?? valueText(row[c.name]))
+                : valueText(row[c.name]) || '—'
+          }}</template>
+        </el-table-column>
+        <el-table-column v-if="!readonlyTables.has(table)" label="操作" width="108" fixed="right">
+          <template #default="{ row }">
+            <el-button
+              link
+              type="primary"
+              :disabled="loading || busy"
+              @click="start(row, $event.currentTarget)"
+              >编辑</el-button
+            >
+            <el-button link type="danger" :disabled="loading || busy" @click="remove(row)"
+              >删除</el-button
+            >
+          </template>
+        </el-table-column>
+        <template #empty>
+          <div v-if="isOutputTable && !hasTableQuery && !loading" class="output-empty">
+            <strong>还没有输出目标</strong>
+            <span>点「新增」配置 Redis、Kafka、网关或 Modbus。</span>
+          </div>
+          <span v-else>{{ hasTableQuery ? '没有匹配记录' : '暂无记录' }}</span>
+        </template>
+      </el-table>
+      <div class="native-catalog-footer app-fit-table-footer">
+        <span aria-live="polite">共 {{ total }} 条</span>
+        <el-pagination
+          v-if="total > pageSize"
+          v-model:current-page="page"
+          :page-size="pageSize"
+          :total="total"
+          layout="prev, pager, next"
+        />
+      </div>
+    </div>
+  </WorkbenchPanel>
+  <NativeEditorShell v-model="batchOpen" inline :busy="busy" title="批量修改测点">
+    <p class="app-caption">
+      已勾选 {{ batchPoints.length }} 个测点（含跨页勾选）。未选择修改的字段保持原样。
+    </p>
+    <el-alert v-if="batchError" :title="batchError" type="warning" :closable="false" />
+    <el-skeleton v-else-if="batchLoading" :rows="3" animated />
+    <el-form v-else label-position="top" :disabled="busy" class="point-batch-form" @submit.prevent>
+      <el-form-item label="所属测点集">
+        <el-select
+          v-model="batchSet"
+          aria-label="批量所属测点集"
+          filterable
+          clearable
+          placeholder="保持不变"
+        >
+          <el-option v-for="set in batchSetsAvailable" :key="set" :label="set" :value="set" />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="所属分组">
+        <el-radio-group v-model="batchMode" aria-label="批量分组操作" @change="batchGroups = []">
+          <el-radio-button value="keep">保持不变</el-radio-button>
+          <el-radio-button value="add">追加</el-radio-button>
+          <el-radio-button value="remove">移除</el-radio-button>
+          <el-radio-button value="replace">替换</el-radio-button>
+        </el-radio-group>
+      </el-form-item>
+      <el-form-item v-if="batchMode !== 'keep'" label="选择分组">
+        <el-select
+          v-model="batchGroups"
+          aria-label="批量分组选项"
+          filterable
+          multiple
+          :placeholder="batchMode === 'replace' ? '不选则清空现有分组' : '请选择分组'"
+        >
+          <el-option
+            v-for="group in batchGroupsAvailable"
+            :key="group.value"
+            :label="group.label"
+            :value="group.value"
+          />
+        </el-select>
+      </el-form-item>
+      <p class="app-caption">
+        分组全库共享，修改成员会影响引用该分组的任务选点。保存只更新工作库，协议地址和点表引用不变。
+      </p>
+    </el-form>
+    <template #footer>
+      <el-button type="primary" :disabled="!canSaveBatch" :loading="busy" @click="saveBatch"
+        >保存批量修改</el-button
+      >
+    </template>
+  </NativeEditorShell>
+  <NativeEditorShell
+    v-model="opened"
+    :inline="inDrawer"
+    :busy="busy"
+    :title="(current ? '编辑' : '新增') + (editingTable ? configTables[editingTable] : '')"
+  >
+    <el-alert v-if="conflict" :title="conflict" type="error" show-icon :closable="false" />
+    <el-form v-loading="loadingForm" label-position="top" @submit.prevent="save">
+      <p v-if="relationshipIssue" class="app-caption" role="status">{{ relationshipIssue }}</p>
+      <p v-if="guided && editingTable === 'dev_model' && !current" class="app-caption">
+        保存时会在当前风场建立或复用「{{
+          form.id ? modelGroupName(form.id) : '机型 · 型号编号'
+        }}」分组。
+      </p>
+      <NativeConfigFields
+        :table="editingTable"
+        :columns="editingCols"
+        :presets="guided"
+        :values="form"
+        :options="fieldOptions"
+        :unit-symbols="unitSymbols"
+        @field-change="onFieldChange"
+        :editing="!!current && editingTable !== 'pt_point'"
+        :locked="[
+          'farm_id',
+          ...(editingTable === 'inst_device' ? ['protocol'] : []),
+          ...(editingTable === 'task_delivery' && !form.collector_id ? ['device_group'] : []),
+          ...(guided && editingTable === 'inst_broker' ? ['type'] : []),
+          ...(editingTable && current && childTables[editingTable]
+            ? ['protocol', 'target_type']
+            : []),
+        ]"
+      />
+      <template v-if="children">
+        <el-divider content-position="left">{{ configTables[children.table] }}</el-divider>
+        <NativeConfigFields
+          :table="children.table"
+          :columns="children.columns"
+          :values="extra"
+          :options="options"
+          :editing="!!current"
+        />
+      </template>
+      <el-form-item v-if="guided && membership" label="包含测点">
+        <el-select-v2
+          v-model="members"
+          :options="memberChoices"
+          :disabled="loadingForm || loadingMembers"
+          multiple
+          filterable
+          collapse-tags
+          collapse-tags-tooltip
+          :max-collapse-tags="3"
+          aria-label="包含测点"
+          style="width: 100%"
+          :placeholder="
+            memberChoices.length ? '按测点名或测点集查找' : '暂无可选测点，可先保存，再补充测点'
+          "
+        />
+      </el-form-item>
+      <el-form-item
+        v-if="guided && editingTable === 'pt_point'"
+        label="所属测点分组"
+        :required="!current"
+      >
+        <el-select-v2
+          v-model="pointGroups"
+          :options="pointGroupChoices"
+          :disabled="loadingMembers"
+          multiple
+          filterable
+          collapse-tags
+          collapse-tags-tooltip
+          aria-label="所属测点分组"
+          placeholder="选择已有测点分组"
+          style="width: 100%"
+        />
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button v-if="!inDrawer" :disabled="busy" @click="opened = false">取消</el-button>
+      <el-button
+        :loading="busy"
+        :disabled="loadingForm || loadingMembers || !!relationshipIssue"
+        type="primary"
+        @click="save"
+        >保存</el-button
+      >
+    </template>
+  </NativeEditorShell>
+</template>
+<style scoped>
+.point-batch-form {
+  max-width: 38rem;
+}
+.native-catalog-footer {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  gap: 0.6rem;
+}
+.native-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-bottom: 0.65rem;
+}
+
+.drawer-list {
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+}
+.drawer-list :deep(.el-card__body) {
+  padding: 0;
+}
+.native-drawer-intro {
+  margin-bottom: 12px;
+}
+.native-table-picker {
+  width: min(224px, 100%);
+}
+.native-table-search {
+  width: min(210px, 100%);
+}
+.native-toolbar-end {
+  margin-inline-start: auto;
+}
+.output-empty {
+  display: grid;
+  gap: 3px;
+  padding: 20px 8px;
+  line-height: 1.55;
+  color: var(--el-text-color-secondary);
+}
+.output-empty strong {
+  font-weight: var(--app-font-weight-medium);
+  color: var(--el-text-color-primary);
+}
+</style>

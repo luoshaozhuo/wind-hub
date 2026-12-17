@@ -1,0 +1,426 @@
+import { mockHistoryExport, mockHistoryPreview, type HistoryFilter } from '../domain/historyData'
+import type { TimeRange } from '../domain/sampleRange'
+import { delay, http, HttpResponse } from 'msw'
+import type { ConfigurationSnapshot, ConfigUpdateResult } from '../domain/projectConfig'
+import { mockDatabaseBase64, mockDatabaseSha } from './configBackupFixture'
+import { applyDataPathChanges } from '../domain/dataPath'
+import { mockDataPathRecords } from './dataPath'
+import { mockState } from './state'
+import { findMockUnit, mockLifecycle, mockUnitState } from './overview'
+import { applyEnergyOperation, makeEnergyState, settleEnergyRestarts } from './energyConsole'
+import { analysisDevices, analysisPoints } from '../domain/workbench'
+import type {
+  AdminOperation,
+  AdminSnapshot,
+  EnergyOperation,
+  ModuleSummary,
+  SampleFilter,
+  SampleResult,
+  StorageStats,
+} from '../domain/workbench'
+
+const CURRENT_HASH = 'a83f0b2c'
+const DESIRED_HASH = mockDatabaseSha
+let dataPathRecords = mockDataPathRecords
+const now = () => new Date().toISOString()
+const modules: ModuleSummary[] = [
+  {
+    id: 'configuration',
+    name: 'Configuration',
+    role: '集中配置',
+    state: 'running',
+    configHash: DESIRED_HASH,
+    manageable: false,
+  },
+  {
+    id: 'collector',
+    name: 'Collector',
+    role: '数据接入与发布',
+    state: 'running',
+    configHash: CURRENT_HASH,
+    manageable: true,
+  },
+  {
+    id: 'sink',
+    name: 'Sink',
+    role: '分发与下游投递',
+    state: 'running',
+    configHash: CURRENT_HASH,
+    manageable: true,
+  },
+  {
+    id: 'storage',
+    name: 'Storage',
+    role: '落库与历史查询',
+    state: 'degraded',
+    configHash: DESIRED_HASH,
+    manageable: true,
+  },
+  {
+    id: 'commander',
+    name: 'Commander',
+    role: '控制命令执行',
+    state: 'running',
+    configHash: DESIRED_HASH,
+    manageable: true,
+  },
+  {
+    id: 'gateway-g1',
+    name: 'Industrial Gateway · G1',
+    role: '上行对接 DCEMS',
+    state: 'running',
+    configHash: DESIRED_HASH,
+    manageable: true,
+  },
+  {
+    id: 'gateway-g2',
+    name: 'Industrial Gateway · G2',
+    role: '下行对接设备',
+    state: 'running',
+    configHash: DESIRED_HASH,
+    manageable: true,
+  },
+  {
+    id: 'energy-manager',
+    name: 'EnergyManager',
+    role: '风场控制与分配',
+    state: 'running',
+    configHash: DESIRED_HASH,
+    manageable: true,
+  },
+  {
+    id: 'data-generator',
+    name: 'Data Generator',
+    role: '仿真数据源',
+    state: 'stopped',
+    configHash: null,
+    manageable: true,
+  },
+]
+const admin: AdminSnapshot = {
+  modules,
+  desiredConfigHash: DESIRED_HASH,
+  deployment: { phase: 'plan', checks: [] },
+  history: [],
+}
+let eventSequence = 0
+function log(label: string) {
+  admin.history.unshift({ id: String(++eventSequence), label, time: now() })
+  admin.history = admin.history.slice(0, 20)
+}
+
+function fail(message: string, status = 400) {
+  return HttpResponse.json({ error: { message } }, { status })
+}
+
+function adminSnapshot(): AdminSnapshot {
+  return {
+    ...admin,
+    modules: admin.modules.map((entry) => {
+      const unit = findMockUnit(entry.id)
+      if (!unit) return entry
+      const state = mockUnitState(unit)
+      return {
+        ...entry,
+        hostId: unit.hostId,
+        state,
+        configHash: state === 'running' ? entry.configHash : null,
+      }
+    }),
+  }
+}
+
+function operate(operation: AdminOperation) {
+  if ('id' in operation) {
+    const module = admin.modules.find((item) => item.id === operation.id)
+    const unit = findMockUnit(operation.id)
+    if (!module?.manageable || !unit?.manageable) return fail('该服务不能由业务模块列表操作。')
+    if (operation.action === 'reload') {
+      if (mockUnitState(unit) !== 'running') return fail('主机可达且模块运行中才能重载配置。', 409)
+      module.configHash = admin.desiredConfigHash
+    } else {
+      const failure = mockLifecycle(operation.id, operation.action)
+      if (failure) return fail(failure, 409)
+      if (operation.action === 'start') module.configHash = admin.desiredConfigHash
+    }
+    log(`${{ start: '启动', stop: '停止', reload: '重载配置' }[operation.action]} · ${module.name}`)
+  } else if (operation.action === 'plan') {
+    admin.deployment = { phase: 'plan', checks: [] }
+    log('生成部署计划')
+  } else if (operation.action === 'validate') {
+    admin.deployment = {
+      phase: 'validated',
+      checks: [
+        { id: 'compose', label: 'Compose 配置', status: 'ready', detail: '部署定义通过校验' },
+        {
+          id: 'configuration',
+          label: 'Configuration',
+          status: 'ready',
+          detail: '独立配置服务已就绪',
+        },
+        { id: 'owner', label: '单实例检查', status: 'ready', detail: '未发现冲突的业务实例' },
+      ],
+    }
+    log('部署预检通过')
+  } else if (operation.action === 'deploy') {
+    if (admin.deployment.phase !== 'validated') return fail('请先通过部署预检。', 409)
+    admin.deployment.phase = 'applied'
+    log('应用示例部署 · 现有模块状态核验通过')
+  }
+  return HttpResponse.json(adminSnapshot())
+}
+
+const energy = makeEnergyState()
+const energyFarm = mockState.settings.site_id
+const eligibleEnergy = (request: Request) => {
+  const farm = new URL(request.url).searchParams.get('farm')
+  return farm === energyFarm && eligibleProject(farm)
+}
+
+const storage: StorageStats = {
+  persistedRows: 152460,
+  bufferRows: 320,
+  writeUnknown: 0,
+  partitions: [
+    {
+      topic: 'wind.telemetry.business',
+      partition: 0,
+      lag: 32,
+      lastConfirmedOffset: 68124,
+      blockReason: '',
+    },
+    {
+      topic: 'wind.telemetry.protocol',
+      partition: 0,
+      lag: 21,
+      lastConfirmedOffset: 52001,
+      blockReason: '',
+    },
+    {
+      topic: 'wind.telemetry.raw',
+      partition: 0,
+      lag: 267,
+      lastConfirmedOffset: 32008,
+      blockReason: '示例：点表版本尚未登记',
+    },
+  ],
+}
+
+function samples(filter: SampleFilter) {
+  const start = Date.parse(filter.startTime)
+  const end = Date.parse(filter.endTime)
+  const deviceIndex = analysisDevices.findIndex((id) => id === filter.deviceId)
+  const point = analysisPoints.find(({ id }) => id === filter.pointId)
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end || end - start > 86_400_000)
+    return fail('请选择不超过 24 小时且结束晚于开始的时间段。')
+  if (deviceIndex < 0 || !point || !['raw', 'protocol', 'business'].includes(filter.level))
+    return fail('设备、测点或数据等级无效。')
+  const intervalSeconds = Math.max(1, Math.ceil((end - start) / 60_000))
+  const rows: SampleResult['rows'] = []
+  for (let time = Math.ceil(start / 1000) * 1000; time < end; time += intervalSeconds * 1000) {
+    const wave = Math.sin(time / 33_000 + deviceIndex)
+    const value =
+      point.id === 'active_power'
+        ? 1720 + wave * 85 + 45 * deviceIndex
+        : point.id === 'reactive_power'
+          ? 60 + wave * 16
+          : 50 + wave * 0.08
+    const quality = (time / 1000) % 23 === 0 ? 'UNCERTAIN' : 'GOOD'
+    rows.push({
+      time: new Date(time).toISOString(),
+      quality,
+      value:
+        filter.level === 'raw'
+          ? Math.round(value * 100)
+              .toString(16)
+              .toUpperCase()
+              .padStart(8, '0')
+          : Number(value.toFixed(2)),
+    })
+  }
+  return HttpResponse.json({
+    filter,
+    rows,
+    unit: filter.level === 'raw' ? 'HEX' : point.unit,
+    intervalSeconds,
+  } satisfies SampleResult)
+}
+
+const api = '*/api/v1/ui-preview'
+const project = api + '/project-config/:siteId'
+const backupBytes = () => Uint8Array.from(atob(mockDatabaseBase64), (char) => char.charCodeAt(0))
+
+function configService() {
+  return findMockUnit('configuration')
+}
+function configurationStatus(): ConfigurationSnapshot {
+  const service = configService()
+  // RPC accessibility is independent from reachability of the Docker management plane.
+  const connected = service?.runtime === 'running'
+  return {
+    connected,
+    softwareVersion: connected
+      ? (service?.info.find((row) => row.label === '软件版本')?.value ?? null)
+      : null,
+    databaseVersion: connected ? 1 : null,
+    configHash: connected ? admin.desiredConfigHash : null,
+    modules: admin.modules
+      .filter((module) => module.id !== 'configuration')
+      .map((module) => {
+        const unit = findMockUnit(module.id)
+        const state = unit ? mockUnitState(unit) : 'unknown'
+        return {
+          id: module.id,
+          name: module.name,
+          host: unit?.hostId ?? '—',
+          state,
+          configHash: state === 'running' ? module.configHash : null,
+          lastKnownHash: state === 'running' ? null : module.configHash,
+        }
+      }),
+  }
+}
+
+function eligibleProject(siteId: unknown) {
+  return Boolean(mockState.settings.site_id) && siteId === mockState.settings.site_id
+}
+function guardConfig(siteId: unknown, request: Request) {
+  if (!eligibleProject(siteId)) return fail('当前风场已变化，未执行操作。', 409)
+  if (request.signal.aborted) return fail('请求已取消。', 409)
+  if (configService()?.runtime !== 'running') return fail('配置服务连接异常。', 503)
+  if (request.headers.get('If-Match') !== '"' + admin.desiredConfigHash + '"')
+    return fail('配置 Hash 已变化，请核对后重试。', 409)
+}
+export const workbenchHandlers = [
+  http.get(project + '/data-path', ({ params }) => {
+    if (!eligibleProject(params.siteId)) return fail('请先配置当前风场。', 409)
+    if (!configurationStatus().connected) return fail('配置服务连接异常。', 503)
+    return HttpResponse.json({ hash: admin.desiredConfigHash, records: dataPathRecords })
+  }),
+  http.post(project + '/data-path', async ({ params, request }) => {
+    const denied = guardConfig(params.siteId, request)
+    if (denied) return denied
+    try {
+      const { changes } = (await request.json()) as {
+        changes: Parameters<typeof applyDataPathChanges>[1]
+      }
+      const draft = applyDataPathChanges(dataPathRecords, changes)
+      const digest = await crypto.subtle.digest(
+        'SHA-256',
+        new TextEncoder().encode(JSON.stringify(draft)),
+      )
+      const stale = guardConfig(params.siteId, request)
+      if (stale) return stale
+      dataPathRecords = draft
+      admin.desiredConfigHash = Array.from(new Uint8Array(digest), (byte) =>
+        byte.toString(16).padStart(2, '0'),
+      ).join('')
+      return HttpResponse.json({ hash: admin.desiredConfigHash, records: dataPathRecords })
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : '配置校验失败。')
+    }
+  }),
+  http.get(project + '/status', ({ params }) =>
+    eligibleProject(params.siteId)
+      ? HttpResponse.json(configurationStatus())
+      : fail('请先配置当前风场。', 409),
+  ),
+  http.get(
+    project + '/backup',
+    ({ params, request }) =>
+      guardConfig(params.siteId, request) ??
+      (admin.desiredConfigHash !== DESIRED_HASH
+        ? fail('已应用数据通路草稿；本示例不导出修改后的 SQLite。', 409)
+        : null) ??
+      new HttpResponse(backupBytes().buffer, {
+        headers: { 'Content-Type': 'application/x-sqlite3' },
+      }),
+  ),
+  http.post(project + '/restore', async ({ params, request }) => {
+    const denied = guardConfig(params.siteId, request)
+    if (denied) return denied
+    const expected = backupBytes()
+    const supplied = new Uint8Array(await request.arrayBuffer())
+    await delay(300)
+    const stale = guardConfig(params.siteId, request)
+    if (stale) return stale
+    if (supplied.length !== expected.length || !supplied.every((byte, i) => byte === expected[i]))
+      return fail('只接受本 Mock 预览下载的 SQLite 示例备份。未应用文件。')
+    // The fixture represents the initial state only; restore never reloads a module.
+    dataPathRecords = mockDataPathRecords
+    admin.desiredConfigHash = DESIRED_HASH
+    log('恢复 Mock 配置库备份')
+    return new HttpResponse(null, { status: 204 })
+  }),
+  http.post(project + '/notify', async ({ params, request }) => {
+    await delay(450)
+    const denied = guardConfig(params.siteId, request)
+    if (denied) return denied
+    const results = admin.modules
+      .filter((module) => module.id !== 'configuration')
+      .map((module): ConfigUpdateResult => {
+        const identity = { id: module.id, name: module.name }
+        const unit = findMockUnit(module.id)
+        const state = unit ? mockUnitState(unit) : 'unknown'
+        if (state !== 'running')
+          return {
+            ...identity,
+            result: 'skipped',
+            detail:
+              state === 'unreachable'
+                ? '模块通信异常，未能通知'
+                : state === 'not-installed'
+                  ? '模块未部署'
+                  : state === 'stopped'
+                    ? '模块未运行'
+                    : '模块状态未确认',
+          }
+        if (module.configHash === admin.desiredConfigHash)
+          return { ...identity, result: 'current', detail: 'Hash 已一致' }
+        module.configHash = admin.desiredConfigHash
+        return { ...identity, result: 'updated', detail: 'Mock 模块已确认加载' }
+      })
+    log('通知所有业务模块更新配置')
+    return HttpResponse.json(results)
+  }),
+  http.get(`${api}/admin`, () => HttpResponse.json(adminSnapshot())),
+  http.post(`${api}/admin`, async ({ request }) =>
+    operate((await request.json()) as AdminOperation),
+  ),
+  http.get(`${api}/storage`, () => HttpResponse.json(storage)),
+  http.get(`${api}/energy`, ({ request }) => {
+    if (!eligibleEnergy(request)) return fail('当前风场未接入能量管理 Mock。', 404)
+    settleEnergyRestarts(energy)
+    return HttpResponse.json(energy)
+  }),
+  http.post(`${api}/energy`, async ({ request }) => {
+    if (!eligibleEnergy(request)) return fail('当前风场未接入能量管理 Mock。', 404)
+    const operation = (await request.json()) as EnergyOperation
+    if (request.signal.aborted || !eligibleEnergy(request))
+      return fail('请求已取消或风场已变化。', 409)
+    const error = applyEnergyOperation(energy, operation)
+    return error ? fail(error.message, error.status) : HttpResponse.json(energy)
+  }),
+  http.post(`${api}/history/query`, async ({ request }) => {
+    try {
+      const filter = (await request.json()) as HistoryFilter
+      return HttpResponse.json(mockHistoryPreview(filter, eligibleProject(filter?.farm)))
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : '查询失败。')
+    }
+  }),
+  http.post(`${api}/history/export`, async ({ request }) => {
+    try {
+      const { filter, range } = (await request.json()) as {
+        filter: HistoryFilter
+        range?: TimeRange
+      }
+      return HttpResponse.json(mockHistoryExport(filter, range, eligibleProject(filter?.farm)))
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : '导出失败。')
+    }
+  }),
+  http.post(`${api}/samples`, async ({ request }) =>
+    samples((await request.json()) as SampleFilter),
+  ),
+]

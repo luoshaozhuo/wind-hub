@@ -1,0 +1,46 @@
+[
+  [
+    "采集任务的设备分组不属于其服务风场",
+    "SELECT t.id FROM task_collector t\n            JOIN serv_collector c ON c.id=t.collector_id\n            WHERE NOT EXISTS (\n                SELECT 1 FROM inst_device d\n                WHERE d.farm_id=c.farm_id AND d.\"group\"=t.device_group\n            ) LIMIT 1"
+  ],
+  [
+    "分发服务、采集服务、消息代理或设备分组不匹配",
+    "SELECT t.id FROM task_delivery t\n            JOIN serv_collector c ON c.id=t.collector_id\n            JOIN serv_sink s ON s.id=t.sink_service_id\n            WHERE s.farm_id<>c.farm_id OR s.broker_id<>c.broker_id\n               OR NOT EXISTS (\n                   SELECT 1 FROM inst_device d\n                   WHERE d.farm_id=s.farm_id AND d.\"group\"=t.device_group\n               )\n            LIMIT 1"
+  ],
+  [
+    "分发任务缺少对应设备分组的采集任务",
+    "SELECT t.id FROM task_delivery t\n            WHERE NOT EXISTS (\n                SELECT 1 FROM task_collector c\n                WHERE c.collector_id=t.collector_id AND c.device_group=t.device_group\n            )\n            LIMIT 1"
+  ],
+  [
+    "网关输出与分发任务不在同一风场",
+    "SELECT t.id FROM task_delivery t\n            JOIN serv_sink s ON s.id=t.sink_service_id\n            JOIN inst_sink i ON i.id=t.sink_id\n            LEFT JOIN inst_sink_ext_gateway e ON e.sink_id=i.id\n            LEFT JOIN task_gateway gt ON gt.id=e.gateway_id\n            LEFT JOIN serv_gateway g ON g.id=gt.gateway_id\n            WHERE i.target_type='gateway' AND (gt.id IS NULL OR g.id IS NULL OR s.farm_id<>g.farm_id) LIMIT 1"
+  ],
+  [
+    "分发模式与采集服务不一致",
+    "SELECT t.id FROM task_delivery t\n            JOIN serv_collector c ON c.id=t.collector_id\n            WHERE t.delivery_mode<>c.delivery_mode LIMIT 1"
+  ],
+  [
+    "网关任务的设备不属于该风场",
+    "SELECT t.id FROM task_gateway t\n            JOIN serv_gateway s ON s.id=t.gateway_id\n            JOIN inst_device d ON d.id=t.device_id\n            WHERE d.farm_id<>s.farm_id LIMIT 1"
+  ],
+  [
+    "指令任务和网关任务的风场或设备不一致",
+    "SELECT t.id FROM task_commander t\n            JOIN serv_commander s ON s.id=t.commander_id\n            JOIN inst_device d ON d.id=t.device_id\n            JOIN task_gateway g ON g.id=t.gateway_task_id\n            JOIN serv_gateway gs ON gs.id=g.gateway_id\n            WHERE s.farm_id<>d.farm_id OR s.farm_id<>gs.farm_id\n               OR t.device_id<>g.device_id\n            LIMIT 1"
+  ],
+  [
+    "设备协议与型号点表不一致",
+    "SELECT d.id FROM inst_device d\n            JOIN dev_model m ON m.id=d.model_id\n            JOIN pt_table pt ON pt.name=m.point_table_name\n            WHERE d.protocol<>pt.protocol LIMIT 1"
+  ],
+  [
+    "测点与点表协议不一致",
+    "SELECT m.table_name FROM pt_member m\n            JOIN pt_table t ON t.name=m.table_name\n            JOIN pt_point p ON p.name=m.point_name AND p.set_id=m.point_set_id\n            WHERE p.protocol<>t.protocol LIMIT 1"
+  ],
+  [
+    "同一点表存在重复业务点",
+    "SELECT m.table_name FROM pt_member m JOIN pt_point p ON p.name=m.point_name AND p.set_id=m.point_set_id GROUP BY m.table_name,p.business_point_name HAVING count(*)>1 LIMIT 1"
+  ],
+  [
+    "分发模式与输出类型不匹配",
+    "SELECT t.id FROM task_delivery t JOIN inst_sink s ON s.id=t.sink_id WHERE (t.delivery_mode='reliable' AND s.target_type<>'kafka') OR (t.delivery_mode='realtime' AND s.target_type='kafka') LIMIT 1"
+  ]
+]
