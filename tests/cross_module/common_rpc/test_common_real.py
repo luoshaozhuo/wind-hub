@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import json
 import math
 from pathlib import Path
@@ -33,6 +34,7 @@ _ROLES = (
     "generator",
     "energy_manager",
 )
+_SCOPED_ROLES = frozenset({"collector", "sink", "energy_manager"})
 _EXPECTED_METHODS = frozenset(
     {
         "GetServiceInfo",
@@ -64,6 +66,25 @@ def _entry(manifest: dict[str, Any], role: str) -> dict[str, Any]:
 
 def _metadata(entry: dict[str, Any]) -> tuple[tuple[str, str], ...]:
     return (("authorization", f"Bearer {require_token(entry['token_env'])}"),)
+
+
+def _reload_metadata(role: str, entry: dict[str, Any]) -> tuple[tuple[str, str], ...]:
+    """只允许已授权的重载试验，分权服务不得退回查询身份。"""
+    if entry.get("reload_authorized") is not True:
+        pytest.fail(f"BLOCKED: {role} has no approved non-mutating ReloadConfig trial")
+    if role not in _SCOPED_ROLES:
+        return _metadata(entry)
+    reference = entry.get("config_token_env")
+    if not isinstance(reference, str) or not reference.startswith("WIND_HUB_INT_"):
+        pytest.fail(f"BLOCKED: {role} needs an INT config_token_env")
+    if reference == entry["token_env"]:
+        pytest.fail(f"BLOCKED: {role} needs separate query and config references")
+    config = require_token(reference)
+    query = require_token(entry["token_env"])
+    # 不让 pytest 的断言展开把凭据写入失败日志。
+    if hmac.compare_digest(config.encode(), query.encode()):
+        pytest.fail(f"BLOCKED: {role} query and config credentials must differ")
+    return (("authorization", f"Bearer {config}"),)
 
 
 def _save(directory: Path, name: str, evidence: dict[str, Any]) -> None:
@@ -122,11 +143,18 @@ def test_int11_common_nine_methods_and_watch_first_frame(
         assert all(metric.name and math.isfinite(metric.value) for metric in metrics.metrics)
         assert all(event.event_id for event in events.events)
         assert diag.overall_status
-        if entry.get("reload_authorized") is not True:
-            pytest.fail(f"BLOCKED: {role} has no approved non-mutating ReloadConfig trial")
+        reload_metadata = _reload_metadata(role, entry)
+        if role in _SCOPED_ROLES:
+            with pytest.raises(grpc.RpcError) as denied:
+                stub.ReloadConfig(
+                    common.ReloadConfigRequest(request_id=str(uuid4())),
+                    metadata=metadata,
+                    timeout=15,
+                )
+            assert denied.value.code() == grpc.StatusCode.PERMISSION_DENIED
         reload_result = stub.ReloadConfig(
             common.ReloadConfigRequest(request_id=str(uuid4())),
-            metadata=metadata,
+            metadata=reload_metadata,
             timeout=20,
         )
         assert reload_result.result in (common.RELOAD_UNCHANGED, common.RELOAD_APPLIED)
@@ -143,6 +171,7 @@ def test_int11_common_nine_methods_and_watch_first_frame(
             "rpc_count": len(_EXPECTED_METHODS),
             "watch_sequence": first.sequence,
             "watch_hash": first.config_hash,
+            "query_reload_denied": True if role in _SCOPED_ROLES else None,
             "reload_result": common.ReloadResult.Name(reload_result.result),
             "metrics": len(metrics.metrics),
             "events": len(events.events),

@@ -366,3 +366,44 @@ def test_data_only_rejects_control_and_empty_selection() -> None:
     for segments in (draft["segments"], {}, {"unknown": {}}):
         with pytest.raises(ValueError, match="data-only"):
             attest_manifest.attest({**draft, "segments": segments}, data_only=True)
+
+
+@pytest.mark.parametrize("role", ["collector", "sink", "energy_manager"])
+def test_common_reload_requires_separate_config_identity(
+    role: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.cross_module.common_rpc.test_common_real import _metadata, _reload_metadata
+
+    example = Path(__file__).parents[2] / "cross_module/manifest.example.json"
+    entry = json.loads(example.read_text(encoding="utf-8"))["roles"][role]
+    query, config = entry["token_env"], entry["config_token_env"]
+    monkeypatch.setenv(query, "q" * 32)
+    monkeypatch.setenv(config, "c" * 32)
+    with pytest.raises(pytest.fail.Exception, match="no approved"):
+        _reload_metadata(role, entry)
+    entry["reload_authorized"] = True
+    assert _metadata(entry) == (("authorization", "Bearer " + "q" * 32),)
+    assert _reload_metadata(role, entry) == (("authorization", "Bearer " + "c" * 32),)
+    for invalid in (None, query, "WIND_HUB_D12_OTHER_TOKEN"):
+        with pytest.raises(pytest.fail.Exception, match="BLOCKED"):
+            _reload_metadata(role, {**entry, "config_token_env": invalid})
+    monkeypatch.setenv(config, "q" * 32)
+    with pytest.raises(pytest.fail.Exception, match="must differ") as failure:
+        _reload_metadata(role, entry)
+    assert "q" * 32 not in str(failure.value)
+    monkeypatch.delenv(config)
+    with pytest.raises(AssertionError, match="missing token environment"):
+        _reload_metadata(role, entry)
+
+
+def test_common_single_identity_still_requires_reload_approval(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tests.cross_module.common_rpc.test_common_real import _metadata, _reload_metadata
+
+    entry: dict[str, Any] = {"token_env": "WIND_HUB_INT_CONFIGURATION_TOKEN"}
+    monkeypatch.setenv(entry["token_env"], "x" * 32)
+    with pytest.raises(pytest.fail.Exception, match="no approved"):
+        _reload_metadata("configuration", entry)
+    entry["reload_authorized"] = True
+    assert _reload_metadata("configuration", entry) == _metadata(entry)
