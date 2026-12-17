@@ -1,0 +1,1022 @@
+﻿名称,中文名,分类,类型,浅色,深色,直接引用,范围,作用域,用途
+--app-avatar-circle-radius,头像圆形圆角,业务,长度,var(--app-radius-circle),var(--app-radius-circle),--app-radius-circle,非负长度,:root,业务组件 · 头像圆形圆角
+--app-chart-axis,图表坐标轴,业务,颜色,var(--app-text-secondary),var(--app-text-secondary),--app-text-secondary,CSS 颜色,:root,业务组件 · 图表坐标轴
+--app-chart-bg,图表背景,业务,颜色,var(--app-bg-surface),var(--app-bg-surface),--app-bg-surface,CSS 颜色,:root,业务组件 · 图表背景
+--app-chart-cursor,图表游标,业务,颜色,var(--app-action-primary),var(--app-action-primary),--app-action-primary,CSS 颜色,:root,业务组件 · 图表游标
+--app-chart-grid,图表网格,业务,颜色,var(--app-border-soft),var(--app-border-soft),--app-border-soft,CSS 颜色,:root,业务组件 · 图表网格
+--app-chart-label,图表标签,业务,颜色,var(--app-text-regular),var(--app-text-regular),--app-text-regular,CSS 颜色,:root,业务组件 · 图表标签
+--app-chart-line-width,图表线宽,业务,数值,var(--wh-number-2),var(--wh-number-2),--wh-number-2,非负数,:root,业务组件 · 图表线宽
+--app-chart-tooltip-bg,图表提示框背景,业务,颜色,var(--app-tooltip-bg),var(--app-tooltip-bg),--app-tooltip-bg,CSS 颜色,:root,业务组件 · 图表提示框背景
+--app-chart-tooltip-border,图表提示框边框,业务,颜色,var(--app-tooltip-border),var(--app-tooltip-border),--app-tooltip-border,CSS 颜色,:root,业务组件 · 图表提示框边框
+--app-chart-tooltip-shadow,图表提示框阴影,业务,阴影,var(--app-elevation-soft),var(--app-elevation-soft),--app-elevation-soft,CSS 阴影或 none,:root,业务组件 · 图表提示框阴影
+--app-chart-tooltip-text,图表提示框文字,业务,颜色,var(--app-tooltip-text),var(--app-tooltip-text),--app-tooltip-text,CSS 颜色,:root,业务组件 · 图表提示框文字
+--app-device-card-bg,设备卡片背景,业务,颜色,var(--app-bg-surface),var(--app-bg-surface),--app-bg-surface,CSS 颜色,:root,业务组件 · 设备卡片背景
+--app-diagram-line-active,图形线按下,业务,颜色,var(--app-action-primary),var(--app-action-primary),--app-action-primary,CSS 颜色,:root,业务组件 · 图形线按下
+--app-diagram-line-color,图形线颜色,业务,颜色,var(--app-text-secondary),var(--app-text-secondary),--app-text-secondary,CSS 颜色,:root,业务组件 · 图形线颜色
+--app-diagram-node-bg,图形节点背景,业务,颜色,var(--app-bg-surface),var(--app-bg-surface),--app-bg-surface,CSS 颜色,:root,业务组件 · 图形节点背景
+--app-diagram-node-border,图形节点边框,业务,颜色,var(--app-border),var(--app-border),--app-border,CSS 颜色,:root,业务组件 · 图形节点边框
+--app-diagram-node-missing,图形节点缺失,业务,颜色,var(--app-status-warning),var(--app-status-warning),--app-status-warning,CSS 颜色,:root,业务组件 · 图形节点缺失
+--app-diagram-node-readonly,图形节点只读,业务,颜色,var(--app-status-disabled),var(--app-status-disabled),--app-status-disabled,CSS 颜色,:root,业务组件 · 图形节点只读
+--app-diagram-node-selected,图形节点选中,业务,颜色,var(--app-action-primary),var(--app-action-primary),--app-action-primary,CSS 颜色,:root,业务组件 · 图形节点选中
+--app-focus-ring-color,聚焦环颜色,业务,颜色,var(--app-action-primary),var(--app-action-primary),--app-action-primary,CSS 颜色,:root,业务组件 · 聚焦环颜色
+--app-host-card-bg,主机卡片背景,业务,颜色,var(--app-bg-surface),var(--app-bg-surface),--app-bg-surface,CSS 颜色,:root,业务组件 · 主机卡片背景
+--app-icon-color,图标颜色,业务,颜色,var(--app-text-regular),var(--app-text-regular),--app-text-regular,CSS 颜色,:root,业务组件 · 图标颜色
+--app-icon-hover-color,图标悬停颜色,业务,颜色,var(--app-action-primary),var(--app-action-primary),--app-action-primary,CSS 颜色,:root,业务组件 · 图标悬停颜色
+--app-icon-size,图标尺寸,业务,长度,var(--app-font-section-title),var(--app-font-section-title),--app-font-section-title,非负长度,:root,业务组件 · 图标尺寸
+--app-icon-stroke,图标描边,业务,数值,var(--wh-number-2),var(--wh-number-2),--wh-number-2,非负数,:root,业务组件 · 图标描边
+--app-module-card-bg,模块卡片背景,业务,颜色,var(--app-bg-subtle),var(--app-bg-subtle),--app-bg-subtle,CSS 颜色,:root,业务组件 · 模块卡片背景
+--app-panel-gap,面板间距,业务,长度,var(--app-card-gap),var(--app-card-gap),--app-card-gap,非负长度,:root,业务组件 · 面板间距
+--app-point-picker-selected,测点选择器选中,业务,颜色,var(--app-brand-subtle),var(--app-brand-subtle),--app-brand-subtle,CSS 颜色,:root,业务组件 · 测点选择器选中
+--app-point-picker-text,测点选择器文字,业务,颜色,var(--app-text-primary),var(--app-text-primary),--app-text-primary,CSS 颜色,:root,业务组件 · 测点选择器文字
+--app-relation-node-bg,关系节点背景,业务,颜色,var(--app-bg-surface),var(--app-bg-surface),--app-bg-surface,CSS 颜色,:root,业务组件 · 关系节点背景
+--app-status-dot-fault,状态圆点故障,业务,颜色,var(--app-status-fault),var(--app-status-fault),--app-status-fault,CSS 颜色,:root,业务组件 · 状态圆点故障
+--app-status-dot-healthy,状态圆点正常,业务,颜色,var(--app-status-healthy),var(--app-status-healthy),--app-status-healthy,CSS 颜色,:root,业务组件 · 状态圆点正常
+--app-status-dot-warning,状态圆点警告,业务,颜色,var(--app-status-warning),var(--app-status-warning),--app-status-warning,CSS 颜色,:root,业务组件 · 状态圆点警告
+--app-task-node-bg,任务节点背景,业务,颜色,var(--app-bg-surface),var(--app-bg-surface),--app-bg-surface,CSS 颜色,:root,业务组件 · 任务节点背景
+--app-tooltip-bg,提示框背景,业务,颜色,var(--app-bg-popup),var(--app-bg-popup),--app-bg-popup,CSS 颜色,:root,业务组件 · 提示框背景
+--app-tooltip-border,提示框边框,业务,颜色,var(--app-border),var(--app-border),--app-border,CSS 颜色,:root,业务组件 · 提示框边框
+--app-tooltip-text,提示框文字,业务,颜色,var(--app-text-primary),var(--app-text-primary),--app-text-primary,CSS 颜色,:root,业务组件 · 提示框文字
+--app-watermark-color,watermark颜色,业务,颜色,var(--app-text-muted),var(--app-text-muted),--app-text-muted,CSS 颜色,:root,业务组件 · watermark颜色
+--el-bg-color,背景颜色,全局映射,颜色,var(--app-bg-surface),var(--app-bg-surface),--app-bg-surface,CSS 颜色,:root,Element Plus 全局 · 背景颜色
+--el-bg-color-overlay,背景颜色浮层,全局映射,颜色,var(--app-bg-popup),var(--app-bg-popup),--app-bg-popup,CSS 颜色,:root,Element Plus 全局 · 背景颜色浮层
+--el-bg-color-page,背景颜色页面,全局映射,颜色,var(--app-bg-page),var(--app-bg-page),--app-bg-page,CSS 颜色,:root,Element Plus 全局 · 背景颜色页面
+--el-border,边框,全局映射,描边,var(--el-border-width) var(--el-border-style) var(--el-border-color),var(--el-border-width) var(--el-border-style) var(--el-border-color),--el-border-width --el-border-style --el-border-color,CSS 边框,:root,Element Plus 全局 · 边框
+--el-border-color,边框颜色,全局映射,颜色,var(--app-border),var(--app-border),--app-border,CSS 颜色,:root,Element Plus 全局 · 边框颜色
+--el-border-color-dark,边框颜色深,全局映射,颜色,var(--wh-ep-border-color-dark),var(--wh-ep-border-color-dark),--wh-ep-border-color-dark,CSS 颜色,:root,Element Plus 全局 · 边框颜色深
+--el-border-color-darker,边框颜色较深,全局映射,颜色,var(--wh-ep-border-color-darker),var(--wh-ep-border-color-darker),--wh-ep-border-color-darker,CSS 颜色,:root,Element Plus 全局 · 边框颜色较深
+--el-border-color-extra-light,边框颜色特级浅,全局映射,颜色,var(--wh-ep-border-color-extra-light),var(--wh-ep-border-color-extra-light),--wh-ep-border-color-extra-light,CSS 颜色,:root,Element Plus 全局 · 边框颜色特级浅
+--el-border-color-hover,边框颜色悬停,全局映射,颜色,var(--el-text-color-disabled),var(--el-text-color-disabled),--el-text-color-disabled,CSS 颜色,:root,Element Plus 全局 · 边框颜色悬停
+--el-border-color-light,边框颜色浅,全局映射,颜色,var(--app-border-soft),var(--app-border-soft),--app-border-soft,CSS 颜色,:root,Element Plus 全局 · 边框颜色浅
+--el-border-color-lighter,边框颜色较浅,全局映射,颜色,var(--app-border-soft),var(--app-border-soft),--app-border-soft,CSS 颜色,:root,Element Plus 全局 · 边框颜色较浅
+--el-border-radius-base,边框圆角基础,全局映射,长度,var(--app-control-radius),var(--app-control-radius),--app-control-radius,非负长度,:root,Element Plus 全局 · 边框圆角基础
+--el-border-radius-circle,边框圆角圆形,全局映射,长度,var(--wh-ep-border-radius-circle),var(--wh-ep-border-radius-circle),--wh-ep-border-radius-circle,非负长度,:root,Element Plus 全局 · 边框圆角圆形
+--el-border-radius-round,边框胶囊圆角,全局映射,长度,var(--wh-ep-border-radius-round),var(--wh-ep-border-radius-round),--wh-ep-border-radius-round,非负长度,:root,Element Plus 全局 · 边框胶囊圆角
+--el-border-radius-small,边框圆角小,全局映射,长度,var(--wh-ep-border-radius-small),var(--wh-ep-border-radius-small),--wh-ep-border-radius-small,非负长度,:root,Element Plus 全局 · 边框圆角小
+--el-border-style,边框样式,全局映射,线型,var(--wh-ep-border-style),var(--wh-ep-border-style),--wh-ep-border-style,CSS 线型,:root,Element Plus 全局 · 边框样式
+--el-border-width,边框宽度,全局映射,长度,var(--wh-ep-border-width),var(--wh-ep-border-width),--wh-ep-border-width,非负长度,:root,Element Plus 全局 · 边框宽度
+--el-box-shadow,盒阴影,全局映射,阴影,var(--wh-ep-box-shadow),var(--wh-ep-box-shadow),--wh-ep-box-shadow,CSS 阴影或 none,:root,Element Plus 全局 · 盒阴影
+--el-box-shadow-dark,盒阴影深,全局映射,阴影,var(--wh-ep-box-shadow-dark),var(--wh-ep-box-shadow-dark),--wh-ep-box-shadow-dark,CSS 阴影或 none,:root,Element Plus 全局 · 盒阴影深
+--el-box-shadow-light,盒阴影浅,全局映射,阴影,var(--wh-ep-box-shadow-light),var(--wh-ep-box-shadow-light),--wh-ep-box-shadow-light,CSS 阴影或 none,:root,Element Plus 全局 · 盒阴影浅
+--el-box-shadow-lighter,盒阴影较浅,全局映射,阴影,var(--wh-ep-box-shadow-lighter),var(--wh-ep-box-shadow-lighter),--wh-ep-box-shadow-lighter,CSS 阴影或 none,:root,Element Plus 全局 · 盒阴影较浅
+--el-color-black,颜色黑色,全局映射,颜色,var(--wh-ep-color-black),var(--wh-ep-color-black),--wh-ep-color-black,CSS 颜色,:root,Element Plus 全局 · 颜色黑色
+--el-color-danger,颜色危险,全局映射,颜色,var(--app-danger-base),var(--app-danger-base),--app-danger-base,CSS 颜色,:root,Element Plus 全局 · 颜色危险
+--el-color-danger-dark-2,颜色危险深2,全局映射,颜色,var(--app-danger-active),var(--app-danger-active),--app-danger-active,CSS 颜色,:root,Element Plus 全局 · 颜色危险深2
+--el-color-danger-light-3,颜色危险浅3,全局映射,颜色,var(--app-danger-hover),var(--app-danger-hover),--app-danger-hover,CSS 颜色,:root,Element Plus 全局 · 颜色危险浅3
+--el-color-danger-light-5,颜色危险浅5,全局映射,颜色,var(--app-danger-medium),var(--app-danger-medium),--app-danger-medium,CSS 颜色,:root,Element Plus 全局 · 颜色危险浅5
+--el-color-danger-light-7,颜色危险浅7,全局映射,颜色,var(--app-danger-soft),var(--app-danger-soft),--app-danger-soft,CSS 颜色,:root,Element Plus 全局 · 颜色危险浅7
+--el-color-danger-light-8,颜色危险浅8,全局映射,颜色,var(--app-danger-disabled),var(--app-danger-disabled),--app-danger-disabled,CSS 颜色,:root,Element Plus 全局 · 颜色危险浅8
+--el-color-danger-light-9,颜色危险浅9,全局映射,颜色,var(--app-danger-subtle),var(--app-danger-subtle),--app-danger-subtle,CSS 颜色,:root,Element Plus 全局 · 颜色危险浅9
+--el-color-danger-rgb,颜色危险通道,全局映射,RGB,rgbChannels(var(--app-danger-base)),rgbChannels(var(--app-danger-base)),--app-danger-base,三通道 0–255,:root,Element Plus 全局 · 颜色危险通道
+--el-color-error,颜色错误,全局映射,颜色,var(--app-danger-base),var(--app-danger-base),--app-danger-base,CSS 颜色,:root,Element Plus 全局 · 颜色错误
+--el-color-error-dark-2,颜色错误深2,全局映射,颜色,var(--app-danger-active),var(--app-danger-active),--app-danger-active,CSS 颜色,:root,Element Plus 全局 · 颜色错误深2
+--el-color-error-light-3,颜色错误浅3,全局映射,颜色,var(--app-danger-hover),var(--app-danger-hover),--app-danger-hover,CSS 颜色,:root,Element Plus 全局 · 颜色错误浅3
+--el-color-error-light-5,颜色错误浅5,全局映射,颜色,var(--app-danger-medium),var(--app-danger-medium),--app-danger-medium,CSS 颜色,:root,Element Plus 全局 · 颜色错误浅5
+--el-color-error-light-7,颜色错误浅7,全局映射,颜色,var(--app-danger-soft),var(--app-danger-soft),--app-danger-soft,CSS 颜色,:root,Element Plus 全局 · 颜色错误浅7
+--el-color-error-light-8,颜色错误浅8,全局映射,颜色,var(--app-danger-disabled),var(--app-danger-disabled),--app-danger-disabled,CSS 颜色,:root,Element Plus 全局 · 颜色错误浅8
+--el-color-error-light-9,颜色错误浅9,全局映射,颜色,var(--app-danger-subtle),var(--app-danger-subtle),--app-danger-subtle,CSS 颜色,:root,Element Plus 全局 · 颜色错误浅9
+--el-color-error-rgb,颜色错误通道,全局映射,RGB,rgbChannels(var(--app-danger-base)),rgbChannels(var(--app-danger-base)),--app-danger-base,三通道 0–255,:root,Element Plus 全局 · 颜色错误通道
+--el-color-info,颜色信息,全局映射,颜色,var(--app-info-base),var(--app-info-base),--app-info-base,CSS 颜色,:root,Element Plus 全局 · 颜色信息
+--el-color-info-dark-2,颜色信息深2,全局映射,颜色,var(--app-info-active),var(--app-info-active),--app-info-active,CSS 颜色,:root,Element Plus 全局 · 颜色信息深2
+--el-color-info-light-3,颜色信息浅3,全局映射,颜色,var(--app-info-hover),var(--app-info-hover),--app-info-hover,CSS 颜色,:root,Element Plus 全局 · 颜色信息浅3
+--el-color-info-light-5,颜色信息浅5,全局映射,颜色,var(--app-info-medium),var(--app-info-medium),--app-info-medium,CSS 颜色,:root,Element Plus 全局 · 颜色信息浅5
+--el-color-info-light-7,颜色信息浅7,全局映射,颜色,var(--app-info-soft),var(--app-info-soft),--app-info-soft,CSS 颜色,:root,Element Plus 全局 · 颜色信息浅7
+--el-color-info-light-8,颜色信息浅8,全局映射,颜色,var(--app-info-disabled),var(--app-info-disabled),--app-info-disabled,CSS 颜色,:root,Element Plus 全局 · 颜色信息浅8
+--el-color-info-light-9,颜色信息浅9,全局映射,颜色,var(--app-info-subtle),var(--app-info-subtle),--app-info-subtle,CSS 颜色,:root,Element Plus 全局 · 颜色信息浅9
+--el-color-info-rgb,颜色信息通道,全局映射,RGB,rgbChannels(var(--app-info-base)),rgbChannels(var(--app-info-base)),--app-info-base,三通道 0–255,:root,Element Plus 全局 · 颜色信息通道
+--el-color-primary,颜色主要,全局映射,颜色,var(--app-brand-base),var(--app-brand-base),--app-brand-base,CSS 颜色,:root,Element Plus 全局 · 颜色主要
+--el-color-primary-dark-2,颜色主要深2,全局映射,颜色,var(--app-brand-active),var(--app-brand-active),--app-brand-active,CSS 颜色,:root,Element Plus 全局 · 颜色主要深2
+--el-color-primary-light-3,颜色主要浅3,全局映射,颜色,var(--app-brand-hover),var(--app-brand-hover),--app-brand-hover,CSS 颜色,:root,Element Plus 全局 · 颜色主要浅3
+--el-color-primary-light-5,颜色主要浅5,全局映射,颜色,var(--app-brand-medium),var(--app-brand-medium),--app-brand-medium,CSS 颜色,:root,Element Plus 全局 · 颜色主要浅5
+--el-color-primary-light-7,颜色主要浅7,全局映射,颜色,var(--app-brand-soft),var(--app-brand-soft),--app-brand-soft,CSS 颜色,:root,Element Plus 全局 · 颜色主要浅7
+--el-color-primary-light-8,颜色主要浅8,全局映射,颜色,var(--app-brand-disabled),var(--app-brand-disabled),--app-brand-disabled,CSS 颜色,:root,Element Plus 全局 · 颜色主要浅8
+--el-color-primary-light-9,颜色主要浅9,全局映射,颜色,var(--app-brand-subtle),var(--app-brand-subtle),--app-brand-subtle,CSS 颜色,:root,Element Plus 全局 · 颜色主要浅9
+--el-color-primary-rgb,颜色主要通道,全局映射,RGB,rgbChannels(var(--app-brand-base)),rgbChannels(var(--app-brand-base)),--app-brand-base,三通道 0–255,:root,Element Plus 全局 · 颜色主要通道
+--el-color-success,颜色成功,全局映射,颜色,var(--app-success-base),var(--app-success-base),--app-success-base,CSS 颜色,:root,Element Plus 全局 · 颜色成功
+--el-color-success-dark-2,颜色成功深2,全局映射,颜色,var(--app-success-active),var(--app-success-active),--app-success-active,CSS 颜色,:root,Element Plus 全局 · 颜色成功深2
+--el-color-success-light-3,颜色成功浅3,全局映射,颜色,var(--app-success-hover),var(--app-success-hover),--app-success-hover,CSS 颜色,:root,Element Plus 全局 · 颜色成功浅3
+--el-color-success-light-5,颜色成功浅5,全局映射,颜色,var(--app-success-medium),var(--app-success-medium),--app-success-medium,CSS 颜色,:root,Element Plus 全局 · 颜色成功浅5
+--el-color-success-light-7,颜色成功浅7,全局映射,颜色,var(--app-success-soft),var(--app-success-soft),--app-success-soft,CSS 颜色,:root,Element Plus 全局 · 颜色成功浅7
+--el-color-success-light-8,颜色成功浅8,全局映射,颜色,var(--app-success-disabled),var(--app-success-disabled),--app-success-disabled,CSS 颜色,:root,Element Plus 全局 · 颜色成功浅8
+--el-color-success-light-9,颜色成功浅9,全局映射,颜色,var(--app-success-subtle),var(--app-success-subtle),--app-success-subtle,CSS 颜色,:root,Element Plus 全局 · 颜色成功浅9
+--el-color-success-rgb,颜色成功通道,全局映射,RGB,rgbChannels(var(--app-success-base)),rgbChannels(var(--app-success-base)),--app-success-base,三通道 0–255,:root,Element Plus 全局 · 颜色成功通道
+--el-color-warning,颜色警告,全局映射,颜色,var(--app-warning-base),var(--app-warning-base),--app-warning-base,CSS 颜色,:root,Element Plus 全局 · 颜色警告
+--el-color-warning-dark-2,颜色警告深2,全局映射,颜色,var(--app-warning-active),var(--app-warning-active),--app-warning-active,CSS 颜色,:root,Element Plus 全局 · 颜色警告深2
+--el-color-warning-light-3,颜色警告浅3,全局映射,颜色,var(--app-warning-hover),var(--app-warning-hover),--app-warning-hover,CSS 颜色,:root,Element Plus 全局 · 颜色警告浅3
+--el-color-warning-light-5,颜色警告浅5,全局映射,颜色,var(--app-warning-medium),var(--app-warning-medium),--app-warning-medium,CSS 颜色,:root,Element Plus 全局 · 颜色警告浅5
+--el-color-warning-light-7,颜色警告浅7,全局映射,颜色,var(--app-warning-soft),var(--app-warning-soft),--app-warning-soft,CSS 颜色,:root,Element Plus 全局 · 颜色警告浅7
+--el-color-warning-light-8,颜色警告浅8,全局映射,颜色,var(--app-warning-disabled),var(--app-warning-disabled),--app-warning-disabled,CSS 颜色,:root,Element Plus 全局 · 颜色警告浅8
+--el-color-warning-light-9,颜色警告浅9,全局映射,颜色,var(--app-warning-subtle),var(--app-warning-subtle),--app-warning-subtle,CSS 颜色,:root,Element Plus 全局 · 颜色警告浅9
+--el-color-warning-rgb,颜色警告通道,全局映射,RGB,rgbChannels(var(--app-warning-base)),rgbChannels(var(--app-warning-base)),--app-warning-base,三通道 0–255,:root,Element Plus 全局 · 颜色警告通道
+--el-color-white,颜色白色,全局映射,颜色,var(--wh-ep-color-white),var(--wh-ep-color-white),--wh-ep-color-white,CSS 颜色,:root,Element Plus 全局 · 颜色白色
+--el-component-size,组件尺寸,全局映射,长度,var(--app-control-height),var(--app-control-height),--app-control-height,非负长度,:root,Element Plus 全局 · 组件尺寸
+--el-component-size-large,组件尺寸大,全局映射,长度,var(--wh-ep-component-size-large),var(--wh-ep-component-size-large),--wh-ep-component-size-large,非负长度,:root,Element Plus 全局 · 组件尺寸大
+--el-component-size-small,组件尺寸小,全局映射,长度,var(--wh-ep-component-size-small),var(--wh-ep-component-size-small),--wh-ep-component-size-small,非负长度,:root,Element Plus 全局 · 组件尺寸小
+--el-disabled-bg-color,禁用背景颜色,全局映射,颜色,var(--el-fill-color-light),var(--el-fill-color-light),--el-fill-color-light,CSS 颜色,:root,Element Plus 全局 · 禁用背景颜色
+--el-disabled-border-color,禁用边框颜色,全局映射,颜色,var(--el-border-color-light),var(--el-border-color-light),--el-border-color-light,CSS 颜色,:root,Element Plus 全局 · 禁用边框颜色
+--el-disabled-text-color,禁用文字颜色,全局映射,颜色,var(--el-text-color-placeholder),var(--el-text-color-placeholder),--el-text-color-placeholder,CSS 颜色,:root,Element Plus 全局 · 禁用文字颜色
+--el-fill-color,填充色,全局映射,颜色,var(--wh-ep-fill-color),var(--wh-ep-fill-color),--wh-ep-fill-color,CSS 颜色,:root,Element Plus 全局 · 填充色
+--el-fill-color-blank,填充色空白,全局映射,颜色,var(--app-bg-surface),var(--app-bg-surface),--app-bg-surface,CSS 颜色,:root,Element Plus 全局 · 填充色空白
+--el-fill-color-dark,填充色深,全局映射,颜色,var(--wh-ep-fill-color-dark),var(--wh-ep-fill-color-dark),--wh-ep-fill-color-dark,CSS 颜色,:root,Element Plus 全局 · 填充色深
+--el-fill-color-darker,填充色较深,全局映射,颜色,var(--wh-ep-fill-color-darker),var(--wh-ep-fill-color-darker),--wh-ep-fill-color-darker,CSS 颜色,:root,Element Plus 全局 · 填充色较深
+--el-fill-color-extra-light,填充色特级浅,全局映射,颜色,var(--app-bg-subtle),var(--app-bg-subtle),--app-bg-subtle,CSS 颜色,:root,Element Plus 全局 · 填充色特级浅
+--el-fill-color-light,填充色浅,全局映射,颜色,var(--wh-ep-fill-color-light),var(--wh-ep-fill-color-light),--wh-ep-fill-color-light,CSS 颜色,:root,Element Plus 全局 · 填充色浅
+--el-fill-color-lighter,填充色较浅,全局映射,颜色,var(--wh-ep-fill-color-lighter),var(--wh-ep-fill-color-lighter),--wh-ep-fill-color-lighter,CSS 颜色,:root,Element Plus 全局 · 填充色较浅
+--el-font-family,字体族,全局映射,字体族,var(--app-font-family),var(--app-font-family),--app-font-family,字体回退列表,:root,Element Plus 全局 · 字体族
+--el-font-line-height-primary,字体行高度主要,全局映射,长度,var(--wh-ep-font-line-height-primary),var(--wh-ep-font-line-height-primary),--wh-ep-font-line-height-primary,非负长度,:root,Element Plus 全局 · 字体行高度主要
+--el-font-size-base,字号基础,全局映射,长度,var(--app-font-body),var(--app-font-body),--app-font-body,非负长度,:root,Element Plus 全局 · 字号基础
+--el-font-size-extra-large,字号特大,全局映射,长度,var(--wh-ep-font-size-extra-large),var(--wh-ep-font-size-extra-large),--wh-ep-font-size-extra-large,非负长度,:root,Element Plus 全局 · 字号特大
+--el-font-size-extra-small,字号特级小,全局映射,长度,var(--app-font-caption),var(--app-font-caption),--app-font-caption,非负长度,:root,Element Plus 全局 · 字号特级小
+--el-font-size-large,字号大,全局映射,长度,var(--app-font-section-title),var(--app-font-section-title),--app-font-section-title,非负长度,:root,Element Plus 全局 · 字号大
+--el-font-size-medium,字号中等,全局映射,长度,var(--app-font-panel-title),var(--app-font-panel-title),--app-font-panel-title,非负长度,:root,Element Plus 全局 · 字号中等
+--el-font-size-small,字号小,全局映射,长度,var(--app-font-label),var(--app-font-label),--app-font-label,非负长度,:root,Element Plus 全局 · 字号小
+--el-font-weight-primary,字重主要,全局映射,字重,var(--wh-ep-font-weight-primary),var(--wh-ep-font-weight-primary),--wh-ep-font-weight-primary,1–1000,:root,Element Plus 全局 · 字重主要
+--el-index-normal,层级常规,全局映射,层级,var(--wh-ep-index-normal),var(--wh-ep-index-normal),--wh-ep-index-normal,整数,:root,Element Plus 全局 · 层级常规
+--el-index-popper,层级浮层,全局映射,层级,var(--wh-ep-index-popper),var(--wh-ep-index-popper),--wh-ep-index-popper,整数,:root,Element Plus 全局 · 层级浮层
+--el-index-top,层级顶部,全局映射,层级,var(--wh-ep-index-top),var(--wh-ep-index-top),--wh-ep-index-top,整数,:root,Element Plus 全局 · 层级顶部
+--el-loading-fullscreen-spinner-size,加载全屏加载指示尺寸,全局映射,长度,var(--wh-ep-loading-fullscreen-spinner-size),var(--wh-ep-loading-fullscreen-spinner-size),--wh-ep-loading-fullscreen-spinner-size,非负长度,:root,Element Plus 全局 · 加载全屏加载指示尺寸
+--el-loading-spinner-size,加载加载指示尺寸,全局映射,长度,var(--wh-ep-loading-spinner-size),var(--wh-ep-loading-spinner-size),--wh-ep-loading-spinner-size,非负长度,:root,Element Plus 全局 · 加载加载指示尺寸
+--el-mask-color,遮罩颜色,全局映射,颜色,var(--wh-ep-mask-color),var(--wh-ep-mask-color),--wh-ep-mask-color,CSS 颜色,:root,Element Plus 全局 · 遮罩颜色
+--el-mask-color-extra-light,遮罩颜色特级浅,全局映射,颜色,var(--wh-ep-mask-color-extra-light),var(--wh-ep-mask-color-extra-light),--wh-ep-mask-color-extra-light,CSS 颜色,:root,Element Plus 全局 · 遮罩颜色特级浅
+--el-menu-active-color,菜单按下颜色,全局映射,颜色,var(--el-color-primary),var(--el-color-primary),--el-color-primary,CSS 颜色,:root,Element Plus 全局 · 菜单按下颜色
+--el-menu-base-level-padding,菜单基础层级内边距,全局映射,长度,var(--wh-ep-menu-base-level-padding),var(--wh-ep-menu-base-level-padding),--wh-ep-menu-base-level-padding,非负长度,:root,Element Plus 全局 · 菜单基础层级内边距
+--el-menu-bg-color,菜单背景颜色,全局映射,颜色,var(--el-fill-color-blank),var(--el-fill-color-blank),--el-fill-color-blank,CSS 颜色,:root,Element Plus 全局 · 菜单背景颜色
+--el-menu-border-color,菜单边框颜色,全局映射,颜色,var(--el-border-color),var(--el-border-color),--el-border-color,CSS 颜色,:root,Element Plus 全局 · 菜单边框颜色
+--el-menu-horizontal-height,菜单水平高度,全局映射,长度,var(--wh-ep-menu-horizontal-height),var(--wh-ep-menu-horizontal-height),--wh-ep-menu-horizontal-height,非负长度,:root,Element Plus 全局 · 菜单水平高度
+--el-menu-horizontal-sub-item-height,菜单水平子级项高度,全局映射,长度,var(--wh-ep-menu-horizontal-sub-item-height),var(--wh-ep-menu-horizontal-sub-item-height),--wh-ep-menu-horizontal-sub-item-height,非负长度,:root,Element Plus 全局 · 菜单水平子级项高度
+--el-menu-hover-bg-color,菜单悬停背景颜色,全局映射,颜色,var(--el-color-primary-light-9),var(--el-color-primary-light-9),--el-color-primary-light-9,CSS 颜色,:root,Element Plus 全局 · 菜单悬停背景颜色
+--el-menu-hover-text-color,菜单悬停文字颜色,全局映射,颜色,var(--el-color-primary),var(--el-color-primary),--el-color-primary,CSS 颜色,:root,Element Plus 全局 · 菜单悬停文字颜色
+--el-menu-icon-width,菜单图标宽度,全局映射,长度,var(--wh-ep-menu-icon-width),var(--wh-ep-menu-icon-width),--wh-ep-menu-icon-width,非负长度,:root,Element Plus 全局 · 菜单图标宽度
+--el-menu-item-font-size,菜单项字号,全局映射,长度,var(--el-font-size-base),var(--el-font-size-base),--el-font-size-base,非负长度,:root,Element Plus 全局 · 菜单项字号
+--el-menu-item-height,菜单项高度,全局映射,长度,var(--app-menu-item-height),var(--app-menu-item-height),--app-menu-item-height,非负长度,:root,Element Plus 全局 · 菜单项高度
+--el-menu-item-hover-fill,菜单项悬停填充,全局映射,颜色,var(--el-color-primary-light-9),var(--el-color-primary-light-9),--el-color-primary-light-9,CSS 颜色,:root,Element Plus 全局 · 菜单项悬停填充
+--el-menu-level-padding,菜单层级内边距,全局映射,长度,var(--wh-ep-menu-level-padding),var(--wh-ep-menu-level-padding),--wh-ep-menu-level-padding,非负长度,:root,Element Plus 全局 · 菜单层级内边距
+--el-menu-sub-item-height,菜单子级项高度,全局映射,长度,calc(var(--el-menu-item-height) - var(--app-space-compact)),calc(var(--el-menu-item-height) - var(--app-space-compact)),--el-menu-item-height --app-space-compact,非负长度,:root,Element Plus 全局 · 菜单子级项高度
+--el-menu-text-color,菜单文字颜色,全局映射,颜色,var(--el-text-color-primary),var(--el-text-color-primary),--el-text-color-primary,CSS 颜色,:root,Element Plus 全局 · 菜单文字颜色
+--el-overlay-color,浮层颜色,全局映射,颜色,var(--wh-ep-overlay-color),var(--wh-ep-overlay-color),--wh-ep-overlay-color,CSS 颜色,:root,Element Plus 全局 · 浮层颜色
+--el-overlay-color-light,浮层颜色浅,全局映射,颜色,var(--wh-ep-overlay-color-light),var(--wh-ep-overlay-color-light),--wh-ep-overlay-color-light,CSS 颜色,:root,Element Plus 全局 · 浮层颜色浅
+--el-overlay-color-lighter,浮层颜色较浅,全局映射,颜色,var(--wh-ep-overlay-color-lighter),var(--wh-ep-overlay-color-lighter),--wh-ep-overlay-color-lighter,CSS 颜色,:root,Element Plus 全局 · 浮层颜色较浅
+--el-popup-modal-bg-color,弹层模态背景颜色,全局映射,颜色,var(--el-color-black),var(--el-color-black),--el-color-black,CSS 颜色,:root,Element Plus 全局 · 弹层模态背景颜色
+--el-popup-modal-opacity,弹层模态不透明度,全局映射,比例,var(--wh-ep-popup-modal-opacity),var(--wh-ep-popup-modal-opacity),--wh-ep-popup-modal-opacity,0–1,:root,Element Plus 全局 · 弹层模态不透明度
+--el-svg-monochrome-grey,矢量图单色灰,全局映射,颜色,var(--el-border-color),var(--el-border-color),--el-border-color,CSS 颜色,:root,Element Plus 全局 · 矢量图单色灰
+--el-text-color-disabled,文字颜色禁用,全局映射,颜色,var(--app-status-disabled),var(--app-status-disabled),--app-status-disabled,CSS 颜色,:root,Element Plus 全局 · 文字颜色禁用
+--el-text-color-placeholder,文字颜色占位,全局映射,颜色,var(--app-text-muted),var(--app-text-muted),--app-text-muted,CSS 颜色,:root,Element Plus 全局 · 文字颜色占位
+--el-text-color-primary,文字颜色主要,全局映射,颜色,var(--app-text-primary),var(--app-text-primary),--app-text-primary,CSS 颜色,:root,Element Plus 全局 · 文字颜色主要
+--el-text-color-regular,文字颜色常规,全局映射,颜色,var(--app-text-regular),var(--app-text-regular),--app-text-regular,CSS 颜色,:root,Element Plus 全局 · 文字颜色常规
+--el-text-color-secondary,文字颜色次要,全局映射,颜色,var(--app-text-secondary),var(--app-text-secondary),--app-text-secondary,CSS 颜色,:root,Element Plus 全局 · 文字颜色次要
+--el-transition-all,过渡全部,全局映射,过渡,all var(--el-transition-duration) var(--el-transition-function-ease-in-out-bezier),all var(--el-transition-duration) var(--el-transition-function-ease-in-out-bezier),--el-transition-duration --el-transition-function-ease-in-out-bezier,CSS 过渡,:root,Element Plus 全局 · 过渡全部
+--el-transition-border,过渡边框,全局映射,过渡,border-color var(--el-transition-duration-fast) var(--el-transition-function-ease-in-out-bezier),border-color var(--el-transition-duration-fast) var(--el-transition-function-ease-in-out-bezier),--el-transition-duration-fast --el-transition-function-ease-in-out-bezier,CSS 过渡,:root,Element Plus 全局 · 过渡边框
+--el-transition-box-shadow,过渡盒阴影,全局映射,阴影,box-shadow var(--el-transition-duration-fast) var(--el-transition-function-ease-in-out-bezier),box-shadow var(--el-transition-duration-fast) var(--el-transition-function-ease-in-out-bezier),--el-transition-duration-fast --el-transition-function-ease-in-out-bezier,CSS 阴影或 none,:root,Element Plus 全局 · 过渡盒阴影
+--el-transition-color,过渡颜色,全局映射,过渡,color var(--el-transition-duration-fast) var(--el-transition-function-ease-in-out-bezier),color var(--el-transition-duration-fast) var(--el-transition-function-ease-in-out-bezier),--el-transition-duration-fast --el-transition-function-ease-in-out-bezier,CSS 过渡,:root,Element Plus 全局 · 过渡颜色
+--el-transition-duration,过渡时长,全局映射,时间,var(--wh-ep-transition-duration),var(--wh-ep-transition-duration),--wh-ep-transition-duration,非负 ms 或 s,:root,Element Plus 全局 · 过渡时长
+--el-transition-duration-fast,过渡时长快速,全局映射,时间,var(--wh-ep-transition-duration-fast),var(--wh-ep-transition-duration-fast),--wh-ep-transition-duration-fast,非负 ms 或 s,:root,Element Plus 全局 · 过渡时长快速
+--el-transition-fade,过渡渐隐,全局映射,过渡,opacity var(--el-transition-duration) var(--el-transition-function-fast-bezier),opacity var(--el-transition-duration) var(--el-transition-function-fast-bezier),--el-transition-duration --el-transition-function-fast-bezier,CSS 过渡,:root,Element Plus 全局 · 过渡渐隐
+--el-transition-fade-linear,过渡渐隐线性,全局映射,过渡,opacity var(--el-transition-duration-fast) linear,opacity var(--el-transition-duration-fast) linear,--el-transition-duration-fast,CSS 过渡,:root,Element Plus 全局 · 过渡渐隐线性
+--el-transition-function-ease-in-out-bezier,过渡函数缓动进入退出贝塞尔,全局映射,缓动,var(--wh-ep-transition-function-ease-in-out-bezier),var(--wh-ep-transition-function-ease-in-out-bezier),--wh-ep-transition-function-ease-in-out-bezier,CSS 缓动函数,:root,Element Plus 全局 · 过渡函数缓动进入退出贝塞尔
+--el-transition-function-fast-bezier,过渡函数快速贝塞尔,全局映射,缓动,var(--wh-ep-transition-function-fast-bezier),var(--wh-ep-transition-function-fast-bezier),--wh-ep-transition-function-fast-bezier,CSS 缓动函数,:root,Element Plus 全局 · 过渡函数快速贝塞尔
+--el-transition-md-fade,过渡中渐隐,全局映射,过渡,"transform var(--el-transition-duration) var(--el-transition-function-fast-bezier), opacity var(--el-transition-duration) var(--el-transition-function-fast-bezier)","transform var(--el-transition-duration) var(--el-transition-function-fast-bezier), opacity var(--el-transition-duration) var(--el-transition-function-fast-bezier)",--el-transition-duration --el-transition-function-fast-bezier,CSS 过渡,:root,Element Plus 全局 · 过渡中渐隐
+--el-aside-width,aside宽度,可选接口,长度,var(--app-sidebar-width),var(--app-sidebar-width),--app-sidebar-width,非负长度,.el-aside,接口 · aside宽度
+--el-hover-color,悬停颜色,可选接口,颜色,var(--app-brand-hover),var(--app-brand-hover),--app-brand-hover,CSS 颜色,.el-anchor,接口 · 悬停颜色
+--el-input-focus-color,输入框聚焦颜色,可选接口,颜色,var(--app-action-primary),var(--app-action-primary),--app-action-primary,CSS 颜色,.el-input,接口 · 输入框聚焦颜色
+--el-timepicker-active-color,timepicker按下颜色,可选接口,颜色,var(--app-action-primary),var(--app-action-primary),--app-action-primary,CSS 颜色,.el-time-panel,接口 · timepicker按下颜色
+--el-timepicker-inner-border-color,timepicker内部边框颜色,可选接口,颜色,var(--app-border-soft),var(--app-border-soft),--app-border-soft,CSS 颜色,.el-time-panel,接口 · timepicker内部边框颜色
+--wh-action-primary,主交互色,基础,颜色,#1458BF,#71B2FF,,CSS 颜色,:root,定义主交互色，通过引用传递到上层
+--wh-bg-4,背景4,基础,颜色,#EEF3FA,#242C37,,CSS 颜色,:root,定义背景4，通过引用传递到上层
+--wh-bg-5,背景5,基础,颜色,#E8F0FA,#2B3440,,CSS 颜色,:root,定义背景5，通过引用传递到上层
+--wh-bg-page,背景页面,基础,颜色,#f4f6f8,#12161D,,CSS 颜色,:root,定义背景页面，通过引用传递到上层
+--wh-bg-popup,背景弹层,基础,颜色,#FFFFFF,#24374C,,CSS 颜色,:root,定义背景弹层，通过引用传递到上层
+--wh-bg-subtle,背景辅助,基础,颜色,#f7f9fb,#1E2530,,CSS 颜色,:root,定义背景辅助，通过引用传递到上层
+--wh-bg-surface,背景内容面,基础,颜色,#ffffff,#181E26,,CSS 颜色,:root,定义背景内容面，通过引用传递到上层
+--wh-border,边框,基础,颜色,#e5e9ef,#34475D,,CSS 颜色,:root,定义边框，通过引用传递到上层
+--wh-border-soft,边框柔和,基础,颜色,#eef0f3,#28394B,,CSS 颜色,:root,定义边框柔和，通过引用传递到上层
+--wh-color-173,颜色 · #ffffff80,基础,颜色,#ffffff80,#ffffff80,,CSS 颜色,:root,定义颜色 · #ffffff80，通过引用传递到上层
+--wh-color-176,颜色 · #1f2d3d1c,基础,颜色,#1f2d3d1c,#1f2d3d1c,,CSS 颜色,:root,定义颜色 · #1f2d3d1c，通过引用传递到上层
+--wh-color-177,颜色 · #1f2d3d3b,基础,颜色,#1f2d3d3b,#1f2d3d3b,,CSS 颜色,:root,定义颜色 · #1f2d3d3b，通过引用传递到上层
+--wh-color-180,颜色 · #ccc,基础,颜色,#ccc,#ccc,,CSS 颜色,:root,定义颜色 · #ccc，通过引用传递到上层
+--wh-color-190,颜色 · #fcfcfd,基础,颜色,#fcfcfd,#fcfcfd,,CSS 颜色,:root,定义颜色 · #fcfcfd，通过引用传递到上层
+--wh-color-191,颜色 · #f8f9fb,基础,颜色,#f8f9fb,#f8f9fb,,CSS 颜色,:root,定义颜色 · #f8f9fb，通过引用传递到上层
+--wh-color-192,颜色 · #f7f8fc,基础,颜色,#f7f8fc,#f7f8fc,,CSS 颜色,:root,定义颜色 · #f7f8fc，通过引用传递到上层
+--wh-color-193,颜色 · #eeeff3,基础,颜色,#eeeff3,#eeeff3,,CSS 颜色,:root,定义颜色 · #eeeff3，通过引用传递到上层
+--wh-color-194,颜色 · #edeef2,基础,颜色,#edeef2,#edeef2,,CSS 颜色,:root,定义颜色 · #edeef2，通过引用传递到上层
+--wh-color-195,颜色 · #e9ebef,基础,颜色,#e9ebef,#e9ebef,,CSS 颜色,:root,定义颜色 · #e9ebef，通过引用传递到上层
+--wh-color-196,颜色 · #e5e7e9,基础,颜色,#e5e7e9,#e5e7e9,,CSS 颜色,:root,定义颜色 · #e5e7e9，通过引用传递到上层
+--wh-color-197,颜色 · #e0e3e9,基础,颜色,#e0e3e9,#e0e3e9,,CSS 颜色,:root,定义颜色 · #e0e3e9，通过引用传递到上层
+--wh-color-198,颜色 · #d5d7de,基础,颜色,#d5d7de,#d5d7de,,CSS 颜色,:root,定义颜色 · #d5d7de，通过引用传递到上层
+--wh-color-207,颜色 · #f7ba2a,基础,颜色,#f7ba2a,#f7ba2a,,CSS 颜色,:root,定义颜色 · #f7ba2a，通过引用传递到上层
+--wh-color-220,颜色 · #fff,基础,颜色,#fff,#fff,,CSS 颜色,:root,定义颜色 · #fff，通过引用传递到上层
+--wh-color-226,颜色 · #333,基础,颜色,#333,#333,,CSS 颜色,:root,定义颜色 · #333，通过引用传递到上层
+--wh-color-229,颜色 · #4b4b52,基础,颜色,#4b4b52,#4b4b52,,CSS 颜色,:root,定义颜色 · #4b4b52，通过引用传递到上层
+--wh-color-230,颜色 · #36383d,基础,颜色,#36383d,#36383d,,CSS 颜色,:root,定义颜色 · #36383d，通过引用传递到上层
+--wh-color-231,颜色 · #1e1e20,基础,颜色,#1e1e20,#1e1e20,,CSS 颜色,:root,定义颜色 · #1e1e20，通过引用传递到上层
+--wh-color-232,颜色 · #262629,基础,颜色,#262629,#262629,,CSS 颜色,:root,定义颜色 · #262629，通过引用传递到上层
+--wh-color-233,颜色 · #202124,基础,颜色,#202124,#202124,,CSS 颜色,:root,定义颜色 · #202124，通过引用传递到上层
+--wh-color-234,颜色 · #212224,基础,颜色,#212224,#212224,,CSS 颜色,:root,定义颜色 · #212224，通过引用传递到上层
+--wh-color-235,颜色 · #1b1c1f,基础,颜色,#1b1c1f,#1b1c1f,,CSS 颜色,:root,定义颜色 · #1b1c1f，通过引用传递到上层
+--wh-color-236,颜色 · #1c1d1f,基础,颜色,#1c1d1f,#1c1d1f,,CSS 颜色,:root,定义颜色 · #1c1d1f，通过引用传递到上层
+--wh-color-237,颜色 · #18181a,基础,颜色,#18181a,#18181a,,CSS 颜色,:root,定义颜色 · #18181a，通过引用传递到上层
+--wh-color-transparent,颜色 · transparent,基础,颜色,transparent,transparent,,CSS 颜色,:root,定义颜色 · transparent，通过引用传递到上层
+--wh-duration-d01s,时间 · .01s,基础,时间,.01s,.01s,,非负 ms 或 s,:root,定义时间 · .01s，通过引用传递到上层
+--wh-duration-d14s,时间 · .14s,基础,时间,.14s,.14s,,非负 ms 或 s,:root,定义时间 · .14s，通过引用传递到上层
+--wh-elevation-soft,浮层柔和,基础,阴影,"0 1px 2px rgba(16, 24, 40, 0.03)",0 1px 3px #0006,,CSS 阴影或 none,:root,定义浮层柔和，通过引用传递到上层
+--wh-ep-border-color-dark,通用边框颜色深,基础,颜色,#d4d7de,#58585b,,CSS 颜色,:root,定义通用边框颜色深，通过引用传递到上层
+--wh-ep-border-color-darker,通用边框颜色较深,基础,颜色,#cdd0d6,#636466,,CSS 颜色,:root,定义通用边框颜色较深，通过引用传递到上层
+--wh-ep-border-color-extra-light,通用边框颜色特级浅,基础,颜色,#f2f6fc,#2b2b2c,,CSS 颜色,:root,定义通用边框颜色特级浅，通过引用传递到上层
+--wh-ep-border-radius-circle,通用边框圆角圆形,基础,长度,100%,100%,,非负长度,:root,定义通用边框圆角圆形，通过引用传递到上层
+--wh-ep-border-radius-round,通用边框胶囊圆角,基础,长度,20px,20px,,非负长度,:root,定义通用边框胶囊圆角，通过引用传递到上层
+--wh-ep-border-radius-small,通用边框圆角小,基础,长度,2px,2px,,非负长度,:root,定义通用边框圆角小，通过引用传递到上层
+--wh-ep-border-style,通用边框样式,基础,线型,solid,solid,,CSS 线型,:root,定义通用边框样式，通过引用传递到上层
+--wh-ep-border-width,通用边框宽度,基础,长度,1px,1px,,非负长度,:root,定义通用边框宽度，通过引用传递到上层
+--wh-ep-box-shadow,通用盒阴影,基础,阴影,"0px 12px 32px 4px #0000000a, 0px 8px 20px #00000014","0px 12px 32px 4px #0000005c, 0px 8px 20px #000000b8",,CSS 阴影或 none,:root,定义通用盒阴影，通过引用传递到上层
+--wh-ep-box-shadow-dark,通用盒阴影深,基础,阴影,"0px 16px 48px 16px #00000014, 0px 12px 32px #0000001f, 0px 8px 16px -8px #00000029","0px 16px 48px 16px #000000b8, 0px 12px 32px #000, 0px 8px 16px -8px #000",,CSS 阴影或 none,:root,定义通用盒阴影深，通过引用传递到上层
+--wh-ep-box-shadow-light,通用盒阴影浅,基础,阴影,0px 0px 12px #0000001f,0px 0px 12px #000000b8,,CSS 阴影或 none,:root,定义通用盒阴影浅，通过引用传递到上层
+--wh-ep-box-shadow-lighter,通用盒阴影较浅,基础,阴影,0px 0px 6px #0000001f,0px 0px 6px #000000b8,,CSS 阴影或 none,:root,定义通用盒阴影较浅，通过引用传递到上层
+--wh-ep-color-black,通用颜色黑色,基础,颜色,#000,#000,,CSS 颜色,:root,定义通用颜色黑色，通过引用传递到上层
+--wh-ep-color-white,通用颜色白色,基础,颜色,#fff,#fff,,CSS 颜色,:root,定义通用颜色白色，通过引用传递到上层
+--wh-ep-component-size-large,通用组件尺寸大,基础,长度,40px,40px,,非负长度,:root,定义通用组件尺寸大，通过引用传递到上层
+--wh-ep-component-size-small,通用组件尺寸小,基础,长度,24px,24px,,非负长度,:root,定义通用组件尺寸小，通过引用传递到上层
+--wh-ep-fill-color,通用填充色,基础,颜色,#f0f2f5,#303030,,CSS 颜色,:root,定义通用填充色，通过引用传递到上层
+--wh-ep-fill-color-dark,通用填充色深,基础,颜色,#ebedf0,#39393a,,CSS 颜色,:root,定义通用填充色深，通过引用传递到上层
+--wh-ep-fill-color-darker,通用填充色较深,基础,颜色,#e6e8eb,#424243,,CSS 颜色,:root,定义通用填充色较深，通过引用传递到上层
+--wh-ep-fill-color-light,通用填充色浅,基础,颜色,#f5f7fa,#262727,,CSS 颜色,:root,定义通用填充色浅，通过引用传递到上层
+--wh-ep-fill-color-lighter,通用填充色较浅,基础,颜色,#fafafa,#1d1d1d,,CSS 颜色,:root,定义通用填充色较浅，通过引用传递到上层
+--wh-ep-font-line-height-primary,通用字体行高度主要,基础,长度,24px,24px,,非负长度,:root,定义通用字体行高度主要，通过引用传递到上层
+--wh-ep-font-size-extra-large,通用字号特大,基础,长度,20px,20px,,非负长度,:root,定义通用字号特大，通过引用传递到上层
+--wh-ep-font-weight-primary,通用字重主要,基础,字重,500,500,,1–1000,:root,定义通用字重主要，通过引用传递到上层
+--wh-ep-index-normal,通用层级常规,基础,层级,1,1,,整数,:root,定义通用层级常规，通过引用传递到上层
+--wh-ep-index-popper,通用层级浮层,基础,层级,2000,2000,,整数,:root,定义通用层级浮层，通过引用传递到上层
+--wh-ep-index-top,通用层级顶部,基础,层级,1000,1000,,整数,:root,定义通用层级顶部，通过引用传递到上层
+--wh-ep-loading-fullscreen-spinner-size,通用加载全屏加载指示尺寸,基础,长度,50px,50px,,非负长度,:root,定义通用加载全屏加载指示尺寸，通过引用传递到上层
+--wh-ep-loading-spinner-size,通用加载加载指示尺寸,基础,长度,42px,42px,,非负长度,:root,定义通用加载加载指示尺寸，通过引用传递到上层
+--wh-ep-mask-color,通用遮罩颜色,基础,颜色,#ffffffe6,#000c,,CSS 颜色,:root,定义通用遮罩颜色，通过引用传递到上层
+--wh-ep-mask-color-extra-light,通用遮罩颜色特级浅,基础,颜色,#ffffff4d,#0000004d,,CSS 颜色,:root,定义通用遮罩颜色特级浅，通过引用传递到上层
+--wh-ep-menu-base-level-padding,通用菜单基础层级内边距,基础,长度,20px,20px,,非负长度,:root,定义通用菜单基础层级内边距，通过引用传递到上层
+--wh-ep-menu-horizontal-height,通用菜单水平高度,基础,长度,60px,60px,,非负长度,:root,定义通用菜单水平高度，通过引用传递到上层
+--wh-ep-menu-horizontal-sub-item-height,通用菜单水平子级项高度,基础,长度,36px,36px,,非负长度,:root,定义通用菜单水平子级项高度，通过引用传递到上层
+--wh-ep-menu-icon-width,通用菜单图标宽度,基础,长度,24px,24px,,非负长度,:root,定义通用菜单图标宽度，通过引用传递到上层
+--wh-ep-menu-level-padding,通用菜单层级内边距,基础,长度,20px,20px,,非负长度,:root,定义通用菜单层级内边距，通过引用传递到上层
+--wh-ep-overlay-color,通用浮层颜色,基础,颜色,#000c,#000c,,CSS 颜色,:root,定义通用浮层颜色，通过引用传递到上层
+--wh-ep-overlay-color-light,通用浮层颜色浅,基础,颜色,#000000b3,#000000b3,,CSS 颜色,:root,定义通用浮层颜色浅，通过引用传递到上层
+--wh-ep-overlay-color-lighter,通用浮层颜色较浅,基础,颜色,#00000080,#00000080,,CSS 颜色,:root,定义通用浮层颜色较浅，通过引用传递到上层
+--wh-ep-popup-modal-opacity,通用弹层模态不透明度,基础,比例,.5,.5,,0–1,:root,定义通用弹层模态不透明度，通过引用传递到上层
+--wh-ep-transition-duration,通用过渡时长,基础,时间,.3s,.3s,,非负 ms 或 s,:root,定义通用过渡时长，通过引用传递到上层
+--wh-ep-transition-duration-fast,通用过渡时长快速,基础,时间,.2s,.2s,,非负 ms 或 s,:root,定义通用过渡时长快速，通过引用传递到上层
+--wh-ep-transition-function-ease-in-out-bezier,通用过渡函数缓动进入退出贝塞尔,基础,缓动,"cubic-bezier(.645, .045, .355, 1)","cubic-bezier(.645, .045, .355, 1)",,CSS 缓动函数,:root,定义通用过渡函数缓动进入退出贝塞尔，通过引用传递到上层
+--wh-ep-transition-function-fast-bezier,通用过渡函数快速贝塞尔,基础,缓动,"cubic-bezier(.23, 1, .32, 1)","cubic-bezier(.23, 1, .32, 1)",,CSS 缓动函数,:root,定义通用过渡函数快速贝塞尔，通过引用传递到上层
+--wh-flow-shared,流程共享,基础,颜色,#8060b1,#C1A1FF,,CSS 颜色,:root,定义流程共享，通过引用传递到上层
+--wh-font-family,字体族,基础,字体族,"Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif","Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",,字体回退列表,:root,定义字体族，通过引用传递到上层
+--wh-font-mono,字体等宽,基础,字体族,"ui-monospace, SFMono-Regular, Menlo, Consolas, monospace","ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",,字体回退列表,:root,定义字体等宽，通过引用传递到上层
+--wh-font-weight-bold,字重粗体,基础,字重,700,700,,1–1000,:root,定义字重粗体，通过引用传递到上层
+--wh-font-weight-medium,字重中等,基础,字重,500,500,,1–1000,:root,定义字重中等，通过引用传递到上层
+--wh-font-weight-regular,字重常规,基础,字重,400,400,,1–1000,:root,定义字重常规，通过引用传递到上层
+--wh-font-weight-semibold,字重半粗,基础,字重,600,600,,1–1000,:root,定义字重半粗，通过引用传递到上层
+--wh-font-weight-strong,字重加粗,基础,字重,650,650,,1–1000,:root,定义字重加粗，通过引用传递到上层
+--wh-inset-154,长度组 · 1px dashed,基础,长度组,1px dashed,1px dashed,,1–4 个长度,:root,定义长度组 · 1px dashed，通过引用传递到上层
+--wh-inset-167,长度组 · 8px 16px,基础,长度组,8px 16px,8px 16px,,1–4 个长度,:root,定义长度组 · 8px 16px，通过引用传递到上层
+--wh-inset-188,长度组 · 40px 0,基础,长度组,40px 0,40px 0,,1–4 个长度,:root,定义长度组 · 40px 0，通过引用传递到上层
+--wh-inset-199,长度组 · 0 20px,基础,长度组,0 20px,0 20px,,1–4 个长度,:root,定义长度组 · 0 20px，通过引用传递到上层
+--wh-inset-203,长度组 · 11px 15px,基础,长度组,11px 15px,11px 15px,,1–4 个长度,:root,定义长度组 · 11px 15px，通过引用传递到上层
+--wh-inset-205,长度组 · 14px 26px 14px 13px,基础,长度组,14px 26px 14px 13px,14px 26px 14px 13px,,1–4 个长度,:root,定义长度组 · 14px 26px 14px 13px，通过引用传递到上层
+--wh-inset-206,长度组 · 18px 20px,基础,长度组,18px 20px,18px 20px,,1–4 个长度,:root,定义长度组 · 18px 20px，通过引用传递到上层
+--wh-inset-208,长度组 · 40px 30px,基础,长度组,40px 30px,40px 30px,,1–4 个长度,:root,定义长度组 · 40px 30px，通过引用传递到上层
+--wh-inset-223,长度组 · 10px 0,基础,长度组,10px 0,10px 0,,1–4 个长度,:root,定义长度组 · 10px 0，通过引用传递到上层
+--wh-inset-225,长度组 · 6px 0,基础,长度组,6px 0,6px 0,,1–4 个长度,:root,定义长度组 · 6px 0，通过引用传递到上层
+--wh-length-0d125rem,长度 · 0.125rem,基础,长度,0.125rem,0.125rem,,非负长度,:root,定义长度 · 0.125rem，通过引用传递到上层
+--wh-length-0d3125rem,长度 · 0.3125rem,基础,长度,0.3125rem,0.3125rem,,非负长度,:root,定义长度 · 0.3125rem，通过引用传递到上层
+--wh-length-0d375rem,长度 · 0.375rem,基础,长度,0.375rem,0.375rem,,非负长度,:root,定义长度 · 0.375rem，通过引用传递到上层
+--wh-length-0d9em,长度 · 0.9em,基础,长度,0.9em,0.9em,,非负长度,:root,定义长度 · 0.9em，通过引用传递到上层
+--wh-length-100pct,长度 · 100%,基础,长度,100%,100%,,非负长度,:root,定义长度 · 100%，通过引用传递到上层
+--wh-length-100px,长度 · 100px,基础,长度,100px,100px,,非负长度,:root,定义长度 · 100px，通过引用传递到上层
+--wh-length-10px,长度 · 10px,基础,长度,10px,10px,,非负长度,:root,定义长度 · 10px，通过引用传递到上层
+--wh-length-11d25rem,长度 · 11.25rem,基础,长度,11.25rem,11.25rem,,非负长度,:root,定义长度 · 11.25rem，通过引用传递到上层
+--wh-length-11px,长度 · 11px,基础,长度,11px,11px,,非负长度,:root,定义长度 · 11px，通过引用传递到上层
+--wh-length-12px,长度 · 12px,基础,长度,12px,12px,,非负长度,:root,定义长度 · 12px，通过引用传递到上层
+--wh-length-13px,长度 · 13px,基础,长度,13px,13px,,非负长度,:root,定义长度 · 13px，通过引用传递到上层
+--wh-length-148px,长度 · 148px,基础,长度,148px,148px,,非负长度,:root,定义长度 · 148px，通过引用传递到上层
+--wh-length-14d5rem,长度 · 14.5rem,基础,长度,14.5rem,14.5rem,,非负长度,:root,定义长度 · 14.5rem，通过引用传递到上层
+--wh-length-14px,长度 · 14px,基础,长度,14px,14px,,非负长度,:root,定义长度 · 14px，通过引用传递到上层
+--wh-length-15px,长度 · 15px,基础,长度,15px,15px,,非负长度,:root,定义长度 · 15px，通过引用传递到上层
+--wh-length-15vh,长度 · 15vh,基础,长度,15vh,15vh,,非负长度,:root,定义长度 · 15vh，通过引用传递到上层
+--wh-length-160px,长度 · 160px,基础,长度,160px,160px,,非负长度,:root,定义长度 · 160px，通过引用传递到上层
+--wh-length-16d25rem,长度 · 16.25rem,基础,长度,16.25rem,16.25rem,,非负长度,:root,定义长度 · 16.25rem，通过引用传递到上层
+--wh-length-16px,长度 · 16px,基础,长度,16px,16px,,非负长度,:root,定义长度 · 16px，通过引用传递到上层
+--wh-length-174px,长度 · 174px,基础,长度,174px,174px,,非负长度,:root,定义长度 · 174px，通过引用传递到上层
+--wh-length-17px,长度 · 17px,基础,长度,17px,17px,,非负长度,:root,定义长度 · 17px，通过引用传递到上层
+--wh-length-17rem,长度 · 17rem,基础,长度,17rem,17rem,,非负长度,:root,定义长度 · 17rem，通过引用传递到上层
+--wh-length-1800px,长度 · 1800px,基础,长度,1800px,1800px,,非负长度,:root,定义长度 · 1800px，通过引用传递到上层
+--wh-length-18d75rem,长度 · 18.75rem,基础,长度,18.75rem,18.75rem,,非负长度,:root,定义长度 · 18.75rem，通过引用传递到上层
+--wh-length-18px,长度 · 18px,基础,长度,18px,18px,,非负长度,:root,定义长度 · 18px，通过引用传递到上层
+--wh-length-18rem,长度 · 18rem,基础,长度,18rem,18rem,,非负长度,:root,定义长度 · 18rem，通过引用传递到上层
+--wh-length-19px,长度 · 19px,基础,长度,19px,19px,,非负长度,:root,定义长度 · 19px，通过引用传递到上层
+--wh-length-1d125rem,长度 · 1.125rem,基础,长度,1.125rem,1.125rem,,非负长度,:root,定义长度 · 1.125rem，通过引用传递到上层
+--wh-length-1d75rem,长度 · 1.75rem,基础,长度,1.75rem,1.75rem,,非负长度,:root,定义长度 · 1.75rem，通过引用传递到上层
+--wh-length-1px,长度 · 1px,基础,长度,1px,1px,,非负长度,:root,定义长度 · 1px，通过引用传递到上层
+--wh-length-200px,长度 · 200px,基础,长度,200px,200px,,非负长度,:root,定义长度 · 200px，通过引用传递到上层
+--wh-length-20px,长度 · 20px,基础,长度,20px,20px,,非负长度,:root,定义长度 · 20px，通过引用传递到上层
+--wh-length-216px,长度 · 216px,基础,长度,216px,216px,,非负长度,:root,定义长度 · 216px，通过引用传递到上层
+--wh-length-220px,长度 · 220px,基础,长度,220px,220px,,非负长度,:root,定义长度 · 220px，通过引用传递到上层
+--wh-length-22d5rem,长度 · 22.5rem,基础,长度,22.5rem,22.5rem,,非负长度,:root,定义长度 · 22.5rem，通过引用传递到上层
+--wh-length-22px,长度 · 22px,基础,长度,22px,22px,,非负长度,:root,定义长度 · 22px，通过引用传递到上层
+--wh-length-24px,长度 · 24px,基础,长度,24px,24px,,非负长度,:root,定义长度 · 24px，通过引用传递到上层
+--wh-length-26px,长度 · 26px,基础,长度,26px,26px,,非负长度,:root,定义长度 · 26px，通过引用传递到上层
+--wh-length-278px,长度 · 278px,基础,长度,278px,278px,,非负长度,:root,定义长度 · 278px，通过引用传递到上层
+--wh-length-27d5rem,长度 · 27.5rem,基础,长度,27.5rem,27.5rem,,非负长度,:root,定义长度 · 27.5rem，通过引用传递到上层
+--wh-length-28px,长度 · 28px,基础,长度,28px,28px,,非负长度,:root,定义长度 · 28px，通过引用传递到上层
+--wh-length-2d125rem,长度 · 2.125rem,基础,长度,2.125rem,2.125rem,,非负长度,:root,定义长度 · 2.125rem，通过引用传递到上层
+--wh-length-2d375rem,长度 · 2.375rem,基础,长度,2.375rem,2.375rem,,非负长度,:root,定义长度 · 2.375rem，通过引用传递到上层
+--wh-length-2px,长度 · 2px,基础,长度,2px,2px,,非负长度,:root,定义长度 · 2px，通过引用传递到上层
+--wh-length-300px,长度 · 300px,基础,长度,300px,300px,,非负长度,:root,定义长度 · 300px，通过引用传递到上层
+--wh-length-30px,长度 · 30px,基础,长度,30px,30px,,非负长度,:root,定义长度 · 30px，通过引用传递到上层
+--wh-length-30rem,长度 · 30rem,基础,长度,30rem,30rem,,非负长度,:root,定义长度 · 30rem，通过引用传递到上层
+--wh-length-31d25rem,长度 · 31.25rem,基础,长度,31.25rem,31.25rem,,非负长度,:root,定义长度 · 31.25rem，通过引用传递到上层
+--wh-length-32px,长度 · 32px,基础,长度,32px,32px,,非负长度,:root,定义长度 · 32px，通过引用传递到上层
+--wh-length-330px,长度 · 330px,基础,长度,330px,330px,,非负长度,:root,定义长度 · 330px，通过引用传递到上层
+--wh-length-34px,长度 · 34px,基础,长度,34px,34px,,非负长度,:root,定义长度 · 34px，通过引用传递到上层
+--wh-length-350px,长度 · 350px,基础,长度,350px,350px,,非负长度,:root,定义长度 · 350px，通过引用传递到上层
+--wh-length-35rem,长度 · 35rem,基础,长度,35rem,35rem,,非负长度,:root,定义长度 · 35rem，通过引用传递到上层
+--wh-length-36px,长度 · 36px,基础,长度,36px,36px,,非负长度,:root,定义长度 · 36px，通过引用传递到上层
+--wh-length-3d625rem,长度 · 3.625rem,基础,长度,3.625rem,3.625rem,,非负长度,:root,定义长度 · 3.625rem，通过引用传递到上层
+--wh-length-3px,长度 · 3px,基础,长度,3px,3px,,非负长度,:root,定义长度 · 3px，通过引用传递到上层
+--wh-length-400px,长度 · 400px,基础,长度,400px,400px,,非负长度,:root,定义长度 · 400px，通过引用传递到上层
+--wh-length-40px,长度 · 40px,基础,长度,40px,40px,,非负长度,:root,定义长度 · 40px，通过引用传递到上层
+--wh-length-420px,长度 · 420px,基础,长度,420px,420px,,非负长度,:root,定义长度 · 420px，通过引用传递到上层
+--wh-length-42d5rem,长度 · 42.5rem,基础,长度,42.5rem,42.5rem,,非负长度,:root,定义长度 · 42.5rem，通过引用传递到上层
+--wh-length-48px,长度 · 48px,基础,长度,48px,48px,,非负长度,:root,定义长度 · 48px，通过引用传递到上层
+--wh-length-4px,长度 · 4px,基础,长度,4px,4px,,非负长度,:root,定义长度 · 4px，通过引用传递到上层
+--wh-length-50pct,长度 · 50%,基础,长度,50%,50%,,非负长度,:root,定义长度 · 50%，通过引用传递到上层
+--wh-length-520px,长度 · 520px,基础,长度,520px,520px,,非负长度,:root,定义长度 · 520px，通过引用传递到上层
+--wh-length-56px,长度 · 56px,基础,长度,56px,56px,,非负长度,:root,定义长度 · 56px，通过引用传递到上层
+--wh-length-56rem,长度 · 56rem,基础,长度,56rem,56rem,,非负长度,:root,定义长度 · 56rem，通过引用传递到上层
+--wh-length-5px,长度 · 5px,基础,长度,5px,5px,,非负长度,:root,定义长度 · 5px，通过引用传递到上层
+--wh-length-60px,长度 · 60px,基础,长度,60px,60px,,非负长度,:root,定义长度 · 60px，通过引用传递到上层
+--wh-length-64px,长度 · 64px,基础,长度,64px,64px,,非负长度,:root,定义长度 · 64px，通过引用传递到上层
+--wh-length-67d5rem,长度 · 67.5rem,基础,长度,67.5rem,67.5rem,,非负长度,:root,定义长度 · 67.5rem，通过引用传递到上层
+--wh-length-6px,长度 · 6px,基础,长度,6px,6px,,非负长度,:root,定义长度 · 6px，通过引用传递到上层
+--wh-length-6rem,长度 · 6rem,基础,长度,6rem,6rem,,非负长度,:root,定义长度 · 6rem，通过引用传递到上层
+--wh-length-7px,长度 · 7px,基础,长度,7px,7px,,非负长度,:root,定义长度 · 7px，通过引用传递到上层
+--wh-length-7rem,长度 · 7rem,基础,长度,7rem,7rem,,非负长度,:root,定义长度 · 7rem，通过引用传递到上层
+--wh-length-85px,长度 · 85px,基础,长度,85px,85px,,非负长度,:root,定义长度 · 85px，通过引用传递到上层
+--wh-length-8px,长度 · 8px,基础,长度,8px,8px,,非负长度,:root,定义长度 · 8px，通过引用传递到上层
+--wh-length-9999px,长度 · 9999px,基础,长度,9999px,9999px,,非负长度,:root,定义长度 · 9999px，通过引用传递到上层
+--wh-length-999px,长度 · 999px,基础,长度,999px,999px,,非负长度,:root,定义长度 · 999px，通过引用传递到上层
+--wh-length-9d375rem,长度 · 9.375rem,基础,长度,9.375rem,9.375rem,,非负长度,:root,定义长度 · 9.375rem，通过引用传递到上层
+--wh-length-9px,长度 · 9px,基础,长度,9px,9px,,非负长度,:root,定义长度 · 9px，通过引用传递到上层
+--wh-length-neg-15px,长度 · -15px,基础,长度,-15px,-15px,,有符号长度,:root,定义长度 · -15px，通过引用传递到上层
+--wh-length-neg-8px,长度 · -8px,基础,长度,-8px,-8px,,有符号长度,:root,定义长度 · -8px，通过引用传递到上层
+--wh-line-accent,线强调,基础,描边,3px solid,3px solid,,CSS 边框,:root,定义线强调，通过引用传递到上层
+--wh-line-strong,线加粗,基础,描边,2px solid,2px solid,,CSS 边框,:root,定义线加粗，通过引用传递到上层
+--wh-line-thin,线细,基础,描边,1px solid,1px solid,,CSS 边框,:root,定义线细，通过引用传递到上层
+--wh-number-0,数值 · 0,基础,数值,0,0,,非负数,:root,定义数值 · 0，通过引用传递到上层
+--wh-number-1,数值 · 1,基础,数值,1,1,,非负数,:root,定义数值 · 1，通过引用传递到上层
+--wh-number-10,数值 · 10,基础,数值,10,10,,非负数,:root,定义数值 · 10，通过引用传递到上层
+--wh-number-1d15,数值 · 1.15,基础,数值,1.15,1.15,,非负数,:root,定义数值 · 1.15，通过引用传递到上层
+--wh-number-1d2,数值 · 1.2,基础,数值,1.2,1.2,,非负数,:root,定义数值 · 1.2，通过引用传递到上层
+--wh-number-1d25,数值 · 1.25,基础,数值,1.25,1.25,,非负数,:root,定义数值 · 1.25，通过引用传递到上层
+--wh-number-1d35,数值 · 1.35,基础,数值,1.35,1.35,,非负数,:root,定义数值 · 1.35，通过引用传递到上层
+--wh-number-1d4,数值 · 1.4,基础,数值,1.4,1.4,,非负数,:root,定义数值 · 1.4，通过引用传递到上层
+--wh-number-1d5,数值 · 1.5,基础,数值,1.5,1.5,,非负数,:root,定义数值 · 1.5，通过引用传递到上层
+--wh-number-1d55,数值 · 1.55,基础,数值,1.55,1.55,,非负数,:root,定义数值 · 1.55，通过引用传递到上层
+--wh-number-1d6,数值 · 1.6,基础,数值,1.6,1.6,,非负数,:root,定义数值 · 1.6，通过引用传递到上层
+--wh-number-2,数值 · 2,基础,数值,2,2,,非负数,:root,定义数值 · 2，通过引用传递到上层
+--wh-number-3,数值 · 3,基础,数值,3,3,,非负数,:root,定义数值 · 3，通过引用传递到上层
+--wh-number-4,数值 · 4,基础,数值,4,4,,非负数,:root,定义数值 · 4，通过引用传递到上层
+--wh-on-danger,开启危险,基础,颜色,#FFFFFF,#08111B,,CSS 颜色,:root,定义开启危险，通过引用传递到上层
+--wh-on-info,开启信息,基础,颜色,#FFFFFF,#08111B,,CSS 颜色,:root,定义开启信息，通过引用传递到上层
+--wh-on-primary,开启主要,基础,颜色,#FFFFFF,#08111B,,CSS 颜色,:root,定义开启主要，通过引用传递到上层
+--wh-on-success,开启成功,基础,颜色,#FFFFFF,#08111B,,CSS 颜色,:root,定义开启成功，通过引用传递到上层
+--wh-on-warning,开启警告,基础,颜色,#FFFFFF,#08111B,,CSS 颜色,:root,定义开启警告，通过引用传递到上层
+--wh-shadow-168,阴影 · 0 0 0 1px transparent inset,基础,阴影,0 0 0 1px transparent inset,0 0 0 1px transparent inset,,CSS 阴影或 none,:root,定义阴影 · 0 0 0 1px transparent inset，通过引用传递到上层
+--wh-shadow-212,阴影 · inset 10px 0 10px -10px #00000026,基础,阴影,inset 10px 0 10px -10px #00000026,inset 10px 0 10px -10px #00000026,,CSS 阴影或 none,:root,定义阴影 · inset 10px 0 10px -10px #00000026，通过引用传递到上层
+--wh-shadow-213,阴影 · inset -10px 0 10px -10px #00000026,基础,阴影,inset -10px 0 10px -10px #00000026,inset -10px 0 10px -10px #00000026,,CSS 阴影或 none,:root,定义阴影 · inset -10px 0 10px -10px #00000026，通过引用传递到上层
+--wh-status-disabled,状态禁用,基础,颜色,#7b8492,#8799AE,,CSS 颜色,:root,定义状态禁用，通过引用传递到上层
+--wh-status-fault,故障状态,基础,颜色,#c23a3a,#FF8493,,CSS 颜色,:root,定义故障状态，通过引用传递到上层
+--wh-status-healthy,正常状态,基础,颜色,#1f7a4d,#54D7AB,,CSS 颜色,:root,定义正常状态，通过引用传递到上层
+--wh-status-info,状态信息,基础,颜色,#2563a6,#92C6FF,,CSS 颜色,:root,定义状态信息，通过引用传递到上层
+--wh-status-warning,状态警告,基础,颜色,#915500,#FFC06B,,CSS 颜色,:root,定义状态警告，通过引用传递到上层
+--wh-text-inverse,文字反色,基础,颜色,#ffffff,#FFFFFF,,CSS 颜色,:root,定义文字反色，通过引用传递到上层
+--wh-text-muted,文字弱化,基础,颜色,#98a2b3,#7E97B6,,CSS 颜色,:root,定义文字弱化，通过引用传递到上层
+--wh-text-primary,主要文字,基础,颜色,#182230,#F2F7FF,,CSS 颜色,:root,定义主要文字，通过引用传递到上层
+--wh-text-regular,正文文字,基础,颜色,#475467,#D6E3F5,,CSS 颜色,:root,定义正文文字，通过引用传递到上层
+--wh-text-secondary,文字次要,基础,颜色,#586A80,#AFC3DD,,CSS 颜色,:root,定义文字次要，通过引用传递到上层
+--wh-trend-1,趋势1,基础,颜色,#2563a6,#75B6FF,,CSS 颜色,:root,定义趋势1，通过引用传递到上层
+--wh-trend-10,趋势10,基础,颜色,#624852,#E6AA99,,CSS 颜色,:root,定义趋势10，通过引用传递到上层
+--wh-trend-2,趋势2,基础,颜色,#08776c,#54D7BB,,CSS 颜色,:root,定义趋势2，通过引用传递到上层
+--wh-trend-3,趋势3,基础,颜色,#925516,#FFBD6B,,CSS 颜色,:root,定义趋势3，通过引用传递到上层
+--wh-trend-4,趋势4,基础,颜色,#7250bb,#B7A0FF,,CSS 颜色,:root,定义趋势4，通过引用传递到上层
+--wh-trend-5,趋势5,基础,颜色,#b43e70,#FF82AC,,CSS 颜色,:root,定义趋势5，通过引用传递到上层
+--wh-trend-6,趋势6,基础,颜色,#546477,#B4C7DB,,CSS 颜色,:root,定义趋势6，通过引用传递到上层
+--wh-trend-7,趋势7,基础,颜色,#8f3d14,#FF9166,,CSS 颜色,:root,定义趋势7，通过引用传递到上层
+--wh-trend-8,趋势8,基础,颜色,#206398,#68D1F4,,CSS 颜色,:root,定义趋势8，通过引用传递到上层
+--wh-trend-9,趋势9,基础,颜色,#666f14,#DADE76,,CSS 颜色,:root,定义趋势9，通过引用传递到上层
+--wh-value-d3,比例 · .3,基础,比例,.3,.3,,0–1,:root,定义比例 · .3，通过引用传递到上层
+--wh-value-d5,比例 · .5,基础,比例,.5,.5,,0–1,:root,定义比例 · .5，通过引用传递到上层
+--wh-weight-400,字重 · 400,基础,字重,400,400,,1–1000,:root,定义字重 · 400，通过引用传递到上层
+--el-alert-bg-color,警告条背景颜色,组件,颜色,var(--el-color-info-light-9),var(--el-color-info-light-9),--el-color-info-light-9,CSS 颜色,.el-alert--info,.el-alert--info 的警告条背景颜色
+--el-alert-border-radius-base,警告条边框圆角基础,组件,长度,var(--el-border-radius-base),var(--el-border-radius-base),--el-border-radius-base,非负长度,.el-alert,.el-alert 的警告条边框圆角基础
+--el-alert-close-customed-font-size,警告条关闭自定义字号,组件,长度,var(--wh-length-14px),var(--wh-length-14px),--wh-length-14px,非负长度,.el-alert,.el-alert 的警告条关闭自定义字号
+--el-alert-close-font-size,警告条关闭字号,组件,长度,var(--wh-length-16px),var(--wh-length-16px),--wh-length-16px,非负长度,.el-alert,.el-alert 的警告条关闭字号
+--el-alert-description-font-size,警告条描述字号,组件,长度,var(--wh-length-14px),var(--wh-length-14px),--wh-length-14px,非负长度,.el-alert,.el-alert 的警告条描述字号
+--el-alert-icon-large-size,警告条图标大尺寸,组件,长度,var(--wh-length-28px),var(--wh-length-28px),--wh-length-28px,非负长度,.el-alert,.el-alert 的警告条图标大尺寸
+--el-alert-icon-size,警告条图标尺寸,组件,长度,var(--wh-length-16px),var(--wh-length-16px),--wh-length-16px,非负长度,.el-alert,.el-alert 的警告条图标尺寸
+--el-alert-padding,警告条内边距,组件,长度组,var(--wh-inset-167),var(--wh-inset-167),--wh-inset-167,1–4 个长度,.el-alert,.el-alert 的警告条内边距
+--el-alert-title-font-size,警告条标题字号,组件,长度,var(--wh-length-14px),var(--wh-length-14px),--wh-length-14px,非负长度,.el-alert,.el-alert 的警告条标题字号
+--el-alert-title-with-description-font-size,警告条标题含描述字号,组件,长度,var(--wh-length-16px),var(--wh-length-16px),--wh-length-16px,非负长度,.el-alert,.el-alert 的警告条标题含描述字号
+--el-anchor-active-color,锚点按下颜色,组件,颜色,var(--el-color-primary),var(--el-color-primary),--el-color-primary,CSS 颜色,.el-anchor,.el-anchor 的锚点按下颜色
+--el-anchor-bg-color,锚点背景颜色,组件,颜色,var(--el-bg-color),var(--el-bg-color),--el-bg-color,CSS 颜色,.el-anchor,.el-anchor 的锚点背景颜色
+--el-anchor-color,锚点颜色,组件,颜色,var(--el-text-color-secondary),var(--el-text-color-secondary),--el-text-color-secondary,CSS 颜色,.el-anchor,.el-anchor 的锚点颜色
+--el-anchor-font-size,锚点字号,组件,长度,var(--wh-length-12px),var(--wh-length-12px),--wh-length-12px,非负长度,.el-anchor,.el-anchor 的锚点字号
+--el-anchor-hover-color,锚点悬停颜色,组件,颜色,var(--el-text-color-regular),var(--el-text-color-regular),--el-text-color-regular,CSS 颜色,.el-anchor,.el-anchor 的锚点悬停颜色
+--el-anchor-line-height,锚点行高度,组件,长度,var(--wh-length-22px),var(--wh-length-22px),--wh-length-22px,非负长度,.el-anchor,.el-anchor 的锚点行高度
+--el-anchor-marker-bg-color,锚点标记背景颜色,组件,颜色,var(--el-color-primary),var(--el-color-primary),--el-color-primary,CSS 颜色,.el-anchor,.el-anchor 的锚点标记背景颜色
+--el-anchor-padding-indent,锚点内边距缩进,组件,长度,var(--wh-length-14px),var(--wh-length-14px),--wh-length-14px,非负长度,.el-anchor,.el-anchor 的锚点内边距缩进
+--el-avatar-bg-color,头像背景颜色,组件,颜色,var(--el-text-color-disabled),var(--el-text-color-disabled),--el-text-color-disabled,CSS 颜色,.el-avatar,.el-avatar 的头像背景颜色
+--el-avatar-border-radius,头像边框圆角,组件,长度,var(--el-border-radius-base),var(--el-border-radius-base),--el-border-radius-base,非负长度,.el-avatar,.el-avatar 的头像边框圆角
+--el-avatar-group-collapse-item-gap,头像分组折叠项间距,组件,长度,var(--wh-length-4px),var(--wh-length-4px),--wh-length-4px,非负长度,.el-avatar-group,.el-avatar-group 的头像分组折叠项间距
+--el-avatar-group-item-gap,头像分组项间距,组件,长度,var(--wh-length-neg-8px),var(--wh-length-neg-8px),--wh-length-neg-8px,有符号长度,.el-avatar-group,.el-avatar-group 的头像分组项间距
+--el-avatar-icon-size,头像图标尺寸,组件,长度,var(--wh-length-18px),var(--wh-length-18px),--wh-length-18px,非负长度,.el-avatar,.el-avatar 的头像图标尺寸
+--el-avatar-size,头像尺寸,组件,长度,var(--wh-length-40px),var(--wh-length-40px),--wh-length-40px,非负长度,.el-avatar,.el-avatar 的头像尺寸
+--el-avatar-size-large,头像尺寸大,组件,长度,var(--wh-length-56px),var(--wh-length-56px),--wh-length-56px,非负长度,.el-avatar,.el-avatar 的头像尺寸大
+--el-avatar-size-small,头像尺寸小,组件,长度,var(--wh-length-24px),var(--wh-length-24px),--wh-length-24px,非负长度,.el-avatar,.el-avatar 的头像尺寸小
+--el-avatar-text-color,头像文字颜色,组件,颜色,var(--el-color-white),var(--el-color-white),--el-color-white,CSS 颜色,.el-avatar,.el-avatar 的头像文字颜色
+--el-avatar-text-size,头像文字尺寸,组件,长度,var(--wh-length-14px),var(--wh-length-14px),--wh-length-14px,非负长度,.el-avatar,.el-avatar 的头像文字尺寸
+--el-backtop-bg-color,回到顶部背景颜色,组件,颜色,var(--el-bg-color-overlay),var(--el-bg-color-overlay),--el-bg-color-overlay,CSS 颜色,.el-backtop,.el-backtop 的回到顶部背景颜色
+--el-backtop-hover-bg-color,回到顶部悬停背景颜色,组件,颜色,var(--el-border-color-extra-light),var(--el-border-color-extra-light),--el-border-color-extra-light,CSS 颜色,.el-backtop,.el-backtop 的回到顶部悬停背景颜色
+--el-backtop-text-color,回到顶部文字颜色,组件,颜色,var(--el-color-primary),var(--el-color-primary),--el-color-primary,CSS 颜色,.el-backtop,.el-backtop 的回到顶部文字颜色
+--el-badge-bg-color,徽标背景颜色,组件,颜色,var(--el-color-danger),var(--el-color-danger),--el-color-danger,CSS 颜色,.el-badge,.el-badge 的徽标背景颜色
+--el-badge-font-size,徽标字号,组件,长度,var(--wh-length-12px),var(--wh-length-12px),--wh-length-12px,非负长度,.el-badge,.el-badge 的徽标字号
+--el-badge-padding,徽标内边距,组件,长度,var(--wh-length-6px),var(--wh-length-6px),--wh-length-6px,非负长度,.el-badge,.el-badge 的徽标内边距
+--el-badge-radius,徽标圆角,组件,长度,var(--wh-length-10px),var(--wh-length-10px),--wh-length-10px,非负长度,.el-badge,.el-badge 的徽标圆角
+--el-badge-size,徽标尺寸,组件,长度,var(--wh-length-18px),var(--wh-length-18px),--wh-length-18px,非负长度,.el-badge,.el-badge 的徽标尺寸
+--el-button-active-bg-color,按钮按下背景颜色,组件,颜色,var(--el-button-hover-bg-color),var(--el-button-hover-bg-color),--el-button-hover-bg-color,CSS 颜色,.el-button,.el-button 的按钮按下背景颜色
+--el-button-active-border-color,按钮按下边框颜色,组件,颜色,var(--el-color-primary),var(--el-color-primary),--el-color-primary,CSS 颜色,.el-button,.el-button 的按钮按下边框颜色
+--el-button-active-color,按钮按下颜色,组件,颜色,var(--el-text-color-primary),var(--el-text-color-primary),--el-text-color-primary,CSS 颜色,.el-button,.el-button 的按钮按下颜色
+--el-button-active-text-color,按钮按下文字颜色,组件,颜色,var(--el-button-hover-text-color),var(--el-button-hover-text-color),--el-button-hover-text-color,CSS 颜色,.el-button,.el-button 的按钮按下文字颜色
+--el-button-bg-color,按钮背景颜色,组件,颜色,var(--el-fill-color-blank),var(--el-fill-color-blank),--el-fill-color-blank,CSS 颜色,.el-button,.el-button 的按钮背景颜色
+--el-button-border-color,按钮边框颜色,组件,颜色,var(--el-border-color),var(--el-border-color),--el-border-color,CSS 颜色,.el-button,.el-button 的按钮边框颜色
+--el-button-disabled-bg-color,按钮禁用背景颜色,组件,颜色,var(--el-fill-color-blank),var(--el-fill-color-blank),--el-fill-color-blank,CSS 颜色,.el-button,.el-button 的按钮禁用背景颜色
+--el-button-disabled-border-color,按钮禁用边框颜色,组件,颜色,var(--el-border-color-light),var(--el-border-color-light),--el-border-color-light,CSS 颜色,.el-button,.el-button 的按钮禁用边框颜色
+--el-button-disabled-text-color,按钮禁用文字颜色,组件,颜色,var(--el-disabled-text-color),var(--el-disabled-text-color),--el-disabled-text-color,CSS 颜色,.el-button,.el-button 的按钮禁用文字颜色
+--el-button-divide-border-color,按钮分隔边框颜色,组件,颜色,var(--wh-color-173),var(--wh-color-173),--wh-color-173,CSS 颜色,.el-button,.el-button 的按钮分隔边框颜色
+--el-button-font-weight,按钮字重,组件,字重,var(--el-font-weight-primary),var(--el-font-weight-primary),--el-font-weight-primary,1–1000,.el-button,.el-button 的按钮字重
+--el-button-hover-bg-color,按钮悬停背景颜色,组件,颜色,var(--el-color-primary-light-9),var(--el-color-primary-light-9),--el-color-primary-light-9,CSS 颜色,.el-button,.el-button 的按钮悬停背景颜色
+--el-button-hover-border-color,按钮悬停边框颜色,组件,颜色,var(--el-color-primary-light-7),var(--el-color-primary-light-7),--el-color-primary-light-7,CSS 颜色,.el-button,.el-button 的按钮悬停边框颜色
+--el-button-hover-link-text-color,按钮悬停链接文字颜色,组件,颜色,var(--el-text-color-secondary),var(--el-text-color-secondary),--el-text-color-secondary,CSS 颜色,.el-button,.el-button 的按钮悬停链接文字颜色
+--el-button-hover-text-color,按钮悬停文字颜色,组件,颜色,var(--el-color-primary),var(--el-color-primary),--el-color-primary,CSS 颜色,.el-button,.el-button 的按钮悬停文字颜色
+--el-button-outline-color,按钮轮廓颜色,组件,颜色,var(--el-color-primary-light-5),var(--el-color-primary-light-5),--el-color-primary-light-5,CSS 颜色,.el-button,.el-button 的按钮轮廓颜色
+--el-button-size,按钮尺寸,组件,长度,var(--el-component-size),var(--el-component-size),--el-component-size,非负长度,.el-button,.el-button 的按钮尺寸
+--el-button-text-color,按钮文字颜色,组件,颜色,var(--el-text-color-regular),var(--el-text-color-regular),--el-text-color-regular,CSS 颜色,.el-button,.el-button 的按钮文字颜色
+--el-calendar-border,日历边框,组件,描边,"var(--el-table-border,var(--app-line-thin) var(--el-border-color-lighter))","var(--el-table-border,var(--app-line-thin) var(--el-border-color-lighter))",--el-table-border --app-line-thin --el-border-color-lighter,CSS 边框,.el-calendar,.el-calendar 的日历边框
+--el-calendar-cell-width,日历单元格宽度,组件,长度,var(--wh-length-85px),var(--wh-length-85px),--wh-length-85px,非负长度,.el-calendar,.el-calendar 的日历单元格宽度
+--el-calendar-header-border-bottom,日历头部边框底部,组件,描边,var(--el-calendar-border),var(--el-calendar-border),--el-calendar-border,CSS 边框,.el-calendar,.el-calendar 的日历头部边框底部
+--el-calendar-selected-bg-color,日历选中背景颜色,组件,颜色,var(--el-color-primary-light-9),var(--el-color-primary-light-9),--el-color-primary-light-9,CSS 颜色,.el-calendar,.el-calendar 的日历选中背景颜色
+--el-card-bg-color,卡片背景颜色,组件,颜色,var(--app-bg-surface),var(--app-bg-surface),--app-bg-surface,CSS 颜色,.el-card,.el-card 的卡片背景颜色
+--el-card-border-color,卡片边框颜色,组件,颜色,var(--el-border-color-light),var(--el-border-color-light),--el-border-color-light,CSS 颜色,.el-card,.el-card 的卡片边框颜色
+--el-card-border-radius,卡片边框圆角,组件,长度,var(--app-card-radius),var(--app-card-radius),--app-card-radius,非负长度,.el-card,.el-card 的卡片边框圆角
+--el-card-padding,卡片内边距,组件,长度,var(--app-card-padding),var(--app-card-padding),--app-card-padding,非负长度,.el-card,.el-card 的卡片内边距
+--el-carousel-arrow-background,走马灯箭头背景,组件,颜色,var(--wh-color-176),var(--wh-color-176),--wh-color-176,CSS 颜色,.el-carousel,.el-carousel 的走马灯箭头背景
+--el-carousel-arrow-font-size,走马灯箭头字号,组件,长度,var(--wh-length-12px),var(--wh-length-12px),--wh-length-12px,非负长度,.el-carousel,.el-carousel 的走马灯箭头字号
+--el-carousel-arrow-hover-background,走马灯箭头悬停背景,组件,颜色,var(--wh-color-177),var(--wh-color-177),--wh-color-177,CSS 颜色,.el-carousel,.el-carousel 的走马灯箭头悬停背景
+--el-carousel-arrow-size,走马灯箭头尺寸,组件,长度,var(--wh-length-36px),var(--wh-length-36px),--wh-length-36px,非负长度,.el-carousel,.el-carousel 的走马灯箭头尺寸
+--el-carousel-indicator-height,走马灯指示器高度,组件,长度,var(--wh-length-2px),var(--wh-length-2px),--wh-length-2px,非负长度,.el-carousel,.el-carousel 的走马灯指示器高度
+--el-carousel-indicator-out-color,走马灯指示器退出颜色,组件,颜色,var(--el-border-color-hover),var(--el-border-color-hover),--el-border-color-hover,CSS 颜色,.el-carousel,.el-carousel 的走马灯指示器退出颜色
+--el-carousel-indicator-padding-horizontal,走马灯指示器内边距水平,组件,长度,var(--wh-length-4px),var(--wh-length-4px),--wh-length-4px,非负长度,.el-carousel,.el-carousel 的走马灯指示器内边距水平
+--el-carousel-indicator-padding-vertical,走马灯指示器内边距垂直,组件,长度,var(--wh-length-12px),var(--wh-length-12px),--wh-length-12px,非负长度,.el-carousel,.el-carousel 的走马灯指示器内边距垂直
+--el-carousel-indicator-width,走马灯指示器宽度,组件,长度,var(--wh-length-30px),var(--wh-length-30px),--wh-length-30px,非负长度,.el-carousel,.el-carousel 的走马灯指示器宽度
+--el-cascader-color-empty,级联颜色空状态,组件,颜色,var(--el-text-color-placeholder),var(--el-text-color-placeholder),--el-text-color-placeholder,CSS 颜色,.el-cascader,.el-cascader 的级联颜色空状态
+--el-cascader-menu-border,级联菜单边框,组件,描边,var(--app-line-thin) var(--el-border-color-light),var(--app-line-thin) var(--el-border-color-light),--app-line-thin --el-border-color-light,CSS 边框,.el-cascader,.el-cascader 的级联菜单边框
+--el-cascader-menu-fill,级联菜单填充,组件,颜色,var(--el-bg-color-overlay),var(--el-bg-color-overlay),--el-bg-color-overlay,CSS 颜色,.el-cascader,.el-cascader 的级联菜单填充
+--el-cascader-menu-font-size,级联菜单字号,组件,长度,var(--el-font-size-base),var(--el-font-size-base),--el-font-size-base,非负长度,.el-cascader,.el-cascader 的级联菜单字号
+--el-cascader-menu-radius,级联菜单圆角,组件,长度,var(--el-border-radius-base),var(--el-border-radius-base),--el-border-radius-base,非负长度,.el-cascader,.el-cascader 的级联菜单圆角
+--el-cascader-menu-selected-text-color,级联菜单选中文字颜色,组件,颜色,var(--el-color-primary),var(--el-color-primary),--el-color-primary,CSS 颜色,.el-cascader,.el-cascader 的级联菜单选中文字颜色
+--el-cascader-menu-shadow,级联菜单阴影,组件,阴影,var(--el-box-shadow-light),var(--el-box-shadow-light),--el-box-shadow-light,CSS 阴影或 none,.el-cascader,.el-cascader 的级联菜单阴影
+--el-cascader-menu-text-color,级联菜单文字颜色,组件,颜色,var(--el-text-color-regular),var(--el-text-color-regular),--el-text-color-regular,CSS 颜色,.el-cascader,.el-cascader 的级联菜单文字颜色
+--el-cascader-node-background-hover,级联节点背景悬停,组件,颜色,var(--el-fill-color-light),var(--el-fill-color-light),--el-fill-color-light,CSS 颜色,.el-cascader,.el-cascader 的级联节点背景悬停
+--el-cascader-node-color-disabled,级联节点颜色禁用,组件,颜色,var(--el-text-color-placeholder),var(--el-text-color-placeholder),--el-text-color-placeholder,CSS 颜色,.el-cascader,.el-cascader 的级联节点颜色禁用
+--el-cascader-tag-background,级联标记背景,组件,颜色,var(--el-fill-color),var(--el-fill-color),--el-fill-color,CSS 颜色,.el-cascader,.el-cascader 的级联标记背景
+--el-checkbox-bg-color,复选框背景颜色,组件,颜色,var(--el-fill-color-blank),var(--el-fill-color-blank),--el-fill-color-blank,CSS 颜色,.el-checkbox,.el-checkbox 的复选框背景颜色
+--el-checkbox-border-radius,复选框边框圆角,组件,长度,var(--el-border-radius-small),var(--el-border-radius-small),--el-border-radius-small,非负长度,.el-checkbox,.el-checkbox 的复选框边框圆角
+--el-checkbox-button-checked-bg-color,复选框按钮勾选背景颜色,组件,颜色,var(--el-color-primary),var(--el-color-primary),--el-color-primary,CSS 颜色,.el-checkbox-button,.el-checkbox-button 的复选框按钮勾选背景颜色
+--el-checkbox-button-checked-border-color,复选框按钮勾选边框颜色,组件,颜色,var(--el-color-primary),var(--el-color-primary),--el-color-primary,CSS 颜色,.el-checkbox-button,.el-checkbox-button 的复选框按钮勾选边框颜色
+--el-checkbox-button-checked-text-color,复选框按钮勾选文字颜色,组件,颜色,var(--el-color-white),var(--el-color-white),--el-color-white,CSS 颜色,.el-checkbox-button,.el-checkbox-button 的复选框按钮勾选文字颜色
+--el-checkbox-button-disabled-checked-fill,复选框按钮禁用勾选填充,组件,颜色,var(--el-border-color-extra-light),var(--el-border-color-extra-light),--el-border-color-extra-light,CSS 颜色,.el-checkbox-button,.el-checkbox-button 的复选框按钮禁用勾选填充
+--el-checkbox-checked-bg-color,复选框勾选背景颜色,组件,颜色,var(--el-color-primary),var(--el-color-primary),--el-color-primary,CSS 颜色,.el-checkbox,.el-checkbox 的复选框勾选背景颜色
+--el-checkbox-checked-icon-color,复选框勾选图标颜色,组件,颜色,var(--el-color-white),var(--el-color-white),--el-color-white,CSS 颜色,.el-checkbox,.el-checkbox 的复选框勾选图标颜色
+--el-checkbox-checked-input-border-color,复选框勾选输入框边框颜色,组件,颜色,var(--el-color-primary),var(--el-color-primary),--el-color-primary,CSS 颜色,.el-checkbox,.el-checkbox 的复选框勾选输入框边框颜色
+--el-checkbox-checked-text-color,复选框勾选文字颜色,组件,颜色,var(--el-color-primary),var(--el-color-primary),--el-color-primary,CSS 颜色,.el-checkbox,.el-checkbox 的复选框勾选文字颜色
+--el-checkbox-disabled-border-color,复选框禁用边框颜色,组件,颜色,var(--el-border-color),var(--el-border-color),--el-border-color,CSS 颜色,.el-checkbox,.el-checkbox 的复选框禁用边框颜色
+--el-checkbox-disabled-checked-icon-color,复选框禁用勾选图标颜色,组件,颜色,var(--el-text-color-placeholder),var(--el-text-color-placeholder),--el-text-color-placeholder,CSS 颜色,.el-checkbox,.el-checkbox 的复选框禁用勾选图标颜色
+--el-checkbox-disabled-checked-input-border-color,复选框禁用勾选输入框边框颜色,组件,颜色,var(--el-border-color),var(--el-border-color),--el-border-color,CSS 颜色,.el-checkbox,.el-checkbox 的复选框禁用勾选输入框边框颜色
+--el-checkbox-disabled-checked-input-fill,复选框禁用勾选输入框填充,组件,颜色,var(--el-border-color-extra-light),var(--el-border-color-extra-light),--el-border-color-extra-light,CSS 颜色,.el-checkbox,.el-checkbox 的复选框禁用勾选输入框填充
+--el-checkbox-disabled-icon-color,复选框禁用图标颜色,组件,颜色,var(--el-text-color-placeholder),var(--el-text-color-placeholder),--el-text-color-placeholder,CSS 颜色,.el-checkbox,.el-checkbox 的复选框禁用图标颜色
+--el-checkbox-disabled-input-fill,复选框禁用输入框填充,组件,颜色,var(--el-fill-color-light),var(--el-fill-color-light),--el-fill-color-light,CSS 颜色,.el-checkbox,.el-checkbox 的复选框禁用输入框填充
+--el-checkbox-font-size,复选框字号,组件,长度,var(--wh-length-14px),var(--wh-length-14px),--wh-length-14px,非负长度,.el-checkbox,.el-checkbox 的复选框字号
+--el-checkbox-font-weight,复选框字重,组件,字重,var(--el-font-weight-primary),var(--el-font-weight-primary),--el-font-weight-primary,1–1000,.el-checkbox,.el-checkbox 的复选框字重
+--el-checkbox-height,复选框高度,组件,长度,var(--el-tree-node-content-height),var(--el-tree-node-content-height),--el-tree-node-content-height,非负长度,.el-tree-node__content,.el-tree-node__content 的复选框高度
+--el-checkbox-input-border,复选框输入框边框,组件,描边,var(--el-border),var(--el-border),--el-border,CSS 边框,.el-checkbox,.el-checkbox 的复选框输入框边框
+--el-checkbox-input-border-color-hover,复选框输入框边框颜色悬停,组件,颜色,var(--el-color-primary),var(--el-color-primary),--el-color-primary,CSS 颜色,.el-checkbox,.el-checkbox 的复选框输入框边框颜色悬停
+--el-checkbox-input-height,复选框输入框高度,组件,长度,var(--wh-length-14px),var(--wh-length-14px),--wh-length-14px,非负长度,.el-checkbox,.el-checkbox 的复选框输入框高度
+--el-checkbox-input-width,复选框输入框宽度,组件,长度,var(--wh-length-14px),var(--wh-length-14px),--wh-length-14px,非负长度,.el-checkbox,.el-checkbox 的复选框输入框宽度
+--el-checkbox-text-color,复选框文字颜色,组件,颜色,var(--el-text-color-regular),var(--el-text-color-regular),--el-text-color-regular,CSS 颜色,.el-checkbox,.el-checkbox 的复选框文字颜色
+--el-collapse-border-color,折叠边框颜色,组件,颜色,var(--el-border-color-lighter),var(--el-border-color-lighter),--el-border-color-lighter,CSS 颜色,.el-collapse,.el-collapse 的折叠边框颜色
+--el-collapse-content-bg-color,折叠内容背景颜色,组件,颜色,var(--el-fill-color-blank),var(--el-fill-color-blank),--el-fill-color-blank,CSS 颜色,.el-collapse,.el-collapse 的折叠内容背景颜色
+--el-collapse-content-font-size,折叠内容字号,组件,长度,var(--wh-length-13px),var(--wh-length-13px),--wh-length-13px,非负长度,.el-collapse,.el-collapse 的折叠内容字号
+--el-collapse-content-text-color,折叠内容文字颜色,组件,颜色,var(--el-text-color-primary),var(--el-text-color-primary),--el-text-color-primary,CSS 颜色,.el-collapse,.el-collapse 的折叠内容文字颜色
+--el-collapse-header-bg-color,折叠头部背景颜色,组件,颜色,var(--el-fill-color-blank),var(--el-fill-color-blank),--el-fill-color-blank,CSS 颜色,.el-collapse,.el-collapse 的折叠头部背景颜色
+--el-collapse-header-font-size,折叠头部字号,组件,长度,var(--wh-length-13px),var(--wh-length-13px),--wh-length-13px,非负长度,.el-collapse,.el-collapse 的折叠头部字号
+--el-collapse-header-height,折叠头部高度,组件,长度,var(--wh-length-48px),var(--wh-length-48px),--wh-length-48px,非负长度,.el-collapse,.el-collapse 的折叠头部高度
+--el-collapse-header-text-color,折叠头部文字颜色,组件,颜色,var(--el-text-color-primary),var(--el-text-color-primary),--el-text-color-primary,CSS 颜色,.el-collapse,.el-collapse 的折叠头部文字颜色
+--el-color-picker-alpha-bg-a,颜色选择器透明背景a,组件,颜色,var(--wh-color-180),var(--wh-color-180),--wh-color-180,CSS 颜色,.el-color-picker-panel,.el-color-picker-panel 的颜色选择器透明背景a
+--el-color-picker-alpha-bg-b,颜色选择器透明背景b,组件,颜色,var(--wh-color-transparent),var(--wh-color-transparent),--wh-color-transparent,CSS 颜色,.el-color-picker-panel,.el-color-picker-panel 的颜色选择器透明背景b
+--el-colorpicker-bg-color,取色器背景颜色,组件,颜色,var(--el-bg-color-overlay),var(--el-bg-color-overlay),--el-bg-color-overlay,CSS 颜色,.el-color-picker-panel,.el-color-picker-panel 的取色器背景颜色
+--el-date-editor-daterange-width,日期编辑器日期范围宽度,组件,长度,var(--wh-length-350px),var(--wh-length-350px),--wh-length-350px,非负长度,.el-date-editor,.el-date-editor 的日期编辑器日期范围宽度
+--el-date-editor-datetimerange-width,日期编辑器日期时间范围宽度,组件,长度,var(--wh-length-400px),var(--wh-length-400px),--wh-length-400px,非负长度,.el-date-editor,.el-date-editor 的日期编辑器日期时间范围宽度
+--el-date-editor-monthrange-width,日期编辑器月份范围宽度,组件,长度,var(--wh-length-300px),var(--wh-length-300px),--wh-length-300px,非负长度,.el-date-editor,.el-date-editor 的日期编辑器月份范围宽度
+--el-date-editor-quarterrange-width,日期编辑器季度范围宽度,组件,长度,var(--wh-length-300px),var(--wh-length-300px),--wh-length-300px,非负长度,.el-date-editor,.el-date-editor 的日期编辑器季度范围宽度
+--el-date-editor-width,日期编辑器宽度,组件,长度,var(--wh-length-220px),var(--wh-length-220px),--wh-length-220px,非负长度,.el-date-editor,.el-date-editor 的日期编辑器宽度
+--el-datepicker-active-color,日期选择按下颜色,组件,颜色,var(--el-color-primary),var(--el-color-primary),--el-color-primary,CSS 颜色,.el-date-picker,.el-date-picker 的日期选择按下颜色
+--el-datepicker-bg-color,日期选择背景颜色,组件,颜色,var(--el-bg-color-overlay),var(--el-bg-color-overlay),--el-bg-color-overlay,CSS 颜色,.el-date-picker,.el-date-picker 的日期选择背景颜色
+--el-datepicker-border-color,日期选择边框颜色,组件,颜色,var(--el-disabled-border-color),var(--el-disabled-border-color),--el-disabled-border-color,CSS 颜色,.el-date-picker,.el-date-picker 的日期选择边框颜色
+--el-datepicker-header-text-color,日期选择头部文字颜色,组件,颜色,var(--el-text-color-regular),var(--el-text-color-regular),--el-text-color-regular,CSS 颜色,.el-date-picker,.el-date-picker 的日期选择头部文字颜色
+--el-datepicker-hover-text-color,日期选择悬停文字颜色,组件,颜色,var(--el-color-primary),var(--el-color-primary),--el-color-primary,CSS 颜色,.el-date-picker,.el-date-picker 的日期选择悬停文字颜色
+--el-datepicker-icon-color,日期选择图标颜色,组件,颜色,var(--el-text-color-primary),var(--el-text-color-primary),--el-text-color-primary,CSS 颜色,.el-date-picker,.el-date-picker 的日期选择图标颜色
+--el-datepicker-inner-border-color,日期选择内部边框颜色,组件,颜色,var(--el-border-color-light),var(--el-border-color-light),--el-border-color-light,CSS 颜色,.el-date-picker,.el-date-picker 的日期选择内部边框颜色
+--el-datepicker-inrange-bg-color,日期选择范围内背景颜色,组件,颜色,var(--el-border-color-extra-light),var(--el-border-color-extra-light),--el-border-color-extra-light,CSS 颜色,.el-date-picker,.el-date-picker 的日期选择范围内背景颜色
+--el-datepicker-inrange-hover-bg-color,日期选择范围内悬停背景颜色,组件,颜色,var(--el-border-color-extra-light),var(--el-border-color-extra-light),--el-border-color-extra-light,CSS 颜色,.el-date-picker,.el-date-picker 的日期选择范围内悬停背景颜色
+--el-datepicker-off-text-color,日期选择关闭文字颜色,组件,颜色,var(--el-text-color-placeholder),var(--el-text-color-placeholder),--el-text-color-placeholder,CSS 颜色,.el-date-picker,.el-date-picker 的日期选择关闭文字颜色
+--el-datepicker-text-color,日期选择文字颜色,组件,颜色,var(--el-text-color-regular),var(--el-text-color-regular),--el-text-color-regular,CSS 颜色,.el-date-picker,.el-date-picker 的日期选择文字颜色
+--el-descriptions-item-bordered-label-background,描述列表项带边框标签背景,组件,颜色,var(--el-fill-color-light),var(--el-fill-color-light),--el-fill-color-light,CSS 颜色,.el-descriptions,.el-descriptions 的描述列表项带边框标签背景
+--el-descriptions-table-border,描述列表表格边框,组件,描边,var(--app-line-thin) var(--el-border-color-lighter),var(--app-line-thin) var(--el-border-color-lighter),--app-line-thin --el-border-color-lighter,CSS 边框,.el-descriptions,.el-descriptions 的描述列表表格边框
+--el-dialog-bg-color,对话框背景颜色,组件,颜色,var(--el-bg-color),var(--el-bg-color),--el-bg-color,CSS 颜色,.el-dialog,.el-dialog 的对话框背景颜色
+--el-dialog-border-radius,对话框边框圆角,组件,长度,var(--app-dialog-radius),var(--app-dialog-radius),--app-dialog-radius,非负长度,.el-dialog,.el-dialog 的对话框边框圆角
+--el-dialog-box-shadow,对话框盒阴影,组件,阴影,var(--el-box-shadow),var(--el-box-shadow),--el-box-shadow,CSS 阴影或 none,.el-dialog,.el-dialog 的对话框盒阴影
+--el-dialog-content-font-size,对话框内容字号,组件,长度,var(--wh-length-14px),var(--wh-length-14px),--wh-length-14px,非负长度,.el-dialog,.el-dialog 的对话框内容字号
+--el-dialog-font-line-height,对话框字体行高度,组件,长度,var(--el-font-line-height-primary),var(--el-font-line-height-primary),--el-font-line-height-primary,非负长度,.el-dialog,.el-dialog 的对话框字体行高度
+--el-dialog-margin-top,对话框外边距顶部,组件,长度,var(--wh-length-15vh),var(--wh-length-15vh),--wh-length-15vh,非负长度,.el-dialog,.el-dialog 的对话框外边距顶部
+--el-dialog-padding-primary,对话框内边距主要,组件,长度,var(--wh-length-16px),var(--wh-length-16px),--wh-length-16px,非负长度,.el-dialog,.el-dialog 的对话框内边距主要
+--el-dialog-title-font-size,对话框标题字号,组件,长度,var(--el-font-size-large),var(--el-font-size-large),--el-font-size-large,非负长度,.el-dialog,.el-dialog 的对话框标题字号
+--el-dialog-width,对话框宽度,组件,长度,var(--wh-length-50pct),var(--wh-length-50pct),--wh-length-50pct,非负长度,.el-dialog,.el-dialog 的对话框宽度
+--el-drawer-bg-color,抽屉背景颜色,组件,颜色,"var(--el-dialog-bg-color,var(--el-bg-color))","var(--el-dialog-bg-color,var(--el-bg-color))",--el-dialog-bg-color --el-bg-color,CSS 颜色,.el-drawer,.el-drawer 的抽屉背景颜色
+--el-drawer-dragger-size,抽屉拖拽尺寸,组件,长度,var(--wh-length-8px),var(--wh-length-8px),--wh-length-8px,非负长度,.el-drawer,.el-drawer 的抽屉拖拽尺寸
+--el-drawer-padding-primary,抽屉内边距主要,组件,长度,"var(--el-dialog-padding-primary,var(--wh-length-20px))","var(--el-dialog-padding-primary,var(--wh-length-20px))",--el-dialog-padding-primary --wh-length-20px,非负长度,.el-drawer,.el-drawer 的抽屉内边距主要
+--el-dropdown-menu-box-shadow,下拉菜单盒阴影,组件,阴影,var(--el-box-shadow-light),var(--el-box-shadow-light),--el-box-shadow-light,CSS 阴影或 none,.el-dropdown,.el-dropdown 的下拉菜单盒阴影
+--el-dropdown-menu-index,下拉菜单层级,组件,数值,var(--wh-number-10),var(--wh-number-10),--wh-number-10,非负数,.el-dropdown,.el-dropdown 的下拉菜单层级
+--el-dropdown-menuItem-hover-color,下拉菜单项悬停颜色,组件,颜色,var(--el-color-primary),var(--el-color-primary),--el-color-primary,CSS 颜色,.el-dropdown,.el-dropdown 的下拉菜单项悬停颜色
+--el-dropdown-menuItem-hover-fill,下拉菜单项悬停填充,组件,颜色,var(--el-color-primary-light-9),var(--el-color-primary-light-9),--el-color-primary-light-9,CSS 颜色,.el-dropdown,.el-dropdown 的下拉菜单项悬停填充
+--el-empty-bottom-margin-top,空状态底部外边距顶部,组件,长度,var(--wh-length-20px),var(--wh-length-20px),--wh-length-20px,非负长度,.el-empty,.el-empty 的空状态底部外边距顶部
+--el-empty-description-margin-top,空状态描述外边距顶部,组件,长度,var(--wh-length-20px),var(--wh-length-20px),--wh-length-20px,非负长度,.el-empty,.el-empty 的空状态描述外边距顶部
+--el-empty-fill-color-0,空状态填充色0,组件,颜色,var(--el-color-white),var(--el-color-white),--el-color-white,CSS 颜色,.el-empty,.el-empty 的空状态填充色0
+--el-empty-fill-color-1,空状态填充色1,组件,颜色,var(--wh-color-190),var(--wh-color-190),--wh-color-190,CSS 颜色,.el-empty,.el-empty 的空状态填充色1
+--el-empty-fill-color-2,空状态填充色2,组件,颜色,var(--wh-color-191),var(--wh-color-191),--wh-color-191,CSS 颜色,.el-empty,.el-empty 的空状态填充色2
+--el-empty-fill-color-3,空状态填充色3,组件,颜色,var(--wh-color-192),var(--wh-color-192),--wh-color-192,CSS 颜色,.el-empty,.el-empty 的空状态填充色3
+--el-empty-fill-color-4,空状态填充色4,组件,颜色,var(--wh-color-193),var(--wh-color-193),--wh-color-193,CSS 颜色,.el-empty,.el-empty 的空状态填充色4
+--el-empty-fill-color-5,空状态填充色5,组件,颜色,var(--wh-color-194),var(--wh-color-194),--wh-color-194,CSS 颜色,.el-empty,.el-empty 的空状态填充色5
+--el-empty-fill-color-6,空状态填充色6,组件,颜色,var(--wh-color-195),var(--wh-color-195),--wh-color-195,CSS 颜色,.el-empty,.el-empty 的空状态填充色6
+--el-empty-fill-color-7,空状态填充色7,组件,颜色,var(--wh-color-196),var(--wh-color-196),--wh-color-196,CSS 颜色,.el-empty,.el-empty 的空状态填充色7
+--el-empty-fill-color-8,空状态填充色8,组件,颜色,var(--wh-color-197),var(--wh-color-197),--wh-color-197,CSS 颜色,.el-empty,.el-empty 的空状态填充色8
+--el-empty-fill-color-9,空状态填充色9,组件,颜色,var(--wh-color-198),var(--wh-color-198),--wh-color-198,CSS 颜色,.el-empty,.el-empty 的空状态填充色9
+--el-empty-image-width,空状态图片宽度,组件,长度,var(--wh-length-160px),var(--wh-length-160px),--wh-length-160px,非负长度,.el-empty,.el-empty 的空状态图片宽度
+--el-empty-padding,空状态内边距,组件,长度组,var(--wh-inset-188),var(--wh-inset-188),--wh-inset-188,1–4 个长度,.el-empty,.el-empty 的空状态内边距
+--el-footer-height,页脚高度,组件,长度,var(--wh-length-60px),var(--wh-length-60px),--wh-length-60px,非负长度,.el-footer,.el-footer 的页脚高度
+--el-footer-padding,页脚内边距,组件,长度组,var(--wh-inset-199),var(--wh-inset-199),--wh-inset-199,1–4 个长度,.el-footer,.el-footer 的页脚内边距
+--el-form-inline-content-width,表单行内内容宽度,组件,长度,var(--wh-length-220px),var(--wh-length-220px),--wh-length-220px,非负长度,.el-form,.el-form 的表单行内内容宽度
+--el-form-item-margin-bottom,表单项外边距底部,组件,长度,var(--wh-length-18px),var(--wh-length-18px),--wh-length-18px,非负长度,.el-form-item,.el-form-item 的表单项外边距底部
+--el-form-label-font-size,表单标签字号,组件,长度,var(--el-font-size-base),var(--el-font-size-base),--el-font-size-base,非负长度,.el-form,.el-form 的表单标签字号
+--el-header-height,头部高度,组件,长度,var(--wh-length-60px),var(--wh-length-60px),--wh-length-60px,非负长度,.el-header,.el-header 的头部高度
+--el-header-padding,头部内边距,组件,长度组,var(--wh-inset-199),var(--wh-inset-199),--wh-inset-199,1–4 个长度,.el-header,.el-header 的头部内边距
+--el-icon-size,图标尺寸,组件,长度,var(--wh-length-14px),var(--wh-length-14px),--wh-length-14px,非负长度,.el-tag,.el-tag 的图标尺寸
+--el-input-bg-color,输入框背景颜色,组件,颜色,var(--el-fill-color-blank),var(--el-fill-color-blank),--el-fill-color-blank,CSS 颜色,.el-input,.el-input 的输入框背景颜色
+--el-input-border,输入框边框,组件,描边,var(--el-border),var(--el-border),--el-border,CSS 边框,.el-input,.el-input 的输入框边框
+--el-input-border-color,输入框边框颜色,组件,颜色,var(--el-border-color),var(--el-border-color),--el-border-color,CSS 颜色,.el-input,.el-input 的输入框边框颜色
+--el-input-border-radius,输入框边框圆角,组件,长度,var(--el-border-radius-base),var(--el-border-radius-base),--el-border-radius-base,非负长度,.el-input,.el-input 的输入框边框圆角
+--el-input-clear-hover-color,输入框清除悬停颜色,组件,颜色,var(--el-text-color-secondary),var(--el-text-color-secondary),--el-text-color-secondary,CSS 颜色,.el-input,.el-input 的输入框清除悬停颜色
+--el-input-focus-border,输入框聚焦边框,组件,颜色,var(--el-color-primary),var(--el-color-primary),--el-color-primary,CSS 颜色,.el-input,.el-input 的输入框聚焦边框
+--el-input-focus-border-color,输入框聚焦边框颜色,组件,颜色,var(--el-color-primary),var(--el-color-primary),--el-color-primary,CSS 颜色,.el-input,.el-input 的输入框聚焦边框颜色
+--el-input-height,输入框高度,组件,长度,var(--el-component-size),var(--el-component-size),--el-component-size,非负长度,.el-input,.el-input 的输入框高度
+--el-input-hover-border,输入框悬停边框,组件,颜色,var(--el-border-color-hover),var(--el-border-color-hover),--el-border-color-hover,CSS 颜色,.el-input,.el-input 的输入框悬停边框
+--el-input-hover-border-color,输入框悬停边框颜色,组件,颜色,var(--el-border-color-hover),var(--el-border-color-hover),--el-border-color-hover,CSS 颜色,.el-input,.el-input 的输入框悬停边框颜色
+--el-input-icon-color,输入框图标颜色,组件,颜色,var(--el-text-color-placeholder),var(--el-text-color-placeholder),--el-text-color-placeholder,CSS 颜色,.el-input,.el-input 的输入框图标颜色
+--el-input-inner-height,输入框内部高度,组件,长度,calc(var(--el-input-height) - var(--app-space-tiny)),calc(var(--el-input-height) - var(--app-space-tiny)),--el-input-height --app-space-tiny,非负长度,.el-input,.el-input 的输入框内部高度
+--el-input-number-controls-height,输入框数字控件高度,组件,长度,var(--wh-length-15px),var(--wh-length-15px),--wh-length-15px,非负长度,".el-input-number.is-controls-right .el-input-number__increase,.el-input-number.is-controls-right .el-input-number__decrease",.el-input-number.is-controls-right .el-input-number__increase 的输入框数字控件高度
+--el-input-otp-field-width,输入框验证码字段宽度,组件,长度,calc(var(--el-input-otp-size) - var(--app-space-1)),calc(var(--el-input-otp-size) - var(--app-space-1)),--el-input-otp-size --app-space-1,非负长度,.el-input-otp,.el-input-otp 的输入框验证码字段宽度
+--el-input-otp-font-size,输入框验证码字号,组件,长度,var(--wh-length-14px),var(--wh-length-14px),--wh-length-14px,非负长度,.el-input-otp,.el-input-otp 的输入框验证码字号
+--el-input-otp-gap,输入框验证码间距,组件,长度,var(--wh-length-8px),var(--wh-length-8px),--wh-length-8px,非负长度,.el-input-otp,.el-input-otp 的输入框验证码间距
+--el-input-otp-size,输入框验证码尺寸,组件,长度,var(--wh-length-32px),var(--wh-length-32px),--wh-length-32px,非负长度,.el-input-otp,.el-input-otp 的输入框验证码尺寸
+--el-input-otp-text-color,输入框验证码文字颜色,组件,颜色,var(--el-text-color-regular),var(--el-text-color-regular),--el-text-color-regular,CSS 颜色,.el-input-otp,.el-input-otp 的输入框验证码文字颜色
+--el-input-placeholder-color,输入框占位颜色,组件,颜色,var(--el-text-color-placeholder),var(--el-text-color-placeholder),--el-text-color-placeholder,CSS 颜色,.el-input,.el-input 的输入框占位颜色
+--el-input-tag-border-color-hover,输入框标记边框颜色悬停,组件,颜色,var(--el-border-color-hover),var(--el-border-color-hover),--el-border-color-hover,CSS 颜色,.el-input-tag,.el-input-tag 的输入框标记边框颜色悬停
+--el-input-tag-close-hover-color,输入框标记关闭悬停颜色,组件,颜色,var(--el-text-color-secondary),var(--el-text-color-secondary),--el-text-color-secondary,CSS 颜色,.el-input-tag,.el-input-tag 的输入框标记关闭悬停颜色
+--el-input-tag-disabled-border,输入框标记禁用边框,组件,颜色,var(--el-disabled-border-color),var(--el-disabled-border-color),--el-disabled-border-color,CSS 颜色,.el-input-tag,.el-input-tag 的输入框标记禁用边框
+--el-input-tag-disabled-color,输入框标记禁用颜色,组件,颜色,var(--el-disabled-text-color),var(--el-disabled-text-color),--el-disabled-text-color,CSS 颜色,.el-input-tag,.el-input-tag 的输入框标记禁用颜色
+--el-input-tag-font-size,输入框标记字号,组件,长度,var(--el-font-size-base),var(--el-font-size-base),--el-font-size-base,非负长度,.el-input-tag,.el-input-tag 的输入框标记字号
+--el-input-tag-gap,输入框标记间距,组件,长度,var(--wh-length-6px),var(--wh-length-6px),--wh-length-6px,非负长度,.el-input-tag,.el-input-tag 的输入框标记间距
+--el-input-tag-inner-padding,输入框标记内部内边距,组件,长度,var(--wh-length-8px),var(--wh-length-8px),--wh-length-8px,非负长度,.el-input-tag,.el-input-tag 的输入框标记内部内边距
+--el-input-tag-input-focus-border-color,输入框标记输入框聚焦边框颜色,组件,颜色,var(--el-color-primary),var(--el-color-primary),--el-color-primary,CSS 颜色,.el-input-tag,.el-input-tag 的输入框标记输入框聚焦边框颜色
+--el-input-tag-line-height,输入框标记行高度,组件,长度,var(--wh-length-24px),var(--wh-length-24px),--wh-length-24px,非负长度,.el-input-tag,.el-input-tag 的输入框标记行高度
+--el-input-tag-mini-height,输入框标记迷你高度,组件,长度,var(--el-component-size),var(--el-component-size),--el-component-size,非负长度,.el-input-tag,.el-input-tag 的输入框标记迷你高度
+--el-input-tag-padding,输入框标记内边距,组件,长度,var(--wh-length-4px),var(--wh-length-4px),--wh-length-4px,非负长度,.el-input-tag,.el-input-tag 的输入框标记内边距
+--el-input-tag-padding-left,输入框标记内边距左侧,组件,长度,var(--wh-length-8px),var(--wh-length-8px),--wh-length-8px,非负长度,.el-input-tag--large,.el-input-tag--large 的输入框标记内边距左侧
+--el-input-tag-placeholder-color,输入框标记占位颜色,组件,颜色,var(--el-text-color-placeholder),var(--el-text-color-placeholder),--el-text-color-placeholder,CSS 颜色,.el-input-tag,.el-input-tag 的输入框标记占位颜色
+--el-input-tag-text-color,输入框标记文字颜色,组件,颜色,var(--el-text-color-regular),var(--el-text-color-regular),--el-text-color-regular,CSS 颜色,.el-input-tag,.el-input-tag 的输入框标记文字颜色
+--el-input-tag-width,输入框标记宽度,组件,长度,var(--wh-length-100pct),var(--wh-length-100pct),--wh-length-100pct,非负长度,.el-input-tag,.el-input-tag 的输入框标记宽度
+--el-input-text-color,输入框文字颜色,组件,颜色,var(--el-text-color-regular),var(--el-text-color-regular),--el-text-color-regular,CSS 颜色,.el-input,.el-input 的输入框文字颜色
+--el-input-transparent-border,输入框透明边框,组件,阴影,var(--wh-shadow-168),var(--wh-shadow-168),--wh-shadow-168,CSS 阴影或 none,.el-input,.el-input 的输入框透明边框
+--el-input-width,输入框宽度,组件,长度,var(--wh-length-100pct),var(--wh-length-100pct),--wh-length-100pct,非负长度,.el-input,.el-input 的输入框宽度
+--el-link-disabled-text-color,链接禁用文字颜色,组件,颜色,var(--app-link-disabled),var(--app-link-disabled),--app-link-disabled,CSS 颜色,.el-link,.el-link 的链接禁用文字颜色
+--el-link-font-size,链接字号,组件,长度,var(--el-font-size-base),var(--el-font-size-base),--el-font-size-base,非负长度,.el-link,.el-link 的链接字号
+--el-link-font-weight,链接字重,组件,字重,var(--el-font-weight-primary),var(--el-font-weight-primary),--el-font-weight-primary,1–1000,.el-link,.el-link 的链接字重
+--el-link-hover-text-color,链接悬停文字颜色,组件,颜色,var(--app-link-hover),var(--app-link-hover),--app-link-hover,CSS 颜色,.el-link,.el-link 的链接悬停文字颜色
+--el-link-text-color,链接文字颜色,组件,颜色,var(--app-link-base),var(--app-link-base),--app-link-base,CSS 颜色,.el-link,.el-link 的链接文字颜色
+--el-main-padding,主体内边距,组件,长度,var(--wh-length-20px),var(--wh-length-20px),--wh-length-20px,非负长度,.el-main,.el-main 的主体内边距
+--el-mention-bg-color,提及背景颜色,组件,颜色,var(--el-bg-color-overlay),var(--el-bg-color-overlay),--el-bg-color-overlay,CSS 颜色,.el-mention-dropdown,.el-mention-dropdown 的提及背景颜色
+--el-mention-border,提及边框,组件,描边,var(--app-line-thin) var(--el-border-color-light),var(--app-line-thin) var(--el-border-color-light),--app-line-thin --el-border-color-light,CSS 边框,.el-mention-dropdown,.el-mention-dropdown 的提及边框
+--el-mention-font-size,提及字号,组件,长度,var(--el-font-size-base),var(--el-font-size-base),--el-font-size-base,非负长度,.el-mention-dropdown,.el-mention-dropdown 的提及字号
+--el-mention-footer-padding,提及页脚内边距,组件,长度,var(--wh-length-10px),var(--wh-length-10px),--wh-length-10px,非负长度,.el-mention-dropdown,.el-mention-dropdown 的提及页脚内边距
+--el-mention-header-padding,提及头部内边距,组件,长度,var(--wh-length-10px),var(--wh-length-10px),--wh-length-10px,非负长度,.el-mention-dropdown,.el-mention-dropdown 的提及头部内边距
+--el-mention-max-height,提及最大高度,组件,长度,var(--wh-length-174px),var(--wh-length-174px),--wh-length-174px,非负长度,.el-mention-dropdown,.el-mention-dropdown 的提及最大高度
+--el-mention-option-color,提及选项颜色,组件,颜色,var(--el-text-color-regular),var(--el-text-color-regular),--el-text-color-regular,CSS 颜色,.el-mention-dropdown,.el-mention-dropdown 的提及选项颜色
+--el-mention-option-disabled-color,提及选项禁用颜色,组件,颜色,var(--el-text-color-placeholder),var(--el-text-color-placeholder),--el-text-color-placeholder,CSS 颜色,.el-mention-dropdown,.el-mention-dropdown 的提及选项禁用颜色
+--el-mention-option-height,提及选项高度,组件,长度,var(--wh-length-34px),var(--wh-length-34px),--wh-length-34px,非负长度,.el-mention-dropdown,.el-mention-dropdown 的提及选项高度
+--el-mention-option-hover-background,提及选项悬停背景,组件,颜色,var(--el-fill-color-light),var(--el-fill-color-light),--el-fill-color-light,CSS 颜色,.el-mention-dropdown,.el-mention-dropdown 的提及选项悬停背景
+--el-mention-option-loading-color,提及选项加载颜色,组件,颜色,var(--el-text-color-secondary),var(--el-text-color-secondary),--el-text-color-secondary,CSS 颜色,.el-mention-dropdown,.el-mention-dropdown 的提及选项加载颜色
+--el-mention-option-loading-padding,提及选项加载内边距,组件,长度组,var(--wh-inset-223),var(--wh-inset-223),--wh-inset-223,1–4 个长度,.el-mention-dropdown,.el-mention-dropdown 的提及选项加载内边距
+--el-mention-option-min-width,提及选项最小宽度,组件,长度,var(--wh-length-100px),var(--wh-length-100px),--wh-length-100px,非负长度,.el-mention-dropdown,.el-mention-dropdown 的提及选项最小宽度
+--el-mention-option-selected-color,提及选项选中颜色,组件,颜色,var(--el-color-primary),var(--el-color-primary),--el-color-primary,CSS 颜色,.el-mention-dropdown,.el-mention-dropdown 的提及选项选中颜色
+--el-mention-padding,提及内边距,组件,长度组,var(--wh-inset-225),var(--wh-inset-225),--wh-inset-225,1–4 个长度,.el-mention-dropdown,.el-mention-dropdown 的提及内边距
+--el-mention-shadow,提及阴影,组件,阴影,var(--el-box-shadow-light),var(--el-box-shadow-light),--el-box-shadow-light,CSS 阴影或 none,.el-mention-dropdown,.el-mention-dropdown 的提及阴影
+--el-message-bg-color,消息背景颜色,组件,颜色,var(--el-color-info-light-9),var(--el-color-info-light-9),--el-color-info-light-9,CSS 颜色,.el-message,.el-message 的消息背景颜色
+--el-message-border-color,消息边框颜色,组件,颜色,var(--el-border-color-lighter),var(--el-border-color-lighter),--el-border-color-lighter,CSS 颜色,.el-message,.el-message 的消息边框颜色
+--el-message-close-hover-color,消息关闭悬停颜色,组件,颜色,var(--el-text-color-secondary),var(--el-text-color-secondary),--el-text-color-secondary,CSS 颜色,.el-message,.el-message 的消息关闭悬停颜色
+--el-message-close-icon-color,消息关闭图标颜色,组件,颜色,var(--el-text-color-placeholder),var(--el-text-color-placeholder),--el-text-color-placeholder,CSS 颜色,.el-message,.el-message 的消息关闭图标颜色
+--el-message-close-size,消息关闭尺寸,组件,长度,var(--wh-length-16px),var(--wh-length-16px),--wh-length-16px,非负长度,.el-message,.el-message 的消息关闭尺寸
+--el-message-padding,消息内边距,组件,长度组,var(--wh-inset-203),var(--wh-inset-203),--wh-inset-203,1–4 个长度,.el-message,.el-message 的消息内边距
+--el-message-text-color,消息文字颜色,组件,颜色,var(--el-color-info),var(--el-color-info),--el-color-info,CSS 颜色,.el-message--info,.el-message--info 的消息文字颜色
+--el-messagebox-border-radius,消息框边框圆角,组件,长度,var(--wh-length-4px),var(--wh-length-4px),--wh-length-4px,非负长度,.el-message-box,.el-message-box 的消息框边框圆角
+--el-messagebox-box-shadow,消息框盒阴影,组件,阴影,var(--el-box-shadow),var(--el-box-shadow),--el-box-shadow,CSS 阴影或 none,.el-message-box,.el-message-box 的消息框盒阴影
+--el-messagebox-color,消息框颜色,组件,颜色,var(--el-color-info),var(--el-color-info),--el-color-info,CSS 颜色,.el-message-box__status.el-message-box-icon--info,.el-message-box__status.el-message-box-icon--info 的消息框颜色
+--el-messagebox-content-color,消息框内容颜色,组件,颜色,var(--el-text-color-regular),var(--el-text-color-regular),--el-text-color-regular,CSS 颜色,.el-message-box,.el-message-box 的消息框内容颜色
+--el-messagebox-content-font-size,消息框内容字号,组件,长度,var(--el-font-size-base),var(--el-font-size-base),--el-font-size-base,非负长度,.el-message-box,.el-message-box 的消息框内容字号
+--el-messagebox-error-font-size,消息框错误字号,组件,长度,var(--wh-length-12px),var(--wh-length-12px),--wh-length-12px,非负长度,.el-message-box,.el-message-box 的消息框错误字号
+--el-messagebox-font-line-height,消息框字体行高度,组件,长度,var(--el-font-line-height-primary),var(--el-font-line-height-primary),--el-font-line-height-primary,非负长度,.el-message-box,.el-message-box 的消息框字体行高度
+--el-messagebox-font-size,消息框字号,组件,长度,var(--el-font-size-large),var(--el-font-size-large),--el-font-size-large,非负长度,.el-message-box,.el-message-box 的消息框字号
+--el-messagebox-padding-primary,消息框内边距主要,组件,长度,var(--wh-length-12px),var(--wh-length-12px),--wh-length-12px,非负长度,.el-message-box,.el-message-box 的消息框内边距主要
+--el-messagebox-title-color,消息框标题颜色,组件,颜色,var(--el-text-color-primary),var(--el-text-color-primary),--el-text-color-primary,CSS 颜色,.el-message-box,.el-message-box 的消息框标题颜色
+--el-messagebox-width,消息框宽度,组件,长度,var(--wh-length-420px),var(--wh-length-420px),--wh-length-420px,非负长度,.el-message-box,.el-message-box 的消息框宽度
+--el-notification-border-color,通知边框颜色,组件,颜色,var(--el-border-color-lighter),var(--el-border-color-lighter),--el-border-color-lighter,CSS 颜色,.el-notification,.el-notification 的通知边框颜色
+--el-notification-close-color,通知关闭颜色,组件,颜色,var(--el-text-color-secondary),var(--el-text-color-secondary),--el-text-color-secondary,CSS 颜色,.el-notification,.el-notification 的通知关闭颜色
+--el-notification-close-font-size,通知关闭字号,组件,长度,"var(--el-message-close-size,var(--wh-length-16px))","var(--el-message-close-size,var(--wh-length-16px))",--el-message-close-size --wh-length-16px,非负长度,.el-notification,.el-notification 的通知关闭字号
+--el-notification-close-hover-color,通知关闭悬停颜色,组件,颜色,var(--el-text-color-regular),var(--el-text-color-regular),--el-text-color-regular,CSS 颜色,.el-notification,.el-notification 的通知关闭悬停颜色
+--el-notification-content-color,通知内容颜色,组件,颜色,var(--el-text-color-regular),var(--el-text-color-regular),--el-text-color-regular,CSS 颜色,.el-notification,.el-notification 的通知内容颜色
+--el-notification-content-font-size,通知内容字号,组件,长度,var(--el-font-size-base),var(--el-font-size-base),--el-font-size-base,非负长度,.el-notification,.el-notification 的通知内容字号
+--el-notification-group-margin-left,通知分组外边距左侧,组件,长度,var(--wh-length-13px),var(--wh-length-13px),--wh-length-13px,非负长度,.el-notification,.el-notification 的通知分组外边距左侧
+--el-notification-group-margin-right,通知分组外边距右侧,组件,长度,var(--wh-length-8px),var(--wh-length-8px),--wh-length-8px,非负长度,.el-notification,.el-notification 的通知分组外边距右侧
+--el-notification-icon-color,通知图标颜色,组件,颜色,var(--el-color-info),var(--el-color-info),--el-color-info,CSS 颜色,.el-notification .el-notification--info,.el-notification .el-notification--info 的通知图标颜色
+--el-notification-icon-size,通知图标尺寸,组件,长度,var(--wh-length-24px),var(--wh-length-24px),--wh-length-24px,非负长度,.el-notification,.el-notification 的通知图标尺寸
+--el-notification-padding,通知内边距,组件,长度组,var(--wh-inset-205),var(--wh-inset-205),--wh-inset-205,1–4 个长度,.el-notification,.el-notification 的通知内边距
+--el-notification-radius,通知圆角,组件,长度,var(--wh-length-8px),var(--wh-length-8px),--wh-length-8px,非负长度,.el-notification,.el-notification 的通知圆角
+--el-notification-shadow,通知阴影,组件,阴影,var(--el-box-shadow-light),var(--el-box-shadow-light),--el-box-shadow-light,CSS 阴影或 none,.el-notification,.el-notification 的通知阴影
+--el-notification-title-color,通知标题颜色,组件,颜色,var(--el-text-color-primary),var(--el-text-color-primary),--el-text-color-primary,CSS 颜色,.el-notification,.el-notification 的通知标题颜色
+--el-notification-title-font-size,通知标题字号,组件,长度,var(--wh-length-16px),var(--wh-length-16px),--wh-length-16px,非负长度,.el-notification,.el-notification 的通知标题字号
+--el-notification-width,通知宽度,组件,长度,var(--wh-length-330px),var(--wh-length-330px),--wh-length-330px,非负长度,.el-notification,.el-notification 的通知宽度
+--el-pagination-bg-color,分页背景颜色,组件,颜色,var(--el-fill-color-blank),var(--el-fill-color-blank),--el-fill-color-blank,CSS 颜色,.el-pagination,.el-pagination 的分页背景颜色
+--el-pagination-border-radius,分页边框圆角,组件,长度,var(--wh-length-2px),var(--wh-length-2px),--wh-length-2px,非负长度,.el-pagination,.el-pagination 的分页边框圆角
+--el-pagination-button-bg-color,分页按钮背景颜色,组件,颜色,var(--el-fill-color),var(--el-fill-color),--el-fill-color,CSS 颜色,.el-pagination,.el-pagination 的分页按钮背景颜色
+--el-pagination-button-color,分页按钮颜色,组件,颜色,var(--el-text-color-primary),var(--el-text-color-primary),--el-text-color-primary,CSS 颜色,.el-pagination,.el-pagination 的分页按钮颜色
+--el-pagination-button-disabled-bg-color,分页按钮禁用背景颜色,组件,颜色,var(--el-fill-color-blank),var(--el-fill-color-blank),--el-fill-color-blank,CSS 颜色,.el-pagination,.el-pagination 的分页按钮禁用背景颜色
+--el-pagination-button-disabled-color,分页按钮禁用颜色,组件,颜色,var(--el-text-color-placeholder),var(--el-text-color-placeholder),--el-text-color-placeholder,CSS 颜色,.el-pagination,.el-pagination 的分页按钮禁用颜色
+--el-pagination-button-height,分页按钮高度,组件,长度,var(--wh-length-32px),var(--wh-length-32px),--wh-length-32px,非负长度,.el-pagination,.el-pagination 的分页按钮高度
+--el-pagination-button-height-large,分页按钮高度大,组件,长度,var(--wh-length-40px),var(--wh-length-40px),--wh-length-40px,非负长度,.el-pagination,.el-pagination 的分页按钮高度大
+--el-pagination-button-height-small,分页按钮高度小,组件,长度,var(--wh-length-24px),var(--wh-length-24px),--wh-length-24px,非负长度,.el-pagination,.el-pagination 的分页按钮高度小
+--el-pagination-button-width,分页按钮宽度,组件,长度,var(--wh-length-32px),var(--wh-length-32px),--wh-length-32px,非负长度,.el-pagination,.el-pagination 的分页按钮宽度
+--el-pagination-button-width-large,分页按钮宽度大,组件,长度,var(--wh-length-40px),var(--wh-length-40px),--wh-length-40px,非负长度,.el-pagination,.el-pagination 的分页按钮宽度大
+--el-pagination-button-width-small,分页按钮宽度小,组件,长度,var(--wh-length-24px),var(--wh-length-24px),--wh-length-24px,非负长度,.el-pagination,.el-pagination 的分页按钮宽度小
+--el-pagination-font-size,分页字号,组件,长度,var(--wh-length-14px),var(--wh-length-14px),--wh-length-14px,非负长度,.el-pagination,.el-pagination 的分页字号
+--el-pagination-font-size-small,分页字号小,组件,长度,var(--wh-length-12px),var(--wh-length-12px),--wh-length-12px,非负长度,.el-pagination,.el-pagination 的分页字号小
+--el-pagination-hover-color,分页悬停颜色,组件,颜色,var(--el-color-primary),var(--el-color-primary),--el-color-primary,CSS 颜色,.el-pagination,.el-pagination 的分页悬停颜色
+--el-pagination-item-gap,分页项间距,组件,长度,var(--wh-length-16px),var(--wh-length-16px),--wh-length-16px,非负长度,.el-pagination,.el-pagination 的分页项间距
+--el-pagination-text-color,分页文字颜色,组件,颜色,var(--el-text-color-primary),var(--el-text-color-primary),--el-text-color-primary,CSS 颜色,.el-pagination,.el-pagination 的分页文字颜色
+--el-popover-bg-color,弹出框背景颜色,组件,颜色,var(--el-bg-color-overlay),var(--el-bg-color-overlay),--el-bg-color-overlay,CSS 颜色,.el-popover,.el-popover 的弹出框背景颜色
+--el-popover-border-color,弹出框边框颜色,组件,颜色,var(--el-border-color-lighter),var(--el-border-color-lighter),--el-border-color-lighter,CSS 颜色,.el-popover,.el-popover 的弹出框边框颜色
+--el-popover-border-radius,弹出框边框圆角,组件,长度,var(--wh-length-4px),var(--wh-length-4px),--wh-length-4px,非负长度,.el-popover,.el-popover 的弹出框边框圆角
+--el-popover-font-size,弹出框字号,组件,长度,var(--el-font-size-base),var(--el-font-size-base),--el-font-size-base,非负长度,.el-popover,.el-popover 的弹出框字号
+--el-popover-padding,弹出框内边距,组件,长度,var(--wh-length-12px),var(--wh-length-12px),--wh-length-12px,非负长度,.el-popover,.el-popover 的弹出框内边距
+--el-popover-padding-large,弹出框内边距大,组件,长度组,var(--wh-inset-206),var(--wh-inset-206),--wh-inset-206,1–4 个长度,.el-popover,.el-popover 的弹出框内边距大
+--el-popover-title-font-size,弹出框标题字号,组件,长度,var(--wh-length-16px),var(--wh-length-16px),--wh-length-16px,非负长度,.el-popover,.el-popover 的弹出框标题字号
+--el-popover-title-text-color,弹出框标题文字颜色,组件,颜色,var(--el-text-color-primary),var(--el-text-color-primary),--el-text-color-primary,CSS 颜色,.el-popover,.el-popover 的弹出框标题文字颜色
+--el-popper-bg-color-dark,浮层背景颜色深,组件,颜色,var(--el-text-color-primary),var(--el-text-color-primary),--el-text-color-primary,CSS 颜色,.el-popper,.el-popper 的浮层背景颜色深
+--el-popper-bg-color-light,浮层背景颜色浅,组件,颜色,var(--el-bg-color-overlay),var(--el-bg-color-overlay),--el-bg-color-overlay,CSS 颜色,.el-popper,.el-popper 的浮层背景颜色浅
+--el-popper-border-radius,浮层边框圆角,组件,长度,"var(--el-popover-border-radius,var(--wh-length-4px))","var(--el-popover-border-radius,var(--wh-length-4px))",--el-popover-border-radius --wh-length-4px,非负长度,.el-popper,.el-popper 的浮层边框圆角
+--el-radio-button-checked-bg-color,单选按钮勾选背景颜色,组件,颜色,var(--el-color-primary),var(--el-color-primary),--el-color-primary,CSS 颜色,.el-radio-button,.el-radio-button 的单选按钮勾选背景颜色
+--el-radio-button-checked-border-color,单选按钮勾选边框颜色,组件,颜色,var(--el-color-primary),var(--el-color-primary),--el-color-primary,CSS 颜色,.el-radio-button,.el-radio-button 的单选按钮勾选边框颜色
+--el-radio-button-checked-text-color,单选按钮勾选文字颜色,组件,颜色,var(--el-color-white),var(--el-color-white),--el-color-white,CSS 颜色,.el-radio-button,.el-radio-button 的单选按钮勾选文字颜色
+--el-radio-button-disabled-checked-fill,单选按钮禁用勾选填充,组件,颜色,var(--el-border-color-extra-light),var(--el-border-color-extra-light),--el-border-color-extra-light,CSS 颜色,.el-radio-button,.el-radio-button 的单选按钮禁用勾选填充
+--el-radio-font-size,单选字号,组件,长度,var(--el-font-size-base),var(--el-font-size-base),--el-font-size-base,非负长度,.el-radio,.el-radio 的单选字号
+--el-radio-font-weight,单选字重,组件,字重,var(--el-font-weight-primary),var(--el-font-weight-primary),--el-font-weight-primary,1–1000,.el-radio,.el-radio 的单选字重
+--el-radio-input-bg-color,单选输入框背景颜色,组件,颜色,var(--el-fill-color-blank),var(--el-fill-color-blank),--el-fill-color-blank,CSS 颜色,.el-radio,.el-radio 的单选输入框背景颜色
+--el-radio-input-border,单选输入框边框,组件,描边,var(--el-border),var(--el-border),--el-border,CSS 边框,.el-radio,.el-radio 的单选输入框边框
+--el-radio-input-border-color,单选输入框边框颜色,组件,颜色,var(--el-border-color),var(--el-border-color),--el-border-color,CSS 颜色,.el-radio,.el-radio 的单选输入框边框颜色
+--el-radio-input-border-color-hover,单选输入框边框颜色悬停,组件,颜色,var(--el-color-primary),var(--el-color-primary),--el-color-primary,CSS 颜色,.el-radio,.el-radio 的单选输入框边框颜色悬停
+--el-radio-input-border-radius,单选输入框边框圆角,组件,长度,var(--el-border-radius-circle),var(--el-border-radius-circle),--el-border-radius-circle,非负长度,.el-radio,.el-radio 的单选输入框边框圆角
+--el-radio-input-height,单选输入框高度,组件,长度,var(--wh-length-14px),var(--wh-length-14px),--wh-length-14px,非负长度,.el-radio,.el-radio 的单选输入框高度
+--el-radio-input-width,单选输入框宽度,组件,长度,var(--wh-length-14px),var(--wh-length-14px),--wh-length-14px,非负长度,.el-radio,.el-radio 的单选输入框宽度
+--el-radio-text-color,单选文字颜色,组件,颜色,var(--el-text-color-regular),var(--el-text-color-regular),--el-text-color-regular,CSS 颜色,.el-radio,.el-radio 的单选文字颜色
+--el-rate-disabled-void-color,评分禁用空值颜色,组件,颜色,var(--el-fill-color),var(--el-fill-color),--el-fill-color,CSS 颜色,.el-rate,.el-rate 的评分禁用空值颜色
+--el-rate-fill-color,评分填充色,组件,颜色,var(--wh-color-207),var(--wh-color-207),--wh-color-207,CSS 颜色,.el-rate,.el-rate 的评分填充色
+--el-rate-font-size,评分字号,组件,长度,var(--el-font-size-base),var(--el-font-size-base),--el-font-size-base,非负长度,.el-rate,.el-rate 的评分字号
+--el-rate-height,评分高度,组件,长度,var(--wh-length-20px),var(--wh-length-20px),--wh-length-20px,非负长度,.el-rate,.el-rate 的评分高度
+--el-rate-icon-margin,评分图标外边距,组件,长度,var(--wh-length-6px),var(--wh-length-6px),--wh-length-6px,非负长度,.el-rate,.el-rate 的评分图标外边距
+--el-rate-icon-size,评分图标尺寸,组件,长度,var(--wh-length-18px),var(--wh-length-18px),--wh-length-18px,非负长度,.el-rate,.el-rate 的评分图标尺寸
+--el-rate-outline-color,评分轮廓颜色,组件,颜色,var(--el-color-primary-light-5),var(--el-color-primary-light-5),--el-color-primary-light-5,CSS 颜色,.el-rate,.el-rate 的评分轮廓颜色
+--el-rate-text-color,评分文字颜色,组件,颜色,var(--el-text-color-primary),var(--el-text-color-primary),--el-text-color-primary,CSS 颜色,.el-rate,.el-rate 的评分文字颜色
+--el-rate-void-color,评分空值颜色,组件,颜色,var(--el-border-color-darker),var(--el-border-color-darker),--el-border-color-darker,CSS 颜色,.el-rate,.el-rate 的评分空值颜色
+--el-result-color,结果颜色,组件,颜色,var(--el-color-info),var(--el-color-info),--el-color-info,CSS 颜色,.el-result .icon-info,.el-result .icon-info 的结果颜色
+--el-result-extra-margin-top,结果特级外边距顶部,组件,长度,var(--wh-length-30px),var(--wh-length-30px),--wh-length-30px,非负长度,.el-result,.el-result 的结果特级外边距顶部
+--el-result-icon-font-size,结果图标字号,组件,长度,var(--wh-length-64px),var(--wh-length-64px),--wh-length-64px,非负长度,.el-result,.el-result 的结果图标字号
+--el-result-padding,结果内边距,组件,长度组,var(--wh-inset-208),var(--wh-inset-208),--wh-inset-208,1–4 个长度,.el-result,.el-result 的结果内边距
+--el-result-subtitle-margin-top,结果副标题外边距顶部,组件,长度,var(--wh-length-10px),var(--wh-length-10px),--wh-length-10px,非负长度,.el-result,.el-result 的结果副标题外边距顶部
+--el-result-title-font-size,结果标题字号,组件,长度,var(--wh-length-20px),var(--wh-length-20px),--wh-length-20px,非负长度,.el-result,.el-result 的结果标题字号
+--el-result-title-margin-top,结果标题外边距顶部,组件,长度,var(--wh-length-20px),var(--wh-length-20px),--wh-length-20px,非负长度,.el-result,.el-result 的结果标题外边距顶部
+--el-scrollbar-bg-color,滚动条背景颜色,组件,颜色,var(--el-text-color-secondary),var(--el-text-color-secondary),--el-text-color-secondary,CSS 颜色,.el-scrollbar,.el-scrollbar 的滚动条背景颜色
+--el-scrollbar-hover-bg-color,滚动条悬停背景颜色,组件,颜色,var(--el-text-color-secondary),var(--el-text-color-secondary),--el-text-color-secondary,CSS 颜色,.el-scrollbar,.el-scrollbar 的滚动条悬停背景颜色
+--el-scrollbar-hover-opacity,滚动条悬停不透明度,组件,比例,var(--wh-value-d5),var(--wh-value-d5),--wh-value-d5,0–1,.el-scrollbar,.el-scrollbar 的滚动条悬停不透明度
+--el-scrollbar-opacity,滚动条不透明度,组件,比例,var(--wh-value-d3),var(--wh-value-d3),--wh-value-d3,0–1,.el-scrollbar,.el-scrollbar 的滚动条不透明度
+--el-segmented-bg-color,分段背景颜色,组件,颜色,var(--el-fill-color-light),var(--el-fill-color-light),--el-fill-color-light,CSS 颜色,.el-segmented,.el-segmented 的分段背景颜色
+--el-segmented-color,分段颜色,组件,颜色,var(--el-text-color-regular),var(--el-text-color-regular),--el-text-color-regular,CSS 颜色,.el-segmented,.el-segmented 的分段颜色
+--el-segmented-item-active-bg-color,分段项按下背景颜色,组件,颜色,var(--el-fill-color-darker),var(--el-fill-color-darker),--el-fill-color-darker,CSS 颜色,.el-segmented,.el-segmented 的分段项按下背景颜色
+--el-segmented-item-disabled-color,分段项禁用颜色,组件,颜色,var(--el-text-color-placeholder),var(--el-text-color-placeholder),--el-text-color-placeholder,CSS 颜色,.el-segmented,.el-segmented 的分段项禁用颜色
+--el-segmented-item-hover-bg-color,分段项悬停背景颜色,组件,颜色,var(--el-fill-color-dark),var(--el-fill-color-dark),--el-fill-color-dark,CSS 颜色,.el-segmented,.el-segmented 的分段项悬停背景颜色
+--el-segmented-item-hover-color,分段项悬停颜色,组件,颜色,var(--el-text-color-primary),var(--el-text-color-primary),--el-text-color-primary,CSS 颜色,.el-segmented,.el-segmented 的分段项悬停颜色
+--el-segmented-item-selected-bg-color,分段项选中背景颜色,组件,颜色,var(--el-color-primary),var(--el-color-primary),--el-color-primary,CSS 颜色,.el-segmented,.el-segmented 的分段项选中背景颜色
+--el-segmented-item-selected-color,分段项选中颜色,组件,颜色,var(--el-color-white),var(--el-color-white),--el-color-white,CSS 颜色,.el-segmented,.el-segmented 的分段项选中颜色
+--el-segmented-item-selected-disabled-bg-color,分段项选中禁用背景颜色,组件,颜色,var(--el-color-primary-light-5),var(--el-color-primary-light-5),--el-color-primary-light-5,CSS 颜色,.el-segmented,.el-segmented 的分段项选中禁用背景颜色
+--el-segmented-padding,分段内边距,组件,长度,var(--wh-length-2px),var(--wh-length-2px),--wh-length-2px,非负长度,.el-segmented,.el-segmented 的分段内边距
+--el-select-border-color-hover,选择器边框颜色悬停,组件,颜色,var(--el-border-color-hover),var(--el-border-color-hover),--el-border-color-hover,CSS 颜色,.el-select,.el-select 的选择器边框颜色悬停
+--el-select-close-hover-color,选择器关闭悬停颜色,组件,颜色,var(--el-text-color-secondary),var(--el-text-color-secondary),--el-text-color-secondary,CSS 颜色,.el-select,.el-select 的选择器关闭悬停颜色
+--el-select-disabled-border,选择器禁用边框,组件,颜色,var(--el-disabled-border-color),var(--el-disabled-border-color),--el-disabled-border-color,CSS 颜色,.el-select,.el-select 的选择器禁用边框
+--el-select-disabled-color,选择器禁用颜色,组件,颜色,var(--el-disabled-text-color),var(--el-disabled-text-color),--el-disabled-text-color,CSS 颜色,.el-select,.el-select 的选择器禁用颜色
+--el-select-font-size,选择器字号,组件,长度,var(--el-font-size-base),var(--el-font-size-base),--el-font-size-base,非负长度,.el-select,.el-select 的选择器字号
+--el-select-input-color,选择器输入框颜色,组件,颜色,var(--el-text-color-placeholder),var(--el-text-color-placeholder),--el-text-color-placeholder,CSS 颜色,.el-select,.el-select 的选择器输入框颜色
+--el-select-input-focus-border-color,选择器输入框聚焦边框颜色,组件,颜色,var(--el-color-primary),var(--el-color-primary),--el-color-primary,CSS 颜色,.el-select,.el-select 的选择器输入框聚焦边框颜色
+--el-select-input-font-size,选择器输入框字号,组件,长度,var(--wh-length-14px),var(--wh-length-14px),--wh-length-14px,非负长度,.el-select,.el-select 的选择器输入框字号
+--el-select-multiple-input-color,选择器多选输入框颜色,组件,颜色,var(--el-text-color-regular),var(--el-text-color-regular),--el-text-color-regular,CSS 颜色,.el-select,.el-select 的选择器多选输入框颜色
+--el-select-width,选择器宽度,组件,长度,var(--wh-length-100pct),var(--wh-length-100pct),--wh-length-100pct,非负长度,.el-select,.el-select 的选择器宽度
+--el-skeleton-circle-size,骨架屏圆形尺寸,组件,长度,var(--el-avatar-size),var(--el-avatar-size),--el-avatar-size,非负长度,.el-skeleton,.el-skeleton 的骨架屏圆形尺寸
+--el-skeleton-color,骨架屏颜色,组件,颜色,var(--el-fill-color),var(--el-fill-color),--el-fill-color,CSS 颜色,.el-skeleton,.el-skeleton 的骨架屏颜色
+--el-skeleton-to-color,骨架屏至颜色,组件,颜色,var(--el-fill-color-darker),var(--el-fill-color-darker),--el-fill-color-darker,CSS 颜色,.el-skeleton,.el-skeleton 的骨架屏至颜色
+--el-slider-border-radius,滑块边框圆角,组件,长度,var(--wh-length-3px),var(--wh-length-3px),--wh-length-3px,非负长度,.el-slider,.el-slider 的滑块边框圆角
+--el-slider-button-size,滑块按钮尺寸,组件,长度,var(--wh-length-20px),var(--wh-length-20px),--wh-length-20px,非负长度,.el-slider,.el-slider 的滑块按钮尺寸
+--el-slider-button-wrapper-offset,滑块按钮外框偏移,组件,长度,var(--wh-length-neg-15px),var(--wh-length-neg-15px),--wh-length-neg-15px,有符号长度,.el-slider,.el-slider 的滑块按钮外框偏移
+--el-slider-button-wrapper-size,滑块按钮外框尺寸,组件,长度,var(--wh-length-36px),var(--wh-length-36px),--wh-length-36px,非负长度,.el-slider,.el-slider 的滑块按钮外框尺寸
+--el-slider-disabled-color,滑块禁用颜色,组件,颜色,var(--el-text-color-placeholder),var(--el-text-color-placeholder),--el-text-color-placeholder,CSS 颜色,.el-slider,.el-slider 的滑块禁用颜色
+--el-slider-height,滑块高度,组件,长度,var(--wh-length-6px),var(--wh-length-6px),--wh-length-6px,非负长度,.el-slider,.el-slider 的滑块高度
+--el-slider-main-bg-color,滑块主体背景颜色,组件,颜色,var(--el-color-primary),var(--el-color-primary),--el-color-primary,CSS 颜色,.el-slider,.el-slider 的滑块主体背景颜色
+--el-slider-runway-bg-color,滑块滑道背景颜色,组件,颜色,var(--el-border-color-light),var(--el-border-color-light),--el-border-color-light,CSS 颜色,.el-slider,.el-slider 的滑块滑道背景颜色
+--el-slider-stop-bg-color,滑块停靠背景颜色,组件,颜色,var(--el-color-white),var(--el-color-white),--el-color-white,CSS 颜色,.el-slider,.el-slider 的滑块停靠背景颜色
+--el-statistic-content-color,统计内容颜色,组件,颜色,var(--el-text-color-primary),var(--el-text-color-primary),--el-text-color-primary,CSS 颜色,.el-statistic,.el-statistic 的统计内容颜色
+--el-statistic-content-font-size,统计内容字号,组件,长度,var(--el-font-size-extra-large),var(--el-font-size-extra-large),--el-font-size-extra-large,非负长度,.el-statistic,.el-statistic 的统计内容字号
+--el-statistic-content-font-weight,统计内容字重,组件,字重,var(--wh-weight-400),var(--wh-weight-400),--wh-weight-400,1–1000,.el-statistic,.el-statistic 的统计内容字重
+--el-statistic-title-color,统计标题颜色,组件,颜色,var(--el-text-color-regular),var(--el-text-color-regular),--el-text-color-regular,CSS 颜色,.el-statistic,.el-statistic 的统计标题颜色
+--el-statistic-title-font-size,统计标题字号,组件,长度,var(--el-font-size-extra-small),var(--el-font-size-extra-small),--el-font-size-extra-small,非负长度,.el-statistic,.el-statistic 的统计标题字号
+--el-statistic-title-font-weight,统计标题字重,组件,字重,var(--wh-weight-400),var(--wh-weight-400),--wh-weight-400,1–1000,.el-statistic,.el-statistic 的统计标题字重
+--el-switch-off-color,开关关闭颜色,组件,颜色,var(--el-border-color),var(--el-border-color),--el-border-color,CSS 颜色,.el-switch,.el-switch 的开关关闭颜色
+--el-switch-on-color,开关开启颜色,组件,颜色,var(--el-color-primary),var(--el-color-primary),--el-color-primary,CSS 颜色,.el-switch,.el-switch 的开关开启颜色
+--el-table-bg-color,表格背景颜色,组件,颜色,var(--el-fill-color-blank),var(--el-fill-color-blank),--el-fill-color-blank,CSS 颜色,.el-table,.el-table 的表格背景颜色
+--el-table-border,表格边框,组件,描边,var(--app-line-thin) var(--el-table-border-color),var(--app-line-thin) var(--el-table-border-color),--app-line-thin --el-table-border-color,CSS 边框,.el-table,.el-table 的表格边框
+--el-table-border-color,表格边框颜色,组件,颜色,var(--el-border-color-lighter),var(--el-border-color-lighter),--el-border-color-lighter,CSS 颜色,.el-table,.el-table 的表格边框颜色
+--el-table-current-row-bg-color,表格当前行背景颜色,组件,颜色,var(--el-color-primary-light-9),var(--el-color-primary-light-9),--el-color-primary-light-9,CSS 颜色,.el-table,.el-table 的表格当前行背景颜色
+--el-table-expanded-cell-bg-color,表格展开单元格背景颜色,组件,颜色,var(--el-fill-color-blank),var(--el-fill-color-blank),--el-fill-color-blank,CSS 颜色,.el-table,.el-table 的表格展开单元格背景颜色
+--el-table-fixed-box-shadow,表格固定盒阴影,组件,阴影,var(--el-box-shadow-light),var(--el-box-shadow-light),--el-box-shadow-light,CSS 阴影或 none,.el-table,.el-table 的表格固定盒阴影
+--el-table-fixed-left-column,表格固定左侧列,组件,阴影,var(--wh-shadow-212),var(--wh-shadow-212),--wh-shadow-212,CSS 阴影或 none,.el-table,.el-table 的表格固定左侧列
+--el-table-fixed-right-column,表格固定右侧列,组件,阴影,var(--wh-shadow-213),var(--wh-shadow-213),--wh-shadow-213,CSS 阴影或 none,.el-table,.el-table 的表格固定右侧列
+--el-table-header-bg-color,表格头部背景颜色,组件,颜色,var(--el-fill-color-blank),var(--el-fill-color-blank),--el-fill-color-blank,CSS 颜色,.el-table,.el-table 的表格头部背景颜色
+--el-table-header-text-color,表格头部文字颜色,组件,颜色,var(--el-text-color-secondary),var(--el-text-color-secondary),--el-text-color-secondary,CSS 颜色,.el-table,.el-table 的表格头部文字颜色
+--el-table-index,表格层级,组件,层级,var(--el-index-normal),var(--el-index-normal),--el-index-normal,整数,.el-table,.el-table 的表格层级
+--el-table-row-hover-bg-color,表格行悬停背景颜色,组件,颜色,var(--el-fill-color-light),var(--el-fill-color-light),--el-fill-color-light,CSS 颜色,.el-table,.el-table 的表格行悬停背景颜色
+--el-table-text-color,表格文字颜色,组件,颜色,var(--el-text-color-regular),var(--el-text-color-regular),--el-text-color-regular,CSS 颜色,.el-table,.el-table 的表格文字颜色
+--el-table-tr-bg-color,表格行背景颜色,组件,颜色,var(--el-fill-color-blank),var(--el-fill-color-blank),--el-fill-color-blank,CSS 颜色,.el-table,.el-table 的表格行背景颜色
+--el-tabs-header-height,标签页头部高度,组件,长度,var(--wh-length-40px),var(--wh-length-40px),--wh-length-40px,非负长度,.el-tabs,.el-tabs 的标签页头部高度
+--el-tag-bg-color,标记背景颜色,组件,颜色,var(--el-color-primary-light-9),var(--el-color-primary-light-9),--el-color-primary-light-9,CSS 颜色,.el-tag,.el-tag 的标记背景颜色
+--el-tag-border-color,标记边框颜色,组件,颜色,var(--el-color-primary-light-8),var(--el-color-primary-light-8),--el-color-primary-light-8,CSS 颜色,.el-tag,.el-tag 的标记边框颜色
+--el-tag-border-radius,标记边框圆角,组件,长度,var(--wh-length-4px),var(--wh-length-4px),--wh-length-4px,非负长度,.el-tag,.el-tag 的标记边框圆角
+--el-tag-border-radius-rounded,标记边框胶囊圆角,组件,长度,var(--wh-length-9999px),var(--wh-length-9999px),--wh-length-9999px,非负长度,.el-tag,.el-tag 的标记边框胶囊圆角
+--el-tag-font-size,标记字号,组件,长度,var(--wh-length-12px),var(--wh-length-12px),--wh-length-12px,非负长度,.el-tag,.el-tag 的标记字号
+--el-tag-hover-color,标记悬停颜色,组件,颜色,var(--el-color-primary),var(--el-color-primary),--el-color-primary,CSS 颜色,.el-tag,.el-tag 的标记悬停颜色
+--el-tag-text-color,标记文字颜色,组件,颜色,var(--el-color-white),var(--el-color-white),--el-color-white,CSS 颜色,.el-tag--dark,.el-tag--dark 的标记文字颜色
+--el-text-color,文字颜色,组件,颜色,var(--el-text-color-regular),var(--el-text-color-regular),--el-text-color-regular,CSS 颜色,.el-text,.el-text 的文字颜色
+--el-text-font-size,文字字号,组件,长度,var(--el-font-size-base),var(--el-font-size-base),--el-font-size-base,非负长度,.el-text,.el-text 的文字字号
+--el-timeline-node-color,时间线节点颜色,组件,颜色,var(--el-border-color-light),var(--el-border-color-light),--el-border-color-light,CSS 颜色,.el-timeline,.el-timeline 的时间线节点颜色
+--el-timeline-node-size-large,时间线节点尺寸大,组件,长度,var(--wh-length-14px),var(--wh-length-14px),--wh-length-14px,非负长度,.el-timeline,.el-timeline 的时间线节点尺寸大
+--el-timeline-node-size-normal,时间线节点尺寸常规,组件,长度,var(--wh-length-12px),var(--wh-length-12px),--wh-length-12px,非负长度,.el-timeline,.el-timeline 的时间线节点尺寸常规
+--el-tour-bg-color,引导背景颜色,组件,颜色,var(--el-bg-color),var(--el-bg-color),--el-bg-color,CSS 颜色,.el-tour,.el-tour 的引导背景颜色
+--el-tour-border-radius,引导边框圆角,组件,长度,var(--wh-length-4px),var(--wh-length-4px),--wh-length-4px,非负长度,.el-tour,.el-tour 的引导边框圆角
+--el-tour-close-color,引导关闭颜色,组件,颜色,var(--el-color-info),var(--el-color-info),--el-color-info,CSS 颜色,.el-tour,.el-tour 的引导关闭颜色
+--el-tour-color,引导颜色,组件,颜色,var(--el-text-color-primary),var(--el-text-color-primary),--el-text-color-primary,CSS 颜色,.el-tour,.el-tour 的引导颜色
+--el-tour-font-line-height,引导字体行高度,组件,长度,var(--el-font-line-height-primary),var(--el-font-line-height-primary),--el-font-line-height-primary,非负长度,.el-tour,.el-tour 的引导字体行高度
+--el-tour-font-size,引导字号,组件,长度,var(--wh-length-14px),var(--wh-length-14px),--wh-length-14px,非负长度,.el-tour,.el-tour 的引导字号
+--el-tour-padding-primary,引导内边距主要,组件,长度,var(--wh-length-12px),var(--wh-length-12px),--wh-length-12px,非负长度,.el-tour,.el-tour 的引导内边距主要
+--el-tour-text-color,引导文字颜色,组件,颜色,var(--wh-color-220),var(--wh-color-220),--wh-color-220,CSS 颜色,.el-tour.el-tour--primary,.el-tour.el-tour--primary 的引导文字颜色
+--el-tour-title-font-size,引导标题字号,组件,长度,var(--wh-length-16px),var(--wh-length-16px),--wh-length-16px,非负长度,.el-tour,.el-tour 的引导标题字号
+--el-tour-title-font-weight,引导标题字重,组件,字重,var(--wh-weight-400),var(--wh-weight-400),--wh-weight-400,1–1000,.el-tour,.el-tour 的引导标题字重
+--el-tour-title-text-color,引导标题文字颜色,组件,颜色,var(--el-text-color-primary),var(--el-text-color-primary),--el-text-color-primary,CSS 颜色,.el-tour,.el-tour 的引导标题文字颜色
+--el-tour-width,引导宽度,组件,长度,var(--wh-length-520px),var(--wh-length-520px),--wh-length-520px,非负长度,.el-tour,.el-tour 的引导宽度
+--el-transfer-border-color,穿梭框边框颜色,组件,颜色,var(--el-border-color-lighter),var(--el-border-color-lighter),--el-border-color-lighter,CSS 颜色,.el-transfer,.el-transfer 的穿梭框边框颜色
+--el-transfer-border-radius,穿梭框边框圆角,组件,长度,var(--el-border-radius-base),var(--el-border-radius-base),--el-border-radius-base,非负长度,.el-transfer,.el-transfer 的穿梭框边框圆角
+--el-transfer-filter-height,穿梭框过滤高度,组件,长度,var(--wh-length-32px),var(--wh-length-32px),--wh-length-32px,非负长度,.el-transfer,.el-transfer 的穿梭框过滤高度
+--el-transfer-item-height,穿梭框项高度,组件,长度,var(--wh-length-30px),var(--wh-length-30px),--wh-length-30px,非负长度,.el-transfer,.el-transfer 的穿梭框项高度
+--el-transfer-panel-body-height,穿梭框面板正文高度,组件,长度,var(--wh-length-278px),var(--wh-length-278px),--wh-length-278px,非负长度,.el-transfer,.el-transfer 的穿梭框面板正文高度
+--el-transfer-panel-footer-height,穿梭框面板页脚高度,组件,长度,var(--wh-length-40px),var(--wh-length-40px),--wh-length-40px,非负长度,.el-transfer,.el-transfer 的穿梭框面板页脚高度
+--el-transfer-panel-header-bg-color,穿梭框面板头部背景颜色,组件,颜色,var(--el-fill-color-light),var(--el-fill-color-light),--el-fill-color-light,CSS 颜色,.el-transfer,.el-transfer 的穿梭框面板头部背景颜色
+--el-transfer-panel-header-height,穿梭框面板头部高度,组件,长度,var(--wh-length-40px),var(--wh-length-40px),--wh-length-40px,非负长度,.el-transfer,.el-transfer 的穿梭框面板头部高度
+--el-transfer-panel-width,穿梭框面板宽度,组件,长度,var(--wh-length-200px),var(--wh-length-200px),--wh-length-200px,非负长度,.el-transfer,.el-transfer 的穿梭框面板宽度
+--el-tree-expand-icon-color,树展开图标颜色,组件,颜色,var(--el-text-color-placeholder),var(--el-text-color-placeholder),--el-text-color-placeholder,CSS 颜色,.el-tree,.el-tree 的树展开图标颜色
+--el-tree-node-content-height,树节点内容高度,组件,长度,var(--wh-length-26px),var(--wh-length-26px),--wh-length-26px,非负长度,.el-tree,.el-tree 的树节点内容高度
+--el-tree-node-hover-bg-color,树节点悬停背景颜色,组件,颜色,var(--el-fill-color-light),var(--el-fill-color-light),--el-fill-color-light,CSS 颜色,.el-tree,.el-tree 的树节点悬停背景颜色
+--el-tree-text-color,树文字颜色,组件,颜色,var(--el-text-color-regular),var(--el-text-color-regular),--el-text-color-regular,CSS 颜色,.el-tree,.el-tree 的树文字颜色
+--el-upload-dragger-padding-horizontal,上传拖拽内边距水平,组件,长度,var(--wh-length-10px),var(--wh-length-10px),--wh-length-10px,非负长度,.el-upload,.el-upload 的上传拖拽内边距水平
+--el-upload-dragger-padding-vertical,上传拖拽内边距垂直,组件,长度,var(--wh-length-40px),var(--wh-length-40px),--wh-length-40px,非负长度,.el-upload,.el-upload 的上传拖拽内边距垂直
+--el-upload-list-picture-card-size,上传列表图片卡片尺寸,组件,长度,var(--el-upload-picture-card-size),var(--el-upload-picture-card-size),--el-upload-picture-card-size,非负长度,.el-upload,.el-upload 的上传列表图片卡片尺寸
+--el-upload-picture-card-size,上传图片卡片尺寸,组件,长度,var(--wh-length-148px),var(--wh-length-148px),--wh-length-148px,非负长度,.el-upload,.el-upload 的上传图片卡片尺寸
+--app-accent-height,强调高度,项目,长度,var(--wh-length-0d125rem),var(--wh-length-0d125rem),--wh-length-0d125rem,非负长度,:root,应用 · 强调高度
+--app-accent-width,强调宽度,项目,长度,var(--wh-length-2d125rem),var(--wh-length-2d125rem),--wh-length-2d125rem,非负长度,:root,应用 · 强调宽度
+--app-action-primary,主交互色,项目,颜色,var(--wh-action-primary),var(--wh-action-primary),--wh-action-primary,CSS 颜色,:root,应用 · 主交互色
+--app-admin-primary,管理区主交互色,项目,颜色,var(--app-action-primary),var(--app-action-primary),--app-action-primary,CSS 颜色,:root,应用 · 管理区主交互色
+--app-bg-4,背景4,项目,颜色,var(--wh-bg-4),var(--wh-bg-4),--wh-bg-4,CSS 颜色,:root,应用 · 背景4
+--app-bg-5,背景5,项目,颜色,var(--wh-bg-5),var(--wh-bg-5),--wh-bg-5,CSS 颜色,:root,应用 · 背景5
+--app-bg-page,背景页面,项目,颜色,var(--wh-bg-page),var(--wh-bg-page),--wh-bg-page,CSS 颜色,:root,应用 · 背景页面
+--app-bg-popup,背景弹层,项目,颜色,var(--wh-bg-popup),var(--wh-bg-popup),--wh-bg-popup,CSS 颜色,:root,应用 · 背景弹层
+--app-bg-subtle,背景辅助,项目,颜色,var(--wh-bg-subtle),var(--wh-bg-subtle),--wh-bg-subtle,CSS 颜色,:root,应用 · 背景辅助
+--app-bg-surface,背景内容面,项目,颜色,var(--wh-bg-surface),var(--wh-bg-surface),--wh-bg-surface,CSS 颜色,:root,应用 · 背景内容面
+--app-border,边框,项目,颜色,var(--wh-border),var(--wh-border),--wh-border,CSS 颜色,:root,应用 · 边框
+--app-border-soft,边框柔和,项目,颜色,var(--wh-border-soft),var(--wh-border-soft),--wh-border-soft,CSS 颜色,:root,应用 · 边框柔和
+--app-brand-active,品牌按下,项目,颜色,"color-mix(in srgb, var(--app-brand-base), var(--app-text-primary) 16%)","color-mix(in srgb, var(--app-brand-base), var(--app-text-primary) 16%)",--app-brand-base --app-text-primary,CSS 颜色,:root,品牌交互色，供按钮、链接和选中状态引用
+--app-brand-base,品牌基础,项目,颜色,var(--app-action-primary),var(--app-action-primary),--app-action-primary,CSS 颜色,:root,品牌交互色，供按钮、链接和选中状态引用
+--app-brand-disabled,品牌禁用,项目,颜色,"color-mix(in srgb, var(--app-brand-base), var(--app-bg-surface) 80%)","color-mix(in srgb, var(--app-brand-base), var(--app-bg-surface) 80%)",--app-brand-base --app-bg-surface,CSS 颜色,:root,品牌交互色，供按钮、链接和选中状态引用
+--app-brand-hover,品牌悬停,项目,颜色,"color-mix(in srgb, var(--app-brand-base), var(--app-text-primary) 8%)","color-mix(in srgb, var(--app-brand-base), var(--app-text-primary) 8%)",--app-brand-base --app-text-primary,CSS 颜色,:root,品牌交互色，供按钮、链接和选中状态引用
+--app-brand-medium,品牌中等,项目,颜色,"color-mix(in srgb, var(--app-brand-base), var(--app-bg-surface) 50%)","color-mix(in srgb, var(--app-brand-base), var(--app-bg-surface) 50%)",--app-brand-base --app-bg-surface,CSS 颜色,:root,品牌交互色，供按钮、链接和选中状态引用
+--app-brand-soft,品牌柔和,项目,颜色,"color-mix(in srgb, var(--app-brand-base), var(--app-bg-surface) 70%)","color-mix(in srgb, var(--app-brand-base), var(--app-bg-surface) 70%)",--app-brand-base --app-bg-surface,CSS 颜色,:root,品牌交互色，供按钮、链接和选中状态引用
+--app-brand-subtle,品牌辅助,项目,颜色,"color-mix(in srgb, var(--app-brand-base), var(--app-bg-surface) 90%)","color-mix(in srgb, var(--app-brand-base), var(--app-bg-surface) 90%)",--app-brand-base --app-bg-surface,CSS 颜色,:root,品牌交互色，供按钮、链接和选中状态引用
+--app-card-gap,卡片间距,项目,长度,var(--wh-length-16px),var(--wh-length-16px),--wh-length-16px,非负长度,:root,应用 · 卡片间距
+--app-card-min-width,卡片最小宽度,项目,长度,var(--wh-length-17rem),var(--wh-length-17rem),--wh-length-17rem,非负长度,:root,应用 · 卡片最小宽度
+--app-card-padding,卡片内边距,项目,长度,var(--wh-length-16px),var(--wh-length-16px),--wh-length-16px,非负长度,:root,应用 · 卡片内边距
+--app-card-radius,卡片圆角,项目,长度,var(--wh-length-12px),var(--wh-length-12px),--wh-length-12px,非负长度,:root,应用 · 卡片圆角
+--app-chart-height-lg,图表高度大,项目,长度,var(--wh-length-22d5rem),var(--wh-length-22d5rem),--wh-length-22d5rem,非负长度,:root,应用 · 图表高度大
+--app-chart-height-md,图表高度中,项目,长度,var(--wh-length-16d25rem),var(--wh-length-16d25rem),--wh-length-16d25rem,非负长度,:root,应用 · 图表高度中
+--app-chart-height-sm,图表高度小,项目,长度,var(--wh-length-14d5rem),var(--wh-length-14d5rem),--wh-length-14d5rem,非负长度,:root,应用 · 图表高度小
+--app-chart-height-xl,图表高度特大,项目,长度,var(--wh-length-31d25rem),var(--wh-length-31d25rem),--wh-length-31d25rem,非负长度,:root,应用 · 图表高度特大
+--app-content-max-width,内容最大宽度,项目,长度,var(--wh-length-1800px),var(--wh-length-1800px),--wh-length-1800px,非负长度,:root,应用 · 内容最大宽度
+--app-control-height,控件高度,项目,长度,var(--wh-length-32px),var(--wh-length-32px),--wh-length-32px,非负长度,:root,应用 · 控件高度
+--app-control-radius,控件圆角,项目,长度,var(--wh-length-6px),var(--wh-length-6px),--wh-length-6px,非负长度,:root,应用 · 控件圆角
+--app-control-width-compact,控件宽度紧凑,项目,长度,var(--wh-length-6rem),var(--wh-length-6rem),--wh-length-6rem,非负长度,:root,应用 · 控件宽度紧凑
+--app-control-width-short,控件宽度短,项目,长度,var(--wh-length-7rem),var(--wh-length-7rem),--wh-length-7rem,非负长度,:root,应用 · 控件宽度短
+--app-danger-active,危险按下,项目,颜色,"color-mix(in srgb, var(--app-danger-base), var(--app-text-primary) 16%)","color-mix(in srgb, var(--app-danger-base), var(--app-text-primary) 16%)",--app-danger-base --app-text-primary,CSS 颜色,:root,应用 · 危险按下
+--app-danger-base,危险基础,项目,颜色,var(--app-status-fault),var(--app-status-fault),--app-status-fault,CSS 颜色,:root,应用 · 危险基础
+--app-danger-disabled,危险禁用,项目,颜色,"color-mix(in srgb, var(--app-danger-base), var(--app-bg-surface) 80%)","color-mix(in srgb, var(--app-danger-base), var(--app-bg-surface) 80%)",--app-danger-base --app-bg-surface,CSS 颜色,:root,应用 · 危险禁用
+--app-danger-hover,危险悬停,项目,颜色,"color-mix(in srgb, var(--app-danger-base), var(--app-text-primary) 8%)","color-mix(in srgb, var(--app-danger-base), var(--app-text-primary) 8%)",--app-danger-base --app-text-primary,CSS 颜色,:root,应用 · 危险悬停
+--app-danger-medium,危险中等,项目,颜色,"color-mix(in srgb, var(--app-danger-base), var(--app-bg-surface) 50%)","color-mix(in srgb, var(--app-danger-base), var(--app-bg-surface) 50%)",--app-danger-base --app-bg-surface,CSS 颜色,:root,应用 · 危险中等
+--app-danger-soft,危险柔和,项目,颜色,"color-mix(in srgb, var(--app-danger-base), var(--app-bg-surface) 70%)","color-mix(in srgb, var(--app-danger-base), var(--app-bg-surface) 70%)",--app-danger-base --app-bg-surface,CSS 颜色,:root,应用 · 危险柔和
+--app-danger-subtle,危险辅助,项目,颜色,"color-mix(in srgb, var(--app-danger-base), var(--app-bg-surface) 90%)","color-mix(in srgb, var(--app-danger-base), var(--app-bg-surface) 90%)",--app-danger-base --app-bg-surface,CSS 颜色,:root,应用 · 危险辅助
+--app-diagram-dot-size,图形圆点尺寸,项目,长度,var(--wh-length-7px),var(--wh-length-7px),--wh-length-7px,非负长度,:root,应用 · 图形圆点尺寸
+--app-diagram-legend-gap,图形图例间距,项目,长度,var(--wh-length-14px),var(--wh-length-14px),--wh-length-14px,非负长度,:root,应用 · 图形图例间距
+--app-diagram-line-length,图形线长度,项目,长度,var(--wh-length-17px),var(--wh-length-17px),--wh-length-17px,非负长度,:root,应用 · 图形线长度
+--app-diagram-radius,图形圆角,项目,长度,var(--wh-length-8px),var(--wh-length-8px),--wh-length-8px,非负长度,:root,应用 · 图形圆角
+--app-dialog-radius,对话框圆角,项目,长度,var(--wh-length-8px),var(--wh-length-8px),--wh-length-8px,非负长度,:root,应用 · 对话框圆角
+--app-dialog-width-md,对话框宽度中,项目,长度,var(--wh-length-42d5rem),var(--wh-length-42d5rem),--wh-length-42d5rem,非负长度,:root,应用 · 对话框宽度中
+--app-dialog-width-sm,对话框宽度小,项目,长度,var(--wh-length-35rem),var(--wh-length-35rem),--wh-length-35rem,非负长度,:root,应用 · 对话框宽度小
+--app-drawer-width-lg,抽屉宽度大,项目,长度,var(--wh-length-67d5rem),var(--wh-length-67d5rem),--wh-length-67d5rem,非负长度,:root,应用 · 抽屉宽度大
+--app-drawer-width-md,抽屉宽度中,项目,长度,var(--wh-length-56rem),var(--wh-length-56rem),--wh-length-56rem,非负长度,:root,应用 · 抽屉宽度中
+--app-drawer-width-sm,抽屉宽度小,项目,长度,var(--wh-length-35rem),var(--wh-length-35rem),--wh-length-35rem,非负长度,:root,应用 · 抽屉宽度小
+--app-elevation-soft,浮层柔和,项目,阴影,var(--wh-elevation-soft),var(--wh-elevation-soft),--wh-elevation-soft,CSS 阴影或 none,:root,应用 · 浮层柔和
+--app-field-width-lg,字段宽度大,项目,长度,var(--wh-length-18d75rem),var(--wh-length-18d75rem),--wh-length-18d75rem,非负长度,:root,应用 · 字段宽度大
+--app-field-width-md,字段宽度中,项目,长度,var(--wh-length-11d25rem),var(--wh-length-11d25rem),--wh-length-11d25rem,非负长度,:root,应用 · 字段宽度中
+--app-field-width-sm,字段宽度小,项目,长度,var(--wh-length-9d375rem),var(--wh-length-9d375rem),--wh-length-9d375rem,非负长度,:root,应用 · 字段宽度小
+--app-flow-line-active-width,流程线按下宽度,项目,数值,var(--wh-number-3),var(--wh-number-3),--wh-number-3,非负数,:root,应用 · 流程线按下宽度
+--app-flow-line-width,流程线宽,项目,数值,var(--wh-number-2),var(--wh-number-2),--wh-number-2,非负数,:root,应用 · 流程线宽
+--app-flow-shared,流程共享,项目,颜色,var(--wh-flow-shared),var(--wh-flow-shared),--wh-flow-shared,CSS 颜色,:root,应用 · 流程共享
+--app-font-body,字体正文,项目,长度,var(--wh-length-12px),var(--wh-length-12px),--wh-length-12px,非负长度,:root,应用 · 字体正文
+--app-font-caption,字体说明,项目,长度,var(--wh-length-10px),var(--wh-length-10px),--wh-length-10px,非负长度,:root,应用 · 字体说明
+--app-font-diagram-title,字体图形标题,项目,长度,var(--wh-length-16px),var(--wh-length-16px),--wh-length-16px,非负长度,:root,应用 · 字体图形标题
+--app-font-dialog-title,字体对话框标题,项目,长度,var(--wh-length-18px),var(--wh-length-18px),--wh-length-18px,非负长度,:root,应用 · 字体对话框标题
+--app-font-family,字体族,项目,字体族,var(--wh-font-family),var(--wh-font-family),--wh-font-family,字体回退列表,:root,应用 · 字体族
+--app-font-label,字体标签,项目,长度,var(--wh-length-11px),var(--wh-length-11px),--wh-length-11px,非负长度,:root,应用 · 字体标签
+--app-font-menu-icon,字体菜单图标,项目,长度,var(--wh-length-20px),var(--wh-length-20px),--wh-length-20px,非负长度,:root,应用 · 字体菜单图标
+--app-font-metric,字体指标,项目,长度,var(--wh-length-22px),var(--wh-length-22px),--wh-length-22px,非负长度,:root,应用 · 字体指标
+--app-font-metric-lg,字体指标大,项目,长度,var(--wh-length-28px),var(--wh-length-28px),--wh-length-28px,非负长度,:root,应用 · 字体指标大
+--app-font-mono,字体等宽,项目,字体族,var(--wh-font-mono),var(--wh-font-mono),--wh-font-mono,字体回退列表,:root,应用 · 字体等宽
+--app-font-page-title,字体页面标题,项目,长度,var(--wh-length-26px),var(--wh-length-26px),--wh-length-26px,非负长度,:root,应用 · 字体页面标题
+--app-font-panel-title,字体面板标题,项目,长度,var(--wh-length-13px),var(--wh-length-13px),--wh-length-13px,非负长度,:root,应用 · 字体面板标题
+--app-font-relative-small,字体相对小,项目,长度,var(--wh-length-0d9em),var(--wh-length-0d9em),--wh-length-0d9em,非负长度,:root,应用 · 字体相对小
+--app-font-section-title,字体区块标题,项目,长度,var(--wh-length-14px),var(--wh-length-14px),--wh-length-14px,非负长度,:root,应用 · 字体区块标题
+--app-font-weight-bold,字重粗体,项目,字重,var(--wh-font-weight-bold),var(--wh-font-weight-bold),--wh-font-weight-bold,1–1000,:root,应用 · 字重粗体
+--app-font-weight-medium,字重中等,项目,字重,var(--wh-font-weight-medium),var(--wh-font-weight-medium),--wh-font-weight-medium,1–1000,:root,应用 · 字重中等
+--app-font-weight-regular,字重常规,项目,字重,var(--wh-font-weight-regular),var(--wh-font-weight-regular),--wh-font-weight-regular,1–1000,:root,应用 · 字重常规
+--app-font-weight-semibold,字重半粗,项目,字重,var(--wh-font-weight-semibold),var(--wh-font-weight-semibold),--wh-font-weight-semibold,1–1000,:root,应用 · 字重半粗
+--app-font-weight-strong,字重加粗,项目,字重,var(--wh-font-weight-strong),var(--wh-font-weight-strong),--wh-font-weight-strong,1–1000,:root,应用 · 字重加粗
+--app-header-height,头部高度,项目,长度,var(--wh-length-64px),var(--wh-length-64px),--wh-length-64px,非负长度,:root,应用 · 头部高度
+--app-help-icon-size,帮助图标尺寸,项目,长度,var(--wh-length-1d125rem),var(--wh-length-1d125rem),--wh-length-1d125rem,非负长度,:root,应用 · 帮助图标尺寸
+--app-host-trend-width,主机趋势宽度,项目,数值,var(--wh-number-1d25),var(--wh-number-1d25),--wh-number-1d25,非负数,:root,应用 · 主机趋势宽度
+--app-info-active,信息按下,项目,颜色,"color-mix(in srgb, var(--app-info-base), var(--app-text-primary) 16%)","color-mix(in srgb, var(--app-info-base), var(--app-text-primary) 16%)",--app-info-base --app-text-primary,CSS 颜色,:root,应用 · 信息按下
+--app-info-base,信息基础,项目,颜色,var(--app-status-info),var(--app-status-info),--app-status-info,CSS 颜色,:root,应用 · 信息基础
+--app-info-disabled,信息禁用,项目,颜色,"color-mix(in srgb, var(--app-info-base), var(--app-bg-surface) 80%)","color-mix(in srgb, var(--app-info-base), var(--app-bg-surface) 80%)",--app-info-base --app-bg-surface,CSS 颜色,:root,应用 · 信息禁用
+--app-info-hover,信息悬停,项目,颜色,"color-mix(in srgb, var(--app-info-base), var(--app-text-primary) 8%)","color-mix(in srgb, var(--app-info-base), var(--app-text-primary) 8%)",--app-info-base --app-text-primary,CSS 颜色,:root,应用 · 信息悬停
+--app-info-medium,信息中等,项目,颜色,"color-mix(in srgb, var(--app-info-base), var(--app-bg-surface) 50%)","color-mix(in srgb, var(--app-info-base), var(--app-bg-surface) 50%)",--app-info-base --app-bg-surface,CSS 颜色,:root,应用 · 信息中等
+--app-info-soft,信息柔和,项目,颜色,"color-mix(in srgb, var(--app-info-base), var(--app-bg-surface) 70%)","color-mix(in srgb, var(--app-info-base), var(--app-bg-surface) 70%)",--app-info-base --app-bg-surface,CSS 颜色,:root,应用 · 信息柔和
+--app-info-subtle,信息辅助,项目,颜色,"color-mix(in srgb, var(--app-info-base), var(--app-bg-surface) 90%)","color-mix(in srgb, var(--app-info-base), var(--app-bg-surface) 90%)",--app-info-base --app-bg-surface,CSS 颜色,:root,应用 · 信息辅助
+--app-layout-pane-min-width,布局窗格最小宽度,项目,长度,var(--wh-length-18rem),var(--wh-length-18rem),--wh-length-18rem,非负长度,:root,应用 · 布局窗格最小宽度
+--app-line-accent,线强调,项目,描边,var(--wh-line-accent),var(--wh-line-accent),--wh-line-accent,CSS 边框,:root,应用 · 线强调
+--app-line-dashed,线虚线,项目,长度组,var(--wh-inset-154),var(--wh-inset-154),--wh-inset-154,1–4 个长度,:root,应用 · 线虚线
+--app-line-height-body,行高度正文,项目,数值,var(--wh-number-1d5),var(--wh-number-1d5),--wh-number-1d5,非负数,:root,应用 · 行高度正文
+--app-line-height-compact,行高度紧凑,项目,数值,var(--wh-number-1d35),var(--wh-number-1d35),--wh-number-1d35,非负数,:root,应用 · 行高度紧凑
+--app-line-height-dense,行高度密集,项目,数值,var(--wh-number-1d15),var(--wh-number-1d15),--wh-number-1d15,非负数,:root,应用 · 行高度密集
+--app-line-height-normal,行高度常规,项目,数值,var(--wh-number-1d4),var(--wh-number-1d4),--wh-number-1d4,非负数,:root,应用 · 行高度常规
+--app-line-height-relaxed,行高度宽松,项目,数值,var(--wh-number-1d55),var(--wh-number-1d55),--wh-number-1d55,非负数,:root,应用 · 行高度宽松
+--app-line-height-single,行高度单行,项目,数值,var(--wh-number-1),var(--wh-number-1),--wh-number-1,非负数,:root,应用 · 行高度单行
+--app-line-height-tight,行高度紧凑,项目,数值,var(--wh-number-1d2),var(--wh-number-1d2),--wh-number-1d2,非负数,:root,应用 · 行高度紧凑
+--app-line-height-title,行高度标题,项目,数值,var(--wh-number-1d25),var(--wh-number-1d25),--wh-number-1d25,非负数,:root,应用 · 行高度标题
+--app-line-strong,线加粗,项目,描边,var(--wh-line-strong),var(--wh-line-strong),--wh-line-strong,CSS 边框,:root,应用 · 线加粗
+--app-line-thin,线细,项目,描边,var(--wh-line-thin),var(--wh-line-thin),--wh-line-thin,CSS 边框,:root,应用 · 线细
+--app-link-active,链接按下,项目,颜色,"color-mix(in srgb, var(--app-link-base), var(--app-text-primary) 16%)","color-mix(in srgb, var(--app-link-base), var(--app-text-primary) 16%)",--app-link-base --app-text-primary,CSS 颜色,:root,应用 · 链接按下
+--app-link-base,链接基础,项目,颜色,var(--app-action-primary),var(--app-action-primary),--app-action-primary,CSS 颜色,:root,应用 · 链接基础
+--app-link-disabled,链接禁用,项目,颜色,"color-mix(in srgb, var(--app-link-base), var(--app-bg-surface) 80%)","color-mix(in srgb, var(--app-link-base), var(--app-bg-surface) 80%)",--app-link-base --app-bg-surface,CSS 颜色,:root,应用 · 链接禁用
+--app-link-hover,链接悬停,项目,颜色,"color-mix(in srgb, var(--app-link-base), var(--app-text-primary) 8%)","color-mix(in srgb, var(--app-link-base), var(--app-text-primary) 8%)",--app-link-base --app-text-primary,CSS 颜色,:root,应用 · 链接悬停
+--app-link-medium,链接中等,项目,颜色,"color-mix(in srgb, var(--app-link-base), var(--app-bg-surface) 50%)","color-mix(in srgb, var(--app-link-base), var(--app-bg-surface) 50%)",--app-link-base --app-bg-surface,CSS 颜色,:root,应用 · 链接中等
+--app-link-soft,链接柔和,项目,颜色,"color-mix(in srgb, var(--app-link-base), var(--app-bg-surface) 70%)","color-mix(in srgb, var(--app-link-base), var(--app-bg-surface) 70%)",--app-link-base --app-bg-surface,CSS 颜色,:root,应用 · 链接柔和
+--app-link-subtle,链接辅助,项目,颜色,"color-mix(in srgb, var(--app-link-base), var(--app-bg-surface) 90%)","color-mix(in srgb, var(--app-link-base), var(--app-bg-surface) 90%)",--app-link-base --app-bg-surface,CSS 颜色,:root,应用 · 链接辅助
+--app-master-detail-min-height,主区详情最小高度,项目,长度,var(--wh-length-27d5rem),var(--wh-length-27d5rem),--wh-length-27d5rem,非负长度,:root,应用 · 主区详情最小高度
+--app-master-pane-width,主区窗格宽度,项目,长度,var(--wh-length-22d5rem),var(--wh-length-22d5rem),--wh-length-22d5rem,非负长度,:root,应用 · 主区窗格宽度
+--app-menu-item-height,菜单项高度,项目,长度,var(--wh-length-2d375rem),var(--wh-length-2d375rem),--wh-length-2d375rem,非负长度,:root,应用 · 菜单项高度
+--app-meter-height,仪表高度,项目,长度,var(--wh-length-0d3125rem),var(--wh-length-0d3125rem),--wh-length-0d3125rem,非负长度,:root,应用 · 仪表高度
+--app-mobile-header-min-height,移动头部最小高度,项目,长度,var(--wh-length-3d625rem),var(--wh-length-3d625rem),--wh-length-3d625rem,非负长度,:root,应用 · 移动头部最小高度
+--app-mobile-nav-width,移动导航宽度,项目,长度,var(--wh-length-16d25rem),var(--wh-length-16d25rem),--wh-length-16d25rem,非负长度,:root,应用 · 移动导航宽度
+--app-on-danger,实色按钮前景 · 危险,项目,颜色,var(--wh-on-danger),var(--wh-on-danger),--wh-on-danger,CSS 颜色,:root,对应类型实色按钮的文字和图标
+--app-on-info,实色按钮前景 · 信息,项目,颜色,var(--wh-on-info),var(--wh-on-info),--wh-on-info,CSS 颜色,:root,对应类型实色按钮的文字和图标
+--app-on-primary,实色按钮前景 · 主要,项目,颜色,var(--wh-on-primary),var(--wh-on-primary),--wh-on-primary,CSS 颜色,:root,对应类型实色按钮的文字和图标
+--app-on-success,实色按钮前景 · 成功,项目,颜色,var(--wh-on-success),var(--wh-on-success),--wh-on-success,CSS 颜色,:root,对应类型实色按钮的文字和图标
+--app-on-warning,实色按钮前景 · 警告,项目,颜色,var(--wh-on-warning),var(--wh-on-warning),--wh-on-warning,CSS 颜色,:root,对应类型实色按钮的文字和图标
+--app-page-padding,页面内边距,项目,长度,var(--wh-length-24px),var(--wh-length-24px),--wh-length-24px,非负长度,:root,应用 · 页面内边距
+--app-page-padding-mobile,页面内边距移动,项目,长度,var(--wh-length-12px),var(--wh-length-12px),--wh-length-12px,非负长度,:root,应用 · 页面内边距移动
+--app-page-padding-tablet,页面内边距平板,项目,长度,var(--wh-length-18px),var(--wh-length-18px),--wh-length-18px,非负长度,:root,应用 · 页面内边距平板
+--app-panel-radius,面板圆角,项目,长度,var(--wh-length-10px),var(--wh-length-10px),--wh-length-10px,非负长度,:root,应用 · 面板圆角
+--app-picker-max-height,选择器最大高度,项目,长度,var(--wh-length-30rem),var(--wh-length-30rem),--wh-length-30rem,非负长度,:root,应用 · 选择器最大高度
+--app-radius-circle,圆角圆形,项目,长度,var(--wh-length-50pct),var(--wh-length-50pct),--wh-length-50pct,非负长度,:root,应用 · 圆角圆形
+--app-radius-pill,圆角胶囊,项目,长度,var(--wh-length-999px),var(--wh-length-999px),--wh-length-999px,非负长度,:root,应用 · 圆角胶囊
+--app-radius-small,圆角小,项目,长度,var(--wh-length-2px),var(--wh-length-2px),--wh-length-2px,非负长度,:root,应用 · 圆角小
+--app-relation-badge-padding-x,关系徽标内边距x,项目,长度,var(--wh-length-7px),var(--wh-length-7px),--wh-length-7px,非负长度,:root,应用 · 关系徽标内边距x
+--app-relation-node-gap,关系节点间距,项目,长度,var(--wh-length-5px),var(--wh-length-5px),--wh-length-5px,非负长度,:root,应用 · 关系节点间距
+--app-relation-node-padding-x,关系节点内边距x,项目,长度,var(--wh-length-11px),var(--wh-length-11px),--wh-length-11px,非负长度,:root,应用 · 关系节点内边距x
+--app-ring-width,环宽度,项目,数值,var(--wh-number-4),var(--wh-number-4),--wh-number-4,非负数,:root,应用 · 环宽度
+--app-row-min-height,行最小高度,项目,长度,var(--wh-length-1d75rem),var(--wh-length-1d75rem),--wh-length-1d75rem,非负长度,:root,应用 · 行最小高度
+--app-section-gap,区块间距,项目,长度,var(--wh-length-24px),var(--wh-length-24px),--wh-length-24px,非负长度,:root,应用 · 区块间距
+--app-sidebar-width,侧栏宽度,项目,长度,var(--wh-length-216px),var(--wh-length-216px),--wh-length-216px,非负长度,:root,应用 · 侧栏宽度
+--app-space-1,间距1,项目,长度,var(--wh-length-4px),var(--wh-length-4px),--wh-length-4px,非负长度,:root,应用 · 间距1
+--app-space-2,间距2,项目,长度,var(--wh-length-8px),var(--wh-length-8px),--wh-length-8px,非负长度,:root,应用 · 间距2
+--app-space-3,间距3,项目,长度,var(--wh-length-12px),var(--wh-length-12px),--wh-length-12px,非负长度,:root,应用 · 间距3
+--app-space-4,间距4,项目,长度,var(--wh-length-16px),var(--wh-length-16px),--wh-length-16px,非负长度,:root,应用 · 间距4
+--app-space-5,间距5,项目,长度,var(--wh-length-20px),var(--wh-length-20px),--wh-length-20px,非负长度,:root,应用 · 间距5
+--app-space-6,间距6,项目,长度,var(--wh-length-24px),var(--wh-length-24px),--wh-length-24px,非负长度,:root,应用 · 间距6
+--app-space-8,间距8,项目,长度,var(--wh-length-32px),var(--wh-length-32px),--wh-length-32px,非负长度,:root,应用 · 间距8
+--app-space-compact,间距紧凑,项目,长度,var(--wh-length-6px),var(--wh-length-6px),--wh-length-6px,非负长度,:root,应用 · 间距紧凑
+--app-space-hairline,间距极细,项目,长度,var(--wh-length-1px),var(--wh-length-1px),--wh-length-1px,非负长度,:root,应用 · 间距极细
+--app-space-medium,间距中等,项目,长度,var(--wh-length-10px),var(--wh-length-10px),--wh-length-10px,非负长度,:root,应用 · 间距中等
+--app-space-tiny,间距微小,项目,长度,var(--wh-length-2px),var(--wh-length-2px),--wh-length-2px,非负长度,:root,应用 · 间距微小
+--app-status-disabled,状态禁用,项目,颜色,var(--wh-status-disabled),var(--wh-status-disabled),--wh-status-disabled,CSS 颜色,:root,应用 · 状态禁用
+--app-status-dot-size,状态点直径,项目,长度,var(--wh-length-0d375rem),var(--wh-length-0d375rem),--wh-length-0d375rem,非负长度,:root,应用 · 状态点直径
+--app-status-fault,故障状态,项目,颜色,var(--wh-status-fault),var(--wh-status-fault),--wh-status-fault,CSS 颜色,:root,应用 · 故障状态
+--app-status-healthy,正常状态,项目,颜色,var(--wh-status-healthy),var(--wh-status-healthy),--wh-status-healthy,CSS 颜色,:root,应用 · 正常状态
+--app-status-info,状态信息,项目,颜色,var(--wh-status-info),var(--wh-status-info),--wh-status-info,CSS 颜色,:root,应用 · 状态信息
+--app-status-warning,状态警告,项目,颜色,var(--wh-status-warning),var(--wh-status-warning),--wh-status-warning,CSS 颜色,:root,应用 · 状态警告
+--app-success-active,成功按下,项目,颜色,"color-mix(in srgb, var(--app-success-base), var(--app-text-primary) 16%)","color-mix(in srgb, var(--app-success-base), var(--app-text-primary) 16%)",--app-success-base --app-text-primary,CSS 颜色,:root,应用 · 成功按下
+--app-success-base,成功基础,项目,颜色,var(--app-status-healthy),var(--app-status-healthy),--app-status-healthy,CSS 颜色,:root,应用 · 成功基础
+--app-success-disabled,成功禁用,项目,颜色,"color-mix(in srgb, var(--app-success-base), var(--app-bg-surface) 80%)","color-mix(in srgb, var(--app-success-base), var(--app-bg-surface) 80%)",--app-success-base --app-bg-surface,CSS 颜色,:root,应用 · 成功禁用
+--app-success-hover,成功悬停,项目,颜色,"color-mix(in srgb, var(--app-success-base), var(--app-text-primary) 8%)","color-mix(in srgb, var(--app-success-base), var(--app-text-primary) 8%)",--app-success-base --app-text-primary,CSS 颜色,:root,应用 · 成功悬停
+--app-success-medium,成功中等,项目,颜色,"color-mix(in srgb, var(--app-success-base), var(--app-bg-surface) 50%)","color-mix(in srgb, var(--app-success-base), var(--app-bg-surface) 50%)",--app-success-base --app-bg-surface,CSS 颜色,:root,应用 · 成功中等
+--app-success-soft,成功柔和,项目,颜色,"color-mix(in srgb, var(--app-success-base), var(--app-bg-surface) 70%)","color-mix(in srgb, var(--app-success-base), var(--app-bg-surface) 70%)",--app-success-base --app-bg-surface,CSS 颜色,:root,应用 · 成功柔和
+--app-success-subtle,成功辅助,项目,颜色,"color-mix(in srgb, var(--app-success-base), var(--app-bg-surface) 90%)","color-mix(in srgb, var(--app-success-base), var(--app-bg-surface) 90%)",--app-success-base --app-bg-surface,CSS 颜色,:root,应用 · 成功辅助
+--app-table-label-gap,表格标签间距,项目,长度,var(--wh-length-3px),var(--wh-length-3px),--wh-length-3px,非负长度,:root,应用 · 表格标签间距
+--app-table-row-padding,表格行内边距,项目,长度,var(--wh-length-8px),var(--wh-length-8px),--wh-length-8px,非负长度,:root,应用 · 表格行内边距
+--app-table-scroll-height,表格滚动高度,项目,长度,var(--wh-length-12px),var(--wh-length-12px),--wh-length-12px,非负长度,:root,应用 · 表格滚动高度
+--app-table-scroll-rail,表格滚动轨道,项目,长度,var(--app-table-scroll-height),var(--app-table-scroll-height),--app-table-scroll-height,非负长度,.el-table--scrollable-x>.el-table__inner-wrapper>.el-table__body-wrapper>.el-scrollbar:has(>.el-scrollbar__bar.is-horizontal),应用 · 表格滚动轨道
+--app-table-viewport-height,表格视口高度,项目,长度,var(--wh-length-35rem),var(--wh-length-35rem),--wh-length-35rem,非负长度,:root,应用 · 表格视口高度
+--app-task-line-width,任务线宽,项目,数值,var(--wh-number-1d6),var(--wh-number-1d6),--wh-number-1d6,非负数,:root,应用 · 任务线宽
+--app-task-node-padding-bottom,任务节点内边距底部,项目,长度,var(--wh-length-18px),var(--wh-length-18px),--wh-length-18px,非负长度,:root,应用 · 任务节点内边距底部
+--app-task-node-padding-x,任务节点内边距x,项目,长度,var(--wh-length-9px),var(--wh-length-9px),--wh-length-9px,非负长度,:root,应用 · 任务节点内边距x
+--app-text-inverse,反色文字,项目,颜色,var(--wh-text-inverse),var(--wh-text-inverse),--wh-text-inverse,CSS 颜色,:root,应用 · 反色文字
+--app-text-muted,文字弱化,项目,颜色,var(--wh-text-muted),var(--wh-text-muted),--wh-text-muted,CSS 颜色,:root,应用 · 文字弱化
+--app-text-primary,主要文字,项目,颜色,var(--wh-text-primary),var(--wh-text-primary),--wh-text-primary,CSS 颜色,:root,应用 · 主要文字
+--app-text-regular,正文文字,项目,颜色,var(--wh-text-regular),var(--wh-text-regular),--wh-text-regular,CSS 颜色,:root,应用 · 正文文字
+--app-text-secondary,文字次要,项目,颜色,var(--wh-text-secondary),var(--wh-text-secondary),--wh-text-secondary,CSS 颜色,:root,应用 · 文字次要
+--app-toolbar-gap,工具栏间距,项目,长度,var(--wh-length-12px),var(--wh-length-12px),--wh-length-12px,非负长度,:root,应用 · 工具栏间距
+--app-tooltip-max-width,提示框最大宽度,项目,长度,var(--wh-length-22d5rem),var(--wh-length-22d5rem),--wh-length-22d5rem,非负长度,:root,应用 · 提示框最大宽度
+--app-trend-1,趋势1,项目,颜色,var(--wh-trend-1),var(--wh-trend-1),--wh-trend-1,CSS 颜色,:root,多信号图表中第1个序列的曲线与图例
+--app-trend-10,趋势10,项目,颜色,var(--wh-trend-10),var(--wh-trend-10),--wh-trend-10,CSS 颜色,:root,多信号图表中第10个序列的曲线与图例
+--app-trend-2,趋势2,项目,颜色,var(--wh-trend-2),var(--wh-trend-2),--wh-trend-2,CSS 颜色,:root,多信号图表中第2个序列的曲线与图例
+--app-trend-3,趋势3,项目,颜色,var(--wh-trend-3),var(--wh-trend-3),--wh-trend-3,CSS 颜色,:root,多信号图表中第3个序列的曲线与图例
+--app-trend-4,趋势4,项目,颜色,var(--wh-trend-4),var(--wh-trend-4),--wh-trend-4,CSS 颜色,:root,多信号图表中第4个序列的曲线与图例
+--app-trend-5,趋势5,项目,颜色,var(--wh-trend-5),var(--wh-trend-5),--wh-trend-5,CSS 颜色,:root,多信号图表中第5个序列的曲线与图例
+--app-trend-6,趋势6,项目,颜色,var(--wh-trend-6),var(--wh-trend-6),--wh-trend-6,CSS 颜色,:root,多信号图表中第6个序列的曲线与图例
+--app-trend-7,趋势7,项目,颜色,var(--wh-trend-7),var(--wh-trend-7),--wh-trend-7,CSS 颜色,:root,多信号图表中第7个序列的曲线与图例
+--app-trend-8,趋势8,项目,颜色,var(--wh-trend-8),var(--wh-trend-8),--wh-trend-8,CSS 颜色,:root,多信号图表中第8个序列的曲线与图例
+--app-trend-9,趋势9,项目,颜色,var(--wh-trend-9),var(--wh-trend-9),--wh-trend-9,CSS 颜色,:root,多信号图表中第9个序列的曲线与图例
+--app-warning-active,警告按下,项目,颜色,"color-mix(in srgb, var(--app-warning-base), var(--app-text-primary) 16%)","color-mix(in srgb, var(--app-warning-base), var(--app-text-primary) 16%)",--app-warning-base --app-text-primary,CSS 颜色,:root,应用 · 警告按下
+--app-warning-base,警告基础,项目,颜色,var(--app-status-warning),var(--app-status-warning),--app-status-warning,CSS 颜色,:root,应用 · 警告基础
+--app-warning-disabled,警告禁用,项目,颜色,"color-mix(in srgb, var(--app-warning-base), var(--app-bg-surface) 80%)","color-mix(in srgb, var(--app-warning-base), var(--app-bg-surface) 80%)",--app-warning-base --app-bg-surface,CSS 颜色,:root,应用 · 警告禁用
+--app-warning-hover,警告悬停,项目,颜色,"color-mix(in srgb, var(--app-warning-base), var(--app-text-primary) 8%)","color-mix(in srgb, var(--app-warning-base), var(--app-text-primary) 8%)",--app-warning-base --app-text-primary,CSS 颜色,:root,应用 · 警告悬停
+--app-warning-medium,警告中等,项目,颜色,"color-mix(in srgb, var(--app-warning-base), var(--app-bg-surface) 50%)","color-mix(in srgb, var(--app-warning-base), var(--app-bg-surface) 50%)",--app-warning-base --app-bg-surface,CSS 颜色,:root,应用 · 警告中等
+--app-warning-soft,警告柔和,项目,颜色,"color-mix(in srgb, var(--app-warning-base), var(--app-bg-surface) 70%)","color-mix(in srgb, var(--app-warning-base), var(--app-bg-surface) 70%)",--app-warning-base --app-bg-surface,CSS 颜色,:root,应用 · 警告柔和
+--app-warning-subtle,警告辅助,项目,颜色,"color-mix(in srgb, var(--app-warning-base), var(--app-bg-surface) 90%)","color-mix(in srgb, var(--app-warning-base), var(--app-bg-surface) 90%)",--app-warning-base --app-bg-surface,CSS 颜色,:root,应用 · 警告辅助
