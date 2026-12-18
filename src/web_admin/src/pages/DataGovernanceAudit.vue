@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useElementSize } from '@vueuse/core'
 import { useQuery } from '@tanstack/vue-query'
-import { resource } from '../api/resource'
+import { readAll } from '../api/pages'
 import TablePager from '../components/workbench/TablePager.vue'
 import { computed, ref, watch } from 'vue'
 import { useTableViewport } from '../composables/useTableViewport'
@@ -15,8 +15,8 @@ import type { AuditEvent } from '../domain/admin'
 
 const request = useQuery({
   queryKey: ['admin', 'audit'],
-  queryFn: ({ signal }) => resource<AuditEvent[]>('admin/audit', undefined, signal),
-  refetchInterval: 5000,
+  queryFn: ({ signal }) => readAll<AuditEvent>('audit', signal),
+  refetchInterval: 1000,
   retry: false,
   gcTime: 0,
 })

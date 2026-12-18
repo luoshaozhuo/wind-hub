@@ -19,7 +19,6 @@ import { mockState } from './state'
 import { findMockUnit, mockLifecycle, mockUnitState } from './overview'
 import { applyEnergyOperation, makeEnergyState, settleEnergyRestarts } from './energyConsole'
 import { analysisDevices, analysisPoints } from '../domain/workbench'
-import { useAuditPreview } from '../stores/auditPreview'
 import { inventoryForSite, summarizeInventory } from './dataInventory'
 import { liveWaveTimes, syntheticWave } from './realtimeWaveform'
 import type { WavePoint } from '../domain/waveRecording'
@@ -435,7 +434,6 @@ export const workbenchHandlers = [
     return HttpResponse.json(mockSeries(selection))
   }),
 
-  http.get('*/api/v1/admin/audit', () => HttpResponse.json(useAuditPreview().events)),
   http.get('*/api/v1/governance/inventory', async ({ request }) => {
     const farm = new URL(request.url).searchParams.get('farm') ?? ''
     return HttpResponse.json(summarizeInventory(inventoryForSite(farm, await sampleFarm(farm))))

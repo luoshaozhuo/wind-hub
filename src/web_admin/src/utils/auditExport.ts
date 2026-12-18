@@ -27,15 +27,3 @@ export function serializeAuditCsv(events: AuditEvent[]) {
       .join('\r\n')
   )
 }
-
-export function downloadAuditCsv(events: AuditEvent[]) {
-  if (!events.length) return
-  const url = URL.createObjectURL(
-    new Blob([serializeAuditCsv(events)], { type: 'text/csv;charset=utf-8' }),
-  )
-  const link = document.createElement('a')
-  link.href = url
-  link.download = 'wind-hub-audit-mock-' + new Date().toISOString().slice(0, 10) + '.csv'
-  link.click()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-}

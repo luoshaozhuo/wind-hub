@@ -2,12 +2,12 @@ import { preferenceHandlers, preferences } from './preferences'
 import { accountRoles } from '../domain/admin'
 import { grantHandlers } from './grants'
 import { setRegistry } from './registry'
-import type { AdminUser, EventInput } from '../domain/admin'
+import type { AdminUser } from '../domain/admin'
 import { http, HttpResponse } from 'msw'
 import { authorize, failure, once, sessionHeaders } from './authorization'
 import { paginate } from './pagination'
 import { previewUserId, useAccountPreview } from '../stores/accountPreview'
-import { useAuditPreview } from '../stores/auditPreview'
+import { auditHandlers } from './audit'
 import type { SessionInfo } from '../stores/session'
 import { decodeWorkingFile, type FarmCreation } from '../native-config/store'
 import { validFarmId } from '../domain/projectConfig'
@@ -40,6 +40,7 @@ function fail(error: unknown, status = 400) {
 const api = '*/api/v1'
 const root = api + '/admin'
 export const adminResources = [
+  ...auditHandlers,
   ...grantHandlers,
   ...preferenceHandlers,
   http.get(api + '/sessions/current', () => session()),
@@ -83,20 +84,6 @@ export const adminResources = [
   http.patch(api + '/users/:id', ({ request, params }) =>
     once(request, () => saveAccount(request, String(params.id)), ['管理员']),
   ),
-  http.post(root + '/audit', async ({ request }) => {
-    const actor = useAccountPreview().current?.name
-    if (!actor) return fail(Error('请先登录。'), 401)
-    const { event, id, result } = (await request.json()) as {
-      event: EventInput
-      id: string
-      result: EventInput['result']
-    }
-    const audit = useAuditPreview()
-    if (event) return HttpResponse.json({ id: audit.record({ ...event, actor }) })
-    if (!id || !result) return fail(Error('缺少审计记录。'))
-    audit.settle(id, result)
-    return HttpResponse.json({ id })
-  }),
   http.get(root + '/database', async () => {
     try {
       const file = await currentFile()

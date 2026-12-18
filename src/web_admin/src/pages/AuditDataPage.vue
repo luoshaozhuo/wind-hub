@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { useElementSize } from '@vueuse/core'
 import { useQuery } from '@tanstack/vue-query'
-import { resource } from '../api/resource'
+import { readAll } from '../api/pages'
 import TablePager from '../components/workbench/TablePager.vue'
 import { computed, ref, watch } from 'vue'
 import { useTableViewport } from '../composables/useTableViewport'
 import { auditCategories, auditResults } from '../domain/admin'
-import { downloadAuditCsv } from '../utils/auditExport'
+import { exportAudit } from '../api/audit'
+import { onBeforeUnmount } from 'vue'
+import { feedback } from '../composables/feedback'
+import { ElMessageBox } from 'element-plus'
 import { formatTimestamp } from '../utils/format'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
@@ -14,8 +17,8 @@ import type { AuditEvent } from '../domain/admin'
 
 const request = useQuery({
   queryKey: ['admin', 'audit'],
-  queryFn: ({ signal }) => resource<AuditEvent[]>('admin/audit', undefined, signal),
-  refetchInterval: 5000,
+  queryFn: ({ signal }) => readAll<AuditEvent>('audit', signal),
+  refetchInterval: 1000,
   retry: false,
   gcTime: 0,
 })
@@ -55,6 +58,44 @@ const filtered = computed(() => {
 const rows = computed(() =>
   filtered.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value),
 )
+const exporting = ref(false)
+const controller = new AbortController()
+onBeforeUnmount(() => controller.abort())
+async function download() {
+  if (exporting.value || !filtered.value.length) return
+  const rows = filtered.value
+  exporting.value = true
+  try {
+    const range = period.value?.map((t) => t.toLocaleString()).join(' 至 ') ?? '全部时间'
+    const label = [
+      range,
+      category.value === 'all' ? '全部类别' : category.value,
+      result.value === 'all' ? '全部结果' : result.value,
+      query.value.trim() || '全部关键词',
+    ].join(' · ')
+    if (
+      !(await ElMessageBox.confirm(label + '，共 ' + rows.length + ' 条。', '导出操作审计', {
+        confirmButtonText: '导出 CSV',
+        cancelButtonText: '取消',
+      }).then(
+        () => true,
+        () => false,
+      ))
+    )
+      return
+    if (controller.signal.aborted) return
+    if (
+      rows.length !== filtered.value.length ||
+      rows.some((row, i) => row.id !== filtered.value[i]?.id)
+    )
+      throw Error('筛选结果已变化，请重新核对。')
+    await exportAudit(rows, controller.signal)
+  } catch (e) {
+    if (!controller.signal.aborted) feedback.error(e instanceof Error ? e.message : '导出失败。')
+  } finally {
+    exporting.value = false
+  }
+}
 </script>
 <template>
   <div class="workbench-stack admin-compact-stack">
@@ -74,7 +115,7 @@ const rows = computed(() =>
     </el-result>
     <WorkbenchPanel v-else compact title="操作记录" description="时间为浏览器本地时间。">
       <template #actions>
-        <el-button size="small" :disabled="!filtered.length" @click="downloadAuditCsv(filtered)"
+        <el-button size="small" :disabled="!filtered.length" :loading="exporting" @click="download"
           >导出筛选结果 CSV（{{ filtered.length }} 条）</el-button
         >
       </template>
