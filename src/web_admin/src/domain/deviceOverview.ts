@@ -3,6 +3,8 @@ import { summarizeFarmDevices } from './energyFarmOverview'
 import type { EnergyDevice } from './workbench'
 
 export type DeviceMonitorAlarm = {
+  version?: number
+  recording_id?: string | null
   id: string
   message: string
   at: number

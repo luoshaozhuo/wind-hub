@@ -15,7 +15,11 @@ export async function readAll<T>(path: string, signal: AbortSignal) {
   do {
     const query = new URLSearchParams({ page_size: '500' })
     if (cursor) query.set('cursor', cursor)
-    const page: Page<T> = await resource(path + '?' + query, undefined, signal)
+    const page: Page<T> = await resource(
+      path + (path.includes('?') ? '&' : '?') + query,
+      undefined,
+      signal,
+    )
     if (!page.snapshot || (snapshot && snapshot !== page.snapshot) || !Array.isArray(page.items))
       throw Error('列表版本已变化，请刷新。')
     snapshot = page.snapshot

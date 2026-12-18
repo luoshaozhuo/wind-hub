@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DeviceEventHistory from './DeviceEventHistory.vue'
 import { computed, ref, watch } from 'vue'
 import type { EChartsOption } from 'echarts'
 import { energyUnitTargetLimits } from '../../domain/workbench'
@@ -39,6 +40,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   'update:modelValue': [open: boolean]
+  acknowledge: [event: import('../../domain/deviceOverview').DeviceMonitorEvent]
   operation: [value: MonitorOperation, label: string]
 }>()
 
@@ -278,6 +280,23 @@ const option = computed<EChartsOption>(() => {
           </div>
         </dl>
         <div class="device-event-history" :key="unit.id">
+          <DeviceEventHistory
+            :farm="farm"
+            :device="unit.id"
+            :busy="busy || !!readOnly"
+            @ack="
+              (row) =>
+                emit('acknowledge', {
+                  id: row.id,
+                  device: row.device_id,
+                  at: Date.parse(row.occurred_at),
+                  message: row.message,
+                  version: row.version,
+                  level: 'warning',
+                  acknowledgedAt: null,
+                })
+            "
+          />
           <details v-for="group in eventGroups" :key="group.key" class="device-info-alarms">
             <summary>{{ group.label }}（{{ recentEvents[group.key].length }}）</summary>
             <ul v-if="recentEvents[group.key].length">

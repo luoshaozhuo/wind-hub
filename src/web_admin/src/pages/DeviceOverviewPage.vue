@@ -5,6 +5,7 @@ import { confirmAction } from '../composables/useEditGuard'
 import { formatTimestamp } from '../utils/format'
 import { Grid, Lightning, Odometer, WindPower } from '@element-plus/icons-vue'
 import { useQuery } from '@tanstack/vue-query'
+import { resource } from '../api/resource'
 import { readMonitor, writeMonitor, type MonitorOperation } from '../api/deviceOverview'
 import DeviceMonitorPage from './DeviceMonitorPage.vue'
 import { deviceControlMode } from '../domain/deviceOverview'
@@ -179,14 +180,28 @@ async function submit(operation: MonitorOperation, label?: string) {
     submitting.value = false
   }
 }
-function acknowledgeAlarm(event: DeviceMonitorEvent) {
-  if (event.level === 'warning')
-    void submit({
-      action: 'acknowledge-device-alarm',
-      device: event.device,
-      eventId: event.id,
-      at: event.at,
-    })
+async function acknowledgeAlarm(event: DeviceMonitorEvent) {
+  if (busy.value || event.level !== 'warning' || event.acknowledgedAt != null) return
+  if (event.version == null) return feedback.warning('告警缺少版本，请刷新后重试。')
+  submitting.value = true
+  try {
+    const result = await resource<{ id: string; version: number; acknowledged_at: string }>(
+      'alarms/' + encodeURIComponent(event.id) + '/ack',
+      { farm_id: props.farm, version: event.version, comment: '' },
+    )
+    if (
+      !disposed &&
+      result.id === event.id &&
+      result.version > event.version &&
+      result.acknowledged_at
+    )
+      feedback.success('告警已确认，恢复状态单独核实。')
+  } catch (e) {
+    if (!disposed) feedback.error((e as Error).message)
+  } finally {
+    if (!disposed) await query.refetch()
+    submitting.value = false
+  }
 }
 </script>
 
@@ -363,6 +378,7 @@ function acknowledgeAlarm(event: DeviceMonitorEvent) {
         :read-only="!canWrite"
         :busy="busy"
         @operation="submit"
+        @acknowledge="acknowledgeAlarm"
       />
     </template>
   </section>

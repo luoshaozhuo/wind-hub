@@ -1,3 +1,4 @@
+import { resource } from './resource'
 import { API_BASE, ApiError } from './client'
 import type { DeviceMonitorFrame } from '../domain/deviceOverview'
 import type { EnergyFrame, EnergyOverviewMinutes } from '../domain/energyTelemetry'
@@ -12,7 +13,6 @@ export type MonitorOperation = Extract<
       | 'set-unit-running'
       | 'set-unit-limit'
       | 'set-unit-angle'
-      | 'acknowledge-device-alarm'
   }
 >
 export type MonitorSnapshot = Pick<EnergyState, 'devices' | 'automatic' | 'strategies'> & {
@@ -51,9 +51,14 @@ export async function readMonitor(
   device: string,
   signal: AbortSignal,
 ): Promise<MonitorSnapshot> {
-  const data = await request(new URLSearchParams({ farm, minutes: String(minutes), device }), {
-    signal,
+  const end = Math.floor(Date.now() / 1000) * 1000 + 1000
+  const query = new URLSearchParams({
+    farm_id: farm,
+    from: new Date(end - minutes * 60000).toISOString(),
+    to: new Date(end).toISOString(),
   })
+  if (device) query.set('device_ids', device)
+  const data = await resource<MonitorSnapshot>('monitor?' + query, undefined, signal)
   if (
     data.farm !== farm ||
     data.minutes !== minutes ||

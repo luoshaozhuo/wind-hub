@@ -1,3 +1,6 @@
+import { eventHandlers, projectEvent } from './events'
+import { authorize, failure } from './authorization'
+import { accountRoles } from '../domain/admin'
 import { nativeDraft } from '../native-config/store'
 import { getConfigCounts } from '../native-config/database'
 import { monitorSnapshot, monitoringFleet } from './monitoring'
@@ -216,8 +219,9 @@ async function sampleFarm(id: unknown) {
   )
 }
 const energyFarm = mockState.settings.site_id
-const eligibleEnergy = async (request: Request) => {
-  const farm = new URL(request.url).searchParams.get('farm')
+const eligibleEnergy = (request: Request) =>
+  energyForFarm(new URL(request.url).searchParams.get('farm') ?? '')
+async function energyForFarm(farm: string) {
   if (!(await sampleFarm(farm))) return undefined
   if (nativeDraft.value) return farmSample?.farm === farm ? farmSample.state : undefined
   return farm === energyFarm && eligibleProject(farm) ? configuredEnergy : undefined
@@ -554,15 +558,28 @@ export const workbenchHandlers = [
     operate((await request.json()) as AdminOperation),
   ),
   http.get(`${api}/storage`, () => HttpResponse.json(storage)),
-  http.get('*/api/v1/monitoring/overview', async ({ request }) => {
+  ...eventHandlers(energyForFarm),
+  http.get('*/api/v1/monitor', async ({ request }) => {
+    const denied = authorize(request, accountRoles)
+    if (denied) return denied
     const query = new URL(request.url).searchParams
-    const farm = query.get('farm') ?? ''
-    const minutes = Number(query.get('minutes'))
-    const state = await eligibleEnergy(request)
-    if (!state) return fail('当前风场暂无设备监控数据。', 404)
+    const farm = query.get('farm_id') ?? ''
+    const minutes =
+      (Date.parse(query.get('to') ?? '') - Date.parse(query.get('from') ?? '')) / 60000
+    const state = await energyForFarm(farm)
+    if (!state) return failure('当前风场暂无设备监控数据。', 404)
     if (minutes !== 10 && minutes !== 30 && minutes !== 60 && minutes !== 1440)
-      return fail('时间范围无效。', 400)
-    return HttpResponse.json(monitorSnapshot(state, farm, minutes, query.get('device') ?? ''))
+      return failure('时间范围无效。')
+    const result = monitorSnapshot(state, farm, minutes, query.get('device_ids') ?? '')
+    result.devices = result.devices.map((d) => ({
+      ...d,
+      monitor: { ...d.monitor, alarms: d.monitor.alarms.map((e) => projectEvent(d.id, e)) },
+    }))
+    return HttpResponse.json({
+      ...result,
+      observed_at: new Date(result.frame.at).toISOString(),
+      config_hash: nativeDraft.value?.hash ?? null,
+    })
   }),
   http.post('*/api/v1/monitoring/overview', async ({ request }) => {
     const operation = (await request.json()) as MonitorOperation
@@ -577,7 +594,6 @@ export const workbenchHandlers = [
         'set-unit-running',
         'set-unit-limit',
         'set-unit-angle',
-        'acknowledge-device-alarm',
       ].includes(operation.action)
     )
       return fail('机组操作无效。', 400)
