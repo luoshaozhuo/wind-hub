@@ -1,6 +1,11 @@
 import type { DraftRows } from '../domain/configDraftSchema'
 import { legacyPointCatalog, type PointCatalog } from '../domain/pointCatalog'
-import { configTables, graphDictionaryFields, type GraphDictionaryTable } from './catalog'
+import {
+  configTables,
+  graphDictionaryFields,
+  standardTables,
+  type GraphDictionaryTable,
+} from './catalog'
 import type { GraphDictionaryData, Row } from './database'
 
 export type CatalogView = {
@@ -10,13 +15,6 @@ export type CatalogView = {
   rows: Row[]
   source: 'current' | 'release' | 'observed' | 'unavailable'
 }
-
-const standards = [
-  'meta_datatype',
-  'meta_protocol_datatype',
-  'meta_iec104_type',
-  'meta_iec104_cot',
-] as const
 
 export function compatibleCatalog(
   rows: DraftRows,
@@ -83,7 +81,7 @@ export function compatibleCatalog(
         }
       : view('inst_sink')
   const byEntity: Record<string, CatalogView[]> = {
-    standards: [...standards.map(dictionary), ...usedIec],
+    standards: [...standardTables.map(dictionary), ...usedIec],
     units: [dictionary('meta_unit')],
     quantities: [dictionary('meta_quantity')],
     business: [

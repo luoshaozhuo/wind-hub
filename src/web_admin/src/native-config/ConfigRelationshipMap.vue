@@ -13,10 +13,6 @@ import {
 } from '@xyflow/vue'
 import { Connection, Lock, Remove } from '@element-plus/icons-vue'
 import '@xyflow/vue/style.css'
-import InfrastructureEditor from '../components/configuration/InfrastructureEditor.vue'
-import { scopedInventory } from './inventory'
-import DeploymentServerInstances from '../components/configuration/DeploymentServerInstances.vue'
-import { useDeploymentHosts } from '../composables/useDeploymentHosts'
 import { getFarmDraft, workingFarmRows } from './configDraft'
 import type { DraftTable } from '../domain/configDraftSchema'
 import ConfigDraftEditor from '../components/workbench/ConfigDraftEditor.vue'
@@ -26,20 +22,12 @@ import { compatibleCatalog } from './compatibleCatalog'
 import { useDrawerContent } from '../composables/useDrawerContent'
 import { badgeText, entities, entityBadge, entityStatus, links } from './configMap'
 import { getConfigCounts, readGraphDictionary, type GraphDictionaryData } from './database'
+import { dictionaries } from './catalog'
 import { nativeDraft } from './store'
 
 const props = defineProps<{ farm: string; base: string; native: boolean; initial?: string }>()
 
-const editableInventory = computed(() => props.native && nativeDraft.value?.version === '2.1.0')
-const inventory = computed(() => scopedInventory(nativeDraft.value?.inventory, props.farm))
-const { rows: hosts, query: hostQuery } = useDeploymentHosts(
-  computed(() => props.farm),
-  computed(() => !!props.farm && !editableInventory.value),
-)
-const serverCount = computed(() =>
-  editableInventory.value ? inventory.value.servers.length : hosts.value.length,
-)
-const refreshServers = () => hostQuery.refetch()
+const initialGuide = ref('')
 const selected = ref('')
 const drawerOpen = ref(false)
 const contentReady = useDrawerContent(drawerOpen, selected)
@@ -89,15 +77,7 @@ watch(
     try {
       const data = await readGraphDictionary(
         Uint8Array.from(atob(file.bytes), (c) => c.charCodeAt(0)),
-        [
-          'meta_datatype',
-          'meta_protocol_datatype',
-          'meta_iec104_type',
-          'meta_iec104_cot',
-          'meta_quantity',
-          'meta_unit',
-          'pt_business_point',
-        ],
+        dictionaries,
       )
       if (active) actualDictionary.value = { hash: file.hash, data }
     } catch {
@@ -112,8 +92,6 @@ const totals = computed<Record<string, number>>(() => {
   if (!old)
     return {
       ...(scopeReady.value ? counts.value : {}),
-      deploymentServers: serverCount.value,
-      infrastructureCount: inventory.value.instances.length,
     }
   return {
     ...compatible.value?.counts,
@@ -123,7 +101,6 @@ const totals = computed<Record<string, number>>(() => {
     dev_model: old.device_models.length,
     dev_group: old.device_groups.length,
     inst_device: old.instances.length,
-    deploymentServers: serverCount.value,
   }
 })
 const statuses = computed(() =>
@@ -168,10 +145,8 @@ const drawEdges: Edge[] = links.map((link) => {
 })
 const inLoad = computed(() => props.native && !scopeReady.value && !error.value)
 const lockedNodes = computed<Readonly<Record<string, string | undefined>>>(() => {
-  if (props.native)
-    return editableInventory.value ? {} : { infrastructure: '基础设施需要 2.1.0 工作库' }
+  if (props.native) return {}
   return {
-    infrastructure: '基础设施需要 2.1.0 工作库',
     sets: '兼容配置不单独维护测点集，可到点表查看测点。',
   }
 })
@@ -211,7 +186,6 @@ const upstreamHint = (id: string) =>
 const compatibleViews = computed(() => compatible.value?.byEntity[selected.value])
 function openNode(id: string) {
   if (!byId[id] || nodeUnavailable(id)) return
-  if (id === 'servers' && !editableInventory.value) refreshServers()
   selected.value = id
   drawerOpen.value = true
 }
@@ -228,10 +202,22 @@ watch(
   ([id, ready, native]) => {
     if (!id || (native && !ready)) return
     pendingInitial.value = ''
-    openNode(id)
+    initialGuide.value = ''
+    if (native && badges.value[id] === 'blocked') {
+      const firstAvailable = (key: string): string => {
+        const first = statuses.value[key]?.missing[0]
+        return first ? firstAvailable(first) : key
+      }
+      const target = firstAvailable(id)
+      initialGuide.value = '配置' + byId[id]?.title + '前，请先配置' + byId[target]?.title + '。'
+      openNode(target)
+    } else openNode(id)
   },
   { immediate: true },
 )
+watch(drawerOpen, (open) => {
+  if (!open) initialGuide.value = ''
+})
 watch([currentStatus, scopeReady], ([status, ready]) => {
   if (props.native && ready && status?.state === 'blocked') drawerOpen.value = false
 })
@@ -407,23 +393,10 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
     :title="activeEntity?.title ?? '配置'"
   >
     <template v-if="drawerOpen && activeEntity">
-      <p v-if="(!native && selected !== 'servers') || !contentReady" class="entity-summary">
+      <p v-if="!native || !contentReady" class="entity-summary">
         {{ activeEntity.detail }}
       </p>
       <el-skeleton v-if="!contentReady" :rows="3" animated />
-      <InfrastructureEditor
-        v-else-if="editableInventory && (selected === 'servers' || selected === 'infrastructure')"
-        :key="farm + selected"
-        :farm="farm"
-        :services="selected === 'infrastructure'"
-      />
-      <DeploymentServerInstances
-        v-else-if="selected === 'servers'"
-        :key="farm"
-        :site-id="farm"
-        in-drawer
-        @updated="refreshServers"
-      />
       <NativeConfigTable
         v-else-if="native"
         :key="activeEntity.id"
@@ -433,6 +406,7 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
         :blocked="!scopeReady || !!currentStatus?.missing.length"
       >
         <template #intro>
+          <p v-if="initialGuide" role="status" class="app-caption">{{ initialGuide }}</p>
           <p class="entity-summary">{{ activeEntity.detail }}</p>
           <p v-if="native && selected === 'groups' && !totals.dev_model" class="app-caption">
             新增<el-button

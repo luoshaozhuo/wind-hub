@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useTaskRuntime } from '../composables/useTaskRuntime'
+import ConfigurationHint from '../components/workbench/ConfigurationHint.vue'
 import TablePager from '../components/workbench/TablePager.vue'
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { useTableViewport } from '../composables/useTableViewport'
@@ -63,6 +65,14 @@ const selected = ref<Table>()
 const table = computed(() =>
   selected.value && choices.value.includes(selected.value) ? selected.value : choices.value[0]!,
 )
+const {
+  isTask,
+  states,
+  status: taskStatus,
+  allowed: canToggle,
+  toggle,
+  pending: taskPending,
+} = useTaskRuntime(table)
 const data = ref<Row[]>([]),
   cols = ref<Column[]>([]),
   total = ref(0),
@@ -752,6 +762,22 @@ async function remove(row: Row) {
       >
     </template>
     <div v-if="$slots.intro" class="native-drawer-intro"><slot name="intro" /></div>
+    <ConfigurationHint
+      v-if="isTask && !blocked && data.some((row) => taskStatus(String(row.id)) === '服务未启用')"
+      to="services"
+      message="绑定服务未启用，请在服务配置中核对对应服务。"
+    />
+    <ConfigurationHint
+      v-else-if="
+        isTask &&
+        !blocked &&
+        data.some((row) =>
+          ['主机未就绪', '服务未就绪', '服务未运行'].includes(taskStatus(String(row.id))),
+        )
+      "
+      to="deployment"
+      message="部分任务的绑定服务尚未就绪，请检查部署、启动和健康状态。"
+    />
     <div class="native-toolbar">
       <el-select
         v-if="choices.length > 1"
@@ -806,7 +832,7 @@ async function remove(row: Row) {
       </template>
     </div>
     <el-alert v-if="error" :title="error" :closable="false" type="error" />
-    <el-empty v-else-if="needsFarm" description="请在基本配置先创建并选择风场" :image-size="56" />
+    <ConfigurationHint v-else-if="needsFarm" message="请先选择或新增风场。" to="project" />
     <div v-else ref="tableViewport" :class="{ 'app-fit-table': !noTableFit }">
       <el-table
         ref="batchTable"
@@ -848,16 +874,59 @@ async function remove(row: Row) {
                 : valueText(row[c.name]) || '—'
           }}</template>
         </el-table-column>
-        <el-table-column v-if="!readonlyTables.has(table)" label="操作" width="108" fixed="right">
+        <el-table-column
+          v-if="isTask"
+          label="运行状态"
+          width="132"
+          fixed="right"
+          show-overflow-tooltip
+        >
+          <template #default="{ row }"
+            ><el-tag
+              :type="
+                !states.get(row.id)?.ready
+                  ? 'warning'
+                  : states.get(row.id)?.running
+                    ? 'success'
+                    : 'info'
+              "
+              :title="states.get(row.id)?.service"
+              >{{ taskStatus(String(row.id)) }}</el-tag
+            ></template
+          >
+        </el-table-column>
+        <el-table-column
+          v-if="!readonlyTables.has(table)"
+          label="操作"
+          :width="isTask ? 166 : 108"
+          fixed="right"
+        >
           <template #default="{ row }">
+            <el-button
+              v-if="isTask"
+              link
+              :type="states.get(row.id)?.running ? 'warning' : 'primary'"
+              :loading="taskPending === row.id"
+              :disabled="loading || busy || !canToggle(row.id)"
+              @click="toggle(row.id)"
+              >{{ states.get(row.id)?.running ? '停止' : '启动' }}</el-button
+            >
             <el-button
               link
               type="primary"
-              :disabled="loading || busy"
+              :disabled="
+                loading || busy || (isTask && (!!taskPending || states.get(row.id)?.running))
+              "
               @click="start(row, $event.currentTarget)"
               >编辑</el-button
             >
-            <el-button link type="danger" :disabled="loading || busy" @click="remove(row)"
+            <el-button
+              link
+              type="danger"
+              :disabled="
+                loading || busy || (isTask && (!!taskPending || states.get(row.id)?.running))
+              "
+              @click="remove(row)"
               >删除</el-button
             >
           </template>

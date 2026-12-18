@@ -38,6 +38,7 @@ describe('configuration graph with a selected compatible DB', () => {
     const result = compatibleCatalog(rows, undefined, {}, release)
     expect(result.byEntity.standards?.map((v) => v.title)).toEqual([
       '数据类型',
+      '协议',
       '协议原始类型',
       'IEC 104 TYPE',
       'IEC 104 COT',

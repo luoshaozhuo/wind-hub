@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConfigurationHint from '../components/workbench/ConfigurationHint.vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { feedback } from '../composables/feedback'
 import { confirmAction } from '../composables/useEditGuard'
@@ -449,7 +450,12 @@ const canNotify = computed(
       aria-label="选择 SQLite 配置库"
       @change="importDatabase"
     />
-    <p v-if="farm && !configService.ready" class="app-caption service-status">
+    <ConfigurationHint
+      v-if="farm && context && !configService.ready && !syncing"
+      :message="configService.reason + '。请检查配置服务的部署和启动状态。'"
+      to="deployment"
+    />
+    <p v-else-if="farm && !configService.ready" class="app-caption service-status">
       {{ syncing ? '正在检查 Config Service' : configService.reason }}
     </p>
     <section v-if="activeSite" class="module-section">

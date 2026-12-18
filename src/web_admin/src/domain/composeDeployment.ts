@@ -38,6 +38,7 @@ export function roleOf(name: string, def: MapValue) {
   return typeof role === 'string' && roleNames.has(role) ? role : name
 }
 const newService = (role: Role, baseline: string) => ({
+  restart: 'always',
   image: repeatable(role) ? infra[role as keyof typeof infra] : baseline || '${WINDHUB_IMAGE}',
   'x-wind-hub-role': role,
 })

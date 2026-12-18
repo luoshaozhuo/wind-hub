@@ -118,7 +118,7 @@ it('splits basic and task configuration in the Admin preview without breaking bo
   expect(adminPreviewMenu[0].pages.map(([, label]) => label)).toEqual([
     '系统监控',
     '基本配置',
-    '任务配置',
+    '任务管理',
     '系统诊断',
     '数据治理',
     '用户管理',

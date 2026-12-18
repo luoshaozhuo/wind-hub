@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConfigurationHint from '../workbench/ConfigurationHint.vue'
 import { computed, reactive, ref } from 'vue'
 import { nativeDraft, persistNative } from '../../native-config/store'
 import { editInventory } from '../../native-config/database'
@@ -19,6 +20,7 @@ import { feedback } from '../../composables/feedback'
 import { useAuditAttempt } from '../../composables/useAuditAttempt'
 import NativeEditorShell from '../../native-config/NativeEditorShell.vue'
 
+const emit = defineEmits<{ updated: [] }>()
 const props = defineProps<{ farm: string; services: boolean }>()
 const inventory = computed(() => scopedInventory(nativeDraft.value?.inventory, props.farm))
 const editing = ref(false),
@@ -114,11 +116,12 @@ async function apply(change: Change, question?: string) {
         old?.managed &&
         runtime.compose.nodes.some((n) => n.hostname === old.server && n.services.includes(old.id))
       )
-        throw Error('请先移除已部署的实例。')
+        throw Error('请先在应用部署中解除分配或删除已部署实例。')
     }
     if (nativeDraft.value?.hash !== file.hash || farm !== props.farm)
       throw Error('工作库已变化，请重新核对。')
     await persistNative(next, file.hash)
+    emit('updated')
     audit('配置资源', farm + ' / ' + id, '修改')('成功')
     editing.value = false
     feedback.success('已保存至工作库，未推送或部署。')
@@ -156,10 +159,16 @@ function save() {
 </script>
 <template>
   <section v-if="!editing" class="inventory">
+    <ConfigurationHint
+      v-if="services && !inventory.servers.length"
+      message="缺少所属服务器，请在应用部署的「服务器管理」中添加服务器。"
+      local
+      to="deployment"
+    />
     <div class="inventory-tools">
       <span class="app-caption">{{
         services
-          ? '每个实例必须绑定一台服务器。独立服务仅探测端口。'
+          ? '每个实例必须绑定一台服务器。外部服务仅探测端口。'
           : '外部服务器仅用于展示与探测。受管服务器保存前检查连接。'
       }}</span>
       <el-button
@@ -217,7 +226,7 @@ function save() {
         >
         <el-table-column label="管理方式" width="100"
           ><template #default="{ row }">{{
-            row.managed ? '随部署' : '独立只读'
+            row.managed ? '随部署' : '外部服务'
           }}</template></el-table-column
         >
         <el-table-column label="操作" fixed="right" width="116"
@@ -302,7 +311,7 @@ function save() {
         /></el-form-item>
         <el-form-item label="管理方式"
           ><el-radio-group v-model="instance.managed"
-            ><el-radio :value="false">独立服务</el-radio
+            ><el-radio :value="false">外部服务</el-radio
             ><el-radio :value="true" :disabled="!host(instance.server)?.managed"
               >随 Wind Hub 部署</el-radio
             ></el-radio-group

@@ -105,10 +105,10 @@ function shownValue(value: unknown) {
         v-if="!selected"
         :description="
           !siteId
-            ? '请先在系统配置选择风场'
+            ? '请在基本配置 → 项目设定选择风场'
             : devices.length
               ? '请选择设备实例'
-              : '当前风场尚未添加设备'
+              : '当前风场尚无设备，请在基本配置 → 配置关系图添加设备实例'
         "
         :image-size="60"
       />

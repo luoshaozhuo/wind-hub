@@ -1,6 +1,6 @@
 <h1 class="title">Storage Service 软件设计</h1>
 
-<p class="subtitle">v2_18 · 20261207 · Storage Service 软件设计</p>
+<p class="subtitle">v2_20 · 20261218 · Storage Service 软件设计</p>
 
 <style>
 body {
@@ -151,120 +151,120 @@ pre code {
 ## 目录
 
 - 1. 软件需求
-  - 1.1. 原始需求
-    - 1.1.1. UR-01 启动与场站建库
-      - 1.1.1.1. 基本信息与触发方式
-      - 1.1.1.2. 业务流程
-      - 1.1.1.3. 业务规则
-      - 1.1.1.4. 关键约束
-      - 1.1.1.5. 可配置参数
-      - 1.1.1.6. 异常及处理
-    - 1.1.2. UR-02 设备行与历史版本
-      - 1.1.2.1. 基本信息与触发方式
-      - 1.1.2.2. 业务流程
-      - 1.1.2.3. 业务规则
-      - 1.1.2.4. 关键约束
-      - 1.1.2.5. 可配置参数
-      - 1.1.2.6. 异常及处理
-    - 1.1.3. UR-03 可靠批写与恢复
-      - 1.1.3.1. 基本信息与触发方式
-      - 1.1.3.2. 业务流程
-      - 1.1.3.3. 业务规则
-      - 1.1.3.4. 关键约束
-      - 1.1.3.5. 可配置参数
-      - 1.1.3.6. 异常及处理
-    - 1.1.4. UR-04 历史查询和导出
-      - 1.1.4.1. 基本信息与触发方式
-      - 1.1.4.2. 业务流程
-      - 1.1.4.3. 业务规则
-      - 1.1.4.4. 关键约束
-      - 1.1.4.5. 可配置参数
-      - 1.1.4.6. 异常及处理
-    - 1.1.5. UR-05 配置生效与备份恢复
-      - 1.1.5.1. 基本信息与触发方式
-      - 1.1.5.2. 业务流程
-      - 1.1.5.3. 业务规则
-      - 1.1.5.4. 关键约束
-      - 1.1.5.5. 可配置参数
-      - 1.1.5.6. 异常及处理
-    - 1.1.6. UR-06 观测与容量
-      - 1.1.6.1. 基本信息与触发方式
-      - 1.1.6.2. 业务流程
-      - 1.1.6.3. 业务规则
-      - 1.1.6.4. 关键约束
-      - 1.1.6.5. 可配置参数
-      - 1.1.6.6. 异常及处理
-  - 1.2. 功能需求
-  - 1.3. 性能需求
-  - 1.4. 可靠性需求
-  - 1.5. 安全需求
-  - 1.6. 横切能力需求
-  - 1.7. 总—分一致性检查
+  - 1.1 原始需求
+    - 1.1.1 UR-01 启动与场站建库
+      - 1.1.1.1 基本信息与触发方式
+      - 1.1.1.2 业务流程
+      - 1.1.1.3 业务规则
+      - 1.1.1.4 关键约束
+      - 1.1.1.5 可配置参数
+      - 1.1.1.6 异常及处理
+    - 1.1.2 UR-02 设备行与历史版本
+      - 1.1.2.1 基本信息与触发方式
+      - 1.1.2.2 业务流程
+      - 1.1.2.3 业务规则
+      - 1.1.2.4 关键约束
+      - 1.1.2.5 可配置参数
+      - 1.1.2.6 异常及处理
+    - 1.1.3 UR-03 可靠批写与恢复
+      - 1.1.3.1 基本信息与触发方式
+      - 1.1.3.2 业务流程
+      - 1.1.3.3 业务规则
+      - 1.1.3.4 关键约束
+      - 1.1.3.5 可配置参数
+      - 1.1.3.6 异常及处理
+    - 1.1.4 UR-04 历史查询和导出
+      - 1.1.4.1 基本信息与触发方式
+      - 1.1.4.2 业务流程
+      - 1.1.4.3 业务规则
+      - 1.1.4.4 关键约束
+      - 1.1.4.5 可配置参数
+      - 1.1.4.6 异常及处理
+    - 1.1.5 UR-05 配置生效与备份恢复
+      - 1.1.5.1 基本信息与触发方式
+      - 1.1.5.2 业务流程
+      - 1.1.5.3 业务规则
+      - 1.1.5.4 关键约束
+      - 1.1.5.5 可配置参数
+      - 1.1.5.6 异常及处理
+    - 1.1.6 UR-06 观测与容量
+      - 1.1.6.1 基本信息与触发方式
+      - 1.1.6.2 业务流程
+      - 1.1.6.3 业务规则
+      - 1.1.6.4 关键约束
+      - 1.1.6.5 可配置参数
+      - 1.1.6.6 异常及处理
+  - 1.2 功能需求
+  - 1.3 性能需求
+  - 1.4 可靠性需求
+  - 1.5 安全需求
+  - 1.6 横切能力需求
+  - 1.7 总—分一致性检查
 - 2. 用例视图
-  - 2.1. 系统上下文图
-  - 2.2. 业务场景与完整用例
-    - 2.2.1. STO-UC-01 初始化、Schema 和历史版本
-    - 2.2.2. STO-UC-02 可靠批写和恢复
-    - 2.2.3. STO-UC-03 历史查询、聚合、导出
-    - 2.2.4. STO-UC-04 配置、观测、容量与备份
-  - 2.3. 关键业务交互
-  - 2.4. 用例覆盖检查
+  - 2.1 系统上下文图
+  - 2.2 业务场景与完整用例
+    - 2.2.1 STO-UC-01 初始化、Schema 和历史版本
+    - 2.2.2 STO-UC-02 可靠批写和恢复
+    - 2.2.3 STO-UC-03 历史查询、聚合、导出
+    - 2.2.4 STO-UC-04 配置、观测、容量与备份
+  - 2.3 关键业务交互
+  - 2.4 用例覆盖检查
 - 3. 逻辑视图
-  - 3.1. 模块设计（含 Level 1 DFD）
-  - 3.2. 领域数据模型
-  - 3.3. 业务状态机
-  - 3.4. 错误类设计
-  - 3.5. 关键组件协作
+  - 3.1 模块设计（含 Level 1 DFD）
+  - 3.2 领域数据模型
+  - 3.3 状态机
+  - 3.4 错误类设计
+  - 3.5 组件协作
 - 4. 进程视图
-  - 4.1. 模块生命周期状态机
-  - 4.2. 启动与关闭流程
-    - 4.2.1. 冷启动
-    - 4.2.2. 安全退出
-  - 4.3. 运行时执行单元及任务映射
-  - 4.4. 并发同步调度
-  - 4.5. 资源管理、背压与故障恢复
+  - 4.1 模块生命周期状态机
+  - 4.2 模块启动与关闭流程
+    - 4.2.1 冷启动流程
+    - 4.2.2 退出流程
+  - 4.3 运行时执行单元与任务映射
+  - 4.4 并发、同步与调度
+  - 4.5 资源管理与故障恢复
 - 5. 开发视图
-  - 5.1. 工程目录结构
-  - 5.2. 分层职责及对应测试
-  - 5.3. 静态依赖方向与端口实现
-  - 5.4. 运行时组件与源码责任映射
+  - 5.1 工程目录结构
+  - 5.2 分层职责及对应测试
+  - 5.3 静态依赖方向与端口实现
+  - 5.4 运行时组件与源码责任映射
 - 6. 物理视图（部署视图）
-  - 6.1. 部署拓扑及网络依赖
-  - 6.2. 配置、资源和故障域
+  - 6.1 部署拓扑及网络依赖
+  - 6.2 配置、资源和故障域
 - 7. 对外接口与通信契约
-  - 7.1. 接口分类与责任
-  - 7.2. 专用接口契约
-  - 7.3. 公共接口实现和错误映射
-  - 7.4. 关键接口时序
+  - 7.1 接口分类与责任
+  - 7.2 专用接口契约
+  - 7.3 公共接口实现和错误映射
+  - 7.4 关键接口时序
 - 8. 专题技术设计
-  - 8.1. 数据库及版本化宽表
-  - 8.2. Schema 生成与类型
-  - 8.3. Quality 与 NULL
-  - 8.4. 写入与确认
-  - 8.5. 故障和覆盖顺序
-  - 8.6. 外部适配与集成契约
-    - 8.6.1. Kafka JSON v3 消费与跨模块契约
-    - 8.6.2. 运行配置与热更新
-  - 8.7. 安全、可观测与运行管理
-    - 8.7.1. 指标与诊断
+  - 8.1 数据库及版本化宽表
+  - 8.2 Schema 生成与类型
+  - 8.3 Quality 与 NULL
+  - 8.4 写入与确认
+  - 8.5 故障和覆盖顺序
+  - 8.6 外部适配与集成契约
+    - 8.6.1 Kafka JSON v3 消费与跨模块契约
+    - 8.6.2 运行配置与热更新
+  - 8.7 安全、可观测与运行管理
+    - 8.7.1 指标与诊断
 - 9. 配置设计
-  - 9.1. Service 配置
-  - 9.2. 业务配置
-  - 9.3. 配置模型与完整性
+  - 9.1 Service 配置
+  - 9.2 业务配置
+  - 9.3 配置模型与完整性
 - 10. 测试与验收
-  - 10.1. 验收范围、真实依赖与正确性门禁
-  - 10.2. 完整用例测试与验收
-    - 10.2.1. STO-UC-01 初始化、Schema 和历史版本
-    - 10.2.2. STO-UC-02 可靠批写和恢复
-    - 10.2.3. STO-UC-03 历史查询、聚合、导出
-    - 10.2.4. STO-UC-04 配置、观测、容量与备份
-  - 10.3. 非功能验收及限时能力探索
-  - 10.4. 需求—用例—测试用例追溯矩阵
-  - 10.5. 执行证据与裁决
-  - 10.6. 既有宽表功能、TDengine 与容量测试细目
-    - 10.6.1. 功能、可靠性及配置
-    - 10.6.2. TDengine 专项
-    - 10.6.3. 单实例容量
+  - 10.1 测试范围与环境
+  - 10.2 用例测试与验收
+    - 10.2.1 TC-01（STO-UC-01） 初始化、Schema 和历史版本
+    - 10.2.2 TC-02（STO-UC-02） 可靠批写和恢复
+    - 10.2.3 TC-03（STO-UC-03） 历史查询、聚合、导出
+    - 10.2.4 TC-04（STO-UC-04） 配置、观测、容量与备份
+  - 10.3 非功能验收与能力探索
+  - 10.4 需求—用例—测试用例追溯矩阵
+  - 10.5 验收结果与证据要求
+  - 10.6 既有宽表功能、TDengine 与容量测试细目
+    - 10.6.1 功能、可靠性及配置
+    - 10.6.2 TDengine 专项
+    - 10.6.3 单实例容量
 
 # 1. 软件需求
 
@@ -605,7 +605,7 @@ flowchart TD
 
 ## 1.2 功能需求
 
-按需建库建表、质量/历史版本、完整宽表写入、查询/导出、备份和九项 Common/九项专用服务。
+按需建库建表、质量/历史版本、完整宽表写入、查询/导出、备份和九项 Common/十三项专用服务。
 
 ## 1.3 性能需求
 
@@ -634,6 +634,7 @@ Farm/对象授权、Bearer、SQL 标识符白名单、秘密不回显。
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TB
+    EM["EM 与 Commander"] <-->|"控制记录与逐项回执"| S
     K["Kafka"] -->|"设备记录、分区及 Offset"| S["0 Storage Service"]
     CFG["Configuration Service"] -->|"类型化运行配置和全局 Hash"| S
     U["查询及运维客户端"] -->|"查询、聚合、导出和诊断请求"| S
@@ -803,7 +804,8 @@ flowchart TB
     P3 -->|"合法表结构"| P4
     P4 -->|"批写与 DDL 结果"| TD["TDengine 边界"]
     TD -->|"结果或 UNKNOWN"| P4
-    P4 -->|"持久化确认证据"| P5["P5 OffsetTracker"]
+    CTRL["控制归档边界"] <-->|"独立证据批次与回执"| P4
+    P4 -->|"Kafka 持久化确认证据"| P5["P5 OffsetTracker"]
     P5 -->|"连续确认或暂停"| ACK["Kafka 确认边界"]
     Q["查询及运维请求"] --> P6["P6 QueryService"]
     P6 <-->|"历史数据"| TD
@@ -839,7 +841,7 @@ Level 0 的 Kafka、Configuration、TDengine、业务客户端数据流分别由
 
 字段及接口见第 7 章，宽表与质量的物理规则见第 8 章，配置见第 9 章。
 
-## 3.3 业务状态机
+## 3.3 状态机
 
 ```mermaid
 %%{init: {"state": {"useMaxWidth": true}}}%%
@@ -875,7 +877,7 @@ Blocked 不意味着丢弃未确认记录，Closing/Closed 不能掩盖未终结
 | 背压/资源 | 缓冲高水位、分区受限 | 无界排队、丢可靠数据 | 低水位恢复与负载轨迹 |
 | 查询/导出 | 无权限、非法范围或失败 | 报告虚假的完整结果 | 明确状态、独立文件及 SQL 读回 |
 
-## 3.5 关键组件协作
+## 3.5 组件协作
 
 P1→P2→P3/P4→P5 构成可靠持久化与确认链；P6 提供独立历史读取，不可以查询成功替代本批 Offset 确认。并发、取消和故障收敛见 §4.4～4.5。
 
@@ -901,9 +903,9 @@ stateDiagram-v2
 
 Pending 表示旧原生 I/O 尚未可信终结，不能报告 CLOSED；与 §3.3 的分区 Blocked 状态分开。
 
-## 4.2 启动与关闭流程
+## 4.2 模块启动与关闭流程
 
-### 4.2.1 冷启动
+### 4.2.1 冷启动流程
 
 ```mermaid
 flowchart TD
@@ -918,7 +920,7 @@ flowchart TD
 
 <p class="figure-caption">图 4-2 Storage 冷启动流程</p>
 
-### 4.2.2 安全退出
+### 4.2.2 退出流程
 
 ```mermaid
 flowchart TD
@@ -934,7 +936,7 @@ flowchart TD
 
 未确认记录保留在 Kafka；对 UNKNOWN 原生 I/O 必须维持隔离和可恢复证据。
 
-## 4.3 运行时执行单元及任务映射
+## 4.3 运行时执行单元与任务映射
 
 <p class="table-caption">表 4-1 Storage 任务、组件及资源归属</p>
 
@@ -948,7 +950,7 @@ flowchart TD
 
 任务名称代表执行职责，不强行指定 OS 线程数；同设备不可配置竞争性的 Writer。
 
-## 4.4 并发同步调度
+## 4.4 并发、同步与调度
 
 ```mermaid
 %%{init: {"sequence": {"useMaxWidth": true}}}%%
@@ -973,7 +975,7 @@ sequenceDiagram
 
 <p class="figure-caption">图 4-4 Storage 写入与 Kafka 确认竞争时序</p>
 
-## 4.5 资源管理、背压与故障恢复
+## 4.5 资源管理与故障恢复
 
 一个 Storage 服务进程；Kafka poll/heartbeat 与数据库阻塞 I/O 解耦。每分区一个有序待处理序列，允许不同设备/分区并行，禁止同一设备有相互竞争的未终结写入。同一分区同一行按 offset 升序执行，不同分区不定义全局 offset 顺序。Kafka Key 固定为场站与设备的无歧义编码（合法 ID 禁止分隔符冒充，具体编码以 Contracts 为准）。同 Topic 运行期不改变分区算法或分区数；必要迁移须停写、排空和确认旧流后切换，不允许新旧流竞争。
 
@@ -1078,14 +1080,14 @@ TDengine 进程、数据目录、WAL、磁盘及副本由部署管理。单节�
 | 接口 | 本模块角色 | 数据及安全边界 |
 |---|---|---|
 | CommonService | 入站公共九项 RPC | 已生效 DTO/Hash、真实健康、Metrics/Events、只读 Diagnose、Watch、受控 Reload |
-| StorageService | 入站专用九项 Unary RPC | 历史查询/聚合、导出/备份、统计及分区重试 |
+| StorageService | 入站十二项 Unary RPC 和一项服务端流 | 历史查询/聚合、导出与下载、备份、统计、分区重试、控制归档及覆盖查询 |
 | ConfigurationService | 出站 GetServiceRuntimeConfig | StorageRuntimeConfig 与全局 Hash，唯一配置来源 |
 | Kafka Sink Record | Consumer | 完整设备消息、Offset、安全连续 ACK |
 | TDengine | 出站适配 | DDL、STMT2、真实历史查询与受管工件 |
 
 ## 7.2 专用接口契约
 
-**规范性目标线协议：**以下完整 Protobuf 定义是 StorageService 九项专用 RPC 的正式设计，规定 Message、Enum、字段号、Wire 类型和 optional/oneof 语义，不以现有 src/contracts 实现为制定依据。业务合法域、权限、错误与副作用遵守本节全字段说明与软件需求。公共九项 RPC 仅引用正式 Common 契约，不复制定义。后续编码必须同步核验服务端、全部客户端、生成绑定和测试。
+**规范性目标线协议：**以下完整 Protobuf 定义是 StorageService 十三项专用 RPC 的正式设计，规定 Message、Enum、字段号、Wire 类型和 optional/oneof 语义，不以现有 src/contracts 实现为制定依据。业务合法域、权限、错误与副作用遵守本节全字段说明与软件需求。公共九项 RPC 仅引用正式 Common 契约，不复制定义。后续编码必须同步核验服务端、全部客户端、生成绑定和测试。
 
 ```protobuf
 syntax = "proto3";
@@ -1271,7 +1273,43 @@ message RetryBlockedPartitionResponse {
   bool accepted = 1;
   string result = 2;
 }
+message ControlRecord {
+  string farm_id = 1; string device_id = 2; string instance_id = 3; string stage = 4;
+  optional int64 source_ns = 5; int64 received_ns = 6; uint64 seq = 7;
+  string clock_source = 8; string sync_quality = 9; uint64 resolution_ns = 10;
+  string config_hash = 11; string cycle_id = 12; string request_id = 13;
+  string command_id = 14; string trial_id = 15; uint32 round_no = 16;
+  string signal_id = 17; string unit = 18; string quality = 19;
+  StorageValue value = 20; string evidence_id = 21;
+}
+message ControlBatch { repeated ControlRecord records = 1; }
+message ArchiveAck { repeated string item_status = 1; }
+message TraceQuery {
+  string farm_id = 1; string device_id = 2; int64 from_ns = 3; int64 to_ns = 4;
+  optional string signal_id = 5; optional string trial_id = 6; string cursor = 7; uint32 limit = 8;
+}
+message Gap { int64 from_ns = 1; int64 to_ns = 2; string reason = 3; }
+message TracePage { repeated ControlRecord records = 1; repeated Gap gaps = 2; string next_cursor = 3; }
+message Coverage {
+  string signal_id = 1; string config_hash = 2; optional int64 first_ns = 3;
+  optional int64 last_ns = 4; uint64 good = 5; uint64 bad = 6; uint64 duplicates = 7;
+  optional uint64 period_ns = 8; repeated Gap gaps = 9; int64 retention_cutoff_ns = 10;
+}
+message CoveragePage { repeated Coverage items = 1; string next_cursor = 2; }
+message ExportReadRequest {
+  string task_id = 1;
+  string artifact_id = 2;
+  string wind_farm_id = 3;
+}
+message ExportBlock {
+  uint64 offset = 1;
+  bytes data = 2;
+}
 service StorageService {
+  rpc ReadExport(ExportReadRequest) returns (stream ExportBlock);
+  rpc AppendControl(ControlBatch) returns (ArchiveAck);
+  rpc QueryControl(TraceQuery) returns (TracePage);
+  rpc QueryCoverage(TraceQuery) returns (CoveragePage);
   rpc QuerySamples(QuerySamplesRequest) returns (QuerySamplesResponse);
   rpc QueryAggregates(QueryAggregatesRequest) returns (QueryAggregatesResponse);
   rpc CreateExport(CreateExportRequest) returns (StorageTask);
@@ -1284,7 +1322,7 @@ service StorageService {
 }
 ```
 
-<p class="table-caption">表 7-2 StorageService 全字段约束（108 项）</p>
+<p class="table-caption">表 7-2 StorageService 样本、任务及分区字段约束</p>
 
 | 接口/消息 | 字段（编号） | 类型 | 单位 | 合法值与判定 | 错误及副作用 |
 |---|---|---|---|---|---|
@@ -1406,10 +1444,14 @@ service StorageService {
 | `StorageAggregation` | `STORAGE_AGGREGATION_UNSPECIFIED=0`、`STORAGE_AGGREGATION_COUNT=1`、`STORAGE_AGGREGATION_MIN=2`、`STORAGE_AGGREGATION_MAX=3`、`STORAGE_AGGREGATION_AVG=4` | UNSPECIFIED 不能作为有效等级/聚合/完成；NOT_COLLECTED=0 是合法质量 |
 | `StorageTaskState` | `STORAGE_TASK_STATE_UNSPECIFIED=0`、`STORAGE_TASK_STATE_QUEUED=1`、`STORAGE_TASK_STATE_RUNNING=2`、`STORAGE_TASK_STATE_SUCCEEDED=3`、`STORAGE_TASK_STATE_FAILED=4`、`STORAGE_TASK_STATE_INTERRUPTED=5` | UNSPECIFIED 不能作为有效等级/聚合/完成；NOT_COLLECTED=0 是合法质量 |
 
-<p class="table-caption">表 7-4 StorageService 九项 RPC 行为契约</p>
+<p class="table-caption">表 7-4 StorageService 十三项 RPC 行为契约</p>
 
 | RPC | 请求与响应 | 业务规则与副作用 |
 |---|---|---|
+| `ReadExport` | ExportReadRequest → 流式 ExportBlock | 仅授权成功导出，禁止读取备份 |
+| `AppendControl` | ControlBatch → ArchiveAck | 记录级幂等，逐项返回结果 |
+| `QueryControl` | TraceQuery → TracePage | 按条件关联阶段并返回真实缺口 |
+| `QueryCoverage` | TraceQuery → CoveragePage | 按版本和设备测点分别返回覆盖 |
 | `QuerySamples` | `QuerySamplesRequest` → `QuerySamplesResponse` | 授权历史 Schema、质量/NULL、类型正确 |
 | `QueryAggregates` | `QueryAggregatesRequest` → `QueryAggregatesResponse` | 授权历史 Schema、质量/NULL、类型正确 |
 | `CreateExport` | `CreateExportRequest` → `StorageTask` | 任务幂等与真实物理工件完成 |
@@ -1578,7 +1620,7 @@ DDL 仅为展示表结构的示例，a1b2c3/d4e5f6 表示截短展示用的指�
 | Kafka 确认 | Topic/Partition/Offset/Assignment Epoch、原始消息和 TDengine 真实写入结果 | 只有同代际连续前缀真实持久化才能提交 Offset；UNKNOWN、非法消息与历史身份缺失禁止越过 |
 | 查询输出 | StorageGroup/StorageColumn/StorageWideRow、schema_fingerprint | 质量、NULL、历史版本、源/业务点及顺序可逆；物理 Schema 指纹不是 point_table_id |
 
-**已闭合的双向 Wire 契约：**正式 Sink §8.10.1.6 规定 Kafka JSON v3 全部字段和编码，Storage 严格消费该 Schema，拒绝未声明的额外字段。顶层必备：`schema_version`（JSON integer 3）、`points`（非空 JSON array），以及 `record_id`、`batch_id`、`wind_farm_id`、`collector_id`、`task_id`、`device_id`、`device_type`、`device_config_id`、`point_table_id`、`data_level`、`sample_time`、`publish_time`（全为非空 JSON string）。`sample_time/publish_time` 须为 UTC RFC3339 Z。逐点必备且仅允许 `point_id`、`sample_id`、`business_point_id`、`unit`、`quality`、`value_type`、`value` 七项；除允许的 null 外均不可缺失。
+**Kafka 传输契约。**正式 Sink §8.10.1.6 规定 Kafka JSON v3 全部字段和编码，Storage 严格消费该 Schema，拒绝未声明的额外字段。顶层必备：`schema_version`（JSON integer 3）、`points`（非空 JSON array），以及 `record_id`、`batch_id`、`wind_farm_id`、`collector_id`、`task_id`、`device_id`、`device_type`、`device_config_id`、`point_table_id`、`data_level`、`sample_time`、`publish_time`（全为非空 JSON string）。`sample_time/publish_time` 须为 UTC RFC3339 Z。逐点必备且仅允许 `point_id`、`sample_id`、`business_point_id`、`unit`、`quality`、`value_type`、`value` 七项；除允许的 null 外均不可缺失。
 
 **精确值类型：**`points` 按完整历史 PointTable 的 UTF-8 point_id 升序排列；`i64/u64` 使用无损十进制 JSON string，`f64` 使用有限 JSON number，`bool` 使用 JSON boolean，`text` 使用 JSON string，`bytes` 使用小写偶数位十六进制 JSON string。`not_collected` 时 `sample_id=null`、`quality=not_collected`、`value_type=null`、`value=null`。BUSINESS 须验证批准的 `business_point_id` 和 `unit`；RAW/PROTOCOL 这两个字段必须为 null；不可用默认 0 补缺值，不能把二进制 RAW 伪造成已解码数值。
 
@@ -1586,7 +1628,7 @@ DDL 仅为展示表结构的示例，a1b2c3/d4e5f6 表示截短展示用的指�
 
 **分级持久化与确认：**根据 data_level=raw/protocol/business 分别无损写入 StorageValue 的 i64/u64/f64/bool/text/RAW bytes oneof，NULL 不设置值分支；质量依完整列序按每点 2 bit 写入，不得依发送数组顺序臆测列布局。Sink 的真实 Kafka Broker ACK 仅为生产端交付，Storage 在 TDengine 真实持久确认后才可提交有效 Assignment Epoch 的连续 Offset 前缀；UNKNOWN 不视为成功或未执行。真实容器联测需由 Sink 生产原始消息，经 Kafka/Storage 后独立 TDengine 读回。
 
-**静态契约结论：**Sink §8.10.1.6 与本节字段、类型、编码、record_id 和失败约束已双向对照；仅关闭设计字段不一致阻断，不代表真实联测通过。
+
 
 TDengine 官方参考（公开文档可能含较新版本能力，均须在 3.3.6.13 与项目实际 taosws 上验证）：
 - https://docs.tdengine.com/quick-start/data-modeling/
@@ -1598,6 +1640,8 @@ TDengine 官方参考（公开文档可能含较新版本能力，均须在 3.3.
 
 原生宽表、时间划分、列式绑定、连接复用、缓存关闭与二级压缩优先；不盲目增加细粒度压缩配置。WAL_LEVEL=2、WAL_FSYNC_PERIOD=0 为同步落盘可靠性测试基线，单节点仍不提供介质损坏容错。Kafka broker/topic/producer/consumer 消息大小必须共同容纳完整设备批次及封装开销；超限不拆完整行。可靠历史切换采用停源、排空旧 Topic、确认旧数据和归档、切换新 Topic/契约再启动，不允许混合 v2 与 v3 或永久兼容路径。实际 Topic 命名及切换程序需在配置阶段核验。
 
+
+**评价复盘的可用范围。** EE 通过授权的 QuerySamples 读取实际留存的业务值。沿用 StorageFilter 中对象、时间和数据等级约束，逐页跟随 next_page_token 并检查 complete。客户端按真实版本分组解释质量与时标。查询完成只说明本次查询结束，不证明要求的每一个时间点都有数据。聚合结果不能代替原始采样计算阶跃时间。无法通过既存字段还原的 EM 计算量、Commander 发出事件和试验标识由原服务或 EE 的证据记录提供，不从宽表猜测。
 
 ### 8.6.2 运行配置与热更新
 
@@ -1620,6 +1664,29 @@ Kafka Lag、Consumer ACK、TDengine 成功/失败行数、点/s、宽表行/s、
 
 Common Info 仅含稳定进程身份字段，Status 只反映已经生效的配置摘要和正在执行的真实 Task；最近 Reload 的结果不改变 Info 的静态身份或已存在的可靠业务记录。失败事件包含可定位对象、业务阶段、请求/样本 ID、时间和原因，不输出第三方授权/秘密或隐藏的配置数据库内部 SQL。
 
+
+**控制证据归档。** 采集和独立反馈来自现有 Kafka 样本。EM 在周期外异步追加输入快照、中间量与输出，Commander 从已落盘命令事件异步追加实际发送及反馈关联。AppendControl 仅接受授权生产方自身阶段，每批同源同实例最多 512 项，每项独立回执，失败仅重试可重试项。队列满记首尾缺口，禁止等待归档而阻塞控制，禁止用重试归档触发现场重发。查询方无追加权限。
+
+TDengine 控制库采用纳秒精度，按风场、设备、生产实例和阶段派生子表，写入时间键为该子表单写者顺序分配的归档时刻，重复时递增一纳秒，禁止替代原始时标。超级表结构如下。
+
+```sql
+CREATE STABLE control_trace (
+ archived_at TIMESTAMP, source_ns BIGINT, received_ns BIGINT, seq BIGINT,
+ clock_source VARCHAR(64), sync_quality VARCHAR(32), resolution_ns BIGINT,
+ config_hash VARCHAR(64), cycle_id VARCHAR(128), request_id VARCHAR(128),
+ command_id VARCHAR(128), trial_id VARCHAR(128), round_no INT,
+ signal_id VARCHAR(128), unit VARCHAR(32), quality VARCHAR(32),
+ encoded_value VARBINARY(4096), evidence_id VARCHAR(128), digest VARCHAR(64)
+) TAGS (farm_id VARCHAR(128), device_id VARCHAR(128), instance_id VARCHAR(128), stage VARCHAR(32));
+```
+
+ControlRecord 同名列映射，value 以 StorageValue 确定性编码存入 encoded_value，digest 取完整记录 SHA-256。按实例、序号、信号构造 evidence_id，单写者串行去重，同键同摘要重试返回原结果，不同摘要隔离。超时先按证据键查证再决定重试。读取按源时刻、实例、序号稳定分页，缺时间者单列。QueryControl 合并 sample、compute、output、dispatch、feedback 五阶段，采集和反馈只在源标识确证时关联，未关联保留独立序列。禁止跨空洞插值。
+
+QueryCoverage 按设备或单点和配置版本分段，返回实际首末时间、有效数、坏质量数、重复数、期望间隔、缺口与留存截止。周期任务按源计划计算应有槽位，变化上报没有心跳时不推算完整率。按最早可读时间与库策略分别报告实际及计划保留。CreateExport 固化授权、范围、列、质量和版本，GetExportTask 返回状态、artifact_id、size_bytes 与 sha256，Web 再鉴权调用 ReadExport 流式下载，不外泄宿主路径。过期文件清理不影响原数据。
+
+**跨主机导出。** ReadExport 仅接受已成功且 integrity_verified 的导出任务。逐项核对任务、工件、风场、授权及保留期限，拒绝任意路径和备份类型。artifact_path 仅对授权本机运维可见。只读句柄固定文件身份，从偏移零连续发送，每块 1 至 1048576 字节，空文件发送零块。取消、权限撤销或读取失败立即关闭，禁止返回成功终态。接收方必须同时验证流正常结束、偏移连续、长度与 SHA-256，一致方可发布。重试从零开始。TC-03 使用不同主机无共享卷，注入中途断链、过期、跨场和摘要冲突。
+
+**归档关联。** seq 与 resolution_ns 限有符号 64 位非负域，round_no 限有符号 32 位非负域，超界拒绝；字段长度按 UTF-8 字节计，禁止截断。item_status 与输入等长同序，限 stored、duplicate、conflict、invalid、retryable。EM 在 output 记录携带周期、试验、轮次、设备、请求及受理后的命令键。Commander 的 dispatch 由原请求、命令和设备关联，禁止要求 Commander 推断试验编号。迟到记录依原键关联；用试验筛选时先查 EM 冻结的请求集合，再查对应发送和反馈，缺映射单列缺口。QueryControl 与 QueryCoverage 的 limit 为 1～500，游标绑定筛选、授权和首次读取的归档水位。归档重启先读子表最大归档键恢复水位，未知写入先查证，禁止按当前时间另造第二条。
 
 # 9. 配置设计
 
@@ -1685,7 +1752,7 @@ flowchart TD
 
 # 10. 测试与验收
 
-## 10.1 验收范围、真实依赖与正确性门禁
+## 10.1 测试范围与环境
 
 **模块独立验收（本章 TC 的默认且强制归属）**：真实 Storage 消费器、SQLite 身份账本、批写、备份/恢复、正式 RPC；Sink 上游可用符合冻结 Kafka JSON v3/历史身份契约的生产者替身。Kafka Broker 和 TDengine 的实际消费、Offset、宽表落盘/独立读回、数据库异常与恢复应使用真实第三方服务；Configuration 可通过符合 DTO/Hash 契约的受控配置替身驱动，Storage 自身元数据完整性不得 Mock。
 
@@ -1693,9 +1760,9 @@ flowchart TD
 
 **证据与门禁**：本模块 TC 覆盖第 1/2 章所列正常、边界、异常及恢复工况，按 `tests/storage_service/` 的 unit/module 范围执行；形成 TC→pytest nodeid、Fixture/Mock 契约、真实依赖及观测证据映射。原 TC 中出现真实上下游**业务 Service** 联调步骤或端到端读回的，按本节责任划入 `tests/cross_module/` 或 `tests/e2e/`，不作为模块 PASS 的必要前置；本模块生产逻辑、真实协议 Adapter 必测证据和资源安全判据不可裁剪。Module PASS 可进入下一模块开发，跨模块/E2E 按系统门禁单独裁决；NOT_RUN/SKIPPED/XFAIL 均不得冒充 PASS。
 
-## 10.2 完整用例测试与验收
+## 10.2 用例测试与验收
 
-### 10.2.1 STO-UC-01 初始化、Schema 和历史版本
+### 10.2.1 TC-01（STO-UC-01） 初始化、Schema 和历史版本
 
 <p class="table-caption">表 10-1 STO-UC-01 完整用例测试与验收</p>
 
@@ -1709,7 +1776,7 @@ flowchart TD
 | 验收判据 | 不预建无关表；同 Hash 不重建；新物理语义新指纹/子表，历史闭包不可覆盖，失败旧活动配置和已写记录不变；任何确定失败和 UNKNOWN 必须区别且保留原始确认责任 |
 | 证据与结果 | 外部源记录、真实 Kafka Offset/Ack、TDengine 原生 SQL 与 Storage RPC、Hash、源码 SHA、故障/恢复时标；**NOT_RUN** |
 
-### 10.2.2 STO-UC-02 可靠批写和恢复
+### 10.2.2 TC-02（STO-UC-02） 可靠批写和恢复
 
 <p class="table-caption">表 10-2 STO-UC-02 完整用例测试与验收</p>
 
@@ -1723,7 +1790,7 @@ flowchart TD
 | 验收判据 | 完整行不能拆成会相互覆盖的批次；确认/连续 Offset 不越过 UNKNOWN；失败保留待重放；RAW 不伪造源载荷，不跨等级和历史指纹混写；任何确定失败和 UNKNOWN 必须区别且保留原始确认责任 |
 | 证据与结果 | 外部源记录、真实 Kafka Offset/Ack、TDengine 原生 SQL 与 Storage RPC、Hash、源码 SHA、故障/恢复时标；**NOT_RUN** |
 
-### 10.2.3 STO-UC-03 历史查询、聚合、导出
+### 10.2.3 TC-03（STO-UC-03） 历史查询、聚合、导出
 
 <p class="table-caption">表 10-3 STO-UC-03 完整用例测试与验收</p>
 
@@ -1733,11 +1800,11 @@ flowchart TD
 | 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Storage 独立进程、Kafka、TDengine、Configuration、正式 gRPC 和可信样本源 
 | 前置条件 | 已确定授权 Farm、完整设备/点表闭包、精确原始记录、活动 `config_hash` 与真实资源/权限 |
 | 工况与输入 | 完整 Schema 分组、半开时间区间、质量筛选、分页游标和初始边界、COUNT/MIN/MAX/AVG、NULL、整数边界、流式 CSV/JSON、备份/恢复；第1章原始需求异常与第2章业务场景 的正常、边界、异常、恢复全覆盖 |
-| 执行与观测 | 以独立 SQL 查询和外部导出文件对账 gRPC 九项专属接口；确认权限、数据大小/时限和对象生命周期 |
+| 执行与观测 | 以独立 SQL 查询和外部导出文件对账 gRPC 十三项专属接口；确认权限、数据大小/时限和对象生命周期 |
 | 验收判据 | 原始历史版本身份、类型、质量和时间均不被最新配置覆盖；无样本不伪造零；导出受理与文件完成独立判定；任何确定失败和 UNKNOWN 必须区别且保留原始确认责任 |
 | 证据与结果 | 外部源记录、真实 Kafka Offset/Ack、TDengine 原生 SQL 与 Storage RPC、Hash、源码 SHA、故障/恢复时标；**NOT_RUN** |
 
-### 10.2.4 STO-UC-04 配置、观测、容量与备份
+### 10.2.4 TC-04（STO-UC-04） 配置、观测、容量与备份
 
 <p class="table-caption">表 10-4 STO-UC-04 完整用例测试与验收</p>
 
@@ -1752,7 +1819,9 @@ flowchart TD
 | 证据与结果 | 外部源记录、真实 Kafka Offset/Ack、TDengine 原生 SQL 与 Storage RPC、Hash、源码 SHA、故障/恢复时标；**NOT_RUN** |
 
 
-## 10.3 非功能验收及限时能力探索
+**评价复盘的可用范围验收。** 使用独立消费组并在历史窗口内切换点表版本。跨页核验设备、等级、版本及质量。清理部分历史后，验证原始区间不足仍能读取 EE 摘要，没有发生任何回写或隐式补样。
+
+## 10.3 非功能验收与能力探索
 
 以 P3（30 台×500 点×10 Hz，单等级 300 行/s）为目标工况，至少 600s 重复测量稳定窗口；区分 RAW/PROTOCOL/BUSINESS 三等级独立与并发实测，不以 100/300 台扩展试验自动阻断 P3。测稳态持续落库、Kafka lag/内存缓冲斜率、最终回读、错误和未完成排空、P95/P99、RSS/CPU、磁盘压缩和 WAL 容量。已有安全、数据和 offset 门禁不因性能目标降低；没有可信阈值按实际稳定上限及首次失败边界报告。
 
@@ -1783,7 +1852,21 @@ flowchart TD
 | STO-UC-03 | UR-02、UR-04 | STO-SC-004、STO-SC-005、STO-SC-011 | STO-TC-004-01、STO-TC-005-01、STO-TC-011-01 |
 | STO-UC-04 | UR-03、UR-05、UR-06 | STO-SC-007、STO-SC-008、STO-SC-009、STO-SC-010 | STO-TC-007-01、STO-TC-008-01、STO-TC-009-01、STO-TC-010-01 |
 
-## 10.5 执行证据与裁决
+TC-01、TC-02、TC-03、TC-04 分别执行 STO-UC-01 至 STO-UC-04 行内全部场景测试。TC-02 另验证同键异值隔离、确认丢失与重复回读，TC-03 核对五阶段原始时标、历史缺口、设备和测点留存、下载过期及越权拒绝。
+
+STO-UR01-E01、STO-UR01-E02 由 STO-UC-01 的 TC-01 逐项注入并恢复，核验建库隔离和重启复核。
+
+STO-UR02-E01、STO-UR02-E02 由 STO-UC-01 的 TC-01 逐项注入并恢复，核验字段拒绝及版本隔离。
+
+STO-UR03-E01、STO-UR03-E02 由 STO-UC-02 的 TC-02 逐项注入并恢复，核验未决写入和连续位点。
+
+STO-UR04-E01、STO-UR04-E02 由 STO-UC-03 的 TC-03 逐项注入并恢复，核验越权拒绝与不完整导出。
+
+STO-UR05-E01、STO-UR05-E02 由 STO-UC-04 的 TC-04 逐项注入并恢复，核验备份隔离和配置回退。
+
+STO-UR06-E01、STO-UR06-E02 由 STO-UC-04 的 TC-04 逐项注入并恢复，核验积压恢复与真实容量上界。
+
+## 10.5 验收结果与证据要求
 
 按 UC 的正常、边界、异常及恢复工况分别记录 PASS/FAIL/BLOCKED/NOT_RUN。宽表行数、Quality/RAW、时间、物理 Schema、Kafka 连续 ACK 和历史聚合均独立核验。§10.6 的 F/TD/P 验收细目按独立真实运行证据裁决，历史审计报告不能替代当前验收证据。
 
@@ -1847,4 +1930,3 @@ flowchart TD
 逐阶段测裸库、Kafka→Storage、Sink→Kafka、完整 Collector→Sink→Storage；每工况至少 60s，最高满足工况持续至少 600s。真实设备配置、不同测点、真实变化值，不以重复同一测点冒充 500 点。独立预期集合按场站/设备/Schema/ts/等级和最终 offset 内容核对实际 SQL、RPC 结果，逐值及质量核验，RAW 对照真实载荷。稳定计量窗口实际发布速率至少目标 100%，确认/最终落库不得缺行或错值，稳定期 lag 不持续增长；报告吞吐、p50/p95/p99、资源、批次大小与实际压缩。三等级同时运行单列报各级实际负载，不混淆点数、逻辑行、Kafka Record 与物理 builder。P3 为目标，不能未经授权降额认定生产 READY。仅单实例，不开展多实例容量测试。
 
 **持续容量与收尾时延分离：**单实例正式设计目标为 P3（30 台 × 500 点 × 10 Hz，300 行/s）；100/300 台作为扩展压力及容量边界评估，不自动作为 P3 合格性的阻断条件。持续容量按发布阶段稳定窗口（目前测试取发布时长的 10%～90%）内持久化行数增量除以窗口时长计算；同时检查发布速率、Kafka partition lag 与 Storage buffer 是否持续增长、UNKNOWN/Schema 冲突、最终数据完整性。60 s 用例为初筛，稳态持久化速率门槛为目标的 95%，lag 与缓冲增长斜率各不得高于目标速率的 2%；这些阈值为当前测试判定容差，不代表允许长期持续积压。最终生产资格仍需至少 600 s 的相同工况及无持续积压证据，且不允许以尾部排空掩盖稳态不足。发布结束后至完整持久化/回读结束的排空时间单独记录并用于停止、恢复及维护评估，**不得纳入连续运行吞吐率分母**。
-

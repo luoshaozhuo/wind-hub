@@ -1,6 +1,6 @@
 <h1 class="title">Commander 软件设计</h1>
 
-<p class="subtitle">v2_27 · 20261213 · Commander 软件设计</p>
+<p class="subtitle">v2_29 · 20261218 · Commander 软件设计</p>
 
 <style>
 body {
@@ -330,15 +330,14 @@ pre code {
   - 10.4 需求—用例—测试用例追溯矩阵
   - 10.5 验收结果与证据要求
 
-
 # 1. 软件需求
 
 ## 1.1 原始需求
 
-**归并后的原始需求结构：** UR-01 统一承担启动、关闭、重启及故障恢复；UR-05 统一查询公共服务信息、状态、诊断、指标、事件和能力（对应 Common 九项 RPC，并关联本模块专属 RPC）；UR-06 统一设备列表与详情；UR-07 统一安全 Reload 与实际生效配置查询（含 `GetConfig`）；UR-08 统一审计持久化与发布。原始各流程、异常表、图、参数和实现要求保留为归并需求的子场景。业务控制 UR-02/03/04 仍保持独立完整目标。新增接口属于设计目标，正式 Proto 缺口参见第七章。
+**原始需求边界。** UR-01 统一承担启动、关闭、重启及故障恢复；UR-05 统一查询公共服务信息、状态、诊断、指标、事件和能力（对应 Common 九项 RPC，并关联本模块专属 RPC）；UR-06 统一设备列表与详情；UR-07 统一安全 Reload 与实际生效配置查询（含 `GetConfig`）；UR-08 统一审计持久化与发布。原始各流程、异常表、图、参数和实现要求保留为归并需求的子场景。业务控制 UR-02/03/04 仍保持独立完整目标。新增接口属于设计目标，正式 Proto 缺口参见第七章。
 
 
-**统一 gRPC 服务接口需求归属：** 本章有关服务查询、运行状态、诊断、指标、事件、配置应用与控制执行的需求，统一约束一个对外 gRPC 服务能力，覆盖 `CommonService` 九项 RPC（`GetServiceInfo`、`GetServiceStatus`、`GetCapabilities`、`GetMetrics`、`GetEvents`、`Diagnose`、`GetConfig`、`ReloadConfig`、`Watch`）及 `CommanderService` 专属 RPC。原有各 UR 的具体业务约束仍保持有效，后续需求归并不得丢失。公共字段和错误语义按 Common v1_8；`GetConfig` 必须返回最后成功生效的类型化配置及 全局 config_hash/加载时间，`ReloadConfig` 失败不得污染生效快照。接口的异常与用例覆盖需要在第 2 章和测试章节逐项反向核对。
+**统一 gRPC 服务接口需求归属：** 本章有关服务查询、运行状态、诊断、指标、事件、配置应用与控制执行的需求，统一约束一个对外 gRPC 服务能力，覆盖 `CommonService` 九项 RPC（`GetServiceInfo`、`GetServiceStatus`、`GetCapabilities`、`GetMetrics`、`GetEvents`、`Diagnose`、`GetConfig`、`ReloadConfig`、`Watch`）及 `CommanderService` 专属 RPC。原有各 UR 的具体业务约束仍保持有效，后续需求归并不得丢失。公共字段和错误语义按 Common v1_9；`GetConfig` 必须返回最后成功生效的类型化配置及 全局 config_hash/加载时间，`ReloadConfig` 失败不得污染生效快照。接口的异常与用例覆盖需要在第 2 章和测试章节逐项反向核对。
 
 
 原始需求覆盖部署与运行生命周期、控制使用、状态与配置管理、审计及异常恢复。请求方可以是外部系统，也可以是系统内部事件触发者；业务输出与返回请求方的反馈分别描述。
@@ -640,7 +639,7 @@ GetServiceInfo 返回正式 Proto 中六个身份字段，不混入配置文件�
 
 | 场景 | 触发、输入和反馈 | 业务规则 | 安全约束与参数 |
 |---|---|---|---|
-| 服务运行状态 | API：授权 gRPC 请求到达；查询请求；GetServiceStatusResponse 仅包含 Common 运行态、依赖、观察时间和已生效全局 Hash/Reload；设备 BLOCKED 数、队列及 SQLite/Outbox 积压、容量需经 GetMetrics/GetEvents 或专用查询提供 | GetServiceInfo 返回真实身份；GetServiceStatus 只能按 Common 字段报告真实健康状态，禁止额外自定义队列、阻塞数量或存储字段。业务计数由 GetMetrics、GetEvents 或专用查询提供；进程运行不代表 READY。 | 查询不触发现场 I/O；统计及健康状态不得虚报；依赖健康、全局配置 Hash、在途命令和状态窗口按 Common v1_8。 |
+| 服务运行状态 | API：授权 gRPC 请求到达；查询请求；GetServiceStatusResponse 仅包含 Common 运行态、依赖、观察时间和已生效全局 Hash/Reload；设备 BLOCKED 数、队列及 SQLite/Outbox 积压、容量需经 GetMetrics/GetEvents 或专用查询提供 | GetServiceInfo 返回真实身份；GetServiceStatus 只能按 Common 字段报告真实健康状态，禁止额外自定义队列、阻塞数量或存储字段。业务计数由 GetMetrics、GetEvents 或专用查询提供；进程运行不代表 READY。 | 查询不触发现场 I/O；统计及健康状态不得虚报；依赖健康、全局配置 Hash、在途命令和状态窗口按 Common v1_9。 |
 
 #### 1.1.5.4 关键约束
 
@@ -648,7 +647,7 @@ GetServiceInfo 返回正式 Proto 中六个身份字段，不混入配置文件�
 
 #### 1.1.5.5 可配置参数
 
-身份、启动时间及契约版本按 Common v1_8 GetServiceInfo 返回。
+身份、启动时间及契约版本按 Common v1_9 GetServiceInfo 返回。
 
 #### 1.1.5.6 异常及处理
 
@@ -854,7 +853,7 @@ flowchart TD
 
 ## 1.2 功能需求
 
-Commander 的冻结目标接口为 CommonService 全部九项（含 GetConfig、ReloadConfig、Watch）和 CommanderService 全部七项；不设独立 Reload Service。正式 Proto/Stub 差异列为待编码收敛项；全部字段、身份和错误语义以 Common 接口设计及本模块专用契约为准。
+Commander 的冻结目标接口为 CommonService 全部九项（含 GetConfig、ReloadConfig、Watch）和 CommanderService 全部九项；不设独立 Reload Service。全部字段、身份和错误语义以 Common 接口设计及本模块专用契约为准。
 
 
 <p class="table-caption">表 1-23 功能需求</p>
@@ -998,7 +997,7 @@ Commander 的冻结目标接口为 CommonService 全部九项（含 GetConfig、
 
 ## 2.1 系统上下文图
 
-本图为唯一 Level 0 系统上下文 DFD；Commander 的外部数据流来自授权控制客户端（EnergyManager、Gateway G1 转发器、CLI）、Configuration 的类型化 DTO 和实际工业通路，出站包括持久命令账本及 JetStream 审计。操作系统进程启停属于第 4 章生命周期动作，不混作 DFD 的业务数据流。外部审计订阅方不被视为 Commander 已完成现场控制的证据。
+本图为唯一 Level 0 系统上下文 DFD；Commander 的外部数据流来自授权控制客户端（EnergyManager、Gateway G1 转发器、CLI、授权 Web Server）、Configuration 的类型化 DTO 和实际工业通路，出站包括持久命令账本及 JetStream 审计。操作系统进程启停属于第 4 章生命周期动作，不混作 DFD 的业务数据流。外部审计订阅方不被视为 Commander 已完成现场控制的证据。
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1010,6 +1009,8 @@ flowchart TB
     C <-->|"F05 原子受理账本、命令状态及查询"| DB[("D1 SQLite WAL / Outbox")]
     C -->|"F06 已落盘审计事件"| JS["E4 NATS JetStream"]
     JS -->|"F07 PubAck/失败"| C
+    R["E5 Redis"] -->|"F08 互锁与独立回读"| C
+    C <-->|"F09 发送证据与归档回执"| ST["E6 Storage"]
 ```
 
 <p class="figure-caption">图 2-1 Commander Level 0 系统上下文与数据流</p>
@@ -1022,6 +1023,8 @@ flowchart TB
 | E2 Configuration Service | F03 | 同一 SQLite 快照 DTO/Hash，只有安全生效后成为当前配置 |
 | E3 Gateway G2/工业设备通路 | F04 | 协议 I/O、命令确认或 UNKNOWN；不把传输完成冒充物理到位 |
 | D1 SQLite WAL/Outbox | F05 | 命令受理前必须持久提交；结果状态与审计一致，不是异步批次落盘后才算受理 |
+| E5 Redis | F08 | 只读实时绑定，缺少互锁证据禁止执行 |
+| E6 Storage | F09 | 可选归档，回执不能证明设备到位 |
 | E4 JetStream | F06/F07 | 只确认审计消息交付，不改变命令真实执行和原生 I/O 结算 |
 
 ## 2.2 业务场景与完整用例
@@ -1493,6 +1496,8 @@ flowchart TB
     P2 <-->|"事务受理和状态事件"| D1[("D1 SQLite WAL/Outbox")]
     P2 -->|"可执行设备请求"| P3["P3 DeviceExecutor"]
     P3 <-->|"真实执行及 UNKNOWN"| G["Gateway G2 / 设备通路"]
+    R["F08 互锁与独立回读"] --> P3
+    P4 <-->|"F09 发送证据与归档回执"| ST["归档边界"]
     P3 -->|"执行状态和结果"| P2
     D1 -->|"已持久化审计事件"| P4["P4 AuditPublisher"]
     P4 -->|"可追踪审计/发布确认"| J["JetStream 边界"]
@@ -1937,7 +1942,7 @@ sequenceDiagram
 
 ## 5.1 工程目录结构
 
-以下为当前仓库 `src/commander` 的完整 33 个 Python 文件。业务受理、设备队列、持久账本与恢复的职责遵循本章分层要求；不保留不存在的旧平铺路径。
+Commander 的源码职责按业务受理、设备队列、持久账本和恢复流程划分。
 
 ```text
 src/commander/
@@ -2139,6 +2144,7 @@ message ListPointsResponse {
   string next_page_token = 2;
 }
 message SubmitCommandRequest {
+  optional string operation_id = 7;
   string device_id = 1; string point_id = 2;
   windhub.common.v1.ScalarValue value = 3;
   google.protobuf.Timestamp expires_at = 4; string expected_revision = 5;
@@ -2152,13 +2158,18 @@ message SubmitCommandResponse {
 }
 message GetCommandResultRequest { string command_id = 1; }
 message GetCommandResultResponse {
+  string feedback_state = 11;
+  google.protobuf.Timestamp feedback_at = 12;
+  windhub.common.v1.ScalarValue feedback_value = 13;
   string command_id = 1; string state = 2; string outcome = 3;
   string error_code = 4; string message = 5; string device_id = 6;
   string point_id = 7; google.protobuf.Timestamp updated_at = 8;
   bool io_settled = 9;
+  google.protobuf.Timestamp dispatched_at = 10;
 }
 // Batch acceptance is atomic; physical execution is independently reported per item.
 message CommandItem {
+  optional string operation_id = 6;
   string device_id = 1;
   string point_id = 2;
   windhub.common.v1.ScalarValue value = 3;
@@ -2187,7 +2198,12 @@ message GetRequestResultResponse {
   google.protobuf.Timestamp updated_at = 4;
   bool io_settled = 5;
 }
+message CommandTaskKey { string task_id = 1; }
+message CommandTaskAction { string task_id = 1; optional bool running = 2; string request_id = 3; string config_hash = 4; }
+message CommandTaskState { string task_id = 1; bool enabled = 2; bool desired = 3; string actual = 4; uint32 pending = 5; string reason = 6; }
 service CommanderService {
+  rpc SetTaskState(CommandTaskAction) returns (CommandTaskState);
+  rpc GetTaskState(CommandTaskKey) returns (CommandTaskState);
   rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
   rpc GetDevice(windhub.common.v1.ObjectId) returns (GetDeviceResponse);
   rpc ListPoints(ListPointsRequest) returns (ListPointsResponse);
@@ -2198,7 +2214,7 @@ service CommanderService {
 }
 ```
 
-<p class="table-caption">表 7-1 Commander 专用 RPC 字段及约束（58 项）</p>
+<p class="table-caption">表 7-1 Commander 专用 RPC 基础字段及约束</p>
 
 | 接口/消息 | 字段（编号） | 类型 | 单位 | 合法值与判定 | 错误及副作用 |
 |---|---|---|---|---|---|
@@ -2241,6 +2257,7 @@ service CommanderService {
 | `GetCommandResultResponse` | `point_id` (7) | `string` | — | 非空且必须属于该设备允许的控制测点；禁止以业务点名越权 | 对象非法/权限不足明确拒绝；查询不触发工业写入 |
 | `GetCommandResultResponse` | `updated_at` (8) | `google.protobuf.Timestamp` | UTC | 最后持久化状态变化的 UTC 时刻，不得伪造设备反馈时刻 | 对象非法/权限不足明确拒绝；查询不触发工业写入 |
 | `GetCommandResultResponse` | `io_settled` (9) | `bool` | — | 原生写操作已结束或已可靠隔离，不再可能迟到写入。可与 UNKNOWN 并存，缺省按 false 保护 | 对象非法/权限不足明确拒绝；查询不触发工业写入 |
+| `GetCommandResultResponse` | `dispatched_at` (10) | `google.protobuf.Timestamp` | UTC | 首次有可核验发送证据的时刻，允许缺失 | 不得以入队、受理、结果更新或设备到位时间代填 |
 | `CommandItem` | `device_id` (1) | `string` | — | 非空、属于当前有效配置的受权设备，禁止跨 Farm/来源串用 | 不能混淆受理、设备确认和物理完成，结果必须可追溯 |
 | `CommandItem` | `point_id` (2) | `string` | — | 非空且必须属于该设备允许的控制测点；禁止以业务点名越权 | 不能混淆受理、设备确认和物理完成，结果必须可追溯 |
 | `CommandItem` | `value` (3) | `windhub.common.v1.ScalarValue` | — | 必须设置 Common.ScalarValue oneof，数值/类型/单位/上下限符合目标测点契约 | 不能混淆受理、设备确认和物理完成，结果必须可追溯 |
@@ -2264,7 +2281,7 @@ service CommanderService {
 
 
 
-以上代码定义 Commander 专用服务的目标字段基线；本节后续表格规定业务规则及失败语义，公共消息仅引用 Common v1_8。
+以上代码定义 Commander 专用服务的目标字段基线；本节后续表格规定业务规则及失败语义，公共消息仅引用 Common v1_9。
 
 **专用状态枚举的文字边界：** Commander 命令状态的正式受理态为 `ACCEPTED`，运行态为 `CONNECTING`/`EXECUTING`，终态包括 `SUCCEEDED`/`FAILED`/`UNKNOWN`/`INTERRUPTED`/`EXPIRED`/`CANCELLED`；不另设 `QUEUED` 作为 Wire 可返回状态。调用方不得将它们与其他模块的独立观测枚举直接按字符串相等比较；特别是 `SUCCEEDED` 仅表示得到确认的协议执行结果，不能当物理功率达标。
 
@@ -2312,7 +2329,7 @@ service CommanderService {
 
 ## 7.3 公共接口实现和错误映射
 
-Commander 依冻结 Common v1_8 实现九项公共 RPC；所有返回值来自实际控制账本、队列、设备执行资源和已生效配置，公共 Proto 不在本模块重新声明。
+Commander 依冻结 Common v1_9 实现九项公共 RPC；所有返回值来自实际控制账本、队列、设备执行资源和已生效配置，公共 Proto 不在本模块重新声明。
 
 <p class="table-caption">表 7-4 Commander Common RPC 的数据来源、状态和错误口径</p>
 
@@ -2339,16 +2356,16 @@ Commander 依冻结 Common v1_8 实现九项公共 RPC；所有返回值来自�
 | UR-03 批量 | `SubmitCommands` | 整批校验和持久受理、全部 command_id 一一返回、同设备 FIFO |
 | UR-04 单命令查询 | `GetCommandResult` | command_id 查询，逐项结果及 io_settled |
 | UR-04 请求查询 | `GetRequestResult` | request_id 查询单点或批次全部结果，支持提交响应丢失场景 |
-| 公共配置/状态 | CommonService 九项 RPC | GetConfig/ReloadConfig/Watch 由 Common v1_8 定义，不建立独立配置控制服务 |
+| 公共配置/状态 | CommonService 九项 RPC | GetConfig/ReloadConfig/Watch 由 Common v1_9 定义，不建立独立配置控制服务 |
 | 审计 | Commander Outbox + GetEvents | 不把审计发布确认等同实际控制成功 |
 | UR-01 异常恢复 | `GetRequestResult`、`GetCommandResult` | 查询不触发控制，设备写入条件由 Commander 在本地复核 |
 
-以上接口的目标契约以本设计第 7 章、正式 Commander Proto 及 Common v1_8 为准。Commander 代码是否符合完整语义，应由独立系统测试逐项裁决。
+以上接口的目标契约以本设计第 7 章、正式 Commander Proto 及 Common v1_9 为准。Commander 代码是否符合完整语义，应由独立系统测试逐项裁决。
 
 ### 7.3.1 传输错误、认证与测试要求
 
 - Common 的只读查询/订阅采用 query 权限，ReloadConfig 采用独立配置管理权限；`SubmitCommand/SubmitCommands` 采用 control 权限；ReloadConfig 由管理调用方授权。
-- 共十六项 RPC（CommonService 九项、CommanderService 七项）必须分别通过 Descriptor、服务注册、授权、期限、故障语义和调用方检查。Configuration UpdateResources 不采用已删除的配置级 revision CAS；Commander 的设备控制 expected_revision 属独立业务并发契约，Common.ReloadConfig 与上述两种操作相互独立。
+- 共十八项 RPC（CommonService 九项、CommanderService 九项）必须分别通过 Descriptor、服务注册、授权、期限、故障语义和调用方检查。Configuration UpdateResources 不采用已删除的配置级 revision CAS；Commander 的设备控制 expected_revision 属独立业务并发契约，Common.ReloadConfig 与上述两种操作相互独立。
 - 请求级 UNKNOWN、持久受理和 `io_settled` 不能由传输 ACK 代替；不得继续引用已退役的配置快照或配置广播测试。
 
 ## 7.4 关键接口时序
@@ -2377,7 +2394,7 @@ sequenceDiagram
 
 ### 7.5.1 标识及幂等受理
 
-单点与批量请求都由客户端在提交前生成并保留 `request_id`；作用域为“认证调用方 + Commander 实例 + request_id”，请求指纹包含有序全部控制项、值、期限、目标、当前生效全局 Hash 及具体点表业务身份。相同 ID 和相同内容只返回原受理记录，不再次写入；相同 ID 不同内容报告冲突。Commander 在受理返回前完成异步数据库事务，将请求指纹、全部子命令 ID 与受理状态可恢复地登记；数据库不能提交则拒绝受理。数据库操作可以异步，但 `accepted=true` 不能先于可恢复身份登记。取消和超时不撤销已受理命令；未知结果不能自动重发。标识清理后查询 NOT_FOUND 不证明先前请求未执行。
+单点与批量请求都由客户端在提交前生成并保留 `request_id`；作用域为“认证调用方 + 稳定 Commander service_id + request_id”，独占库绑定 service_id，进程重启不重置作用域，请求指纹包含方法、操作版本引用、有序全部控制项、值、期限、目标、当前生效全局 Hash 及具体点表业务身份。相同 ID 和相同内容只返回原受理记录，不再次写入；相同 ID 不同内容报告冲突。Commander 在受理返回前完成异步数据库事务，将请求指纹、全部子命令 ID 与受理状态可恢复地登记；数据库不能提交则拒绝受理。数据库操作可以异步，但 `accepted=true` 不能先于可恢复身份登记。取消和超时不撤销已受理命令；未知结果不能自动重发。标识清理后查询 NOT_FOUND 不证明先前请求未执行。
 
 **取消与持久化门禁。** 单个 RPC 的取消不能撤销已进入准入事务的控制；准入任务须独立持有至 T1 全部落盘并完成排队，或以可信未发送证据拒绝。对 SQLite 的等待具有可配置上限，超时不调度现场 I/O，保守记录 `INTERRUPTED/NOT_SENT`。重复提交在认证调用方和请求 ID 作用域内核对全部有序子项的规范 SHA-256 指纹，过期的同内容历史请求只返回原结果，不再次按当前有效期校验或重发。
 
@@ -2412,13 +2429,13 @@ sequenceDiagram
 
 ## 7.6 正式契约、控制安全和验收
 
-目标正式协议包括 CommanderService 七项、CommonService 九项，不设独立 ServiceConfigControl。单点/批量控制在持久化受理后返回稳定请求标识；同一可信 caller + request_id 同内容重试不重复现场写入，不同内容拒绝。设备级 FIFO、跨设备并行、I/O UNKNOWN 及请求级结果查询保持第 6、10 章安全约束。当前配置由 Configuration Service 提供，不通过共享源闭包、Deployment 文件、NATS 配置广播或历史候选快照加载。真实控制与配置生效须分别验收。
+目标正式协议包括 CommanderService 九项、CommonService 九项，不设独立 ServiceConfigControl。单点/批量控制在持久化受理后返回稳定请求标识；同一可信 caller + request_id 同内容重试不重复现场写入，不同内容拒绝。设备级 FIFO、跨设备并行、I/O UNKNOWN 及请求级结果查询保持第 6、10 章安全约束。当前配置由 Configuration Service 提供，不通过共享源闭包、Deployment 文件、NATS 配置广播或历史候选快照加载。真实控制与配置生效须分别验收。
 
 ## 7.7 对外接口与 Contracts
 
 提供控制提交、按 request_id/command_id 获取命令与执行结果、队列/诊断/审计查询；Gateway 正式执行接口返回 PENDING/APPLIED/UNKNOWN 等实际证据。所有结果沿正式 Contracts，禁止另设配置双版本管理 RPC。
 
-通用 RPC 严格遵循冻结 Common v1_8 的九项方法：GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose、GetConfig、ReloadConfig、Watch，均由同一 CommonService 提供；其中 Watch 是 Server Streaming，至少支持 `service.status` 强类型订阅。CommonService、CommanderService 与 Configuration 的查询/CRUD 入口相互独立，不把配置资源维护放入业务协议，也不保留独立的目标 Reload Service。
+通用 RPC 严格遵循冻结 Common v1_9 的九项方法：GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose、GetConfig、ReloadConfig、Watch，均由同一 CommonService 提供；其中 Watch 是 Server Streaming，至少支持 `service.status` 强类型订阅。CommonService、CommanderService 与 Configuration 的查询/CRUD 入口相互独立，不把配置资源维护放入业务协议，也不保留独立的目标 Reload Service。
 
 ## 7.8 控制请求、结果和审计的字段语义
 
@@ -2432,12 +2449,14 @@ sequenceDiagram
 | `GetRequestResult` | request_id | 请求受理、逐项及在途执行结果 | 重放只能按稳定 request_id 幂等查询/裁决 |
 | 审计事件 | event_id、request_id、command_id、实际状态与时间 | 已落盘记录、JetStream PubAck、最终消费各有独立事实 | 审计出口不可用时不能改变已执行指令的历史事实 |
 
-公共九项 gRPC 的字段号统一依据冻结 Common v1_8；本模块完整专用 Wire 字段基线位于 §7.2（表 7-1）。本章不将命令 ACCEPTED、协议执行和实际物理达标合并为同一成功状态。
+公共九项 gRPC 的字段号统一依据冻结 Common v1_9；本模块完整专用 Wire 字段基线位于 §7.2（表 7-1）。本章不将命令 ACCEPTED、协议执行和实际物理达标合并为同一成功状态。
 
+
+**逐命令发令证据。** 结果存储按 command_id 保留首个可核验的协议写请求发送时标。现场以协议适配器确认该命令写请求已交给传输层的观测为准。模拟以向 G2 提交执行请求的可证发送事件为准，另保留模拟生效步。仅有调用开始、超时或受理信息时字段缺失。一个可证明的合并发送可对应多条命令。迟到结果不改写首次时标。命令查询和请求内嵌逐项结果使用相同证据。该字段不得触发额外写入、补发、状态提升或解除未知写隔离。
 
 ## 7.9 Common.Watch 运行状态订阅与验收边界
 
-本模块按冻结《Common_接口设计_v1_8.md》实现 `Watch(WatchRequest) returns (stream WatchFrame)`。基础 Topic `service.status` 为必备，Filter 为缺失或空 `Any`，Payload 固定为 `GetServiceStatusResponse`；连接建立先发送当前可信快照，随后只在运行/依赖/已生效配置等状态变化时发送新帧。Common 公共帧、Gap、认证、容量和关闭语义不在此重新定义；未知或未授权 Topic、非空错误 Filter、异常 Payload 类型均明确拒绝，导出拥塞有界处理且不得阻塞业务控制或采样。当前不声明新的业务 Topic；未来新增必须先定义专用 Proto 中的 Filter/Payload 及验收场景。 `GetCapabilities.features` 仅在实现后如实声明 `watch:service.status`，不能将设计目标当作已发布能力。
+本模块按冻结《Common_接口设计_v1_9.md》实现 `Watch(WatchRequest) returns (stream WatchFrame)`。基础 Topic `service.status` 为必备，Filter 为缺失或空 `Any`，Payload 固定为 `GetServiceStatusResponse`；连接建立先发送当前可信快照，随后只在运行/依赖/已生效配置等状态变化时发送新帧。Common 公共帧、Gap、认证、容量和关闭语义不在此重新定义；未知或未授权 Topic、非空错误 Filter、异常 Payload 类型均明确拒绝，导出拥塞有界处理且不得阻塞业务控制或采样。当前不声明新的业务 Topic；未来新增必须先定义专用 Proto 中的 Filter/Payload 及验收场景。 `GetCapabilities.features` 仅在实现后如实声明 `watch:service.status`，不能将设计目标当作已发布能力。
 
 **验证目标：**真实 Server Streaming 初始状态帧、一次真实健康/配置变化帧、无状态变化不伪造数据、未知 Topic/非法 Any/无权限拒绝、慢消费者 Gap/背压、断联取消和关闭无残留。必须实际调用已注册的 RPC，不以 Mock 或 Descriptor 代替行为验收。
 
@@ -2611,6 +2630,44 @@ Common Info 仅含稳定进程身份字段，Status 只反映已经生效的配�
 
 
 
+**任务开关。** 新建任务无持久意图时默认停止，恢复已有意图仍须检查配置及未决 I/O。 GetTaskState 读取配置许可、期望运行、实际状态和未决数。SetTaskState 的 running 必须显式提供，缺省返回 INVALID_ARGUMENT，禁止解释为停止。要求独立任务管理权、非空请求键、当前配置摘要与 task_id，串行化到任务入口。停用配置不可通过启动覆盖。停止先关入口与出队闸门，未发送项终结并标明取消原因，已进入协议 I/O 的项限时等待，无法确定保留 UNKNOWN 和设备隔离。等待清零才为 STOPPED，否则 DRAINING。重启及重新启动均不得重放排队项或把未决改判失败。启动重新核对许可、资源、控制权和任务绑定，不解除未决隔离。
+
+SubmitCommand 的 operation_id 指向固定版本操作，用户业务操作必填，按任务、设备、物理点、参数单位及值域核对。接收和实际写前均查最新独立互锁、质量、模式与期限，失效拒绝。反馈按角色从授权只读实时源取发令后新样本，记录源时间、值、容差和结果。协议回执与业务生效分别返回，超时未证实不得盲重发。dispatched_at 只取协议适配器首次可证明发送的 UTC 时间。
+
+
+**Commander DB 物理结构。** 独占本地 SQLite，user_version 为 1，启用外键、WAL 与 FULL 同步。下列时间整数字段均为 UTC 毫秒，规范快照按记录对应版本解码。
+
+```sql
+PRAGMA user_version=1;
+CREATE TABLE repository_meta(name TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT;
+CREATE TABLE command_events(caller_id TEXT,request_id TEXT,item_no INTEGER,seq INTEGER,command_id TEXT NOT NULL,task_id TEXT NOT NULL,device_id TEXT NOT NULL,point_id TEXT NOT NULL,fingerprint TEXT NOT NULL,receive_seq INTEGER NOT NULL,
+ event_kind TEXT NOT NULL CHECK(event_kind IN ('ACCEPTED','CONNECTING','EXECUTING','COMPLETED','SETTLEMENT','FEEDBACK')),
+ state TEXT NOT NULL CHECK(state IN ('ACCEPTED','CONNECTING','EXECUTING','SUCCEEDED','FAILED','UNKNOWN','INTERRUPTED','EXPIRED','CANCELLED')),
+ at_ms INTEGER NOT NULL,dispatched_ms INTEGER,io_settled INTEGER NOT NULL CHECK(io_settled IN(0,1)),payload BLOB NOT NULL,published_ms INTEGER,
+ CHECK((seq=0 AND event_kind='ACCEPTED') OR (seq>0 AND event_kind<>'ACCEPTED')),
+ CHECK((event_kind IN ('ACCEPTED','CONNECTING','EXECUTING') AND state=event_kind)
+    OR (event_kind IN ('COMPLETED','SETTLEMENT','FEEDBACK') AND state IN ('SUCCEEDED','FAILED','UNKNOWN','INTERRUPTED','EXPIRED','CANCELLED'))),
+ PRIMARY KEY(caller_id,request_id,item_no,seq),UNIQUE(command_id,seq)) STRICT;
+CREATE UNIQUE INDEX command_terminal ON command_events(command_id) WHERE event_kind='COMPLETED';
+CREATE TRIGGER command_append BEFORE INSERT ON command_events WHEN NEW.seq>0 BEGIN
+ SELECT RAISE(ABORT,'invalid predecessor') WHERE NOT EXISTS(
+  SELECT 1 FROM command_events p WHERE p.command_id=NEW.command_id AND p.seq=NEW.seq-1
+  AND (p.caller_id,p.request_id,p.item_no,p.device_id,p.point_id,p.task_id,p.fingerprint,p.receive_seq)=
+      (NEW.caller_id,NEW.request_id,NEW.item_no,NEW.device_id,NEW.point_id,NEW.task_id,NEW.fingerprint,NEW.receive_seq)
+  AND ((p.event_kind IN ('ACCEPTED','CONNECTING','EXECUTING') AND NEW.event_kind IN ('CONNECTING','EXECUTING','COMPLETED'))
+    OR (p.event_kind IN ('COMPLETED','SETTLEMENT','FEEDBACK') AND NEW.event_kind IN ('SETTLEMENT','FEEDBACK') AND p.state=NEW.state)));
+END;
+CREATE INDEX command_outbox ON command_events(receive_seq,seq) WHERE published_ms IS NULL;
+CREATE TABLE command_task(task_id TEXT PRIMARY KEY,desired INTEGER NOT NULL CHECK(desired IN(0,1)),changed_ms INTEGER NOT NULL,config_hash TEXT NOT NULL) STRICT;
+CREATE TABLE task_receipt(actor TEXT,request_id TEXT,digest TEXT NOT NULL,reply BLOB NOT NULL,PRIMARY KEY(actor,request_id)) STRICT;
+```
+
+序号零为受理记录，后续事件追加。payload 固化配置摘要、原指令与阶段回执，反馈证据单独序号。任务意图与回执同事务。清理按请求整组执行，已结且已发布默认保留 365 天，未决及仍在重试有效期的键禁止清理。
+
+**可选归档出站。** 经独立限额队列调用 Storage.AppendControl，阶段限 dispatch、feedback。实例内单调分配序号，保留原始时钟与周期、请求、设备、命令及试验关联，未发生的阶段不得合成记录。按项核对回执，超时复用原证据键，溢出、禁用或重启断档记录缺口。该可选依赖不参与控制就绪判定。
+
+**控制入口一致性。** SubmitCommand.operation_id（7）与 CommandItem.operation_id（6）同为操作策略版本键。所有路径在展开批次后共用同一校验器。用户来源由已认证主体确定，禁止用省略操作键、裸点写入或批量请求跳过许可。EM、G1 机器身份仅能写入明确分配的任务与点位，角色未授权则整批拒绝。映射须唯一，任务停止、版本漂移、权限失效、互锁不满足或未知时禁止开始该项 I/O。命中设备自动控制通道的人工目标和解除只由 EM 仲裁。指令受理按原请求快照重查，重试不得因切换配置重算旧指纹后重新执行。停止时具备未发送证明者记 CANCELLED，不能证明则 UNKNOWN。COMPLETED 每条命令仅一条，后续 SETTLEMENT、FEEDBACK 只追加证据，禁止更新原业务终态。查询按最大序号合并回执，执行时间取首次可证时标。TC-02 覆盖六种终态、重试、反馈晚到、停机竞态与缺少操作键的批量请求。
+
 # 9. 配置设计
 
 ## 9.1 Service 配置
@@ -2749,6 +2806,8 @@ CLI 通过 `RestoreDatabase` 安全替换完整运行 SQLite 后，另行调用 
 | 执行与观测 | 使用真实 Configuration 修改相关/无关业务 View 并显式调用 ReloadConfig；同时执行旧命令及排队命令，检查 GetConfig、GetServiceStatus、Watch 首帧/变化、原命令绑定映射和重启需求；比较切换前后的全局 Hash。 |
 | 验收判据 | 安全切换才更新活动 Hash；旧命令不被新点表重新解释；失败保留旧态，资源不安全时返回需重启；全部关联 UR 异常必须有确定拒绝、无非法副作用和适当恢复证据，不得以正常路径通过替代异常覆盖 |
 | 证据与结果 | caller/request_id、命令/执行历史、SQLite 审计、协议实际回执与现场独立读回；故障注入及解除时刻、真实服务/协议版本、测试工况、源码 SHA、实际记录；独立执行记录 |
+
+**查询验收。** 逐协议及模拟通路核对命令结果与原始发送观测。提交前拒绝和无观测的驱动均应缺失发令时间。受理后断线、迟到终局、重启后回查及同 ID 查询不得导致第二次写入，单条与批量查询的字段存在性和值必须相同。
 
 ## 10.3 非功能验收与能力探索
 

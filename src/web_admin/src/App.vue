@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import ConfigurationHint from './components/workbench/ConfigurationHint.vue'
+import { useQuery } from '@tanstack/vue-query'
+import { getConfigCounts } from './native-config/database'
 import FeedbackStack from './components/workbench/FeedbackStack.vue'
 import { notices } from './composables/feedback'
 import { confirmLeave } from './composables/useEditGuard'
@@ -119,9 +122,11 @@ const configTabFor = (tab: typeof location.value.configurationTab) => (tab ? 'ma
 const configurationTab = ref(configTabFor(location.value.configurationTab))
 const legacyMapNodes = { 'device-types': 'models', points: 'tables', devices: 'devices' }
 const mapInitial = computed(() =>
-  location.value.configurationTab && location.value.configurationTab !== 'map'
-    ? legacyMapNodes[location.value.configurationTab]
-    : '',
+  location.value.configurationTab === 'map'
+    ? location.value.node
+    : location.value.configurationTab
+      ? legacyMapNodes[location.value.configurationTab]
+      : '',
 )
 const taskTab = computed(() => location.value.taskTab ?? 'collect')
 const lastPage: Partial<Record<WorkspaceId, PageId>> = {}
@@ -299,6 +304,29 @@ const energySection = computed(() =>
     ? energyPages[menu.value as keyof typeof energyPages]
     : undefined,
 )
+// Only intercept pages whose data source actually requires a configured device.
+const checkDevices = computed(
+  () =>
+    nativeActive.value &&
+    !!activeSite.value &&
+    (menu.value === 'DeviceMonitor' ||
+      !!energySection.value ||
+      (workspace.value.id === 'analysis' && menu.value !== 'Explore') ||
+      menu.value === 'DataLineage'),
+)
+const deviceScope = useQuery({
+  queryKey: computed(
+    () => ['configured-devices', nativeDraft.value?.hash, activeSite.value] as const,
+  ),
+  enabled: checkDevices,
+  queryFn: async ({ queryKey: [, hash, farm] }) => {
+    const file = nativeDraft.value
+    if (!file || file.hash !== hash) throw Error('工作库已变化，请重新读取。')
+    return getConfigCounts(file, ['inst_device', 'dev_group'], farm)
+  },
+  retry: false,
+  staleTime: Infinity,
+})
 </script>
 
 <template>
@@ -473,7 +501,26 @@ const energySection = computed(() =>
               :name="key"
             />
           </el-tabs>
-          <template v-if="menu === 'Overview'">
+          <el-skeleton v-if="checkDevices && deviceScope.isPending.value" :rows="3" animated />
+          <el-result
+            v-else-if="checkDevices && deviceScope.isError.value"
+            icon="error"
+            title="无法读取设备配置"
+            :sub-title="deviceScope.error.value?.message"
+            ><template #extra
+              ><el-button @click="deviceScope.refetch()">重试</el-button></template
+            ></el-result
+          >
+          <ConfigurationHint
+            v-else-if="checkDevices && deviceScope.data.value?.inst_device === 0"
+            :message="
+              deviceScope.data.value.dev_group === 0
+                ? '当前风场尚无设备实例，请先创建设备分组，再添加设备实例。'
+                : '当前风场尚无设备实例。'
+            "
+            :to="deviceScope.data.value.dev_group === 0 ? 'groups' : 'devices'"
+          />
+          <template v-else-if="menu === 'Overview'">
             <el-skeleton v-if="settingsPending" :rows="3" animated />
             <SystemOverviewPage
               v-else-if="activeSite || nativeActive || nativeError"
@@ -517,13 +564,14 @@ const energySection = computed(() =>
           </section>
           <section v-else-if="menu === 'TaskConfig'" class="configuration-workspace">
             <header class="configuration-heading">
-              <h1 class="app-section-title">任务配置</h1>
+              <h1 class="app-section-title">任务管理</h1>
             </header>
             <TaskFlowMap
               :farm="activeSite"
               :base="configStore.systemInfo.siteId.trim()"
               :native="nativeActive"
               :task="location.taskTab"
+              :outputs="location.outputs"
               @choose="selectTaskTab"
             />
           </section>

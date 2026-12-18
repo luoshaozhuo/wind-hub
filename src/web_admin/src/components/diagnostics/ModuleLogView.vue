@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConfigurationHint from '../workbench/ConfigurationHint.vue'
 import TablePager from '../../components/workbench/TablePager.vue'
 import { useTableViewport } from '../../composables/useTableViewport'
 
@@ -104,6 +105,15 @@ const timestamp = new Intl.DateTimeFormat('zh-CN', {
       type="warning"
       title="无法读取模块实例筛选项。"
       :closable="false"
+    />
+    <ConfigurationHint
+      v-if="
+        inventory.isSuccess.value &&
+        observed &&
+        !observed.units.some((unit) => unit.runtime !== 'not-installed')
+      "
+      message="当前风场尚无已部署的应用，仍可按时间查询历史日志。"
+      to="deployment"
     />
     <el-form label-position="top" class="module-filters" :disabled="busy" @submit.prevent="search">
       <el-form-item label="开始时间">

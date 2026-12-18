@@ -59,14 +59,18 @@ export const readonlyTables = new Set<Table>([
   'meta_iec104_type',
   'serv_configuration',
 ])
+export const standardTables = [
+  'meta_datatype',
+  'meta_protocol',
+  'meta_protocol_datatype',
+  'meta_iec104_type',
+  'meta_iec104_cot',
+] as const
 export const dictionaries = [
   'pt_business_point',
   'meta_unit',
   'meta_quantity',
-  'meta_datatype',
-  'meta_protocol_datatype',
-  'meta_iec104_type',
-  'meta_iec104_cot',
+  ...standardTables,
 ] as const
 export const services = [
   'serv_collector',
@@ -164,6 +168,7 @@ export const fieldTitles: Record<string, string> = {
 /** Display order follows the operational meaning of the fields; field names follow SQLite. */
 export const graphDictionaryFields = {
   meta_datatype: ['dtype', 'category', 'bit_width', 'description'],
+  meta_protocol: ['protocol', 'description'],
   meta_protocol_datatype: ['protocol', 'raw_dtype', 'size', 'description'],
   meta_iec104_type: ['code', 'name', 'description'],
   meta_iec104_cot: ['code', 'name', 'description'],

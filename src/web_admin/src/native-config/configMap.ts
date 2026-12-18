@@ -1,4 +1,4 @@
-import type { Table } from './catalog'
+import { standardTables, type Table } from './catalog'
 
 export type Entity = {
   id: string
@@ -8,17 +8,16 @@ export type Entity = {
   tables: readonly Table[]
   x: number
   y: number
-  needs?: Readonly<Record<string, readonly (Table | 'deploymentServers')[]>>
+  needs?: Readonly<Record<string, readonly Table[]>>
   builtin?: boolean
-  externalCount?: 'deploymentServers' | 'infrastructureCount'
 }
 export const entities: readonly Entity[] = [
   {
     id: 'standards',
-    title: '数据类型与 IEC 104',
-    detail: '内置类型、协议原始类型与 IEC 104 字典',
-    diagramDetail: '原始类型与 IEC 104 字典',
-    tables: ['meta_datatype', 'meta_protocol_datatype', 'meta_iec104_type', 'meta_iec104_cot'],
+    title: '数据类型与协议',
+    detail: '数据类型、通信协议、协议原始类型与 IEC 104 字典',
+    diagramDetail: '协议、原始类型与 IEC 104 字典',
+    tables: standardTables,
     x: 0,
     y: 8,
     builtin: true,
@@ -120,26 +119,6 @@ export const entities: readonly Entity[] = [
     y: 146,
     needs: { models: ['dev_model'], groups: ['dev_group'] },
   },
-  {
-    id: 'servers',
-    title: '服务器实例',
-    detail: '受管和外部服务器，按风场关联。',
-    diagramDetail: '受管主机与外部主机',
-    tables: [],
-    externalCount: 'deploymentServers',
-    x: 984,
-    y: 362,
-  },
-  {
-    id: 'infrastructure',
-    title: '基础设施实例',
-    detail: '中间件、时序库与缓存',
-    tables: [],
-    externalCount: 'infrastructureCount',
-    needs: { servers: ['deploymentServers'] },
-    x: 1230,
-    y: 362,
-  },
 ]
 export type Link = { from: string; to: string; route?: number }
 export const links: readonly Link[] = [
@@ -155,7 +134,6 @@ export const links: readonly Link[] = [
   { from: 'tables', to: 'models' },
   { from: 'models', to: 'devices' },
   { from: 'groups', to: 'devices' },
-  { from: 'servers', to: 'infrastructure' },
 ]
 export const modelTypes: Record<string, string> = {
   turbine: '风力发电机',
@@ -172,9 +150,7 @@ const entityById = new Map(entities.map((node) => [node.id, node]))
 type EntityStatus = { count: number; missing: string[]; state: 'blocked' | 'ready' | 'empty' }
 
 export function entityStatus(node: Entity, totals: Record<string, number>): EntityStatus {
-  const count = node.externalCount
-    ? (totals[node.externalCount] ?? 0)
-    : node.tables.reduce((n, table) => n + (totals[table] ?? 0), 0)
+  const count = node.tables.reduce((n, table) => n + (totals[table] ?? 0), 0)
   const missing = Object.entries(node.needs ?? {})
     .filter(([id, tables]) => {
       if (tables.some((table) => !totals[table])) return true

@@ -3,12 +3,21 @@ import { computed, ref } from 'vue'
 import { Download, Plus, Upload } from '@element-plus/icons-vue'
 import { feedback } from '../../composables/feedback'
 
+import ConfigurationHint from '../workbench/ConfigurationHint.vue'
+import LaunchOptions from './LaunchOptions.vue'
+import { nativeDraft } from '../../native-config/store'
+import InfrastructureEditor from '../configuration/InfrastructureEditor.vue'
+import DeploymentServerInstances from '../configuration/DeploymentServerInstances.vue'
+import { confirmAction } from '../../composables/useEditGuard'
 import { kinds } from '../../native-config/inventory'
 import type { DeploymentSnapshot, ServerObservation } from '../../api/deployment'
 import {
   canAdd,
   definitions,
-  pendingService,
+  addModule,
+  removeModule,
+  roleOf,
+  isModuleRole,
   exportCompose,
   parseCompose,
   roles,
@@ -23,6 +32,7 @@ import TurbinePlotOptions from '../workbench/TurbinePlotOptions.vue'
 import HostResourceRings from './HostResourceRings.vue'
 
 const props = defineProps<{
+  farm: string
   databaseHash?: string
   save: (value: Compose, action: string, target: string) => Promise<void>
   plan: Compose
@@ -32,6 +42,7 @@ const props = defineProps<{
   addInstance: (hostname: string, address: string, role: Role, instance?: string) => Promise<void>
 }>()
 const emit = defineEmits<{
+  refresh: []
   select: [value: Selection]
 }>()
 const hostStatus = (node: Node) => props.data.checks[node.hostname]?.status ?? 'offline'
@@ -42,19 +53,116 @@ const notice = ref('')
 const moduleHost = ref('')
 const moduleOpen = ref(false)
 const moduleRole = ref<Role>()
-const moduleInstance = ref<string>()
+const editor = ref<'服务器' | '基础设施实例'>()
+const hasInventory = computed(() => nativeDraft.value?.version === '2.1.0')
+const deploying = ref(false)
+const setting = ref<{ name: string; plan: Compose; source: string }>()
+function configure(node: Node, name: string) {
+  const target = pending.value.find((t) => t.node.hostname === node.hostname && t.name === name)
+  if (!target) return
+  try {
+    const plan = node.services.includes(name)
+      ? props.plan
+      : addModule(props.plan, node.hostname, target.role, target.instance)
+    setting.value = { name, plan, source: JSON.stringify(props.plan) }
+  } catch (e) {
+    feedback.error((e as Error).message)
+  }
+}
+async function saveOptions(plan: Compose, action: string, name: string) {
+  if (
+    setting.value?.source !== JSON.stringify(props.plan) ||
+    !pending.value.some((t) => t.name === name)
+  )
+    throw Error('计划或应用状态已变化，请重新打开。')
+  await props.save(plan, action, name)
+}
+
 const external = computed(() => props.data.servers?.filter((s) => !s.managed) ?? [])
 const serviceRows = (id: string) => props.data.servers?.find((s) => s.id === id)?.services ?? []
 const tcpText = (tcp: boolean | null) =>
   props.refreshFailed || tcp === null ? 'TCP 未知' : tcp ? 'TCP 可达' : 'TCP 未通'
-function install(host: string, service: ServerObservation['services'][number]) {
-  const node = props.plan.nodes.find((n) => n.hostname === host)
-  if (!node || !service.managed) return
-  openModule(node)
-  moduleInstance.value = service.id
-  moduleRole.value = service.kind
+type Target = { node: Node; name: string; role: Role; instance?: string }
+const pending = computed(() => {
+  const result: Target[] = []
+  for (const node of props.plan.nodes) {
+    for (const name of node.services) {
+      const role = roleOf(name, definitions(props.plan)[name]!)
+      if (
+        isModuleRole(role) &&
+        metadata(node, name)?.runtime === 'not-installed' &&
+        !serviceRows(node.hostname).some((i) => i.id === name)
+      )
+        result.push({ node, name, role })
+    }
+    for (const service of serviceRows(node.hostname)) {
+      const state = metadata(node, service.id)?.runtime
+      if (service.managed && (!state || state === 'not-installed'))
+        result.push({ node, name: service.id, role: service.kind, instance: service.id })
+    }
+  }
+  return result.sort(
+    (a, b) => Number(b.role === 'configuration') - Number(a.role === 'configuration'),
+  )
+})
+async function deploy(targets: Target[]) {
+  if (deploying.value || !targets.length || props.refreshFailed) return
+  deploying.value = true
+  try {
+    try {
+      await confirmAction(
+        '部署 ' +
+          targets.map((t) => t.node.hostname + ' / ' + t.name).join('、') +
+          '？部署完成后需手动启动。',
+        '确认部署',
+        { confirmButtonText: '部署' },
+      )
+    } catch {
+      return
+    }
+    const failed: string[] = []
+    for (const t of targets) {
+      try {
+        if (
+          props.refreshFailed ||
+          hostStatus(t.node) !== 'ready' ||
+          !pending.value.some(
+            (x) =>
+              x.node.hostname === t.node.hostname &&
+              x.node.address === t.node.address &&
+              x.name === t.name &&
+              x.role === t.role,
+          )
+        )
+          throw Error('主机未就绪或计划已变化')
+        await props.addInstance(t.node.hostname, t.node.address, t.role, t.instance)
+      } catch (e) {
+        failed.push(t.name + ' · ' + (e instanceof Error ? e.message : '部署失败'))
+      }
+    }
+    if (failed.length)
+      feedback.error('成功 ' + (targets.length - failed.length) + ' 项，失败 ' + failed.join('、'))
+    else feedback.success('已部署 ' + targets.length + ' 项，请在应用详情中启动。')
+  } finally {
+    deploying.value = false
+    emit('refresh')
+  }
 }
-
+const deployOne = (node: Node, name: string) =>
+  deploy(pending.value.filter((t) => t.node.hostname === node.hostname && t.name === name))
+async function cancelPlan(node: Node, name: string) {
+  try {
+    await confirmAction('从计划移除 ' + name + '？', '移除计划', { type: 'warning' })
+  } catch {
+    return
+  }
+  try {
+    if (metadata(node, name)?.runtime !== 'not-installed') throw Error('应用状态已变化')
+    await props.save(removeModule(props.plan, node.hostname, name), '移除计划', name)
+  } catch (e) {
+    feedback.error((e as Error).message)
+  }
+}
 const moduleError = ref('')
 const addingModule = ref(false)
 const options = computed(() =>
@@ -63,9 +171,7 @@ const options = computed(() =>
     .map(([id, label]) => ({
       id,
       label,
-      available:
-        !!pendingService(props.plan, props.data.units, moduleHost.value, id) ||
-        canAdd(props.plan, moduleHost.value, id),
+      available: canAdd(props.plan, moduleHost.value, id),
     })),
 )
 const hosts = {
@@ -90,7 +196,7 @@ const sampleState = (node: Node, service: string) => {
     ? '运行中'
     : runtime === 'unknown' || !runtime
       ? '状态未知'
-      : '未运行'
+      : '已停止'
 }
 function editBaseline(value: string) {
   void props
@@ -115,7 +221,7 @@ async function readFile(event: Event) {
           ),
       )
     ) {
-      throw Error('Compose 含未登记的服务器，请先到实例配置登记后重试。')
+      throw Error('Compose 含未登记的服务器，请先在服务器管理中登记后重试。')
     }
     const nodes = props.plan.nodes.map(
       (node) =>
@@ -146,7 +252,6 @@ function download() {
 }
 function openModule(node: Node) {
   moduleHost.value = node.hostname
-  moduleInstance.value = undefined
   moduleRole.value = undefined
   moduleError.value = ''
   moduleOpen.value = true
@@ -158,10 +263,11 @@ async function confirmModule() {
   addingModule.value = true
   moduleError.value = ''
   try {
-    await props.addInstance(node.hostname, node.address, role, moduleInstance.value)
+    await props.save(addModule(props.plan, node.hostname, role), '添加部署计划', role)
+    feedback.success('计划已保存，尚未部署。')
     moduleOpen.value = false
   } catch (error) {
-    moduleError.value = error instanceof Error ? error.message : '无法添加并安装模块。'
+    moduleError.value = error instanceof Error ? error.message : '无法保存计划。'
   } finally {
     addingModule.value = false
   }
@@ -174,6 +280,13 @@ function selectUnit(host: Node, service: string) {
 
 <template>
   <div class="workbench-stack compose-deployment">
+    <LaunchOptions
+      v-if="setting"
+      :plan="setting.plan"
+      :name="setting.name"
+      :save="saveOptions"
+      @close="setting = undefined"
+    />
     <div class="compose-toolbar">
       <div class="compose-toolbar-group">
         <el-select model-value="single" aria-label="部署模式" class="compose-mode">
@@ -198,6 +311,15 @@ function selectUnit(host: Node, service: string) {
         </div>
       </div>
       <div class="compose-toolbar-group">
+        <el-button @click="editor = '服务器'">服务器管理</el-button>
+        <el-button v-if="hasInventory" @click="editor = '基础设施实例'">基础设施实例</el-button>
+        <el-button
+          type="primary"
+          :disabled="!pending.length || refreshFailed"
+          :loading="deploying"
+          @click="deploy(pending)"
+          >全部部署（{{ pending.length }}）</el-button
+        >
         <TurbinePlotOptions v-model:columns="hostColumns" column-label="每行服务器数" />
         <input
           ref="upload"
@@ -219,6 +341,28 @@ function selectUnit(host: Node, service: string) {
       </div>
     </div>
 
+    <el-drawer
+      :model-value="!!editor"
+      @close="editor = undefined"
+      append-to-body
+      destroy-on-close
+      size="min(850px,100vw)"
+      :title="editor"
+    >
+      <InfrastructureEditor
+        v-if="editor && hasInventory"
+        :key="farm + editor"
+        :farm="farm"
+        :services="editor === '基础设施实例'"
+        @updated="emit('refresh')"
+      />
+      <DeploymentServerInstances
+        v-else-if="editor"
+        :site-id="farm"
+        in-drawer
+        @updated="emit('refresh')"
+      />
+    </el-drawer>
     <el-alert v-if="notice" :title="notice" type="warning" show-icon :closable="false" />
     <div class="compose-legend">
       <div class="compose-toolbar-group">
@@ -270,34 +414,39 @@ function selectUnit(host: Node, service: string) {
           </p>
         </section>
         <div class="compose-module-stack">
-          <el-button
-            v-for="service in node.services.filter(
-              (name) =>
-                metadata(node, name)?.runtime !== 'not-installed' &&
-                !serviceRows(node.hostname).some((i) => i.id === name),
+          <div
+            v-for="name in node.services.filter(
+              (n) => !serviceRows(node.hostname).some((i) => i.id === n),
             )"
-            :key="service"
-            class="compose-module"
-            :aria-label="
-              '查看模块 ' +
-              (metadata(node, service)?.title ?? service) +
-              '，' +
-              sampleState(node, service)
-            "
-            @click="selectUnit(node, service)"
+            :key="name"
+            class="infra-line"
           >
-            <i
-              class="compose-dot"
-              :class="
-                sampleState(node, service) === '运行中'
-                  ? 'is-success'
-                  : sampleState(node, service) === '未运行'
-                    ? 'is-idle'
-                    : 'is-unknown'
-              "
-            ></i>
-            {{ metadata(node, service)?.title ?? service }}
-          </el-button>
+            <strong>{{ metadata(node, name)?.title ?? name }}</strong>
+            <template v-if="metadata(node, name)?.runtime === 'not-installed'">
+              <span class="app-caption">计划</span>
+              <el-button link :disabled="deploying || refreshFailed" @click="configure(node, name)"
+                >启动选项</el-button
+              >
+              <el-button link :disabled="deploying || refreshFailed" @click="cancelPlan(node, name)"
+                >移除</el-button
+              >
+              <el-button
+                link
+                type="primary"
+                :disabled="deploying || refreshFailed || hostStatus(node) !== 'ready'"
+                @click="deployOne(node, name)"
+                >部署</el-button
+              >
+            </template>
+            <el-button
+              v-else
+              link
+              type="primary"
+              :aria-label="'查看模块 ' + name"
+              @click="selectUnit(node, name)"
+              >{{ sampleState(node, name) }}</el-button
+            >
+          </div>
           <div
             v-for="service in serviceRows(node.hostname)"
             :key="'infra-' + service.id"
@@ -307,9 +456,30 @@ function selectUnit(host: Node, service: string) {
               <strong>{{ kinds[service.kind] }} · {{ service.id }}</strong>
               <div class="app-caption">
                 {{ service.host }}:{{ service.port }} · {{ tcpText(service.tcp) }} ·
-                {{ service.managed ? '随部署' : '独立只读' }}
+                {{
+                  service.managed
+                    ? !metadata(node, service.id) ||
+                      metadata(node, service.id)?.runtime === 'not-installed'
+                      ? '计划'
+                      : 'Wind Hub'
+                    : '外部服务'
+                }}
               </div>
             </div>
+            <el-button
+              v-if="service.managed && metadata(node, service.id)?.runtime === 'not-installed'"
+              link
+              :disabled="deploying || refreshFailed"
+              @click="cancelPlan(node, service.id)"
+              >解除分配</el-button
+            >
+            <el-button
+              v-if="service.managed && pending.some((t) => t.name === service.id)"
+              link
+              :disabled="deploying || refreshFailed"
+              @click="configure(node, service.id)"
+              >启动选项</el-button
+            >
             <el-button
               v-if="
                 service.managed &&
@@ -318,9 +488,9 @@ function selectUnit(host: Node, service: string) {
               "
               link
               type="primary"
-              :disabled="hostStatus(node) !== 'ready' || refreshFailed"
-              @click="install(node.hostname, service)"
-              >安装</el-button
+              :disabled="deploying || hostStatus(node) !== 'ready' || refreshFailed"
+              @click="deployOne(node, service.id)"
+              >部署</el-button
             >
             <el-button
               v-else-if="service.managed"
@@ -335,8 +505,7 @@ function selectUnit(host: Node, service: string) {
             class="compose-module compose-add"
             :icon="Plus"
             :aria-label="'为 ' + node.hostname + ' 添加模块'"
-            :disabled="tone(node).text !== 'READY'"
-            :title="tone(node).text === 'READY' ? undefined : '主机未就绪，不能添加模块'"
+            :disabled="deploying || refreshFailed"
             @click="openModule(node)"
             >添加模块</el-button
           >
@@ -377,11 +546,19 @@ function selectUnit(host: Node, service: string) {
         </div>
       </el-card>
     </div>
-    <el-empty
-      v-if="!plan.nodes.length && !external.length"
-      description="当前风场没有部署服务器，请先到基本配置 → 配置关系图 → 服务器实例登记。"
-      :image-size="72"
-    />
+    <ConfigurationHint
+      v-if="!plan.nodes.length && !refreshFailed"
+      :message="
+        external.length
+          ? '当前只有外部服务器，部署应用前请添加受管服务器。'
+          : '当前风场尚无服务器，请先添加服务器。'
+      "
+      local
+      to="deployment"
+      ><el-button link type="primary" @click="editor = '服务器'"
+        >打开服务器管理</el-button
+      ></ConfigurationHint
+    >
     <el-dialog
       v-model="moduleOpen"
       :close-on-click-modal="!addingModule"
@@ -392,8 +569,7 @@ function selectUnit(host: Node, service: string) {
       width="min(28rem, 94vw)"
     >
       <el-form label-position="top" @submit.prevent="confirmModule">
-        <p v-if="moduleInstance">安装基础设施 · {{ moduleInstance }}</p>
-        <el-form-item v-else label="模块">
+        <el-form-item label="模块">
           <el-select v-model="moduleRole" aria-label="选择模块" placeholder="选择模块">
             <el-option
               v-for="option in options"
@@ -407,7 +583,7 @@ function selectUnit(host: Node, service: string) {
           </el-select>
         </el-form-item>
         <p class="app-caption">
-          wind-hub 同一角色只分配一次；基础设施按登记的实例安装。添加即安装，安装后保持停止。
+          Wind Hub 每个角色只分配一次。保存后请手动部署并启动，默认重启策略为 always。
         </p>
         <el-alert
           v-if="moduleError"
@@ -423,7 +599,7 @@ function selectUnit(host: Node, service: string) {
             native-type="submit"
             :disabled="!moduleRole"
             :loading="addingModule"
-            >添加</el-button
+            >保存计划</el-button
           >
         </div>
       </el-form>
@@ -442,6 +618,7 @@ function selectUnit(host: Node, service: string) {
   border-radius: var(--app-panel-radius);
   padding: var(--app-space-2);
   overflow-wrap: anywhere;
+  flex-wrap: wrap;
   font-size: var(--app-font-body);
 }
 .compose-host-header {

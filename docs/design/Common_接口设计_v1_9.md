@@ -1,6 +1,6 @@
 <h1 class="title">Common 接口设计</h1>
 
-<p class="subtitle">v1_8 · 20261207</p>
+<p class="subtitle">v1_9 · 20261218</p>
 
 <style>
 body {
@@ -152,6 +152,7 @@ pre code {
 
 ## 目录
 
+- 1. 软件需求
   - 1.1 原始需求
   - 1.2 功能需求
     - 1.2.1 通用契约与模块扩展边界
@@ -168,10 +169,14 @@ pre code {
   - 1.4 可靠性需求
   - 1.5 安全需求
   - 1.6 横切能力需求
+- 2. 用例视图
   - 2.1 系统边界
   - 2.2 业务用例
+- 3. 逻辑视图
   - 3.1 逻辑组件和职责
+- 4. 开发视图
   - 4.1 契约源码与生成物目录
+- 5. 对外接口与通信契约
   - 5.1 CommonService 接口全集
   - 5.2 完整服务定义
   - 5.3 基础公共消息结构
@@ -184,7 +189,9 @@ pre code {
     - 5.5.3 生命周期、流控和安全
   - 5.6 公共接口错误与空数据规则
   - 5.7 配置应用交互
+- 6. 专题技术设计
   - 6.1 Protobuf 契约与代码生成
+- 7. 测试与验收
   - 7.1 环境与范围
   - 7.2 测试用例与验收设计
     - 7.2.1 TC-01 服务发现、指标、事件与诊断
@@ -748,7 +755,8 @@ message WatchFrame {
 | `service.status`（所有独立 gRPC Service 必须支持） | 无 `filter`，或明确空 `Any` | `GetServiceStatusResponse` | 建立订阅后首先返回当前实际运行状态快照，随后在状态变化时推送；状态不变时不要求周期发送；无有效状态时返回明确错误，不伪报 READY |
 | `collector.points`（模块示例） | `CollectorPointWatchFilter` | `CollectorPointSampleBatch` | 设备和测点集合、数据质量和真实采集时标由 Collector 定义；不触发 `ReadPoints` |
 | `energy_manager.farm_statistics`（模块示例） | `FarmStatisticsWatchFilter` | `FarmStatistics` | 同一统计快照、场站范围和实际统计时标由 EnergyManager 定义 |
-| `energy_manager.device_control`（模块示例） | `DeviceControlWatchFilter` | `DeviceControlCycle` 或封闭的控制执行更新消息 | 输入、中间态和输出引用真实计算/分配周期；迟到执行反馈不得冒充新的控制周期 |
+| `energy_manager.device_control` | `DeviceControlWatchFilter` | `EnergyControlObservation` | 逐轮输入、设备状态、分配及输出，按授权范围裁剪 |
+| `energy_manager.control_execution` | `ControlExecutionWatchFilter` | `CommandExecutionUpdate` | 关联原周期和请求，迟到反馈不产生新控制周期 |
 
 业务示例 Topic **不是**由 Common 统一强制实现的功能，模块可根据需求独立增加、调整 Topic；必须在其专属设计中冻结所提供 Topic、Filter/Payload 的完整字段、允许的对象范围、推送触发、缺失语义、容量限制与测试。业务 Topic 的消息定义存放于模块专用 Proto；Common 只定义本节公共帧。所有模块无论有无业务 Topic，均须实现 `service.status`。业务专属命令、主动读取、历史查询和数据库导入导出流保留其专属 RPC，不迁入 Watch。
 
@@ -798,6 +806,14 @@ sequenceDiagram
 
 **扩展责任划分：** Common 决定帧结构、连接生命期和安全底线；模块决定是否提供各业务 Topic、过滤字段、具体数据结构、触发频率、缓存容量及故障时可提供的数据范围。模块不得借由 `Any` 返回未经登记的任意类型，不得将可选的模块业务 Topic 当成全系统强制 Topic；唯一公共必备 Topic 为 `service.status`。
 
+**评价与管理调用边界。** EnergyEvaluator 作为业务服务实现公共九项 RPC，服务身份来自部署登记。必须提供 `service.status`，结果分页、复核和历史重算经专用服务处理。GetConfig 只暴露授权范围内的类型化生效配置，规则依据版本和重算批次不改变公共 Hash 语义。服务 READY 不证明每个评价任务都有完整数据。
+
+EE 作为 EM 只读订阅方分别订阅控制观测和异步执行结果。按来源实例、周期和请求关联，缺口或更换实例须终止跨缺口推断。无权访问单机时不得从全场订阅旁路读取。EE 不授予遥控、遥调、现场写入或配置发布权限。EE 的测量样本来自 Sink 的业务值交付通路，不能以状态订阅代替。
+
+Web Server 是受信管理客户端，独立鉴别最终用户并限制自身下游凭据。查询、诊断、Reload 和试验执行权限分离。浏览器不直接持有服务凭据。升级服务端权限不能扩大已有用户会话范围。Common 不新增 Web 专用方法。对账必须匹配目标服务、运行实例及实际生效摘要，旧实例回执不可计为新实例确认。
+
+**权限和状态语义。** EE 专用的 ListEvents 返回评价结果，Common.GetEvents 只返回服务运行事件。不得混用两类分页、过滤或授权。EE 启动等待配置时对外 RUNTIME_STARTING，已启动后必需数据源中断为 RUNTIME_DEGRADED。仅缺可选历史库时保留在线能力并报告依赖状态。Web Server 不实现业务 CommonService，管理入口可用性单独检测。查询权限不推导出试验启动、重算、复核或启停授权。
+
 ## 5.6 公共接口错误与空数据规则
 
 <p class="table-caption">表 5-5 公共接口错误与空数据规则契约与验收要求</p>
@@ -814,6 +830,14 @@ sequenceDiagram
 | 超时 | `DEADLINE_EXCEEDED` 或诊断阶段超时证据 | 不据此推断底层 I/O 已安全结束 |
 | 资源容量超限 | `RESOURCE_EXHAUSTED` | 不隐式丢失已受理业务 |
 | 配置 Reload 无法生效 | 返回四态结果及当前生效摘要 | 不做部分状态冒充完整成功 |
+
+**调用身份与能力协商。** 服务端将已认证通道主体映射到服务、方法、风场和对象许可。代理以最小权限服务身份调用，最终用户与授权决策留在代理审计中。元数据 `x-request-id` 关联一次业务请求，存在消息内 request_id 时二者须相同，冲突返回 INVALID_ARGUMENT。`x-trace-id` 贯穿扇出调用，均限 1～64 个 ASCII 字母数字、点、下划线或短横线，缺失由入口生成。二者均无授权效力，幂等范围由业务方法规定。
+
+客户端先读 GetServiceInfo 核验 service_id、process_role、contract_version 与 runtime_instance_id，再取 GetCapabilities 的 rpc_names、protocols、features，与实际权限、依赖和 GetServiceStatus 取交集。以服务和运行实例为缓存键，重连、权限变化、Reload 或实例更换即失效。缺少功能禁用对应操作，未知标志忽略，禁止降级到绕过授权的通路。能力存在不证明源数据完整。历史证据查询、任务控制和业务回读均用专用契约。
+
+**时标与缺口。** Timestamp 表示 UTC 瞬时值。采样、接收、计算、发送与反馈各保留原时标、来源、同步质量和分辨率。超时取本机单调时钟，跨机偏差未知时不得计算单向延时。以风场、设备、实例、配置摘要、周期、业务请求、命令、试验轮次及阶段序号关联，缺字段保持缺失，禁止按近邻时间猜配。Watch 丢帧或实例变化须标缺口并重取快照。
+
+调用方收到 UNAVAILABLE、DEADLINE_EXCEEDED 或取消时只能确认本次通信中断。读操作可在剩余预算内退避，写操作先按原业务键查询，无法查证则返回未决。前置依赖不满足用 FAILED_PRECONDITION，配额耗尽用 RESOURCE_EXHAUSTED。合法空集与来源不可达分别表达，局部缺口在专用响应携带范围、原因和水位。验收须注入同名服务换实例、伪造身份、越权订阅、时钟回拨和写后断链，核对拒绝、失效、缺口及无重复副作用。
 
 ## 5.7 配置应用交互
 
@@ -901,7 +925,7 @@ sequenceDiagram
 | 范围及环境 | 两类真实模块和 Server Streaming 客户端，支持慢消费、权限撤销、断流及恢复注入 |
 | 前置条件 | service.status 与模块声明的业务 Topic/Filter/Payload 已正式注册 |
 | 工况与输入 | 首帧、状态变化、业务采样、非法 Topic/类型、强类型过滤、Gap、慢消费、订阅超限、权限撤销、取消、重订阅 |
-| 执行与观测 | 验证帧序号、Any 类型、时标、状态与实际数据，观察队列水位、取消和句柄释放 |
+| 执行与观测 | 核对 EE 受限设备、跨流乱序、断线重订阅、Web 用户失权与旧实例回执场景。验证帧序号、Any 类型、时标、状态与实际数据，观察队列水位、取消和句柄释放 |
 | 验收判据 | 状态与 GetServiceStatus 一致；缺口显式 Gap；慢订阅不阻塞业务；非法或无权限拒绝；取消释放资源；不诱发额外采集/控制/持久化修改 |
 | 证据 | 实际订阅帧、强类型参数、故障时标、状态对账、资源与源码 SHA |
 

@@ -1,6 +1,6 @@
 <h1 class="title">Data Generator 软件设计</h1>
 
-<p class="subtitle">v2_26 · 20261207 · Data Generator 软件设计</p>
+<p class="subtitle">v2_27 · 20261218 · Data Generator 软件设计</p>
 
 <style>
 body {
@@ -323,7 +323,6 @@ pre code {
   - 10.3 非功能验收与能力探索
   - 10.4 需求—用例—测试用例追溯矩阵
   - 10.5 验收结果与证据要求
-
 
 # 1. 软件需求
 
@@ -1685,7 +1684,7 @@ $$
 
 ## 5.1 工程目录结构
 
-当前仓库 `src/data_generator` 的完整 43 个 Python 源文件如下；模型实现实际位于 `application/model`，不得把目前不存在的 `assembly.py` 与 `infrastructure/config` 作为已实现事实。
+`src/data_generator` 的职责按下列源文件划分；模型实现实际位于 `application/model`，不得把目前不存在的 `assembly.py` 与 `infrastructure/config` 作为已实现事实。
 
 ```text
 src/data_generator/
@@ -2100,7 +2099,7 @@ DataGeneratorService 的九项 Unary RPC 按下表对应业务对象与执行责
 | `ListDevices/GetDevice/ListVariables` | 设备与变量标识、可选过滤与分页 | 模型元数据及只读/可写能力 | 未配置实体明确拒绝，不构造虚拟测量 RPC |
 | `UpdateVariables` 模型入口 | 授权变量标识、类型化数值、期望步/事件来源 | `accepted/effective_step/request_id`；不提供逐变量结果（整批业务原子裁决） | 只可改变授权输入，不能直接改内部 state/output |
 | `ClaimTargets/UpdateVariables` Gateway 出站 | Gateway Task 与目标租约、点表版本、有效类型值 | 目标变量逐项结果 | 租约冲突、UNKNOWN 与协议写确认分开；禁止伪造物理反馈 |
-| `GetConfig/ReloadConfig` | Common v1_8 公共契约 | 实际生效配置与安全应用结果 | 只读返回活动配置、Reload 失败保持原 Hash 与模型状态 |
+| `GetConfig/ReloadConfig` | Common v1_9 公共契约 | 实际生效配置与安全应用结果 | 只读返回活动配置、Reload 失败保持原 Hash 与模型状态 |
 
 源点值、质量和时标仅在本模块的内部业务对象中保存；Gateway 出站 UpdateVariables 无这些字段，不得宣称 wire 完整保留；第三章只定义业务期望，不复制字段号。目标线协议的编号与实际源码须同步校验。
 
@@ -2120,7 +2119,7 @@ DataGeneratorService 的九项 Unary RPC 按下表对应业务对象与执行责
 | `Diagnose` | 实际执行诊断阶段、证据和局限 |
 | `CommonService.GetConfig` | 查询最后成功生效的类型化配置、全局 config_hash 与加载时间 |
 | `CommonService.ReloadConfig` | CLI 显式请求，读取 Configuration 当前有效配置并安全切换，失败保留旧内存配置 |
-| `CommonService.Watch` | 至少提供 `service.status` 强类型订阅，建立先发送当前真实状态快照，变更后推送；非法 Filter/Topic、慢消费 Gap、取消和权限撤销遵循 Common v1_8，不触发模型运行与控制输入 |
+| `CommonService.Watch` | 至少提供 `service.status` 强类型订阅，建立先发送当前真实状态快照，变更后推送；非法 Filter/Topic、慢消费 Gap、取消和权限撤销遵循 Common v1_9，不触发模型运行与控制输入 |
 
 Common 的 `ScalarValue`、`Sample.value` 和 `PointMetadata.minimum/maximum` 遵守 oneof/optional presence，不以零值替代缺失。
 
@@ -2134,7 +2133,7 @@ Common 的 `ScalarValue`、`Sample.value` 和 `PointMetadata.minimum/maximum` �
 | `Watch.topic` | 首版只定义 `service.status` | 每次单 Topic，`filter` 不适用（须省略）；非法 Topic/非空 Filter 拒绝；返回 `WatchFrame.data` 内强类型 `GetServiceStatusResponse` |
 | `Watch` 首帧与变化 | 建立订阅时立即发送真实状态首帧；仅在实际状态或依赖/Hash 变化时形成更新 | `sequence` 从 1 严格递增、`config_hash` 为活动 Hash；`min_emit_interval_ms` 只是节流请求，不启动模型或改变生成周期 |
 | `Watch` 背压和退出 | 单连接有界缓冲；丢失变化以 `gap` 明示；取消和权限撤销释放句柄 | 不自动重放历史，不修改测量/模型 INPUT；消息速率与容量按 §10.3 测量；不虚构固定性能数字 |
-| `Diagnose` | 只读阶段 D1～D5，`DiagnosticStage/Evidence` 逐项给观察时间、来源和错误 | 按 Common v1_8 禁止 Gateway 写入探测、租约申请和模型步进 |
+| `Diagnose` | 只读阶段 D1～D5，`DiagnosticStage/Evidence` 逐项给观察时间、来源和错误 | 按 Common v1_9 禁止 Gateway 写入探测、租约申请和模型步进 |
 | `GetMetrics/GetEvents` | 有限窗口指标、有界分页的事件流 | 不用零代替缺失，不将请求当作新采样事件；权限跨 Farm 隔离 |
 | `GetCapabilities` | 真实已注册 RPC、`watch:service.status` 能力 | 未实现的功能不得在能力清单宣称已可调用 |
 
@@ -3326,6 +3325,8 @@ FFR 必须按当前设备正/负可用功率及储能 SOC 分配；风、光无�
 物理模型测点的 PointTable 仍是唯一点定义。可在 `task_data_generator.model_parameters.point_models` 中按点名声明可选的 `variable_id` 和 `derived`（gain、offset、amplitude、period_seconds、phase）；前者将现有协议点映射到真实模型变量，后者从每台独立模型的已计算输出导出确定性浮点传感通道。不允许用该投影伪造另一台独立风机，也不能绕过 PointTable、数据类型、模型绑定或实际 G2 协议链路。G2 变量名默认按 `device_point` 路由；当各 Gateway Task 具备独立变量空间时，场景的 `variable_mapping_policy=point_name` 可按原点名映射，避免大规模实例重复维护冗长的逐点字典。此配置仅在隔离容量工况使用，正式配置不得被测试过程自动修改。
 
 
+**可重复的调试与评价工况。** 仿真验收记录模型版本、初始状态、仿真步长、气象输入、扰动种子及模型步与实际时标的对应关系。风速、初始桨距角和功率组合必须满足模型物理约束。不可直接设置的状态通过预运行进入目标区间，记录实测初始条件。阶跃由授权控制端经 Commander、G2 进入模型，保留实际生效步。DG 不生成伪造合格标签，不以强制覆盖输出替代控制响应。
+
 ## 8.8 安全、诊断、Metrics 与运行技术契约
 
 ### 8.8.1 诊断的层级与真实边界
@@ -3386,6 +3387,8 @@ Data Generator 通过运行环境变量或受控密钥文件取得 Gateway 的�
 ### 8.8.4 故障与运行状态约束
 
 Config 冷启动不可用则进程不 READY；运行中断联时保留已生效业务配置。业务资源实际故障按必须依赖判断 DEGRADED/FAILED；服务期望 disabled 时保留 Common 并停止新业务 Task。禁止用本地配置缓存重新生成持久业务参数。专业可靠数据、模型执行、控制审计在容器退出和重启前后遵循各自一致性与幂等规则。
+
+**试验数据边界。** 生成场景与 EM 的主动试验独立编号。仅经模拟设备和正常采集路径形成反馈，生成器不得写入试验、评价或告警台账。验证停场景、重启及测点断流时，观测方记录真实缺口且不将模型时间当作现场发令时刻。
 
 # 9. 配置设计
 
@@ -3511,6 +3514,8 @@ Data Generator 从 Configuration SQLite 获取 `serv_data_generator`、`task_dat
 | 证据要求 | 独立模型真值、gRPC/工业协议实测、状态/能量曲线、全局 Hash、源码 SHA、故障及恢复时标；实际 PASS/FAIL/BLOCKED/NOT_RUN 另存独立验收报告 |
 
 
+**可重复的调试与评价工况验收。** 复现单机升降、分组限幅、等待超时及风速扰动。比对相同种子、模型步下的状态轨迹和现场再采样时标。目标工况不可达时报告未进入，不补造样本或评价指标。
+
 ## 10.3 非功能验收与能力探索
 
 无既定强制阈值时，最多两轮不同优化方案或累计两小时定向优化，以先达到者为限。记录真实负载、重复试验、稳态窗口、失效边界、最终可复现稳定能力与瓶颈。该预算不豁免控制安全、数据完整性、资源所有权或必测全链路验收。
@@ -3532,6 +3537,8 @@ Data Generator 从 Configuration SQLite 获取 `serv_data_generator`、`task_dat
 | UR-06 | DG-UC-03 | TC-03 | DG-UR06-E01/E02；WAITING_CONFIG、Stop、I/O 未收敛与安全恢复 |
 
 TC-01～TC-04 与 UC-01～UC-04 不是按数量强制配对；四项 TC 按完整业务范围组织，其异常条件必须在各 TC 中参数化并逐工况观察。全部六项 UR 均有分类需求、UC 和 TC；全部四项 UC 有完整 TC；不得因为某一 RPC 的单独测试文件缺失而制造第二套正式 TC 编号。
+
+DG-UR06-E02 由 DG-UC-03 的 TC-03 在生成任务执行中停止和重启，检查等待截止、未决记录与恢复后无重复写入。
 
 ## 10.5 验收结果与证据要求
 

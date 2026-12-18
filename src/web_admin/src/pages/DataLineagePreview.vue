@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConfigurationHint from '../components/workbench/ConfigurationHint.vue'
 import { computed, ref, watch } from 'vue'
 import { tracePoint, type LineageData } from '../domain/dataLineage'
 import { pointsOfTable } from '../domain/points'
@@ -107,10 +108,14 @@ const originLabel = { inherited: '继承', local: '本表定义', override: '本
       <el-result v-else-if="error" icon="error" :title="error.message"
         ><template #extra><el-button @click="refetch()">重试</el-button></template></el-result
       >
-      <el-empty
+      <ConfigurationHint
         v-else-if="!trace"
-        :image-size="64"
-        :description="devices.length ? '该设备没有可追溯的测点配置' : '当前风场暂无设备血缘'"
+        :message="
+          devices.length
+            ? '当前设备没有可追溯的测点，请核对点表成员。'
+            : '当前没有可追溯的设备，请核对设备实例及型号。'
+        "
+        :to="devices.length ? 'points' : 'devices'"
       />
       <template v-else>
         <ol class="lineage-stages">
