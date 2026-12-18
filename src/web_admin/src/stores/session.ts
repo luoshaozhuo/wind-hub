@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
+import { ApiError } from '../api/client'
 import { resource } from '../api/resource'
 import { queryClient } from '../api/queryClient'
 import type { AdminUser, ProfileInput } from '../domain/admin'
@@ -15,8 +16,12 @@ export const useSession = defineStore('session', () => {
   const session = ref<SessionInfo>()
   const loading = ref(true)
   const error = ref('')
-  async function refresh(input?: unknown) {
-    const next = await resource<SessionInfo>('admin/session', input)
+  async function refresh() {
+    const next = await resource<SessionInfo>('sessions/current').catch((e) => {
+      if (e instanceof ApiError && e.status === 401)
+        return { current: null, passwordRequired: true, label: '' }
+      throw e
+    })
     if (
       !next ||
       typeof next.passwordRequired !== 'boolean' ||
@@ -37,14 +42,28 @@ export const useSession = defineStore('session', () => {
     }
   }
   async function signOut() {
-    await refresh({ action: 'logout' })
+    session.value = await resource<SessionInfo>('sessions/current', undefined, undefined, 'DELETE')
     queryClient.clear()
   }
-  async function signIn(password: string) {
-    await refresh({ action: 'login', password })
+  async function signIn(id: string, password: string) {
+    const next = await resource<SessionInfo>('sessions', { id, password })
+    if (!next.current?.id) throw Error('登录响应无效。')
+    queryClient.clear()
+    session.value = next
   }
   async function changeProfile(input: ProfileInput, password: string) {
-    await refresh({ action: 'profile', input, password })
+    const user = session.value?.current
+    if (!user) throw Error('请重新登录。')
+    const patch = Object.fromEntries(
+      Object.entries(input).filter(
+        ([key, value]) =>
+          ['name', 'phone', 'email'].includes(key) && user[key as keyof ProfileInput] !== value,
+      ),
+    )
+    if (password) patch.password = password
+    if (!Object.keys(patch).length) return
+    await resource('users/' + encodeURIComponent(user.id), patch, undefined, 'PATCH')
+    await refresh()
     await queryClient.invalidateQueries({ queryKey: ['admin', 'users'] })
   }
   return {

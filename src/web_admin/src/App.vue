@@ -95,6 +95,7 @@ const leftDock = recipe.dockPos === 3 || (!recipe.dockPos && recipe.layout === 4
 const topAccount = computed(
   () => isMobile.value || !sidebarVisible.value || topMenu.value || !recipe.accountAt,
 )
+const signInId = ref('')
 const signInPassword = ref('')
 const signInError = ref('')
 const signInBusy = ref(false)
@@ -108,7 +109,7 @@ async function signIn() {
   signInBusy.value = true
   signInError.value = ''
   try {
-    await account.signIn(signInPassword.value)
+    await account.signIn(signInId.value.trim(), signInPassword.value)
     await initializeNative()
     signInPassword.value = ''
   } catch (cause) {
@@ -337,8 +338,11 @@ const deviceScope = useQuery({
   >
   <main v-else-if="signedOut" class="preview-signed-out">
     <el-card shadow="never">
-      <el-empty description="已退出 wind-hub 会话">
+      <el-empty description="登录 Wind Hub">
         <el-form label-position="top" @submit.prevent="signIn" class="preview-signin-form">
+          <el-form-item label="账号"
+            ><el-input v-model="signInId" autocomplete="username" maxlength="128"
+          /></el-form-item>
           <el-form-item v-if="account.passwordRequired" label="登录密码">
             <el-input v-model="signInPassword" type="password" autocomplete="off" maxlength="64" />
           </el-form-item>
@@ -349,7 +353,7 @@ const deviceScope = useQuery({
             :closable="false"
             show-icon
           />
-          <el-button type="primary" native-type="submit" :loading="signInBusy">重新登录</el-button>
+          <el-button type="primary" native-type="submit" :loading="signInBusy">登录</el-button>
         </el-form>
       </el-empty>
     </el-card>

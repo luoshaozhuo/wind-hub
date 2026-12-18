@@ -13,7 +13,6 @@ import { mockState } from './state'
 import { findMockUnit, mockLifecycle, mockUnitState } from './overview'
 import { applyEnergyOperation, makeEnergyState, settleEnergyRestarts } from './energyConsole'
 import { analysisDevices, analysisPoints } from '../domain/workbench'
-import { useAccountPreview, previewUserId } from '../stores/accountPreview'
 import { useAuditPreview } from '../stores/auditPreview'
 import { inventoryForSite, summarizeInventory } from './dataInventory'
 import { liveWaveTimes, syntheticWave } from './realtimeWaveform'
@@ -429,29 +428,6 @@ export const workbenchHandlers = [
     return HttpResponse.json(mockSeries(selection))
   }),
 
-  http.get('*/api/v1/admin/users', () =>
-    HttpResponse.json({ users: useAccountPreview().users, currentId: previewUserId }),
-  ),
-  http.post('*/api/v1/admin/users', async ({ request }) => {
-    try {
-      const { input, before, password } = (await request.json()) as {
-        input: import('../domain/admin').AdminUser
-        before?: import('../domain/admin').AdminUser
-        password: string
-      }
-      const store = useAccountPreview()
-      if (
-        before &&
-        (input.id !== before.id ||
-          JSON.stringify(store.users.find((u) => u.id === input.id)) !== JSON.stringify(before))
-      )
-        return fail('账号已变化，请重新打开并核对。', 409)
-      await store.saveUser(input, before?.id, password)
-      return HttpResponse.json({ saved: true })
-    } catch (e) {
-      return fail(e instanceof Error ? e.message : '保存失败')
-    }
-  }),
   http.get('*/api/v1/admin/audit', () => HttpResponse.json(useAuditPreview().events)),
   http.get('*/api/v1/governance/inventory', async ({ request }) => {
     const farm = new URL(request.url).searchParams.get('farm') ?? ''

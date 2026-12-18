@@ -1,7 +1,9 @@
 import { setRegistry } from './registry'
-import type { EventInput, ProfileInput } from '../domain/admin'
+import type { AdminUser, EventInput } from '../domain/admin'
 import { http, HttpResponse } from 'msw'
-import { useAccountPreview } from '../stores/accountPreview'
+import { authorize, failure, once, sessionHeaders } from './authorization'
+import { paginate } from './pagination'
+import { previewUserId, useAccountPreview } from '../stores/accountPreview'
 import { useAuditPreview } from '../stores/auditPreview'
 import type { SessionInfo } from '../stores/session'
 import { decodeWorkingFile, type FarmCreation } from '../native-config/store'
@@ -9,7 +11,7 @@ import { validFarmId } from '../domain/projectConfig'
 import { appendFarm, type Snapshot } from '../native-config/database'
 import { loadStartupDatabase } from '../native-config/startupDatabase'
 import { bytesOf, type FarmDraft } from '../native-config/configDraft'
-function session() {
+function session(rotate = false) {
   const account = useAccountPreview()
   const result: SessionInfo = {
     current: account.current ?? null,
@@ -22,34 +24,55 @@ function session() {
       note: '演示授权 ID 不是正式授权。',
     },
   }
-  return HttpResponse.json(result)
+  return HttpResponse.json(result, { headers: sessionHeaders(rotate) })
 }
 function fail(error: unknown, status = 400) {
-  return HttpResponse.json(
-    { error: { message: error instanceof Error ? error.message : '操作失败。' } },
-    { status },
+  return failure(
+    error instanceof Error ? error.message : '操作失败。',
+    status,
+    status === 409 ? 'CONFLICT' : 'INVALID_REQUEST',
   )
 }
-const root = '*/api/v1/admin'
+const api = '*/api/v1'
+const root = api + '/admin'
 export const adminResources = [
-  http.get(root + '/session', session),
-  http.post(root + '/session', async ({ request }) => {
+  http.get(api + '/sessions/current', () => session()),
+  http.post(api + '/sessions', async ({ request }) => {
     try {
-      const { action, input, password } = (await request.json()) as {
-        action: string
-        input: ProfileInput
-        password: string
-      }
-      const account = useAccountPreview()
-      if (action === 'logout') account.signOut()
-      else if (action === 'login') await account.signIn(password)
-      else if (action === 'profile') await account.changeProfile(input, password)
-      else throw Error('未知会话操作。')
-      return session()
+      const origin = request.headers.get('Origin')
+      if (origin && origin !== new URL(request.url).origin) return failure('登录来源无效。', 403)
+      const body = (await request.json()) as Record<string, unknown>
+      if (
+        Object.keys(body).some((k) => !['id', 'password'].includes(k)) ||
+        typeof body.password !== 'string' ||
+        (body.id !== previewUserId && body.id !== '')
+      )
+        return failure('演示账号为 mock-admin。', 401)
+      await useAccountPreview().signIn(body.password)
+      return session(true)
     } catch (e) {
-      return fail(e)
+      return fail(e, 401)
     }
   }),
+  http.delete(api + '/sessions/current', ({ request }) => {
+    const denied = authorize(request)
+    if (denied) return denied
+    useAccountPreview().signOut()
+    return session(true)
+  }),
+  http.get(
+    api + '/users',
+    ({ request }) =>
+      authorize(request, ['管理员']) ??
+      paginate(
+        request,
+        useAccountPreview().users.map((u) => ({ ...u })),
+      ),
+  ),
+  http.post(api + '/users', ({ request }) => once(request, () => saveAccount(request), ['管理员'])),
+  http.patch(api + '/users/:id', ({ request, params }) =>
+    once(request, () => saveAccount(request, String(params.id)), ['管理员']),
+  ),
   http.post(root + '/audit', async ({ request }) => {
     const actor = useAccountPreview().current?.name
     if (!actor) return fail(Error('请先登录。'), 401)
@@ -75,34 +98,45 @@ export const adminResources = [
       return fail(e, 500)
     }
   }),
-  http.post(root + '/farms', async ({ request }) => {
-    try {
-      const file = await currentFile()
-      if (typeof file.bytes === 'string') throw Error('新建风场需要 2.1.0 工作库。')
-      if (request.headers.get('If-Match') !== '"' + file.hash + '"')
-        throw new Conflict('工作库已变化，请核对后重试。')
-      const { id, name, source, basis } = (await request.json()) as FarmCreation
-      if (
-        typeof id !== 'string' ||
-        !validFarmId(id) ||
-        typeof name !== 'string' ||
-        !name.trim() ||
-        name.length > 80 ||
-        typeof source !== 'string' ||
-        (basis === 'current' ? !source : basis !== 'blank' || source !== '')
-      )
-        throw Error('风场信息或新建方式无效。')
-      const next = await appendFarm(file as Snapshot, source, id, name.trim(), basis)
-      await write(next, file.hash)
-      setRegistry(next.inventory)
-      return new HttpResponse(next.bytes, {
-        status: 201,
-        headers: { 'Content-Type': 'application/vnd.sqlite3', 'Cache-Control': 'no-store' },
-      })
-    } catch (e) {
-      return fail(e, e instanceof Conflict ? 409 : 400)
-    }
-  }),
+  http.post(root + '/farms', ({ request }) =>
+    once(request, async () => {
+      try {
+        const file = await currentFile()
+        if (typeof file.bytes === 'string') throw Error('新建风场需要 2.1.0 工作库。')
+        if (request.headers.get('If-Match') !== '"' + file.hash + '"')
+          throw new Conflict('工作库已变化，请核对后重试。')
+        const body = (await request.json()) as FarmCreation
+        if (Object.keys(body).some((k) => !['id', 'name', 'source', 'basis'].includes(k)))
+          return failure('未知风场字段。')
+        const { id, name, source, basis } = body
+        if (file.farms?.some((f) => f.id === id))
+          return failure('风场编号已经存在。', 409, 'CONFLICT')
+        if (
+          typeof id !== 'string' ||
+          !validFarmId(id) ||
+          typeof name !== 'string' ||
+          !name.trim() ||
+          name.length > 80 ||
+          typeof source !== 'string' ||
+          (basis === 'current' ? !source : basis !== 'blank' || source !== '')
+        )
+          throw Error('风场信息或新建方式无效。')
+        const next = await appendFarm(file as Snapshot, source, id, name.trim(), basis)
+        await write(next, file.hash)
+        setRegistry(next.inventory)
+        return new HttpResponse(next.bytes, {
+          status: 201,
+          headers: {
+            ETag: '"' + next.hash + '"',
+            'Content-Type': 'application/vnd.sqlite3',
+            'Cache-Control': 'no-store',
+          },
+        })
+      } catch (e) {
+        return fail(e, e instanceof Conflict ? 409 : 400)
+      }
+    }, ['管理员']),
+  ),
   http.put(root + '/database', async ({ request }) => {
     try {
       const file = await decodeWorkingFile(new Uint8Array(await request.arrayBuffer()), '')
@@ -183,4 +217,42 @@ async function write(file: WorkingFile, expected: string | undefined) {
           : Error('浏览器未能保存配置库，原有草稿未替换。'),
       )
   })
+}
+
+async function saveAccount(request: Request, id?: string) {
+  const account = useAccountPreview()
+  const patch = (await request.json()) as Partial<AdminUser> & { password?: string }
+  if (
+    !patch ||
+    !Object.keys(patch).length ||
+    Object.keys(patch).some(
+      (k) => !['name', 'phone', 'email', 'role', 'enabled', 'password'].includes(k),
+    )
+  )
+    return failure('账号字段无效。')
+  const old = account.users.find((u) => u.id === id)
+  if (id && !old) return failure('账号不存在。', 404)
+  const { password, ...fields } = patch
+  const user = { ...old, ...fields }
+  if (
+    typeof user.name !== 'string' ||
+    typeof user.phone !== 'string' ||
+    typeof user.email !== 'string' ||
+    !user.role ||
+    typeof user.enabled !== 'boolean' ||
+    (password !== undefined && typeof password !== 'string')
+  )
+    return failure('账号资料无效。')
+  try {
+    if (id === account.current?.id) {
+      if ('role' in fields || 'enabled' in fields) return failure('不能更改自己的权限。', 403)
+      await account.changeProfile(user as AdminUser, password)
+    } else await account.saveUser(user as AdminUser, id, password)
+    return HttpResponse.json(
+      id ? account.users.find((u) => u.id === id)! : account.users[account.users.length - 1],
+      { status: id ? 200 : 201 },
+    )
+  } catch (e) {
+    return fail(e)
+  }
 }

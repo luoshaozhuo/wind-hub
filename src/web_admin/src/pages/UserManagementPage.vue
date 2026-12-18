@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useQuery } from '@tanstack/vue-query'
+import { readAll } from '../api/pages'
 import { resource } from '../api/resource'
 import { useEditGuard, confirmChange } from '../composables/useEditGuard'
 import { useTableViewport } from '../composables/useTableViewport'
@@ -19,12 +20,11 @@ const session = useSession()
 const { isDesktop, isMobile } = useViewport()
 const request = useQuery({
   queryKey: ['admin', 'users'],
-  queryFn: ({ signal }) =>
-    resource<{ users: AdminUser[]; currentId: string }>('admin/users', undefined, signal),
+  queryFn: ({ signal }) => readAll<AdminUser>('users', signal),
   retry: false,
   gcTime: 0,
 })
-const users = computed(() => request.data.value?.users ?? [])
+const users = computed(() => request.data.value ?? [])
 const query = ref('')
 const editOpen = ref(false)
 const existing = ref(false)
@@ -92,11 +92,19 @@ async function save() {
       JSON.stringify(users.value.find((user) => user.id === input.id)) !== JSON.stringify(before)
     )
       throw Error('账号已变化，请重新打开并核对。')
-    await resource('admin/users', {
-      input,
-      before: existing.value ? before : undefined,
-      password: password.value,
-    })
+    const patch = Object.fromEntries(
+      Object.entries(input).filter(
+        ([k, v]) => k !== 'id' && (!existing.value || before[k as keyof AdminUser] !== v),
+      ),
+    )
+    if (password.value) patch.password = password.value
+    if (!Object.keys(patch).length) {
+      editOpen.value = false
+      return
+    }
+    if (existing.value)
+      await resource('users/' + encodeURIComponent(input.id), patch, undefined, 'PATCH')
+    else await resource('users', patch)
     if (input.id === session.current?.id)
       await session.refresh().catch(() => feedback.warning('用户已保存，请刷新个人信息。'))
     const refreshed = await request.refetch()
@@ -223,13 +231,13 @@ async function save() {
         <el-select
           v-model="draft.role"
           aria-label="用户角色"
-          :disabled="draft.id === request.data.value?.currentId"
+          :disabled="draft.id === session.current?.id"
         >
           <el-option v-for="role in accountRoles" :key="role" :label="role" :value="role" />
         </el-select>
       </el-form-item>
       <el-form-item label="启用账号"
-        ><el-switch v-model="draft.enabled" :disabled="draft.id === request.data.value?.currentId"
+        ><el-switch v-model="draft.enabled" :disabled="draft.id === session.current?.id"
       /></el-form-item>
     </el-form>
     <template #footer>

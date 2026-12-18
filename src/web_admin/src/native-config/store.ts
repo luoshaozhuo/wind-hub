@@ -1,3 +1,4 @@
+import { writeHeaders } from '../api/resource'
 import { computed, ref, shallowRef } from 'vue'
 import { API_BASE, ApiError, normalizeApiError } from '../api/client'
 import { openConfig, type Snapshot } from './database'
@@ -131,7 +132,13 @@ export async function requestFarmCreation(input: FarmCreation, expected: string)
   const token = generation
   const response = await fetch(API_BASE + '/api/v1/admin/farms', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'If-Match': '"' + expected + '"' },
+    credentials: 'include',
+    redirect: 'error',
+    headers: {
+      ...writeHeaders(),
+      'Content-Type': 'application/json',
+      'If-Match': '"' + expected + '"',
+    },
     body: JSON.stringify(input),
     signal: AbortSignal.timeout(20000),
   })
@@ -142,6 +149,8 @@ export async function requestFarmCreation(input: FarmCreation, expected: string)
   }
   const file = await openConfig(new Uint8Array(await response.arrayBuffer()))
   if (token !== generation) throw Error('工作库已变化，请核对风场列表。')
+  if (response.status !== 201 || response.headers.get('ETag') !== '"' + file.hash + '"')
+    throw Error('风场创建结果版本不一致，请重新读取工作库。')
   if (!file.farms.some((f) => f.id === input.id))
     throw Error('返回的工作库中缺少新增风场，请重新加载。')
   generation++

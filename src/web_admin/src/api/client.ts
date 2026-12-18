@@ -36,6 +36,10 @@ interface ErrorEnvelope {
 export function normalizeApiError(error: unknown, status = 0): ApiError {
   if (error instanceof ApiError) return error
   if (error && typeof error === 'object') {
+    if (!(error instanceof Error) && 'message' in error && typeof error.message === 'string') {
+      const { message, code, ...details } = error as Record<string, unknown>
+      return new ApiError(String(message), status, String(code ?? 'HTTP_ERROR'), details)
+    }
     const body = error as ErrorEnvelope
     const envelope = body.error
     if (envelope && typeof envelope === 'object') {
