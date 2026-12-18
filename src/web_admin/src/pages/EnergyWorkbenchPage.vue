@@ -5,15 +5,12 @@ import { useTaskTab } from '../composables/useTaskTab'
 import { computed, shallowRef, onScopeDispose, ref, watch } from 'vue'
 import { confirmChange } from '../composables/useEditGuard'
 import { formatTimestamp } from '../utils/format'
-import type { EChartsOption } from 'echarts'
 import { useEnergyWorkbench } from '../composables/useWorkbench'
 import { energyStrategies, energyTargetLimits } from '../domain/workbench'
 import type { EnergyChannel, EnergyOperation } from '../domain/workbench'
 import { formatMeasurement } from '../utils/format'
-import { workbenchTimeSeries, workbenchTrendLegend } from '../utils/chartTheme'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
-import WorkbenchChart from '../components/workbench/WorkbenchChart.vue'
 import EnergyFarmOverview from '../components/workbench/EnergyFarmOverview.vue'
 import EnergyFarmSummary from '../components/workbench/EnergyFarmSummary.vue'
 import EnergyTrendControls from '../components/workbench/EnergyTrendControls.vue'
@@ -32,7 +29,7 @@ import { useTrendPreference } from '../composables/useTrendPreference'
 import { energyUnitSignalKeys } from '../domain/energyUnitSignals'
 
 const props = defineProps<{
-  section: 'debug' | 'control' | 'results'
+  section: 'debug' | 'control'
   farm: string
 }>()
 const { data, error, loading, operate } = useEnergyWorkbench(props.farm)
@@ -179,35 +176,8 @@ const copy = computed(
         description: '从风场观测下钻到设备分配与反馈，区分目标、实测和数据质量。',
       },
       control: { title: '控制台' },
-      results: {
-        title: '效果分析',
-        description: '对比有功目标与实测值。',
-      },
     })[props.section],
 )
-const chart = computed<EChartsOption>(() => {
-  const history = data.value?.history ?? []
-  const base = workbenchTimeSeries('kW')
-  return {
-    ...base,
-    legend: workbenchTrendLegend(base.textStyle),
-    series: [
-      {
-        name: '有功目标',
-        lineStyle: { type: 'dashed' },
-        type: 'line',
-        showSymbol: false,
-        data: history.map((item) => [item.time, item.targetKw]),
-      },
-      {
-        name: '实测有功',
-        type: 'line',
-        showSymbol: false,
-        data: history.map((item) => [item.time, item.measuredKw]),
-      },
-    ],
-  }
-})
 async function submit(operation: EnergyOperation, label: string, done?: () => void) {
   if (busy.value || !data.value || props.section !== 'control') return
   const unit =
@@ -339,22 +309,7 @@ function submitTarget() {
             suffix="kW"
         /></el-card>
         <el-card shadow="never"
-          ><el-statistic
-            v-if="section !== 'results'"
-            title="电网频率"
-            :precision="2"
-            :value="data.frequencyHz"
-            suffix="Hz"
-          /><el-statistic
-            v-else-if="data.targetKw !== null"
-            title="有功跟踪偏差"
-            :value="Math.abs(data.targetKw - (liveSample.farm[0] ?? data.measuredKw))"
-            suffix="kW"
-          />
-          <div v-else>
-            <span class="app-caption">有功跟踪偏差</span>
-            <p>暂无</p>
-          </div>
+          ><el-statistic title="电网频率" :precision="2" :value="data.frequencyHz" suffix="Hz" />
         </el-card>
       </div>
       <template v-if="section === 'control' && !onDevice">
@@ -581,14 +536,6 @@ function submitTarget() {
           </div>
         </WorkbenchPanel>
       </template>
-      <WorkbenchPanel
-        v-else-if="section === 'results'"
-        compact
-        title="有功目标 vs. 实测"
-        description="风场级示例轨迹"
-      >
-        <WorkbenchChart :option="chart" label="风场有功目标与实测曲线" />
-      </WorkbenchPanel>
       <WorkbenchPanel
         v-else
         compact

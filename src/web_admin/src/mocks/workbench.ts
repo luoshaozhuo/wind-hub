@@ -1,3 +1,4 @@
+import { evaluationHandlers } from './evaluations'
 import { historyHandler } from './controlHistory'
 import { trialHandlers, trialLocked } from './trials'
 import { eventHandlers, projectEvent } from './events'
@@ -561,6 +562,13 @@ export const workbenchHandlers = [
   ),
   http.get(`${api}/storage`, () => HttpResponse.json(storage)),
   ...eventHandlers(energyForFarm),
+  ...evaluationHandlers(
+    (farm) =>
+      nativeDraft.value
+        ? nativeDraft.value.farms.some((f) => f.id === farm)
+        : eligibleProject(farm),
+    () => nativeDraft.value?.hash ?? 'demo',
+  ),
   historyHandler(energyForFarm, () => nativeDraft.value?.hash ?? 'demo'),
   ...trialHandlers(energyForFarm, () => nativeDraft.value?.hash ?? 'demo'),
   ...commandHandlers(energyForFarm, () => nativeDraft.value?.hash ?? 'demo'),

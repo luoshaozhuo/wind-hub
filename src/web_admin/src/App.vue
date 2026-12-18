@@ -41,6 +41,7 @@ import AdminWorkbenchPage from './pages/AdminWorkbenchPage.vue'
 
 import StorageWorkbenchPage from './pages/StorageWorkbenchPage.vue'
 import EnergyParametersPage from './pages/EnergyParametersPage.vue'
+import EvaluationPage from './pages/EvaluationPage.vue'
 import EnergyWorkbenchPage from './pages/EnergyWorkbenchPage.vue'
 import DataExplorePage from './pages/DataExplorePage.vue'
 import ExplorationWorkspacePage from './pages/ExplorationWorkspacePage.vue'
@@ -298,7 +299,6 @@ const adminSection = computed(() =>
 const energyPages = {
   EnergyDebug: 'debug',
   EnergyControl: 'control',
-  EnergyResults: 'results',
 } as const
 const energySection = computed(() =>
   Object.prototype.hasOwnProperty.call(energyPages, menu.value)
@@ -607,6 +607,11 @@ const deviceScope = useQuery({
           <EnergyParametersPage
             :version="nativeDraft?.hash"
             v-else-if="menu === 'EnergyParameters'"
+            :key="activeSite"
+            :farm="activeSite"
+          />
+          <EvaluationPage
+            v-else-if="menu === 'EnergyResults' && activeSite"
             :key="activeSite"
             :farm="activeSite"
           />
