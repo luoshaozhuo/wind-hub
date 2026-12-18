@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EvaluationReplay from '../components/workbench/EvaluationReplay.vue'
 import { computed, ref, watch } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { resource } from '../api/resource'
@@ -139,6 +140,10 @@ function show(row: Summary) {
   evidence.value = []
   decision.value = 'REVIEW_PENDING'
   opened.value = true
+}
+function onAdopted() {
+  opened.value = false
+  void summary.refetch()
 }
 async function review() {
   const d = record.value
@@ -350,6 +355,12 @@ async function review() {
           <el-table-column prop="quality" label="质量" />
           <el-table-column prop="threshold" label="阈值" />
         </el-table>
+        <EvaluationReplay
+          v-if="opened && tab === 'review' && record.replay_available"
+          :key="record.summary.key.result_id"
+          :record="record"
+          @adopted="onAdopted"
+        />
         <h3 class="app-panel-title">复核记录</h3>
         <p v-if="!record.reviews.length">尚无复核记录</p>
         <p v-for="item in record.reviews" :key="item.review_id">

@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw'
 import type { Bucket, Decision, Detail, Review, Summary, Verdict, Window } from '../api/evaluations'
-import { verdicts } from '../api/evaluations'
+import { verdicts, type ReplayStatus, replayInput } from '../api/evaluations'
 import { accountRoles } from '../domain/admin'
 import { useAccountPreview } from '../stores/accountPreview'
 import { authorize, failure, once } from './authorization'
@@ -52,7 +52,7 @@ function demo(farm_id: string, config_hash: string) {
       reviews: [],
       evidence_refs: ['sample-' + event_id],
       gaps: value === null ? [window] : [],
-      replay_available: false,
+      replay_available: true,
       config_hash,
       algorithm_version: 'demo-1',
       clause_id: '内部工程基准',
@@ -99,9 +99,16 @@ export function statistics(rows: Summary[], window: Window): Bucket[] {
 }
 export function evaluationHandlers(configured: (farm: string) => boolean, version: () => string) {
   const ledger = new Map<string, Detail[]>()
+  const batches = new Map<string, ReplayStatus>()
+  const selected = new Map<string, string>()
+  const chosen = (s: Summary) => selected.get(s.event_id) === s.key.result_id
   function load(farm: string) {
     if (!configured(farm)) return
-    if (!ledger.has(farm)) ledger.set(farm, demo(farm, version()))
+    if (!ledger.has(farm)) {
+      const entries = demo(farm, version())
+      for (const d of entries) selected.set(d.summary.event_id, d.summary.key.result_id)
+      ledger.set(farm, entries)
+    }
     return ledger.get(farm)!
   }
   function list(request: Request, stats = false) {
@@ -120,7 +127,7 @@ export function evaluationHandlers(configured: (farm: string) => boolean, versio
         (s) =>
           Date.parse(s.window.start) >= Date.parse(from) &&
           Date.parse(s.window.start) < Date.parse(to) &&
-          (!q.has('batch_id') || s.batch_id === q.get('batch_id')) &&
+          (q.has('batch_id') ? s.batch_id === q.get('batch_id') : chosen(s)) &&
           (!q.has('trial_id') || s.trial_id === q.get('trial_id')) &&
           (!q.has('target_ids') || q.getAll('target_ids').includes(s.target_id)) &&
           (!q.has('verdicts') || q.getAll('verdicts').includes(s.effective_verdict)),
@@ -155,6 +162,62 @@ export function evaluationHandlers(configured: (farm: string) => boolean, versio
         })),
       )
     }),
+    http.post(root + 'replays', ({ request }) =>
+      once(request, async () => {
+        const input = (await request.json()) as ReturnType<typeof replayInput>
+        const entries = load(input?.farm_id)
+        const scope = input?.scope
+        const source = entries?.find(
+          ({ summary: s }) =>
+            chosen(s) &&
+            s.rule_id === input.rule_id &&
+            s.basis_version === input.basis_version &&
+            s.target_id === scope?.target_ids?.[0] &&
+            s.target_scope === scope?.target_scope &&
+            s.window.start === scope?.window?.start &&
+            s.window.end === scope?.window?.end,
+        )
+        if (
+          !entries ||
+          !source?.replay_available ||
+          input.replay_mode !== 'original' ||
+          scope.farm_id !== input.farm_id ||
+          scope.target_ids.length !== 1 ||
+          !Array.isArray(input.evidence_refs) ||
+          !input.evidence_refs.length ||
+          input.evidence_refs.some((r) => !source.evidence_refs.includes(r))
+        )
+          return failure('重算范围、规则或依据不匹配。')
+        const batch_id = crypto.randomUUID()
+        const status: ReplayStatus = {
+          key: { farm_id: input.farm_id, batch_id },
+          state: source.gaps.length ? 'PARTIAL' : 'COMPLETED',
+          gaps: source.gaps,
+          reason: source.gaps.length ? '缺少原始样本，无法形成完整候选。' : '',
+        }
+        if (!source.gaps.length) {
+          const candidate = structuredClone(source)
+          const s = candidate.summary
+          s.batch_id = batch_id
+          s.key.result_id = crypto.randomUUID()
+          s.effective_verdict = s.original_verdict
+          candidate.reviews = []
+          entries.push(candidate)
+        }
+        batches.set(batch_id, status)
+        return HttpResponse.json(status, { status: 201 })
+      }, ['管理员']),
+    ),
+    http.get(root + 'replays/:id', ({ request, params }) => {
+      const denied = authorize(request, ['管理员'])
+      if (denied) return denied
+      const batch = batches.get(String(params.id))
+      return batch &&
+        batch.key.farm_id === new URL(request.url).searchParams.get('farm_id') &&
+        configured(batch.key.farm_id)
+        ? HttpResponse.json(batch)
+        : failure('重算批次不存在。', 404)
+    }),
     http.get(root + 'evaluations', ({ request }) => list(request)),
     http.get(root + 'statistics', ({ request }) => list(request, true)),
     http.get(root + 'evaluations/:id', ({ request, params }) => {
@@ -164,7 +227,12 @@ export function evaluationHandlers(configured: (farm: string) => boolean, versio
         (e) => e.summary.key.result_id === params.id,
       )
       if (!detail) return failure('未找到评价结果。', 404)
-      return HttpResponse.json({ ...detail, can_review: !authorize(request, ['管理员']) })
+      return HttpResponse.json({
+        ...detail,
+        replay_available:
+          detail.replay_available && chosen(detail.summary) && !authorize(request, ['管理员']),
+        can_review: !authorize(request, ['管理员']),
+      })
     }),
     http.post(root + 'evaluations/:id/reviews', ({ request, params }) =>
       once(request, async () => {
@@ -173,7 +241,14 @@ export function evaluationHandlers(configured: (farm: string) => boolean, versio
           !input ||
           Object.keys(input).some(
             (k) =>
-              !['farm_id', 'previous_review_id', 'opinion', 'evidence_refs', 'verdict'].includes(k),
+              ![
+                'farm_id',
+                'expected_selected_result_id',
+                'previous_review_id',
+                'opinion',
+                'evidence_refs',
+                'verdict',
+              ].includes(k),
           ) ||
           !Object.prototype.hasOwnProperty.call(verdicts, input.verdict) ||
           typeof input.opinion !== 'string' ||
@@ -191,6 +266,15 @@ export function evaluationHandlers(configured: (farm: string) => boolean, versio
           return failure('已有新的复核记录，请重新查阅。', 409, 'REVIEW_CONFLICT')
         const denied = authorize(request, ['管理员'])
         if (denied) return denied
+        const expected = input.expected_selected_result_id
+        if (
+          expected !== undefined &&
+          (!expected ||
+            detail.summary.batch_id === 'online' ||
+            expected === detail.summary.key.result_id ||
+            selected.get(detail.summary.event_id) !== expected)
+        )
+          return failure('事件当前采用的结果已变化，请重新核对。', 409, 'SELECTION_CONFLICT')
         const effective_verdict: Verdict = input.verdict
         const review: Review = {
           review_id: crypto.randomUUID(),
@@ -199,6 +283,8 @@ export function evaluationHandlers(configured: (farm: string) => boolean, versio
           recorded_at: new Date().toISOString(),
           effective_verdict,
         }
+        if (expected !== undefined)
+          selected.set(detail.summary.event_id, detail.summary.key.result_id)
         detail.reviews.push(review)
         detail.summary.effective_verdict = effective_verdict
         return HttpResponse.json(review, { status: 201 })

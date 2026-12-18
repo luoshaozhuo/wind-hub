@@ -113,3 +113,21 @@ export function percentiles(rows: Summary[]) {
     return { name, count: values.length, p50: p(0.5), p90: p(0.9), p95: p(0.95), p99: p(0.99) }
   })
 }
+
+export type ReplayStatus = {
+  key: { farm_id: string; batch_id: string }
+  state: 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'PARTIAL' | 'FAILED'
+  gaps: Window[]
+  reason: string
+}
+export function replayInput(d: Detail) {
+  const { key, target_id, target_scope, window, rule_id, basis_version } = d.summary
+  return {
+    farm_id: key.farm_id,
+    scope: { farm_id: key.farm_id, target_ids: [target_id], target_scope, window },
+    rule_id,
+    basis_version,
+    evidence_refs: d.evidence_refs,
+    replay_mode: 'original',
+  }
+}
