@@ -187,6 +187,13 @@ pre code {
       - 1.1.5.4 关键约束
       - 1.1.5.5 可配置参数
       - 1.1.5.6 异常及处理
+    - 1.1.6 UR-06 监控、录波、分析与治理
+      - 1.1.6.1 基本信息与触发方式
+      - 1.1.6.2 业务流程
+      - 1.1.6.3 业务规则
+      - 1.1.6.4 关键约束
+      - 1.1.6.5 可配置参数
+      - 1.1.6.6 异常及处理
   - 1.2 功能需求
   - 1.3 性能需求
   - 1.4 可靠性需求
@@ -201,6 +208,7 @@ pre code {
     - 2.2.3 UC-03 管理部署和运行任务
     - 2.2.4 UC-04 代理调试与运行评价
     - 2.2.5 UC-05 用户授权与操作审计
+    - 2.2.6 UC-06 监控、录波、分析与治理
   - 2.4 用例覆盖检查
 - 3. 逻辑视图
   - 3.1 模块设计（含 Level 1 DFD）
@@ -254,6 +262,7 @@ pre code {
     - 10.2.3 TC-03 管理部署和运行任务
     - 10.2.4 TC-04 代理调试与运行评价
     - 10.2.5 TC-05 用户授权与操作审计
+    - 10.2.6 TC-06 监控、录波、分析与治理
   - 10.3 非功能验收与能力探索
   - 10.4 需求—用例—测试用例追溯矩阵
   - 10.5 验收结果与证据要求
@@ -522,6 +531,32 @@ flowchart TD
 | --- | --- | --- | --- | --- | --- |
 | UR-05-E01 | 业务约束 | 会话过期、越权或审计存储不可写 | 拒绝新特权变更并终止失权数据流，保留已授权安全中止 | 重新登录或修复审计存储后重新授权 | UC-05-S02/S03 |
 
+### 1.1.6 UR-06 监控、录波、分析与治理
+
+#### 1.1.6.1 基本信息与触发方式
+
+值班员关注实时状态，分析员选择授权设备和区间。样本到达、时钟到期或人工受理触发处理。
+
+#### 1.1.6.2 业务流程
+
+取得正式快照，检查来源及质量，更新设备状态和告警，按事件触发录波。分析任务冻结输入，输出统计、质量和血缘。
+
+#### 1.1.6.3 业务规则
+
+BR-06 真实样本和缺口分开，恢复与确认独立，分析结果不可发令。
+
+#### 1.1.6.4 关键约束
+
+无浏览器仍运行监控。禁止重建虚假数据或开放任意表达式。
+
+#### 1.1.6.5 可配置参数
+
+正式策略定义确认窗、录波和质量规则，服务限制并发及缓存容量。
+
+#### 1.1.6.6 异常及处理
+
+UR-06-E01 来源中断、磁盘不足或计算超限时记录受影响对象及区间，释放资源，恢复后核对水位与未结事件。
+
 ## 1.2 功能需求
 
 <p class="table-caption">表 1-16 业务能力与来源</p>
@@ -533,22 +568,23 @@ flowchart TD
 | FR-03 | 调用部署组件或任务所属服务 | 分项计划、容器事实、服务状态和任务状态 | UR-03 |
 | FR-04 | 转交试验或读取评价与复盘数据 | 试验受理标识、评价明细或可操作提示 | UR-04 |
 | FR-05 | 持久化意图、结果及脱敏记录 | 会话结果、拒绝原因及受限审计导出 | UR-05 |
+| FR-06 | 处理监控、告警、录波、分析和治理 | 可追溯事件、文件及覆盖范围 | UR-06 |
 
 ## 1.3 性能需求
 
-**PR-01**　受控内网下 10 个会话各每秒查询一次本地 100 行摘要，持续 10 分钟，以 500 毫秒作为 P95 探索参考，要求无队列溢出，稳定能力按第 10.3 节确定。远程操作按受理和完成分别计时。适用于 UR-01 至 UR-05 的相关入口，按第 10.3 节分别验收。
+**PR-01**　受控内网下 10 个会话各每秒查询一次本地 100 行摘要，持续 10 分钟，以 500 毫秒作为 P95 探索参考，要求无队列溢出，稳定能力按第 10.3 节确定。远程操作按受理和完成分别计时。适用于 UR-01 至 UR-06 的相关入口，按第 10.3 节分别验收。
 
 ## 1.4 可靠性需求
 
-**RR-01**　同一操作标识重复提交不产生第二次远程变更，崩溃后所有未知结果保留查证入口。适用于 UR-01 至 UR-05 的相关入口，按第 10.3 节分别验收。
+**RR-01**　同一操作标识重复提交不产生第二次远程变更，崩溃后所有未知结果保留查证入口。适用于 UR-01 至 UR-06 的相关入口，按第 10.3 节分别验收。
 
 ## 1.5 安全需求
 
-**SR-01**　无权请求零业务副作用，跨场数据、口令与令牌零泄露。适用于 UR-01 至 UR-05 的相关入口，按第 10.3 节分别验收。
+**SR-01**　无权请求零业务副作用，跨场数据、口令与令牌零泄露。适用于 UR-01 至 UR-06 的相关入口，按第 10.3 节分别验收。
 
 ## 1.6 横切能力需求
 
-**CR-01**　每个变更可关联操作者、授权范围、操作标识、目标版本与结果，缺少结果时可检索未决意图。适用于 UR-01 至 UR-05 的相关入口，按第 10.3 节分别验收。
+**CR-01**　每个变更可关联操作者、授权范围、操作标识、目标版本与结果，缺少结果时可检索未决意图。适用于 UR-01 至 UR-06 的相关入口，按第 10.3 节分别验收。
 
 ## 1.7 总—分一致性检查
 
@@ -561,6 +597,7 @@ flowchart TD
 | UR-03 | FR-03 | PR-01、RR-01、SR-01、CR-01 | 分项计划、容器事实、服务状态和任务状态 |
 | UR-04 | FR-04 | PR-01、RR-01、SR-01、CR-01 | 试验受理标识、评价明细或可操作提示 |
 | UR-05 | FR-05 | PR-01、RR-01、SR-01、CR-01 | 会话结果、拒绝原因及受限审计导出 |
+| UR-06 | FR-06 | PR-01、RR-01、SR-01、CR-01 | 状态、证据和缺口 |
 
 # 2. 用例视图
 
@@ -656,6 +693,10 @@ flowchart TB
 | UC-05-S01 | 校验身份和最小权限通过 | 持久化意图、结果及脱敏记录，输出会话结果、拒绝原因及受限审计导出 | FR-05 |
 | UC-05-S02 | 会话过期、越权或审计存储不可写 | 拒绝新特权变更并终止失权数据流，保留已授权安全中止 | UR-05-E01 |
 | UC-05-S03 | 重新登录或修复审计存储后重新授权 | 重新校验身份和最小权限，按新证据处理并保留失败记录 | RR-01 |
+
+### 2.2.6 UC-06 监控、录波、分析与治理
+
+UC-06-S01 值班员授权范围内的有效样本持续越限，按 BR-06 生成事件、录波和统计，分析员取得带来源的结果。UC-06-S02 遇 UR-06-E01 时标明缺口与结果限制，查询仍能取得已有证据。UC-06-S03 服务恢复后加载未结事件，核对历史覆盖并补算可证区间，重新提交失败的分析须独立授权。
 
 ## 2.4 用例覆盖检查
 
@@ -887,13 +928,14 @@ Python 3.12。模块根目录为 `src/web_server/`。入口 `main.py` 组装依�
 | GET /project、GET /project/dictionary/{kind}、GET /project/resources/{kind} | 项目读取、类别、过滤与页游标 | 库摘要与风场，或总数、记录、下一页 |
 | PUT /sessions/current/farm | 有权选择的风场或清空偏好 | 更新本人偏好，不修改项目数据 |
 | POST /confirmations | 待执行动作、范围、基准及规范载荷 | 仅返回核对单与短时确认标识，不执行变更 |
+| POST /admin/farms | 风场创建权与工作基准 | 追加或复制后返回 201 |
 | POST /project/changes | 编辑权、基准、资源变更列表 | 同事务写入工作库，返回新摘要与变更键 |
 | GET /project/backup、POST /project/imports、POST /project/import | 整库授权、上传需基准和覆盖确认 | 一致性下载、暂存校验或按暂存标识仅替换工作库 |
 | POST /publications | 整库发布权、工作摘要、正式基准、确认范围 | 发布 ID，调用 GetDatabaseInfo、CheckDatabase、ExportDatabase、RestoreDatabase |
 | POST /publications/{id}/reload、GET /publications/{id} | 通知权或读取权、目标实例列表 | 逐项 ReloadConfig 或查询实际生效 |
 | GET /deployment、POST /deployment/plans | 部署域读取或编辑权、计划基准和主机资源 | 计划与实际状态分栏，保存不执行 |
 | POST /deployment/actions | 操作权、计划摘要、目标集合、单一动作 | 逐项创建、启动、受支持的单服务停止或经确认的业务项目停止 |
-| GET /tasks、POST /tasks/{id}/actions | 任务读取或运行权限、风场与意图 | 向所属服务查询或执行启停，定义增删改走项目事务 |
+| GET /admin/runtime/tasks、POST /admin/runtime/tasks | 任务读取或运行权限、风场与意图 | 向所属服务查询或执行启停，定义增删改走项目事务 |
 | POST /trials、POST /trials/{id}/abort、GET /trials/{id} | 调试权限、方案快照、对象与安全确认 | EM 受理、请求中止、查证试验状态 |
 | GET /evaluations、GET /evaluations/{id}、GET /statistics | 评价读取权、范围、时间及对象 | EE 事件列表、详情与统计 |
 | POST /replays、GET /replays/{id}、POST /evaluations/{id}/reviews | 分别授予重算、查询或复核权 | 批次状态、复核链及依据 |
@@ -907,11 +949,38 @@ Python 3.12。模块根目录为 `src/web_server/`。入口 `main.py` 组装依�
 
 建立会话校验来源，其他变更请求携带操作 ID 和防跨站请求凭据。同一部署域内复用操作标识须先核对主体、作用域、动作及规范化请求指纹，内容相同返回原进度，冲突返回 409。异步响应 202 只表示受理，包含 operation_id、state、items 与下一次查询入口。错误体含 code、message、trace_id、可选 missing、destination、retryable。下载仅经认证的短期访问，响应禁止共享缓存。
 
-**HTTP 与下游调用对应关系。** GET /evaluations、GET /evaluations/{id} 和 GET /statistics 分别调用 EE 的 ListEvents、GetEvent、GetStatistics。重算创建和查询分别调用 StartReplay、GetReplay，复核调用 ReviewEvent。评价任务通过 GET /tasks 与 POST /tasks/{id}/actions 查询和改变意图，对应 GetTaskState 与 SetTaskState，按当前工作风场和服务绑定解析，不得直接信任客户端指定的服务端点。
+**HTTP 与下游调用对应关系。** GET /evaluations、GET /evaluations/{id} 和 GET /statistics 分别调用 EE 的 ListEvents、GetEvent、GetStatistics。重算创建和查询分别调用 StartReplay、GetReplay，复核调用 ReviewEvent。评价任务通过 GET /admin/runtime/tasks 与 POST /admin/runtime/tasks 查询和改变意图，对应 GetTaskState 与 SetTaskState，按当前工作风场和服务绑定解析，不得直接信任客户端指定的服务端点。
 
 POST /trials 调用 EM.StartTrial，POST /trials/{id}/abort 调用 EM.AbortTrial，GET /trials/{id} 调用 EM.GetTrial。启动回执遗失时，GET /operations/{id} 从台账读取原始请求标识，分别调用 EM.GetTrial 或 EE.GetReplay 的 start_request_id 分支。取得试验 ID 或批次 ID 后绑定原操作。普通控制、试验启动与安全中止分开授权。试验只引用已生效快照；入场条件由 EM 最终核验。重算、复核和试验的分项标识稳定映射到下游 request_id，跨服务不复用调用凭据。不得由恢复流程新建补发请求。
 
 **控制时序。** GET /observations 使用各自的 Common.Watch 流订阅 energy_manager.device_control 与 energy_manager.control_execution，保留 runtime_instance_id、sequence、Gap、config_hash 和业务时标。对象变更先取消旧订阅，再重建授权范围。面向浏览器的慢连接只能丢弃并明示缺口或终止连接。历史详情显示已存的 timing_evidence，不能通过重新订阅恢复丢失帧。
+
+**风场和任务。** 以下路径相对 /api/v1，Mock 与正式服务共用请求校验、状态码及响应模型。POST /admin/farms 使用 If-Match 传工作库摘要，正文 id、name 为非空字符串，basis 为 blank 或 current，source 分别为空字符串或有权读取的当前场 ID。201 返回 application/vnd.sqlite3 一致工作副本和 ETag，仅全面授权可下载整库，超范围拒绝。重复 ID 或基准冲突 409，非法引用 400。复制先分配全套新键，按风场、组、设备、服务、任务、角色和策略拓扑重写外键及强类型载荷；共享字典只引用，禁止复制运行记录、授权和凭据。新任务禁自动启动，冲突或悬空引用整笔回滚。
+
+GET /admin/runtime/tasks 查询参数 farm、table、hash 分别表示风场、任务源表、工作摘要。POST 同一地址同一查询参数，正文 id 和 action（start 或 stop），需确认时附 confirmation_id。此两路以 farm 代替 farm_id。服务端从核对单或读取快照校验目标实例与业务版本。查询 200 返回 items，操作 202 返回 operation_id、state、items、Location。每项含 id、service_id、runtime_instance_id、enabled、desired、actual、ready、running、reason、observed_at、actions，缺失事实为 null。版本漂移 409、未满足依赖 412，禁止乐观置为运行。写请求遵循幂等及防伪约束。
+
+**领域接口。** 下表除路径参数外沿用统一身份、分页、错误和确认契约。范围指 farm_id、device_ids、point_ids、from、to，按资源取所需子集。列表使用 cursor、page_size，快照返回 observed_at、config_hash、quality、gaps。新建资源 201，后台操作 202，读取与同步变更 200。未知字段拒绝。
+
+<p class="table-caption">表 7-2 领域动作与数据来源</p>
+
+| 方法与路径 | 权限与输入 | 结果与事实来源 |
+|---|---|---|
+| GET /monitor、GET /devices/{id} | 监控读，范围、状态过滤 | 全场计数、趋势、设备四轴状态、计量周期、风速中位数和有效台数，详情附角色值与操作许可 |
+| GET /alarms、GET /faults、GET /alarms/{id} | 事件读，范围、等级、确认与恢复过滤 | 事件页或规则快照、迁移与故障、录波引用 |
+| POST /alarms/{id}/ack | 确认权，version、comment | 确认人、时间和新版本，冲突 409 |
+| GET /recordings/{id}、GET /files/{id} | 原对象读取及下载权 | 录波范围、采样缺口、文件标识，文件返回流、摘要和有效期 |
+| POST /commands、GET /commands/{id} | 设备操作或查询权，device_id、operation_id、value、expires_at、config_hash、confirmation_id | Commander.SubmitCommand 与 GetCommandResult，协议结果与反馈分列，业务操作码与 HTTP 幂等键分开 |
+| GET /energy、POST /energy/enable、POST /energy/target | 控制读、使能、调节分权，按 EM 同名请求的 snake_case 字段及确认单 | Watch 快照、SetControlEnabled 或 SetControlTarget 回执，release 解除单机覆盖 |
+| GET /trials/{id}/rounds、GET /control/history | 调试读，试验或范围、游标 | EM.ListTrialRounds 或 Storage.QueryControl，五阶段证据与缺口 |
+| GET /analysis/plans、POST /analysis/plans | 分析读取或保存权，name、method、params、范围 | 授权方案列表或不可变 plan_id 和版本 |
+| POST /analysis/jobs、GET /analysis/jobs/{id}、POST /analysis/jobs/{id}/cancel | 运行、结果读或取消权，plan_id、版本、输入范围 | 任务状态、进度、摘要、文件和限制，终态取消冲突 |
+| GET /quality、GET /lineage | 治理读，范围、delivery_id | 质量事件、QueryCoverage、实际回执和配置关系分栏 |
+| POST /exports、GET /exports/{id} | 导出权，范围、kind、format | 历史用 CreateExport、GetExportTask，分析和治理用本地快照，完成返回 file_id |
+| GET /logs、GET /diagnostics/{id} | 诊断读，目标、时间、级别或诊断编号 | 脱敏事件、日志页或检测明细，过期显式标识 |
+| GET /roles、PUT /users/{id}/roles | 授权管理，role_ids、farm_ids、version | 有效授权和会话撤销结果，禁止自行提权 |
+| PATCH /sessions/current/preferences | 本人，theme、language、layout | 当前偏好，禁止提交角色和权限 |
+
+POST /diagnostics 的 kind 为 host、port 或 protocol，参数仅接受已登记受管目标及批准的只读诊断配置。写验证独立调用 /commands。SSE 查询 topic 限 telemetry、alarm、energy、job，附授权对象列表，事件 id 为连接内序号，data 含 source、runtime_instance_id、sequence、observed_at、payload。15 秒注释心跳，重连先给缺口或新快照，禁止借用服务凭据直连。
 
 ### 7.2.1 请求、确认与回执
 
@@ -919,7 +988,7 @@ POST /trials 调用 EM.StartTrial，POST /trials/{id}/abort 调用 EM.AbortTrial
 
 **确认。** 按《Web App 页面设计规范》第 7.8 节识别需确认的操作。POST /confirmations 对实际动作执行只读预检，返回 confirmation_id、expires_at、受影响风场、对象清单、数量、版本和关键差异。确认绑定登录主体、会话、动作、目标、基准与业务载荷摘要。最终请求引用 confirmation_id。按字段名排序规范化对象，保持有序数组顺序，无序对象集合按唯一键排序。省略、空值及零值分开，文件按已验证字节摘要绑定。过期、目标漂移或重复用于另一操作返回 409。首次受理与消耗确认同事务。核对单生成不需要递归确认。现有试验的安全中止按第 8.5 节独立鉴权，不能因确认存储不可写而阻断。同一操作重试先鉴权并查既有记录，匹配时直接返回原回执，不再消耗确认。
 
-**本地编辑。** POST /project/changes 的 base_digest 和非空 changes 为必填。每项由 kind、action、key、values 组成，action 限 create、update、delete。创建由服务端按模型生成代理键，业务自然键显式提供。修改只传实际变更字段，删除不携带 values。按资源白名单、复合主键与关联风场逐项授权，整批校验外键及业务引用。未知字段、越权或任一项失败整笔回滚，错误标明项序号和字段。成功返回新 base_digest 和受影响键。新增风场只执行一条创建意图，不进入覆盖流程。
+**本地编辑。** POST /project/changes 的 base_digest 和非空 changes 为必填。每项由 kind、action、key、values 组成，action 限 create、update、delete。创建由服务端按模型生成代理键，业务自然键显式提供。修改只传实际变更字段，删除不携带 values。按资源白名单、复合主键与关联风场逐项授权，整批校验外键及业务引用。未知字段、越权或任一项失败整笔回滚，错误标明项序号和字段。成功返回新 base_digest 和受影响键。新增风场统一走 /admin/farms，禁止通过普通批改重复开放创建入口。
 
 **异步操作。** 受理返回 Location 指向 /api/v1/operations/{id}。每个分项返回 target_id、state、observed_at 和可用的下游标识、原因及实际状态。下游没有请求 ID 字段时只在本地关联，不伪造协议字段。受理后超时由操作状态报告 UNKNOWN，禁止把 HTTP 超时作为重新提交许可。GET 只查证并返回已知进度，不发起新的业务变更。
 
@@ -951,7 +1020,7 @@ POST /project/imports 接收上传流，或以 JSON 指定从已登记 Configura
 
 ### 8.1.2 字典资源与完整性
 
-资源类别只映射到已登记模型，SQL 标识符不得由请求构造。下表依据 Configuration 结构 2.2.0。括号中的字段共同组成一条记录的身份。
+资源类别只映射到已登记模型，SQL 标识符不得由请求构造。下表依据 Configuration 结构 2.3.0。括号中的字段共同组成一条记录的身份。
 
 <p class="table-caption">表 8-1 字典和关系读取基准</p>
 
@@ -1034,11 +1103,11 @@ ReloadConfigRequest 只携带 request_id，无法指定历史版本。通知发�
 | task_collector | Collector.GetTask | StartTask、StopTask，实时与可靠实例分别绑定 |
 | task_delivery | Sink.GetDelivery | StartDelivery、StopDelivery，按分发目标定位 |
 | task_gateway | Industrial Gateway.GetGateway | StartGateway、StopGateway，按已批准角色解析 G1 或 G2 |
-| task_commander | Commander.GetDevice、ListPoints 及已生效配置 | 仅核对绑定与能力。无任务级启停 RPC，不能调用 SubmitCommand 或启停进程冒充任务控制 |
+| task_commander | Commander.GetTaskState | SetTaskState 设定意图，DRAINING 时继续核对未决项，禁止用进程启停代替 |
 | task_data_generator | Data Generator.ListScenarios、GetGeneration | StartGeneration 使用 scenario_id，StopGeneration 使用受理后绑定的 generation_id |
 | task_evaluation | EnergyEvaluator.GetTaskState | SetTaskState 明确填写 start，通过运行评价入口操作 |
 
-GET /tasks 按 farm_id、kind、base_digest 返回配置许可、运行意图、实际状态、服务 ID、实例 ID、时间和可用动作。不同种类可有同名 ID。POST /tasks/{id}/actions 同时提交上述范围、action、预期实例和适用的业务修订。实际端点由服务端解析。先核对当前工作项与服务已加载的任务定义，未发布的新任务只展示配置。重新读取身份、能力和 RUNTIME_READY，核验唯一归属、许可、运行状态与授权。无可信修订时不得伪造 expected_revision，也不能以文件摘要替代。调用后回读任务事实，accepted 不代表已经启动或停止。
+任务查询与操作遵循第 7.2 节的 farm、table、hash 和 id 契约。实际端点由服务端解析。先核对当前工作项与服务已加载的任务定义，未发布的新任务只展示配置。重新读取身份、能力和 RUNTIME_READY，核验唯一归属、许可、运行状态与授权。无可信修订时不得伪造 expected_revision，也不能以文件摘要替代。调用后回读任务事实，accepted 不代表已经启动或停止。
 
 页面每秒刷新可见任务，合并同范围的并发只读请求，拒绝旧实例或旧风场返回的延迟结果。失联时显示未知和最后观测时刻，不推断已停。缺少任务级能力时禁用相应动作并说明原因。无可独立停止接口的绑定变更须先确认业务已退出或按所属模块的维护条件隔离。Mock 的状态接口只用于隔离预览，不作为正式 RPC 实现证据。
 
@@ -1076,6 +1145,62 @@ GET /tasks 按 farm_id、kind、base_digest 返回配置许可、运行意图、
 
 **诊断和凭据。** 诊断仅允许部署域批准的主机或网段与登记能力，限制范围及并发，结果独立授权。浏览器不能提交任意执行参数。上传的部署计划不得携带明文密钥或改变凭据归属。只有适配器在调用时解析凭据引用，不向页面回显秘密。
 
+**模块化单体。** Identity 校验身份，Project 维护工作库与正式快照，Deployment 调用部署库，Monitoring 用 nats-py 独立订阅 Collector 样本并用 redis-py 读取 Sink 业务值，Alarm 判定事件，Fault 关联厂家代码与停机，Recording 冻结录波，Energy 代理控制与评价，Exploration 调度分析，Governance 计算覆盖与血缘，Audit 记录授权和结果。FastAPI 与 Uvicorn 单进程持有单写队列，阻塞文件操作交有界线程池。计算子进程只读隔离的列式输入，禁止持有服务连接。按风场串行更新状态，页面订阅与常驻消费独立。
+
+**管理库。** management.sqlite3 位于 audit_dir。两库分别初始化、备份和恢复，均以 user_version 1、外键开启、WAL、FULL 同步和单写者运行。时间整数为 UTC 毫秒。快照及明细 BLOB 使用对应接口的规范 UTF-8 JSON，禁止存明文凭据。
+
+```sql
+PRAGMA user_version=1;
+CREATE TABLE account(id TEXT PRIMARY KEY,name TEXT NOT NULL,password_hash TEXT NOT NULL,phone TEXT,email TEXT,enabled INTEGER NOT NULL CHECK(enabled IN(0,1)),version INTEGER NOT NULL) STRICT;
+CREATE TABLE role(id TEXT PRIMARY KEY,name TEXT UNIQUE NOT NULL) STRICT;
+CREATE TABLE permission(role_id TEXT REFERENCES role,action TEXT,PRIMARY KEY(role_id,action)) STRICT;
+CREATE TABLE grant_scope(user_id TEXT REFERENCES account,role_id TEXT REFERENCES role,farm_id TEXT,PRIMARY KEY(user_id,role_id,farm_id)) STRICT;
+CREATE TABLE session(token_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES account,csrf_hash TEXT NOT NULL,expires_ms INTEGER NOT NULL,last_ms INTEGER NOT NULL,revoked_ms INTEGER) STRICT;
+CREATE INDEX session_user ON session(user_id,expires_ms);
+CREATE TABLE preference(user_id TEXT PRIMARY KEY REFERENCES account,farm_id TEXT,settings BLOB NOT NULL) STRICT;
+CREATE TABLE workspace(id TEXT PRIMARY KEY,domain TEXT NOT NULL UNIQUE,active_path TEXT NOT NULL,digest TEXT NOT NULL,generation INTEGER NOT NULL) STRICT;
+CREATE TABLE snapshot(id TEXT PRIMARY KEY,workspace_id TEXT NOT NULL REFERENCES workspace,digest TEXT NOT NULL,path TEXT NOT NULL,source TEXT NOT NULL,actor TEXT NOT NULL,created_ms INTEGER NOT NULL,expires_ms INTEGER) STRICT;
+CREATE TABLE operation(domain TEXT,id TEXT,actor TEXT NOT NULL,action TEXT NOT NULL,scope TEXT NOT NULL,fingerprint TEXT NOT NULL,state TEXT NOT NULL,created_ms INTEGER NOT NULL,reply BLOB,PRIMARY KEY(domain,id)) STRICT;
+CREATE TABLE operation_item(domain TEXT,op_id TEXT,action TEXT,target TEXT,request_id TEXT,instance TEXT,state TEXT NOT NULL,receipt BLOB,PRIMARY KEY(domain,op_id,action,target),FOREIGN KEY(domain,op_id) REFERENCES operation) STRICT;
+CREATE INDEX operation_open ON operation(state,created_ms);
+CREATE TABLE confirmation(id TEXT PRIMARY KEY,actor TEXT NOT NULL,session_hash TEXT NOT NULL REFERENCES session,fingerprint TEXT NOT NULL,scope BLOB NOT NULL,expires_ms INTEGER NOT NULL,consumed_by TEXT) STRICT;
+CREATE TABLE publication(id TEXT PRIMARY KEY,snapshot_id TEXT NOT NULL REFERENCES snapshot,domain TEXT NOT NULL,op_id TEXT NOT NULL,expected_hash TEXT,actual_hash TEXT,state TEXT NOT NULL,targets BLOB NOT NULL,FOREIGN KEY(domain,op_id) REFERENCES operation) STRICT;
+CREATE TABLE deployment_plan(id TEXT PRIMARY KEY,domain TEXT NOT NULL,digest TEXT NOT NULL,actor TEXT NOT NULL,plan BLOB NOT NULL,created_ms INTEGER NOT NULL,UNIQUE(domain,digest)) STRICT;
+CREATE TABLE audit(id TEXT PRIMARY KEY,actor TEXT NOT NULL,domain TEXT NOT NULL,farm_id TEXT,op_id TEXT,at_ms INTEGER NOT NULL,action TEXT NOT NULL,object_key TEXT NOT NULL,result TEXT NOT NULL,detail BLOB NOT NULL) STRICT;
+CREATE INDEX audit_range ON audit(farm_id,at_ms,id);
+```
+
+**业务库。** business.sqlite3 位于 business_dir。关联管理库只用稳定操作键和主体快照，文件路径相对受管根目录。
+
+```sql
+PRAGMA user_version=1;
+CREATE TABLE alarm(id TEXT PRIMARY KEY,farm_id TEXT NOT NULL,device_id TEXT NOT NULL,rule_id TEXT NOT NULL,rule_snapshot BLOB NOT NULL,start_ms INTEGER NOT NULL,end_ms INTEGER,severity TEXT NOT NULL,version INTEGER NOT NULL,UNIQUE(device_id,farm_id,rule_id,start_ms),CHECK(end_ms>=start_ms)) STRICT;
+CREATE UNIQUE INDEX alarm_open ON alarm(farm_id,device_id,rule_id) WHERE end_ms IS NULL;
+CREATE TABLE transition(alarm_id TEXT REFERENCES alarm,seq INTEGER,at_ms INTEGER NOT NULL,kind TEXT NOT NULL,source_key TEXT NOT NULL,detail BLOB NOT NULL,PRIMARY KEY(alarm_id,seq),UNIQUE(alarm_id,kind,source_key)) STRICT;
+CREATE TABLE acknowledgement(alarm_id TEXT PRIMARY KEY REFERENCES alarm,actor TEXT NOT NULL,at_ms INTEGER NOT NULL,comment TEXT NOT NULL,op_id TEXT NOT NULL UNIQUE) STRICT;
+CREATE TABLE fault(id TEXT PRIMARY KEY,alarm_id TEXT REFERENCES alarm,farm_id TEXT NOT NULL,device_id TEXT NOT NULL,vendor_code TEXT NOT NULL,start_ms INTEGER NOT NULL,end_ms INTEGER,detail BLOB NOT NULL) STRICT;
+CREATE TABLE device_interval(farm_id TEXT,device_id TEXT,axis TEXT,start_ms INTEGER,state TEXT NOT NULL,end_ms INTEGER,config_hash TEXT NOT NULL,PRIMARY KEY(farm_id,device_id,axis,start_ms)) STRICT;
+CREATE UNIQUE INDEX device_open ON device_interval(farm_id,device_id,axis) WHERE end_ms IS NULL;
+CREATE TABLE downtime(id TEXT PRIMARY KEY,farm_id TEXT NOT NULL,device_id TEXT NOT NULL,start_ms INTEGER NOT NULL,end_ms INTEGER,fault_id TEXT REFERENCES fault,reason TEXT) STRICT;
+CREATE TABLE production(farm_id TEXT,device_id TEXT,period_ms INTEGER,metric TEXT,value REAL,unit TEXT NOT NULL,coverage REAL NOT NULL,source TEXT NOT NULL,PRIMARY KEY(farm_id,device_id,period_ms,metric)) STRICT;
+CREATE TABLE quality_event(id TEXT PRIMARY KEY,farm_id TEXT NOT NULL,device_id TEXT NOT NULL,point_id TEXT,start_ms INTEGER NOT NULL,end_ms INTEGER,reason TEXT NOT NULL,evidence BLOB NOT NULL) STRICT;
+CREATE INDEX quality_range ON quality_event(farm_id,start_ms,id);
+CREATE TABLE monitor_cursor(source TEXT,device_id TEXT,rule_id TEXT,watermark_ms INTEGER NOT NULL,state BLOB NOT NULL,PRIMARY KEY(source,device_id,rule_id)) STRICT;
+CREATE TABLE artifact(id TEXT PRIMARY KEY,farm_id TEXT NOT NULL,owner TEXT NOT NULL,path TEXT UNIQUE NOT NULL,digest TEXT NOT NULL,size_bytes INTEGER NOT NULL,expires_ms INTEGER NOT NULL,state TEXT NOT NULL) STRICT;
+CREATE TABLE recording(id TEXT PRIMARY KEY,plan BLOB NOT NULL,start_ms INTEGER NOT NULL,end_ms INTEGER NOT NULL,file_id TEXT REFERENCES artifact,gaps BLOB NOT NULL,state TEXT NOT NULL) STRICT;
+CREATE TABLE recording_event(recording_id TEXT REFERENCES recording,alarm_id TEXT REFERENCES alarm,PRIMARY KEY(recording_id,alarm_id)) STRICT;
+CREATE TABLE analysis_plan(id TEXT,version INTEGER,farm_id TEXT NOT NULL,actor TEXT NOT NULL,name TEXT NOT NULL,method TEXT NOT NULL,params BLOB NOT NULL,PRIMARY KEY(id,version)) STRICT;
+CREATE TABLE analysis_job(id TEXT PRIMARY KEY,plan_id TEXT NOT NULL,version INTEGER NOT NULL,op_id TEXT NOT NULL UNIQUE,input BLOB NOT NULL,state TEXT NOT NULL,progress REAL NOT NULL,created_ms INTEGER NOT NULL,ended_ms INTEGER,FOREIGN KEY(plan_id,version) REFERENCES analysis_plan) STRICT;
+CREATE INDEX job_pending ON analysis_job(state,created_ms);
+CREATE TABLE analysis_result(job_id TEXT PRIMARY KEY REFERENCES analysis_job,summary BLOB NOT NULL,file_id TEXT REFERENCES artifact,engine TEXT NOT NULL,digest TEXT NOT NULL) STRICT;
+```
+
+**监控事务。** 汇总量优先采用计量差，复位分段，缺失标空。状态变更同事务关闭旧区间并新开，停机原因关联故障。规则按事件时刻选版，水位、持续计时、事件、迁移、故障与录波意图同事务提交。确认只追加 acknowledgement，恢复只写 end_ms，先恢复仍可确认。新版本按生效边界切换，旧开放事件以规则退役原因终止跟踪，禁止伪报设备恢复。重启按未结键和游标续算，离线段仅用同版 Storage 实存样本按源序去重补算，标注历史补算且不重发通知。无覆盖时登记 quality_event 并重置连续计时，首次新样本重新判定，禁止推断离线段正常。录波在限额环形缓冲按源时钟截取，同设备同方案触发在合并窗内延长至最大时长，超出拆段，缓存失效记缺口。
+
+**计算与治理。** Polars 按源时标排序、去重、对齐和单位核验。冻结点表、窗口、质量掩码、随机种子、算法参数与库版本。时频分析用 SciPy Welch，明确采样率、窗和重叠；概率统计输出样本量、分位和直方；系统辨识用 Statsmodels ARX 按时间留出验证，输出阶次和残差；关联分析选 Pearson 或 Spearman 并报告滞后；判别与回归用分类混淆矩阵或回归误差；降维聚类用标准化 PCA 和 KMeans，报告解释率与簇数。后两类用 scikit-learn。缺样分段，常量、样本不足、非等间隔频谱输入返回原因。异常识别用稳健残差阈值，故障归因按先后及相关性列候选，对比验证对齐同工况，工况归集按边界分箱并给载荷谱，模型偏差对照指定曲线，疲劳损伤用 rainflow 和适用 S-N 曲线累计 Miner 损伤，缺材料参数只出循环谱。相关性不得定性为因果。结果用 PyArrow 保存，表格导出用 XlsxWriter 禁公式解析。队列满返回 429，超限终止子进程并清理临时文件，重启中断任务标失败，既有结果可查。
+
+**生命周期。** 角色撤销与会话作废同事务。管理操作先存意图，业务提交后按 op_id 补记审计。缓存键含风场、授权摘要、正式版本、输入及算法摘要，权限变更立即失效。页面缓存故障回源并限流，分析缓存失败重读结果库，录波缓存失败仅保留可证明片段。默认告警、故障、统计及审计 730 天，分析结果 30 天，录波按方案，下载按导出期限。按总体架构逐库备份、恢复与容量治理，人工保全和未结优先。文件先令索引不可下载，再删除并核查孤儿，失败可重试。
+
 # 9. 配置设计
 
 ## 9.1 Service 配置
@@ -1085,8 +1210,9 @@ GET /tasks 按 farm_id、kind、base_digest 返回配置许可、运行意图、
 | 字段 | 粒度 | 类型与范围 | 默认 | 生效 |
 | --- | --- | --- | --- | --- |
 | original_path | 镜像 | 只读库绝对路径 | 构建指定 | 启动 |
-| work_dir、audit_dir | 部署域 | 互相隔离的可写目录 | 必填 | 启动 |
+| work_dir、audit_dir、business_dir、artifact_dir | 部署域 | 互相隔离的可写目录 | 必填 | 启动 |
 | identity_secret_ref | 实例 | 受管密钥引用 | 必填 | 启动 |
+| compute_workers、queue_limit、job_timeout_s | 正整数，进程、任务、秒 | 2、16、300 | 重启 |
 | max_inflight | 实例 | 正整数，请求数 | 64 | 重启 |
 | upload_limit_mib | 实例 | 正整数，MiB | 256 | 重启 |
 | confirmation_ttl_s | 实例 | 正整数秒，达到期限失效 | 120 | 新确认 |
@@ -1131,7 +1257,7 @@ GET /tasks 按 farm_id、kind、base_digest 返回配置许可、运行意图、
 | TC-02 | 正式恢复已执行但丢失回执，随后仅有业务摘要匹配，无法证明操作归属 | 只读查证并保持 UNKNOWN，恢复调用累计一次，自动通知次数为零 |
 | TC-02 | 通知期间进程重启，旧实例返回已加载，新实例尚未就绪 | 保留旧回执，新实例不计入已确认，直至完成独立核验 |
 | TC-03 | 计划含独立 Redis、托管 Redis 与 EE，保存后改变端口再用旧摘要执行 | 拒绝过期计划，不调用容器变更。重新确认后仅创建受管项，显式启动前均未运行 |
-| TC-03 | Commander 绑定无任务启停能力，另请求单项停止但适配器仅支持项目停止 | 两项均显示操作不可用，控制指令数与项目停止调用数均为零 |
+| TC-03 | 目标未公布 Commander 任务启停能力，另请求单项停止但适配器仅支持项目停止 | 两项均显示操作不可用，控制指令数与项目停止调用数均为零 |
 | TC-03 | 提交前切换实例或撤销许可，缓存仍显示 READY | 服务端拒绝旧目标，不下发，重新读取后展示当前原因 |
 | TC-04 | 启动试验与重算均在受理后断线，再按各自操作 ID 查证 | 每类启动仅一次，分别关联原试验与批次。移除 Storage 后摘要仍可读 |
 | TC-04 | 两路观测流交错，一路溢出，随后切换风场 | 缺口只归属原流，旧帧不进入新风场，不推算缺失发令时刻 |
@@ -1189,6 +1315,10 @@ GET /tasks 按 farm_id、kind、base_digest 返回配置许可、运行意图、
 | UC-05-S02 | 撤权后重放请求，另模拟审计不可写 | 越权无数据无下发，审计故障阻止新特权变更，独立鉴权的安全中止仍可用 | 调用计数与中止证据 |
 | UC-05-S03 | 恢复审计并重新登录，核对中止证据 | 补记结果，旧会话仍无效，不重放操作 | 对账记录和会话状态 |
 
+### 10.2.6 TC-06 监控、录波、分析与治理
+
+在隔离风场配置两级阈值、确认窗与录波，固定源序号和期望区间。UC-06-S01 无人登录触发后登录确认，检查仅一条开放事件、触发前后点数、独立恢复、统计与文件摘要。UC-06-S02 中断来源、耗尽缓存并取消计算，断言缺口可查、权限隔离、无生产键变更。UC-06-S03 重启并分别提供完整和残缺历史，按事件键对比去重、缺口、复算批次与原始判定，禁止重复通知。
+
 ## 10.3 非功能验收与能力探索
 
 <p class="table-caption">表 10-7 独立非功能用例</p>
@@ -1213,6 +1343,7 @@ GET /tasks 按 farm_id、kind、base_digest 返回配置许可、运行意图、
 | UR-03、FR-03 | BR-03、UR-03-E01 | UC-03-S01 至 S03 | TC-03 | 分项计划、容器事实、服务状态和任务状态 |
 | UR-04、FR-04 | BR-04、UR-04-E01 | UC-04-S01 至 S03 | TC-04 | 试验受理标识、评价明细或可操作提示 |
 | UR-05、FR-05 | BR-05、UR-05-E01 | UC-05-S01 至 S03 | TC-05 | 会话结果、拒绝原因及受限审计导出 |
+| UR-06、FR-06 | BR-06、UR-06-E01 | UC-06-S01 至 S03 | TC-06 | 事件键、录波摘要与分析输入 |
 | 全部 UR 的 PR/RR/SR/CR 各 01 | 依次对应性能、可靠性、安全、横切 | 全部用例相关路径 | TC-06 至 TC-09，依次对应 | 负载、恢复、权限和关联记录 |
 
 ## 10.5 验收结果与证据要求
