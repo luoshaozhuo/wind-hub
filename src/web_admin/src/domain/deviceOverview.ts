@@ -75,6 +75,19 @@ export type DeviceMonitorState = {
   resumeKw: number
   resumeKvar: number
 }
+export const deviceMetrics = [
+  { key: 'powerKw', label: '有功功率', unit: 'kW' },
+  { key: 'pitchDeg', label: '叶片 1 桨距角', unit: '°' },
+  { key: 'yawDeg', label: '偏航角', unit: '°' },
+  { key: 'windSpeed', label: '风速', unit: 'm/s' },
+  { key: 'reactiveKvar', label: '无功功率', unit: 'kvar' },
+  { key: 'blade2Deg', label: '叶片 2 桨距角', unit: '°' },
+  { key: 'blade3Deg', label: '叶片 3 桨距角', unit: '°' },
+  { key: 'rotorRpm', label: '叶轮转速', unit: 'rpm' },
+  { key: 'coolantC', label: '变流器冷却水温', unit: '°C' },
+  { key: 'vibrationMs2', label: '机舱振动加速度', unit: 'm/s²' },
+] as const
+
 export type DeviceMonitorFrame = {
   at: number
   powerKw: number | null

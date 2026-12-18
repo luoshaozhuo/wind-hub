@@ -5,9 +5,15 @@
 }
 
 :focus-visible {outline: 2px solid var(--app-focus-ring-color);outline-offset:2px}
-.el-dialog,.el-drawer,.el-message-box {max-width:calc(100vw - 2 * var(--app-page-padding-mobile))}
+.el-dialog,.el-drawer {max-width:calc(100vw - 2 * var(--app-page-padding-mobile))}
 .el-drawer.ttb,.el-drawer.btt,.mobile-nav-drawer {max-width:100vw}
-.el-dialog,.el-message-box {max-height:90dvh;display:flex;flex-direction:column}
+.el-dialog {max-height:90dvh;display:flex;flex-direction:column}
+.el-message-box {
+  display:inline-flex;
+  flex-direction:column;
+  max-height:90dvh;
+  max-width:min(var(--app-dialog-width-sm), calc(100vw - 2 * var(--app-page-padding-mobile)));
+}
 .el-dialog {margin-block: min(5dvh, var(--app-space-8))}
 .el-dialog__body,.el-message-box__content {min-height:0;overflow:auto;overflow-wrap:anywhere}
 .el-dialog__footer,.el-drawer__footer,.el-message-box__btns {flex:none;display:flex;justify-content:flex-end;gap:var(--app-space-2);flex-wrap:wrap}

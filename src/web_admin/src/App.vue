@@ -19,7 +19,6 @@ import {
 } from './native-config/store'
 import SystemOverviewPage from './pages/SystemOverviewPage.vue'
 import DevicesPage from './pages/DevicesPage.vue'
-import DeviceMonitorPage from './pages/DeviceMonitorPage.vue'
 import DeviceOverviewPage from './pages/DeviceOverviewPage.vue'
 import PointsPage from './pages/PointsPage.vue'
 import TasksPage from './pages/TasksPage.vue'
@@ -638,15 +637,9 @@ const energySection = computed(() =>
           <DataGovernanceAudit v-else-if="menu === 'DataAudit'" />
           <AdminWorkbenchPage v-else-if="adminSection" :section="adminSection" />
           <DeviceOverviewPage
-            v-else-if="menu === 'DeviceMonitor' && WORKBENCH_MOCK"
-            :key="activeSite"
-            :farm="activeSite"
-            :seeded="sampleAvailable"
-          />
-          <DeviceMonitorPage
             v-else-if="menu === 'DeviceMonitor'"
             :key="activeSite"
-            :site-id="activeSite"
+            :farm="activeSite"
           />
           <DataLineagePreview
             v-else-if="WORKBENCH_MOCK && menu === 'DataLineage'"

@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { feedback } from '../composables/feedback'
 import { confirmAction } from '../composables/useEditGuard'
 import { formatTimestamp } from '../utils/format'
 import { Grid, Lightning, Odometer, WindPower } from '@element-plus/icons-vue'
-import { WORKBENCH_MOCK } from '../api/workbench'
-import { applyEnergyOperation, settleEnergyRestarts } from '../mocks/energyConsole'
-import { extendOverviewDemoFrame, overviewDemoFleetForSession } from '../mocks/deviceOverviewFleet'
+import { useQuery } from '@tanstack/vue-query'
+import { readMonitor, writeMonitor, type MonitorOperation } from '../api/deviceOverview'
+import DeviceMonitorPage from './DeviceMonitorPage.vue'
+import { deviceControlMode } from '../domain/deviceOverview'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import DeviceEventSummary from '../components/workbench/DeviceEventSummary.vue'
@@ -14,60 +15,47 @@ import DeviceStatusGrid from '../components/workbench/DeviceStatusGrid.vue'
 import DeviceOverviewDrawer from '../components/workbench/DeviceOverviewDrawer.vue'
 import TurbineMultiAxisTrend from '../components/workbench/TurbineMultiAxisTrend.vue'
 import type { TurbineTrendSeries } from '../domain/turbineScope'
-import { useEnergyWorkbench } from '../composables/useWorkbench'
 import { energyStrategies } from '../domain/workbench'
-import type { EnergyOperation } from '../domain/workbench'
+import type { EnergyOverviewMinutes } from '../domain/energyTelemetry'
 import {
-  energyWindow,
-  sampleEnergyFrame,
-  type EnergyOverviewMinutes,
-} from '../domain/energyTelemetry'
-import {
-  deviceMonitorWindow,
   latestOutstandingEvents,
   type DeviceMonitorEvent,
   summarizeEquipment,
-  withDemoGridRequests,
 } from '../domain/deviceOverview'
 
-const props = defineProps<{ farm: string; seeded: boolean }>()
-const { data, error, loading, operate } = useEnergyWorkbench(props.farm, () => props.seeded)
+const props = defineProps<{ farm: string }>()
 const drawerOpen = ref(false)
+const pointsOpen = ref(false)
 const selected = ref('')
-const confirming = ref(false)
-const busy = computed(() => loading.value || confirming.value)
-const initialAt = computed(() => data.value?.telemetry.initial.at)
-const demoFleet = computed(() =>
-  WORKBENCH_MOCK && props.seeded && initialAt.value != null
-    ? reactive(overviewDemoFleetForSession(props.farm, initialAt.value))
-    : null,
-)
-const units = computed(() => [...(data.value?.devices ?? []), ...(demoFleet.value?.devices ?? [])])
-const device = computed(() => units.value.find(({ id }) => id === selected.value))
-const isDemoExtension = computed(() =>
-  demoFleet.value?.devices.some(({ id }) => id === selected.value),
-)
-const now = ref(Date.now())
-let ticker: number | undefined
-onMounted(() => {
-  ticker = window.setInterval(() => {
-    const at = Date.now()
-    if (demoFleet.value) settleEnergyRestarts(demoFleet.value, at)
-    now.value = at
-  }, 1000)
+const minutes = ref<EnergyOverviewMinutes>(30)
+const deviceKey = computed(() => (drawerOpen.value ? selected.value : ''))
+const query = useQuery({
+  queryKey: computed(() => ['monitoring', props.farm, minutes.value, deviceKey.value] as const),
+  queryFn: ({ queryKey: [, farm, period, id], signal }) => readMonitor(farm, period, id, signal),
+  enabled: computed(() => !!props.farm),
+  placeholderData: (previous) => (previous?.farm === props.farm ? previous : undefined),
+  refetchInterval: 1000,
+  retry: false,
+  gcTime: 0,
 })
+const { data, error, isPending: loading } = query
+const units = computed(() => data.value?.devices ?? [])
+const device = computed(() => units.value.find((unit) => unit.id === selected.value))
+const snapshot = computed(() => data.value?.frame)
+const chartEnd = computed(() => snapshot.value?.at ?? 0)
+const farmFrames = computed(() => (data.value?.minutes === minutes.value ? data.value.trend : []))
+const deviceFrames = computed(() =>
+  data.value?.device === deviceKey.value ? data.value.detail : [],
+)
+const submitting = ref(false)
+let disposed = false
 onBeforeUnmount(() => {
-  if (ticker !== undefined) window.clearInterval(ticker)
+  disposed = true
 })
-const chartEnd = computed(() => Math.floor(now.value / 1000) * 1000)
-const snapshot = computed(() =>
-  data.value
-    ? extendOverviewDemoFrame(
-        sampleEnergyFrame(data.value.telemetry, chartEnd.value),
-        demoFleet.value,
-      )
-    : null,
+const canWrite = computed(
+  () => !error.value && !query.isPlaceholderData.value && data.value?.writable === true,
 )
+const busy = computed(() => submitting.value || !canWrite.value)
 const chartSlot = ref<HTMLElement>()
 const chartViewportHeight = ref<number>()
 watch(
@@ -88,7 +76,6 @@ watch(
 )
 const overview = computed(() => summarizeEquipment(units.value, snapshot.value))
 const outstanding = computed(() => latestOutstandingEvents(units.value))
-const minutes = ref<EnergyOverviewMinutes>(30)
 const periods = [
   { value: 10, label: '10 分钟' },
   { value: 30, label: '30 分钟' },
@@ -106,33 +93,19 @@ const trendExtent = computed(() => ({
   from: chartEnd.value - minutes.value * 60_000,
   to: chartEnd.value,
 }))
-const farmFrames = computed(() =>
-  data.value
-    ? withDemoGridRequests(
-        energyWindow(data.value.telemetry, chartEnd.value, minutes.value).map((frame) =>
-          extendOverviewDemoFrame(frame, demoFleet.value),
-        ),
-      )
-    : [],
-)
 const trendSeries = computed((): TurbineTrendSeries[] =>
-  trendLabels.map((metric) => ({
-    pointId: metric.id,
-    unit: metric.unit,
-    axisGroup: metric.axisGroup ?? metric.id,
-    dashed: metric.dashed,
-    data: farmFrames.value.map(({ at, farm }) => [at, farm[metric.index] ?? null]),
-  })),
-)
-const deviceFrames = computed(() =>
-  drawerOpen.value && device.value && data.value
-    ? deviceMonitorWindow(
-        isDemoExtension.value && demoFleet.value ? demoFleet.value.telemetry : data.value.telemetry,
-        device.value.id,
-        chartEnd.value,
-        device.value,
-      )
-    : [],
+  trendLabels
+    .filter(
+      (metric) =>
+        !metric.dashed || farmFrames.value.some((frame) => frame.farm[metric.index] != null),
+    )
+    .map((metric) => ({
+      pointId: metric.id,
+      unit: metric.unit,
+      axisGroup: metric.axisGroup ?? metric.id,
+      dashed: metric.dashed,
+      data: farmFrames.value.map(({ at, farm }) => [at, farm[metric.index] ?? null]),
+    })),
 )
 const gridMode = computed(() => {
   if (!data.value) return '—'
@@ -150,76 +123,101 @@ const numbers = new Intl.NumberFormat('zh-CN', {
 })
 const show = (value: number | null | undefined) => (value == null ? '—' : numbers.format(value))
 function openDevice(id: string) {
+  if (pointsOpen.value || drawerOpen.value) return
   selected.value = id
   drawerOpen.value = true
 }
-async function submit(operation: EnergyOperation, label: string) {
-  if (busy.value || !WORKBENCH_MOCK || !props.seeded || !data.value) return
-  const farm = props.farm
-  confirming.value = true
-  try {
-    await confirmAction(label + '？仅改变 Mock 状态，不连接设备。', '确认模拟操作', {
-      type: 'warning',
-      confirmButtonText: '确认',
-      cancelButtonText: '取消',
-    })
-  } catch {
-    return
-  } finally {
-    confirming.value = false
-  }
-  if (props.farm !== farm || !props.seeded || !data.value || !('device' in operation)) return
-  const unit = units.value.find(({ id }) => id === operation.device)
-  if (!unit?.communicating) return
-  runDeviceOperation(operation)
+function context(id: string) {
+  const unit = units.value.find((u) => u.id === id)
+  return (
+    unit &&
+    JSON.stringify([
+      props.farm,
+      id,
+      unit.communicating,
+      unit.quality,
+      deviceControlMode(unit),
+      unit.monitor.running,
+      unit.monitor.restartAt,
+      unit.monitor.limitKw,
+    ])
+  )
 }
-function runDeviceOperation(operation: Extract<EnergyOperation, { device: string }>) {
-  const onSuccess = () =>
-    feedback.success(
-      operation.action === 'restart-unit'
-        ? '模拟重启已开始'
-        : operation.action === 'acknowledge-device-alarm'
-          ? '已确认告警'
-          : '模拟操作完成',
-    )
-  const demo = demoFleet.value
-  if (demo?.devices.some(({ id }) => id === operation.device)) {
-    const failure = applyEnergyOperation(demo, operation)
-    if (failure) feedback.error(failure.message)
-    else onSuccess()
-  } else {
-    operate(operation, { onSuccess })
+async function submit(operation: MonitorOperation, label?: string) {
+  if (busy.value || disposed) return
+  const before = context(operation.device)
+  if (!before) return
+  submitting.value = true
+  try {
+    if (label) {
+      try {
+        await confirmAction(props.farm + ' · ' + label + '？', '确认机组操作', {
+          type: 'warning',
+          confirmButtonText: '确认',
+          cancelButtonText: '取消',
+        })
+      } catch {
+        return
+      }
+    }
+    if (
+      disposed ||
+      !canWrite.value ||
+      before !== context(operation.device) ||
+      (label && deviceKey.value !== operation.device)
+    ) {
+      feedback.error('机组或控制条件已变化，请重新核对。')
+      return
+    }
+    await writeMonitor(props.farm, operation)
+    if (disposed) return
+    feedback.success('请求已受理，请核对最新反馈。')
+    await query.refetch()
+  } catch (e) {
+    feedback.error(e instanceof Error ? e.message : '操作结果未知，请核对设备反馈。')
+  } finally {
+    submitting.value = false
   }
 }
 function acknowledgeAlarm(event: DeviceMonitorEvent) {
-  if (busy.value || !WORKBENCH_MOCK || !props.seeded || !data.value || event.level !== 'warning')
-    return
-  runDeviceOperation({
-    action: 'acknowledge-device-alarm',
-    device: event.device,
-    eventId: event.id,
-    at: event.at,
-  })
+  if (event.level === 'warning')
+    void submit({
+      action: 'acknowledge-device-alarm',
+      device: event.device,
+      eventId: event.id,
+      at: event.at,
+    })
 }
 </script>
 
 <template>
   <section class="workbench-stack admin-compact-stack equipment-overview">
-    <div class="equipment-stage" :class="{ 'equipment-stage-ready': seeded && data }">
+    <div
+      :inert="drawerOpen || pointsOpen"
+      class="equipment-stage"
+      :class="{ 'equipment-stage-ready': data }"
+    >
       <WorkbenchHeader compact title="设备总览"
         ><template #actions
           ><span class="app-caption"
             >{{ farm }}
-            <template v-if="data"> · 刷新时间 {{ formatTimestamp(new Date(now)) }}</template></span
+            <template v-if="data">
+              · 刷新时间 {{ formatTimestamp(new Date(chartEnd)) }}</template
+            ></span
+          >
+          <el-button v-if="farm" :disabled="drawerOpen" @click="pointsOpen = true"
+            >测点查询</el-button
           ></template
         ></WorkbenchHeader
       >
-      <el-alert v-if="error" :title="error.message" type="error" :closable="false" />
-      <el-empty
-        v-if="!seeded"
-        :description="farm ? '当前风场暂无设备监控演示数据' : '请先在基本配置中选择风场'"
+      <el-empty v-if="!farm" description="请先在基本配置中选择风场" />
+      <el-alert
+        v-else-if="error"
+        :title="data ? '刷新失败，保留上次数据，操作已锁定。' : error.message"
+        type="warning"
+        :closable="false"
       />
-      <template v-else-if="data">
+      <template v-if="farm && data">
         <div class="equipment-metrics" aria-label="全场状态摘要">
           <WorkbenchPanel compact title="并网运行" class="equipment-kpi-card">
             <template #title>
@@ -324,7 +322,11 @@ function acknowledgeAlarm(event: DeviceMonitorEvent) {
                 :preference="farm + ':overview-trend'"
                 :series="trendSeries"
                 :extent="trendExtent"
-                :legend-items="trendLabels"
+                :legend-items="
+                  trendLabels.filter((label) =>
+                    trendSeries.some((series) => series.pointId === label.id),
+                  )
+                "
                 chart-label="全场并网趋势 · 共享时间轴"
                 omit-title
               />
@@ -333,22 +335,32 @@ function acknowledgeAlarm(event: DeviceMonitorEvent) {
           <DeviceStatusGrid
             class="equipment-live-card"
             :units="units"
-            :suspended="drawerOpen"
+            :suspended="drawerOpen || pointsOpen"
             :frame="snapshot"
-            :initial-at="data.telemetry.initial.at"
+            :readings="data.readings"
             @select="openDevice"
           />
         </div>
       </template>
-      <el-skeleton v-else-if="loading" :rows="5" animated />
+      <el-skeleton v-else-if="farm && loading" :rows="5" animated />
     </div>
-    <template v-if="seeded && data">
+    <el-drawer
+      v-model="pointsOpen"
+      title="设备测点"
+      size="min(100%, 960px)"
+      append-to-body
+      destroy-on-close
+    >
+      <DeviceMonitorPage v-if="pointsOpen" :site-id="farm" :snapshot="data" :stale="!!error" />
+    </el-drawer>
+    <template v-if="data">
       <DeviceOverviewDrawer
         v-model="drawerOpen"
         :farm="farm"
         :unit="device"
         :frames="deviceFrames"
         :live-frame="snapshot"
+        :read-only="!canWrite"
         :busy="busy"
         @operation="submit"
       />

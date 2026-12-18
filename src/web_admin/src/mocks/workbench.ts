@@ -1,3 +1,5 @@
+import { monitorSnapshot, monitoringFleet } from './monitoring'
+import type { MonitorOperation } from '../api/deviceOverview'
 import manifest from '../../release-baseline/default_db.manifest.json'
 import { mockHistoryExport, mockHistoryPreview, type HistoryFilter } from '../domain/historyData'
 import type { TimeRange } from '../domain/sampleRange'
@@ -397,6 +399,46 @@ export const workbenchHandlers = [
     operate((await request.json()) as AdminOperation),
   ),
   http.get(`${api}/storage`, () => HttpResponse.json(storage)),
+  http.get('*/api/v1/monitoring/overview', ({ request }) => {
+    const query = new URL(request.url).searchParams
+    const farm = query.get('farm') ?? ''
+    const minutes = Number(query.get('minutes'))
+    const state = eligibleEnergy(request)
+    if (!state) return fail('当前风场暂无设备监控数据。', 404)
+    if (minutes !== 10 && minutes !== 30 && minutes !== 60 && minutes !== 1440)
+      return fail('时间范围无效。', 400)
+    return HttpResponse.json(monitorSnapshot(state, farm, minutes, query.get('device') ?? ''))
+  }),
+  http.post('*/api/v1/monitoring/overview', async ({ request }) => {
+    const operation = (await request.json()) as MonitorOperation
+    const farm = new URL(request.url).searchParams.get('farm') ?? ''
+    const state = eligibleEnergy(request)
+    if (request.signal.aborted || !state) return fail('请求已取消或风场已变化。', 409)
+    if (
+      !operation?.device ||
+      ![
+        'set-device-control-mode',
+        'restart-unit',
+        'set-unit-running',
+        'set-unit-limit',
+        'set-unit-angle',
+        'acknowledge-device-alarm',
+      ].includes(operation.action)
+    )
+      return fail('机组操作无效。', 400)
+    const extra = monitoringFleet(farm, state)
+    const target = extra.devices.some((u) => u.id === operation.device) ? extra : state
+    if (!target.devices.some((u) => u.id === operation.device)) return fail('机组不存在。', 404)
+    const error = applyEnergyOperation(target, operation)
+    return error
+      ? fail(error.message, error.status)
+      : HttpResponse.json({
+          farm,
+          device: operation.device,
+          action: operation.action,
+          status: 'accepted',
+        })
+  }),
   http.get(`${api}/energy`, ({ request }) => {
     const energy = eligibleEnergy(request)
     if (!energy) return fail('当前风场未接入能量管理 Mock。', 404)

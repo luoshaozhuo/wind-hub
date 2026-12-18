@@ -4,26 +4,30 @@ import { useTableViewport } from '../composables/useTableViewport'
 
 import { computed, ref, watch } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
-import { previewDevices } from '../mocks/farmCatalog'
-import { WORKBENCH_MOCK } from '../api/workbench'
-import { fetchDeviceDataPage, fetchPreviewFarmDeviceData } from '../api/devices'
-import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
+import { fetchDeviceDataPage } from '../api/devices'
+import type { MonitorSnapshot } from '../api/deviceOverview'
+import { deviceMetrics } from '../domain/deviceOverview'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import { useConfigStore } from '../stores/config'
 import { formatTimestamp } from '../utils/format'
 
-const props = defineProps<{ siteId: string }>()
+const props = defineProps<{ siteId: string; snapshot?: MonitorSnapshot; stale: boolean }>()
 const store = useConfigStore()
 const deviceId = ref('')
 const page = ref(1)
 const { tableViewport, tableHeight, pageSize, capacity } = useTableViewport(page, 20)
-const devices = computed(() =>
-  WORKBENCH_MOCK
-    ? previewDevices(props.siteId, store.systemInfo.siteId.trim(), store.devices)
-    : props.siteId && props.siteId === store.systemInfo.siteId.trim()
-      ? store.devices
-      : [],
-)
+const devices = computed(() => {
+  const configured =
+    props.siteId && props.siteId === store.systemInfo.siteId.trim() ? store.devices : []
+  const merged = new Map(
+    configured.map((d) => [d.device_id, { device_id: d.device_id, host: d.host }]),
+  )
+  for (const unit of props.snapshot?.devices ?? []) {
+    if (!merged.has(unit.id)) merged.set(unit.id, { device_id: unit.id, host: unit.model })
+  }
+  return [...merged.values()]
+})
+const live = computed(() => props.snapshot?.readings[deviceId.value])
 const selected = computed(() => devices.value.find((device) => device.device_id === deviceId.value))
 watch(
   deviceId,
@@ -37,15 +41,34 @@ const data = useQuery({
     () => ['device-monitor', props.siteId, deviceId.value, page.value, pageSize.value] as const,
   ),
   queryFn: ({ queryKey, signal }) =>
-    WORKBENCH_MOCK
-      ? fetchPreviewFarmDeviceData(queryKey[1], queryKey[2], queryKey[3], queryKey[4], signal)
-      : fetchDeviceDataPage(queryKey[2], queryKey[3], queryKey[4], signal),
-  enabled: computed(() => Boolean(selected.value)),
+    fetchDeviceDataPage(queryKey[2], queryKey[3], queryKey[4], signal),
+  enabled: computed(() => Boolean(selected.value) && !live.value),
   refetchInterval: 1000,
   retry: false,
 })
-const rows = computed(() => data.data.value?.items ?? [])
-const total = computed(() => data.data.value?.page.total ?? 0)
+const rows = computed(() => {
+  const sample = live.value
+  if (!sample) return data.data.value?.items ?? []
+  const source = props.snapshot?.sources[deviceId.value]
+  const start = (page.value - 1) * pageSize.value
+  return deviceMetrics.slice(start, start + pageSize.value).map(({ key, label, unit }) => ({
+    point_id: key,
+    variable_name: label,
+    value: sample[key] == null ? null : Number(sample[key].toFixed(2)),
+    unit_symbol: unit,
+    quality: sample[key] == null && source?.quality === 'GOOD' ? 'NOT_COLLECTED' : source?.quality,
+    timestamp: source?.timestamp,
+  }))
+})
+const total = computed(() =>
+  live.value ? deviceMetrics.length : (data.data.value?.page.total ?? 0),
+)
+const qualityLabels = new Map([
+  ['GOOD', '正常'],
+  ['BAD', '无效'],
+  ['UNCERTAIN', '不确定'],
+  ['NOT_COLLECTED', '未采集'],
+])
 function observedAt(value?: string | null) {
   if (!value) return '—'
   const time = new Date(value)
@@ -60,12 +83,7 @@ function shownValue(value: unknown) {
 
 <template>
   <section class="workbench-stack admin-compact-stack">
-    <WorkbenchHeader
-      compact
-      title="设备总览"
-      description="查看当前风场设备的最新测点、质量和源时间。此页只读。"
-    />
-    <WorkbenchPanel compact title="设备测点">
+    <WorkbenchPanel compact title="实时读数">
       <el-form class="monitor-select" label-position="top" @submit.prevent>
         <el-form-item label="设备实例">
           <el-select
@@ -96,13 +114,13 @@ function shownValue(value: unknown) {
       />
       <template v-else>
         <el-alert
-          v-if="data.isError.value"
+          v-if="live ? stale : data.isError.value"
           :closable="false"
           type="warning"
-          :title="data.data.value ? '读取失败，已有结果仅供参考。' : '读取失败，请重试。'"
+          :title="live || data.data.value ? '读取失败，已有结果仅供参考。' : '读取失败，请重试。'"
         />
-        <el-skeleton v-if="data.isPending.value" :rows="4" animated />
-        <div v-else-if="data.data.value" ref="tableViewport" class="app-fit-table">
+        <el-skeleton v-if="!live && data.isPending.value" :rows="4" animated />
+        <div v-else-if="live || data.data.value" ref="tableViewport" class="app-fit-table">
           <el-table
             :height="tableHeight"
             :data="rows"
@@ -111,7 +129,7 @@ function shownValue(value: unknown) {
             empty-text="暂无测点数据"
             aria-label="设备测点"
           >
-            <el-table-column label="Point ID" prop="point_id" min-width="120" />
+            <el-table-column label="测点标识" prop="point_id" min-width="120" />
             <el-table-column label="业务点" prop="variable_name" min-width="130" />
             <el-table-column label="最新值" min-width="90">
               <template #default="{ row }">{{ shownValue(row.value) }}</template>
@@ -122,6 +140,7 @@ function shownValue(value: unknown) {
             <el-table-column label="质量" min-width="95">
               <template #default="{ row }">
                 <el-tag
+                  :title="row.quality"
                   :type="
                     row.quality?.toLowerCase() === 'good'
                       ? 'success'
@@ -131,7 +150,7 @@ function shownValue(value: unknown) {
                   "
                   effect="plain"
                   size="small"
-                  >{{ row.quality || '未确认' }}</el-tag
+                  >{{ qualityLabels.get(row.quality?.toUpperCase()) ?? '未确认' }}</el-tag
                 >
               </template>
             </el-table-column>

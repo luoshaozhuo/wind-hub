@@ -32,6 +32,7 @@ const props = defineProps<{
   units: readonly EnergyDevice[]
   frame?: EnergyFrame | null
   initialAt?: number
+  readings?: Record<string, ReturnType<typeof deviceMonitorReading>>
   suspended?: boolean
 }>()
 const emit = defineEmits<{ select: [id: string] }>()
@@ -70,6 +71,15 @@ const counts = computed(() => {
   return result
 })
 
+const filter = ref<(typeof order)[number]>()
+const filtered = computed(() =>
+  filter.value ? members.value.filter((m) => m.category === filter.value) : members.value,
+)
+function toggle(key: (typeof order)[number]) {
+  filter.value = filter.value === key ? undefined : key
+  page.value = 0
+  hold()
+}
 const viewport = ref<HTMLElement>()
 const columns = ref(2)
 const page = ref(0)
@@ -104,9 +114,9 @@ function onPointerDown() {
 }
 const holdUntil = ref(0)
 const perPage = computed(() => (columns.value === 4 ? 12 : 9))
-const pages = computed(() => Math.max(1, Math.ceil(members.value.length / perPage.value)))
+const pages = computed(() => Math.max(1, Math.ceil(filtered.value.length / perPage.value)))
 const visible = computed(() =>
-  members.value.slice(page.value * perPage.value, (page.value + 1) * perPage.value),
+  filtered.value.slice(page.value * perPage.value, (page.value + 1) * perPage.value),
 )
 watch(
   viewport,
@@ -181,7 +191,9 @@ const readout = (n: number | null | undefined) =>
 const tiles = computed(() =>
   visible.value.map((tile) => ({
     ...tile,
-    readings: deviceMonitorReading(props.frame, tile.unit.id, props.initialAt, tile.unit),
+    readings:
+      props.readings?.[tile.unit.id] ??
+      deviceMonitorReading(props.frame, tile.unit.id, props.initialAt, tile.unit),
   })),
 )
 function signals(unit: EnergyDevice, rec: ReturnType<typeof deviceMonitorReading>) {
@@ -202,9 +214,16 @@ function signals(unit: EnergyDevice, rec: ReturnType<typeof deviceMonitorReading
     <template #actions>
       <ul class="heat-legend heat-summary" aria-label="全场机组统计">
         <li v-for="category in categories" :key="category.key" :data-heat="category.key">
-          <el-icon aria-hidden="true"><component :is="category.icon" /></el-icon>
-          <span>{{ category.label }}</span
-          ><strong>{{ counts[category.key] }}</strong>
+          <button
+            type="button"
+            class="state-filter"
+            :aria-pressed="filter === category.key"
+            @click="toggle(category.key)"
+          >
+            <el-icon aria-hidden="true"><component :is="category.icon" /></el-icon>
+            <span>{{ category.label }}</span
+            ><strong>{{ counts[category.key] }}</strong>
+          </button>
         </li>
         <li data-indicator="connected">
           <el-icon aria-hidden="true"><GridPlugIcon /></el-icon>
@@ -231,6 +250,9 @@ function signals(unit: EnergyDevice, rec: ReturnType<typeof deviceMonitorReading
       @keydown="keyboardFocused = true"
     >
       <div class="heat-toolbar">
+        <el-button v-if="filter" size="small" @click="toggle(filter)"
+          >已筛选 {{ filtered.length }} 台 · 清除筛选</el-button
+        >
         <ul class="heat-legend heat-icon-legend" aria-label="卡片状态图标">
           <li v-for="indicator in indicatorLegend" :key="indicator.key">
             <el-icon aria-hidden="true"><component :is="indicator.icon" /></el-icon>
@@ -456,6 +478,24 @@ function signals(unit: EnergyDevice, rec: ReturnType<typeof deviceMonitorReading
   outline: var(--app-line-thin) var(--app-action-primary);
   outline-offset: -1px;
 }
+.state-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-1);
+  color: inherit;
+  font: inherit;
+  padding: var(--app-space-1) 0;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+.state-filter:hover,
+.state-filter[aria-pressed='true'] {
+  color: var(--app-action-primary);
+  text-decoration: underline;
+  text-underline-offset: var(--app-space-1);
+}
+.state-filter .el-icon,
 .heat-legend li > .el-icon {
   color: var(--heat-ink);
 }

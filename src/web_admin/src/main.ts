@@ -17,7 +17,7 @@ function installReviewFetch() {
   const fetchResource = window.fetch.bind(window)
   window.fetch = async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input, document.baseURI)
-    if (url.origin !== location.origin || !url.pathname.startsWith('/api/v1/')) {
+    if (!url.pathname.startsWith('/api/v1/')) {
       return fetchResource(input, init)
     }
     const request = new Request(input, init)
@@ -35,7 +35,7 @@ async function bootstrap() {
       const { worker } = await import('./mocks/browser')
       await worker.start({ onUnhandledRequest: 'bypass' })
     } catch (error) {
-      // 明确报错后继续 mount：页面以 API OFFLINE 形态可用，不静默白屏。
+      installReviewFetch()
       console.error('[wind-hub-admin] MSW mock worker failed to start:', error)
     }
   }

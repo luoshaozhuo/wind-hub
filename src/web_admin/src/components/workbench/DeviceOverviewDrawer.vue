@@ -2,9 +2,11 @@
 import { computed, ref, watch } from 'vue'
 import type { EChartsOption } from 'echarts'
 import { energyUnitTargetLimits } from '../../domain/workbench'
-import type { EnergyDevice, EnergyOperation } from '../../domain/workbench'
+import type { MonitorOperation } from '../../api/deviceOverview'
+import type { EnergyDevice } from '../../domain/workbench'
 import {
   deviceAngleLimits,
+  deviceMetrics as metrics,
   deviceControlMode,
   deviceControlReachable,
   recentDeviceEvents,
@@ -33,24 +35,13 @@ const props = defineProps<{
   frames: readonly DeviceMonitorFrame[]
   liveFrame?: EnergyFrame | null
   busy: boolean
+  readOnly?: boolean
 }>()
 const emit = defineEmits<{
   'update:modelValue': [open: boolean]
-  operation: [value: EnergyOperation, label: string]
+  operation: [value: MonitorOperation, label: string]
 }>()
 
-const metrics = [
-  { key: 'powerKw', label: '有功功率', unit: 'kW' },
-  { key: 'pitchDeg', label: '叶片 1 桨距角', unit: '°' },
-  { key: 'yawDeg', label: '偏航角', unit: '°' },
-  { key: 'windSpeed', label: '风速', unit: 'm/s' },
-  { key: 'reactiveKvar', label: '无功功率', unit: 'kvar' },
-  { key: 'blade2Deg', label: '叶片 2 桨距角', unit: '°' },
-  { key: 'blade3Deg', label: '叶片 3 桨距角', unit: '°' },
-  { key: 'rotorRpm', label: '叶轮转速', unit: 'rpm' },
-  { key: 'coolantC', label: '变流器冷却水温', unit: '°C' },
-  { key: 'vibrationMs2', label: '机舱振动加速度', unit: 'm/s²' },
-] as const
 const selected = useTrendPreference(
   () => JSON.stringify([props.farm, 'device-drawer', props.unit?.id]),
   metrics.map(({ key }) => key),
@@ -65,7 +56,9 @@ const angles = ref<{ pitch?: number; yaw?: number }>({})
 const online = computed(() => props.unit?.communicating === true)
 const restarting = computed(() => props.unit?.monitor.restartAt != null)
 const mode = computed(() => (props.unit ? deviceControlMode(props.unit) : undefined))
-const canSwitchMode = computed(() => !props.busy && deviceControlReachable(props.unit))
+const canSwitchMode = computed(
+  () => !props.busy && !props.readOnly && deviceControlReachable(props.unit),
+)
 const canOperate = computed(() => canSwitchMode.value && mode.value !== 'local')
 const activeMetrics = computed(() => metrics.filter(({ key }) => selected.value.includes(key)))
 const unitReading = computed(() => props.unit && deviceTileSnapshot(props.unit, props.liveFrame))
@@ -108,6 +101,7 @@ const summaryReadings = computed<{ label: string; value: string; unit?: string }
   ]
 })
 const blockedReason = computed(() => {
+  if (props.readOnly) return '当前数据只读，无法下发操作'
   if (!online.value) return '通信中断，操作不可用'
   if (restarting.value) return '重启中'
   if (mode.value === 'local') return '就地控制，远程操作已锁定'
@@ -116,22 +110,26 @@ const blockedReason = computed(() => {
 
 watch(
   [
+    () => props.modelValue,
+    () => props.farm,
     () => props.unit?.id,
-    () => props.unit?.monitor.limitKw,
-    () => props.unit?.monitor.pitchDeg,
-    () => props.unit?.monitor.yawDeg,
+    mode,
+    online,
+    restarting,
+    () => props.unit?.monitor.running,
+    () => props.readOnly,
   ],
-  ([, limitKw, pitchDeg, yawDeg]) => {
-    limit.value = limitKw ?? undefined
-    angles.value = { pitch: pitchDeg, yaw: yawDeg }
+  () => {
+    limit.value = undefined
+    angles.value = {}
   },
-  { immediate: true },
+  { flush: 'sync' },
 )
 
 const inRange = (value: number | undefined, range: { min: number; max: number }): value is number =>
   value !== undefined && Number.isFinite(value) && value >= range.min && value <= range.max
 
-function request(operation: EnergyOperation, message: string) {
+function request(operation: MonitorOperation, message: string) {
   if (canOperate.value && props.unit) emit('operation', operation, props.unit.id + '：' + message)
 }
 function setMode(value: unknown) {
@@ -324,7 +322,8 @@ const option = computed<EChartsOption>(() => {
               <el-select
                 size="small"
                 id="device-drawer-mode"
-                :model-value="mode"
+                :model-value="undefined"
+                placeholder="选择目标模式"
                 aria-label="机组控制模式"
                 :disabled="!canSwitchMode"
                 @update:model-value="setMode"
@@ -333,6 +332,7 @@ const option = computed<EChartsOption>(() => {
                   v-for="item in deviceControlModes"
                   :key="item.id"
                   :value="item.id"
+                  :disabled="item.id === mode"
                   :label="item.label"
                 />
               </el-select>
@@ -372,10 +372,10 @@ const option = computed<EChartsOption>(() => {
                   id="device-drawer-limit"
                   aria-label="机组限功率（kW）"
                   v-model="limit"
+                  placeholder="输入目标值"
                   :controls="false"
                   v-bind="energyUnitTargetLimits.P"
                   :disabled="!canOperate"
-                  placeholder="不限"
                 />
                 <el-button
                   size="small"
@@ -403,6 +403,7 @@ const option = computed<EChartsOption>(() => {
                   :id="'device-drawer-' + axis.key"
                   :aria-label="'机组' + axis.label + '（°）'"
                   v-model="angles[axis.key]"
+                  placeholder="输入目标值"
                   :controls="false"
                   v-bind="deviceAngleLimits[axis.key]"
                   :disabled="!canSetAngle"
