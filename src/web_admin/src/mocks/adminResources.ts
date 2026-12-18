@@ -1,3 +1,4 @@
+import { rowHandlers } from './projectRows'
 import { preferenceHandlers, preferences } from './preferences'
 import { accountRoles } from '../domain/admin'
 import { grantHandlers } from './grants'
@@ -45,6 +46,7 @@ function fail(error: unknown, status = 400) {
 const api = '*/api/v1'
 const root = api + '/admin'
 export const adminResources = [
+  ...rowHandlers(currentFile),
   ...auditHandlers,
   ...grantHandlers,
   ...preferenceHandlers,

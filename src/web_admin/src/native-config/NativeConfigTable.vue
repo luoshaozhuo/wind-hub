@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { projectRowReader } from '../api/projectRows'
 import { useTaskRuntime } from '../composables/useTaskRuntime'
 import ConfigurationHint from '../components/workbench/ConfigurationHint.vue'
 import TablePager from '../components/workbench/TablePager.vue'
@@ -41,7 +42,6 @@ import {
   getDeliveryCollectorPairs,
   getDeliveryOutputs,
   type PointIdentity,
-  getTable,
   related,
   valueText,
   type Column,
@@ -308,18 +308,30 @@ watch(table, () => {
   columnSort.value = undefined
   facetValues.value = {}
 })
+const readRows = projectRowReader()
 watch(
   [nativeDraft, table, nativeFarm, search, page, pageSize, columnFilters, columnSort],
   async ([draft, t, f, s, p, size, filters, sort], _, onCleanup) => {
+    const controller = new AbortController()
     let active = true
     onCleanup(() => {
+      controller.abort()
       active = false
     })
     if (!draft || !t) return
     loading.value = true
     error.value = ''
     try {
-      const result = await getTable(draft, t, f, s, p, size, { filters, sort })
+      const result = await readRows(
+        draft.hash,
+        t,
+        f,
+        s,
+        p,
+        size,
+        { filters, sort },
+        controller.signal,
+      )
       if (active) {
         cols.value = result.columns
         data.value = result.data

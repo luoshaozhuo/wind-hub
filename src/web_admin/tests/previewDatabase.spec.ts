@@ -94,3 +94,38 @@ it('工作库变更按复合业务键回放，字段篡改或批次中任一错�
   ).rejects.toThrow('完整业务键')
   expect(await projectChanges(db, local)).toEqual(changes)
 }, 20000)
+
+it('字典和资源按版本与范围分页，跨类别和跨过滤游标失效', async () => {
+  const { getResponse } = await import('msw')
+  const { createPinia, setActivePinia } = await import('pinia')
+  setActivePinia(createPinia())
+  const { rowHandlers } = await import('../src/mocks/projectRows')
+  const db = await previewDatabase(
+    await openConfig(
+      Uint8Array.from(readFileSync(resolve('../../deploy/windhub_configuration.sqlite3'))),
+    ),
+  )
+  const handlers = rowHandlers(async () => db)
+  const read = async (path: string, extra = '') =>
+    (await getResponse(
+      handlers,
+      new Request(
+        'http://mock/api/v1/project/' +
+          path +
+          '?farm_id=simulation&page_size=2&base_digest=' +
+          db.hash +
+          extra,
+      ),
+    ))!
+  const path = 'resources/pt_point'
+  const page = await (await read(path)).json()
+  expect(page.items).toHaveLength(2)
+  const cursor = '&cursor=' + page.next_cursor
+  const next = await (await read(path, cursor)).json()
+  expect(next.items).toHaveLength(2)
+  expect(next.items).not.toEqual(page.items)
+  expect((await read(path, cursor + '&search=xxx')).status).toBe(409)
+  expect((await read('dictionary/meta_unit', cursor)).status).toBe(409)
+  expect((await read('dictionary/meta_unit')).status).toBe(200)
+  expect((await read('resources/meta_unit')).status).toBe(400)
+})
