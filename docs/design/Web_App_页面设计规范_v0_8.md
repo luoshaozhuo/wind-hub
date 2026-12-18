@@ -1,0 +1,3222 @@
+<h1 class="title">Wind Hub Web App 页面设计规范（评审稿）</h1>
+
+<p class="subtitle">v0_8 · 20261218</p>
+
+<style>
+body {
+  font-family: "Microsoft YaHei";
+  font-size: 16px;
+  line-height: 1.75;
+  color: #24292f;
+}
+.title {
+  font-family: "Microsoft YaHei";
+  font-size: 32px;
+  line-height: 1.30;
+  font-weight: 700;
+  text-align: center;
+}
+.subtitle {
+  font-family: "Microsoft YaHei";
+  font-size: 18px;
+  line-height: 1.50;
+  font-weight: 400;
+  text-align: center;
+}
+h1 {
+  font-family: "Microsoft YaHei";
+  font-size: 28px;
+  line-height: 1.40;
+  font-weight: 700;
+}
+h2 {
+  font-family: "Microsoft YaHei";
+  font-size: 22px;
+  line-height: 1.40;
+  font-weight: 700;
+}
+h3 {
+  font-family: "Microsoft YaHei";
+  font-size: 18px;
+  line-height: 1.50;
+  font-weight: 700;
+}
+h4 {
+  font-family: "Microsoft YaHei";
+  font-size: 16px;
+  line-height: 1.50;
+  font-weight: 700;
+}
+p, li {
+  font-family: "Microsoft YaHei";
+  font-size: 16px;
+  line-height: 1.75;
+}
+.figure-caption,
+.formula-caption {
+  font-family: "Microsoft YaHei";
+  font-size: 14px;
+  line-height: 1.50;
+  font-weight: 600;
+  text-align: center;
+  margin: 0.65em 0 0.35em 0;
+}
+.table-caption {
+  font-family: "Microsoft YaHei";
+  font-size: 13px;
+  line-height: 1.40;
+  font-weight: 500;
+  text-align: center;
+  margin: 0.65em 0 0.35em 0;
+}
+.mermaid,
+.mermaid text,
+.mermaid .label {
+  font-family: "Microsoft YaHei" !important;
+  font-size: 14px !important;
+  line-height: 1.20;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: "Microsoft YaHei";
+  font-size: 13px;
+  line-height: 1.45;
+}
+table th,
+table th p,
+table th li {
+  font-family: "Microsoft YaHei";
+  font-size: 13px;
+  line-height: 1.40;
+  font-weight: 600;
+}
+table td,
+table td p,
+table td li {
+  font-family: "Microsoft YaHei";
+  font-size: 13px;
+  line-height: 1.45;
+  font-weight: 400;
+}
+table th,
+table td {
+  padding: 0.40em 0.60em;
+  vertical-align: top;
+}
+code, pre {
+  font-family: "Cascadia Code";
+  font-size: 14px;
+  line-height: 1.50;
+}
+p code, li code, td code {
+  color: #24292f;
+  background: #f3f4f6;
+  padding: 0.08em 0.28em;
+  border-radius: 3px;
+}
+pre {
+  color: #c9d1d9;
+  background: #0d1117;
+  padding: 1em;
+  border-radius: 6px;
+  overflow-x: auto;
+}
+pre code {
+  color: inherit;
+  background: transparent;
+  padding: 0;
+}
+.hljs-comment, .hljs-quote,
+.token.comment, .token.prolog, .token.doctype, .token.cdata {
+  color: #8b949e;
+  font-style: italic;
+}
+.hljs-keyword, .hljs-selector-tag, .hljs-literal,
+.token.keyword, .token.boolean { color: #ff7b72; }
+.hljs-string, .hljs-doctag, .hljs-regexp,
+.token.string, .token.char, .token.regex { color: #a5d6ff; }
+.hljs-number, .token.number { color: #79c0ff; }
+.hljs-title, .hljs-function, .token.function { color: #d2a8ff; }
+.hljs-title.class_, .hljs-type, .hljs-built_in,
+.token.class-name, .token.builtin { color: #ffa657; }
+.hljs-variable, .hljs-attr, .hljs-property,
+.token.variable, .token.property, .token.attr-name { color: #7ee787; }
+.hljs-operator, .hljs-punctuation,
+.token.operator, .token.punctuation { color: #c9d1d9; }
+</style>
+
+---
+
+## 目录
+
+1. [文档约定](#1-文档约定)
+2. [目标](#2-目标)
+3. [信息架构](#3-信息架构)
+4. [页面布局规范](#4-页面布局规范)
+5. [风格设计规范](#5-风格设计规范)
+6. [通用组件设计规范](#6-通用组件设计规范)
+7. [通用交互规范](#7-通用交互规范)
+8. [数据展示与可视化规范](#8-数据展示与可视化规范)
+9. [业务页面设计](#9-业务页面设计)
+10. [前端开发约束](#10-前端开发约束)
+11. [验收规范](#11-验收规范)
+12. [设计决策与变更管理](#12-设计决策与变更管理)
+
+---
+
+# 1. 文档约定
+
+本章是全文的固定排版与表达规范。文档修订、补充和派生版本均应遵守本章，不再根据个人习惯调整字体、字号、行距、图题、表题、公式或代码样式。
+
+本文开头的 `<style>...</style>` 是 HTML `style` 元素，其中包含内部 CSS 样式表，本文简称为 **CSS 样式块**。第 1.1～1.4 节规定目标样式；CSS 样式块通过 `h1`、`h2`、`p`、`table`、`th`、`td`、`pre`、`code` 等选择器，将规范应用到 Markdown 渲染后生成的 HTML 元素。
+
+## 1.1 字体约定
+
+<p class="table-caption">表 1-1 文档字体与排版规范</p>
+
+| 文档元素 | 字体 | 字号 | 行间距/行高 | 字重 | 对齐方式 |
+|---|---|---:|---:|---:|---|
+| 文档标题 | Microsoft YaHei | 32 px | 1.30 | 700 | 居中 |
+| 文档副标题 | Microsoft YaHei | 18 px | 1.50 | 400 | 居中 |
+| 一级标题 | Microsoft YaHei | 28 px | 1.40 | 700 | 左对齐 |
+| 二级标题 | Microsoft YaHei | 22 px | 1.40 | 700 | 左对齐 |
+| 三级标题 | Microsoft YaHei | 18 px | 1.50 | 700 | 左对齐 |
+| 四级标题 | Microsoft YaHei | 16 px | 1.50 | 700 | 左对齐 |
+| 正文 | Microsoft YaHei | 16 px | 1.75 | 400 | 左对齐 |
+| 图题 | Microsoft YaHei | 14 px | 1.50 | 600 | 居中 |
+| 图内文字 | Microsoft YaHei | 14 px | 1.20 | 400 | 按图形布局 |
+| 表题 | Microsoft YaHei | 13 px | 1.40 | 500 | 居中 |
+| 表头 | Microsoft YaHei | 13 px | 1.40 | 600 | 左对齐 |
+| 表格正文 | Microsoft YaHei | 13 px | 1.45 | 400 | 左对齐 |
+| 公式题 | Microsoft YaHei | 14 px | 1.50 | 600 | 居中 |
+| 代码文字 | Cascadia Code | 14 px | 1.50 | 400 | 左对齐 |
+
+以上规范已经通过本文开头的 CSS 样式块固定。其中，正文为 `16 px`；表题、表头和表格正文均为 `13 px`。表头字重为 `600`，低于标题字重；表格正文行高为 `1.45`，因此表格在字号、字重和行距上均明显弱于正文。英文业务对象、数据库对象和程序标识符仍按所在文本元素的字号排版，但使用行内代码形式，例如 `Asset`、`Connection`、`task_id`。
+
+## 1.2 绘图约定
+
+1. 上下文图、第 0 层及更深层 DFD、总体流程图和关系流程图统一使用 Mermaid。
+2. 每一个 Mermaid 图都必须在 Mermaid 代码块第一行加入初始化配置，统一只设置 `useMaxWidth: true`。初始化配置格式为：
+
+```text
+%%{init: {"<Mermaid 图类型配置域>": {"useMaxWidth": true}}}%%
+```
+
+其中 `<Mermaid 图类型配置域>` 必须根据实际 Mermaid 图类型替换，不得固定写成 `flowchart`，也不得使用与实际图类型不匹配的配置域。
+
+<p class="table-caption">表 1-2 Mermaid 图类型与初始化配置</p>
+
+| Mermaid 图类型 | 图声明 | 第一行初始化配置 |
+|---|---|---|
+| Flowchart | `flowchart TB/LR/...` | `%%{init: {"flowchart": {"useMaxWidth": true}}}%%` |
+| Sequence Diagram | `sequenceDiagram` | `%%{init: {"sequence": {"useMaxWidth": true}}}%%` |
+| State Diagram | `stateDiagram-v2` | `%%{init: {"state": {"useMaxWidth": true}}}%%` |
+| Class Diagram | `classDiagram` | `%%{init: {"class": {"useMaxWidth": true}}}%%` |
+| ER Diagram | `erDiagram` | `%%{init: {"er": {"useMaxWidth": true}}}%%` |
+
+若后续使用其他 Mermaid 图类型，也必须遵守同一规则：
+
+```text
+实际图类型
+    ↓
+确定该图类型对应的 Mermaid 配置域
+    ↓
+第一行写入：
+%%{init: {"对应配置域": {"useMaxWidth": true}}}%%
+```
+
+不得额外加入 `wrap` 等非统一配置；如确有特殊需要，应在对应图的局部设计说明中单独论证。
+
+3. 每张图必须有图编号和图题，编号采用“章节号-本章图序号”，例如“图 7-2”。
+4. 图题必须使用普通图题样式，不得使用 Markdown 标题。统一写法为：
+
+```html
+<p class="figure-caption">图 7-2 图题</p>
+```
+
+## 1.3 公式约定
+
+1. 行内公式使用单美元符号，例如 `$E_1$`。
+2. 独立公式使用双美元符号，例如：
+
+```text
+$$
+\mathrm{Entity}=E_1\land(E_2\lor E_3\lor E_4)\land E_5
+$$
+```
+
+3. 正式公式不得放入代码块。
+4. 不使用 `\[` 与 `\]` 作为公式定界符。
+5. 变量下标统一写成 `E_1`、`R_1`；逻辑“与”和“或”统一写成 `\land`、`\lor`。
+6. 公式必须使用 LaTeX，不使用普通文本模拟数学符号。
+7. 需要编号的公式使用“式（章节号-本章公式序号）”，式题采用普通公式题样式：
+
+```html
+<p class="formula-caption">式（8-1）实体判断逻辑</p>
+```
+
+## 1.4 代码约定
+
+1. 多行代码必须使用带语言标识的围栏代码块，例如 `python`、`sql`、`json`、`yaml`、`mermaid` 或 `text`。
+2. 单个标识符、字段名、命令和短代码使用行内代码，例如 `PRIMARY KEY`、`Connection`。
+3. 伪代码必须明确标记为 `text` 或在正文中说明“以下为伪代码”；不得使读者误认为它可以直接运行。
+4. 代码块统一使用深色背景，颜色为 `#0D1117`；普通代码文字颜色为 `#C9D1D9`。
+5. 语法高亮统一采用表 1-2 的配色。Markdown 渲染器应使用 Highlight.js 或 Prism 可识别的语言标识；渲染器不支持高亮时，至少保留代码背景色和普通代码文字颜色。
+
+<p class="table-caption">表 1-2 代码语法高亮配色</p>
+
+| 语法元素 | 颜色 | 十六进制 |
+|---|---|---|
+| 代码背景 | 深黑蓝 | `#0D1117` |
+| 普通文字、运算符和标点 | 浅灰 | `#C9D1D9` |
+| 注释 | 灰色 | `#8B949E` |
+| 关键字和布尔值 | 红色 | `#FF7B72` |
+| 字符串和正则表达式 | 浅蓝 | `#A5D6FF` |
+| 数值 | 蓝色 | `#79C0FF` |
+| 函数名 | 紫色 | `#D2A8FF` |
+| 类型、类名和内置对象 | 橙色 | `#FFA657` |
+| 变量、属性和字段 | 绿色 | `#7EE787` |
+
+---
+
+# 2. 目标
+
+## 2.1 产品定位与总体目标
+
+Wind Hub 定位为风光储一体化数智运营与工程优化平台。Wind Hub Web App 为电场业主、运营商、设备制造商和工程设计人员提供统一的工作入口，支持从现场运行数据追溯设计依据，也支持从设计变更追踪投运效果。
+
+面向新型电力系统和电力市场化运营需求，平台以工业数据为基础，结合机理模型、数字孪生与人工智能，贯通设计、仿真、运行与经营。在满足安全、并网和设备运行约束的前提下，协调风电、光伏与储能运行，综合权衡成本、风险、绩效和收益，提升新能源装备与电场的全生命周期价值。
+
+## 2.2 核心业务领域
+
+表 2-1 按用户需要完成的工作划分业务领域。同一项工作可以跨工作区完成，导航结构见第 3 章。
+
+<p class="table-caption">表 2-1 核心业务领域与应用目标</p>
+
+| 业务领域 | 应用目标 |
+|---|---|
+| 数字基础设施与治理 | 确定模块部署主机、依赖关系和通信链路，完成配置、部署与启动。结合状态、日志和诊断结果定位故障、判断影响范围并确认恢复。按时间、操作人和对象追溯部署、启停、配置及权限变更，核对变更差异与执行结果。 |
+| 工业数据与服务 | 统一管理设备、测点、采集与分发任务，支持数据查询、分析、导出与共享。对缺失、延迟和异常值，追溯数据来源、处理过程及分发去向，核定受影响的测点和时段。 |
+| 设备监控与健康管理 | 从全场出力和设备状态定位异常设备，结合告警、故障录波与历史工况分析原因，评估健康状态和剩余寿命，安排检修并复核处置效果。 |
+| 智慧能源管理 | 结合功率预测、调度要求、设备可用能力和储能荷电状态，协调风光出力与储能充放电，核对控制指令、设备响应及并网点实际表现。 |
+| 数字孪生与仿真优化 | 以现场数据辨识模型参数、校准机理模型，利用独立工况验证预测精度。在可比条件下推演不同控制策略和配置方案，明确模型的适用范围。 |
+| 运营效益与价值优化 | 结合电价、结算规则、设备健康和检修资源，比较发电、储能调度与检修方案的经济性及风险，跟踪实际收益与预期收益的偏差。 |
+| 工程反馈与设计优化 | 用实测工况、载荷、故障和性能数据验证设计假设，识别设计裕度与薄弱环节，为装备改型、电场选型与布置、风光储容量配置及下一代产品设计提供依据。 |
+
+## 2.3 三大业务闭环
+
+三个闭环共用可追溯的运行记录，分别回答现场如何处置、运营方案如何选择、设计依据是否需要修订。
+
+<p class="table-caption">表 2-2 业务决策与效果验证</p>
+
+| 业务闭环 | 决策过程 | 验证依据 |
+|---|---|---|
+| 生产运行优化 | 监测状态，识别偏差，选择并执行控制或运维措施 | 比较目标值与实际响应，确认设备状态、全场出力和并网表现是否符合要求。 |
+| 运营价值优化 | 设定基准方案，比较备选方案的成本、风险、绩效与收益，确定运行策略和资源投入 | 对照实际结算、运行指标与检修记录，区分策略效果和资源、电价等外部条件变化的影响，修订下一周期方案。 |
+| 工程设计迭代 | 对照设计假设与实测结果，查明偏差来源，修正模型或提出设计变更，经仿真和试验验证后投入应用 | 关联变更前后的设计版本、模型版本与现场数据，在可比工况下复核改进效果，将验证结论纳入后续设计依据。 |
+
+## 2.4 运营价值评价
+
+比较方案时，应明确评价对象、基准方案、时间范围和适用的市场规则。先核对安全、并网和设备运行约束，再对可行方案进行综合评价。
+
+- **成本**　计入运维投入、检修费用、储能循环损耗和设备寿命消耗等代价。
+- **风险**　评估设备失效、非计划停机、并网考核及市场价格波动的可能性和影响。
+- **绩效**　通过发电量、可利用率、功率跟踪精度和储能效率等指标衡量运行表现。
+- **收益**　按适用的结算规则核算电能量、辅助服务和绿证等收益，避免重复计入。
+- **价值**　结合剩余寿命、未来净现金流和风险，评价方案对资产全生命周期的影响。对尚未验证的假设，应说明其对方案排序的影响。
+
+## 2.5 运行数据反哺设计
+
+以风机在高湍流工况下是否降载为例，运行人员关注降载后功率和载荷是否达到预期，经营人员关注少发电量对应的收入损失能否由寿命收益和故障风险降低来补偿，设计人员则需要判断原有设计工况和载荷模型能否解释现场表现。
+
+1. **复现工况。** 关联机型、控制版本、风况、功率、实测载荷和故障记录，区分正常发电、调度限功率与主动降载。缺少实测载荷时，单独标明模型估算结果及其不确定性。
+2. **验证假设。** 将现场风况分布与设计输入、实测载荷谱与仿真结果分别对照，排查测量误差、工况差异和模型偏差，明确需要修订的设计假设。
+3. **比较方案。** 仿真评估控制参数调整、部件改型等方案对发电量、极限载荷、疲劳损伤和经济收益的影响，形成设计建议及验证计划。
+4. **回到现场验证。** 将获批方案与试验结果、投运设备和版本关联，用未参与模型校准的可比工况复核实际效果，记录适用条件、验证结论和遗留问题，更新典型工况库、模型库与设计依据。
+
+页面应支持从结论回查原始数据、分析条件和版本，也应能从设计变更查到受影响的设备及验证结果。仿真预测、工程建议、已批准变更与现场生效状态应清晰区分。
+
+---
+
+# 3. 信息架构
+
+## 3.1 菜单层级与全局入口
+
+一级菜单按工作区组织，二级菜单对应具体页面，三级入口对应页面内可单独选择的业务任务。六个工作区共享当前风场。设备监控、能量管理关注生产运行，数据探索、数字孪生支持分析与设计验证，运营效益用于经营决策，`Admin` 管理软件、数据和账号。
+
+AI 助理和账号是全局入口。AI 助理提供预设问答，账号下设修改个人信息、获取帮助和退出登录。两者均独立于业务菜单。
+
+## 3.2 工作区、页面与子任务
+
+<p class="table-caption">表 3-1 三级菜单与业务对象</p>
+
+| 一级菜单 | 二级菜单 | 三级入口 | 业务对象与用途 |
+|---|---|---|---|
+| 设备监控 | 设备总览 | — | 并网运行、全场趋势和单台设备的状态、测点与趋势 |
+| 设备监控 | 故障信息 | — | 设备故障记录（预留） |
+| 设备监控 | 生产报表 | — | 电场生产统计（预留） |
+| 设备监控 | 风光资源 | — | 风况与太阳辐照（预留） |
+| 设备监控 | 运维工单 | — | 巡检、检修和故障处置工单（预留） |
+| 设备监控 | 电气拓扑 | — | 场内电气连接关系（预留） |
+| 设备监控 | 网络拓扑 | — | 现场网络连接关系（预留） |
+| 运营效益 | 效益总览 | — | 风场及设备的综合效益（预留） |
+| 运营效益 | 成本分析 | — | 投资、运营和维护成本（预留） |
+| 运营效益 | 风险分析 | — | 设备失效、疲劳损伤和寿命消耗（预留） |
+| 运营效益 | 绩效分析 | — | 发电量、可利用率和运行效率（预留） |
+| 运营效益 | 价值分析 | — | 净收益、剩余价值和全生命周期价值（预留） |
+| 运营效益 | 策略优化 | — | 不同方案的成本、风险、绩效与价值权衡（预留） |
+| 能量管理 | 控制台 | 全场控制、单机控制 | 风场与单台设备的控制目标和反馈 |
+| 能量管理 | 控制参数 | — | 控制流程、节点参数、全局参数和草稿差异 |
+| 能量管理 | 运行调试 | — | 风场目标、设备分配、实测反馈和数据质量 |
+| 能量管理 | 效果分析 | — | 有功目标与实测值的偏差 |
+| 数据探索 | 数据工作台 | 实时数据、历史数据 | 当前测点值和指定时段的样本 |
+| 数据探索 | 分析工具 | 时频域分析、概率统计、系统辨识、关联分析、判别与回归、降维聚类 | 同一数据范围下的多种分析方法与结果 |
+| 数据探索 | 异常识别 | — | 偏离基准的信号片段 |
+| 数据探索 | 故障归因 | — | 信号间的先后关系与待核查线索 |
+| 数据探索 | 对比验证 | — | 同一时段内两台机组的差异 |
+| 数据探索 | 疲劳损伤 | — | 应力循环和选定时段的损伤估计 |
+| 数据探索 | 工况归集 | 工况分组、载荷谱 | 工况分类及各类工况对应的载荷分布 |
+| 数据探索 | 模型偏差 | — | 实测数据与模型基准之间的残差 |
+| 数字孪生 | 数字风场 | — | 机位和场区地形（预留） |
+| 数字孪生 | 模型总览 | — | 部件、整机和电场模型清单（预留） |
+| 数字孪生 | 部件建模 | — | 部件模型（预留） |
+| 数字孪生 | 整机建模 | — | 整机模型（预留） |
+| 数字孪生 | 电场建模 | — | 电场模型（预留） |
+| 数字孪生 | 仿真优化 | — | 仿真计算与优化任务（预留） |
+| Admin | 系统监控 | 应用部署、链路设置、服务配置 | 服务器、软件模块、通信链路与服务参数 |
+| Admin | 基本配置 | 项目设定、配置关系图 | 工作库、风场、设备类型、实例与测点关系 |
+| Admin | 任务配置 | 采集任务、分发任务、网关任务、指令任务、数据生成任务 | 数据流与指令流上的任务及其关联对象 |
+| Admin | 系统诊断 | 主机探测、端口探测、协议测试、运行日志 | 从主机到应用服务的故障定位依据 |
+| Admin | 数据治理 | 数据资产、数据质量、数据血缘、数据审计 | 数据存量、质量、来源去向和访问记录 |
+| Admin | 用户管理 | — | 账号、角色与账号状态 |
+| Admin | 操作审计 | — | 操作人、操作对象、动作和结果 |
+
+表中“—”表示该页没有独立的三级入口。“预留”表示已有页面入口，相关数据或计算服务尚未接入。
+
+六个工作区共设 38 个二级菜单，其中 9 个页面包含 30 个三级入口。分析工具按工具类别组织，任务配置按任务类型组织，其余 7 个页面按业务视图组织。具体算法、所选设备、测点、时间窗口、控制节点和编辑动作均属于当前任务，不再增加菜单层级。
+
+## 3.3 页面之间的业务关系
+
+<p class="table-caption">表 3-2 关联任务与共同依据</p>
+
+| 业务任务 | 关联页面 | 关联依据 |
+|---|---|---|
+| 从全场定位单机 | 设备总览、数据工作台、异常识别、故障归因 | 风场、设备、测点与时间范围确定待检查的信号。异常片段和相关信号为故障调查提供线索 |
+| 核对控制效果 | 控制台、控制参数、运行调试、效果分析 | 按控制对象和时段对照目标、分配值和实测反馈。参数草稿与现场生效参数分开记录 |
+| 从主题追溯方法 | 工况归集、故障归因、分析工具 | 工况分组对应降维聚类，故障归因对应关联分析。载荷谱描述选定工况下的载荷分布 |
+| 用运行数据反哺设计 | 工况归集、对比验证、疲劳损伤、模型偏差、数字孪生、运营效益 | 以风机降载为例，在可比工况下核对出力、载荷和模型偏差，为仿真方案与经营评价提供依据。模型、收益及优化结果仍待接入 |
+| 从配置追溯数据 | 基本配置、任务配置、数据治理 | 设备与测点由采集任务引用，分发任务关联输出目标，指令任务关联目标设备。数据血缘描述来源与去向 |
+| 从部署定位故障 | 系统监控、系统诊断、操作审计 | 按主机、模块、链路和时间对照运行状态、诊断结果与人员变更记录 |
+| 区分两类审计 | 数据治理中的数据审计、操作审计 | 前者按数据对象追溯访问与处理，后者按操作人追溯动作和结果。时间与对象可用于交叉核对 |
+
+---
+
+# 4. 页面布局规范
+
+## 4.1 页面结构与布局模板
+
+第 3 章定义工作区、页面和任务的归属。本章规定它们在窗口中的位置。一级菜单切换工作区，二级菜单选择当前工作区的页面，三级入口保留在正文。调整布局时，当前风场、工作区、页面和已选任务保持不变。账号与 AI 助理始终作为全局入口。
+
+布局行为由第 5 章的种子参数驱动。尺寸单位为 `px`。六款模板共用一套菜单关系。
+
+<p class="table-caption">表 4-1 布局种子 layout 与区域关系</p>
+
+| 编码与名称 | 顶栏、一级菜单和二级菜单 | 正文边界 |
+|---|---|---|
+| `0` 一体环抱 | 顶栏与左栏同底相接，一级居中，二级纵排 | 左上角内收，弱线分隔 |
+| `1` 分色侧栏 | 顶栏与侧栏分色，侧栏用反差色，一级居中 | 顶栏下沿分隔，正文左上角内收 |
+| `2` 悬浮分区 | 顶栏、侧栏各自成面板，外边距与区域间距均为 12 | 四角同步，使用面板阴影 |
+| `3` 顶部导航 | 一级、二级分两行横排，取消二级侧栏 | 通栏，顶部两角内收 |
+| `4` 双侧导航 | 一级在左侧窄栏，二级在相邻侧栏 | 一级栏与二级栏分别占宽，正文使用余宽 |
+| `5` 顶侧联动 | 一级居中，左栏随工作区切换 | 正文左上角内收，交界处省去外框线 |
+
+## 4.2 导航、账号与滚动
+
+<p class="table-caption">表 4-2 布局选择与生效范围</p>
+
+| 种子 | 选项 | 派生与约束 |
+|---|---|---|
+| `layout`、`corner` | 表 4-1，默认一体环抱。转角为直角、微圆、大圆，默认大圆 | `--wh-r` 取 0、9、20。按区域裁切背景，与控件圆角分开 |
+| `barSize`、`sideWidth` | 低矮、标准、舒展。窄、标准、宽。均默认标准 | `LAY-001` 顶栏高度和侧栏宽度按所选档位换算。对应 `--app-header-height`、`--app-sidebar-width` |
+| `dockPos` | 随布局、顶栏居中、顶栏靠左、左侧栏 | 默认随布局。显式选择优先，重新选择布局时恢复随布局 |
+| `dockStyle`、`dockLabels` | 分段、下划线、实心。图文、文字、图标 | 默认分段图文。横排下划线在底部，纵排在左侧，厚 3。图标模式保留可读名称 |
+| `navMark` | 底色、竖线、胶囊 | 默认底色。二级选中项使用主色浅底或实心主色与反差文字 |
+| `accountAt`、`accountSize` | 右上角、侧栏底部。头像、姓名角色 | `LAY-009` 默认底部固定，显示姓名角色。侧栏收起或顶部导航时移至右上角。AI 助理从右侧展开，手机全屏 |
+| `sideInitial` | 展开、收起 | 默认展开。顶部导航下停用二级侧栏宽度、初始状态、滚动条及账号位置设置 |
+| `sideBar`、`bodyBar` | 隐藏、自动、常显 | 两区分别设置，默认自动。隐藏仅取消滚动条绘制，常显预留轨道。账号不随菜单滚动 |
+| `contentGap` | 紧凑、标准、宽松 | 正文边距按所选档位换算，映射 `--app-page-padding` |
+
+一级菜单置左时，纯图标栏宽 54。含文字时按四个正文字宽加 20 向上取整，最小宽 80。横排空间不足时在菜单内滚动。顶栏、侧栏和正文先划分空间，再排列正文内容。布局作用域的尺寸优先于主题根节点的回退值。预览分辨率与画面缩放仅改变观察窗口。
+
+## 4.3 正文与响应式适配
+
+**`LAY-002`** 页头放页面标题、当前对象和整页操作。筛选条件紧邻结果，局部操作放在所在面板标题旁。**`LAY-003`** 区块、卡片、工具栏间距依次取 `section-gap`、`card-gap`、`toolbar-gap`。工具栏空间不足时换行。
+
+**`LAY-005`** 桌面从 1200 起，正文最大宽度 1800，超出后居中。平板为 768 至 1199，优先保留当前对象和主要操作。桌面和平板使用所选正文边距。手机宽度小于 768，改用工作区选择器与导航抽屉，正文采用 `--app-page-padding-mobile`。字号和控件比例不改变断点。
+
+三级入口随任务组织。控制台、数据工作台、工况归集、系统监控、基本配置、系统诊断和数据治理使用页内标签。分析工具在“添加工具”菜单中列出六类工具，已添加的工具以卡片并列或逐行展示。任务配置用数据流图呈现五类任务，另列输出目标和目标设备等关联对象。
+
+<p class="table-caption">表 4-3 典型页面与滚动区域</p>
+
+| 编号 | 设计决策 | 理由 | 验收条件 |
+|---|---|---|---|
+| `LAY-004` | 当表格是正文最后一个主要区域时，先为页头、标签、筛选、分页和底部操作保留空间，再由表格容器填满剩余高度。行高保持原规格 | 让长表多显示有效行，短表保留稳定的操作位置 | 分别检查空表、少量记录和多页记录。改变窗口高度或让工具栏换行，末行、分页及新增入口仍可达，表格下方无额外大块留白 |
+| `LAY-006` | 监控页先显示对象和状态，再展示测点、趋势或详情。并排区域过窄时按阅读顺序上下排列 | 在小屏上保持对象与明细的对应关系 | 在设备总览选中设备后缩窄窗口，设备标识与详情一致，图例、单位和时间轴仍可读 |
+| `LAY-007` | 图形工作区将操作栏与画布分开。节点详情按需展开，画布提供平移、缩放、适应画布和全屏操作 | 同时支持总览链路和核对单个节点 | 在控制参数页平移、缩放后打开节点，关闭详情再执行适应画布。退出全屏后可继续操作原页面 |
+| `LAY-008` | 长列表在表体内滚动，宽表在表格内横向滚动。多段内容由正文滚动，短窗口优先保证内容可达 | 避免整页横移或多层滚动困住操作 | 将窗口缩至手机宽度，横向查看末列后仍能访问行操作。降低窗口高度，检查弹层底部按钮和正文最后一项 |
+
+---
+
+# 5. 风格设计规范
+
+**种子参数 → 生成规则 → 主题令牌 → 组件参数**。第 4 章规定区域如何组织，本章规定同一份主题配方如何控制这些区域和其中的组件。
+
+## 5.1 种子参数（Seed Tokens）
+
+每份主题配方由布局、配色、文字和控件四组种子构成。模板提供初值，用户选择覆盖相应字段。每款模板单独保存。恢复模板只重置当前款。
+
+### 5.1.1 参数归属
+
+以 Theme Studio 4.10 的独立选择为计数单位，**左侧 8 个目录共 32 项种子选项**。预览区另有 1 项浅色／深色切换，合计 33 项。表中包括条件显示、暂时停用的选项。模板分类和款式共同选择一个模板，色板与取色器共同设置一个主色。预览分辨率、缩放和预览内容不进入配方。
+
+<p class="table-caption">表 5-1 插件选项与配方字段逐项对应</p>
+
+| 位置 | 项数 | 选项与写入字段 | 字段数 |
+|---|---:|---|---:|
+| 风格模板 | 1 | 模板 `template`，选定后载入该款的完整配方 | 1 |
+| 页面布局 | 4 | 布局 `layout`、转角 `corner`、二级选中 `navMark`、顶栏 `barSize` | 4 |
+| 一级菜单与用户入口 | 5 | 一级位置 `dockPos`、选中样式 `dockStyle`、菜单内容 `dockLabels`、用户菜单 `accountAt`、用户信息 `accountSize` | 5 |
+| 侧栏与正文 | 5 | 侧栏宽度 `sideWidth`、初始侧栏 `sideInitial`、侧栏滚动条 `sideBar`、正文滚动条 `bodyBar`、正文边距 `contentGap` | 5 |
+| 主色与配色 | 4 | 品牌色 `primary`、配色关系 `harmony`、背景色系 `bg`、色调 `temp`、`sharp`、`chroma` 三字段联动 | 6 |
+| 背景与渐变 | 4 | 搭配按当前模式写入 `lightScheme` 或 `darkScheme`，图案 `gradient`、方向 `angle`、浓度 `strength` | 5 |
+| 文字风格 | 4 | 文字比例 `typeScale`、字体组合 `cn/en/num`、字重组合 `weight/heading`、行距组合 `leading/spacing` | 8 |
+| 控件风格 | 5 | 控件比例 `controlScale`、材质 `material`、圆角 `radius`、轮廓线 `stroke`、层次组合 `shadow/motion` | 6 |
+| 左侧合计 | **32** | 按字段归属去重，模板载入和布局重置引起的联动不重复计数 | **40** |
+| 预览区 | 1 | 浅色／深色 `dark`，切换显示并决定当前编辑的背景搭配 | 1 |
+| 全部选择 | **33** | 直接选择或成组写入 | **41** |
+
+`theme.json` 共 59 个字段。41 个选择字段与下列 16 个内部基准字段合计 **57 个配方参数**。另有 `version`、`elementPlus` 两个版本字段。应用语义令牌和组件变量单独生成，不计入种子选项。
+
+- 模板决定的 3 个基准字段为面板彩度比例 `surface`、字号级比 `ratio`、结构分隔线混色比例 `edge`。
+- 12 款模板共用的 13 个基准字段为 `fontSize`、`density`、`control`、`unit`、`icon`、`smallGap`、`largeGap`、`padX`、`rowH`、`tagH`、`checkW`、`swW`、`swH`。比例调整只影响派生值。
+
+### 5.1.2 默认配方
+
+首次使用且没有保存记录时，采用科技类“深海遥测”。表 5-2 只规定初始化与恢复该款时的默认输入。切换模板读取该款已保存的配方，未保存时读取该款初值。修改种子后，后续计算一律读取当前配方。
+
+<p class="table-caption">表 5-2 默认种子参数</p>
+
+| 范围 | 字段 | 默认值（按字段顺序） |
+|---|---|---|
+| 模板与明暗 | `template`、`dark` | `tech-ocean`、`1` |
+| 页面布局 | `layout`、`corner`、`navMark`、`barSize` | `0`、`2`、`0`、`1` |
+| 一级菜单 | `dockPos`、`dockStyle`、`dockLabels` | `0`、`0`、`0` |
+| 用户入口 | `accountAt`、`accountSize` | `1`、`1` |
+| 侧栏与正文 | `sideWidth`、`sideInitial`、`sideBar`、`bodyBar`、`contentGap` | `1`、`0`、`1`、`1`、`1` |
+| 主色与搭配 | `primary`、`harmony`、`bg` | `#039CEA`、`2`、`3` |
+| 色调 | `temp`、`sharp`、`chroma` | `0`、`2`、`2` |
+| 背景与渐变 | `lightScheme`、`darkScheme`、`gradient`、`angle`、`strength`、`surface` | `0`、`0`、`2`、`135`、`60`、`90` |
+| 文字比例与字体 | `typeScale`、`cn`、`en`、`num` | `100`、`1`、`1`、`0` |
+| 排版 | `fontSize`、`ratio`、`weight`、`heading`、`leading`、`spacing` | `14`、`1.12`、`400`、`500`、`1.4`、`0` |
+| 控件基准 | `controlScale`、`density`、`control`、`unit`、`icon` | `100`、`1`、`32`、`4`、`16` |
+| 控件尺寸 | `smallGap`、`largeGap`、`padX`、`rowH`、`tagH`、`checkW`、`swW`、`swH` | `6`、`8`、`15`、`40`、`24`、`16`、`40`、`20` |
+| 材质与边界 | `material`、`radius`、`stroke`、`edge` | `0`、`6`、`1`、`14` |
+| 层次 | `shadow`、`motion` | `2`、`220` |
+
+枚举从零开始。默认采用一体环抱、顶栏居中、侧栏底部账号和自动滚动条。深色、互补色、深海科技蓝、光晕及仪表字体为初始组合。文字与控件均为原始比例，控件为实色、微圆、细线、悬浮。
+
+## 5.2 生成规则
+
+`VIS-012`、`VIS-013`　以 `theme.json` 的完整种子复现主题。先计算比例与明暗色板，再生成应用语义令牌 `--app-*`，随后映射到 Element Plus 的 `--el-*`，最后按材质和布局作用域覆盖。明暗共用一份配方，`:root` 提供浅色值，`html.dark` 覆盖深色值。布尔选择 `dark` 决定当前显示。下文以 `--app-*` 的后缀表示应用令牌。
+
+### 5.2.1 布局与作用域
+
+`template` 提供初值，`layout` 选择第 4 章的区域关系。`barSize` 按低矮、标准、舒展换算为 46、58、72 像素，`sideWidth` 按窄、标准、宽换算为 164、204、248 像素，`contentGap` 按紧凑、标准、宽松换算为 12、20、30 像素。布局容器覆盖根节点的同名尺寸。菜单位置、账号归属、侧栏展开状态与滚动策略按表 4-2 选择结构或样式分支，直接作用于相应区域。
+
+### 5.2.2 主色、搭配与状态色
+
+<p class="table-caption">表 5-3 配色种子及色板生成</p>
+
+| 种子 | 输入含义 | 生成规则 |
+|---|---|---|
+| `primary` | 当前品牌色 | 转入 `OKLCH`，取色相与彩度。无色相时用 245°。超出 `sRGB` 时每次保留 89% 彩度，最多 28 次 |
+| `temp`、`sharp`、`chroma` | 色温、对比档、彩度档 | 色温依次偏移 −14°、0°、14°。对比档以中档为零，低、高档分别减一、加一。彩度倍率依次为 0.65、1、1.24 |
+| `harmony` | 同色系、邻近色、互补色、分裂互补、三角色 | 五个色相偏移依次取 `0/0/0/0/0`、`0/30/−30/60/−60`、`0/180/160/20/200`、`0/150/210/35/−35`、`0/120/240/60/180`。第二项生成辅色 |
+| `bg`、`surface` | 中性灰、跟随主色、浓郁同色、深海科技蓝、暖砂、青松、雾蓝 | 背景色相依次为 250°、主色、主色、258°、70°、162°、221°。基础彩度依次为 0.005、0.030、0.068、0.126、0.043、0.056、0.060，再乘彩度倍率。面板彩度再乘当前 `surface` 百分比 |
+
+**`VIS-001`、`VIS-002`**　浅、深页面基础明度分别为 0.965、0.177，面板为 0.990、0.255。每提高一档对比，面板明度分别降低 0.006、0.012。冷色混入 `#3D80DB`，暖色混入 `#FFA649`，浅色占 5%，深色占 6%。标题、正文、次要文字分别保留背景彩度的 21%、32%、38%。常规正文与候选底色的对比目标为 5.3，辅助文字和主色为 4.56。对比不足时，浅色主题向黑、深色主题向白按整数百分比二分调整。检查底色包括页面、渐变中点和端点、双色光源、面板、控件与弹层。
+
+**`VIS-003`、`VIS-009`**　主操作色 `action-primary` 从浅色明度 0.505、深色明度 0.788 起算，彩度上限 0.245。每次沿增大对比的方向调整明度 0.008，最多 42 次，起始对比门槛 4.55。正常、警告、故障、信息独立取色相和彩度 `155°/0.148`、`65°/0.164`、`22°/0.213`、`245°/0.105`，映射 `status-healthy/warning/fault/info`，同时显示状态文字或图标。
+
+**`VIS-008`**　`brand-base` 引用 `action-primary`。悬停、按下分别混入 8%、16% 主文字色。中间、柔和、禁用和浅底分别混入 50%、70%、80%、90% 面板色。实心按钮前景取 `on-*`，浅色为 `#FFFFFF`，深色为 `#071321`。普通按钮使用正文色。焦点、错误、选中与禁用分别取值。
+
+**`VIS-010`**　`trend-1` 至 `trend-10` 循环使用五个偏移。非同色系的后五色另偏移 18°，彩度保留 68%。非零偏移的色相归一至一周后，低于 50° 或高于 295° 时沿对应边界镜像折回。首色使用主操作色，第二色对比目标 4.56，余色为 3.15。同一信号跨图沿用序号，目标值增加虚线标识。
+
+### 5.2.3 背景与渐变
+
+浅色、深色分别保存 `lightScheme`、`darkScheme`，默认自动搭配。背景按页面、面板、控件、浮层四层生成。表中“主辅”表示依次混入主色、辅色，混入量分别按所列比例的四分之三、四分之一取整。中性底、亮底和暗底使用同色温下的零彩度基色。
+
+<p class="table-caption">表 5-4 背景搭配对各层的影响</p>
+
+| 搭配 | 页面 bg-page | 面板 bg-surface | 控件 control-bg | 浮层 bg-popup |
+|---|---|---|---|---|
+| 自动搭配 | 页面基色 | 面板基色 | 跟随面板 | 明度浅 0.985、深 0.303 |
+| 低彩中性 | 中性底 78%，再主辅 4% | 中性底 65% | 中性底加主辅 6% | 亮底 45% |
+| 主色浸染 | 主辅 17% | 主辅 8% | 面板基色加主辅 15% | 亮底 32%，再主辅 6% |
+| 辅色映衬 | 辅色 13% | 辅色 5% | 面板基色加主色 9% | 辅色 10% |
+| 明晰分层 | 暗底 40%，再主辅 7% | 亮底 27% | 面板基色加暗底 22% | 亮底 54% |
+| 柔和融合 | 主辅 9% | 页面基色 46%，再主辅 7% | 面板基色加亮底 34% | 辅色 14% |
+
+`gradient` 依次为纯色、线性、光晕、双色、双光源、聚光、网格、流光。`angle` 从正上方起每 45° 一档。`strength` 按百分比参与混合。纯色将 `page-image` 置为 `none`。自动搭配的终点按浓度向浅色减、深色加最多 0.143 明度，色相增加最多 48°。其余五款终点分别向主辅染色的中性底、主色、主色、辅色、辅色混合，比例依次为浓度的 70%、26%、34%、27%、33%，中点向终点混入 60%。切换材质不改变页面图案。
+
+### 5.2.4 文字、图标与控件尺寸
+
+**`VIS-004`、`VIS-005`**　文字和控件分别采用 `typeScale`、`controlScale`，按各自的比例换算。种子保留基准值，每次从基准换算，保留两位小数。
+
+<p class="table-caption">表 5-5 文字和尺寸种子</p>
+
+| 种子 | 输入含义 | 令牌与规则 |
+|---|---|---|
+| `cn/en/num` | 中文、西文、数字字体 | `font-family` 先西文后中文，`font-mono` 供数据列和指标使用 |
+| `fontSize`、`ratio` | 正文字号与相邻级比 | 从缩放后的正文逐级乘或除级比，下限 11。说明、标签、正文、面板、区块、弹窗、指标、页标题、大指标对应 −2 至 6 级 |
+| `weight/heading` | 正文与标题字重 | `font-weight-regular` 取前者，`font-weight-semibold` 与 `font-weight-strong` 取后者 |
+| `leading/spacing` | 行高倍数与字距 | `line-height-body` 为倍数，`letter-spacing` 以像素计 |
+| `density/control/unit/icon` | 密度、控件高度、间距基数与图标 | 后三者按控件比例缩放。密度每偏离标准一档，控件高度增减一个缩放后的间距基数。最终高度至少为正文字号加 12。图标取 `icon-size` |
+| `smallGap/largeGap/padX` | 小号减量、大号增量、水平内边距 | 三项同步缩放。小号高度至少为正文加 6。对应 `--el-component-size-small/large` 与 `button-px` |
+| `rowH/tagH/checkW/swW/swH` | 行高、标签高、勾选框边长、开关宽高 | 按控件比例生成 `row-height`、`tag-height`、`check-width`、`switch-width`、`switch-height` |
+
+**`VIS-007`**　`space-1/2/3/4/5/6/8` 取缩放后间距基数的相应倍数。标准档下，表格单元格单侧垂直内边距取两倍并取整，工具栏间距与手机页边距取三倍，卡片内边距与卡片间距取四倍，区块间距取六倍。菜单项高度为控件高加 6。布局尺寸按第 4 章覆盖。
+
+### 5.2.5 材质、轮廓与层次
+
+**`VIS-006`**　`material` 作用于承载内容的表面，默认实色。表 5-6 中的百分比表示填充色的不透明度，文字和图标保持自身颜色。模糊只读取控件背后的内容。纯色背景不额外添加彩色渐变。
+
+<p class="table-caption">表 5-6 材质与表面令牌</p>
+
+| 材质 | 卡片 `--wh-glass` | 输入与普通按钮 `--wh-field` | 小浮层 `--wh-popup-fill` | 抽屉与对话框 `--wh-modal-fill` |
+|---|---|---|---|---|
+| 实色 | 面板色 | 控件色 | 浮层色 | 浮层色 |
+| 微透 | 30% | 40% | 85% | 78% |
+| 磨玻璃 | 浅色 56%，深色 48% | 48% | 74% | 浅色 54%，深色 55% |
+
+磨玻璃的卡片底色先将面板色按浅色 18%、深色 82% 与白色混合，再施加表中透明度。背景模糊 18，饱和度 155%。承载面内的控件关闭重复模糊。不支持背景滤镜时，卡片、输入与浮层分别回退至 88%、64%、94% 不透明度。
+
+<p class="table-caption">表 5-7 独立的边界与层次种子</p>
+
+| 种子 | 选择 | 参数映射 |
+|---|---|---|
+| `radius` | 当前圆角半径 | `control-radius` 取原值。直角全部为 0，其余 `panel-radius`、`dialog-radius` 加 2，`card-radius` 加 4 |
+| `stroke` | 无轮廓线、细线、加粗 | `outline-width` 取原值。`outline-color` 依次为透明、面板混入 26% 或 45% 主文字色。无轮廓线关闭装饰描边、内描边和边缘高光 |
+| `edge` | 分隔线混色比例 | `border` 按该百分比把主文字色混入面板。`border-soft` 取该比例的 52% 并取整。`stroke-width` 保持 1，表格网格、焦点和错误提示独立 |
+| `shadow/motion` | 层次与过渡时长 | `elevation-soft` 分别取透明、单层、双层阴影。`motion` 以毫秒计，快速过渡取 64% 并取整 |
+
+## 5.3 主题令牌（Tokens）
+
+第 5.2 节的计算结果写入主题根作用域。应用层使用 239 个 `--app-*` 令牌，Element Plus 全局层使用 137 个 `--el-*` 令牌。两层共 376 个名称，明暗模式共用名称。组件内部的同名覆盖、局部变量以及 `--wh-*` 材质和布局变量按作用域解析，单独处理。
+
+<p class="table-caption">表 5-8 从种子到组件参数的映射</p>
+
+| 种子参数 | 生成规则 | 主题令牌与局部引用 | 组件参数 |
+|---|---|---|---|
+| `primary`、`chroma`、明暗及背景组 | 色域和对比修正，再生成品牌阶梯 | `--app-action-primary` → `--app-brand-base` → `--el-color-primary` | 主按钮 `--el-button-bg-color` → `background-color` |
+| `bg`、`surface`、明暗搭配、`material` | 计算浮层底色，按表 5-6 合成 | `--app-bg-popup` → `--wh-modal-fill` | 透明材质下抽屉 `--el-drawer-bg-color` → `background-color` |
+| 面板与文字色组 | 浮层底色混入 33% 主文字色 | `--app-bg-popup`、`--app-text-primary` → `--wh-grid` | 带边框的描述表单元格 `border` |
+| `typeScale`、`fontSize`、`ratio` | 缩放正文，再按级比升一级 | `--app-font-panel-title` | 面板标题 `font-size` |
+| `weight`、`heading` | 分别选择正文与标题字重 | `--app-font-weight-regular`、`--app-font-weight-strong` | 正文、页标题 `font-weight` |
+| `controlScale`、`control`、`density`、`unit`、缩放后字号 | 密度修正后应用字号下限 | `--app-control-height` → `--el-component-size` | 输入框 `--el-input-height` |
+| `unit`、`controlScale`、`density` | 标准档取四倍缩放间距，每档增减一倍 | `--app-card-padding` | 卡片 `--el-card-padding` → `padding` |
+| `radius` | 直角归零，其余加 4 像素 | `--app-card-radius` | 卡片 `--el-card-border-radius` |
+| `stroke` | 装饰线宽与结构线宽分离 | `--app-outline-width` → `--wh-outline` | 卡片和抽屉 `border-width`，输入框内描边 |
+| `barSize`、`sideWidth`、`contentGap` | 选取布局作用域尺寸 | `--app-header-height`、`--app-sidebar-width`、`--app-page-padding` | 顶栏高度、侧栏宽度、正文边距 |
+
+### 5.3.1 应用与组件库的令牌关系
+
+同一来源的令牌合并列出。箭头从来源指向使用者。对直接计算的令牌，规则名称对应第 5.2 节的同类输入。基础样式中独立定义的值沿用主题基础定义。布局覆盖优先于下列根作用域。
+
+<details>
+<summary>应用语义令牌（239 项）</summary>
+
+- 配色与背景规则 → `--app-bg-page`、`--app-bg-surface`、`--app-bg-subtle`、`--app-text-primary`、`--app-text-regular`、`--app-text-secondary`、`--app-text-muted`、`--app-border`、`--app-border-soft`、`--app-action-primary`、`--app-status-info`、`--app-status-healthy`、`--app-status-warning`、`--app-status-fault`、`--app-status-disabled`、`--app-trend-1`、`--app-trend-2`、`--app-trend-3`、`--app-trend-4`、`--app-trend-5`、`--app-trend-6`、`--app-trend-7`、`--app-trend-8`、`--app-trend-9`、`--app-trend-10`、`--app-bg-popup`、`--app-bg-4`、`--app-bg-5`、`--app-control-bg`、`--app-bg-end`、`--app-page-image`、`--app-action-secondary`
+- 基础定义 → `--app-text-inverse`、`--app-content-max-width`、`--app-sidebar-width`、`--app-font-weight-medium`、`--app-font-weight-bold`、`--app-line-height-tight`、`--app-line-height-compact`、`--app-control-width-compact`、`--app-control-width-short`、`--app-field-width-sm`、`--app-field-width-md`、`--app-field-width-lg`、`--app-table-scroll-height`、`--app-mobile-header-min-height`、`--app-mobile-nav-width`、`--app-dialog-width-sm`、`--app-dialog-width-md`、`--app-drawer-width-sm`、`--app-drawer-width-md`、`--app-drawer-width-lg`、`--app-chart-height-sm`、`--app-chart-height-md`、`--app-chart-height-lg`、`--app-chart-height-xl`、`--app-table-viewport-height`、`--app-layout-pane-min-width`、`--app-master-pane-width`、`--app-master-detail-min-height`、`--app-picker-max-height`、`--app-tooltip-max-width`、`--app-card-min-width`、`--app-row-min-height`、`--app-meter-height`、`--app-accent-width`、`--app-accent-height`、`--app-radius-pill`、`--app-status-dot-size`、`--app-help-icon-size`、`--app-flow-shared`、`--app-font-diagram-title`、`--app-font-relative-small`、`--app-line-height-single`、`--app-line-height-dense`、`--app-line-height-title`、`--app-line-height-normal`、`--app-line-height-relaxed`、`--app-line-thin`、`--app-line-strong`、`--app-line-accent`、`--app-line-dashed`、`--app-radius-circle`、`--app-radius-small`、`--app-diagram-radius`、`--app-space-hairline`、`--app-space-tiny`、`--app-space-compact`、`--app-space-medium`、`--app-diagram-dot-size`、`--app-diagram-line-length`、`--app-diagram-legend-gap`、`--app-task-node-padding-x`、`--app-task-node-padding-bottom`、`--app-relation-node-padding-x`、`--app-relation-node-gap`、`--app-relation-badge-padding-x`、`--app-table-label-gap`、`--app-flow-line-width`、`--app-flow-line-active-width`、`--app-task-line-width`、`--app-ring-width`、`--app-host-trend-width`、`--app-chart-line-width`、`--app-icon-stroke`、`--app-on-primary`、`--app-on-success`、`--app-on-warning`、`--app-on-danger`、`--app-on-info`、`--app-stroke-width`
+- 尺寸与间距规则 → `--app-header-height`、`--app-page-padding`、`--app-page-padding-tablet`、`--app-page-padding-mobile`、`--app-section-gap`、`--app-card-gap`、`--app-toolbar-gap`、`--app-space-1`、`--app-space-2`、`--app-space-3`、`--app-space-4`、`--app-space-6`、`--app-space-8`、`--app-card-padding`、`--app-control-height`、`--app-table-row-padding`、`--app-menu-item-height`、`--app-space-5`、`--app-icon-size`、`--app-button-px`、`--app-row-height`、`--app-tag-height`、`--app-check-width`、`--app-switch-width`、`--app-switch-height`
+- 文字与比例规则 → `--app-font-family`、`--app-font-page-title`、`--app-font-dialog-title`、`--app-font-section-title`、`--app-font-panel-title`、`--app-font-body`、`--app-font-label`、`--app-font-caption`、`--app-font-metric`、`--app-font-metric-lg`、`--app-font-weight-regular`、`--app-font-weight-semibold`、`--app-font-weight-strong`、`--app-line-height-body`、`--app-font-mono`、`--app-font-menu-icon`、`--app-letter-spacing`
+- 轮廓与层次规则 → `--app-card-radius`、`--app-dialog-radius`、`--app-panel-radius`、`--app-control-radius`、`--app-elevation-soft`、`--app-outline-width`、`--app-outline-color`、`--app-motion`
+- `--app-action-primary` → `--app-admin-primary`、`--app-brand-base`、`--app-link-base`、`--app-chart-cursor`、`--app-diagram-node-selected`、`--app-diagram-line-active`、`--app-icon-hover-color`、`--app-focus-ring-color`
+- `--app-brand-base`、`--app-text-primary` → `--app-brand-hover`、`--app-brand-active`
+- `--app-brand-base`、`--app-bg-surface` → `--app-brand-soft`、`--app-brand-disabled`、`--app-brand-subtle`、`--app-brand-medium`
+- `--app-status-healthy` → `--app-success-base`、`--app-status-dot-healthy`
+- `--app-success-base`、`--app-text-primary` → `--app-success-hover`、`--app-success-active`
+- `--app-success-base`、`--app-bg-surface` → `--app-success-soft`、`--app-success-disabled`、`--app-success-subtle`、`--app-success-medium`
+- `--app-status-warning` → `--app-warning-base`、`--app-diagram-node-missing`、`--app-status-dot-warning`
+- `--app-warning-base`、`--app-text-primary` → `--app-warning-hover`、`--app-warning-active`
+- `--app-warning-base`、`--app-bg-surface` → `--app-warning-soft`、`--app-warning-disabled`、`--app-warning-subtle`、`--app-warning-medium`
+- `--app-status-fault` → `--app-danger-base`、`--app-status-dot-fault`
+- `--app-danger-base`、`--app-text-primary` → `--app-danger-hover`、`--app-danger-active`
+- `--app-danger-base`、`--app-bg-surface` → `--app-danger-soft`、`--app-danger-disabled`、`--app-danger-subtle`、`--app-danger-medium`
+- `--app-status-info` → `--app-info-base`
+- `--app-info-base`、`--app-text-primary` → `--app-info-hover`、`--app-info-active`
+- `--app-info-base`、`--app-bg-surface` → `--app-info-soft`、`--app-info-disabled`、`--app-info-subtle`、`--app-info-medium`
+- `--app-link-base`、`--app-text-primary` → `--app-link-hover`、`--app-link-active`
+- `--app-link-base`、`--app-bg-surface` → `--app-link-soft`、`--app-link-disabled`、`--app-link-subtle`、`--app-link-medium`
+- `--app-bg-popup` → `--app-tooltip-bg`
+- `--app-text-primary` → `--app-tooltip-text`、`--app-point-picker-text`
+- `--app-border` → `--app-tooltip-border`、`--app-diagram-node-border`
+- `--app-border-soft` → `--app-chart-grid`
+- `--app-text-secondary` → `--app-chart-axis`、`--app-diagram-line-color`
+- `--app-bg-surface` → `--app-chart-bg`、`--app-diagram-node-bg`、`--app-device-card-bg`、`--app-host-card-bg`、`--app-task-node-bg`、`--app-relation-node-bg`
+- `--app-text-regular` → `--app-chart-label`、`--app-icon-color`
+- `--app-tooltip-bg` → `--app-chart-tooltip-bg`
+- `--app-tooltip-text` → `--app-chart-tooltip-text`
+- `--app-tooltip-border` → `--app-chart-tooltip-border`
+- `--app-elevation-soft` → `--app-chart-tooltip-shadow`
+- `--app-status-disabled` → `--app-diagram-node-readonly`
+- `--app-bg-subtle` → `--app-module-card-bg`
+- `--app-brand-subtle` → `--app-point-picker-selected`
+- `--app-text-muted` → `--app-watermark-color`
+- `--app-card-gap` → `--app-panel-gap`
+- `--app-radius-circle` → `--app-avatar-circle-radius`
+
+</details>
+
+<details>
+<summary>组件库全局令牌（137 项）</summary>
+
+- 基础定义 → `--el-color-white`、`--el-color-black`、`--el-font-line-height-primary`、`--el-index-normal`、`--el-index-top`、`--el-index-popper`、`--el-border-radius-round`、`--el-border-radius-circle`、`--el-transition-duration-fast`、`--el-transition-function-ease-in-out-bezier`、`--el-transition-function-fast-bezier`、`--el-box-shadow`、`--el-box-shadow-light`、`--el-box-shadow-dark`、`--el-overlay-color`、`--el-overlay-color-light`、`--el-overlay-color-lighter`、`--el-mask-color`、`--el-mask-color-extra-light`、`--el-border-style`、`--el-popup-modal-opacity`、`--el-loading-spinner-size`、`--el-loading-fullscreen-spinner-size`、`--el-menu-horizontal-height`、`--el-menu-horizontal-sub-item-height`、`--el-menu-base-level-padding`、`--el-menu-level-padding`、`--el-menu-icon-width`
+- 配色与背景规则 → `--el-color-primary-rgb`、`--el-color-success-rgb`、`--el-color-warning-rgb`、`--el-color-danger-rgb`、`--el-color-error-rgb`、`--el-color-info-rgb`、`--el-border-color-lighter`、`--el-border-color-extra-light`、`--el-border-color-dark`、`--el-border-color-darker`、`--el-fill-color`、`--el-fill-color-light`、`--el-fill-color-lighter`、`--el-fill-color-extra-light`、`--el-fill-color-dark`、`--el-fill-color-darker`
+- 文字与比例规则 → `--el-font-size-extra-large`
+- `--app-font-section-title` → `--el-font-size-large`
+- `--app-font-panel-title` → `--el-font-size-medium`
+- `--app-font-body` → `--el-font-size-base`
+- `--app-font-label` → `--el-font-size-small`
+- `--app-font-caption` → `--el-font-size-extra-small`
+- `--app-font-family` → `--el-font-family`
+- `--app-font-weight-semibold` → `--el-font-weight-primary`
+- `--app-control-radius` → `--el-border-radius-base`
+- 轮廓与层次规则 → `--el-border-radius-small`
+- `--app-motion` → `--el-transition-duration`
+- `--el-transition-duration`、`--el-transition-function-ease-in-out-bezier` → `--el-transition-all`
+- `--el-transition-duration`、`--el-transition-function-fast-bezier` → `--el-transition-fade`、`--el-transition-md-fade`
+- `--el-transition-duration-fast` → `--el-transition-fade-linear`
+- `--el-transition-duration-fast`、`--el-transition-function-ease-in-out-bezier` → `--el-transition-border`、`--el-transition-box-shadow`、`--el-transition-color`
+- 尺寸与间距规则 → `--el-component-size-large`、`--el-component-size-small`
+- `--app-control-height` → `--el-component-size`
+- `--app-brand-base` → `--el-color-primary`
+- `--app-brand-hover` → `--el-color-primary-light-3`
+- `--app-brand-medium` → `--el-color-primary-light-5`
+- `--app-brand-soft` → `--el-color-primary-light-7`
+- `--app-brand-disabled` → `--el-color-primary-light-8`
+- `--app-brand-subtle` → `--el-color-primary-light-9`
+- `--app-brand-active` → `--el-color-primary-dark-2`
+- `--app-success-base` → `--el-color-success`
+- `--app-success-hover` → `--el-color-success-light-3`
+- `--app-success-medium` → `--el-color-success-light-5`
+- `--app-success-soft` → `--el-color-success-light-7`
+- `--app-success-disabled` → `--el-color-success-light-8`
+- `--app-success-subtle` → `--el-color-success-light-9`
+- `--app-success-active` → `--el-color-success-dark-2`
+- `--app-warning-base` → `--el-color-warning`
+- `--app-warning-hover` → `--el-color-warning-light-3`
+- `--app-warning-medium` → `--el-color-warning-light-5`
+- `--app-warning-soft` → `--el-color-warning-light-7`
+- `--app-warning-disabled` → `--el-color-warning-light-8`
+- `--app-warning-subtle` → `--el-color-warning-light-9`
+- `--app-warning-active` → `--el-color-warning-dark-2`
+- `--app-danger-base` → `--el-color-danger`、`--el-color-error`
+- `--app-danger-hover` → `--el-color-danger-light-3`、`--el-color-error-light-3`
+- `--app-danger-medium` → `--el-color-danger-light-5`、`--el-color-error-light-5`
+- `--app-danger-soft` → `--el-color-danger-light-7`、`--el-color-error-light-7`
+- `--app-danger-disabled` → `--el-color-danger-light-8`、`--el-color-error-light-8`
+- `--app-danger-subtle` → `--el-color-danger-light-9`、`--el-color-error-light-9`
+- `--app-danger-active` → `--el-color-danger-dark-2`、`--el-color-error-dark-2`
+- `--app-info-base` → `--el-color-info`
+- `--app-info-hover` → `--el-color-info-light-3`
+- `--app-info-medium` → `--el-color-info-light-5`
+- `--app-info-soft` → `--el-color-info-light-7`
+- `--app-info-disabled` → `--el-color-info-light-8`
+- `--app-info-subtle` → `--el-color-info-light-9`
+- `--app-info-active` → `--el-color-info-dark-2`
+- `--app-bg-surface` → `--el-bg-color`
+- `--app-bg-page` → `--el-bg-color-page`
+- `--app-bg-popup` → `--el-bg-color-overlay`
+- `--app-text-primary` → `--el-text-color-primary`
+- `--app-text-regular` → `--el-text-color-regular`
+- `--app-text-secondary` → `--el-text-color-secondary`
+- `--app-text-muted` → `--el-text-color-placeholder`
+- `--app-status-disabled` → `--el-text-color-disabled`
+- `--app-border` → `--el-border-color`
+- `--app-border-soft` → `--el-border-color-light`
+- `--app-control-bg` → `--el-fill-color-blank`
+- `--app-elevation-soft` → `--el-box-shadow-lighter`
+- `--el-fill-color-light` → `--el-disabled-bg-color`
+- `--el-text-color-placeholder` → `--el-disabled-text-color`
+- `--el-border-color-light` → `--el-disabled-border-color`
+- `--app-stroke-width` → `--el-border-width`
+- `--el-text-color-disabled` → `--el-border-color-hover`
+- `--el-border-width`、`--el-border-style`、`--el-border-color` → `--el-border`
+- `--el-border-color` → `--el-svg-monochrome-grey`、`--el-menu-border-color`
+- `--el-color-black` → `--el-popup-modal-bg-color`
+- `--el-color-primary` → `--el-menu-active-color`、`--el-menu-hover-text-color`
+- `--el-text-color-primary` → `--el-menu-text-color`
+- `--el-fill-color-blank` → `--el-menu-bg-color`
+- `--el-color-primary-light-9` → `--el-menu-hover-bg-color`、`--el-menu-item-hover-fill`
+- `--app-menu-item-height` → `--el-menu-item-height`
+- `--el-menu-item-height`、`--app-space-compact` → `--el-menu-sub-item-height`
+- `--el-font-size-base` → `--el-menu-item-font-size`
+
+</details>
+
+## 5.4 组件参数映射
+
+**`VIS-011`**　先按参数查组件局部变量，再沿引用找到 Element Plus 全局变量和应用语义令牌。相同名称的局部变量只作用于匹配的组件和状态。弹出到页面根节点的组件从根节点取得明暗和材质。复合控件的子部件沿用其自身映射。
+
+<p class="table-caption">表 5-9 组件参数映射入口</p>
+
+| 组件 | 参数 | 对应令牌与覆盖 |
+|---|---|---|
+| Button、Link、Tag、CheckTag | 实心背景、前景、悬停、按下 | `--el-color-primary`、`on-primary`、`brand-hover`、`brand-active`。语义按钮按状态换色，普通按钮使用 `text-regular` |
+| Input、Select、日期与时间选择器 | 高度、填充、占位、焦点 | `--el-component-size`、`control-bg`、`text-muted`、`action-primary`。透明表面改用 `--wh-field` |
+| Checkbox、Radio、Switch、Slider | 尺寸、选中、禁用 | 勾选框取 `check-width`，开关取 `switch-width/height`。选中与禁用通过 `--el-color-primary` 和禁用色派生 |
+| Card、Collapse、Descriptions、Table | 内边距、标题、标签底、网格 | `card-padding`、`font-panel-title`、`--wh-section`、`--wh-grid`。描述表标签与值共用连续分隔线 |
+| Tree、Breadcrumb、Steps、Tabs、Menu | 底色、当前项、完成态 | 树及子节点、路径、简洁步骤条透出所在面板。当前项取主操作色，完成态取 `status-healthy` |
+| Drawer、Dialog、MessageBox、Popover、Tooltip | 面层、遮罩、边缘、提示 | 大浮层取 `--wh-modal-fill`，小浮层取 `--wh-popup-fill`。遮罩取 `--wh-scrim`，工具提示取 `tooltip-bg/text/border`，禁止纯黑底 |
+| 趋势图、指标与设备状态 | 序列、坐标轴、网格、游标、数值 | `trend-1` 至 `trend-10`、`chart-axis/grid/cursor`、`font-metric`、`font-mono`、`status-*` |
+
+### 5.4.1 组件参数的逐项引用
+
+下列各组按组件类名前缀及状态列出参数依赖，展开即可从令牌查到目标属性。先读取组件库定义，再应用相应材质、布局和状态的覆盖。多项来源表示共同参与计算、不同状态或回退关系，最终取值按匹配的选择器及 CSS 层叠顺序确定。仅列出引用令牌的参数，未绑定令牌的常量由组件库或布局规则管理。
+
+<details>
+<summary>Element Plus · alert（30 条）</summary>
+
+- `.el-alert`　`--el-border-radius-base` → `--el-alert-border-radius-base`，`--el-alert-padding` → `padding`，`--el-alert-border-radius-base` → `border-radius`，`--el-color-white` → `background-color`，`--el-transition-duration-fast` → `transition`
+- `.el-alert.is-light .el-alert__close-btn`　`--el-text-color-placeholder` → `color`
+- `.el-alert.is-dark .el-alert__close-btn,.el-alert.is-dark .el-alert__description`　`--el-color-white` → `color`
+- `.el-alert--primary`　`--el-color-primary-light-9` → `--el-alert-bg-color`
+- `.el-alert--primary.is-light`　`--el-alert-bg-color` → `background-color`，`--el-color-primary` → `color`
+- `.el-alert--primary.is-light .el-alert__description`　`--el-color-primary` → `color`
+- `.el-alert--primary.is-dark`　`--el-color-primary` → `background-color`，`--el-color-white` → `color`
+- `.el-alert--success`　`--el-color-success-light-9` → `--el-alert-bg-color`
+- `.el-alert--success.is-light`　`--el-alert-bg-color` → `background-color`，`--el-color-success` → `color`
+- `.el-alert--success.is-light .el-alert__description`　`--el-color-success` → `color`
+- `.el-alert--success.is-dark`　`--el-color-success` → `background-color`，`--el-color-white` → `color`
+- `.el-alert--info`　`--el-color-info-light-9` → `--el-alert-bg-color`
+- `.el-alert--info.is-light`　`--el-alert-bg-color` → `background-color`，`--el-color-info` → `color`
+- `.el-alert--info.is-light .el-alert__description`　`--el-color-info` → `color`
+- `.el-alert--info.is-dark`　`--el-color-info` → `background-color`，`--el-color-white` → `color`
+- `.el-alert--warning`　`--el-color-warning-light-9` → `--el-alert-bg-color`
+- `.el-alert--warning.is-light`　`--el-alert-bg-color` → `background-color`，`--el-color-warning` → `color`
+- `.el-alert--warning.is-light .el-alert__description`　`--el-color-warning` → `color`
+- `.el-alert--warning.is-dark`　`--el-color-warning` → `background-color`，`--el-color-white` → `color`
+- `.el-alert--error`　`--el-color-error-light-9` → `--el-alert-bg-color`
+- `.el-alert--error.is-light`　`--el-alert-bg-color` → `background-color`，`--el-color-error` → `color`
+- `.el-alert--error.is-light .el-alert__description`　`--el-color-error` → `color`
+- `.el-alert--error.is-dark`　`--el-color-error` → `background-color`，`--el-color-white` → `color`
+- `.el-alert .el-alert__icon`　`--el-alert-icon-size` → `font-size、width`
+- `.el-alert .el-alert__icon.is-big`　`--el-alert-icon-large-size` → `font-size、width`
+- `.el-alert__title`　`--el-alert-title-font-size` → `font-size`
+- `.el-alert__title.with-description`　`--el-alert-title-with-description-font-size` → `font-size`
+- `.el-alert .el-alert__description`　`--el-alert-description-font-size` → `font-size`
+- `.el-alert .el-alert__close-btn`　`--el-alert-close-font-size` → `font-size`
+- `.el-alert .el-alert__close-btn.is-customed`　`--el-alert-close-customed-font-size` → `font-size`
+
+</details>
+
+<details>
+<summary>Element Plus · anchor（7 条）</summary>
+
+- `.el-anchor`　`--el-bg-color` → `--el-anchor-bg-color`，`--el-text-color-secondary` → `--el-anchor-color`，`--el-color-primary` → `--el-anchor-active-color、--el-anchor-marker-bg-color`，`--el-text-color-regular` → `--el-anchor-hover-color`，`--el-anchor-bg-color` → `background-color`
+- `.el-anchor__marker`　`--el-anchor-marker-bg-color` → `background-color`
+- `.el-anchor.el-anchor--vertical .el-anchor__list`　`--el-anchor-padding-indent` → `padding-left`
+- `.el-anchor__link`　`--el-anchor-font-size` → `font-size`，`--el-anchor-line-height` → `line-height`，`--el-anchor-color` → `color`，`--el-transition-duration` → `transition`
+- `.el-anchor__link:hover,.el-anchor__link:focus`　`--el-hover-color` → `color`
+- `.el-anchor__link:focus-visible`　`--el-border-radius-base` → `border-radius`，`--el-color-primary` → `outline`
+- `.el-anchor__link.is-active`　`--el-anchor-active-color` → `color`
+
+</details>
+
+<details>
+<summary>Element Plus · aside（1 条）</summary>
+
+- `.el-aside`　`--el-aside-width` → `width`
+
+</details>
+
+<details>
+<summary>Element Plus · autocomplete（11 条）</summary>
+
+- `.el-autocomplete`　`--el-text-color-regular` → `--el-input-text-color`，`--el-border` → `--el-input-border`，`--el-border-color-hover` → `--el-input-hover-border、--el-input-hover-border-color`，`--el-color-primary` → `--el-input-focus-border、--el-input-focus-border-color`，`--el-border-color` → `--el-input-border-color`，`--el-border-radius-base` → `--el-input-border-radius`，`--el-fill-color-blank` → `--el-input-bg-color`，`--el-text-color-placeholder` → `--el-input-icon-color、--el-input-placeholder-color`，`--el-text-color-secondary` → `--el-input-clear-hover-color`，`--el-input-width` → `width`
+- `.el-autocomplete__popper.el-popper`　`--el-bg-color-overlay` → `background`，`--el-border-color-light` → `border`，`--el-box-shadow-light` → `box-shadow`
+- `.el-autocomplete__popper.el-popper .el-popper__arrow:before`　`--el-border-color-light` → `border`
+- `.el-autocomplete-suggestion`　`--el-border-radius-base` → `border-radius`
+- `.el-autocomplete-suggestion__header`　`--el-border-color-lighter` → `border-bottom`
+- `.el-autocomplete-suggestion__footer`　`--el-border-color-lighter` → `border-top`
+- `.el-autocomplete-suggestion li`　`--el-text-color-regular` → `color`，`--el-font-size-base` → `font-size`
+- `.el-autocomplete-suggestion li:hover,.el-autocomplete-suggestion li.highlighted`　`--el-fill-color-light` → `background-color`
+- `.el-autocomplete-suggestion li.divider`　`--el-color-black` → `border-top`
+- `.el-autocomplete-suggestion.is-loading li`　`--el-text-color-secondary` → `color`
+- `.el-autocomplete-suggestion.is-loading li:hover`　`--el-bg-color-overlay` → `background-color`
+
+</details>
+
+<details>
+<summary>Element Plus · avatar（6 条）</summary>
+
+- `.el-avatar`　`--el-color-white` → `--el-avatar-text-color`，`--el-text-color-disabled` → `--el-avatar-bg-color`，`--el-border-radius-base` → `--el-avatar-border-radius`，`--el-avatar-text-color` → `color`，`--el-avatar-bg-color` → `background`，`--el-avatar-size` → `width、height`，`--el-avatar-text-size` → `font-size`
+- `.el-avatar--square`　`--el-avatar-border-radius` → `border-radius`
+- `.el-avatar--icon`　`--el-avatar-icon-size` → `font-size`
+- `.el-avatar-group .el-avatar`　`--el-border-color-extra-light` → `border`
+- `.el-avatar-group .el-avatar:not(:first-child)`　`--el-avatar-group-item-gap` → `margin-left`
+- `.el-avatar-group__collapse-avatars .el-avatar:not(:first-child)`　`--el-avatar-group-collapse-item-gap` → `margin-left`
+
+</details>
+
+<details>
+<summary>Element Plus · backtop（2 条）</summary>
+
+- `.el-backtop`　`--el-bg-color-overlay` → `--el-backtop-bg-color`，`--el-color-primary` → `--el-backtop-text-color`，`--el-border-color-extra-light` → `--el-backtop-hover-bg-color`，`--el-backtop-bg-color` → `background-color`，`--el-backtop-text-color` → `color`，`--el-box-shadow-lighter` → `box-shadow`
+- `.el-backtop:hover`　`--el-backtop-hover-bg-color` → `background-color`
+
+</details>
+
+<details>
+<summary>Element Plus · badge（8 条）</summary>
+
+- `.el-badge`　`--el-color-danger` → `--el-badge-bg-color`
+- `.el-badge__content`　`--el-badge-bg-color` → `background-color`，`--el-badge-radius` → `border-radius`，`--el-color-white` → `color`，`--el-badge-font-size` → `font-size`，`--el-badge-size` → `height`，`--el-badge-padding` → `padding`，`--el-bg-color` → `border`
+- `.el-badge__content.is-fixed`　`--el-badge-size` → `right`，`--el-index-normal` → `z-index`
+- `.el-badge__content--primary`　`--el-color-primary` → `background-color`
+- `.el-badge__content--success`　`--el-color-success` → `background-color`
+- `.el-badge__content--warning`　`--el-color-warning` → `background-color`
+- `.el-badge__content--info`　`--el-color-info` → `background-color`
+- `.el-badge__content--danger`　`--el-color-danger` → `background-color`
+
+</details>
+
+<details>
+<summary>Element Plus · breadcrumb（5 条）</summary>
+
+- `.el-breadcrumb__separator`　`--el-text-color-placeholder` → `color`
+- `.el-breadcrumb__inner`　`--el-text-color-regular` → `color`
+- `.el-breadcrumb__inner.is-link,.el-breadcrumb__inner a`　`--el-transition-color` → `transition`，`--el-text-color-primary` → `color`
+- `.el-breadcrumb__inner.is-link:hover,.el-breadcrumb__inner a:hover`　`--el-color-primary` → `color`
+- `.el-breadcrumb__item:last-child .el-breadcrumb__inner,.el-breadcrumb__item:last-child .el-breadcrumb__inner:hover,.el-breadcrumb__item:last-child .el-breadcrumb__inner a,.el-breadcrumb__item:last-child .el-breadcrumb__inner a:hover`　`--el-text-color-regular` → `color`
+
+</details>
+
+<details>
+<summary>Element Plus · button（92 条）</summary>
+
+- `.el-button-group>.el-button:first-child:last-child`　`--el-border-radius-base` → `border-top-right-radius、border-bottom-right-radius、border-top-left-radius、border-bottom-left-radius`
+- `.el-button-group>.el-button:first-child:last-child.is-round`　`--el-border-radius-round` → `border-radius`
+- `.el-button-group--horizontal .el-button--primary:first-child`　`--el-button-divide-border-color` → `border-right-color`
+- `.el-button-group--horizontal .el-button--primary:last-child`　`--el-button-divide-border-color` → `border-left-color`
+- `.el-button-group--horizontal .el-button--primary:not(:first-child):not(:last-child)`　`--el-button-divide-border-color` → `border-left-color、border-right-color`
+- `.el-button-group--horizontal .el-button--success:first-child`　`--el-button-divide-border-color` → `border-right-color`
+- `.el-button-group--horizontal .el-button--success:last-child`　`--el-button-divide-border-color` → `border-left-color`
+- `.el-button-group--horizontal .el-button--success:not(:first-child):not(:last-child)`　`--el-button-divide-border-color` → `border-left-color、border-right-color`
+- `.el-button-group--horizontal .el-button--warning:first-child`　`--el-button-divide-border-color` → `border-right-color`
+- `.el-button-group--horizontal .el-button--warning:last-child`　`--el-button-divide-border-color` → `border-left-color`
+- `.el-button-group--horizontal .el-button--warning:not(:first-child):not(:last-child)`　`--el-button-divide-border-color` → `border-left-color、border-right-color`
+- `.el-button-group--horizontal .el-button--danger:first-child`　`--el-button-divide-border-color` → `border-right-color`
+- `.el-button-group--horizontal .el-button--danger:last-child`　`--el-button-divide-border-color` → `border-left-color`
+- `.el-button-group--horizontal .el-button--danger:not(:first-child):not(:last-child)`　`--el-button-divide-border-color` → `border-left-color、border-right-color`
+- `.el-button-group--horizontal .el-button--info:first-child`　`--el-button-divide-border-color` → `border-right-color`
+- `.el-button-group--horizontal .el-button--info:last-child`　`--el-button-divide-border-color` → `border-left-color`
+- `.el-button-group--horizontal .el-button--info:not(:first-child):not(:last-child)`　`--el-button-divide-border-color` → `border-left-color、border-right-color`
+- `.el-button-group--horizontal>.el-dropdown>.el-button`　`--el-button-divide-border-color` → `border-left-color`
+- `.el-button-group--vertical>.el-dropdown>.el-button`　`--el-button-divide-border-color` → `border-left-color`
+- `.el-button-group--vertical .el-button--primary:first-child`　`--el-button-divide-border-color` → `border-bottom-color`
+- `.el-button-group--vertical .el-button--primary:last-child`　`--el-button-divide-border-color` → `border-top-color`
+- `.el-button-group--vertical .el-button--primary:not(:first-child):not(:last-child)`　`--el-button-divide-border-color` → `border-top-color、border-bottom-color`
+- `.el-button-group--vertical .el-button--success:first-child`　`--el-button-divide-border-color` → `border-bottom-color`
+- `.el-button-group--vertical .el-button--success:last-child`　`--el-button-divide-border-color` → `border-top-color`
+- `.el-button-group--vertical .el-button--success:not(:first-child):not(:last-child)`　`--el-button-divide-border-color` → `border-top-color、border-bottom-color`
+- `.el-button-group--vertical .el-button--warning:first-child`　`--el-button-divide-border-color` → `border-bottom-color`
+- `.el-button-group--vertical .el-button--warning:last-child`　`--el-button-divide-border-color` → `border-top-color`
+- `.el-button-group--vertical .el-button--warning:not(:first-child):not(:last-child)`　`--el-button-divide-border-color` → `border-top-color、border-bottom-color`
+- `.el-button-group--vertical .el-button--danger:first-child`　`--el-button-divide-border-color` → `border-bottom-color`
+- `.el-button-group--vertical .el-button--danger:last-child`　`--el-button-divide-border-color` → `border-top-color`
+- `.el-button-group--vertical .el-button--danger:not(:first-child):not(:last-child)`　`--el-button-divide-border-color` → `border-top-color、border-bottom-color`
+- `.el-button-group--vertical .el-button--info:first-child`　`--el-button-divide-border-color` → `border-bottom-color`
+- `.el-button-group--vertical .el-button--info:last-child`　`--el-button-divide-border-color` → `border-top-color`
+- `.el-button-group--vertical .el-button--info:not(:first-child):not(:last-child)`　`--el-button-divide-border-color` → `border-top-color、border-bottom-color`
+- `.el-button`　`--el-font-weight-primary` → `--el-button-font-weight`，`--el-border-color` → `--el-button-border-color`，`--el-fill-color-blank` → `--el-button-bg-color、--el-button-disabled-bg-color`，`--el-text-color-regular` → `--el-button-text-color`，`--el-disabled-text-color` → `--el-button-disabled-text-color`，`--el-border-color-light` → `--el-button-disabled-border-color`，`--el-color-primary` → `--el-button-hover-text-color、--el-button-active-border-color`，`--el-color-primary-light-9` → `--el-button-hover-bg-color`，`--el-color-primary-light-7` → `--el-button-hover-border-color`，`--el-button-hover-text-color` → `--el-button-active-text-color`，`--el-button-hover-bg-color` → `--el-button-active-bg-color`，`--el-color-primary-light-5` → `--el-button-outline-color`，`--el-text-color-secondary` → `--el-button-hover-link-text-color`，`--el-text-color-primary` → `--el-button-active-color`，`--el-button-text-color` → `color`，`--el-button-font-weight` → `font-weight`，`--el-button-bg-color` → `background-color`，`--el-border` → `border`，`--el-button-border-color` → `border-color`
+- `.el-button:hover`　`--el-button-hover-text-color` → `color`，`--el-button-hover-border-color` → `border-color`，`--el-button-hover-bg-color` → `background-color`
+- `.el-button:active`　`--el-button-active-text-color` → `color`，`--el-button-active-border-color` → `border-color`，`--el-button-active-bg-color` → `background-color`
+- `.el-button:focus-visible`　`--el-button-outline-color` → `outline`
+- `.el-button`　`--el-font-size-base` → `font-size`，`--el-border-radius-base` → `border-radius`
+- `.el-button.is-plain`　`--el-color-primary` → `--el-button-hover-text-color、--el-button-hover-border-color`，`--el-fill-color-blank` → `--el-button-hover-bg-color`
+- `.el-button.is-active`　`--el-button-active-text-color` → `color`，`--el-button-active-border-color` → `border-color`，`--el-button-active-bg-color` → `background-color`
+- `.el-button.is-disabled,.el-button.is-disabled:hover`　`--el-button-disabled-text-color` → `color`，`--el-button-disabled-bg-color` → `background-color`，`--el-button-disabled-border-color` → `border-color`
+- `.el-button.is-loading:before`　`--el-mask-color-extra-light` → `background-color`
+- `.el-button.is-round`　`--el-border-radius-round` → `border-radius`
+- `.el-button.is-dashed`　`--el-color-primary` → `--el-button-hover-text-color、--el-button-hover-border-color`，`--el-fill-color-blank` → `--el-button-hover-bg-color`
+- `.el-button.is-text`　`--el-button-text-color` → `color`
+- `.el-button.is-text.is-disabled`　`--el-button-disabled-text-color` → `color`
+- `.el-button.is-text:not(.is-disabled):hover`　`--el-fill-color-light` → `background-color`
+- `.el-button.is-text:not(.is-disabled):focus-visible`　`--el-button-outline-color` → `outline`
+- `.el-button.is-text:not(.is-disabled):active`　`--el-fill-color` → `background-color`
+- `.el-button.is-text:not(.is-disabled).is-has-bg`　`--el-fill-color-light` → `background-color`
+- `.el-button.is-text:not(.is-disabled).is-has-bg:hover`　`--el-fill-color` → `background-color`
+- `.el-button.is-text:not(.is-disabled).is-has-bg:active`　`--el-fill-color-dark` → `background-color`
+- `.el-button.is-link`　`--el-button-text-color` → `color`
+- `.el-button.is-link:hover`　`--el-button-hover-link-text-color` → `color`
+- `.el-button.is-link.is-disabled`　`--el-button-disabled-text-color` → `color`
+- `.el-button.is-link:not(.is-disabled):active`　`--el-button-active-color` → `color`
+- `.el-button--text`　`--el-color-primary` → `color`
+- `.el-button--text.is-disabled`　`--el-button-disabled-text-color` → `color`
+- `.el-button--text:not(.is-disabled):hover`　`--el-color-primary-light-3` → `color`
+- `.el-button--text:not(.is-disabled):active`　`--el-color-primary-dark-2` → `color`
+- `.el-button--primary`　`--el-color-white` → `--el-button-text-color、--el-button-hover-text-color、--el-button-disabled-text-color`，`--el-color-primary` → `--el-button-bg-color、--el-button-border-color`，`--el-color-primary-light-5` → `--el-button-outline-color、--el-button-hover-link-text-color、--el-button-disabled-bg-color、--el-button-disabled-border-color`，`--el-color-primary-dark-2` → `--el-button-active-color、--el-button-active-bg-color、--el-button-active-border-color`，`--el-color-primary-light-3` → `--el-button-hover-bg-color、--el-button-hover-border-color`
+- `.el-button--primary.is-plain,.el-button--primary.is-text,.el-button--primary.is-link`　`--el-color-primary` → `--el-button-text-color、--el-button-hover-bg-color、--el-button-hover-border-color`，`--el-color-primary-light-9` → `--el-button-bg-color`，`--el-color-primary-light-5` → `--el-button-border-color`，`--el-color-white` → `--el-button-hover-text-color、--el-button-active-text-color`
+- `.el-button--primary.is-plain.is-disabled,.el-button--primary.is-plain.is-disabled:hover,.el-button--primary.is-plain.is-disabled:focus,.el-button--primary.is-plain.is-disabled:active,.el-button--primary.is-text.is-disabled,.el-button--primary.is-text.is-disabled:hover,.el-button--primary.is-text.is-disabled:focus,.el-button--primary.is-text.is-disabled:active,.el-button--primary.is-link.is-disabled,.el-button--primary.is-link.is-disabled:hover,.el-button--primary.is-link.is-disabled:focus,.el-button--primary.is-link.is-disabled:active`　`--el-color-primary-light-5` → `color`，`--el-color-primary-light-9` → `background-color`，`--el-color-primary-light-8` → `border-color`
+- `.el-button--primary.is-dashed`　`--el-color-primary` → `--el-button-text-color、--el-button-hover-text-color`，`--el-color-primary-light-9` → `--el-button-bg-color、--el-button-hover-bg-color、--el-button-active-bg-color`，`--el-color-primary-light-5` → `--el-button-border-color`，`--el-color-primary-light-3` → `--el-button-hover-border-color`，`--el-color-primary-dark-2` → `--el-button-active-text-color、--el-button-active-border-color`
+- `.el-button--primary.is-dashed.is-disabled,.el-button--primary.is-dashed.is-disabled:hover,.el-button--primary.is-dashed.is-disabled:focus,.el-button--primary.is-dashed.is-disabled:active`　`--el-color-primary-light-5` → `color`，`--el-color-primary-light-9` → `background-color`，`--el-color-primary-light-8` → `border-color`
+- `.el-button--success`　`--el-color-white` → `--el-button-text-color、--el-button-hover-text-color、--el-button-disabled-text-color`，`--el-color-success` → `--el-button-bg-color、--el-button-border-color`，`--el-color-success-light-5` → `--el-button-outline-color、--el-button-hover-link-text-color、--el-button-disabled-bg-color、--el-button-disabled-border-color`，`--el-color-success-dark-2` → `--el-button-active-color、--el-button-active-bg-color、--el-button-active-border-color`，`--el-color-success-light-3` → `--el-button-hover-bg-color、--el-button-hover-border-color`
+- `.el-button--success.is-plain,.el-button--success.is-text,.el-button--success.is-link`　`--el-color-success` → `--el-button-text-color、--el-button-hover-bg-color、--el-button-hover-border-color`，`--el-color-success-light-9` → `--el-button-bg-color`，`--el-color-success-light-5` → `--el-button-border-color`，`--el-color-white` → `--el-button-hover-text-color、--el-button-active-text-color`
+- `.el-button--success.is-plain.is-disabled,.el-button--success.is-plain.is-disabled:hover,.el-button--success.is-plain.is-disabled:focus,.el-button--success.is-plain.is-disabled:active,.el-button--success.is-text.is-disabled,.el-button--success.is-text.is-disabled:hover,.el-button--success.is-text.is-disabled:focus,.el-button--success.is-text.is-disabled:active,.el-button--success.is-link.is-disabled,.el-button--success.is-link.is-disabled:hover,.el-button--success.is-link.is-disabled:focus,.el-button--success.is-link.is-disabled:active`　`--el-color-success-light-5` → `color`，`--el-color-success-light-9` → `background-color`，`--el-color-success-light-8` → `border-color`
+- `.el-button--success.is-dashed`　`--el-color-success` → `--el-button-text-color、--el-button-hover-text-color`，`--el-color-success-light-9` → `--el-button-bg-color、--el-button-hover-bg-color、--el-button-active-bg-color`，`--el-color-success-light-5` → `--el-button-border-color`，`--el-color-success-light-3` → `--el-button-hover-border-color`，`--el-color-success-dark-2` → `--el-button-active-text-color、--el-button-active-border-color`
+- `.el-button--success.is-dashed.is-disabled,.el-button--success.is-dashed.is-disabled:hover,.el-button--success.is-dashed.is-disabled:focus,.el-button--success.is-dashed.is-disabled:active`　`--el-color-success-light-5` → `color`，`--el-color-success-light-9` → `background-color`，`--el-color-success-light-8` → `border-color`
+- `.el-button--warning`　`--el-color-white` → `--el-button-text-color、--el-button-hover-text-color、--el-button-disabled-text-color`，`--el-color-warning` → `--el-button-bg-color、--el-button-border-color`，`--el-color-warning-light-5` → `--el-button-outline-color、--el-button-hover-link-text-color、--el-button-disabled-bg-color、--el-button-disabled-border-color`，`--el-color-warning-dark-2` → `--el-button-active-color、--el-button-active-bg-color、--el-button-active-border-color`，`--el-color-warning-light-3` → `--el-button-hover-bg-color、--el-button-hover-border-color`
+- `.el-button--warning.is-plain,.el-button--warning.is-text,.el-button--warning.is-link`　`--el-color-warning` → `--el-button-text-color、--el-button-hover-bg-color、--el-button-hover-border-color`，`--el-color-warning-light-9` → `--el-button-bg-color`，`--el-color-warning-light-5` → `--el-button-border-color`，`--el-color-white` → `--el-button-hover-text-color、--el-button-active-text-color`
+- `.el-button--warning.is-plain.is-disabled,.el-button--warning.is-plain.is-disabled:hover,.el-button--warning.is-plain.is-disabled:focus,.el-button--warning.is-plain.is-disabled:active,.el-button--warning.is-text.is-disabled,.el-button--warning.is-text.is-disabled:hover,.el-button--warning.is-text.is-disabled:focus,.el-button--warning.is-text.is-disabled:active,.el-button--warning.is-link.is-disabled,.el-button--warning.is-link.is-disabled:hover,.el-button--warning.is-link.is-disabled:focus,.el-button--warning.is-link.is-disabled:active`　`--el-color-warning-light-5` → `color`，`--el-color-warning-light-9` → `background-color`，`--el-color-warning-light-8` → `border-color`
+- `.el-button--warning.is-dashed`　`--el-color-warning` → `--el-button-text-color、--el-button-hover-text-color`，`--el-color-warning-light-9` → `--el-button-bg-color、--el-button-hover-bg-color、--el-button-active-bg-color`，`--el-color-warning-light-5` → `--el-button-border-color`，`--el-color-warning-light-3` → `--el-button-hover-border-color`，`--el-color-warning-dark-2` → `--el-button-active-text-color、--el-button-active-border-color`
+- `.el-button--warning.is-dashed.is-disabled,.el-button--warning.is-dashed.is-disabled:hover,.el-button--warning.is-dashed.is-disabled:focus,.el-button--warning.is-dashed.is-disabled:active`　`--el-color-warning-light-5` → `color`，`--el-color-warning-light-9` → `background-color`，`--el-color-warning-light-8` → `border-color`
+- `.el-button--danger`　`--el-color-white` → `--el-button-text-color、--el-button-hover-text-color、--el-button-disabled-text-color`，`--el-color-danger` → `--el-button-bg-color、--el-button-border-color`，`--el-color-danger-light-5` → `--el-button-outline-color、--el-button-hover-link-text-color、--el-button-disabled-bg-color、--el-button-disabled-border-color`，`--el-color-danger-dark-2` → `--el-button-active-color、--el-button-active-bg-color、--el-button-active-border-color`，`--el-color-danger-light-3` → `--el-button-hover-bg-color、--el-button-hover-border-color`
+- `.el-button--danger.is-plain,.el-button--danger.is-text,.el-button--danger.is-link`　`--el-color-danger` → `--el-button-text-color、--el-button-hover-bg-color、--el-button-hover-border-color`，`--el-color-danger-light-9` → `--el-button-bg-color`，`--el-color-danger-light-5` → `--el-button-border-color`，`--el-color-white` → `--el-button-hover-text-color、--el-button-active-text-color`
+- `.el-button--danger.is-plain.is-disabled,.el-button--danger.is-plain.is-disabled:hover,.el-button--danger.is-plain.is-disabled:focus,.el-button--danger.is-plain.is-disabled:active,.el-button--danger.is-text.is-disabled,.el-button--danger.is-text.is-disabled:hover,.el-button--danger.is-text.is-disabled:focus,.el-button--danger.is-text.is-disabled:active,.el-button--danger.is-link.is-disabled,.el-button--danger.is-link.is-disabled:hover,.el-button--danger.is-link.is-disabled:focus,.el-button--danger.is-link.is-disabled:active`　`--el-color-danger-light-5` → `color`，`--el-color-danger-light-9` → `background-color`，`--el-color-danger-light-8` → `border-color`
+- `.el-button--danger.is-dashed`　`--el-color-danger` → `--el-button-text-color、--el-button-hover-text-color`，`--el-color-danger-light-9` → `--el-button-bg-color、--el-button-hover-bg-color、--el-button-active-bg-color`，`--el-color-danger-light-5` → `--el-button-border-color`，`--el-color-danger-light-3` → `--el-button-hover-border-color`，`--el-color-danger-dark-2` → `--el-button-active-text-color、--el-button-active-border-color`
+- `.el-button--danger.is-dashed.is-disabled,.el-button--danger.is-dashed.is-disabled:hover,.el-button--danger.is-dashed.is-disabled:focus,.el-button--danger.is-dashed.is-disabled:active`　`--el-color-danger-light-5` → `color`，`--el-color-danger-light-9` → `background-color`，`--el-color-danger-light-8` → `border-color`
+- `.el-button--info`　`--el-color-white` → `--el-button-text-color、--el-button-hover-text-color、--el-button-disabled-text-color`，`--el-color-info` → `--el-button-bg-color、--el-button-border-color`，`--el-color-info-light-5` → `--el-button-outline-color、--el-button-hover-link-text-color、--el-button-disabled-bg-color、--el-button-disabled-border-color`，`--el-color-info-dark-2` → `--el-button-active-color、--el-button-active-bg-color、--el-button-active-border-color`，`--el-color-info-light-3` → `--el-button-hover-bg-color、--el-button-hover-border-color`
+- `.el-button--info.is-plain,.el-button--info.is-text,.el-button--info.is-link`　`--el-color-info` → `--el-button-text-color、--el-button-hover-bg-color、--el-button-hover-border-color`，`--el-color-info-light-9` → `--el-button-bg-color`，`--el-color-info-light-5` → `--el-button-border-color`，`--el-color-white` → `--el-button-hover-text-color、--el-button-active-text-color`
+- `.el-button--info.is-plain.is-disabled,.el-button--info.is-plain.is-disabled:hover,.el-button--info.is-plain.is-disabled:focus,.el-button--info.is-plain.is-disabled:active,.el-button--info.is-text.is-disabled,.el-button--info.is-text.is-disabled:hover,.el-button--info.is-text.is-disabled:focus,.el-button--info.is-text.is-disabled:active,.el-button--info.is-link.is-disabled,.el-button--info.is-link.is-disabled:hover,.el-button--info.is-link.is-disabled:focus,.el-button--info.is-link.is-disabled:active`　`--el-color-info-light-5` → `color`，`--el-color-info-light-9` → `background-color`，`--el-color-info-light-8` → `border-color`
+- `.el-button--info.is-dashed`　`--el-color-info` → `--el-button-text-color、--el-button-hover-text-color`，`--el-color-info-light-9` → `--el-button-bg-color、--el-button-hover-bg-color、--el-button-active-bg-color`，`--el-color-info-light-5` → `--el-button-border-color`，`--el-color-info-light-3` → `--el-button-hover-border-color`，`--el-color-info-dark-2` → `--el-button-active-text-color、--el-button-active-border-color`
+- `.el-button--info.is-dashed.is-disabled,.el-button--info.is-dashed.is-disabled:hover,.el-button--info.is-dashed.is-disabled:focus,.el-button--info.is-dashed.is-disabled:active`　`--el-color-info-light-5` → `color`，`--el-color-info-light-9` → `background-color`，`--el-color-info-light-8` → `border-color`
+- `.el-button--large`　`--el-button-size` → `height`
+- `.el-button--large`　`--el-font-size-base` → `font-size`，`--el-border-radius-base` → `border-radius`
+- `.el-button--large.is-circle`　`--el-button-size` → `width`
+- `.el-button--small`　`--el-button-size` → `height`
+- `.el-button--small`　`--el-border-radius-base` → `border-radius`
+- `.el-button--small.is-circle`　`--el-button-size` → `width`
+
+</details>
+
+<details>
+<summary>Element Plus · calendar（12 条）</summary>
+
+- `.el-calendar`　`--el-table-border + --el-border-color-lighter` → `--el-calendar-border`，`--el-calendar-border` → `--el-calendar-header-border-bottom`，`--el-color-primary-light-9` → `--el-calendar-selected-bg-color`，`--el-fill-color-blank` → `background-color`
+- `.el-calendar__header`　`--el-calendar-header-border-bottom` → `border-bottom`
+- `.el-calendar__title`　`--el-text-color` → `color`
+- `.el-calendar-table thead th`　`--el-text-color-regular` → `color`
+- `.el-calendar-table:not(.is-range) td.prev,.el-calendar-table:not(.is-range) td.next`　`--el-text-color-placeholder` → `color`
+- `.el-calendar-table td`　`--el-calendar-border` → `border-bottom、border-right`，`--el-transition-duration-fast` → `transition`
+- `.el-calendar-table td.is-selected`　`--el-calendar-selected-bg-color` → `background-color`
+- `.el-calendar-table td.is-today`　`--el-color-primary` → `color`
+- `.el-calendar-table tr:first-child td`　`--el-calendar-border` → `border-top`
+- `.el-calendar-table tr td:first-child`　`--el-calendar-border` → `border-left`
+- `.el-calendar-table .el-calendar-day`　`--el-calendar-cell-width` → `height`
+- `.el-calendar-table .el-calendar-day:hover`　`--el-calendar-selected-bg-color` → `background-color`
+
+</details>
+
+<details>
+<summary>Element Plus · card（6 条）</summary>
+
+- `.el-card`　`--el-border-color-light` → `--el-card-border-color`，`--el-fill-color-blank` → `--el-card-bg-color`，`--el-card-border-radius` → `border-radius`，`--el-card-border-color` → `border`，`--el-card-bg-color` → `background-color`，`--el-text-color-primary` → `color`，`--el-transition-duration` → `transition`
+- `.el-card.is-always-shadow,.el-card.is-hover-shadow:hover,.el-card.is-hover-shadow:focus`　`--el-box-shadow-light` → `box-shadow`
+- `.el-card__header`　`--el-card-padding` → `padding`，`--el-card-border-color` → `border-bottom`
+- `.el-card__body`　`--el-card-padding` → `padding`
+- `.el-card__footer`　`--el-card-padding` → `padding`，`--el-card-border-color` → `border-top`
+- `html.dark .el-card`　`--el-bg-color-overlay` → `--el-card-bg-color`，`--el-card-bg-color` → `--el-fill-color-blank`
+
+</details>
+
+<details>
+<summary>Element Plus · carousel（14 条）</summary>
+
+- `.el-carousel__item`　`--el-index-normal` → `z-index`
+- `.el-carousel__item.is-active`　`--el-index-normal` → `z-index`
+- `.el-carousel__item--card.is-in-stage`　`--el-index-normal` → `z-index`
+- `.el-carousel__item--card.is-active`　`--el-index-normal` → `z-index`
+- `.el-carousel__mask`　`--el-color-white` → `background-color`，`--el-transition-duration-fast` → `transition`
+- `.el-carousel`　`--el-border-color-hover` → `--el-carousel-indicator-out-color`
+- `.el-carousel__arrow`　`--el-carousel-arrow-size` → `height、width`，`--el-transition-duration` → `transition`，`--el-carousel-arrow-background` → `background-color`，`--el-carousel-arrow-font-size` → `font-size`
+- `.el-carousel__arrow:hover`　`--el-carousel-arrow-hover-background` → `background-color`
+- `.el-carousel__indicators`　`--el-index-normal` → `z-index`
+- `.el-carousel__indicators--outside button`　`--el-carousel-indicator-out-color` → `background-color`
+- `.el-carousel__indicator--horizontal`　`--el-carousel-indicator-padding-vertical + --el-carousel-indicator-padding-horizontal` → `padding`
+- `.el-carousel__indicator--vertical`　`--el-carousel-indicator-padding-horizontal + --el-carousel-indicator-padding-vertical` → `padding`
+- `.el-carousel__indicator--vertical .el-carousel__button`　`--el-carousel-indicator-height` → `width`，`--el-carousel-indicator-width` → `height`
+- `.el-carousel__button`　`--el-carousel-indicator-width` → `width`，`--el-carousel-indicator-height` → `height`，`--el-transition-duration` → `transition`
+
+</details>
+
+<details>
+<summary>Element Plus · cascader（37 条）</summary>
+
+- `.el-cascader-panel`　`--el-text-color-regular` → `--el-cascader-menu-text-color`，`--el-color-primary` → `--el-cascader-menu-selected-text-color`，`--el-bg-color-overlay` → `--el-cascader-menu-fill`，`--el-font-size-base` → `--el-cascader-menu-font-size`，`--el-border-radius-base` → `--el-cascader-menu-radius`，`--el-border-color-light` → `--el-cascader-menu-border`，`--el-box-shadow-light` → `--el-cascader-menu-shadow`，`--el-fill-color-light` → `--el-cascader-node-background-hover`，`--el-text-color-placeholder` → `--el-cascader-node-color-disabled、--el-cascader-color-empty`，`--el-fill-color` → `--el-cascader-tag-background`，`--el-cascader-menu-radius` → `border-radius`，`--el-cascader-menu-font-size` → `font-size`
+- `.el-cascader-panel.is-bordered`　`--el-cascader-menu-border` → `border`，`--el-cascader-menu-radius` → `border-radius`
+- `.el-cascader-menu`　`--el-cascader-menu-text-color` → `color`，`--el-cascader-menu-border` → `border-right`
+- `.el-cascader-menu__empty-text`　`--el-cascader-color-empty` → `color`
+- `.el-cascader-node.is-selectable.in-active-path`　`--el-cascader-menu-text-color` → `color`
+- `.el-cascader-node.in-active-path,.el-cascader-node.is-selectable.in-checked-path,.el-cascader-node.is-active`　`--el-cascader-menu-selected-text-color` → `color`
+- `.el-cascader-node:not(.is-disabled):hover,.el-cascader-node:not(.is-disabled):focus`　`--el-cascader-node-background-hover` → `background`
+- `.el-cascader-node.is-disabled`　`--el-cascader-node-color-disabled` → `color`
+- `.el-cascader`　`--el-text-color-regular` → `--el-cascader-menu-text-color`，`--el-color-primary` → `--el-cascader-menu-selected-text-color`，`--el-bg-color-overlay` → `--el-cascader-menu-fill`，`--el-font-size-base` → `--el-cascader-menu-font-size、font-size`，`--el-border-radius-base` → `--el-cascader-menu-radius`，`--el-border-color-light` → `--el-cascader-menu-border`，`--el-box-shadow-light` → `--el-cascader-menu-shadow`，`--el-fill-color-light` → `--el-cascader-node-background-hover`，`--el-text-color-placeholder` → `--el-cascader-node-color-disabled、--el-cascader-color-empty`，`--el-fill-color` → `--el-cascader-tag-background`
+- `.el-cascader:not(.is-disabled):hover .el-input__wrapper`　`--el-input-hover-border-color` → `box-shadow`
+- `.el-cascader .el-input .icon-arrow-down`　`--el-transition-duration` → `transition`
+- `.el-cascader .el-input .icon-circle-close:hover`　`--el-input-clear-hover-color + --el-text-color-secondary` → `color`
+- `.el-cascader .el-input.is-focus .el-input__wrapper`　`--el-input-focus-border-color + --el-color-primary` → `box-shadow`
+- `.el-cascader.is-disabled .el-cascader__label`　`--el-index-normal` → `z-index`，`--el-disabled-text-color` → `color`
+- `.el-cascader__dropdown`　`--el-text-color-regular` → `--el-cascader-menu-text-color`，`--el-color-primary` → `--el-cascader-menu-selected-text-color`，`--el-bg-color-overlay` → `--el-cascader-menu-fill`，`--el-font-size-base` → `--el-cascader-menu-font-size`，`--el-border-radius-base` → `--el-cascader-menu-radius`，`--el-border-color-light` → `--el-cascader-menu-border`，`--el-box-shadow-light` → `--el-cascader-menu-shadow`，`--el-fill-color-light` → `--el-cascader-node-background-hover`，`--el-text-color-placeholder` → `--el-cascader-node-color-disabled、--el-cascader-color-empty`，`--el-fill-color` → `--el-cascader-tag-background`，`--el-cascader-menu-font-size` → `font-size`，`--el-cascader-menu-radius` → `border-radius`
+- `.el-cascader__dropdown.el-popper`　`--el-cascader-menu-fill` → `background`，`--el-cascader-menu-border` → `border`，`--el-cascader-menu-shadow` → `box-shadow`
+- `.el-cascader__dropdown.el-popper .el-popper__arrow:before`　`--el-cascader-menu-border` → `border`
+- `.el-cascader__dropdown.el-popper`　`--el-cascader-menu-shadow` → `box-shadow`
+- `.el-cascader__header`　`--el-border-color-light` → `border-bottom`
+- `.el-cascader__footer`　`--el-border-color-light` → `border-top`
+- `.el-cascader__tags .el-tag`　`--el-cascader-tag-background` → `background`
+- `.el-cascader__tags .el-tag.el-tag--dark,.el-cascader__tags .el-tag.el-tag--plain`　`--el-tag-bg-color` → `background-color`
+- `.el-cascader__tags .el-tag:not(.is-hit).el-tag--dark,.el-cascader__tags .el-tag:not(.is-hit).el-tag--plain`　`--el-tag-border-color` → `border-color`
+- `.el-cascader__tags .el-tag .el-icon-close`　`--el-text-color-placeholder` → `background-color`，`--el-color-white` → `color`
+- `.el-cascader__tags .el-tag .el-icon-close:hover`　`--el-text-color-secondary` → `background-color`
+- `.el-cascader__collapse-tags`　`--el-index-normal` → `z-index`
+- `.el-cascader__collapse-tags .el-tag`　`--el-fill-color` → `background`
+- `.el-cascader__collapse-tags .el-tag.el-tag--dark,.el-cascader__collapse-tags .el-tag.el-tag--plain`　`--el-tag-bg-color` → `background-color`
+- `.el-cascader__collapse-tags .el-tag:not(.is-hit).el-tag--dark,.el-cascader__collapse-tags .el-tag:not(.is-hit).el-tag--plain`　`--el-tag-border-color` → `border-color`
+- `.el-cascader__collapse-tags .el-tag .el-icon-close`　`--el-text-color-placeholder` → `background-color`，`--el-color-white` → `color`
+- `.el-cascader__collapse-tags .el-tag .el-icon-close:hover`　`--el-text-color-secondary` → `background-color`
+- `.el-cascader__suggestion-panel`　`--el-cascader-menu-radius` → `border-radius`
+- `.el-cascader__suggestion-list`　`--el-font-size-base` → `font-size`，`--el-cascader-menu-text-color` → `color`
+- `.el-cascader__suggestion-item:hover,.el-cascader__suggestion-item:focus`　`--el-cascader-node-background-hover` → `background`
+- `.el-cascader__suggestion-item.is-checked`　`--el-cascader-menu-selected-text-color` → `color`
+- `.el-cascader__empty-text`　`--el-cascader-color-empty` → `color`
+- `.el-cascader__search-input`　`--el-cascader-menu-text-color` → `color`
+
+</details>
+
+<details>
+<summary>Element Plus · check（38 条）</summary>
+
+- `.el-check-tag`　`--el-color-info-light-9` → `background-color`，`--el-border-radius-base` → `border-radius`，`--el-color-info` → `color`，`--el-font-size-base` → `font-size、line-height`，`--el-transition-all` → `transition`
+- `.el-check-tag:hover`　`--el-color-info-light-7` → `background-color`
+- `.el-check-tag.el-check-tag--primary.is-checked`　`--el-color-primary-light-8` → `background-color`，`--el-color-primary` → `color`
+- `.el-check-tag.el-check-tag--primary.is-checked:hover`　`--el-color-primary-light-7` → `background-color`
+- `.el-check-tag.el-check-tag--primary.is-checked.is-disabled`　`--el-color-primary-light-8` → `background-color`，`--el-disabled-text-color` → `color`
+- `.el-check-tag.el-check-tag--primary.is-checked.is-disabled:hover`　`--el-color-primary-light-8` → `background-color`
+- `.el-check-tag.el-check-tag--primary.is-disabled`　`--el-color-info-light-9` → `background-color`，`--el-disabled-text-color` → `color`
+- `.el-check-tag.el-check-tag--primary.is-disabled:hover`　`--el-color-info-light-9` → `background-color`
+- `.el-check-tag.el-check-tag--success.is-checked`　`--el-color-success-light-8` → `background-color`，`--el-color-success` → `color`
+- `.el-check-tag.el-check-tag--success.is-checked:hover`　`--el-color-success-light-7` → `background-color`
+- `.el-check-tag.el-check-tag--success.is-checked.is-disabled`　`--el-color-success-light-8` → `background-color`，`--el-disabled-text-color` → `color`
+- `.el-check-tag.el-check-tag--success.is-checked.is-disabled:hover`　`--el-color-success-light-8` → `background-color`
+- `.el-check-tag.el-check-tag--success.is-disabled`　`--el-color-success-light-9` → `background-color`，`--el-disabled-text-color` → `color`
+- `.el-check-tag.el-check-tag--success.is-disabled:hover`　`--el-color-success-light-9` → `background-color`
+- `.el-check-tag.el-check-tag--warning.is-checked`　`--el-color-warning-light-8` → `background-color`，`--el-color-warning` → `color`
+- `.el-check-tag.el-check-tag--warning.is-checked:hover`　`--el-color-warning-light-7` → `background-color`
+- `.el-check-tag.el-check-tag--warning.is-checked.is-disabled`　`--el-color-warning-light-8` → `background-color`，`--el-disabled-text-color` → `color`
+- `.el-check-tag.el-check-tag--warning.is-checked.is-disabled:hover`　`--el-color-warning-light-8` → `background-color`
+- `.el-check-tag.el-check-tag--warning.is-disabled`　`--el-color-warning-light-9` → `background-color`，`--el-disabled-text-color` → `color`
+- `.el-check-tag.el-check-tag--warning.is-disabled:hover`　`--el-color-warning-light-9` → `background-color`
+- `.el-check-tag.el-check-tag--danger.is-checked`　`--el-color-danger-light-8` → `background-color`，`--el-color-danger` → `color`
+- `.el-check-tag.el-check-tag--danger.is-checked:hover`　`--el-color-danger-light-7` → `background-color`
+- `.el-check-tag.el-check-tag--danger.is-checked.is-disabled`　`--el-color-danger-light-8` → `background-color`，`--el-disabled-text-color` → `color`
+- `.el-check-tag.el-check-tag--danger.is-checked.is-disabled:hover`　`--el-color-danger-light-8` → `background-color`
+- `.el-check-tag.el-check-tag--danger.is-disabled`　`--el-color-danger-light-9` → `background-color`，`--el-disabled-text-color` → `color`
+- `.el-check-tag.el-check-tag--danger.is-disabled:hover`　`--el-color-danger-light-9` → `background-color`
+- `.el-check-tag.el-check-tag--error.is-checked`　`--el-color-error-light-8` → `background-color`，`--el-color-error` → `color`
+- `.el-check-tag.el-check-tag--error.is-checked:hover`　`--el-color-error-light-7` → `background-color`
+- `.el-check-tag.el-check-tag--error.is-checked.is-disabled`　`--el-color-error-light-8` → `background-color`，`--el-disabled-text-color` → `color`
+- `.el-check-tag.el-check-tag--error.is-checked.is-disabled:hover`　`--el-color-error-light-8` → `background-color`
+- `.el-check-tag.el-check-tag--error.is-disabled`　`--el-color-error-light-9` → `background-color`，`--el-disabled-text-color` → `color`
+- `.el-check-tag.el-check-tag--error.is-disabled:hover`　`--el-color-error-light-9` → `background-color`
+- `.el-check-tag.el-check-tag--info.is-checked`　`--el-color-info-light-8` → `background-color`，`--el-color-info` → `color`
+- `.el-check-tag.el-check-tag--info.is-checked:hover`　`--el-color-info-light-7` → `background-color`
+- `.el-check-tag.el-check-tag--info.is-checked.is-disabled`　`--el-color-info-light-8` → `background-color`，`--el-disabled-text-color` → `color`
+- `.el-check-tag.el-check-tag--info.is-checked.is-disabled:hover`　`--el-color-info-light-8` → `background-color`
+- `.el-check-tag.el-check-tag--info.is-disabled`　`--el-color-info-light-9` → `background-color`，`--el-disabled-text-color` → `color`
+- `.el-check-tag.el-check-tag--info.is-disabled:hover`　`--el-color-info-light-9` → `background-color`
+
+</details>
+
+<details>
+<summary>Element Plus · checkbox（36 条）</summary>
+
+- `.el-checkbox-button`　`--el-color-primary` → `--el-checkbox-button-checked-bg-color、--el-checkbox-button-checked-border-color`，`--el-color-white` → `--el-checkbox-button-checked-text-color`，`--el-border-color-extra-light` → `--el-checkbox-button-disabled-checked-fill`
+- `.el-checkbox-button__inner`　`--el-checkbox-font-weight` → `font-weight`，`--el-button-bg-color + --el-fill-color-blank` → `background`，`--el-border` → `outline`，`--el-button-text-color + --el-text-color-regular` → `color`，`--el-transition-all` → `transition`，`--el-font-size-base` → `font-size`
+- `.el-checkbox-button__inner:hover`　`--el-color-primary` → `color`
+- `.el-checkbox-button.is-checked .el-checkbox-button__inner`　`--el-checkbox-button-checked-text-color` → `color`，`--el-checkbox-button-checked-bg-color` → `background-color`，`--el-checkbox-button-checked-border-color` → `border-color`，`--el-color-primary-light-7` → `box-shadow`
+- `.el-checkbox-button.is-checked:first-child .el-checkbox-button__inner`　`--el-checkbox-button-checked-border-color` → `border-left-color`
+- `.el-checkbox-button.is-disabled .el-checkbox-button__inner`　`--el-disabled-text-color` → `color`，`--el-button-disabled-bg-color + --el-fill-color-blank` → `background-color`，`--el-button-disabled-border-color + --el-border-color-light` → `border-color`
+- `.el-checkbox-button.is-disabled:first-child .el-checkbox-button__inner`　`--el-button-disabled-border-color + --el-border-color-light` → `border-left-color`
+- `.el-checkbox-button.is-disabled.is-checked .el-checkbox-button__inner`　`--el-checkbox-button-disabled-checked-fill` → `background-color`
+- `.el-checkbox-button:first-child .el-checkbox-button__inner`　`--el-border-radius-base` → `border-top-left-radius、border-bottom-left-radius`
+- `.el-checkbox-button.is-focus .el-checkbox-button__inner`　`--el-checkbox-button-checked-border-color` → `border-color`
+- `.el-checkbox-button:last-child .el-checkbox-button__inner`　`--el-border-radius-base` → `border-top-right-radius、border-bottom-right-radius`
+- `.el-checkbox-button--large .el-checkbox-button__inner`　`--el-font-size-base` → `font-size`
+- `.el-checkbox`　`--el-font-weight-primary` → `--el-checkbox-font-weight`，`--el-text-color-regular` → `--el-checkbox-text-color`，`--el-border-radius-small` → `--el-checkbox-border-radius`，`--el-fill-color-blank` → `--el-checkbox-bg-color`，`--el-border` → `--el-checkbox-input-border`，`--el-border-color` → `--el-checkbox-disabled-border-color、--el-checkbox-disabled-checked-input-border-color`，`--el-fill-color-light` → `--el-checkbox-disabled-input-fill`，`--el-text-color-placeholder` → `--el-checkbox-disabled-icon-color、--el-checkbox-disabled-checked-icon-color`，`--el-border-color-extra-light` → `--el-checkbox-disabled-checked-input-fill`，`--el-color-primary` → `--el-checkbox-checked-text-color、--el-checkbox-checked-input-border-color、--el-checkbox-checked-bg-color、--el-checkbox-input-border-color-hover`，`--el-color-white` → `--el-checkbox-checked-icon-color`，`--el-checkbox-text-color` → `color`，`--el-checkbox-font-weight` → `font-weight`，`--el-font-size-base` → `font-size`，`--el-checkbox-height` → `height`
+- `.el-checkbox.is-bordered`　`--el-border-radius-base` → `border-radius`，`--el-border` → `border`
+- `.el-checkbox.is-bordered.is-checked`　`--el-color-primary` → `border-color`
+- `.el-checkbox.is-bordered.is-disabled`　`--el-border-color-lighter` → `border-color`
+- `.el-checkbox.is-bordered.el-checkbox--large`　`--el-border-radius-base` → `border-radius`
+- `.el-checkbox.is-bordered.el-checkbox--large .el-checkbox__label`　`--el-font-size-base` → `font-size`
+- `.el-checkbox.is-bordered.el-checkbox--small`　`--el-border-radius-base` → `border-radius`
+- `.el-checkbox input:focus-visible+.el-checkbox__inner`　`--el-checkbox-input-border-color-hover` → `outline`，`--el-checkbox-border-radius` → `border-radius`
+- `.el-checkbox__input.is-disabled .el-checkbox__inner`　`--el-checkbox-disabled-input-fill` → `background-color`，`--el-checkbox-disabled-border-color` → `border-color`
+- `.el-checkbox__input.is-disabled .el-checkbox__inner:after`　`--el-checkbox-disabled-icon-color` → `border-color`
+- `.el-checkbox__input.is-disabled.is-checked .el-checkbox__inner`　`--el-checkbox-disabled-checked-input-fill` → `background-color`，`--el-checkbox-disabled-checked-input-border-color` → `border-color`
+- `.el-checkbox__input.is-disabled.is-checked .el-checkbox__inner:after`　`--el-checkbox-disabled-checked-icon-color` → `border-color`
+- `.el-checkbox__input.is-disabled.is-indeterminate .el-checkbox__inner`　`--el-checkbox-disabled-checked-input-fill` → `background-color`，`--el-checkbox-disabled-checked-input-border-color` → `border-color`
+- `.el-checkbox__input.is-disabled.is-indeterminate .el-checkbox__inner:before`　`--el-checkbox-disabled-checked-icon-color` → `background-color、border-color`
+- `.el-checkbox__input.is-disabled+span.el-checkbox__label`　`--el-disabled-text-color` → `color`
+- `.el-checkbox__input.is-checked .el-checkbox__inner`　`--el-checkbox-checked-bg-color` → `background-color`，`--el-checkbox-checked-input-border-color` → `border-color`
+- `.el-checkbox__input.is-checked .el-checkbox__inner:after`　`--el-checkbox-checked-icon-color` → `border-color`
+- `.el-checkbox__input.is-checked+.el-checkbox__label`　`--el-checkbox-checked-text-color` → `color`
+- `.el-checkbox__input.is-focus:not(.is-checked) .el-checkbox__original:not(:focus-visible)`　`--el-checkbox-input-border-color-hover` → `border-color`
+- `.el-checkbox__input.is-indeterminate .el-checkbox__inner`　`--el-checkbox-checked-bg-color` → `background-color`，`--el-checkbox-checked-input-border-color` → `border-color`
+- `.el-checkbox__input.is-indeterminate .el-checkbox__inner:before`　`--el-checkbox-checked-icon-color` → `background-color`
+- `.el-checkbox__inner`　`--el-checkbox-input-border` → `border`，`--el-checkbox-border-radius` → `border-radius`，`--el-checkbox-input-width` → `width`，`--el-checkbox-input-height` → `height`，`--el-checkbox-bg-color` → `background-color`，`--el-index-normal` → `z-index`
+- `.el-checkbox__inner:hover`　`--el-checkbox-input-border-color-hover` → `border-color`
+- `.el-checkbox__label`　`--el-checkbox-font-size` → `font-size`
+
+</details>
+
+<details>
+<summary>Element Plus · collapse（8 条）</summary>
+
+- `.el-collapse-transition-leave-active,.el-collapse-transition-enter-active`　`--el-transition-duration` → `transition`
+- `.el-collapse-item.is-disabled .el-collapse-item__header`　`--el-text-color-disabled` → `color`
+- `.el-collapse-item__header`　`--el-collapse-header-height` → `min-height、line-height`，`--el-collapse-header-bg-color` → `background-color`，`--el-collapse-header-text-color` → `color`，`--el-collapse-border-color` → `border-bottom`，`--el-collapse-header-font-size` → `font-size`，`--el-transition-duration` → `transition`
+- `.el-collapse-item__arrow`　`--el-transition-duration` → `transition`
+- `.el-collapse-item__header.focusing:focus:not(:hover)`　`--el-color-primary` → `color`
+- `.el-collapse-item__wrap`　`--el-collapse-content-bg-color` → `background-color`，`--el-collapse-border-color` → `border-bottom`
+- `.el-collapse-item__content`　`--el-collapse-content-font-size` → `font-size`，`--el-collapse-content-text-color` → `color`
+- `.el-collapse`　`--el-border-color-lighter` → `--el-collapse-border-color`，`--el-fill-color-blank` → `--el-collapse-header-bg-color、--el-collapse-content-bg-color`，`--el-text-color-primary` → `--el-collapse-header-text-color、--el-collapse-content-text-color`，`--el-collapse-border-color` → `border-top、border-bottom`
+
+</details>
+
+<details>
+<summary>Element Plus · color（23 条）</summary>
+
+- `.el-color-picker-panel`　`--el-bg-color-overlay` → `--el-colorpicker-bg-color`，`--el-colorpicker-bg-color` → `--el-fill-color-blank、background`
+- `.el-color-picker-panel.is-border`　`--el-border-color-lighter` → `border`
+- `.el-color-predefine__color-selector`　`--el-border-radius-base` → `border-radius`
+- `.el-color-predefine__color-selector.selected`　`--el-color-primary` → `box-shadow`
+- `.el-color-predefine__color-selector:focus-visible`　`--el-color-primary` → `outline`
+- `.el-color-hue-slider__thumb`　`--el-border-color-lighter` → `border`
+- `.el-color-hue-slider__thumb:focus-visible`　`--el-color-primary` → `outline`
+- `.el-color-svpanel__cursor:focus-visible`　`--el-color-primary` → `outline`
+- `.el-color-alpha-slider`　`--el-color-picker-alpha-bg-a + --el-color-picker-alpha-bg-b` → `background-image`
+- `.el-color-alpha-slider__bar`　`--el-bg-color` → `background`
+- `.el-color-alpha-slider__thumb`　`--el-border-color-lighter` → `border`
+- `.el-color-alpha-slider__thumb:focus-visible`　`--el-color-primary` → `outline`
+- `.el-color-picker:hover:not(:-webkit-any(.is-disabled,.is-focused)) .el-color-picker__trigger`　`--el-border-color-hover` → `border-color`
+- `.el-color-picker:hover:not(:is(.is-disabled,.is-focused)) .el-color-picker__trigger`　`--el-border-color-hover` → `border-color`
+- `.el-color-picker:focus-visible:not(.is-disabled) .el-color-picker__trigger`　`--el-color-primary` → `outline`
+- `.el-color-picker.is-focused .el-color-picker__trigger`　`--el-color-primary` → `border-color`
+- `.el-color-picker.is-disabled .el-color-picker__trigger`　`--el-fill-color-light` → `background-color`
+- `.el-color-picker__trigger`　`--el-border-color` → `border`
+- `.el-color-picker__color`　`--el-text-color-secondary` → `border`，`--el-border-radius-small` → `border-radius`
+- `.el-color-picker__color.is-alpha`　`--el-color-picker-alpha-bg-a + --el-color-picker-alpha-bg-b` → `background-image`
+- `.el-color-picker .el-color-picker__empty`　`--el-text-color-secondary` → `color`
+- `.el-color-picker__panel`　`--el-border-radius-base` → `border-radius`，`--el-box-shadow-light` → `box-shadow`
+- `.el-color-picker__panel.el-popper`　`--el-border-color-lighter` → `border`
+
+</details>
+
+<details>
+<summary>Element Plus · date（48 条）</summary>
+
+- `.el-date-table.is-week-mode .el-date-table__row:hover .el-date-table-cell`　`--el-datepicker-inrange-bg-color` → `background-color`
+- `.el-date-table.is-week-mode .el-date-table__row:hover td.available:hover`　`--el-datepicker-text-color` → `color`
+- `.el-date-table.is-week-mode .el-date-table__row.current .el-date-table-cell`　`--el-datepicker-inrange-bg-color` → `background-color`
+- `.el-date-table td.next-month,.el-date-table td.prev-month`　`--el-datepicker-off-text-color` → `color`
+- `.el-date-table td.today .el-date-table-cell__text`　`--el-color-primary` → `color`
+- `.el-date-table td.available:hover`　`--el-datepicker-hover-text-color` → `color`
+- `.el-date-table td.in-range .el-date-table-cell`　`--el-datepicker-inrange-bg-color` → `background-color`
+- `.el-date-table td.in-range .el-date-table-cell:hover`　`--el-datepicker-inrange-hover-bg-color` → `background-color`
+- `.el-date-table td.current:not(.disabled) .el-date-table-cell__text`　`--el-datepicker-active-color` → `background-color`
+- `.el-date-table td.current:not(.disabled):focus-visible .el-date-table-cell__text`　`--el-datepicker-active-color` → `outline`
+- `.el-date-table td.start-date .el-date-table-cell__text,.el-date-table td.end-date .el-date-table-cell__text`　`--el-datepicker-active-color` → `background-color`
+- `.el-date-table td.disabled .el-date-table-cell`　`--el-fill-color-light` → `background-color`，`--el-text-color-placeholder` → `color`
+- `.el-date-table td.selected .el-date-table-cell__text`　`--el-datepicker-active-color` → `background-color`
+- `.el-date-table td.week`　`--el-datepicker-off-text-color` → `color`
+- `.el-date-table th`　`--el-datepicker-header-text-color` → `color`，`--el-border-color-lighter` → `border-bottom`
+- `.el-date-editor`　`--el-text-color-regular` → `--el-input-text-color`，`--el-border` → `--el-input-border`，`--el-border-color-hover` → `--el-input-hover-border、--el-input-hover-border-color`，`--el-color-primary` → `--el-input-focus-border、--el-input-focus-border-color`，`--el-border-color` → `--el-input-border-color`，`--el-border-radius-base` → `--el-input-border-radius`，`--el-fill-color-blank` → `--el-input-bg-color`，`--el-text-color-placeholder` → `--el-input-icon-color、--el-input-placeholder-color`，`--el-text-color-secondary` → `--el-input-clear-hover-color`
+- `.el-date-editor.el-input__wrapper`　`--el-input-border-color + --el-border-color` → `box-shadow`
+- `.el-date-editor.el-input__wrapper:hover`　`--el-input-hover-border-color` → `box-shadow`
+- `.el-date-editor.is-focus .el-input__wrapper`　`--el-input-focus-border-color` → `box-shadow`
+- `.el-date-editor.el-input,.el-date-editor.el-input__wrapper`　`--el-date-editor-width` → `width`，`--el-input-height + --el-component-size` → `height`
+- `.el-date-editor--monthrange`　`--el-date-editor-monthrange-width` → `--el-date-editor-width`
+- `.el-date-editor--quarterrange`　`--el-date-editor-quarterrange-width` → `--el-date-editor-width`
+- `.el-date-editor--daterange,.el-date-editor--timerange`　`--el-date-editor-daterange-width` → `--el-date-editor-width`
+- `.el-date-editor--datetimerange`　`--el-date-editor-datetimerange-width` → `--el-date-editor-width`
+- `.el-date-editor .clear-icon:hover`　`--el-input-clear-hover-color` → `color`
+- `.el-date-editor .el-range__icon`　`--el-text-color-placeholder` → `color`
+- `.el-date-editor .el-range-input`　`--el-font-size-base` → `font-size`，`--el-text-color-regular` → `color`
+- `.el-date-editor .el-range-input::placeholder`　`--el-text-color-placeholder` → `color`
+- `.el-date-editor .el-range-separator`　`--el-text-color-primary` → `color`
+- `.el-date-editor .el-range__close-icon`　`--el-text-color-placeholder` → `color`
+- `.el-date-editor .el-range__close-icon:hover`　`--el-input-clear-hover-color` → `color`
+- `.el-date-picker`　`--el-text-color-regular` → `--el-datepicker-text-color、--el-datepicker-header-text-color`，`--el-text-color-placeholder` → `--el-datepicker-off-text-color`，`--el-text-color-primary` → `--el-datepicker-icon-color`，`--el-disabled-border-color` → `--el-datepicker-border-color`，`--el-border-color-light` → `--el-datepicker-inner-border-color`，`--el-border-color-extra-light` → `--el-datepicker-inrange-bg-color、--el-datepicker-inrange-hover-bg-color`，`--el-color-primary` → `--el-datepicker-active-color、--el-datepicker-hover-text-color`，`--el-bg-color-overlay` → `--el-datepicker-bg-color`，`--el-datepicker-bg-color` → `--el-fill-color-blank`
+- `.el-date-picker__time-header`　`--el-datepicker-inner-border-color` → `border-bottom`
+- `.el-date-picker__header--bordered`　`--el-border-color-lighter` → `border-bottom`
+- `.el-date-picker__header-label`　`--el-text-color-regular` → `color`
+- `.el-date-picker__header-label:hover`　`--el-datepicker-hover-text-color` → `color`
+- `.el-date-picker__header-label:focus-visible`　`--el-datepicker-hover-text-color` → `color`
+- `.el-date-picker__header-label.active`　`--el-datepicker-active-color` → `color`
+- `.el-date-picker.is-disabled .el-date-picker__header-label`　`--el-text-color-disabled` → `color`
+- `.el-date-range-picker`　`--el-text-color-regular` → `--el-datepicker-text-color、--el-datepicker-header-text-color`，`--el-text-color-placeholder` → `--el-datepicker-off-text-color`，`--el-text-color-primary` → `--el-datepicker-icon-color`，`--el-disabled-border-color` → `--el-datepicker-border-color`，`--el-border-color-light` → `--el-datepicker-inner-border-color`，`--el-border-color-extra-light` → `--el-datepicker-inrange-bg-color、--el-datepicker-inrange-hover-bg-color`，`--el-color-primary` → `--el-datepicker-active-color、--el-datepicker-hover-text-color`，`--el-bg-color-overlay` → `--el-datepicker-bg-color`
+- `.el-date-range-picker__header-label`　`--el-text-color-regular` → `color`
+- `.el-date-range-picker__header-label:hover`　`--el-datepicker-hover-text-color` → `color`
+- `.el-date-range-picker__header-label:focus-visible`　`--el-datepicker-hover-text-color` → `color`
+- `.el-date-range-picker__header-label.active`　`--el-datepicker-active-color` → `color`
+- `.el-date-range-picker__content.is-left`　`--el-datepicker-inner-border-color` → `border-right`
+- `.el-date-range-picker__time-header`　`--el-datepicker-inner-border-color` → `border-bottom`
+- `.el-date-range-picker__time-header>.el-icon-arrow-right`　`--el-datepicker-icon-color` → `color`
+- `.el-date-range-picker.is-disabled .el-date-range-picker__header-label`　`--el-text-color-disabled` → `color`
+
+</details>
+
+<details>
+<summary>Element Plus · descriptions（8 条）</summary>
+
+- `.el-descriptions`　`--el-border-color-lighter` → `--el-descriptions-table-border`，`--el-fill-color-light` → `--el-descriptions-item-bordered-label-background`，`--el-font-size-base` → `font-size`，`--el-text-color-primary` → `color`
+- `.el-descriptions__title`　`--el-text-color-primary` → `color`
+- `.el-descriptions__body`　`--el-fill-color-blank` → `background-color`
+- `.el-descriptions__body .el-descriptions__table.is-bordered .el-descriptions__cell`　`--el-descriptions-table-border` → `border`
+- `.el-descriptions__label.el-descriptions__cell.is-bordered-label`　`--el-text-color-regular` → `color`，`--el-descriptions-item-bordered-label-background` → `background`
+- `.el-descriptions__label:not(.is-bordered-label)`　`--el-text-color-primary` → `color`
+- `.el-descriptions__content.el-descriptions__cell.is-bordered-content`　`--el-text-color-primary` → `color`
+- `.el-descriptions__content:not(.is-bordered-label)`　`--el-text-color-regular` → `color`
+
+</details>
+
+<details>
+<summary>Element Plus · dialog（9 条）</summary>
+
+- `.el-dialog`　`--el-bg-color` → `--el-dialog-bg-color`，`--el-box-shadow` → `--el-dialog-box-shadow`，`--el-font-size-large` → `--el-dialog-title-font-size`，`--el-font-line-height-primary` → `--el-dialog-font-line-height`，`--el-border-radius-base` → `--el-dialog-border-radius`，`--el-dialog-margin-top` → `margin`，`--el-dialog-bg-color` → `background`，`--el-dialog-border-radius` → `border-radius`，`--el-dialog-box-shadow` → `box-shadow`，`--el-dialog-padding-primary` → `padding`，`--el-dialog-width` → `width`
+- `.el-dialog__header`　`--el-dialog-padding-primary` → `padding-bottom`
+- `.el-dialog__header.show-close`　`--el-dialog-padding-primary + --el-message-close-size` → `padding-right`
+- `.el-dialog__headerbtn`　`--el-message-close-size` → `font-size`
+- `.el-dialog__headerbtn .el-dialog__close`　`--el-color-info` → `color`
+- `.el-dialog__headerbtn:focus .el-dialog__close,.el-dialog__headerbtn:hover .el-dialog__close`　`--el-color-primary` → `color`
+- `.el-dialog__title`　`--el-dialog-font-line-height` → `line-height`，`--el-dialog-title-font-size` → `font-size`，`--el-text-color-primary` → `color`
+- `.el-dialog__body`　`--el-text-color-regular` → `color`，`--el-dialog-content-font-size` → `font-size`
+- `.el-dialog__footer`　`--el-dialog-padding-primary` → `padding-top`
+
+</details>
+
+<details>
+<summary>Element Plus · divider（3 条）</summary>
+
+- `.el-divider--horizontal`　`--el-border-color + --el-border-style` → `border-top`
+- `.el-divider--vertical`　`--el-border-color + --el-border-style` → `border-left`
+- `.el-divider__text`　`--el-bg-color` → `background-color`，`--el-text-color-primary` → `color`
+
+</details>
+
+<details>
+<summary>Element Plus · drawer（10 条）</summary>
+
+- `.el-drawer`　`--el-dialog-bg-color + --el-bg-color` → `--el-drawer-bg-color`，`--el-dialog-padding-primary` → `--el-drawer-padding-primary`，`--el-drawer-bg-color` → `background-color`，`--el-box-shadow-dark` → `box-shadow`，`--el-transition-duration` → `transition`
+- `.el-drawer__header`　`--el-text-color-primary` → `color`，`--el-drawer-padding-primary` → `padding`
+- `.el-drawer__footer`　`--el-drawer-padding-primary` → `padding`
+- `.el-drawer__close-btn`　`--el-font-size-extra-large` → `font-size`
+- `.el-drawer__close-btn:focus i,.el-drawer__close-btn:hover i`　`--el-color-primary` → `color`
+- `.el-drawer__body`　`--el-drawer-padding-primary` → `padding`
+- `.el-drawer__dragger:hover:before`　`--el-color-primary` → `background-color`
+- `.el-drawer.ltr>.el-drawer__dragger,.el-drawer.rtl>.el-drawer__dragger`　`--el-drawer-dragger-size` → `width`
+- `.el-drawer.ttb>.el-drawer__dragger,.el-drawer.btt>.el-drawer__dragger`　`--el-drawer-dragger-size` → `height`
+- `.el-drawer-fade-enter-active,.el-drawer-fade-leave-active`　`--el-transition-duration` → `transition`
+
+</details>
+
+<details>
+<summary>Element Plus · dropdown（13 条）</summary>
+
+- `.el-dropdown`　`--el-box-shadow-light` → `--el-dropdown-menu-box-shadow`，`--el-color-primary-light-9` → `--el-dropdown-menuItem-hover-fill`，`--el-color-primary` → `--el-dropdown-menuItem-hover-color`，`--el-text-color-regular` → `color`，`--el-font-size-base` → `font-size`
+- `.el-dropdown.is-disabled`　`--el-text-color-placeholder` → `color`
+- `.el-dropdown__popper`　`--el-box-shadow-light` → `--el-dropdown-menu-box-shadow`，`--el-color-primary-light-9` → `--el-dropdown-menuItem-hover-fill`，`--el-color-primary` → `--el-dropdown-menuItem-hover-color`
+- `.el-dropdown__popper.el-popper`　`--el-bg-color-overlay` → `background`，`--el-border-color-light` → `border`，`--el-dropdown-menu-box-shadow` → `box-shadow`
+- `.el-dropdown__popper.el-popper .el-popper__arrow:before`　`--el-border-color-light` → `border`
+- `.el-dropdown__popper .el-scrollbar__bar`　`--el-dropdown-menu-index` → `z-index`
+- `.el-dropdown .el-dropdown__caret-button:before`　`--el-overlay-color-lighter` → `background`
+- `.el-dropdown .el-dropdown__caret-button.el-button:before`　`--el-border-color` → `background`
+- `.el-dropdown-menu`　`--el-dropdown-menu-index` → `z-index`，`--el-bg-color-overlay` → `background-color`，`--el-border-radius-base` → `border-radius`
+- `.el-dropdown-menu__item`　`--el-font-size-base` → `font-size`，`--el-text-color-regular` → `color`
+- `.el-dropdown-menu__item:not(.is-disabled):hover,.el-dropdown-menu__item:not(.is-disabled):focus`　`--el-dropdown-menuItem-hover-fill` → `background-color`，`--el-dropdown-menuItem-hover-color` → `color`
+- `.el-dropdown-menu__item--divided`　`--el-border-color-lighter` → `border-top`
+- `.el-dropdown-menu__item.is-disabled`　`--el-text-color-disabled` → `color`
+
+</details>
+
+<details>
+<summary>Element Plus · empty（7 条）</summary>
+
+- `.el-empty`　`--el-color-white` → `--el-empty-fill-color-0`，`--el-empty-padding` → `padding`
+- `.el-empty__image`　`--el-empty-image-width` → `width`
+- `.el-empty__image svg`　`--el-svg-monochrome-grey` → `color`
+- `.el-empty__description`　`--el-empty-description-margin-top` → `margin-top`
+- `.el-empty__description p`　`--el-font-size-base` → `font-size`，`--el-text-color-secondary` → `color`
+- `.el-empty__bottom`　`--el-empty-bottom-margin-top` → `margin-top`
+- `html.dark .el-empty`　`--el-color-black` → `--el-empty-fill-color-0`
+
+</details>
+
+<details>
+<summary>Element Plus · fade（2 条）</summary>
+
+- `.el-fade-in-linear-enter-active,.el-fade-in-linear-leave-active`　`--el-transition-fade-linear` → `transition`
+- `.el-fade-in-enter-active,.el-fade-in-leave-active`　`--el-transition-duration` → `transition`
+
+</details>
+
+<details>
+<summary>Element Plus · footer（1 条）</summary>
+
+- `.el-footer`　`--el-footer-padding` → `padding`，`--el-footer-height` → `height`
+
+</details>
+
+<details>
+<summary>Element Plus · form（12 条）</summary>
+
+- `.el-form-item`　`--el-form-item-margin-bottom` → `margin-bottom`
+- `.el-form-item--large`　`--font-size` → `--el-form-label-font-size`
+- `.el-form-item--default`　`--font-size` → `--el-form-label-font-size`
+- `.el-form-item--small`　`--font-size` → `--el-form-label-font-size`
+- `.el-form-item__label`　`--el-form-label-font-size` → `font-size`，`--el-text-color-regular` → `color`
+- `.el-form-item__content`　`--font-size` → `font-size`
+- `.el-form-item__error`　`--el-color-danger` → `color`
+- `.el-form-item.is-required:not(.is-no-asterisk).asterisk-left>.el-form-item__label:before,.el-form-item.is-required:not(.is-no-asterisk).asterisk-left>.el-form-item__label-wrap>.el-form-item__label:before`　`--el-color-danger` → `color`
+- `.el-form-item.is-required:not(.is-no-asterisk).asterisk-right>.el-form-item__label:after,.el-form-item.is-required:not(.is-no-asterisk).asterisk-right>.el-form-item__label-wrap>.el-form-item__label:after`　`--el-color-danger` → `color`
+- `.el-form-item.is-error .el-form-item__content .el-input__wrapper,.el-form-item.is-error .el-form-item__content .el-input__wrapper:hover,.el-form-item.is-error .el-form-item__content .el-input__wrapper:focus,.el-form-item.is-error .el-form-item__content .el-input__wrapper.is-focus,.el-form-item.is-error .el-form-item__content .el-textarea__inner,.el-form-item.is-error .el-form-item__content .el-textarea__inner:hover,.el-form-item.is-error .el-form-item__content .el-textarea__inner:focus,.el-form-item.is-error .el-form-item__content .el-textarea__inner.is-focus,.el-form-item.is-error .el-form-item__content .el-select__wrapper,.el-form-item.is-error .el-form-item__content .el-select__wrapper:hover,.el-form-item.is-error .el-form-item__content .el-select__wrapper:focus,.el-form-item.is-error .el-form-item__content .el-select__wrapper.is-focus,.el-form-item.is-error .el-form-item__content .el-input-tag__wrapper,.el-form-item.is-error .el-form-item__content .el-input-tag__wrapper:hover,.el-form-item.is-error .el-form-item__content .el-input-tag__wrapper:focus,.el-form-item.is-error .el-form-item__content .el-input-tag__wrapper.is-focus,.el-form-item.is-error .el-form-item__content :not(.el-input-otp--underlined) .el-input-otp__input-field,.el-form-item.is-error .el-form-item__content :not(.el-input-otp--underlined) .el-input-otp__input-field:hover,.el-form-item.is-error .el-form-item__content :not(.el-input-otp--underlined) .el-input-otp__input-field:focus,.el-form-item.is-error .el-form-item__content :not(.el-input-otp--underlined) .el-input-otp__input-field.is-focus,.el-form-item.is-error .el-form-item__content .el-input-otp--underlined .el-input-otp__input-field:after,.el-form-item.is-error .el-form-item__content .el-input-otp--underlined .el-input-otp__input-field:hover:after,.el-form-item.is-error .el-form-item__content .el-input-otp--underlined .el-input-otp__input-field:focus:after,.el-form-item.is-error .el-form-item__content .el-input-otp--underlined .el-input-otp__input-field.is-focus:after`　`--el-color-danger` → `box-shadow`
+- `.el-form-item.is-error .el-form-item__content .el-input__validateIcon`　`--el-color-danger` → `color`
+- `.el-form`　`--el-font-size-base` → `--el-form-label-font-size`
+
+</details>
+
+<details>
+<summary>Element Plus · header（1 条）</summary>
+
+- `.el-header`　`--el-header-padding` → `padding`，`--el-header-height` → `height`
+
+</details>
+
+<details>
+<summary>Element Plus · icon（1 条）</summary>
+
+- `.el-icon`　`--color` → `color`
+
+</details>
+
+<details>
+<summary>Element Plus · image（6 条）</summary>
+
+- `.el-image-viewer__actions`　`--el-text-color-regular` → `background-color`
+- `.el-image-viewer__prev`　`--el-text-color-regular` → `background-color`
+- `.el-image-viewer__next`　`--el-text-color-regular` → `background-color`
+- `.el-image-viewer__close`　`--el-text-color-regular` → `background-color`
+- `.el-image__placeholder`　`--el-fill-color-light` → `background`
+- `.el-image__error`　`--el-fill-color-light` → `background`，`--el-text-color-placeholder` → `color`
+
+</details>
+
+<details>
+<summary>Element Plus · input（81 条）</summary>
+
+- `.el-input`　`--el-text-color-regular` → `--el-input-text-color`，`--el-border` → `--el-input-border`，`--el-border-color-hover` → `--el-input-hover-border、--el-input-hover-border-color`，`--el-color-primary` → `--el-input-focus-border、--el-input-focus-border-color`，`--el-border-color` → `--el-input-border-color`，`--el-border-radius-base` → `--el-input-border-radius`，`--el-fill-color-blank` → `--el-input-bg-color`，`--el-text-color-placeholder` → `--el-input-icon-color、--el-input-placeholder-color`，`--el-text-color-secondary` → `--el-input-clear-hover-color`，`--el-component-size` → `--el-input-height`，`--el-font-size-base` → `font-size`，`--el-input-width` → `width`，`--el-input-height` → `line-height`
+- `.el-input::-webkit-scrollbar-thumb`　`--el-text-color-disabled` → `background`
+- `.el-input::-webkit-scrollbar-corner`　`--el-fill-color-blank` → `background`
+- `.el-input::-webkit-scrollbar-track`　`--el-fill-color-blank` → `background`
+- `.el-input::-webkit-scrollbar-track-piece`　`--el-fill-color-blank` → `background`
+- `.el-input .el-input__clear,.el-input .el-input__password`　`--el-input-icon-color` → `color`
+- `.el-input .el-input__clear:hover,.el-input .el-input__password:hover`　`--el-input-clear-hover-color` → `color`
+- `.el-input .el-input__count`　`--el-color-info` → `color`
+- `.el-input .el-input__count .el-input__count-inner`　`--el-fill-color-blank` → `background`
+- `.el-input__wrapper`　`--el-input-bg-color + --el-fill-color-blank` → `background-color`，`--el-input-border-radius + --el-border-radius-base` → `border-radius`，`--el-transition-box-shadow` → `transition`，`--el-input-border-color + --el-border-color` → `box-shadow`
+- `.el-input__wrapper:hover`　`--el-input-hover-border-color` → `box-shadow`
+- `.el-input__wrapper.is-focus`　`--el-input-focus-border-color` → `box-shadow`
+- `.el-input`　`--el-input-height` → `--el-input-inner-height`
+- `.el-input__inner`　`--el-input-text-color + --el-text-color-regular` → `color`，`--el-input-inner-height` → `height、line-height`
+- `.el-input__inner::placeholder`　`--el-input-placeholder-color + --el-text-color-placeholder` → `color`
+- `.el-input__prefix`　`--el-input-inner-height` → `line-height`，`--el-input-icon-color + --el-text-color-placeholder` → `color`，`--el-transition-duration` → `transition`
+- `.el-input__suffix`　`--el-input-inner-height` → `line-height`，`--el-input-icon-color + --el-text-color-placeholder` → `color`，`--el-transition-duration` → `transition`
+- `.el-input .el-input__icon`　`--el-transition-duration` → `transition`
+- `.el-input .el-input__clear`　`--el-transition-duration` → `transition`
+- `.el-input.is-active .el-input__wrapper`　`--el-input-focus-color` → `box-shadow`
+- `.el-input.is-disabled .el-input__wrapper`　`--el-disabled-bg-color` → `background-color`，`--el-disabled-border-color` → `box-shadow`
+- `.el-input.is-disabled .el-input__inner`　`--el-disabled-text-color` → `color、-webkit-text-fill-color`
+- `.el-input.is-disabled .el-input__inner::placeholder`　`--el-text-color-placeholder` → `color`
+- `.el-input.is-exceed .el-input__wrapper`　`--el-color-danger` → `box-shadow`
+- `.el-input.is-exceed .el-input__suffix .el-input__count`　`--el-color-danger` → `color`
+- `.el-input--large`　`--el-component-size-large` → `--el-input-height`
+- `.el-input--large`　`--el-input-height` → `--el-input-inner-height`
+- `.el-input--small`　`--el-component-size-small` → `--el-input-height`
+- `.el-input--small`　`--el-input-height` → `--el-input-inner-height`
+- `.el-input-group__append,.el-input-group__prepend`　`--el-fill-color-light` → `background-color`，`--el-color-info` → `color`，`--el-input-border-radius` → `border-radius`
+- `.el-input-group__prepend`　`--el-input-border-color` → `box-shadow`
+- `.el-input-group__append`　`--el-input-border-color` → `box-shadow`
+- `.el-input-group--prepend .el-input-group__prepend .el-select .el-select__wrapper`　`--el-input-border-color` → `box-shadow`
+- `.el-input-group--append .el-input-group__append .el-select .el-select__wrapper`　`--el-input-border-color` → `box-shadow`
+- `.el-input-number__increase,.el-input-number__decrease`　`--el-fill-color-light` → `background`，`--el-text-color-regular` → `color`
+- `.el-input-number__increase:hover,.el-input-number__decrease:hover`　`--el-color-primary` → `color`
+- `.el-input-number__increase:hover~.el-input:not(.is-disabled) .el-input__wrapper,.el-input-number__decrease:hover~.el-input:not(.is-disabled) .el-input__wrapper`　`--el-input-focus-border-color + --el-color-primary` → `box-shadow`
+- `.el-input-number__increase.is-disabled,.el-input-number__decrease.is-disabled`　`--el-disabled-text-color` → `color`
+- `.el-input-number__increase`　`--el-border-radius-base` → `border-radius`，`--el-border` → `border-left`
+- `.el-input-number__decrease`　`--el-border-radius-base` → `border-radius`，`--el-border` → `border-right`
+- `.el-input-number.is-disabled .el-input-number__increase,.el-input-number.is-disabled .el-input-number__decrease`　`--el-disabled-border-color` → `border-color、color`
+- `.el-input-number.is-disabled .el-input-number__increase:hover,.el-input-number.is-disabled .el-input-number__decrease:hover`　`--el-disabled-border-color` → `color`
+- `.el-input-number.is-controls-right .el-input-number__increase,.el-input-number.is-controls-right .el-input-number__decrease`　`--el-input-number-controls-height` → `height、line-height`
+- `.el-input-number.is-controls-right .el-input-number__increase`　`--el-border-radius-base` → `border-radius`，`--el-border` → `border-bottom`
+- `.el-input-number.is-controls-right .el-input-number__decrease`　`--el-border` → `border-left`，`--el-border-radius-base` → `border-radius`
+- `.el-input-tag`　`--el-border-color-hover` → `--el-input-tag-border-color-hover`，`--el-text-color-placeholder` → `--el-input-tag-placeholder-color`，`--el-disabled-text-color` → `--el-input-tag-disabled-color`，`--el-disabled-border-color` → `--el-input-tag-disabled-border`，`--el-font-size-base` → `--el-input-tag-font-size`，`--el-text-color-secondary` → `--el-input-tag-close-hover-color`，`--el-text-color-regular` → `--el-input-tag-text-color`，`--el-color-primary` → `--el-input-tag-input-focus-border-color`，`--el-component-size` → `--el-input-tag-mini-height`，`--el-input-tag-font-size` → `font-size`，`--el-input-tag-padding` → `padding`，`--el-input-tag-width` → `width`，`--el-input-tag-mini-height` → `min-height`，`--el-input-tag-line-height` → `line-height`，`--el-border-radius-base` → `border-radius`，`--el-fill-color-blank` → `background-color`，`--el-transition-duration` → `transition`，`--el-border-color` → `box-shadow`
+- `.el-input-tag.is-focused`　`--el-color-primary` → `box-shadow`
+- `.el-input-tag.is-hovering:not(.is-focused)`　`--el-border-color-hover` → `box-shadow`
+- `.el-input-tag.is-disabled`　`--el-fill-color-light` → `background-color`，`--el-input-tag-disabled-border` → `box-shadow`
+- `.el-input-tag.is-disabled:hover`　`--el-input-tag-disabled-border` → `box-shadow`
+- `.el-input-tag.is-disabled.is-focus`　`--el-input-focus-border-color` → `box-shadow`
+- `.el-input-tag__prefix`　`--el-input-tag-inner-padding` → `padding`，`--el-input-icon-color + --el-text-color-placeholder` → `color`
+- `.el-input-tag__suffix`　`--el-input-tag-inner-padding` → `padding`，`--el-input-icon-color + --el-text-color-placeholder` → `color`
+- `.el-input-tag__input-tag-list .el-tag.el-tag--plain`　`--el-tag-border-color` → `border-color`
+- `.el-input-tag__inner`　`--el-input-tag-gap` → `gap`
+- `.el-input-tag__inner.is-left-space`　`--el-input-tag-inner-padding` → `margin-left`
+- `.el-input-tag__inner.is-right-space`　`--el-input-tag-inner-padding` → `margin-right`
+- `.el-input-tag__drop-indicator`　`--el-input-tag-line-height` → `height`，`--el-color-primary` → `background-color`
+- `.el-input-tag__inner .el-tag.el-tag--plain`　`--el-tag-border-color` → `border-color`
+- `.el-input-tag__input`　`--el-input-tag-text-color` → `color`
+- `.el-input-tag__input::placeholder`　`--el-input-tag-placeholder-color` → `color`
+- `.el-input-tag--small`　`--el-component-size-small` → `--el-input-tag-mini-height`
+- `.el-input-otp`　`--el-text-color-regular` → `--el-input-otp-text-color`，`--el-input-otp-size` → `--el-input-otp-field-width`
+- `.el-input-otp`　`--el-input-otp-gap` → `column-gap`，`--el-input-otp-font-size` → `font-size`，`--el-input-otp-size` → `height`
+- `.el-input-otp__input-field`　`--el-input-otp-field-width + --el-input-otp-size` → `width`，`--el-border-radius-base` → `border-radius`
+- `.el-input-otp__input`　`--el-input-otp-text-color + --el-text-color-regular` → `color`
+- `.el-input-otp.is-disabled .el-input-otp__input`　`--el-text-color-disabled` → `color`
+- `.el-input-otp--outlined .el-input-otp__input-field`　`--el-border-color` → `box-shadow`
+- `@media (hover:hover) .el-input-otp--outlined .el-input-otp__input-field:hover`　`--el-color-primary-light-5` → `box-shadow`
+- `.el-input-otp--outlined .el-input-otp__input-field:focus-within`　`--el-color-primary` → `box-shadow`
+- `.el-input-otp--outlined.is-disabled .el-input-otp__input-field`　`--el-fill-color-light` → `background-color`
+- `@media (hover:hover) .el-input-otp--outlined.is-disabled .el-input-otp__input-field:hover`　`--el-border-color` → `box-shadow`
+- `.el-input-otp--filled .el-input-otp__input-field`　`--el-fill-color` → `background-color`
+- `@media (hover:hover) .el-input-otp--filled .el-input-otp__input-field:hover`　`--el-fill-color-dark` → `background-color`
+- `.el-input-otp--filled .el-input-otp__input-field:focus-within`　`--el-fill-color-blank` → `background-color`，`--el-color-primary` → `box-shadow`
+- `.el-input-otp--filled.is-disabled .el-input-otp__input-field`　`--el-fill-color-light` → `background-color`
+- `@media (hover:hover) .el-input-otp--filled.is-disabled .el-input-otp__input-field:hover`　`--el-fill-color-light` → `background-color`
+- `.el-input-otp--underlined .el-input-otp__input-field:after`　`--el-border-color` → `background-color`
+- `@media (hover:hover) .el-input-otp--underlined .el-input-otp__input-field:hover:after`　`--el-color-primary-light-5` → `background-color`
+- `.el-input-otp--underlined .el-input-otp__input-field:focus-within:after`　`--el-color-primary` → `background-color`
+- `@media (hover:hover) .el-input-otp--underlined.is-disabled .el-input-otp__input-field:hover:after`　`--el-border-color` → `background-color`
+
+</details>
+
+<details>
+<summary>Element Plus · link（13 条）</summary>
+
+- `.el-link`　`--el-font-size-base` → `--el-link-font-size`，`--el-font-weight-primary` → `--el-link-font-weight`，`--el-text-color-regular` → `--el-link-text-color`，`--el-color-primary` → `--el-link-hover-text-color`，`--el-text-color-placeholder` → `--el-link-disabled-text-color`，`--el-link-font-size` → `font-size`，`--el-link-font-weight` → `font-weight`，`--el-link-text-color` → `color`
+- `.el-link.is-hover-underline:hover:after`　`--el-link-hover-text-color` → `border-bottom`
+- `.el-link.is-underline:after`　`--el-link-text-color` → `border-bottom`
+- `.el-link:hover`　`--el-link-hover-text-color` → `color`
+- `.el-link:hover:after`　`--el-link-hover-text-color` → `border-color`
+- `.el-link.el-link--primary`　`--el-color-primary` → `--el-link-text-color`，`--el-color-primary-light-3` → `--el-link-hover-text-color`，`--el-color-primary-light-5` → `--el-link-disabled-text-color`
+- `.el-link.el-link--success`　`--el-color-success` → `--el-link-text-color`，`--el-color-success-light-3` → `--el-link-hover-text-color`，`--el-color-success-light-5` → `--el-link-disabled-text-color`
+- `.el-link.el-link--warning`　`--el-color-warning` → `--el-link-text-color`，`--el-color-warning-light-3` → `--el-link-hover-text-color`，`--el-color-warning-light-5` → `--el-link-disabled-text-color`
+- `.el-link.el-link--danger`　`--el-color-danger` → `--el-link-text-color`，`--el-color-danger-light-3` → `--el-link-hover-text-color`，`--el-color-danger-light-5` → `--el-link-disabled-text-color`
+- `.el-link.el-link--error`　`--el-color-error` → `--el-link-text-color`，`--el-color-error-light-3` → `--el-link-hover-text-color`，`--el-color-error-light-5` → `--el-link-disabled-text-color`
+- `.el-link.el-link--info`　`--el-color-info` → `--el-link-text-color`，`--el-color-info-light-3` → `--el-link-hover-text-color`，`--el-color-info-light-5` → `--el-link-disabled-text-color`
+- `.el-link.is-disabled`　`--el-link-disabled-text-color` → `color`
+- `.el-link.is-disabled:after`　`--el-link-disabled-text-color` → `border-color`
+
+</details>
+
+<details>
+<summary>Element Plus · loading（8 条）</summary>
+
+- `.el-loading-mask`　`--el-mask-color` → `background-color`，`--el-transition-duration` → `transition`
+- `.el-loading-mask.is-fullscreen .el-loading-spinner`　`--el-loading-fullscreen-spinner-size` → `margin-top`
+- `.el-loading-mask.is-fullscreen .el-loading-spinner .circular`　`--el-loading-fullscreen-spinner-size` → `height、width`
+- `.el-loading-spinner`　`--el-loading-spinner-size` → `margin-top`
+- `.el-loading-spinner .el-loading-text`　`--el-color-primary` → `color`
+- `.el-loading-spinner .circular`　`--el-loading-spinner-size` → `height、width`
+- `.el-loading-spinner .path`　`--el-color-primary` → `stroke`
+- `.el-loading-spinner i`　`--el-color-primary` → `color`
+
+</details>
+
+<details>
+<summary>Element Plus · main（1 条）</summary>
+
+- `.el-main`　`--el-main-padding` → `padding`
+
+</details>
+
+<details>
+<summary>Element Plus · mention（13 条）</summary>
+
+- `.el-mention__popper.el-popper`　`--el-bg-color-overlay` → `background`，`--el-border-color-light` → `border`，`--el-box-shadow-light` → `box-shadow`
+- `.el-mention__popper.el-popper .el-popper__arrow:before`　`--el-border-color-light` → `border`
+- `.el-mention-dropdown`　`--el-font-size-base` → `--el-mention-font-size`，`--el-bg-color-overlay` → `--el-mention-bg-color`，`--el-box-shadow-light` → `--el-mention-shadow`，`--el-border-color-light` → `--el-mention-border`，`--el-text-color-regular` → `--el-mention-option-color`，`--el-fill-color-light` → `--el-mention-option-hover-background`，`--el-color-primary` → `--el-mention-option-selected-color`，`--el-text-color-placeholder` → `--el-mention-option-disabled-color`，`--el-text-color-secondary` → `--el-mention-option-loading-color`
+- `.el-mention-dropdown__item`　`--el-mention-font-size` → `font-size`，`--el-mention-option-color` → `color`，`--el-mention-option-height` → `height、line-height`，`--el-mention-option-min-width` → `min-width`
+- `.el-mention-dropdown__item.is-hovering`　`--el-mention-option-hover-background` → `background-color`
+- `.el-mention-dropdown__item.is-selected`　`--el-mention-option-selected-color` → `color`
+- `.el-mention-dropdown__item.is-disabled`　`--el-mention-option-disabled-color` → `color`
+- `.el-mention-dropdown`　`--el-index-top` → `z-index`，`--el-border-radius-base` → `border-radius`
+- `.el-mention-dropdown__loading`　`--el-mention-option-loading-color` → `color`，`--el-mention-option-min-width` → `min-width`
+- `.el-mention-dropdown__wrap`　`--el-mention-max-height` → `max-height`
+- `.el-mention-dropdown__list`　`--el-mention-padding` → `padding`
+- `.el-mention-dropdown__header`　`--el-mention-header-padding` → `padding`，`--el-mention-border` → `border-bottom`
+- `.el-mention-dropdown__footer`　`--el-mention-footer-padding` → `padding`，`--el-mention-border` → `border-top`
+
+</details>
+
+<details>
+<summary>Element Plus · menu（24 条）</summary>
+
+- `.el-menu`　`--el-menu-border-color` → `border-right`，`--el-menu-bg-color` → `background-color`
+- `.el-menu--vertical:not(.el-menu--collapse):not(.el-menu--popup-container) .el-menu-item,.el-menu--vertical:not(.el-menu--collapse):not(.el-menu--popup-container) .el-sub-menu__title,.el-menu--vertical:not(.el-menu--collapse):not(.el-menu--popup-container) .el-menu-item-group__title`　`--el-menu-base-level-padding + --el-menu-level + --el-menu-level-padding` → `padding-left`
+- `.el-menu:not(.el-menu--collapse) .el-sub-menu__title`　`--el-menu-base-level-padding + --el-menu-icon-width` → `padding-right`
+- `.el-menu--horizontal`　`--el-menu-horizontal-height` → `height`
+- `.el-menu--horizontal.el-menu`　`--el-menu-border-color` → `border-bottom`
+- `.el-menu--horizontal>.el-menu-item`　`--el-menu-text-color` → `color`
+- `.el-menu--horizontal>.el-sub-menu:hover .el-sub-menu__title`　`--el-menu-hover-text-color` → `color`
+- `.el-menu--horizontal>.el-sub-menu.is-active .el-sub-menu__title`　`--el-menu-active-color` → `border-bottom、color`
+- `.el-menu--horizontal>.el-sub-menu .el-sub-menu__title`　`--el-menu-text-color` → `color`
+- `.el-menu--horizontal>.el-sub-menu .el-sub-menu__title:hover`　`--el-menu-bg-color` → `background-color`
+- `.el-menu--horizontal .el-menu .el-menu-item,.el-menu--horizontal .el-menu .el-sub-menu__title`　`--el-menu-bg-color` → `background-color`，`--el-menu-horizontal-sub-item-height` → `height、line-height`，`--el-menu-text-color` → `color`
+- `.el-menu--horizontal .el-menu .el-menu-item.is-active,.el-menu--horizontal .el-menu .el-menu-item.is-active:hover,.el-menu--horizontal .el-menu .el-sub-menu.is-active>.el-sub-menu__title,.el-menu--horizontal .el-menu .el-sub-menu.is-active>.el-sub-menu__title:hover`　`--el-menu-active-color` → `color`
+- `.el-menu--horizontal .el-menu-item:not(.is-disabled):hover,.el-menu--horizontal .el-menu-item:not(.is-disabled):focus`　`--el-menu-active-color + --el-menu-hover-text-color` → `color`，`--el-menu-hover-bg-color` → `background-color`
+- `.el-menu--horizontal>.el-menu-item.is-active`　`--el-menu-active-color` → `border-bottom、color`
+- `.el-menu--collapse`　`--el-menu-icon-width + --el-menu-base-level-padding` → `width`
+- `.el-menu--collapse>.el-menu-item [class^=el-icon],.el-menu--collapse>.el-sub-menu>.el-sub-menu__title [class^=el-icon],.el-menu--collapse>.el-menu-item-group>ul>.el-sub-menu>.el-sub-menu__title [class^=el-icon]`　`--el-menu-icon-width` → `width`
+- `.el-menu--collapse .el-sub-menu.is-active .el-sub-menu__title`　`--el-menu-active-color` → `color`
+- `.el-menu--popup`　`--el-border-radius-small` → `border-radius`，`--el-box-shadow-light` → `box-shadow`
+- `.el-menu-item`　`--el-menu-item-height` → `height、line-height`，`--el-menu-item-font-size` → `font-size`，`--el-menu-text-color` → `color`，`--el-menu-base-level-padding` → `padding`，`--el-transition-duration` → `transition`
+- `.el-menu-item:hover`　`--el-menu-hover-bg-color` → `background-color`
+- `.el-menu-item [class^=el-icon]`　`--el-menu-icon-width` → `width`
+- `.el-menu-item.is-active`　`--el-menu-active-color` → `color`
+- `.el-menu-item .el-menu-tooltip__trigger`　`--el-menu-base-level-padding` → `padding`
+- `.el-menu-item-group__title`　`--el-menu-base-level-padding` → `padding`，`--el-text-color-secondary` → `color`
+
+</details>
+
+<details>
+<summary>Element Plus · message（36 条）</summary>
+
+- `.el-message-box`　`--el-text-color-primary` → `--el-messagebox-title-color`，`--el-box-shadow` → `--el-messagebox-box-shadow`，`--el-font-size-large` → `--el-messagebox-font-size`，`--el-font-size-base` → `--el-messagebox-content-font-size`，`--el-text-color-regular` → `--el-messagebox-content-color`，`--el-font-line-height-primary` → `--el-messagebox-font-line-height`，`--el-messagebox-width` → `max-width`，`--el-messagebox-padding-primary` → `padding`，`--el-bg-color` → `background-color`，`--el-messagebox-border-radius` → `border-radius`，`--el-messagebox-font-size` → `font-size`，`--el-messagebox-box-shadow` → `box-shadow`
+- `.el-message-box__header`　`--el-messagebox-padding-primary` → `padding-bottom`
+- `.el-message-box__header.show-close`　`--el-messagebox-padding-primary + --el-message-close-size` → `padding-right`
+- `.el-message-box__title`　`--el-messagebox-font-size` → `font-size`，`--el-messagebox-font-line-height` → `line-height`，`--el-messagebox-title-color` → `color`
+- `.el-message-box__headerbtn`　`--el-message-close-size` → `font-size`
+- `.el-message-box__headerbtn .el-message-box__close`　`--el-color-info` → `color`
+- `.el-message-box__headerbtn:focus .el-message-box__close,.el-message-box__headerbtn:hover .el-message-box__close`　`--el-color-primary` → `color`
+- `.el-message-box__content`　`--el-messagebox-content-color` → `color`，`--el-messagebox-content-font-size` → `font-size`
+- `.el-message-box__input div.invalid>input,.el-message-box__input div.invalid>input:focus`　`--el-color-error` → `border-color`
+- `.el-message-box__status.el-message-box-icon--primary`　`--el-color-primary` → `--el-messagebox-color`，`--el-messagebox-color` → `color`
+- `.el-message-box__status.el-message-box-icon--success`　`--el-color-success` → `--el-messagebox-color`，`--el-messagebox-color` → `color`
+- `.el-message-box__status.el-message-box-icon--info`　`--el-color-info` → `--el-messagebox-color`，`--el-messagebox-color` → `color`
+- `.el-message-box__status.el-message-box-icon--warning`　`--el-color-warning` → `--el-messagebox-color`，`--el-messagebox-color` → `color`
+- `.el-message-box__status.el-message-box-icon--error`　`--el-color-error` → `--el-messagebox-color`，`--el-messagebox-color` → `color`
+- `.el-message-box__message p`　`--el-messagebox-font-line-height` → `line-height`
+- `.el-message-box__errormsg`　`--el-color-error` → `color`，`--el-messagebox-error-font-size` → `font-size`，`--el-messagebox-font-line-height` → `line-height`
+- `.el-message-box__btns`　`--el-messagebox-padding-primary` → `padding-top`
+- `.el-message`　`--el-color-info-light-9` → `--el-message-bg-color`，`--el-border-color-lighter` → `--el-message-border-color`，`--el-text-color-placeholder` → `--el-message-close-icon-color`，`--el-text-color-secondary` → `--el-message-close-hover-color`，`--el-border-radius-base` → `border-radius`，`--el-border-width` → `border-width`，`--el-border-style` → `border-style`，`--el-message-border-color` → `border-color`，`--el-message-bg-color` → `background-color`，`--el-transition-duration` → `transition`，`--el-message-padding` → `padding`
+- `.el-message.is-plain`　`--el-bg-color-overlay` → `background-color、border-color`，`--el-box-shadow-light` → `box-shadow`
+- `.el-message--primary`　`--el-color-primary-light-9` → `--el-message-bg-color`，`--el-color-primary-light-8` → `--el-message-border-color`，`--el-color-primary` → `--el-message-text-color`
+- `.el-message--primary .el-message__content`　`--el-message-text-color` → `color`
+- `.el-message .el-message-icon--primary`　`--el-message-text-color` → `color`
+- `.el-message--success`　`--el-color-success-light-9` → `--el-message-bg-color`，`--el-color-success-light-8` → `--el-message-border-color`，`--el-color-success` → `--el-message-text-color`
+- `.el-message--success .el-message__content`　`--el-message-text-color` → `color`
+- `.el-message .el-message-icon--success`　`--el-message-text-color` → `color`
+- `.el-message--info`　`--el-color-info-light-9` → `--el-message-bg-color`，`--el-color-info-light-8` → `--el-message-border-color`，`--el-color-info` → `--el-message-text-color`
+- `.el-message--info .el-message__content`　`--el-message-text-color` → `color`
+- `.el-message .el-message-icon--info`　`--el-message-text-color` → `color`
+- `.el-message--warning`　`--el-color-warning-light-9` → `--el-message-bg-color`，`--el-color-warning-light-8` → `--el-message-border-color`，`--el-color-warning` → `--el-message-text-color`
+- `.el-message--warning .el-message__content`　`--el-message-text-color` → `color`
+- `.el-message .el-message-icon--warning`　`--el-message-text-color` → `color`
+- `.el-message--error`　`--el-color-error-light-9` → `--el-message-bg-color`，`--el-color-error-light-8` → `--el-message-border-color`，`--el-color-error` → `--el-message-text-color`
+- `.el-message--error .el-message__content`　`--el-message-text-color` → `color`
+- `.el-message .el-message-icon--error`　`--el-message-text-color` → `color`
+- `.el-message .el-message__closeBtn`　`--el-message-close-icon-color` → `color`，`--el-message-close-size` → `font-size`
+- `.el-message .el-message__closeBtn:hover`　`--el-message-close-hover-color` → `color`
+
+</details>
+
+<details>
+<summary>Element Plus · month（10 条）</summary>
+
+- `.el-month-table td.today .el-date-table-cell__text`　`--el-color-primary` → `color`
+- `.el-month-table td.disabled .el-date-table-cell__text`　`--el-fill-color-light` → `background-color`，`--el-text-color-placeholder` → `color`
+- `.el-month-table td.disabled .el-date-table-cell__text:hover`　`--el-text-color-placeholder` → `color`
+- `.el-month-table td .el-date-table-cell__text`　`--el-datepicker-text-color` → `color`
+- `.el-month-table td .el-date-table-cell__text:hover`　`--el-datepicker-hover-text-color` → `color`
+- `.el-month-table td.in-range .el-date-table-cell`　`--el-datepicker-inrange-bg-color` → `background-color`
+- `.el-month-table td.in-range .el-date-table-cell:hover`　`--el-datepicker-inrange-hover-bg-color` → `background-color`
+- `.el-month-table td.start-date .el-date-table-cell__text,.el-month-table td.end-date .el-date-table-cell__text`　`--el-datepicker-active-color` → `background-color`
+- `.el-month-table td.current:not(.disabled) .el-date-table-cell__text`　`--el-datepicker-active-color` → `background-color`
+- `.el-month-table td:focus-visible .el-date-table-cell__text`　`--el-datepicker-active-color` → `outline`
+
+</details>
+
+<details>
+<summary>Element Plus · notification（12 条）</summary>
+
+- `.el-notification`　`--el-box-shadow-light` → `--el-notification-shadow`，`--el-border-color-lighter` → `--el-notification-border-color`，`--el-message-close-size` → `--el-notification-close-font-size`，`--el-font-size-base` → `--el-notification-content-font-size`，`--el-text-color-regular` → `--el-notification-content-color、--el-notification-close-hover-color`，`--el-text-color-primary` → `--el-notification-title-color`，`--el-text-color-secondary` → `--el-notification-close-color`，`--el-notification-width` → `width`，`--el-notification-padding` → `padding`，`--el-notification-radius` → `border-radius`，`--el-notification-border-color` → `border`，`--el-bg-color-overlay` → `background-color`，`--el-notification-shadow` → `box-shadow`，`--el-transition-duration` → `transition`
+- `.el-notification__group`　`--el-notification-group-margin-left` → `margin-left`，`--el-notification-group-margin-right` → `margin-right`
+- `.el-notification__title`　`--el-notification-title-font-size` → `font-size`，`--el-notification-icon-size` → `line-height`，`--el-notification-title-color` → `color`
+- `.el-notification__content`　`--el-notification-content-font-size` → `font-size`，`--el-notification-content-color` → `color`
+- `.el-notification .el-notification__icon`　`--el-notification-icon-size` → `height、width、font-size`
+- `.el-notification .el-notification__closeBtn`　`--el-notification-close-color` → `color`，`--el-notification-close-font-size` → `font-size`
+- `.el-notification .el-notification__closeBtn:hover`　`--el-notification-close-hover-color` → `color`
+- `.el-notification .el-notification--primary`　`--el-color-primary` → `--el-notification-icon-color`，`--el-notification-icon-color` → `color`
+- `.el-notification .el-notification--success`　`--el-color-success` → `--el-notification-icon-color`，`--el-notification-icon-color` → `color`
+- `.el-notification .el-notification--info`　`--el-color-info` → `--el-notification-icon-color`，`--el-notification-icon-color` → `color`
+- `.el-notification .el-notification--warning`　`--el-color-warning` → `--el-notification-icon-color`，`--el-notification-icon-color` → `color`
+- `.el-notification .el-notification--error`　`--el-color-error` → `--el-notification-icon-color`，`--el-notification-icon-color` → `color`
+
+</details>
+
+<details>
+<summary>Element Plus · opacity（1 条）</summary>
+
+- `.el-opacity-transition`　`--el-transition-duration` → `transition`
+
+</details>
+
+<details>
+<summary>Element Plus · overlay（5 条）</summary>
+
+- `.dialog-fade-enter-active .el-overlay-dialog`　`--el-transition-duration` → `animation`
+- `.dialog-fade-leave-active .el-overlay-dialog`　`--el-transition-duration` → `animation`
+- `.fade-in-linear-enter-active .el-overlay-message-box`　`--el-transition-duration` → `animation`
+- `.fade-in-linear-leave-active .el-overlay-message-box`　`--el-transition-duration` → `animation`
+- `.el-overlay`　`--el-overlay-color-lighter` → `background-color`
+
+</details>
+
+<details>
+<summary>Element Plus · page（2 条）</summary>
+
+- `.el-page-header.is-contentful .el-page-header__main`　`--el-border-color-light` → `border-top`
+- `.el-page-header__content`　`--el-text-color-primary` → `color`
+
+</details>
+
+<details>
+<summary>Element Plus · pager（6 条）</summary>
+
+- `.el-pager li`　`--el-pagination-font-size` → `font-size`，`--el-pagination-button-width` → `min-width`，`--el-pagination-button-height` → `height、line-height`，`--el-pagination-button-color` → `color`，`--el-pagination-bg-color` → `background`，`--el-pagination-border-radius` → `border-radius`
+- `.el-pager li:hover`　`--el-pagination-hover-color` → `color`
+- `.el-pager li.is-active`　`--el-pagination-hover-color` → `color`
+- `.el-pager li.is-active.is-disabled`　`--el-text-color-secondary` → `color`
+- `.el-pager li:disabled,.el-pager li.is-disabled`　`--el-pagination-button-disabled-color` → `color`，`--el-pagination-button-disabled-bg-color` → `background-color`
+- `.el-pager li:focus-visible`　`--el-pagination-hover-color` → `outline`
+
+</details>
+
+<details>
+<summary>Element Plus · pagination（21 条）</summary>
+
+- `.el-pagination`　`--el-fill-color-blank` → `--el-pagination-bg-color、--el-pagination-button-disabled-bg-color`，`--el-text-color-primary` → `--el-pagination-text-color、--el-pagination-button-color`，`--el-text-color-placeholder` → `--el-pagination-button-disabled-color`，`--el-fill-color` → `--el-pagination-button-bg-color`，`--el-color-primary` → `--el-pagination-hover-color`，`--el-pagination-text-color` → `color`，`--el-pagination-font-size` → `font-size`
+- `.el-pagination .btn-prev,.el-pagination .btn-next`　`--el-pagination-font-size` → `font-size`，`--el-pagination-button-width` → `min-width`，`--el-pagination-button-height` → `height、line-height`，`--el-pagination-button-color` → `color`，`--el-pagination-bg-color` → `background`，`--el-pagination-border-radius` → `border-radius`
+- `.el-pagination .btn-prev:hover,.el-pagination .btn-next:hover`　`--el-pagination-hover-color` → `color`
+- `.el-pagination .btn-prev.is-active,.el-pagination .btn-next.is-active`　`--el-pagination-hover-color` → `color`
+- `.el-pagination .btn-prev.is-active.is-disabled,.el-pagination .btn-next.is-active.is-disabled`　`--el-text-color-secondary` → `color`
+- `.el-pagination .btn-prev:disabled,.el-pagination .btn-prev.is-disabled,.el-pagination .btn-next:disabled,.el-pagination .btn-next.is-disabled`　`--el-pagination-button-disabled-color` → `color`，`--el-pagination-button-disabled-bg-color` → `background-color`
+- `.el-pagination .btn-prev:focus-visible`　`--el-pagination-hover-color` → `outline`
+- `.el-pagination .btn-next:focus-visible`　`--el-pagination-hover-color` → `outline`
+- `.el-pagination .btn-prev`　`--el-pagination-item-gap` → `margin-left`
+- `.el-pagination__sizes,.el-pagination__total`　`--el-pagination-item-gap` → `margin-left`，`--el-text-color-regular` → `color`
+- `.el-pagination__total[disabled=true]`　`--el-text-color-placeholder` → `color`
+- `.el-pagination__jump`　`--el-pagination-item-gap` → `margin-left`，`--el-text-color-regular` → `color`
+- `.el-pagination__jump[disabled=true]`　`--el-text-color-placeholder` → `color`
+- `.el-pagination.is-background .btn-prev,.el-pagination.is-background .btn-next,.el-pagination.is-background .el-pager li`　`--el-pagination-button-bg-color` → `background-color`
+- `.el-pagination.is-background .btn-prev.is-active,.el-pagination.is-background .btn-next.is-active,.el-pagination.is-background .el-pager li.is-active`　`--el-color-primary` → `background-color`，`--el-color-white` → `color`
+- `.el-pagination.is-background .btn-prev:disabled,.el-pagination.is-background .btn-prev.is-disabled,.el-pagination.is-background .btn-next:disabled,.el-pagination.is-background .btn-next.is-disabled,.el-pagination.is-background .el-pager li:disabled,.el-pagination.is-background .el-pager li.is-disabled`　`--el-text-color-placeholder` → `color`，`--el-disabled-bg-color` → `background-color`
+- `.el-pagination.is-background .btn-prev:disabled.is-active,.el-pagination.is-background .btn-prev.is-disabled.is-active,.el-pagination.is-background .btn-next:disabled.is-active,.el-pagination.is-background .btn-next.is-disabled.is-active,.el-pagination.is-background .el-pager li:disabled.is-active,.el-pagination.is-background .el-pager li.is-disabled.is-active`　`--el-text-color-secondary` → `color`，`--el-fill-color-dark` → `background-color`
+- `.el-pagination.is-background .btn-prev`　`--el-pagination-item-gap` → `margin-left`
+- `.el-pagination--small .btn-prev,.el-pagination--small .btn-next,.el-pagination--small .el-pager li`　`--el-pagination-button-height-small` → `height、line-height`，`--el-pagination-font-size-small` → `font-size`，`--el-pagination-button-width-small` → `min-width`
+- `.el-pagination--small span:not([class*=suffix]),.el-pagination--small button`　`--el-pagination-font-size-small` → `font-size`
+- `.el-pagination--large .btn-prev,.el-pagination--large .btn-next,.el-pagination--large .el-pager li`　`--el-pagination-button-height-large` → `height、line-height`，`--el-pagination-button-width-large` → `min-width`
+
+</details>
+
+<details>
+<summary>Element Plus · picker（22 条）</summary>
+
+- `.el-picker__popper`　`--el-disabled-border-color` → `--el-datepicker-border-color`
+- `.el-picker__popper.el-popper`　`--el-bg-color-overlay` → `background`，`--el-datepicker-border-color` → `border`，`--el-box-shadow-light` → `box-shadow`
+- `.el-picker__popper.el-popper .el-popper__arrow:before`　`--el-datepicker-border-color` → `border`
+- `.el-picker-panel`　`--el-text-color-regular` → `color`，`--el-datepicker-bg-color` → `background`，`--el-popper-border-radius + --el-border-radius-base` → `border-radius`
+- `.el-picker-panel .el-time-panel`　`--el-datepicker-border-color` → `border`，`--el-datepicker-bg-color` → `background-color`，`--el-box-shadow-light` → `box-shadow`
+- `.el-picker-panel__footer`　`--el-datepicker-inner-border-color` → `border-top`，`--el-datepicker-bg-color` → `background-color`
+- `.el-picker-panel__shortcut`　`--el-datepicker-text-color` → `color`
+- `.el-picker-panel__shortcut:hover`　`--el-datepicker-hover-text-color` → `color`
+- `.el-picker-panel__shortcut.active`　`--el-datepicker-active-color` → `color`
+- `.el-picker-panel__btn`　`--el-fill-color-darker` → `border`，`--el-text-color-primary` → `color`
+- `.el-picker-panel__btn[disabled]`　`--el-text-color-disabled` → `color`
+- `.el-picker-panel__icon-btn`　`--el-datepicker-icon-color` → `color`
+- `.el-picker-panel__icon-btn:hover`　`--el-datepicker-hover-text-color` → `color`
+- `.el-picker-panel__icon-btn:focus-visible`　`--el-datepicker-hover-text-color` → `color`
+- `.el-picker-panel__icon-btn.is-disabled`　`--el-text-color-disabled` → `color`
+- `.el-picker-panel.is-disabled .el-picker-panel__prev-btn`　`--el-text-color-disabled` → `color`
+- `.el-picker-panel.is-disabled .el-picker-panel__next-btn`　`--el-text-color-disabled` → `color`
+- `.el-picker-panel.is-disabled .el-picker-panel__icon-btn`　`--el-text-color-disabled` → `color`
+- `.el-picker-panel.is-disabled .el-picker-panel__shortcut`　`--el-text-color-disabled` → `color`
+- `.el-picker-panel [slot=sidebar],.el-picker-panel__sidebar`　`--el-datepicker-inner-border-color` → `border-right`
+- `.el-picker-panel.is-border`　`--el-border-color-lighter` → `border`
+- `.el-picker-panel.is-border.el-picker-panel [slot=sidebar],.el-picker-panel.is-border.el-picker-panel__sidebar`　`--el-datepicker-inner-border-color` → `border-right`
+
+</details>
+
+<details>
+<summary>Element Plus · popover（5 条）</summary>
+
+- `.el-popover`　`--el-bg-color-overlay` → `--el-popover-bg-color`，`--el-font-size-base` → `--el-popover-font-size`，`--el-border-color-lighter` → `--el-popover-border-color`，`--el-text-color-primary` → `--el-popover-title-text-color`
+- `.el-popover.el-popper`　`--el-popover-bg-color` → `background`，`--el-popover-border-radius` → `border-radius`，`--el-popover-border-color` → `border`，`--el-popover-padding` → `padding`，`--el-index-popper` → `z-index`，`--el-text-color-regular` → `color`，`--el-popover-font-size` → `font-size`，`--el-box-shadow-light` → `box-shadow`
+- `.el-popover.el-popper--plain`　`--el-popover-padding-large` → `padding`
+- `.el-popover__title`　`--el-popover-title-text-color` → `color`，`--el-popover-title-font-size` → `font-size`
+- `.el-popover.el-popper.is-dark`　`--el-text-color-primary` → `--el-popover-bg-color、--el-popover-border-color`，`--el-bg-color` → `--el-popover-title-text-color、color`
+
+</details>
+
+<details>
+<summary>Element Plus · popper（6 条）</summary>
+
+- `.el-popper`　`--el-popover-border-radius` → `--el-popper-border-radius`，`--el-bg-color-overlay` → `--el-popper-bg-color-light`，`--el-text-color-primary` → `--el-popper-bg-color-dark`，`--el-popper-border-radius` → `border-radius`
+- `.el-popper.is-dark`　`--el-popper-bg-color-dark` → `--el-fill-color-blank、background`，`--el-bg-color` → `color`，`--el-text-color-primary` → `border`
+- `.el-popper.is-dark>.el-popper__arrow:before`　`--el-text-color-primary` → `border`，`--el-popper-bg-color-dark` → `background`
+- `.el-popper.is-light`　`--el-popper-bg-color-light` → `--el-fill-color-blank、background`，`--el-border-color-light` → `border`
+- `.el-popper.is-light>.el-popper__arrow:before`　`--el-border-color-light` → `border`，`--el-popper-bg-color-light` → `background`
+- `.el-popper__arrow:before`　`--el-text-color-primary` → `background`
+
+</details>
+
+<details>
+<summary>Element Plus · progress（9 条）</summary>
+
+- `.el-progress__text`　`--el-text-color-regular` → `color`
+- `.el-progress.is-success .el-progress-bar__inner`　`--el-color-success` → `background-color`
+- `.el-progress.is-success .el-progress__text`　`--el-color-success` → `color`
+- `.el-progress.is-warning .el-progress-bar__inner`　`--el-color-warning` → `background-color`
+- `.el-progress.is-warning .el-progress__text`　`--el-color-warning` → `color`
+- `.el-progress.is-exception .el-progress-bar__inner`　`--el-color-danger` → `background-color`
+- `.el-progress.is-exception .el-progress__text`　`--el-color-danger` → `color`
+- `.el-progress-bar__outer`　`--el-border-color-lighter` → `background-color`
+- `.el-progress-bar__inner`　`--el-color-primary` → `background-color`
+
+</details>
+
+<details>
+<summary>Element Plus · quarter（10 条）</summary>
+
+- `.el-quarter-table td.today .el-date-table-cell__text`　`--el-color-primary` → `color`
+- `.el-quarter-table td.disabled .el-date-table-cell__text`　`--el-fill-color-light` → `background-color`，`--el-text-color-placeholder` → `color`
+- `.el-quarter-table td.disabled .el-date-table-cell__text:hover`　`--el-text-color-placeholder` → `color`
+- `.el-quarter-table td .el-date-table-cell__text`　`--el-datepicker-text-color` → `color`
+- `.el-quarter-table td .el-date-table-cell__text:hover`　`--el-datepicker-hover-text-color` → `color`
+- `.el-quarter-table td.in-range .el-date-table-cell`　`--el-datepicker-inrange-bg-color` → `background-color`
+- `.el-quarter-table td.in-range .el-date-table-cell:hover`　`--el-datepicker-inrange-hover-bg-color` → `background-color`
+- `.el-quarter-table td.start-date .el-date-table-cell__text,.el-quarter-table td.end-date .el-date-table-cell__text`　`--el-datepicker-active-color` → `background-color`
+- `.el-quarter-table td.current:not(.disabled) .el-date-table-cell__text`　`--el-datepicker-active-color` → `background-color`
+- `.el-quarter-table td:focus-visible .el-date-table-cell__text`　`--el-datepicker-active-color` → `outline`
+
+</details>
+
+<details>
+<summary>Element Plus · radio（33 条）</summary>
+
+- `.el-radio-button`　`--el-color-primary` → `--el-radio-button-checked-bg-color、--el-radio-button-checked-border-color`，`--el-color-white` → `--el-radio-button-checked-text-color`，`--el-border-color-extra-light` → `--el-radio-button-disabled-checked-fill`
+- `.el-radio-button__inner`　`--el-button-bg-color + --el-fill-color-blank` → `background`，`--el-border` → `outline`，`--el-button-font-weight + --el-font-weight-primary` → `font-weight`，`--el-button-text-color + --el-text-color-regular` → `color`，`--el-transition-all` → `transition`，`--el-font-size-base` → `font-size`
+- `.el-radio-button__inner:hover`　`--el-color-primary` → `color`
+- `.el-radio-button:first-child .el-radio-button__inner`　`--el-border-radius-base` → `border-radius`
+- `.el-radio-button.is-active .el-radio-button__original-radio:not(:disabled)+.el-radio-button__inner`　`--el-radio-button-checked-text-color + --el-color-white` → `color`，`--el-radio-button-checked-bg-color + --el-color-primary` → `background-color`，`--el-radio-button-checked-border-color + --el-color-primary` → `border-color、box-shadow`
+- `.el-radio-button__original-radio:focus-visible+.el-radio-button__inner`　`--el-border` → `border-left`，`--el-radio-button-checked-border-color + --el-color-primary` → `border-left-color`，`--el-radio-button-checked-border-color` → `outline`，`--el-border-radius-base` → `border-radius`
+- `.el-radio-button__original-radio:disabled+.el-radio-button__inner`　`--el-disabled-text-color` → `color`，`--el-button-disabled-bg-color + --el-fill-color-blank` → `background-color`，`--el-button-disabled-border-color + --el-border-color-light` → `border-color`
+- `.el-radio-button__original-radio:disabled:checked+.el-radio-button__inner`　`--el-radio-button-disabled-checked-fill` → `background-color`
+- `.el-radio-button:last-child .el-radio-button__inner`　`--el-border-radius-base` → `border-radius`
+- `.el-radio-button:first-child:last-child .el-radio-button__inner`　`--el-border-radius-base` → `border-radius`
+- `.el-radio-button--large .el-radio-button__inner`　`--el-font-size-base` → `font-size`
+- `.el-radio`　`--el-font-size-base` → `--el-radio-font-size、font-size`，`--el-text-color-regular` → `--el-radio-text-color`，`--el-font-weight-primary` → `--el-radio-font-weight`，`--el-border-radius-circle` → `--el-radio-input-border-radius`，`--el-fill-color-blank` → `--el-radio-input-bg-color`，`--el-border` → `--el-radio-input-border`，`--el-border-color` → `--el-radio-input-border-color`，`--el-color-primary` → `--el-radio-input-border-color-hover`，`--el-radio-text-color` → `color`，`--el-radio-font-weight` → `font-weight`
+- `.el-radio.is-bordered`　`--el-border-radius-base` → `border-radius`，`--el-border` → `border`
+- `.el-radio.is-bordered.is-checked`　`--el-color-primary` → `border-color`
+- `.el-radio.is-bordered.is-disabled`　`--el-border-color-lighter` → `border-color`
+- `.el-radio.is-bordered.el-radio--large`　`--el-border-radius-base` → `border-radius`
+- `.el-radio.is-bordered.el-radio--large .el-radio__label`　`--el-font-size-base` → `font-size`
+- `.el-radio.is-bordered.el-radio--small`　`--el-border-radius-base` → `border-radius`
+- `.el-radio__input.is-disabled .el-radio__inner`　`--el-disabled-bg-color` → `background-color`，`--el-disabled-border-color` → `border-color`
+- `.el-radio__input.is-disabled .el-radio__inner:after`　`--el-disabled-bg-color` → `background-color`
+- `.el-radio__input.is-disabled.is-checked .el-radio__inner`　`--el-disabled-bg-color` → `background-color`，`--el-disabled-border-color` → `border-color`
+- `.el-radio__input.is-disabled.is-checked .el-radio__inner:after`　`--el-text-color-placeholder` → `background-color`
+- `.el-radio__input.is-disabled+span.el-radio__label`　`--el-text-color-placeholder` → `color`
+- `.el-radio__input.is-checked .el-radio__inner`　`--el-color-primary` → `border-color、background`
+- `.el-radio__input.is-checked .el-radio__inner:after`　`--el-color-white` → `background-color`
+- `.el-radio__input.is-checked+.el-radio__label`　`--el-color-primary` → `color`
+- `.el-radio__input.is-focus .el-radio__inner`　`--el-radio-input-border-color-hover` → `border-color`
+- `.el-radio__inner`　`--el-radio-input-border` → `border`，`--el-radio-input-border-radius` → `border-radius`，`--el-radio-input-width` → `width`，`--el-radio-input-height` → `height`，`--el-radio-input-bg-color` → `background-color`
+- `.el-radio__inner:hover`　`--el-radio-input-border-color-hover` → `border-color`
+- `.el-radio__inner:after`　`--el-radio-input-border-radius` → `border-radius`
+- `.el-radio__original:focus-visible+.el-radio__inner`　`--el-radio-input-border-color-hover` → `outline`，`--el-radio-input-border-radius` → `border-radius`
+- `.el-radio:focus:not(:focus-visible):not(.is-focus):not(:active):not(.is-disabled) .el-radio__inner`　`--el-radio-input-border-color-hover` → `box-shadow`
+- `.el-radio__label`　`--el-radio-font-size` → `font-size`
+
+</details>
+
+<details>
+<summary>Element Plus · range（10 条）</summary>
+
+- `.el-range-editor.is-active,.el-range-editor.is-active:hover`　`--el-input-focus-border-color` → `box-shadow`
+- `.el-range-editor--large`　`--el-component-size-large` → `line-height`
+- `.el-range-editor--large.el-input__wrapper`　`--el-component-size-large` → `height`
+- `.el-range-editor--small`　`--el-component-size-small` → `line-height`
+- `.el-range-editor--small.el-input__wrapper`　`--el-component-size-small` → `height`
+- `.el-range-editor.is-disabled`　`--el-disabled-bg-color` → `background-color`，`--el-disabled-border-color` → `border-color`，`--el-disabled-text-color` → `color`
+- `.el-range-editor.is-disabled:hover,.el-range-editor.is-disabled:focus`　`--el-disabled-border-color` → `border-color`
+- `.el-range-editor.is-disabled input`　`--el-disabled-bg-color` → `background-color`，`--el-disabled-text-color` → `color`
+- `.el-range-editor.is-disabled input::placeholder`　`--el-text-color-placeholder` → `color`
+- `.el-range-editor.is-disabled .el-range-separator`　`--el-disabled-text-color` → `color`
+
+</details>
+
+<details>
+<summary>Element Plus · rate（8 条）</summary>
+
+- `.el-rate`　`--el-font-size-base` → `--el-rate-font-size`，`--el-border-color-darker` → `--el-rate-void-color`，`--el-fill-color` → `--el-rate-disabled-void-color`，`--el-text-color-primary` → `--el-rate-text-color`，`--el-color-primary-light-5` → `--el-rate-outline-color`
+- `.el-rate:focus-visible .el-rate__item .el-rate__icon.is-focus-visible`　`--el-rate-outline-color` → `outline`
+- `.el-rate__item`　`--el-rate-void-color` → `color`
+- `.el-rate .el-rate__icon`　`--el-rate-icon-size` → `font-size`，`--el-rate-icon-margin` → `margin-right`，`--el-transition-duration` → `transition`
+- `.el-rate .el-rate__icon.is-active`　`--el-rate-fill-color` → `color`
+- `.el-rate__decimal`　`--el-rate-fill-color` → `color`
+- `.el-rate__text`　`--el-rate-font-size` → `font-size`，`--el-rate-text-color` → `color`
+- `.el-rate.is-disabled .el-rate__item`　`--el-rate-disabled-void-color` → `color`
+
+</details>
+
+<details>
+<summary>Element Plus · result（13 条）</summary>
+
+- `.el-result`　`--el-result-padding` → `padding`
+- `.el-result__icon svg`　`--el-result-icon-font-size` → `width、height`
+- `.el-result__title`　`--el-result-title-margin-top` → `margin-top`
+- `.el-result__title p`　`--el-result-title-font-size` → `font-size`，`--el-text-color-primary` → `color`
+- `.el-result__subtitle`　`--el-result-subtitle-margin-top` → `margin-top`
+- `.el-result__subtitle p`　`--el-font-size-base` → `font-size`，`--el-text-color-regular` → `color`
+- `.el-result__extra`　`--el-result-extra-margin-top` → `margin-top`
+- `.el-result .icon-primary`　`--el-color-primary` → `--el-result-color`，`--el-result-color` → `color`
+- `.el-result .icon-success`　`--el-color-success` → `--el-result-color`，`--el-result-color` → `color`
+- `.el-result .icon-warning`　`--el-color-warning` → `--el-result-color`，`--el-result-color` → `color`
+- `.el-result .icon-danger`　`--el-color-danger` → `--el-result-color`，`--el-result-color` → `color`
+- `.el-result .icon-error`　`--el-color-error` → `--el-result-color`，`--el-result-color` → `color`
+- `.el-result .icon-info`　`--el-color-info` → `--el-result-color`，`--el-result-color` → `color`
+
+</details>
+
+<details>
+<summary>Element Plus · scrollbar（3 条）</summary>
+
+- `.el-scrollbar`　`--el-text-color-secondary` → `--el-scrollbar-bg-color、--el-scrollbar-hover-bg-color`
+- `.el-scrollbar__thumb`　`--el-scrollbar-bg-color + --el-text-color-secondary` → `background-color`，`--el-transition-duration` → `transition`，`--el-scrollbar-opacity` → `opacity`
+- `.el-scrollbar__thumb:hover`　`--el-scrollbar-hover-bg-color + --el-text-color-secondary` → `background-color`，`--el-scrollbar-hover-opacity` → `opacity`
+
+</details>
+
+<details>
+<summary>Element Plus · segmented（15 条）</summary>
+
+- `.el-segmented`　`--el-text-color-regular` → `--el-segmented-color`，`--el-fill-color-light` → `--el-segmented-bg-color`，`--el-color-white` → `--el-segmented-item-selected-color`，`--el-color-primary` → `--el-segmented-item-selected-bg-color`，`--el-color-primary-light-5` → `--el-segmented-item-selected-disabled-bg-color`，`--el-text-color-primary` → `--el-segmented-item-hover-color`，`--el-fill-color-dark` → `--el-segmented-item-hover-bg-color`，`--el-fill-color-darker` → `--el-segmented-item-active-bg-color`，`--el-text-color-placeholder` → `--el-segmented-item-disabled-color`，`--el-segmented-bg-color` → `background`，`--el-segmented-padding` → `padding`，`--el-border-radius-base` → `border-radius`，`--el-segmented-color` → `color`
+- `.el-segmented__item-selected`　`--el-segmented-item-selected-bg-color` → `background`，`--el-border-radius-base` → `border-radius`
+- `.el-segmented__item-selected.is-disabled`　`--el-segmented-item-selected-disabled-bg-color` → `background`
+- `.el-segmented__item-selected.is-focus-visible:before`　`--el-segmented-item-selected-bg-color` → `outline`
+- `.el-segmented__item`　`--el-border-radius-base` → `border-radius`
+- `.el-segmented__item:not(.is-disabled):not(.is-selected):hover`　`--el-segmented-item-hover-color` → `color`，`--el-segmented-item-hover-bg-color` → `background`
+- `.el-segmented__item:not(.is-disabled):not(.is-selected):active`　`--el-segmented-item-active-bg-color` → `background`
+- `.el-segmented__item.is-selected,.el-segmented__item.is-selected.is-disabled`　`--el-segmented-item-selected-color` → `color`
+- `.el-segmented__item.is-disabled`　`--el-segmented-item-disabled-color` → `color`
+- `.el-segmented--large`　`--el-border-radius-base` → `border-radius`
+- `.el-segmented--large .el-segmented__item-selected`　`--el-border-radius-base` → `border-radius`
+- `.el-segmented--large .el-segmented__item`　`--el-border-radius-base` → `border-radius`
+- `.el-segmented--small`　`--el-border-radius-base` → `border-radius`
+- `.el-segmented--small .el-segmented__item-selected`　`--el-border-radius-base` → `border-radius`
+- `.el-segmented--small .el-segmented__item`　`--el-border-radius-base` → `border-radius`
+
+</details>
+
+<details>
+<summary>Element Plus · select（28 条）</summary>
+
+- `.el-select-dropdown`　`--el-index-top` → `z-index`，`--el-border-radius-base` → `border-radius`
+- `.el-select-dropdown__loading,.el-select-dropdown__empty`　`--el-text-color-secondary` → `color`，`--el-select-font-size` → `font-size`
+- `.el-select-dropdown__header`　`--el-border-color-light` → `border-bottom`
+- `.el-select-dropdown__footer`　`--el-border-color-light` → `border-top`
+- `.el-select-dropdown__item`　`--el-font-size-base` → `font-size`，`--el-text-color-regular` → `color`
+- `.el-select-dropdown__item.is-hovering`　`--el-fill-color-light` → `background-color`
+- `.el-select-dropdown__item.is-selected`　`--el-color-primary` → `color`
+- `.el-select-dropdown__item.is-disabled`　`--el-text-color-placeholder` → `color`
+- `.el-select-dropdown.is-multiple .el-select-dropdown__item.is-selected:after`　`--el-color-primary` → `background-color`
+- `.el-select-dropdown.is-multiple .el-select-dropdown__item.is-disabled:after`　`--el-text-color-placeholder` → `background-color`
+- `.el-select-group__title`　`--el-color-info` → `color`
+- `.el-select`　`--el-border-color-hover` → `--el-select-border-color-hover`，`--el-disabled-text-color` → `--el-select-disabled-color`，`--el-disabled-border-color` → `--el-select-disabled-border`，`--el-font-size-base` → `--el-select-font-size`，`--el-text-color-secondary` → `--el-select-close-hover-color`，`--el-text-color-placeholder` → `--el-select-input-color`，`--el-text-color-regular` → `--el-select-multiple-input-color`，`--el-color-primary` → `--el-select-input-focus-border-color`，`--el-select-width` → `width`
+- `.el-select__wrapper`　`--el-border-radius-base` → `border-radius`，`--el-fill-color-blank` → `background-color`，`--el-transition-box-shadow` → `transition`，`--el-border-color` → `box-shadow`
+- `.el-select__wrapper.is-focused`　`--el-color-primary` → `box-shadow`
+- `.el-select__wrapper.is-hovering:not(.is-focused)`　`--el-border-color-hover` → `box-shadow`
+- `.el-select__wrapper.is-disabled`　`--el-fill-color-light` → `background-color`，`--el-text-color-placeholder` → `color`，`--el-select-disabled-border` → `box-shadow`
+- `.el-select__wrapper.is-disabled:hover`　`--el-select-disabled-border` → `box-shadow`
+- `.el-select__wrapper.is-disabled.is-focus`　`--el-input-focus-border-color` → `box-shadow`
+- `.el-select__wrapper.is-disabled .el-select__selected-item`　`--el-select-disabled-color` → `color`
+- `.el-select__prefix,.el-select__suffix`　`--el-input-icon-color + --el-text-color-placeholder` → `color`
+- `.el-select__caret`　`--el-select-input-color` → `color`，`--el-select-input-font-size` → `font-size`，`--el-transition-duration` → `transition`
+- `.el-select__clear:hover`　`--el-select-close-hover-color` → `color`
+- `.el-select__selection .el-tag.el-tag--plain`　`--el-tag-border-color` → `border-color`
+- `.el-select__placeholder`　`--el-input-text-color + --el-text-color-regular` → `color`
+- `.el-select__placeholder.is-transparent`　`--el-text-color-placeholder` → `color`
+- `.el-select__popper.el-popper`　`--el-bg-color-overlay` → `background`，`--el-border-color-light` → `border`，`--el-box-shadow-light` → `box-shadow`
+- `.el-select__popper.el-popper .el-popper__arrow:before`　`--el-border-color-light` → `border`
+- `.el-select__input`　`--el-select-multiple-input-color` → `color`
+
+</details>
+
+<details>
+<summary>Element Plus · skeleton（12 条）</summary>
+
+- `.el-skeleton`　`--el-avatar-size` → `--el-skeleton-circle-size`
+- `.el-skeleton__item`　`--el-skeleton-color` → `background`，`--el-border-radius-base` → `border-radius`
+- `.el-skeleton__circle`　`--el-skeleton-circle-size` → `width、height、line-height`
+- `.el-skeleton__text`　`--el-font-size-small` → `height`
+- `.el-skeleton__caption`　`--el-font-size-extra-small` → `height`
+- `.el-skeleton__h1`　`--el-font-size-extra-large` → `height`
+- `.el-skeleton__h3`　`--el-font-size-large` → `height`
+- `.el-skeleton__h5`　`--el-font-size-medium` → `height`
+- `.el-skeleton__image svg`　`--el-svg-monochrome-grey` → `color`
+- `.el-skeleton`　`--el-fill-color` → `--el-skeleton-color`，`--el-fill-color-darker` → `--el-skeleton-to-color`
+- `.el-skeleton__first-line,.el-skeleton__paragraph`　`--el-skeleton-color` → `background`
+- `.el-skeleton.is-animated .el-skeleton__item`　`--el-skeleton-color + --el-skeleton-to-color` → `background`
+
+</details>
+
+<details>
+<summary>Element Plus · slider（12 条）</summary>
+
+- `.el-slider`　`--el-color-primary` → `--el-slider-main-bg-color`，`--el-border-color-light` → `--el-slider-runway-bg-color`，`--el-color-white` → `--el-slider-stop-bg-color`，`--el-text-color-placeholder` → `--el-slider-disabled-color`
+- `.el-slider__runway`　`--el-slider-height` → `height`，`--el-slider-runway-bg-color` → `background-color`，`--el-slider-border-radius` → `border-radius`
+- `.el-slider__runway.is-disabled .el-slider__bar`　`--el-slider-disabled-color` → `background-color`
+- `.el-slider__runway.is-disabled .el-slider__button`　`--el-slider-disabled-color` → `border-color`
+- `.el-slider__bar`　`--el-slider-height` → `height`，`--el-slider-main-bg-color` → `background-color`，`--el-slider-border-radius` → `border-top-left-radius、border-bottom-left-radius`
+- `.el-slider__button-wrapper`　`--el-slider-button-wrapper-size` → `height、width`，`--el-slider-button-wrapper-offset` → `top`
+- `.el-slider__button`　`--el-slider-button-size` → `width、height`，`--el-slider-main-bg-color` → `border`，`--el-color-white` → `background-color`，`--el-transition-duration-fast` → `transition`
+- `.el-slider__stop`　`--el-slider-height` → `height、width`，`--el-border-radius-circle` → `border-radius`，`--el-slider-stop-bg-color` → `background-color`
+- `.el-slider__marks-text`　`--el-color-info` → `color`
+- `.el-slider.is-vertical .el-slider__runway`　`--el-slider-height` → `width`
+- `.el-slider.is-vertical .el-slider__bar`　`--el-slider-height` → `width`
+- `.el-slider.is-vertical .el-slider__button-wrapper`　`--el-slider-button-wrapper-offset` → `left`
+
+</details>
+
+<details>
+<summary>Element Plus · spinner（1 条）</summary>
+
+- `.el-spinner-inner .path`　`--el-border-color-lighter` → `stroke`
+
+</details>
+
+<details>
+<summary>Element Plus · splitter（7 条）</summary>
+
+- `.el-splitter-bar__dragger:before,.el-splitter-bar__dragger:after`　`--el-border-color-light` → `background-color`
+- `.el-splitter-bar__dragger:hover:not(.is-disabled):before`　`--el-color-primary-light-5` → `background-color`
+- `.el-splitter-bar__dragger-active:before,.el-splitter-bar__dragger-active:after`　`--el-color-primary-light-3` → `background-color`
+- `.el-splitter-bar__dragger-active.el-splitter-bar__dragger-horizontal:after`　`--el-splitter-bar-offset` → `transform`
+- `.el-splitter-bar__dragger-active.el-splitter-bar__dragger-vertical:after`　`--el-splitter-bar-offset` → `transform`
+- `.el-splitter-bar__collapse-icon`　`--el-border-color-light` → `background`
+- `.el-splitter-bar__collapse-icon:hover`　`--el-color-primary-light-5` → `background-color`
+
+</details>
+
+<details>
+<summary>Element Plus · statistic（3 条）</summary>
+
+- `.el-statistic`　`--el-font-size-extra-small` → `--el-statistic-title-font-size`，`--el-text-color-regular` → `--el-statistic-title-color`，`--el-font-size-extra-large` → `--el-statistic-content-font-size`，`--el-text-color-primary` → `--el-statistic-content-color`
+- `.el-statistic__head`　`--el-statistic-title-font-weight` → `font-weight`，`--el-statistic-title-font-size` → `font-size`，`--el-statistic-title-color` → `color`
+- `.el-statistic__content`　`--el-statistic-content-font-weight` → `font-weight`，`--el-statistic-content-font-size` → `font-size`，`--el-statistic-content-color` → `color`
+
+</details>
+
+<details>
+<summary>Element Plus · step（18 条）</summary>
+
+- `.el-step__head.is-process`　`--el-text-color-primary` → `color、border-color`
+- `.el-step__head.is-wait`　`--el-text-color-placeholder` → `color、border-color`
+- `.el-step__head.is-success`　`--el-color-success` → `color、border-color`
+- `.el-step__head.is-error`　`--el-color-danger` → `color、border-color`
+- `.el-step__head.is-finish`　`--el-color-primary` → `color、border-color`
+- `.el-step__icon`　`--el-bg-color` → `background`
+- `.el-step__line`　`--el-text-color-placeholder` → `background-color`
+- `.el-step__title.is-process`　`--el-text-color-primary` → `color`
+- `.el-step__title.is-wait`　`--el-text-color-placeholder` → `color`
+- `.el-step__title.is-success`　`--el-color-success` → `color`
+- `.el-step__title.is-error`　`--el-color-danger` → `color`
+- `.el-step__title.is-finish`　`--el-color-primary` → `color`
+- `.el-step__description.is-process`　`--el-text-color-primary` → `color`
+- `.el-step__description.is-wait`　`--el-text-color-placeholder` → `color`
+- `.el-step__description.is-success`　`--el-color-success` → `color`
+- `.el-step__description.is-error`　`--el-color-danger` → `color`
+- `.el-step__description.is-finish`　`--el-color-primary` → `color`
+- `.el-step.is-simple .el-step__arrow:before,.el-step.is-simple .el-step__arrow:after`　`--el-text-color-placeholder` → `background`
+
+</details>
+
+<details>
+<summary>Element Plus · steps（1 条）</summary>
+
+- `.el-steps--simple`　`--el-fill-color-light` → `background`
+
+</details>
+
+<details>
+<summary>Element Plus · sub（8 条）</summary>
+
+- `.el-sub-menu__title`　`--el-menu-item-height` → `height、line-height`，`--el-menu-item-font-size` → `font-size`，`--el-menu-text-color` → `color`，`--el-menu-base-level-padding` → `padding`，`--el-transition-duration` → `transition`
+- `.el-sub-menu__title:hover`　`--el-menu-hover-bg-color` → `background-color`
+- `.el-sub-menu .el-menu-item`　`--el-menu-sub-item-height` → `height、line-height`
+- `.el-sub-menu.el-sub-menu__hide-arrow .el-sub-menu__title`　`--el-menu-base-level-padding` → `padding-right`
+- `.el-sub-menu.is-active .el-sub-menu__title`　`--el-menu-active-color` → `border-bottom-color`
+- `.el-sub-menu .el-icon`　`--el-menu-icon-width` → `width`
+- `.el-sub-menu .el-sub-menu__icon-arrow`　`--el-menu-base-level-padding` → `right`，`--el-transition-duration` → `transition`
+- `.horizontal-collapse-transition .el-sub-menu__title .el-sub-menu__icon-arrow`　`--el-transition-duration-fast` → `transition`
+
+</details>
+
+<details>
+<summary>Element Plus · switch（10 条）</summary>
+
+- `.el-switch`　`--el-color-primary` → `--el-switch-on-color`，`--el-border-color` → `--el-switch-off-color`
+- `.el-switch__label`　`--el-transition-duration-fast` → `transition`，`--el-text-color-primary` → `color`
+- `.el-switch__label.is-active`　`--el-color-primary` → `color`
+- `.el-switch__input:focus-visible~.el-switch__core`　`--el-switch-on-color` → `outline`
+- `.el-switch__core`　`--el-switch-border-color + --el-switch-off-color` → `border`，`--el-switch-off-color` → `background`，`--el-transition-duration` → `transition`
+- `.el-switch__core .el-switch__inner`　`--el-transition-duration` → `transition`
+- `.el-switch__core .el-switch__inner-wrapper`　`--el-color-white` → `color`
+- `.el-switch__core .el-switch__action`　`--el-border-radius-circle` → `border-radius`，`--el-transition-duration` → `transition`，`--el-color-white` → `background-color`，`--el-switch-off-color` → `color`
+- `.el-switch.is-checked .el-switch__core`　`--el-switch-border-color + --el-switch-on-color` → `border-color`，`--el-switch-on-color` → `background-color`
+- `.el-switch.is-checked .el-switch__core .el-switch__action`　`--el-switch-on-color` → `color`
+
+</details>
+
+<details>
+<summary>Element Plus · table（82 条）</summary>
+
+- `.el-table-filter`　`--el-border-color-lighter` → `border`，`--el-box-shadow-light` → `box-shadow`
+- `.el-table-filter__list-item`　`--el-font-size-base` → `font-size`
+- `.el-table-filter__list-item:hover,.el-table-filter__list-item:focus`　`--el-color-primary-light-9` → `background-color`，`--el-color-primary` → `color`
+- `.el-table-filter__list-item.is-active`　`--el-color-primary` → `background-color`
+- `.el-table-filter__bottom`　`--el-border-color-lighter` → `border-top`
+- `.el-table-filter__bottom button`　`--el-border-radius-base` → `border-radius`，`--el-transition-duration-fast` → `transition`
+- `.el-table-filter__bottom button:focus-visible`　`--el-color-primary` → `outline`
+- `.el-table-filter__bottom button`　`--el-text-color-regular` → `color`，`--el-font-size-small` → `font-size`
+- `.el-table-filter__bottom button:hover`　`--el-color-primary` → `color`
+- `.el-table-filter__bottom button.is-disabled`　`--el-disabled-text-color` → `color`
+- `.el-table`　`--el-border-color-lighter` → `--el-table-border-color`，`--el-table-border-color` → `--el-table-border`，`--el-text-color-regular` → `--el-table-text-color`，`--el-text-color-secondary` → `--el-table-header-text-color`，`--el-fill-color-light` → `--el-table-row-hover-bg-color`，`--el-color-primary-light-9` → `--el-table-current-row-bg-color`，`--el-fill-color-blank` → `--el-table-header-bg-color、--el-table-bg-color、--el-table-tr-bg-color、--el-table-expanded-cell-bg-color`，`--el-box-shadow-light` → `--el-table-fixed-box-shadow`，`--el-index-normal` → `--el-table-index`，`--el-table-bg-color` → `background-color`，`--el-font-size-base` → `font-size`，`--el-table-text-color` → `color`
+- `.el-table__empty-text`　`--el-text-color-secondary` → `color`
+- `.el-table__expand-icon`　`--el-border-radius-base` → `border-radius`，`--el-transition-duration-fast` → `transition`
+- `.el-table__expand-icon:focus-visible`　`--el-color-primary` → `outline`
+- `.el-table__expand-icon`　`--el-text-color-regular` → `color`
+- `.el-table__expand-icon.is-disabled`　`--el-disabled-text-color` → `color`
+- `.el-table__expanded-cell`　`--el-table-expanded-cell-bg-color` → `background-color`
+- `.el-table thead`　`--el-table-header-text-color` → `color`
+- `.el-table thead.is-group th.el-table__cell`　`--el-fill-color-light` → `background`
+- `.el-table .el-table__cell`　`--el-table-index` → `z-index`
+- `.el-table--large`　`--el-font-size-base` → `font-size`
+- `.el-table--default`　`--el-font-size-base` → `font-size`
+- `.el-table--small`　`--el-font-size-extra-small` → `font-size`
+- `.el-table tr`　`--el-table-tr-bg-color` → `background-color`
+- `.el-table th.el-table__cell.is-leaf,.el-table td.el-table__cell`　`--el-table-border` → `border-bottom`
+- `.el-table th.el-table__cell`　`--el-table-header-bg-color` → `background-color`
+- `.el-table th.el-table__cell>.cell.highlight`　`--el-color-primary` → `color`
+- `.el-table--border:after,.el-table--border:before,.el-table--border .el-table__inner-wrapper:after,.el-table__inner-wrapper:before`　`--el-table-border-color` → `background-color`，`--el-table-index` → `z-index`
+- `.el-table--border .el-table__inner-wrapper:after`　`--el-table-index` → `z-index`
+- `.el-table--border .el-table__cell`　`--el-table-border` → `border-right`
+- `.el-table--border th.el-table__cell.gutter:last-of-type`　`--el-table-border` → `border-bottom`
+- `.el-table--border th.el-table__cell`　`--el-table-border` → `border-bottom`
+- `.el-table__header-wrapper tr td.el-table-fixed-column--left,.el-table__header-wrapper tr td.el-table-fixed-column--right,.el-table__header-wrapper tr th.el-table-fixed-column--left,.el-table__header-wrapper tr th.el-table-fixed-column--right,.el-table__body-wrapper tr td.el-table-fixed-column--left,.el-table__body-wrapper tr td.el-table-fixed-column--right,.el-table__body-wrapper tr th.el-table-fixed-column--left,.el-table__body-wrapper tr th.el-table-fixed-column--right,.el-table__footer-wrapper tr td.el-table-fixed-column--left,.el-table__footer-wrapper tr td.el-table-fixed-column--right,.el-table__footer-wrapper tr th.el-table-fixed-column--left,.el-table__footer-wrapper tr th.el-table-fixed-column--right`　`--el-table-index` → `z-index`
+- `.el-table__header-wrapper tr td.el-table__fixed-right-patch,.el-table__header-wrapper tr th.el-table__fixed-right-patch,.el-table__body-wrapper tr td.el-table__fixed-right-patch,.el-table__body-wrapper tr th.el-table__fixed-right-patch,.el-table__footer-wrapper tr td.el-table__fixed-right-patch,.el-table__footer-wrapper tr th.el-table__fixed-right-patch`　`--el-table-index` → `z-index`
+- `.el-table__header-wrapper tr th.el-table-fixed-column--left,.el-table__header-wrapper tr th.el-table-fixed-column--right`　`--el-table-header-bg-color` → `background-color`
+- `.el-table__header-wrapper tbody td.el-table__cell`　`--el-table-row-hover-bg-color` → `background-color`，`--el-table-text-color` → `color`
+- `.el-table__footer-wrapper tfoot td.el-table__cell`　`--el-table-row-hover-bg-color` → `background-color`，`--el-table-text-color` → `color`
+- `.el-table.is-scrolling-left .el-table-fixed-column--right.is-first-column:before`　`--el-table-fixed-right-column` → `box-shadow`
+- `.el-table.is-scrolling-left.el-table--border .el-table-fixed-column--left.is-last-column.el-table__cell`　`--el-table-border` → `border-right`
+- `.el-table.is-scrolling-left th.el-table-fixed-column--left`　`--el-table-header-bg-color` → `background-color`
+- `.el-table.is-scrolling-right .el-table-fixed-column--left.is-last-column:before`　`--el-table-fixed-left-column` → `box-shadow`
+- `.el-table.is-scrolling-right th.el-table-fixed-column--right`　`--el-table-header-bg-color` → `background-color`
+- `.el-table.is-scrolling-middle .el-table-fixed-column--right.is-first-column:before`　`--el-table-fixed-right-column` → `box-shadow`
+- `.el-table.is-scrolling-middle .el-table-fixed-column--left.is-last-column:before`　`--el-table-fixed-left-column` → `box-shadow`
+- `.el-table.is-scrolling-none th.el-table-fixed-column--left,.el-table.is-scrolling-none th.el-table-fixed-column--right`　`--el-table-header-bg-color` → `background-color`
+- `.el-table__body-wrapper .el-scrollbar__bar`　`--el-table-index` → `z-index`
+- `.el-table .caret-wrapper`　`--el-border-radius-base` → `border-radius`，`--el-transition-duration-fast` → `transition`
+- `.el-table .caret-wrapper:focus-visible`　`--el-color-primary` → `outline`
+- `.el-table .sort-caret.ascending`　`--el-text-color-placeholder` → `border-bottom-color`
+- `.el-table .sort-caret.descending`　`--el-text-color-placeholder` → `border-top-color`
+- `.el-table .ascending .sort-caret.ascending`　`--el-color-primary` → `border-bottom-color`
+- `.el-table .descending .sort-caret.descending`　`--el-color-primary` → `border-top-color`
+- `.el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell`　`--el-fill-color-lighter` → `background`
+- `.el-table--striped .el-table__body tr.el-table__row--striped.current-row td.el-table__cell`　`--el-table-current-row-bg-color` → `background-color`
+- `.el-table__body tr.hover-row>td.el-table__cell,.el-table__body tr.hover-row.current-row>td.el-table__cell,.el-table__body tr.hover-row.el-table__row--striped>td.el-table__cell,.el-table__body tr.hover-row.el-table__row--striped.current-row>td.el-table__cell,.el-table__body tr>td.hover-cell`　`--el-table-row-hover-bg-color` → `background-color`
+- `.el-table__body tr.current-row>td.el-table__cell`　`--el-table-current-row-bg-color` → `background-color`
+- `.el-table.el-table--scrollable-y .el-table__body-header`　`--el-table-index` → `z-index`
+- `.el-table.el-table--scrollable-y .el-table__body-footer`　`--el-table-index` → `z-index`
+- `.el-table__column-resize-proxy`　`--el-table-border` → `border-left`，`--el-table-index` → `z-index`
+- `.el-table__column-filter-trigger`　`--el-border-radius-base` → `border-radius`，`--el-transition-duration-fast` → `transition`
+- `.el-table__column-filter-trigger:focus-visible`　`--el-color-primary` → `outline`
+- `.el-table__column-filter-trigger i`　`--el-color-info` → `color`
+- `.el-table__border-left-patch`　`--el-table-index` → `z-index`，`--el-table-border-color` → `background-color`
+- `.el-table__border-bottom-patch`　`--el-table-index` → `z-index`，`--el-table-border-color` → `background-color`
+- `.el-table__border-right-patch`　`--el-table-index` → `z-index`，`--el-table-border-color` → `background-color`
+- `.el-table--enable-row-hover .el-table__body tr:hover>td.el-table__cell`　`--el-table-row-hover-bg-color` → `background-color`
+- `.el-table .el-table.el-table--border .el-table__cell`　`--el-table-border` → `border-right`
+- `.el-table-v2`　`--el-border-color-lighter` → `--el-table-border-color`，`--el-table-border-color` → `--el-table-border`，`--el-text-color-regular` → `--el-table-text-color`，`--el-text-color-secondary` → `--el-table-header-text-color`，`--el-fill-color-light` → `--el-table-row-hover-bg-color`，`--el-color-primary-light-9` → `--el-table-current-row-bg-color`，`--el-fill-color-blank` → `--el-table-header-bg-color、--el-table-bg-color、--el-table-tr-bg-color、--el-table-expanded-cell-bg-color`，`--el-box-shadow-light` → `--el-table-fixed-box-shadow`，`--el-index-normal` → `--el-table-index`，`--el-font-size-base` → `font-size`
+- `.el-table-v2__main`　`--el-bg-color` → `background-color`
+- `.el-table-v2__left`　`--el-bg-color` → `background-color`
+- `.el-table-v2__right`　`--el-bg-color` → `background-color`
+- `.el-table-v2__header-row,.el-table-v2__row`　`--el-table-scrollbar-size` → `padding-inline-end`
+- `.el-table-v2__header-row`　`--el-table-border` → `border-bottom`
+- `.el-table-v2__header-cell`　`--el-table-header-bg-color` → `background-color`，`--el-table-header-text-color` → `color`
+- `.el-table-v2__sort-icon`　`--el-border-radius-base` → `border-radius`，`--el-transition-duration-fast` → `transition`
+- `.el-table-v2__sort-icon:focus-visible`　`--el-color-primary` → `outline`
+- `.el-table-v2__sort-icon`　`--el-transition-duration` → `transition`
+- `.el-table-v2__row`　`--el-table-border` → `border-bottom`，`--el-transition-duration` → `transition`
+- `.el-table-v2__row.is-hovered,.el-table-v2__row:hover`　`--el-table-row-hover-bg-color` → `background-color`
+- `.el-table-v2__expand-icon`　`--el-border-radius-base` → `border-radius`，`--el-transition-duration-fast` → `transition`
+- `.el-table-v2__expand-icon:focus-visible`　`--el-color-primary` → `outline`
+- `.el-table-v2__expand-icon svg`　`--el-transition-duration` → `transition`
+
+</details>
+
+<details>
+<summary>Element Plus · tabs（36 条）</summary>
+
+- `.el-tabs__active-bar`　`--el-color-primary` → `background-color`，`--el-transition-duration + --el-transition-function-ease-in-out-bezier` → `transition`
+- `.el-tabs__active-bar.is-hidden~.is-active:after`　`--el-color-primary` → `background-color`
+- `.el-tabs__new-tab`　`--el-border-color` → `border`，`--el-text-color-primary` → `color`
+- `.el-tabs__new-tab:hover`　`--el-color-primary` → `color`
+- `.el-tabs__nav-wrap:after`　`--el-border-color-light` → `background-color`，`--el-index-normal` → `z-index`
+- `.el-tabs__nav-next,.el-tabs__nav-prev`　`--el-text-color-secondary` → `color`
+- `.el-tabs__nav-next.is-disabled,.el-tabs__nav-prev.is-disabled`　`--el-text-color-disabled` → `color`
+- `.el-tabs__nav`　`--el-transition-duration` → `transition`，`--el-index-normal` → `z-index`
+- `.el-tabs__item`　`--el-tabs-header-height` → `height`，`--el-font-size-base` → `font-size`，`--el-text-color-primary` → `color`
+- `.el-tabs__item:focus-visible`　`--el-color-primary` → `box-shadow`
+- `.el-tabs__item .is-icon-close`　`--el-transition-duration + --el-transition-function-ease-in-out-bezier` → `transition`
+- `.el-tabs__item .is-icon-close:hover`　`--el-text-color-placeholder` → `background-color`
+- `.el-tabs__item.is-active`　`--el-color-primary` → `color`
+- `.el-tabs__item:hover`　`--el-color-primary` → `color`
+- `.el-tabs__item.is-disabled`　`--el-disabled-text-color` → `color`
+- `.el-tabs--card>.el-tabs__header`　`--el-border-color-light` → `border-bottom`，`--el-tabs-header-height` → `height`
+- `.el-tabs--card>.el-tabs__header .el-tabs__nav`　`--el-border-color-light` → `border`
+- `.el-tabs--card>.el-tabs__header .el-tabs__item`　`--el-border-color-light` → `border-left`，`--el-transition-duration + --el-transition-function-ease-in-out-bezier` → `transition`
+- `.el-tabs--card>.el-tabs__header .el-tabs__item.is-active`　`--el-bg-color` → `border-bottom-color`
+- `.el-tabs--border-card`　`--el-bg-color-overlay` → `background`，`--el-border-color` → `border`
+- `.el-tabs--border-card>.el-tabs__header`　`--el-fill-color-light` → `background-color`，`--el-border-color-light` → `border-bottom`
+- `.el-tabs--border-card>.el-tabs__header .el-tabs__item`　`--el-transition-duration + --el-transition-function-ease-in-out-bezier` → `transition`，`--el-text-color-secondary` → `color`
+- `.el-tabs--border-card>.el-tabs__header .el-tabs__item.is-active`　`--el-color-primary` → `color`，`--el-bg-color-overlay` → `background-color`，`--el-border-color` → `border-right-color、border-left-color`
+- `.el-tabs--border-card>.el-tabs__header .el-tabs__item:not(.is-disabled):hover`　`--el-color-primary` → `color`
+- `.el-tabs--border-card>.el-tabs__header .el-tabs__item.is-disabled`　`--el-disabled-text-color` → `color`
+- `.el-tabs--bottom.el-tabs--border-card .el-tabs__header.is-bottom`　`--el-border-color` → `border-top`
+- `.el-tabs--left.el-tabs--card .el-tabs__item.is-left`　`--el-border-color-light` → `border-right、border-top`
+- `.el-tabs--left.el-tabs--card .el-tabs__item.is-left:first-child`　`--el-border-color-light` → `border-right`
+- `.el-tabs--left.el-tabs--card .el-tabs__item.is-left.is-active`　`--el-border-color-light` → `border`
+- `.el-tabs--left.el-tabs--card .el-tabs__nav`　`--el-border-color-light` → `border-bottom`
+- `.el-tabs--left.el-tabs--border-card .el-tabs__header.is-left`　`--el-border-color` → `border-right`
+- `.el-tabs--right.el-tabs--card .el-tabs__item.is-right`　`--el-border-color-light` → `border-top`
+- `.el-tabs--right.el-tabs--card .el-tabs__item.is-right:first-child`　`--el-border-color-light` → `border-left`
+- `.el-tabs--right.el-tabs--card .el-tabs__item.is-right.is-active`　`--el-border-color-light` → `border`
+- `.el-tabs--right.el-tabs--card .el-tabs__nav`　`--el-border-color-light` → `border-bottom`
+- `.el-tabs--right.el-tabs--border-card .el-tabs__header.is-right`　`--el-border-color` → `border-left`
+
+</details>
+
+<details>
+<summary>Element Plus · tag（39 条）</summary>
+
+- `.el-tag`　`--el-tag-bg-color` → `background-color`，`--el-tag-border-color` → `border-color`，`--el-tag-text-color` → `color`，`--el-tag-font-size` → `font-size`，`--el-tag-border-radius` → `border-radius`，`--el-color-primary-light-9` → `--el-tag-bg-color`，`--el-color-primary-light-8` → `--el-tag-border-color`，`--el-color-primary` → `--el-tag-hover-color`
+- `.el-tag.el-tag--primary`　`--el-color-primary-light-9` → `--el-tag-bg-color`，`--el-color-primary-light-8` → `--el-tag-border-color`，`--el-color-primary` → `--el-tag-hover-color`
+- `.el-tag.el-tag--success`　`--el-color-success-light-9` → `--el-tag-bg-color`，`--el-color-success-light-8` → `--el-tag-border-color`，`--el-color-success` → `--el-tag-hover-color`
+- `.el-tag.el-tag--warning`　`--el-color-warning-light-9` → `--el-tag-bg-color`，`--el-color-warning-light-8` → `--el-tag-border-color`，`--el-color-warning` → `--el-tag-hover-color`
+- `.el-tag.el-tag--danger`　`--el-color-danger-light-9` → `--el-tag-bg-color`，`--el-color-danger-light-8` → `--el-tag-border-color`，`--el-color-danger` → `--el-tag-hover-color`
+- `.el-tag.el-tag--error`　`--el-color-error-light-9` → `--el-tag-bg-color`，`--el-color-error-light-8` → `--el-tag-border-color`，`--el-color-error` → `--el-tag-hover-color`
+- `.el-tag.el-tag--info`　`--el-color-info-light-9` → `--el-tag-bg-color`，`--el-color-info-light-8` → `--el-tag-border-color`，`--el-color-info` → `--el-tag-hover-color`
+- `.el-tag.is-hit`　`--el-color-primary` → `border-color`
+- `.el-tag.is-round`　`--el-tag-border-radius-rounded` → `border-radius`
+- `.el-tag .el-tag__close`　`--el-tag-text-color` → `color`
+- `.el-tag .el-tag__close:hover`　`--el-color-white` → `color`，`--el-tag-hover-color` → `background-color`
+- `.el-tag.el-tag--primary`　`--el-color-primary` → `--el-tag-text-color`
+- `.el-tag.el-tag--success`　`--el-color-success` → `--el-tag-text-color`
+- `.el-tag.el-tag--warning`　`--el-color-warning` → `--el-tag-text-color`
+- `.el-tag.el-tag--danger`　`--el-color-danger` → `--el-tag-text-color`
+- `.el-tag.el-tag--error`　`--el-color-error` → `--el-tag-text-color`
+- `.el-tag.el-tag--info`　`--el-color-info` → `--el-tag-text-color`
+- `.el-tag .el-icon`　`--el-icon-size` → `font-size、height、width`
+- `.el-tag .el-tag__close:focus-visible`　`--el-color-primary` → `outline`
+- `.el-tag--dark`　`--el-color-white` → `--el-tag-text-color`，`--el-color-primary` → `--el-tag-bg-color、--el-tag-border-color`，`--el-color-primary-light-3` → `--el-tag-hover-color`
+- `.el-tag--dark.el-tag--primary`　`--el-color-primary` → `--el-tag-bg-color、--el-tag-border-color`，`--el-color-primary-light-3` → `--el-tag-hover-color`
+- `.el-tag--dark.el-tag--success`　`--el-color-success` → `--el-tag-bg-color、--el-tag-border-color`，`--el-color-success-light-3` → `--el-tag-hover-color`
+- `.el-tag--dark.el-tag--warning`　`--el-color-warning` → `--el-tag-bg-color、--el-tag-border-color`，`--el-color-warning-light-3` → `--el-tag-hover-color`
+- `.el-tag--dark.el-tag--danger`　`--el-color-danger` → `--el-tag-bg-color、--el-tag-border-color`，`--el-color-danger-light-3` → `--el-tag-hover-color`
+- `.el-tag--dark.el-tag--error`　`--el-color-error` → `--el-tag-bg-color、--el-tag-border-color`，`--el-color-error-light-3` → `--el-tag-hover-color`
+- `.el-tag--dark.el-tag--info`　`--el-color-info` → `--el-tag-bg-color、--el-tag-border-color`，`--el-color-info-light-3` → `--el-tag-hover-color`
+- `.el-tag--dark.el-tag--primary,.el-tag--dark.el-tag--success,.el-tag--dark.el-tag--warning,.el-tag--dark.el-tag--danger,.el-tag--dark.el-tag--error,.el-tag--dark.el-tag--info`　`--el-color-white` → `--el-tag-text-color`
+- `.el-tag--plain,.el-tag--plain.el-tag--primary`　`--el-fill-color-blank` → `--el-tag-bg-color`，`--el-color-primary-light-5` → `--el-tag-border-color`，`--el-color-primary` → `--el-tag-hover-color`
+- `.el-tag--plain.el-tag--success`　`--el-fill-color-blank` → `--el-tag-bg-color`，`--el-color-success-light-5` → `--el-tag-border-color`，`--el-color-success` → `--el-tag-hover-color`
+- `.el-tag--plain.el-tag--warning`　`--el-fill-color-blank` → `--el-tag-bg-color`，`--el-color-warning-light-5` → `--el-tag-border-color`，`--el-color-warning` → `--el-tag-hover-color`
+- `.el-tag--plain.el-tag--danger`　`--el-fill-color-blank` → `--el-tag-bg-color`，`--el-color-danger-light-5` → `--el-tag-border-color`，`--el-color-danger` → `--el-tag-hover-color`
+- `.el-tag--plain.el-tag--error`　`--el-fill-color-blank` → `--el-tag-bg-color`，`--el-color-error-light-5` → `--el-tag-border-color`，`--el-color-error` → `--el-tag-hover-color`
+- `.el-tag--plain.el-tag--info`　`--el-fill-color-blank` → `--el-tag-bg-color`，`--el-color-info-light-5` → `--el-tag-border-color`，`--el-color-info` → `--el-tag-hover-color`
+- `.el-tag.el-tag--primary.is-hit`　`--el-color-primary` → `border-color`
+- `.el-tag.el-tag--success.is-hit`　`--el-color-success` → `border-color`
+- `.el-tag.el-tag--warning.is-hit`　`--el-color-warning` → `border-color`
+- `.el-tag.el-tag--danger.is-hit`　`--el-color-danger` → `border-color`
+- `.el-tag.el-tag--error.is-hit`　`--el-color-error` → `border-color`
+- `.el-tag.el-tag--info.is-hit`　`--el-color-info` → `border-color`
+
+</details>
+
+<details>
+<summary>Element Plus · text（10 条）</summary>
+
+- `.el-text`　`--el-font-size-base` → `--el-text-font-size`，`--el-text-color-regular` → `--el-text-color`，`--el-text-font-size` → `font-size`，`--el-text-color` → `color`
+- `.el-text--large`　`--el-font-size-medium` → `--el-text-font-size`
+- `.el-text--default`　`--el-font-size-base` → `--el-text-font-size`
+- `.el-text--small`　`--el-font-size-extra-small` → `--el-text-font-size`
+- `.el-text.el-text--primary`　`--el-color-primary` → `--el-text-color`
+- `.el-text.el-text--success`　`--el-color-success` → `--el-text-color`
+- `.el-text.el-text--warning`　`--el-color-warning` → `--el-text-color`
+- `.el-text.el-text--danger`　`--el-color-danger` → `--el-text-color`
+- `.el-text.el-text--error`　`--el-color-error` → `--el-text-color`
+- `.el-text.el-text--info`　`--el-color-info` → `--el-text-color`
+
+</details>
+
+<details>
+<summary>Element Plus · textarea（12 条）</summary>
+
+- `.el-textarea`　`--el-text-color-regular` → `--el-input-text-color`，`--el-border` → `--el-input-border`，`--el-border-color-hover` → `--el-input-hover-border、--el-input-hover-border-color`，`--el-color-primary` → `--el-input-focus-border、--el-input-focus-border-color`，`--el-border-color` → `--el-input-border-color`，`--el-border-radius-base` → `--el-input-border-radius`，`--el-fill-color-blank` → `--el-input-bg-color`，`--el-text-color-placeholder` → `--el-input-icon-color、--el-input-placeholder-color`，`--el-text-color-secondary` → `--el-input-clear-hover-color`，`--el-font-size-base` → `font-size`
+- `.el-textarea__inner`　`--el-input-text-color + --el-text-color-regular` → `color`，`--el-input-bg-color + --el-fill-color-blank` → `background-color`，`--el-input-border-color + --el-border-color` → `box-shadow`，`--el-input-border-radius + --el-border-radius-base` → `border-radius`，`--el-transition-box-shadow` → `transition`
+- `.el-textarea__inner::placeholder`　`--el-input-placeholder-color + --el-text-color-placeholder` → `color`
+- `.el-textarea__inner:hover`　`--el-input-hover-border-color` → `box-shadow`
+- `.el-textarea__inner:focus`　`--el-input-focus-border-color` → `box-shadow`
+- `.el-textarea__clear`　`--el-input-icon-color` → `color`
+- `.el-textarea__clear:hover`　`--el-input-clear-hover-color` → `color`
+- `.el-textarea .el-input__count`　`--el-color-info` → `color`，`--el-fill-color-blank` → `background`
+- `.el-textarea.is-disabled .el-textarea__inner`　`--el-disabled-border-color` → `box-shadow`，`--el-disabled-bg-color` → `background-color`，`--el-disabled-text-color` → `color`
+- `.el-textarea.is-disabled .el-textarea__inner::placeholder`　`--el-text-color-placeholder` → `color`
+- `.el-textarea.is-exceed .el-textarea__inner`　`--el-color-danger` → `box-shadow`
+- `.el-textarea.is-exceed .el-input__count`　`--el-color-danger` → `color`
+
+</details>
+
+<details>
+<summary>Element Plus · time（13 条）</summary>
+
+- `.el-time-spinner__wrapper.is-arrow .el-time-spinner__item:hover:not(.is-disabled):not(.is-active)`　`--el-fill-color-light` → `background`
+- `.el-time-spinner__arrow`　`--el-text-color-secondary` → `color`，`--el-index-normal` → `z-index`
+- `.el-time-spinner__arrow:hover`　`--el-color-primary` → `color`
+- `.el-time-spinner__item`　`--el-text-color-regular` → `color`
+- `.el-time-spinner__item:hover:not(.is-disabled):not(.is-active)`　`--el-fill-color-light` → `background`
+- `.el-time-spinner__item.is-active:not(.is-disabled)`　`--el-text-color-primary` → `color`
+- `.el-time-spinner__item.is-disabled`　`--el-text-color-placeholder` → `color`
+- `.el-time-range-picker__body`　`--el-datepicker-border-color` → `border`
+- `.el-time-panel`　`--el-index-top` → `z-index`
+- `.el-time-panel__content:before`　`--el-border-color-light` → `border-top、border-bottom`
+- `.el-time-panel__footer`　`--el-timepicker-inner-border-color + --el-border-color-light` → `border-top`
+- `.el-time-panel__btn`　`--el-text-color-primary` → `color`
+- `.el-time-panel__btn.confirm`　`--el-timepicker-active-color + --el-color-primary` → `color`
+
+</details>
+
+<details>
+<summary>Element Plus · timeline（18 条）</summary>
+
+- `.el-timeline-item__tail`　`--el-timeline-node-color` → `border-left`
+- `.el-timeline-item .el-timeline-item__icon`　`--el-color-white` → `color`，`--el-font-size-small` → `font-size`
+- `.el-timeline-item__node`　`--el-timeline-node-color` → `background-color、border-color`
+- `.el-timeline-item__node--normal`　`--el-timeline-node-size-normal` → `width、height`
+- `.el-timeline-item__node--large`　`--el-timeline-node-size-large` → `width、height`
+- `.el-timeline-item__node.is-hollow`　`--el-color-white` → `background`
+- `.el-timeline-item__node--primary`　`--el-color-primary` → `background-color、border-color`
+- `.el-timeline-item__node--success`　`--el-color-success` → `background-color、border-color`
+- `.el-timeline-item__node--warning`　`--el-color-warning` → `background-color、border-color`
+- `.el-timeline-item__node--danger`　`--el-color-danger` → `background-color、border-color`
+- `.el-timeline-item__node--info`　`--el-color-info` → `background-color、border-color`
+- `.el-timeline-item__content`　`--el-text-color-primary` → `color`
+- `.el-timeline-item__timestamp`　`--el-text-color-secondary` → `color`，`--el-font-size-small` → `font-size`
+- `.el-timeline`　`--el-border-color-light` → `--el-timeline-node-color`，`--el-font-size-base` → `font-size`
+- `.el-timeline.is-alternate .el-timeline-item:nth-child(odd) .el-timeline-item__wrapper`　`--el-timeline-node-size-large` → `left`
+- `.el-timeline.is-alternate .el-timeline-item:nth-child(2n) .el-timeline-item__wrapper`　`--el-timeline-node-size-large` → `width`
+- `.el-timeline.is-alternate-reverse .el-timeline-item:nth-child(odd) .el-timeline-item__wrapper`　`--el-timeline-node-size-large` → `width`
+- `.el-timeline.is-alternate-reverse .el-timeline-item:nth-child(2n) .el-timeline-item__wrapper`　`--el-timeline-node-size-large` → `left`
+
+</details>
+
+<details>
+<summary>Element Plus · tour（17 条）</summary>
+
+- `.el-tour`　`--el-font-line-height-primary` → `--el-tour-font-line-height`，`--el-text-color-primary` → `--el-tour-title-text-color、--el-tour-color`，`--el-color-info` → `--el-tour-close-color`，`--el-bg-color` → `--el-tour-bg-color`
+- `.el-tour__hollow`　`--el-transition-duration` → `transition`
+- `.el-tour__content`　`--el-tour-border-radius` → `border-radius`，`--el-tour-width` → `width`，`--el-tour-padding-primary` → `padding`，`--el-tour-bg-color` → `background`，`--el-box-shadow-light` → `box-shadow`
+- `.el-tour__arrow`　`--el-tour-bg-color` → `background`
+- `.el-tour__closebtn`　`--el-message-close-size` → `font-size`
+- `.el-tour__closebtn .el-tour__close`　`--el-tour-close-color` → `color`
+- `.el-tour__closebtn:focus .el-tour__close,.el-tour__closebtn:hover .el-tour__close`　`--el-color-primary` → `color`
+- `.el-tour__header`　`--el-tour-padding-primary` → `padding-bottom`
+- `.el-tour__header.show-close`　`--el-tour-padding-primary + --el-message-close-size` → `padding-right`
+- `.el-tour__title`　`--el-tour-font-line-height` → `line-height`，`--el-tour-title-font-size` → `font-size`，`--el-tour-title-text-color` → `color`，`--el-tour-title-font-weight` → `font-weight`
+- `.el-tour__body`　`--el-tour-text-color` → `color`，`--el-tour-font-size` → `font-size`
+- `.el-tour__footer`　`--el-tour-padding-primary` → `padding-top`
+- `.el-tour__content .el-tour-indicator`　`--el-color-info-light-9` → `background`
+- `.el-tour__content .el-tour-indicator.is-active`　`--el-color-primary` → `background`
+- `.el-tour.el-tour--primary`　`--el-color-primary` → `--el-tour-bg-color`
+- `.el-tour.el-tour--primary .el-tour__closebtn:focus .el-tour__close,.el-tour.el-tour--primary .el-tour__closebtn:hover .el-tour__close`　`--el-tour-title-text-color` → `color`
+- `.el-tour.el-tour--primary .el-button--default`　`--el-color-primary` → `color、border-color`
+
+</details>
+
+<details>
+<summary>Element Plus · transfer（16 条）</summary>
+
+- `.el-transfer`　`--el-border-color-lighter` → `--el-transfer-border-color`，`--el-border-radius-base` → `--el-transfer-border-radius`，`--el-fill-color-light` → `--el-transfer-panel-header-bg-color`，`--el-font-size-base` → `font-size`
+- `.el-transfer-panel`　`--el-bg-color-overlay` → `background`，`--el-transfer-panel-width` → `width`
+- `.el-transfer-panel__body`　`--el-transfer-panel-body-height` → `height`，`--el-transfer-border-color` → `border-left、border-right、border-bottom`，`--el-transfer-border-radius` → `border-bottom-left-radius、border-bottom-right-radius`
+- `.el-transfer-panel__list`　`--el-transfer-panel-body-height` → `height`
+- `.el-transfer-panel__list.is-filterable`　`--el-transfer-filter-height` → `height`
+- `.el-transfer-panel__item`　`--el-transfer-item-height` → `height、line-height`
+- `.el-transfer-panel__item.el-checkbox`　`--el-text-color-regular` → `color`
+- `.el-transfer-panel__item:hover`　`--el-color-primary` → `color`
+- `.el-transfer-panel__item.el-checkbox .el-checkbox__label`　`--el-transfer-item-height` → `line-height`
+- `.el-transfer-panel__filter .el-input__inner`　`--el-transfer-filter-height` → `height`
+- `.el-transfer-panel .el-transfer-panel__header`　`--el-transfer-panel-header-height` → `height`，`--el-transfer-panel-header-bg-color` → `background`，`--el-transfer-border-color` → `border`，`--el-transfer-border-radius` → `border-top-left-radius、border-top-right-radius`，`--el-color-black` → `color`
+- `.el-transfer-panel .el-transfer-panel__header .el-checkbox .el-checkbox__label`　`--el-text-color-primary` → `color`
+- `.el-transfer-panel .el-transfer-panel__header-count`　`--el-text-color-secondary` → `color`
+- `.el-transfer-panel .el-transfer-panel__footer`　`--el-transfer-panel-footer-height` → `height`，`--el-bg-color-overlay` → `background`，`--el-transfer-border-color` → `border`，`--el-transfer-border-radius` → `border-bottom-left-radius、border-bottom-right-radius`
+- `.el-transfer-panel .el-transfer-panel__footer .el-checkbox`　`--el-text-color-regular` → `color`
+- `.el-transfer-panel .el-transfer-panel__empty`　`--el-transfer-item-height` → `height、line-height`，`--el-text-color-secondary` → `color`
+
+</details>
+
+<details>
+<summary>Element Plus · tree（11 条）</summary>
+
+- `.el-tree`　`--el-fill-color-light` → `--el-tree-node-hover-bg-color`，`--el-text-color-regular` → `--el-tree-text-color`，`--el-text-color-placeholder` → `--el-tree-expand-icon-color`，`--el-fill-color-blank` → `background`，`--el-tree-text-color` → `color`，`--el-font-size-base` → `font-size`
+- `.el-tree__empty-text`　`--el-text-color-secondary` → `color`，`--el-font-size-base` → `font-size`
+- `.el-tree__drop-indicator`　`--el-color-primary` → `background-color`
+- `.el-tree-node:focus>.el-tree-node__content`　`--el-tree-node-hover-bg-color` → `background-color`
+- `.el-tree-node.is-drop-inner>.el-tree-node__content .el-tree-node__label`　`--el-color-primary` → `background-color`
+- `.el-tree-node__content`　`--el-tree-node-content-height` → `--el-checkbox-height、height`
+- `.el-tree-node__content:hover`　`--el-tree-node-hover-bg-color` → `background-color`
+- `.el-tree-node__expand-icon`　`--el-tree-expand-icon-color` → `color`，`--el-transition-duration` → `transition`
+- `.el-tree-node__loading-icon`　`--el-font-size-base` → `font-size`，`--el-tree-expand-icon-color` → `color`
+- `.el-tree--highlight-current .el-tree-node.is-current>.el-tree-node__content`　`--el-color-primary-light-9` → `background-color`
+- `.el-tree-select`　`--el-fill-color-light` → `--el-tree-node-hover-bg-color`，`--el-text-color-regular` → `--el-tree-text-color`，`--el-text-color-placeholder` → `--el-tree-expand-icon-color`
+
+</details>
+
+<details>
+<summary>Element Plus · upload（43 条）</summary>
+
+- `.el-upload`　`--el-upload-picture-card-size` → `--el-upload-list-picture-card-size`
+- `.el-upload.is-disabled:focus`　`--el-border-color-darker` → `border-color`
+- `.el-upload.is-disabled:focus .el-upload-dragger`　`--el-border-color-darker` → `border-color`
+- `.el-upload.is-disabled .el-upload-dragger`　`--el-disabled-bg-color` → `background-color`
+- `.el-upload.is-disabled .el-upload-dragger .el-upload__text`　`--el-text-color-placeholder` → `color`
+- `.el-upload.is-disabled .el-upload-dragger .el-upload__text em`　`--el-disabled-text-color` → `color`
+- `.el-upload.is-disabled .el-upload-dragger:hover`　`--el-border-color-darker` → `border-color`
+- `.el-upload__tip`　`--el-text-color-regular` → `color`
+- `.el-upload--picture-card`　`--el-fill-color-lighter` → `background-color`，`--el-border-color-darker` → `border`，`--el-upload-picture-card-size` → `width、height`
+- `.el-upload--picture-card>i`　`--el-text-color-secondary` → `color`
+- `.el-upload--picture-card:hover`　`--el-color-primary` → `border-color、color`
+- `.el-upload:focus`　`--el-color-primary` → `border-color、color`
+- `.el-upload:focus .el-upload-dragger`　`--el-color-primary` → `border-color`
+- `.el-upload-dragger`　`--el-upload-dragger-padding-vertical + --el-upload-dragger-padding-horizontal` → `padding`，`--el-fill-color-blank` → `background-color`，`--el-border-color` → `border`
+- `.el-upload-dragger .el-icon--upload`　`--el-text-color-placeholder` → `color`
+- `.el-upload-dragger~.el-upload__files`　`--el-border` → `border-top`
+- `.el-upload-dragger .el-upload__text`　`--el-text-color-regular` → `color`
+- `.el-upload-dragger .el-upload__text em`　`--el-color-primary` → `color`
+- `.el-upload-dragger:hover`　`--el-color-primary` → `border-color`
+- `.el-upload-dragger.is-dragover`　`--el-upload-dragger-padding-vertical + --el-upload-dragger-padding-horizontal` → `padding`，`--el-color-primary-light-9` → `background-color`，`--el-color-primary` → `border`
+- `.el-upload-list`　`--el-upload-picture-card-size` → `--el-upload-list-picture-card-size`
+- `.el-upload-list__item`　`--el-text-color-regular` → `color`
+- `.el-upload-list__item .el-icon--upload-success`　`--el-color-success` → `color`
+- `.el-upload-list__item .el-icon--close`　`--el-text-color-regular` → `color`，`--el-transition-duration` → `transition`
+- `.el-upload-list__item .el-icon--close:hover`　`--el-color-primary` → `color`
+- `.el-upload-list__item .el-icon--close-tip`　`--el-color-primary` → `color`
+- `.el-upload-list__item:hover,.el-upload-list__item:focus-within`　`--el-fill-color-light` → `background-color`
+- `.el-upload-list__item.is-success .el-upload-list__item-name:hover,.el-upload-list__item.is-success .el-upload-list__item-name:focus`　`--el-color-primary` → `color`
+- `.el-upload-list__item-name`　`--el-text-color-regular` → `color`，`--el-transition-duration` → `transition`，`--el-font-size-base` → `font-size`
+- `.el-upload-list__item-name .el-icon`　`--el-text-color-secondary` → `color`
+- `.el-upload-list__item-status-label`　`--el-transition-duration` → `transition`
+- `.el-upload-list__item-delete`　`--el-text-color-regular` → `color`
+- `.el-upload-list__item-delete:hover`　`--el-color-primary` → `color`
+- `.el-upload-list--picture-card .el-upload-list__item`　`--el-fill-color-blank` → `background-color`，`--el-border-color` → `border`，`--el-upload-list-picture-card-size` → `width、height`
+- `.el-upload-list--picture-card .el-upload-list__item-status-label`　`--el-color-success` → `background`
+- `.el-upload-list--picture-card .el-upload-list__item-actions`　`--el-overlay-color-lighter` → `background-color`，`--el-transition-duration` → `transition`
+- `.el-upload-list--picture .el-upload-list__item`　`--el-fill-color-blank` → `background-color`，`--el-border-color` → `border`
+- `.el-upload-list--picture .el-upload-list__item-thumbnail`　`--el-color-white` → `background-color`
+- `.el-upload-list--picture .el-upload-list__item-status-label`　`--el-color-success` → `background`
+- `.el-upload-cover__label`　`--el-color-success` → `background`
+- `.el-upload-cover__interact`　`--el-overlay-color-light` → `background-color`
+- `.el-upload-cover__interact .btn`　`--el-transition-md-fade` → `transition`
+- `.el-upload-cover__title`　`--el-text-color-primary` → `color`
+
+</details>
+
+<details>
+<summary>Element Plus · year（11 条）</summary>
+
+- `.el-year-table .el-icon`　`--el-datepicker-icon-color` → `color`
+- `.el-year-table td.today .el-date-table-cell__text`　`--el-color-primary` → `color`
+- `.el-year-table td.disabled .el-date-table-cell__text`　`--el-fill-color-light` → `background-color`，`--el-text-color-placeholder` → `color`
+- `.el-year-table td.disabled .el-date-table-cell__text:hover`　`--el-text-color-placeholder` → `color`
+- `.el-year-table td .el-date-table-cell__text`　`--el-datepicker-text-color` → `color`
+- `.el-year-table td .el-date-table-cell__text:hover`　`--el-datepicker-hover-text-color` → `color`
+- `.el-year-table td.in-range .el-date-table-cell`　`--el-datepicker-inrange-bg-color` → `background-color`
+- `.el-year-table td.in-range .el-date-table-cell:hover`　`--el-datepicker-inrange-hover-bg-color` → `background-color`
+- `.el-year-table td.start-date .el-date-table-cell__text,.el-year-table td.end-date .el-date-table-cell__text`　`--el-datepicker-active-color` → `background-color`
+- `.el-year-table td.current:not(.disabled) .el-date-table-cell__text`　`--el-datepicker-active-color` → `background-color`
+- `.el-year-table td:focus-visible .el-date-table-cell__text`　`--el-datepicker-active-color` → `outline`
+
+</details>
+
+<details>
+<summary>Element Plus · zoom（4 条）</summary>
+
+- `.el-zoom-in-center-enter-active,.el-zoom-in-center-leave-active`　`--el-transition-duration` → `transition`
+- `.el-zoom-in-top-enter-active,.el-zoom-in-top-leave-active`　`--el-transition-md-fade` → `transition`
+- `.el-zoom-in-bottom-enter-active,.el-zoom-in-bottom-leave-active`　`--el-transition-md-fade` → `transition`
+- `.el-zoom-in-left-enter-active,.el-zoom-in-left-leave-active`　`--el-transition-md-fade` → `transition`
+
+</details>
+
+<details>
+<summary>Element Plus · 通用（20 条）</summary>
+
+- `:root`　`--el-transition-duration + --el-transition-function-ease-in-out-bezier` → `--el-transition-all`，`--el-transition-duration + --el-transition-function-fast-bezier` → `--el-transition-fade、--el-transition-md-fade`，`--el-transition-duration-fast` → `--el-transition-fade-linear`，`--el-transition-duration-fast + --el-transition-function-ease-in-out-bezier` → `--el-transition-border、--el-transition-box-shadow、--el-transition-color`，`--el-fill-color-light` → `--el-disabled-bg-color`，`--el-text-color-placeholder` → `--el-disabled-text-color`，`--el-border-color-light` → `--el-disabled-border-color`，`--el-text-color-disabled` → `--el-border-color-hover`，`--el-border-width + --el-border-style + --el-border-color` → `--el-border`，`--el-border-color` → `--el-svg-monochrome-grey`
+- `.fade-in-linear-enter-active,.fade-in-linear-leave-active`　`--el-transition-fade-linear` → `transition`
+- `.collapse-transition`　`--el-transition-duration` → `transition`
+- `.horizontal-collapse-transition`　`--el-transition-duration` → `transition`
+- `:root`　`--el-color-black` → `--el-popup-modal-bg-color`
+- `.v-modal-enter`　`--el-transition-duration-fast` → `animation`
+- `.v-modal-leave`　`--el-transition-duration-fast` → `animation`
+- `.v-modal`　`--el-popup-modal-opacity` → `opacity`，`--el-popup-modal-bg-color` → `background`
+- `.dialog-fade-enter-active`　`--el-transition-duration` → `animation`
+- `.dialog-fade-leave-active`　`--el-transition-duration` → `animation`
+- `.viewer-fade-enter-active`　`--el-transition-duration` → `animation`
+- `.viewer-fade-leave-active`　`--el-transition-duration` → `animation`
+- `:root`　`--el-color-primary` → `--el-menu-active-color、--el-menu-hover-text-color`，`--el-text-color-primary` → `--el-menu-text-color`，`--el-fill-color-blank` → `--el-menu-bg-color`，`--el-color-primary-light-9` → `--el-menu-hover-bg-color、--el-menu-item-hover-fill`，`--el-menu-item-height` → `--el-menu-sub-item-height`，`--el-font-size-base` → `--el-menu-item-font-size`，`--el-border-color` → `--el-menu-border-color`
+- `.slideInRight-enter`　`--el-transition-duration` → `animation`
+- `.slideInRight-leave`　`--el-transition-duration` → `animation`
+- `.slideInLeft-enter`　`--el-transition-duration` → `animation`
+- `.slideInLeft-leave`　`--el-transition-duration` → `animation`
+- `.time-select-item.disabled`　`--el-datepicker-border-color` → `color`
+- `.time-select-item:hover`　`--el-fill-color-light` → `background-color`
+- `.time-select .time-select-item.selected:not(.disabled)`　`--el-color-primary` → `color`
+
+</details>
+
+<details>
+<summary>主题与材质覆盖（249 条）</summary>
+
+- `body,button,input,textarea,select`　`--app-font-family` → `font-family`
+- `.app-page-title,.head h1`　`--app-text-primary` → `color`，`--app-font-page-title` → `font-size`，`--app-line-height-tight` → `line-height`，`--app-font-weight-strong` → `font-weight`
+- `.app-section-title`　`--app-text-primary` → `color`，`--app-font-section-title` → `font-size`，`--app-line-height-compact` → `line-height`，`--app-font-weight-semibold` → `font-weight`
+- `.app-panel-title`　`--app-text-primary` → `color`，`--app-font-panel-title` → `font-size`，`--app-line-height-compact` → `line-height`，`--app-font-weight-semibold` → `font-weight`
+- `.app-body,.head p`　`--app-text-regular` → `color`，`--app-font-body` → `font-size`，`--app-line-height-body` → `line-height`，`--app-font-weight-regular` → `font-weight`
+- `.head p`　`--app-space-2` → `margin`，`--app-text-secondary` → `color`
+- `.app-caption`　`--app-text-secondary` → `color`，`--app-font-caption` → `font-size`，`--app-line-height-body` → `line-height`，`--app-font-weight-regular` → `font-weight`
+- `.app-metric`　`--app-text-primary` → `color`，`--app-font-metric` → `font-size`，`--app-line-height-tight` → `line-height`，`--app-font-weight-semibold` → `font-weight`
+- `.el-popper[role="tooltip"]:not(.is-pure,.el-popover)`　`--app-bg-surface` → `background`，`--app-text-primary` → `color`，`--app-border` → `border-color`，`--app-elevation-soft` → `box-shadow`
+- `.el-popper[role="tooltip"]:not(.is-pure,.el-popover)>.el-popper__arrow::before`　`--app-bg-surface` → `background`，`--app-border` → `border-color`
+- `.el-card`　`--app-card-radius` → `border-radius`
+- `.el-dialog`　`--app-dialog-radius` → `border-radius`
+- `.el-dialog__title`　`--app-text-primary` → `color`，`--app-font-dialog-title` → `font-size`，`--app-line-height-tight` → `line-height`，`--app-font-weight-semibold` → `font-weight`
+- `.el-form-item__label`　`--app-text-secondary` → `color`，`--app-font-label` → `font-size`，`--app-line-height-compact` → `line-height`，`--app-font-weight-regular` → `font-weight`
+- `.el-input__inner,.el-textarea__inner,.el-select__placeholder,.el-select__selected-item,
+.el-input-number .el-input__inner,.el-button`　`--app-font-family` → `font-family`，`--app-font-body` → `font-size`
+- `.el-table,.el-table .cell`　`--app-font-family` → `font-family`，`--app-font-body` → `font-size`，`--app-line-height-compact` → `line-height`，`--app-text-regular` → `color`
+- `.el-table th.el-table__cell .cell`　`--app-text-secondary` → `color`，`--app-font-label` → `font-size`，`--app-font-weight-semibold` → `font-weight`，`--app-space-tiny` → `gap`
+- `.el-table--scrollable-x>.el-table__inner-wrapper>.el-table__body-wrapper>.el-scrollbar:has(>.el-scrollbar__bar.is-horizontal)`　`--app-table-scroll-height` → `--app-table-scroll-rail`，`--app-table-scroll-rail` → `grid-template-rows`
+- `.el-table--scrollable-x>.el-table__inner-wrapper>.el-table__body-wrapper>.el-scrollbar>.el-scrollbar__bar.is-vertical`　`--app-table-scroll-rail` → `bottom`
+- `.el-table--scrollable-x .el-table__body-wrapper>.el-scrollbar>.el-scrollbar__bar.is-horizontal
+.el-scrollbar__thumb`　`--app-text-muted` → `background`
+- `.el-tag`　`--app-font-caption` → `font-size`，`--app-font-weight-medium` → `font-weight`
+- `.el-tabs__item`　`--app-font-body` → `font-size`，`--app-font-weight-regular` → `font-weight`
+- `.el-segmented`　`--app-font-body` → `font-size`
+- `.el-drawer`　`--app-font-family` → `font-family`，`--app-font-body` → `font-size`，`--app-line-height-body` → `line-height`，`--app-text-regular` → `color`
+- `.el-drawer__header`　`--app-space-3` → `padding-bottom`，`--app-line-thin + --app-border-soft` → `border-bottom`
+- `.el-drawer__title`　`--app-text-primary` → `color`，`--app-font-section-title` → `font-size`，`--app-line-height-tight` → `line-height`，`--app-font-weight-semibold` → `font-weight`
+- `.el-drawer__body h1,.el-drawer__body h2,.el-drawer__body h3,.el-drawer__body h4`　`--app-text-primary` → `color`，`--app-font-weight-semibold` → `font-weight`，`--app-line-height-tight` → `line-height`
+- `.el-drawer__body h2,.el-drawer__body h3`　`--app-font-section-title` → `font-size`
+- `.el-drawer__body h4`　`--app-font-panel-title` → `font-size`
+- `.el-drawer__body p`　`--app-font-body` → `font-size`，`--app-line-height-body` → `line-height`
+- `.el-drawer .el-descriptions`　`--app-font-body` → `font-size`
+- `.el-drawer .el-descriptions__label`　`--app-text-secondary` → `color`，`--app-font-label` → `font-size`，`--app-line-height-compact` → `line-height`，`--app-font-weight-regular` → `font-weight`
+- `.el-drawer .el-descriptions__content`　`--app-text-primary` → `color`，`--app-font-body` → `font-size`，`--app-line-height-compact` → `line-height`，`--app-font-weight-regular` → `font-weight`
+- `.el-drawer .el-divider__text`　`--app-text-secondary` → `color`，`--app-font-label` → `font-size`，`--app-font-weight-semibold` → `font-weight`
+- `.el-drawer .el-empty__description p`　`--app-text-muted` → `color`，`--app-font-body` → `font-size`
+- `.el-drawer .el-result__title p`　`--app-font-section-title` → `font-size`，`--app-font-weight-semibold` → `font-weight`
+- `.el-drawer .el-result__subtitle p`　`--app-font-body` → `font-size`
+- `.el-drawer .el-alert__title`　`--app-font-body` → `font-size`，`--app-line-height-compact` → `line-height`
+- `.el-drawer .el-alert__description`　`--app-font-label` → `font-size`，`--app-line-height-body` → `line-height`
+- `.el-tag.app-status-tag.app-state-success`　`--app-status-healthy` → `--el-tag-text-color`
+- `.el-tag.app-status-tag.app-state-danger`　`--app-status-fault` → `--el-tag-text-color`
+- `.el-tag.app-status-tag.app-state-warning`　`--app-text-primary` → `--el-tag-text-color`
+- `.el-tag.app-status-tag.app-state-info`　`--app-text-regular` → `--el-tag-text-color`
+- `.el-button.app-danger-outline:not(.is-disabled)`　`--app-status-fault` → `--el-button-text-color、--el-button-border-color、--el-button-hover-bg-color、--el-button-hover-border-color`，`--app-text-inverse` → `--el-button-hover-text-color`
+- `.configuration-workspace, .diagnostics-page, .site-diagnostics, .system-overview`　`--app-admin-primary` → `--el-color-primary`
+- `.app-muted`　`--app-text-muted` → `color`
+- `.app-secondary`　`--app-text-secondary` → `color`
+- `.app-actions`　`--app-space-2` → `gap`
+- `.app-mono`　`--app-font-mono` → `font-family`
+- `.app-text-fault`　`--app-status-fault` → `color`
+- `.app-mt-3`　`--app-space-3` → `margin-top`
+- `.metadata-object-table .el-table__cell`　`--app-table-row-padding` → `padding`
+- `.metadata-object-table .el-table__row.current-row > td.el-table__cell`　`--app-bg-subtle` → `background`
+- `.metadata-object-info`　`--app-space-1` → `padding-left`
+- `.metadata-object-info b`　`--app-text-primary` → `color`，`--app-font-body` → `font-size`，`--app-font-weight-semibold` → `font-weight`
+- `.metadata-object-info small`　`--app-space-1` → `margin-top`，`--app-text-muted` → `color`，`--app-font-caption` → `font-size`，`--app-line-height-compact` → `line-height`
+- `.admin-diagram-header`　`--app-space-2 + --app-space-3` → `gap`
+- `.admin-diagram-title`　`--app-space-2` → `gap`
+- `.admin-diagram-title > .el-icon`　`--el-color-primary` → `color`
+- `.admin-diagram-legend`　`--app-space-compact + --app-diagram-legend-gap` → `gap`，`--el-text-color-secondary` → `color`，`--app-font-body` → `font-size`
+- `.admin-diagram-legend > span`　`--app-space-compact` → `gap`
+- `.admin-diagram-legend :is(.diagram-dot, .diagram-line, .el-icon)`　`--diagram-accent + --el-text-color-secondary` → `color`
+- `.diagram-dot`　`--app-diagram-dot-size` → `width、height`，`--app-radius-circle` → `border-radius`
+- `.diagram-line`　`--app-diagram-line-length` → `width`，`--app-line-strong` → `border-block-start`
+- `.admin-diagram-canvas`　`--app-line-thin + --el-border-color` → `border`，`--app-diagram-radius` → `border-radius`，`--el-border-color + --el-fill-color-light` → `background`
+- `.admin-diagram-node`　`--el-bg-color` → `background`，`--app-line-thin + --el-text-color-secondary + --el-bg-color` → `border`，`--app-diagram-radius` → `border-radius`
+- `.el-card`　`--app-card-padding` → `--el-card-padding`，`--app-card-radius` → `--el-card-border-radius`，`--app-bg-surface` → `--el-card-bg-color`，`--app-elevation-soft` → `box-shadow`
+- `.el-dialog`　`--app-dialog-radius` → `--el-dialog-border-radius`
+- `.el-table .el-table__cell`　`--app-table-row-padding` → `padding-block`
+- `.el-button.app-primary-action`　`--el-color-primary` → `--el-button-bg-color、--el-button-border-color`，`--el-color-primary-light-3` → `--el-button-hover-bg-color、--el-button-hover-border-color`，`--el-color-primary-dark-2` → `--el-button-active-bg-color、--el-button-active-border-color`
+- `.el-popper[role="tooltip"]:not(.is-pure,.el-popover),.el-popper[role="tooltip"]:not(.is-pure,.el-popover)>.el-popper__arrow::before`　`--app-tooltip-bg` → `background`，`--app-tooltip-text` → `color`，`--app-tooltip-border` → `border-color`
+- `.el-button--primary:not(.is-plain,.is-text,.is-link,.is-dashed),.el-button.app-primary-action`　`--app-on-primary` → `--el-button-text-color、--el-button-hover-text-color、--el-button-active-text-color`
+- `.el-button--info:not(.is-plain,.is-text,.is-link,.is-dashed)`　`--app-on-info` → `--el-button-text-color、--el-button-hover-text-color、--el-button-active-text-color`
+- `.el-button--success:not(.is-plain,.is-text,.is-link,.is-dashed)`　`--app-on-success` → `--el-button-text-color、--el-button-hover-text-color、--el-button-active-text-color`
+- `.el-button--warning:not(.is-plain,.is-text,.is-link,.is-dashed)`　`--app-on-warning` → `--el-button-text-color、--el-button-hover-text-color、--el-button-active-text-color`
+- `.el-button--danger:not(.is-plain,.is-text,.is-link,.is-dashed)`　`--app-on-danger` → `--el-button-text-color、--el-button-hover-text-color、--el-button-active-text-color`
+- `body,.app-shell`　`--app-bg-page` → `background-color`，`--app-page-image` → `background-image`，`--app-font-weight-regular` → `font-weight`，`--app-letter-spacing` → `letter-spacing`，`--app-line-height-body` → `line-height`
+- `body,button,input,select,textarea,.el-button,.el-input__inner,.el-table .cell`　`--app-font-family` → `font-family`，`--app-letter-spacing` → `letter-spacing`
+- `.el-card`　`--app-stroke-width` → `border-width`，`--app-border` → `--el-card-border-color`
+- `.el-card__header`　`--app-toolbar-gap + --app-card-padding` → `padding`
+- `.el-table`　`--app-bg-subtle` → `--el-table-header-bg-color`，`--app-text-secondary` → `--el-table-header-text-color`，`--app-bg-surface` → `--el-table-tr-bg-color`
+- `.el-table .cell`　`--app-line-height-body` → `line-height`
+- `.el-statistic__content,.app-metric,.app-mono`　`--app-font-mono` → `font-family`
+- `.el-statistic__content`　`--app-font-metric` → `font-size`
+- `.el-button>.el-icon,.el-input__icon`　`--app-icon-size` → `font-size`
+- `.el-button,.el-card,.el-input__wrapper`　`--app-motion` → `transition-duration`
+- `.el-card__header,h1,h2,h3,.app-page-title,.app-section-title,.el-table th.el-table__cell`　`--app-font-weight-strong` → `font-weight`
+- `.el-button--primary.is-plain,.el-button--primary.is-text,.el-button--primary.is-link`　`--app-on-primary` → `--el-button-hover-text-color`
+- `.el-switch.is-checked .el-switch__action`　`--app-on-primary` → `background`
+- `.el-checkbox__input.is-checked .el-checkbox__inner::after`　`--app-on-primary` → `border-color`
+- `.el-radio__input.is-checked .el-radio__inner::after`　`--app-on-primary` → `background`
+- `.el-input__wrapper,.el-select__wrapper,.el-textarea__inner`　`--app-control-bg` → `background-color`
+- `.el-button:not(.is-circle,.is-link,.is-text)`　`--app-button-px` → `padding-inline`
+- `.el-button:not(.is-link,.is-text)`　`--el-component-size` → `height`
+- `.el-button--small:not(.is-link,.is-text)`　`--el-component-size-small` → `height`
+- `.el-button--large:not(.is-link,.is-text)`　`--el-component-size-large` → `height`
+- `.el-input .el-input__wrapper,.el-select .el-select__wrapper`　`--el-component-size` → `min-height`
+- `.el-input--small .el-input__wrapper,.el-select--small .el-select__wrapper`　`--el-component-size-small` → `min-height`
+- `.el-input--large .el-input__wrapper,.el-select--large .el-select__wrapper`　`--el-component-size-large` → `min-height`
+- `.el-table .el-table__cell`　`--app-row-height` → `height`
+- `.el-tag:not(.el-tag--small,.el-tag--large)`　`--app-tag-height` → `height`
+- `.el-checkbox,.el-radio`　`--app-check-width` → `--el-checkbox-input-width、--el-checkbox-input-height、--el-radio-input-width、--el-radio-input-height`
+- `.el-switch .el-switch__core`　`--app-switch-width` → `min-width`，`--app-switch-height` → `height、border-radius`
+- `.el-switch .el-switch__core .el-switch__action`　`--app-switch-height` → `height、width`
+- `.el-switch.is-checked .el-switch__core .el-switch__action`　`--app-switch-height` → `left`
+- `:root`　`--app-elevation-soft` → `--studio-depth`，`--app-border` → `--studio-edge`
+- `.el-card.el-card,html.dark .el-card.el-card`　`--app-card-radius` → `border-radius`，`--wh-line + --app-stroke-width` → `border-width`，`--wh-rim + --studio-edge` → `border-color`，`--studio-depth` → `box-shadow`
+- `.el-dialog,.el-popper.el-popover`　`--app-dialog-radius` → `border-radius`，`--studio-depth` → `box-shadow`
+- `.el-button:not(.is-round,.is-circle,.is-link,.is-text),.el-input .el-input__wrapper,.el-select .el-select__wrapper,.el-textarea .el-textarea__inner,.el-tag:not(.is-round)`　`--app-control-radius` → `border-radius`
+- `.el-button:not(.is-link,.is-text)`　`--app-stroke-width` → `border-width`
+- `.el-input .el-input__wrapper,.el-select .el-select__wrapper,.el-textarea .el-textarea__inner`　`--app-stroke-width` → `--el-border-width`
+- `.el-button:not(.is-link,.is-text,.is-disabled,.is-plain,.is-dashed,.el-button--primary,.el-button--success,.el-button--warning,.el-button--danger,.el-button--info,.app-primary-action,.app-danger-outline)`　`--app-text-primary` → `--el-button-text-color、--el-button-hover-text-color`，`--wh-field + --app-control-bg` → `--el-button-bg-color`，`--app-bg-5` → `--el-button-hover-bg-color`
+- `.el-button.is-text.is-text,.el-button.is-link.is-link`　`--el-button-text-color` → `--el-button-hover-text-color、--el-button-active-text-color`
+- `body,.el-card,.el-table .cell,.el-form-item__label,.el-input__inner,.el-select__wrapper,.el-textarea__inner,.el-tag,.el-radio__label,.el-checkbox__label,.el-statistic__head,.el-tabs__item,.wh-frame,.wh-frame .wh-side button,.wh-frame .wh-hubs button`　`--app-font-weight-regular` → `font-weight`
+- `.el-button.el-button,.el-card__header,.el-dialog__title,.el-statistic__content,.el-table th.el-table__cell .cell,.wh-head strong,.wh-content h1,.wh-content h2,.wh-content h3`　`--app-font-weight-strong` → `font-weight`
+- `.el-button.el-button:focus-visible`　`--app-action-primary` → `outline`
+- `html.dark .el-button.is-plain:is(.el-button--primary,.el-button--success,.el-button--warning,.el-button--danger,.el-button--info):not(.is-disabled,.is-loading):is(:hover,:focus-visible,:active)`　`--el-button-hover-bg-color` → `background-color`
+- `@media (max-width:760px) .wh-frame .wh-content .flow`　`--app-space-2` → `gap`
+- `@media (max-width:760px) .wh-frame .wh-content .top`　`--app-space-2` → `gap`
+- `:root,html.dark`　`--app-font-label` → `--wh-small-type`，`--app-font-panel-title` → `--wh-large-type`，`--app-font-body` → `--wh-control-type`，`--app-control-height` → `--wh-item-height`，`--app-button-px` → `--wh-field-gap`，`--app-card-padding` → `--wh-panel-inset`
+- `.el-button--small,.el-input--small,.el-select--small,.el-input-number--small,.el-date-editor--small,.el-select__wrapper.is-small`　`--wh-small-type` → `--wh-control-type`，`--el-component-size-small` → `--wh-item-height`
+- `.el-button--large,.el-input--large,.el-select--large,.el-input-number--large,.el-date-editor--large,.el-select__wrapper.is-large`　`--wh-large-type` → `--wh-control-type`，`--el-component-size-large` → `--wh-item-height`
+- `.el-button.el-button,.el-input .el-input__inner,.el-input-number .el-input__inner,.el-input-tag,.el-input-tag__input,.el-input-otp .el-input-otp__input,.el-textarea .el-textarea__inner,.el-select .el-select__wrapper,.el-select .el-select__placeholder,.el-select .el-select__selected-item,.el-select .el-select__input,.el-date-editor .el-range-input,.el-date-editor .el-range-separator,.el-autocomplete .el-input__inner,.el-checkbox__label,.el-radio__label,.el-checkbox-button__inner,.el-radio-button__inner,.el-segmented__item-label`　`--wh-control-type` → `font-size`，`--app-letter-spacing` → `letter-spacing`
+- `.el-input .el-input__wrapper,.el-select .el-select__wrapper,.el-input-tag,.el-date-editor.el-range-editor,.el-segmented`　`--wh-item-height` → `min-height`
+- `.el-input .el-input__wrapper,.el-select .el-select__wrapper`　`--wh-field-gap` → `padding-inline`
+- `.el-input .el-input__inner`　`--wh-item-height` → `height`
+- `.el-input-number .el-input__wrapper`　`--wh-item-height` → `padding-inline`
+- `.el-input-number.is-controls-right .el-input__wrapper`　`--wh-field-gap` → `padding-left`
+- `.el-input-number.is-without-controls .el-input__wrapper`　`--wh-field-gap` → `padding-inline`
+- `.el-input-number :is(.el-input-number__decrease,.el-input-number__increase)`　`--wh-item-height` → `width`，`--wh-control-type` → `font-size`
+- `.el-input-otp .el-input-otp__input`　`--wh-item-height` → `height、width`，`--app-control-radius` → `border-radius`
+- `.el-input-tag,.el-range-editor.el-input__wrapper,.el-segmented,.el-segmented__item-selected,.el-pagination.is-background :is(.btn-prev,.btn-next,.number),.el-alert,.el-transfer-panel,.el-upload-dragger,.el-date-picker,.el-notification,.el-message-box,.el-picker-panel,.el-popover.el-popper`　`--app-control-radius` → `border-radius`
+- `.el-tag:not(.is-round)`　`--app-control-radius + --app-tag-height` → `border-radius`
+- `.el-tag.el-tag--small`　`--app-tag-height` → `height`，`--app-font-caption` → `font-size`
+- `.el-tag.el-tag--large`　`--app-tag-height` → `height`，`--wh-small-type` → `font-size`
+- `.el-table,.el-table-v2,.el-tree,.el-transfer-panel,.el-dropdown-menu__item,.el-select-dropdown__item,.el-cascader-node,.el-menu-item,.el-breadcrumb,.el-step.is-simple .el-step__title,.el-collapse-item__header,.el-form-item__content,.el-notification__content,.el-message__content,.el-dialog__body,.el-empty__description p,.el-timeline-item__content,.el-popper .el-dropdown-menu__item,.el-progress .el-progress__text,.el-pager li,.el-pagination button`　`--app-font-body` → `font-size`，`--app-font-weight-regular` → `font-weight`
+- `.el-table .cell,.el-table-v2__row-cell,.el-step.is-simple .el-step__title,.el-descriptions .el-descriptions__cell,.el-dialog__body,.el-notification__content,.el-timeline-item__content,.el-breadcrumb`　`--app-line-height-body` → `line-height`
+- `.el-card .el-card__header,.el-notification__title,.el-message-box__title`　`--app-font-panel-title` → `font-size`，`--app-line-height-body` → `line-height`，`--app-font-weight-semibold` → `font-weight`
+- `.el-tree .el-tree-node__label,.el-table-v2__header-cell,.el-transfer-panel .el-transfer-panel__header .el-checkbox__label,.el-alert .el-alert__title,.el-popover__title`　`--app-font-body` → `font-size`
+- `.el-tag,.el-form-item .el-form-item__label,.el-alert .el-alert__description,.el-timeline-item__timestamp,.el-statistic .el-statistic__head,.el-popper.el-tooltip:not(.is-pure,.el-popover),.el-pagination__total,.el-form-item__error,.el-calendar-table thead th`　`--wh-small-type` → `font-size`
+- `.el-form-item`　`--wh-small-type + --app-card-gap` → `margin-bottom`
+- `.el-tree:not(.el-tree-v2) .el-tree-node__content,.el-select-dropdown__item,.el-dropdown-menu__item,.el-cascader-node`　`--app-control-height` → `min-height`
+- `.el-card .el-switch,.el-card .el-checkbox,.el-card .el-radio`　`--app-control-height` → `min-height`
+- `.el-input__icon,.el-select__caret,.el-tree-node__expand-icon,.el-button>.el-icon,.wh-frame .wh-hubs svg,.wh-frame .wh-list svg,.wh-frame .wh-head>button:first-child svg`　`--app-icon-size` → `width、height、font-size`
+- `.el-dialog,.el-message-box,.el-notification,.el-popper.is-light,.el-popper.is-dark,.el-drawer`　`--app-elevation-soft` → `box-shadow`
+- `.el-dialog,.el-message-box,.el-notification`　`--app-dialog-radius` → `border-radius`
+- `.el-drawer,.el-dialog`　`--wh-panel-inset` → `--el-drawer-padding-primary、--el-dialog-padding-primary`
+- `.el-input__inner::placeholder,.el-textarea__inner::placeholder,.el-range-input::placeholder,.el-select__placeholder.is-transparent,.el-input-tag__input::placeholder`　`--app-text-muted` → `color`
+- `.el-table td.is-right .cell,.el-input-number .el-input__inner,.el-statistic .el-statistic__number,.el-countdown .el-statistic__content`　`--app-font-mono` → `font-family`
+- `.el-table .el-table__row .el-tag`　`--app-font-family` → `font-family`
+- `.el-step.is-simple .el-step__title.is-process,.el-pager .number.is-active,.el-tree-node.is-current>.el-tree-node__content .el-tree-node__label`　`--app-font-weight-semibold` → `font-weight`
+- `.el-input-otp .el-input-otp__input-field`　`--wh-item-height` → `width、height`
+- `.el-input-otp.el-input-otp--outlined`　`--app-space-2` → `gap`
+- `.el-input-otp .el-input-otp__input-field .el-input-otp__input`　`--wh-field + --app-control-bg` → `background-color`
+- `.el-card .el-switch .el-switch__label *,.el-card .el-switch .el-switch__label`　`--app-font-body` → `font-size`
+- `.el-input-number :is(.el-input-number__increase,.el-input-number__decrease)`　`--wh-item-height` → `line-height`
+- `.el-dialog .el-dialog__title,.el-drawer .el-drawer__title`　`--app-font-section-title` → `font-size`，`--app-font-weight-semibold` → `font-weight`
+- `.el-card .el-tabs__item,.el-table .cell,.el-tree .el-tree-node__label,.el-alert__description`　`--app-letter-spacing` → `letter-spacing`
+- `.el-card .el-radio-button--small .el-radio-button__inner,.el-card .el-checkbox-button--small .el-checkbox-button__inner`　`--wh-small-type` → `font-size`
+- `.el-radio-button__inner,.el-checkbox-button__inner`　`--wh-item-height` → `min-height`
+- `.el-radio-button--small,.el-checkbox-button--small`　`--el-component-size-small` → `--wh-item-height`
+- `.el-radio-button--large,.el-checkbox-button--large`　`--el-component-size-large` → `--wh-item-height`
+- `.el-select-dropdown__item,.el-dropdown-menu__item,.el-tree:not(.el-tree-v2) .el-tree-node__content`　`--app-line-height-body` → `line-height`
+- `.el-card .el-segmented__item,.el-card .el-tabs__item`　`--app-font-body` → `font-size`
+- `:root,html.dark`　`--app-text-primary + --app-bg-popup` → `--wh-grid`，`--app-text-primary` → `--wh-rule、--wh-stroke、--wh-quiet`，`--app-action-primary` → `--wh-hover、--wh-chosen`，`--app-text-primary + --app-bg-surface` → `--wh-secondary`，`--app-action-primary + --app-text-primary` → `--wh-active-ink`
+- `.el-descriptions .el-descriptions__table.is-bordered .el-descriptions__cell`　`--wh-grid` → `border`
+- `.el-descriptions .el-descriptions__label.is-bordered-label`　`--wh-quiet` → `background`
+- `.el-drawer .el-descriptions .el-descriptions__label`　`--wh-secondary` → `color`
+- `.el-drawer__header,.el-card__header,.el-card__footer,.el-divider--horizontal,.el-calendar__header,.el-transfer-panel__header`　`--wh-rule` → `border-color`
+- `.el-table,.el-table-v2`　`--wh-rule` → `--el-table-border-color、--el-table-border`，`--wh-quiet` → `--el-table-header-bg-color`，`--wh-secondary` → `--el-table-header-text-color`，`--wh-hover` → `--el-table-row-hover-bg-color`，`--wh-chosen` → `--el-table-current-row-bg-color`
+- `.el-table-v2__header-cell`　`--wh-quiet` → `background-color`，`--wh-secondary` → `color`
+- `.el-table-v2__row,.el-table-v2__header-row`　`--wh-rule` → `border-bottom`
+- `.el-table .el-table__row--striped:not(.hover-row,.current-row) td.el-table__cell:not(.el-table-fixed-column--left,.el-table-fixed-column--right)`　`--wh-quiet` → `background-color`
+- `.el-tree`　`--wh-hover` → `--el-tree-node-hover-bg-color`，`--wh-secondary` → `--el-tree-expand-icon-color`，`--app-text-regular` → `color`
+- `.el-tree-node__content`　`--app-control-radius` → `border-radius`
+- `.el-tree .el-tree-node>.el-tree-node__content:hover,.el-tree-v2 .el-tree-node:hover,.el-menu-item:not(.is-disabled):hover,.el-sub-menu__title:hover,.el-collapse-item__header:hover,.el-select-dropdown__item.is-hovering,.el-dropdown-menu__item:not(.is-disabled):focus,.el-cascader-node:not(.is-disabled):hover`　`--wh-hover` → `background-color`，`--app-text-primary` → `color`
+- `.el-tree.el-tree--highlight-current .el-tree-node.is-current>.el-tree-node__content,.el-tree-v2 .el-tree-node.is-current,.el-menu:not(.el-menu--horizontal) .el-menu-item.is-active`　`--wh-active-ink` → `color`，`--wh-chosen` → `background`，`--app-action-primary` → `box-shadow`
+- `.el-tree-node:focus-visible>.el-tree-node__content`　`--app-action-primary` → `outline`
+- `.el-step.is-simple .el-step__arrow::before,.el-step.is-simple .el-step__arrow::after`　`--wh-stroke` → `background`
+- `.el-step :is(.el-step__title,.el-step__head).is-wait,.el-breadcrumb .el-breadcrumb__separator,.el-breadcrumb .el-breadcrumb__item:last-child .el-breadcrumb__inner`　`--wh-secondary` → `color`
+- `.el-step :is(.el-step__title,.el-step__head).is-process`　`--wh-active-ink` → `color`
+- `.el-card :is(.el-input,.el-select,.el-textarea,.el-input-tag,.el-input-otp,.el-date-editor,.el-checkbox,.el-radio,.el-transfer,.el-upload,.el-cascader,.el-color-picker,.el-button--default)`　`--wh-stroke` → `--el-border-color`，`--wh-active-ink` → `--el-border-color-hover`
+- `.el-checkbox:not(.is-disabled) .el-checkbox__input:not(.is-checked,.is-indeterminate,.is-focus) .el-checkbox__inner,.el-radio:not(.is-disabled,.is-checked) .el-radio__inner`　`--wh-stroke` → `border-color`，`--wh-field + --app-control-bg` → `background-color`
+- `.el-radio__input.is-checked .el-radio__inner::after,.el-checkbox__input.is-indeterminate .el-checkbox__inner::before`　`--app-on-primary` → `background-color`
+- `.el-input-otp--outlined .el-input-otp__input:not(:focus,:disabled)`　`--wh-stroke` → `box-shadow`
+- `.el-input-otp--outlined .el-input-otp__input:focus`　`--app-action-primary` → `box-shadow`
+- `.el-pagination.is-background .el-pager li.is-active:not(.is-disabled),.el-segmented .el-segmented__item.is-selected,.el-radio-button.is-active .el-radio-button__inner,.el-checkbox-button.is-checked .el-checkbox-button__inner,.el-date-table td.current:not(.disabled) .el-date-table-cell__text`　`--app-on-primary` → `color`
+- `.el-pagination.is-background :is(.btn-prev,.btn-next,.el-pager li):not(.is-active):not(:disabled)`　`--wh-quiet` → `background`
+- `.el-pagination.is-background .el-pager li:not(.is-active,.is-disabled):hover`　`--wh-hover` → `background`，`--wh-active-ink` → `color`
+- `.el-card .el-tabs__nav-wrap::after,.el-card .el-slider__runway,.el-card .el-progress-bar__outer`　`--wh-rule` → `background-color`
+- `.el-timeline-item__timestamp,.el-empty__description p,.el-card .el-calendar-table thead th`　`--wh-secondary` → `color`
+- `.el-card .el-skeleton`　`--wh-quiet` → `--el-skeleton-color`，`--wh-rule` → `--el-skeleton-to-color`
+- `.el-transfer-panel,.el-upload-dragger,.el-cascader-menu,.el-cascader-panel,.el-picker-panel,.el-calendar-table td,.el-collapse`　`--wh-rule` → `--el-border-color-light、--el-border-color-lighter、border-color`
+- `.el-card .el-timeline-item__tail`　`--wh-rule` → `border-left-color`
+- `.el-segmented`　`--app-on-primary` → `--el-segmented-item-selected-color`
+- `.el-slider__button`　`--app-bg-popup` → `background-color`
+- `.el-table .el-table__row.hover-row>td.el-table__cell:not(.el-table-fixed-column--left,.el-table-fixed-column--right)`　`--wh-hover` → `background-color`
+- `:root,html.dark`　`--app-outline-width` → `--wh-outline`，`--app-outline-color` → `--wh-edge`
+- `.el-card.el-card,html.dark .el-card.el-card`　`--wh-outline` → `border-width`
+- `.el-button:not(.is-text,.is-link),.el-tag.el-tag,.el-alert.el-alert,.el-transfer-panel.el-transfer-panel,.el-upload-dragger.el-upload-dragger,.el-cascader-panel.is-bordered,.el-picker-panel.el-picker-panel,.el-color-picker-panel.el-color-picker-panel,.el-input-tag.el-input-tag,.el-dialog.el-dialog,.el-message-box.el-message-box,.el-notification.el-notification,.el-popper.el-popper,.el-tour__content.el-tour__content,.wh-person-pop.wh-person-pop`　`--wh-outline` → `border-width`
+- `.el-drawer.el-drawer:is(.rtl,.ltr,.ttb,.btt)`　`--wh-outline` → `border-width`
+- `.el-card .el-button:not(.is-link,.is-text,.is-plain,[class*="el-button--primary"],.el-button--danger,.el-button--success,.el-button--warning,.el-button--info,.is-disabled):not(:hover,:focus-visible)`　`--wh-edge` → `--el-button-border-color`
+- `.el-input .el-input__wrapper,.el-select .el-select__wrapper,.el-textarea .el-textarea__inner,.el-input-tag,.el-range-editor.el-input__wrapper,.el-input-otp .el-input-otp__input`　`--wh-outline` → `--el-border-width`
+- `.el-form-item.is-error :is(.el-input__wrapper,.el-select__wrapper,.el-textarea__inner,.el-input-tag)`　`--app-status-fault` → `box-shadow`
+- `无轮廓线 @media (forced-colors:none) .el-form-item.is-error :is(.el-input__wrapper,.el-select__wrapper,.el-textarea__inner,.el-input-tag)`　`--app-status-fault` → `box-shadow`
+- `无轮廓线 @media (forced-colors:none) :is(.el-input__wrapper,.el-select__wrapper,.el-textarea__inner,.el-input-tag,.el-input-otp__input):not(.is-disabled *):not(.is-disabled),.el-button:not([class*="el-button--primary"],.el-button--danger,.el-button--success,.el-button--warning,.el-button--info,.is-plain,.is-link,.is-text,.is-disabled,.app-primary-action):not(:hover,:active)`　`--app-text-primary + --wh-field + --app-control-bg` → `background-color`
+- `无轮廓线 @media (forced-colors:none) .el-input .el-input__wrapper:focus-within,.el-select .el-select__wrapper.is-focused,.el-textarea .el-textarea__inner:focus,.el-input-otp .el-input-otp__input:focus,.el-range-editor.el-input__wrapper.is-active`　`--app-action-primary` → `outline`
+- `细线或加粗 :is(.el-input__wrapper,.el-select__wrapper,.el-textarea__inner,.el-input-tag,.el-input-otp__input):not(.is-focus,.is-focused,:focus-within):not(.is-error *):not(.is-success *):not(.is-disabled *):not(.is-disabled)`　`--wh-outline + --wh-edge` → `box-shadow`
+- `细线或加粗 :is(.el-input__wrapper,.el-select__wrapper,.el-textarea__inner,.el-input-tag,.el-input-otp__input):is(.is-focus,.is-focused,:focus-within):not(.is-error *)`　`--app-action-primary` → `box-shadow`
+- `细线或加粗 @media (hover:hover) .el-input:hover .el-input__wrapper:not(.is-focus,.is-error *,.is-disabled *),.el-select:hover .el-select__wrapper:not(.is-focused,.is-disabled,.is-error *),.el-textarea:hover .el-textarea__inner:not(:focus,.is-disabled *,.is-error *)`　`--wh-outline + --wh-active-ink` → `box-shadow`
+- `微透 :root`　`--app-bg-surface` → `--wh-glass`，`--app-control-bg` → `--wh-field`
+- `微透或磨玻璃 .el-card.el-card,html.dark .el-card.el-card`　`--wh-glass` → `--el-card-bg-color、background-color`，`--wh-grain` → `background-image`
+- `微透 :root`　`--app-bg-popup` → `--wh-popup-fill、--wh-modal-fill`，`--app-text-primary` → `--wh-scrim、--wh-line-color、--wh-section`，`--wh-line-color` → `--wh-highlight`，`--app-bg-surface` → `--wh-inner`
+- `微透或磨玻璃 .el-overlay:is(.el-modal-dialog,.is-drawer,.is-message-box),.el-overlay:has(>.el-overlay-dialog,>.el-drawer,>.el-overlay-message-box)`　`--wh-scrim` → `background-color`
+- `微透或磨玻璃 :is(.el-drawer,.el-dialog,.el-message-box,.el-notification,.el-tour__content,.el-popper,.wh-person-pop,.el-menu--popup,.el-mention__popper,.el-autocomplete__popper,.el-message,.el-loading-mask)`　`--wh-blur` → `-webkit-backdrop-filter、backdrop-filter`
+- `微透或磨玻璃 .el-drawer.el-drawer,.el-dialog.el-dialog,.el-message-box.el-message-box`　`--wh-modal-fill` → `--el-drawer-bg-color、--el-dialog-bg-color、background-color`，`--wh-grain` → `background-image`，`--app-text-primary` → `color`，`--wh-line-color` → `border`，`--wh-highlight` → `border-top-color、border-left-color`，`--studio-depth` → `box-shadow`
+- `微透或磨玻璃 .el-drawer.rtl`　`--wh-highlight` → `border-left`
+- `微透或磨玻璃 .el-drawer.ltr`　`--wh-highlight` → `border-right`
+- `微透或磨玻璃 .el-drawer.ttb`　`--wh-highlight` → `border-bottom`
+- `微透或磨玻璃 .el-drawer.btt`　`--wh-highlight` → `border-top`
+- `微透 :is(.el-dialog,.el-drawer) :is(.el-descriptions__body,.el-drawer__header,.el-table__inner-wrapper)`　`--app-bg-popup` → `background-color`
+- `微透或磨玻璃 .el-drawer__header,.el-drawer__footer`　`--wh-line-color` → `border-color`
+- `微透或磨玻璃 .el-drawer__body,.el-dialog__body,.el-message-box__content,.el-drawer .el-descriptions__content`　`--app-text-primary` → `color`
+- `微透或磨玻璃 .el-popper.el-popper:is(.is-light,.is-pure,.el-popover,.is-dark),.el-popper.el-popper[role=tooltip]:not(.is-pure,.el-popover),.el-notification.el-notification,.el-tour__content.el-tour__content,.wh-person-pop.wh-person-pop,.el-menu--popup:not(.el-popper *)`　`--wh-popup-fill` → `background`，`--wh-line-color` → `border-color`，`--wh-highlight` → `border-top-color`，`--app-text-primary` → `color`，`--studio-depth` → `box-shadow`
+- `微透或磨玻璃 .el-popper.el-popper:is(.is-light,.is-dark,.is-pure)>.el-popper__arrow::before,.el-popper.el-popper[role=tooltip]:not(.is-pure,.el-popover)>.el-popper__arrow::before,.el-tour__arrow::before`　`--wh-popup-fill` → `background`，`--wh-line-color` → `border-color`
+- `微透或磨玻璃 .el-message.el-message`　`--el-message-bg-color + --wh-popup-fill` → `background-color`
+- `微透或磨玻璃 .el-loading-mask`　`--wh-popup-fill` → `background-color`
+- `微透或磨玻璃 .el-descriptions,.el-table,.el-calendar,.el-tree,.el-collapse,.el-menu,.el-transfer,.el-tabs`　`--wh-section` → `--el-descriptions-item-bordered-label-background、--el-table-header-bg-color、--el-tree-node-hover-bg-color`，`--app-action-primary` → `--el-calendar-selected-bg-color`
+- `微透或磨玻璃 .el-descriptions .el-descriptions__label.is-bordered-label,.el-transfer-panel .el-transfer-panel__header,.el-table-v2__header-cell,.el-tabs--border-card>.el-tabs__header,.el-segmented,.el-input-number__increase,.el-input-number__decrease,.el-input-group__append,.el-input-group__prepend,.el-radio-button:not(.is-active,.is-disabled)>.el-radio-button__inner,.el-checkbox-button:not(.is-checked,.is-disabled)>.el-checkbox-button__inner`　`--wh-section` → `background-color`
+- `微透或磨玻璃 .el-table tr:not(.hover-row,.current-row):not(:hover) :is(.el-table-fixed-column--left,.el-table-fixed-column--right).el-table__cell,.el-table-v2__left,.el-table-v2__right`　`--app-bg-surface` → `background-color`
+- `微透或磨玻璃 .el-transfer-panel,.el-upload-dragger,.el-picker-panel:not(.el-popper *),.el-color-picker-panel:not(.el-popper *),.el-pagination.is-background :is(.btn-next,.btn-prev,li):not(.is-active,.is-disabled),.el-cascader-panel:not(.el-popper *)`　`--wh-inner` → `background-color`，`--wh-line-color` → `border-color`
+- `微透或磨玻璃 .el-input-tag:not(.is-disabled),.el-date-editor.el-range-editor:not(.is-disabled),.el-input-otp:not(.is-disabled) .el-input-otp__input,.el-mention .el-textarea:not(.is-disabled) .el-textarea__inner`　`--wh-field` → `background-color`，`--wh-inner-blur + --wh-blur` → `-webkit-backdrop-filter、backdrop-filter`
+- `微透或磨玻璃 @media (prefers-reduced-transparency:reduce),(forced-colors:active) :root,html.dark`　`--app-bg-popup` → `--wh-modal-fill、--wh-popup-fill`，`--app-bg-surface` → `--wh-inner`，`--app-border` → `--wh-highlight、--wh-line-color`
+- `微透或磨玻璃 .el-input:not(.is-disabled) .el-input__wrapper,.el-select__wrapper:not(.is-disabled),.el-textarea:not(.is-disabled) .el-textarea__inner`　`--wh-field` → `background-color`
+- `微透或磨玻璃 @media (prefers-reduced-transparency:reduce),(forced-colors:active) :root,html.dark`　`--app-bg-surface` → `--wh-glass`，`--app-control-bg` → `--wh-field`，`--app-stroke-width` → `--wh-line`，`--app-border` → `--wh-rim、--wh-divider`
+- `磨玻璃 :root`　`--app-bg-surface` → `--wh-glass`，`--app-control-bg` → `--wh-field`
+- `磨玻璃 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) :root`　`--app-bg-surface` → `--wh-glass`，`--app-control-bg` → `--wh-field`，`--app-outline-width` → `--wh-line`，`--app-text-primary` → `--wh-rim、--wh-divider`，`--wh-rim` → `--wh-reflection`
+- `磨玻璃 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) html.dark`　`--app-bg-surface` → `--wh-glass`，`--app-text-primary` → `--wh-rim、--wh-divider`，`--wh-rim` → `--wh-reflection`
+- `磨玻璃 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) .el-card>.el-card__header`　`--wh-divider` → `border-bottom-color`
+- `磨玻璃 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) .el-card>.el-card__footer`　`--wh-divider` → `border-top-color`
+- `磨玻璃 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) .el-card :is(.el-input,.el-select,.el-textarea)`　`--wh-rim` → `--el-border-color`
+- `磨玻璃 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) .el-button:not(.is-disabled,.is-link,.is-text,.is-plain,.el-button--primary,.el-button--danger,.el-button--warning,.el-button--success,.el-button--info,.app-primary-action,.app-danger-outline):not(:hover,:active,:focus-visible)`　`--wh-rim` → `--el-button-border-color`
+- `磨玻璃 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) / @supports (mask-composite:exclude) / @media not all and (prefers-reduced-transparency:reduce) / @media (forced-colors:none) .el-card.el-card,html.dark .el-card.el-card`　`--wh-line` → `padding`
+- `磨玻璃 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) / @supports (mask-composite:exclude) / @media not all and (prefers-reduced-transparency:reduce) / @media (forced-colors:none) .el-card.el-card::after`　`--wh-line` → `padding`，`--wh-reflection` → `background`
+- `磨玻璃 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) .el-card`　`--wh-blur` → `-webkit-backdrop-filter、backdrop-filter`
+- `磨玻璃 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) :is(.el-input:not(.is-disabled) .el-input__wrapper,.el-select__wrapper:not(.is-disabled),.el-textarea:not(.is-disabled) .el-textarea__inner,.el-button:not(.is-disabled,.is-link,.is-text,.is-plain,.el-button--primary,.el-button--danger,.el-button--warning,.el-button--success,.el-button--info,.app-primary-action,.app-danger-outline))`　`--wh-inner-blur + --wh-blur` → `-webkit-backdrop-filter、backdrop-filter`
+- `磨玻璃 :root`　`--app-bg-popup` → `--wh-popup-fill、--wh-modal-fill`，`--app-text-primary` → `--wh-scrim、--wh-line-color、--wh-section`，`--wh-line-color` → `--wh-highlight`，`--app-bg-surface` → `--wh-inner`
+- `磨玻璃 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) :root`　`--app-bg-popup` → `--wh-popup-fill、--wh-modal-fill`，`--wh-rim` → `--wh-line-color`
+- `磨玻璃 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) html.dark`　`--app-bg-popup` → `--wh-modal-fill`
+
+</details>
+
+<details>
+<summary>布局与业务区域（242 条）</summary>
+
+- `body`　`--app-text-primary` → `color`，`--app-bg-page` → `background`
+- `.app-shell`　`--app-bg-page` → `background`
+- `.app-sidebar`　`--app-bg-surface` → `background`，`--app-line-thin + --app-border` → `border-right`
+- `.app-sidebar .brand`　`--app-header-height` → `height`，`--app-space-4` → `padding`，`--app-space-2` → `gap`，`--app-font-dialog-title` → `font-size`
+- `.app-sidebar .brand b`　`--app-space-2` → `padding`，`--app-control-radius` → `border-radius`，`--app-text-primary` → `background`，`--app-text-inverse` → `color`，`--app-font-body` → `font-size`
+- `.app-menu .el-menu-item`　`--app-menu-item-height` → `height、line-height`，`--app-space-1 + --app-space-2` → `margin`，`--app-control-radius` → `border-radius`，`--app-text-regular` → `color`
+- `.app-menu .el-menu-item.is-active`　`--el-color-primary-light-9` → `background`，`--el-color-primary` → `color`
+- `.app-menu .el-menu-item-group__title`　`--app-space-4 + --app-space-2` → `padding`，`--app-text-muted` → `color`，`--app-font-label` → `font-size`
+- `.app-header`　`--app-header-height` → `height`，`--app-space-6` → `padding`，`--app-space-3` → `gap`，`--app-bg-surface` → `background`，`--app-line-thin + --app-border` → `border-bottom`
+- `.app-main:focus-visible`　`--app-accent-height + --el-color-primary` → `outline`，`--app-accent-height` → `outline-offset`
+- `.header-title`　`--app-space-3` → `gap`
+- `.header-title>span`　`--app-text-secondary` → `color`，`--app-font-body` → `font-size`
+- `.version-summary`　`--app-space-2` → `gap`，`--app-space-1 + --app-space-2` → `padding`，`--app-line-thin + --app-border` → `border`，`--app-control-radius` → `border-radius`，`--app-bg-subtle` → `background`
+- `.version-item`　`--app-space-1` → `gap`，`--app-text-secondary` → `color`，`--app-font-label` → `font-size`
+- `.version-item b`　`--app-text-regular` → `color`，`--app-font-mono` → `font-family`，`--app-font-caption` → `font-size`
+- `.version-label`　`--app-text-muted` → `color`，`--app-font-caption` → `font-size`
+- `.version-separator`　`--app-border` → `color`
+- `.mobile-menu-button`　`--app-font-menu-icon` → `font-size`，`--app-space-2` → `padding`
+- `.content`　`--app-content-max-width` → `max-width`，`--app-page-padding` → `padding`
+- `.head`　`--app-toolbar-gap` → `gap`，`--app-section-gap` → `margin-bottom`
+- `.head-actions,.toolbar,.row,.right,.panel-actions`　`--app-space-2` → `gap`
+- `.pagination`　`--app-space-3` → `padding-top`
+- `.panel-card`　`--app-line-thin + --app-border` → `border`，`--app-panel-radius` → `border-radius`，`--app-space-4` → `padding`，`--app-bg-surface` → `background`
+- `.empty-state`　`--app-line-dashed + --app-border` → `border`，`--app-panel-radius` → `border-radius`，`--app-space-8 + --app-space-4` → `padding`，`--app-text-muted` → `color`，`--app-bg-surface` → `background`
+- `.empty-state.compact`　`--app-space-6 + --app-space-3` → `padding`
+- `.subtle`　`--app-text-muted` → `color`，`--app-font-body` → `font-size`
+- `@media (max-width:1199px) .content`　`--app-page-padding-tablet` → `padding`
+- `@media (max-width:767px) .content`　`--app-page-padding-mobile` → `padding`
+- `@media (max-width:767px) .head`　`--app-space-4` → `margin-bottom`
+- `@media (max-width:767px) .app-header`　`--app-mobile-header-min-height` → `min-height`，`--app-space-2 + --app-space-3` → `padding`，`--app-space-2` → `gap`
+- `@media (max-width:767px) .header-title`　`--app-space-1` → `gap`
+- `@media (max-width:767px) .header-title>span`　`--app-font-caption` → `font-size`
+- `.head-actions, .panel-actions, .trend-actions, .data-tools`　`--app-space-3` → `gap`
+- `.filter-card`　`--app-space-4` → `margin-bottom`
+- `.filter-grid`　`--app-layout-pane-min-width + --app-field-width-sm` → `grid-template-columns`，`--app-space-3` → `gap`
+- `.model-group`　`--app-space-4` → `margin-bottom、padding`，`--app-bg-surface` → `background`，`--app-line-thin + --app-border` → `border`，`--app-card-radius` → `border-radius`
+- `.group-head`　`--app-space-4` → `gap`，`--app-space-3` → `padding-bottom`，`--app-line-thin + --app-border-soft` → `border-bottom`
+- `.group-title`　`--app-space-2` → `gap`
+- `.group-title h2`　`--app-font-dialog-title` → `font-size`
+- `.group-title span`　`--app-text-muted` → `color`
+- `.group-title b`　`--app-text-regular` → `color`，`--app-font-section-title` → `font-size`
+- `.group-meta, .group-summary`　`--app-space-3` → `gap`，`--app-status-disabled` → `color`，`--app-font-body` → `font-size`，`--app-space-2` → `margin-top`
+- `.group-summary .ok`　`--app-status-healthy` → `color`
+- `.group-summary .warn`　`--app-status-warning` → `color`
+- `.group-summary .bad`　`--app-status-fault` → `color`
+- `.device-grid`　`--app-card-min-width` → `grid-template-columns`，`--app-space-3` → `gap`，`--app-space-4` → `padding-top`
+- `.device-card:hover`　`--app-border` → `border-color`，`--app-elevation-soft` → `box-shadow`
+- `.device-card-head, .device-card-foot, .drawer-head, .drawer-title-row, .panel-head, .trend-toolbar, .data-toolbar`　`--app-space-3` → `gap`
+- `.device-card-head p, .drawer-head p, .panel-head p, .data-toolbar p, .trend-toolbar p`　`--app-space-1` → `margin`，`--app-text-secondary` → `color`，`--app-font-body` → `font-size`
+- `.verify-steps > div, .connectivity-list > div, .command-result > div`　`--app-space-3` → `gap`，`--app-font-body` → `font-size`
+- `.verify-steps span, .connectivity-list span, .command-result span`　`--app-text-secondary` → `color`
+- `.step-success`　`--app-status-healthy` → `color`
+- `.form-grid, .info-grid`　`--app-space-3` → `gap`
+- `.drawer-head`　`--app-space-4 + --app-space-1 + --app-space-2` → `padding`
+- `.drawer-tabs`　`--app-space-1` → `margin-top`
+- `.config-layout, .control-layout`　`--app-space-3` → `gap`
+- `.connectivity-list`　`--app-space-3` → `gap、margin-top`
+- `.connectivity-list > div`　`--app-line-thin + --app-border-soft` → `border-bottom`，`--app-space-3` → `padding-bottom`
+- `.connectivity-list b`　`--app-font-weight-semibold` → `font-weight`
+- `.verification-panel`　`--app-space-3` → `margin-top`
+- `.error-list`　`--app-space-2` → `gap`，`--app-space-3` → `margin-top`
+- `.error-item`　`--app-line-accent + --app-status-fault` → `border-left`，`--el-color-danger-light-9` → `background`，`--app-space-3` → `padding`，`--app-control-radius` → `border-radius`
+- `.error-item b, .error-item span`　`--app-space-2` → `margin-right`
+- `.error-item span`　`--app-status-fault` → `color`，`--app-font-label` → `font-size`
+- `.error-item p`　`--app-space-1` → `margin`，`--app-font-body` → `font-size`
+- `.danger-row`　`--app-space-4` → `margin-top`
+- `.data-toolbar, .trend-toolbar`　`--app-space-3` → `margin-bottom`
+- `.data-tools .el-input`　`--app-field-width-lg` → `width`
+- `.data-tools .el-select`　`--app-field-width-md` → `width`
+- `.data-value`　`--app-space-1` → `gap`
+- `.data-value strong`　`--app-status-info` → `color`，`--app-font-section-title` → `font-size`
+- `.data-value span`　`--app-text-secondary` → `color`，`--app-font-label` → `font-size`
+- `.trend-search`　`--app-space-3` → `margin-bottom`
+- `.trend-picker-list`　`--app-picker-max-height` → `max-height`，`--app-space-2` → `gap`
+- `.trend-picker-row`　`--app-space-3` → `gap`，`--app-line-thin + --app-border-soft` → `border-bottom`，`--app-space-3 + --app-space-1` → `padding`
+- `.trend-picker-row span`　`--app-text-secondary` → `color`，`--app-font-label` → `font-size`，`--app-space-1` → `margin-top`
+- `.command-result`　`--app-space-3` → `gap、margin-top`
+- `.device-card`　`--app-line-thin + --app-border` → `border`，`--app-panel-radius` → `border-radius`，`--app-space-3` → `padding`
+- `.compact-data-row .data-value strong`　`--app-font-section-title` → `font-size`
+- `.error-information`　`--app-space-3` → `margin-top`
+- `.error-information .error-list`　`--app-space-3` → `margin-top`
+- `.error-item-head`　`--app-space-3` → `gap`
+- `.error-item-head span`　`--app-status-fault` → `color`，`--app-font-caption` → `font-size`
+- `.compact-data-grid`　`--app-space-2` → `gap`
+- `.compact-data-item`　`--app-line-thin + --app-border-soft` → `border`，`--app-dialog-radius` → `border-radius`，`--app-space-2 + --app-space-3` → `padding`，`--app-bg-surface` → `background`
+- `.compact-data-item:hover`　`--app-bg-subtle` → `background`
+- `.compact-data-top`　`--app-space-3` → `gap`
+- `.compact-data-top>b`　`--app-font-body` → `font-size`，`--app-font-weight-semibold` → `font-weight`
+- `.compact-data-value`　`--app-space-1` → `gap`
+- `.compact-data-value strong`　`--app-status-info` → `color`，`--app-font-section-title` → `font-size`，`--app-font-weight-bold` → `font-weight`
+- `.compact-data-value span`　`--app-text-secondary` → `color`，`--app-font-caption` → `font-size`
+- `.compact-data-item time`　`--app-space-1` → `margin-top`，`--app-text-muted` → `color`，`--app-font-caption` → `font-size`
+- `.trend-empty`　`--app-line-dashed + --app-border` → `border`，`--app-dialog-radius` → `border-radius`，`--app-space-3` → `padding、margin-bottom`，`--app-text-muted` → `color`，`--app-font-body` → `font-size`
+- `.device-card-compact`　`--app-space-3` → `padding`
+- `.device-card-compact.device-disabled`　`--app-bg-subtle` → `background`
+- `.device-card-top`　`--app-space-3` → `gap、margin-bottom`
+- `.device-id-link`　`--el-color-primary` → `color`，`--app-font-section-title` → `font-size`，`--app-font-weight-strong` → `font-weight`
+- `.device-enabled`　`--app-space-2` → `gap`，`--app-text-muted` → `color`，`--app-font-caption` → `font-size`，`--app-font-weight-regular` → `font-weight`
+- `.device-fields`　`--app-space-3` → `gap`
+- `.device-fields span, .device-connection>span`　`--app-space-1` → `margin-bottom`，`--app-text-muted` → `color`，`--app-font-caption` → `font-size`，`--app-font-weight-regular` → `font-weight`
+- `.device-fields b, .device-connection>b`　`--app-text-regular` → `color`，`--app-font-body` → `font-size`，`--app-line-height-compact` → `line-height`，`--app-font-weight-medium` → `font-weight`
+- `.status-pills`　`--app-space-2` → `gap`，`--app-space-3` → `margin-top`
+- `.status-pill`　`--app-space-1` → `gap`，`--app-line-thin + --app-border` → `border`，`--app-radius-pill` → `border-radius`，`--app-space-1 + --app-space-2` → `padding`，`--app-text-secondary` → `color`，`--app-bg-subtle` → `background`，`--app-font-caption` → `font-size`，`--app-font-weight-medium` → `font-weight`
+- `.status-pill i`　`--app-status-dot-size` → `width、height`，`--app-radius-circle` → `border-radius`，`--app-text-muted` → `background`
+- `.status-pill.step-success`　`--app-status-healthy` → `color`，`--el-color-success-light-7` → `border-color`，`--el-color-success-light-9` → `background`
+- `.status-pill.step-success i`　`--app-status-healthy` → `background`
+- `.status-pill.step-failed, .status-pill.step-partial`　`--app-status-fault` → `color`，`--el-color-danger-light-7` → `border-color`，`--el-color-danger-light-9` → `background`
+- `.status-pill.step-failed i, .status-pill.step-partial i`　`--app-status-fault` → `background`
+- `.status-pill.step-checking`　`--app-status-info` → `color`，`--el-color-primary-light-7` → `border-color`，`--el-color-primary-light-9` → `background`
+- `.status-pill.step-checking i`　`--app-status-info` → `background`
+- `.trend-select-button`　`--app-control-width-compact` → `width、min-width`
+- `.trend-picker-value`　`--app-space-3` → `gap`，`--app-field-width-md` → `min-width`
+- `.trend-chart`　`--app-chart-height-xl` → `height`，`--app-line-thin + --app-border` → `border`，`--app-panel-radius` → `border-radius`，`--app-bg-surface` → `background`
+- `.device-card-compact .status-pills`　`--app-space-3` → `margin-top、padding-top`，`--app-line-thin + --app-bg-subtle` → `border-top`
+- `.device-config-form`　`--app-space-1` → `margin-top`
+- `.config-edit-grid .el-form-item`　`--app-space-3` → `margin-bottom`
+- `.config-edit-grid .el-form-item__label`　`--app-text-secondary` → `color`，`--app-font-label` → `font-size`，`--app-line-height-compact` → `line-height`，`--app-space-1` → `padding-bottom`
+- `.device-config-form .config-section:first-child`　`--app-space-1` → `padding-top`
+- `.device-config-form .el-form-item`　`--app-space-3` → `margin-bottom`
+- `.device-config-form .el-form-item__label`　`--app-text-secondary` → `color`，`--app-font-label` → `font-size`，`--app-line-height-compact` → `line-height`，`--app-space-1` → `padding-bottom`
+- `.add-device-form .el-form-item`　`--app-space-3` → `margin-bottom`
+- `.add-device-form .el-form-item__label`　`--app-text-secondary` → `color`，`--app-font-label` → `font-size`，`--app-line-height-compact` → `line-height`，`--app-space-1` → `padding-bottom`
+- `.device-drawer .drawer-head h2`　`--app-font-section-title` → `font-size`，`--app-line-height-tight` → `line-height`，`--app-font-weight-semibold` → `font-weight`
+- `.device-drawer .panel-head h3, .device-drawer .data-toolbar h3, .device-drawer .trend-toolbar h3`　`--app-font-panel-title` → `font-size`，`--app-line-height-tight` → `line-height`，`--app-font-weight-semibold` → `font-weight`
+- `.workbench-top`　`--app-bg-surface` → `background`
+- `.workbench-header-status`　`--app-space-2` → `gap`
+- `.workspace-mobile-picker`　`--app-space-3` → `gap`，`--app-space-2 + --app-space-3` → `padding`，`--app-line-thin + --app-border` → `border-bottom`
+- `.workbench-stack`　`--app-section-gap` → `gap`
+- `.workbench-grid`　`--app-section-gap` → `gap`，`--app-card-min-width` → `grid-template-columns`
+- `.workbench-layout`　`--app-section-gap` → `gap`
+- `.workbench-page-head p,.workbench-panel-header p`　`--app-space-1` → `margin-top`
+- `.workbench-panel h2`　`--app-font-dialog-title` → `font-size`
+- `.workbench-panel-header,.workbench-actions`　`--app-space-2` → `gap`
+- `.workbench-chart`　`--app-chart-height-md` → `height`
+- `.workbench-query`　`--app-space-3` → `gap`，`--app-field-width-md` → `grid-template-columns`
+- `.workbench-step-buttons`　`--app-space-2` → `gap`，`--app-control-width-short` → `grid-template-columns`
+- `.admin-workbench-heading`　`--app-toolbar-gap` → `gap`
+- `.admin-workbench-heading-copy`　`--app-space-1` → `gap`
+- `.admin-compact-stack`　`--app-space-3` → `gap`
+- `.governance-heading`　`--app-space-3` → `margin-bottom`
+- `.overview-title`　`--app-toolbar-gap` → `gap`，`--app-space-3` → `margin-bottom`
+- `.overview-title-copy`　`--app-space-1` → `gap`
+- `.overview-operation-notice`　`--app-space-3` → `margin-bottom`
+- `.overview-hosts`　`--app-card-gap` → `gap`
+- `.overview-host-header, .overview-host-name`　`--app-space-2` → `gap`
+- `.overview-gauges`　`--app-space-2` → `gap`，`--app-space-4` → `margin-bottom`，`--app-space-2 + --app-space-3` → `padding`，`--app-bg-subtle` → `background`，`--app-panel-radius` → `border-radius`
+- `.overview-units`　`--app-space-2` → `gap`，`--app-field-width-md` → `grid-template-columns`
+- `.overview-node.el-button`　`--app-space-3` → `padding`
+- `.overview-node-layout`　`--app-space-1` → `gap`
+- `.overview-node-heading,.overview-node-status`　`--app-space-2` → `gap`
+- `.overview-communication`　`--app-card-gap` → `gap`
+- `.overview-shared-config-row`　`--app-space-4` → `gap`
+- `.overview-shared-config-row .overview-node`　`--app-field-width-sm` → `min-width`
+- `.overview-legend`　`--app-space-3` → `gap`
+- `.overview-legend-items`　`--app-space-2` → `gap`
+- `.overview-legend-items li`　`--app-space-1` → `gap`
+- `.overview-legend-status`　`--app-space-3` → `padding-inline-start`，`--app-line-thin + --app-border` → `border-inline-start`
+- `.overview-legend-items .el-tag`　`--app-font-weight-regular` → `font-weight`
+- `.overview-legend-items svg`　`--app-accent-width` → `width`，`--app-space-3` → `height`
+- `.overview-live-metric`　`--app-space-1 + --app-space-2` → `gap`
+- `.overview-map-scroll:focus-visible`　`--app-accent-height + --el-color-primary` → `outline`，`--app-accent-height` → `outline-offset`
+- `.overview-map`　`--app-drawer-width-md` → `min-width`
+- `.overview-edge`　`--app-text-regular` → `stroke`
+- `.overview-arrow`　`--app-text-regular` → `fill`
+- `.overview-map text`　`--app-font-family` → `font-family`，`--app-font-label` → `font-size`，`--app-font-weight-medium` → `font-weight`，`--el-text-color-secondary` → `fill`
+- `.overview-map text.link-reachable`　`--app-status-healthy` → `fill`
+- `.overview-map text.link-not-checked`　`--app-text-regular` → `fill`
+- `.overview-map text.link-unreachable`　`--app-status-fault` → `fill`
+- `.overview-map-node.el-button`　`--app-space-1` → `padding`
+- `.overview-map-title`　`--app-text-primary` → `color`
+- `.overview-map-node .overview-node-status`　`--app-space-1` → `gap`
+- `.overview-node-endpoint.el-button`　`--el-color-primary-light-5` → `border-color`
+- `.overview-inspector-context`　`--app-space-4` → `margin-bottom`
+- `.overview-inspector-body`　`--app-space-4` → `gap`
+- `.inspection-section`　`--app-accent-height + --app-border` → `border-left`，`--app-space-3` → `padding-left`
+- `.overview-inspector-body h3`　`--app-space-2` → `margin`
+- `.inspection-section h3 span`　`--app-space-2` → `margin-right`，`--app-text-secondary` → `color`
+- `.overview-log-list`　`--app-space-2` → `padding`，`--app-bg-subtle` → `background`，`--app-line-thin + --app-border` → `border`
+- `.overview-log-list li`　`--app-font-body` → `font-size`，`--app-line-height-body` → `line-height`
+- `.overview-endpoint h3`　`--app-space-2` → `gap`
+- `.overview-inspector-foot`　`--app-space-3` → `gap、padding-top`，`--app-line-thin + --app-border` → `border-top`
+- `.overview-footer-actions`　`--app-space-3` → `gap`
+- `.overview-footer-actions .overview-action-group + .overview-action-group`　`--app-line-thin + --app-border` → `border-inline-start`，`--app-space-3` → `padding-inline-start`
+- `.overview-inspector-heading`　`--app-space-2` → `gap`
+- `.overview-gauges-stale .app-metric`　`--app-text-regular` → `color`
+- `body,.app-shell`　`--app-page-image` → `background-image`
+- `一体环抱或分色侧栏或双侧导航或顶侧联动 .wh-frame`　`--app-bg-surface + --app-bg-page` → `--wh-ground`，`--wh-ground` → `--wh-fill、background-color`，`--app-bg-page` → `--wh-paper`，`--app-text-primary + --app-action-primary` → `--wh-tint`，`--wh-side` → `grid-template-columns`，`--wh-bar` → `grid-template-rows`，`--wh-space` → `padding、gap`，`--app-text-primary` → `color`，`--app-font-body + --app-line-height-body + --app-font-family` → `font`
+- `一体环抱或分色侧栏或顶部导航或双侧导航或顶侧联动 .wh-head,.wh-side`　`--wh-fill` → `background`
+- `.wh-head .wh-mode`　`--app-bg-4` → `background`，`--app-border-soft` → `border`，`--app-panel-radius` → `border-radius`
+- `.wh-head .wh-mode button`　`--app-font-label` → `font-size`，`--app-control-radius` → `border-radius`，`--app-text-regular` → `color`
+- `.wh-head .wh-mode button[aria-pressed=true]`　`--app-bg-surface` → `background`，`--app-action-primary` → `color`，`--app-elevation-soft` → `box-shadow`，`--app-font-weight-semibold` → `font-weight`
+- `.wh-head strong`　`--app-font-section-title` → `font-size`
+- `.wh-head span`　`--app-border` → `border-left`
+- `.wh-head small`　`--app-text-secondary` → `color`
+- `.wh-head b`　`--app-action-primary` → `background`，`--app-on-primary` → `color`
+- `.wh-head button:hover`　`--app-bg-4` → `background`
+- `一体环抱或悬浮分区或双侧导航或顶侧联动 .wh-side`　`--app-text-regular` → `color`
+- `一体环抱或分色侧栏或悬浮分区或双侧导航或顶侧联动 .wh-side small`　`--app-font-label` → `font-size`
+- `.wh-side button`　`--app-menu-item-height` → `min-height`，`--app-control-radius` → `border-radius`，`--app-font-body` → `font-size`
+- `一体环抱或悬浮分区或顶部导航或双侧导航或顶侧联动 .wh-side button[aria-current=page]`　`--app-font-weight-semibold` → `font-weight`，`--app-bg-5` → `background`，`--app-action-primary` → `color`
+- `一体环抱 .wh-frame>.wh-content`　`--wh-paper` → `background-color`，`--app-page-image` → `background-image`，`--app-border-soft` → `border`，`--wh-r` → `border-radius`
+- `.wh-frame.wh-fold`　`--wh-bar` → `grid-template-rows`
+- `.wh-frame .wh-head .wh-hubs button`　`--wh-bar` → `padding-block`
+- `.wh-frame .wh-side .wh-list button`　`--app-space-2` → `gap`
+- `.wh-frame .wh-content`　`--app-toolbar-gap` → `scroll-padding`
+- `.wh-list button`　`--app-font-label` → `font-size`
+- `.wh-frame .wh-hubs`　`--app-border-soft` → `border`，`--app-bg-subtle` → `background`
+- `.wh-frame .wh-hubs button`　`--app-font-label` → `font-size`，`--app-text-regular` → `color`
+- `.wh-frame .wh-hubs button:hover`　`--app-bg-5` → `background`
+- `.wh-frame .wh-hubs button[aria-pressed=true]`　`--app-action-primary` → `color`，`--el-color-primary-light-9` → `background`，`--app-font-weight-semibold` → `font-weight`
+- `.wh-frame button.wh-person`　`--app-text-primary` → `color`，`--app-bg-surface` → `background`，`--app-control-radius` → `border-radius`
+- `.wh-person i`　`--app-bg-5` → `background`，`--app-action-primary` → `color`，`--app-font-weight-semibold + --app-font-body + --app-font-family` → `font`
+- `.wh-person div`　`--app-font-label` → `font-size`
+- `.wh-frame .wh-person small`　`--app-text-secondary` → `color`，`--app-font-caption` → `font-size`
+- `.wh-frame .wh-side .wh-person`　`--app-border` → `border-top`
+- `.wh-frame button.wh-person:hover`　`--app-bg-4` → `background`
+- `.wh-person-pop`　`--app-border` → `border`，`--app-bg-popup` → `background`，`--app-text-primary` → `color`，`--app-dialog-radius` → `border-radius`，`--app-elevation-soft` → `box-shadow`
+- `.wh-person-pop strong,.wh-person-pop button,.wh-person-pop p`　`--app-font-label` → `font-size`
+- `.wh-person-pop button:hover`　`--app-bg-4` → `background`
+- `@media (min-width:768px) .app-shell .app-sidebar`　`--app-sidebar-width` → `width`
+- `@media (min-width:768px) .app-shell .app-sidebar .app-menu .el-menu-item.is-active`　`--el-color-primary-light-9` → `background`，`--app-action-primary` → `color`，`--app-control-radius` → `border-radius`
+- `@media (min-width:768px) .app-shell .workbench-header`　`--app-header-height` → `height`
+- `@media (min-width:768px) .app-shell .workspace-dock .el-segmented`　`--app-bg-subtle` → `--el-segmented-bg-color`，`--el-color-primary-light-9` → `--el-segmented-item-selected-bg-color`，`--app-action-primary` → `--el-segmented-item-selected-color`，`--app-border` → `border`
+- `分色侧栏 .wh-head`　`--app-border-soft` → `border-bottom`
+- `分色侧栏 .wh-side`　`--app-bg-surface` → `color`，`--wh-tint` → `background`
+- `分色侧栏 .wh-side button[aria-current=page]`　`--app-font-weight-semibold` → `font-weight`
+- `分色侧栏或双侧导航或顶侧联动 .wh-frame>.wh-content`　`--wh-paper` → `background-color`，`--app-page-image` → `background-image`，`--wh-r` → `border-radius`
+- `悬浮分区 .wh-frame`　`--app-bg-surface + --app-bg-page` → `--wh-ground`，`--wh-ground` → `--wh-fill、background-color`，`--app-bg-page` → `--wh-paper`，`--app-text-primary + --app-action-primary` → `--wh-tint`，`--wh-side` → `grid-template-columns`，`--wh-bar` → `grid-template-rows`，`--wh-space` → `padding、gap`，`--app-page-image` → `background-image`，`--app-text-primary` → `color`，`--app-font-body + --app-line-height-body + --app-font-family` → `font`
+- `悬浮分区 .wh-head,.wh-side`　`--wh-fill` → `background`，`--wh-r` → `border-radius`，`--app-elevation-soft` → `box-shadow`
+- `悬浮分区 .wh-frame>.wh-content`　`--wh-paper` → `background-color`，`--app-page-image` → `background-image`，`--app-border-soft` → `border`，`--wh-r` → `border-radius`
+- `悬浮分区 .wh-frame>.wh-head`　`--wh-r` → `border-radius`
+- `顶部导航 .wh-frame`　`--app-bg-surface + --app-bg-page` → `--wh-ground`，`--wh-ground` → `--wh-fill、background-color`，`--app-bg-page` → `--wh-paper`，`--app-text-primary + --app-action-primary` → `--wh-tint`，`--wh-bar` → `grid-template-rows`，`--wh-space` → `padding、gap`，`--app-text-primary` → `color`，`--app-font-body + --app-line-height-body + --app-font-family` → `font`
+- `顶部导航 .wh-side`　`--app-text-regular` → `color`
+- `顶部导航 .wh-side small`　`--app-font-label` → `font-size`
+- `顶部导航 .wh-frame>.wh-content`　`--wh-paper` → `background-color`，`--app-page-image` → `background-image`，`--wh-r` → `border-radius`
+- `顶部导航 @media (min-width:768px) .app-shell .workspace-account`　`--app-header-height` → `height`
+- `双侧导航 .wh-frame:not(.wh-fold)`　`--wh-rail + --wh-side` → `grid-template-columns`
+- `双侧导航 .wh-frame.wh-fold`　`--wh-rail` → `grid-template-columns`
+- `双侧导航 .wh-frame .wh-hubs`　`--app-bg-surface` → `background`，`--app-border-soft` → `border-right`
+- `双侧导航 .wh-frame .wh-hubs button`　`--wh-small-type` → `font-size`
+- `双侧导航 @media (min-width:768px) .app-shell .workbench-header .workspace-dock`　`--app-bg-surface` → `background`，`--app-border` → `border-right`
+- `双侧导航 @media (min-width:768px) .app-shell .workspace-dock .el-segmented__item.is-selected`　`--el-color-primary-light-9` → `background`
+
+</details>
+
+---
+
+# 6. 通用组件设计规范
+
+## 6.1 组件选择与组合
+
+页面标题与整页操作沿用 `WorkbenchHeader`，成组内容优先使用 `WorkbenchPanel`。面板可组合标题、说明、操作区和正文。紧凑模式缩减标题与留白，保留对象名称、状态和关键操作。
+
+<p class="table-caption">表 6-1 输入、展示与编辑组件</p>
+
+| 编号 | 设计决策 | 理由 | 验收条件 |
+|---|---|---|---|
+| `CMP-001` | 按钮写明动作与对象。选择器列出可选对象，表单注明字段、单位、必填条件和限制，只读值用明确样式展示 | 降低输入和提交歧义 | 对照“推送到 Config Service”和“通知模块”，核对动作对象。输入越界参数时能找到对应字段及允许范围 |
+| `CMP-002` | 多对象逐列比较用表格，单个对象的关联状态用卡片，同一对象的并列任务用标签页 | 让用户按任务选择浏览方式 | 对照用户列表、部署主机卡片及任务配置标签。切换标签后标题、字段、操作与任务类型一致 |
+| `CMP-003` | 需要参照原列表或画布的详情、复杂编辑优先用右侧抽屉。短表单、单次确认可用对话框 | 控制遮挡范围，保留操作起点 | 控制参数用节点抽屉，新增用户用对话框。关闭详情后核对原筛选、页码、滚动位置及选中对象 |
+| `CMP-006` | 表格区分选择列、对象标识、业务字段、状态与行操作。长名称、邮箱和版本摘要可截断，提供查看完整值的方式 | 防止相似对象因截断而混淆 | 在用户列表和模块版本表查看长值，核对完整内容与原记录一致。横向滚动后能定位操作所属行 |
+| `CMP-007` | 卡片和图节点优先展示名称、状态与关键摘要。可编辑、只读和依赖未满足分别提供入口或原因 | 避免把只读规则当作可调参数 | 在控制流程图选择不同类型节点，核对名称、规则、可编辑字段与限制提示。关闭抽屉不改变节点参数 |
+
+## 6.2 状态与反馈
+
+<p class="table-caption">表 6-2 反馈组件与异常状态</p>
+
+| 编号 | 设计决策 | 理由 | 验收条件 |
+|---|---|---|---|
+| `CMP-004` | 状态标签表达持续状态，短通知反馈单次动作，需处理的问题保留在相关区域。提示框随主题，禁止纯黑底 | 让用户在通知消失后仍能核对结果 | 对照保存结果和未推送标记。普通提示使用提示框背景、文字和边框变量，另查表格溢出提示与趋势提示，移出后无残影 |
+| `CMP-005` | 初始化显示加载占位，查询成功但无匹配项显示空结果，未接入说明缺少的服务或数据，请求失败说明原因和可用的恢复操作 | 区分等待、无记录、能力未开放和服务故障 | 依次模拟慢加载、筛选无命中、预留页和接口失败。失败不能显示为零值、无故障或查询成功 |
+| `CMP-008` | 遮罩和焦点范围随任务选择。桌面 AI 助理允许参照正文，手机助理占满屏幕。确认对话框突出受影响对象与确认动作 | 避免辅助阅读和阻断式确认互相干扰 | 桌面在助理外点击可收起，手机关闭后返回原页。确认对话框打开时背景操作不会被误触 |
+
+---
+
+# 7. 通用交互规范
+
+## 7.1 查询、选择与返回
+
+<p class="table-caption">表 7-1 浏览与上下文保持</p>
+
+| 编号 | 设计决策 | 理由 | 验收条件 |
+|---|---|---|---|
+| `INT-001` | 筛选变化后校正页码，排序作用于当前条件下的完整结果集。清空筛选仍受风场和权限范围限制 | 避免出现错误空页和跨范围查询 | 在末页缩小范围，再排序并跨页检查边界记录。清空后恢复当前范围的记录 |
+| `INT-007` | 从列表或图节点打开详情，关闭后回到原对象。对象已删除或超出当前范围时取消失效选择 | 方便连续核查，防止继续编辑旧对象 | 在筛选后的第二页打开详情并返回，对照位置与选中项。移除该对象后重新查询，不能继续提交旧记录 |
+| `INT-008` | 快速切换对象或条件时，响应须与当前风场、对象及查询条件匹配后才能展示 | 防止较慢的旧请求覆盖新结果 | 先查询甲设备再查询乙设备，让甲的响应最后返回，标题、明细、曲线与错误提示仍属于乙设备 |
+
+## 7.2 编辑与提交
+
+<p class="table-caption">表 7-2 写入、取消与授权</p>
+
+| 编号 | 设计决策 | 理由 | 验收条件 |
+|---|---|---|---|
+| `INT-002` | 新增和编辑先校验再提交，提交中阻止重复操作。失败保留可修正内容，取消放弃本次未提交修改 | 防止重复写入和无效录入 | 缺必填项时定位字段，连续点击只提交一次。模拟失败后修正并重试，取消后重开核对原值 |
+| `INT-003` | 批量操作展示选择范围、对象数与待改字段。区分替换与追加，删除或覆盖前说明影响并确认 | 防止误改未选对象或清除原有关系 | 选择两个测点修改所属测点集或组，先取消再确认。核对选中对象、未选对象和未修改字段，逐项说明失败情况 |
+| `INT-004` | 区分未保存、保存成功与保存失败。变更对比标明基准版本。建议离开有未保存内容的页面前提醒 | 让用户判断哪些修改会在重开后保留 | 控制参数对比初始配置与当前草稿。保存后重开同一风场核对内容，模拟保存失败时仍显示未保存 |
+| `INT-006` | 受限操作按权限控制，实际写入以服务端授权结果为准 | 防止将可见按钮或模拟反馈当作授权证明 | 在隔离环境核对无权请求的拒绝结果，页面不显示成功。正式服务未接入时记录未验证项 |
+| `INT-009` | 工作库修改、版本推送、通知模块和模块确认分别反馈。按目标版本与各模块最后确认的版本核对进度 | 一次推送成功无法证明全部模块已加载 | 在项目设定中依次检查未推送、已推送、待确认和部分模块确认。对照各模块的数据库摘要，未确认项保持可见 |
+
+控制参数草稿与项目设定的工作库属于不同操作。前者按风场保存待核对的控制参数，后者按第 9 章的工作库规则管理。两者均不能单凭“保存成功”认定现场控制参数已生效。
+
+## 7.3 实时刷新与异常恢复
+
+<p class="table-caption">表 7-3 数据时效与操作结果</p>
+
+| 编号 | 设计决策 | 理由 | 验收条件 |
+|---|---|---|---|
+| `INT-005` | 实时监控默认每秒自动刷新，页头刷新信息只显示含日期的刷新时间。手动刷新沿用当前范围。页面刷新频率与设备采样周期分别核对 | 避免用界面时钟推断现场数据已更新 | 连续观察页面并暂停数据源，核对第 8 章规定的各类时间。模拟计时器推进只能证明界面更新 |
+| `INT-010` | 刷新失败时明确标出数据时效，保留上次成功时间。恢复后按当前对象更新，后台刷新不得覆盖正在编辑的字段 | 避免把旧数据当作当前状态或丢失修改 | 断连期间观察最后成功时间，恢复后核对新数据和时间。编辑时触发刷新，未提交内容仍可核对 |
+| `INT-011` | 对启停、控制和配置下发分别呈现请求受理、执行反馈和实际状态。超时且结果不明时先核查状态，避免重复下发 | 防止把通信超时等同于执行失败 | 用模拟响应覆盖拒绝、受理后未确认、超时及最终确认。只有取得相应证据后才展示执行结果或现场状态 |
+
+## 7.4 导航、风场切换与跨页操作
+
+<p class="table-caption">表 7-4 导航与上下文</p>
+
+| 编号 | 设计决策 | 理由 | 验收条件 |
+|---|---|---|---|
+| `NAV-001` | 首次进入工作区选默认页。同一会话再次进入时，优先恢复上次访问且仍可用的页面 | 便于在监控和分析之间往返 | 从控制参数切到设备监控再返回，核对顶栏、侧栏、正文及地址指向同一页面 |
+| `NAV-002` | 页面初始化时先显示加载状态。确认无风场后，仅开放基本配置、系统诊断、用户管理和操作审计 | 区分尚未读完配置与确实没有风场 | 无风场时直接访问设备总览，回到基本配置的项目设定。配置关系图不可用，其余三个入口可达 |
+| `NAV-003` | 风场限定设备、测点、任务和参数草稿的范围。切换风场后重新校验所选对象 | 防止跨场误操作 | 在两座有同名设备的风场之间切换，核对设备标识、任务归属和草稿，原场专属对象不可继续提交 |
+| `NAV-004` | 同一页面的子任务共用侧栏选中项。支持直接访问的标签与地址同步 | 让用户能通过地址返回指定任务 | 打开 `#/admin/Config/map`，有风场时选中基本配置和配置关系图。切换数据治理的各标签，侧栏始终选中数据治理 |
+| `NAV-005` | 菜单层级与名称统一采用表 3-1。同一页面的地址不随数据来源变化。入口可用性由权限、风场及业务前置条件决定 | 保持同一任务的访问路径稳定 | 在相同权限和风场条件下核对菜单及直接地址。服务未接入时，原页面说明缺少的能力，不切换到另一套菜单 |
+| `NAV-006` | 在当前工作区打开和关闭 AI 助理。预设问题显示预设答复，自由提问提示模型未接入 | 保留当前任务，说明答复来源 | 打开助理后分别选择预设问题、输入自由问题，核对两类反馈。关闭后工作区和页面不变 |
+| `NAV-007` | 跨页比对时以风场、设备和测点标识确定对象，以起止时间和数据来源确定样本。无法沿用条件时显示新范围 | 避免把同名测点、不同时间窗口或模拟样本混作同一组数据 | 对照设备总览与数据工作台，逐项核实对象和时间。切入样例分析时能识别数据来源变化 |
+| `NAV-008` | 有对应工具类别的主题允许通过“带到分析工具”传递选定的数据范围、方法和参数 | 保持主题分析与工具复核的输入一致 | 从故障归因进入关联分析，核对样本与参数。切至载荷谱时不应提供无对应类别的跳转 |
+| `NAV-009` | 添加工具时保留已有工具卡。选择任务节点时同步当前任务与页面地址 | 支持同一份样本的多方法对比和任务直接访问 | 添加两类工具，检查两张卡片共用数据范围。选择分发任务后重开对应地址，核对任务类型及所属风场 |
+
+---
+
+# 8. 数据展示与可视化规范
+
+<p class="table-caption">表 8-1 数据语义与图表</p>
+
+| 编号 | 设计决策 | 理由 | 验收条件 |
+|---|---|---|---|
+| `DAT-001` | 数值注明单位，精度按测点或业务定义。缺失值与真实零值分开显示 | 避免误读停机或零出力 | 同一测点对照列表和曲线，核对单位、精度及缺测样本 |
+| `DAT-002` | 区分页面刷新、数据源时间、最后成功更新时间和重试时间。通信异常时卡片保留后两项及设备地址 | 识别过期数据 | 模拟断连，页面刷新时最后成功时间不前移，恢复后再更新 |
+| `DAT-003` | 统计指标标明对象和时间范围，设备运行状态与通信状态分开表达 | 避免将失联计为停机 | 切换风场或时间范围，核对标题和统计对象同步变化 |
+| `DAT-004` | 多纵轴分行，共享时间轴。悬停同步显示竖线、数据点和提示框 | 对齐不同量纲的信号 | 选择两种量纲，移动鼠标时各行对齐同一时刻，移出后无残影 |
+| `DAT-005` | 趋势线以图例标明信号。拓扑图和流程图区分节点、连线方向与状态 | 便于核对数据来源和去向 | 沿图例追踪一条曲线及一条链路，缩放后对象仍可辨认 |
+
+---
+
+# 9. 业务页面设计
+
+页面入口见表 3-1，业务关联见表 3-2。
+
+<p class="table-caption">表 9-1 业务工作区</p>
+
+| 编号 | 设计决策 | 理由 | 验收条件 |
+|---|---|---|---|
+| `MON-001` | 设备总览按当前风场查看设备，选定对象后查看测点及趋势 | 从全场定位到单机 | 切换两台设备，核对标识、测点及曲线归属。故障信息等预留页核对未接入提示 |
+| `BEN-001` | 运营效益各页展示分析主题与接入状态 | 避免把占位数据当成经营结论 | 逐页查看标题和未接入说明，不据此验收收益计算 |
+| `EM-001` | 控制台看运行状态，控制参数用流程图选择节点，通过抽屉编辑、对比并保存草稿 | 区分参数试改与现场控制 | 修改一个可编辑节点，对比前后值，保存后重开同一风场，核对草稿。运行调试与效果分析单列核验 |
+| `EXP-001` | 数据工作台选择数据，分析工具按方法分组，主题页按问题组织 | 支持从信号或问题进入分析 | 核对时频域分析、概率统计、系统辨识、关联分析、判别与回归、降维聚类六组入口，样例结果注明数据来源 |
+| `SIM-001` | 数字孪生预留风场、模型与仿真入口 | 明确当前可用范围 | 各页说明缺少的模型或数据，不显示虚构计算结果 |
+
+## 9.1 管理工作区
+
+<p class="table-caption">表 9-2 管理页面与工作库</p>
+
+| 编号 | 设计决策 | 理由 | 验收条件 |
+|---|---|---|---|
+| `ADM-001` | 系统监控分应用部署、链路设置、服务配置。部署只列当前风场服务器实例，主机不可达时所属模块同步标为不可达 | 区分未配置、主机失联和模块停机 | 依次检查无服务器、主机失联、单模块停机。无服务器时引导到基本配置登记实例 |
+| `ADM-002` | 基本配置在项目设定管理工作库，在配置关系图维护设备和测点关系 | 集中维护可复用对象 | 从实例追溯所属类型和测点，核对任务引用同一实例 |
+| `ADM-003` | 优先打开工作库。无工作库时复制内置原始库。上传覆盖工作库，编辑只写工作库 | 保留可重复初始化的原始数据 | 用隔离副本分别验证有库、无库、上传及重开。核对工作库内容和原始库摘要 |
+| `ADM-004` | 任务配置在数据流图中关联采集、分发、网关、指令和数据生成任务 | 让同一设备参与不同任务 | 选择五类任务节点核对任务类型，分别记录可编辑、只读或未接入状态 |
+| `ADM-005` | 系统诊断集中展示主机探测、端口探测、协议测试和运行日志 | 明确故障发生位置 | 使用模拟成功与失败结果，核对目标和结果对应，失败有原因 |
+| `ADM-006` | 数据治理分数据资产、数据质量、数据血缘、数据审计 | 从数据去向追查质量问题 | 逐项核对标签及数据范围，数据审计与人员操作记录分开 |
+| `ADM-007` | 用户管理维护账号与角色信息，操作审计按条件查询人员操作记录 | 区分身份管理和行为追溯 | 核对账号标识及筛选结果。正式审计服务未接入时检查提示，不签发真实审计结论 |
+
+---
+
+# 10. 前端开发约束
+
+Web App 只维护一套菜单、路由、页面组件、布局和交互逻辑。缺少可用的 `Server` 时，开发人员可显式启用 `Mock`，用模拟响应完成页面设计和检查。接入 `Server` 后沿用同一套页面，数据请求改由服务端处理。
+
+<p class="table-caption">表 10-1 开发前后检查</p>
+
+| 编号 | 设计决策 | 理由 | 验收条件 |
+|---|---|---|---|
+| `DEV-001` | 沿用 `Vue`、`TypeScript` 与 `Element Plus`。优先复用现有公共组件 | 减少同类交互分叉 | 对照同类页面，新增组件说明现有组件缺少的能力 |
+| `DEV-002` | `theme.css` 定义变量，`components.css` 映射组件，`layout.css` 组织布局。页面引用已有变量 | 修改主题时保持一致 | 审查新增样式，查找重复色值、字号及全局覆盖。独立主题工具不作为运行依赖 |
+| `DEV-003` | 对照 `domain/workspaces.ts`、`WorkspaceMenu.vue` 与 `App.vue` 核对菜单、访问条件与实际页面 | 避免有菜单无内容 | 从菜单和直接地址分别进入，比较选中项、内容及无风场行为 |
+| `DEV-004` | `Mock` 只在请求边界替代服务端响应，沿用相同的字段、单位、空值和错误语义。页面标明模拟数据来源 | 让页面检查覆盖实际使用的组件与交互 | 检查菜单、路由、页面和业务组件，禁止按 `Mock` 开关选择不同实现。对照相同输入下的加载、空结果、成功与失败状态 |
+| `DEV-005` | 内嵌批注预览启用 `Mock` 时直接使用模拟处理器，无需等待 `Service Worker`，批注由会话提供 | 避免启动白屏和工具遮挡 | 在内嵌预览检查首屏、菜单切换及右下角，无页面自建批注浮窗 |
+| `DEV-006` | 连接 `Server` 失败时保留当前页面并提示异常，禁止自动切换至 `Mock`。模拟写入与真实服务隔离 | 防止现场数据被样例替换或预览操作影响现场 | 断开服务后检查失败提示和请求来源。启用 `Mock` 检查保存、部署和控制操作时，确认模拟请求未发送至真实服务 |
+
+---
+
+# 11. 验收规范
+
+## 11.1 验收范围
+
+页面验收覆盖 `src/web_admin`。业务计算、控制策略与服务接口以各模块设计和接口契约为准。
+
+- **必须、禁止**用于已确认的约束。**建议、允许**用于推荐做法和可选方案。
+- **待确认**项记录现状和选择，不据此改动实现或判定缺陷。**预留**项只检查已有入口及提示。
+- 开发前先确定页面、数据来源和适用规则。涉及设备控制、权限与配置写入时，核对真实服务契约。发生冲突按第 12 章处理。
+
+## 11.2 选择范围与执行
+
+开发人员列出本次涉及的规则和页面。独立验收人员记录提交、数据来源、风场或样例、窗口尺寸与前置条件，按下表复核。涉及写入时使用隔离测试数据。
+
+<p class="table-caption">表 11-1 验收路径</p>
+
+| 核验范围 | 操作与证据 |
+|---|---|
+| 风格与布局 | 对照第 4、5 章，记录代表性页面截图、计算样式和断点宽度。 |
+| 组件与交互 | 对照第 6、7 章，记录筛选、打开详情、取消、提交失败及返回后的状态。 |
+| 数据与业务 | 对照第 8、9 章，用已知输入核对对象、时间、单位及结果。真实读写保留请求和回读证据。 |
+| 异常与回归 | 覆盖无风场、无数据、断连及恢复。改动公共组件时复查其他引用页，注明实际覆盖范围。 |
+| 开发约束 | 对照第 10 章检查变更清单、依赖与预览启动路径。 |
+
+## 11.3 记录与判定
+
+每条记录包含规则编号、数据来源与页面、前置条件、操作、预期、实测、结论及证据位置。实测符合预期记“通过”，可复现偏差记“失败”，缺少必要条件记“阻断”，尚未执行记“未测”，范围外记“不适用”并说明理由。未确认设计另记“待讨论”。
+
+源码核对只能证明静态结构。`Mock` 仅用于页面检查。服务端授权、数据持久化、控制下发和设备响应须通过实际服务分别验证。回归时列出原失败项和受影响的共用页面，保留前后证据。
+
+---
+
+# 12. 设计决策与变更管理
+
+## 12.1 决策索引
+
+统一样式见 `DEV-002`，菜单层级见表 3-1，跨页业务关系见表 3-2，总体布局见第 4.1 节，布局选择见表 4-2，种子参数、生成规则、主题令牌和组件参数分别见第 5.1 至 5.4 节，导航交互见表 7-4。表格与详情见 `LAY-004`、`CMP-003`，实时监控见 `INT-005`、`DAT-002`，趋势对比见 `DAT-004`、`CMP-004`，工作库见 `ADM-003`，部署视图见 `ADM-001`，内嵌预览见 `DEV-005`。
+
+## 12.2 变更与冲突处理
+
+先记录涉及的规则编号、当前行为、预期行为和影响范围。已确认的页面特例须注明适用范围，其余页面沿用通用规则。发现设计与实现不一致时，保留差异供用户裁决。禁止为使验收通过而自行改写规则，亦不得根据待确认项擅改产品。
+
+每次修订本规范均递增版本号，同步更新文件名、标题下的版本与日期以及修订记录。已有规则移至其他章节时保留原编号。实现调整另行安排，独立验收沿用原编号复测。
+
+## 12.3 修订记录
+
+- `v0_1` · 2026-12-17　建立十二章页面设计规范，明确应用目标、七个业务领域、三大业务闭环及通用页面规则。
+- `v0_2` · 2026-12-17　补齐三级菜单及页面关联关系。将总体布局归入第 5 章，导航与跨页交互归入第 7 章，区分模拟与非模拟模式的管理入口。
+- `v0_3` · 2026-12-17　统一三级菜单、页面与交互规则。缺少 `Server` 时，`Mock` 仅用于设计和检查页面。
+- `v0_4` · 2026-12-17　第四章更名为风格设计规范，增加明暗主题、设计令牌字典、作用域覆盖表和组件索引，明确 Element Plus 适配与三份样式文件的配置关系。
+- `v0_5` · 2026-12-17　增加三类九款骨架选款、七项输入、密度与配色推导、插件和 CSS 的交付边界以及配方复现要求。
+- `v0_6` · 2026-12-18　第四章规定页面布局，第五章规定风格种子、派生规则及组件参数映射，附十二款模板初值和逐项映射索引。
+- `v0_7` · 2026-12-18　按插件目录列明 32 项侧栏选择、明暗切换及全部 59 个配方字段。
+- `v0_8` · 2026-12-18　按种子参数、生成规则、主题令牌、组件参数组织第五章，保留首次使用的默认配方，将逐项映射纳入正文。
