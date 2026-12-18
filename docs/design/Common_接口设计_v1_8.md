@@ -1,6 +1,6 @@
 <h1 class="title">Common 接口设计</h1>
 
-<p class="subtitle">v1_8 · 20261207</p>
+<p class="subtitle">v1_8 · 20261218</p>
 
 <style>
 body {
@@ -748,7 +748,8 @@ message WatchFrame {
 | `service.status`（所有独立 gRPC Service 必须支持） | 无 `filter`，或明确空 `Any` | `GetServiceStatusResponse` | 建立订阅后首先返回当前实际运行状态快照，随后在状态变化时推送；状态不变时不要求周期发送；无有效状态时返回明确错误，不伪报 READY |
 | `collector.points`（模块示例） | `CollectorPointWatchFilter` | `CollectorPointSampleBatch` | 设备和测点集合、数据质量和真实采集时标由 Collector 定义；不触发 `ReadPoints` |
 | `energy_manager.farm_statistics`（模块示例） | `FarmStatisticsWatchFilter` | `FarmStatistics` | 同一统计快照、场站范围和实际统计时标由 EnergyManager 定义 |
-| `energy_manager.device_control`（模块示例） | `DeviceControlWatchFilter` | `DeviceControlCycle` 或封闭的控制执行更新消息 | 输入、中间态和输出引用真实计算/分配周期；迟到执行反馈不得冒充新的控制周期 |
+| `energy_manager.device_control` | `DeviceControlWatchFilter` | `EnergyControlObservation` | 逐轮输入、设备状态、分配及输出，按授权范围裁剪 |
+| `energy_manager.control_execution` | `ControlExecutionWatchFilter` | `CommandExecutionUpdate` | 关联原周期和请求，迟到反馈不产生新控制周期 |
 
 业务示例 Topic **不是**由 Common 统一强制实现的功能，模块可根据需求独立增加、调整 Topic；必须在其专属设计中冻结所提供 Topic、Filter/Payload 的完整字段、允许的对象范围、推送触发、缺失语义、容量限制与测试。业务 Topic 的消息定义存放于模块专用 Proto；Common 只定义本节公共帧。所有模块无论有无业务 Topic，均须实现 `service.status`。业务专属命令、主动读取、历史查询和数据库导入导出流保留其专属 RPC，不迁入 Watch。
 
@@ -797,6 +798,12 @@ sequenceDiagram
 本接口 **不提供历史重放、Resume Token、跨订阅有序性或交付确认**。同一订阅内发送顺序有保证，跨 Topic、跨进程及跨设备不保证全局顺序；异步业务结果须由业务载荷中的 `cycle_id`、`request_id` 或等效标识关联。Watch 不承诺端到端无损，不承担 Collector→Sink→Storage 的高吞吐持久数据通道。历史数据继续由模块原有查询或 Storage 专用 RPC 负责。
 
 **扩展责任划分：** Common 决定帧结构、连接生命期和安全底线；模块决定是否提供各业务 Topic、过滤字段、具体数据结构、触发频率、缓存容量及故障时可提供的数据范围。模块不得借由 `Any` 返回未经登记的任意类型，不得将可选的模块业务 Topic 当成全系统强制 Topic；唯一公共必备 Topic 为 `service.status`。
+
+**评价与管理调用边界。** EnergyEvaluator 作为业务服务实现公共九项 RPC，服务身份来自部署登记。必须提供 `service.status`，结果分页、复核和历史重算经专用服务处理。GetConfig 只暴露授权范围内的类型化生效配置，规则依据版本和重算批次不改变公共 Hash 语义。服务 READY 不证明每个评价任务都有完整数据。
+
+EE 作为 EM 只读订阅方分别订阅控制观测和异步执行结果。按来源实例、周期和请求关联，缺口或更换实例须终止跨缺口推断。无权访问单机时不得从全场订阅旁路读取。EE 不授予遥控、遥调、现场写入或配置发布权限。EE 的测量样本来自 Sink 的业务值交付通路，不能以状态订阅代替。
+
+Web Server 是受信管理客户端，独立鉴别最终用户并限制自身下游凭据。查询、诊断、Reload 和试验执行权限分离。浏览器不直接持有服务凭据。升级服务端权限不能扩大已有用户会话范围。Common 不新增 Web 专用方法。对账必须匹配目标服务、运行实例及实际生效摘要，旧实例回执不可计为新实例确认。
 
 ## 5.6 公共接口错误与空数据规则
 
@@ -901,7 +908,7 @@ sequenceDiagram
 | 范围及环境 | 两类真实模块和 Server Streaming 客户端，支持慢消费、权限撤销、断流及恢复注入 |
 | 前置条件 | service.status 与模块声明的业务 Topic/Filter/Payload 已正式注册 |
 | 工况与输入 | 首帧、状态变化、业务采样、非法 Topic/类型、强类型过滤、Gap、慢消费、订阅超限、权限撤销、取消、重订阅 |
-| 执行与观测 | 验证帧序号、Any 类型、时标、状态与实际数据，观察队列水位、取消和句柄释放 |
+| 执行与观测 | 增加 EE 受限设备、跨流乱序、断线重订阅、Web 用户失权与旧实例回执场景。验证帧序号、Any 类型、时标、状态与实际数据，观察队列水位、取消和句柄释放 |
 | 验收判据 | 状态与 GetServiceStatus 一致；缺口显式 Gap；慢订阅不阻塞业务；非法或无权限拒绝；取消释放资源；不诱发额外采集/控制/持久化修改 |
 | 证据 | 实际订阅帧、强类型参数、故障时标、状态对账、资源与源码 SHA |
 

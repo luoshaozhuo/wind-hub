@@ -1,6 +1,6 @@
 <h1 class="title">wind-hub 总体逻辑架构设计</h1>
 
-<p class="subtitle">v2_8 · 20261213 · 总体逻辑架构设计</p>
+<p class="subtitle">v2_8 · 20261218 · 总体逻辑架构设计</p>
 
 <style>
 body {
@@ -172,7 +172,7 @@ pre code {
 
 # 1. 设计定位与系统边界
 
-wind-hub 负责工业设备数据采集、分发、存储、控制指令执行和电厂功率控制。Configuration 是运行配置的数据权威；《Common 接口设计》与各模块正式设计书是跨模块 RPC 与消息的设计权威，`src/contracts/` 仅为后续代码实现位置；Core 提供协议与基础技术能力。各运行模块独立进程、按统一 OCI 镜像选择角色；Core 和 Contracts 不独立运行。
+wind-hub 负责工业设备数据采集、分发、存储、控制指令执行、电厂功率控制、运行评价与 Web 管理。Configuration 是运行配置的数据权威；《Common 接口设计》与各模块正式设计书是跨模块 RPC 与消息的设计权威，`src/contracts/` 仅为后续代码实现位置；Core 提供协议与基础技术能力。各运行模块独立进程、按统一 OCI 镜像选择角色；Core 和 Contracts 不独立运行。
 
 **部署能力边界（当前交付）**：现阶段仅支持单实例运行：每个逻辑 Service ID 在一个受控部署域内同时最多一个运行实例，不承诺跨主机自动故障切换、主备自动选主、双活共同写入或多实例动态扩缩容。若需跨主机人工迁移，应先通过独立于失联实例的手段确认旧实例已停止或被隔离，完成持久化数据及 Kafka 位点校验后，再由 Deployment 在目标主机重新启动；不能因 NATS 失联、Consumer Group 为空、进程不可见或本地锁释放推定旧主机已隔离。无法确认隔离则拒绝接管。
 
@@ -200,11 +200,16 @@ flowchart TB
     U["运维 / CLI"] --> CF["Configuration"]
     CF -.->|"类型化运行配置查询"| COL
     CF -.->|"类型化运行配置查询"| EM
+    CF -.->|"评价规则与绑定"| EE
+    W["Web Server"] -->|"发布工作库"| CF
+    W -->|"授权试验"| EM
+    W -->|"查询与重算"| EE
     subgraph B["业务模块集合"]
         COL["Collector"]
         SINK["Sink"]
         ST["Storage"]
         EM["EnergyManager"]
+        EE["EnergyEvaluator"]
         CMD["Commander"]
         GW["Industrial Gateway"]
         DG["Data Generator"]
@@ -222,11 +227,13 @@ flowchart TB
 
 | 模块 | 核心职责 | 不承担 |
 |---|---|---|
-| Configuration | 唯一 SQLite 配置源、受控 CRUD、类型化运行配置 | 业务控制与业务容器启停 |
+| Configuration | 唯一正式运行配置源、受控 CRUD、类型化运行配置 | 业务控制与业务容器启停 |
 | CLI | 配置维护、业务容器启停与服务管理 | 直接修改业务内部状态、管理 Configuration 容器 |
 | Collector | 工业协议采样、质量标记、NATS 发布 | 现场控制决策、TDengine 直接写入 |
 | Sink | NATS 消费；Redis、Gateway G1、Kafka 三路交付 | 将 Kafka ACK 解释为 Storage 持久化 |
 | Storage | Kafka 消费、TDengine 宽表持久化、查询与导出 | 使用当前点表重解释历史数据 |
+| **Web Server** | 浏览器会话与授权、工作库、调用 Deployment、发布、查询与审计 | 替代运行配置权威、持有控制权、直接写现场 |
+| **EnergyEvaluator** | 单实例、可选。连续评价、试验评分、复算、考核与复核证据 | 下发指令、改动控制参数、替代调度结算 |
 | **EnergyManager** | AGC/AVC/PFR/INR/PVR 控制目标、设备状态与能力、功率分配、控制周期及结果关联 | 自行执行工业协议写入、替代 Commander 的 Fencing/幂等 |
 | Commander | 指令准入、幂等、Fencing、审计、路由及执行结果 | 把受理视为设备物理响应成功 |
 | Industrial Gateway | 现场协议 Server 与变量空间、G1/G2 工业网络桥接 | 代替 Commander 做控制授权决策 |
@@ -250,6 +257,10 @@ flowchart LR
     SI --> G1["Gateway G1"]
     SI --> K["Kafka"]
     K --> ST["Storage"] --> TD["TDengine"]
+    K -->|"业务值，独立消费组"| EE["EnergyEvaluator"]
+    ST -.->|"可选历史样本"| EE
+    EM -.->|"只读控制观测"| EE
+    EE -->|"结果与证据"| WEB["Web Server"]
     G1 --> DC["DCEMS"]
     R --> EM["EnergyManager"]
     CFG["Configuration"] -.-> EM
@@ -270,7 +281,12 @@ flowchart LR
 | DCEMS 数据输入 | 共用采集链 → Sink → G1 → DCEMS | DCEMS 真实工业协议读取 |
 | 可靠历史 | 共用采集链 → JetStream → Sink → Kafka → Storage → TDengine | Storage RPC／SQL 读回持久数据 |
 | DCEMS 控制 | DCEMS → G1 → Commander → G2 或现场设备 | 请求状态、执行结果、设备反馈分别验证 |
+| 在线评价 | Sink → Kafka → 独立 EE 消费组，叠加可选的 EM 周期观测 | 事件、缺口与检查点持久化后才确认，证据缺失不判达标 |
 | **EnergyManager 控制** | Redis 设备状态 + Configuration 配置 + 上位控制目标 → EnergyManager → Commander → G2 或现场设备 | 控制周期、逐机设定值、请求执行状态及后续测量反馈 |
+
+**在线评价与历史补算。** EnergyEvaluator（EE）通过独立 Kafka 消费组读取 Sink Reliable 已配置为 business 的设备级 JSON v3。不得与 Storage 共享消费组或接管 Sink 的 JetStream 消费者。在线测点评价需要 Kafka 和相应 Delivery，无需启动 Storage。Redis 最新值只能辅助查看，无法证明连续覆盖。第三方 DCEMS 用独立配置的指令及反馈采集点。EnergyManager（EM）另通过 Common.Watch 提供周期与执行观测。历史复盘只使用 Storage.QuerySamples 实际保存的测点和 EE 已保存的事件摘要。没有历史、缺样或缺少同版本控制证据时显式标明不可复算范围。
+
+**主动试验。** Web Server 将经授权的请求交给 EM。EM 独占试验执行、控制权核验、边界检查、中止和恢复，执行仍经过 Commander。EE 只评估输入、观察结果和比较参数。EE 失联不得阻塞生产周期。依赖其工况结论的下一轮试验停在准入之前。浏览器退出不承担任何现场恢复职责。
 
 **状态不得混淆：** NATS/Kafka ACK ≠ 最终持久化；Commander 受理 ≠ 执行成功 ≠ 设备实际功率达到目标；配置提交 ≠ 配置生效。EnergyManager 订阅数据须关联完整设备状态、周期中间量、逐机设定值及 Commander 请求结果。
 
@@ -285,7 +301,8 @@ flowchart LR
     CF -->|"一次一致性查询"| CFG["类型化 RuntimeConfig"]
     CFG --> COL["Collector / Sink / Storage / Gateway / Commander / DG"]
     CFG --> EM["EnergyManager"]
-    CLI["CLI"] -->|"受控变更、CAS"| CF
+    CFG --> EE["EnergyEvaluator"]
+    CLI["CLI / Web Server"] -->|"受控整库发布"| CF
     CLI -->|"Common.ReloadConfig"| SVC["目标业务 Service"]
     SVC -->|"重新查询"| CF
 ```
@@ -300,7 +317,11 @@ flowchart LR
 | `dev_`、`inst_` | Farm、设备型号、实例、目标端点 | 身份及跨 Farm 引用可校验 |
 | `serv_`、`task_` | 服务及任务参数、启用状态 | 期望 enabled 与实际 READY 分离 |
 | RuntimeConfig | 每服务一次查询得到的配置闭包 | 单次事务一致、内容摘要稳定、类型化 |
+| Web 工作库 | 镜像内置只读原始库，独立卷存工作副本 | 本地草稿与备份不参与线上配置授权。发布后由 Configuration 返回正式摘要 |
+| 评价与试验 | 依据、规则、对象、测点、试验方案和运行依赖 | 结果与复核归 EE，试验执行事实归 EM，审计与发布回执归 Web Server |
 | EnergyManager 配置 | 电厂控制模式、设备能力参数、Commander/Redis 依赖、周期参数 | 配置由统一权威提供，不在模块内部建立第二持久源 |
+
+Web Server 是独立引导的管理入口，复用 Deployment，与 CLI 平级。基础配置编辑、初始化部署及本机诊断可先于 Configuration 开始。其工作库文件摘要与正式业务 View 摘要分栏记录。整库发布、通知 Reload、读取各实例生效记录分步确认。Web Server 不作为 Configuration 下发的业务任务，也不通过 Common 暴露浏览器接口。
 
 业务服务以 `SERVICE_ID`、`CONFIGURATION_ENDPOINT` 引导；自身持有最后成功生效的内存配置。Configuration 不主动管理业务进程，不将 SQLite 直接暴露给业务模块。`config_hash` 是全部正式业务 View 数据的全局 Hash；任一业务 View 改变均可能导致所有未 Reload 模块的 Hash 与权威值不一致。配置更新不自动表示业务资源已经切换。
 
@@ -332,8 +353,8 @@ sequenceDiagram
     C-->>S: 类型化配置、全局 config_hash
     S->>S: 校验及初始化
     O->>S: Common.GetServiceStatus
-    S-->>O: STARTING / WAITING_CONFIG / READY / FAILED / STOPPING
-    O->>C: UpdateResources
+    S-->>O: STARTING / READY / DEGRADED / DISABLED / FAILED / STOPPING
+    O->>C: RestoreDatabase
     C-->>O: 业务配置 View 已提交并更新全局 Hash
     O->>S: Common.ReloadConfig
     S->>S: 复用有效连接或重新解析 hostname 并重连
@@ -346,7 +367,7 @@ sequenceDiagram
 
 <p class="figure-caption">图 5-1 服务启动、配置提交与实际生效</p>
 
-配置提交、Reload 结果、Docker Running、Common READY 与业务执行完成是不同事实。无法安全热切换时返回 `RESTART_REQUIRED`；失败保留旧生效配置，不自动重启。无可用配置时不得报告 READY。
+等待配置属于内部启动阶段，对外映射 RUNTIME_STARTING。配置提交、Reload 结果、Docker Running、Common READY 与业务执行完成是不同事实。无法安全热切换时返回 `RESTART_REQUIRED`；失败保留旧生效配置，不自动重启。无可用配置时不得报告 READY。
 
 ## 5.1 分层职责与状态所有权
 
@@ -567,6 +588,8 @@ tests/
 | 异常与恢复 | 每条适用异常分支有独立触发条件及可观测拒绝、降级或恢复结果 |
 | 数据与控制安全 | 质量、时序、设备身份和授权不变量始终成立；失败不得伪报成功 |
 | 配置服务寻址 | 冷启动与 Reload 经固定 hostname；DNS 失败时无有效配置不得 READY、Reload 保留旧配置及 Hash；服务重启并更换 IP 后名称不变，恢复解析与连接后可成功查询，不依赖旧 IP |
+| EnergyEvaluator | 连续样本缺口可见，试验与生产隔离，复算可重复，跳过缺证条款且保留原因，任何支路不产生控制写入 |
+| Web Server | 无 Configuration 时能编辑和部署，发布与加载逐项对账，授权隔离，部署后显式启动，失败可追查 |
 | EnergyManager | 目标计算可复算，设备状态/可控边界可信，P/Q 共同可行；逐机指令和 Commander 结果可关联 |
 
 功能可定量时应直接给出数值、单位、允许误差、输入规模及测量口径；不可用“及时”“正确”“高效”等词代替可核查的判据。
@@ -621,7 +644,7 @@ flowchart TD
 
 `MEASURED` 表示测量有效且已报告能力，不等于生产目标合格。`BLOCKED`、`NOT_RUN`、跳过和无有效证据均不能计入 PASS。验收分母来源于设计需求及适用场景，不能由现有测试文件反向裁减。
 
-完整 E2E 遵守 `NO_MOCK_FULL_CHAIN`：真实 Data Generator/G2、Collector、NATS、Sink、Redis/G1/Kafka、Storage、TDengine 及适用的 DCEMS、EnergyManager、Commander 控制分支必须由真实服务与通信构成。以同一源事件关联真实末端、控制执行与设备/模型反馈，禁止直接向中间件注入代替业务链路，也禁止以协议客户端模拟 DCEMS 后声称 Vendor 全链路通过。
+完整 E2E 遵守 `NO_MOCK_FULL_CHAIN`：真实 Data Generator/G2、Collector、NATS、Sink、Redis/G1/Kafka、Storage、TDengine 及适用的 EE、Web Server 管理与评价分支、DCEMS、EnergyManager、Commander 控制分支必须由真实服务与通信构成。以同一源事件关联真实末端、控制执行与设备/模型反馈，禁止直接向中间件注入代替业务链路，也禁止以协议客户端模拟 DCEMS 后声称 Vendor 全链路通过。
 
 软件生产资格要求真实 ADS/AMS 软件通信。独立运行的 ADS 服务进程可作为协议对端，不要求 TwinCAT PLC 实机。硬件兼容性验证单列，未执行时注明不适用于本轮软件资格，不计为通过。不得据此免除真实 INT、D12 和适用的全链路验证。
 
