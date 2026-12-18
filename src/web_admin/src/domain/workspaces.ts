@@ -59,10 +59,15 @@ export type TaskConfigTab = (typeof taskConfigTabs)[number][0]
 export function resolveAdminPreviewLocation(hash: string): ReturnType<typeof resolveLocation> & {
   configurationTab?: NonNullable<ReturnType<typeof legacyConfigurationTab>> | 'map'
   taskTab?: TaskConfigTab
+  node?: string
+  outputs?: boolean
 } {
   const next = resolveLocation(hash)
-  const [, , tab] = hash.replace(/^#\/?/, '').split('/')
+  const [, , tab, node] = hash.replace(/^#\/?/, '').split('/')
   if (next.workspace.id === 'admin') {
+    if (next.page === 'TaskConfig' && tab === 'outputs') return { ...next, outputs: true }
+    if (next.page === 'Config' && tab === 'map' && (node === 'groups' || node === 'pointGroups'))
+      return { ...next, configurationTab: 'map', node }
     if (next.page === 'Tasks' || next.page === 'Sinks' || next.page === 'TaskConfig') {
       const taskTab =
         next.page === 'Tasks'

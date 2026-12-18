@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConfigurationHint from '../components/workbench/ConfigurationHint.vue'
 import TablePager from '../components/workbench/TablePager.vue'
 
 import { useTaskTab } from '../composables/useTaskTab'
@@ -189,10 +190,15 @@ async function write() {
       <el-tab-pane name="logs" label="运行日志" />
     </el-tabs>
 
-    <el-empty
+    <ConfigurationHint
       v-if="!siteId && (tab === 'logs' || tab === 'protocol')"
-      description="此诊断项需要先选择风场"
-      :image-size="52"
+      message="请先选择或新增风场。"
+      to="project"
+    />
+    <ConfigurationHint
+      v-else-if="tab === 'protocol' && catalog.isSuccess.value && !devices.length"
+      message="没有可测试的设备，请检查设备是否启用并关联了点表。"
+      to="devices"
     />
     <template v-else-if="tab === 'logs'">
       <ModuleLogView :site-id="siteId" />

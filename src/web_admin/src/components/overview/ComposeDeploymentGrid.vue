@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { Download, Plus, Upload } from '@element-plus/icons-vue'
 import { feedback } from '../../composables/feedback'
 
+import ConfigurationHint from '../workbench/ConfigurationHint.vue'
 import LaunchOptions from './LaunchOptions.vue'
 import { nativeDraft } from '../../native-config/store'
 import InfrastructureEditor from '../configuration/InfrastructureEditor.vue'
@@ -545,11 +546,19 @@ function selectUnit(host: Node, service: string) {
         </div>
       </el-card>
     </div>
-    <el-empty
-      v-if="!plan.nodes.length && !external.length"
-      description="请在服务器管理中添加服务器。"
-      :image-size="72"
-    />
+    <ConfigurationHint
+      v-if="!plan.nodes.length && !refreshFailed"
+      :message="
+        external.length
+          ? '当前只有外部服务器，部署应用前请添加受管服务器。'
+          : '当前风场尚无服务器，请先添加服务器。'
+      "
+      local
+      to="deployment"
+      ><el-button link type="primary" @click="editor = '服务器'"
+        >打开服务器管理</el-button
+      ></ConfigurationHint
+    >
     <el-dialog
       v-model="moduleOpen"
       :close-on-click-modal="!addingModule"

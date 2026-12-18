@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConfigurationHint from './ConfigurationHint.vue'
 import { computed, ref, watch } from 'vue'
 import {
   Aim,
@@ -16,7 +17,8 @@ import { useDrawerContent } from '../../composables/useDrawerContent'
 import { getFarmDraft, workingFarmRows } from '../../native-config/configDraft'
 import { type TaskConfigTab } from '../../domain/workspaces'
 import { getConfigCounts } from '../../native-config/database'
-import { taskTable } from '../../native-config/catalog'
+import { taskDependencies, missingDependencies } from '../../domain/configurationGuide'
+import { taskTable, type Table } from '../../native-config/catalog'
 import { nativeDraft } from '../../native-config/store'
 import NativeConfigTable from '../../native-config/NativeConfigTable.vue'
 import ConfigDraftEditor from './ConfigDraftEditor.vue'
@@ -25,7 +27,13 @@ import TaskOutputCatalog from './TaskOutputCatalog.vue'
 import TasksPage from '../../pages/TasksPage.vue'
 import SinksPage from '../../pages/SinksPage.vue'
 
-const props = defineProps<{ farm: string; base: string; native: boolean; task?: TaskConfigTab }>()
+const props = defineProps<{
+  farm: string
+  base: string
+  native: boolean
+  task?: TaskConfigTab
+  outputs?: boolean
+}>()
 const emit = defineEmits<{ choose: [task?: TaskConfigTab] }>()
 const metadata: Record<
   TaskConfigTab,
@@ -61,6 +69,13 @@ const endpoints: Endpoint[] = [
 ]
 const tasks = Object.keys(metadata) as TaskConfigTab[]
 const endpoint = ref<EndpointKey>()
+watch(
+  () => props.outputs,
+  (v) => {
+    endpoint.value = v ? 'outputs' : undefined
+  },
+  { immediate: true },
+)
 const endpointInfo = computed(() =>
   endpoints.find((item) => item.key && item.key === endpoint.value),
 )
@@ -69,7 +84,7 @@ const drawerOpen = computed({
   set: (isOpen: boolean) => {
     if (isOpen) return
     endpoint.value = undefined
-    if (props.task) emit('choose')
+    if (props.task || props.outputs) emit('choose')
   },
 })
 function chooseTask(task: TaskConfigTab) {
@@ -77,7 +92,7 @@ function chooseTask(task: TaskConfigTab) {
   emit('choose', task)
 }
 watch([() => props.task, () => props.farm, () => props.native], () => {
-  endpoint.value = undefined
+  endpoint.value = props.outputs ? 'outputs' : undefined
 })
 const selection = computed(() => endpoint.value ?? props.task ?? '')
 const dataReady = useDrawerContent(drawerOpen, selection)
@@ -95,6 +110,12 @@ const showExample = computed(
 const compatible = computed(() => (!props.native ? getFarmDraft(props.farm) : undefined))
 const legacyRows = computed(() => (!props.native ? workingFarmRows(props.farm) : undefined))
 const totals = ref<Partial<Record<TaskConfigTab, number>>>({})
+const dependencyCounts = ref<Partial<Record<Table, number>>>({})
+const missing = computed(() =>
+  props.native && props.task && loaded.value && !countError.value
+    ? missingDependencies(props.task, dependencyCounts.value)
+    : [],
+)
 const countError = ref(false)
 const loaded = ref(false)
 watch(
@@ -110,9 +131,15 @@ watch(
       return
     }
     countError.value = false
+    loaded.value = false
     try {
-      const next = await getConfigCounts(file, Object.values(taskTable), farm)
+      const next = await getConfigCounts(
+        file,
+        [...Object.values(taskTable), ...taskDependencies],
+        farm,
+      )
       if (active) {
+        dependencyCounts.value = next
         totals.value = Object.fromEntries(tasks.map((id) => [id, next[taskTable[id]]]))
         loaded.value = true
       }
@@ -323,16 +350,30 @@ function lit(kind: TaskConfigTab) {
         {{ metadata[task].details }}
       </p>
       <el-skeleton v-if="!dataReady" :rows="4" animated />
+      <el-alert
+        v-else-if="native && countError"
+        type="error"
+        title="无法读取任务依赖，请重新加载工作库。"
+        :closable="false"
+      />
       <template v-else>
         <NativeConfigTable
           v-if="native"
           :key="task"
+          :blocked="!!missing.length || !loaded"
           :tables="[taskTable[task]]"
           in-drawer
           :no-table-fit="showExample"
         >
           <template #intro
-            ><p class="app-caption drawer-intro">{{ metadata[task].details }}</p></template
+            ><template v-if="missing.length"
+              ><ConfigurationHint
+                v-for="item in missing"
+                :key="item.key"
+                :message="'尚未配置' + item.name + '。'"
+                :to="item.to"
+            /></template>
+            <p v-else class="app-caption drawer-intro">{{ metadata[task].details }}</p></template
           >
         </NativeConfigTable>
         <ConfigDraftEditor

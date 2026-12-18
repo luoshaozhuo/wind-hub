@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConfigurationHint from '../workbench/ConfigurationHint.vue'
 import { computed, reactive, ref } from 'vue'
 import { nativeDraft, persistNative } from '../../native-config/store'
 import { editInventory } from '../../native-config/database'
@@ -158,6 +159,12 @@ function save() {
 </script>
 <template>
   <section v-if="!editing" class="inventory">
+    <ConfigurationHint
+      v-if="services && !inventory.servers.length"
+      message="缺少所属服务器，请在应用部署的「服务器管理」中添加服务器。"
+      local
+      to="deployment"
+    />
     <div class="inventory-tools">
       <span class="app-caption">{{
         services

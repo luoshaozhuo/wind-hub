@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useTaskRuntime } from '../composables/useTaskRuntime'
+import ConfigurationHint from '../components/workbench/ConfigurationHint.vue'
 import TablePager from '../components/workbench/TablePager.vue'
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { useTableViewport } from '../composables/useTableViewport'
@@ -761,6 +762,22 @@ async function remove(row: Row) {
       >
     </template>
     <div v-if="$slots.intro" class="native-drawer-intro"><slot name="intro" /></div>
+    <ConfigurationHint
+      v-if="isTask && !blocked && data.some((row) => taskStatus(String(row.id)) === '服务未启用')"
+      to="services"
+      message="绑定服务未启用，请在服务配置中核对对应服务。"
+    />
+    <ConfigurationHint
+      v-else-if="
+        isTask &&
+        !blocked &&
+        data.some((row) =>
+          ['主机未就绪', '服务未就绪', '服务未运行'].includes(taskStatus(String(row.id))),
+        )
+      "
+      to="deployment"
+      message="部分任务的绑定服务尚未就绪，请检查部署、启动和健康状态。"
+    />
     <div class="native-toolbar">
       <el-select
         v-if="choices.length > 1"
@@ -815,7 +832,7 @@ async function remove(row: Row) {
       </template>
     </div>
     <el-alert v-if="error" :title="error" :closable="false" type="error" />
-    <el-empty v-else-if="needsFarm" description="请在基本配置先创建并选择风场" :image-size="56" />
+    <ConfigurationHint v-else-if="needsFarm" message="请先选择或新增风场。" to="project" />
     <div v-else ref="tableViewport" :class="{ 'app-fit-table': !noTableFit }">
       <el-table
         ref="batchTable"
@@ -874,7 +891,7 @@ async function remove(row: Row) {
                     : 'info'
               "
               :title="states.get(row.id)?.service"
-              >{{ taskStatus(row.id) }}</el-tag
+              >{{ taskStatus(String(row.id)) }}</el-tag
             ></template
           >
         </el-table-column>

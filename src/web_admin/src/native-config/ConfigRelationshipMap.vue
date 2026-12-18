@@ -27,6 +27,7 @@ import { nativeDraft } from './store'
 
 const props = defineProps<{ farm: string; base: string; native: boolean; initial?: string }>()
 
+const initialGuide = ref('')
 const selected = ref('')
 const drawerOpen = ref(false)
 const contentReady = useDrawerContent(drawerOpen, selected)
@@ -201,10 +202,22 @@ watch(
   ([id, ready, native]) => {
     if (!id || (native && !ready)) return
     pendingInitial.value = ''
-    openNode(id)
+    initialGuide.value = ''
+    if (native && badges.value[id] === 'blocked') {
+      const firstAvailable = (key: string): string => {
+        const first = statuses.value[key]?.missing[0]
+        return first ? firstAvailable(first) : key
+      }
+      const target = firstAvailable(id)
+      initialGuide.value = '配置' + byId[id]?.title + '前，请先配置' + byId[target]?.title + '。'
+      openNode(target)
+    } else openNode(id)
   },
   { immediate: true },
 )
+watch(drawerOpen, (open) => {
+  if (!open) initialGuide.value = ''
+})
 watch([currentStatus, scopeReady], ([status, ready]) => {
   if (props.native && ready && status?.state === 'blocked') drawerOpen.value = false
 })
@@ -393,6 +406,7 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
         :blocked="!scopeReady || !!currentStatus?.missing.length"
       >
         <template #intro>
+          <p v-if="initialGuide" role="status" class="app-caption">{{ initialGuide }}</p>
           <p class="entity-summary">{{ activeEntity.detail }}</p>
           <p v-if="native && selected === 'groups' && !totals.dev_model" class="app-caption">
             新增<el-button

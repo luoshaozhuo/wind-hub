@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConfigurationHint from '../workbench/ConfigurationHint.vue'
 import { computed, ref, watch } from 'vue'
 import {
   BaseEdge,
@@ -135,10 +136,10 @@ function selectNode(id: string) {
       </div>
       <p v-if="cached" class="app-caption" role="status">上次观测缓存，等待当前状态更新。</p>
     </template>
-    <el-empty
+    <ConfigurationHint
       v-if="!snapshot.nodes.length"
-      description="当前风场尚未部署可显示的业务服务"
-      :image-size="72"
+      message="当前风场没有可显示的服务链路，请先添加应用。"
+      to="deployment"
     />
     <template v-else>
       <div v-if="nodes.length" class="link-scroll admin-diagram-canvas">
