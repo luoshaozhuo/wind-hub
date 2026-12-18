@@ -11,7 +11,7 @@ import { auditHandlers } from './audit'
 import type { SessionInfo } from '../stores/session'
 import { decodeWorkingFile, type FarmCreation } from '../native-config/store'
 import { validFarmId } from '../domain/projectConfig'
-import { appendFarm, type Snapshot } from '../native-config/database'
+import { appendFarm, previewDatabase, type Snapshot } from '../native-config/database'
 import { loadStartupDatabase } from '../native-config/startupDatabase'
 import { bytesOf, type FarmDraft } from '../native-config/configDraft'
 function session(rotate = false) {
@@ -121,7 +121,7 @@ export const adminResources = [
     once(request, async () => {
       try {
         const file = await currentFile()
-        if (typeof file.bytes === 'string') throw Error('新建风场需要 2.1.0 工作库。')
+        if (typeof file.bytes === 'string') throw Error('新建风场需要 2.1.0 或 2.3.0 工作库。')
         if (request.headers.get('If-Match') !== '"' + file.hash + '"')
           throw new Conflict('工作库已变化，请核对后重试。')
         const body = (await request.json()) as FarmCreation
@@ -188,7 +188,9 @@ export async function currentFile(): Promise<WorkingFile> {
     read.onerror = () => reject(read.error)
   })
   if (existing) return existing
-  const file = previousDatabase() ?? (await loadStartupDatabase(() => false))
+  const previous = previousDatabase()
+  const seed = previous ? undefined : await loadStartupDatabase(() => false)
+  const file = previous ?? (seed && (await previewDatabase(seed)))
   if (!file) throw Error('无法初始化工作库。')
   try {
     await write(file, undefined)

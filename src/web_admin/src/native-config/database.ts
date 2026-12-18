@@ -22,7 +22,8 @@ import resourceContracts from './contracts.json'
 import template10 from './template-1.0.0.sql?raw'
 import template21 from './template-2.1.0.sql?raw'
 
-export type Version = '1.0.0' | '2.1.0'
+import template23 from './template-2.3.0.sql?raw'
+export type Version = '1.0.0' | '2.1.0' | '2.3.0'
 export type Row = Record<string, Value>
 export type Input = Record<string, string | null>
 export type Column = {
@@ -95,9 +96,10 @@ const schema = (db: Database) =>
   )
 function versionOf(db: Database): Version {
   const value = query(db, 'SELECT version FROM meta_db_version')
+  if (same(value, [['2.3.0']])) return '2.3.0'
   if (same(value, [['2.1.0']])) return '2.1.0'
   if (same(value, [['1.0.0']])) return '1.0.0'
-  throw Error('此文件不是受支持的 WindHub 配置库（1.0.0 / 2.1.0）。')
+  throw Error('此文件不是受支持的 WindHub 配置库（1.0.0 / 2.1.0 / 2.3.0）。')
 }
 function basicIntegrity(db: Database) {
   if (hasInventory(db) && query(db, 'SELECT 1 FROM infrastructure_conflict LIMIT 1').length)
@@ -168,7 +170,7 @@ function validateResourceContracts(db: Database) {
       if (bad !== undefined) throw Error('协议扩展与主记录不一致：' + String(bad))
     }
   }
-  if (versionOf(db) === '2.1.0') {
+  if (versionOf(db) !== '1.0.0') {
     const owners = new Map<string, string>()
     const targets = query(
       db,
@@ -303,8 +305,8 @@ function copyFarmSettings(db: Database, source: string, id: string) {
 }
 
 export async function editInventory(file: Snapshot, farm: string, change: Change) {
-  if (file.version !== '2.1.0' || !file.farms.some((f) => f.id === farm))
-    throw Error('请先选择 2.1.0 工作库中的风场。')
+  if (file.version === '1.0.0' || !file.farms.some((f) => f.id === farm))
+    throw Error('请先选择 2.1.0 或 2.3.0 工作库中的风场。')
   return withDb(file, async (db) => {
     db.run('PRAGMA foreign_keys=ON; BEGIN')
     changeInventory(db, farm, change)
@@ -322,7 +324,7 @@ export async function appendFarm(
   name: string,
   basis: 'current' | 'blank',
 ) {
-  if (file.version !== '2.1.0') throw Error('新建风场需要 2.1.0 工作库。')
+  if (file.version === '1.0.0') throw Error('新建风场需要 2.1.0 或 2.3.0 工作库。')
   return withDb(file, async (db) => {
     if (query(db, 'SELECT 1 FROM dev_farm WHERE id=?', [id]).length) throw Error('风场 ID 已存在。')
     if (basis === 'current' && !enabledFarms(db).some((f) => f.id === source))
@@ -358,7 +360,12 @@ export async function openConfig(bytes: Uint8Array<ArrayBuffer>) {
       throw Error('缺少有效的配置库版本表。')
     const version = versionOf(db)
     const actual = schema(db)
-    const candidates = version === '2.1.0' ? [template21Pull, template21] : [template10]
+    const candidates =
+      version === '2.3.0'
+        ? [template23]
+        : version === '2.1.0'
+          ? [template21Pull, template21]
+          : [template10]
     const recognized = candidates.some((ddl) => {
       const template = new Database()
       try {
@@ -1155,4 +1162,75 @@ export function taskBindings(file: Snapshot, table: Table, farm: string) {
       [farm],
     ),
   )
+}
+
+// 仅供隔离预览初始化。顺序满足扩展触发器，量和单位的循环引用延迟至提交。
+const copyOrder = `
+dev_farm inst_broker inst_server inst_sink meta_datatype meta_iec104_cot meta_iec104_type
+meta_protocol meta_quantity pt_group pt_set serv_configuration dev_group inst_infrastructure
+inst_server_farm inst_sink_ext_gateway inst_sink_ext_kafka inst_sink_ext_modbus inst_sink_ext_redis
+meta_protocol_datatype meta_unit pt_table serv_collector serv_commander serv_data_generator
+serv_energy_manager serv_gateway serv_sink dev_model pt_business_point serv_energy_manager_mode
+serv_storage task_collector task_data_generator task_delivery inst_dependency inst_device pt_point
+serv_energy_manager_policy serv_storage_farm inst_dev_ext_ads inst_dev_ext_iec104 inst_dev_ext_modbus
+pt_point_ext_ads pt_point_ext_iec104 pt_point_ext_modbus pt_point_group serv_energy_manager_device
+serv_energy_manager_point task_gateway pt_member task_commander
+`
+  .trim()
+  .split(/\s+/)
+export async function previewDatabase(file: Snapshot) {
+  if (file.version === '2.3.0') return file
+  if (file.version !== '2.1.0') throw Error('预览初始化需要 2.1.0 或 2.3.0 部署库。')
+  return withDb(file, async (source) => {
+    source.run('PRAGMA query_only=ON')
+    const { Database } = await getEngine()
+    const target = new Database()
+    try {
+      target.run(template23)
+      target.run(
+        "PRAGMA foreign_keys=ON; BEGIN; PRAGMA defer_foreign_keys=ON; INSERT INTO meta_db_version(version) VALUES ('2.3.0')",
+      )
+      const existing = new Set(
+        query(
+          source,
+          "SELECT name FROM sqlite_schema WHERE type='table' AND name NOT GLOB 'sqlite_*' AND name<>'meta_db_version'",
+        ).map((r) => String(r[0])),
+      )
+      const projections = new Map<string, string>()
+      for (const name of copyOrder) {
+        if (!existing.delete(name)) continue
+        const table = quote(name)
+        const cols = query(source, 'PRAGMA table_info(' + table + ')').map((r) =>
+          quote(String(r[1])),
+        )
+        const projection =
+          'SELECT ' + cols.join(',') + ' FROM ' + table + ' ORDER BY ' + cols.join(',')
+        projections.set(name, projection)
+        const stmt = target.prepare(
+          'INSERT INTO ' +
+            table +
+            ' (' +
+            cols.join(',') +
+            ') VALUES (' +
+            cols.map(() => '?').join(',') +
+            ')',
+        )
+        try {
+          for (const row of query(source, projection)) stmt.run(row)
+        } finally {
+          stmt.free()
+        }
+      }
+      if (existing.size) throw Error('部署库存在未复制表。')
+      for (const [name, sql] of projections)
+        if (!same(query(source, sql), query(target, sql))) throw Error('预览库记录不一致：' + name)
+      basicIntegrity(target)
+      validateResourceContracts(target)
+      target.run('COMMIT')
+      const result = await snapshot(target, '2.3.0')
+      return await openConfig(result.bytes)
+    } finally {
+      target.close()
+    }
+  })
 }

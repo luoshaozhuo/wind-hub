@@ -58,7 +58,10 @@ const props = defineProps<{
 }>()
 const choices = computed(() =>
   props.tables.filter(
-    (t) => !t.startsWith('serv_energy_manager') || nativeDraft.value?.version === '2.1.0',
+    (t) =>
+      !t.startsWith('serv_energy_manager') ||
+      nativeDraft.value?.version === '2.1.0' ||
+      nativeDraft.value?.version === '2.3.0',
   ),
 )
 const selected = ref<Table>()

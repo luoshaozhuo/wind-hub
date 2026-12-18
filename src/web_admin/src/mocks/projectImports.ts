@@ -11,7 +11,7 @@ const root = '*/api/v1/'
 const admin = ['管理员']
 const owner = () => sessionHeaders()['X-CSRF-Token']
 export function projectImports(
-  current: () => Promise<{ hash: string; farms?: { id: string }[] }>,
+  current: () => Promise<{ version?: string; hash: string; farms?: { id: string }[] }>,
   replace: (file: Snapshot, expected: string) => Promise<void>,
   online: (id: string) => boolean,
 ) {
@@ -56,6 +56,8 @@ export function projectImports(
       return failure('请选择有效的 SQLite 单文件。')
     const file = await decodeWorkingFile(bytes, '')
     if (typeof file.bytes === 'string' || !file.farms) return failure('不支持该配置库结构。')
+    if (before.version === '2.3.0' && file.version !== '2.3.0')
+      return failure('不能用旧版配置库覆盖 2.3.0 工作库。')
     await validateForExport(file as Snapshot)
     if (user !== owner() || before.hash !== (await current()).hash)
       return failure('会话或工作库已变化。', 409)

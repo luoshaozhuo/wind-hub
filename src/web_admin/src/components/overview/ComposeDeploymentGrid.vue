@@ -10,7 +10,7 @@ import InfrastructureEditor from '../configuration/InfrastructureEditor.vue'
 import DeploymentServerInstances from '../configuration/DeploymentServerInstances.vue'
 import { confirmAction } from '../../composables/useEditGuard'
 import { kinds } from '../../native-config/inventory'
-import type { DeploymentSnapshot, ServerObservation } from '../../api/deployment'
+import type { DeploymentSnapshot } from '../../api/deployment'
 import {
   canAdd,
   definitions,
@@ -54,7 +54,9 @@ const moduleHost = ref('')
 const moduleOpen = ref(false)
 const moduleRole = ref<Role>()
 const editor = ref<'服务器' | '基础设施实例'>()
-const hasInventory = computed(() => nativeDraft.value?.version === '2.1.0')
+const hasInventory = computed(
+  () => nativeDraft.value?.version === '2.1.0' || nativeDraft.value?.version === '2.3.0',
+)
 const deploying = ref(false)
 const setting = ref<{ name: string; plan: Compose; source: string }>()
 function configure(node: Node, name: string) {
