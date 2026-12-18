@@ -1,6 +1,6 @@
 <h1 class="title">Web Server 软件设计</h1>
 
-<p class="subtitle">v1_1 · 20261218</p>
+<p class="subtitle">v1_2 · 20261218</p>
 
 <style>
 body {
@@ -947,7 +947,7 @@ Python 3.12。模块根目录为 `src/web_server/`。入口 `main.py` 组装依�
 | GET /admin/runtime/tasks、POST /admin/runtime/tasks | 任务读取或运行权限、风场与意图 | 向所属服务查询或执行启停，定义增删改走项目事务 |
 | POST /trials、POST /trials/{id}/abort、GET /trials/{id} | 调试权限、方案快照、对象与安全确认 | EM 受理、请求中止、查证试验状态 |
 | GET /evaluations、GET /evaluations/{id}、GET /statistics | 评价读取权、范围、时间及对象 | EE 事件列表、详情与统计 |
-| POST /replays、GET /replays/{id}、POST /evaluations/{id}/reviews | 分别授予重算、查询或复核权 | 批次状态、复核链及依据 |
+| POST /replays、GET /replays/{id}、POST /evaluations/{id}/reviews | 分别授予重算、查询或复核权 | 批次状态、复核链及依据，只有显式采用重算结果才提交 expected_selected_result_id |
 | GET /samples、GET /observations | 历史读取或实时观测权、测点和区间 | Storage.QuerySamples 分页或有界只读观测 |
 | GET /sessions/current | 本人会话 | 返回本人资料、当前授权范围和可用操作，不回显会话凭据 |
 | GET /users、POST /users、PATCH /users/{id} | 管理权限，本人仅修改允许的个人字段 | 账户投影，角色和范围变更撤销旧授权 |
@@ -960,7 +960,7 @@ Python 3.12。模块根目录为 `src/web_server/`。入口 `main.py` 组装依�
 
 **HTTP 与下游调用对应关系。** GET /evaluations、GET /evaluations/{id} 和 GET /statistics 分别调用 EE 的 ListEvents、GetEvent、GetStatistics。重算创建和查询分别调用 StartReplay、GetReplay，复核调用 ReviewEvent。评价任务通过 GET /admin/runtime/tasks 与 POST /admin/runtime/tasks 查询和改变意图，对应 GetTaskState 与 SetTaskState，按当前工作风场和服务绑定解析，不得直接信任客户端指定的服务端点。
 
-POST /trials 调用 EM.StartTrial，POST /trials/{id}/abort 调用 EM.AbortTrial，GET /trials/{id} 调用 EM.GetTrial。启动回执遗失时，GET /operations/{id} 从台账读取原始请求标识，分别调用 EM.GetTrial 或 EE.GetReplay 的 start_request_id 分支。取得试验 ID 或批次 ID 后绑定原操作。普通控制、试验启动与安全中止分开授权。试验只引用已生效快照；入场条件由 EM 最终核验。重算、复核和试验的分项标识稳定映射到下游 request_id，跨服务不复用调用凭据。不得由恢复流程新建补发请求。
+POST /trials 调用 EM.StartTrial，POST /trials/{id}/abort 调用 EM.AbortTrial，GET /trials/{id} 调用 EM.GetTrial。GET /trials 与 GET /trials/{id}/rounds 均调用 EM.ListTrialRounds，分别省略和提供 trial_id。启动回执遗失时，GET /operations/{id} 从台账读取原始请求标识，分别调用 EM.GetTrial 或 EE.GetReplay 的 start_request_id 分支。取得试验 ID 或批次 ID 后绑定原操作。普通控制、试验启动与安全中止分开授权。试验只引用已生效快照；入场条件由 EM 最终核验。重算、复核和试验的分项标识稳定映射到下游 request_id，跨服务不复用调用凭据。不得由恢复流程新建补发请求。
 
 **控制时序。** GET /observations 使用各自的 Common.Watch 流订阅 energy_manager.device_control 与 energy_manager.control_execution，保留 runtime_instance_id、sequence、Gap、config_hash 和业务时标。对象变更先取消旧订阅，再重建授权范围。面向浏览器的慢连接只能丢弃并明示缺口或终止连接。历史详情显示已存的 timing_evidence，不能通过重新订阅恢复丢失帧。
 
@@ -980,11 +980,11 @@ GET /admin/runtime/tasks 查询参数 farm、table、hash 分别表示风场、�
 | GET /recordings/{id}、GET /files/{id} | 原对象读取及下载权 | 录波范围、采样缺口、文件标识，文件返回流、摘要和有效期 |
 | POST /commands、GET /commands/{id} | 设备操作或查询权，device_id、operation_id、value、expires_at、config_hash、confirmation_id | Commander.SubmitCommand 与 GetCommandResult，协议结果与反馈分列，业务操作码与 HTTP 幂等键分开 |
 | GET /energy、POST /energy/enable、POST /energy/target | 控制读、使能、调节分权，按 EM 同名请求的 snake_case 字段及确认单 | Watch 快照、SetControlEnabled 或 SetControlTarget 回执，release 解除单机覆盖 |
-| GET /trials/{id}/rounds、GET /control/history | 调试读，试验或范围、游标 | EM.ListTrialRounds 或 Storage.QueryControl，五阶段证据与缺口 |
+| GET /trials、GET /trials/{id}/rounds、GET /control/history | 调试读，试验或范围、游标 | EM.ListTrialRounds 或 Storage.QueryControl，五阶段证据与缺口 |
 | GET /analysis/plans、POST /analysis/plans | 分析读取或保存权，name、method、params、范围 | 授权方案列表或不可变 plan_id 和版本 |
 | POST /analysis/jobs、GET /analysis/jobs/{id}、POST /analysis/jobs/{id}/cancel | 运行、结果读或取消权，plan_id、版本、输入范围 | 任务状态、进度、摘要、文件和限制，终态取消冲突 |
 | GET /quality、GET /lineage | 治理读，范围、delivery_id | 质量事件、QueryCoverage、实际回执和配置关系分栏 |
-| POST /exports、GET /exports/{id} | 导出权，范围、kind、format | 历史用 CreateExport、GetExportTask，分析和治理用本地快照，完成返回 file_id |
+| POST /exports、GET /exports/{id} | 导出权，范围、kind、format | 历史用 CreateExport、GetExportTask、ReadExport，分析和治理用本地快照，完成返回 file_id |
 | GET /logs、GET /diagnostics/{id} | 诊断读，目标、时间、级别或诊断编号 | 脱敏事件、日志页或检测明细，过期显式标识 |
 | GET /roles、PUT /users/{id}/roles | 授权管理，role_ids、farm_ids、version | 有效授权和会话撤销结果，禁止自行提权 |
 | PATCH /sessions/current/preferences | 本人，theme、language、layout | 当前偏好，禁止提交角色和权限 |
@@ -1167,6 +1167,7 @@ PRAGMA user_version=1;
 CREATE TABLE account(id TEXT PRIMARY KEY,name TEXT NOT NULL,password_hash TEXT NOT NULL,phone TEXT,email TEXT,enabled INTEGER NOT NULL CHECK(enabled IN(0,1)),version INTEGER NOT NULL) STRICT;
 CREATE TABLE role(id TEXT PRIMARY KEY,name TEXT UNIQUE NOT NULL) STRICT;
 CREATE TABLE permission(role_id TEXT REFERENCES role,action TEXT,PRIMARY KEY(role_id,action)) STRICT;
+CREATE TABLE domain_grant(user_id TEXT REFERENCES account,role_id TEXT REFERENCES role,domain TEXT,PRIMARY KEY(user_id,role_id,domain)) STRICT;
 CREATE TABLE grant_scope(user_id TEXT REFERENCES account,role_id TEXT REFERENCES role,farm_id TEXT,PRIMARY KEY(user_id,role_id,farm_id)) STRICT;
 CREATE TABLE session(token_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES account,csrf_hash TEXT NOT NULL,expires_ms INTEGER NOT NULL,last_ms INTEGER NOT NULL,revoked_ms INTEGER) STRICT;
 CREATE INDEX session_user ON session(user_id,expires_ms);
@@ -1179,7 +1180,8 @@ CREATE INDEX operation_open ON operation(state,created_ms);
 CREATE TABLE confirmation(id TEXT PRIMARY KEY,actor TEXT NOT NULL,session_hash TEXT NOT NULL REFERENCES session,fingerprint TEXT NOT NULL,scope BLOB NOT NULL,expires_ms INTEGER NOT NULL,consumed_by TEXT) STRICT;
 CREATE TABLE publication(id TEXT PRIMARY KEY,snapshot_id TEXT NOT NULL REFERENCES snapshot,domain TEXT NOT NULL,op_id TEXT NOT NULL,expected_hash TEXT,actual_hash TEXT,state TEXT NOT NULL,targets BLOB NOT NULL,FOREIGN KEY(domain,op_id) REFERENCES operation) STRICT;
 CREATE TABLE deployment_plan(id TEXT PRIMARY KEY,domain TEXT NOT NULL,digest TEXT NOT NULL,actor TEXT NOT NULL,plan BLOB NOT NULL,created_ms INTEGER NOT NULL,UNIQUE(domain,digest)) STRICT;
-CREATE TABLE audit(id TEXT PRIMARY KEY,actor TEXT NOT NULL,domain TEXT NOT NULL,farm_id TEXT,op_id TEXT,at_ms INTEGER NOT NULL,action TEXT NOT NULL,object_key TEXT NOT NULL,result TEXT NOT NULL,detail BLOB NOT NULL) STRICT;
+CREATE TABLE audit_anchor(domain TEXT PRIMARY KEY,last_archived_seq INTEGER NOT NULL CHECK(last_archived_seq>0),last_archived_hash TEXT NOT NULL CHECK(length(last_archived_hash)=64)) STRICT;
+CREATE TABLE audit(id TEXT PRIMARY KEY,seq INTEGER NOT NULL CHECK(seq>0),previous_hash TEXT NOT NULL CHECK(length(previous_hash)=64),entry_hash TEXT NOT NULL CHECK(length(entry_hash)=64),actor TEXT NOT NULL,domain TEXT NOT NULL,farm_id TEXT,op_id TEXT,at_ms INTEGER NOT NULL,action TEXT NOT NULL,object_key TEXT NOT NULL,result TEXT NOT NULL,detail BLOB NOT NULL,UNIQUE(domain,seq)) STRICT;
 CREATE INDEX audit_range ON audit(farm_id,at_ms,id);
 ```
 
@@ -1187,7 +1189,7 @@ CREATE INDEX audit_range ON audit(farm_id,at_ms,id);
 
 ```sql
 PRAGMA user_version=1;
-CREATE TABLE alarm(id TEXT PRIMARY KEY,farm_id TEXT NOT NULL,device_id TEXT NOT NULL,rule_id TEXT NOT NULL,rule_snapshot BLOB NOT NULL,start_ms INTEGER NOT NULL,end_ms INTEGER,severity TEXT NOT NULL,version INTEGER NOT NULL,UNIQUE(device_id,farm_id,rule_id,start_ms),CHECK(end_ms>=start_ms)) STRICT;
+CREATE TABLE alarm(id TEXT PRIMARY KEY,farm_id TEXT NOT NULL,device_id TEXT NOT NULL,rule_id TEXT NOT NULL,rule_snapshot BLOB NOT NULL,start_ms INTEGER NOT NULL,end_ms INTEGER,close_reason TEXT CHECK(close_reason IN ('recovered','retired')),severity TEXT NOT NULL,version INTEGER NOT NULL,UNIQUE(device_id,farm_id,rule_id,start_ms),CHECK((end_ms IS NULL)=(close_reason IS NULL)),CHECK(end_ms>=start_ms)) STRICT;
 CREATE UNIQUE INDEX alarm_open ON alarm(farm_id,device_id,rule_id) WHERE end_ms IS NULL;
 CREATE TABLE transition(alarm_id TEXT REFERENCES alarm,seq INTEGER,at_ms INTEGER NOT NULL,kind TEXT NOT NULL,source_key TEXT NOT NULL,detail BLOB NOT NULL,PRIMARY KEY(alarm_id,seq),UNIQUE(alarm_id,kind,source_key)) STRICT;
 CREATE TABLE acknowledgement(alarm_id TEXT PRIMARY KEY REFERENCES alarm,actor TEXT NOT NULL,at_ms INTEGER NOT NULL,comment TEXT NOT NULL,op_id TEXT NOT NULL UNIQUE) STRICT;
@@ -1198,7 +1200,7 @@ CREATE TABLE downtime(id TEXT PRIMARY KEY,farm_id TEXT NOT NULL,device_id TEXT N
 CREATE TABLE production(farm_id TEXT,device_id TEXT,period_ms INTEGER,metric TEXT,value REAL,unit TEXT NOT NULL,coverage REAL NOT NULL,source TEXT NOT NULL,PRIMARY KEY(farm_id,device_id,period_ms,metric)) STRICT;
 CREATE TABLE quality_event(id TEXT PRIMARY KEY,farm_id TEXT NOT NULL,device_id TEXT NOT NULL,point_id TEXT,start_ms INTEGER NOT NULL,end_ms INTEGER,reason TEXT NOT NULL,evidence BLOB NOT NULL) STRICT;
 CREATE INDEX quality_range ON quality_event(farm_id,start_ms,id);
-CREATE TABLE monitor_cursor(source TEXT,device_id TEXT,rule_id TEXT,watermark_ms INTEGER NOT NULL,state BLOB NOT NULL,PRIMARY KEY(source,device_id,rule_id)) STRICT;
+CREATE TABLE monitor_cursor(farm_id TEXT,source TEXT,device_id TEXT,rule_id TEXT,watermark_ms INTEGER NOT NULL,state BLOB NOT NULL,PRIMARY KEY(farm_id,source,device_id,rule_id)) STRICT;
 CREATE TABLE artifact(id TEXT PRIMARY KEY,farm_id TEXT NOT NULL,owner TEXT NOT NULL,path TEXT UNIQUE NOT NULL,digest TEXT NOT NULL,size_bytes INTEGER NOT NULL,expires_ms INTEGER NOT NULL,state TEXT NOT NULL) STRICT;
 CREATE TABLE recording(id TEXT PRIMARY KEY,plan BLOB NOT NULL,start_ms INTEGER NOT NULL,end_ms INTEGER NOT NULL,file_id TEXT REFERENCES artifact,gaps BLOB NOT NULL,state TEXT NOT NULL) STRICT;
 CREATE TABLE recording_event(recording_id TEXT REFERENCES recording,alarm_id TEXT REFERENCES alarm,PRIMARY KEY(recording_id,alarm_id)) STRICT;
@@ -1208,11 +1210,19 @@ CREATE INDEX job_pending ON analysis_job(state,created_ms);
 CREATE TABLE analysis_result(job_id TEXT PRIMARY KEY REFERENCES analysis_job,summary BLOB NOT NULL,file_id TEXT REFERENCES artifact,engine TEXT NOT NULL,digest TEXT NOT NULL) STRICT;
 ```
 
-**监控事务。** 汇总量优先采用计量差，复位分段，缺失标空。状态变更同事务关闭旧区间并新开，停机原因关联故障。规则按事件时刻选版，水位、持续计时、事件、迁移、故障与录波意图同事务提交。确认只追加 acknowledgement，恢复只写 end_ms，先恢复仍可确认。新版本按生效边界切换，旧开放事件以规则退役原因终止跟踪，禁止伪报设备恢复。重启按未结键和游标续算，离线段仅用同版 Storage 实存样本按源序去重补算，标注历史补算且不重发通知。无覆盖时登记 quality_event 并重置连续计时，首次新样本重新判定，禁止推断离线段正常。录波在限额环形缓冲按源时钟截取，同设备同方案触发在合并窗内延长至最大时长，超出拆段，缓存失效记缺口。
+**监控事务。** 汇总量优先采用计量差，复位分段，缺失标空。状态变更同事务关闭旧区间并新开，停机原因关联故障。规则按事件时刻选版，水位、持续计时、事件、迁移、故障与录波意图同事务提交。确认只追加 acknowledgement，恢复只写闭合时间与 recovered 原因，确认与闭合各自原子递增 version，先恢复仍可确认。新版本按生效边界切换，旧开放事件以规则退役原因终止跟踪，禁止伪报设备恢复。重启按未结键和游标续算，离线段仅用同版 Storage 实存样本按源序去重补算，标注历史补算且不重发通知。无覆盖时登记 quality_event 并重置连续计时，首次新样本重新判定，禁止推断离线段正常。录波在限额环形缓冲按源时钟截取，同设备同方案触发在合并窗内延长至最大时长，超出拆段，缓存失效记缺口。
 
 **计算与治理。** Polars 按源时标排序、去重、对齐和单位核验。冻结点表、窗口、质量掩码、随机种子、算法参数与库版本。时频分析用 SciPy Welch，明确采样率、窗和重叠；概率统计输出样本量、分位和直方；系统辨识用 Statsmodels ARX 按时间留出验证，输出阶次和残差；关联分析选 Pearson 或 Spearman 并报告滞后；判别与回归用分类混淆矩阵或回归误差；降维聚类用标准化 PCA 和 KMeans，报告解释率与簇数。后两类用 scikit-learn。缺样分段，常量、样本不足、非等间隔频谱输入返回原因。异常识别用稳健残差阈值，故障归因按先后及相关性列候选，对比验证对齐同工况，工况归集按边界分箱并给载荷谱，模型偏差对照指定曲线，疲劳损伤用 rainflow 和适用 S-N 曲线累计 Miner 损伤，缺材料参数只出循环谱。相关性不得定性为因果。结果用 PyArrow 保存，表格导出用 XlsxWriter 禁公式解析。队列满返回 429，超限终止子进程并清理临时文件，重启中断任务标失败，既有结果可查。
 
 **生命周期。** 角色撤销与会话作废同事务。管理操作先存意图，业务提交后按 op_id 补记审计。缓存键含风场、授权摘要、正式版本、输入及算法摘要，权限变更立即失效。页面缓存故障回源并限流，分析缓存失败重读结果库，录波缓存失败仅保留可证明片段。默认告警、故障、统计及审计 730 天，分析结果 30 天，录波按方案，下载按导出期限。按总体架构逐库备份、恢复与容量治理，人工保全和未结优先。文件先令索引不可下载，再删除并核查孤儿，失败可重试。
+
+**点位审核。** POST /project/approvals 要求点位审核权限、farm_id、非空 policy_ids、base_digest 和 confirmation_id。服务端重读当前工作副本、核对依赖和用途、逐项计算绑定摘要，取本次会话主体与 UTC 毫秒写入策略。成功返回 200、base_digest 与审核键，版本冲突 409，缺少元数据 412，整批失败不落部分结果。禁止 /project/changes 直接写入审核字段，审计保留原摘要、对象、用途和新摘要。发布前逐项核对，批量导入不自动授信。
+
+**一致性与授权。** domain_grant 只授权部署域动作，空项目初始化不依赖风场。grant_scope 只授权指定风场，禁止空串或通配表达全域。替换工作库时不得沿用同名新对象的旧权限，核对项目归属后重新授权。导入、发布、备份与返回整库的新增操作都先核对全域动作和全部现存对象的访问许可，未通过不得提交。受控 Web 身份的个人操作由认证会话提供，禁止从浏览器透传下游凭据或自由指定操作点。/commands 的 operation_id 是业务策略键，HTTP 幂等键独立保存为 operation.id，生成稳定 request_id。按设备、任务、操作版本解析 Commander 点与 expected_revision，拒绝客户端覆盖；有功无功独立目标和解除仅走 /energy/target。
+
+管理库单写事务按 domain 取 audit 与 audit_anchor 两处最高序号加一，自 1 开始，首条 previous_hash 为 64 个零，后续等于前条 entry_hash。按表列顺序排除 entry_hash，将 id、seq、previous_hash 及业务列组成 UTF-8 JSON 数组，整数十进制，空值用 null，detail 按原字节标准 Base64，无额外空白，取 SHA-256 小写十六进制。归档文件写入、同步及回读成功后，才在清理事务内将连续前缀末序号及摘要写入 audit_anchor，禁止直接删除中段。管理操作只在审计与授权事务成功后对外执行。TC-05 校验断号、重号与正文篡改。
+
+历史下载由 Web 按授权的 operation_item 解析 Storage 任务及工件，ReadExport 接收至受限暂存区，逐块检查偏移和容量，验证最终长度及摘要后才登记 artifact 并发放 file_id。无共享卷也必须可用。领取再次验证当前主体、原范围与时效；中断清除半文件。关闭原规则仅以 retired 结束跟踪，查询显式区分退役与真实恢复，不计入设备恢复率。
 
 # 9. 配置设计
 

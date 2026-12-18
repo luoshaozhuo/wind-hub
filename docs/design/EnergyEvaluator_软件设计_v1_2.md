@@ -1,6 +1,6 @@
 <h1 class="title">EnergyEvaluator 软件设计</h1>
 
-<p class="subtitle">v1_1 · 20261218</p>
+<p class="subtitle">v1_2 · 20261218</p>
 
 <style>
 body {
@@ -1008,6 +1008,7 @@ message ReplayKey {
 }
 message ReplayStatus { ReplayKey key = 1; string state = 2; repeated Window gaps = 3; string reason = 4; }
 message ReviewRequest {
+  optional string expected_selected_result_id = 7;
   string request_id = 1;
   EventKey key = 2;
   optional string previous_review_id = 3;
@@ -1307,24 +1308,30 @@ RuleOptions.settlement 为可选结算参数，启用计费时必填。boundary 
 
 ```sql
 PRAGMA user_version=1;
-CREATE TABLE ee_batch(id TEXT PRIMARY KEY,mode TEXT NOT NULL,from_ms INTEGER NOT NULL,to_ms INTEGER,state TEXT NOT NULL,watermark INTEGER,config_hash TEXT NOT NULL,request_id TEXT UNIQUE) STRICT;
+CREATE TABLE ee_batch(id TEXT PRIMARY KEY,farm_id TEXT NOT NULL,mode TEXT NOT NULL,from_ms INTEGER NOT NULL,to_ms INTEGER,state TEXT NOT NULL,watermark INTEGER,config_hash TEXT NOT NULL,actor TEXT,request_id TEXT,UNIQUE(actor,farm_id,request_id),CHECK((actor IS NULL)=(request_id IS NULL))) STRICT;
 CREATE TABLE ee_rule(id TEXT PRIMARY KEY,digest TEXT NOT NULL UNIQUE,basis BLOB NOT NULL,rule BLOB NOT NULL,task BLOB NOT NULL,engine TEXT NOT NULL) STRICT;
-CREATE TABLE ee_event(id TEXT PRIMARY KEY,batch_id TEXT NOT NULL REFERENCES ee_batch,task_id TEXT NOT NULL,farm_id TEXT NOT NULL,object_id TEXT NOT NULL,rule_id TEXT NOT NULL REFERENCES ee_rule,start_ms INTEGER NOT NULL,end_ms INTEGER,condition TEXT NOT NULL,original TEXT NOT NULL,trial_id TEXT,source_key TEXT NOT NULL,UNIQUE(batch_id,task_id,object_id,source_key),CHECK(end_ms>=start_ms)) STRICT;
+CREATE TABLE ee_event(id TEXT PRIMARY KEY,batch_id TEXT NOT NULL REFERENCES ee_batch,task_id TEXT NOT NULL,farm_id TEXT NOT NULL,object_id TEXT NOT NULL,rule_id TEXT NOT NULL REFERENCES ee_rule,start_ms INTEGER NOT NULL,end_ms INTEGER,condition TEXT NOT NULL,original TEXT NOT NULL,trial_id TEXT,round_index INTEGER,event_key TEXT NOT NULL,event_type TEXT NOT NULL,target_scope TEXT NOT NULL,reason TEXT NOT NULL,source_key TEXT NOT NULL,UNIQUE(batch_id,task_id,object_id,source_key),UNIQUE(batch_id,task_id,object_id,event_key),UNIQUE(farm_id,task_id,object_id,event_key,id),CHECK(end_ms>=start_ms)) STRICT;
 CREATE INDEX ee_lookup ON ee_event(farm_id,object_id,start_ms,id);
 CREATE TABLE ee_object(event_id TEXT REFERENCES ee_event,device_id TEXT,role TEXT,name TEXT NOT NULL,PRIMARY KEY(event_id,device_id,role)) STRICT;
-CREATE TABLE ee_metric(event_id TEXT REFERENCES ee_event,name TEXT,value REAL,unit TEXT NOT NULL,quality TEXT NOT NULL,PRIMARY KEY(event_id,name)) STRICT;
+CREATE TABLE ee_metric(event_id TEXT REFERENCES ee_event,kind TEXT CHECK(kind IN ('metric','condition','timing')),seq INTEGER,name TEXT NOT NULL,value REAL,unit TEXT NOT NULL,quality TEXT NOT NULL,reason TEXT,observed_ms INTEGER NOT NULL,threshold REAL,verdict TEXT NOT NULL,PRIMARY KEY(event_id,kind,seq)) STRICT;
+CREATE UNIQUE INDEX ee_metric_name ON ee_metric(event_id,name) WHERE kind='metric';
 CREATE TABLE ee_interval(event_id TEXT REFERENCES ee_event,kind TEXT,start_ms INTEGER,end_ms INTEGER,period TEXT NOT NULL,energy_wh INTEGER,fee_minor INTEGER,currency TEXT,reason TEXT,PRIMARY KEY(event_id,kind,period,start_ms),CHECK(end_ms>=start_ms)) STRICT;
-CREATE TABLE ee_evidence(event_id TEXT REFERENCES ee_event,seq INTEGER,source TEXT NOT NULL,from_ms INTEGER NOT NULL,to_ms INTEGER NOT NULL,quality TEXT NOT NULL,digest TEXT,locator TEXT,PRIMARY KEY(event_id,seq)) STRICT;
-CREATE TABLE ee_review(id TEXT PRIMARY KEY,event_id TEXT NOT NULL REFERENCES ee_event,previous TEXT,actor TEXT NOT NULL,at_ms INTEGER NOT NULL,decision TEXT NOT NULL,reason TEXT NOT NULL,UNIQUE(event_id,id),UNIQUE(event_id,previous),FOREIGN KEY(event_id,previous) REFERENCES ee_review(event_id,id),CHECK(previous<>id)) STRICT;
+CREATE TABLE ee_evidence(event_id TEXT REFERENCES ee_event,seq INTEGER,source TEXT NOT NULL,from_ms INTEGER NOT NULL,to_ms INTEGER NOT NULL,quality TEXT NOT NULL,digest TEXT,locator TEXT,cycle_id TEXT,request_id TEXT,command_id TEXT,PRIMARY KEY(event_id,seq)) STRICT;
+CREATE TABLE ee_review(id TEXT PRIMARY KEY,event_id TEXT NOT NULL REFERENCES ee_event,previous TEXT,actor TEXT NOT NULL,at_ms INTEGER NOT NULL,decision TEXT NOT NULL,reason TEXT NOT NULL,request BLOB NOT NULL,UNIQUE(event_id,id),UNIQUE(event_id,previous),FOREIGN KEY(event_id,previous) REFERENCES ee_review(event_id,id),CHECK(previous<>id)) STRICT;
 CREATE UNIQUE INDEX ee_first ON ee_review(event_id) WHERE previous IS NULL;
-CREATE TABLE ee_stat(batch_id TEXT REFERENCES ee_batch,period TEXT,object_id TEXT,metric TEXT,value REAL,unit TEXT NOT NULL,asof_ms INTEGER NOT NULL,PRIMARY KEY(batch_id,period,object_id,metric)) STRICT;
+CREATE TABLE ee_stat(batch_id TEXT REFERENCES ee_batch,farm_id TEXT,period TEXT,object_id TEXT,rule_id TEXT,metric TEXT,value REAL,unit TEXT NOT NULL,numerator REAL NOT NULL,denominator REAL NOT NULL,incomplete INTEGER NOT NULL,exempt INTEGER NOT NULL,asof_ms INTEGER NOT NULL,PRIMARY KEY(batch_id,farm_id,period,object_id,rule_id,metric)) STRICT;
+CREATE TABLE ee_selection(farm_id TEXT,task_id TEXT,object_id TEXT,event_key TEXT,result_id TEXT NOT NULL UNIQUE,PRIMARY KEY(farm_id,task_id,object_id,event_key),FOREIGN KEY(farm_id,task_id,object_id,event_key,result_id) REFERENCES ee_event(farm_id,task_id,object_id,event_key,id)) STRICT;
 CREATE TABLE ee_checkpoint(source TEXT,partition_id INTEGER,next_offset INTEGER NOT NULL,watermark INTEGER NOT NULL,PRIMARY KEY(source,partition_id)) STRICT;
 CREATE TABLE ee_pending(task_id TEXT,object_id TEXT,source TEXT,partition_id INTEGER,offset_id INTEGER,until_ms INTEGER NOT NULL,rule_id TEXT NOT NULL REFERENCES ee_rule,state BLOB NOT NULL,PRIMARY KEY(task_id,object_id,source,partition_id,offset_id)) STRICT;
 CREATE INDEX ee_due ON ee_pending(until_ms);
-CREATE TABLE ee_request(actor TEXT,method TEXT,request_id TEXT,digest TEXT NOT NULL,reply BLOB NOT NULL,at_ms INTEGER NOT NULL,PRIMARY KEY(actor,method,request_id)) STRICT;
+CREATE TABLE ee_request(actor TEXT,farm_id TEXT,method TEXT,request_id TEXT,digest TEXT NOT NULL,reply BLOB NOT NULL,at_ms INTEGER NOT NULL,PRIMARY KEY(actor,farm_id,method,request_id)) STRICT;
 ```
 
-ee_interval.kind 区分 violation、recovery、energy、fee、exemption、gap。ee_rule.id 为完整配置快照键。检查点 source 含集群、主题和消费组，pending.state 含窗口累积量、去重键和未决样本。单写者在同一事务提交窗口、指标、区间、证据及下一位点，再提交 Kafka；重启以库内位点重读，源已截断须登记缺口。复核与重算按调用人、方法、请求键和摘要幂等，复核变更使同批统计失效，重算生成新批次，禁止覆盖原批。无页面仍持续消费。无 Storage 可查本库明细，缺原始证据拒绝相应重算。默认已结结果保留五年，合同保全优先，先清理过期关联明细再清孤立快照，禁止清未决窗口。
+ee_interval.kind 区分 violation、recovery、energy、fee、exemption、gap。ee_rule.id 为完整配置快照键。检查点 source 含集群、主题和消费组，pending.state 含窗口累积量、去重键和未决样本。单写者在同一事务提交窗口、指标、区间、证据及下一位点，再提交 Kafka；重启以库内位点重读，源已截断须登记缺口。复核与重算按调用人、风场、方法、请求键和摘要幂等，复核变更使同批统计失效，重算生成新批次，禁止覆盖原批。无页面仍持续消费。无 Storage 可查本库明细，缺原始证据拒绝相应重算。默认已结结果保留五年，合同保全优先，先清理过期关联明细再清孤立快照，禁止清未决窗口。
+
+**结果和事件身份。** ee_event.id 为不可复用的 result_id，event_key 为 EventSummary.event_id，按风场、任务、对象、业务触发源键与原始窗口起点规范编码，禁止包含批次或复核状态。相同事件在不同批次产生不同结果。ee_selection 在同事务核验结果归属后仅首次插入在线结果；重算只产生候选，按指定 batch_id 查阅。只有具备结果采用权限且提交 ReviewRequest.expected_selected_result_id 时，核验当前选择等于所传非空结果 ID 且候选与当前结果具有同一事件身份，冲突返回 ABORTED；校验通过才，原子更新指针和复核记录，失效相关统计。分裂、合并或不再命中的事件不自动替换原判。查询默认按选择指针，显式批次直接查该批。跨批次汇总按所选明细重新聚合，不对批次缓存求和。
+
+ee_metric.kind 分别对应 metrics、conditions、timing_evidence，顺序取 seq，缺值保留 NULL。ee_evidence 保留原始业务关联及定位符，缺口取 ee_interval 的 gap；ee_review.request 固化 ReviewRequest，actor 取受信主体，previous 同请求前驱一致。首评与续评在单写事务中验证链尾，禁止修改既有复核。ee_batch 的重算请求键限调用者及风场域，在线批次不设请求键。按批次、规则、对象及账期分开统计分子、分母和缺失数。费用项保存实际采用档位与未舍入十进制明细到对应 ee_evidence，账期封顶和舍入后只记一次结算金额，严禁每个事件重复扣取整期费用。TC-05 需重启后逐字段比较 EventDetail，覆盖两批同一事件、并发复核、零分母与重算未选中。
 
 # 9. 配置设计
 

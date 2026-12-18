@@ -1,6 +1,6 @@
 <h1 class="title">Industrial Gateway 软件设计</h1>
 
-<p class="subtitle">v2_28 · 20261218 · Industrial Gateway 软件设计</p>
+<p class="subtitle">v2_29 · 20261218 · Industrial Gateway 软件设计</p>
 
 
 <style>
@@ -2380,7 +2380,7 @@ Common Info 仅含稳定进程身份字段，Status 只反映已经生效的配�
 | `serv_gateway.metrics_window_seconds` | integer / s | 正整数；无隐式默认 | 运行指标时间窗，安全 Reload 生效 |
 | `serv_gateway.metrics_collect_interval_ms` | integer / ms | 正整数；无隐式默认 | 指标采样间隔，安全 Reload 生效 |
 
-配置字段类型及 SQLite 非空、默认和 CHECK 以冻结《Configuration_Service_软件设计_v2_21.md》中 `serv_gateway` 的完整字段定义和 DDL 为准，不能在 Gateway 自行增加与源表冲突的持久化配置。
+配置字段类型及 SQLite 非空、默认和 CHECK 以冻结《Configuration_Service_软件设计_v2_22.md》中 `serv_gateway` 的完整字段定义和 DDL 为准，不能在 Gateway 自行增加与源表冲突的持久化配置。
 
 ### 9.1.1 配置权威及资源模型
 

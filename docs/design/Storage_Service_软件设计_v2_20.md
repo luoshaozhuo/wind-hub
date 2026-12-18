@@ -1,6 +1,6 @@
 <h1 class="title">Storage Service 软件设计</h1>
 
-<p class="subtitle">v2_19 · 20261218 · Storage Service 软件设计</p>
+<p class="subtitle">v2_20 · 20261218 · Storage Service 软件设计</p>
 
 <style>
 body {
@@ -605,7 +605,7 @@ flowchart TD
 
 ## 1.2 功能需求
 
-按需建库建表、质量/历史版本、完整宽表写入、查询/导出、备份和九项 Common/十二项专用服务。
+按需建库建表、质量/历史版本、完整宽表写入、查询/导出、备份和九项 Common/十三项专用服务。
 
 ## 1.3 性能需求
 
@@ -1080,14 +1080,14 @@ TDengine 进程、数据目录、WAL、磁盘及副本由部署管理。单节�
 | 接口 | 本模块角色 | 数据及安全边界 |
 |---|---|---|
 | CommonService | 入站公共九项 RPC | 已生效 DTO/Hash、真实健康、Metrics/Events、只读 Diagnose、Watch、受控 Reload |
-| StorageService | 入站专用九项 Unary RPC | 历史查询/聚合、导出/备份、统计及分区重试 |
+| StorageService | 入站十二项 Unary RPC 和一项服务端流 | 历史查询/聚合、导出与下载、备份、统计、分区重试、控制归档及覆盖查询 |
 | ConfigurationService | 出站 GetServiceRuntimeConfig | StorageRuntimeConfig 与全局 Hash，唯一配置来源 |
 | Kafka Sink Record | Consumer | 完整设备消息、Offset、安全连续 ACK |
 | TDengine | 出站适配 | DDL、STMT2、真实历史查询与受管工件 |
 
 ## 7.2 专用接口契约
 
-**规范性目标线协议：**以下完整 Protobuf 定义是 StorageService 十二项专用 RPC 的正式设计，规定 Message、Enum、字段号、Wire 类型和 optional/oneof 语义，不以现有 src/contracts 实现为制定依据。业务合法域、权限、错误与副作用遵守本节全字段说明与软件需求。公共九项 RPC 仅引用正式 Common 契约，不复制定义。后续编码必须同步核验服务端、全部客户端、生成绑定和测试。
+**规范性目标线协议：**以下完整 Protobuf 定义是 StorageService 十三项专用 RPC 的正式设计，规定 Message、Enum、字段号、Wire 类型和 optional/oneof 语义，不以现有 src/contracts 实现为制定依据。业务合法域、权限、错误与副作用遵守本节全字段说明与软件需求。公共九项 RPC 仅引用正式 Common 契约，不复制定义。后续编码必须同步核验服务端、全部客户端、生成绑定和测试。
 
 ```protobuf
 syntax = "proto3";
@@ -1296,7 +1296,17 @@ message Coverage {
   optional uint64 period_ns = 8; repeated Gap gaps = 9; int64 retention_cutoff_ns = 10;
 }
 message CoveragePage { repeated Coverage items = 1; string next_cursor = 2; }
+message ExportReadRequest {
+  string task_id = 1;
+  string artifact_id = 2;
+  string wind_farm_id = 3;
+}
+message ExportBlock {
+  uint64 offset = 1;
+  bytes data = 2;
+}
 service StorageService {
+  rpc ReadExport(ExportReadRequest) returns (stream ExportBlock);
   rpc AppendControl(ControlBatch) returns (ArchiveAck);
   rpc QueryControl(TraceQuery) returns (TracePage);
   rpc QueryCoverage(TraceQuery) returns (CoveragePage);
@@ -1312,7 +1322,7 @@ service StorageService {
 }
 ```
 
-<p class="table-caption">表 7-2 StorageService 全字段约束（108 项）</p>
+<p class="table-caption">表 7-2 StorageService 样本、任务及分区字段约束</p>
 
 | 接口/消息 | 字段（编号） | 类型 | 单位 | 合法值与判定 | 错误及副作用 |
 |---|---|---|---|---|---|
@@ -1434,10 +1444,14 @@ service StorageService {
 | `StorageAggregation` | `STORAGE_AGGREGATION_UNSPECIFIED=0`、`STORAGE_AGGREGATION_COUNT=1`、`STORAGE_AGGREGATION_MIN=2`、`STORAGE_AGGREGATION_MAX=3`、`STORAGE_AGGREGATION_AVG=4` | UNSPECIFIED 不能作为有效等级/聚合/完成；NOT_COLLECTED=0 是合法质量 |
 | `StorageTaskState` | `STORAGE_TASK_STATE_UNSPECIFIED=0`、`STORAGE_TASK_STATE_QUEUED=1`、`STORAGE_TASK_STATE_RUNNING=2`、`STORAGE_TASK_STATE_SUCCEEDED=3`、`STORAGE_TASK_STATE_FAILED=4`、`STORAGE_TASK_STATE_INTERRUPTED=5` | UNSPECIFIED 不能作为有效等级/聚合/完成；NOT_COLLECTED=0 是合法质量 |
 
-<p class="table-caption">表 7-4 StorageService 九项 RPC 行为契约</p>
+<p class="table-caption">表 7-4 StorageService 十三项 RPC 行为契约</p>
 
 | RPC | 请求与响应 | 业务规则与副作用 |
 |---|---|---|
+| `ReadExport` | ExportReadRequest → 流式 ExportBlock | 仅授权成功导出，禁止读取备份 |
+| `AppendControl` | ControlBatch → ArchiveAck | 记录级幂等，逐项返回结果 |
+| `QueryControl` | TraceQuery → TracePage | 按条件关联阶段并返回真实缺口 |
+| `QueryCoverage` | TraceQuery → CoveragePage | 按版本和设备测点分别返回覆盖 |
 | `QuerySamples` | `QuerySamplesRequest` → `QuerySamplesResponse` | 授权历史 Schema、质量/NULL、类型正确 |
 | `QueryAggregates` | `QueryAggregatesRequest` → `QueryAggregatesResponse` | 授权历史 Schema、质量/NULL、类型正确 |
 | `CreateExport` | `CreateExportRequest` → `StorageTask` | 任务幂等与真实物理工件完成 |
@@ -1668,7 +1682,11 @@ CREATE STABLE control_trace (
 
 ControlRecord 同名列映射，value 以 StorageValue 确定性编码存入 encoded_value，digest 取完整记录 SHA-256。按实例、序号、信号构造 evidence_id，单写者串行去重，同键同摘要重试返回原结果，不同摘要隔离。超时先按证据键查证再决定重试。读取按源时刻、实例、序号稳定分页，缺时间者单列。QueryControl 合并 sample、compute、output、dispatch、feedback 五阶段，采集和反馈只在源标识确证时关联，未关联保留独立序列。禁止跨空洞插值。
 
-QueryCoverage 按设备或单点和配置版本分段，返回实际首末时间、有效数、坏质量数、重复数、期望间隔、缺口与留存截止。周期任务按源计划计算应有槽位，变化上报没有心跳时不推算完整率。按最早可读时间与库策略分别报告实际及计划保留。CreateExport 固化授权、范围、列、质量和版本，GetExportTask 返回状态和受限位置，由 Web 再鉴权流式下载，不外泄宿主路径。过期文件清理不影响原数据。
+QueryCoverage 按设备或单点和配置版本分段，返回实际首末时间、有效数、坏质量数、重复数、期望间隔、缺口与留存截止。周期任务按源计划计算应有槽位，变化上报没有心跳时不推算完整率。按最早可读时间与库策略分别报告实际及计划保留。CreateExport 固化授权、范围、列、质量和版本，GetExportTask 返回状态、artifact_id、size_bytes 与 sha256，Web 再鉴权调用 ReadExport 流式下载，不外泄宿主路径。过期文件清理不影响原数据。
+
+**跨主机导出。** ReadExport 仅接受已成功且 integrity_verified 的导出任务。逐项核对任务、工件、风场、授权及保留期限，拒绝任意路径和备份类型。artifact_path 仅对授权本机运维可见。只读句柄固定文件身份，从偏移零连续发送，每块 1 至 1048576 字节，空文件发送零块。取消、权限撤销或读取失败立即关闭，禁止返回成功终态。接收方必须同时验证流正常结束、偏移连续、长度与 SHA-256，一致方可发布。重试从零开始。TC-03 使用不同主机无共享卷，注入中途断链、过期、跨场和摘要冲突。
+
+**归档关联。** seq 与 resolution_ns 限有符号 64 位非负域，round_no 限有符号 32 位非负域，超界拒绝；字段长度按 UTF-8 字节计，禁止截断。item_status 与输入等长同序，限 stored、duplicate、conflict、invalid、retryable。EM 在 output 记录携带周期、试验、轮次、设备、请求及受理后的命令键。Commander 的 dispatch 由原请求、命令和设备关联，禁止要求 Commander 推断试验编号。迟到记录依原键关联；用试验筛选时先查 EM 冻结的请求集合，再查对应发送和反馈，缺映射单列缺口。QueryControl 与 QueryCoverage 的 limit 为 1～500，游标绑定筛选、授权和首次读取的归档水位。归档重启先读子表最大归档键恢复水位，未知写入先查证，禁止按当前时间另造第二条。
 
 # 9. 配置设计
 
@@ -1782,7 +1800,7 @@ flowchart TD
 | 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Storage 独立进程、Kafka、TDengine、Configuration、正式 gRPC 和可信样本源 
 | 前置条件 | 已确定授权 Farm、完整设备/点表闭包、精确原始记录、活动 `config_hash` 与真实资源/权限 |
 | 工况与输入 | 完整 Schema 分组、半开时间区间、质量筛选、分页游标和初始边界、COUNT/MIN/MAX/AVG、NULL、整数边界、流式 CSV/JSON、备份/恢复；第1章原始需求异常与第2章业务场景 的正常、边界、异常、恢复全覆盖 |
-| 执行与观测 | 以独立 SQL 查询和外部导出文件对账 gRPC 九项专属接口；确认权限、数据大小/时限和对象生命周期 |
+| 执行与观测 | 以独立 SQL 查询和外部导出文件对账 gRPC 十三项专属接口；确认权限、数据大小/时限和对象生命周期 |
 | 验收判据 | 原始历史版本身份、类型、质量和时间均不被最新配置覆盖；无样本不伪造零；导出受理与文件完成独立判定；任何确定失败和 UNKNOWN 必须区别且保留原始确认责任 |
 | 证据与结果 | 外部源记录、真实 Kafka Offset/Ack、TDengine 原生 SQL 与 Storage RPC、Hash、源码 SHA、故障/恢复时标；**NOT_RUN** |
 

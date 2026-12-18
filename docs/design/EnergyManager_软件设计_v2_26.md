@@ -1,6 +1,6 @@
 <h1 class="title">EnergyManager 软件设计</h1>
 
-<p class="subtitle">v2_25 · 20261218 · EnergyManager 软件设计</p>
+<p class="subtitle">v2_26 · 20261218 · EnergyManager 软件设计</p>
 
 <style>
 body {
@@ -2253,9 +2253,10 @@ EnergyManager 不直接接触工业现场网，不实现 ADS/Modbus/IEC104 设�
 | RPC | Input | Response | 业务副作用及错误语义 |
 |---|---|---|---|
 | `SetControlEnabled` | `request_id`；`scope`（整体／模式／单机）；适用的 `control_mode` 或 `device_id`、`channel`；`enabled` | `request_id`、`accepted`、`effective_enabled`、`error_code`、`message`、`processed_at` | 修改 D3 运行使能，不改 D1 或 PLC；未授权、未知设备、非法通道或超出配置许可拒绝；在途 Commander 命令仍查询终局 |
-| `SetControlTarget` | `request_id`、`control_mode`、目标 `ControlTarget`（`oneof`，表 7-7）、`event_id`、`action_active`、`target_timestamp`、`expires_at`；`target_source` 由服务端可信入口和已生效配置确定，非请求字段 | `request_id`、`accepted`、已受理目标/有效性、`error_code`、`message`、`processed_at` | 写入 UR-01 的运行目标输入，不直接产生设备写入；错误量纲、非有限数、来源不匹配、超时/乱序/增量重复拒绝或幂等，不把受理当作达标 |
+| `SetControlTarget` | `request_id`、`control_mode`、设备范围 device_id、解除标志 release、目标 `ControlTarget`（解除时省略，其他按表 7-7）、`event_id`、`action_active`、`target_timestamp`、`expires_at`；`target_source` 由服务端可信入口和已生效配置确定，非请求字段 | `request_id`、`accepted`、已受理目标/有效性、`error_code`、`message`、`processed_at` | 写入 UR-01 的运行目标输入，不直接产生设备写入；错误量纲、非有限数、来源不匹配、超时/乱序/增量重复拒绝或幂等，不把受理当作达标 |
 | `StartTrial` | TrialStart | TrialStatus | 仅受理已发布、已授权方案，重复请求回读原试验 |
 | `AbortTrial` | TrialAbort | TrialStatus | 阻止新一轮提交，进入受控退出，不撤销已发生的物理动作 |
+| `ListTrialRounds` | TrialPageRequest | TrialPage | 按场站分页查试验和轮次 |
 | `GetTrial` | TrialLookup | TrialStatus | 只读，支持按启动请求查证超时 |
 
 公共 `Watch` 的功能不在专属 RPC 表中计数，见表 7-2 和本节 Topic 契约。
@@ -2479,9 +2480,9 @@ package windhub.energy_manager.v1;
 import "contracts/common.proto";
 import "google/protobuf/timestamp.proto";
 
-message TrialPageRequest { string farm_id = 1; string trial_id = 2; uint32 page_size = 3; string cursor = 4; }
-message RoundDetail { TrialStatus status = 1; uint32 case_no = 2; uint32 repeat_no = 3; repeated string device_ids = 4; repeated string cycle_ids = 5; }
-message TrialPage { repeated RoundDetail rounds = 1; string next_cursor = 2; }
+message TrialPageRequest { string farm_id = 1; optional string trial_id = 2; uint32 page_size = 3; string cursor = 4; }
+message RoundDetail { TrialStatus status = 1; uint32 case_no = 2; uint32 repeat_no = 3; repeated string device_ids = 4; repeated string cycle_ids = 5; google.protobuf.Timestamp started_at = 6; google.protobuf.Timestamp ended_at = 7; }
+message TrialPage { repeated RoundDetail rounds = 1; string next_cursor = 2; repeated TrialStatus trials = 3; }
 service EnergyManagerService {
   rpc ListTrialRounds(TrialPageRequest) returns (TrialPage);
   rpc SetControlEnabled(SetControlEnabledRequest) returns (SetControlEnabledResponse);
@@ -3011,9 +3012,10 @@ message ControlExecutionWatchFilter {
 | RPC | 请求消息及字段 | 响应消息及字段 | 必须区分的业务语义 |
 |---|---|---|---|
 | `SetControlEnabled` | `SetControlEnabledRequest`：`request_id:string`、`scope:ControlScope`、`control_mode:ControlMode`（按范围适用）、`device_id:string`（按范围适用）、`channel:ControlChannel`、`enabled:bool` | `SetControlEnabledResponse`：`request_id:string`、`accepted:bool`、`effective_enabled:bool`、`error_code:string`、`message:string`、`processed_at:Timestamp` | 仅改变运行许可；设备不立即执行物理动作 |
-| `SetControlTarget` | `SetControlTargetRequest`：`request_id:string`、`control_mode:ControlMode`、`target:ControlTarget`（强类型 oneof）、`event_id:string`、`action_active:bool`、`target_timestamp:Timestamp`、`expires_at:Timestamp` | `SetControlTargetResponse`：`request_id:string`、`accepted:bool`、`target_valid:bool`、`error_code:string`、`message:string`、`processed_at:Timestamp`、`accepted_target:ControlTarget` | 目标受理≠被选用≠指令受理≠执行成功 |
+| `SetControlTarget` | `SetControlTargetRequest`：`request_id:string`、`control_mode:ControlMode`、可选 `device_id:string`、`release:bool`、`target:ControlTarget`（强类型 oneof）、`event_id:string`、`action_active:bool`、`target_timestamp:Timestamp`、`expires_at:Timestamp` | `SetControlTargetResponse`：`request_id:string`、`accepted:bool`、`target_valid:bool`、`error_code:string`、`message:string`、`processed_at:Timestamp`、`accepted_target:ControlTarget` | 目标受理≠被选用≠指令受理≠执行成功 |
 | StartTrial | TrialStart，含请求、风场、方案、配置摘要、过期时间和确认设备集合 | TrialStatus | 实际对象与确认集合不符时拒绝，受理后仍须等待进入条件 |
 | AbortTrial | TrialAbort，含请求、风场、试验和原因 | TrialStatus | 中止受理后核对退出及恢复状态 |
+| ListTrialRounds | TrialPageRequest，风场、可选试验、页长与游标 | TrialPage | 已授权试验摘要及轮次，固定读取快照 |
 | GetTrial | TrialLookup，按风场和试验 ID 或启动请求 ID 查询 | TrialStatus | 只读查证，未查得不得推断从未执行 |
 
 
@@ -5003,7 +5005,7 @@ stateDiagram-v2
 
 **设备目标与试验记录。** SetControlTarget 省略 device_id 表示场级。设备级只接受当前可控集合中的业务设备，手动授权、有效期与反馈均必需。release 清除该设备指定通道的手动覆盖，拒绝同时给值，按操作映射下发解除并独立回读，未知则隔离该设备。仲裁顺序为安全退出、控制权与约束、已确认的试验独占、有效手动目标、自动分配。试验与手动写互斥，自动分配扣除固定目标后只分配剩余裕度。过期不恢复旧指令，下一周期重算。Redis 从 policies 的实时绑定解析独立只读连接，核对 business 等级、库号、前缀、映射和源时间，切换前验证新快照，陈旧或失配禁止发令。
 
-TrialPlan.device_ids 一个为单机，多个为群控。按 cases 声明顺序展开参数扫描，每个组合执行 repeats 次。轮次从 1 递增，逐轮检查连续窗口、全组控制权、风况和裕度，任一失效中止并记录各机恢复。ListTrialRounds 页长 1～200，按 trial_id 与轮号升序，游标绑定授权、筛选与快照。
+TrialPlan.device_ids 一个为单机，多个为群控。按 cases 声明顺序展开参数扫描，每个组合执行 repeats 次。轮次从 1 递增，逐轮检查连续窗口、全组控制权、风况和裕度，任一失效中止并记录各机恢复。ListTrialRounds 页长 1～200，未指定 trial_id 时只返回 trials，按启动时刻倒序、试验 ID 升序，含未进入首轮的试验。指定非空 trial_id 时只返回 rounds，按轮号升序，游标绑定授权、筛选与快照。
 
 
 **EM Runtime DB 物理结构。** 独占本地 SQLite，user_version 为 1，启用外键、WAL 与 FULL 同步。下列时间整数字段均为 UTC 毫秒，规范快照按记录对应版本解码。
@@ -5011,15 +5013,20 @@ TrialPlan.device_ids 一个为单机，多个为群控。按 cases 声明顺序�
 ```sql
 PRAGMA user_version=1;
 CREATE TABLE em_trial(id TEXT PRIMARY KEY,farm_id TEXT NOT NULL,actor TEXT NOT NULL,request_id TEXT NOT NULL,digest TEXT NOT NULL,plan BLOB NOT NULL,config_hash TEXT NOT NULL,phase TEXT NOT NULL,start_ms INTEGER NOT NULL,end_ms INTEGER,recovery TEXT NOT NULL,UNIQUE(actor,request_id)) STRICT;
-CREATE TABLE em_round(trial_id TEXT REFERENCES em_trial,round_no INTEGER CHECK(round_no>0),case_no INTEGER NOT NULL,repeat_no INTEGER NOT NULL,settings BLOB NOT NULL,entry BLOB NOT NULL,start_ms INTEGER,end_ms INTEGER,reason TEXT,state TEXT NOT NULL,PRIMARY KEY(trial_id,round_no)) STRICT;
+CREATE TABLE em_round(trial_id TEXT REFERENCES em_trial,round_no INTEGER CHECK(round_no>0),case_no INTEGER NOT NULL,repeat_no INTEGER NOT NULL,settings BLOB NOT NULL,entry BLOB NOT NULL,start_ms INTEGER,end_ms INTEGER,reason TEXT,state TEXT NOT NULL,status BLOB NOT NULL,PRIMARY KEY(trial_id,round_no)) STRICT;
 CREATE TABLE em_cycle(instance TEXT,cycle_id TEXT,device_id TEXT,trial_id TEXT,round_no INTEGER,at_ms INTEGER NOT NULL,config_hash TEXT NOT NULL,request_id TEXT,command_id TEXT,decision TEXT NOT NULL,feedback TEXT,PRIMARY KEY(instance,cycle_id,device_id),FOREIGN KEY(trial_id,round_no) REFERENCES em_round,CHECK((trial_id IS NULL)=(round_no IS NULL))) STRICT;
 CREATE INDEX em_history ON em_cycle(trial_id,round_no,at_ms);
+CREATE TABLE em_receipt(actor TEXT,method TEXT,request_id TEXT,digest TEXT NOT NULL,trial_id TEXT REFERENCES em_trial,reply BLOB NOT NULL,at_ms INTEGER NOT NULL,PRIMARY KEY(actor,method,request_id)) STRICT;
 CREATE TABLE em_override(device_id TEXT,channel TEXT,request_id TEXT NOT NULL,actor TEXT NOT NULL,expires_ms INTEGER NOT NULL,state TEXT NOT NULL,target BLOB,PRIMARY KEY(device_id,channel)) STRICT;
 ```
 
 先持久化试验意图与轮次，再允许发令。单写线程有界批量记录周期和结果，归档失败不阻塞控制。重启失效手动覆盖，未闭合试验进入恢复核查，读取 Commander 和真实反馈，禁止重跑。默认周期摘要保留 30 天，已闭合试验及关联周期 365 天。
 
 **可选归档出站。** 经独立限额队列调用 Storage.AppendControl，阶段限 compute、output。实例内单调分配序号，保留原始时钟与周期、请求、设备、命令及试验关联，未发生的阶段不得合成记录。按项核对回执，超时复用原证据键，溢出、禁用或重启断档记录缺口。该可选依赖不参与控制就绪判定。
+
+**单机目标和轮次回读。** SetControlTargetRequest.device_id（8）缺省表示全场，显式空串非法。release（9）默认 false，true 时要求指定设备，control_mode 唯一确定 P 或 Q 通道，target 必须缺省，禁止与动作增量叠加。返回 accepted 仅表示受理，accepted_target 缺省，target_valid 为 false；解除仍须观察 Commander 结果与反馈，未确认不得重新纳入自动分配。非解除请求必须给出与模式匹配的 oneof 值。
+
+em_round.status 固化该轮 TrialStatus，设备来自 em_trial.plan，按实例和周期去重读取 em_cycle。命令回执与意图同一单写事务，em_receipt.reply 保存对应响应消息。先查原身份、方法、请求键和摘要，冲突拒绝，重试只回读。冷启动不从回执恢复控制使能、覆盖目标或试验执行。安全中止不能等待数据库修复，存储失效立即禁止新增试验写入并进入既有安全退出流程，恢复后核实外部执行事实再补记。TC-02 覆盖无轮次、跨场、重启后首尾分页、解除冲突与反馈未知。
 
 # 9. 配置设计
 
@@ -5195,7 +5202,7 @@ flowchart LR
 
 ## 9.4 类型化运行配置与装配契约
 
-运行配置的源定义在 Configuration_Service_软件设计_v2_21.md 第 7 至 9 章中，EnergyManager 只消费完整闭包。配置对象必须可由明确结构编码、校验和比较规范化摘要；不得用自由 SQL、自由 JSON 或未经声明的动态字典替代正式字段。配置扩展须同时核查 Configuration 的服务类型、DTO、查询映射、数据库约束、Seed、CLI 的通用接口发现/代理、契约生成及测试；不为 EnergyManager 在 CLI 增加专属业务命令。
+运行配置的源定义在 Configuration_Service_软件设计_v2_22.md 第 7 至 9 章中，EnergyManager 只消费完整闭包。配置对象必须可由明确结构编码、校验和比较规范化摘要；不得用自由 SQL、自由 JSON 或未经声明的动态字典替代正式字段。配置扩展须同时核查 Configuration 的服务类型、DTO、查询映射、数据库约束、Seed、CLI 的通用接口发现/代理、契约生成及测试；不为 EnergyManager 在 CLI 增加专属业务命令。
 
 <p class="table-caption">表 9-6 运行配置对象的最小闭包</p>
 

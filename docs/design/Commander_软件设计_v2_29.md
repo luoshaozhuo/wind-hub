@@ -1,6 +1,6 @@
 <h1 class="title">Commander 软件设计</h1>
 
-<p class="subtitle">v2_28 · 20261218 · Commander 软件设计</p>
+<p class="subtitle">v2_29 · 20261218 · Commander 软件设计</p>
 
 <style>
 body {
@@ -2169,6 +2169,7 @@ message GetCommandResultResponse {
 }
 // Batch acceptance is atomic; physical execution is independently reported per item.
 message CommandItem {
+  optional string operation_id = 6;
   string device_id = 1;
   string point_id = 2;
   windhub.common.v1.ScalarValue value = 3;
@@ -2198,7 +2199,7 @@ message GetRequestResultResponse {
   bool io_settled = 5;
 }
 message CommandTaskKey { string task_id = 1; }
-message CommandTaskAction { string task_id = 1; bool running = 2; string request_id = 3; string config_hash = 4; }
+message CommandTaskAction { string task_id = 1; optional bool running = 2; string request_id = 3; string config_hash = 4; }
 message CommandTaskState { string task_id = 1; bool enabled = 2; bool desired = 3; string actual = 4; uint32 pending = 5; string reason = 6; }
 service CommanderService {
   rpc SetTaskState(CommandTaskAction) returns (CommandTaskState);
@@ -2393,7 +2394,7 @@ sequenceDiagram
 
 ### 7.5.1 标识及幂等受理
 
-单点与批量请求都由客户端在提交前生成并保留 `request_id`；作用域为“认证调用方 + Commander 实例 + request_id”，请求指纹包含有序全部控制项、值、期限、目标、当前生效全局 Hash 及具体点表业务身份。相同 ID 和相同内容只返回原受理记录，不再次写入；相同 ID 不同内容报告冲突。Commander 在受理返回前完成异步数据库事务，将请求指纹、全部子命令 ID 与受理状态可恢复地登记；数据库不能提交则拒绝受理。数据库操作可以异步，但 `accepted=true` 不能先于可恢复身份登记。取消和超时不撤销已受理命令；未知结果不能自动重发。标识清理后查询 NOT_FOUND 不证明先前请求未执行。
+单点与批量请求都由客户端在提交前生成并保留 `request_id`；作用域为“认证调用方 + 稳定 Commander service_id + request_id”，独占库绑定 service_id，进程重启不重置作用域，请求指纹包含方法、操作版本引用、有序全部控制项、值、期限、目标、当前生效全局 Hash 及具体点表业务身份。相同 ID 和相同内容只返回原受理记录，不再次写入；相同 ID 不同内容报告冲突。Commander 在受理返回前完成异步数据库事务，将请求指纹、全部子命令 ID 与受理状态可恢复地登记；数据库不能提交则拒绝受理。数据库操作可以异步，但 `accepted=true` 不能先于可恢复身份登记。取消和超时不撤销已受理命令；未知结果不能自动重发。标识清理后查询 NOT_FOUND 不证明先前请求未执行。
 
 **取消与持久化门禁。** 单个 RPC 的取消不能撤销已进入准入事务的控制；准入任务须独立持有至 T1 全部落盘并完成排队，或以可信未发送证据拒绝。对 SQLite 的等待具有可配置上限，超时不调度现场 I/O，保守记录 `INTERRUPTED/NOT_SENT`。重复提交在认证调用方和请求 ID 作用域内核对全部有序子项的规范 SHA-256 指纹，过期的同内容历史请求只返回原结果，不再次按当前有效期校验或重发。
 
@@ -2629,7 +2630,7 @@ Common Info 仅含稳定进程身份字段，Status 只反映已经生效的配�
 
 
 
-**任务开关。** 新建任务无持久意图时默认停止，恢复已有意图仍须检查配置及未决 I/O。 GetTaskState 读取配置许可、期望运行、实际状态和未决数。SetTaskState 要求独立任务管理权、非空请求键、当前配置摘要与 task_id，串行化到任务入口。停用配置不可通过启动覆盖。停止先关入口与出队闸门，未发送项终结并标明取消原因，已进入协议 I/O 的项限时等待，无法确定保留 UNKNOWN 和设备隔离。等待清零才为 STOPPED，否则 DRAINING。重启及重新启动均不得重放排队项或把未决改判失败。启动重新核对许可、资源、控制权和任务绑定，不解除未决隔离。
+**任务开关。** 新建任务无持久意图时默认停止，恢复已有意图仍须检查配置及未决 I/O。 GetTaskState 读取配置许可、期望运行、实际状态和未决数。SetTaskState 的 running 必须显式提供，缺省返回 INVALID_ARGUMENT，禁止解释为停止。要求独立任务管理权、非空请求键、当前配置摘要与 task_id，串行化到任务入口。停用配置不可通过启动覆盖。停止先关入口与出队闸门，未发送项终结并标明取消原因，已进入协议 I/O 的项限时等待，无法确定保留 UNKNOWN 和设备隔离。等待清零才为 STOPPED，否则 DRAINING。重启及重新启动均不得重放排队项或把未决改判失败。启动重新核对许可、资源、控制权和任务绑定，不解除未决隔离。
 
 SubmitCommand 的 operation_id 指向固定版本操作，用户业务操作必填，按任务、设备、物理点、参数单位及值域核对。接收和实际写前均查最新独立互锁、质量、模式与期限，失效拒绝。反馈按角色从授权只读实时源取发令后新样本，记录源时间、值、容差和结果。协议回执与业务生效分别返回，超时未证实不得盲重发。dispatched_at 只取协议适配器首次可证明发送的 UTC 时间。
 
@@ -2639,8 +2640,23 @@ SubmitCommand 的 operation_id 指向固定版本操作，用户业务操作必�
 ```sql
 PRAGMA user_version=1;
 CREATE TABLE repository_meta(name TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT;
-CREATE TABLE command_events(caller_id TEXT,request_id TEXT,item_no INTEGER,seq INTEGER,command_id TEXT NOT NULL,task_id TEXT NOT NULL,device_id TEXT NOT NULL,point_id TEXT NOT NULL,fingerprint TEXT NOT NULL,receive_seq INTEGER NOT NULL,state TEXT NOT NULL,at_ms INTEGER NOT NULL,dispatched_ms INTEGER,io_settled INTEGER NOT NULL CHECK(io_settled IN(0,1)),payload BLOB NOT NULL,published_ms INTEGER,PRIMARY KEY(caller_id,request_id,item_no,seq),UNIQUE(command_id,seq)) STRICT;
-CREATE UNIQUE INDEX command_terminal ON command_events(command_id) WHERE state IN ('SUCCEEDED','FAILED','CANCELLED','EXPIRED');
+CREATE TABLE command_events(caller_id TEXT,request_id TEXT,item_no INTEGER,seq INTEGER,command_id TEXT NOT NULL,task_id TEXT NOT NULL,device_id TEXT NOT NULL,point_id TEXT NOT NULL,fingerprint TEXT NOT NULL,receive_seq INTEGER NOT NULL,
+ event_kind TEXT NOT NULL CHECK(event_kind IN ('ACCEPTED','CONNECTING','EXECUTING','COMPLETED','SETTLEMENT','FEEDBACK')),
+ state TEXT NOT NULL CHECK(state IN ('ACCEPTED','CONNECTING','EXECUTING','SUCCEEDED','FAILED','UNKNOWN','INTERRUPTED','EXPIRED','CANCELLED')),
+ at_ms INTEGER NOT NULL,dispatched_ms INTEGER,io_settled INTEGER NOT NULL CHECK(io_settled IN(0,1)),payload BLOB NOT NULL,published_ms INTEGER,
+ CHECK((seq=0 AND event_kind='ACCEPTED') OR (seq>0 AND event_kind<>'ACCEPTED')),
+ CHECK((event_kind IN ('ACCEPTED','CONNECTING','EXECUTING') AND state=event_kind)
+    OR (event_kind IN ('COMPLETED','SETTLEMENT','FEEDBACK') AND state IN ('SUCCEEDED','FAILED','UNKNOWN','INTERRUPTED','EXPIRED','CANCELLED'))),
+ PRIMARY KEY(caller_id,request_id,item_no,seq),UNIQUE(command_id,seq)) STRICT;
+CREATE UNIQUE INDEX command_terminal ON command_events(command_id) WHERE event_kind='COMPLETED';
+CREATE TRIGGER command_append BEFORE INSERT ON command_events WHEN NEW.seq>0 BEGIN
+ SELECT RAISE(ABORT,'invalid predecessor') WHERE NOT EXISTS(
+  SELECT 1 FROM command_events p WHERE p.command_id=NEW.command_id AND p.seq=NEW.seq-1
+  AND (p.caller_id,p.request_id,p.item_no,p.device_id,p.point_id,p.task_id,p.fingerprint,p.receive_seq)=
+      (NEW.caller_id,NEW.request_id,NEW.item_no,NEW.device_id,NEW.point_id,NEW.task_id,NEW.fingerprint,NEW.receive_seq)
+  AND ((p.event_kind IN ('ACCEPTED','CONNECTING','EXECUTING') AND NEW.event_kind IN ('CONNECTING','EXECUTING','COMPLETED'))
+    OR (p.event_kind IN ('COMPLETED','SETTLEMENT','FEEDBACK') AND NEW.event_kind IN ('SETTLEMENT','FEEDBACK') AND p.state=NEW.state)));
+END;
 CREATE INDEX command_outbox ON command_events(receive_seq,seq) WHERE published_ms IS NULL;
 CREATE TABLE command_task(task_id TEXT PRIMARY KEY,desired INTEGER NOT NULL CHECK(desired IN(0,1)),changed_ms INTEGER NOT NULL,config_hash TEXT NOT NULL) STRICT;
 CREATE TABLE task_receipt(actor TEXT,request_id TEXT,digest TEXT NOT NULL,reply BLOB NOT NULL,PRIMARY KEY(actor,request_id)) STRICT;
@@ -2649,6 +2665,8 @@ CREATE TABLE task_receipt(actor TEXT,request_id TEXT,digest TEXT NOT NULL,reply 
 序号零为受理记录，后续事件追加。payload 固化配置摘要、原指令与阶段回执，反馈证据单独序号。任务意图与回执同事务。清理按请求整组执行，已结且已发布默认保留 365 天，未决及仍在重试有效期的键禁止清理。
 
 **可选归档出站。** 经独立限额队列调用 Storage.AppendControl，阶段限 dispatch、feedback。实例内单调分配序号，保留原始时钟与周期、请求、设备、命令及试验关联，未发生的阶段不得合成记录。按项核对回执，超时复用原证据键，溢出、禁用或重启断档记录缺口。该可选依赖不参与控制就绪判定。
+
+**控制入口一致性。** SubmitCommand.operation_id（7）与 CommandItem.operation_id（6）同为操作策略版本键。所有路径在展开批次后共用同一校验器。用户来源由已认证主体确定，禁止用省略操作键、裸点写入或批量请求跳过许可。EM、G1 机器身份仅能写入明确分配的任务与点位，角色未授权则整批拒绝。映射须唯一，任务停止、版本漂移、权限失效、互锁不满足或未知时禁止开始该项 I/O。命中设备自动控制通道的人工目标和解除只由 EM 仲裁。指令受理按原请求快照重查，重试不得因切换配置重算旧指纹后重新执行。停止时具备未发送证明者记 CANCELLED，不能证明则 UNKNOWN。COMPLETED 每条命令仅一条，后续 SETTLEMENT、FEEDBACK 只追加证据，禁止更新原业务终态。查询按最大序号合并回执，执行时间取首次可证时标。TC-02 覆盖六种终态、重试、反馈晚到、停机竞态与缺少操作键的批量请求。
 
 # 9. 配置设计
 

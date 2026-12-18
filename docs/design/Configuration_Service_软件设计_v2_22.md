@@ -1,6 +1,6 @@
 <h1 class="title">Configuration Service 软件设计</h1>
 
-<p class="subtitle">v2_21 · 20261218 · Configuration Service 软件设计</p>
+<p class="subtitle">v2_22 · 20261218 · Configuration Service 软件设计</p>
 
 <style>
 body {
@@ -1414,9 +1414,12 @@ message SignalSpec {
   string device_id = 2;
   string point = 3;
   string operator = 4;
-  repeated string inputs = 5;
+  reserved 5;
   string unit = 6;
   uint64 max_skew_ms = 7;
+  optional string approved_digest = 8;
+  optional string reviewer_id = 9;
+  optional int64 reviewed_ms = 10;
 }
 message QualitySpec {
   string test = 1;
@@ -1921,6 +1924,10 @@ service ConfigurationService {
 | 故障 | 任何 View 查询、序列化或 Hash 失败必须返回明确错误，不将缺行、缺 View 或空值静默视为成功 |
 
 **业务后果：** 任意正式业务 View 改变均可能使全系统 Hash 改变，即使某 Service 的自身配置未变；这是本版本接受的简化策略。配置 Restore 不自动触发业务 Reload，业务模块只有成功应用新配置后才记录当前全局 Hash。
+
+**字节序与分帧。** 长度与计数均为八字节无符号大端整数。帧由字节长度和原始字节串组成。摘要输入从 ASCII 字符串 `windhub.configuration.views.v1` 的帧开始。按 ViewType 正值派生表名排序，逐个写入名称帧、可见列数、各列名称帧及大写声明类型帧、记录数、各记录帧。可见列取 PRAGMA table_xinfo 中 hidden 为零的列，按 cid 排序，空声明类型用空串。记录按编码后的字节串升序排列，保留重复。每条记录为按列顺序拼接的值帧。NULL 内容为单字节 n，整数为 i 加十进制 ASCII 字符串帧，实数为 f 加八字节大端 IEEE 754 双精度，负零归正零，非有限拒绝，文本为 s 加 UTF-8 帧，BLOB 为 b 加原字节帧。类型标志为 ASCII。禁止使用 JSON 字符串、展示单位或枚举序号替代 SQLite 实际值。
+
+**发布核对。** Web Project 与 Configuration 共用以上编码及 ViewType 描述符。文件摘要和业务摘要分别计算。工作副本先完成目标版本迁移，业务视图缺失、内容不可编码或事务中断均禁止给出预期摘要。固定输入在原库、逆序插入副本与备份恢复库的业务摘要必须相同。仅改变部署管理权限不能改变业务摘要；变更实际端点或生效策略时须核对摘要差异。
 
 ### 7.2.2 View Schema 发现接口
 
@@ -3907,7 +3914,7 @@ CREATE TABLE serv_storage_farm (
 
 #### 8.1.15.2 EnergyManager 配置源表与约束
 
-五张表对应第 7 章类型化运行配置闭包。`options` 为冻结 EnergyManager v2_25 的正式 `energy_manager_config.proto` 唯一类型的规范 Protobuf 二进制（依次为 `EnergyControlModeOptions`、`EnergyAllocationPolicyOptions`、`EnergyDeviceBinding`、`EnergyPointBinding`）；`serv_energy_manager.startup_control_policy` 为 `EnergyStartupControlPolicy` 的规范二进制，**不是任意 JSON、自由键值或策略字符串**。启动策略零字节编码表示全禁用，必须合法接收；其他四类 options 要求完整、显式且符合各自业务约束，不能以空 BLOB 冒充合法配置。Configuration 在写事务校验所有枚举、Proto 已废弃字段、模式/通道/方向唯一性、模型实参、设备 Farm、Point 类型和单位、可写方向及参数合法域；任何失败使整个事务回滚。SQLite FK 不能替代跨表业务校验。
+五张表对应第 7 章类型化运行配置闭包。`options` 为冻结 EnergyManager v2_26 的正式 `energy_manager_config.proto` 唯一类型的规范 Protobuf 二进制（依次为 `EnergyControlModeOptions`、`EnergyAllocationPolicyOptions`、`EnergyDeviceBinding`、`EnergyPointBinding`）；`serv_energy_manager.startup_control_policy` 为 `EnergyStartupControlPolicy` 的规范二进制，**不是任意 JSON、自由键值或策略字符串**。启动策略零字节编码表示全禁用，必须合法接收；其他四类 options 要求完整、显式且符合各自业务约束，不能以空 BLOB 冒充合法配置。Configuration 在写事务校验所有枚举、Proto 已废弃字段、模式/通道/方向唯一性、模型实参、设备 Farm、Point 类型和单位、可写方向及参数合法域；任何失败使整个事务回滚。SQLite FK 不能替代跨表业务校验。
 
 **EnergyManager 启动许可字段的类型化约束：** `startup_control_policy` 使用 `EnergyStartupControlPolicy` 的规范 Protobuf BLOB，合法空字节代表全禁用默认值，非空内容须满足强类型编码且不得混入旧 TEXT 字符串；`GetServiceRuntimeConfig` 装配 `EnergyManagerServiceOptions.startup_control_policy` 时严禁默默跳过反序列化错误。`UpdateResources` 使用 Common.ScalarValue 的 bytes 分支更新此资源，不允许以 string 自由传入。正式 View 和全局 config_hash 的规范化 BLOB 值保持原字节，任何有效策略内容变化都必须改变 Hash。旧 SQLite TEXT 列不允许直接沿用，数据库 Schema 迁移和 Seed 必须一并更新；启动时应检查物理类型兼容性。
 
@@ -4346,6 +4353,10 @@ CREATE INDEX policy_active ON serv_domain_policy(farm_id,kind,enabled,from_ms,to
 **适用域。** farm 对象等于 farm_id，model 引用 dev_model，device 引用本场 inst_device。按事件 UTC 毫秒取左闭右开版本。设备优先于型号，再取场级。只允许覆盖可覆盖项，子项不得放宽上级范围。所有时间窗为正整数毫秒，允许零确认、恢复、合并和前置时长。角色与条件按拓扑序解析，不接受脚本。
 
 **测点与参数。** signal 直接绑定设备点表业务点，或对已绑定输入执行 sum、difference、mean、ratio、available_power，除零、超时差和缺失返回质量无效。公共角色包括并网实测、调度目标、单机目标、可发、气象、状态、故障、计量和反馈。EM、EE 及 Web 共享解析结果，专用绑定仅作投影，冲突拒绝。候选点即使在表内也不得未经工程审核用于控制、计费和保护。核查原文、量纲、读写方向、位义及型号，device_fault_active、device_warning_active、battery_balancing_active 表示故障、告警、均衡是否激活。额定功率、容量、直径、高度须为正，SOC 上下限有序且位于 0～100%。曲线覆盖风速功率、推力系数、转速转矩、P-Q、充放电能力、效率与 S-N。按工况及分支分表，至少两对等长有限坐标，横轴严格递增，线性或阶梯插值，S-N 仅正数可双对数，越界默认拒绝，显示可显式钳位，禁止控制外推。
+
+**绑定审核和计算顺序。** DomainPolicy.inputs 是 signal 派生操作唯一有序实参，直接点必须为空；派生点不得同时给物理点，difference、ratio 要求两个输入，sum、mean 至少一个。available_power 只允许引用已批准的可发功率角色集合求和，缺项不得按零补齐。跨对象引用只允许同场且作用域可解析。所有条件、录波与质量输入通过 signal 角色解析，禁用时依赖方不得继续按旧键取值。
+
+控制、互锁、独立反馈与结算的每个直接输入按点表版本、型号及角色单独审核。缺审核视作候选。SignalSpec.approved_digest 取下列字段按第 7.2.1 节单行值帧编码拼接后的 SHA-256 小写十六进制，顺序为风场 ID、型号 ID、设备 ID、点表全名、业务点名、协议地址、读写方向、位定义、数据类型、单位、换算、角色和操作用途。复合属性采用正式 View 对应原始列的顺序拼接值帧作为 BLOB，缺省为 NULL；多用途按唯一用途名 UTF-8 字节序排列后逐项分帧。reviewer_id、reviewed_ms 来自授权审核事务，三字段同缺或同存。变更后重新算摘要，不匹配即撤销使用资格。外部文件自报审核信息不具授权效力，导入后须由发布责任人核对受信审批记录或重新审核。旧绑定未审不得直接用于新控制、结算或自动保护。
 
 **状态、质量和事件。** state 分运行、控制模式、通信、告警四轴，厂家码或 all/any 条件命中最高优先级，同级冲突拒绝，无匹配 unknown。运行码 stop、standby、run、maintenance、fault；模式 local、remote、auto、manual；通信 online、stale、offline；告警 normal、warning、critical。quality 按监控、控制、评价、统计分别执行完整率、连续间隔、延迟、范围、突变、冻结、时偏、乱序、重复及多量一致性检查，窗口按源时间，动作 mark、exclude 或 block，控制无效禁止放行。alarm 按厂家型号与代码匹配 enum、mask、bool、range、rate、freeze、offline、quality 或 all/any 子条件。掩码非零且按位与非零命中，越上下界触发，返回阈内迟滞带后计恢复。多级每级一条，等级取状态字典。检修角色仅抑制通知，仍记录事实。分发变化阈值不得复用，监控禁止替代设备保护。
 
@@ -4942,7 +4953,7 @@ Bootstrap 的 `hostname` 固定值属于全系统寻址不变量；SQLite 底层
 | 工况与输入 | 正常、边界：完整 RuntimeConfig DTO/全局 View Hash；EnergyManager 能力矩形/圆域、风机曲线、光伏模型、P/Q 指令语义、点映射、PFR 偏置/变化限速、LP/QP 目标与权重；非法模型参数、旧字段 BLOB、未知 Service、跨 Farm/悬空引用、View Schema、并发修改；全部异常 CFG-UR02-E01、CFG-UR02-E02、CFG-UR02-E03、CFG-UR02-E04，按第 1、2 章的需求及场景触发；移除异常后恢复完整用例 |
 | 执行步骤 | 1）在同一事务查询正式 View 与 Service DTO；2）独立计算全局 Hash；3）注入跨 Farm、悬空引用和非法 View；4）并发修改数据库再查询；5）恢复有效数据并比较返回闭包。 |
 | 执行与观测 | 经真实管理/查询 RPC 完成业务操作，记录事务、响应、View/DTO/Hash、拒绝及恢复前后的实际状态 |
-| 验收判据 | 所有业务 View 和 DTO 同事务一致，Hash 可复算；EnergyManager 强类型配置与 v2_25 目标 Descriptor、范围、点/设备关联完整一致，模型缺失、旧保留字段或非法映射整体拒绝；非法引用整体拒绝、不读取/暴露原始源表；第 1 章所列全部异常不得出现非法部分结果与不受权副作用，恢复后状态/Hash 必须一致 |
+| 验收判据 | 所有业务 View 和 DTO 同事务一致，Hash 可复算；EnergyManager 强类型配置与 v2_26 目标 Descriptor、范围、点/设备关联完整一致，模型缺失、旧保留字段或非法映射整体拒绝；非法引用整体拒绝、不读取/暴露原始源表；第 1 章所列全部异常不得出现非法部分结果与不受权副作用，恢复后状态/Hash 必须一致 |
 | 证据要求 | SQLite 输入/输出快照、事务及 RPC 日志、Schema、全局 Hash、故障注入、源码 SHA、恢复记录；验收结果另存独立报告 |
 
 ### 10.2.3 TC-03 原子维护配置资源
