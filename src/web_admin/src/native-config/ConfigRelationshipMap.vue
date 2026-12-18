@@ -23,13 +23,7 @@ import CompatibleCatalogPanel from './CompatibleCatalogPanel.vue'
 import { compatibleCatalog } from './compatibleCatalog'
 import { useDrawerContent } from '../composables/useDrawerContent'
 import { badgeText, entities, entityBadge, entityStatus, links } from './configMap'
-import { releasePreset } from './releaseOriginal'
-import {
-  getConfigCounts,
-  readGraphDictionary,
-  readReleasedDictionary,
-  type GraphDictionaryData,
-} from './database'
+import { getConfigCounts, readGraphDictionary, type GraphDictionaryData } from './database'
 import { nativeDraft } from './store'
 
 const props = defineProps<{ farm: string; base: string; native: boolean; initial?: string }>()
@@ -62,7 +56,9 @@ const fallback: Record<string, DraftTable[]> = {
 const oldRows = computed(() => (!props.native ? workingFarmRows(props.farm) : undefined))
 const compatDraft = computed(() => (!props.native ? getFarmDraft(props.farm) : undefined))
 const actualDictionary = ref<{ hash: string; data: GraphDictionaryData }>()
-const releaseDictionary = ref<GraphDictionaryData>({})
+declare const __WINDHUB_DICTIONARY__: GraphDictionaryData
+const releaseDictionary =
+  typeof __WINDHUB_DICTIONARY__ === 'undefined' ? {} : __WINDHUB_DICTIONARY__
 const compatible = computed(() =>
   oldRows.value
     ? compatibleCatalog(
@@ -71,7 +67,7 @@ const compatible = computed(() =>
         actualDictionary.value?.hash === compatDraft.value?.hash
           ? actualDictionary.value?.data
           : undefined,
-        releaseDictionary.value,
+        releaseDictionary,
       )
     : null,
 )
@@ -165,9 +161,10 @@ const lockedNodes = computed<Readonly<Record<string, string | undefined>>>(() =>
   if (props.native) return {}
   return { sets: '兼容配置不单独维护测点集，可到点表查看测点。' }
 })
-const referenceStatus = ref<'loading' | 'unavailable' | ''>('')
 const readonlyCompatibility = new Set(['standards', 'units', 'quantities', 'sets'])
-const bundledCounts: Partial<Record<string, number>> = releasePreset.seed_rows
+const bundledCounts = Object.fromEntries(
+  Object.entries(releaseDictionary).map(([key, rows]) => [key, rows.length]),
+)
 const badges = computed(() =>
   Object.fromEntries(
     entities.map((node) => [
@@ -178,7 +175,6 @@ const badges = computed(() =>
         builtInReference:
           !props.native &&
           ['standards', 'units', 'quantities'].includes(node.id) &&
-          referenceStatus.value !== 'unavailable' &&
           node.tables.some(
             (key) => compatible.value?.counts[key] === undefined && !!bundledCounts[key],
           ),
@@ -199,23 +195,6 @@ const upstreamHint = (id: string) =>
     ? '先配置：' + statuses.value[id]!.missing.map((key) => byId[key]?.title ?? key).join('、')
     : ''
 const compatibleViews = computed(() => compatible.value?.byEntity[selected.value])
-watch([contentReady, selected, () => props.native], async ([ready, id, native]) => {
-  if (
-    !ready ||
-    native ||
-    !['standards', 'units', 'quantities'].includes(id) ||
-    Object.keys(releaseDictionary.value).length ||
-    referenceStatus.value === 'loading'
-  )
-    return
-  referenceStatus.value = 'loading'
-  try {
-    releaseDictionary.value = await readReleasedDictionary()
-    referenceStatus.value = ''
-  } catch {
-    referenceStatus.value = 'unavailable'
-  }
-})
 function openNode(id: string) {
   if (!byId[id] || nodeUnavailable(id)) return
   if (id === 'servers') refreshServers()
@@ -460,9 +439,6 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
         v-else-if="compatibleViews"
         :key="activeEntity.id"
         :views="compatibleViews"
-        :reference-status="
-          ['standards', 'units', 'quantities'].includes(selected) ? referenceStatus : ''
-        "
       />
     </template>
   </el-drawer>

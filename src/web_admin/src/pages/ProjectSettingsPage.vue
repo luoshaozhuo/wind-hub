@@ -5,12 +5,7 @@ import { confirmAction } from '../composables/useEditGuard'
 import { Bell, Download, Plus, Promotion, RefreshRight, Upload } from '@element-plus/icons-vue'
 import type { WindFarmOption } from '../domain/projectConfig'
 import { normalizeFarmId, validFarmId } from '../domain/projectConfig'
-import {
-  editConfig,
-  newReleaseConfig,
-  validateForExport,
-  type Snapshot,
-} from '../native-config/database'
+import { createFarmCopy, validateForExport, type Snapshot } from '../native-config/database'
 import {
   nativeDraft,
   nativeError,
@@ -24,14 +19,7 @@ import { resource } from '../api/resource'
 import { OVERVIEW_REFRESH_MS } from '../domain/overview'
 import type { Publication } from '../api/deployment'
 import { useAuditAttempt } from '../composables/useAuditAttempt'
-import {
-  addFarmToOpenedDatabase,
-  canAddFarmToOpenedDatabase,
-  bytesOf,
-  openDatabase,
-  type FarmDraft,
-} from '../native-config/configDraft'
-import { defaultPreset } from '../native-config/defaultPreset'
+import { bytesOf, type FarmDraft } from '../native-config/configDraft'
 
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 
@@ -40,9 +28,9 @@ const activeSite = defineModel<string>({ required: true })
 const farm = computed(() => props.farms.find(({ id }) => id === activeSite.value))
 const native = computed(() => (nativeMode.value ? nativeDraft.value : undefined))
 const database = workingDatabase
-const currentEditable = computed(
-  () => !!native.value || (!!openDatabase() && canAddFarmToOpenedDatabase()),
-)
+const currentEditable = computed(() => native.value?.version === '2.1.0')
+const sourceSite = ref('')
+const sourceHash = ref('')
 const context = ref<Publication>()
 const pushed = computed(() =>
   context.value?.pushedId ? { id: context.value.pushedId } : undefined,
@@ -61,10 +49,12 @@ function reportError(e: unknown, fallback: string) {
   feedback.error(e instanceof Error ? e.message : fallback)
 }
 function openCreateFarm() {
+  sourceSite.value = activeSite.value
+  sourceHash.value = native.value?.hash ?? ''
   Object.assign(newFarm, {
     name: '',
     id: '',
-    basis: currentEditable.value ? 'current' : 'blank',
+    basis: sourceSite.value ? 'current' : 'blank',
   })
   creatingFarm.value = true
 }
@@ -72,7 +62,7 @@ async function confirmReplacement(title: string, message: string) {
   try {
     await confirmAction(message, title, {
       type: 'warning',
-      confirmButtonText: '继续',
+      confirmButtonText: '替换工作库',
       cancelButtonText: '取消',
     })
     return true
@@ -80,47 +70,33 @@ async function confirmReplacement(title: string, message: string) {
     return false
   }
 }
-async function useNative(next: Snapshot, expected: string | undefined) {
-  await persistNative(next, expected)
-}
 async function createFarm() {
   if (savingFarm.value || !nativeReady.value) return
   savingFarm.value = true
   const id = normalizeFarmId(newFarm.id)
   const name = newFarm.name.trim()
-  const previous = database.value
-  const priorNativeHash = database.value?.hash
-  const oldSite = activeSite.value
+  const previous = native.value
+  const source = sourceSite.value
+  const basis = newFarm.basis
   try {
     if (!validFarmId(id) || !name || name.length > 80) throw Error('请填写有效的风场名称和 ID。')
-    if (newFarm.basis === 'current') {
-      if (!currentEditable.value) throw Error('请先导入可编辑的配置库。')
-      if (props.farms.some((farm) => farm.id === id)) throw Error('风场 ID 已存在。')
-      if (native.value) {
-        const next = await editConfig(native.value, {
-          table: 'dev_farm',
-          input: { id, name, enabled: '1' },
-        })
-        await useNative(next, priorNativeHash)
-      } else {
-        await addFarmToOpenedDatabase({ id, name })
-      }
-    } else {
-      if (
-        previous &&
-        !(await confirmReplacement(
-          '切换到空白配置库',
-          '新库不会继承旧库记录，创建后将作为当前 DB。如需保留当前文件，请先导出。',
-        ))
-      )
-        return
-      if (database.value?.hash !== previous?.hash) throw Error('当前 DB 已变化，请重新确认。')
-      const blank = await newReleaseConfig()
-      const next = await editConfig(blank, { table: 'dev_farm', input: { id, name, enabled: '1' } })
-      if (database.value?.hash !== previous?.hash) throw Error('当前 DB 已变化，未替换。')
-      await useNative(next, priorNativeHash)
-    }
-    if (!oldSite || newFarm.basis === 'blank') activeSite.value = id
+    if (!previous || previous.hash !== sourceHash.value || source !== activeSite.value)
+      throw Error('工作库或当前风场已变化，请重新打开新增窗口。')
+    const next = await createFarmCopy(previous, source, id, name, basis)
+    if (
+      source &&
+      !(await confirmReplacement(
+        '确认替换当前风场',
+        `将在工作副本中用「${name}」（${id}）替换「${source}」，${basis === 'blank' ? '清除其专属配置' : '继承其配置'}。将先下载原库备份，其他风场不变。`,
+      ))
+    )
+      return
+    if (!mounted || native.value?.hash !== previous.hash || source !== activeSite.value)
+      throw Error('工作库或当前风场已变化，未替换。')
+    if (source)
+      download(previous.bytes, source + '-backup-' + previous.hash.slice(0, 8), '原工作库')
+    await persistNative(next, previous.hash)
+    activeSite.value = id
     auditAttempt('新增风场', id, '修改')('成功')
     creatingFarm.value = false
     feedback.success('已新增风场。')
@@ -398,7 +374,8 @@ const canNotify = computed(
             </el-select>
             <el-button
               :icon="Plus"
-              :disabled="!nativeReady || importing || busy"
+              :disabled="!nativeReady || operating || !currentEditable"
+              :title="currentEditable ? undefined : '请先加载 2.1.0 工作库'"
               @click="openCreateFarm"
               >新增风场</el-button
             >
@@ -423,7 +400,7 @@ const canNotify = computed(
       </div>
     </div>
     <p v-if="!activeSite" class="app-caption" role="status">
-      {{ database ? '当前 DB 没有启用的风场，请先新增风场。' : '请上传工作 DB，或新增风场。' }}
+      {{ database ? '当前 DB 没有启用的风场，请先新增风场。' : '请先加载工作 DB。' }}
     </p>
     <div class="db-toolbar">
       <div class="db-action-set" role="group" aria-label="配置文件">
@@ -473,9 +450,6 @@ const canNotify = computed(
       </div>
     </div>
     <el-alert v-if="nativeError && !database" :title="nativeError" type="error" :closable="false" />
-    <p v-if="activeSite === defaultPreset.farm_id" class="app-caption">
-      离线示例配置。设备、服务和任务默认停用，不连接现场。
-    </p>
     <input
       ref="input"
       hidden
@@ -543,14 +517,21 @@ const canNotify = computed(
           aria-label="风场 ID"
           placeholder="例如 east-wind"
       /></el-form-item>
-      <el-form-item label="数据库" required>
-        <el-radio-group v-model="newFarm.basis" aria-label="数据库来源">
-          <el-radio value="current" :disabled="!currentEditable">基于当前数据库</el-radio>
-          <el-radio value="blank">新建空白数据库</el-radio>
+      <el-form-item label="新建方式" required>
+        <el-radio-group v-model="newFarm.basis" aria-label="新建方式">
+          <el-radio value="current" :disabled="!sourceSite">基于当前风场</el-radio>
+          <el-radio value="blank">完全新建</el-radio>
         </el-radio-group>
       </el-form-item>
-      <p v-if="newFarm.basis === 'blank'" class="app-caption">
-        使用发布内置的字典和业务点，不继承旧库现场配置。
+      <p class="app-caption">
+        {{
+          sourceSite
+            ? newFarm.basis === 'blank'
+              ? '清除当前风场专属的设备分组、实例、服务和任务。'
+              : '继承当前风场的分组、实例、服务和任务，请复核连接地址。'
+            : ''
+        }}
+        保留工作库中的字典、设备型号、测点集、测点分组和点表。不会自动推送或部署。
       </p>
     </el-form>
     <template #footer>

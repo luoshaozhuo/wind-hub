@@ -10,7 +10,6 @@ import {
   type Table,
 } from './catalog'
 import { modelGroupName } from './configMap'
-import { loadReleaseOriginal, releasePreset } from './releaseOriginal'
 import resourceContracts from './contracts.json'
 import template10 from './template-1.0.0.sql?raw'
 import template21 from './template-2.1.0.sql?raw'
@@ -41,7 +40,6 @@ const template21Pull = template21.replace(
     '"pull_max_wait_ms" INTEGER NOT NULL DEFAULT 100 CHECK(pull_max_wait_ms BETWEEN 1 AND 1000),\n' +
     sinkCheck,
 )
-const templates = { '1.0.0': template10, '2.1.0': template21 }
 const quote = (x: string) => '"' + x.replace(/"/g, '""') + '"'
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 let engine: ReturnType<typeof init> | undefined
@@ -212,24 +210,98 @@ async function snapshot(db: Database, version: Version): Promise<Snapshot> {
   ).join('')
   return { hash, bytes, version, farms }
 }
-export async function newReleaseConfig() {
-  const seed = await openConfig(await loadReleaseOriginal())
-  if (seed.version !== releasePreset.schema_version || seed.farms.length)
-    throw Error('内置发布基线的版本或风场状态不正确。当前 DB 未更改。')
-  return seed
+const farmServices = [
+  'serv_collector',
+  'serv_commander',
+  'serv_data_generator',
+  'serv_gateway',
+  'serv_sink',
+  'serv_energy_manager',
+]
+
+function clearFarm(db: Database, source: string) {
+  // Collect only endpoints owned by this farm. Never garbage-collect unrelated idle resources.
+  const run = (sql: string) => db.run(sql, [source])
+  run(
+    `CREATE TEMP TABLE old_storage AS SELECT storage_id AS id FROM serv_storage_farm WHERE farm_id=?`,
+  )
+  run(`CREATE TEMP TABLE old_sink AS
+    SELECT sink_id AS id FROM task_delivery WHERE sink_service_id IN (SELECT id FROM serv_sink WHERE farm_id=?1)
+    UNION SELECT kafka_sink_id FROM serv_storage WHERE id IN old_storage
+    UNION SELECT sink_id FROM inst_sink_ext_gateway WHERE gateway_id IN
+      (SELECT id FROM task_gateway WHERE gateway_id IN (SELECT id FROM serv_gateway WHERE farm_id=?1))`)
+  run(`CREATE TEMP TABLE old_broker AS SELECT broker_id AS id FROM serv_collector WHERE farm_id=?1
+    UNION SELECT broker_id FROM serv_sink WHERE farm_id=?1`)
+  for (const [table, key, owner] of [
+    ['task_commander', 'commander_id', 'serv_commander'],
+    ['task_delivery', 'sink_service_id', 'serv_sink'],
+    ['task_collector', 'collector_id', 'serv_collector'],
+    ['task_gateway', 'gateway_id', 'serv_gateway'],
+    ['task_data_generator', 'generator_id', 'serv_data_generator'],
+    ...['point', 'device', 'policy', 'mode'].map((kind) => [
+      'serv_energy_manager_' + kind,
+      'service_id',
+      'serv_energy_manager',
+    ]),
+    ...['ads', 'iec104', 'modbus'].map((kind) => [
+      'inst_dev_ext_' + kind,
+      'device_id',
+      'inst_device',
+    ]),
+  ])
+    run(`DELETE FROM ${table} WHERE ${key} IN (SELECT id FROM ${owner} WHERE farm_id=?)`)
+  for (const table of [...farmServices, 'serv_storage_farm', 'inst_device', 'dev_group'])
+    run(`DELETE FROM ${table} WHERE farm_id=?`)
+  db.run(`DELETE FROM serv_storage WHERE id IN old_storage AND id NOT IN (SELECT storage_id FROM serv_storage_farm);
+    DELETE FROM old_sink WHERE id IN (SELECT sink_id FROM task_delivery UNION SELECT kafka_sink_id FROM serv_storage);
+    DELETE FROM inst_broker WHERE id IN old_broker AND NOT EXISTS
+      (SELECT 1 FROM serv_collector WHERE broker_id=inst_broker.id UNION ALL SELECT 1 FROM serv_sink WHERE broker_id=inst_broker.id);`)
+  for (const kind of ['gateway', 'kafka', 'modbus', 'redis'])
+    db.run(`DELETE FROM inst_sink_ext_${kind} WHERE sink_id IN old_sink`)
+  db.run('DELETE FROM inst_sink WHERE id IN old_sink')
 }
-export async function newConfig(version: Version) {
-  if (version === '2.1.0') return newReleaseConfig()
-  const { Database } = await getEngine()
-  const db = new Database()
-  try {
-    db.run(templates[version])
+
+export async function createFarmCopy(
+  file: Snapshot,
+  source: string,
+  id: string,
+  name: string,
+  basis: 'current' | 'blank',
+) {
+  if (file.version !== '2.1.0') throw Error('新建风场需要 2.1.0 工作库。')
+  return withDb(file, async (db) => {
+    if (query(db, 'SELECT 1 FROM dev_farm WHERE id=?', [id]).length) throw Error('风场 ID 已存在。')
+    if (
+      source
+        ? !enabledFarms(db).some((f) => f.id === source)
+        : basis === 'current' || enabledFarms(db).length
+    )
+      throw Error('请先选择当前风场。')
+    db.run('PRAGMA foreign_keys=ON; BEGIN')
+    db.run('INSERT INTO dev_farm(id,name,enabled) VALUES (?,?,1)', [id, name])
+    if (source) {
+      if (basis === 'current') {
+        db.run(
+          'UPDATE dev_farm SET description=(SELECT description FROM dev_farm WHERE id=?) WHERE id=?',
+          [source, id],
+        )
+        db.run(
+          'INSERT INTO dev_group ("group",description,farm_id) SELECT "group",description,? FROM dev_group WHERE farm_id=?',
+          [id, source],
+        )
+        for (const table of [...farmServices, 'inst_device', 'serv_storage_farm'])
+          db.run(`UPDATE ${table} SET farm_id=? WHERE farm_id=?`, [id, source])
+        db.run('DELETE FROM dev_group WHERE farm_id=?', [source])
+      } else clearFarm(db, source)
+      db.run('DELETE FROM dev_farm WHERE id=?', [source])
+    }
     basicIntegrity(db)
-    return await snapshot(db, version)
-  } finally {
-    db.close()
-  }
+    validateResourceContracts(db)
+    db.run('COMMIT')
+    return snapshot(db, file.version)
+  })
 }
+
 export async function openConfig(bytes: Uint8Array<ArrayBuffer>) {
   if (
     bytes.length > 16 * 1024 * 1024 ||
@@ -465,10 +537,6 @@ export async function readGraphDictionary(
     db.close()
   }
 }
-export async function readReleasedDictionary() {
-  return readGraphDictionary(await loadReleaseOriginal())
-}
-
 export function valueText(value: Value | undefined) {
   if (value instanceof Uint8Array)
     return Array.from(value, (b) => b.toString(16).padStart(2, '0')).join('')

@@ -21,7 +21,6 @@ from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[1]
 _DEPLOY = _ROOT / "deploy"
-_CONFIG_PRESETS = _ROOT / "src" / "web_admin" / "release-baseline"
 _FILES = (
     "compose.yaml",
     "configuration.yaml",
@@ -44,35 +43,6 @@ def _copy_regular(source: Path, destination: Path) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source, destination)
     destination.chmod(0o644)
-
-
-def _copy_config_presets(destination: Path, *, include_default_db: bool) -> list[str]:
-    names = ["original_db", "default_db"] if include_default_db else ["original_db"]
-    baseline_digest = None
-    baseline_version = None
-    for name in names:
-        db = _CONFIG_PRESETS / f"{name}.sqlite3"
-        manifest = _CONFIG_PRESETS / f"{name}.manifest.json"
-        if any(path.is_symlink() or not path.is_file() for path in (db, manifest)):
-            raise ValueError(f"Missing regular release database asset: {name}")
-        meta = json.loads(manifest.read_text(encoding="utf-8"))
-        expected_hash = meta.get("original_db_sha256") if name == "original_db" else meta.get("sha256")
-        expected_size = meta.get("original_db_size") if name == "original_db" else meta.get("size")
-        if db.stat().st_size != expected_size or _file_digest(db) != expected_hash:
-            raise ValueError(f"Release database checksum mismatch: {name}")
-        if name == "original_db":
-            baseline_digest = expected_hash
-            baseline_version = meta.get("schema_version")
-        elif (
-            meta.get("kind") != "offline_demo"
-            or meta.get("base_sha256") != baseline_digest
-            or meta.get("schema_version") != baseline_version
-        ):
-            raise ValueError("Optional default_db is not based on this release")
-        published_name = "working_db" if name == "default_db" else name
-        for asset in (db, manifest):
-            _copy_regular(asset, destination / asset.name.replace(name, published_name, 1))
-    return ["working_db" if name == "default_db" else name for name in names]
 
 
 def _docker_image_ref(image: str) -> str:
@@ -169,7 +139,6 @@ def build_release(
     destination: Path,
     *,
     ubuntu_packages: Path | None,
-    include_default_db: bool = False,
 ) -> Path:
     """Export one complete release tree without overwriting prior releases."""
     if _DIGEST.fullmatch(image) is None:
@@ -198,9 +167,6 @@ def build_release(
         _prepare_release_seed(
             _DEPLOY / "windhub_configuration.sqlite3",
             deploy / "windhub_configuration.sqlite3",
-        )
-        presets = _copy_config_presets(
-            deploy / "config-presets", include_default_db=include_default_db
         )
         if not shutil.which("docker"):
             raise RuntimeError("Docker CLI must be installed on the release builder")
@@ -235,7 +201,6 @@ def build_release(
             "ubuntu_packages_included": bool(packages),
             "third_party_images_included": False,
             "files": entries,
-            "config_database_presets": presets,
         }
         payload = json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2).encode("utf-8")
         manifest_path = stage / "manifest.json"
@@ -275,20 +240,12 @@ def main() -> int:
         type=Path,
         help="complete pre-fetched Ubuntu Docker .deb dependency closure",
     )
-    parser.add_argument(
-        "--include-working-db",
-        "--include-default-db",
-        dest="include_default_db",
-        action="store_true",
-        help="ship an optional initial working_db in addition to required original_db",
-    )
     args = parser.parse_args()
     try:
         output = build_release(
             args.image,
             args.destination,
             ubuntu_packages=args.ubuntu_packages,
-            include_default_db=args.include_default_db,
         )
     except (ValueError, FileExistsError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
         parser.error(str(exc))

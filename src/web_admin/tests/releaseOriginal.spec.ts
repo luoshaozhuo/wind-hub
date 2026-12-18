@@ -6,12 +6,10 @@ import {
   editConfig,
   getConfigCounts,
   getTable,
-  newConfig,
   openConfig,
   validateForExport,
 } from '../src/native-config/database'
-import { releasePreset } from '../src/native-config/releaseOriginal'
-import { releaseFixtureBytes, serveReleaseFixture } from './releaseFixture'
+import { releaseFixtureBytes, newConfig, releasePreset } from './releaseFixture'
 
 vi.mock('sql.js/dist/sql-wasm.wasm?url', () => ({
   default: resolve(process.cwd(), 'node_modules/sql.js/dist/sql-wasm.wasm'),
@@ -20,7 +18,6 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('release baseline for 2.1.0', () => {
   it('uses the exact release bytes, and leaves them unchanged when a farm is created in a copy', async () => {
-    const fetcher = serveReleaseFixture()
     const original = await newConfig('2.1.0')
     expect(original.hash).toBe(releasePreset.original_db_sha256)
     expect(original.farms).toEqual([])
@@ -55,7 +52,6 @@ describe('release baseline for 2.1.0', () => {
     expect(reopened.farms).toEqual([{ id: 'release_qa', name: 'Release QA' }])
     await validateForExport(reopened)
     expect(original.bytes).toEqual(releaseFixtureBytes())
-    expect(fetcher).toHaveBeenCalledTimes(1)
   })
 
   it('preserves both released 2.1.0 schema shapes and their original bytes', async () => {
@@ -93,16 +89,11 @@ describe('release baseline for 2.1.0', () => {
     }
   })
 
-  it('fails closed for transport errors or a same-size corrupted baseline; older creation and existing import do not fetch', async () => {
-    const fetcher = vi.fn(async () => new Response(null, { status: 404 }))
+  it('opens older local files without fetching a preset', async () => {
+    const fetcher = vi.fn()
     vi.stubGlobal('fetch', fetcher)
-    await expect(newConfig('2.1.0')).rejects.toThrow('无法读取内置发布基线')
-    const altered = releaseFixtureBytes()
-    altered[altered.length - 1] = (altered[altered.length - 1] ?? 0) ^ 1
-    fetcher.mockResolvedValueOnce(new Response(altered))
-    await expect(newConfig('2.1.0')).rejects.toThrow('校验失败')
     expect((await newConfig('1.0.0')).version).toBe('1.0.0')
     expect((await openConfig(releaseFixtureBytes())).hash).toBe(releasePreset.original_db_sha256)
-    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(fetcher).not.toHaveBeenCalled()
   })
 })

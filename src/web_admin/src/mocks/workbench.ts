@@ -1,7 +1,7 @@
-import { nativeMode, nativeDraft } from '../native-config/store'
+import { nativeDraft } from '../native-config/store'
+import { getConfigCounts } from '../native-config/database'
 import { monitorSnapshot, monitoringFleet } from './monitoring'
 import type { MonitorOperation } from '../api/deviceOverview'
-import manifest from '../../release-baseline/default_db.manifest.json'
 import { mockHistoryExport, mockHistoryPreview, type HistoryFilter } from '../domain/historyData'
 import type { TimeRange } from '../domain/sampleRange'
 import { delay, http, HttpResponse } from 'msw'
@@ -189,22 +189,39 @@ function operate(operation: AdminOperation) {
   return HttpResponse.json(adminSnapshot())
 }
 
-const sampleEnergy = makeEnergyState()
 const configuredEnergy = makeEnergyState()
-function sampleFarm(id: unknown) {
-  if (nativeMode.value && nativeDraft.value)
-    return nativeDraft.value.hash === manifest.sha256 && id === manifest.farm_id
-  return id === manifest.farm_id || eligibleProject(id)
+let farmSample:
+  | {
+      hash: string
+      farm: string
+      available: Promise<boolean>
+      state: ReturnType<typeof makeEnergyState>
+    }
+  | undefined
+async function sampleFarm(id: unknown) {
+  const file = nativeDraft.value
+  if (!file) return eligibleProject(id)
+  if (typeof id !== 'string' || !file.farms.some((farm) => farm.id === id)) return false
+  if (farmSample?.hash !== file.hash || farmSample.farm !== id) {
+    farmSample = {
+      hash: file.hash,
+      farm: id,
+      state: makeEnergyState(),
+      available: getConfigCounts(file, ['inst_device'], id).then(
+        (counts) => counts.inst_device > 0,
+      ),
+    }
+  }
+  return (
+    (await farmSample.available) && nativeDraft.value?.hash === file.hash && farmSample.farm === id
+  )
 }
 const energyFarm = mockState.settings.site_id
-const eligibleEnergy = (request: Request) => {
+const eligibleEnergy = async (request: Request) => {
   const farm = new URL(request.url).searchParams.get('farm')
-  if (!sampleFarm(farm)) return undefined
-  return farm === manifest.farm_id
-    ? sampleEnergy
-    : farm === energyFarm && eligibleProject(farm)
-      ? configuredEnergy
-      : undefined
+  if (!(await sampleFarm(farm))) return undefined
+  if (nativeDraft.value) return farmSample?.farm === farm ? farmSample.state : undefined
+  return farm === energyFarm && eligibleProject(farm) ? configuredEnergy : undefined
 }
 
 const storage: StorageStats = {
@@ -408,7 +425,7 @@ export const workbenchHandlers = [
   }),
   http.post('*/api/v1/exploration/series', async ({ request }) => {
     const { farm, selection } = (await request.json()) as { farm: string; selection: Selection }
-    if (!sampleFarm(farm)) return fail('当前风场暂无可分析样本。', 404)
+    if (!(await sampleFarm(farm))) return fail('当前风场暂无可分析样本。', 404)
     return HttpResponse.json(mockSeries(selection))
   }),
 
@@ -436,9 +453,9 @@ export const workbenchHandlers = [
     }
   }),
   http.get('*/api/v1/admin/audit', () => HttpResponse.json(useAuditPreview().events)),
-  http.get('*/api/v1/governance/inventory', ({ request }) => {
+  http.get('*/api/v1/governance/inventory', async ({ request }) => {
     const farm = new URL(request.url).searchParams.get('farm') ?? ''
-    return HttpResponse.json(summarizeInventory(inventoryForSite(farm, sampleFarm(farm))))
+    return HttpResponse.json(summarizeInventory(inventoryForSite(farm, await sampleFarm(farm))))
   }),
   http.post('*/api/v1/exploration/live', async ({ request }) => {
     const { farm, minutes, devices, points } = (await request.json()) as {
@@ -455,7 +472,7 @@ export const workbenchHandlers = [
       points.some((id) => !analysisPoints.some((p) => id === p.id))
     )
       return fail('请检查采样范围')
-    const times = sampleFarm(farm) ? liveWaveTimes(Date.now(), minutes) : []
+    const times = (await sampleFarm(farm)) ? liveWaveTimes(Date.now(), minutes) : []
     return HttpResponse.json({
       source: 'mock',
       frames: times.map((at) => ({
@@ -561,11 +578,11 @@ export const workbenchHandlers = [
     operate((await request.json()) as AdminOperation),
   ),
   http.get(`${api}/storage`, () => HttpResponse.json(storage)),
-  http.get('*/api/v1/monitoring/overview', ({ request }) => {
+  http.get('*/api/v1/monitoring/overview', async ({ request }) => {
     const query = new URL(request.url).searchParams
     const farm = query.get('farm') ?? ''
     const minutes = Number(query.get('minutes'))
-    const state = eligibleEnergy(request)
+    const state = await eligibleEnergy(request)
     if (!state) return fail('当前风场暂无设备监控数据。', 404)
     if (minutes !== 10 && minutes !== 30 && minutes !== 60 && minutes !== 1440)
       return fail('时间范围无效。', 400)
@@ -574,7 +591,7 @@ export const workbenchHandlers = [
   http.post('*/api/v1/monitoring/overview', async ({ request }) => {
     const operation = (await request.json()) as MonitorOperation
     const farm = new URL(request.url).searchParams.get('farm') ?? ''
-    const state = eligibleEnergy(request)
+    const state = await eligibleEnergy(request)
     if (request.signal.aborted || !state) return fail('请求已取消或风场已变化。', 409)
     if (
       !operation?.device ||
@@ -601,17 +618,17 @@ export const workbenchHandlers = [
           status: 'accepted',
         })
   }),
-  http.get('*/api/v1/energy/console', ({ request }) => {
-    const energy = eligibleEnergy(request)
+  http.get('*/api/v1/energy/console', async ({ request }) => {
+    const energy = await eligibleEnergy(request)
     if (!energy) return fail('当前风场暂无能量管理数据。', 404)
     settleEnergyRestarts(energy)
     return HttpResponse.json(consoleSnapshot(energy, request))
   }),
   http.post('*/api/v1/energy/console', async ({ request }) => {
-    const energy = eligibleEnergy(request)
+    const energy = await eligibleEnergy(request)
     if (!energy) return fail('当前风场暂无能量管理数据。', 404)
     const operation = (await request.json()) as EnergyOperation
-    if (request.signal.aborted || !eligibleEnergy(request))
+    if (request.signal.aborted || !(await eligibleEnergy(request)))
       return fail('请求已取消或风场已变化。', 409)
     const error = applyEnergyOperation(energy, operation)
     return error
@@ -621,7 +638,7 @@ export const workbenchHandlers = [
   http.post(`*/api/v1/exploration/history/query`, async ({ request }) => {
     try {
       const filter = (await request.json()) as HistoryFilter
-      return HttpResponse.json(mockHistoryPreview(filter, sampleFarm(filter?.farm)))
+      return HttpResponse.json(mockHistoryPreview(filter, await sampleFarm(filter?.farm)))
     } catch (error) {
       return fail(error instanceof Error ? error.message : '查询失败。')
     }
@@ -632,7 +649,7 @@ export const workbenchHandlers = [
         filter: HistoryFilter
         range?: TimeRange
       }
-      return HttpResponse.json(mockHistoryExport(filter, range, sampleFarm(filter?.farm)))
+      return HttpResponse.json(mockHistoryExport(filter, range, await sampleFarm(filter?.farm)))
     } catch (error) {
       return fail(error instanceof Error ? error.message : '导出失败。')
     }

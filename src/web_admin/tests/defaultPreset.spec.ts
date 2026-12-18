@@ -3,14 +3,13 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import {
-  editConfig,
+  createFarmCopy,
   getConfigCounts,
   getTable,
-  newReleaseConfig,
   openConfig,
   validateForExport,
 } from '../src/native-config/database'
-import { serveReleaseFixture } from './releaseFixture'
+import { newReleaseConfig } from './releaseFixture'
 import { loadStartupDatabase } from '../src/native-config/startupDatabase'
 import metadata from '../release-baseline/default_db.manifest.json'
 
@@ -18,7 +17,7 @@ vi.mock('sql.js/dist/sql-wasm.wasm?url', () => ({
   default: resolve(process.cwd(), 'node_modules/sql.js/dist/sql-wasm.wasm'),
 }))
 
-it('ships a valid optional demo library and keeps the mandatory blank baseline separate', async () => {
+it('supports importing the historical demo and dictionary-only fixtures', async () => {
   const bytes = Uint8Array.from(readFileSync(resolve('release-baseline/default_db.sqlite3')))
   expect(bytes.length).toBe(metadata.size)
   expect(createHash('sha256').update(bytes).digest('hex')).toBe(metadata.sha256)
@@ -79,7 +78,6 @@ it('ships a valid optional demo library and keeps the mandatory blank baseline s
     expect(data.length).toBeGreaterThan(0)
     expect(data.every((row) => row.enabled === 0)).toBe(true)
   }
-  serveReleaseFixture()
   try {
     const blank = await newReleaseConfig()
     expect(blank.hash).toBe(metadata.base_sha256)
@@ -92,73 +90,89 @@ it('ships a valid optional demo library and keeps the mandatory blank baseline s
   }
 })
 
-it('opens the first available farm in the shipped preset on a clean start', async () => {
-  const bytes = Uint8Array.from(readFileSync(resolve('release-baseline/default_db.sqlite3')))
+const deployBytes = Uint8Array.from(
+  readFileSync(resolve('../../deploy/windhub_configuration.sqlite3')),
+)
+const digest = createHash('sha256').update(deployBytes).digest('hex')
+it('initializes from the deployment database and preserves an existing selection', async () => {
+  vi.stubGlobal('__WINDHUB_SEED_SHA256__', digest)
+  const bytes = deployBytes
   const fetcher = vi.fn(async () => new Response(bytes))
   vi.stubGlobal('fetch', fetcher)
   try {
-    const initial = await loadStartupDatabase(() => false, true)
-    expect(initial?.farms[0]?.id).toBe(metadata.farm_id)
-    expect(fetcher).toHaveBeenCalledWith(
-      expect.stringContaining('config-presets/working_db.sqlite3'),
-    )
-  } finally {
-    vi.unstubAllGlobals()
-  }
-})
-
-it('opens the original library with an empty farm list when the release has no preset', async () => {
-  const fetcher = serveReleaseFixture()
-  try {
-    const initial = await loadStartupDatabase(() => false, false)
-    expect(initial?.farms).toEqual([])
-    expect(initial?.hash).toBe(metadata.base_sha256)
-    expect(fetcher).toHaveBeenCalledTimes(1)
-  } finally {
-    vi.unstubAllGlobals()
-  }
-})
-
-it('does not fetch or replace an already-open library, including an import during startup', async () => {
-  const fetcher = serveReleaseFixture()
-  try {
-    expect(await loadStartupDatabase(() => true, false)).toBeUndefined()
+    expect(await loadStartupDatabase(() => true)).toBeUndefined()
     expect(fetcher).not.toHaveBeenCalled()
+    const initial = (await loadStartupDatabase(() => false))!
+    expect(initial.farms.map((f) => f.id)).toEqual(['simulation'])
+    expect(initial.hash).toBe(createHash('sha256').update(bytes).digest('hex'))
+    await validateForExport(initial)
+    expect(fetcher).toHaveBeenCalledWith(
+      expect.stringContaining('config-presets/windhub_configuration.sqlite3'),
+    )
     const opened = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
-    expect(await loadStartupDatabase(opened, false)).toBeUndefined()
-    expect(fetcher).toHaveBeenCalledTimes(1)
+    expect(await loadStartupDatabase(opened)).toBeUndefined()
   } finally {
     vi.unstubAllGlobals()
   }
 })
 
-it('reports a damaged included preset rather than silently creating a blank library', async () => {
-  const fetcher = vi.fn(async () => new Response(new Uint8Array(10)))
-  vi.stubGlobal('fetch', fetcher)
+it('rejects a damaged deployment database without falling back to another library', async () => {
+  vi.stubGlobal('__WINDHUB_SEED_SHA256__', digest)
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(new Uint8Array(10))),
+  )
   try {
-    await expect(loadStartupDatabase(() => false, true)).rejects.toThrow('工作 DB 校验失败')
-    expect(fetcher).toHaveBeenCalledTimes(1)
+    await expect(loadStartupDatabase(() => false)).rejects.toThrow('部署配置库校验失败')
   } finally {
     vi.unstubAllGlobals()
   }
 })
 
-it('edits only the initialized working copy while original_db remains immutable', async () => {
-  serveReleaseFixture()
-  try {
-    const working = (await loadStartupDatabase(() => false, false))!
-    const edited = await editConfig(working, {
-      table: 'dev_farm',
-      input: { id: 'qa_working', name: 'QA working database', enabled: '1' },
-    })
-    expect(edited.hash).not.toBe(working.hash)
-    expect(edited.farms[0]?.id).toBe('qa_working')
-    expect(await loadStartupDatabase(() => true, false)).toBeUndefined()
-    const pristine = (await loadStartupDatabase(() => false, false))!
-    expect(pristine.hash).toBe(metadata.base_sha256)
-    expect(pristine.farms).toEqual([])
-    expect(pristine.bytes).toEqual(working.bytes)
-  } finally {
-    vi.unstubAllGlobals()
-  }
-})
+it.each(['current', 'blank'] as const)(
+  'creates a %s farm in a separate validated copy',
+  async (basis) => {
+    const original = await openConfig(deployBytes)
+    const copy = await createFarmCopy(original, 'simulation', 'wind-new', '新风场', basis)
+    await validateForExport(copy)
+    expect(copy.farms).toEqual([{ id: 'wind-new', name: '新风场' }])
+    const sql = await (
+      await import('sql.js')
+    ).default({ locateFile: () => resolve('node_modules/sql.js/dist/sql-wasm.wasm') })
+    const before = new sql.Database(original.bytes)
+    const after = new sql.Database(copy.bytes)
+    try {
+      for (const [table] of before.exec(
+        "SELECT name FROM sqlite_master WHERE type='table' AND (name LIKE 'pt_%' OR name LIKE 'meta_%' OR name IN ('dev_model','inst_broker','serv_configuration'))",
+      )[0].values) {
+        const query = 'SELECT * FROM ' + table
+        expect(after.exec(query)).toEqual(before.exec(query))
+      }
+      for (const table of [
+        'inst_device',
+        'dev_group',
+        'serv_collector',
+        'serv_gateway',
+        'serv_sink',
+        'serv_storage_farm',
+        'serv_commander',
+        'serv_data_generator',
+      ]) {
+        const rows = 'SELECT * FROM ' + table + " WHERE farm_id='farm-a'"
+        expect(after.exec(rows)).toEqual(before.exec(rows))
+        const count = (db: typeof after, id: string) =>
+          db.exec('SELECT COUNT(*) FROM ' + table + " WHERE farm_id='" + id + "'")[0].values[0][0]
+        expect(count(after, 'wind-new')).toEqual(
+          basis === 'current' ? count(before, 'simulation') : 0,
+        )
+      }
+      expect(original.hash).toBe(digest)
+      await expect(createFarmCopy(original, 'simulation', 'farm-a', '重复', basis)).rejects.toThrow(
+        '已存在',
+      )
+    } finally {
+      before.close()
+      after.close()
+    }
+  },
+)

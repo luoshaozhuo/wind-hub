@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolve } from 'node:path'
 import {
   entities,
@@ -17,19 +17,14 @@ import {
   getUnitSymbols,
   getOptions,
   getTable,
-  newConfig,
-  newReleaseConfig,
   openConfig,
   type Edit,
 } from '../src/native-config/database'
 
 import { graphDictionaryFields } from '../src/native-config/catalog'
-import { readGraphDictionary, readReleasedDictionary, related } from '../src/native-config/database'
-import { releaseFixtureBytes, serveReleaseFixture } from './releaseFixture'
+import { readGraphDictionary, related } from '../src/native-config/database'
+import { releaseFixtureBytes, newConfig, newReleaseConfig } from './releaseFixture'
 
-beforeEach(() => {
-  serveReleaseFixture()
-})
 afterEach(() => vi.unstubAllGlobals())
 
 vi.mock('sql.js/dist/sql-wasm.wasm?url', () => ({
@@ -39,7 +34,7 @@ vi.mock('sql.js/dist/sql-wasm.wasm?url', () => ({
 describe('configuration relationship map', () => {
   it('covers every configuration table in the release dictionary with exact field names', async () => {
     const file = await newConfig('2.1.0')
-    const graph = await readReleasedDictionary()
+    const graph = await readGraphDictionary(releaseFixtureBytes())
     for (const [table, fields] of Object.entries(graphDictionaryFields)) {
       const result = await getTable(file, table as keyof typeof graphDictionaryFields, '', '', 1)
       expect([...fields].sort()).toEqual(result.columns.map((c) => c.name).sort())

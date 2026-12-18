@@ -1,14 +1,26 @@
+import { openConfig, type Version } from '../src/native-config/database'
+import template10 from '../src/native-config/template-1.0.0.sql?raw'
+import initSqlJs from 'sql.js'
+export { default as releasePreset } from '../release-baseline/original_db.manifest.json'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { vi } from 'vitest'
 
 export function releaseFixtureBytes() {
   return Uint8Array.from(
     readFileSync(resolve(process.cwd(), 'release-baseline/original_db.sqlite3')),
   )
 }
-export function serveReleaseFixture() {
-  const fetcher = vi.fn(async () => new Response(releaseFixtureBytes()))
-  vi.stubGlobal('fetch', fetcher)
-  return fetcher
+export const newReleaseConfig = () => openConfig(releaseFixtureBytes())
+export async function newConfig(version: Version) {
+  if (version === '2.1.0') return newReleaseConfig()
+  const { Database } = await initSqlJs({
+    locateFile: () => resolve('node_modules/sql.js/dist/sql-wasm.wasm'),
+  })
+  const db = new Database()
+  try {
+    db.run(template10)
+    return await openConfig(db.export())
+  } finally {
+    db.close()
+  }
 }

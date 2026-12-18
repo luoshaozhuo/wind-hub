@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolve } from 'node:path'
 import { writeFileSync } from 'node:fs'
 import initSqlJs from 'sql.js'
@@ -9,7 +9,6 @@ import {
   getDeviceModelChoices,
   getDeliveryCollectorPairs,
   getDeliveryOutputs,
-  newConfig,
   openConfig,
   related,
   validateForExport,
@@ -18,12 +17,8 @@ import {
 } from '../src/native-config/database'
 import defaults from '../src/native-config/defaults.json'
 
-import { serveReleaseFixture } from './releaseFixture'
-import { releasePreset } from '../src/native-config/releaseOriginal'
+import { newConfig, releasePreset } from './releaseFixture'
 
-beforeEach(() => {
-  serveReleaseFixture()
-})
 afterEach(() => vi.unstubAllGlobals())
 
 vi.mock('sql.js/dist/sql-wasm.wasm?url', () => ({
