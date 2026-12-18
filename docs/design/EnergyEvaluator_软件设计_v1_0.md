@@ -1095,7 +1095,29 @@ message Condition {
   oneof expression { Predicate predicate = 1; ConditionGroup group = 2; }
 }
 message ConditionGroup { string mode = 1; repeated Condition terms = 2; }
+message TariffBand {
+  int64 from_ms = 1;
+  int64 to_ms = 2;
+  uint64 lower_wh = 3;
+  int64 price_micro_minor = 4;
+}
+message Settlement {
+  string boundary = 1;
+  string direction = 2;
+  string cycle = 3;
+  string currency = 4;
+  repeated TariffBand bands = 5;
+  optional uint64 cap_minor = 6;
+  uint64 violation_ms = 7;
+  uint64 recovery_ms = 8;
+  double min_coverage = 9;
+  uint64 max_gap_ms = 10;
+  repeated string evidence_roles = 11;
+  repeated int64 period_edges_ms = 12;
+  optional int64 fixed_minor = 13;
+}
 message RuleOptions {
+  optional Settlement settlement = 7;
   string algorithm_version = 1;
   repeated Parameter parameters = 2;
   Condition thresholds = 3;
@@ -1275,6 +1297,34 @@ $$
 历史查询冻结样本范围、等级、质量、来源配置、规则、软件版本和时间口径。计量点不足以还原中间变量。区分原版复现和指定版本比较，按原序流入同一内核。以 EM 试验、周期、请求和命令标识关联采集、运算、提交、Commander 发出、实际反馈。不同钟域保留各自时刻和同步不确定度，无法比较时不算链路时延。
 
 按机型、风速、初始功率、桨距角和方向分层。记录样本量、剔除原因及线性插值分位数 P50、P90、P95、P99。同工况比较基准期和观察期。仅对完整特征向量执行标准化及 KMeans，常量列剔除，簇数不超过不同向量数，保存中心和种子。样本不足只列明细。参数比较先排除违反硬约束的试验，再按指定指标排序，展示重复次数与离散性，不自动写回 EM。
+
+**评价参数契约。** BasisOptions.category 限 national、regional、contract、internal。必须登记发布机构、地区、对象、版本、条款、原文定位和生效区间，外部依据须经授权人员对照正式发布原件签审。未核实、术语不匹配、适用范围交叉冲突或版本缺失的规则不得出具正式考核结论。内部试算独立批次，禁止冒充法定口径。
+
+RuleOptions.settlement 为结算参数。boundary 指向已校准的计量角色，方向 import 或 export；cycle 为 day、month 或 contract，按 TaskOptions.period_zone 当地日历切分，再转 UTC，跨价段和版本边界拆段。价格按 currency 最小货币单位的百万分之一每 kWh 存为整数，费率窗左闭右开，不得重叠，缺价只出电量和缺价标志。pricing_strategy 取 energy、fixed 或 tiered，分档下界严格递增，从零起，按档内增量计价。先判工况与质量，再计算响应延迟、达标时间、偏差与持续超限，达到 violation_ms 确认，连续恢复 recovery_ms 后闭合，缺样中断连续性。豁免单列命中理由和证据，不删事件。按账期汇总后封顶，十进制定点、半偶舍入到最小货币单位，禁止跨币种合计。证据项、最低覆盖率、允许缺口、账期边界和价格快照随批次固化。禁止在线修改已用条款。
+
+
+**EE Results DB 物理结构。** 独占本地 SQLite，user_version 为 1，启用外键、WAL 与 FULL 同步。下列时间整数字段均为 UTC 毫秒，规范快照按记录对应版本解码。
+
+```sql
+PRAGMA user_version=1;
+CREATE TABLE ee_batch(id TEXT PRIMARY KEY,mode TEXT NOT NULL,from_ms INTEGER NOT NULL,to_ms INTEGER,state TEXT NOT NULL,watermark INTEGER,config_hash TEXT NOT NULL,request_id TEXT UNIQUE) STRICT;
+CREATE TABLE ee_rule(id TEXT PRIMARY KEY,digest TEXT NOT NULL UNIQUE,basis BLOB NOT NULL,rule BLOB NOT NULL,task BLOB NOT NULL,engine TEXT NOT NULL) STRICT;
+CREATE TABLE ee_event(id TEXT PRIMARY KEY,batch_id TEXT NOT NULL REFERENCES ee_batch,task_id TEXT NOT NULL,farm_id TEXT NOT NULL,object_id TEXT NOT NULL,rule_id TEXT NOT NULL REFERENCES ee_rule,start_ms INTEGER NOT NULL,end_ms INTEGER,condition TEXT NOT NULL,original TEXT NOT NULL,trial_id TEXT,source_key TEXT NOT NULL,UNIQUE(batch_id,task_id,object_id,source_key),CHECK(end_ms>=start_ms)) STRICT;
+CREATE INDEX ee_lookup ON ee_event(farm_id,object_id,start_ms,id);
+CREATE TABLE ee_object(event_id TEXT REFERENCES ee_event,device_id TEXT,role TEXT,name TEXT NOT NULL,PRIMARY KEY(event_id,device_id,role)) STRICT;
+CREATE TABLE ee_metric(event_id TEXT REFERENCES ee_event,name TEXT,value REAL,unit TEXT NOT NULL,quality TEXT NOT NULL,PRIMARY KEY(event_id,name)) STRICT;
+CREATE TABLE ee_interval(event_id TEXT REFERENCES ee_event,kind TEXT,start_ms INTEGER,end_ms INTEGER,period TEXT NOT NULL,energy_wh INTEGER,fee_minor INTEGER,currency TEXT,reason TEXT,PRIMARY KEY(event_id,kind,period,start_ms),CHECK(end_ms>=start_ms)) STRICT;
+CREATE TABLE ee_evidence(event_id TEXT REFERENCES ee_event,seq INTEGER,source TEXT NOT NULL,from_ms INTEGER NOT NULL,to_ms INTEGER NOT NULL,quality TEXT NOT NULL,digest TEXT,locator TEXT,PRIMARY KEY(event_id,seq)) STRICT;
+CREATE TABLE ee_review(id TEXT PRIMARY KEY,event_id TEXT NOT NULL REFERENCES ee_event,previous TEXT,actor TEXT NOT NULL,at_ms INTEGER NOT NULL,decision TEXT NOT NULL,reason TEXT NOT NULL,UNIQUE(event_id,id),UNIQUE(event_id,previous),FOREIGN KEY(event_id,previous) REFERENCES ee_review(event_id,id),CHECK(previous<>id)) STRICT;
+CREATE UNIQUE INDEX ee_first ON ee_review(event_id) WHERE previous IS NULL;
+CREATE TABLE ee_stat(batch_id TEXT REFERENCES ee_batch,period TEXT,object_id TEXT,metric TEXT,value REAL,unit TEXT NOT NULL,asof_ms INTEGER NOT NULL,PRIMARY KEY(batch_id,period,object_id,metric)) STRICT;
+CREATE TABLE ee_checkpoint(source TEXT,partition_id INTEGER,next_offset INTEGER NOT NULL,watermark INTEGER NOT NULL,PRIMARY KEY(source,partition_id)) STRICT;
+CREATE TABLE ee_pending(task_id TEXT,object_id TEXT,source TEXT,partition_id INTEGER,offset_id INTEGER,until_ms INTEGER NOT NULL,rule_id TEXT NOT NULL REFERENCES ee_rule,state BLOB NOT NULL,PRIMARY KEY(task_id,object_id,source,partition_id,offset_id)) STRICT;
+CREATE INDEX ee_due ON ee_pending(until_ms);
+CREATE TABLE ee_request(actor TEXT,method TEXT,request_id TEXT,digest TEXT NOT NULL,reply BLOB NOT NULL,at_ms INTEGER NOT NULL,PRIMARY KEY(actor,method,request_id)) STRICT;
+```
+
+ee_interval.kind 区分 violation、recovery、energy、fee、exemption、gap。ee_rule.id 为完整配置快照键。检查点 source 含集群、主题和消费组，pending.state 含窗口累积量、去重键和未决样本。单写者在同一事务提交窗口、指标、区间、证据及下一位点，再提交 Kafka；重启以库内位点重读，源已截断须登记缺口。复核与重算按调用人、方法、请求键和摘要幂等，复核变更使同批统计失效，重算生成新批次，禁止覆盖原批。无页面仍持续消费。无 Storage 可查本库明细，缺原始证据拒绝相应重算。默认已结结果保留五年，合同保全优先，先清理过期关联明细再清孤立快照，禁止清未决窗口。
 
 # 9. 配置设计
 

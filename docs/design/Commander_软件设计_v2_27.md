@@ -853,7 +853,7 @@ flowchart TD
 
 ## 1.2 功能需求
 
-Commander 的冻结目标接口为 CommonService 全部九项（含 GetConfig、ReloadConfig、Watch）和 CommanderService 全部七项；不设独立 Reload Service。正式 Proto/Stub 差异列为待编码收敛项；全部字段、身份和错误语义以 Common 接口设计及本模块专用契约为准。
+Commander 的冻结目标接口为 CommonService 全部九项（含 GetConfig、ReloadConfig、Watch）和 CommanderService 全部九项；不设独立 Reload Service。全部字段、身份和错误语义以 Common 接口设计及本模块专用契约为准。
 
 
 <p class="table-caption">表 1-23 功能需求</p>
@@ -2138,6 +2138,7 @@ message ListPointsResponse {
   string next_page_token = 2;
 }
 message SubmitCommandRequest {
+  optional string operation_id = 7;
   string device_id = 1; string point_id = 2;
   windhub.common.v1.ScalarValue value = 3;
   google.protobuf.Timestamp expires_at = 4; string expected_revision = 5;
@@ -2151,6 +2152,9 @@ message SubmitCommandResponse {
 }
 message GetCommandResultRequest { string command_id = 1; }
 message GetCommandResultResponse {
+  string feedback_state = 11;
+  google.protobuf.Timestamp feedback_at = 12;
+  windhub.common.v1.ScalarValue feedback_value = 13;
   string command_id = 1; string state = 2; string outcome = 3;
   string error_code = 4; string message = 5; string device_id = 6;
   string point_id = 7; google.protobuf.Timestamp updated_at = 8;
@@ -2187,7 +2191,12 @@ message GetRequestResultResponse {
   google.protobuf.Timestamp updated_at = 4;
   bool io_settled = 5;
 }
+message CommandTaskKey { string task_id = 1; }
+message CommandTaskAction { string task_id = 1; bool running = 2; string request_id = 3; string config_hash = 4; }
+message CommandTaskState { string task_id = 1; bool enabled = 2; bool desired = 3; string actual = 4; uint32 pending = 5; string reason = 6; }
 service CommanderService {
+  rpc SetTaskState(CommandTaskAction) returns (CommandTaskState);
+  rpc GetTaskState(CommandTaskKey) returns (CommandTaskState);
   rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
   rpc GetDevice(windhub.common.v1.ObjectId) returns (GetDeviceResponse);
   rpc ListPoints(ListPointsRequest) returns (ListPointsResponse);
@@ -2349,7 +2358,7 @@ Commander 依冻结 Common v1_8 实现九项公共 RPC；所有返回值来自�
 ### 7.3.1 传输错误、认证与测试要求
 
 - Common 的只读查询/订阅采用 query 权限，ReloadConfig 采用独立配置管理权限；`SubmitCommand/SubmitCommands` 采用 control 权限；ReloadConfig 由管理调用方授权。
-- 共十六项 RPC（CommonService 九项、CommanderService 七项）必须分别通过 Descriptor、服务注册、授权、期限、故障语义和调用方检查。Configuration UpdateResources 不采用已删除的配置级 revision CAS；Commander 的设备控制 expected_revision 属独立业务并发契约，Common.ReloadConfig 与上述两种操作相互独立。
+- 共十八项 RPC（CommonService 九项、CommanderService 九项）必须分别通过 Descriptor、服务注册、授权、期限、故障语义和调用方检查。Configuration UpdateResources 不采用已删除的配置级 revision CAS；Commander 的设备控制 expected_revision 属独立业务并发契约，Common.ReloadConfig 与上述两种操作相互独立。
 - 请求级 UNKNOWN、持久受理和 `io_settled` 不能由传输 ACK 代替；不得继续引用已退役的配置快照或配置广播测试。
 
 ## 7.4 关键接口时序
@@ -2413,7 +2422,7 @@ sequenceDiagram
 
 ## 7.6 正式契约、控制安全和验收
 
-目标正式协议包括 CommanderService 七项、CommonService 九项，不设独立 ServiceConfigControl。单点/批量控制在持久化受理后返回稳定请求标识；同一可信 caller + request_id 同内容重试不重复现场写入，不同内容拒绝。设备级 FIFO、跨设备并行、I/O UNKNOWN 及请求级结果查询保持第 6、10 章安全约束。当前配置由 Configuration Service 提供，不通过共享源闭包、Deployment 文件、NATS 配置广播或历史候选快照加载。真实控制与配置生效须分别验收。
+目标正式协议包括 CommanderService 九项、CommonService 九项，不设独立 ServiceConfigControl。单点/批量控制在持久化受理后返回稳定请求标识；同一可信 caller + request_id 同内容重试不重复现场写入，不同内容拒绝。设备级 FIFO、跨设备并行、I/O UNKNOWN 及请求级结果查询保持第 6、10 章安全约束。当前配置由 Configuration Service 提供，不通过共享源闭包、Deployment 文件、NATS 配置广播或历史候选快照加载。真实控制与配置生效须分别验收。
 
 ## 7.7 对外接口与 Contracts
 
@@ -2613,6 +2622,27 @@ flowchart LR
 Common Info 仅含稳定进程身份字段，Status 只反映已经生效的配置摘要和正在执行的真实 Task；最近 Reload 的结果不改变 Info 的静态身份或已存在的可靠业务记录。失败事件包含可定位对象、业务阶段、请求/样本 ID、时间和原因，不输出第三方授权/秘密或隐藏的配置数据库内部 SQL。
 
 
+
+**任务开关。** GetTaskState 读取配置许可、期望运行、实际状态和未决数。SetTaskState 要求独立任务管理权、非空请求键、当前配置摘要与 task_id，串行化到任务入口。停用配置不可通过启动覆盖。停止先关入口与出队闸门，未发送项终结并标明取消原因，已进入协议 I/O 的项限时等待，无法确定保留 UNKNOWN 和设备隔离。等待清零才为 STOPPED，否则 DRAINING。重启及重新启动均不得重放排队项或把未决改判失败。启动重新核对许可、资源、控制权和任务绑定，不解除未决隔离。
+
+SubmitCommand 的 operation_id 指向固定版本操作，用户业务操作必填，按任务、设备、物理点、参数单位及值域核对。接收和实际写前均查最新独立互锁、质量、模式与期限，失效拒绝。反馈按角色从授权只读实时源取发令后新样本，记录源时间、值、容差和结果。协议回执与业务生效分别返回，超时未证实不得盲重发。dispatched_at 只取协议适配器首次可证明发送的 UTC 时间。
+
+
+**Commander DB 物理结构。** 独占本地 SQLite，user_version 为 1，启用外键、WAL 与 FULL 同步。下列时间整数字段均为 UTC 毫秒，规范快照按记录对应版本解码。
+
+```sql
+PRAGMA user_version=1;
+CREATE TABLE repository_meta(name TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT;
+CREATE TABLE command_events(caller_id TEXT,request_id TEXT,item_no INTEGER,seq INTEGER,command_id TEXT NOT NULL,task_id TEXT NOT NULL,device_id TEXT NOT NULL,point_id TEXT NOT NULL,fingerprint TEXT NOT NULL,receive_seq INTEGER NOT NULL,state TEXT NOT NULL,at_ms INTEGER NOT NULL,dispatched_ms INTEGER,io_settled INTEGER NOT NULL CHECK(io_settled IN(0,1)),payload BLOB NOT NULL,published_ms INTEGER,PRIMARY KEY(caller_id,request_id,item_no,seq),UNIQUE(command_id,seq)) STRICT;
+CREATE UNIQUE INDEX command_terminal ON command_events(command_id) WHERE state IN ('SUCCEEDED','FAILED','CANCELLED','EXPIRED');
+CREATE INDEX command_outbox ON command_events(receive_seq,seq) WHERE published_ms IS NULL;
+CREATE TABLE command_task(task_id TEXT PRIMARY KEY,desired INTEGER NOT NULL CHECK(desired IN(0,1)),changed_ms INTEGER NOT NULL,config_hash TEXT NOT NULL) STRICT;
+CREATE TABLE task_receipt(actor TEXT,request_id TEXT,digest TEXT NOT NULL,reply BLOB NOT NULL,PRIMARY KEY(actor,request_id)) STRICT;
+```
+
+序号零为受理记录，后续事件追加。payload 固化配置摘要、原指令与阶段回执，反馈证据单独序号。任务意图与回执同事务。清理按请求整组执行，已结且已发布默认保留 365 天，未决及仍在重试有效期的键禁止清理。
+
+**可选归档出站。** 经独立限额队列调用 Storage.AppendControl，阶段限 dispatch、feedback。实例内单调分配序号，保留原始时钟与周期、请求、设备、命令及试验关联，未发生的阶段不得合成记录。按项核对回执，超时复用原证据键，溢出、禁用或重启断档记录缺口。该可选依赖不参与控制就绪判定。
 
 # 9. 配置设计
 

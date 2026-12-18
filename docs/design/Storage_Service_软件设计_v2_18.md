@@ -605,7 +605,7 @@ flowchart TD
 
 ## 1.2 功能需求
 
-按需建库建表、质量/历史版本、完整宽表写入、查询/导出、备份和九项 Common/九项专用服务。
+按需建库建表、质量/历史版本、完整宽表写入、查询/导出、备份和九项 Common/十二项专用服务。
 
 ## 1.3 性能需求
 
@@ -1085,7 +1085,7 @@ TDengine 进程、数据目录、WAL、磁盘及副本由部署管理。单节�
 
 ## 7.2 专用接口契约
 
-**规范性目标线协议：**以下完整 Protobuf 定义是 StorageService 九项专用 RPC 的正式设计，规定 Message、Enum、字段号、Wire 类型和 optional/oneof 语义，不以现有 src/contracts 实现为制定依据。业务合法域、权限、错误与副作用遵守本节全字段说明与软件需求。公共九项 RPC 仅引用正式 Common 契约，不复制定义。后续编码必须同步核验服务端、全部客户端、生成绑定和测试。
+**规范性目标线协议：**以下完整 Protobuf 定义是 StorageService 十二项专用 RPC 的正式设计，规定 Message、Enum、字段号、Wire 类型和 optional/oneof 语义，不以现有 src/contracts 实现为制定依据。业务合法域、权限、错误与副作用遵守本节全字段说明与软件需求。公共九项 RPC 仅引用正式 Common 契约，不复制定义。后续编码必须同步核验服务端、全部客户端、生成绑定和测试。
 
 ```protobuf
 syntax = "proto3";
@@ -1271,7 +1271,33 @@ message RetryBlockedPartitionResponse {
   bool accepted = 1;
   string result = 2;
 }
+message ControlRecord {
+  string farm_id = 1; string device_id = 2; string instance_id = 3; string stage = 4;
+  optional int64 source_ns = 5; int64 received_ns = 6; uint64 seq = 7;
+  string clock_source = 8; string sync_quality = 9; uint64 resolution_ns = 10;
+  string config_hash = 11; string cycle_id = 12; string request_id = 13;
+  string command_id = 14; string trial_id = 15; uint32 round_no = 16;
+  string signal_id = 17; string unit = 18; string quality = 19;
+  StorageValue value = 20; string evidence_id = 21;
+}
+message ControlBatch { repeated ControlRecord records = 1; }
+message ArchiveAck { repeated string item_status = 1; }
+message TraceQuery {
+  string farm_id = 1; string device_id = 2; int64 from_ns = 3; int64 to_ns = 4;
+  optional string signal_id = 5; optional string trial_id = 6; string cursor = 7; uint32 limit = 8;
+}
+message Gap { int64 from_ns = 1; int64 to_ns = 2; string reason = 3; }
+message TracePage { repeated ControlRecord records = 1; repeated Gap gaps = 2; string next_cursor = 3; }
+message Coverage {
+  string signal_id = 1; string config_hash = 2; optional int64 first_ns = 3;
+  optional int64 last_ns = 4; uint64 good = 5; uint64 bad = 6; uint64 duplicates = 7;
+  optional uint64 period_ns = 8; repeated Gap gaps = 9; int64 retention_cutoff_ns = 10;
+}
+message CoveragePage { repeated Coverage items = 1; string next_cursor = 2; }
 service StorageService {
+  rpc AppendControl(ControlBatch) returns (ArchiveAck);
+  rpc QueryControl(TraceQuery) returns (TracePage);
+  rpc QueryCoverage(TraceQuery) returns (CoveragePage);
   rpc QuerySamples(QuerySamplesRequest) returns (QuerySamplesResponse);
   rpc QueryAggregates(QueryAggregatesRequest) returns (QueryAggregatesResponse);
   rpc CreateExport(CreateExportRequest) returns (StorageTask);
@@ -1622,6 +1648,25 @@ Kafka Lag、Consumer ACK、TDengine 成功/失败行数、点/s、宽表行/s、
 
 Common Info 仅含稳定进程身份字段，Status 只反映已经生效的配置摘要和正在执行的真实 Task；最近 Reload 的结果不改变 Info 的静态身份或已存在的可靠业务记录。失败事件包含可定位对象、业务阶段、请求/样本 ID、时间和原因，不输出第三方授权/秘密或隐藏的配置数据库内部 SQL。
 
+
+**控制证据归档。** 采集和独立反馈来自现有 Kafka 样本。EM 在周期外异步追加输入快照、中间量与输出，Commander 从已落盘命令事件异步追加实际发送及反馈关联。AppendControl 仅接受授权生产方自身阶段，每批同源同实例最多 512 项，每项独立回执，失败仅重试可重试项。队列满记首尾缺口，禁止等待归档而阻塞控制，禁止用重试归档触发现场重发。查询方无追加权限。
+
+TDengine 控制库采用纳秒精度，按风场、设备、生产实例和阶段派生子表，写入时间键为该子表单写者顺序分配的归档时刻，重复时递增一纳秒，禁止替代原始时标。超级表结构如下。
+
+```sql
+CREATE STABLE control_trace (
+ archived_at TIMESTAMP, source_ns BIGINT, received_ns BIGINT, seq BIGINT,
+ clock_source VARCHAR(64), sync_quality VARCHAR(32), resolution_ns BIGINT,
+ config_hash VARCHAR(64), cycle_id VARCHAR(128), request_id VARCHAR(128),
+ command_id VARCHAR(128), trial_id VARCHAR(128), round_no INT,
+ signal_id VARCHAR(128), unit VARCHAR(32), quality VARCHAR(32),
+ encoded_value VARBINARY(4096), evidence_id VARCHAR(128), digest VARCHAR(64)
+) TAGS (farm_id VARCHAR(128), device_id VARCHAR(128), instance_id VARCHAR(128), stage VARCHAR(32));
+```
+
+ControlRecord 同名列映射，value 以 StorageValue 确定性编码存入 encoded_value，digest 取完整记录 SHA-256。按实例、序号、信号构造 evidence_id，单写者串行去重，同键同摘要重试返回原结果，不同摘要隔离。超时先按证据键查证再决定重试。读取按源时刻、实例、序号稳定分页，缺时间者单列。QueryControl 合并 sample、compute、output、dispatch、feedback 五阶段，采集和反馈只在源标识确证时关联，未关联保留独立序列。禁止跨空洞插值。
+
+QueryCoverage 按设备或单点和配置版本分段，返回实际首末时间、有效数、坏质量数、重复数、期望间隔、缺口与留存截止。周期任务按源计划计算应有槽位，变化上报没有心跳时不推算完整率。按最早可读时间与库策略分别报告实际及计划保留。CreateExport 固化授权、范围、列、质量和版本，GetExportTask 返回状态和受限位置，由 Web 再鉴权流式下载，不外泄宿主路径。过期文件清理不影响原数据。
 
 # 9. 配置设计
 

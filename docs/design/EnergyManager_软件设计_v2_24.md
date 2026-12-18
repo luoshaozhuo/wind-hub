@@ -862,7 +862,7 @@ flowchart TB
 
 #### 1.1.5.4 关键约束
 
-1. 对外提供九个通用 RPC 与五个专属业务 RPC；持久化配置修改仍由 Configuration Service 负责。
+1. 对外提供九个通用 RPC 与六个专属业务 RPC；持久化配置修改仍由 Configuration Service 负责。
 2. 遥控是运行期使能，不改变 D1 配置及 PLC 原始使能；遥调是目标输入，不直接控制设备。运行授权不得突破配置及设备实际控制权。
 3. 每一控制模式仅一个有效目标来源，目标超时或非法输入不得维持虚假有效状态。
 4. 遥信／遥测必须包含完整实际设备输入及逐台输出，不能只提供全场汇总。不同通道、周期和异步执行结果明确关联。
@@ -2211,7 +2211,7 @@ EnergyManager 不直接接触工业现场网，不实现 ADS/Modbus/IEC104 设�
 
 ## 7.1 接口与契约归属
 
-**契约依据：**九项公共 RPC（含 Watch）遵守《Common 接口设计》最新版第五章；业务专属实现表 7-3 所列五项 Unary。Configuration 的 `GetServiceRuntimeConfig` 是唯一运行配置获取入口，返回同一 SQLite 快照的类型化 DTO 和全部正式 View 的全局 `config_hash`。Core 是宿主复用的工业协议 Client 技术层；EnergyManager 不直接管理原生 PLC Session，也不注册 Core CommonService。EnergyManager 的工业测量由约定的 Redis/状态通路进入，下发控制经 Commander→Gateway；不得因 Core 具备写入能力而绕过 Commander 的安全受理、Fencing 与审计。
+**契约依据：**九项公共 RPC（含 Watch）遵守《Common 接口设计》最新版第五章；业务专属实现表 7-3 所列六项 Unary。Configuration 的 `GetServiceRuntimeConfig` 是唯一运行配置获取入口，返回同一 SQLite 快照的类型化 DTO 和全部正式 View 的全局 `config_hash`。Core 是宿主复用的工业协议 Client 技术层；EnergyManager 不直接管理原生 PLC Session，也不注册 Core CommonService。EnergyManager 的工业测量由约定的 Redis/状态通路进入，下发控制经 Commander→Gateway；不得因 Core 具备写入能力而绕过 Commander 的安全受理、Fencing 与审计。
 
 <p class="table-caption">表 7-1 接口与契约归属（接口类别、契约归属）</p>
 
@@ -2225,7 +2225,7 @@ EnergyManager 不直接接触工业现场网，不实现 ADS/Modbus/IEC104 设�
 
 ## 7.2 服务管理及专用接口契约
 
-**（1）对外 gRPC 服务。** 本模块实现九项 Common RPC（含 Watch）和 EnergyManagerService 的五个专用 Unary RPC。通用接口的消息定义、字段号、统一错误与版本语义以《Common 接口设计》及 `src/contracts/common.proto` 为准；本模块只规定响应内容及数据来源。
+**（1）对外 gRPC 服务。** 本模块实现九项 Common RPC（含 Watch）和 EnergyManagerService 的六个专用 Unary RPC。通用接口的消息定义、字段号、统一错误与版本语义以《Common 接口设计》及 `src/contracts/common.proto` 为准；本模块只规定响应内容及数据来源。
 
 <p class="table-caption">表 7-2 EnergyManager CommonService 实现内容</p>
 
@@ -2467,7 +2467,7 @@ sequenceDiagram
 
 ### 7.2.1 专用接口完整 Protobuf 目标契约与字段校验
 
-本节冻结 EnergyManager 五项专用 Unary RPC，以及由 Common.Watch 引用的业务强类型消息的字段号、枚举及归属。所有公共消息仍引用 `contracts/common.proto`，不得复制 `CommonService` 和 `GetService*` 类型。数值在进入算法前转换至第三章统一单位；`optional` 表示字段存在性，不以默认 `0` 代表“没有测量”。
+本节冻结 EnergyManager 六项专用 Unary RPC，以及由 Common.Watch 引用的业务强类型消息的字段号、枚举及归属。所有公共消息仍引用 `contracts/common.proto`，不得复制 `CommonService` 和 `GetService*` 类型。数值在进入算法前转换至第三章统一单位；`optional` 表示字段存在性，不以默认 `0` 代表“没有测量”。
 
 ```protobuf
 syntax = "proto3";
@@ -2476,7 +2476,11 @@ package windhub.energy_manager.v1;
 import "contracts/common.proto";
 import "google/protobuf/timestamp.proto";
 
+message TrialPageRequest { string farm_id = 1; string trial_id = 2; uint32 page_size = 3; string cursor = 4; }
+message RoundDetail { TrialStatus status = 1; uint32 case_no = 2; uint32 repeat_no = 3; repeated string device_ids = 4; repeated string cycle_ids = 5; }
+message TrialPage { repeated RoundDetail rounds = 1; string next_cursor = 2; }
 service EnergyManagerService {
+  rpc ListTrialRounds(TrialPageRequest) returns (TrialPage);
   rpc SetControlEnabled(SetControlEnabledRequest) returns (SetControlEnabledResponse);
   rpc SetControlTarget(SetControlTargetRequest) returns (SetControlTargetResponse);
 rpc StartTrial(TrialStart) returns (TrialStatus);
@@ -2522,6 +2526,8 @@ message ControlTarget {
   }
 }
 message SetControlTargetRequest {
+  optional string device_id = 8;
+  bool release = 9;
   string request_id = 1;
   ControlMode control_mode = 2;
   ControlTarget target = 3;
@@ -4179,7 +4185,7 @@ sequenceDiagram
 | 非优化分配 | 模式、方向、权重/优先级、上下限、容差 | 按第 8.2 节策略在指定容差内形成可行输出并报告残差 | 权重为零、能力不足、可行域为空或数值异常均须明确诊断；不允许结果越限 |
 | 优化分配 | 完整数学目标、约束、求解器及预算 | 数值可行、状态明确、停止条件可观测 | 未定义或未实现的模型/求解器配置必须拒绝，不默认替换成另一策略；超时不伪报最优 |
 
-程序实现不得以可插拔形式存在为由宣称某策略已支持。`GetCapabilities.features` 仅公布实际可调用的五项专属 RPC、已经启用的 Watch Topic，以及经过类型校验且具备相应功能测试的控制律、模式与分配算法。全部可配置算法必须具有明示的输入、状态初始化、单位、终止条件和拒绝语义；未知枚举、NaN/Inf、重复/回退时标、零或负采样间隔不得隐式自动修正。
+程序实现不得以可插拔形式存在为由宣称某策略已支持。`GetCapabilities.features` 仅公布实际可调用的六项专属 RPC、已经启用的 Watch Topic，以及经过类型校验且具备相应功能测试的控制律、模式与分配算法。全部可配置算法必须具有明示的输入、状态初始化、单位、终止条件和拒绝语义；未知枚举、NaN/Inf、重复/回退时标、零或负采样间隔不得隐式自动修正。
 
 **浮点判定：**设备 P/Q 安全边界属于硬约束，运算误差容差来自正式 `tau_p`、`tau_q` 及设备指令分辨率，不能通过扩大容差放松物理上下限；算法输入输出不得含 NaN/Inf。上位机功率目标不可能完成时，可以报告可行解及未满足量，不能将不可行目标默认视为成功完成。
 
@@ -4991,6 +4997,26 @@ stateDiagram-v2
 **退出与查证。** 中止必须带原因，受理后禁止新试验写入。配置变化、保护介入、依赖异常、总超时和成员变化均触发安全退出。先撤销临时覆盖，核实在途命令和控制权，满足正常生产准入后依据当前合法目标重新计算，禁止重放旧指令或强制写回旧设定。重启不续跑，未收敛时保持冲突隔离。recovery_state 为 NOT_REQUIRED、PENDING、VERIFIED 或 UNKNOWN。TrialStatus 返回状态图中的阶段、当前轮次（未开始为 0）、原始请求、快照、变更时标、原因及当前轮次周期集合。按试验或启动请求二选一查询。参数错误 INVALID_ARGUMENT，越权 PERMISSION_DENIED，版本或控制条件不符 FAILED_PRECONDITION，标识冲突 ALREADY_EXISTS，未知试验 NOT_FOUND。
 
 **时序证据。** 原始输入按各自采样时刻，计算中间量保留实际观测时标，提交按 submitted_at，发令按逐命令 dispatched_at。受理、执行成功和实测达到目标独立判断。不同主机需记录同步质量，不可比较时不报告负延迟或虚假零延迟。按周期、请求、命令和轮次关联，异步更新迟到不得触发新试验。
+
+**设备目标与试验记录。** SetControlTarget 省略 device_id 表示场级。设备级只接受当前可控集合中的业务设备，手动授权、有效期与反馈均必需。release 清除该设备指定通道的手动覆盖，拒绝同时给值，按操作映射下发解除并独立回读，未知则隔离该设备。仲裁顺序为安全退出、控制权与约束、已确认的试验独占、有效手动目标、自动分配。试验与手动写互斥，自动分配扣除固定目标后只分配剩余裕度。过期不恢复旧指令，下一周期重算。Redis 从 policies 的实时绑定解析独立只读连接，核对 business 等级、库号、前缀、映射和源时间，切换前验证新快照，陈旧或失配禁止发令。
+
+TrialPlan.device_ids 一个为单机，多个为群控。按 cases 声明顺序展开参数扫描，每个组合执行 repeats 次。轮次从 1 递增，逐轮检查连续窗口、全组控制权、风况和裕度，任一失效中止并记录各机恢复。ListTrialRounds 页长 1～200，按 trial_id 与轮号升序，游标绑定授权、筛选与快照。
+
+
+**EM Runtime DB 物理结构。** 独占本地 SQLite，user_version 为 1，启用外键、WAL 与 FULL 同步。下列时间整数字段均为 UTC 毫秒，规范快照按记录对应版本解码。
+
+```sql
+PRAGMA user_version=1;
+CREATE TABLE em_trial(id TEXT PRIMARY KEY,farm_id TEXT NOT NULL,actor TEXT NOT NULL,request_id TEXT NOT NULL,digest TEXT NOT NULL,plan BLOB NOT NULL,config_hash TEXT NOT NULL,phase TEXT NOT NULL,start_ms INTEGER NOT NULL,end_ms INTEGER,recovery TEXT NOT NULL,UNIQUE(actor,request_id)) STRICT;
+CREATE TABLE em_round(trial_id TEXT REFERENCES em_trial,round_no INTEGER CHECK(round_no>0),case_no INTEGER NOT NULL,repeat_no INTEGER NOT NULL,settings BLOB NOT NULL,entry BLOB NOT NULL,start_ms INTEGER,end_ms INTEGER,reason TEXT,state TEXT NOT NULL,PRIMARY KEY(trial_id,round_no)) STRICT;
+CREATE TABLE em_cycle(instance TEXT,cycle_id TEXT,device_id TEXT,trial_id TEXT,round_no INTEGER,at_ms INTEGER NOT NULL,config_hash TEXT NOT NULL,request_id TEXT,command_id TEXT,decision TEXT NOT NULL,feedback TEXT,PRIMARY KEY(instance,cycle_id,device_id),FOREIGN KEY(trial_id,round_no) REFERENCES em_round,CHECK((trial_id IS NULL)=(round_no IS NULL))) STRICT;
+CREATE INDEX em_history ON em_cycle(trial_id,round_no,at_ms);
+CREATE TABLE em_override(device_id TEXT,channel TEXT,request_id TEXT NOT NULL,actor TEXT NOT NULL,expires_ms INTEGER NOT NULL,state TEXT NOT NULL,target BLOB,PRIMARY KEY(device_id,channel)) STRICT;
+```
+
+先持久化试验意图与轮次，再允许发令。单写线程有界批量记录周期和结果，归档失败不阻塞控制。重启失效手动覆盖，未闭合试验进入恢复核查，读取 Commander 和真实反馈，禁止重跑。默认周期摘要保留 30 天，已闭合试验及关联周期 365 天。
+
+**可选归档出站。** 经独立限额队列调用 Storage.AppendControl，阶段限 compute、output。实例内单调分配序号，保留原始时钟与周期、请求、设备、命令及试验关联，未发生的阶段不得合成记录。按项核对回执，超时复用原证据键，溢出、禁用或重启断档记录缺口。该可选依赖不参与控制就绪判定。
 
 # 9. 配置设计
 

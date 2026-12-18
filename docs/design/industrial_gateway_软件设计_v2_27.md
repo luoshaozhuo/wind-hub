@@ -2419,7 +2419,7 @@ G1 多设备输出必须严格按来源设备与 PointTable 筛选；一个目�
 
 ### 9.3.2 显式 Reload 与 Lease 安全
 
-Configuration 的完整 SQLite 运行库经 `RestoreDatabase` 替换后，只有 CLI 明确调用目标 `Common.ReloadConfig` 才能促使 Gateway 重新装载；相同 hash 返回 UNCHANGED；安全切换返回 APPLIED；非法配置保留旧配置返回 FAILED；监听、Lease 或在途控制语义不能原子迁移时返回 RESTART_REQUIRED。重启和恢复不得将旧 Lease 误判为新租约、重复执行控制或绕过 Bearer 鉴权。
+Configuration 的完整 SQLite 运行库经 `RestoreDatabase` 替换后，只有 CLI 或授权 Web Server 明确调用目标 `Common.ReloadConfig` 才能促使 Gateway 重新装载；相同 hash 返回 UNCHANGED；安全切换返回 APPLIED；非法配置保留旧配置返回 FAILED；监听、Lease 或在途控制语义不能原子迁移时返回 RESTART_REQUIRED。重启和恢复不得将旧 Lease 误判为新租约、重复执行控制或绕过 Bearer 鉴权。
 
 ### 9.3.3 故障恢复与验收
 
