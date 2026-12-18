@@ -2,10 +2,9 @@ import { backupDatabase, type checkImport } from '../api/project'
 import { writeHeaders, resource } from '../api/resource'
 import { computed, ref, shallowRef } from 'vue'
 import { API_BASE, ApiError, normalizeApiError } from '../api/client'
-import { openConfig, type Snapshot } from './database'
+import { openConfig, projectChanges, type Snapshot } from './database'
 import {
   bindDraftWriter,
-  bytesOf,
   inspectFarmDatabase,
   openDatabase,
   setWorkingDraft,
@@ -50,7 +49,6 @@ function activate(file?: Snapshot | FarmDraft) {
 export function selectNativeFarm(id: string) {
   nativeFarm.value = id
 }
-const endpoint = API_BASE + '/api/v1/admin/database'
 async function reloadNative() {
   const token = ++generation
   const project = await resource<{
@@ -125,25 +123,28 @@ export async function replaceWorkingDatabase(input: Awaited<ReturnType<typeof ch
 }
 export async function persistNative(file: Snapshot | FarmDraft, expected: string | undefined) {
   const token = generation
-  const response = await fetch(endpoint, {
-    method: 'PUT',
-    headers: {
-      ...writeHeaders(),
-      'Content-Type': 'application/vnd.sqlite3',
-      ...(expected ? { 'If-Match': '"' + expected + '"' } : { 'If-None-Match': '*' }),
-    },
-    body: typeof file.bytes === 'string' ? bytesOf(file as FarmDraft) : file.bytes,
-    signal: AbortSignal.timeout(20000),
-  })
-  const result = await response.json().catch(() => null)
-  if (token !== generation) throw Error('工作库已切换，请重新核对。')
-  if (response.status === 409 || response.status === 412) await reloadNative()
-  if (!response.ok) throw normalizeApiError(result, response.status)
-  if (result?.hash !== file.hash)
-    throw new ApiError('保存结果与提交版本不一致，请重新读取工作库。', 502)
-  generation++
-  activate(file)
-  channel?.postMessage('changed')
+  const previous = nativeDraft.value
+  if (!expected || !previous || expected !== previous.hash || typeof file.bytes === 'string')
+    throw Error('请重新加载正式结构的工作库。')
+  const changes = await projectChanges(previous, file as Snapshot)
+  if (!changes.length) return
+  if (token !== generation || previous !== nativeDraft.value)
+    throw Error('工作库已变化，请重新核对。')
+  try {
+    const receipt = await resource<{ base_digest: string; affected: unknown[] }>(
+      'project/changes',
+      { base_digest: expected, changes },
+    )
+    if (token !== generation || !receipt.base_digest || receipt.affected?.length !== changes.length)
+      throw Error('变更回执不一致，请重新加载工作库。')
+    channel?.postMessage('changed')
+    await reloadNative()
+    if (nativeDraft.value?.hash !== receipt.base_digest)
+      throw Error('回读版本已变化，请核对最新记录。')
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 409 && token === generation) await reloadNative()
+    throw e
+  }
 }
 
 export type FarmCreation = { id: string; name: string; source: string; basis: 'current' | 'blank' }

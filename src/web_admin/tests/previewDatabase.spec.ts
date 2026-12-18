@@ -2,6 +2,11 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { it, expect, vi } from 'vitest'
 import {
+  applyProjectChanges,
+  projectChanges,
+  editConfig,
+  getTable,
+  editPointBatch,
   openConfig,
   previewDatabase,
   validateForExport,
@@ -41,4 +46,51 @@ it('从只读部署副本构造 2.3.0 并重新打开、检查引用和复制风
   expect(copy.farms).toHaveLength(2)
   await validateForExport(copy)
   expect(Buffer.from(seed.bytes).equals(readFileSync(path))).toBe(true)
+}, 20000)
+it('工作库变更按复合业务键回放，字段篡改或批次中任一错误均不改变旧库', async () => {
+  const db = await previewDatabase(
+    await openConfig(
+      Uint8Array.from(readFileSync(resolve('../../deploy/windhub_configuration.sqlite3'))),
+    ),
+  )
+  const added = await editConfig(db, {
+    table: 'pt_group',
+    input: { group: 'qa_new', description: '试验' },
+  })
+  const points = (await getTable(added, 'pt_point', '', '', 1, 2)).data
+  const local = await editPointBatch(
+    added,
+    points.map((p) => [String(p.name), String(p.set_id)]),
+    { groups: { mode: 'add', values: ['qa_new'] } },
+  )
+  const changes = await projectChanges(db, local)
+  expect(changes.map((c) => c.kind)).toEqual(['pt_group', 'pt_point_group', 'pt_point_group'])
+  const next = await applyProjectChanges(db, changes)
+  expect(await projectChanges(local, next)).toEqual([])
+  const patch = await applyProjectChanges(next, [
+    {
+      action: 'update',
+      kind: 'pt_group',
+      key: { group: 'qa_new' },
+      values: { description: '新描述' },
+    },
+  ])
+  expect((await projectChanges(next, patch))[0]?.values).toEqual({ description: '新描述' })
+  const rollback = await projectChanges(next, db)
+  expect(await projectChanges(db, await applyProjectChanges(next, rollback))).toEqual([])
+  await expect(
+    applyProjectChanges(db, [
+      ...changes,
+      { action: 'update', kind: 'pt_group', key: { group: 'qa_new' }, values: { unknown: 42 } },
+    ]),
+  ).rejects.toThrow('第 4 项')
+  await expect(
+    applyProjectChanges(db, [
+      { action: 'create', kind: 'dev_farm', key: { id: 'bad' }, values: { name: 'bad' } },
+    ]),
+  ).rejects.toThrow('专用入口')
+  await expect(
+    applyProjectChanges(db, [{ action: 'delete', kind: 'pt_point', key: { name: 'a' } }]),
+  ).rejects.toThrow('完整业务键')
+  expect(await projectChanges(db, local)).toEqual(changes)
 }, 20000)

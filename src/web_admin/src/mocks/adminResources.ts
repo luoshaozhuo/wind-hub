@@ -9,9 +9,14 @@ import { paginate } from './pagination'
 import { previewUserId, useAccountPreview } from '../stores/accountPreview'
 import { auditHandlers } from './audit'
 import type { SessionInfo } from '../stores/session'
-import { decodeWorkingFile, type FarmCreation } from '../native-config/store'
+import { type FarmCreation } from '../native-config/store'
 import { validFarmId } from '../domain/projectConfig'
-import { appendFarm, previewDatabase, type Snapshot } from '../native-config/database'
+import {
+  appendFarm,
+  applyProjectChanges,
+  previewDatabase,
+  type Snapshot,
+} from '../native-config/database'
 import { loadStartupDatabase } from '../native-config/startupDatabase'
 import { bytesOf, type FarmDraft } from '../native-config/configDraft'
 function session(rotate = false) {
@@ -156,13 +161,30 @@ export const adminResources = [
       }
     }, ['管理员']),
   ),
-  http.put(root + '/database', ({ request }) =>
+  http.post(api + '/project/changes', ({ request }) =>
     once(request, async () => {
       try {
-        const file = await decodeWorkingFile(new Uint8Array(await request.arrayBuffer()), '')
-        await write(file, request.headers.get('If-Match')?.replace(/"/g, ''))
-        setRegistry('inventory' in file ? file.inventory : undefined)
-        return HttpResponse.json({ hash: file.hash })
+        const body = (await request.json()) as {
+          base_digest: string
+          changes: import('../native-config/database').ProjectChange[]
+        }
+        const file = await currentFile()
+        if (
+          !body?.base_digest ||
+          Object.keys(body).some((k) => !['base_digest', 'changes'].includes(k))
+        )
+          return failure('请提供工作库基准及资源变更。')
+        if (file.hash !== body.base_digest) return failure('工作库已变化。', 409, 'CONFLICT')
+        if (typeof file.bytes === 'string') return failure('无法编辑非正式结构。')
+        const next = await applyProjectChanges(file as Snapshot, body.changes)
+        const denied = authorize(request, ['管理员'])
+        if (denied) return denied
+        await write(next, file.hash)
+        setRegistry(next.inventory)
+        return HttpResponse.json({
+          base_digest: next.hash,
+          affected: body.changes.map(({ kind, key }) => ({ kind, key })),
+        })
       } catch (e) {
         return fail(e, e instanceof Conflict ? 409 : 400)
       }

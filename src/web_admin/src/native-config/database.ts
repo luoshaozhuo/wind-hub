@@ -1234,3 +1234,164 @@ export async function previewDatabase(file: Snapshot) {
     }
   })
 }
+
+type Fields = Record<string, string | number | null>
+export type ProjectChange = {
+  kind: string
+  action: 'create' | 'update' | 'delete'
+  key: Fields
+  values?: Fields
+}
+const dependencyKeys = ['broker_id', 'sink_id', 'storage_id', 'commander_id']
+function model(db: Database, kind: string) {
+  const name = copyOrder.find((t) => t === kind)
+  if (!name || readonlyTables.has(name as Table)) throw Error('不允许修改该资源。')
+  const table = quote(name)
+  const cols = query(db, 'PRAGMA table_info(' + table + ')')
+  const types = new Map(cols.map((c) => [String(c[1]), String(c[2])]))
+  const pk = cols
+    .filter((c) => c[5])
+    .sort((a, b) => Number(a[5]) - Number(b[5]))
+    .map((c) => String(c[1]))
+  const keys = (row: Fields) =>
+    name === 'inst_dependency' ? dependencyKeys.filter((k) => row[k] != null) : pk
+  return { table, types, keys }
+}
+function plain(row: Row): Fields {
+  return Object.fromEntries(
+    Object.entries(row).map(([k, v]) => [k, v instanceof Uint8Array ? valueText(v) : v]),
+  )
+}
+// 同一次编辑可能同时变更测点、扩展、成员及分组。按完整业务键整批提交。
+export async function projectChanges(before: Snapshot, after: Snapshot) {
+  if (before.version !== after.version) throw Error('编辑不能改变库结构。')
+  return withDb(before, (old) =>
+    withDb(after, (next) => {
+      const creates: ProjectChange[] = [],
+        updates: ProjectChange[] = [],
+        deletes: ProjectChange[] = []
+      for (const kind of copyOrder) {
+        if (readonlyTables.has(kind as Table)) continue
+        const { table, types, keys } = model(old, kind)
+        if (!types.size) continue
+        function split(row: Row) {
+          const data = plain(row)
+          const fields = keys(data)
+          if (!fields.length) throw Error('无法识别业务键。')
+          const key = Object.fromEntries(fields.map((k) => [k, data[k]]))
+          for (const k of fields) delete data[k]
+          return { key, values: data }
+        }
+        const previous = new Map(
+          rows(old, 'SELECT * FROM ' + table).map((r) => {
+            const item = split(r)
+            return [JSON.stringify(item.key), item]
+          }),
+        )
+        for (const row of rows(next, 'SELECT * FROM ' + table)) {
+          const { key, values } = split(row)
+          const id = JSON.stringify(key),
+            prior = previous.get(id)
+          previous.delete(id)
+          if (!prior) {
+            if (kind === 'dev_farm') throw Error('请通过新增风场入口创建风场。')
+            creates.push({ kind, action: 'create', key, values })
+          } else {
+            const delta = Object.fromEntries(
+              Object.entries(values).filter(([k, v]) => prior.values[k] !== v),
+            )
+            if (Object.keys(delta).length)
+              updates.push({ kind, action: 'update', key, values: delta })
+          }
+        }
+        for (const { key } of previous.values()) deletes.push({ kind, action: 'delete', key })
+      }
+      return [...deletes.reverse(), ...creates, ...updates]
+    }),
+  )
+}
+export function applyProjectChanges(file: Snapshot, changes: ProjectChange[]) {
+  return withDb(file, async (db) => {
+    if (!Array.isArray(changes) || !changes.length) throw Error('变更列表为空。')
+    db.run('PRAGMA foreign_keys=ON;BEGIN;PRAGMA defer_foreign_keys=ON')
+    for (const [i, item] of changes.entries()) {
+      try {
+        const { kind, key, action, values } = item
+        const { table, types, keys } = model(db, kind)
+        const pk = keys(key)
+        if (
+          !pk.length ||
+          pk.length !== Object.keys(key).length ||
+          pk.some((k) => key[k] == null) ||
+          (kind === 'inst_dependency' && pk.length !== 1)
+        )
+          throw Error('缺少完整业务键。')
+        if (action === 'create' && kind === 'dev_farm') throw Error('新增风场请使用专用入口。')
+        if (
+          Object.keys(item).some((k) => !['kind', 'key', 'action', 'values'].includes(k)) ||
+          !['create', 'update', 'delete'].includes(action) ||
+          (action === 'delete'
+            ? 'values' in item
+            : !values || typeof values !== 'object' || Array.isArray(values))
+        )
+          throw Error('变更动作或字段无效。')
+        const fields = Object.keys(values ?? {})
+        if (fields.some((k) => pk.includes(k)) || (action === 'update' && !fields.length))
+          throw Error('不可改写主键或空更新。')
+        const bind = (name: string, v: Fields[string]): Value => {
+          const t = types.get(name)
+          if (!t) throw Error('未知字段 ' + name)
+          if (v === null) return v
+          if (t === 'BLOB' && typeof v === 'string') return encode({ name, type: t } as Column, v)
+          if (
+            t === 'TEXT'
+              ? typeof v === 'string'
+              : typeof v === 'number' &&
+                Number.isFinite(v) &&
+                (t !== 'INTEGER' || Number.isSafeInteger(v))
+          )
+            return v
+          throw Error('字段类型无效 ' + name)
+        }
+        const ids = pk.map((k) => bind(k, key[k]))
+        const args = fields.map((k) => bind(k, values![k]))
+        const where = pk.map((k) => quote(k) + ' IS ?').join(' AND ')
+        if (action === 'create') {
+          const cols = [...pk, ...fields]
+          db.run(
+            'INSERT INTO ' +
+              table +
+              ' (' +
+              cols.map(quote) +
+              ') VALUES (' +
+              cols.map(() => '?') +
+              ')',
+            [...ids, ...args],
+          )
+        } else {
+          if (query(db, 'SELECT 1 FROM ' + table + ' WHERE ' + where, ids).length !== 1)
+            throw Error('原记录不存在。')
+          if (action === 'delete') db.run('DELETE FROM ' + table + ' WHERE ' + where, ids)
+          else
+            db.run(
+              'UPDATE ' +
+                table +
+                ' SET ' +
+                fields.map((k) => quote(k) + '=?').join(',') +
+                ' WHERE ' +
+                where,
+              [...args, ...ids],
+            )
+        }
+      } catch (e) {
+        if (e instanceof Error)
+          e.message = '第 ' + (i + 1) + ' 项 ' + (item?.kind ?? '') + '：' + e.message
+        throw e
+      }
+    }
+    basicIntegrity(db)
+    validateResourceContracts(db)
+    db.run('COMMIT')
+    return snapshot(db, file.version)
+  })
+}
