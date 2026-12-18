@@ -894,7 +894,7 @@ flowchart TD
 | Metrics 最大滞留 | 300 s | 从窗口结束时刻起计算，超期待发快照丢弃并计数 |
 | 事件容量 | 1000 条 | 满后淘汰最旧事件并增加淘汰计数 |
 | Metrics 待发容量 | 120 条 | 满后淘汰最旧待发统计消息，不允许无界增长 |
-| Configuration 事务 | 所有 Task | 持久化、修订冲突检查由 Configuration 执行；Collector 只读取和执行 |
+| Configuration 事务 | 所有 Task | 持久化、写事务串行与引用检查由 Configuration 执行；Collector 只读取和执行 |
 | 设备运行实例 | 每设备 1 个 | 任一时刻最多一个采集句柄；旧 I/O 未安全结束或隔离前禁止创建冲突句柄 |
 
 POLL 采用 fixed-rate、不重入。在同一运行实例、同一启用窗口中，以已到期计划时隙为统计对象，排除停止及禁用区间。

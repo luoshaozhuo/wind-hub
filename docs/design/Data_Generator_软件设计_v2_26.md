@@ -324,7 +324,6 @@ pre code {
   - 10.4 需求—用例—测试用例追溯矩阵
   - 10.5 验收结果与证据要求
 
-
 # 1. 软件需求
 
 ## 1.1 原始需求
@@ -1685,7 +1684,7 @@ $$
 
 ## 5.1 工程目录结构
 
-当前仓库 `src/data_generator` 的完整 43 个 Python 源文件如下；模型实现实际位于 `application/model`，不得把目前不存在的 `assembly.py` 与 `infrastructure/config` 作为已实现事实。
+`src/data_generator` 的职责按下列源文件划分；模型实现实际位于 `application/model`，不得把目前不存在的 `assembly.py` 与 `infrastructure/config` 作为已实现事实。
 
 ```text
 src/data_generator/

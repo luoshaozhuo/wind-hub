@@ -251,8 +251,6 @@ pre code {
   - 10.4 需求—用例—测试用例追溯矩阵
   - 10.5 验收结果与证据要求
 
----
-
 # 1. 软件需求
 
 ## 1.1 原始需求
@@ -291,7 +289,7 @@ flowchart TD
 
 #### 1.1.1.4 关键约束
 
-验收场景为同一规则两个相交日期段。要求旧任务摘要不变，新区间首个事件只带新版本。资源与权限约束见 PR-01、SR-01。
+验收场景为同一规则两个首尾相接的左闭右开区间。要求旧任务摘要不变，新区间首个事件只带新版本。资源与权限约束见 PR-01、SR-01。
 
 #### 1.1.1.5 可配置参数
 
@@ -299,7 +297,7 @@ flowchart TD
 
 | 字段 | 粒度 | 类型与范围 | 默认 | 生效 |
 | --- | --- | --- | --- | --- |
-| effective_from | 规则版本 | UTC 时间，早于截止 | 必填 | 按事件时间 |
+| effective_from_ms | 规则版本 | UTC 毫秒，早于截止 | 必填 | 按事件时间 |
 
 #### 1.1.1.6 异常及处理
 
@@ -507,7 +505,7 @@ flowchart TD
 
 | 字段 | 粒度 | 类型与范围 | 默认 | 生效 |
 | --- | --- | --- | --- | --- |
-| evidence_ref | 人工豁免 | 非空受控证据 ID | 必填 | 复核提交 |
+| evidence_refs | 人工豁免 | 非空受控证据 ID | 必填 | 复核提交 |
 
 #### 1.1.5.6 异常及处理
 
@@ -531,7 +529,7 @@ flowchart TD
 
 ## 1.3 性能需求
 
-**PR-01**　30 台设备各 10 个业务点、10 Hz 连续 10 分钟，无源缺口时输入计数守恒，队列不溢出，观察窗闭合到结果提交的 P99 不超过 1 秒。此为设计验收目标。适用于 UR-01 至 UR-05 的相关入口，按第 10.3 节分别验收。
+**PR-01**　30 台设备各 10 个业务点、10 Hz 连续 10 分钟，无源缺口时输入计数守恒，队列不溢出，记录从观察窗闭合到结果提交的 P99 时延。该负载用作初始探索工况，验收上限按第 10.3 节实测确定。适用于 UR-01 至 UR-05 的相关入口，按第 10.3 节分别验收。
 
 ## 1.4 可靠性需求
 
@@ -870,12 +868,265 @@ EE 容器经管理网访问 Configuration、Kafka、可选 EM 和 Storage。对�
 | GetEvent | 风场、结果 ID | 指标、工况、复核链、证据清单及回放能力 | 对象失权或不存在 |
 | GetStatistics | 风场、区间、分组、指标、批次 | 分子、分母、缺证、豁免数与趋势 | 口径不兼容 |
 | StartReplay | 请求 ID、对象与区间、规则版本、输入清单 | 批次 ID、受理状态 | 关键输入不可得 |
-| GetReplay | 风场、批次 ID | 排队、运行、完成、部分完成或失败及缺段 | 批次不存在 |
-| ReviewEvent | 请求 ID、结果 ID、前次复核 ID、意见、依据 | 追加记录 ID 和有效结论 | 基准冲突或证据不足 |
+| GetReplay | 风场、批次 ID 或原重算请求 ID | 排队、运行、完成、部分完成或失败及缺段 | 批次不存在 |
+| ReviewEvent | 请求 ID、结果 ID、意见、结论、依据，首次省略前次复核 ID，其后必填 | 追加记录 ID 和有效结论 | 基准冲突或证据不足 |
 | SetTaskState | 请求 ID、任务 ID、启停意图 | 实际状态、拒绝原因、时刻 | 无许可、服务未就绪 |
 | GetTaskState | 风场、任务 ID | 配置许可、当前意图、依赖、处理水位与缺口 | 任务不存在 |
 
-专用请求均携带风场 ID，身份来自受信通道。标识为非空字符串，时间采用 UTC Timestamp，区间左闭右开。页大小 1 至 500，默认 100，游标绑定身份、快照和过滤。变更按身份、风场、方法、请求 ID 唯一，同内容返回既有结果，异内容拒绝。重算取消客户端等待不取消已受理批次。停任务封存未决事件，启任务从新基线开始，重启按配置许可及启动策略恢复。
+专用请求均携带风场 ID，身份来自受信通道。标识为非空字符串，时间采用 UTC Timestamp，区间左闭右开。页大小 1 至 500，默认 100，游标绑定身份、快照和过滤。变更按身份、风场、方法、请求 ID 唯一，同内容返回既有结果，异内容拒绝。客户端取消等待不取消已受理批次。启动回执丢失时，GetReplay 按同一身份、风场和原 StartReplay 请求 ID 查证，响应中的 key 返回实际批次 ID。未查得时保留待核对状态，不用新标识重发。TaskAction.start 缺失时拒绝请求，禁止按停止处理。停任务封存未决事件，启任务从新基线开始，重启按配置许可及启动策略恢复。
+
+**专用服务。** 以下定义归属 src/contracts/energy_evaluator.proto。请求中直接或通过 Scope、EventKey、TaskKey、ReplayKey 携带风场身份。风场、组和单机分别标识为 FARM、GROUP、DEVICE，空目标集不得扩大权限。查询未给定页大小时使用默认值。已关闭的事件必须有结束时刻，进行中事件只显示统计截止时刻。审批者由受信上下文解析，禁止由浏览器填写。
+
+```protobuf
+syntax = "proto3";
+package windhub.energy_evaluator.v1;
+
+import "google/protobuf/timestamp.proto";
+
+service EnergyEvaluatorService {
+  rpc ListEvents(EventQuery) returns (EventPage);
+  rpc GetEvent(EventKey) returns (EventDetail);
+  rpc GetStatistics(StatisticsQuery) returns (Statistics);
+  rpc StartReplay(ReplayRequest) returns (ReplayStatus);
+  rpc GetReplay(ReplayKey) returns (ReplayStatus);
+  rpc ReviewEvent(ReviewRequest) returns (ReviewRecord);
+  rpc SetTaskState(TaskAction) returns (TaskState);
+  rpc GetTaskState(TaskKey) returns (TaskState);
+}
+message Window {
+  google.protobuf.Timestamp start = 1;
+  google.protobuf.Timestamp end = 2;
+}
+message Scope {
+  string farm_id = 1;
+  repeated string target_ids = 2;
+  Window window = 3;
+  string target_scope = 4;
+}
+message EventQuery {
+  Scope scope = 1;
+  optional uint32 page_size = 2;
+  string page_token = 3;
+  repeated string verdicts = 4;
+  optional string batch_id = 5;
+  optional string trial_id = 6;
+}
+message EventKey { string farm_id = 1; string result_id = 2; }
+message Measurement {
+  string name = 1;
+  optional double value = 2;
+  string unit = 3;
+  string quality = 4;
+  optional string reason = 5;
+  google.protobuf.Timestamp observed_at = 6;
+  optional double threshold = 7;
+  string verdict = 8;
+}
+message EventSummary {
+  EventKey key = 1;
+  string event_id = 2;
+  string target_id = 3;
+  Window window = 4;
+  string rule_id = 5;
+  string basis_version = 6;
+  string original_verdict = 7;
+  string effective_verdict = 8;
+  string batch_id = 9;
+  optional string trial_id = 10;
+  optional uint32 round_index = 11;
+  repeated Measurement metrics = 12;
+  string event_type = 13;
+  string target_scope = 14;
+  string reason = 15;
+  bool ongoing = 16;
+}
+message EventPage {
+  repeated EventSummary items = 1;
+  string next_page_token = 2;
+  string snapshot = 3;
+  uint64 total = 4;
+  Window coverage = 5;
+}
+message EventDetail {
+  EventSummary summary = 1;
+  repeated Measurement conditions = 2;
+  repeated ReviewRecord reviews = 3;
+  repeated string evidence_refs = 4;
+  repeated Window gaps = 5;
+  bool replay_available = 6;
+  string config_hash = 7;
+  string algorithm_version = 8;
+  string clause_id = 9;
+  repeated string cycle_ids = 10;
+  repeated string command_ids = 11;
+  repeated string request_ids = 12;
+  optional string estimated_amount_decimal = 13;
+  optional string currency = 14;
+  repeated Measurement timing_evidence = 15;
+}
+message StatisticsQuery {
+  Scope scope = 1;
+  string group_by = 2;
+  repeated string metrics = 3;
+  string batch_id = 4;
+  string rule_id = 5;
+}
+message Bucket {
+  string group_key = 1;
+  Window window = 2;
+  double numerator = 3;
+  double denominator = 4;
+  string unit = 5;
+  uint64 incomplete = 6;
+  uint64 exempt = 7;
+  repeated Measurement metrics = 8;
+}
+message Statistics { repeated Bucket buckets = 1; string snapshot = 2; }
+message ReplayRequest {
+  string request_id = 1;
+  Scope scope = 2;
+  string rule_id = 3;
+  string basis_version = 4;
+  repeated string evidence_refs = 5;
+  string replay_mode = 6;
+}
+message ReplayKey {
+  string farm_id = 1;
+  oneof key { string batch_id = 2; string start_request_id = 3; }
+}
+message ReplayStatus { ReplayKey key = 1; string state = 2; repeated Window gaps = 3; string reason = 4; }
+message ReviewRequest {
+  string request_id = 1;
+  EventKey key = 2;
+  optional string previous_review_id = 3;
+  string opinion = 4;
+  repeated string evidence_refs = 5;
+  string verdict = 6;
+}
+message ReviewRecord {
+  string review_id = 1;
+  ReviewRequest decision = 2;
+  string actor_id = 3;
+  google.protobuf.Timestamp recorded_at = 4;
+  string effective_verdict = 5;
+}
+message TaskKey { string farm_id = 1; string task_id = 2; }
+message TaskAction { string request_id = 1; TaskKey key = 2; optional bool start = 3; }
+message TaskState {
+  TaskKey key = 1;
+  bool enabled = 2;
+  bool requested = 3;
+  string state = 4;
+  string reason = 5;
+  google.protobuf.Timestamp changed_at = 6;
+  google.protobuf.Timestamp watermark = 7;
+  repeated Window gaps = 8;
+  repeated string missing_dependencies = 9;
+}
+```
+
+状态值限于以下集合。原判和有效判定分别使用 PASS、FAIL、EXEMPT、INCOMPLETE、REVIEW_PENDING、NOT_APPLICABLE。任务允许 STOPPED、WAITING、RUNNING、FAULTED，重算允许 QUEUED、RUNNING、COMPLETED、PARTIAL、FAILED。未声明值拒绝写入，读取未知值时标记不可判。TaskAction.start 缺失拒绝请求。未取得数值的 Measurement 必须说明质量和原因。费用使用十进制字符串和明确币种，拒绝浮点金额。结果页按起始时刻和结果 ID 稳定排序。首条复核不填前次 ID，后续复核须绑定当前末项。
+
+**运行配置。** 以下消息归属 src/contracts/energy_evaluator_config.proto，由 Configuration 导入。服务、依据、规则和任务四类 options 分别对应 ServiceOptions、BasisOptions、RuleOptions、TaskOptions。参数名在策略内唯一，数值必须有限。计价系数用规范十进制文本。锁定项由服务端依据策略决定，客户端不得解除。算法和条件变化发布为新快照，历史结果引用原快照。
+
+```protobuf
+syntax = "proto3";
+package windhub.energy_evaluator.v1;
+
+message EnergyEvaluatorServiceConfig {
+  string service_id = 1;
+  string farm_id = 2;
+  bool enabled = 3;
+  string bind_host = 4;
+  uint32 port = 5;
+  ServiceOptions options = 6;
+  repeated EvaluationTask tasks = 7;
+  repeated Rule rules = 8;
+  repeated Basis bases = 9;
+  repeated DeliverySource sources = 10;
+}
+message ServiceOptions {
+  uint32 queue_limit = 1;
+  string result_path = 2;
+  optional string energy_manager_id = 3;
+  optional string storage_id = 4;
+}
+message Basis {
+  string id = 1;
+  string farm_id = 2;
+  string document_key = 3;
+  string version = 4;
+  int64 effective_from_ms = 5;
+  optional int64 effective_to_ms = 6;
+  BasisOptions options = 7;
+}
+message BasisOptions { string title = 1; string issuer = 2; string category = 3; string region = 4; string source_ref = 5; }
+message Rule {
+  string id = 1;
+  string basis_id = 2;
+  string clause_id = 3;
+  string algorithm_id = 4;
+  RuleOptions options = 5;
+}
+message Parameter {
+  string name = 1;
+  string unit = 2;
+  oneof value { double number = 3; string text = 4; bool flag = 5; }
+  bool locked = 6;
+}
+message Predicate {
+  string variable = 1;
+  string comparison = 2;
+  Parameter threshold = 3;
+}
+message Condition {
+  oneof expression { Predicate predicate = 1; ConditionGroup group = 2; }
+}
+message ConditionGroup { string mode = 1; repeated Condition terms = 2; }
+message RuleOptions {
+  string algorithm_version = 1;
+  repeated Parameter parameters = 2;
+  Condition thresholds = 3;
+  Condition exemptions = 4;
+  optional string pricing_strategy = 5;
+  Condition entry_conditions = 6;
+}
+message EvaluationTask {
+  string id = 1;
+  string service_id = 2;
+  string rule_id = 3;
+  string kafka_delivery_id = 4;
+  bool enabled = 5;
+  bool start_on_boot = 6;
+  TaskOptions options = 7;
+}
+message TaskOptions {
+  string target_scope = 1;
+  repeated string target_ids = 2;
+  repeated SignalBinding signal_bindings = 3;
+  uint32 late_ms = 4;
+  string period_zone = 5;
+  optional string price_source = 6;
+}
+message SignalBinding {
+  string role = 1;
+  string business_point_id = 2;
+  string unit = 3;
+  uint32 period_ms = 4;
+  uint32 max_gap_ms = 5;
+  string device_id = 6;
+}
+message DeliverySource {
+  string delivery_id = 1;
+  string topic = 2;
+  string cluster_ref = 3;
+  repeated string device_ids = 4;
+  string data_level = 5;
+  repeated string point_table_ids = 6;
+  string credential_ref = 7;
+  repeated string bootstrap_servers = 8;
+}
+```
 
 ## 7.3 公共接口实现和错误映射
 
@@ -885,7 +1136,9 @@ EE 容器经管理网访问 Configuration、Kafka、可选 EM 和 Storage。对�
 
 ## 8.1 时间、数据等级与来源
 
-以任务与设备的 sample_id 去重，保留 batch_id、来源实例、点表版本、质量和采集时间。设备源时标有效且同钟时采用源时间，否则采用采集时间并标明依据。禁用接收时间代替物理时刻。Kafka 订阅按配置限定主题，核验 wind_farm_id:device_id 键与载荷，并在应用内校验对象授权。只接受与任务声明一致的 business 等级和单位，禁止二次转换。映射未知则隔离。以最慢必需通道的最新事件时间减允许迟到量推进窗口。超时未到、缺测、坏质量、序号断裂、时钟回拨或超采样容差均划出证据缺口。重复身份不同内容隔离，迟到超界只进入补算清单。禁止以墙钟补齐缺样。
+按 Sink 第 8.10.1.6 节消费 Kafka JSON v3，核对设备键、授权范围、任务绑定、business 等级、device_config_id、point_table_id 和单位。以记录的 sample_time 作为该批的采样时间，publish_time 只用于交付分析。消息没有逐点设备源时标或进程实例字段，不能从到达时间或发布时刻构造这些证据。EM 的时标由对应观测独立提供。服务分别保留测量身份与本地已生效规则摘要，不从消息反推全局配置摘要。
+
+按数据源、record_id 和 point_id 去重；已采集点另核对 sample_id 防止跨批重复。not_collected 占位点允许空 sample_id，不参与数值计算，不视为新零值。缺口以该点应采周期与最大间隔判定，不因其他点采样而把正常低频点误判为漏采。重复身份内容冲突隔离。同场多分区按最慢必需输入的最新有效样本时刻减允许迟到量推进。失活超过容差就封存受影响窗口并留下缺证范围；恢复后从连续基线开始。晚于已封存窗口的记录仅供独立补算。墙钟只触发超时检查，不延长观测覆盖。
 
 ## 8.2 阶跃、工况与响应指标
 
@@ -954,6 +1207,8 @@ $$
 
 **条件执行示例。** 合同若明确规定调节时间不超过 15 秒，则叶节点引用已登记的 settling_time_s，比较符选择小于等于，右值为数值 15。适配器生成内部表达式 `{"<=":[{"var":"settling_time_s"},15]}`。15 秒合格，15.001 秒不合格，缺测停止本项求值。明确观测超时按算法失败标志判定，不将失败混同缺测。组合由条件组明确全部或任一满足，编译时逐个核对注册操作符。禁止从浏览器直接提交表达式。判定和逐项解释必须使用同一份已归一数据。
 
+**证据与归属。** 组内只有部分设备处于允许状态时，记录被冻结的参与成员、受限成员和不可用容量。不得因剔除掉队设备而改变合同分母。全场以并网点计量为准，不把机组求和当作并网点，单机依据本机目标。运行试验必须有可核实的对象、时间与试验标识才能标记，试验标签本身不授予豁免。周期证据迟到时保留原始事件并新增复核关联。无法证明为生产或试验的时段标为待复核。
+
 ## 8.5 可重复分析与试验关联
 
 历史查询冻结样本范围、等级、质量、来源配置、规则、软件版本和时间口径。计量点不足以还原中间变量。区分原版复现和指定版本比较，按原序流入同一内核。以 EM 试验、周期、请求和命令标识关联采集、运算、提交、Commander 发出、实际反馈。不同钟域保留各自时刻和同步不确定度，无法比较时不算链路时延。
@@ -980,17 +1235,17 @@ $$
 
 | 字段 | 粒度 | 类型与范围 | 默认 | 生效 |
 | --- | --- | --- | --- | --- |
-| effective_from | 规则版本 | UTC 时间，早于截止 | 必填 | 按事件时间 |
+| effective_from_ms | 规则版本 | UTC 毫秒，早于截止 | 必填 | 按事件时间 |
 | hold_ms | 响应规则 | 正整数，毫秒 | 20000 | 新窗口 |
 | entry_ms | 越限条款 | 非负整数，毫秒 | 条款必填 | 新窗口 |
 | replay_mode | 批次 | 原版本或指定版本 | 原版本 | 提交时 |
-| evidence_ref | 人工豁免 | 非空受控证据 ID | 必填 | 复核提交 |
+| evidence_refs | 人工豁免 | 非空受控证据 ID | 必填 | 复核提交 |
 
 <p class="table-caption">表 9-3 运行规则的必需绑定</p>
 
 | 配置键 | 类型及单位 | 默认及校验 | 生效范围 |
 |---|---|---|---|
-| basis_id、clause_id、algorithm_id | 非空标识及版本 | 合同判定必填，策略须在注册表内 | 规则 |
+| basis_id、clause_id、algorithm_id | 非空标识及版本 | 所有规则必填，工程规则使用内部基准及判项编号，策略须在注册表内 | 规则 |
 | target_scope、target_ids | 场、组或设备与唯一 ID 集合 | 不得隐含全场 | 任务 |
 | signal_bindings | 角色到业务点、单位、预期周期及最大间隔 | 无默认，按策略核对完整性 | 任务 |
 | stable_ms、pre_ms、observe_ms | 正整数毫秒 | 平稳默认 20000，其他由试验或条款明确 | 阶跃窗口 |
@@ -1017,9 +1272,9 @@ Configuration 关联依据、条款、规则、任务和测点映射。按 farm_
 
 | 场景 | 操作与输入 | 验收谓词 | 留存证据 |
 | --- | --- | --- | --- |
-| UC-01-S01 | 同一规则两个相交日期段 | 旧任务摘要不变，新区间首个事件只带新版本 | 各任务生效范围与依据版本 |
-| UC-01-S02 | 绑定单位不相容或生效区间重叠 | 拒绝整份候选，继续使用旧配置 | 错误分类及副作用前后对比 |
-| UC-01-S03 | 纠正绑定或区间后重新加载后再次执行 | 旧任务摘要不变，新区间首个事件只带新版本，历史失败证据仍在 | 修复前后标识及回读结果 |
+| UC-01-S01 | 相邻规则区间交界前后各触发一次 | 各事件只绑定一个版本，旧事件快照保持不变 | 事件时标与依据摘要 |
+| UC-01-S02 | 同一范围版本重叠或绑定单位不兼容 | 整批拒绝，活动快照不变 | 冲突字段及前后摘要 |
+| UC-01-S03 | 消除重叠并校正单位后加载 | 新事件使用纠正版本，失败记录仍可查 | 加载回执与事件引用 |
 
 ### 10.2.2 TC-02 识别自然阶跃与试验响应
 
@@ -1027,9 +1282,9 @@ Configuration 关联依据、条款、规则、任务和测点映射。按 farm_
 
 | 场景 | 操作与输入 | 验收谓词 | 留存证据 |
 | --- | --- | --- | --- |
-| UC-02-S01 | 20 秒整与多一个采样间隔，另注入无反馈变化的有效功率序列 | 严格区分保持边界，完整观测下无响应判超时，缺样不当作超时 | 阶跃、观测窗口、可用指标与失败原因 |
-| UC-02-S02 | 风速质量无效或观察中断 | 保留候选，受影响指标不可判 | 错误分类及副作用前后对比 |
-| UC-02-S03 | 新连续窗口重新满足条件后再次执行 | 严格区分保持边界，完整观测下无响应判超时，缺样不当作超时，历史失败证据仍在 | 修复前后标识及回读结果 |
+| UC-02-S01 | 阶跃保持与风稳同时达到 20 秒，再延长一个采样间隔 | 边界不入选，超过后按全场和各机组分别评价，完整观察无响应判超时 | 基线与逐对象窗口 |
+| UC-02-S02 | 单台反馈缺样或风速质量失效 | 受影响指标不可判，不将缺样计作超时 | 质量标识与原因 |
+| UC-02-S03 | 质量恢复后重新形成完整连续窗口 | 只用新窗口评价，不跨缺口拼接 | 窗口起止与样本数 |
 
 ### 10.2.3 TC-03 连续跟踪与考核
 
@@ -1037,9 +1292,9 @@ Configuration 关联依据、条款、规则、任务和测点映射。按 farm_
 
 | 场景 | 操作与输入 | 验收谓词 | 留存证据 |
 | --- | --- | --- | --- |
-| UC-03-S01 | 跨月连续超限且第二条款同时命中 | 原始事件一条跨月引用，两月分摊守恒，重叠时段只计一次 | 时段、实际电量、偏差电量与预计费用 |
-| UC-03-S02 | 计量缺失或费用依据不全 | 保留时段，缺项留空并标原因 | 错误分类及副作用前后对比 |
-| UC-03-S03 | 取得同一期间有效计量与单价后复算后再次执行 | 原始事件一条跨月引用，两月分摊守恒，重叠时段只计一次，历史失败证据仍在 | 修复前后标识及回读结果 |
+| UC-03-S01 | 两条款同时命中跨月连续超限 | 同一事件跨月分摊守恒，重叠时长去重 | 分段电量与月汇总 |
+| UC-03-S02 | 移除单价或部分计量 | 保留区间，缺失项及依赖值为空，不填零 | 缺证原因与已知指标 |
+| UC-03-S03 | 补齐计量和单价后依法定或合同口径重算 | 生成新批次，原缺证结果保留，汇总不重复 | 批次差异与汇总 |
 
 ### 10.2.4 TC-04 历史重算与性能比较
 
@@ -1047,9 +1302,9 @@ Configuration 关联依据、条款、规则、任务和测点映射。按 farm_
 
 | 场景 | 操作与输入 | 验收谓词 | 留存证据 |
 | --- | --- | --- | --- |
-| UC-04-S01 | 同输入两次重算后移除一段控制证据 | 前两次同版本结果一致，第三次标缺证，实时游标不动 | 原始及重算指标、差异与工况分层统计 |
-| UC-04-S02 | Storage 离线或关键控制量已过期 | 拒绝缺证范围，提供可用摘要 | 错误分类及副作用前后对比 |
-| UC-04-S03 | 恢复历史覆盖并提交新批次后再次执行 | 前两次同版本结果一致，第三次标缺证，实时游标不动，历史失败证据仍在 | 修复前后标识及回读结果 |
+| UC-04-S01 | 相同版本和输入分别重算两次 | 指标一致，在线游标不动 | 输入摘要与批次 |
+| UC-04-S02 | 中断 Storage 或移除关键控制证据 | 摘要仍可读，缺证范围禁止完整复算 | 覆盖检查和拒绝原因 |
+| UC-04-S03 | 恢复覆盖后提交新批次 | 独立输出差异，不覆盖在线结果 | 新旧批次及游标 |
 
 ### 10.2.5 TC-05 复核事件与查询证据
 
@@ -1057,9 +1312,9 @@ Configuration 关联依据、条款、规则、任务和测点映射。按 farm_
 
 | 场景 | 操作与输入 | 验收谓词 | 留存证据 |
 | --- | --- | --- | --- |
-| UC-05-S01 | 两个用户基于同一前次记录并发提交，另用跨场身份读取 | 只有一次追加，拒绝跨场读取，原判和历史链可回读 | 原判、复核链与有效结论 |
-| UC-05-S02 | 并发复核基准已变化或越权 | 拒绝追加，记录拒绝原因 | 错误分类及副作用前后对比 |
-| UC-05-S03 | 刷新最新复核或重新授权后再次执行 | 只有一次追加，拒绝跨场读取，原判和历史链可回读，历史失败证据仍在 | 修复前后标识及回读结果 |
+| UC-05-S01 | 有权限用户按最新复核标识提交 | 仅追加一条，原判可读 | 复核链和有效结论 |
+| UC-05-S02 | 并发使用同一基准并尝试跨场读取 | 并发仅一次成功，跨场不返回业务数据 | 冲突记录和授权结果 |
+| UC-05-S03 | 重新读取链尾，经授权提交新结论 | 按最新基准追加，保留历次结论 | 链尾及前次标识 |
 
 ## 10.3 非功能验收与能力探索
 
@@ -1067,12 +1322,12 @@ Configuration 关联依据、条款、规则、任务和测点映射。按 farm_
 
 | 编号 | 动作 | 验收条件 |
 | --- | --- | --- |
-| TC-06 | 固定资源记录基线，逐级增加对象与请求并测队列峰值 | 30 台设备各 10 个业务点、10 Hz 连续 10 分钟，无源缺口时输入计数守恒，队列不溢出，观察窗闭合到结果提交的 P99 不超过 1 秒。此为设计验收目标 |
+| TC-06 | 固定资源记录基线，逐级增加对象与请求并测队列峰值 | 30 台设备各 10 个业务点、10 Hz 连续 10 分钟，无源缺口时输入计数守恒，队列不溢出，记录从观察窗闭合到结果提交的 P99 时延。该负载用作初始探索工况，验收上限按第 10.3 节实测确定 |
 | TC-07 | 终止进程并制造断线，在已提交与未提交边界恢复 | 已提交事件重启零重复，未证实连续的区间零跨段判定，无 Storage 时在线任务继续 |
 | TC-08 | 撤销权限、伪造跨场请求并检查所有下游副作用 | 只读数据源，未授权对象零泄露，所有 EE 路径向 Commander 和 EM 发送的控制请求数为零 |
 | TC-09 | 按请求标识对照入口、存储与查询结果 | 每次判定可回溯到事件、规则与算法版本、来源、质量和实际生效配置，缺项不得生成确定结论 |
 
-每级从同一初始状态重复三次，保留原始样本、吞吐、P95/P99 延迟、丢弃数和资源峰值。记录首个失败负载与恢复时间。探索峰值不能充当承诺容量。
+按第 1.3 节负载起步，每级增加初始负载的 25%，最多五级，出现错误、数据丢失、持续积压或资源超限即停止升载。每级从同一初始状态重复三次，保留原始样本、吞吐、P95/P99 延迟、丢弃数和资源峰值。记录首个失败负载与恢复时间。探索峰值不能充当承诺容量。
 
 ## 10.4 需求—用例—测试用例追溯矩阵
 

@@ -152,171 +152,182 @@ pre code {
 
 ## 目录
 
-    - 1.1 原始需求
-      - 1.1.1 UR-01 公共服务与健康管理
-        - 1.1.1.1 基本信息与触发方式
-        - 1.1.1.2 业务流程
-        - 1.1.1.3 业务规则
-        - 1.1.1.4 关键约束
-        - 1.1.1.5 可配置参数
-        - 1.1.1.6 异常及处理
-      - 1.1.2 UR-02 当前业务配置、View Schema 与数据查询
-        - 1.1.2.1 基本信息与触发方式
-        - 1.1.2.2 业务流程
-        - 1.1.2.3 业务规则
-        - 1.1.2.4 关键约束
-        - 1.1.2.5 可配置参数
-        - 1.1.2.6 异常及处理
-      - 1.1.3 UR-03 配置源表原子维护
-        - 1.1.3.1 基本信息与触发方式
-        - 1.1.3.2 业务流程
-        - 1.1.3.3 业务规则
-        - 1.1.3.4 关键约束
-        - 1.1.3.5 可配置参数
-        - 1.1.3.6 异常及处理
-      - 1.1.4 UR-04 SQLite 数据库管理
-        - 1.1.4.1 基本信息与触发方式
-        - 1.1.4.2 业务流程
-        - 1.1.4.3 业务规则
-        - 1.1.4.4 关键约束
-        - 1.1.4.5 可配置参数
-        - 1.1.4.6 异常及处理
-    - 1.2 功能需求
-    - 1.3 性能需求
-    - 1.4 可靠性需求
-    - 1.5 安全需求
-    - 1.6 横切能力需求
-    - 1.7 总—分一致性检查
-    - 2.1 系统上下文图
-    - 2.2 业务场景与完整用例
-      - 2.2.1 UC-01 Configuration 启动、状态与健康管理（CFG-UC-01）
-      - 2.2.2 UC-02 查询当前完整业务配置（CFG-UC-02）
-      - 2.2.3 UC-03 原子维护配置资源（CFG-UC-03）
-      - 2.2.4 UC-04 检查、备份与安全恢复 SQLite（CFG-UC-04）
-    - 2.3 关键业务交互
-    - 2.4 用例覆盖检查
-    - 3.1 模块设计（含 Level 1 DFD）
-      - 3.1.1 组件及 Level 1 DFD
-    - 3.2 领域数据模型
-    - 3.3 状态机
-    - 3.4 错误类设计
-    - 3.5 组件协作
-    - 4.1 模块生命周期状态机
-    - 4.2 模块启动与关闭流程
-      - 4.2.1 冷启动流程
-      - 4.2.2 退出流程
-    - 4.3 运行时执行单元与任务映射
-    - 4.4 并发、同步与调度
-    - 4.5 资源管理与故障恢复
-    - 5.1 工程目录结构
-    - 5.2 分层职责及对应测试
-    - 5.3 静态依赖方向与端口实现
-    - 5.4 运行时组件与源码责任映射
-    - 5.5 裁剪与一致性要求
-    - 6.1 部署拓扑及网络依赖
-    - 6.2 配置、资源和故障域
-    - 7.1 接口分类与责任
-    - 7.2 专用接口契约
-      - 7.2.1 全局配置 Hash 的规范化规则
-      - 7.2.2 View Schema 发现接口
-      - 7.2.3 源表维护
-      - 7.2.4 数据库检查、备份及恢复
-      - 7.2.5 核心字段的完整业务语义
-      - 7.2.6 专用 Proto 消息定义
-    - 7.3 公共接口实现和错误映射
-    - 7.4 关键接口时序
-    - 8.1 SQLite 数据模型与约束
-      - 8.1.1 模型范围与单一权威
-      - 8.1.2 总体 ER 图
-        - 8.1.2.1 各数据主题局部 ER 图
-          - 8.1.2.1.1 meta_：基础元数据关系
-          - 8.1.2.1.2 pt_：点表与业务点关系
-          - 8.1.2.1.3 dev_：Farm、Group 与型号关系
-          - 8.1.2.1.4 inst_：设备、协议及 Sink 关系
-          - 8.1.2.1.5 serv_：服务与 Farm 关系
-          - 8.1.2.1.6 task_：任务到设备和服务关系
-      - 8.1.3 inst_：实例与通信资源
-      - 8.1.4 meta_：元数据、单位与数据库版本
-      - 8.1.5 dev_：Farm、Group 与型号
-      - 8.1.6 pt_：点集、点表与业务点
-      - 8.1.7 serv_：服务与多 Farm
-      - 8.1.8 task_：任务与跨模块引用
-      - 8.1.9 Views：业务查询投影
-      - 8.1.10 约束与索引
-      - 8.1.11 inst_：源表详细结构及完整 DDL（10）
-        - 8.1.11.1 字段定义与约束摘要
-          - 8.1.11.1.1 `inst_broker`
-          - 8.1.11.1.2 `inst_dev_ext_ads`
-          - 8.1.11.1.3 `inst_dev_ext_iec104`
-          - 8.1.11.1.4 `inst_dev_ext_modbus`
-          - 8.1.11.1.5 `inst_device`
-          - 8.1.11.1.6 `inst_sink`
-          - 8.1.11.1.7 `inst_sink_ext_gateway`
-          - 8.1.11.1.8 `inst_sink_ext_kafka`
-          - 8.1.11.1.9 `inst_sink_ext_modbus`
-          - 8.1.11.1.10 `inst_sink_ext_redis`
-      - 8.1.12 meta_：源表详细结构及完整 DDL（8）
-        - 8.1.12.1 字段定义与约束摘要
-          - 8.1.12.1.1 `meta_datatype`
-          - 8.1.12.1.2 `meta_db_version`
-          - 8.1.12.1.3 `meta_iec104_cot`
-          - 8.1.12.1.4 `meta_iec104_type`
-          - 8.1.12.1.5 `meta_protocol`
-          - 8.1.12.1.6 `meta_protocol_datatype`
-          - 8.1.12.1.7 `meta_quantity`
-          - 8.1.12.1.8 `meta_unit`
-      - 8.1.13 dev_：源表详细结构及完整 DDL（3）
-        - 8.1.13.1 字段定义与约束摘要
-          - 8.1.13.1.1 `dev_farm`
-          - 8.1.13.1.2 `dev_group`
-          - 8.1.13.1.3 `dev_model`
-      - 8.1.14 pt_：源表详细结构及完整 DDL（10）
-        - 8.1.14.1 字段定义与约束摘要
-          - 8.1.14.1.1 `pt_business_point`
-          - 8.1.14.1.2 `pt_group`
-          - 8.1.14.1.3 `pt_member`
-          - 8.1.14.1.4 `pt_point`
-          - 8.1.14.1.5 `pt_point_ext_ads`
-          - 8.1.14.1.6 `pt_point_ext_iec104`
-          - 8.1.14.1.7 `pt_point_ext_modbus`
-          - 8.1.14.1.8 `pt_point_group`
-          - 8.1.14.1.9 `pt_set`
-          - 8.1.14.1.10 `pt_table`
-      - 8.1.15 serv_：源表详细结构及完整 DDL（13）
-        - 8.1.15.1 字段定义与约束摘要
-          - 8.1.15.1.1 `serv_collector`
-          - 8.1.15.1.2 `serv_commander`
-          - 8.1.15.1.3 `serv_configuration`
-          - 8.1.15.1.4 `serv_data_generator`
-          - 8.1.15.1.5 `serv_gateway`
-          - 8.1.15.1.6 `serv_sink`
-          - 8.1.15.1.7 `serv_storage`
-          - 8.1.15.1.8 `serv_storage_farm`
-        - 8.1.15.2 EnergyManager 配置源表与约束
-      - 8.1.16 task_：源表详细结构及完整 DDL（5）
-        - 8.1.16.1 字段定义与约束摘要
-          - 8.1.16.1.1 `task_collector`
-          - 8.1.16.1.2 `task_commander`
-          - 8.1.16.1.3 `task_data_generator`
-          - 8.1.16.1.4 `task_delivery`
-          - 8.1.16.1.5 `task_gateway`
-        - 8.1.16.2 评价服务与主动试验配置
-      - 8.1.17 Views：完整 View 查询定义（27）
-      - 8.1.18 Trigger：完整约束定义（56）
-    - 8.2 SQLite 当前配置与一致性查询
-    - 8.3 全局 View Hash 与同事务类型化装配
-    - 9.1 Service 配置
-    - 9.2 业务配置
-    - 9.3 配置模型与完整性
-    - 10.1 测试范围与环境
-    - 10.2 用例测试与验收
-      - 10.2.1 TC-01 启动、服务健康与自身配置
-      - 10.2.2 TC-02 查询当前完整类型化业务配置
-      - 10.2.3 TC-03 原子维护配置资源
-      - 10.2.4 TC-04 检查、备份与安全恢复数据库
-    - 10.3 非功能验收与能力探索
-    - 10.4 需求—用例—测试用例追溯矩阵
-    - 10.5 验收结果与证据要求
+- 1. 软件需求
+  - 1.1 原始需求
+    - 1.1.1 UR-01 公共服务与健康管理
+      - 1.1.1.1 基本信息与触发方式
+      - 1.1.1.2 业务流程
+      - 1.1.1.3 业务规则
+      - 1.1.1.4 关键约束
+      - 1.1.1.5 可配置参数
+      - 1.1.1.6 异常及处理
+    - 1.1.2 UR-02 当前业务配置、View Schema 与数据查询
+      - 1.1.2.1 基本信息与触发方式
+      - 1.1.2.2 业务流程
+      - 1.1.2.3 业务规则
+      - 1.1.2.4 关键约束
+      - 1.1.2.5 可配置参数
+      - 1.1.2.6 异常及处理
+    - 1.1.3 UR-03 配置源表原子维护
+      - 1.1.3.1 基本信息与触发方式
+      - 1.1.3.2 业务流程
+      - 1.1.3.3 业务规则
+      - 1.1.3.4 关键约束
+      - 1.1.3.5 可配置参数
+      - 1.1.3.6 异常及处理
+    - 1.1.4 UR-04 SQLite 数据库管理
+      - 1.1.4.1 基本信息与触发方式
+      - 1.1.4.2 业务流程
+      - 1.1.4.3 业务规则
+      - 1.1.4.4 关键约束
+      - 1.1.4.5 可配置参数
+      - 1.1.4.6 异常及处理
+  - 1.2 功能需求
+  - 1.3 性能需求
+  - 1.4 可靠性需求
+  - 1.5 安全需求
+  - 1.6 横切能力需求
+  - 1.7 总—分一致性检查
+- 2. 用例视图
+  - 2.1 系统上下文图
+  - 2.2 业务场景与完整用例
+    - 2.2.1 UC-01 Configuration 启动、状态与健康管理（CFG-UC-01）
+    - 2.2.2 UC-02 查询当前完整业务配置（CFG-UC-02）
+    - 2.2.3 UC-03 原子维护配置资源（CFG-UC-03）
+    - 2.2.4 UC-04 检查、备份与安全恢复 SQLite（CFG-UC-04）
+  - 2.3 关键业务交互
+  - 2.4 用例覆盖检查
+- 3. 逻辑视图
+  - 3.1 模块设计（含 Level 1 DFD）
+    - 3.1.1 组件及 Level 1 DFD
+  - 3.2 领域数据模型
+  - 3.3 状态机
+  - 3.4 错误类设计
+  - 3.5 组件协作
+- 4. 进程视图
+  - 4.1 模块生命周期状态机
+  - 4.2 模块启动与关闭流程
+    - 4.2.1 冷启动流程
+    - 4.2.2 退出流程
+  - 4.3 运行时执行单元与任务映射
+  - 4.4 并发、同步与调度
+  - 4.5 资源管理与故障恢复
+- 5. 开发视图
+  - 5.1 工程目录结构
+  - 5.2 分层职责及对应测试
+  - 5.3 静态依赖方向与端口实现
+  - 5.4 运行时组件与源码责任映射
+  - 5.5 裁剪与一致性要求
+- 6. 物理视图（部署视图）
+  - 6.1 部署拓扑及网络依赖
+  - 6.2 配置、资源和故障域
+- 7. 对外接口与通信契约
+  - 7.1 接口分类与责任
+  - 7.2 专用接口契约
+    - 7.2.1 全局配置 Hash 的规范化规则
+    - 7.2.2 View Schema 发现接口
+    - 7.2.3 源表维护
+    - 7.2.4 数据库检查、备份及恢复
+    - 7.2.5 核心字段的完整业务语义
+    - 7.2.6 专用 Proto 消息定义
+    - 7.2.7 专用消息逐字段类型、约束与异常
+  - 7.3 公共接口实现和错误映射
+  - 7.4 关键接口时序
+- 8. 专题技术设计
+  - 8.1 SQLite 数据模型与约束
+    - 8.1.1 模型范围与单一权威
+    - 8.1.2 总体 ER 图
+      - 8.1.2.1 各数据主题局部 ER 图
+        - 8.1.2.1.1 meta_：基础元数据关系
+        - 8.1.2.1.2 pt_：点表与业务点关系
+        - 8.1.2.1.3 dev_：Farm、Group 与型号关系
+        - 8.1.2.1.4 inst_：设备、协议及 Sink 关系
+        - 8.1.2.1.5 serv_：服务与 Farm 关系
+        - 8.1.2.1.6 task_：任务到设备和服务关系
+    - 8.1.3 inst_：实例与通信资源
+    - 8.1.4 meta_：元数据、单位与数据库版本
+    - 8.1.5 dev_：Farm、Group 与型号
+    - 8.1.6 pt_：点集、点表与业务点
+    - 8.1.7 serv_：服务与多 Farm
+    - 8.1.8 task_：任务与跨模块引用
+    - 8.1.9 Views：业务查询投影
+    - 8.1.10 约束与索引
+    - 8.1.11 inst_：源表详细结构及完整 DDL（10）
+      - 8.1.11.1 字段定义与约束摘要
+        - 8.1.11.1.1 `inst_broker`
+        - 8.1.11.1.2 `inst_dev_ext_ads`
+        - 8.1.11.1.3 `inst_dev_ext_iec104`
+        - 8.1.11.1.4 `inst_dev_ext_modbus`
+        - 8.1.11.1.5 `inst_device`
+        - 8.1.11.1.6 `inst_sink`
+        - 8.1.11.1.7 `inst_sink_ext_gateway`
+        - 8.1.11.1.8 `inst_sink_ext_kafka`
+        - 8.1.11.1.9 `inst_sink_ext_modbus`
+        - 8.1.11.1.10 `inst_sink_ext_redis`
+    - 8.1.12 meta_：源表详细结构及完整 DDL（8）
+      - 8.1.12.1 字段定义与约束摘要
+        - 8.1.12.1.1 `meta_datatype`
+        - 8.1.12.1.2 `meta_db_version`
+        - 8.1.12.1.3 `meta_iec104_cot`
+        - 8.1.12.1.4 `meta_iec104_type`
+        - 8.1.12.1.5 `meta_protocol`
+        - 8.1.12.1.6 `meta_protocol_datatype`
+        - 8.1.12.1.7 `meta_quantity`
+        - 8.1.12.1.8 `meta_unit`
+    - 8.1.13 dev_：源表详细结构及完整 DDL（3）
+      - 8.1.13.1 字段定义与约束摘要
+        - 8.1.13.1.1 `dev_farm`
+        - 8.1.13.1.2 `dev_group`
+        - 8.1.13.1.3 `dev_model`
+    - 8.1.14 pt_：源表详细结构及完整 DDL（10）
+      - 8.1.14.1 字段定义与约束摘要
+        - 8.1.14.1.1 `pt_business_point`
+        - 8.1.14.1.2 `pt_group`
+        - 8.1.14.1.3 `pt_member`
+        - 8.1.14.1.4 `pt_point`
+        - 8.1.14.1.5 `pt_point_ext_ads`
+        - 8.1.14.1.6 `pt_point_ext_iec104`
+        - 8.1.14.1.7 `pt_point_ext_modbus`
+        - 8.1.14.1.8 `pt_point_group`
+        - 8.1.14.1.9 `pt_set`
+        - 8.1.14.1.10 `pt_table`
+    - 8.1.15 serv_ 基础表 DDL（13 张，另 4 张见 §8.1.16.2）
+      - 8.1.15.1 字段定义与约束摘要
+        - 8.1.15.1.1 `serv_collector`
+        - 8.1.15.1.2 `serv_commander`
+        - 8.1.15.1.3 `serv_configuration`
+        - 8.1.15.1.4 `serv_data_generator`
+        - 8.1.15.1.5 `serv_gateway`
+        - 8.1.15.1.6 `serv_sink`
+        - 8.1.15.1.7 `serv_storage`
+        - 8.1.15.1.8 `serv_storage_farm`
+      - 8.1.15.2 EnergyManager 配置源表与约束
+    - 8.1.16 task_ 基础表与能管扩展 DDL（5 张基础表，扩展见 §8.1.16.2）
+      - 8.1.16.1 字段定义与约束摘要
+        - 8.1.16.1.1 `task_collector`
+        - 8.1.16.1.2 `task_commander`
+        - 8.1.16.1.3 `task_data_generator`
+        - 8.1.16.1.4 `task_delivery`
+        - 8.1.16.1.5 `task_gateway`
+      - 8.1.16.2 评价服务与主动试验配置
+    - 8.1.17 Views：完整 View 查询定义（27）
+    - 8.1.18 Trigger：完整约束定义（56）
+  - 8.2 SQLite 当前配置与一致性查询
+  - 8.3 全局 View Hash 与同事务类型化装配
+- 9. 配置设计
+  - 9.1 Service 配置
+  - 9.2 业务配置
+  - 9.3 配置模型与完整性
+- 10. 测试与验收
+  - 10.1 测试范围与环境
+  - 10.2 用例测试与验收
+    - 10.2.1 TC-01 启动、服务健康与自身配置
+    - 10.2.2 TC-02 查询当前完整类型化业务配置
+    - 10.2.3 TC-03 原子维护配置资源
+    - 10.2.4 TC-04 检查、备份与安全恢复数据库
+  - 10.3 非功能验收与能力探索
+  - 10.4 需求—用例—测试用例追溯矩阵
+  - 10.5 验收结果与证据要求
 
 # 1. 软件需求
 
@@ -332,7 +343,7 @@ Configuration Service 是结构化 SQLite 配置数据的唯一持久权威，**
 |---|---|---|---|
 | UR-01 | Common 公共服务管理和固定服务寻址 | 独立 Bootstrap、Common 查询与诊断请求 | 固定 `configuration` hostname 下的真实健康、指标、诊断及生命周期状态；不得误报 READY |
 | UR-02 | 业务配置、View Schema 与 View 数据查询 | 资源类型、Service 身份、过滤和分页 | 当前一致的结构化配置和关联数据；一次 `GetServiceRuntimeConfig` 返回启动所需数据 |
-| UR-03 | SQLite 表 CRUD | 受约束的资源操作、并发修订、幂等标识 | 原子更新源表、FK 与跨 Farm 校验、配置数据提交结果；不修改 View |
+| UR-03 | SQLite 表 CRUD | 受约束的资源操作、写事务串行、幂等标识 | 原子更新源表、FK 与跨 Farm 校验、配置数据提交结果；不修改 View |
 | UR-04 | SQLite 数据库管理 | 启动、版本校验、完整性检查、备份文件导出、恢复文件导入 | 当前数据库可用性；一致性备份；恢复成功或原库继续有效 |
 
 本服务不提供配置历史版本查询、文件发布、Candidate、Deployment、Bundle、激活/回滚、自动广播、自动对账或应用层配置查询缓存。Common.ReloadConfig 仅负责本服务自身 Bootstrap，不触发业务数据库修改或下游服务 Reload。保留数据库结构版本 `2.2.0`、全局业务 View 摘要 `config_hash`、协议等独立业务语义版本（不含已废止的 pt_table.version）。
@@ -1752,7 +1763,7 @@ service ConfigurationService {
 }
 ```
 
-**版本差异门禁：** 源 Proto 已定义 `GetViewSchema`、EnergyManager 配置引用、相关枚举及退役的全局配置 `revision` 字段号 `reserved`。源码契约与冻结设计一致不代表 Configuration 服务的 DTO 装配、SQLite Seed、调用方或全链路已实施并通过验收；必须逐项核验生产装配、生成绑定、数据迁移和实际 RPC 行为。
+
 
 
 `GetViewSchema` 为新增正式只读专用 RPC。请求的 `view` 为可选 ViewType：不提供时列出全部允许查询的正式 View 概要；提供时返回指定 View 的字段 Schema、可过滤/排序字段、逻辑唯一键以及业务说明。字段包括列名、SQLite 声明类型、是否允许 NULL、业务含义；只有数据库可验证的约束才能标记为唯一。返回不得暴露源表 DDL、任意 SQL、管理员令牌和敏感路径。
@@ -2257,7 +2268,7 @@ erDiagram
 
 <p class="figure-caption">图 8-1 Configuration 全域概括性 ER 关系图（省略部分协议扩展表以便可读）</p>
 
-图中关系以当前文档的 SQLite 外键定义为基础；实际逻辑多重性还需结合 enabled/Farm/协议类型和复合唯一性约束核实。协议点与业务点在指定 PointTable/点集作用域内的一对一业务规则由 Configuration 写事务和运行配置装配校验共同约束；当前 DDL 的外键仅保证引用存在，不以它替代业务唯一性校验。为防止单图过密，子主题的扩展表、单位及任务链由图 8-2～图 8-10 展开。
+图中关系以当前文档的 SQLite 外键定义为基础；实际逻辑多重性还需结合 enabled/Farm/协议类型和复合唯一性约束核实。协议点与业务点在指定 PointTable/点集作用域内的一对一业务规则由 Configuration 写事务和运行配置装配校验共同约束；当前 DDL 的外键仅保证引用存在，不以它替代业务唯一性校验。为防止单图过密，子主题的扩展表、单位及任务链由图 8-2～图 8-11 展开。
 
 #### 8.1.2.1 各数据主题局部 ER 图
 
@@ -2385,7 +2396,7 @@ erDiagram
   inst_infrastructure ||--o{ inst_dependency : provides
 ```
 
-<p class="figure-caption">图 8-8a 风场、服务器与基础设施依赖</p>
+<p class="figure-caption">图 8-9 风场、服务器与基础设施依赖</p>
 
 | 表 | 关键字段 | 约束与用途 |
 |---|---|---|
@@ -2425,7 +2436,7 @@ erDiagram
   pt_point ||--o{ pt_point_group : groups
   pt_group ||--o{ pt_point_group : grouped
 ```
-<p class="figure-caption">图 8-9 点集、协议点、业务点与点表组合关系</p>
+<p class="figure-caption">图 8-10 点集、协议点、业务点与点表组合关系</p>
 
 `pt_point(name,set_id)` 和 `pt_member(table_name,point_name,point_set_id)` 使用联合主键。业务点映射的 **1:1 语义需在指定 PointTable/点集作用域内保证**；物理外键只保证被引用业务点存在，**作用域内一对一映射由 Configuration 写事务校验并拒绝重复关联**；读配置时再次校验映射闭包，禁止把非法重复映射装配为有效 RuntimeConfig。配置写事务必须拒绝同一适用点表中重复的业务点映射，维护协议/原始值到业务值的确定性关系。
 
@@ -2451,7 +2462,7 @@ erDiagram
   inst_device ||--o{ task_commander : device
   serv_data_generator ||--o{ task_data_generator : scenarios
 ```
-<p class="figure-caption">图 8-10 Task 与 Service、设备、投递目标的关系</p>
+<p class="figure-caption">图 8-11 Task 与 Service、设备、投递目标的关系</p>
 
 `task_commander.gateway_task_id` 外键指向 `task_gateway.id`，执行目标、Commander、Gateway 必须同 Farm；`task_delivery` 同时指向 Collector、Sink Service、inst_sink，须校验同 Farm 和 delivery mode/target_type 兼容；`task_data_generator.id` 是场景唯一身份。所有 Task 没有多余 `name` 字段。有效任务须满足其 Farm、Service、Task 启用许可，禁用 Farm 不抹除可靠消息的既有 ACK/DLQ 或存储查询责任。
 
@@ -3176,9 +3187,9 @@ description TEXT) STRICT;
 
 ```
 
-### 8.1.15 serv_：源表详细结构及完整 DDL（13）
+### 8.1.15 serv_ 基础表 DDL（13 张，另 4 张见 §8.1.16.2）
 
-<p class="table-caption">表 8-37 serv_：源表详细结构及完整 DDL（13）</p>
+<p class="table-caption">表 8-37 serv_ 基础表 DDL（13 张，另 4 张见 §8.1.16.2）</p>
 
 | 表名 | 主键 | 外键引用 | 用途/规则 |
 |---|---|---|---|
@@ -3833,7 +3844,7 @@ CREATE UNIQUE INDEX ux_energy_manager_point_scope_role
 
 以下校验作用于 `serv_energy_manager_device.options` 的 `EnergyDeviceBinding`，绑定身份必须和本行 `service_id,device_id` 一致，`model_id/farm_id` 必须与 `inst_device` 连接 `dev_model` 和 `dev_farm` 后的结果一致；不能因 BLOB 内自带设备/型号字符串而跳过外键及权威表关系。现有 `dev_model` **没有**物理模型参数列，不得从名称、设备类型推断额定容量或厂家曲线。本模块只提供经批准的 EnergyManager 模型持久化权威，仍不增加第六张表。持久化 device options 的 `device_type` 字段必须为空，装配时通过 `inst_device.model_id` 关联 `dev_model.device_type` 并填充 `EnergyDeviceBinding.device_type = 18`；不得由 EnergyManager 根据型号名称、测点或功率模型猜测。
 
-<p class="table-caption">表 8-46a EnergyManager 设备强类型配置装配与禁止行为</p>
+<p class="table-caption">表 8-46 EnergyManager 设备强类型配置装配与禁止行为</p>
 
 | 来源与目标类型 | 必备内容及校验 | 不合法数据处理 |
 |---|---|---|
@@ -3849,7 +3860,7 @@ CREATE UNIQUE INDEX ux_energy_manager_point_scope_role
 
 **（2）控制模式、权重及求解器的强类型校验**
 
-<p class="table-caption">表 8-46b EnergyManager 模式与优化配置校验</p>
+<p class="table-caption">表 8-47 EnergyManager 模式与优化配置校验</p>
 
 | 来源与目标字段 | 完整性及约束 |
 |---|---|
@@ -3875,9 +3886,9 @@ CREATE UNIQUE INDEX ux_energy_manager_point_scope_role
 
 **装配边界。** 五张 EM 运行参数表提供生产控制闭包。试验计划与生产配置分表，解码时一并校验。未配置方案或未启用时禁止主动试验，正常生产控制不依赖 EE。
 
-### 8.1.16 task_：源表详细结构及完整 DDL（5）
+### 8.1.16 task_ 基础表与能管扩展 DDL（5 张基础表，扩展见 §8.1.16.2）
 
-<p class="table-caption">表 8-46 task_：源表详细结构及完整 DDL（5）</p>
+<p class="table-caption">表 8-48 task_ 基础表与能管扩展 DDL（5 张基础表，扩展见 §8.1.16.2）</p>
 
 | 表名 | 主键 | 外键引用 | 用途/规则 |
 |---|---|---|---|
@@ -3894,7 +3905,7 @@ CREATE UNIQUE INDEX ux_energy_manager_point_scope_role
 
 ##### 8.1.16.1.1 `task_collector`
 
-<p class="table-caption">表 8-47 task_collector 字段定义</p>
+<p class="table-caption">表 8-49 task_collector 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -3908,7 +3919,7 @@ CREATE UNIQUE INDEX ux_energy_manager_point_scope_role
 
 ##### 8.1.16.1.2 `task_commander`
 
-<p class="table-caption">表 8-48 task_commander 字段定义</p>
+<p class="table-caption">表 8-50 task_commander 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -3921,7 +3932,7 @@ CREATE UNIQUE INDEX ux_energy_manager_point_scope_role
 
 ##### 8.1.16.1.3 `task_data_generator`
 
-<p class="table-caption">表 8-49 task_data_generator 字段定义</p>
+<p class="table-caption">表 8-51 task_data_generator 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -3934,7 +3945,7 @@ CREATE UNIQUE INDEX ux_energy_manager_point_scope_role
 
 ##### 8.1.16.1.4 `task_delivery`
 
-<p class="table-caption">表 8-50 task_delivery 字段定义</p>
+<p class="table-caption">表 8-52 task_delivery 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -3960,7 +3971,7 @@ CREATE UNIQUE INDEX ux_energy_manager_point_scope_role
 
 ##### 8.1.16.1.5 `task_gateway`
 
-<p class="table-caption">表 8-51 task_gateway 字段定义</p>
+<p class="table-caption">表 8-53 task_gateway 字段定义</p>
 
 | 字段 | SQLite 类型 | 非空 | 键 | 默认值 | 业务含义/约束 |
 |---|---|---|---|---|---|
@@ -4109,7 +4120,7 @@ EE 与 EM 在各自单读事务中取得完整闭包和同一计算规则下的�
 
 ### 8.1.17 Views：完整 View 查询定义（27）
 
-<p class="table-caption">表 8-52 Views：完整 View 查询定义（27）</p>
+<p class="table-caption">表 8-54 Views：完整 View 查询定义（27）</p>
 
 | View | 分类 | 读取用途 |
 |---|---|---|
