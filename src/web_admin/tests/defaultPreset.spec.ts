@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import {
-  createFarmCopy,
+  appendFarm,
   editInventory,
   getConfigCounts,
   getTable,
@@ -131,12 +131,18 @@ it('rejects a damaged deployment database without falling back to another librar
 })
 
 it.each(['current', 'blank'] as const)(
-  'creates a %s farm in a separate validated copy',
+  'appends a %s farm without changing existing farms',
   async (basis) => {
     const original = await openConfig(deployBytes)
-    const copy = await createFarmCopy(original, 'simulation', 'wind-new', '新风场', basis)
+    const copy = await appendFarm(
+      original,
+      basis === 'blank' ? '' : 'simulation',
+      'wind-new',
+      '新风场',
+      basis,
+    )
     await validateForExport(copy)
-    expect(copy.farms).toEqual([{ id: 'wind-new', name: '新风场' }])
+    expect(copy.farms).toEqual([...original.farms, { id: 'wind-new', name: '新风场' }])
     const sql = await (
       await import('sql.js')
     ).default({ locateFile: () => resolve('node_modules/sql.js/dist/sql-wasm.wasm') })
@@ -161,14 +167,38 @@ it.each(['current', 'blank'] as const)(
       ]) {
         const rows = 'SELECT * FROM ' + table + " WHERE farm_id='farm-a'"
         expect(after.exec(rows)).toEqual(before.exec(rows))
+        const sourceRows = 'SELECT * FROM ' + table + " WHERE farm_id='simulation'"
+        expect(after.exec(sourceRows)).toEqual(before.exec(sourceRows))
         const count = (db: typeof after, id: string) =>
           db.exec('SELECT COUNT(*) FROM ' + table + " WHERE farm_id='" + id + "'")[0].values[0][0]
         expect(count(after, 'wind-new')).toEqual(
           basis === 'current' ? count(before, 'simulation') : 0,
         )
       }
+      for (const [task, service, key] of [
+        ['task_delivery', 'serv_sink', 'sink_service_id'],
+        ['task_gateway', 'serv_gateway', 'gateway_id'],
+        ['task_commander', 'serv_commander', 'commander_id'],
+        ['task_collector', 'serv_collector', 'collector_id'],
+        ['task_data_generator', 'serv_data_generator', 'generator_id'],
+      ]) {
+        const byFarm = (db: typeof before, farm: string) =>
+          db.exec(
+            `SELECT t.* FROM ${task} t JOIN ${service} s ON t.${key}=s.id WHERE s.farm_id='${farm}' ORDER BY t.id`,
+          )[0]?.values ?? []
+        for (const farm of ['simulation', 'farm-a'])
+          expect(byFarm(after, farm)).toEqual(byFarm(before, farm))
+        expect(byFarm(after, 'wind-new').map((row) => row[0])).toEqual(
+          basis === 'current'
+            ? byFarm(before, 'simulation').map((row) => 'wind-new:' + row[0])
+            : [],
+        )
+      }
+      expect(after.exec("SELECT id FROM serv_sink WHERE farm_id='wind-new' AND enabled=1")).toEqual(
+        [],
+      )
       expect(original.hash).toBe(digest)
-      await expect(createFarmCopy(original, 'simulation', 'farm-a', '重复', basis)).rejects.toThrow(
+      await expect(appendFarm(original, 'simulation', 'farm-a', '重复', basis)).rejects.toThrow(
         '已存在',
       )
     } finally {
@@ -232,10 +262,12 @@ it('persists server ownership, prevents unauthorized control and rebinds actual 
     hostname: 'redis.example.org',
     port: 6380,
   })
-  const copied = await createFarmCopy(checked, farm, 'copy', '复用', 'current')
-  expect(copied.inventory?.servers.find((s) => s.id === 'outside')?.farms).toEqual(['copy'])
-  const blank = await createFarmCopy(checked, farm, 'blank', '空白', 'blank')
-  expect(blank.inventory?.servers.some((s) => s.id === 'outside')).toBe(false)
-  expect(blank.inventory?.servers.find((s) => s.id === 'compose-local')?.farms).toEqual(['farm-a'])
+  const copied = await appendFarm(checked, farm, 'copy', '复用', 'current')
+  expect(copied.inventory?.servers.find((s) => s.id === 'outside')?.farms).toEqual(
+    expect.arrayContaining(['copy', farm]),
+  )
+  const blank = await appendFarm(checked, farm, 'blank', '空白', 'blank')
+  expect(blank.inventory).toEqual(checked.inventory)
+
   await validateForExport(blank)
 })

@@ -132,3 +132,9 @@
   overflow-wrap: anywhere;
   white-space: normal;
 }
+
+.workbench-header-status .theme-toggle {flex:none;margin:0}
+@media(max-width:767px){
+  .workbench-header .workbench-header-status{flex-wrap:nowrap;flex:none}
+  .workbench-header-status .theme-toggle{padding:var(--app-space-1)}
+}

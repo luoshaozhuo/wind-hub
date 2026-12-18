@@ -106,3 +106,18 @@ describe('compact host metrics and trend colors', () => {
     }
   })
 })
+
+it('switches the generated palette in place and restores the selected mode', async () => {
+  const { darkTheme, toggleTheme, applyTheme } = await import('../src/composables/theme')
+  const initial = darkTheme.value
+  try {
+    applyTheme()
+    toggleTheme()
+    expect(document.documentElement.classList.contains('dark')).toBe(!initial)
+    expect(localStorage.getItem('windhub.theme')).toBe(initial ? 'light' : 'dark')
+    toggleTheme()
+    expect(document.documentElement.classList.contains('dark')).toBe(initial)
+  } finally {
+    localStorage.removeItem('windhub.theme')
+  }
+})

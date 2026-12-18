@@ -3,7 +3,8 @@ import FeedbackStack from './components/workbench/FeedbackStack.vue'
 import { notices } from './composables/feedback'
 import { confirmLeave } from './composables/useEditGuard'
 import recipe from './styles/theme.json'
-import { Expand, Fold } from '@element-plus/icons-vue'
+import { darkTheme, toggleTheme } from './composables/theme'
+import { Expand, Fold, Sunny, Moon } from '@element-plus/icons-vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ConfigRelationshipMap from './native-config/ConfigRelationshipMap.vue'
 import {
@@ -84,6 +85,7 @@ const readLocation = (): ReturnType<typeof resolveAdminPreviewLocation> =>
   resolveAdminPreviewLocation(window.location.hash)
 const location = ref(readLocation())
 const mobileNavOpen = ref(false)
+const themeAction = computed(() => (darkTheme.value ? '切换到浅色主题' : '切换到深色主题'))
 const sidebarVisible = ref(!recipe.sideInitial)
 const topMenu = computed(() => !isMobile.value && recipe.layout === 3)
 const leftDock = recipe.dockPos === 3 || (!recipe.dockPos && recipe.layout === 4)
@@ -372,6 +374,15 @@ const energySection = computed(() =>
             <el-button @click="retry">重试</el-button>
           </el-popover>
           <el-tag v-else-if="!isMobile && connecting" type="warning">连接中</el-tag>
+          <el-button
+            class="theme-toggle"
+            circle
+            text
+            :aria-label="themeAction"
+            :title="themeAction"
+            :icon="darkTheme ? Sunny : Moon"
+            @click="toggleTheme"
+          />
           <div id="top-account" v-show="topAccount" />
           <AssistantPanel :mobile="isMobile" />
         </div>

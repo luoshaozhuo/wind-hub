@@ -183,14 +183,3 @@ export function changeInventory(db: Database, farm: string, change: Change) {
     }
   }
 }
-export function clearServers(db: Database, farm: string) {
-  if (!hasInventory(db)) return
-  db.run(
-    'CREATE TEMP TABLE old_servers AS SELECT server_id FROM inst_server_farm WHERE farm_id=?',
-    [farm],
-  )
-  db.run('DELETE FROM inst_server_farm WHERE farm_id=?', [farm])
-  db.run(`DELETE FROM old_servers WHERE server_id IN (SELECT server_id FROM inst_server_farm);
- DELETE FROM inst_infrastructure WHERE server_id IN old_servers;
- DELETE FROM inst_server WHERE id IN old_servers;`)
-}

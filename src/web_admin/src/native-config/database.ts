@@ -1,7 +1,6 @@
 import infrastructureDDL from './infrastructure.sql?raw'
 import {
   changeInventory,
-  clearServers,
   hasInventory,
   readInventory,
   type Change,
@@ -223,56 +222,84 @@ async function snapshot(db: Database, version: Version): Promise<Snapshot> {
   ).join('')
   return { hash, bytes, version, farms, inventory }
 }
-const farmServices = [
-  'serv_collector',
-  'serv_commander',
-  'serv_data_generator',
-  'serv_gateway',
-  'serv_sink',
-  'serv_energy_manager',
-]
-
-function clearFarm(db: Database, source: string) {
-  // Collect only endpoints owned by this farm. Never garbage-collect unrelated idle resources.
-  const run = (sql: string) => db.run(sql, [source])
-  run(
-    `CREATE TEMP TABLE old_storage AS SELECT storage_id AS id FROM serv_storage_farm WHERE farm_id=?`,
+// Only identifiers from this fixed copy plan enter the SQL. Farm values are bound.
+function copyFarmSettings(db: Database, source: string, id: string) {
+  const owned = (table: string) => `SELECT id FROM ${table} WHERE farm_id=?1`
+  const copy = (
+    table: string,
+    where: string,
+    remap: string[] = [],
+    overrides: Record<string, string> = {},
+  ) => {
+    const cols = query(db, 'PRAGMA table_info(' + quote(table) + ')').map((row) => String(row[1]))
+    const values = cols.map((col) => {
+      if (col === 'farm_id') return '?2'
+      if (remap.includes(col)) return "?2 || ':' || " + quote(col)
+      return overrides[col] ?? quote(col)
+    })
+    db.run(
+      `INSERT INTO ${quote(table)} (${cols.map(quote)}) SELECT ${values} FROM ${quote(table)} WHERE ${where}`,
+      [source, id],
+    )
+  }
+  db.run(
+    'UPDATE dev_farm SET description=(SELECT description FROM dev_farm WHERE id=?) WHERE id=?',
+    [source, id],
   )
-  run(`CREATE TEMP TABLE old_sink AS
-    SELECT sink_id AS id FROM task_delivery WHERE sink_service_id IN (SELECT id FROM serv_sink WHERE farm_id=?1)
-    UNION SELECT kafka_sink_id FROM serv_storage WHERE id IN old_storage
-    UNION SELECT sink_id FROM inst_sink_ext_gateway WHERE gateway_id IN
-      (SELECT id FROM task_gateway WHERE gateway_id IN (SELECT id FROM serv_gateway WHERE farm_id=?1))`)
-  run(`CREATE TEMP TABLE old_broker AS SELECT broker_id AS id FROM serv_collector WHERE farm_id=?1
-    UNION SELECT broker_id FROM serv_sink WHERE farm_id=?1`)
-  for (const [table, key, owner] of [
-    ['task_commander', 'commander_id', 'serv_commander'],
-    ['task_delivery', 'sink_service_id', 'serv_sink'],
-    ['task_collector', 'collector_id', 'serv_collector'],
-    ['task_gateway', 'gateway_id', 'serv_gateway'],
-    ['task_data_generator', 'generator_id', 'serv_data_generator'],
-    ...['point', 'device', 'policy', 'mode'].map((kind) => [
-      'serv_energy_manager_' + kind,
-      'service_id',
-      'serv_energy_manager',
-    ]),
-    ...['ads', 'iec104', 'modbus'].map((kind) => [
-      'inst_dev_ext_' + kind,
-      'device_id',
-      'inst_device',
-    ]),
+  copy('dev_group', 'farm_id=?1')
+  copy('inst_device', 'farm_id=?1', ['id'])
+  for (const type of ['ads', 'iec104', 'modbus'])
+    copy('inst_dev_ext_' + type, `device_id IN (${owned('inst_device')})`, ['device_id'])
+  // A second active owner of an output endpoint would violate the runtime contract.
+  for (const service of [
+    'collector',
+    'commander',
+    'data_generator',
+    'gateway',
+    'sink',
+    'energy_manager',
   ])
-    run(`DELETE FROM ${table} WHERE ${key} IN (SELECT id FROM ${owner} WHERE farm_id=?)`)
-  for (const table of [...farmServices, 'serv_storage_farm', 'inst_device', 'dev_group'])
-    run(`DELETE FROM ${table} WHERE farm_id=?`)
-  db.run(`DELETE FROM serv_storage WHERE id IN old_storage AND id NOT IN (SELECT storage_id FROM serv_storage_farm);
-    DELETE FROM old_sink WHERE id IN (SELECT sink_id FROM task_delivery UNION SELECT kafka_sink_id FROM serv_storage);
-    DELETE FROM inst_broker WHERE id IN old_broker AND NOT EXISTS
-      (SELECT 1 FROM serv_collector WHERE broker_id=inst_broker.id UNION ALL SELECT 1 FROM serv_sink WHERE broker_id=inst_broker.id);`)
-  for (const kind of ['gateway', 'kafka', 'modbus', 'redis'])
-    db.run(`DELETE FROM inst_sink_ext_${kind} WHERE sink_id IN old_sink`)
-  db.run('DELETE FROM inst_sink WHERE id IN old_sink')
-  clearServers(db, source)
+    copy('serv_' + service, 'farm_id=?1', ['id'], { enabled: '0' })
+  copy('serv_storage_farm', 'farm_id=?1')
+  if (hasInventory(db)) {
+    copy('inst_server_farm', 'farm_id=?1')
+    copy('inst_dependency', `commander_id IN (${owned('serv_commander')})`, ['commander_id'])
+  }
+  for (const type of ['mode', 'policy', 'device', 'point'])
+    copy('serv_energy_manager_' + type, `service_id IN (${owned('serv_energy_manager')})`, [
+      'service_id',
+      'device_id',
+      'id',
+    ])
+  copy('task_gateway', `gateway_id IN (${owned('serv_gateway')})`, [
+    'id',
+    'gateway_id',
+    'device_id',
+  ])
+  copy('task_commander', `commander_id IN (${owned('serv_commander')})`, [
+    'id',
+    'commander_id',
+    'device_id',
+    'gateway_task_id',
+  ])
+  copy('task_collector', `collector_id IN (${owned('serv_collector')})`, ['id', 'collector_id'])
+  copy('task_data_generator', `generator_id IN (${owned('serv_data_generator')})`, [
+    'id',
+    'generator_id',
+  ])
+  // Gateway outputs point to farm-specific tasks. Other outputs are shared endpoints.
+  const gatewayTasks = `SELECT id FROM task_gateway WHERE gateway_id IN (${owned('serv_gateway')})`
+  const gatewayOutputs = `SELECT sink_id FROM inst_sink_ext_gateway WHERE gateway_id IN (${gatewayTasks})`
+  copy('inst_sink', `id IN (${gatewayOutputs})`, ['id'])
+  copy('inst_sink_ext_gateway', `gateway_id IN (${gatewayTasks})`, ['sink_id', 'gateway_id'])
+  copy(
+    'task_delivery',
+    `sink_service_id IN (${owned('serv_sink')})`,
+    ['id', 'sink_service_id', 'collector_id'],
+    {
+      sink_id: `CASE WHEN sink_id IN (${gatewayOutputs}) THEN ?2 || ':' || sink_id ELSE sink_id END`,
+    },
+  )
 }
 
 export async function editInventory(file: Snapshot, farm: string, change: Change) {
@@ -288,7 +315,7 @@ export async function editInventory(file: Snapshot, farm: string, change: Change
   })
 }
 
-export async function createFarmCopy(
+export async function appendFarm(
   file: Snapshot,
   source: string,
   id: string,
@@ -298,32 +325,11 @@ export async function createFarmCopy(
   if (file.version !== '2.1.0') throw Error('新建风场需要 2.1.0 工作库。')
   return withDb(file, async (db) => {
     if (query(db, 'SELECT 1 FROM dev_farm WHERE id=?', [id]).length) throw Error('风场 ID 已存在。')
-    if (
-      source
-        ? !enabledFarms(db).some((f) => f.id === source)
-        : basis === 'current' || enabledFarms(db).length
-    )
+    if (basis === 'current' && !enabledFarms(db).some((f) => f.id === source))
       throw Error('请先选择当前风场。')
     db.run('PRAGMA foreign_keys=ON; BEGIN')
     db.run('INSERT INTO dev_farm(id,name,enabled) VALUES (?,?,1)', [id, name])
-    if (source) {
-      if (basis === 'current') {
-        db.run(
-          'UPDATE dev_farm SET description=(SELECT description FROM dev_farm WHERE id=?) WHERE id=?',
-          [source, id],
-        )
-        db.run(
-          'INSERT INTO dev_group ("group",description,farm_id) SELECT "group",description,? FROM dev_group WHERE farm_id=?',
-          [id, source],
-        )
-        for (const table of [...farmServices, 'inst_device', 'serv_storage_farm'])
-          db.run(`UPDATE ${table} SET farm_id=? WHERE farm_id=?`, [id, source])
-        if (hasInventory(db))
-          db.run('UPDATE inst_server_farm SET farm_id=? WHERE farm_id=?', [id, source])
-        db.run('DELETE FROM dev_group WHERE farm_id=?', [source])
-      } else clearFarm(db, source)
-      db.run('DELETE FROM dev_farm WHERE id=?', [source])
-    }
+    if (basis === 'current') copyFarmSettings(db, source, id)
     basicIntegrity(db)
     validateResourceContracts(db)
     db.run('COMMIT')

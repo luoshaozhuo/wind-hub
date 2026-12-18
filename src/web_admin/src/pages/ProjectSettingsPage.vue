@@ -5,13 +5,14 @@ import { confirmAction } from '../composables/useEditGuard'
 import { Bell, Download, Plus, Promotion, RefreshRight, Upload } from '@element-plus/icons-vue'
 import type { WindFarmOption } from '../domain/projectConfig'
 import { normalizeFarmId, validFarmId } from '../domain/projectConfig'
-import { createFarmCopy, validateForExport, type Snapshot } from '../native-config/database'
+import { validateForExport, type Snapshot } from '../native-config/database'
 import {
   nativeDraft,
   nativeError,
   nativeReady,
   nativeMode,
   persistNative,
+  requestFarmCreation,
   workingDatabase,
   decodeWorkingFile,
 } from '../native-config/store'
@@ -82,20 +83,10 @@ async function createFarm() {
     if (!validFarmId(id) || !name || name.length > 80) throw Error('请填写有效的风场名称和 ID。')
     if (!previous || previous.hash !== sourceHash.value || source !== activeSite.value)
       throw Error('工作库或当前风场已变化，请重新打开新增窗口。')
-    const next = await createFarmCopy(previous, source, id, name, basis)
-    if (
-      source &&
-      !(await confirmReplacement(
-        '确认替换当前风场',
-        `将在工作副本中用「${name}」（${id}）替换「${source}」，${basis === 'blank' ? '清除其专属配置' : '继承其配置'}。将先下载原库备份，其他风场不变。`,
-      ))
+    await requestFarmCreation(
+      { id, name, basis, source: basis === 'current' ? source : '' },
+      previous.hash,
     )
-      return
-    if (!mounted || native.value?.hash !== previous.hash || source !== activeSite.value)
-      throw Error('工作库或当前风场已变化，未替换。')
-    if (source)
-      download(previous.bytes, source + '-backup-' + previous.hash.slice(0, 8), '原工作库')
-    await persistNative(next, previous.hash)
     activeSite.value = id
     auditAttempt('新增风场', id, '修改')('成功')
     creatingFarm.value = false
@@ -527,16 +518,16 @@ const canNotify = computed(
         {{
           sourceSite
             ? newFarm.basis === 'blank'
-              ? '清除当前风场专属的设备分组、实例、服务和任务。'
-              : '继承当前风场的分组、实例、服务和任务，请复核连接地址。'
+              ? '新风场不含设备分组、实例、服务和任务。'
+              : '复制分组、设备、服务和任务，共用服务器和基础设施。复制的服务默认停用，请复核地址后启用。'
             : ''
         }}
-        保留工作库中的字典、设备型号、测点集、测点分组和点表。不会自动推送或部署。
+        原风场不变。共用字典、设备型号和点表，不自动推送或部署。
       </p>
     </el-form>
     <template #footer>
       <el-button :disabled="savingFarm" @click="creatingFarm = false">取消</el-button>
-      <el-button type="primary" :loading="savingFarm" @click="createFarm">新增</el-button>
+      <el-button type="primary" :loading="savingFarm" @click="createFarm">创建</el-button>
     </template>
   </el-dialog>
 </template>

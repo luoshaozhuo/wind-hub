@@ -4,8 +4,9 @@ import { http, HttpResponse } from 'msw'
 import { useAccountPreview } from '../stores/accountPreview'
 import { useAuditPreview } from '../stores/auditPreview'
 import type { SessionInfo } from '../stores/session'
-import { decodeWorkingFile } from '../native-config/store'
-import type { Snapshot } from '../native-config/database'
+import { decodeWorkingFile, type FarmCreation } from '../native-config/store'
+import { validFarmId } from '../domain/projectConfig'
+import { appendFarm, type Snapshot } from '../native-config/database'
 import { loadStartupDatabase } from '../native-config/startupDatabase'
 import { bytesOf, type FarmDraft } from '../native-config/configDraft'
 function session() {
@@ -72,6 +73,34 @@ export const adminResources = [
       })
     } catch (e) {
       return fail(e, 500)
+    }
+  }),
+  http.post(root + '/farms', async ({ request }) => {
+    try {
+      const file = await currentFile()
+      if (typeof file.bytes === 'string') throw Error('新建风场需要 2.1.0 工作库。')
+      if (request.headers.get('If-Match') !== '"' + file.hash + '"')
+        throw new Conflict('工作库已变化，请核对后重试。')
+      const { id, name, source, basis } = (await request.json()) as FarmCreation
+      if (
+        typeof id !== 'string' ||
+        !validFarmId(id) ||
+        typeof name !== 'string' ||
+        !name.trim() ||
+        name.length > 80 ||
+        typeof source !== 'string' ||
+        (basis === 'current' ? !source : basis !== 'blank' || source !== '')
+      )
+        throw Error('风场信息或新建方式无效。')
+      const next = await appendFarm(file as Snapshot, source, id, name.trim(), basis)
+      await write(next, file.hash)
+      setRegistry(next.inventory)
+      return new HttpResponse(next.bytes, {
+        status: 201,
+        headers: { 'Content-Type': 'application/vnd.sqlite3', 'Cache-Control': 'no-store' },
+      })
+    } catch (e) {
+      return fail(e, e instanceof Conflict ? 409 : 400)
     }
   }),
   http.put(root + '/database', async ({ request }) => {

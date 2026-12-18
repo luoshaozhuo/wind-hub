@@ -1,3 +1,4 @@
+import { darkTheme } from '../composables/theme'
 import type { TooltipComponentOption } from 'echarts'
 import { formatMeasurement } from './format'
 
@@ -7,6 +8,8 @@ import { formatMeasurement } from './format'
 // series、axis 数据、legend 与业务 tooltip 仍由各页面自行定义。
 
 function css(name: string): string {
+  // Track theme changes in computed chart options, including canvas-only charts.
+  void darkTheme.value
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 }
 

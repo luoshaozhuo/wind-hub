@@ -125,3 +125,26 @@ export async function persistNative(file: Snapshot | FarmDraft, expected: string
   activate(file)
   channel?.postMessage('changed')
 }
+
+export type FarmCreation = { id: string; name: string; source: string; basis: 'current' | 'blank' }
+export async function requestFarmCreation(input: FarmCreation, expected: string) {
+  const token = generation
+  const response = await fetch(API_BASE + '/api/v1/admin/farms', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'If-Match': '"' + expected + '"' },
+    body: JSON.stringify(input),
+    signal: AbortSignal.timeout(20000),
+  })
+  if (!response.ok) {
+    if (token === generation && (response.status === 409 || response.status === 412))
+      await reloadNative()
+    throw normalizeApiError(await response.json().catch(() => null), response.status)
+  }
+  const file = await openConfig(new Uint8Array(await response.arrayBuffer()))
+  if (token !== generation) throw Error('工作库已变化，请核对风场列表。')
+  if (!file.farms.some((f) => f.id === input.id))
+    throw Error('返回的工作库中缺少新增风场，请重新加载。')
+  generation++
+  activate(file)
+  channel?.postMessage('changed')
+}
