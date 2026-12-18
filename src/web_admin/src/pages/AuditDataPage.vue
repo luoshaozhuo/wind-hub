@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TablePager from '../components/workbench/TablePager.vue'
 import { computed, ref, watch } from 'vue'
 import { useTableViewport } from '../composables/useTableViewport'
 import { WORKBENCH_MOCK } from '../api/workbench'
@@ -13,14 +14,26 @@ const query = ref('')
 const category = ref('all')
 const result = ref('all')
 const page = ref(1)
-const { tableViewport, tableHeight, pageSize } = useTableViewport(page, 15)
-watch([query, category, result], () => {
+const period = ref<[Date, Date]>()
+const selectedId = ref('')
+const selected = computed(() => audit.events.find((event) => event.id === selectedId.value))
+const detail = computed({
+  get: () => !!selected.value,
+  set: (open: boolean) => {
+    if (!open) selectedId.value = ''
+  },
+})
+const { tableViewport, tableHeight, capacity, pageSize } = useTableViewport(page, 15)
+watch([query, category, result, period], () => {
   page.value = 1
 })
 const filtered = computed(() => {
   const term = query.value.trim().toLowerCase()
   return audit.events.filter(
     (event) =>
+      (!period.value ||
+        (Date.parse(event.at) >= period.value[0].getTime() &&
+          Date.parse(event.at) <= period.value[1].getTime())) &&
       (category.value === 'all' || event.category === category.value) &&
       (result.value === 'all' || event.result === result.value) &&
       [event.actor, event.action, event.target].some((text) => text.toLowerCase().includes(term)),
@@ -52,12 +65,19 @@ const rows = computed(() =>
     >
       <template #actions>
         <el-button size="small" :disabled="!filtered.length" @click="downloadAuditCsv(filtered)"
-          >导出 CSV（{{ filtered.length }} 条）</el-button
+          >导出筛选结果 CSV（{{ filtered.length }} 条）</el-button
         >
       </template>
       <el-form class="workbench-query" label-position="top">
         <el-form-item label="搜索"
           ><el-input v-model="query" clearable placeholder="操作者 / 操作 / 对象"
+        /></el-form-item>
+        <el-form-item label="时间范围（本地时间）"
+          ><el-date-picker
+            v-model="period"
+            type="datetimerange"
+            start-placeholder="开始时间"
+            end-placeholder="结束时间"
         /></el-form-item>
         <el-form-item label="类别"
           ><el-select v-model="category" aria-label="审计类别">
@@ -108,18 +128,44 @@ const rows = computed(() =>
             </template></el-table-column
           >
           <el-table-column prop="source" label="记录来源" min-width="95" />
+          <el-table-column fixed="right" label="详情" width="76"
+            ><template #default="{ row }"
+              ><el-button
+                link
+                type="primary"
+                :aria-label="'查看记录 ' + row.id"
+                @click="selectedId = row.id"
+                >查看</el-button
+              ></template
+            ></el-table-column
+          >
         </el-table>
-        <el-pagination
-          v-if="filtered.length > pageSize"
-          class="app-fit-table-footer"
+        <TablePager
+          automatic
+          v-model:capacity="capacity"
           v-model:current-page="page"
-          :total="filtered.length"
           :page-size="pageSize"
-          layout="prev, pager, next"
-          :pager-count="5"
-          small
+          :total="filtered.length"
         />
       </div>
     </WorkbenchPanel>
+    <el-drawer v-model="detail" title="操作明细" size="min(460px,100vw)" append-to-body>
+      <el-descriptions v-if="selected" :column="1" border>
+        <el-descriptions-item label="事件标识">{{ selected.id }}</el-descriptions-item>
+        <el-descriptions-item label="时间">{{
+          formatTimestamp(new Date(selected.at))
+        }}</el-descriptions-item>
+        <el-descriptions-item label="操作人">{{ selected.actor }}</el-descriptions-item>
+        <el-descriptions-item label="对象">{{ selected.target }}</el-descriptions-item>
+        <el-descriptions-item label="操作">{{ selected.action }}</el-descriptions-item>
+        <el-descriptions-item label="影响范围">{{
+          selected.scope || '未提供'
+        }}</el-descriptions-item>
+        <el-descriptions-item label="结果">{{ selected.result }}</el-descriptions-item>
+        <el-descriptions-item label="来源"
+          >{{ selected.source }} · 非正式审计凭证</el-descriptions-item
+        >
+      </el-descriptions>
+    </el-drawer>
   </div>
 </template>

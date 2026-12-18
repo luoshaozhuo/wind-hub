@@ -11,7 +11,7 @@ import {
 import { workspaces } from '../../domain/workspaces'
 import type { WorkspaceId } from '../../domain/workspaces'
 
-const props = defineProps<{ active: WorkspaceId; farmLocked?: boolean }>()
+const props = defineProps<{ active: WorkspaceId; farmLocked?: boolean; vertical?: boolean }>()
 defineEmits<{ select: [value: WorkspaceId] }>()
 
 const icons = {
@@ -36,6 +36,7 @@ const options = computed(() =>
 <template>
   <nav class="workspace-dock" aria-label="工作区">
     <el-segmented
+      :direction="vertical ? 'vertical' : 'horizontal'"
       :model-value="active"
       :options="options"
       aria-label="切换工作区"
@@ -96,7 +97,10 @@ const options = computed(() =>
   }
 
   /* Keep icon-only options named for assistive technology. */
-  .workspace-dock-item:not(.is-current) .workspace-dock-label {
+  .workspace-dock
+    :deep(.el-segmented:not(.is-vertical))
+    .workspace-dock-item:not(.is-current)
+    .workspace-dock-label {
     position: absolute;
     clip-path: inset(50%);
     overflow: hidden;

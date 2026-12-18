@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import TablePager from '../../components/workbench/TablePager.vue'
+import { useTableViewport } from '../../composables/useTableViewport'
+
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { siteDiagnosticsApi } from '../../api/workbench'
 import {
@@ -22,8 +25,8 @@ const props = defineProps<{
 const networkInput = ref('')
 const targetInput = ref('')
 const hostPage = ref(1)
-const pageSize = 12
-const start = computed(() => (hostPage.value - 1) * pageSize)
+const { tableViewport, tableHeight, pageSize, capacity } = useTableViewport(hostPage, 20)
+const start = computed(() => (hostPage.value - 1) * pageSize.value)
 const network = computed(() => subnetOf(networkInput.value)?.network)
 const device = computed(() =>
   props.instances.find(({ id }) => 'instance:' + id === targetInput.value),
@@ -169,24 +172,27 @@ function probe() {
       <el-skeleton v-else-if="discovering" class="app-mt-3" :rows="3" animated />
       <template v-else-if="hosts">
         <p class="app-caption">{{ hosts.network }} · {{ hosts.hosts.length }} 台有响应</p>
-        <el-table
-          :data="hosts.hosts.slice(start, start + pageSize)"
-          row-key="ip"
-          size="small"
-          :empty-text="hosts.hasSamples ? '模拟样本中没有发现有响应的主机' : 'Mock 暂无此网段样本'"
-        >
-          <el-table-column label="IP" prop="ip" min-width="125" />
-          <el-table-column label="主机名" min-width="100">
-            <template #default="{ row }">{{ row.hostname ?? '未解析' }}</template>
-          </el-table-column>
-        </el-table>
-        <div v-if="hosts.hosts.length > pageSize" class="pagination">
-          <el-pagination
+        <div ref="tableViewport" class="app-fit-table">
+          <el-table
+            :height="tableHeight"
+            :data="hosts.hosts.slice(start, start + pageSize)"
+            row-key="ip"
+            size="small"
+            :empty-text="
+              hosts.hasSamples ? '模拟样本中没有发现有响应的主机' : 'Mock 暂无此网段样本'
+            "
+          >
+            <el-table-column label="IP" prop="ip" min-width="125" />
+            <el-table-column label="主机名" min-width="100">
+              <template #default="{ row }">{{ row.hostname ?? '未解析' }}</template>
+            </el-table-column>
+          </el-table>
+          <TablePager
+            automatic
+            v-model:capacity="capacity"
             v-model:current-page="hostPage"
             :page-size="pageSize"
             :total="hosts.hosts.length"
-            small
-            layout="prev, pager, next"
           />
         </div>
       </template>
@@ -265,9 +271,7 @@ function probe() {
         </p>
         <p class="app-caption">
           共 {{ ports.ports.length }} 个端口 ·
-          {{
-            ports.ports.filter((port) => port.state === 'open').length
-          }}
+          {{ ports.ports.filter((port) => port.state === 'open').length }}
           个开放。说明是端口用途，不等于确认服务可用。
         </p>
         <el-table :data="ports.ports" row-key="port" size="small" empty-text="没有可显示的端口结果">

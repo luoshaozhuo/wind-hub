@@ -3,7 +3,7 @@
 // Data/Trend feature 生命周期。业务状态在各自 feature composable，
 // 这里只做组合（页面以 device_id 为 key 重建本组件实现设备切换重置）。
 import { computed, ref, toRef } from 'vue'
-import { ElMessageBox } from 'element-plus'
+import { confirmAction } from '../../composables/useEditGuard'
 import DeviceCommandPanel from './DeviceCommandPanel.vue'
 import DeviceConfigPanel from './DeviceConfigPanel.vue'
 import DeviceDataPanel from './DeviceDataPanel.vue'
@@ -60,7 +60,7 @@ function connValue(key: string, fallback: unknown = '') {
 
 async function confirmDiscard(): Promise<boolean> {
   try {
-    await ElMessageBox.confirm('Discard unsaved Device changes?', 'Unsaved Changes', {
+    await confirmAction('Discard unsaved Device changes?', 'Unsaved Changes', {
       type: 'warning',
       confirmButtonText: 'Discard',
     })

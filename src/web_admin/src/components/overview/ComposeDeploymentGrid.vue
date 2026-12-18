@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Download, Plus, Upload } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
+import { feedback } from '../../composables/feedback'
+
 import { databaseCheck, type ProjectDatabase } from '../../mocks/projectDatabase'
 import {
   canAdd,
@@ -105,8 +106,8 @@ async function readFile(event: Event) {
     )
     emit('save', { ...plan, nodes }, '导入 Compose', 'Compose')
     if (!plan.baseline)
-      ElMessage.warning('未找到唯一匹配的样例镜像，请检查 Compose 或选择基准镜像。')
-    else ElMessage.success('已导入 Compose 并匹配基准镜像。未运行任何服务。')
+      feedback.warning('未找到唯一匹配的样例镜像，请检查 Compose 或选择基准镜像。')
+    else feedback.success('已导入 Compose 并匹配基准镜像。未运行任何服务。')
   } catch (error) {
     notice.value = error instanceof Error ? error.message : '导入失败。'
   } finally {

@@ -3,7 +3,8 @@
 // API 监听地址属部署参数（后端拒绝变更），仅作只读展示；
 // 时区/日志/目录/时间同步等宿主参数后端不提供，一律不展示。
 import { computed, reactive, ref, watch } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { feedback } from '../composables/feedback'
+import { confirmAction } from '../composables/useEditGuard'
 import { useMutation, useQuery } from '@tanstack/vue-query'
 import { useConfigStore } from '../stores/config'
 import { queryClient } from '../api/queryClient'
@@ -78,10 +79,10 @@ const saveMutation = useMutation({
       adsLocalAms: settings.ads_local_ams_net_id || '',
     })
     settingsSnapshot.value = JSON.stringify(form)
-    ElMessage.success('System settings applied')
+    feedback.success('System settings applied')
   },
   onError: (error) => {
-    ElMessage.error(error instanceof Error ? error.message : String(error))
+    feedback.error(error instanceof Error ? error.message : String(error))
   },
 })
 function fillDemoSite() {
@@ -99,7 +100,7 @@ async function save() {
     !form.siteName.trim() ||
     Boolean(form.adsLocalIp.trim()) !== Boolean(form.adsLocalAms.trim())
   ) {
-    ElMessage.error('Required fields cannot be empty')
+    feedback.error('Required fields cannot be empty')
     return
   }
   const parts = form.adsLocalAms.split('.')
@@ -107,7 +108,7 @@ async function save() {
     form.adsLocalAms.trim() &&
     (parts.length !== 6 || parts.some((p) => !/^\d+$/.test(p) || Number(p) > 255))
   ) {
-    ElMessage.error('Local AMS Net ID must contain 6 numeric octets')
+    feedback.error('Local AMS Net ID must contain 6 numeric octets')
     return
   }
   const adsDeviceCount = configStore.devices.filter(
@@ -118,7 +119,7 @@ async function save() {
     form.adsLocalAms.trim() !== (settingsQuery.data.value?.ads_local_ams_net_id ?? '')
   if (adsDeviceCount && adsChanged) {
     try {
-      await ElMessageBox.confirm(
+      await confirmAction(
         'ADS identity changes can affect ' +
           adsDeviceCount +
           ' ADS devices and require connection reinitialization when applied.',

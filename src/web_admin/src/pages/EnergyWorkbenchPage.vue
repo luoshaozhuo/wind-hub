@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { useTaskTab } from '../composables/useTaskTab'
 import { computed, onMounted, onScopeDispose, ref, watch } from 'vue'
-import { ElMessageBox } from 'element-plus'
+import { confirmChange } from '../composables/useEditGuard'
+import { formatTimestamp } from '../utils/format'
 import type { EChartsOption } from 'echarts'
 import { useEnergyWorkbench } from '../composables/useWorkbench'
 import { WORKBENCH_MOCK } from '../api/workbench'
@@ -69,7 +71,7 @@ const canTarget = computed(
     target.value >= targetLimit.value.min &&
     target.value <= targetLimit.value.max,
 )
-const scope = ref('farm')
+const scope = useTaskTab('energy/EnergyControl')
 const device = ref('')
 const deviceStatus = computed(() => data.value?.devices.find(({ id }) => id === device.value))
 const authorizing = ref(false)
@@ -81,14 +83,13 @@ watch(
   },
   { immediate: true },
 )
-watch(
-  [targetChannel, () => data.value?.targetKw, () => data.value?.targetKvar],
-  ([ch, p, q]) => {
-    const previous = ch === 'P' ? p : q
-    target.value = previous ?? undefined
-  },
-  { immediate: true },
-)
+watch([targetChannel, scope, () => props.section, manual], () => {
+  target.value = undefined
+})
+let alive = true
+onScopeDispose(() => {
+  alive = false
+})
 const farmActive = computed(() => props.section === 'control' && !onDevice.value && !!data.value)
 const singleActive = computed(() => onDevice.value && !!deviceStatus.value?.communicating)
 const frameAt = (at: number): EnergyFrame =>
@@ -193,6 +194,7 @@ const chart = computed<EChartsOption>(() => {
     series: [
       {
         name: '有功目标',
+        lineStyle: { type: 'dashed' },
         type: 'line',
         showSymbol: false,
         data: history.map((item) => [item.time, item.targetKw]),
@@ -207,19 +209,60 @@ const chart = computed<EChartsOption>(() => {
   }
 })
 async function submit(operation: EnergyOperation, label: string, done?: () => void) {
-  if (authorizing.value || loading.value) return
+  if (busy.value || !WORKBENCH_MOCK || !props.seeded || !data.value || props.section !== 'control')
+    return
+  const unit =
+    'device' in operation
+      ? data.value.devices.find((item) => item.id === operation.device)
+      : undefined
+  if ('device' in operation && (!unit?.communicating || unit.id !== device.value)) return
+  const context = () =>
+    JSON.stringify([
+      props.farm,
+      props.section,
+      scope.value,
+      device.value,
+      targetChannel.value,
+      target.value,
+      data.value?.automatic,
+      data.value?.enabled,
+      data.value?.controlDevices,
+      data.value?.strategies,
+      data.value?.targetKw,
+      data.value?.targetKvar,
+      unit ? deviceStatus.value : undefined,
+    ])
+  const initial = context()
+  const readings = unit ?? data.value
+  const range =
+    operation.action === 'set-control-devices'
+      ? '，涉及 ' + operation.devices.length + ' 台设备：' + operation.devices.join('、')
+      : ''
   authorizing.value = true
   try {
-    await ElMessageBox.confirm(`确认${label}？仅执行 Mock。`, '确认控制操作', {
-      type: 'warning',
-      confirmButtonText: '确认',
-      cancelButtonText: '返回',
-    })
-  } catch {
-    return
+    if (
+      !(await confirmChange(
+        '确认' + label,
+        props.farm +
+          ' · ' +
+          (unit?.id || '全场') +
+          ' · ' +
+          formatTimestamp(new Date(liveNow.value)) +
+          '，反馈 ' +
+          formatMeasurement(readings.measuredKw, 7) +
+          ' kW / ' +
+          formatMeasurement(readings.measuredKvar, 7) +
+          ' kvar' +
+          range +
+          '。仅改变模拟状态。',
+        '执行模拟操作',
+      ))
+    )
+      return
   } finally {
     authorizing.value = false
   }
+  if (!alive || !props.seeded || loading.value || initial !== context()) return
   operate(operation, {
     onSuccess: () => {
       liveNow.value = Date.now()
@@ -255,6 +298,10 @@ function submitTarget() {
 <template>
   <div class="workbench-stack admin-compact-stack energy-workbench">
     <WorkbenchHeader compact v-bind="copy" />
+    <el-tabs v-if="section === 'control'" v-model="scope" aria-label="控制范围">
+      <el-tab-pane label="全场控制" name="farm" />
+      <el-tab-pane label="单机控制" name="device" />
+    </el-tabs>
     <WorkbenchConnection feature="能量管理" />
     <el-alert v-if="error" :title="error.message" type="error" :closable="false" show-icon />
     <el-empty
@@ -262,10 +309,6 @@ function submitTarget() {
       :description="farm ? '当前风场未接入能量管理 Mock' : '请先在基本配置中选择风场'"
     />
     <template v-else-if="data">
-      <el-tabs v-if="section === 'control'" v-model="scope" aria-label="控制范围">
-        <el-tab-pane label="全场控制" name="farm" />
-        <el-tab-pane label="单机控制" name="device" />
-      </el-tabs>
       <div v-if="section !== 'control'" class="workbench-grid admin-compact-stack">
         <el-card shadow="never">
           <el-statistic

@@ -2,7 +2,8 @@
 // 删除（含继承排除）与重置覆盖。变更经 usePointTableImpact 确认影响面后
 // 由 configStore.mutate 显式持久化。
 import { computed, reactive, ref, type ComputedRef, type Ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { feedback } from '../composables/feedback'
+
 import { pointOrigin, pointsOfTable, validateAddress } from '../domain/points'
 import { useConfigStore } from '../stores/config'
 import { DATA_TYPES } from '../domain/types'
@@ -111,36 +112,36 @@ export function usePointEditor(pointTable: Ref<string>, protocol: ComputedRef<Pr
     const list = configStore.points[pointTable.value]
     if (!list) return false
     if (!id) {
-      ElMessage.error('Point ID is required')
+      feedback.error('Point ID is required')
       return false
     }
     if (editing.value && id !== editing.value) {
-      ElMessage.warning('Point ID is stable after creation')
+      feedback.warning('Point ID is stable after creation')
       return false
     }
     if (
       !editing.value &&
       pointsOfTable(configStore, pointTable.value).some((p) => p.point_id === id)
     ) {
-      ElMessage.error('Point ID "' + id + '" already exists in this Point Table')
+      feedback.error('Point ID "' + id + '" already exists in this Point Table')
       return false
     }
     if (!draft.point_groups.length) {
-      ElMessage.error('point_groups must be non-empty')
+      feedback.error('point_groups must be non-empty')
       return false
     }
     const address = draftAddress()
     const err = validateAddress(protocol.value, address)
     if (err) {
-      ElMessage.error(err)
+      feedback.error(err)
       return false
     }
     if (!DATA_TYPES.includes(draft.data_type)) {
-      ElMessage.error('Invalid data_type')
+      feedback.error('Invalid data_type')
       return false
     }
     if (!configStore.units[draft.unit]) {
-      ElMessage.error('Invalid unit')
+      feedback.error('Invalid unit')
       return false
     }
 
@@ -175,7 +176,7 @@ export function usePointEditor(pointTable: Ref<string>, protocol: ComputedRef<Pr
       if (table) table.remove_points = (table.remove_points || []).filter((pid) => pid !== id)
     })
 
-    ElMessage.success(editing.value ? 'Point updated and applied ' : 'Point added and applied ')
+    feedback.success(editing.value ? 'Point updated and applied ' : 'Point added and applied ')
     return true
   }
 
@@ -204,7 +205,7 @@ export function usePointEditor(pointTable: Ref<string>, protocol: ComputedRef<Pr
           table.remove_points.push(p.point_id)
       }
     })
-    ElMessage.success(origin === 'inherited' ? 'Inherited point excluded ' : 'Point deleted ')
+    feedback.success(origin === 'inherited' ? 'Inherited point excluded ' : 'Point deleted ')
   }
 
   async function resetOverride(p: PointDef) {
@@ -222,7 +223,7 @@ export function usePointEditor(pointTable: Ref<string>, protocol: ComputedRef<Pr
       const table = configStore.pointTables.find((t) => t.id === pointTable.value)
       if (table) table.remove_points = table.remove_points.filter((id) => id !== p.point_id)
     })
-    ElMessage.success('Override reset to parent definition ')
+    feedback.success('Override reset to parent definition ')
   }
 
   return {

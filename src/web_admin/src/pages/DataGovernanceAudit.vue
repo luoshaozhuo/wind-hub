@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TablePager from '../components/workbench/TablePager.vue'
 import { computed, ref, watch } from 'vue'
 import { useTableViewport } from '../composables/useTableViewport'
 import { WORKBENCH_MOCK } from '../api/workbench'
@@ -22,7 +23,7 @@ const outcome = ref('all')
 const query = ref('')
 const page = ref(1)
 const selectedId = ref('')
-const { tableViewport, tableHeight, pageSize: size } = useTableViewport(page, 15)
+const { tableViewport, tableHeight, capacity, pageSize: size } = useTableViewport(page, 15)
 const matches = computed(() =>
   filterDataAudit(audit.events, {
     view: view.value,
@@ -147,15 +148,12 @@ watch(
               </template>
             </el-table-column>
           </el-table>
-          <el-pagination
-            v-if="matches.length > size"
-            class="app-fit-table-footer"
+          <TablePager
+            automatic
+            v-model:capacity="capacity"
             v-model:current-page="page"
-            :total="matches.length"
             :page-size="size"
-            layout="prev, pager, next"
-            :pager-count="5"
-            small
+            :total="matches.length"
           />
         </div>
       </div>

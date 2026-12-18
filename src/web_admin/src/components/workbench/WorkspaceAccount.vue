@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { QuestionFilled, SwitchButton, User } from '@element-plus/icons-vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { feedback } from '../../composables/feedback'
+import { useEditGuard } from '../../composables/useEditGuard'
 import { WORKBENCH_MOCK } from '../../api/workbench'
 import { useAccountPreview } from '../../stores/accountPreview'
 
@@ -37,24 +38,23 @@ async function command(value: string) {
     error.value = ''
     profileOpen.value = true
   }
-  if (value === 'logout' && account.current) {
-    try {
-      await ElMessageBox.confirm(
-        '只会退出本标签页中的 wind-hub 演示会话，不影响 ChatGPT 登录。',
-        '退出登录',
-        {
-          confirmButtonText: '退出演示会话',
-          cancelButtonText: '取消',
-          type: 'warning',
-        },
-      )
-      emit('logout')
-    } catch {
-      /* The current session stays open. */
-    }
+  if (value === 'logout' && account.current) emit('logout')
+}
+const mayClose = useEditGuard(
+  '个人信息',
+  () =>
+    profileOpen.value &&
+    (displayName.value !== account.current?.name ||
+      phone.value !== account.current?.phone ||
+      email.value !== account.current?.email ||
+      !!password.value),
+)
+async function closeProfile() {
+  if (!saving.value && (await mayClose())) {
+    profileOpen.value = false
+    password.value = ''
   }
 }
-
 async function save() {
   if (saving.value) return
   saving.value = true
@@ -65,7 +65,7 @@ async function save() {
     )
     password.value = ''
     profileOpen.value = false
-    ElMessage.success('个人信息已保存')
+    feedback.success('个人信息已保存')
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '保存失败。'
   } finally {
@@ -105,7 +105,13 @@ async function save() {
         </el-dropdown-menu>
       </template>
     </el-dropdown>
-    <el-dialog v-model="profileOpen" append-to-body title="修改个人信息" width="min(28rem, 94vw)">
+    <el-dialog
+      v-model="profileOpen"
+      :before-close="closeProfile"
+      append-to-body
+      title="修改个人信息"
+      width="min(28rem, 94vw)"
+    >
       <el-form label-position="top" @submit.prevent="save">
         <el-form-item label="账号 ID"
           ><el-input :model-value="account.current?.id" readonly
@@ -128,7 +134,7 @@ async function save() {
         /></el-form-item>
         <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
         <div class="workbench-actions workspace-account-actions">
-          <el-button @click="profileOpen = false">取消</el-button>
+          <el-button @click="closeProfile">取消</el-button>
           <el-button native-type="submit" type="primary" :loading="saving">保存</el-button>
         </div>
       </el-form>

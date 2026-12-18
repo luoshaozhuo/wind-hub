@@ -4,7 +4,8 @@
 import * as echarts from 'echarts'
 import { computed, nextTick, onBeforeUnmount, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { useEventListener, useIntervalFn } from '@vueuse/core'
-import { ElMessage } from 'element-plus'
+import { feedback } from '../composables/feedback'
+
 import { fetchDeviceTrend } from '../api/devices'
 import { baseAxisLabel, baseAxisLine, baseChartOption, baseSplitLine } from '../utils/chartTheme'
 import { formatTimestamp } from '../utils/format'
@@ -69,7 +70,7 @@ export function useDeviceTrend(
 
   async function recordRawData() {
     if (!device.value || !signals.value.length) {
-      ElMessage.warning('Select at least one trend signal first')
+      feedback.warning('Select at least one trend signal first')
       return
     }
     recording.value = true
@@ -91,7 +92,7 @@ export function useDeviceTrend(
       a.download = `${device.value.device_id}_waveform_${range.value.replace(/\s+/g, '_')}.csv`
       a.click()
       URL.revokeObjectURL(url)
-      ElMessage.success('Raw waveform data exported ')
+      feedback.success('Raw waveform data exported ')
     } finally {
       recording.value = false
     }

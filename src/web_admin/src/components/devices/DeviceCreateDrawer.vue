@@ -2,7 +2,8 @@
 // 新建设备 feature：单台创建表单与批量模板创建，独立于设备列表页。
 // 协议连接字段逻辑统一走 domain/deviceConnection；批量预览走 domain/deviceBatch。
 import { computed, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { feedback } from '../../composables/feedback'
+
 import ProtocolConnectionFields from './ProtocolConnectionFields.vue'
 import {
   amsNetIdFromHost,
@@ -100,15 +101,15 @@ function addDevice() {
   const model = newDevModel.value
 
   if (!id || !host) {
-    ElMessage.error('Device ID and Host are required')
+    feedback.error('Device ID and Host are required')
     return
   }
   if (configStore.devices.some((d) => d.device_id === id)) {
-    ElMessage.error(`Device ${id} already exists`)
+    feedback.error(`Device ${id} already exists`)
     return
   }
   if (!model) {
-    ElMessage.error('Select a valid model')
+    feedback.error('Select a valid model')
     return
   }
   if (
@@ -116,13 +117,13 @@ function addDevice() {
       (g) => g.id === newDev.value.group && g.device_type === model.device_type,
     )
   ) {
-    ElMessage.error('Select a valid device group')
+    feedback.error('Select a valid device group')
     return
   }
 
   const connError = validateConnectionForm(newDev.value.connection, model.protocol)
   if (connError) {
-    ElMessage.error(connError)
+    feedback.error(connError)
     return
   }
   const { extensions, port } = connectionOverridesFromForm(newDev.value.connection, model)
@@ -141,7 +142,7 @@ function addDevice() {
     configStore.deviceVerification[id] = emptyVerification()
   })
   open.value = false
-  ElMessage.success('Device created ')
+  feedback.success('Device created ')
 }
 
 // ---- 批量创建 ----
@@ -178,16 +179,16 @@ function createBatchDevices() {
   const model = batchModel.value
   const rows = batchPreview.value
   if (!model || !rows.length) {
-    ElMessage.error('No devices to create')
+    feedback.error('No devices to create')
     return
   }
   if (rows.some((r) => r.error)) {
-    ElMessage.error('Resolve all Batch Preview errors before creating devices')
+    feedback.error('Resolve all Batch Preview errors before creating devices')
     return
   }
   const group = configStore.deviceGroups.find((g) => g.id === batch.value.group)
   if (!group || group.device_type !== model.device_type) {
-    ElMessage.error('Device Group must match the selected Model')
+    feedback.error('Device Group must match the selected Model')
     return
   }
 
@@ -209,7 +210,7 @@ function createBatchDevices() {
     }
   })
   open.value = false
-  ElMessage.success(rows.length + ' devices created from templates ')
+  feedback.success(rows.length + ' devices created from templates ')
 }
 </script>
 

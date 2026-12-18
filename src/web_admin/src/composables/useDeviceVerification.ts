@@ -3,7 +3,8 @@
 // configStore.verifyDevice 多步编排；这里只做 UI 级互斥与消息。
 // 互斥状态为模块级单例：页面 Verify All 与 Drawer 单台 Verify 共享同一把锁。
 import { computed, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { feedback } from '../composables/feedback'
+
 import { useAuditAttempt } from './useAuditAttempt'
 import { emptyVerification } from '../domain/devices'
 import { useConfigStore } from '../stores/config'
@@ -41,21 +42,21 @@ export function useDeviceVerification() {
       '数据治理',
     )(v.state === 'success' ? '成功' : v.state === 'warning' ? '部分完成' : '失败')
     if (quiet) return
-    if (v.state === 'success') ElMessage.success(`${d.device_id}: verification passed`)
+    if (v.state === 'success') feedback.success(`${d.device_id}: verification passed`)
     else if (v.state === 'warning')
-      ElMessage.warning(`${d.device_id}: point verification partially failed`)
+      feedback.warning(`${d.device_id}: point verification partially failed`)
     else if (v.errors[0]?.stage === 'network')
-      ElMessage.error(`${d.device_id}: network verification failed`)
+      feedback.error(`${d.device_id}: network verification failed`)
     else if (v.errors[0]?.stage === 'protocol')
-      ElMessage.error(`${d.device_id}: protocol verification failed`)
-    else ElMessage.error(`${d.device_id}: verification failed`)
+      feedback.error(`${d.device_id}: protocol verification failed`)
+    else feedback.error(`${d.device_id}: verification failed`)
   }
 
   async function verifyAll(targets: DeviceInst[]) {
     const configStore = useConfigStore()
     if (verifyOperationActive.value) return
     if (!targets.length) {
-      ElMessage.warning('No devices match current filters')
+      feedback.warning('No devices match current filters')
       return
     }
 
@@ -68,9 +69,9 @@ export function useDeviceVerification() {
         '操作',
         '数据治理',
       )(failed === targets.length ? '失败' : failed || warning ? '部分完成' : '成功')
-      if (failed) ElMessage.error(`Verification complete: ${failed} failed, ${warning} warning`)
-      else if (warning) ElMessage.warning(`Verification complete: ${warning} warning`)
-      else ElMessage.success('Verification complete')
+      if (failed) feedback.error(`Verification complete: ${failed} failed, ${warning} warning`)
+      else if (warning) feedback.warning(`Verification complete: ${warning} warning`)
+      else feedback.success('Verification complete')
     } finally {
       verifyAllRunning.value = false
     }

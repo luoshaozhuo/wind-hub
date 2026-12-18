@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TablePager from '../components/workbench/TablePager.vue'
 import { computed, ref, watch } from 'vue'
 import { useTableViewport } from '../composables/useTableViewport'
 import {
@@ -20,7 +21,7 @@ const query = ref('')
 const page = ref(1)
 const filters = ref<TableFilters>({})
 const sort = ref<TableSort>()
-const { tableViewport, tableHeight, pageSize: size } = useTableViewport(page, 12)
+const { tableViewport, tableHeight, capacity, pageSize: size } = useTableViewport(page, 12)
 const active = computed(() => props.views.find((v) => v.key === selected.value) ?? props.views[0])
 const table = computed(() =>
   active.value?.key === 'used_iec104_type' ? 'meta_iec104_type' : (active.value?.key ?? ''),
@@ -139,13 +140,12 @@ const source = computed(
         </el-table-column>
       </el-table>
       <div v-if="active?.source !== 'unavailable'" class="catalog-foot app-fit-table-footer">
-        <span aria-live="polite">共 {{ matches.length }} 条</span>
-        <el-pagination
-          v-if="matches.length > size"
+        <TablePager
+          automatic
+          v-model:capacity="capacity"
           v-model:current-page="page"
           :page-size="size"
           :total="matches.length"
-          layout="prev, pager, next"
         />
       </div>
     </div>

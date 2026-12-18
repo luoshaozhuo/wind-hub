@@ -2,7 +2,8 @@
 import { useAuditAttempt } from '../composables/useAuditAttempt'
 const auditAttempt = useAuditAttempt()
 import { computed, reactive, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { feedback } from '../composables/feedback'
+import { confirmAction } from '../composables/useEditGuard'
 import { useConfigStore } from '../stores/config'
 import type { SinkDef, SinkType } from '../domain/types'
 import { statusTagType } from '../utils/status'
@@ -180,7 +181,7 @@ function validate() {
 function save() {
   const issue = validate()
   if (issue) {
-    ElMessage.error(issue)
+    feedback.error(issue)
     return
   }
   const values = connection()
@@ -214,7 +215,7 @@ function save() {
     })
   }
   drawerOpen.value = false
-  ElMessage.success('已提交 Sink 配置修改')
+  feedback.success('已提交 Sink 配置修改')
 }
 
 async function verify(sink: SinkDef) {
@@ -236,11 +237,9 @@ async function controlSink(sink: SinkDef, operation: SinkOperation) {
   if (busy.value) return
   if (operation === 'clear') {
     try {
-      await ElMessageBox.confirm(
-        `清空 Sink ${sink.name} 的独立消费积压？请先停止此 Sink。`,
-        '确认清空',
-        { type: 'warning' },
-      )
+      await confirmAction(`清空 Sink ${sink.name} 的独立消费积压？请先停止此 Sink。`, '确认清空', {
+        type: 'warning',
+      })
     } catch {
       return
     }
@@ -252,10 +251,10 @@ async function controlSink(sink: SinkDef, operation: SinkOperation) {
     await manageSink(sink.name, operation)
     record('成功')
     await queryClient.invalidateQueries({ queryKey: qk.sinks })
-    ElMessage.success(`Sink ${sink.name}: ${operation} 已执行`)
+    feedback.success(`Sink ${sink.name}: ${operation} 已执行`)
   } catch (error) {
     record('待核对')
-    ElMessage.error(error instanceof Error ? error.message : String(error))
+    feedback.error(error instanceof Error ? error.message : String(error))
   } finally {
     busy.value = false
   }
@@ -263,11 +262,11 @@ async function controlSink(sink: SinkDef, operation: SinkOperation) {
 
 async function remove(sink: SinkDef) {
   if (configStore.tasks.some((task) => task.sinks.includes(sink.name))) {
-    ElMessage.error('仍有 Task 引用该 Sink，不能删除')
+    feedback.error('仍有 Task 引用该 Sink，不能删除')
     return
   }
   try {
-    await ElMessageBox.confirm(`删除 Sink ${sink.name}？`, '确认删除', { type: 'warning' })
+    await confirmAction(`删除 Sink ${sink.name}？`, '确认删除', { type: 'warning' })
   } catch {
     return
   }

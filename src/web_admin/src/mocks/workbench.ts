@@ -1,3 +1,4 @@
+import manifest from '../../release-baseline/default_db.manifest.json'
 import { mockHistoryExport, mockHistoryPreview, type HistoryFilter } from '../domain/historyData'
 import type { TimeRange } from '../domain/sampleRange'
 import { delay, http, HttpResponse } from 'msw'
@@ -170,11 +171,19 @@ function operate(operation: AdminOperation) {
   return HttpResponse.json(adminSnapshot())
 }
 
-const energy = makeEnergyState()
+const sampleEnergy = makeEnergyState()
+const configuredEnergy = makeEnergyState()
+function sampleFarm(id: unknown) {
+  return id === manifest.farm_id || eligibleProject(id)
+}
 const energyFarm = mockState.settings.site_id
 const eligibleEnergy = (request: Request) => {
   const farm = new URL(request.url).searchParams.get('farm')
-  return farm === energyFarm && eligibleProject(farm)
+  return farm === manifest.farm_id
+    ? sampleEnergy
+    : farm === energyFarm && eligibleProject(farm)
+      ? configuredEnergy
+      : undefined
 }
 
 const storage: StorageStats = {
@@ -389,12 +398,14 @@ export const workbenchHandlers = [
   ),
   http.get(`${api}/storage`, () => HttpResponse.json(storage)),
   http.get(`${api}/energy`, ({ request }) => {
-    if (!eligibleEnergy(request)) return fail('当前风场未接入能量管理 Mock。', 404)
+    const energy = eligibleEnergy(request)
+    if (!energy) return fail('当前风场未接入能量管理 Mock。', 404)
     settleEnergyRestarts(energy)
     return HttpResponse.json(energy)
   }),
   http.post(`${api}/energy`, async ({ request }) => {
-    if (!eligibleEnergy(request)) return fail('当前风场未接入能量管理 Mock。', 404)
+    const energy = eligibleEnergy(request)
+    if (!energy) return fail('当前风场未接入能量管理 Mock。', 404)
     const operation = (await request.json()) as EnergyOperation
     if (request.signal.aborted || !eligibleEnergy(request))
       return fail('请求已取消或风场已变化。', 409)
@@ -404,7 +415,7 @@ export const workbenchHandlers = [
   http.post(`${api}/history/query`, async ({ request }) => {
     try {
       const filter = (await request.json()) as HistoryFilter
-      return HttpResponse.json(mockHistoryPreview(filter, eligibleProject(filter?.farm)))
+      return HttpResponse.json(mockHistoryPreview(filter, sampleFarm(filter?.farm)))
     } catch (error) {
       return fail(error instanceof Error ? error.message : '查询失败。')
     }
@@ -415,7 +426,7 @@ export const workbenchHandlers = [
         filter: HistoryFilter
         range?: TimeRange
       }
-      return HttpResponse.json(mockHistoryExport(filter, range, eligibleProject(filter?.farm)))
+      return HttpResponse.json(mockHistoryExport(filter, range, sampleFarm(filter?.farm)))
     } catch (error) {
       return fail(error instanceof Error ? error.message : '导出失败。')
     }

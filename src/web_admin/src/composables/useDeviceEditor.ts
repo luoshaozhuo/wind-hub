@@ -1,7 +1,8 @@
 // 设备配置编辑 feature：编辑表单加载/脏跟踪、model 切换、保存（含 Task
 // 影响确认与运行实例停恢复）与删除。所有修改经 configStore.mutate 显式持久化。
 import { computed, ref, type Ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { feedback } from '../composables/feedback'
+import { confirmAction } from './useEditGuard'
 import {
   applyModelDefaults,
   connectionOverridesFromForm,
@@ -87,26 +88,26 @@ export function useDeviceEditor(
     const oldDeviceId = target.device_id
     const newDeviceId = editForm.value.device_id.trim()
     if (!newDeviceId) {
-      ElMessage.error('Device ID is required')
+      feedback.error('Device ID is required')
       return
     }
     if (newDeviceId !== oldDeviceId) {
-      ElMessage.warning('Device ID is stable after creation')
+      feedback.warning('Device ID is stable after creation')
       return
     }
 
     const model = editSelectedModel.value
     if (!model) {
-      ElMessage.error('Select a valid model')
+      feedback.error('Select a valid model')
       return
     }
     const group = configStore.deviceGroups.find((g) => g.id === editForm.value.device_group)
     if (!group || group.device_type !== model.device_type) {
-      ElMessage.error('Device Group must match the selected Model device type')
+      feedback.error('Device Group must match the selected Model device type')
       return
     }
     if (!editForm.value.host.trim()) {
-      ElMessage.error('Host is required')
+      feedback.error('Host is required')
       return
     }
 
@@ -123,18 +124,18 @@ export function useDeviceEditor(
     const running = affectedTasks.filter((t) => t.runtime === 'RUNNING')
     if ((modelChanged || groupChanged || endpointChanged) && affectedTasks.length) {
       try {
-        await ElMessageBox.confirm(
-          '<b>Device Configuration Change Impact</b><br><br>' +
+        await confirmAction(
+          'Device Configuration Change Impact\n\n' +
             affectedTasks.length +
             ' Task definition(s) affected; ' +
             running.length +
-            ' currently running.<br>' +
-            (modelChanged ? 'Device Model / Point Table binding will change.<br>' : '') +
-            (groupChanged ? 'Device Group task membership will be recalculated.<br>' : '') +
-            (endpointChanged ? 'The device connection will be rebuilt.<br>' : '') +
-            '<br>Only affected acquisition instances will be stopped and restored if still valid.',
+            ' currently running.\n' +
+            (modelChanged ? 'Device Model / Point Table binding will change.\n' : '') +
+            (groupChanged ? 'Device Group task membership will be recalculated.\n' : '') +
+            (endpointChanged ? 'The device connection will be rebuilt.\n' : '') +
+            '\nOnly affected acquisition instances will be stopped and restored if still valid.',
           'Apply Device Changes',
-          { type: 'warning', confirmButtonText: 'Apply Changes', dangerouslyUseHTMLString: true },
+          { type: 'warning', confirmButtonText: 'Apply Changes' },
         )
       } catch {
         return
@@ -160,7 +161,7 @@ export function useDeviceEditor(
     })
 
     loadEditForm()
-    ElMessage.success('Device config updated ')
+    feedback.success('Device config updated ')
   }
 
   async function deleteDevice() {
@@ -174,19 +175,19 @@ export function useDeviceEditor(
     )
 
     try {
-      await ElMessageBox.confirm(
-        '<b>Delete Device "' +
+      await confirmAction(
+        'Delete Device "' +
           id +
-          '"?</b><br><br>' +
+          '"?\n\n' +
           running.length +
-          ' running Task definition(s) have instances affected.<br>' +
+          ' running Task definition(s) have instances affected.\n' +
           directTasks.length +
-          ' direct Task definition(s) will be kept and become INVALID.<br>' +
+          ' direct Task definition(s) will be kept and become INVALID.\n' +
           groupTasks.length +
-          ' group Task definition(s) will remain and continue with their other devices.<br><br>' +
+          ' group Task definition(s) will remain and continue with their other devices.\n\n' +
           'No Task definition will be deleted automatically.',
         'Delete Device',
-        { type: 'warning', confirmButtonText: 'Delete', dangerouslyUseHTMLString: true },
+        { type: 'warning', confirmButtonText: 'Delete' },
       )
     } catch {
       return
@@ -198,7 +199,7 @@ export function useDeviceEditor(
       delete configStore.deviceVerification[id]
     })
     options.onDeleted?.()
-    ElMessage.success('Device deleted; referenced task definitions were preserved ')
+    feedback.success('Device deleted; referenced task definitions were preserved ')
   }
 
   return {

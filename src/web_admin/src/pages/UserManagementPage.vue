@@ -1,6 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { useEditGuard, confirmChange } from '../composables/useEditGuard'
+import { useTableViewport } from '../composables/useTableViewport'
+import TablePager from '../components/workbench/TablePager.vue'
+import { computed, ref, watch } from 'vue'
+import { feedback } from '../composables/feedback'
+
 import { Plus } from '@element-plus/icons-vue'
 import { WORKBENCH_MOCK } from '../api/workbench'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
@@ -30,15 +34,29 @@ const list = computed(() => {
     [user.id, user.name, user.role].some((text) => text.toLowerCase().includes(term)),
   )
 })
-const addRow = freshUser()
-const tableRows = computed(() => [...list.value, addRow])
-function mergeAddRow({ row, columnIndex }: { row: PreviewUser; columnIndex: number }) {
-  if (row.id !== addRow.id) return
-  return columnIndex === 0 ? [1, 7] : [0, 0]
+const page = ref(1)
+const { tableViewport, tableHeight, pageSize, capacity } = useTableViewport(page, 20)
+watch(query, () => (page.value = 1))
+const tableRows = computed(() =>
+  list.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value),
+)
+const original = ref(freshUser())
+const mayClose = useEditGuard(
+  '用户资料',
+  () =>
+    editOpen.value &&
+    (!!password.value || JSON.stringify(draft.value) !== JSON.stringify(original.value)),
+)
+async function closeEdit() {
+  if (!saving.value && (await mayClose())) {
+    editOpen.value = false
+    password.value = ''
+  }
 }
 function edit(user?: PreviewUser) {
   existing.value = Boolean(user)
   draft.value = user ? { ...user } : freshUser()
+  original.value = { ...draft.value }
   password.value = ''
   error.value = ''
   editOpen.value = true
@@ -47,10 +65,25 @@ async function save() {
   if (saving.value) return
   saving.value = true
   try {
-    await account.saveUser(draft.value, existing.value ? draft.value.id : undefined, password.value)
+    const input = { ...draft.value }
+    const before = original.value
+    const changes = []
+    if (input.role !== before.role) changes.push('角色从' + before.role + '变为' + input.role)
+    if (before.enabled && !input.enabled) changes.push('停用后该账号将无法登录')
+    if (
+      changes.length &&
+      !(await confirmChange('变更账号 ' + (input.id || input.name), changes.join('。'), '确认变更'))
+    )
+      return
+    if (
+      existing.value &&
+      JSON.stringify(account.users.find((user) => user.id === input.id)) !== JSON.stringify(before)
+    )
+      throw Error('账号已变化，请重新打开并核对。')
+    await account.saveUser(input, existing.value ? input.id : undefined, password.value)
     password.value = ''
     editOpen.value = false
-    ElMessage.success('演示用户已保存')
+    feedback.success('演示用户已保存')
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '保存失败。'
   } finally {
@@ -83,43 +116,52 @@ async function save() {
           class="user-search"
         />
       </template>
-      <el-table
-        :data="tableRows"
-        row-key="id"
-        :span-method="mergeAddRow"
-        size="small"
-        aria-label="用户列表"
-      >
-        <el-table-column prop="name" label="姓名" min-width="120">
-          <template #default="{ row }">
-            <el-button v-if="row.id === addRow.id" :icon="Plus" text type="primary" @click="edit()">
-              新增用户
-            </el-button>
-            <template v-else>{{ row.name }}</template>
-          </template>
-        </el-table-column>
-        <el-table-column prop="id" label="账号 ID" min-width="125" />
-        <el-table-column prop="role" label="角色" min-width="95" />
-        <el-table-column prop="phone" label="联系电话" min-width="125" />
-        <el-table-column prop="email" label="联系邮箱" min-width="145" show-overflow-tooltip />
-        <el-table-column label="状态" width="85">
-          <template #default="{ row }"
-            ><el-tag :type="row.enabled ? 'success' : 'info'" effect="plain">{{
-              row.enabled ? '启用' : '停用'
-            }}</el-tag></template
-          >
-        </el-table-column>
-        <el-table-column fixed="right" label="操作" width="100">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="edit(row)">编辑</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-      <p v-if="!list.length" class="app-caption">没有符合条件的用户。</p>
+      <div ref="tableViewport" class="app-fit-table">
+        <el-table
+          :height="tableHeight"
+          show-overflow-tooltip
+          empty-text="没有符合条件的用户"
+          :data="tableRows"
+          row-key="id"
+          size="small"
+          aria-label="用户列表"
+        >
+          <el-table-column prop="name" label="姓名" min-width="120" />
+          <el-table-column prop="id" label="账号 ID" min-width="125" />
+          <el-table-column prop="role" label="角色" min-width="95" />
+          <el-table-column prop="phone" label="联系电话" min-width="125" />
+          <el-table-column prop="email" label="联系邮箱" min-width="145" show-overflow-tooltip />
+          <el-table-column label="状态" width="85">
+            <template #default="{ row }"
+              ><el-tag :type="row.enabled ? 'success' : 'info'" effect="plain">{{
+                row.enabled ? '启用' : '停用'
+              }}</el-tag></template
+            >
+          </el-table-column>
+          <el-table-column fixed="right" label="操作" width="100">
+            <template #default="{ row }">
+              <el-button link type="primary" :aria-label="'编辑用户 ' + row.id" @click="edit(row)"
+                >编辑</el-button
+              >
+            </template>
+          </el-table-column>
+        </el-table>
+        <div class="app-fit-table-footer">
+          <el-button :icon="Plus" text type="primary" @click="edit()">新增用户</el-button>
+          <TablePager
+            automatic
+            v-model:capacity="capacity"
+            v-model:current-page="page"
+            :page-size="pageSize"
+            :total="list.length"
+          />
+        </div>
+      </div>
     </WorkbenchPanel>
   </div>
   <el-dialog
     v-model="editOpen"
+    :before-close="closeEdit"
     append-to-body
     :title="existing ? '编辑用户' : '新增用户'"
     width="min(28rem, 94vw)"
@@ -157,7 +199,7 @@ async function save() {
       /></el-form-item>
       <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
       <div class="workbench-actions user-dialog-actions">
-        <el-button @click="editOpen = false">取消</el-button>
+        <el-button @click="closeEdit">取消</el-button>
         <el-button native-type="submit" type="primary" :loading="saving">保存</el-button>
       </div>
     </el-form>

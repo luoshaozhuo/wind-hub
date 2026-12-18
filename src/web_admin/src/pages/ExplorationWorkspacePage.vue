@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { useTaskTab } from '../composables/useTaskTab'
 import { computed, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { feedback } from '../composables/feedback'
+
 import { WORKBENCH_MOCK } from '../api/workbench'
 import ExplorationDataPicker from '../components/workbench/ExplorationDataPicker.vue'
 import ExplorationResult from '../components/workbench/ExplorationResult.vue'
@@ -27,7 +29,7 @@ import type { PageId } from '../domain/workspaces'
 
 const props = defineProps<{ page: PageId }>()
 const emit = defineEmits<{ navigate: [page: PageId] }>()
-const regimeTab = ref<'cluster' | 'load'>('cluster')
+const regimeTab = useTaskTab('analysis/AnalysisRegime')
 const selection = ref<Selection>({ device: 'WTG-01', signal: 'power', start: 0, length: 240 })
 const method = ref<Method>('time')
 const parameter = ref(0)
@@ -65,7 +67,7 @@ watch(
 )
 
 watch(
-  () => props.page,
+  () => [props.page, regimeTab.value],
   () => {
     const configured = props.page === 'AnalysisRegime' ? regimeTab.value : theme.value?.[3]
     if (!configured) {
@@ -80,11 +82,6 @@ watch(
   { immediate: true },
 )
 
-function selectRegimeTab(value: string | number) {
-  if (value !== 'load' && value !== 'cluster') return
-  setMethod(value)
-  if (value === 'load') selection.value.signal = 'load'
-}
 function optionLabel(value: number) {
   return method.value === 'load'
     ? ['全部工况', '样例低风区', '样例中风区', '样例高风区'][value]
@@ -108,7 +105,7 @@ function save() {
     parameter: parameter.value,
   }
   writeAnalysisSnapshot(saved.value)
-  ElMessage.success('当前样本范围已保存')
+  feedback.success('当前样本范围已保存')
 }
 function restore() {
   if (saved.value) selection.value = { ...saved.value.selection }
@@ -127,12 +124,7 @@ function restore() {
       show-icon
     />
     <template v-else>
-      <el-tabs
-        v-if="page === 'AnalysisRegime'"
-        v-model="regimeTab"
-        aria-label="工况归集视图"
-        @tab-change="selectRegimeTab"
-      >
+      <el-tabs v-if="page === 'AnalysisRegime'" v-model="regimeTab" aria-label="工况归集视图">
         <el-tab-pane label="工况分组" name="cluster" />
         <el-tab-pane label="载荷谱" name="load" />
       </el-tabs>

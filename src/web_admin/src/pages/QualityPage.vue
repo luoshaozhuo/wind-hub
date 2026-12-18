@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TablePager from '../components/workbench/TablePager.vue'
 import { useAuditAttempt } from '../composables/useAuditAttempt'
 const auditAttempt = useAuditAttempt()
 import * as echarts from 'echarts'
@@ -66,10 +67,10 @@ const drawerPages = reactive<Record<DrawerTable, number>>({
   problems: 1,
 })
 const drawerPageSizes = reactive<Record<DrawerTable, number>>({
-  tasks: 10,
-  devices: 10,
-  errors: 10,
-  problems: 10,
+  tasks: 20,
+  devices: 20,
+  errors: 20,
+  problems: 20,
 })
 const chartEl = ref<HTMLElement | null>(null)
 let chart: echarts.ECharts | null = null
@@ -139,12 +140,6 @@ const pagedCommunicationEvents = computed(() => {
 
 watch(channelWindow, () => {
   acquisitionPage.value = 1
-  eventPage.value = 1
-})
-watch(acquisitionPageSize, () => {
-  acquisitionPage.value = 1
-})
-watch(eventPageSize, () => {
   eventPage.value = 1
 })
 
@@ -413,13 +408,12 @@ onBeforeUnmount(() => {
                 show-overflow-tooltip
               />
             </el-table>
-            <div v-if="acquisitionChannelCount > acquisitionPageSize" class="pagination">
-              <el-pagination
+            <div class="pagination">
+              <TablePager
+                v-model:capacity="acquisitionPageSize"
                 v-model:current-page="acquisitionPage"
-                v-model:page-size="acquisitionPageSize"
-                :page-sizes="[20, 50, 100]"
+                :page-size="acquisitionPageSize"
                 :total="acquisitionChannelCount"
-                :layout="isMobile ? 'prev, pager, next' : 'total, sizes, prev, pager, next'"
               />
             </div>
           </el-card>
@@ -487,13 +481,12 @@ onBeforeUnmount(() => {
                 show-overflow-tooltip
               />
             </el-table>
-            <div v-if="communicationEvents.length > eventPageSize" class="pagination">
-              <el-pagination
+            <div class="pagination">
+              <TablePager
+                v-model:capacity="eventPageSize"
                 v-model:current-page="eventPage"
-                v-model:page-size="eventPageSize"
-                :page-sizes="[50, 100, 200]"
+                :page-size="eventPageSize"
                 :total="communicationEvents.length"
-                :layout="isMobile ? 'prev, pager, next' : 'total, sizes, prev, pager, next'"
               />
             </div>
           </el-card>
@@ -700,13 +693,12 @@ onBeforeUnmount(() => {
               show-overflow-tooltip
             />
           </el-table>
-          <div v-if="drawer.problems.length > drawerPageSizes.problems" class="pagination">
-            <el-pagination
+          <div class="pagination">
+            <TablePager
+              v-model:capacity="drawerPageSizes.problems"
               v-model:current-page="drawerPages.problems"
-              v-model:page-size="drawerPageSizes.problems"
-              :page-sizes="[10, 20, 50]"
+              :page-size="drawerPageSizes.problems"
               :total="drawer.problems.length"
-              :layout="isMobile ? 'prev, pager, next' : 'total, sizes, prev, pager, next'"
             />
           </div>
         </section>
@@ -721,13 +713,12 @@ onBeforeUnmount(() => {
               :label="key"
               min-width="130"
           /></el-table>
-          <div v-if="drawer.tasks.length > drawerPageSizes.tasks" class="pagination">
-            <el-pagination
+          <div class="pagination">
+            <TablePager
+              v-model:capacity="drawerPageSizes.tasks"
               v-model:current-page="drawerPages.tasks"
-              v-model:page-size="drawerPageSizes.tasks"
-              :page-sizes="[10, 20, 50]"
+              :page-size="drawerPageSizes.tasks"
               :total="drawer.tasks.length"
-              :layout="isMobile ? 'prev, pager, next' : 'total, sizes, prev, pager, next'"
             />
           </div>
         </section>
@@ -742,13 +733,12 @@ onBeforeUnmount(() => {
               :label="key"
               min-width="130"
           /></el-table>
-          <div v-if="drawer.devices.length > drawerPageSizes.devices" class="pagination">
-            <el-pagination
+          <div class="pagination">
+            <TablePager
+              v-model:capacity="drawerPageSizes.devices"
               v-model:current-page="drawerPages.devices"
-              v-model:page-size="drawerPageSizes.devices"
-              :page-sizes="[10, 20, 50]"
+              :page-size="drawerPageSizes.devices"
               :total="drawer.devices.length"
-              :layout="isMobile ? 'prev, pager, next' : 'total, sizes, prev, pager, next'"
             />
           </div>
         </section>
@@ -763,13 +753,12 @@ onBeforeUnmount(() => {
               :label="key"
               min-width="150"
           /></el-table>
-          <div v-if="drawer.errors.length > drawerPageSizes.errors" class="pagination">
-            <el-pagination
+          <div class="pagination">
+            <TablePager
+              v-model:capacity="drawerPageSizes.errors"
               v-model:current-page="drawerPages.errors"
-              v-model:page-size="drawerPageSizes.errors"
-              :page-sizes="[10, 20, 50]"
+              :page-size="drawerPageSizes.errors"
               :total="drawer.errors.length"
-              :layout="isMobile ? 'prev, pager, next' : 'total, sizes, prev, pager, next'"
             />
           </div>
         </section>

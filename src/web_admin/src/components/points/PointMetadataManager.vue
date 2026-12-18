@@ -3,7 +3,8 @@
 // 草稿与脏跟踪为本组件 UI/编辑状态；影响面确认与运行 Task 停恢复走
 // usePointTableImpact；持久化一律经 configStore.mutate。
 import { computed, reactive, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { feedback } from '../../composables/feedback'
+import { confirmAction } from '../../composables/useEditGuard'
 import { usePointTableImpact } from '../../composables/usePointTableImpact'
 import { useViewport } from '../../composables/useViewport'
 import {
@@ -71,7 +72,7 @@ async function beforeManageClose(done: () => void) {
     return
   }
   try {
-    await ElMessageBox.confirm('Discard unsaved metadata changes?', 'Unsaved Changes', {
+    await confirmAction('Discard unsaved metadata changes?', 'Unsaved Changes', {
       type: 'warning',
       confirmButtonText: 'Discard',
     })
@@ -183,7 +184,7 @@ function editTable(id: string) {
 async function saveTable() {
   const id = tableDraft.id.trim()
   if (!id) {
-    ElMessage.error('Point Table ID is required')
+    feedback.error('Point Table ID is required')
     return
   }
 
@@ -191,18 +192,18 @@ async function saveTable() {
     (t) => t.id === id && t.id !== tableEditingId.value,
   )
   if (duplicate) {
-    ElMessage.error('Point table "' + id + '" already exists')
+    feedback.error('Point table "' + id + '" already exists')
     return
   }
 
   if (tableDraft.extends) {
     const parent = configStore.pointTables.find((t) => t.id === tableDraft.extends)
     if (!parent || parent.protocol !== tableDraft.protocol) {
-      ElMessage.error('Parent table must use the same protocol')
+      feedback.error('Parent table must use the same protocol')
       return
     }
     if (descendantTableIds(configStore, id).includes(tableDraft.extends)) {
-      ElMessage.error('Point table inheritance cycle is not allowed')
+      feedback.error('Point table inheritance cycle is not allowed')
       return
     }
   }
@@ -211,11 +212,11 @@ async function saveTable() {
     const target = configStore.pointTables.find((t) => t.id === tableEditingId.value)
     if (!target) return
     if (target.system) {
-      ElMessage.warning('System default Point Tables cannot be modified')
+      feedback.warning('System default Point Tables cannot be modified')
       return
     }
     if (id !== target.id) {
-      ElMessage.warning('Point Table ID is stable after creation')
+      feedback.warning('Point Table ID is stable after creation')
       return
     }
 
@@ -226,7 +227,7 @@ async function saveTable() {
       const childCount = configStore.pointTables.filter((t) => t.extends === target.id).length
       const modelCount = configStore.deviceModels.filter((m) => m.point_table === target.id).length
       if (childCount || modelCount || pointsOfTable(configStore, target.id).length) {
-        ElMessage.warning(
+        feedback.warning(
           'Protocol cannot be changed while the table has points, child tables, or Device Model references',
         )
         return
@@ -239,9 +240,7 @@ async function saveTable() {
       )
       const invalidRemoved = (target.remove_points || []).filter((pid) => !parentIds.has(pid))
       if (invalidRemoved.length) {
-        ElMessage.error(
-          'New parent does not contain removed point(s): ' + invalidRemoved.join(', '),
-        )
+        feedback.error('New parent does not contain removed point(s): ' + invalidRemoved.join(', '))
         return
       }
     }
@@ -260,7 +259,7 @@ async function saveTable() {
       target.extends = tableDraft.extends
     })
     tableSnapshot.value = JSON.stringify(tableDraft)
-    ElMessage.success('Point table updated ')
+    feedback.success('Point table updated ')
   } else {
     configStore.mutate(() => {
       configStore.pointTables.push({
@@ -272,7 +271,7 @@ async function saveTable() {
       configStore.points[id] = []
     })
     emit('select-table', id)
-    ElMessage.success('Point table created ')
+    feedback.success('Point table created ')
     newTable()
   }
 }
@@ -287,14 +286,14 @@ async function deleteTable(row: {
   system?: boolean
 }) {
   if (row.system || isDefaultPointTable(row.id)) {
-    ElMessage.warning('System default Point Tables cannot be deleted')
+    feedback.warning('System default Point Tables cannot be deleted')
     return
   }
 
   const children = configStore.pointTables.filter((t) => t.extends === row.id)
   const models = configStore.deviceModels.filter((m) => m.point_table === row.id)
   if (children.length || models.length) {
-    ElMessage.warning(
+    feedback.warning(
       'Cannot delete: referenced by ' +
         children.length +
         ' child table(s) and ' +
@@ -305,15 +304,15 @@ async function deleteTable(row: {
   }
 
   try {
-    await ElMessageBox.confirm(
-      '<b>Delete Point Table "' +
+    await confirmAction(
+      'Delete Point Table "' +
         row.id +
-        '"?</b><br><br>' +
+        '"?\n\n' +
         row.points +
-        ' effective point(s) will no longer be available.<br>' +
+        ' effective point(s) will no longer be available.\n' +
         'No references will be migrated automatically.',
       'Delete Point Table',
-      { type: 'warning', confirmButtonText: 'Delete', dangerouslyUseHTMLString: true },
+      { type: 'warning', confirmButtonText: 'Delete' },
     )
   } catch {
     return
@@ -333,7 +332,7 @@ async function deleteTable(row: {
     )
   }
   if (tableEditingId.value === row.id) newTable()
-  ElMessage.success('Point table deleted ')
+  feedback.success('Point table deleted ')
 }
 
 function newGroup() {
@@ -354,7 +353,7 @@ function editGroup(id: string) {
 function saveGroup() {
   const id = groupDraft.id.trim()
   if (!id) {
-    ElMessage.error('Point Group ID is required')
+    feedback.error('Point Group ID is required')
     return
   }
 
@@ -362,7 +361,7 @@ function saveGroup() {
     (g) => g.id === id && g.id !== groupEditingId.value,
   )
   if (duplicate) {
-    ElMessage.error('Point group "' + id + '" already exists')
+    feedback.error('Point group "' + id + '" already exists')
     return
   }
 
@@ -370,11 +369,11 @@ function saveGroup() {
     const target = configStore.pointGroups.find((g) => g.id === groupEditingId.value)
     if (!target) return
     if (target.system) {
-      ElMessage.warning('System default Point Group cannot be modified')
+      feedback.warning('System default Point Group cannot be modified')
       return
     }
     if (id !== target.id) {
-      ElMessage.warning('Point Group ID is stable after creation')
+      feedback.warning('Point Group ID is stable after creation')
       return
     }
     configStore.mutate(() => {
@@ -388,12 +387,12 @@ function saveGroup() {
     newGroup()
   }
 
-  ElMessage.success(groupEditingId.value ? 'Point group updated ' : 'Point group created ')
+  feedback.success(groupEditingId.value ? 'Point group updated ' : 'Point group created ')
 }
 
 async function deleteGroup(row: { id: string; points: number; tasks: number; system?: boolean }) {
   if (row.system || isDefaultPointGroup(row.id)) {
-    ElMessage.warning('System default Point Group cannot be deleted')
+    feedback.warning('System default Point Group cannot be deleted')
     return
   }
 
@@ -403,7 +402,7 @@ async function deleteGroup(row: { id: string; points: number; tasks: number; sys
   )
   const tasks = configStore.tasks.filter((t) => t.point_group === row.id)
   if (referencedPoints || tasks.length) {
-    ElMessage.warning(
+    feedback.warning(
       'Cannot delete: referenced by ' +
         referencedPoints +
         ' local point definition(s) and ' +
@@ -414,7 +413,7 @@ async function deleteGroup(row: { id: string; points: number; tasks: number; sys
   }
 
   try {
-    await ElMessageBox.confirm(
+    await confirmAction(
       'Delete Point Group "' + row.id + '"? References will not be migrated automatically.',
       'Delete Point Group',
       { type: 'warning', confirmButtonText: 'Delete' },
@@ -429,7 +428,7 @@ async function deleteGroup(row: { id: string; points: number; tasks: number; sys
     )
   })
   if (groupEditingId.value === row.id) newGroup()
-  ElMessage.success('Point group deleted ')
+  feedback.success('Point group deleted ')
 }
 </script>
 

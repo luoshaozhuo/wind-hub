@@ -3,6 +3,8 @@ import { createPinia } from 'pinia'
 import { VueQueryPlugin } from '@tanstack/vue-query'
 import ElementPlus from 'element-plus'
 import 'element-plus/dist/index.css'
+import recipe from './styles/theme.json'
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import App from './App.vue'
 import { queryClient } from './api/queryClient'
 import './styles/theme.css'
@@ -24,6 +26,7 @@ function installReviewFetch() {
 }
 
 async function bootstrap() {
+  document.documentElement.classList.toggle('dark', Boolean(recipe.dark))
   if (import.meta.env.VITE_API_MODE === 'mock' && import.meta.env.VITE_REVIEW === '1') {
     installReviewFetch()
   } else if (import.meta.env.VITE_API_MODE === 'mock') {
@@ -39,7 +42,7 @@ async function bootstrap() {
   createApp(App)
     .use(createPinia())
     .use(VueQueryPlugin, { queryClient })
-    .use(ElementPlus)
+    .use(ElementPlus, { locale: zhCn })
     .mount('#app')
 }
 

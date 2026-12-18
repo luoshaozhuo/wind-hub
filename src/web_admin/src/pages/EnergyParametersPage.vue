@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { useEditGuard } from '../composables/useEditGuard'
 import { computed, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { feedback } from '../composables/feedback'
+
 import { Document, Setting, Switch } from '@element-plus/icons-vue'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import WorkbenchConnection from '../components/workbench/WorkbenchConnection.vue'
@@ -27,8 +29,14 @@ import {
   type PanelId,
 } from '../domain/energyParameterFlow'
 
-const props = defineProps<{ farm: string }>()
-const storageKey = 'windhub.energy-parameter-flow.v1:' + props.farm
+const props = defineProps<{ farm: string; version?: string }>()
+const baseVersion = props.version
+const storageKey = JSON.stringify([
+  'windhub.energy-parameter-flow.v2',
+  WORKBENCH_MOCK,
+  props.farm,
+  baseVersion,
+])
 function readDraft(): Groups {
   if (!WORKBENCH_MOCK || !props.farm) return {}
   try {
@@ -59,6 +67,11 @@ const displayTitle = computed(() =>
 )
 const changes = computed(() => groupChanges(groups.value))
 const dirty = computed(() => new Set(Object.keys(pending.value).map((k) => contextFrom(k).id)))
+const mayClose = useEditGuard('控制节点', () => drawer.value && !!editor.value?.dirty)
+useEditGuard('控制参数草稿', () => dirty.value.size > 0)
+async function closeEditor() {
+  if (await mayClose()) drawer.value = false
+}
 const modified = computed(() => new Set(changes.value.map((row) => row.node)))
 const summaries = computed<Partial<Record<NodeId, [string, string]>>>(() => {
   const result: Partial<Record<NodeId, [string, string]>> = {}
@@ -114,15 +127,19 @@ function stage(update: Groups) {
 function save() {
   if (!WORKBENCH_MOCK || !props.farm || !Object.keys(pending.value).length) return
   try {
+    if (baseVersion !== props.version) {
+      feedback.error('工作库版本已变化，请重新打开控制参数。')
+      return
+    }
     const next: Groups = {}
     for (const [key, g] of Object.entries(groups.value))
       if (changed(g, undefined, contextFrom(key))) next[key] = g
     localStorage.setItem(storageKey, JSON.stringify(next))
     saved.value = next
     pending.value = {}
-    ElMessage.success('已保存当前风场的 Mock 草稿')
+    feedback.success('已保存当前风场的 Mock 草稿')
   } catch {
-    ElMessage.error('草稿未保存：浏览器存储不可用')
+    feedback.error('草稿未保存：浏览器存储不可用')
   }
 }
 function pendingGroup(k: string) {
@@ -156,6 +173,7 @@ function pendingGroup(k: string) {
     <el-drawer
       v-if="WORKBENCH_MOCK && farm"
       v-model="drawer"
+      :before-close="closeEditor"
       append-to-body
       destroy-on-close
       :title="displayTitle"
@@ -191,16 +209,16 @@ function pendingGroup(k: string) {
         :id="selections"
         :groups="groups"
         @stage="stage"
-        @cancel="drawer = false"
+        @cancel="closeEditor"
       />
       <template #footer>
         <template v-if="selections !== 'compare' && isEditable(selections)">
-          <el-button @click="drawer = false">取消</el-button>
+          <el-button @click="closeEditor">取消</el-button>
           <el-button type="primary" :disabled="!editor?.canSave" @click="editor?.save()"
-            >保存草稿</el-button
+            >应用修改</el-button
           >
         </template>
-        <el-button v-else @click="drawer = false">关闭</el-button>
+        <el-button v-else @click="closeEditor">关闭</el-button>
       </template>
     </el-drawer>
   </section>

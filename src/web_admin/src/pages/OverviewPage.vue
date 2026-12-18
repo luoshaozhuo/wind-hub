@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { useTaskTab } from '../composables/useTaskTab'
+import PipelinePage from './PipelinePage.vue'
+import SettingsPage from './SettingsPage.vue'
+import type { PageId } from '../domain/workspaces'
 import { computed, ref } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { InfoFilled } from '@element-plus/icons-vue'
@@ -16,6 +20,8 @@ import { protocolOfDevice } from '../domain/devices'
 import { formatPercent } from '../utils/format'
 import { useConfigStore } from '../stores/config'
 
+const view = useTaskTab('admin/Overview')
+defineEmits<{ navigate: [page: PageId] }>()
 const { isMobile, isTablet } = useViewport()
 const configStore = useConfigStore()
 
@@ -351,93 +357,416 @@ const statTone = (onlineCount: number, total: number): Tone => {
       </div>
     </div>
 
-    <section class="section-block">
-      <div class="section-title">
-        <div>
-          <span class="eyebrow">SYSTEM STATUS</span>
-          <h2>系统运行状态</h2>
+    <el-tabs v-model="view" aria-label="系统监控视图">
+      <el-tab-pane name="deployment" label="应用部署" />
+      <el-tab-pane name="communication" label="链路设置" />
+      <el-tab-pane name="services" label="服务配置" />
+    </el-tabs>
+    <template v-if="view === 'communication'">
+      <el-alert
+        title="当前服务仅提供链路总览，暂不支持在线编辑链路。"
+        type="info"
+        :closable="false"
+      />
+      <PipelinePage @navigate="$emit('navigate', $event)" />
+    </template>
+    <SettingsPage v-else-if="view === 'services'" />
+    <template v-else>
+      <el-alert title="当前服务提供运行状态，尚未接入远程部署。" type="info" :closable="false" />
+      <section class="section-block">
+        <div class="section-title">
+          <div>
+            <span class="eyebrow">SYSTEM STATUS</span>
+            <h2>系统运行状态</h2>
+          </div>
         </div>
-      </div>
 
-      <div class="primary-grid">
-        <article class="industrial-card runtime-card">
-          <div class="card-top">
-            <span class="card-label">Runtime</span>
-            <DataSourceBadge :state="runtimeSource" />
-            <span
-              v-if="runtimeSource === 'valid'"
-              class="ov-status-pill"
-              :class="configStore.systemInfo.runtimeStatus === 'RUNNING' ? 'normal' : 'danger'"
-              ><i></i>{{ configStore.systemInfo.runtimeStatus }}</span
-            >
-          </div>
-          <div class="hero-value normal">{{ unavailableValue(healthSource, serviceUptime) }}</div>
-          <div class="hero-caption">Service uptime <DataSourceBadge :state="healthSource" /></div>
-          <div class="kv-list">
-            <div>
-              <span>Last start</span
-              ><b class="value info">{{ unavailableValue(healthSource, lastStart) }}</b>
+        <div class="primary-grid">
+          <article class="industrial-card runtime-card">
+            <div class="card-top">
+              <span class="card-label">Runtime</span>
+              <DataSourceBadge :state="runtimeSource" />
+              <span
+                v-if="runtimeSource === 'valid'"
+                class="ov-status-pill"
+                :class="configStore.systemInfo.runtimeStatus === 'RUNNING' ? 'normal' : 'danger'"
+                ><i></i>{{ configStore.systemInfo.runtimeStatus }}</span
+              >
             </div>
-          </div>
-        </article>
-
-        <article class="industrial-card devices-card">
-          <div class="card-top">
-            <span class="card-label">Devices</span>
-            <DataSourceBadge :state="deviceSource" />
-            <span v-if="deviceSource === 'valid'" class="ov-status-pill" :class="deviceTone"
-              ><i></i>{{ offline === 0 ? 'HEALTHY' : 'ATTENTION' }}</span
-            >
-          </div>
-
-          <div class="split-main">
-            <div>
-              <div class="hero-value info">
-                {{ deviceSource === 'valid' ? online + ' / ' + enabledDevices.length : '—' }}
+            <div class="hero-value normal">{{ unavailableValue(healthSource, serviceUptime) }}</div>
+            <div class="hero-caption">Service uptime <DataSourceBadge :state="healthSource" /></div>
+            <div class="kv-list">
+              <div>
+                <span>Last start</span
+                ><b class="value info">{{ unavailableValue(healthSource, lastStart) }}</b>
               </div>
-              <div class="hero-caption">Online / Enabled</div>
             </div>
-            <div class="mini-stack">
+          </article>
+
+          <article class="industrial-card devices-card">
+            <div class="card-top">
+              <span class="card-label">Devices</span>
+              <DataSourceBadge :state="deviceSource" />
+              <span v-if="deviceSource === 'valid'" class="ov-status-pill" :class="deviceTone"
+                ><i></i>{{ offline === 0 ? 'HEALTHY' : 'ATTENTION' }}</span
+              >
+            </div>
+
+            <div class="split-main">
+              <div>
+                <div class="hero-value info">
+                  {{ deviceSource === 'valid' ? online + ' / ' + enabledDevices.length : '—' }}
+                </div>
+                <div class="hero-caption">Online / Enabled</div>
+              </div>
+              <div class="mini-stack">
+                <span
+                  ><b class="value danger">{{ unavailableValue(deviceSource, offline) }}</b>
+                  Offline</span
+                >
+                <span
+                  ><b class="value muted">{{ unavailableValue(deviceSource, disabledDevices) }}</b>
+                  Disabled</span
+                >
+              </div>
+            </div>
+
+            <div class="subsection-caption">Device types</div>
+            <div class="compact-bars">
+              <div v-for="item in typeStats.slice(0, 3)" :key="item.label">
+                <span class="ellipsis" :title="item.label">{{ item.label }}</span>
+                <b class="value" :class="statTone(item.online, item.total)"
+                  >{{ item.online }} / {{ item.total }}</b
+                >
+              </div>
+            </div>
+
+            <div class="subsection-caption model-caption">Model status</div>
+            <div class="compact-bars model-list">
+              <div v-for="item in visibleModelStats" :key="item.label">
+                <span class="model-name" :title="item.label">{{ item.label }}</span>
+                <b class="value" :class="statTone(item.online, item.total)"
+                  >{{ item.online }} / {{ item.total }}</b
+                >
+              </div>
+              <div v-if="hiddenModelCount > 0" class="more-row">
+                <span>More models</span>
+                <b class="value muted">+{{ hiddenModelCount }}</b>
+              </div>
+            </div>
+          </article>
+
+          <article class="industrial-card">
+            <div class="card-top">
+              <span class="card-label-with-info">
+                <span class="card-label">Acquisition</span>
+                <el-tooltip
+                  placement="bottom-start"
+                  effect="dark"
+                  :show-after="200"
+                  :hide-after="100"
+                  :teleported="true"
+                >
+                  <template #content>
+                    <div class="metric-tooltip">
+                      <div>
+                        <b>Current availability</b>：当前健康采集通道数 / 当前启用采集通道数
+                      </div>
+                      <div><b>Timeout</b>：最近 1 分钟协议读超时次数</div>
+                      <div><b>Overrun</b>：单次采集执行时间超过任务采样周期的次数</div>
+                    </div>
+                  </template>
+                  <el-icon class="info-icon" aria-label="Acquisition 指标定义"
+                    ><InfoFilled
+                  /></el-icon>
+                </el-tooltip>
+              </span>
+              <DataSourceBadge :state="qualitySource" />
+              <span v-if="qualitySource === 'valid'" class="ov-status-pill" :class="acquisitionTone"
+                ><i></i>{{ acquisition.availability >= 99.9 ? 'HEALTHY' : 'DEGRADED' }}</span
+              >
+            </div>
+            <div class="hero-value" :class="acquisitionTone">
+              {{ qualitySource === 'valid' ? acquisition.availability.toFixed(2) + '%' : '—' }}
+            </div>
+            <div class="hero-caption">Current availability</div>
+            <div class="four-metrics">
+              <div>
+                <span>P95 latency</span
+                ><b class="value info">{{
+                  qualitySource === 'valid' ? acquisition.p95LatencyMs.toFixed(0) + ' ms' : '—'
+                }}</b>
+              </div>
+              <div>
+                <span>Avg latency</span
+                ><b class="value info">{{
+                  qualitySource === 'valid' ? acquisition.avgLatencyMs + ' ms' : '—'
+                }}</b>
+              </div>
+              <div>
+                <span>Timeout / 1 h</span
+                ><b class="value warning">{{
+                  unavailableValue(qualitySource, acquisition.timeouts)
+                }}</b>
+              </div>
+              <div>
+                <span>Overrun / 1 h</span
+                ><b class="value warning">{{
+                  unavailableValue(qualitySource, acquisition.overruns)
+                }}</b>
+              </div>
+            </div>
+          </article>
+
+          <article class="industrial-card">
+            <div class="card-top">
+              <span class="card-label-with-info">
+                <span class="card-label">Tasks</span>
+                <el-tooltip
+                  placement="bottom-start"
+                  effect="dark"
+                  :show-after="200"
+                  :hide-after="100"
+                  :teleported="true"
+                >
+                  <template #content>
+                    <div class="metric-tooltip">
+                      <div><b>Running / Total</b>：当前运行任务数 / 已配置任务总数</div>
+                      <div><b>Stopped</b>：当前未运行任务数</div>
+                      <div><b>Timeout / 1m</b>：最近 1 分钟协议读超时次数</div>
+                      <div><b>Overrun / 1m</b>：最近 1 分钟采集执行时间超过任务采样周期的次数</div>
+                    </div>
+                  </template>
+                  <el-icon class="info-icon" aria-label="Tasks 指标定义"><InfoFilled /></el-icon>
+                </el-tooltip>
+              </span>
+              <DataSourceBadge :state="taskSource" />
+              <span v-if="taskSource === 'valid'" class="ov-status-pill" :class="taskTone"
+                ><i></i>{{ stoppedTasks === 0 ? 'HEALTHY' : 'PARTIAL' }}</span
+              >
+            </div>
+            <div class="hero-value info">
+              {{ taskSource === 'valid' ? runningTasks + ' / ' + configStore.tasks.length : '—' }}
+            </div>
+            <div class="hero-caption">Running / Total</div>
+            <div class="four-metrics">
+              <div>
+                <span>Running</span
+                ><b class="value normal">{{ unavailableValue(taskSource, runningTasks) }}</b>
+              </div>
+              <div>
+                <span>Stopped</span
+                ><b class="value muted">{{ unavailableValue(taskSource, stoppedTasks) }}</b>
+              </div>
+              <div>
+                <span>Timeout / 1m</span
+                ><b class="value warning">{{
+                  unavailableValue(qualitySource, acquisition.timeouts)
+                }}</b>
+              </div>
+              <div>
+                <span>Overrun / 1m</span
+                ><b class="value warning">{{
+                  unavailableValue(qualitySource, acquisition.overruns)
+                }}</b>
+              </div>
+            </div>
+          </article>
+
+          <article class="industrial-card">
+            <div class="card-top">
+              <span class="card-label">Sinks</span>
+              <DataSourceBadge :state="sinkSource" />
+              <span v-if="sinkSource === 'valid'" class="ov-status-pill" :class="sinkCardTone"
+                ><i></i>{{ sinkCardTone === 'normal' ? 'AVAILABLE' : 'ATTENTION' }}</span
+              >
+            </div>
+            <div class="hero-value info">
+              {{ sinkSource === 'valid' ? enabledSinks + ' / ' + configStore.sinks.length : '—' }}
+            </div>
+            <div class="hero-caption">Enabled / Configured</div>
+            <div class="sink-list">
+              <div v-for="sink in sinkRuntime" :key="sink.name">
+                <span class="sink-name" :title="sink.name">{{ sink.name }}</span>
+                <span class="sink-type">{{ sink.type }}</span>
+                <b class="value" :class="sink.tone">{{ sink.state }}</b>
+              </div>
+            </div>
+          </article>
+
+          <article class="industrial-card">
+            <div class="card-top">
+              <span class="card-label">Host / Process</span>
+              <DataSourceBadge :state="healthSource" />
+              <span v-if="healthSource === 'valid'" class="ov-status-pill normal"
+                ><i></i>HEALTHY</span
+              >
+            </div>
+            <div class="resource-grid">
+              <div>
+                <span>CPU</span>
+                <b class="value info">{{
+                  healthSource === 'valid' ? formatPercent(host.cpu) : '—'
+                }}</b>
+                <div class="meter">
+                  <i
+                    :style="{
+                      width:
+                        healthSource === 'valid' && Number.isFinite(host.cpu)
+                          ? `${host.cpu}%`
+                          : '0%',
+                    }"
+                  ></i>
+                </div>
+              </div>
+              <div>
+                <span>Memory</span>
+                <b class="value info">{{
+                  healthSource === 'valid' ? formatPercent(host.memory) : '—'
+                }}</b>
+                <div class="meter">
+                  <i
+                    :style="{
+                      width:
+                        healthSource === 'valid' && Number.isFinite(host.memory)
+                          ? `${host.memory}%`
+                          : '0%',
+                    }"
+                  ></i>
+                </div>
+              </div>
+              <div>
+                <span>Disk free</span>
+                <b class="value normal">{{
+                  healthSource === 'valid' ? formatPercent(host.diskFree) : '—'
+                }}</b>
+                <div class="meter normal">
+                  <i
+                    :style="{
+                      width:
+                        healthSource === 'valid' && Number.isFinite(host.diskFree)
+                          ? `${host.diskFree}%`
+                          : '0%',
+                    }"
+                  ></i>
+                </div>
+              </div>
+            </div>
+            <div class="health-check">
+              <span>Last health check</span>
+              <b class="value normal">{{ unavailableValue(healthSource, host.healthCheck) }}</b>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="section-block">
+        <div class="section-title">
+          <div>
+            <span class="eyebrow">OPERATIONAL RISKS</span>
+            <h2>关键风险</h2>
+          </div>
+        </div>
+        <div class="risk-summary-grid">
+          <article class="industrial-card risk-summary-card">
+            <div class="card-top">
+              <span class="card-label">Channel Quality</span>
+              <DataSourceBadge :state="riskQualitySource" />
               <span
-                ><b class="value danger">{{ unavailableValue(deviceSource, offline) }}</b>
-                Offline</span
+                v-if="riskQualitySource === 'valid'"
+                class="ov-status-pill"
+                :class="channelSummaryValue('interrupted') ? 'danger' : 'normal'"
+                ><i></i>{{ channelSummaryValue('interrupted') }} INTERRUPTED</span
               >
+            </div>
+            <div v-if="riskQualitySource !== 'valid'" class="risk-summary-main">—</div>
+            <div v-else class="risk-summary-main">
+              {{ riskQuality24h.channelSummary.find((x) => x.key === 'timeouts')?.value ?? 0 }}
+              timeouts ·
+              {{ riskQuality24h.channelSummary.find((x) => x.key === 'reconnects')?.value ?? 0 }}
+              reconnects / 24 h
+            </div>
+          </article>
+          <article class="industrial-card risk-summary-card">
+            <div class="card-top">
+              <span class="card-label">Data Quality</span>
+              <DataSourceBadge :state="qualitySource" />
               <span
-                ><b class="value muted">{{ unavailableValue(deviceSource, disabledDevices) }}</b>
-                Disabled</span
+                v-if="qualitySource === 'valid'"
+                class="ov-status-pill"
+                :class="dataMetricValue('stale') ? 'danger' : 'normal'"
+                ><i></i>{{ dataMetricValue('stale') ? 'DEGRADED' : 'HEALTHY' }}</span
               >
             </div>
-          </div>
-
-          <div class="subsection-caption">Device types</div>
-          <div class="compact-bars">
-            <div v-for="item in typeStats.slice(0, 3)" :key="item.label">
-              <span class="ellipsis" :title="item.label">{{ item.label }}</span>
-              <b class="value" :class="statTone(item.online, item.total)"
-                >{{ item.online }} / {{ item.total }}</b
+            <div v-if="qualitySource !== 'valid'" class="risk-summary-main">—</div>
+            <div v-else class="risk-summary-main">
+              {{ dataMetricValue('stale') }} stale task · {{ dataMetricValue('missing') }} missing
+              cycles
+            </div>
+          </article>
+          <article class="industrial-card risk-summary-card">
+            <div class="card-top">
+              <span class="card-label">System Health</span>
+              <DataSourceBadge :state="healthSource" />
+              <span v-if="healthSource === 'valid'" class="ov-status-pill danger"
+                ><i></i>CAPACITY RISK</span
               >
             </div>
-          </div>
-
-          <div class="subsection-caption model-caption">Model status</div>
-          <div class="compact-bars model-list">
-            <div v-for="item in visibleModelStats" :key="item.label">
-              <span class="model-name" :title="item.label">{{ item.label }}</span>
-              <b class="value" :class="statTone(item.online, item.total)"
-                >{{ item.online }} / {{ item.total }}</b
-              >
+            <div v-if="healthSource !== 'valid'" class="risk-summary-main">—</div>
+            <div v-else class="risk-summary-main">
+              {{ healthRisks[1]?.summary ?? '—' }} · {{ healthRisks[0]?.summary ?? '—' }}
             </div>
-            <div v-if="hiddenModelCount > 0" class="more-row">
-              <span>More models</span>
-              <b class="value muted">+{{ hiddenModelCount }}</b>
-            </div>
-          </div>
-        </article>
+          </article>
+        </div>
+      </section>
 
-        <article class="industrial-card">
-          <div class="card-top">
-            <span class="card-label-with-info">
-              <span class="card-label">Acquisition</span>
+      <section class="section-block">
+        <div class="section-title">
+          <div>
+            <span class="eyebrow">SYSTEM COVERAGE</span>
+            <h2>接入覆盖与采集链路</h2>
+          </div>
+        </div>
+
+        <div class="coverage-grid">
+          <article class="industrial-card compact-card">
+            <div class="card-label">Protocols <DataSourceBadge :state="deviceSource" /></div>
+            <div class="distribution-list">
+              <div v-for="item in protocolStats" :key="item.label">
+                <span>{{ item.label }}</span>
+                <b class="value" :class="statTone(item.online, item.total)"
+                  >{{ item.online }} / {{ item.total }}</b
+                >
+              </div>
+            </div>
+          </article>
+
+          <article class="industrial-card compact-card">
+            <div class="card-label">Configuration <DataSourceBadge :state="deviceSource" /></div>
+            <div class="kv-list tight">
+              <div>
+                <span>Config set</span
+                ><b class="value info">{{ configStore.systemInfo.configSet }}</b>
+              </div>
+              <div>
+                <span>Point tables</span
+                ><b class="value info">{{ configStore.pointTables.length }}</b>
+              </div>
+              <div>
+                <span>Point groups</span
+                ><b class="value info">{{ configStore.pointGroups.length }}</b>
+              </div>
+              <div>
+                <span>Units</span
+                ><b class="value info">{{ Object.keys(configStore.units).length }}</b>
+              </div>
+            </div>
+          </article>
+
+          <article class="industrial-card compact-card">
+            <div class="card-label-with-info">
+              <span class="card-label">Data Timeliness</span>
+              <DataSourceBadge :state="qualitySource" />
               <el-tooltip
                 placement="bottom-start"
                 effect="dark"
@@ -447,57 +776,51 @@ const statTone = (onlineCount: number, total: number): Tone => {
               >
                 <template #content>
                   <div class="metric-tooltip">
-                    <div><b>Current availability</b>：当前健康采集通道数 / 当前启用采集通道数</div>
-                    <div><b>Timeout</b>：最近 1 分钟协议读超时次数</div>
-                    <div><b>Overrun</b>：单次采集执行时间超过任务采样周期的次数</div>
+                    <div>按当前运行的采集任务统计，每个任务计一次。</div>
+                    <div>任务时效取该任务覆盖启用设备中的最差数据年龄。</div>
+                    <div><b>Fresh</b>：最差数据年龄 ≤ 1.5 × 任务采样周期</div>
+                    <div><b>Delayed</b>：1.5 × 周期 &lt; 最差数据年龄 ≤ 3 × 周期</div>
+                    <div><b>Stale</b>：最差数据年龄 &gt; 3 × 任务采样周期</div>
+                    <div>停止或未运行的任务不参与统计。</div>
                   </div>
                 </template>
-                <el-icon class="info-icon" aria-label="Acquisition 指标定义"
+                <el-icon class="info-icon" aria-label="Data Timeliness 指标定义"
                   ><InfoFilled
                 /></el-icon>
               </el-tooltip>
-            </span>
-            <DataSourceBadge :state="qualitySource" />
-            <span v-if="qualitySource === 'valid'" class="ov-status-pill" :class="acquisitionTone"
-              ><i></i>{{ acquisition.availability >= 99.9 ? 'HEALTHY' : 'DEGRADED' }}</span
-            >
-          </div>
-          <div class="hero-value" :class="acquisitionTone">
-            {{ qualitySource === 'valid' ? acquisition.availability.toFixed(2) + '%' : '—' }}
-          </div>
-          <div class="hero-caption">Current availability</div>
-          <div class="four-metrics">
-            <div>
-              <span>P95 latency</span
-              ><b class="value info">{{
-                qualitySource === 'valid' ? acquisition.p95LatencyMs.toFixed(0) + ' ms' : '—'
-              }}</b>
             </div>
-            <div>
-              <span>Avg latency</span
-              ><b class="value info">{{
-                qualitySource === 'valid' ? acquisition.avgLatencyMs + ' ms' : '—'
-              }}</b>
+            <div class="distribution-list">
+              <div>
+                <span>Fresh</span
+                ><b class="value normal"
+                  >{{ timeliness.freshTasks }} / {{ timeliness.totalTasks }}</b
+                >
+              </div>
+              <div>
+                <span>Delayed</span
+                ><b class="value warning"
+                  >{{ timeliness.delayedTasks }} / {{ timeliness.totalTasks }}</b
+                >
+              </div>
+              <div>
+                <span>Stale</span
+                ><b class="value danger"
+                  >{{ timeliness.staleTasks }} / {{ timeliness.totalTasks }}</b
+                >
+              </div>
+              <div>
+                <span>Worst task</span
+                ><b class="value danger" :title="timeliness.worstTask">{{
+                  timeliness.worstTask
+                }}</b>
+              </div>
             </div>
-            <div>
-              <span>Timeout / 1 h</span
-              ><b class="value warning">{{
-                unavailableValue(qualitySource, acquisition.timeouts)
-              }}</b>
-            </div>
-            <div>
-              <span>Overrun / 1 h</span
-              ><b class="value warning">{{
-                unavailableValue(qualitySource, acquisition.overruns)
-              }}</b>
-            </div>
-          </div>
-        </article>
+          </article>
 
-        <article class="industrial-card">
-          <div class="card-top">
-            <span class="card-label-with-info">
-              <span class="card-label">Tasks</span>
+          <article class="industrial-card compact-card">
+            <div class="card-label-with-info">
+              <span class="card-label">Communication</span>
+              <DataSourceBadge :state="qualitySource" />
               <el-tooltip
                 placement="bottom-start"
                 effect="dark"
@@ -507,433 +830,150 @@ const statTone = (onlineCount: number, total: number): Tone => {
               >
                 <template #content>
                   <div class="metric-tooltip">
-                    <div><b>Running / Total</b>：当前运行任务数 / 已配置任务总数</div>
-                    <div><b>Stopped</b>：当前未运行任务数</div>
+                    <div><b>Disconnected</b>：当前通信链路不可用的设备数</div>
                     <div><b>Timeout / 1m</b>：最近 1 分钟协议读超时次数</div>
+                    <div><b>Reconnect / 1m</b>：最近 1 分钟发生的重连次数</div>
                     <div><b>Overrun / 1m</b>：最近 1 分钟采集执行时间超过任务采样周期的次数</div>
                   </div>
                 </template>
-                <el-icon class="info-icon" aria-label="Tasks 指标定义"><InfoFilled /></el-icon>
+                <el-icon class="info-icon" aria-label="Communication 指标定义"
+                  ><InfoFilled
+                /></el-icon>
               </el-tooltip>
-            </span>
-            <DataSourceBadge :state="taskSource" />
-            <span v-if="taskSource === 'valid'" class="ov-status-pill" :class="taskTone"
-              ><i></i>{{ stoppedTasks === 0 ? 'HEALTHY' : 'PARTIAL' }}</span
-            >
-          </div>
-          <div class="hero-value info">
-            {{ taskSource === 'valid' ? runningTasks + ' / ' + configStore.tasks.length : '—' }}
-          </div>
-          <div class="hero-caption">Running / Total</div>
-          <div class="four-metrics">
-            <div>
-              <span>Running</span
-              ><b class="value normal">{{ unavailableValue(taskSource, runningTasks) }}</b>
             </div>
-            <div>
-              <span>Stopped</span
-              ><b class="value muted">{{ unavailableValue(taskSource, stoppedTasks) }}</b>
-            </div>
-            <div>
-              <span>Timeout / 1m</span
-              ><b class="value warning">{{
-                unavailableValue(qualitySource, acquisition.timeouts)
-              }}</b>
-            </div>
-            <div>
-              <span>Overrun / 1m</span
-              ><b class="value warning">{{
-                unavailableValue(qualitySource, acquisition.overruns)
-              }}</b>
-            </div>
-          </div>
-        </article>
-
-        <article class="industrial-card">
-          <div class="card-top">
-            <span class="card-label">Sinks</span>
-            <DataSourceBadge :state="sinkSource" />
-            <span v-if="sinkSource === 'valid'" class="ov-status-pill" :class="sinkCardTone"
-              ><i></i>{{ sinkCardTone === 'normal' ? 'AVAILABLE' : 'ATTENTION' }}</span
-            >
-          </div>
-          <div class="hero-value info">
-            {{ sinkSource === 'valid' ? enabledSinks + ' / ' + configStore.sinks.length : '—' }}
-          </div>
-          <div class="hero-caption">Enabled / Configured</div>
-          <div class="sink-list">
-            <div v-for="sink in sinkRuntime" :key="sink.name">
-              <span class="sink-name" :title="sink.name">{{ sink.name }}</span>
-              <span class="sink-type">{{ sink.type }}</span>
-              <b class="value" :class="sink.tone">{{ sink.state }}</b>
-            </div>
-          </div>
-        </article>
-
-        <article class="industrial-card">
-          <div class="card-top">
-            <span class="card-label">Host / Process</span>
-            <DataSourceBadge :state="healthSource" />
-            <span v-if="healthSource === 'valid'" class="ov-status-pill normal"
-              ><i></i>HEALTHY</span
-            >
-          </div>
-          <div class="resource-grid">
-            <div>
-              <span>CPU</span>
-              <b class="value info">{{
-                healthSource === 'valid' ? formatPercent(host.cpu) : '—'
-              }}</b>
-              <div class="meter">
-                <i
-                  :style="{
-                    width:
-                      healthSource === 'valid' && Number.isFinite(host.cpu) ? `${host.cpu}%` : '0%',
-                  }"
-                ></i>
+            <div class="distribution-list">
+              <div>
+                <span>Disconnected</span
+                ><b class="value danger">{{ communication.disconnected }}</b>
+              </div>
+              <div>
+                <span>Timeout / 1m</span><b class="value warning">{{ communication.timeout1m }}</b>
+              </div>
+              <div>
+                <span>Reconnect / 1m</span><b class="value info">{{ communication.reconnect1m }}</b>
+              </div>
+              <div>
+                <span>Overrun / 1m</span><b class="value warning">{{ communication.overrun1m }}</b>
               </div>
             </div>
-            <div>
-              <span>Memory</span>
-              <b class="value info">{{
-                healthSource === 'valid' ? formatPercent(host.memory) : '—'
-              }}</b>
-              <div class="meter">
-                <i
-                  :style="{
-                    width:
-                      healthSource === 'valid' && Number.isFinite(host.memory)
-                        ? `${host.memory}%`
-                        : '0%',
-                  }"
-                ></i>
+          </article>
+        </div>
+      </section>
+
+      <section class="section-block alarm-section">
+        <div class="section-title">
+          <div>
+            <span class="eyebrow">EVENTS & ALERTS</span>
+            <h2>事件与活动告警 <DataSourceBadge :state="qualitySource" /></h2>
+          </div>
+        </div>
+
+        <div class="alarm-grid">
+          <article class="industrial-card table-card">
+            <div class="table-head">
+              <div>
+                <h3>最近 1 分钟 <DataSourceBadge :state="logsSource" /></h3>
+                <p>ERROR / WARN</p>
               </div>
+              <span class="count-badge info">{{ recentEvents.length }}</span>
             </div>
-            <div>
-              <span>Disk free</span>
-              <b class="value normal">{{
-                healthSource === 'valid' ? formatPercent(host.diskFree) : '—'
-              }}</b>
-              <div class="meter normal">
-                <i
-                  :style="{
-                    width:
-                      healthSource === 'valid' && Number.isFinite(host.diskFree)
-                        ? `${host.diskFree}%`
-                        : '0%',
-                  }"
-                ></i>
-              </div>
-            </div>
-          </div>
-          <div class="health-check">
-            <span>Last health check</span>
-            <b class="value normal">{{ unavailableValue(healthSource, host.healthCheck) }}</b>
-          </div>
-        </article>
-      </div>
-    </section>
 
-    <section class="section-block">
-      <div class="section-title">
-        <div>
-          <span class="eyebrow">OPERATIONAL RISKS</span>
-          <h2>关键风险</h2>
-        </div>
-      </div>
-      <div class="risk-summary-grid">
-        <article class="industrial-card risk-summary-card">
-          <div class="card-top">
-            <span class="card-label">Channel Quality</span>
-            <DataSourceBadge :state="riskQualitySource" />
-            <span
-              v-if="riskQualitySource === 'valid'"
-              class="ov-status-pill"
-              :class="channelSummaryValue('interrupted') ? 'danger' : 'normal'"
-              ><i></i>{{ channelSummaryValue('interrupted') }} INTERRUPTED</span
-            >
-          </div>
-          <div v-if="riskQualitySource !== 'valid'" class="risk-summary-main">—</div>
-          <div v-else class="risk-summary-main">
-            {{ riskQuality24h.channelSummary.find((x) => x.key === 'timeouts')?.value ?? 0 }}
-            timeouts ·
-            {{ riskQuality24h.channelSummary.find((x) => x.key === 'reconnects')?.value ?? 0 }}
-            reconnects / 24 h
-          </div>
-        </article>
-        <article class="industrial-card risk-summary-card">
-          <div class="card-top">
-            <span class="card-label">Data Quality</span>
-            <DataSourceBadge :state="qualitySource" />
-            <span
-              v-if="qualitySource === 'valid'"
-              class="ov-status-pill"
-              :class="dataMetricValue('stale') ? 'danger' : 'normal'"
-              ><i></i>{{ dataMetricValue('stale') ? 'DEGRADED' : 'HEALTHY' }}</span
-            >
-          </div>
-          <div v-if="qualitySource !== 'valid'" class="risk-summary-main">—</div>
-          <div v-else class="risk-summary-main">
-            {{ dataMetricValue('stale') }} stale task · {{ dataMetricValue('missing') }} missing
-            cycles
-          </div>
-        </article>
-        <article class="industrial-card risk-summary-card">
-          <div class="card-top">
-            <span class="card-label">System Health</span>
-            <DataSourceBadge :state="healthSource" />
-            <span v-if="healthSource === 'valid'" class="ov-status-pill danger"
-              ><i></i>CAPACITY RISK</span
-            >
-          </div>
-          <div v-if="healthSource !== 'valid'" class="risk-summary-main">—</div>
-          <div v-else class="risk-summary-main">
-            {{ healthRisks[1]?.summary ?? '—' }} · {{ healthRisks[0]?.summary ?? '—' }}
-          </div>
-        </article>
-      </div>
-    </section>
-
-    <section class="section-block">
-      <div class="section-title">
-        <div>
-          <span class="eyebrow">SYSTEM COVERAGE</span>
-          <h2>接入覆盖与采集链路</h2>
-        </div>
-      </div>
-
-      <div class="coverage-grid">
-        <article class="industrial-card compact-card">
-          <div class="card-label">Protocols <DataSourceBadge :state="deviceSource" /></div>
-          <div class="distribution-list">
-            <div v-for="item in protocolStats" :key="item.label">
-              <span>{{ item.label }}</span>
-              <b class="value" :class="statTone(item.online, item.total)"
-                >{{ item.online }} / {{ item.total }}</b
-              >
-            </div>
-          </div>
-        </article>
-
-        <article class="industrial-card compact-card">
-          <div class="card-label">Configuration <DataSourceBadge :state="deviceSource" /></div>
-          <div class="kv-list tight">
-            <div>
-              <span>Config set</span
-              ><b class="value info">{{ configStore.systemInfo.configSet }}</b>
-            </div>
-            <div>
-              <span>Point tables</span
-              ><b class="value info">{{ configStore.pointTables.length }}</b>
-            </div>
-            <div>
-              <span>Point groups</span
-              ><b class="value info">{{ configStore.pointGroups.length }}</b>
-            </div>
-            <div>
-              <span>Units</span
-              ><b class="value info">{{ Object.keys(configStore.units).length }}</b>
-            </div>
-          </div>
-        </article>
-
-        <article class="industrial-card compact-card">
-          <div class="card-label-with-info">
-            <span class="card-label">Data Timeliness</span>
-            <DataSourceBadge :state="qualitySource" />
-            <el-tooltip
-              placement="bottom-start"
-              effect="dark"
-              :show-after="200"
-              :hide-after="100"
-              :teleported="true"
-            >
-              <template #content>
-                <div class="metric-tooltip">
-                  <div>按当前运行的采集任务统计，每个任务计一次。</div>
-                  <div>任务时效取该任务覆盖启用设备中的最差数据年龄。</div>
-                  <div><b>Fresh</b>：最差数据年龄 ≤ 1.5 × 任务采样周期</div>
-                  <div><b>Delayed</b>：1.5 × 周期 &lt; 最差数据年龄 ≤ 3 × 周期</div>
-                  <div><b>Stale</b>：最差数据年龄 &gt; 3 × 任务采样周期</div>
-                  <div>停止或未运行的任务不参与统计。</div>
-                </div>
-              </template>
-              <el-icon class="info-icon" aria-label="Data Timeliness 指标定义"
-                ><InfoFilled
-              /></el-icon>
-            </el-tooltip>
-          </div>
-          <div class="distribution-list">
-            <div>
-              <span>Fresh</span
-              ><b class="value normal">{{ timeliness.freshTasks }} / {{ timeliness.totalTasks }}</b>
-            </div>
-            <div>
-              <span>Delayed</span
-              ><b class="value warning"
-                >{{ timeliness.delayedTasks }} / {{ timeliness.totalTasks }}</b
-              >
-            </div>
-            <div>
-              <span>Stale</span
-              ><b class="value danger">{{ timeliness.staleTasks }} / {{ timeliness.totalTasks }}</b>
-            </div>
-            <div>
-              <span>Worst task</span
-              ><b class="value danger" :title="timeliness.worstTask">{{ timeliness.worstTask }}</b>
-            </div>
-          </div>
-        </article>
-
-        <article class="industrial-card compact-card">
-          <div class="card-label-with-info">
-            <span class="card-label">Communication</span>
-            <DataSourceBadge :state="qualitySource" />
-            <el-tooltip
-              placement="bottom-start"
-              effect="dark"
-              :show-after="200"
-              :hide-after="100"
-              :teleported="true"
-            >
-              <template #content>
-                <div class="metric-tooltip">
-                  <div><b>Disconnected</b>：当前通信链路不可用的设备数</div>
-                  <div><b>Timeout / 1m</b>：最近 1 分钟协议读超时次数</div>
-                  <div><b>Reconnect / 1m</b>：最近 1 分钟发生的重连次数</div>
-                  <div><b>Overrun / 1m</b>：最近 1 分钟采集执行时间超过任务采样周期的次数</div>
-                </div>
-              </template>
-              <el-icon class="info-icon" aria-label="Communication 指标定义"
-                ><InfoFilled
-              /></el-icon>
-            </el-tooltip>
-          </div>
-          <div class="distribution-list">
-            <div>
-              <span>Disconnected</span><b class="value danger">{{ communication.disconnected }}</b>
-            </div>
-            <div>
-              <span>Timeout / 1m</span><b class="value warning">{{ communication.timeout1m }}</b>
-            </div>
-            <div>
-              <span>Reconnect / 1m</span><b class="value info">{{ communication.reconnect1m }}</b>
-            </div>
-            <div>
-              <span>Overrun / 1m</span><b class="value warning">{{ communication.overrun1m }}</b>
-            </div>
-          </div>
-        </article>
-      </div>
-    </section>
-
-    <section class="section-block alarm-section">
-      <div class="section-title">
-        <div>
-          <span class="eyebrow">EVENTS & ALERTS</span>
-          <h2>事件与活动告警 <DataSourceBadge :state="qualitySource" /></h2>
-        </div>
-      </div>
-
-      <div class="alarm-grid">
-        <article class="industrial-card table-card">
-          <div class="table-head">
-            <div>
-              <h3>最近 1 分钟 <DataSourceBadge :state="logsSource" /></h3>
-              <p>ERROR / WARN</p>
-            </div>
-            <span class="count-badge info">{{ recentEvents.length }}</span>
-          </div>
-
-          <el-table :data="recentEvents" size="small">
-            <el-table-column v-if="!isTablet" label="Time" width="92">
-              <template #default="s"
-                ><span class="mono-cell info">{{ s.row.time }}</span></template
-              >
-            </el-table-column>
-            <el-table-column label="Level" width="82">
-              <template #default="s">
-                <span class="level-chip" :class="s.row.level === 'ERROR' ? 'danger' : 'warning'">{{
-                  s.row.level
-                }}</span>
-              </template>
-            </el-table-column>
-            <el-table-column prop="object" label="Object" min-width="145">
-              <template #default="s"
-                ><span class="mono-cell object-cell">{{ s.row.object }}</span></template
-              >
-            </el-table-column>
-            <el-table-column prop="event" label="Event" min-width="230">
-              <template #default="s"
-                ><span class="event-cell">{{ s.row.event }}</span></template
-              >
-            </el-table-column>
-            <el-table-column label="State" width="96">
-              <template #default="s">
-                <span
-                  class="state-text"
-                  :class="
-                    s.row.state === 'ACTIVE'
-                      ? s.row.level === 'ERROR'
-                        ? 'danger'
-                        : 'warning'
-                      : 'normal'
-                  "
-                  >{{ s.row.state }}</span
+            <el-table :data="recentEvents" size="small">
+              <el-table-column v-if="!isTablet" label="Time" width="92">
+                <template #default="s"
+                  ><span class="mono-cell info">{{ s.row.time }}</span></template
                 >
-              </template>
-            </el-table-column>
-          </el-table>
-        </article>
+              </el-table-column>
+              <el-table-column label="Level" width="82">
+                <template #default="s">
+                  <span
+                    class="level-chip"
+                    :class="s.row.level === 'ERROR' ? 'danger' : 'warning'"
+                    >{{ s.row.level }}</span
+                  >
+                </template>
+              </el-table-column>
+              <el-table-column prop="object" label="Object" min-width="145">
+                <template #default="s"
+                  ><span class="mono-cell object-cell">{{ s.row.object }}</span></template
+                >
+              </el-table-column>
+              <el-table-column prop="event" label="Event" min-width="230">
+                <template #default="s"
+                  ><span class="event-cell">{{ s.row.event }}</span></template
+                >
+              </el-table-column>
+              <el-table-column label="State" width="96">
+                <template #default="s">
+                  <span
+                    class="state-text"
+                    :class="
+                      s.row.state === 'ACTIVE'
+                        ? s.row.level === 'ERROR'
+                          ? 'danger'
+                          : 'warning'
+                        : 'normal'
+                    "
+                    >{{ s.row.state }}</span
+                  >
+                </template>
+              </el-table-column>
+            </el-table>
+          </article>
 
-        <article class="industrial-card table-card active-alert-card">
-          <div class="table-head">
-            <div>
-              <h3>活动告警</h3>
-              <p>Unresolved / active</p>
+          <article class="industrial-card table-card active-alert-card">
+            <div class="table-head">
+              <div>
+                <h3>活动告警</h3>
+                <p>Unresolved / active</p>
+              </div>
+              <div class="alert-count-wrap">
+                <span v-if="hiddenActiveAlertCount" class="muted"
+                  >showing {{ visibleActiveAlerts.length }}</span
+                >
+                <span class="count-badge danger">{{ activeAlerts.length }}</span>
+              </div>
             </div>
-            <div class="alert-count-wrap">
-              <span v-if="hiddenActiveAlertCount" class="muted"
-                >showing {{ visibleActiveAlerts.length }}</span
-              >
-              <span class="count-badge danger">{{ activeAlerts.length }}</span>
-            </div>
-          </div>
 
-          <el-table :data="visibleActiveAlerts" size="small">
-            <el-table-column label="Level" width="82">
-              <template #default="s">
-                <span class="level-chip" :class="s.row.level === 'ERROR' ? 'danger' : 'warning'">{{
-                  s.row.level
-                }}</span>
-              </template>
-            </el-table-column>
-            <el-table-column prop="object" label="Object" min-width="145">
-              <template #default="s"
-                ><span class="mono-cell object-cell">{{ s.row.object }}</span></template
-              >
-            </el-table-column>
-            <el-table-column prop="event" label="Issue" min-width="230">
-              <template #default="s"
-                ><span class="event-cell">{{ s.row.event }}</span></template
-              >
-            </el-table-column>
-            <el-table-column v-if="!isTablet" prop="since" label="Since" width="164">
-              <template #default="s"
-                ><span class="mono-cell">{{ s.row.since }}</span></template
-              >
-            </el-table-column>
-            <el-table-column v-if="!isMobile" label="Duration" width="100">
-              <template #default="s"
-                ><span class="mono-cell" :class="s.row.level === 'ERROR' ? 'danger' : 'warning'">{{
-                  s.row.duration
-                }}</span></template
-              >
-            </el-table-column>
-          </el-table>
-        </article>
-      </div>
-    </section>
+            <el-table :data="visibleActiveAlerts" size="small">
+              <el-table-column label="Level" width="82">
+                <template #default="s">
+                  <span
+                    class="level-chip"
+                    :class="s.row.level === 'ERROR' ? 'danger' : 'warning'"
+                    >{{ s.row.level }}</span
+                  >
+                </template>
+              </el-table-column>
+              <el-table-column prop="object" label="Object" min-width="145">
+                <template #default="s"
+                  ><span class="mono-cell object-cell">{{ s.row.object }}</span></template
+                >
+              </el-table-column>
+              <el-table-column prop="event" label="Issue" min-width="230">
+                <template #default="s"
+                  ><span class="event-cell">{{ s.row.event }}</span></template
+                >
+              </el-table-column>
+              <el-table-column v-if="!isTablet" prop="since" label="Since" width="164">
+                <template #default="s"
+                  ><span class="mono-cell">{{ s.row.since }}</span></template
+                >
+              </el-table-column>
+              <el-table-column v-if="!isMobile" label="Duration" width="100">
+                <template #default="s"
+                  ><span
+                    class="mono-cell"
+                    :class="s.row.level === 'ERROR' ? 'danger' : 'warning'"
+                    >{{ s.row.duration }}</span
+                  ></template
+                >
+              </el-table-column>
+            </el-table>
+          </article>
+        </div>
+      </section>
+    </template>
   </div>
 </template>
 

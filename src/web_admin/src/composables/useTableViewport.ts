@@ -20,6 +20,9 @@ export function useTableViewport(page: Ref<number>, initialSize: number, enabled
   const tableViewport = ref<HTMLDivElement>()
   const tableHeight = ref<number>()
   const pageSize = ref(initialSize)
+  const capacity = ref(0)
+  let measured = initialSize
+  watch(capacity, (value) => resizePage(value || measured), { flush: 'sync' })
 
   function resizePage(next: number) {
     if (next === pageSize.value) return
@@ -32,11 +35,12 @@ export function useTableViewport(page: Ref<number>, initialSize: number, enabled
     ([region, active], _, cleanup) => {
       if (!active) {
         tableHeight.value = undefined
-        resizePage(initialSize)
+        measured = initialSize
+        resizePage(capacity.value || measured)
         return
       }
       if (!region || typeof ResizeObserver === 'undefined') return
-      const host = region.closest<HTMLElement>('.el-drawer__body, .app-main')
+      const host = region.closest<HTMLElement>('.el-drawer__body, .el-dialog__body, .app-main')
       if (!host) return
       let frame = 0
       const cssSize = (value: string) => Number.parseFloat(value) || 0
@@ -47,7 +51,10 @@ export function useTableViewport(page: Ref<number>, initialSize: number, enabled
         const header = table.querySelector<HTMLElement>('.el-table__header-wrapper')
         const row = table.querySelector<HTMLElement>('.el-table__body .el-table__row')
         const headerHeight = header?.offsetHeight || MIN_ROW_HEIGHT
-        const rowHeight = Math.max(MIN_ROW_HEIGHT, row?.getBoundingClientRect().height ?? 0)
+        const rowHeight =
+          row?.getBoundingClientRect().height ||
+          cssSize(getComputedStyle(table).getPropertyValue('--app-row-height')) ||
+          MIN_ROW_HEIGHT
         const scroll = table.querySelector<HTMLElement>('.el-table__body-wrapper > .el-scrollbar')
         const rail = scroll
           ? cssSize(getComputedStyle(scroll).getPropertyValue('--app-table-scroll-rail'))
@@ -66,7 +73,8 @@ export function useTableViewport(page: Ref<number>, initialSize: number, enabled
         const available = Math.floor(host.clientHeight - top - host.scrollTop - tail - footerHeight)
         const height = Math.max(available, Math.ceil(headerHeight + rowHeight + rail + TABLE_EDGE))
         tableHeight.value = height
-        resizePage(fitTableRows(height, headerHeight, rowHeight, rail))
+        measured = fitTableRows(height, headerHeight, rowHeight, rail)
+        resizePage(capacity.value || measured)
       }
       function schedule() {
         if (!frame) frame = requestAnimationFrame(measure)
@@ -98,5 +106,5 @@ export function useTableViewport(page: Ref<number>, initialSize: number, enabled
     { flush: 'post' },
   )
 
-  return { tableViewport, tableHeight, pageSize }
+  return { tableViewport, tableHeight, pageSize, capacity }
 }

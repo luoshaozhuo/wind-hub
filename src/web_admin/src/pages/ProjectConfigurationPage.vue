@@ -1,6 +1,10 @@
 <script setup lang="ts">
+import TablePager from '../components/workbench/TablePager.vue'
+import { useTableViewport } from '../composables/useTableViewport'
+
 import { computed, nextTick, reactive, ref, watch } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { feedback } from '../composables/feedback'
+import { confirmAction } from '../composables/useEditGuard'
 import {
   addPreviewDevice,
   changePreviewDevice,
@@ -27,7 +31,7 @@ const allTypes = ':all'
 const type = ref(allTypes)
 const detail = ref<{ kind: 'model' | 'table'; id: string } | null>(null)
 const page = ref(1)
-const pageSize = 20
+const { tableViewport, tableHeight, pageSize, capacity } = useTableViewport(page, 20)
 
 const baseId = computed(() => store.systemInfo.siteId.trim())
 const editor = ref(false)
@@ -89,8 +93,8 @@ async function saveEditor() {
     editor.value = false
     type.value = allTypes
     await nextTick()
-    page.value = Math.ceil(rows.value.length / pageSize)
-    ElMessage.success(old ? '设备实例已保存' : '已添加到当前风场')
+    page.value = Math.ceil(rows.value.length / pageSize.value)
+    feedback.success(old ? '设备实例已保存' : '已添加到当前风场')
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '保存失败'
   }
@@ -99,13 +103,13 @@ async function remove(device: DeviceInst) {
   const site = activeSite.value
   const tasks = site === baseId.value ? tasksAffectedByDevice(store, device) : []
   if (tasks.length) {
-    ElMessage.warning(
+    feedback.warning(
       '不能删除：采集任务 ' + tasks.map((t) => t.task_id).join('、') + ' 正在引用此实例。',
     )
     return
   }
   try {
-    await ElMessageBox.confirm('删除设备实例 ' + device.device_id + '？', '删除设备实例', {
+    await confirmAction('删除设备实例 ' + device.device_id + '？', '删除设备实例', {
       type: 'warning',
       confirmButtonText: '删除',
       cancelButtonText: '取消',
@@ -121,7 +125,7 @@ async function remove(device: DeviceInst) {
     device.device_id,
     null,
   )
-  ElMessage.success('设备实例已删除')
+  feedback.success('设备实例已删除')
 }
 const rows = computed(() =>
   previewDevices(activeSite.value, baseId.value, store.devices).map((device) => {
@@ -153,7 +157,7 @@ const filtered = computed(() =>
   type.value === allTypes ? rows.value : rows.value.filter((row) => row.type === type.value),
 )
 const paged = computed(() =>
-  filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize),
+  filtered.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value),
 )
 watch(activeSite, () => {
   editor.value = false
@@ -167,7 +171,7 @@ watch(type, () => {
 watch(
   () => filtered.value.length,
   (count) => {
-    page.value = Math.min(page.value, Math.max(1, Math.ceil(count / pageSize)))
+    page.value = Math.min(page.value, Math.max(1, Math.ceil(count / pageSize.value)))
   },
 )
 </script>
@@ -213,61 +217,62 @@ watch(
     <template v-else>
       <p class="app-caption">Mock 新增记录仅保存于本浏览器，不写入配置库。</p>
       <p class="app-caption">显示 {{ filtered.length }} / {{ rows.length }} 台设备</p>
-      <el-table
-        v-loading="
-          (activeSite === baseId && !rows.length && loadingDevices > 0) ||
-          (loadingDefinitions > 0 && !store.deviceModels.length)
-        "
-        :data="paged"
-        row-key="id"
-        size="small"
-        :empty-text="rows.length ? '没有匹配的设备' : '当前风场没有设备，可点击添加设备'"
-        class="project-roster"
-      >
-        <el-table-column label="设备编号" prop="id" min-width="130" />
-        <el-table-column label="设备类型" prop="typeName" min-width="115" />
-        <el-table-column label="设备型号" min-width="135">
-          <template #default="{ row }">
-            <el-button
-              v-if="row.modelId"
-              link
-              type="primary"
-              :aria-label="'查看设备型号 ' + row.model"
-              @click="detail = { kind: 'model', id: row.modelId }"
-              >{{ row.model }}</el-button
-            >
-            <span v-else>{{ row.model }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="绑定点表" min-width="148">
-          <template #default="{ row }">
-            <el-button
-              v-if="row.tableId"
-              link
-              type="primary"
-              :aria-label="'查看点表 ' + row.pointTable"
-              @click="detail = { kind: 'table', id: row.tableId }"
-              >{{ row.pointTable }}</el-button
-            >
-            <span v-else>{{ row.pointTable }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="协议" prop="protocol" min-width="90" />
-        <el-table-column label="IP 地址" prop="ip" min-width="135" />
-        <el-table-column fixed="right" label="操作" width="128"
-          ><template #default="{ row }">
-            <el-button link type="primary" @click="openEditor(row.device)">编辑</el-button>
-            <el-button link type="danger" @click="remove(row.device)">删除</el-button>
-          </template></el-table-column
+      <div ref="tableViewport" class="app-fit-table">
+        <el-table
+          :height="tableHeight"
+          v-loading="
+            (activeSite === baseId && !rows.length && loadingDevices > 0) ||
+            (loadingDefinitions > 0 && !store.deviceModels.length)
+          "
+          :data="paged"
+          row-key="id"
+          size="small"
+          :empty-text="rows.length ? '没有匹配的设备' : '当前风场没有设备，可点击添加设备'"
+          class="project-roster"
         >
-      </el-table>
-      <div v-if="filtered.length > pageSize" class="pagination">
-        <el-pagination
+          <el-table-column label="设备编号" prop="id" min-width="130" />
+          <el-table-column label="设备类型" prop="typeName" min-width="115" />
+          <el-table-column label="设备型号" min-width="135">
+            <template #default="{ row }">
+              <el-button
+                v-if="row.modelId"
+                link
+                type="primary"
+                :aria-label="'查看设备型号 ' + row.model"
+                @click="detail = { kind: 'model', id: row.modelId }"
+                >{{ row.model }}</el-button
+              >
+              <span v-else>{{ row.model }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="绑定点表" min-width="148">
+            <template #default="{ row }">
+              <el-button
+                v-if="row.tableId"
+                link
+                type="primary"
+                :aria-label="'查看点表 ' + row.pointTable"
+                @click="detail = { kind: 'table', id: row.tableId }"
+                >{{ row.pointTable }}</el-button
+              >
+              <span v-else>{{ row.pointTable }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="协议" prop="protocol" min-width="90" />
+          <el-table-column label="IP 地址" prop="ip" min-width="135" />
+          <el-table-column fixed="right" label="操作" width="128"
+            ><template #default="{ row }">
+              <el-button link type="primary" @click="openEditor(row.device)">编辑</el-button>
+              <el-button link type="danger" @click="remove(row.device)">删除</el-button>
+            </template></el-table-column
+          >
+        </el-table>
+        <TablePager
+          automatic
+          v-model:capacity="capacity"
           v-model:current-page="page"
           :page-size="pageSize"
           :total="filtered.length"
-          small
-          layout="prev, pager, next"
         />
       </div>
     </template>

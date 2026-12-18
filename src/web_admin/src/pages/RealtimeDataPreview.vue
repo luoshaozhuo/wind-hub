@@ -6,7 +6,7 @@ const savedTakes = new Map<string, SavedTake>()
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { ElMessageBox } from 'element-plus'
+import { confirmAction } from '../composables/useEditGuard'
 import { analysisDevices, analysisPoints } from '../domain/workbench'
 import { liveWaveTimes, syntheticWave } from '../mocks/realtimeWaveform'
 import { workbenchScopeDevices, type TurbineTrendSeries } from '../domain/turbineScope'
@@ -107,7 +107,7 @@ async function beginRecording() {
   if (frames.value && !downloaded.value) {
     confirming.value = true
     try {
-      await ElMessageBox.confirm('上一段录波尚未下载，开始新录波将替换它。', '开始新录波', {
+      await confirmAction('上一段录波尚未下载，开始新录波将替换它。', '开始新录波', {
         confirmButtonText: '替换并开始',
         cancelButtonText: '保留上一段',
         type: 'warning',

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import TablePager from '../../components/workbench/TablePager.vue'
+
 import { computed, ref, watch } from 'vue'
 import WorkbenchPanel from './WorkbenchPanel.vue'
 import { getSamples, signalUnit, windowSizes } from '../../domain/exploration'
@@ -10,6 +12,7 @@ const selection = defineModel<Selection>({ required: true })
 const showRows = ref(false)
 const rows = computed(() => getSamples(selection.value))
 const page = ref(1)
+const pageSize = ref(20)
 watch(
   selection,
   () => {
@@ -17,7 +20,9 @@ watch(
   },
   { deep: true },
 )
-const shown = computed(() => rows.value.slice((page.value - 1) * 8, page.value * 8))
+const shown = computed(() =>
+  rows.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value),
+)
 </script>
 
 <template>
@@ -72,17 +77,18 @@ const shown = computed(() => rows.value.slice((page.value - 1) * 8, page.value *
         <el-table-column label="风速（m/s）" min-width="100">
           <template #default="{ row }">{{ row.wind.toFixed(2) }}</template>
         </el-table-column>
-        <el-table-column :label="'所选信号（' + signalUnit(selection.signal) + '）'" min-width="160">
+        <el-table-column
+          :label="'所选信号（' + signalUnit(selection.signal) + '）'"
+          min-width="160"
+        >
           <template #default="{ row }">{{ row[selection.signal].toFixed(2) }}</template>
         </el-table-column>
       </el-table>
-      <el-pagination
+      <TablePager
+        v-model:capacity="pageSize"
         v-model:current-page="page"
-        layout="prev, pager, next"
-        :page-size="8"
+        :page-size="pageSize"
         :total="rows.length"
-        :pager-count="5"
-        small
       />
     </div>
   </WorkbenchPanel>

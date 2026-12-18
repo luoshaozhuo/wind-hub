@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import TablePager from '../../components/workbench/TablePager.vue'
+import { useTableViewport } from '../../composables/useTableViewport'
+
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { overviewApi } from '../../api/workbench'
@@ -37,9 +40,9 @@ const units = computed(
 )
 const rows = ref<Awaited<ReturnType<typeof overviewApi.historicalLogs>> | null>(null)
 const page = ref(1)
-const pageSize = 20
+const { tableViewport, tableHeight, pageSize, capacity } = useTableViewport(page, 20)
 const pageRows = computed(() =>
-  rows.value?.slice((page.value - 1) * pageSize, page.value * pageSize),
+  rows.value?.slice((page.value - 1) * pageSize.value, page.value * pageSize.value),
 )
 const error = ref('')
 const busy = ref(false)
@@ -176,33 +179,39 @@ const timestamp = new Intl.DateTimeFormat('zh-CN', {
     <el-empty v-else-if="rows === null" description="设置筛选条件后，点击查询" :image-size="60" />
     <template v-else>
       <p class="app-caption" role="status">查询结果 · {{ rows.length }} 条</p>
-      <el-table :data="pageRows" row-key="id" size="small" empty-text="没有符合条件的历史日志">
-        <el-table-column label="时间" min-width="150">
-          <template #default="{ row }">
-            <time :datetime="row.time">{{ timestamp.format(new Date(row.time)) }}</time>
-          </template>
-        </el-table-column>
-        <el-table-column label="宿主机" prop="host" min-width="100" />
-        <el-table-column label="模块实例" prop="module" min-width="125" />
-        <el-table-column label="级别" width="76">
-          <template #default="{ row }">
-            <el-tag
-              :type="row.level === 'ERROR' ? 'danger' : row.level === 'WARN' ? 'warning' : 'info'"
-              size="small"
-            >
-              {{ row.level }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="消息" prop="message" min-width="180" />
-      </el-table>
-      <div v-if="rows.length > pageSize" class="pagination">
-        <el-pagination
+      <div ref="tableViewport" class="app-fit-table">
+        <el-table
+          :height="tableHeight"
+          :data="pageRows"
+          row-key="id"
+          size="small"
+          empty-text="没有符合条件的历史日志"
+        >
+          <el-table-column label="时间" min-width="150">
+            <template #default="{ row }">
+              <time :datetime="row.time">{{ timestamp.format(new Date(row.time)) }}</time>
+            </template>
+          </el-table-column>
+          <el-table-column label="宿主机" prop="host" min-width="100" />
+          <el-table-column label="模块实例" prop="module" min-width="125" />
+          <el-table-column label="级别" width="76">
+            <template #default="{ row }">
+              <el-tag
+                :type="row.level === 'ERROR' ? 'danger' : row.level === 'WARN' ? 'warning' : 'info'"
+                size="small"
+              >
+                {{ row.level }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="消息" prop="message" min-width="180" />
+        </el-table>
+        <TablePager
+          automatic
+          v-model:capacity="capacity"
           v-model:current-page="page"
           :page-size="pageSize"
           :total="rows.length"
-          small
-          layout="prev, pager, next"
         />
       </div>
     </template>

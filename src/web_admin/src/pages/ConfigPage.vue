@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { feedback } from '../composables/feedback'
+import { confirmAction } from '../composables/useEditGuard'
 import { useMutation, useQuery } from '@tanstack/vue-query'
 import {
   applyConfig,
@@ -106,16 +107,16 @@ const validateMutation = useMutation({
   mutationFn: async (payload: { name: string; content: string }) => {
     const result = await validateConfig(payload.name, payload.content)
     if (!result.valid) {
-      ElMessage.error(
+      feedback.error(
         result.errors[0] + (result.errors.length > 1 ? ` (+${result.errors.length - 1} more)` : ''),
       )
       return false
     }
-    ElMessage.success(payload.name + ' validation passed')
+    feedback.success(payload.name + ' validation passed')
     return true
   },
   onError: (error) => {
-    ElMessage.error(error instanceof Error ? error.message : String(error))
+    feedback.error(error instanceof Error ? error.message : String(error))
   },
 })
 const validating = computed(() => validateMutation.isPending.value)
@@ -134,11 +135,11 @@ const applyMutation = useMutation({
     auditAttempt('应用配置文件', payload.name, '修改')('成功')
     filesStore.markApplied(payload.name)
     await invalidateConfigState()
-    ElMessage.success('Revision ' + (result.revision ?? revision.value) + ' applied')
+    feedback.success('Revision ' + (result.revision ?? revision.value) + ' applied')
   },
   onError: (error, payload) => {
     auditAttempt('应用配置文件', payload.name, '修改')('待核对')
-    ElMessage.error(error instanceof Error ? error.message : String(error))
+    feedback.error(error instanceof Error ? error.message : String(error))
   },
 })
 const applying = computed(() => applyMutation.isPending.value)
@@ -159,7 +160,7 @@ async function apply() {
   if (applying.value || validating.value || !dirtyMap.value[file.value]) return
   if (!(await validate())) return
   try {
-    await ElMessageBox.confirm(
+    await confirmAction(
       'Apply affected runtime objects. Impact: ' + configApplyImpact(file.value).join('; ') + '.',
       'Apply Configuration',
       { type: 'warning', confirmButtonText: 'Apply' },
@@ -246,15 +247,15 @@ const importValidateMutation = useMutation({
     importState.errors = result.errors
     importState.validated = result.valid
     if (!result.valid) {
-      ElMessage.error('Import validation failed')
+      feedback.error('Import validation failed')
       return
     }
-    ElMessage.success(
+    feedback.success(
       importNoChanges.value ? 'Import validated — no changes' : 'Import validated — diff ready',
     )
   },
   onError: (error) => {
-    ElMessage.error(error instanceof Error ? error.message : String(error))
+    feedback.error(error instanceof Error ? error.message : String(error))
   },
 })
 const importValidating = computed(() => importValidateMutation.isPending.value)
@@ -262,7 +263,7 @@ const importValidating = computed(() => importValidateMutation.isPending.value)
 function validateImport() {
   if (importValidating.value || importApplying.value) return
   if (!importState.name || !importState.raw) {
-    ElMessage.warning('Select a YAML file first')
+    feedback.warning('Select a YAML file first')
     return
   }
   importValidateMutation.mutate()
@@ -291,11 +292,11 @@ const importApplyMutation = useMutation({
     auditAttempt('导入配置文件', importState.target, '修改')('成功')
     await invalidateConfigState()
     closeImport()
-    ElMessage.success('Imported as revision ' + (result.revision ?? revision.value))
+    feedback.success('Imported as revision ' + (result.revision ?? revision.value))
   },
   onError: (error) => {
     auditAttempt('导入配置文件', importState.target, '修改')('待核对')
-    ElMessage.error(error instanceof Error ? error.message : String(error))
+    feedback.error(error instanceof Error ? error.message : String(error))
   },
 })
 const importApplying = computed(() => importApplyMutation.isPending.value)
@@ -309,7 +310,7 @@ async function applyImport() {
   )
     return
   try {
-    await ElMessageBox.confirm(
+    await confirmAction(
       'Apply the validated import as a new configuration revision?',
       'Apply Import',
       { type: 'warning', confirmButtonText: 'Apply Import' },
@@ -330,11 +331,11 @@ const restoreMutation = useMutation({
   onSuccess: async (result, row) => {
     auditAttempt('回退配置文件', '版本 ' + row.revision, '修改')('成功')
     await invalidateConfigState()
-    ElMessage.success('Restored as revision ' + (result.revision ?? revision.value))
+    feedback.success('Restored as revision ' + (result.revision ?? revision.value))
   },
   onError: (error, row) => {
     auditAttempt('回退配置文件', '版本 ' + row.revision, '修改')('待核对')
-    ElMessage.error(error instanceof Error ? error.message : String(error))
+    feedback.error(error instanceof Error ? error.message : String(error))
   },
 })
 const restoring = computed(() => restoreMutation.isPending.value)
@@ -342,7 +343,7 @@ const restoring = computed(() => restoreMutation.isPending.value)
 async function restore(row: HistoryEntry) {
   if (restoring.value || applying.value || importApplying.value) return
   try {
-    await ElMessageBox.confirm(
+    await confirmAction(
       'Restore revision ' + row.revision + ' as a new revision?',
       'Restore Revision',
       { type: 'warning', confirmButtonText: 'Restore' },
@@ -378,10 +379,10 @@ async function createBackup() {
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '_').slice(0, 15)
     saveBlob('wind-hub-config-backup_' + stamp + '.zip', archive)
     record('成功')
-    ElMessage.success('Configuration backup downloaded')
+    feedback.success('Configuration backup downloaded')
   } catch (error) {
     record('失败')
-    ElMessage.error(error instanceof Error ? error.message : String(error))
+    feedback.error(error instanceof Error ? error.message : String(error))
   }
 }
 function handleAction(command: string) {

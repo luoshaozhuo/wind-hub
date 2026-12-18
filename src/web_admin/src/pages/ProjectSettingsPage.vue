@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { feedback } from '../composables/feedback'
+import { confirmAction } from '../composables/useEditGuard'
 import { Bell, Download, Plus, Promotion, RefreshRight, Upload } from '@element-plus/icons-vue'
 import type { WindFarmOption } from '../domain/projectConfig'
 import { normalizePreviewId, validPreviewId } from '../mocks/farmCatalog'
@@ -82,13 +83,7 @@ const newFarm = reactive<{
   basis: 'current' | 'blank'
 }>({ name: '', id: '', basis: 'blank' })
 function reportError(e: unknown, fallback: string) {
-  ElMessage({
-    message: e instanceof Error ? e.message : fallback,
-    type: 'error',
-    duration: 5000,
-    grouping: true,
-    showClose: true,
-  })
+  feedback.error(e instanceof Error ? e.message : fallback)
 }
 function openCreateFarm() {
   Object.assign(newFarm, {
@@ -100,7 +95,7 @@ function openCreateFarm() {
 }
 async function confirmReplacement(title: string, message: string) {
   try {
-    await ElMessageBox.confirm(message, title, {
+    await confirmAction(message, title, {
       type: 'warning',
       confirmButtonText: '继续',
       cancelButtonText: '取消',
@@ -154,7 +149,7 @@ async function createFarm() {
     if (!oldSite || newFarm.basis === 'blank') activeSite.value = id
     auditAttempt('新增风场', id, '修改')('成功')
     creatingFarm.value = false
-    ElMessage.success('已新增风场。')
+    feedback.success('已新增风场。')
   } catch (e) {
     reportError(e, '新增风场未完成。')
   } finally {
@@ -365,7 +360,7 @@ async function importDatabase(event: Event) {
       activeSite.value = imported.farms[0]?.id ?? ''
     } else if (legacy) chooseCurrent(target, legacy, '上传 SQLite')
     record('成功')
-    ElMessage.success('工作 DB 已替换，未推送。')
+    feedback.success('工作 DB 已替换，未推送。')
   } catch (e) {
     if (!mounted) return
     record('失败')
@@ -396,7 +391,7 @@ async function refreshOnline(id: string) {
 async function pull() {
   await run(async (id) => {
     try {
-      await ElMessageBox.confirm(
+      await confirmAction(
         '以 Config Service 的 DB 整库替换当前 DB，不改变各模块加载状态。如需保留现有 DB，请先导出。',
         '从 Config Service 加载 DB',
         { confirmButtonText: '加载', cancelButtonText: '取消' },
@@ -417,7 +412,7 @@ async function pull() {
     ).database
     chooseCurrent(id, pulled, 'Config Service')
     auditAttempt('从 Config Service 加载 DB', id + ' / ' + version.id, '访问')('成功')
-    ElMessage.success('已从 Config Service 加载 DB。')
+    feedback.success('已从 Config Service 加载 DB。')
   })
 }
 async function push() {
@@ -425,7 +420,7 @@ async function push() {
     const current = getFarmDraft(id)
     if (!current || current.hash === serviceVersion(id)?.id) return
     try {
-      await ElMessageBox.confirm('推送当前 DB。此操作不通知模块加载。', '推送到 Config Service', {
+      await confirmAction('推送当前 DB。此操作不通知模块加载。', '推送到 Config Service', {
         type: 'warning',
         confirmButtonText: '确认推送',
         cancelButtonText: '取消',
@@ -437,7 +432,7 @@ async function push() {
     if (getFarmDraft(id)?.hash !== current.hash) throw Error('当前 DB 已变化，请重新确认后推送。')
     pushCurrentDatabase(id, current, true)
     auditAttempt('推送 DB', id + ' / ' + current.hash, '修改')('成功')
-    ElMessage.success('DB 已推送，尚未通知模块。')
+    feedback.success('DB 已推送，尚未通知模块。')
   })
 }
 async function notify() {
@@ -445,7 +440,7 @@ async function notify() {
     const version = serviceVersion(id)
     if (!version || getFarmDraft(id)?.hash !== version.id) return
     try {
-      await ElMessageBox.confirm(
+      await confirmAction(
         '通知当前风场的业务模块加载已推送的 DB。未确认的模块保留上次已知 Hash。',
         '通知模块加载',
         { type: 'warning', confirmButtonText: '通知加载', cancelButtonText: '取消' },
@@ -461,7 +456,7 @@ async function notify() {
       id + ' / ' + version.id,
       '修改',
     )(outcomes.every((row) => row.state === 'confirmed') ? '成功' : '失败')
-    ElMessage.info('已记录每个模块的加载结果。')
+    feedback.info('已记录每个模块的加载结果。')
   })
 }
 function download(bytes: Uint8Array, filename: string, title: string) {
@@ -550,11 +545,7 @@ const canNotify = computed(
       </div>
     </div>
     <p v-if="!activeSite" class="app-caption" role="status">
-      {{
-        database
-          ? '当前 DB 没有启用的风场，请先新增风场。'
-          : '请上传工作 DB，或新增风场。'
-      }}
+      {{ database ? '当前 DB 没有启用的风场，请先新增风场。' : '请上传工作 DB，或新增风场。' }}
     </p>
     <div class="db-toolbar">
       <div class="db-action-set" role="group" aria-label="配置文件">

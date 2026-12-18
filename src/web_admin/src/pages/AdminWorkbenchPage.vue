@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ElMessageBox } from 'element-plus'
+import { confirmAction } from '../composables/useEditGuard'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import WorkbenchStatus from '../components/workbench/WorkbenchStatus.vue'
@@ -33,7 +33,7 @@ const phaseIndex = computed(() => ({ plan: 0, validated: 1, applied: 3 })[phase.
 async function run(operation: AdminOperation, label: string, confirm = false) {
   if (confirm) {
     try {
-      await ElMessageBox.confirm(`确认执行「${label}」？此操作只影响当前 Mock。`, '确认操作', {
+      await confirmAction(`确认执行「${label}」？此操作只影响当前 Mock。`, '确认操作', {
         type: 'warning',
         confirmButtonText: '确认',
         cancelButtonText: '返回',

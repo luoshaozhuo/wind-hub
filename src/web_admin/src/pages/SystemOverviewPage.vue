@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { useTaskTab } from '../composables/useTaskTab'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { feedback } from '../composables/feedback'
+import { confirmAction } from '../composables/useEditGuard'
 import { ApiError } from '../api/client'
 import { overviewApi } from '../api/workbench'
 import {
@@ -68,7 +70,7 @@ const {
   ),
   refetchIntervalInBackground: true,
 })
-const view = ref(nativeMode.value && !props.siteId ? 'services' : 'deployment')
+const view = useTaskTab('admin/Overview')
 const compose = ref(readCompose(farm))
 const audit = useAuditPreview()
 const account = useAccountPreview()
@@ -109,7 +111,7 @@ function storeCompose(value: Compose, action: string, target: string) {
     target,
     result: stored ? '成功' : '部分完成',
   })
-  if (!stored) ElMessage.warning('浏览器无法保留文件，本页中的更改仍可导出。')
+  if (!stored) feedback.warning('浏览器无法保留文件，本页中的更改仍可导出。')
 }
 async function addInstance(hostname: string, address: string, role: Role) {
   const result = await overviewApi.addInstance(hostname, address, role, farm)
@@ -122,7 +124,7 @@ async function addInstance(hostname: string, address: string, role: Role) {
     target: hostname + ' / ' + role,
     result: '成功',
   })
-  ElMessage.success('模块已添加并安装，可以启动。')
+  feedback.success('模块已添加并安装，可以启动。')
 }
 const selected = ref<Selection | null>(null)
 let selectionGeneration = 0
@@ -213,7 +215,7 @@ const operation = useMutation({
       target: input.label,
       result: '成功',
     })
-    ElMessage.success('Mock ' + verb[input.action] + '完成')
+    feedback.success('Mock ' + verb[input.action] + '完成')
     cache.setQueryData(key, result)
     void cache.invalidateQueries({ queryKey: ['workbench', 'admin'] })
     void cache.invalidateQueries({ queryKey: ['workbench', 'overview-logs', farm, input.id] })
@@ -221,9 +223,9 @@ const operation = useMutation({
   onError: (err, input) => {
     if (!(err instanceof ApiError) || err.status === 0 || err.status >= 500) {
       uncertain.value[input.id] = { target: resultRuntime[input.action], label: input.label }
-      ElMessage.warning('操作结果待确认，不会自动重发。')
+      feedback.warning('操作结果待确认，不会自动重发。')
     } else {
-      ElMessage.error(err.message)
+      feedback.error(err.message)
     }
     void refetch()
   },
@@ -242,7 +244,7 @@ watch(dataUpdatedAt, () => {
       continue
     delete uncertain.value[id]
     void cache.invalidateQueries({ queryKey: ['workbench', 'admin'] })
-    ElMessage.success(item.label + '：已核实当前状态')
+    feedback.success(item.label + '：已核实当前状态')
   }
 })
 const busy = computed(
@@ -297,7 +299,7 @@ async function run(action: Lifecycle) {
   }
   confirming.value = true
   try {
-    await ElMessageBox.confirm(
+    await confirmAction(
       '确认' + verb[action] + ' ' + label + '？' + details[action] + ' 仅影响 Mock 预览。',
       '确认操作',
       {
@@ -329,7 +331,7 @@ async function run(action: Lifecycle) {
       getHostReachability(refreshed.hosts, fresh.hostId) !== 'reachable' ||
       !canOperateUnit(fresh, action)
     ) {
-      ElMessage.warning('对象状态已变化，未执行操作。')
+      feedback.warning('对象状态已变化，未执行操作。')
       return
     }
     const address = refreshed.hosts.find((host) => host.id === fresh.hostId)?.address

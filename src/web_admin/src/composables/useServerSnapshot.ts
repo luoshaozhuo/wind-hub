@@ -13,22 +13,28 @@ import { useConfigStore } from '../stores/config'
 
 const RUNTIME_REFETCH_MS = 1000
 
-export function useServerSnapshot(overviewEnabled: Readonly<Ref<boolean>>) {
+export function useServerSnapshot(
+  overviewEnabled: Readonly<Ref<boolean>>,
+  enabled: Readonly<Ref<boolean>>,
+) {
   const configStore = useConfigStore()
 
-  const settings = useQuery({ queryKey: qk.settings, queryFn: fetchSettings })
-  const definitions = useQuery({ queryKey: qk.definitions, queryFn: fetchDefinitions })
+  const settings = useQuery({ enabled, queryKey: qk.settings, queryFn: fetchSettings })
+  const definitions = useQuery({ enabled, queryKey: qk.definitions, queryFn: fetchDefinitions })
   const devices = useQuery({
+    enabled,
     queryKey: qk.devices,
     queryFn: () => fetchDevices(),
     refetchInterval: RUNTIME_REFETCH_MS,
   })
   const tasks = useQuery({
+    enabled,
     queryKey: qk.tasks,
     queryFn: () => fetchTasks(),
     refetchInterval: RUNTIME_REFETCH_MS,
   })
   const sinks = useQuery({
+    enabled,
     queryKey: qk.sinks,
     queryFn: fetchSinks,
     refetchInterval: RUNTIME_REFETCH_MS,

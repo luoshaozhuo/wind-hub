@@ -2,7 +2,8 @@
 import { useAuditAttempt } from '../composables/useAuditAttempt'
 const auditAttempt = useAuditAttempt()
 import { computed, reactive, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { feedback } from '../composables/feedback'
+import { confirmAction } from '../composables/useEditGuard'
 import { useQuery } from '@tanstack/vue-query'
 import { useConfigStore } from '../stores/config'
 import { queryClient } from '../api/queryClient'
@@ -166,7 +167,7 @@ async function beforeTaskClose(done: () => void) {
     return
   }
   try {
-    await ElMessageBox.confirm('Discard unsaved Task changes?', 'Unsaved Changes', {
+    await confirmAction('Discard unsaved Task changes?', 'Unsaved Changes', {
       type: 'warning',
       confirmButtonText: 'Discard',
     })
@@ -196,7 +197,7 @@ function validateForm() {
 async function persistTask(existing?: TaskDef) {
   const error = validateForm()
   if (error) {
-    ElMessage.error(error)
+    feedback.error(error)
     return false
   }
   const device = form.scope === 'device' ? form.device : ''
@@ -204,7 +205,7 @@ async function persistTask(existing?: TaskDef) {
   if (!existing) {
     const id = form.task_id.trim()
     if (configStore.tasks.some((t) => t.task_id === id)) {
-      ElMessage.error('Task ID already exists')
+      feedback.error('Task ID already exists')
       return false
     }
     const now = nowText()
@@ -233,7 +234,7 @@ async function persistTask(existing?: TaskDef) {
       existing.enabled !== form.enabled
     if (wasRunning && changed) {
       try {
-        await ElMessageBox.confirm(
+        await confirmAction(
           'Task "' +
             existing.task_id +
             '" is running. Affected instances will stop while the definition is applied and restart only if still valid.',
@@ -268,7 +269,7 @@ async function createTask() {
   try {
     if (await persistTask()) {
       createDialog.value = false
-      ElMessage.success('Task created ')
+      feedback.success('Task created ')
     }
   } finally {
     persisting.value = false
@@ -281,7 +282,7 @@ async function saveTaskEdit() {
     if (await persistTask(selectedTask.value)) {
       loadForm(selectedTask.value)
       selectedDeviceId.value = taskDevices.value[0]?.device_id || ''
-      ElMessage.success('Task updated ')
+      feedback.success('Task updated ')
     }
   } finally {
     persisting.value = false
@@ -290,7 +291,7 @@ async function saveTaskEdit() {
 async function changeEnabled(t: TaskDef, enabled: boolean) {
   if (!enabled && t.runtime === 'RUNNING') {
     try {
-      await ElMessageBox.confirm(
+      await confirmAction(
         'Disabling "' + t.task_id + '" will stop its running instances.',
         'Disable Task',
         { type: 'warning', confirmButtonText: 'Disable' },
@@ -319,11 +320,11 @@ async function invalidateTaskRuntime() {
 async function toggle(t: TaskDef) {
   if (taskActionPending.value) return
   if (t.valid === false) {
-    ElMessage.error(t.invalid_reason || 'Task is invalid')
+    feedback.error(t.invalid_reason || 'Task is invalid')
     return
   }
   if (t.runtime !== 'RUNNING' && !t.enabled) {
-    ElMessage.warning('Task is disabled')
+    feedback.warning('Task is disabled')
     return
   }
   const record = auditAttempt(
@@ -346,7 +347,7 @@ async function toggle(t: TaskDef) {
       } finally {
         await invalidateTaskRuntime()
       }
-      ElMessage.success(`Task ${t.task_id} stopped `)
+      feedback.success(`Task ${t.task_id} stopped `)
     } else {
       configStore.patchTaskRuntime(t.task_id, 'STARTING')
       try {
@@ -354,12 +355,12 @@ async function toggle(t: TaskDef) {
         configStore.patchTaskRuntime(t.task_id, row.runtime_state.toUpperCase())
         record('成功')
         await invalidateTaskRuntime()
-        ElMessage.success(`Task ${t.task_id} started `)
+        feedback.success(`Task ${t.task_id} started `)
       } catch (error) {
         record('待核对')
         configStore.patchTaskRuntime(t.task_id, 'STOPPED')
         await invalidateTaskRuntime()
-        ElMessage.error(
+        feedback.error(
           `Task ${t.task_id} failed to start: ${error instanceof Error ? error.message : String(error)} `,
         )
         return
@@ -376,7 +377,7 @@ function instanceState(t: TaskDef, d: DeviceInst) {
 async function del(t: TaskDef) {
   if (taskActionPending.value) return
   try {
-    await ElMessageBox.confirm(
+    await confirmAction(
       t.runtime === 'RUNNING'
         ? 'Task "' + t.task_id + '" is running and will be stopped before deletion.'
         : 'Delete task "' + t.task_id + '"?',
@@ -391,7 +392,7 @@ async function del(t: TaskDef) {
     configStore.tasks = configStore.tasks.filter((x) => x !== t)
   })
   if (selectedTaskId.value === t.task_id) detailOpen.value = false
-  ElMessage.success('Task deleted ')
+  feedback.success('Task deleted ')
 }
 function targetText(t: TaskDef) {
   return t.device ? `device: ${t.device}` : `group: ${t.device_group}`

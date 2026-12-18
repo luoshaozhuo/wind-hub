@@ -6,7 +6,8 @@
 import { markRaw } from 'vue'
 import { defineStore } from 'pinia'
 import { useDebounceFn } from '@vueuse/core'
-import { ElMessage } from 'element-plus'
+import { feedback } from '../composables/feedback'
+
 import { queryClient } from '../api/queryClient'
 import { CONFIG_QUERY_KEYS, qk } from '../api/queryKeys'
 import {
@@ -460,7 +461,7 @@ export const useConfigStore = defineStore('config', {
           await queryClient.invalidateQueries({ queryKey: key })
         }
       } catch (error) {
-        ElMessage.error(
+        feedback.error(
           error instanceof Error ? error.message : 'Configuration synchronization failed',
         )
         this.dirty = false

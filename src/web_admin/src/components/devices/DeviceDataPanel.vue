@@ -1,10 +1,10 @@
 <script setup lang="ts">
+import TablePager from '../../components/workbench/TablePager.vue'
 // 设备即时数据 panel：点值网格、搜索/分组筛选、分页、手动/自动刷新。
 // Server State 由 useDeviceData（Vue Query）持有；这里只有面板局部 UI state。
 import { computed, ref, watch } from 'vue'
 import type { DeviceDataFeature } from '../../composables/useDeviceData'
 import { useConfigStore } from '../../stores/config'
-import { useViewport } from '../../composables/useViewport'
 import DataSourceBadge from '../DataSourceBadge.vue'
 
 const props = defineProps<{
@@ -12,7 +12,6 @@ const props = defineProps<{
 }>()
 
 const configStore = useConfigStore()
-const { isMobile } = useViewport()
 
 const { dataRows, refreshing, sourceState, autoRefresh, refreshInterval, refresh } = props.data
 
@@ -101,13 +100,12 @@ watch(visibleData, (rows) => {
     </article>
   </div>
 
-  <div v-if="visibleData.length > dataPageSize" class="pagination">
-    <el-pagination
+  <div class="pagination">
+    <TablePager
+      v-model:capacity="dataPageSize"
       v-model:current-page="dataPage"
-      v-model:page-size="dataPageSize"
-      :page-sizes="[50, 100, 200]"
+      :page-size="dataPageSize"
       :total="visibleData.length"
-      :layout="isMobile ? 'prev, pager, next' : 'total, sizes, prev, pager, next'"
     />
   </div>
 </template>

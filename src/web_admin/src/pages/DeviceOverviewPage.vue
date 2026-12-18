@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { feedback } from '../composables/feedback'
+import { confirmAction } from '../composables/useEditGuard'
+import { formatTimestamp } from '../utils/format'
 import { Grid, Lightning, Odometer, WindPower } from '@element-plus/icons-vue'
 import { WORKBENCH_MOCK } from '../api/workbench'
 import { applyEnergyOperation, settleEnergyRestarts } from '../mocks/energyConsole'
@@ -156,7 +158,7 @@ async function submit(operation: EnergyOperation, label: string) {
   const farm = props.farm
   confirming.value = true
   try {
-    await ElMessageBox.confirm(label + '？仅改变 Mock 状态，不连接设备。', '确认模拟操作', {
+    await confirmAction(label + '？仅改变 Mock 状态，不连接设备。', '确认模拟操作', {
       type: 'warning',
       confirmButtonText: '确认',
       cancelButtonText: '取消',
@@ -173,7 +175,7 @@ async function submit(operation: EnergyOperation, label: string) {
 }
 function runDeviceOperation(operation: Extract<EnergyOperation, { device: string }>) {
   const onSuccess = () =>
-    ElMessage.success(
+    feedback.success(
       operation.action === 'restart-unit'
         ? '模拟重启已开始'
         : operation.action === 'acknowledge-device-alarm'
@@ -183,7 +185,7 @@ function runDeviceOperation(operation: Extract<EnergyOperation, { device: string
   const demo = demoFleet.value
   if (demo?.devices.some(({ id }) => id === operation.device)) {
     const failure = applyEnergyOperation(demo, operation)
-    if (failure) ElMessage.error(failure.message)
+    if (failure) feedback.error(failure.message)
     else onSuccess()
   } else {
     operate(operation, { onSuccess })
@@ -204,7 +206,14 @@ function acknowledgeAlarm(event: DeviceMonitorEvent) {
 <template>
   <section class="workbench-stack admin-compact-stack equipment-overview">
     <div class="equipment-stage" :class="{ 'equipment-stage-ready': seeded && data }">
-      <WorkbenchHeader compact title="设备总览" />
+      <WorkbenchHeader compact title="设备总览"
+        ><template #actions
+          ><span class="app-caption"
+            >{{ farm }}
+            <template v-if="data"> · 刷新时间 {{ formatTimestamp(new Date(now)) }}</template></span
+          ></template
+        ></WorkbenchHeader
+      >
       <el-alert v-if="error" :title="error.message" type="error" :closable="false" />
       <el-empty
         v-if="!seeded"

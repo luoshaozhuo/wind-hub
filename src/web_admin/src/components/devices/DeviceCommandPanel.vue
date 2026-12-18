@@ -22,6 +22,7 @@ const {
   cmdValue,
   cmdBool,
   sending,
+  blocked,
   commandResult,
   controlCandidates,
   currentControlRow,
@@ -98,10 +99,10 @@ const {
         <el-button
           type="primary"
           :loading="sending"
-          :disabled="!currentControlRow || sending"
+          :disabled="currentControlRow?.read_state !== 'success' || sending || blocked"
           @click="sendCommand"
           class="app-full-width"
-          >Send Command</el-button
+          >下发指令</el-button
         >
       </el-form>
     </section>
@@ -113,7 +114,13 @@ const {
           <p>写入结果与回读值</p>
         </div>
       </div>
-      <div v-if="!commandResult" class="empty-state compact">
+      <el-alert
+        v-if="blocked && !sending"
+        title="上次指令结果待核实，请核查设备反馈和运行日志。"
+        type="warning"
+        :closable="false"
+      />
+      <div v-else-if="!commandResult" class="empty-state compact">
         No command executed in this session.
       </div>
       <div v-else class="command-result">
@@ -135,7 +142,13 @@ const {
         <div>
           <span>Read back</span><b>{{ formatCommandValue(commandResult.readback) }}</b>
         </div>
-        <div v-if="commandResult.success && typeof commandResult.requested === 'number'">
+        <div
+          v-if="
+            commandResult.success &&
+            typeof commandResult.requested === 'number' &&
+            typeof commandResult.readback === 'number'
+          "
+        >
           <span>Difference</span
           ><b>{{ (Number(commandResult.readback) - commandResult.requested).toFixed(2) }}</b>
         </div>

@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import TablePager from '../components/workbench/TablePager.vue'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { useViewport } from '../composables/useViewport'
+import { feedback } from '../composables/feedback'
+import { confirmChange } from '../composables/useEditGuard'
+import { useTaskTab } from '../composables/useTaskTab'
+import LogsPage from './LogsPage.vue'
 import {
   ping,
   probePorts,
@@ -26,8 +29,8 @@ type NetworkTool = 'ping' | 'ports'
 type ProtocolSource = 'device' | 'group' | 'table' | 'manual'
 type Operation = 'read' | 'write'
 
-const activeTab = ref<'network' | 'protocol'>('network')
-const { isMobile } = useViewport()
+const activeTab = useTaskTab('admin/Debug')
+
 const running = ref(false)
 
 // Keep the admin aligned with wind_hub default diagnostic port mapping.
@@ -46,7 +49,7 @@ const DEFAULT_PORTS = Object.keys(DEFAULT_PORT_MAPPING).map(Number).join(', ')
 
 // Network diagnostics
 const networkMode = ref<NetworkMode>('single')
-const networkTool = ref<NetworkTool>('ping')
+const networkTool = computed<NetworkTool>(() => (activeTab.value === 'ports' ? 'ports' : 'ping'))
 const singleHost = ref('192.168.151.1')
 const subnet = reactive({ ip: '192.168.151.1', mask: '255.255.255.0' })
 const portsInput = ref(DEFAULT_PORTS)
@@ -64,12 +67,11 @@ watch([networkResults, networkPageSize], () => {
   if (networkPage.value > maxPage) networkPage.value = maxPage
 })
 
-watch(networkMode, (mode) => {
-  networkTool.value = 'ping'
+watch([networkMode, activeTab], () => {
+  if (activeTab.value === 'ports') networkMode.value = 'single'
   networkResults.value = []
   scanProgress.value = 0
   scanTotal.value = 0
-  if (mode === 'subnet') networkTool.value = 'ping'
 })
 
 function resetDefaultPorts() {
@@ -155,7 +157,11 @@ async function probePortRows(host: string, ports: number[]) {
 }
 // 子网扫描的本地等待取消器：页面卸载或发起新扫描时停止轮询。
 let scanAbort: AbortController | null = null
-onBeforeUnmount(() => scanAbort?.abort())
+let disposed = false
+onBeforeUnmount(() => {
+  disposed = true
+  scanAbort?.abort()
+})
 
 async function scanSubnetRows(
   network: string,
@@ -193,11 +199,11 @@ async function runNetwork() {
 
   if (networkMode.value === 'single') {
     if (ipv4ToInt(singleHost.value) === null) {
-      ElMessage.warning('Enter a valid IPv4 address')
+      feedback.warning('Enter a valid IPv4 address')
       return
     }
     if (networkTool.value === 'ports' && !parsePorts().length) {
-      ElMessage.warning('Enter at least one valid port')
+      feedback.warning('Enter at least one valid port')
       return
     }
     running.value = true
@@ -215,11 +221,11 @@ async function runNetwork() {
 
   const info = subnetInfo.value
   if (!info) {
-    ElMessage.warning('Enter a valid IP address and subnet mask')
+    feedback.warning('Enter a valid IP address and subnet mask')
     return
   }
   if (info.total > 4096) {
-    ElMessage.warning(
+    feedback.warning(
       'Subnet is too large for this diagnostic scan; use a mask with 4096 hosts or fewer',
     )
     return
@@ -500,46 +506,15 @@ async function manualProtocolReadRow(
     }
   return (await runProtocolRead([device], point, addressText))[0]
 }
-async function manualProtocolWriteRow(
-  host: string,
-  addressText: string,
-  valueText: string,
-): Promise<Record<string, string>> {
-  const device = configStore.devices.find((d) => d.host === host)
-  if (!device)
-    return {
-      Target: host,
-      Address: addressText,
-      Write: valueText,
-      Result: 'Failed',
-      Readback: '—',
-      Error: 'Manual raw write requires a configured device',
-      Latency: '—',
-    }
-  const point = pointsOfTable(configStore, tableOfDevice(configStore, device)).find(
-    (p) => p.address.symbol === addressText || p.point_id === addressText,
-  )
-  if (!point)
-    return {
-      Target: host,
-      Address: addressText,
-      Write: valueText,
-      Result: 'Failed',
-      Readback: '—',
-      Error: 'Address is not mapped to a configured point',
-      Latency: '—',
-    }
-  return await runProtocolWrite(device, point, valueText, addressText)
-}
 // Protocol Read：直接调用后端协议诊断接口，不读取前端缓存。
 async function runRead() {
   if (running.value) return
   if (source.value !== 'manual' && !selectedPoint.value) {
-    ElMessage.warning('Select a point')
+    feedback.warning('Select a point')
     return
   }
   if (source.value === 'manual' && !manual.host.trim()) {
-    ElMessage.warning('Enter target host')
+    feedback.warning('Enter target host')
     return
   }
   running.value = true
@@ -563,46 +538,84 @@ async function runRead() {
 async function runWrite() {
   if (running.value) return
   if (!writeValue.value.trim()) {
-    ElMessage.warning('Enter a write value')
+    feedback.warning('Enter a write value')
     return
   }
   if (source.value === 'group' && !groupDeviceId.value) {
-    ElMessage.warning('Select one device in the group for write')
+    feedback.warning('Select one device in the group for write')
     return
   }
   if (source.value !== 'manual' && !selectedPoint.value) {
-    ElMessage.warning('Select a point')
+    feedback.warning('Select a point')
     return
   }
   if (source.value !== 'manual' && !activeDevice.value) {
-    ElMessage.warning('Select a device')
+    feedback.warning('Select a device')
     return
   }
-  try {
-    await ElMessageBox.confirm(
-      'Send one diagnostic write and perform readback? Group writes always target only the selected device.',
-      'Diagnostic Write',
-      { type: 'warning', confirmButtonText: 'Write Once' },
+  function resolveWrite() {
+    if (source.value !== 'manual') return { device: activeDevice.value, point: selectedPoint.value }
+    const matches = configStore.devices.filter(
+      (item) =>
+        item.host === manual.host.trim() && protocolOfDevice(configStore, item) === protocol.value,
     )
-  } catch {
+    const device = matches.length === 1 ? matches[0] : undefined
+    const points = device
+      ? pointsOfTable(configStore, tableOfDevice(configStore, device)).filter(
+          (p) => p.address.symbol === manualAddress() || p.point_id === manualAddress(),
+        )
+      : []
+    return { device, point: points.length === 1 ? points[0] : undefined }
+  }
+  const { device, point } = resolveWrite()
+  const value = writeValue.value.trim()
+  if (
+    !device ||
+    !point ||
+    configStore.dirty ||
+    (!['true', 'false'].includes(value) && !Number.isFinite(Number(value)))
+  ) {
+    feedback.warning('请核对已生效配置、唯一设备和测点映射以及写入值。')
     return
   }
+  const fingerprint = () =>
+    JSON.stringify([
+      configStore.systemInfo.siteId,
+      protocol.value,
+      source.value,
+      resolveWrite(),
+      writeValue.value,
+    ])
+  const snapshot = fingerprint()
   running.value = true
   try {
-    if (source.value === 'manual') {
-      protocolResults.value = [
-        await manualProtocolWriteRow(manual.host.trim(), manualAddress(), writeValue.value.trim()),
-      ]
-    } else {
-      protocolResults.value = [
-        await runProtocolWrite(
-          activeDevice.value as DeviceInst,
-          selectedPoint.value as PointDef,
-          writeValue.value.trim(),
-          pointAddress(selectedPoint.value),
-        ),
-      ]
-    }
+    const yes = await confirmChange(
+      '诊断写入 ' + device.device_id,
+      configStore.systemInfo.siteId +
+        ' · ' +
+        protocol.value +
+        ' · ' +
+        point.point_id +
+        '（' +
+        pointAddress(point) +
+        '），写入 ' +
+        value +
+        ' ' +
+        unitSymbolOf(point.unit) +
+        '。仅写入此设备一次并回读。',
+      '写入一次',
+    )
+    if (
+      !yes ||
+      disposed ||
+      activeTab.value !== 'protocol' ||
+      snapshot !== fingerprint() ||
+      configStore.dirty
+    )
+      return
+    const result = await runProtocolWrite(device, point, value, pointAddress(point))
+    if (snapshot === fingerprint()) protocolResults.value = [result]
+    else feedback.warning(device.device_id + ' · ' + point.point_id + ' 已提交，请核对原对象结果。')
   } finally {
     running.value = false
   }
@@ -617,373 +630,366 @@ async function runWrite() {
     </header>
 
     <el-tabs v-model="activeTab" :type="embedded ? 'card' : undefined" aria-label="诊断工具">
-      <el-tab-pane label="网络" name="network">
-        <div class="workspace-grid">
-          <el-card shadow="never">
-            <template #header>
-              <div class="diagnostics-heading">
-                <h2 class="app-panel-title">网络参数</h2>
-                <p class="app-caption">单 IP 用于 Ping / Port Probe；IP + Mask 用于网段扫描。</p>
-              </div>
-            </template>
-
-            <el-form label-position="top">
-              <el-form-item label="Target Scope">
-                <el-radio-group v-model="networkMode">
-                  <el-radio-button value="single">Single Host</el-radio-button>
-                  <el-radio-button value="subnet">Subnet</el-radio-button>
-                </el-radio-group>
-              </el-form-item>
-
-              <template v-if="networkMode === 'single'">
-                <el-form-item label="IP Address"><el-input v-model="singleHost" /></el-form-item>
-                <el-form-item label="Tool">
-                  <el-radio-group v-model="networkTool">
-                    <el-radio-button value="ping">Ping</el-radio-button>
-                    <el-radio-button value="ports">Port Probe</el-radio-button>
-                  </el-radio-group>
-                </el-form-item>
-
-                <template v-if="networkTool === 'ports'">
-                  <el-form-item label="Ports">
-                    <div class="ports-row">
-                      <el-input v-model="portsInput" placeholder="502, 2404, 48898" />
-                      <el-button @click="resetDefaultPorts">Reset Defaults</el-button>
-                    </div>
-                    <div class="app-caption">
-                      默认端口与 Wind Hub ports 配置映射保持一致，可直接临时修改。
-                    </div>
-                  </el-form-item>
-                </template>
-              </template>
-
-              <template v-else>
-                <div class="two-col">
-                  <el-form-item label="IP Address"><el-input v-model="subnet.ip" /></el-form-item>
-                  <el-form-item label="Subnet Mask"
-                    ><el-input v-model="subnet.mask"
-                  /></el-form-item>
-                </div>
-                <el-descriptions v-if="subnetInfo" :column="1" border size="small">
-                  <el-descriptions-item label="Network">{{
-                    subnetInfo.network
-                  }}</el-descriptions-item>
-                  <el-descriptions-item label="Host Range">{{
-                    subnetInfo.range
-                  }}</el-descriptions-item>
-                  <el-descriptions-item label="Hosts">{{ subnetInfo.total }}</el-descriptions-item>
-                </el-descriptions>
-                <div v-if="running && scanTotal" class="scan-progress">
-                  <el-progress :percentage="scanPercent" />
-                  <span class="app-caption">{{ scanProgress }} / {{ scanTotal }} hosts</span>
-                </div>
-              </template>
-
-              <div class="diagnostics-actions app-actions">
-                <el-button
-                  type="primary"
-                  class="app-primary-action"
-                  :loading="running"
-                  @click="runNetwork"
-                >
-                  {{
-                    networkMode === 'subnet' ? 'Scan' : networkTool === 'ports' ? 'Probe' : 'Ping'
-                  }}
-                </el-button>
-              </div>
-            </el-form>
-          </el-card>
-
-          <el-card shadow="never">
-            <template #header>
-              <div class="diagnostics-heading">
-                <h2 class="app-panel-title">诊断结果</h2>
-                <p class="app-caption">{{ networkResults.length }} 条结果</p>
-              </div>
-            </template>
-            <el-table
-              :data="pagedNetworkResults"
-              empty-text="Run a network diagnostic"
-              max-height="var(--app-table-viewport-height)"
-            >
-              <el-table-column
-                v-for="key in Object.keys(networkResults[0] || {})"
-                :key="key"
-                :prop="key"
-                :label="key"
-                min-width="110"
-              />
-            </el-table>
-            <div v-if="networkResults.length > networkPageSize" class="pagination">
-              <el-pagination
-                v-model:current-page="networkPage"
-                v-model:page-size="networkPageSize"
-                :page-sizes="[50, 100, 200]"
-                :total="networkResults.length"
-                :layout="isMobile ? 'prev, pager, next' : 'total, sizes, prev, pager, next'"
-              />
-            </div>
-          </el-card>
-        </div>
-      </el-tab-pane>
-
-      <el-tab-pane label="协议" name="protocol">
+      <el-tab-pane label="主机探测" name="hosts" />
+      <el-tab-pane label="端口探测" name="ports" />
+      <el-tab-pane label="协议测试" name="protocol" />
+      <el-tab-pane label="运行日志" name="logs" />
+    </el-tabs>
+    <template v-if="activeTab === 'hosts' || activeTab === 'ports'">
+      <div class="workspace-grid">
         <el-card shadow="never">
-          <div class="protocol-toolbar">
-            <div>
-              <span>Protocol</span
-              ><el-segmented
-                v-model="protocol"
-                :options="PROTOCOLS.map((value) => ({ label: value.toUpperCase(), value }))"
-              />
+          <template #header>
+            <div class="diagnostics-heading">
+              <h2 class="app-panel-title">网络参数</h2>
+              <p class="app-caption">单 IP 用于 Ping / Port Probe；IP + Mask 用于网段扫描。</p>
             </div>
-            <div>
-              <span>Source</span
-              ><el-segmented
-                v-model="source"
-                :options="[
-                  { label: 'Device', value: 'device' },
-                  { label: 'Device Group', value: 'group' },
-                  { label: 'Point Table', value: 'table' },
-                  { label: 'Manual', value: 'manual' },
-                ]"
-              />
+          </template>
+
+          <el-form label-position="top">
+            <el-form-item v-if="activeTab === 'hosts'" label="探测范围">
+              <el-radio-group v-model="networkMode">
+                <el-radio-button value="single">Single Host</el-radio-button>
+                <el-radio-button value="subnet">Subnet</el-radio-button>
+              </el-radio-group>
+            </el-form-item>
+
+            <template v-if="networkMode === 'single'">
+              <el-form-item label="IP Address"><el-input v-model="singleHost" /></el-form-item>
+
+              <template v-if="networkTool === 'ports'">
+                <el-form-item label="Ports">
+                  <div class="ports-row">
+                    <el-input v-model="portsInput" placeholder="502, 2404, 48898" />
+                    <el-button @click="resetDefaultPorts">Reset Defaults</el-button>
+                  </div>
+                  <div class="app-caption">
+                    默认端口与 Wind Hub ports 配置映射保持一致，可直接临时修改。
+                  </div>
+                </el-form-item>
+              </template>
+            </template>
+
+            <template v-else>
+              <div class="two-col">
+                <el-form-item label="IP Address"><el-input v-model="subnet.ip" /></el-form-item>
+                <el-form-item label="Subnet Mask"><el-input v-model="subnet.mask" /></el-form-item>
+              </div>
+              <el-descriptions v-if="subnetInfo" :column="1" border size="small">
+                <el-descriptions-item label="Network">{{
+                  subnetInfo.network
+                }}</el-descriptions-item>
+                <el-descriptions-item label="Host Range">{{
+                  subnetInfo.range
+                }}</el-descriptions-item>
+                <el-descriptions-item label="Hosts">{{ subnetInfo.total }}</el-descriptions-item>
+              </el-descriptions>
+              <div v-if="running && scanTotal" class="scan-progress">
+                <el-progress :percentage="scanPercent" />
+                <span class="app-caption">{{ scanProgress }} / {{ scanTotal }} hosts</span>
+              </div>
+            </template>
+
+            <div class="diagnostics-actions app-actions">
+              <el-button
+                type="primary"
+                class="app-primary-action"
+                :loading="running"
+                @click="runNetwork"
+              >
+                {{ networkMode === 'subnet' ? 'Scan' : networkTool === 'ports' ? 'Probe' : 'Ping' }}
+              </el-button>
             </div>
-            <div>
-              <span>Operation</span
-              ><el-segmented
-                v-model="operation"
-                :options="[
-                  { label: 'Read', value: 'read' },
-                  { label: 'Write', value: 'write' },
-                ]"
-              />
-            </div>
-          </div>
+          </el-form>
         </el-card>
 
-        <div class="protocol-layout">
-          <el-card shadow="never">
-            <template #header>
-              <div class="diagnostics-heading">
-                <h2 class="app-panel-title">目标与地址</h2>
-                <p class="app-caption">优先复用已配置对象；Manual 模式可完全自由输入。</p>
-              </div>
+        <el-card shadow="never">
+          <template #header>
+            <div class="diagnostics-heading">
+              <h2 class="app-panel-title">诊断结果</h2>
+              <p class="app-caption">{{ networkResults.length }} 条结果</p>
+            </div>
+          </template>
+          <el-table
+            :data="pagedNetworkResults"
+            empty-text="Run a network diagnostic"
+            max-height="var(--app-table-viewport-height)"
+          >
+            <el-table-column
+              v-for="key in Object.keys(networkResults[0] || {})"
+              :key="key"
+              :prop="key"
+              :label="key"
+              min-width="110"
+            />
+          </el-table>
+          <div class="pagination">
+            <TablePager
+              v-model:capacity="networkPageSize"
+              v-model:current-page="networkPage"
+              :page-size="networkPageSize"
+              :total="networkResults.length"
+            />
+          </div>
+        </el-card>
+      </div>
+    </template>
+    <template v-else-if="activeTab === 'protocol'">
+      <el-card shadow="never">
+        <div class="protocol-toolbar">
+          <div>
+            <span>Protocol</span
+            ><el-segmented
+              v-model="protocol"
+              :options="PROTOCOLS.map((value) => ({ label: value.toUpperCase(), value }))"
+            />
+          </div>
+          <div>
+            <span>Source</span
+            ><el-segmented
+              v-model="source"
+              :options="[
+                { label: 'Device', value: 'device' },
+                { label: 'Device Group', value: 'group' },
+                { label: 'Point Table', value: 'table' },
+                { label: 'Manual', value: 'manual' },
+              ]"
+            />
+          </div>
+          <div>
+            <span>Operation</span
+            ><el-segmented
+              v-model="operation"
+              :options="[
+                { label: 'Read', value: 'read' },
+                { label: 'Write', value: 'write' },
+              ]"
+            />
+          </div>
+        </div>
+      </el-card>
+
+      <div class="protocol-layout">
+        <el-card shadow="never">
+          <template #header>
+            <div class="diagnostics-heading">
+              <h2 class="app-panel-title">目标与地址</h2>
+              <p class="app-caption">优先复用已配置对象；Manual 模式可完全自由输入。</p>
+            </div>
+          </template>
+          <el-form label-position="top">
+            <template v-if="source === 'device'">
+              <el-form-item label="Device"
+                ><el-select v-model="deviceId" filterable class="app-full-width"
+                  ><el-option
+                    v-for="d in protocolDevices"
+                    :key="d.device_id"
+                    :value="d.device_id"
+                    :label="d.device_id + ' · ' + d.host" /></el-select
+              ></el-form-item>
             </template>
-            <el-form label-position="top">
-              <template v-if="source === 'device'">
-                <el-form-item label="Device"
-                  ><el-select v-model="deviceId" filterable class="app-full-width"
+
+            <template v-else-if="source === 'group'">
+              <div class="two-col">
+                <el-form-item label="Device Group"
+                  ><el-select v-model="groupId" class="app-full-width"
                     ><el-option
-                      v-for="d in protocolDevices"
+                      v-for="g in protocolGroups"
+                      :key="g.id"
+                      :value="g.id"
+                      :label="g.id" /></el-select
+                ></el-form-item>
+                <el-form-item label="Write Target Device"
+                  ><el-select v-model="groupDeviceId" filterable class="app-full-width"
+                    ><el-option
+                      v-for="d in groupDevices"
                       :key="d.device_id"
                       :value="d.device_id"
                       :label="d.device_id + ' · ' + d.host" /></el-select
                 ></el-form-item>
-              </template>
-
-              <template v-else-if="source === 'group'">
-                <div class="two-col">
-                  <el-form-item label="Device Group"
-                    ><el-select v-model="groupId" class="app-full-width"
-                      ><el-option
-                        v-for="g in protocolGroups"
-                        :key="g.id"
-                        :value="g.id"
-                        :label="g.id" /></el-select
-                  ></el-form-item>
-                  <el-form-item label="Write Target Device"
-                    ><el-select v-model="groupDeviceId" filterable class="app-full-width"
-                      ><el-option
-                        v-for="d in groupDevices"
-                        :key="d.device_id"
-                        :value="d.device_id"
-                        :label="d.device_id + ' · ' + d.host" /></el-select
-                  ></el-form-item>
-                </div>
-                <el-alert
-                  type="info"
-                  :closable="false"
-                  title="Read tests all enabled devices in the group; Write targets only the selected device."
-                />
-              </template>
-
-              <template v-else-if="source === 'table'">
-                <div class="two-col">
-                  <el-form-item label="Point Table"
-                    ><el-select v-model="tableId" class="app-full-width"
-                      ><el-option
-                        v-for="t in protocolTables"
-                        :key="t.id"
-                        :value="t.id"
-                        :label="t.id" /></el-select
-                  ></el-form-item>
-                  <el-form-item label="Compatible Device"
-                    ><el-select v-model="tableDeviceId" filterable class="app-full-width"
-                      ><el-option
-                        v-for="d in tableDevices"
-                        :key="d.device_id"
-                        :value="d.device_id"
-                        :label="d.device_id + ' · ' + d.host" /></el-select
-                  ></el-form-item>
-                </div>
-              </template>
-
-              <template v-if="source !== 'manual'">
-                <el-form-item label="Point"
-                  ><el-select v-model="pointId" filterable class="app-full-width"
-                    ><el-option
-                      v-for="p in availablePoints"
-                      :key="p.point_id"
-                      :value="p.point_id"
-                      :label="p.point_id + ' · ' + pointAddress(p)" /></el-select
-                ></el-form-item>
-                <el-descriptions :column="1" border size="small">
-                  <el-descriptions-item label="Target">{{
-                    source === 'group' && operation === 'read'
-                      ? groupDevices.length + ' devices'
-                      : connectionLabel(activeDevice)
-                  }}</el-descriptions-item>
-                  <el-descriptions-item label="Address">{{
-                    pointAddress(selectedPoint)
-                  }}</el-descriptions-item>
-                  <el-descriptions-item label="Data Type">{{
-                    selectedPoint?.data_type || '—'
-                  }}</el-descriptions-item>
-                  <el-descriptions-item label="Scale / Offset">{{
-                    selectedPoint ? selectedPoint.scale + ' / ' + selectedPoint.offset : '—'
-                  }}</el-descriptions-item>
-                  <el-descriptions-item label="Unit">{{
-                    selectedPoint ? unitSymbolOf(selectedPoint.unit) || selectedPoint.unit : '—'
-                  }}</el-descriptions-item>
-                </el-descriptions>
-              </template>
-
-              <template v-else>
-                <div class="two-col">
-                  <el-form-item label="Host / IP"><el-input v-model="manual.host" /></el-form-item>
-                  <el-form-item label="TCP Port"
-                    ><el-input-number
-                      v-model="manual.port"
-                      :min="1"
-                      :max="65535"
-                      class="app-full-width"
-                  /></el-form-item>
-                </div>
-                <template v-if="protocol === 'ads'">
-                  <div class="two-col">
-                    <el-form-item label="AMS Net ID"
-                      ><el-input v-model="manual.amsNetId"
-                    /></el-form-item>
-                    <el-form-item label="ADS Port"
-                      ><el-input-number v-model="manual.adsPort" :min="1" class="app-full-width"
-                    /></el-form-item>
-                  </div>
-                  <el-form-item label="Symbol"
-                    ><el-input v-model="manual.symbol" placeholder=".wind_speed"
-                  /></el-form-item>
-                  <div class="two-col">
-                    <el-form-item label="Index Group"
-                      ><el-input v-model="manual.indexGroup"
-                    /></el-form-item>
-                    <el-form-item label="Index Offset"
-                      ><el-input v-model="manual.indexOffset"
-                    /></el-form-item>
-                  </div>
-                </template>
-                <template v-else-if="protocol === 'modbus'">
-                  <div class="two-col">
-                    <el-form-item label="Unit ID"
-                      ><el-input-number
-                        v-model="manual.unitId"
-                        :min="0"
-                        :max="255"
-                        class="app-full-width"
-                    /></el-form-item>
-                    <el-form-item label="Register Type"
-                      ><el-select v-model="manual.registerType" class="app-full-width"
-                        ><el-option
-                          v-for="item in MODBUS_REGISTER_TYPES"
-                          :key="item"
-                          :value="item"
-                          :label="item" /></el-select
-                    ></el-form-item>
-                    <el-form-item label="0-based Address"
-                      ><el-input-number v-model="manual.address" :min="0" class="app-full-width"
-                    /></el-form-item>
-                  </div>
-                </template>
-                <template v-else>
-                  <div class="two-col">
-                    <el-form-item label="Common Address"
-                      ><el-input-number
-                        v-model="manual.commonAddress"
-                        :min="1"
-                        class="app-full-width"
-                    /></el-form-item>
-                    <el-form-item label="IOA"
-                      ><el-input-number v-model="manual.ioa" :min="0" class="app-full-width"
-                    /></el-form-item>
-                    <el-form-item label="ASDU Type"
-                      ><el-input v-model="manual.asduType"
-                    /></el-form-item>
-                  </div>
-                </template>
-                <el-form-item label="Data Type"
-                  ><el-select v-model="manual.dataType" class="app-full-width"
-                    ><el-option
-                      v-for="item in DATA_TYPES"
-                      :key="item"
-                      :value="item"
-                      :label="item" /></el-select
-                ></el-form-item>
-              </template>
-
-              <el-form-item v-if="operation === 'write'" label="Write Value"
-                ><el-input v-model="writeValue"
-              /></el-form-item>
-              <div class="diagnostics-actions app-actions">
-                <el-button
-                  v-if="operation === 'read'"
-                  type="primary"
-                  class="app-primary-action"
-                  :loading="running"
-                  @click="runRead"
-                  >Read Once</el-button
-                >
-                <el-button
-                  v-else
-                  type="danger"
-                  plain
-                  class="app-danger-outline"
-                  :loading="running"
-                  @click="runWrite"
-                  >Write Once & Readback</el-button
-                >
               </div>
-            </el-form>
-          </el-card>
+              <el-alert
+                type="info"
+                :closable="false"
+                title="Read tests all enabled devices in the group; Write targets only the selected device."
+              />
+            </template>
 
-          <el-card shadow="never">
-            <template #header>
-              <div class="diagnostics-heading">
-                <h2 class="app-panel-title">诊断结果</h2>
-                <p class="app-caption">{{ protocolResults.length }} 条结果</p>
+            <template v-else-if="source === 'table'">
+              <div class="two-col">
+                <el-form-item label="Point Table"
+                  ><el-select v-model="tableId" class="app-full-width"
+                    ><el-option
+                      v-for="t in protocolTables"
+                      :key="t.id"
+                      :value="t.id"
+                      :label="t.id" /></el-select
+                ></el-form-item>
+                <el-form-item label="Compatible Device"
+                  ><el-select v-model="tableDeviceId" filterable class="app-full-width"
+                    ><el-option
+                      v-for="d in tableDevices"
+                      :key="d.device_id"
+                      :value="d.device_id"
+                      :label="d.device_id + ' · ' + d.host" /></el-select
+                ></el-form-item>
               </div>
             </template>
-            <el-table :data="protocolResults" empty-text="Run a protocol test">
-              <el-table-column
-                v-for="key in Object.keys(protocolResults[0] || {})"
-                :key="key"
-                :prop="key"
-                :label="key"
-                min-width="110"
-              />
-            </el-table>
-          </el-card>
-        </div>
-      </el-tab-pane>
-    </el-tabs>
+
+            <template v-if="source !== 'manual'">
+              <el-form-item label="Point"
+                ><el-select v-model="pointId" filterable class="app-full-width"
+                  ><el-option
+                    v-for="p in availablePoints"
+                    :key="p.point_id"
+                    :value="p.point_id"
+                    :label="p.point_id + ' · ' + pointAddress(p)" /></el-select
+              ></el-form-item>
+              <el-descriptions :column="1" border size="small">
+                <el-descriptions-item label="Target">{{
+                  source === 'group' && operation === 'read'
+                    ? groupDevices.length + ' devices'
+                    : connectionLabel(activeDevice)
+                }}</el-descriptions-item>
+                <el-descriptions-item label="Address">{{
+                  pointAddress(selectedPoint)
+                }}</el-descriptions-item>
+                <el-descriptions-item label="Data Type">{{
+                  selectedPoint?.data_type || '—'
+                }}</el-descriptions-item>
+                <el-descriptions-item label="Scale / Offset">{{
+                  selectedPoint ? selectedPoint.scale + ' / ' + selectedPoint.offset : '—'
+                }}</el-descriptions-item>
+                <el-descriptions-item label="Unit">{{
+                  selectedPoint ? unitSymbolOf(selectedPoint.unit) || selectedPoint.unit : '—'
+                }}</el-descriptions-item>
+              </el-descriptions>
+            </template>
+
+            <template v-else>
+              <div class="two-col">
+                <el-form-item label="Host / IP"><el-input v-model="manual.host" /></el-form-item>
+                <el-form-item label="TCP Port"
+                  ><el-input-number
+                    v-model="manual.port"
+                    :min="1"
+                    :max="65535"
+                    class="app-full-width"
+                /></el-form-item>
+              </div>
+              <template v-if="protocol === 'ads'">
+                <div class="two-col">
+                  <el-form-item label="AMS Net ID"
+                    ><el-input v-model="manual.amsNetId"
+                  /></el-form-item>
+                  <el-form-item label="ADS Port"
+                    ><el-input-number v-model="manual.adsPort" :min="1" class="app-full-width"
+                  /></el-form-item>
+                </div>
+                <el-form-item label="Symbol"
+                  ><el-input v-model="manual.symbol" placeholder=".wind_speed"
+                /></el-form-item>
+                <div class="two-col">
+                  <el-form-item label="Index Group"
+                    ><el-input v-model="manual.indexGroup"
+                  /></el-form-item>
+                  <el-form-item label="Index Offset"
+                    ><el-input v-model="manual.indexOffset"
+                  /></el-form-item>
+                </div>
+              </template>
+              <template v-else-if="protocol === 'modbus'">
+                <div class="two-col">
+                  <el-form-item label="Unit ID"
+                    ><el-input-number
+                      v-model="manual.unitId"
+                      :min="0"
+                      :max="255"
+                      class="app-full-width"
+                  /></el-form-item>
+                  <el-form-item label="Register Type"
+                    ><el-select v-model="manual.registerType" class="app-full-width"
+                      ><el-option
+                        v-for="item in MODBUS_REGISTER_TYPES"
+                        :key="item"
+                        :value="item"
+                        :label="item" /></el-select
+                  ></el-form-item>
+                  <el-form-item label="0-based Address"
+                    ><el-input-number v-model="manual.address" :min="0" class="app-full-width"
+                  /></el-form-item>
+                </div>
+              </template>
+              <template v-else>
+                <div class="two-col">
+                  <el-form-item label="Common Address"
+                    ><el-input-number
+                      v-model="manual.commonAddress"
+                      :min="1"
+                      class="app-full-width"
+                  /></el-form-item>
+                  <el-form-item label="IOA"
+                    ><el-input-number v-model="manual.ioa" :min="0" class="app-full-width"
+                  /></el-form-item>
+                  <el-form-item label="ASDU Type"
+                    ><el-input v-model="manual.asduType"
+                  /></el-form-item>
+                </div>
+              </template>
+              <el-form-item label="Data Type"
+                ><el-select v-model="manual.dataType" class="app-full-width"
+                  ><el-option
+                    v-for="item in DATA_TYPES"
+                    :key="item"
+                    :value="item"
+                    :label="item" /></el-select
+              ></el-form-item>
+            </template>
+
+            <el-form-item v-if="operation === 'write'" label="Write Value"
+              ><el-input v-model="writeValue"
+            /></el-form-item>
+            <div class="diagnostics-actions app-actions">
+              <el-button
+                v-if="operation === 'read'"
+                type="primary"
+                class="app-primary-action"
+                :loading="running"
+                @click="runRead"
+                >Read Once</el-button
+              >
+              <el-button
+                v-else
+                type="danger"
+                plain
+                class="app-danger-outline"
+                :loading="running"
+                @click="runWrite"
+                >Write Once & Readback</el-button
+              >
+            </div>
+          </el-form>
+        </el-card>
+
+        <el-card shadow="never">
+          <template #header>
+            <div class="diagnostics-heading">
+              <h2 class="app-panel-title">诊断结果</h2>
+              <p class="app-caption">{{ protocolResults.length }} 条结果</p>
+            </div>
+          </template>
+          <el-table :data="protocolResults" empty-text="Run a protocol test">
+            <el-table-column
+              v-for="key in Object.keys(protocolResults[0] || {})"
+              :key="key"
+              :prop="key"
+              :label="key"
+              min-width="110"
+            />
+          </el-table>
+        </el-card>
+      </div>
+    </template>
+    <LogsPage v-else embedded />
   </div>
 </template>
 

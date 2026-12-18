@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref } from 'vue'
-import { ElDialog, ElMessage, ElMessageBox } from 'element-plus'
+import { feedback } from '../../composables/feedback'
+import { confirmAction } from '../../composables/useEditGuard'
+import { ElDialog } from 'element-plus'
 import NativeEditorShell from '../../native-config/NativeEditorShell.vue'
 import WorkbenchPanel from '../workbench/WorkbenchPanel.vue'
 import { nextMockHost, readCompose, saveCompose, type Node } from '../../domain/composeDeployment'
@@ -44,7 +46,7 @@ function store(nodes: Node[]) {
   const ok = saveCompose({ ...readCompose(scope), nodes }, scope)
   rows.value = nodes
   emit('updated')
-  if (!ok) ElMessage.warning('浏览器保存受限，刷新后需重新配置。')
+  if (!ok) feedback.warning('浏览器保存受限，刷新后需重新配置。')
 }
 async function save() {
   if (working.value) return
@@ -86,7 +88,7 @@ async function save() {
       props.siteId + ' / ' + node.hostname,
       '修改',
     )('成功')
-    ElMessage.success('服务器已保存，可在系统监控部署应用。')
+    feedback.success('服务器已保存，可在系统监控部署应用。')
     visible.value = false
   } finally {
     working.value = false
@@ -95,11 +97,11 @@ async function save() {
 }
 async function remove(node: Node) {
   if (node.services.length) {
-    ElMessage.warning('仍有部署分配，请先移除 ' + node.services.join('、'))
+    feedback.warning('仍有部署分配，请先移除 ' + node.services.join('、'))
     return
   }
   try {
-    await ElMessageBox.confirm('移除服务器实例 ' + node.hostname + '？', '删除服务器', {
+    await confirmAction('移除服务器实例 ' + node.hostname + '？', '删除服务器', {
       type: 'warning',
       confirmButtonText: '删除',
       cancelButtonText: '取消',

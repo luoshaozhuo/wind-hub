@@ -3,7 +3,7 @@
 // 草稿/保存编排在 usePointEditor（由页面持有并传入），本组件只做
 // 脏守卫、布局与保存结果处理。
 import { computed, ref, watch } from 'vue'
-import { ElMessageBox } from 'element-plus'
+import { confirmAction } from '../../composables/useEditGuard'
 import PointReadTest from './PointReadTest.vue'
 import { useViewport } from '../../composables/useViewport'
 import { useConfigStore } from '../../stores/config'
@@ -33,7 +33,7 @@ watch(open, (value) => {
 
 async function confirmDiscard(): Promise<boolean> {
   try {
-    await ElMessageBox.confirm('Discard unsaved Point changes?', 'Unsaved Changes', {
+    await confirmAction('Discard unsaved Point changes?', 'Unsaved Changes', {
       type: 'warning',
       confirmButtonText: 'Discard',
     })

@@ -1,8 +1,16 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { ArrowLeft } from '@element-plus/icons-vue'
-const props = defineProps<{ inline?: boolean; title: string; busy?: boolean }>()
+const props = defineProps<{
+  inline?: boolean
+  title: string
+  busy?: boolean
+  mayClose?: () => Promise<boolean>
+}>()
 const opened = defineModel<boolean>({ required: true })
+async function cancel() {
+  if (!props.busy && (!props.mayClose || (await props.mayClose()))) opened.value = false
+}
 const heading = ref<HTMLElement>()
 watch(
   opened,
@@ -16,12 +24,7 @@ watch(
 <template>
   <section v-if="inline && opened" class="inline-editor" :aria-label="title">
     <header class="inline-editor-header">
-      <el-button
-        text
-        class="inline-editor-back"
-        :disabled="busy"
-        :icon="ArrowLeft"
-        @click="opened = false"
+      <el-button text class="inline-editor-back" :disabled="busy" :icon="ArrowLeft" @click="cancel"
         >返回列表</el-button
       >
       <h2 ref="heading" class="app-panel-title" tabindex="-1">{{ title }}</h2>
@@ -32,6 +35,7 @@ watch(
   <el-drawer
     v-else-if="!inline"
     v-model="opened"
+    :before-close="cancel"
     append-to-body
     :title="title"
     size="min(680px, 100vw)"

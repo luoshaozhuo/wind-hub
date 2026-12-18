@@ -1,11 +1,13 @@
 <script setup lang="ts">
+import TablePager from '../components/workbench/TablePager.vue'
 import { useAuditAttempt } from '../composables/useAuditAttempt'
 const auditAttempt = useAuditAttempt()
 // Points 页：Point Table 浏览编排（选择/搜索/分页）与各 feature 宿主。
 // 浏览状态在 usePointTableBrowser；点编辑/删除在 usePointEditor；
 // 元数据管理与连通性测试分别为独立 feature 组件。
 import { ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { feedback } from '../composables/feedback'
+
 import PointEditorDrawer from '../components/points/PointEditorDrawer.vue'
 import PointMetadataManager from '../components/points/PointMetadataManager.vue'
 import { usePointEditor } from '../composables/usePointEditor'
@@ -57,7 +59,7 @@ const pointEdit = ref(false)
 
 function openAdd() {
   if (currentTableIsSystem.value) {
-    ElMessage.warning('Default Point Tables are placeholders and cannot contain points')
+    feedback.warning('Default Point Tables are placeholders and cannot contain points')
     return
   }
   editor.startAdd()
@@ -177,12 +179,11 @@ function openEdit(p: PointDef) {
         </el-table-column>
       </el-table>
       <div class="pagination">
-        <el-pagination
+        <TablePager
+          v-model:capacity="pointPageSize"
           v-model:current-page="pointPage"
-          v-model:page-size="pointPageSize"
-          :page-sizes="[20, 50, 100]"
+          :page-size="pointPageSize"
           :total="filteredRows.length"
-          :layout="isMobile ? 'prev, pager, next' : 'total, sizes, prev, pager, next'"
         />
       </div>
     </el-card>

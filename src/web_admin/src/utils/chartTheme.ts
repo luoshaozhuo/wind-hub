@@ -15,16 +15,8 @@ function px(name: string, fallback: number): number {
   return Number.isFinite(v) ? v : fallback
 }
 
-/** 序列色板：按应用状态语义排序，供多序列图表取色。 */
 export function chartPalette(): string[] {
-  return [
-    css('--app-action-primary'),
-    css('--app-status-healthy'),
-    css('--app-status-warning'),
-    css('--app-status-fault'),
-    css('--app-status-info'),
-    css('--app-status-disabled'),
-  ].filter(Boolean)
+  return workbenchTrendPalette(10).filter(Boolean)
 }
 
 /** 图表公共属性：字体族、文本色、tooltip 排版与色板。 */
@@ -39,7 +31,12 @@ export function baseChartOption() {
     },
     tooltip: {
       trigger: 'axis' as const,
+      confine: true,
+      transitionDuration: 0,
+      backgroundColor: css('--app-chart-tooltip-bg'),
+      borderColor: css('--app-chart-tooltip-border'),
       textStyle: {
+        color: css('--app-chart-tooltip-text'),
         fontFamily: css('--app-font-family'),
         fontSize: px('--app-font-body', 12),
       },
@@ -134,7 +131,7 @@ export function workbenchTrendLegend(textStyle: ReturnType<typeof baseChartOptio
 
 /** Categorical colors for workbench trends, separate from status semantics. */
 export function workbenchTrendPalette(count = 6) {
-  return Array.from({ length: count }, (_, i) => css('--app-trend-' + (i + 1)))
+  return Array.from({ length: count }, (_, i) => css('--app-trend-' + ((i % 10) + 1)))
 }
 
 /** Fade the stroke along Y, without filling the area below a measurement. */

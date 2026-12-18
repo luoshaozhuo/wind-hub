@@ -1,16 +1,17 @@
 <script setup lang="ts">
+import TablePager from '../components/workbench/TablePager.vue'
 import { useAuditAttempt } from '../composables/useAuditAttempt'
 const auditAttempt = useAuditAttempt()
 // Devices 页：列表/筛选/分页/分组卡片编排，以及页面级批量操作
 // （Verify All、Delete All、启停）。设备详情、新建、数据、趋势、命令、
 // 验证等业务行为已拆到 components/devices 与 composables（§3 职责拆分）。
 import { computed, ref, watch } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { feedback } from '../composables/feedback'
+import { confirmAction } from '../composables/useEditGuard'
 import DeviceMetadataManager from '../components/DeviceMetadataManager.vue'
 import DeviceCreateDrawer from '../components/devices/DeviceCreateDrawer.vue'
 import DeviceDetailDrawer from '../components/devices/DeviceDetailDrawer.vue'
 import { useDeviceVerification } from '../composables/useDeviceVerification'
-import { useViewport } from '../composables/useViewport'
 import { modelOf } from '../domain/devices'
 import { tasksAffectedByDevice } from '../domain/tasks'
 import { useConfigStore } from '../stores/config'
@@ -29,7 +30,6 @@ const modelFilter = ref('All')
 const statusFilter = ref('All')
 const drawer = ref(false)
 const selected = ref<DeviceInst | null>(null)
-const { isMobile } = useViewport()
 
 function typeName(typeId: string) {
   return configStore.deviceTypes.find((x) => x.id === typeId)?.name || typeId
@@ -60,7 +60,7 @@ const filteredDevices = computed(() =>
 )
 
 const devicePage = ref(1)
-const devicePageSize = ref(24)
+const devicePageSize = ref(20)
 const pagedDevices = computed(() => {
   const start = (devicePage.value - 1) * devicePageSize.value
   return filteredDevices.value.slice(start, start + devicePageSize.value)
@@ -127,7 +127,7 @@ async function changeDeviceEnabled(d: DeviceInst, enabled: boolean) {
   const running = affected.filter((t) => t.runtime === 'RUNNING')
   if (!enabled && running.length) {
     try {
-      await ElMessageBox.confirm(
+      await confirmAction(
         'Disabling "' +
           d.device_id +
           '" affects ' +
@@ -164,7 +164,7 @@ const deleteAllConfirm = ref('')
 
 function openDeleteAll() {
   if (!configStore.devices.length) {
-    ElMessage.info('No devices to delete')
+    feedback.info('No devices to delete')
     return
   }
   deleteAllConfirm.value = ''
@@ -183,7 +183,7 @@ function deleteAllDevices() {
   selected.value = null
   drawer.value = false
   deleteAllOpen.value = false
-  ElMessage.success(count + ' devices deleted; Task Definitions preserved and revalidated ')
+  feedback.success(count + ' devices deleted; Task Definitions preserved and revalidated ')
 }
 </script>
 
@@ -341,13 +341,12 @@ function deleteAllDevices() {
       </div>
     </section>
 
-    <div v-if="filteredDevices.length > devicePageSize" class="pagination">
-      <el-pagination
+    <div class="pagination">
+      <TablePager
+        v-model:capacity="devicePageSize"
         v-model:current-page="devicePage"
-        v-model:page-size="devicePageSize"
-        :page-sizes="[12, 24, 48]"
+        :page-size="devicePageSize"
         :total="filteredDevices.length"
-        :layout="isMobile ? 'prev, pager, next' : 'total, sizes, prev, pager, next'"
       />
     </div>
 

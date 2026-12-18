@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import TablePager from '../components/workbench/TablePager.vue'
+
+import { useTaskTab } from '../composables/useTaskTab'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { ElMessageBox } from 'element-plus'
+import { confirmAction } from '../composables/useEditGuard'
 import { useQuery } from '@tanstack/vue-query'
 import { siteDiagnosticsApi } from '../api/workbench'
 import ModuleLogView from '../components/diagnostics/ModuleLogView.vue'
@@ -15,7 +18,7 @@ import { manualProbeScope } from '../domain/siteDiagnostics'
 
 const props = defineProps<{ siteId: string }>()
 const store = useConfigStore()
-const tab = ref<'hosts' | 'ports' | 'protocol' | 'logs'>('hosts')
+const tab = useTaskTab('admin/Debug')
 const readings = ref<PointObservation[] | null>(null)
 const command = ref<WriteObservation | null>(null)
 const deviceId = ref('')
@@ -27,7 +30,7 @@ const busy = ref(false)
 const confirming = ref(false)
 const error = ref('')
 const page = ref(1)
-const pageSize = 20
+const pageSize = ref(20)
 let request: AbortController | null = null
 let generation = 0
 
@@ -55,7 +58,7 @@ const writeValue = computed(() =>
   point.value?.data_type === 'bool' ? boolean.value : numeric.value,
 )
 const resultCount = computed(() => readings.value?.length ?? 0)
-const start = computed(() => (page.value - 1) * pageSize)
+const start = computed(() => (page.value - 1) * pageSize.value)
 const writeState = {
   confirmed_success: ['写入已确认', 'success'],
   confirmed_failure: ['写入失败', 'danger'],
@@ -127,7 +130,7 @@ async function write() {
   const token = generation
   confirming.value = true
   try {
-    await ElMessageBox.confirm(
+    await confirmAction(
       '将向 ' +
         targetDevice.device_id +
         ' / ' +
@@ -363,13 +366,12 @@ async function write() {
           <p class="app-caption">字节列是 Mock 标量样本，不是现场网络报文。</p>
         </template>
         <el-empty v-else description="选择设备后执行测试" :image-size="60" />
-        <div v-if="resultCount > pageSize" class="pagination">
-          <el-pagination
+        <div v-if="resultCount" class="pagination">
+          <TablePager
+            v-model:capacity="pageSize"
             v-model:current-page="page"
             :page-size="pageSize"
             :total="resultCount"
-            small
-            layout="prev, pager, next"
           />
         </div>
       </el-card>

@@ -1,6 +1,6 @@
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
-import { ElMessageBox } from 'element-plus'
+import { confirmAction } from './useEditGuard'
 import { validRecordingMinutes } from '../domain/waveRecording'
 
 import { unitSignals } from '../domain/energyUnitSignals'
@@ -117,7 +117,7 @@ export function useEnergyRecording(
     if (hasFrames.value && !take.value?.downloaded) {
       confirming.value = true
       try {
-        await ElMessageBox.confirm('上一段录波尚未下载，开始新录波将替换它。', '开始新录波', {
+        await confirmAction('上一段录波尚未下载，开始新录波将替换它。', '开始新录波', {
           confirmButtonText: '替换并开始',
           cancelButtonText: '保留上一段',
           type: 'warning',

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import TablePager from '../components/workbench/TablePager.vue'
+import { useTableViewport } from '../composables/useTableViewport'
+
 import { computed, ref, watch } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { previewDevices } from '../mocks/farmCatalog'
@@ -13,7 +16,7 @@ const props = defineProps<{ siteId: string }>()
 const store = useConfigStore()
 const deviceId = ref('')
 const page = ref(1)
-const pageSize = 20
+const { tableViewport, tableHeight, pageSize, capacity } = useTableViewport(page, 20)
 const devices = computed(() =>
   WORKBENCH_MOCK
     ? previewDevices(props.siteId, store.systemInfo.siteId.trim(), store.devices)
@@ -30,13 +33,15 @@ watch(
   { flush: 'sync' },
 )
 const data = useQuery({
-  queryKey: computed(() => ['device-monitor', props.siteId, deviceId.value, page.value] as const),
+  queryKey: computed(
+    () => ['device-monitor', props.siteId, deviceId.value, page.value, pageSize.value] as const,
+  ),
   queryFn: ({ queryKey, signal }) =>
     WORKBENCH_MOCK
-      ? fetchPreviewFarmDeviceData(queryKey[1], queryKey[2], queryKey[3], pageSize, signal)
-      : fetchDeviceDataPage(queryKey[2], queryKey[3], pageSize, signal),
+      ? fetchPreviewFarmDeviceData(queryKey[1], queryKey[2], queryKey[3], queryKey[4], signal)
+      : fetchDeviceDataPage(queryKey[2], queryKey[3], queryKey[4], signal),
   enabled: computed(() => Boolean(selected.value)),
-  refetchInterval: 2000,
+  refetchInterval: 1000,
   retry: false,
 })
 const rows = computed(() => data.data.value?.items ?? [])
@@ -94,52 +99,52 @@ function shownValue(value: unknown) {
           v-if="data.isError.value"
           :closable="false"
           type="warning"
-          title="读取失败；已有结果仅供参考。"
+          :title="data.data.value ? '读取失败，已有结果仅供参考。' : '读取失败，请重试。'"
         />
         <el-skeleton v-if="data.isPending.value" :rows="4" animated />
-        <el-table
-          v-else
-          :data="rows"
-          row-key="point_id"
-          size="small"
-          empty-text="暂无测点数据"
-          aria-label="设备测点"
-        >
-          <el-table-column label="Point ID" prop="point_id" min-width="120" />
-          <el-table-column label="业务点" prop="variable_name" min-width="130" />
-          <el-table-column label="最新值" min-width="90">
-            <template #default="{ row }">{{ shownValue(row.value) }}</template>
-          </el-table-column>
-          <el-table-column label="单位" min-width="78">
-            <template #default="{ row }">{{ row.unit_symbol || '—' }}</template>
-          </el-table-column>
-          <el-table-column label="质量" min-width="95">
-            <template #default="{ row }">
-              <el-tag
-                :type="
-                  row.quality?.toLowerCase() === 'good'
-                    ? 'success'
-                    : row.quality?.toLowerCase() === 'bad'
-                      ? 'danger'
-                      : 'info'
-                "
-                effect="plain"
-                size="small"
-                >{{ row.quality || '未确认' }}</el-tag
-              >
-            </template>
-          </el-table-column>
-          <el-table-column label="源时间" min-width="168">
-            <template #default="{ row }">{{ observedAt(row.timestamp) }}</template>
-          </el-table-column>
-        </el-table>
-        <div v-if="total > pageSize" class="pagination">
-          <el-pagination
+        <div v-else-if="data.data.value" ref="tableViewport" class="app-fit-table">
+          <el-table
+            :height="tableHeight"
+            :data="rows"
+            row-key="point_id"
+            size="small"
+            empty-text="暂无测点数据"
+            aria-label="设备测点"
+          >
+            <el-table-column label="Point ID" prop="point_id" min-width="120" />
+            <el-table-column label="业务点" prop="variable_name" min-width="130" />
+            <el-table-column label="最新值" min-width="90">
+              <template #default="{ row }">{{ shownValue(row.value) }}</template>
+            </el-table-column>
+            <el-table-column label="单位" min-width="78">
+              <template #default="{ row }">{{ row.unit_symbol || '—' }}</template>
+            </el-table-column>
+            <el-table-column label="质量" min-width="95">
+              <template #default="{ row }">
+                <el-tag
+                  :type="
+                    row.quality?.toLowerCase() === 'good'
+                      ? 'success'
+                      : row.quality?.toLowerCase() === 'bad'
+                        ? 'danger'
+                        : 'info'
+                  "
+                  effect="plain"
+                  size="small"
+                  >{{ row.quality || '未确认' }}</el-tag
+                >
+              </template>
+            </el-table-column>
+            <el-table-column label="源时间" min-width="168">
+              <template #default="{ row }">{{ observedAt(row.timestamp) }}</template>
+            </el-table-column>
+          </el-table>
+          <TablePager
+            automatic
+            v-model:capacity="capacity"
             v-model:current-page="page"
             :page-size="pageSize"
             :total="total"
-            small
-            layout="prev, pager, next"
           />
         </div>
       </template>

@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import { useTableViewport } from '../composables/useTableViewport'
+import TablePager from '../components/workbench/TablePager.vue'
 import { computed, ref, watch } from 'vue'
 import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { useViewport } from '../composables/useViewport'
 import { fetchLogSources, fetchLogs } from '../api/monitoring'
+import { formatTimestamp } from '../utils/format'
 import { qk } from '../api/queryKeys'
 
 defineProps<{ embedded?: boolean }>()
@@ -20,7 +23,7 @@ const level = ref<'All' | Entry['level']>('ERROR')
 const source = ref('All')
 const keyword = ref('')
 const page = ref(1)
-const pageSize = ref(20)
+const { tableViewport, tableHeight, pageSize, capacity } = useTableViewport(page, 20)
 const { isMobile, isTablet } = useViewport()
 
 const params = computed(() => ({
@@ -45,7 +48,7 @@ const sourcesQuery = useQuery({ queryKey: qk.logSources, queryFn: fetchLogSource
 
 const rows = computed<Entry[]>(() =>
   (logsQuery.data.value?.items || []).map((entry) => ({
-    time: entry.timestamp.replace('T', ' ').replace('Z', '').slice(0, 19),
+    time: formatTimestamp(new Date(entry.timestamp)),
     level: (entry.level === 'WARNING' ? 'WARN' : entry.level) as Entry['level'],
     source: entry.source,
     object: entry.object,
@@ -57,7 +60,7 @@ const total = computed(() => logsQuery.data.value?.page.total || 0)
 const loading = computed(() => logsQuery.isFetching.value)
 const sources = computed(() => sourcesQuery.data.value || [])
 
-watch([level, source, keyword, pageSize], () => {
+watch([level, source, keyword], () => {
   page.value = 1
 })
 </script>
@@ -95,40 +98,40 @@ watch([level, source, keyword, pageSize], () => {
         </div>
       </div>
 
-      <el-table
-        v-loading="loading"
-        :data="rows"
-        height="var(--app-table-viewport-height)"
-        empty-text="No logs match current filters"
-      >
-        <el-table-column v-if="!isMobile" prop="time" label="Time" width="180" />
-        <el-table-column label="Level" width="100">
-          <template #default="{ row }">
-            <el-tag
-              :type="row.level === 'ERROR' ? 'danger' : row.level === 'WARN' ? 'warning' : 'info'"
-              >{{ row.level }}</el-tag
-            >
-          </template>
-        </el-table-column>
-        <el-table-column v-if="!isTablet && !isMobile" prop="source" label="Source" width="110" />
-        <el-table-column v-if="!isMobile" prop="object" label="Object" width="160" />
-        <el-table-column v-if="!isTablet && !isMobile" label="Request ID" width="120">
-          <template #default="{ row }">
-            <span :title="row.requestId">{{
-              row.requestId === '-' ? '-' : row.requestId.slice(0, 8)
-            }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="message" label="Message" min-width="320" />
-      </el-table>
+      <div ref="tableViewport" class="app-fit-table">
+        <el-table
+          v-loading="loading"
+          :data="rows"
+          :height="tableHeight"
+          empty-text="No logs match current filters"
+        >
+          <el-table-column v-if="!isMobile" prop="time" label="Time" width="180" />
+          <el-table-column label="Level" width="100">
+            <template #default="{ row }">
+              <el-tag
+                :type="row.level === 'ERROR' ? 'danger' : row.level === 'WARN' ? 'warning' : 'info'"
+                >{{ row.level }}</el-tag
+              >
+            </template>
+          </el-table-column>
+          <el-table-column v-if="!isTablet && !isMobile" prop="source" label="Source" width="110" />
+          <el-table-column v-if="!isMobile" prop="object" label="Object" width="160" />
+          <el-table-column v-if="!isTablet && !isMobile" label="Request ID" width="120">
+            <template #default="{ row }">
+              <span :title="row.requestId">{{
+                row.requestId === '-' ? '-' : row.requestId.slice(0, 8)
+              }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="message" label="Message" min-width="320" />
+        </el-table>
 
-      <div class="pagination">
-        <el-pagination
+        <TablePager
+          automatic
+          v-model:capacity="capacity"
           v-model:current-page="page"
-          v-model:page-size="pageSize"
-          :page-sizes="[20, 50, 100]"
+          :page-size="pageSize"
           :total="total"
-          :layout="isMobile ? 'prev, pager, next' : 'total, sizes, prev, pager, next'"
         />
       </div>
     </el-card>

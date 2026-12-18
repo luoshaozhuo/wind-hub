@@ -1,8 +1,13 @@
 <script setup lang="ts">
+import FeedbackStack from './components/workbench/FeedbackStack.vue'
+import { notices } from './composables/feedback'
+import { confirmLeave } from './composables/useEditGuard'
+import recipe from './styles/theme.json'
 import { Expand, Fold } from '@element-plus/icons-vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import OverviewPage from './pages/OverviewPage.vue'
 import ConfigRelationshipMap from './native-config/ConfigRelationshipMap.vue'
+import { defaultPreset } from './native-config/defaultPreset'
 import { loadStartupDatabase } from './native-config/startupDatabase'
 import {
   initializeNative,
@@ -31,7 +36,7 @@ import WorkbenchHeader from './components/workbench/WorkbenchHeader.vue'
 import ProjectSettingsPage from './pages/ProjectSettingsPage.vue'
 import LogsPage from './pages/LogsPage.vue'
 import AdminWorkbenchPage from './pages/AdminWorkbenchPage.vue'
-import PipelinePage from './pages/PipelinePage.vue'
+
 import StorageWorkbenchPage from './pages/StorageWorkbenchPage.vue'
 import EnergyParametersPage from './pages/EnergyParametersPage.vue'
 import EnergyWorkbenchPage from './pages/EnergyWorkbenchPage.vue'
@@ -62,9 +67,7 @@ import {
   previewPageAvailable,
   previewRoute,
   resolveAdminPreviewLocation,
-  resolveLocation,
   taskConfigTabs,
-  taskPages,
   workspacePreview,
   workspaces,
 } from './domain/workspaces'
@@ -78,12 +81,21 @@ const account = useAccountPreview()
 const signedOut = computed(() => WORKBENCH_MOCK && !account.signedIn)
 const { isMobile, isDesktop } = useViewport()
 const readLocation = (): ReturnType<typeof resolveAdminPreviewLocation> =>
-  WORKBENCH_MOCK
-    ? resolveAdminPreviewLocation(window.location.hash)
-    : resolveLocation(window.location.hash)
+  resolveAdminPreviewLocation(window.location.hash)
 const location = ref(readLocation())
 const mobileNavOpen = ref(false)
-const sidebarVisible = ref(true)
+const sidebarVisible = ref(!recipe.sideInitial)
+const topMenu = computed(() => !isMobile.value && recipe.layout === 3)
+const leftDock = recipe.dockPos === 3 || (!recipe.dockPos && recipe.layout === 4)
+const topAccount = computed(
+  () => isMobile.value || !sidebarVisible.value || topMenu.value || !recipe.accountAt,
+)
+const layoutStyle = {
+  '--wh-r': [0, 9, 20][recipe.corner] + 'px',
+  '--app-sidebar-width': [164, 204, 248][recipe.sideWidth] + 'px',
+  '--app-header-height': [46, 58, 72][recipe.barSize] + 'px',
+  '--app-page-padding': [12, 20, 30][recipe.contentGap] + 'px',
+}
 const signInPassword = ref('')
 const signInError = ref('')
 const signInBusy = ref(false)
@@ -118,7 +130,7 @@ const taskTab = computed(() => location.value.taskTab ?? 'collect')
 const lastPage: Partial<Record<WorkspaceId, PageId>> = {}
 const workspace = computed(() => location.value.workspace)
 const menu = computed(() => location.value.page)
-const governanceTabs = WORKBENCH_MOCK ? governancePages : taskPages
+const governanceTabs = governancePages
 const inTasks = computed(() => governanceTabs.some(([key]) => key === menu.value))
 const audit = useAuditPreview()
 const auditAttempt = useAuditAttempt()
@@ -185,28 +197,38 @@ const activeSite = computed({
   },
 })
 const farmLocked = computed(() => WORKBENCH_MOCK && !activeSite.value)
+const sampleAvailable = computed(
+  () =>
+    WORKBENCH_MOCK &&
+    !!activeSite.value &&
+    (nativeActive.value
+      ? nativeDraft.value?.hash === defaultPreset.sha256 &&
+        activeSite.value === defaultPreset.farm_id
+      : activeSite.value === configStore.systemInfo.siteId.trim()),
+)
 const waitingForFarm = computed(() => WORKBENCH_MOCK && !nativeReady.value)
 const siteScoped = computed(() => menu.value === 'Debug')
 // These views currently have only a seeded dataset. Do not show it for another wind farm.
 const seededSiteView = computed(
   () =>
-    (['benefits', 'energy', 'analysis'].includes(workspace.value.id) && !preview.value) ||
+    (['energy', 'analysis'].includes(workspace.value.id) && !preview.value) ||
     (inTasks.value &&
       !['Pipeline', 'Points', 'DataLineage', 'DataAudit', 'Storage'].includes(menu.value)) ||
     menu.value === 'Reload',
 )
 const { connecting, apiError, retry, settingsPending } = useServerSnapshot(
   computed(() => !signedOut.value && (!siteScoped.value || Boolean(activeSite.value))),
+  computed(() => !signedOut.value),
 )
 function setConfigTab(tab: string | number) {
-  if (!WORKBENCH_MOCK || menu.value !== 'Config') return
+  if (menu.value !== 'Config') return
   const path = !farmLocked.value && tab === 'map' ? '#/admin/Config/map' : '#/admin/Config'
-  if (window.location.hash !== path) window.history.pushState(null, '', path)
-  syncLocation()
+  if (window.location.hash !== path) window.location.hash = path
+  else syncLocation()
 }
 function openSiteConfig() {
   configurationTab.value = 'project'
-  navigate('admin', WORKBENCH_MOCK ? 'Config' : 'Settings')
+  navigate('admin', 'Config')
 }
 const syncLocation = () => {
   const guarded =
@@ -214,14 +236,32 @@ const syncLocation = () => {
       ? previewRoute(window.location.hash, !farmLocked.value)
       : undefined
   const next = guarded?.target ?? readLocation()
+
   if (guarded?.redirect) window.history.replaceState(null, '', '#/admin/Config')
   if (farmLocked.value) configurationTab.value = 'project'
   else if (next.page === 'Config') configurationTab.value = configTabFor(next.configurationTab)
+  acceptedHash = window.location.hash
   location.value = next
   lastPage[workspace.value.id] = menu.value
   mobileNavOpen.value = false
 }
-onMounted(() => window.addEventListener('hashchange', syncLocation))
+let acceptedHash = window.location.hash
+async function followHash() {
+  const path = window.location.hash
+  if (path === acceptedHash) return
+  const allowed = await confirmLeave()
+  if (path !== window.location.hash) return
+  if (!allowed) {
+    window.history.replaceState(
+      null,
+      '',
+      acceptedHash || window.location.pathname + window.location.search,
+    )
+    return
+  }
+  syncLocation()
+}
+onMounted(() => window.addEventListener('hashchange', followHash))
 watch(
   [waitingForFarm, farmLocked],
   () => {
@@ -230,22 +270,24 @@ watch(
   { immediate: true },
 )
 
-onBeforeUnmount(() => window.removeEventListener('hashchange', syncLocation))
+onBeforeUnmount(() => window.removeEventListener('hashchange', followHash))
 watch(isMobile, (value) => {
   if (!value) mobileNavOpen.value = false
 })
 
-function logoutPreview() {
+async function logoutPreview() {
+  if (!(await confirmLeave())) return
   mobileNavOpen.value = false
   configurationTab.value = 'project'
   signInError.value = ''
   signInPassword.value = ''
+  notices.value = []
   account.signOut()
 }
 function navigate(id: WorkspaceId, page: PageId, tab?: TaskConfigTab) {
   const path = '#/' + id + '/' + page + (page === 'TaskConfig' && tab ? '/' + tab : '')
-  if (window.location.hash !== path) window.history.pushState(null, '', path)
-  syncLocation()
+  if (window.location.hash !== path) window.location.hash = path
+  else syncLocation()
 }
 function selectTaskTab(value?: TaskConfigTab) {
   navigate('admin', 'TaskConfig', value)
@@ -261,12 +303,11 @@ function selectMenu(page: PageId) {
   if (!previewPageAvailable(workspace.value.id, page, !farmLocked.value)) return
   navigate(
     workspace.value.id,
-    WORKBENCH_MOCK && workspace.value.id === 'admin' && page === 'Pipeline' ? 'Storage' : page,
+    workspace.value.id === 'admin' && page === 'Pipeline' ? 'Storage' : page,
   )
 }
 
 const legacyPages = {
-  Overview: OverviewPage,
   Devices: DevicesPage,
   Points: PointsPage,
   Tasks: TasksPage,
@@ -302,6 +343,7 @@ const energySection = computed(() =>
 </script>
 
 <template>
+  <FeedbackStack />
   <main v-if="signedOut" class="preview-signed-out">
     <el-card shadow="never">
       <el-empty description="已退出 wind-hub 演示会话">
@@ -323,11 +365,25 @@ const energySection = computed(() =>
       </el-empty>
     </el-card>
   </main>
-  <el-container v-else direction="vertical" class="app-shell">
+  <el-container
+    v-else
+    direction="vertical"
+    class="app-shell"
+    :data-layout="recipe.layout"
+    :style="layoutStyle"
+    :data-dock="leftDock ? 3 : recipe.dockPos"
+    :data-labels="recipe.dockLabels"
+    :data-dock-style="recipe.dockStyle"
+    :data-mark="recipe.navMark"
+    :data-side-scroll="recipe.sideBar"
+    :data-body-scroll="recipe.bodyBar"
+    :data-account-size="recipe.accountSize"
+  >
     <div class="workbench-top">
       <el-header class="app-header workbench-header">
         <div class="header-title">
           <el-button
+            v-if="!topMenu"
             :aria-label="sidebarOpen ? '隐藏侧栏' : '显示侧栏'"
             :title="sidebarOpen ? '隐藏侧栏' : '显示侧栏'"
             :aria-expanded="sidebarOpen"
@@ -337,35 +393,49 @@ const energySection = computed(() =>
             @click="toggleSidebar"
           />
           <b>wind-hub</b>
-          <span v-if="isDesktop">集成化 UI</span>
+          <span v-if="isDesktop && activeSite" class="farm-name" :title="activeSite">{{
+            windFarms.find((f) => f.id === activeSite)?.name || activeSite
+          }}</span>
         </div>
         <WorkspaceDock
-          v-if="!isMobile"
+          v-if="!isMobile && !leftDock"
           :active="workspace.id"
           :farm-locked="farmLocked"
           @select="selectWorkspace"
         />
         <div class="workbench-header-status">
           <el-tag v-if="WORKBENCH_MOCK" type="info" effect="plain">MOCK 预览</el-tag>
-          <el-tag v-else type="success">{{ configStore.systemInfo.runtimeStatus }}</el-tag>
           <el-tag
-            v-if="(!WORKBENCH_MOCK && isDesktop) || apiError || (!isMobile && connecting)"
-            :type="apiError ? 'danger' : connecting ? 'warning' : 'success'"
+            v-else-if="!apiError"
+            :type="configStore.systemInfo.runtimeStatus === 'RUNNING' ? 'success' : 'info'"
+            >{{ configStore.systemInfo.runtimeStatus }}</el-tag
           >
-            {{
-              apiError
-                ? 'API OFFLINE'
-                : connecting
-                  ? 'CONNECTING'
-                  : WORKBENCH_MOCK
-                    ? 'PREVIEW'
-                    : 'LIVE'
-            }}
+          <el-popover v-if="apiError" trigger="click" placement="bottom-end" :width="280">
+            <template #reference
+              ><el-button type="danger" text aria-label="查看连接异常">离线</el-button></template
+            >
+            <p role="alert">{{ apiError }}</p>
+            <el-button @click="retry">重试</el-button>
+          </el-popover>
+          <el-tag
+            v-else-if="(!WORKBENCH_MOCK && isDesktop) || (!isMobile && connecting)"
+            :type="connecting ? 'warning' : 'success'"
+          >
+            {{ connecting ? 'CONNECTING' : WORKBENCH_MOCK ? 'PREVIEW' : 'LIVE' }}
           </el-tag>
+          <div id="top-account" v-show="topAccount" />
           <AssistantPanel :mobile="isMobile" />
         </div>
       </el-header>
 
+      <WorkspaceMenu
+        v-if="topMenu"
+        horizontal
+        :workspace="workspace"
+        :active="menu"
+        :farm-locked="farmLocked"
+        @select="selectMenu"
+      />
       <div v-if="isMobile" class="workspace-mobile-picker">
         <el-select :model-value="workspace.id" aria-label="工作主题" @change="selectWorkspace">
           <el-option
@@ -380,9 +450,16 @@ const energySection = computed(() =>
     </div>
 
     <el-container class="app-main-shell">
+      <WorkspaceDock
+        v-if="leftDock && !isMobile"
+        vertical
+        :active="workspace.id"
+        :farm-locked="farmLocked"
+        @select="selectWorkspace"
+      />
       <el-aside
         v-show="sidebarVisible"
-        v-if="!isMobile"
+        v-if="!isMobile && !topMenu"
         width="var(--app-sidebar-width)"
         class="app-sidebar"
       >
@@ -394,23 +471,29 @@ const energySection = computed(() =>
             @select="selectMenu"
           />
         </nav>
-        <WorkspaceAccount @logout="logoutPreview" />
+        <div id="side-account" v-show="!topAccount" />
       </el-aside>
+      <Teleport defer :to="topAccount ? '#top-account' : '#side-account'"
+        ><WorkspaceAccount @logout="logoutPreview"
+      /></Teleport>
       <el-main class="app-main" tabindex="0" aria-label="工作区内容">
-        <el-alert
-          v-if="apiError"
-          :title="apiError"
-          type="error"
-          show-icon
-          :closable="false"
-          class="app-api-error"
-        >
-          <template #default><el-button size="small" @click="retry">Retry</el-button></template>
-        </el-alert>
         <el-skeleton v-if="waitingForFarm" :rows="3" animated />
         <section v-else class="content">
+          <p
+            v-if="
+              sampleAvailable &&
+              nativeActive &&
+              (workspace.id === 'energy' ||
+                workspace.id === 'analysis' ||
+                menu === 'DeviceMonitor' ||
+                menu === 'Storage')
+            "
+            class="sample-source"
+          >
+            合成样例 · {{ activeSite }} · 独立演示数据，未连接现场设备
+          </p>
           <WorkbenchHeader
-            v-if="inTasks && WORKBENCH_MOCK"
+            v-if="inTasks"
             compact
             class="governance-heading"
             title="数据治理"
@@ -465,52 +548,71 @@ const energySection = computed(() =>
           </template>
           <section v-else-if="menu === 'Config'" class="configuration-workspace">
             <header class="configuration-heading">
-              <h1 class="app-section-title">{{ WORKBENCH_MOCK ? '基本配置' : '系统配置' }}</h1>
+              <h1 class="app-section-title">基本配置</h1>
               <p v-if="WORKBENCH_MOCK" class="app-body">
                 管理当前风场的项目、类型与分组、测点和设备实例。
               </p>
             </header>
             <el-tabs v-model="configurationTab" aria-label="配置视图" @tab-change="setConfigTab">
-              <el-tab-pane :label="WORKBENCH_MOCK ? '项目设定' : '项目配置'" name="project" lazy>
+              <el-tab-pane label="项目设定" name="project" lazy>
                 <ProjectSettingsPage
                   v-if="WORKBENCH_MOCK && configurationTab === 'project'"
                   v-model="activeSite"
                   :farms="windFarms"
                   :base-id="configStore.systemInfo.siteId.trim()"
                 />
-                <ConfigPage v-else-if="!WORKBENCH_MOCK" />
+                <template v-else-if="!WORKBENCH_MOCK">
+                  <div class="workbench-actions">
+                    <el-button @click="navigate('admin', 'Settings')">系统设置</el-button>
+                    <el-button @click="navigate('admin', 'Reload')">配置更新</el-button>
+                  </div>
+                  <ConfigPage />
+                </template>
               </el-tab-pane>
-              <el-tab-pane
-                v-if="WORKBENCH_MOCK"
-                label="配置关系图"
-                name="map"
-                :disabled="farmLocked"
-                lazy
-              >
+              <el-tab-pane label="配置关系图" name="map" :disabled="farmLocked" lazy>
                 <ConfigRelationshipMap
-                  v-if="!farmLocked && configurationTab === 'map'"
+                  v-if="WORKBENCH_MOCK && !farmLocked && configurationTab === 'map'"
                   :farm="activeSite"
                   :base="configStore.systemInfo.siteId.trim()"
                   :native="nativeActive"
                   :initial="mapInitial"
                 />
+                <template v-else-if="!WORKBENCH_MOCK">
+                  <DevicesPage v-if="mapInitial === 'devices'" />
+                  <PointsPage v-else-if="mapInitial === 'tables'" />
+                  <el-empty v-else description="配置关系图服务尚未接入">
+                    <el-button @click="navigate('admin', 'Devices')">接入设备</el-button>
+                    <el-button @click="navigate('admin', 'Points')">测点配置</el-button>
+                  </el-empty>
+                </template>
               </el-tab-pane>
             </el-tabs>
           </section>
-          <section
-            v-else-if="WORKBENCH_MOCK && menu === 'TaskConfig'"
-            class="configuration-workspace"
-          >
+          <section v-else-if="menu === 'TaskConfig'" class="configuration-workspace">
             <header class="configuration-heading">
               <h1 class="app-section-title">任务配置</h1>
             </header>
             <TaskFlowMap
+              v-if="WORKBENCH_MOCK"
               :farm="activeSite"
               :base="configStore.systemInfo.siteId.trim()"
               :native="nativeActive"
               :task="location.taskTab"
               @choose="selectTaskTab"
             />
+            <template v-else>
+              <el-tabs :model-value="taskTab" @tab-change="selectTaskTab($event as TaskConfigTab)">
+                <el-tab-pane
+                  v-for="[id, label] in taskConfigTabs"
+                  :key="id"
+                  :label="label"
+                  :name="id"
+                />
+              </el-tabs>
+              <TasksPage v-if="taskTab === 'collect'" />
+              <SinksPage v-else-if="taskTab === 'delivery'" />
+              <el-empty v-else description="当前任务服务尚未接入" />
+            </template>
           </section>
           <SettingsPage
             v-else-if="menu === 'Settings'"
@@ -518,11 +620,7 @@ const energySection = computed(() =>
             :wind-farms="windFarms"
           />
           <div
-            v-else-if="
-              WORKBENCH_MOCK &&
-              seededSiteView &&
-              (!activeSite || activeSite !== configStore.systemInfo.siteId.trim())
-            "
+            v-else-if="WORKBENCH_MOCK && seededSiteView && !sampleAvailable"
             class="workbench-stack admin-compact-stack"
           >
             <WorkbenchHeader
@@ -539,6 +637,7 @@ const energySection = computed(() =>
               />
             </el-card>
           </div>
+          <OverviewPage v-else-if="menu === 'Overview'" @navigate="selectMenu" />
           <component :is="legacyPage" v-else-if="legacyPage" />
           <UserManagementPage v-else-if="menu === 'Users'" />
           <AuditDataPage v-else-if="menu === 'Audit'" />
@@ -548,7 +647,7 @@ const energySection = computed(() =>
             v-else-if="menu === 'DeviceMonitor' && WORKBENCH_MOCK"
             :key="activeSite"
             :farm="activeSite"
-            :seeded="!!activeSite && activeSite === configStore.systemInfo.siteId.trim()"
+            :seeded="sampleAvailable"
           />
           <DeviceMonitorPage
             v-else-if="menu === 'DeviceMonitor'"
@@ -561,14 +660,15 @@ const energySection = computed(() =>
             :site-id="activeSite"
             :seeded="!!activeSite && activeSite === configStore.systemInfo.siteId.trim()"
           />
-          <PipelinePage v-else-if="menu === 'Pipeline'" @navigate="selectMenu" />
+          <el-empty v-else-if="menu === 'DataLineage'" description="数据血缘服务尚未接入" />
           <StorageWorkbenchPage
             v-else-if="menu === 'Storage'"
             :key="activeSite"
             :site-id="activeSite"
-            :seeded="!!activeSite && activeSite === configStore.systemInfo.siteId.trim()"
+            :seeded="sampleAvailable"
           />
           <EnergyParametersPage
+            :version="nativeDraft?.hash"
             v-else-if="menu === 'EnergyParameters'"
             :key="activeSite"
             :farm="activeSite"
@@ -578,13 +678,13 @@ const energySection = computed(() =>
             :key="'energy:' + activeSite"
             :section="energySection"
             :farm="activeSite"
-            :seeded="!!activeSite && activeSite === configStore.systemInfo.siteId.trim()"
+            :seeded="sampleAvailable"
           />
           <DataExplorePage
             v-else-if="menu === 'Explore'"
             :key="activeSite"
             :farm="activeSite"
-            :seeded="!!activeSite && activeSite === configStore.systemInfo.siteId.trim()"
+            :seeded="sampleAvailable"
           />
           <ExplorationWorkspacePage
             v-else-if="workspace.id === 'analysis'"
@@ -624,7 +724,6 @@ const energySection = computed(() =>
           @select="selectMenu"
         />
       </nav>
-      <WorkspaceAccount @logout="logoutPreview" />
     </div>
   </el-drawer>
 </template>

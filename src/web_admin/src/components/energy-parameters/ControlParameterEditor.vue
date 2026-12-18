@@ -9,7 +9,6 @@ import {
   contextLabel,
   copy,
   demoFleet,
-  graphById,
   groupError,
   isAllocation,
   isDeviceScoped,
@@ -17,7 +16,6 @@ import {
   materialize,
   modeNames,
   modeOptions,
-  nodeTitle,
   parameterFields,
   stepDescriptions,
   type Binding,
@@ -188,6 +186,7 @@ const statusRows = [
   ['通信超时', '查询未及时完成，执行状态未确认。'],
 ]
 defineExpose({
+  dirty: computed(() => Object.keys(editing.value).length > 0),
   save,
   canSave: computed(() => Object.keys(editing.value).length > 0 && !errors.value.length),
 })

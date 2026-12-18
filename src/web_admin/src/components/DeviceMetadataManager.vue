@@ -4,7 +4,8 @@ import { computed, reactive, ref } from 'vue'
 const props = withDefaults(defineProps<{ dropdownItem?: boolean }>(), {
   dropdownItem: false,
 })
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { feedback } from '../composables/feedback'
+import { confirmAction } from '../composables/useEditGuard'
 import ProtocolConnectionFields from './devices/ProtocolConnectionFields.vue'
 import {
   connectionDefaultsFromForm,
@@ -49,7 +50,7 @@ async function beforeMetadataClose(done: () => void) {
     return
   }
   try {
-    await ElMessageBox.confirm('Discard unsaved metadata changes?', 'Unsaved Changes', {
+    await confirmAction('Discard unsaved metadata changes?', 'Unsaved Changes', {
       type: 'warning',
       confirmButtonText: 'Discard',
     })
@@ -161,11 +162,11 @@ function onProtocolChange() {
 
 function ensureId(id: string, exists: boolean, label: string) {
   if (!id.trim()) {
-    ElMessage.error(label + ' ID is required')
+    feedback.error(label + ' ID is required')
     return false
   }
   if (!editingId.value && exists) {
-    ElMessage.error(label + ' ID "' + id + '" already exists')
+    feedback.error(label + ' ID "' + id + '" already exists')
     return false
   }
   return true
@@ -186,12 +187,12 @@ async function saveModel() {
   )
     return
   if (!form.device_type) {
-    ElMessage.error('Device type is required')
+    feedback.error('Device type is required')
     return
   }
   const table = configStore.pointTables.find((t) => t.id === form.point_table)
   if (!table || table.protocol !== form.protocol) {
-    ElMessage.error('Point table must exist and match model protocol')
+    feedback.error('Point table must exist and match model protocol')
     return
   }
   const existing = editingId.value
@@ -228,21 +229,21 @@ async function saveModel() {
 
     if (runtimeImpact && devices.length) {
       try {
-        await ElMessageBox.confirm(
-          '<b>Device Model Change Impact</b><br><br>' +
+        await confirmAction(
+          'Device Model Change Impact\n\n' +
             devices.length +
-            ' Device(s) affected.<br>' +
+            ' Device(s) affected.\n' +
             affectedTasks.length +
             ' Task(s) affected; ' +
             running.length +
-            ' currently running.<br>' +
+            ' currently running.\n' +
             (protocolChanged || connectionChanged
-              ? 'Affected protocol connections will be rebuilt.<br>'
+              ? 'Affected protocol connections will be rebuilt.\n'
               : '') +
-            (tableChanged ? 'Point mappings will be replaced.<br>' : '') +
-            '<br>Running tasks will be stopped while applying and restored if still valid.',
+            (tableChanged ? 'Point mappings will be replaced.\n' : '') +
+            '\nRunning tasks will be stopped while applying and restored if still valid.',
           'Apply Device Model Changes',
-          { type: 'warning', confirmButtonText: 'Apply Changes', dangerouslyUseHTMLString: true },
+          { type: 'warning', confirmButtonText: 'Apply Changes' },
         )
       } catch {
         return
@@ -265,7 +266,7 @@ async function saveModel() {
   }
   const savedId = id
   const wasEditing = !!editingId.value
-  ElMessage.success(wasEditing ? 'Device model updated ' : 'Device model created ')
+  feedback.success(wasEditing ? 'Device model updated ' : 'Device model created ')
   if (wasEditing) {
     const saved = configStore.deviceModels.find((x) => x.id === savedId)
     if (saved) openEditModel(saved)
@@ -296,7 +297,7 @@ function saveType() {
   }
   const savedId = id
   const wasEditing = !!editingId.value
-  ElMessage.success(wasEditing ? 'Device type updated ' : 'Device type created ')
+  feedback.success(wasEditing ? 'Device type updated ' : 'Device type created ')
   if (wasEditing) {
     const saved = configStore.deviceTypes.find((x) => x.id === savedId)
     if (saved) openEditType(saved)
@@ -314,7 +315,7 @@ async function saveGroup() {
   )
     return
   if (!form.device_type) {
-    ElMessage.error('Device type is required')
+    feedback.error('Device type is required')
     return
   }
   if (editingId.value) {
@@ -327,7 +328,7 @@ async function saveGroup() {
           configStore.deviceModels.find((m) => m.id === d.model)?.device_type !== form.device_type,
       )
       if (incompatible.length) {
-        ElMessage.error(
+        feedback.error(
           'Cannot change Device Type: ' +
             incompatible.length +
             ' existing device(s) use incompatible models',
@@ -337,7 +338,7 @@ async function saveGroup() {
       const tasks = configStore.tasks.filter((t) => t.device_group === target.id)
       if (devices.length || tasks.length) {
         try {
-          await ElMessageBox.confirm(
+          await confirmAction(
             devices.length +
               ' Device(s) and ' +
               tasks.length +
@@ -360,7 +361,7 @@ async function saveGroup() {
   }
   const savedId = id
   const wasEditing = !!editingId.value
-  ElMessage.success(wasEditing ? 'Device group updated ' : 'Device group created ')
+  feedback.success(wasEditing ? 'Device group updated ' : 'Device group created ')
   if (wasEditing) {
     const saved = configStore.deviceGroups.find((x) => x.id === savedId)
     if (saved) openEditGroup(saved)
@@ -389,7 +390,7 @@ async function resetModelDeviceOverrides() {
     .filter((x) => x.count > 0)
 
   if (!affected.length) {
-    ElMessage.info('No Device connection overrides to reset')
+    feedback.info('No Device connection overrides to reset')
     return
   }
 
@@ -401,17 +402,17 @@ async function resetModelDeviceOverrides() {
   const overrideCount = affected.reduce((sum, x) => sum + x.count, 0)
 
   try {
-    await ElMessageBox.confirm(
-      '<b>Reset Device Overrides?</b><br><br>' +
+    await confirmAction(
+      'Reset Device Overrides?\n\n' +
         affected.length +
-        ' Device(s) affected.<br>' +
+        ' Device(s) affected.\n' +
         overrideCount +
-        ' override(s) will be removed.<br>' +
+        ' override(s) will be removed.\n' +
         running.length +
-        ' running Task(s) affected.<br><br>' +
-        '<b>Preserved:</b> Device ID, Host / Remote IP, Target AMS Net ID and Device Group.',
+        ' running Task(s) affected.\n\n' +
+        'Preserved: Device ID, Host / Remote IP, Target AMS Net ID and Device Group.',
       'Reset Device Overrides',
-      { type: 'warning', confirmButtonText: 'Reset Overrides', dangerouslyUseHTMLString: true },
+      { type: 'warning', confirmButtonText: 'Reset Overrides' },
     )
   } catch {
     return
@@ -426,17 +427,17 @@ async function resetModelDeviceOverrides() {
       if (runningIds.has(t.task_id) && t.enabled && t.valid !== false) t.runtime = 'RUNNING'
     }
   })
-  ElMessage.success('Device connection overrides reset to Model defaults ')
+  feedback.success('Device connection overrides reset to Model defaults ')
 }
 
 async function deleteModel(row: { id: string }) {
   const devices = configStore.devices.filter((d) => d.model === row.id).length
   if (devices) {
-    ElMessage.warning('Cannot delete: referenced by ' + devices + ' device(s)')
+    feedback.warning('Cannot delete: referenced by ' + devices + ' device(s)')
     return
   }
   try {
-    await ElMessageBox.confirm('Delete device model "' + row.id + '"?', 'Delete Device Model', {
+    await confirmAction('Delete device model "' + row.id + '"?', 'Delete Device Model', {
       type: 'warning',
     })
   } catch {
@@ -455,13 +456,13 @@ async function deleteType(row: { id: string }) {
   const models = configStore.deviceModels.filter((m) => m.device_type === row.id).length
   const groups = configStore.deviceGroups.filter((g) => g.device_type === row.id).length
   if (models || groups) {
-    ElMessage.warning(
+    feedback.warning(
       'Cannot delete: referenced by ' + models + ' model(s) and ' + groups + ' group(s)',
     )
     return
   }
   try {
-    await ElMessageBox.confirm('Delete device type "' + row.id + '"?', 'Delete Device Type', {
+    await confirmAction('Delete device type "' + row.id + '"?', 'Delete Device Type', {
       type: 'warning',
     })
   } catch {
@@ -480,13 +481,13 @@ async function deleteGroup(row: { id: string }) {
   const devices = configStore.devices.filter((d) => d.device_group === row.id).length
   const tasks = configStore.tasks.filter((t) => t.device_group === row.id).length
   if (devices || tasks) {
-    ElMessage.warning(
+    feedback.warning(
       'Cannot delete: referenced by ' + devices + ' device(s) and ' + tasks + ' task(s)',
     )
     return
   }
   try {
-    await ElMessageBox.confirm('Delete device group "' + row.id + '"?', 'Delete Device Group', {
+    await confirmAction('Delete device group "' + row.id + '"?', 'Delete Device Group', {
       type: 'warning',
     })
   } catch {

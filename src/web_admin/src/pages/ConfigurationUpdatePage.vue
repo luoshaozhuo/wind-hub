@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { feedback } from '../composables/feedback'
+import { confirmAction } from '../composables/useEditGuard'
 import { useQuery } from '@tanstack/vue-query'
 import { useAuditAttempt } from '../composables/useAuditAttempt'
 import { projectConfigApi } from '../api/projectConfig'
@@ -58,7 +59,7 @@ async function download() {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   } catch (error) {
     record('失败')
-    ElMessage.error(errorMessage(error))
+    feedback.error(errorMessage(error))
     void status.refetch()
   } finally {
     busy.value = null
@@ -71,14 +72,14 @@ async function upload(event: Event) {
   const current = hash.value
   if (!file || !current || !canOperate.value) return
   if (file.size > 1024 * 1024) {
-    ElMessage.warning('仅接受本预览生成的小型 SQLite 示例备份。')
+    feedback.warning('仅接受本预览生成的小型 SQLite 示例备份。')
     return
   }
   busy.value = 'upload'
   const record = auditAttempt('恢复配置库', props.siteId, '修改')
   try {
     try {
-      await ElMessageBox.confirm(
+      await confirmAction(
         `风场：${props.siteName}。当前配置 Hash：${current}。上传 ${file.name} 只恢复 Mock 配置库，不通知模块重载；请勿上传正式数据库。`,
         '确认上传配置库',
         { type: 'warning', confirmButtonText: '确认上传', cancelButtonText: '取消' },
@@ -87,17 +88,17 @@ async function upload(event: Event) {
       return
     }
     if (hash.value !== current) {
-      ElMessage.warning('配置服务状态或 Hash 已变化，请核对后再试。')
+      feedback.warning('配置服务状态或 Hash 已变化，请核对后再试。')
       return
     }
     await projectConfigApi.upload(props.siteId, current, file)
     record('成功')
     notification.value = null
     await status.refetch()
-    ElMessage.success('Mock 配置库已恢复，未通知模块更新。')
+    feedback.success('Mock 配置库已恢复，未通知模块更新。')
   } catch (error) {
     record('待核对')
-    ElMessage.error(errorMessage(error))
+    feedback.error(errorMessage(error))
     void status.refetch()
   } finally {
     busy.value = null
@@ -110,7 +111,7 @@ async function notify() {
   const record = auditAttempt('通知模块更新', props.siteId)
   try {
     try {
-      await ElMessageBox.confirm(
+      await confirmAction(
         `通知 ${props.siteName} 的全部业务模块加载配置 Hash ${current}？未运行或通信异常的模块会标明未更新；本操作不会启动模块。`,
         '确认通知所有模块',
         { type: 'warning', confirmButtonText: '通知更新', cancelButtonText: '取消' },
@@ -119,7 +120,7 @@ async function notify() {
       return
     }
     if (hash.value !== current) {
-      ElMessage.warning('配置服务状态或 Hash 已变化，请核对后再试。')
+      feedback.warning('配置服务状态或 Hash 已变化，请核对后再试。')
       return
     }
     notification.value = await projectConfigApi.notify(props.siteId, current)
@@ -127,7 +128,7 @@ async function notify() {
     await status.refetch()
   } catch (error) {
     record('待核对')
-    ElMessage.error(errorMessage(error))
+    feedback.error(errorMessage(error))
     void status.refetch()
   } finally {
     busy.value = null

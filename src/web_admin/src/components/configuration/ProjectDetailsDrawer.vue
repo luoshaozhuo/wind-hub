@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import TablePager from '../../components/workbench/TablePager.vue'
+import { useTableViewport } from '../../composables/useTableViewport'
+
 import { computed, ref, watch } from 'vue'
 import { useConfigStore } from '../../stores/config'
 import { pointsOfTable } from '../../domain/points'
@@ -32,7 +35,7 @@ const protocol = computed(() => {
   return ''
 })
 const page = ref(1)
-const pageSize = 20
+const { tableViewport, tableHeight, pageSize, capacity } = useTableViewport(page, 20)
 function unit(value: unknown) {
   const code = stringValue(value)
   return code && code !== 'none' ? unitSymbol(store, code) || code : '—'
@@ -52,14 +55,16 @@ const rows = computed(() =>
       })
     : [],
 )
-const paged = computed(() => rows.value.slice((page.value - 1) * pageSize, page.value * pageSize))
+const paged = computed(() =>
+  rows.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value),
+)
 watch(selected, () => {
   page.value = 1
 })
 watch(
   () => rows.value.length,
   (count) => {
-    page.value = Math.min(page.value, Math.max(1, Math.ceil(count / pageSize)))
+    page.value = Math.min(page.value, Math.max(1, Math.ceil(count / pageSize.value)))
   },
 )
 const title = computed(() =>
@@ -110,26 +115,32 @@ const title = computed(() =>
       <p class="app-caption">
         读写标志表示配置中的协议用途，不授予写入权限。未提供的单位以「—」显示。
       </p>
-      <el-table :data="paged" size="small" row-key="id" empty-text="该点表没有已配置测点">
-        <el-table-column label="Point ID" prop="id" min-width="140" />
-        <el-table-column label="原始类型" prop="rawType" min-width="86" />
-        <el-table-column label="原始单位" prop="rawUnit" min-width="84" />
-        <el-table-column label="业务点" prop="businessPoint" min-width="135" />
-        <el-table-column label="业务单位" prop="businessUnit" min-width="84" />
-        <el-table-column label="读写标志" min-width="138">
-          <template #default="{ row }">
-            <el-tag :type="row.access.tone" size="small">{{ row.access.label }}</el-tag>
-            <div class="app-caption">{{ row.access.description }}</div>
-          </template>
-        </el-table-column>
-      </el-table>
-      <div v-if="rows.length > pageSize" class="pagination">
-        <el-pagination
+      <div ref="tableViewport" class="app-fit-table">
+        <el-table
+          :height="tableHeight"
+          :data="paged"
+          size="small"
+          row-key="id"
+          empty-text="该点表没有已配置测点"
+        >
+          <el-table-column label="Point ID" prop="id" min-width="140" />
+          <el-table-column label="原始类型" prop="rawType" min-width="86" />
+          <el-table-column label="原始单位" prop="rawUnit" min-width="84" />
+          <el-table-column label="业务点" prop="businessPoint" min-width="135" />
+          <el-table-column label="业务单位" prop="businessUnit" min-width="84" />
+          <el-table-column label="读写标志" min-width="138">
+            <template #default="{ row }">
+              <el-tag :type="row.access.tone" size="small">{{ row.access.label }}</el-tag>
+              <div class="app-caption">{{ row.access.description }}</div>
+            </template>
+          </el-table-column>
+        </el-table>
+        <TablePager
+          automatic
+          v-model:capacity="capacity"
           v-model:current-page="page"
           :page-size="pageSize"
           :total="rows.length"
-          small
-          layout="prev, pager, next"
         />
       </div>
     </template>

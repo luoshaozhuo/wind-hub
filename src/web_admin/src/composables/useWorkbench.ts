@@ -1,6 +1,7 @@
 import { computed } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
-import { ElMessage } from 'element-plus'
+import { feedback } from '../composables/feedback'
+
 import { WORKBENCH_MOCK, workbenchApi } from '../api/workbench'
 import type { AdminOperation, EnergyOperation } from '../domain/workbench'
 
@@ -18,9 +19,9 @@ export function useAdminWorkbench() {
     onSuccess: (data) => {
       cache.setQueryData(key, data)
       void cache.invalidateQueries({ queryKey: ['workbench', 'overview'] })
-      ElMessage.success('Mock 操作已完成')
+      feedback.success('Mock 操作已完成')
     },
-    onError: (error) => ElMessage.error(error.message),
+    onError: (error) => feedback.error(error.message),
   })
   return {
     data: query.data,
@@ -48,7 +49,7 @@ export function useEnergyWorkbench(farm: string, seeded: () => boolean) {
       return workbenchApi.energyOperation(farm, value)
     },
     onSuccess: (data) => cache.setQueryData(key, data),
-    onError: (error) => ElMessage.error(error.message),
+    onError: (error) => feedback.error(error.message),
   })
   return {
     data: query.data,

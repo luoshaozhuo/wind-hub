@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import TablePager from '../components/workbench/TablePager.vue'
+import { useTableViewport } from '../composables/useTableViewport'
+
 import { computed, ref, watch } from 'vue'
 import type { EChartsOption } from 'echarts'
 import WorkbenchChart from '../components/workbench/WorkbenchChart.vue'
@@ -37,7 +40,7 @@ const dailyChart = computed<EChartsOption>(() => ({
 const search = ref('')
 const kind = ref('')
 const page = ref(1)
-const pageSize = 10
+const { tableViewport, tableHeight, pageSize, capacity } = useTableViewport(page, 20)
 watch([search, kind, () => props.siteId], () => (page.value = 1))
 const typeOptions = computed(() => [
   ...new Map(snapshot.value.inventory.map((r) => [r.type, r.typeName])),
@@ -174,43 +177,44 @@ const share = (n: number, total: number) => percentage(n, total).toFixed(1) + '%
             />
           </el-select>
         </template>
-        <el-table
-          :data="filtered.slice((page - 1) * pageSize, page * pageSize)"
-          size="small"
-          row-key="id"
-          empty-text="没有符合条件的设备"
-        >
-          <el-table-column prop="id" label="设备编号" min-width="104" />
-          <el-table-column prop="typeName" label="设备类型" min-width="115" />
-          <el-table-column label="开始日期" min-width="105"
-            ><template #default="{ row }">{{ row.start ?? '—' }}</template></el-table-column
+        <div ref="tableViewport" class="app-fit-table">
+          <el-table
+            :height="tableHeight"
+            :data="filtered.slice((page - 1) * pageSize, page * pageSize)"
+            size="small"
+            row-key="id"
+            empty-text="没有符合条件的设备"
           >
-          <el-table-column label="结束日期" min-width="105"
-            ><template #default="{ row }">{{ row.end ?? '—' }}</template></el-table-column
-          >
-          <el-table-column label="记录数" min-width="89" align="right"
-            ><template #default="{ row }">{{
-              number.format(row.records)
-            }}</template></el-table-column
-          >
-          <el-table-column label="字段数" width="76" align="right"
-            ><template #default="{ row }">{{
-              number.format(row.fields)
-            }}</template></el-table-column
-          >
-          <el-table-column label="容量" min-width="94" align="right"
-            ><template #default="{ row }">{{ formatBytes(row.bytes) }}</template></el-table-column
-          >
-        </el-table>
-        <el-pagination
-          v-model:current-page="page"
-          class="asset-pager"
-          layout="total, prev, pager, next"
-          :total="filtered.length"
-          :page-size="pageSize"
-          :pager-count="5"
-          small
-        />
+            <el-table-column prop="id" label="设备编号" min-width="104" />
+            <el-table-column prop="typeName" label="设备类型" min-width="115" />
+            <el-table-column label="开始日期" min-width="105"
+              ><template #default="{ row }">{{ row.start ?? '—' }}</template></el-table-column
+            >
+            <el-table-column label="结束日期" min-width="105"
+              ><template #default="{ row }">{{ row.end ?? '—' }}</template></el-table-column
+            >
+            <el-table-column label="记录数" min-width="89" align="right"
+              ><template #default="{ row }">{{
+                number.format(row.records)
+              }}</template></el-table-column
+            >
+            <el-table-column label="字段数" width="76" align="right"
+              ><template #default="{ row }">{{
+                number.format(row.fields)
+              }}</template></el-table-column
+            >
+            <el-table-column label="容量" min-width="94" align="right"
+              ><template #default="{ row }">{{ formatBytes(row.bytes) }}</template></el-table-column
+            >
+          </el-table>
+          <TablePager
+            automatic
+            v-model:capacity="capacity"
+            v-model:current-page="page"
+            :page-size="pageSize"
+            :total="filtered.length"
+          />
+        </div>
       </WorkbenchPanel>
     </template>
   </div>
@@ -265,8 +269,5 @@ const share = (n: number, total: number) => percentage(n, total).toFixed(1) + '%
 .asset-filter {
   width: var(--app-field-width-sm);
   max-width: 100%;
-}
-.asset-pager {
-  margin-block-start: var(--app-space-2);
 }
 </style>

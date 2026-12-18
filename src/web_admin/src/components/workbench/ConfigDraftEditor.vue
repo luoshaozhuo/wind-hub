@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import TablePager from '../../components/workbench/TablePager.vue'
 import { useTableViewport } from '../../composables/useTableViewport'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { feedback } from '../../composables/feedback'
+import { confirmAction } from '../../composables/useEditGuard'
 import { ArrowLeft } from '@element-plus/icons-vue'
 import { draftSchema, type DraftRow, type DraftTable } from '../../domain/configDraftSchema'
 import { getFarmDraft, saveFarmDraft, workingFarmRows } from '../../mocks/configDraft'
@@ -133,7 +135,11 @@ function changeSort(next: TableSort) {
   page.value = 1
 }
 const page = ref(1)
-const { tableViewport, tableHeight, pageSize } = useTableViewport(page, 20, () => !!props.fillTable)
+const { tableViewport, tableHeight, capacity, pageSize } = useTableViewport(
+  page,
+  20,
+  () => !!props.fillTable,
+)
 watch([table, () => props.farm], () => {
   columnFilters.value = {}
   columnSort.value = undefined
@@ -355,7 +361,7 @@ async function saveServer() {
       '修改',
     )('成功')
     open.value = false
-    ElMessage.success('服务器已保存，可在系统监控部署应用。')
+    feedback.success('服务器已保存，可在系统监控部署应用。')
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '服务器未保存。'
   } finally {
@@ -435,7 +441,7 @@ async function persist(
       )
       log('成功')
       open.value = false
-      ElMessage.success('已保存点表')
+      feedback.success('已保存点表')
       return
     }
     if (
@@ -449,7 +455,7 @@ async function persist(
       log('成功')
       open.value = false
       openPointTable(row.id!.trim())
-      ElMessage.success('已派生点表并复制来源测点')
+      feedback.success('已派生点表并复制来源测点')
       return
     }
     const index = previous ? current[name].findIndex((x) => idEquals(name, x, previous)) : -1
@@ -469,7 +475,7 @@ async function persist(
     }
     await saveFarmDraft(farm, updated, undefined, pointCatalog.value)
     log('成功')
-    ElMessage.success('已保存到当前风场 DB')
+    feedback.success('已保存到当前风场 DB')
     open.value = false
   } catch (e) {
     log('失败')
@@ -514,7 +520,7 @@ async function remove(row: DraftRow) {
   const farm = props.farm
   const name = table.value
   try {
-    await ElMessageBox.confirm(
+    await confirmAction(
       '删除「' + schema.value.key.map((k) => row[k]).join(' / ') + '」？仅影响当前风场的 DB。',
       '删除配置',
       {
@@ -651,14 +657,12 @@ async function remove(row: DraftRow) {
             </template>
           </el-table-column>
         </el-table>
-        <el-pagination
-          v-if="shown.length > pageSize"
-          class="app-fit-table-footer"
+        <TablePager
+          automatic
+          v-model:capacity="capacity"
           v-model:current-page="page"
           :page-size="pageSize"
           :total="shown.length"
-          layout="prev, pager, next"
-          small
         />
       </div>
     </template>

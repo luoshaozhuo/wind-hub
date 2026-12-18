@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { feedback } from '../composables/feedback'
+
 import { Plus } from '@element-plus/icons-vue'
 import type { EChartsOption } from 'echarts'
 import { WORKBENCH_MOCK } from '../api/workbench'
@@ -51,7 +52,7 @@ function save() {
     parameter: cards.value[0]?.parameter ?? 0,
   }
   writeAnalysisSnapshot(saved.value)
-  ElMessage.success('当前样本范围已保存')
+  feedback.success('当前样本范围已保存')
 }
 function restore() {
   if (saved.value) selection.value = { ...saved.value.selection }

@@ -1,6 +1,6 @@
 // Point Table 影响面编排：变更/删除前的影响确认，以及受影响运行 Task 的
 // 停止 → 应用 → 有效性重算 → 恢复。所有修改经 configStore.mutate 显式持久化。
-import { ElMessageBox } from 'element-plus'
+import { confirmAction } from './useEditGuard'
 import { descendantTableIds } from '../domain/points'
 import { affectedByPointTables, refreshTaskValidity } from '../domain/tasks'
 import { useConfigStore } from '../stores/config'
@@ -18,21 +18,21 @@ export function usePointTableImpact() {
     const running = impact.tasks.filter((t) => t.runtime === 'RUNNING')
     if (!impact.devices.length && !impact.tasks.length && impact.tables.length === 1) return true
     try {
-      await ElMessageBox.confirm(
-        '<b>' +
+      await confirmAction(
+        '' +
           action +
-          '</b><br><br>' +
+          '\n\n' +
           impact.tables.length +
-          ' Point Table(s) affected.<br>' +
+          ' Point Table(s) affected.\n' +
           impact.devices.length +
-          ' Device(s) affected.<br>' +
+          ' Device(s) affected.\n' +
           impact.tasks.length +
           ' Task(s) affected; ' +
           running.length +
-          ' currently running.<br><br>' +
+          ' currently running.\n\n' +
           'Affected running tasks will be stopped while the change is applied and restored if they remain valid.',
         title,
-        { type: 'warning', confirmButtonText: 'Apply Changes', dangerouslyUseHTMLString: true },
+        { type: 'warning', confirmButtonText: 'Apply Changes' },
       )
     } catch {
       return false

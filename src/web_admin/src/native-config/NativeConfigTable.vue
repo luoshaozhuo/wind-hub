@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import TablePager from '../components/workbench/TablePager.vue'
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { useTableViewport } from '../composables/useTableViewport'
-import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus'
+import { feedback } from '../composables/feedback'
+import { confirmAction, useEditGuard } from '../composables/useEditGuard'
+import type { TableInstance } from 'element-plus'
 import { Plus, Search } from '@element-plus/icons-vue'
 import {
   facetOptions,
@@ -199,7 +202,7 @@ function fieldsContainGroup(group: string) {
 const scope = ref(false),
   conflict = ref('')
 const needsFarm = computed(() => scope.value && !nativeFarm.value)
-const { tableViewport, tableHeight, pageSize } = useTableViewport(
+const { tableViewport, tableHeight, capacity, pageSize } = useTableViewport(
   page,
   props.guided ? 12 : 40,
   () => !props.noTableFit,
@@ -506,7 +509,7 @@ async function save() {
     })
     if (next !== draft) await persistNative(next, draft.hash)
     opened.value = false
-    ElMessage.success(next === draft ? '没有修改' : '已写入原生 SQLite 草稿')
+    feedback.success(next === draft ? '没有修改' : '已写入原生 SQLite 草稿')
   } catch (error) {
     conflict.value = error instanceof Error ? error.message : String(error)
   } finally {
@@ -601,6 +604,30 @@ watch(batchOpen, async (open) => {
   await nextTick()
   if (trigger?.isConnected) trigger.focus({ preventScroll: true })
 })
+const closeBatch = useEditGuard(
+  '批量修改测点',
+  () => batchOpen.value && (!!batchSet.value || batchMode.value !== 'keep'),
+)
+function editorValues() {
+  return JSON.stringify([form.value, extra.value, members.value, pointGroups.value])
+}
+const initialValues = ref('')
+watch(
+  [opened, loadingForm, loadingMembers],
+  () => {
+    if (!opened.value) initialValues.value = ''
+    else if (!loadingForm.value && !loadingMembers.value && !initialValues.value)
+      initialValues.value = editorValues()
+  },
+  { flush: 'post' },
+)
+const closeRecord = useEditGuard(
+  '配置记录',
+  () => opened.value && !!initialValues.value && initialValues.value !== editorValues(),
+)
+async function cancelRecord() {
+  if (!busy.value && (await closeRecord())) opened.value = false
+}
 async function saveBatch() {
   const file = batchSnapshot.value
   if (!file || !canSaveBatch.value) return
@@ -616,19 +643,37 @@ async function saveBatch() {
           },
   }
   try {
-    if (patch.groups?.mode === 'replace') {
-      try {
-        const message = patch.groups.values.length
-          ? '将用所选分组替换这些测点的所有现有分组。'
-          : '将清空这些测点的所有现有分组。'
-        await ElMessageBox.confirm(
-          message + '共 ' + batchPoints.value.length + ' 个测点，保存后不会自动下发。',
-          '确认替换测点分组',
-          { type: 'warning', confirmButtonText: '确认保存', cancelButtonText: '取消' },
-        )
-      } catch {
-        return
-      }
+    const names = batchPoints.value
+      .slice(0, 3)
+      .map(([name, set]) => set + '/' + name)
+      .join('、')
+    const scope =
+      batchFarm.value +
+      ' · ' +
+      names +
+      (batchPoints.value.length > 3 ? ' 等' : '') +
+      '，共 ' +
+      batchPoints.value.length +
+      ' 个测点。'
+    const group = patch.groups
+    const details = [
+      patch.set ? '所属测点集改为 ' + patch.set : '',
+      group
+        ? { add: '添加分组', remove: '移除分组', replace: '替换原有全部分组' }[group.mode] +
+          '：' +
+          (group.values.join('、') || '清空')
+        : '',
+    ]
+      .filter(Boolean)
+      .join('。')
+    try {
+      await confirmAction(
+        scope + details + '。将改变引用范围，只保存到工作库，不下发。',
+        '确认批量修改测点',
+        { type: 'warning', confirmButtonText: '保存批量修改' },
+      )
+    } catch {
+      return
     }
     if (
       !batchOpen.value ||
@@ -641,9 +686,9 @@ async function saveBatch() {
     const count = batchPoints.value.length
     clearBatchSelection()
     batchOpen.value = false
-    ElMessage.success(next === file ? '没有修改' : '已保存 ' + count + ' 个测点的归属')
+    feedback.success(next === file ? '没有修改' : '已保存 ' + count + ' 个测点的归属')
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : String(error))
+    feedback.error(error instanceof Error ? error.message : String(error))
   } finally {
     busy.value = false
   }
@@ -652,22 +697,38 @@ async function saveBatch() {
 async function remove(row: Row) {
   const draft = nativeDraft.value,
     t = table.value
-  if (!draft || busy.value || loading.value) return
+  if (!draft || busy.value || loading.value || props.blocked) return
+  const farm = nativeFarm.value
+  busy.value = true
   try {
-    await ElMessageBox.confirm(
-      '将从当前原生草稿删除这条记录。仍被引用的记录不会删除。',
+    await confirmAction(
+      (farm || '工作库') +
+        ' · ' +
+        configTables[t] +
+        ' · ' +
+        String(row.id ?? row.name ?? row.device_id ?? row.farm_id ?? '当前记录') +
+        '。将从工作库删除，仍被引用的记录不会删除。',
       '删除配置记录',
       { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' },
     )
+    if (
+      table.value !== t ||
+      farm !== nativeFarm.value ||
+      nativeDraft.value?.hash !== draft.hash ||
+      props.blocked
+    )
+      throw Error('对象或工作库已变化，未删除。')
     const input = getInput(row)
     await persistNative(
       await editConfig(draft, { table: t, input, current: input, remove: true }),
       draft.hash,
     )
-    ElMessage.success('已删除')
+    feedback.success('已删除')
   } catch (error) {
     if (error !== 'cancel' && error !== 'close')
-      ElMessage.error(error instanceof Error ? error.message : String(error))
+      feedback.error(error instanceof Error ? error.message : String(error))
+  } finally {
+    busy.value = false
   }
 }
 </script>
@@ -810,18 +871,23 @@ async function remove(row: Row) {
         </template>
       </el-table>
       <div class="native-catalog-footer app-fit-table-footer">
-        <span aria-live="polite">共 {{ total }} 条</span>
-        <el-pagination
-          v-if="total > pageSize"
+        <TablePager
+          automatic
+          v-model:capacity="capacity"
           v-model:current-page="page"
           :page-size="pageSize"
           :total="total"
-          layout="prev, pager, next"
         />
       </div>
     </div>
   </WorkbenchPanel>
-  <NativeEditorShell v-model="batchOpen" inline :busy="busy" title="批量修改测点">
+  <NativeEditorShell
+    v-model="batchOpen"
+    :may-close="closeBatch"
+    inline
+    :busy="busy"
+    title="批量修改测点"
+  >
     <p class="app-caption">
       已勾选 {{ batchPoints.length }} 个测点（含跨页勾选）。未选择修改的字段保持原样。
     </p>
@@ -875,6 +941,7 @@ async function remove(row: Row) {
   </NativeEditorShell>
   <NativeEditorShell
     v-model="opened"
+    :may-close="closeRecord"
     :inline="inDrawer"
     :busy="busy"
     :title="(current ? '编辑' : '新增') + (editingTable ? configTables[editingTable] : '')"
@@ -953,7 +1020,7 @@ async function remove(row: Row) {
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button v-if="!inDrawer" :disabled="busy" @click="opened = false">取消</el-button>
+      <el-button v-if="!inDrawer" :disabled="busy" @click="cancelRecord">取消</el-button>
       <el-button
         :loading="busy"
         :disabled="loadingForm || loadingMembers || !!relationshipIssue"
