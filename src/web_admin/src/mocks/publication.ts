@@ -1,5 +1,6 @@
+import { projectImports } from './projectImports'
 import { http, HttpResponse } from 'msw'
-import { currentFile } from './adminResources'
+import { currentFile, write } from './adminResources'
 import { deploymentSnapshot } from './overview'
 import { definitions, isModuleRole, roleOf, repeatable } from '../domain/composeDeployment'
 import { displayRuntime, getHostObservation, runtimeLabel } from '../domain/overview'
@@ -82,6 +83,7 @@ function status(request: Request) {
   return { id, value, service, targets, hash: q.get('hash') ?? '' }
 }
 export const publicationHandlers = [
+  ...projectImports(currentFile, write, (id) => serviceState(deploymentSnapshot(id), id).ready),
   http.get(url, ({ request }) => {
     const { id, value, service, targets, hash } = status(request)
     const state = farmVersions(id)
@@ -112,9 +114,6 @@ export const publicationHandlers = [
       const { id, service, targets } = status(request)
       if (!service.ready || !file.farms?.some((f) => f.id === id))
         throw Error('请核对风场及配置服务状态。')
-      const version = serviceVersion(id)
-      if (action === 'pull' && version && version.id === hash)
-        return HttpResponse.json({ id: hash, bytes: version.database.bytes })
       if (file.hash !== hash) throw Error('工作库已变化，请重新确认。')
       if (action === 'push') {
         const draft =

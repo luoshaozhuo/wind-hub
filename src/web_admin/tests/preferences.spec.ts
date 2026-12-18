@@ -6,7 +6,7 @@ import { sessionHeaders } from '../src/mocks/authorization'
 import { useAccountPreview } from '../src/stores/accountPreview'
 
 vi.mock('../src/native-config/store', () => ({
-  workingDatabase: { value: { farms: [{ id: 'a' }, { id: 'b' }] } },
+  projectFarms: { value: [{ id: 'a' }, { id: 'b' }] },
 }))
 it('本人偏好不能越权选择风场或夹带授权，失败保留原值', async () => {
   setActivePinia(createPinia())

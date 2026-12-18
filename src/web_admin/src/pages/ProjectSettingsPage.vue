@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { validateForExport } from '../native-config/database'
 import ConfigurationHint from '../components/workbench/ConfigurationHint.vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { feedback } from '../composables/feedback'
@@ -6,22 +7,20 @@ import { confirmAction } from '../composables/useEditGuard'
 import { Bell, Download, Plus, Promotion, RefreshRight, Upload } from '@element-plus/icons-vue'
 import type { WindFarmOption } from '../domain/projectConfig'
 import { normalizeFarmId, validFarmId } from '../domain/projectConfig'
-import { validateForExport, type Snapshot } from '../native-config/database'
+import { backupDatabase, stageDatabase, checkImport } from '../api/project'
 import {
   nativeDraft,
   nativeError,
   nativeReady,
   nativeMode,
-  persistNative,
+  replaceWorkingDatabase,
   requestFarmCreation,
   workingDatabase,
-  decodeWorkingFile,
 } from '../native-config/store'
 import { resource } from '../api/resource'
 import { OVERVIEW_REFRESH_MS } from '../domain/overview'
 import type { Publication } from '../api/deployment'
 import { useAuditAttempt } from '../composables/useAuditAttempt'
-import { bytesOf, type FarmDraft } from '../native-config/configDraft'
 
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 
@@ -170,6 +169,41 @@ watch(
   },
   { immediate: true },
 )
+async function replaceDatabase(source: File | string, target: string) {
+  const base = database.value?.hash
+  if (!base) throw Error('工作库摘要不可用。')
+  const valid = () => mounted && activeSite.value === target && database.value?.hash === base
+  const stage = await stageDatabase(base, source)
+  if (!valid()) throw Error('风场或数据库已变化，请重新核对。')
+  if (stage.candidate_digest === base) {
+    feedback.success('候选库与当前工作库相同，无需替换。')
+    return
+  }
+  const input = await checkImport(stage)
+  const describe = (ids: string[]) =>
+    ids.length + ' 个' + (ids.length ? '（' + ids.join('、') + '）' : '')
+  if (
+    !valid() ||
+    !(await confirmReplacement(
+      '确认整库替换',
+      '候选版本 ' +
+        stage.schema_version +
+        '，' +
+        stage.size_bytes +
+        ' 字节。新增风场 ' +
+        describe(stage.added) +
+        '，移除风场 ' +
+        describe(stage.removed) +
+        '，保留风场 ' +
+        describe(stage.retained) +
+        '。替换仅影响工作库，不推送或通知模块。',
+    ))
+  )
+    return
+  if (!valid()) throw Error('风场或数据库已变化，未执行替换。')
+  await replaceWorkingDatabase(input)
+  feedback.success('工作库已替换并回读，未推送。')
+}
 async function importDatabase(event: Event) {
   const field = event.target as HTMLInputElement
   const file = field.files?.[0]
@@ -177,35 +211,10 @@ async function importDatabase(event: Event) {
   const target = activeSite.value
   if (!file || importing.value || busy.value || savingFarm.value || !nativeReady.value) return
   importing.value = true
-  const previous = database.value
-  const priorNativeHash = database.value?.hash
-  const record = auditAttempt('上传 DB', target || '工作 DB', '修改')
   try {
-    if (!file.size || file.size > 16 * 1024 * 1024)
-      throw Error('请选择不超过 16 MiB 的 SQLite 配置库。')
-    const bytes = new Uint8Array(await file.arrayBuffer())
-    const imported = await decodeWorkingFile(bytes, target)
-    if (!mounted || activeSite.value !== target) return
-    const hash = imported.hash
-    if (
-      previous &&
-      previous.hash !== hash &&
-      !(await confirmReplacement(
-        '确认整库替换',
-        '上传后将完整替换工作 DB，不会推送或通知模块。如需保留当前文件，请先导出。',
-      ))
-    )
-      return
-    if (!mounted || activeSite.value !== target || database.value?.hash !== previous?.hash)
-      throw Error('当前 DB 或风场已变化，未导入。')
-    await persistNative(imported, priorNativeHash)
-    activeSite.value = imported.farms?.[0]?.id ?? ''
-    record('成功')
-    feedback.success('工作 DB 已替换，未推送。')
+    await replaceDatabase(file, target)
   } catch (e) {
-    if (!mounted) return
-    record('失败')
-    reportError(e, '导入失败。')
+    if (mounted) reportError(e, '导入失败。')
   } finally {
     importing.value = false
   }
@@ -231,31 +240,9 @@ async function refreshOnline(id: string) {
 }
 async function pull() {
   await run(async (id) => {
-    try {
-      await confirmAction(
-        '以 Config Service 的 DB 整库替换当前 DB，不改变各模块加载状态。如需保留现有 DB，请先导出。',
-        '从 Config Service 加载 DB',
-        { confirmButtonText: '加载', cancelButtonText: '取消' },
-      )
-    } catch {
-      return
-    }
     const state = await refreshOnline(id)
-    if (!state.pushedId) throw Error('Config Service 尚无已确认版本，请先推送一个版本。')
-    const expected = database.value?.hash
-    const version = await resource<{ id: string; bytes: string }>(endpoint(id), {
-      action: 'pull',
-      hash: state.pushedId,
-    })
-    const file = await decodeWorkingFile(
-      Uint8Array.from(atob(version.bytes), (c) => c.charCodeAt(0)),
-      id,
-    )
-    if (!mounted || activeSite.value !== id || file.hash !== state.pushedId)
-      throw Error('风场或版本已变化，请重新核对。')
-    await persistNative(file, expected)
-    auditAttempt('从 Config Service 加载 DB', id + ' / ' + version.id, '访问')('成功')
-    feedback.success('已从 Config Service 加载 DB。')
+    if (!state.pushedId) throw Error('配置服务尚无已确认版本。')
+    await replaceDatabase(id, id)
   })
 }
 async function push() {
@@ -323,11 +310,12 @@ async function downloadCurrent() {
   if (!file || busy.value) return
   busy.value = true
   try {
-    if ('version' in file && 'bytes' in file && typeof file.bytes !== 'string') {
-      await validateForExport(file as Snapshot)
-      download(file.bytes, (activeSite.value || 'wind-hub') + '-current', '当前 DB')
-    } else
-      download(bytesOf(file as FarmDraft), (activeSite.value || 'wind-hub') + '-current', '当前 DB')
+    const id = activeSite.value
+    if (native.value) await validateForExport(native.value)
+    const bytes = await backupDatabase(file.hash)
+    if (!mounted || id !== activeSite.value || file.hash !== database.value?.hash)
+      throw Error('工作库或风场已变化，请重新导出。')
+    download(bytes, (id || 'wind-hub') + '-current', '当前 DB')
   } catch (e) {
     reportError(e, '导出失败。')
   } finally {
@@ -365,6 +353,7 @@ const canNotify = computed(
               <el-option v-for="item in farms" :key="item.id" :label="item.name" :value="item.id" />
             </el-select>
             <el-button
+              v-if="database"
               :icon="Plus"
               :disabled="!nativeReady || operating || !currentEditable"
               :title="currentEditable ? undefined : '请先加载 2.1.0 工作库'"
@@ -394,7 +383,7 @@ const canNotify = computed(
     <p v-if="!activeSite" class="app-caption" role="status">
       {{ database ? '当前 DB 没有启用的风场，请先新增风场。' : '请先加载工作 DB。' }}
     </p>
-    <div class="db-toolbar">
+    <div v-if="database" class="db-toolbar">
       <div class="db-action-set" role="group" aria-label="配置文件">
         <span class="app-caption">配置文件</span>
         <div class="db-actions">

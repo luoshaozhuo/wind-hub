@@ -42,10 +42,21 @@ export async function once(
   if (denied) return denied
   const epoch = token
   const key = request.headers.get('Idempotency-Key')!
-  const body = await request.clone().text()
+  const binary = request.headers.get('content-type') === 'application/vnd.sqlite3'
+  const body = binary ? '' : await request.clone().text()
   let payload: unknown
   try {
-    payload = body ? JSON.parse(body) : null
+    payload = binary
+      ? {
+          sha256: Array.from(
+            new Uint8Array(
+              await crypto.subtle.digest('SHA-256', await request.clone().arrayBuffer()),
+            ),
+          ),
+        }
+      : body
+        ? JSON.parse(body)
+        : null
   } catch {
     return failure('无效的 JSON。')
   }
@@ -53,6 +64,7 @@ export async function once(
     JSON.stringify([
       request.method,
       request.url,
+      request.headers.get('Content-Type'),
       request.headers.get('If-Match'),
       canonical(payload),
     ]),

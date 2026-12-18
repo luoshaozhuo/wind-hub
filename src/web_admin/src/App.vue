@@ -19,6 +19,7 @@ import {
   nativeMode,
   nativeReady,
   selectNativeFarm,
+  projectFarms,
 } from './native-config/store'
 import SystemOverviewPage from './pages/SystemOverviewPage.vue'
 import DevicesPage from './pages/DevicesPage.vue'
@@ -165,7 +166,7 @@ const governanceEdits: Promise<string | undefined>[] = []
 }
 const benefit = computed(() => benefitPages.find(([key]) => key === menu.value))
 const preview = computed(() => workspacePreview(menu.value))
-const windFarms = computed(() => workingDatabase.value?.farms ?? [])
+const windFarms = projectFarms
 const switchingFarm = ref(false)
 const savingTheme = ref(false)
 async function changeTheme() {

@@ -84,12 +84,34 @@ export const adminResources = [
   http.patch(api + '/users/:id', ({ request, params }) =>
     once(request, () => saveAccount(request, String(params.id)), ['管理员']),
   ),
-  http.get(root + '/database', async () => {
+  http.get(api + '/project', async ({ request }) => {
+    const denied = authorize(request, accountRoles)
+    if (denied) return denied
+    const file = await currentFile()
+    const user = useAccountPreview().current!
+    const can_backup = user.role === '管理员'
+    return HttpResponse.json({
+      can_backup,
+      base_digest: file.hash,
+      schema_version: file.version,
+      farms: (file.farms ?? []).filter((f) => can_backup || user.farm_ids?.includes(f.id)),
+    })
+  }),
+  http.get(api + '/project/backup', async ({ request }) => {
+    const denied = authorize(request, ['管理员'])
+    if (denied) return denied
     try {
       const file = await currentFile()
+      const tag = '"' + file.hash + '"'
+      if (request.headers.has('If-Match') && request.headers.get('If-Match') !== tag)
+        return failure('工作库已变化，请刷新。', 412, 'CONFLICT')
       setRegistry('inventory' in file ? file.inventory : undefined)
       return new HttpResponse(binary(file), {
-        headers: { 'Content-Type': 'application/vnd.sqlite3', 'Cache-Control': 'no-store' },
+        headers: {
+          ETag: tag,
+          'Content-Type': 'application/vnd.sqlite3',
+          'Cache-Control': 'no-store',
+        },
       })
     } catch (e) {
       return fail(e, 500)
@@ -134,16 +156,18 @@ export const adminResources = [
       }
     }, ['管理员']),
   ),
-  http.put(root + '/database', async ({ request }) => {
-    try {
-      const file = await decodeWorkingFile(new Uint8Array(await request.arrayBuffer()), '')
-      await write(file, request.headers.get('If-Match')?.replace(/"/g, ''))
-      setRegistry('inventory' in file ? file.inventory : undefined)
-      return HttpResponse.json({ hash: file.hash })
-    } catch (e) {
-      return fail(e, e instanceof Conflict ? 409 : 400)
-    }
-  }),
+  http.put(root + '/database', ({ request }) =>
+    once(request, async () => {
+      try {
+        const file = await decodeWorkingFile(new Uint8Array(await request.arrayBuffer()), '')
+        await write(file, request.headers.get('If-Match')?.replace(/"/g, ''))
+        setRegistry('inventory' in file ? file.inventory : undefined)
+        return HttpResponse.json({ hash: file.hash })
+      } catch (e) {
+        return fail(e, e instanceof Conflict ? 409 : 400)
+      }
+    }, ['管理员']),
+  ),
 ]
 class Conflict extends Error {}
 type WorkingFile = Snapshot | FarmDraft
@@ -191,7 +215,7 @@ function getStore() {
     throw e
   }))
 }
-async function write(file: WorkingFile, expected: string | undefined) {
+export async function write(file: WorkingFile, expected: string | undefined) {
   const db = await getStore()
   let conflict = false
   await new Promise<void>((resolve, reject) => {
@@ -204,6 +228,7 @@ async function write(file: WorkingFile, expected: string | undefined) {
         tx.abort()
         return
       }
+      if (read.result) store.put(read.result, 'previous')
       store.put(file, 'current')
     }
     tx.oncomplete = () => resolve()

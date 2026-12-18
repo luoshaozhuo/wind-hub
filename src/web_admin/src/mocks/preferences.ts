@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw'
 import { accountRoles } from '../domain/admin'
-import { workingDatabase } from '../native-config/store'
+import { projectFarms } from '../native-config/store'
 import { useAccountPreview } from '../stores/accountPreview'
 import type { Preferences } from '../stores/session'
 import { failure, once } from './authorization'
@@ -37,7 +37,7 @@ async function update(request: Request, farm: boolean) {
     const id = body.farm_id
     if (
       id &&
-      (!workingDatabase.value?.farms?.some((f) => f.id === id) ||
+      (!projectFarms.value.some((f) => f.id === id) ||
         (user.role !== '管理员' && !user.farm_ids?.includes(id)))
     )
       return failure('风场不存在或无权选择。', 403, 'FORBIDDEN')

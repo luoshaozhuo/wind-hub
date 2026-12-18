@@ -1,4 +1,5 @@
-import { writeHeaders } from '../api/resource'
+import { backupDatabase, type checkImport } from '../api/project'
+import { writeHeaders, resource } from '../api/resource'
 import { computed, ref, shallowRef } from 'vue'
 import { API_BASE, ApiError, normalizeApiError } from '../api/client'
 import { openConfig, type Snapshot } from './database'
@@ -12,6 +13,8 @@ import {
 } from './configDraft'
 
 export const workingDatabase = computed(() => nativeDraft.value ?? openDatabase())
+const scopedFarms = shallowRef<{ id: string; name: string }[]>([])
+export const projectFarms = computed(() => workingDatabase.value?.farms ?? scopedFarms.value)
 let generation = 0
 export async function decodeWorkingFile(bytes: Uint8Array<ArrayBuffer>, farm: string) {
   try {
@@ -50,13 +53,25 @@ export function selectNativeFarm(id: string) {
 const endpoint = API_BASE + '/api/v1/admin/database'
 async function reloadNative() {
   const token = ++generation
-  const response = await fetch(endpoint, { cache: 'no-store', signal: AbortSignal.timeout(20000) })
-  if (!response.ok)
-    throw normalizeApiError(await response.json().catch(() => null), response.status)
-  const file = await decodeWorkingFile(
-    new Uint8Array(await response.arrayBuffer()),
-    nativeFarm.value,
-  )
+  const project = await resource<{
+    base_digest: string
+    can_backup: boolean
+    schema_version: string
+    farms: { id: string; name: string }[]
+  }>('project')
+  if (!project.base_digest || !Array.isArray(project.farms)) throw Error('项目摘要无效。')
+  if (token !== generation) return
+  if (project.can_backup !== true) {
+    const previous = nativeFarm.value
+    activate()
+    scopedFarms.value = project.farms
+    selectNativeFarm(project.farms.find((f) => f.id === previous)?.id ?? project.farms[0]?.id ?? '')
+    nativeError.value = ''
+    return
+  }
+  const file = await decodeWorkingFile(await backupDatabase(project.base_digest), nativeFarm.value)
+  if (file.hash !== project.base_digest || file.version !== project.schema_version)
+    throw Error('项目摘要与备份不匹配。')
   if (token !== generation) return
   activate(file)
   nativeError.value = ''
@@ -94,13 +109,26 @@ export function resetNative() {
   nativeReady.value = false
   nativeError.value = ''
   nativeMode.value = false
+  scopedFarms.value = []
   activate()
+}
+export async function replaceWorkingDatabase(input: Awaited<ReturnType<typeof checkImport>>) {
+  const token = generation
+  if (input.base_digest !== workingDatabase.value?.hash) throw Error('工作库已变化。')
+  const receipt = await resource<{ base_digest: string }>('project/import', input)
+  if (token !== generation || receipt.base_digest !== input.candidate_digest)
+    throw Error('工作库已变化，请重新核对。')
+  channel?.postMessage('changed')
+  await reloadNative()
+  if (workingDatabase.value?.hash !== input.candidate_digest)
+    throw Error('工作库回读不一致，请重新核对。')
 }
 export async function persistNative(file: Snapshot | FarmDraft, expected: string | undefined) {
   const token = generation
   const response = await fetch(endpoint, {
     method: 'PUT',
     headers: {
+      ...writeHeaders(),
       'Content-Type': 'application/vnd.sqlite3',
       ...(expected ? { 'If-Match': '"' + expected + '"' } : { 'If-None-Match': '*' }),
     },
