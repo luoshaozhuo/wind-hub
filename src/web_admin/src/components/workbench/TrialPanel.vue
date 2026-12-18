@@ -63,18 +63,22 @@ const detail = useQuery({
   queryKey: computed(() => ['trial-detail', farm, current.value] as const),
   enabled: computed(() => !!current.value),
   queryFn: ({ queryKey: [, farm_id, id], signal }) =>
-    resource<Trial>(
-      'trials/' + encodeURIComponent(id!) + '?' + new URLSearchParams({ farm_id }),
-      undefined,
-      signal,
-    ),
+    !id
+      ? Promise.resolve(null)
+      : resource<Trial>(
+          'trials/' + encodeURIComponent(id) + '?' + new URLSearchParams({ farm_id }),
+          undefined,
+          signal,
+        ),
 })
 const rounds = useQuery({
   ...common,
   queryKey: computed(() => ['trial-rounds', farm, current.value] as const),
   enabled: computed(() => !!current.value && props.records),
   queryFn: ({ queryKey: [, site, id], signal }) =>
-    trialList<Round>('trials/' + encodeURIComponent(id!) + '/rounds', site, signal),
+    !id
+      ? Promise.resolve([] as Round[])
+      : trialList<Round>('trials/' + encodeURIComponent(id) + '/rounds', site, signal),
 })
 const status = detail.data
 const failure = computed(

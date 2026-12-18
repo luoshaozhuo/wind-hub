@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { draftGain } from '../domain/trialResponse'
+import { useSession } from '../stores/session'
 import { useQuery } from '@tanstack/vue-query'
 import { resource } from '../api/resource'
 import { useEditGuard } from '../composables/useEditGuard'
@@ -30,7 +32,29 @@ import {
 } from '../domain/energyParameterFlow'
 
 const props = defineProps<{ farm: string; version?: string }>()
+const account = useSession()
 const baseVersion = props.version
+const candidate = computed(() =>
+  draftGain.value?.farm === props.farm && draftGain.value.owner === account.current?.id
+    ? draftGain.value
+    : undefined,
+)
+function importGain() {
+  const gain = candidate.value
+  if (!gain || gain.hash !== baseVersion || !saved.value) return
+  const context: Context = { id: 'p-controller', mode: 'AGC' }
+  const key = contextKey(context)
+  const original = groups.value[key] ?? materialize(context)
+  const law = original.values.law === 'direct' ? 'P' : original.values.law
+  stage({
+    [key]: materialize(context, {
+      ...original,
+      values: { ...original.values, law, kp: gain.value },
+    }),
+  })
+  draftGain.value = undefined
+  open('compare')
+}
 const path = 'energy/draft?' + new URLSearchParams({ farm: props.farm, version: baseVersion ?? '' })
 const {
   data: saved,
@@ -146,6 +170,20 @@ function pendingGroup(k: string) {
 
 <template>
   <section class="workbench-stack admin-compact-stack">
+    <div v-if="candidate" class="app-actions">
+      <span
+        >AGC 比例增益候选 {{ candidate.value }} ·
+        {{
+          candidate.hash === baseVersion
+            ? '直接控制将切换至 P 控制，应用后请核对差异。'
+            : '版本不一致，禁止应用。'
+        }}</span
+      >
+      <el-button :disabled="candidate.hash !== baseVersion || !saved" @click="importGain"
+        >应用至未保存草稿</el-button
+      >
+      <el-button @click="draftGain = undefined">放弃</el-button>
+    </div>
     <WorkbenchHeader compact title="控制参数">
       <template v-if="saved && farm" #actions>
         <el-button :icon="Setting" @click="open('global')"

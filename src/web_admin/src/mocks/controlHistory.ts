@@ -1,3 +1,5 @@
+import { trialHistory } from './trials'
+import { trialEvidence } from './trialEvidence'
 import { http, HttpResponse } from 'msw'
 import { accountRoles } from '../domain/admin'
 import type { Evidence } from '../api/controlHistory'
@@ -20,6 +22,22 @@ export function historyHandler(
       end = Date.parse(q.get('to') ?? '')
     if (!farm || !device || !(start < end) || end - start > 600000)
       return failure('请选择设备和十分钟内的时段。')
+    const trial = q.get('trial_id')
+    if (trial) {
+      const entry = trialHistory.get(farm)?.find((e) => e.status.trial_id === trial)
+      if (!entry || !entry.plan.device_ids.includes(device)) return failure('未找到试验对象。', 404)
+      const rows = entry.rounds.flatMap((r, i) => {
+        if (!r.ended_at || Date.parse(r.ended_at) <= start || Date.parse(r.started_at) >= end)
+          return []
+        return trialEvidence(farm, entry.plan, r, entry.baselines[i], device).filter((row) => {
+          const time = Number(BigInt(row.source_ns!) / 1000000n)
+          return time >= start && time < Math.min(end, Date.parse(r.ended_at!))
+        })
+      })
+      const result = await paginate(request, rows)
+      if (!result.ok) return result
+      return HttpResponse.json({ ...(await result.json()), gaps: [], complete: rows.length > 0 })
+    }
     const state = await energy(farm)
     const unit = state?.devices.find((d) => d.id === device)
     if (!unit || !state) return failure('未找到该设备。', 404)

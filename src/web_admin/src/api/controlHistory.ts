@@ -39,6 +39,7 @@ export async function trace(
   start: number,
   end: number,
   signal: AbortSignal,
+  trial?: string,
 ) {
   const query = new URLSearchParams({
     farm_id,
@@ -47,6 +48,7 @@ export async function trace(
     to: new Date(end).toISOString(),
     page_size: '500',
   })
+  if (trial) query.set('trial_id', trial)
   const records = new Map<string, Evidence>()
   const gaps = new Map<string, Gap>()
   let snapshot = ''
@@ -59,6 +61,7 @@ export async function trace(
     for (const row of page.items) {
       if (
         row.farm_id !== farm_id ||
+        (trial && row.trial_id !== trial) ||
         row.device_id !== device ||
         !row.evidence_id ||
         records.has(row.evidence_id) ||

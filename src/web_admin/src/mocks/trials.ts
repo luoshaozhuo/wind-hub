@@ -5,11 +5,17 @@ import { validatePlan, type Round, type Trial, type TrialPlan } from '../api/tri
 import { authorize, failure, once, sessionHeaders } from './authorization'
 import { paginate } from './pagination'
 
-type Entry = { plan: TrialPlan; status: Trial; rounds: Round[]; next: number }
-const history = new Map<string, Entry[]>()
+type Entry = {
+  baselines: Record<string, number>[]
+  plan: TrialPlan
+  status: Trial
+  rounds: Round[]
+  next: number
+}
+export const trialHistory = new Map<string, Entry[]>()
 const iso = (at: number) => new Date(at).toISOString()
 export function trialActive(farm: string) {
-  return history.get(farm)?.find((e) => !['COMPLETED', 'ABORTED'].includes(e.status.phase))
+  return trialHistory.get(farm)?.find((e) => !['COMPLETED', 'ABORTED'].includes(e.status.phase))
 }
 function ready(state: EnergyState, ids: string[]) {
   return (
@@ -31,8 +37,8 @@ function ready(state: EnergyState, ids: string[]) {
   )
 }
 function published(state: EnergyState, hash: string, farm: string): TrialPlan[] {
-  return [1, 3].map((n) => {
-    const device_ids = state.devices.slice(0, n).map((u) => u.id)
+  return [1, 3, 0].map((n) => {
+    const device_ids = state.devices.slice(0, n || 1).map((u) => u.id)
     const reason = trialActive(farm)
       ? '当前风场已有试验'
       : !state.enabled
@@ -43,7 +49,7 @@ function published(state: EnergyState, hash: string, farm: string): TrialPlan[] 
             ? '设备未就绪或风速超出范围'
             : ''
     return {
-      plan_id: n === 1 ? 'P-单机阶跃' : 'P-群控阶跃',
+      plan_id: n === 0 ? 'P-增益扫描' : n === 1 ? 'P-单机阶跃' : 'P-群控阶跃',
       device_ids,
       channel: 'P',
       algorithm_id: 'demo-proportional-v1',
@@ -51,16 +57,16 @@ function published(state: EnergyState, hash: string, farm: string): TrialPlan[] 
       max_wait_ms: 10000,
       hold_ms: 25000,
       recovery_ms: 5000,
-      total_budget_ms: 160000,
+      total_budget_ms: n === 0 ? 240000 : 160000,
       enabled: true,
       config_hash: hash,
       can_start: !reason,
       reason,
       recovery_policy: '撤销临时覆盖，重新核实控制来源和正常目标',
-      cases: [100, -100].map((step) => ({
+      cases: (n === 0 ? [100, 100, 100] : [100, -100]).map((step, index) => ({
         step,
         unit: 'kW',
-        settings: [],
+        settings: [{ parameter_id: 'kp', value: n === 0 ? 0.5 + 0.5 * index : 1, unit: '1' }],
         entry_ranges: [{ signal: '风速', lower: 5, upper: 12, unit: 'm/s', window_ms: 3000 }],
       })),
     }
@@ -118,6 +124,11 @@ function advance(e: Entry, state: EnergyState | undefined, hash: string, now: nu
       status.phase = 'APPLYING'
       status.round_index++
       status.cycle_ids = [status.trial_id + '-' + status.round_index]
+      e.baselines.push(
+        Object.fromEntries(
+          plan.device_ids.map((id) => [id, state!.devices.find((u) => u.id === id)!.measuredKw]),
+        ),
+      )
       rounds.push({
         status: { ...status },
         case_no: Math.floor((status.round_index - 1) / plan.repeats) + 1,
@@ -174,7 +185,7 @@ export function trialHandlers(
     const farm = q.get('farm_id')
     if (!farm || Number(q.get('page_size') ?? 100) > 200) return failure('风场或分页无效。')
     const state = await snapshot(farm)
-    const rows = history.get(farm) ?? []
+    const rows = trialHistory.get(farm) ?? []
     if (new URL(request.url).pathname.endsWith('/project/resources/serv_energy_trial')) {
       const plans = state ? published(state, version(), farm) : []
       if (authorize(request))
@@ -290,9 +301,9 @@ export function trialHandlers(
         recovery_state: 'NONE',
         can_abort: true,
       }
-      history.set(farm, [
-        { status, plan, rounds: [], next: now + 3000 },
-        ...(history.get(farm) ?? []),
+      trialHistory.set(farm, [
+        { status, plan, rounds: [], baselines: [], next: now + 3000 },
+        ...(trialHistory.get(farm) ?? []),
       ])
     }
     operations.set(operation_id, { session, trial_id: trial_id! })

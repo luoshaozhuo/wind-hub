@@ -6,7 +6,7 @@ const tasks = {
   'analysis/Explore': ['live', 'history'],
   'analysis/AnalysisRegime': ['cluster', 'load'],
   'energy/EnergyControl': ['farm', 'device'],
-  'energy/EnergyDebug': ['trials', 'timing', 'records'],
+  'energy/EnergyDebug': ['trials', 'single', 'group', 'timing', 'tuning', 'records'],
   'energy/EnergyResults': ['overview', 'response', 'continuous', 'performance', 'review', 'rules'],
 } as const
 
