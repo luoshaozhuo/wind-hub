@@ -26,6 +26,7 @@ import { compatibleCatalog } from './compatibleCatalog'
 import { useDrawerContent } from '../composables/useDrawerContent'
 import { badgeText, entities, entityBadge, entityStatus, links } from './configMap'
 import { getConfigCounts, readGraphDictionary, type GraphDictionaryData } from './database'
+import { dictionaries } from './catalog'
 import { nativeDraft } from './store'
 
 const props = defineProps<{ farm: string; base: string; native: boolean; initial?: string }>()
@@ -89,15 +90,7 @@ watch(
     try {
       const data = await readGraphDictionary(
         Uint8Array.from(atob(file.bytes), (c) => c.charCodeAt(0)),
-        [
-          'meta_datatype',
-          'meta_protocol_datatype',
-          'meta_iec104_type',
-          'meta_iec104_cot',
-          'meta_quantity',
-          'meta_unit',
-          'pt_business_point',
-        ],
+        dictionaries,
       )
       if (active) actualDictionary.value = { hash: file.hash, data }
     } catch {

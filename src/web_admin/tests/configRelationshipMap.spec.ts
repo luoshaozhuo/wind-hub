@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
   entities,
@@ -32,6 +33,44 @@ vi.mock('sql.js/dist/sql-wasm.wasm?url', () => ({
 }))
 
 describe('configuration relationship map', () => {
+  it('pages through the complete shared catalog from a copy of the deployment DB', async () => {
+    const bytes = Uint8Array.from(
+      readFileSync(resolve(process.cwd(), '../../deploy/windhub_configuration.sqlite3')),
+    )
+    const file = await openConfig(bytes)
+    const expected = {
+      meta_datatype: 13,
+      meta_protocol: 3,
+      meta_protocol_datatype: 23,
+      meta_iec104_type: 21,
+      meta_iec104_cot: 39,
+      meta_quantity: 80,
+      meta_unit: 269,
+      pt_business_point: 449,
+      pt_set: 11,
+      pt_point: 288,
+      pt_group: 13,
+      pt_table: 10,
+      pt_member: 542,
+      pt_point_group: 515,
+      pt_point_ext_ads: 123,
+      pt_point_ext_modbus: 161,
+      pt_point_ext_iec104: 4,
+    }
+    const tables = Object.keys(expected) as (keyof typeof expected)[]
+    expect(entities.find((node) => node.id === 'standards')?.tables).toContain('meta_protocol')
+    expect(await getConfigCounts(file, tables, 'farm-a')).toEqual(expected)
+    for (const table of tables) {
+      const seen = new Set<string>()
+      for (let page = 1; page <= Math.ceil(expected[table] / 100); page++) {
+        const result = await getTable(file, table, 'simulation', '', page, 100)
+        expect(result.total).toBe(expected[table])
+        for (const row of result.data) seen.add(JSON.stringify(row))
+      }
+      expect(seen.size).toBe(expected[table])
+    }
+  })
+
   it('covers every configuration table in the release dictionary with exact field names', async () => {
     const file = await newConfig('2.1.0')
     const graph = await readGraphDictionary(releaseFixtureBytes())
@@ -39,6 +78,7 @@ describe('configuration relationship map', () => {
       const result = await getTable(file, table as keyof typeof graphDictionaryFields, '', '', 1)
       expect([...fields].sort()).toEqual(result.columns.map((c) => c.name).sort())
     }
+    expect(graph.meta_protocol?.map((row) => row.protocol)).toEqual(['ads', 'iec104', 'modbus'])
     expect(graph.meta_datatype).toHaveLength(13)
     expect(graph.meta_protocol_datatype).toHaveLength(23)
     expect(graph.meta_iec104_type).toHaveLength(21)

@@ -1,4 +1,4 @@
-import type { Table } from './catalog'
+import { standardTables, type Table } from './catalog'
 
 export type Entity = {
   id: string
@@ -15,10 +15,10 @@ export type Entity = {
 export const entities: readonly Entity[] = [
   {
     id: 'standards',
-    title: '数据类型与 IEC 104',
-    detail: '内置类型、协议原始类型与 IEC 104 字典',
-    diagramDetail: '原始类型与 IEC 104 字典',
-    tables: ['meta_datatype', 'meta_protocol_datatype', 'meta_iec104_type', 'meta_iec104_cot'],
+    title: '数据类型与协议',
+    detail: '数据类型、通信协议、协议原始类型与 IEC 104 字典',
+    diagramDetail: '协议、原始类型与 IEC 104 字典',
+    tables: standardTables,
     x: 0,
     y: 8,
     builtin: true,
