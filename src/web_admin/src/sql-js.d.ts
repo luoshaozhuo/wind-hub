@@ -7,7 +7,13 @@ declare module 'sql.js' {
     prepare(
       sql: string,
       params?: Value[],
-    ): { step(): boolean; get(): Value[]; getColumnNames(): string[]; free(): void }
+    ): {
+      run(values?: Value[]): boolean
+      step(): boolean
+      get(): Value[]
+      getColumnNames(): string[]
+      free(): void
+    }
     export(): Uint8Array
     close(): void
   }
