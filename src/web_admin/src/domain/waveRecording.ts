@@ -3,6 +3,7 @@ import { analysisPoints } from './workbench'
 export type WavePoint = (typeof analysisPoints)[number]['id']
 type Frame = { at: number; values: readonly number[] }
 export type WaveRecording = {
+  source: string
   device: string
   devices?: readonly string[]
   points: readonly WavePoint[]
@@ -23,10 +24,12 @@ export function newRecording(
   startedAt: number,
   minutes = maxRecordingMinutes,
   devices?: readonly string[],
+  source = 'mock',
 ): WaveRecording {
   if (!validRecordingMinutes(minutes)) throw Error('录波时长必须在 1–60 分钟之间。')
   return {
     device,
+    source,
     ...(devices ? { devices: [...devices] } : {}),
     points: [...points],
     startedAt,
@@ -68,7 +71,7 @@ export function recordingCsv(recording: WaveRecording): string {
             point,
             frame.values[channel],
             analysisPoints.find(({ id }) => id === point)?.unit,
-            'mock',
+            recording.source,
             channel + 1,
           ]
             .map(cell)
@@ -87,7 +90,7 @@ export function downloadRecording(recording: WaveRecording) {
   )
   link.href = url
   link.download =
-    'wind-hub-mock-wave-' +
+    'wind-hub-wave-' +
     recording.device.replace(/[^\w-]+/g, '-') +
     '-' +
     new Date(recording.startedAt).toISOString().replace(/[:.]/g, '-') +

@@ -11,7 +11,12 @@ beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterAll(() => server.close())
 function request(operation: string, init?: RequestInit, site = mockState.settings.site_id) {
   return fetch(
-    'http://wind-hub-mock.test/api/v1/ui-preview/project-config/' + site + '/' + operation,
+    'http://wind-hub-mock.test/api/v1/' +
+      (operation === 'data-path' ? '' : 'ui-preview/') +
+      'project-config/' +
+      site +
+      '/' +
+      operation,
     init,
   )
 }

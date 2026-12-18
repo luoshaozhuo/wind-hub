@@ -1,12 +1,17 @@
-import { ApiError } from './client'
+import { API_BASE, ApiError } from './client'
 import { WORKBENCH_MOCK } from './workbench'
 import type { DataPathPatch, DataPathSnapshot } from '../domain/dataPath'
 import type { ConfigurationSnapshot, ConfigUpdateResult } from '../domain/projectConfig'
 
 async function request(siteId: string, operation: string, options: RequestInit = {}) {
-  if (!WORKBENCH_MOCK) throw new ApiError('当前 Web API 未接入配置服务管理。', 501)
+  if (operation !== 'data-path' && !WORKBENCH_MOCK)
+    throw new ApiError('当前 Web API 未接入配置服务管理。', 501)
   const response = await fetch(
-    '/api/v1/ui-preview/project-config/' + encodeURIComponent(siteId) + '/' + operation,
+    (operation === 'data-path' ? API_BASE + '/api/v1/' : '/api/v1/ui-preview/') +
+      'project-config/' +
+      encodeURIComponent(siteId) +
+      '/' +
+      operation,
     { ...options, signal: options.signal ?? AbortSignal.timeout(8000) },
   )
   if (!response.ok) {

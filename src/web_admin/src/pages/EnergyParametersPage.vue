@@ -1,14 +1,14 @@
 <script setup lang="ts">
+import { useQuery } from '@tanstack/vue-query'
+import { resource } from '../api/resource'
 import { useEditGuard } from '../composables/useEditGuard'
 import { computed, ref } from 'vue'
 import { feedback } from '../composables/feedback'
 
 import { Document, Setting, Switch } from '@element-plus/icons-vue'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
-import WorkbenchConnection from '../components/workbench/WorkbenchConnection.vue'
 import ControlFlowCanvas from '../components/energy-parameters/ControlFlowCanvas.vue'
 import ControlParameterEditor from '../components/energy-parameters/ControlParameterEditor.vue'
-import { WORKBENCH_MOCK } from '../api/workbench'
 import {
   changed,
   contextFrom,
@@ -31,32 +31,21 @@ import {
 
 const props = defineProps<{ farm: string; version?: string }>()
 const baseVersion = props.version
-const storageKey = JSON.stringify([
-  'windhub.energy-parameter-flow.v2',
-  WORKBENCH_MOCK,
-  props.farm,
-  baseVersion,
-])
-function readDraft(): Groups {
-  if (!WORKBENCH_MOCK || !props.farm) return {}
-  try {
-    const data = JSON.parse(localStorage.getItem(storageKey) ?? '{}')
-    if (!data || typeof data !== 'object' || Array.isArray(data)) return {}
-    return Object.fromEntries(
-      Object.entries(data).filter(
-        ([key, group]) =>
-          (key.startsWith('global:') ||
-            graph.some(([id]) => key.startsWith(id + ':') && isEditable(id))) &&
-          group &&
-          typeof group === 'object' &&
-          'values' in group,
-      ),
-    ) as Groups
-  } catch {
-    return {}
-  }
-}
-const saved = ref<Groups>(readDraft())
+const path = 'energy/draft?' + new URLSearchParams({ farm: props.farm, version: baseVersion ?? '' })
+const {
+  data: saved,
+  isLoading,
+  error,
+  refetch,
+} = useQuery({
+  queryKey: ['energy-draft', props.farm, baseVersion],
+  queryFn: ({ signal }) => resource<Groups>(path, undefined, signal),
+  enabled: !!props.farm,
+  retry: false,
+  staleTime: Infinity,
+  gcTime: 0,
+})
+const saving = ref(false)
 const pending = ref<Groups>({})
 const groups = computed(() => ({ ...saved.value, ...pending.value }))
 const selections = ref<PanelId | 'compare'>('global')
@@ -111,21 +100,22 @@ const summaries = computed<Partial<Record<NodeId, [string, string]>>>(() => {
   return result
 })
 function open(id: PanelId | 'compare') {
+  if (saving.value) return
   selections.value = id
   drawer.value = true
 }
 function stage(update: Groups) {
   const next = { ...pending.value }
   for (const [key, g] of Object.entries(update)) {
-    const base = saved.value[key]
+    const base = saved.value?.[key]
     if (changed(g, base, contextFrom(key))) next[key] = g
     else delete next[key]
   }
   pending.value = next
   drawer.value = false
 }
-function save() {
-  if (!WORKBENCH_MOCK || !props.farm || !Object.keys(pending.value).length) return
+async function save() {
+  if (saving.value || !saved.value || !props.farm || !Object.keys(pending.value).length) return
   try {
     if (baseVersion !== props.version) {
       feedback.error('工作库版本已变化，请重新打开控制参数。')
@@ -134,12 +124,19 @@ function save() {
     const next: Groups = {}
     for (const [key, g] of Object.entries(groups.value))
       if (changed(g, undefined, contextFrom(key))) next[key] = g
-    localStorage.setItem(storageKey, JSON.stringify(next))
-    saved.value = next
+    saving.value = true
+    await resource<Groups>(path, next)
+    const check = await refetch()
+    if (check.isError) {
+      feedback.error('草稿已提交，重新读取失败，请重试。')
+      return
+    }
     pending.value = {}
-    feedback.success('已保存当前风场的 Mock 草稿')
-  } catch {
-    feedback.error('草稿未保存：浏览器存储不可用')
+    feedback.success('已保存当前风场的草稿')
+  } catch (e) {
+    feedback.error(e instanceof Error ? e.message : '草稿未保存')
+  } finally {
+    saving.value = false
   }
 }
 function pendingGroup(k: string) {
@@ -150,18 +147,25 @@ function pendingGroup(k: string) {
 <template>
   <section class="workbench-stack admin-compact-stack">
     <WorkbenchHeader compact title="控制参数">
-      <template v-if="WORKBENCH_MOCK && farm" #actions>
-        <el-tag size="small" type="info" effect="plain">Mock 配置</el-tag>
+      <template v-if="saved && farm" #actions>
         <el-button :icon="Setting" @click="open('global')"
           >全局参数<span v-if="dirty.has('global')" class="toolbar-dot" aria-label="未保存"
         /></el-button>
         <el-button :icon="Switch" @click="open('compare')">变更对比</el-button>
-        <el-button type="primary" :icon="Document" :disabled="!dirty.size" @click="save"
+        <el-button
+          type="primary"
+          :icon="Document"
+          :disabled="!dirty.size"
+          :loading="saving"
+          @click="save"
           >保存草稿<span v-if="dirty.size" class="toolbar-number">{{ dirty.size }}</span></el-button
         >
       </template>
     </WorkbenchHeader>
-    <WorkbenchConnection v-if="!WORKBENCH_MOCK" feature="控制参数" />
+    <el-skeleton v-if="isLoading" animated />
+    <el-result v-else-if="error" icon="error" :title="error.message"
+      ><template #extra><el-button @click="refetch()">重试</el-button></template></el-result
+    >
     <el-empty v-else-if="!farm" description="请先在基本配置中选择风场" />
     <ControlFlowCanvas
       v-else
@@ -171,7 +175,7 @@ function pendingGroup(k: string) {
       @open="open"
     />
     <el-drawer
-      v-if="WORKBENCH_MOCK && farm"
+      v-if="saved && farm"
       v-model="drawer"
       :before-close="closeEditor"
       append-to-body
@@ -182,7 +186,7 @@ function pendingGroup(k: string) {
     >
       <template v-if="selections === 'compare'">
         <p class="app-caption compare-note">
-          对比 Mock 初始配置与当前草稿。未保存项须在页面右上角保存，才会在刷新后保留。
+          对比初始配置与当前草稿。未保存项须在页面右上角保存，才会在刷新后保留。
         </p>
         <el-empty v-if="!changes.length" description="草稿与初始配置相同" :image-size="72" />
         <el-table v-else :data="changes" size="small" aria-label="参数变更对比">

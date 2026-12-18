@@ -1,21 +1,25 @@
 <script setup lang="ts">
+import { useQuery } from '@tanstack/vue-query'
+import { resource } from '../api/resource'
 import TablePager from '../components/workbench/TablePager.vue'
 import { computed, ref, watch } from 'vue'
 import { useTableViewport } from '../composables/useTableViewport'
-import { WORKBENCH_MOCK } from '../api/workbench'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import { auditActorType, dataAuditViews, filterDataAudit } from '../domain/dataAudit'
 import type { DataAuditView } from '../domain/dataAudit'
-import {
-  auditResults,
-  dataAuditActors,
-  dataAuditScopes,
-  useAuditPreview,
-} from '../stores/auditPreview'
+import { auditResults, dataAuditActors, dataAuditScopes } from '../stores/auditPreview'
 import type { DataAuditActor, DataAuditScope } from '../stores/auditPreview'
 import { formatTimestamp } from '../utils/format'
+import type { AuditEvent } from '../stores/auditPreview'
 
-const audit = useAuditPreview()
+const request = useQuery({
+  queryKey: ['admin', 'audit'],
+  queryFn: ({ signal }) => resource<AuditEvent[]>('admin/audit', undefined, signal),
+  refetchInterval: 5000,
+  retry: false,
+  gcTime: 0,
+})
+const events = computed(() => request.data.value ?? [])
 const view = ref<DataAuditView>('all')
 const actorType = ref<DataAuditActor | 'all'>('all')
 const scope = ref<DataAuditScope | 'all'>('all')
@@ -25,7 +29,7 @@ const page = ref(1)
 const selectedId = ref('')
 const { tableViewport, tableHeight, capacity, pageSize: size } = useTableViewport(page, 15)
 const matches = computed(() =>
-  filterDataAudit(audit.events, {
+  filterDataAudit(events.value, {
     view: view.value,
     actorType: actorType.value,
     scope: scope.value,
@@ -36,7 +40,7 @@ const matches = computed(() =>
 const rows = computed(() =>
   matches.value.slice((page.value - 1) * size.value, page.value * size.value),
 )
-const selected = computed(() => audit.events.find((row) => row.id === selectedId.value))
+const selected = computed(() => events.value.find((row) => row.id === selectedId.value))
 const drawer = computed({
   get: () => Boolean(selected.value),
   set: (open) => {
@@ -57,18 +61,20 @@ watch(
 
 <template>
   <div class="workbench-stack admin-compact-stack">
-    <el-alert
-      v-if="!WORKBENCH_MOCK"
-      title="正式数据审计服务尚未接入"
-      type="info"
-      show-icon
-      :closable="false"
-    />
+    <el-skeleton v-if="request.isLoading.value" animated />
+    <el-result
+      v-else-if="request.isError.value"
+      icon="error"
+      title="加载失败"
+      :sub-title="request.error.value?.message"
+    >
+      <template #extra><el-button @click="request.refetch()">重试</el-button></template>
+    </el-result>
     <WorkbenchPanel
       v-else
       compact
       title="数据审计"
-      description="仅记录手工或外部应用的数据访问、下载和修改。样例与本次预览分别标记，时间为浏览器本地时间。"
+      description="仅记录手工或外部应用的数据访问、下载和修改。时间为浏览器本地时间。"
     >
       <div class="workbench-stack">
         <el-form class="workbench-query" label-position="top">

@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import { useAnalysisSeries } from '../composables/useAnalysisSeries'
 import { useTaskTab } from '../composables/useTaskTab'
 import { computed, ref, watch } from 'vue'
 import { feedback } from '../composables/feedback'
 
-import { WORKBENCH_MOCK } from '../api/workbench'
 import ExplorationDataPicker from '../components/workbench/ExplorationDataPicker.vue'
 import ExplorationResult from '../components/workbench/ExplorationResult.vue'
 import AnalysisToolBoard from './AnalysisToolBoard.vue'
@@ -22,12 +22,12 @@ import {
   categoryForMethod,
   toolCategories,
   explorationMethods,
-  runAnalysis,
+  analyzeSeries,
 } from '../domain/exploration'
 import type { AnalysisResult, Method, Selection } from '../domain/exploration'
 import type { PageId } from '../domain/workspaces'
 
-const props = defineProps<{ page: PageId }>()
+const props = defineProps<{ farm: string; page: PageId }>()
 const emit = defineEmits<{ navigate: [page: PageId] }>()
 const regimeTab = useTaskTab('analysis/AnalysisRegime')
 const selection = ref<Selection>({ device: 'WTG-01', signal: 'power', start: 0, length: 240 })
@@ -45,6 +45,7 @@ function openTool() {
   writeAnalysisSnapshot(
     { selection: { ...selection.value }, method: method.value, parameter: parameter.value },
     true,
+    props.farm,
   )
   emit('navigate', (methodCategory.value ?? toolCategories[0]).id)
 }
@@ -83,28 +84,32 @@ watch(
 )
 
 function optionLabel(value: number) {
-  return method.value === 'load'
-    ? ['全部工况', '样例低风区', '样例中风区', '样例高风区'][value]
-    : String(value)
+  return method.value === 'load' ? ['全部工况', '低风区', '中风区', '高风区'][value] : String(value)
 }
+const {
+  data: series,
+  error: seriesError,
+  refetch,
+} = useAnalysisSeries(props.farm, selection, () => !category.value)
 function run() {
+  if (!series.value) return
   error.value = ''
   try {
-    result.value = runAnalysis(selection.value, method.value, parameter.value)
+    result.value = analyzeSeries(selection.value, method.value, parameter.value, series.value)
   } catch (cause) {
     result.value = undefined
     error.value = cause instanceof Error ? cause.message : '该数据无法分析。'
   }
 }
 
-saved.value = readAnalysisSnapshot()
+saved.value = readAnalysisSnapshot(false, props.farm)
 function save() {
   saved.value = {
     selection: { ...selection.value },
     method: method.value,
     parameter: parameter.value,
   }
-  writeAnalysisSnapshot(saved.value)
+  writeAnalysisSnapshot(saved.value, false, props.farm)
   feedback.success('当前样本范围已保存')
 }
 function restore() {
@@ -113,22 +118,19 @@ function restore() {
 </script>
 
 <template>
-  <AnalysisToolBoard v-if="category" :key="category.id" :category-id="category.id" />
+  <AnalysisToolBoard v-if="category" :key="category.id" :category-id="category.id" :farm="farm" />
   <div v-else class="workbench-stack admin-compact-stack">
     <WorkbenchHeader compact :title="title" :description="description" />
-    <el-alert
-      v-if="!WORKBENCH_MOCK"
-      title="正式分析服务尚未接入"
-      type="info"
-      :closable="false"
-      show-icon
-    />
+    <el-empty v-if="!farm" description="请先选择风场" />
     <template v-else>
       <el-tabs v-if="page === 'AnalysisRegime'" v-model="regimeTab" aria-label="工况归集视图">
         <el-tab-pane label="工况分组" name="cluster" />
         <el-tab-pane label="载荷谱" name="load" />
       </el-tabs>
-      <ExplorationDataPicker v-model="selection">
+      <div v-if="seriesError" role="alert">
+        {{ seriesError.message }} <el-button @click="refetch()">重试</el-button>
+      </div>
+      <ExplorationDataPicker v-model="selection" :rows="series?.samples ?? []">
         <template #actions>
           <el-button v-if="saved" size="small" @click="restore">恢复已存范围</el-button>
           <el-button size="small" @click="save">保存数据范围</el-button>
@@ -142,7 +144,7 @@ function restore() {
             ? methodCategory
               ? '已选用主题预设；可携带当前数据及参数转到工具页。'
               : '已选用此主题的专属方法。'
-            : '请选择方法；计算在浏览器内完成，仅用于合成样例。'
+            : '请选择方法；计算在浏览器内完成。'
         "
       >
         <el-form class="workbench-query" label-position="top">
@@ -173,7 +175,9 @@ function restore() {
           </el-form-item>
         </el-form>
         <div class="workbench-actions exploration-start">
-          <el-button type="primary" class="app-primary-action" @click="run">运行分析</el-button>
+          <el-button type="primary" class="app-primary-action" :disabled="!series" @click="run"
+            >运行分析</el-button
+          >
           <el-button v-if="theme && methodCategory" @click="openTool">带到分析工具</el-button>
         </div>
       </WorkbenchPanel>
@@ -193,7 +197,9 @@ function restore() {
         "
       >
         <template #actions
-          ><el-button size="small" @click="downloadAnalysis(selection, method, parameter, result!)"
+          ><el-button
+            size="small"
+            @click="series && downloadAnalysis(selection, method, parameter, result!, series)"
             >下载分析记录</el-button
           ></template
         >

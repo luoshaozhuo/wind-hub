@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useQuery } from '@tanstack/vue-query'
+import { resource } from '../api/resource'
 import { useEditGuard, confirmChange } from '../composables/useEditGuard'
 import { useTableViewport } from '../composables/useTableViewport'
 import TablePager from '../components/workbench/TablePager.vue'
@@ -6,13 +8,19 @@ import { computed, ref, watch } from 'vue'
 import { feedback } from '../composables/feedback'
 
 import { Plus } from '@element-plus/icons-vue'
-import { WORKBENCH_MOCK } from '../api/workbench'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
-import { accountRoles, previewUserId, useAccountPreview } from '../stores/accountPreview'
+import { accountRoles } from '../stores/accountPreview'
 import type { PreviewUser } from '../stores/accountPreview'
 
-const account = useAccountPreview()
+const request = useQuery({
+  queryKey: ['admin', 'users'],
+  queryFn: ({ signal }) =>
+    resource<{ users: PreviewUser[]; currentId: string }>('admin/users', undefined, signal),
+  retry: false,
+  gcTime: 0,
+})
+const users = computed(() => request.data.value?.users ?? [])
 const query = ref('')
 const editOpen = ref(false)
 const existing = ref(false)
@@ -30,7 +38,7 @@ const freshUser = (): PreviewUser => ({
 const draft = ref(freshUser())
 const list = computed(() => {
   const term = query.value.trim().toLowerCase()
-  return account.users.filter((user) =>
+  return users.value.filter((user) =>
     [user.id, user.name, user.role].some((text) => text.toLowerCase().includes(term)),
   )
 })
@@ -77,13 +85,19 @@ async function save() {
       return
     if (
       existing.value &&
-      JSON.stringify(account.users.find((user) => user.id === input.id)) !== JSON.stringify(before)
+      JSON.stringify(users.value.find((user) => user.id === input.id)) !== JSON.stringify(before)
     )
       throw Error('账号已变化，请重新打开并核对。')
-    await account.saveUser(input, existing.value ? input.id : undefined, password.value)
+    await resource('admin/users', {
+      input,
+      before: existing.value ? before : undefined,
+      password: password.value,
+    })
+    const refreshed = await request.refetch()
     password.value = ''
     editOpen.value = false
-    feedback.success('演示用户已保存')
+    if (refreshed.isError) feedback.error('用户已保存，刷新列表失败。')
+    else feedback.success('用户已保存')
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '保存失败。'
   } finally {
@@ -94,19 +108,16 @@ async function save() {
 <template>
   <div class="workbench-stack admin-compact-stack">
     <WorkbenchHeader compact title="用户管理" description="查看用户、角色与账号状态。" />
-    <el-alert
-      v-if="!WORKBENCH_MOCK"
-      title="正式账号服务尚未接入"
-      type="info"
-      :closable="false"
-      show-icon
-    />
-    <WorkbenchPanel
-      v-else
-      compact
-      title="用户列表"
-      description="仅用于当前标签页演示，不对应真实账号、权限或凭据。"
+    <el-skeleton v-if="request.isLoading.value" animated />
+    <el-result
+      v-else-if="request.isError.value"
+      icon="error"
+      title="加载失败"
+      :sub-title="request.error.value?.message"
     >
+      <template #extra><el-button @click="request.refetch()">重试</el-button></template>
+    </el-result>
+    <WorkbenchPanel v-else compact title="用户列表" description="可按账号、姓名或角色筛选。">
       <template #actions>
         <el-input
           v-model="query"
@@ -177,7 +188,7 @@ async function save() {
           type="password"
           autocomplete="new-password"
           maxlength="64"
-          placeholder="仅填写演示密码，留空不修改"
+          placeholder="编辑时留空不修改，请勿输入其他系统的密码"
       /></el-form-item>
       <el-form-item label="联系电话"
         ><el-input v-model="draft.phone" type="tel" maxlength="32"
@@ -189,13 +200,13 @@ async function save() {
         <el-select
           v-model="draft.role"
           aria-label="用户角色"
-          :disabled="draft.id === previewUserId"
+          :disabled="draft.id === request.data.value?.currentId"
         >
           <el-option v-for="role in accountRoles" :key="role" :label="role" :value="role" />
         </el-select>
       </el-form-item>
       <el-form-item label="启用账号"
-        ><el-switch v-model="draft.enabled" :disabled="draft.id === previewUserId"
+        ><el-switch v-model="draft.enabled" :disabled="draft.id === request.data.value?.currentId"
       /></el-form-item>
       <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
       <div class="workbench-actions user-dialog-actions">

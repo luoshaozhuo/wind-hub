@@ -9,7 +9,6 @@ import { useMutation, useQuery } from '@tanstack/vue-query'
 import { useConfigStore } from '../stores/config'
 import { queryClient } from '../api/queryClient'
 import { qk } from '../api/queryKeys'
-import { WORKBENCH_MOCK } from '../api/workbench'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import { fetchSettings, updateSettings } from '../api/config'
 
@@ -85,10 +84,6 @@ const saveMutation = useMutation({
     feedback.error(error instanceof Error ? error.message : String(error))
   },
 })
-function fillDemoSite() {
-  form.siteId = 'demo-wind-farm'
-  form.siteName = '示例风场'
-}
 
 const saving = computed(() => saveMutation.isPending.value)
 const loading = computed(() => settingsQuery.isPending.value)
@@ -174,13 +169,6 @@ async function save() {
           <el-form-item label="风场 ID"><el-input v-model="form.siteId" /></el-form-item>
           <el-form-item label="风场名称"><el-input v-model="form.siteName" /></el-form-item>
         </div>
-        <el-button
-          v-if="WORKBENCH_MOCK && !settingsQuery.data.value?.site_id"
-          size="small"
-          :disabled="loading || saving"
-          @click="fillDemoSite"
-          >填入演示风场</el-button
-        >
       </WorkbenchPanel>
 
       <WorkbenchPanel

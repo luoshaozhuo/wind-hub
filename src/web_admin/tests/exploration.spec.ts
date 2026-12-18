@@ -4,14 +4,16 @@ import {
   toolCategories,
   categoryForMethod,
   explorationMethods,
-  getSamples,
+  analyzeSeries,
   loadRegimeCycles,
   rainflow,
-  runAnalysis,
 } from '../src/domain/exploration'
 import type { Selection, Method } from '../src/domain/exploration'
 import { defaultPage, resolveLocation } from '../src/domain/workspaces'
 
+import { getSamples, mockSeries } from '../src/mocks/exploration'
+const runAnalysis = (selection: Selection, method: Method, parameter: number) =>
+  analyzeSeries(selection, method, parameter, mockSeries(selection))
 const power: Selection = { device: 'WTG-01', signal: 'power', start: 60, length: 240 }
 
 describe('data exploration preview', () => {

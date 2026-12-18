@@ -12,6 +12,10 @@ import type {
   UnitDef,
 } from './types'
 
+export type LineageData = LineageSnapshot & {
+  devices: DeviceInst[]
+  links: ReturnType<typeof plannedDataLinks>
+}
 interface LineageSnapshot {
   deviceModels: DeviceModelDef[]
   pointTables: PointTableDef[]

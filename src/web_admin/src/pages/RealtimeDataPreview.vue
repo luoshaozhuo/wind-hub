@@ -5,10 +5,12 @@ const savedTakes = new Map<string, SavedTake>()
 </script>
 
 <script setup lang="ts">
+import { useQuery } from '@tanstack/vue-query'
+import { resource } from '../api/resource'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { confirmAction } from '../composables/useEditGuard'
 import { analysisDevices, analysisPoints } from '../domain/workbench'
-import { liveWaveTimes, syntheticWave } from '../mocks/realtimeWaveform'
+
 import { workbenchScopeDevices, type TurbineTrendSeries } from '../domain/turbineScope'
 import {
   captureFrame,
@@ -67,6 +69,8 @@ const canStart = computed(
   () =>
     props.active &&
     !paused.value &&
+    !!live.data.value?.frames.length &&
+    !live.isError.value &&
     !isRecording.value &&
     !confirming.value &&
     workbenchScopeDevices(scope.value).length > 0 &&
@@ -78,26 +82,60 @@ const visiblePoints = computed(() =>
 )
 const isRecording = computed(() => recording.value?.endedAt === null)
 const frames = computed(() => recording.value?.frames.length ?? 0)
-let timer: number | undefined
 let deadlineTimer: number | undefined
-const second = (at: number) => Math.floor(at / 1000) * 1000
-const liveAt = ref(second(Date.now()))
-function tick(at = second(Date.now())) {
-  if (recording.value && isRecording.value) {
-    const take = recording.value
-    if (Date.now() >= take.deadline) {
-      finishRecording('elapsed')
-      return
-    }
-    captureFrame(
-      take,
-      at,
-      (take.devices ?? [take.device]).flatMap((id) =>
-        take.points.map((point) => syntheticWave(at, point, id)),
-      ),
+const filter = computed(() => ({
+  farm: props.farm,
+  devices: workbenchScopeDevices(scope.value),
+  points: points.value,
+  minutes: displayMinutes.value,
+}))
+const live = useQuery({
+  queryKey: computed(() => ['wave', filter.value]),
+  enabled: computed(
+    () =>
+      props.active &&
+      !paused.value &&
+      !review.value &&
+      !!filter.value.devices.length &&
+      !!points.value.length,
+  ),
+  queryFn: async ({ signal }) => {
+    const selected = filter.value
+    const result = await resource<{ source: string; frames: WaveRecording['frames'] }>(
+      'exploration/live',
+      selected,
+      signal,
     )
-  } else if (!review.value) liveAt.value = at
-}
+    if (
+      !result.source ||
+      !Array.isArray(result.frames) ||
+      result.frames.some(
+        (frame, i) =>
+          !Number.isFinite(frame.at) ||
+          (i > 0 && frame.at <= result.frames[i - 1].at) ||
+          !Array.isArray(frame.values) ||
+          frame.values.length !== selected.devices.length * selected.points.length ||
+          !frame.values.every(Number.isFinite),
+      )
+    )
+      throw Error('波形数据格式异常')
+    return result
+  },
+  refetchInterval: 1000,
+  retry: false,
+  gcTime: 0,
+})
+const samples = computed(() => live.data.value?.frames ?? [])
+const liveAt = computed(() => samples.value[samples.value.length - 1]?.at ?? Date.now())
+watch(samples, (incoming) => {
+  const take = recording.value
+  if (!take || !isRecording.value) return
+  if (take.source !== live.data.value?.source) {
+    finishRecording()
+    return
+  }
+  for (const { at, values } of incoming) captureFrame(take, at, values)
+})
 function selectPoints(values: readonly WavePoint[]) {
   if (locked.value) return
   points.value = analysisPoints.map(({ id }) => id).filter((id) => values.includes(id))
@@ -128,12 +166,12 @@ async function beginRecording() {
     at,
     minutes,
     workbenchScopeDevices(scope.value),
+    live.data.value?.source,
   )
   stopReason.value = 'manual'
   deadlineTimer = window.setTimeout(() => finishRecording('elapsed'), minutes * 60_000)
   review.value = false
   downloaded.value = false
-  tick(at)
 }
 function finishRecording(reason: 'manual' | 'elapsed' = 'manual') {
   const take = recording.value
@@ -148,34 +186,20 @@ function finishRecording(reason: 'manual' | 'elapsed' = 'manual') {
 function returnToLive() {
   if (isRecording.value || confirming.value) return
   review.value = false
-  liveAt.value = second(Date.now())
 }
 function exportTake() {
   if (!recording.value || isRecording.value || !frames.value || confirming.value) return
   downloadRecording(recording.value)
   downloaded.value = true
 }
-function stopTimer() {
-  if (timer != null) window.clearInterval(timer)
-  timer = undefined
-}
 watch([scope, points, displayMinutes], () => {
   cursor.value = undefined
 })
-watch(
-  [() => props.active, paused, review],
-  ([enabled, frozen, reviewingTake]) => {
-    stopTimer()
-    cursor.value = undefined
-    if (!enabled) finishRecording()
-    if (!enabled || frozen || reviewingTake) return
-    tick()
-    timer = window.setInterval(() => tick(), 1000)
-  },
-  { immediate: true },
-)
+watch([() => props.active, paused, review], ([enabled]) => {
+  cursor.value = undefined
+  if (!enabled) finishRecording()
+})
 onBeforeUnmount(() => {
-  stopTimer()
   finishRecording()
   const take = recording.value
   if (take?.endedAt != null)
@@ -194,7 +218,7 @@ const extent = computed(() => {
     to: Math.max(take.startedAt + 1000, take.frames[take.frames.length - 1]?.at ?? take.startedAt),
   }
 })
-const sampleTimes = computed(() => liveWaveTimes(liveAt.value, displayMinutes.value))
+
 const buildCards = (fullResolution: boolean) => {
   const take = reviewing.value ? recording.value : undefined
   const ids = take ? (take.devices ?? [take.device]) : workbenchScopeDevices(scope.value)
@@ -213,7 +237,10 @@ const buildCards = (fullResolution: boolean) => {
             at,
             values[deviceIndex * current.length + pointIndex] ?? null,
           ])
-        : sampleTimes.value.map((at) => [at, syntheticWave(at, pointId, id)])
+        : samples.value.map(({ at, values }) => [
+            at,
+            values[deviceIndex * current.length + pointIndex] ?? null,
+          ])
       return { pointId, unit, data }
     }),
   }))
@@ -270,6 +297,12 @@ const controls: TrendRecordingControls = {
 
 <template>
   <WorkbenchPanel compact title="实时波形" hide-header class="waveform-panel">
+    <p v-if="live.isError.value && !review" role="alert" class="app-caption">
+      波形更新失败，正在重试。{{ live.error.value?.message }}
+    </p>
+    <p v-else-if="!review && live.data.value && !samples.length" class="app-caption">
+      当前选择暂无采样数据
+    </p>
     <EnergyTrendControls
       v-model:minutes="displayMinutes"
       :controls="controls"

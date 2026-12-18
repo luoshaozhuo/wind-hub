@@ -1,22 +1,39 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { readCompose } from '../domain/composeDeployment'
-import { plannedDataLinks, tracePoint } from '../domain/dataLineage'
+import { tracePoint, type LineageData } from '../domain/dataLineage'
 import { pointsOfTable } from '../domain/points'
-import { previewDevices } from '../mocks/farmCatalog'
-import { useConfigStore } from '../stores/config'
+import { useQuery } from '@tanstack/vue-query'
+import { resource } from '../api/resource'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 
-const props = defineProps<{ siteId: string; seeded: boolean }>()
-const config = useConfigStore()
-const devices = computed(() =>
-  previewDevices(props.siteId, config.systemInfo.siteId.trim(), config.devices),
-)
+const props = defineProps<{ siteId: string }>()
+const {
+  data: config,
+  error,
+  isLoading,
+  refetch,
+} = useQuery({
+  queryKey: ['lineage', props.siteId],
+  enabled: !!props.siteId,
+  queryFn: ({ signal }) =>
+    resource<LineageData>(
+      'governance/lineage?farm=' + encodeURIComponent(props.siteId),
+      undefined,
+      signal,
+    ),
+  retry: false,
+  gcTime: 0,
+})
+const devices = computed(() => config.value?.devices ?? [])
 const deviceId = ref('')
 const pointId = ref('')
 const device = computed(() => devices.value.find((row) => row.device_id === deviceId.value))
-const model = computed(() => config.deviceModels.find((row) => row.id === device.value?.model))
-const points = computed(() => (model.value ? pointsOfTable(config, model.value.point_table) : []))
+const model = computed(() =>
+  config.value?.deviceModels.find((row) => row.id === device.value?.model),
+)
+const points = computed(() =>
+  model.value && config.value ? pointsOfTable(config.value, model.value.point_table) : [],
+)
 
 watch(
   [devices, () => props.siteId],
@@ -37,22 +54,9 @@ watch(
 
 const trace = computed(() => {
   if (!device.value || !pointId.value) return
-  return tracePoint(
-    {
-      deviceModels: config.deviceModels,
-      pointTables: config.pointTables,
-      points: config.points,
-      units: config.units,
-      tasks: props.seeded ? config.tasks : [],
-      sinks: props.seeded ? config.sinks : [],
-    },
-    device.value,
-    pointId.value,
-  )
+  return config.value && tracePoint(config.value, device.value, pointId.value)
 })
-const links = computed(() =>
-  props.siteId ? plannedDataLinks(readCompose(props.seeded ? '' : props.siteId), props.seeded) : [],
-)
+const links = computed(() => config.value?.links ?? [])
 const originLabel = { inherited: '继承', local: '本表定义', override: '本表覆盖' }
 </script>
 
@@ -61,7 +65,7 @@ const originLabel = { inherited: '继承', local: '本表定义', override: '本
     <WorkbenchPanel
       compact
       title="测点血缘"
-      description="按设备和测点查看来源、处理步骤与分发目标。这里读的是当前 Mock 配置，不读取未应用的 SQLite 草稿。"
+      description="按设备和测点查看来源、处理步骤与分发目标。仅显示已应用的配置。"
     >
       <div v-if="devices.length" class="lineage-filters">
         <div class="lineage-field">
@@ -99,8 +103,12 @@ const originLabel = { inherited: '继承', local: '本表定义', override: '本
         <el-tag type="info" effect="plain">配置路径 · 未核验交付</el-tag>
       </div>
 
+      <el-skeleton v-if="isLoading" animated />
+      <el-result v-else-if="error" icon="error" :title="error.message"
+        ><template #extra><el-button @click="refetch()">重试</el-button></template></el-result
+      >
       <el-empty
-        v-if="!trace"
+        v-else-if="!trace"
         :image-size="64"
         :description="devices.length ? '该设备没有可追溯的测点配置' : '当前风场暂无设备血缘'"
       />

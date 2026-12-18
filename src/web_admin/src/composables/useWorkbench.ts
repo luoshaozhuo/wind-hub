@@ -31,30 +31,39 @@ export function useAdminWorkbench() {
   }
 }
 
-export function useEnergyWorkbench(farm: string, seeded: () => boolean) {
+export function useEnergyWorkbench(farm: string) {
   const key = ['workbench', 'energy', farm] as const
   const cache = useQueryClient()
   const query = useQuery({
     queryKey: key,
-    queryFn: () => workbenchApi.energy(farm),
-    refetchInterval: (query) =>
-      query.state.data?.devices.some((unit) => unit.monitor.restartAt != null) ? 1000 : false,
-    refetchIntervalInBackground: true,
-    enabled: computed(() => WORKBENCH_MOCK && seeded()),
+    queryFn: ({ signal }) => workbenchApi.energy(farm, signal),
+    refetchInterval: 1000,
+    enabled: !!farm,
+    gcTime: 0,
     retry: false,
   })
   const operation = useMutation({
     mutationFn: (value: EnergyOperation) => {
-      if (!seeded()) throw new Error('当前风场未接入能量管理 Mock。')
+      if (query.data.value?.writable !== true || query.isError.value)
+        throw Error('当前风场暂不可操作。')
       return workbenchApi.energyOperation(farm, value)
     },
-    onSuccess: (data) => cache.setQueryData(key, data),
+    onSuccess: async (data) => {
+      await cache.cancelQueries({ queryKey: key })
+      cache.setQueryData(key, data)
+    },
     onError: (error) => feedback.error(error.message),
   })
   return {
     data: query.data,
     error: query.error,
-    loading: computed(() => query.isFetching.value || operation.isPending.value),
+    loading: computed(
+      () =>
+        query.isLoading.value ||
+        operation.isPending.value ||
+        query.isError.value ||
+        query.data.value?.writable !== true,
+    ),
     operate: operation.mutate,
   }
 }

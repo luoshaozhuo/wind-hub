@@ -1,17 +1,17 @@
 <script setup lang="ts">
+import { useAnalysisSeries } from '../composables/useAnalysisSeries'
 import { computed, ref } from 'vue'
 import { feedback } from '../composables/feedback'
 
 import { Plus } from '@element-plus/icons-vue'
 import type { EChartsOption } from 'echarts'
-import { WORKBENCH_MOCK } from '../api/workbench'
 import AnalysisToolCard from '../components/workbench/AnalysisToolCard.vue'
 import ExplorationDataPicker from '../components/workbench/ExplorationDataPicker.vue'
 import WorkbenchChart from '../components/workbench/WorkbenchChart.vue'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import { readAnalysisSnapshot, writeAnalysisSnapshot } from '../domain/analysisBoard'
-import { getSamples, signalUnit, toolCategories } from '../domain/exploration'
+import { signalUnit, toolCategories } from '../domain/exploration'
 import type { AnalysisToolPage, Method, Selection } from '../domain/exploration'
 import {
   baseAxisLabel,
@@ -21,11 +21,11 @@ import {
   waveformLine,
 } from '../utils/chartTheme'
 
-const props = defineProps<{ categoryId: AnalysisToolPage }>()
+const props = defineProps<{ farm: string; categoryId: AnalysisToolPage }>()
 type Category = (typeof toolCategories)[number]
 type Card = { id: number; category: Category; method: Method; parameter?: number }
-const transfer = WORKBENCH_MOCK ? readAnalysisSnapshot(true) : undefined
-const saved = ref(WORKBENCH_MOCK ? readAnalysisSnapshot() : undefined)
+const transfer = readAnalysisSnapshot(true, props.farm)
+const saved = ref(readAnalysisSnapshot(false, props.farm))
 const selection = ref<Selection>(
   transfer?.selection ?? { device: 'WTG-01', signal: 'power', start: 0, length: 240 },
 )
@@ -51,18 +51,18 @@ function save() {
     method: cards.value[0]?.method ?? 'time',
     parameter: cards.value[0]?.parameter ?? 0,
   }
-  writeAnalysisSnapshot(saved.value)
+  writeAnalysisSnapshot(saved.value, false, props.farm)
   feedback.success('当前样本范围已保存')
 }
 function restore() {
   if (saved.value) selection.value = { ...saved.value.selection }
 }
-const rows = computed(() => getSamples(selection.value))
+const { data: series, error: seriesError, refetch } = useAnalysisSeries(props.farm, selection)
+const rows = computed(() => series.value?.samples ?? [])
 const signalName = computed(() => (selection.value.signal === 'power' ? '有功功率' : '塔筒载荷'))
 const preview = computed<EChartsOption>(() => ({
   ...baseChartOption(),
   grid: { left: 7, right: 12, top: 24, bottom: 8, containLabel: true },
-  tooltip: { trigger: 'axis' },
   xAxis: {
     type: 'value',
     name: 's',
@@ -97,16 +97,13 @@ const preview = computed<EChartsOption>(() => ({
       title="分析工具"
       description="选定一份样本，同时运行多个工具。改变范围后，需重新运行各卡。"
     />
-    <el-alert
-      v-if="!WORKBENCH_MOCK"
-      title="正式分析服务尚未接入"
-      type="info"
-      :closable="false"
-      show-icon
-    />
+    <el-empty v-if="!farm" description="请先选择风场" />
     <div v-else class="workbench-stack admin-compact-stack analysis-board">
       <div class="analysis-source">
-        <ExplorationDataPicker v-model="selection" range-only>
+        <div v-if="seriesError" role="alert">
+          {{ seriesError.message }} <el-button @click="refetch()">重试</el-button>
+        </div>
+        <ExplorationDataPicker v-model="selection" :rows="series?.samples ?? []" range-only>
           <template #actions>
             <el-button size="small" @click="save">保存范围</el-button>
             <el-button v-if="saved" size="small" @click="restore">恢复</el-button>
@@ -138,6 +135,7 @@ const preview = computed<EChartsOption>(() => ({
             :initial-method="card.method"
             :initial-parameter="card.parameter"
             :selection="selection"
+            :series="series"
             @remove="remove(card.id)"
           />
           <el-dropdown

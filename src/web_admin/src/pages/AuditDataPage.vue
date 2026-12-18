@@ -1,22 +1,31 @@
 <script setup lang="ts">
+import { useQuery } from '@tanstack/vue-query'
+import { resource } from '../api/resource'
 import TablePager from '../components/workbench/TablePager.vue'
 import { computed, ref, watch } from 'vue'
 import { useTableViewport } from '../composables/useTableViewport'
-import { WORKBENCH_MOCK } from '../api/workbench'
-import { auditCategories, auditResults, useAuditPreview } from '../stores/auditPreview'
+import { auditCategories, auditResults } from '../stores/auditPreview'
 import { downloadAuditCsv } from '../utils/auditExport'
 import { formatTimestamp } from '../utils/format'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
+import type { AuditEvent } from '../stores/auditPreview'
 
-const audit = useAuditPreview()
+const request = useQuery({
+  queryKey: ['admin', 'audit'],
+  queryFn: ({ signal }) => resource<AuditEvent[]>('admin/audit', undefined, signal),
+  refetchInterval: 5000,
+  retry: false,
+  gcTime: 0,
+})
+const events = computed(() => request.data.value ?? [])
 const query = ref('')
 const category = ref('all')
 const result = ref('all')
 const page = ref(1)
 const period = ref<[Date, Date]>()
 const selectedId = ref('')
-const selected = computed(() => audit.events.find((event) => event.id === selectedId.value))
+const selected = computed(() => events.value.find((event) => event.id === selectedId.value))
 const detail = computed({
   get: () => !!selected.value,
   set: (open: boolean) => {
@@ -29,7 +38,7 @@ watch([query, category, result, period], () => {
 })
 const filtered = computed(() => {
   const term = query.value.trim().toLowerCase()
-  return audit.events.filter(
+  return events.value.filter(
     (event) =>
       (!period.value ||
         (Date.parse(event.at) >= period.value[0].getTime() &&
@@ -50,19 +59,16 @@ const rows = computed(() =>
       title="操作审计"
       description="按操作者、操作对象和结果查询管理操作，与模块运行日志分开。"
     />
-    <el-alert
-      v-if="!WORKBENCH_MOCK"
-      title="正式审计日志服务尚未接入"
-      type="info"
-      show-icon
-      :closable="false"
-    />
-    <WorkbenchPanel
-      v-else
-      compact
-      title="操作记录"
-      description="「样例」用于展示；「本次预览」来自此标签页内发生的演示操作。时间为浏览器本地时间。"
+    <el-skeleton v-if="request.isLoading.value" animated />
+    <el-result
+      v-else-if="request.isError.value"
+      icon="error"
+      title="加载失败"
+      :sub-title="request.error.value?.message"
     >
+      <template #extra><el-button @click="request.refetch()">重试</el-button></template>
+    </el-result>
+    <WorkbenchPanel v-else compact title="操作记录" description="时间为浏览器本地时间。">
       <template #actions>
         <el-button size="small" :disabled="!filtered.length" @click="downloadAuditCsv(filtered)"
           >导出筛选结果 CSV（{{ filtered.length }} 条）</el-button

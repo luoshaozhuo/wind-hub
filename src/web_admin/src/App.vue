@@ -154,12 +154,6 @@ if (WORKBENCH_MOCK) {
   })
 }
 const benefit = computed(() => benefitPages.find(([key]) => key === menu.value))
-const workspacePageTitle = computed(
-  () =>
-    workspace.value.sections
-      .flatMap((section) => [...section.pages] as [PageId, string][])
-      .find(([id]) => id === menu.value)?.[1] ?? '分析工具',
-)
 const preview = computed(() => workspacePreview(menu.value))
 const windFarms = computed(() => {
   if (nativeActive.value) return nativeDraft.value?.farms ?? []
@@ -204,7 +198,6 @@ const siteScoped = computed(() => menu.value === 'Debug')
 // These views currently have only a seeded dataset. Do not show it for another wind farm.
 const seededSiteView = computed(
   () =>
-    (['energy', 'analysis'].includes(workspace.value.id) && !preview.value) ||
     (inTasks.value &&
       !['Pipeline', 'Points', 'DataLineage', 'DataAudit', 'Storage'].includes(menu.value)) ||
     menu.value === 'Reload',
@@ -616,11 +609,6 @@ const energySection = computed(() =>
             v-else-if="WORKBENCH_MOCK && seededSiteView && !sampleAvailable"
             class="workbench-stack admin-compact-stack"
           >
-            <WorkbenchHeader
-              v-if="['benefits', 'energy', 'analysis'].includes(workspace.id)"
-              compact
-              :title="workspacePageTitle"
-            />
             <el-card shadow="never">
               <el-empty
                 :description="
@@ -642,17 +630,14 @@ const energySection = computed(() =>
             :farm="activeSite"
           />
           <DataLineagePreview
-            v-else-if="WORKBENCH_MOCK && menu === 'DataLineage'"
+            v-else-if="menu === 'DataLineage'"
             :key="activeSite"
             :site-id="activeSite"
-            :seeded="!!activeSite && activeSite === configStore.systemInfo.siteId.trim()"
           />
-          <el-empty v-else-if="menu === 'DataLineage'" description="数据血缘服务尚未接入" />
           <StorageWorkbenchPage
             v-else-if="menu === 'Storage'"
             :key="activeSite"
             :site-id="activeSite"
-            :seeded="sampleAvailable"
           />
           <EnergyParametersPage
             :version="nativeDraft?.hash"
@@ -665,29 +650,32 @@ const energySection = computed(() =>
             :key="'energy:' + activeSite"
             :section="energySection"
             :farm="activeSite"
-            :seeded="sampleAvailable"
           />
-          <DataExplorePage
-            v-else-if="menu === 'Explore'"
-            :key="activeSite"
-            :farm="activeSite"
-            :seeded="sampleAvailable"
-          />
+          <DataExplorePage v-else-if="menu === 'Explore'" :key="activeSite" :farm="activeSite" />
           <ExplorationWorkspacePage
             v-else-if="workspace.id === 'analysis'"
             :page="menu"
+            :key="activeSite"
+            :farm="activeSite"
             @navigate="selectMenu"
           />
           <OperatingBenefitsPage
             v-else-if="benefit"
             :title="benefit[1]"
             :description="benefit[2]"
+            @explore="navigate('analysis', 'Explore')"
           />
           <WorkspacePlaceholderPage
             v-else-if="preview"
             :title="preview[0]"
             :description="preview[1]"
             :empty-message="preview[2]"
+            :action="workspace.id === 'monitoring' ? '查看设备总览' : '查看数据工作台'"
+            @open="
+              workspace.id === 'monitoring'
+                ? navigate('monitoring', 'DeviceMonitor')
+                : navigate('analysis', 'Explore')
+            "
           />
         </section>
       </el-main>

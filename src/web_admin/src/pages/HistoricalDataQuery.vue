@@ -18,10 +18,10 @@ import TurbineMultiAxisTrend from '../components/workbench/TurbineMultiAxisTrend
 import TurbineScopeSelect from '../components/workbench/TurbineScopeSelect.vue'
 import { workbenchScopeDevices, type TurbineTrendSeries } from '../domain/turbineScope'
 
-const props = defineProps<{ farm: string; seeded: boolean }>()
+const props = defineProps<{ farm: string }>()
 const auditAttempt = useAuditAttempt()
-const scope = ref<string>(props.seeded ? analysisDevices[0] : '')
-const pointIds = ref<string[]>(props.seeded ? [analysisPoints[0].id] : [])
+const scope = ref<string>(props.farm ? analysisDevices[0] : '')
+const pointIds = ref<string[]>(props.farm ? [analysisPoints[0].id] : [])
 const now = new Date()
 const start = ref<Date | null>(new Date(now.getTime() - 15 * 60_000))
 const end = ref<Date | null>(now)
@@ -65,7 +65,7 @@ function moveCursor(source: string, at?: number) {
 const filter = computed<HistoryFilter | undefined>(() => {
   const ids = workbenchScopeDevices(scope.value)
   if (
-    !props.seeded ||
+    !props.farm ||
     !props.farm ||
     !ids[0] ||
     !timeValid.value ||
@@ -177,7 +177,7 @@ const laneHeight = ref<TrendLaneHeight>('standard')
         @submit.prevent="query"
       >
         <el-form-item label="机组或分组">
-          <TurbineScopeSelect v-model="scope" :disabled="!seeded || busy" />
+          <TurbineScopeSelect v-model="scope" :disabled="!farm || busy" />
         </el-form-item>
         <el-form-item label="测点">
           <el-select
@@ -187,7 +187,7 @@ const laneHeight = ref<TrendLaneHeight>('standard')
             filterable
             clearable
             placeholder="选择测点"
-            :disabled="!seeded"
+            :disabled="!farm"
           >
             <template #tag>
               <el-tag
@@ -204,7 +204,7 @@ const laneHeight = ref<TrendLaneHeight>('standard')
               >
             </template>
             <el-option
-              v-for="point in seeded ? analysisPoints : []"
+              v-for="point in farm ? analysisPoints : []"
               :key="point.id"
               :label="point.label"
               :value="point.id"
@@ -241,9 +241,9 @@ const laneHeight = ref<TrendLaneHeight>('standard')
           <TurbinePlotOptions v-model:columns="columns" v-model:lane-height="laneHeight" />
         </div>
       </el-form>
-      <p v-if="!seeded" class="app-caption">当前风场没有模拟历史记录。</p>
+      <p v-if="!farm" class="app-caption">请先选择风场。</p>
       <p v-else-if="!timeValid" class="app-caption">
-        结束时间应晚于开始时间，Mock 单次查询最多 24 小时。
+        结束时间应晚于开始时间，单次查询最多 24 小时。
       </p>
       <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
       <p v-if="currentResult && !count" class="app-caption" role="status">此范围没有样本。</p>

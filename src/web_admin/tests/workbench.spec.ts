@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { setupServer } from 'msw/node'
 import { workbenchHandlers } from '../src/mocks/workbench'
 import { settingsSeed } from '../src/mocks/data'
@@ -12,7 +12,7 @@ beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterAll(() => server.close())
 function request(endpoint: string, body?: unknown) {
   return fetch(
-    `http://wind-hub-mock.test/api/v1/ui-preview/${endpoint}`,
+    `http://wind-hub-mock.test/api/v1/${endpoint.startsWith('energy') ? endpoint.replace('energy', 'energy/console') : 'ui-preview/' + endpoint}`,
     body === undefined
       ? undefined
       : {
@@ -66,13 +66,18 @@ describe('workbench Mock boundary', () => {
   })
   const energy = 'energy?farm=' + encodeURIComponent(settingsSeed.site_id)
   it('rejects other farms and keeps their writes from changing the seeded farm', async () => {
-    const before = await (await request(energy)).json()
-    expect((await request('energy')).status).toBe(404)
-    expect((await request('energy?farm=test-new')).status).toBe(404)
-    expect(
-      (await request('energy?farm=test-new', { action: 'set-enabled', enabled: true })).status,
-    ).toBe(404)
-    expect(await (await request(energy)).json()).toEqual(before)
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now())
+    try {
+      const before = await (await request(energy)).json()
+      expect((await request('energy')).status).toBe(404)
+      expect((await request('energy?farm=test-new')).status).toBe(404)
+      expect(
+        (await request('energy?farm=test-new', { action: 'set-enabled', enabled: true })).status,
+      ).toBe(404)
+      expect(await (await request(energy)).json()).toEqual(before)
+    } finally {
+      clock.mockRestore()
+    }
   })
   it('interlocks automatic engagement with manual farm targets', async () => {
     const target = { action: 'set-target', channel: 'P', target: 6000 }

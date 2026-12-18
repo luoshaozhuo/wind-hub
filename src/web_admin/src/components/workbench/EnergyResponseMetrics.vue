@@ -1,22 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { formatMeasurement } from '../../utils/format'
-import type { EnergyTelemetry } from '../../domain/energyTelemetry'
+
 import type { EnergyFeedback } from '../../domain/workbench'
-import { energyResponse } from '../../domain/energyResponse'
+import type { energyResponse } from '../../domain/energyResponse'
 
 const props = defineProps<{
   feedback?: EnergyFeedback
   reviewing?: boolean
-  device?: string
-  telemetry: EnergyTelemetry
-  observedAt: number
+  stats?: ReturnType<typeof energyResponse>
 }>()
-const response = computed(() =>
-  props.feedback
-    ? energyResponse(props.telemetry, props.feedback, props.observedAt, props.device)
-    : null,
-)
+const response = computed(() => (props.reviewing ? null : props.stats))
 const unit = computed(() => (props.feedback?.channel === 'Q' ? 'kvar' : 'kW'))
 const status = computed(() => {
   const value = response.value

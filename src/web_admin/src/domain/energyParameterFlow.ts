@@ -115,7 +115,7 @@ export function nodeTone(id: NodeId): NodeTone {
 
 export const stepDescriptions: Partial<Record<PanelId, string>> = {
   global:
-    '设置 EM 服务的启动策略、各模式与设备通道的使能，以及时序和资源容量。修改只存为 Mock 草稿，不影响运行控制。',
+    '设置 EM 服务的启动策略、各模式与设备通道的使能，以及时序和资源容量。修改只存为草稿，不影响运行控制。',
   binding: '将 Redis 中的全场和设备业务测点绑定到 EM 输入，统一点位、单位和有效期。',
   signal: '对采样做低通滤波和死区处理，并从频率样本估计频率变化率（RoCoF），供后续控制计算使用。',
   state:
@@ -545,15 +545,7 @@ export function parameterFields(c: Context, d: Record<string, Scalar> = {}): Fie
     if (m === 'AGC')
       return [
         ...sample,
-        n(
-          'pTarget',
-          '绝对有功目标',
-          8500,
-          'kW',
-          0,
-          1000000,
-          'Mock 配置示例，不下发启停或功率指令。',
-        ),
+        n('pTarget', '绝对有功目标', 8500, 'kW', 0, 1000000, '保存为草稿，不下发启停或功率指令。'),
       ]
     if (m === 'PFR')
       return [
@@ -627,7 +619,7 @@ export function parameterFields(c: Context, d: Record<string, Scalar> = {}): Fie
       ...sample,
       select('targetKind', '调压目标来源', ['外部无功目标', '内部电压响应'], '内部电压响应', true),
       ...(d.targetKind === '外部无功目标'
-        ? [n('reactiveTarget', '外部无功设定', 0, 'kvar', -1000000, 1000000, 'Mock 外部参考目标。')]
+        ? [n('reactiveTarget', '外部无功设定', 0, 'kvar', -1000000, 1000000, '外部参考目标。')]
         : [
             n('voltage', '电压参考值', 35000, 'V', 1, 1000000, '内部一次调压的电压参考。'),
             n(
@@ -771,7 +763,7 @@ export function parameterFields(c: Context, d: Record<string, Scalar> = {}): Fie
                   ),
                 ]
               : []),
-            sec('solverTime', '求解时间上限', 0.2, 'Mock 求解器配置，仅展示参数。'),
+            sec('solverTime', '求解时间上限', 0.2, '求解器配置，仅展示参数。'),
             n(
               'solverIterations',
               '求解迭代上限',

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useQuery } from '@tanstack/vue-query'
+import { resource } from '../api/resource'
 import TablePager from '../components/workbench/TablePager.vue'
 import { useTableViewport } from '../composables/useTableViewport'
 
@@ -6,17 +8,23 @@ import { computed, ref, watch } from 'vue'
 import type { EChartsOption } from 'echarts'
 import WorkbenchChart from '../components/workbench/WorkbenchChart.vue'
 import { baseAxisLabel, baseAxisLine, baseChartOption, baseSplitLine } from '../utils/chartTheme'
-import { WORKBENCH_MOCK } from '../api/workbench'
-import { inventoryForSite, summarizeInventory } from '../mocks/dataInventory'
+import type { summarizeInventory } from '../domain/dataInventory'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
-import WorkbenchConnection from '../components/workbench/WorkbenchConnection.vue'
 
-const props = defineProps<{ siteId?: string; seeded?: boolean }>()
-const enabled = computed(() => !!(WORKBENCH_MOCK && props.siteId && props.seeded))
-const snapshot = computed(() =>
-  summarizeInventory(inventoryForSite(props.siteId ?? '', enabled.value)),
-)
-const daily = computed(() => snapshot.value.daily.slice(-7))
+const props = defineProps<{ siteId?: string }>()
+const request = useQuery({
+  queryKey: computed(() => ['inventory', props.siteId]),
+  enabled: computed(() => !!props.siteId),
+  queryFn: ({ signal }) =>
+    resource<ReturnType<typeof summarizeInventory>>(
+      'governance/inventory?farm=' + encodeURIComponent(props.siteId ?? ''),
+      undefined,
+      signal,
+    ),
+  retry: false,
+})
+const snapshot = request.data
+const daily = computed(() => snapshot.value?.daily.slice(-7) ?? [])
 const dailyChart = computed<EChartsOption>(() => ({
   ...baseChartOption(),
   grid: { left: 12, right: 12, top: 24, bottom: 18, containLabel: true },
@@ -43,10 +51,10 @@ const page = ref(1)
 const { tableViewport, tableHeight, pageSize, capacity } = useTableViewport(page, 20)
 watch([search, kind, () => props.siteId], () => (page.value = 1))
 const typeOptions = computed(() => [
-  ...new Map(snapshot.value.inventory.map((r) => [r.type, r.typeName])),
+  ...new Map((snapshot.value?.inventory ?? []).map((r) => [r.type, r.typeName])),
 ])
 const filtered = computed(() =>
-  snapshot.value.inventory.filter(
+  (snapshot.value?.inventory ?? []).filter(
     ({ id, type, typeName }) =>
       (!kind.value || type === kind.value) &&
       (id.toLowerCase().includes(search.value.trim().toLowerCase()) ||
@@ -73,18 +81,20 @@ const share = (n: number, total: number) => percentage(n, total).toFixed(1) + '%
       <h2 class="app-panel-title">数据资产</h2>
       <p class="app-body">盘点当前风场已持有的数据，查看设备覆盖、留存范围和每日新增。</p>
     </header>
-    <WorkbenchConnection v-if="!WORKBENCH_MOCK" feature="数据资产" />
+    <el-skeleton v-if="request.isLoading.value" animated />
+    <el-result v-else-if="request.isError.value" icon="error" title="资产加载失败"
+      ><template #extra><el-button @click="request.refetch()">重试</el-button></template></el-result
+    >
     <el-empty
-      v-else-if="!enabled"
+      v-else-if="!snapshot?.inventory.length"
       :description="siteId ? '当前风场暂无已登记数据资产' : '请先在基本配置选择风场'"
       :image-size="72"
     />
     <template v-else>
       <div class="asset-summary-note app-caption">
-        <el-tag type="info" effect="plain" size="small">Mock 样例</el-tag>
         <span
           >统计范围：{{ snapshot.start }} 至
-          {{ snapshot.end }}。仅统计已持有记录，容量为样例估算。</span
+          {{ snapshot.end }}。仅统计已持有记录，容量为估算值。</span
         >
       </div>
       <div class="asset-metrics" aria-label="数据资产汇总">

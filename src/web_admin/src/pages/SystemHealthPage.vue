@@ -59,7 +59,7 @@ function renderCharts() {
   const base = baseOption()
   initChart(memoryEl.value, {
     ...base,
-    legend: { top: 4, right: 8, textStyle: { fontSize: 10 } },
+    legend: { top: 4, right: 8, textStyle: base.textStyle },
     xAxis: { ...base.xAxis, data: s.axis },
     yAxis: { ...base.yAxis, name: 'GB', nameTextStyle: { fontSize: 10 } },
     series: [
@@ -69,7 +69,7 @@ function renderCharts() {
   })
   initChart(diskEl.value, {
     ...base,
-    legend: { top: 4, right: 8, textStyle: { fontSize: 10 } },
+    legend: { top: 4, right: 8, textStyle: base.textStyle },
     xAxis: { ...base.xAxis, data: s.axis },
     yAxis: { ...base.yAxis, name: 'GB', nameTextStyle: { fontSize: 10 } },
     series: [
@@ -85,7 +85,7 @@ function renderCharts() {
   })
   initChart(cpuEl.value, {
     ...base,
-    legend: { top: 4, right: 8, textStyle: { fontSize: 10 } },
+    legend: { top: 4, right: 8, textStyle: base.textStyle },
     xAxis: { ...base.xAxis, data: s.axis },
     yAxis: [
       { ...base.yAxis, min: 0, max: 100, name: 'CPU %', nameTextStyle: { fontSize: 10 } },

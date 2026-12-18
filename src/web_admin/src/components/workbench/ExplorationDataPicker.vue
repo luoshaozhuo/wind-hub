@@ -3,14 +3,14 @@ import TablePager from '../../components/workbench/TablePager.vue'
 
 import { computed, ref, watch } from 'vue'
 import WorkbenchPanel from './WorkbenchPanel.vue'
-import { getSamples, signalUnit, windowSizes } from '../../domain/exploration'
+import { type Sample, signalUnit, windowSizes } from '../../domain/exploration'
 import type { Selection } from '../../domain/exploration'
 
-defineProps<{ rangeOnly?: boolean }>()
+const props = defineProps<{ rows: Sample[]; rangeOnly?: boolean }>()
 
 const selection = defineModel<Selection>({ required: true })
 const showRows = ref(false)
-const rows = computed(() => getSamples(selection.value))
+
 const page = ref(1)
 const pageSize = ref(20)
 watch(
@@ -21,7 +21,7 @@ watch(
   { deep: true },
 )
 const shown = computed(() =>
-  rows.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value),
+  props.rows.slice((page.value - 1) * pageSize.value, page.value * pageSize.value),
 )
 </script>
 
@@ -29,7 +29,7 @@ const shown = computed(() =>
   <WorkbenchPanel
     compact
     :title="rangeOnly ? '数据范围' : '分析数据'"
-    description="合成数据示例 · 1 Hz 等间隔 · 时间为样例开始后的秒数"
+    description="采样频率 1 Hz · 时间为样本起点后的秒数"
   >
     <template #actions>
       <el-button
@@ -56,7 +56,7 @@ const shown = computed(() =>
         </el-select>
       </el-form-item>
       <el-form-item label="起点">
-        <el-select v-model="selection.start" aria-label="样例起点">
+        <el-select v-model="selection.start" aria-label="样本起点">
           <el-option
             v-for="start in [0, 30, 60]"
             :key="start"

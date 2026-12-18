@@ -21,10 +21,20 @@ const farmMetrics = [
 ] as const
 const unitMetrics = unitSignals.map(({ point, unit }) => [point, unit] as const)
 const emptyFrames: EnergyFrame[] = []
-type Take = { frames: EnergyFrame[]; started: number; ends: number; downloaded: boolean }
+type Take = {
+  source: string
+  frames: EnergyFrame[]
+  started: number
+  ends: number
+  downloaded: boolean
+}
 const saved = new Map<string, Take>()
 
-export function energyRecordingCsv(farm: string, frames: readonly EnergyFrame[]): string {
+export function energyRecordingCsv(
+  farm: string,
+  frames: readonly EnergyFrame[],
+  source = 'mock',
+): string {
   const cell = (value: string | number | null | undefined) =>
     '"' + String(value ?? '').replace(/"/g, '""') + '"'
   const row = (values: (string | number | null | undefined)[]) => values.map(cell).join(',')
@@ -40,7 +50,7 @@ export function energyRecordingCsv(farm: string, frames: readonly EnergyFrame[])
       metrics: readonly (readonly string[])[],
     ) =>
       metrics.forEach(([point, unit], i) =>
-        lines.push(row([time, farm, scope, id, point, values[i], unit, 'mock'])),
+        lines.push(row([time, farm, scope, id, point, values[i], unit, source])),
       )
     if (frame.farm.length) add('farm', '', frame.farm, farmMetrics)
     for (const [id, values] of Object.entries(frame.units))
@@ -51,9 +61,10 @@ export function energyRecordingCsv(farm: string, frames: readonly EnergyFrame[])
 
 export function useEnergyRecording(
   farm: string,
-  frameAt: (at: number) => EnergyFrame,
+  frameAt: (at: number) => EnergyFrame | undefined,
   active: Readonly<Ref<boolean>>,
   scope: 'farm' | 'single' = 'farm',
+  source: () => string = () => 'mock',
 ) {
   const key = farm + ':' + scope
   const now = ref(Date.now())
@@ -87,8 +98,16 @@ export function useEnergyRecording(
     )
       return
     const next = frameAt(at)
+    if (
+      !next ||
+      next.at < current.started ||
+      next.at >= current.ends ||
+      next.at <= (current.frames[current.frames.length - 1]?.at ?? -Infinity) ||
+      current.source !== source()
+    )
+      return
     current.frames.push({
-      at,
+      at: next.at,
       farm: [...next.farm],
       units: Object.fromEntries(
         Object.entries(next.units).map(([id, values]) => [id, [...values]]),
@@ -131,7 +150,13 @@ export function useEnergyRecording(
     const duration = minutes.value
     if (disposed || !canStart.value || !validRecordingMinutes(duration)) return
     const at = Date.now()
-    take.value = { frames: [], started: at, ends: at + duration * 60_000, downloaded: false }
+    take.value = {
+      source: source(),
+      frames: [],
+      started: at,
+      ends: at + duration * 60_000,
+      downloaded: false,
+    }
     frames.value = take.value.frames
     saved.delete(key)
     reviewing.value = false
@@ -159,11 +184,13 @@ export function useEnergyRecording(
     if (!current || !hasFrames.value || recording.value || confirming.value) return
     const link = document.createElement('a')
     const url = URL.createObjectURL(
-      new Blob([energyRecordingCsv(farm, frames.value)], { type: 'text/csv;charset=utf-8' }),
+      new Blob([energyRecordingCsv(farm, frames.value, current.source)], {
+        type: 'text/csv;charset=utf-8',
+      }),
     )
     link.href = url
     link.download =
-      'wind-hub-mock-energy-' +
+      'wind-hub-energy-' +
       farm +
       '-' +
       scope +

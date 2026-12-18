@@ -1,9 +1,11 @@
-// UI read models. The frozen RPCs are not part of the restored HTTP contract.
-// Only the preview adapter uses these routes; real mode never calls them.
+import { resource } from './resource'
 import type { HistoryExport, HistoryFilter, HistoryPreview } from '../domain/historyData'
 import type { TimeRange } from '../domain/sampleRange'
 import { ApiError } from './client'
 import type { Lifecycle, Log, Overview } from '../domain/overview'
+import type { EnergyFrame } from '../domain/energyTelemetry'
+import type { energyResponse } from '../domain/energyResponse'
+// UI read models. The frozen RPCs are not part of the restored HTTP contract.
 import type {
   DiagnosticCatalog,
   HostProbeResult,
@@ -61,17 +63,50 @@ async function preview<T>(
   }
 }
 
+type ResponseStats = ReturnType<typeof energyResponse>
+export type EnergySnapshot = Omit<EnergyState, 'telemetry'> & {
+  farm: string
+  source: string
+  writable: boolean
+  frames: EnergyFrame[]
+  response?: ResponseStats
+  unitResponses: Record<
+    string,
+    { feedback: NonNullable<EnergyState['feedback']>; response: ResponseStats }
+  >
+}
+async function energySnapshot(farm: string, operation?: EnergyOperation, signal?: AbortSignal) {
+  const data = await resource<EnergySnapshot>('energy/console' + farmQuery(farm), operation, signal)
+  if (
+    !farm ||
+    data.farm !== farm ||
+    !data.source ||
+    !Array.isArray(data.frames) ||
+    !data.frames.length ||
+    !Array.isArray(data.devices) ||
+    !data.unitResponses ||
+    data.frames.some(
+      (frame, i) =>
+        !Number.isFinite(frame.at) ||
+        !Array.isArray(frame.farm) ||
+        !frame.units ||
+        (i > 0 && frame.at <= data.frames[i - 1].at),
+    )
+  )
+    throw new ApiError('风场或能量管理采样数据无效。', 502)
+  return data
+}
 export const workbenchApi = {
   admin: () => preview<AdminSnapshot>('/admin'),
   adminOperation: (operation: AdminOperation) => preview<AdminSnapshot>('/admin', operation),
   storage: () => preview<StorageStats>('/storage'),
   samples: (filter: SampleFilter) => preview<SampleResult>('/samples', filter),
-  queryHistory: (filter: HistoryFilter) => preview<HistoryPreview>('/history/query', filter),
+  queryHistory: (filter: HistoryFilter) =>
+    resource<HistoryPreview>('exploration/history/query', filter),
   exportHistory: (filter: HistoryFilter, range?: TimeRange) =>
-    preview<HistoryExport>('/history/export', { filter, range }),
-  energy: (farm: string) => preview<EnergyState>('/energy' + farmQuery(farm)),
-  energyOperation: (farm: string, operation: EnergyOperation) =>
-    preview<EnergyState>('/energy' + farmQuery(farm), operation),
+    resource<HistoryExport>('exploration/history/export', { filter, range }),
+  energy: (farm: string, signal?: AbortSignal) => energySnapshot(farm, undefined, signal),
+  energyOperation: (farm: string, operation: EnergyOperation) => energySnapshot(farm, operation),
 }
 
 const farmQuery = (farm: string) => (farm ? '?farm=' + encodeURIComponent(farm) : '')

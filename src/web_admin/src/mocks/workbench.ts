@@ -1,3 +1,4 @@
+import { nativeMode, nativeDraft } from '../native-config/store'
 import { monitorSnapshot, monitoringFleet } from './monitoring'
 import type { MonitorOperation } from '../api/deviceOverview'
 import manifest from '../../release-baseline/default_db.manifest.json'
@@ -12,6 +13,21 @@ import { mockState } from './state'
 import { findMockUnit, mockLifecycle, mockUnitState } from './overview'
 import { applyEnergyOperation, makeEnergyState, settleEnergyRestarts } from './energyConsole'
 import { analysisDevices, analysisPoints } from '../domain/workbench'
+import { useAccountPreview, previewUserId } from '../stores/accountPreview'
+import { useAuditPreview } from '../stores/auditPreview'
+import { inventoryForSite, summarizeInventory } from './dataInventory'
+import { liveWaveTimes, syntheticWave } from './realtimeWaveform'
+import type { WavePoint } from '../domain/waveRecording'
+import { mockSeries } from './exploration'
+import type { Selection } from '../domain/exploration'
+import { graph, isEditable, type Groups } from '../domain/energyParameterFlow'
+import { energyWindow } from '../domain/energyTelemetry'
+import { latestUnitFeedback, energyResponse } from '../domain/energyResponse'
+import type { EnergySnapshot } from '../api/workbench'
+import { readCompose } from '../domain/composeDeployment'
+import { plannedDataLinks } from '../domain/dataLineage'
+import { previewDevices } from './farmCatalog'
+import { useConfigStore } from '../stores/config'
 import type {
   AdminOperation,
   AdminSnapshot,
@@ -176,11 +192,14 @@ function operate(operation: AdminOperation) {
 const sampleEnergy = makeEnergyState()
 const configuredEnergy = makeEnergyState()
 function sampleFarm(id: unknown) {
+  if (nativeMode.value && nativeDraft.value)
+    return nativeDraft.value.hash === manifest.sha256 && id === manifest.farm_id
   return id === manifest.farm_id || eligibleProject(id)
 }
 const energyFarm = mockState.settings.site_id
 const eligibleEnergy = (request: Request) => {
   const farm = new URL(request.url).searchParams.get('farm')
+  if (!sampleFarm(farm)) return undefined
   return farm === manifest.farm_id
     ? sampleEnergy
     : farm === energyFarm && eligibleProject(farm)
@@ -302,13 +321,156 @@ function guardConfig(siteId: unknown, request: Request) {
   if (request.headers.get('If-Match') !== '"' + admin.desiredConfigHash + '"')
     return fail('配置 Hash 已变化，请核对后重试。', 409)
 }
+function draftKey(request: Request) {
+  const query = new URL(request.url).searchParams
+  return JSON.stringify([
+    'windhub.energy-parameter-flow.v2',
+    true,
+    query.get('farm'),
+    query.get('version') || null,
+  ])
+}
+function consoleSnapshot(
+  state: ReturnType<typeof makeEnergyState>,
+  request: Request,
+): EnergySnapshot {
+  const { telemetry, ...rest } = state
+  const now = Date.now()
+  const end = Math.max(
+    Math.floor(now / 1000) * 1000,
+    telemetry.changes[telemetry.changes.length - 1]?.frame.at ?? 0,
+  )
+  const unitResponses: EnergySnapshot['unitResponses'] = {}
+  for (const { id } of state.devices) {
+    const feedback = latestUnitFeedback(telemetry, id, end)
+    if (feedback)
+      unitResponses[id] = { feedback, response: energyResponse(telemetry, feedback, end, id) }
+  }
+  return {
+    ...rest,
+    source: 'mock',
+    farm: new URL(request.url).searchParams.get('farm') ?? '',
+    writable: true,
+    frames: energyWindow(telemetry, end, 60),
+    response: state.feedback ? energyResponse(telemetry, state.feedback, end) : undefined,
+    unitResponses,
+  }
+}
 export const workbenchHandlers = [
-  http.get(project + '/data-path', ({ params }) => {
+  http.get('*/api/v1/governance/lineage', ({ request }) => {
+    const farm = new URL(request.url).searchParams.get('farm') ?? ''
+    const config = useConfigStore()
+    const base = config.systemInfo.siteId.trim()
+    const seeded = farm === base
+    const devices = previewDevices(farm, base, config.devices)
+    return HttpResponse.json({
+      devices,
+      deviceModels: config.deviceModels,
+      pointTables: config.pointTables,
+      points: config.points,
+      units: config.units,
+      tasks: seeded ? config.tasks : [],
+      sinks: seeded ? config.sinks : [],
+      links: plannedDataLinks(readCompose(seeded ? '' : farm), seeded),
+    })
+  }),
+
+  http.get('*/api/v1/energy/draft', ({ request }) => {
+    try {
+      const groups = JSON.parse(localStorage.getItem(draftKey(request)) ?? '{}')
+      if (!groups || typeof groups !== 'object' || Array.isArray(groups))
+        return fail('无法读取草稿。')
+      return HttpResponse.json(
+        Object.fromEntries(
+          Object.entries(groups).filter(
+            ([key, group]) =>
+              (key.startsWith('global:') ||
+                graph.some(([id]) => key.startsWith(id + ':') && isEditable(id))) &&
+              group &&
+              typeof group === 'object' &&
+              'values' in group,
+          ),
+        ),
+      )
+    } catch {
+      return fail('无法读取本地草稿。')
+    }
+  }),
+  http.post('*/api/v1/energy/draft', async ({ request }) => {
+    try {
+      const groups = (await request.json()) as Groups
+      if (request.signal.aborted) return fail('请求已取消', 409)
+      localStorage.setItem(draftKey(request), JSON.stringify(groups))
+      return HttpResponse.json(groups)
+    } catch {
+      return fail('草稿未保存，请检查存储空间。')
+    }
+  }),
+  http.post('*/api/v1/exploration/series', async ({ request }) => {
+    const { farm, selection } = (await request.json()) as { farm: string; selection: Selection }
+    if (!sampleFarm(farm)) return fail('当前风场暂无可分析样本。', 404)
+    return HttpResponse.json(mockSeries(selection))
+  }),
+
+  http.get('*/api/v1/admin/users', () =>
+    HttpResponse.json({ users: useAccountPreview().users, currentId: previewUserId }),
+  ),
+  http.post('*/api/v1/admin/users', async ({ request }) => {
+    try {
+      const { input, before, password } = (await request.json()) as {
+        input: import('../stores/accountPreview').PreviewUser
+        before?: import('../stores/accountPreview').PreviewUser
+        password: string
+      }
+      const store = useAccountPreview()
+      if (
+        before &&
+        (input.id !== before.id ||
+          JSON.stringify(store.users.find((u) => u.id === input.id)) !== JSON.stringify(before))
+      )
+        return fail('账号已变化，请重新打开并核对。', 409)
+      await store.saveUser(input, before?.id, password)
+      return HttpResponse.json({ saved: true })
+    } catch (e) {
+      return fail(e instanceof Error ? e.message : '保存失败')
+    }
+  }),
+  http.get('*/api/v1/admin/audit', () => HttpResponse.json(useAuditPreview().events)),
+  http.get('*/api/v1/governance/inventory', ({ request }) => {
+    const farm = new URL(request.url).searchParams.get('farm') ?? ''
+    return HttpResponse.json(summarizeInventory(inventoryForSite(farm, sampleFarm(farm))))
+  }),
+  http.post('*/api/v1/exploration/live', async ({ request }) => {
+    const { farm, minutes, devices, points } = (await request.json()) as {
+      farm: string
+      minutes: 10 | 30 | 60
+      devices: string[]
+      points: WavePoint[]
+    }
+    if (
+      ![10, 30, 60].includes(minutes) ||
+      !devices?.length ||
+      !points?.length ||
+      devices.some((id) => !analysisDevices.some((d) => id === d)) ||
+      points.some((id) => !analysisPoints.some((p) => id === p.id))
+    )
+      return fail('请检查采样范围')
+    const times = sampleFarm(farm) ? liveWaveTimes(Date.now(), minutes) : []
+    return HttpResponse.json({
+      source: 'mock',
+      frames: times.map((at) => ({
+        at,
+        values: devices.flatMap((id) => points.map((point) => syntheticWave(at, point, id))),
+      })),
+    })
+  }),
+
+  http.get('*/api/v1/project-config/:siteId/data-path', ({ params }) => {
     if (!eligibleProject(params.siteId)) return fail('请先配置当前风场。', 409)
     if (!configurationStatus().connected) return fail('配置服务连接异常。', 503)
     return HttpResponse.json({ hash: admin.desiredConfigHash, records: dataPathRecords })
   }),
-  http.post(project + '/data-path', async ({ params, request }) => {
+  http.post('*/api/v1/project-config/:siteId/data-path', async ({ params, request }) => {
     const denied = guardConfig(params.siteId, request)
     if (denied) return denied
     try {
@@ -439,22 +601,24 @@ export const workbenchHandlers = [
           status: 'accepted',
         })
   }),
-  http.get(`${api}/energy`, ({ request }) => {
+  http.get('*/api/v1/energy/console', ({ request }) => {
     const energy = eligibleEnergy(request)
-    if (!energy) return fail('当前风场未接入能量管理 Mock。', 404)
+    if (!energy) return fail('当前风场暂无能量管理数据。', 404)
     settleEnergyRestarts(energy)
-    return HttpResponse.json(energy)
+    return HttpResponse.json(consoleSnapshot(energy, request))
   }),
-  http.post(`${api}/energy`, async ({ request }) => {
+  http.post('*/api/v1/energy/console', async ({ request }) => {
     const energy = eligibleEnergy(request)
-    if (!energy) return fail('当前风场未接入能量管理 Mock。', 404)
+    if (!energy) return fail('当前风场暂无能量管理数据。', 404)
     const operation = (await request.json()) as EnergyOperation
     if (request.signal.aborted || !eligibleEnergy(request))
       return fail('请求已取消或风场已变化。', 409)
     const error = applyEnergyOperation(energy, operation)
-    return error ? fail(error.message, error.status) : HttpResponse.json(energy)
+    return error
+      ? fail(error.message, error.status)
+      : HttpResponse.json(consoleSnapshot(energy, request))
   }),
-  http.post(`${api}/history/query`, async ({ request }) => {
+  http.post(`*/api/v1/exploration/history/query`, async ({ request }) => {
     try {
       const filter = (await request.json()) as HistoryFilter
       return HttpResponse.json(mockHistoryPreview(filter, sampleFarm(filter?.farm)))
@@ -462,7 +626,7 @@ export const workbenchHandlers = [
       return fail(error instanceof Error ? error.message : '查询失败。')
     }
   }),
-  http.post(`${api}/history/export`, async ({ request }) => {
+  http.post(`*/api/v1/exploration/history/export`, async ({ request }) => {
     try {
       const { filter, range } = (await request.json()) as {
         filter: HistoryFilter

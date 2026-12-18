@@ -2,7 +2,6 @@
 import { computed, ref, watch } from 'vue'
 import { projectConfigApi } from '../api/projectConfig'
 import { useAuditAttempt } from '../composables/useAuditAttempt'
-import { WORKBENCH_MOCK } from '../api/workbench'
 import {
   applyDataPathChanges,
   dataPathCategories,
@@ -42,7 +41,7 @@ watch(
   (siteId, _old, onCleanup) => {
     const controller = new AbortController()
     onCleanup(() => controller.abort())
-    if (siteId && WORKBENCH_MOCK) void load(controller.signal)
+    if (siteId) void load(controller.signal)
   },
   { immediate: true },
 )
@@ -119,22 +118,14 @@ function display(value: unknown) {
     title="数据通路"
     description="修改先记入草稿，Apply 后更新配置版本，不会自动通知模块重载。"
   >
-    <template v-if="!WORKBENCH_MOCK">
-      <el-alert
-        type="info"
-        :closable="false"
-        show-icon
-        title="正式 Web API 尚未接入 Configuration Service 的资源编辑接口。"
-      />
-    </template>
-    <el-empty v-else-if="!siteId" description="请在项目配置中选择风场" :image-size="80" />
+    <el-empty v-if="!siteId" description="请在项目配置中选择风场" :image-size="80" />
     <div v-else class="workbench-stack" v-loading="loading">
       <el-alert v-if="error" type="error" :closable="false" show-icon :title="error" />
       <el-alert
         v-if="previousHash"
         type="success"
         :closable="false"
-        title="Mock 配置已应用，未通知模块重载"
+        title="配置已应用，未通知模块重载"
         show-icon
       />
       <el-descriptions v-if="snapshot" border :column="1" size="small">
@@ -227,9 +218,7 @@ function display(value: unknown) {
           >Apply</el-button
         >
       </div>
-      <p class="app-caption">
-        仅编辑本次预览的合成配置，不写真实 SQLite 或现场设备。配置更新页展示同一个 Mock Hash。
-      </p>
+      <p class="app-caption">应用后请核对配置版本，再按需通知模块重载。</p>
     </div>
   </WorkbenchPanel>
   <el-dialog

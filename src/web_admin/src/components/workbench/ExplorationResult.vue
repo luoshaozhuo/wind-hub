@@ -3,16 +3,22 @@ import { computed } from 'vue'
 import type { EChartsOption } from 'echarts'
 import type { AnalysisResult } from '../../domain/exploration'
 import WorkbenchChart from './WorkbenchChart.vue'
-import { baseChartOption, baseAxisLabel, baseSplitLine } from '../../utils/chartTheme'
+import {
+  workbenchTrendLegend,
+  baseChartOption,
+  baseAxisLabel,
+  baseSplitLine,
+} from '../../utils/chartTheme'
 const props = defineProps<{ result: AnalysisResult; label: string }>()
 const chart = computed<EChartsOption>(() => {
   const value = props.result
   if (!value) return {}
   const h = value.heat
+  const theme = baseChartOption()
   const base: EChartsOption = {
-    ...baseChartOption(),
+    ...theme,
     animation: false,
-    tooltip: { trigger: 'item' },
+    tooltip: { ...theme.tooltip, trigger: 'item' },
     grid: { left: 14, right: 25, top: 48, bottom: h ? 82 : 50, containLabel: true },
     xAxis: {
       type: h ? 'category' : 'value',
@@ -36,6 +42,7 @@ const chart = computed<EChartsOption>(() => {
     return {
       ...base,
       visualMap: {
+        textStyle: theme.textStyle,
         min: 0,
         max: Math.max(...h.points.map((p) => p[2]), 1),
         orient: 'horizontal',
@@ -46,7 +53,7 @@ const chart = computed<EChartsOption>(() => {
     }
   return {
     ...base,
-    legend: value.series.length > 1 ? { top: 0 } : undefined,
+    legend: value.series.length > 1 ? workbenchTrendLegend(theme.textStyle) : undefined,
     series: value.series.map((s) => ({
       name: s.name,
       type: s.kind ?? 'line',

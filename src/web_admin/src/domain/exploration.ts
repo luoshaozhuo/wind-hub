@@ -5,7 +5,7 @@ export const analysisThemes = [
   [
     'AnalysisFatigue',
     '疲劳损伤',
-    '将样例应力循环与示例 S–N 曲线对照，计算当前窗口的疲劳损伤。',
+    '将应力循环与示例 S–N 曲线对照，计算当前窗口的疲劳损伤。',
     'fatigue',
   ],
   [
@@ -14,7 +14,7 @@ export const analysisThemes = [
     '从风速和所选信号中提取典型工况，并查看不同工况下的载荷谱。',
     'cluster',
   ],
-  ['AnalysisBias', '模型偏差', '检查实测样例与给定模型基线的残差。', 'bias'],
+  ['AnalysisBias', '模型偏差', '检查实测与给定模型基线的残差。', 'bias'],
 ] as const
 
 export const explorationMethods = {
@@ -55,7 +55,7 @@ export type Selection = {
   length: number
 }
 export const windowSizes = [120, 180, 240]
-export const datasetVersion = 'wind-hub-synthetic-v1'
+
 export type Sample = {
   time: number
   wind: number
@@ -74,31 +74,6 @@ export type AnalysisResult = {
 }
 
 export const signalUnit = (signal: Signal) => (signal === 'load' ? 'kN·m' : 'kW')
-export function getSamples(selection: Selection, device = selection.device): Sample[] {
-  const second = device === 'WTG-02'
-  const generated = Array.from({ length: 300 }, (_, time) => {
-    const regime = (Math.floor(time / 38) + Math.floor(time / 114)) % 3
-    const wind = 6.5 + regime * 1.7 + Math.sin(time / 7) * 0.7 + Math.sin(time / 2.9) * 0.25
-    const model = 13 * wind * wind
-    const disturbance =
-      time >= 145 && time <= 168 ? Math.sin(((time - 145) / 23) * Math.PI) * 165 : 0
-    return {
-      time,
-      wind,
-      model,
-      regime,
-      power: model - (second ? 33 : 0) + Math.sin(time / 3) * 24 - (second ? 0.4 : 1) * disturbance,
-      load:
-        240 +
-        (second ? 9 : 0) +
-        wind * 10 +
-        15 * Math.sin((time * Math.PI) / 4) +
-        (time >= 145 && time <= 168 ? 24 * Math.sin((time * Math.PI) / 2) : 0),
-    }
-  })
-  return generated.slice(selection.start, selection.start + selection.length)
-}
-
 const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / (a.length || 1)
 // Keep mean() outside the per-value loop when computing centered signals.
 function center(a: number[]) {
@@ -171,14 +146,21 @@ export function loadRegimeCycles(samples: Sample[], regime?: number) {
   return blocks.flatMap(rainflow)
 }
 
-export function runAnalysis(
+export type AnalysisSeries = {
+  source: string
+  datasetVersion: string
+  samples: Sample[]
+  comparison?: Sample[]
+}
+export function analyzeSeries(
   selection: Selection,
   method: Method,
   parameter: number,
+  series: AnalysisSeries,
 ): AnalysisResult {
   if (!windowSizes.includes(selection.length) || ![0, 30, 60].includes(selection.start))
-    throw new Error('请选择可用的样例范围。')
-  const samples = getSamples(selection),
+    throw new Error('请选择可用的范围。')
+  const samples = series.samples,
     ys = samples.map((row) => row[selection.signal]),
     winds = samples.map((row) => row.wind)
   const unit = signalUnit(selection.signal)
@@ -189,7 +171,7 @@ export function runAnalysis(
   const result: AnalysisResult = {
     x: '相对时间（s）',
     y: unit,
-    caption: '合成数据，等间隔采样 1 Hz。',
+    caption: '等间隔采样 1 Hz。',
     metrics: [],
     series: [],
   }
@@ -197,7 +179,7 @@ export function runAnalysis(
   const step = Number.isFinite(parameter) ? parameter : 0
   switch (method) {
     case 'time':
-      result.series = [line('样例信号', ys)]
+      result.series = [line('信号', ys)]
       result.metrics = [
         ['最小', metric(Math.min(...ys), unit)],
         ['最大', metric(Math.max(...ys), unit)],
@@ -401,13 +383,21 @@ export function runAnalysis(
     }
     case 'compare': {
       const other = selection.device === 'WTG-01' ? 'WTG-02' : 'WTG-01'
-      const second = getSamples(selection, other).map((s) => s[selection.signal])
+      if (
+        !series.comparison ||
+        series.comparison.length !== samples.length ||
+        series.comparison.some(
+          (r, i) => r.time !== samples[i].time || !Number.isFinite(r[selection.signal]),
+        )
+      )
+        throw Error('对比序列缺失或时间不对齐。')
+      const second = series.comparison.map((s) => s[selection.signal])
       result.series = [line(selection.device, ys), line(other, second)]
       result.metrics = [
         ['平均差值 A−B', metric(mean(ys.map((v, i) => v - second[i])), unit)],
         ['差值 RMSE', metric(rmse(ys.map((v, i) => v - second[i])), unit)],
       ]
-      result.caption = '两个合成序列按同一时间戳对齐。现场分析仍需校验单位、数据质量和可比工况。'
+      result.caption = '两个序列按同一时间戳对齐。现场分析仍需校验单位、数据质量和可比工况。'
       break
     }
     case 'load': {
@@ -440,9 +430,7 @@ export function runAnalysis(
         ['最大范围', metric(max, unit)],
       ]
       result.caption =
-        (chosen === undefined
-          ? '全部工况。'
-          : ['样例低风区。', '样例中风区。', '样例高风区。'][chosen]) +
+        (chosen === undefined ? '全部工况。' : ['低风区。', '中风区。', '高风区。'][chosen]) +
         '分段雨流计数保留残余半循环，不连接不连续片段；不估算寿命或 DEL。'
       break
     }
@@ -453,7 +441,7 @@ export function runAnalysis(
       const referenceCycles = 2e6
       const sectionModulus = 0.002
       const cycles = rainflow(ys).filter((c) => c.range > 0)
-      if (!cycles.length) throw Error('样例中未找到可用载荷循环。')
+      if (!cycles.length) throw Error('中未找到可用载荷循环。')
       const allowable = (stress: number) => referenceCycles * (referenceStress / stress) ** slope
       const stresses = cycles.map((c) => c.range / (1000 * sectionModulus))
       const damage = cycles.reduce((sum, c, i) => sum + c.weight / allowable(stresses[i]), 0)
@@ -489,14 +477,14 @@ export function runAnalysis(
       break
     }
     case 'bias': {
-      if (selection.signal !== 'power') throw new Error('样例模型仅预测功率。请选择「有功功率」。')
+      if (selection.signal !== 'power') throw new Error('模型仅预测功率。请选择「有功功率」。')
       const residual = ys.map((y, i) => y - samples[i].model)
-      result.series = [line('残差（样例值 − 模型）', residual)]
+      result.series = [line('残差（值 − 模型）', residual)]
       result.metrics = [
         ['平均偏差', metric(mean(residual), unit)],
         ['RMSE', metric(rmse(residual), unit)],
       ]
-      result.caption = '与给定的合成模型基线比较，不训练或修改数字孪生。'
+      result.caption = '与给定的模型基线比较，不训练或修改数字孪生。'
       break
     }
   }

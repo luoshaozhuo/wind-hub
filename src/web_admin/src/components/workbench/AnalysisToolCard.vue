@@ -9,7 +9,7 @@ import {
   parameterLabels,
   parameterOptionsFor,
 } from '../../domain/analysisBoard'
-import { explorationMethods, runAnalysis } from '../../domain/exploration'
+import { explorationMethods, analyzeSeries } from '../../domain/exploration'
 import type { AnalysisResult, Method, Selection } from '../../domain/exploration'
 
 const props = defineProps<{
@@ -17,6 +17,7 @@ const props = defineProps<{
   methods: readonly Method[]
   initialMethod: Method
   initialParameter?: number
+  series?: import('../../domain/exploration').AnalysisSeries
   selection: Selection
 }>()
 defineEmits<{ remove: [] }>()
@@ -33,7 +34,7 @@ watch(
   { flush: 'sync' },
 )
 watch(
-  [() => props.selection, method, parameter],
+  [() => props.series, () => props.selection, method, parameter],
   () => {
     result.value = undefined
     error.value = ''
@@ -41,8 +42,14 @@ watch(
   { deep: true, flush: 'sync' },
 )
 function run() {
+  if (!props.series) return
   try {
-    result.value = runAnalysis({ ...props.selection }, method.value, parameter.value)
+    result.value = analyzeSeries(
+      { ...props.selection },
+      method.value,
+      parameter.value,
+      props.series,
+    )
     error.value = ''
   } catch (cause) {
     result.value = undefined
@@ -50,7 +57,8 @@ function run() {
   }
 }
 function download() {
-  if (result.value) downloadAnalysis(props.selection, method.value, parameter.value, result.value)
+  if (result.value && props.series)
+    downloadAnalysis(props.selection, method.value, parameter.value, result.value, props.series)
 }
 </script>
 <template>
@@ -91,7 +99,12 @@ function download() {
           </el-form-item>
         </div>
         <div class="tool-actions">
-          <el-button type="primary" class="app-primary-action" size="small" native-type="submit"
+          <el-button
+            type="primary"
+            class="app-primary-action"
+            size="small"
+            :disabled="!series"
+            native-type="submit"
             >运行分析</el-button
           >
           <el-button v-if="result" size="small" @click="download">下载分析记录</el-button>

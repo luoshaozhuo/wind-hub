@@ -1,19 +1,22 @@
-import { datasetVersion, explorationMethods, windowSizes } from './exploration'
+import { explorationMethods, windowSizes } from './exploration'
 import type { AnalysisResult, Method, Selection } from './exploration'
 
 export type AnalysisSnapshot = { selection: Selection; method: Method; parameter: number }
-const key = 'wind-hub:explore:' + datasetVersion
+const key = 'wind-hub:explore:v1'
 // Separate the reusable range from the next navigation's preconfigured card.
-export function writeAnalysisSnapshot(snapshot: AnalysisSnapshot, handoff = false) {
+export function writeAnalysisSnapshot(snapshot: AnalysisSnapshot, handoff = false, farm = '') {
   try {
-    sessionStorage.setItem(key + (handoff ? ':handoff' : ''), JSON.stringify(snapshot))
+    sessionStorage.setItem(
+      key + ':' + encodeURIComponent(farm) + (handoff ? ':handoff' : ''),
+      JSON.stringify(snapshot),
+    )
   } catch {
     /* Browser storage is optional. */
   }
 }
-export function readAnalysisSnapshot(handoff = false): AnalysisSnapshot | undefined {
+export function readAnalysisSnapshot(handoff = false, farm = ''): AnalysisSnapshot | undefined {
   try {
-    const id = key + (handoff ? ':handoff' : '')
+    const id = key + ':' + encodeURIComponent(farm) + (handoff ? ':handoff' : '')
     const s = JSON.parse(sessionStorage.getItem(id) ?? 'null')
     if (handoff) sessionStorage.removeItem(id)
     if (
@@ -78,10 +81,11 @@ export function downloadAnalysis(
   method: Method,
   parameter: number,
   result: AnalysisResult,
+  series: Pick<import('./exploration').AnalysisSeries, 'source' | 'datasetVersion'>,
 ) {
   const record = {
-    source: 'synthetic',
-    datasetVersion,
+    source: series.source,
+    datasetVersion: series.datasetVersion,
     selection,
     method,
     parameter,

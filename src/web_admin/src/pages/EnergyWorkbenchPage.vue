@@ -1,27 +1,25 @@
 <script setup lang="ts">
 import { useTaskTab } from '../composables/useTaskTab'
-import { computed, onMounted, onScopeDispose, ref, watch } from 'vue'
+import { computed, shallowRef, onScopeDispose, ref, watch } from 'vue'
 import { confirmChange } from '../composables/useEditGuard'
 import { formatTimestamp } from '../utils/format'
 import type { EChartsOption } from 'echarts'
 import { useEnergyWorkbench } from '../composables/useWorkbench'
-import { WORKBENCH_MOCK } from '../api/workbench'
 import { energyStrategies, energyTargetLimits } from '../domain/workbench'
 import type { EnergyChannel, EnergyOperation } from '../domain/workbench'
 import { formatMeasurement } from '../utils/format'
-import { workbenchTimeSeries } from '../utils/chartTheme'
+import { workbenchTimeSeries, workbenchTrendLegend } from '../utils/chartTheme'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
-import WorkbenchConnection from '../components/workbench/WorkbenchConnection.vue'
 import WorkbenchChart from '../components/workbench/WorkbenchChart.vue'
 import EnergyFarmOverview from '../components/workbench/EnergyFarmOverview.vue'
 import EnergyFarmSummary from '../components/workbench/EnergyFarmSummary.vue'
 import EnergyTrendControls from '../components/workbench/EnergyTrendControls.vue'
-import { latestUnitFeedback } from '../domain/energyResponse'
+
 import EnergyResponseMetrics from '../components/workbench/EnergyResponseMetrics.vue'
 import EnergySingleControl from '../components/workbench/EnergySingleControl.vue'
 import { useEnergyRecording } from '../composables/useEnergyRecording'
-import { energyPlotFrames, energyWindow, sampleEnergyFrame } from '../domain/energyTelemetry'
+import { energyPlotFrames } from '../domain/energyTelemetry'
 import type { EnergyCursor, EnergyFrame, EnergyMinutes } from '../domain/energyTelemetry'
 import EnergyTurbineObservation from '../components/workbench/EnergyTurbineObservation.vue'
 
@@ -34,9 +32,8 @@ import { energyUnitSignalKeys } from '../domain/energyUnitSignals'
 const props = defineProps<{
   section: 'debug' | 'control' | 'results'
   farm: string
-  seeded: boolean
 }>()
-const { data, error, loading, operate } = useEnergyWorkbench(props.farm, () => props.seeded)
+const { data, error, loading, operate } = useEnergyWorkbench(props.farm)
 const target = ref<number>()
 const targetChannel = ref<EnergyChannel>('P')
 const minutes = ref<EnergyMinutes>(10)
@@ -44,17 +41,10 @@ const manual = computed(() => data.value?.automatic === false)
 const targetUnit = computed(() => (targetChannel.value === 'P' ? 'kW' : 'kvar'))
 const targetLimit = computed(() => energyTargetLimits[targetChannel.value])
 const busy = computed(() => authorizing.value || loading.value)
-const liveNow = ref(Date.now())
-let liveTicker: number | undefined
-onMounted(() => {
-  liveTicker = window.setInterval(() => {
-    liveNow.value = Date.now()
-  }, 1000)
-})
-onScopeDispose(() => {
-  if (liveTicker !== undefined) window.clearInterval(liveTicker)
-})
-const liveSample = computed(() => frameAt(Math.floor(liveNow.value / 1000) * 1000))
+const liveSample = computed<EnergyFrame>(
+  () => data.value?.frames[data.value.frames.length - 1] ?? { at: 0, farm: [], units: {} },
+)
+const liveNow = computed(() => liveSample.value.at)
 const liveDevices = computed(() =>
   (data.value?.devices ?? []).map((unit) => {
     const [p, q, wind] = liveSample.value.units[unit.id] ?? []
@@ -92,47 +82,53 @@ onScopeDispose(() => {
 })
 const farmActive = computed(() => props.section === 'control' && !onDevice.value && !!data.value)
 const singleActive = computed(() => onDevice.value && !!deviceStatus.value?.communicating)
-const frameAt = (at: number): EnergyFrame =>
-  data.value ? sampleEnergyFrame(data.value.telemetry, at) : { at, farm: [], units: {} }
-const farmRecorder = useEnergyRecording(props.farm, frameAt, farmActive)
+const source = () => data.value?.source ?? ''
+const farmRecorder = useEnergyRecording(
+  props.farm,
+  () => (error.value ? undefined : liveSample.value),
+  farmActive,
+  'farm',
+  source,
+)
 const singleRecorder = useEnergyRecording(
   props.farm,
-  (at) => {
-    const selected = frameAt(at).units[device.value]
-    return { at, farm: [], units: selected ? { [device.value]: selected } : {} }
+  () => {
+    const selected = liveSample.value.units[device.value]
+    return !error.value && selected
+      ? { at: liveNow.value, farm: [], units: { [device.value]: selected } }
+      : undefined
   },
   singleActive,
   'single',
+  source,
 )
 const recorder = computed(() => (onDevice.value ? singleRecorder : farmRecorder))
 const takeView = computed(() => recorder.value.recording.value || recorder.value.reviewing.value)
-const trendEnd = computed(() => {
-  return Math.floor(recorder.value.now.value / 1000) * 1000
-})
-const frames = computed(() =>
-  takeView.value
-    ? energyPlotFrames(recorder.value.frames.value)
-    : data.value
-      ? energyWindow(data.value.telemetry, trendEnd.value, minutes.value)
-      : [],
+const frozen = shallowRef<typeof data.value>()
+watch(
+  [recorder, () => recorder.value.paused.value],
+  ([, paused]) => {
+    frozen.value = paused ? data.value : undefined
+  },
+  { flush: 'sync' },
 )
+const observed = computed(() => frozen.value ?? data.value)
+const frames = computed(() => {
+  if (takeView.value) return energyPlotFrames(recorder.value.frames.value)
+  const window = observed.value?.frames ?? []
+  const end = window[window.length - 1]?.at ?? 0
+  return window.filter((frame) => frame.at >= end - minutes.value * 60000)
+})
 const sampleTimeFormat = new Intl.DateTimeFormat('zh-CN', { timeStyle: 'medium', hourCycle: 'h23' })
 const liveTrendHint = computed(() => {
   if (recorder.value.paused.value || takeView.value || !frames.value.length) return undefined
   const at = frames.value[frames.value.length - 1]?.at
   return at === undefined ? undefined : '采样中 · 最新样本 ' + sampleTimeFormat.format(at)
 })
-const observedAt = computed(() =>
-  takeView.value && frames.value.length
-    ? frames.value[frames.value.length - 1]!.at
-    : recorder.value.paused.value
-      ? trendEnd.value
-      : liveNow.value,
-)
 const singleFeedback = computed(() =>
-  data.value && !singleRecorder.reviewing.value
-    ? latestUnitFeedback(data.value.telemetry, device.value, observedAt.value)
-    : undefined,
+  singleRecorder.reviewing.value
+    ? undefined
+    : observed.value?.unitResponses[device.value]?.feedback,
 )
 const selectedSample = computed(() => liveSample.value.units[device.value] ?? [])
 const isFiniteNumber = (value: number | null | undefined): value is number =>
@@ -167,7 +163,7 @@ function moveCursor(id: string, at?: number) {
     if (index >= 0) cursor.value = { id, at, index }
   } else if (at === undefined && cursor.value?.id === id) cursor.value = undefined
 }
-watch([trendEnd, () => data.value?.telemetry], () => {
+watch(frames, () => {
   if (!cursor.value) return
   const index = frames.value.findIndex(({ at }) => at === cursor.value?.at)
   cursor.value = index < 0 ? undefined : { ...cursor.value, index }
@@ -182,15 +178,16 @@ const copy = computed(
       control: { title: '控制台' },
       results: {
         title: '效果分析',
-        description: '对比最近一次演示中的有功目标与实测，不作为现场验收数据。',
+        description: '对比有功目标与实测值。',
       },
     })[props.section],
 )
 const chart = computed<EChartsOption>(() => {
   const history = data.value?.history ?? []
+  const base = workbenchTimeSeries('kW')
   return {
-    ...workbenchTimeSeries('kW'),
-    legend: {},
+    ...base,
+    legend: workbenchTrendLegend(base.textStyle),
     series: [
       {
         name: '有功目标',
@@ -209,8 +206,7 @@ const chart = computed<EChartsOption>(() => {
   }
 })
 async function submit(operation: EnergyOperation, label: string, done?: () => void) {
-  if (busy.value || !WORKBENCH_MOCK || !props.seeded || !data.value || props.section !== 'control')
-    return
+  if (busy.value || !data.value || props.section !== 'control') return
   const unit =
     'device' in operation
       ? data.value.devices.find((item) => item.id === operation.device)
@@ -254,18 +250,17 @@ async function submit(operation: EnergyOperation, label: string, done?: () => vo
           formatMeasurement(readings.measuredKvar, 7) +
           ' kvar' +
           range +
-          '。仅改变模拟状态。',
-        '执行模拟操作',
+          '。请核对操作范围及当前控制方式。',
+        '确认执行',
       ))
     )
       return
   } finally {
     authorizing.value = false
   }
-  if (!alive || !props.seeded || loading.value || initial !== context()) return
+  if (!alive || loading.value || initial !== context()) return
   operate(operation, {
     onSuccess: () => {
-      liveNow.value = Date.now()
       done?.()
     },
   })
@@ -302,12 +297,10 @@ function submitTarget() {
       <el-tab-pane label="全场控制" name="farm" />
       <el-tab-pane label="单机控制" name="device" />
     </el-tabs>
-    <WorkbenchConnection feature="能量管理" />
+
     <el-alert v-if="error" :title="error.message" type="error" :closable="false" show-icon />
-    <el-empty
-      v-if="WORKBENCH_MOCK && !seeded"
-      :description="farm ? '当前风场未接入能量管理 Mock' : '请先在基本配置中选择风场'"
-    />
+    <el-empty v-if="!farm" description="请先在基本配置中选择风场" />
+    <el-skeleton v-else-if="!data && !error" animated />
     <template v-else-if="data">
       <div v-if="section !== 'control'" class="workbench-grid admin-compact-stack">
         <el-card shadow="never">
@@ -362,7 +355,7 @@ function submitTarget() {
             <section class="farm-control-side" aria-label="风场控制">
               <div class="farm-switches" aria-label="全场控制开关">
                 <label class="farm-switch-row">
-                  <strong title="仅控制模拟策略投入；退出后才能手工设定">投入</strong>
+                  <strong title="仅控制策略投入；退出后才能手工设定">投入</strong>
                   <el-switch
                     :model-value="data.automatic"
                     aria-label="全场自动投入"
@@ -436,10 +429,11 @@ function submitTarget() {
                 @time-cursor="moveCursor('farm', $event)"
               />
               <EnergyResponseMetrics
-                :feedback="farmRecorder.reviewing.value ? undefined : (data.feedback ?? undefined)"
+                :feedback="
+                  farmRecorder.reviewing.value ? undefined : (observed?.feedback ?? undefined)
+                "
                 :reviewing="farmRecorder.reviewing.value"
-                :telemetry="data.telemetry"
-                :observed-at="observedAt"
+                :stats="observed?.response"
               />
             </section>
           </div>
@@ -531,11 +525,9 @@ function submitTarget() {
                 :status-hint="liveTrendHint"
               />
               <EnergyResponseMetrics
-                :device="device"
                 :feedback="singleFeedback"
                 :reviewing="singleRecorder.reviewing.value"
-                :telemetry="data.telemetry"
-                :observed-at="observedAt"
+                :stats="observed?.unitResponses[device]?.response"
               />
               <TurbineObservationToolbar v-model:mode="singleAxisMode" fixed-expands>
                 <template #variables>
