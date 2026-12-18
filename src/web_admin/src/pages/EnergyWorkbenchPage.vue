@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ControlTiming from '../components/workbench/ControlTiming.vue'
 import TrialPanel from '../components/workbench/TrialPanel.vue'
 import { useTaskTab } from '../composables/useTaskTab'
 import { computed, shallowRef, onScopeDispose, ref, watch } from 'vue'
@@ -298,9 +299,16 @@ function submitTarget() {
     <template v-if="section === 'debug' && farm"
       ><el-tabs v-model="debugTab"
         ><el-tab-pane label="试验管理" name="trials" /><el-tab-pane
-          label="试验记录"
-          name="records" /></el-tabs
-      ><TrialPanel :key="farm" :farm="farm" :records="debugTab === 'records'"
+          label="控制时序"
+          name="timing" /><el-tab-pane label="试验记录" name="records" /></el-tabs
+      ><ControlTiming
+        v-if="debugTab === 'timing'"
+        :farm="farm"
+        :devices="data?.devices.map((u) => u.id) ?? []" /><TrialPanel
+        v-else
+        :key="farm"
+        :farm="farm"
+        :records="debugTab === 'records'"
     /></template>
     <el-tabs v-if="section === 'control'" v-model="scope" aria-label="控制范围">
       <el-tab-pane label="全场控制" name="farm" />

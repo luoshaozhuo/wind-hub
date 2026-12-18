@@ -1,3 +1,4 @@
+import { historyHandler } from './controlHistory'
 import { trialHandlers, trialLocked } from './trials'
 import { eventHandlers, projectEvent } from './events'
 import { authorize, failure } from './authorization'
@@ -560,6 +561,7 @@ export const workbenchHandlers = [
   ),
   http.get(`${api}/storage`, () => HttpResponse.json(storage)),
   ...eventHandlers(energyForFarm),
+  historyHandler(energyForFarm, () => nativeDraft.value?.hash ?? 'demo'),
   ...trialHandlers(energyForFarm, () => nativeDraft.value?.hash ?? 'demo'),
   ...commandHandlers(energyForFarm, () => nativeDraft.value?.hash ?? 'demo'),
   http.get('*/api/v1/monitor', async ({ request }) => {
