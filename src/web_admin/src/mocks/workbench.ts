@@ -1,3 +1,4 @@
+import { trialHandlers, trialLocked } from './trials'
 import { eventHandlers, projectEvent } from './events'
 import { authorize, failure } from './authorization'
 import { accountRoles } from '../domain/admin'
@@ -559,6 +560,7 @@ export const workbenchHandlers = [
   ),
   http.get(`${api}/storage`, () => HttpResponse.json(storage)),
   ...eventHandlers(energyForFarm),
+  ...trialHandlers(energyForFarm, () => nativeDraft.value?.hash ?? 'demo'),
   ...commandHandlers(energyForFarm, () => nativeDraft.value?.hash ?? 'demo'),
   http.get('*/api/v1/monitor', async ({ request }) => {
     const denied = authorize(request, accountRoles)
@@ -596,6 +598,15 @@ export const workbenchHandlers = [
     const operation = (await request.json()) as EnergyOperation
     if (request.signal.aborted || !(await eligibleEnergy(request)))
       return fail('请求已取消或风场已变化。', 409)
+    if (
+      trialLocked(
+        new URL(request.url).searchParams.get('farm') ?? '',
+        energy,
+        nativeDraft.value?.hash ?? 'demo',
+      ) &&
+      !(operation.action === 'set-enabled' && !operation.enabled)
+    )
+      return failure('主动试验期间禁止普通调节。', 409)
     const error = applyEnergyOperation(energy, operation)
     return error
       ? fail(error.message, error.status)

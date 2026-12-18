@@ -7,13 +7,13 @@ export type Page<T> = {
   next_cursor: string | null
 }
 /** 用于需要全量本地筛选的管理列表。跨快照拒绝拼接。 */
-export async function readAll<T>(path: string, signal: AbortSignal) {
+export async function readAll<T>(path: string, signal: AbortSignal, size = 500) {
   const rows: T[] = []
   const seen = new Set<string>()
   let snapshot: string | undefined
   let cursor = ''
   do {
-    const query = new URLSearchParams({ page_size: '500' })
+    const query = new URLSearchParams({ page_size: String(size) })
     if (cursor) query.set('cursor', cursor)
     const page: Page<T> = await resource(
       path + (path.includes('?') ? '&' : '?') + query,

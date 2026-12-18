@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TrialPanel from '../components/workbench/TrialPanel.vue'
 import { useTaskTab } from '../composables/useTaskTab'
 import { computed, shallowRef, onScopeDispose, ref, watch } from 'vue'
 import { confirmChange } from '../composables/useEditGuard'
@@ -61,6 +62,7 @@ const canTarget = computed(
     target.value >= targetLimit.value.min &&
     target.value <= targetLimit.value.max,
 )
+const debugTab = useTaskTab('energy/EnergyDebug')
 const scope = useTaskTab('energy/EnergyControl')
 const device = ref('')
 const deviceStatus = computed(() => data.value?.devices.find(({ id }) => id === device.value))
@@ -293,6 +295,13 @@ function submitTarget() {
 <template>
   <div class="workbench-stack admin-compact-stack energy-workbench">
     <WorkbenchHeader compact v-bind="copy" />
+    <template v-if="section === 'debug' && farm"
+      ><el-tabs v-model="debugTab"
+        ><el-tab-pane label="试验管理" name="trials" /><el-tab-pane
+          label="试验记录"
+          name="records" /></el-tabs
+      ><TrialPanel :key="farm" :farm="farm" :records="debugTab === 'records'"
+    /></template>
     <el-tabs v-if="section === 'control'" v-model="scope" aria-label="控制范围">
       <el-tab-pane label="全场控制" name="farm" />
       <el-tab-pane label="单机控制" name="device" />
@@ -354,6 +363,20 @@ function submitTarget() {
           <div class="farm-control-grid">
             <section class="farm-control-side" aria-label="风场控制">
               <div class="farm-switches" aria-label="全场控制开关">
+                <label class="farm-switch-row">
+                  <strong>服务使能</strong>
+                  <el-switch
+                    :model-value="data.enabled"
+                    aria-label="能量管理服务使能"
+                    :disabled="busy || !data.writable"
+                    @change="
+                      submit(
+                        { action: 'set-enabled', enabled: $event === true },
+                        $event ? '启用能量管理' : '停用能量管理并退出主动试验',
+                      )
+                    "
+                  />
+                </label>
                 <label class="farm-switch-row">
                   <strong title="仅控制策略投入；退出后才能手工设定">投入</strong>
                   <el-switch

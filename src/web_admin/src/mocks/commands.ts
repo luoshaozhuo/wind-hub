@@ -1,3 +1,4 @@
+import { trialLocked } from './trials'
 import { http, HttpResponse } from 'msw'
 import { authorize, failure, once, sessionHeaders } from './authorization'
 import type { Command, CommandResult, MonitorOperation } from '../api/deviceOverview'
@@ -99,6 +100,8 @@ export function commandHandlers(
     if (denied) return denied
     if (!state) return failure('风场不可用。', 404)
     if (version() !== command.config_hash) return failure('配置版本已变化。', 409)
+    if (trialLocked(command.farm_id, state, version()) && command.operation_id !== 'demo.stop')
+      return failure('试验运行中，禁止普通设备调节。', 409)
     const extra = monitoringFleet(command.farm_id, state)
     const source = extra.devices.some((u) => u.id === command.device_id) ? extra : state
     const unit = source.devices.find((u) => u.id === command.device_id)
