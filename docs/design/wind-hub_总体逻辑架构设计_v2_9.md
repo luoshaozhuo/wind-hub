@@ -1,6 +1,6 @@
 <h1 class="title">wind-hub 总体逻辑架构设计</h1>
 
-<p class="subtitle">v2_8 · 20261218 · 总体逻辑架构设计</p>
+<p class="subtitle">v2_9 · 20261218 · 总体逻辑架构设计</p>
 
 <style>
 body {
@@ -268,6 +268,13 @@ flowchart LR
     ST -.->|"可选历史样本"| EE
     EM -.->|"只读控制观测"| EE
     EE -->|"结果与证据"| WEB["Web Server"]
+    N -.->|"独立只读样本"| WEB
+    R -.->|"实时只读"| WEB
+    R -.->|"互锁与反馈"| CM
+    WEB -->|"授权操作"| CM
+    EM -.->|"输入、计算和输出"| ST
+    CM -.->|"实际发送和反馈"| ST
+    ST -.->|"历史与缺口"| WEB
     G1 --> DC["DCEMS"]
     R --> EM["EnergyManager"]
     CFG["Configuration"] -.-> EM

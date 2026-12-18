@@ -1,6 +1,6 @@
 <h1 class="title">Wind Hub Web App 页面设计规范</h1>
 
-<p class="subtitle">v1_0 · 20261218</p>
+<p class="subtitle">v1_1 · 20261218</p>
 
 <style>
 body {

@@ -1,6 +1,6 @@
 <h1 class="title">wind-hub Collector 软件设计</h1>
 
-<p class="subtitle">v2_27 · 20261218 · Collector 软件设计</p>
+<p class="subtitle">v2_28 · 20261218 · Collector 软件设计</p>
 
 <style>
 body {
@@ -2046,19 +2046,19 @@ Collector 为独立 Service，工业设备、Configuration 和 NATS/JetStream �
 
 # 7. 对外接口与通信契约
 
-公共接口以冻结的《Common_接口设计_v1_8.md》为权威：GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose、GetConfig、ReloadConfig、Watch。专用 CollectorService 和 SampleBatch 数据契约在本模块设计明确，
+公共接口以冻结的《Common_接口设计_v1_9.md》为权威：GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose、GetConfig、ReloadConfig、Watch。专用 CollectorService 和 SampleBatch 数据契约在本模块设计明确，
 
 面向 EnergyManager 的设备输入应保留真实来源时标、业务点身份、质量与全局配置 Hash；Collector 只采集和发布，不计算设备功率分配，也不代替 Commander 判定控制指令是否执行成功。
 
 ## 7.1 接口分类与责任
 
-公共 RPC 以冻结 Common v1_8 为唯一规范，CollectorService 的十一项专属接口由本章及正式 Contracts 规定。GetConfig/ReloadConfig 仅属于 CommonService；不得保留独立替代 RPC。字段、流模式、身份与错误必须依据正式契约，不以当前代码实现状态变更设计。
+公共 RPC 以冻结 Common v1_9 为唯一规范，CollectorService 的十一项专属接口由本章及正式 Contracts 规定。GetConfig/ReloadConfig 仅属于 CommonService；不得保留独立替代 RPC。字段、流模式、身份与错误必须依据正式契约，不以当前代码实现状态变更设计。
 
 <p class="table-caption">表 7-1 接口分类与责任</p>
 
 | 类别 | 接口及方向 | 权威及本模块责任 |
 |---|---|---|
-| 公共入站 | CommonService 九项 RPC | Common v1_8；本模块来源与错误映射见7.3 |
+| 公共入站 | CommonService 九项 RPC | Common v1_9；本模块来源与错误映射见7.3 |
 | 专用入站 | CollectorService 十一项 Unary RPC | 本章7.2完整定义 |
 | 配置出站 | Configuration.GetServiceRuntimeConfig(SERVICE_COLLECTOR, service_id) | Configuration 正式设计；取得同事务 DTO/Hash，校验失败不应用 |
 | 工业协议出站 | Core ProtocolPort：READ、READ_MANY、SUBSCRIBE、LISTEN、INTERROGATE 等实际声明能力 | Core 最新正式设计；按配置选择能力，不模拟不支持的原生操作；异常及资源所有权见4.5、8 |
@@ -2249,11 +2249,11 @@ Collector 的主动 ReadPoints、任务控制与指标诊断沿正式业务 Prot
 | `SampleBatch` 设备样本 | Pydantic 结构化消息 | device_id、point_id、配置闭包、采样时间、质量及 TTL | 历史完整行不得拆分，NATS ACK 不等于 TDengine 持久确认 |
 | `GetPublishingStatus` | channel | 当前发布通道的连接、积压、确认等事实 | 不伪报下游数据已消费 |
 
-目标 gRPC 消息字段号见第 7.2.6 节，公共消息字段以 Common v1_8 为准。不同协议的原生批读能力以真实 Driver 能力声明为限。
+目标 gRPC 消息字段号见第 7.2.6 节，公共消息字段以 Common v1_9 为准。不同协议的原生批读能力以真实 Driver 能力声明为限。
 
 ### 7.2.8 专用 RPC 字段完整约束与异常
 
-以下表格与完整 `collector.proto`、§7.2.1～§7.2.7 的业务语义配套；共享 `PointMetadata`、`Sample`、`OperationRequest` 等字段以 Common v1_8 为唯一权威。Protobuf 非 optional 标量不携带显式 presence；不能把默认零值判作有效测量。
+以下表格与完整 `collector.proto`、§7.2.1～§7.2.7 的业务语义配套；共享 `PointMetadata`、`Sample`、`OperationRequest` 等字段以 Common v1_9 为唯一权威。Protobuf 非 optional 标量不携带显式 presence；不能把默认零值判作有效测量。
 
 <p class="table-caption">表 7-8 Collector 专用消息逐字段合法域、单位与副作用（56 项）</p>
 
@@ -2383,7 +2383,7 @@ class SampleBatch(BaseModel):
 
 ## 7.3 公共接口实现和错误映射
 
-Collector 实现 Common v1_8 九项 RPC；只引用公共字段定义，不复制/改写共享 Proto。每项必须使用 Collector 的真实设备、采集任务和 NATS 发布证据，而非静态模板值。
+Collector 实现 Common v1_9 九项 RPC；只引用公共字段定义，不复制/改写共享 Proto。每项必须使用 Collector 的真实设备、采集任务和 NATS 发布证据，而非静态模板值。
 
 <p class="table-caption">表 7-10 Collector Common RPC 的来源、有效性及错误规则</p>
 
@@ -2399,7 +2399,7 @@ Collector 实现 Common v1_8 九项 RPC；只引用公共字段定义，不复�
 | `ReloadConfig` | Configuration 同一快照中 SERVICE_COLLECTOR 目标 DTO/Hash，设备级切换状态 | 仅安全提交后更新活动 Hash；UNCHANGED/APPLIED/FAILED/RESTART_REQUIRED | 旧会话未收敛/对象非法时保持旧配置，禁止盲重采 |
 | `Watch` | service.status 的真实首帧及变化序列；GetServiceStatusResponse 为强类型载荷 | 流内 sequence 递增、发出时刻、活动 Hash 有效，有界背压时显式 Gap | 未知 Topic/Filter/权限拒绝，取消释放订阅；绝不触发额外采样或控制 |
 
-本模块按冻结《Common_接口设计_v1_8.md》实现 `Watch(WatchRequest) returns (stream WatchFrame)`。基础 Topic `service.status` 为必备，Filter 为缺失或空 `Any`，Payload 固定为 `GetServiceStatusResponse`；连接建立先发送当前可信快照，随后只在运行/依赖/已生效配置等状态变化时发送新帧。Common 公共帧、Gap、认证、容量和关闭语义不在此重新定义；未知或未授权 Topic、非空错误 Filter、异常 Payload 类型均明确拒绝，导出拥塞有界处理且不得阻塞业务控制或采样。当前不声明新的业务 Topic；未来新增必须先定义专用 Proto 中的 Filter/Payload 及验收场景。 `GetCapabilities.features` 仅在实现后如实声明 `watch:service.status`，不能将设计目标当作已发布能力。
+本模块按冻结《Common_接口设计_v1_9.md》实现 `Watch(WatchRequest) returns (stream WatchFrame)`。基础 Topic `service.status` 为必备，Filter 为缺失或空 `Any`，Payload 固定为 `GetServiceStatusResponse`；连接建立先发送当前可信快照，随后只在运行/依赖/已生效配置等状态变化时发送新帧。Common 公共帧、Gap、认证、容量和关闭语义不在此重新定义；未知或未授权 Topic、非空错误 Filter、异常 Payload 类型均明确拒绝，导出拥塞有界处理且不得阻塞业务控制或采样。当前不声明新的业务 Topic；未来新增必须先定义专用 Proto 中的 Filter/Payload 及验收场景。 `GetCapabilities.features` 仅在实现后如实声明 `watch:service.status`，不能将设计目标当作已发布能力。
 
 **验证目标：**真实 Server Streaming 初始状态帧、一次真实健康/配置变化帧、无状态变化不伪造数据、未知 Topic/非法 Any/无权限拒绝、慢消费者 Gap/背压、断联取消和关闭无残留。必须实际调用已注册的 RPC，不以 Mock 或 Descriptor 代替行为验收。
 
@@ -2691,6 +2691,8 @@ Diagnose 的每个 `DiagnosticStage.observed_at` 是证据观测时刻，`source
 
 Common Info 仅含稳定进程身份字段，Status 只反映已经生效的配置摘要和正在执行的真实 Task；最近 Reload 的结果不改变 Info 的静态身份或已存在的可靠业务记录。失败事件包含可定位对象、业务阶段、请求/样本 ID、时间和原因，不输出第三方授权/秘密或隐藏的配置数据库内部 SQL。
 
+**并行只读观测。** Web Server 以独立授权订阅既有实时 NATS 主题，按 SampleBatch v4 的设备、点表、时间与质量解码，保留源标识。禁止加入 Sink 消费队列、确认其 JetStream 消息或改变采集周期。Web 离线、慢消费和重连不改变采集意图。测试断开观察者并对比生产通路序号和丢弃计数。
+
 # 9. 配置设计
 
 ## 9.1 Service 配置
@@ -2864,7 +2866,7 @@ python -m collector --configuration-endpoint configuration:51060 --service-id co
 | 工况与输入 | 正常、边界、异常及恢复分别执行表 10-6；必须覆盖本 UC 关联 UR 的全部原始异常 |
 | 执行步骤 | 1）通过真实设备和 NATS 对端分别制造网络、协议、采样和发布故障；2）调用 Diagnose 对照分阶段真实证据及 UNKNOWN；3）注入已知计数/质量/时间窗口，核算 GetMetrics 和 GetEvents；4）订阅 Common.Watch 验证首帧、Topic/Filter、Gap、背压与取消；5）恢复后重测并证明零设备写控制。 |
 | 执行与观测 | 由真实协议与独立 gRPC 客户端调用，追踪任务意图、协议 I/O、SampleBatch、NATS Ack、状态/指标和资源关闭证据 |
-| 验收判据 | 诊断安全只读、分段证据有来源；Metrics 分子分母/时间窗口和缺失值可信；Watch 强类型服务状态、首帧、Gap 与取消均按 Common v1_8，订阅不产生采样或写入副作用；完整拒绝/UNKNOWN、禁止副作用、恢复条件必须可判定，不能只核正常成功 |
+| 验收判据 | 诊断安全只读、分段证据有来源；Metrics 分子分母/时间窗口和缺失值可信；Watch 强类型服务状态、首帧、Gap 与取消均按 Common v1_9，订阅不产生采样或写入副作用；完整拒绝/UNKNOWN、禁止副作用、恢复条件必须可判定，不能只核正常成功 |
 | 证据与结果 | 请求/响应、协议帧、消息 ID/质量/时标、配置 Hash、版本和测试 SHA、pytest nodeid、故障窗口及资源收敛；由独立执行记录 |
 
 <p class="table-caption">表 10-6 COL-UC-03 保留的SC 细化工况（非新增 UC）</p>

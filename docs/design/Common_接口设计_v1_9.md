@@ -1,6 +1,6 @@
 <h1 class="title">Common 接口设计</h1>
 
-<p class="subtitle">v1_8 · 20261218</p>
+<p class="subtitle">v1_9 · 20261218</p>
 
 <style>
 body {

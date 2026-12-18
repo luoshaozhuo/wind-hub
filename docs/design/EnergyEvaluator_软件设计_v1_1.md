@@ -1,6 +1,6 @@
 <h1 class="title">EnergyEvaluator 软件设计</h1>
 
-<p class="subtitle">v1_0 · 20261218</p>
+<p class="subtitle">v1_1 · 20261218</p>
 
 <style>
 body {
@@ -1300,7 +1300,7 @@ $$
 
 **评价参数契约。** BasisOptions.category 限 national、regional、contract、internal。必须登记发布机构、地区、对象、版本、条款、原文定位和生效区间，外部依据须经授权人员对照正式发布原件签审。未核实、术语不匹配、适用范围交叉冲突或版本缺失的规则不得出具正式考核结论。内部试算独立批次，禁止冒充法定口径。
 
-RuleOptions.settlement 为结算参数。boundary 指向已校准的计量角色，方向 import 或 export；cycle 为 day、month 或 contract，按 TaskOptions.period_zone 当地日历切分，再转 UTC，跨价段和版本边界拆段。价格按 currency 最小货币单位的百万分之一每 kWh 存为整数，费率窗左闭右开，不得重叠，缺价只出电量和缺价标志。pricing_strategy 取 energy、fixed 或 tiered，分档下界严格递增，从零起，按档内增量计价。先判工况与质量，再计算响应延迟、达标时间、偏差与持续超限，达到 violation_ms 确认，连续恢复 recovery_ms 后闭合，缺样中断连续性。豁免单列命中理由和证据，不删事件。按账期汇总后封顶，十进制定点、半偶舍入到最小货币单位，禁止跨币种合计。证据项、最低覆盖率、允许缺口、账期边界和价格快照随批次固化。禁止在线修改已用条款。
+RuleOptions.settlement 为可选结算参数，启用计费时必填。boundary 指向已校准的计量角色，方向 import 或 export；cycle 为 day、month 或 contract，按 TaskOptions.period_zone 当地日历切分，再转 UTC，跨价段和版本边界拆段。价格按 currency 最小货币单位的百万分之一每 kWh 存为整数，费率窗左闭右开，不得重叠，缺价只出电量和缺价标志。pricing_strategy 取 energy、fixed 或 tiered，分档下界严格递增，从零起，按档内增量计价。先判工况与质量，再计算响应延迟、达标时间、偏差与持续超限，达到 violation_ms 确认，连续恢复 recovery_ms 后闭合，缺样中断连续性。豁免单列命中理由和证据，不删事件。按账期汇总后封顶，十进制定点、半偶舍入到最小货币单位，禁止跨币种合计。证据项、最低覆盖率、允许缺口、账期边界和价格快照随批次固化。禁止在线修改已用条款。
 
 
 **EE Results DB 物理结构。** 独占本地 SQLite，user_version 为 1，启用外键、WAL 与 FULL 同步。下列时间整数字段均为 UTC 毫秒，规范快照按记录对应版本解码。

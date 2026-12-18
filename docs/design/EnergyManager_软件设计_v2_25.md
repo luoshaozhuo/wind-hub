@@ -1,6 +1,6 @@
 <h1 class="title">EnergyManager 软件设计</h1>
 
-<p class="subtitle">v2_24 · 20261218 · EnergyManager 软件设计</p>
+<p class="subtitle">v2_25 · 20261218 · EnergyManager 软件设计</p>
 
 <style>
 body {
@@ -211,7 +211,7 @@ pre code {
     - 2.2.4 EM-UC-04 配置变更与生效
     - 2.2.5 EM-UC-05 服务运行与故障恢复
   - 2.3 关键业务交互
-  - 2.4 用例与原始需求异常全覆盖检查
+  - 2.4 用例覆盖检查
     - 2.4.1 原始异常输入、禁止行为及恢复条件（UC 工况）
 - 3. 逻辑视图
   - 3.1 模块设计（含 Level 1 DFD）
@@ -222,7 +222,7 @@ pre code {
 - 4. 进程视图
   - 4.1 模块生命周期状态机
   - 4.2 模块启动与关闭流程
-    - 4.2.1 冷启动及等待配置
+    - 4.2.1 冷启动流程
     - 4.2.2 退出流程
   - 4.3 运行时执行单元与任务映射
   - 4.4 并发、同步与调度
@@ -235,9 +235,9 @@ pre code {
   - 4.5 资源管理与故障恢复
     - 4.5.1 进程重启与未知指令的控制恢复
 - 5. 开发视图
-  - 5.1 Port–Adapter 目标目录
-  - 5.2 组件职责及对应测试
-  - 5.3 静态依赖方向与 Contracts
+  - 5.1 工程目录结构
+  - 5.2 分层职责及对应测试
+  - 5.3 静态依赖方向与端口实现
     - 5.3.1 端口输入输出与异常归属
   - 5.4 运行时组件与源码责任映射
   - 5.5 模块文件命名及裁剪
@@ -245,10 +245,10 @@ pre code {
   - 6.1 部署拓扑及网络依赖
   - 6.2 网络、资源及故障域
 - 7. 对外接口与通信契约
-  - 7.1 接口与契约归属
+  - 7.1 接口分类与责任
   - 7.2 服务管理及专用接口契约
     - 7.2.1 专用接口完整 Protobuf 目标契约与字段校验
-  - 7.3 接口参数与配置语义
+  - 7.3 公共接口实现和错误映射
     - 7.3.1 专用 RPC 消息结构
     - 7.3.2 EnergyManager 运行配置 Protobuf 结构
     - 7.3.3 设备模型与执行映射的权威来源
@@ -303,13 +303,13 @@ pre code {
     - 10.2.3 TC-03（EM-UC-03）控制数据监视
     - 10.2.4 TC-04（EM-UC-04）配置变更与安全生效
     - 10.2.5 TC-05（EM-UC-05）服务启动、关闭与故障恢复
-  - 10.3 非功能验收及限时能力探索
-  - 10.4 需求—用例—验收追溯
-  - 10.5 验收裁决与证据
+  - 10.3 非功能验收与能力探索
+  - 10.4 需求—用例—测试用例追溯矩阵
+  - 10.5 验收结果与证据要求
 
 # 1. 软件需求
 
-**全局配置 Hash 契约。** EnergyManager 从 Configuration 获取类型化业务配置及由全部正式业务 View 计算的唯一全局 `config_hash`；启动及显式 Reload 只有在配置和控制安全约束完整校验、资源安全切换成功后，才更新最后生效 Hash。失败或需重启时保留原配置和 Hash。全局 Hash 变化不必然代表本模块计算参数变化，但要求当前生效状态与 Configuration 权威状态明确区分。Common GetConfig/ReloadConfig/GetServiceStatus 均按《Common_接口设计_v1_8.md》返回活动全局 Hash；业务控制命令的 Commander 设备修订号 `expected_revision` 独立存在，不得取消。Configuration 的数据库结构版本只由 `meta_db_version.version` 管理；不使用 `meta_config_revision`、全局配置修订号或模块专属 Hash，统一使用 Configuration 生成的全局 `config_hash`。
+**全局配置 Hash 契约。** EnergyManager 从 Configuration 获取类型化业务配置及由全部正式业务 View 计算的唯一全局 `config_hash`；启动及显式 Reload 只有在配置和控制安全约束完整校验、资源安全切换成功后，才更新最后生效 Hash。失败或需重启时保留原配置和 Hash。全局 Hash 变化不必然代表本模块计算参数变化，但要求当前生效状态与 Configuration 权威状态明确区分。Common GetConfig/ReloadConfig/GetServiceStatus 均按《Common_接口设计_v1_9.md》返回活动全局 Hash；业务控制命令的 Commander 设备修订号 `expected_revision` 独立存在，不得取消。Configuration 的数据库结构版本只由 `meta_db_version.version` 管理；不使用 `meta_config_revision`、全局配置修订号或模块专属 Hash，统一使用 Configuration 生成的全局 `config_hash`。
 
 ## 1.1 原始需求
 
@@ -1075,7 +1075,7 @@ flowchart TB
 
 EnergyManager 的业务参与者是调度与监控系统、运维／管理客户端、进程管理系统。Redis、Configuration、Commander、Gateway 与现场设备是业务依赖／数据输出目标，不将其内部 Task 当作发起用例的参与者。下图仅表达系统边界，不代替第五章 Level 0/1 DFD。
 
-EnergyManager 的边界外仅包含五类直接交互实体：调度与运行管理端、Redis（Collector／Sink 数据的实际读取端）、Configuration、Commander 和监控订阅客户端。Collector、Sink、现场设备与 DG 是上游或下游间接参与者，不作为本系统 DFD 的直接外部实体。
+EnergyManager 的边界外包含六类直接交互实体：调度与运行管理端、Redis（Collector／Sink 数据的实际读取端）、Configuration、Commander、可选 Storage 和监控订阅客户端。Collector、Sink、现场设备与 DG 是上游或下游间接参与者，不作为本系统 DFD 的直接外部实体。
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -1095,6 +1095,7 @@ flowchart LR
     E04 -->|"命令受理、执行状态和恢复结果"| EM
     E05 -->|"订阅范围、设备及通道"| EM
     EM -->|"逐周期记录、执行更新及缺口"| E05
+    EM <-->|"周期证据与归档回执"| E06["E06 Storage"]
 ```
 
 <p class="figure-caption">图 2-1 EnergyManager Level 0 上下文数据流图</p>
@@ -1289,7 +1290,7 @@ sequenceDiagram
 
 <p class="figure-caption">图 2-7 控制目标、状态、分配与执行的关键时序</p>
 
-## 2.4 用例与原始需求异常全覆盖检查
+## 2.4 用例覆盖检查
 
 本节对第1章异常规则的**原始分母逐条核验**，确保合并 UC 不删减异常及恢复条件。每条异常至少对应一个 `EM-SC-xxx-Eyy`，对应 System Test 在 §10.2。以下映射仅证明设计编号存在，不证明测试已实现或通过。
 
@@ -1297,63 +1298,63 @@ sequenceDiagram
 
 | 来源异常 | 归并 UC | 最低场景分支（详见 §2.4.1） | 设计映射 |
 |---|---|---|---|
-| `UR-01-E01` | `EM-UC-01`, `EM-UC-02` | `EM-SC-004-E01`, `EM-SC-014-E01` | 已映射，未执行 |
-| `UR-01-E02` | `EM-UC-01` | `EM-SC-005-E01`, `EM-SC-012-E01` | 已映射，未执行 |
-| `UR-01-E03` | `EM-UC-01`, `EM-UC-02` | `EM-SC-004-E02`, `EM-SC-014-E02` | 已映射，未执行 |
-| `UR-01-E04` | `EM-UC-01` | `EM-SC-003-E01`, `EM-SC-012-E02` | 已映射，未执行 |
-| `UR-01-E05` | `EM-UC-01` | `EM-SC-003-E02`, `EM-SC-004-E03` | 已映射，未执行 |
-| `UR-01-E06` | `EM-UC-01`, `EM-UC-02` | `EM-SC-003-E03`, `EM-SC-014-E03` | 已映射，未执行 |
-| `UR-01-E07` | `EM-UC-01` | `EM-SC-005-E02` | 已映射，未执行 |
-| `UR-01-E08` | `EM-UC-01` | `EM-SC-004-E04` | 已映射，未执行 |
-| `UR-01-E09` | `EM-UC-04` | `EM-SC-018-E01` | 已映射，未执行 |
-| `UR-02-E01` | `EM-UC-01` | `EM-SC-003-E04`, `EM-SC-004-E05` | 已映射，未执行 |
-| `UR-02-E02` | `EM-UC-01` | `EM-SC-008-E01`, `EM-SC-009-E01` | 已映射，未执行 |
-| `UR-02-E03` | `EM-UC-01`, `EM-UC-04` | `EM-SC-011-E01`, `EM-SC-019-E01`, `EM-SC-021-E01` | 已映射，未执行 |
-| `UR-02-E04` | `EM-UC-01` | `EM-SC-008-E02`, `EM-SC-012-E03` | 已映射，未执行 |
-| `UR-02-E05` | `EM-UC-01` | `EM-SC-007-E01`, `EM-SC-011-E02` | 已映射，未执行 |
-| `UR-02-E06` | `EM-UC-01` | `EM-SC-009-E02` | 已映射，未执行 |
-| `UR-02-E07` | `EM-UC-01` | `EM-SC-009-E03`, `EM-SC-010-E01` | 已映射，未执行 |
-| `UR-02-E08` | `EM-UC-01` | `EM-SC-010-E02` | 已映射，未执行 |
-| `UR-02-E09` | `EM-UC-01` | `EM-SC-008-E03`, `EM-SC-022-E01` | 已映射，未执行 |
-| `UR-03-E01` | `EM-UC-01`, `EM-UC-05` | `EM-SC-012-E04`, `EM-SC-025-E01` | 已映射，未执行 |
-| `UR-03-E02` | `EM-UC-01` | `EM-SC-012-E05` | 已映射，未执行 |
-| `UR-03-E03` | `EM-UC-01` | `EM-SC-006-E01`, `EM-SC-012-E06` | 已映射，未执行 |
-| `UR-03-E04` | `EM-UC-01` | `EM-SC-011-E03`, `EM-SC-021-E02` | 已映射，未执行 |
-| `UR-03-E05` | `EM-UC-01`, `EM-UC-04` | `EM-SC-008-E04`, `EM-SC-019-E02`, `EM-SC-021-E03` | 已映射，未执行 |
-| `UR-03-E06` | `EM-UC-01` | `EM-SC-006-E02`, `EM-SC-007-E02` | 已映射，未执行 |
-| `UR-03-E07` | `EM-UC-01` | `EM-SC-007-E03`, `EM-SC-011-E04` | 已映射，未执行 |
-| `UR-03-E08` | `EM-UC-01`, `EM-UC-04` | `EM-SC-012-E07`, `EM-SC-018-E02` | 已映射，未执行 |
-| `UR-04-E01` | `EM-UC-01`, `EM-UC-02`, `EM-UC-04` | `EM-SC-013-E01`, `EM-SC-019-E03`, `EM-SC-021-E04` | 已映射，未执行 |
-| `UR-04-E02` | `EM-UC-04` | `EM-SC-019-E04` | 已映射，未执行 |
-| `UR-04-E03` | `EM-UC-04`, `EM-UC-01` | `EM-SC-019-E05`, `EM-SC-020-E01` | 已映射，未执行 |
-| `UR-04-E04` | `EM-UC-01`, `EM-UC-05` | `EM-SC-020-E02`, `EM-SC-025-E02` | 已映射，未执行 |
-| `UR-04-E05` | `EM-UC-01` | `EM-SC-020-E03` | 已映射，未执行 |
-| `UR-04-E06` | `EM-UC-01` | `EM-SC-011-E05`, `EM-SC-020-E04` | 已映射，未执行 |
-| `UR-04-E07` | `EM-UC-01`, `EM-UC-05` | `EM-SC-020-E05`, `EM-SC-025-E03` | 已映射，未执行 |
-| `UR-04-E08` | `EM-UC-04`, `EM-UC-05` | `EM-SC-019-E06`, `EM-SC-025-E04` | 已映射，未执行 |
-| `UR-05-E01` | `EM-UC-01`, `EM-UC-02` | `EM-SC-004-E06`, `EM-SC-014-E04` | 已映射，未执行 |
-| `UR-05-E02` | `EM-UC-02`, `EM-UC-01` | `EM-SC-013-E02`, `EM-SC-020-E06` | 已映射，未执行 |
-| `UR-05-E03` | `EM-UC-04` | `EM-SC-018-E03` | 已映射，未执行 |
-| `UR-05-E04` | `EM-UC-04` | `EM-SC-018-E04` | 已映射，未执行 |
-| `UR-05-E05` | `EM-UC-04` | `EM-SC-018-E05` | 已映射，未执行 |
-| `UR-05-E06` | `EM-UC-04`, `EM-UC-05` | `EM-SC-018-E06`, `EM-SC-025-E05` | 已映射，未执行 |
-| `UR-05-E07` | `EM-UC-02`, `EM-UC-03` | `EM-SC-013-E03`, `EM-SC-016-E01` | 已映射，未执行 |
-| `UR-05-E08` | `EM-UC-03` | `EM-SC-016-E02` | 已映射，未执行 |
-| `UR-05-E09` | `EM-UC-03`, `EM-UC-05` | `EM-SC-015-E01`, `EM-SC-017-E01`, `EM-SC-024-E01` | 已映射，未执行 |
-| `UR-05-E10` | `EM-UC-03`, `EM-UC-01` | `EM-SC-015-E02`, `EM-SC-016-E03`, `EM-SC-020-E07` | 已映射，未执行 |
-| `UR-06-E01` | `EM-UC-04`, `EM-UC-05` | `EM-SC-026-E01`, `EM-SC-028-E01`, `EM-SC-029-E01` | 已映射，未执行 |
-| `UR-06-E02` | `EM-UC-04`, `EM-UC-05` | `EM-SC-025-E06`, `EM-SC-026-E02`, `EM-SC-028-E02` | 已映射，未执行 |
-| `UR-06-E03` | `EM-UC-04`, `EM-UC-05` | `EM-SC-026-E03`, `EM-SC-028-E03`, `EM-SC-029-E02` | 已映射，未执行 |
-| `UR-06-E04` | `EM-UC-04`, `EM-UC-05` | `EM-SC-025-E07`, `EM-SC-026-E04`, `EM-SC-028-E04` | 已映射，未执行 |
-| `UR-06-E05` | `EM-UC-04`, `EM-UC-05` | `EM-SC-026-E05`, `EM-SC-028-E05`, `EM-SC-029-E03` | 已映射，未执行 |
-| `UR-06-E06` | `EM-UC-04`, `EM-UC-05` | `EM-SC-025-E08`, `EM-SC-026-E06`, `EM-SC-028-E06` | 已映射，未执行 |
+| `UR-01-E01` | `EM-UC-01`, `EM-UC-02` | `EM-SC-004-E01`, `EM-SC-014-E01` | 核验拒绝及恢复 |
+| `UR-01-E02` | `EM-UC-01` | `EM-SC-005-E01`, `EM-SC-012-E01` | 核验拒绝及恢复 |
+| `UR-01-E03` | `EM-UC-01`, `EM-UC-02` | `EM-SC-004-E02`, `EM-SC-014-E02` | 核验拒绝及恢复 |
+| `UR-01-E04` | `EM-UC-01` | `EM-SC-003-E01`, `EM-SC-012-E02` | 核验拒绝及恢复 |
+| `UR-01-E05` | `EM-UC-01` | `EM-SC-003-E02`, `EM-SC-004-E03` | 核验拒绝及恢复 |
+| `UR-01-E06` | `EM-UC-01`, `EM-UC-02` | `EM-SC-003-E03`, `EM-SC-014-E03` | 核验拒绝及恢复 |
+| `UR-01-E07` | `EM-UC-01` | `EM-SC-005-E02` | 核验拒绝及恢复 |
+| `UR-01-E08` | `EM-UC-01` | `EM-SC-004-E04` | 核验拒绝及恢复 |
+| `UR-01-E09` | `EM-UC-04` | `EM-SC-018-E01` | 核验拒绝及恢复 |
+| `UR-02-E01` | `EM-UC-01` | `EM-SC-003-E04`, `EM-SC-004-E05` | 核验拒绝及恢复 |
+| `UR-02-E02` | `EM-UC-01` | `EM-SC-008-E01`, `EM-SC-009-E01` | 核验拒绝及恢复 |
+| `UR-02-E03` | `EM-UC-01`, `EM-UC-04` | `EM-SC-011-E01`, `EM-SC-019-E01`, `EM-SC-021-E01` | 核验拒绝及恢复 |
+| `UR-02-E04` | `EM-UC-01` | `EM-SC-008-E02`, `EM-SC-012-E03` | 核验拒绝及恢复 |
+| `UR-02-E05` | `EM-UC-01` | `EM-SC-007-E01`, `EM-SC-011-E02` | 核验拒绝及恢复 |
+| `UR-02-E06` | `EM-UC-01` | `EM-SC-009-E02` | 核验拒绝及恢复 |
+| `UR-02-E07` | `EM-UC-01` | `EM-SC-009-E03`, `EM-SC-010-E01` | 核验拒绝及恢复 |
+| `UR-02-E08` | `EM-UC-01` | `EM-SC-010-E02` | 核验拒绝及恢复 |
+| `UR-02-E09` | `EM-UC-01` | `EM-SC-008-E03`, `EM-SC-022-E01` | 核验拒绝及恢复 |
+| `UR-03-E01` | `EM-UC-01`, `EM-UC-05` | `EM-SC-012-E04`, `EM-SC-025-E01` | 核验拒绝及恢复 |
+| `UR-03-E02` | `EM-UC-01` | `EM-SC-012-E05` | 核验拒绝及恢复 |
+| `UR-03-E03` | `EM-UC-01` | `EM-SC-006-E01`, `EM-SC-012-E06` | 核验拒绝及恢复 |
+| `UR-03-E04` | `EM-UC-01` | `EM-SC-011-E03`, `EM-SC-021-E02` | 核验拒绝及恢复 |
+| `UR-03-E05` | `EM-UC-01`, `EM-UC-04` | `EM-SC-008-E04`, `EM-SC-019-E02`, `EM-SC-021-E03` | 核验拒绝及恢复 |
+| `UR-03-E06` | `EM-UC-01` | `EM-SC-006-E02`, `EM-SC-007-E02` | 核验拒绝及恢复 |
+| `UR-03-E07` | `EM-UC-01` | `EM-SC-007-E03`, `EM-SC-011-E04` | 核验拒绝及恢复 |
+| `UR-03-E08` | `EM-UC-01`, `EM-UC-04` | `EM-SC-012-E07`, `EM-SC-018-E02` | 核验拒绝及恢复 |
+| `UR-04-E01` | `EM-UC-01`, `EM-UC-02`, `EM-UC-04` | `EM-SC-013-E01`, `EM-SC-019-E03`, `EM-SC-021-E04` | 核验拒绝及恢复 |
+| `UR-04-E02` | `EM-UC-04` | `EM-SC-019-E04` | 核验拒绝及恢复 |
+| `UR-04-E03` | `EM-UC-04`, `EM-UC-01` | `EM-SC-019-E05`, `EM-SC-020-E01` | 核验拒绝及恢复 |
+| `UR-04-E04` | `EM-UC-01`, `EM-UC-05` | `EM-SC-020-E02`, `EM-SC-025-E02` | 核验拒绝及恢复 |
+| `UR-04-E05` | `EM-UC-01` | `EM-SC-020-E03` | 核验拒绝及恢复 |
+| `UR-04-E06` | `EM-UC-01` | `EM-SC-011-E05`, `EM-SC-020-E04` | 核验拒绝及恢复 |
+| `UR-04-E07` | `EM-UC-01`, `EM-UC-05` | `EM-SC-020-E05`, `EM-SC-025-E03` | 核验拒绝及恢复 |
+| `UR-04-E08` | `EM-UC-04`, `EM-UC-05` | `EM-SC-019-E06`, `EM-SC-025-E04` | 核验拒绝及恢复 |
+| `UR-05-E01` | `EM-UC-01`, `EM-UC-02` | `EM-SC-004-E06`, `EM-SC-014-E04` | 核验拒绝及恢复 |
+| `UR-05-E02` | `EM-UC-02`, `EM-UC-01` | `EM-SC-013-E02`, `EM-SC-020-E06` | 核验拒绝及恢复 |
+| `UR-05-E03` | `EM-UC-04` | `EM-SC-018-E03` | 核验拒绝及恢复 |
+| `UR-05-E04` | `EM-UC-04` | `EM-SC-018-E04` | 核验拒绝及恢复 |
+| `UR-05-E05` | `EM-UC-04` | `EM-SC-018-E05` | 核验拒绝及恢复 |
+| `UR-05-E06` | `EM-UC-04`, `EM-UC-05` | `EM-SC-018-E06`, `EM-SC-025-E05` | 核验拒绝及恢复 |
+| `UR-05-E07` | `EM-UC-02`, `EM-UC-03` | `EM-SC-013-E03`, `EM-SC-016-E01` | 核验拒绝及恢复 |
+| `UR-05-E08` | `EM-UC-03` | `EM-SC-016-E02` | 核验拒绝及恢复 |
+| `UR-05-E09` | `EM-UC-03`, `EM-UC-05` | `EM-SC-015-E01`, `EM-SC-017-E01`, `EM-SC-024-E01` | 核验拒绝及恢复 |
+| `UR-05-E10` | `EM-UC-03`, `EM-UC-01` | `EM-SC-015-E02`, `EM-SC-016-E03`, `EM-SC-020-E07` | 核验拒绝及恢复 |
+| `UR-06-E01` | `EM-UC-04`, `EM-UC-05` | `EM-SC-026-E01`, `EM-SC-028-E01`, `EM-SC-029-E01` | 核验拒绝及恢复 |
+| `UR-06-E02` | `EM-UC-04`, `EM-UC-05` | `EM-SC-025-E06`, `EM-SC-026-E02`, `EM-SC-028-E02` | 核验拒绝及恢复 |
+| `UR-06-E03` | `EM-UC-04`, `EM-UC-05` | `EM-SC-026-E03`, `EM-SC-028-E03`, `EM-SC-029-E02` | 核验拒绝及恢复 |
+| `UR-06-E04` | `EM-UC-04`, `EM-UC-05` | `EM-SC-025-E07`, `EM-SC-026-E04`, `EM-SC-028-E04` | 核验拒绝及恢复 |
+| `UR-06-E05` | `EM-UC-04`, `EM-UC-05` | `EM-SC-026-E05`, `EM-SC-028-E05`, `EM-SC-029-E03` | 核验拒绝及恢复 |
+| `UR-06-E06` | `EM-UC-04`, `EM-UC-05` | `EM-SC-025-E08`, `EM-SC-026-E06`, `EM-SC-028-E06` | 核验拒绝及恢复 |
 
 **静态映射总数**：50/50 条原始异常均保留场景分支；UC 数量为 5，细化场景为 31。仍须逐条核对各异常所含触发子条件、输出影响与恢复断言；真实执行状态见第十二章。
 
 
 ### 2.4.1 原始异常输入、禁止行为及恢复条件（UC 工况）
 
-下表为原 12.3.33 异常判据按原始异常 ID 去重后的完整工况清单。保留输入、预期输出、禁止行为及恢复条件，属于已有五个 UC 的参数化工况，**不生成单独 TC 或测试文件**；多个场景归属以第 2.4 节表格为准。
+下表按原始异常 ID 列出工况。保留输入、预期输出、禁止行为及恢复条件，属于已有五个 UC 的参数化工况，**不生成单独 TC 或测试文件**；多个场景归属以第 2.4 节表格为准。
 
 <p class="table-caption">表 2-8 异常工况与可观察验收</p>
 
@@ -1468,6 +1469,7 @@ flowchart TD
     P07 -->|"命令提交、结果查询"| OUT04["B"]:::boundary
     IN04["B"]:::boundary -->|"受理与执行结果"| P07
     IN05["B"]:::boundary -->|"订阅条件"| P08
+    P08 <-->|"周期证据与归档回执"| OUT06["归档边界"]
     P08 -->|"周期记录、执行更新、Gap"| OUT05["B"]:::boundary
     classDef boundary fill:transparent,stroke:transparent,color:transparent;
 ```
@@ -1499,6 +1501,7 @@ flowchart TD
 | E02 Redis | P03 | 测量、质量、源时标；不制造 GOOD |
 | E03 Configuration | P02 | `GetServiceRuntimeConfig` 完整 DTO 与所有正式 View 的全局 Hash |
 | E04 Commander | P07 | 设备控制受理/执行结果及设备级并发修订 |
+| E06 Storage | P08 | 异步周期证据与逐项回执 |
 | E05 监控端 | P08 | Watch 周期帧/结果/Gap，不反向改变控制 |
 
 ## 3.2 领域数据模型
@@ -1725,7 +1728,7 @@ stateDiagram-v2
 
 ## 4.2 模块启动与关闭流程
 
-### 4.2.1 冷启动及等待配置
+### 4.2.1 冷启动流程
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -2056,7 +2059,7 @@ flowchart TD
 
 # 5. 开发视图
 
-## 5.1 Port–Adapter 目标目录
+## 5.1 工程目录结构
 
 ```text
 src/energy_manager/
@@ -2090,7 +2093,7 @@ src/energy_manager/
 
 架构补充：PowerAllocator 由 Domain 的固定 AllocationPlanner、AllocationAlgorithm/Registry、OptimizationObjective/OptimizationSolver 及不可关闭的 Validator 协作实现；ControlTargetCalculator 使用 Domain 信号算子，Application 负责三个阶段管道实例及隔离状态生命周期。组件间的具体接口和调用图见 §8.8、§8.9，Port–Adapter 依赖方向不变。
 
-## 5.2 组件职责及对应测试
+## 5.2 分层职责及对应测试
 
 <p class="table-caption">表 5-2 逻辑组件、应用用例与接口适配对应</p>
 
@@ -2105,7 +2108,7 @@ src/energy_manager/
 | `CommandDispatcher` | 校验、提交、查询及关联 | `CommanderPort` / `CommanderGrpcAdapter` | EM-UC-01 |
 | `ControlDataPublisher` | 逐轮快照及异步执行事件 | `ControlStreamPort` / `CommonWatchAdapter` | EM-UC-03 |
 
-## 5.3 静态依赖方向与 Contracts
+## 5.3 静态依赖方向与端口实现
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -2189,7 +2192,7 @@ flowchart TB
 |---|---|---|---|
 | EnergyManager | Common 和专用 gRPC 服务入口 | 目标/分配/下发全部停止 | Service RuntimeConfig |
 | Configuration | 启动/显式 Reload 获取完整配置 | 冷启动阻断；已生效进程保留原配置 | Bootstrap `configuration_endpoint` |
-| Redis | 设备和场站状态/外部目标读取 | 逐点过期，相关控制进入降级 | Service `redis_endpoint`、业务点映射 |
+| Redis | 设备和场站状态/外部目标读取 | 逐点过期，相关控制进入降级 | 实时分发引用、库号、前缀及业务点映射 |
 | Commander | 控制提交、执行结果查询 | 禁止伪报执行结果；保留 UNKNOWN | Service `commander_endpoint` |
 | 监控客户端 | 查询、遥控、遥调、逐轮订阅 | 单客户端背压隔离 | 服务监听地址和端口 |
 
@@ -2209,7 +2212,7 @@ EnergyManager 不直接接触工业现场网，不实现 ADS/Modbus/IEC104 设�
 
 # 7. 对外接口与通信契约
 
-## 7.1 接口与契约归属
+## 7.1 接口分类与责任
 
 **契约依据：**九项公共 RPC（含 Watch）遵守《Common 接口设计》最新版第五章；业务专属实现表 7-3 所列六项 Unary。Configuration 的 `GetServiceRuntimeConfig` 是唯一运行配置获取入口，返回同一 SQLite 快照的类型化 DTO 和全部正式 View 的全局 `config_hash`。Core 是宿主复用的工业协议 Client 技术层；EnergyManager 不直接管理原生 PLC Session，也不注册 Core CommonService。EnergyManager 的工业测量由约定的 Redis/状态通路进入，下发控制经 Commander→Gateway；不得因 Core 具备写入能力而绕过 Commander 的安全受理、Fencing 与审计。
 
@@ -2979,7 +2982,7 @@ message ControlExecutionWatchFilter {
 **字段一致性：**表 7-16、表 7-17 中的消息名和概念由上面的 Protobuf 定义规范化；其中公共 Watch 消息的字段号绝不由本模块重新分配；生成时以本节字段号为单一依据。`NamedSample.name` 使用第 1 章业务字段唯一键，不允许同一周期用不同单位或别名指代同一量。`SampledValue.value` 复用 Common 的 `ScalarValue`，保留布尔、整数、浮点、文本和 bytes 的原始类型；消息字段未设置表示缺失，`valid=false` 时不得将默认数字视为有效测量。
 
 
-## 7.3 接口参数与配置语义
+## 7.3 公共接口实现和错误映射
 
 <p class="table-caption">表 7-15 UR-05 可配置参数</p>
 
@@ -2989,7 +2992,7 @@ message ControlExecutionWatchFilter {
 | gRPC 监听端口 | $n_{\mathrm{port}}$ | `port` | 服务 | int | 1～65535；必配 | 通用服务配置 |
 | Configuration 地址 | $d_{\mathrm{config}}$ | `configuration_endpoint` | Bootstrap | str | 固定 `configuration` hostname；默认 `configuration:50051`，端口可统一更改，不得使用固定 IP | 统一引导契约 |
 | 服务标识 | $d_{\mathrm{serv}}$ | `service_id` | 服务 | str | 启动必配 | 统一引导契约 |
-| Redis 地址 | $d_{\mathrm{redis}}$ | `redis_endpoint` | 服务 | str | 必配 | 实时数据来源 |
+| Redis 地址 | $d_{\mathrm{redis}}$ | `redis_endpoint` | 服务 | str | 派生 | 从实时分发目标解析，禁止独立修改 |
 | 配置 RPC 超时 | $T_{\mathrm{config,rpc}}$ | `t_config_rpc_s` | 服务 | float/s | 正有限数；必配 | 不设置定期配置检查 |
 | 目标来源及输入方式 | $m_{\mathrm{source}},m_{\mathrm{target}}$ | `target_source` / `target_kind` | 模式 | enum / string（受控值域） | 见 UR-01；必配 | 引用，不重复配置 |
 | 遥调目标有效期上限 | $T_{\mathrm{target,max}}$ | `target_max_age_s`（`EnergyControlModeOptions`） | 模式 | float/s | 正有限数；必配 | 统一纳入 UR-01 输入有效期规则 |
@@ -5037,7 +5040,7 @@ CREATE TABLE em_override(device_id TEXT,channel TEXT,request_id TEXT NOT NULL,ac
 | `port` | int | Service；服务 | 1～65535；必配 | 通用服务配置 | §7.3 |
 | `configuration_endpoint` | str | Bootstrap；服务 | 固定 `configuration` hostname，默认 `configuration:50051`；可调整端口，不允许硬编码 IP | 统一引导契约 | §7.3 |
 | `service_id` | str | Bootstrap；服务 | 启动必配 | 统一引导契约 | §7.3 |
-| `redis_endpoint` | str | Service；服务 | 必配 | 实时数据来源 | §7.3 |
+| `redis_endpoint` | str | Service；服务 | 派生 | 从实时分发目标解析，禁止独立修改 | §7.3 |
 | `t_config_rpc_s` | float/s | Service；服务 | 正有限数；必配 | 不设置定期配置检查 | §7.3 |
 | `stream_buffer_size` | int | Service；服务 | 正整数；按周期及负载验证 | 有界，不阻塞计算 | §7.3 |
 | `max_subscriptions` | int | Service；服务 | 正整数；按容量验证 | 防止资源耗尽 | §7.3 |
@@ -5192,7 +5195,7 @@ flowchart LR
 
 ## 9.4 类型化运行配置与装配契约
 
-运行配置的源定义在 Configuration_Service_软件设计_v2_20.md 第 7 至 9 章中，EnergyManager 只消费完整闭包。配置对象必须可由明确结构编码、校验和比较规范化摘要；不得用自由 SQL、自由 JSON 或未经声明的动态字典替代正式字段。配置扩展须同时核查 Configuration 的服务类型、DTO、查询映射、数据库约束、Seed、CLI 的通用接口发现/代理、契约生成及测试；不为 EnergyManager 在 CLI 增加专属业务命令。
+运行配置的源定义在 Configuration_Service_软件设计_v2_21.md 第 7 至 9 章中，EnergyManager 只消费完整闭包。配置对象必须可由明确结构编码、校验和比较规范化摘要；不得用自由 SQL、自由 JSON 或未经声明的动态字典替代正式字段。配置扩展须同时核查 Configuration 的服务类型、DTO、查询映射、数据库约束、Seed、CLI 的通用接口发现/代理、契约生成及测试；不为 EnergyManager 在 CLI 增加专属业务命令。
 
 <p class="table-caption">表 9-6 运行配置对象的最小闭包</p>
 
@@ -5311,7 +5314,7 @@ Configuration 返回的 `EnergyManagerRuntimeConfig` 必须是 **编译期已定
 
 **TC-02、TC-03、TC-05 联合试验验收。** 同一方案执行一次单机、一次多机，验证重复次数、未选设备零试验增量、参数隔离和按原标识查询。分别注入过期基准、保护抢占、重复启动、等待超时、中止、试验中重启、未知执行及 EE 离线。断言拒绝时无写、退出不重发、失权不恢复、参数覆盖撤销、正常循环不被评分阻塞，核对四段时标的来源和缺失语义。
 
-## 10.3 非功能验收及限时能力探索
+## 10.3 非功能验收与能力探索
 
 控制周期时延、P/Q 分配 P95/P99、风光储设备规模、单机指令延迟、订阅队列/帧率、CPU/RSS、故障恢复；本模块测量截止于外部接口边界，替身响应延迟固定并记录，不作为真实设备或全链路时延。外部电网考核硬性门槛不得放宽。 **已有明确且经批准的定量要求必须优先达成**，明确硬件、采样/观察时长、负载、P50/P95/P99、内存峰值和重复次数；无可信阈值时按非功能验收要求，在事先确定的有界优化预算内选定功能正确且安全的方案，以同一环境重复可达的稳定能力上限作为本轮测量验收基线，不虚构性能达标。安全、数据完整性、控制不可逆操作及协议强制边界不可因此放宽。
 
@@ -5321,7 +5324,7 @@ Configuration 返回的 `EnergyManagerRuntimeConfig` 必须是 **编译期已定
 |---|---|---|
 | EM-UC-01、EM-UC-02、EM-UC-03、EM-UC-04、EM-UC-05 | 控制周期时延、P/Q 分配 P95/P99、风光储设备规模、单机指令延迟、订阅队列/帧率、CPU/RSS、故障恢复；本模块测量截止于外部接口边界，替身响应延迟固定并记录，不作为真实设备或全链路时延。外部电网考核硬性门槛不得放宽。 | 有硬阈值按阈值判断；无阈值按受限探索最终可复现稳定上限。记录约定预算、优化差异、重复测量、硬件、源 SHA、数据波动和瓶颈；**NOT_RUN** |
 
-## 10.4 需求—用例—验收追溯
+## 10.4 需求—用例—测试用例追溯矩阵
 
 <p class="table-caption">表 10-7 UC 汇总追溯及异常覆盖</p>
 
@@ -5335,7 +5338,7 @@ Configuration 返回的 `EnergyManagerRuntimeConfig` 必须是 **编译期已定
 
 本表按 UC 聚合关联 UR、全部 SC 和异常，并指定独立 TC，不为单个 SC 新建 TC。每条原始异常均归属至少一个用例（允许多对多），UC 的主表逐工况记录实际通过率，正常路径不代表异常路径已通过。
 
-## 10.5 验收裁决与证据
+## 10.5 验收结果与证据要求
 
 逐 UC 分别记录测试设计、测试实现、收集、执行和结果；以实际生产/测试 SHA、配置 Hash、替身契约版本、故障注入输入/时标、实际出站请求和本模块业务输出核查。采用 PASS、FAIL、BLOCKED、NOT_RUN 和有依据的 NOT_APPLICABLE。UNKNOWN 不得当作执行成功；替身反馈不构成真实设备执行证据。强制安全和数据约束失败不得 PASS。单模块验收独立裁决，不因其他模块未实现或真实联测环境缺失而阻断；真实互操作及系统生产准入另按《wind-hub 跨模块测试设计》裁决。
 

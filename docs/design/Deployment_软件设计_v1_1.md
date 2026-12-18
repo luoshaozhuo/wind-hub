@@ -1,6 +1,6 @@
 <h1 class="title">Deployment 软件设计</h1>
 
-<p class="subtitle">v1_0 · 20261218 · wind-hub Deployment 软件设计</p>
+<p class="subtitle">v1_1 · 20261218 · wind-hub Deployment 软件设计</p>
 
 <style>
 body {
@@ -1510,6 +1510,8 @@ Deployment 不拥有启动配置文件：调用方必须显式注入 DeploymentS
 | DEP-UR-10 | DEP-UC-010 | DEP-SC-010-N/E/R | DEP-TC-010-01 |
 
 设计规定独立的验收判据，实际测试执行结果只允许 PASS、FAIL、BLOCKED、NOT_RUN 或有证据的 NOT_APPLICABLE；禁止因缺少真实环境而以正常路径代替异常验收。
+
+每个 DEP-UR 的异常子节随表 10-11 对应 TC 执行。分别注入输入漂移、权限拒绝、主机不可达和原生命令超时，核对执行前拒绝或执行后未决。恢复时重新读取容器、挂载和部署身份，确认不误删卷且不重放未决命令。
 
 ## 10.5 验收结果与证据要求
 

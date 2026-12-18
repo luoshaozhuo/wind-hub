@@ -1,6 +1,6 @@
 <h1 class="title">Core 软件设计</h1>
 
-<p class="subtitle">v2_20 · 20261218 · Core 软件设计</p>
+<p class="subtitle">v2_21 · 20261218 · Core 软件设计</p>
 
 <style>
 body {
@@ -424,7 +424,7 @@ flowchart TD
 
 **R01-3 关系与类型。**校验 Service 身份、设备型号和点表关联、协议与设备匹配、Point 到 BusinessPoint 的一对一业务映射、单位量纲与数值类型，以及非有限值/无效地址等非法输入。历史来源的设备和点表内容身份与本次全局 Hash 明确分离。
 
-**R01-4 安全生效职责。**Core 不实现 CommonService 的 `GetConfig`、`ReloadConfig` 或进程状态机。宿主按 Common v1_8 决定 `RELOAD_UNCHANGED`、`RELOAD_APPLIED`、`RELOAD_FAILED`、`RELOAD_RESTART_REQUIRED`，成功后才更新实际生效的 DTO/Hash；失败保留旧值。其他 Service 的正式 View 变化可改变全局 Hash，但不应强行重建本宿主未变化资源。
+**R01-4 安全生效职责。**Core 不实现 CommonService 的 `GetConfig`、`ReloadConfig` 或进程状态机。宿主按 Common v1_9 决定 `RELOAD_UNCHANGED`、`RELOAD_APPLIED`、`RELOAD_FAILED`、`RELOAD_RESTART_REQUIRED`，成功后才更新实际生效的 DTO/Hash；失败保留旧值。其他 Service 的正式 View 变化可改变全局 Hash，但不应强行重建本宿主未变化资源。
 
 **R01-5 独立可测。**上述纯函数必须可在不启动 Collector、Commander、Configuration 服务进程及工业设备的情况下，用内存构造的正式 DTO/领域对象完成完整的功能、异常、幂等及性能验证；真实 Configuration 一致性与宿主 Reload 为独立跨模块验收，不能混为一个 Core 单元测试。
 
@@ -3774,6 +3774,8 @@ Core 无文件保存职责；协议写入结果不明不等同失败；异步取
 不在日志/错误中打印令牌或敏感连接材料；管理 gRPC 只暴露在可信 bridge。Core 不恢复旧证书仓库或泛化认证中间层，业务模块仍需执行其既有协议安全/控制授权语义。通用日志包含 service_id、runtime_instance_id、请求结果、必要 Task 关联；业务消息的真实结果由模块领域日志扩充。
 
 
+**共享类型边界。** Core 只复用单位、标识、样本质量和配置摘要值对象。适配器负责将服务响应的 policies 和对应 oneof 投影为同代不可变对象，Core 不连接业务库、不解析告警与评价条款、不保存全局运行态。缺测、无效与合法零值须在 DTO 往返测试中保持不同。
+
 # 9. 配置设计
 
 ## 9.1 Service 配置
@@ -3788,7 +3790,7 @@ Core 是库，不存在独立的 Service 配置。宿主的 `SERVICE_ID`、配�
 | `meta_db_version.version` | SQLite 结构兼容性版本 | 不作为业务配置同步、Reload 或周期标记 |
 | `GetServiceRuntimeConfig` | Configuration 类型化闭包与全局 Hash | 宿主由配置 RPC 获取；Core 仅可辅助校验/映射 |
 | `GetConfig` / `GetServiceStatus` | 宿主自身最后成功应用配置的 Hash | Core 不单独实现 CommonService |
-| `ReloadConfig` | Common v1_8 四态；宿主完成安全热切换 | `RELOAD_UNCHANGED/APPLIED/FAILED/RESTART_REQUIRED`，失败保留旧 Hash |
+| `ReloadConfig` | Common v1_9 四态；宿主完成安全热切换 | `RELOAD_UNCHANGED/APPLIED/FAILED/RESTART_REQUIRED`，失败保留旧 Hash |
 | CLI/Configuration Restore | Configuration 数据库受控管理 | Restore 不自动触发下游 Reload，Core 不持管理员 Token |
 
 **关键约束：**只有完整强类型 DTO 与全局 Hash 同源校验并由宿主安全应用成功，才能更新生效快照；仅其他 Service 的 View 改变可导致 Hash 更新，但不得无故重建本宿主未变化的技术资源。控制安全和在途命令结果不能仅凭相同 Hash 被放行；Commander 等领域自己的 `expected_revision` 不是配置修订号。

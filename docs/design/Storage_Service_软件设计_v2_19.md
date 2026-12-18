@@ -1,6 +1,6 @@
 <h1 class="title">Storage Service 软件设计</h1>
 
-<p class="subtitle">v2_18 · 20261218 · Storage Service 软件设计</p>
+<p class="subtitle">v2_19 · 20261218 · Storage Service 软件设计</p>
 
 <style>
 body {
@@ -212,17 +212,17 @@ pre code {
 - 3. 逻辑视图
   - 3.1 模块设计（含 Level 1 DFD）
   - 3.2 领域数据模型
-  - 3.3 业务状态机
+  - 3.3 状态机
   - 3.4 错误类设计
-  - 3.5 关键组件协作
+  - 3.5 组件协作
 - 4. 进程视图
   - 4.1 模块生命周期状态机
-  - 4.2 启动与关闭流程
-    - 4.2.1 冷启动
-    - 4.2.2 安全退出
-  - 4.3 运行时执行单元及任务映射
-  - 4.4 并发同步调度
-  - 4.5 资源管理、背压与故障恢复
+  - 4.2 模块启动与关闭流程
+    - 4.2.1 冷启动流程
+    - 4.2.2 退出流程
+  - 4.3 运行时执行单元与任务映射
+  - 4.4 并发、同步与调度
+  - 4.5 资源管理与故障恢复
 - 5. 开发视图
   - 5.1 工程目录结构
   - 5.2 分层职责及对应测试
@@ -252,15 +252,15 @@ pre code {
   - 9.2 业务配置
   - 9.3 配置模型与完整性
 - 10. 测试与验收
-  - 10.1 验收范围、真实依赖与正确性门禁
-  - 10.2 完整用例测试与验收
-    - 10.2.1 STO-UC-01 初始化、Schema 和历史版本
-    - 10.2.2 STO-UC-02 可靠批写和恢复
-    - 10.2.3 STO-UC-03 历史查询、聚合、导出
-    - 10.2.4 STO-UC-04 配置、观测、容量与备份
-  - 10.3 非功能验收及限时能力探索
+  - 10.1 测试范围与环境
+  - 10.2 用例测试与验收
+    - 10.2.1 TC-01（STO-UC-01） 初始化、Schema 和历史版本
+    - 10.2.2 TC-02（STO-UC-02） 可靠批写和恢复
+    - 10.2.3 TC-03（STO-UC-03） 历史查询、聚合、导出
+    - 10.2.4 TC-04（STO-UC-04） 配置、观测、容量与备份
+  - 10.3 非功能验收与能力探索
   - 10.4 需求—用例—测试用例追溯矩阵
-  - 10.5 执行证据与裁决
+  - 10.5 验收结果与证据要求
   - 10.6 既有宽表功能、TDengine 与容量测试细目
     - 10.6.1 功能、可靠性及配置
     - 10.6.2 TDengine 专项
@@ -634,6 +634,7 @@ Farm/对象授权、Bearer、SQL 标识符白名单、秘密不回显。
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TB
+    EM["EM 与 Commander"] <-->|"控制记录与逐项回执"| S
     K["Kafka"] -->|"设备记录、分区及 Offset"| S["0 Storage Service"]
     CFG["Configuration Service"] -->|"类型化运行配置和全局 Hash"| S
     U["查询及运维客户端"] -->|"查询、聚合、导出和诊断请求"| S
@@ -803,7 +804,8 @@ flowchart TB
     P3 -->|"合法表结构"| P4
     P4 -->|"批写与 DDL 结果"| TD["TDengine 边界"]
     TD -->|"结果或 UNKNOWN"| P4
-    P4 -->|"持久化确认证据"| P5["P5 OffsetTracker"]
+    CTRL["控制归档边界"] <-->|"独立证据批次与回执"| P4
+    P4 -->|"Kafka 持久化确认证据"| P5["P5 OffsetTracker"]
     P5 -->|"连续确认或暂停"| ACK["Kafka 确认边界"]
     Q["查询及运维请求"] --> P6["P6 QueryService"]
     P6 <-->|"历史数据"| TD
@@ -839,7 +841,7 @@ Level 0 的 Kafka、Configuration、TDengine、业务客户端数据流分别由
 
 字段及接口见第 7 章，宽表与质量的物理规则见第 8 章，配置见第 9 章。
 
-## 3.3 业务状态机
+## 3.3 状态机
 
 ```mermaid
 %%{init: {"state": {"useMaxWidth": true}}}%%
@@ -875,7 +877,7 @@ Blocked 不意味着丢弃未确认记录，Closing/Closed 不能掩盖未终结
 | 背压/资源 | 缓冲高水位、分区受限 | 无界排队、丢可靠数据 | 低水位恢复与负载轨迹 |
 | 查询/导出 | 无权限、非法范围或失败 | 报告虚假的完整结果 | 明确状态、独立文件及 SQL 读回 |
 
-## 3.5 关键组件协作
+## 3.5 组件协作
 
 P1→P2→P3/P4→P5 构成可靠持久化与确认链；P6 提供独立历史读取，不可以查询成功替代本批 Offset 确认。并发、取消和故障收敛见 §4.4～4.5。
 
@@ -901,9 +903,9 @@ stateDiagram-v2
 
 Pending 表示旧原生 I/O 尚未可信终结，不能报告 CLOSED；与 §3.3 的分区 Blocked 状态分开。
 
-## 4.2 启动与关闭流程
+## 4.2 模块启动与关闭流程
 
-### 4.2.1 冷启动
+### 4.2.1 冷启动流程
 
 ```mermaid
 flowchart TD
@@ -918,7 +920,7 @@ flowchart TD
 
 <p class="figure-caption">图 4-2 Storage 冷启动流程</p>
 
-### 4.2.2 安全退出
+### 4.2.2 退出流程
 
 ```mermaid
 flowchart TD
@@ -934,7 +936,7 @@ flowchart TD
 
 未确认记录保留在 Kafka；对 UNKNOWN 原生 I/O 必须维持隔离和可恢复证据。
 
-## 4.3 运行时执行单元及任务映射
+## 4.3 运行时执行单元与任务映射
 
 <p class="table-caption">表 4-1 Storage 任务、组件及资源归属</p>
 
@@ -948,7 +950,7 @@ flowchart TD
 
 任务名称代表执行职责，不强行指定 OS 线程数；同设备不可配置竞争性的 Writer。
 
-## 4.4 并发同步调度
+## 4.4 并发、同步与调度
 
 ```mermaid
 %%{init: {"sequence": {"useMaxWidth": true}}}%%
@@ -973,7 +975,7 @@ sequenceDiagram
 
 <p class="figure-caption">图 4-4 Storage 写入与 Kafka 确认竞争时序</p>
 
-## 4.5 资源管理、背压与故障恢复
+## 4.5 资源管理与故障恢复
 
 一个 Storage 服务进程；Kafka poll/heartbeat 与数据库阻塞 I/O 解耦。每分区一个有序待处理序列，允许不同设备/分区并行，禁止同一设备有相互竞争的未终结写入。同一分区同一行按 offset 升序执行，不同分区不定义全局 offset 顺序。Kafka Key 固定为场站与设备的无歧义编码（合法 ID 禁止分隔符冒充，具体编码以 Contracts 为准）。同 Topic 运行期不改变分区算法或分区数；必要迁移须停写、排空和确认旧流后切换，不允许新旧流竞争。
 
@@ -1732,7 +1734,7 @@ flowchart TD
 
 # 10. 测试与验收
 
-## 10.1 验收范围、真实依赖与正确性门禁
+## 10.1 测试范围与环境
 
 **模块独立验收（本章 TC 的默认且强制归属）**：真实 Storage 消费器、SQLite 身份账本、批写、备份/恢复、正式 RPC；Sink 上游可用符合冻结 Kafka JSON v3/历史身份契约的生产者替身。Kafka Broker 和 TDengine 的实际消费、Offset、宽表落盘/独立读回、数据库异常与恢复应使用真实第三方服务；Configuration 可通过符合 DTO/Hash 契约的受控配置替身驱动，Storage 自身元数据完整性不得 Mock。
 
@@ -1740,9 +1742,9 @@ flowchart TD
 
 **证据与门禁**：本模块 TC 覆盖第 1/2 章所列正常、边界、异常及恢复工况，按 `tests/storage_service/` 的 unit/module 范围执行；形成 TC→pytest nodeid、Fixture/Mock 契约、真实依赖及观测证据映射。原 TC 中出现真实上下游**业务 Service** 联调步骤或端到端读回的，按本节责任划入 `tests/cross_module/` 或 `tests/e2e/`，不作为模块 PASS 的必要前置；本模块生产逻辑、真实协议 Adapter 必测证据和资源安全判据不可裁剪。Module PASS 可进入下一模块开发，跨模块/E2E 按系统门禁单独裁决；NOT_RUN/SKIPPED/XFAIL 均不得冒充 PASS。
 
-## 10.2 完整用例测试与验收
+## 10.2 用例测试与验收
 
-### 10.2.1 STO-UC-01 初始化、Schema 和历史版本
+### 10.2.1 TC-01（STO-UC-01） 初始化、Schema 和历史版本
 
 <p class="table-caption">表 10-1 STO-UC-01 完整用例测试与验收</p>
 
@@ -1756,7 +1758,7 @@ flowchart TD
 | 验收判据 | 不预建无关表；同 Hash 不重建；新物理语义新指纹/子表，历史闭包不可覆盖，失败旧活动配置和已写记录不变；任何确定失败和 UNKNOWN 必须区别且保留原始确认责任 |
 | 证据与结果 | 外部源记录、真实 Kafka Offset/Ack、TDengine 原生 SQL 与 Storage RPC、Hash、源码 SHA、故障/恢复时标；**NOT_RUN** |
 
-### 10.2.2 STO-UC-02 可靠批写和恢复
+### 10.2.2 TC-02（STO-UC-02） 可靠批写和恢复
 
 <p class="table-caption">表 10-2 STO-UC-02 完整用例测试与验收</p>
 
@@ -1770,7 +1772,7 @@ flowchart TD
 | 验收判据 | 完整行不能拆成会相互覆盖的批次；确认/连续 Offset 不越过 UNKNOWN；失败保留待重放；RAW 不伪造源载荷，不跨等级和历史指纹混写；任何确定失败和 UNKNOWN 必须区别且保留原始确认责任 |
 | 证据与结果 | 外部源记录、真实 Kafka Offset/Ack、TDengine 原生 SQL 与 Storage RPC、Hash、源码 SHA、故障/恢复时标；**NOT_RUN** |
 
-### 10.2.3 STO-UC-03 历史查询、聚合、导出
+### 10.2.3 TC-03（STO-UC-03） 历史查询、聚合、导出
 
 <p class="table-caption">表 10-3 STO-UC-03 完整用例测试与验收</p>
 
@@ -1784,7 +1786,7 @@ flowchart TD
 | 验收判据 | 原始历史版本身份、类型、质量和时间均不被最新配置覆盖；无样本不伪造零；导出受理与文件完成独立判定；任何确定失败和 UNKNOWN 必须区别且保留原始确认责任 |
 | 证据与结果 | 外部源记录、真实 Kafka Offset/Ack、TDengine 原生 SQL 与 Storage RPC、Hash、源码 SHA、故障/恢复时标；**NOT_RUN** |
 
-### 10.2.4 STO-UC-04 配置、观测、容量与备份
+### 10.2.4 TC-04（STO-UC-04） 配置、观测、容量与备份
 
 <p class="table-caption">表 10-4 STO-UC-04 完整用例测试与验收</p>
 
@@ -1801,7 +1803,7 @@ flowchart TD
 
 **评价复盘的可用范围验收。** 使用独立消费组并在历史窗口内切换点表版本。跨页核验设备、等级、版本及质量。清理部分历史后，验证原始区间不足仍能读取 EE 摘要，没有发生任何回写或隐式补样。
 
-## 10.3 非功能验收及限时能力探索
+## 10.3 非功能验收与能力探索
 
 以 P3（30 台×500 点×10 Hz，单等级 300 行/s）为目标工况，至少 600s 重复测量稳定窗口；区分 RAW/PROTOCOL/BUSINESS 三等级独立与并发实测，不以 100/300 台扩展试验自动阻断 P3。测稳态持续落库、Kafka lag/内存缓冲斜率、最终回读、错误和未完成排空、P95/P99、RSS/CPU、磁盘压缩和 WAL 容量。已有安全、数据和 offset 门禁不因性能目标降低；没有可信阈值按实际稳定上限及首次失败边界报告。
 
@@ -1832,7 +1834,21 @@ flowchart TD
 | STO-UC-03 | UR-02、UR-04 | STO-SC-004、STO-SC-005、STO-SC-011 | STO-TC-004-01、STO-TC-005-01、STO-TC-011-01 |
 | STO-UC-04 | UR-03、UR-05、UR-06 | STO-SC-007、STO-SC-008、STO-SC-009、STO-SC-010 | STO-TC-007-01、STO-TC-008-01、STO-TC-009-01、STO-TC-010-01 |
 
-## 10.5 执行证据与裁决
+TC-01、TC-02、TC-03、TC-04 分别执行 STO-UC-01 至 STO-UC-04 行内全部场景测试。TC-02 另验证同键异值隔离、确认丢失与重复回读，TC-03 核对五阶段原始时标、历史缺口、设备和测点留存、下载过期及越权拒绝。
+
+STO-UR01-E01、STO-UR01-E02 由 STO-UC-01 的 TC-01 逐项注入并恢复，核验建库隔离和重启复核。
+
+STO-UR02-E01、STO-UR02-E02 由 STO-UC-01 的 TC-01 逐项注入并恢复，核验字段拒绝及版本隔离。
+
+STO-UR03-E01、STO-UR03-E02 由 STO-UC-02 的 TC-02 逐项注入并恢复，核验未决写入和连续位点。
+
+STO-UR04-E01、STO-UR04-E02 由 STO-UC-03 的 TC-03 逐项注入并恢复，核验越权拒绝与不完整导出。
+
+STO-UR05-E01、STO-UR05-E02 由 STO-UC-04 的 TC-04 逐项注入并恢复，核验备份隔离和配置回退。
+
+STO-UR06-E01、STO-UR06-E02 由 STO-UC-04 的 TC-04 逐项注入并恢复，核验积压恢复与真实容量上界。
+
+## 10.5 验收结果与证据要求
 
 按 UC 的正常、边界、异常及恢复工况分别记录 PASS/FAIL/BLOCKED/NOT_RUN。宽表行数、Quality/RAW、时间、物理 Schema、Kafka 连续 ACK 和历史聚合均独立核验。§10.6 的 F/TD/P 验收细目按独立真实运行证据裁决，历史审计报告不能替代当前验收证据。
 

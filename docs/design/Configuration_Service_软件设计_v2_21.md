@@ -1,6 +1,6 @@
 <h1 class="title">Configuration Service 软件设计</h1>
 
-<p class="subtitle">v2_20 · 20261218 · Configuration Service 软件设计</p>
+<p class="subtitle">v2_21 · 20261218 · Configuration Service 软件设计</p>
 
 <style>
 body {
@@ -331,7 +331,7 @@ pre code {
 
 # 1. 软件需求
 
-**统一接口基线：**公共九项 RPC 和消息语义严格遵循《Common_接口设计_v1_8.md》；专用接口按本设计第 7 章定义，线协议源码唯一归属 `src/contracts/`。公共配置接口仅管理 Configuration 自身 Bootstrap，业务模块运行配置通过专用查询接口获得。
+**统一接口基线：**公共九项 RPC 和消息语义严格遵循《Common_接口设计_v1_9.md》；专用接口按本设计第 7 章定义，线协议源码唯一归属 `src/contracts/`。公共配置接口仅管理 Configuration 自身 Bootstrap，业务模块运行配置通过专用查询接口获得。
 
 ## 1.1 原始需求
 
@@ -628,7 +628,7 @@ flowchart TD
 
 | 分类 | ID | 可验证要求 | 来源 UR |
 |---|---|---|---|
-| 横切 CR | CFG-CR-01 | 公共接口遵守 Common v1_8，状态和诊断可追溯 | UR-01 |
+| 横切 CR | CFG-CR-01 | 公共接口遵守 Common v1_9，状态和诊断可追溯 | UR-01 |
 | 横切 CR | CFG-CR-02 | 配置提交与业务服务应用解耦，只有外部显式 Reload | UR-02～04 |
 
 ## 1.7 总—分一致性检查
@@ -651,7 +651,7 @@ flowchart TD
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TD
-    A["E1 管理员/CLI"] -->|"F01 查询、维护、备份恢复"| C(["P0 Configuration"])
+    A["E1 管理员、CLI 与 Web Server"] -->|"F01 查询、维护、备份恢复"| C(["P0 Configuration"])
     C -->|"F02 管理结果、文件及错误"| A
     B["E2 业务 Service"] -->|"F03 Common/运行配置请求"| C
     C -->|"F04 状态/完整 DTO/全局 Hash"| B
@@ -813,7 +813,7 @@ P1～P7 是逻辑组件，不等同进程、线程或协程。SQLite 物理 Sche
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TD
-    A["E1 管理员/CLI"] -->|"F01 View 查询"| P4(["P4 ViewQuery"])
+    A["E1 管理员、CLI 与 Web Server"] -->|"F01 View 查询"| P4(["P4 ViewQuery"])
     A -->|"F01 资源 CRUD"| P5(["P5 ResourceEditor"])
     A -->|"F01 DB 管理"| P6(["P6 DatabaseManager"])
     P4 -->|"F02 Schema/资源"| A
@@ -1285,12 +1285,12 @@ Configuration 的服务身份名称固定为 `configuration`，以共享 windhub
 
 # 7. 对外接口与通信契约
 
-**公共接口约束：**九项 Common RPC 及消息契约以《Common_接口设计_v1_8.md》为唯一依据。`GetConfig` 返回本模块实际生效的 Bootstrap 配置、Hash 和加载时刻；`ReloadConfig` 显式安全应用 Bootstrap 变更。业务数据 View 不属于 Common.GetConfig 的 Bootstrap 载荷。接口实现必须由真实 Protobuf Descriptor、服务端注册和独立验收核对。
+**公共接口约束：**九项 Common RPC 及消息契约以《Common_接口设计_v1_9.md》为唯一依据。`GetConfig` 返回本模块实际生效的 Bootstrap 配置、Hash 和加载时刻；`ReloadConfig` 显式安全应用 Bootstrap 变更。业务数据 View 不属于 Common.GetConfig 的 Bootstrap 载荷。接口实现必须由真实 Protobuf Descriptor、服务端注册和独立验收核对。
 
 
 ## 7.1 接口分类与责任
 
-公共接口以冻结的《Common_接口设计_v1_8.md》为唯一规范，旧版接口定义不得覆盖已冻结 Common 及当前正式模块契约。本模块专用接口由本章定义，不在此重新复制公共消息字段或枚举。
+公共接口以冻结的《Common_接口设计_v1_9.md》为唯一规范，旧版接口定义不得覆盖已冻结 Common 及当前正式模块契约。本模块专用接口由本章定义，不在此重新复制公共消息字段或枚举。
 
 <p class="table-caption">表 7-1 公共接口的实际实现与归属（Common RPC、Configuration 的职责与适用性）</p>
 
@@ -1314,7 +1314,7 @@ Configuration 不注册旧 `ServiceConfigControl.ReloadConfig`，不建立应用
 
 **目标 Protobuf 线协议完整代码**
 
-以下代码为**目标设计契约**，不是对当前生产 `src/contracts/configuration.proto` 已实现状态的陈述。目标编译依赖 `contracts/energy_evaluator_config.proto` 与 `contracts/energy_manager_config.proto`，其中 `EnergyManagerRuntimeConfig` 须由 EnergyManager 契约提供；正式开发时必须连同生成绑定、服务端、调用方、测试一并变更，旧字段号按 `reserved` 保留。公共 RPC 和 `windhub.common.v1` 消息只引用 Common v1_8，不在此重定义。
+以下代码为**目标设计契约**，不是对当前生产 `src/contracts/configuration.proto` 已实现状态的陈述。目标编译依赖 `contracts/energy_evaluator_config.proto` 与 `contracts/energy_manager_config.proto`，其中 `EnergyManagerRuntimeConfig` 须由 EnergyManager 契约提供；正式开发时必须连同生成绑定、服务端、调用方、测试一并变更，旧字段号按 `reserved` 保留。公共 RPC 和 `windhub.common.v1` 消息只引用 Common v1_9，不在此重定义。
 
 ```protobuf
 syntax = "proto3";
@@ -1942,12 +1942,12 @@ Configuration 的 `UpdateResources` 仍可供正式受控资源管理客户端�
 
 `GetDatabaseInfo` 返回数据库当前结构版本 `2.3.0` 与检查状态；`CheckDatabase` 检查结构、完整性与外键；`ExportDatabase` 通过 SQLite Backup API 获取一致性单文件导出；`RestoreDatabase` 接收经大小/哈希验证的 SQLite 文件，在隔离位置验证版本、完整性、外键、必需实体，再安全停止当前 DB 访问、替换并重开连接。失败必须保留或恢复原库。恢复**不**调用或隐式调度任何业务 Service Reload，不提供数据库级 Reload 或历史数据库版本列表；自身 Bootstrap 仅由独立 Common.ReloadConfig 处理。
 
-正式 Proto 的字段、错误码、Streaming 文件分片、并发和大小上限以 Common v1_8 与模块第 7 章接口设计为准；正式实现必须满足此设计，实际能力以独立验收核验。
+正式 Proto 的字段、错误码、Streaming 文件分片、并发和大小上限以 Common v1_9 与模块第 7 章接口设计为准；正式实现必须满足此设计，实际能力以独立验收核验。
 
 
 ### 7.2.5 核心字段的完整业务语义
 
-以下字段代表当前 Configuration 业务接口的正式目标语义，消息的编号和 Wire 类型须与本章第 7.2.6 节 线协议基线核对；公共消息编号只引用 Common v1_8，不重复定义。
+以下字段代表当前 Configuration 业务接口的正式目标语义，消息的编号和 Wire 类型须与本章第 7.2.6 节 线协议基线核对；公共消息编号只引用 Common v1_9，不重复定义。
 
 <p class="table-caption">表 7-4 专用关键消息及其字段语义</p>
 
@@ -2270,7 +2270,7 @@ Configuration 的 `UpdateResources` 仍可供正式受控资源管理客户端�
 
 ## 7.3 公共接口实现和错误映射
 
-Configuration 实现《Common_接口设计_v1_8.md》规定的九项公共 RPC，不在本设计中重定义共享 Proto 字段号。以下定义本服务**实际字段来源、取值与失败口径**，不把 SQLite 业务配置与本进程 Bootstrap 混为一谈；所有管理权限与 Bearer 访问控制均按 Common 及本模块安全需求验证。
+Configuration 实现《Common_接口设计_v1_9.md》规定的九项公共 RPC，不在本设计中重定义共享 Proto 字段号。以下定义本服务**实际字段来源、取值与失败口径**，不把 SQLite 业务配置与本进程 Bootstrap 混为一谈；所有管理权限与 Bearer 访问控制均按 Common 及本模块安全需求验证。
 
 <p class="table-caption">表 7-8 Configuration 公共 RPC 实现数据来源与错误映射</p>
 
@@ -2286,7 +2286,7 @@ Configuration 实现《Common_接口设计_v1_8.md》规定的九项公共 RPC�
 | `ReloadConfig` | 独立加载本服务 Bootstrap 候选，校验并判定 UNCHANGED/APPLIED/FAILED/RESTART_REQUIRED；返回最后成功生效的 Bootstrap 与当前业务 Hash | 变更 bind_host/port/sqlite_path 等需重启的资源不能伪装热应用；不向其他业务 Service 发出 Reload | 只允许管理权限；失败/不可安全切换保留旧 Bootstrap；不得修改 SQLite 业务 View 或源表 |
 | `Watch` | 只读 service.status Topic：建立订阅先发布真实 GetServiceStatusResponse 快照，再发布状态变化；WatchFrame 带实例身份、流内序号、发出时间和 Hash | 强类型 Any、序号连续递增、缓冲有界，慢订阅者产生 Gap；不默认补发历史 | Topic/filter/权限非法拒绝，权限撤销终止；取消释放句柄，绝不反向触发数据库维护和业务 Reload |
 
-**统一错误映射：**参数不合法为 INVALID_ARGUMENT；身份不存在为 NOT_FOUND；越权为 PERMISSION_DENIED；活动配置/事务前置条件不成立为 FAILED_PRECONDITION；并发冲突为 ABORTED；资源和流式容量超限为 RESOURCE_EXHAUSTED；依赖不可达为 UNAVAILABLE。对已经持久提交但响应丢失的资源变更不得因为传输超时而隐式重复执行。Common 的标准字段和完整 Watch 线协议仍以冻结 Common v1_8 唯一权威为准。
+**统一错误映射：**参数不合法为 INVALID_ARGUMENT；身份不存在为 NOT_FOUND；越权为 PERMISSION_DENIED；活动配置/事务前置条件不成立为 FAILED_PRECONDITION；并发冲突为 ABORTED；资源和流式容量超限为 RESOURCE_EXHAUSTED；依赖不可达为 UNAVAILABLE。对已经持久提交但响应丢失的资源变更不得因为传输超时而隐式重复执行。Common 的标准字段和完整 Watch 线协议仍以冻结 Common v1_9 唯一权威为准。
 
 ## 7.4 关键接口时序
 
@@ -2501,6 +2501,7 @@ erDiagram
 
 ```mermaid
 %%{init: {"er": {"useMaxWidth": true}}}%%
+%%{init: {"er": {"useMaxWidth": true}}}%%
 erDiagram
   dev_farm ||--o{ inst_device : owns
   dev_group ||--o{ inst_device : group
@@ -2521,6 +2522,7 @@ erDiagram
 **部署资源扩展。** 以 `deploy/windhub_configuration.sqlite3` 为发布源。沿用 Schema 2.3.0 的服务接口、官方视图及 RPC 枚举，扩展表随完整工作库备份、恢复。扩展结构必备，允许无部署记录。缺表、悬空关联或绑定端点不一致时拒绝使用该扩展库。
 
 ```mermaid
+%%{init: {"er": {"useMaxWidth": true}}}%%
 erDiagram
   dev_farm ||--o{ inst_server_farm : includes
   inst_server ||--o{ inst_server_farm : serves
@@ -2892,7 +2894,7 @@ FOREIGN KEY(sink_id) REFERENCES inst_sink(id) ON DELETE RESTRICT);
 |---|---|---|---|
 
 | `meta_datatype` | `dtype` | — | 元数据、类型、单位及数据库修订 |
-| `meta_db_version` | `version` | — | 唯一结构版本记录；定稿前固定 2.3.0 |
+| `meta_db_version` | `version` | — | 唯一结构版本记录；固定 2.3.0 |
 | `meta_iec104_cot` | `code` | — | 元数据、类型、单位及数据库修订 |
 | `meta_iec104_type` | `name` | — | 元数据、类型、单位及数据库修订 |
 | `meta_protocol` | `protocol` | — | 元数据、类型、单位及数据库修订 |
@@ -3905,7 +3907,7 @@ CREATE TABLE serv_storage_farm (
 
 #### 8.1.15.2 EnergyManager 配置源表与约束
 
-五张表对应第 7 章类型化运行配置闭包。`options` 为冻结 EnergyManager v2_24 的正式 `energy_manager_config.proto` 唯一类型的规范 Protobuf 二进制（依次为 `EnergyControlModeOptions`、`EnergyAllocationPolicyOptions`、`EnergyDeviceBinding`、`EnergyPointBinding`）；`serv_energy_manager.startup_control_policy` 为 `EnergyStartupControlPolicy` 的规范二进制，**不是任意 JSON、自由键值或策略字符串**。启动策略零字节编码表示全禁用，必须合法接收；其他四类 options 要求完整、显式且符合各自业务约束，不能以空 BLOB 冒充合法配置。Configuration 在写事务校验所有枚举、Proto 已废弃字段、模式/通道/方向唯一性、模型实参、设备 Farm、Point 类型和单位、可写方向及参数合法域；任何失败使整个事务回滚。SQLite FK 不能替代跨表业务校验。
+五张表对应第 7 章类型化运行配置闭包。`options` 为冻结 EnergyManager v2_25 的正式 `energy_manager_config.proto` 唯一类型的规范 Protobuf 二进制（依次为 `EnergyControlModeOptions`、`EnergyAllocationPolicyOptions`、`EnergyDeviceBinding`、`EnergyPointBinding`）；`serv_energy_manager.startup_control_policy` 为 `EnergyStartupControlPolicy` 的规范二进制，**不是任意 JSON、自由键值或策略字符串**。启动策略零字节编码表示全禁用，必须合法接收；其他四类 options 要求完整、显式且符合各自业务约束，不能以空 BLOB 冒充合法配置。Configuration 在写事务校验所有枚举、Proto 已废弃字段、模式/通道/方向唯一性、模型实参、设备 Farm、Point 类型和单位、可写方向及参数合法域；任何失败使整个事务回滚。SQLite FK 不能替代跨表业务校验。
 
 **EnergyManager 启动许可字段的类型化约束：** `startup_control_policy` 使用 `EnergyStartupControlPolicy` 的规范 Protobuf BLOB，合法空字节代表全禁用默认值，非空内容须满足强类型编码且不得混入旧 TEXT 字符串；`GetServiceRuntimeConfig` 装配 `EnergyManagerServiceOptions.startup_control_policy` 时严禁默默跳过反序列化错误。`UpdateResources` 使用 Common.ScalarValue 的 bytes 分支更新此资源，不允许以 string 自由传入。正式 View 和全局 config_hash 的规范化 BLOB 值保持原字节，任何有效策略内容变化都必须改变 Hash。旧 SQLite TEXT 列不允许直接沿用，数据库 Schema 迁移和 Seed 必须一并更新；启动时应检查物理类型兼容性。
 
@@ -4194,7 +4196,7 @@ CREATE TABLE "task_gateway" (
 
 #### 8.1.16.2 评价服务与主动试验配置
 
-**结构与迁移。** 正式业务模型包括前述 49 张基础源表、以下 5 张源表和一张领域策略表。单独列出的部署资源扩展不在该计数内。2.1.0 的既有库仅可在隔离副本上离线升级。先备份、验证结构及外键，按目标 DDL 新建空库并按同名列复制全部既有源记录，缺少的部署扩展建空结构，重建所有视图和触发器，重建含版本 CHECK 的元数据表并写入唯一 2.3.0 行，再校核全部对象、业务摘要、还原测试及原记录主键集合。失败回滚并保留原件。禁止启动时改写旧库或仅更改版本号。发布必须同步发行 Seed、描述符和所有消费者。
+**结构与迁移。** 正式业务模型包括前述 49 张基础源表、以下 5 张源表和一张领域策略表。单独列出的部署资源扩展不在该计数内。2.1.0 的既有库仅可在隔离副本上离线升级。先备份、验证结构及外键，按目标 DDL 新建含视图和触发器的空库，缺少的部署扩展建空结构，复制除版本表以外的既有源记录，版本表写入唯一 2.3.0 行，再校核全部对象、业务摘要、还原测试及原记录主键集合。失败回滚并保留原件。禁止启动时改写旧库或仅更改版本号。发布必须同步发行 Seed、描述符和所有消费者。
 
 ```sql
 CREATE TABLE serv_energy_evaluator (
@@ -4248,7 +4250,9 @@ CREATE TABLE serv_energy_trial (
 
 **原子校验。** 所有资源键为 id。按依据、规则、任务、对象及分发逐层核对同一风场。允许先建依据和规则，绑定任务时必须选定 EE 与 Kafka Reliable 的 business 分发，逐个解析业务点及单位。区间采用 UTC 毫秒左闭右开，截止为空表示持续有效。同一任务与对象同一时刻仅命中一版本，独立合同允许并行。失效引用、越权分组、无兼容算法、非法豁免、未覆盖的目标设备、任务跨场或缺少必需输入均拒绝。删除按外键逆序，不级联清除证据。受控写入、Restore 和运行配置装配均执行这些检查。
 
-EE 与 EM 在各自单读事务中取得完整闭包和同一计算规则下的全局摘要。试验仅装配指定 EM 的方案。五个新增视图即使为空也必须纳入全局 Hash 计算。服务间版本偏差通过显式 Reload 与 GetConfig 核验，禁止以任务启停替代配置发布。
+EE 与 EM 在各自单读事务中取得完整闭包和同一计算规则下的全局摘要。试验仅装配指定 EM 的方案。评价、试验和领域策略共六个视图即使为空也必须纳入全局 Hash 计算。服务间版本偏差通过显式 Reload 与 GetConfig 核验，禁止以任务启停替代配置发布。
+
+**离线复制顺序。** 以只读连接核对源文件摘要、版本、源表清单与各表行数，禁止把缺文件或空连接当作空项目。目标连接先启用外键，再开启事务并设置 PRAGMA defer_foreign_keys=ON。按目标外键依赖拓扑排序，meta_quantity 和 meta_unit 相互引用，先复制量再复制单位，提交前检查双向外键。所有扩展在主记录后插入，pt_member 另须等三种 pt_point_ext 协议扩展完成，inst_dependency 须等全部 inst_sink_ext 完成。不得停用触发器。显式列出非生成列，按列名复制，全部触发器执行后按表核对行数与双向 EXCEPT，核对 infrastructure_conflict 为空。若触发器改变源业务值则停止迁移，禁止静默修正。提交后重开、查询全部视图、核验摘要，再从备份恢复复核。
 
 **领域策略与部署结构。** 部署扩展只参与物理校验，不参与业务摘要。下列正式策略表按类型共享版本、作用域与有效期。每个版本独立 id，引用固定版本，已发布内容不可原位改写。停用不删除历史证据。
 
@@ -4381,6 +4385,7 @@ CREATE INDEX policy_active ON serv_domain_policy(farm_id,kind,enabled,from_ms,to
 | `serv_evaluation_rule_view` | serv | 条款规则 |
 | `task_evaluation_view` | task | 评价任务 |
 | `serv_energy_trial_view` | serv | 试验方案 |
+| `serv_domain_policy_view` | serv | 作用域、版本和类型化策略载荷 |
 | `task_gateway_view` | task | 多行明细，单读事务组合 |
 
 ```sql
@@ -4839,6 +4844,10 @@ CREATE TRIGGER task_gateway_scope_update
 
 数据库直接保存当前业务配置；唯一 Schema 版本字段为 `meta_db_version.version`，配置一致性由所有正式业务 View 的全局 `config_hash` 表示。第 8.1 节为唯一数据模型定义，本章不再复制 YAML Repository、版本目录、Deployment、Candidate 或 Bundle 表模型。配置导出结果是结构化数据而非 YAML 文件。查询由规范化源表和只读 View 组成；主 View 一 Service 一行；Task/设备/测点采用独立明细 View。
 
+**运行投影。** 业务闭包按 service_id、风场及任务解析 bindings，先构建 resources 再装配 consumers。RuntimeSinkTarget.target_parameters 按原列名承载 db_index、key_prefix、write_timeout_ms，RuntimeDeliveryTask 引用 sink_id。EM 的 redis_endpoint 和 redis_key 由同一目标及角色派生，库号、前缀由 ResourceSpec 提供。Commander 只取设备操作、互锁、状态、反馈与只读绑定；EE 只取规则依赖的角色、质量、参数和曲线。Web 以正式快照装配全部授权策略。ServiceRuntimeConfigResponse.policies 与 oneof 同时切换，模块不得丢弃外层策略后只保存内层消息。未引用的空策略集合合法，明确需要的角色或绑定缺失则阻止相应任务启用。部署四表和两视图不注册通用资源 CRUD，随整库校验。管理地址、受管标志和探测结果不进入策略载荷。
+
+**规则字段。** RuleOptions.settlement 第 7 字段采用 EE 的 Settlement。除普通价格档外，fixed 使用 fixed_minor，contract 使用递增 period_edges_ms。时段、计量边界、分档、费率、封顶、连续判定、最低覆盖和证据按同名 Proto 字段投影。比率限 0～1，计量方向与计价单位必须一致。涉及金额但缺计价依据时禁止发布为正式结算任务。
+
 ## 8.3 全局 View Hash 与同事务类型化装配
 
 全局内容哈希的输入、规范化排序、空值与二进制序列化及返回语义由第 7.2.1 节唯一确定；本节只规定实现边界：在一个 SQLite 一致性只读事务内完成所有正式业务 View 的 Hash 与目标服务 DTO 组装。源表和视图必须匹配第 8.1 节的完整模型，任何 Schema 缺失或 DTO 引用不闭合均整包失败。View Schema 发现只暴露白名单元数据，不参与内容哈希。
@@ -4886,7 +4895,7 @@ Bootstrap 的 `hostname` 固定值属于全系统寻址不变量；SQLite 底层
 
 启动、Restore 及 RuntimeConfig 查询必须验证 Schema 唯一版本、全部正式 View、FK/跨 Farm 关系、DTO 完整闭包及 Hash 与同一事务快照的一致性。对 EnergyManager 附加验证新 BLOB 的类型、旧 `reserved` 编号禁止、设备模型实参、权限点映射与安全上界；写入、Restore 和查询均不得放过残缺或未知参数。失败应整包拒绝，不得使用残缺 DTO 或混合不同数据库快照。发行 Seed 与运行实例隔离，实例变更不得回写 `deploy/windhub_configuration.sqlite3`。
 
-本服务 Common.GetConfig 返回最后成功生效的脱敏 `ConfigurationBootstrapConfig`，其 `config_hash` 按 Common v1_8 使用当前权威业务 View 的全局摘要；`config_loaded_at` 代表 Bootstrap 最近成功应用的时刻，不是业务配置生效时间。本服务 Common.ReloadConfig 仅影响自身 Bootstrap，路径/监听等不安全热更的资源返回 `RELOAD_RESTART_REQUIRED` 并保留旧值。其他业务 Service 的应用状态必须通过其实际 GetConfig/GetServiceStatus 证明。
+本服务 Common.GetConfig 返回最后成功生效的脱敏 `ConfigurationBootstrapConfig`，其 `config_hash` 按 Common v1_9 使用当前权威业务 View 的全局摘要；`config_loaded_at` 代表 Bootstrap 最近成功应用的时刻，不是业务配置生效时间。本服务 Common.ReloadConfig 仅影响自身 Bootstrap，路径/监听等不安全热更的资源返回 `RELOAD_RESTART_REQUIRED` 并保留旧值。其他业务 Service 的应用状态必须通过其实际 GetConfig/GetServiceStatus 证明。
 
 非法身份、View、分页、外键、授权或文件恢复必须返回明确错误；无法验证数据库不得 READY；受控恢复失败必须复核旧库并阻止半替换成功。完整验收条件参见第10章。
 
@@ -4933,7 +4942,7 @@ Bootstrap 的 `hostname` 固定值属于全系统寻址不变量；SQLite 底层
 | 工况与输入 | 正常、边界：完整 RuntimeConfig DTO/全局 View Hash；EnergyManager 能力矩形/圆域、风机曲线、光伏模型、P/Q 指令语义、点映射、PFR 偏置/变化限速、LP/QP 目标与权重；非法模型参数、旧字段 BLOB、未知 Service、跨 Farm/悬空引用、View Schema、并发修改；全部异常 CFG-UR02-E01、CFG-UR02-E02、CFG-UR02-E03、CFG-UR02-E04，按第 1、2 章的需求及场景触发；移除异常后恢复完整用例 |
 | 执行步骤 | 1）在同一事务查询正式 View 与 Service DTO；2）独立计算全局 Hash；3）注入跨 Farm、悬空引用和非法 View；4）并发修改数据库再查询；5）恢复有效数据并比较返回闭包。 |
 | 执行与观测 | 经真实管理/查询 RPC 完成业务操作，记录事务、响应、View/DTO/Hash、拒绝及恢复前后的实际状态 |
-| 验收判据 | 所有业务 View 和 DTO 同事务一致，Hash 可复算；EnergyManager 强类型配置与 v2_24 目标 Descriptor、范围、点/设备关联完整一致，模型缺失、旧保留字段或非法映射整体拒绝；非法引用整体拒绝、不读取/暴露原始源表；第 1 章所列全部异常不得出现非法部分结果与不受权副作用，恢复后状态/Hash 必须一致 |
+| 验收判据 | 所有业务 View 和 DTO 同事务一致，Hash 可复算；EnergyManager 强类型配置与 v2_25 目标 Descriptor、范围、点/设备关联完整一致，模型缺失、旧保留字段或非法映射整体拒绝；非法引用整体拒绝、不读取/暴露原始源表；第 1 章所列全部异常不得出现非法部分结果与不受权副作用，恢复后状态/Hash 必须一致 |
 | 证据要求 | SQLite 输入/输出快照、事务及 RPC 日志、Schema、全局 Hash、故障注入、源码 SHA、恢复记录；验收结果另存独立报告 |
 
 ### 10.2.3 TC-03 原子维护配置资源
@@ -4990,6 +4999,8 @@ Bootstrap 的 `hostname` 固定值属于全系统寻址不变量；SQLite 底层
 | UR-04、CFG-UR04-E01～E04 | CFG-UC-01、CFG-UC-04；CFG-SC-04-N/E01～E04 | CFG-TC-01、CFG-TC-04 | 版本、备份、安全恢复与停机 |
 
 逐项核对所有 UR/UC 的正常、边界、异常及恢复分支。UR–UC、UC–TC 多对多；各 TC 的真实执行、结果和证据在独立报告中记录。
+
+CFG-UR01-E04 由 CFG-UC-01 的 TC-01 注入主机名冲突和 DNS 中断，确认不进入 READY。修复后重新解析配置服务地址并复查实例与配置摘要。
 
 ## 10.5 验收结果与证据要求
 

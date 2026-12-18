@@ -1,6 +1,6 @@
 <h1 class="title">Sink Service 软件设计</h1>
 
-<p class="subtitle">v2_29 · 20261218 · Sink Service 软件设计</p>
+<p class="subtitle">v2_30 · 20261218 · Sink Service 软件设计</p>
 
 <style>
 body {
@@ -260,7 +260,7 @@ pre code {
   - 5.3 静态依赖方向与端口实现
   - 5.4 运行时组件与源码责任映射
 - 6. 物理视图（部署视图）
-  - 6.1 部署拓扑
+  - 6.1 部署拓扑及网络依赖
   - 6.2 部署身份与重建约束
 - 7. 对外接口与通信契约
   - 7.1 接口分类与责任
@@ -311,7 +311,7 @@ pre code {
   - 9.2 业务配置
   - 9.3 配置模型与完整性
 - 10. 测试与验收
-  - 10.1 验收范围与真实环境
+  - 10.1 测试范围与环境
   - 10.2 用例测试与验收
     - 10.2.1 SINK-TC-01 将实时样本派发到 Redis/Modbus/Gateway
     - 10.2.2 SINK-TC-02 可靠历史交付、确认及故障恢复
@@ -2312,7 +2312,7 @@ Core 提供共享领域原语与工业协议 Client 能力，不提供本模块�
 
 # 6. 物理视图（部署视图）
 
-## 6.1 部署拓扑
+## 6.1 部署拓扑及网络依赖
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
@@ -2375,7 +2375,7 @@ CLI/Web UI 通过 Configuration 管理各容器对应 Service 的配置，涉及
 
 **工业协议与 Adapter 边界：**Sink 四类出口为 Redis Client、Modbus TCP Server、Industrial Gateway gRPC Client 及 Kafka Producer。前三类属于实时派发，Kafka 属于可靠交付，实际部署根据 Delivery 策略选择。冻结 Core 最新正式设计 固定的 `pymodbus` 是工业协议 Client 驱动，不能据此认为已提供 Modbus Server；Sink 的 Modbus TCP Server Adapter 固定采用 `pymodbus.server.ModbusTcpServer`（`pymodbus` 3.x Server API），每个监听端点持有独立 `ModbusServerContext`、地址及显式异步生命周期；不得把 Core 的 Client Wrapper 当作 Server。Server 资源由对应 Realtime Worker 创建和关闭；统一事件循环内安全更新寄存器镜像，以独立 Modbus Client 的 FC03/FC04 与写入拒绝工况核验实际协议行为。Gateway Client 的租约、映射和 `UpdateVariables` 按 Gateway 专属契约，不能将其与本地 Modbus Server 混为一个目标。
 
-**Watch 只读订阅：**Sink 至少支持 Common v1_8 `service.status`；强类型首帧为 `GetServiceStatusResponse`，仅在真实状态变化时推送。流缓冲与发送超时必须有界，溢出报告 Gap；无效 Topic/Filter、权限撤销和断流立即回收资源；订阅不得隐式确认消息、改变 Delivery 运行意图或触发 Redis/Modbus/Kafka 新写入。
+**Watch 只读订阅：**Sink 至少支持 Common v1_9 `service.status`；强类型首帧为 `GetServiceStatusResponse`，仅在真实状态变化时推送。流缓冲与发送超时必须有界，溢出报告 Gap；无效 Topic/Filter、权限撤销和断流立即回收资源；订阅不得隐式确认消息、改变 Delivery 运行意图或触发 Redis/Modbus/Kafka 新写入。
 
 公共 RPC 采用 Common 统一字段与错误契约；运行配置以 Configuration 类型化 DTO 为准；专用 RPC 使用 `sink_service.proto` 与本章字段规则。
 
@@ -2392,7 +2392,7 @@ Sink 实现 Common 九项公共 RPC；其专用 Delivery 管理 RPC 及 Redis、
 
 | 类别 | Sink 角色 | 接口数量或操作 | 所有权与副作用 |
 |---|---|---|---|
-| CommonService | gRPC Server | 九项，包含只读 Watch Streaming | 公共字段、错误/状态、GetConfig/Reload 语义由 Common v1_8 固定 |
+| CommonService | gRPC Server | 九项，包含只读 Watch Streaming | 公共字段、错误/状态、GetConfig/Reload 语义由 Common v1_9 固定 |
 | SinkService | gRPC Server | ListDeliveries、GetDelivery、StartDelivery、StopDelivery 四项 Unary | Task 运行控制不修改持久 Configuration |
 | ConfigurationService | gRPC Client | GetServiceRuntimeConfig | 返回同一事务的 SinkRuntimeConfig、全局 config_hash |
 | Realtime Redis/Modbus/G1 | Client/Server/Client | 最新值与质量时标、Modbus Server、G1 Lease/UpdateVariables | 仅派发数据，不进行现场设备控制 |
@@ -3439,7 +3439,7 @@ CLI 经 Configuration 完成整库 `RestoreDatabase` 后，应另行调用 Sink 
 
 # 10. 测试与验收
 
-## 10.1 验收范围与真实环境
+## 10.1 测试范围与环境
 
 **模块独立验收（本章 TC 的默认且强制归属）**：真实 Sink Main/Realtime/Reliable 三进程、IPC、Core 接口、Delivery 生命周期、Quota、Reload；Collector 上游和 Storage 下游可使用符合 SampleBatch/Kafka Record 契约的替身。Sink 自身 NATS/JetStream 消费确认、Kafka Producer 实际投递与 ACK、Redis 实际写入、Modbus 自身 Server 及独立协议客户端的真实协议行为必须验证；Gateway 可按租约/写入 RPC 契约使用可控替身并验证出站请求、UNKNOWN 及故障恢复。
 

@@ -1,6 +1,6 @@
 <h1 class="title">Industrial Gateway 软件设计</h1>
 
-<p class="subtitle">v2_27 修订 1 · 20261216 · Industrial Gateway 软件设计</p>
+<p class="subtitle">v2_28 · 20261218 · Industrial Gateway 软件设计</p>
 
 
 <style>
@@ -617,7 +617,7 @@ I --> J
 
 #### 1.1.4.5 可配置参数
 
-Gateway 专用 RPC 使用本模块第 7 章的完整请求/响应；公共九项 RPC 遵循 Common v1_8，订阅流不属于 Unary 请求。
+Gateway 专用 RPC 使用本模块第 7 章的完整请求/响应；公共九项 RPC 遵循 Common v1_9，订阅流不属于 Unary 请求。
 
 #### 1.1.4.6 异常及处理
 
@@ -783,7 +783,7 @@ flowchart TD
 | GW-FR-01 | 按 Configuration 正式 DTO 管理网关唯一变量身份和有效更新、类型校验、逐项结果；合法 gRPC 测量注入绝不调用 Commander | UR-01 |
 | GW-FR-02 | 按 `task_gateway` 对应的唯一 Device 管理真实工业 Server，每设备独立监听、健康及显式 STOP 门禁；Server 与 Core 客户端职责分离 | UR-02 |
 | GW-FR-03 | 只从真实工业 Server 请求级写事件捕获控制，冻结映射快照，每目标 FIFO 有界向 Commander 一次提交，保真 UNKNOWN | UR-03 |
-| GW-FR-04 | 按 Common v1_8 实现九项公共 RPC，按本模块正式契约提供十项专属 RPC；诊断、指标与 Watch 真实且有界 | UR-04 |
+| GW-FR-04 | 按 Common v1_9 实现九项公共 RPC，按本模块正式契约提供十项专属 RPC；诊断、指标与 Watch 真实且有界 | UR-04 |
 | GW-FR-05 | 冷启动及显式 Reload 从 Configuration 同事务取得类型化 DTO 和唯一全局 `config_hash`；全量安全校验后一次切换有效快照 | UR-05 |
 | GW-FR-06 | 服务启动、停止、重启及依赖/资源故障恢复按实际状态有界执行，未关闭原生 Server/回调不伪报 CLOSED | UR-06 |
 
@@ -1725,7 +1725,7 @@ Gateway 实现 CommonService 九项 RPC 和 IndustrialGatewayService 十项 RPC�
 | ReloadConfig | `ReloadConfigRequest` → `ReloadConfigResponse` | 校验新配置，安全切换监听及映射；失败保持旧配置，无法热切换时返回 `RELOAD_RESTART_REQUIRED` |
 | Watch | `WatchRequest` → `stream WatchFrame` | 至少提供 `service.status` 强类型订阅；首帧为可信运行快照，后续变化推送，慢客户端有界缓冲和 Gap，不触发协议读写或控制提交 |
 
-**Watch 运行订阅实现边界：**Gateway 实现 Common v1_8 的 `service.status` Topic，缺失/空 Filter 合法，非空错误 Filter、未知 Topic 或无权限明确拒绝；载荷为 `GetServiceStatusResponse`，每条订阅流的 `sequence` 自 1 严格递增（含 Gap），重启身份由 `runtime_instance_id` 单独区分，状态变化时推送且不承诺历史重放。订阅发布不得阻塞 Server I/O、Commander 转发或 Lease 管理；缓冲溢出产生可观测 Gap、资源释放与取消，具体帧契约由 Common 唯一定义。
+**Watch 运行订阅实现边界：**Gateway 实现 Common v1_9 的 `service.status` Topic，缺失/空 Filter 合法，非空错误 Filter、未知 Topic 或无权限明确拒绝；载荷为 `GetServiceStatusResponse`，每条订阅流的 `sequence` 自 1 严格递增（含 Gap），重启身份由 `runtime_instance_id` 单独区分，状态变化时推送且不承诺历史重放。订阅发布不得阻塞 Server I/O、Commander 转发或 Lease 管理；缓冲溢出产生可观测 Gap、资源释放与取消，具体帧契约由 Common 唯一定义。
 
 ## 7.2 专用接口契约
 
@@ -1873,7 +1873,7 @@ service IndustrialGatewayService {
 
 ### 7.2.2 专用 RPC 消息字段与枚举完整基线
 
-本节规范专用 Proto 的全量字段号、类型及枚举值，保留 repeated、optional、oneof 语义；公共消息以 Common v1_8 为唯一权威，字段修改必须同步检查所有调用方和测试。
+本节规范专用 Proto 的全量字段号、类型及枚举值，保留 repeated、optional、oneof 语义；公共消息以 Common v1_9 为唯一权威，字段修改必须同步检查所有调用方和测试。
 
 <p class="table-caption">表 7-3 专用 RPC 消息字段与枚举完整基线（RPC、请求）</p>
 
@@ -1923,7 +1923,7 @@ service IndustrialGatewayService {
 
 ### 7.2.3 专用 RPC 全字段约束与副作用
 
-本表覆盖专用 Protobuf 全部 18 个 Message、65 个字段；共享的 `ObjectId`、`OperationRequest`、`ScalarValue`、`Sample` 等仅引用 Common v1_8。所有非 optional proto3 标量不具备显式 presence，不能仅用默认零值宣称某业务条件满足。
+本表覆盖专用 Protobuf 全部 18 个 Message、65 个字段；共享的 `ObjectId`、`OperationRequest`、`ScalarValue`、`Sample` 等仅引用 Common v1_9。所有非 optional proto3 标量不具备显式 presence，不能仅用默认零值宣称某业务条件满足。
 
 <p class="table-caption">表 7-6 Gateway 目标字段合法域、单位及错误副作用（65 项）</p>
 
@@ -1997,7 +1997,7 @@ service IndustrialGatewayService {
 
 ## 7.3 公共接口实现和错误映射
 
-Gateway 的 Common 九项方法只引用 Common v1_8 线协议字段；本节规定 Gateway 自身的实际数据来源与错误口径，且 G1/G2 不得为兼容便利而返回未经实现的功能。
+Gateway 的 Common 九项方法只引用 Common v1_9 线协议字段；本节规定 Gateway 自身的实际数据来源与错误口径，且 G1/G2 不得为兼容便利而返回未经实现的功能。
 
 <p class="table-caption">表 7-7 Gateway Common RPC 的数据来源、边界及错误映射</p>
 
@@ -2016,7 +2016,7 @@ Gateway 的 Common 九项方法只引用 Common v1_8 线协议字段；本节规
 统一错误类别：INVALID_ARGUMENT（参数、重复目标）、NOT_FOUND（实体）、PERMISSION_DENIED（身份/权限）、FAILED_PRECONDITION（状态/Lease/未准备）、ABORTED（业务修订或冲突）、RESOURCE_EXHAUSTED（队列/订阅容量）、UNAVAILABLE（实际依赖不可达）。请求已可能下发但结果不明时保留 UNKNOWN，不用 UNAVAILABLE 推断现场未执行。
 
 
-九项公共 RPC 以 Common v1_8 唯一消息定义为准；Gateway 独立实现其权限、对象解析与真实状态。GetConfig 仅返回最后生效的 `GatewayRuntimeConfig`/全局 Hash；ReloadConfig 只接受同事务 DTO+Hash，UNCHANGED/APPLIED/FAILED/RESTART_REQUIRED 四态，失败保留旧资源。Watch 的 service.status 首帧为可信快照，后续变化时产生新帧，背压可上报 Gap，不读取现场协议或进行控制。
+九项公共 RPC 以 Common v1_9 唯一消息定义为准；Gateway 独立实现其权限、对象解析与真实状态。GetConfig 仅返回最后生效的 `GatewayRuntimeConfig`/全局 Hash；ReloadConfig 只接受同事务 DTO+Hash，UNCHANGED/APPLIED/FAILED/RESTART_REQUIRED 四态，失败保留旧资源。Watch 的 service.status 首帧为可信快照，后续变化时产生新帧，背压可上报 Gap，不读取现场协议或进行控制。
 
 
 
@@ -2103,7 +2103,7 @@ Gateway 提供 ReadVariables/UpdateVariables、ClaimTargets 等受控变量接�
 | `ExecuteSimulationCommand.request_id` | string | 关联 Commander 和 DG 真实执行请求 | accepted 不表示物理反馈达标 |
 | 工业协议写事件 | 地址、值、来源及映射修订 | IEC104 Select 不等于 Execute，Modbus 多点逐点捕获 | 协议 ACK ≠ Commander APPLIED，UNKNOWN 不自动重发 |
 
-其余正式 Proto 字段号和数据类型见 §7.2.2；公共 RPC 仅遵守冻结 Common v1_8 的唯一字段规范。
+其余正式 Proto 字段号和数据类型见 §7.2.2；公共 RPC 仅遵守冻结 Common v1_9 的唯一字段规范。
 
 # 8. 专题技术设计
 
@@ -2380,7 +2380,7 @@ Common Info 仅含稳定进程身份字段，Status 只反映已经生效的配�
 | `serv_gateway.metrics_window_seconds` | integer / s | 正整数；无隐式默认 | 运行指标时间窗，安全 Reload 生效 |
 | `serv_gateway.metrics_collect_interval_ms` | integer / ms | 正整数；无隐式默认 | 指标采样间隔，安全 Reload 生效 |
 
-配置字段类型及 SQLite 非空、默认和 CHECK 以冻结《Configuration_Service_软件设计_v2_20.md》中 `serv_gateway` 的完整字段定义和 DDL 为准，不能在 Gateway 自行增加与源表冲突的持久化配置。
+配置字段类型及 SQLite 非空、默认和 CHECK 以冻结《Configuration_Service_软件设计_v2_21.md》中 `serv_gateway` 的完整字段定义和 DDL 为准，不能在 Gateway 自行增加与源表冲突的持久化配置。
 
 ### 9.1.1 配置权威及资源模型
 
