@@ -1,3 +1,4 @@
+import { observationHandler } from './observations'
 import { evaluationHandlers } from './evaluations'
 import { historyHandler } from './controlHistory'
 import { trialHandlers, trialLocked } from './trials'
@@ -567,6 +568,7 @@ export const workbenchHandlers = [
         : eligibleProject(farm),
     () => nativeDraft.value?.hash ?? 'demo',
   ),
+  observationHandler(energyForFarm, () => nativeDraft.value?.hash ?? 'demo'),
   historyHandler(energyForFarm, () => nativeDraft.value?.hash ?? 'demo'),
   ...trialHandlers(energyForFarm, () => nativeDraft.value?.hash ?? 'demo'),
   ...commandHandlers(energyForFarm, () => nativeDraft.value?.hash ?? 'demo'),

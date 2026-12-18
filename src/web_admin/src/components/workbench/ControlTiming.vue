@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { observe, topics } from '../../api/observations'
+import { computed, ref, watch, shallowRef } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import type { EChartsOption, CustomSeriesOption } from 'echarts'
 import { trace, lanesFor } from '../../api/controlHistory'
@@ -29,22 +30,91 @@ function load() {
   }
   if (end.value) range.value = { to: end.value.getTime(), duration: seconds.value }
 }
-const { data, error, isFetching, refetch } = useQuery({
+const live = ref(false)
+const {
+  data: history,
+  error: historyError,
+  isFetching,
+  refetch,
+} = useQuery({
   queryKey: computed(() => ['control-history', props.farm, device.value, range.value] as const),
   queryFn: ({ queryKey: [, farm, id, { to, duration }], signal }) =>
     trace(farm, id, to - duration * 1000, to, signal),
-  enabled: computed(() => !!device.value),
+  enabled: computed(() => !!device.value && !live.value),
   retry: false,
   gcTime: 0,
   refetchOnWindowFocus: false,
 })
+type Trace = Awaited<ReturnType<typeof trace>>
+const stream = shallowRef<Trace>()
+const interrupted = ref('')
+const reconnect = ref(0)
+const data = computed(() => (live.value ? stream.value : history.value))
+const error = computed(() => (live.value ? undefined : historyError.value))
+watch(
+  [live, device, () => props.farm, seconds, reconnect],
+  ([enabled, id, farm, span], _, cleanup) => {
+    stream.value = undefined
+    interrupted.value = ''
+    if (!enabled || !id) return
+    const controller = new AbortController()
+    const rows = new Map<string, Trace['records'][number]>()
+    const sources = new Set<string>()
+    let changed = false
+    function flush() {
+      if (!changed || controller.signal.aborted) return
+      changed = false
+      const end = Date.now() + 1
+      const start = end - span * 1000
+      for (const [k, row] of rows)
+        if (BigInt(row.source_ns ?? row.received_ns) < BigInt(start) * 1000000n) rows.delete(k)
+      const missing = topics.filter((t) => !sources.has(t))
+      stream.value = {
+        start,
+        end,
+        records: [...rows.values()],
+        gaps: missing.length
+          ? [
+              {
+                from_ns: String(BigInt(start) * 1000000n),
+                to_ns: String(BigInt(end) * 1000000n),
+                reason: '等待主题快照 ' + missing.join('、'),
+              },
+            ]
+          : [],
+        complete: false,
+      }
+    }
+    const timer = window.setInterval(flush, 1000)
+    cleanup(() => {
+      controller.abort()
+      window.clearInterval(timer)
+    })
+    void observe(farm, id, controller.signal, (frame) => {
+      if (controller.signal.aborted) return
+      sources.add(frame.topic)
+      for (const row of frame.records) {
+        if (!/^\d+$/.test(row.source_ns ?? row.received_ns)) throw Error('证据时标无效。')
+        if (rows.size >= 50000) throw Error('实时窗口证据过密，请缩短时长。')
+        rows.set(row.evidence_id, row)
+      }
+      changed = true
+    }).catch((e) => {
+      if (controller.signal.aborted) return
+      flush()
+      window.clearInterval(timer)
+      interrupted.value = e instanceof Error ? e.message : '观测中断。'
+    })
+  },
+  { flush: 'sync' },
+)
 const lanes = computed(() => lanesFor(data.value?.records ?? [], data.value?.start ?? 0))
 const height = computed(() => 110 * lanes.value.length + 72)
 const option = computed<EChartsOption>(() => {
   void darkTheme.value
   const base = baseChartOption()
   const colors = workbenchTrendPalette(lanes.value.length)
-  const duration = range.value.duration * 1000
+  const duration = (live.value ? seconds.value : range.value.duration) * 1000
   const indices = lanes.value.map((_, i) => i)
   const axes = workbenchTrendLanes(
     lanes.value.map(({ unit }, i) => ({ unit, color: colors[i]! })),
@@ -143,7 +213,9 @@ const option = computed<EChartsOption>(() => {
       <el-select v-model="device" aria-label="时序设备" style="width: 160px"
         ><el-option v-for="id in devices" :key="id" :value="id" :label="id"
       /></el-select>
+      <el-switch v-model="live" active-text="实时观测" inactive-text="历史查询" />
       <el-date-picker
+        v-if="!live"
         v-model="end"
         type="datetime"
         :clearable="false"
@@ -153,16 +225,25 @@ const option = computed<EChartsOption>(() => {
       <el-select v-model="seconds" aria-label="查询时长" style="width: 120px"
         ><el-option v-for="s in [10, 60, 300, 600]" :key="s" :value="s" :label="s + ' 秒'"
       /></el-select>
-      <el-button type="primary" :disabled="!device || !end" :loading="isFetching" @click="load"
+      <el-button
+        v-if="!live"
+        type="primary"
+        :disabled="!device || !end"
+        :loading="isFetching"
+        @click="load"
         >查询</el-button
       >
     </div>
+    <p v-if="interrupted" role="status">
+      存在缺口 · {{ interrupted }} <el-button @click="reconnect++">重新订阅</el-button>
+    </p>
     <el-empty v-if="!device" description="当前风场无可用设备" />
     <el-result v-else-if="error" icon="warning" :title="error.message" />
     <template v-else-if="data">
       <p class="app-caption">
         {{ new Date(data.start).toISOString() }} 至 {{ new Date(data.end).toISOString() }} ·
-        {{ data.records.length }} 条证据 · {{ data.complete ? '完整' : '存在缺口' }}
+        {{ data.records.length }} 条证据 ·
+        {{ live ? '实时观测仅展示已收到的事件' : data.complete ? '完整' : '存在缺口' }}
       </p>
       <p
         v-for="message in [...new Set(data.gaps.map((g) => g.reason))]"
@@ -173,7 +254,7 @@ const option = computed<EChartsOption>(() => {
       </p>
       <WorkbenchChart :option="option" label="五阶段控制时序" :style="{ height: height + 'px' }" />
     </template>
-    <el-skeleton v-else animated />
+    <el-skeleton v-else-if="!interrupted" animated />
   </WorkbenchPanel>
 </template>
 <style scoped>
