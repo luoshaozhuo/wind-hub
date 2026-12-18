@@ -5,7 +5,14 @@ import { resource } from '../api/resource'
 import { queryClient } from '../api/queryClient'
 import type { AdminUser, ProfileInput } from '../domain/admin'
 
+export type Preferences = {
+  farm_id?: string | null
+  theme?: 'light' | 'dark'
+  language?: string
+  layout?: number
+}
 export type SessionInfo = {
+  preferences?: Preferences
   current: AdminUser | null
   passwordRequired: boolean
   label: string
@@ -51,6 +58,23 @@ export const useSession = defineStore('session', () => {
     queryClient.clear()
     session.value = next
   }
+  async function savePreference(change: { farm_id: string | null } | { theme: 'light' | 'dark' }) {
+    const owner = session.value
+    if (!owner?.current) throw Error('请重新登录。')
+    const farm = 'farm_id' in change
+    const result = await resource<Preferences>(
+      'sessions/current/' + (farm ? 'farm' : 'preferences'),
+      change,
+      undefined,
+      farm ? 'PUT' : 'PATCH',
+    )
+    if (
+      session.value !== owner ||
+      (farm ? result.farm_id !== change.farm_id : result.theme !== change.theme)
+    )
+      throw Error('偏好回执不一致，请重新读取会话。')
+    owner.preferences = { ...owner.preferences, ...change }
+  }
   async function changeProfile(input: ProfileInput, password: string) {
     const user = session.value?.current
     if (!user) throw Error('请重新登录。')
@@ -74,6 +98,8 @@ export const useSession = defineStore('session', () => {
     signIn,
     signOut,
     changeProfile,
+    savePreference,
+    preferredFarm: computed(() => session.value?.preferences?.farm_id),
     current: computed(() => session.value?.current),
     help: computed(() => session.value?.help),
     label: computed(() => session.value?.label),

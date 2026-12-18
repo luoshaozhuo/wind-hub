@@ -46,11 +46,6 @@ function activate(file?: Snapshot | FarmDraft) {
 }
 export function selectNativeFarm(id: string) {
   nativeFarm.value = id
-  try {
-    localStorage.setItem('windhub.native-config.farm', id)
-  } catch {
-    /* selection stays in memory */
-  }
 }
 const endpoint = API_BASE + '/api/v1/admin/database'
 async function reloadNative() {
@@ -66,18 +61,14 @@ async function reloadNative() {
   activate(file)
   nativeError.value = ''
 }
-export async function initializeNative() {
+export async function initializeNative(preferredFarm?: string | null) {
   if (initialized) return
   initialized = true
   bindDraftWriter(persistNative)
   nativeReady.value = false
   const token = generation + 1
   try {
-    try {
-      nativeFarm.value = localStorage.getItem('windhub.native-config.farm') ?? ''
-    } catch {
-      /* session only */
-    }
+    nativeFarm.value = preferredFarm ?? ''
     await reloadNative()
     if (token !== generation) return
     if (typeof BroadcastChannel !== 'undefined') {

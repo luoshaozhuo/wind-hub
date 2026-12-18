@@ -1,3 +1,5 @@
+import { preferenceHandlers, preferences } from './preferences'
+import { accountRoles } from '../domain/admin'
 import { grantHandlers } from './grants'
 import { setRegistry } from './registry'
 import type { AdminUser, EventInput } from '../domain/admin'
@@ -15,6 +17,7 @@ import { bytesOf, type FarmDraft } from '../native-config/configDraft'
 function session(rotate = false) {
   const account = useAccountPreview()
   const result: SessionInfo = {
+    preferences: preferences(account.current?.id),
     current: account.current ?? null,
     passwordRequired: account.passwordRequired,
     label: 'MOCK 预览',
@@ -38,6 +41,7 @@ const api = '*/api/v1'
 const root = api + '/admin'
 export const adminResources = [
   ...grantHandlers,
+  ...preferenceHandlers,
   http.get(api + '/sessions/current', () => session()),
   http.post(api + '/sessions', async ({ request }) => {
     try {
@@ -57,7 +61,7 @@ export const adminResources = [
     }
   }),
   http.delete(api + '/sessions/current', ({ request }) => {
-    const denied = authorize(request)
+    const denied = authorize(request, accountRoles)
     if (denied) return denied
     useAccountPreview().signOut()
     return session(true)

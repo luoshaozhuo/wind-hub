@@ -81,7 +81,7 @@ const nativeActive = computed(() => nativeMode.value && !!nativeDraft.value)
 const signedOut = computed(() => !account.current)
 async function start() {
   await account.load()
-  if (account.current) await initializeNative()
+  if (account.current) await initializeNative(account.preferredFarm)
 }
 void start()
 const { isMobile } = useViewport()
@@ -111,7 +111,7 @@ async function signIn() {
   signInError.value = ''
   try {
     await account.signIn(signInId.value.trim(), signInPassword.value)
-    await initializeNative()
+    await initializeNative(account.preferredFarm)
     signInPassword.value = ''
   } catch (cause) {
     signInError.value = cause instanceof Error ? cause.message : '登录失败。'
@@ -166,11 +166,47 @@ const governanceEdits: Promise<string | undefined>[] = []
 const benefit = computed(() => benefitPages.find(([key]) => key === menu.value))
 const preview = computed(() => workspacePreview(menu.value))
 const windFarms = computed(() => workingDatabase.value?.farms ?? [])
+const switchingFarm = ref(false)
+const savingTheme = ref(false)
+async function changeTheme() {
+  if (savingTheme.value) return
+  toggleTheme()
+  savingTheme.value = true
+  try {
+    await account.savePreference({ theme: darkTheme.value ? 'dark' : 'light' })
+  } catch {
+    feedback.error('主题已在本机切换，账号偏好同步失败。')
+  } finally {
+    savingTheme.value = false
+  }
+}
+async function switchFarm(id: string) {
+  if (
+    switchingFarm.value ||
+    id === nativeFarm.value ||
+    (id && !windFarms.value.some((f) => f.id === id))
+  )
+    return
+  const before = workingDatabase.value
+  const previous = nativeFarm.value
+  switchingFarm.value = true
+  try {
+    if (!(await confirmLeave())) return
+    if (configStore.dirty || configStore.saving) throw Error('请先完成当前配置保存。')
+    const unchanged = () => before === workingDatabase.value && previous === nativeFarm.value
+    if (!unchanged()) throw Error('工作库已更新，请重新选择风场。')
+    await account.savePreference({ farm_id: id || null })
+    if (!unchanged()) throw Error('工作库已更新，请重新核对当前风场。')
+    selectNativeFarm(id)
+  } catch (e) {
+    feedback.error(e instanceof Error ? e.message : '风场切换失败。')
+  } finally {
+    switchingFarm.value = false
+  }
+}
 const activeSite = computed({
   get: () => nativeFarm.value,
-  set: (id: string) => {
-    if (!id || windFarms.value.some((site) => site.id === id)) selectNativeFarm(id)
-  },
+  set: (id: string) => void switchFarm(id ?? ''),
 })
 const activeFarmName = computed(
   () => windFarms.value.find((f) => f.id === activeSite.value)?.name || activeSite.value,
@@ -413,7 +449,8 @@ const deviceScope = useQuery({
             :aria-label="themeAction"
             :title="themeAction"
             :icon="darkTheme ? Sunny : Moon"
-            @click="toggleTheme"
+            :disabled="savingTheme"
+            @click="changeTheme"
           />
           <div id="top-account" v-show="topAccount" />
           <AssistantPanel :mobile="isMobile" />
@@ -468,7 +505,13 @@ const deviceScope = useQuery({
       <Teleport defer :to="topAccount ? '#top-account' : '#side-account'"
         ><WorkspaceAccount @logout="logout"
       /></Teleport>
-      <el-main class="app-main" tabindex="0" aria-label="工作区内容">
+      <el-main
+        :inert="switchingFarm"
+        :aria-busy="switchingFarm"
+        class="app-main"
+        tabindex="0"
+        aria-label="工作区内容"
+      >
         <el-skeleton v-if="waitingForFarm" :rows="3" animated />
         <el-result
           v-else-if="
@@ -478,7 +521,7 @@ const deviceScope = useQuery({
           title="无法加载工作库"
           :sub-title="nativeError"
           ><template #extra
-            ><el-button @click="initializeNative()">重试</el-button></template
+            ><el-button @click="initializeNative(account.preferredFarm)">重试</el-button></template
           ></el-result
         >
         <section v-else class="content">
