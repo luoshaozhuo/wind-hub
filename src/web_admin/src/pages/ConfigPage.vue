@@ -457,7 +457,7 @@ function handleAction(command: string) {
               :disabled="applying"
               @click="file = name"
             >
-              {{ name }}<el-badge v-if="dirtyMap[name]" is-dot type="warning" />
+              {{ name }}<span v-if="dirtyMap[name]" class="wh-pin" role="img" aria-label="未保存" title="未保存" />
             </el-button>
           </aside>
 

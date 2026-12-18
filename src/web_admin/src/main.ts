@@ -10,6 +10,7 @@ import { queryClient } from './api/queryClient'
 import './styles/theme.css'
 import './styles/components.css'
 import './styles/layout.css'
+import './styles/workbench.css'
 
 // 内嵌标注预览直接复用 MSW handlers，避免 Service Worker 握手阻塞 Vue 挂载。
 function installReviewFetch() {

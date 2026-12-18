@@ -16,18 +16,19 @@ const groups = [
     key: 'faults',
     label: '未恢复故障',
     empty: '暂无未恢复故障',
-    color: 'danger',
+    level: 'fault',
     icon: CircleCloseFilled,
   },
   {
     key: 'alarms',
     label: '未确认告警',
     empty: '暂无未确认告警',
-    color: 'warning',
+    level: 'warning',
     icon: WarningFilled,
   },
 ] as const
 type Group = (typeof groups)[number]
+const pendingGroups = computed(() => groups.filter((group) => props[group.key].length > 0))
 const opened = ref(false)
 const selected = shallowRef<Group>(groups[0])
 const events = computed(() => props[selected.value.key])
@@ -81,7 +82,7 @@ const stamp = (at: number) => formatTimestamp(new Date(at))
       </template>
       <template #actions>
         <button
-          v-for="group in groups"
+          v-for="group in pendingGroups"
           :key="group.key"
           type="button"
           class="event-count"
@@ -90,7 +91,9 @@ const stamp = (at: number) => formatTimestamp(new Date(at))
           aria-haspopup="dialog"
           @click="open(group)"
         >
-          <el-badge :value="String(props[group.key].length)" :type="group.color" />
+          <span class="wh-count" :data-level="group.level">
+            {{ props[group.key].length > 99 ? '99+' : props[group.key].length }}
+          </span>
         </button>
       </template>
       <div ref="railRoot" class="event-tracks">
@@ -211,6 +214,10 @@ const stamp = (at: number) => formatTimestamp(new Date(at))
 }
 .event-kind > .el-icon {
   background: var(--event-background);
+}
+.wh-count[data-level='warning'] {
+  background: var(--app-status-warning);
+  color: var(--app-on-warning);
 }
 .event-count {
   display: grid;

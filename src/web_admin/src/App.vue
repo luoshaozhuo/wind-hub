@@ -90,12 +90,6 @@ const leftDock = recipe.dockPos === 3 || (!recipe.dockPos && recipe.layout === 4
 const topAccount = computed(
   () => isMobile.value || !sidebarVisible.value || topMenu.value || !recipe.accountAt,
 )
-const layoutStyle = {
-  '--wh-r': [0, 9, 20][recipe.corner] + 'px',
-  '--app-sidebar-width': [164, 204, 248][recipe.sideWidth] + 'px',
-  '--app-header-height': [46, 58, 72][recipe.barSize] + 'px',
-  '--app-page-padding': [12, 20, 30][recipe.contentGap] + 'px',
-}
 const signInPassword = ref('')
 const signInError = ref('')
 const signInBusy = ref(false)
@@ -370,7 +364,7 @@ const energySection = computed(() =>
     direction="vertical"
     class="app-shell"
     :data-layout="recipe.layout"
-    :style="layoutStyle"
+    :style="{ '--wh-r': [0, 9, 20][recipe.corner] + 'px' }"
     :data-dock="leftDock ? 3 : recipe.dockPos"
     :data-labels="recipe.dockLabels"
     :data-dock-style="recipe.dockStyle"

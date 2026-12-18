@@ -349,11 +349,11 @@ const statTone = (onlineCount: number, total: number): Tone => {
         <p>Wind Hub 运行状态、接入规模与采集健康总览</p>
       </div>
       <div class="color-legend" aria-label="状态颜色含义">
-        <span><i class="dot info"></i>运行数据</span>
-        <span><i class="dot normal"></i>正常</span>
-        <span><i class="dot warning"></i>告警</span>
-        <span><i class="dot danger"></i>故障</span>
-        <span><i class="dot muted"></i>停用</span>
+        <span><i class="wh-pin dot info"></i>运行数据</span>
+        <span><i class="wh-pin dot normal"></i>正常</span>
+        <span><i class="wh-pin dot warning"></i>告警</span>
+        <span><i class="wh-pin dot danger"></i>故障</span>
+        <span><i class="wh-pin dot muted"></i>停用</span>
       </div>
     </div>
 
@@ -388,7 +388,7 @@ const statTone = (onlineCount: number, total: number): Tone => {
               <DataSourceBadge :state="runtimeSource" />
               <span
                 v-if="runtimeSource === 'valid'"
-                class="ov-status-pill"
+                class="wh-state ov-status-pill"
                 :class="configStore.systemInfo.runtimeStatus === 'RUNNING' ? 'normal' : 'danger'"
                 ><i></i>{{ configStore.systemInfo.runtimeStatus }}</span
               >
@@ -407,7 +407,7 @@ const statTone = (onlineCount: number, total: number): Tone => {
             <div class="card-top">
               <span class="card-label">Devices</span>
               <DataSourceBadge :state="deviceSource" />
-              <span v-if="deviceSource === 'valid'" class="ov-status-pill" :class="deviceTone"
+              <span v-if="deviceSource === 'valid'" class="wh-state ov-status-pill" :class="deviceTone"
                 ><i></i>{{ offline === 0 ? 'HEALTHY' : 'ATTENTION' }}</span
               >
             </div>
@@ -482,7 +482,7 @@ const statTone = (onlineCount: number, total: number): Tone => {
                 </el-tooltip>
               </span>
               <DataSourceBadge :state="qualitySource" />
-              <span v-if="qualitySource === 'valid'" class="ov-status-pill" :class="acquisitionTone"
+              <span v-if="qualitySource === 'valid'" class="wh-state ov-status-pill" :class="acquisitionTone"
                 ><i></i>{{ acquisition.availability >= 99.9 ? 'HEALTHY' : 'DEGRADED' }}</span
               >
             </div>
@@ -541,7 +541,7 @@ const statTone = (onlineCount: number, total: number): Tone => {
                 </el-tooltip>
               </span>
               <DataSourceBadge :state="taskSource" />
-              <span v-if="taskSource === 'valid'" class="ov-status-pill" :class="taskTone"
+              <span v-if="taskSource === 'valid'" class="wh-state ov-status-pill" :class="taskTone"
                 ><i></i>{{ stoppedTasks === 0 ? 'HEALTHY' : 'PARTIAL' }}</span
               >
             </div>
@@ -577,7 +577,7 @@ const statTone = (onlineCount: number, total: number): Tone => {
             <div class="card-top">
               <span class="card-label">Sinks</span>
               <DataSourceBadge :state="sinkSource" />
-              <span v-if="sinkSource === 'valid'" class="ov-status-pill" :class="sinkCardTone"
+              <span v-if="sinkSource === 'valid'" class="wh-state ov-status-pill" :class="sinkCardTone"
                 ><i></i>{{ sinkCardTone === 'normal' ? 'AVAILABLE' : 'ATTENTION' }}</span
               >
             </div>
@@ -598,7 +598,7 @@ const statTone = (onlineCount: number, total: number): Tone => {
             <div class="card-top">
               <span class="card-label">Host / Process</span>
               <DataSourceBadge :state="healthSource" />
-              <span v-if="healthSource === 'valid'" class="ov-status-pill normal"
+              <span v-if="healthSource === 'valid'" class="wh-state ov-status-pill normal"
                 ><i></i>HEALTHY</span
               >
             </div>
@@ -674,7 +674,7 @@ const statTone = (onlineCount: number, total: number): Tone => {
               <DataSourceBadge :state="riskQualitySource" />
               <span
                 v-if="riskQualitySource === 'valid'"
-                class="ov-status-pill"
+                class="wh-state ov-status-pill"
                 :class="channelSummaryValue('interrupted') ? 'danger' : 'normal'"
                 ><i></i>{{ channelSummaryValue('interrupted') }} INTERRUPTED</span
               >
@@ -693,7 +693,7 @@ const statTone = (onlineCount: number, total: number): Tone => {
               <DataSourceBadge :state="qualitySource" />
               <span
                 v-if="qualitySource === 'valid'"
-                class="ov-status-pill"
+                class="wh-state ov-status-pill"
                 :class="dataMetricValue('stale') ? 'danger' : 'normal'"
                 ><i></i>{{ dataMetricValue('stale') ? 'DEGRADED' : 'HEALTHY' }}</span
               >
@@ -708,7 +708,7 @@ const statTone = (onlineCount: number, total: number): Tone => {
             <div class="card-top">
               <span class="card-label">System Health</span>
               <DataSourceBadge :state="healthSource" />
-              <span v-if="healthSource === 'valid'" class="ov-status-pill danger"
+              <span v-if="healthSource === 'valid'" class="wh-state ov-status-pill danger"
                 ><i></i>CAPACITY RISK</span
               >
             </div>
@@ -997,13 +997,6 @@ const statTone = (onlineCount: number, total: number): Tone => {
   align-items: center;
   gap: var(--app-space-1);
 }
-.dot {
-  width: var(--app-status-dot-size);
-  height: var(--app-status-dot-size);
-  border-radius: var(--app-radius-circle);
-  display: inline-block;
-  background: var(--app-status-disabled);
-}
 .dot.info {
   background: var(--app-status-info);
 }
@@ -1133,16 +1126,7 @@ const statTone = (onlineCount: number, total: number): Tone => {
   font-weight: var(--app-font-weight-bold);
 }
 .ov-status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--app-space-2);
-  padding: var(--app-space-1) var(--app-space-2);
-  border: var(--app-line-thin) currentColor;
-  border-radius: var(--app-control-radius);
-  font-size: var(--app-font-caption);
-  font-weight: var(--app-font-weight-bold);
-  letter-spacing: 0.05em;
-  background: var(--app-bg-surface);
+  --ink: currentColor;
 }
 .ov-status-pill i {
   width: var(--app-status-dot-size);

@@ -104,7 +104,7 @@ body,button,input,textarea,select{font-family:var(--app-font-family)}
 .el-table [class*="el-table-fixed-column--right"]>.cell{white-space:nowrap}
 /* Terminal table pages fit real rows, without inflating or adding placeholders. */
 .app-fit-table>.el-table .el-table__body>tbody>.el-table__row>td{
-  height:var(--app-row-height);
+  height:35px;
   padding-block:0;
 }
 .app-fit-table>.el-table .el-table__body>tbody>.el-table__row>td>.cell{white-space:nowrap}
@@ -536,39 +536,11 @@ html.dark .el-button.is-plain:is(.el-button--primary,.el-button--success,.el-but
  .el-card,.el-button,.el-input__wrapper,.el-select__wrapper,.el-textarea__inner{outline:1px solid CanvasText}
 }
 
-:focus-visible {outline: 2px solid var(--app-focus-ring-color);outline-offset:2px}
-.el-dialog,.el-drawer,.el-message-box {max-width:calc(100vw - 2 * var(--app-page-padding-mobile))}
-.el-drawer.ttb,.el-drawer.btt,.mobile-nav-drawer {max-width:100vw}
-.el-dialog,.el-message-box {max-height:90dvh;display:flex;flex-direction:column}
-.el-dialog {margin-block: min(5dvh, var(--app-space-8))}
-.el-dialog__body,.el-message-box__content {min-height:0;overflow:auto;overflow-wrap:anywhere}
-.el-dialog__footer,.el-drawer__footer,.el-message-box__btns {flex:none;display:flex;justify-content:flex-end;gap:var(--app-space-2);flex-wrap:wrap}
-.el-dialog__title,.el-drawer__title,.el-form-item__error,.el-alert__title {overflow-wrap:anywhere;white-space:normal}
-.el-form-item__content,.el-input,.el-select,.el-date-editor {min-width:0;max-width:100%}
-.el-form-item.is-error .el-form-item__error {position:static;flex-basis:100%;line-height:var(--app-line-height-compact)}
-:is(.toolbar,.head-actions,.workbench-actions,.panel-actions,.el-dialog__footer,.el-drawer__footer,.el-message-box__btns)>.el-button+.el-button {margin-inline-start:0}
-:is(.toolbar,.head-actions,.workbench-actions,.panel-actions){flex-wrap:wrap;gap:var(--app-space-2);min-width:0}
-.el-table .el-table__cell .cell {overflow-wrap:anywhere}
-.el-table .el-table-fixed-column--right .cell {display:flex;align-items:center;gap:var(--app-space-1);flex-wrap:wrap}
-.el-table .el-table-fixed-column--right .el-button+.el-button {margin-left:0}
-.el-popper[role=tooltip] {max-width:min(92vw,var(--app-tooltip-max-width));overflow-wrap:anywhere}
-.el-menu-item,.el-tree-node__label {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media(pointer:coarse) {
-  .el-button:not(.is-link),.el-menu-item,.el-dropdown-menu__item {min-height:40px}
-}
-.app-shell .workspace-dock .el-segmented__item.is-selected{color:var(--app-action-primary)}
-.el-table th.el-table__cell.el-table-fixed-column--right{background:var(--app-bg-subtle)}
-.el-table td.el-table__cell.el-table-fixed-column--right{background:var(--app-bg-surface)}
-.admin-workbench-heading h1.app-section-title {font-size:var(--app-font-page-title)}
-.vue-flow {
-  --xy-background-color:var(--app-bg-page);
-  --xy-controls-button-background-color:var(--app-bg-popup);
-  --xy-controls-button-background-color-hover:var(--app-bg-subtle);
-  --xy-controls-button-color:var(--app-text-primary);
-  --xy-controls-button-color-hover:var(--app-action-primary);
-  --xy-controls-button-border-color:var(--app-border);
-  --xy-minimap-background-color:var(--app-bg-subtle);
-  --xy-node-background-color:var(--app-bg-surface);
-  --xy-node-color:var(--app-text-primary);
-}
-.el-message-box__message {white-space:pre-line;overflow-wrap:anywhere}
+/* Wind Hub | status, badge and icon primitives */
+.wh-state,.wh-count,.wh-flag{display:inline-flex;align-items:center;justify-content:center;gap:var(--app-space-1);font:inherit;font-size:var(--app-font-label);border-radius:var(--app-radius-small);padding-inline:var(--app-space-2);min-height:var(--app-tag-height);color:var(--app-text-primary);white-space:nowrap;background:var(--app-bg-subtle)}
+.wh-state{background:color-mix(in srgb,var(--ink) 10%,var(--app-bg-surface));border:var(--app-stroke-width) solid color-mix(in srgb,var(--ink) 30%,var(--app-bg-surface))}
+.wh-symbol{color:var(--ink,var(--app-icon-color));width:var(--app-icon-size);height:var(--app-icon-size);fill:none;stroke:currentColor;stroke-width:var(--app-icon-stroke);stroke-linecap:round;stroke-linejoin:round}
+.wh-count{background:var(--app-action-primary);color:var(--app-on-primary);font:var(--app-font-caption) var(--app-font-mono);border-radius:var(--app-radius-pill);padding-inline:var(--app-space-1);min-width:var(--app-tag-height)}
+.wh-count[data-level=fault]{background:var(--app-status-fault);color:var(--app-on-danger)}
+.wh-pin{display:inline-block;background:var(--app-action-primary);width:var(--app-status-dot-size);height:var(--app-status-dot-size);border-radius:var(--app-radius-circle)}
+.wh-flag{font-size:var(--app-font-caption);color:var(--app-text-secondary)}
