@@ -78,10 +78,11 @@
   .app-shell .workbench-header-status { gap:var(--app-space-1) }
   .app-shell .header-title {gap:var(--app-space-1)}
 }
-@media (max-width:420px) {
-  .workbench-header .header-title b {display:none}
-}
-.workbench-header .farm-name{overflow:hidden;text-overflow:ellipsis}
+.workbench-header .header-title{flex-direction:row;align-items:center;max-width:100%;min-width:0}
+.workbench-header .header-title b{flex:none}
+.workbench-header .header-title .farm-name{min-width:0;max-width:clamp(5em,14vw,20em);overflow:hidden;text-overflow:ellipsis;border-inline-start:1px solid var(--app-text-secondary);padding-inline-start:var(--app-space-3);line-height:1.05}
+@media(max-width:1199px){.workbench-header .header-title .farm-name{max-width:12vw;padding-inline-start:var(--app-space-1)}}
+@media(max-width:767px){.workbench-header .header-title .farm-name{max-width:none;flex:1 1 auto;line-height:1.25}}
 .sample-source{color:var(--app-text-secondary);font-size:var(--app-font-label);margin:0 0 var(--app-space-2)}
 @media(min-width:768px) and (max-width:1199px){
 .workbench-top .workbench-header {grid-template-columns:auto minmax(0,1fr) auto;padding-inline:var(--app-space-3)}

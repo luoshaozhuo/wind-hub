@@ -98,8 +98,8 @@ async function storeCompose(value: Compose, action: string, target: string) {
     result: '成功',
   })
 }
-async function addInstance(hostname: string, address: string, role: Role) {
-  await overviewApi.addInstance(hostname, address, role, farm)
+async function addInstance(hostname: string, address: string, role: Role, instance?: string) {
+  await overviewApi.addInstance(hostname, address, role, farm, instance)
   await refetch()
   audit.record({
     actor: account.current?.name ?? '当前会话',

@@ -11,6 +11,7 @@ import {
   reachCount,
   topologyNodes,
 } from '../src/domain/overview'
+import { setRegistry } from '../src/mocks/registry'
 import { overviewHandlers } from '../src/mocks/overview'
 import { workbenchHandlers } from '../src/mocks/workbench'
 
@@ -211,4 +212,53 @@ describe('overview Mock API', () => {
       vi.unstubAllGlobals()
     }
   })
+})
+
+it('separates Ping and TCP, restricts installation to registered managed instances and rejects external Compose hosts', async () => {
+  const farm = 'inventory-qa'
+  const base = 'http://wind-hub-mock.test/api/v1/admin/runtime/'
+  const post = (path: string, body: unknown) =>
+    fetch(base + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  const local = { id: 'local', address: 'localhost', managed: true, farms: [farm] }
+  const outside = { id: 'outside', address: '192.0.2.250', managed: false, farms: [farm] }
+  setRegistry({
+    servers: [local, outside],
+    instances: [
+      { id: 'cache', kind: 'redis', server: outside.id, port: 6379, managed: false, alias: '' },
+      { id: 'bus', kind: 'nats', server: local.id, port: 4222, managed: true, alias: 'nats' },
+      { id: 'shared', kind: 'redis', server: local.id, port: 6380, managed: false, alias: '' },
+    ],
+    dependencies: [],
+  })
+  try {
+    const path = 'deployment?farm=' + farm
+    const snapshot = await (await fetch(base + path)).json()
+    expect(snapshot.servers[1]).toMatchObject({ ping: false, services: [{ tcp: true }] })
+    expect(snapshot.compose.nodes.map((n: { hostname: string }) => n.hostname)).toEqual(['local'])
+    const expected = snapshot.compose
+    const plan = {
+      ...expected,
+      nodes: [...expected.nodes, { hostname: outside.id, address: outside.address, services: [] }],
+    }
+    expect((await post(path, { expected, plan })).status).toBe(409)
+    const add = (host: typeof local, role: string, instance: string) =>
+      post('overview/instance-add', {
+        farm,
+        hostname: host.id,
+        address: host.address,
+        role,
+        instance,
+      })
+    expect((await add(outside, 'redis', 'cache')).status).toBe(409)
+    expect((await add(local, 'redis', 'shared')).status).toBe(409)
+    expect((await add(local, 'nats', 'bus')).status).toBe(200)
+    const installed = await (await fetch(base + path)).json()
+    expect(installed.compose.nodes[0].services).toEqual(['bus'])
+  } finally {
+    setRegistry(undefined)
+  }
 })

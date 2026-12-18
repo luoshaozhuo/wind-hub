@@ -1,3 +1,4 @@
+import { setRegistry } from './registry'
 import type { EventInput, ProfileInput } from '../domain/admin'
 import { http, HttpResponse } from 'msw'
 import { useAccountPreview } from '../stores/accountPreview'
@@ -65,6 +66,7 @@ export const adminResources = [
   http.get(root + '/database', async () => {
     try {
       const file = await currentFile()
+      setRegistry('inventory' in file ? file.inventory : undefined)
       return new HttpResponse(binary(file), {
         headers: { 'Content-Type': 'application/vnd.sqlite3', 'Cache-Control': 'no-store' },
       })
@@ -76,6 +78,7 @@ export const adminResources = [
     try {
       const file = await decodeWorkingFile(new Uint8Array(await request.arrayBuffer()), '')
       await write(file, request.headers.get('If-Match')?.replace(/"/g, ''))
+      setRegistry('inventory' in file ? file.inventory : undefined)
       return HttpResponse.json({ hash: file.hash })
     } catch (e) {
       return fail(e, e instanceof Conflict ? 409 : 400)

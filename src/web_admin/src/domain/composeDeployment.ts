@@ -272,16 +272,24 @@ export function pendingService(
       roleOf(unit.hostname, defs[unit.hostname]!) === role,
   )
 }
-export function addModule(plan: Compose, host: string, role: Role): Compose {
-  if (!canAdd(plan, host, role)) throw Error('此模块已分配，不可重复添加。')
+export function addModule(plan: Compose, host: string, role: Role, instance?: string): Compose {
+  if (!instance && !canAdd(plan, host, role)) throw Error('此模块已分配，不可重复添加。')
   if (!plan.nodes.some((n) => n.hostname === host)) throw Error('主机不存在。')
   const defs = definitions(plan),
     used = new Set(plan.nodes.flatMap((n) => n.services))
+  if (
+    instance &&
+    (!repeatable(role) ||
+      used.has(instance) ||
+      (own(defs, instance) && roleOf(instance, defs[instance]!) !== role))
+  )
+    throw Error('实例标识冲突。')
   const existing = Object.entries(defs).find(
-    ([name, def]) => !used.has(name) && roleOf(name, def) === role,
+    ([name, def]) =>
+      (!instance || name === instance) && !used.has(name) && roleOf(name, def) === role,
   )
   const prefix = own(defs, role) ? role + '-' + host : role
-  let name = existing?.[0] ?? prefix,
+  let name = instance ?? existing?.[0] ?? prefix,
     index = 1
   if (!existing) while (own(defs, name)) name = prefix + '-' + index++
   const next = {

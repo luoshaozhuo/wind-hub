@@ -11,6 +11,7 @@ from contextlib import closing
 from pathlib import Path
 
 from configuration_service.energy_runtime import assemble_energy_manager
+from configuration_service.infrastructure import validate_infrastructure
 from configuration_service.resources import _quote, _source_table
 from configuration_service.sink_ownership import validate_sink_ownership
 from configuration_service.view_snapshot import global_config_hash
@@ -99,6 +100,7 @@ def _validate_point_identity(db: sqlite3.Connection) -> None:
 
 def _validate_cross_resource_contracts(db: sqlite3.Connection) -> None:
     """Reject resource graphs that satisfy FKs but violate service boundaries."""
+    validate_infrastructure(db)
     validate_sink_ownership(db)
     checks = (
         (

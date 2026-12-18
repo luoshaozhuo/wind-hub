@@ -1,3 +1,4 @@
+import { readCompose, validAssignments, permitted, observeServers, registry } from './registry'
 import { servicePlan } from '../domain/serviceLinks'
 import { mockHostRegistration } from '../domain/hostRegistration'
 import { nextMockHost, type Node } from '../domain/composeDeployment'
@@ -26,7 +27,7 @@ import {
   images,
   checkMockHost,
   type Compose,
-  readCompose,
+  repeatable,
   sampleCompose,
   projectOverview,
   instanceKey,
@@ -43,8 +44,15 @@ const deploymentPath = '*/api/v1/admin/runtime/deployment'
 const scopeOf = (request: Request) => new URL(request.url).searchParams.get('farm') ?? ''
 export function deploymentSnapshot(farm: string) {
   const compose = readCompose(farm)
+  const view = projectOverview(
+    readFarmSnapshot(farm, true),
+    compose,
+    new Date().toISOString(),
+    !farm,
+  )
   return {
-    ...projectOverview(readFarmSnapshot(farm, true), compose, new Date().toISOString(), !farm),
+    ...view,
+    servers: observeServers(farm, view),
     compose,
     plan: servicePlan(compose, !farm),
     suggestion: nextMockHost(compose.nodes),
@@ -480,7 +488,8 @@ function readFarmSnapshot(farm: string, retry = false): Overview {
       (host) => host.id === node.hostname && host.address === node.address,
     )
     const key = JSON.stringify([farm, node.hostname, node.address])
-    const phase = Number(node.address.slice(node.address.lastIndexOf('.') + 1))
+    const phase =
+      Number(node.address.slice(node.address.lastIndexOf('.') + 1)) || node.hostname.length
     if (hostStatus(node) !== 'offline') {
       const at = Date.parse(current)
       const load = (t: number): HostLoadSample => {
@@ -683,6 +692,11 @@ export const overviewHandlers = [
       return HttpResponse.json({ detail: '部署计划无效。' }, { status: 400 })
     if (JSON.stringify(readCompose(farm)) !== JSON.stringify(expected))
       return HttpResponse.json({ detail: '部署计划已变化，请刷新后重试。' }, { status: 409 })
+    if (!validAssignments(farm, plan))
+      return HttpResponse.json(
+        { error: { message: '部署计划含未登记或只读的服务器或基础设施。' } },
+        { status: 409 },
+      )
     if (!saveCompose(plan, farm, true))
       return HttpResponse.json({ detail: '部署计划未保存，请重试。' }, { status: 503 })
     return HttpResponse.json(deploymentSnapshot(farm))
@@ -729,6 +743,7 @@ export const overviewHandlers = [
     const input = (await request.json().catch(() => null)) as {
       hostname?: unknown
       address?: unknown
+      instance?: string
       role?: unknown
       farm?: unknown
     } | null
@@ -746,8 +761,23 @@ export const overviewHandlers = [
         new Date().toISOString(),
         !farm,
       )
-      const pending = pendingService(original, observed.units, host.hostname, role)
-      const next = pending ? original : addModule(original, host.hostname, role)
+      const identity = registry(farm) && repeatable(role) ? input?.instance : undefined
+      if (
+        registry(farm) &&
+        repeatable(role) &&
+        (!identity || !permitted(farm, host.hostname, identity, role))
+      )
+        throw Error('仅允许安装当前主机登记的受管实例。')
+      const pending = identity
+        ? observed.units.find(
+            (u) =>
+              u.hostId === host.hostname &&
+              u.hostname === identity &&
+              u.runtime === 'not-installed',
+          )
+        : pendingService(original, observed.units, host.hostname, role)
+      const next = pending ? original : addModule(original, host.hostname, role, identity)
+      if (!validAssignments(farm, next)) throw Error('服务器或实例不允许部署。')
       const service =
         pending?.hostname ??
         next.nodes

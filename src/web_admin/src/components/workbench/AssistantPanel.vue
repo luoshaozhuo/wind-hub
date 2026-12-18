@@ -52,11 +52,13 @@ function submit(value = draft.value) {
   <span ref="trigger">
     <el-button
       :icon="ChatDotRound"
+      aria-label="AI助理"
+      :circle="mobile"
       :aria-expanded="open"
       aria-haspopup="dialog"
       size="small"
       @click="open = !open"
-      >AI助理</el-button
+      ><span v-if="!mobile">AI助理</span></el-button
     >
   </span>
   <el-drawer

@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import {
   createFarmCopy,
+  editInventory,
   getConfigCounts,
   getTable,
   openConfig,
@@ -176,3 +177,65 @@ it.each(['current', 'blank'] as const)(
     }
   },
 )
+
+it('persists server ownership, prevents unauthorized control and rebinds actual endpoints', async () => {
+  const seed = await openConfig(deployBytes)
+  const farm = 'simulation'
+  expect(seed.inventory?.instances.map((i) => i.kind).sort()).toEqual([
+    'kafka',
+    'nats',
+    'redis',
+    'tdengine',
+  ])
+  const external = await editInventory(seed, farm, {
+    op: 'server',
+    edit: false,
+    item: { id: 'outside', managed: false, address: 'redis.example.org', farms: [] },
+  })
+  const item = {
+    id: 'cache01',
+    server: 'outside',
+    kind: 'redis' as const,
+    port: 6380,
+    managed: false,
+    alias: '',
+  }
+  await expect(
+    editInventory(external, farm, {
+      op: 'instance',
+      edit: false,
+      item: { ...item, managed: true },
+    }),
+  ).rejects.toThrow('外部服务器')
+  await expect(
+    editInventory(external, farm, {
+      op: 'instance',
+      edit: false,
+      item: { ...item, server: 'absent' },
+    }),
+  ).rejects.toThrow('服务器')
+  const added = await editInventory(external, farm, { op: 'instance', edit: false, item })
+  await expect(editInventory(added, farm, { op: 'removeServer', id: 'outside' })).rejects.toThrow(
+    '迁移',
+  )
+  const bound = await editInventory(added, farm, {
+    op: 'bind',
+    id: 'sink:ems_redis',
+    target: item.id,
+  })
+  await expect(editInventory(bound, farm, { op: 'removeInstance', id: item.id })).rejects.toThrow(
+    '引用',
+  )
+  const checked = await openConfig(bound.bytes)
+  const outputs = await getTable(checked, 'inst_sink', farm, '', 1)
+  expect(outputs.data.find((d) => d.id === 'ems_redis')).toMatchObject({
+    hostname: 'redis.example.org',
+    port: 6380,
+  })
+  const copied = await createFarmCopy(checked, farm, 'copy', '复用', 'current')
+  expect(copied.inventory?.servers.find((s) => s.id === 'outside')?.farms).toEqual(['copy'])
+  const blank = await createFarmCopy(checked, farm, 'blank', '空白', 'blank')
+  expect(blank.inventory?.servers.some((s) => s.id === 'outside')).toBe(false)
+  expect(blank.inventory?.servers.find((s) => s.id === 'compose-local')?.farms).toEqual(['farm-a'])
+  await validateForExport(blank)
+})

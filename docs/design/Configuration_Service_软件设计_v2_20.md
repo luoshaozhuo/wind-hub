@@ -2360,6 +2360,29 @@ erDiagram
 ```
 <p class="figure-caption">图 8-8 设备协议扩展、Sink 出口及 Broker 关系</p>
 
+**部署资源扩展。** 以 `deploy/windhub_configuration.sqlite3` 为发布源。沿用 Schema 2.1.0 的服务接口、官方视图及 RPC 枚举，扩展表随完整工作库备份、恢复。旧库可整体缺少扩展，首次维护时在工作副本中建立。缺表、悬空关联或绑定端点不一致时拒绝使用该扩展库。
+
+```mermaid
+erDiagram
+  dev_farm ||--o{ inst_server_farm : includes
+  inst_server ||--o{ inst_server_farm : serves
+  inst_server ||--o{ inst_infrastructure : hosts
+  inst_infrastructure ||--o{ inst_dependency : provides
+```
+
+<p class="figure-caption">图 8-8a 风场、服务器与基础设施依赖</p>
+
+| 表 | 关键字段 | 约束与用途 |
+|---|---|---|
+| `inst_server` | `id, address, managed` | 标识和地址分别唯一。管理地址为 IPv4 或主机名。默认外部只读 |
+| `inst_server_farm` | `server_id, farm_id` | 联合主键。按风场筛选主机，共享主机解除单个关联不删除其余关联 |
+| `inst_infrastructure` | `id, server_id, kind, port, managed, alias` | 必须属于一台服务器，主机端口唯一。受管实例仅允许落在受管主机。连接名称仅供随部署服务使用 |
+| `inst_dependency` | `infrastructure_id` 及四种目标外键 | 每条绑定恰有一个目标，单一目标最多绑定一个实例，多个目标可共用同一实例 |
+
+`infrastructure_endpoint` 优先使用容器连接名称，否则使用服务器地址。绑定时在同一事务更新 NATS 消息代理、Commander 审计地址、Kafka 或 Redis 分发目标、Storage 的 TDengine 连接参数。单实例绑定产生单个 Kafka 引导地址或 NATS 审计地址。未绑定的原有多地址配置保持原样。网关与 Modbus 输出沿用协议任务配置。
+
+`infrastructure_conflict` 检查运行字段与绑定的一致性。管理权限、Ping、SSH 和 TCP 探测不参与模块配置哈希。端点修改通过原有服务配置字段生效。基础设施不授予受管权限，编辑、保存、推送与部署分别执行。
+
 ### 8.1.4 meta_：元数据、单位与数据库版本
 
 元数据表不得被当作任意 Key-Value 配置缓存；协议类型、量纲、单位与数据类型用于点表校验。`meta_quantity.base_unit` 和 `meta_unit.quantity` 的双向外键需要在初始化时事务顺序处理；不得从表内字段循环关系推断业务版本循环。

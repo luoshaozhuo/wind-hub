@@ -79,7 +79,7 @@ async function start() {
   if (account.current) await initializeNative()
 }
 void start()
-const { isMobile, isDesktop } = useViewport()
+const { isMobile } = useViewport()
 const readLocation = (): ReturnType<typeof resolveAdminPreviewLocation> =>
   resolveAdminPreviewLocation(window.location.hash)
 const location = ref(readLocation())
@@ -163,6 +163,9 @@ const activeSite = computed({
     if (!id || windFarms.value.some((site) => site.id === id)) selectNativeFarm(id)
   },
 })
+const activeFarmName = computed(
+  () => windFarms.value.find((f) => f.id === activeSite.value)?.name || activeSite.value,
+)
 const farmLocked = computed(() => !activeSite.value)
 const waitingForFarm = computed(() => !nativeReady.value)
 const siteScoped = computed(() => menu.value === 'Debug')
@@ -349,8 +352,8 @@ const energySection = computed(() =>
             @click="toggleSidebar"
           />
           <b>wind-hub</b>
-          <span v-if="isDesktop && activeSite" class="farm-name" :title="activeSite">{{
-            windFarms.find((f) => f.id === activeSite)?.name || activeSite
+          <span v-if="activeFarmName" class="farm-name" :title="activeFarmName">{{
+            activeFarmName
           }}</span>
         </div>
         <WorkspaceDock

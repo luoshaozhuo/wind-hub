@@ -148,10 +148,10 @@ export const overviewApi = {
       { signal, timeoutMs: 5000 },
     )
   },
-  addInstance: (hostname: string, address: string, role: string, farm = '') =>
+  addInstance: (hostname: string, address: string, role: string, farm = '', instance?: string) =>
     operationRequest<Overview>(
       '/overview/instance-add',
-      { hostname, address, role, farm },
+      { hostname, address, role, farm, instance },
       { timeoutMs: 8000 },
     ),
   operateInstance: (id: string, address: string, action: Lifecycle, farm = '') =>

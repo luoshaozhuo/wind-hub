@@ -1,3 +1,4 @@
+import { validAddress } from '../native-config/inventory'
 // Compose service roles, not Gateway-internal protocol server instances.
 export const deploymentRoles = [
   ['collector-realtime', 'Collector · 实时'],
@@ -186,13 +187,11 @@ export function candidateError(candidate: RegisteredHost, existing: RegisteredHo
   if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(candidate.hostname))
     return '请输入有效主机名，仅支持字母、数字和连字符。'
   if (
-    ipParts.length !== 4 ||
-    ipParts.some((part) => !/^(0|[1-9]\d{0,2})$/.test(part) || Number(part) > 255) ||
-    Number(ipParts[0]) === 0 ||
-    Number(ipParts[0]) === 127 ||
-    Number(ipParts[0]) >= 224
+    !validAddress(candidate.address) ||
+    (/^[\d.]+$/.test(candidate.address) &&
+      (Number(ipParts[0]) === 0 || Number(ipParts[0]) === 127 || Number(ipParts[0]) >= 224))
   )
-    return '请输入有效的管理 IPv4 地址。'
+    return '请输入有效的管理 IPv4 地址或主机名。'
   if (existing.some((host) => host.hostname.toLowerCase() === candidate.hostname.toLowerCase()))
     return '此主机名已登记。'
   if (existing.some((host) => host.address === candidate.address)) return '此管理 IP 已登记。'

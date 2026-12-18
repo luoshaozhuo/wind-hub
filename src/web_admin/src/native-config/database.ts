@@ -1,3 +1,12 @@
+import infrastructureDDL from './infrastructure.sql?raw'
+import {
+  changeInventory,
+  clearServers,
+  hasInventory,
+  readInventory,
+  type Change,
+  type Inventory,
+} from './inventory'
 import type { TableView } from '../domain/tableControls'
 import type { Database, Value } from 'sql.js'
 import {
@@ -26,6 +35,7 @@ export type Column = {
   reference?: [string, string]
 }
 export type Snapshot = {
+  inventory?: Inventory
   hash: string
   version: Version
   bytes: Uint8Array<ArrayBuffer>
@@ -91,6 +101,8 @@ function versionOf(db: Database): Version {
   throw Error('此文件不是受支持的 WindHub 配置库（1.0.0 / 2.1.0）。')
 }
 function basicIntegrity(db: Database) {
+  if (hasInventory(db) && query(db, 'SELECT 1 FROM infrastructure_conflict LIMIT 1').length)
+    throw Error('连接参数与基础设施绑定冲突，请在基础设施实例中更换依赖。')
   if (!same(query(db, 'PRAGMA quick_check(1)'), [['ok']])) throw Error('SQLite 完整性检查失败。')
   if (query(db, 'PRAGMA foreign_key_check').length) throw Error('存在无效引用，请先补齐关联记录。')
   if (!same(query(db, 'SELECT id FROM serv_configuration ORDER BY id'), [['configuration']]))
@@ -202,13 +214,14 @@ export async function refreshEnabledFarms(file: Snapshot) {
   return { ...file, farms: await withDb(file, (db) => enabledFarms(db)) }
 }
 async function snapshot(db: Database, version: Version): Promise<Snapshot> {
+  const inventory = readInventory(db)
   const farms = enabledFarms(db)
   const bytes = Uint8Array.from(db.export())
   if (bytes.length > 16 * 1024 * 1024) throw Error('草稿超过 16 MiB，原有配置库未被替换。')
   const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (x) =>
     x.toString(16).padStart(2, '0'),
   ).join('')
-  return { hash, bytes, version, farms }
+  return { hash, bytes, version, farms, inventory }
 }
 const farmServices = [
   'serv_collector',
@@ -259,6 +272,20 @@ function clearFarm(db: Database, source: string) {
   for (const kind of ['gateway', 'kafka', 'modbus', 'redis'])
     db.run(`DELETE FROM inst_sink_ext_${kind} WHERE sink_id IN old_sink`)
   db.run('DELETE FROM inst_sink WHERE id IN old_sink')
+  clearServers(db, source)
+}
+
+export async function editInventory(file: Snapshot, farm: string, change: Change) {
+  if (file.version !== '2.1.0' || !file.farms.some((f) => f.id === farm))
+    throw Error('请先选择 2.1.0 工作库中的风场。')
+  return withDb(file, async (db) => {
+    db.run('PRAGMA foreign_keys=ON; BEGIN')
+    changeInventory(db, farm, change)
+    basicIntegrity(db)
+    validateResourceContracts(db)
+    db.run('COMMIT')
+    return snapshot(db, file.version)
+  })
 }
 
 export async function createFarmCopy(
@@ -291,6 +318,8 @@ export async function createFarmCopy(
         )
         for (const table of [...farmServices, 'inst_device', 'serv_storage_farm'])
           db.run(`UPDATE ${table} SET farm_id=? WHERE farm_id=?`, [id, source])
+        if (hasInventory(db))
+          db.run('UPDATE inst_server_farm SET farm_id=? WHERE farm_id=?', [id, source])
         db.run('DELETE FROM dev_group WHERE farm_id=?', [source])
       } else clearFarm(db, source)
       db.run('DELETE FROM dev_farm WHERE id=?', [source])
@@ -328,6 +357,7 @@ export async function openConfig(bytes: Uint8Array<ArrayBuffer>) {
       const template = new Database()
       try {
         template.run(ddl)
+        if (version === '2.1.0' && hasInventory(db)) template.run(infrastructureDDL)
         return same(actual, schema(template))
       } finally {
         template.close()

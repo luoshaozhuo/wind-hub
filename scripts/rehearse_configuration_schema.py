@@ -134,12 +134,28 @@ def rehearse(source: Path, design: Path, output: Path | None) -> dict[str, objec
         upgrade = versions == [("1.0.0",)]
         if not upgrade and versions != [(_SCHEMA_VERSION,)]:
             raise ValueError("unexpected existing SQLite Schema version")
+        trigger_count = 56
+        if not upgrade and "inst_server" in old_tables:
+            ddl = _ROOT / "src/web_admin/src/native-config/infrastructure.sql"
+            with closing(sqlite3.connect(":memory:")) as extension:
+                extension.executescript(ddl.read_text(encoding="utf-8"))
+                actual = _definitions(original)
+                for name, definition in _definitions(extension).items():
+                    if actual.get(name) != definition:
+                        raise ValueError(f"deployment schema mismatch: {name}")
+                required_tables |= _schema(extension, "table")
+                required_views |= _schema(extension, "view")
+                trigger_count += len(_schema(extension, "trigger"))
         expected_tables = required_tables
         expected_views = required_views
         if upgrade:
             expected_tables = (required_tables - _NEW_TABLES) | {"meta_config_revision"}
             expected_views = required_views - _NEW_VIEWS
-        if old_tables != expected_tables or old_views != expected_views or len(old_triggers) != 56:
+        if (
+            old_tables != expected_tables
+            or old_views != expected_views
+            or len(old_triggers) != trigger_count
+        ):
             raise ValueError("seed Schema differs from the frozen migration baseline")
         preserved = _inventory(original)
         old_definitions = _definitions(original)

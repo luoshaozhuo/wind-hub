@@ -28,6 +28,7 @@ from configuration_service.backup import (
     _required_tables,
     _required_views,
 )
+from configuration_service.infrastructure import validate_infrastructure
 from configuration_service.mutations import ConfigurationWriter
 from configuration_service.resources import ResourceReader
 from configuration_service.sqlite_repository import ConfigurationReader
@@ -245,6 +246,11 @@ class ConfigurationRpcService(config_rpc.ConfigurationServiceServicer):
                 sqlite3.connect(f"file:{self._database.resolve()}?mode=ro", uri=True)
             ) as db:
                 db.execute("PRAGMA foreign_keys=ON")
+                inventory_error = ""
+                try:
+                    validate_infrastructure(db)
+                except ValueError as exc:
+                    inventory_error = str(exc)
                 integrity = [row[0] for row in db.execute("PRAGMA integrity_check")]
                 foreign_keys = list(db.execute("PRAGMA foreign_key_check"))
                 version_rows = list(db.execute("SELECT version FROM meta_db_version"))
@@ -266,12 +272,17 @@ class ConfigurationRpcService(config_rpc.ConfigurationServiceServicer):
         errors.extend(f"foreign key: {row}" for row in foreign_keys)
         errors.extend(f"missing table: {name}" for name in sorted(missing))
         errors.extend(f"missing view: {name}" for name in sorted(missing_views))
+        if inventory_error:
+            errors.append(inventory_error)
         if not correct_version:
             errors.append("incorrect database schema version")
         return config.DatabaseCheckResult(
             integrity_ok=integrity == ["ok"],
             foreign_keys_ok=not foreign_keys,
-            schema_complete=not missing and not missing_views and correct_version,
+            schema_complete=not missing
+            and not missing_views
+            and correct_version
+            and not inventory_error,
             schema_version=version_rows[0][0] if len(version_rows) == 1 else "",
             errors=errors,
         )

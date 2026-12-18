@@ -3,7 +3,8 @@ import { computed, ref } from 'vue'
 import { Download, Plus, Upload } from '@element-plus/icons-vue'
 import { feedback } from '../../composables/feedback'
 
-import type { DeploymentSnapshot } from '../../api/deployment'
+import { kinds } from '../../native-config/inventory'
+import type { DeploymentSnapshot, ServerObservation } from '../../api/deployment'
 import {
   canAdd,
   definitions,
@@ -11,6 +12,7 @@ import {
   exportCompose,
   parseCompose,
   roles,
+  repeatable,
   type Compose,
   type Node,
   type Role,
@@ -27,7 +29,7 @@ const props = defineProps<{
   data: DeploymentSnapshot
   refreshedAt: number
   refreshFailed: boolean
-  addInstance: (hostname: string, address: string, role: Role) => Promise<void>
+  addInstance: (hostname: string, address: string, role: Role, instance?: string) => Promise<void>
 }>()
 const emit = defineEmits<{
   select: [value: Selection]
@@ -40,16 +42,31 @@ const notice = ref('')
 const moduleHost = ref('')
 const moduleOpen = ref(false)
 const moduleRole = ref<Role>()
+const moduleInstance = ref<string>()
+const external = computed(() => props.data.servers?.filter((s) => !s.managed) ?? [])
+const serviceRows = (id: string) => props.data.servers?.find((s) => s.id === id)?.services ?? []
+const tcpText = (tcp: boolean | null) =>
+  props.refreshFailed || tcp === null ? 'TCP 未知' : tcp ? 'TCP 可达' : 'TCP 未通'
+function install(host: string, service: ServerObservation['services'][number]) {
+  const node = props.plan.nodes.find((n) => n.hostname === host)
+  if (!node || !service.managed) return
+  openModule(node)
+  moduleInstance.value = service.id
+  moduleRole.value = service.kind
+}
+
 const moduleError = ref('')
 const addingModule = ref(false)
 const options = computed(() =>
-  roles.map(([id, label]) => ({
-    id,
-    label,
-    available:
-      !!pendingService(props.plan, props.data.units, moduleHost.value, id) ||
-      canAdd(props.plan, moduleHost.value, id),
-  })),
+  roles
+    .filter(([id]) => !props.data.servers || !repeatable(id))
+    .map(([id, label]) => ({
+      id,
+      label,
+      available:
+        !!pendingService(props.plan, props.data.units, moduleHost.value, id) ||
+        canAdd(props.plan, moduleHost.value, id),
+    })),
 )
 const hosts = {
   ready: { text: 'READY', tone: 'success', hint: undefined },
@@ -129,6 +146,7 @@ function download() {
 }
 function openModule(node: Node) {
   moduleHost.value = node.hostname
+  moduleInstance.value = undefined
   moduleRole.value = undefined
   moduleError.value = ''
   moduleOpen.value = true
@@ -140,7 +158,7 @@ async function confirmModule() {
   addingModule.value = true
   moduleError.value = ''
   try {
-    await props.addInstance(node.hostname, node.address, role)
+    await props.addInstance(node.hostname, node.address, role, moduleInstance.value)
     moduleOpen.value = false
   } catch (error) {
     moduleError.value = error instanceof Error ? error.message : '无法添加并安装模块。'
@@ -254,7 +272,9 @@ function selectUnit(host: Node, service: string) {
         <div class="compose-module-stack">
           <el-button
             v-for="service in node.services.filter(
-              (name) => metadata(node, name)?.runtime !== 'not-installed',
+              (name) =>
+                metadata(node, name)?.runtime !== 'not-installed' &&
+                !serviceRows(node.hostname).some((i) => i.id === name),
             )"
             :key="service"
             class="compose-module"
@@ -278,6 +298,39 @@ function selectUnit(host: Node, service: string) {
             ></i>
             {{ metadata(node, service)?.title ?? service }}
           </el-button>
+          <div
+            v-for="service in serviceRows(node.hostname)"
+            :key="'infra-' + service.id"
+            class="infra-line"
+          >
+            <div>
+              <strong>{{ kinds[service.kind] }} · {{ service.id }}</strong>
+              <div class="app-caption">
+                {{ service.host }}:{{ service.port }} · {{ tcpText(service.tcp) }} ·
+                {{ service.managed ? '随部署' : '独立只读' }}
+              </div>
+            </div>
+            <el-button
+              v-if="
+                service.managed &&
+                (!metadata(node, service.id) ||
+                  metadata(node, service.id)?.runtime === 'not-installed')
+              "
+              link
+              type="primary"
+              :disabled="hostStatus(node) !== 'ready' || refreshFailed"
+              @click="install(node.hostname, service)"
+              >安装</el-button
+            >
+            <el-button
+              v-else-if="service.managed"
+              link
+              type="primary"
+              :aria-label="'查看模块 ' + service.id"
+              @click="selectUnit(node, service.id)"
+              >{{ sampleState(node, service.id) }}</el-button
+            >
+          </div>
           <el-button
             class="compose-module compose-add"
             :icon="Plus"
@@ -289,10 +342,44 @@ function selectUnit(host: Node, service: string) {
           >
         </div>
       </el-card>
+      <el-card v-for="host in external" :key="host.id" class="compose-host" shadow="never">
+        <template #header
+          ><div class="compose-host-header">
+            <strong>{{ host.id }}</strong
+            ><el-tag type="info">外部只读</el-tag
+            ><span class="app-caption">{{ host.address }}</span>
+          </div></template
+        >
+        <p class="app-caption">
+          {{
+            refreshFailed || host.ping === null
+              ? 'Ping 未知'
+              : host.ping
+                ? 'Ping 可达'
+                : 'Ping 未响应'
+          }}
+          · 端口连通不代表业务正常
+        </p>
+        <div class="compose-module-stack">
+          <div v-for="service in host.services" :key="service.id" class="infra-line">
+            <div>
+              <strong>{{ kinds[service.kind] }} · {{ service.id }}</strong>
+              <div class="app-caption">{{ service.host }}:{{ service.port }}</div>
+            </div>
+            <el-tag
+              :type="
+                refreshFailed || service.tcp === null ? 'info' : service.tcp ? 'success' : 'warning'
+              "
+              >{{ tcpText(service.tcp) }}</el-tag
+            >
+          </div>
+          <span v-if="!host.services.length" class="app-caption">尚未登记基础设施</span>
+        </div>
+      </el-card>
     </div>
     <el-empty
-      v-if="!plan.nodes.length"
-      description="当前风场没有部署服务器，请先到基本配置 → 设备实例登记。"
+      v-if="!plan.nodes.length && !external.length"
+      description="当前风场没有部署服务器，请先到基本配置 → 配置关系图 → 服务器实例登记。"
       :image-size="72"
     />
     <el-dialog
@@ -305,7 +392,8 @@ function selectUnit(host: Node, service: string) {
       width="min(28rem, 94vw)"
     >
       <el-form label-position="top" @submit.prevent="confirmModule">
-        <el-form-item label="模块">
+        <p v-if="moduleInstance">安装基础设施 · {{ moduleInstance }}</p>
+        <el-form-item v-else label="模块">
           <el-select v-model="moduleRole" aria-label="选择模块" placeholder="选择模块">
             <el-option
               v-for="option in options"
@@ -319,7 +407,7 @@ function selectUnit(host: Node, service: string) {
           </el-select>
         </el-form-item>
         <p class="app-caption">
-          wind-hub 同一角色只分配一次；中间件可以分配到不同主机。添加即安装，安装后保持停止。
+          wind-hub 同一角色只分配一次；基础设施按登记的实例安装。添加即安装，安装后保持停止。
         </p>
         <el-alert
           v-if="moduleError"
@@ -344,6 +432,21 @@ function selectUnit(host: Node, service: string) {
 </template>
 
 <style scoped>
+.infra-line {
+  display: flex;
+  gap: var(--app-space-2);
+  align-items: center;
+  justify-content: space-between;
+  background: var(--app-bg-subtle);
+  border: var(--app-line-thin) var(--app-border);
+  border-radius: var(--app-panel-radius);
+  padding: var(--app-space-2);
+  overflow-wrap: anywhere;
+  font-size: var(--app-font-body);
+}
+.compose-host-header {
+  overflow-wrap: anywhere;
+}
 .compose-deployment {
   container-type: inline-size;
 }

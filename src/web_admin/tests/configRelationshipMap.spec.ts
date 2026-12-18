@@ -188,8 +188,11 @@ describe('configuration relationship map', () => {
     expect(status('pointGroups').state).toBe('ready')
   })
 
-  it('shows only servers as an independent deployment resource and makes groups upstream of points', () => {
-    expect(entities).toHaveLength(12)
+  it('requires servers before infrastructure and makes groups upstream of points', () => {
+    expect(entities).toHaveLength(13)
+    const infra = entities.find((e) => e.id === 'infrastructure')!
+    expect(entityStatus(infra, {}).missing).toEqual(['servers'])
+    expect(entityStatus(infra, { deploymentServers: 1, infrastructureCount: 2 }).count).toBe(2)
     expect(entities.some((node) => ['brokers', 'outputs'].includes(node.id))).toBe(false)
     const servers = entities.find((node) => node.id === 'servers')!
     expect(servers.tables).toEqual([])
@@ -203,12 +206,7 @@ describe('configuration relationship map', () => {
     expect(links).not.toContainEqual({ from: 'units', to: 'quantities' })
     const index = new Map(entities.map((node) => [node.id, node]))
     const connected = new Set(links.flatMap(({ from, to }) => [from, to]))
-    expect([...connected].sort()).toEqual(
-      entities
-        .filter((node) => node.id !== 'servers')
-        .map((node) => node.id)
-        .sort(),
-    )
+    expect([...connected].sort()).toEqual(entities.map((node) => node.id).sort())
     for (const edge of links)
       expect(index.get(edge.to)?.needs?.[edge.from]?.length).toBeGreaterThan(0)
   })

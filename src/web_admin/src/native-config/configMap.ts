@@ -8,9 +8,9 @@ export type Entity = {
   tables: readonly Table[]
   x: number
   y: number
-  needs?: Readonly<Record<string, readonly Table[]>>
+  needs?: Readonly<Record<string, readonly (Table | 'deploymentServers')[]>>
   builtin?: boolean
-  externalCount?: 'deploymentServers'
+  externalCount?: 'deploymentServers' | 'infrastructureCount'
 }
 export const entities: readonly Entity[] = [
   {
@@ -123,12 +123,22 @@ export const entities: readonly Entity[] = [
   {
     id: 'servers',
     title: '服务器实例',
-    detail: '登记当前风场的可部署宿主机，系统监控以此清单为准。',
-    diagramDetail: '系统监控的可部署宿主机',
+    detail: '受管和外部服务器，按风场关联。',
+    diagramDetail: '受管主机与外部主机',
     tables: [],
     externalCount: 'deploymentServers',
+    x: 984,
+    y: 362,
+  },
+  {
+    id: 'infrastructure',
+    title: '基础设施实例',
+    detail: '中间件、时序库与缓存',
+    tables: [],
+    externalCount: 'infrastructureCount',
+    needs: { servers: ['deploymentServers'] },
     x: 1230,
-    y: 272,
+    y: 362,
   },
 ]
 export type Link = { from: string; to: string; route?: number }
@@ -145,6 +155,7 @@ export const links: readonly Link[] = [
   { from: 'tables', to: 'models' },
   { from: 'models', to: 'devices' },
   { from: 'groups', to: 'devices' },
+  { from: 'servers', to: 'infrastructure' },
 ]
 export const modelTypes: Record<string, string> = {
   turbine: '风力发电机',

@@ -129,7 +129,15 @@ def _verify(db: sqlite3.Connection) -> None:
         ).fetchone()[0]
         if count < minimum:
             raise ValueError(f"Missing standard {task_table} tasks for {identity}")
-    if db.execute("SELECT COUNT(*) FROM sqlite_schema WHERE type='trigger'").fetchone()[0] != 56:
+    triggers = {row[0] for row in db.execute("SELECT name FROM sqlite_schema WHERE type='trigger'")}
+    if db.execute("SELECT 1 FROM sqlite_schema WHERE name='inst_server'").fetchone():
+        extra = {"dependency_connect", "dependency_rebind", "infrastructure_bound", "server_bound"}
+        if not extra.issubset(triggers):
+            raise ValueError("incomplete infrastructure trigger inventory")
+        triggers -= extra
+        if db.execute("SELECT 1 FROM infrastructure_conflict LIMIT 1").fetchone():
+            raise ValueError("inconsistent infrastructure binding")
+    if len(triggers) != 56:
         raise ValueError("unexpected Configuration Trigger inventory")
     if db.execute("SELECT version FROM meta_db_version").fetchall() != [("2.1.0",)]:
         raise ValueError("unsupported SQLite Schema version")
