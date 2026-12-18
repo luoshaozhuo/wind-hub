@@ -1149,7 +1149,7 @@ export function taskBindings(file: Snapshot, table: Table, farm: string) {
   return withDb(file, (db) =>
     rows(
       db,
-      `SELECT t.id, t.effective_enabled, t.service_enabled, t.farm_enabled,
+      `SELECT t.id, t.enabled, t.effective_enabled, t.service_enabled, t.farm_enabled,
  s.id AS service_id,s.hostname FROM ${quote(table + '_view')} t
  JOIN ${quote(service)} s ON s.id=t.${quote(field)} WHERE t.farm_id=?`,
       [farm],

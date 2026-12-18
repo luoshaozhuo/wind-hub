@@ -890,7 +890,7 @@ async function remove(row: Row) {
                     ? 'success'
                     : 'info'
               "
-              :title="states.get(row.id)?.service"
+              :title="states.get(row.id)?.service_id"
               >{{ taskStatus(String(row.id)) }}</el-tag
             ></template
           >
@@ -909,7 +909,13 @@ async function remove(row: Row) {
               :loading="taskPending === row.id"
               :disabled="loading || busy || !canToggle(row.id)"
               @click="toggle(row.id)"
-              >{{ states.get(row.id)?.running ? '停止' : '启动' }}</el-button
+              >{{
+                taskStatus(String(row.id)) === '待核对'
+                  ? '核对'
+                  : states.get(row.id)?.running
+                    ? '停止'
+                    : '启动'
+              }}</el-button
             >
             <el-button
               link
