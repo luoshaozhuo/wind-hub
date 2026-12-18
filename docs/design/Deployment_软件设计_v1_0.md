@@ -344,7 +344,7 @@ pre code {
 
 #### 1.1.1.5 可配置参数
 
-Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，未来其他授权入口可构造相同对象。不得新增备用配置库或未经批准的远程协调服务。
+Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，Web Server 按独立引导和受控计划构造相同类型的设置。不得新增备用配置库或未经批准的远程协调服务。
 
 #### 1.1.1.6 异常及处理
 
@@ -376,7 +376,7 @@ Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endp
 
 #### 1.1.2.5 可配置参数
 
-Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，未来其他授权入口可构造相同对象。不得新增备用配置库或未经批准的远程协调服务。
+Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，Web Server 按独立引导和受控计划构造相同类型的设置。不得新增备用配置库或未经批准的远程协调服务。
 
 #### 1.1.2.6 异常及处理
 
@@ -408,7 +408,7 @@ Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endp
 
 #### 1.1.3.5 可配置参数
 
-Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，未来其他授权入口可构造相同对象。不得新增备用配置库或未经批准的远程协调服务。
+Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，Web Server 按独立引导和受控计划构造相同类型的设置。不得新增备用配置库或未经批准的远程协调服务。
 
 #### 1.1.3.6 异常及处理
 
@@ -440,7 +440,7 @@ Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endp
 
 #### 1.1.4.5 可配置参数
 
-Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，未来其他授权入口可构造相同对象。不得新增备用配置库或未经批准的远程协调服务。
+Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，Web Server 按独立引导和受控计划构造相同类型的设置。不得新增备用配置库或未经批准的远程协调服务。
 
 #### 1.1.4.6 异常及处理
 
@@ -472,7 +472,7 @@ Configuration 由运维独立部署、启动及恢复；恢复后业务配置生
 
 #### 1.1.5.5 可配置参数
 
-Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，未来其他授权入口可构造相同对象。不得新增备用配置库或未经批准的远程协调服务。
+Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，Web Server 按独立引导和受控计划构造相同类型的设置。不得新增备用配置库或未经批准的远程协调服务。
 
 #### 1.1.5.6 异常及处理
 
@@ -504,7 +504,7 @@ CLI 与手动 Compose 在镜像、Service ID、配置源、环境、网络、卷
 
 #### 1.1.6.5 可配置参数
 
-Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，未来其他授权入口可构造相同对象。不得新增备用配置库或未经批准的远程协调服务。
+Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，Web Server 按独立引导和受控计划构造相同类型的设置。不得新增备用配置库或未经批准的远程协调服务。
 
 #### 1.1.6.6 异常及处理
 
@@ -536,7 +536,7 @@ Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endp
 
 #### 1.1.7.5 可配置参数
 
-Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，未来其他授权入口可构造相同对象。不得新增备用配置库或未经批准的远程协调服务。
+Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，Web Server 按独立引导和受控计划构造相同类型的设置。不得新增备用配置库或未经批准的远程协调服务。
 
 #### 1.1.7.6 异常及处理
 
@@ -568,7 +568,7 @@ Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endp
 
 #### 1.1.8.5 可配置参数
 
-Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，未来其他授权入口可构造相同对象。不得新增备用配置库或未经批准的远程协调服务。
+Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，Web Server 按独立引导和受控计划构造相同类型的设置。不得新增备用配置库或未经批准的远程协调服务。
 
 #### 1.1.8.6 异常及处理
 
@@ -600,7 +600,7 @@ EnergyManager 作为独立业务角色运行，使用 Configuration、Redis、Co
 
 #### 1.1.9.5 可配置参数
 
-Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，未来其他授权入口可构造相同对象。不得新增备用配置库或未经批准的远程协调服务。
+Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，Web Server 按独立引导和受控计划构造相同类型的设置。不得新增备用配置库或未经批准的远程协调服务。
 
 #### 1.1.9.6 异常及处理
 
@@ -632,7 +632,7 @@ Deployment 是可直接 import 的 Python 应用模块，CLI 只负责交互和�
 
 #### 1.1.10.5 可配置参数
 
-Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，未来其他授权入口可构造相同对象。不得新增备用配置库或未经批准的远程协调服务。
+Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endpoint、Compose Path、固定 Project、需进行 TOCTOU 校验的输入文件集合）及操作参数；不读取 CLI YAML 或 CLI 环境变量。CLI 引导配置仅由 CLI 入口解析，Web Server 按独立引导和受控计划构造相同类型的设置。不得新增备用配置库或未经批准的远程协调服务。
 
 #### 1.1.10.6 异常及处理
 
@@ -927,7 +927,7 @@ stateDiagram-v2
 
 ## 3.5 组件协作
 
-CLI 调用 `deployment.service` 的 `plan/validate/up/operate_service/status/down`。Deployment 通过 Configuration gRPC、受控文件及 Docker CLI 实现操作；不得导入 CLI、Collector、Sink、Storage 等进程实现。不支持 Web Admin、Web Service 或新增独立部署进程。
+CLI 调用 `deployment.service` 的 `plan/validate/up/operate_service/status/down`。Deployment 通过 Configuration gRPC、受控文件及 Docker CLI 实现操作；不得导入 CLI、Collector、Sink、Storage 等进程实现。Web Server 在进程内复用相同的 Deployment 组件，浏览器不直接调用该组件。Deployment 不另启独立服务。
 
 # 4. 进程视图
 
