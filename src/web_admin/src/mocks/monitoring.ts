@@ -56,6 +56,8 @@ export function monitorSnapshot(
       ]),
     ),
     detail: unit ? deviceMonitorWindow(source.telemetry, device, at, unit) : [],
-    writable: true,
+    writable: false,
+    config_hash: null,
+    operations: {},
   }
 }

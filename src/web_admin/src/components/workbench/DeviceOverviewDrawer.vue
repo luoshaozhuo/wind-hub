@@ -3,7 +3,7 @@ import DeviceEventHistory from './DeviceEventHistory.vue'
 import { computed, ref, watch } from 'vue'
 import type { EChartsOption } from 'echarts'
 import { energyUnitTargetLimits } from '../../domain/workbench'
-import type { MonitorOperation } from '../../api/deviceOverview'
+import type { MonitorOperation, CommandResult, MonitorSnapshot } from '../../api/deviceOverview'
 import type { EnergyDevice } from '../../domain/workbench'
 import {
   deviceAngleLimits,
@@ -37,10 +37,14 @@ const props = defineProps<{
   liveFrame?: EnergyFrame | null
   busy: boolean
   readOnly?: boolean
+  permissions?: MonitorSnapshot['operations'][string]
+  result?: CommandResult
+  pendingCommand?: string
 }>()
 const emit = defineEmits<{
   'update:modelValue': [open: boolean]
   acknowledge: [event: import('../../domain/deviceOverview').DeviceMonitorEvent]
+  reconcile: []
   operation: [value: MonitorOperation, label: string]
 }>()
 
@@ -59,7 +63,8 @@ const online = computed(() => props.unit?.communicating === true)
 const restarting = computed(() => props.unit?.monitor.restartAt != null)
 const mode = computed(() => (props.unit ? deviceControlMode(props.unit) : undefined))
 const canSwitchMode = computed(
-  () => !props.busy && !props.readOnly && deviceControlReachable(props.unit),
+  () =>
+    !props.busy && !props.pendingCommand && !props.readOnly && deviceControlReachable(props.unit),
 )
 const canOperate = computed(() => canSwitchMode.value && mode.value !== 'local')
 const activeMetrics = computed(() => metrics.filter(({ key }) => selected.value.includes(key)))
@@ -103,6 +108,8 @@ const summaryReadings = computed<{ label: string; value: string; unit?: string }
   ]
 })
 const blockedReason = computed(() => {
+  if (props.pendingCommand) return '原指令结果待核对'
+  if (!props.permissions || !Object.keys(props.permissions).length) return '无可用的控制操作'
   if (props.readOnly) return '当前数据只读，无法下发操作'
   if (!online.value) return '通信中断，操作不可用'
   if (restarting.value) return '重启中'
@@ -335,6 +342,20 @@ const option = computed<EChartsOption>(() => {
             <h2 id="device-control-heading" class="app-panel-title">机组控制</h2>
             <span v-if="blockedReason" class="app-caption" role="status">{{ blockedReason }}</span>
           </header>
+          <div v-if="pendingCommand || result" class="app-caption" role="status">
+            <el-button
+              v-if="pendingCommand"
+              :loading="busy"
+              link
+              type="primary"
+              @click="emit('reconcile')"
+              >核对原指令</el-button
+            >
+            <span v-if="result"
+              >协议结果 {{ result.protocol_state }} · 独立反馈
+              {{ result.feedback_state === 'UNKNOWN' ? '未知' : result.feedback_state }}</span
+            >
+          </div>
           <div class="device-control-fields">
             <div class="device-command">
               <label class="app-caption" for="device-drawer-mode">控制模式</label>
@@ -344,7 +365,7 @@ const option = computed<EChartsOption>(() => {
                 :model-value="undefined"
                 placeholder="选择目标模式"
                 aria-label="机组控制模式"
-                :disabled="!canSwitchMode"
+                :disabled="!permissions?.mode || !canSwitchMode"
                 @update:model-value="setMode"
               >
                 <el-option
@@ -363,7 +384,7 @@ const option = computed<EChartsOption>(() => {
                   size="small"
                   type="primary"
                   plain
-                  :disabled="!canOperate || unit.monitor.running"
+                  :disabled="!permissions?.start || !canOperate || unit.monitor.running"
                   @click="setRunning(true)"
                   >启动</el-button
                 >
@@ -371,13 +392,13 @@ const option = computed<EChartsOption>(() => {
                   size="small"
                   type="danger"
                   plain
-                  :disabled="!canOperate || !unit.monitor.running"
+                  :disabled="!permissions?.stop || !canOperate || !unit.monitor.running"
                   @click="setRunning(false)"
                   >停机</el-button
                 >
                 <el-button
                   size="small"
-                  :disabled="!canOperate || !unit.monitor.running"
+                  :disabled="!permissions?.restart || !canOperate || !unit.monitor.running"
                   @click="restart"
                   >重启</el-button
                 >
@@ -394,18 +415,20 @@ const option = computed<EChartsOption>(() => {
                   placeholder="输入目标值"
                   :controls="false"
                   v-bind="energyUnitTargetLimits.P"
-                  :disabled="!canOperate"
+                  :disabled="!permissions?.limit || !canOperate"
                 />
                 <el-button
                   size="small"
-                  :disabled="!canOperate || !inRange(limit, energyUnitTargetLimits.P)"
+                  :disabled="
+                    !permissions?.limit || !canOperate || !inRange(limit, energyUnitTargetLimits.P)
+                  "
                   aria-label="设置限功率"
                   @click="setLimit(limit)"
                   >设定</el-button
                 >
                 <el-button
                   size="small"
-                  :disabled="!canOperate || unit.monitor.limitKw === null"
+                  :disabled="!permissions?.release || !canOperate || unit.monitor.limitKw === null"
                   aria-label="解除限功率"
                   @click="setLimit(null)"
                   >解除</el-button
@@ -425,13 +448,15 @@ const option = computed<EChartsOption>(() => {
                   placeholder="输入目标值"
                   :controls="false"
                   v-bind="deviceAngleLimits[axis.key]"
-                  :disabled="!canSetAngle"
+                  :disabled="!permissions?.[axis.key] || !canSetAngle"
                 />
                 <el-button
                   size="small"
                   :aria-label="'设定' + axis.label"
                   :disabled="
-                    !canSetAngle || !inRange(angles[axis.key], deviceAngleLimits[axis.key])
+                    !permissions?.[axis.key] ||
+                    !canSetAngle ||
+                    !inRange(angles[axis.key], deviceAngleLimits[axis.key])
                   "
                   @click="setAngle(axis.key)"
                   >设定</el-button

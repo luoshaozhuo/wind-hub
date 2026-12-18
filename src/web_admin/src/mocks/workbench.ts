@@ -3,8 +3,8 @@ import { authorize, failure } from './authorization'
 import { accountRoles } from '../domain/admin'
 import { nativeDraft } from '../native-config/store'
 import { getConfigCounts } from '../native-config/database'
-import { monitorSnapshot, monitoringFleet } from './monitoring'
-import type { MonitorOperation } from '../api/deviceOverview'
+import { monitorSnapshot } from './monitoring'
+import { commandHandlers, mockOperations } from './commands'
 import { mockHistoryExport, mockHistoryPreview, type HistoryFilter } from '../domain/historyData'
 import type { TimeRange } from '../domain/sampleRange'
 import { delay, http, HttpResponse } from 'msw'
@@ -559,6 +559,7 @@ export const workbenchHandlers = [
   ),
   http.get(`${api}/storage`, () => HttpResponse.json(storage)),
   ...eventHandlers(energyForFarm),
+  ...commandHandlers(energyForFarm, () => nativeDraft.value?.hash ?? 'demo'),
   http.get('*/api/v1/monitor', async ({ request }) => {
     const denied = authorize(request, accountRoles)
     if (denied) return denied
@@ -578,37 +579,10 @@ export const workbenchHandlers = [
     return HttpResponse.json({
       ...result,
       observed_at: new Date(result.frame.at).toISOString(),
-      config_hash: nativeDraft.value?.hash ?? null,
+      config_hash: nativeDraft.value?.hash ?? 'demo',
+      writable: !authorize(request),
+      operations: Object.fromEntries(result.devices.map((u) => [u.id, mockOperations(u)])),
     })
-  }),
-  http.post('*/api/v1/monitoring/overview', async ({ request }) => {
-    const operation = (await request.json()) as MonitorOperation
-    const farm = new URL(request.url).searchParams.get('farm') ?? ''
-    const state = await eligibleEnergy(request)
-    if (request.signal.aborted || !state) return fail('请求已取消或风场已变化。', 409)
-    if (
-      !operation?.device ||
-      ![
-        'set-device-control-mode',
-        'restart-unit',
-        'set-unit-running',
-        'set-unit-limit',
-        'set-unit-angle',
-      ].includes(operation.action)
-    )
-      return fail('机组操作无效。', 400)
-    const extra = monitoringFleet(farm, state)
-    const target = extra.devices.some((u) => u.id === operation.device) ? extra : state
-    if (!target.devices.some((u) => u.id === operation.device)) return fail('机组不存在。', 404)
-    const error = applyEnergyOperation(target, operation)
-    return error
-      ? fail(error.message, error.status)
-      : HttpResponse.json({
-          farm,
-          device: operation.device,
-          action: operation.action,
-          status: 'accepted',
-        })
   }),
   http.get('*/api/v1/energy/console', async ({ request }) => {
     const energy = await eligibleEnergy(request)

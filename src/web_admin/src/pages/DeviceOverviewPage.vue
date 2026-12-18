@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { feedback } from '../composables/feedback'
-import { confirmAction } from '../composables/useEditGuard'
+import { useMonitorCommand } from '../composables/useMonitorCommand'
 import { formatTimestamp } from '../utils/format'
 import { Grid, Lightning, Odometer, WindPower } from '@element-plus/icons-vue'
 import { useQuery } from '@tanstack/vue-query'
 import { resource } from '../api/resource'
-import { readMonitor, writeMonitor, type MonitorOperation } from '../api/deviceOverview'
+import { readMonitor } from '../api/deviceOverview'
 import DeviceMonitorPage from './DeviceMonitorPage.vue'
 import { deviceControlMode } from '../domain/deviceOverview'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
@@ -144,42 +144,13 @@ function context(id: string) {
     ])
   )
 }
-async function submit(operation: MonitorOperation, label?: string) {
-  if (busy.value || disposed) return
-  const before = context(operation.device)
-  if (!before) return
-  submitting.value = true
-  try {
-    if (label) {
-      try {
-        await confirmAction(props.farm + ' · ' + label + '？', '确认机组操作', {
-          type: 'warning',
-          confirmButtonText: '确认',
-          cancelButtonText: '取消',
-        })
-      } catch {
-        return
-      }
-    }
-    if (
-      disposed ||
-      !canWrite.value ||
-      before !== context(operation.device) ||
-      (label && deviceKey.value !== operation.device)
-    ) {
-      feedback.error('机组或控制条件已变化，请重新核对。')
-      return
-    }
-    await writeMonitor(props.farm, operation)
-    if (disposed) return
-    feedback.success('请求已受理，请核对最新反馈。')
-    await query.refetch()
-  } catch (e) {
-    feedback.error(e instanceof Error ? e.message : '操作结果未知，请核对设备反馈。')
-  } finally {
-    submitting.value = false
-  }
-}
+const { pending, outcome, reconcile, submit, sending } = useMonitorCommand(
+  props.farm,
+  deviceKey,
+  () => (!disposed && canWrite.value && !submitting.value ? data.value : undefined),
+  context,
+  () => query.refetch(),
+)
 async function acknowledgeAlarm(event: DeviceMonitorEvent) {
   if (busy.value || event.level !== 'warning' || event.acknowledgedAt != null) return
   if (event.version == null) return feedback.warning('告警缺少版本，请刷新后重试。')
@@ -376,7 +347,11 @@ async function acknowledgeAlarm(event: DeviceMonitorEvent) {
         :frames="deviceFrames"
         :live-frame="snapshot"
         :read-only="!canWrite"
-        :busy="busy"
+        :busy="busy || sending"
+        :pending-command="pending"
+        :result="outcome"
+        :permissions="data.operations?.[selected]"
+        @reconcile="reconcile"
         @operation="submit"
         @acknowledge="acknowledgeAlarm"
       />

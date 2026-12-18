@@ -1,5 +1,4 @@
 import { resource } from './resource'
-import { API_BASE, ApiError } from './client'
 import type { DeviceMonitorFrame } from '../domain/deviceOverview'
 import type { EnergyFrame, EnergyOverviewMinutes } from '../domain/energyTelemetry'
 import type { EnergyOperation, EnergyState } from '../domain/workbench'
@@ -25,24 +24,8 @@ export type MonitorSnapshot = Pick<EnergyState, 'devices' | 'automatic' | 'strat
   sources: Record<string, { quality: string; timestamp: string | null }>
   detail: DeviceMonitorFrame[]
   writable: boolean
-}
-
-const endpoint = '/api/v1/monitoring/overview'
-async function request(query: URLSearchParams, init: RequestInit) {
-  const response = await fetch(API_BASE + endpoint + '?' + query, {
-    ...init,
-    signal: init.signal
-      ? AbortSignal.any([init.signal, AbortSignal.timeout(6000)])
-      : AbortSignal.timeout(6000),
-    cache: 'no-store',
-  })
-  const result = await response.json().catch(() => null)
-  if (!response.ok || !result)
-    throw new ApiError(
-      result?.error?.message ?? '设备监控服务不可用，请稍后重试。',
-      response.status,
-    )
-  return result
+  config_hash: string | null
+  operations: Record<string, Partial<Record<CommandKind, string>>>
 }
 
 export async function readMonitor(
@@ -74,17 +57,81 @@ export async function readMonitor(
   return data
 }
 
-export async function writeMonitor(farm: string, operation: MonitorOperation) {
-  const result = await request(new URLSearchParams({ farm }), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(operation),
-  })
+type CommandKind = 'start' | 'stop' | 'restart' | 'mode' | 'limit' | 'release' | 'pitch' | 'yaw'
+export type Command = {
+  farm_id: string
+  device_id: string
+  operation_id: string
+  value: number | string | null
+  expires_at: string
+  config_hash: string
+}
+export type CommandCheck = {
+  confirmation_id: string
+  expires_at: string
+  farm_id: string
+  version: string
+  count: number
+  targets: { device_id: string; operation_id: string; observed_at: string; current: string }[]
+}
+export type CommandResult = {
+  command_id: string
+  device_id: string
+  farm_id: string
+  protocol_state: string
+  feedback_state: string
+  state: string
+}
+function intent(op: MonitorOperation): [CommandKind, Command['value']] {
+  switch (op.action) {
+    case 'set-unit-running':
+      return [op.running ? 'start' : 'stop', null]
+    case 'restart-unit':
+      return ['restart', null]
+    case 'set-device-control-mode':
+      return ['mode', op.mode]
+    case 'set-unit-limit':
+      return [op.limitKw === null ? 'release' : 'limit', op.limitKw]
+    case 'set-unit-angle':
+      return [op.axis, op.degrees]
+  }
+}
+export async function prepareCommand(snapshot: MonitorSnapshot, operation: MonitorOperation) {
+  const [kind, value] = intent(operation)
+  const operation_id = snapshot.operations?.[operation.device]?.[kind]
   if (
-    result.farm !== farm ||
-    result.device !== operation.device ||
-    result.action !== operation.action ||
-    result.status !== 'accepted'
+    !snapshot.writable ||
+    !operation_id ||
+    !snapshot.config_hash ||
+    snapshot.device !== operation.device
   )
-    throw new Error('操作结果未知，请先核对设备反馈。')
+    throw Error('设备未授权或缺少已生效操作配置。')
+  const payload: Command = {
+    farm_id: snapshot.farm,
+    device_id: operation.device,
+    operation_id,
+    value,
+    expires_at: new Date(Date.now() + 30000).toISOString(),
+    config_hash: snapshot.config_hash,
+  }
+  const check = await resource<CommandCheck>('confirmations', {
+    action: 'commands',
+    farm_id: snapshot.farm,
+    base_digest: snapshot.config_hash,
+    payload,
+  })
+  const target = check.targets[0]
+  if (
+    !check.confirmation_id ||
+    check.farm_id !== snapshot.farm ||
+    check.version !== snapshot.config_hash ||
+    check.count !== 1 ||
+    check.targets.length !== 1 ||
+    target.device_id !== operation.device ||
+    target.operation_id !== operation_id ||
+    !target.observed_at ||
+    !target.current
+  )
+    throw Error('核对单与当前设备或操作不一致。')
+  return { payload, check, target }
 }
