@@ -4,7 +4,6 @@ import { confirmAction } from '../composables/useEditGuard'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import WorkbenchStatus from '../components/workbench/WorkbenchStatus.vue'
-import WorkbenchConnection from '../components/workbench/WorkbenchConnection.vue'
 import { useAdminWorkbench } from '../composables/useWorkbench'
 import type { AdminOperation, ModuleSummary } from '../domain/workbench'
 
@@ -33,7 +32,7 @@ const phaseIndex = computed(() => ({ plan: 0, validated: 1, applied: 3 })[phase.
 async function run(operation: AdminOperation, label: string, confirm = false) {
   if (confirm) {
     try {
-      await confirmAction(`确认执行「${label}」？此操作只影响当前 Mock。`, '确认操作', {
+      await confirmAction(`确认执行「${label}」？请核对当前风场与操作对象。`, '确认操作', {
         type: 'warning',
         confirmButtonText: '确认',
         cancelButtonText: '返回',
@@ -58,7 +57,6 @@ function change(module: ModuleSummary, action: 'start' | 'stop' | 'reload') {
   <div class="workbench-stack">
     <WorkbenchHeader v-if="!compact" v-bind="content" />
     <p v-else class="app-body config-reload-description">{{ content.description }}</p>
-    <WorkbenchConnection :feature="content.title" />
     <el-alert v-if="error" :title="error.message" type="error" :closable="false" show-icon />
     <template v-if="data">
       <WorkbenchPanel

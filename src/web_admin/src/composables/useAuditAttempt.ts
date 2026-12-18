@@ -1,17 +1,16 @@
-import { useAuditPreview } from '../stores/auditPreview'
-import type { AuditResult, DataAuditKind, DataAuditScope } from '../stores/auditPreview'
-import { useAccountPreview } from '../stores/accountPreview'
+import { audit } from '../api/audit'
+import type { AuditResult, DataAuditKind, DataAuditScope } from '../domain/admin'
+import { useSession } from '../stores/session'
 
 export function useAuditAttempt() {
-  const audit = useAuditPreview()
-  const account = useAccountPreview()
+  const account = useSession()
   return (
     action: string,
     target: string,
     kind: DataAuditKind = '操作',
     scope: DataAuditScope = '配置文件',
   ) => {
-    const actor = account.current?.name ?? '演示会话'
+    const actor = account.current?.name ?? '当前会话'
     return (result: AuditResult) =>
       audit.record({
         actor,

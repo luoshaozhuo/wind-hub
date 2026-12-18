@@ -84,7 +84,7 @@ const available = (action: Lifecycle) =>
     </template>
     <div class="overview-inspector-body">
       <template v-if="host">
-        <el-descriptions v-if="hostCheck" title="Mock 主机检查" :column="1" border size="small">
+        <el-descriptions v-if="hostCheck" title="主机检查" :column="1" border size="small">
           <el-descriptions-item label="Ping">{{ hostCheck.ping }}</el-descriptions-item>
           <el-descriptions-item label="SSH">{{ hostCheck.ssh }}</el-descriptions-item>
           <el-descriptions-item label="容器引擎">{{ hostCheck.engine }}</el-descriptions-item>
@@ -248,7 +248,7 @@ const available = (action: Lifecycle) =>
                 : unit.runtime === 'running'
                   ? '运行中，仅可停止。'
                   : unit.runtime === 'stopped'
-                    ? '已停止，可启动或删除 Mock 实例。'
+                    ? '已停止，可启动或删除实例。'
                     : unit.runtime === 'not-installed'
                       ? '此项未安装，可删除后重新添加。'
                       : '状态未知，暂不可操作。')

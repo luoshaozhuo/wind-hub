@@ -1,15 +1,16 @@
 <script setup lang="ts">
+import { useElementSize } from '@vueuse/core'
 import { useQuery } from '@tanstack/vue-query'
 import { resource } from '../api/resource'
 import TablePager from '../components/workbench/TablePager.vue'
 import { computed, ref, watch } from 'vue'
 import { useTableViewport } from '../composables/useTableViewport'
-import { auditCategories, auditResults } from '../stores/auditPreview'
+import { auditCategories, auditResults } from '../domain/admin'
 import { downloadAuditCsv } from '../utils/auditExport'
 import { formatTimestamp } from '../utils/format'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
-import type { AuditEvent } from '../stores/auditPreview'
+import type { AuditEvent } from '../domain/admin'
 
 const request = useQuery({
   queryKey: ['admin', 'audit'],
@@ -33,6 +34,9 @@ const detail = computed({
   },
 })
 const { tableViewport, tableHeight, capacity, pageSize } = useTableViewport(page, 15)
+const { width: tableWidth } = useElementSize(tableViewport)
+const compactTime = computed(() => tableWidth.value < 585)
+const fullColumns = computed(() => tableWidth.value >= 925)
 watch([query, category, result, period], () => {
   page.value = 1
 })
@@ -113,15 +117,22 @@ const rows = computed(() =>
           size="small"
           aria-label="审计记录"
         >
-          <el-table-column label="时间" min-width="155"
+          <el-table-column v-if="!compactTime" label="时间" min-width="155"
             ><template #default="{ row }">{{
               formatTimestamp(new Date(row.at))
             }}</template></el-table-column
           >
-          <el-table-column prop="actor" label="操作者" min-width="110" />
-          <el-table-column prop="category" label="类别" width="70" />
-          <el-table-column prop="action" label="操作" min-width="125" />
-          <el-table-column prop="target" label="对象" min-width="105" />
+          <el-table-column v-if="tableWidth >= 430" prop="actor" label="操作者" min-width="110" />
+          <el-table-column v-if="fullColumns" prop="category" label="类别" width="70" />
+          <el-table-column prop="action" label="操作" min-width="125"
+            ><template #default="{ row }"
+              ><div>{{ row.action }}</div>
+              <div class="app-caption" v-if="compactTime">
+                {{ formatTimestamp(new Date(row.at)) }}
+              </div></template
+            ></el-table-column
+          >
+          <el-table-column v-if="fullColumns" prop="target" label="对象" min-width="105" />
           <el-table-column label="结果" width="95"
             ><template #default="{ row }">
               <el-tag
@@ -133,8 +144,8 @@ const rows = computed(() =>
               >
             </template></el-table-column
           >
-          <el-table-column prop="source" label="记录来源" min-width="95" />
-          <el-table-column fixed="right" label="详情" width="76"
+          <el-table-column v-if="fullColumns" prop="source" label="记录来源" min-width="95" />
+          <el-table-column label="详情" width="76"
             ><template #default="{ row }"
               ><el-button
                 link
@@ -156,7 +167,7 @@ const rows = computed(() =>
       </div>
     </WorkbenchPanel>
     <el-drawer v-model="detail" title="操作明细" size="min(460px,100vw)" append-to-body>
-      <el-descriptions v-if="selected" :column="1" border>
+      <el-descriptions class="audit-detail" label-width="6.5rem" v-if="selected" :column="1" border>
         <el-descriptions-item label="事件标识">{{ selected.id }}</el-descriptions-item>
         <el-descriptions-item label="时间">{{
           formatTimestamp(new Date(selected.at))
@@ -168,9 +179,7 @@ const rows = computed(() =>
           selected.scope || '未提供'
         }}</el-descriptions-item>
         <el-descriptions-item label="结果">{{ selected.result }}</el-descriptions-item>
-        <el-descriptions-item label="来源"
-          >{{ selected.source }} · 非正式审计凭证</el-descriptions-item
-        >
+        <el-descriptions-item label="来源">{{ selected.source }}</el-descriptions-item>
       </el-descriptions>
     </el-drawer>
   </div>

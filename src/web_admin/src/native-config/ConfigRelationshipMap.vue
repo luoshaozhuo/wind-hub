@@ -14,9 +14,8 @@ import {
 import { Connection, Lock, Remove } from '@element-plus/icons-vue'
 import '@xyflow/vue/style.css'
 import DeploymentServerInstances from '../components/configuration/DeploymentServerInstances.vue'
-import { readCompose } from '../domain/composeDeployment'
-import { useConfigStore } from '../stores/config'
-import { getFarmDraft, workingFarmRows } from '../mocks/configDraft'
+import { useDeploymentHosts } from '../composables/useDeploymentHosts'
+import { getFarmDraft, workingFarmRows } from './configDraft'
 import type { DraftTable } from '../domain/configDraftSchema'
 import ConfigDraftEditor from '../components/workbench/ConfigDraftEditor.vue'
 import NativeConfigTable from './NativeConfigTable.vue'
@@ -34,15 +33,13 @@ import {
 import { nativeDraft } from './store'
 
 const props = defineProps<{ farm: string; base: string; native: boolean; initial?: string }>()
-const store = useConfigStore()
-const seededServers = computed(() => !props.native && props.farm === props.base)
-const serverCount = ref(0)
-function refreshServers() {
-  serverCount.value = props.farm
-    ? readCompose(seededServers.value ? '' : props.farm).nodes.length
-    : 0
-}
-watch([() => props.farm, seededServers], refreshServers, { immediate: true })
+
+const { rows: hosts, query: hostQuery } = useDeploymentHosts(
+  computed(() => props.farm),
+  computed(() => !!props.farm),
+)
+const serverCount = computed(() => hosts.value.length)
+const refreshServers = () => hostQuery.refetch()
 const selected = ref('')
 const drawerOpen = ref(false)
 const contentReady = useDrawerContent(drawerOpen, selected)
@@ -62,9 +59,7 @@ const fallback: Record<string, DraftTable[]> = {
   groups: ['device_groups'],
   devices: ['instances'],
 }
-const oldRows = computed(() =>
-  !props.native ? workingFarmRows(props.farm, props.base, store) : undefined,
-)
+const oldRows = computed(() => (!props.native ? workingFarmRows(props.farm) : undefined))
 const compatDraft = computed(() => (!props.native ? getFarmDraft(props.farm) : undefined))
 const actualDictionary = ref<{ hash: string; data: GraphDictionaryData }>()
 const releaseDictionary = ref<GraphDictionaryData>({})
@@ -427,7 +422,6 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
         v-else-if="selected === 'servers'"
         :key="farm"
         :site-id="farm"
-        :seeded="seededServers"
         in-drawer
         @updated="refreshServers"
       />

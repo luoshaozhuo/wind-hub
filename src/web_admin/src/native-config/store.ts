@@ -1,33 +1,47 @@
-import { ref, shallowRef } from 'vue'
-import { refreshEnabledFarms, type Snapshot } from './database'
+import { computed, ref, shallowRef } from 'vue'
+import { API_BASE, ApiError, normalizeApiError } from '../api/client'
+import { openConfig, type Snapshot } from './database'
+import {
+  bindDraftWriter,
+  bytesOf,
+  inspectFarmDatabase,
+  openDatabase,
+  setWorkingDraft,
+  type FarmDraft,
+} from './configDraft'
+
+export const workingDatabase = computed(() => nativeDraft.value ?? openDatabase())
+let generation = 0
+export async function decodeWorkingFile(bytes: Uint8Array<ArrayBuffer>, farm: string) {
+  try {
+    return await openConfig(bytes)
+  } catch (original) {
+    try {
+      return (await inspectFarmDatabase(farm, bytes.buffer)).database
+    } catch {
+      throw original
+    }
+  }
+}
 
 export const nativeDraft = shallowRef<Snapshot>()
 export const nativeMode = ref(false)
 export const nativeFarm = ref('')
 export const nativeReady = ref(false)
 export const nativeError = ref('')
-let dbOpening: Promise<IDBDatabase> | undefined
 let channel: BroadcastChannel | undefined
 let initialized = false
-function getStore() {
-  return (dbOpening ??= new Promise<IDBDatabase>((resolve, reject) => {
-    if (typeof indexedDB === 'undefined') {
-      reject(Error('浏览器不支持原生草稿存储。'))
-      return
-    }
-    const req = indexedDB.open('windhub-native-config-v1', 1)
-    req.onupgradeneeded = () => req.result.createObjectStore('files')
-    req.onsuccess = () => resolve(req.result)
-    req.onerror = () => reject(req.error)
-  }).catch((e) => {
-    dbOpening = undefined
-    throw e
-  }))
-}
-function activate(file?: Snapshot) {
-  nativeDraft.value = file
-  if (file && !file.farms.some(({ id }) => id === nativeFarm.value))
-    selectNativeFarm(file.farms[0]?.id ?? '')
+function activate(file?: Snapshot | FarmDraft) {
+  const native = file && typeof file.bytes !== 'string' ? (file as Snapshot) : undefined
+  setWorkingDraft(native ? undefined : (file as FarmDraft | undefined))
+  nativeDraft.value = native
+  nativeMode.value = !!native
+  if (!file) {
+    nativeFarm.value = ''
+    return
+  }
+  if (!file.farms?.some(({ id }) => id === nativeFarm.value))
+    selectNativeFarm(file.farms?.[0]?.id ?? '')
 }
 export function selectNativeFarm(id: string) {
   nativeFarm.value = id
@@ -37,82 +51,77 @@ export function selectNativeFarm(id: string) {
     /* selection stays in memory */
   }
 }
-export function toggleNativeMode(active: boolean) {
-  nativeMode.value = active
-  try {
-    localStorage.setItem('windhub.native-config.mode', active ? '1' : '0')
-  } catch {
-    /* mode stays in memory */
-  }
-}
+const endpoint = API_BASE + '/api/v1/admin/database'
 async function reloadNative() {
-  const db = await getStore()
-  const req = db.transaction('files').objectStore('files').get('current')
-  const file = await new Promise<Snapshot | undefined>((resolve, reject) => {
-    req.onsuccess = () => resolve(req.result)
-    req.onerror = () => reject(req.error)
-  })
-  activate(file ? await refreshEnabledFarms(file) : undefined)
+  const token = ++generation
+  const response = await fetch(endpoint, { cache: 'no-store', signal: AbortSignal.timeout(20000) })
+  if (!response.ok)
+    throw normalizeApiError(await response.json().catch(() => null), response.status)
+  const file = await decodeWorkingFile(
+    new Uint8Array(await response.arrayBuffer()),
+    nativeFarm.value,
+  )
+  if (token !== generation) return
+  activate(file)
+  nativeError.value = ''
 }
-export async function initializeNative(initial?: () => Promise<Snapshot | undefined>) {
+export async function initializeNative() {
   if (initialized) return
   initialized = true
+  bindDraftWriter(persistNative)
+  nativeReady.value = false
+  const token = generation + 1
   try {
-    nativeMode.value = localStorage.getItem('windhub.native-config.mode') === '1'
-    nativeFarm.value = localStorage.getItem('windhub.native-config.farm') ?? ''
-    await reloadNative()
-    if (!nativeDraft.value && initial) {
-      const first = await initial()
-      if (first && !nativeDraft.value) {
-        try {
-          await persistNative(first, undefined)
-          toggleNativeMode(true)
-          selectNativeFarm(first.farms[0]?.id ?? '')
-        } catch (error) {
-          if (!nativeDraft.value) throw error
-          // Another tab already selected a DB while the initial working copy was loading.
-        }
-      }
+    try {
+      nativeFarm.value = localStorage.getItem('windhub.native-config.farm') ?? ''
+    } catch {
+      /* session only */
     }
+    await reloadNative()
+    if (token !== generation) return
     if (typeof BroadcastChannel !== 'undefined') {
       channel = new BroadcastChannel('windhub-native-config-v1')
       channel.onmessage = () =>
-        void reloadNative().catch((error) => {
-          nativeError.value = String(error)
+        void reloadNative().catch((e) => {
+          nativeError.value = String(e)
         })
     }
-  } catch (error) {
-    nativeError.value = error instanceof Error ? error.message : String(error)
+  } catch (e) {
+    if (token !== generation) return
+    initialized = false
+    nativeError.value = e instanceof Error ? e.message : '读取工作库失败。'
   } finally {
-    nativeReady.value = true
+    if (token === generation) nativeReady.value = true
   }
 }
-export async function persistNative(file: Snapshot, expected: string | undefined) {
-  const db = await getStore()
-  let conflict = false
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction('files', 'readwrite')
-    const store = tx.objectStore('files')
-    const read = store.get('current')
-    read.onsuccess = () => {
-      if ((read.result as Snapshot | undefined)?.hash !== expected) {
-        conflict = true
-        tx.abort()
-        return
-      }
-      store.put(file, 'current')
-    }
-    tx.oncomplete = () => resolve()
-    tx.onabort = () =>
-      reject(
-        conflict
-          ? Error('配置库已在另一页面修改。未覆盖，请核对后重试。')
-          : Error('浏览器未能保存配置库，原有草稿未替换。'),
-      )
-  }).catch(async (error) => {
-    if (conflict) await reloadNative()
-    throw error
+export function resetNative() {
+  generation++
+  channel?.close()
+  channel = undefined
+  initialized = false
+  nativeReady.value = false
+  nativeError.value = ''
+  nativeMode.value = false
+  activate()
+}
+export async function persistNative(file: Snapshot | FarmDraft, expected: string | undefined) {
+  const token = generation
+  const response = await fetch(endpoint, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/vnd.sqlite3',
+      ...(expected ? { 'If-Match': '"' + expected + '"' } : { 'If-None-Match': '*' }),
+    },
+    body: typeof file.bytes === 'string' ? bytesOf(file as FarmDraft) : file.bytes,
+    signal: AbortSignal.timeout(20000),
   })
+  const result = await response.json().catch(() => null)
+  if (token !== generation) throw Error('工作库已切换，请重新核对。')
+  if (response.status === 409 || response.status === 412) await reloadNative()
+  if (!response.ok) throw normalizeApiError(result, response.status)
+  if (result?.hash !== file.hash)
+    throw new ApiError('保存结果与提交版本不一致，请重新读取工作库。', 502)
+  generation++
   activate(file)
   channel?.postMessage('changed')
 }

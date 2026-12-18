@@ -1,8 +1,8 @@
-import type { AuditEvent } from '../stores/auditPreview'
+import type { AuditEvent } from '../domain/admin'
 
 function csvCell(input: string) {
   const text =
-    /^[\u0000-\u0020]*[=+\-@]/.test(input.normalize('NFKC')) || /^[\t\r\n]/.test(input)
+    /^[=+\-@]/.test(input.normalize('NFKC').replace(/^[\p{Cc} ]+/u, '')) || /^[\t\r\n]/.test(input)
       ? "'" + input
       : input
   return '"' + text.replace(/"/g, '""') + '"'

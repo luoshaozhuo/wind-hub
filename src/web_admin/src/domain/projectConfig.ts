@@ -25,3 +25,6 @@ export type ConfigUpdateResult = {
   result: 'updated' | 'current' | 'skipped'
   detail: string
 }
+
+export const normalizeFarmId = (input: string) => input.trim().toLowerCase()
+export const validFarmId = (id: string) => /^[a-z0-9][a-z0-9._-]{0,63}$/.test(id)

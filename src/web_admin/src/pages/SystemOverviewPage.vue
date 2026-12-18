@@ -17,28 +17,20 @@ import {
 } from '../domain/overview'
 import NativeConfigTable from '../native-config/NativeConfigTable.vue'
 import { services } from '../native-config/catalog'
-import { nativeDraft, nativeMode } from '../native-config/store'
+import { nativeDraft, nativeMode, workingDatabase } from '../native-config/store'
 import ComposeDeploymentGrid from '../components/overview/ComposeDeploymentGrid.vue'
-import {
-  checkMockHost,
-  hostStatus,
-  projectOverview,
-  readCompose,
-  saveCompose,
-  type Compose,
-  type Role,
-} from '../domain/composeDeployment'
-import { servicePlan } from '../domain/serviceLinks'
+import { type Compose, type Role } from '../domain/composeDeployment'
+
 import { buildLinkView } from '../domain/linkView'
 import { readLinkView, writeLinkView, type LinkView } from '../domain/linkViewCache'
-import { projectDatabase } from '../mocks/projectDatabase'
-import { useAuditPreview } from '../stores/auditPreview'
-import { useAccountPreview } from '../stores/accountPreview'
+import { deployment, updateDeployment } from '../api/deployment'
+import { audit } from '../api/audit'
+import { useSession } from '../stores/session'
 import ServiceLinkCanvas from '../components/overview/ServiceLinkCanvas.vue'
 import OverviewInspector from '../components/overview/OverviewInspector.vue'
 
-const props = defineProps<{ siteId: string; seeded: boolean }>()
-const farm = props.seeded ? '' : props.siteId
+const props = defineProps<{ siteId: string }>()
+const farm = props.siteId
 const key = ['workbench', 'overview', farm] as const
 const cache = useQueryClient()
 const activeOperation = ref<string | null>(null)
@@ -63,7 +55,7 @@ const {
   refetch,
 } = useQuery({
   queryKey: key,
-  queryFn: ({ signal }) => overviewApi.snapshot(signal, farm),
+  queryFn: ({ signal }) => deployment(farm, signal),
   retry: false,
   refetchInterval: computed(() =>
     activeOperation.value || refreshingForOperation.value ? false : OVERVIEW_REFRESH_MS,
@@ -71,25 +63,17 @@ const {
   refetchIntervalInBackground: true,
 })
 const view = useTaskTab('admin/Overview')
-const compose = ref(readCompose(farm))
-const audit = useAuditPreview()
-const account = useAccountPreview()
-const data = computed(() =>
-  observations.value
-    ? projectOverview(
-        observations.value,
-        compose.value,
-        new Date(dataUpdatedAt.value).toISOString(),
-        props.seeded,
-      )
-    : undefined,
+const account = useSession()
+const data = observations
+const compose = computed<Compose>(
+  () => data.value?.compose ?? { doc: { services: {} }, nodes: [], baseline: '' },
 )
-const plan = computed(() => servicePlan(compose.value, props.seeded))
+
 const lastLinkView = ref(readLinkView(farm))
 const currentLinkView = computed<LinkView | undefined>(() => {
   const snapshot = data.value
   if (!snapshot || error.value) return
-  return buildLinkView(snapshot, compose.value, plan.value)
+  return buildLinkView(snapshot, compose.value, snapshot.plan)
 })
 const linkView = computed(() => currentLinkView.value ?? lastLinkView.value)
 watch(
@@ -101,24 +85,24 @@ watch(
   },
   { immediate: true },
 )
-function storeCompose(value: Compose, action: string, target: string) {
-  compose.value = value
-  const stored = saveCompose(value, farm)
+async function storeCompose(value: Compose, action: string, target: string) {
+  const expected = compose.value
+  const result = await updateDeployment(farm, expected, value)
+  await cache.cancelQueries({ queryKey: key })
+  cache.setQueryData(key, result)
   audit.record({
-    actor: account.current?.name ?? '演示会话',
+    actor: account.current?.name ?? '当前会话',
     category: '部署',
     action,
     target,
-    result: stored ? '成功' : '部分完成',
+    result: '成功',
   })
-  if (!stored) feedback.warning('浏览器无法保留文件，本页中的更改仍可导出。')
 }
 async function addInstance(hostname: string, address: string, role: Role) {
-  const result = await overviewApi.addInstance(hostname, address, role, farm)
-  compose.value = readCompose(farm)
-  cache.setQueryData(key, result)
+  await overviewApi.addInstance(hostname, address, role, farm)
+  await refetch()
   audit.record({
-    actor: account.current?.name ?? '演示会话',
+    actor: account.current?.name ?? '当前会话',
     category: '部署',
     action: '添加并安装',
     target: hostname + ' / ' + role,
@@ -136,10 +120,9 @@ const host = computed(() =>
 )
 const hostCheck = computed(() => {
   if (!host.value) return
-  const { ping, ssh, engine } = checkMockHost({
-    hostname: host.value.id,
-    address: host.value.address,
-  })
+  const check = data.value?.checks[host.value.id]
+  if (!check) return
+  const { ping, ssh, engine } = check
   return {
     ping: ping ? '通过' : '未响应',
     ssh: ssh ? '通过' : ping ? '不可用' : '未检查',
@@ -159,7 +142,7 @@ const unitHostReachability = computed(() =>
 const unitHostBlockReason = computed(() => {
   const host = data.value?.hosts.find((host) => host.id === unit.value?.hostId)
   if (!host) return undefined
-  const state = hostStatus({ hostname: host.id, address: host.address })
+  const state = data.value?.checks[host.id]?.status
   return state === 'engine' ? '引擎不可用，不能控制；已观测状态仍可查看。' : undefined
 })
 const unitHostReachable = computed(() => unitHostReachability.value === 'reachable')
@@ -203,20 +186,19 @@ const operation = useMutation({
     activeOperation.value = id
     await cache.cancelQueries({ queryKey: key })
   },
-  onSuccess: (result, input) => {
+  onSuccess: (_, input) => {
     if (input.action === 'delete') {
-      compose.value = readCompose(farm)
       close()
     }
     audit.record({
-      actor: account.current?.name ?? '演示会话',
+      actor: account.current?.name ?? '当前会话',
       category: '部署',
       action: verb[input.action],
       target: input.label,
       result: '成功',
     })
-    feedback.success('Mock ' + verb[input.action] + '完成')
-    cache.setQueryData(key, result)
+    feedback.success(verb[input.action] + '完成')
+    void refetch()
     void cache.invalidateQueries({ queryKey: ['workbench', 'admin'] })
     void cache.invalidateQueries({ queryKey: ['workbench', 'overview-logs', farm, input.id] })
   },
@@ -299,16 +281,12 @@ async function run(action: Lifecycle) {
   }
   confirming.value = true
   try {
-    await confirmAction(
-      '确认' + verb[action] + ' ' + label + '？' + details[action] + ' 仅影响 Mock 预览。',
-      '确认操作',
-      {
-        type: action === 'stop' || action === 'delete' ? 'warning' : 'info',
-        confirmButtonText: verb[action],
-        confirmButtonType: action === 'stop' || action === 'delete' ? 'danger' : 'primary',
-        cancelButtonText: '取消',
-      },
-    )
+    await confirmAction('确认' + verb[action] + ' ' + label + '？' + details[action], '确认操作', {
+      type: action === 'stop' || action === 'delete' ? 'warning' : 'info',
+      confirmButtonText: verb[action],
+      confirmButtonType: action === 'stop' || action === 'delete' ? 'danger' : 'primary',
+      cancelButtonText: '取消',
+    })
   } catch {
     return
   } finally {
@@ -319,12 +297,7 @@ async function run(action: Lifecycle) {
   try {
     const latest = await refetch({ cancelRefetch: false })
     if (!latest.isSuccess || !latest.data || mark !== selectionGeneration) return
-    const refreshed = projectOverview(
-      latest.data,
-      compose.value,
-      new Date(latest.dataUpdatedAt).toISOString(),
-      props.seeded,
-    )
+    const refreshed = latest.data
     const fresh = refreshed.units.find(({ id }) => id === current.id)
     if (
       !fresh ||
@@ -379,12 +352,12 @@ async function run(action: Lifecycle) {
           <ComposeDeploymentGrid
             v-if="data"
             :plan="compose"
-            :database="projectDatabase(siteId, seeded)"
+            :database-hash="workingDatabase?.hash"
             :data="data"
             :refreshed-at="dataUpdatedAt"
             :refresh-failed="!!error"
             :add-instance="addInstance"
-            @save="storeCompose"
+            :save="storeCompose"
             @select="select"
           />
           <el-skeleton v-else-if="isPending" animated />

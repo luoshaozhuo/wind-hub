@@ -5,18 +5,22 @@ import { confirmAction } from '../../composables/useEditGuard'
 import { ElDialog } from 'element-plus'
 import NativeEditorShell from '../../native-config/NativeEditorShell.vue'
 import WorkbenchPanel from '../workbench/WorkbenchPanel.vue'
-import { nextMockHost, readCompose, saveCompose, type Node } from '../../domain/composeDeployment'
-import {
-  failureSample,
-  mockHostRegistration,
-  type CheckResult,
-} from '../../domain/hostRegistration'
+import { useDeploymentHosts, checkRegistration } from '../../composables/useDeploymentHosts'
+import { type Node } from '../../domain/composeDeployment'
+import { type CheckResult } from '../../domain/hostRegistration'
 import { useAuditAttempt } from '../../composables/useAuditAttempt'
 
-const props = defineProps<{ siteId: string; seeded: boolean; inDrawer?: boolean }>()
+const props = defineProps<{ siteId: string; inDrawer?: boolean }>()
 const emit = defineEmits<{ updated: [] }>()
-const key = computed(() => (props.seeded ? '' : props.siteId))
-const rows = ref(readCompose(key.value).nodes)
+const key = computed(() => props.siteId)
+const {
+  rows,
+  save: store,
+  query,
+} = useDeploymentHosts(
+  key,
+  computed(() => !!props.siteId),
+)
 const visible = ref(false),
   working = ref(false),
   error = ref(''),
@@ -29,24 +33,12 @@ let closed = false
 onBeforeUnmount(() => {
   closed = true
 })
-function fillFailureSample() {
-  form.address = failureSample
-  steps.value = []
-  error.value = ''
-}
 function open(node?: Node) {
   previous.value = node
-  Object.assign(form, node ?? nextMockHost(rows.value))
+  Object.assign(form, node ?? query.data.value?.suggestion ?? { hostname: '', address: '' })
   error.value = ''
   steps.value = []
   visible.value = true
-}
-function store(nodes: Node[]) {
-  const scope = key.value
-  const ok = saveCompose({ ...readCompose(scope), nodes }, scope)
-  rows.value = nodes
-  emit('updated')
-  if (!ok) feedback.warning('浏览器保存受限，刷新后需重新配置。')
 }
 async function save() {
   if (working.value) return
@@ -56,7 +48,6 @@ async function save() {
   const original = previous.value
   const identity = { hostname: form.hostname.trim().toLowerCase(), address: form.address.trim() }
   const node = { ...identity, services: original?.services ?? [] }
-  const others = rows.value.filter((n) => n.hostname !== original?.hostname)
   try {
     if (
       original?.services.length &&
@@ -65,24 +56,21 @@ async function save() {
       error.value = '该服务器有部署分配，请先移除应用再修改主机名或管理地址。'
       return
     }
-    for (const step of mockHostRegistration(node, others)) {
-      if (step.state !== 'skip') {
-        inProgress.value = step.label
-        await new Promise((resolve) => setTimeout(resolve, 260))
-      }
-      if (closed) return
-      steps.value.push(step)
-    }
+    inProgress.value = '服务器连接'
+    steps.value = await checkRegistration(key.value, node, original?.hostname)
+    if (closed) return
+    if (!steps.value.length) throw Error('未返回服务器检查结果。')
     const failure = steps.value.find((s) => s.state === 'fail')
     if (failure) {
       error.value = '未保存：' + failure.label + ' · ' + failure.detail
       return
     }
-    store(
+    await store(
       original
         ? rows.value.map((n) => (n.hostname === original.hostname ? node : n))
         : [...rows.value, node],
     )
+    emit('updated')
     audit(
       original ? '编辑部署服务器' : '登记部署服务器',
       props.siteId + ' / ' + node.hostname,
@@ -90,6 +78,8 @@ async function save() {
     )('成功')
     feedback.success('服务器已保存，可在系统监控部署应用。')
     visible.value = false
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : '保存失败。'
   } finally {
     working.value = false
     inProgress.value = ''
@@ -110,9 +100,13 @@ async function remove(node: Node) {
     return
   }
   if (closed) return
-  if (readCompose(key.value).nodes.find((n) => n.hostname === node.hostname)?.services.length)
+  try {
+    await store(rows.value.filter((n) => n.hostname !== node.hostname))
+    emit('updated')
+  } catch (e) {
+    feedback.error(e instanceof Error ? e.message : '删除失败。')
     return
-  store(rows.value.filter((n) => n.hostname !== node.hostname))
+  }
   audit('删除部署服务器', props.siteId + ' / ' + node.hostname, '修改')('成功')
 }
 </script>
@@ -128,7 +122,13 @@ async function remove(node: Node) {
         >添加服务器</el-button
       ></template
     >
-    <el-table :data="siteId ? rows : []" size="small" empty-text="当前风场没有部署服务器">
+    <el-button v-if="query.isError.value" @click="query.refetch()">重试读取服务器</el-button>
+    <el-table
+      v-loading="query.isFetching.value"
+      :data="siteId ? rows : []"
+      size="small"
+      empty-text="当前风场没有部署服务器"
+    >
       <el-table-column label="主机名" prop="hostname" min-width="125" />
       <el-table-column label="管理 IPv4" prop="address" min-width="140" />
       <el-table-column label="关联应用" min-width="115"
@@ -165,16 +165,6 @@ async function remove(node: Node) {
         ><el-input v-model="form.address" maxlength="15"
       /></el-form-item>
     </el-form>
-    <p class="app-caption">
-      仅模拟检查。<el-button
-        v-if="!previous"
-        link
-        type="primary"
-        :disabled="working"
-        @click="fillFailureSample"
-        >填入失败样例</el-button
-      >
-    </p>
     <ul v-if="steps.length || inProgress" aria-live="polite" class="app-body">
       <li v-for="step in steps" :key="step.label">
         {{ step.label }} ·

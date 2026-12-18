@@ -5,12 +5,11 @@ import { confirmLeave } from './composables/useEditGuard'
 import recipe from './styles/theme.json'
 import { Expand, Fold } from '@element-plus/icons-vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import OverviewPage from './pages/OverviewPage.vue'
 import ConfigRelationshipMap from './native-config/ConfigRelationshipMap.vue'
-import { defaultPreset } from './native-config/defaultPreset'
-import { loadStartupDatabase } from './native-config/startupDatabase'
 import {
   initializeNative,
+  nativeError,
+  resetNative,
   nativeDraft,
   nativeFarm,
   nativeMode,
@@ -46,16 +45,15 @@ import AssistantPanel from './components/workbench/AssistantPanel.vue'
 import WorkspaceAccount from './components/workbench/WorkspaceAccount.vue'
 import DataGovernanceAudit from './pages/DataGovernanceAudit.vue'
 import { useAuditAttempt } from './composables/useAuditAttempt'
-import { useAuditPreview } from './stores/auditPreview'
+import { audit } from './api/audit'
+import { feedback } from './composables/feedback'
 import AuditDataPage from './pages/AuditDataPage.vue'
 import UserManagementPage from './pages/UserManagementPage.vue'
-import { useAccountPreview } from './stores/accountPreview'
+import { useSession } from './stores/session'
 import WorkspaceDock from './components/workbench/WorkspaceDock.vue'
 import WorkspaceMenu from './components/workbench/WorkspaceMenu.vue'
 import SiteDiagnosticsPage from './pages/SiteDiagnosticsPage.vue'
-import { openDatabase } from './mocks/configDraft'
-import { previewFarms, selectedPreviewFarm, selectPreviewFarm } from './mocks/farmCatalog'
-import { WORKBENCH_MOCK } from './api/workbench'
+import { workingDatabase } from './native-config/store'
 import { useConfigStore } from './stores/config'
 import { useServerSnapshot } from './composables/useServerSnapshot'
 import { useViewport } from './composables/useViewport'
@@ -73,11 +71,14 @@ import {
 import type { PageId, TaskConfigTab, WorkspaceId } from './domain/workspaces'
 
 const configStore = useConfigStore()
-if (WORKBENCH_MOCK) void initializeNative(() => loadStartupDatabase(() => !!openDatabase()))
-
-const nativeActive = computed(() => WORKBENCH_MOCK && nativeMode.value && !!nativeDraft.value)
-const account = useAccountPreview()
-const signedOut = computed(() => WORKBENCH_MOCK && !account.signedIn)
+const account = useSession()
+const nativeActive = computed(() => nativeMode.value && !!nativeDraft.value)
+const signedOut = computed(() => !account.current)
+async function start() {
+  await account.load()
+  if (account.current) await initializeNative()
+}
+void start()
 const { isMobile, isDesktop } = useViewport()
 const readLocation = (): ReturnType<typeof resolveAdminPreviewLocation> =>
   resolveAdminPreviewLocation(window.location.hash)
@@ -97,20 +98,21 @@ function toggleSidebar() {
   if (isMobile.value) mobileNavOpen.value = !mobileNavOpen.value
   else sidebarVisible.value = !sidebarVisible.value
 }
-async function reenterPreview() {
+async function signIn() {
   if (signInBusy.value) return
   signInBusy.value = true
   signInError.value = ''
   try {
     await account.signIn(signInPassword.value)
+    await initializeNative()
     signInPassword.value = ''
   } catch (cause) {
-    signInError.value = cause instanceof Error ? cause.message : '无法进入演示。'
+    signInError.value = cause instanceof Error ? cause.message : '登录失败。'
   } finally {
     signInBusy.value = false
   }
 }
-const selectedSite = ref('')
+
 const configTabFor = (tab: typeof location.value.configurationTab) => (tab ? 'map' : 'project')
 const configurationTab = ref(configTabFor(location.value.configurationTab))
 const legacyMapNodes = { 'device-types': 'models', points: 'tables', devices: 'devices' }
@@ -125,24 +127,23 @@ const workspace = computed(() => location.value.workspace)
 const menu = computed(() => location.value.page)
 const governanceTabs = governancePages
 const inTasks = computed(() => governanceTabs.some(([key]) => key === menu.value))
-const audit = useAuditPreview()
+
 const auditAttempt = useAuditAttempt()
 const governanceSection = computed(() => {
-  if (WORKBENCH_MOCK && menu.value === 'Config') {
+  if (menu.value === 'Config') {
     if (configurationTab.value === 'map') return '基本配置'
   }
-  if (WORKBENCH_MOCK && menu.value === 'TaskConfig')
-    return taskConfigTabs.find(([key]) => key === taskTab.value)?.[1]
+  if (menu.value === 'TaskConfig') return taskConfigTabs.find(([key]) => key === taskTab.value)?.[1]
   return governanceTabs.find(([key]) => key === menu.value && key !== 'DataAudit')?.[1]
 })
-const governanceEdits: string[] = []
-if (WORKBENCH_MOCK) {
+const governanceEdits: Promise<string | undefined>[] = []
+{
   configStore.$onAction(({ name, after }) => {
     if (name === 'mutate' && governanceSection.value) {
       const record = auditAttempt('提交配置修改', governanceSection.value, '修改', '数据治理')
       after(() => {
         const id = record('待核对')
-        if (id) governanceEdits.push(id)
+        governanceEdits.push(id)
       })
     }
     if (name === 'save' && configStore.hydrated && !configStore.saving) {
@@ -155,53 +156,16 @@ if (WORKBENCH_MOCK) {
 }
 const benefit = computed(() => benefitPages.find(([key]) => key === menu.value))
 const preview = computed(() => workspacePreview(menu.value))
-const windFarms = computed(() => {
-  if (nativeActive.value) return nativeDraft.value?.farms ?? []
-  const id = configStore.systemInfo.siteId.trim()
-  const base = id ? { id, name: configStore.systemInfo.siteName.trim() || id } : null
-  const known = previewFarms(base)
-  const opened = WORKBENCH_MOCK ? openDatabase() : undefined
-  if (opened)
-    return (opened.farms ?? []).map((farm) =>
-      farm.name === farm.id ? (known.find((item) => item.id === farm.id) ?? farm) : farm,
-    )
-  return WORKBENCH_MOCK ? [] : base ? [base] : []
-})
+const windFarms = computed(() => workingDatabase.value?.farms ?? [])
 const activeSite = computed({
-  get: () => {
-    if (nativeActive.value) return nativeFarm.value
-    const selected = WORKBENCH_MOCK ? selectedPreviewFarm() : selectedSite.value
-    return windFarms.value.find(({ id }) => id === selected)?.id ?? windFarms.value[0]?.id ?? ''
-  },
+  get: () => nativeFarm.value,
   set: (id: string) => {
-    if (id && !windFarms.value.some((site) => site.id === id)) return
-    if (nativeActive.value) {
-      selectNativeFarm(id)
-      return
-    }
-    if (WORKBENCH_MOCK) selectPreviewFarm(id)
-    else selectedSite.value = id
+    if (!id || windFarms.value.some((site) => site.id === id)) selectNativeFarm(id)
   },
 })
-const farmLocked = computed(() => WORKBENCH_MOCK && !activeSite.value)
-const sampleAvailable = computed(
-  () =>
-    WORKBENCH_MOCK &&
-    !!activeSite.value &&
-    (nativeActive.value
-      ? nativeDraft.value?.hash === defaultPreset.sha256 &&
-        activeSite.value === defaultPreset.farm_id
-      : activeSite.value === configStore.systemInfo.siteId.trim()),
-)
-const waitingForFarm = computed(() => WORKBENCH_MOCK && !nativeReady.value)
+const farmLocked = computed(() => !activeSite.value)
+const waitingForFarm = computed(() => !nativeReady.value)
 const siteScoped = computed(() => menu.value === 'Debug')
-// These views currently have only a seeded dataset. Do not show it for another wind farm.
-const seededSiteView = computed(
-  () =>
-    (inTasks.value &&
-      !['Pipeline', 'Points', 'DataLineage', 'DataAudit', 'Storage'].includes(menu.value)) ||
-    menu.value === 'Reload',
-)
 const { connecting, apiError, retry, settingsPending } = useServerSnapshot(
   computed(() => !signedOut.value && (!siteScoped.value || Boolean(activeSite.value))),
   computed(() => !signedOut.value),
@@ -217,10 +181,9 @@ function openSiteConfig() {
   navigate('admin', 'Config')
 }
 const syncLocation = () => {
-  const guarded =
-    WORKBENCH_MOCK && nativeReady.value
-      ? previewRoute(window.location.hash, !farmLocked.value)
-      : undefined
+  const guarded = nativeReady.value
+    ? previewRoute(window.location.hash, !farmLocked.value)
+    : undefined
   const next = guarded?.target ?? readLocation()
 
   if (guarded?.redirect) window.history.replaceState(null, '', '#/admin/Config')
@@ -261,14 +224,19 @@ watch(isMobile, (value) => {
   if (!value) mobileNavOpen.value = false
 })
 
-async function logoutPreview() {
+async function logout() {
   if (!(await confirmLeave())) return
   mobileNavOpen.value = false
   configurationTab.value = 'project'
   signInError.value = ''
   signInPassword.value = ''
   notices.value = []
-  account.signOut()
+  try {
+    await account.signOut()
+    resetNative()
+  } catch (e) {
+    feedback.error(e instanceof Error ? e.message : '退出失败')
+  }
 }
 function navigate(id: WorkspaceId, page: PageId, tab?: TaskConfigTab) {
   const path = '#/' + id + '/' + page + (page === 'TaskConfig' && tab ? '/' + tab : '')
@@ -330,11 +298,15 @@ const energySection = computed(() =>
 
 <template>
   <FeedbackStack />
-  <main v-if="signedOut" class="preview-signed-out">
+  <el-skeleton v-if="account.loading" :rows="6" animated />
+  <el-result v-else-if="account.error" icon="error" title="无法获取会话" :sub-title="account.error"
+    ><template #extra><el-button @click="start">重试</el-button></template></el-result
+  >
+  <main v-else-if="signedOut" class="preview-signed-out">
     <el-card shadow="never">
-      <el-empty description="已退出 wind-hub 演示会话">
-        <el-form label-position="top" @submit.prevent="reenterPreview" class="preview-signin-form">
-          <el-form-item v-if="account.passwordRequired" label="演示登录密码">
+      <el-empty description="已退出 wind-hub 会话">
+        <el-form label-position="top" @submit.prevent="signIn" class="preview-signin-form">
+          <el-form-item v-if="account.passwordRequired" label="登录密码">
             <el-input v-model="signInPassword" type="password" autocomplete="off" maxlength="64" />
           </el-form-item>
           <el-alert
@@ -344,9 +316,7 @@ const energySection = computed(() =>
             :closable="false"
             show-icon
           />
-          <el-button type="primary" native-type="submit" :loading="signInBusy"
-            >重新进入演示</el-button
-          >
+          <el-button type="primary" native-type="submit" :loading="signInBusy">重新登录</el-button>
         </el-form>
       </el-empty>
     </el-card>
@@ -390,12 +360,7 @@ const energySection = computed(() =>
           @select="selectWorkspace"
         />
         <div class="workbench-header-status">
-          <el-tag v-if="WORKBENCH_MOCK" type="info" effect="plain">MOCK 预览</el-tag>
-          <el-tag
-            v-else-if="!apiError"
-            :type="configStore.systemInfo.runtimeStatus === 'RUNNING' ? 'success' : 'info'"
-            >{{ configStore.systemInfo.runtimeStatus }}</el-tag
-          >
+          <el-tag v-if="account.label" type="info" effect="plain">{{ account.label }}</el-tag>
           <el-popover v-if="apiError" trigger="click" placement="bottom-end" :width="280">
             <template #reference
               ><el-button type="danger" text aria-label="查看连接异常">离线</el-button></template
@@ -403,12 +368,7 @@ const energySection = computed(() =>
             <p role="alert">{{ apiError }}</p>
             <el-button @click="retry">重试</el-button>
           </el-popover>
-          <el-tag
-            v-else-if="(!WORKBENCH_MOCK && isDesktop) || (!isMobile && connecting)"
-            :type="connecting ? 'warning' : 'success'"
-          >
-            {{ connecting ? 'CONNECTING' : WORKBENCH_MOCK ? 'PREVIEW' : 'LIVE' }}
-          </el-tag>
+          <el-tag v-else-if="!isMobile && connecting" type="warning">连接中</el-tag>
           <div id="top-account" v-show="topAccount" />
           <AssistantPanel :mobile="isMobile" />
         </div>
@@ -460,23 +420,24 @@ const energySection = computed(() =>
         <div id="side-account" v-show="!topAccount" />
       </el-aside>
       <Teleport defer :to="topAccount ? '#top-account' : '#side-account'"
-        ><WorkspaceAccount @logout="logoutPreview"
+        ><WorkspaceAccount @logout="logout"
       /></Teleport>
       <el-main class="app-main" tabindex="0" aria-label="工作区内容">
         <el-skeleton v-if="waitingForFarm" :rows="3" animated />
+        <el-result
+          v-else-if="
+            nativeError && !workingDatabase && !['Users', 'Audit', 'Overview'].includes(menu)
+          "
+          icon="error"
+          title="无法加载工作库"
+          :sub-title="nativeError"
+          ><template #extra
+            ><el-button @click="initializeNative()">重试</el-button></template
+          ></el-result
+        >
         <section v-else class="content">
-          <p
-            v-if="
-              sampleAvailable &&
-              nativeActive &&
-              (workspace.id === 'energy' ||
-                workspace.id === 'analysis' ||
-                menu === 'DeviceMonitor' ||
-                menu === 'Storage')
-            "
-            class="sample-source"
-          >
-            合成样例 · {{ activeSite }} · 独立演示数据，未连接现场设备
+          <p v-if="account.notice && activeSite" class="sample-source">
+            {{ activeSite }} · {{ account.notice }}
           </p>
           <WorkbenchHeader
             v-if="inTasks"
@@ -498,79 +459,45 @@ const energySection = computed(() =>
               :name="key"
             />
           </el-tabs>
-          <template v-if="menu === 'Overview' && WORKBENCH_MOCK">
+          <template v-if="menu === 'Overview'">
             <el-skeleton v-if="settingsPending" :rows="3" animated />
             <SystemOverviewPage
-              v-else-if="activeSite || nativeActive"
+              v-else-if="activeSite || nativeActive || nativeError"
               :key="
                 JSON.stringify([activeSite, configStore.systemInfo.siteId.trim(), nativeActive])
               "
               :site-id="activeSite"
-              :seeded="!nativeActive && activeSite === configStore.systemInfo.siteId.trim()"
             />
             <el-card v-else shadow="never">
               <el-empty description="尚未配置风场">
                 <el-button type="primary" class="app-primary-action" @click="openSiteConfig">{{
-                  WORKBENCH_MOCK ? '前往基本配置' : '前往系统配置'
+                  '前往基本配置'
                 }}</el-button>
               </el-empty>
             </el-card>
           </template>
-          <SiteDiagnosticsPage
-            v-else-if="siteScoped && WORKBENCH_MOCK"
-            :key="activeSite"
-            :site-id="activeSite"
-          />
-          <template v-else-if="siteScoped">
-            <component :is="legacyPage" v-if="activeSite && legacyPage" :key="activeSite" />
-            <el-skeleton v-else-if="settingsPending" :rows="3" animated />
-            <el-card v-else shadow="never">
-              <el-empty description="尚未配置风场">
-                <el-button type="primary" class="app-primary-action" @click="openSiteConfig"
-                  >前往系统配置</el-button
-                >
-              </el-empty>
-            </el-card>
-          </template>
+          <SiteDiagnosticsPage v-else-if="siteScoped" :key="activeSite" :site-id="activeSite" />
           <section v-else-if="menu === 'Config'" class="configuration-workspace">
             <header class="configuration-heading">
               <h1 class="app-section-title">基本配置</h1>
-              <p v-if="WORKBENCH_MOCK" class="app-body">
-                管理当前风场的项目、类型与分组、测点和设备实例。
-              </p>
+              <p class="app-body">管理当前风场的项目、类型与分组、测点和设备实例。</p>
             </header>
             <el-tabs v-model="configurationTab" aria-label="配置视图" @tab-change="setConfigTab">
               <el-tab-pane label="项目设定" name="project" lazy>
                 <ProjectSettingsPage
-                  v-if="WORKBENCH_MOCK && configurationTab === 'project'"
+                  v-if="configurationTab === 'project'"
                   v-model="activeSite"
                   :farms="windFarms"
-                  :base-id="configStore.systemInfo.siteId.trim()"
                 />
-                <template v-else-if="!WORKBENCH_MOCK">
-                  <div class="workbench-actions">
-                    <el-button @click="navigate('admin', 'Settings')">系统设置</el-button>
-                    <el-button @click="navigate('admin', 'Reload')">配置更新</el-button>
-                  </div>
-                  <ConfigPage />
-                </template>
               </el-tab-pane>
               <el-tab-pane label="配置关系图" name="map" :disabled="farmLocked" lazy>
                 <ConfigRelationshipMap
-                  v-if="WORKBENCH_MOCK && !farmLocked && configurationTab === 'map'"
+                  v-if="!farmLocked && configurationTab === 'map'"
                   :farm="activeSite"
                   :base="configStore.systemInfo.siteId.trim()"
                   :native="nativeActive"
                   :initial="mapInitial"
                 />
-                <template v-else-if="!WORKBENCH_MOCK">
-                  <DevicesPage v-if="mapInitial === 'devices'" />
-                  <PointsPage v-else-if="mapInitial === 'tables'" />
-                  <el-empty v-else description="配置关系图服务尚未接入">
-                    <el-button @click="navigate('admin', 'Devices')">接入设备</el-button>
-                    <el-button @click="navigate('admin', 'Points')">测点配置</el-button>
-                  </el-empty>
-                </template>
               </el-tab-pane>
             </el-tabs>
           </section>
@@ -579,46 +506,18 @@ const energySection = computed(() =>
               <h1 class="app-section-title">任务配置</h1>
             </header>
             <TaskFlowMap
-              v-if="WORKBENCH_MOCK"
               :farm="activeSite"
               :base="configStore.systemInfo.siteId.trim()"
               :native="nativeActive"
               :task="location.taskTab"
               @choose="selectTaskTab"
             />
-            <template v-else>
-              <el-tabs :model-value="taskTab" @tab-change="selectTaskTab($event as TaskConfigTab)">
-                <el-tab-pane
-                  v-for="[id, label] in taskConfigTabs"
-                  :key="id"
-                  :label="label"
-                  :name="id"
-                />
-              </el-tabs>
-              <TasksPage v-if="taskTab === 'collect'" />
-              <SinksPage v-else-if="taskTab === 'delivery'" />
-              <el-empty v-else description="当前任务服务尚未接入" />
-            </template>
           </section>
           <SettingsPage
             v-else-if="menu === 'Settings'"
             v-model:wind-farm="activeSite"
             :wind-farms="windFarms"
           />
-          <div
-            v-else-if="WORKBENCH_MOCK && seededSiteView && !sampleAvailable"
-            class="workbench-stack admin-compact-stack"
-          >
-            <el-card shadow="never">
-              <el-empty
-                :description="
-                  activeSite ? '当前风场暂无此视图的 Mock 数据' : '请先在基本配置选择风场'
-                "
-                :image-size="60"
-              />
-            </el-card>
-          </div>
-          <OverviewPage v-else-if="menu === 'Overview'" @navigate="selectMenu" />
           <component :is="legacyPage" v-else-if="legacyPage" />
           <UserManagementPage v-else-if="menu === 'Users'" />
           <AuditDataPage v-else-if="menu === 'Audit'" />

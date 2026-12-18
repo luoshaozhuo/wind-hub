@@ -1,5 +1,5 @@
 import { shallowRef } from 'vue'
-import { getFarmDraft } from './configDraft'
+import { getFarmDraft } from '../native-config/configDraft'
 import {
   mockDatabaseBase64,
   mockDatabaseSha,

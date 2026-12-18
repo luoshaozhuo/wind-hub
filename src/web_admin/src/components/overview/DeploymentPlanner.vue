@@ -169,7 +169,7 @@ defineExpose({ openPlan })
       <div class="workbench-stack">
         <el-alert
           :title="deploymentHost.hostname + ' · 单机部署计划'"
-          description="每个 Compose 角色最多一个实例。保存仅更新 Mock 计划，不改变当前运行状态。"
+          description="每个 Compose 角色最多一个实例。保存仅更新 计划，不改变当前运行状态。"
           type="info"
           show-icon
           :closable="false"

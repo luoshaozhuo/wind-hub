@@ -1,31 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { WORKBENCH_MOCK } from '../api/workbench'
 
-export const auditCategories = ['账号', '配置', '数据治理', '部署'] as const
-export const auditResults = ['成功', '部分完成', '失败', '待核对'] as const
-export type AuditCategory = (typeof auditCategories)[number]
-export type AuditResult = (typeof auditResults)[number]
-export const dataAuditScopes = ['数据治理', '配置文件'] as const
-export type DataAuditScope = (typeof dataAuditScopes)[number]
-export type DataAuditKind = '访问' | '下载' | '修改' | '操作'
-export const dataAuditActors = ['手工', '外部应用'] as const
-export type DataAuditActor = (typeof dataAuditActors)[number]
-
-export type AuditEvent = {
-  id: string
-  at: string
-  actor: string
-  category: AuditCategory
-  action: string
-  target: string
-  result: AuditResult
-  source: '样例' | '本次预览'
-  scope?: DataAuditScope
-  kind?: DataAuditKind
-  actorType?: DataAuditActor
-}
-type EventInput = Omit<AuditEvent, 'id' | 'at' | 'source'>
+import type { AuditEvent, EventInput, AuditResult, DataAuditKind } from '../domain/admin'
 const key = 'wind-hub:preview-audit-v1'
 const samples: AuditEvent[] = [
   {
@@ -102,7 +78,6 @@ function upgrade(event: AuditEvent): AuditEvent {
   return kind ? { ...event, scope: '配置文件', kind } : event
 }
 function readEvents(): AuditEvent[] {
-  if (!WORKBENCH_MOCK) return []
   try {
     const items = JSON.parse(sessionStorage.getItem(key) ?? 'null')
     if (Array.isArray(items)) {
@@ -126,7 +101,6 @@ export const useAuditPreview = defineStore('auditPreview', () => {
     }
   }
   function record(input: EventInput) {
-    if (!WORKBENCH_MOCK) return
     const { actor, category, action, target, result, scope, kind, actorType } = input
     const id =
       globalThis.crypto?.randomUUID?.() ?? Date.now() + '-' + Math.random().toString(36).slice(2)

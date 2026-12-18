@@ -30,9 +30,7 @@ function update(next: Catalog) {
   }
 }
 
-export const normalizePreviewId = (input: string) => input.trim().toLowerCase()
-export const validPreviewId = (id: string) => /^[a-z0-9][a-z0-9._-]{0,63}$/.test(id)
-
+import { normalizeFarmId, validFarmId } from '../domain/projectConfig'
 export function previewFarms(base: WindFarmOption | null): WindFarmOption[] {
   return [...(base ? [base] : []), ...catalog.value.farms.filter((farm) => farm.id !== base?.id)]
 }
@@ -50,7 +48,7 @@ export function selectPreviewFarm(id: string) {
   if (id !== catalog.value.activeId) update({ ...catalog.value, activeId: id })
 }
 export function addPreviewFarm(farm: WindFarmOption, baseId: string) {
-  if (!validPreviewId(farm.id) || !farm.name.trim()) throw new Error('请填写有效的风场 ID 和名称。')
+  if (!validFarmId(farm.id) || !farm.name.trim()) throw new Error('请填写有效的风场 ID 和名称。')
   if (previewFarmExists(farm.id, baseId)) throw new Error('风场 ID 已存在。')
   update({ ...catalog.value, farms: [...catalog.value.farms, farm] })
 }
@@ -60,10 +58,10 @@ export function addedPreviewDevices(siteId: string): AddedDevice[] {
     : []
 }
 export function addPreviewDevice(siteId: string, device: AddedDevice, baseDevices: DeviceInst[]) {
-  if (!validPreviewId(device.device_id)) throw new Error('请填写有效的设备编号。')
+  if (!validFarmId(device.device_id)) throw new Error('请填写有效的设备编号。')
   if (
     [...baseDevices, ...addedPreviewDevices(siteId)].some(
-      (existing) => normalizePreviewId(existing.device_id) === device.device_id,
+      (existing) => normalizeFarmId(existing.device_id) === device.device_id,
     )
   )
     throw new Error('当前风场已有相同设备编号。')

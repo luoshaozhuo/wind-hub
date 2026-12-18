@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 import { emptyDraftRows } from '../src/domain/configDraftSchema'
-import type { FarmDraft } from '../src/mocks/configDraft'
+import type { FarmDraft } from '../src/native-config/configDraft'
 import {
   archiveDatabase,
   farmVersions,

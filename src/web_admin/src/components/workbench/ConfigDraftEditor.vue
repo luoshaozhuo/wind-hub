@@ -6,7 +6,7 @@ import { feedback } from '../../composables/feedback'
 import { confirmAction } from '../../composables/useEditGuard'
 import { ArrowLeft } from '@element-plus/icons-vue'
 import { draftSchema, type DraftRow, type DraftTable } from '../../domain/configDraftSchema'
-import { getFarmDraft, saveFarmDraft, workingFarmRows } from '../../mocks/configDraft'
+import { getFarmDraft, saveFarmDraft, workingFarmRows } from '../../native-config/configDraft'
 import { useConfigStore } from '../../stores/config'
 import { useAuditAttempt } from '../../composables/useAuditAttempt'
 import {
@@ -17,12 +17,9 @@ import {
   serverModel,
   serverType,
 } from '../../domain/configCatalog'
-import { nextMockHost, readCompose, saveCompose, type Node } from '../../domain/composeDeployment'
-import {
-  failureSample,
-  mockHostRegistration,
-  type CheckResult,
-} from '../../domain/hostRegistration'
+import { useDeploymentHosts, checkRegistration } from '../../composables/useDeploymentHosts'
+import { type Node } from '../../domain/composeDeployment'
+import { type CheckResult } from '../../domain/hostRegistration'
 import WorkbenchPanel from './WorkbenchPanel.vue'
 import {
   dataTypesForProtocol,
@@ -62,8 +59,16 @@ function openPointTable(id: string) {
   table.value = id ? 'points' : 'point_tables'
   resetFilter()
 }
-const scope = computed(() => (props.farm === props.base ? '' : props.farm))
-const serverNodes = ref<Node[]>(props.farm ? readCompose(scope.value).nodes : [])
+const scope = computed(() => props.farm)
+const {
+  rows: serverNodes,
+  save: saveServerNodes,
+  plan: serverPlan,
+  query: servers,
+} = useDeploymentHosts(
+  scope,
+  computed(() => !!props.farm),
+)
 const serverRows = computed<DraftRow[]>(() =>
   serverNodes.value.map((node) => ({
     id: node.hostname,
@@ -75,7 +80,7 @@ const serverRows = computed<DraftRow[]>(() =>
 )
 const schema = computed(() => draftSchema[table.value])
 const data = computed(() => {
-  const rows = workingFarmRows(props.farm, props.base, store)
+  const rows = workingFarmRows(props.farm)
   if (!props.guided || getFarmDraft(props.farm)?.native) return rows
   return {
     ...rows,
@@ -279,7 +284,7 @@ function fieldChange(id: string) {
     form.table_id = ''
     form.group_id = ''
     if (form.type_id === serverType && !original.value) {
-      const next = nextMockHost(readCompose(scope.value).nodes)
+      const next = servers.data.value?.suggestion ?? { hostname: '', address: '' }
       form.id ||= next.hostname
       form.host ||= next.address
     }
@@ -316,18 +321,19 @@ function display(row: DraftRow, id: string) {
       : (data.value.device_models.find((item) => item.id === row[id])?.name ?? row[id])
   return row[id] || '—'
 }
-function saveServerNodes(nodes: Node[]) {
-  if (!saveCompose({ ...readCompose(scope.value), nodes }, scope.value, true))
-    throw Error('保存服务器失败，原登记未更改。')
-  serverNodes.value = nodes
-}
 async function saveServer() {
   if (saving.value || props.farm !== farmAtOpen.value) return
   saving.value = true
   error.value = ''
   steps.value = []
   const old = editingServer.value
-  const plan = readCompose(scope.value)
+  const plan = serverPlan.value
+  if (!plan) {
+    error.value = '服务器清单尚未加载，请重试。'
+    saving.value = false
+    void servers.refetch()
+    return
+  }
   const current = old && plan.nodes.find((n) => n.hostname === old.hostname)
   const others = plan.nodes.filter((n) => n.hostname !== old?.hostname)
   const node = {
@@ -344,17 +350,15 @@ async function saveServer() {
       throw Error('该服务器已分配应用，请先移除应用再修改主机名或地址。')
     if (data.value.instances.some((row) => row.id === node.hostname))
       throw Error('设备编号已存在。')
-    for (const step of mockHostRegistration(node, others)) {
-      if (step.state !== 'skip') {
-        inProgress.value = step.label
-        await new Promise((resolve) => setTimeout(resolve, 260))
-      }
-      if (closed) return
-      steps.value.push(step)
-    }
+    inProgress.value = '服务器连接'
+    steps.value = await checkRegistration(scope.value, node, old?.hostname)
+    if (closed) return
+    if (!steps.value.length) throw Error('未返回服务器检查结果。')
     const failure = steps.value.find((step) => step.state === 'fail')
     if (failure) throw Error('未保存：' + failure.label + ' · ' + failure.detail)
-    saveServerNodes(old ? plan.nodes.map((n) => (n === current ? node : n)) : [...others, node])
+    await saveServerNodes(
+      old ? plan.nodes.map((n) => (n === current ? node : n)) : [...others, node],
+    )
     record(
       old ? '编辑部署服务器' : '登记部署服务器',
       props.farm + ' / ' + node.hostname,
@@ -534,7 +538,12 @@ async function remove(row: DraftRow) {
   }
   if (name === 'instances' && row.type_id === serverType) {
     if (closed) return
-    const nodes = readCompose(scope.value).nodes
+    if (!serverPlan.value) {
+      notice.value = '未取得服务器清单，请重试。'
+      void servers.refetch()
+      return
+    }
+    const nodes = serverNodes.value
     const target = nodes.find((n) => n.hostname === row.id)
     if (!target) {
       await persist(farm, name, '删除', row, row)
@@ -545,7 +554,7 @@ async function remove(row: DraftRow) {
       return
     }
     try {
-      saveServerNodes(nodes.filter((n) => n !== target))
+      await saveServerNodes(nodes.filter((n) => n !== target))
       record('删除部署服务器', farm + ' / ' + target.hostname, '修改')('成功')
     } catch (e) {
       notice.value = e instanceof Error ? e.message : '服务器未删除。'
@@ -613,7 +622,7 @@ async function remove(row: DraftRow) {
           @filter-change="changeFilter"
           @sort-change="changeSort"
           size="small"
-          :empty-text="isReady ? '暂无记录' : '正在读取示例配置'"
+          :empty-text="isReady ? '暂无记录' : '正在读取配置'"
         >
           <el-table-column
             v-for="f in visibleFields"
@@ -770,9 +779,6 @@ async function remove(row: DraftRow) {
       <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
     </el-form>
     <template v-if="isServerForm">
-      <el-button link type="primary" :disabled="saving" @click="form.host = failureSample"
-        >填入失败样例</el-button
-      >
       <p v-if="inProgress" role="status">正在检查：{{ inProgress }}</p>
       <el-table v-if="steps.length" size="small" :data="steps" aria-label="服务器检查结果">
         <el-table-column prop="label" label="检查项" width="100" />

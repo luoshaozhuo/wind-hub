@@ -8,7 +8,7 @@ import { useQuery } from '@tanstack/vue-query'
 import { siteDiagnosticsApi } from '../api/workbench'
 import ModuleLogView from '../components/diagnostics/ModuleLogView.vue'
 import HostProbeView from '../components/diagnostics/HostProbeView.vue'
-import { previewDevices } from '../mocks/farmCatalog'
+
 import { modelOf, unitSymbol } from '../domain/devices'
 import type { PointObservation, WriteObservation } from '../domain/siteDiagnostics'
 import { pointsOfTable } from '../domain/points'
@@ -41,7 +41,7 @@ const catalog = useQuery({
   retry: false,
 })
 const devices = computed(() =>
-  previewDevices(props.siteId, store.systemInfo.siteId.trim(), store.devices).filter(
+  (catalog.data.value?.devices ?? []).filter(
     (device) => device.enabled && modelOf(store, device)?.point_table,
   ),
 )
@@ -137,11 +137,11 @@ async function write() {
         selectedPoint.point_id +
         ' 写入 ' +
         value +
-        '。仅模拟，不会连接真实设备。',
-      '确认模拟单点写入',
+        '。请确认写入对象、数值与单位。',
+      '确认单点写入',
       {
         type: 'warning',
-        confirmButtonText: '模拟写入',
+        confirmButtonText: '写入',
         confirmButtonType: 'danger',
         cancelButtonText: '取消',
       },
@@ -174,7 +174,13 @@ async function write() {
     <header class="diagnostic-heading">
       <h1 class="app-section-title">系统诊断</h1>
       <p class="app-body">按当前电场检查网络、设备协议与模块日志。</p>
-      <p class="app-caption">Mock 预览：不发起真实网络探测、设备写入或 Docker 操作。</p>
+      <p class="app-caption">请核对当前风场和目标设备后再执行探测或写入。</p>
+      <el-button
+        v-if="catalog.isError.value"
+        :loading="catalog.isFetching.value"
+        @click="catalog.refetch()"
+        >重试读取诊断配置</el-button
+      >
     </header>
     <el-tabs v-model="tab" aria-label="诊断视图">
       <el-tab-pane name="hosts" label="主机探测" />
@@ -189,7 +195,7 @@ async function write() {
       :image-size="52"
     />
     <template v-else-if="tab === 'logs'">
-      <ModuleLogView :site-id="siteId" :seeded="siteId === store.systemInfo.siteId.trim()" />
+      <ModuleLogView :site-id="siteId" />
     </template>
     <HostProbeView
       v-else-if="tab === 'hosts' || tab === 'ports'"
@@ -238,7 +244,7 @@ async function write() {
           <template v-if="device && protocolMode === 'write'">
             <el-alert
               v-if="!allowedPoints.length"
-              title="该设备没有允许模拟写入的测点。"
+              title="该设备没有允许写入的测点。"
               type="info"
               :closable="false"
             />
@@ -324,7 +330,7 @@ async function write() {
                   writeState[command.outcome][0]
                 }}</el-tag></el-descriptions-item
               >
-              <el-descriptions-item label="Mock 写入编码"
+              <el-descriptions-item label="写入编码"
                 ><code>{{ command.encoded || '—' }}</code></el-descriptions-item
               >
               <el-descriptions-item label="回读">{{
@@ -363,7 +369,7 @@ async function write() {
             </el-table-column>
             <el-table-column label="协议数据类型" prop="dataType" min-width="118" />
           </el-table>
-          <p class="app-caption">字节列是 Mock 标量样本，不是现场网络报文。</p>
+          <p class="app-caption">字节列仅展示标量编码。</p>
         </template>
         <el-empty v-else description="选择设备后执行测试" :image-size="60" />
         <div v-if="resultCount" class="pagination">

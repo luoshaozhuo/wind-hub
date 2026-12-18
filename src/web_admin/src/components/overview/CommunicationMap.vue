@@ -179,9 +179,9 @@ const extraUnits = computed(() =>
       <div
         v-if="configuredLinks.length && !editing"
         class="topology-extra topology-saved"
-        aria-label="Mock 配置连接"
+        aria-label="配置连接"
       >
-        <span class="app-caption">Mock 已配置（非检测结果）</span>
+        <span class="app-caption">已配置（非检测结果）</span>
         <template v-for="link in configuredLinks" :key="link.id">
           <el-button v-if="editable" plain size="small" @click="editLink(link.id)">{{
             link.label

@@ -3,38 +3,36 @@ import { computed, ref } from 'vue'
 import { Download, Plus, Upload } from '@element-plus/icons-vue'
 import { feedback } from '../../composables/feedback'
 
-import { databaseCheck, type ProjectDatabase } from '../../mocks/projectDatabase'
+import type { DeploymentSnapshot } from '../../api/deployment'
 import {
   canAdd,
   definitions,
   pendingService,
   exportCompose,
-  hostStatus,
-  images,
   parseCompose,
   roles,
   type Compose,
   type Node,
   type Role,
 } from '../../domain/composeDeployment'
-import type { Overview, Selection } from '../../domain/overview'
+import type { Selection } from '../../domain/overview'
 import { EMPTY, formatTimestamp } from '../../utils/format'
 import TurbinePlotOptions from '../workbench/TurbinePlotOptions.vue'
 import HostResourceRings from './HostResourceRings.vue'
 
 const props = defineProps<{
-  database?: ProjectDatabase
+  databaseHash?: string
+  save: (value: Compose, action: string, target: string) => Promise<void>
   plan: Compose
-  data: Overview
+  data: DeploymentSnapshot
   refreshedAt: number
   refreshFailed: boolean
   addInstance: (hostname: string, address: string, role: Role) => Promise<void>
 }>()
 const emit = defineEmits<{
-  save: [value: Compose, action: string, target: string]
   select: [value: Selection]
 }>()
-const result = computed(() => databaseCheck(props.database, props.plan.baseline))
+const hostStatus = (node: Node) => props.data.checks[node.hostname]?.status ?? 'offline'
 const hostColumns = ref(3)
 const upload = ref<HTMLInputElement>()
 const uploading = ref(false)
@@ -78,7 +76,9 @@ const sampleState = (node: Node, service: string) => {
       : '未运行'
 }
 function editBaseline(value: string) {
-  emit('save', { ...props.plan, baseline: value }, '选择基准镜像', 'Compose')
+  void props
+    .save({ ...props.plan, baseline: value }, '选择基准镜像', 'Compose')
+    .catch((e) => feedback.error(e.message))
 }
 async function readFile(event: Event) {
   const input = event.target as HTMLInputElement
@@ -104,9 +104,8 @@ async function readFile(event: Event) {
       (node) =>
         plan.nodes.find((item) => item.hostname === node.hostname) ?? { ...node, services: [] },
     )
-    emit('save', { ...plan, nodes }, '导入 Compose', 'Compose')
-    if (!plan.baseline)
-      feedback.warning('未找到唯一匹配的样例镜像，请检查 Compose 或选择基准镜像。')
+    await props.save({ ...plan, nodes }, '导入 Compose', 'Compose')
+    if (!plan.baseline) feedback.warning('未找到唯一匹配的镜像，请检查 Compose 或选择基准镜像。')
     else feedback.success('已导入 Compose 并匹配基准镜像。未运行任何服务。')
   } catch (error) {
     notice.value = error instanceof Error ? error.message : '导入失败。'
@@ -168,14 +167,16 @@ function selectUnit(host: Node, service: string) {
             id="compose-baseline"
             :model-value="plan.baseline"
             aria-label="基准镜像"
-            placeholder="选择样例镜像"
+            placeholder="选择镜像"
             class="compose-baseline"
             @change="editBaseline"
           >
-            <el-option v-for="img in images" :key="img" :label="img" :value="img" />
+            <el-option v-for="img in data.images" :key="img" :label="img" :value="img" />
           </el-select>
           <span class="app-caption">DB Hash</span>
-          <el-tag :type="result.tone" effect="plain">{{ result.label }}</el-tag>
+          <el-tag :title="databaseHash" type="info" effect="plain">{{
+            databaseHash?.slice(0, 12) ?? '未加载'
+          }}</el-tag>
         </div>
       </div>
       <div class="compose-toolbar-group">

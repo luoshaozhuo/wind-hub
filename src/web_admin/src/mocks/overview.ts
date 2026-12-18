@@ -1,3 +1,6 @@
+import { servicePlan } from '../domain/serviceLinks'
+import { mockHostRegistration } from '../domain/hostRegistration'
+import { nextMockHost, type Node } from '../domain/composeDeployment'
 import { http, HttpResponse } from 'msw'
 import { demoHostTrend, hostTrendWindowMs, hostTrendSampleMs } from './hostLoadTrend'
 import {
@@ -20,6 +23,9 @@ import {
 } from '../domain/overview'
 
 import {
+  images,
+  checkMockHost,
+  type Compose,
   readCompose,
   sampleCompose,
   projectOverview,
@@ -33,7 +39,22 @@ import {
 } from '../domain/composeDeployment'
 import { deploymentHost, readDeployment, roleForUnit } from '../domain/deploymentPlan'
 
-const base = '*/api/v1/ui-preview/overview'
+const deploymentPath = '*/api/v1/admin/runtime/deployment'
+const scopeOf = (request: Request) => new URL(request.url).searchParams.get('farm') ?? ''
+export function deploymentSnapshot(farm: string) {
+  const compose = readCompose(farm)
+  return {
+    ...projectOverview(readFarmSnapshot(farm, true), compose, new Date().toISOString(), !farm),
+    compose,
+    plan: servicePlan(compose, !farm),
+    suggestion: nextMockHost(compose.nodes),
+    images: [...images],
+    checks: Object.fromEntries(
+      compose.nodes.map((n) => [n.hostname, { ...checkMockHost(n), status: hostStatus(n) }]),
+    ),
+  }
+}
+const base = '*/api/v1/admin/runtime/overview'
 const sampledAt = new Date().toISOString()
 const networks: Network[] = [
   { name: 'windhub', driver: 'bridge', address: '172.28.10.0/24' },
@@ -93,7 +114,33 @@ function simulateTelemetry(id: string, time: string): UnitTelemetry | null {
 }
 const middleware = new Set<string>(['redis', 'nats', 'kafka', 'tdengine'])
 const logEntries: Record<string, Log[]> = {}
-const instanceLogs = new Map<string, Log[]>()
+const logCache = new Map<string, Log[]>()
+const archiveKey = (key: string) => 'wind-hub.mock.logs.v1:' + key
+function readLogs(key: string): Log[] {
+  const cached = logCache.get(key)
+  if (cached) return cached
+  try {
+    const rows = JSON.parse(sessionStorage.getItem(archiveKey(key)) ?? '[]')
+    if (
+      Array.isArray(rows) &&
+      rows.every((row) => typeof row?.time === 'string' && typeof row.message === 'string')
+    ) {
+      logCache.set(key, rows)
+      return rows
+    }
+  } catch {
+    /* Session storage can be unavailable. */
+  }
+  return []
+}
+function saveLogs(key: string, rows: Log[]) {
+  logCache.set(key, rows)
+  try {
+    sessionStorage.setItem(archiveKey(key), JSON.stringify(rows))
+  } catch {
+    /* Keep this session's in-memory tail. */
+  }
+}
 const instanceStates: Record<string, Runtime> = {}
 let logSequence = 0
 const healthChecks = new Map<string, NonNullable<Unit['health']>['checks']>()
@@ -515,11 +562,11 @@ function instanceOperation(id: string, address: string, action: Lifecycle, farm:
   const base = !farm && findMockUnit(id)
   if (base) updateSeed(base, action, next)
   else
-    instanceLogs.set(
+    saveLogs(
       target.key,
       [
         {
-          id: 'deployment-' + ++logSequence,
+          id: 'deployment-' + Date.now() + '-' + ++logSequence,
           time: new Date().toISOString(),
           level: 'INFO',
           message: {
@@ -529,7 +576,7 @@ function instanceOperation(id: string, address: string, action: Lifecycle, farm:
             delete: '模拟删除实例（保留数据）',
           }[action],
         },
-        ...(instanceLogs.get(target.key) ?? []),
+        ...readLogs(target.key),
       ].slice(0, ARCHIVE_LIMIT),
     )
   // Canonical fixtures are synchronised through updateSeed so other Mock views keep the same state.
@@ -581,7 +628,7 @@ function historicalRows(search: URLSearchParams) {
       const address = overview.hosts.find((row) => row.id === unit.hostId)?.address
       if (!address) return []
       const key = JSON.stringify([farm, instanceKey(unit.hostId, address, unit.hostname)])
-      const observed = instanceLogs.get(key) ?? []
+      const observed = readLogs(key)
       const seededUnit = seed.some(
         (node) =>
           node.hostname === unit.hostId &&
@@ -613,6 +660,33 @@ function historicalRows(search: URLSearchParams) {
 }
 
 export const overviewHandlers = [
+  http.post('*/api/v1/admin/runtime/registration', async ({ request }) => {
+    const { farm, node, previous } = (await request.json()) as {
+      farm: string
+      node: Node
+      previous?: string
+    }
+    return HttpResponse.json(
+      mockHostRegistration(
+        node,
+        readCompose(farm).nodes.filter((n) => n.hostname !== previous),
+      ),
+    )
+  }),
+  http.get(deploymentPath, ({ request }) =>
+    HttpResponse.json(deploymentSnapshot(scopeOf(request))),
+  ),
+  http.post(deploymentPath, async ({ request }) => {
+    const farm = scopeOf(request)
+    const { expected, plan } = (await request.json()) as { expected: Compose; plan: Compose }
+    if (!plan || !Array.isArray(plan.nodes))
+      return HttpResponse.json({ detail: '部署计划无效。' }, { status: 400 })
+    if (JSON.stringify(readCompose(farm)) !== JSON.stringify(expected))
+      return HttpResponse.json({ detail: '部署计划已变化，请刷新后重试。' }, { status: 409 })
+    if (!saveCompose(plan, farm, true))
+      return HttpResponse.json({ detail: '部署计划未保存，请重试。' }, { status: 503 })
+    return HttpResponse.json(deploymentSnapshot(farm))
+  }),
   http.get(base, ({ request }) =>
     HttpResponse.json(readFarmSnapshot(new URL(request.url).searchParams.get('farm') ?? '', true)),
   ),
@@ -626,7 +700,7 @@ export const overviewHandlers = [
       target = findInstance(id, farm)
     if (!target) return HttpResponse.json([])
     if (!farm && findMockUnit(id)) return HttpResponse.json(latestLogs(id))
-    const rows = instanceLogs.get(target.key) ?? []
+    const rows = readLogs(target.key)
     const second = Math.floor(Date.now() / 1000) * 1000
     if (
       target.unit.runtime !== 'running' ||
@@ -648,7 +722,7 @@ export const overviewHandlers = [
       },
       ...rows,
     ].slice(0, ARCHIVE_LIMIT)
-    instanceLogs.set(target.key, next)
+    saveLogs(target.key, next)
     return HttpResponse.json(next.slice(0, LOG_TAIL))
   }),
   http.post(`${base}/instance-add`, async ({ request }) => {

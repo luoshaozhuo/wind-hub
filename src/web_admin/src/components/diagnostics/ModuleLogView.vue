@@ -5,10 +5,10 @@ import { useTableViewport } from '../../composables/useTableViewport'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { overviewApi } from '../../api/workbench'
-import { projectOverview, readCompose } from '../../domain/composeDeployment'
+import { deployment } from '../../api/deployment'
 
-const props = defineProps<{ siteId: string; seeded: boolean }>()
-const farm = props.seeded ? '' : props.siteId
+const props = defineProps<{ siteId: string }>()
+const farm = props.siteId
 const hostId = ref('')
 const unitId = ref('')
 const start = ref<Date | null>(new Date(Date.now() - 86400000))
@@ -17,21 +17,12 @@ const level = ref('')
 const keyword = ref('')
 const inventory = useQuery({
   queryKey: ['diagnostics', props.siteId, 'archive-inventory'],
-  queryFn: ({ signal }) => overviewApi.snapshot(signal, farm),
+  queryFn: ({ signal }) => deployment(farm, signal),
   retry: false,
   refetchOnWindowFocus: false,
   refetchOnReconnect: false,
 })
-const observed = computed(() =>
-  inventory.data.value
-    ? projectOverview(
-        inventory.data.value,
-        readCompose(farm),
-        new Date().toISOString(),
-        props.seeded,
-      )
-    : undefined,
-)
+const observed = inventory.data
 const units = computed(
   () =>
     observed.value?.units.filter(
@@ -106,7 +97,7 @@ const timestamp = new Intl.DateTimeFormat('zh-CN', {
   <el-card shadow="never">
     <template #header>
       <h2 class="app-panel-title">历史日志查询</h2>
-      <p class="app-caption">按浏览器本地时间查询当前风场的 Mock 日志，不实时更新。</p>
+      <p class="app-caption">按浏览器本地时间查询当前风场的日志，不实时更新。</p>
     </template>
     <el-alert
       v-if="inventory.isError.value"

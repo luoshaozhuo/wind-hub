@@ -77,7 +77,11 @@ function errStatus(code: string): number {
   return code === 'NOT_FOUND' ? 404 : 400
 }
 
+import { publicationHandlers } from './publication'
+import { adminResources } from './adminResources'
 export const handlers = [
+  ...adminResources,
+  ...publicationHandlers,
   ...workbenchHandlers,
   ...overviewHandlers,
   ...siteDiagnosticsHandlers,
@@ -122,7 +126,7 @@ export const handlers = [
       ? HttpResponse.json(deviceDto(device))
       : notFound(`device ${params.deviceId} not found`)
   }),
-  http.get(`${API}/ui-preview/farms/:farmId/devices/:deviceId/data`, ({ params, request }) => {
+  http.get(`${API}/admin/runtime/farms/:farmId/devices/:deviceId/data`, ({ params, request }) => {
     const device = findFarmDevice(String(params.farmId), String(params.deviceId))
     if (!device) return notFound('当前风场无此设备')
     const query = new URL(request.url).searchParams

@@ -2,7 +2,7 @@ import { computed } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { feedback } from '../composables/feedback'
 
-import { WORKBENCH_MOCK, workbenchApi } from '../api/workbench'
+import { workbenchApi } from '../api/workbench'
 import type { AdminOperation, EnergyOperation } from '../domain/workbench'
 
 export function useAdminWorkbench() {
@@ -11,7 +11,7 @@ export function useAdminWorkbench() {
   const query = useQuery({
     queryKey: key,
     queryFn: workbenchApi.admin,
-    enabled: WORKBENCH_MOCK,
+
     retry: false,
   })
   const operation = useMutation({
@@ -19,7 +19,7 @@ export function useAdminWorkbench() {
     onSuccess: (data) => {
       cache.setQueryData(key, data)
       void cache.invalidateQueries({ queryKey: ['workbench', 'overview'] })
-      feedback.success('Mock 操作已完成')
+      feedback.success('操作已完成')
     },
     onError: (error) => feedback.error(error.message),
   })

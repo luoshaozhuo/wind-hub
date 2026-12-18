@@ -1,3 +1,4 @@
+import { normalizeFarmId } from '../src/domain/projectConfig'
 // @vitest-environment node
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { setupServer } from 'msw/node'
@@ -6,7 +7,6 @@ import { mockState } from '../src/mocks/state'
 import {
   addPreviewDevice,
   addPreviewFarm,
-  normalizePreviewId,
   previewDevices,
   selectedPreviewFarm,
   selectPreviewFarm,
@@ -16,7 +16,7 @@ const server = setupServer(...handlers)
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterAll(() => server.close())
 
-const root = 'http://wind-hub-mock.test/api/v1/ui-preview'
+const root = 'http://wind-hub-mock.test/api/v1/admin/runtime'
 function diagnostics(farm: string, path: string, value?: unknown) {
   return fetch(
     root + '/diagnostics/' + farm + '/' + path,
@@ -35,14 +35,14 @@ function deviceData(farm: string, device: string) {
 it('keeps each farm empty until populated and resolves shared IDs only within their farm', async () => {
   const baseId = mockState.settings.site_id!
   const seed = mockState.devices.find(({ device_id }) => device_id === 'wtg-001')!
-  const id = normalizePreviewId('  EAST-WIND ')
+  const id = normalizeFarmId('  EAST-WIND ')
   const active = selectedPreviewFarm()
   addPreviewFarm({ id, name: '东部风场' }, baseId)
   expect(selectedPreviewFarm()).toBe(active)
   expect(() => addPreviewFarm({ id, name: '重复' }, baseId)).toThrow(/已存在/)
   expect(previewDevices(id, baseId, [])).toEqual([])
   const emptyCatalog = await diagnostics(id, 'catalog').then((r) => r.json())
-  expect(emptyCatalog).toEqual({ networks: [], instances: [], writable: {} })
+  expect(emptyCatalog).toEqual({ devices: [], networks: [], instances: [], writable: {} })
   expect((await deviceData(id, seed.device_id)).status).toBe(404)
   const device = {
     device_id: seed.device_id,
@@ -57,6 +57,7 @@ it('keeps each farm empty until populated and resolves shared IDs only within th
   expect(() => addPreviewDevice(id, device, [])).toThrow(/相同设备编号/)
   expect(previewDevices(id, baseId, [])).toEqual([{ ...device, online: false }])
   const catalog = await diagnostics(id, 'catalog').then((r) => r.json())
+  expect(catalog.devices).toMatchObject([{ device_id: seed.device_id, host: device.host }])
   expect(catalog.instances).toEqual([{ id: seed.device_id, address: device.host }])
   expect(catalog.networks).toEqual(['192.0.2.0/24'])
   const probe = await diagnostics(id, 'port-probe', {

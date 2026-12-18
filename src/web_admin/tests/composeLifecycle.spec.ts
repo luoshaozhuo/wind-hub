@@ -19,7 +19,7 @@ import { overviewHandlers } from '../src/mocks/overview'
 const server = setupServer(...overviewHandlers)
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterAll(() => server.close())
-const url = 'http://wind-hub-mock.test/api/v1/ui-preview/overview'
+const url = 'http://wind-hub-mock.test/api/v1/admin/runtime/overview'
 const operate = (id: string, address: string, action: Lifecycle, farm = '') =>
   fetch(url + '/instance-operation', {
     method: 'POST',

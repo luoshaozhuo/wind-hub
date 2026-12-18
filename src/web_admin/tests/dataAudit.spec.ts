@@ -1,10 +1,8 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { filterDataAudit } from '../src/domain/dataAudit'
 import { resolveLocation, taskPages } from '../src/domain/workspaces'
 import { useAuditPreview } from '../src/stores/auditPreview'
-
-vi.mock('../src/api/workbench', () => ({ WORKBENCH_MOCK: true }))
 
 it('adds the audit tab only to Admin governance and preserves old audit links', () => {
   expect(taskPages.at(-1)).toEqual(['DataAudit', '数据审计'])

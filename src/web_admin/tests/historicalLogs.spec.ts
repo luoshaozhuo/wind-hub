@@ -6,7 +6,7 @@ import { overviewHandlers } from '../src/mocks/overview'
 const server = setupServer(...overviewHandlers)
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterAll(() => server.close())
-const endpoint = 'http://wind-hub-mock.test/api/v1/ui-preview/overview/historical-logs'
+const endpoint = 'http://wind-hub-mock.test/api/v1/admin/runtime/overview/historical-logs'
 async function find(filters: Record<string, string> = {}) {
   const result = await fetch(endpoint + '?' + new URLSearchParams(filters))
   expect(result.ok).toBe(true)

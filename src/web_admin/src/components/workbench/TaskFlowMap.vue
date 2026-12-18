@@ -13,8 +13,7 @@ import {
 } from '@element-plus/icons-vue'
 import type { Component } from 'vue'
 import { useDrawerContent } from '../../composables/useDrawerContent'
-import { useConfigStore } from '../../stores/config'
-import { getFarmDraft, workingFarmRows } from '../../mocks/configDraft'
+import { getFarmDraft, workingFarmRows } from '../../native-config/configDraft'
 import { type TaskConfigTab } from '../../domain/workspaces'
 import { getConfigCounts } from '../../native-config/database'
 import { taskTable } from '../../native-config/catalog'
@@ -28,7 +27,6 @@ import SinksPage from '../../pages/SinksPage.vue'
 
 const props = defineProps<{ farm: string; base: string; native: boolean; task?: TaskConfigTab }>()
 const emit = defineEmits<{ choose: [task?: TaskConfigTab] }>()
-const store = useConfigStore()
 const metadata: Record<
   TaskConfigTab,
   { title: string; details: string; icon: Component; x: number; y: number }
@@ -95,9 +93,7 @@ const showExample = computed(
     (props.task === 'collect' || props.task === 'delivery'),
 )
 const compatible = computed(() => (!props.native ? getFarmDraft(props.farm) : undefined))
-const legacyRows = computed(() =>
-  !props.native ? workingFarmRows(props.farm, props.base, store) : undefined,
-)
+const legacyRows = computed(() => (!props.native ? workingFarmRows(props.farm) : undefined))
 const totals = ref<Partial<Record<TaskConfigTab, number>>>({})
 const countError = ref(false)
 const loaded = ref(false)

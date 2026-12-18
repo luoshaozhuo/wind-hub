@@ -1,5 +1,5 @@
 import { shallowRef } from 'vue'
-import type { FarmDraft } from './configDraft'
+import type { FarmDraft } from '../native-config/configDraft'
 
 export type DatabaseVersion = {
   id: string

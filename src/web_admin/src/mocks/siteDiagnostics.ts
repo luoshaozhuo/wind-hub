@@ -14,7 +14,7 @@ import { engineeringValue, protocolReadPoint, writeDevicePoint } from './service
 import { mockState } from './state'
 import { pointBoolAt, pointValueAt } from './values'
 
-const root = '*/api/v1/ui-preview/diagnostics/:siteId'
+const root = '*/api/v1/admin/runtime/diagnostics/:siteId'
 const configuredNetworks = [
   '192.168.10.0/24',
   '192.168.60.0/24',
@@ -127,6 +127,11 @@ export const siteDiagnosticsHandlers = [
           ...networks,
         ]),
       ],
+      devices: devices.map(({ id, device }) => ({
+        ...device,
+        device_id: id,
+        port: device.port ?? undefined,
+      })),
       instances: devices.map(({ id, device }) => ({ id, address: device.host })),
       writable: Object.fromEntries(
         devices

@@ -1,4 +1,4 @@
-import type { AuditEvent, DataAuditActor, DataAuditScope } from '../stores/auditPreview'
+import type { AuditEvent, DataAuditActor, DataAuditScope } from '../domain/admin'
 
 export const dataAuditViews = [
   { label: '全部类型', value: 'all' },

@@ -1,7 +1,6 @@
 import { shallowRef } from 'vue'
 import type { WindFarmOption } from '../domain/projectConfig'
-import type { useConfigStore } from '../stores/config'
-import { normalizePreviewId, previewDevices, validPreviewId } from './farmCatalog'
+import { normalizeFarmId, validFarmId } from '../domain/projectConfig'
 import { legacyPointCatalog, type PointCatalog } from '../domain/pointCatalog'
 import { decodePointCatalog } from './sqlitePointCatalog'
 import {
@@ -13,8 +12,6 @@ import {
   type NativeTaskKind,
   validateSQLite,
 } from './nativeFarmDatabase'
-import { pointsOfTable } from '../domain/points'
-import { serverModel, serverType } from '../domain/configCatalog'
 import {
   draftSchema,
   draftTables,
@@ -24,9 +21,9 @@ import {
   type DraftTable,
 } from '../domain/configDraftSchema'
 
-const storageKey = 'wind-hub.mock.sqlite-draft.v1'
 const oldMarker = 'wind-hub-web-admin-mock-draft-v1'
 const marker = 'wind-hub-web-admin-mock-draft-v2'
+const openKey = ':working-database:'
 const locks = new Set<string>()
 export type FarmDraft = {
   version: string
@@ -45,27 +42,20 @@ export type FarmDraft = {
   // The exact bytes whose digest is shown and whose file can be downloaded.
   bytes: string
 }
-function load(): Record<string, FarmDraft> {
-  try {
-    return JSON.parse(localStorage.getItem(storageKey) ?? '{}')
-  } catch {
-    return {}
-  }
-}
-const drafts = shallowRef(load())
-const openKey = 'wind-hub.mock.open-database.v1'
-function loadOpened(): FarmDraft | undefined {
-  try {
-    return JSON.parse(localStorage.getItem(openKey) ?? 'null') ?? undefined
-  } catch {
-    return undefined
-  }
-}
-const opened = shallowRef(loadOpened())
+const drafts = shallowRef<Record<string, FarmDraft>>({})
+const opened = shallowRef<FarmDraft>()
 export const openDatabase = () => opened.value
-export function replaceOpenDatabase(database: FarmDraft) {
-  localStorage.setItem(openKey, JSON.stringify(database))
-  opened.value = database
+export function setWorkingDraft(file?: FarmDraft) {
+  opened.value = file
+}
+type CommitDraft = (next: FarmDraft, expected: string) => Promise<void>
+let commitDraft: CommitDraft | undefined
+export function bindDraftWriter(writer: CommitDraft) {
+  commitDraft = writer
+}
+async function persistDraft(next: FarmDraft, expected: string) {
+  if (commitDraft) await commitDraft(next, expected)
+  else setWorkingDraft(next)
 }
 export const reconcileDatabaseFarm = (options: WindFarmOption[], selected: string) =>
   options.some(({ id }) => id === selected) ? selected : ''
@@ -109,11 +99,11 @@ function validateRegistry(registry: Registry, rows: DraftRows) {
       typeof farm.name !== 'string' ||
       !farm.name.trim() ||
       farm.name.length > 500 ||
-      displayIds.has(normalizePreviewId(farm.id))
+      displayIds.has(normalizeFarmId(farm.id))
     )
       throw Error('风场目录无效。')
     ids.add(farm.id)
-    displayIds.add(normalizePreviewId(farm.id))
+    displayIds.add(normalizeFarmId(farm.id))
   }
   for (const table of scopedTables) {
     const ownership = scope[table]
@@ -151,7 +141,6 @@ export function getFarmDraft(farm: string): FarmDraft | undefined {
   return Object.hasOwnProperty.call(drafts.value, farm) ? drafts.value[farm] : undefined
 }
 const commit = (next: Record<string, FarmDraft>) => {
-  localStorage.setItem(storageKey, JSON.stringify(next))
   drafts.value = next
 }
 export function forgetFarmDraft(farm: string) {
@@ -187,7 +176,7 @@ export async function previewNativeTasks(draft: FarmDraft, farm: string, kind: N
     db.close()
   }
 }
-function toBase64(bytes: Uint8Array) {
+export function toBase64(bytes: Uint8Array) {
   let data = ''
   for (let i = 0; i < bytes.length; i += 8192)
     data += String.fromCharCode(...bytes.subarray(i, i + 8192))
@@ -302,8 +291,11 @@ export async function buildFarmDatabase(
   } catch (error) {
     const message = error instanceof Error ? error.message : ''
     if (message.includes('FOREIGN KEY'))
-      throw Error('该记录被其他配置引用，或所选引用不存在。请先检查关联。')
-    if (message.includes('UNIQUE')) throw Error('编号或关联已存在。')
+      throw Object.assign(Error('该记录被其他配置引用，或所选引用不存在。请先检查关联。'), {
+        cause: error,
+      })
+    if (message.includes('UNIQUE'))
+      throw Object.assign(Error('编号或关联已存在。'), { cause: error })
     throw error
   } finally {
     db.close()
@@ -339,10 +331,10 @@ export function canAddFarmToOpenedDatabase() {
 export async function addFarmToOpenedDatabase(farm: WindFarmOption): Promise<void> {
   const previous = opened.value
   if (!previous || !canAddFarmToOpenedDatabase()) throw Error('当前 DB 不支持新增风场。')
-  const id = normalizePreviewId(farm.id)
+  const id = normalizeFarmId(farm.id)
   const name = farm.name.trim()
-  if (!validPreviewId(id) || !name || name.length > 500) throw Error('请填写有效的风场 ID 和名称。')
-  if (previous.farms?.some((item) => normalizePreviewId(item.id) === id))
+  if (!validFarmId(id) || !name || name.length > 500) throw Error('请填写有效的风场 ID 和名称。')
+  if (previous.farms?.some((item) => normalizeFarmId(item.id) === id))
     throw Error('风场 ID 已存在。')
   if (locks.has(openKey)) throw Error('正在保存当前 DB，请稍后再试。')
   locks.add(openKey)
@@ -373,7 +365,10 @@ export async function addFarmToOpenedDatabase(farm: WindFarmOption): Promise<voi
       if (bytes.length > 1024 * 1024) throw Error('SQLite 修改后超过 1 MiB，未保存。')
       const hash = await digest(bytes)
       if (opened.value !== previous) throw Error('当前 DB 已更换，未保存本次修改。')
-      replaceOpenDatabase({ ...previous, ...projection, hash, bytes: toBase64(bytes) })
+      await persistDraft(
+        { ...previous, ...projection, hash, bytes: toBase64(bytes) },
+        previous.hash,
+      )
     } finally {
       db.close()
     }
@@ -427,7 +422,7 @@ export async function saveFarmDraft(
     if (opened.value) {
       if (opened.value !== previous) throw Error('当前 DB 已更换，未保存本次修改。')
       next.farms ??= previous?.farms
-      replaceOpenDatabase(next)
+      await persistDraft(next, previous!.hash)
     } else commit({ ...drafts.value, [farm]: next })
     return next
   } finally {
@@ -608,105 +603,9 @@ function upgradeV1(old: DraftRows): DraftRows {
   return next
 }
 
-export function seedDraft(
-  store: ReturnType<typeof useConfigStore>,
-  devices = store.devices,
-): DraftRows {
-  const rows = emptyDraftRows()
-  const show = (v: string | number | null | undefined) => String(v ?? '')
-  const has = (table: DraftTable, id: string) => rows[table].some((row) => row.id === id)
-  rows.device_types = store.deviceTypes.map(({ id, name }) => ({ id, name }))
-  if (!has('device_types', serverType)) rows.device_types.push({ id: serverType, name: '服务器' })
-  rows.point_tables = store.pointTables.map(({ id, protocol, extends: parent }) => ({
-    id,
-    protocol,
-    derived_from: parent ?? '',
-  }))
-  rows.point_groups = store.pointGroups.map(({ id, name }) => ({ id, name }))
-  rows.device_groups = store.deviceGroups.map(({ id, device_type }) => ({
-    id,
-    name: id,
-    type_id: has('device_types', device_type) ? device_type : '',
-  }))
-  rows.device_models = store.deviceModels
-    .filter((m) => has('device_types', m.device_type))
-    .map((m) => ({
-      id: m.id,
-      name: m.model || m.id,
-      type_id: m.device_type,
-      table_id: has('point_tables', m.point_table) ? m.point_table : '',
-    }))
-  if (!has('device_models', serverModel))
-    rows.device_models.push({ id: serverModel, name: '通用服务器', type_id: serverType })
-  rows.points = rows.point_tables.flatMap(({ id: table_id }) =>
-    pointsOfTable(store, table_id!).map((p) => ({
-      id: p.point_id,
-      table_id: table_id!,
-      business: p.variable_name,
-      data_type: p.data_type || 'float32',
-      unit: p.unit,
-      address: JSON.stringify(p.address),
-      scale: show(p.scale),
-      offset: show(p.offset),
-    })),
-  )
-  rows.instances = devices.flatMap((device) => {
-    const model = store.deviceModels.find((x) => x.id === device.model)
-    if (!model || !has('device_types', model.device_type)) return []
-    return [
-      {
-        id: device.device_id,
-        type_id: model.device_type,
-        model: device.model,
-        group_id: has('device_groups', device.device_group) ? device.device_group : '',
-        table_id: has('point_tables', model.point_table) ? model.point_table : '',
-        host: device.host,
-        port: show(device.port),
-        enabled: device.enabled ? '1' : '0',
-      },
-    ]
-  })
-  rows.delivery_tasks = store.sinks.map(({ name, type, connection, enabled }) => ({
-    id: name,
-    kind: type,
-    target: show(typeof connection.host === 'string' ? connection.host : ''),
-    enabled: enabled ? '1' : '0',
-  }))
-  rows.collector_tasks = store.tasks.map((task) => ({
-    id: task.task_id,
-    device_id: has('instances', task.device) ? task.device : '',
-    device_group: has('device_groups', task.device_group) ? task.device_group : '',
-    point_group: has('point_groups', task.point_group) ? task.point_group : '',
-    interval: task.interval && task.interval > 0 ? show(task.interval) : '',
-    enabled: task.enabled ? '1' : '0',
-  }))
-  rows.collector_routes = store.tasks.flatMap((task) =>
-    [...new Set(task.sinks)]
-      .filter((id) => has('delivery_tasks', id))
-      .map((id) => ({ task_id: task.task_id, delivery_id: id })),
-  )
-  return rows
-}
-
-export function workingFarmRows(
-  farm: string,
-  base: string,
-  store: ReturnType<typeof useConfigStore>,
-): DraftRows {
-  if (opened.value)
-    return opened.value.farms?.some(({ id }) => id === farm)
-      ? rowsForFarm(opened.value, farm)
-      : emptyDraftRows()
+export function workingFarmRows(farm: string): DraftRows {
   const stored = getFarmDraft(farm)
-  if (stored) return Array.isArray(stored.rows.device_models) ? stored.rows : upgradeV1(stored.rows)
-  if (!farm) return emptyDraftRows()
-  const devices = previewDevices(farm, base, store.devices)
-  if (farm === base) return seedDraft(store, devices)
-  if (!devices.length) return emptyDraftRows()
-  return {
-    ...seedDraft(store, devices),
-    collector_tasks: [],
-    collector_routes: [],
-    delivery_tasks: [],
-  }
+  if (!stored) return emptyDraftRows()
+  if (opened.value) return rowsForFarm(stored, farm)
+  return Array.isArray(stored.rows.device_models) ? stored.rows : upgradeV1(stored.rows)
 }

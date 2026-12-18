@@ -414,7 +414,7 @@ export function applyNativePointGroupEdit(db: Database, previous: DraftRows, nex
   } catch (error) {
     db.run('ROLLBACK; PRAGMA query_only=ON;')
     if (error instanceof Error && error.message.includes('FOREIGN KEY'))
-      throw Error('该测点分组仍被引用，未删除。')
+      throw Object.assign(Error('该测点分组仍被引用，未删除。'), { cause: error })
     throw error
   }
 }

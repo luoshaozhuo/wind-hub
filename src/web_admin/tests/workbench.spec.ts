@@ -12,7 +12,7 @@ beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterAll(() => server.close())
 function request(endpoint: string, body?: unknown) {
   return fetch(
-    `http://wind-hub-mock.test/api/v1/${endpoint.startsWith('energy') ? endpoint.replace('energy', 'energy/console') : 'ui-preview/' + endpoint}`,
+    `http://wind-hub-mock.test/api/v1/${endpoint.startsWith('energy') ? endpoint.replace('energy', 'energy/console') : 'admin/runtime/' + endpoint}`,
     body === undefined
       ? undefined
       : {

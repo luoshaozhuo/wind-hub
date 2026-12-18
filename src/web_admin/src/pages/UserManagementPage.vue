@@ -10,13 +10,17 @@ import { feedback } from '../composables/feedback'
 import { Plus } from '@element-plus/icons-vue'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
-import { accountRoles } from '../stores/accountPreview'
-import type { PreviewUser } from '../stores/accountPreview'
+import { accountRoles } from '../domain/admin'
+import type { AdminUser } from '../domain/admin'
 
+import { useViewport } from '../composables/useViewport'
+import { useSession } from '../stores/session'
+const session = useSession()
+const { isDesktop, isMobile } = useViewport()
 const request = useQuery({
   queryKey: ['admin', 'users'],
   queryFn: ({ signal }) =>
-    resource<{ users: PreviewUser[]; currentId: string }>('admin/users', undefined, signal),
+    resource<{ users: AdminUser[]; currentId: string }>('admin/users', undefined, signal),
   retry: false,
   gcTime: 0,
 })
@@ -27,7 +31,7 @@ const existing = ref(false)
 const error = ref('')
 const password = ref('')
 const saving = ref(false)
-const freshUser = (): PreviewUser => ({
+const freshUser = (): AdminUser => ({
   id: '',
   name: '',
   phone: '',
@@ -61,7 +65,7 @@ async function closeEdit() {
     password.value = ''
   }
 }
-function edit(user?: PreviewUser) {
+function edit(user?: AdminUser) {
   existing.value = Boolean(user)
   draft.value = user ? { ...user } : freshUser()
   original.value = { ...draft.value }
@@ -93,6 +97,8 @@ async function save() {
       before: existing.value ? before : undefined,
       password: password.value,
     })
+    if (input.id === session.current?.id)
+      await session.refresh().catch(() => feedback.warning('用户已保存，请刷新个人信息。'))
     const refreshed = await request.refetch()
     password.value = ''
     editOpen.value = false
@@ -137,19 +143,36 @@ async function save() {
           size="small"
           aria-label="用户列表"
         >
-          <el-table-column prop="name" label="姓名" min-width="120" />
-          <el-table-column prop="id" label="账号 ID" min-width="125" />
-          <el-table-column prop="role" label="角色" min-width="95" />
-          <el-table-column prop="phone" label="联系电话" min-width="125" />
-          <el-table-column prop="email" label="联系邮箱" min-width="145" show-overflow-tooltip />
-          <el-table-column label="状态" width="85">
+          <el-table-column
+            prop="name"
+            label="姓名"
+            :min-width="isMobile ? 84 : 120"
+            show-overflow-tooltip
+          />
+          <el-table-column prop="id" label="账号 ID" min-width="105" show-overflow-tooltip />
+          <el-table-column v-if="!isMobile" prop="role" label="角色" min-width="95" />
+          <el-table-column
+            v-if="isDesktop"
+            prop="phone"
+            label="联系电话"
+            min-width="105"
+            show-overflow-tooltip
+          />
+          <el-table-column
+            v-if="isDesktop"
+            prop="email"
+            label="联系邮箱"
+            min-width="145"
+            show-overflow-tooltip
+          />
+          <el-table-column label="状态" width="74">
             <template #default="{ row }"
               ><el-tag :type="row.enabled ? 'success' : 'info'" effect="plain">{{
                 row.enabled ? '启用' : '停用'
               }}</el-tag></template
             >
           </el-table-column>
-          <el-table-column fixed="right" label="操作" width="100">
+          <el-table-column label="操作" width="72">
             <template #default="{ row }">
               <el-button link type="primary" :aria-label="'编辑用户 ' + row.id" @click="edit(row)"
                 >编辑</el-button
@@ -177,7 +200,7 @@ async function save() {
     :title="existing ? '编辑用户' : '新增用户'"
     width="min(28rem, 94vw)"
   >
-    <el-form label-position="top" @submit.prevent="save">
+    <el-form id="admin-user-form" label-position="top" @submit.prevent="save">
       <el-form-item label="账号 ID"
         ><el-input :model-value="draft.id" readonly placeholder="保存后自动生成"
       /></el-form-item>
@@ -208,17 +231,29 @@ async function save() {
       <el-form-item label="启用账号"
         ><el-switch v-model="draft.enabled" :disabled="draft.id === request.data.value?.currentId"
       /></el-form-item>
-      <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
+    </el-form>
+    <template #footer>
+      <p v-if="error" role="alert" class="user-error">{{ error }}</p>
       <div class="workbench-actions user-dialog-actions">
         <el-button @click="closeEdit">取消</el-button>
-        <el-button native-type="submit" type="primary" :loading="saving">保存</el-button>
+        <el-button form="admin-user-form" native-type="submit" type="primary" :loading="saving"
+          >保存</el-button
+        >
       </div>
-    </el-form>
+    </template>
   </el-dialog>
 </template>
 <style scoped>
 .user-search {
   width: min(100%, var(--app-field-width-md));
+}
+.user-error {
+  color: var(--el-color-danger);
+  margin: 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+  max-height: 15dvh;
+  overflow: auto;
 }
 .user-dialog-actions {
   justify-content: flex-end;

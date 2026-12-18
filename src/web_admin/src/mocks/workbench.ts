@@ -276,8 +276,8 @@ function samples(filter: SampleFilter) {
   } satisfies SampleResult)
 }
 
-const api = '*/api/v1/ui-preview'
-const project = api + '/project-config/:siteId'
+const api = '*/api/v1/admin/runtime'
+const project = '*/api/v1/project-config/:siteId'
 const backupBytes = () => Uint8Array.from(atob(mockDatabaseBase64), (char) => char.charCodeAt(0))
 
 function configService() {
@@ -418,8 +418,8 @@ export const workbenchHandlers = [
   http.post('*/api/v1/admin/users', async ({ request }) => {
     try {
       const { input, before, password } = (await request.json()) as {
-        input: import('../stores/accountPreview').PreviewUser
-        before?: import('../stores/accountPreview').PreviewUser
+        input: import('../domain/admin').AdminUser
+        before?: import('../domain/admin').AdminUser
         password: string
       }
       const store = useAccountPreview()
@@ -465,12 +465,12 @@ export const workbenchHandlers = [
     })
   }),
 
-  http.get('*/api/v1/project-config/:siteId/data-path', ({ params }) => {
+  http.get(project + '/data-path', ({ params }) => {
     if (!eligibleProject(params.siteId)) return fail('请先配置当前风场。', 409)
     if (!configurationStatus().connected) return fail('配置服务连接异常。', 503)
     return HttpResponse.json({ hash: admin.desiredConfigHash, records: dataPathRecords })
   }),
-  http.post('*/api/v1/project-config/:siteId/data-path', async ({ params, request }) => {
+  http.post(project + '/data-path', async ({ params, request }) => {
     const denied = guardConfig(params.siteId, request)
     if (denied) return denied
     try {

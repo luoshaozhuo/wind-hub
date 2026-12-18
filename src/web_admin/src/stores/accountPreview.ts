@@ -1,16 +1,12 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { useAuditPreview } from './auditPreview'
-import { WORKBENCH_MOCK } from '../api/workbench'
 
-export const accountRoles = ['管理员', '运维人员', '只读用户'] as const
-export type AccountRole = (typeof accountRoles)[number]
-export type ProfileInput = { name: string; phone: string; email: string }
-export type PreviewUser = ProfileInput & { id: string; role: AccountRole; enabled: boolean }
-type UserInput = Omit<PreviewUser, 'id'>
+import { accountRoles, type ProfileInput, type AdminUser } from '../domain/admin'
+type UserInput = Omit<AdminUser, 'id'>
 type PreviewVerifier = { salt: string; digest: string }
 export const previewUserId = 'mock-admin'
-const demoUsers: PreviewUser[] = [
+const demoUsers: AdminUser[] = [
   { id: previewUserId, name: '演示管理员', phone: '', email: '', role: '管理员', enabled: true },
   {
     id: 'mock-operator',
@@ -30,7 +26,6 @@ function initialState() {
     signedIn: true,
     verifiers: {} as Record<string, PreviewVerifier>,
   }
-  if (!WORKBENCH_MOCK) return { ...defaults, users: [], signedIn: false }
   try {
     const saved = JSON.parse(sessionStorage.getItem(key) ?? 'null')
     if (
@@ -38,13 +33,13 @@ function initialState() {
       typeof saved.signedIn === 'boolean' &&
       Array.isArray(saved.users) &&
       saved.users.some(
-        (user: PreviewUser) => user.id === previewUserId && user.role === '管理员' && user.enabled,
+        (user: AdminUser) => user.id === previewUserId && user.role === '管理员' && user.enabled,
       )
     ) {
       return {
         ...defaults,
         signedIn: saved.signedIn as boolean,
-        users: (saved.users as PreviewUser[]).map((user) => ({ ...user, phone: user.phone ?? '' })),
+        users: (saved.users as AdminUser[]).map((user) => ({ ...user, phone: user.phone ?? '' })),
         verifiers: (saved.verifiers ?? {}) as Record<string, PreviewVerifier>,
       }
     }
@@ -122,7 +117,7 @@ export const useAccountPreview = defineStore('accountPreview', () => {
     return id
   }
   async function changeProfile(input: ProfileInput, password = '') {
-    if (!WORKBENCH_MOCK || !current.value) throw Error('当前没有可编辑的演示账号。')
+    if (!current.value) throw Error('当前没有可编辑的演示账号。')
     const actor = current.value.name
     const profile = cleanProfile(input)
     const verifier = await makeVerifier(password)
@@ -147,8 +142,7 @@ export const useAccountPreview = defineStore('accountPreview', () => {
     save()
   }
   async function saveUser(input: UserInput, existingId?: string, password = '') {
-    if (!WORKBENCH_MOCK || current.value?.role !== '管理员')
-      throw Error('用户管理仅在管理员演示会话中可用。')
+    if (current.value?.role !== '管理员') throw Error('用户管理仅在管理员演示会话中可用。')
     if (existingId === previewUserId && (input.role !== '管理员' || !input.enabled))
       throw Error('不能在此修改当前账号的角色或停用自身。')
     if (!accountRoles.includes(input.role)) throw Error('请选择有效角色。')
@@ -181,7 +175,7 @@ export const useAccountPreview = defineStore('accountPreview', () => {
     return id
   }
   function changeSession(value: boolean) {
-    if (!WORKBENCH_MOCK || signedIn.value === value) return
+    if (signedIn.value === value) return
     const actor = users.value.find((user) => user.id === previewUserId)?.name ?? '演示管理员'
     signedIn.value = value
     audit.record({
@@ -197,7 +191,6 @@ export const useAccountPreview = defineStore('accountPreview', () => {
     changeSession(false)
   }
   async function signIn(password: string) {
-    if (!WORKBENCH_MOCK) return
     const verifier = verifiers.value[previewUserId]
     if (
       verifier &&

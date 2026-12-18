@@ -123,3 +123,11 @@
   .app-shell[data-side-scroll="2"] .workspace-nav-scroll,.app-shell[data-body-scroll="2"] .app-main{scrollbar-gutter:stable;overflow-y:scroll!important}
   [data-account-size="0"] .workspace-account-labels{display:none}
 }
+
+.audit-detail .el-descriptions__table {
+  table-layout: fixed;
+}
+.audit-detail .el-descriptions__cell {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}

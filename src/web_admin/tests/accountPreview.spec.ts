@@ -5,7 +5,6 @@ import { useAccountPreview, previewUserId } from '../src/stores/accountPreview'
 import { useAuditPreview } from '../src/stores/auditPreview'
 import { resolveLocation } from '../src/domain/workspaces'
 
-vi.mock('../src/api/workbench', () => ({ WORKBENCH_MOCK: true }))
 beforeEach(() => {
   vi.stubGlobal('crypto', webcrypto)
   sessionStorage.clear()

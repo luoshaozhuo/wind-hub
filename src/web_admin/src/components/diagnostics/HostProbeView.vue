@@ -178,9 +178,7 @@ function probe() {
             :data="hosts.hosts.slice(start, start + pageSize)"
             row-key="ip"
             size="small"
-            :empty-text="
-              hosts.hasSamples ? '模拟样本中没有发现有响应的主机' : 'Mock 暂无此网段样本'
-            "
+            :empty-text="hosts.hasSamples ? '探测结果中没有发现有响应的主机' : '暂无此网段样本'"
           >
             <el-table-column label="IP" prop="ip" min-width="125" />
             <el-table-column label="主机名" min-width="100">
@@ -264,7 +262,7 @@ function probe() {
           }}</el-tag>
         </div>
         <p v-if="ports.state === 'not-checked'" class="app-caption">
-          Mock 暂无该 IP 的探测样本，不判断端口状态。
+          暂无该 IP 的探测样本，不判断端口状态。
         </p>
         <p v-else-if="ports.state === 'no-response'" class="app-caption">
           未收到主机响应，端口状态未检测。

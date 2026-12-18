@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import type { NativeTaskKind } from '../../mocks/nativeFarmDatabase'
-import { getFarmDraft, previewNativeTasks } from '../../mocks/configDraft'
+import type { NativeTaskKind } from '../../native-config/nativeFarmDatabase'
+import { getFarmDraft, previewNativeTasks } from '../../native-config/configDraft'
 import WorkbenchPanel from './WorkbenchPanel.vue'
 
 const props = defineProps<{ farm: string; kind: NativeTaskKind }>()

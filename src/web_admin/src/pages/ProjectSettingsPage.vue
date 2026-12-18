@@ -4,11 +4,10 @@ import { feedback } from '../composables/feedback'
 import { confirmAction } from '../composables/useEditGuard'
 import { Bell, Download, Plus, Promotion, RefreshRight, Upload } from '@element-plus/icons-vue'
 import type { WindFarmOption } from '../domain/projectConfig'
-import { normalizePreviewId, validPreviewId } from '../mocks/farmCatalog'
+import { normalizeFarmId, validFarmId } from '../domain/projectConfig'
 import {
   editConfig,
   newReleaseConfig,
-  openConfig,
   validateForExport,
   type Snapshot,
 } from '../native-config/database'
@@ -18,60 +17,36 @@ import {
   nativeReady,
   nativeMode,
   persistNative,
-  toggleNativeMode,
+  workingDatabase,
+  decodeWorkingFile,
 } from '../native-config/store'
-import { overviewApi } from '../api/workbench'
-import {
-  readCompose,
-  definitions,
-  isModuleRole,
-  roleOf,
-  repeatable,
-  projectOverview,
-} from '../domain/composeDeployment'
-import {
-  displayRuntime,
-  getHostObservation,
-  OVERVIEW_REFRESH_MS,
-  runtimeLabel,
-  type Overview,
-} from '../domain/overview'
-import {
-  farmVersions,
-  initializeMockService,
-  moduleVersionStatus,
-  notifyModules,
-  pushCurrentDatabase,
-  serviceVersion,
-  type DeploymentTarget,
-} from '../mocks/databaseVersions'
+import { resource } from '../api/resource'
+import { OVERVIEW_REFRESH_MS } from '../domain/overview'
+import type { Publication } from '../api/deployment'
 import { useAuditAttempt } from '../composables/useAuditAttempt'
 import {
   addFarmToOpenedDatabase,
   canAddFarmToOpenedDatabase,
   bytesOf,
-  buildFarmDatabase,
-  getFarmDraft,
-  inspectFarmDatabase,
   openDatabase,
-  replaceOpenDatabase,
-  seedDraft,
   type FarmDraft,
-} from '../mocks/configDraft'
+} from '../native-config/configDraft'
 import { defaultPreset } from '../native-config/defaultPreset'
-import { useConfigStore } from '../stores/config'
+
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 
-const props = defineProps<{ farms: WindFarmOption[]; baseId: string }>()
+const props = defineProps<{ farms: WindFarmOption[] }>()
 const activeSite = defineModel<string>({ required: true })
 const farm = computed(() => props.farms.find(({ id }) => id === activeSite.value))
 const native = computed(() => (nativeMode.value ? nativeDraft.value : undefined))
-const database = computed(() => native.value ?? openDatabase())
+const database = workingDatabase
 const currentEditable = computed(
   () => !!native.value || (!!openDatabase() && canAddFarmToOpenedDatabase()),
 )
-const versionState = computed(() => farmVersions(activeSite.value))
-const pushed = computed(() => serviceVersion(activeSite.value))
+const context = ref<Publication>()
+const pushed = computed(() =>
+  context.value?.pushedId ? { id: context.value.pushedId } : undefined,
+)
 const pendingPush = computed(() => !!database.value && database.value.hash !== pushed.value?.id)
 const busy = ref(false)
 const syncing = ref(false)
@@ -107,18 +82,17 @@ async function confirmReplacement(title: string, message: string) {
 }
 async function useNative(next: Snapshot, expected: string | undefined) {
   await persistNative(next, expected)
-  toggleNativeMode(true)
 }
 async function createFarm() {
   if (savingFarm.value || !nativeReady.value) return
   savingFarm.value = true
-  const id = normalizePreviewId(newFarm.id)
+  const id = normalizeFarmId(newFarm.id)
   const name = newFarm.name.trim()
   const previous = database.value
-  const priorNativeHash = nativeDraft.value?.hash
+  const priorNativeHash = database.value?.hash
   const oldSite = activeSite.value
   try {
-    if (!validPreviewId(id) || !name || name.length > 80) throw Error('请填写有效的风场名称和 ID。')
+    if (!validFarmId(id) || !name || name.length > 80) throw Error('请填写有效的风场名称和 ID。')
     if (newFarm.basis === 'current') {
       if (!currentEditable.value) throw Error('请先导入可编辑的配置库。')
       if (props.farms.some((farm) => farm.id === id)) throw Error('风场 ID 已存在。')
@@ -157,103 +131,25 @@ async function createFarm() {
   }
 }
 
-const storeScope = (id: string) => (id === props.baseId ? '' : id)
-const context = ref<Overview>()
-function configurationUnits(value: Overview | undefined, id: string) {
-  if (!value || !id) return []
-  const defs = definitions(readCompose(storeScope(id)))
-  return value.units.filter(
-    (u) =>
-      defs[u.hostname] &&
-      roleOf(u.hostname, defs[u.hostname]) === 'configuration' &&
-      u.runtime !== 'not-installed',
-  )
-}
-function serviceState(value: Overview | undefined, id: string) {
-  if (!id || !value) return { ready: false, reason: '尚未确认服务状态' }
-  const configs = configurationUnits(value, id)
-  if (configs.length !== 1)
-    return { ready: false, reason: configs.length ? '配置服务实例不唯一' : '未部署 Config Service' }
-  const unit = configs[0]!
-  const runtime = displayRuntime(unit.runtime, getHostObservation(value.hosts, unit.hostId))
-  return runtime === 'running'
-    ? { ready: true, reason: 'Config Service 运行中（Mock）' }
-    : {
-        ready: false,
-        reason: 'Config Service：' + (runtime === 'unreachable' ? '不可达' : runtimeLabel[runtime]),
-      }
-}
-function targetsFor(value: Overview | undefined, id: string): DeploymentTarget[] {
-  if (!value || !id) return []
-  const defs = definitions(readCompose(storeScope(id)))
-  return value.units
-    .filter((u) => {
-      const def = defs[u.hostname]
-      if (!def || u.runtime === 'not-installed') return false
-      const role = roleOf(u.hostname, def)
-      return isModuleRole(role) && role !== 'configuration' && !repeatable(role)
-    })
-    .map((u) => {
-      const runtime = displayRuntime(u.runtime, getHostObservation(value.hosts, u.hostId))
-      const address = value.hosts.find((host) => host.id === u.hostId)?.address ?? ''
-      return {
-        id: JSON.stringify([
-          u.hostId,
-          address,
-          u.hostname,
-          ...(u.mockInstallId ? [u.mockInstallId] : []),
-        ]),
-        module: u.title,
-        host: u.hostId,
-        ready: runtime === 'running',
-        reason:
-          runtime === 'running'
-            ? '已确认加载（Mock）'
-            : runtime === 'unreachable'
-              ? '不可达'
-              : runtimeLabel[runtime],
-        runtime: runtime === 'unreachable' ? '不可达' : runtimeLabel[runtime],
-      }
-    })
-}
-const configService = computed(() => serviceState(context.value, activeSite.value))
-const targets = computed(() => targetsFor(context.value, activeSite.value))
-const businessStatuses = computed(() =>
-  targets.value.map((target) =>
-    moduleVersionStatus(target, versionState.value, database.value?.hash),
-  ),
+const endpoint = (id: string) =>
+  'admin/publication?farm=' +
+  encodeURIComponent(id) +
+  '&hash=' +
+  encodeURIComponent(database.value?.hash ?? '')
+const configService = computed(
+  () => context.value?.service ?? { ready: false, reason: '尚未确认服务状态' },
 )
-const targetStatuses = computed(() => [
-  ...configurationUnits(context.value, activeSite.value).map((unit) => {
-    const runtime = displayRuntime(
-      unit.runtime,
-      getHostObservation(context.value!.hosts, unit.hostId),
-    )
-    return {
-      id: unit.id,
-      module: 'Config Service',
-      host: unit.hostId,
-      runtime: runtime === 'unreachable' ? '不可达' : runtimeLabel[runtime],
-      loaded: pushed.value?.id ?? '—',
-      status: !configService.value.ready
-        ? '未确认在线版本'
-        : pushed.value
-          ? '已接收'
-          : '无已确认版本',
-    }
-  }),
-  ...businessStatuses.value,
-])
+const targets = computed(() => context.value?.targets ?? [])
+const businessStatuses = targets
+const targetStatuses = computed(() => [...(context.value?.configs ?? []), ...targets.value])
 const confirmed = computed(() => businessStatuses.value.filter((target) => target.matches).length)
 const publishState = computed(() => {
   if (!context.value) return '未取得部署状态'
   if (!pushed.value) return '尚无已推送版本'
+  if (!targets.value.length) return '已推送，尚未部署业务模块'
   const evidence = `已发布版本：${confirmed.value}/${targets.value.length} 个业务模块确认`
   if (pendingPush.value) return '当前 DB 未推送 · ' + evidence
-  if (
-    confirmed.value < targets.value.length &&
-    versionState.value.notifications?.versionId !== pushed.value.id
-  )
+  if (confirmed.value < targets.value.length && context.value?.notifiedId !== pushed.value.id)
     return '已推送，待通知 · ' + evidence
   return evidence
 })
@@ -263,9 +159,7 @@ async function refreshService(id = activeSite.value, background = false) {
   const sequence = ++refreshSequence
   if (!background) syncing.value = true
   try {
-    const scope = storeScope(id)
-    const raw = await overviewApi.snapshot(undefined, scope)
-    const value = projectOverview(raw, readCompose(scope), new Date().toISOString(), !scope)
+    const value = await resource<Publication>(endpoint(id))
     if (mounted && id === activeSite.value && sequence === refreshSequence) {
       context.value = value
       return value
@@ -278,7 +172,7 @@ async function refreshService(id = activeSite.value, background = false) {
   }
 }
 const auditAttempt = useAuditAttempt()
-const store = useConfigStore()
+
 const importing = ref(false)
 const input = ref<HTMLInputElement>()
 let mounted = true
@@ -308,12 +202,6 @@ watch(
   },
   { immediate: true },
 )
-function chooseCurrent(expected: string, next: FarmDraft, source: string) {
-  if (!mounted || activeSite.value !== expected) throw Error('当前风场已切换。')
-  replaceOpenDatabase({ ...next, origin: { label: source } })
-  toggleNativeMode(false)
-  activeSite.value = next.farms?.[0]?.id ?? ''
-}
 async function importDatabase(event: Event) {
   const field = event.target as HTMLInputElement
   const file = field.files?.[0]
@@ -322,28 +210,15 @@ async function importDatabase(event: Event) {
   if (!file || importing.value || busy.value || savingFarm.value || !nativeReady.value) return
   importing.value = true
   const previous = database.value
-  const priorNativeHash = nativeDraft.value?.hash
+  const priorNativeHash = database.value?.hash
   const record = auditAttempt('上传 DB', target || '工作 DB', '修改')
   try {
     if (!file.size || file.size > 16 * 1024 * 1024)
       throw Error('请选择不超过 16 MiB 的 SQLite 配置库。')
     const bytes = new Uint8Array(await file.arrayBuffer())
-    let imported: Snapshot | undefined
-    let legacy: FarmDraft | undefined
-    try {
-      imported = await openConfig(bytes)
-    } catch (nativeError) {
-      try {
-        legacy = (await inspectFarmDatabase(target, bytes.buffer)).database
-      } catch (legacyError) {
-        // Preserve the real error for native schemas (including a newer/invalid schema).
-        throw legacyError instanceof Error && /原生配置库|原生配置表/.test(legacyError.message)
-          ? nativeError
-          : legacyError
-      }
-    }
+    const imported = await decodeWorkingFile(bytes, target)
     if (!mounted || activeSite.value !== target) return
-    const hash = imported?.hash ?? legacy?.hash
+    const hash = imported.hash
     if (
       previous &&
       previous.hash !== hash &&
@@ -355,10 +230,8 @@ async function importDatabase(event: Event) {
       return
     if (!mounted || activeSite.value !== target || database.value?.hash !== previous?.hash)
       throw Error('当前 DB 或风场已变化，未导入。')
-    if (imported) {
-      await useNative(imported, priorNativeHash)
-      activeSite.value = imported.farms[0]?.id ?? ''
-    } else if (legacy) chooseCurrent(target, legacy, '上传 SQLite')
+    await persistNative(imported, priorNativeHash)
+    activeSite.value = imported.farms?.[0]?.id ?? ''
     record('成功')
     feedback.success('工作 DB 已替换，未推送。')
   } catch (e) {
@@ -384,9 +257,9 @@ async function run(action: (id: string) => Promise<void> | void) {
 async function refreshOnline(id: string) {
   const next = await refreshService(id)
   if (!mounted || id !== activeSite.value) throw Error('当前风场已切换。')
-  const status = serviceState(next, id)
-  if (!status.ready) throw Error(status.reason + '，未执行线上操作。')
-  return targetsFor(next, id)
+  if (!next?.service.ready)
+    throw Error((next?.service.reason ?? '未能确认服务状态') + '，未执行线上操作。')
+  return next
 }
 async function pull() {
   await run(async (id) => {
@@ -399,26 +272,28 @@ async function pull() {
     } catch {
       return
     }
-    await refreshOnline(id)
-    let version = serviceVersion(id)
-    if (!version && id === props.baseId && store.hydrated) {
-      const original = await buildFarmDatabase(id, seedDraft(store))
-      const availableTargets = await refreshOnline(id)
-      version = initializeMockService(id, original, true, availableTargets)
-    }
-    if (!version) throw Error('Config Service 尚无已确认版本，请先推送一个版本。')
-    const pulled = (
-      await inspectFarmDatabase(id, Uint8Array.from(bytesOf(version.database)).buffer)
-    ).database
-    chooseCurrent(id, pulled, 'Config Service')
+    const state = await refreshOnline(id)
+    if (!state.pushedId) throw Error('Config Service 尚无已确认版本，请先推送一个版本。')
+    const expected = database.value?.hash
+    const version = await resource<{ id: string; bytes: string }>(endpoint(id), {
+      action: 'pull',
+      hash: state.pushedId,
+    })
+    const file = await decodeWorkingFile(
+      Uint8Array.from(atob(version.bytes), (c) => c.charCodeAt(0)),
+      id,
+    )
+    if (!mounted || activeSite.value !== id || file.hash !== state.pushedId)
+      throw Error('风场或版本已变化，请重新核对。')
+    await persistNative(file, expected)
     auditAttempt('从 Config Service 加载 DB', id + ' / ' + version.id, '访问')('成功')
     feedback.success('已从 Config Service 加载 DB。')
   })
 }
 async function push() {
   await run(async (id) => {
-    const current = getFarmDraft(id)
-    if (!current || current.hash === serviceVersion(id)?.id) return
+    const current = database.value
+    if (!current || current.hash === pushed.value?.id) return
     try {
       await confirmAction('推送当前 DB。此操作不通知模块加载。', '推送到 Config Service', {
         type: 'warning',
@@ -429,16 +304,17 @@ async function push() {
       return
     }
     await refreshOnline(id)
-    if (getFarmDraft(id)?.hash !== current.hash) throw Error('当前 DB 已变化，请重新确认后推送。')
-    pushCurrentDatabase(id, current, true)
+    if (database.value?.hash !== current.hash) throw Error('当前 DB 已变化，请重新确认后推送。')
+    await resource(endpoint(id), { action: 'push', hash: current.hash })
+    await refreshService(id)
     auditAttempt('推送 DB', id + ' / ' + current.hash, '修改')('成功')
     feedback.success('DB 已推送，尚未通知模块。')
   })
 }
 async function notify() {
   await run(async (id) => {
-    const version = serviceVersion(id)
-    if (!version || getFarmDraft(id)?.hash !== version.id) return
+    const version = pushed.value
+    if (!version || database.value?.hash !== version.id) return
     try {
       await confirmAction(
         '通知当前风场的业务模块加载已推送的 DB。未确认的模块保留上次已知 Hash。',
@@ -448,9 +324,13 @@ async function notify() {
     } catch {
       return
     }
-    const availability = await refreshOnline(id)
-    if (getFarmDraft(id)?.hash !== version.id) throw Error('当前 DB 尚未推送，未通知模块。')
-    const outcomes = notifyModules(id, version.id, true, availability)
+    await refreshOnline(id)
+    if (database.value?.hash !== version.id) throw Error('当前 DB 尚未推送，未通知模块。')
+    const outcomes = await resource<{ state: string }[]>(endpoint(id), {
+      action: 'notify',
+      hash: version.id,
+    })
+    await refreshService(id)
     auditAttempt(
       '通知模块加载版本',
       id + ' / ' + version.id,
@@ -488,7 +368,7 @@ async function downloadCurrent() {
 }
 const operating = computed(() => busy.value || syncing.value || importing.value)
 const canPull = computed(
-  () => !native.value && !!farm.value && configService.value.ready && !operating.value,
+  () => !!database.value && !!farm.value && configService.value.ready && !operating.value,
 )
 const canPush = computed(() => canPull.value && pendingPush.value)
 const canNotify = computed(
@@ -497,9 +377,7 @@ const canNotify = computed(
     !!pushed.value &&
     !pendingPush.value &&
     targets.value.length > 0 &&
-    targets.value.some(
-      (target) => target.ready && versionState.value.loaded[target.id] !== pushed.value?.id,
-    ),
+    targets.value.some((target) => target.ready && !target.matches),
 )
 </script>
 
@@ -560,7 +438,7 @@ const canNotify = computed(
             @click="input?.click()"
             >上传 DB</el-button
           >
-          <el-button size="small" :icon="RefreshRight" :disabled="!canPull" @click="pull"
+          <el-button size="small" :icon="RefreshRight" :disabled="!canPull || !pushed" @click="pull"
             >从 Config Service 加载 DB</el-button
           >
           <el-button

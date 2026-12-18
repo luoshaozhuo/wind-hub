@@ -93,7 +93,7 @@ function save() {
 <template>
   <div class="topology-editor" aria-label="通信图连接编辑">
     <p class="app-caption">
-      仅保存到当前 Mock Compose，不改变实际运行链路或下方检测结果。固定关系不可编辑。
+      仅保存到当前 Compose，不改变实际运行链路或下方检测结果。固定关系不可编辑。
     </p>
     <el-empty v-if="!links.length" description="当前没有可编辑的已安装模块连接" :image-size="40" />
     <el-form v-else label-position="top" @submit.prevent="save">
@@ -124,7 +124,7 @@ function save() {
       </p>
       <el-alert v-if="error" :title="error" type="warning" :closable="false" show-icon />
       <div class="topology-editor-actions">
-        <el-switch v-model="enabled" active-text="纳入 Mock Compose" />
+        <el-switch v-model="enabled" active-text="纳入 Compose" />
         <el-button @click="emit('cancel')">取消</el-button>
         <el-button type="primary" native-type="submit" :disabled="!from || !to">保存连接</el-button>
       </div>

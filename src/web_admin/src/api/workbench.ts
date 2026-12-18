@@ -1,7 +1,7 @@
 import { resource } from './resource'
 import type { HistoryExport, HistoryFilter, HistoryPreview } from '../domain/historyData'
 import type { TimeRange } from '../domain/sampleRange'
-import { ApiError } from './client'
+import { ApiError, API_BASE } from './client'
 import type { Lifecycle, Log, Overview } from '../domain/overview'
 import type { EnergyFrame } from '../domain/energyTelemetry'
 import type { energyResponse } from '../domain/energyResponse'
@@ -24,22 +24,19 @@ import type {
   StorageStats,
 } from '../domain/workbench'
 
-export const WORKBENCH_MOCK = import.meta.env.VITE_API_MODE === 'mock'
-const PREVIEW_BASE = '/api/v1/ui-preview'
-
-async function preview<T>(
+const ADMIN_BASE = API_BASE + '/api/v1/admin/runtime'
+async function operationRequest<T>(
   path: string,
   body?: unknown,
   options?: { signal?: AbortSignal; timeoutMs: number },
 ): Promise<T> {
-  if (!WORKBENCH_MOCK) throw new ApiError('当前 Web API 未接入此功能。', 501)
   const controller = options ? new AbortController() : undefined
   const cancel = () => controller?.abort()
   options?.signal?.addEventListener('abort', cancel, { once: true })
   if (options?.signal?.aborted) cancel()
   const timer = options ? setTimeout(cancel, options.timeoutMs) : undefined
   try {
-    const response = await fetch(PREVIEW_BASE + path, {
+    const response = await fetch(ADMIN_BASE + path, {
       signal: controller?.signal,
       ...(body === undefined
         ? {}
@@ -56,7 +53,7 @@ async function preview<T>(
     return (await response.json()) as T
   } catch (error) {
     if (!options || error instanceof ApiError) throw error
-    throw new ApiError(controller?.signal.aborted ? '请求超时或已中断。' : '无法连接预览服务。', 0)
+    throw new ApiError(controller?.signal.aborted ? '请求超时或已中断。' : '无法连接运维服务。', 0)
   } finally {
     if (timer !== undefined) clearTimeout(timer)
     options?.signal?.removeEventListener('abort', cancel)
@@ -97,10 +94,11 @@ async function energySnapshot(farm: string, operation?: EnergyOperation, signal?
   return data
 }
 export const workbenchApi = {
-  admin: () => preview<AdminSnapshot>('/admin'),
-  adminOperation: (operation: AdminOperation) => preview<AdminSnapshot>('/admin', operation),
-  storage: () => preview<StorageStats>('/storage'),
-  samples: (filter: SampleFilter) => preview<SampleResult>('/samples', filter),
+  admin: () => operationRequest<AdminSnapshot>('/admin'),
+  adminOperation: (operation: AdminOperation) =>
+    operationRequest<AdminSnapshot>('/admin', operation),
+  storage: () => operationRequest<StorageStats>('/storage'),
+  samples: (filter: SampleFilter) => operationRequest<SampleResult>('/samples', filter),
   queryHistory: (filter: HistoryFilter) =>
     resource<HistoryPreview>('exploration/history/query', filter),
   exportHistory: (filter: HistoryFilter, range?: TimeRange) =>
@@ -113,14 +111,17 @@ const farmQuery = (farm: string) => (farm ? '?farm=' + encodeURIComponent(farm) 
 
 export const overviewApi = {
   snapshot: (signal?: AbortSignal, farm = '') =>
-    preview<Overview>('/overview' + farmQuery(farm), undefined, { signal, timeoutMs: 6000 }),
+    operationRequest<Overview>('/overview' + farmQuery(farm), undefined, {
+      signal,
+      timeoutMs: 6000,
+    }),
   logs: (id: string, signal?: AbortSignal) =>
-    preview<Log[]>(`/overview/logs/${encodeURIComponent(id)}`, undefined, {
+    operationRequest<Log[]>(`/overview/logs/${encodeURIComponent(id)}`, undefined, {
       signal,
       timeoutMs: 5000,
     }),
   instanceLogs: (id: string, signal?: AbortSignal, farm = '') =>
-    preview<Log[]>(
+    operationRequest<Log[]>(
       `/overview/instance-logs/${encodeURIComponent(id)}` + farmQuery(farm),
       undefined,
       {
@@ -141,47 +142,47 @@ export const overviewApi = {
     farm = '',
   ) => {
     const search = new URLSearchParams({ ...filters, farm })
-    return preview<(Log & { host: string; module: string })[]>(
+    return operationRequest<(Log & { host: string; module: string })[]>(
       '/overview/historical-logs?' + search,
       undefined,
       { signal, timeoutMs: 5000 },
     )
   },
   addInstance: (hostname: string, address: string, role: string, farm = '') =>
-    preview<Overview>(
+    operationRequest<Overview>(
       '/overview/instance-add',
       { hostname, address, role, farm },
       { timeoutMs: 8000 },
     ),
   operateInstance: (id: string, address: string, action: Lifecycle, farm = '') =>
-    preview<Overview>(
+    operationRequest<Overview>(
       '/overview/instance-operation',
       { id, address, action, farm },
       { timeoutMs: 8000 },
     ),
   operate: (id: string, action: Lifecycle) =>
-    preview<Overview>('/overview/operation', { id, action }, { timeoutMs: 8000 }),
+    operationRequest<Overview>('/overview/operation', { id, action }, { timeoutMs: 8000 }),
 }
 
 export const siteDiagnosticsApi = {
   catalog: (siteId: string, signal?: AbortSignal) =>
-    preview<DiagnosticCatalog>(diagnosticPath(siteId, 'catalog'), undefined, {
+    operationRequest<DiagnosticCatalog>(diagnosticPath(siteId, 'catalog'), undefined, {
       signal,
       timeoutMs: 6000,
     }),
   probeNetwork: (siteId: string, network: string, signal: AbortSignal) =>
-    preview<SubnetProbeResult>(
+    operationRequest<SubnetProbeResult>(
       diagnosticPath(siteId, 'subnet-probe'),
       { network },
       { signal, timeoutMs: 8000 },
     ),
   probePorts: (siteId: string, target: HostProbeTarget, signal: AbortSignal) =>
-    preview<HostProbeResult>(diagnosticPath(siteId, 'port-probe'), target, {
+    operationRequest<HostProbeResult>(diagnosticPath(siteId, 'port-probe'), target, {
       signal,
       timeoutMs: 8000,
     }),
   read: (siteId: string, deviceId: string, tableId: string, signal: AbortSignal) =>
-    preview<PointObservation[]>(
+    operationRequest<PointObservation[]>(
       diagnosticPath(siteId, 'read'),
       { deviceId, tableId },
       { signal, timeoutMs: 8000 },
@@ -194,7 +195,7 @@ export const siteDiagnosticsApi = {
     value: number | boolean,
     signal: AbortSignal,
   ) =>
-    preview<WriteObservation>(
+    operationRequest<WriteObservation>(
       diagnosticPath(siteId, 'write'),
       { deviceId, tableId, pointId, value },
       { signal, timeoutMs: 8000 },

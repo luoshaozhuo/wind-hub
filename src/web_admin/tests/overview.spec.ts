@@ -18,10 +18,10 @@ const server = setupServer(...overviewHandlers, ...workbenchHandlers)
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterAll(() => server.close())
 function get(path = '') {
-  return fetch('http://wind-hub-mock.test/api/v1/ui-preview/overview' + path)
+  return fetch('http://wind-hub-mock.test/api/v1/admin/runtime/overview' + path)
 }
 function operate(id: string, action: string) {
-  return fetch('http://wind-hub-mock.test/api/v1/ui-preview/overview/operation', {
+  return fetch('http://wind-hub-mock.test/api/v1/admin/runtime/overview/operation', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ id, action }),
@@ -153,12 +153,12 @@ describe('overview Mock API', () => {
     expect(afterStop.units.find(({ id }) => id === 'sink')?.runtime).toBe('stopped')
     expect(afterStop.edges.find(({ id }) => id === 'nats-sink')?.state).toBe('not-checked')
     expect((await operate('sink', 'stop')).status).toBe(409)
-    const admin = await fetch('http://wind-hub-mock.test/api/v1/ui-preview/admin')
+    const admin = await fetch('http://wind-hub-mock.test/api/v1/admin/runtime/admin')
     const adminState = await admin.json()
     expect(adminState.modules.find((row: { id: string }) => row.id === 'sink')?.state).toBe(
       'stopped',
     )
-    const reload = await fetch('http://wind-hub-mock.test/api/v1/ui-preview/admin', {
+    const reload = await fetch('http://wind-hub-mock.test/api/v1/admin/runtime/admin', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: 'sink', action: 'reload' }),

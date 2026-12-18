@@ -18,6 +18,7 @@ export type SubnetProbeResult = {
   hosts: { ip: string; hostname: string | null }[]
 }
 export type DiagnosticCatalog = {
+  devices: import('./types').DeviceInst[]
   networks: string[]
   instances: DiagnosticInstance[]
   writable: Record<string, string[]>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useElementSize } from '@vueuse/core'
 import { useQuery } from '@tanstack/vue-query'
 import { resource } from '../api/resource'
 import TablePager from '../components/workbench/TablePager.vue'
@@ -7,10 +8,10 @@ import { useTableViewport } from '../composables/useTableViewport'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import { auditActorType, dataAuditViews, filterDataAudit } from '../domain/dataAudit'
 import type { DataAuditView } from '../domain/dataAudit'
-import { auditResults, dataAuditActors, dataAuditScopes } from '../stores/auditPreview'
-import type { DataAuditActor, DataAuditScope } from '../stores/auditPreview'
+import { auditResults, dataAuditActors, dataAuditScopes } from '../domain/admin'
+import type { DataAuditActor, DataAuditScope } from '../domain/admin'
 import { formatTimestamp } from '../utils/format'
-import type { AuditEvent } from '../stores/auditPreview'
+import type { AuditEvent } from '../domain/admin'
 
 const request = useQuery({
   queryKey: ['admin', 'audit'],
@@ -28,6 +29,9 @@ const query = ref('')
 const page = ref(1)
 const selectedId = ref('')
 const { tableViewport, tableHeight, capacity, pageSize: size } = useTableViewport(page, 15)
+const { width: tableWidth } = useElementSize(tableViewport)
+const compactTime = computed(() => tableWidth.value < 585)
+const fullColumns = computed(() => tableWidth.value >= 1010)
 const matches = computed(() =>
   filterDataAudit(events.value, {
     view: view.value,
@@ -125,17 +129,28 @@ watch(
             empty-text="没有符合条件的记录"
             aria-label="数据审计记录"
           >
-            <el-table-column label="时间" min-width="155">
+            <el-table-column v-if="!compactTime" label="时间" min-width="155">
               <template #default="{ row }">{{ time(row.at) }}</template>
             </el-table-column>
-            <el-table-column prop="actor" label="操作者" min-width="100" />
-            <el-table-column prop="scope" label="范围" width="85" />
-            <el-table-column prop="kind" label="类型" width="65" />
-            <el-table-column label="访问方式" width="85">
+            <el-table-column v-if="tableWidth >= 430" prop="actor" label="操作者" min-width="100" />
+            <el-table-column v-if="fullColumns" prop="scope" label="范围" width="85" />
+            <el-table-column v-if="fullColumns" prop="kind" label="类型" width="65" />
+            <el-table-column v-if="fullColumns" label="访问方式" width="85">
               <template #default="{ row }">{{ auditActorType(row) }}</template>
             </el-table-column>
-            <el-table-column prop="action" label="操作" min-width="125" />
-            <el-table-column prop="target" label="对象" min-width="120" show-overflow-tooltip />
+            <el-table-column prop="action" label="操作" min-width="125"
+              ><template #default="{ row }"
+                ><div>{{ row.action }}</div>
+                <div class="app-caption" v-if="compactTime">{{ time(row.at) }}</div></template
+              ></el-table-column
+            >
+            <el-table-column
+              v-if="fullColumns"
+              prop="target"
+              label="对象"
+              min-width="120"
+              show-overflow-tooltip
+            />
             <el-table-column label="结果" width="90">
               <template #default="{ row }">
                 <el-tag
@@ -147,8 +162,8 @@ watch(
                 >
               </template>
             </el-table-column>
-            <el-table-column prop="source" label="记录来源" width="90" />
-            <el-table-column fixed="right" label="详情" width="70">
+            <el-table-column v-if="fullColumns" prop="source" label="记录来源" width="90" />
+            <el-table-column label="详情" width="70">
               <template #default="{ row }">
                 <el-button link type="primary" @click="selectedId = row.id">查看</el-button>
               </template>
@@ -165,7 +180,14 @@ watch(
       </div>
     </WorkbenchPanel>
     <el-drawer v-model="drawer" title="数据审计详情" size="min(30rem, 100vw)" append-to-body>
-      <el-descriptions v-if="selected" :column="1" border size="small">
+      <el-descriptions
+        class="audit-detail"
+        label-width="6.5rem"
+        v-if="selected"
+        :column="1"
+        border
+        size="small"
+      >
         <el-descriptions-item label="事件编号">{{ selected.id }}</el-descriptions-item>
         <el-descriptions-item label="时间">{{ time(selected.at) }}</el-descriptions-item>
         <el-descriptions-item label="操作者">{{ selected.actor }}</el-descriptions-item>
