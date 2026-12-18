@@ -1,3 +1,4 @@
+import { grantHandlers } from './grants'
 import { setRegistry } from './registry'
 import type { AdminUser, EventInput } from '../domain/admin'
 import { http, HttpResponse } from 'msw'
@@ -36,6 +37,7 @@ function fail(error: unknown, status = 400) {
 const api = '*/api/v1'
 const root = api + '/admin'
 export const adminResources = [
+  ...grantHandlers,
   http.get(api + '/sessions/current', () => session()),
   http.post(api + '/sessions', async ({ request }) => {
     try {
@@ -66,7 +68,11 @@ export const adminResources = [
       authorize(request, ['管理员']) ??
       paginate(
         request,
-        useAccountPreview().users.map((u) => ({ ...u })),
+        useAccountPreview().users.map((u) => ({
+          ...u,
+          version: u.version ?? 1,
+          farm_ids: u.farm_ids ?? [],
+        })),
       ),
   ),
   http.post(api + '/users', ({ request }) => once(request, () => saveAccount(request), ['管理员'])),
@@ -232,6 +238,9 @@ async function saveAccount(request: Request, id?: string) {
     return failure('账号字段无效。')
   const old = account.users.find((u) => u.id === id)
   if (id && !old) return failure('账号不存在。', 404)
+  if ('role' in patch && (id || patch.role !== '只读用户'))
+    return failure('请通过授权操作设置角色。', 403)
+  if (patch.enabled === false && id) return failure('停用账号需独立核对。', 409)
   const { password, ...fields } = patch
   const user = { ...old, ...fields }
   if (

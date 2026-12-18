@@ -1,7 +1,13 @@
 export const accountRoles = ['管理员', '运维人员', '只读用户'] as const
 export type AccountRole = (typeof accountRoles)[number]
 export type ProfileInput = { name: string; phone: string; email: string }
-export type AdminUser = ProfileInput & { id: string; role: AccountRole; enabled: boolean }
+export type AdminUser = ProfileInput & {
+  version?: number
+  farm_ids?: string[]
+  id: string
+  role: AccountRole
+  enabled: boolean
+}
 export const auditCategories = ['账号', '配置', '数据治理', '部署'] as const
 export const auditResults = ['成功', '部分完成', '失败', '待核对'] as const
 export type AuditCategory = (typeof auditCategories)[number]

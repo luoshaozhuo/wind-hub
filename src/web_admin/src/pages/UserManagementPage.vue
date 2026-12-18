@@ -11,7 +11,7 @@ import { feedback } from '../composables/feedback'
 import { Plus } from '@element-plus/icons-vue'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
-import { accountRoles } from '../domain/admin'
+import { workingDatabase } from '../native-config/store'
 import type { AdminUser } from '../domain/admin'
 
 import { useViewport } from '../composables/useViewport'
@@ -79,14 +79,6 @@ async function save() {
   try {
     const input = { ...draft.value }
     const before = original.value
-    const changes = []
-    if (input.role !== before.role) changes.push('角色从' + before.role + '变为' + input.role)
-    if (before.enabled && !input.enabled) changes.push('停用后该账号将无法登录')
-    if (
-      changes.length &&
-      !(await confirmChange('变更账号 ' + (input.id || input.name), changes.join('。'), '确认变更'))
-    )
-      return
     if (
       existing.value &&
       JSON.stringify(users.value.find((user) => user.id === input.id)) !== JSON.stringify(before)
@@ -114,6 +106,97 @@ async function save() {
     else feedback.success('用户已保存')
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '保存失败。'
+  } finally {
+    saving.value = false
+  }
+}
+
+const target = ref<AdminUser>()
+const grantsOpen = ref(false)
+const role = ref('')
+const farms = ref<string[]>([])
+const roles = useQuery({
+  queryKey: ['admin', 'roles'],
+  queryFn: ({ signal }) => readAll<{ id: string; name: string }>('roles', signal),
+  retry: false,
+})
+const farmChoices = computed(() => workingDatabase.value?.farms ?? [])
+const grantsModified = computed(
+  () =>
+    target.value &&
+    (role.value !== roles.data.value?.find((r) => r.name === target.value?.role)?.id ||
+      JSON.stringify([...farms.value].sort()) !==
+        JSON.stringify([...(target.value.farm_ids ?? [])].sort())),
+)
+const leaveGrants = useEditGuard('角色与风场授权', () => grantsOpen.value && !!grantsModified.value)
+async function closeGrants() {
+  if (!saving.value && (await leaveGrants())) grantsOpen.value = false
+}
+function manage(user: AdminUser) {
+  if (user.id === session.current?.id) return
+  target.value = user
+  role.value = roles.data.value?.find((r) => r.name === user.role)?.id ?? ''
+  farms.value = [...(user.farm_ids ?? [])]
+  grantsOpen.value = true
+}
+async function applyAccess(mode: 'roles' | 'enabled') {
+  const user = target.value
+  if (!user || saving.value || user.id === session.current?.id) return
+  saving.value = true
+  try {
+    const id = user.id
+    const path = 'users/' + encodeURIComponent(id)
+    if (mode === 'enabled' && !user.enabled)
+      await resource(path, { enabled: true }, undefined, 'PATCH')
+    else {
+      const isRole = mode === 'roles'
+      const title = isRole ? '更新授权' : '停用账号'
+      const payload = isRole
+        ? { version: user.version, role_ids: [role.value], farm_ids: [...farms.value].sort() }
+        : { version: user.version, enabled: false }
+      const check = await resource<{
+        confirmation_id: string
+        version: number
+        targets: string[]
+        expires_at: string
+        farm_ids: string[]
+      }>('confirmations', { action: isRole ? 'users.roles' : 'users.disable', id, payload })
+      if (
+        !check.confirmation_id ||
+        check.version !== user.version ||
+        check.targets.length !== 1 ||
+        check.targets[0] !== id ||
+        (isRole && JSON.stringify([...check.farm_ids].sort()) !== JSON.stringify(payload.farm_ids))
+      )
+        throw Error('核对范围已变化。')
+      const description = isRole
+        ? '角色由' +
+          user.role +
+          '变为' +
+          roles.data.value?.find((r) => r.id === role.value)?.name +
+          '，风场由 ' +
+          (user.farm_ids?.join('、') || '无') +
+          ' 变为 ' +
+          (farms.value.join('、') || '无') +
+          '。'
+        : '此账号将无法登录。'
+      if (!(await confirmChange(title + ' · ' + id, description + '已有授权会话将失效。', title)))
+        return
+      if (!grantsOpen.value || !(Date.parse(check.expires_at) > Date.now()))
+        throw Error('核对单已过期。')
+      await resource(
+        path + (isRole ? '/roles' : ''),
+        { ...payload, confirmation_id: check.confirmation_id },
+        undefined,
+        isRole ? 'PUT' : 'PATCH',
+      )
+    }
+    grantsOpen.value = false
+    const fresh = await request.refetch()
+    if (fresh.isError) feedback.warning('操作已受理，请刷新账号列表核对。')
+    else feedback.success('已更新账号 ' + id)
+  } catch (e) {
+    feedback.error((e as Error).message)
   } finally {
     saving.value = false
   }
@@ -180,10 +263,17 @@ async function save() {
               }}</el-tag></template
             >
           </el-table-column>
-          <el-table-column label="操作" width="72">
+          <el-table-column label="操作" width="126">
             <template #default="{ row }">
               <el-button link type="primary" :aria-label="'编辑用户 ' + row.id" @click="edit(row)"
                 >编辑</el-button
+              >
+              <el-button
+                link
+                type="primary"
+                :disabled="row.id === session.current?.id"
+                @click="manage(row)"
+                >授权</el-button
               >
             </template>
           </el-table-column>
@@ -227,18 +317,8 @@ async function save() {
       <el-form-item label="联系邮箱"
         ><el-input v-model="draft.email" type="email" maxlength="120"
       /></el-form-item>
-      <el-form-item label="角色">
-        <el-select
-          v-model="draft.role"
-          aria-label="用户角色"
-          :disabled="draft.id === session.current?.id"
-        >
-          <el-option v-for="role in accountRoles" :key="role" :label="role" :value="role" />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="启用账号"
-        ><el-switch v-model="draft.enabled" :disabled="draft.id === session.current?.id"
-      /></el-form-item>
+      <el-form-item label="角色"><el-input :model-value="draft.role" readonly /></el-form-item>
+      <p class="app-caption">角色、风场和启停状态请在列表的“授权”中管理。</p>
     </el-form>
     <template #footer>
       <p v-if="error" role="alert" class="user-error">{{ error }}</p>
@@ -248,6 +328,51 @@ async function save() {
           >保存</el-button
         >
       </div>
+    </template>
+  </el-dialog>
+  <el-dialog
+    v-model="grantsOpen"
+    append-to-body
+    :before-close="closeGrants"
+    width="min(32rem,94vw)"
+    :title="'账号授权 · ' + target?.id"
+  >
+    <el-form v-if="target" label-position="top" :disabled="saving">
+      <el-form-item label="角色"
+        ><el-select v-model="role" aria-label="用户角色"
+          ><el-option
+            v-for="item in roles.data.value"
+            :key="item.id"
+            :label="item.name"
+            :value="item.id" /></el-select
+      ></el-form-item>
+      <el-form-item label="授权风场"
+        ><el-select v-model="farms" multiple filterable placeholder="未授权风场"
+          ><el-option
+            v-for="farm in farmChoices"
+            :key="farm.id"
+            :label="farm.name"
+            :value="farm.id" /></el-select
+      ></el-form-item>
+      <p v-if="roles.error.value" role="alert">{{ roles.error.value.message }}</p>
+      <p class="app-caption">空列表表示没有风场权限。账号启停与授权分开提交。</p>
+    </el-form>
+    <template #footer>
+      <el-button
+        :disabled="saving || !!grantsModified"
+        :type="target?.enabled ? 'danger' : 'primary'"
+        plain
+        @click="applyAccess('enabled')"
+        >{{ target?.enabled ? '停用账号' : '启用账号' }}</el-button
+      >
+      <el-button :disabled="saving" @click="closeGrants">取消</el-button>
+      <el-button
+        type="primary"
+        :loading="saving"
+        :disabled="!role || !grantsModified"
+        @click="applyAccess('roles')"
+        >更新授权</el-button
+      >
     </template>
   </el-dialog>
 </template>

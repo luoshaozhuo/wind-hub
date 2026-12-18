@@ -122,7 +122,7 @@ export const useAccountPreview = defineStore('accountPreview', () => {
     const profile = cleanProfile(input)
     const verifier = await makeVerifier(password)
     if (!current.value) throw Error('演示会话已退出。')
-    Object.assign(current.value, profile)
+    Object.assign(current.value, profile, { version: (current.value.version ?? 1) + 1 })
     if (verifier) verifiers.value[previewUserId] = verifier
     audit.record({
       actor,
@@ -148,11 +148,25 @@ export const useAccountPreview = defineStore('accountPreview', () => {
     if (!accountRoles.includes(input.role)) throw Error('请选择有效角色。')
     const id = existingId ?? createId()
     const profile = cleanProfile(input)
+    const initialUser = users.value.find((row) => row.id === id)
+    const version = initialUser?.version ?? 1
     const verifier = await makeVerifier(password)
     if (current.value?.role !== '管理员') throw Error('演示会话已退出。')
     const index = users.value.findIndex((row) => row.id === id)
     if (existingId && index < 0) throw Error('该用户已不存在。')
-    const next = { ...profile, role: input.role, enabled: input.enabled, id }
+    if (
+      existingId &&
+      (initialUser !== users.value[index] || version !== (users.value[index].version ?? 1))
+    )
+      throw Error('账号已变化，请刷新。')
+    const next = {
+      ...profile,
+      role: input.role,
+      enabled: input.enabled,
+      id,
+      version: existingId ? version + 1 : 1,
+      farm_ids: initialUser?.farm_ids ?? [],
+    }
     if (index >= 0) users.value.splice(index, 1, next)
     else users.value.push(next)
     if (verifier) verifiers.value[id] = verifier
@@ -173,6 +187,24 @@ export const useAccountPreview = defineStore('accountPreview', () => {
       })
     save()
     return id
+  }
+  function changeAccess(
+    id: string,
+    change: Pick<AdminUser, 'role' | 'farm_ids'> | { enabled: false },
+  ) {
+    const user = users.value.find((u) => u.id === id)
+    if (!user || current.value?.role !== '管理员' || id === current.value.id)
+      throw Error('不允许修改此账号。')
+    Object.assign(user, change, { version: (user.version ?? 1) + 1 })
+    audit.record({
+      actor: current.value.name,
+      category: '账号',
+      action: 'role' in change ? '调整角色与风场' : '停用账号',
+      target: id,
+      result: '成功',
+    })
+    save()
+    return user
   }
   function changeSession(value: boolean) {
     if (signedIn.value === value) return
@@ -209,5 +241,15 @@ export const useAccountPreview = defineStore('accountPreview', () => {
     }
     changeSession(true)
   }
-  return { users, current, signedIn, passwordRequired, changeProfile, saveUser, signOut, signIn }
+  return {
+    users,
+    current,
+    signedIn,
+    passwordRequired,
+    changeProfile,
+    saveUser,
+    changeAccess,
+    signOut,
+    signIn,
+  }
 })
