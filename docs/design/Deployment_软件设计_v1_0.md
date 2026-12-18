@@ -743,7 +743,7 @@ flowchart TB
 |---|---|
 | 用例、场景及关联需求 | DEP-UC-003；DEP-SC-003（正常 `DEP-SC-003-N`、异常 `DEP-SC-003-E`、恢复 `DEP-SC-003-R`）；DEP-UR-05、DEP-UR-07、DEP-UR-08 |
 | 参与者与触发 | 独立 Configuration 运维管理员；接收部署操作或现场恢复指令后触发 |
-| 输入及前置条件 | Bootstrap YAML、SQLite 2.2.0 Seed、唯一 configuration DNS、管理员令牌和持久卷；需符合当前已批准的安全权限和独立配置生命周期 |
+| 输入及前置条件 | Bootstrap YAML、SQLite 2.3.0 Seed、唯一 configuration DNS、管理员令牌和持久卷；需符合当前已批准的安全权限和独立配置生命周期 |
 | 主业务流程 | 核验卷所有权及网络→独立配置 Project 启动→检查 Schema/FK、Common READY 和权威 Hash→随后允许业务启动 |
 | 输出与可观察结果 | Configuration 独立且唯一，记录真实生效配置、健康、日志和 Hash |
 | 异常与恢复 | 无令牌、无效库、DNS/IP变更后重连失败不得 READY；恢复名称解析和合法凭据后重新查询，不由 CLI 启停 Config |
@@ -1177,7 +1177,7 @@ sudo docker compose --env-file .env -p windhub-config -f compose.yaml up -d --no
 sudo docker compose --env-file .env -p windhub-config -f compose.yaml logs --tail=100 configuration
 ```
 
-SQLite 仅首次初始化；必须分别验证 `Common.GetServiceStatus`、数据库 Schema `2.2.0`、integrity/FK、当前全局 Hash 和实际配置可用性。Configuration 不由 CLI 创建、关闭或升级。
+SQLite 仅首次初始化；必须分别验证 `Common.GetServiceStatus`、数据库 Schema `2.3.0`、integrity/FK、当前全局 Hash 和实际配置可用性。Configuration 不由 CLI 创建、关闭或升级。
 
 随发行物的 SQLite 是默认禁用的示例/初始化配置，不保证其 `serv_*` Service ID、Task、设备及 PointTable 与现场 Compose 服务名一致。安装时必须先通过 Configuration Resource CRUD 以事务方式补齐实际 Service/Task/Device/Sink，并与 `deploy/.env` 中的各 `*_ID` 对齐；G2/G1 必须是相互独立的有效 Gateway Service，不能复用单一示例身份。各业务管理 `bind_host` 必须是受控 Docker Bridge 可访问的监听地址，不能使用示例 SQLite 中的 `127.0.0.1` 回环地址。CLI `deploy up` 对目标服务逐一执行 RuntimeConfig 预检；预检不通过不得启动。
 
@@ -1298,6 +1298,10 @@ Configuration、Collector、Sink、Storage、Commander 和 Data Generator 的业
 
 
 
+
+**部署资源清单。** 管理入口独立项目与管理网常驻，排除在业务全选之外。计划按主机列出 CPU 核数、可用内存、卷余量、网络、Docker 权限和 SSH 可达性，按实例锁定镜像摘要、端口及协议、网络别名、CPU 与内存硬上限、宿主绝对目录、容器挂载点与读写模式。逐项校验端口占用、同卷多写、权限、总量和业务余量，任一冲突禁止执行。外部实例只校验连通与逻辑资源权限。受管中间件允许多实例，配置依赖按物理实例、逻辑资源和授权绑定展开，禁止通过逻辑库切分推断可用容量。
+
+单项及全部部署均先生成明确名单，按依赖排序 create，核对容器处于 created 或 stopped，首次启动前策略为 no。显式启动时切换默认 always 并逐层验证可用性；显式持久停机先设 no 再 stop，防止守护进程重启误拉起。失败只处理本次创建的未启动资源，保留卷与已运行实例，按实际状态重算计划。Configuration、Commander、EM、EE 分别挂独立数据卷。Web 的 working、management、business、artifacts 各自挂载，original_db 随只读镜像。Storage 通过 TDengine 独立数据卷持久化，禁止多个实例共享 SQLite 文件。恢复前对照备份清单、版本、文件摘要、卷属主和可用空间，隔离恢复验证后再显式启动。
 
 # 9. 配置设计
 
