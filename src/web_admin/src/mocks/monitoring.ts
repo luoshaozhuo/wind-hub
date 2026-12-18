@@ -1,4 +1,4 @@
-import type { MonitorSnapshot } from '../api/deviceOverview'
+import type { FarmSnapshot } from '../api/deviceOverview'
 import {
   deviceMonitorReading,
   deviceMonitorWindow,
@@ -20,23 +20,19 @@ export function monitorSnapshot(
   state: EnergyState,
   farm: string,
   minutes: EnergyOverviewMinutes,
-  device: string,
-): MonitorSnapshot {
+  at: number,
+): FarmSnapshot {
   const extra = monitoringFleet(farm, state)
   const devices = [...state.devices, ...extra.devices]
-  const at = Math.floor(Date.now() / 1000) * 1000
   const frames = withDemoGridRequests(
     energyWindow(state.telemetry, at, minutes).map((sample) =>
       extendOverviewDemoFrame(sample, extra),
     ),
   )
   const frame = frames[frames.length - 1]!
-  const source = extra.devices.some((u) => u.id === device) ? extra : state
-  const unit = source.devices.find((u) => u.id === device)
   return {
     farm,
     minutes,
-    device,
     devices,
     automatic: state.automatic,
     strategies: state.strategies,
@@ -55,9 +51,17 @@ export function monitorSnapshot(
         },
       ]),
     ),
-    detail: unit ? deviceMonitorWindow(source.telemetry, device, at, unit) : [],
     writable: false,
     config_hash: null,
-    operations: {},
   }
+}
+
+export function monitorDetail(state: EnergyState, farm: string, device: string, at: number) {
+  const extra = monitoringFleet(farm, state)
+  const source = extra.devices.some((u) => u.id === device) ? extra : state
+  const unit = source.devices.find((u) => u.id === device)
+  if (!unit) return
+  const detail = deviceMonitorWindow(source.telemetry, device, at, unit)
+  const { at: _, ...role_values } = detail[detail.length - 1]!
+  return { unit, detail, role_values }
 }

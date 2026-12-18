@@ -28,6 +28,16 @@ export type MonitorSnapshot = Pick<EnergyState, 'devices' | 'automatic' | 'strat
   operations: Record<string, Partial<Record<CommandKind, string>>>
 }
 
+export type FarmSnapshot = Omit<MonitorSnapshot, 'operations' | 'detail' | 'device'>
+export type DeviceSnapshot = {
+  farm_id: string
+  device_id: string
+  config_hash: string | null
+  role_values: Omit<DeviceMonitorFrame, 'at'>
+  detail: DeviceMonitorFrame[]
+  writable: boolean
+  operations: MonitorSnapshot['operations'][string]
+}
 export async function readMonitor(
   farm: string,
   minutes: EnergyOverviewMinutes,
@@ -40,21 +50,46 @@ export async function readMonitor(
     from: new Date(end - minutes * 60000).toISOString(),
     to: new Date(end).toISOString(),
   })
-  if (device) query.set('device_ids', device)
-  const data = await resource<MonitorSnapshot>('monitor?' + query, undefined, signal)
+  const [data, unit] = await Promise.all([
+    resource<FarmSnapshot>('monitor?' + query, undefined, signal),
+    device
+      ? resource<DeviceSnapshot>(
+          'devices/' + encodeURIComponent(device) + '?' + query,
+          undefined,
+          signal,
+        )
+      : undefined,
+  ])
   if (
     data.farm !== farm ||
     data.minutes !== minutes ||
-    data.device !== device ||
     !Number.isFinite(data.frame?.at) ||
     !Array.isArray(data.devices) ||
     !Array.isArray(data.trend) ||
-    !Array.isArray(data.detail) ||
     !data.sources ||
     !data.readings
   )
     throw new Error('设备监控数据与当前查询不一致。')
-  return data
+  if (
+    device &&
+    (!unit ||
+      unit.farm_id !== farm ||
+      unit.device_id !== device ||
+      !data.devices.some((d) => d.id === device) ||
+      unit.config_hash !== data.config_hash ||
+      !Array.isArray(unit.detail) ||
+      !unit.role_values ||
+      !unit.operations)
+  )
+    throw Error('设备详情与当前风场、设备或配置版本不匹配。')
+  return {
+    ...data,
+    device,
+    detail: unit?.detail ?? [],
+    readings: unit ? { ...data.readings, [device]: unit.role_values } : data.readings,
+    writable: unit ? unit.writable === true && data.writable === true : data.writable,
+    operations: unit ? { [device]: unit.operations } : {},
+  }
 }
 
 type CommandKind = 'start' | 'stop' | 'restart' | 'mode' | 'limit' | 'release' | 'pitch' | 'yaw'

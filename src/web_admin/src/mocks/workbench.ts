@@ -7,7 +7,7 @@ import { authorize, failure } from './authorization'
 import { accountRoles } from '../domain/admin'
 import { nativeDraft } from '../native-config/store'
 import { getConfigCounts } from '../native-config/database'
-import { monitorSnapshot } from './monitoring'
+import { monitorSnapshot, monitorDetail } from './monitoring'
 import { commandHandlers, mockOperations } from './commands'
 import { mockHistoryExport, mockHistoryPreview, type HistoryFilter } from '../domain/historyData'
 import type { TimeRange } from '../domain/sampleRange'
@@ -583,7 +583,7 @@ export const workbenchHandlers = [
     if (!state) return failure('当前风场暂无设备监控数据。', 404)
     if (minutes !== 10 && minutes !== 30 && minutes !== 60 && minutes !== 1440)
       return failure('时间范围无效。')
-    const result = monitorSnapshot(state, farm, minutes, query.get('device_ids') ?? '')
+    const result = monitorSnapshot(state, farm, minutes, Date.parse(query.get('to')!) - 1000)
     result.devices = result.devices.map((d) => ({
       ...d,
       monitor: { ...d.monitor, alarms: d.monitor.alarms.map((e) => projectEvent(d.id, e)) },
@@ -593,7 +593,32 @@ export const workbenchHandlers = [
       observed_at: new Date(result.frame.at).toISOString(),
       config_hash: nativeDraft.value?.hash ?? 'demo',
       writable: !authorize(request),
-      operations: Object.fromEntries(result.devices.map((u) => [u.id, mockOperations(u)])),
+    })
+  }),
+  http.get('*/api/v1/devices/:id', async ({ request, params }) => {
+    const denied = authorize(request, accountRoles)
+    if (denied) return denied
+    const q = new URL(request.url).searchParams
+    const farm_id = q.get('farm_id') ?? '',
+      device_id = String(params.id)
+    const end = Date.parse(q.get('to') ?? '')
+    if (
+      !(end > Date.parse(q.get('from') ?? '')) ||
+      q.getAll('device_ids').some((d) => d !== device_id)
+    )
+      return failure('设备范围或时间无效。')
+    const state = await energyForFarm(farm_id)
+    const result = state && monitorDetail(state, farm_id, device_id, end - 1000)
+    if (!result) return failure('当前风场不存在此设备。', 404)
+    const writable = !authorize(request)
+    return HttpResponse.json({
+      farm_id,
+      device_id,
+      config_hash: nativeDraft.value?.hash ?? 'demo',
+      role_values: result.role_values,
+      detail: result.detail,
+      writable,
+      operations: writable ? mockOperations(result.unit) : {},
     })
   }),
   http.get('*/api/v1/energy/console', async ({ request }) => {
