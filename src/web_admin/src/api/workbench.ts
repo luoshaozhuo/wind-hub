@@ -17,7 +17,6 @@ import type {
 import type {
   AdminOperation,
   AdminSnapshot,
-  EnergyOperation,
   EnergyState,
   SampleFilter,
   SampleResult,
@@ -62,6 +61,7 @@ async function operationRequest<T>(
 
 type ResponseStats = ReturnType<typeof energyResponse>
 export type EnergySnapshot = Omit<EnergyState, 'telemetry'> & {
+  config_hash: string
   farm: string
   source: string
   writable: boolean
@@ -72,11 +72,16 @@ export type EnergySnapshot = Omit<EnergyState, 'telemetry'> & {
     { feedback: NonNullable<EnergyState['feedback']>; response: ResponseStats }
   >
 }
-async function energySnapshot(farm: string, operation?: EnergyOperation, signal?: AbortSignal) {
-  const data = await resource<EnergySnapshot>('energy/console' + farmQuery(farm), operation, signal)
+async function energySnapshot(farm: string, signal?: AbortSignal) {
+  const data = await resource<EnergySnapshot>(
+    'energy?' + new URLSearchParams({ farm_id: farm }),
+    undefined,
+    signal,
+  )
   if (
     !farm ||
     data.farm !== farm ||
+    !data.config_hash ||
     !data.source ||
     !Array.isArray(data.frames) ||
     !data.frames.length ||
@@ -103,8 +108,7 @@ export const workbenchApi = {
     resource<HistoryPreview>('exploration/history/query', filter),
   exportHistory: (filter: HistoryFilter, range?: TimeRange) =>
     resource<HistoryExport>('exploration/history/export', { filter, range }),
-  energy: (farm: string, signal?: AbortSignal) => energySnapshot(farm, undefined, signal),
-  energyOperation: (farm: string, operation: EnergyOperation) => energySnapshot(farm, operation),
+  energy: energySnapshot,
 }
 
 const farmQuery = (farm: string) => (farm ? '?farm=' + encodeURIComponent(farm) : '')

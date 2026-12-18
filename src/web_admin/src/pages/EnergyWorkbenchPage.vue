@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { preflightEnergy } from '../api/energyControl'
+import { feedback } from '../composables/feedback'
 import ControlTiming from '../components/workbench/ControlTiming.vue'
 import TrialResponse from '../components/workbench/TrialResponse.vue'
 import TrialPanel from '../components/workbench/TrialPanel.vue'
@@ -179,7 +181,7 @@ const copy = computed(
       control: { title: '控制台' },
     })[props.section],
 )
-async function submit(operation: EnergyOperation, label: string, done?: () => void) {
+async function submit(operation: EnergyOperation, label: string) {
   if (busy.value || !data.value || props.section !== 'control') return
   const unit =
     'device' in operation
@@ -194,22 +196,29 @@ async function submit(operation: EnergyOperation, label: string, done?: () => vo
       device.value,
       targetChannel.value,
       target.value,
+      data.value?.config_hash,
       data.value?.automatic,
       data.value?.enabled,
       data.value?.controlDevices,
       data.value?.strategies,
       data.value?.targetKw,
       data.value?.targetKvar,
-      unit ? deviceStatus.value : undefined,
+      unit
+        ? [
+            deviceStatus.value?.id,
+            deviceStatus.value?.generationMode,
+            deviceStatus.value?.communicating,
+            deviceStatus.value?.authorized,
+            deviceStatus.value?.monitor.limitKw,
+          ]
+        : undefined,
     ])
   const initial = context()
   const readings = unit ?? data.value
-  const range =
-    operation.action === 'set-control-devices'
-      ? '，涉及 ' + operation.devices.length + ' 台设备：' + operation.devices.join('、')
-      : ''
   authorizing.value = true
   try {
+    const checked = await preflightEnergy(props.farm, operation, data.value.config_hash)
+    if (!alive || initial !== context()) return
     if (
       !(await confirmChange(
         '确认' + label,
@@ -223,31 +232,20 @@ async function submit(operation: EnergyOperation, label: string, done?: () => vo
           ' kW / ' +
           formatMeasurement(readings.measuredKvar, 7) +
           ' kvar' +
-          range +
+          '，核对有效至 ' +
+          formatTimestamp(new Date(checked.check.expires_at)) +
           '。请核对操作范围及当前控制方式。',
         '确认执行',
       ))
     )
       return
+    if (!alive || loading.value || initial !== context()) return
+    operate(checked)
+  } catch (e) {
+    if (alive) feedback.error((e as Error).message)
   } finally {
     authorizing.value = false
   }
-  if (!alive || loading.value || initial !== context()) return
-  operate(operation, {
-    onSuccess: () => {
-      done?.()
-    },
-  })
-}
-function changeAutomatic(enabled: unknown) {
-  if (typeof enabled !== 'boolean' || enabled === data.value?.automatic) return
-  void submit(
-    { action: 'set-automatic', enabled },
-    enabled ? '投入全场自动控制' : '退出全场自动控制',
-  )
-}
-function saveDevices(devices: string[], done: () => void) {
-  void submit({ action: 'set-control-devices', devices }, '保存控制机组', done)
 }
 function submitTarget() {
   const value = target.value
@@ -326,9 +324,6 @@ function submitTarget() {
           :devices="liveDevices"
           :measured-kw="liveSample.farm[0] ?? null"
           :control-devices="data.controlDevices"
-          :locked="data.automatic"
-          :busy="busy"
-          @save="saveDevices"
           :met-mast="data.metMast"
         />
         <WorkbenchPanel compact title="风场控制与趋势">
@@ -349,15 +344,10 @@ function submitTarget() {
                     "
                   />
                 </label>
-                <label class="farm-switch-row">
-                  <strong title="仅控制策略投入；退出后才能手工设定">投入</strong>
-                  <el-switch
-                    :model-value="data.automatic"
-                    aria-label="全场自动投入"
-                    :disabled="busy || !data.controlDevices.length"
-                    @change="changeAutomatic"
-                  />
-                </label>
+                <div class="farm-switch-row">
+                  <strong>控制来源</strong
+                  ><span>{{ data.automatic ? '自动 · 禁止手工设定' : '手动' }}</span>
+                </div>
                 <label
                   v-for="strategy in energyStrategies"
                   :key="strategy.id"

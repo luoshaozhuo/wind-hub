@@ -35,22 +35,6 @@ function chooseDevice(value: unknown) {
   const entry = props.devices.find(({ id }) => id === value)
   if (!props.busy && !props.deviceLocked && entry) emit('update:device', entry.id)
 }
-function toggleEngagement(value: unknown) {
-  const current = unit.value
-  if (
-    !current ||
-    props.busy ||
-    !ready.value ||
-    typeof value !== 'boolean' ||
-    value === !manual.value
-  )
-    return
-  emit(
-    'operation',
-    { action: 'set-unit-engaged', device: current.id, engaged: value },
-    current.id + (value ? ' 投入控制' : ' 退出投入'),
-  )
-}
 const power = (value: number | null | undefined, unit: string) =>
   formatMeasurement(value, unit === 'kW' ? 7 : 6) +
   (value == null || !Number.isFinite(value) ? '' : ' ' + unit)
@@ -91,7 +75,7 @@ const interlock = computed(() => {
   if (!unit.value) return ''
   if (!unit.value.communicating) return '机组通信中断'
   if (!unit.value.ready) return unit.value.reason || '机组不可控'
-  if (!manual.value) return '退出投入后可手工设定'
+  if (!manual.value) return '请先在设备监控中核对并切换至手动模式'
   if (!unit.value.monitor.running) return '机组停机，不能提交功率'
   return ''
 })
@@ -112,16 +96,10 @@ const interlock = computed(() => {
       </el-form-item>
     </el-form>
     <slot name="summary" />
-    <div class="unit-engagement-row">
-      <label class="app-caption" for="unit-engagement">投入</label>
-      <el-switch
-        id="unit-engagement"
-        aria-label="单机投入"
-        :model-value="!!unit && !manual"
-        :disabled="busy || !ready"
-        @change="toggleEngagement"
-      />
-    </div>
+    <p class="app-caption">
+      控制模式 ·
+      {{ manual ? '手动' : unit?.generationMode === 'follow-farm' ? '跟随全场' : '自由发电' }}
+    </p>
     <p class="app-caption energy-unit-interlock" role="status">{{ interlock || '\u00a0' }}</p>
     <div v-if="unit" class="energy-unit-channels">
       <section
@@ -182,6 +160,18 @@ const interlock = computed(() => {
             @click="send(channel)"
             >提交{{ channel.label }}</el-button
           >
+          <el-button
+            size="small"
+            :disabled="!canEdit(channel.id) || unit[channel.allocated] == null"
+            @click="
+              emit(
+                'operation',
+                { action: 'release-unit-target', device: unit.id, channel: channel.id },
+                '解除 ' + unit.id + ' ' + channel.label + '手动覆盖',
+              )
+            "
+            >解除{{ channel.label }}限值</el-button
+          >
         </div>
       </section>
     </div>
@@ -232,11 +222,6 @@ const interlock = computed(() => {
 .energy-unit-command .el-input-number {
   flex: 1 1 var(--app-field-width-sm);
   min-width: 0;
-}
-.unit-engagement-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
 }
 .energy-unit-measurement dd {
   margin-block: var(--app-space-1) 0;

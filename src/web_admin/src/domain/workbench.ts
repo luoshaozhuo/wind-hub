@@ -162,6 +162,7 @@ export type EnergyOperation =
   | { action: 'set-unit-engaged'; device: string; engaged: boolean }
   | { action: 'set-unit-mode'; device: string; mode: EnergyUnitMode }
   | { action: 'set-unit-target'; device: string; channel: EnergyChannel; target: number }
+  | { action: 'release-unit-target'; device: string; channel: EnergyChannel }
   | { action: 'acknowledge-device-alarm'; device: string; eventId: string; at: number }
   | { action: 'set-device-control-mode'; device: string; mode: DeviceControlMode }
   | { action: 'restart-unit'; device: string }

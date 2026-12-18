@@ -1,9 +1,10 @@
+import { sendEnergy, type CheckedEnergy } from '../api/energyControl'
 import { computed } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { feedback } from '../composables/feedback'
 
 import { workbenchApi } from '../api/workbench'
-import type { AdminOperation, EnergyOperation } from '../domain/workbench'
+import type { AdminOperation } from '../domain/workbench'
 
 export function useAdminWorkbench() {
   const key = ['workbench', 'admin'] as const
@@ -43,14 +44,24 @@ export function useEnergyWorkbench(farm: string) {
     retry: false,
   })
   const operation = useMutation({
-    mutationFn: (value: EnergyOperation) => {
-      if (query.data.value?.writable !== true || query.isError.value)
-        throw Error('当前风场暂不可操作。')
-      return workbenchApi.energyOperation(farm, value)
+    mutationFn: (value: CheckedEnergy) => {
+      if (
+        query.data.value?.writable !== true ||
+        query.isError.value ||
+        query.data.value.config_hash !== value.check.config_hash ||
+        farm !== value.check.farm_id
+      )
+        throw Error('当前风场或配置已变化，请重新核对。')
+      return sendEnergy(value)
     },
-    onSuccess: async (data) => {
-      await cache.cancelQueries({ queryKey: key })
-      cache.setQueryData(key, data)
+    retry: false,
+    onSuccess: async (_, intent) => {
+      feedback.success(
+        intent.action === 'energy.enable'
+          ? '已核对运行使能回执。'
+          : '目标请求已受理，请核对实际执行与设备反馈。',
+      )
+      await cache.invalidateQueries({ queryKey: key })
     },
     onError: (error) => feedback.error(error.message),
   })

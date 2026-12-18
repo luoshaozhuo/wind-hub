@@ -283,6 +283,16 @@ export function applyEnergyOperation(state: EnergyState, op: EnergyOperation, at
       }
       return
     }
+    case 'release-unit-target': {
+      const unit = state.devices.find((d) => d.id === op.device)
+      if (!unit || !remoteAvailable(unit) || !isChannel(op.channel) || !unit.authorized[op.channel])
+        return bad('设备或通道不可用。', 409)
+      const key = op.channel === 'P' ? 'allocatedKw' : 'allocatedKvar'
+      if (unit[key] === null || unit.generationMode !== 'manual')
+        return bad('当前无单机手动覆盖。', 409)
+      unit[key] = null
+      return
+    }
     case 'set-unit-target': {
       const unit = state.devices.find(({ id }) => id === op.device)
       if (!unit || !isChannel(op.channel)) return bad('机组或目标通道无效。')

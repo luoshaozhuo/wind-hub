@@ -1,7 +1,8 @@
+import { energyControlHandlers } from './energyControl'
 import { observationHandler } from './observations'
 import { evaluationHandlers } from './evaluations'
 import { historyHandler } from './controlHistory'
-import { trialHandlers, trialLocked } from './trials'
+import { trialHandlers } from './trials'
 import { eventHandlers, projectEvent } from './events'
 import { authorize, failure } from './authorization'
 import { accountRoles } from '../domain/admin'
@@ -18,7 +19,7 @@ import { applyDataPathChanges } from '../domain/dataPath'
 import { mockDataPathRecords } from './dataPath'
 import { mockState } from './state'
 import { findMockUnit, mockLifecycle, mockUnitState } from './overview'
-import { applyEnergyOperation, makeEnergyState, settleEnergyRestarts } from './energyConsole'
+import { makeEnergyState, settleEnergyRestarts } from './energyConsole'
 import { analysisDevices, analysisPoints } from '../domain/workbench'
 import { inventoryForSite, summarizeInventory } from './dataInventory'
 import { liveWaveTimes, syntheticWave } from './realtimeWaveform'
@@ -36,7 +37,6 @@ import { useConfigStore } from '../stores/config'
 import type {
   AdminOperation,
   AdminSnapshot,
-  EnergyOperation,
   ModuleSummary,
   SampleFilter,
   SampleResult,
@@ -194,7 +194,7 @@ function operate(operation: AdminOperation) {
   return HttpResponse.json(adminSnapshot())
 }
 
-const configuredEnergy = makeEnergyState()
+export const configuredEnergy = makeEnergyState()
 let farmSample:
   | {
       hash: string
@@ -222,8 +222,6 @@ async function sampleFarm(id: unknown) {
   )
 }
 const energyFarm = mockState.settings.site_id
-const eligibleEnergy = (request: Request) =>
-  energyForFarm(new URL(request.url).searchParams.get('farm') ?? '')
 async function energyForFarm(farm: string) {
   if (!(await sampleFarm(farm))) return undefined
   if (nativeDraft.value) return farmSample?.farm === farm ? farmSample.state : undefined
@@ -372,8 +370,9 @@ function consoleSnapshot(
   return {
     ...rest,
     source: 'mock',
-    farm: new URL(request.url).searchParams.get('farm') ?? '',
-    writable: true,
+    farm: new URL(request.url).searchParams.get('farm_id') ?? '',
+    config_hash: nativeDraft.value?.hash ?? 'demo',
+    writable: !authorize(request),
     frames: energyWindow(telemetry, end, 60),
     response: state.feedback ? energyResponse(telemetry, state.feedback, end) : undefined,
     unitResponses,
@@ -621,31 +620,14 @@ export const workbenchHandlers = [
       operations: writable ? mockOperations(result.unit) : {},
     })
   }),
-  http.get('*/api/v1/energy/console', async ({ request }) => {
-    const energy = await eligibleEnergy(request)
+  ...energyControlHandlers(energyForFarm, () => nativeDraft.value?.hash ?? 'demo'),
+  http.get('*/api/v1/energy', async ({ request }) => {
+    const denied = authorize(request, accountRoles)
+    if (denied) return denied
+    const energy = await energyForFarm(new URL(request.url).searchParams.get('farm_id') ?? '')
     if (!energy) return fail('当前风场暂无能量管理数据。', 404)
     settleEnergyRestarts(energy)
     return HttpResponse.json(consoleSnapshot(energy, request))
-  }),
-  http.post('*/api/v1/energy/console', async ({ request }) => {
-    const energy = await eligibleEnergy(request)
-    if (!energy) return fail('当前风场暂无能量管理数据。', 404)
-    const operation = (await request.json()) as EnergyOperation
-    if (request.signal.aborted || !(await eligibleEnergy(request)))
-      return fail('请求已取消或风场已变化。', 409)
-    if (
-      trialLocked(
-        new URL(request.url).searchParams.get('farm') ?? '',
-        energy,
-        nativeDraft.value?.hash ?? 'demo',
-      ) &&
-      !(operation.action === 'set-enabled' && !operation.enabled)
-    )
-      return failure('主动试验期间禁止普通调节。', 409)
-    const error = applyEnergyOperation(energy, operation)
-    return error
-      ? fail(error.message, error.status)
-      : HttpResponse.json(consoleSnapshot(energy, request))
   }),
   http.post(`*/api/v1/exploration/history/query`, async ({ request }) => {
     try {

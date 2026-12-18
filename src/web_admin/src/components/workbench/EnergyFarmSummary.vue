@@ -9,44 +9,21 @@ import type { EnergyDevice } from '../../domain/workbench'
 const props = defineProps<{
   devices: readonly EnergyDevice[]
   controlDevices: readonly string[]
-  locked: boolean
-  busy: boolean
   measuredKw: number | null
   metMast: { windSpeed: number; direction: number; temperature: number }
 }>()
 const summary = computed(() => summarizeFarmDevices(props.devices))
 const scope = computed(() => summarizeControlScope(props.devices, props.controlDevices))
-const emit = defineEmits<{ save: [ids: string[], done: () => void] }>()
 const opened = ref(false)
 const group = ref('all')
-const draft = ref<string[]>([])
 const groups = computed(() => [...new Set(props.devices.map(({ group }) => group))])
 const rows = computed(() =>
   props.devices.filter((unit) => group.value === 'all' || unit.group === group.value),
 )
 const ratedKw = computed(() => props.devices.reduce((sum, unit) => sum + unit.ratedKw, 0))
-const changed = computed(
-  () =>
-    draft.value.length !== props.controlDevices.length ||
-    draft.value.some((id) => !props.controlDevices.includes(id)),
-)
-const editable = computed(() => !props.locked && !props.busy)
 function open() {
-  draft.value = [...props.controlDevices]
   group.value = 'all'
   opened.value = true
-}
-function set(ids: string[], include: boolean) {
-  if (!editable.value) return
-  draft.value = include
-    ? [...new Set([...draft.value, ...ids])]
-    : draft.value.filter((id) => !ids.includes(id))
-}
-function save() {
-  if (editable.value && changed.value)
-    emit('save', [...draft.value], () => {
-      opened.value = false
-    })
 }
 const deg = computed(() => {
   const value = props.metMast.direction
@@ -79,7 +56,7 @@ const statsLabels = [
         <button
           type="button"
           class="farm-engagement-hit"
-          aria-label="查看机组状态与投入"
+          aria-label="查看机组状态与控制范围"
           @click="open"
         />
         <div class="farm-leading">
@@ -91,7 +68,7 @@ const statsLabels = [
         </div>
         <dl class="farm-secondary">
           <div>
-            <dt class="app-caption">可控 / 已选投入</dt>
+            <dt class="app-caption">可控 / 已配置</dt>
             <dd>{{ summary.ready.length }} / {{ controlDevices.length }}</dd>
           </div>
         </dl>
@@ -192,7 +169,7 @@ const statsLabels = [
     </div>
     <el-drawer
       v-model="opened"
-      title="机组状态与投入"
+      title="机组状态与控制范围"
       size="min(100%, var(--app-drawer-width-md))"
       append-to-body
       destroy-on-close
@@ -202,31 +179,7 @@ const statsLabels = [
           <el-option label="全部分组" value="all" />
           <el-option v-for="id in groups" :key="id" :label="id" :value="id" />
         </el-select>
-        <el-button
-          size="small"
-          :disabled="!editable || !rows.length"
-          @click="
-            set(
-              rows.map(({ id }) => id),
-              true,
-            )
-          "
-          >选中当前组</el-button
-        >
-        <el-button
-          size="small"
-          :disabled="!editable || !rows.length"
-          @click="
-            set(
-              rows.map(({ id }) => id),
-              false,
-            )
-          "
-          >取消当前组</el-button
-        >
-        <span class="app-caption">{{
-          locked ? '退出全场自动投入后可更改' : '已选 ' + draft.length + ' 台'
-        }}</span>
+        <span class="app-caption">当前配置 {{ controlDevices.length }} 台</span>
       </div>
       <el-table :data="rows" row-key="id" aria-label="机组状态明细" size="small">
         <el-table-column prop="id" label="机组" min-width="90" />
@@ -252,23 +205,12 @@ const statsLabels = [
             ></template
           >
         </el-table-column>
-        <el-table-column label="投入控制" min-width="88" align="center">
-          <template #default="{ row }"
-            ><el-switch
-              size="small"
-              :aria-label="row.id + ' 投入控制'"
-              :model-value="draft.includes(row.id)"
-              :disabled="!editable"
-              @change="set([row.id], $event === true)"
-          /></template>
-        </el-table-column>
-      </el-table>
-      <template #footer>
-        <el-button size="small" :disabled="busy" @click="opened = false">取消</el-button>
-        <el-button size="small" type="primary" :disabled="!changed || !editable" @click="save"
-          >保存</el-button
+        <el-table-column label="控制范围" min-width="88" align="center"
+          ><template #default="{ row }">{{
+            controlDevices.includes(row.id) ? '已纳入' : '未纳入'
+          }}</template></el-table-column
         >
-      </template>
+      </el-table>
     </el-drawer>
   </section>
 </template>
