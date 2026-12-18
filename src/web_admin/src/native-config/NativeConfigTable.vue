@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTaskRuntime } from '../composables/useTaskRuntime'
 import TablePager from '../components/workbench/TablePager.vue'
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { useTableViewport } from '../composables/useTableViewport'
@@ -63,6 +64,14 @@ const selected = ref<Table>()
 const table = computed(() =>
   selected.value && choices.value.includes(selected.value) ? selected.value : choices.value[0]!,
 )
+const {
+  isTask,
+  states,
+  status: taskStatus,
+  allowed: canToggle,
+  toggle,
+  pending: taskPending,
+} = useTaskRuntime(table)
 const data = ref<Row[]>([]),
   cols = ref<Column[]>([]),
   total = ref(0),
@@ -848,16 +857,59 @@ async function remove(row: Row) {
                 : valueText(row[c.name]) || '—'
           }}</template>
         </el-table-column>
-        <el-table-column v-if="!readonlyTables.has(table)" label="操作" width="108" fixed="right">
+        <el-table-column
+          v-if="isTask"
+          label="运行状态"
+          width="132"
+          fixed="right"
+          show-overflow-tooltip
+        >
+          <template #default="{ row }"
+            ><el-tag
+              :type="
+                !states.get(row.id)?.ready
+                  ? 'warning'
+                  : states.get(row.id)?.running
+                    ? 'success'
+                    : 'info'
+              "
+              :title="states.get(row.id)?.service"
+              >{{ taskStatus(row.id) }}</el-tag
+            ></template
+          >
+        </el-table-column>
+        <el-table-column
+          v-if="!readonlyTables.has(table)"
+          label="操作"
+          :width="isTask ? 166 : 108"
+          fixed="right"
+        >
           <template #default="{ row }">
+            <el-button
+              v-if="isTask"
+              link
+              :type="states.get(row.id)?.running ? 'warning' : 'primary'"
+              :loading="taskPending === row.id"
+              :disabled="loading || busy || !canToggle(row.id)"
+              @click="toggle(row.id)"
+              >{{ states.get(row.id)?.running ? '停止' : '启动' }}</el-button
+            >
             <el-button
               link
               type="primary"
-              :disabled="loading || busy"
+              :disabled="
+                loading || busy || (isTask && (!!taskPending || states.get(row.id)?.running))
+              "
               @click="start(row, $event.currentTarget)"
               >编辑</el-button
             >
-            <el-button link type="danger" :disabled="loading || busy" @click="remove(row)"
+            <el-button
+              link
+              type="danger"
+              :disabled="
+                loading || busy || (isTask && (!!taskPending || states.get(row.id)?.running))
+              "
+              @click="remove(row)"
               >删除</el-button
             >
           </template>

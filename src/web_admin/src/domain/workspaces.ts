@@ -37,7 +37,7 @@ export const adminPreviewMenu = [
     pages: [
       ['Overview', '系统监控'],
       ['Config', '基本配置'],
-      ['TaskConfig', '任务配置'],
+      ['TaskConfig', '任务管理'],
       ['Debug', '系统诊断'],
       ['Pipeline', '数据治理'],
       ['Users', '用户管理'],

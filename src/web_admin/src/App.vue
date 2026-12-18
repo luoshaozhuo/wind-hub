@@ -517,7 +517,7 @@ const energySection = computed(() =>
           </section>
           <section v-else-if="menu === 'TaskConfig'" class="configuration-workspace">
             <header class="configuration-heading">
-              <h1 class="app-section-title">任务配置</h1>
+              <h1 class="app-section-title">任务管理</h1>
             </header>
             <TaskFlowMap
               :farm="activeSite"

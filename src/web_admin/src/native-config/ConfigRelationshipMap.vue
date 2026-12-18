@@ -13,10 +13,6 @@ import {
 } from '@xyflow/vue'
 import { Connection, Lock, Remove } from '@element-plus/icons-vue'
 import '@xyflow/vue/style.css'
-import InfrastructureEditor from '../components/configuration/InfrastructureEditor.vue'
-import { scopedInventory } from './inventory'
-import DeploymentServerInstances from '../components/configuration/DeploymentServerInstances.vue'
-import { useDeploymentHosts } from '../composables/useDeploymentHosts'
 import { getFarmDraft, workingFarmRows } from './configDraft'
 import type { DraftTable } from '../domain/configDraftSchema'
 import ConfigDraftEditor from '../components/workbench/ConfigDraftEditor.vue'
@@ -31,16 +27,6 @@ import { nativeDraft } from './store'
 
 const props = defineProps<{ farm: string; base: string; native: boolean; initial?: string }>()
 
-const editableInventory = computed(() => props.native && nativeDraft.value?.version === '2.1.0')
-const inventory = computed(() => scopedInventory(nativeDraft.value?.inventory, props.farm))
-const { rows: hosts, query: hostQuery } = useDeploymentHosts(
-  computed(() => props.farm),
-  computed(() => !!props.farm && !editableInventory.value),
-)
-const serverCount = computed(() =>
-  editableInventory.value ? inventory.value.servers.length : hosts.value.length,
-)
-const refreshServers = () => hostQuery.refetch()
 const selected = ref('')
 const drawerOpen = ref(false)
 const contentReady = useDrawerContent(drawerOpen, selected)
@@ -105,8 +91,6 @@ const totals = computed<Record<string, number>>(() => {
   if (!old)
     return {
       ...(scopeReady.value ? counts.value : {}),
-      deploymentServers: serverCount.value,
-      infrastructureCount: inventory.value.instances.length,
     }
   return {
     ...compatible.value?.counts,
@@ -116,7 +100,6 @@ const totals = computed<Record<string, number>>(() => {
     dev_model: old.device_models.length,
     dev_group: old.device_groups.length,
     inst_device: old.instances.length,
-    deploymentServers: serverCount.value,
   }
 })
 const statuses = computed(() =>
@@ -161,10 +144,8 @@ const drawEdges: Edge[] = links.map((link) => {
 })
 const inLoad = computed(() => props.native && !scopeReady.value && !error.value)
 const lockedNodes = computed<Readonly<Record<string, string | undefined>>>(() => {
-  if (props.native)
-    return editableInventory.value ? {} : { infrastructure: '基础设施需要 2.1.0 工作库' }
+  if (props.native) return {}
   return {
-    infrastructure: '基础设施需要 2.1.0 工作库',
     sets: '兼容配置不单独维护测点集，可到点表查看测点。',
   }
 })
@@ -204,7 +185,6 @@ const upstreamHint = (id: string) =>
 const compatibleViews = computed(() => compatible.value?.byEntity[selected.value])
 function openNode(id: string) {
   if (!byId[id] || nodeUnavailable(id)) return
-  if (id === 'servers' && !editableInventory.value) refreshServers()
   selected.value = id
   drawerOpen.value = true
 }
@@ -400,23 +380,10 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
     :title="activeEntity?.title ?? '配置'"
   >
     <template v-if="drawerOpen && activeEntity">
-      <p v-if="(!native && selected !== 'servers') || !contentReady" class="entity-summary">
+      <p v-if="!native || !contentReady" class="entity-summary">
         {{ activeEntity.detail }}
       </p>
       <el-skeleton v-if="!contentReady" :rows="3" animated />
-      <InfrastructureEditor
-        v-else-if="editableInventory && (selected === 'servers' || selected === 'infrastructure')"
-        :key="farm + selected"
-        :farm="farm"
-        :services="selected === 'infrastructure'"
-      />
-      <DeploymentServerInstances
-        v-else-if="selected === 'servers'"
-        :key="farm"
-        :site-id="farm"
-        in-drawer
-        @updated="refreshServers"
-      />
       <NativeConfigTable
         v-else-if="native"
         :key="activeEntity.id"

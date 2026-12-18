@@ -1130,18 +1130,29 @@ export function getConfigCounts(file: Snapshot, tables: readonly Table[], farm: 
   return withDb(file, (db) =>
     Object.fromEntries(
       [...new Set(tables)].map((table) => {
-        const scoped = tableColumns(db, table).some((c) => c.name === 'farm_id')
+        const { filters, args } = tableScope(tableColumns(db, table), table, farm)
+        const where = filters.length ? ' WHERE ' + filters.join(' AND ') : ''
         return [
           table,
-          Number(
-            query(
-              db,
-              'SELECT count(*) FROM ' + quote(table) + (scoped ? ' WHERE farm_id=?' : ''),
-              scoped ? [farm] : [],
-            )[0]?.[0],
-          ),
+          Number(query(db, 'SELECT count(*) FROM ' + quote(table) + where, args)[0]?.[0]),
         ]
       }),
+    ),
+  )
+}
+
+// Use the same service ownership as the editable task table and the DB's effective flags.
+export function taskBindings(file: Snapshot, table: Table, farm: string) {
+  const owner = parents[table]
+  if (!owner || !table.startsWith('task_')) throw Error('未知任务表')
+  const [service, field] = owner
+  return withDb(file, (db) =>
+    rows(
+      db,
+      `SELECT t.id, t.effective_enabled, t.service_enabled, t.farm_enabled,
+ s.id AS service_id,s.hostname FROM ${quote(table + '_view')} t
+ JOIN ${quote(service)} s ON s.id=t.${quote(field)} WHERE t.farm_id=?`,
+      [farm],
     ),
   )
 }

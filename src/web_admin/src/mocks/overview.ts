@@ -1,3 +1,4 @@
+import { taskHandlers, clearTasks } from './taskRuntime'
 import { readCompose, validAssignments, permitted, observeServers, registry } from './registry'
 import { servicePlan } from '../domain/serviceLinks'
 import { mockHostRegistration } from '../domain/hostRegistration'
@@ -50,6 +51,20 @@ export function deploymentSnapshot(farm: string) {
     new Date().toISOString(),
     !farm,
   )
+  // Mock readiness is sampled separately from the saved deployment plan.
+  for (const unit of view.units) {
+    if (
+      unit.runtime === 'running' &&
+      !unit.health &&
+      view.hosts.some((h) => h.id === unit.hostId && h.observationReachability === 'reachable')
+    ) {
+      unit.health = {
+        summary: 'READY',
+        sampledAt: new Date().toISOString(),
+        checks: [{ label: 'Mock 服务就绪检查', value: 'READY', tone: 'success' }],
+      }
+    }
+  }
   return {
     ...view,
     servers: observeServers(farm, view),
@@ -592,6 +607,7 @@ function instanceOperation(id: string, address: string, action: Lifecycle, farm:
   const { states, installs } = instanceRuntime(farm)
   const key = instanceKey(target.host.id, address, target.unit.hostname)
   states[key] = next
+  if (next !== 'running') clearTasks(farm, target.unit.id)
   if (action === 'install') installs[key] = crypto.randomUUID()
   try {
     sessionStorage.setItem(runtimeStorageKey(farm), JSON.stringify({ states, installs }))
@@ -669,6 +685,7 @@ function historicalRows(search: URLSearchParams) {
 }
 
 export const overviewHandlers = [
+  ...taskHandlers(deploymentSnapshot),
   http.post('*/api/v1/admin/runtime/registration', async ({ request }) => {
     const { farm, node, previous } = (await request.json()) as {
       farm: string

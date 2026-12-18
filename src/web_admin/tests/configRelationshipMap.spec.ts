@@ -214,7 +214,6 @@ describe('configuration relationship map', () => {
     expect(status('tables')).toMatchObject({ state: 'blocked', count: 1 })
     expect(status('models')).toMatchObject({ state: 'blocked', missing: ['tables'] })
     expect(status('devices')).toMatchObject({ state: 'blocked', missing: ['models'] })
-    expect(status('servers')).toMatchObject({ state: 'empty', missing: [] })
     totals.pt_set = 1
     expect(status('points').state).toBe('blocked')
     totals.pt_group = 1
@@ -228,19 +227,13 @@ describe('configuration relationship map', () => {
     expect(status('pointGroups').state).toBe('ready')
   })
 
-  it('requires servers before infrastructure and makes groups upstream of points', () => {
-    expect(entities).toHaveLength(13)
-    const infra = entities.find((e) => e.id === 'infrastructure')!
-    expect(entityStatus(infra, {}).missing).toEqual(['servers'])
-    expect(entityStatus(infra, { deploymentServers: 1, infrastructureCount: 2 }).count).toBe(2)
-    expect(entities.some((node) => ['brokers', 'outputs'].includes(node.id))).toBe(false)
-    const servers = entities.find((node) => node.id === 'servers')!
-    expect(servers.tables).toEqual([])
-    expect(entityStatus(servers, { deploymentServers: 2 })).toEqual({
-      count: 2,
-      state: 'ready',
-      missing: [],
-    })
+  it('keeps deployment resources out of the configuration graph', () => {
+    expect(entities).toHaveLength(11)
+    expect(
+      entities.some((node) =>
+        ['servers', 'infrastructure', 'brokers', 'outputs'].includes(node.id),
+      ),
+    ).toBe(false)
     expect(links).toContainEqual({ from: 'pointGroups', to: 'points' })
     expect(links).toContainEqual({ from: 'quantities', to: 'units' })
     expect(links).not.toContainEqual({ from: 'units', to: 'quantities' })

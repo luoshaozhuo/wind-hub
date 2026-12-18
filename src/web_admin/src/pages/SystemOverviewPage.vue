@@ -104,11 +104,10 @@ async function addInstance(hostname: string, address: string, role: Role, instan
   audit.record({
     actor: account.current?.name ?? '当前会话',
     category: '部署',
-    action: '添加并安装',
+    action: '部署',
     target: hostname + ' / ' + role,
     result: '成功',
   })
-  feedback.success('模块已添加并安装，可以启动。')
 }
 const selected = ref<Selection | null>(null)
 let selectionGeneration = 0
@@ -352,6 +351,8 @@ async function run(action: Lifecycle) {
           <ComposeDeploymentGrid
             v-if="data"
             :plan="compose"
+            :farm="farm"
+            @refresh="refetch()"
             :database-hash="workingDatabase?.hash"
             :data="data"
             :refreshed-at="dataUpdatedAt"

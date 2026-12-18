@@ -84,3 +84,19 @@ it('checks engine presence and usability only when SSH is available', () => {
   expect(check('192.0.2.249')).toEqual({ ping: true, ssh: true, engine: 'missing' })
   expect(check('192.0.2.250')).toEqual({ ping: false, ssh: false, engine: 'unchecked' })
 })
+
+it('plans two managed Redis instances independently without starting them', () => {
+  const empty = {
+    nodes: [{ hostname: 'site', address: 'localhost', services: [] }],
+    baseline: '',
+    doc: { services: {} },
+  }
+  const first = addModule(empty, 'site', 'redis', 'redis-1')
+  const both = addModule(first, 'site', 'redis', 'redis-2')
+  expect(both.nodes[0]?.services).toEqual(['redis-1', 'redis-2'])
+  expect(both.doc.services).toMatchObject({
+    'redis-1': { restart: 'always' },
+    'redis-2': { restart: 'always' },
+  })
+  expect(empty.nodes[0]?.services).toEqual([])
+})

@@ -257,7 +257,7 @@ function lit(kind: TaskConfigTab) {
     v-model="drawerOpen"
     append-to-body
     modal-class="config-fast-drawer"
-    :title="endpointInfo?.title ?? (task ? metadata[task].title : '任务配置')"
+    :title="endpointInfo?.title ?? (task ? metadata[task].title : '任务管理')"
     size="min(1040px, 100vw)"
   >
     <template v-if="endpoint">
