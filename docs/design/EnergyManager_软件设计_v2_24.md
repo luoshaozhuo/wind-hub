@@ -1,6 +1,6 @@
 <h1 class="title">EnergyManager 软件设计</h1>
 
-<p class="subtitle">v2_24 · 20261213 · EnergyManager 软件设计</p>
+<p class="subtitle">v2_24 · 20261218 · EnergyManager 软件设计</p>
 
 <style>
 body {
@@ -282,6 +282,7 @@ pre code {
     - 8.8.3. 最小 Python 接口、装配及扩展原型
     - 8.8.4. 异常及验收边界
   - 8.9. 可组合信号处理架构
+  - 8.10. 主动试验与评价协作
     - 8.9.1. 三阶段固定职责与选型
     - 8.9.2. 输入输出契约、状态生命周期
     - 8.9.3. 最小 Python 原型与组合
@@ -856,11 +857,11 @@ flowchart TB
 
 #### 1.1.5.3 业务规则
 
-系统应提供九项 Common 服务能力，其中 `Watch` 负责全部持续观察；本模块仅有遥控使能与遥调目标设置两项专属业务 RPC。模块只定义其实际返回内容和 Topic/Filter/Payload，不复制公共请求帧和错误。接口消息、字段、错误与时序统一在第 7 章定义。
+系统应提供九项 Common 服务能力，其中 `Watch` 负责全部持续观察；专属 RPC 包括遥控使能、遥调目标、试验启动、中止及查询。模块只定义其实际返回内容和 Topic/Filter/Payload，不复制公共请求帧和错误。接口消息、字段、错误与时序统一在第 7 章定义。
 
 #### 1.1.5.4 关键约束
 
-1. 对外提供九个通用 RPC 与两个专属业务 RPC；持久化配置修改仍由 Configuration Service 负责。
+1. 对外提供九个通用 RPC 与五个专属业务 RPC；持久化配置修改仍由 Configuration Service 负责。
 2. 遥控是运行期使能，不改变 D1 配置及 PLC 原始使能；遥调是目标输入，不直接控制设备。运行授权不得突破配置及设备实际控制权。
 3. 每一控制模式仅一个有效目标来源，目标超时或非法输入不得维持虚假有效状态。
 4. 遥信／遥测必须包含完整实际设备输入及逐台输出，不能只提供全场汇总。不同通道、周期和异步执行结果明确关联。
@@ -1179,6 +1180,8 @@ flowchart TD
 | `EM-SC-013` | 调度员远程启停控制功能或单机通道 | UR-01,UR-02,UR-04,UR-05 | 4 个已定义分支；详见 §2.4.1 |
 | `EM-SC-014` | 调度员通过遥调发送绝对目标、增量及事件动作 | UR-01,UR-05 | 5 个已定义分支；详见 §2.4.1 |
 | `EM-SC-027` | 配置接口鉴权及不支持语义 | UR-05 | 1 个已定义分支；详见 §2.4.1 |
+
+**试验用例分支。** 调试员在 EM-UC-02 中按第 8.10 节选择已生效方案，启动后依据原请求查证，按轮次通过 EM-UC-03 观察；试验结束或主动中止后核验恢复状态。失权或缺少准入证据拒绝继续，未核实的旧写按 EM-UC-05 收敛。
 
 ### 2.2.3 EM-UC-03 控制数据监视
 
@@ -2207,7 +2210,7 @@ EnergyManager 不直接接触工业现场网，不实现 ADS/Modbus/IEC104 设�
 
 ## 7.1 接口与契约归属
 
-**契约依据：**九项公共 RPC（含 Watch）遵守《Common 接口设计》最新版第五章；业务专属仅实现 `SetControlEnabled`、`SetControlTarget` 两项 Unary。Configuration 的 `GetServiceRuntimeConfig` 是唯一运行配置获取入口，返回同一 SQLite 快照的类型化 DTO 和全部正式 View 的全局 `config_hash`。Core 是宿主复用的工业协议 Client 技术层；EnergyManager 不直接管理原生 PLC Session，也不注册 Core CommonService。EnergyManager 的工业测量由约定的 Redis/状态通路进入，下发控制经 Commander→Gateway；不得因 Core 具备写入能力而绕过 Commander 的安全受理、Fencing 与审计。
+**契约依据：**九项公共 RPC（含 Watch）遵守《Common 接口设计》最新版第五章；业务专属实现表 7-3 所列五项 Unary。Configuration 的 `GetServiceRuntimeConfig` 是唯一运行配置获取入口，返回同一 SQLite 快照的类型化 DTO 和全部正式 View 的全局 `config_hash`。Core 是宿主复用的工业协议 Client 技术层；EnergyManager 不直接管理原生 PLC Session，也不注册 Core CommonService。EnergyManager 的工业测量由约定的 Redis/状态通路进入，下发控制经 Commander→Gateway；不得因 Core 具备写入能力而绕过 Commander 的安全受理、Fencing 与审计。
 
 <p class="table-caption">表 7-1 接口与契约归属（接口类别、契约归属）</p>
 
@@ -2221,7 +2224,7 @@ EnergyManager 不直接接触工业现场网，不实现 ADS/Modbus/IEC104 设�
 
 ## 7.2 服务管理及专用接口契约
 
-**（1）对外 gRPC 服务。** 本模块实现九项 Common RPC（含 Watch）和 EnergyManagerService 的两个专用 Unary RPC。通用接口的消息定义、字段号、统一错误与版本语义以《Common 接口设计》及 `src/contracts/common.proto` 为准；本模块只规定响应内容及数据来源。
+**（1）对外 gRPC 服务。** 本模块实现九项 Common RPC（含 Watch）和 EnergyManagerService 的五个专用 Unary RPC。通用接口的消息定义、字段号、统一错误与版本语义以《Common 接口设计》及 `src/contracts/common.proto` 为准；本模块只规定响应内容及数据来源。
 
 <p class="table-caption">表 7-2 EnergyManager CommonService 实现内容</p>
 
@@ -2237,9 +2240,9 @@ EnergyManager 不直接接触工业现场网，不实现 ADS/Modbus/IEC104 设�
 | `ReloadConfig` | 本模块对新配置的校验、准备和安全生效结果 | 不更新 Configuration 数据库；失败保持原有效配置 |
 | `Watch` | 必须支持 `service.status` 与已注册的 EnergyManager Topic；业务类型定义见本节 | 公共帧、Gap、鉴权和流控按 Common 契约 |
 
-业务专用 RPC **仅保留** `SetControlEnabled` 和 `SetControlTarget`（Unary）。所有实时观测统一通过 `CommonService.Watch`；EnergyManager 在业务 Proto 中定义 Topic、Filter 和 Payload，不能复制公共 Frame、Gap、序号和连接生命周期。业务消息仍保留真实控制周期和 Commander 结果关联。专属接口目标定义在本设计第 7.2.1 节，类型化配置目标定义在第 7.2.1 节；对应实现文件拟为 `src/contracts/energy_manager.proto` 和 `src/contracts/energy_manager_config.proto`，但现有文件不得作为设计依据。
+业务专用 RPC 包括两项生产控制和三项试验接口（Unary）。所有实时观测统一通过 `CommonService.Watch`；EnergyManager 在业务 Proto 中定义 Topic、Filter 和 Payload，不能复制公共 Frame、Gap、序号和连接生命周期。业务消息仍保留真实控制周期和 Commander 结果关联。专属接口目标定义在本设计第 7.2.1 节，类型化配置目标定义在第 7.2.1 节；对应实现文件拟为 `src/contracts/energy_manager.proto` 和 `src/contracts/energy_manager_config.proto`，但现有文件不得作为设计依据。
 
-**（2）专用接口输入输出及公共 Watch 的业务数据。** 两项专用 RPC 不再拆分其他业务查询；异步执行结果使用 Common.Watch 的控制执行 Topic 关联。
+**（2）专用接口输入输出及公共 Watch 的业务数据。** 试验状态按原标识查询；异步执行结果使用 Common.Watch 的控制执行 Topic 关联。
 
 <p class="table-caption">表 7-3 EnergyManager 专用命令与公共持续观测的输入输出</p>
 
@@ -2247,6 +2250,9 @@ EnergyManager 不直接接触工业现场网，不实现 ADS/Modbus/IEC104 设�
 |---|---|---|---|
 | `SetControlEnabled` | `request_id`；`scope`（整体／模式／单机）；适用的 `control_mode` 或 `device_id`、`channel`；`enabled` | `request_id`、`accepted`、`effective_enabled`、`error_code`、`message`、`processed_at` | 修改 D3 运行使能，不改 D1 或 PLC；未授权、未知设备、非法通道或超出配置许可拒绝；在途 Commander 命令仍查询终局 |
 | `SetControlTarget` | `request_id`、`control_mode`、目标 `ControlTarget`（`oneof`，表 7-7）、`event_id`、`action_active`、`target_timestamp`、`expires_at`；`target_source` 由服务端可信入口和已生效配置确定，非请求字段 | `request_id`、`accepted`、已受理目标/有效性、`error_code`、`message`、`processed_at` | 写入 UR-01 的运行目标输入，不直接产生设备写入；错误量纲、非有限数、来源不匹配、超时/乱序/增量重复拒绝或幂等，不把受理当作达标 |
+| `StartTrial` | TrialStart | TrialStatus | 仅受理已发布、已授权方案，重复请求回读原试验 |
+| `AbortTrial` | TrialAbort | TrialStatus | 阻止新一轮提交，进入受控退出，不撤销已发生的物理动作 |
+| `GetTrial` | TrialLookup | TrialStatus | 只读，支持按启动请求查证超时 |
 
 公共 `Watch` 的功能不在专属 RPC 表中计数，见表 7-2 和本节 Topic 契约。
 
@@ -2460,7 +2466,7 @@ sequenceDiagram
 
 ### 7.2.1 专用接口完整 Protobuf 目标契约与字段校验
 
-本节冻结 EnergyManager 两项专用 Unary RPC，以及由 Common.Watch 引用的业务强类型消息的字段号、枚举及归属。所有公共消息仍引用 `contracts/common.proto`，不得复制 `CommonService` 和 `GetService*` 类型。数值在进入算法前转换至第三章统一单位；`optional` 表示字段存在性，不以默认 `0` 代表“没有测量”。
+本节冻结 EnergyManager 五项专用 Unary RPC，以及由 Common.Watch 引用的业务强类型消息的字段号、枚举及归属。所有公共消息仍引用 `contracts/common.proto`，不得复制 `CommonService` 和 `GetService*` 类型。数值在进入算法前转换至第三章统一单位；`optional` 表示字段存在性，不以默认 `0` 代表“没有测量”。
 
 ```protobuf
 syntax = "proto3";
@@ -2472,6 +2478,9 @@ import "google/protobuf/timestamp.proto";
 service EnergyManagerService {
   rpc SetControlEnabled(SetControlEnabledRequest) returns (SetControlEnabledResponse);
   rpc SetControlTarget(SetControlTargetRequest) returns (SetControlTargetResponse);
+rpc StartTrial(TrialStart) returns (TrialStatus);
+  rpc AbortTrial(TrialAbort) returns (TrialStatus);
+  rpc GetTrial(TrialLookup) returns (TrialStatus);
   // Watch 由通用 windhub.common.v1.CommonService 提供
 }
 
@@ -2657,6 +2666,37 @@ message AllocationCycleRecord {
   bool feasible = 12;
   string reason = 13;
 }
+message TrialStart {
+  string request_id = 1;
+  string farm_id = 2;
+  string plan_id = 3;
+  string config_hash = 4;
+  google.protobuf.Timestamp expires_at = 5;
+  repeated string confirmed_device_ids = 6;
+}
+message TrialAbort {
+  string request_id = 1;
+  string farm_id = 2;
+  string trial_id = 3;
+  string reason = 4;
+}
+message TrialLookup {
+  string farm_id = 1;
+  oneof key { string trial_id = 2; string start_request_id = 3; }
+}
+message TrialStatus {
+  string trial_id = 1;
+  string start_request_id = 2;
+  string phase = 3;
+  uint32 round_index = 4;
+  string plan_id = 5;
+  string config_hash = 6;
+  repeated string cycle_ids = 7;
+  string reason = 8;
+  google.protobuf.Timestamp changed_at = 9;
+  string recovery_state = 10;
+}
+
 message CommandItemExecution {
   string command_id = 1;
   string device_id = 2;
@@ -2667,6 +2707,7 @@ message CommandItemExecution {
   google.protobuf.Timestamp observed_at = 7;
   bool io_settled = 8;
   string outcome = 9;
+  google.protobuf.Timestamp dispatched_at = 10;
 }
 message CommandExecutionUpdate {
   string cycle_id = 1;
@@ -2677,6 +2718,9 @@ message CommandExecutionUpdate {
   string error_code = 6;
   string message = 7;
   string dispatch_config_hash = 8;
+  google.protobuf.Timestamp submitted_at = 9;
+  optional string trial_id = 10;
+  optional uint32 round_index = 11;
 }
 // 以下均为 Common.Watch 的业务 Filter/Payload；公共帧及 Gap 由 common.proto 定义。
 message FarmStatisticsWatchFilter {
@@ -2712,7 +2756,7 @@ message ControlExecutionWatchFilter {
 }
 ```
 
-<p class="table-caption">表 7-13 EnergyManager 专用 Proto 全字段类型、单位、合法域与副作用（189 项）</p>
+<p class="table-caption">表 7-13 EnergyManager 专用 Proto 控制及观测字段类型、单位、合法域与副作用</p>
 
 | 消息.字段（编号） | Proto 类型 | 单位 | 有效性、来源及异常副作用 |
 |---|---|---|---|
@@ -2878,6 +2922,7 @@ message ControlExecutionWatchFilter {
 | `CommandItemExecution.observed_at` (7) | `google.protobuf.Timestamp` | UTC Timestamp | 保留真实 UTC 时标；不得以封装发送时刻代替采样/计算时刻 |
 | `CommandItemExecution.io_settled` (8) | `bool` | — | Commander 单条原生 I/O 可信收敛标志；即使 true 也不代表物理功率达标，false 时禁止依据已受理响应释放安全隔离 |
 | `CommandItemExecution.outcome` (9) | `string` | — | 保留 Commander 封闭的 CONFIRMED_SUCCESS/CONFIRMED_FAILURE/UNKNOWN/NOT_SENT 结果类别；与 state、progress 及 io_settled 分离 |
+| `CommandItemExecution.dispatched_at` (10) | `google.protobuf.Timestamp` | UTC | 透传 Commander 命令结果同名字段，无证据保持缺失 |
 | `CommandExecutionUpdate.cycle_id` (1) | `string` | — | 真实身份/引用；必需时非空并验证归属，不得跨设备、周期或场站混用 |
 | `CommandExecutionUpdate.request_id` (2) | `string` | — | 真实身份/引用；必需时非空并验证归属，不得跨设备、周期或场站混用 |
 | `CommandExecutionUpdate.items` (3) | `repeated CommandItemExecution` | — | 逐命令真实进展，稳定匹配 command_id、device_id 与通道；有界列表；按声明用途验证重复和对象授权 |
@@ -2886,6 +2931,9 @@ message ControlExecutionWatchFilter {
 | `CommandExecutionUpdate.error_code` (6) | `string` | — | 稳定受控诊断/拒绝原因；不得掩盖 UNKNOWN、未执行或权限拒绝 |
 | `CommandExecutionUpdate.message` (7) | `string` | — | 脱敏诊断信息；不能代替结构化结果/状态 |
 | `CommandExecutionUpdate.dispatch_config_hash` (8) | `string` | — | 按对应正式 UR、业务角色和已生效配置校验；缺失、不适用和默认值不能冒充真实业务事实 |
+| `CommandExecutionUpdate.submitted_at` (9) | `google.protobuf.Timestamp` | UTC | EM 首次实际提交 Commander 的调用时刻，非受理时间 |
+| `CommandExecutionUpdate.trial_id` (10) | optional string | — | 试验关联标识，生产控制不带 |
+| `CommandExecutionUpdate.round_index` (11) | optional uint32 | — | 试验轮次从 1 开始，与试验 ID 同时出现 |
 | `FarmStatisticsWatchFilter.farm_id` (1) | `string` | — | 真实身份/引用；必需时非空并验证归属，不得跨设备、周期或场站混用 |
 | `FarmStatisticsWatchFilter.channel` (2) | `ControlChannel` | — | 枚举须匹配业务模式/设备通道；UNSPECIFIED 不接受为必需值 |
 | `FarmStatisticsWatchFilter.fields` (3) | `repeated string` | — | 有界列表；按声明用途验证重复和对象授权 |
@@ -2990,6 +3038,38 @@ message EnergyManagerRuntimeConfig {
   repeated EnergyAllocationPolicyOptions allocation_policies = 6;
   repeated EnergyDeviceBinding device_bindings = 7;
   repeated EnergyPointBinding point_bindings = 8;
+  repeated TrialPlan trial_plans = 9;
+}
+message TrialPlan {
+  string plan_id = 1;
+  repeated string device_ids = 2;
+  ControlChannel channel = 3;
+  string algorithm_id = 4;
+  uint32 repeats = 5;
+  uint32 max_wait_ms = 6;
+  uint32 hold_ms = 7;
+  uint32 recovery_ms = 8;
+  uint32 total_budget_ms = 9;
+  repeated TrialCase cases = 10;
+  bool enabled = 11;
+}
+message TrialCase {
+  double step = 1;
+  string unit = 2;
+  repeated TrialRange entry_ranges = 3;
+  repeated TrialSetting settings = 4;
+}
+message TrialRange {
+  string signal = 1;
+  double lower = 2;
+  double upper = 3;
+  string unit = 4;
+  uint32 window_ms = 5;
+}
+message TrialSetting {
+  string parameter_id = 1;
+  double value = 2;
+  string unit = 3;
 }
 message EnergyManagerServiceOptions {
   string bind_host = 1;
@@ -3295,6 +3375,7 @@ message EnergyPointBinding {
 | `EnergyManagerRuntimeConfig.allocation_policies` (6) | `repeated EnergyAllocationPolicyOptions` | — | 有界列表；按声明用途验证重复和对象授权 |
 | `EnergyManagerRuntimeConfig.device_bindings` (7) | `repeated EnergyDeviceBinding` | — | 有界列表；按声明用途验证重复和对象授权 |
 | `EnergyManagerRuntimeConfig.point_bindings` (8) | `repeated EnergyPointBinding` | — | 有界列表；按声明用途验证重复和对象授权 |
+| `EnergyManagerRuntimeConfig.trial_plans` (9) | `repeated TrialPlan` | — | 按 plan_id 唯一，同场展开冻结对象，空集禁用试验，字段约束见 §8.10 |
 | `EnergyManagerServiceOptions.bind_host` (1) | `string` | — | 按对应正式 UR、业务角色和已生效配置校验；缺失、不适用和默认值不能冒充真实业务事实 |
 | `EnergyManagerServiceOptions.port` (2) | `uint32` | — | 按对应正式 UR、业务角色和已生效配置校验；缺失、不适用和默认值不能冒充真实业务事实 |
 | `EnergyManagerServiceOptions.redis_endpoint` (3) | `string` | — | 按对应正式 UR、业务角色和已生效配置校验；缺失、不适用和默认值不能冒充真实业务事实 |
@@ -4093,7 +4174,7 @@ sequenceDiagram
 | 非优化分配 | 模式、方向、权重/优先级、上下限、容差 | 按第 8.2 节策略在指定容差内形成可行输出并报告残差 | 权重为零、能力不足、可行域为空或数值异常均须明确诊断；不允许结果越限 |
 | 优化分配 | 完整数学目标、约束、求解器及预算 | 数值可行、状态明确、停止条件可观测 | 未定义或未实现的模型/求解器配置必须拒绝，不默认替换成另一策略；超时不伪报最优 |
 
-程序实现不得以可插拔形式存在为由宣称某策略已支持。`GetCapabilities.features` 仅公布实际可调用的两项专属 RPC、已经启用的 Watch Topic，以及经过类型校验且具备相应功能测试的控制律、模式与分配算法。全部可配置算法必须具有明示的输入、状态初始化、单位、终止条件和拒绝语义；未知枚举、NaN/Inf、重复/回退时标、零或负采样间隔不得隐式自动修正。
+程序实现不得以可插拔形式存在为由宣称某策略已支持。`GetCapabilities.features` 仅公布实际可调用的五项专属 RPC、已经启用的 Watch Topic，以及经过类型校验且具备相应功能测试的控制律、模式与分配算法。全部可配置算法必须具有明示的输入、状态初始化、单位、终止条件和拒绝语义；未知枚举、NaN/Inf、重复/回退时标、零或负采样间隔不得隐式自动修正。
 
 **浮点判定：**设备 P/Q 安全边界属于硬约束，运算误差容差来自正式 `tau_p`、`tau_q` 及设备指令分辨率，不能通过扩大容差放松物理上下限；算法输入输出不得含 NaN/Inf。上位机功率目标不可能完成时，可以报告可行解及未满足量，不能将不可行目标默认视为成功完成。
 
@@ -4872,6 +4953,40 @@ target_output = target_pipeline.run(target_sample, context)
 
 EM-TC-01 验收算子顺序的非交换性、输入时效、输出重新平衡、模式/设备/通道状态隔离及 INR/PFR 快速控制；EM-TC-04 验收非法配置拒绝、原子 Reload 与选择性重置；EM-TC-05 验收缺测/坏质量/时标故障、恢复与 UNKNOWN。单模块允许符合正式契约的可控替身，真实跨模块/设备容器测试由统一跨模块测试设计验收。
 
+## 8.10 主动试验与评价协作
+
+**UR-05、EM-UC-02 的试验分支及 EM-UC-03 的观测分支。** 授权调试员通过 Web Server 或受限 CLI 对已生效方案发起试验。生产循环承担实时准入和退出。EE 只做观测、评分与参数比较，不提供控制许可。第三方控制权未明确移交时拒绝试验。每场同时最多一项，不允许通过普通目标接口绕过试验锁。调度保护、闭锁、失权及更高优先级控制始终优先。
+
+```mermaid
+%%{init: {"state": {"useMaxWidth": true}}}%%
+stateDiagram-v2
+    [*] --> WAITING : 完成授权并登记意图
+    WAITING --> APPLYING : 工况连续达标
+    APPLYING --> RECOVERING : 保持结束
+    APPLYING --> STOPPING : 中止或失权
+    WAITING --> STOPPING : 中止或超时
+    RECOVERING --> WAITING : 已恢复且还有下一轮
+    RECOVERING --> COMPLETED : 已恢复且全部完成
+    RECOVERING --> STOPPING : 恢复失败或中止
+    STOPPING --> ABORTED : 已确认退出
+    STOPPING --> UNRESOLVED : 执行事实未知
+    UNRESOLVED --> ABORTED : 只读对账确认安全
+    COMPLETED --> [*]
+    ABORTED --> [*]
+```
+
+<p class="figure-caption">图 8-6 试验轮次与安全退出</p>
+
+**输入与期限。** TrialStart 中的标识非空，config_hash 必须等于当前生效摘要，expires_at 是 UTC 受理期限。确认对象去重后必须与方案完全相同。所有操作按主体、风场及动作分别授权。启动与中止按请求标识和规范载荷持久去重，重复同载荷返回既有结果，冲突拒绝。试验台账独立于生产指令队列，保存方案快照、操作者、每轮参数、周期引用、发令意图和恢复证据。不可落账时禁止启动。不得因台账不可写拒绝既有试验的安全退出。
+
+**轮次生成。** 启用许可默认关闭。算法和参数只能来自公开且允许试验的注册项。通道与阶跃单位必须匹配，阶跃有限且非零。范围按闭区间检查，窗口、等待、保持、恢复、重复次数及总预算均须为正。按方案中有限 cases 的顺序逐项重复。参数扫描在发布前以明确步长展开，零步长、重复参数、非法单位、越界、空集合及超预算组合均拒绝。最大等待、保持和恢复之和按全部轮次累计不得超过总预算。未知算法或条件不得静默跳过。
+
+**实时准入。** 检查风速均值、湍流强度、趋势、初始桨距角、功率及调节裕度所需业务测量的质量与覆盖。缺信号或不支持连续观察时禁止本轮。每轮从正常目标和实测基线重新计算，使用临时参数副本。组外设备不得接收试验增量。经正常能力、斜率、P/Q、保护和分配校核后走 Commander。实际限幅量、禁用原因及未分配量逐轮记录。等待使用单调时钟，控制线程不等待 UI、EE、Kafka 或数据库慢查询。依赖额外 EE 工况证明的方案只接受同场、同轮、未过期证据，当前未声明该能力时拒绝此类方案。
+
+**退出与查证。** 中止必须带原因，受理后禁止新试验写入。配置变化、保护介入、依赖异常、总超时和成员变化均触发安全退出。先撤销临时覆盖，核实在途命令和控制权，满足正常生产准入后依据当前合法目标重新计算，禁止重放旧指令或强制写回旧设定。重启不续跑，未收敛时保持冲突隔离。recovery_state 为 NOT_REQUIRED、PENDING、VERIFIED 或 UNKNOWN。TrialStatus 返回状态图中的阶段、当前轮次（未开始为 0）、原始请求、快照、变更时标、原因及当前轮次周期集合。按试验或启动请求二选一查询。参数错误 INVALID_ARGUMENT，越权 PERMISSION_DENIED，版本或控制条件不符 FAILED_PRECONDITION，标识冲突 ALREADY_EXISTS，未知试验 NOT_FOUND。
+
+**时序证据。** 原始输入按各自采样时刻，计算中间量保留实际观测时标，提交按 submitted_at，发令按逐命令 dispatched_at。受理、执行成功和实测达到目标独立判断。不同主机需记录同步质量，不可比较时不报告负延迟或虚假零延迟。按周期、请求、命令和轮次关联，异步更新迟到不得触发新试验。
+
 # 9. 配置设计
 
 本章汇总第 1、7、8 章实际使用的配置字段。Bootstrap、Service 与业务配置分别列出，动态测量、遥调请求和计算结果不作为配置持久化。字段类型、符号和合法域以相应专题已定义的契约为准。
@@ -5046,7 +5161,7 @@ flowchart LR
 
 ## 9.4 类型化运行配置与装配契约
 
-运行配置的源定义在 Configuration_Service_软件设计_v2_20.md 第 7、10、11 章中，EnergyManager 只消费完整闭包。配置对象必须可由明确结构编码、校验和比较规范化摘要；不得用自由 SQL、自由 JSON 或未经声明的动态字典替代正式字段。配置扩展须同时核查 Configuration 的服务类型、DTO、查询映射、数据库约束、Seed、CLI 的通用接口发现/代理、契约生成及测试；不为 EnergyManager 在 CLI 增加专属业务命令。
+运行配置的源定义在 Configuration_Service_软件设计_v2_20.md 第 7 至 9 章中，EnergyManager 只消费完整闭包。配置对象必须可由明确结构编码、校验和比较规范化摘要；不得用自由 SQL、自由 JSON 或未经声明的动态字典替代正式字段。配置扩展须同时核查 Configuration 的服务类型、DTO、查询映射、数据库约束、Seed、CLI 的通用接口发现/代理、契约生成及测试；不为 EnergyManager 在 CLI 增加专属业务命令。
 
 <p class="table-caption">表 9-6 运行配置对象的最小闭包</p>
 
@@ -5162,6 +5277,8 @@ Configuration 返回的 `EnergyManagerRuntimeConfig` 必须是 **编译期已定
 | 执行与观测 | 从公开 API/真实业务入口触发并完整执行本 UC；观测请求/采集/计算、状态转换、错误、禁止副作用及异常解除后的可见结果 |
 | 验收判据 | 错误状态真实可见，不伪 READY，实测进程异常退出和回执丢失后旧写零重发，未收敛时阻断冲突新写，收敛后即使历史 UNKNOWN 仍可由新周期独立提交；恢复需有效输入、权限和安全资源收敛；全部关联 UR 异常必须有确定拒绝、无非法副作用和适当恢复证据，不得以正常路径通过替代异常覆盖；无效输入不能推进滤波或 RoCoF 状态；失败求解不得伪报最优或产生未经校核的设定；UNKNOWN 必须保留原 request_id 查询、禁止擅自重复下发；恢复以新有效采样、设备权限和同版本 P/Q 安全证据为条件 |
 | 证据与结果 | 输入快照、控制周期、P/Q 目标及单机设定、设备权限、实际出站 Commander 请求、替身响应及反馈输入；故障注入及解除时刻、替身契约版本、测试工况、源码 SHA、实际记录；**NOT_RUN** |
+
+**TC-02、TC-03、TC-05 联合试验验收。** 同一方案执行一次单机、一次多机，验证重复次数、未选设备零试验增量、参数隔离和按原标识查询。分别注入过期基准、保护抢占、重复启动、等待超时、中止、试验中重启、未知执行及 EE 离线。断言拒绝时无写、退出不重发、失权不恢复、参数覆盖撤销、正常循环不被评分阻塞，核对四段时标的来源和缺失语义。
 
 ## 10.3 非功能验收及限时能力探索
 

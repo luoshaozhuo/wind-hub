@@ -1,6 +1,6 @@
 <h1 class="title">Data Generator 软件设计</h1>
 
-<p class="subtitle">v2_26 · 20261207 · Data Generator 软件设计</p>
+<p class="subtitle">v2_26 · 20261218 · Data Generator 软件设计</p>
 
 <style>
 body {
@@ -3326,6 +3326,8 @@ FFR 必须按当前设备正/负可用功率及储能 SOC 分配；风、光无�
 物理模型测点的 PointTable 仍是唯一点定义。可在 `task_data_generator.model_parameters.point_models` 中按点名声明可选的 `variable_id` 和 `derived`（gain、offset、amplitude、period_seconds、phase）；前者将现有协议点映射到真实模型变量，后者从每台独立模型的已计算输出导出确定性浮点传感通道。不允许用该投影伪造另一台独立风机，也不能绕过 PointTable、数据类型、模型绑定或实际 G2 协议链路。G2 变量名默认按 `device_point` 路由；当各 Gateway Task 具备独立变量空间时，场景的 `variable_mapping_policy=point_name` 可按原点名映射，避免大规模实例重复维护冗长的逐点字典。此配置仅在隔离容量工况使用，正式配置不得被测试过程自动修改。
 
 
+**可重复的调试与评价工况。** 仿真验收记录模型版本、初始状态、仿真步长、气象输入、扰动种子及模型步与实际时标的对应关系。风速、初始桨距角和功率组合必须满足模型物理约束。不可直接设置的状态通过预运行进入目标区间，记录实测初始条件。阶跃由授权控制端经 Commander、G2 进入模型，保留实际生效步。DG 不生成伪造合格标签，不以强制覆盖输出替代控制响应。
+
 ## 8.8 安全、诊断、Metrics 与运行技术契约
 
 ### 8.8.1 诊断的层级与真实边界
@@ -3510,6 +3512,8 @@ Data Generator 从 Configuration SQLite 获取 `serv_data_generator`、`task_dat
 | 验收判据 | 指标口径可核验且无样本不填 0；Watch 强类型状态、首帧/变化、Gap/取消合规，不触发模型更新或 Gateway 写入；错误和 UNKNOWN 不被写入成功或物理达标掩盖 |
 | 证据要求 | 独立模型真值、gRPC/工业协议实测、状态/能量曲线、全局 Hash、源码 SHA、故障及恢复时标；实际 PASS/FAIL/BLOCKED/NOT_RUN 另存独立验收报告 |
 
+
+**可重复的调试与评价工况验收。** 复现单机升降、分组限幅、等待超时及风速扰动。比对相同种子、模型步下的状态轨迹和现场再采样时标。目标工况不可达时报告未进入，不补造样本或评价指标。
 
 ## 10.3 非功能验收与能力探索
 

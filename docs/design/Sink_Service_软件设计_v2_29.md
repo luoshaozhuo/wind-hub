@@ -1,6 +1,6 @@
 <h1 class="title">Sink Service 软件设计</h1>
 
-<p class="subtitle">v2_29 修订 2 · 20261216 · Sink Service 软件设计</p>
+<p class="subtitle">v2_29 · 20261218 · Sink Service 软件设计</p>
 
 <style>
 body {
@@ -3301,6 +3301,8 @@ flowchart TD
 
 Config 冷启动不可用则进程不 READY；运行中断联时保留已生效业务配置。业务资源实际故障按必须依赖判断 DEGRADED/FAILED；服务期望 disabled 时保留 Common 并停止新业务 Task。禁止用本地配置缓存重新生成持久业务参数。专业可靠数据、模型执行、控制审计在容器退出和重启前后遵循各自一致性与幂等规则。
 
+**评价用业务值出口。** EnergyEvaluator 作为独立 Kafka 消费者复用 Reliable Kafka JSON v3 出口，只接收显式 data_level=business 的 Delivery。现有交付若覆盖所需点、采样与保留要求可以复用。禁止为复用评价而静默修改其他 Delivery 的等级。保持设备键、样本身份、采集与源时标、点表版本和质量。EE 与 Storage 各自维护消费组，Sink 不等待二者业务提交，不改变既有 ACK、重试和 DLQ 边界。
+
 ## 8.11 安全、可观测性与运行指标
 
 ### 8.11.1 管理面身份与授权
@@ -3499,6 +3501,8 @@ CLI 经 Configuration 完成整库 `RestoreDatabase` 后，应另行调用 Sink 
 | 验收判据 | 无数据不造 0，Broker ACK 与目标最终消费分层；Watch 有初始状态、状态变化、Gap/取消和强类型；诊断不得触发业务写入；任何拒绝、UNKNOWN、局部成功须保持准确状态且无非授权副作用 |
 | 证据与结果 | 真实请求/响应、Broker 消息与 Ack、目标值或持久记录、进程日志/指标、Hash、源码 SHA、故障注入时标；**NOT_RUN** |
 
+
+**评价用业务值出口验收。** 向同一主题接入独立评价和存储组，暂停、重启或移除 EE。核对 Producer ACK、另一组进度与源记录身份不受 EE 状态控制。错误数据等级不得由 Sink 擅自改写成 business。
 
 ## 10.3 非功能验收与能力探索
 

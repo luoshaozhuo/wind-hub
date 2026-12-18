@@ -1,6 +1,6 @@
 <h1 class="title">Commander 软件设计</h1>
 
-<p class="subtitle">v2_27 · 20261213 · Commander 软件设计</p>
+<p class="subtitle">v2_27 · 20261218 · Commander 软件设计</p>
 
 <style>
 body {
@@ -2156,6 +2156,7 @@ message GetCommandResultResponse {
   string error_code = 4; string message = 5; string device_id = 6;
   string point_id = 7; google.protobuf.Timestamp updated_at = 8;
   bool io_settled = 9;
+  google.protobuf.Timestamp dispatched_at = 10;
 }
 // Batch acceptance is atomic; physical execution is independently reported per item.
 message CommandItem {
@@ -2198,7 +2199,7 @@ service CommanderService {
 }
 ```
 
-<p class="table-caption">表 7-1 Commander 专用 RPC 字段及约束（58 项）</p>
+<p class="table-caption">表 7-1 Commander 专用 RPC 字段及约束（59 项）</p>
 
 | 接口/消息 | 字段（编号） | 类型 | 单位 | 合法值与判定 | 错误及副作用 |
 |---|---|---|---|---|---|
@@ -2241,6 +2242,7 @@ service CommanderService {
 | `GetCommandResultResponse` | `point_id` (7) | `string` | — | 非空且必须属于该设备允许的控制测点；禁止以业务点名越权 | 对象非法/权限不足明确拒绝；查询不触发工业写入 |
 | `GetCommandResultResponse` | `updated_at` (8) | `google.protobuf.Timestamp` | UTC | 最后持久化状态变化的 UTC 时刻，不得伪造设备反馈时刻 | 对象非法/权限不足明确拒绝；查询不触发工业写入 |
 | `GetCommandResultResponse` | `io_settled` (9) | `bool` | — | 原生写操作已结束或已可靠隔离，不再可能迟到写入。可与 UNKNOWN 并存，缺省按 false 保护 | 对象非法/权限不足明确拒绝；查询不触发工业写入 |
+| `GetCommandResultResponse` | `dispatched_at` (10) | `google.protobuf.Timestamp` | UTC | 首次有可核验发送证据的时刻，允许缺失 | 不得以入队、受理、结果更新或设备到位时间代填 |
 | `CommandItem` | `device_id` (1) | `string` | — | 非空、属于当前有效配置的受权设备，禁止跨 Farm/来源串用 | 不能混淆受理、设备确认和物理完成，结果必须可追溯 |
 | `CommandItem` | `point_id` (2) | `string` | — | 非空且必须属于该设备允许的控制测点；禁止以业务点名越权 | 不能混淆受理、设备确认和物理完成，结果必须可追溯 |
 | `CommandItem` | `value` (3) | `windhub.common.v1.ScalarValue` | — | 必须设置 Common.ScalarValue oneof，数值/类型/单位/上下限符合目标测点契约 | 不能混淆受理、设备确认和物理完成，结果必须可追溯 |
@@ -2434,6 +2436,8 @@ sequenceDiagram
 
 公共九项 gRPC 的字段号统一依据冻结 Common v1_8；本模块完整专用 Wire 字段基线位于 §7.2（表 7-1）。本章不将命令 ACCEPTED、协议执行和实际物理达标合并为同一成功状态。
 
+
+**逐命令发令证据。** 结果存储按 command_id 保留首个可核验的协议写请求发送时标。现场以协议适配器确认该命令写请求已交给传输层的观测为准。模拟以向 G2 提交执行请求的可证发送事件为准，另保留模拟生效步。仅有调用开始、超时或受理信息时字段缺失。一个可证明的合并发送可对应多条命令。迟到结果不改写首次时标。命令查询和请求内嵌逐项结果使用相同证据。该字段不得触发额外写入、补发、状态提升或解除未知写隔离。
 
 ## 7.9 Common.Watch 运行状态订阅与验收边界
 
@@ -2749,6 +2753,8 @@ CLI 通过 `RestoreDatabase` 安全替换完整运行 SQLite 后，另行调用 
 | 执行与观测 | 使用真实 Configuration 修改相关/无关业务 View 并显式调用 ReloadConfig；同时执行旧命令及排队命令，检查 GetConfig、GetServiceStatus、Watch 首帧/变化、原命令绑定映射和重启需求；比较切换前后的全局 Hash。 |
 | 验收判据 | 安全切换才更新活动 Hash；旧命令不被新点表重新解释；失败保留旧态，资源不安全时返回需重启；全部关联 UR 异常必须有确定拒绝、无非法副作用和适当恢复证据，不得以正常路径通过替代异常覆盖 |
 | 证据与结果 | caller/request_id、命令/执行历史、SQLite 审计、协议实际回执与现场独立读回；故障注入及解除时刻、真实服务/协议版本、测试工况、源码 SHA、实际记录；独立执行记录 |
+
+**查询验收。** 逐协议及模拟通路核对命令结果与原始发送观测。提交前拒绝和无观测的驱动均应缺失发令时间。受理后断线、迟到终局、重启后回查及同 ID 查询不得导致第二次写入，单条与批量查询的字段存在性和值必须相同。
 
 ## 10.3 非功能验收与能力探索
 

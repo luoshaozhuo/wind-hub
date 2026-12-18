@@ -1,6 +1,6 @@
 <h1 class="title">Deployment 软件设计</h1>
 
-<p class="subtitle">v1_0 · 20261210 · wind-hub Deployment 软件设计</p>
+<p class="subtitle">v1_0 · 20261218 · wind-hub Deployment 软件设计</p>
 
 <style>
 body {
@@ -589,7 +589,7 @@ flowchart TB
 |---|---|
 | 用例、场景及关联需求 | DEP-UC-003；DEP-SC-003（正常 `DEP-SC-003-N`、异常 `DEP-SC-003-E`、恢复 `DEP-SC-003-R`）；DEP-UR-05、DEP-UR-07、DEP-UR-08 |
 | 参与者与触发 | 独立 Configuration 运维管理员；接收部署操作或现场恢复指令后触发 |
-| 输入及前置条件 | Bootstrap YAML、SQLite 2.1.0 Seed、唯一 configuration DNS、管理员令牌和持久卷；需符合当前已批准的安全权限和独立配置生命周期 |
+| 输入及前置条件 | Bootstrap YAML、SQLite 2.2.0 Seed、唯一 configuration DNS、管理员令牌和持久卷；需符合当前已批准的安全权限和独立配置生命周期 |
 | 主业务流程 | 核验卷所有权及网络→独立配置 Project 启动→检查 Schema/FK、Common READY 和权威 Hash→随后允许业务启动 |
 | 输出与可观察结果 | Configuration 独立且唯一，记录真实生效配置、健康、日志和 Hash |
 | 异常与恢复 | 无令牌、无效库、DNS/IP变更后重连失败不得 READY；恢复名称解析和合法凭据后重新查询，不由 CLI 启停 Config |
@@ -899,18 +899,22 @@ Deployment 是可供 CLI、Web Server 等入口复用的独立应用组件；只
 
 ## 7.1 接口分类与责任
 
-Deployment 仅提供进程内 Python API；无新 gRPC、HTTP、CLI Server、持久库。出站是 Configuration Service 的 `GetDatabaseInfo`、`GetServiceRuntimeConfig` 与 Docker Compose 子进程。CLI 是唯一已定义的人机入站入口。
+Deployment 仅提供进程内 Python API；无新 gRPC、HTTP、CLI Server、持久库。出站是 Configuration Service 的 `GetDatabaseInfo`、`GetServiceRuntimeConfig` 与 Docker Compose 子进程。CLI 与 Web Server 分别作为授权调用方，浏览器不能直接访问部署组件。
 
 ## 7.2 专用接口契约
 
 | 方法 | 输入 | 结果/副作用 |
 |---|---|---|
 | `plan(settings)` | DeploymentSettings | 项目和业务服务列表；只读 |
+| `create_stopped(names, plan_digest, settings)` | 已授权主机、独立项目、显式受管实例与已确认摘要 | 加锁并核对计划和镜像，按项目创建未启动容器，逐项回读；禁止隐式启动或重建 |
+| `start_managed(names, plan_digest, settings)` | 已安装受管实例、显式启动意图和选项 | 引导项目核对实例与本地资源，业务项目复用 start 预检。返回实例 ID、运行事实和探测结果 |
 | `validate(settings)` | DeploymentSettings | 当前全局 Hash；只读、受控 Compose config |
 | `up(names, all_services, settings)` | 互斥显式名单或全选、DeploymentSettings | 安全预检后 `--no-deps --no-recreate` |
 | `operate_service(action, service, settings)` | 允许动作、业务 Service、DeploymentSettings | start/up 同预检；其余只操作该 Service |
 | `status(settings)` | DeploymentSettings | Docker Compose ps |
 | `down(confirm, settings)` | confirm 必须为 True、DeploymentSettings | 只停止当前业务项目，不删除卷 |
+
+调度到远端时，调用方将已登记主机对应的受控执行上下文交给适配器。每个主机、项目分别加锁，跨主机先核对部署域内角色分配。不得把任意远程命令或主机凭据作为页面字段透传。故障后按实例标识对账，执行不明时禁止盲目重复创建。Web Server 将拒绝、未就绪、部分成功和未知结果按操作 ID 回传。
 
 ## 7.3 公共接口实现和错误映射
 
@@ -1019,7 +1023,7 @@ sudo docker compose --env-file .env -p windhub-config -f compose.yaml up -d --no
 sudo docker compose --env-file .env -p windhub-config -f compose.yaml logs --tail=100 configuration
 ```
 
-SQLite 仅首次初始化；必须分别验证 `Common.GetServiceStatus`、数据库 Schema `2.1.0`、integrity/FK、当前全局 Hash 和实际配置可用性。Configuration 不由 CLI 创建、关闭或升级。
+SQLite 仅首次初始化；必须分别验证 `Common.GetServiceStatus`、数据库 Schema `2.2.0`、integrity/FK、当前全局 Hash 和实际配置可用性。Configuration 不由 CLI 创建、关闭或升级。
 
 随发行物的 SQLite 是默认禁用的示例/初始化配置，不保证其 `serv_*` Service ID、Task、设备及 PointTable 与现场 Compose 服务名一致。安装时必须先通过 Configuration Resource CRUD 以事务方式补齐实际 Service/Task/Device/Sink，并与 `deploy/.env` 中的各 `*_ID` 对齐；G2/G1 必须是相互独立的有效 Gateway Service，不能复用单一示例身份。各业务管理 `bind_host` 必须是受控 Docker Bridge 可访问的监听地址，不能使用示例 SQLite 中的 `127.0.0.1` 回环地址。CLI `deploy up` 对目标服务逐一执行 RuntimeConfig 预检；预检不通过不得启动。
 
@@ -1064,6 +1068,18 @@ sudo docker compose --env-file .env -p windhub-cli -f compose.yaml run --rm --no
 
 在独立 Configuration 已就绪、有效 Service 配置已提交、Redis 和 Commander/Gateway 依赖可用后，使用与其余业务一致的 Compose/CLI 命令启动 `energy-manager`。启动不改变 Configuration 的独立生命周期，也不自动启用遥控。通过 Common `GetServiceStatus`、`GetConfig`、`GetCapabilities` 核验实际配置、依赖和接口；再经授权显式控制使能及目标设置，订阅逐设备控制数据，并核对 Commander request_id、G2 模型响应和测量反馈。无法满足前置条件须如实记录 BLOCKED/NOT_READY，不以模拟命令补齐链路。
 
+
+### 8.4.12 管理入口与评价服务
+
+**角色与引导。** 发行清单和统一 Compose 声明 web-server 与 energy-evaluator 两个独立角色。Web Server 由运维独立引导，使用独立管理项目，禁止业务批量操作使管理入口自停。EE 为可选业务角色，使用 SERVICE_ID、CONFIGURATION_ENDPOINT 及受管凭据。部署服务本身复用调用方给出的受控计划与运行上下文，不读取 cli.yaml，也不依赖 Configuration 在线才能规划。
+
+**主机与服务。** 同一部署域内在多主机之间校验逻辑服务和实例的唯一性。按正式角色区分采集通道与 G1、G2，不得重复分配同一角色。基础设施按实例标识区分，自管和外部同类服务可以并存。外部实例只校验绑定、认证与连通性，永不进入创建、停止、删除、升级或卷清理列表。目标主机失联时保留末次状态和重试时间，禁止据此自动迁移。
+
+**计划、安装、启动。** 导入 Compose 仅形成候选计划。单项和“全部部署”按同一快照核对角色、目标、镜像摘要、端口、卷、网络、CPU、内存、凭据及操作范围。按授权先创建 Configuration，再创建所选受管依赖和业务容器。独立项目逐项确认，不隐式改变未选服务。仅创建容器并回读停止状态。遇到运行实例或需重建的资源必须另行确认影响范围。逐项记录已创建、已存在、失败和依赖阻断。卷只挂载计划内授权路径。
+
+首次显式启动时落实选定策略，默认 restart: always。未启动容器不得因发布、刷新或普通配置更新自行启动。Configuration 与所需依赖就绪后才允许启动相关业务。容器 Running、Common READY、任务 RUNNING 分别判定。CLI 的 deploy up 属于显式启动动作，不作为 Web“部署”按钮的执行入口。
+
+**EE 前置检查。** 验证业务级 Kafka 分发、授权主题、集群身份、独立消费组、结果卷与时间同步。组标识须与 Storage 及其他服务隔离。无 Storage 可运行在线评价，无 EM 可评价具备完整目标与反馈的第三方场站。缺必要输入只阻断受影响任务并保留原因。EE 端口不得具有 Commander 写权限。Web Server 只读挂载内置原始库，独立持久化工作库、审计和备份。EE 结果卷独占，迁移同步保留检查点和群组位点证据。
 
 ## 8.5 发行与运行目录合同
 
@@ -1141,7 +1157,7 @@ Deployment 不拥有启动配置文件：调用方必须显式注入 DeploymentS
 
 ## 9.3 配置模型与完整性
 
-每次有风险写入前复查 Compose、.env 以及 DeploymentSettings.input_files 所列受控输入的物理文件身份、SHA-256 和配置全局 Hash。文件 Symlink、缺失资源、跨角色工业网绑定、无效 DTO 与未批准 Service ID 均禁止执行，失败不得落入默认宽松模式。
+每次执行前复查 Compose、.env 和 DeploymentSettings.input_files 所列受控输入的物理文件身份、SHA-256、主机与计划摘要。业务启动另须核对正式全局 Hash。独立引导和仅创建停止容器的操作不虚构业务摘要。文件 Symlink、缺失资源、跨角色工业网绑定、无效 DTO 与未批准 Service ID 均禁止执行，失败不得落入默认宽松模式。
 
 # 10. 测试与验收
 
@@ -1314,6 +1330,8 @@ Deployment 不拥有启动配置文件：调用方必须显式注入 DeploymentS
 
 
 专项工况是 DEP-UC-009 的复合异常/正常分支，不是另外五个独立的完整 TC；每项须提供真实观测结果。无效许可、不可控工业网络或缺少独立对端时记录 BLOCKED，不能据此宣布完整 E2E 通过。
+
+**DEP-TC-004-01、DEP-TC-005-01 及 DEP-TC-009-01 扩展。** 无 Configuration 时先打开 Web 并登记计划。分两台主机部署同类外部与受管 Redis、EM 和 EE，核对未启动、显式启动、READY、任务状态四层证据。重复角色、错绑消费组、端口冲突和只读结果卷分别失败。批量操作核对外部实例零变更、Web 会话未自停、旧卷未删除。重启 EE 只恢复评价，不产生任何指令。
 
 ## 10.4 需求—用例—测试用例追溯矩阵
 

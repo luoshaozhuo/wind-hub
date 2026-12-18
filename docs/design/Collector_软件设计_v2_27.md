@@ -1,6 +1,6 @@
 <h1 class="title">wind-hub Collector 软件设计</h1>
 
-<p class="subtitle">v2_27 · 20261207 · Collector 软件设计</p>
+<p class="subtitle">v2_27 · 20261218 · Collector 软件设计</p>
 
 <style>
 body {
@@ -2588,6 +2588,8 @@ NATS realtime `publish()` 本地提交成功仅意味着客户端接受发送；
 
 Config 冷启动不可用则进程不 READY；运行中断联时保留已生效业务配置。业务资源实际故障按必须依赖判断 DEGRADED/FAILED；服务期望 disabled 时保留 Common 并停止新业务 Task。禁止用本地配置缓存重新生成持久业务参数。专业可靠数据、模型执行、控制审计在容器退出和重启前后遵循各自一致性与幂等规则。
 
+**评价所需采样证据。** 评价任务复用原始采集链。目标、反馈、风速与初始工况按相应点的实际采样周期和质量单独标记。不同采样时刻不因同批发送变成同一时刻。Collector 不按评价规则筛除坏质量、未变化或无阶跃样本，按原任务的周期或变化上送语义产生数据。仅变化上送且无连续性证据的点不能单独证明稳定保持。第三方控制目标须来自已配置的真实采集点，禁止从反馈反推。
+
 ## 8.8 安全、可观测性与运行指标
 
 ### 8.8.1 安全与故障隔离
@@ -2895,6 +2897,8 @@ python -m collector --configuration-endpoint configuration:51060 --service-id co
 | 场景 1：COL-SC-001 连接设备并保持会话可用 | 正常、边界：ADS/Modbus TCP/IEC104、非法端点、并发建连、断线与 Watchdog 恢复；异常：COL-UR01-E01、COL-UR01-E02、COL-UR02-E01、COL-UR02-E02，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程 | 分别用 ADS、Modbus TCP、IEC104 的独立协议端点发起连接并切断端点；观察 Core Driver 的原生连接确认、Session 状态、设备连接锁和 Watchdog 的恢复条件。旧操作未结束时不得打开冲突会话。 | 通过 Core Driver 真实握手与资源关闭；不重复建连、不与未收敛原生 I/O 竞争；全部关联 UR 异常必须有确定拒绝、无非法副作用和适当恢复证据，不得以正常路径通过替代异常覆盖 |
 | 场景 2：COL-SC-002 启动停止采集并维持任务意图 | 正常、边界：START/STOP、重复操作、断连、Reload/Watchdog 竞争、停机未收敛 I/O；异常：COL-UR02-E01、COL-UR02-E02、COL-UR03-E01、COL-UR03-E02，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程 | 通过正式 Task RPC 提交 START、STOP 与重复/并发请求；在采集中触发 Reload 和 Watchdog，比较 Configuration 持久 enabled 和运行期意图、内存 Task 状态与实际协议采样/回调的停止时刻。 | Configuration 持久 enabled 和运行期意图与内存实际状态分离；STOP 不复活，失败不伪安全退出；全部关联 UR 异常必须有确定拒绝、无非法副作用和适当恢复证据，不得以正常路径通过替代异常覆盖 |
 | 场景 8：COL-SC-008 启动关闭重启与依赖故障恢复 | 正常、边界：无配置冷启动、SIGTERM、NATS 故障、重启与在途批次/Session；异常：COL-UR01-E01、COL-UR01-E02、COL-UR02-E01、COL-UR02-E02、COL-UR03-E01、COL-UR03-E02、COL-UR04-E01、COL-UR04-E02、COL-UR07-E01、COL-UR07-E02，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程 | 从真实 Configuration 冷启动独立 Collector，故障时停止依赖/强杀进程，并在在途原生读取和 JetStream 发布期间触发 SIGTERM；重启后核对活动 Hash、期望状态、未确认可靠发布责任、Driver 资源和新样本时标。 | 未取得合法权威配置不 READY；不恢复本地过时快照；旧可靠发布责任及原生 I/O 有可核对收尾；全部关联 UR 异常必须有确定拒绝、无非法副作用和适当恢复证据，不得以正常路径通过替代异常覆盖 |
+
+**评价所需采样证据验收。** 用独立源时标对照同一批中不同采样周期的点。检查缺源时间、重复投递和质量变差时 sample_id、配置摘要及采集时标可追查。断开 EE 不改变采集频率或现场访问次数。
 
 ## 10.3 非功能验收与能力探索
 

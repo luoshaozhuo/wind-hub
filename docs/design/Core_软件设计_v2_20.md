@@ -1,6 +1,6 @@
 <h1 class="title">Core 软件设计</h1>
 
-<p class="subtitle">v2_20 · 20261213 · Core 软件设计</p>
+<p class="subtitle">v2_20 · 20261218 · Core 软件设计</p>
 
 <style>
 body {
@@ -2958,6 +2958,8 @@ flowchart TD
 Core 继续提供 ADS、IEC104、Modbus TCP 的类型化点表和协议编码基础，保留 BusinessPoint 原生/通用 dtype、单位与质量、时间戳、序列等通用数据结构。实际工业 Server/Client 的任务生命周期由 Gateway/Collector 等业务模块控制。协议写入成功不等于 Commander 控制执行已 APPLIED；不能从 Core 直接绕过 Commander/Fencing 发出物理控制。
 
 
+**写请求发送证据。** ProtocolWriteResult 增加可缺失的 dispatched_at，类型为带 UTC 时区的时间。真实适配器只能在明确观测到目标写请求交给传输层时填入。对 IEC 104 选择与执行分开的操作，使用执行请求，不使用选择或激活确认。批量写按实际传输分组关联原始点；同一请求可共享时标。驱动仅暴露完成回调时保持缺失，禁止推算。发送观测与协议结果、资源结算彼此独立，Core 不产生试验或控制身份。
+
 ## 8.2 非侵入式观测与横切设施
 
 
@@ -4032,6 +4034,8 @@ Core 是供宿主调用的**库**，独立验收不要求启动任何业务 Serv
 | ST-13 | CORE-SC-005 | Watchdog 重新连接、停止、代际竞争 | 不重复重连，不由旧回调覆盖新 Session |
 | ST-23 | CORE-SC-005 | Watchdog 连续失败、指数退避、恢复回调失败 | 两次失败才重连，按配置周期退避，不重复建链 |
 | ST-27 | CORE-SC-005 | Watchdog 重连后的缓存状态 | 不调用 `update_point_table()`；静态缓存保留，ADS 重新核符号 |
+
+**写请求发送证据验收。** 按协议核对调用、实际发送、确认三个事件。驱动无发送观测、写入前拒绝、发送后超时的字段存在性须分别与原始证据相同。取消、重连或观测失败不能改变是否可重发的裁决。
 
 ## 10.3 非功能验收与能力探索
 

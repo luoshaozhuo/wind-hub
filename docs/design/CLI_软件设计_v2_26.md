@@ -1,6 +1,6 @@
 <h1 class="title">CLI 软件设计</h1>
 
-<p class="subtitle">v2_26 · 20261207 · CLI 软件设计</p>
+<p class="subtitle">v2_26 · 20261218 · CLI 软件设计</p>
 
 <style>
 body {
@@ -1919,6 +1919,7 @@ flowchart LR
     CLI -->|内部 gRPC| Gateway["Industrial Gateway"]
     CLI --> DG["Data Generator"]
     CLI --> EMS["EnergyManager"]
+    CLI --> EE["EnergyEvaluator"]
     CLI --> Storage["Storage Service"]
     CLI --> ConfigSvc["Configuration Service"]
     CLI --> PM["进程/容器管理器"]
@@ -2052,6 +2053,12 @@ flowchart TD
 ## 8.5 专属 RPC 代理的业务边界
 
 Collector 的主动读取、Commander 控制及结果查询、Gateway 租约和变量写入、EnergyManager 遥控遥调、Storage 历史查询等都是模块专属方法。CLI 通过 `interfaces` 查询实际注册方法及参数，通过 `call <service_id> <短方法名>` 单次透传；只有方法名冲突才使用完全限定名。不能把多个专属 RPC 自动编排成所谓统一业务命令（例如自动申请租约、写入、释放），也不能把受理反馈解释为设备已执行。需要多步业务事务时，调用方应显式执行合法方法，或由业务模块提供原子业务 RPC。
+
+**评价与试验。** energy-evaluator 是可选业务角色。通过正式服务发现与生成的描述符列出公共九项及 EE 专用方法，继续使用 interfaces 与 call。以 ListEvents、GetEvent、GetStatistics 查询台账，StartReplay、GetReplay 独立查证重算，ReviewEvent 追加复核。SetTaskState、GetTaskState 仅作用于已配置任务。启动、停止任务前核对角色、READY 和许可。查询权限不得推导出任务变更、复核或试验权限。
+
+EnergyManager 的 StartTrial、AbortTrial 和 GetTrial 分开鉴权。启动明确指定已发布方案、风场、对象、配置摘要、有效期限及原始请求 ID。未确认结果按该 ID 查询，禁止作为新请求重试。中止不依赖 EE、历史存储或正常启动条件。观察时分别订阅 `energy_manager.device_control` 和 `energy_manager.control_execution`，按周期与请求关联，缺少命令发送证据时输出缺失原因。
+
+**部署边界。** CLI 与 Web Server 调用同一 Deployment 能力，管理入口独立于业务项目。部署计划只读，deploy up 才表达启动意图。EE 启动需核对业务值 Kafka 来源和独占卷；管理入口、独立 Configuration 和外部中间件不随业务批量命令启停。Web 项目工作库不作为 CLI 默认配置源。整库维护仍走配置服务备份与恢复，恢复后显式通知并核对 Hash。
 
 ## 8.6 统一结果呈现与数据保真
 
@@ -2207,10 +2214,12 @@ CLI 启动仅加载必要的引导参数，帮助及本地探测不依赖 Config
 | 测试用例及关联需求 | **TC-04 / UC-04：代理调用模块专属 RPC**；UR-04 |
 | 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 CLI 入口、受管 Docker/Compose、必要的 Configuration/目标业务 Service 和授权诊断环境；适用时分别在 `module`/`cross_module`/`e2e` 进行实际边界验证 
 | 前置条件 | 命令与用户输入确定、CLI 身份和目标已解析；由第1章及第9章的合法性规则准备真实输入 |
-| 场景及工况输入 | 正常、边界：Collector/Commander/Gateway/Sink/Storage/DG/EnergyManager 已注册方法及拒绝、断流、UNKNOWN；异常：覆盖 UR04-E01、UR04-E02、UR04-E03、UR04-E04、UR04-E05（其触发与恢复条件以第1章/第2章为准）；恢复：解除注入后重新执行本用例完整流程 |
+| 场景及工况输入 | 正常、边界：Collector/Commander/Gateway/Sink/Storage/DG/EnergyManager/EnergyEvaluator 已注册方法及拒绝、断流、UNKNOWN；异常：覆盖 UR04-E01、UR04-E02、UR04-E03、UR04-E04、UR04-E05（其触发与恢复条件以第1章/第2章为准）；恢复：解除注入后重新执行本用例完整流程 |
 | 执行步骤与观测 | 1）对已注册的 Collector、Commander、Gateway、Sink/Storage、Generator 和 EnergyManager 专属 RPC 使用相同 call 入口；2）分别输入合法 Protobuf JSON/request-file 并核对服务端原始业务响应；3）对 Commander 区分 accepted 与终局；4）注入非法 Any/oneof、无权、写后断流和部分成功，确保不自动重发 UNKNOWN；5）恢复后显式查询或重新授权调用核验终态。 |
 | 验收判据 | 统一 call 透传实际请求/响应；不自动重发不可逆指令，不将 ACK/UNKNOWN 冒充最终执行；对应 UR 的全部异常必须能观察到拒绝/隔离、零非法副作用及合法恢复，不以正常路径 PASS 代替异常 PASS |
 | 验收证据与执行结果 | 终端输入输出/退出码、真实 RPC 请求/响应、配置数据库及容器状态、Watch 帧、取消与资源关闭；实际代码 SHA、环境、输入/输出及执行日志；实际结果按独立测试证据填写 |
+
+**TC-04 扩展。** 对 EE 读取、任务控制、重算和复核执行权限矩阵，核对字段缺失、超时、重复操作与无跨场数据。对 EM 试验用同一请求标识复查断线结果，验证未触发第二次写入。外部依赖缺失时给出端点和配置入口，不打印凭据。
 
 ### 10.2.5 TC-05（UC-05） 通过同一机制调用 Common RPC
 
