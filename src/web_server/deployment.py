@@ -3,7 +3,9 @@
 import json
 from pathlib import Path
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
+
+from deployment.service import DeploymentSettings
 
 from .identity import admin
 from .routes import Protected
@@ -12,17 +14,17 @@ from .store import digest, encode, now, require, stamp
 router = APIRouter(route_class=Protected)
 
 
-def configuration(r: Request, farm: str):
+def configuration(r: Request, farm: str) -> dict:
     require(admin(r), 403)
     config = r.app.state.config.get("deployment", {}).get(farm)
     require(config, 412, "未登记部署主机")
     return config
 
 
-def settings(config: dict, names: list[str]):
-    from deployment.service import DeploymentSettings
-
+def settings(config: dict, names: list[str]) -> DeploymentSettings:
     return DeploymentSettings(
+        docker_context=config.get("docker_context", ""),
+        engine_id=config.get("engine_id", ""),
         configuration_endpoint=config["configuration_endpoint"],
         compose_file=Path(config["compose_file"]),
         project="windhub-business",
@@ -33,35 +35,84 @@ def settings(config: dict, names: list[str]):
     )
 
 
+def registered(config: dict) -> dict[str, dict]:
+    """主机、引擎和资源限额只能来自服务端登记。"""
+    entries = config.get("hosts", [config])
+    require(isinstance(entries, list) and entries, 412)
+    hosts = {item["hostname"]: item for item in entries}
+    require(len(hosts) == len(entries) == len({item["address"] for item in entries}), 412)
+    if len(entries) > 1:
+        for field in ("docker_context", "engine_id"):
+            require(
+                all(item.get(field) for item in entries)
+                and len({item[field] for item in entries}) == len(entries),
+                412,
+            )
+    return hosts
+
+
+def owner(config: dict, plan: dict, name: str) -> dict:
+    nodes = [node for node in plan["nodes"] if name in node["services"]]
+    require(len(nodes) == 1, 403)
+    return registered(config)[nodes[0]["hostname"]]
+
+
 def approved(r: Request, farm: str) -> tuple[dict, str]:
     config = configuration(r, farm)
     row = r.app.state.db.execute(
         "SELECT plan FROM deployment_plan WHERE domain=? ORDER BY rowid DESC LIMIT 1", (farm,)
     ).fetchone()
     plan = json.loads(row[0]) if row else config["compose"]
-    return plan, digest(encode([farm, plan, config["limits"]]))
+    return plan, digest(encode([farm, plan, registered(config)]))
 
 
-def inspect(r: Request, farm: str) -> tuple[dict, dict]:
+def inspect(r: Request, farm: str, candidate: dict | None = None) -> tuple[dict, dict]:
     from deployment.service import managed_plan
 
     config = configuration(r, farm)
     plan, basis = approved(r, farm)
-    host = config["hostname"]
-    address = config["address"]
+    registry = registered(config)
+    if candidate is not None:
+        plan = candidate
+        basis = digest(encode([farm, plan, registry]))
+    require(isinstance(plan["nodes"], list) and plan["nodes"])
     units = []
     managed = {}
-    engines = set()
-    networks_by_name = {}
+    checks = {}
+    hosts = []
+    identities: set[str] = set()
+    engines: set[str] = set()
     for node in plan["nodes"]:
-        require(node["hostname"] == host and node["address"] == address, 412)
-        for name in node["services"]:
-            require(name in config["limits"] and name not in managed, 412)
-            observed = managed_plan([name], settings(config, [name]))
-            engines.add(observed["host"])
-            require(len(engines) == 1, 409, "部署检查期间容器引擎发生变化")
+        require(isinstance(node, dict) and set(node) == {"hostname", "address", "services"})
+        host, address = node["hostname"], node["address"]
+        require(isinstance(host, str) and host in registry and host not in checks, 412)
+        entry = registry[host]
+        require(entry["address"] == address, 412)
+        names = node["services"]
+        require(isinstance(names, list) and names)
+        networks_by_name = {}
+        engine: str | None = None
+        for name in names:
+            require(isinstance(name, str) and name in entry["limits"] and name not in managed, 412)
+            require(name in plan["doc"]["services"], 412)
+            observed = managed_plan([name], settings(entry, [name]))
+            if engine is None:
+                engine = str(observed["host"])
+                require(engine not in engines, 409, "重复的容器引擎")
+                engines.add(engine)
+            require(engine == observed["host"], 409, "部署检查期间容器引擎发生变化")
             managed[name] = observed["plan_digest"]
             instance = observed["instances"][name]
+            identity = instance["service_id"]
+            if name in {
+                b.get("compose_name")
+                for b in r.app.state.config["bindings"][farm]
+                if b["service"] != "configuration"
+            }:
+                require(identity, 412, "未提供业务服务标识")
+            if identity:
+                require(identity not in identities, 409, "跨主机服务标识重复")
+                identities.add(identity)
             current = instance["current"]
             runtime = (
                 "not-installed"
@@ -89,11 +140,6 @@ def inspect(r: Request, farm: str) -> tuple[dict, dict]:
                     health=None,
                 )
             )
-    version = digest(encode([basis, managed]))
-    # 只有 Docker 引擎与容器是本次实测。不能从引擎可用推断 SSH、ICMP 或业务健康。
-    checks = {}
-    hosts = []
-    if engines:
         checks[host] = dict(ping=None, ssh=None, engine="ready", status="ready")
         hosts.append(
             dict(
@@ -102,7 +148,7 @@ def inspect(r: Request, farm: str) -> tuple[dict, dict]:
                 sampledAt=stamp(now()),
                 docker="running",
                 managementReachability="reachable",
-                observationReachability="reachable",
+                observationReachability="not-checked",
                 firewall=dict(backend="未检查", rules="未检查"),
                 usage=None,
                 listening=None,
@@ -112,7 +158,7 @@ def inspect(r: Request, farm: str) -> tuple[dict, dict]:
         )
     return dict(
         farm_id=farm,
-        plan_digest=version,
+        plan_digest=digest(encode([basis, managed])),
         compose=plan,
         units=units,
         hosts=hosts,
@@ -141,22 +187,20 @@ def save(r: Request, body: dict) -> dict:
     config = configuration(r, farm)
     require(inspect(r, farm)[0]["plan_digest"] == body["plan_digest"], 409)
     plan = body["plan"]
-    require(set(plan) == {"doc", "nodes", "baseline"} and len(plan["nodes"]) == 1)
+    require(set(plan) == {"doc", "nodes", "baseline"})
     require(
         plan["doc"] == config["compose"]["doc"]
         and plan["baseline"] == config["compose"]["baseline"],
         412,
         "镜像与运行参数须来自受管清单",
     )
-    node = plan["nodes"][0]
-    require(set(node) == {"hostname", "address", "services"} and node["services"])
-    require(set(node["services"]) <= config["limits"].keys())
+    validated, _ = inspect(r, farm, plan)
     db = r.app.state.db
     db.execute(
         "INSERT INTO deployment_plan VALUES(?,?,?,?,?,?)",
         (r.state.op, farm, digest(encode([plan, r.state.op])), r.state.actor, encode(plan), now()),
     )
-    return inspect(r, farm)[0]
+    return validated
 
 
 @router.post("/deployment/actions")
@@ -170,15 +214,16 @@ def operate(r: Request, body: dict) -> dict:
     execute = {"install": create_stopped, "start": start_managed, "stop": stop_managed}
     require(action in execute, 412, "不支持该部署动作")
     target = body["targets"][0]
+    view, managed = inspect(r, farm)
+    require(view["plan_digest"] == body["plan_digest"], 409)
+    name = target.get("id") or target.get("instance") or target.get("role")
+    require(name in managed, 403)
+    config = owner(config, view["compose"], name)
     require(
         target["address"] == config["address"]
         and target.get("hostname", config["hostname"]) == config["hostname"],
         403,
     )
-    view, managed = inspect(r, farm)
-    require(view["plan_digest"] == body["plan_digest"], 409)
-    name = target.get("id") or target.get("instance") or target.get("role")
-    require(name in managed, 403)
     if action == "install":
         spec = view["compose"]["doc"]["services"][name]
         role = spec.get("x-wind-hub-role", name)
@@ -188,7 +233,7 @@ def operate(r: Request, body: dict) -> dict:
         farm_id=farm,
         action=action,
         operation_id=r.state.op,
-        items=[dict(id=name, state="completed", actual=actual["state"])],
+        items=[dict(id=name, hostId=config["hostname"], state="completed", actual=actual["state"])],
     )
 
 
@@ -196,7 +241,8 @@ def operate(r: Request, body: dict) -> dict:
 def registration(r: Request, body: dict) -> list:
     config = configuration(r, body["farm"])
     node = body["node"]
-    same = node["hostname"] == config["hostname"] and node["address"] == config["address"]
+    entry = registered(config).get(node["hostname"])
+    same = entry is not None and node["address"] == entry["address"]
     result = [
         dict(
             label="主机登记",
@@ -218,8 +264,6 @@ def registration(r: Request, body: dict) -> list:
 
 @router.get("/admin/runtime/admin")
 def modules(r: Request, farm_id: str) -> dict:
-    from fastapi import HTTPException
-
     from .rpc import binding, call, instance_info
 
     require(admin(r), 403)
@@ -272,7 +316,7 @@ def modules(r: Request, farm_id: str) -> dict:
         desiredConfigHash=desired,
         history=history,
         deployment=dict(phase=stage.get("phase", "plan"), checks=stage.get("checks", [])),
-        plan_digest=version,
+        plan_digest=digest(encode([basis, managed])),
     )
 
 
@@ -301,8 +345,15 @@ def module_action(r: Request, farm_id: str, body: dict) -> dict:
         from deployment.service import create_stopped, managed_plan
 
         require(view["plan_digest"] == current["plan_digest"], 409)
-        setup = settings(config, selected)
-        batch = managed_plan(selected, setup)["plan_digest"]
+        groups: dict[str, list[str]] = {}
+        for service in selected:
+            host = owner(config, view["compose"], service)["hostname"]
+            groups.setdefault(host, []).append(service)
+        registry = registered(config)
+        setups = {host: settings(registry[host], names) for host, names in groups.items()}
+        batch = {
+            host: managed_plan(names, setups[host])["plan_digest"] for host, names in groups.items()
+        }
         if action == "deploy":
             stage = r.app.state.validation.get(key, {})
             require(
@@ -313,7 +364,19 @@ def module_action(r: Request, farm_id: str, body: dict) -> dict:
                 "部署计划发生变化，请重新校验",
             )
             r.app.state.validation.pop(key)
-            create_stopped(selected, stage["batch"], setup)
+            completed: list[str] = []
+            for host, names in groups.items():
+                try:
+                    receipts = create_stopped(names, batch[host], setups[host])
+                except Exception as exc:
+                    done = "、".join(completed) or "无"
+                    raise HTTPException(
+                        503, f"已完成主机 {done}，请核对 {host}，后续主机未执行"
+                    ) from exc
+                completed.append(host)
+                for check in checks:
+                    if check["id"] in names:
+                        check["detail"] = f"{host} · {receipts[check['id']]['state']}"
         r.app.state.validation[key] = dict(
             phase=phase,
             checks=checks,
@@ -328,7 +391,9 @@ def module_action(r: Request, farm_id: str, body: dict) -> dict:
             for b in r.app.state.config["bindings"][farm_id]
             if b.get("compose_name") == name and b["service"] != "configuration"
         ]
-        require(len(candidates) == 1 and name in config["limits"], 403)
+        require(len(candidates) == 1, 403)
+        config = owner(config, approved(r, farm_id)[0], name)
+        require(name in config["limits"], 403)
         target = candidates[0]
         if action == "reload":
             instance_info(target)

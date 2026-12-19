@@ -74,10 +74,17 @@ class DeploymentSettings:
     enable_evaluator: bool = False
     managed_infrastructure: tuple[tuple[str, str], ...] = ()
     resource_limits: tuple[tuple[str, int, int], ...] = ()
+    docker_context: str = ""
+    engine_id: str = ""
     _input_snapshot: tuple[tuple[int, int, str], ...] = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
         validate_service_endpoint(self.configuration_endpoint)
+        if self.docker_context and (
+            not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}", self.docker_context)
+            or not self.engine_id
+        ):
+            raise DeploymentError("Docker context requires a pinned engine identity")
         if self.project != "windhub-business":
             raise DeploymentError("only windhub-business Compose project is managed")
         if len(dict(self.managed_infrastructure)) != len(self.managed_infrastructure):
@@ -100,7 +107,7 @@ class DeploymentSettings:
         object.__setattr__(self, "_input_snapshot", _fingerprints(paths))
 
 
-def _check_local_business_owners(selected: dict[str, str]) -> None:
+def _check_local_business_owners(selected: dict[str, str], docker: list[str]) -> None:
     """Reject competing or stale local Compose owners for selected Service IDs.
 
     This is a same-Docker-daemon preflight only. It does not prove isolation
@@ -109,7 +116,7 @@ def _check_local_business_owners(selected: dict[str, str]) -> None:
     if not selected:
         return
     listed = subprocess.run(
-        ["docker", "ps", "--all", "--quiet", "--filter", "label=com.docker.compose.service"],
+        [*docker, "ps", "--all", "--quiet", "--filter", "label=com.docker.compose.service"],
         check=True,
         capture_output=True,
         text=True,
@@ -119,7 +126,7 @@ def _check_local_business_owners(selected: dict[str, str]) -> None:
     if not ids:
         return
     inspected = subprocess.run(
-        ["docker", "inspect", "--format", "{{json .}}", *ids],
+        [*docker, "inspect", "--format", "{{json .}}", *ids],
         check=True,
         capture_output=True,
         text=True,
@@ -207,7 +214,9 @@ def _configuration_ready(settings: DeploymentSettings, selected: list[str]) -> s
             identities.append((service_id, name))
         if len({item[0] for item in identities}) != len(identities):
             raise ValueError("multiple business services use the same Service ID")
-        _check_local_business_owners({name: service_id for service_id, name in identities})
+        _check_local_business_owners(
+            {name: service_id for service_id, name in identities}, _engine(command)
+        )
         return configuration_client.verify_runtime_configuration(
             settings.configuration_endpoint, identities, services_config, gateway_networks
         )
@@ -244,6 +253,7 @@ def _business_compose_command(settings: DeploymentSettings) -> tuple[list[str], 
         raise DeploymentError("Compose has no managed business services")
     return [
         "docker",
+        *([f"--context={settings.docker_context}"] if settings.docker_context else []),
         "compose",
         "-p",
         settings.project,
@@ -369,6 +379,11 @@ def down(*, confirm: bool, settings: DeploymentSettings) -> None:
     _execute_compose([*command, "down"])
 
 
+def _engine(command: list[str]) -> list[str]:
+    """确保查询、执行和失败清理均使用生成计划时选定的 Docker 上下文。"""
+    return command[: command.index("compose")]
+
+
 def _docker(args: list[str], *, data: str | None = None) -> str:
     """Never expose resolved Compose credentials or Docker stderr to the caller."""
     try:
@@ -385,7 +400,7 @@ def _container(command: list[str], name: str) -> dict[str, Any] | None:
         return None
     if len(ids) != 1:
         raise DeploymentError("ambiguous managed instance")
-    obj = json.loads(_docker(["docker", "inspect", ids[0]]))[0]
+    obj = json.loads(_docker([*_engine(command), "inspect", ids[0]]))[0]
     labels = obj["Config"]["Labels"]
     if (
         labels.get("com.docker.compose.project") != command[command.index("-p") + 1]
@@ -455,9 +470,9 @@ def _check_occupied(
 ) -> None:
     """只读核对同一引擎中未选容器持有的端口和数据卷。"""
     project = command[command.index("-p") + 1]
-    ids = _docker(["docker", "ps", "--all", "--no-trunc", "--quiet"]).split()
+    ids = _docker([*_engine(command), "ps", "--all", "--no-trunc", "--quiet"]).split()
     for index in range(0, len(ids), 32):
-        containers = json.loads(_docker(["docker", "inspect", *ids[index : index + 32]]))
+        containers = json.loads(_docker([*_engine(command), "inspect", *ids[index : index + 32]]))
         for obj in containers:
             labels = obj["Config"].get("Labels") or {}
             if (
@@ -486,15 +501,15 @@ def managed_plan(names: list[str], settings: DeploymentSettings) -> dict[str, An
     rendered = _docker([*command, "config", "--format", "json"])
     manifest = json.loads(rendered)
     services = manifest["services"]
-    host = _docker(["docker", "info", "--format", "{{.ID}}"])
-    if not host:
+    host = _docker([*_engine(command), "info", "--format", "{{.ID}}"])
+    if not host or (settings.engine_id and settings.engine_id != host):
         raise DeploymentError("unidentified Docker daemon")
     if set(names) - services.keys():
         raise DeploymentError("selected service not declared")
     limits = {n: (cpu, memory) for n, cpu, memory in settings.resource_limits}
     if limits.keys() - set(names):
         raise DeploymentError("resource budget outside selection")
-    capacity = json.loads(_docker(["docker", "info", "--format", "{{json .}}"]))
+    capacity = json.loads(_docker([*_engine(command), "info", "--format", "{{json .}}"]))
     if capacity.get("ID") != host:
         raise DeploymentError("Docker host changed")
     order = _ordered(names, services)
@@ -504,7 +519,9 @@ def managed_plan(names: list[str], settings: DeploymentSettings) -> dict[str, An
         definition = manifest.get("networks", {}).get(alias)
         if not definition or not definition.get("external"):
             raise DeploymentError("managed install requires an existing network")
-        network = json.loads(_docker(["docker", "network", "inspect", definition["name"]]))[0]
+        network = json.loads(
+            _docker([*_engine(command), "network", "inspect", definition["name"]])
+        )[0]
         networks[alias] = (network["Id"], network["Driver"])
     if set(names) & _BUSINESS:
         for role, expected, forbidden in (
@@ -557,7 +574,9 @@ def managed_plan(names: list[str], settings: DeploymentSettings) -> dict[str, An
                 if key in ports:
                     raise DeploymentError("conflicting port")
                 ports.add(key)
-        image = _docker(["docker", "image", "inspect", "--format", "{{.Id}}", spec["image"]])
+        image = _docker(
+            [*_engine(command), "image", "inspect", "--format", "{{.Id}}", spec["image"]]
+        )
         if not image.startswith("sha256:"):
             raise DeploymentError("unverified image")
         if name not in limits:
@@ -572,6 +591,7 @@ def managed_plan(names: list[str], settings: DeploymentSettings) -> dict[str, An
         instances[name] = {
             "image": image,
             "current": _container(command, name),
+            "service_id": spec.get("environment", {}).get("SERVICE_ID", ""),
             "millicpu": millicpu,
             "memory_bytes": memory,
             "networks": sorted(spec.get("networks", {})),
@@ -656,7 +676,7 @@ def _managed(
             selected = {n: services[n]["environment"]["SERVICE_ID"] for n in names}
             if not all(selected.values()) or len(set(selected.values())) != len(selected):
                 raise DeploymentError("missing or duplicate service identity")
-            _check_local_business_owners(selected)
+            _check_local_business_owners(selected, _engine(command))
         if action == "start" and set(names) <= _BUSINESS:
             revision = _configuration_ready(settings, names)
             try:
@@ -704,15 +724,15 @@ def _managed(
                 else:
                     ident = expected[name]["current"]["id"]
                     if action == "start":
-                        _docker(["docker", "update", "--restart=always", ident])
+                        _docker([*_engine(command), "update", "--restart=always", ident])
                         try:
-                            _docker(["docker", "start", ident])
+                            _docker([*_engine(command), "start", ident])
                         except DeploymentError:
-                            _docker(["docker", "update", "--restart=no", ident])
+                            _docker([*_engine(command), "update", "--restart=no", ident])
                             raise
                     else:
-                        _docker(["docker", "update", "--restart=no", ident])
-                        _docker(["docker", "stop", ident])
+                        _docker([*_engine(command), "update", "--restart=no", ident])
+                        _docker([*_engine(command), "stop", ident])
                 current = _container(command, name)
                 if not current or (
                     action != "create" and current["id"] != expected[name]["current"]["id"]
@@ -738,9 +758,11 @@ def _managed(
         except (DeploymentError, ValueError, KeyError):
             for ident in reversed(created):
                 try:
-                    state = _docker(["docker", "inspect", "--format", "{{.State.Status}}", ident])
+                    state = _docker(
+                        [*_engine(command), "inspect", "--format", "{{.State.Status}}", ident]
+                    )
                     if state == "created":
-                        _docker(["docker", "rm", ident])
+                        _docker([*_engine(command), "rm", ident])
                 except DeploymentError as exc:
                     raise DeploymentError(
                         "installation interrupted, inspect stopped resources"

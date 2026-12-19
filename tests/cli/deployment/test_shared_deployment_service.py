@@ -320,10 +320,10 @@ def test_local_single_instance_preflight_covers_storage_and_foreign_projects(
     commands = _fake_local_docker(monkeypatch, containers)
     selected = {"storage": "storage-main"}
     if allowed:
-        service._check_local_business_owners(selected)
+        service._check_local_business_owners(selected, ["docker"])
     else:
         with pytest.raises(ValueError, match=message):
-            service._check_local_business_owners(selected)
+            service._check_local_business_owners(selected, ["docker"])
     assert commands[0][:2] == ["docker", "ps"]
     assert all(command[0] == "docker" for command in commands)
 
@@ -340,14 +340,16 @@ def test_local_owner_preflight_rejects_incomplete_docker_inspection(
         incomplete=True,
     )
     with pytest.raises(ValueError, match="incomplete"):
-        service._check_local_business_owners({"storage": "storage-main", "sink": "sink-main"})
+        service._check_local_business_owners(
+            {"storage": "storage-main", "sink": "sink-main"}, ["docker"]
+        )
 
 
 def test_local_owner_preflight_does_not_require_cli_configuration(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _fake_local_docker(monkeypatch, [("windhub-business", "collector-realtime", "collector-a")])
-    service._check_local_business_owners({"collector-realtime": "collector-a"})
+    service._check_local_business_owners({"collector-realtime": "collector-a"}, ["docker"])
 
 
 def test_configuration_preflight_checks_all_selected_local_owners(
@@ -391,7 +393,8 @@ def test_configuration_preflight_checks_all_selected_local_owners(
         assert command[-3:] == ["config", "--format", "json"]
         return subprocess.CompletedProcess(command, 0, json.dumps(config), "")
 
-    def observe(selection: dict[str, str]) -> None:
+    def observe(selection: dict[str, str], docker: list[str]) -> None:
+        assert docker == ["docker"]
         observed.append(selection)
 
     monkeypatch.setattr(service.subprocess, "run", run)
@@ -425,7 +428,7 @@ def test_stopped_local_containers_cannot_hide_stale_compose_identity(
         running=False,
     )
     if allowed:
-        service._check_local_business_owners({"storage": "storage-main"})
+        service._check_local_business_owners({"storage": "storage-main"}, ["docker"])
     else:
         with pytest.raises(ValueError, match="stale Service ID"):
-            service._check_local_business_owners({"storage": "storage-main"})
+            service._check_local_business_owners({"storage": "storage-main"}, ["docker"])
