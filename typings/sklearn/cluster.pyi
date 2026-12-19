@@ -1,0 +1,6 @@
+import numpy as np
+from numpy.typing import ArrayLike, NDArray
+
+class KMeans:
+    def __init__(self, *, n_clusters: int, n_init: int, random_state: int) -> None: ...
+    def fit_predict(self, x: ArrayLike, /) -> NDArray[np.int32]: ...

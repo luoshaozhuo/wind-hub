@@ -63,6 +63,15 @@ all = [
 ]
 
 [tool.poetry.group.dev.dependencies]
+# 与 Web 镜像的分析及导出依赖同步，确保开发环境可运行真实计算子进程。
+numpy = "2.3.5"
+scipy = "1.17.0"
+scikit-learn = "1.8.0"
+statsmodels = "0.14.6"
+rainflow = "3.2.0"
+polars = "1.35.2"
+pyarrow = "22.0.0"
+xlsxwriter = "3.2.9"
 grpcio-tools = "^1.75"
 # scripts/generate_rpc.py 经 --mypy_out/--mypy_grpc_out 生成 pb2 类型 stub。
 mypy-protobuf = "^5.0"
@@ -135,6 +144,8 @@ extend-immutable-calls = [
 "tests/cli/deployment/test_current_cli_contract.py" = ["N802"]
 
 [tool.mypy]
+# Web 镜像中未提供类型信息的科学计算和文件接口，仅声明实际使用的 API。
+mypy_path = "typings"
 strict = true
 python_version = "3.12"
 

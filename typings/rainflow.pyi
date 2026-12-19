@@ -1,0 +1,3 @@
+from numpy.typing import ArrayLike
+
+def count_cycles(series: ArrayLike) -> list[tuple[float, float]]: ...
