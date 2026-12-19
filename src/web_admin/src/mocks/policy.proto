@@ -1,0 +1,226 @@
+syntax = "proto3";
+message DomainPolicy {
+  string id = 1;
+  string farm_id = 2;
+  string scope = 3;
+  string object_id = 4;
+  string kind = 5;
+  string name = 6;
+  uint32 revision = 7;
+  int64 from_ms = 8;
+  optional int64 to_ms = 9;
+  bool enabled = 10;
+  repeated string inputs = 11;
+  oneof spec {
+    AlarmSpec alarm_spec = 20;
+    StateSpec state_spec = 21;
+    ParameterSpec parameter_spec = 22;
+    CurveSpec curve_spec = 23;
+    SignalSpec signal_spec = 24;
+    QualitySpec quality_spec = 25;
+    OperationSpec operation_spec = 26;
+    RecordingSpec recording_spec = 27;
+    ResourceSpec resource_spec = 28;
+    BindingSpec binding_spec = 29;
+  }
+}
+message AlarmSpec {
+  string severity = 1;
+  string vendor = 2;
+  string code = 3;
+  string detector = 4;
+  uint64 mask = 5;
+  optional double low = 6;
+  optional double high = 7;
+  double hysteresis = 8;
+  uint64 assert_ms = 9;
+  uint64 clear_ms = 10;
+  bool ack_required = 11;
+  string maintenance_role = 12;
+  string recording_id = 13;
+  string logic = 14;
+  repeated string children = 15;
+  string unit = 16;
+  uint64 window_ms = 17;
+}
+message StateSpec {
+  string axis = 1;
+  string state = 2;
+  string vendor_code = 3;
+  int32 priority = 4;
+  string logic = 5;
+  repeated string conditions = 6;
+}
+message ParameterSpec {
+  double value = 1;
+  string unit = 2;
+  double minimum = 3;
+  double maximum = 4;
+  bool overridable = 5;
+}
+message CurveSpec {
+  string kind = 1;
+  string x_unit = 2;
+  string y_unit = 3;
+  repeated double x = 4;
+  repeated double y = 5;
+  string interpolation = 6;
+  string outside = 7;
+  string condition_id = 8;
+}
+message SignalSpec {
+  string role = 1;
+  string device_id = 2;
+  string point = 3;
+  string operator = 4;
+  reserved 5;
+  string unit = 6;
+  uint64 max_skew_ms = 7;
+  optional string approved_digest = 8;
+  optional string reviewer_id = 9;
+  optional int64 reviewed_ms = 10;
+}
+message QualitySpec {
+  string test = 1;
+  string purpose = 2;
+  uint64 window_ms = 3;
+  double limit = 4;
+  string unit = 5;
+  string action = 6;
+  repeated string roles = 7;
+}
+message OperationSpec {
+  string action = 1;
+  string output_role = 2;
+  string feedback_role = 3;
+  string interlock_id = 4;
+  uint64 timeout_ms = 5;
+  double tolerance = 6;
+  optional double minimum = 7;
+  optional double maximum = 8;
+  optional double value = 9;
+  string permit_role = 10;
+  string command_task_id = 11;
+}
+message RecordingSpec {
+  repeated string roles = 1;
+  uint64 pre_ms = 2;
+  uint64 post_ms = 3;
+  uint64 sample_ms = 4;
+  uint64 merge_ms = 5;
+  uint64 max_ms = 6;
+  uint32 retain_days = 7;
+  uint64 quota_bytes = 8;
+}
+message ResourceSpec {
+  string infrastructure_id = 1;
+  string kind = 2;
+  string namespace = 3;
+  optional uint32 db_index = 4;
+  string key_prefix = 5;
+  string sink_id = 6;
+  string delivery_id = 7;
+  uint64 ttl_ms = 8;
+  uint64 quota_bytes = 9;
+  uint32 rate_limit = 10;
+}
+message BindingSpec {
+  string resource_id = 1;
+  string consumer = 2;
+  string purpose = 3;
+  string access = 4;
+  string credential_ref = 5;
+}
+message ServiceOptions {
+  uint32 queue_limit = 1;
+  string result_path = 2;
+  optional string energy_manager_id = 3;
+  optional string storage_id = 4;
+}
+message Basis {
+  string id = 1;
+  string farm_id = 2;
+  string document_key = 3;
+  string version = 4;
+  int64 effective_from_ms = 5;
+  optional int64 effective_to_ms = 6;
+  BasisOptions options = 7;
+}
+message BasisOptions { string title = 1; string issuer = 2; string category = 3; string region = 4; string source_ref = 5; }
+message Rule {
+  string id = 1;
+  string basis_id = 2;
+  string clause_id = 3;
+  string algorithm_id = 4;
+  RuleOptions options = 5;
+}
+message Parameter {
+  string name = 1;
+  string unit = 2;
+  oneof value { double number = 3; string text = 4; bool flag = 5; }
+  bool locked = 6;
+}
+message Predicate {
+  string variable = 1;
+  string comparison = 2;
+  Parameter threshold = 3;
+}
+message Condition {
+  oneof expression { Predicate predicate = 1; ConditionGroup group = 2; }
+}
+message ConditionGroup { string mode = 1; repeated Condition terms = 2; }
+message TariffBand {
+  int64 from_ms = 1;
+  int64 to_ms = 2;
+  uint64 lower_wh = 3;
+  int64 price_micro_minor = 4;
+}
+message Settlement {
+  string boundary = 1;
+  string direction = 2;
+  string cycle = 3;
+  string currency = 4;
+  repeated TariffBand bands = 5;
+  optional uint64 cap_minor = 6;
+  uint64 violation_ms = 7;
+  uint64 recovery_ms = 8;
+  double min_coverage = 9;
+  uint64 max_gap_ms = 10;
+  repeated string evidence_roles = 11;
+  repeated int64 period_edges_ms = 12;
+  optional int64 fixed_minor = 13;
+}
+message RuleOptions {
+  optional Settlement settlement = 7;
+  string algorithm_version = 1;
+  repeated Parameter parameters = 2;
+  Condition thresholds = 3;
+  Condition exemptions = 4;
+  optional string pricing_strategy = 5;
+  Condition entry_conditions = 6;
+}
+message EvaluationTask {
+  string id = 1;
+  string service_id = 2;
+  string rule_id = 3;
+  string kafka_delivery_id = 4;
+  bool enabled = 5;
+  bool start_on_boot = 6;
+  TaskOptions options = 7;
+}
+message TaskOptions {
+  string target_scope = 1;
+  repeated string target_ids = 2;
+  repeated SignalBinding signal_bindings = 3;
+  uint32 late_ms = 4;
+  string period_zone = 5;
+  optional string price_source = 6;
+}
+message SignalBinding {
+  string role = 1;
+  string business_point_id = 2;
+  string unit = 3;
+  uint32 period_ms = 4;
+  uint32 max_gap_ms = 5;
+  string device_id = 6;
+}

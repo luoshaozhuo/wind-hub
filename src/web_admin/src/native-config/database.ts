@@ -76,7 +76,7 @@ function query(db: Database, sql: string, args: Value[] = []) {
     statement.free()
   }
 }
-function rows(db: Database, sql: string, args: Value[] = []) {
+export function rows(db: Database, sql: string, args: Value[] = []) {
   // Obtain column names through SQLite's parser even when a result happens to be empty.
   const statement = db.prepare(sql, args)
   try {
@@ -214,7 +214,7 @@ function enabledFarms(db: Database) {
 export async function refreshEnabledFarms(file: Snapshot) {
   return { ...file, farms: await withDb(file, (db) => enabledFarms(db)) }
 }
-async function snapshot(db: Database, version: Version): Promise<Snapshot> {
+export async function snapshot(db: Database, version: Version): Promise<Snapshot> {
   const inventory = readInventory(db)
   const farms = enabledFarms(db)
   const bytes = Uint8Array.from(db.export())
@@ -387,7 +387,7 @@ export async function openConfig(bytes: Uint8Array<ArrayBuffer>) {
     db.close()
   }
 }
-async function withDb<T>(file: Snapshot, action: (db: Database) => T | Promise<T>) {
+export async function withDb<T>(file: Snapshot, action: (db: Database) => T | Promise<T>) {
   const { Database } = await getEngine(),
     db = new Database(file.bytes)
   try {

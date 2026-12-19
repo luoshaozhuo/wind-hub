@@ -23,6 +23,7 @@ import { useDrawerContent } from '../composables/useDrawerContent'
 import { badgeText, entities, entityBadge, entityStatus, links } from './configMap'
 import { getConfigCounts, readGraphDictionary, type GraphDictionaryData } from './database'
 import { dictionaries } from './catalog'
+import PolicyEditor from './PolicyEditor.vue'
 import { nativeDraft } from './store'
 
 const props = defineProps<{ farm: string; base: string; native: boolean; initial?: string }>()
@@ -282,6 +283,11 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
         <div class="admin-diagram-title">
           <el-icon><Connection /></el-icon>
           <h2 class="app-panel-title">配置关系图</h2>
+          <PolicyEditor
+            v-if="native && nativeDraft?.version === '2.3.0' && farm"
+            :key="farm"
+            :farm="farm"
+          />
         </div>
         <div class="admin-diagram-legend" aria-label="图例">
           <span class="ready"

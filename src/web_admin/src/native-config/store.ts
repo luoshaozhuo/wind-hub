@@ -177,3 +177,17 @@ export async function requestFarmCreation(input: FarmCreation, expected: string)
   activate(file)
   channel?.postMessage('changed')
 }
+export async function commitPolicyBatch(expected: string, commit: () => Promise<string>) {
+  const token = generation
+  if (nativeDraft.value?.hash !== expected) throw Error('工作库已变化，请重新读取。')
+  try {
+    const digest = await commit()
+    if (token !== generation) throw Error('会话或工作库已切换。')
+    channel?.postMessage('changed')
+    await reloadNative()
+    if (nativeDraft.value?.hash !== digest) throw Error('回读版本已变化，请重新核对。')
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 409 && token === generation) await reloadNative()
+    throw e
+  }
+}

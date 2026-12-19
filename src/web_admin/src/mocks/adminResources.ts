@@ -1,3 +1,4 @@
+import { policyHandlers, changePolicies, policyTables } from './policies'
 import { rowHandlers } from './projectRows'
 import { preferenceHandlers, preferences } from './preferences'
 import { accountRoles } from '../domain/admin'
@@ -46,6 +47,7 @@ function fail(error: unknown, status = 400) {
 const api = '*/api/v1'
 const root = api + '/admin'
 export const adminResources = [
+  ...policyHandlers(currentFile, write),
   ...rowHandlers(currentFile),
   ...auditHandlers,
   ...grantHandlers,
@@ -168,17 +170,26 @@ export const adminResources = [
       try {
         const body = (await request.json()) as {
           base_digest: string
+          farm_id?: string
           changes: import('../native-config/database').ProjectChange[]
         }
         const file = await currentFile()
         if (
           !body?.base_digest ||
-          Object.keys(body).some((k) => !['base_digest', 'changes'].includes(k))
+          Object.keys(body).some((k) => !['base_digest', 'changes', 'farm_id'].includes(k))
         )
           return failure('请提供工作库基准及资源变更。')
         if (file.hash !== body.base_digest) return failure('工作库已变化。', 409, 'CONFLICT')
         if (typeof file.bytes === 'string') return failure('无法编辑非正式结构。')
-        const next = await applyProjectChanges(file as Snapshot, body.changes)
+        const next = body.changes.some((c) => policyTables.has(c.kind))
+          ? await changePolicies(
+              file as Snapshot,
+              body.farm_id ?? '',
+              body.changes as unknown as Parameters<typeof changePolicies>[2],
+            )
+          : Object.assign(await applyProjectChanges(file as Snapshot, body.changes), {
+              reviews: 'reviews' in file ? file.reviews : undefined,
+            })
         const denied = authorize(request, ['管理员'])
         if (denied) return denied
         await write(next, file.hash)

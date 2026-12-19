@@ -1,3 +1,4 @@
+import { checkPublication } from './policies'
 import { authorize, once, failure } from './authorization'
 import { issueCheck, consumeCheck } from './confirmation'
 import { projectImports } from './projectImports'
@@ -144,6 +145,8 @@ function change(request: Request, reload: boolean, preview: boolean, publication
         targets = targetsFor(value, id)
       if (!service.ready || !file.farms?.some((f) => f.id === id))
         return failure('请核对风场及配置服务状态。', 412)
+      if (!reload && typeof file.bytes !== 'string')
+        await checkPublication(file as import('../native-config/database').Snapshot)
       const hash = file.hash,
         expected = serviceVersion(id)?.id ?? null
       const ids = (reload ? targets : configurationUnits(value, id)).map((t) => t.id).sort()
