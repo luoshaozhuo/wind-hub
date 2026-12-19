@@ -86,6 +86,16 @@ async def test_evaluator_binding_checks_flat_identity_options_and_configuration_
     ee.bind_host = "0.0.0.0"
     ee.port = 50090
     ee.options.queue_limit = 16
+    ee.options.result_path = "/var/lib/windhub/ee/result.sqlite3"
+    environment = {
+        f"WIND_HUB_ENERGY_EVALUATOR_{role}_TOKEN": f"test-{role}".ljust(40, "x")
+        for role in ("QUERY", "CONFIG", "TASK", "REVIEW", "ADOPT")
+    }
+    environment["WIND_HUB_DEPLOYMENT_DOMAIN"] = "test"
+    service = {
+        "environment": environment,
+        "volumes": [{"type": "volume", "source": "test-ee", "target": "/var/lib/windhub/ee"}],
+    }
     response.policies.add(id="policy-1", farm_id="f1").alarm_spec.low = 0
 
     class Configuration(RuntimeConfigurationPeer):
@@ -104,7 +114,11 @@ async def test_evaluator_binding_checks_flat_identity_options_and_configuration_
 
     async def preflight():
         return await to_thread(
-            verify_runtime_configuration, endpoint, [("ee-01", "energy-evaluator")], {}, {}
+            verify_runtime_configuration,
+            endpoint,
+            [("ee-01", "energy-evaluator")],
+            {"energy-evaluator": service},
+            {},
         )
 
     await server.start()

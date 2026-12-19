@@ -21,7 +21,7 @@ pytestmark = [pytest.mark.module, pytest.mark.functional]
 
 ROOT = Path(__file__).resolve().parents[3]
 
-# 与 scripts/ci_gate.py MODULE_SUITES 的键一致的 11 个模块。
+# 与 scripts/ci_gate.py MODULE_SUITES 的键一致的 12 个模块。
 EXPECTED_MODULES: tuple[str, ...] = (
     "core",
     "configuration_service",
@@ -31,6 +31,7 @@ EXPECTED_MODULES: tuple[str, ...] = (
     "storage_service",
     "industrial_gateway",
     "data_generator",
+    "energy_evaluator",
     "energy_manager",
     "cli",
     "contracts",
@@ -58,6 +59,7 @@ FORMAL_TCS: dict[str, tuple[str, ...]] = {
     ),
     "industrial_gateway": ("GW-TC-01", "GW-TC-02", "GW-TC-03", "GW-TC-04"),
     "data_generator": ("DG-TC-01", "DG-TC-02", "DG-TC-03", "DG-TC-04"),
+    "energy_evaluator": tuple(f"TC-{i:02d}" for i in range(1, 10)),
     "energy_manager": ("EM-TC-01", "EM-TC-02", "EM-TC-03", "EM-TC-04", "EM-TC-05"),
     "cli": (
         "CLI-TC-01",
@@ -529,6 +531,20 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
     },
     # --- energy_manager：EM-TC-01 电厂自动功率控制；TC-02 远程控制与服务管理；
     # TC-03 控制数据监视；TC-04 配置变更与安全生效；TC-05 启动/关闭/故障恢复 ---
+    "energy_evaluator": {
+        "TC-02": (
+            "tests/energy_evaluator/test_response.py::test_symmetric_step[-1]",
+            "tests/energy_evaluator/test_response.py::test_timeout_and_missing",
+        ),
+        "TC-03": (
+            "tests/energy_evaluator/test_evaluation.py::test_violation_cancel_recovery_and_gap",
+            "tests/energy_evaluator/test_evaluation.py::test_positive_energy_and_gap",
+        ),
+        "TC-04": ("tests/energy_evaluator/test_history.py::test_history_replay",),
+        "TC-05": ("tests/energy_evaluator/test_ledger.py::test_atomic_recovery",),
+        "TC-07": ("tests/energy_evaluator/test_ingest.py::test_recovery",),
+        "TC-09": ("tests/energy_evaluator/test_service.py::test_live_tasks_and_evidence",),
+    },
     "energy_manager": {
         "EM-TC-01": (
             "tests/energy_manager/test_domain_control.py::test_pi_pid_anti_windup",
@@ -674,6 +690,17 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
     "storage_service": {},
     "industrial_gateway": {},
     "data_generator": {},
+    "energy_evaluator": {
+        "TC-01": "依据版本交界、重叠及热更新矩阵",
+        "TC-02/remaining": "20.0 与 20.1 秒保持时长独立计时核对",
+        "TC-03/remaining": "月界及跨条款区间并集",
+        "TC-04/remaining": "丢回执幂等及跨对象合格率",
+        "TC-05/remaining": "并发首条复核冲突",
+        "TC-06": "30 台设备 10 Hz 十分钟及 P99",
+        "TC-07/remaining": "外部进程终止与断流组合",
+        "TC-08": "撤权隔离及下游控制请求计数",
+        "TC-09/remaining": "逐请求跨层独立对账",
+    },
     "energy_manager": {},
     "cli": {
         "CLI-TC-06": ("P 已补单端点取消、撤权和恢复，网段及工业端口批量检查未实现。"),
@@ -936,6 +963,14 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/contracts/test_six_module_common_rpc.py",
         ),
     },
+    "energy_evaluator": {
+        "TC-02": ("tests/energy_evaluator/test_response.py",),
+        "TC-03": ("tests/energy_evaluator/test_evaluation.py",),
+        "TC-04": ("tests/energy_evaluator/test_history.py",),
+        "TC-05": ("tests/energy_evaluator/test_ledger.py",),
+        "TC-07": ("tests/energy_evaluator/test_ingest.py",),
+        "TC-09": ("tests/energy_evaluator/test_service.py",),
+    },
     "energy_manager": {
         "EM-TC-01": (
             "tests/energy_manager/test_allocation_algorithms.py",
@@ -1033,7 +1068,7 @@ def test_gap_tcs_are_not_falsely_claimed(module: str) -> None:
 
 @pytest.mark.parametrize("module", sorted(FORMAL_TCS))
 def test_every_module_has_complete_tc_registry(module: str) -> None:
-    """11 个模块键齐全；每模块正式 TC 全部登记，不重不漏。"""
+    """12 个模块键齐全；每模块正式 TC 全部登记，不重不漏。"""
     assert set(FORMAL_TCS) == set(EXPECTED_MODULES), "FORMAL_TCS module keys drifted"
     assert set(MODULE_TC_LEDGER) == set(EXPECTED_MODULES), "LEDGER module keys drifted"
     assert set(MODULE_TC_GAPS) == set(EXPECTED_MODULES), "GAPS module keys drifted"
