@@ -1,0 +1,4 @@
+File	SHA256	Integrity	FK_errors	Tables
+deploy/windhub_configuration.sqlite3	212c5299c84e3bb8138a657f9c031a18b9625829f7f5eff5b5540baa2054683d	ok	0	59
+src/web_admin/release-baseline/original_db.sqlite3	1ac3cbc3c16864004883e65af825fcd247d7d3a4b96e47922c5da991697d8c45	ok	0	59
+src/web_admin/release-baseline/default_db.sqlite3	560c5366f572b67d0c09a0c0387d16238d3255ecc444c67bb38eb3a84c8df04c	ok	0	59

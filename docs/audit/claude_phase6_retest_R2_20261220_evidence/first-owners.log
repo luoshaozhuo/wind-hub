@@ -1,0 +1,28 @@
+registered hosts inspected 3 unselected {'sink': 'sink', 'storage': 'storage'}
+stale 409 参数无效
+false target 403 参数无效
+duplicate hostname 412 参数无效
+duplicate address 412 参数无效
+duplicate docker_context 412 参数无效
+duplicate engine_id 412 参数无效
+duplicate role 412 参数无效
+unregistered address 412 参数无效
+viewer 403 参数无效
+foreign owner running False remote False reject another local Docker deployment owns a selected Service ID
+foreign owner running False remote True reject a different host owns the selected service or identity
+foreign owner running True remote False reject another local Docker deployment owns a selected Service ID
+foreign owner running True remote True reject a different host owns the selected service or identity
+True 1 True unmanaged container owns a selected Service ID
+True 1 False unmanaged container owns a selected Service ID
+True 2 True ambiguous Docker service identity
+True 2 False ambiguous Docker service identity
+False 1 True unmanaged container owns a selected Service ID
+False 1 False unmanaged container owns a selected Service ID
+False 2 True ambiguous Docker service identity
+False 2 False ambiguous Docker service identity
+no snapshot 503 引擎不可达，尚无匹配的部署快照
+changed registration 503 引擎不可达，尚无匹配的部署快照
+snapshot isolation pass
+readback [{'actual': 'created', 'hostId': 'a', 'id': 'a', 'state': 'completed'}, {'hostId': 'b', 'id': 'b', 'state': 'unknown'}, {'hostId': 'c', 'id': 'c', 'state': 'blocked'}]
+scope 403 参数无效
+actor 404 参数无效

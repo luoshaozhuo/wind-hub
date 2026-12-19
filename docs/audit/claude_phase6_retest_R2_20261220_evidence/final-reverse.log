@@ -1,0 +1,9 @@
+policy encoding roundtrip farm pass
+policy encoding roundtrip group pass
+policy encoding roundtrip device pass
+copy 0 201
+device rows 5 5 enabled 0
+links 3 3 shared 2 gateway 1 1
+copy 1 201
+device rows 10 10 enabled 0
+links 0 0 shared 0 gateway 0 0

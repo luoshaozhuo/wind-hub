@@ -1,0 +1,107 @@
+1797687985 1797687986 0 venv python3 -m venv /tmp/r2.f2926636/new
+1797687993 1797687994 0 owners /tmp/r2.f2926636/new/bin/python /tmp/r2.f2926636/frozen/owners.py
+1797687986 1797687995 0 freshinstall env -u CONDA_PREFIX VIRTUAL_ENV=/tmp/r2.f2926636/new PATH=[local-path] PYTHONPATH=/tmp/wind6.KECZ/poetry ~/miniconda312/envs/wind-hub/bin/python3 -m poetry install --all-extras --no-root --no-interaction
+1797687994 1797687995 0 forward /tmp/r2.f2926636/new/bin/python /tmp/r2.f2926636/frozen/forward.py
+1797687995 1797687996 0 extras_dependencies python3 -m pip list
+1797687996 1797687996 0 extras_pipcheck python3 -m pip check
+1797687996 1797687996 0 extras_ruff ruff check src tests scripts
+1797687996 1797687996 0 extras_typings ruff check typings
+1797687996 1797687996 0 extras_format ruff format --check src tests scripts
+1797687995 1797687996 0 reverse /tmp/r2.f2926636/new/bin/python /tmp/r2.f2926636/frozen/reverse.py
+1797687996 1797688000 1 inject /tmp/r2.f2926636/new/bin/python /tmp/r2.f2926636/frozen/inject.py
+1797688000 1797688002 0 plugin python3 -m pip install --no-deps --target /tmp/r2.f2926636/plugin poetry-plugin-export==1.10.1
+1797688002 1797688003 0 production env PYTHONPATH=/tmp/r2.f2926636/plugin:/tmp/wind6.KECZ/poetry python3 -m poetry export --only main --extras all --without-hashes
+1797687996 1797688009 0 extras_mypy mypy --no-incremental src
+1797688009 1797688009 0 extras_imports lint-imports
+1797688009 1797688009 0 extras_rpc python3 scripts/generate_rpc.py --check
+1797688009 1797688012 0 extras_collect python3 -m pytest --collect-only -q
+1797688013 1797688013 0 environment python3 scripts/dev.py env
+1797688013 1797688013 0 lock env PYTHONPATH=/tmp/wind6.KECZ/poetry python3 -m poetry check --lock
+1797688013 1797688013 0 dependencies python3 -m pip list
+1797688013 1797688013 0 pipcheck python3 -m pip check
+1797688013 1797688013 0 ruff ruff check src tests scripts
+1797688013 1797688013 0 typings ruff check typings
+1797688013 1797688013 0 format ruff format --check src tests scripts
+1797687993 1797688022 0 deploy python3 -m pytest -q tests/cli/deployment tests/scripts/deployment --junitxml=/tmp/r2.f2926636/frozen/deploy.xml
+1797688022 1797688023 0 boundary python3 /tmp/r2.f2926636/frozen/boundary.py
+1797688023 1797688023 1 trace python3 /tmp/r2.f2926636/frozen/trace.py
+1797688013 1797688024 0 npmci npm ci --no-audit --no-fund
+1797688024 1797688024 0 domain python3 /tmp/r2.f2926636/frozen/domain.py
+1797688013 1797688027 0 mypy mypy --no-incremental src
+1797688027 1797688027 0 imports lint-imports
+1797688027 1797688027 0 rpc python3 scripts/generate_rpc.py --check
+1797688027 1797688030 0 collect python3 -m pytest --collect-only -q
+1797688030 1797688030 0 arch python3 -m pytest tests/core/architecture/test_rpc_boundary.py -q --junitxml=/tmp/r2.f2926636/frozen/arch.xml
+1797688024 1797688032 0 ts npm exec -- vue-tsc --noEmit
+1797688030 1797688036 0 pref python3 -m pytest tests/contracts/test_web_preferences.py -q --junitxml=/tmp/r2.f2926636/frozen/pref.xml
+1797688032 1797688037 0 weblint npm run lint
+1797688042 1797688043 0 oldevents env OLD=/tmp/r2.f2926636/old python3 /tmp/r2.f2926636/frozen/equiv.py
+1797688043 1797688043 0 events python3 /tmp/r2.f2926636/frozen/equiv.py
+1797688037 1797688045 0 webformatcheck npm run format:check
+1797688045 1797688046 0 webcheckapi npm run check:api
+1797688048 1797688051 0 trace2 python3 /tmp/r2.f2926636/frozen/trace.py
+1797688046 1797688055 0 webtest npm run test
+1797688059 1797688059 0 compare python3 /tmp/r2.f2926636/frozen/compare.py
+1797688055 1797688074 0 webbuild npm run build
+1797688074 1797688078 0 webteste2e npm run test:e2e
+1797688036 1797688078 0 em python3 -m pytest tests/energy_manager/test_runtime_service.py -q --junitxml=/tmp/r2.f2926636/frozen/em.xml
+1797688078 1797688084 0 webteste2emock npm run test:e2e:mock
+1797688084 1797688087 0 webteste2ereal npm run test:e2e:real
+1797688078 1797688088 0 timing1 python3 /tmp/r2.f2926636/frozen/timing.py
+1797688088 1797688098 0 timing2 python3 /tmp/r2.f2926636/frozen/timing.py
+1797688098 1797688111 0 timing3 python3 /tmp/r2.f2926636/frozen/timing.py
+1797688111 1797688134 0 unit python3 -m pytest -q -m unit and not hardware --junitxml=/tmp/r2.f2926636/frozen/unit.xml
+1797688134 1797688181 0 k64 python3 -m pytest -q tests/storage_service/ingestion/test_storage_capacity_publisher.py --junitxml=/tmp/r2.f2926636/frozen/k64.xml
+1797688181 1797688227 0 broker64 env STORAGE_WIDE_PRODUCER_MAX_INFLIGHT=64 STORAGE_WIDE_RESULT_DIR=/tmp/r2.f2926636/frozen/observed python3 /tmp/r2.f2926636/frozen/broker.py
+1797688227 1797688279 0 broker128 env STORAGE_WIDE_PRODUCER_MAX_INFLIGHT=128 STORAGE_WIDE_RESULT_DIR=/tmp/r2.f2926636/frozen/observed python3 /tmp/r2.f2926636/frozen/broker.py
+1797688279 1797688335 1 broker256 env STORAGE_WIDE_PRODUCER_MAX_INFLIGHT=256 STORAGE_WIDE_RESULT_DIR=/tmp/r2.f2926636/frozen/observed python3 /tmp/r2.f2926636/frozen/broker.py
+1797688335 1797688335 0 metrics python3 /tmp/r2.f2926636/frozen/metrics.py
+1797688342 1797688343 1 farmcopy /tmp/r2.f2926636/new/bin/python /tmp/r2.f2926636/frozen/farmcopy.py
+1797688343 1797688344 0 farmcheck /tmp/r2.f2926636/new/bin/python /tmp/r2.f2926636/frozen/farmcheck.py
+1797688344 1797688346 1 farmreverse /tmp/r2.f2926636/new/bin/python /tmp/r2.f2926636/frozen/farmreverse.py
+1797688346 1797688346 1 farm /tmp/r2.f2926636/new/bin/python /tmp/r2.f2926636/frozen/farm.py
+1797688346 1797688348 0 isolation /tmp/r2.f2926636/new/bin/python /tmp/r2.f2926636/frozen/isolation.py
+1797688335 1797688351 1 ee python3 -m pytest -q tests/energy_evaluator --junitxml=/tmp/r2.f2926636/frozen/ee.xml
+1797688348 1797688358 0 named /tmp/r2.f2926636/new/bin/python /tmp/r2.f2926636/frozen/named.py
+1797688358 1797688360 0 material /tmp/r2.f2926636/new/bin/python /tmp/r2.f2926636/frozen/material.py
+1797688360 1797688374 0 jobs_final /tmp/r2.f2926636/new/bin/python /tmp/r2.f2926636/frozen/jobs_final.py
+1797688374 1797688375 0 worker_check /tmp/r2.f2926636/new/bin/python /tmp/r2.f2926636/frozen/worker_check.py
+1797688375 1797688377 0 numeric_boundaries /tmp/r2.f2926636/new/bin/python /tmp/r2.f2926636/frozen/numeric_boundaries.py
+1797688377 1797688378 0 types_probe /tmp/r2.f2926636/new/bin/python /tmp/r2.f2926636/frozen/types_probe.py
+1797688378 1797688379 0 calculations /tmp/r2.f2926636/new/bin/python /tmp/r2.f2926636/frozen/calculations.py
+1797688379 1797688381 0 recovery /tmp/r2.f2926636/new/bin/python /tmp/r2.f2926636/recovery.py
+1797688381 1797688386 0 mock bash /tmp/r2.f2926636/frozen/mock.sh
+1797688351 1797688393 0 cross python3 -m pytest -q tests/cross_module/test_kafka_storage_commit.py --junitxml=/tmp/r2.f2926636/frozen/cross.xml
+1797688393 1797688425 0 infra python3 /tmp/r2.f2926636/frozen/infra.py
+1797688461 1797688461 1 fault python3 /tmp/r2.f2926636/frozen/fault.py
+1797688466 1797688467 0 fault2 python3 /tmp/r2.f2926636/frozen/fault2.py
+1797688482 1797688482 0 bind python3 /tmp/r2.f2926636/frozen/bind.py
+1797688499 1797688499 0 chain python3 /tmp/r2.f2926636/frozen/checkchain.py
+1797688386 1797688509 0 desktop /tmp/r2.f2926636/new/bin/python /tmp/r2.f2926636/frozen/desktop.py
+1797688509 1797688589 0 mobile /tmp/r2.f2926636/new/bin/python /tmp/r2.f2926636/frozen/mobile.py
+1797688425 1797688597 0 managed python3 /tmp/r2.f2926636/frozen/managed.py
+1797688336 1797688603 124 int1 timeout 240 python3 tests/cross_module/build_candidate.py
+1797688597 1797688611 1 warm python3 /tmp/r2.f2926636/frozen/warm.py
+1797688603 1797688654 0 int2 timeout 240 python3 tests/cross_module/build_candidate.py
+1797688611 1797688689 0 mod_core env --default-signal=INT python3 scripts/ci_gate.py module --module core --part all --record /tmp/r2.f2926636/frozen/records/core.json
+1797688689 1797688720 1 mod_energy_evaluator env --default-signal=INT python3 scripts/ci_gate.py module --module energy_evaluator --part all --record /tmp/r2.f2926636/frozen/records/energy_evaluator.json
+1797688720 1797688751 0 mod_configuration_service env --default-signal=INT python3 scripts/ci_gate.py module --module configuration_service --part all --record /tmp/r2.f2926636/frozen/records/configuration_service.json
+1797688751 1797688784 0 mod_contracts env --default-signal=INT python3 scripts/ci_gate.py module --module contracts --part all --record /tmp/r2.f2926636/frozen/records/contracts.json
+1797688784 1797688796 0 mod_data_generator env --default-signal=INT python3 scripts/ci_gate.py module --module data_generator --part all --record /tmp/r2.f2926636/frozen/records/data_generator.json
+1797688796 1797688834 0 mod_industrial_gateway env --default-signal=INT python3 scripts/ci_gate.py module --module industrial_gateway --part all --record /tmp/r2.f2926636/frozen/records/industrial_gateway.json
+1797688834 1797688881 0 mod_collector env --default-signal=INT python3 scripts/ci_gate.py module --module collector --part all --record /tmp/r2.f2926636/frozen/records/collector.json
+1797688889 1797688891 0 runtime python3 /tmp/r2.f2926636/frozen/runtime.py
+1797688654 1797688944 124 official timeout 260 docker build -f deploy/web.Dockerfile --build-arg WINDHUB_IMAGE=windhub-int:f7e8db3eea15 -t windhub-p6-web:r2-f292 .
+1797688881 1797688965 0 mod_energy_manager env --default-signal=INT python3 scripts/ci_gate.py module --module energy_manager --part all --record /tmp/r2.f2926636/frozen/records/energy_manager.json
+1797688944 1797688979 0 wheelimage timeout 240 docker build -f /tmp/r2.f2926636/frozen/web-local.Dockerfile --build-context wheels=/tmp/wind6.KECZ/ui-build/wheels --build-arg WINDHUB_IMAGE=windhub-int:f7e8db3eea15 -t windhub-p6-web:r2-f292 .
+1797688979 1797688988 0 webdocker python3 /tmp/r2.f2926636/frozen/container.py windhub-p6-web:r2-f292
+1797688989 1797688989 0 jmxsummary python3 /tmp/r2.f2926636/frozen/jmxsummary.py
+1797688342 1797689009 0 ee_monotonic python3 /tmp/r2.f2926636/frozen/ee_monotonic.py
+1797688965 1797689037 0 mod_commander env --default-signal=INT python3 scripts/ci_gate.py module --module commander --part all --record /tmp/r2.f2926636/frozen/records/commander.json
+1797689037 1797689088 1 mod_cli env --default-signal=INT python3 scripts/ci_gate.py module --module cli --part all --record /tmp/r2.f2926636/frozen/records/cli.json
+1797689088 1797689201 0 mod_sink_service env --default-signal=INT python3 scripts/ci_gate.py module --module sink_service --part all --record /tmp/r2.f2926636/frozen/records/sink_service.json
+1797689202 1797689217 0 warm2 python3 /tmp/r2.f2926636/frozen/warm2.py
+1797689420 1797689420 0 window python3 /tmp/r2.f2926636/frozen/window.py
+1797689388 1797690070 0 netload python3 -u /tmp/r2.f2926636/frozen/netload.py
+1797690827 1797690844 1 seedtrial bash /tmp/r2.f2926636/frozen/ns.sh python3 -m pytest -c ~/wind-hub/pyproject.toml -q /tmp/r2.f2926636/check_storage.py -k startup_guard or full_offline_recovery --junitxml=/tmp/r2.f2926636/frozen/seedtrial.xml
+1797690863 1797690891 0 seed2 bash /tmp/r2.f2926636/frozen/ns.sh python3 -m pytest -p tests.storage_service.lifecycle.conftest -c ~/wind-hub/pyproject.toml -q /tmp/r2.f2926636/check_storage.py -k startup_guard or full_offline_recovery --junitxml=/tmp/r2.f2926636/frozen/seed2.xml

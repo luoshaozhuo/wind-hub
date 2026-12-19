@@ -1,0 +1,35 @@
+quality Sample(value=800, source_timestamp=100, quality='GOOD', valid_for_s=1) True
+quality Sample(value=800, source_timestamp=100.000001, quality='GOOD', valid_for_s=1) False
+quality Sample(value=800, source_timestamp=98, quality='GOOD', valid_for_s=1) False
+quality Sample(value=800, source_timestamp=100, quality='BAD', valid_for_s=1) False
+tick before 1797691878.0442212
+tick after 1797691878.0442324
+tick before 1797691879.0416107
+tick after 1797691879.0416312
+publish 1797691879.0589645 cycle 1797691879.0416334
+TIMING None 1797691879.0416334 1797691878.962263 79370.26 us GOOD True
+TIMING reference 1797691879.0416334 1797691879.0416334 0.0 us GOOD True
+TIMING deadband_target 1797691879.0416334 1797691879.0416334 0.0 us GOOD True
+tick before 1797691880.041217
+tick after 1797691880.0412304
+tick before 1797691881.0426972
+tick after 1797691881.0427246
+tick before 1797691882.0419219
+tick after 1797691882.0419374
+publish 1797691882.043759 cycle 1797691882.041938
+TIMING None 1797691882.041938 1797691878.962263 3079674.959 us GOOD True
+TIMING reference 1797691882.041938 1797691882.041938 0.0 us GOOD True
+TIMING deadband_target 1797691882.041938 1797691882.041938 0.0 us GOOD True
+tick before 1797691883.0415347
+tick after 1797691883.0415475
+tick before 1797691884.0415242
+tick after 1797691884.0415409
+tick before 1797691885.041943
+tick after 1797691885.0419612
+tick before 1797691886.0414188
+tick after 1797691886.0414374
+tick before 1797691887.0419395
+tick after 1797691887.0419526
+publish 1797691887.0456824 cycle 1797691887.0419533
+.
+1 passed in 9.20s

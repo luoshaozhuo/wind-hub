@@ -1,0 +1,3 @@
+farm count 2
+restart 0 user isolation DB and HTTP checked
+restart 1 user isolation DB and HTTP checked

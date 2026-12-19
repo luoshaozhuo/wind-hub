@@ -1,0 +1,35 @@
+quality Sample(value=800, source_timestamp=100, quality='GOOD', valid_for_s=1) True
+quality Sample(value=800, source_timestamp=100.000001, quality='GOOD', valid_for_s=1) False
+quality Sample(value=800, source_timestamp=98, quality='GOOD', valid_for_s=1) False
+quality Sample(value=800, source_timestamp=100, quality='BAD', valid_for_s=1) False
+tick before 1797688349.3489559
+tick after 1797688349.3489664
+tick before 1797688350.3460114
+tick after 1797688350.3460321
+publish 1797688350.367529 cycle 1797688350.3460343
+TIMING None 1797688350.3460343 1797688350.317271 28763.294 us GOOD True
+TIMING reference 1797688350.3460343 1797688350.3460343 0.0 us GOOD True
+TIMING deadband_target 1797688350.3460343 1797688350.3460343 0.0 us GOOD True
+tick before 1797688351.3464622
+tick after 1797688351.3464808
+tick before 1797688352.3455336
+tick after 1797688352.345556
+tick before 1797688353.3498812
+tick after 1797688353.34991
+publish 1797688353.3555431 cycle 1797688353.349913
+TIMING None 1797688353.349913 1797688350.317271 3032641.888 us GOOD True
+TIMING reference 1797688353.349913 1797688353.349913 0.0 us GOOD True
+TIMING deadband_target 1797688353.349913 1797688353.349913 0.0 us GOOD True
+tick before 1797688354.3459942
+tick after 1797688354.346008
+tick before 1797688355.3454797
+tick after 1797688355.3454947
+tick before 1797688356.3466012
+tick after 1797688356.3466225
+tick before 1797688357.3457458
+tick after 1797688357.3457596
+tick before 1797688358.3464863
+tick after 1797688358.3464994
+publish 1797688358.349684 cycle 1797688358.3465
+.
+1 passed in 9.20s

@@ -1,0 +1,8 @@
+samples 20
+kafka.network:type=RequestChannel,name=RequestQueueSize:Value 0.0
+kafka.network:type=RequestMetrics,name=RequestQueueTimeMs,request=Produce:99thPercentile 1.0
+kafka.network:type=RequestMetrics,name=RequestQueueTimeMs,request=Produce:Count 11585.0
+kafka.network:type=RequestMetrics,name=RequestQueueTimeMs,request=Produce:Max 5.0
+kafka.server:type=ReplicaManager,name=IsrShrinksPerSec:Count 0.0
+kafka.server:type=ReplicaManager,name=UnderMinIsrPartitionCount:Value 0.0
+kafka.server:type=ReplicaManager,name=UnderReplicatedPartitions:Value 0.0
