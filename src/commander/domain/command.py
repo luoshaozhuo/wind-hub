@@ -115,8 +115,13 @@ class CommandSpec:
     value: WritableScalar
     config_reference: str
     expires_at: datetime | None = None
+    operation_id: str | None = None
 
     def __post_init__(self) -> None:
+        if self.operation_id is not None and (
+            not self.operation_id or self.operation_id.strip() != self.operation_id
+        ):
+            raise ValueError("invalid operation_id")
         for name in ("device_id", "point_id", "config_reference"):
             if not getattr(self, name).strip():
                 raise ValueError(f"{name} must not be empty")
@@ -132,6 +137,7 @@ def request_fingerprint(specs: Sequence[CommandSpec]) -> str:
     """Bind request order, scalar type, expiry and expected revisions."""
     items = [
         {
+            **({"operation_id": item.operation_id} if item.operation_id is not None else {}),
             "device_id": item.device_id,
             "point_id": item.point_id,
             "value": item.value,

@@ -22,7 +22,7 @@ from commander.application.control import CommandControl
 from commander.application.metrics import CommandMetrics
 from commander.application.persistence import BufferedJournal, PersistenceWorker
 from commander.application.ports.journal import JournalMetrics, JournalPort
-from commander.application.queued_executor import QueuedExecutor, WriteSession
+from commander.application.queued_executor import OperationCheck, QueuedExecutor, WriteSession
 from commander.application.settings import ServiceSettings, SimulationGatewayTarget
 from commander.domain.command import CommandSpec
 from core.application.protocol_registry import ProtocolRegistry
@@ -86,6 +86,7 @@ class CommanderService:
         protocol_registry: ProtocolRegistry,
         audit_transport: AuditTransport,
         journal_factory: Callable[[ServiceSettings], JournalPort],
+        operation_check: OperationCheck | None = None,
         simulation_factory: Callable[[str, SimulationGatewayTarget], WriteSession] | None = None,
         native_session_factory: Callable[
             [ConnectionEndpoint, PointTable, ProtocolOptions], WriteSession
@@ -99,6 +100,7 @@ class CommanderService:
         self._audit_transport = audit_transport
         self._injected_configuration_manager = configuration_manager
         self._journal_factory = journal_factory
+        self._operation_check = operation_check
         self._simulation_factory = simulation_factory
         self._native_session_factory = native_session_factory
         self._audit: AuditDelivery | None = None
@@ -291,6 +293,7 @@ class CommanderService:
                 create_session,
                 authorize_fenced,
                 manager.prepare_write,
+                operation_check=self._operation_check,
                 global_capacity=settings.global_capacity,
                 queue_timeout=settings.queue_timeout,
                 connect_timeout=settings.connect_timeout,

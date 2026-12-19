@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 import grpc
 from google.protobuf.timestamp_pb2 import Timestamp
 
+from commander.application.queued_executor import BeforeSend
 from commander.application.settings import SimulationGatewayTarget
 from commander.domain.command import AcceptedCommand
 from contracts import common_pb2
@@ -85,7 +86,9 @@ class GatewaySimulationSession:
     async def write_many(self, writes: Sequence[ProtocolWrite]) -> tuple[ProtocolWriteResult, ...]:
         raise RuntimeError("simulation writes require per-command identities")
 
-    async def write_authorized(self, command: AcceptedCommand) -> ProtocolWriteResult:
+    async def write_authorized(
+        self, command: AcceptedCommand, *, before_send: BeforeSend | None = None
+    ) -> ProtocolWriteResult:
         """Return success only with confirmed APPLIED evidence, never on acceptance."""
         client = self._client
         if client is None or command.spec.device_id != self._device_id:
@@ -106,6 +109,14 @@ class GatewaySimulationSession:
         revision = gateway_info.gateway.revision
         if not revision:
             return ProtocolWriteResult(spec.point_id, WriteOutcome.UNKNOWN, "GATEWAY_NO_REVISION")
+        if expiry <= datetime.now(UTC):
+            return ProtocolWriteResult(spec.point_id, WriteOutcome.CONFIRMED_FAILURE, "EXPIRED")
+        if before_send is not None:
+            await before_send()
+        elif spec.operation_id or command.caller_id == "web_operator":
+            return ProtocolWriteResult(
+                spec.point_id, WriteOutcome.CONFIRMED_FAILURE, "POLICY_REQUIRED"
+            )
         if expiry <= datetime.now(UTC):
             return ProtocolWriteResult(spec.point_id, WriteOutcome.CONFIRMED_FAILURE, "EXPIRED")
         timestamp = Timestamp()

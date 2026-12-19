@@ -262,9 +262,6 @@ class CommanderRpc(commander_pb2_grpc.CommanderServiceServicer):
 
     @staticmethod
     def _command_spec(item: Any) -> CommandSpec:
-        # 未加载操作策略时不能把受策略约束的命令降级为裸点写入。
-        if item.HasField("operation_id"):
-            raise PermissionError("operation policy validation unavailable")
         if not item.device_id or not item.point_id or not item.expected_revision:
             raise ValueError("device_id, point_id, expected_revision are required")
         if not item.HasField("value"):
@@ -276,6 +273,7 @@ class CommanderRpc(commander_pb2_grpc.CommanderServiceServicer):
             value=_scalar(item.value),
             config_reference=item.expected_revision,
             expires_at=expires,
+            operation_id=item.operation_id if item.HasField("operation_id") else None,
         )
 
     async def _command_result(self, result: CommandResult) -> Any:

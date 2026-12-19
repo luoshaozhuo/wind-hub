@@ -8,7 +8,7 @@ import logging
 import re
 import time
 from collections import defaultdict, deque
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Protocol, runtime_checkable
@@ -28,6 +28,13 @@ from core.application.protocol_contract import (
     ProtocolWriteResult,
     WriteOutcome,
 )
+
+OperationCheck = Callable[[CommandSpec, str], Awaitable[None]]
+BeforeSend = Callable[[], Awaitable[None]]
+
+
+class SendDeniedError(PermissionError):
+    """The final authorization check failed before any transport handoff."""
 
 
 class WriteSession(Protocol):
@@ -52,7 +59,9 @@ class WriteSession(Protocol):
 class AuthorizedWriteSession(Protocol):
     """Optional command-aware Port preserving the durable per-command identity."""
 
-    async def write_authorized(self, command: AcceptedCommand) -> ProtocolWriteResult: ...
+    async def write_authorized(
+        self, command: AcceptedCommand, *, before_send: BeforeSend
+    ) -> ProtocolWriteResult: ...
 
 
 @runtime_checkable
@@ -115,6 +124,7 @@ class QueuedExecutor:
         authorize: Callable[[CommandSpec], bool],
         prepare_write: Callable[[CommandSpec], ProtocolWrite],
         *,
+        operation_check: OperationCheck | None = None,
         global_capacity: int = 32,
         queue_timeout: float = 5.0,
         connect_timeout: float = 3.0,
@@ -141,6 +151,7 @@ class QueuedExecutor:
         self._admissions: set[asyncio.Task[tuple[AcceptedCommand, ...]]] = set()
         self._factory = session_factory
         self._authorize = authorize
+        self._operation_check = operation_check
         self._prepare_write = prepare_write
         self._gate = asyncio.Semaphore(global_capacity)
         self._queue_timeout = queue_timeout
@@ -224,6 +235,10 @@ class QueuedExecutor:
                 raise OverflowError("SQLite admission capacity exhausted")
             if len(commands) > self._max_batch_points:
                 raise OverflowError("batch point limit exceeded")
+            for item in commands:
+                await self._check_operation(item, caller_id)
+            if self._closed or self._fatal or not self._storage_admission_open:
+                raise RuntimeError("admission closed while checking permission")
             counts: dict[str, int] = defaultdict(int)
             for spec in commands:
                 if spec.expires_at is not None and spec.expires_at <= datetime.now(UTC):
@@ -877,6 +892,26 @@ class QueuedExecutor:
             changes.append((member.command.command_id, state, outcome, code))
         return tuple(changes)
 
+    async def _check_operation(self, spec: CommandSpec, caller: str) -> None:
+        if spec.operation_id is None and caller != "web_operator":
+            return
+        if self._operation_check is None or not spec.operation_id:
+            raise PermissionError("approved operation is required")
+        await self._operation_check(spec, caller)
+
+    async def _before_send(
+        self, command: AcceptedCommand, stop: asyncio.Event, deadline: float
+    ) -> None:
+        spec = command.spec
+        await self._check_operation(spec, command.caller_id)
+        if (
+            not self._authorize(spec)
+            or stop.is_set()
+            or time.monotonic() >= deadline
+            or (spec.expires_at is not None and spec.expires_at <= datetime.now(UTC))
+        ):
+            raise PermissionError("command no longer authorized")
+
     async def _write_group(
         self,
         session: WriteSession,
@@ -895,6 +930,7 @@ class QueuedExecutor:
         authorized = isinstance(session, AuthorizedWriteSession)
         if (
             not authorized
+            and all(not command.spec.operation_id for command in commands)
             and len(writes) > 1
             and ProtocolCapability.WRITE_MANY in session.capabilities()
         ):
@@ -920,12 +956,22 @@ class QueuedExecutor:
                     PermissionError("task authorization revoked"),
                     current_unconfirmed=False,
                 )
+
+            async def check(item: AcceptedCommand = command) -> None:
+                try:
+                    await self._before_send(item, stop_unstarted, write_deadline)
+                except PermissionError as exc:
+                    raise SendDeniedError("permission revoked") from exc
+
             started_count[0] += 1
             try:
                 if isinstance(session, AuthorizedWriteSession):
-                    result = await session.write_authorized(command)
+                    result = await session.write_authorized(command, before_send=check)
                 else:
+                    await check()
                     result = await session.write_one(write)
+            except SendDeniedError as exc:
+                raise _SerialWriteError(tuple(progress), exc, current_unconfirmed=False) from exc
             except Exception as exc:
                 raise _SerialWriteError(tuple(progress), exc, current_unconfirmed=True) from exc
             if result.point_id == write.point and result.dispatched_at:

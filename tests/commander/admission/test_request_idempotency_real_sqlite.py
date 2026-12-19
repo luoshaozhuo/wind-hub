@@ -274,3 +274,47 @@ async def test_persistence_outage_fails_admission_without_field_io(
         assert await worker.stop(timeout=10.0)
         writer.submit(repository.close).result()
         writer.shutdown(wait=True)
+
+
+async def test_user_operation_atomic_admission_revocation_and_replay(
+    idem_stack: _IdemStack,
+) -> None:
+    from dataclasses import replace
+
+    checks = []
+
+    async def check(spec: CommandSpec, caller: str) -> None:
+        assert caller == "web_operator"
+        checks.append(spec.operation_id)
+        if len(checks) > 1:
+            raise PermissionError("interlock changed")
+
+    stack = idem_stack
+    executor = build_executor(stack.control, stack.sessions, operation_check=check)
+    bare = make_spec("p1", device="WT01")
+    protected = replace(bare, operation_id="op-1")
+    try:
+        with pytest.raises(PermissionError):
+            await executor.accept([protected, bare], caller_id="web_operator", request_id="mixed")
+        assert not await stack.control.get_request("mixed", "web_operator")
+        checks.clear()
+        accepted = await executor.accept([protected], caller_id="web_operator", request_id="key")
+        result = await executor.wait(accepted[0].command_id)
+        assert result and result.outcome and result.outcome.value == "NOT_SENT"
+        assert result.dispatched_at is None
+        assert not stack.sessions["WT01"].one_calls
+        assert (
+            await executor.accept([protected], caller_id="web_operator", request_id="key")
+            == accepted
+        )
+        with pytest.raises(FileExistsError):
+            await executor.accept(
+                [replace(protected, operation_id="op-2")],
+                caller_id="web_operator",
+                request_id="key",
+            )
+        assert checks == ["op-1", "op-1"]
+        saved = stack.writer.submit(stack.repository.get, accepted[0].command_id).result()
+        assert saved and saved.command.spec.operation_id == "op-1"
+    finally:
+        await executor.close()

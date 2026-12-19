@@ -136,6 +136,7 @@ class BufferedJournal:
                     "detail_json": json.dumps(
                         {
                             "expires_at": spec.expires_at.isoformat() if spec.expires_at else None,
+                            "operation_id": spec.operation_id,
                             "request_fingerprint": fingerprint,
                             "request_index": index,
                         }

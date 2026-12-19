@@ -19,6 +19,7 @@ from commander.infrastructure.adapters.inbound.grpc.server import (
 from commander.infrastructure.adapters.inbound.grpc.service import (
     CommanderCommonService,
 )
+from commander.infrastructure.adapters.outbound.operations import load_operations
 from commander.infrastructure.runtime_config import commander_plan
 from contracts import commander_pb2_grpc, common_pb2_grpc
 from contracts import configuration_pb2 as config_pb
@@ -40,6 +41,7 @@ def _permissions() -> dict[str, tuple[str, frozenset[str]]]:
     """Bind a distinct token to each fixed Commander caller role."""
     roles: list[tuple[str, str, tuple[str, ...]]] = [
         ("cli", "WIND_HUB_COMMANDER_CLI_TOKEN", ("query", "reload")),
+        ("web_operator", "WIND_HUB_COMMANDER_OPERATOR_TOKEN", ("query", "control")),
         ("task_manager", "WIND_HUB_COMMANDER_TASK_TOKEN", ("query", "task")),
         ("gateway", "WIND_HUB_COMMANDER_GATEWAY_TOKEN", ("query", "control")),
         ("energy_manager", "WIND_HUB_COMMANDER_ENERGY_MANAGER_TOKEN", ("query", "control")),
@@ -49,7 +51,7 @@ def _permissions() -> dict[str, tuple[str, frozenset[str]]]:
         token = os.environ.get(reference, "")
         # No implicit EnergyManager identity before deployment has provisioned
         # its own token. Existing Commander roles remain operational.
-        if caller in {"energy_manager", "task_manager"} and not token:
+        if caller in {"energy_manager", "task_manager", "web_operator"} and not token:
             continue
         if (
             len(token) < 32
@@ -67,7 +69,11 @@ async def serve() -> None:
     bootstrap = RuntimeBootstrap.from_environment()
     initial = await get_runtime_config(bootstrap, config_pb.SERVICE_COMMANDER)
     plan = commander_plan(initial)
-    service, _typed_manager = build_commander(initial)
+    sink_ids = tuple(
+        filter(None, (s.strip() for s in os.getenv("WIND_HUB_COMMANDER_SINK_IDS", "").split(",")))
+    )
+    guard = await load_operations(bootstrap, initial, plan, sink_ids)
+    service, _typed_manager = build_commander(initial, operation_check=guard.check)
     permissions = _permissions()
 
     async def fetch() -> CurrentRuntimeConfig:

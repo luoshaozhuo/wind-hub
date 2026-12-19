@@ -487,6 +487,7 @@ class EventRepository:
             point_id=first[5],
             value=json.loads(first[6]),
             config_reference=first[7],
+            operation_id=detail.get("operation_id"),
             expires_at=datetime.fromisoformat(expires) if expires else None,
         )
         command = AcceptedCommand(

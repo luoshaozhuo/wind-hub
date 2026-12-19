@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from commander.application.config_manager import CurrentCommanderConfigManager
+from commander.application.queued_executor import OperationCheck
 from commander.application.service_lifecycle import CommanderService
 from commander.application.settings import ServiceSettings, SimulationGatewayTarget
 from commander.infrastructure.adapters.outbound.gateway import GatewaySimulationSession
@@ -27,6 +28,8 @@ def _required(values: dict[str, Any], name: str, expected: type) -> Any:
 
 def build_commander(
     source: CurrentRuntimeConfig,
+    *,
+    operation_check: OperationCheck | None = None,
 ) -> tuple[CommanderService, CurrentCommanderConfigManager]:
     """Assemble Commander execution, persistence and audit from typed configuration."""
     plan = commander_plan(source)
@@ -97,6 +100,7 @@ def build_commander(
             max_storage_bytes=current.max_storage_bytes,
             retention_seconds=current.retention_seconds,
         ),
+        operation_check=operation_check,
         simulation_factory=GatewaySimulationSession,
         native_session_factory=None,
         configuration_manager=manager,
