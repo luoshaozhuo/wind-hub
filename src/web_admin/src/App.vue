@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/vue-query'
 import { getConfigCounts } from './native-config/database'
 import FeedbackStack from './components/workbench/FeedbackStack.vue'
 import { notices } from './composables/feedback'
-import { confirmLeave } from './composables/useEditGuard'
+import { confirmChange, confirmLeave } from './composables/useEditGuard'
 import recipe from './styles/theme.json'
 import { darkTheme, toggleTheme } from './composables/theme'
 import { Expand, Fold, Sunny, Moon } from '@element-plus/icons-vue'
@@ -12,6 +12,8 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ConfigRelationshipMap from './native-config/ConfigRelationshipMap.vue'
 import {
   initializeNative,
+  recovery,
+  restoreWorkspace,
   nativeError,
   resetNative,
   nativeDraft,
@@ -22,22 +24,13 @@ import {
   projectFarms,
 } from './native-config/store'
 import SystemOverviewPage from './pages/SystemOverviewPage.vue'
-import DevicesPage from './pages/DevicesPage.vue'
 import DeviceOverviewPage from './pages/DeviceOverviewPage.vue'
-import PointsPage from './pages/PointsPage.vue'
-import TasksPage from './pages/TasksPage.vue'
-import SinksPage from './pages/SinksPage.vue'
 import QualityPage from './pages/QualityPage.vue'
-import DebugPage from './pages/DebugPage.vue'
-import SystemHealthPage from './pages/SystemHealthPage.vue'
-import SettingsPage from './pages/SettingsPage.vue'
-import ConfigPage from './pages/ConfigPage.vue'
 import OperatingBenefitsPage from './pages/OperatingBenefitsPage.vue'
 import DataLineagePreview from './pages/DataLineagePreview.vue'
 import TaskFlowMap from './components/workbench/TaskFlowMap.vue'
 import WorkbenchHeader from './components/workbench/WorkbenchHeader.vue'
 import ProjectSettingsPage from './pages/ProjectSettingsPage.vue'
-import LogsPage from './pages/LogsPage.vue'
 import AdminWorkbenchPage from './pages/AdminWorkbenchPage.vue'
 
 import StorageWorkbenchPage from './pages/StorageWorkbenchPage.vue'
@@ -61,7 +54,7 @@ import WorkspaceMenu from './components/workbench/WorkspaceMenu.vue'
 import SiteDiagnosticsPage from './pages/SiteDiagnosticsPage.vue'
 import { workingDatabase } from './native-config/store'
 import { useConfigStore } from './stores/config'
-import { useServerSnapshot } from './composables/useServerSnapshot'
+import { useReadiness } from './composables/useServerSnapshot'
 import { useViewport } from './composables/useViewport'
 import {
   benefitPages,
@@ -213,12 +206,23 @@ const activeFarmName = computed(
   () => windFarms.value.find((f) => f.id === activeSite.value)?.name || activeSite.value,
 )
 const farmLocked = computed(() => !activeSite.value)
+const recovering = ref(false)
+async function recoverWorkspace() {
+  const fault = recovery.value
+  if (!fault || recovering.value) return
+  recovering.value = true
+  try {
+    const description = '将恢复最后提交的工作库，保留故障原件。备份摘要 ' + fault.backup_digest
+    if (await confirmChange('恢复工作库', description, '确认恢复')) await restoreWorkspace(fault)
+  } catch (e) {
+    feedback.error(e instanceof Error ? e.message : '工作库恢复失败，请重试。')
+  } finally {
+    recovering.value = false
+  }
+}
 const waitingForFarm = computed(() => !nativeReady.value)
 const siteScoped = computed(() => menu.value === 'Debug')
-const { connecting, apiError, retry, settingsPending } = useServerSnapshot(
-  computed(() => !signedOut.value && (!siteScoped.value || Boolean(activeSite.value))),
-  computed(() => !signedOut.value),
-)
+const { connecting, apiError, retry } = useReadiness(computed(() => !signedOut.value))
 function setConfigTab(tab: string | number) {
   if (menu.value !== 'Config') return
   const path = !farmLocked.value && tab === 'map' ? '#/admin/Config/map' : '#/admin/Config'
@@ -310,23 +314,6 @@ function selectMenu(page: PageId) {
   )
 }
 
-const legacyPages = {
-  Devices: DevicesPage,
-  Points: PointsPage,
-  Tasks: TasksPage,
-  Sinks: SinksPage,
-  Quality: QualityPage,
-  Debug: DebugPage,
-  SystemHealth: SystemHealthPage,
-  Settings: SettingsPage,
-  Config: ConfigPage,
-  Logs: LogsPage,
-}
-const legacyPage = computed(() =>
-  Object.prototype.hasOwnProperty.call(legacyPages, menu.value)
-    ? legacyPages[menu.value as keyof typeof legacyPages]
-    : undefined,
-)
 const adminPages = { Modules: 'modules', Deployment: 'deployment', Reload: 'reload' } as const
 const adminSection = computed(() =>
   Object.prototype.hasOwnProperty.call(adminPages, menu.value)
@@ -440,7 +427,7 @@ const deviceScope = useQuery({
               ><el-button type="danger" text aria-label="查看连接异常">离线</el-button></template
             >
             <p role="alert">{{ apiError }}</p>
-            <el-button @click="retry">重试</el-button>
+            <el-button @click="retry()">重试</el-button>
           </el-popover>
           <el-tag v-else-if="!isMobile && connecting" type="warning">连接中</el-tag>
           <el-button
@@ -521,10 +508,14 @@ const deviceScope = useQuery({
           icon="error"
           title="无法加载工作库"
           :sub-title="nativeError"
-          ><template #extra
-            ><el-button @click="initializeNative(account.preferredFarm)">重试</el-button></template
-          ></el-result
         >
+          <template #extra>
+            <el-button :disabled="recovering" @click="initializeNative(account.preferredFarm)">重试</el-button>
+            <el-button v-if="recovery" type="primary" :loading="recovering" @click="recoverWorkspace">
+              恢复工作库
+            </el-button>
+          </template>
+        </el-result>
         <section v-else class="content">
           <p v-if="account.notice && activeSite" class="sample-source">
             {{ activeSite }} · {{ account.notice }}
@@ -569,9 +560,8 @@ const deviceScope = useQuery({
             :to="deviceScope.data.value.dev_group === 0 ? 'groups' : 'devices'"
           />
           <template v-else-if="menu === 'Overview'">
-            <el-skeleton v-if="settingsPending" :rows="3" animated />
             <SystemOverviewPage
-              v-else-if="activeSite || nativeActive || nativeError"
+              v-if="activeSite || nativeActive || nativeError"
               :key="
                 JSON.stringify([activeSite, configStore.systemInfo.siteId.trim(), nativeActive])
               "
@@ -623,12 +613,7 @@ const deviceScope = useQuery({
               @choose="selectTaskTab"
             />
           </section>
-          <SettingsPage
-            v-else-if="menu === 'Settings'"
-            v-model:wind-farm="activeSite"
-            :wind-farms="windFarms"
-          />
-          <component :is="legacyPage" v-else-if="legacyPage" />
+          <QualityPage v-else-if="menu === 'Quality'" />
           <UserManagementPage v-else-if="menu === 'Users'" />
           <AuditDataPage v-else-if="menu === 'Audit'" />
           <DataGovernanceAudit v-else-if="menu === 'DataAudit'" />

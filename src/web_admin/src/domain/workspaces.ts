@@ -65,6 +65,9 @@ export function resolveAdminPreviewLocation(hash: string): ReturnType<typeof res
   const next = resolveLocation(hash)
   const [, , tab, node] = hash.replace(/^#\/?/, '').split('/')
   if (next.workspace.id === 'admin') {
+    if (next.page === 'Settings') return { ...next, page: 'Config' as const }
+    if (next.page === 'Logs' || next.page === 'SystemHealth')
+      return { ...next, page: 'Overview' as const }
     if (next.page === 'TaskConfig' && tab === 'outputs') return { ...next, outputs: true }
     if (next.page === 'Config' && tab === 'map' && (node === 'groups' || node === 'pointGroups'))
       return { ...next, configurationTab: 'map', node }

@@ -1,6 +1,6 @@
 // Config Store（Pinia）：只持有 Client/Edit State —— 配置编辑投影、脏标记、
 // 显式保存，以及设备验证 / Sink 测试计数等客户端覆盖层。
-// Server State 一律由 Vue Query 持有；useServerSnapshot 把查询结果同步进来。
+// 服务器数据由各业务页面按需加载。
 // 持久化只经由 mutate() → markDirty → scheduleSave → save() 显式触发，
 // 不存在 watch(store) 的隐式持久化。
 import { markRaw } from 'vue'
@@ -87,7 +87,7 @@ interface ConfigStoreState {
   _definitionDeviceGroups: string[]
 }
 
-/** useServerSnapshot 推送的服务器快照（各部分可独立到达）。 */
+/** 配置保存后的服务器快照（各部分可独立到达）。 */
 export interface ServerSnapshot {
   settings?: SettingsDto
   definitions?: DefinitionsDto

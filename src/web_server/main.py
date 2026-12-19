@@ -4,13 +4,14 @@ import argparse
 import asyncio
 import json
 import os
+import sqlite3
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import artifacts, identity, observations
@@ -98,6 +99,23 @@ def create_app(config: dict) -> FastAPI:
     for module in (identity, governance, project, policies, energy, runtime, history, publication,
                    stream, events, monitor, analysis, deployment, operations):
         app.include_router(module.router, prefix="/api/v1")
+
+    @app.get("/health/live")
+    async def live() -> Response:
+        return Response(status_code=200)
+
+    @app.get("/health/ready")
+    async def ready() -> Response:
+        state = app.state
+        if not hasattr(state, "project"):
+            return Response(status_code=503)
+        async with state.lock:
+            try:
+                state.db.execute("SELECT id FROM account LIMIT 1").fetchone()
+                state.db.execute("SELECT seq FROM audit ORDER BY seq DESC LIMIT 1").fetchone()
+            except sqlite3.Error:
+                return Response(status_code=503)
+        return Response(status_code=200)
 
     if config.get("static_dir"):
         app.mount("/", StaticFiles(directory=config["static_dir"], html=True))

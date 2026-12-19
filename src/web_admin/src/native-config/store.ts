@@ -49,16 +49,48 @@ function activate(file?: Snapshot | FarmDraft) {
 export function selectNativeFarm(id: string) {
   nativeFarm.value = id
 }
+type Recovery = { fault_id: string; base_digest: string; backup_digest: string }
+export const recovery = shallowRef<Recovery>()
+
+export async function restoreWorkspace(expected: Recovery) {
+  if (recovery.value !== expected) throw Error('故障状态已改变，请重新核对。')
+  const check = await resource<Recovery & { confirmation_id: string }>('confirmations', {
+    action: 'project.recovery',
+    payload: expected,
+  })
+  if (
+    !check.confirmation_id ||
+    check.fault_id !== expected.fault_id ||
+    check.base_digest !== expected.base_digest ||
+    check.backup_digest !== expected.backup_digest
+  )
+    throw Error('恢复核对单不匹配。')
+  const restored = await resource<{ base_digest: string }>('project/recovery', {
+    ...expected,
+    confirmation_id: check.confirmation_id,
+  })
+  if (restored.base_digest !== expected.base_digest) throw Error('恢复版本不一致，请重新加载。')
+  channel?.postMessage('changed')
+  window.location.reload()
+}
+
 async function reloadNative() {
   const token = ++generation
   const project = await resource<{
     base_digest: string
+    recovery?: Recovery
     can_backup: boolean
     schema_version: string
     farms: { id: string; name: string }[]
   }>('project')
-  if (!project.base_digest || !Array.isArray(project.farms)) throw Error('项目摘要无效。')
   if (token !== generation) return
+  recovery.value = project.recovery
+  if (project.recovery) {
+    activate()
+    scopedFarms.value = []
+    throw Error('工作库缺失或损坏。可从最后提交的备份恢复，故障原件将保留。')
+  }
+  if (!project.base_digest || !Array.isArray(project.farms)) throw Error('项目摘要无效。')
   if (project.can_backup !== true) {
     const previous = nativeFarm.value
     activate()
@@ -100,6 +132,7 @@ export async function initializeNative(preferredFarm?: string | null) {
   }
 }
 export function resetNative() {
+  recovery.value = undefined
   generation++
   channel?.close()
   channel = undefined

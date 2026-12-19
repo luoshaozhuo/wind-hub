@@ -50,6 +50,9 @@ def confirm(r: Request, form: Check) -> dict:
         require(admin(r) and form.id != r.state.actor, 403)
         require(user(r.app.state.db, form.id)["version"] == data.get("version"), 409)
         check["targets"] = [form.id]
+    elif action == "project.recovery":
+        require(admin(r), 403)
+        r.app.state.project.recovery_file(data)
     elif action in {"project.import", "project.approve", "publications.create", "publications.reload"}:
         require(admin(r), 403)
         project = r.app.state.project

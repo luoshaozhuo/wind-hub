@@ -3,30 +3,18 @@ import TablePager from '../components/workbench/TablePager.vue'
 import { useTableViewport } from '../composables/useTableViewport'
 
 import { computed, ref, watch } from 'vue'
-import { useQuery } from '@tanstack/vue-query'
-import { fetchDeviceDataPage } from '../api/devices'
 import type { MonitorSnapshot } from '../api/deviceOverview'
 import { deviceMetrics } from '../domain/deviceOverview'
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
-import { useConfigStore } from '../stores/config'
 import { formatTimestamp } from '../utils/format'
 
 const props = defineProps<{ siteId: string; snapshot?: MonitorSnapshot; stale: boolean }>()
-const store = useConfigStore()
 const deviceId = ref('')
 const page = ref(1)
 const { tableViewport, tableHeight, pageSize, capacity } = useTableViewport(page, 20)
-const devices = computed(() => {
-  const configured =
-    props.siteId && props.siteId === store.systemInfo.siteId.trim() ? store.devices : []
-  const merged = new Map(
-    configured.map((d) => [d.device_id, { device_id: d.device_id, host: d.host }]),
-  )
-  for (const unit of props.snapshot?.devices ?? []) {
-    if (!merged.has(unit.id)) merged.set(unit.id, { device_id: unit.id, host: unit.model })
-  }
-  return [...merged.values()]
-})
+const devices = computed(() =>
+  (props.snapshot?.devices ?? []).map((unit) => ({ device_id: unit.id, host: unit.model })),
+)
 const live = computed(() => props.snapshot?.readings[deviceId.value])
 const selected = computed(() => devices.value.find((device) => device.device_id === deviceId.value))
 watch(
@@ -36,19 +24,9 @@ watch(
   },
   { flush: 'sync' },
 )
-const data = useQuery({
-  queryKey: computed(
-    () => ['device-monitor', props.siteId, deviceId.value, page.value, pageSize.value] as const,
-  ),
-  queryFn: ({ queryKey, signal }) =>
-    fetchDeviceDataPage(queryKey[2], queryKey[3], queryKey[4], signal),
-  enabled: computed(() => Boolean(selected.value) && !live.value),
-  refetchInterval: 1000,
-  retry: false,
-})
 const rows = computed(() => {
   const sample = live.value
-  if (!sample) return data.data.value?.items ?? []
+  if (!sample) return []
   const source = props.snapshot?.sources[deviceId.value]
   const start = (page.value - 1) * pageSize.value
   return deviceMetrics.slice(start, start + pageSize.value).map(({ key, label, unit }) => ({
@@ -60,9 +38,7 @@ const rows = computed(() => {
     timestamp: source?.timestamp,
   }))
 })
-const total = computed(() =>
-  live.value ? deviceMetrics.length : (data.data.value?.page.total ?? 0),
-)
+const total = computed(() => (live.value ? deviceMetrics.length : 0))
 const qualityLabels = new Map([
   ['GOOD', '正常'],
   ['BAD', '无效'],
@@ -114,13 +90,13 @@ function shownValue(value: unknown) {
       />
       <template v-else>
         <el-alert
-          v-if="live ? stale : data.isError.value"
+          v-if="stale"
           :closable="false"
           type="warning"
-          :title="live || data.data.value ? '读取失败，已有结果仅供参考。' : '读取失败，请重试。'"
+          title="读取失败，已有结果仅供参考。"
         />
-        <el-skeleton v-if="!live && data.isPending.value" :rows="4" animated />
-        <div v-else-if="live || data.data.value" ref="tableViewport" class="app-fit-table">
+        <el-empty v-if="!live" description="当前设备暂无实时测点数据" />
+        <div v-else ref="tableViewport" class="app-fit-table">
           <el-table
             :height="tableHeight"
             :data="rows"

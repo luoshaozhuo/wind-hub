@@ -10,7 +10,7 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import Field
 
 from .identity import Form, admin, authorize
@@ -47,8 +47,9 @@ class Workspace:
             self.tables = {name for kind, name, _ in self.schema if kind == "table"}
         current = self.db.execute("SELECT digest FROM workspace WHERE id='work'").fetchone()
         if current:
-            self.validate(self.path)
-            self.check(current[0])
+            if not self.fault():
+                self.validate(self.path)
+                self.backup(self.path, current[0])
             return
         require(not any(self.root.glob("working*.sqlite3-*")), 409, "存在工作库恢复文件")
         require(not any(self.root.glob("working-*.sqlite3")), 409, "发现未登记版本，需恢复工作库")
@@ -62,6 +63,7 @@ class Workspace:
                 self.install(candidate, legacy)
         self.validate(self.safe_path(legacy))
         base = digest(legacy.read_bytes())
+        self.backup(legacy, base)
         with self.db:
             self.db.execute("INSERT INTO workspace VALUES('work','web',?,?,1)", (str(legacy), base))
             self.record(legacy, base, source, "system")
@@ -72,11 +74,41 @@ class Workspace:
                 and not any(self.root.glob(path.name + "-*")), 409, "工作库缺失或需恢复")
         return path
 
+    def backup(self, path: Path, base: str) -> None:
+        target = self.backups / f"workspace-{base}.sqlite3"
+        if target.exists():
+            require(not target.is_symlink() and digest(target.read_bytes()) == base, 409, "工作库备份损坏")
+            return
+        with tempfile.TemporaryDirectory(dir=self.backups) as directory:
+            copy = Path(directory) / "backup.sqlite3"
+            shutil.copyfile(path, copy)
+            require(digest(copy.read_bytes()) == base, 409)
+            self.install(copy, target)
+
+    def fault(self) -> dict | None:
+        row = self.db.execute("SELECT active_path,digest,generation FROM workspace WHERE id='work'").fetchone()
+        require(row, 409, "缺少工作库记录")
+        path, base, generation = row
+        try:
+            actual = digest(self.safe_path(Path(path)).read_bytes())
+        except (HTTPException, OSError):
+            actual = "unavailable"
+        if actual == base:
+            return None
+        fault_id = digest(encode([path, generation, base, actual]))
+        return dict(fault_id=fault_id, base_digest=base, backup_digest=base)
+
     @property
     def path(self) -> Path:
-        row = self.db.execute("SELECT active_path FROM workspace WHERE id='work'").fetchone()
-        require(row, 409, "缺少工作库记录")
-        return self.safe_path(Path(row[0]))
+        require(not self.fault(), 409, "工作库异常，请由管理员恢复")
+        return Path(self.db.execute("SELECT active_path FROM workspace WHERE id='work'").fetchone()[0])
+
+    def recovery_file(self, payload: dict) -> Path:
+        require(payload and payload == self.fault(), 409, "工作库故障状态已变化")
+        path = self.backups / ("workspace-" + payload["base_digest"] + ".sqlite3")
+        require(not path.is_symlink() and path.is_file() and digest(path.read_bytes()) == payload["base_digest"],
+                409, "缺少与最后一次提交匹配的工作库备份")
+        return path
 
     def record(self, path: Path, base: str, source: str, actor: str) -> None:
         self.db.execute("INSERT INTO snapshot VALUES(?,'work',?,?,?,?,?,NULL)",
@@ -106,7 +138,7 @@ class Workspace:
         with path.open("rb") as stream:
             os.fsync(stream.fileno())
         os.replace(path, target)
-        fd = os.open(self.root, os.O_DIRECTORY)
+        fd = os.open(target.parent, os.O_DIRECTORY)
         try:
             os.fsync(fd)
         finally:
@@ -118,6 +150,10 @@ class Workspace:
         base = digest(candidate.read_bytes())
         if base == expected:
             return
+        self.backup(candidate, base)
+        self.activate(candidate, expected, base, actor, source)
+
+    def activate(self, candidate: Path, expected: str, base: str, actor: str, source: str) -> None:
         target = self.root / f"working-{secrets.token_hex(16)}.sqlite3"
         self.install(candidate, target)
         changed = self.db.execute(
@@ -149,9 +185,31 @@ class Workspace:
 @router.get("/project")
 def summary(r: Request) -> dict:
     project = r.app.state.project
+    fault = project.fault()
+    if fault:
+        require(admin(r), 409, "工作库异常，请联系管理员")
+        return dict(recovery=fault, farms=[], can_backup=False)
     return dict(base_digest=digest(project.path.read_bytes()), schema_version="2.3.0",
                 can_backup=admin(r), farms=[dict(id=k, name=v) for k, v in project.farms().items()
                                           if admin(r) or k in r.state.user["farm_ids"]])
+
+
+@router.post("/project/recovery")
+def recover(r: Request, body: dict) -> dict:
+    from .governance import consume
+
+    require(admin(r), 403)
+    project = r.app.state.project
+    checked = consume(r, "project.recovery", body)
+    source = project.recovery_file(checked)
+    base = checked["base_digest"]
+    with project.candidate() as candidate:
+        shutil.copyfile(source, candidate)
+        require(digest(candidate.read_bytes()) == base, 409)
+        project.validate(candidate)
+        require(project.fault() == checked, 409)
+        project.activate(candidate, base, base, r.state.actor, "recovery")
+    return summary(r)
 
 
 def download(project: Workspace, status: int = 200) -> Response:

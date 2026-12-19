@@ -82,6 +82,8 @@ function errStatus(code: string): number {
 import { publicationHandlers } from './publication'
 import { adminResources } from './adminResources'
 export const handlers = [
+  http.get('*/health/ready', () => new HttpResponse(null, { status: 200 })),
+  http.get('*/health/live', () => new HttpResponse(null, { status: 200 })),
   ...adminResources,
   ...publicationHandlers,
   ...siteDiagnosticsHandlers,

@@ -129,10 +129,15 @@ export function projectImports(
       admin,
     )
   return [
+    http.post(root + 'project/recovery', ({ request }) =>
+      guarded(request, async () => failure('工作库故障状态已变化。', 409, 'CONFLICT')),
+    ),
     http.post(root + 'project/imports', ({ request }) => guarded(request, () => stage(request))),
     http.post(root + 'confirmations', async ({ request }) => {
-      if (((await request.clone().json()) as { action: string })?.action !== 'project.import')
-        return
+      const { action } = (await request.clone().json()) as { action: string }
+      if (action === 'project.recovery')
+        return guarded(request, async () => failure('工作库故障状态已变化。', 409, 'CONFLICT'))
+      if (action !== 'project.import') return
       return guarded(request, () => commit(request, true))
     }),
     http.post(root + 'project/import', ({ request }) =>
