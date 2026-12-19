@@ -71,6 +71,13 @@ class TrialStore:
             self._db.execute(
                 "CREATE INDEX IF NOT EXISTS trial_start ON em_trial(farm_id,start_ms DESC,id)"
             )
+            self._db.execute(
+                "CREATE INDEX IF NOT EXISTS trial_cursor_expiry ON em_receipt(method,at_ms)"
+            )
+            self._db.execute(
+                "CREATE INDEX IF NOT EXISTS trial_pending ON em_trial(farm_id) "
+                "WHERE end_ms IS NULL OR phase='UNRESOLVED'"
+            )
             with self._db:
                 for row in self._db.execute(
                     "SELECT * FROM em_trial WHERE end_ms IS NULL"
@@ -415,59 +422,89 @@ class TrialStore:
         digest = _digest(normalized)
         now = _now()
         with self._db:
-            self._db.execute(
-                "DELETE FROM em_receipt WHERE method='ListTrialRounds' AND at_ms<?", (now - 900000,)
-            )
             if request.cursor:
                 saved = self._db.execute(
                     """SELECT reply FROM em_receipt WHERE actor=? AND method='ListTrialRounds'
-                    AND request_id=? AND digest=?""",
-                    (actor, request.cursor, digest),
+                    AND request_id=? AND digest=? AND at_ms>=?""",
+                    (actor, request.cursor, digest, now - 900_000),
                 ).fetchone()
                 if not saved:
                     raise ValueError("invalid or expired trial cursor")
-                return em.TrialPage.FromString(saved[0])
-            plan = None
+                try:
+                    snapshot = json.loads(saved[0])
+                except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                    raise ValueError("expired trial cursor") from exc
+            else:
+                # 已关闭的轮次不可变。冻结唯一活动项和插入水位，避免复制全部历史。
+                self._db.execute(
+                    """DELETE FROM em_receipt WHERE rowid IN (
+                    SELECT rowid FROM em_receipt WHERE method='ListTrialRounds'
+                    AND at_ms<? LIMIT 64)""", (now - 900_000,)
+                )
+                snapshot = self._freeze(request.trial_id)
+            page = em.TrialPage()
             if request.trial_id:
                 plan = cfg.TrialPlan.FromString(self._row(request.trial_id)["plan"])
                 rows = self._db.execute(
-                    "SELECT * FROM em_round WHERE trial_id=? ORDER BY round_no", (request.trial_id,)
-                )
+                    """SELECT * FROM em_round WHERE trial_id=? AND round_no>? AND round_no<=?
+                    ORDER BY round_no LIMIT ?""",
+                    (request.trial_id, snapshot["after"], snapshot["limit"], size + 1),
+                ).fetchall()
+                for row in rows[:size]:
+                    frozen = row["round_no"] == snapshot["active"]
+                    status = em.TrialStatus.FromString(
+                        bytes.fromhex(snapshot["status"]) if frozen else row["status"]
+                    )
+                    detail = page.rounds.add(
+                        status=status, case_no=row["case_no"], repeat_no=row["repeat_no"],
+                        device_ids=plan.device_ids, cycle_ids=status.cycle_ids,
+                    )
+                    if row["start_ms"] is not None:
+                        detail.started_at.FromMilliseconds(row["start_ms"])
+                    end = snapshot["end"] if frozen else row["end_ms"]
+                    if end is not None:
+                        detail.ended_at.FromMilliseconds(end)
+                    snapshot["after"] = row["round_no"]
             else:
                 rows = self._db.execute(
-                    "SELECT * FROM em_trial WHERE farm_id=? ORDER BY start_ms DESC,id", (self.farm,)
-                )
-            first = None
-            cursor = ""
-            batch = rows.fetchmany(size)
-            while batch:
-                page = em.TrialPage()
-                for row in batch:
-                    if plan is None:
-                        page.trials.append(self._status(row))
+                    """SELECT * FROM em_trial WHERE farm_id=? AND rowid<=?
+                    AND start_ms<=? AND (start_ms<? OR id>?)
+                    ORDER BY start_ms DESC,id LIMIT ?""",
+                    (self.farm, snapshot["limit"], snapshot["time"], snapshot["time"],
+                     snapshot["after"], size + 1),
+                ).fetchall()
+                for row in rows[:size]:
+                    if row["id"] == snapshot["active"]:
+                        page.trials.append(em.TrialStatus.FromString(bytes.fromhex(snapshot["status"])))
                     else:
-                        status = em.TrialStatus.FromString(row["status"])
-                        detail = page.rounds.add(
-                            status=status,
-                            case_no=row["case_no"],
-                            repeat_no=row["repeat_no"],
-                            device_ids=plan.device_ids,
-                            cycle_ids=status.cycle_ids,
-                        )
-                        if row["start_ms"] is not None:
-                            detail.started_at.FromMilliseconds(row["start_ms"])
-                        if row["end_ms"] is not None:
-                            detail.ended_at.FromMilliseconds(row["end_ms"])
-                batch = rows.fetchmany(size)
-                if batch:
-                    page.next_cursor = secrets.token_urlsafe(32)
-                if cursor:
-                    self._db.execute(
-                        """INSERT INTO em_receipt VALUES
+                        page.trials.append(self._status(row))
+                    snapshot["time"], snapshot["after"] = row["start_ms"], row["id"]
+            if len(rows) > size:
+                page.next_cursor = secrets.token_urlsafe(32)
+                self._db.execute(
+                    """INSERT INTO em_receipt VALUES
                     (?,'ListTrialRounds',?,?,NULL,?,?)""",
-                        (actor, cursor, digest, _wire(page), now),
-                    )
-                else:
-                    first = page
-                cursor = page.next_cursor
-            return first or em.TrialPage()
+                    (actor, page.next_cursor, digest, json.dumps(snapshot).encode(), now),
+                )
+            return page
+
+    def _freeze(self, trial: str) -> dict[str, Any]:
+        """记录本次查询开始时仍可能发生变化的唯一试验或末轮。"""
+        if trial:
+            self._row(trial)
+            last = self._db.execute(
+                "SELECT round_no,status,end_ms FROM em_round WHERE trial_id=? "
+                "ORDER BY round_no DESC LIMIT 1", (trial,)
+            ).fetchone()
+            return {
+                "limit": last[0] if last else 0, "active": last[0] if last else None,
+                "status": last[1].hex() if last else "", "end": last[2] if last else None,
+                "after": 0,
+            }
+        latest = self._db.execute("SELECT coalesce(max(rowid),0) FROM em_trial").fetchone()[0]
+        pending = self.pending()
+        return {
+            "limit": latest, "time": 2**63 - 1, "after": "",
+            "active": pending[0].trial_id if pending else None,
+            "status": _wire(pending[0]).hex() if pending else "",
+        }

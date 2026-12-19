@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 import time
 from dataclasses import replace
 from uuid import uuid4
@@ -74,6 +75,8 @@ class TrialController:
         self.window: EntryWindow
         self.entry: dict[str, dict[str, float]] | None = None
         self.opened = False
+        self._failed_stop: em.TrialAbort | None = None
+        self._retry_at = 0.0
 
     async def open(self) -> None:
         await self.book.call(self.book.open)
@@ -107,7 +110,8 @@ class TrialController:
     @property
     def blocked(self) -> bool:
         return self.active and bool(
-            self.request or self.status.phase in {"APPLYING", "UNRESOLVED"} or self.stopping
+            self.request or self.status.phase in {"APPLYING", "UNRESOLVED"}
+            or self.stopping or self._failed_stop
         )
 
     @property
@@ -139,6 +143,7 @@ class TrialController:
             and current[0].phase == "WAITING"
         ):
             self.status, self.plan = current
+            self._failed_stop = None
             self.prepared = prepared
             self.stopping = ""
             self.budget = time.monotonic() + self.plan.total_budget_ms / 1000
@@ -153,7 +158,22 @@ class TrialController:
         )
 
     async def abort(self, request: em.TrialAbort) -> em.TrialStatus:
-        status = await self.book.call(self.book.abort, "trial", request)
+        try:
+            status = await self.book.call(self.book.abort, "trial", request)
+        except (sqlite3.Error, RuntimeError) as exc:
+            if (
+                self.active and request.trial_id == self.status.trial_id
+                and request.farm_id == self.book.farm and request.request_id.strip()
+                and request.reason.strip()
+            ):
+                self._failed_stop = em.TrialAbort()
+                self._failed_stop.CopyFrom(request)
+                self._retry_at = time.monotonic() + 1
+                if hasattr(self, "engine"):
+                    self.engine.invalidate_candidates()
+            raise RuntimeError("trial journal unavailable, stop receipt not committed") from exc
+        if self.status.trial_id == status.trial_id:
+            self._failed_stop = None
         if (
             self.active
             and self.status.phase not in {"UNRESOLVED", "STOPPING"}
@@ -172,7 +192,7 @@ class TrialController:
         self.stopping = ""
         if not self.status.round_index or not self.status.cycle_ids:
             await self.change("ABORTED", reason)
-        elif offline or self.request:
+        elif offline:
             await self.change("UNRESOLVED", reason)
         else:
             self.engine.require_new_cycle()
@@ -212,6 +232,16 @@ class TrialController:
             return
         now = time.monotonic()
         phase = self.status.phase
+        if self._failed_stop:
+            if now >= self._retry_at:
+                try:
+                    await self.abort(self._failed_stop)
+                except (sqlite3.Error, RuntimeError):
+                    self._retry_at = now + 1
+                except FileExistsError:
+                    self._failed_stop = None
+                    await self.stop("ABORT_RECEIPT_CONFLICT", offline=True)
+            return
         if phase == "STOPPING":
             if now >= self.deadline:
                 await self.change("UNRESOLVED", "RECOVERY_TIMEOUT")
@@ -223,7 +253,10 @@ class TrialController:
         try:
             states = self.members(wall)
             if phase == "WAITING":
+                previous = self.entry
                 self.entry = self.window.observe(states, wall, self.channel, self.case.step)
+                if self.entry and not previous:
+                    self.engine.require_new_cycle()
             elif (
                 phase == "APPLYING"
                 and self.confirmed
@@ -399,7 +432,11 @@ class TrialController:
         elif self.status.phase == "APPLYING":
             self.confirmed = time.monotonic()
         elif self.status.phase == "STOPPING":
-            await self.change("ABORTED")
+            if self.request_phase in {"RECOVERING", "STOPPING"}:
+                await self.change("ABORTED")
+            else:
+                # 中止前的试验写入刚获确认，仍需通过新周期核实正常生产目标。
+                self.engine.require_new_cycle()
         elif self.status.phase == "RECOVERING":
             if self.status.round_index == self.plan.repeats * len(self.plan.cases):
                 await self.change("COMPLETED")
