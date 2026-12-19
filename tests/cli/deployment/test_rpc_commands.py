@@ -81,6 +81,10 @@ class _Peer(common_pb2_grpc.CommonServiceServicer, commander_pb2_grpc.CommanderS
             rpc_names=["SubmitCommands", "Watch", "GetCapabilities"]
         )
 
+    def SetTaskState(self, request, context):  # noqa: N802 -- gRPC 方法名
+        self.authorization.append(dict(context.invocation_metadata()).get("authorization"))
+        return commander_pb2.CommandTaskState(task_id=request.task_id, desired=request.running)
+
     def SubmitCommands(self, request, context):  # noqa: N802
         self.authorization.append(dict(context.invocation_metadata()).get("authorization"))
         self.calls.append(request)
@@ -348,3 +352,13 @@ def test_watch_slow_cli_process_interrupt_and_explicit_recovery(peer):
     assert [item["sequence"] for item in frames] == ["1", "4"]
     assert peer.watches == ["slow", "disconnect", "service.status"]
     assert not peer.calls
+
+
+def test_task_token_is_used_only_for_set_task_state(peer, monkeypatch):
+    target = json.loads(os.environ["WIND_HUB_CLI_SERVICE_TARGETS"])
+    target["cmd"]["task_token_ref"] = "TASK_GRANT"
+    monkeypatch.setenv("WIND_HUB_CLI_SERVICE_TARGETS", json.dumps(target))
+    monkeypatch.setenv("TASK_GRANT", "t" * 40)
+    _invoke("call", "cmd", "SetTaskState")
+    _invoke("call", "cmd", "SubmitCommands")
+    assert peer.authorization == ["Bearer " + "t" * 40, f"Bearer {TOKEN}"]

@@ -19,6 +19,20 @@ class JournalMetrics:
 
 
 class JournalPort(Protocol):
+    def task_intents(self, service: str) -> dict[str, tuple[str, str, bool]]: ...
+
+    def set_task_intent(
+        self,
+        service: str,
+        task: str,
+        device: str,
+        gateway: str,
+        running: bool,
+        caller: str,
+        request_id: str,
+        revision: str,
+    ) -> bool: ...
+
     @property
     def operational(self) -> bool: ...
 

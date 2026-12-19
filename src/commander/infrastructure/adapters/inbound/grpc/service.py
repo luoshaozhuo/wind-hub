@@ -98,6 +98,8 @@ class CommanderCommonService(common_rpc.CommonServiceServicer):
                 "GetConfig",
                 "ReloadConfig",
                 "Watch",
+                "SetTaskState",
+                "GetTaskState",
                 "ListDevices",
                 "GetDevice",
                 "ListPoints",

@@ -70,6 +70,9 @@ class _FixedConfigManager:
     def active_settings(self) -> ServiceSettings:
         return self._settings
 
+    def task_routes(self) -> dict[str, tuple[str, str, bool]]:
+        return {"task": ("WT01", "gw", True)}
+
     def authorized(self, spec: CommandSpec) -> bool:
         return spec.device_id == "WT01"
 
@@ -213,3 +216,72 @@ async def test_cold_native_route_stays_unready_without_authority(tmp_path: Path)
             assert service.executor.in_flight_native() == 0
     finally:
         assert await service.stop() == frozenset()
+
+
+@pytest.mark.asyncio
+async def test_task_management_rpc_and_restart(tmp_path: Path) -> None:
+    """用真实 SQLite 日志与回环 RPC 验证启停权限、重启和旧请求重放。"""
+    import grpc
+
+    from commander.infrastructure.adapters.inbound.grpc.server import CommanderRpc, _Authorized
+    from contracts import commander_pb2 as pb
+    from contracts import commander_pb2_grpc as rpc
+
+    manager = (("authorization", "Bearer task"),)
+    control = (("authorization", "Bearer control"),)
+    service = _service(tmp_path)
+    await service.start()
+    server = grpc.aio.server()
+    boundary = _Authorized(
+        service,
+        {
+            "task": ("manager", frozenset({"query", "task"})),
+            "control": ("controller", frozenset({"query", "control"})),
+        },
+    )
+    rpc.add_CommanderServiceServicer_to_server(CommanderRpc(boundary), server)
+    port = server.add_insecure_port("127.0.0.1:0")
+    await server.start()
+    try:
+        async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
+            client = rpc.CommanderServiceStub(channel)
+            key = pb.CommandTaskKey(task_id="task")
+            action = pb.CommandTaskAction(
+                task_id="task", request_id="start", config_hash="persistence-fixture"
+            )
+            status = await client.GetTaskState(key, metadata=control, timeout=5)
+            assert status.enabled and not status.desired and status.actual == "STOPPED"
+            with pytest.raises(grpc.aio.AioRpcError) as error:
+                await client.SetTaskState(action, metadata=manager, timeout=5)
+            assert error.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+            action.running = True
+            with pytest.raises(grpc.aio.AioRpcError) as error:
+                await client.SetTaskState(action, metadata=control, timeout=5)
+            assert error.value.code() == grpc.StatusCode.PERMISSION_DENIED
+            started = await client.SetTaskState(action, metadata=manager, timeout=5)
+            assert started.desired and started.actual == "RUNNING"
+            action.running = False
+            with pytest.raises(grpc.aio.AioRpcError) as error:
+                await client.SetTaskState(action, metadata=manager, timeout=5)
+            assert error.value.code() == grpc.StatusCode.ALREADY_EXISTS
+    finally:
+        await server.stop(0)
+        await service.stop()
+
+    service = _service(tmp_path)
+    await service.start()
+    try:
+        assert service.task_state("task")[:4] == (True, True, "RUNNING", 0)
+        with pytest.raises(RuntimeError, match="revision"):
+            await service.set_task_state("task", False, "stop", "stale", "manager")
+        await service.set_task_state("task", False, "stop", "persistence-fixture", "manager")
+        await service.set_task_state("task", True, "start", "persistence-fixture", "manager")
+        assert service.task_state("task")[:4] == (True, False, "STOPPED", 0)
+        with pytest.raises(PermissionError):
+            await service.executor.accept(
+                [CommandSpec("WT01", "setpoint_power", 1.0, "persistence-fixture")],
+                caller_id="controller",
+                request_id="no-dispatch",
+            )
+    finally:
+        await service.stop()

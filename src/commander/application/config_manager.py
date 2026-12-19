@@ -132,6 +132,13 @@ class CurrentCommanderConfigManager:
     def revision(self) -> str:
         return self._source.config_hash
 
+    def task_routes(self) -> dict[str, tuple[str, str, bool]]:
+        """保留停用任务的身份供查询，启用许可使用配置闭包的有效值。"""
+        return {
+            task.id: (task.device_id, task.gateway_task_id, task.effective_enabled)
+            for task in self._source.config.commander.tasks
+        }
+
     def point_writable(self, device_id: str, point_id: str) -> bool:
         """反映 Commander 真正可下发的活动点位，而非单纯协议 Symbol 可写性。"""
         if device_id not in self._routes:

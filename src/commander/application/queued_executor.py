@@ -327,6 +327,21 @@ class QueuedExecutor:
             await asyncio.shield(entry.finished)
         return await self._control.get_command(command_id)
 
+    async def drain_task(self, device_id: str) -> None:
+        """入口已关闭。等待越过 T1 的入队操作完成，不取消已经进入协议的 I/O。"""
+        async with self._admission_lock:
+            worker = self._workers.get(device_id)
+        if worker is not None and not worker.done():
+            await asyncio.wait(
+                {worker}, timeout=self._queue_timeout + self._connect_timeout + self._write_timeout
+            )
+
+    def task_pending(self, device_id: str) -> int:
+        depth = self.device_queue_depth(device_id)
+        return max(
+            depth, len(self._pending_unknown.get(device_id, ())), int(device_id in self._blocked)
+        )
+
     async def quiesce_devices(self, device_ids: frozenset[str]) -> frozenset[str]:
         """Stop admissions and writes for changed devices until reload finishes."""
         self._reloading.update(device_ids)
@@ -690,6 +705,19 @@ class QueuedExecutor:
                     self._track_unknown(device_id, changes)
                     await self._control.complete_many(changes)
                 except _SerialWriteError as exc:
+                    if not exc.current_unconfirmed and isinstance(exc.cause, PermissionError):
+                        await self._control.complete_many(
+                            self._serial_terminal_changes(
+                                group,
+                                exc.results,
+                                "TASK_STOPPED",
+                                unsettled=False,
+                                current_unconfirmed=False,
+                                started_count=started_count[0],
+                            )
+                        )
+                        batch_completed = True
+                        return
                     self._blocked.add(device_id)
                     self._retain_gate(device_id)
                     owns_gate = False
@@ -860,6 +888,10 @@ class QueuedExecutor:
         write_deadline: float,
     ) -> tuple[ProtocolWriteResult, ...]:
         """Native batch for real devices; command-aware calls retain idempotent identity."""
+        if any(not self._authorize(command.spec) for command in commands):
+            raise _SerialWriteError(
+                (), PermissionError("task authorization revoked"), current_unconfirmed=False
+            )
         authorized = isinstance(session, AuthorizedWriteSession)
         if (
             not authorized
@@ -875,6 +907,12 @@ class QueuedExecutor:
                 raise _SerialWriteError(
                     tuple(progress),
                     TimeoutError("serial write deadline exceeded"),
+                    current_unconfirmed=False,
+                )
+            if not self._authorize(command.spec):
+                raise _SerialWriteError(
+                    tuple(progress),
+                    PermissionError("task authorization revoked"),
                     current_unconfirmed=False,
                 )
             started_count[0] += 1

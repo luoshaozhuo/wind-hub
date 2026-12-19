@@ -20,7 +20,6 @@ from commander.domain.command import (
 from contracts import commander_pb2, commander_pb2_grpc, common_pb2
 from core.application.errors import ConfigError
 from core.domain import DeviceId, PointAccess
-from core.infrastructure.rpc_auth import inactive_rpc
 
 
 def _software_version() -> str:
@@ -132,8 +131,41 @@ class CommanderRpc(commander_pb2_grpc.CommanderServiceServicer):
         self._boundary = boundary
         self._submission = CommanderSubmission(boundary.service)
 
-    SetTaskState = inactive_rpc
-    GetTaskState = inactive_rpc
+    def _task_state(self, task_id: str) -> commander_pb2.CommandTaskState:
+        enabled, desired, actual, pending, reason = self._boundary.service.task_state(task_id)
+        return commander_pb2.CommandTaskState(
+            task_id=task_id,
+            enabled=enabled,
+            desired=desired,
+            actual=actual,
+            pending=pending,
+            reason=reason,
+        )
+
+    async def GetTaskState(
+        self, request: commander_pb2.CommandTaskKey, context: grpc.aio.ServicerContext[Any, Any]
+    ) -> commander_pb2.CommandTaskState:
+        await self._boundary.require(context, "query")
+        try:
+            return self._task_state(request.task_id)
+        except Exception as exc:
+            await self._boundary.invalid(context, exc)
+            raise
+
+    async def SetTaskState(
+        self, request: commander_pb2.CommandTaskAction, context: grpc.aio.ServicerContext[Any, Any]
+    ) -> commander_pb2.CommandTaskState:
+        caller = await self._boundary.require(context, "task")
+        if not request.HasField("running"):
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "running is required")
+        try:
+            await self._boundary.service.set_task_state(
+                request.task_id, request.running, request.request_id, request.config_hash, caller
+            )
+            return self._task_state(request.task_id)
+        except Exception as exc:
+            await self._boundary.invalid(context, exc)
+            raise
 
     def _devices(self) -> list[commander_pb2.Device]:
         config = self._boundary.service.config_manager

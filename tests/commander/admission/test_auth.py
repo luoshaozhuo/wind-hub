@@ -208,11 +208,13 @@ def test_scalar_value_unset_and_bytes_rejected() -> None:
 def test_production_roles_cannot_manually_release_devices(monkeypatch: pytest.MonkeyPatch) -> None:
     from commander.main import _permissions
 
+    monkeypatch.setenv("WIND_HUB_COMMANDER_TASK_TOKEN", "t" * 40)
     monkeypatch.setenv("WIND_HUB_COMMANDER_CLI_TOKEN", "c" * 40)
     monkeypatch.setenv("WIND_HUB_COMMANDER_GATEWAY_TOKEN", "g" * 40)
     monkeypatch.setenv("WIND_HUB_COMMANDER_ENERGY_MANAGER_TOKEN", "e" * 40)
     monkeypatch.setenv("WIND_HUB_COMMANDER_RECOVERY_OPERATOR_TOKEN", "r" * 40)
     assert _permissions() == {
+        "t" * 40: ("task_manager", frozenset({"query", "task"})),
         "c" * 40: ("cli", frozenset({"query", "reload"})),
         "g" * 40: ("gateway", frozenset({"query", "control"})),
         "e" * 40: ("energy_manager", frozenset({"query", "control"})),

@@ -93,6 +93,8 @@ class CommanderService:
         | None = None,
         configuration_manager: CurrentCommanderConfigManager,
     ) -> None:
+        self._desired: set[str] = set()
+        self._running_devices: set[str] = set()
         self._registry = protocol_registry
         self._audit_transport = audit_transport
         self._injected_configuration_manager = configuration_manager
@@ -261,8 +263,28 @@ class CommanderService:
                 if device.enabled and str(device_id) not in settings.simulation_targets
             )
 
+            self._desired.clear()
+            self._running_devices.clear()
+            intents = await loop.run_in_executor(writer, journal.task_intents, settings.service_id)
+            for task, (device, gateway, enabled) in manager.task_routes().items():
+                if intents.get(task) == (device, gateway, True):
+                    self._desired.add(task)
+                    if (
+                        enabled
+                        and device not in recovered_devices
+                        and (
+                            not self._startup_fencing_enforced
+                            or device in settings.simulation_targets
+                        )
+                    ):
+                        self._running_devices.add(device)
+
             def authorize_fenced(spec: CommandSpec) -> bool:
-                return manager.authorized(spec) and self._native_fence_permits(spec.device_id)
+                return (
+                    spec.device_id in self._running_devices
+                    and manager.authorized(spec)
+                    and self._native_fence_permits(spec.device_id)
+                )
 
             executor = QueuedExecutor(
                 control,
@@ -338,6 +360,85 @@ class CommanderService:
                 await asyncio.to_thread(self._writer.shutdown, wait=True)
                 self._writer = None
             raise
+
+    def task_state(self, task_id: str) -> tuple[bool, bool, str, int, str]:
+        if not task_id.strip():
+            raise ValueError("task_id required")
+        device, _, enabled = self.config_manager.task_routes()[task_id]
+        pending = self.executor.task_pending(device)
+        desired = task_id in self._desired
+        if not enabled:
+            return (
+                False,
+                desired,
+                "STOPPED" if not pending else "DRAINING",
+                pending,
+                "CONFIG_DISABLED",
+            )
+        if device not in self._running_devices:
+            return True, desired, "DRAINING" if pending else "STOPPED", pending, "NOT_RUNNING"
+        if device in self.executor.blocked_devices() or not self._native_fence_permits(device):
+            return True, desired, "BLOCKED", pending, "DEVICE_ISOLATED"
+        return True, desired, "RUNNING", pending, ""
+
+    async def set_task_state(
+        self, task_id: str, running: bool, request_id: str, revision: str, caller: str
+    ) -> None:
+        """与启停及 Reload 串行。持久命令在调用方取消后仍须完成本次状态切换。"""
+        async with self._lifecycle_lock:
+            manager = self.config_manager
+            if (
+                not request_id.strip()
+                or len(request_id.encode()) > manager.active_settings.max_request_id_bytes
+                or not task_id.strip()
+                or not revision.strip()
+            ):
+                raise ValueError("invalid task action")
+            if revision != manager.revision:
+                raise RuntimeError("configuration revision changed")
+            device, gateway, enabled = manager.task_routes()[task_id]
+            executor = self.executor
+            if running and (
+                not enabled
+                or not executor.accepting_commands
+                or device in executor.blocked_devices()
+                or not self._native_fence_permits(device)
+                or (device not in self._running_devices and executor.task_pending(device))
+            ):
+                raise RuntimeError("task cannot start while disabled, blocked or draining")
+            if self._writer is None or self._journal is None:
+                raise RuntimeError("journal unavailable")
+            pending = asyncio.get_running_loop().run_in_executor(
+                self._writer,
+                self._journal.set_task_intent,
+                manager.active_settings.service_id,
+                task_id,
+                device,
+                gateway,
+                running,
+                caller,
+                request_id,
+                revision,
+            )
+            try:
+                changed = await asyncio.shield(pending)
+            except asyncio.CancelledError:
+                changed = await pending
+                if changed:
+                    self._apply_intent(task_id, device, running)
+                raise
+            if changed:
+                self._apply_intent(task_id, device, running)
+            if device not in self._running_devices:
+                await executor.drain_task(device)
+
+    def _apply_intent(self, task_id: str, device: str, running: bool) -> None:
+        if running:
+            self._desired.add(task_id)
+            self._running_devices.add(device)
+        else:
+            self._running_devices.discard(device)
+            self._desired.discard(task_id)
 
     async def _quiesce(self, devices: frozenset[str]) -> frozenset[str]:
         if self._executor is None:

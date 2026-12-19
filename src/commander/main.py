@@ -40,6 +40,7 @@ def _permissions() -> dict[str, tuple[str, frozenset[str]]]:
     """Bind a distinct token to each fixed Commander caller role."""
     roles: list[tuple[str, str, tuple[str, ...]]] = [
         ("cli", "WIND_HUB_COMMANDER_CLI_TOKEN", ("query", "reload")),
+        ("task_manager", "WIND_HUB_COMMANDER_TASK_TOKEN", ("query", "task")),
         ("gateway", "WIND_HUB_COMMANDER_GATEWAY_TOKEN", ("query", "control")),
         ("energy_manager", "WIND_HUB_COMMANDER_ENERGY_MANAGER_TOKEN", ("query", "control")),
     ]
@@ -48,7 +49,7 @@ def _permissions() -> dict[str, tuple[str, frozenset[str]]]:
         token = os.environ.get(reference, "")
         # No implicit EnergyManager identity before deployment has provisioned
         # its own token. Existing Commander roles remain operational.
-        if caller == "energy_manager" and not token:
+        if caller in {"energy_manager", "task_manager"} and not token:
             continue
         if (
             len(token) < 32

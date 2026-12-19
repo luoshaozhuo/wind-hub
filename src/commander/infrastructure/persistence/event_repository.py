@@ -119,6 +119,13 @@ CREATE TABLE IF NOT EXISTS recovery_decisions (
 );
 CREATE INDEX IF NOT EXISTS recovery_pending_publish
     ON recovery_decisions(occurred_at) WHERE publish_state='PENDING';
+CREATE TABLE IF NOT EXISTS command_task_request (
+    service TEXT NOT NULL, caller TEXT NOT NULL, request_id TEXT NOT NULL,
+    task TEXT NOT NULL, device TEXT NOT NULL, gateway TEXT NOT NULL,
+    running INTEGER NOT NULL CHECK(running IN (0,1)), revision TEXT NOT NULL,
+    PRIMARY KEY(service,caller,request_id)
+) STRICT;
+CREATE INDEX IF NOT EXISTS command_task_history ON command_task_request(service,task);
 CREATE TABLE IF NOT EXISTS repository_meta (
     key TEXT PRIMARY KEY, value TEXT NOT NULL
 );
@@ -281,6 +288,51 @@ class EventRepository:
                     # bounded write-behind retry after transient disk failure.
                     raise RepositoryError("SQLite transaction failed; retryable") from exc
                 raise
+
+    def task_intents(self, service: str) -> dict[str, tuple[str, str, bool]]:
+        """每项任务最后一次已提交意图，不恢复任何排队命令。"""
+        with self._lock:
+            return {
+                task: (device, gateway, bool(running))
+                for task, device, gateway, running in self._db.execute(
+                    """SELECT task,device,gateway,running FROM command_task_request
+                   WHERE rowid IN (SELECT max(rowid) FROM command_task_request
+                                   WHERE service=? GROUP BY task)""",
+                    (service,),
+                )
+            }
+
+    def set_task_intent(
+        self,
+        service: str,
+        task: str,
+        device: str,
+        gateway: str,
+        running: bool,
+        caller: str,
+        request_id: str,
+        revision: str,
+    ) -> bool:
+        """重复请求只读回当前状态，不能用旧请求覆盖后续停止。"""
+
+        def commit() -> bool:
+            key = (service, caller, request_id)
+            payload = (task, device, gateway, int(running), revision)
+            old = self._db.execute(
+                """SELECT task,device,gateway,running,revision
+                FROM command_task_request WHERE service=? AND caller=? AND request_id=?""",
+                key,
+            ).fetchone()
+            if old is not None:
+                if old != payload:
+                    raise FileExistsError("task request id conflict")
+                return False
+            self._db.execute(
+                "INSERT INTO command_task_request VALUES(?,?,?,?,?,?,?,?)", key + payload
+            )
+            return True
+
+        return self._transaction(commit)
 
     def recovery_blocked_devices(self) -> frozenset[str]:
         """Unknown field control remains blocked even after event retention cleanup."""

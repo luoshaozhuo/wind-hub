@@ -95,7 +95,7 @@ def _token(ref: object) -> str:
 
 @contextmanager
 def _session(
-    service_id: str, *, discovery_only: bool = False
+    service_id: str, *, discovery_only: bool = False, method_name: str = ""
 ) -> Iterator[tuple[grpc.Channel, list[MethodDescriptor], dict[str, Any], str, tuple[str, ...]]]:
     """显式环境覆盖只存目标和令牌引用。身份、角色或版本不匹配时不发业务请求。"""
     try:
@@ -105,6 +105,8 @@ def _session(
         if not isinstance(target, dict) or set(target) not in (
             required,
             required | {"query_token_ref"},
+            required | {"task_token_ref"},
+            required | {"query_token_ref", "task_token_ref"},
         ):
             raise ValueError("unregistered CLI target")
         endpoint, ref, timeout = target["endpoint"], target["auth_token_ref"], target["rpc_timeout"]
@@ -134,6 +136,12 @@ def _session(
             source, methods = registered_methods(
                 channel, (common_pb2.DESCRIPTOR, _SERVICES[info.process_role]), options
             )
+            if (
+                not discovery_only
+                and "task_token_ref" in target
+                and _select(methods, method_name).name == "SetTaskState"
+            ):
+                token = _token(target["task_token_ref"])
             if not discovery_only:
                 options["metadata"] = (("authorization", f"Bearer {token}"),)
             yield channel, methods, options, source, (query_token, token)
@@ -230,7 +238,7 @@ def call(
     """使用已核验的方法发送一次业务请求，流式响应按行输出。"""
     if request is not None and request_file is not None:
         raise typer.BadParameter("choose one request source")
-    with _session(service_id) as (channel, methods, options, source, tokens):
+    with _session(service_id, method_name=method) as (channel, methods, options, source, tokens):
         selected = _select(methods, method)
         if selected.client_streaming or selected.name == "ExportDatabase":
             raise typer.BadParameter("use the dedicated config database transfer commands")
