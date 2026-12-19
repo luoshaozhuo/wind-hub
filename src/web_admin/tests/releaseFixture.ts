@@ -12,7 +12,11 @@ export function releaseFixtureBytes() {
 }
 export const newReleaseConfig = () => openConfig(releaseFixtureBytes())
 export async function newConfig(version: Version) {
-  if (version === '2.1.0') return newReleaseConfig()
+  if (version === '2.3.0') return newReleaseConfig()
+  if (version === '2.1.0')
+    return openConfig(
+      Uint8Array.from(readFileSync(resolve('tests/fixtures/original-2.1.0.sqlite3'))),
+    )
   const { Database } = await initSqlJs({
     locateFile: () => resolve('node_modules/sql.js/dist/sql-wasm.wasm'),
   })

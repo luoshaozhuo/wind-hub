@@ -16,9 +16,9 @@ vi.mock('sql.js/dist/sql-wasm.wasm?url', () => ({
 }))
 afterEach(() => vi.unstubAllGlobals())
 
-describe('release baseline for 2.1.0', () => {
+describe('release baseline for 2.3.0', () => {
   it('uses the exact release bytes, and leaves them unchanged when a farm is created in a copy', async () => {
-    const original = await newConfig('2.1.0')
+    const original = await newConfig('2.3.0')
     expect(original.hash).toBe(releasePreset.original_db_sha256)
     expect(original.farms).toEqual([])
     const tables = [
@@ -63,7 +63,7 @@ describe('release baseline for 2.1.0', () => {
       db.run(previous21)
       const bytes = db.export()
       const previous = await openConfig(bytes)
-      const current = await openConfig(releaseFixtureBytes())
+      const current = await newConfig('2.1.0')
       const readColumns = async (snapshot: typeof previous) =>
         (await getTable(snapshot, 'serv_sink', '', '', 1)).columns.map((c) => c.name)
       expect((await readColumns(previous)).some((name) => name.startsWith('pull_max_'))).toBe(false)

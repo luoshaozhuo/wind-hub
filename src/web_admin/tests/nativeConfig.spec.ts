@@ -26,13 +26,13 @@ vi.mock('sql.js/dist/sql-wasm.wasm?url', () => ({
 }))
 
 describe('authorable native SQLite', () => {
-  it.each(['1.0.0', '2.1.0'] as const)(
+  it.each(['1.0.0', '2.1.0', '2.3.0'] as const)(
     'starts blank, creates a custom %s device and delivery path, exports and reopens',
     async (version: Version) => {
       let file = await newConfig(version)
       expect(file.farms).toHaveLength(0)
       expect((await getTable(file, 'pt_business_point', '', '', 1)).total).toBe(
-        version === '2.1.0' ? releasePreset.seed_rows.pt_business_point : 0,
+        version !== '1.0.0' ? releasePreset.seed_rows.pt_business_point : 0,
       )
       expect((await getTable(file, 'meta_unit', '', '', 1)).total).toBeGreaterThan(10)
       const write = async (

@@ -20,7 +20,7 @@ SEED_TABLES = (
     "meta_unit",
     "pt_business_point",
 )
-# Schema 2.1.0 requires the Config Service self-record. These are project
+# Schema 2.3.0 requires the Config Service self-record. These are project
 # bootstrap defaults, not copied site deployment settings.
 BOOTSTRAP = (
     "configuration",
@@ -71,8 +71,8 @@ def build(source: Path, output: Path, revision: str) -> dict[str, object]:
         raise ValueError("Input and output must be different files")
     with closing(sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True)) as original:
         verify(original)
-        if stable_rows(original, "meta_db_version") != [("2.1.0",)]:
-            raise ValueError("This baseline builder expects exactly schema 2.1.0")
+        if stable_rows(original, "meta_db_version") != [("2.3.0",)]:
+            raise ValueError("This baseline builder expects exactly schema 2.3.0")
         objects = catalog(original)
         tables = [name for kind, name, _, _ in objects if kind == "table"]
         seeds = {name: stable_rows(original, name) for name in SEED_TABLES}
@@ -118,7 +118,7 @@ def build(source: Path, output: Path, revision: str) -> dict[str, object]:
                         raise ValueError(f"Unexpected project or site records: {table}")
             candidate.replace(output)
     return {
-        "schema_version": "2.1.0",
+        "schema_version": "2.3.0",
         "source_revision": revision,
         "source_path": "deploy/windhub_configuration.sqlite3",
         "source_sha256": digest(source),

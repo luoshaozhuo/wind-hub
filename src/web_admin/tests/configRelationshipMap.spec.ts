@@ -189,7 +189,7 @@ describe('configuration relationship map', () => {
 
   it('gates the real release baseline and prevents existing downstream rows from bypassing prerequisites', async () => {
     const file = await newReleaseConfig()
-    expect(file.version).toBe('2.1.0')
+    expect(file.version).toBe('2.3.0')
     expect(file.farms).toEqual([])
     expect((await getUnitSymbols(file)).kilowatt).toBe('kW')
     const totals = await getConfigCounts(
@@ -260,7 +260,7 @@ describe('configuration relationship map', () => {
     expect([...first.data, ...second.data].map((row) => row.size)).toEqual([8, 8, 8, 8])
   })
 
-  it.each(['1.0.0', '2.1.0'] as const)(
+  it.each(['1.0.0', '2.1.0', '2.3.0'] as const)(
     'builds relationships in valid native %s SQLite',
     async (version) => {
       let file = await newConfig(version)
