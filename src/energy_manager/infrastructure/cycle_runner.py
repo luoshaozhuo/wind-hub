@@ -7,6 +7,7 @@ validated. No cycle can initiate another cycle; stream publication is read-only.
 from __future__ import annotations
 
 import asyncio
+import math
 import time
 from collections.abc import Mapping
 from datetime import UTC, datetime
@@ -127,6 +128,7 @@ class EnergyCycleRunner:
         self._farm = farm_id
         self._farm_units = dict(farm_units or {})
         self._device_units = dict(device_units or {})
+        self._archived_samples: dict[tuple[str, str], Sample] = {}
         self._iteration_lock = asyncio.Lock()
         self._stop = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
@@ -210,6 +212,23 @@ class EnergyCycleRunner:
         """Do not change the cycle snapshot while command I/O is suspended."""
         async with self._iteration_lock:
             self._cycle.ingest(readings)
+            if self._archive:
+                revision = self._cycle.config_hash()
+                for key, sample in readings.items():
+                    device, role = key
+                    unit = self._device_units.get(key) if device else self._farm_units.get(role)
+                    if unit is None or self._archived_samples.get(key) == sample:
+                        continue
+                    if not math.isfinite(sample.source_timestamp) or not (
+                        0 < sample.source_timestamp < 9_223_372_036
+                    ):
+                        continue
+                    self._archive.offer(
+                        device=device or self._farm, stage="sample", signal=role, unit=unit,
+                        source_ns=round(sample.source_timestamp * 1_000_000_000),
+                        value=sample.value, revision=revision, quality=sample.quality,
+                    )
+                    self._archived_samples[key] = sample
 
     async def replace_generation(self, prepared: PreparedRuntime) -> None:
         """Atomically replace a validated generation at the control-loop boundary."""
@@ -236,11 +255,13 @@ class EnergyCycleRunner:
             self._commands = prepared.device_config.commands
             self._farm_units = prepared.farm_units()
             self._device_units = prepared.device_units()
+            self._archived_samples.clear()
 
     async def apply_global_hash(self, new_hash: str) -> None:
         """Repin unrelated global View changes without rebuilding control resources."""
         async with self._iteration_lock:
             self._cycle.apply_global_hash(new_hash, applied_at=time.time())
+            self._archived_samples.clear()
 
     async def start(self) -> None:
         if self._task is not None:

@@ -32,7 +32,7 @@ def _watermark(path: Path) -> int:
         return int(db.execute("SELECT COALESCE(MAX(rowid),0) FROM command_events").fetchone()[0])
 
 
-async def archive_events(plan: CommanderPlan, instance: str) -> None:
+async def start_archive(plan: CommanderPlan, instance: str) -> asyncio.Task[None]:
     """Start a distinct production epoch and report the prior journal boundary."""
     path = Path(dict(plan.settings)["sqlite_path"])
     units = {
@@ -45,6 +45,12 @@ async def archive_events(plan: CommanderPlan, instance: str) -> None:
     if cursor:
         _LOG.warning("Control archive restart boundary journal_row=%d", cursor)
     sink.start()
+    return asyncio.create_task(_follow(sink, path, units, cursor))
+
+
+async def _follow(
+    sink: ControlArchive, path: Path, units: dict[tuple[str, str], str], cursor: int
+) -> None:
     try:
         while True:
             try:

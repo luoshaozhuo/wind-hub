@@ -106,7 +106,7 @@ class AuthorizationPolicy:
             )
         self.producers: dict[str, frozenset[str]] = {}
         for name, stages in (
-            ("EM", frozenset({"compute", "output"})),
+            ("EM", frozenset({"sample", "compute", "output"})),
             ("COMMANDER", frozenset({"dispatch", "feedback"})),
         ):
             key = f"WIND_HUB_STORAGE_{name}_TOKEN"

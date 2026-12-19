@@ -21,7 +21,7 @@ from commander.infrastructure.adapters.inbound.grpc.service import (
     CommanderCommonService,
 )
 from commander.infrastructure.adapters.outbound.operations import load_operations
-from commander.infrastructure.control_archive import archive_events
+from commander.infrastructure.control_archive import start_archive
 from commander.infrastructure.runtime_config import commander_plan
 from contracts import commander_pb2_grpc, common_pb2_grpc
 from contracts import configuration_pb2 as config_pb
@@ -139,9 +139,7 @@ async def serve() -> None:
         if service.startup_native_devices():
             raise RuntimeError("unfenced native control is forbidden")
         if os.getenv("WIND_HUB_STORAGE_COMMANDER_TOKEN"):
-            archive = asyncio.create_task(
-                archive_events(plan, common_service.runtime_instance_id)
-            )
+            archive = await start_archive(plan, common_service.runtime_instance_id)
         feedback = asyncio.create_task(observe_feedback(service.control, guard.observe))
         await server.start()
         grpc_started = True

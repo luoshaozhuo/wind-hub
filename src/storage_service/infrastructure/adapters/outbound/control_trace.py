@@ -44,6 +44,9 @@ def _fields(item: pb.ControlRecord) -> str:
             item.clock_source, item.sync_quality, item.config_hash, item.quality,
             item.evidence_id,
         ))
+        or item.evidence_id != hashlib.sha256(
+            f"{item.instance_id}:{item.seq}:{item.signal_id}".encode()
+        ).hexdigest()
         or not 0 < item.seq < 2**63
         or not 0 < item.resolution_ns < 2**63
         or item.received_ns <= 0
@@ -71,11 +74,14 @@ def _fields(item: pb.ControlRecord) -> str:
 
 
 def _record(row: tuple[Any, ...]) -> pb.ControlRecord:
-    fields = dict(zip((*_TAGS, *_COLUMNS), row, strict=True))
+    fields = dict(zip((*_TAGS, *_COLUMNS), row[:-1], strict=True))
     value = pb.StorageValue.FromString(bytes(fields.pop("encoded_value")))
     if fields["source_ns"] is None:
         del fields["source_ns"]
-    return pb.ControlRecord(value=value, **fields)
+    record = pb.ControlRecord(value=value, **fields)
+    if hashlib.sha256(record.SerializeToString(deterministic=True)).hexdigest() != row[-1]:
+        raise RuntimeError("control evidence digest mismatch")
+    return record
 
 
 class ControlTrace:
@@ -157,9 +163,11 @@ class ControlTrace:
             self._open(db)
             watermark, offset = self._last, 0
             if query.cursor:
+                if len(query.cursor) > 128 or not query.cursor.isascii():
+                    raise ValueError("invalid trace cursor")
                 ts, start, _ = query.cursor.split(".")
                 watermark, offset = int(ts), int(start)
-                if query.cursor != self._cursor(key, watermark, offset):
+                if not hmac.compare_digest(query.cursor, self._cursor(key, watermark, offset)):
                     raise ValueError("invalid trace cursor")
         where = (
             f"farm_id={_literal(query.farm_id)} AND device_id={_literal(query.device_id)} "
@@ -170,7 +178,9 @@ class ControlTrace:
         if query.trial_id:
             trial = _literal(query.trial_id)
             requests = list(db.query(
-                f"SELECT DISTINCT request_id FROM {self._stable} WHERE {where} "
+                f"SELECT DISTINCT request_id FROM {self._stable} "
+                f"WHERE farm_id={_literal(query.farm_id)} AND device_id={_literal(query.device_id)} "
+                f"AND archived_at<={watermark} "
                 f"AND trial_id={trial} AND stage='output' LIMIT 2049"
             ))
             if len(requests) > 2048:
@@ -184,7 +194,7 @@ class ControlTrace:
         if coverage:
             return self._coverage(db, query, where, key, watermark, offset)
         rows = list(db.query(
-            f"SELECT {','.join((*_TAGS, *_COLUMNS))} FROM {self._stable} WHERE {where} "
+            f"SELECT {','.join((*_TAGS, *_COLUMNS))},digest FROM {self._stable} WHERE {where} "
             f"ORDER BY source_ns,instance_id,seq,archived_at LIMIT {query.limit + 1} OFFSET {offset}"
         ))
         result = pb.TracePage(records=[_record(r) for r in rows[:query.limit]])
@@ -199,19 +209,19 @@ class ControlTrace:
     ) -> pb.CoveragePage:
         rows = list(db.query(
             "SELECT signal_id,config_hash,MIN(source_ns),MAX(source_ns),"
-            "COUNT(*),SUM(CASE WHEN quality='GOOD' THEN 1 ELSE 0 END) "
+            "COUNT(*),SUM(CASE WHEN quality='GOOD' THEN 1 ELSE 0 END),COUNT(source_ns) "
             f"FROM {self._stable} WHERE {where} GROUP BY signal_id,config_hash "
             f"ORDER BY signal_id,config_hash LIMIT {query.limit + 1} OFFSET {offset}"
         ))
         result = pb.CoveragePage()
-        for signal, revision, first, last, count, good in rows[:query.limit]:
+        for signal, revision, first, last, count, good, timed in rows[:query.limit]:
             item = result.items.add(
                 signal_id=signal, config_hash=revision, good=good, bad=count-good,
                 retention_cutoff_ns=time.time_ns() - self._keep * 86400_000_000_000,
             )
             if first is not None:
                 item.first_ns, item.last_ns = first, last
-            else:
+            if timed < count:
                 item.gaps.add(
                     from_ns=query.from_ns, to_ns=query.to_ns, reason="SOURCE_TIME_UNKNOWN"
                 )
