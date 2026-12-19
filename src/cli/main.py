@@ -7,6 +7,7 @@ import json
 import os
 import shlex
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -157,6 +158,43 @@ def deploy_plan(
     """List declared business services."""
     plan = _deployment_call(lambda: deployment_service.plan(_deployment_settings(config)))
     print(json.dumps(plan))
+
+
+@deployment.command("managed")
+def deploy_managed(
+    action: str = typer.Argument(..., help="plan, install, start, stop"),
+    names: list[str] = typer.Argument(..., help="Services from one project"),
+    digest: str = typer.Option("", "--digest"),
+    limits: list[str] | None = typer.Option(None, "--limit", help="service:millicpu:memory_bytes"),
+    infra: list[str] | None = typer.Option(None, "--managed-infra", help="service:kind"),
+    config: Path | None = typer.Option(None, "--config"),
+) -> None:
+    """Preview or execute an explicit lifecycle action against a confirmed plan."""
+    def execute() -> dict[str, Any]:
+        resources = []
+        for item in limits or ():
+            name, cpu, memory = item.split(":")
+            resources.append((name, int(cpu), int(memory)))
+        instances = []
+        for item in infra or ():
+            name, kind = item.split(":")
+            instances.append((name, kind))
+        settings = replace(
+            _deployment_settings(config),
+            managed_infrastructure=tuple(instances), resource_limits=tuple(resources),
+        )
+        if action == "plan" and not digest:
+            return deployment_service.managed_plan(names, settings)
+        operations = {
+            "install": deployment_service.create_stopped,
+            "start": deployment_service.start_managed,
+            "stop": deployment_service.stop_managed,
+        }
+        if action not in operations or not digest:
+            raise deployment_service.DeploymentError("expected plan or explicit action with --digest")
+        return operations[action](names, digest, settings)
+
+    print(json.dumps(_deployment_call(execute)))
 
 
 @deployment.command("up")

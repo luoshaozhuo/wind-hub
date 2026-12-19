@@ -9,6 +9,9 @@ from __future__ import annotations
 import fcntl
 import hashlib
 import json
+import re
+import secrets
+from decimal import Decimal
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -69,12 +72,28 @@ class DeploymentSettings:
     project: str
     input_files: tuple[Path, ...] = ()
     enable_evaluator: bool = False
+    managed_infrastructure: tuple[tuple[str, str], ...] = ()
+    resource_limits: tuple[tuple[str, int, int], ...] = ()
     _input_snapshot: tuple[tuple[int, int, str], ...] = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
         validate_service_endpoint(self.configuration_endpoint)
         if self.project != "windhub-business":
             raise DeploymentError("only windhub-business Compose project is managed")
+        if len(dict(self.managed_infrastructure)) != len(self.managed_infrastructure):
+            raise DeploymentError("duplicate infrastructure identity")
+        for name, kind in self.managed_infrastructure:
+            if (
+                kind not in {"redis", "nats", "kafka", "tdengine"}
+                or not re.fullmatch(r"[a-z][a-z0-9-]{0,62}", name)
+                or name in _BUSINESS | {"configuration", "cli", "web-server"}
+            ):
+                raise DeploymentError("invalid infrastructure role")
+        if len({n for n, _, _ in self.resource_limits}) != len(self.resource_limits) or any(
+            type(cpu) is not int or type(memory) is not int or cpu < 1 or memory < 6 * 1024**2
+            for _, cpu, memory in self.resource_limits
+        ):
+            raise DeploymentError("invalid CPU or memory budget")
         if not self.compose_file.is_absolute():
             raise DeploymentError("Compose file must be absolute")
         paths = (self.compose_file, self.compose_file.parent / ".env", *self.input_files)
@@ -377,14 +396,57 @@ def _container(command: list[str], name: str) -> dict[str, Any] | None:
     return {
         "id": obj["Id"], "image": obj["Image"], "state": obj["State"]["Status"],
         "restart": obj["HostConfig"]["RestartPolicy"]["Name"],
+        "install_id": labels.get("windhub.install_id"),
+        "manifest": labels.get("windhub.manifest"),
+        "nano_cpus": obj["HostConfig"]["NanoCpus"],
+        "memory_bytes": obj["HostConfig"]["Memory"],
     }
+
+
+def _managed_command(names: list[str], settings: DeploymentSettings) -> list[str]:
+    """每次确认只授权一个独立项目，外部实例不属于可选集合。"""
+    command, available = _business_compose_command(settings)
+    if not names or len(names) != len(set(names)):
+        raise DeploymentError("empty or duplicate selection")
+    if set(names) <= available:
+        return command
+    if "--profile" in command:
+        del command[command.index("--profile"):]
+    if names == ["configuration"]:
+        project, profile = "windhub-config", "configuration"
+    elif set(names) <= dict(settings.managed_infrastructure).keys():
+        project, profile = "windhub-infra", "infrastructure"
+    else:
+        raise DeploymentError("disabled, external or cross-project selection")
+    command[command.index("-p") + 1] = project
+    return [*command, "--profile", profile]
+
+
+def _ordered(names: list[str], services: dict[str, Any]) -> list[str]:
+    dependencies = {
+        "energy-manager": {"commander", "sink"},
+        "commander": {"gateway-g1", "gateway-g2"},
+        "storage": {"sink"}, "energy-evaluator": {"sink"},
+        "collector-realtime": {"gateway-g2"}, "collector-reliable": {"gateway-g2"},
+    }
+    ordered: list[str] = []
+    remaining = set(names)
+    while remaining:
+        ready = sorted(
+            n for n in remaining if not remaining.intersection(
+                dependencies.get(n, set()) | set(services[n].get("depends_on", {}))
+            )
+        )
+        if not ready:
+            raise DeploymentError("cyclic deployment dependency")
+        ordered.extend(ready)
+        remaining.difference_update(ready)
+    return ordered
 
 
 def managed_plan(names: list[str], settings: DeploymentSettings) -> dict[str, Any]:
     """Bind confirmation to exact images, resolved resources, instances and host."""
-    command, available = _business_compose_command(settings)
-    if not names or len(names) != len(set(names)) or set(names) - available:
-        raise DeploymentError("unknown, duplicate or disabled service")
+    command = _managed_command(names, settings)
     paths = (settings.compose_file, settings.compose_file.parent / ".env", *settings.input_files)
     if _fingerprints(paths) != settings._input_snapshot:
         raise DeploymentError("deployment inputs changed")
@@ -393,13 +455,42 @@ def managed_plan(names: list[str], settings: DeploymentSettings) -> dict[str, An
     host = _docker(["docker", "info", "--format", "{{.ID}}"])
     if not host:
         raise DeploymentError("unidentified Docker daemon")
+    if set(names) - services.keys():
+        raise DeploymentError("selected service not declared")
+    limits = {n: (cpu, memory) for n, cpu, memory in settings.resource_limits}
+    if limits.keys() - set(names):
+        raise DeploymentError("resource budget outside selection")
+    capacity = json.loads(_docker(["docker", "info", "--format", "{{json .}}"]))
+    if capacity.get("ID") != host:
+        raise DeploymentError("Docker host changed")
+    order = _ordered(names, services)
+    inputs = list(settings._input_snapshot)
     instances = {}
     mounts: dict[str, str] = {}
     ports: set[tuple[str, str]] = set()
     for name in names:
         spec = services[name]
+        if name in dict(settings.managed_infrastructure):
+            if "infrastructure" not in spec.get("profiles", ()):
+                raise DeploymentError("unmanaged infrastructure profile")
+            if dict(settings.managed_infrastructure)[name] == "kafka" and (
+                spec.get("environment", {}).get("CLUSTER_ID") in (None, "", "REPLACE_KAFKA_CLUSTER_ID")
+            ):
+                raise DeploymentError("unconfigured Kafka cluster")
+        if not re.fullmatch(r"[^\s]+@sha256:[a-f0-9]{64}", spec["image"]):
+            raise DeploymentError("managed image must use immutable digest")
+        if spec.get("privileged") or spec.get("network_mode") == "host":
+            raise DeploymentError("unmanaged host privileges")
         for mount in spec.get("volumes", []):
-            if mount.get("read_only") or not mount.get("source"):
+            if not mount.get("source") or mount.get("type") not in {"bind", "volume"}:
+                raise DeploymentError("anonymous or unsupported volume")
+            if mount.get("type") == "bind":
+                path = Path(mount["source"])
+                if not path.is_absolute() or path.resolve() != path or not path.exists():
+                    raise DeploymentError("unverified host mount")
+                if mount.get("read_only") and path.is_file():
+                    inputs.extend(_fingerprints((path,)))
+            if mount.get("read_only"):
                 continue
             source = mount["source"]
             if mounts.setdefault(source, name) != name:
@@ -413,17 +504,46 @@ def managed_plan(names: list[str], settings: DeploymentSettings) -> dict[str, An
         image = _docker(["docker", "image", "inspect", "--format", "{{.Id}}", spec["image"]])
         if not image.startswith("sha256:"):
             raise DeploymentError("unverified image")
-        instances[name] = {"image": image, "current": _container(command, name)}
+        if name not in limits:
+            memory = spec.get("mem_limit")
+            cpu = spec.get("cpus")
+            if not memory or not cpu:
+                raise DeploymentError("explicit CPU and memory limits required")
+            limits[name] = (int(Decimal(str(cpu)) * 1000), int(memory))
+        millicpu, memory = limits[name]
+        if millicpu <= 0 or memory < 6 * 1024**2:
+            raise DeploymentError("invalid resource limit")
+        instances[name] = {
+            "image": image, "current": _container(command, name),
+            "millicpu": millicpu, "memory_bytes": memory,
+            "networks": sorted(spec.get("networks", {})),
+            "ports": spec.get("ports", []), "volumes": [
+                (m["source"], m["target"], bool(m.get("read_only")))
+                for m in spec.get("volumes", [])
+            ],
+        }
+    if sum(cpu for cpu, _ in limits.values()) > int(capacity["NCPU"]) * 1000 or (
+        sum(memory for _, memory in limits.values()) > int(capacity["MemTotal"])
+    ):
+        raise DeploymentError("selected limits exceed host capacity")
+    for name, entry in instances.items():
+        entry["manifest"] = hashlib.sha256(json.dumps([
+            host, command, services[name], entry["image"], entry["millicpu"],
+            entry["memory_bytes"], settings.configuration_endpoint,
+        ], sort_keys=True).encode()).hexdigest()
     digest = hashlib.sha256(
-        json.dumps([host, rendered, names, instances, settings._input_snapshot]).encode()
+        json.dumps([
+            host, command, rendered, order, instances, inputs,
+            settings.managed_infrastructure, settings.configuration_endpoint,
+        ]).encode()
     ).hexdigest()
-    return {"host": host, "instances": instances, "plan_digest": digest}
+    return {"host": host, "order": order, "instances": instances, "plan_digest": digest}
 
 
 def _managed(
     action: str, names: list[str], plan_digest: str, settings: DeploymentSettings
 ) -> dict[str, dict[str, Any]]:
-    command, _ = _business_compose_command(settings)
+    command = _managed_command(names, settings)
     with settings.compose_file.open("rb") as gate:
         fcntl.flock(gate.fileno(), fcntl.LOCK_EX)
         approved = managed_plan(names, settings)
@@ -439,48 +559,89 @@ def _managed(
                     raise DeploymentError("missing managed instance")
                 if action == "start" and (
                     old["state"] not in {"created", "exited"}
+                    or old["manifest"] != expected[name]["manifest"]
                     or old["image"] != expected[name]["image"]
+                    or old["memory_bytes"] != expected[name]["memory_bytes"]
+                    or old["nano_cpus"] != expected[name]["millicpu"] * 1_000_000
                 ):
                     raise DeploymentError("stale or active managed instance")
-        if action == "start":
+        if action == "create" and set(names) <= _BUSINESS:
+            services = json.loads(_docker([*command, "config", "--format", "json"]))["services"]
+            selected = {n: services[n]["environment"]["SERVICE_ID"] for n in names}
+            if not all(selected.values()) or len(set(selected.values())) != len(selected):
+                raise DeploymentError("missing or duplicate service identity")
+            _check_local_business_owners(selected)
+        if action == "start" and set(names) <= _BUSINESS:
             revision = _configuration_ready(settings, names)
-            configuration_client.check_hash(settings.configuration_endpoint, revision)
+            try:
+                configuration_client.check_hash(settings.configuration_endpoint, revision)
+            except grpc.RpcError as exc:
+                raise DeploymentError("unable to confirm configuration revision") from exc
         if managed_plan(names, settings)["plan_digest"] != plan_digest:
             raise DeploymentError("deployment changed during preflight")
         result = {}
-        for name in names:
-            if action == "create":
-                override = {"services": {name: {"restart": "no"}}}
-                _docker(
-                    [*command, "-f", "-", "up", "--no-start", "--no-recreate",
-                     "--no-build", "--pull", "never", "--no-deps", name],
-                    data=json.dumps(override),
-                )
-            else:
-                ident = expected[name]["current"]["id"]
-                if action == "start":
-                    _docker(["docker", "update", "--restart=always", ident])
-                    try:
-                        _docker(["docker", "start", ident])
-                    except DeploymentError:
-                        _docker(["docker", "update", "--restart=no", ident])
-                        raise
+        order = approved["order"]
+        install_id = secrets.token_hex(16)
+        created: list[str] = []
+        try:
+            for name in reversed(order) if action == "stop" else order:
+                if action == "create":
+                    override = {"services": {name: {
+                        "restart": "no", "cpus": expected[name]["millicpu"] / 1000,
+                        "mem_limit": expected[name]["memory_bytes"],
+                        "labels": {
+                            "windhub.manifest": expected[name]["manifest"],
+                            "windhub.install_id": install_id,
+                        },
+                    }}}
+                    _docker(
+                        [*command, "-f", "-", "up", "--no-start", "--no-recreate",
+                         "--no-build", "--pull", "never", "--no-deps", name],
+                        data=json.dumps(override),
+                    )
                 else:
-                    _docker(["docker", "update", "--restart=no", ident])
-                    _docker(["docker", "stop", ident])
-            current = _container(command, name)
-            if not current or (
-                action != "create" and current["id"] != expected[name]["current"]["id"]
-            ):
-                raise DeploymentError("managed instance identity changed")
-            if action != "stop" and current["image"] != expected[name]["image"]:
-                raise DeploymentError("installed image mismatch")
-            if action == "start":
-                if current["state"] != "running" or current["restart"] != "always":
-                    raise DeploymentError("start verification failed")
-            elif current["state"] not in {"created", "exited"} or current["restart"] != "no":
-                raise DeploymentError("stopped state verification failed")
-            result[name] = current
+                    ident = expected[name]["current"]["id"]
+                    if action == "start":
+                        _docker(["docker", "update", "--restart=always", ident])
+                        try:
+                            _docker(["docker", "start", ident])
+                        except DeploymentError:
+                            _docker(["docker", "update", "--restart=no", ident])
+                            raise
+                    else:
+                        _docker(["docker", "update", "--restart=no", ident])
+                        _docker(["docker", "stop", ident])
+                current = _container(command, name)
+                if not current or (
+                    action != "create" and current["id"] != expected[name]["current"]["id"]
+                ):
+                    raise DeploymentError("managed instance identity changed")
+                if action == "create":
+                    if current["install_id"] != install_id:
+                        raise DeploymentError("concurrent container installation")
+                    created.append(current["id"])
+                if action != "stop" and (
+                    current["manifest"] != expected[name]["manifest"]
+                    or current["image"] != expected[name]["image"]
+                    or current["memory_bytes"] != expected[name]["memory_bytes"]
+                    or current["nano_cpus"] != expected[name]["millicpu"] * 1_000_000
+                ):
+                    raise DeploymentError("installed image mismatch")
+                if action == "start":
+                    if current["state"] != "running" or current["restart"] != "always":
+                        raise DeploymentError("start verification failed")
+                elif current["state"] not in {"created", "exited"} or current["restart"] != "no":
+                    raise DeploymentError("stopped state verification failed")
+                result[name] = current
+        except (DeploymentError, ValueError, KeyError):
+            for ident in reversed(created):
+                try:
+                    state = _docker(["docker", "inspect", "--format", "{{.State.Status}}", ident])
+                    if state == "created":
+                        _docker(["docker", "rm", ident])
+                except DeploymentError as exc:
+                    raise DeploymentError("installation interrupted, inspect stopped resources") from exc
+            raise
         return result
 
 
