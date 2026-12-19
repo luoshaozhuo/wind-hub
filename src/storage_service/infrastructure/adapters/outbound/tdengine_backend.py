@@ -900,6 +900,14 @@ class TDengineBackend:
                 self._verified_tables.add(full_name)
                 self._wide_device_types[full_name] = device_type
 
+    async def run_trace(self, operation: Callable[..., _Result], *args: Any) -> _Result:
+        """Run control evidence operations under the shared pool deadline."""
+        def execute(*, lease: _OperationLease) -> _Result:
+            with self._borrow_connection(lease=lease) as (connection, _driver):
+                return operation(connection, lease, *args)
+
+        return await self._run_bounded(execute)
+
     async def fetch_wide_history(
         self,
         schema: WideSchema,

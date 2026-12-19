@@ -573,6 +573,7 @@ async def test_sql_rpc_export_repin_and_latency_distribution(
         config=config, metadata=env.metadata, grouped_history=grouped, backup=Mock()
     )
     service = StorageServicer(
+        backend=env.history,
         config=config,
         metadata=env.metadata,
         wide_query=env.history,

@@ -177,6 +177,7 @@ class CallerPermission(_StrictModel):
     permissions: list[
         Literal[
             "storage.read",
+            "storage.trace",
             "storage.export",
             "storage.backup",
             "storage.inspect",

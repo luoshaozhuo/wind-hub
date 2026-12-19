@@ -26,7 +26,6 @@ from google.protobuf.timestamp_pb2 import Timestamp
 from contracts import storage_service_pb2 as pb
 from contracts import storage_service_pb2_grpc as rpc
 from core.domain.kafka_wire import WideDataLevel
-from core.infrastructure.rpc_auth import inactive_rpc
 from storage_service.application.config import CallerPermission, StorageConfig
 from storage_service.application.ingestion_contract import ConfigHistoryUnavailableError
 from storage_service.application.metrics import StorageRuntimeMetrics
@@ -45,6 +44,8 @@ from storage_service.domain.errors import (
 from storage_service.domain.quality_bitmap import pack_quality_bitmap
 from storage_service.domain.tasks import TaskRecord
 from storage_service.domain.wide_schema import WideSchema
+from storage_service.infrastructure.adapters.outbound.control_trace import ControlTrace
+from storage_service.infrastructure.adapters.outbound.tdengine_backend import TDengineBackend
 from storage_service.infrastructure.adapters.outbound.kafka_consumer import (
     KafkaStorageConsumer,
 )
@@ -102,6 +103,23 @@ class AuthorizationPolicy:
                     permissions=["storage.read"],
                     wind_farms=[farm],
                 )
+            )
+        self.producers: dict[str, frozenset[str]] = {}
+        for name, stages in (
+            ("EM", frozenset({"compute", "output"})),
+            ("COMMANDER", frozenset({"dispatch", "feedback"})),
+        ):
+            key = f"WIND_HUB_STORAGE_{name}_TOKEN"
+            if not os.environ.get(key):
+                continue
+            scope = os.environ.get("WIND_HUB_TRACE_FARM_ID", "")
+            if not scope or scope == "*" or scope not in config.allowed_wind_farms:
+                raise ValueError("missing control archive farm")
+            if any(c.token_env == key for c in self._callers):
+                raise ValueError("archive identity cannot share another role")
+            self.producers[key] = stages
+            self._callers.append(
+                CallerPermission(token_env=key, permissions=["storage.trace"], wind_farms=[scope])
             )
         self._farms = frozenset(config.allowed_wind_farms)
         self._allow_unauthenticated_status = config.grpc.allow_unauthenticated_status
@@ -402,7 +420,10 @@ class StorageServicer(rpc.StorageServiceServicer):
         cursor_secret: bytes,
         config_status: Callable[[], str],
         metrics: StorageRuntimeMetrics,
+        backend: TDengineBackend,
     ) -> None:
+        self._backend = backend
+        self._trace = ControlTrace(config.service_id, config.tdengine.database.keep, cursor_secret)
         self._auth = AuthorizationPolicy(config)
         self._config = config
         self._metadata = metadata
@@ -481,9 +502,42 @@ class StorageServicer(rpc.StorageServiceServicer):
         except OSError:
             await context.abort(grpc.StatusCode.UNAVAILABLE, "export read failed")
 
-    AppendControl = inactive_rpc
-    QueryControl = inactive_rpc
-    QueryCoverage = inactive_rpc
+    @guarded
+    async def AppendControl(
+        self, request: pb.ControlBatch, context: grpc.aio.ServicerContext[Any, Any]
+    ) -> pb.ArchiveAck:
+        """Only explicitly provisioned producers may write their own stages."""
+        if not 1 <= len(request.records) <= 512:
+            raise ValueError("invalid control batch size")
+        first = request.records[0]
+        owner = self._auth.require(context, permission="storage.trace", farm=first.farm_id)
+        stages = self._auth.producers.get(owner)
+        if not stages or any(
+            r.farm_id != first.farm_id or r.instance_id != first.instance_id
+            or r.stage not in stages for r in request.records
+        ):
+            raise AuthorizationError("invalid control producer scope")
+        return await self._backend.run_trace(self._trace.append, request)
+
+    @guarded
+    async def QueryControl(
+        self, request: pb.TraceQuery, context: grpc.aio.ServicerContext[Any, Any]
+    ) -> pb.TracePage:
+        """Return a farm-scoped frozen trace page."""
+        owner = self._auth.require(context, permission="storage.read", farm=request.farm_id)
+        result = await self._backend.run_trace(self._trace.read, request, owner, False)
+        assert isinstance(result, pb.TracePage)
+        return result
+
+    @guarded
+    async def QueryCoverage(
+        self, request: pb.TraceQuery, context: grpc.aio.ServicerContext[Any, Any]
+    ) -> pb.CoveragePage:
+        """Report observed signal coverage by configuration generation."""
+        owner = self._auth.require(context, permission="storage.read", farm=request.farm_id)
+        result = await self._backend.run_trace(self._trace.read, request, owner, True)
+        assert isinstance(result, pb.CoveragePage)
+        return result
 
     async def _export_task_response(
         self, record: TaskRecord, context: grpc.aio.ServicerContext[Any, Any]

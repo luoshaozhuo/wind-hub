@@ -184,7 +184,7 @@ def test_runtime_dto_presence_and_wire_tags() -> None:
 
 
 @pytest.mark.asyncio
-async def test_unavailable_control_cannot_succeed_as_empty_reply() -> None:
+async def test_empty_control_batch_is_rejected_before_writing() -> None:
     from storage_service.infrastructure.adapters.inbound.grpc_server import StorageServicer
 
     server = grpc.aio.server()
@@ -196,6 +196,6 @@ async def test_unavailable_control_cannot_succeed_as_empty_reply() -> None:
             client = storage_rpc.StorageServiceStub(channel)
             with pytest.raises(grpc.aio.AioRpcError) as rejected:
                 await client.AppendControl(storage.ControlBatch(), timeout=3)
-            assert rejected.value.code() == grpc.StatusCode.UNIMPLEMENTED
+            assert rejected.value.code() == grpc.StatusCode.INVALID_ARGUMENT
     finally:
         await server.stop(0)

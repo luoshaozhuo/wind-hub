@@ -253,6 +253,7 @@ async def serve() -> None:
             )
             storage_service_pb2_grpc.add_StorageServiceServicer_to_server(
                 StorageServicer(
+                    backend=backend,
                     config=config,
                     metadata=metadata,
                     wide_query=query,

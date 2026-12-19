@@ -59,6 +59,7 @@ async def test_download(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
 
         jobs = AsyncStorageTasks(config=cfg, metadata=store, grouped_history=None, backup=None)
         service = StorageServicer(
+        backend=None,
             config=cfg,
             metadata=store,
             wide_query=None,

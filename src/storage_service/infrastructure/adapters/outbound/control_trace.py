@@ -1,0 +1,220 @@
+"""按生产实例隔离的 TDengine 纳秒控制证据，分页冻结首次读水位。"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import math
+import threading
+import time
+from typing import Any
+
+from contracts import storage_service_pb2 as pb
+
+_COLUMNS = (
+    "source_ns", "received_ns", "seq", "clock_source", "sync_quality", "resolution_ns",
+    "config_hash", "cycle_id", "request_id", "command_id", "trial_id", "round_no",
+    "signal_id", "unit", "quality", "encoded_value", "evidence_id",
+)
+_TAGS = ("farm_id", "device_id", "instance_id", "stage")
+_SCHEMA = """(
+ archived_at TIMESTAMP, source_ns BIGINT, received_ns BIGINT, seq BIGINT,
+ clock_source VARCHAR(64), sync_quality VARCHAR(32), resolution_ns BIGINT,
+ config_hash VARCHAR(64), cycle_id VARCHAR(128), request_id VARCHAR(128),
+ command_id VARCHAR(128), trial_id VARCHAR(128), round_no INT,
+ signal_id VARCHAR(128), unit VARCHAR(32), quality VARCHAR(32),
+ encoded_value VARBINARY(4096), evidence_id VARCHAR(128), digest VARCHAR(64)
+) TAGS (farm_id VARCHAR(128), device_id VARCHAR(128), instance_id VARCHAR(128), stage VARCHAR(32))"""
+_LIMITS = {
+    "clock_source": 64, "sync_quality": 32, "config_hash": 64, "unit": 32,
+    "quality": 32, "stage": 32,
+}
+
+
+def _literal(value: str, maximum: int = 128) -> str:
+    if len(value.encode()) > maximum or any(c in value for c in "'\\\0\n\r"):
+        raise ValueError("invalid trace text")
+    return "'" + value + "'"
+
+
+def _fields(item: pb.ControlRecord) -> str:
+    if (
+        not all(v.strip() for v in (
+            item.farm_id, item.device_id, item.instance_id, item.signal_id,
+            item.clock_source, item.sync_quality, item.config_hash, item.quality,
+            item.evidence_id,
+        ))
+        or not 0 < item.seq < 2**63
+        or not 0 < item.resolution_ns < 2**63
+        or item.received_ns <= 0
+        or item.round_no >= 2**31
+        or bool(item.trial_id) != bool(item.round_no)
+        or not item.value.WhichOneof("value")
+        or not math.isfinite(item.value.value_f64)
+    ):
+        raise ValueError("invalid control evidence")
+    result = []
+    for field in _COLUMNS:
+        if field == "encoded_value":
+            data = item.value.SerializeToString(deterministic=True)
+            if len(data) > 4096:
+                raise ValueError("oversize control evidence")
+            result.append("'\\x" + data.hex() + "'")
+        elif field == "source_ns" and not item.HasField("source_ns"):
+            result.append("NULL")
+        else:
+            value = getattr(item, field)
+            result.append(
+                _literal(value, _LIMITS.get(field, 128)) if isinstance(value, str) else str(value)
+            )
+    return ",".join(result)
+
+
+def _record(row: tuple[Any, ...]) -> pb.ControlRecord:
+    fields = dict(zip((*_TAGS, *_COLUMNS), row, strict=True))
+    value = pb.StorageValue.FromString(bytes(fields.pop("encoded_value")))
+    if fields["source_ns"] is None:
+        del fields["source_ns"]
+    return pb.ControlRecord(value=value, **fields)
+
+
+class ControlTrace:
+    """所有写操作在后端工作线程内串行，超时调用仍持有写锁直到退出。"""
+
+    def __init__(self, service: str, keep: str, secret: bytes) -> None:
+        self._database = "wh_ctl_" + hashlib.sha256(service.encode()).hexdigest()[:24]
+        self._stable = self._database + ".control_trace"
+        self._keep = int(keep.removesuffix("d"))
+        self._secret = secret
+        self._lock = threading.Lock()
+        self._last = -1
+
+    def _open(self, db: Any) -> None:
+        if self._last >= 0:
+            return
+        db.execute(
+            f"CREATE DATABASE IF NOT EXISTS {self._database} PRECISION 'ns' "
+            f"KEEP {self._keep}d WAL_LEVEL 2 WAL_FSYNC_PERIOD 0"
+        )
+        db.execute(f"CREATE STABLE IF NOT EXISTS {self._stable} {_SCHEMA}")
+        rows = list(db.query(f"SELECT MAX(CAST(archived_at AS BIGINT)) FROM {self._stable}"))
+        self._last = int(rows[0][0] or 0) if rows else 0
+
+    def append(self, db: Any, lease: Any, batch: pb.ControlBatch) -> pb.ArchiveAck:
+        """按原顺序确认每项，连接失败时剩余项保留原键重试。"""
+        ack = pb.ArchiveAck()
+        with self._lock:
+            lease.remaining()
+            self._open(db)
+            for item in batch.records:
+                try:
+                    tags = ",".join(_literal(getattr(item, k)) for k in _TAGS)
+                    body = _fields(item)
+                except ValueError:
+                    ack.item_status.append("invalid")
+                    continue
+                lease.remaining()
+                digest = hashlib.sha256(item.SerializeToString(deterministic=True)).hexdigest()
+                table = self._database + ".c_" + hashlib.sha256(tags.encode()).hexdigest()
+                old = list(db.query(
+                    f"SELECT digest FROM {self._stable} "
+                    f"WHERE farm_id={_literal(item.farm_id)} "
+                    f"AND instance_id={_literal(item.instance_id)} "
+                    f"AND evidence_id={_literal(item.evidence_id)} LIMIT 1"
+                ))
+                if old:
+                    ack.item_status.append("duplicate" if old[0][0] == digest else "conflict")
+                    continue
+                self._last = max(time.time_ns(), self._last + 1)
+                db.execute(
+                    f"INSERT INTO {table} USING {self._stable} TAGS({tags}) "
+                    f"VALUES({self._last},{body},'{digest}')"
+                )
+                ack.item_status.append("stored")
+        return ack
+
+    def _cursor(self, key: bytes, watermark: int, offset: int) -> str:
+        body = f"{watermark}.{offset}"
+        return body + "." + hmac.digest(self._secret, key + body.encode(), "sha256").hex()
+
+    def read(
+        self, db: Any, lease: Any, query: pb.TraceQuery, owner: str, coverage: bool
+    ) -> pb.TracePage | pb.CoveragePage:
+        """游标仅对原始身份、范围及方法有效，空结果不假定有可用数据。"""
+        if (
+            not query.device_id.strip() or not query.farm_id.strip()
+            or not 0 <= query.from_ns < query.to_ns or not 1 <= query.limit <= 500
+            or any(query.HasField(k) and not getattr(query, k).strip()
+                   for k in ("trial_id", "signal_id"))
+        ):
+            raise ValueError("invalid trace scope")
+        scope = pb.TraceQuery()
+        scope.CopyFrom(query)
+        scope.ClearField("cursor")
+        key = owner.encode() + bytes([coverage]) + scope.SerializeToString(deterministic=True)
+        with self._lock:
+            lease.remaining()
+            self._open(db)
+            watermark, offset = self._last, 0
+            if query.cursor:
+                ts, start, _ = query.cursor.split(".")
+                watermark, offset = int(ts), int(start)
+                if query.cursor != self._cursor(key, watermark, offset):
+                    raise ValueError("invalid trace cursor")
+        where = (
+            f"farm_id={_literal(query.farm_id)} AND device_id={_literal(query.device_id)} "
+            f"AND archived_at<={watermark} "
+            f"AND ((source_ns>={query.from_ns} AND source_ns<{query.to_ns}) OR "
+            f"(source_ns IS NULL AND received_ns>={query.from_ns} AND received_ns<{query.to_ns}))"
+        )
+        if query.trial_id:
+            trial = _literal(query.trial_id)
+            requests = list(db.query(
+                f"SELECT DISTINCT request_id FROM {self._stable} WHERE {where} "
+                f"AND trial_id={trial} AND stage='output' LIMIT 2049"
+            ))
+            if len(requests) > 2048:
+                raise ValueError("narrow trial range")
+            ids = ",".join(_literal(r[0]) for r in requests if r[0])
+            associated = f" OR request_id IN ({ids})" if ids else ""
+            where += f" AND (trial_id={trial}{associated})"
+        if query.signal_id:
+            where += " AND signal_id=" + _literal(query.signal_id)
+        lease.remaining()
+        if coverage:
+            return self._coverage(db, query, where, key, watermark, offset)
+        rows = list(db.query(
+            f"SELECT {','.join((*_TAGS, *_COLUMNS))} FROM {self._stable} WHERE {where} "
+            f"ORDER BY source_ns,instance_id,seq,archived_at LIMIT {query.limit + 1} OFFSET {offset}"
+        ))
+        result = pb.TracePage(records=[_record(r) for r in rows[:query.limit]])
+        if len(rows) > query.limit:
+            result.next_cursor = self._cursor(key, watermark, offset + query.limit)
+        if not rows and not offset:
+            result.gaps.add(from_ns=query.from_ns, to_ns=query.to_ns, reason="NO_EVIDENCE")
+        return result
+
+    def _coverage(
+        self, db: Any, query: pb.TraceQuery, where: str, key: bytes, watermark: int, offset: int
+    ) -> pb.CoveragePage:
+        rows = list(db.query(
+            "SELECT signal_id,config_hash,MIN(source_ns),MAX(source_ns),"
+            "COUNT(*),SUM(CASE WHEN quality='GOOD' THEN 1 ELSE 0 END) "
+            f"FROM {self._stable} WHERE {where} GROUP BY signal_id,config_hash "
+            f"ORDER BY signal_id,config_hash LIMIT {query.limit + 1} OFFSET {offset}"
+        ))
+        result = pb.CoveragePage()
+        for signal, revision, first, last, count, good in rows[:query.limit]:
+            item = result.items.add(
+                signal_id=signal, config_hash=revision, good=good, bad=count-good,
+                retention_cutoff_ns=time.time_ns() - self._keep * 86400_000_000_000,
+            )
+            if first is not None:
+                item.first_ns, item.last_ns = first, last
+            else:
+                item.gaps.add(
+                    from_ns=query.from_ns, to_ns=query.to_ns, reason="SOURCE_TIME_UNKNOWN"
+                )
+        if len(rows) > query.limit:
+            result.next_cursor = self._cursor(key, watermark, offset + query.limit)
+        return result
