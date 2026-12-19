@@ -44,3 +44,45 @@ def test_display_preference(session: TestClient, settings: dict[str, object]) ->
     assert response.status_code == 200, response.text
     stored = session.get(current).json()["preferences"]
     assert settings.items() <= stored.items()
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {},
+        {"layout": None},
+        {"layout": False},
+        {"layout": -1},
+        {"layout": 5},
+        {"language": "ZH_CN"},
+        {"language": None},
+        {"theme": "blue"},
+        {"theme": "dark", "farm_id": None},
+        {"extra": 0},
+    ],
+)
+def test_reject_invalid_display_update(session: TestClient, settings: dict[str, object]) -> None:
+    current = "/api/v1/sessions/current"
+    before = session.get(current).json()["preferences"]
+    assert session.patch(current + "/preferences", json=settings).status_code == 400
+    assert session.get(current).json()["preferences"] == before
+
+
+def test_preference_merge_and_farm_clear(session: TestClient) -> None:
+    current = "/api/v1/sessions/current"
+    path = current + "/preferences"
+    display = {"theme": "light", "language": "zh-CN"}
+    assert session.patch(path, json=display).status_code == 200
+    for layout in range(5):
+        session.headers["Idempotency-Key"] = secrets.token_hex(16)
+        assert session.patch(path, json={"layout": layout}).status_code == 200
+        assert session.patch(path, json={"layout": layout}).status_code == 200
+        assert (display | {"layout": layout}).items() <= session.get(current).json()[
+            "preferences"
+        ].items()
+    session.headers["Idempotency-Key"] = secrets.token_hex(16)
+    assert session.put(current + "/farm", json={"farm_id": None}).status_code == 200
+    assert session.get(current).json()["preferences"].get("farm_id") is None
+    session.headers["Idempotency-Key"] = secrets.token_hex(16)
+    del session.headers["X-CSRF-Token"]
+    assert session.patch(path, json={"theme": "dark"}).status_code == 403

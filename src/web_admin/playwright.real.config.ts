@@ -1,11 +1,11 @@
+import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { defineConfig } from '@playwright/test'
 
-// 真实后端 E2E：真实 Modbus 从站 + Collector + Commander + Web Server
-// （编排见 tests/web_admin/e2e/real_backend_stack.py）+ Vite dev server，
-// 真实浏览器驱动。仅收集 real_backend.spec.ts。
+// Real HTTPS Web Server and built UI. Device chains are verified separately.
+process.env.WH_E2E_PASSWORD ??= randomBytes(32).toString('hex')
 function browserEnv(): Record<string, string> {
   const env = { ...process.env } as Record<string, string>
   const condaLib = process.env.CONDA_PREFIX ? join(process.env.CONDA_PREFIX, 'lib') : ''
@@ -22,28 +22,17 @@ export default defineConfig({
   expect: { timeout: 20_000 },
   retries: 0,
   use: {
-    baseURL: 'http://127.0.0.1:15175',
+    ignoreHTTPSErrors: true,
+    baseURL: 'https://127.0.0.1:15175',
     viewport: { width: 1920, height: 1080 },
     launchOptions: { env: browserEnv() },
   },
-  webServer: [
-    {
-      command: 'exec python3 ../../tests/web_admin/e2e/real_backend_stack.py',
-      url: 'http://127.0.0.1:8080/openapi.json',
-      reuseExistingServer: false,
-      stdout: 'pipe',
-      stderr: 'pipe',
-      timeout: 90_000,
-      // 三个真实进程的优雅停机需要回收窗口。
-      gracePeriod: 25_000,
-    },
-    {
-      command: 'npm run dev -- --host 127.0.0.1 --port 15175 --strictPort',
-      url: 'http://127.0.0.1:15175',
-      reuseExistingServer: false,
-      stdout: 'pipe',
-      stderr: 'pipe',
-      timeout: 60_000,
-    },
-  ],
+  webServer: {
+    command: 'PYTHONPATH=../..:.. exec python3 ../../tests/web_admin/e2e/real_backend_stack.py',
+    url: 'https://127.0.0.1:15175/health/ready',
+    ignoreHTTPSErrors: true,
+    reuseExistingServer: false,
+    timeout: 90000,
+    gracefulShutdown: { signal: 'SIGTERM', timeout: 25000 },
+  },
 })
