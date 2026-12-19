@@ -15,8 +15,6 @@ import type { PointObservation, WriteObservation } from '../domain/siteDiagnosti
 import { pointsOfTable } from '../domain/points'
 import { useConfigStore } from '../stores/config'
 
-import { manualProbeScope } from '../domain/siteDiagnostics'
-
 const props = defineProps<{ siteId: string }>()
 const store = useConfigStore()
 const tab = useTaskTab('admin/Debug')
@@ -124,13 +122,27 @@ function read() {
 async function write() {
   const selectedPoint = point.value
   const targetDevice = device.value
-  const selectedTable = table.value
+  const info = catalog.data.value
+  const operation = info?.operations[deviceId.value]?.[pointId.value]
+  if (!info || !operation || !info.config_hash) {
+    error.value = '缺少已授权的操作策略。'
+    return
+  }
+  let submit: Awaited<ReturnType<typeof siteDiagnosticsApi.prepareWrite>>
   const value = writeValue.value
   if (!targetDevice || !selectedPoint || value === undefined || busy.value || confirming.value)
     return
   const token = generation
   confirming.value = true
   try {
+    submit = await siteDiagnosticsApi.prepareWrite(
+      props.siteId,
+      targetDevice.device_id,
+      operation,
+      info.config_hash,
+      value,
+    )
+    if (token !== generation || value !== writeValue.value) return
     await confirmAction(
       '将向 ' +
         targetDevice.device_id +
@@ -147,26 +159,16 @@ async function write() {
         cancelButtonText: '取消',
       },
     )
-  } catch {
+  } catch (e) {
+    if (token === generation && e instanceof Error) error.value = e.message
     return
   } finally {
     confirming.value = false
   }
   if (token !== generation || value !== writeValue.value) return
-  await run(
-    (signal) =>
-      siteDiagnosticsApi.write(
-        props.siteId,
-        targetDevice.device_id,
-        selectedTable,
-        selectedPoint.point_id,
-        value,
-        signal,
-      ),
-    (result) => {
-      command.value = result
-    },
-  )
+  await run(submit, (result) => {
+    command.value = result
+  })
 }
 </script>
 
@@ -190,11 +192,7 @@ async function write() {
       <el-tab-pane name="logs" label="运行日志" />
     </el-tabs>
 
-    <ConfigurationHint
-      v-if="!siteId && (tab === 'logs' || tab === 'protocol')"
-      message="请先选择或新增风场。"
-      to="project"
-    />
+    <ConfigurationHint v-if="!siteId" message="请先选择或新增风场。" to="project" />
     <ConfigurationHint
       v-else-if="tab === 'protocol' && catalog.isSuccess.value && !devices.length"
       message="没有可测试的设备，请检查设备是否启用并关联了点表。"
@@ -206,7 +204,7 @@ async function write() {
     <HostProbeView
       v-else-if="tab === 'hosts' || tab === 'ports'"
       :kind="tab"
-      :site-id="siteId || manualProbeScope"
+      :site-id="siteId"
       :instances="catalog.data.value?.instances ?? []"
       :networks="catalog.data.value?.networks ?? []"
       :catalog-pending="!!siteId && catalog.isPending.value"

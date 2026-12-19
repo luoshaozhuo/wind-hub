@@ -1,3 +1,4 @@
+import { paginate } from './pagination'
 import { authorize, once, failure as rejectRequest } from './authorization'
 import { taskHandlers, clearTasks } from './taskRuntime'
 import { readCompose, validAssignments, permitted, observeServers, registry } from './registry'
@@ -637,7 +638,7 @@ const archivedExamples = [
   [240, 'INFO', '配置已加载，服务就绪'],
 ] as const
 function historicalRows(search: URLSearchParams) {
-  const farm = search.get('farm') ?? ''
+  const farm = search.get('farm_id') ?? ''
   const host = search.get('host') ?? ''
   const unitId = search.get('unit') ?? ''
   const level = search.get('level') ?? ''
@@ -683,7 +684,7 @@ function historicalRows(search: URLSearchParams) {
           const time = Date.parse(row.time)
           return (
             time >= start &&
-            time <= end &&
+            time < end &&
             (!level || row.level === level) &&
             (!keyword || row.message.toLocaleLowerCase().includes(keyword))
           )
@@ -719,9 +720,11 @@ export const overviewHandlers = [
   http.get(base, ({ request }) =>
     HttpResponse.json(readFarmSnapshot(new URL(request.url).searchParams.get('farm') ?? '', true)),
   ),
-  http.get(`${base}/historical-logs`, ({ request }) =>
-    HttpResponse.json(historicalRows(new URL(request.url).searchParams)),
-  ),
+  http.get('*/api/v1/logs', ({ request }) => {
+    const params = new URL(request.url).searchParams
+    if (!params.has('farm_id')) return
+    return authorize(request) ?? paginate(request, historicalRows(params))
+  }),
   http.get(`${base}/logs/:id`, ({ params }) => HttpResponse.json(latestLogs(String(params.id)))),
   http.get(`${base}/instance-logs/:id`, ({ params, request }) => {
     const farm = new URL(request.url).searchParams.get('farm') ?? ''

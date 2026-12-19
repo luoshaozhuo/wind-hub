@@ -1,5 +1,5 @@
 export type DiagnosticInstance = { id: string; address: string }
-export type HostProbeTarget = { kind: 'instance'; instanceId: string } | { kind: 'ip'; ip: string }
+export type HostProbeTarget = { kind: 'instance'; instanceId: string }
 export type PortObservation = {
   port: number
   description: string
@@ -22,6 +22,8 @@ export type DiagnosticCatalog = {
   networks: string[]
   instances: DiagnosticInstance[]
   writable: Record<string, string[]>
+  operations: Record<string, Record<string, string>>
+  config_hash: string
 }
 
 export function normalizeProbeIp(input: string): string | null {
@@ -81,6 +83,3 @@ export type WriteObservation = {
   message: string | null
   readback: PointObservation | null
 }
-
-/** Isolated preview scope for manual IP-only diagnostics before any farm is selected. */
-export const manualProbeScope = '~manual'

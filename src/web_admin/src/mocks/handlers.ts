@@ -84,9 +84,9 @@ import { adminResources } from './adminResources'
 export const handlers = [
   ...adminResources,
   ...publicationHandlers,
+  ...siteDiagnosticsHandlers,
   ...workbenchHandlers,
   ...overviewHandlers,
-  ...siteDiagnosticsHandlers,
   // -- 启动依赖：settings / definitions / devices / tasks / sinks / overview --
   http.get(`${API}/settings`, () => HttpResponse.json(mockState.settings)),
   http.put(`${API}/settings`, async ({ request }) => {

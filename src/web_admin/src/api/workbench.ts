@@ -1,3 +1,4 @@
+import { readAll } from './pages'
 import { resource } from './resource'
 import { ApiError, API_BASE } from './client'
 import type { Log, Overview } from '../domain/overview'
@@ -131,53 +132,101 @@ export const overviewApi = {
     signal?: AbortSignal,
     farm = '',
   ) => {
-    const search = new URLSearchParams({ ...filters, farm })
-    return operationRequest<(Log & { host: string; module: string })[]>(
-      '/overview/historical-logs?' + search,
-      undefined,
-      { signal, timeoutMs: 5000 },
+    const search = new URLSearchParams({ ...filters, farm_id: farm })
+    return readAll<Log & { host: string; module: string }>(
+      'logs?' + search,
+      signal ?? new AbortController().signal,
     )
   },
 }
 
+async function diagnose<T>(farm_id: string, kind: string, target: unknown, signal: AbortSignal) {
+  const entry = await resource<{ diagnostic_id: string }>(
+    'diagnostics',
+    { farm_id, kind, target },
+    signal,
+  )
+  if (!entry.diagnostic_id) throw Error('缺少诊断记录编号。')
+  const response = await resource<{
+    farm_id: string
+    kind: string
+    diagnostic_id: string
+    observed_at: string
+    result: T
+  }>(
+    'diagnostics/' +
+      encodeURIComponent(entry.diagnostic_id) +
+      '?farm_id=' +
+      encodeURIComponent(farm_id),
+    undefined,
+    signal,
+  )
+  if (
+    response.farm_id !== farm_id ||
+    response.kind !== kind ||
+    response.diagnostic_id !== entry.diagnostic_id ||
+    !Number.isFinite(Date.parse(response.observed_at))
+  )
+    throw Error('诊断范围或时间不一致。')
+  return response.result
+}
 export const siteDiagnosticsApi = {
   catalog: (siteId: string, signal?: AbortSignal) =>
-    operationRequest<DiagnosticCatalog>(diagnosticPath(siteId, 'catalog'), undefined, {
+    resource<DiagnosticCatalog>(
+      'diagnostics/catalog?farm_id=' + encodeURIComponent(siteId),
+      undefined,
       signal,
-      timeoutMs: 6000,
-    }),
+    ),
   probeNetwork: (siteId: string, network: string, signal: AbortSignal) =>
-    operationRequest<SubnetProbeResult>(
-      diagnosticPath(siteId, 'subnet-probe'),
-      { network },
-      { signal, timeoutMs: 8000 },
-    ),
+    diagnose<SubnetProbeResult>(siteId, 'host', { network }, signal),
   probePorts: (siteId: string, target: HostProbeTarget, signal: AbortSignal) =>
-    operationRequest<HostProbeResult>(diagnosticPath(siteId, 'port-probe'), target, {
-      signal,
-      timeoutMs: 8000,
-    }),
+    diagnose<HostProbeResult>(siteId, 'port', target, signal),
   read: (siteId: string, deviceId: string, tableId: string, signal: AbortSignal) =>
-    operationRequest<PointObservation[]>(
-      diagnosticPath(siteId, 'read'),
-      { deviceId, tableId },
-      { signal, timeoutMs: 8000 },
-    ),
-  write: (
-    siteId: string,
-    deviceId: string,
-    tableId: string,
-    pointId: string,
+    diagnose<PointObservation[]>(siteId, 'protocol', { deviceId, tableId }, signal),
+  async prepareWrite(
+    farm_id: string,
+    device_id: string,
+    operation_id: string,
+    config_hash: string,
     value: number | boolean,
-    signal: AbortSignal,
-  ) =>
-    operationRequest<WriteObservation>(
-      diagnosticPath(siteId, 'write'),
-      { deviceId, tableId, pointId, value },
-      { signal, timeoutMs: 8000 },
-    ),
-}
-
-function diagnosticPath(siteId: string, action: string) {
-  return '/diagnostics/' + encodeURIComponent(siteId) + '/' + action
+  ) {
+    const payload = {
+      farm_id,
+      device_id,
+      operation_id,
+      config_hash,
+      value,
+      expires_at: new Date(Date.now() + 60000).toISOString(),
+    }
+    const check = await resource<{
+      confirmation_id: string
+      farm_id: string
+      version: string
+      expires_at: string
+      targets: { device_id: string; operation_id: string }[]
+    }>('confirmations', { action: 'commands', farm_id, base_digest: config_hash, payload })
+    if (
+      !check.confirmation_id ||
+      check.farm_id !== farm_id ||
+      check.version !== config_hash ||
+      check.targets?.length !== 1 ||
+      check.targets[0].device_id !== device_id ||
+      check.targets[0].operation_id !== operation_id
+    )
+      throw Error('写入对象与核对单不匹配。')
+    return async (signal: AbortSignal) => {
+      if (!(Date.parse(check.expires_at) > Date.now())) throw Error('核对单已过期。')
+      const result = await resource<
+        WriteObservation & { device_id: string; farm_id: string; operation_id: string }
+      >('commands', { ...payload, confirmation_id: check.confirmation_id }, signal)
+      if (
+        result.farm_id !== farm_id ||
+        result.device_id !== device_id ||
+        result.operation_id !== operation_id ||
+        !['confirmed_success', 'confirmed_failure', 'unknown'].includes(result.outcome)
+      )
+        throw Error('写入回执未确认，请查询现场状态，勿重复提交。')
+      return result
+    }
+  },
 }

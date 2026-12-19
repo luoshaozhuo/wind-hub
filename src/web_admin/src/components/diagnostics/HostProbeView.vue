@@ -36,8 +36,7 @@ const target = computed<HostProbeTarget | null>(() => {
     return normalizeProbeIp(device.value.address)
       ? { kind: 'instance', instanceId: device.value.id }
       : null
-  const ip = normalizeProbeIp(targetInput.value)
-  return ip ? { kind: 'ip', ip } : null
+  return null
 })
 const portStates = {
   open: ['开放', 'success'],
@@ -139,9 +138,8 @@ function probe() {
         >
           <el-select
             v-model="networkInput"
-            placeholder="选择或输入网段，如 192.168.10.0/24"
+            placeholder="选择已登记网段"
             filterable
-            allow-create
             default-first-option
             clearable
             class="app-full-width"
@@ -151,7 +149,7 @@ function probe() {
           </el-select>
         </el-form-item>
         <div class="probe-actions app-actions">
-          <span class="app-caption">手输后按 Enter 确认。</span>
+          <span class="app-caption">仅检查当前风场已登记对象。</span>
           <el-button
             type="primary"
             class="app-primary-action"
@@ -199,25 +197,24 @@ function probe() {
       <template #header>
         <div class="probe-heading">
           <h2 class="app-panel-title">端口探测</h2>
-          <p class="app-caption">按单台设备或 IP 检查常用及已配置端口，显示每个端口的结果。</p>
+          <p class="app-caption">按已登记设备 检查常用及已配置端口，显示每个端口的结果。</p>
         </div>
       </template>
       <el-form label-position="top" @submit.prevent="probe">
         <el-form-item
-          label="设备实例或 IP"
+          label="设备实例"
           :error="
             targetInput && !target
               ? device
                 ? '此实例没有配置有效 IP。'
-                : '请输入一个有效的 IPv4 或 IPv6 地址。'
+                : '请选择已登记设备。'
               : undefined
           "
         >
           <el-select
             v-model="targetInput"
-            placeholder="选择一台设备或输入 IP"
+            placeholder="选择已登记设备"
             filterable
-            allow-create
             default-first-option
             clearable
             class="app-full-width"
@@ -232,7 +229,7 @@ function probe() {
           </el-select>
         </el-form-item>
         <div class="probe-actions app-actions">
-          <span class="app-caption">手输后按 Enter 确认。</span>
+          <span class="app-caption">仅检查当前风场已登记对象。</span>
           <el-button
             type="primary"
             class="app-primary-action"
@@ -291,7 +288,7 @@ function probe() {
       v-if="catalogError"
       class="probe-catalog-error"
       type="warning"
-      title="暂时无法读取当前风场的可选网段和实例，仍可手动输入。"
+      title="暂时无法读取当前风场的可选网段和实例，请重新读取。"
       :closable="false"
     />
   </div>

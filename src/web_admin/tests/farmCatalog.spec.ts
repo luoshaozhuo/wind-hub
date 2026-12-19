@@ -12,22 +12,31 @@ import {
   selectPreviewFarm,
 } from '../src/mocks/farmCatalog'
 
+import { createPinia, setActivePinia } from 'pinia'
+import { sessionHeaders } from '../src/mocks/authorization'
+setActivePinia(createPinia())
 const server = setupServer(...handlers)
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterAll(() => server.close())
 
 const root = 'http://wind-hub-mock.test/api/v1/admin/runtime'
-function diagnostics(farm: string, path: string, value?: unknown) {
-  return fetch(
-    root + '/diagnostics/' + farm + '/' + path,
-    value
-      ? {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(value),
-        }
-      : undefined,
-  )
+async function diagnostics(farm: string, path: string, value?: unknown) {
+  const url = 'http://wind-hub-mock.test/api/v1/diagnostics'
+  if (path === 'catalog') return fetch(url + '/catalog?farm_id=' + farm)
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      ...sessionHeaders(),
+      'Idempotency-Key': crypto.randomUUID(),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ farm_id: farm, kind: path, target: value }),
+  })
+  if (!response.ok) return response
+  const { diagnostic_id } = await response.json()
+  const result = await fetch(url + '/' + diagnostic_id + '?farm_id=' + farm)
+  if (!result.ok) return result
+  return Response.json((await result.json()).result)
 }
 function deviceData(farm: string, device: string) {
   return fetch(root + '/farms/' + farm + '/devices/' + device + '/data')
@@ -42,7 +51,14 @@ it('keeps each farm empty until populated and resolves shared IDs only within th
   expect(() => addPreviewFarm({ id, name: '重复' }, baseId)).toThrow(/已存在/)
   expect(previewDevices(id, baseId, [])).toEqual([])
   const emptyCatalog = await diagnostics(id, 'catalog').then((r) => r.json())
-  expect(emptyCatalog).toEqual({ devices: [], networks: [], instances: [], writable: {} })
+  expect(emptyCatalog).toEqual({
+    devices: [],
+    networks: [],
+    instances: [],
+    writable: {},
+    operations: {},
+    config_hash: 'demo',
+  })
   expect((await deviceData(id, seed.device_id)).status).toBe(404)
   const device = {
     device_id: seed.device_id,
@@ -60,7 +76,7 @@ it('keeps each farm empty until populated and resolves shared IDs only within th
   expect(catalog.devices).toMatchObject([{ device_id: seed.device_id, host: device.host }])
   expect(catalog.instances).toEqual([{ id: seed.device_id, address: device.host }])
   expect(catalog.networks).toEqual(['192.0.2.0/24'])
-  const probe = await diagnostics(id, 'port-probe', {
+  const probe = await diagnostics(id, 'port', {
     kind: 'instance',
     instanceId: seed.device_id,
   }).then((r) => r.json())
@@ -69,7 +85,10 @@ it('keeps each farm empty until populated and resolves shared IDs only within th
   expect(probe.ports).toContainEqual({ port: 1502, state: 'open', description: '自定义端口' })
   const data = await deviceData(id, seed.device_id).then((r) => r.json())
   expect(data.items.length).toBeGreaterThan(0)
-  const read = await diagnostics(id, 'read', { deviceId: seed.device_id, tableId: 'modbus_wtg_v1' })
+  const read = await diagnostics(id, 'protocol', {
+    deviceId: seed.device_id,
+    tableId: 'modbus_wtg_v1',
+  })
   expect(read.status).toBe(200)
   const base = await diagnostics(baseId, 'catalog').then((r) => r.json())
   expect(base.instances).toContainEqual({ id: seed.device_id, address: seed.host })
