@@ -632,7 +632,7 @@ const deviceScope = useQuery({
           <UserManagementPage v-else-if="menu === 'Users'" />
           <AuditDataPage v-else-if="menu === 'Audit'" />
           <DataGovernanceAudit v-else-if="menu === 'DataAudit'" />
-          <AdminWorkbenchPage v-else-if="adminSection" :section="adminSection" />
+          <AdminWorkbenchPage v-else-if="adminSection" :key="activeSite" :farm="activeSite" :section="adminSection" />
           <DeviceOverviewPage
             v-else-if="menu === 'DeviceMonitor'"
             :key="activeSite"

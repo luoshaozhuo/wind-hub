@@ -1,0 +1,33 @@
+{
+  "origin": "https://windhub.example.org",
+  "host": "0.0.0.0",
+  "port": 8080,
+  "static_dir": "/opt/wind-hub/static",
+  "original_path": "/opt/wind-hub/src/web_admin/release-baseline/original_db.sqlite3",
+  "identity_secret_ref": "/run/windhub/identity.secret",
+  "initial_password_ref": "/run/windhub/initial.password",
+  "work_dir": "/app/data/web/work",
+  "audit_dir": "/app/data/web/audit",
+  "business_dir": "/app/data/web/business",
+  "artifact_dir": "/app/data/web/artifact",
+  "backup_dir": "/app/data/web/backup",
+  "staging_dir": "/app/data/web/staging",
+  "compute_workers": 2,
+  "queue_limit": 16,
+  "job_timeout_s": 300,
+  "max_inflight": 64,
+  "upload_limit_mib": 16,
+  "bindings": {},
+  "monitoring": {},
+  "analysis": {},
+  "deployment": {},
+  "permissions": {
+    "运维人员": [
+      "logs",
+      "analysis.save",
+      "analysis.run",
+      "alarms.ack"
+    ],
+    "只读用户": []
+  }
+}

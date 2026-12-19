@@ -38,6 +38,7 @@ export interface OperationEntry {
   time: string
 }
 export interface AdminSnapshot {
+  plan_digest?: string
   modules: ModuleSummary[]
   desiredConfigHash: string
   deployment: DeploymentPreview

@@ -6,6 +6,29 @@ x-business-env: &business-env
   CONFIGURATION_ENDPOINT: configuration:50051
 
 services:
+  web-server:
+    profiles: [web]
+    image: ${WINDHUB_WEB_IMAGE:-windhub-web:local}
+    command: ["serve", "web-server", "--config", "/run/windhub/web.json"]
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:mode=1777,size=256m"]
+    networks: [windhub]
+    ports: ["127.0.0.1:${WINDHUB_WEB_PORT:-8080}:8080"]
+    cpus: ${WINDHUB_WEB_CPUS:-2}
+    mem_limit: ${WINDHUB_WEB_MEMORY:-2g}
+    volumes:
+      - ./web-secrets:/run/windhub:ro
+      - web-work:/app/data/web/work
+      - web-audit:/app/data/web/audit
+      - web-business:/app/data/web/business
+      - web-artifact:/app/data/web/artifact
+      - web-backup:/app/data/web/backup
+      - web-staging:/app/data/web/staging
+    restart: always
+
   # Operator managed separately: -p windhub-config up -d configuration
   configuration:
     image: *windhub-image
@@ -323,6 +346,12 @@ networks:
     name: plant_control
 
 volumes:
+  web-work:
+  web-audit:
+  web-business:
+  web-artifact:
+  web-backup:
+  web-staging:
   nats-data:
   kafka-data:
   redis-data:

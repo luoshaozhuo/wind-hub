@@ -72,3 +72,5 @@ deploy/.env
 
 # Local ADS hardware settings
 /tests/test.env
+
+/deploy/web-secrets/

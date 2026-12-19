@@ -77,8 +77,22 @@ def states(r: Request, farm: str, table: str, base: str, key: str = "") -> list:
                         query = {"task_id": ident}
                         if service == "energy_evaluator":
                             query["farm_id"] = farm
-                    reply = message(call(target, "Get" + noun, query))
-                    state = reply if noun == "TaskState" else reply[noun.lower()]
+                    if noun == "Generation":
+                        active = []
+                        for dependency in status.dependencies:
+                            if dependency.dependency_type != "simulation_generation":
+                                continue
+                            generation = call(target, "GetGeneration", {"id": dependency.name}).generation
+                            if generation.scenario_id == ident and generation.actual_state not in {
+                                "STOPPED", "COMPLETED", "CANCELLED"
+                            }:
+                                active.append(generation)
+                        require(len(active) <= 1, 409, "同场景存在多个运行实例")
+                        state = message(active[0]) if active else {"actual_state": "STOPPED"}
+                        item["generation_id"] = active[0].generation_id if active else ""
+                    else:
+                        reply = message(call(target, "Get" + noun, query))
+                        state = reply if noun == "TaskState" else reply[noun.lower()]
                     actual = state.get("actual_state", state.get("actual", state.get("state")))
                     desired = state.get("desired_state", state.get("desired", state.get("requested")))
                     running = {"RUNNING": True, "STOPPED": False, "DISABLED": False}.get(actual)
@@ -120,8 +134,8 @@ def act(r: Request, response: Response, farm: str, table: str, hash: str, body: 
     current = rows[0]
     check = consume(r, "admin.runtime.tasks", {**body, "table": table})
     require(check["farm_id"] == farm and check["version"] == hash and all(
-        current[k] == check["targets"][0][k] for k in
-        ("runtime_instance_id", "service_id", "revision", "running")), 409)
+        current.get(k) == check["targets"][0].get(k) for k in
+        ("runtime_instance_id", "service_id", "revision", "running", "generation_id")), 409)
     service, _, noun = TASKS[table]
     target = binding(r, farm, service, current["service_id"])
     start = body["action"] == "start"
@@ -135,7 +149,8 @@ def act(r: Request, response: Response, farm: str, table: str, hash: str, body: 
     else:
         field = ("scenario_id" if start else "generation_id") if noun == "Generation" else "id"
         result = call(target, ("Start" if start else "Stop") + noun,
-                      {field: key, "expected_revision": current["revision"]})
+                      {field: current["generation_id"] if field == "generation_id" else key,
+                       "expected_revision": current["revision"]})
         require(result.accepted, 412, result.error_code)
     fresh = states(r, farm, table, hash, key)[0]
     require(fresh["runtime_instance_id"] == current["runtime_instance_id"], 502)

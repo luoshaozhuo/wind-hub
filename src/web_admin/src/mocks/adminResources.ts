@@ -25,7 +25,7 @@ function session(rotate = false) {
   const account = useAccountPreview()
   const result: SessionInfo = {
     preferences: preferences(account.current?.id),
-    current: account.current ?? null,
+    current: account.current ? { ...account.current, version: account.current.version ?? 1 } : null,
     passwordRequired: account.passwordRequired,
     label: 'MOCK 预览',
     notice: '独立演示数据，未连接现场设备',
@@ -285,12 +285,13 @@ async function saveAccount(request: Request, id?: string) {
     !patch ||
     !Object.keys(patch).length ||
     Object.keys(patch).some(
-      (k) => !['name', 'phone', 'email', 'role', 'enabled', 'password'].includes(k),
+      (k) => !['name', 'phone', 'email', 'role', 'enabled', 'password', 'version'].includes(k),
     )
   )
     return failure('账号字段无效。')
   const old = account.users.find((u) => u.id === id)
   if (id && !old) return failure('账号不存在。', 404)
+  if (id && patch.version !== (old?.version ?? 1)) return failure('账号版本已变化。', 409)
   if ('role' in patch && (id || patch.role !== '只读用户'))
     return failure('请通过授权操作设置角色。', 403)
   if (patch.enabled === false && id) return failure('停用账号需独立核对。', 409)

@@ -91,9 +91,11 @@ async function energySnapshot(farm: string, signal?: AbortSignal) {
   return data
 }
 export const workbenchApi = {
-  admin: () => operationRequest<AdminSnapshot>('/admin'),
-  adminOperation: (operation: AdminOperation) =>
-    operationRequest<AdminSnapshot>('/admin', operation),
+  admin: (farm: string) => resource<AdminSnapshot>('admin/runtime/admin?farm_id=' + encodeURIComponent(farm)),
+  adminOperation: (farm: string, operation: AdminOperation, current: AdminSnapshot) =>
+    resource<AdminSnapshot>('admin/runtime/admin?farm_id=' + encodeURIComponent(farm), {
+      ...operation, config_hash: current.desiredConfigHash, plan_digest: current.plan_digest,
+    }),
   storage: () => operationRequest<StorageStats>('/storage'),
   energy: energySnapshot,
 }

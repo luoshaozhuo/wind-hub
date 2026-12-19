@@ -25,6 +25,7 @@ _FILES = (
     "compose.yaml",
     "configuration.yaml",
     "cli.yaml",
+    "web.example.json",
     "env.example",
     "windhub_configuration.sqlite3",
     "USAGE.txt",

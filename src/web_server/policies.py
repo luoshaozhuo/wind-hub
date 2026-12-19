@@ -170,4 +170,3 @@ def apply_policies(db, farm, changes):
             db.execute(f"UPDATE {table} SET {assignments} WHERE id=?", [*row.values(), ident])
         else:
             insert(db, table, row)
-

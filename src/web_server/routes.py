@@ -92,9 +92,16 @@ class Protected(APIRoute):
             r.state.op = r.state.farm = None
             r.state.new_operation = False
             trace = secrets.token_hex(16)
+            try:
+                async with asyncio.timeout(30):
+                    body = await bounded_body(r)
+            except (TimeoutError, HTTPException) as exc:
+                code = exc.status_code if isinstance(exc, HTTPException) else 408
+                return JSONResponse({"error": {"code": f"WEB_{code}", "message": "请求过大或超时",
+                                                "trace_id": trace}}, status_code=code)
             async with state.lock:
                 try:
-                    prior = begin(r, await bounded_body(r))
+                    prior = begin(r, body)
                     response = prior if prior is not None else await handler(r)
                     finish(r, response)
                 except Exception as exc:

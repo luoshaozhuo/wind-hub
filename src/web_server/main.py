@@ -10,13 +10,15 @@ from urllib.parse import urlsplit
 
 import uvicorn
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from . import identity
-from .store import database, require
+from .store import database, now, require
 
 
 def create_app(config: dict) -> FastAPI:
-    from . import energy, events, governance, history, monitor, policies, project, publication, runtime, stream
+    from . import (analysis, deployment, energy, events, governance, history, monitor, operations,
+                   policies, project, publication, runtime, stream)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -25,6 +27,7 @@ def create_app(config: dict) -> FastAPI:
         state.lock = asyncio.Lock()
         state.history = {}
         state.monitors = {}
+        state.validation = {}
         origin = urlsplit(config["origin"])
         require(origin.scheme == "https" and origin.netloc and not origin.path)
         dirs = [Path(config[k + "_dir"]).resolve() for k in
@@ -43,12 +46,31 @@ def create_app(config: dict) -> FastAPI:
         state.business.execute(
             "CREATE TABLE IF NOT EXISTS monitor_sample(farm TEXT,device TEXT,at INTEGER,version TEXT,"
             "signals BLOB NOT NULL,roles BLOB NOT NULL,PRIMARY KEY(farm,device,at)) STRICT")
+        state.business.execute(
+            "CREATE TABLE IF NOT EXISTS dataset(version TEXT,owner TEXT,farm TEXT,selection BLOB,"
+            "data BLOB,expires INTEGER,PRIMARY KEY(version,owner)) STRICT")
+        with state.business as db:
+            db.execute("UPDATE analysis_job SET state='failed',ended_ms=? WHERE state IN ('pending','running')",
+                       (now(),))
+        state.db.execute(
+            "CREATE TABLE IF NOT EXISTS diagnostic(id TEXT PRIMARY KEY,farm TEXT,owner TEXT,"
+            "expires INTEGER,data BLOB NOT NULL) STRICT")
+        state.db.execute(
+            "CREATE TABLE IF NOT EXISTS control_draft(farm TEXT,base TEXT,revision INTEGER,groups_json BLOB,"
+            "actor TEXT,op TEXT,PRIMARY KEY(farm,base)) STRICT")
+        state.queue = asyncio.Queue(maxsize=config.get("queue_limit", 16))
         workers = []
         try:
-            identity.initialize(state.db, os.environ.pop("WINDHUB_INITIAL_PASSWORD", ""))
+            password = os.environ.pop("WINDHUB_INITIAL_PASSWORD", "")
+            if config.get("initial_password_ref") and not state.db.execute("SELECT 1 FROM account").fetchone():
+                password = Path(config["initial_password_ref"]).read_text().rstrip("\r\n")
+            identity.initialize(state.db, password)
+            del password
             state.project = project.Workspace(config)
             workers = [asyncio.create_task(monitor.monitor(state, farm, settings))
                        for farm, settings in config.get("monitoring", {}).items()]
+            workers.extend(asyncio.create_task(analysis.worker(state))
+                           for _ in range(config.get("compute_workers", 2)))
             yield
         finally:
             for worker in workers:
@@ -58,8 +80,12 @@ def create_app(config: dict) -> FastAPI:
             state.business.close()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-    for module in (identity, governance, project, policies, energy, runtime, history, publication, stream, events, monitor):
+    for module in (identity, governance, project, policies, energy, runtime, history, publication,
+                   stream, events, monitor, analysis, deployment, operations):
         app.include_router(module.router, prefix="/api/v1")
+
+    if config.get("static_dir"):
+        app.mount("/", StaticFiles(directory=config["static_dir"], html=True))
 
     return app
 

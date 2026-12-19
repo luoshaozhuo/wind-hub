@@ -7,6 +7,8 @@
 !src/**
 !scripts/
 !scripts/generate_rpc.py
+src/web_admin/node_modules/
+src/web_admin/dist/
 **/__pycache__/
 **/*.py[cod]
 **/*.key

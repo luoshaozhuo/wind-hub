@@ -63,7 +63,8 @@ const filtered = computed(() =>
 )
 
 const number = new Intl.NumberFormat('zh-CN')
-const formatBytes = (bytes: number) =>
+const formatBytes = (bytes: number | null) =>
+  bytes === null ? "未提供" :
   bytes >= 1024 ** 3
     ? (bytes / 1024 ** 3).toFixed(2) + ' GiB'
     : bytes >= 1024 ** 2
@@ -94,7 +95,7 @@ const share = (n: number, total: number) => percentage(n, total).toFixed(1) + '%
       <div class="asset-summary-note app-caption">
         <span
           >统计范围：{{ snapshot.start }} 至
-          {{ snapshot.end }}。仅统计已持有记录，容量为估算值。</span
+          {{ snapshot.end }}。{{ snapshot.totals.bytes == null ? '按 UTC 采样日统计有效点值，存储服务未提供占用字节数。' : '容量为估算值。' }}</span
         >
       </div>
       <div class="asset-metrics" aria-label="数据资产汇总">
@@ -122,7 +123,7 @@ const share = (n: number, total: number) => percentage(n, total).toFixed(1) + '%
         <WorkbenchPanel
           compact
           title="每日新增记录"
-          description="最近 7 天按落库日汇总；容量与记录数来自同一份盘点。"
+          description="最近 7 天按采样日汇总。"
         >
           <WorkbenchChart
             :option="dailyChart"

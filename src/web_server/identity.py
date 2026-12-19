@@ -180,7 +180,7 @@ def users(r: Request) -> dict:
 @router.post("/users", status_code=201)
 def create(r: Request, form: Edit) -> dict:
     require(admin(r), 403)
-    require(form.name and form.password and form.role)
+    require(form.name and form.password and form.role == "只读用户" and not form.farm_ids)
     db = r.app.state.db
     uid = secrets.token_hex(12)
     db.execute("INSERT INTO account VALUES(?,?,?,?,?,?,1)",

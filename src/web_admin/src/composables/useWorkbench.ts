@@ -6,17 +6,18 @@ import { feedback } from '../composables/feedback'
 import { workbenchApi } from '../api/workbench'
 import type { AdminOperation } from '../domain/workbench'
 
-export function useAdminWorkbench() {
-  const key = ['workbench', 'admin'] as const
+export function useAdminWorkbench(farm: string) {
+  const key = ['workbench', 'admin', farm] as const
   const cache = useQueryClient()
   const query = useQuery({
     queryKey: key,
-    queryFn: workbenchApi.admin,
+    queryFn: () => workbenchApi.admin(farm),
+    enabled: !!farm,
 
     retry: false,
   })
   const operation = useMutation({
-    mutationFn: (value: AdminOperation) => workbenchApi.adminOperation(value),
+    mutationFn: (value: AdminOperation) => workbenchApi.adminOperation(farm, value, query.data.value!),
     onSuccess: (data) => {
       cache.setQueryData(key, data)
       void cache.invalidateQueries({ queryKey: ['workbench', 'overview'] })

@@ -201,7 +201,7 @@ def frame(at: int, rows: dict) -> dict:
     wind = [item["windSpeed"] for item in rows.values() if item.get("windSpeed") is not None]
     return dict(at=at, farm=[total("powerKw"), total("reactiveKvar"), median(wind) if wind else None,
                              None, total("allocatedKw"), total("allocatedKvar")],
-                units={k: [v.get(n) for n in (*FIELDS[:5], "allocatedKw", "allocatedKvar", "frequencyHz")]
+                units={k: [v.get(n) for n in (*FIELDS[:5], "allocatedKw", "allocatedKvar", "frequencyHz", "limitKw", "running")]
                        for k, v in rows.items()})
 
 
@@ -278,3 +278,30 @@ def snapshot(r: Request, farm_id: str, device: str = "") -> dict:
                 frequencyHz=system.get("frequencyHz"), history=[dict(time=stamp(f["at"]),
                 targetKw=f["farm"][4], measuredKw=f["farm"][0]) for f in frames],
                 metMast={k: system.get(k) for k in ("windSpeed", "direction", "temperature")})
+
+
+@router.post("/exploration/live")
+def wave(r: Request, body: dict) -> dict:
+    farm = body["farm"]
+    authorize(r, farm)
+    devices = body["devices"]
+    points = body["points"]
+    minutes = body["minutes"]
+    require(devices and points and minutes in (10, 30, 60) and len(devices)*len(points) <= 64)
+    aliases = {"active_power": "powerKw", "reactive_power": "reactiveKvar", "grid_frequency": "frequencyHz"}
+    state = r.app.state
+    require(farm in state.monitors, 503)
+    plan, _, last = state.monitors[farm]
+    require(set(devices) <= plan["devices"].keys() and set(points) <= aliases.keys(), 403)
+    frames = defaultdict(dict)
+    for row in state.business.execute("SELECT at,device,roles FROM monitor_sample WHERE farm=? AND at>=? "
+                                      "AND version=? ORDER BY at",
+                                      (farm, last-minutes*60000, plan["version"])):
+        if row["device"] in devices:
+            frames[row["at"]][row["device"]] = json.loads(row["roles"])
+    data = []
+    for at, entries in frames.items():
+        values = [entries.get(device, {}).get(aliases[point]) for device in devices for point in points]
+        if None not in values:
+            data.append(dict(at=at, values=values))
+    return dict(frames=data, source="Sink Redis · "+plan["version"])

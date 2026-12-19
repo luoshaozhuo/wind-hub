@@ -209,3 +209,19 @@ WIND_HUB_EE_SINK_IDS。为查询、配置、任务、复核及结果采用分别
 引用 Storage 时，WIND_HUB_STORAGE_EE_FARM_ID 指定唯一风场，WIND_HUB_STORAGE_EE_TOKEN
 仅供 EE 查询该场业务样本。重算调用方另用 WIND_HUB_ENERGY_EVALUATOR_REPLAY_TOKEN。
 未绑定历史服务时不启用重算，EE 结果查询不依赖 Storage 在线。
+
+Web Server 可选部署
+------------------
+从仓库根目录构建，WINDHUB_IMAGE 指向同版本业务镜像。
+docker build -f deploy/web.Dockerfile --build-arg WINDHUB_IMAGE="$WINDHUB_IMAGE" -t windhub-web:local .
+进入 deploy 目录，将 web.example.json 复制为 web-secrets/web.json，配置真实 HTTPS origin。
+在 web-secrets 下提供 identity.secret（至少 32 字节随机密钥，持久保留）和 initial.password
+（首次初始化使用，至少 12 个字符）。仅允许服务 UID 65532 和管理员读取。
+bindings 按风场配置实例数组，每项填写 service、id、endpoint、credentials 及 ca_file。
+credentials 将 RPC 方法名映射至容器内令牌文件路径，各实例按最小权限单独配置。
+monitoring、analysis、deployment 仅启用已配置的风场。默认不挂载 Docker 套接字。
+确保外部网络 windhub 存在，六个数据卷互相独立且 UID 65532 可写。使用单进程单副本。
+docker compose --profile web -p windhub-web create web-server
+检查配置和网络后显式启动。
+docker compose --profile web -p windhub-web start web-server
+HTTPS 反向代理转发至本机 Web 端口，保留 Origin，关闭 SSE 响应缓冲，限制上传及登录速率。

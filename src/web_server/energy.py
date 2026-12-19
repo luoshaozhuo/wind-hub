@@ -187,3 +187,38 @@ def replay(r: Request, body: dict) -> dict:
 def replay_result(r: Request, farm_id: str, key: str) -> dict:
     authorize(r, farm_id)
     return message(call(binding(r, farm_id, EE), "GetReplay", dict(farm_id=farm_id, batch_id=key)))
+
+
+@router.get("/energy/draft")
+def draft(r: Request, farm_id: str, base_digest: str) -> dict:
+    import json
+
+    authorize(r, farm_id)
+    project = r.app.state.project
+    project.check(base_digest)
+    require(farm_id in project.farms(), 404)
+    row = r.app.state.db.execute("SELECT revision,groups_json FROM control_draft WHERE farm=? AND base=?",
+                                 (farm_id, base_digest)).fetchone()
+    return dict(farm_id=farm_id, base_digest=base_digest, revision=row[0] if row else 0,
+                groups=json.loads(row[1]) if row else {})
+
+
+@router.post("/energy/draft")
+def save_draft(r: Request, body: dict) -> dict:
+    from .store import encode
+
+    farm, base = body["farm_id"], body["base_digest"]
+    authorize(r, farm, "energy.draft")
+    current = draft(r, farm, base)
+    require(current["revision"] == body["revision"], 409, "草稿已更新")
+    groups = body["groups"]
+    require(isinstance(groups, dict) and len(groups) <= 2000)
+    for name, item in groups.items():
+        require(len(name.split(":")) == 4 and name.split(":")[0] and isinstance(item, dict)
+                and set(item) <= {"values", "order", "curve", "bindings"})
+        require(isinstance(item.get("values"), dict) and all(type(v) in (float, bool, int, str)
+                                                           for v in item["values"].values()))
+        require(all(isinstance(item[k], list) for k in set(item)-{"values"}))
+    r.app.state.db.execute("INSERT OR REPLACE INTO control_draft VALUES(?,?,?,?,?,?)",
+                           (farm, base, current["revision"]+1, encode(groups), r.state.actor, r.state.op))
+    return draft(r, farm, base)

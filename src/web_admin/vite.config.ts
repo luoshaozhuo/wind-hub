@@ -23,7 +23,14 @@ function serveSeed(source: Buffer): Plugin {
 }
 
 export default defineConfig(async ({ mode }) => {
-  const seed = readFileSync(new URL('../../deploy/windhub_configuration.sqlite3', import.meta.url))
+  const seed = readFileSync(
+    new URL(
+      mode === 'mock'
+        ? '../../deploy/windhub_configuration.sqlite3'
+        : './release-baseline/original_db.sqlite3',
+      import.meta.url,
+    ),
+  )
   const { Database } = await initSqlJs()
   const database = new Database(seed)
   // Only public dictionary fields may be embedded for the legacy read-only viewer.
