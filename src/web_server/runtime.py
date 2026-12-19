@@ -174,12 +174,16 @@ def command_check(r: Request, data: dict) -> dict:
         policies = validate_policies(db)
         policy = policies.get(data["operation_id"])
         require(policy and policy.farm_id == farm and policy.enabled and policy.kind == "operation", 403)
-        output = policies[policy.operation_spec.output_role].signal_spec
+        signal = policies[policy.operation_spec.output_role]
+        at = now()
+        require(all(p.enabled and p.farm_id == farm and p.from_ms <= at and (not p.to_ms or at < p.to_ms)
+                    for p in (policy, signal)), 412, "操作或输出策略已失效")
+        output = signal.signal_spec
         require(output.device_id == device and output.approved_digest, 412)
         points = db.execute(
             "SELECT t.point_name FROM inst_device_view d JOIN pt_table_view t "
             "ON d.point_table_name=t.table_name AND d.protocol=t.protocol "
-            "WHERE d.id=? AND d.farm_id=? AND t.business_point_name=?", (device, farm, output.point)
+            "WHERE d.id=? AND d.farm_id=? AND d.enabled=1 AND t.business_point_name=?", (device, farm, output.point)
         ).fetchall()
         require(len(points) == 1, 412)
     actual = call(target, "GetDevice", {"id": device}).device

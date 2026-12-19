@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { exportAnalysis } from '../api/history'
 import { useAnalysisJob } from '../composables/useAnalysisJob'
 import { useAnalysisSeries } from '../composables/useAnalysisSeries'
 import { useTaskTab } from '../composables/useTaskTab'
@@ -87,6 +88,27 @@ const { result, error, run, running, cancel, job, progress, cancelling } = useAn
   method: method.value,
   parameter: parameter.value,
 }))
+const workbookEnabled = import.meta.env.VITE_API_MODE !== 'mock'
+const exporting = ref(false)
+watch(job, (_, __, cleanup) => {
+  const controller = new AbortController()
+  exportSignal = controller.signal
+  cleanup(() => controller.abort())
+})
+let exportSignal: AbortSignal | undefined
+async function downloadWorkbook() {
+  const current = job.value
+  if (!current || current.state !== 'completed' || !exportSignal || exporting.value) return
+  const signal = exportSignal
+  exporting.value = true
+  try {
+    await exportAnalysis(props.farm, current.job_id, current.dataset_version, signal)
+  } catch {
+    if (!signal.aborted) feedback.error('分析表格导出失败，请核对下载权限和任务状态。')
+  } finally {
+    exporting.value = false
+  }
+}
 saved.value = readAnalysisSnapshot(false, props.farm)
 function save() {
   saved.value = {
@@ -189,6 +211,12 @@ function restore() {
         "
       >
         <template #actions
+          ><el-button
+            v-if="job?.state === 'completed' && workbookEnabled"
+            size="small"
+            :loading="exporting"
+            @click="downloadWorkbook"
+            >导出表格</el-button
           ><el-button
             size="small"
             @click="series && downloadAnalysis(selection, method, parameter, result!, series)"

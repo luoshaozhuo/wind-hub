@@ -79,7 +79,12 @@ def operation(r: Request, key: str) -> dict:
         "SELECT * FROM operation WHERE id=? AND domain='web' AND actor=?", (key, r.state.actor)
     ).fetchone()
     require(row, 404)
+    access = r.app.state.db.execute(
+        "SELECT * FROM operation_item WHERE domain='web' AND op_id=? AND action='access'", (key,)).fetchone()
+    require(access and access["receipt"] == encode([r.state.user["role"], r.state.user["farm_ids"]]), 403)
     result = json.loads(row["reply"])["data"] if row["reply"] else {}
+    if not isinstance(result, dict):
+        result = {"data": result}
     items = result.get("items", [])
     state = {"failed": "FAILED", "pending": "PENDING", "unknown": "UNKNOWN",
              "done": "SUCCEEDED", "accepted": "ACCEPTED"}[row["state"]]

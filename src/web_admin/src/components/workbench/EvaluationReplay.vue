@@ -57,6 +57,8 @@ const results = useQuery({
     const q = new URLSearchParams({
       farm_id: farm,
       batch_id,
+      target_scope: original.target_scope,
+      target_ids: original.target_id,
       from: original.window.start,
       to: original.window.end,
     })

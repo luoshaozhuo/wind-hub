@@ -12,7 +12,7 @@ import uvicorn
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from . import identity
+from . import artifacts, identity, observations
 from .store import database, now, require
 
 
@@ -58,6 +58,7 @@ def create_app(config: dict) -> FastAPI:
         state.db.execute(
             "CREATE TABLE IF NOT EXISTS control_draft(farm TEXT,base TEXT,revision INTEGER,groups_json BLOB,"
             "actor TEXT,op TEXT,PRIMARY KEY(farm,base)) STRICT")
+        require(1 <= config.get("queue_limit", 16) <= 1024 and 1 <= config.get("compute_workers", 2) <= 16)
         state.queue = asyncio.Queue(maxsize=config.get("queue_limit", 16))
         workers = []
         try:
@@ -69,6 +70,9 @@ def create_app(config: dict) -> FastAPI:
             state.project = project.Workspace(config)
             workers = [asyncio.create_task(monitor.monitor(state, farm, settings))
                        for farm, settings in config.get("monitoring", {}).items()]
+            workers.append(asyncio.create_task(artifacts.cleanup(state)))
+            workers.extend(asyncio.create_task(observations.watch(state, farm))
+                           for farm in config.get("monitoring", {}))
             workers.extend(asyncio.create_task(analysis.worker(state))
                            for _ in range(config.get("compute_workers", 2)))
             yield

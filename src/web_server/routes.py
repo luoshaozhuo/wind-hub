@@ -1,5 +1,6 @@
 """HTTP 操作防重及审计。"""
 
+import asyncio
 import hmac
 import json
 import logging
@@ -53,6 +54,12 @@ def begin(r: Request, body: bytes) -> Response | None:
         require(old["fingerprint"] == fingerprint, 409, "操作编号冲突")
         if old["reply"]:
             saved = json.loads(old["reply"])
+            if saved.get("sqlite"):
+                from .project import download
+
+                require(identity.admin(r), 403)
+                state.project.check(saved["sqlite"])
+                return download(state.project, saved["code"])
             return JSONResponse(saved["data"], status_code=saved["code"], headers=saved["headers"])
         require(False, 409, "需核查原操作结果，请勿重复提交")
     if r.url.path in {"/api/v1/trials", "/api/v1/replays", "/api/v1/commands"}:
@@ -61,6 +68,8 @@ def begin(r: Request, body: bytes) -> Response | None:
         r.state.farm = data["farm_id"]
     db.execute("INSERT INTO operation VALUES('web',?,?,?,?,?,'pending',?,NULL)",
                (op, r.state.actor, action, r.state.farm or r.url.query, fingerprint, now()))
+    db.execute("INSERT INTO operation_item VALUES('web',?,'access',?,?,NULL,'bound',?)",
+               (op, r.state.actor, op, encode([r.state.user["role"], r.state.user["farm_ids"]])))
     db.commit()
     r.state.new_operation = True
     return None
@@ -73,9 +82,12 @@ def finish(r: Request, response: Response) -> None:
         if response.media_type == "application/json":
             headers = {k: v for k, v in response.headers.items() if k in {"location", "etag"}}
             saved = encode(dict(code=response.status_code, data=json.loads(response.body), headers=headers))
+        elif response.media_type == "application/vnd.sqlite3":
+            saved = encode(dict(code=response.status_code, sqlite=response.headers["etag"].strip('"'),
+                                data={"base_digest": response.headers["etag"].strip('"')}))
         db.execute("UPDATE operation SET state=?,reply=? WHERE domain='web' AND id=?",
                    ("accepted" if response.status_code == 202 else "done", saved, r.state.op))
-    if r.method != "GET" or "exports" in r.url.path or "backup" in r.url.path:
+    if r.method != "GET" or any(k in r.url.path for k in ("/exports", "/files/", "/backup")):
         audit(r, "待核对" if response.status_code == 202 else "成功")
     db.commit()
 

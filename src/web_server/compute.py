@@ -169,6 +169,13 @@ def analyze(job: dict) -> dict:
 
 if __name__ == "__main__":
     try:
-        print(json.dumps(analyze(json.load(sys.stdin)), allow_nan=False))
+        import pyarrow as pa
+
+        batch = pa.ipc.open_stream(sys.stdin.buffer).read_all()
+        params = json.loads(batch.schema.metadata[b"parameters"])
+        params["series"] = {"source": params.pop("source")}
+        for record in batch.to_pylist():
+            params["series"].setdefault(record.pop("source"), []).append(record)
+        print(json.dumps(analyze(params), allow_nan=False))
     except ValueError as exc:
         print(json.dumps({"error": str(exc)}))

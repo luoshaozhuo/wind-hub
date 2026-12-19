@@ -38,10 +38,11 @@ def status(r: Request, key: str, farm_id: str, base_digest: str) -> dict:
     version = check_database(config)
     db = r.app.state.db
     if key == "current":
-        row = db.execute("SELECT * FROM publication WHERE domain=? ORDER BY rowid DESC LIMIT 1",
-                         ("web",)).fetchone()
+        row = db.execute("SELECT * FROM publication WHERE domain=? AND targets=? ORDER BY rowid DESC LIMIT 1",
+                         ("web", encode([config["id"]]))).fetchone()
     else:
-        row = db.execute("SELECT * FROM publication WHERE id=?", (key,)).fetchone()
+        row = db.execute("SELECT * FROM publication WHERE id=? AND targets=?",
+                         (key, encode([config["id"]]))).fetchone()
         require(row, 404)
     matches = version == business_hash(project.path)
     items = []

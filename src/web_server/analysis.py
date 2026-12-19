@@ -8,6 +8,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Request
 
+from . import artifacts
 from .history import ns, samples
 from .identity import authorize
 from .routes import Protected
@@ -91,13 +92,18 @@ def save_plan(r: Request, body: dict) -> dict:
 def lookup(r: Request, key: str, farm: str) -> dict:
     authorize(r, farm)
     row = r.app.state.business.execute(
-        "SELECT j.*,r.summary FROM analysis_job j LEFT JOIN analysis_result r ON j.id=r.job_id WHERE j.id=?",
+        "SELECT j.*,r.summary,r.file_id FROM analysis_job j LEFT JOIN analysis_result r ON j.id=r.job_id WHERE j.id=?",
         (key,)).fetchone()
     require(row, 404)
     data = json.loads(row["input"])
     require(data["actor"] == r.state.actor and data["farm_id"] == farm, 403)
     result = dict(job_id=key, farm_id=farm, plan_id=row["plan_id"], version=row["version"],
                   state=row["state"], progress=row["progress"], dataset_version=data["dataset_version"])
+    if row["file_id"]:
+        file = r.app.state.business.execute(
+            "SELECT * FROM artifact WHERE id=? AND expires_ms>?", (row["file_id"], now())).fetchone()
+        if file:
+            result.update(file_id=row["file_id"], sha256=file["digest"], expires_at=stamp(file["expires_ms"]))
     if row["summary"]:
         result.update(json.loads(row["summary"]))
     return result
@@ -141,13 +147,36 @@ def cancel(r: Request, key: str, body: dict) -> dict:
     return lookup(r, key, farm)
 
 
+def columnar(data: bytes) -> bytes:
+    import polars as pl
+    import pyarrow as pa
+
+    job = json.loads(data)
+    series = job.pop("series")
+    frames = []
+    for name in ("samples", "comparison"):
+        if name not in series:
+            continue
+        frame = pl.from_dicts(series[name], infer_schema_length=None).sort("time")
+        require(frame["time"].n_unique() == frame.height, 409, "存在重复时标")
+        frames.append(frame.with_columns(pl.lit(name).alias("source")))
+    table = pl.concat(frames, how="vertical_relaxed").to_arrow()
+    metadata = {b"parameters": encode(dict(job, source=series["source"]))}
+    table = table.replace_schema_metadata(metadata)
+    out = pa.BufferOutputStream()
+    with pa.ipc.new_stream(out, table.schema) as writer:
+        writer.write_table(table)
+    return out.getvalue().to_pybytes()
+
+
 async def compute(state, key, data):
+    frozen = await asyncio.to_thread(columnar, data)
     process = await asyncio.create_subprocess_exec(
         sys.executable, "-I", str(Path(__file__).with_name("compute.py")),
-        env={"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"},
+        env={"POLARS_MAX_THREADS": "1", "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"},
         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
     try:
-        task = asyncio.create_task(process.communicate(data))
+        task = asyncio.create_task(process.communicate(frozen))
         async with asyncio.timeout(state.config.get("job_timeout_s", 300)):
             while not task.done():
                 await asyncio.wait([task], timeout=0.25)
@@ -185,12 +214,28 @@ async def worker(state) -> None:
                 continue
             error = result.get("error")
             summary = encode({"message": error} if error else {"result": result})
+            job = json.loads(row[0])
+            if not error:
+                try:
+                    payload = await asyncio.to_thread(artifacts.archive, summary, job)
+                except Exception:
+                    error = "分析结果归档失败"
+                    summary = encode({"message": error})
             async with state.lock:
                 with db:
                     if db.execute("UPDATE analysis_job SET state=?,progress=1,ended_ms=? "
                                   "WHERE id=? AND state='running'",
                                   ("failed" if error else "completed", now(), key)).rowcount:
-                        db.execute("INSERT INTO analysis_result VALUES(?,?,NULL,?,?)",
-                                   (key, summary, "python-"+sys.version.split()[0], digest(summary)))
+                        file_id = None
+                        if not error:
+                            expiry = now()+state.config.get("analysis_retention_days", 30)*86400000
+                            file_id = artifacts.save(state, db, job["farm_id"], job["actor"], "arrow", payload, expiry)
+                        db.execute("INSERT INTO analysis_result VALUES(?,?,?,?,?)",
+                                   (key, summary, file_id, "python-"+sys.version.split()[0], digest(summary)))
+        except Exception:
+            async with state.lock:
+                with db:
+                    db.execute("UPDATE analysis_job SET state='failed',ended_ms=? WHERE id=? "
+                               "AND state IN ('pending','running')", (now(), key))
         finally:
             state.queue.task_done()

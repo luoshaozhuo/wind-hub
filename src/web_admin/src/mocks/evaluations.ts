@@ -129,6 +129,7 @@ export function evaluationHandlers(configured: (farm: string) => boolean, versio
           Date.parse(s.window.start) < Date.parse(to) &&
           (q.has('batch_id') ? s.batch_id === q.get('batch_id') : chosen(s)) &&
           (!q.has('trial_id') || s.trial_id === q.get('trial_id')) &&
+          (!q.has('target_scope') || q.get('target_scope')?.toUpperCase() === s.target_scope.toUpperCase()) &&
           (!q.has('target_ids') || q.getAll('target_ids').includes(s.target_id)) &&
           (!q.has('verdicts') || q.getAll('verdicts').includes(s.effective_verdict)),
       )

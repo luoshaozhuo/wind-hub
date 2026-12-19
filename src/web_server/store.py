@@ -46,6 +46,14 @@ def database(directory: Path, name: str) -> sqlite3.Connection:
         db.executescript("BEGIN IMMEDIATE;\n" + ddl + "\nCOMMIT;")
     elif version != 1:
         raise RuntimeError("数据库版本不支持")
+    if name == "management":
+        previous = "0" * 64
+        for seq, row in enumerate(db.execute("SELECT * FROM audit ORDER BY seq"), 1):
+            expected = digest(encode([row["id"], seq, previous, *tuple(row)[4:-1], json.loads(row["detail"])]))
+            if row["seq"] != seq or row["previous_hash"] != previous or row["entry_hash"] != expected:
+                db.close()
+                raise RuntimeError("审计链校验失败")
+            previous = expected
     return db
 
 

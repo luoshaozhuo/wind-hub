@@ -132,19 +132,35 @@ export async function exportHistory(result: HistoryResult, signal: AbortSignal) 
     { ...scope, kind: 'history', format: 'csv', snapshot: result.snapshot },
     signal,
   )
-  if (!created.id) throw Error('缺少导出任务编号。')
+  return downloadExport(created.id, scope.farm_id, result.snapshot, signal, result.rowCount)
+}
+
+export async function exportAnalysis(farm: string, job: string, snapshot: string, signal: AbortSignal) {
+  const created = await resource<{ id: string }>(
+    'exports',
+    { farm_id: farm, job_id: job, kind: 'analysis', format: 'xlsx', snapshot },
+    signal,
+  )
+  return downloadExport(created.id, farm, snapshot, signal)
+}
+
+async function downloadExport(
+  id: string, farm: string, snapshot: string, signal: AbortSignal, rowCount?: number,
+) {
+  const analysis = rowCount === undefined
+  if (!id) throw Error('缺少导出任务编号。')
   let report: Report
   const timeout = AbortSignal.any([signal, AbortSignal.timeout(120000)])
   for (;;) {
     report = await resource<Report>(
-      'exports/' + encodeURIComponent(created.id) + '?farm_id=' + encodeURIComponent(scope.farm_id),
+      'exports/' + encodeURIComponent(id) + '?farm_id=' + encodeURIComponent(farm),
       undefined,
       timeout,
     )
     if (
-      report.id !== created.id ||
-      report.farm_id !== scope.farm_id ||
-      report.snapshot !== result.snapshot
+      report.id !== id ||
+      report.farm_id !== farm ||
+      report.snapshot !== snapshot
     )
       throw Error('导出范围不一致。')
     if (report.state === 'completed') break
@@ -153,7 +169,7 @@ export async function exportHistory(result: HistoryResult, signal: AbortSignal) 
     await new Promise((resolve) => setTimeout(resolve, 500))
   }
   if (
-    report.count !== result.rowCount ||
+    (!analysis && report.count !== rowCount) ||
     !report.file_id ||
     !(Date.parse(report.expires_at) > Date.now())
   )
@@ -163,10 +179,11 @@ export async function exportHistory(result: HistoryResult, signal: AbortSignal) 
       '/api/v1/files/' +
       encodeURIComponent(report.file_id) +
       '?farm_id=' +
-      encodeURIComponent(scope.farm_id),
+      encodeURIComponent(farm),
     { credentials: 'include', redirect: 'error', cache: 'no-store', signal: timeout },
   )
-  if (!response.ok || !response.headers.get('content-type')?.startsWith('text/csv'))
+  const mime = analysis ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'text/csv'
+  if (!response.ok || !response.headers.get('content-type')?.startsWith(mime))
     throw Error('下载不可用。')
   const blob = await response.blob()
   const digest = Array.from(
@@ -178,7 +195,7 @@ export async function exportHistory(result: HistoryResult, signal: AbortSignal) 
   timeout.throwIfAborted()
   const link = document.createElement('a')
   link.href = URL.createObjectURL(blob)
-  link.download = 'wind-hub-history-' + scope.farm_id + '.csv'
+  link.download = analysis ? 'wind-hub-analysis-' + id + '.xlsx' : 'wind-hub-history-' + farm + '.csv'
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }

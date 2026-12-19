@@ -135,7 +135,7 @@ def results(r: Request, farm_id: str, page_size: int = 100) -> dict:
     for task in config.tasks:
         groups.setdefault(task.options.target_scope.upper(), set()).update(task.options.target_ids)
     q = r.query_params
-    level = q.get("target_scope", "")
+    level = q.get("target_scope", "").upper()
     if not level:
         require(len(groups) == 1, 412, "请选择评价对象层级")
         level = next(iter(groups))

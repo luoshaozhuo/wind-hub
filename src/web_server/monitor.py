@@ -12,7 +12,7 @@ from statistics import median
 
 from fastapi import APIRouter, Request
 
-from . import events
+from . import events, observations
 from .history import ns
 from .identity import admin, authorize
 from .project import read
@@ -47,6 +47,7 @@ def prepare(state, farm: str, config: dict, version: str) -> dict:
             "SELECT * FROM inst_device_view WHERE farm_id=? AND enabled=1", (farm,))}
         runtime = SinkRuntimeConfig()
         point_tables(db, list(devices.values()), runtime.point_tables)
+        routes = observations.subscriptions(db, farm, devices, runtime.point_tables, active, config)
         sources = {}
         alarms = []
         operations = defaultdict(dict)
@@ -102,7 +103,7 @@ def prepare(state, farm: str, config: dict, version: str) -> dict:
                         sources[ident] = (reader, redis_key, expected, spec)
     require(sources, 412, "未配置已审核的监控角色")
     return dict(version=version, expires=expires, sources=sources, alarms=alarms,
-                operations=operations, devices=devices)
+                operations=operations, devices=devices, subscriptions=routes)
 
 
 async def collect(plan: dict) -> dict:
@@ -193,14 +194,20 @@ async def monitor(state, farm: str, config: dict) -> None:
         await asyncio.sleep(1)
 
 
-def frame(at: int, rows: dict) -> dict:
+def frame(at: int, rows: dict, config: dict, members: set) -> dict:
+    station = rows.get(config.get("station_device"), {})
+    rows = {device: rows.get(device, {}) for device in members}
+
+
     def total(name):
+        if station.get(name) is not None:
+            return station[name]
         values = [item.get(name) for item in rows.values()]
         return sum(values) if values and None not in values else None
 
     wind = [item["windSpeed"] for item in rows.values() if item.get("windSpeed") is not None]
     return dict(at=at, farm=[total("powerKw"), total("reactiveKvar"), median(wind) if wind else None,
-                             None, total("allocatedKw"), total("allocatedKvar")],
+                             station.get("temperature"), station.get("targetKw"), station.get("targetKvar")],
                 units={k: [v.get(n) for n in (*FIELDS[:5], "allocatedKw", "allocatedKvar", "frequencyHz", "limitKw", "running")]
                        for k, v in rows.items()})
 
@@ -237,7 +244,9 @@ def snapshot(r: Request, farm_id: str, device: str = "") -> dict:
     history = defaultdict(dict)
     for key, timestamp, raw in samples:
         history[timestamp//1000*1000][key] = json.loads(raw)
-    frames = [frame(t, data) for t, data in history.items()]
+    members = {spec.device_id for _, _, _, spec in plan["sources"].values()
+               if spec.role in {"powerKw", "reactiveKvar"} and spec.device_id != config.get("station_device")}
+    frames = [frame(t, data, config, members) for t, data in history.items()]
     devices = []
     sources = {}
     for key, values in roles.items():
@@ -261,7 +270,7 @@ def snapshot(r: Request, farm_id: str, device: str = "") -> dict:
                             nacelleWindSpeed=values.get("windSpeed"), measuredKw=values.get("powerKw"),
                             measuredKvar=values.get("reactiveKvar"), allocatedKw=values.get("allocatedKw"),
                             allocatedKvar=values.get("allocatedKvar")))
-    current = frame(at, roles)
+    current = frame(at, roles, config, members)
     if r.url.path.endswith("/energy"):
         require(frames, 412, "无能量管理实测值")
     system = roles.get(config.get("station_device"), {})

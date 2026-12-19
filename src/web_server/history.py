@@ -8,6 +8,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Request, Response
 
+from . import artifacts
 from .identity import authorize
 from .routes import Protected
 from .rpc import binding, call, connection, cursor, message, revision
@@ -142,6 +143,8 @@ def query(r: Request, farm_id: str, page_size: int = 100) -> dict:
 def create_export(r: Request, body: dict) -> dict:
     farm = body["farm_id"]
     authorize(r, farm, "exports")
+    if body["kind"] in {"analysis", "governance"}:
+        return artifacts.export(r, body)
     require(body["kind"] == "history" and body["format"] == "csv")
     selection = selector(body)
     cached = r.app.state.history.get(digest(encode([r.state.sid, selection])))
@@ -223,4 +226,5 @@ def download(r: Request, key: str, farm_id: str) -> Response:
     require(row, 410)
     data = (Path(r.app.state.config["artifact_dir"]) / row["path"]).read_bytes()
     require(digest(data) == row["digest"], 409)
-    return Response(data, media_type="text/csv", headers={"Content-Disposition": "attachment"})
+    mime = {"xlsx": artifacts.XLSX, "arrow": "application/vnd.apache.arrow.file"}.get(row["state"], "text/csv")
+    return Response(data, media_type=mime, headers={"Content-Disposition": "attachment", "Cache-Control": "no-store"})

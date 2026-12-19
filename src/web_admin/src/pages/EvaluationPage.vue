@@ -31,6 +31,7 @@ const tabs = {
   review: '考核与归因',
   rules: '评价规则',
 }
+const targetScope = ref('')
 const period = ref('day')
 const anchor = ref(new Date())
 const custom = ref<[Date, Date]>([new Date(Date.now() - 86400000), new Date()])
@@ -54,6 +55,7 @@ const scope = computed(() => {
           : [new Date(y, m, day), new Date(y, m, day + 1)]
   return new URLSearchParams({
     farm_id: farm,
+    ...(targetScope.value ? { target_scope: targetScope.value } : {}),
     from: start.toISOString(),
     to: end.toISOString(),
   }).toString()
@@ -198,6 +200,11 @@ async function review() {
     /></el-tabs>
     <div class="conditions">
       <template v-if="tab !== 'rules'">
+        <el-select v-model="targetScope" clearable placeholder="对象层级（自动）" aria-label="评价对象层级" style="width: 170px">
+          <el-option label="风场" value="FARM" />
+          <el-option label="设备组" value="GROUP" />
+          <el-option label="设备" value="DEVICE" />
+        </el-select>
         <el-select v-model="period" aria-label="账期" style="width: 125px"
           ><el-option
             v-for="(name, id) in {

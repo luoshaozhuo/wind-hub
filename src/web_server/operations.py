@@ -133,8 +133,40 @@ def catalog(r: Request, farm_id: str) -> dict:
     settings = r.app.state.config
     instances = [dict(id=t["id"], address=t["endpoint"].rsplit(":", 1)[0])
                  for t in settings["bindings"].get(farm_id, [])]
+    from configuration_service.domain_policy import validate_policies
+
+    from .runtime import business_hash
+
+    path = r.app.state.project.path
+    version = business_hash(path)
+    candidates = {}
+    role = r.state.user["role"]
+    if role == "管理员" or "commands" in settings.get("permissions", {}).get(role, []):
+        with closing(read(path)) as db:
+            at = now()
+            active = {k: p for k, p in validate_policies(db).items() if p.farm_id == farm_id
+                      and p.enabled and p.from_ms <= at and (not p.to_ms or p.to_ms > at)}
+            for key, policy in active.items():
+                if policy.kind != "operation":
+                    continue
+                output = active.get(policy.operation_spec.output_role)
+                if not output or not output.signal_spec.approved_digest:
+                    continue
+                signal = output.signal_spec
+                points = db.execute(
+                    "SELECT t.point_name FROM inst_device_view d JOIN pt_table_view t "
+                    "ON t.table_name=d.point_table_name AND t.protocol=d.protocol "
+                    "WHERE d.id=? AND d.farm_id=? AND d.enabled=1 AND t.business_point_name=?",
+                    (signal.device_id, farm_id, signal.point)).fetchall()
+                if len(points) == 1:
+                    candidates.setdefault((signal.device_id, points[0][0]), []).append(key)
+    operations = {}
+    for (device, point), keys in candidates.items():
+        if len(keys) == 1:
+            operations.setdefault(device, {})[point] = keys[0]
     return dict(devices=data["devices"], networks=list(settings.get("networks", {}).get(farm_id, {})),
-                instances=instances, writable={}, operations={}, config_hash=data["base_digest"])
+                instances=instances, writable={k: sorted(v) for k, v in operations.items()},
+                operations=operations, config_hash=version)
 
 
 def observe(target: dict) -> dict:
@@ -247,24 +279,54 @@ def quality_snapshot(r: Request, farm: str, window: str) -> dict:
     end = now()
     start = end - {"1h": 1, "24h": 24, "7d": 168}[window]*3600000
     issues = []
-    for row in r.app.state.business.execute("SELECT * FROM quality_event WHERE farm_id=? AND start_ms<? "
-                                            "AND (end_ms IS NULL OR end_ms>=?)", (farm, end, start)):
-        issues.append(dict(dimension="时效性", issue=row["reason"], kind="gap", level="warning",
-                           object=row["device_id"], duration_seconds=((row["end_ms"] or end)-row["start_ms"])/1000))
+    events = []
+    db = r.app.state.business
+    spans = db.execute("SELECT * FROM quality_event WHERE farm_id=? AND start_ms<? "
+                       "AND (end_ms IS NULL OR end_ms>=?) ORDER BY start_ms DESC LIMIT 1001",
+                       (farm, end, start)).fetchall()
+    for row in spans[:1000]:
+        reason = row["reason"]
+        obj = row["device_id"] + " / " + (row["point_id"] or "")
+        duration = (min(row["end_ms"] or end, end)-max(start, row["start_ms"]))/1000
+        dim = "completeness" if reason == "采集点缺失" else "timeliness"
+        issues.append(dict(dimension=dim, issue=reason, kind="Device", level="warning",
+                           object=obj, error=reason, duration_seconds=duration))
+        events.append(dict(timestamp=stamp(row["start_ms"]), object=obj, event=reason,
+                           state="ok" if row["end_ms"] else "failed",
+                           evidence="持续 %.3f 秒（窗口内）" % duration))
     channels = {"collector": [], "sink_service": []}
     for target in r.app.state.config["bindings"].get(farm, []):
-        if target["service"] not in channels:
+        service = target["service"]
+        if service not in channels:
             continue
-        status = call(target, "GetServiceStatus", common=True)
-        for dependency in status.dependencies:
-            channels[target["service"]].append(
-                dict(object=dependency.name, source=target["id"], target=dependency.name,
-                     state=dependency.health, protocol=dependency.dependency_type,
-                     reconnects=None, timeouts=None, issue=dependency.detail))
-    metrics = [dict(key="gaps", label="记录的观测缺口", value=len(issues),
-                    status="warning" if issues else "unknown", hint="按质量事件统计")]
+        try:
+            status = call(target, "GetServiceStatus", common=True)
+            rows = [(item.name, item.health, item.dependency_type, item.detail)
+                    for item in status.dependencies] or [(target["id"], status.health, service, "")]
+        except HTTPException as exc:
+            rows = [(target["id"], "unknown", service, str(exc.detail))]
+        for name, health, protocol, detail in rows:
+            value = health.lower()
+            tone = ("ok" if value in {"ok", "healthy", "ready"} else
+                    "failed" if value in {"failed", "unhealthy", "down"} else "warning")
+            channels[service].append(dict(object=name, source="Device" if service == "collector" else "Sink",
+                                           target=target["id"], state=tone, protocol=protocol,
+                                           reconnects=None, timeouts=None, issue=detail or health))
+    summary = []
+    for kind, rows in channels.items():
+        count = sum(item["state"] != "ok" for item in rows)
+        summary.append(dict(key=kind, label=kind+" 异常或未知", value=count,
+                            status="warning" if count or not rows else "ok", hint=f"当前依赖数 {len(rows)}"))
+    dimensions = []
+    metrics = []
+    for key, name in (("timeliness", "时效或质量异常"), ("completeness", "点位缺失")):
+        count = sum(issue["dimension"] == key for issue in issues)
+        tone = "warning" if count or not r.app.state.monitors.get(farm) else "ok"
+        hint = "仅最近 1000 条异常，未观测时不推算覆盖率" if len(spans)>1000 else "已记录事件数，未观测时不推算覆盖率"
+        dimensions.append(dict(key=key, dimension=name, metric=f"{count} 次", status=tone, detail=hint))
+        metrics.append(dict(key=key, label=name, value=count, status=tone, hint=hint))
     return dict(window=window, sampled_from=stamp(start), sampled_to=stamp(end), issues=issues,
-                events=[], data_metrics=metrics, channel_summary=[], dimensions=[],
+                events=events, data_metrics=metrics, channel_summary=summary, dimensions=dimensions,
                 acquisition_channels=channels["collector"], delivery_channels=channels["sink_service"])
 
 
