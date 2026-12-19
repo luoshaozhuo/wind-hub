@@ -12,6 +12,7 @@ from pathlib import Path
 
 from google.protobuf.internal.containers import RepeatedCompositeFieldContainer
 
+from configuration_service.domain_policy import runtime_policies
 from configuration_service.energy_runtime import assemble_energy_manager
 from configuration_service.evaluation_runtime import assemble_evaluator
 from configuration_service.infrastructure import validate_infrastructure
@@ -517,5 +518,6 @@ class ConfigurationReader:
             if service_type == pb.SERVICE_SINK:
                 validate_sink_ownership(db)
             response = _assemble(db, service_type, service_id)
+            response.policies.extend(runtime_policies(db, response))
             db.commit()
             return response

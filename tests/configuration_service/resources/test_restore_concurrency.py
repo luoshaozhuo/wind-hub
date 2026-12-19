@@ -10,6 +10,7 @@ from __future__ import annotations
 import sqlite3
 import threading
 import time
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -154,18 +155,33 @@ def test_swap_serializes_reads_between_old_and_new_database(
     seen: set[tuple[tuple[tuple[object, ...], ...], str]] = set()
     errors: list[BaseException] = []
 
+    old_seen = threading.Event()
+    new_seen = threading.Event()
+
     def _reader() -> None:
+        from configuration_service.view_snapshot import global_config_hash
+
         try:
             while not stop.is_set():
-                seen.add((_rows(migrated_seed), _hash(migrated_seed)))
+                # 两次独立打开文件可能跨越原子替换，必须与运行 DTO 一样使用单读事务。
+                with closing(sqlite3.connect(migrated_seed.as_uri() + "?mode=ro", uri=True)) as db:
+                    db.execute("BEGIN")
+                    rows = tuple(db.execute("SELECT id, enabled FROM serv_collector ORDER BY id"))
+                    pair = (rows, global_config_hash(db))
+                    seen.add(pair)
+                    if pair == (old_rows, old_hash):
+                        old_seen.set()
+                    if pair == (new_rows, new_hash):
+                        new_seen.set()
         except BaseException as exc:  # noqa: BLE001
             errors.append(exc)
 
     reader = threading.Thread(target=_reader)
     reader.start()
     try:
+        assert old_seen.wait(5), errors
         target.restore(iter(chunks))
-        time.sleep(0.05)
+        assert new_seen.wait(5), errors
     finally:
         stop.set()
         reader.join(timeout=10)

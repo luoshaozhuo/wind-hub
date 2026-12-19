@@ -10,6 +10,7 @@ from collections.abc import Iterable
 from contextlib import closing
 from pathlib import Path
 
+from configuration_service.domain_policy import check_policy_transition, validate_policies
 from configuration_service.energy_runtime import assemble_energy_manager
 from configuration_service.evaluation_runtime import validate_evaluations
 from configuration_service.infrastructure import validate_infrastructure
@@ -290,6 +291,7 @@ class ConfigurationWriter:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("BEGIN IMMEDIATE")
+            previous_policies = validate_policies(db)
             reply = pb.UpdateResourcesResponse()
             for mutation in request.mutations:
                 table = _source_table(mutation.key.type)
@@ -354,6 +356,7 @@ class ConfigurationWriter:
             _validate_point_identity(db)
             _validate_cross_resource_contracts(db)
             validate_energy_configs(db)
+            check_policy_transition(previous_policies, validate_policies(db))
             reply.config_hash = global_config_hash(db)
             db.commit()
         self._replays[request.request_id] = (digest, reply.SerializeToString(deterministic=True))

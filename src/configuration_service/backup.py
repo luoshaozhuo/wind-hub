@@ -10,6 +10,7 @@ from collections.abc import Callable, Iterable, Iterator
 from contextlib import AbstractContextManager, closing
 from pathlib import Path
 
+from configuration_service.domain_policy import check_policy_transition, validate_policies
 from configuration_service.mutations import (
     _validate_cross_resource_contracts,
     _validate_point_identity,
@@ -56,6 +57,7 @@ def _check_db(path: Path) -> None:
         _validate_cross_resource_contracts(db)
         db.row_factory = sqlite3.Row
         validate_energy_configs(db)
+        validate_policies(db)
 
 
 class DatabaseTransfer:
@@ -148,6 +150,13 @@ class DatabaseTransfer:
                         checkpoint = current.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
                         if checkpoint is None or checkpoint[0] != 0:
                             raise sqlite3.OperationalError("database WAL checkpoint is busy")
+                        with closing(sqlite3.connect(temporary_path)) as candidate:
+                            current.row_factory = candidate.row_factory = sqlite3.Row
+                            check_policy_transition(
+                                validate_policies(current),
+                                validate_policies(candidate),
+                                restore=True,
+                            )
                         current.execute("PRAGMA journal_mode=DELETE")
                     with tempfile.NamedTemporaryFile(
                         prefix=".configuration-rollback-",
