@@ -41,6 +41,7 @@ from energy_manager.infrastructure.config.runtime_config import (
     prepare_runtime,
 )
 from energy_manager.infrastructure.cycle_runner import EnergyCycleRunner
+from energy_manager.infrastructure.trial_store import TrialStore
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +82,7 @@ class EnergyService:
         self._read_lock = asyncio.Lock()
         self._watch: WatchHub | None = None
         self._runner: EnergyCycleRunner | None = None
+        self._trials: TrialStore | None = None
 
         async def fetch() -> CurrentRuntimeConfig:
             return await get_runtime_config(
@@ -160,6 +162,12 @@ class EnergyService:
             discard=discard,
             close_old=close_old,
         )
+
+    @property
+    def trials(self) -> TrialStore:
+        if self._trials is None:
+            raise RuntimeError("trial history unavailable")
+        return self._trials
 
     @property
     def prepared(self) -> PreparedRuntime:
@@ -269,6 +277,12 @@ class EnergyService:
             ),
         )
         await self._commander.open()
+        directory = Path(
+            os.environ.get("WIND_HUB_ENERGY_MANAGER_DATA_DIR", "/app/data/energy-manager")
+        )
+        trials = TrialStore(directory / "trials.sqlite3", dto.farm_id)
+        await trials.call(trials.open)
+        self._trials = trials
         self._started = True
         self._poll_task = asyncio.create_task(self._poll_loop(), name="energy-dependency-poll")
 
@@ -537,4 +551,7 @@ class EnergyService:
             await self._watch.close()
         if self._commander is not None:
             await self._commander.close()
+        if self._trials is not None:
+            await self._trials.close()
+            self._trials = None
         self._started = False

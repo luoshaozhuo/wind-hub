@@ -68,9 +68,27 @@ class EnergyRpc(energy_manager_pb2_grpc.EnergyManagerServiceServicer):
         ] = {}
 
     StartTrial = inactive_rpc
-    GetTrial = inactive_rpc
     AbortTrial = inactive_rpc
-    ListTrialRounds = inactive_rpc
+
+    async def GetTrial(  # noqa: N802
+        self, request: em.TrialLookup, context: grpc.aio.ServicerContext[Any, Any]
+    ) -> em.TrialStatus:
+        try:
+            book = self._runtime.trials
+            return await book.call(book.get, request)
+        except (ValueError, PermissionError, RuntimeError, KeyError) as exc:
+            await _reject(context, exc)
+            raise AssertionError("unreachable") from exc
+
+    async def ListTrialRounds(  # noqa: N802
+        self, request: em.TrialPageRequest, context: grpc.aio.ServicerContext[Any, Any]
+    ) -> em.TrialPage:
+        try:
+            book = self._runtime.trials
+            return await book.call(book.page, "query", request)
+        except (ValueError, PermissionError, RuntimeError, KeyError) as exc:
+            await _reject(context, exc)
+            raise AssertionError("unreachable") from exc
 
     async def SetControlEnabled(  # noqa: N802
         self,
@@ -368,6 +386,8 @@ class EnergyCommonRpc(common_pb2_grpc.CommonServiceServicer):
                 "Watch",
                 "SetControlEnabled",
                 "SetControlTarget",
+                "GetTrial",
+                "ListTrialRounds",
             ],
             features=[
                 "watch:service.status",

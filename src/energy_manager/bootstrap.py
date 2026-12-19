@@ -43,7 +43,7 @@ async def serve() -> None:
     tokens = load_role_tokens("ENERGY_MANAGER", ("query", "control", "config"))
     scopes = method_scopes(
         "windhub.energy_manager.v1.EnergyManagerService",
-        read=set(),
+        read={"GetTrial", "ListTrialRounds"},
         control={"SetControlEnabled", "SetControlTarget"},
     )
     interceptor = ScopedBearerInterceptor(tokens, scopes)

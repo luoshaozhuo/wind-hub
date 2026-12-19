@@ -1526,6 +1526,21 @@ async def test_declared_watch_farm_snapshot_is_filtered_and_scoped(env_tokens, m
             stub = common_rpc.CommonServiceStub(channel)
             options: dict[str, Any] = {"metadata": _meta(QUERY_TOKEN), "timeout": 8}
             caps = await stub.GetCapabilities(common.Empty(), **options)
+            assert {"GetTrial", "ListTrialRounds"} <= set(caps.rpc_names)
+            assert {"StartTrial", "AbortTrial"}.isdisjoint(caps.rpc_names)
+            history = energy_rpc.EnergyManagerServiceStub(channel)
+            page = energy_pb.TrialPageRequest(farm_id=FARM_ID, page_size=10)
+            empty = await history.ListTrialRounds(page, **options)
+            assert not empty.trials and not empty.rounds
+            with pytest.raises(grpc.aio.AioRpcError) as unknown:
+                await history.GetTrial(
+                    energy_pb.TrialLookup(farm_id=FARM_ID, trial_id="missing"), **options
+                )
+            assert unknown.value.code() == grpc.StatusCode.NOT_FOUND
+            page.farm_id = "other-farm"
+            with pytest.raises(grpc.aio.AioRpcError) as forbidden:
+                await history.ListTrialRounds(page, **options)
+            assert forbidden.value.code() == grpc.StatusCode.PERMISSION_DENIED
             assert {f for f in caps.features if f.startswith("watch:")} == {
                 "watch:service.status",
                 "watch:energy_manager.farm_statistics",
