@@ -26,6 +26,7 @@ from core.infrastructure.runtime_config import (
     get_runtime_config,
 )
 from storage_service.application.config import StorageConfig
+from storage_service.infrastructure.adapters.outbound.trace_periods import Periods, resolve_periods
 from storage_service.application.config_adapter import current_storage_config
 from storage_service.application.metrics import StorageRuntimeMetrics
 from storage_service.application.runtime_config import CurrentStoragePlan
@@ -70,6 +71,7 @@ def _reload_manager(
     plan: CurrentStoragePlan,
     data_root: Path,
     resolver: CurrentStorageResolver,
+    periods: Periods | None = None,
 ) -> RuntimeReloadManager[CurrentRuntimeConfig]:
     """在线仅追加语义绑定，物理连接及存储目录变化须重启。"""
 
@@ -92,11 +94,18 @@ def _reload_manager(
         # Only additive immutable semantic pins are safe to apply live.
         # Existing Kafka partitions and TDengine statements remain owned
         # by this process; old identity bindings are never replaced.
+        updated = await resolve_periods(
+            bootstrap, candidate, os.getenv("WIND_HUB_TRACE_EM_ID", ""),
+            os.getenv("WIND_HUB_TRACE_FARM_ID", ""),
+        ) if periods is not None else {}
         resolver.pin_current(
             candidate.config.storage.devices,
             candidate.config.storage.point_tables,
             frozenset(plan.farms),
         )
+
+        if periods is not None:
+            periods.update(updated)
 
     async def discard(_candidate: CurrentRuntimeConfig) -> None:
         return None
@@ -243,7 +252,11 @@ async def serve() -> None:
                 ),
             )
 
-            manager = _reload_manager(bootstrap, initial, config, plan, data_root, resolver)
+            periods = await resolve_periods(
+                bootstrap, initial, os.getenv("WIND_HUB_TRACE_EM_ID", ""),
+                os.getenv("WIND_HUB_TRACE_FARM_ID", ""),
+            )
+            manager = _reload_manager(bootstrap, initial, config, plan, data_root, resolver, periods)
             server = grpc.aio.server(
                 maximum_concurrent_rpcs=config.grpc.max_active_rpcs,
                 options=[
@@ -254,6 +267,7 @@ async def serve() -> None:
             storage_service_pb2_grpc.add_StorageServiceServicer_to_server(
                 StorageServicer(
                     backend=backend,
+                    trace_periods=periods,
                     config=config,
                     metadata=metadata,
                     wide_query=query,

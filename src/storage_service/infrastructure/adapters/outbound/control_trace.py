@@ -87,7 +87,13 @@ def _record(row: tuple[Any, ...]) -> pb.ControlRecord:
 class ControlTrace:
     """所有写操作在后端工作线程内串行，超时调用仍持有写锁直到退出。"""
 
-    def __init__(self, service: str, keep: str, secret: bytes) -> None:
+    def __init__(
+        self, service: str, keep: str, secret: bytes,
+        periods: dict[tuple[str, str, str, str], int] | None = None,
+        max_range_days: int = 31,
+    ) -> None:
+        self._periods = periods if periods is not None else {}
+        self._range = max_range_days * 86_400_000_000_000
         self._database = "wh_ctl_" + hashlib.sha256(service.encode()).hexdigest()[:24]
         self._stable = self._database + ".control_trace"
         self._keep = int(keep.removesuffix("d"))
@@ -149,6 +155,7 @@ class ControlTrace:
         """游标仅对原始身份、范围及方法有效，空结果不假定有可用数据。"""
         if (
             not query.device_id.strip() or not query.farm_id.strip()
+            or query.to_ns - query.from_ns > self._range
             or not 0 <= query.from_ns < query.to_ns or not 1 <= query.limit <= 500
             or any(query.HasField(k) and not getattr(query, k).strip()
                    for k in ("trial_id", "signal_id"))
@@ -192,7 +199,7 @@ class ControlTrace:
             where += " AND signal_id=" + _literal(query.signal_id)
         lease.remaining()
         if coverage:
-            return self._coverage(db, query, where, key, watermark, offset)
+            return self._coverage(db, lease, query, where, key, watermark, offset)
         rows = list(db.query(
             f"SELECT {','.join((*_TAGS, *_COLUMNS))},digest FROM {self._stable} WHERE {where} "
             f"ORDER BY source_ns,instance_id,seq,archived_at LIMIT {query.limit + 1} OFFSET {offset}"
@@ -205,7 +212,8 @@ class ControlTrace:
         return result
 
     def _coverage(
-        self, db: Any, query: pb.TraceQuery, where: str, key: bytes, watermark: int, offset: int
+        self, db: Any, lease: Any, query: pb.TraceQuery, where: str, key: bytes,
+        watermark: int, offset: int,
     ) -> pb.CoveragePage:
         rows = list(db.query(
             "SELECT signal_id,config_hash,MIN(source_ns),MAX(source_ns),"
@@ -214,6 +222,7 @@ class ControlTrace:
             f"ORDER BY signal_id,config_hash LIMIT {query.limit + 1} OFFSET {offset}"
         ))
         result = pb.CoveragePage()
+        budget = 100_000
         for signal, revision, first, last, count, good, timed in rows[:query.limit]:
             item = result.items.add(
                 signal_id=signal, config_hash=revision, good=good, bad=count-good,
@@ -221,6 +230,36 @@ class ControlTrace:
             )
             if first is not None:
                 item.first_ns, item.last_ns = first, last
+            period = self._periods.get((query.farm_id, query.device_id, signal, revision))
+            if period and timed:
+                lease.remaining()
+                if timed > budget:
+                    raise ValueError("narrow sampling coverage scope")
+                budget -= timed
+                samples = db.query(
+                    f"SELECT source_ns FROM {self._stable} WHERE {where} AND stage='sample' "
+                    f"AND signal_id={_literal(signal)} AND config_hash={_literal(revision, 64)} "
+                    "AND source_ns IS NOT NULL ORDER BY source_ns"
+                )
+                previous = None
+                observed = 0
+                for (instant,) in samples:
+                    observed += 1
+                    if previous is not None:
+                        if instant == previous:
+                            item.duplicates += 1
+                        elif instant - previous >= 2 * period:
+                            if len(item.gaps) >= 256:
+                                raise ValueError("too many sampling gaps, narrow scope")
+                            item.gaps.add(
+                                from_ns=previous + period, to_ns=instant, reason="MISSING_SAMPLE"
+                            )
+                    previous = instant
+                if observed == timed:
+                    item.period_ns = period
+                else:
+                    item.ClearField("gaps")
+                    item.ClearField("duplicates")
             if timed < count:
                 item.gaps.add(
                     from_ns=query.from_ns, to_ns=query.to_ns, reason="SOURCE_TIME_UNKNOWN"

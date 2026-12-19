@@ -421,9 +421,13 @@ class StorageServicer(rpc.StorageServiceServicer):
         config_status: Callable[[], str],
         metrics: StorageRuntimeMetrics,
         backend: TDengineBackend,
+        trace_periods: dict[tuple[str, str, str, str], int] | None = None,
     ) -> None:
         self._backend = backend
-        self._trace = ControlTrace(config.service_id, config.tdengine.database.keep, cursor_secret)
+        self._trace = ControlTrace(
+            config.service_id, config.tdengine.database.keep, cursor_secret, trace_periods,
+            config.query.max_range_days,
+        )
         self._auth = AuthorizationPolicy(config)
         self._config = config
         self._metadata = metadata
