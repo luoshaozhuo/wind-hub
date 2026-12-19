@@ -10,7 +10,10 @@ vi.mock('../src/native-config/store', () => ({
 }))
 it('本人偏好不能越权选择风场或夹带授权，失败保留原值', async () => {
   setActivePinia(createPinia())
-  const user = useAccountPreview().current!
+  const accounts = useAccountPreview()
+  const user = accounts.users.find((entry) => entry.id === 'mock-viewer')!
+  user.enabled = true
+  vi.spyOn(accounts, 'current', 'get').mockReturnValue(user)
   user.role = '只读用户'
   user.farm_ids = ['a']
   const send = async (body: unknown, farm = true) =>

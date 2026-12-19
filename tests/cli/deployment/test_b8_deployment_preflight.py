@@ -188,11 +188,11 @@ def test_configuration_hash_recheck_rejects_midflight_changes(
         ) -> object:
             calls["n"] += 1
             info = self._real.GetDatabaseInfo(request, timeout=timeout)
-            if calls["n"] >= 1:
+            if calls["n"] >= 2:
                 # 真实 DTO 校验后制造全局 Hash 漂移。
                 info = type(info)(
                     ready=info.ready,
-                    config_hash="0" * 64 if calls["n"] == 1 else "1" * 64,
+                    config_hash="0" * 64 if info.config_hash != "0" * 64 else "1" * 64,
                 )
             return info
 
