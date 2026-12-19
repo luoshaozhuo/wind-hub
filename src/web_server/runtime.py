@@ -32,12 +32,15 @@ def business_hash(path) -> str:
 
 
 def export_database(r: Request, farm: str) -> bytes:
-    target = binding(r, farm, "configuration")
+    return fetch_snapshot(binding(r, farm, "configuration"), r.app.state.config)
+
+
+def fetch_snapshot(target: dict, settings: dict) -> bytes:
     instance_info(target)
     with connection(target, "ExportDatabase") as (rpc, factory, metadata):
         stream = rpc(factory(), timeout=30, metadata=metadata)
         header = next(stream).header
-        limit = r.app.state.config.get("upload_limit_mib", 256) * 1024**2
+        limit = settings.get("upload_limit_mib", 256) * 1024**2
         require(0 < header.total_size_bytes <= limit and header.schema_version == "2.3.0", 412)
         data = bytearray()
         for block in stream:

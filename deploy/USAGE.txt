@@ -225,3 +225,18 @@ docker compose --profile web -p windhub-web create web-server
 检查配置和网络后显式启动。
 docker compose --profile web -p windhub-web start web-server
 HTTPS 反向代理转发至本机 Web 端口，保留 Origin，关闭 SSE 响应缓冲，限制上传及登录速率。
+
+Web 常驻监控按 monitoring[风场ID] 设置 consumer、station_device 和 rated_kw。
+在 redis[基础设施ID] 下设置 endpoint（host:port）、secrets（凭据引用到令牌路径）。
+库号及前缀从正式分发授权取得。nats[基础设施ID] 另需 namespace（获准账号），
+endpoint 使用 NATS 服务地址，必须为 consumer 授予 subscribe 权限。
+Configuration 须授权 GetServiceInfo、GetDatabaseInfo、ExportDatabase。
+可选 farm_statistics[角色] 设置 field、unit 和 max_age_ms，授权 EM 的 Watch、
+GetServiceInfo、GetConfig。禁止为同一场级角色重复登记 Redis 和 Watch 来源。
+反馈需要 targetKw/targetKvar、confirmedKw/confirmedKvar、dispatchMsP/Q、
+feedbackCodeP/Q 和场级 confirmedUnitsP/Q，feedback_codes 显式映射现场码。
+可按 recovery_schemas[正式配置摘要][设备ID] 登记经核验的 Storage schema_fingerprint。
+仅在该存储结构与正式版本可唯一对应时登记。重连补算窗口上限为一小时。
+analysis[风场ID].devices 按页面设备标识设置 id 及 points，wind、power、load、
+model、regime 各自指定 id 和 unit。对照设备用 comparison 指定，疲劳材料用
+material 设置 slope、section_modulus_m3、reference_mpa、reference_cycles。

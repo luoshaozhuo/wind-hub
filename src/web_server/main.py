@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import json
 import os
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -27,6 +28,8 @@ def create_app(config: dict) -> FastAPI:
         state.lock = asyncio.Lock()
         state.history = {}
         state.monitors = {}
+        state.energy_feeds = {}
+        stopped = threading.Event()
         state.validation = {}
         origin = urlsplit(config["origin"])
         require(origin.scheme == "https" and origin.netloc and not origin.path)
@@ -68,6 +71,13 @@ def create_app(config: dict) -> FastAPI:
             identity.initialize(state.db, password)
             del password
             state.project = project.Workspace(config)
+            for farm, settings in config.get("monitoring", {}).items():
+                if not settings.get("farm_statistics"):
+                    continue
+                managed = [t for t in config["bindings"][farm] if t["service"] == "energy_manager"]
+                require(len(managed) == 1 and settings.get("station_device"), 412)
+                threading.Thread(target=stream.farm_feed, args=(state, farm, managed[0], stopped),
+                                 daemon=True).start()
             workers = [asyncio.create_task(monitor.monitor(state, farm, settings))
                        for farm, settings in config.get("monitoring", {}).items()]
             workers.append(asyncio.create_task(artifacts.cleanup(state)))
@@ -77,6 +87,7 @@ def create_app(config: dict) -> FastAPI:
                            for _ in range(config.get("compute_workers", 2)))
             yield
         finally:
+            stopped.set()
             for worker in workers:
                 worker.cancel()
             await asyncio.gather(*workers, return_exceptions=True)

@@ -26,6 +26,7 @@ def subscriptions(db, farm, devices, tables, active, settings):
             continue
         infra = resource.infrastructure_id
         endpoint = settings["nats"][infra]
+        require(resource.namespace and endpoint["namespace"] == resource.namespace, 412, "NATS 账号不匹配")
         token = endpoint["secrets"][grant.credential_ref] if grant.credential_ref else None
         for task in db.execute(
             "SELECT t.* FROM task_collector t JOIN serv_collector c ON c.id=t.collector_id "
@@ -35,8 +36,6 @@ def subscriptions(db, farm, devices, tables, active, settings):
                 if row["group"] != task["device_group"]:
                     continue
                 subject = f"wh.rt.batch.{farm}.{task['collector_id']}.{device}"
-                if not subject.startswith(resource.namespace.rstrip(".")+".") and subject != resource.namespace:
-                    continue
                 require(not set(subject).intersection("*> \t\n"), 412)
                 table = next(t for t in tables if t.protocol == row["protocol"]
                              and t.table_name == row["point_table_name"])

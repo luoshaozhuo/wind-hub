@@ -155,3 +155,40 @@ def subscribe(r: Request, farm_id: str, device_ids: str) -> StreamingResponse:
 
     return StreamingResponse(stream_events(), media_type="text/event-stream",
                              headers={"X-Accel-Buffering": "no"})
+
+
+def farm_feed(state, farm: str, target: dict, stop: threading.Event) -> None:
+    """用单独连接追踪场级样本，失联后立即撤下旧快照。"""
+    import logging
+    import math
+
+    from contracts import energy_manager_pb2 as em
+
+    topic = "energy_manager.farm_statistics"
+    while not stop.is_set():
+        try:
+            _, version = effective(target, farm)
+            with connection(target, "Watch", common=True) as (rpc, factory, metadata):
+                request = factory(topic=topic, min_emit_interval_ms=500)
+                request.filter.Pack(em.FarmStatisticsWatchFilter(
+                    farm_id=farm, channel=em.CONTROL_CHANNEL_BOTH))
+                for frame in rpc(request, metadata=metadata, timeout=60):
+                    if stop.is_set():
+                        return
+                    packet = em.FarmStatistics()
+                    require(frame.topic == topic and frame.HasField("data") and frame.data.Unpack(packet)
+                            and packet.farm_id == farm and packet.config_hash == version == frame.config_hash, 409)
+                    fields = {}
+                    for entry in packet.statistics:
+                        sample = entry.sample
+                        key = sample.value.WhichOneof("kind")
+                        if sample.valid and sample.quality == em.DATA_QUALITY_GOOD and key:
+                            value = getattr(sample.value, key)
+                            if type(value) in (int, float, bool) and math.isfinite(value):
+                                fields[entry.name] = (value, sample.source_timestamp.ToMilliseconds(), sample.unit)
+                    state.energy_feeds[farm] = (version, frame.runtime_instance_id, fields)
+        except Exception as exc:
+            logging.getLogger(__name__).warning("farm Watch farm=%s error=%s", farm, type(exc).__name__)
+        finally:
+            state.energy_feeds.pop(farm, None)
+        stop.wait(3)

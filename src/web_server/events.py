@@ -14,7 +14,7 @@ from .store import digest, encode, now, page, require, stamp
 router = APIRouter(route_class=Protected)
 
 
-def evaluate(db, farm: str, device: str, policy: dict, at: int, values: dict, max_gap: int) -> None:
+def evaluate(db, farm: str, device: str, policy: dict, at: int, values: dict, max_gap: int, *, replay=False) -> None:
     rule = policy["id"]
     spec = policy["spec"]
     key = (farm, device, rule)
@@ -29,7 +29,7 @@ def evaluate(db, farm: str, device: str, policy: dict, at: int, values: dict, ma
         state.clear()
     opened = db.execute("SELECT * FROM alarm WHERE farm_id=? AND device_id=? AND rule_id=? "
                         "AND end_ms IS NULL", key).fetchone()
-    need = policy["inputs"]
+    need = [*policy["inputs"], *spec.get("children", [])]
     readings = [values.get(k) for k in need]
     if spec.get("maintenance_role"):
         if values.get(spec["maintenance_role"]) is not False and values.get(spec["maintenance_role"]) != 0:
@@ -40,15 +40,22 @@ def evaluate(db, farm: str, device: str, policy: dict, at: int, values: dict, ma
         delta = spec.get("hysteresis", 0) if opened else 0
 
         def abnormal(value):
-            if spec.get("mask"):
+            if type(value) is bool:
+                return value
+            if int(spec.get("mask", 0)):
                 return bool(int(value) & int(spec["mask"]))
             if "low" in spec or "high" in spec:
                 return (("low" in spec and value < spec["low"] + delta)
                         or ("high" in spec and value > spec["high"] - delta))
             return bool(value)
 
-        combine = all if spec.get("logic", "").lower() == "and" else any
+        logic = spec.get("logic", "").lower()
+        require(logic in {"", "and", "or", "all", "any", "not"}, 412, "未知告警逻辑")
+        combine = all if logic in {"and", "all"} else any
         active = combine(abnormal(value) for value in readings)
+        if logic == "not":
+            require(len(readings) == 1, 412)
+            active = not active
         if active == bool(opened):
             state.clear()
         else:
@@ -64,6 +71,9 @@ def evaluate(db, farm: str, device: str, policy: dict, at: int, values: dict, ma
                         fault = secrets.token_hex(16)
                         db.execute("INSERT INTO fault VALUES(?,?,?,?,?,?,NULL,?)",
                                    (fault, ident, farm, device, spec["code"], at, encode(spec)))
+                        db.execute("UPDATE downtime SET fault_id=?,reason=? WHERE farm_id=? AND device_id=? "
+                                   "AND end_ms IS NULL AND fault_id IS NULL AND start_ms=?",
+                                   (fault, spec["code"], farm, device, at))
                     if spec.get("recording_id"):
                         trigger(db, farm, device, ident, policy["recording"], at)
                 else:
@@ -73,7 +83,7 @@ def evaluate(db, farm: str, device: str, policy: dict, at: int, values: dict, ma
                     db.execute("UPDATE fault SET end_ms=? WHERE alarm_id=?", (at, ident))
                 db.execute("INSERT INTO transition VALUES(?,?,?,?,?,?)",
                            (ident, 1 if active else 2, at, "assert" if active else "clear",
-                            str(at), encode(readings)))
+                            str(at), encode(dict(values=readings, historical=replay))))
     db.execute("INSERT OR REPLACE INTO monitor_cursor VALUES(?,'alarm',?,?,?,?)",
                (*key, at, encode(state)))
 
@@ -100,6 +110,8 @@ def freeze(db, root: Path, farm: str, at: int) -> None:
         if plan["farm"] != farm:
             continue
         spec = plan["spec"]
+        if at < row["end_ms"] + int(spec["merge_ms"]):
+            continue
         period = int(spec["sample_ms"])
         previous = row["start_ms"] - period
         gaps = []

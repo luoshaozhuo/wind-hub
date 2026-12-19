@@ -4,22 +4,24 @@ import asyncio
 import json
 import logging
 import math
+import tempfile
 from collections import defaultdict
 from contextlib import closing
 from datetime import UTC, datetime
+from graphlib import TopologicalSorter
 from pathlib import Path
 from statistics import median
 
 from fastapi import APIRouter, Request
 
 from . import events, observations
-from .history import ns
+from .history import ns, samples
 from .identity import admin, authorize
 from .project import read
 from .routes import Protected
 from .rpc import call, message
-from .runtime import business_hash
-from .store import encode, now, require, stamp
+from .runtime import business_hash, fetch_snapshot
+from .store import digest, encode, now, require, stamp
 
 LOG = logging.getLogger(__name__)
 router = APIRouter(route_class=Protected)
@@ -27,16 +29,22 @@ FIELDS = ("powerKw", "reactiveKvar", "windSpeed", "pitchDeg", "yawDeg", "blade2D
           "blade3Deg", "rotorRpm", "coolantC", "vibrationMs2")
 
 
-def prepare(state, farm: str, config: dict, version: str) -> dict:
+def prepare(state, farm: str, config: dict, version: str, target: dict) -> dict:
     from configuration_service.domain_policy import validate_policies
     from configuration_service.runtime_tables import point_tables
     from contracts.configuration_pb2 import SinkRuntimeConfig
     from core.configuration.semantic_identity import point_table_identity
     from core.infrastructure.redis_reader import RedisReader
 
-    candidates = [state.project.path, *state.project.backups.glob("*.sqlite3")]
-    source = next((path for path in candidates if business_hash(path) == version), None)
-    require(source, 412, "缺少匹配正式版本的配置快照")
+    source = state.project.backups / ("official-" + digest(encode([target["id"], version])) + ".sqlite3")
+    if not source.exists():
+        with tempfile.TemporaryDirectory(dir=state.project.backups) as directory:
+            candidate = Path(directory) / "snapshot.sqlite3"
+            candidate.write_bytes(fetch_snapshot(target, state.config))
+            state.project.validate(candidate)
+            require(business_hash(candidate) == version, 409, "正式版本已变化")
+            candidate.replace(source)
+    require(business_hash(source) == version, 409, "正式快照校验失败")
     at = now()
     with closing(read(source)) as db:
         policies = {k: p for k, p in validate_policies(db).items() if p.farm_id == farm and p.enabled}
@@ -50,8 +58,16 @@ def prepare(state, farm: str, config: dict, version: str) -> dict:
         routes = observations.subscriptions(db, farm, devices, runtime.point_tables, active, config)
         sources = {}
         alarms = []
+        derived = []
+        states = []
+        graph = {k: set(p.inputs) | set(p.alarm_spec.children) for k, p in active.items()}
         operations = defaultdict(dict)
-        for key, policy in active.items():
+        for key in TopologicalSorter(graph).static_order():
+            policy = active[key]
+            if policy.kind == "signal" and policy.inputs:
+                derived.append(policy)
+            if policy.kind == "state":
+                states.append(policy)
             if policy.kind == "alarm":
                 item = message(policy)
                 item["spec"] = item.pop("alarm_spec")
@@ -103,6 +119,7 @@ def prepare(state, farm: str, config: dict, version: str) -> dict:
                         sources[ident] = (reader, redis_key, expected, spec)
     require(sources, 412, "未配置已审核的监控角色")
     return dict(version=version, expires=expires, sources=sources, alarms=alarms,
+                active=active, derived=derived, states=states, station=config.get("station_device"),
                 operations=operations, devices=devices, subscriptions=routes)
 
 
@@ -125,54 +142,200 @@ async def collect(plan: dict) -> dict:
             age = (datetime.now(UTC)-ts).total_seconds()*1000
             if not 0 <= age <= spec.max_skew_ms or type(value) not in (float, int, bool) or not math.isfinite(value):
                 continue
-            values[spec.device_id][ident] = (spec.role, value, int(ts.timestamp()*1000))
+            instant = int(ts.timestamp()*1000)
+            if instant >= plan["active"][ident].from_ms:
+                values[spec.device_id][ident] = (spec.role, value, instant)
         except (TypeError, ValueError, KeyError):
             continue
     return values
 
 
-def persist(state, farm: str, plan: dict, observations: dict, config: dict) -> None:
+def derive(plan, values):
+    signals = {k: v for data in values.values() for k, v in data.items()}
+    for policy in plan["derived"]:
+        spec = policy.signal_spec
+        if any(k not in signals for k in policy.inputs):
+            continue
+        inputs = [signals[k][1] for k in policy.inputs]
+        times = [signals[k][2] for k in policy.inputs]
+        if min(times) < policy.from_ms or max(times)-min(times) > spec.max_skew_ms:
+            continue
+        if spec.operator == "ratio":
+            if not inputs[1]:
+                continue
+            result = inputs[0]/inputs[1]
+        else:
+            refs = [plan["active"][k].signal_spec for k in policy.inputs]
+            if any(x.unit != spec.unit for x in refs):
+                continue
+            if spec.operator == "available_power" and not all(
+                x.approved_digest and x.role.endswith("available_power") for x in refs
+            ):
+                continue
+            result = sum(inputs)
+            if spec.operator == "difference":
+                result = inputs[0]-inputs[1]
+            elif spec.operator == "mean":
+                result /= len(inputs)
+        if not math.isfinite(result):
+            continue
+        signals[policy.id] = (spec.role, result, min(times))
+        dest = policy.object_id if policy.scope == "device" else plan["station"]
+        if policy.scope == "model":
+            candidates = {k for k, data in values.items() if set(policy.inputs).intersection(data)
+                          and plan["devices"][k]["model_id"] == policy.object_id}
+            dest = next(iter(candidates)) if len(candidates) == 1 else None
+        if dest in plan["devices"]:
+            values[dest][policy.id] = signals[policy.id]
+
+
+def recovery_frames(target, farm, plan, gaps, schema):
+    frames = defaultdict(lambda: defaultdict(dict))
+    for device, (start, end) in gaps.items():
+        sources = defaultdict(list)
+        for key, (_, _, expected, spec) in plan["sources"].items():
+            if spec.device_id == device:
+                sources[expected["point_id"]].append((key, expected, spec))
+        if not sources or device not in schema:
+            continue
+        point_table = next(iter(sources.values()))[0][1]["point_table_id"]
+        query = dict(wind_farm_id=farm, data_level="STORAGE_DATA_LEVEL_BUSINESS", device_ids=[device],
+                     point_table_id=point_table, point_ids=list(sources), schema_fingerprint=schema[device],
+                     start_time=stamp(start+1), end_time=stamp(end))
+        rows, complete = samples(target, query)
+        if not complete:
+            continue
+        for _, point, unit, time, value, quality, fingerprint, _ in rows:
+            instant = ns(time)//1000000
+            require(start < instant < end and fingerprint == schema[device], 409)
+            if quality != "GOOD" or type(value) not in (bool, float, int) or not math.isfinite(value):
+                continue
+            for key, expected, spec in sources[point]:
+                require(unit == expected["unit"] and key not in frames[instant][device], 409)
+                if instant >= plan["active"][key].from_ms:
+                    frames[instant][device][key] = (spec.role, value, instant)
+        require(len(frames) <= 3600, 413)
+    return frames
+
+
+async def recover(state, farm, plan, live, config):
+    schema = config.get("recovery_schemas", {}).get(plan["version"])
+    targets = [b for b in state.config["bindings"][farm] if b["service"] == "storage_service"]
+    if not schema or len(targets) != 1:
+        return
+    gaps = {}
+    async with state.lock:
+        for device, data in live.items():
+            end = min(t for _, _, t in data.values())
+            row = state.business.execute("SELECT at,version FROM monitor_sample WHERE farm=? AND device=? "
+                                         "ORDER BY at DESC LIMIT 1", (farm, device)).fetchone()
+            if (row and row[1] == plan["version"]
+                    and config.get("max_gap_ms", 3000) < end-row[0] <= 3600000):
+                gaps[device] = (row[0], end)
+    if not gaps:
+        return
+    try:
+        frames = await asyncio.to_thread(recovery_frames, targets[0], farm, plan, gaps, schema)
+    except Exception as exc:
+        LOG.warning("history unavailable farm=%s error=%s", farm, type(exc).__name__)
+        return
+    for instant in sorted(frames):
+        data = frames[instant]
+        derive(plan, data)
+        async with state.lock:
+            persist(state, farm, plan, data, config, replay=True)
+        await asyncio.sleep(0)
+
+
+def persist(state, farm: str, plan: dict, observations: dict, config: dict, *, replay=False) -> None:
     at = now()
     with state.business as db:
-        live = {item["id"] for item in plan["alarms"]}
-        for alarm in db.execute("SELECT id,rule_id FROM alarm WHERE farm_id=? AND end_ms IS NULL", (farm,)):
-            if alarm["rule_id"] not in live:
+        live = {item["id"]: item for item in plan["alarms"]}
+        for alarm in db.execute("SELECT * FROM alarm WHERE farm_id=? AND end_ms IS NULL", (farm,)).fetchall():
+            old = json.loads(alarm["rule_snapshot"])
+            rule = live.get(alarm["rule_id"])
+            if not rule or old["revision"] != rule["revision"]:
+                boundary = int(old.get("to_ms") or at)
+                retired = max(alarm["start_ms"], min(at, boundary))
                 db.execute("UPDATE alarm SET end_ms=?,close_reason='retired',version=version+1 WHERE id=?",
-                           (at, alarm["id"]))
+                           (retired, alarm["id"]))
+                db.execute("UPDATE fault SET end_ms=? WHERE alarm_id=?", (retired, alarm["id"]))
+                db.execute("INSERT INTO transition VALUES(?,2,?,'retire',?,?)",
+                           (alarm["id"], retired, str(retired), encode({"version": plan["version"]})))
+                db.execute("DELETE FROM monitor_cursor WHERE source='alarm' AND farm_id=? "
+                           "AND device_id=? AND rule_id=?", (farm, alarm["device_id"], alarm["rule_id"]))
         for device, data in observations.items():
             source = max(t for _, _, t in data.values())
             signals = {k: v for k, (_, v, _) in data.items()}
             values = {role: v for role, v, _ in data.values()}
             db.execute("INSERT OR IGNORE INTO monitor_sample VALUES(?,?,?,?,?,?)",
                        (farm, device, source, plan["version"], encode(signals), encode(values)))
+            stamps = {k: t for k, (_, _, t) in data.items()}
+            model = plan["devices"][device]["model_id"]
             for rule in plan["alarms"]:
                 if rule["scope"] == "device" and rule["object_id"] != device:
                     continue
-                if not set(rule["inputs"]).intersection(data):
+                if rule["scope"] == "model" and rule["object_id"] != model:
                     continue
-                instant = min(data[k][2] for k in rule["inputs"] if k in data)
-                events.evaluate(db, farm, device, rule, instant, signals, config.get("max_gap_ms", 3000))
-            for axis in ("running", "gridConnected", "localControl", "ready"):
-                if axis not in values:
+                inputs = [*rule["inputs"], *rule["spec"]["children"]]
+                if not inputs or not all(k in stamps for k in inputs):
                     continue
+                instant = min(stamps[k] for k in inputs)
+                if instant < int(rule["from_ms"]) or (rule.get("to_ms") and instant >= int(rule["to_ms"])):
+                    continue
+                events.evaluate(db, farm, device, rule, instant, signals, config.get("max_gap_ms", 3000),
+                                replay=replay)
+                if rule["spec"]["maintenance_role"] and signals.get(rule["spec"]["maintenance_role"]) != 0:
+                    continue
+                signals[rule["id"]] = bool(db.execute(
+                    "SELECT 1 FROM alarm WHERE farm_id=? AND device_id=? AND rule_id=? AND end_ms IS NULL",
+                    (farm, device, rule["id"])).fetchone())
+                stamps[rule["id"]] = instant
+            axes = {k: values[k] for k in ("running", "gridConnected", "localControl", "ready") if k in values}
+            selected = {}
+            for policy in plan["states"]:
+                spec = policy.state_spec
+                if policy.scope == "device" and policy.object_id != device:
+                    continue
+                if policy.scope == "model" and policy.object_id != model:
+                    continue
+                if not spec.conditions or any(k not in data or stamps[k] < policy.from_ms for k in spec.conditions):
+                    continue
+                conditions = [bool(signals[k]) for k in spec.conditions]
+                logic = spec.logic.lower()
+                require(logic in {"all", "and", "any", "or", "not", ""}, 412)
+                match = any(conditions) if logic in {"any", "or"} else all(conditions)
+                if logic == "not":
+                    require(len(conditions) == 1, 412)
+                    match = not match
+                priority = ({"device": 3, "model": 2, "farm": 1}[policy.scope], spec.priority)
+                if match and (spec.axis not in selected or selected[spec.axis] < priority):
+                    selected[spec.axis] = priority
+                    axes[spec.axis] = spec.state
+            for axis in axes:
                 previous = db.execute("SELECT * FROM device_interval WHERE farm_id=? AND device_id=? "
                                       "AND axis=? AND end_ms IS NULL", (farm, device, axis)).fetchone()
-                current = str(values[axis])
+                current = str(axes[axis])
                 if previous and (previous["state"] == current or source <= previous["start_ms"]):
                     continue
                 db.execute("UPDATE device_interval SET end_ms=? WHERE farm_id=? AND device_id=? "
                            "AND axis=? AND end_ms IS NULL", (source, farm, device, axis))
                 db.execute("INSERT INTO device_interval VALUES(?,?,?,?,?,NULL,?)",
                            (farm, device, axis, source, current, plan["version"]))
-                if axis == "running":
+                if axis == "running" and axis in values:
                     db.execute("UPDATE downtime SET end_ms=? WHERE farm_id=? AND device_id=? AND end_ms IS NULL",
                                (source, farm, device))
                     if not values[axis]:
-                        db.execute("INSERT INTO downtime VALUES(hex(randomblob(16)),?,?,?,NULL,NULL,?)",
-                                   (farm, device, source, "running=false"))
-        events.freeze(db, Path(state.config["artifact_dir"]), farm, at)
-        db.execute("DELETE FROM monitor_sample WHERE farm=? AND at<?", (farm, at-86400000))
-    state.monitors[farm] = plan, observations, at
+                        fault = db.execute("SELECT id,vendor_code FROM fault WHERE farm_id=? AND device_id=? "
+                                           "AND end_ms IS NULL AND start_ms<=? ORDER BY start_ms DESC,id LIMIT 1",
+                                           (farm, device, source)).fetchone()
+                        db.execute("INSERT INTO downtime VALUES(hex(randomblob(16)),?,?,?,NULL,?,?)",
+                                   (farm, device, source, *(fault or (None, "running=false"))))
+        if not replay:
+            events.freeze(db, Path(state.config["artifact_dir"]), farm, at)
+            db.execute("DELETE FROM monitor_sample WHERE farm=? AND at<?", (farm, at-86400000))
+    if not replay:
+        state.monitors[farm] = plan, observations, at
 
 
 async def monitor(state, farm: str, config: dict) -> None:
@@ -181,10 +344,27 @@ async def monitor(state, farm: str, config: dict) -> None:
         try:
             targets = [b for b in state.config["bindings"][farm] if b["service"] == "configuration"]
             require(len(targets) == 1, 412)
-            version = (await asyncio.to_thread(call, targets[0], "GetDatabaseInfo")).config_hash
+            info = await asyncio.to_thread(call, targets[0], "GetDatabaseInfo")
+            require(info.ready and info.config_hash, 412)
+            version = info.config_hash
             if not plan or version != plan["version"] or now() >= plan["expires"]:
-                plan = await asyncio.to_thread(prepare, state, farm, config, version)
+                plan = await asyncio.to_thread(prepare, state, farm, config, version, targets[0])
             observations = await collect(plan)
+            if farm not in state.monitors:
+                await recover(state, farm, plan, observations, config)
+                if now() >= plan["expires"]:
+                    continue
+                observations = await collect(plan)
+            feed = state.energy_feeds.get(farm)
+            station = config.get("station_device")
+            if feed and feed[0] == version and station in plan["devices"]:
+                for role, binding in config["farm_statistics"].items():
+                    field = feed[2].get(binding["field"])
+                    if field and field[2] == binding["unit"] and 0 <= now()-field[1] <= binding["max_age_ms"]:
+                        require(role not in {item[0] for item in observations[station].values()},
+                                412, "场级角色来源冲突")
+                        observations[station]["watch:"+role] = (role, field[0], field[1])
+            derive(plan, observations)
             async with state.lock:
                 persist(state, farm, plan, observations, config)
         except Exception as exc:
@@ -196,8 +376,7 @@ async def monitor(state, farm: str, config: dict) -> None:
 
 def frame(at: int, rows: dict, config: dict, members: set) -> dict:
     station = rows.get(config.get("station_device"), {})
-    rows = {device: rows.get(device, {}) for device in members}
-
+    rows = {device: rows.get(device, {}) for device in sorted(members)}
 
     def total(name):
         if station.get(name) is not None:
@@ -273,15 +452,37 @@ def snapshot(r: Request, farm_id: str, device: str = "") -> dict:
     current = frame(at, roles, config, members)
     if r.url.path.endswith("/energy"):
         require(frames, 412, "无能量管理实测值")
-    system = roles.get(config.get("station_device"), {})
+    station = config.get("station_device")
+    system = roles.get(station, {})
+    feedback = {}
+    for key, role_values in roles.items():
+        for channel, suffix in (("P", "Kw"), ("Q", "Kvar")):
+            target = role_values.get("target"+suffix)
+            confirmed = role_values.get("confirmed"+suffix)
+            issued = role_values.get("dispatchMs"+channel)
+            result = role_values.get("feedbackCode"+channel)
+            status = config.get("feedback_codes", {}).get(str(result)) if result is not None else None
+            if (status not in {"applied", "limited", "blocked"} or target is None or confirmed is None
+                    or type(issued) not in (int, float) or not start <= issued <= at
+                    or issued <= feedback.get(key, {}).get("at", 0)):
+                continue
+            count = role_values.get("confirmedUnits"+channel) if key == station else 1
+            if type(count) is int and count >= 0:
+                feedback[key] = dict(status=status, channel=channel, target=target, actual=confirmed,
+                                     units=count, at=issued)
+    source = "Sink Redis + EM Watch" if any(
+        k.startswith("watch:") for k in observations.get(station, {})) else "Sink Redis"
     return dict(farm=farm_id, minutes=(end-start)//60000, at=at, frame=current, frames=frames,
                 trend=[dict(at=f["at"], farm=f["farm"]) for f in frames], readings=readings,
-                devices=devices, config_hash=plan["version"], sources=sources, source="Sink Redis",
+                devices=devices, config_hash=plan["version"], sources=sources, source=source,
                 writable=writable if r.url.path.endswith("/monitor") else
                 (r.state.user["role"] == "管理员" or "energy.target" in grants),
                 strategies={k: system.get(k) for k in ("agc", "avc", "inr", "pfr")},
-                enabled=system.get("enabled"), automatic=system.get("automatic"), feedback=None,
-                unitResponses={}, controlDevices=[d["id"] for d in devices if any(d["authorized"].values())],
+                enabled=system.get("enabled"), automatic=system.get("automatic"), feedback=feedback.get(station),
+                response=response(history, station, feedback.get(station)),
+                unitResponses={k: dict(feedback=v, response=response(history, k, v))
+                               for k, v in feedback.items() if k != station},
+                controlDevices=[d["id"] for d in devices if any(d["authorized"].values())],
                 measuredKw=current["farm"][0], measuredKvar=current["farm"][1],
                 targetKw=system.get("targetKw"), targetKvar=system.get("targetKvar"),
                 frequencyHz=system.get("frequencyHz"), history=[dict(time=stamp(f["at"]),
@@ -314,3 +515,41 @@ def wave(r: Request, body: dict) -> dict:
         if None not in values:
             data.append(dict(at=at, values=values))
     return dict(frames=data, source="Sink Redis · "+plan["version"])
+
+
+def response(history, device, feedback):
+    """仅用同一发令时标下的连续实测序列计算响应。"""
+    if not feedback:
+        return None
+    if feedback["status"] == "blocked":
+        return {"state": "blocked"}
+    channel = feedback["channel"]
+    role = "powerKw" if channel == "P" else "reactiveKvar"
+    issued = feedback["at"]
+    first = math.ceil(issued/1000)*1000
+    start = history.get((issued//1000-1)*1000, {}).get(device, {}).get(role)
+    if start is None or first not in history:
+        return {"state": "not-available"}
+    endpoint = feedback["actual"] if feedback["status"] == "limited" else feedback["target"]
+    step = endpoint-start
+    samples = []
+    settled = None
+    for at in range(first, min(first+20000, max(history))+1, 1000):
+        values = history.get(at, {}).get(device, {})
+        if values.get("dispatchMs"+channel) != issued or values.get(role) is None:
+            return {"state": "not-available"}
+        samples.append(values[role])
+        if len(samples) >= 4 and all(abs(x-endpoint) <= abs(step)*0.02 for x in samples[-4:]):
+            settled = len(samples)-1
+            break
+    error = feedback["target"]-samples[-1]
+    if abs(step) < 0.1:
+        return dict(state="no-step", steadyError=error)
+    fractions = [(x-start)/step for x in samples]
+    low, high = [next((i for i, value in enumerate(fractions) if value >= level), None)
+                 for level in (0.1, 0.9)]
+    elapsed = len(samples)-1
+    return dict(state="steady" if settled is not None else "timed-out" if elapsed >= 20 else "sampling",
+                rise=high-low if high is not None and low is not None else None,
+                riseElapsed=None if low is None else (elapsed if high is None else high)-low,
+                overshoot=max(0, max(fractions)-1)*100, steadyError=error, elapsed=elapsed, settling=settled)

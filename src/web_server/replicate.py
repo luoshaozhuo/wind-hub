@@ -1,5 +1,6 @@
 """风场复制先分配主键，再按外键和消息字段重写引用。"""
 
+import json
 import secrets
 import sqlite3
 
@@ -37,6 +38,9 @@ def rewrite(message, ids: dict) -> None:
     references.update(device_id="inst_device", device_ids="inst_device", target_ids="inst_device",
                       farm_id="dev_farm", delivery_id="task_delivery", command_task_id="task_commander",
                       plan_id="serv_energy_trial", energy_manager_id="serv_energy_manager")
+    if message.DESCRIPTOR.name == "TaskOptions":
+        references["target_ids"] = {"device": "inst_device", "farm": "dev_farm", "group": "dev_group"}[
+            message.target_scope]
     for field, value in message.ListFields():
         name = field.name
         if field.message_type:
@@ -90,6 +94,24 @@ def remap_binary(table: str, row: dict, ids: dict) -> None:
     row[key] = model.SerializeToString(deterministic=True)
 
 
+def remap_routes(table: str, row: dict, ids: dict) -> None:
+    if table == "task_data_generator":
+        scenario = json.loads(row["scenario"])
+        if "scenario_id" in scenario:
+            scenario["scenario_id"] = row["id"]
+        for device in scenario.get("devices", []):
+            device["device_id"] = ids["inst_device"][device["device_id"]]
+        for route in scenario.get("gateways", []):
+            route["gateway_id"] = ids["task_gateway"][route["gateway_id"]]
+            route.pop("endpoint", None)
+        row["scenario"] = json.dumps(scenario, ensure_ascii=False, allow_nan=False)
+    elif table == "task_delivery" and row.get("target_mappings"):
+        mappings = json.loads(row["target_mappings"])
+        for item in mappings:
+            item["source_device_id"] = ids["inst_device"][item["source_device_id"]]
+        row["target_mappings"] = json.dumps(mappings, ensure_ascii=False, allow_nan=False)
+
+
 def copy_farm(db: sqlite3.Connection, source: str, dest: str) -> None:
     ids = {"dev_farm": {source: dest}}
     selected = {}
@@ -117,5 +139,9 @@ def copy_farm(db: sqlite3.Connection, source: str, dest: str) -> None:
                     row[column] = ids[parent][row[column]]
             if "enabled" in row:
                 row["enabled"] = 0
+            remap_routes(table, row, ids)
             remap_binary(table, row, ids)
             insert(db, table, row)
+    for old, new in ids["serv_commander"].items():
+        db.execute("INSERT INTO inst_dependency(infrastructure_id,commander_id) "
+                   "SELECT infrastructure_id,? FROM inst_dependency WHERE commander_id=?", (new, old))
