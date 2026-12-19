@@ -309,7 +309,7 @@ def _install(db: sqlite3.Connection, plan: dict[str, Any]) -> None:
                 point.SerializeToString(),
             ),
         )
-    bind_redis(db,_SERVICE,farm)
+    bind_redis(db, _SERVICE, farm)
     runtime = assemble_energy_manager(db, _SERVICE)
     if not runtime.enabled or db.execute("PRAGMA foreign_key_check").fetchone():
         raise ValueError("disabled farm or invalid foreign key")

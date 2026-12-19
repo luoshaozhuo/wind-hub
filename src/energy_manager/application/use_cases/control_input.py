@@ -12,6 +12,7 @@ from energy_manager.application.dto.control_input import (
     Mode,
     ModeAuthorization,
     SelectedInput,
+    Source,
 )
 
 _PRIORITY: dict[str, tuple[Mode, ...]] = {
@@ -97,6 +98,27 @@ class ControlInputManager:
                     return
                 raise InputError("out-of-order or conflicting control input")
             self._targets[value.mode] = value
+
+    def require_manual(
+        self, mode: Mode, device: str, source_time: float, expiry: float, now: float
+    ) -> None:
+        with self._lock:
+            config = self._modes.get(mode)
+            if not (
+                config
+                and config.allowed
+                and config.source is Source.GRPC
+                and self._service_enabled
+                and self._mode_enabled.get(mode)
+                and self.device_enabled(device, mode.channel)
+            ):
+                raise PermissionError("manual device control is not enabled")
+            if not (
+                source_time <= now < expiry
+                and now - source_time <= config.target_max_age_s
+                and expiry - source_time <= config.validity_s
+            ):
+                raise InputError("invalid manual target validity")
 
     def available(self, mode: Mode, *, now: float) -> ControlInput | None:
         """仅返回已授权、唯一来源及未过期的本模式输入。"""

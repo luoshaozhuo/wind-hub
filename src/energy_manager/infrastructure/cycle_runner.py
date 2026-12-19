@@ -22,6 +22,7 @@ from energy_manager.application.dto.control_input import (
 from energy_manager.application.ports.commander import CommanderPort
 from energy_manager.application.ports.control_stream import ControlStreamPort
 from energy_manager.application.services.control_engine import ControlEngine, EngineSettings
+from energy_manager.application.services.joint_candidate import JointCandidate
 from energy_manager.application.services.mode_signals import ModeSignalBank
 from energy_manager.application.use_cases.command_dispatch import DispatchReceipt
 from energy_manager.application.use_cases.control_cycle import ChannelCycle, ControlCycleUseCase
@@ -33,6 +34,8 @@ from energy_manager.infrastructure.adapters.inbound.observations import (
     device_state_record,
     fill_sample,
 )
+from energy_manager.infrastructure.adapters.outbound.commander_client import CommanderClient
+from energy_manager.infrastructure.adapters.outbound.manual import ManualJournal, ManualRequest
 from energy_manager.infrastructure.config.runtime_config import PreparedRuntime
 
 
@@ -96,9 +99,12 @@ class EnergyCycleRunner:
         internal_modes: tuple[InternalModeOptions, ...] = (),
         device_units: Mapping[tuple[str, str], str] | None = None,
         targets: ControlTargetsUseCase,
+        manual: ManualJournal | None = None,
     ) -> None:
         if not farm_id:
             raise RunnerError("farm ID is required")
+        self._engine = engine
+        self._manual = manual
         self._cycle = ControlCycleUseCase(
             engine=engine,
             inputs=inputs,
@@ -117,6 +123,48 @@ class EnergyCycleRunner:
         self._stop = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
         self._errors: list[str] = []
+
+    async def manual_target(
+        self, client: CommanderClient, mode: Mode, key: str, item: ManualRequest, revision: str
+    ) -> None:
+        async with self._iteration_lock:
+            if not self.running or client.unresolved or self._engine.config_hash() != revision:
+                raise RuntimeError("unavailable or unresolved command channel")
+
+            def prepare() -> JointCandidate:
+                return self._engine.manual_candidate(
+                    device=item.device,
+                    mode=mode,
+                    key=key,
+                    value=item.value,
+                    release=item.release,
+                    source=item.source_time,
+                    expires=item.expires,
+                    now=time.time(),
+                )
+
+            joint = prepare()
+
+            def recheck() -> None:
+                if self._stop.is_set() or prepare() != joint:
+                    raise PermissionError("manual target superseded")
+
+            self._engine.invalidate_candidates()
+            tracked = await client.submit(
+                joint,
+                tuple(
+                    b
+                    for b in self._commands
+                    if (b.device_id, b.channel) == (item.device, item.channel)
+                ),
+                now_utc=time.time(),
+                request_id=key,
+                manual=item,
+                recheck=recheck,
+            )
+            if not tracked.accepted:
+                raise RuntimeError("Commander rejected device operation")
+            await self._publish_dispatch(DispatchReceipt(request=tracked, config_hash=revision))
 
     async def ingest(self, readings: Mapping[tuple[str, str], Sample]) -> None:
         """Do not change the cycle snapshot while command I/O is suspended."""
@@ -178,6 +226,10 @@ class EnergyCycleRunner:
         while not self._stop.is_set():
             async with self._iteration_lock:
                 now_utc = time.time()
+                if self._manual is not None:
+                    self._engine.reserve_manual(
+                        self._manual.holds(now_utc, self._engine.config_hash())
+                    )
                 result = await self._cycle.execute(now_utc=now_utc, now_monotonic=time.monotonic())
                 for scope, exc in result.errors:
                     self._record_error(scope, exc)

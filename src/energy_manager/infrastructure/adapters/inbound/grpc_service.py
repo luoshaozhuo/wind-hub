@@ -160,11 +160,8 @@ class EnergyRpc(energy_manager_pb2_grpc.EnergyManagerServiceServicer):
     ) -> em.SetControlTargetResponse:
         if not request.request_id or len(request.request_id.encode()) > 256:
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "request_id required")
-        # 单机目标或解除请求不能落入当前全场设值路径。
         if request.HasField("device_id") or request.release:
-            await context.abort(
-                grpc.StatusCode.UNIMPLEMENTED, "device target or release not supported"
-            )
+            return await self._device_target(request, context)
         if not request.HasField("target_timestamp") or not request.HasField("expires_at"):
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "source and expiry time required")
         field = request.target.WhichOneof("value") if request.HasField("target") else None
@@ -193,6 +190,80 @@ class EnergyRpc(energy_manager_pb2_grpc.EnergyManagerServiceServicer):
             if len(self._completed) >= 8192:
                 await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, "idempotency ledger full")
             return await self._apply_target(request, context, mode, kind, value, now, fingerprint)
+
+    async def _device_target(
+        self, request: em.SetControlTargetRequest, context: grpc.aio.ServicerContext[Any, Any]
+    ) -> em.SetControlTargetResponse:
+        mode = _MODE_LOOKUP.get(request.control_mode)
+        device = request.device_id
+        if (
+            not device
+            or device.strip() != device
+            or mode is None
+            or request.action_active
+            or request.event_id
+        ):
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid device target scope")
+        assert mode is not None
+        if not request.HasField("target_timestamp") or not request.HasField("expires_at"):
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "source and expiry time required")
+        value = None
+        if request.release:
+            if request.HasField("target"):
+                await context.abort(
+                    grpc.StatusCode.INVALID_ARGUMENT, "release cannot carry a value"
+                )
+        else:
+            field = request.target.WhichOneof("value")
+            if not field or _TARGETS.get(field) != (
+                mode,
+                "absolute" if mode.channel == "p" else "reactive",
+            ):
+                await context.abort(
+                    grpc.StatusCode.INVALID_ARGUMENT, "device power target required"
+                )
+            assert field
+            value = float(getattr(request.target, field))
+            if not math.isfinite(value):
+                await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "nonfinite device target")
+        async with self._request_lock:
+            fingerprint = request.SerializeToString(deterministic=True)
+            previous = self._completed.get(request.request_id)
+            if previous:
+                if previous[:2] != ("target", fingerprint):
+                    await context.abort(grpc.StatusCode.ALREADY_EXISTS, "request_id conflict")
+                assert isinstance(previous[2], em.SetControlTargetResponse)
+                return previous[2]
+            if len(self._completed) >= 8192:
+                await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, "idempotency ledger full")
+            response = em.SetControlTargetResponse(
+                request_id=request.request_id,
+                accepted=True,
+                target_valid=not request.release,
+                processed_at=_processed(),
+            )
+            if not request.release:
+                response.accepted_target.CopyFrom(request.target)
+            try:
+                stored = await self._runtime.accept_device_target(
+                    receipt=response.SerializeToString(deterministic=True),
+                    device=device,
+                    mode=mode,
+                    value=value,
+                    source=request.target_timestamp.ToDatetime(tzinfo=UTC).timestamp(),
+                    expiry=request.expires_at.ToDatetime(tzinfo=UTC).timestamp(),
+                    request_id=request.request_id,
+                    fingerprint=fingerprint,
+                )
+                response = em.SetControlTargetResponse.FromString(stored)
+            except FileExistsError:
+                await context.abort(grpc.StatusCode.ALREADY_EXISTS, "request_id conflict")
+            except (ValueError, PermissionError, RuntimeError, KeyError, OverflowError) as exc:
+                await _reject(context, exc)
+            except grpc.RpcError:
+                await context.abort(grpc.StatusCode.UNAVAILABLE, "Commander result unavailable")
+            self._completed[request.request_id] = ("target", fingerprint, response)
+            return response
 
     async def _apply_target(
         self,

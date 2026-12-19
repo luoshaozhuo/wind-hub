@@ -24,6 +24,7 @@ from energy_manager.application.services.control_cycle import (
 from energy_manager.application.services.device_state_updater import DeviceStateUpdater
 from energy_manager.application.services.joint_candidate import (
     JointCandidate,
+    JointSetpoint,
     OutputPipeline,
 )
 from energy_manager.application.services.runtime_slots import (
@@ -109,6 +110,7 @@ class ControlEngine:
         self._lock = RLock()
         self._settings = settings
         self._inputs = inputs
+        self._manual: dict[tuple[str, str], float | None] = {}
         self._updater = DeviceStateUpdater()
         self._pending: dict[str, tuple[Interval | None, Interval | None]] = {}
         self._cycle = CycleCoordinator(
@@ -128,6 +130,80 @@ class ControlEngine:
             if changed and role in _SAFETY_ROLES:
                 self._cycle.invalidate_candidates()
             return changed
+
+    def manual_candidate(
+        self,
+        *,
+        device: str,
+        mode: Mode,
+        value: float,
+        release: bool,
+        key: str,
+        source: float,
+        expires: float,
+        now: float,
+    ) -> JointCandidate:
+        with self._lock:
+            self._inputs.require_manual(mode, device, source, expires, now)
+            channel = mode.channel
+            revision, sequence, states = self._cycle.current_state()
+            matches = [state for state in states if state.definition.device_id == device]
+            if len(matches) != 1 or not matches[0].controllable(channel, now):
+                raise PermissionError("device is outside current control set")
+            state = matches[0]
+            if state.definition.is_sample and channel == "p":
+                raise PermissionError("sample turbine excluded")
+            p = state.numeric("p_meas", now)
+            q = state.numeric("q_meas", now)
+            if p is None or q is None:
+                raise PermissionError("P-Q measurement unavailable")
+            special = self._settings.special_commands.get((device, channel))
+            if special and special.command_bounds and not special.command_bounds.contains(value):
+                raise ValueError("outside configured command limits")
+            if release:
+                if not special or special.release_setpoint != value or not special.command_bounds:
+                    raise PermissionError("release is not mapped")
+                bounds = state.p_bounds if channel == "p" else state.q_bounds
+                if bounds is None or not all(
+                    state.safe_pair(v if channel == "p" else p, v if channel == "q" else q, now)
+                    for v in (bounds.lower, bounds.upper)
+                ):
+                    raise PermissionError("unsafe release transition")
+            else:
+                rate = state.definition.r_p_rated if channel == "p" else state.definition.r_q_rated
+                if rate is not None:
+                    actual = p if channel == "p" else q
+                    direction = "up" if value >= actual else "down"
+                    settings = self._settings.allocation.get((mode, channel, direction))
+                    if (
+                        not settings
+                        or not settings.adjustment_window_s
+                        or abs(value - actual) > rate * settings.adjustment_window_s
+                    ):
+                        raise PermissionError("manual target exceeds ramp limit")
+                if channel == "p":
+                    p = value
+                else:
+                    q = value
+            if not state.safe_pair(p, q, now):
+                raise PermissionError("unsafe joint transition")
+            item = JointSetpoint(
+                device, value if channel == "p" else None, value if channel == "q" else None, p, q
+            )
+            return JointCandidate(
+                revision,
+                sequence,
+                key if channel == "p" else None,
+                key if channel == "q" else None,
+                expires,
+                (item,),
+            )
+
+    def reserve_manual(self, holds: dict[tuple[str, str], float | None]) -> None:
+        with self._lock:
+            if self._manual != holds:
+                self._manual = holds.copy()
+                self._cycle.require_new_cycle()
 
     def require_new_cycle(self) -> None:
         with self._lock:
@@ -247,7 +323,13 @@ class ControlEngine:
                 snapshot,
                 calculation,
                 settings=config,
-                specials=self._settings.special_commands,
+                specials={
+                    **self._settings.special_commands,
+                    **{
+                        (device, ch): SpecialCommand(device, ch, manual=True, confirmed_value=value)
+                        for (device, ch), value in self._manual.items()
+                    },
+                },
             )
 
     def tick_send(

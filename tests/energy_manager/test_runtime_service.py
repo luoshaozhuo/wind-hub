@@ -734,14 +734,25 @@ async def test_remote_enable_and_target_with_valid_measurements(
             now = datetime.now(UTC)
             target.target_timestamp.FromDatetime(now)
             target.expires_at.FromDatetime(now + timedelta(seconds=5))
-            for scoped in (
-                energy_pb.SetControlTargetRequest(device_id=DEVICE_ID),
-                energy_pb.SetControlTargetRequest(release=True),
+            for scoped, expected in (
+                (
+                    energy_pb.SetControlTargetRequest(device_id=DEVICE_ID),
+                    grpc.StatusCode.PERMISSION_DENIED,
+                ),
+                (energy_pb.SetControlTargetRequest(release=True), grpc.StatusCode.INVALID_ARGUMENT),
+                (
+                    energy_pb.SetControlTargetRequest(device_id="", release=False),
+                    grpc.StatusCode.INVALID_ARGUMENT,
+                ),
+                (
+                    energy_pb.SetControlTargetRequest(device_id=DEVICE_ID, release=True),
+                    grpc.StatusCode.INVALID_ARGUMENT,
+                ),
             ):
                 scoped.MergeFrom(target)
                 with pytest.raises(grpc.RpcError) as unsupported:
                     await stub.SetControlTarget(scoped, metadata=_meta(CONTROL_TOKEN), timeout=3)
-                assert unsupported.value.code() == grpc.StatusCode.UNIMPLEMENTED
+                assert unsupported.value.code() == expected
                 assert not commander.submissions
             ack = await stub.SetControlTarget(target, metadata=_meta(CONTROL_TOKEN), timeout=3)
             assert ack.request_id == target.request_id and ack.HasField("processed_at")
@@ -1550,6 +1561,249 @@ async def test_declared_watch_farm_snapshot_is_filtered_and_scoped(env_tokens, m
                 assert not stack.commander.submissions
             finally:
                 stream.cancel()
+    finally:
+        await _stop_serve(stack)
+        await stack.stop_config()
+        await stack.stop_commander()
+        await stack.redis.stop()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("confirmed", [True, False])
+async def test_device_override_and_release_wait_for_feedback_across_restart(
+    tmp_path: Path, confirmed: bool
+) -> None:
+    from energy_manager.infrastructure.adapters.outbound.manual import ManualRequest
+
+    stack = _Stack()
+    stack._commander_port = _free_port()
+    server = stack.commander
+    server.install_device()
+    binding = CommandBinding(DEVICE_ID, "p", "commander-point-p", "revision-1", "kW")
+
+    def connect() -> CommanderClient:
+        return CommanderClient(
+            f"127.0.0.1:{stack._commander_port}",
+            token=COMMANDER_TOKEN,
+            timeout_s=3,
+            journal_path=tmp_path / "manual.db",
+        )
+
+    client = connect()
+    await stack.start_commander()
+    try:
+        await client.open()
+        for release in (False, True):
+            key = "release" if release else "limit"
+            value = 0.0 if release else 800.0
+            now = datetime.now(UTC).timestamp()
+            joint = JointCandidate(
+                "revision-1",
+                1,
+                key,
+                None,
+                now + 30,
+                (JointSetpoint(DEVICE_ID, value, None, 800.0, 0.0),),
+            )
+            item = ManualRequest(
+                DEVICE_ID,
+                "p",
+                key,
+                release,
+                value,
+                now,
+                now + 30,
+                key,
+                1.0,
+                energy_pb.SetControlTargetResponse(
+                    request_id=key, accepted=True
+                ).SerializeToString(),
+            )
+            receipt = await client.submit(
+                joint, (binding,), now_utc=now, request_id=key, manual=item, recheck=lambda: None
+            )
+            assert receipt.accepted
+            (command,) = server.submissions[-1].commands
+            assert command.operation_id == key and command.value.double_value == value * 1000
+            result = cmd.GetRequestResultResponse(
+                request_id=key, state="SUCCEEDED", io_settled=True
+            )
+            child = result.commands.add(
+                command_id=key + "-0",
+                device_id=DEVICE_ID,
+                point_id=binding.point_id,
+                state="SUCCEEDED",
+                outcome="CONFIRMED_SUCCESS",
+                io_settled=True,
+                feedback_state="PENDING",
+            )
+            child.dispatched_at.FromDatetime(datetime.now(UTC))
+            server.result = result
+            await client.poll_unresolved()
+            assert client.unresolved == {key}
+            if release:
+                await client.close()
+                client = connect()
+                await client.open()
+                assert client.unresolved == {key}
+            assert client.manual.holds(now, "revision-1") == {
+                (DEVICE_ID, "p"): None,
+                (DEVICE_ID, "q"): None,
+            }
+            child.feedback_at.FromDatetime(datetime.now(UTC))
+            child.feedback_state = "CONFIRMED"
+            child.feedback_value.double_value = value * 1000 + (
+                50 if release and not confirmed else 0
+            )
+            await client.poll_unresolved()
+            assert not client.unresolved
+            holds = client.manual.holds(now, "revision-1")
+            if not release:
+                assert holds == {(DEVICE_ID, "p"): 800.0}
+                assert client.manual.holds(now + 31, "revision-1") == {}
+                assert client.manual.replay(key, key) == item.receipt
+                with pytest.raises(FileExistsError):
+                    client.manual.replay(key, "other")
+                await client.close()
+                client = connect()
+                await client.open()
+                assert client.manual.holds(now, "revision-1") == {
+                    (DEVICE_ID, "p"): None,
+                    (DEVICE_ID, "q"): None,
+                }
+            elif confirmed:
+                assert holds == {}
+            else:
+                assert holds == {(DEVICE_ID, "p"): None, (DEVICE_ID, "q"): None}
+        assert len(server.submissions) == 2
+    finally:
+        await client.close()
+        await stack.stop_commander()
+
+
+@pytest.mark.asyncio
+async def test_scoped_device_rpc_never_becomes_farm_target(
+    env_tokens: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """真实 EM 进程路径，配置投影、Redis 与 Commander 使用受控替身。"""
+    stack = _Stack()
+    stack._commander_port = _free_port()
+    stack.commander.install_device()
+    db = _seeded_database(
+        env_tokens,
+        bind_port=stack.em_port,
+        redis_port=stack.redis.port,
+        cmd_port=stack._commander_port,
+    )
+    original = _ConfigurationDouble.GetServiceRuntimeConfig
+
+    async def operation_config(self, request, context):
+        snapshot = await original(self, request, context)
+        dto = snapshot.energy_manager
+        (output,) = [b for b in dto.point_bindings if b.commander_point_id]
+        output.business_point_id = "manual-output"
+        device = dto.device_bindings[0]
+        device.command_p.command_lower = 0
+        device.command_p.command_upper = 2000
+        device.command_p.release_setpoint = 0
+
+        def add(kind, ident):
+            return snapshot.policies.add(
+                kind=kind, id=ident, enabled=True, farm_id=FARM_ID, object_id=DEVICE_ID
+            )
+
+        signal = add("signal", "output").signal_spec
+        signal.device_id = DEVICE_ID
+        signal.point = output.business_point_id
+        signal.unit = "watt"
+        for action in ("limit", "release"):
+            op = add("operation", action).operation_spec
+            op.action = action
+            op.output_role = "output"
+            op.timeout_ms = 10000
+            if action == "release":
+                op.value = 0
+            else:
+                op.minimum = 0
+                op.maximum = 2000000
+        return snapshot
+
+    monkeypatch.setattr(_ConfigurationDouble, "GetServiceRuntimeConfig", operation_config)
+    try:
+        await stack.redis.start()
+        await stack.start_commander()
+        await stack.start_config(db)
+        await _run_serve(monkeypatch, stack)
+        assert await _wait_serving(stack)
+        assert await _wait_health(stack, "READY", timeout=6) == "READY"
+        async with stack.channel() as channel:
+            stub = energy_rpc.EnergyManagerServiceStub(channel)
+            for scope in ("SERVICE", "MODE", "DEVICE"):
+                change = energy_pb.SetControlEnabledRequest(
+                    request_id=scope,
+                    enabled=True,
+                    scope=getattr(energy_pb, "CONTROL_SCOPE_" + scope),
+                )
+                if scope == "MODE":
+                    change.control_mode = energy_pb.CONTROL_MODE_AGC
+                if scope == "DEVICE":
+                    change.device_id = DEVICE_ID
+                    change.channel = energy_pb.CONTROL_CHANNEL_P
+                await stub.SetControlEnabled(change, metadata=_meta(CONTROL_TOKEN), timeout=3)
+            for release in (False, True):
+                key = "release" if release else "limit"
+                request = energy_pb.SetControlTargetRequest(
+                    request_id=key,
+                    control_mode=energy_pb.CONTROL_MODE_AGC,
+                    device_id=DEVICE_ID,
+                    release=release,
+                )
+                if not release:
+                    request.target.p_agc_kw = 800
+                async with asyncio.timeout(10):
+                    while True:
+                        now = datetime.now(UTC)
+                        request.target_timestamp.FromDatetime(now)
+                        request.expires_at.FromDatetime(now + timedelta(seconds=4))
+                        try:
+                            ack = await stub.SetControlTarget(
+                                request, metadata=_meta(CONTROL_TOKEN), timeout=3
+                            )
+                            break
+                        except grpc.aio.AioRpcError as exc:
+                            if exc.details() not in {
+                                "device is outside current control set",
+                                "unavailable or unresolved command channel",
+                            }:
+                                raise
+                            await asyncio.sleep(0.1)
+                assert ack.accepted and ack.target_valid is not release
+                assert ack.HasField("accepted_target") is not release
+                assert (
+                    await stub.SetControlTarget(request, metadata=_meta(CONTROL_TOKEN), timeout=3)
+                    == ack
+                )
+                batch = stack.commander.submissions[-1]
+                (item,) = batch.commands
+                assert item.device_id == DEVICE_ID and item.operation_id == key
+                assert item.value.double_value == (0 if release else 800000)
+                result = cmd.GetRequestResultResponse(
+                    request_id=batch.request_id, state="SUCCEEDED", io_settled=True
+                )
+                child = result.commands.add(
+                    command_id=batch.request_id + "-0",
+                    device_id=DEVICE_ID,
+                    point_id=item.point_id,
+                    state="SUCCEEDED",
+                    outcome="CONFIRMED_SUCCESS",
+                    io_settled=True,
+                    feedback_state="CONFIRMED",
+                )
+                child.dispatched_at.FromDatetime(now + timedelta(microseconds=1))
+                child.feedback_at.FromDatetime(datetime.now(UTC))
+                child.feedback_value.CopyFrom(item.value)
+                stack.commander.result = result
+            assert len(stack.commander.submissions) == 2
     finally:
         await _stop_serve(stack)
         await stack.stop_config()

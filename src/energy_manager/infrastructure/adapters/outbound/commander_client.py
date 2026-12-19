@@ -10,8 +10,9 @@ import asyncio
 import json
 import math
 import sqlite3
+import time
 import uuid
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -25,6 +26,7 @@ from contracts import commander_pb2_grpc as cmd_grpc
 from contracts import common_pb2 as common
 from energy_manager.application.dto.commander import CommandBinding, TrackedRequest
 from energy_manager.application.services.joint_candidate import JointCandidate
+from energy_manager.infrastructure.adapters.outbound.manual import ManualJournal, ManualRequest
 from energy_manager.infrastructure.business_units import business_number, control_unit
 
 _Reply = TypeVar("_Reply")
@@ -101,6 +103,13 @@ class CommanderClient:
         self._journal_path = journal_path
         self._journal: sqlite3.Connection | None = None
         self._lock = asyncio.Lock()
+        self._manual: ManualJournal | None = None
+
+    @property
+    def manual(self) -> ManualJournal:
+        if self._manual is None:
+            raise CommanderAdapterError("manual journal unavailable")
+        return self._manual
 
     def _persist(self, tracked: TrackedRequest, *, new: bool = False) -> None:
         journal = self._journal
@@ -140,14 +149,19 @@ class CommanderClient:
         except sqlite3.Error as exc:
             raise CommanderAdapterError("cannot durably journal Commander request") from exc
 
-    def _settle(self, request_id: str) -> None:
+    def _settle(self, request_id: str, status: str | None = None) -> None:
         if self._journal is None:
             raise CommanderAdapterError("durable journal is unavailable")
         try:
+            self._journal.execute("BEGIN IMMEDIATE")
+            if status:
+                self.manual.finish(request_id, status)
             deleted = self._journal.execute("DELETE FROM pending WHERE request_id=?", (request_id,))
             if deleted.rowcount != 1:
                 raise CommanderAdapterError("missing pending Commander request")
-        except sqlite3.Error as exc:
+            self._journal.commit()
+        except (ValueError, sqlite3.Error) as exc:
+            self._journal.rollback()
             raise CommanderAdapterError("unable to settle durable Commander request") from exc
 
     async def open(self) -> None:
@@ -179,6 +193,7 @@ class CommanderClient:
                 journal.execute("ALTER TABLE pending ADD COLUMN command_ids TEXT")
             if "dispatch_config_hash" not in columns:
                 journal.execute("ALTER TABLE pending ADD COLUMN dispatch_config_hash TEXT")
+            self._manual = ManualJournal(journal)
             for row in journal.execute("SELECT * FROM pending"):
                 ident = str(row["request_id"])
                 if not ident or ident in restored:
@@ -231,6 +246,7 @@ class CommanderClient:
             self._channel = None
             self._stub = None
         if self._journal is not None:
+            self._manual = None
             self._journal.close()
             self._journal = None
 
@@ -321,6 +337,8 @@ class CommanderClient:
         *,
         now_utc: float,
         request_id: str | None = None,
+        manual: ManualRequest | None = None,
+        recheck: Callable[[], None] | None = None,
     ) -> TrackedRequest:
         """One call per prepared decision; timeouts remain quarantined as UNKNOWN."""
         stub = self._stub
@@ -366,6 +384,13 @@ class CommanderClient:
                     )
                 except ValueError as exc:
                     raise CommanderAdapterError("invalid Commander business value") from exc
+                if manual:
+                    if (manual.device, manual.channel) != (
+                        item.device_id,
+                        channel,
+                    ) or manual.value != value:
+                        raise CommanderAdapterError("manual command binding mismatch")
+                    command.operation_id = manual.operation
                 touched.append(item.device_id)
         if not request.commands:
             raise CommanderAdapterError("empty batch cannot be submitted")
@@ -390,7 +415,26 @@ class CommanderClient:
                 progress="UNKNOWN",
                 io_settled=False,
             )
-            self._persist(pending, new=True)
+            if manual:
+                if len(request.commands) != 1 or not recheck or time.time() >= joint.expires_at:
+                    raise CommanderAdapterError("invalid manual command deadline or scope")
+                recheck()
+                book = self.manual
+                book.db.execute("BEGIN IMMEDIATE")
+                try:
+                    book.reserve(
+                        request_key,
+                        manual,
+                        request.commands[0].value.double_value,
+                        joint.config_hash,
+                    )
+                    self._persist(pending, new=True)
+                    book.db.commit()
+                except BaseException:
+                    book.db.rollback()
+                    raise
+            else:
+                self._persist(pending, new=True)
             self._unresolved.add(request_key)
             self._tracked[request_key] = pending
             # 串行处理提交回执和查询，避免迟到的受理回执覆盖已结算的查询。
@@ -410,8 +454,10 @@ class CommanderClient:
             )
             if receipt.accepted:
                 self._persist(tracked)
+                if manual:
+                    self.manual.acknowledge(request_key, manual.receipt)
             else:
-                self._settle(request_key)
+                self._settle(request_key, "ISOLATED" if manual else None)
                 self._unresolved.discard(request_key)
             self._tracked[request_key] = tracked
         return tracked
@@ -449,6 +495,9 @@ class CommanderClient:
             ):
                 raise CommanderAdapterError("Commander result batch identity mismatch")
             settled = _is_settled(result)
+            manual_status = self.manual.confirmed(request_id, result) if settled else None
+            if manual_status == "PENDING":
+                settled = False
             current = replace(
                 previous,
                 progress=result.state or "UNKNOWN",
@@ -457,7 +506,7 @@ class CommanderClient:
                 command_ids=ids,
             )
             if settled:
-                self._settle(request_id)
+                self._settle(request_id, manual_status)
                 self._unresolved.discard(request_id)
             else:
                 self._persist(current)

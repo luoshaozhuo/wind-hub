@@ -58,6 +58,8 @@ class SpecialCommand:
     command_bounds: Interval | None = None
     standby_setpoint: float | None = None
     tracking_fixed: bool = False
+    manual: bool = False
+    confirmed_value: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,6 +141,22 @@ def _plan_channel(
         special = overrides.get((ident, channel))
         if special is not None and (special.device_id != ident or special.channel != channel):
             raise PlanningError(f"{ident}: special command binding mismatch")
+        if special and special.manual:
+            # 已发手动指令绝不随自动周期重发。隔离设备只按可信实测扣除。
+            fixed = special.confirmed_value
+            if fixed is not None and (
+                not math.isfinite(fixed)
+                or not authorized
+                or limits is None
+                or not limits.contains(fixed)
+            ):
+                raise PlanningError(f"{ident}: manual fixed output no longer safe")
+            contribution = actual if fixed is None else fixed
+            result_items[ident] = PlannedDevice(
+                ident, channel, False, None, contribution, "ISOLATED" if fixed is None else "MANUAL"
+            )
+            fixed_total += contribution
+            continue
         if (
             policy is DispatchPolicy.PARTICIPATE
             and not (state.definition.is_sample and channel == "p")

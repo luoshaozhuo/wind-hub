@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import os
 import time
 from dataclasses import dataclass
@@ -32,7 +33,9 @@ from energy_manager.application.use_cases.control_input import ControlInputManag
 from energy_manager.application.use_cases.control_targets import ControlTargetsUseCase
 from energy_manager.infrastructure.adapters.inbound.watch_hub import WatchHub
 from energy_manager.infrastructure.adapters.outbound.commander_client import CommanderClient
+from energy_manager.infrastructure.adapters.outbound.manual import ManualRequest
 from energy_manager.infrastructure.adapters.outbound.redis_state import RedisPoint, RedisStateReader
+from energy_manager.infrastructure.business_units import business_number
 from energy_manager.infrastructure.config.runtime_config import (
     PreparedRuntime,
     prepare_runtime,
@@ -285,6 +288,7 @@ class EnergyService:
             mode_signals=prepared.new_signals(),
             watch=self._watch,
             commander=self._commander,
+            manual=self._commander.manual,
             commands=prepared.device_config.commands,
             farm_id=prepared.dto.farm_id,
             farm_units=prepared.farm_units(),
@@ -378,6 +382,97 @@ class EnergyService:
                 await self._runner.ingest(samples)
         self._redis_ok = True
         return len(samples)
+
+    async def accept_device_target(
+        self,
+        *,
+        device: str,
+        mode: Mode,
+        value: float | None,
+        source: float,
+        expiry: float,
+        request_id: str,
+        fingerprint: bytes,
+        receipt: bytes,
+    ) -> bytes:
+        async with self._read_lock:
+            client = self._commander
+            if not client or not self._runner or self.state != common.RUNTIME_READY:
+                raise RuntimeError("control runner not ready")
+            prepared = self._prepared
+            key = (
+                "manual-"
+                + hashlib.sha256((prepared.dto.service_id + "\0" + request_id).encode()).hexdigest()
+            )
+            digest = hashlib.sha256(fingerprint).hexdigest()
+            previous = client.manual.replay(key, digest)
+            if previous is not None:
+                return previous
+            self.assert_device_binding(device, mode.channel)
+            if not prepared.redis_binding:
+                raise PermissionError("manual targets require authorized telemetry")
+            prepared.redis_binding.check_active()
+            (binding,) = [
+                b
+                for b in prepared.device_config.commands
+                if (b.device_id, b.channel) == (device, mode.channel)
+            ]
+            (point,) = [
+                p
+                for p in prepared.dto.point_bindings
+                if p.device_id == device and p.commander_point_id == binding.point_id
+            ]
+            policies = {p.id: p for p in prepared.source.config.policies}
+            release = value is None
+            action = "release" if release else "limit"
+            now = int(time.time() * 1000)
+            options = []
+            for policy in policies.values():
+                op = policy.operation_spec
+                if (
+                    policy.enabled
+                    and policy.kind == "operation"
+                    and policy.object_id == device
+                    and policy.farm_id == prepared.dto.farm_id
+                    and op.action == action
+                    and policy.from_ms <= now
+                    and (not policy.HasField("to_ms") or now < policy.to_ms)
+                ):
+                    output = policies[op.output_role].signal_spec
+                    if output.device_id == device and output.point == point.business_point_id:
+                        options.append((policy, output))
+            if len(options) != 1:
+                raise PermissionError("missing or ambiguous device operation")
+            policy, output = options[0]
+            op = policy.operation_spec
+            if value is None:
+                special = prepared.device_config.special_commands.get((device, mode.channel))
+                if not special or special.release_setpoint is None or not op.HasField("value"):
+                    raise PermissionError("release has no fixed approved mapping")
+                value = special.release_setpoint
+            raw = business_number(value, binding.unit, output.unit)
+            if (op.HasField("value") and raw != op.value) or (
+                not op.HasField("value") and not op.minimum <= raw <= op.maximum
+            ):
+                raise ValueError("manual command violates operation bounds")
+            item = ManualRequest(
+                device,
+                mode.channel,
+                policy.id,
+                release,
+                value,
+                source,
+                expiry,
+                digest,
+                op.tolerance,
+                receipt,
+            )
+            await self._runner.manual_target(client, mode, key, item, prepared.source.config_hash)
+            self.record(
+                "DEVICE_RELEASE" if release else "DEVICE_TARGET", f"{device}:{mode.channel}:{key}"
+            )
+
+            return receipt
 
     def accept_control_target(
         self,

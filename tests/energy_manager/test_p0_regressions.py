@@ -785,3 +785,23 @@ def test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change() 
     assert "UNSAFE_PQ_TRANSITION" in engine.current_states()[0].diagnostics
     denied = engine.tick_send(now_monotonic=2, now_utc=NOW + 2)
     assert denied is not None and denied.joint is None
+
+
+@pytest.mark.parametrize(("held", "remaining"), [(35.0, 45.0), (None, 60.0)])
+def test_manual_or_isolated_unit_excluded_from_automatic_commands(held, remaining) -> None:
+    from energy_manager.domain.services.allocation_planner import SpecialCommand
+
+    states = (
+        _state(_definition("A", p_hi=50.0), measured=20.0, p_avail=40.0),
+        _state(_definition("B", p_hi=70.0), measured=30.0, p_avail=70.0, bounds=Interval(0, 70)),
+    )
+    plan = AllocationPlanner().plan(
+        channel="p",
+        requested=80.0,
+        states=states,
+        now=NOW,
+        settings=_settings(weights={"A": 1.0, "B": 2.0}),
+        specials={("A", "p"): SpecialCommand("A", "p", manual=True, confirmed_value=held)},
+    )
+    assert plan.setpoints() == pytest.approx({"B": remaining}, abs=1e-5)
+    assert plan.feasible == pytest.approx(80.0, abs=1e-5)

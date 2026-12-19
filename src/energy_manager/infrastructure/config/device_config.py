@@ -265,7 +265,12 @@ def compile_devices(dto: cfg.EnergyManagerRuntimeConfig) -> CompiledDevices:
                 and options.semantic != cfg.ENERGY_COMMAND_POWER_TRACKING
             ):
                 raise DeviceConfigError("fixed output requires tracking command")
-            if policy is not DispatchPolicy.PARTICIPATE or item.sample_p:
+            if (
+                policy is not DispatchPolicy.PARTICIPATE
+                or item.sample_p
+                or release is not None
+                or bounds is not None
+            ):
                 special[(item.device_id, channel)] = SpecialCommand(
                     device_id=item.device_id,
                     channel=channel,

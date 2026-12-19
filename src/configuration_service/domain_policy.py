@@ -418,6 +418,11 @@ def runtime_policies(
     tasks = {
         r[0] for r in db.execute("SELECT id FROM task_commander WHERE commander_id=?", (service,))
     }
+    em_points = {
+        (point.device_id, point.business_point_id)
+        for point in response.energy_manager.point_bindings
+        if point.commander_point_id
+    }
     roles = {
         signal.role
         for task in response.energy_evaluator.tasks
@@ -439,6 +444,14 @@ def runtime_policies(
             and p.operation_spec.command_task_id in tasks
         ):
             roots.add(p.id)
+        if (
+            kind == pb.SERVICE_ENERGY_MANAGER
+            and p.kind == "operation"
+            and p.operation_spec.action in {"limit", "release"}
+        ):
+            output = policies[p.operation_spec.output_role].signal_spec
+            if (p.object_id, output.point) in em_points and output.device_id == p.object_id:
+                roots.add(p.id)
         if (
             kind == pb.SERVICE_ENERGY_EVALUATOR
             and p.kind == "signal"
