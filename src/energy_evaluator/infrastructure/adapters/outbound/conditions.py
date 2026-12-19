@@ -52,15 +52,18 @@ class Group:
     terms: tuple[Comparison | Group, ...]
 
     def test(
-        self, values: Mapping[str, Scalar | None], leaves: list[tuple[str, bool | None]]
+        self,
+        values: Mapping[str, Scalar | None],
+        leaves: list[tuple[str, bool | None]],
+        failures: frozenset[str] = frozenset(),
     ) -> bool | None:
         results = []
         for term in self.terms:
             if isinstance(term, Comparison):
-                result = term.test(values)
+                result = False if term.name in failures else term.test(values)
                 leaves.append((term.name, result))
             else:
-                result = term.test(values, leaves)
+                result = term.test(values, leaves, failures)
             results.append(result)
         if None in results:
             return None
