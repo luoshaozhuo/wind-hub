@@ -10,7 +10,11 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from google.protobuf.message import DecodeError, Message
 
+from configuration_service.runtime_tables import devices as device_rows
+from configuration_service.runtime_tables import point_tables
+from contracts import configuration_pb2 as pb
 from contracts import energy_evaluator_config_pb2 as ee
+from core.configuration.semantic_identity import point_table_identity
 
 
 def decode_options(message: Message, data: bytes) -> None:
@@ -153,13 +157,16 @@ def _source(db: sqlite3.Connection, farm: str, task: ee.EvaluationTask) -> ee.De
         opts.target_scope == "device" and not targets <= {device for device, _ in seen}
     ):
         raise ValueError("missing evaluation inputs")
+    # Sink 发送的是完整物理点表的语义摘要，不能用表名代替。
+    projection = pb.CollectorRuntimeConfig()
+    point_tables(db, device_rows(db, farm, {row["device_group"]}), projection.point_tables)
     return ee.DeliverySource(
         delivery_id=task.kafka_delivery_id,
         topic=row["topic"],
         cluster_ref=row["infrastructure_id"] or row["sink_id"],
         device_ids=sorted(devices),
         data_level="business",
-        point_table_ids=sorted(set(devices.values())),
+        point_table_ids=sorted(point_table_identity(t) for t in projection.point_tables),
         bootstrap_servers=servers,
     )
 

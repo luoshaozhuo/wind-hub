@@ -869,6 +869,49 @@ def test_evaluator_requires_business_delivery(
         assert dto.sources[0].topic == "windhub-history"
         assert dto.sources[0].cluster_ref == "kafka"
         assert "WTG_SIM01" in dto.sources[0].device_ids
+        assert dto.sources[0].point_table_ids
+        assert all(v.startswith("pt_") and len(v) == 67 for v in dto.sources[0].point_table_ids)
+        import asyncio
+
+        from core.infrastructure.runtime_config import RuntimeBootstrap, get_runtime_config
+        from energy_evaluator.infrastructure.adapters.inbound.business import (
+            decode_business,
+            resolve_sources,
+        )
+        from tests.support.kafka_wire_v3 import build_record, point_entry
+
+        db.execute("UPDATE task_evaluation SET enabled=1 WHERE id='task'")
+        db.commit()
+
+        async def resolve():
+            boot = RuntimeBootstrap("ee-01", live_configuration[2])
+            active = await get_runtime_config(boot, config.SERVICE_ENERGY_EVALUATOR)
+            return await resolve_sources(boot, active, ("sink-main",))
+
+        devices = asyncio.run(resolve())["power_history_sim"]
+        device = devices["WTG_SIM01"]
+        record = build_record(
+            [
+                point_entry(name, None, quality="not_collected", business_point_id=point, unit=unit)
+                for name, (point, unit) in device.points.items()
+            ],
+            wind_farm_id="simulation",
+            device_id="WTG_SIM01",
+            data_level="business",
+            device_config_id=device.device_config_id,
+            point_table_id=device.table_id,
+            collector_id=device.collector,
+            task_id=next(iter(device.tasks)),
+            device_type=device.device_type,
+        )
+        raw = json.dumps(record).encode()
+        key = b"simulation:WTG_SIM01"
+        assert decode_business("simulation", devices, key, raw).record_id == record["record_id"]
+        with pytest.raises(ValueError):
+            decode_business("simulation", devices, b"wrong", raw)
+        record["points"][0]["unit"] = "wrong"
+        with pytest.raises(ValueError):
+            decode_business("simulation", devices, key, json.dumps(record).encode())
         task.signal_bindings[0].unit = "kilowatt"
         db.execute("UPDATE task_evaluation SET options=?", (task.SerializeToString(),))
         db.commit()

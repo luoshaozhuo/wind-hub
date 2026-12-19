@@ -132,6 +132,8 @@ class ParsedWideEnvelope:
     record_id: str
     point_table_id: str
     device_type: str
+    collector_id: str
+    task_id: str
 
 
 def parse_wide_envelope(raw: bytes) -> ParsedWideEnvelope:
@@ -230,4 +232,6 @@ def parse_wide_envelope(raw: bytes) -> ParsedWideEnvelope:
         expected_id,
         data["point_table_id"],
         data["device_type"],
+        data["collector_id"],
+        data["task_id"],
     )
