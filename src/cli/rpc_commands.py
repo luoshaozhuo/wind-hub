@@ -95,19 +95,19 @@ def _token(ref: object) -> str:
 
 @contextmanager
 def _session(
-    service_id: str, *, discovery_only: bool = False, method_name: str = ""
+    service_id: str, *, discovery_only: bool = False, method_name: str = "", adopt: bool = False
 ) -> Iterator[tuple[grpc.Channel, list[MethodDescriptor], dict[str, Any], str, tuple[str, ...]]]:
     """显式环境覆盖只存目标和令牌引用。身份、角色或版本不匹配时不发业务请求。"""
     try:
         targets = json.loads(os.environ.get("WIND_HUB_CLI_SERVICE_TARGETS") or "{}")
         target = targets.get(service_id) if isinstance(targets, dict) else None
         required = {"endpoint", "auth_token_ref", "rpc_timeout"}
-        if not isinstance(target, dict) or set(target) not in (
-            required,
-            required | {"query_token_ref"},
-            required | {"task_token_ref"},
-            required | {"query_token_ref", "task_token_ref"},
-        ):
+        optional = {
+            f"{role}_token_ref" for role in (
+                "query", "task", "trial", "replay", "review", "adopt", "config", "control"
+            )
+        }
+        if not isinstance(target, dict) or not required <= target.keys() <= required | optional:
             raise ValueError("unregistered CLI target")
         endpoint, ref, timeout = target["endpoint"], target["auth_token_ref"], target["rpc_timeout"]
         if not isinstance(endpoint, str):
@@ -136,13 +136,32 @@ def _session(
             source, methods = registered_methods(
                 channel, (common_pb2.DESCRIPTOR, _SERVICES[info.process_role]), options
             )
-            if (
-                not discovery_only
-                and "task_token_ref" in target
-                and _select(methods, method_name).name == "SetTaskState"
-            ):
-                token = _token(target["task_token_ref"])
             if not discovery_only:
+                name = _select(methods, method_name).name
+                role = {
+                    "SetTaskState": "task",
+                    "StartTrial": "trial",
+                    "AbortTrial": "trial",
+                    "GetTrial": "query",
+                    "ListTrialRounds": "query",
+                    "SetControlEnabled": "control",
+                    "SetControlTarget": "control",
+                    "GetTaskState": "query",
+                    "GetEvent": "query",
+                    "ListEvents": "query",
+                    "GetStatistics": "query",
+                    "GetReplay": "replay",
+                    "StartReplay": "replay",
+                    "QueryCoverage": "query",
+                    "QueryControl": "query",
+                    "ReloadConfig": "config",
+                }.get(name)
+                if name == "GetConfig" and info.process_role == "energy_evaluator":
+                    role = "config"
+                if name == "ReviewEvent":
+                    role = "adopt" if adopt else "review"
+                if role and f"{role}_token_ref" in target:
+                    token = _token(target[f"{role}_token_ref"])
                 options["metadata"] = (("authorization", f"Bearer {token}"),)
             yield channel, methods, options, source, (query_token, token)
     except grpc.RpcError as exc:
@@ -238,14 +257,27 @@ def call(
     """使用已核验的方法发送一次业务请求，流式响应按行输出。"""
     if request is not None and request_file is not None:
         raise typer.BadParameter("choose one request source")
-    with _session(service_id, method_name=method) as (channel, methods, options, source, tokens):
-        selected = _select(methods, method)
-        if selected.client_streaming or selected.name == "ExportDatabase":
-            raise typer.BadParameter("use the dedicated config database transfer commands")
-        if request_file is not None:
+    if request_file is not None:
+        try:
             if request_file.is_symlink() or not request_file.is_file():
                 raise ValueError("invalid request file")
             request = request_file.read_text(encoding="utf-8")
+        except (OSError, ValueError):
+            typer.echo("INVALID_RPC_INPUT_OR_TARGET", err=True)
+            raise typer.Exit(2) from None
+    adopt = False
+    if method.rsplit("/", 1)[-1] == "ReviewEvent":
+        decision = energy_evaluator_pb2.ReviewRequest()
+        try:
+            Parse(request or "{}", decision)
+        except Error as exc:
+            raise typer.BadParameter("invalid review request") from exc
+        adopt = decision.HasField("expected_selected_result_id")
+    with _session(service_id, method_name=method, adopt=adopt) as session:
+        channel, methods, options, source, tokens = session
+        selected = _select(methods, method)
+        if selected.client_streaming or selected.name == "ExportDatabase":
+            raise typer.BadParameter("use the dedicated config database transfer commands")
         message = GetMessageClass(selected.input_type)()
         Parse(request if request is not None else "{}", message)
         path = "/" + _name(selected)

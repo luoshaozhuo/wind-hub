@@ -348,3 +348,158 @@ def down(*, confirm: bool, settings: DeploymentSettings) -> None:
         raise DeploymentError("deploy down requires explicit --yes")
     command, _ = _business_compose_command(settings)
     _execute_compose([*command, "down"])
+
+
+def _docker(args: list[str], *, data: str | None = None) -> str:
+    """Never expose resolved Compose credentials or Docker stderr to the caller."""
+    try:
+        return subprocess.run(
+            args, input=data, check=True, capture_output=True, text=True, timeout=90
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise DeploymentError("managed Docker operation failed") from exc
+
+
+def _container(command: list[str], name: str) -> dict[str, Any] | None:
+    ids = _docker([*command, "ps", "--all", "--quiet", name]).split()
+    if not ids:
+        return None
+    if len(ids) != 1:
+        raise DeploymentError("ambiguous managed instance")
+    obj = json.loads(_docker(["docker", "inspect", ids[0]]))[0]
+    labels = obj["Config"]["Labels"]
+    if (
+        labels.get("com.docker.compose.project") != command[command.index("-p") + 1]
+        or labels.get("com.docker.compose.service") != name
+        or not obj["Id"].startswith(ids[0])
+    ):
+        raise DeploymentError("container ownership mismatch")
+    return {
+        "id": obj["Id"], "image": obj["Image"], "state": obj["State"]["Status"],
+        "restart": obj["HostConfig"]["RestartPolicy"]["Name"],
+    }
+
+
+def managed_plan(names: list[str], settings: DeploymentSettings) -> dict[str, Any]:
+    """Bind confirmation to exact images, resolved resources, instances and host."""
+    command, available = _business_compose_command(settings)
+    if not names or len(names) != len(set(names)) or set(names) - available:
+        raise DeploymentError("unknown, duplicate or disabled service")
+    paths = (settings.compose_file, settings.compose_file.parent / ".env", *settings.input_files)
+    if _fingerprints(paths) != settings._input_snapshot:
+        raise DeploymentError("deployment inputs changed")
+    rendered = _docker([*command, "config", "--format", "json"])
+    services = json.loads(rendered)["services"]
+    host = _docker(["docker", "info", "--format", "{{.ID}}"])
+    if not host:
+        raise DeploymentError("unidentified Docker daemon")
+    instances = {}
+    mounts: dict[str, str] = {}
+    ports: set[tuple[str, str]] = set()
+    for name in names:
+        spec = services[name]
+        for mount in spec.get("volumes", []):
+            if mount.get("read_only") or not mount.get("source"):
+                continue
+            source = mount["source"]
+            if mounts.setdefault(source, name) != name:
+                raise DeploymentError("shared writable volume")
+        for port in spec.get("ports", []):
+            if port.get("published"):
+                key = (str(port["published"]), port.get("protocol", "tcp"))
+                if key in ports:
+                    raise DeploymentError("conflicting port")
+                ports.add(key)
+        image = _docker(["docker", "image", "inspect", "--format", "{{.Id}}", spec["image"]])
+        if not image.startswith("sha256:"):
+            raise DeploymentError("unverified image")
+        instances[name] = {"image": image, "current": _container(command, name)}
+    digest = hashlib.sha256(
+        json.dumps([host, rendered, names, instances, settings._input_snapshot]).encode()
+    ).hexdigest()
+    return {"host": host, "instances": instances, "plan_digest": digest}
+
+
+def _managed(
+    action: str, names: list[str], plan_digest: str, settings: DeploymentSettings
+) -> dict[str, dict[str, Any]]:
+    command, _ = _business_compose_command(settings)
+    with settings.compose_file.open("rb") as gate:
+        fcntl.flock(gate.fileno(), fcntl.LOCK_EX)
+        approved = managed_plan(names, settings)
+        if approved["plan_digest"] != plan_digest:
+            raise DeploymentError("stale deployment plan")
+        expected = approved["instances"]
+        for name in names:
+            old = expected[name]["current"]
+            if action == "create" and old:
+                raise DeploymentError("refusing to recreate an installed instance")
+            if action != "create":
+                if not old:
+                    raise DeploymentError("missing managed instance")
+                if action == "start" and (
+                    old["state"] not in {"created", "exited"}
+                    or old["image"] != expected[name]["image"]
+                ):
+                    raise DeploymentError("stale or active managed instance")
+        if action == "start":
+            revision = _configuration_ready(settings, names)
+            configuration_client.check_hash(settings.configuration_endpoint, revision)
+        if managed_plan(names, settings)["plan_digest"] != plan_digest:
+            raise DeploymentError("deployment changed during preflight")
+        result = {}
+        for name in names:
+            if action == "create":
+                override = {"services": {name: {"restart": "no"}}}
+                _docker(
+                    [*command, "-f", "-", "up", "--no-start", "--no-recreate",
+                     "--no-build", "--pull", "never", "--no-deps", name],
+                    data=json.dumps(override),
+                )
+            else:
+                ident = expected[name]["current"]["id"]
+                if action == "start":
+                    _docker(["docker", "update", "--restart=always", ident])
+                    try:
+                        _docker(["docker", "start", ident])
+                    except DeploymentError:
+                        _docker(["docker", "update", "--restart=no", ident])
+                        raise
+                else:
+                    _docker(["docker", "update", "--restart=no", ident])
+                    _docker(["docker", "stop", ident])
+            current = _container(command, name)
+            if not current or (
+                action != "create" and current["id"] != expected[name]["current"]["id"]
+            ):
+                raise DeploymentError("managed instance identity changed")
+            if action != "stop" and current["image"] != expected[name]["image"]:
+                raise DeploymentError("installed image mismatch")
+            if action == "start":
+                if current["state"] != "running" or current["restart"] != "always":
+                    raise DeploymentError("start verification failed")
+            elif current["state"] not in {"created", "exited"} or current["restart"] != "no":
+                raise DeploymentError("stopped state verification failed")
+            result[name] = current
+        return result
+
+
+def create_stopped(
+    names: list[str], plan_digest: str, settings: DeploymentSettings
+) -> dict[str, dict[str, Any]]:
+    """Install new containers without starting or recreating existing ones."""
+    return _managed("create", names, plan_digest, settings)
+
+
+def start_managed(
+    names: list[str], plan_digest: str, settings: DeploymentSettings
+) -> dict[str, dict[str, Any]]:
+    """Explicitly start installed instances after Configuration preflight."""
+    return _managed("start", names, plan_digest, settings)
+
+
+def stop_managed(
+    names: list[str], plan_digest: str, settings: DeploymentSettings
+) -> dict[str, dict[str, Any]]:
+    """Disable automatic restart before a persistent stop."""
+    return _managed("stop", names, plan_digest, settings)
