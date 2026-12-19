@@ -160,10 +160,37 @@ class Tracking:
         s.window.start.FromMilliseconds(start)
         end = start + self.limits.observe_ms
         s.window.end.FromMilliseconds(end)
+        # 只描述有证据的缺口，不把整个事件一概标为缺失。
+        valid = [
+            r.at
+            for r in rows
+            if start <= r.at <= end
+            and r.target is not None
+            and r.actual is not None
+            and r.wind is not None
+        ]
+        invalid = {
+            r.at for r in rows if start <= r.at <= end and None in (r.actual, r.target, r.wind)
+        }
+        previous = start
+        for at in valid:
+            if at > previous and (
+                (previous == start and start not in valid)
+                or at - previous > self.limits.max_gap_ms
+                or any(previous <= v < at for v in invalid)
+            ):
+                gap = detail.gaps.add()
+                gap.start.FromMilliseconds(previous)
+                gap.end.FromMilliseconds(at)
+            previous = at
+        if previous < end:
+            gap = detail.gaps.add()
+            gap.start.FromMilliseconds(previous)
+            gap.end.FromMilliseconds(end)
         leaves: list[tuple[str, bool | None]] = []
         verdict = self.thresholds.test(response.metrics, leaves, response.failures)
         missing = {k for k, v in leaves if v is None}
-        if response.status == "INCOMPLETE" or missing - response.failures:
+        if response.status == "INCOMPLETE" or detail.gaps or missing - response.failures:
             s.original_verdict = "INCOMPLETE"
         elif not response.selected:
             s.original_verdict = "NOT_APPLICABLE"

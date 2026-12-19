@@ -27,7 +27,7 @@ from contracts import storage_service_pb2 as pb
 from contracts import storage_service_pb2_grpc as rpc
 from core.domain.kafka_wire import WideDataLevel
 from core.infrastructure.rpc_auth import inactive_rpc
-from storage_service.application.config import StorageConfig
+from storage_service.application.config import CallerPermission, StorageConfig
 from storage_service.application.ingestion_contract import ConfigHistoryUnavailableError
 from storage_service.application.metrics import StorageRuntimeMetrics
 from storage_service.application.tasks import AsyncStorageTasks, ExportQuotaExceededError
@@ -91,7 +91,18 @@ class AuthorizationPolicy:
     """Explicitly scoped tokens, with opt-in sanitized public health endpoints."""
 
     def __init__(self, config: StorageConfig) -> None:
-        self._callers = config.auth.callers
+        self._callers = list(config.auth.callers)
+        farm = os.environ.get("WIND_HUB_STORAGE_EE_FARM_ID", "")
+        if farm or os.environ.get("WIND_HUB_STORAGE_EE_TOKEN"):
+            if farm not in config.allowed_wind_farms or not farm or farm == "*":
+                raise ValueError("EE requires a single authorized Storage farm")
+            self._callers.append(
+                CallerPermission(
+                    token_env="WIND_HUB_STORAGE_EE_TOKEN",
+                    permissions=["storage.read"],
+                    wind_farms=[farm],
+                )
+            )
         self._farms = frozenset(config.allowed_wind_farms)
         self._allow_unauthenticated_status = config.grpc.allow_unauthenticated_status
         supplied = [os.environ.get(caller.token_env) for caller in self._callers]
@@ -123,17 +134,23 @@ class AuthorizationPolicy:
         farm: str | None,
         global_scope: bool = False,
     ) -> str:
-        headers = dict(context.invocation_metadata() or ())
-        header = headers.get("authorization", "")
+        authorization = [v for k, v in context.invocation_metadata() or () if k == "authorization"]
+        if len(authorization) != 1:
+            raise AuthenticationError("one Bearer token required")
+        header = authorization[0]
         if not isinstance(header, str) or not header.startswith("Bearer "):
             raise AuthenticationError("missing bearer authentication")
         candidate = header[7:]
-        if not candidate or len(candidate) > 4096:
+        if not candidate or not candidate.isascii() or len(candidate) > 4096:
             raise AuthenticationError("invalid bearer token")
         for caller in self._callers:
             token = os.environ.get(caller.token_env)
             if not token or not hmac.compare_digest(candidate, token):
                 continue
+            if caller.token_env == "WIND_HUB_STORAGE_EE_TOKEN" and (
+                not farm or permission != "storage.read"
+            ):
+                raise AuthorizationError("EE requires an explicit farm")
             authorized = permission in caller.permissions or "storage.admin" in caller.permissions
             if not authorized:
                 raise AuthorizationError("missing Storage permission")
@@ -492,11 +509,16 @@ class StorageServicer(rpc.StorageServiceServicer):
     ) -> pb.QuerySamplesResponse:
         """Return pinned device-wide schema groups without legacy narrow samples."""
         source = request.filter
-        self._auth.require(
+        owner = self._auth.require(
             context,
             permission="storage.read",
             farm=source.wind_farm_id if request.HasField("filter") else None,
         )
+        if (
+            owner == "WIND_HUB_STORAGE_EE_TOKEN"
+            and source.data_level != pb.STORAGE_DATA_LEVEL_BUSINESS
+        ):
+            raise AuthorizationError("EE requires business values")
         if not request.HasField("filter"):
             raise QueryRejectedError("Storage query filter is required")
         if self._consumer.recovering:
@@ -578,11 +600,13 @@ class StorageServicer(rpc.StorageServiceServicer):
     ) -> pb.QueryAggregatesResponse:
         """Aggregate each pinned version independently with explicit Quality counts."""
         source = request.filter
-        self._auth.require(
+        owner = self._auth.require(
             context,
             permission="storage.read",
             farm=source.wind_farm_id if request.HasField("filter") else None,
         )
+        if owner == "WIND_HUB_STORAGE_EE_TOKEN":
+            raise AuthorizationError("EE may query samples only")
         if not request.HasField("filter"):
             raise QueryRejectedError("Storage aggregation filter is required")
         if self._consumer.recovering:

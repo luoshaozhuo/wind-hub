@@ -4,7 +4,7 @@ import asyncio
 import logging
 import os
 import signal
-from contextlib import closing
+from contextlib import ExitStack, closing
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
@@ -16,14 +16,18 @@ from core.infrastructure.rpc_auth import ScopedBearerInterceptor, load_role_toke
 from core.infrastructure.runtime_config import RuntimeBootstrap, get_runtime_config
 from energy_evaluator.infrastructure.adapters.inbound.common import Common
 from energy_evaluator.infrastructure.adapters.inbound.rpc import Access, EvaluationRpc
+from energy_evaluator.infrastructure.adapters.outbound.history import History
 from energy_evaluator.infrastructure.adapters.outbound.ledger import Ledger
 from energy_evaluator.infrastructure.adapters.outbound.queries import Grant
+from energy_evaluator.infrastructure.replay import Replays
 from energy_evaluator.infrastructure.service import Service, load
 
 _RPC = "windhub.energy_evaluator.v1.EnergyEvaluatorService"
 
 
-def build_server(service: Service, identity: ProcessIdentity) -> grpc.aio.Server:
+def build_server(
+    service: Service, identity: ProcessIdentity, replay: Replays | None = None
+) -> grpc.aio.Server:
     """部署角色只访问配置任务明确列出的对象，新增授权不能由在线重载隐式扩大。"""
     roles = {
         "query": {"ListEvents", "GetEvent", "GetStatistics", "GetTaskState"},
@@ -32,6 +36,8 @@ def build_server(service: Service, identity: ProcessIdentity) -> grpc.aio.Server
         "adopt": {"ReviewEvent"},
         "config": set(),
     }
+    if replay:
+        roles["replay"] = {"StartReplay", "GetReplay"}
     tokens = load_role_tokens("ENERGY_EVALUATOR", tuple(roles))
     dto = service.tasks.config
     targets = frozenset(
@@ -51,11 +57,14 @@ def build_server(service: Service, identity: ProcessIdentity) -> grpc.aio.Server
     scopes[f"/{_RPC}/SetTaskState"] = "task"
     scopes[f"/{_RPC}/ReviewEvent"] = "review"
     scopes["/windhub.common.v1.CommonService/GetConfig"] = "config"
+    if replay:
+        for method in roles["replay"]:
+            scopes[f"/{_RPC}/{method}"] = "replay"
     methods = set().union(*roles.values())
     server = grpc.aio.server(interceptors=(ScopedBearerInterceptor(identities, scopes),))
     common_pb2_grpc.add_CommonServiceServicer_to_server(Common(service, identity, methods), server)
     energy_evaluator_pb2_grpc.add_EnergyEvaluatorServiceServicer_to_server(
-        EvaluationRpc(service.tasks, access), server
+        EvaluationRpc(service.tasks, access, replay), server
     )
     return server
 
@@ -78,9 +87,20 @@ async def serve() -> None:
     except PackageNotFoundError:
         software_version = "unknown"
     identity = ProcessIdentity(boot.service_id, "energy_evaluator", software_version, "1")
-    with closing(Ledger(path)) as ledger:
+    with closing(Ledger(path)) as ledger, ExitStack() as resources:
         service = Service(boot, source, first, ledger, domain, sinks)
-        server = build_server(service, identity)
+        replay = None
+        if first.config.options.HasField("storage_id"):
+            origin = RuntimeBootstrap(first.config.options.storage_id, boot.configuration_endpoint)
+            storage = await get_runtime_config(origin, configuration_pb2.SERVICE_STORAGE)
+            if storage.config_hash != source.config_hash:
+                raise ValueError("历史服务配置已改变")
+            target = storage.config.storage.service
+            history = History(
+                f"{target.hostname}:{target.port}", os.environ["WIND_HUB_STORAGE_EE_TOKEN"]
+            )
+            replay = resources.enter_context(closing(Replays(service, history)))
+        server = build_server(service, identity, replay)
         host = first.config.bind_host
         address = f"[{host}]" if ":" in host else host
         if (

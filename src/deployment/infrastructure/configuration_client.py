@@ -110,6 +110,13 @@ def _check_evaluator(
         env.get(f"WIND_HUB_ENERGY_EVALUATOR_{role}_TOKEN")
         for role in ("QUERY", "CONFIG", "TASK", "REVIEW", "ADOPT")
     ]
+    if dto.options.HasField("storage_id"):
+        tokens.extend(
+            [
+                env.get("WIND_HUB_STORAGE_EE_TOKEN"),
+                env.get("WIND_HUB_ENERGY_EVALUATOR_REPLAY_TOKEN"),
+            ]
+        )
     if any(
         not isinstance(t, str) or len(t) < 32 or not t.isascii() or not t.isprintable() or " " in t
         for t in tokens

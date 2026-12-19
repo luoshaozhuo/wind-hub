@@ -189,3 +189,6 @@ EnergyEvaluator 可选部署
 WIND_HUB_EE_SINK_IDS。为查询、配置、任务、复核及结果采用分别配置独立令牌。
 将 WIND_HUB_ENABLE_EE 设为 1 后，CLI 才将 evaluation profile 纳入业务名单。
 默认不启用，不要求标准发行库预置 EE 任务。
+引用 Storage 时，WIND_HUB_STORAGE_EE_FARM_ID 指定唯一风场，WIND_HUB_STORAGE_EE_TOKEN
+仅供 EE 查询该场业务样本。重算调用方另用 WIND_HUB_ENERGY_EVALUATOR_REPLAY_TOKEN。
+未绑定历史服务时不启用重算，EE 结果查询不依赖 Storage 在线。

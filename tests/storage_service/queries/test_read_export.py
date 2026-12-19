@@ -24,6 +24,9 @@ async def test_download(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     token = uuid4().hex
     owner = "WIND_HUB_STORAGE_OPERATOR_TOKEN"
     monkeypatch.setenv(owner, token)
+    readonly = uuid4().hex
+    monkeypatch.setenv("WIND_HUB_STORAGE_EE_TOKEN", readonly)
+    monkeypatch.setenv("WIND_HUB_STORAGE_EE_FARM_ID", "farm-a")
     base = build_storage_config()
     cfg = base.model_copy(update={"export": base.export.model_copy(update={"root": tmp_path})})
     metadata = (("authorization", "Bearer " + token),)
@@ -88,6 +91,25 @@ async def test_download(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
                         await client.ReadExport(request, metadata=metadata, timeout=5).read()
                     assert error.value.code() == status
 
+                ee = (("authorization", "Bearer " + readonly),)
+                for farm, level in [
+                    ("farm-a", pb.STORAGE_DATA_LEVEL_PROTOCOL),
+                    ("farm-b", pb.STORAGE_DATA_LEVEL_BUSINESS),
+                ]:
+                    selector = pb.StorageFilter(wind_farm_id=farm, data_level=level)
+                    with pytest.raises(grpc.aio.AioRpcError) as error:
+                        await client.QuerySamples(
+                            pb.QuerySamplesRequest(filter=selector), metadata=ee, timeout=5
+                        )
+                    assert error.value.code() == grpc.StatusCode.PERMISSION_DENIED
+                with pytest.raises(grpc.aio.AioRpcError) as denied:
+                    await client.ReadExport(completed(b"secret"), metadata=ee, timeout=5).read()
+                assert denied.value.code() == grpc.StatusCode.PERMISSION_DENIED
+                with pytest.raises(grpc.aio.AioRpcError) as duplicate:
+                    await client.ReadExport(
+                        completed(b"secret"), metadata=ee + metadata, timeout=5
+                    ).read()
+                assert duplicate.value.code() == grpc.StatusCode.UNAUTHENTICATED
                 assert await read(completed(b"")) == b""
                 body = b"x" * (1048576 + 11)
                 request = completed(body)

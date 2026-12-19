@@ -21,7 +21,7 @@ def setup_config() -> cfg.EnergyEvaluatorServiceConfig:
     c = cfg.EnergyEvaluatorServiceConfig(service_id="ee", farm_id="farm", enabled=True)
     c.options.queue_limit = 32
     c.sources.add(delivery_id="k", cluster_ref="c", topic="topic")
-    c.bases.add(id="b", farm_id="farm").options.category = "internal"
+    c.bases.add(id="b", farm_id="farm", version="v1").options.category = "internal"
     rule = c.rules.add(id="r", basis_id="b", algorithm_id="tracking")
     rule.options.algorithm_version = "1"
     params = {
