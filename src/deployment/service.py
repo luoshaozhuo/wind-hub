@@ -444,6 +444,33 @@ def _ordered(names: list[str], services: dict[str, Any]) -> list[str]:
     return ordered
 
 
+def _check_occupied(
+    command: list[str], names: list[str], ports: set[tuple[str, str]], writable: set[str]
+) -> None:
+    """只读核对同一引擎中未选容器持有的端口和数据卷。"""
+    project = command[command.index("-p") + 1]
+    ids = _docker(["docker", "ps", "--all", "--no-trunc", "--quiet"]).split()
+    for index in range(0, len(ids), 32):
+        containers = json.loads(_docker(["docker", "inspect", *ids[index:index + 32]]))
+        for obj in containers:
+            labels = obj["Config"].get("Labels") or {}
+            if (
+                labels.get("com.docker.compose.project") == project
+                and labels.get("com.docker.compose.service") in names
+            ):
+                continue
+            for mount in obj["Mounts"]:
+                if not mount.get("RW"):
+                    continue
+                source = mount.get("Name") or mount.get("Source")
+                if source in writable:
+                    raise DeploymentError("writable volume already assigned to another container")
+            for target, bindings in (obj["HostConfig"].get("PortBindings") or {}).items():
+                protocol = target.rsplit("/", 1)[-1]
+                if any((str(b["HostPort"]), protocol) in ports for b in bindings or ()):
+                    raise DeploymentError("published port assigned to another container")
+
+
 def managed_plan(names: list[str], settings: DeploymentSettings) -> dict[str, Any]:
     """Bind confirmation to exact images, resolved resources, instances and host."""
     command = _managed_command(names, settings)
@@ -451,7 +478,8 @@ def managed_plan(names: list[str], settings: DeploymentSettings) -> dict[str, An
     if _fingerprints(paths) != settings._input_snapshot:
         raise DeploymentError("deployment inputs changed")
     rendered = _docker([*command, "config", "--format", "json"])
-    services = json.loads(rendered)["services"]
+    manifest = json.loads(rendered)
+    services = manifest["services"]
     host = _docker(["docker", "info", "--format", "{{.ID}}"])
     if not host:
         raise DeploymentError("unidentified Docker daemon")
@@ -465,6 +493,22 @@ def managed_plan(names: list[str], settings: DeploymentSettings) -> dict[str, An
         raise DeploymentError("Docker host changed")
     order = _ordered(names, services)
     inputs = list(settings._input_snapshot)
+    networks = {}
+    for alias in sorted({k for n in names for k in services[n].get("networks", {})}):
+        definition = manifest.get("networks", {}).get(alias)
+        if not definition or not definition.get("external"):
+            raise DeploymentError("managed install requires an existing network")
+        network = json.loads(_docker(["docker", "network", "inspect", definition["name"]]))[0]
+        networks[alias] = (network["Id"], network["Driver"])
+    if set(names) & _BUSINESS:
+        for role, expected, forbidden in (
+            ("gateway-g1", "plant_control", "device_field"),
+            ("gateway-g2", "device_field", "plant_control"),
+        ):
+            if role in names:
+                attached = services[role].get("networks", {})
+                if expected not in attached or forbidden in attached:
+                    raise DeploymentError("incorrect Gateway network isolation")
     instances = {}
     mounts: dict[str, str] = {}
     ports: set[tuple[str, str]] = set()
@@ -493,6 +537,11 @@ def managed_plan(names: list[str], settings: DeploymentSettings) -> dict[str, An
             if mount.get("read_only"):
                 continue
             source = mount["source"]
+            if mount["type"] == "volume":
+                declared = manifest.get("volumes", {}).get(source)
+                if not declared or not declared.get("name"):
+                    raise DeploymentError("unresolved volume identity")
+                source = declared["name"]
             if mounts.setdefault(source, name) != name:
                 raise DeploymentError("shared writable volume")
         for port in spec.get("ports", []):
@@ -526,18 +575,23 @@ def managed_plan(names: list[str], settings: DeploymentSettings) -> dict[str, An
         sum(memory for _, memory in limits.values()) > int(capacity["MemTotal"])
     ):
         raise DeploymentError("selected limits exceed host capacity")
+    _check_occupied(command, names, ports, set(mounts))
     for name, entry in instances.items():
         entry["manifest"] = hashlib.sha256(json.dumps([
             host, command, services[name], entry["image"], entry["millicpu"],
             entry["memory_bytes"], settings.configuration_endpoint,
+            {k: networks[k] for k in entry["networks"]},
         ], sort_keys=True).encode()).hexdigest()
     digest = hashlib.sha256(
         json.dumps([
-            host, command, rendered, order, instances, inputs,
+            host, command, rendered, order, instances, inputs, networks,
             settings.managed_infrastructure, settings.configuration_endpoint,
         ]).encode()
     ).hexdigest()
-    return {"host": host, "order": order, "instances": instances, "plan_digest": digest}
+    return {
+        "host": host, "order": order, "instances": instances,
+        "networks": networks, "plan_digest": digest,
+    }
 
 
 def _managed(

@@ -47,7 +47,11 @@ class Common(wire.CommonServiceServicer):
         names = {m.name for m in pb.DESCRIPTOR.services_by_name["CommonService"].methods}
         return pb.GetCapabilitiesResponse(
             rpc_names=sorted(names | self.methods),
-            features=["watch:service.status", "tracking:1", "local_results"],
+            features=[
+                "watch:service.status", "tracking:1", "continuous:1", "local_results",
+                *(["em_execution"] if self.service.ingestion.execution else []),
+                *(["storage_replay"] if "StartReplay" in self.methods else []),
+            ],
         )
 
     async def GetMetrics(  # noqa: N802

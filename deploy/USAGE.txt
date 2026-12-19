@@ -150,7 +150,24 @@ sudo docker compose --env-file .env -p windhub-business -f compose.yaml \
 sudo docker compose --env-file .env -p windhub-cli -f compose.yaml \
   run --rm --no-deps cli --help
 CLI 必须在受控管理员主机运行；挂载 Docker Socket 等价宿主机 root。
-CLI 只管理业务 windhub-business Compose project；Configuration 独立。
+常规 deploy up 和 deploy down 只操作 windhub-business 项目。
+deploy managed 将 configuration 限定在 windhub-config 项目，将通过
+--managed-infra 显式指定的受管中间件限定在 windhub-infra 项目。
+每个计划只含一个项目。禁止将外部实例传入受管清单。
+
+在具备 Docker 和 Compose 的受控管理主机上，可使用以下命令预览计划。
+以下 CPU 毫核与内存字节仅用于说明参数格式，需按现场预算设置。
+wind-hub deploy managed plan configuration --limit configuration:500:536870912
+wind-hub deploy managed plan redis --managed-infra redis:redis --limit redis:500:536870912
+wind-hub deploy managed plan sink --limit sink:1000:1073741824
+核对主机、镜像、网络、卷、实例和资源后，保留相同选项，将 plan 换为
+install 并追加 --digest 本次计划摘要。install 只创建停止容器。
+重新执行 plan 核对新状态后，用 start 与新摘要显式启动。持久停机同样
+先 plan 后 stop。启动业务前确认 Configuration READY 和依赖可用。
+安装 EE 前设置 WIND_HUB_ENABLE_EE=1 及独立结果卷、权限和分发来源。
+未启用试验写入、控制归档、执行订阅或回放时，相关凭据应留空。
+归档开关和凭据见 env.example。仅在启用同版本采样周期解析时填写
+WIND_HUB_TRACE_EM_ID。缺少明确轮询任务时只报告实测覆盖。
 
 八、升级、备份、删除
 ------------------
