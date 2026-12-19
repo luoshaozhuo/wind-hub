@@ -23,34 +23,50 @@ SEED_TABLES = (
 # Schema 2.1.0 requires the Config Service self-record. These are project
 # bootstrap defaults, not copied site deployment settings.
 BOOTSTRAP = (
-    "configuration", "configuration", "configuration", 51060, "127.0.0.1",
+    "configuration",
+    "configuration",
+    "configuration",
+    51060,
+    "127.0.0.1",
     "WindHub release baseline; unconfigured site.",
     "/var/lib/wind-hub/configuration/configuration.db",
-    "/var/backups/wind-hub/configuration", 1048576, 10000, 1, 32, 100, 16,
+    "/var/backups/wind-hub/configuration",
+    1048576,
+    10000,
+    1,
+    32,
+    100,
+    16,
 )
 
-def ident(value):
+
+def ident(value: str) -> str:
     return '"' + value.replace('"', '""') + '"'
 
-def digest(path):
+
+def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
-def catalog(db):
+
+def catalog(db: sqlite3.Connection) -> list[tuple[str, str, str, str]]:
     return db.execute(
         """SELECT type,name,tbl_name,sql FROM sqlite_schema
            WHERE name NOT GLOB 'sqlite_*' ORDER BY type,name"""
     ).fetchall()
 
-def stable_rows(db, table):
+
+def stable_rows(db: sqlite3.Connection, table: str) -> list[tuple[object, ...]]:
     return db.execute(f"SELECT * FROM {ident(table)} ORDER BY rowid").fetchall()
 
-def verify(db):
+
+def verify(db: sqlite3.Connection) -> None:
     if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
         raise ValueError("SQLite integrity check failed")
     if db.execute("PRAGMA foreign_key_check").fetchall():
         raise ValueError("SQLite foreign key check failed")
 
-def build(source, output, revision):
+
+def build(source: Path, output: Path, revision: str) -> dict[str, object]:
     if source.resolve() == output.resolve():
         raise ValueError("Input and output must be different files")
     with closing(sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True)) as original:
@@ -63,7 +79,9 @@ def build(source, output, revision):
         with TemporaryDirectory(dir=output.resolve().parent) as tmp:
             candidate = Path(tmp) / "candidate.sqlite3"
             with closing(sqlite3.connect(candidate)) as clean:
-                clean.execute(f"PRAGMA page_size={original.execute('PRAGMA page_size').fetchone()[0]}")
+                clean.execute(
+                    f"PRAGMA page_size={original.execute('PRAGMA page_size').fetchone()[0]}"
+                )
                 clean.execute("PRAGMA foreign_keys=OFF")
                 with clean:
                     for kind, _, _, sql in objects:
@@ -71,12 +89,15 @@ def build(source, output, revision):
                             clean.execute(sql)
                     for table, rows in seeds.items():
                         if rows:
+                            placeholders = ",".join("?" * len(rows[0]))
                             clean.executemany(
-                                f"INSERT INTO {ident(table)} VALUES ({','.join('?' * len(rows[0]))})",
+                                f"INSERT INTO {ident(table)} VALUES ({placeholders})",
                                 rows,
                             )
                     clean.execute(
-                        "INSERT INTO serv_configuration VALUES (" + ",".join("?" * len(BOOTSTRAP)) + ")",
+                        "INSERT INTO serv_configuration VALUES ("
+                        + ",".join("?" * len(BOOTSTRAP))
+                        + ")",
                         BOOTSTRAP,
                     )
                     for kind, _, _, sql in objects:
@@ -89,7 +110,9 @@ def build(source, output, revision):
                 for table, rows in seeds.items():
                     if stable_rows(clean, table) != rows:
                         raise ValueError(f"Release seed mismatch: {table}")
-                non_seed = [name for name in tables if name not in seeds and name != "serv_configuration"]
+                non_seed = [
+                    name for name in tables if name not in seeds and name != "serv_configuration"
+                ]
                 for table in non_seed:
                     if clean.execute(f"SELECT count(*) FROM {ident(table)}").fetchone() != (0,):
                         raise ValueError(f"Unexpected project or site records: {table}")
@@ -101,14 +124,17 @@ def build(source, output, revision):
         "source_sha256": digest(source),
         "original_db_sha256": digest(output),
         "original_db_size": output.stat().st_size,
-        "schema_objects": {kind: sum(row[0] == kind for row in objects)
-                           for kind in ("table", "view", "trigger", "index")},
+        "schema_objects": {
+            kind: sum(row[0] == kind for row in objects)
+            for kind in ("table", "view", "trigger", "index")
+        },
         "seed_rows": {table: len(rows) for table, rows in seeds.items()},
         "bootstrap_rows": {"serv_configuration": 1},
         "empty_tables": non_seed,
     }
 
-def main():
+
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
@@ -120,6 +146,7 @@ def main():
     if args.manifest:
         args.manifest.write_text(result, encoding="utf-8")
     print(result, end="")
+
 
 if __name__ == "__main__":
     main()

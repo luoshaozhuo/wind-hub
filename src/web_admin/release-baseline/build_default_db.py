@@ -67,45 +67,130 @@ def populate(db: sqlite3.Connection) -> dict[str, int]:
         insert(db, "pt_group", group=key, description=description)
     fleets = [
         (
-            "wind", "风机", "turbine", "modbus", "WTG", 12, 502, "float32",
-            ("active_power", "reactive_power", "wind_speed", "rotor_speed", "pitch_angle",
-             "grid_voltage", "generator_speed", "wind_gust_speed"),
+            "wind",
+            "风机",
+            "turbine",
+            "modbus",
+            "WTG",
+            12,
+            502,
+            "float32",
+            (
+                "active_power",
+                "reactive_power",
+                "wind_speed",
+                "rotor_speed",
+                "pitch_angle",
+                "grid_voltage",
+                "generator_speed",
+                "wind_gust_speed",
+            ),
         ),
         (
-            "solar", "光伏", "pv", "ads", "PV", 4, 851, "REAL",
-            ("active_power", "reactive_power", "pv_dc_voltage", "pv_dc_current",
-             "pv_dc_power", "pv_module_temperature", "pv_inverter_efficiency", "grid_voltage"),
+            "solar",
+            "光伏",
+            "pv",
+            "ads",
+            "PV",
+            4,
+            851,
+            "REAL",
+            (
+                "active_power",
+                "reactive_power",
+                "pv_dc_voltage",
+                "pv_dc_current",
+                "pv_dc_power",
+                "pv_module_temperature",
+                "pv_inverter_efficiency",
+                "grid_voltage",
+            ),
         ),
         (
-            "storage", "储能", "pcs", "iec104", "BESS", 2, 2404, "float32",
-            ("active_power", "reactive_power", "battery_soc", "battery_soh", "battery_voltage",
-             "battery_current", "battery_temperature", "battery_power"),
+            "storage",
+            "储能",
+            "pcs",
+            "iec104",
+            "BESS",
+            2,
+            2404,
+            "float32",
+            (
+                "active_power",
+                "reactive_power",
+                "battery_soc",
+                "battery_soh",
+                "battery_voltage",
+                "battery_current",
+                "battery_temperature",
+                "battery_power",
+            ),
         ),
     ]
     first_devices: dict[str, str] = {}
     ip_index = 20
     for tech, title, category, protocol, prefix, count, port, raw, signals in fleets:
-        model, group, table, point_set = (f"demo_{tech}_{x}" for x in ("model", "devices", "table", "set"))
+        model, group, table, point_set = (
+            f"demo_{tech}_{x}" for x in ("model", "devices", "table", "set")
+        )
         metrics, main = f"demo_{tech}_metrics", f"demo_{tech}_power"
         insert(db, "dev_group", group=group, farm_id=FARM, description=f"{title}设备")
         insert(db, "pt_group", group=metrics, description=f"{title}遥测")
         insert(db, "pt_group", group=main, description=f"{title}有功及无功")
         insert(db, "pt_set", id=point_set, name=f"{title}原始测点", description=DESCRIPTION)
-        insert(db, "pt_table", name=table, protocol=protocol, description=f"{title} {protocol.upper()} 点表")
-        insert(db, "dev_model", id=model, name=f"示例{title} · {protocol.upper()}",
-               device_type=category, point_table_name=table, description=DESCRIPTION)
-        insert(db, "dev_group", group=f"机型 · {model}", farm_id=FARM, description=f"设备型号：示例{title}")
+        insert(
+            db,
+            "pt_table",
+            name=table,
+            protocol=protocol,
+            description=f"{title} {protocol.upper()} 点表",
+        )
+        insert(
+            db,
+            "dev_model",
+            id=model,
+            name=f"示例{title} · {protocol.upper()}",
+            device_type=category,
+            point_table_name=table,
+            description=DESCRIPTION,
+        )
+        insert(
+            db,
+            "dev_group",
+            group=f"机型 · {model}",
+            farm_id=FARM,
+            description=f"设备型号：示例{title}",
+        )
         for index, business in enumerate(signals):
-            unit = db.execute("SELECT unit FROM pt_business_point WHERE name=?", (business,)).fetchone()
+            unit = db.execute(
+                "SELECT unit FROM pt_business_point WHERE name=?", (business,)
+            ).fetchone()
             if unit is None:
                 raise ValueError(f"Missing released business point: {business}")
             point = f"{tech}_{business}"
-            insert(db, "pt_point", name=point, set_id=point_set, protocol=protocol,
-                   raw_dtype=raw, business_point_name=business, raw_unit=unit[0], scale=1, offset=0)
+            insert(
+                db,
+                "pt_point",
+                name=point,
+                set_id=point_set,
+                protocol=protocol,
+                raw_dtype=raw,
+                business_point_name=business,
+                raw_unit=unit[0],
+                scale=1,
+                offset=0,
+            )
             ref = {"point_name": point, "point_set_id": point_set}
             if protocol == "modbus":
-                insert(db, "pt_point_ext_modbus", **ref, register_type="input",
-                       address=index * 2, count=2, slave_id=1)
+                insert(
+                    db,
+                    "pt_point_ext_modbus",
+                    **ref,
+                    register_type="input",
+                    address=index * 2,
+                    count=2,
+                    slave_id=1,
+                )
             elif protocol == "ads":
                 insert(db, "pt_point_ext_ads", **ref, symbol=f"DEMO.{point}")
             else:
@@ -120,85 +205,219 @@ def populate(db: sqlite3.Connection) -> dict[str, int]:
             first_devices.setdefault(tech, identifier)
             ip = f"192.0.2.{ip_index}"
             ip_index += 1
-            insert(db, "inst_device", id=identifier, name=f"{title} {i:02}", model_id=model,
-                   farm_id=FARM, group=group, protocol=protocol, ip=ip, port=port, enabled=0,
-                   description=DESCRIPTION)
-            ext = {
+            insert(
+                db,
+                "inst_device",
+                id=identifier,
+                name=f"{title} {i:02}",
+                model_id=model,
+                farm_id=FARM,
+                group=group,
+                protocol=protocol,
+                ip=ip,
+                port=port,
+                enabled=0,
+                description=DESCRIPTION,
+            )
+            extensions: dict[str, dict[str, object]] = {
                 "modbus": {"slave_id": 1, "word_order": "big_endian"},
                 "ads": {"target_net_id": ip + ".1.1", "twincat_version": "3"},
                 "iec104": {},
-            }[protocol]
-            insert(db, f"inst_dev_ext_{protocol}", device_id=identifier, **ext)
-    insert(db, "inst_broker", id="demo_nats", name="示例 NATS", type="nats",
-           hostname="nats.example.invalid", port=4222, enabled=0, description=DESCRIPTION)
+            }
+            insert(db, f"inst_dev_ext_{protocol}", device_id=identifier, **extensions[protocol])
+    insert(
+        db,
+        "inst_broker",
+        id="demo_nats",
+        name="示例 NATS",
+        type="nats",
+        hostname="nats.example.invalid",
+        port=4222,
+        enabled=0,
+        description=DESCRIPTION,
+    )
 
     def service(table: str, identifier: str, name: str, port: int, **extra: object) -> None:
         fields = defaults[table] | {
-            "id": identifier, "name": name, "configuration_id": "configuration",
-            "hostname": f"{identifier.replace('_', '-')}.example.invalid", "port": port,
-            "bind_host": "127.0.0.1", "enabled": 0, "description": DESCRIPTION,
+            "id": identifier,
+            "name": name,
+            "configuration_id": "configuration",
+            "hostname": f"{identifier.replace('_', '-')}.example.invalid",
+            "port": port,
+            "bind_host": "127.0.0.1",
+            "enabled": 0,
+            "description": DESCRIPTION,
         }
         if table != "serv_storage":
             fields["farm_id"] = FARM
         insert(db, table, **(fields | extra))
 
-    service("serv_collector", "demo_collector_rt", "示例实时采集", 50054,
-            broker_id="demo_nats", delivery_mode="realtime")
-    service("serv_collector", "demo_collector_hist", "示例可靠采集", 50054,
-            broker_id="demo_nats", delivery_mode="reliable", max_staleness_ms=None)
+    service(
+        "serv_collector",
+        "demo_collector_rt",
+        "示例实时采集",
+        50054,
+        broker_id="demo_nats",
+        delivery_mode="realtime",
+    )
+    service(
+        "serv_collector",
+        "demo_collector_hist",
+        "示例可靠采集",
+        50054,
+        broker_id="demo_nats",
+        delivery_mode="reliable",
+        max_staleness_ms=None,
+    )
     service("serv_sink", "demo_sink", "示例分发服务", 50053, broker_id="demo_nats")
     service("serv_gateway", "demo_gateway", "示例网关", 50055)
-    service("serv_commander", "demo_commander", "示例指令服务", 50052,
-            sqlite_path="/tmp/windhub-demo/commander.sqlite3",
-            audit_nats_servers='["nats://nats.example.invalid:4222"]')
-    service("serv_data_generator", "demo_generator", "示例数据发生器", 50061,
-            recording_directory="/tmp/windhub-demo/recordings", recording_enabled=0)
+    service(
+        "serv_commander",
+        "demo_commander",
+        "示例指令服务",
+        50052,
+        sqlite_path="/tmp/windhub-demo/commander.sqlite3",
+        audit_nats_servers='["nats://nats.example.invalid:4222"]',
+    )
+    service(
+        "serv_data_generator",
+        "demo_generator",
+        "示例数据发生器",
+        50061,
+        recording_directory="/tmp/windhub-demo/recordings",
+        recording_enabled=0,
+    )
     for index, (category, device) in enumerate(first_devices.items()):
         gateway = f"demo_gateway_{category}"
-        insert(db, "task_gateway", id=gateway, gateway_id="demo_gateway", device_id=device,
-               listen_host="127.0.0.1", listen_port=15020 + index,
-               control='{"enabled":false,"target":{"kind":"none"},"mappings":[]}',
-               enabled=0, description=DESCRIPTION)
-        insert(db, "task_commander", id=f"demo_command_{category}", commander_id="demo_commander",
-               device_id=device, gateway_task_id=gateway, enabled=0, description=DESCRIPTION)
-    outputs = [
+        insert(
+            db,
+            "task_gateway",
+            id=gateway,
+            gateway_id="demo_gateway",
+            device_id=device,
+            listen_host="127.0.0.1",
+            listen_port=15020 + index,
+            control='{"enabled":false,"target":{"kind":"none"},"mappings":[]}',
+            enabled=0,
+            description=DESCRIPTION,
+        )
+        insert(
+            db,
+            "task_commander",
+            id=f"demo_command_{category}",
+            commander_id="demo_commander",
+            device_id=device,
+            gateway_task_id=gateway,
+            enabled=0,
+            description=DESCRIPTION,
+        )
+    outputs: list[tuple[str, str, int, str, dict[str, object]]] = [
         ("redis", "redis", 6379, "redis", {"db_index": 0, "key_prefix": "windhub_demo:"}),
-        ("kafka", "kafka", 9092, "kafka", {"bootstrap_servers": '["kafka.example.invalid:9092"]',
-                                         "topic": "windhub-demo-history"}),
+        (
+            "kafka",
+            "kafka",
+            9092,
+            "kafka",
+            {
+                "bootstrap_servers": '["kafka.example.invalid:9092"]',
+                "topic": "windhub-demo-history",
+            },
+        ),
         ("gateway", "gateway", 15020, "gateway", {"gateway_id": "demo_gateway_wind"}),
-        ("modbus", "modbus_tcp", 502, "modbus", {"unit_id": 1, "register_start": 0,
-                                              "value_encoding": "float32_be"}),
+        (
+            "modbus",
+            "modbus_tcp",
+            502,
+            "modbus",
+            {"unit_id": 1, "register_start": 0, "value_encoding": "float32_be"},
+        ),
     ]
     for short, kind, port, extension, fields in outputs:
         identifier = f"demo_output_{short}"
-        insert(db, "inst_sink", id=identifier, target_type=kind, hostname=f"{short}.example.invalid",
-               port=port, enabled=0, description=DESCRIPTION)
+        insert(
+            db,
+            "inst_sink",
+            id=identifier,
+            target_type=kind,
+            hostname=f"{short}.example.invalid",
+            port=port,
+            enabled=0,
+            description=DESCRIPTION,
+        )
         insert(db, f"inst_sink_ext_{extension}", sink_id=identifier, **fields)
     for tech, *_ in fleets:
         for mode, collector in (("realtime", "rt"), ("reliable", "hist")):
             group = f"demo_{tech}_devices"
             points = f"demo_{tech}_metrics"
             service_id = f"demo_collector_{collector}"
-            insert(db, "task_collector", id=f"demo_collect_{tech}_{collector}", collector_id=service_id,
-                   device_group=group, point_group=points, interval_ms=1000 if collector == "rt" else 5000,
-                   enabled=0, description=DESCRIPTION)
-            insert(db, "task_delivery", id=f"demo_delivery_{tech}_{collector}",
-                   sink_service_id="demo_sink", collector_id=service_id, device_group=group, point_group=points,
-                   sink_id="demo_output_redis" if collector == "rt" else "demo_output_kafka",
-                   data_level="business", delivery_mode=mode,
-                   policy="periodic" if collector == "rt" else None,
-                   period_ms=1000 if collector == "rt" else None, enabled=0, description=DESCRIPTION)
-    insert(db, "task_data_generator", id="demo_generator_template", generator_id="demo_generator",
-           scenario="{}", model_parameters="{}", enabled=0, description="停用模板；按实际模拟环境配置场景。")
-    service("serv_storage", "demo_storage", "示例历史存储", 50057,
-            kafka_sink_id="demo_output_kafka", kafka_group_id="windhub-demo-storage",
-            tdengine_hostname="tdengine.example.invalid", tdengine_port=6030,
-            cache_directory="/tmp/windhub-demo/cache", export_root="/tmp/windhub-demo/export",
-            backup_root="/tmp/windhub-demo/backup")
+            insert(
+                db,
+                "task_collector",
+                id=f"demo_collect_{tech}_{collector}",
+                collector_id=service_id,
+                device_group=group,
+                point_group=points,
+                interval_ms=1000 if collector == "rt" else 5000,
+                enabled=0,
+                description=DESCRIPTION,
+            )
+            insert(
+                db,
+                "task_delivery",
+                id=f"demo_delivery_{tech}_{collector}",
+                sink_service_id="demo_sink",
+                collector_id=service_id,
+                device_group=group,
+                point_group=points,
+                sink_id="demo_output_redis" if collector == "rt" else "demo_output_kafka",
+                data_level="business",
+                delivery_mode=mode,
+                policy="periodic" if collector == "rt" else None,
+                period_ms=1000 if collector == "rt" else None,
+                enabled=0,
+                description=DESCRIPTION,
+            )
+    insert(
+        db,
+        "task_data_generator",
+        id="demo_generator_template",
+        generator_id="demo_generator",
+        scenario="{}",
+        model_parameters="{}",
+        enabled=0,
+        description="停用模板；按实际模拟环境配置场景。",
+    )
+    service(
+        "serv_storage",
+        "demo_storage",
+        "示例历史存储",
+        50057,
+        kafka_sink_id="demo_output_kafka",
+        kafka_group_id="windhub-demo-storage",
+        tdengine_hostname="tdengine.example.invalid",
+        tdengine_port=6030,
+        cache_directory="/tmp/windhub-demo/cache",
+        export_root="/tmp/windhub-demo/export",
+        backup_root="/tmp/windhub-demo/backup",
+    )
     insert(db, "serv_storage_farm", storage_id="demo_storage", farm_id=FARM)
-    tables = ("dev_farm", "dev_model", "dev_group", "inst_device", "pt_set", "pt_point",
-              "pt_table", "pt_group", "inst_broker", "inst_sink", "task_collector",
-              "task_delivery", "task_gateway", "task_commander", "task_data_generator")
+    tables = (
+        "dev_farm",
+        "dev_model",
+        "dev_group",
+        "inst_device",
+        "pt_set",
+        "pt_point",
+        "pt_table",
+        "pt_group",
+        "inst_broker",
+        "inst_sink",
+        "task_collector",
+        "task_delivery",
+        "task_gateway",
+        "task_commander",
+        "task_data_generator",
+    )
     return {table: db.execute(f'SELECT count(*) FROM "{table}"').fetchone()[0] for table in tables}
 
 
