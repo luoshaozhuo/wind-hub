@@ -1,0 +1,24 @@
+Counter({'stub_or_protocol': 166, 'constant': 18, 'empty_handler': 12, 'unimplemented': 4})
+web_server/observations.py
+web_server/stream.py
+web_server/rpc.py
+web_server/energy.py
+web_server/policies.py
+web_server/monitor.py
+web_server/replicate.py
+web_server/history.py
+energy_evaluator/main.py
+energy_evaluator/infrastructure/replay.py
+energy_evaluator/infrastructure/tasks.py
+energy_evaluator/infrastructure/tracking.py
+energy_evaluator/infrastructure/service.py
+energy_evaluator/infrastructure/ingestion.py
+energy_evaluator/infrastructure/continuous.py
+energy_evaluator/infrastructure/adapters/inbound/common.py
+energy_evaluator/infrastructure/adapters/inbound/business.py
+energy_evaluator/infrastructure/adapters/inbound/rpc.py
+energy_evaluator/infrastructure/adapters/outbound/execution.py
+energy_evaluator/infrastructure/adapters/outbound/ledger.py
+energy_evaluator/infrastructure/adapters/outbound/conditions.py
+energy_evaluator/infrastructure/adapters/outbound/queries.py
+energy_evaluator/infrastructure/adapters/outbound/history.py

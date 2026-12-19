@@ -1,0 +1,185 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_______________________ test_storage_capacity_publisher ________________________
+
+kafka_stack = (R5Stack(project='wind-hub-r5-53e1067d', nats='nats://127.0.0.1:32835', redis='127.0.0.1:46419', tdengine_rest='127.0....', kafka='127.0.0.1:53185', nats_monitor_port=38509), 'windhub.e2e.history.publisher.20c1dc9ace1b49bca53f448da3158f8a')
+
+    @pytest.mark.asyncio
+    async def test_storage_capacity_publisher(kafka_stack: tuple[R5Stack, str]) -> None:
+        """测量真实 broker 全副本幂等 ACK，不以入队完成或 Storage 持久化代替。"""
+        stack, topic = kafka_stack
+        max_inflight = int(os.environ.get("STORAGE_WIDE_PRODUCER_MAX_INFLIGHT", "64"))
+        if max_inflight not in {64, 128, 256}:
+            raise ValueError("STORAGE_WIDE_PRODUCER_MAX_INFLIGHT must be 64, 128, or 256")
+        result_dir = Path(os.environ.get("STORAGE_WIDE_RESULT_DIR", "/tmp"))
+        result_dir.mkdir(parents=True, exist_ok=True)
+        result_path = result_dir / f"publisher_{max_inflight}.json"
+
+        # 与 Storage 容量用例相同：同周期的 500 点不可变 JSON 片段在计时前编码。
+        # 冻结设计 §8.10.1.6：points 为按 UTF-8 point_id 升序的七成员对象数组。
+        point_payloads = tuple(
+            json.dumps(
+                [
+                    {
+                        "point_id": point_id,
+                        "sample_id": f"s{index:03d}",
+                        "business_point_id": None,
+                        "unit": None,
+                        "quality": "good",
+                        "value_type": "f64",
+                        "value": _wide_value(index, cycle),
+                    }
+                    for index, point_id in enumerate(_POINT_IDS)
+                ],
+                ensure_ascii=False,
+                separators=(",", ":"),
+            ).encode()
+            for cycle in range(_CYCLES)
+        )
+        sample_start_us = (int(datetime.now(UTC).timestamp() * 1000) + 1000) * 1000
+        producer = AIOKafkaProducer(
+            bootstrap_servers=stack.kafka,
+            acks="all",
+            enable_idempotence=True,
+            linger_ms=5,
+            max_batch_size=1048576,
+        )
+        pending: set[asyncio.Task[None]] = set()
+        ack_latencies: list[float] = []
+        acknowledged_rows = 0
+        published_payload_bytes = 0
+        peak_pending = 0
+        verified_samples = 0
+
+        async def publish_one(device: str, cycle: int, raw: bytes) -> None:
+            nonlocal acknowledged_rows, published_payload_bytes
+            send_started = time.perf_counter()
+            confirmation = await producer.send_and_wait(
+                topic,
+                key=f"{_WIND_FARM_ID}:{device}".encode(),
+                value=raw,
+            )
+            assert confirmation.topic == topic
+            ack_latencies.append(time.perf_counter() - send_started)
+            acknowledged_rows += 1
+            published_payload_bytes += len(raw)
+
+        await producer.start()
+        started_at = time.monotonic()
+        try:
+            for sequence in range(_DEVICE_COUNT * _CYCLES):
+                device = _DEVICES[sequence % _DEVICE_COUNT]
+                cycle = sequence // _DEVICE_COUNT
+                sample_time_us = sample_start_us + cycle * 100_000
+                sample_time = (
+                    datetime.fromtimestamp(sample_time_us // 1_000_000, UTC)
+                    .replace(microsecond=sample_time_us % 1_000_000)
+                    .isoformat(timespec="microseconds")
+                    .replace("+00:00", "Z")
+                )
+                batch_id = f"capacity-{cycle}"
+                record_id = wire_record_id(
+                    batch_id=batch_id,
+                    data_level="protocol",
+                    wind_farm_id=_WIND_FARM_ID,
+                    device_id=device,
+                    device_config_id=_DEVICE_CONFIG_ID,
+                    point_table_id=_POINT_TABLE_ID,
+                )
+                raw = (
+                    b'{"schema_version":3,"record_id":'
+                    + json.dumps(record_id).encode()
+                    + b',"batch_id":'
+                    + json.dumps(batch_id).encode()
+                    + b',"wind_farm_id":'
+                    + json.dumps(_WIND_FARM_ID).encode()
+                    + b',"collector_id":"capacity","task_id":"capacity",'
+                    + b'"device_id":'
+                    + json.dumps(device).encode()
+                    + b',"device_type":"wind_turbine","device_config_id":'
+                    + json.dumps(_DEVICE_CONFIG_ID).encode()
+                    + b',"point_table_id":'
+                    + json.dumps(_POINT_TABLE_ID).encode()
+                    + b',"data_level":"protocol","sample_time":'
+                    + json.dumps(sample_time).encode()
+                    + b',"publish_time":'
+                    + json.dumps(sample_time).encode()
+                    + b',"points":'
+                    + point_payloads[cycle]
+                    + b"}"
+                )
+                if device in {_DEVICES[0], _DEVICES[-1]} and cycle in {0, _CYCLES - 1}:
+                    _verify_sample(raw, device=device, cycle=cycle, sample_time_us=sample_time_us)
+                    verified_samples += 1
+                pending.add(asyncio.create_task(publish_one(device, cycle, raw)))
+                peak_pending = max(peak_pending, len(pending))
+                if len(pending) >= max_inflight:
+                    done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+>                   await asyncio.gather(*done)
+
+tests/storage_service/ingestion/test_storage_capacity_publisher.py:202:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests/storage_service/ingestion/test_storage_capacity_publisher.py:141: in publish_one
+    confirmation = await producer.send_and_wait(
+../miniconda312/envs/wind-hub/lib/python3.12/site-packages/aiokafka/producer/producer.py:522: in send_and_wait
+    future = await self.send(topic, value, key, partition, timestamp_ms, headers)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../miniconda312/envs/wind-hub/lib/python3.12/site-packages/aiokafka/producer/producer.py:502: in send
+    fut = await self._message_accumulator.add_message(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <aiokafka.producer.message_accumulator.MessageAccumulator object at 0x73f91887f980>
+tp = TopicPartition(topic='windhub.e2e.history.publisher.20c1dc9ace1b49bca53f448da3158f8a', partition=0)
+key = b'e2e-final:CAP_WTG059'
+value = b'{"schema_version":3,"record_id":"rec_567e7ddad9d247b550c19552d0a653ef0ba5bd96f6dec56ba8a0816d8c8c1cd9","batch_id":"c...int_499","sample_id":"s499","business_point_id":null,"unit":null,"quality":"good","value_type":"f64","value":499.25}]}'
+timeout = -0.00024137779837474227, timestamp_ms = None, headers = []
+
+    async def add_message(
+        self,
+        tp,
+        key,
+        value,
+        timeout,
+        timestamp_ms=None,
+        headers: Sequence = [],
+    ):
+        """Add message to batch by topic-partition
+        If batch is already full this method waits (`timeout` seconds maximum)
+        until batch is drained by send task
+        """
+        while True:
+            if self._closed:
+                # this can happen when producer is closing but try to send some
+                # messages in async task
+                raise ProducerClosed()
+            if self._exception is not None:
+                raise copy.copy(self._exception)
+
+            pending_batches = self._batches.get(tp)
+            if not pending_batches:
+                builder = self.create_builder()
+                batch = self._append_batch(builder, tp)
+            else:
+                batch = pending_batches[-1]
+
+            future = batch.append(key, value, timestamp_ms, headers=headers)
+            if future is not None:
+                return future
+            # Batch is full, can't append data atm,
+            # wake up the sender loop
+            # and wait until batch per topic-partition is drained
+            if not self._waiter_future.done():
+                self._waiter_future.set_result(None)
+
+            start = time.monotonic()
+            await batch.wait_drain(timeout)
+            timeout -= time.monotonic() - start
+            if timeout <= 0:
+>               raise KafkaTimeoutError()
+E               aiokafka.errors.KafkaTimeoutError: KafkaTimeoutError
+
+../miniconda312/envs/wind-hub/lib/python3.12/site-packages/aiokafka/producer/message_accumulator.py:429: KafkaTimeoutError
+------------ generated xml file: /tmp/wind6.KECZ/quietcapacity.xml -------------
+=========================== short test summary info ============================
+FAILED tests/storage_service/ingestion/test_storage_capacity_publisher.py::test_storage_capacity_publisher
+1 failed in 51.11s

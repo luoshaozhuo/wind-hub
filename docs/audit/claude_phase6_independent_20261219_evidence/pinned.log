@@ -1,0 +1,13 @@
+start {'peak_KiB': 52616, 'cpu': 0.334664, 'fd': 4, 'threads': 1, 'db_bytes': 0}
+preference 200
+preference 200
+preference 409
+before {'peak_KiB': 98344, 'cpu': 0.8848069999999999, 'fd': 13, 'threads': 3, 'db_bytes': 2584048}
+/health/ready 100 ms P50 P95 P99 max 1.726 2.504 3.279 5.743
+/api/v1/sessions/current 100 ms P50 P95 P99 max 1.656 2.177 2.755 5.416
+/api/v1/project 100 ms P50 P95 P99 max 6.075 7.624 8.618 12.554
+after {'peak_KiB': 98344, 'cpu': 1.9494420000000001, 'fd': 14, 'threads': 3, 'db_bytes': 3408048}
+0 ready 200 project 200 fault False
+1 ready 200 project 200 fault False
+2 ready 200 project 200 fault True
+closed {'peak_KiB': 102596, 'cpu': 2.473969, 'fd': 4, 'threads': 1, 'db_bytes': 1339409}

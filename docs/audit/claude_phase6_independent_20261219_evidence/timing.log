@@ -1,0 +1,183 @@
+TIMING 713096.142 us GOOD True
+TIMING -42.439 us GOOD False source_quality_or_age
+TIMING -42.439 us GOOD False source_quality_or_age
+F
+=================================== FAILURES ===================================
+____________ test_remote_enable_and_target_with_valid_measurements _____________
+
+env_tokens = PosixPath('/tmp/pytest-of-luosh/pytest-49/test_remote_enable_and_target_0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7582b42067e0>
+
+    @pytest.mark.asyncio
+    async def test_remote_enable_and_target_with_valid_measurements(
+        env_tokens: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """真实 gRPC 使能和 AGC 调度，Commander 替身受理但不提供现场结算。"""
+        stack = _Stack()
+        stack._commander_port = _free_port()
+        database = _seeded_database(
+            env_tokens,
+            bind_port=stack.em_port,
+            redis_port=stack.redis.port,
+            cmd_port=stack._commander_port,
+        )
+        commander = stack.commander
+        commander.install_device()
+        try:
+            await stack.redis.start()
+            await stack.start_commander()
+            await stack.start_config(database)
+            await _run_serve(monkeypatch, stack)
+            assert await _wait_serving(stack)
+            assert await _wait_health(stack, "READY", timeout=6) == "READY"
+            async with stack.channel() as channel:
+                stub = energy_rpc.EnergyManagerServiceStub(channel)
+                common_stub = common_rpc.CommonServiceStub(channel)
+                selected = common.WatchRequest(topic="energy_manager.device_control")
+                selected.filter.Pack(
+                    energy_pb.DeviceControlWatchFilter(
+                        scope=energy_pb.SUBSCRIPTION_SCOPE_FARM,
+                        include_inputs=True,
+                        include_output=True,
+                        include_intermediate=True,
+                    )
+                )
+                results = common.WatchRequest(topic="energy_manager.control_execution")
+                results.filter.Pack(
+                    energy_pb.ControlExecutionWatchFilter(farm_id=FARM_ID, device_ids=[DEVICE_ID])
+                )
+                observations = common_stub.Watch(selected, metadata=_meta(QUERY_TOKEN))
+                executions = common_stub.Watch(results, metadata=_meta(QUERY_TOKEN))
+                headers = await asyncio.wait_for(
+                    asyncio.gather(observations.initial_metadata(), executions.initial_metadata()),
+                    timeout=5,
+                )
+                for metadata in headers:
+                    assert metadata["watch-ready"] == "1"
+                assert not commander.submissions
+                for request in (
+                    energy_pb.SetControlEnabledRequest(
+                        request_id="service",
+                        scope=energy_pb.CONTROL_SCOPE_SERVICE,
+                        enabled=True,
+                    ),
+                    energy_pb.SetControlEnabledRequest(
+                        request_id="mode",
+                        scope=energy_pb.CONTROL_SCOPE_MODE,
+                        enabled=True,
+                        control_mode=energy_pb.CONTROL_MODE_AGC,
+                    ),
+                    energy_pb.SetControlEnabledRequest(
+                        request_id="device",
+                        scope=energy_pb.CONTROL_SCOPE_DEVICE,
+                        enabled=True,
+                        device_id=DEVICE_ID,
+                        channel=energy_pb.CONTROL_CHANNEL_P,
+                    ),
+                ):
+                    result = await stub.SetControlEnabled(
+                        request, metadata=_meta(CONTROL_TOKEN), timeout=3
+                    )
+                    assert result.accepted and result.effective_enabled
+                    assert result.request_id == request.request_id
+                assert not commander.submissions
+                target = energy_pb.SetControlTargetRequest(
+                    request_id="target",
+                    control_mode=energy_pb.CONTROL_MODE_AGC,
+                    target=energy_pb.ControlTarget(p_agc_kw=800.0),
+                )
+                now = datetime.now(UTC)
+                expired = energy_pb.SetControlTargetRequest(
+                    request_id="expired", control_mode=target.control_mode, target=target.target
+                )
+                expired.target_timestamp.FromDatetime(now - timedelta(seconds=2))
+                expired.expires_at.FromDatetime(now - timedelta(seconds=1))
+                with pytest.raises(grpc.RpcError) as rejected:
+                    await stub.SetControlTarget(expired, metadata=_meta(CONTROL_TOKEN), timeout=3)
+                assert rejected.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+                assert not commander.submissions
+                now = datetime.now(UTC)
+                target.target_timestamp.FromDatetime(now)
+                target.expires_at.FromDatetime(now + timedelta(seconds=5))
+                for scoped, expected in (
+                    (
+                        energy_pb.SetControlTargetRequest(device_id=DEVICE_ID),
+                        grpc.StatusCode.PERMISSION_DENIED,
+                    ),
+                    (energy_pb.SetControlTargetRequest(release=True), grpc.StatusCode.INVALID_ARGUMENT),
+                    (
+                        energy_pb.SetControlTargetRequest(device_id="", release=False),
+                        grpc.StatusCode.INVALID_ARGUMENT,
+                    ),
+                    (
+                        energy_pb.SetControlTargetRequest(device_id=DEVICE_ID, release=True),
+                        grpc.StatusCode.INVALID_ARGUMENT,
+                    ),
+                ):
+                    scoped.MergeFrom(target)
+                    with pytest.raises(grpc.RpcError) as unsupported:
+                        await stub.SetControlTarget(scoped, metadata=_meta(CONTROL_TOKEN), timeout=3)
+                    assert unsupported.value.code() == expected
+                    assert not commander.submissions
+                ack = await stub.SetControlTarget(target, metadata=_meta(CONTROL_TOKEN), timeout=3)
+                assert ack.request_id == target.request_id and ack.HasField("processed_at")
+                replay = await stub.SetControlTarget(target, metadata=_meta(CONTROL_TOKEN), timeout=3)
+                assert replay == ack
+                conflict = energy_pb.SetControlTargetRequest()
+                conflict.CopyFrom(target)
+                conflict.target.p_agc_kw = 900.0
+                with pytest.raises(grpc.RpcError) as reused:
+                    await stub.SetControlTarget(conflict, metadata=_meta(CONTROL_TOKEN), timeout=3)
+                assert reused.value.code() == grpc.StatusCode.ALREADY_EXISTS
+                assert ack.accepted and ack.target_valid and ack.accepted_target == target.target
+                await asyncio.wait_for(commander.submitted.wait(), timeout=8)
+                (batch,) = commander.submissions
+                (command,) = batch.commands
+                assert batch.request_id
+                assert command.device_id == DEVICE_ID
+                assert command.point_id == "commander-point-p"
+                assert command.expected_revision == "revision-1"
+                runtime = (
+                    ConfigurationReader(database)
+                    .get_runtime_config(config.SERVICE_ENERGY_MANAGER, SERVICE_ID)
+                    .energy_manager
+                )
+                assert {policy.tolerance for policy in runtime.allocation_policies} == {0.5}
+                assert abs(command.value.double_value / 1000 - target.target.p_agc_kw) <= 0.5
+                # 用实际运行时帧关联原分配、下发和查询，不能用当前周期代替。
+                async with asyncio.timeout(6):
+                    receipt = energy_pb.CommandExecutionUpdate()
+                    first = await executions.read()
+                    assert isinstance(first, common.WatchFrame)
+                    assert first.data.Unpack(receipt)
+                    assert receipt.progress == energy_pb.COMMAND_PROGRESS_ACCEPTED
+                    assert receipt.request_id == batch.request_id and receipt.cycle_id
+                    assert receipt.dispatch_config_hash == first.config_hash and first.config_hash
+                    (accepted_item,) = receipt.items
+                    assert accepted_item.command_id == f"{batch.request_id}-0"
+                    assert accepted_item.channel == energy_pb.CONTROL_CHANNEL_P
+                    assert accepted_item.device_id == DEVICE_ID
+                    observed_input = None
+                    while True:
+                        frame = await observations.read()
+                        assert isinstance(frame, common.WatchFrame)
+                        record = energy_pb.EnergyControlObservation()
+                        assert frame.data.Unpack(record)
+                        if record.HasField("calculation"):
+                            calc = record.calculation
+                            assert calc.cycle_id and calc.config_hash == receipt.dispatch_config_hash
+                            inputs = {v.name: v.sample for v in calc.inputs}
+                            if inputs["selected_target"].value.double_value == 800.0:
+                                assert calc.valid and calc.channel == energy_pb.CONTROL_CHANNEL_P
+                                assert inputs["p_meas"].value.double_value == 500.0
+                                intermediate = {v.name: v.sample for v in calc.intermediate_values}
+                                for name in ("reference", "deadband_target"):
+                                    sample = intermediate[name]
+>                                   assert sample.valid and sample.unit == "kW"
+E                                   assert (False)
+E                                    +  where False = value {\n  double_value: 800\n}\nunit: "kW"\nquality: DATA_QUALITY_GOOD\nsource_timestamp {\n  seconds: 1797673114\n  nanos: 188673000\n}\ninvalid_reason: "source_quality_or_age"\n.valid
+
+tests/energy_manager/test_runtime_service.py:811: AssertionError
+=========================== short test summary info ============================
+FAILED tests/energy_manager/test_runtime_service.py::test_remote_enable_and_target_with_valid_measurements
+1 failed in 2.29s

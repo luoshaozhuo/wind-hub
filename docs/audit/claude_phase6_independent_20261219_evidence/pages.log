@@ -1,0 +1,209 @@
+INFO:     Started server process [1130493]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on https://127.0.0.1:15942 (Press CTRL+C to quit)
+/api/v1/sessions/current 401
+登录 Wind Hub
+
+账号
+登录密码
+登录
+/api/v1/sessions 200
+/api/v1/project 200
+/api/v1/project/backup 200
+/api/v1/deployment 412
+/api/v1/deployment 412
+/api/v1/deployment 412
+wind-hub
+simulation
+设备监控
+运营效益
+能量管理
+数据探索
+数字孪生
+Admin
+Wind Hub
+AI助理
+运行与运维
+系统监控
+基本配置
+任务管理
+系统诊断
+数据治理
+用户管理
+操作审计
+管理
+管理员
+管理员
+系统监控
+
+按当前风场部署应用，查看运行状态与服务链路。
+
+状态刷新失败。已显示的内容为上次结果。
+应用部署
+链路设置
+服务配置
+/api/v1/deployment 412
+/api/v1/publications/current 412
+PAGE Config #/admin/Config 1440  任务管理 系统诊断 数据治理 用户管理 操作审计 管理 管理员 管理员 基本配置  管理当前风场的项目、类型与分组、测点和设备实例。  项目设定 配置关系图 风场与配置库 当前风
+/api/v1/publications/current 412
+/api/v1/diagnostics/catalog 200
+PAGE Debug #/admin/Debug 1440  任务管理 系统诊断 数据治理 用户管理 操作审计 管理 管理员 管理员 系统诊断  按当前电场检查网络、设备协议与模块日志。  请核对当前风场和目标设备后再执行探测或写入。  主
+/api/v1/users 200
+/api/v1/roles 200
+PAGE Users #/admin/Users 1440  任务管理 系统诊断 数据治理 用户管理 操作审计 管理 管理员 管理员 用户管理  查看用户、角色与账号状态。  用户列表  可按账号、姓名或角色筛选。  姓名 	 账号 ID
+/api/v1/audit 200
+PAGE Audit #/admin/Audit 1440  任务管理 系统诊断 数据治理 用户管理 操作审计 管理 管理员 管理员 操作审计  按操作者、操作对象和结果查询管理操作，与模块运行日志分开。  操作记录  时间为浏览器本地时间
+/api/v1/deployment 412
+PAGE Overview #/admin/Overview 1440  任务管理 系统诊断 数据治理 用户管理 操作审计 管理 管理员 管理员 系统监控  按当前风场部署应用，查看运行状态与服务链路。  状态刷新失败。已显示的内容为上次结果。 应用部
+/api/v1/deployment 412
+PAGE TaskConfig #/admin/TaskConfig 1440  任务管理 系统诊断 数据治理 用户管理 操作审计 管理 管理员 管理员 任务管理 任务数据流 数据流 指令流 数据采集与分发 指令通道 · 按配置绑定 现场设备 / 模拟源  原
+/api/v1/project/resources/dev_model 200
+/api/v1/project/resources/dev_model 200
+PAGE Pipeline #/admin/Pipeline 1440  任务管理 系统诊断 数据治理 用户管理 操作审计 管理 管理员 管理员 基本配置  管理当前风场的项目、类型与分组、测点和设备实例。  项目设定 配置关系图 配置关系图 业务策略
+/api/v1/monitor 503
+PAGE DeviceMonitor #/monitoring/DeviceMonitor 1440 生产报表 风光资源 运维工单 电气拓扑 网络拓扑 管理 管理员 管理员 设备总览 simulation 测点查询 监控来源不可用
+/api/v1/monitor 503
+PAGE DeviceFaults #/monitoring/DeviceFaults 1440 生产报表 风光资源 运维工单 电气拓扑 网络拓扑 管理 管理员 管理员 故障信息  查看当前风场的设备故障。  接入状态  尚未接入故障数据。  查看设备总览
+PAGE ProductionReports #/monitoring/ProductionReports 1440 生产报表 风光资源 运维工单 电气拓扑 网络拓扑 管理 管理员 管理员 生产报表  查看当前风场的生产统计。  接入状态  尚未接入生产报表。  查看设备总览
+PAGE WindSolarResources #/monitoring/WindSolarResources 1440 生产报表 风光资源 运维工单 电气拓扑 网络拓扑 管理 管理员 管理员 风光资源  查看当前场站的风况与太阳辐照。  接入状态  尚未接入风光资源数据。  查看设备总览
+PAGE MaintenanceOrders #/monitoring/MaintenanceOrders 1440 生产报表 风光资源 运维工单 电气拓扑 网络拓扑 管理 管理员 管理员 运维工单  查看设备巡检、检修和故障处理工单。  接入状态  尚未接入运维工单数据。  查看设备总览
+PAGE ElectricalTopology #/monitoring/ElectricalTopology 1440 生产报表 风光资源 运维工单 电气拓扑 网络拓扑 管理 管理员 管理员 电气拓扑  查看当前场站的电气连接关系。  接入状态  尚未接入电气拓扑数据。  查看设备总览
+PAGE NetworkTopology #/monitoring/NetworkTopology 1440 生产报表 风光资源 运维工单 电气拓扑 网络拓扑 管理 管理员 管理员 网络拓扑  查看当前场站的设备和网络连接关系。  接入状态  尚未接入现场网络拓扑数据。  查看设备总览
+PAGE BenefitOverview #/benefits/BenefitOverview 1440 风险分析 绩效分析 价值分析 策略优化 管理 管理员 管理员 效益总览  风场及设备 CRPV 综合评估  接入状态  尚未接入运营效益数据  查看历史与实时数据
+PAGE BenefitCost #/benefits/BenefitCost 1440 风险分析 绩效分析 价值分析 策略优化 管理 管理员 管理员 成本分析  投资成本、运营成本、维护成本  接入状态  尚未接入运营效益数据  查看历史与实时数据
+PAGE BenefitRisk #/benefits/BenefitRisk 1440 风险分析 绩效分析 价值分析 策略优化 管理 管理员 管理员 风险分析  设备失效、疲劳损伤、寿命消耗  接入状态  尚未接入运营效益数据  查看历史与实时数据
+PAGE BenefitPerformance #/benefits/BenefitPerformance 1440 风险分析 绩效分析 价值分析 策略优化 管理 管理员 管理员 绩效分析  发电量、可利用率、运行效率  接入状态  尚未接入运营效益数据  查看历史与实时数据
+PAGE BenefitValue #/benefits/BenefitValue 1440 风险分析 绩效分析 价值分析 策略优化 管理 管理员 管理员 价值分析  净收益、剩余价值、全生命周期价值  接入状态  尚未接入运营效益数据  查看历史与实时数据
+PAGE BenefitOptimization #/benefits/BenefitOptimization 1440 风险分析 绩效分析 价值分析 策略优化 管理 管理员 管理员 策略优化  CRPV 多目标权衡与运营策略优化  接入状态  尚未接入运营效益数据  查看历史与实时数据
+/api/v1/energy 503
+PAGE EnergyControl #/energy/EnergyControl 1440 制台 控制参数 运行调试 运行评价 管理 管理员 管理员 控制台 全场控制 单机控制 监控来源不可用
+/api/v1/energy 503
+/api/v1/energy/draft 200
+PAGE EnergyParameters #/energy/EnergyParameters 1440 制台 控制参数 运行调试 运行评价 管理 管理员 管理员 控制参数 全局参数 变更对比 保存草稿 EM 控制闭环 有功 P 无功 Q 全屏 Redis 实时业务值 全场与设备遥测
+/api/v1/energy 503
+/api/v1/project/resources/serv_energy_trial 412
+/api/v1/trials 412
+PAGE EnergyDebug #/energy/EnergyDebug 1440 制台 控制参数 运行调试 运行评价 管理 管理员 管理员 运行调试  从风场观测下钻到设备分配与反馈，区分目标、实测和数据质量。  试验管理 单机响应 群控响应 控制时序 参数整定
+/api/v1/energy 503
+/api/v1/project/resources/serv_energy_trial 412
+/api/v1/trials 412
+/api/v1/statistics 412
+PAGE EnergyResults #/energy/EnergyResults 1440 制台 控制参数 运行调试 运行评价 管理 管理员 管理员 运行评价  工程合格率仅统计合格与不合格事件，账期按本地日历选择。  评价总览 响应评价 持续运行评价 性能分析 考核与归
+/api/v1/statistics 412
+/api/v1/exploration/live 503
+PAGE Explore #/analysis/Explore 1440 具 异常识别 故障归因 对比验证 疲劳损伤 工况归集 模型偏差 管理 管理员 管理员 数据工作台  多通道监看与录波，或查询并下载选定时段的历史数据。  实时数据 历史数据  波形
+/api/v1/exploration/series 412
+PAGE AnalysisMethods #/analysis/AnalysisMethods 1440 具 异常识别 故障归因 对比验证 疲劳损伤 工况归集 模型偏差 管理 管理员 管理员 分析工具  选定一份样本，同时运行多个工具。改变范围后，需重新运行各卡。  未绑定分析设备
+/api/v1/exploration/series 412
+PAGE AnalysisAnomaly #/analysis/AnalysisAnomaly 1440 具 异常识别 故障归因 对比验证 疲劳损伤 工况归集 模型偏差 管理 管理员 管理员 异常识别  筛出偏离正常基线的片段，回看原始信号。  未绑定分析设备  重试 分析数据  采样
+PAGE AnalysisCause #/analysis/AnalysisCause 1440 具 异常识别 故障归因 对比验证 疲劳损伤 工况归集 模型偏差 管理 管理员 管理员 故障归因  对照信号的先后关系，形成待核查线索。  未绑定分析设备  重试 分析数据  采样频
+PAGE AnalysisCompare #/analysis/AnalysisCompare 1440 具 异常识别 故障归因 对比验证 疲劳损伤 工况归集 模型偏差 管理 管理员 管理员 对比验证  同一时间轴上比较两台模拟机组，定量显示差异。  未绑定分析设备  重试 分析数据
+/api/v1/exploration/series 412
+PAGE AnalysisFatigue #/analysis/AnalysisFatigue 1440 具 异常识别 故障归因 对比验证 疲劳损伤 工况归集 模型偏差 管理 管理员 管理员 疲劳损伤  将应力循环与示例 S–N 曲线对照，计算当前窗口的疲劳损伤。  未绑定分析设备
+PAGE AnalysisRegime #/analysis/AnalysisRegime 1440 具 异常识别 故障归因 对比验证 疲劳损伤 工况归集 模型偏差 管理 管理员 管理员 工况归集  从风速和所选信号中提取典型工况，并查看不同工况下的载荷谱。  工况分组 载荷谱 未
+/api/v1/exploration/series 412
+PAGE AnalysisBias #/analysis/AnalysisBias 1440 具 异常识别 故障归因 对比验证 疲劳损伤 工况归集 模型偏差 管理 管理员 管理员 模型偏差  检查实测与给定模型基线的残差。  未绑定分析设备  重试 分析数据  采样频率 1
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [1130493]
+/api/v1/sessions {'POST'}
+/api/v1/sessions/current {'GET'}
+/api/v1/sessions/current {'DELETE'}
+/api/v1/sessions/current/preferences {'PATCH'}
+/api/v1/sessions/current/farm {'PUT'}
+/api/v1/users {'GET'}
+/api/v1/users {'POST'}
+/api/v1/users/{uid} {'PATCH'}
+/api/v1/roles {'GET'}
+/api/v1/users/{uid}/roles {'PUT'}
+/api/v1/confirmations {'POST'}
+/api/v1/operations/{key} {'GET'}
+/api/v1/audit {'GET'}
+/api/v1/audit/exports {'POST'}
+/api/v1/audit/exports/{key} {'GET'}
+/api/v1/project {'GET'}
+/api/v1/project/recovery {'POST'}
+/api/v1/project/backup {'GET'}
+/api/v1/project/changes {'POST'}
+/api/v1/admin/farms {'POST'}
+/api/v1/project/resources/{kind} {'GET'}
+/api/v1/project/dictionary/{kind} {'GET'}
+/api/v1/project/imports {'POST'}
+/api/v1/project/import {'POST'}
+/api/v1/project/approvals {'POST'}
+/api/v1/energy/target {'POST'}
+/api/v1/energy/enable {'POST'}
+/api/v1/trials {'POST'}
+/api/v1/trials/{trial}/abort {'POST'}
+/api/v1/trials/{trial} {'GET'}
+/api/v1/trials/{trial}/rounds {'GET'}
+/api/v1/trials {'GET'}
+/api/v1/statistics {'GET'}
+/api/v1/evaluations {'GET'}
+/api/v1/evaluations/{key} {'GET'}
+/api/v1/evaluations/{key}/reviews {'POST'}
+/api/v1/replays {'POST'}
+/api/v1/replays/{key} {'GET'}
+/api/v1/energy/draft {'GET'}
+/api/v1/energy/draft {'POST'}
+/api/v1/admin/runtime/tasks {'GET'}
+/api/v1/admin/runtime/tasks {'POST'}
+/api/v1/commands {'POST'}
+/api/v1/commands/{key} {'GET'}
+/api/v1/coverage {'GET'}
+/api/v1/control/history {'GET'}
+/api/v1/samples {'GET'}
+/api/v1/exports {'POST'}
+/api/v1/exports/{key} {'GET'}
+/api/v1/files/{key} {'GET'}
+/api/v1/publications/{key} {'GET'}
+/api/v1/publications {'POST'}
+/api/v1/publications/{key}/reload {'POST'}
+/api/v1/observations {'GET'}
+/api/v1/faults {'GET'}
+/api/v1/alarms {'GET'}
+/api/v1/alarms/{key} {'GET'}
+/api/v1/alarms/{key}/ack {'POST'}
+/api/v1/recordings/{key} {'GET'}
+/api/v1/devices/{device} {'GET'}
+/api/v1/energy {'GET'}
+/api/v1/monitor {'GET'}
+/api/v1/exploration/live {'POST'}
+/api/v1/exploration/series {'POST'}
+/api/v1/analysis/plans {'GET'}
+/api/v1/analysis/plans {'POST'}
+/api/v1/analysis/jobs {'POST'}
+/api/v1/analysis/jobs/{key} {'GET'}
+/api/v1/analysis/jobs/{key}/cancel {'POST'}
+/api/v1/deployment {'GET'}
+/api/v1/admin/runtime/overview {'GET'}
+/api/v1/deployment/plans {'POST'}
+/api/v1/deployment/actions {'POST'}
+/api/v1/admin/runtime/registration {'POST'}
+/api/v1/admin/runtime/admin {'GET'}
+/api/v1/admin/runtime/admin {'POST'}
+/api/v1/admin/runtime/storage {'GET'}
+/api/v1/lineage {'GET'}
+/api/v1/assets {'GET'}
+/api/v1/diagnostics/catalog {'GET'}
+/api/v1/diagnostics {'POST'}
+/api/v1/diagnostics/{key} {'GET'}
+/api/v1/logs {'GET'}
+/api/v1/admin/runtime/overview/logs/{key} {'GET'}
+/api/v1/admin/runtime/overview/instance-logs/{key} {'GET'}
+/api/v1/quality {'GET'}
+/api/v1/quality/check {'POST'}
+/health/live {'GET'}
+/health/ready {'GET'}
+ None
+/health/live 200
+/health/ready 200
+/openapi.json 404
+/api/v1/sessions/current 401
+login 200
+workspace-212c5299c84e3bb8138a657f9c031a18b9625829f7f5eff5b5540baa2054683d.sqlite3 [('ok',)] 0
+business.sqlite3 [('ok',)] 0
+management.sqlite3 [('ok',)] 0
+working.sqlite3 [('ok',)] 0

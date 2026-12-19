@@ -1,0 +1,113 @@
+3.12.16 | packaged by Anaconda, Inc. | (main, Oct 26 2026, 20:21:38) [GCC 14.3.0] 3.54.1
+node --version v24.21.0
+npm --version 11.19.0
+docker version --format {{.Server.Version}} 29.2.1
+docker compose version Docker Compose version v5.0.2
+ruff --version ruff 0.8.6
+mypy --version mypy 1.20.2 (compiled: yes)
+python3 -m pytest --version pytest 8.4.2
+wind-hub-admin@0.3.0 ~/wind-hub/src/web_admin
+├── @playwright/test@1.63.0
+├── typescript@5.9.3
+├── vite@7.3.6
+├── vitest@5.0.3
+└── vue@3.5.43
+
+MATCH aiofiles 25.1.0 25.1.0
+MATCH aiohappyeyeballs 2.7.1 2.7.1
+MATCH aiohttp 3.14.5 3.14.5
+MATCH aiokafka 0.14.0 0.14.0
+MATCH aiosignal 1.4.0 1.4.0
+MATCH annotated-doc 0.0.6 0.0.6
+MATCH annotated-types 0.8.0 0.8.0
+MATCH anyio 4.15.1 4.15.1
+MATCH async-timeout 5.0.1 5.0.1
+MATCH asyncpg 0.31.0 0.31.0
+MATCH attrs 26.1.0 26.1.0
+MATCH c104 2.2.1 2.2.1
+MATCH certifi 2026.7.22 2026.7.22
+MATCH click 8.5.1 8.5.1
+MATCH colorama 0.4.6 0.4.6
+MATCH dbus-next 0.2.3 0.2.3
+MATCH fastapi 0.115.14 0.115.14
+MATCH frozenlist 1.8.0 1.8.0
+MATCH googleapis-common-protos 1.76.0 1.76.0
+MATCH grimp 3.13 3.13
+MATCH grpcio 1.84.0 1.84.0
+MATCH grpcio-tools 1.81.1 1.81.1
+MATCH h11 0.16.0 0.16.0
+MATCH hat-aio 0.7.16 0.7.16
+MATCH hat-asn1 0.7.3 0.7.3
+MATCH hat-drivers 0.10.16 0.10.16
+MATCH hat-json 0.6.10 0.6.10
+MATCH hat-peg 0.5.13 0.5.13
+MATCH hat-sbs 0.7.10 0.7.10
+MATCH hat-util 0.6.26 0.6.26
+MATCH httpcore 1.0.9 1.0.9
+MATCH httptools 0.8.0 0.8.0
+MATCH httpx 0.28.1 0.28.1
+MATCH idna 3.19 3.19
+MATCH import-linter 2.6 2.6
+MATCH influxdb-client 1.50.0 1.50.0
+MATCH iniconfig 2.3.0 2.3.0
+MATCH jsonschema 4.26.0 4.26.0
+MATCH jsonschema-specifications 2025.9.1 2025.9.1
+MATCH librt 0.15.0 0.15.0
+MATCH markdown-it-py 4.2.0 4.2.0
+MATCH mdurl 0.1.2 0.1.2
+MATCH multidict 6.9.1 6.9.1
+MATCH mypy 1.20.2 1.20.2
+MATCH mypy-extensions 1.1.0 1.1.0
+MATCH mypy-protobuf 5.1.0 5.1.0
+MATCH nats-py 2.16.0 2.16.0
+MATCH opentelemetry-api 1.45.2 1.45.2
+MATCH opentelemetry-exporter-otlp-common 0.66b2 0.66b2
+MATCH opentelemetry-exporter-otlp-proto-common 1.45.2 1.45.2
+MATCH opentelemetry-exporter-otlp-proto-grpc 1.45.2 1.45.2
+MATCH opentelemetry-proto 1.45.2 1.45.2
+MATCH opentelemetry-sdk 1.45.2 1.45.2
+MATCH opentelemetry-semantic-conventions 0.66b2 0.66b2
+MATCH packaging 26.3 26.3
+MATCH pathspec 1.1.1 1.1.1
+MATCH pluggy 1.6.0 1.6.0
+MATCH prometheus-client 0.21.1 0.21.1
+MATCH prompt-toolkit 3.0.53 3.0.53
+MATCH propcache 0.5.4 0.5.4
+MATCH protobuf 6.33.6 6.33.6
+MATCH pyads 3.6.0 3.6.0
+MATCH pydantic 2.13.5 2.13.5
+MATCH pydantic-core 2.46.5 2.46.5
+MATCH pygments 2.21.0 2.21.0
+MATCH pymodbus 3.15.0 3.15.0
+MATCH pytest 8.4.2 8.4.2
+MATCH pytest-asyncio 0.24.0 0.24.0
+MATCH python-dateutil 2.9.0.post0 2.9.0.post0
+MATCH python-dotenv 1.2.3 1.2.3
+MATCH python-jsonlogic 0.2.0 0.2.0
+MATCH pyyaml 6.0.4 6.0.4
+MATCH reactivex 5.1.0 5.1.0
+MATCH referencing 0.37.0 0.37.0
+MATCH rich 13.9.4 13.9.4
+MATCH rpds-py 2026.9.1 2026.9.1
+MATCH ruff 0.8.6 0.8.6
+MATCH setuptools 84.0.0 84.0.0
+MATCH shellingham 1.5.4 1.5.4
+MATCH six 1.17.0 1.17.0
+MATCH starlette 0.46.2 0.46.2
+MATCH taos-ws-py 0.7.1 0.7.1
+MATCH tomli-w 1.2.0 1.2.0
+MATCH transitions 0.9.3 0.9.3
+MATCH typer 0.27.3 0.27.3
+MATCH types-aiofiles 25.1.0.20260518 25.1.0.20260518
+MATCH types-grpcio 1.84.0.20261021 1.84.0.20261021
+MATCH types-protobuf 7.35.1.20260906 7.35.1.20260906
+MATCH types-pyyaml 6.0.12.20260906 6.0.12.20260906
+MATCH typing-extensions 4.16.0 4.16.0
+MATCH typing-inspection 0.4.4 0.4.4
+MATCH urllib3 2.8.0 2.8.0
+MATCH uvicorn 0.32.1 0.32.1
+MATCH uvloop 0.22.1 0.22.1
+MATCH watchfiles 1.2.0 1.2.0
+MATCH wcwidth 0.9.4 0.9.4
+MATCH websockets 17.1 17.1
+MATCH yarl 1.25.1 1.25.1

@@ -1,0 +1,428 @@
+INFO:     Started server process [1166786]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on https://127.0.0.1:15946 (Press CTRL+C to quit)
+/api/v1/sessions/current 401
+登录 Wind Hub
+
+账号
+登录密码
+登录
+/api/v1/sessions 200
+/api/v1/project 200
+/api/v1/project/backup 200
+/api/v1/deployment 412
+/api/v1/deployment 412
+/api/v1/deployment 412
+wind-hub
+simulation
+Wind Hub
+管理
+Admin
+系统监控
+
+按当前风场部署应用，查看运行状态与服务链路。
+
+状态刷新失败。已显示的内容为上次结果。
+应用部署
+链路设置
+服务配置
+/api/v1/deployment 412
+/api/v1/publications/current 412
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+/api/v1/publications/current 412
+/api/v1/publications/current 412
+BUTTONS Config ["显示侧栏","切换到浅色主题","用户菜单","AI助理","新增风场","上传 DB","从 Config Service 加载 DB","导出 DB","推送到 Config Service","通知模块"]
+OFFLINE Config 0
+ONLINE Config 200
+PAGE Config #/admin/Config 390  风场与配置库 当前风场 simulation 新增风场 DB Hash DB 版本 2.3.0 未推送 212c5299c84e3bb8138a657f9c031a18b9625
+/api/v1/diagnostics/catalog 200
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+/api/v1/diagnostics/catalog 200
+BUTTONS Debug ["显示侧栏","切换到浅色主题","用户菜单","AI助理","开始主机探测"]
+OFFLINE Debug 0
+ONLINE Debug 200
+/api/v1/diagnostics/catalog 200
+PAGE Debug #/admin/Debug 390 执行探测或写入。  主机探测 端口探测 协议测试 运行日志 主机探测  按网段列出有响应的主机。  IPv4 网段 选择已登记网段 仅检查当前风场已登记对象。 开始主机探测
+/api/v1/users 200
+/api/v1/roles 200
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+/api/v1/users 200
+/api/v1/roles 200
+BUTTONS Users ["显示侧栏","切换到浅色主题","用户菜单","AI助理","编辑用户 admin","授权","新增用户"]
+OFFLINE Users 0
+ONLINE Users 200
+/api/v1/users 200
+/api/v1/roles 200
+PAGE Users #/admin/Users 390 姓名 	 账号 ID 	 状态 	 操作 管理员 	 admin 	 启用 	 编辑 授权 新增用户 共 1 条 自动 (9)
+/api/v1/audit 200
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+/api/v1/audit 200
+/api/v1/audit 200
+BUTTONS Audit ["显示侧栏","切换到浅色主题","用户菜单","AI助理","导出筛选结果 CSV（16 条）","查看记录 11aa9ec64c956bc98d028e3042b4d570","查看记录 d4e9e68012c23842d1a7539ba17abf19","查看记录 4c9f7c9b307976a83ffadea76c53d73d","查看记录 7a1d356e8c195df864dffdad014e2acb","上一页","下一页"]
+OFFLINE Audit 0
+ONLINE Audit 200
+/api/v1/audit 200
+PAGE Audit #/admin/Audit 390  时间为浏览器本地时间。  导出筛选结果 CSV（16 条） 搜索 时间范围（本地时间） - 类别 全部 结果 全部 操作 	 结果 	 详情 GET /api/v1/projec
+/api/v1/deployment 412
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+/api/v1/deployment 412
+/api/v1/deployment 412
+BUTTONS Overview ["显示侧栏","切换到浅色主题","用户菜单","AI助理"]
+OFFLINE Overview 0
+ONLINE Overview 200
+/api/v1/deployment 412
+PAGE Overview #/admin/Overview 390 容为上次结果。 应用部署 链路设置 服务配置
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+BUTTONS TaskConfig ["显示侧栏","切换到浅色主题","用户菜单","AI助理","配置输出目标","配置目标设备","配置数据生成任务","配置采集任务","配置分发任务","配置指令任务","配置网关任务"]
+OFFLINE TaskConfig 0
+ONLINE TaskConfig 200
+PAGE TaskConfig #/admin/TaskConfig 390 设备 / 模拟源  原始测点与接入协议  消息代理  采集到分发的中转  输出目标  Sink 实例 · Redis、Kafka 等  目标设备  当前风场设备实例  数据生成任务
+/api/v1/project/resources/dev_model 200
+/api/v1/project/resources/dev_model 200
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+/api/v1/project/resources/dev_model 200
+/api/v1/project/resources/dev_model 200
+BUTTONS Pipeline ["显示侧栏","切换到浅色主题","用户菜单","AI助理","业务策略与审核","数据类型与协议，内置字典","单位，内置字典","物理量，内置字典","业务点，已配置","测点集，已配置","测点，已配置","点表，已配置","测点分组，已配置","设备型号，已配置","设备分组，已配置","设备实例，已配置","放大","缩小","适应画布","关闭此对话框","新增","按 编号 排序","按 编号 过滤","按 名称 排序","按 名称 过滤","按 设备类型 排序","按 设备类型 过滤","按 点表 排序","按 点表 过滤","按 说明 排序","按 说明 过滤","编辑","删除","编辑","删除","编辑","删除","编辑","删除","编辑","删除","编辑","删除","编辑","删除"]
+OFFLINE Pipeline 0
+ONLINE Pipeline 200
+PAGE Pipeline #/admin/Pipeline 390  配置关系图 业务策略与审核 已配置 8 内置字典 未配置 缺少上游 数据类型与协议 协议、原始类型与 IEC 104 字典 内置字典 单位 工程单位及换算规则 内置字典 物理量
+/api/v1/monitor 503
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+/api/v1/monitor 503
+/api/v1/monitor 503
+BUTTONS DeviceMonitor ["显示侧栏","切换到浅色主题","用户菜单","AI助理","测点查询"]
+OFFLINE DeviceMonitor 0
+/api/v1/monitor 503
+ONLINE DeviceMonitor 200
+PAGE DeviceMonitor #/monitoring/DeviceMonitor 390
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+BUTTONS DeviceFaults ["显示侧栏","切换到浅色主题","用户菜单","AI助理","查看设备总览"]
+OFFLINE DeviceFaults 0
+ONLINE DeviceFaults 200
+PAGE DeviceFaults #/monitoring/DeviceFaults 390
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+BUTTONS ProductionReports ["显示侧栏","切换到浅色主题","用户菜单","AI助理","查看设备总览"]
+OFFLINE ProductionReports 0
+ONLINE ProductionReports 200
+PAGE ProductionReports #/monitoring/ProductionReports 390
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+BUTTONS WindSolarResources ["显示侧栏","切换到浅色主题","用户菜单","AI助理","查看设备总览"]
+OFFLINE WindSolarResources 0
+ONLINE WindSolarResources 200
+PAGE WindSolarResources #/monitoring/WindSolarResources 390 看设备总览
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+BUTTONS MaintenanceOrders ["显示侧栏","切换到浅色主题","用户菜单","AI助理","查看设备总览"]
+OFFLINE MaintenanceOrders 0
+ONLINE MaintenanceOrders 200
+PAGE MaintenanceOrders #/monitoring/MaintenanceOrders 390  查看设备总览
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+BUTTONS ElectricalTopology ["显示侧栏","切换到浅色主题","用户菜单","AI助理","查看设备总览"]
+OFFLINE ElectricalTopology 0
+ONLINE ElectricalTopology 200
+PAGE ElectricalTopology #/monitoring/ElectricalTopology 390 设备总览
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+BUTTONS NetworkTopology ["显示侧栏","切换到浅色主题","用户菜单","AI助理","查看设备总览"]
+OFFLINE NetworkTopology 0
+ONLINE NetworkTopology 200
+PAGE NetworkTopology #/monitoring/NetworkTopology 390 。  查看设备总览
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+BUTTONS BenefitOverview ["显示侧栏","切换到浅色主题","用户菜单","AI助理","查看历史与实时数据"]
+OFFLINE BenefitOverview 0
+ONLINE BenefitOverview 200
+PAGE BenefitOverview #/benefits/BenefitOverview 390 历史与实时数据
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+BUTTONS BenefitCost ["显示侧栏","切换到浅色主题","用户菜单","AI助理","查看历史与实时数据"]
+OFFLINE BenefitCost 0
+ONLINE BenefitCost 200
+PAGE BenefitCost #/benefits/BenefitCost 390 史与实时数据
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+BUTTONS BenefitRisk ["显示侧栏","切换到浅色主题","用户菜单","AI助理","查看历史与实时数据"]
+OFFLINE BenefitRisk 0
+ONLINE BenefitRisk 200
+PAGE BenefitRisk #/benefits/BenefitRisk 390 史与实时数据
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+BUTTONS BenefitPerformance ["显示侧栏","切换到浅色主题","用户菜单","AI助理","查看历史与实时数据"]
+OFFLINE BenefitPerformance 0
+ONLINE BenefitPerformance 200
+PAGE BenefitPerformance #/benefits/BenefitPerformance 390 与实时数据
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+BUTTONS BenefitValue ["显示侧栏","切换到浅色主题","用户菜单","AI助理","查看历史与实时数据"]
+OFFLINE BenefitValue 0
+ONLINE BenefitValue 200
+PAGE BenefitValue #/benefits/BenefitValue 390 看历史与实时数据
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+BUTTONS BenefitOptimization ["显示侧栏","切换到浅色主题","用户菜单","AI助理","查看历史与实时数据"]
+OFFLINE BenefitOptimization 0
+ONLINE BenefitOptimization 200
+PAGE BenefitOptimization #/benefits/BenefitOptimization 390 查看历史与实时数据
+/api/v1/energy 503
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+/api/v1/energy 503
+/api/v1/energy 503
+BUTTONS EnergyControl ["显示侧栏","切换到浅色主题","用户菜单","AI助理"]
+OFFLINE EnergyControl 0
+/api/v1/energy 503
+ONLINE EnergyControl 200
+PAGE EnergyControl #/energy/EnergyControl 390
+/api/v1/energy/draft 200
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+/api/v1/energy/draft 200
+BUTTONS EnergyParameters ["显示侧栏","切换到浅色主题","用户菜单","AI助理","全局参数","变更对比","保存草稿","全屏","测点绑定\n业务点映射\n8 个业务测点","信号处理\n窗口差分\n低通时间常数 0.5 s","设备状态评估\n参与分配\n状态有效期 3 s","可用功率计算\n风机功率曲线\n6 个曲线节点","设备能力计算\n矩形能力模型\n额定视在容量 3300 kVA","目标接入\nAGC · gRPC\n目标有效期 2 s","内部目标生成\nINR · 事件响应\n动作阈值 0.2 Hz/s","有功模式仲裁\n固定优先级\nINR ＞ PFR ＞ AGC","有功目标计算\nAGC · 模式专属计算\n控制周期 1 s","有功控制器\nAGC · 直接控制\n输出下限 0 kW","有功分配\nAGC · 上调 · 比例分配\n等分 / 比例 / 优先 / 优化","无功模式仲裁\n固定优先级\nPVR ＞ AVC","无功目标计算\nAVC · 无功目标\n控制周期 1 s","无功控制器\nAVC · 直接控制\n输出下限 -4500 kvar","无功分配\nAVC · 上调 · 比例分配\n等分 / 比例 / 优先 / 优化","P/Q 联合仲裁\n联合能力约束\n配置一致性 / 候选有效性","安全校验\n指令出站校验\n权限 / 状态 / 约束 / 时效","指令生成\nAGC · 功率跟踪\n指令下限 0 kW","执行结果跟踪\n轮询查询\n查询周期 1 s","放大","缩小","适应画布"]
+OFFLINE EnergyParameters 0
+ONLINE EnergyParameters 200
+PAGE EnergyParameters #/energy/EnergyParameters 390 dis 实时业务值 全场与设备遥测 测点绑定 业务点映射 8 个业务测点 信号处理 窗口差分 低通时间常数 0.5 s 设备状态评估 参与分配 状态有效期 3 s 可用功率计算 风
+/api/v1/energy 503
+/api/v1/project/resources/serv_energy_trial 412
+/api/v1/trials 412
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+/api/v1/energy 503
+/api/v1/project/resources/serv_energy_trial 412
+/api/v1/trials 412
+/api/v1/energy 503
+/api/v1/project/resources/serv_energy_trial 412
+/api/v1/trials 412
+BUTTONS EnergyDebug ["显示侧栏","切换到浅色主题","用户菜单","AI助理"]
+OFFLINE EnergyDebug 0
+/api/v1/energy 503
+/api/v1/project/resources/serv_energy_trial 412
+ONLINE EnergyDebug 200
+/api/v1/trials 412
+PAGE EnergyDebug #/energy/EnergyDebug 390 机响应 群控响应 控制时序 参数整定 试验记录 生效方案 方案 	 设备数 	 轮次 暂无数据 准入与控制范围  未绑定唯一服务实例  监控来源不可用
+/api/v1/statistics 412
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+/api/v1/statistics 412
+/api/v1/statistics 412
+BUTTONS EnergyResults ["显示侧栏","切换到浅色主题","用户菜单","AI助理","刷新"]
+OFFLINE EnergyResults 0
+/api/v1/statistics 412
+ONLINE EnergyResults 200
+PAGE EnergyResults #/energy/EnergyResults 390 价 持续运行评价 性能分析 考核与归因 评价规则 对象层级（自动） 自然日 刷新  未绑定唯一服务实例
+/api/v1/exploration/live 503
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+/api/v1/exploration/live 503
+/api/v1/exploration/live 503
+BUTTONS Explore ["显示侧栏","切换到浅色主题","用户菜单","AI助理","暂停预览","开始录波","下载录波 CSV","查看上次录波","关闭此标签","关闭此标签","关闭此标签","绘图选项"]
+OFFLINE Explore 0
+/api/v1/exploration/live 503
+ONLINE Explore 200
+PAGE Explore #/analysis/Explore 390   波形更新失败，正在重试。参数无效  10 分钟 30 分钟 1 小时 min 采样中 WTG-01 采集变量 有功功率 无功功率 电网频率 绘图选项
+/api/v1/exploration/series 412
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+/api/v1/exploration/series 412
+BUTTONS AnalysisMethods ["显示侧栏","切换到浅色主题","用户菜单","AI助理","重试","保存范围","移除时频域分析","运行分析","添加工具"]
+OFFLINE AnalysisMethods 0
+ONLINE AnalysisMethods 200
+/api/v1/exploration/series 412
+PAGE AnalysisMethods #/analysis/AnalysisMethods 390 设备  重试 数据范围  采样频率 1 Hz · 时间为样本起点后的秒数  保存范围 设备 WTG-01 测点 有功功率（kW） 起点 0 s 样本窗口 240 点 数据预览  W
+/api/v1/exploration/series 412
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+/api/v1/exploration/series 412
+BUTTONS AnalysisAnomaly ["显示侧栏","切换到浅色主题","用户菜单","AI助理","重试","预览数据","保存数据范围","运行分析"]
+OFFLINE AnalysisAnomaly 0
+ONLINE AnalysisAnomaly 200
+/api/v1/exploration/series 412
+PAGE AnalysisAnomaly #/analysis/AnalysisAnomaly 390   采样频率 1 Hz · 时间为样本起点后的秒数  预览数据 保存数据范围 设备 WTG-01 测点 有功功率（kW） 起点 0 s 样本窗口 240 点 分析设置  已选用此主
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+/api/v1/exploration/series 412
+BUTTONS AnalysisCause ["显示侧栏","切换到浅色主题","用户菜单","AI助理","重试","预览数据","保存数据范围","运行分析","带到分析工具"]
+OFFLINE AnalysisCause 0
+ONLINE AnalysisCause 200
+/api/v1/exploration/series 412
+PAGE AnalysisCause #/analysis/AnalysisCause 390  采样频率 1 Hz · 时间为样本起点后的秒数  预览数据 保存数据范围 设备 WTG-01 测点 有功功率（kW） 起点 0 s 样本窗口 240 点 分析设置  已选用主题预
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+/api/v1/exploration/series 412
+BUTTONS AnalysisCompare ["显示侧栏","切换到浅色主题","用户菜单","AI助理","重试","预览数据","保存数据范围","运行分析"]
+OFFLINE AnalysisCompare 0
+ONLINE AnalysisCompare 200
+/api/v1/exploration/series 412
+PAGE AnalysisCompare #/analysis/AnalysisCompare 390 析数据  采样频率 1 Hz · 时间为样本起点后的秒数  预览数据 保存数据范围 设备 WTG-01 测点 有功功率（kW） 起点 0 s 样本窗口 240 点 分析设置  已选
+/api/v1/exploration/series 412
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+/api/v1/exploration/series 412
+BUTTONS AnalysisFatigue ["显示侧栏","切换到浅色主题","用户菜单","AI助理","重试","预览数据","保存数据范围","运行分析"]
+OFFLINE AnalysisFatigue 0
+ONLINE AnalysisFatigue 200
+/api/v1/exploration/series 412
+PAGE AnalysisFatigue #/analysis/AnalysisFatigue 390 设备  重试 分析数据  采样频率 1 Hz · 时间为样本起点后的秒数  预览数据 保存数据范围 设备 WTG-01 测点 塔筒载荷（kN·m） 起点 0 s 样本窗口 240
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+/api/v1/exploration/series 412
+BUTTONS AnalysisRegime ["显示侧栏","切换到浅色主题","用户菜单","AI助理","重试","预览数据","保存数据范围","运行分析","带到分析工具"]
+OFFLINE AnalysisRegime 0
+ONLINE AnalysisRegime 200
+/api/v1/exploration/series 412
+PAGE AnalysisRegime #/analysis/AnalysisRegime 390 荷谱 未绑定分析设备  重试 分析数据  采样频率 1 Hz · 时间为样本起点后的秒数  预览数据 保存数据范围 设备 WTG-01 测点 有功功率（kW） 起点 0 s 样本窗
+/api/v1/sessions/current 200
+/api/v1/project 200
+/api/v1/project/backup 200
+/api/v1/exploration/series 412
+BUTTONS AnalysisBias ["显示侧栏","切换到浅色主题","用户菜单","AI助理","重试","预览数据","保存数据范围","运行分析"]
+OFFLINE AnalysisBias 0
+ONLINE AnalysisBias 200
+/api/v1/exploration/series 412
+PAGE AnalysisBias #/analysis/AnalysisBias 390 频率 1 Hz · 时间为样本起点后的秒数  预览数据 保存数据范围 设备 WTG-01 测点 有功功率（kW） 起点 0 s 样本窗口 240 点 分析设置  已选用此主题的专属
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [1166786]
+/api/v1/sessions {'POST'}
+/api/v1/sessions/current {'GET'}
+/api/v1/sessions/current {'DELETE'}
+/api/v1/sessions/current/preferences {'PATCH'}
+/api/v1/sessions/current/farm {'PUT'}
+/api/v1/users {'GET'}
+/api/v1/users {'POST'}
+/api/v1/users/{uid} {'PATCH'}
+/api/v1/roles {'GET'}
+/api/v1/users/{uid}/roles {'PUT'}
+/api/v1/confirmations {'POST'}
+/api/v1/operations/{key} {'GET'}
+/api/v1/audit {'GET'}
+/api/v1/audit/exports {'POST'}
+/api/v1/audit/exports/{key} {'GET'}
+/api/v1/project {'GET'}
+/api/v1/project/recovery {'POST'}
+/api/v1/project/backup {'GET'}
+/api/v1/project/changes {'POST'}
+/api/v1/admin/farms {'POST'}
+/api/v1/project/resources/{kind} {'GET'}
+/api/v1/project/dictionary/{kind} {'GET'}
+/api/v1/project/imports {'POST'}
+/api/v1/project/import {'POST'}
+/api/v1/project/approvals {'POST'}
+/api/v1/energy/target {'POST'}
+/api/v1/energy/enable {'POST'}
+/api/v1/trials {'POST'}
+/api/v1/trials/{trial}/abort {'POST'}
+/api/v1/trials/{trial} {'GET'}
+/api/v1/trials/{trial}/rounds {'GET'}
+/api/v1/trials {'GET'}
+/api/v1/statistics {'GET'}
+/api/v1/evaluations {'GET'}
+/api/v1/evaluations/{key} {'GET'}
+/api/v1/evaluations/{key}/reviews {'POST'}
+/api/v1/replays {'POST'}
+/api/v1/replays/{key} {'GET'}
+/api/v1/energy/draft {'GET'}
+/api/v1/energy/draft {'POST'}
+/api/v1/admin/runtime/tasks {'GET'}
+/api/v1/admin/runtime/tasks {'POST'}
+/api/v1/commands {'POST'}
+/api/v1/commands/{key} {'GET'}
+/api/v1/coverage {'GET'}
+/api/v1/control/history {'GET'}
+/api/v1/samples {'GET'}
+/api/v1/exports {'POST'}
+/api/v1/exports/{key} {'GET'}
+/api/v1/files/{key} {'GET'}
+/api/v1/publications/{key} {'GET'}
+/api/v1/publications {'POST'}
+/api/v1/publications/{key}/reload {'POST'}
+/api/v1/observations {'GET'}
+/api/v1/faults {'GET'}
+/api/v1/alarms {'GET'}
+/api/v1/alarms/{key} {'GET'}
+/api/v1/alarms/{key}/ack {'POST'}
+/api/v1/recordings/{key} {'GET'}
+/api/v1/devices/{device} {'GET'}
+/api/v1/energy {'GET'}
+/api/v1/monitor {'GET'}
+/api/v1/exploration/live {'POST'}
+/api/v1/exploration/series {'POST'}
+/api/v1/analysis/plans {'GET'}
+/api/v1/analysis/plans {'POST'}
+/api/v1/analysis/jobs {'POST'}
+/api/v1/analysis/jobs/{key} {'GET'}
+/api/v1/analysis/jobs/{key}/cancel {'POST'}
+/api/v1/deployment {'GET'}
+/api/v1/admin/runtime/overview {'GET'}
+/api/v1/deployment/plans {'POST'}
+/api/v1/deployment/actions {'POST'}
+/api/v1/admin/runtime/registration {'POST'}
+/api/v1/admin/runtime/admin {'GET'}
+/api/v1/admin/runtime/admin {'POST'}
+/api/v1/admin/runtime/storage {'GET'}
+/api/v1/lineage {'GET'}
+/api/v1/assets {'GET'}
+/api/v1/diagnostics/catalog {'GET'}
+/api/v1/diagnostics {'POST'}
+/api/v1/diagnostics/{key} {'GET'}
+/api/v1/logs {'GET'}
+/api/v1/admin/runtime/overview/logs/{key} {'GET'}
+/api/v1/admin/runtime/overview/instance-logs/{key} {'GET'}
+/api/v1/quality {'GET'}
+/api/v1/quality/check {'POST'}
+/health/live {'GET'}
+/health/ready {'GET'}
+ None
+/health/live 200
+/health/ready 200
+/openapi.json 404
+/api/v1/sessions/current 401
+login 200
+workspace-212c5299c84e3bb8138a657f9c031a18b9625829f7f5eff5b5540baa2054683d.sqlite3 [('ok',)] 0
+business.sqlite3 [('ok',)] 0
+management.sqlite3 [('ok',)] 0
+working.sqlite3 [('ok',)] 0

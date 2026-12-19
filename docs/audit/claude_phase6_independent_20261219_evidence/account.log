@@ -1,0 +1,5 @@
+start {'peak_KiB': 52556, 'cpu': 0.413602, 'fd': 4, 'threads': 1, 'db_bytes': 0}
+reader no grants: no farms
+user list: 403
+farm selection: 403
+logout: 401 on subsequent read
