@@ -13,6 +13,7 @@ from pathlib import Path
 from configuration_service.mutations import (
     _validate_cross_resource_contracts,
     _validate_point_identity,
+    validate_energy_configs,
 )
 from configuration_service.view_snapshot import SCHEMA_RESOURCES, official_views
 from contracts import configuration_pb2 as pb
@@ -53,6 +54,8 @@ def _check_db(path: Path) -> None:
         # Referential FKs alone cannot prove cross-Service physical ownership.
         _validate_point_identity(db)
         _validate_cross_resource_contracts(db)
+        db.row_factory = sqlite3.Row
+        validate_energy_configs(db)
 
 
 class DatabaseTransfer:

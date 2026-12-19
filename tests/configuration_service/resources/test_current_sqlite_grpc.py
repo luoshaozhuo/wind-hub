@@ -795,7 +795,7 @@ def test_runtime_dtos_match_the_same_database_revision(
             assert dto.farm.enabled and dto.farm.farm_id
 
 
-def test_configuration_rejects_evaluator_until_schema_is_provisioned(
+def test_configuration_rejects_unknown_evaluator(
     live_configuration: LiveConfiguration,
 ) -> None:
     configuration, _, _ = live_configuration
@@ -806,4 +806,73 @@ def test_configuration_rejects_evaluator_until_schema_is_provisioned(
             ),
             timeout=5,
         )
-    assert error.value.code() == grpc.StatusCode.FAILED_PRECONDITION
+    assert error.value.code() == grpc.StatusCode.NOT_FOUND
+
+
+def test_evaluator_requires_business_delivery(
+    live_configuration: LiveConfiguration, tmp_path: Path
+) -> None:
+    from contracts import energy_evaluator_config_pb2 as ee
+
+    configuration, _, _ = live_configuration
+    request = config.GetServiceRuntimeConfigRequest(
+        service_id="ee-01", service_type=config.SERVICE_ENERGY_EVALUATOR
+    )
+    with sqlite3.connect(tmp_path / "configuration.sqlite3") as db:
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute(
+            """INSERT INTO serv_energy_evaluator VALUES
+            ('ee-01','configuration','simulation','ee','127.0.0.1',50071,1,?)""",
+            (ee.ServiceOptions(queue_limit=32, result_path="/data/ee.db").SerializeToString(),),
+        )
+        db.execute(
+            """INSERT INTO serv_evaluation_basis VALUES
+            ('basis','simulation','doc','v1',0,NULL,?)""",
+            (
+                ee.BasisOptions(
+                    title="test",
+                    issuer="lab",
+                    category="internal",
+                    region="local",
+                    source_ref="doc",
+                ).SerializeToString(),
+            ),
+        )
+        db.execute(
+            "INSERT INTO serv_evaluation_rule VALUES ('rule','basis','one','tracking',?)",
+            (ee.RuleOptions(algorithm_version="1").SerializeToString(),),
+        )
+        task = ee.TaskOptions(target_scope="device", target_ids=["WTG_SIM01"])
+        task.signal_bindings.add(
+            device_id="WTG_SIM01",
+            role="pitch",
+            business_point_id="blade_1_pitch_angle",
+            unit="degree",
+            period_ms=100,
+            max_gap_ms=300,
+        )
+        db.execute(
+            """INSERT INTO task_evaluation VALUES
+            ('task','ee-01','rule','power_history_sim',0,0,?)""",
+            (task.SerializeToString(),),
+        )
+        db.commit()
+        with pytest.raises(grpc.RpcError) as error:
+            configuration.GetServiceRuntimeConfig(request, timeout=5)
+        assert error.value.code() == grpc.StatusCode.FAILED_PRECONDITION
+        assert "business" in error.value.details()
+        db.execute("UPDATE task_delivery SET data_level='business' WHERE id='power_history_sim'")
+        db.commit()
+        dto = configuration.GetServiceRuntimeConfig(request, timeout=5).energy_evaluator
+        assert dto.tasks[0].options == task
+        assert dto.rules[0].basis_id == dto.bases[0].id == "basis"
+        assert dto.sources[0].topic == "windhub-history"
+        assert dto.sources[0].cluster_ref == "kafka"
+        assert "WTG_SIM01" in dto.sources[0].device_ids
+        task.signal_bindings[0].unit = "kilowatt"
+        db.execute("UPDATE task_evaluation SET options=?", (task.SerializeToString(),))
+        db.commit()
+        with pytest.raises(grpc.RpcError) as error:
+            configuration.GetServiceRuntimeConfig(request, timeout=5)
+        assert error.value.code() == grpc.StatusCode.FAILED_PRECONDITION
+        assert "unit mismatch" in error.value.details()

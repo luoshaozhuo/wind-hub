@@ -11,6 +11,7 @@ from contextlib import closing
 from pathlib import Path
 
 from configuration_service.energy_runtime import assemble_energy_manager
+from configuration_service.evaluation_runtime import validate_evaluations
 from configuration_service.infrastructure import validate_infrastructure
 from configuration_service.resources import _quote, _source_table
 from configuration_service.sink_ownership import validate_sink_ownership
@@ -352,8 +353,7 @@ class ConfigurationWriter:
                 entry.key.CopyFrom(mutation.key)
             _validate_point_identity(db)
             _validate_cross_resource_contracts(db)
-            for (energy_service_id,) in db.execute("SELECT id FROM serv_energy_manager"):
-                assemble_energy_manager(db, energy_service_id)
+            validate_energy_configs(db)
             reply.config_hash = global_config_hash(db)
             db.commit()
         self._replays[request.request_id] = (digest, reply.SerializeToString(deterministic=True))
@@ -361,3 +361,10 @@ class ConfigurationWriter:
         if len(self._replays) > _MAX_REPLAY_CACHE:
             self._replays.popitem(last=False)
         return reply
+
+
+def validate_energy_configs(db: sqlite3.Connection) -> None:
+    """写入、启动与恢复共用能量管理和评价配置校验。"""
+    validate_evaluations(db)
+    for (energy_service_id,) in db.execute("SELECT id FROM serv_energy_manager"):
+        assemble_energy_manager(db, energy_service_id)

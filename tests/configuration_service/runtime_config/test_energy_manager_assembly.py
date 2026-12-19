@@ -708,3 +708,33 @@ def test_publication_and_runtime_agree_on_physical_models() -> None:
     compare(True)
     pv.temperature_reference_c = 71
     compare(False)
+
+
+def test_trial_binding_and_budget(seeded_db: sqlite3.Connection) -> None:
+    plan = config_pb.TrialPlan(
+        plan_id="plan",
+        device_ids=[DEVICE_ID],
+        channel=energy_pb.CONTROL_CHANNEL_P,
+        algorithm_id="EQUAL",
+        repeats=2,
+        max_wait_ms=100,
+        hold_ms=200,
+        recovery_ms=300,
+        total_budget_ms=1200,
+        enabled=True,
+    )
+    plan.cases.add(step=5, unit="kW")
+    seeded_db.execute(
+        "INSERT INTO serv_energy_trial VALUES(?,?,1,?)",
+        (plan.plan_id, SERVICE_ID, plan.SerializeToString(deterministic=True)),
+    )
+    assert list(assemble_energy_manager(seeded_db, SERVICE_ID).trial_plans) == [plan]
+    plan.total_budget_ms -= 1
+    seeded_db.execute(
+        "UPDATE serv_energy_trial SET options=?", (plan.SerializeToString(deterministic=True),)
+    )
+    with pytest.raises(ValueError, match="budget"):
+        assemble_energy_manager(seeded_db, SERVICE_ID)
+    seeded_db.execute("UPDATE serv_energy_trial SET enabled=0")
+    with pytest.raises(ValueError, match="permission"):
+        assemble_energy_manager(seeded_db, SERVICE_ID)

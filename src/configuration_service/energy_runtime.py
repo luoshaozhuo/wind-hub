@@ -1,4 +1,4 @@
-"""Assemble the EnergyManager typed DTO from the five authoritative Views.
+"""Assemble the EnergyManager typed DTO from the authoritative Views.
 
 This belongs to Configuration, not the EnergyManager runtime process. Every
 read executes inside the caller's SQLite snapshot; invalid references fail
@@ -507,4 +507,77 @@ def assemble_energy_manager(
             ]
             if len(matches) != 1:
                 raise ValueError("every writable channel requires one Commander point")
+    for row in _rows(
+        db, "SELECT * FROM serv_energy_trial_view WHERE service_id=? ORDER BY id", service_id
+    ):
+        plan = result.trial_plans.add()
+        _decode(plan, row["options"], "trial plan")
+        if plan.plan_id != row["id"] or plan.enabled != bool(row["enabled"]):
+            raise ValueError("EnergyManager trial plan identity or permission mismatch")
+        _validate_trial(plan, result)
     return result
+
+
+def _validate_trial(
+    plan: config_pb.TrialPlan, runtime: config_pb.EnergyManagerRuntimeConfig
+) -> None:
+    """发布前核对试验范围和最坏情况下的轮次总耗时。"""
+    channel = _channel_key(plan.channel)
+    if channel not in {"P", "Q"}:
+        raise ValueError("trial requires a single control channel")
+    writable = {
+        device.device_id
+        for device in runtime.device_bindings
+        if getattr(device, f"dispatch_policy_{channel.lower()}").lower() != "read_only"
+    }
+    if (
+        not plan.device_ids
+        or len(set(plan.device_ids)) != len(plan.device_ids)
+        or not set(plan.device_ids) <= writable
+    ):
+        raise ValueError("invalid trial device selection")
+    algorithms = {
+        config_pb.EnergyAllocationStrategy.Name(policy.strategy).removeprefix("ENERGY_ALLOCATION_")
+        for policy in runtime.allocation_policies
+        if policy.channel == plan.channel
+    }
+    if plan.algorithm_id not in algorithms:
+        raise ValueError("trial algorithm is not configured for this channel")
+    durations = (plan.max_wait_ms, plan.hold_ms, plan.recovery_ms)
+    if (
+        not plan.cases
+        or not plan.repeats
+        or not all(durations)
+        or sum(durations) * len(plan.cases) * plan.repeats > plan.total_budget_ms
+    ):
+        raise ValueError("invalid trial duration or budget")
+    for case in plan.cases:
+        if (
+            not math.isfinite(case.step)
+            or not case.step
+            or case.unit != ("kW" if channel == "P" else "kvar")
+        ):
+            raise ValueError("invalid trial step or unit")
+        signals: set[str] = set()
+        for bound in case.entry_ranges:
+            if (
+                not bound.signal.strip()
+                or bound.signal in signals
+                or not bound.unit.strip()
+                or not bound.window_ms
+                or not math.isfinite(bound.lower)
+                or not math.isfinite(bound.upper)
+                or bound.lower > bound.upper
+            ):
+                raise ValueError("invalid trial entry range")
+            signals.add(bound.signal)
+        parameters: set[str] = set()
+        for setting in case.settings:
+            if (
+                not setting.parameter_id.strip()
+                or setting.parameter_id in parameters
+                or not setting.unit.strip()
+                or not math.isfinite(setting.value)
+            ):
+                raise ValueError("invalid trial parameter")
+            parameters.add(setting.parameter_id)

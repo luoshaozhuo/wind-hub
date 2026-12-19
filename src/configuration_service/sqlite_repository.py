@@ -13,12 +13,14 @@ from pathlib import Path
 from google.protobuf.internal.containers import RepeatedCompositeFieldContainer
 
 from configuration_service.energy_runtime import assemble_energy_manager
+from configuration_service.evaluation_runtime import assemble_evaluator
 from configuration_service.infrastructure import validate_infrastructure
 from configuration_service.sink_ownership import validate_sink_ownership
 from configuration_service.view_snapshot import global_config_hash
 from contracts import configuration_pb2 as pb
 
 _SERVICE_TABLES = {
+    pb.SERVICE_ENERGY_EVALUATOR: ("serv_energy_evaluator", "energy_evaluator"),
     pb.SERVICE_COLLECTOR: ("serv_collector", "collector"),
     pb.SERVICE_SINK: ("serv_sink", "sink"),
     pb.SERVICE_STORAGE: ("serv_storage", "storage"),
@@ -264,6 +266,10 @@ def _assemble(
     table, branch = _SERVICE_TABLES[service_type]
     service = _one(db, f'SELECT * FROM "{table}_view" WHERE id=?', service_id)
     response = pb.ServiceRuntimeConfigResponse(service_type=service_type, service_id=service_id)
+    if service_type == pb.SERVICE_ENERGY_EVALUATOR:
+        response.energy_evaluator.CopyFrom(assemble_evaluator(db, service_id))
+        response.config_hash = global_config_hash(db)
+        return response
     if service_type == pb.SERVICE_ENERGY_MANAGER:
         response.energy_manager.CopyFrom(assemble_energy_manager(db, service_id))
         response.config_hash = global_config_hash(db)

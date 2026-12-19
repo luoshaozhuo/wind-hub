@@ -95,10 +95,6 @@ class ConfigurationRpcService(config_rpc.ConfigurationServiceServicer):
     def GetServiceRuntimeConfig(
         self, request: config.GetServiceRuntimeConfigRequest, context: grpc.ServicerContext
     ) -> config.ServiceRuntimeConfigResponse:
-        if request.service_type == config.SERVICE_ENERGY_EVALUATOR:
-            context.abort(
-                grpc.StatusCode.FAILED_PRECONDITION, "EnergyEvaluator requires schema 2.3.0"
-            )
         if (
             request.service_type
             not in {
@@ -109,6 +105,7 @@ class ConfigurationRpcService(config_rpc.ConfigurationServiceServicer):
                 config.SERVICE_GATEWAY,
                 config.SERVICE_DATA_GENERATOR,
                 config.SERVICE_ENERGY_MANAGER,
+                config.SERVICE_ENERGY_EVALUATOR,
             }
             or not request.service_id.strip()
         ):
