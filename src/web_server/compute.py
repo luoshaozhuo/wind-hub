@@ -3,7 +3,53 @@
 import json
 import math
 import sys
+from collections.abc import Iterable
+from decimal import Decimal, localcontext
 from typing import Any
+
+
+def miner_damage(
+    cycles: Iterable[tuple[float, float]], material: dict[str, Any], slope: int
+) -> float:
+    """在十进制域完成单位换算与损伤求和，禁止正损伤在转回浮点时消失。"""
+
+    def positive(value: object) -> Decimal:
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            raise ValueError("材料参数及雨流循环须为数值")
+        number = Decimal(str(value))
+        if not number.is_finite() or number <= 0:
+            raise ValueError("材料参数及雨流循环须为有限正数")
+        return number
+
+    if slope not in (3, 4, 5) or material.get("slope") != slope:
+        raise ValueError("材料曲线斜率与算法参数不匹配")
+    with localcontext() as context:
+        context.prec = 50
+        moment = positive(material.get("section_modulus_m3"))
+        strength = positive(material.get("reference_mpa"))
+        reference = positive(material.get("reference_cycles"))
+        scale = 1000 * moment * strength
+        total = sum((positive(n) * (positive(a) / scale) ** slope for a, n in cycles), Decimal(0))
+        damage = float(total / reference)
+    if not math.isfinite(damage) or damage <= 0:
+        raise ValueError("疲劳损伤超出可表示范围")
+    return damage
+
+
+def validate_damage(job: dict[str, Any], result: dict[str, Any]) -> None:
+    """归档前用返回的循环谱和冻结的材料参数核对展示值。"""
+    if job["method"] != "fatigue":
+        return
+    material = job.get("material") or {}
+    values = [v for k, v in result["metrics"] if k == "Miner 损伤"]
+    if not material or material.get("slope") != job["parameter"]:
+        if values:
+            raise ValueError("无适用材料时不得归档损伤")
+        return
+    (spectrum,) = result["series"]
+    damage = miner_damage(spectrum["data"], material, job["parameter"])
+    if values != [f"{damage:.6g}"]:
+        raise ValueError("疲劳损伤与雨流循环谱不一致")
 
 
 def analyze(job: dict[str, Any]) -> dict[str, Any]:
@@ -201,17 +247,8 @@ def _analyze(job: dict[str, Any]) -> dict[str, Any]:
         result.update(x="载荷范围（kN·m）", y="循环数")
         if method == "fatigue":
             material = job.get("material", {})
-            if material and material["slope"] == param and min(material.values()) > 0:
-                damage = (
-                    sum(
-                        n
-                        * (a / (1000 * material["section_modulus_m3"] * material["reference_mpa"]))
-                        ** param
-                        for a, n in cycles.items()
-                    )
-                    / material["reference_cycles"]
-                )
-                metric("Miner 损伤", damage)
+            if material and material.get("slope") == param:
+                metric("Miner 损伤", miner_damage(cycles.items(), material, param))
             else:
                 result["caption"] = "缺少适用的材料参数，仅显示循环谱"
     else:

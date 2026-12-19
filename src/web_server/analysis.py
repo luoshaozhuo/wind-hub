@@ -11,6 +11,7 @@ from fastapi import APIRouter, Request
 from starlette.datastructures import State
 
 from . import artifacts
+from .compute import validate_damage
 from .history import samples
 from .identity import authorize
 from .routes import Protected
@@ -318,6 +319,7 @@ async def worker(state: State) -> None:
             job = json.loads(row[0])
             if not error:
                 try:
+                    await asyncio.to_thread(validate_damage, job, result)
                     payload = await asyncio.to_thread(artifacts.archive, summary, job)
                 except Exception:
                     error = "分析结果归档失败"

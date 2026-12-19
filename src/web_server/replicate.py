@@ -78,6 +78,30 @@ def copy_farm(db: sqlite3.Connection, source: str, dest: str) -> None:
             if key in row:
                 ids[table][row[key]] = secrets.token_hex(16)
             selected[table].append(row)
+    # gateway_id 指向网关任务，扩展表没有声明这条外键。其他出口仍复用共享实例。
+    gateway_sinks: dict[str, str] = {}
+    for ext in db.execute("SELECT * FROM inst_sink_ext_gateway"):
+        task = ext["gateway_id"]
+        if task not in ids["task_gateway"]:
+            continue
+        old = ext["sink_id"]
+        sink = db.execute(
+            "SELECT * FROM inst_sink WHERE id=? AND target_type='gateway'", (old,)
+        ).fetchone()
+        require(sink, 409, "网关出口配置不完整")
+        new = secrets.token_hex(16)
+        gateway_sinks[old] = new
+        insert(db, "inst_sink", dict(sink, id=new, enabled=0))
+        insert(
+            db,
+            "inst_sink_ext_gateway",
+            dict(ext, sink_id=new, gateway_id=ids["task_gateway"][task]),
+        )
+        db.execute(
+            "INSERT INTO inst_dependency(infrastructure_id,sink_id) "
+            "SELECT infrastructure_id,? FROM inst_dependency WHERE sink_id=?",
+            (new, old),
+        )
     for table, rows in selected.items():
         links = {
             fk[3]: fk[2]
@@ -94,6 +118,8 @@ def copy_farm(db: sqlite3.Connection, source: str, dest: str) -> None:
                     row[column] = ids[parent][row[column]]
             if "enabled" in row:
                 row["enabled"] = 0
+            if table == "task_delivery" and row["sink_id"] in gateway_sinks:
+                row["sink_id"] = gateway_sinks[row["sink_id"]]
             remap_routes(table, row, ids)
             remap_binary(table, row, ids)
             insert(db, table, row)
