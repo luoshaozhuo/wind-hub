@@ -18,6 +18,7 @@ from google.protobuf.timestamp_pb2 import Timestamp
 
 from contracts import energy_evaluator_config_pb2 as config
 from contracts import energy_evaluator_pb2 as rpc
+from energy_evaluator.infrastructure.events import Event
 
 CURRENCY_DIGITS = {"CNY": 2, "USD": 2, "EUR": 2, "HKD": 2, "JPY": 0, "KWD": 3}
 VERDICTS = frozenset({"PASS", "FAIL", "NOT_APPLICABLE", "INCOMPLETE", "EXEMPT", "REVIEW_PENDING"})
@@ -103,6 +104,41 @@ class Fact:
     detail: rpc.EventDetail
     members: tuple[tuple[str, str, str], ...] = ()
     intervals: tuple[tuple[int, int, int, float, float, str], ...] = ()
+
+    @classmethod
+    def from_event(cls, snapshot: Snapshot, event: Event) -> "Fact":
+        outcome = event.detail
+        detail = rpc.EventDetail(evidence_refs=outcome.evidence_refs)
+        summary = detail.summary
+        summary.key.farm_id = snapshot.basis.farm_id
+        summary.target_scope = snapshot.task.options.target_scope.upper()
+        summary.target_id = outcome.target_id
+        summary.event_type = outcome.event_type
+        summary.original_verdict = outcome.original_verdict
+        if outcome.reason:
+            summary.reason = outcome.reason
+        summary.window.start.FromMilliseconds(outcome.start_ms)
+        summary.window.end.FromMilliseconds(outcome.end_ms)
+        for start, end in outcome.gaps:
+            gap = detail.gaps.add()
+            gap.start.FromMilliseconds(start)
+            gap.end.FromMilliseconds(end)
+        for metric in outcome.metrics + outcome.conditions:
+            row = (detail.conditions if metric.verdict else summary.metrics).add(
+                name=metric.name, unit=metric.unit
+            )
+            row.observed_at.FromMilliseconds(outcome.end_ms)
+            row.quality = metric.quality
+            if metric.reason:
+                row.reason = metric.reason
+            if metric.value is not None:
+                row.value = metric.value
+            if metric.verdict:
+                row.verdict = metric.verdict
+        if outcome.currency:
+            detail.currency = outcome.currency
+            detail.estimated_amount_decimal = outcome.estimated_amount_decimal
+        return cls(snapshot, event.source_key, detail, event.members, event.intervals)
 
 
 def _layout(db: sqlite3.Connection) -> list[tuple[str, str]]:

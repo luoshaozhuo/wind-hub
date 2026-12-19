@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from contracts.scalar_codec import decode_scalar
-from core.infrastructure.runtime_config import CurrentRuntimeConfig
+from core.infrastructure.runtime_config import CurrentRuntimeConfig, runtime_kind
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,7 +26,7 @@ class CurrentStoragePlan:
 def storage_plan(source: CurrentRuntimeConfig) -> CurrentStoragePlan:
     """Return fail-closed storage bindings; avoid legacy configuration snapshots."""
     response = source.config
-    if response.WhichOneof("config") != "storage":
+    if runtime_kind(source) != "storage":
         raise ValueError("Storage runtime DTO expected")
     dto = response.storage
     if dto.service.service_id != response.service_id:

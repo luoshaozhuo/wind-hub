@@ -25,13 +25,13 @@ from core.domain import (
     convert_value,
 )
 from core.domain.point import raw_write_value
-from core.infrastructure.runtime_config import CurrentRuntimeConfig
+from core.infrastructure.runtime_config import CurrentRuntimeConfig, runtime_kind
 
 
 def build_commander_snapshot(source: CurrentRuntimeConfig) -> SharedDomainSnapshot:
     """Build one authorized Commander view of the current typed Domain."""
     response = source.config
-    if response.WhichOneof("config") != "commander":
+    if runtime_kind(source) != "commander":
         raise ValueError("Commander runtime configuration expected")
     dto = response.commander
     return build_runtime_domain(

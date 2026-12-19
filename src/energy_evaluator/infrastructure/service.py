@@ -22,9 +22,9 @@ from core.infrastructure.runtime_config import (
 )
 from energy_evaluator.infrastructure.adapters.inbound.business import resolve_sources
 from energy_evaluator.infrastructure.adapters.inbound.kafka import Consumer
+from energy_evaluator.infrastructure.adapters.inbound.tasks import Tasks
 from energy_evaluator.infrastructure.adapters.outbound.ledger import Ledger, encode
 from energy_evaluator.infrastructure.ingestion import Feed, Ingestion, prepare, seal_task
-from energy_evaluator.infrastructure.tasks import Tasks
 
 
 @dataclass(frozen=True)

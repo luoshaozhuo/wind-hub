@@ -2,15 +2,16 @@
 
 import sqlite3
 from collections.abc import Iterator
+from dataclasses import dataclass
 from typing import Any
 
 from contracts.configuration_pb2 import RuntimeDevice, SinkRuntimeConfig
 from contracts.energy_evaluator_config_pb2 import (
-    EnergyEvaluatorServiceConfig as EnergyEvaluatorServiceConfig,
+    EnergyEvaluatorServiceConfig as _Evaluator,
 )
 from contracts.energy_manager_config_pb2 import EnergyManagerRuntimeConfig
 
-from .rpc import call, instance_info
+from .rpc import call, instance_info, message
 from .store import require
 
 
@@ -31,7 +32,20 @@ def device_identity(db: sqlite3.Connection, row: sqlite3.Row, table: Any) -> str
     return device_config_identity(runtime, table)
 
 
-def effective(target: dict[str, Any], farm: str) -> tuple[EnergyManagerRuntimeConfig, str, str]:
+@dataclass(frozen=True, slots=True)
+class ControlConfig:
+    enabled: bool
+    trial_plans: list[dict[str, Any]]
+    device_ids: frozenset[str]
+
+
+@dataclass(frozen=True, slots=True)
+class EvaluationConfig:
+    rules: list[dict[str, Any]]
+    groups: dict[str, set[str]]
+
+
+def effective(target: dict[str, Any], farm: str) -> tuple[ControlConfig, str, str]:
     info = instance_info(target)
     config = call(target, "GetConfig", common=True)
     model = EnergyManagerRuntimeConfig()
@@ -43,14 +57,22 @@ def effective(target: dict[str, Any], farm: str) -> tuple[EnergyManagerRuntimeCo
         412,
         "无有效控制快照",
     )
-    return model, config.config_hash, info.runtime_instance_id
+    return (
+        ControlConfig(
+            model.enabled,
+            [message(item) for item in model.trial_plans],
+            frozenset(item.device_id for item in model.device_bindings),
+        ),
+        config.config_hash,
+        info.runtime_instance_id,
+    )
 
 
 def evaluation_config(
     target: dict[str, Any], farm_id: str
-) -> tuple[dict[str, Any], EnergyEvaluatorServiceConfig, str]:
+) -> tuple[dict[str, Any], EvaluationConfig, str]:
     applied = call(target, "GetConfig", common=True)
-    config = EnergyEvaluatorServiceConfig()
+    config = _Evaluator()
     require(
         applied.applied_config.Unpack(config)
         and config.farm_id == farm_id
@@ -59,7 +81,7 @@ def evaluation_config(
         412,
         "评价配置范围不匹配",
     )
-    return target, config, applied.config_hash
+    return target, project_evaluation(config, farm_id), applied.config_hash
 
 
 def rewrite(message: Any, ids: dict[str, Any]) -> None:
@@ -217,3 +239,100 @@ def policy_row(data: dict[str, Any]) -> dict[str, Any]:
         row["enabled"] = data["enabled"]
     value = ParseDict(spec, getattr(ee, model)())
     return dict(row, id=data["id"], options=value.SerializeToString(deterministic=True))
+
+
+def condition_text(condition: Any) -> str:
+    if condition.HasField("predicate"):
+        predicate = condition.predicate
+        threshold = predicate.threshold
+        field = threshold.WhichOneof("value")
+        require(field, 502, "评价阈值缺少参数值")
+        return (
+            f"{predicate.variable} {predicate.comparison} "
+            f"{getattr(threshold, field)} {threshold.unit}"
+        ).strip()
+    if condition.HasField("group"):
+        separator = f" {condition.group.mode} "
+        return "(" + separator.join(condition_text(term) for term in condition.group.terms) + ")"
+    return ""
+
+
+def project_evaluation(config: _Evaluator, farm_id: str) -> EvaluationConfig:
+    bases = {basis.id: basis for basis in config.bases if basis.farm_id == farm_id}
+    enabled = {task.rule_id for task in config.tasks if task.enabled}
+    rows = []
+    for rule in config.rules:
+        require(rule.basis_id in bases, 502)
+        basis = bases[rule.basis_id]
+        options = rule.options
+        parameters = [
+            f"{p.name}={getattr(p, field)} {p.unit}".strip()
+            for p in options.parameters
+            if (field := p.WhichOneof("value"))
+        ]
+        threshold = condition_text(options.thresholds) or "、".join(parameters) or "未设置"
+        rows.append(
+            {
+                "id": rule.id,
+                "basis_id": rule.basis_id,
+                "clause_id": rule.clause_id,
+                "algorithm_id": rule.algorithm_id,
+                "options": {
+                    "version": basis.version,
+                    "category": basis.options.category,
+                    "enabled": config.enabled and rule.id in enabled,
+                    "threshold": threshold,
+                    "unit": "",
+                },
+            }
+        )
+    groups: dict[str, set[str]] = {}
+    for task in config.tasks:
+        groups.setdefault(task.options.target_scope.upper(), set()).update(task.options.target_ids)
+    return EvaluationConfig(rows, groups)
+
+
+def policy_items(
+    db: sqlite3.Connection, farm: str
+) -> tuple[list[dict[str, Any]], dict[str, dict[str, object]]]:
+    from google.protobuf.json_format import MessageToDict
+
+    from configuration_service.domain_policy import validate_policies
+
+    evidence: dict[str, dict[str, object]] = {}
+    items = []
+    for key, policy in validate_policies(db, evidence=evidence).items():
+        if policy.farm_id != farm:
+            evidence.pop(key, None)
+            continue
+        row = MessageToDict(
+            policy, preserving_proto_field_name=True, always_print_fields_with_no_presence=True
+        )
+        spec = policy.WhichOneof("spec")
+        if spec is None:
+            raise ValueError("策略缺少配置")
+        row["spec"] = row.pop(spec)
+        for name in ("from_ms", "to_ms", "revision"):
+            if name in row:
+                row[name] = int(row[name])
+        items.append(row)
+
+    return items, evidence
+
+
+def record_approvals(
+    db: sqlite3.Connection, ids: list[str], hashes: list[Any], actor: str, stamp: int
+) -> None:
+    from configuration_service.domain_policy import validate_policies
+
+    policies = validate_policies(db)
+    for key, value in zip(ids, hashes, strict=True):
+        policy = policies[key]
+        require(not policy.enabled, 409)
+        policy.signal_spec.approved_digest = value
+        policy.signal_spec.reviewer_id = actor
+        policy.signal_spec.reviewed_ms = stamp
+        db.execute(
+            "UPDATE serv_domain_policy SET payload=? WHERE id=?",
+            (policy.SerializeToString(deterministic=True), key),
+        )

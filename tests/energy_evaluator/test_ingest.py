@@ -8,9 +8,9 @@ import pytest
 
 from contracts import energy_evaluator_config_pb2 as cfg
 from energy_evaluator.infrastructure.adapters.inbound.business import DeviceSource
+from energy_evaluator.infrastructure.adapters.inbound.tasks import Tasks
 from energy_evaluator.infrastructure.adapters.outbound.ledger import ConflictError, Ledger
 from energy_evaluator.infrastructure.ingestion import Ingestion, position, prepare
-from energy_evaluator.infrastructure.tasks import Tasks
 from tests.support.kafka_wire_v3 import build_record, point_entry
 
 pytestmark = pytest.mark.module

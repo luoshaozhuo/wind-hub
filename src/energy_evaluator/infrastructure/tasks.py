@@ -2,12 +2,10 @@
 
 import time
 from collections.abc import Callable
-from hashlib import sha256
+from dataclasses import dataclass, field, replace
 from sqlite3 import Connection
 
-from contracts import energy_evaluator_config_pb2 as cfg
-from contracts import energy_evaluator_pb2 as rpc
-from energy_evaluator.infrastructure.adapters.outbound.ledger import ConflictError, Ledger, encode
+from energy_evaluator.infrastructure.adapters.outbound.ledger import ConflictError, Ledger
 from energy_evaluator.infrastructure.adapters.outbound.queries import Grant
 
 
@@ -15,34 +13,77 @@ def now_ms() -> int:
     return time.time_ns() // 1_000_000
 
 
-class Tasks:
+@dataclass(frozen=True)
+class TaskDefinition:
+    id: str
+    service_id: str
+    enabled: bool
+    start_on_boot: bool
+    scope: str
+    targets: tuple[str, ...]
+    revision: str
+
+
+@dataclass(frozen=True)
+class Settings:
+    farm_id: str
+    service_id: str
+    enabled: bool
+    tasks: tuple[TaskDefinition, ...]
+
+
+@dataclass(frozen=True)
+class Key:
+    farm_id: str
+    task_id: str
+
+
+@dataclass
+class State:
+    key: Key
+    enabled: bool
+    requested: bool
+    state: str
+    changed_ms: int = field(default_factory=now_ms)
+    watermark_ms: int | None = None
+    reason: str = ""
+    missing_dependencies: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class Action:
+    key: Key
+    request_id: str
+    start: bool | None
+    fingerprint: str
+
+
+class TaskRegistry:
     """位点提交与任务启停共用结果库串行边界。"""
 
     def __init__(
         self,
         ledger: Ledger,
-        config: cfg.EnergyEvaluatorServiceConfig,
+        config: Settings,
         seal: Callable[[Connection, str], None],
     ) -> None:
         self.ledger = ledger
         self.seal = seal
         self.ready = False
-        self.config = config
-        self.states: dict[str, rpc.TaskState] = {}
-        self.reload(config)
+        self.settings = config
+        self.states: dict[str, State] = {}
+        self.update(config)
 
-    def reload(
-        self, config: cfg.EnergyEvaluatorServiceConfig, affected: set[str] | None = None
-    ) -> None:
+    def update(self, config: Settings, affected: set[str] | None = None) -> None:
         with self.ledger.lock:
             self._reload(config, affected or set())
 
-    def _reload(self, config: cfg.EnergyEvaluatorServiceConfig, affected: set[str]) -> None:
+    def _reload(self, config: Settings, affected: set[str]) -> None:
         """许可撤销立即封存，原配置未变的任务保留运行意图和进度。"""
-        if (config.farm_id, config.service_id) != (self.config.farm_id, self.config.service_id):
+        if (config.farm_id, config.service_id) != (self.settings.farm_id, self.settings.service_id):
             raise ValueError("服务身份改变")
-        previous = {task.id: task for task in self.config.tasks}
-        candidate: dict[str, rpc.TaskState] = {}
+        previous = {task.id: task for task in self.settings.tasks}
+        candidate: dict[str, State] = {}
         stop = set(self.states)
         for task in config.tasks:
             if not task.id or task.id in candidate or task.service_id != config.service_id:
@@ -59,13 +100,12 @@ class Tasks:
                 stop.remove(task.id)
                 continue
             requested = enabled and (old.requested if old is not None else task.start_on_boot)
-            status = rpc.TaskState(
-                key=rpc.TaskKey(farm_id=config.farm_id, task_id=task.id),
+            status = State(
+                key=Key(farm_id=config.farm_id, task_id=task.id),
                 enabled=enabled,
                 requested=requested,
                 state="WAITING" if requested else "STOPPED",
             )
-            status.changed_at.FromMilliseconds(now_ms())
             candidate[task.id] = status
             if not requested:
                 stop.add(task.id)
@@ -73,29 +113,26 @@ class Tasks:
             for task_id in sorted(stop):
                 self.seal(db, task_id)
         self.states = candidate
-        self.config = config
+        self.settings = config
 
-    def _require(self, key: rpc.TaskKey, grant: Grant) -> rpc.TaskState:
-        if key.farm_id != self.config.farm_id or key.task_id not in self.states:
+    def _require(self, key: Key, grant: Grant) -> State:
+        if key.farm_id != self.settings.farm_id or key.task_id not in self.states:
             raise PermissionError("任务不可见")
-        task = next(t for t in self.config.tasks if t.id == key.task_id)
-        grant.require(key.farm_id, task.options.target_scope.upper(), list(task.options.target_ids))
+        task = next(t for t in self.settings.tasks if t.id == key.task_id)
+        grant.require(key.farm_id, task.scope, list(task.targets))
         return self.states[key.task_id]
 
-    def get(self, key: rpc.TaskKey, grant: Grant) -> rpc.TaskState:
+    def read_state(self, key: Key, grant: Grant) -> State:
         with self.ledger.lock:
-            return rpc.TaskState.FromString(encode(self._require(key, grant)))
+            state = self._require(key, grant)
+            return replace(state, missing_dependencies=state.missing_dependencies.copy())
 
-    def apply(self, req: rpc.TaskAction, grant: Grant) -> rpc.TaskState:
+    def transition(self, req: Action, grant: Grant, serialize: Callable[[State], bytes]) -> bytes:
         """持久化请求回执后再返回，重复请求不改变当前状态。"""
-        if (
-            not req.HasField("start")
-            or not req.request_id.strip()
-            or len(req.request_id.encode()) > 256
-        ):
+        if req.start is None or not req.request_id.strip() or len(req.request_id.encode()) > 256:
             raise ValueError("必须提供请求标识及显式启停意图")
         key = (grant.actor, req.key.farm_id, "SetTaskState", req.request_id)
-        fingerprint = sha256(encode(req)).hexdigest()
+        fingerprint = req.fingerprint
         with self.ledger.lock:
             state = self._require(req.key, grant)
             with self.ledger.write() as db:
@@ -107,12 +144,12 @@ class Tasks:
                 if old:
                     if fingerprint != old[0]:
                         raise ConflictError("请求标识已使用")
-                    return rpc.TaskState.FromString(old[1])
+                    return bytes(old[1])
                 if not self.ready or (
                     req.start and (not state.enabled or state.state == "FAULTED")
                 ):
                     raise RuntimeError("服务或任务未就绪")
-                reply = rpc.TaskState.FromString(encode(state))
+                reply = replace(state, missing_dependencies=state.missing_dependencies.copy())
                 at = now_ms()
                 if state.requested != req.start:
                     if not req.start:
@@ -120,15 +157,16 @@ class Tasks:
                     reply.requested = req.start
                     reply.state = "WAITING" if req.start else "STOPPED"
                     reply.reason = ""
-                    reply.changed_at.FromMilliseconds(at)
-                    reply.ClearField("watermark")
-                    reply.ClearField("missing_dependencies")
+                    reply.changed_ms = at
+                    reply.watermark_ms = None
+                    reply.missing_dependencies.clear()
+                receipt = serialize(reply)
                 db.execute(
                     "INSERT INTO ee_request VALUES(?,?,?,?,?,?,?)",
-                    (*key, fingerprint, encode(reply), at),
+                    (*key, fingerprint, receipt, at),
                 )
-            state.CopyFrom(reply)
-            return reply
+            self.states[req.key.task_id] = reply
+            return receipt
 
     def progress(self, task_id: str, at: int) -> None:
         """只有已确认持久化的业务输入可以推进实际状态。"""
@@ -138,6 +176,6 @@ class Tasks:
                 return
             if status.state != "RUNNING":
                 status.state = "RUNNING"
-                status.changed_at.FromMilliseconds(now_ms())
-            if not status.HasField("watermark") or status.watermark.ToMilliseconds() < at:
-                status.watermark.FromMilliseconds(at)
+                status.changed_ms = now_ms()
+            if status.watermark_ms is None or status.watermark_ms < at:
+                status.watermark_ms = at

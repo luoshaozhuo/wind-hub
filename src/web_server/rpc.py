@@ -146,3 +146,7 @@ def ns(value: str) -> int:
     timestamp = Timestamp()
     timestamp.FromJsonString(value)
     return timestamp.ToNanoseconds()
+
+
+def call_data(target: dict[str, Any], method: str, fields: dict[str, Any]) -> dict[str, Any]:
+    return message(call(target, method, fields))

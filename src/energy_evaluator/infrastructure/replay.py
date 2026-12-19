@@ -22,6 +22,7 @@ from energy_evaluator.infrastructure.adapters.outbound.ledger import (
     encode,
 )
 from energy_evaluator.infrastructure.continuous import Continuous, Meter
+from energy_evaluator.infrastructure.events import Event
 from energy_evaluator.infrastructure.service import Service
 from energy_evaluator.infrastructure.tasks import now_ms
 from energy_evaluator.infrastructure.tracking import Tracking, source_device
@@ -42,7 +43,7 @@ class PeriodEvidence:
     end: int
     samples: list[tuple[int, dict[str, float | None], str]]
 
-    def evaluate(self) -> Fact | None:
+    def evaluate(self) -> Event | None:
         """仅复算有完整起止证据和可判定初态的账期。"""
         meter = Meter()
         if self.samples[0][0] != self.start or self.samples[-1][0] != self.end:
@@ -301,9 +302,9 @@ class Replays:
                 if fact is None:
                     partial = True
                     continue
-                if fact.detail.summary.original_verdict == "INCOMPLETE":
+                if fact.detail.original_verdict == "INCOMPLETE":
                     partial = True
-                facts.append(fact)
+                facts.append(Fact.from_event(job.plan.snapshot, fact))
             with self.ledger.write() as db:
                 for item in facts:
                     window = item.detail.summary.window

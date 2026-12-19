@@ -161,7 +161,7 @@ def subscribe(r: Request, farm_id: str, device_ids: str) -> StreamingResponse:
     authorize(r, farm_id)
     target = binding(r, farm_id, EM)
     model, version, _ = effective(target, farm_id)
-    require(device_ids in {item.device_id for item in model.device_bindings}, 403)
+    require(device_ids in model.device_ids, 403)
     topics = r.query_params.getlist("topics")
     require(sorted(topics) == sorted([CONTROL, EXECUTION]))
     pending: queue.Queue[dict[str, Any]] = queue.Queue(

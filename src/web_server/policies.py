@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, Request
 
-from .config_codec import EXTRA, evaluation_items, policy_row
+from .config_codec import EXTRA, evaluation_items, policy_items, policy_row, record_approvals
 from .identity import admin
 from .project import Change, read
 from .routes import Protected
@@ -16,28 +16,7 @@ router = APIRouter(route_class=Protected)
 
 
 def catalog(db: sqlite3.Connection, farm: str, base: str) -> dict[str, Any]:
-    from google.protobuf.json_format import MessageToDict
-
-    from configuration_service.domain_policy import validate_policies
-
-    evidence: dict[str, dict[str, object]] = {}
-    items = []
-    for key, policy in validate_policies(db, evidence=evidence).items():
-        if policy.farm_id != farm:
-            evidence.pop(key, None)
-            continue
-        row = MessageToDict(
-            policy, preserving_proto_field_name=True, always_print_fields_with_no_presence=True
-        )
-        spec = policy.WhichOneof("spec")
-        if spec is None:
-            raise ValueError("策略缺少配置")
-        row["spec"] = row.pop(spec)
-        for name in ("from_ms", "to_ms", "revision"):
-            if name in row:
-                row[name] = int(row[name])
-        items.append(row)
-
+    items, evidence = policy_items(db, farm)
     items.extend(evaluation_items(db, farm))
 
     def keys(sql: str) -> list[Any]:
@@ -74,8 +53,6 @@ def proof(r: Request, payload: dict[str, Any]) -> list[Any]:
 
 @router.post("/project/approvals")
 def approve(r: Request, payload: dict[str, Any]) -> dict[str, Any]:
-    from configuration_service.domain_policy import validate_policies
-
     from .governance import consume
 
     require(admin(r), 403)
@@ -83,17 +60,7 @@ def approve(r: Request, payload: dict[str, Any]) -> dict[str, Any]:
     hashes = proof(r, payload)
     consume(r, "project.approve", payload)
     with project.edit(payload["base_digest"], r.state.actor, approval=True) as db:
-        policies = validate_policies(db)
-        for key, value in zip(payload["policy_ids"], hashes, strict=True):
-            policy = policies[key]
-            require(not policy.enabled, 409)
-            policy.signal_spec.approved_digest = value
-            policy.signal_spec.reviewer_id = r.state.actor
-            policy.signal_spec.reviewed_ms = now()
-            db.execute(
-                "UPDATE serv_domain_policy SET payload=? WHERE id=?",
-                (policy.SerializeToString(deterministic=True), key),
-            )
+        record_approvals(db, payload["policy_ids"], hashes, r.state.actor, now())
     return {"base_digest": digest(project.path.read_bytes()), "policy_ids": payload["policy_ids"]}
 
 

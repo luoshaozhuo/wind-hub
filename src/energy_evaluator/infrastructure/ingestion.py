@@ -4,9 +4,9 @@ import sqlite3
 from dataclasses import dataclass
 
 from contracts import energy_evaluator_config_pb2 as cfg
-from contracts import energy_evaluator_pb2 as rpc
 from contracts.evaluation_policy import check_evaluation
 from energy_evaluator.infrastructure.adapters.inbound.business import DeviceSource, decode_business
+from energy_evaluator.infrastructure.adapters.inbound.tasks import Tasks
 from energy_evaluator.infrastructure.adapters.outbound.execution import ExecutionFeed
 from energy_evaluator.infrastructure.adapters.outbound.ledger import (
     Checkpoint,
@@ -19,7 +19,7 @@ from energy_evaluator.infrastructure.adapters.outbound.ledger import (
     ms,
 )
 from energy_evaluator.infrastructure.continuous import Continuous
-from energy_evaluator.infrastructure.tasks import Tasks
+from energy_evaluator.infrastructure.events import Event, Outcome
 from energy_evaluator.infrastructure.tracking import Tracking, Window, source_device
 
 
@@ -146,7 +146,9 @@ class Ingestion:
                 previous = state.get(identity)
                 window = Window.restore(previous.state) if previous else Window()
                 window.batch = digest(farm, feed.source, str(partition), self.config_hash)
-                facts.extend(window.ingest(plan, row))
+                facts.extend(
+                    Fact.from_event(plan.snapshot, event) for event in window.ingest(plan, row)
+                )
                 state[identity] = Pending(
                     plan.snapshot,
                     target,
@@ -198,7 +200,9 @@ def seal_task(db: sqlite3.Connection, task_id: str) -> None:
                     until = min(window.examined, period.end)
                     if until <= period.first:
                         continue
-                    partial = period.finish(continuous, until, partial=True)
+                    partial = Fact.from_event(
+                        snapshot, period.finish(continuous, until, partial=True)
+                    )
                     farm = snapshot.basis.farm_id
                     db.execute(
                         "UPDATE ee_batch SET from_ms=min(from_ms,?),to_ms=max(to_ms,?) "
@@ -221,32 +225,24 @@ def seal_task(db: sqlite3.Connection, task_id: str) -> None:
             ):
                 continue
             end = start + plan.limits.observe_ms
-            detail = rpc.EventDetail()
-            s = detail.summary
-            s.key.farm_id = plan.snapshot.basis.farm_id
-            s.target_id = plan.device
-            s.target_scope = plan.snapshot.task.options.target_scope.upper()
-            s.event_type = "tracking"
-            s.original_verdict = "INCOMPLETE"
-            s.reason = "TASK_STOPPED"
-            s.window.start.FromMilliseconds(start)
-            s.window.end.FromMilliseconds(end)
+            farm = plan.snapshot.basis.farm_id
+            detail = Outcome(plan.device, "tracking", start, end, "INCOMPLETE", "TASK_STOPPED")
             for t in times[i:]:
                 if t <= end:
                     detail.evidence_refs.extend(window.refs[str(t)])
             if times[-1] < end:
-                gap = detail.gaps.add()
-                gap.start.FromMilliseconds(times[-1])
-                gap.end.FromMilliseconds(end)
-            fact = Fact(plan.snapshot, digest(plan.device, "tracking", str(start)), detail)
+                detail.gaps.append((times[-1], end))
+            fact = Fact.from_event(
+                plan.snapshot, Event(digest(plan.device, "tracking", str(start)), detail)
+            )
             if (
                 db.execute(
                     """UPDATE ee_batch SET from_ms=min(from_ms,?),to_ms=max(to_ms,?)
                     WHERE id=? AND mode='ONLINE' AND farm_id=?""",
-                    (start, end, window.batch, s.key.farm_id),
+                    (start, end, window.batch, farm),
                 ).rowcount
                 != 1
             ):
                 raise ConflictError("未决窗口找不到所属批次")
-            Ledger._insert(db, window.batch, s.key.farm_id, fact, start, end, True)
+            Ledger._insert(db, window.batch, farm, fact, start, end, True)
     db.execute("DELETE FROM ee_pending WHERE task_id=?", (task_id,))

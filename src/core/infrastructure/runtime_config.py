@@ -131,3 +131,7 @@ async def get_runtime_config(
         config_hash=response.config_hash,
         config=response,
     )
+
+
+def runtime_kind(source: CurrentRuntimeConfig) -> str | None:
+    return source.config.WhichOneof("config")

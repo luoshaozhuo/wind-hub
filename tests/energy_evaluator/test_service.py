@@ -10,9 +10,9 @@ from contracts import energy_evaluator_config_pb2 as cfg
 from contracts import energy_evaluator_pb2 as pb
 from contracts import energy_evaluator_pb2_grpc as wire
 from energy_evaluator.infrastructure.adapters.inbound.rpc import Access, EvaluationRpc
+from energy_evaluator.infrastructure.adapters.inbound.tasks import Tasks
 from energy_evaluator.infrastructure.adapters.outbound.ledger import Ledger
 from energy_evaluator.infrastructure.adapters.outbound.queries import Grant
-from energy_evaluator.infrastructure.tasks import Tasks
 from tests.energy_evaluator.test_queries import populate
 
 pytestmark = pytest.mark.module

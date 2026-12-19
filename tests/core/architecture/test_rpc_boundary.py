@@ -50,7 +50,10 @@ _ALLOWED_PB2_PREFIXES = (
     "energy_manager/main.py",
     # EE 注册根、传输和快照适配器。Web 仅有三个明确的传输/编解码入口。
     "energy_evaluator/main.py",
-    "energy_evaluator/infrastructure/",
+    "energy_evaluator/infrastructure/adapters/",
+    "energy_evaluator/infrastructure/service.py",
+    "energy_evaluator/infrastructure/ingestion.py",
+    "energy_evaluator/infrastructure/replay.py",
     "web_server/config_codec.py",
     "web_server/rpc.py",
     "web_server/stream.py",
@@ -143,3 +146,35 @@ def test_no_legacy_usecase_class_names() -> None:
         if re.search(rf"(?<![A-Za-z0-9_]){name}(?![A-Za-z0-9_])", path.read_text(encoding="utf-8"))
     ]
     assert offenders == []
+
+
+def test_business_logic_does_not_operate_on_wire_messages() -> None:
+    """即使从配置或辅助模块间接得到消息，计算层也不得自行操作其传输方法。"""
+    import ast
+
+    methods = {
+        "HasField",
+        "WhichOneof",
+        "SerializeToString",
+        "FromString",
+        "CopyFrom",
+        "ClearField",
+        "FromMilliseconds",
+        "ToMilliseconds",
+        "Unpack",
+    }
+    violations = []
+    for path in (
+        "energy_evaluator/infrastructure/continuous.py",
+        "energy_evaluator/infrastructure/tracking.py",
+        "energy_evaluator/infrastructure/events.py",
+        "energy_evaluator/infrastructure/tasks.py",
+        "web_server/energy.py",
+        "web_server/policies.py",
+        "commander/application/config_manager.py",
+        "storage_service/application/runtime_config.py",
+    ):
+        for node in ast.walk(ast.parse((SRC_ROOT / path).read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Attribute) and node.attr in methods:
+                violations.append((path, node.lineno, node.attr))
+    assert not violations
