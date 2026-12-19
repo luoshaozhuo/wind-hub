@@ -37,6 +37,7 @@ def test_release_inputs_match_shipped_compose_and_configuration() -> None:
         "env.example",
         "windhub_configuration.sqlite3",
         "USAGE.txt",
+        "web.example.json",
     }
     assert set(module._FILES) == required
     for name in required:
@@ -57,6 +58,7 @@ def test_release_inputs_match_shipped_compose_and_configuration() -> None:
         "sink",
         "collector-realtime",
         "collector-reliable",
+        "web-server",
     } <= set(document["services"])
     assert "configuration" in document["services"]["configuration"]["profiles"]
     assert "management" in document["services"]["cli"]["profiles"]
@@ -78,7 +80,22 @@ def test_configuration_sqlite_seed_and_cli_endpoint_are_consistent() -> None:
     for name, service in compose["services"].items():
         if name in {"configuration", "cli"} | third_party:
             continue
-        assert service["environment"]["CONFIGURATION_ENDPOINT"] == endpoint
+        if name == "web-server":
+            web = json.loads((DEPLOY / "web.example.json").read_text())
+            assert service["command"] == [
+                "serve",
+                "web-server",
+                "--config",
+                "/run/windhub/web.json",
+            ]
+            assert "./web-secrets:/run/windhub:ro" in service["volumes"]
+            assert (
+                web["original_path"]
+                == "/opt/wind-hub/src/web_admin/release-baseline/original_db.sqlite3"
+            )
+            assert web["port"] == 8080
+        else:
+            assert service["environment"]["CONFIGURATION_ENDPOINT"] == endpoint
     assert compose["services"]["cli"]["environment"]["CONFIGURATION_ENDPOINT"] == endpoint
 
 

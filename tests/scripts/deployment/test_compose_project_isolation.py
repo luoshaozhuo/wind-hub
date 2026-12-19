@@ -27,7 +27,12 @@ def test_configuration_not_in_default_business_project() -> None:
         if name in {"configuration", "cli"} | infrastructure:
             continue
         assert "configuration" not in service.get("profiles", [])
-        assert service["environment"]["CONFIGURATION_ENDPOINT"] == "configuration:50051"
+        if name == "web-server":
+            assert service["profiles"] == ["web"]
+            assert service["networks"] == ["windhub"]
+            assert service["read_only"] is True
+        else:
+            assert service["environment"]["CONFIGURATION_ENDPOINT"] == "configuration:50051"
         assert "configuration" not in service.get("depends_on", {})
 
     assert configuration["volumes"]
