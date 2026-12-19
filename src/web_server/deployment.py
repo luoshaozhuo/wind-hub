@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
@@ -14,14 +15,14 @@ from .store import digest, encode, now, require, stamp
 router = APIRouter(route_class=Protected)
 
 
-def configuration(r: Request, farm: str) -> dict:
+def configuration(r: Request, farm: str) -> dict[str, Any]:
     require(admin(r), 403)
     config = r.app.state.config.get("deployment", {}).get(farm)
     require(config, 412, "未登记部署主机")
-    return config
+    return dict(config)
 
 
-def settings(config: dict, names: list[str]) -> DeploymentSettings:
+def settings(config: dict[str, Any], names: list[str]) -> DeploymentSettings:
     return DeploymentSettings(
         docker_context=config.get("docker_context", ""),
         engine_id=config.get("engine_id", ""),
@@ -35,7 +36,7 @@ def settings(config: dict, names: list[str]) -> DeploymentSettings:
     )
 
 
-def registered(config: dict) -> dict[str, dict]:
+def registered(config: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """主机、引擎和资源限额只能来自服务端登记。"""
     entries = config.get("hosts", [config])
     require(isinstance(entries, list) and entries, 412)
@@ -51,13 +52,13 @@ def registered(config: dict) -> dict[str, dict]:
     return hosts
 
 
-def owner(config: dict, plan: dict, name: str) -> dict:
+def owner(config: dict[str, Any], plan: dict[str, Any], name: str) -> dict[str, Any]:
     nodes = [node for node in plan["nodes"] if name in node["services"]]
     require(len(nodes) == 1, 403)
     return registered(config)[nodes[0]["hostname"]]
 
 
-def approved(r: Request, farm: str) -> tuple[dict, str]:
+def approved(r: Request, farm: str) -> tuple[dict[str, Any], str]:
     config = configuration(r, farm)
     row = r.app.state.db.execute(
         "SELECT plan FROM deployment_plan WHERE domain=? ORDER BY rowid DESC LIMIT 1", (farm,)
@@ -66,8 +67,10 @@ def approved(r: Request, farm: str) -> tuple[dict, str]:
     return plan, digest(encode([farm, plan, registered(config)]))
 
 
-def inspect(r: Request, farm: str, candidate: dict | None = None) -> tuple[dict, dict]:
-    from deployment.service import managed_plan
+def inspect(
+    r: Request, farm: str, candidate: dict[str, Any] | None = None
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    from deployment.service import managed_plan, verify_domain_owners
 
     config = configuration(r, farm)
     plan, basis = approved(r, farm)
@@ -81,6 +84,7 @@ def inspect(r: Request, farm: str, candidate: dict | None = None) -> tuple[dict,
     checks = {}
     hosts = []
     identities: set[str] = set()
+    assignments: dict[str, dict[str, str]] = {key: {} for key in registry}
     engines: set[str] = set()
     for node in plan["nodes"]:
         require(isinstance(node, dict) and set(node) == {"hostname", "address", "services"})
@@ -104,12 +108,7 @@ def inspect(r: Request, farm: str, candidate: dict | None = None) -> tuple[dict,
             managed[name] = observed["plan_digest"]
             instance = observed["instances"][name]
             identity = instance["service_id"]
-            if name in {
-                b.get("compose_name")
-                for b in r.app.state.config["bindings"][farm]
-                if b["service"] != "configuration"
-            }:
-                require(identity, 412, "未提供业务服务标识")
+            assignments[host][name] = identity
             if identity:
                 require(identity not in identities, 409, "跨主机服务标识重复")
                 identities.add(identity)
@@ -122,67 +121,76 @@ def inspect(r: Request, farm: str, candidate: dict | None = None) -> tuple[dict,
                 )
             )
             networks = [
-                dict(name=k, driver=observed["networks"][k][1]) for k in instance["networks"]
+                {"name": k, "driver": observed["networks"][k][1]} for k in instance["networks"]
             ]
             networks_by_name.update({network["name"]: network for network in networks})
             units.append(
-                dict(
-                    id=name,
-                    title=name,
-                    hostId=host,
-                    hostname=name,
-                    networks=networks,
-                    runtime=runtime,
-                    manageable=True,
-                    deleteSupported=False,
-                    telemetry=None,
-                    info=[dict(label="镜像摘要", value=instance["image"])],
-                    health=None,
-                )
+                {
+                    "id": name,
+                    "title": name,
+                    "hostId": host,
+                    "hostname": name,
+                    "networks": networks,
+                    "runtime": runtime,
+                    "manageable": True,
+                    "deleteSupported": False,
+                    "telemetry": None,
+                    "info": [{"label": "镜像摘要", "value": instance["image"]}],
+                    "health": None,
+                }
             )
-        checks[host] = dict(ping=None, ssh=None, engine="ready", status="ready")
+        checks[host] = {"ping": None, "ssh": None, "engine": "ready", "status": "ready"}
         hosts.append(
-            dict(
-                id=host,
-                address=address,
-                sampledAt=stamp(now()),
-                docker="running",
-                managementReachability="reachable",
-                observationReachability="not-checked",
-                firewall=dict(backend="未检查", rules="未检查"),
-                usage=None,
-                listening=None,
-                published=None,
-                networks=list(networks_by_name.values()),
-            )
+            {
+                "id": host,
+                "address": address,
+                "sampledAt": stamp(now()),
+                "docker": "running",
+                "managementReachability": "reachable",
+                "observationReachability": "not-checked",
+                "firewall": {"backend": "未检查", "rules": "未检查"},
+                "usage": None,
+                "listening": None,
+                "published": None,
+                "networks": list(networks_by_name.values()),
+            }
         )
-    return dict(
-        farm_id=farm,
-        plan_digest=digest(encode([basis, managed])),
-        compose=plan,
-        units=units,
-        hosts=hosts,
-        checks=checks,
-        servers=config.get("servers", []),
-        images=config["images"],
-        plan=config["topology"],
-        endpoints=config.get("endpoints", []),
-        edges=config.get("edges", []),
-    ), managed
+    if len(registry) > 1:
+        for host, local in assignments.items():
+            remote = {
+                name: identity
+                for other, group in assignments.items()
+                if other != host
+                for name, identity in group.items()
+            }
+            verify_domain_owners(settings(registry[host], []), local, remote)
+    return {
+        "farm_id": farm,
+        "plan_digest": digest(encode([basis, managed])),
+        "compose": plan,
+        "units": units,
+        "hosts": hosts,
+        "checks": checks,
+        "servers": config.get("servers", []),
+        "images": config["images"],
+        "plan": config["topology"],
+        "endpoints": config.get("endpoints", []),
+        "edges": config.get("edges", []),
+    }, managed
 
 
 @router.get("/deployment")
-def deployment(r: Request, farm_id: str) -> dict:
+def deployment(r: Request, farm_id: str) -> dict[str, Any]:
     return inspect(r, farm_id)[0]
 
 
 @router.get("/admin/runtime/overview")
-def overview(r: Request, farm: str) -> dict:
+def overview(r: Request, farm: str) -> dict[str, Any]:
     return inspect(r, farm)[0]
 
 
 @router.post("/deployment/plans")
-def save(r: Request, body: dict) -> dict:
+def save(r: Request, body: dict[str, Any]) -> dict[str, Any]:
     farm = body["farm_id"]
     config = configuration(r, farm)
     require(inspect(r, farm)[0]["plan_digest"] == body["plan_digest"], 409)
@@ -204,7 +212,7 @@ def save(r: Request, body: dict) -> dict:
 
 
 @router.post("/deployment/actions")
-def operate(r: Request, body: dict) -> dict:
+def operate(r: Request, body: dict[str, Any]) -> dict[str, Any]:
     from deployment.service import create_stopped, start_managed, stop_managed
 
     farm = body["farm_id"]
@@ -229,41 +237,49 @@ def operate(r: Request, body: dict) -> dict:
         role = spec.get("x-wind-hub-role", name)
         require(target.get("role") == role and target.get("hostname") == config["hostname"], 409)
     actual = execute[action]([name], managed[name], settings(config, [name]))[name]
-    return dict(
-        farm_id=farm,
-        action=action,
-        operation_id=r.state.op,
-        items=[dict(id=name, hostId=config["hostname"], state="completed", actual=actual["state"])],
-    )
+    return {
+        "farm_id": farm,
+        "action": action,
+        "operation_id": r.state.op,
+        "items": [
+            {
+                "id": name,
+                "hostId": config["hostname"],
+                "state": "completed",
+                "actual": actual["state"],
+            }
+        ],
+    }
 
 
 @router.post("/admin/runtime/registration")
-def registration(r: Request, body: dict) -> list:
+def registration(r: Request, body: dict[str, Any]) -> list[Any]:
     config = configuration(r, body["farm"])
     node = body["node"]
     entry = registered(config).get(node["hostname"])
     same = entry is not None and node["address"] == entry["address"]
     result = [
-        dict(
-            label="主机登记",
-            state="pass" if same else "fail",
-            detail="已登记受管主机" if same else "该主机未纳入受管范围",
-        )
+        {
+            "label": "主机登记",
+            "state": "pass" if same else "fail",
+            "detail": "已登记受管主机" if same else "该主机未纳入受管范围",
+        }
     ]
     if same:
-        _, managed = inspect(r, body["farm"])
+        view, _ = inspect(r, body["farm"])
+        managed = [unit for unit in view["units"] if unit["hostId"] == node["hostname"]]
         result.append(
-            dict(
-                label="容器引擎",
-                state="pass" if managed else "skip",
-                detail=f"已校核 {len(managed)} 个服务",
-            )
+            {
+                "label": "容器引擎",
+                "state": "pass" if managed else "skip",
+                "detail": f"已校核 {len(managed)} 个服务",
+            }
         )
     return result
 
 
 @router.get("/admin/runtime/admin")
-def modules(r: Request, farm_id: str) -> dict:
+def modules(r: Request, farm_id: str) -> dict[str, Any]:
     from .rpc import binding, call, instance_info
 
     require(admin(r), 403)
@@ -271,18 +287,19 @@ def modules(r: Request, farm_id: str) -> dict:
     desired = call(binding(r, farm_id, "configuration"), "GetDatabaseInfo").config_hash
     view = inspect(r, farm_id)[0] if farm_id in config.get("deployment", {}) else None
     containers = {unit["id"]: unit["runtime"] for unit in view["units"]} if view else {}
+    placement = {unit["id"]: unit["hostId"] for unit in view["units"]} if view else {}
     entries = []
     for target in config["bindings"][farm_id]:
         name = target.get("compose_name", target["id"])
-        item = dict(
-            id=name,
-            name=target["id"],
-            role=target["service"],
-            hostId=target["endpoint"],
-            state="unreachable",
-            configHash=None,
-            manageable=target["service"] != "configuration" and name in containers,
-        )
+        item = {
+            "id": name,
+            "name": target["id"],
+            "role": target["service"],
+            "hostId": placement.get(name, target["endpoint"]),
+            "state": "unreachable",
+            "configHash": None,
+            "manageable": target["service"] != "configuration" and name in containers,
+        }
         try:
             instance_info(target)
             status = call(target, "GetServiceStatus", common=True)
@@ -304,24 +321,24 @@ def modules(r: Request, farm_id: str) -> dict:
     if stage.get("config") != desired or stage.get("digest") != version:
         stage = {}
     history = [
-        dict(id=row[0], label=row[1] + " · " + row[2], time=stamp(row[3]))
+        {"id": row[0], "label": row[1] + " · " + row[2], "time": stamp(row[3])}
         for row in r.app.state.db.execute(
             "SELECT id,action,result,at_ms FROM audit WHERE farm_id=? "
             "AND action LIKE '%/admin/runtime/admin' ORDER BY seq DESC LIMIT 50",
             (farm_id,),
         )
     ]
-    return dict(
-        modules=entries,
-        desiredConfigHash=desired,
-        history=history,
-        deployment=dict(phase=stage.get("phase", "plan"), checks=stage.get("checks", [])),
-        plan_digest=digest(encode([basis, managed])),
-    )
+    return {
+        "modules": entries,
+        "desiredConfigHash": desired,
+        "history": history,
+        "deployment": {"phase": stage.get("phase", "plan"), "checks": stage.get("checks", [])},
+        "plan_digest": version,
+    }
 
 
 @router.post("/admin/runtime/admin")
-def module_action(r: Request, farm_id: str, body: dict) -> dict:
+def module_action(r: Request, farm_id: str, body: dict[str, Any]) -> dict[str, Any]:
     from .rpc import call, instance_info
 
     config = configuration(r, farm_id)
@@ -339,7 +356,8 @@ def module_action(r: Request, farm_id: str, body: dict) -> dict:
         ]
         require(selected, 412)
         checks = [
-            dict(id=name, label=name, status="ready", detail=managed[name]) for name in selected
+            {"id": name, "label": name, "status": "ready", "detail": managed[name]}
+            for name in selected
         ]
         phase = {"plan": "plan", "validate": "validated", "deploy": "applied"}[action]
         from deployment.service import create_stopped, managed_plan
@@ -377,13 +395,13 @@ def module_action(r: Request, farm_id: str, body: dict) -> dict:
                 for check in checks:
                     if check["id"] in names:
                         check["detail"] = f"{host} · {receipts[check['id']]['state']}"
-        r.app.state.validation[key] = dict(
-            phase=phase,
-            checks=checks,
-            digest=view["plan_digest"],
-            config=current["desiredConfigHash"],
-            batch=batch,
-        )
+        r.app.state.validation[key] = {
+            "phase": phase,
+            "checks": checks,
+            "digest": view["plan_digest"],
+            "config": current["desiredConfigHash"],
+            "batch": batch,
+        }
     else:
         name = body["id"]
         candidates = [
@@ -406,12 +424,12 @@ def module_action(r: Request, farm_id: str, body: dict) -> dict:
             require(action in ("start", "stop"))
             operate(
                 r,
-                dict(
-                    farm_id=farm_id,
-                    plan_digest=body["plan_digest"],
-                    action=action,
-                    targets=[dict(id=name, address=config["address"])],
-                ),
+                {
+                    "farm_id": farm_id,
+                    "plan_digest": body["plan_digest"],
+                    "action": action,
+                    "targets": [{"id": name, "address": config["address"]}],
+                },
             )
     if action in {"start", "stop"}:
         r.app.state.validation.pop(key, None)
@@ -419,25 +437,25 @@ def module_action(r: Request, farm_id: str, body: dict) -> dict:
 
 
 @router.get("/admin/runtime/storage")
-def storage_stats(r: Request, farm_id: str) -> dict:
+def storage_stats(r: Request, farm_id: str) -> dict[str, Any]:
     from .rpc import binding, call
 
     require(admin(r), 403)
     reply = call(
-        binding(r, farm_id, "storage_service"), "GetStorageStats", dict(wind_farm_id=farm_id)
+        binding(r, farm_id, "storage_service"), "GetStorageStats", {"wind_farm_id": farm_id}
     )
-    return dict(
-        persistedRows=reply.persisted_rows_total,
-        bufferRows=reply.buffer_rows,
-        writeUnknown=reply.write_unknown_total,
-        partitions=[
-            dict(
-                topic=item.topic,
-                partition=item.partition,
-                lag=item.lag,
-                lastConfirmedOffset=item.last_confirmed_offset,
-                blockReason=item.block_reason,
-            )
+    return {
+        "persistedRows": reply.persisted_rows_total,
+        "bufferRows": reply.buffer_rows,
+        "writeUnknown": reply.write_unknown_total,
+        "partitions": [
+            {
+                "topic": item.topic,
+                "partition": item.partition,
+                "lag": item.lag,
+                "lastConfirmedOffset": item.last_confirmed_offset,
+                "blockReason": item.block_reason,
+            }
             for item in reply.partitions
         ],
-    )
+    }

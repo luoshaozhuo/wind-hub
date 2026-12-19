@@ -22,7 +22,7 @@ def encode(value: Any) -> bytes:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
 
 
-def digest(value: bytes) -> str:
+def digest(value: bytes | bytearray) -> str:
     return hashlib.sha256(value).hexdigest()
 
 
@@ -86,7 +86,7 @@ def audit(request: Request, result: str) -> None:
     )
 
 
-def page(request: Request, items: list, snapshot: str = "") -> dict:
+def page(request: Request, items: list[Any], snapshot: str = "") -> dict[str, Any]:
     query = dict(request.query_params)
     cursor = query.pop("cursor", "")
     limit = int(query.get("page_size", 100))
@@ -105,9 +105,9 @@ def page(request: Request, items: list, snapshot: str = "") -> dict:
         "列表版本或查询范围已变化",
     )
     end = start + limit
-    return dict(
-        items=items[start:end],
-        total=len(items),
-        snapshot=snapshot,
-        next_cursor=token(end) if end < len(items) else None,
-    )
+    return {
+        "items": items[start:end],
+        "total": len(items),
+        "snapshot": snapshot,
+        "next_cursor": token(end) if end < len(items) else None,
+    }

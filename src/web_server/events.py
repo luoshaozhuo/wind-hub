@@ -3,7 +3,9 @@
 import csv
 import json
 import secrets
+import sqlite3
 from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter, Request
 
@@ -15,7 +17,15 @@ router = APIRouter(route_class=Protected)
 
 
 def evaluate(
-    db, farm: str, device: str, policy: dict, at: int, values: dict, max_gap: int, *, replay=False
+    db: sqlite3.Connection,
+    farm: str,
+    device: str,
+    policy: dict[str, Any],
+    at: int,
+    values: dict[str, Any],
+    max_gap: int,
+    *,
+    replay: bool = False,
 ) -> None:
     rule = policy["id"]
     spec = policy["spec"]
@@ -40,18 +50,17 @@ def evaluate(
     ).fetchone()
     need = [*policy["inputs"], *spec.get("children", [])]
     readings = [values.get(k) for k in need]
-    if spec.get("maintenance_role"):
-        if (
-            values.get(spec["maintenance_role"]) is not False
-            and values.get(spec["maintenance_role"]) != 0
-        ):
-            readings = []
+    if spec.get("maintenance_role") and (
+        values.get(spec["maintenance_role"]) is not False
+        and values.get(spec["maintenance_role"]) != 0
+    ):
+        readings = []
     if not readings or any(v is None for v in readings):
         state.clear()
     else:
         delta = spec.get("hysteresis", 0) if opened else 0
 
-        def abnormal(value):
+        def abnormal(value: Any) -> bool:
             if type(value) is bool:
                 return value
             if int(spec.get("mask", 0)):
@@ -89,7 +98,8 @@ def evaluate(
                             (fault, ident, farm, device, spec["code"], at, encode(spec)),
                         )
                         db.execute(
-                            "UPDATE downtime SET fault_id=?,reason=? WHERE farm_id=? AND device_id=? "
+                            "UPDATE downtime SET fault_id=?,reason=? "
+                            "WHERE farm_id=? AND device_id=? "
                             "AND end_ms IS NULL AND fault_id IS NULL AND start_ms=?",
                             (fault, spec["code"], farm, device, at),
                         )
@@ -98,7 +108,8 @@ def evaluate(
                 else:
                     ident = opened["id"]
                     db.execute(
-                        "UPDATE alarm SET version=version+1,end_ms=?,close_reason='recovered' WHERE id=?",
+                        "UPDATE alarm SET "
+                        "version=version+1,end_ms=?,close_reason='recovered' WHERE id=?",
                         (at, ident),
                     )
                     db.execute("UPDATE fault SET end_ms=? WHERE alarm_id=?", (at, ident))
@@ -110,7 +121,7 @@ def evaluate(
                         at,
                         "assert" if active else "clear",
                         str(at),
-                        encode(dict(values=readings, historical=replay)),
+                        encode({"values": readings, "historical": replay}),
                     ),
                 )
     db.execute(
@@ -118,8 +129,10 @@ def evaluate(
     )
 
 
-def trigger(db, farm: str, device: str, alarm: str, spec: dict, at: int) -> None:
-    plan = encode(dict(farm=farm, device=device, spec=spec))
+def trigger(
+    db: sqlite3.Connection, farm: str, device: str, alarm: str, spec: dict[str, Any], at: int
+) -> None:
+    plan = encode({"farm": farm, "device": device, "spec": spec})
     current = db.execute(
         "SELECT * FROM recording WHERE state='open' AND plan=? " "ORDER BY start_ms DESC LIMIT 1",
         (plan,),
@@ -141,7 +154,7 @@ def trigger(db, farm: str, device: str, alarm: str, spec: dict, at: int) -> None
     db.execute("INSERT INTO recording_event VALUES(?,?)", (key, alarm))
 
 
-def freeze(db, root: Path, farm: str, at: int) -> None:
+def freeze(db: sqlite3.Connection, root: Path, farm: str, at: int) -> None:
     for row in db.execute(
         "SELECT * FROM recording WHERE state='open' AND end_ms<=?", (at,)
     ).fetchall():
@@ -197,7 +210,7 @@ def freeze(db, root: Path, farm: str, at: int) -> None:
         )
 
 
-def rows(db, farm: str, device: str = "", *, faults: bool = False) -> list:
+def rows(db: sqlite3.Connection, farm: str, device: str = "", *, faults: bool = False) -> list[Any]:
     sql = """SELECT a.*,k.at_ms AS acknowledged,f.id AS fault_id,f.vendor_code,
              e.recording_id FROM alarm a LEFT JOIN acknowledgement k ON a.id=k.alarm_id
              LEFT JOIN fault f ON a.id=f.alarm_id LEFT JOIN recording_event e ON a.id=e.alarm_id
@@ -207,21 +220,23 @@ def rows(db, farm: str, device: str = "", *, faults: bool = False) -> list:
         if faults and not row["fault_id"]:
             continue
         result.append(
-            dict(
-                id=row["fault_id"] if faults else row["id"],
-                alarm_id=row["id"],
-                farm_id=farm,
-                device_id=row["device_id"],
-                occurred_at=stamp(row["start_ms"]),
-                message=json.loads(row["rule_snapshot"])["name"],
-                severity=row["severity"],
-                acknowledged_at=stamp(row["acknowledged"]) if row["acknowledged"] else None,
-                recovered_at=stamp(row["end_ms"]) if row["close_reason"] == "recovered" else None,
-                close_reason=row["close_reason"],
-                recording_id=row["recording_id"],
-                version=row["version"],
-                vendor_code=row["vendor_code"],
-            )
+            {
+                "id": row["fault_id"] if faults else row["id"],
+                "alarm_id": row["id"],
+                "farm_id": farm,
+                "device_id": row["device_id"],
+                "occurred_at": stamp(row["start_ms"]),
+                "message": json.loads(row["rule_snapshot"])["name"],
+                "severity": row["severity"],
+                "acknowledged_at": stamp(row["acknowledged"]) if row["acknowledged"] else None,
+                "recovered_at": stamp(row["end_ms"])
+                if row["close_reason"] == "recovered"
+                else None,
+                "close_reason": row["close_reason"],
+                "recording_id": row["recording_id"],
+                "version": row["version"],
+                "vendor_code": row["vendor_code"],
+            }
         )
     return result
 
@@ -235,7 +250,7 @@ def events(
     acknowledged: bool | None = None,
     recovered: bool | None = None,
     severity: str = "",
-) -> dict:
+) -> dict[str, Any]:
     authorize(r, farm_id)
     data = rows(r.app.state.business, farm_id, device_ids, faults=r.url.path.endswith("/faults"))
     return page(
@@ -251,7 +266,7 @@ def events(
 
 
 @router.get("/alarms/{key}")
-def detail(r: Request, farm_id: str, key: str) -> dict:
+def detail(r: Request, farm_id: str, key: str) -> dict[str, Any]:
     authorize(r, farm_id)
     db = r.app.state.business
     row = db.execute("SELECT * FROM alarm WHERE id=? AND farm_id=?", (key, farm_id)).fetchone()
@@ -264,7 +279,7 @@ def detail(r: Request, farm_id: str, key: str) -> dict:
 
 
 @router.post("/alarms/{key}/ack")
-def acknowledge(r: Request, key: str, body: dict) -> dict:
+def acknowledge(r: Request, key: str, body: dict[str, Any]) -> dict[str, Any]:
     authorize(r, body["farm_id"], "alarms.ack")
     at = now()
     with r.app.state.business as db:
@@ -278,11 +293,11 @@ def acknowledge(r: Request, key: str, body: dict) -> dict:
             "INSERT INTO acknowledgement VALUES(?,?,?,?,?)",
             (key, r.state.actor, at, body["comment"], r.state.op),
         )
-    return dict(id=key, version=item[0], acknowledged_at=stamp(at))
+    return {"id": key, "version": item[0], "acknowledged_at": stamp(at)}
 
 
 @router.get("/recordings/{key}")
-def recording(r: Request, farm_id: str, key: str) -> dict:
+def recording(r: Request, farm_id: str, key: str) -> dict[str, Any]:
     authorize(r, farm_id)
     row = r.app.state.business.execute(
         "SELECT c.*,a.digest,a.expires_ms FROM recording c "

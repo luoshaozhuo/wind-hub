@@ -11,15 +11,18 @@ from datetime import UTC, datetime
 from graphlib import TopologicalSorter
 from pathlib import Path
 from statistics import median
+from typing import Any
 
 from fastapi import APIRouter, Request
+from starlette.datastructures import State
 
 from . import events, observations
-from .history import ns, samples
+from .config_codec import sink_snapshot
+from .history import samples
 from .identity import admin, authorize
 from .project import read
 from .routes import Protected
-from .rpc import call, message
+from .rpc import call, message, ns
 from .runtime import business_hash, fetch_snapshot
 from .store import digest, encode, now, require, stamp
 
@@ -39,10 +42,10 @@ FIELDS = (
 )
 
 
-def prepare(state, farm: str, config: dict, version: str, target: dict) -> dict:
+def prepare(
+    state: State, farm: str, config: dict[str, Any], version: str, target: dict[str, Any]
+) -> dict[str, Any]:
     from configuration_service.domain_policy import validate_policies
-    from configuration_service.runtime_tables import point_tables
-    from contracts.configuration_pb2 import SinkRuntimeConfig
     from core.configuration.semantic_identity import point_table_identity
     from core.infrastructure.redis_reader import RedisReader
 
@@ -75,15 +78,14 @@ def prepare(state, farm: str, config: dict, version: str, target: dict) -> dict:
                 "SELECT * FROM inst_device_view WHERE farm_id=? AND enabled=1", (farm,)
             )
         }
-        runtime = SinkRuntimeConfig()
-        point_tables(db, list(devices.values()), runtime.point_tables)
+        runtime = sink_snapshot(db, list(devices.values()))
         routes = observations.subscriptions(db, farm, devices, runtime.point_tables, active, config)
         sources = {}
         alarms = []
         derived = []
         states = []
         graph = {k: set(p.inputs) | set(p.alarm_spec.children) for k, p in active.items()}
-        operations = defaultdict(dict)
+        operations: dict[str, Any] = defaultdict(dict)
         for key in TopologicalSorter(graph).static_order():
             policy = active[key]
             if policy.kind == "signal" and policy.inputs:
@@ -150,43 +152,43 @@ def prepare(state, farm: str, config: dict, version: str, target: dict) -> dict:
                         redis_key = ":".join(
                             [resource.key_prefix, farm, collector, spec.device_id, point.point_name]
                         )
-                        expected = dict(
-                            wind_farm_id=farm,
-                            collector_id=collector,
-                            device_id=spec.device_id,
-                            point_id=point.point_name,
-                            point_table_id=point_table_identity(table),
-                            business_point_id=spec.point,
-                            unit=spec.unit,
-                            data_level="business",
-                            quality="good",
-                        )
+                        expected = {
+                            "wind_farm_id": farm,
+                            "collector_id": collector,
+                            "device_id": spec.device_id,
+                            "point_id": point.point_name,
+                            "point_table_id": point_table_identity(table),
+                            "business_point_id": spec.point,
+                            "unit": spec.unit,
+                            "data_level": "business",
+                            "quality": "good",
+                        }
                         sources[ident] = (reader, redis_key, expected, spec)
     require(sources, 412, "未配置已审核的监控角色")
-    return dict(
-        version=version,
-        expires=expires,
-        sources=sources,
-        alarms=alarms,
-        active=active,
-        derived=derived,
-        states=states,
-        station=config.get("station_device"),
-        operations=operations,
-        devices=devices,
-        subscriptions=routes,
-    )
+    return {
+        "version": version,
+        "expires": expires,
+        "sources": sources,
+        "alarms": alarms,
+        "active": active,
+        "derived": derived,
+        "states": states,
+        "station": config.get("station_device"),
+        "operations": operations,
+        "devices": devices,
+        "subscriptions": routes,
+    }
 
 
-async def collect(plan: dict) -> dict:
+async def collect(plan: dict[str, Any]) -> dict[str, Any]:
     groups = defaultdict(set)
     for reader, key, _, _ in plan["sources"].values():
         groups[reader].add(key)
-    blobs = {}
+    blobs: dict[tuple[Any, str], bytes | None] = {}
     for reader, keys in groups.items():
         batch = tuple(sorted(keys))
         blobs.update(zip(((reader, key) for key in batch), await reader.mget(batch), strict=True))
-    values = defaultdict(dict)
+    values: dict[str, Any] = defaultdict(dict)
     for ident, (reader, key, expected, spec) in plan["sources"].items():
         try:
             row = json.loads(blobs[reader, key] or b"{}")
@@ -209,7 +211,7 @@ async def collect(plan: dict) -> dict:
     return values
 
 
-def derive(plan, values):
+def derive(plan: dict[str, Any], values: dict[str, Any]) -> None:
     signals = {k: v for data in values.values() for k, v in data.items()}
     for policy in plan["derived"]:
         spec = policy.signal_spec
@@ -252,8 +254,14 @@ def derive(plan, values):
             values[dest][policy.id] = signals[policy.id]
 
 
-def recovery_frames(target, farm, plan, gaps, schema):
-    frames = defaultdict(lambda: defaultdict(dict))
+def recovery_frames(
+    target: dict[str, Any],
+    farm: str,
+    plan: dict[str, Any],
+    gaps: dict[str, Any],
+    schema: dict[str, str],
+) -> dict[int, Any]:
+    frames: dict[int, Any] = defaultdict(lambda: defaultdict(dict))
     for device, (start, end) in gaps.items():
         sources = defaultdict(list)
         for key, (_, _, expected, spec) in plan["sources"].items():
@@ -262,16 +270,16 @@ def recovery_frames(target, farm, plan, gaps, schema):
         if not sources or device not in schema:
             continue
         point_table = next(iter(sources.values()))[0][1]["point_table_id"]
-        query = dict(
-            wind_farm_id=farm,
-            data_level="STORAGE_DATA_LEVEL_BUSINESS",
-            device_ids=[device],
-            point_table_id=point_table,
-            point_ids=list(sources),
-            schema_fingerprint=schema[device],
-            start_time=stamp(start + 1),
-            end_time=stamp(end),
-        )
+        query = {
+            "wind_farm_id": farm,
+            "data_level": "STORAGE_DATA_LEVEL_BUSINESS",
+            "device_ids": [device],
+            "point_table_id": point_table,
+            "point_ids": list(sources),
+            "schema_fingerprint": schema[device],
+            "start_time": stamp(start + 1),
+            "end_time": stamp(end),
+        }
         rows, complete = samples(target, query)
         if not complete:
             continue
@@ -292,7 +300,9 @@ def recovery_frames(target, farm, plan, gaps, schema):
     return frames
 
 
-async def recover(state, farm, plan, live, config):
+async def recover(
+    state: State, farm: str, plan: dict[str, Any], live: dict[str, Any], config: dict[str, Any]
+) -> None:
     schema = config.get("recovery_schemas", {}).get(plan["version"])
     targets = [b for b in state.config["bindings"][farm] if b["service"] == "storage_service"]
     if not schema or len(targets) != 1:
@@ -328,7 +338,13 @@ async def recover(state, farm, plan, live, config):
 
 
 def persist(
-    state, farm: str, plan: dict, observations: dict, config: dict, *, replay=False
+    state: State,
+    farm: str,
+    plan: dict[str, Any],
+    observations: dict[str, Any],
+    config: dict[str, Any],
+    *,
+    replay: bool = False,
 ) -> None:
     at = now()
     with state.business as db:
@@ -395,7 +411,8 @@ def persist(
                     continue
                 signals[rule["id"]] = bool(
                     db.execute(
-                        "SELECT 1 FROM alarm WHERE farm_id=? AND device_id=? AND rule_id=? AND end_ms IS NULL",
+                        "SELECT 1 FROM alarm WHERE farm_id=? AND "
+                        "device_id=? AND rule_id=? AND end_ms IS NULL",
                         (farm, device, rule["id"]),
                     ).fetchone()
                 )
@@ -405,7 +422,7 @@ def persist(
                 for k in ("running", "gridConnected", "localControl", "ready")
                 if k in values
             }
-            selected = {}
+            selected: dict[str, Any] = {}
             for policy in plan["states"]:
                 spec = policy.state_spec
                 if policy.scope == "device" and policy.object_id != device:
@@ -447,7 +464,8 @@ def persist(
                 )
                 if axis == "running" and axis in values:
                     db.execute(
-                        "UPDATE downtime SET end_ms=? WHERE farm_id=? AND device_id=? AND end_ms IS NULL",
+                        "UPDATE downtime SET end_ms=? WHERE farm_id=? "
+                        "AND device_id=? AND end_ms IS NULL",
                         (source, farm, device),
                     )
                     if not values[axis]:
@@ -467,7 +485,7 @@ def persist(
         state.monitors[farm] = plan, observations, at
 
 
-async def monitor(state, farm: str, config: dict) -> None:
+async def monitor(state: State, farm: str, config: dict[str, Any]) -> None:
     plan = None
     while True:
         try:
@@ -486,7 +504,7 @@ async def monitor(state, farm: str, config: dict) -> None:
                 observations = await collect(plan)
             feed = state.energy_feeds.get(farm)
             station = config.get("station_device")
-            if feed and feed[0] == version and station in plan["devices"]:
+            if feed and feed[0] == version and station is not None and station in plan["devices"]:
                 for role, binding in config["farm_statistics"].items():
                     field = feed[2].get(binding["field"])
                     if (
@@ -510,20 +528,23 @@ async def monitor(state, farm: str, config: dict) -> None:
         await asyncio.sleep(1)
 
 
-def frame(at: int, rows: dict, config: dict, members: set) -> dict:
-    station = rows.get(config.get("station_device"), {})
+def frame(
+    at: int, rows: dict[str, Any], config: dict[str, Any], members: set[str]
+) -> dict[str, Any]:
+    station = rows.get(config.get("station_device", ""), {})
     rows = {device: rows.get(device, {}) for device in sorted(members)}
 
-    def total(name):
+    def total(name: str) -> float | None:
         if station.get(name) is not None:
-            return station[name]
+            total_value: float = station[name]
+            return total_value
         values = [item.get(name) for item in rows.values()]
         return sum(values) if values and None not in values else None
 
     wind = [item["windSpeed"] for item in rows.values() if item.get("windSpeed") is not None]
-    return dict(
-        at=at,
-        farm=[
+    return {
+        "at": at,
+        "farm": [
             total("powerKw"),
             total("reactiveKvar"),
             median(wind) if wind else None,
@@ -531,7 +552,7 @@ def frame(at: int, rows: dict, config: dict, members: set) -> dict:
             station.get("targetKw"),
             station.get("targetKvar"),
         ],
-        units={
+        "units": {
             k: [
                 v.get(n)
                 for n in (
@@ -545,13 +566,13 @@ def frame(at: int, rows: dict, config: dict, members: set) -> dict:
             ]
             for k, v in rows.items()
         },
-    )
+    }
 
 
 @router.get("/monitor")
 @router.get("/energy")
 @router.get("/devices/{device}")
-def snapshot(r: Request, farm_id: str, device: str = "") -> dict:
+def snapshot(r: Request, farm_id: str, device: str = "") -> dict[str, Any]:
     authorize(r, farm_id)
     require(not device or r.url.path.endswith("/devices/" + device))
     state = r.app.state
@@ -580,16 +601,16 @@ def snapshot(r: Request, farm_id: str, device: str = "") -> dict:
             dict(at=row[1], **{k: v for k, v in json.loads(row[2]).items() if k in FIELDS})
             for row in samples
         ]
-        return dict(
-            farm_id=farm_id,
-            device_id=device,
-            config_hash=plan["version"],
-            role_values=readings[device],
-            detail=detail,
-            writable=writable and bool(roles[device]),
-            operations=plan["operations"].get(device, {}),
-        )
-    history = defaultdict(dict)
+        return {
+            "farm_id": farm_id,
+            "device_id": device,
+            "config_hash": plan["version"],
+            "role_values": readings[device],
+            "detail": detail,
+            "writable": writable and bool(roles[device]),
+            "operations": plan["operations"].get(device, {}),
+        }
+    history: dict[int, Any] = defaultdict(dict)
     for key, timestamp, raw in samples:
         history[timestamp // 1000 * 1000][key] = json.loads(raw)
     members = {
@@ -605,22 +626,25 @@ def snapshot(r: Request, farm_id: str, device: str = "") -> dict:
         facts = plan["devices"][key]
         timestamps = [v[2] for v in observations.get(key, {}).values()]
         quality = "GOOD" if timestamps else "NOT_COLLECTED"
-        sources[key] = dict(
-            quality=quality, timestamp=stamp(max(timestamps)) if timestamps else None
-        )
+        sources[key] = {
+            "quality": quality,
+            "timestamp": stamp(max(timestamps)) if timestamps else None,
+        }
         alarms = [
-            dict(
-                id=item["id"],
-                message=item["message"],
-                at=ns(item["occurred_at"]) // 1000000,
-                level="error" if item["vendor_code"] else "warning",
-                version=item["version"],
-                acknowledgedAt=ns(item["acknowledged_at"]) // 1000000
+            {
+                "id": item["id"],
+                "message": item["message"],
+                "at": ns(item["occurred_at"]) // 1000000,
+                "level": "error" if item["vendor_code"] else "warning",
+                "version": item["version"],
+                "acknowledgedAt": ns(item["acknowledged_at"]) // 1000000
                 if item["acknowledged_at"]
                 else None,
-                recoveredAt=ns(item["recovered_at"]) // 1000000 if item["recovered_at"] else None,
-                recording_id=item["recording_id"],
-            )
+                "recoveredAt": ns(item["recovered_at"]) // 1000000
+                if item["recovered_at"]
+                else None,
+                "recording_id": item["recording_id"],
+            }
             for item in events.rows(state.business, farm_id, key)
             if not item["close_reason"] or not item["acknowledged_at"]
         ]
@@ -638,31 +662,31 @@ def snapshot(r: Request, farm_id: str, device: str = "") -> dict:
             )
         }
         devices.append(
-            dict(
-                id=key,
-                group=facts["group"],
-                model=facts["model_id"],
-                communicating=bool(values),
-                ratedKw=config.get("rated_kw", {}).get(key),
-                ready=values.get("ready"),
-                monitor=dict(monitor_data, alarms=alarms),
-                quality=quality,
-                reason="" if values else "缺少有效样本",
-                generationMode=values.get("generationMode"),
-                authorized={k: values.get("authorized" + k) is True for k in ("P", "Q")},
-                nacelleWindSpeed=values.get("windSpeed"),
-                measuredKw=values.get("powerKw"),
-                measuredKvar=values.get("reactiveKvar"),
-                allocatedKw=values.get("allocatedKw"),
-                allocatedKvar=values.get("allocatedKvar"),
-            )
+            {
+                "id": key,
+                "group": facts["group"],
+                "model": facts["model_id"],
+                "communicating": bool(values),
+                "ratedKw": config.get("rated_kw", {}).get(key),
+                "ready": values.get("ready"),
+                "monitor": dict(monitor_data, alarms=alarms),
+                "quality": quality,
+                "reason": "" if values else "缺少有效样本",
+                "generationMode": values.get("generationMode"),
+                "authorized": {k: values.get("authorized" + k) is True for k in ("P", "Q")},
+                "nacelleWindSpeed": values.get("windSpeed"),
+                "measuredKw": values.get("powerKw"),
+                "measuredKvar": values.get("reactiveKvar"),
+                "allocatedKw": values.get("allocatedKw"),
+                "allocatedKvar": values.get("allocatedKvar"),
+            }
         )
     current = frame(at, roles, config, members)
     if r.url.path.endswith("/energy"):
         require(frames, 412, "无能量管理实测值")
     station = config.get("station_device")
     system = roles.get(station, {})
-    feedback = {}
+    feedback: dict[str, Any] = {}
     for key, role_values in roles.items():
         for channel, suffix in (("P", "Kw"), ("Q", "Kvar")):
             target = role_values.get("target" + suffix)
@@ -677,66 +701,67 @@ def snapshot(r: Request, farm_id: str, device: str = "") -> dict:
                 or target is None
                 or confirmed is None
                 or type(issued) not in (int, float)
+                or issued is None
                 or not start <= issued <= at
                 or issued <= feedback.get(key, {}).get("at", 0)
             ):
                 continue
             count = role_values.get("confirmedUnits" + channel) if key == station else 1
             if type(count) is int and count >= 0:
-                feedback[key] = dict(
-                    status=status,
-                    channel=channel,
-                    target=target,
-                    actual=confirmed,
-                    units=count,
-                    at=issued,
-                )
+                feedback[key] = {
+                    "status": status,
+                    "channel": channel,
+                    "target": target,
+                    "actual": confirmed,
+                    "units": count,
+                    "at": issued,
+                }
     source = (
         "Sink Redis + EM Watch"
         if any(k.startswith("watch:") for k in observations.get(station, {}))
         else "Sink Redis"
     )
-    return dict(
-        farm=farm_id,
-        minutes=(end - start) // 60000,
-        at=at,
-        frame=current,
-        frames=frames,
-        trend=[dict(at=f["at"], farm=f["farm"]) for f in frames],
-        readings=readings,
-        devices=devices,
-        config_hash=plan["version"],
-        sources=sources,
-        source=source,
-        writable=writable
+    return {
+        "farm": farm_id,
+        "minutes": (end - start) // 60000,
+        "at": at,
+        "frame": current,
+        "frames": frames,
+        "trend": [{"at": f["at"], "farm": f["farm"]} for f in frames],
+        "readings": readings,
+        "devices": devices,
+        "config_hash": plan["version"],
+        "sources": sources,
+        "source": source,
+        "writable": writable
         if r.url.path.endswith("/monitor")
         else (r.state.user["role"] == "管理员" or "energy.target" in grants),
-        strategies={k: system.get(k) for k in ("agc", "avc", "inr", "pfr")},
-        enabled=system.get("enabled"),
-        automatic=system.get("automatic"),
-        feedback=feedback.get(station),
-        response=response(history, station, feedback.get(station)),
-        unitResponses={
-            k: dict(feedback=v, response=response(history, k, v))
+        "strategies": {k: system.get(k) for k in ("agc", "avc", "inr", "pfr")},
+        "enabled": system.get("enabled"),
+        "automatic": system.get("automatic"),
+        "feedback": feedback.get(station),
+        "response": response(history, station, feedback.get(station)),
+        "unitResponses": {
+            k: {"feedback": v, "response": response(history, k, v)}
             for k, v in feedback.items()
             if k != station
         },
-        controlDevices=[d["id"] for d in devices if any(d["authorized"].values())],
-        measuredKw=current["farm"][0],
-        measuredKvar=current["farm"][1],
-        targetKw=system.get("targetKw"),
-        targetKvar=system.get("targetKvar"),
-        frequencyHz=system.get("frequencyHz"),
-        history=[
-            dict(time=stamp(f["at"]), targetKw=f["farm"][4], measuredKw=f["farm"][0])
+        "controlDevices": [d["id"] for d in devices if any(d["authorized"].values())],
+        "measuredKw": current["farm"][0],
+        "measuredKvar": current["farm"][1],
+        "targetKw": system.get("targetKw"),
+        "targetKvar": system.get("targetKvar"),
+        "frequencyHz": system.get("frequencyHz"),
+        "history": [
+            {"time": stamp(f["at"]), "targetKw": f["farm"][4], "measuredKw": f["farm"][0]}
             for f in frames
         ],
-        metMast={k: system.get(k) for k in ("windSpeed", "direction", "temperature")},
-    )
+        "metMast": {k: system.get(k) for k in ("windSpeed", "direction", "temperature")},
+    }
 
 
 @router.post("/exploration/live")
-def wave(r: Request, body: dict) -> dict:
+def wave(r: Request, body: dict[str, Any]) -> dict[str, Any]:
     farm = body["farm"]
     authorize(r, farm)
     devices = body["devices"]
@@ -752,7 +777,7 @@ def wave(r: Request, body: dict) -> dict:
     require(farm in state.monitors, 503)
     plan, _, last = state.monitors[farm]
     require(set(devices) <= plan["devices"].keys() and set(points) <= aliases.keys(), 403)
-    frames = defaultdict(dict)
+    frames: dict[int, Any] = defaultdict(dict)
     for row in state.business.execute(
         "SELECT at,device,roles FROM monitor_sample WHERE farm=? AND at>=? "
         "AND version=? ORDER BY at",
@@ -766,11 +791,13 @@ def wave(r: Request, body: dict) -> dict:
             entries.get(device, {}).get(aliases[point]) for device in devices for point in points
         ]
         if None not in values:
-            data.append(dict(at=at, values=values))
-    return dict(frames=data, source="Sink Redis · " + plan["version"])
+            data.append({"at": at, "values": values})
+    return {"frames": data, "source": "Sink Redis · " + plan["version"]}
 
 
-def response(history, device, feedback):
+def response(
+    history: dict[int, Any], device: str, feedback: dict[str, Any] | None
+) -> dict[str, Any] | None:
     """仅用同一发令时标下的连续实测序列计算响应。"""
     if not feedback:
         return None
@@ -797,19 +824,19 @@ def response(history, device, feedback):
             break
     error = feedback["target"] - samples[-1]
     if abs(step) < 0.1:
-        return dict(state="no-step", steadyError=error)
+        return {"state": "no-step", "steadyError": error}
     fractions = [(x - start) / step for x in samples]
     low, high = [
         next((i for i, value in enumerate(fractions) if value >= level), None)
         for level in (0.1, 0.9)
     ]
     elapsed = len(samples) - 1
-    return dict(
-        state="steady" if settled is not None else "timed-out" if elapsed >= 20 else "sampling",
-        rise=high - low if high is not None and low is not None else None,
-        riseElapsed=None if low is None else (elapsed if high is None else high) - low,
-        overshoot=max(0, max(fractions) - 1) * 100,
-        steadyError=error,
-        elapsed=elapsed,
-        settling=settled,
-    )
+    return {
+        "state": "steady" if settled is not None else "timed-out" if elapsed >= 20 else "sampling",
+        "rise": high - low if high is not None and low is not None else None,
+        "riseElapsed": None if low is None else (elapsed if high is None else high) - low,
+        "overshoot": max(0, max(fractions) - 1) * 100,
+        "steadyError": error,
+        "elapsed": elapsed,
+        "settling": settled,
+    }

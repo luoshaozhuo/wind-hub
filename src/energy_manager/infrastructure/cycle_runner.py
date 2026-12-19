@@ -420,19 +420,19 @@ class EnergyCycleRunner:
             if self._archive:
                 observation_time = packet.calculation.calculated_at.ToNanoseconds()
                 for item in (*packet.calculation.inputs, *packet.calculation.intermediate_values):
-                    sample = item.sample
-                    kind = sample.value.WhichOneof("kind")
-                    if kind and kind != "bytes_value" and sample.HasField("source_timestamp"):
+                    wire_sample = item.sample
+                    kind = wire_sample.value.WhichOneof("kind")
+                    if kind and kind != "bytes_value" and wire_sample.HasField("source_timestamp"):
                         self._archive.offer(
                             device=self._farm,
                             stage="compute",
                             signal=f"{channel}.{item.name}",
-                            value=getattr(sample.value, kind),
-                            unit=sample.unit,
-                            source_ns=sample.source_timestamp.ToNanoseconds(),
+                            value=getattr(wire_sample.value, kind),
+                            unit=wire_sample.unit,
+                            source_ns=wire_sample.source_timestamp.ToNanoseconds(),
                             revision=calculation.config_hash,
                             cycle=calculation.cycle_id,
-                            quality="GOOD" if sample.valid else "BAD",
+                            quality="GOOD" if wire_sample.valid else "BAD",
                         )
                 self._archive.offer(
                     device=self._farm,

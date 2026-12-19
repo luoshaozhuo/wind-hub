@@ -6,7 +6,12 @@ import json
 import logging
 import re
 import secrets
+import sqlite3
 from pathlib import Path
+from typing import Any
+
+from fastapi import Request
+from starlette.datastructures import State
 
 from .store import digest, encode, now, require, stamp
 
@@ -14,9 +19,10 @@ LOG = logging.getLogger(__name__)
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
-def archive(summary, job):
-    import pyarrow as pa
+def archive(summary: bytes, job: dict[str, Any]) -> bytes:
     from importlib.metadata import version
+
+    import pyarrow as pa
 
     result = json.loads(summary)["result"]
     rows = [
@@ -26,7 +32,7 @@ def archive(summary, job):
     ]
     if heat := result.get("heat"):
         rows.extend(
-            dict(series="PSD", kind="heat", x=heat["x"][i], y=heat["y"][j], value=z)
+            {"series": "PSD", "kind": "heat", "x": heat["x"][i], "y": heat["y"][j], "value": z}
             for i, j, z in heat["points"]
         )
     table = pa.Table.from_pylist(rows)
@@ -42,26 +48,34 @@ def archive(summary, job):
             "statsmodels",
         )
     }
-    metadata = dict(
-        job=job["dataset_version"],
-        method=job["method"],
-        parameter=job["parameter"],
-        selection=job["selection"],
-        seed=0,
-        versions=libraries,
-        metrics=result["metrics"],
-        caption=result["caption"],
-        x=result["x"],
-        y=result["y"],
-    )
+    metadata = {
+        "job": job["dataset_version"],
+        "method": job["method"],
+        "parameter": job["parameter"],
+        "selection": job["selection"],
+        "seed": 0,
+        "versions": libraries,
+        "metrics": result["metrics"],
+        "caption": result["caption"],
+        "x": result["x"],
+        "y": result["y"],
+    }
     table = table.replace_schema_metadata({b"windhub": encode(metadata)})
     buf = pa.BufferOutputStream()
     with pa.ipc.new_file(buf, table.schema) as writer:
         writer.write_table(table)
-    return buf.getvalue().to_pybytes()
+    return bytes(buf.getvalue().to_pybytes())
 
 
-def save(state, db, farm, owner, kind, data, expires):
+def save(
+    state: State,
+    db: sqlite3.Connection,
+    farm: str,
+    owner: str,
+    kind: str,
+    data: bytes,
+    expires: int,
+) -> str:
     key = secrets.token_hex(16)
     path = Path(state.config["artifact_dir"]) / (key + "." + kind)
     with path.open("xb") as handle:
@@ -73,7 +87,7 @@ def save(state, db, farm, owner, kind, data, expires):
     return key
 
 
-def export(r, body):
+def export(r: Request, body: dict[str, Any]) -> dict[str, str]:
     import xlsxwriter
 
     from .analysis import lookup
@@ -123,17 +137,17 @@ def export(r, body):
     expires = now() + state.config.get("export_ttl_min", 10) * 60000
     with state.business as db:
         file_id = save(state, db, farm, r.state.actor, "xlsx", content, expires)
-        report = dict(
-            id=task,
-            snapshot=snapshot,
-            file_id=file_id,
-            state="completed",
-            farm_id=farm,
-            count=sum(len(rows) - 1 for rows in sheets.values()),
-            size_bytes=len(content),
-            sha256=digest(content),
-            expires_at=stamp(expires),
-        )
+        report = {
+            "id": task,
+            "snapshot": snapshot,
+            "file_id": file_id,
+            "state": "completed",
+            "farm_id": farm,
+            "count": sum(len(rows) - 1 for rows in sheets.values()),
+            "size_bytes": len(content),
+            "sha256": digest(content),
+            "expires_at": stamp(expires),
+        }
         db.execute(
             "INSERT INTO history_export VALUES(?,?,?,?,NULL,?,?)",
             (task, farm, r.state.actor, snapshot, now(), encode(report)),
@@ -141,7 +155,7 @@ def export(r, body):
     return {"id": task}
 
 
-def expire(state):
+def expire(state: State) -> None:
     at = now()
     directory = Path(state.config["artifact_dir"])
     with state.business as db:
@@ -162,7 +176,7 @@ def expire(state):
             meta.unlink()
 
 
-async def cleanup(state):
+async def cleanup(state: State) -> None:
     while True:
         try:
             async with state.lock:

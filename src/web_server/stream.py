@@ -4,11 +4,15 @@ import asyncio
 import queue
 import threading
 import time
+from collections.abc import AsyncIterator
+from typing import Any
 
 from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
+from starlette.datastructures import State
 
-from .energy import EM, effective
+from .config_codec import effective
+from .energy import EM
 from .identity import authorize
 from .routes import Protected
 from .rpc import binding, connection
@@ -19,25 +23,25 @@ CONTROL = "energy_manager.device_control"
 EXECUTION = "energy_manager.control_execution"
 
 
-def evidence(frame, farm: str, device: str) -> list:
+def evidence(frame: Any, farm: str, device: str) -> list[Any]:
     from contracts import energy_manager_pb2 as em
 
-    records = []
+    records: list[dict[str, Any]] = []
     received = str(time.time_ns())
 
     def add(
-        stage,
-        source,
-        cycle,
-        signal,
-        value,
-        unit,
-        quality,
-        request="",
-        command="",
-        trial="",
-        round_no=0,
-    ):
+        stage: str,
+        source: Any,
+        cycle: Any,
+        signal: str,
+        value: Any,
+        unit: str,
+        quality: str,
+        request: str = "",
+        command: str = "",
+        trial: str = "",
+        round_no: int = 0,
+    ) -> None:
         ident = [
             frame.runtime_instance_id,
             frame.topic,
@@ -47,29 +51,29 @@ def evidence(frame, farm: str, device: str) -> list:
             signal,
         ]
         records.append(
-            dict(
-                farm_id=farm,
-                device_id=device,
-                instance_id=frame.runtime_instance_id,
-                stage=stage,
-                source_ns=str(source.ToNanoseconds()) if source.ByteSize() else None,
-                received_ns=received,
-                seq=str(frame.sequence),
-                clock_source="UTC",
-                sync_quality="UNKNOWN",
-                resolution_ns="1000",
-                config_hash=frame.config_hash,
-                cycle_id=cycle,
-                request_id=request,
-                command_id=command,
-                trial_id=trial,
-                round_no=round_no,
-                signal_id=signal,
-                unit=unit,
-                quality=quality,
-                value=value,
-                evidence_id=digest(encode(ident)),
-            )
+            {
+                "farm_id": farm,
+                "device_id": device,
+                "instance_id": frame.runtime_instance_id,
+                "stage": stage,
+                "source_ns": str(source.ToNanoseconds()) if source.ByteSize() else None,
+                "received_ns": received,
+                "seq": str(frame.sequence),
+                "clock_source": "UTC",
+                "sync_quality": "UNKNOWN",
+                "resolution_ns": "1000",
+                "config_hash": frame.config_hash,
+                "cycle_id": cycle,
+                "request_id": request,
+                "command_id": command,
+                "trial_id": trial,
+                "round_no": round_no,
+                "signal_id": signal,
+                "unit": unit,
+                "quality": quality,
+                "value": value,
+                "evidence_id": digest(encode(ident)),
+            }
         )
 
     if frame.topic == EXECUTION:
@@ -81,7 +85,11 @@ def evidence(frame, farm: str, device: str) -> list:
                 ("submitted_at", "output", update),
                 ("dispatched_at", "dispatch", item),
             ):
-                if source.HasField(field):
+                if (
+                    update.HasField("submitted_at")
+                    if source is update
+                    else item.HasField("dispatched_at")
+                ):
                     add(
                         stage,
                         getattr(source, field),
@@ -100,7 +108,7 @@ def evidence(frame, farm: str, device: str) -> list:
     observation = em.EnergyControlObservation()
     require(frame.data.Unpack(observation), 502)
 
-    def sample(cycle, name, data, stage):
+    def sample(cycle: Any, name: str, data: Any, stage: str) -> None:
         key = data.value.WhichOneof("kind")
         value = getattr(data.value, key) if key and data.valid else None
         add(
@@ -108,7 +116,7 @@ def evidence(frame, farm: str, device: str) -> list:
             data.source_timestamp,
             cycle,
             name,
-            value if isinstance(value, (int, float)) else None,
+            value if isinstance(value, int | float) else None,
             data.unit,
             em.DataQuality.Name(data.quality).removeprefix("DATA_QUALITY_"),
         )
@@ -123,13 +131,17 @@ def evidence(frame, farm: str, device: str) -> list:
         cycle = observation.allocation
         for state in cycle.device_states:
             require(state.device_id == device, 502)
-            for field, value in state.ListFields():
+            for descriptor, value in state.ListFields():
                 if isinstance(value, em.SampledValue):
-                    sample(cycle.cycle_id, field.name, value, "sample")
+                    sample(cycle.cycle_id, descriptor.name, value, "sample")
         for output in cycle.allocations:
             require(output.device_id == device, 502)
             for key, unit in (("p_set_kw", "kW"), ("q_set_kvar", "kvar")):
-                if output.HasField(key):
+                if (
+                    output.HasField("p_set_kw")
+                    if key == "p_set_kw"
+                    else output.HasField("q_set_kvar")
+                ):
                     add(
                         "compute",
                         cycle.snapshot_at,
@@ -152,7 +164,9 @@ def subscribe(r: Request, farm_id: str, device_ids: str) -> StreamingResponse:
     require(device_ids in {item.device_id for item in model.device_bindings}, 403)
     topics = r.query_params.getlist("topics")
     require(sorted(topics) == sorted([CONTROL, EXECUTION]))
-    pending = queue.Queue(maxsize=r.app.state.config.get("stream_queue_frames", 256))
+    pending: queue.Queue[dict[str, Any]] = queue.Queue(
+        maxsize=r.app.state.config.get("stream_queue_frames", 256)
+    )
     stopped = threading.Event()
     streams = {}
 
@@ -194,24 +208,24 @@ def subscribe(r: Request, farm_id: str, device_ids: str) -> StreamingResponse:
                         409,
                     )
                     pending.put_nowait(
-                        dict(
-                            farm_id=farm_id,
-                            device_id=device_ids,
-                            service_id=target["id"],
-                            topic=topic,
-                            sequence=str(frame.sequence),
-                            config_hash=version,
-                            runtime_instance_id=frame.runtime_instance_id,
-                            records=evidence(frame, farm_id, device_ids),
-                        )
+                        {
+                            "farm_id": farm_id,
+                            "device_id": device_ids,
+                            "service_id": target["id"],
+                            "topic": topic,
+                            "sequence": str(frame.sequence),
+                            "config_hash": version,
+                            "runtime_instance_id": frame.runtime_instance_id,
+                            "records": evidence(frame, farm_id, device_ids),
+                        }
                     )
         except Exception:
             stopped.set()
         finally:
             stopped.set()
 
-    async def stream_events():
-        seen = set()
+    async def stream_events() -> AsyncIterator[bytes]:
+        seen: set[str] = set()
         try:
             for topic in topics:
                 threading.Thread(target=pump, args=(topic,), daemon=True).start()
@@ -232,9 +246,11 @@ def subscribe(r: Request, farm_id: str, device_ids: str) -> StreamingResponse:
                 kind = "data" if data["topic"] in seen else "snapshot"
                 seen.add(data["topic"])
                 yield b"event: " + kind.encode() + b"\ndata: " + encode(data) + b"\n\n"
-            gap = dict(
-                farm_id=farm_id, device_id=device_ids, reason="观测中断或发生缺帧，请重建订阅"
-            )
+            gap = {
+                "farm_id": farm_id,
+                "device_id": device_ids,
+                "reason": "观测中断或发生缺帧，请重建订阅",
+            }
             yield b"event: gap\ndata: " + encode(gap) + b"\n\n"
         finally:
             stopped.set()
@@ -246,7 +262,7 @@ def subscribe(r: Request, farm_id: str, device_ids: str) -> StreamingResponse:
     )
 
 
-def farm_feed(state, farm: str, target: dict, stop: threading.Event) -> None:
+def farm_feed(state: State, farm: str, target: dict[str, Any], stop: threading.Event) -> None:
     """用单独连接追踪场级样本，失联后立即撤下旧快照。"""
     import logging
     import math

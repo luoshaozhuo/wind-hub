@@ -45,7 +45,6 @@ from storage_service.domain.quality_bitmap import pack_quality_bitmap
 from storage_service.domain.tasks import TaskRecord
 from storage_service.domain.wide_schema import WideSchema
 from storage_service.infrastructure.adapters.outbound.control_trace import ControlTrace
-from storage_service.infrastructure.adapters.outbound.tdengine_backend import TDengineBackend
 from storage_service.infrastructure.adapters.outbound.kafka_consumer import (
     KafkaStorageConsumer,
 )
@@ -53,6 +52,7 @@ from storage_service.infrastructure.adapters.outbound.metadata_store import (
     MetadataConflictError,
     MetadataStore,
 )
+from storage_service.infrastructure.adapters.outbound.tdengine_backend import TDengineBackend
 from storage_service.infrastructure.adapters.outbound.tdengine_backup import NativeTDengineBackup
 from storage_service.infrastructure.schema_resolver import CurrentStorageResolver
 

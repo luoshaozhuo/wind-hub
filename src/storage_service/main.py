@@ -26,7 +26,6 @@ from core.infrastructure.runtime_config import (
     get_runtime_config,
 )
 from storage_service.application.config import StorageConfig
-from storage_service.infrastructure.adapters.outbound.trace_periods import Periods, resolve_periods
 from storage_service.application.config_adapter import current_storage_config
 from storage_service.application.metrics import StorageRuntimeMetrics
 from storage_service.application.runtime_config import CurrentStoragePlan
@@ -43,6 +42,7 @@ from storage_service.infrastructure.adapters.outbound.kafka_consumer import Kafk
 from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
 from storage_service.infrastructure.adapters.outbound.tdengine_backend import TDengineBackend
 from storage_service.infrastructure.adapters.outbound.tdengine_backup import NativeTDengineBackup
+from storage_service.infrastructure.adapters.outbound.trace_periods import Periods, resolve_periods
 from storage_service.infrastructure.schema_resolver import CurrentStorageResolver
 from storage_service.infrastructure.service import StorageCommonService
 

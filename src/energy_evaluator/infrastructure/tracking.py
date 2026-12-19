@@ -316,7 +316,7 @@ class Window:
         ended = basis.HasField("effective_to_ms") and at >= basis.effective_to_ms
         if ended and not isinstance(plan, Continuous):
             return []
-        if ended and at > basis.effective_to_ms:
+        if isinstance(plan, Continuous) and ended and at > basis.effective_to_ms:
             if not self.points or self.watermark >= basis.effective_to_ms:
                 return []
             return self._continuous(plan, basis.effective_to_ms, final=True)

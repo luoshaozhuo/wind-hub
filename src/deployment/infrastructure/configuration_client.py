@@ -152,14 +152,17 @@ def _verify_dependencies(
         token = env.get(f"WIND_HUB_STORAGE_{role}_TOKEN")
         endpoint = env.get("WIND_HUB_TRACE_ENDPOINT")
         if endpoint or token:
+            if not isinstance(endpoint, str):
+                raise ValueError("missing trace endpoint")
             validate_service_endpoint(endpoint)
             if not isinstance(token, str) or len(token) < 32 or not token.isascii() or " " in token:
                 raise ValueError("incomplete trace producer binding")
-    if response.HasField("storage") and any(
-        env.get(f"WIND_HUB_STORAGE_{role}_TOKEN") for role in ("EM", "COMMANDER")
+    if (
+        response.HasField("storage")
+        and any(env.get(f"WIND_HUB_STORAGE_{role}_TOKEN") for role in ("EM", "COMMANDER"))
+        and env.get("WIND_HUB_TRACE_FARM_ID") not in {f.farm_id for f in response.storage.farms}
     ):
-        if env.get("WIND_HUB_TRACE_FARM_ID") not in {f.farm_id for f in response.storage.farms}:
-            raise ValueError("trace farm outside Storage scope")
+        raise ValueError("trace farm outside Storage scope")
 
 
 def _check_evaluator(

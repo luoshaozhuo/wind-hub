@@ -6,6 +6,8 @@ import json
 import logging
 import secrets
 import sqlite3
+from collections.abc import Callable, Coroutine
+from typing import Any
 
 from fastapi import HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -86,15 +88,19 @@ def finish(r: Request, response: Response) -> None:
         if response.media_type == "application/json":
             headers = {k: v for k, v in response.headers.items() if k in {"location", "etag"}}
             saved = encode(
-                dict(code=response.status_code, data=json.loads(response.body), headers=headers)
+                {
+                    "code": response.status_code,
+                    "data": json.loads(bytes(response.body)),
+                    "headers": headers,
+                }
             )
         elif response.media_type == "application/vnd.sqlite3":
             saved = encode(
-                dict(
-                    code=response.status_code,
-                    sqlite=response.headers["etag"].strip('"'),
-                    data={"base_digest": response.headers["etag"].strip('"')},
-                )
+                {
+                    "code": response.status_code,
+                    "sqlite": response.headers["etag"].strip('"'),
+                    "data": {"base_digest": response.headers["etag"].strip('"')},
+                }
             )
         db.execute(
             "UPDATE operation SET state=?,reply=? WHERE domain='web' AND id=?",
@@ -108,7 +114,7 @@ def finish(r: Request, response: Response) -> None:
 class Protected(APIRoute):
     """在路由解析后、业务处理前完成认证与持久化意图。"""
 
-    def get_route_handler(self):
+    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
         handler = super().get_route_handler()
 
         async def execute(r: Request) -> Response:
@@ -145,11 +151,16 @@ class Protected(APIRoute):
                         code, message = exc.status_code, str(exc.detail)
                     elif isinstance(exc, sqlite3.IntegrityError):
                         code, message = 409, "数据约束冲突"
-                    elif isinstance(exc, (ValueError, KeyError, RequestValidationError)):
+                    elif isinstance(exc, ValueError | KeyError | RequestValidationError):
                         code, message = 400, "请求字段或配置内容无效"
                     else:
                         LOG.error("trace=%s error=%s", trace, type(exc).__name__)
-                    error = dict(code=f"WEB_{code}", message=message, trace_id=trace, details={})
+                    error = {
+                        "code": f"WEB_{code}",
+                        "message": message,
+                        "trace_id": trace,
+                        "details": {},
+                    }
                     response = JSONResponse({"error": error}, status_code=code)
                     with state.db:
                         if r.state.new_operation:
@@ -157,7 +168,7 @@ class Protected(APIRoute):
                                 "UPDATE operation SET state=?,reply=? WHERE domain='web' AND id=?",
                                 (
                                     "unknown" if code >= 500 else "failed",
-                                    encode(dict(code=code, data={"error": error}, headers={})),
+                                    encode({"code": code, "data": {"error": error}, "headers": {}}),
                                     r.state.op,
                                 ),
                             )

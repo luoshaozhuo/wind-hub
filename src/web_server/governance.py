@@ -5,6 +5,7 @@ import io
 import json
 import secrets
 from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter, Request, Response
 from pydantic import Field
@@ -18,13 +19,13 @@ router = APIRouter(route_class=Protected)
 
 class Check(Form):
     action: str
-    payload: dict
+    payload: dict[str, Any]
     id: str = ""
     farm_id: str = ""
     base_digest: str = ""
 
 
-def consume(r: Request, action: str, body: dict, target: str = "") -> dict:
+def consume(r: Request, action: str, body: dict[str, Any], target: str = "") -> dict[str, Any]:
     payload = dict(body)
     key = payload.pop("confirmation_id", "")
     db = r.app.state.db
@@ -36,11 +37,11 @@ def consume(r: Request, action: str, body: dict, target: str = "") -> dict:
     ).fetchone()
     require(item, 409, "核对单不匹配、已使用或已过期")
     db.commit()
-    return json.loads(item[0])
+    return dict(json.loads(item[0]))
 
 
 @router.post("/confirmations")
-def confirm(r: Request, form: Check) -> dict:
+def confirm(r: Request, form: Check) -> dict[str, Any]:
     data = form.payload
     action = form.action
     farm = data.get("farm_id", form.farm_id)
@@ -84,7 +85,7 @@ def confirm(r: Request, form: Check) -> dict:
 
 
 @router.get("/operations/{key}")
-def operation(r: Request, key: str) -> dict:
+def operation(r: Request, key: str) -> dict[str, Any]:
     row = r.app.state.db.execute(
         "SELECT * FROM operation WHERE id=? AND domain='web' AND actor=?", (key, r.state.actor)
     ).fetchone()
@@ -119,9 +120,9 @@ def operation(r: Request, key: str) -> dict:
                 "POST /api/v1/commands": ("commander", "GetRequestResult"),
             }[row["action"]]
             query = (
-                dict(request_id=key)
+                {"request_id": key}
                 if service == "commander"
-                else dict(farm_id=farm, start_request_id=key)
+                else {"farm_id": farm, "start_request_id": key}
             )
             target = binding(r, farm, service)
             result = message(call(target, method, query))
@@ -158,10 +159,10 @@ def operation(r: Request, key: str) -> dict:
             ):
                 state = "SUCCEEDED"
                 items = [dict(rows[0], target_id=item["id"], state=state)]
-    return dict(operation_id=key, state=state, items=items, result=result)
+    return {"operation_id": key, "state": state, "items": items, "result": result}
 
 
-def events(r: Request, ids: set[str] | None = None) -> list:
+def events(r: Request, ids: set[str] | None = None) -> list[Any]:
     require(admin(r), 403)
     rows = []
     for row in r.app.state.db.execute("SELECT * FROM audit ORDER BY seq DESC"):
@@ -177,22 +178,22 @@ def events(r: Request, ids: set[str] | None = None) -> list:
             "deployment": "部署",
         }
         rows.append(
-            dict(
-                id=row["id"],
-                at=stamp(row["at_ms"]),
-                actor=row["actor"],
-                category=category.get(group, "数据治理"),
-                action=row["action"],
-                target=row["object_key"],
-                result=row["result"],
-                source=json.loads(row["detail"])["source"],
-            )
+            {
+                "id": row["id"],
+                "at": stamp(row["at_ms"]),
+                "actor": row["actor"],
+                "category": category.get(group, "数据治理"),
+                "action": row["action"],
+                "target": row["object_key"],
+                "result": row["result"],
+                "source": json.loads(row["detail"])["source"],
+            }
         )
     return rows
 
 
 @router.get("/audit")
-def history(r: Request) -> dict:
+def history(r: Request) -> dict[str, Any]:
     return page(r, events(r))
 
 
@@ -202,7 +203,7 @@ class Export(Form):
 
 
 @router.post("/audit/exports", status_code=201)
-def export(r: Request, form: Export) -> dict:
+def export(r: Request, form: Export) -> dict[str, Any]:
     require(form.format == "csv")
     rows = events(r, set(form.ids))
     require(len(rows) == len(form.ids), 409)
@@ -223,7 +224,7 @@ def export(r: Request, form: Export) -> dict:
             "INSERT INTO artifact VALUES(?,?,?,?,?,?,?,'audit')",
             (key, "", r.state.actor, path.name, digest(data), len(data), expiry),
         )
-    return dict(id=key, count=len(rows), expires_at=stamp(expiry), sha256=digest(data))
+    return {"id": key, "count": len(rows), "expires_at": stamp(expiry), "sha256": digest(data)}
 
 
 @router.get("/audit/exports/{key}")

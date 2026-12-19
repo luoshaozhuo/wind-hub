@@ -89,7 +89,7 @@ def _signal(db: sqlite3.Connection, p: pb.DomainPolicy, uses: set[str]) -> dict[
             or (spec.operator in {"difference", "ratio"} and len(p.inputs) != 2)
         ):
             raise ValueError("invalid derived signal")
-        return
+        return None
     rows = db.execute(
         """SELECT d.model_id,t.* FROM inst_device_view d JOIN pt_table_view t
         ON d.point_table_name=t.table_name AND d.protocol=t.protocol

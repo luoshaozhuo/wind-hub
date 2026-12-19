@@ -5,14 +5,13 @@ import hmac
 import json
 import secrets
 import sqlite3
-from typing import Literal
+from typing import Any, Literal
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
-from .store import digest, encode, now, page, require
-
 from .routes import Protected
+from .store import digest, encode, now, page, require
 
 router = APIRouter(route_class=Protected)
 ADMIN = "管理员"
@@ -69,7 +68,7 @@ def initialize(db: sqlite3.Connection, password: str) -> None:
         db.execute("INSERT INTO domain_grant VALUES('admin',?,'web')", (ADMIN,))
 
 
-def user(db: sqlite3.Connection, uid: str) -> dict:
+def user(db: sqlite3.Connection, uid: str) -> dict[str, Any]:
     row = db.execute(
         "SELECT id,name,phone,email,enabled,version,role_id AS role FROM account "
         "JOIN domain_grant ON user_id=id WHERE id=? AND domain='web'",
@@ -86,7 +85,7 @@ def user(db: sqlite3.Connection, uid: str) -> dict:
 
 
 def admin(r: Request) -> bool:
-    return r.state.actor == "admin" and r.state.user["role"] == ADMIN
+    return bool(r.state.actor == "admin" and r.state.user["role"] == ADMIN)
 
 
 def authorize(r: Request, farm: str, action: str = "read") -> None:
@@ -126,7 +125,7 @@ def authenticate(r: Request) -> None:
     db.execute("UPDATE session SET last_ms=? WHERE token_hash=?", (now(), sid))
 
 
-def preferences(r: Request) -> dict:
+def preferences(r: Request) -> dict[str, Any]:
     row = r.app.state.db.execute(
         "SELECT farm_id,settings FROM preference WHERE user_id=?", (r.state.actor,)
     ).fetchone()
@@ -135,18 +134,18 @@ def preferences(r: Request) -> dict:
     return {**json.loads(row[1]), "farm_id": row[0]}
 
 
-def info(r: Request, response: Response, token: str) -> dict:
+def info(r: Request, response: Response, token: str) -> dict[str, Any]:
     response.headers["X-CSRF-Token"] = csrf(r, token)
-    return dict(
-        current=user(r.app.state.db, r.state.actor),
-        preferences=preferences(r),
-        label="Wind Hub",
-        passwordRequired=True,
-    )
+    return {
+        "current": user(r.app.state.db, r.state.actor),
+        "preferences": preferences(r),
+        "label": "Wind Hub",
+        "passwordRequired": True,
+    }
 
 
 @router.post("/sessions")
-def login(r: Request, response: Response, form: Login) -> dict:
+def login(r: Request, response: Response, form: Login) -> dict[str, Any]:
     db = r.app.state.db
     failures = db.execute(
         "SELECT count(*) FROM audit WHERE action='POST /api/v1/sessions' "
@@ -177,22 +176,22 @@ def login(r: Request, response: Response, form: Login) -> dict:
 
 
 @router.get("/sessions/current")
-def current(r: Request, response: Response) -> dict:
+def current(r: Request, response: Response) -> dict[str, Any]:
     return info(r, response, r.cookies[COOKIE])
 
 
 @router.delete("/sessions/current")
-def logout(r: Request, response: Response) -> dict:
+def logout(r: Request, response: Response) -> dict[str, Any]:
     r.app.state.db.execute(
         "UPDATE session SET revoked_ms=? WHERE token_hash=?", (now(), r.state.sid)
     )
     response.delete_cookie(COOKIE, secure=True, httponly=True)
-    return dict(current=None, passwordRequired=True, label="")
+    return {"current": None, "passwordRequired": True, "label": ""}
 
 
 @router.put("/sessions/current/farm")
 @router.patch("/sessions/current/preferences")
-def preference(r: Request, form: Preferences) -> dict:
+def preference(r: Request, form: Preferences) -> dict[str, Any]:
     fields = form.model_fields_set
     if r.method == "PUT":
         require(fields == {"farm_id"})
@@ -211,16 +210,17 @@ def preference(r: Request, form: Preferences) -> dict:
 
 
 @router.get("/users")
-def users(r: Request) -> dict:
+def users(r: Request) -> dict[str, Any]:
     require(admin(r), 403)
     db = r.app.state.db
     return page(r, [user(db, row[0]) for row in db.execute("SELECT id FROM account ORDER BY id")])
 
 
 @router.post("/users", status_code=201)
-def create(r: Request, form: Edit) -> dict:
+def create(r: Request, form: Edit) -> dict[str, Any]:
     require(admin(r), 403)
-    require(form.name and form.password and form.role == "只读用户" and not form.farm_ids)
+    if not form.name or not form.password or form.role != "只读用户" or form.farm_ids:
+        raise HTTPException(400, "新账户必须为未授权的只读用户")
     db = r.app.state.db
     uid = secrets.token_hex(12)
     db.execute(
@@ -249,26 +249,26 @@ def grants(r: Request, uid: str, role: str, farms: list[str]) -> None:
 
 
 @router.patch("/users/{uid}")
-def update(r: Request, uid: str, form: Edit) -> dict:
+def update(r: Request, uid: str, form: Edit) -> dict[str, Any]:
     require(not (form.model_fields_set & {"role", "farm_ids"}))
     return modify(r, uid, form)
 
 
 class Roles(Form):
     version: int
-    role_ids: list[str] = Field(min_length=1, max_length=1)
+    role_ids: list[Literal["管理员", "运维人员", "只读用户"]] = Field(min_length=1, max_length=1)
     farm_ids: list[str]
     confirmation_id: str
 
 
 @router.get("/roles")
-def roles(r: Request) -> dict:
+def roles(r: Request) -> dict[str, Any]:
     require(admin(r), 403)
-    return page(r, [dict(id=k, name=k) for k in ROLES])
+    return page(r, [{"id": k, "name": k} for k in ROLES])
 
 
 @router.put("/users/{uid}/roles")
-def assign(r: Request, uid: str, form: Roles) -> dict:
+def assign(r: Request, uid: str, form: Roles) -> dict[str, Any]:
     from .governance import consume
 
     require(admin(r) and form.role_ids[0] in ROLES, 403)
@@ -276,7 +276,7 @@ def assign(r: Request, uid: str, form: Roles) -> dict:
     return modify(r, uid, Edit(role=form.role_ids[0], version=form.version, farm_ids=form.farm_ids))
 
 
-def modify(r: Request, uid: str, form: Edit) -> dict:
+def modify(r: Request, uid: str, form: Edit) -> dict[str, Any]:
     db = r.app.state.db
     privileged = form.model_fields_set & {"enabled", "role", "farm_ids"}
     require(admin(r) or (uid == r.state.actor and not privileged), 403)
@@ -296,7 +296,8 @@ def modify(r: Request, uid: str, form: Edit) -> dict:
     data = old | values
     secret = password_hash(form.password.get_secret_value()) if form.password else None
     db.execute(
-        "UPDATE account SET name=?,phone=?,email=?,enabled=?,password_hash=coalesce(?,password_hash),"
+        "UPDATE account SET "
+        "name=?,phone=?,email=?,enabled=?,password_hash=coalesce(?,password_hash),"
         "version=version+1 WHERE id=?",
         (data["name"], data["phone"], data["email"], data["enabled"], secret, uid),
     )

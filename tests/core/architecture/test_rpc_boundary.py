@@ -48,12 +48,24 @@ _ALLOWED_PB2_PREFIXES = (
     "energy_manager/infrastructure/",
     "energy_manager/bootstrap.py",
     "energy_manager/main.py",
+    # EE 注册根、传输和快照适配器。Web 仅有三个明确的传输/编解码入口。
+    "energy_evaluator/main.py",
+    "energy_evaluator/infrastructure/",
+    "web_server/config_codec.py",
+    "web_server/rpc.py",
+    "web_server/stream.py",
     # CLI is an RPC client, never a cross-imported business process.
     "cli/",
 )
 
 # application/domain 一律不感知 wire 形态。
 _NO_PB2_PREFIXES = (
+    "energy_manager/application/",
+    "energy_manager/domain/",
+    "energy_evaluator/application/",
+    "energy_evaluator/domain/",
+    "web_server/application/",
+    "web_server/domain/",
     "collector/application/",
     "collector/domain/",
     "commander/application/",

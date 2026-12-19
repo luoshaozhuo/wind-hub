@@ -129,7 +129,11 @@ class Continuous:
         registry = {k: Variable("number", s.unit) for k, s in signals.items()}
         registry["deviation"] = Variable("number", "kW")
 
-        def condition(name: str) -> Group | None:
+        from typing import Literal
+
+        def condition(
+            name: Literal["entry_conditions", "exemptions", "thresholds"],
+        ) -> Group | None:
             if not opts.HasField(name):
                 return None
             return compile_conditions(getattr(opts, name), registry)

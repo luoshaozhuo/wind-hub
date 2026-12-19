@@ -21,9 +21,9 @@ from energy_evaluator.infrastructure.adapters.outbound.ledger import (
     Snapshot,
     encode,
 )
+from energy_evaluator.infrastructure.continuous import Continuous, Meter
 from energy_evaluator.infrastructure.service import Service
 from energy_evaluator.infrastructure.tasks import now_ms
-from energy_evaluator.infrastructure.continuous import Continuous, Meter
 from energy_evaluator.infrastructure.tracking import Tracking, source_device
 
 
@@ -107,7 +107,7 @@ class Replays:
     ) -> tuple[str, list[Evidence | PeriodEvidence]]:
         left, right = access.grant.window(req.scope)
         active = self.service.manager.current.resource
-        jobs = []
+        jobs: list[Evidence | PeriodEvidence] = []
         remaining = active.config.options.queue_limit
         for target in req.scope.target_ids:
             options = [

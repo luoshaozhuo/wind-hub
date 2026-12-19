@@ -6,8 +6,10 @@ import json
 import os
 import sqlite3
 import threading
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, closing
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 
 import uvicorn
@@ -18,7 +20,7 @@ from . import artifacts, identity, observations
 from .store import database, now, require
 
 
-def create_app(config: dict) -> FastAPI:
+def create_app(config: dict[str, Any]) -> FastAPI:
     from . import (
         analysis,
         deployment,
@@ -36,7 +38,7 @@ def create_app(config: dict) -> FastAPI:
     )
 
     @asynccontextmanager
-    async def lifespan(app: FastAPI):
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         state = app.state
         state.config = config
         state.lock = asyncio.Lock()
@@ -66,10 +68,12 @@ def create_app(config: dict) -> FastAPI:
         state.business = database(dirs[2], "business")
         state.business.execute(
             "CREATE TABLE IF NOT EXISTS history_export(id TEXT PRIMARY KEY,farm TEXT NOT NULL,"
-            "owner TEXT NOT NULL,snapshot TEXT NOT NULL,samples BLOB,created INTEGER NOT NULL,report BLOB) STRICT"
+            "owner TEXT NOT NULL,snapshot TEXT NOT NULL,samples "
+            "BLOB,created INTEGER NOT NULL,report BLOB) STRICT"
         )
         state.business.execute(
-            "CREATE TABLE IF NOT EXISTS monitor_sample(farm TEXT,device TEXT,at INTEGER,version TEXT,"
+            "CREATE TABLE IF NOT EXISTS monitor_sample(farm TEXT,device "
+            "TEXT,at INTEGER,version TEXT,"
             "signals BLOB NOT NULL,roles BLOB NOT NULL,PRIMARY KEY(farm,device,at)) STRICT"
         )
         state.business.execute(
@@ -78,7 +82,8 @@ def create_app(config: dict) -> FastAPI:
         )
         with state.business as db:
             db.execute(
-                "UPDATE analysis_job SET state='failed',ended_ms=? WHERE state IN ('pending','running')",
+                "UPDATE analysis_job SET state='failed',ended_ms=? "
+                "WHERE state IN ('pending','running')",
                 (now(),),
             )
         state.db.execute(
@@ -86,7 +91,8 @@ def create_app(config: dict) -> FastAPI:
             "expires INTEGER,data BLOB NOT NULL) STRICT"
         )
         state.db.execute(
-            "CREATE TABLE IF NOT EXISTS control_draft(farm TEXT,base TEXT,revision INTEGER,groups_json BLOB,"
+            "CREATE TABLE IF NOT EXISTS control_draft(farm TEXT,base "
+            "TEXT,revision INTEGER,groups_json BLOB,"
             "actor TEXT,op TEXT,PRIMARY KEY(farm,base)) STRICT"
         )
         require(

@@ -6,9 +6,10 @@ import secrets
 import shutil
 import sqlite3
 import tempfile
+from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import Field
@@ -20,11 +21,12 @@ from .store import digest, encode, now, page, require, stamp
 router = APIRouter(route_class=Protected)
 
 
-def schema(db: sqlite3.Connection) -> list:
+def schema(db: sqlite3.Connection) -> list[Any]:
     return [
         tuple(row)
         for row in db.execute(
-            "SELECT type,name,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type,name"
+            "SELECT type,name,sql FROM sqlite_master WHERE name NOT "
+            "LIKE 'sqlite_%' ORDER BY type,name"
         )
     ]
 
@@ -37,7 +39,7 @@ def read(path: Path) -> sqlite3.Connection:
 
 
 class Workspace:
-    def __init__(self, config: dict, management: sqlite3.Connection):
+    def __init__(self, config: dict[str, Any], management: sqlite3.Connection) -> None:
         original = Path(config["original_path"])
         self.db = management
         self.root = Path(config["work_dir"]).resolve()
@@ -99,7 +101,7 @@ class Workspace:
             require(digest(copy.read_bytes()) == base, 409)
             self.install(copy, target)
 
-    def fault(self) -> dict | None:
+    def fault(self) -> dict[str, Any] | None:
         row = self.db.execute(
             "SELECT active_path,digest,generation FROM workspace WHERE id='work'"
         ).fetchone()
@@ -112,7 +114,7 @@ class Workspace:
         if actual == base:
             return None
         fault_id = digest(encode([path, generation, base, actual]))
-        return dict(fault_id=fault_id, base_digest=base, backup_digest=base)
+        return {"fault_id": fault_id, "base_digest": base, "backup_digest": base}
 
     @property
     def path(self) -> Path:
@@ -121,9 +123,9 @@ class Workspace:
             self.db.execute("SELECT active_path FROM workspace WHERE id='work'").fetchone()[0]
         )
 
-    def recovery_file(self, payload: dict) -> Path:
+    def recovery_file(self, payload: dict[str, Any]) -> Path:
         require(payload and payload == self.fault(), 409, "工作库故障状态已变化")
-        path = self.backups / ("workspace-" + payload["base_digest"] + ".sqlite3")
+        path: Path = self.backups / ("workspace-" + payload["base_digest"] + ".sqlite3")
         require(
             not path.is_symlink()
             and path.is_file()
@@ -147,11 +149,11 @@ class Workspace:
         _check_db(path)
 
     @contextmanager
-    def candidate(self):
+    def candidate(self) -> Iterator[Path]:
         with tempfile.TemporaryDirectory(dir=self.root) as temp:
             yield Path(temp) / "candidate.sqlite3"
 
-    def farms(self, path: Path | None = None) -> dict:
+    def farms(self, path: Path | None = None) -> dict[str, Any]:
         with closing(read(path or self.path)) as db:
             return dict(db.execute("SELECT id,name FROM dev_farm ORDER BY id"))
 
@@ -184,14 +186,17 @@ class Workspace:
         target = self.root / f"working-{secrets.token_hex(16)}.sqlite3"
         self.install(candidate, target)
         changed = self.db.execute(
-            "UPDATE workspace SET active_path=?,digest=?,generation=generation+1 WHERE id='work' AND digest=?",
+            "UPDATE workspace SET "
+            "active_path=?,digest=?,generation=generation+1 WHERE id='work' AND digest=?",
             (str(target), base, expected),
         )
         require(changed.rowcount == 1, 409, "工作库已变化")
         self.record(target, base, source, actor)
 
     @contextmanager
-    def edit(self, expected: str, actor: str, *, approval: bool = False):
+    def edit(
+        self, expected: str, actor: str, *, approval: bool = False
+    ) -> Iterator[sqlite3.Connection]:
         from configuration_service.domain_policy import check_policy_transition, validate_policies
 
         self.check(expected)
@@ -210,26 +215,26 @@ class Workspace:
 
 
 @router.get("/project")
-def summary(r: Request) -> dict:
+def summary(r: Request) -> dict[str, Any]:
     project = r.app.state.project
     fault = project.fault()
     if fault:
         require(admin(r), 409, "工作库异常，请联系管理员")
-        return dict(recovery=fault, farms=[], can_backup=False)
-    return dict(
-        base_digest=digest(project.path.read_bytes()),
-        schema_version="2.3.0",
-        can_backup=admin(r),
-        farms=[
-            dict(id=k, name=v)
+        return {"recovery": fault, "farms": [], "can_backup": False}
+    return {
+        "base_digest": digest(project.path.read_bytes()),
+        "schema_version": "2.3.0",
+        "can_backup": admin(r),
+        "farms": [
+            {"id": k, "name": v}
             for k, v in project.farms().items()
             if admin(r) or k in r.state.user["farm_ids"]
         ],
-    )
+    }
 
 
 @router.post("/project/recovery")
-def recover(r: Request, body: dict) -> dict:
+def recover(r: Request, body: dict[str, Any]) -> dict[str, Any]:
     from .governance import consume
 
     require(admin(r), 403)
@@ -269,7 +274,7 @@ class Change(Form):
     kind: str
     action: Literal["create", "delete", "update"]
     key: dict[str, str | float | int | None]
-    values: dict = Field(default_factory=dict)
+    values: dict[str, Any] = Field(default_factory=dict)
 
 
 class Batch(Form):
@@ -282,7 +287,7 @@ def quote(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
-def insert(db: sqlite3.Connection, table: str, row: dict) -> None:
+def insert(db: sqlite3.Connection, table: str, row: dict[str, Any]) -> None:
     columns = ",".join(map(quote, row))
     placeholders = ",".join("?" for _ in row)
     db.execute(f"INSERT INTO {quote(table)} ({columns}) VALUES({placeholders})", list(row.values()))
@@ -335,7 +340,8 @@ def guard_tasks(r: Request, candidate: sqlite3.Connection, base: str) -> None:
                 if not any(b["service"] == service and b["id"] == row[owner] for b in bindings):
                     continue
                 current = candidate.execute(
-                    f"SELECT t.*,s.farm_id AS scope FROM {table} t JOIN {parent} s ON s.id=t.{owner} WHERE t.id=?",
+                    f"SELECT t.*,s.farm_id AS scope FROM {table} t JOIN "
+                    f"{parent} s ON s.id=t.{owner} WHERE t.id=?",
                     (row["id"],),
                 ).fetchone()
                 if current and tuple(current) == tuple(row):
@@ -351,7 +357,7 @@ def guard_tasks(r: Request, candidate: sqlite3.Connection, base: str) -> None:
 
 
 @router.post("/project/changes")
-def changes(r: Request, batch: Batch) -> dict:
+def changes(r: Request, batch: Batch) -> dict[str, Any]:
     require(admin(r), 403)
     project = r.app.state.project
     with project.edit(batch.base_digest, r.state.actor) as db:
@@ -374,10 +380,10 @@ def changes(r: Request, batch: Batch) -> dict:
                 )
                 apply(db, item, project.tables)
         guard_tasks(r, db, batch.base_digest)
-    return dict(
-        base_digest=digest(project.path.read_bytes()),
-        affected=[dict(kind=item.kind, key=item.key) for item in batch.changes],
-    )
+    return {
+        "base_digest": digest(project.path.read_bytes()),
+        "affected": [{"kind": item.kind, "key": item.key} for item in batch.changes],
+    }
 
 
 class Farm(Form):
@@ -415,7 +421,7 @@ def resources(
     sort: str = "",
     order: str = "",
     filters: str = "{}",
-) -> dict:
+) -> dict[str, Any]:
     project = r.app.state.project
     if kind == "serv_evaluation_rule" and not base_digest:
         from .energy import rules
@@ -437,7 +443,7 @@ def resources(
             require(admin(r) and farm_id, 403)
             return catalog(db, farm_id, base_digest)
         columns = [
-            dict(name=c[1], type=c[2], required=bool(c[3]), defaultSql=c[4], key=c[5])
+            {"name": c[1], "type": c[2], "required": bool(c[3]), "defaultSql": c[4], "key": c[5]}
             for c in db.execute(f"PRAGMA table_info({table})")
         ]
         names = {c["name"] for c in columns}
@@ -482,7 +488,7 @@ class Import(Form):
 
 
 @router.post("/project/imports", status_code=201)
-async def stage(r: Request, base_digest: str = "") -> dict:
+async def stage(r: Request, base_digest: str = "") -> dict[str, Any]:
     require(admin(r), 403)
     project = r.app.state.project
     data = await r.body()
@@ -503,17 +509,17 @@ async def stage(r: Request, base_digest: str = "") -> dict:
         old = set(project.farms())
         new = set(project.farms(path))
         expiry = now() + r.app.state.config.get("import_ttl_min", 30) * 60000
-        result = dict(
-            import_id=key,
-            base_digest=base_digest,
-            candidate_digest=digest(data),
-            size_bytes=len(data),
-            schema_version="2.3.0",
-            expires_at=stamp(expiry),
-            added=sorted(new - old),
-            removed=sorted(old - new),
-            retained=sorted(old & new),
-        )
+        result = {
+            "import_id": key,
+            "base_digest": base_digest,
+            "candidate_digest": digest(data),
+            "size_bytes": len(data),
+            "schema_version": "2.3.0",
+            "expires_at": stamp(expiry),
+            "added": sorted(new - old),
+            "removed": sorted(old - new),
+            "retained": sorted(old & new),
+        }
         path.with_suffix(".json").write_bytes(encode([r.state.actor, expiry, result]))
         return result
     except Exception:
@@ -522,7 +528,7 @@ async def stage(r: Request, base_digest: str = "") -> dict:
 
 
 @router.post("/project/import")
-def replace(r: Request, form: Import) -> dict:
+def replace(r: Request, form: Import) -> dict[str, Any]:
     from configuration_service.domain_policy import check_policy_transition, validate_policies
 
     from .governance import consume

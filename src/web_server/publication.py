@@ -2,6 +2,8 @@
 
 import json
 import secrets
+from collections.abc import Iterator
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
@@ -15,12 +17,12 @@ from .store import digest, encode, now, require
 router = APIRouter(route_class=Protected)
 
 
-def targets(r: Request, farm: str) -> list:
+def targets(r: Request, farm: str) -> list[Any]:
     require(admin(r), 403)
     return [b for b in r.app.state.config["bindings"][farm] if b["service"] != "configuration"]
 
 
-def check_database(target: dict) -> str:
+def check_database(target: dict[str, Any]) -> str:
     instance_info(target)
     info = call(target, "GetDatabaseInfo")
     check = call(target, "CheckDatabase")
@@ -33,11 +35,11 @@ def check_database(target: dict) -> str:
         and not check.errors,
         412,
     )
-    return info.config_hash
+    return str(info.config_hash)
 
 
 @router.get("/publications/{key}")
-def status(r: Request, key: str, farm_id: str, base_digest: str) -> dict:
+def status(r: Request, key: str, farm_id: str, base_digest: str) -> dict[str, Any]:
     require(admin(r), 403)
     project = r.app.state.project
     project.check(base_digest)
@@ -57,15 +59,15 @@ def status(r: Request, key: str, farm_id: str, base_digest: str) -> dict:
     matches = version == business_hash(project.path)
     items = []
     for target in targets(r, farm_id):
-        item = dict(
-            id=target["id"],
-            module=target["service"],
-            host=target["endpoint"],
-            ready=False,
-            matches=False,
-            loaded="",
-            status="未取得运行状态",
-        )
+        item = {
+            "id": target["id"],
+            "module": target["service"],
+            "host": target["endpoint"],
+            "ready": False,
+            "matches": False,
+            "loaded": "",
+            "status": "未取得运行状态",
+        }
         try:
             identity = instance_info(target)
             actual = call(target, "GetServiceStatus", common=True)
@@ -79,22 +81,22 @@ def status(r: Request, key: str, farm_id: str, base_digest: str) -> dict:
         except HTTPException as exc:
             item["status"] = exc.detail
         items.append(item)
-    result = dict(
-        farm_id=farm_id,
-        base_digest=base_digest,
-        service=dict(ready=True, reason=""),
-        configs=[
-            dict(
-                id=config["id"],
-                module="configuration",
-                host=config["endpoint"],
-                loaded=version,
-                status="就绪",
-            )
+    result = {
+        "farm_id": farm_id,
+        "base_digest": base_digest,
+        "service": {"ready": True, "reason": ""},
+        "configs": [
+            {
+                "id": config["id"],
+                "module": "configuration",
+                "host": config["endpoint"],
+                "loaded": version,
+                "status": "就绪",
+            }
         ],
-        targets=items,
-        pushedId=base_digest if matches else version,
-    )
+        "targets": items,
+        "pushedId": base_digest if matches else version,
+    }
     if row:
         result.update(publication_id=row["id"], state=row["state"])
     if matches and items and all(t["matches"] and t["ready"] for t in items):
@@ -103,7 +105,7 @@ def status(r: Request, key: str, farm_id: str, base_digest: str) -> dict:
 
 
 @router.post("/publications", status_code=201)
-def publish(r: Request, body: dict) -> dict:
+def publish(r: Request, body: dict[str, Any]) -> dict[str, Any]:
     require(admin(r), 403)
     farm = body["farm_id"]
     target = binding(r, farm, "configuration")
@@ -137,9 +139,13 @@ def publish(r: Request, body: dict) -> dict:
     try:
         with connection(target, "RestoreDatabase") as (rpc, factory, metadata):
 
-            def blocks():
-                file = dict(total_size_bytes=len(data), sha256_hex=base, schema_version="2.3.0")
-                yield factory(conditional_header=dict(file=file, expected_config_hash=expected))
+            def blocks() -> Iterator[Any]:
+                file = {
+                    "total_size_bytes": len(data),
+                    "sha256_hex": base,
+                    "schema_version": "2.3.0",
+                }
+                yield factory(conditional_header={"file": file, "expected_config_hash": expected})
                 for pos in range(0, len(data), 1048576):
                     yield factory(data=data[pos : pos + 1048576])
 
@@ -159,11 +165,11 @@ def publish(r: Request, body: dict) -> dict:
             (actual, "published" if actual == candidate else "conflict", key),
         )
     require(actual == candidate, 502, "正式版本与发布候选不一致")
-    return dict(publication_id=key, base_digest=base)
+    return {"publication_id": key, "base_digest": base}
 
 
 @router.post("/publications/{key}/reload")
-def reload_services(r: Request, key: str, body: dict) -> dict:
+def reload_services(r: Request, key: str, body: dict[str, Any]) -> dict[str, Any]:
     require(admin(r), 403)
     farm = body["farm_id"]
     project = r.app.state.project
@@ -192,7 +198,7 @@ def reload_services(r: Request, key: str, body: dict) -> dict:
         state = "unknown"
         try:
             instance_info(target)
-            receipt = call(target, "ReloadConfig", dict(request_id=request_id), common=True)
+            receipt = call(target, "ReloadConfig", {"request_id": request_id}, common=True)
             applied = call(target, "GetServiceStatus", common=True)
             state = (
                 "completed"
@@ -205,11 +211,11 @@ def reload_services(r: Request, key: str, body: dict) -> dict:
         except HTTPException as exc:
             if exc.status_code < 500:
                 state = "failed"
-        item = dict(id=ident, state=state)
+        item = {"id": ident, "state": state}
         items.append(item)
         with db:
             db.execute(
                 "INSERT INTO operation_item VALUES('web',?,'reload',?,?,NULL,?,?)",
                 (r.state.op, ident, request_id, state, encode(item)),
             )
-    return dict(publication_id=key, base_digest=row[1], items=items)
+    return {"publication_id": key, "base_digest": row[1], "items": items}

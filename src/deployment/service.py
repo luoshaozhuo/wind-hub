@@ -11,9 +11,9 @@ import hashlib
 import json
 import re
 import secrets
-from decimal import Decimal
 import subprocess
 from dataclasses import dataclass, field
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -107,13 +107,15 @@ class DeploymentSettings:
         object.__setattr__(self, "_input_snapshot", _fingerprints(paths))
 
 
-def _check_local_business_owners(selected: dict[str, str], docker: list[str]) -> None:
+def _check_local_business_owners(
+    selected: dict[str, str], docker: list[str], *, remote: dict[str, str] | None = None
+) -> None:
     """Reject competing or stale local Compose owners for selected Service IDs.
 
     This is a same-Docker-daemon preflight only. It does not prove isolation
     from an independent host, nor authorize cross-host failover.
     """
-    if not selected:
+    if not selected and not remote:
         return
     listed = subprocess.run(
         [*docker, "ps", "--all", "--quiet", "--filter", "label=com.docker.compose.service"],
@@ -159,6 +161,10 @@ def _check_local_business_owners(selected: dict[str, str], docker: list[str]) ->
         actual_id = env.get("SERVICE_ID", "")
         if not isinstance(project, str) or not isinstance(service, str):
             raise ValueError("Docker container Compose identity is missing")
+        if remote and (
+            (project == "windhub-business" and service in remote) or actual_id in remote.values()
+        ):
+            raise DeploymentError("a different host owns the selected service or identity")
         if project == "windhub-business" and service in selected:
             if actual_id != selected[service]:
                 raise ValueError("existing local container uses a stale Service ID")
@@ -167,6 +173,27 @@ def _check_local_business_owners(selected: dict[str, str], docker: list[str]) ->
                 raise ValueError("multiple local containers own the same business service")
         elif running and actual_id in selected_ids:
             raise ValueError("another local Docker deployment owns a selected Service ID")
+
+
+def verify_domain_owners(
+    settings: DeploymentSettings, local: dict[str, str], remote: dict[str, str]
+) -> None:
+    """逐引擎核对已安装的业务实例，包含已停止容器，不能据离线状态推断迁移。"""
+    command, _ = _business_compose_command(settings, require_business=False)
+    docker = _engine(command)
+    if (
+        not settings.engine_id
+        or _docker([*docker, "info", "--format", "{{.ID}}"]) != settings.engine_id
+    ):
+        raise DeploymentError("unexpected domain engine")
+    try:
+        _check_local_business_owners(
+            {k: v for k, v in local.items() if k in _BUSINESS},
+            docker,
+            remote={k: v for k, v in remote.items() if k in _BUSINESS},
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise DeploymentError("domain ownership preflight failed") from exc
 
 
 def _configuration_ready(settings: DeploymentSettings, selected: list[str]) -> str:
@@ -232,7 +259,9 @@ def _configuration_ready(settings: DeploymentSettings, selected: list[str]) -> s
         raise DeploymentError(f"business deployment preflight failed: {exc}") from exc
 
 
-def _business_compose_command(settings: DeploymentSettings) -> tuple[list[str], set[str]]:
+def _business_compose_command(
+    settings: DeploymentSettings, *, require_business: bool = True
+) -> tuple[list[str], set[str]]:
     """Resolve the single authorized project and only currently defined business services."""
     compose_file = settings.compose_file
     document = yaml.safe_load(compose_file.read_text(encoding="utf-8"))
@@ -249,7 +278,7 @@ def _business_compose_command(settings: DeploymentSettings) -> tuple[list[str], 
             profiles = ["--profile", "evaluation"]
         else:
             available.remove("energy-evaluator")
-    if not available:
+    if require_business and not available:
         raise DeploymentError("Compose has no managed business services")
     return [
         "docker",
@@ -422,7 +451,7 @@ def _container(command: list[str], name: str) -> dict[str, Any] | None:
 
 def _managed_command(names: list[str], settings: DeploymentSettings) -> list[str]:
     """每次确认只授权一个独立项目，外部实例不属于可选集合。"""
-    command, available = _business_compose_command(settings)
+    command, available = _business_compose_command(settings, require_business=False)
     if not names or len(names) != len(set(names)):
         raise DeploymentError("empty or duplicate selection")
     if set(names) <= available:
@@ -588,6 +617,8 @@ def managed_plan(names: list[str], settings: DeploymentSettings) -> dict[str, An
         millicpu, memory = limits[name]
         if millicpu <= 0 or memory < 6 * 1024**2:
             raise DeploymentError("invalid resource limit")
+        if name in _BUSINESS and not spec.get("environment", {}).get("SERVICE_ID"):
+            raise DeploymentError("missing business service identity")
         instances[name] = {
             "image": image,
             "current": _container(command, name),

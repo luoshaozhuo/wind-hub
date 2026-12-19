@@ -6,27 +6,20 @@ import io
 import json
 import secrets
 from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter, Request, Response
 
 from . import artifacts
 from .identity import authorize
 from .routes import Protected
-from .rpc import binding, call, connection, cursor, message, revision
+from .rpc import binding, call, connection, cursor, message, ns, revision
 from .store import digest, encode, now, require, stamp
 
 router = APIRouter(route_class=Protected)
 
 
-def ns(value: str) -> int:
-    from google.protobuf.timestamp_pb2 import Timestamp
-
-    timestamp = Timestamp()
-    timestamp.FromJsonString(value)
-    return timestamp.ToNanoseconds()
-
-
-def scalar(value):
+def scalar(value: Any) -> Any:
     field = value.WhichOneof("value")
     if not field:
         return None
@@ -35,7 +28,7 @@ def scalar(value):
     return display_value(getattr(value, field))
 
 
-def display_value(result):
+def display_value(result: Any) -> Any:
     if isinstance(result, dict):
         require(set(result) == {"base64"}, 502)
         return base64.b64decode(result["base64"], validate=True).hex()
@@ -46,28 +39,30 @@ def display_value(result):
 
 @router.get("/control/history")
 @router.get("/coverage")
-def records(r: Request, farm_id: str, device_ids: str, page_size: int = 100) -> dict:
+def records(r: Request, farm_id: str, device_ids: str, page_size: int = 100) -> dict[str, Any]:
     authorize(r, farm_id)
     require(1 <= page_size <= 500 and device_ids)
     target = binding(r, farm_id, "storage_service")
     version = revision(r, target)
     q = r.query_params
-    query = dict(
-        farm_id=farm_id,
-        device_id=device_ids,
-        limit=page_size,
-        from_ns=ns(q["from"]),
-        to_ns=ns(q["to"]),
-        cursor=cursor(r, version),
-    )
+    query = {
+        "farm_id": farm_id,
+        "device_id": device_ids,
+        "limit": page_size,
+        "from_ns": ns(q["from"]),
+        "to_ns": ns(q["to"]),
+        "cursor": cursor(r, version),
+    }
     for field in ("trial_id", "signal_id"):
         if field in q:
             query[field] = q[field]
     coverage = r.url.path.endswith("coverage")
     response = call(target, "QueryCoverage" if coverage else "QueryControl", query)
-    result = dict(
-        snapshot=version, next_cursor=cursor(r, version, response.next_cursor) or None, total=None
-    )
+    result = {
+        "snapshot": version,
+        "next_cursor": cursor(r, version, response.next_cursor) or None,
+        "total": None,
+    }
     if coverage:
         return dict(result, items=[message(row) for row in response.items])
     items = []
@@ -85,7 +80,7 @@ def records(r: Request, farm_id: str, device_ids: str, page_size: int = 100) -> 
     )
 
 
-def selector(scope: dict) -> dict:
+def selector(scope: dict[str, Any]) -> dict[str, Any]:
     devices = scope["device_ids"]
     points = scope["point_ids"]
     require(
@@ -108,15 +103,17 @@ def selector(scope: dict) -> dict:
     )
 
 
-def samples(target: dict, selection: dict, limit: int = 50000) -> tuple[list, bool]:
+def samples(
+    target: dict[str, Any], selection: dict[str, Any], limit: int = 50000
+) -> tuple[list[Any], bool]:
     from storage_service.domain.quality_bitmap import unpack_quality_bitmap
 
     token = ""
-    seen = set()
+    seen: set[str] = set()
     rows = []
     while True:
         result = call(
-            target, "QuerySamples", dict(filter=selection, page_size=500, page_token=token)
+            target, "QuerySamples", {"filter": selection, "page_size": 500, "page_token": token}
         )
         for group in result.groups:
             require(
@@ -155,12 +152,12 @@ def samples(target: dict, selection: dict, limit: int = 50000) -> tuple[list, bo
         seen.add(token)
 
 
-def snapshot(r: Request, selection: dict, rows: list, complete: bool) -> str:
+def snapshot(r: Request, selection: dict[str, Any], rows: list[Any], complete: bool) -> str:
     return digest(encode([r.state.actor, selection, rows, complete]))
 
 
 @router.get("/samples")
-def query(r: Request, farm_id: str, page_size: int = 100) -> dict:
+def query(r: Request, farm_id: str, page_size: int = 100) -> dict[str, Any]:
     authorize(r, farm_id)
     require(1 <= page_size <= 500)
     q = r.query_params
@@ -181,34 +178,34 @@ def query(r: Request, farm_id: str, page_size: int = 100) -> dict:
         state.history[cache_key] = (now() + 120000, rows, complete, version)
     offset = int(cursor(r, version) or 0)
     end = offset + page_size
-    groups = {}
+    groups: dict[Any, Any] = {}
     remaining = {(row[0], row[1]) for row in rows[end:]}
     for device, point, unit, time, value, quality, fingerprint, _ in rows[offset:end]:
         key = (device, point, fingerprint)
         group = groups.setdefault(
             key,
-            dict(
-                deviceId=device,
-                pointId=point,
-                unit=unit,
-                schema_fingerprint=fingerprint,
-                rows=[],
-                complete=complete and key[:2] not in remaining,
-            ),
+            {
+                "deviceId": device,
+                "pointId": point,
+                "unit": unit,
+                "schema_fingerprint": fingerprint,
+                "rows": [],
+                "complete": complete and key[:2] not in remaining,
+            },
         )
-        group["rows"].append(dict(time=time, value=value, quality=quality))
-    return dict(
-        farm_id=farm_id,
-        snapshot=version,
-        groups=list(groups.values()),
-        next_cursor=cursor(r, version, str(end)) if end < len(rows) else None,
-        total=len(rows) if complete else None,
-        complete=complete and end >= len(rows),
-    )
+        group["rows"].append({"time": time, "value": value, "quality": quality})
+    return {
+        "farm_id": farm_id,
+        "snapshot": version,
+        "groups": list(groups.values()),
+        "next_cursor": cursor(r, version, str(end)) if end < len(rows) else None,
+        "total": len(rows) if complete else None,
+        "complete": complete and end >= len(rows),
+    }
 
 
 @router.post("/exports", status_code=202)
-def create_export(r: Request, body: dict) -> dict:
+def create_export(r: Request, body: dict[str, Any]) -> dict[str, Any]:
     farm = body["farm_id"]
     authorize(r, farm, "exports")
     if body["kind"] in {"analysis", "governance"}:
@@ -220,7 +217,7 @@ def create_export(r: Request, body: dict) -> dict:
     result = call(
         binding(r, farm, "storage_service"),
         "CreateExport",
-        dict(filter=selection, export_format="json", request_id=r.state.op),
+        {"filter": selection, "export_format": "json", "request_id": r.state.op},
     )
     require(result.task_id, 502)
     with r.app.state.business as db:
@@ -231,7 +228,7 @@ def create_export(r: Request, body: dict) -> dict:
     return {"id": result.task_id}
 
 
-def export_rows(target: dict, farm: str, task, rows: list) -> bytes:
+def export_rows(target: dict[str, Any], farm: str, task: Any, rows: list[Any]) -> bytes:
     require(0 < task.size_bytes <= 64 * 1024**2 and task.integrity_verified, 502)
     with connection(target, "ReadExport") as (rpc, factory, metadata):
         data = bytearray()
@@ -280,7 +277,7 @@ def export_rows(target: dict, farm: str, task, rows: list) -> bytes:
 
 
 @router.get("/exports/{key}")
-def export_status(r: Request, key: str, farm_id: str) -> dict:
+def export_status(r: Request, key: str, farm_id: str) -> dict[str, Any]:
     authorize(r, farm_id, "exports")
     db = r.app.state.business
     row = db.execute(
@@ -289,10 +286,10 @@ def export_status(r: Request, key: str, farm_id: str) -> dict:
     ).fetchone()
     require(row, 404)
     if row["report"]:
-        return json.loads(row["report"])
+        return dict(json.loads(row["report"]))
     target = binding(r, farm_id, "storage_service")
     task = call(target, "GetExportTask", {"task_id": key})
-    report = dict(id=key, farm_id=farm_id, snapshot=row["snapshot"])
+    report = {"id": key, "farm_id": farm_id, "snapshot": row["snapshot"]}
     if task.state != 3:
         return dict(report, state={1: "pending", 2: "running"}.get(task.state, "failed"))
     rows = json.loads(row["samples"])
@@ -324,7 +321,8 @@ def export_status(r: Request, key: str, farm_id: str) -> dict:
 def download(r: Request, key: str, farm_id: str) -> Response:
     authorize(r, farm_id, "exports")
     row = r.app.state.business.execute(
-        "SELECT * FROM artifact WHERE id=? AND farm_id=? AND (owner=? OR state='recording') AND expires_ms>? AND state!='audit'",
+        "SELECT * FROM artifact WHERE id=? AND farm_id=? AND (owner=? "
+        "OR state='recording') AND expires_ms>? AND state!='audit'",
         (key, farm_id, r.state.actor, now()),
     ).fetchone()
     require(row, 410)

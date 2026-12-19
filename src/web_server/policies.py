@@ -2,19 +2,20 @@
 
 import sqlite3
 from contextlib import closing
+from typing import Any
 
 from fastapi import APIRouter, Request
 
+from .config_codec import EXTRA, evaluation_items, policy_row
 from .identity import admin
-from .project import read
+from .project import Change, read
 from .routes import Protected
 from .store import digest, now, require
-
 
 router = APIRouter(route_class=Protected)
 
 
-def catalog(db: sqlite3.Connection, farm: str, base: str) -> dict:
+def catalog(db: sqlite3.Connection, farm: str, base: str) -> dict[str, Any]:
     from google.protobuf.json_format import MessageToDict
 
     from configuration_service.domain_policy import validate_policies
@@ -28,7 +29,10 @@ def catalog(db: sqlite3.Connection, farm: str, base: str) -> dict:
         row = MessageToDict(
             policy, preserving_proto_field_name=True, always_print_fields_with_no_presence=True
         )
-        row["spec"] = row.pop(policy.WhichOneof("spec"))
+        spec = policy.WhichOneof("spec")
+        if spec is None:
+            raise ValueError("策略缺少配置")
+        row["spec"] = row.pop(spec)
         for name in ("from_ms", "to_ms", "revision"):
             if name in row:
                 row[name] = int(row[name])
@@ -36,28 +40,28 @@ def catalog(db: sqlite3.Connection, farm: str, base: str) -> dict:
 
     items.extend(evaluation_items(db, farm))
 
-    def keys(sql: str) -> list:
+    def keys(sql: str) -> list[Any]:
         return [row[0] for row in db.execute(sql)]
 
-    return dict(
-        base_digest=base,
-        farm_id=farm,
-        items=items,
-        evidence=evidence,
-        models=keys("SELECT id FROM dev_model ORDER BY id"),
-        devices=[
+    return {
+        "base_digest": base,
+        "farm_id": farm,
+        "items": items,
+        "evidence": evidence,
+        "models": keys("SELECT id FROM dev_model ORDER BY id"),
+        "devices": [
             dict(row)
             for row in db.execute(
                 "SELECT id,model_id FROM inst_device WHERE farm_id=? ORDER BY id", (farm,)
             )
         ],
-        points=keys("SELECT name FROM pt_business_point ORDER BY name"),
-        units=keys("SELECT unit FROM meta_unit ORDER BY unit"),
-        infrastructure=keys("SELECT id FROM inst_infrastructure ORDER BY id"),
-    )
+        "points": keys("SELECT name FROM pt_business_point ORDER BY name"),
+        "units": keys("SELECT unit FROM meta_unit ORDER BY unit"),
+        "infrastructure": keys("SELECT id FROM inst_infrastructure ORDER BY id"),
+    }
 
 
-def proof(r: Request, payload: dict) -> list:
+def proof(r: Request, payload: dict[str, Any]) -> list[Any]:
     project = r.app.state.project
     project.check(payload["base_digest"])
     ids = payload["policy_ids"]
@@ -69,7 +73,7 @@ def proof(r: Request, payload: dict) -> list:
 
 
 @router.post("/project/approvals")
-def approve(r: Request, payload: dict) -> dict:
+def approve(r: Request, payload: dict[str, Any]) -> dict[str, Any]:
     from configuration_service.domain_policy import validate_policies
 
     from .governance import consume
@@ -90,96 +94,18 @@ def approve(r: Request, payload: dict) -> dict:
                 "UPDATE serv_domain_policy SET payload=? WHERE id=?",
                 (policy.SerializeToString(deterministic=True), key),
             )
-    return dict(base_digest=digest(project.path.read_bytes()), policy_ids=payload["policy_ids"])
+    return {"base_digest": digest(project.path.read_bytes()), "policy_ids": payload["policy_ids"]}
 
 
-EXTRA = {
-    "basis": ("serv_evaluation_basis", "BasisOptions", ("document_key", "version")),
-    "rule": ("serv_evaluation_rule", "RuleOptions", ("basis_id", "clause_id", "algorithm_id")),
-    "evaluator": (
-        "serv_energy_evaluator",
-        "ServiceOptions",
-        ("configuration_id", "hostname", "bind_host", "port"),
-    ),
-    "evaluation": (
-        "task_evaluation",
-        "TaskOptions",
-        ("service_id", "rule_id", "kafka_delivery_id", "start_on_boot"),
-    ),
-}
-
-
-def evaluation_items(db, farm):
-    from google.protobuf.json_format import MessageToDict
-
-    from contracts import energy_evaluator_config_pb2 as ee
-
-    for kind, (table, model, fields) in EXTRA.items():
-        scope = {
-            "rule": "basis_id IN (SELECT id FROM serv_evaluation_basis WHERE farm_id=?)",
-            "evaluation": "service_id IN (SELECT id FROM serv_energy_evaluator WHERE farm_id=?)",
-        }
-        for record in db.execute(
-            f"SELECT * FROM {table} WHERE " + scope.get(kind, "farm_id=?"), (farm,)
-        ):
-            row = dict(record)
-            spec = MessageToDict(
-                getattr(ee, model).FromString(row["options"]), preserving_proto_field_name=True
-            )
-            for name in fields:
-                spec[name] = bool(row[name]) if name == "start_on_boot" else row[name]
-            yield dict(
-                id=row["id"],
-                farm_id=farm,
-                object_id=farm,
-                kind=kind,
-                scope="farm",
-                name=row.get("document_key")
-                or row.get("clause_id")
-                or row.get("hostname")
-                or row["id"],
-                revision=1,
-                enabled=bool(row.get("enabled")),
-                inputs=[],
-                spec=spec,
-                from_ms=row.get("effective_from_ms", 0),
-                to_ms=row.get("effective_to_ms"),
-            )
-
-
-def policy_row(data: dict) -> dict:
-    from google.protobuf.json_format import ParseDict
-
-    from contracts import configuration_pb2, energy_evaluator_config_pb2 as ee
-
-    meta = dict(data)
-    kind = meta["kind"]
-    spec = dict(meta.pop("spec"))
-    if kind not in EXTRA:
-        value = ParseDict({**meta, kind + "_spec": spec}, configuration_pb2.DomainPolicy())
-        meta.pop("inputs", None)
-        return dict(
-            meta, to_ms=data.get("to_ms"), payload=value.SerializeToString(deterministic=True)
-        )
-    _, model, fields = EXTRA[kind]
-    row = {name: spec.pop(name) for name in fields}
-    if kind in ("basis", "evaluator"):
-        row["farm_id"] = data["farm_id"]
-    if kind == "basis":
-        row.update(effective_from_ms=data["from_ms"], effective_to_ms=data.get("to_ms"))
-    if kind in ("evaluation", "evaluator"):
-        row["enabled"] = data["enabled"]
-    value = ParseDict(spec, getattr(ee, model)())
-    return dict(row, id=data["id"], options=value.SerializeToString(deterministic=True))
-
-
-def apply_policies(db, farm, changes):
+def apply_policies(db: sqlite3.Connection, farm: str, changes: list[Change]) -> None:
     from .project import insert, quote
 
     old = {p["id"]: p for p in catalog(db, farm, "")["items"]}
-    seen = set()
+    seen: set[str] = set()
     for change in changes:
         ident = change.key["id"]
+        if not isinstance(ident, str):
+            raise ValueError("策略标识须为字符串")
         require(ident and ident not in seen and set(change.key) == {"id"})
         seen.add(ident)
         before = old.get(ident, {})

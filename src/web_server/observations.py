@@ -2,19 +2,33 @@
 
 import asyncio
 import logging
+import sqlite3
+from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
+from nats.aio.msg import Msg
+from starlette.datastructures import State
+
+from contracts.sample_batch import SampleBatch
+
+from .config_codec import device_identity
 from .store import encode, now, require
 
 LOG = logging.getLogger(__name__)
 
 
-def subscriptions(db, farm, devices, tables, active, settings):
-    from configuration_service.sqlite_repository import _device
-    from contracts.configuration_pb2 import RuntimeDevice
-    from core.configuration.semantic_identity import device_config_identity, point_table_identity
+def subscriptions(
+    db: sqlite3.Connection,
+    farm: str,
+    devices: dict[str, sqlite3.Row],
+    tables: Iterable[Any],
+    active: dict[str, Any],
+    settings: dict[str, Any],
+) -> dict[tuple[str, str | None], dict[str, Any]]:
+    from core.configuration.semantic_identity import point_table_identity
 
-    routes = {}
+    routes: dict[tuple[str, str | None], dict[str, Any]] = {}
     for policy in active.values():
         if policy.kind != "binding":
             continue
@@ -48,18 +62,18 @@ def subscriptions(db, farm, devices, tables, active, settings):
                     for t in tables
                     if t.protocol == row["protocol"] and t.table_name == row["point_table_name"]
                 )
-                runtime = RuntimeDevice()
-                _device(db, row, runtime)
                 points = {
                     p.point_name for p in table.points if task["point_group"] in p.point_groups
                 }
                 routes.setdefault((endpoint["endpoint"], token), {}).setdefault(subject, {})[
                     task["id"]
-                ] = (device_config_identity(runtime, table), point_table_identity(table), points)
+                ] = (device_identity(db, row, table), point_table_identity(table), points)
     return routes
 
 
-def record(db, farm, batch, points, version):
+def record(
+    db: sqlite3.Connection, farm: str, batch: SampleBatch, points: set[str], version: str
+) -> None:
     at = int(batch.sample_time.timestamp() * 1000)
     received = now()
     if at > received or not points or any(s.point_id not in points for s in batch.samples):
@@ -72,19 +86,22 @@ def record(db, farm, batch, points, version):
     ).fetchone()
     if last and last[0] >= at:
         return
-    bad = sum(s.quality != "good" or received - at > s.max_staleness_ms for s in batch.samples)
+    bad = sum(
+        s.quality != "good" or s.max_staleness_ms is None or received - at > s.max_staleness_ms
+        for s in batch.samples
+    )
     reason = (
         "采集质量异常或超时" if bad else "采集点缺失" if len(batch.samples) < len(points) else ""
     )
     evidence = encode(
-        dict(
-            batch=batch.batch_id,
-            received_ms=received,
-            version=version,
-            invalid=bad,
-            expected=len(points),
-            actual=len(batch.samples),
-        )
+        {
+            "batch": batch.batch_id,
+            "received_ms": received,
+            "version": version,
+            "invalid": bad,
+            "expected": len(points),
+            "actual": len(batch.samples),
+        }
     )
     with db:
         db.execute(
@@ -106,11 +123,12 @@ def record(db, farm, batch, points, version):
             )
 
 
-async def listen(state, farm, version, server, routes):
+async def listen(
+    state: State, farm: str, version: str, server: tuple[str, str | None], routes: dict[str, Any]
+) -> None:
     import nats
-    from contracts.sample_batch import SampleBatch
 
-    async def receive(msg):
+    async def receive(msg: Msg) -> None:
         try:
             batch = SampleBatch.decode(msg.data, mode="realtime", subject=msg.subject)
             device, table, points = routes[msg.subject][batch.task_id]
@@ -150,8 +168,8 @@ async def listen(state, farm, version, server, routes):
         await asyncio.sleep(3)
 
 
-async def watch(state, farm):
-    tasks = []
+async def watch(state: State, farm: str) -> None:
+    tasks: list[asyncio.Task[None]] = []
     previous = None
     try:
         while True:

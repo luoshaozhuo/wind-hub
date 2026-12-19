@@ -38,7 +38,8 @@ _SCHEMA = """(
  command_id VARCHAR(128), trial_id VARCHAR(128), round_no INT,
  signal_id VARCHAR(128), unit VARCHAR(32), quality VARCHAR(32),
  encoded_value VARBINARY(4096), evidence_id VARCHAR(128), digest VARCHAR(64)
-) TAGS (farm_id VARCHAR(128), device_id VARCHAR(128), instance_id VARCHAR(128), stage VARCHAR(32))"""
+) TAGS (farm_id VARCHAR(128), device_id VARCHAR(128), instance_id VARCHAR(128),
+ stage VARCHAR(32))"""
 _LIMITS = {
     "clock_source": 64,
     "sync_quality": 32,
@@ -190,10 +191,8 @@ class ControlTrace:
             or query.to_ns - query.from_ns > self._range
             or not 0 <= query.from_ns < query.to_ns
             or not 1 <= query.limit <= 500
-            or any(
-                query.HasField(k) and not getattr(query, k).strip()
-                for k in ("trial_id", "signal_id")
-            )
+            or (query.HasField("trial_id") and not query.trial_id.strip())
+            or (query.HasField("signal_id") and not query.signal_id.strip())
         ):
             raise ValueError("invalid trace scope")
         scope = pb.TraceQuery()
@@ -222,7 +221,8 @@ class ControlTrace:
             requests = list(
                 db.query(
                     f"SELECT DISTINCT request_id FROM {self._stable} "
-                    f"WHERE farm_id={_literal(query.farm_id)} AND device_id={_literal(query.device_id)} "
+                    f"WHERE farm_id={_literal(query.farm_id)} AND "
+                    f"device_id={_literal(query.device_id)} "
                     f"AND archived_at<={watermark} "
                     f"AND trial_id={trial} AND stage='output' LIMIT 2049"
                 )
@@ -240,7 +240,8 @@ class ControlTrace:
         rows = list(
             db.query(
                 f"SELECT {','.join((*_TAGS, *_COLUMNS))},digest FROM {self._stable} WHERE {where} "
-                f"ORDER BY source_ns,instance_id,seq,archived_at LIMIT {query.limit + 1} OFFSET {offset}"
+                f"ORDER BY source_ns,instance_id,seq,archived_at LIMIT "
+                f"{query.limit + 1} OFFSET {offset}"
             )
         )
         result = pb.TracePage(records=[_record(r) for r in rows[: query.limit]])

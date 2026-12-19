@@ -60,7 +60,8 @@ async def _follow(
                 _LOG.exception("Control archive journal read failed")
                 await asyncio.sleep(1)
                 continue
-            for cursor, raw, payload in rows:
+            for sequence, raw, payload in rows:
+                cursor = sequence
                 initial, event = json.loads(raw), json.loads(payload)
                 feedback = event["event_type"] == "FEEDBACK"
                 if feedback:

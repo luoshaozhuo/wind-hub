@@ -2,23 +2,26 @@
 
 import base64
 import hmac
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from importlib import import_module
 from pathlib import Path
+from typing import Any
 
 from fastapi import HTTPException, Request
+from google.protobuf.message import Message
 
 from .store import digest, encode, require
 
 
-def binding(r: Request, farm: str, service: str, instance: str = "") -> dict:
+def binding(r: Request, farm: str, service: str, instance: str = "") -> dict[str, Any]:
     options = r.app.state.config["bindings"].get(farm, [])
     rows = [b for b in options if b["service"] == service and (not instance or b["id"] == instance)]
     require(len(rows) == 1, 412, "未绑定唯一服务实例")
-    return rows[0]
+    return dict(rows[0])
 
 
-def message(value) -> dict:
+def message(value: Message) -> dict[str, Any]:
     from google.protobuf.json_format import MessageToDict
 
     return MessageToDict(
@@ -27,7 +30,9 @@ def message(value) -> dict:
 
 
 @contextmanager
-def connection(target: dict, method: str, *, common: bool = False):
+def connection(
+    target: dict[str, Any], method: str, *, common: bool = False
+) -> Iterator[tuple[Callable[..., Any], Callable[..., Any], tuple[tuple[str, str], ...]]]:
     import grpc
 
     name = "common" if common else target["service"]
@@ -74,7 +79,13 @@ def connection(target: dict, method: str, *, common: bool = False):
         channel.close()
 
 
-def call(target: dict, method: str, fields: dict | None = None, *, common: bool = False):
+def call(
+    target: dict[str, Any],
+    method: str,
+    fields: dict[str, Any] | None = None,
+    *,
+    common: bool = False,
+) -> Any:
     from google.protobuf.json_format import ParseDict, ParseError
 
     with connection(target, method, common=common) as (rpc, factory, metadata):
@@ -91,7 +102,7 @@ def call(target: dict, method: str, fields: dict | None = None, *, common: bool 
         return rpc(request, timeout=6, metadata=metadata)
 
 
-def instance_info(target: dict):
+def instance_info(target: dict[str, Any]) -> Any:
     info = call(target, "GetServiceInfo", common=True)
     require(info.service_id == target["id"] and info.runtime_instance_id, 412, "服务身份不一致")
     return info
@@ -117,7 +128,7 @@ def cursor(r: Request, snapshot: str, value: str | None = None) -> str:
     return base64.urlsafe_b64decode(body).decode()
 
 
-def revision(r: Request, target: dict) -> str:
+def revision(r: Request, target: dict[str, Any]) -> str:
     return digest(
         encode(
             [
@@ -127,3 +138,11 @@ def revision(r: Request, target: dict) -> str:
             ]
         )
     )
+
+
+def ns(value: str) -> int:
+    from google.protobuf.timestamp_pb2 import Timestamp
+
+    timestamp = Timestamp()
+    timestamp.FromJsonString(value)
+    return timestamp.ToNanoseconds()

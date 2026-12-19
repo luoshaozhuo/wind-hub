@@ -1,11 +1,14 @@
 """生效方案、试验、调节、评价及重算。"""
 
-from fastapi import APIRouter, Request
+from typing import Any
 
+from fastapi import APIRouter, HTTPException, Request
+
+from .config_codec import EnergyEvaluatorServiceConfig, effective, evaluation_config
 from .governance import consume
 from .identity import authorize
 from .routes import Protected
-from .rpc import binding, call, cursor, instance_info, message, revision
+from .rpc import binding, call, cursor, message, revision
 from .store import page, require
 
 router = APIRouter(route_class=Protected)
@@ -13,24 +16,7 @@ EM = "energy_manager"
 EE = "energy_evaluator"
 
 
-def effective(target: dict, farm: str):
-    from contracts.energy_manager_config_pb2 import EnergyManagerRuntimeConfig
-
-    info = instance_info(target)
-    config = call(target, "GetConfig", common=True)
-    model = EnergyManagerRuntimeConfig()
-    require(
-        config.applied_config.Unpack(model)
-        and model.farm_id == farm
-        and model.service_id == target["id"]
-        and config.config_hash,
-        412,
-        "无有效控制快照",
-    )
-    return model, config.config_hash, info.runtime_instance_id
-
-
-def plans(r: Request, farm: str) -> dict:
+def plans(r: Request, farm: str) -> dict[str, Any]:
     authorize(r, farm)
     model, version, _ = effective(binding(r, farm, EM), farm)
     rows = []
@@ -48,16 +34,17 @@ def plans(r: Request, farm: str) -> dict:
     return page(r, rows, version)
 
 
-def preflight(r: Request, action: str, data: dict) -> dict:
+def preflight(r: Request, action: str, data: dict[str, Any]) -> dict[str, Any]:
     farm = data["farm_id"]
     authorize(r, farm, action)
     model, version, runtime = effective(binding(r, farm, EM), farm)
     require(model.enabled, 412, "控制服务未启用")
     if action == "trials":
         plan = next((p for p in model.trial_plans if p.plan_id == data["plan_id"]), None)
+        if plan is None:
+            raise HTTPException(409, "试验计划不存在")
         require(
-            plan
-            and plan.enabled
+            plan.enabled
             and version == data["config_hash"]
             and list(plan.device_ids) == data["confirmed_device_ids"],
             409,
@@ -68,16 +55,16 @@ def preflight(r: Request, action: str, data: dict) -> dict:
         device = data.get("device_id")
         require(not device or device in {item.device_id for item in model.device_bindings}, 403)
         targets = [device or farm]
-    return dict(
-        config_hash=version,
-        version=version,
-        targets=targets,
-        count=len(targets),
-        runtime_instance_id=runtime,
-    )
+    return {
+        "config_hash": version,
+        "version": version,
+        "targets": targets,
+        "count": len(targets),
+        "runtime_instance_id": runtime,
+    }
 
 
-def checked_control(r: Request, action: str, body: dict) -> None:
+def checked_control(r: Request, action: str, body: dict[str, Any]) -> None:
     baseline = preflight(r, action, body)
     check = consume(r, action, body)
     require(
@@ -89,7 +76,7 @@ def checked_control(r: Request, action: str, body: dict) -> None:
 
 @router.post("/energy/enable")
 @router.post("/energy/target")
-def control(r: Request, body: dict) -> dict:
+def control(r: Request, body: dict[str, Any]) -> dict[str, Any]:
     action = "energy." + r.url.path.rsplit("/", 1)[1]
     require(body.get("request_id") == r.state.op)
     checked_control(r, action, body)
@@ -99,12 +86,12 @@ def control(r: Request, body: dict) -> dict:
     return message(call(target, method, body))
 
 
-def status(data: dict) -> dict:
+def status(data: dict[str, Any]) -> dict[str, Any]:
     return {**data, "can_abort": data["phase"] in {"WAITING", "APPLYING", "RECOVERING"}}
 
 
 @router.post("/trials", status_code=202)
-def start(r: Request, body: dict) -> dict:
+def start(r: Request, body: dict[str, Any]) -> dict[str, Any]:
     checked_control(r, "trials", body)
     body.pop("confirmation_id")
     result = call(binding(r, body["farm_id"], EM), "StartTrial", {**body, "request_id": r.state.op})
@@ -112,7 +99,7 @@ def start(r: Request, body: dict) -> dict:
 
 
 @router.post("/trials/{trial}/abort", status_code=202)
-def abort(r: Request, trial: str, body: dict) -> dict:
+def abort(r: Request, trial: str, body: dict[str, Any]) -> dict[str, Any]:
     farm = body["farm_id"]
     authorize(r, farm, "trials.abort")
     return status(
@@ -127,21 +114,21 @@ def abort(r: Request, trial: str, body: dict) -> dict:
 
 
 @router.get("/trials/{trial}")
-def trial_detail(r: Request, farm_id: str, trial: str) -> dict:
+def trial_detail(r: Request, farm_id: str, trial: str) -> dict[str, Any]:
     authorize(r, farm_id)
     return status(
-        message(call(binding(r, farm_id, EM), "GetTrial", dict(farm_id=farm_id, trial_id=trial)))
+        message(call(binding(r, farm_id, EM), "GetTrial", {"farm_id": farm_id, "trial_id": trial}))
     )
 
 
 @router.get("/trials")
 @router.get("/trials/{trial}/rounds")
-def trials(r: Request, farm_id: str, page_size: int = 100, trial: str = "") -> dict:
+def trials(r: Request, farm_id: str, page_size: int = 100, trial: str = "") -> dict[str, Any]:
     authorize(r, farm_id)
     require(1 <= page_size <= 500)
     target = binding(r, farm_id, EM)
     version = revision(r, target)
-    query = dict(farm_id=farm_id, page_size=page_size, cursor=cursor(r, version))
+    query = {"farm_id": farm_id, "page_size": page_size, "cursor": cursor(r, version)}
     require(not trial or "/rounds" in r.url.path)
     if trial:
         query["trial_id"] = trial
@@ -153,46 +140,37 @@ def trials(r: Request, farm_id: str, page_size: int = 100, trial: str = "") -> d
             item.setdefault("ended_at", None)
     else:
         items = [status(message(row)) for row in response.trials]
-    return dict(
-        items=items,
-        snapshot=version,
-        total=None,
-        next_cursor=cursor(r, version, response.next_cursor),
-    )
+    return {
+        "items": items,
+        "snapshot": version,
+        "total": None,
+        "next_cursor": cursor(r, version, response.next_cursor),
+    }
 
 
-def evaluator(r: Request, farm_id: str):
-    from contracts.energy_evaluator_config_pb2 import EnergyEvaluatorServiceConfig
-
+def evaluator(r: Request, farm_id: str) -> tuple[dict[str, Any], EnergyEvaluatorServiceConfig, str]:
     authorize(r, farm_id)
     target = binding(r, farm_id, EE)
-    applied = call(target, "GetConfig", common=True)
-    config = EnergyEvaluatorServiceConfig()
-    require(
-        applied.applied_config.Unpack(config)
-        and config.farm_id == farm_id
-        and config.service_id == target["id"]
-        and applied.config_hash,
-        412,
-        "评价配置范围不匹配",
-    )
-    return target, config, applied.config_hash
+    return evaluation_config(target, farm_id)
 
 
-def condition_text(condition) -> str:
+def condition_text(condition: Any) -> str:
     if condition.HasField("predicate"):
         predicate = condition.predicate
         threshold = predicate.threshold
         field = threshold.WhichOneof("value")
         require(field, 502, "评价阈值缺少参数值")
-        return f"{predicate.variable} {predicate.comparison} {getattr(threshold, field)} {threshold.unit}".strip()
+        return (
+            f"{predicate.variable} {predicate.comparison} "
+            f"{getattr(threshold, field)} {threshold.unit}"
+        ).strip()
     if condition.HasField("group"):
         separator = f" {condition.group.mode} "
         return "(" + separator.join(condition_text(term) for term in condition.group.terms) + ")"
     return ""
 
 
-def rules(r: Request, farm_id: str) -> dict:
+def rules(r: Request, farm_id: str) -> dict[str, Any]:
     _, config, version = evaluator(r, farm_id)
     bases = {basis.id: basis for basis in config.bases if basis.farm_id == farm_id}
     enabled = {task.rule_id for task in config.tasks if task.enabled}
@@ -208,26 +186,26 @@ def rules(r: Request, farm_id: str) -> dict:
         ]
         threshold = condition_text(options.thresholds) or "、".join(parameters) or "未设置"
         rows.append(
-            dict(
-                id=rule.id,
-                basis_id=rule.basis_id,
-                clause_id=rule.clause_id,
-                algorithm_id=rule.algorithm_id,
-                options=dict(
-                    version=basis.version,
-                    category=basis.options.category,
-                    enabled=config.enabled and rule.id in enabled,
-                    threshold=threshold,
-                    unit="",
-                ),
-            )
+            {
+                "id": rule.id,
+                "basis_id": rule.basis_id,
+                "clause_id": rule.clause_id,
+                "algorithm_id": rule.algorithm_id,
+                "options": {
+                    "version": basis.version,
+                    "category": basis.options.category,
+                    "enabled": config.enabled and rule.id in enabled,
+                    "threshold": threshold,
+                    "unit": "",
+                },
+            }
         )
     return page(r, rows, version)
 
 
 @router.get("/evaluations")
 @router.get("/statistics")
-def results(r: Request, farm_id: str, page_size: int = 100) -> dict:
+def results(r: Request, farm_id: str, page_size: int = 100) -> dict[str, Any]:
     require(1 <= page_size <= 500)
     target, config, version = evaluator(r, farm_id)
     groups: dict[str, set[str]] = {}
@@ -240,13 +218,13 @@ def results(r: Request, farm_id: str, page_size: int = 100) -> dict:
         level = next(iter(groups))
     ids = q.getlist("target_ids") or sorted(groups.get(level, set()))
     require(ids and set(ids) <= groups.get(level, set()), 403)
-    scope = dict(
-        farm_id=farm_id,
-        target_scope=level,
-        target_ids=ids,
-        window=dict(start=q["from"], end=q["to"]),
-    )
-    query = {"scope": scope}
+    scope = {
+        "farm_id": farm_id,
+        "target_scope": level,
+        "target_ids": ids,
+        "window": {"start": q["from"], "end": q["to"]},
+    }
+    query: dict[str, Any] = {"scope": scope}
     if "batch_id" in q:
         query["batch_id"] = q["batch_id"]
     if r.url.path.endswith("/statistics"):
@@ -260,31 +238,33 @@ def results(r: Request, farm_id: str, page_size: int = 100) -> dict:
         query["trial_id"] = q["trial_id"]
     query.update(page_size=page_size, page_token=cursor(r, version), verdicts=q.getlist("verdicts"))
     result = call(target, "ListEvents", query)
-    return dict(
-        items=[message(row) for row in result.items],
-        snapshot=result.snapshot,
-        total=result.total,
-        coverage=message(result.coverage),
-        next_cursor=cursor(r, version, result.next_page_token),
-    )
+    return {
+        "items": [message(row) for row in result.items],
+        "snapshot": result.snapshot,
+        "total": result.total,
+        "coverage": message(result.coverage),
+        "next_cursor": cursor(r, version, result.next_page_token),
+    }
 
 
 @router.get("/evaluations/{key}")
-def event(r: Request, farm_id: str, key: str) -> dict:
+def event(r: Request, farm_id: str, key: str) -> dict[str, Any]:
     authorize(r, farm_id)
-    return message(call(binding(r, farm_id, EE), "GetEvent", dict(farm_id=farm_id, result_id=key)))
+    return message(
+        call(binding(r, farm_id, EE), "GetEvent", {"farm_id": farm_id, "result_id": key})
+    )
 
 
 @router.post("/evaluations/{key}/reviews")
-def review(r: Request, key: str, body: dict) -> dict:
+def review(r: Request, key: str, body: dict[str, Any]) -> dict[str, Any]:
     farm = body.pop("farm_id")
     authorize(r, farm, "evaluations.review")
-    body.update(request_id=r.state.op, key=dict(farm_id=farm, result_id=key))
+    body.update(request_id=r.state.op, key={"farm_id": farm, "result_id": key})
     return message(call(binding(r, farm, EE), "ReviewEvent", body))
 
 
 @router.post("/replays", status_code=202)
-def replay(r: Request, body: dict) -> dict:
+def replay(r: Request, body: dict[str, Any]) -> dict[str, Any]:
     farm = body.pop("farm_id")
     authorize(r, farm, "replays")
     scope = body["scope"]
@@ -297,13 +277,15 @@ def replay(r: Request, body: dict) -> dict:
 
 
 @router.get("/replays/{key}")
-def replay_result(r: Request, farm_id: str, key: str) -> dict:
+def replay_result(r: Request, farm_id: str, key: str) -> dict[str, Any]:
     authorize(r, farm_id)
-    return message(call(binding(r, farm_id, EE), "GetReplay", dict(farm_id=farm_id, batch_id=key)))
+    return message(
+        call(binding(r, farm_id, EE), "GetReplay", {"farm_id": farm_id, "batch_id": key})
+    )
 
 
 @router.get("/energy/draft")
-def draft(r: Request, farm_id: str, base_digest: str) -> dict:
+def draft(r: Request, farm_id: str, base_digest: str) -> dict[str, Any]:
     import json
 
     authorize(r, farm_id)
@@ -314,16 +296,16 @@ def draft(r: Request, farm_id: str, base_digest: str) -> dict:
         "SELECT revision,groups_json FROM control_draft WHERE farm=? AND base=?",
         (farm_id, base_digest),
     ).fetchone()
-    return dict(
-        farm_id=farm_id,
-        base_digest=base_digest,
-        revision=row[0] if row else 0,
-        groups=json.loads(row[1]) if row else {},
-    )
+    return {
+        "farm_id": farm_id,
+        "base_digest": base_digest,
+        "revision": row[0] if row else 0,
+        "groups": json.loads(row[1]) if row else {},
+    }
 
 
 @router.post("/energy/draft")
-def save_draft(r: Request, body: dict) -> dict:
+def save_draft(r: Request, body: dict[str, Any]) -> dict[str, Any]:
     from .store import encode
 
     farm, base = body["farm_id"], body["base_digest"]

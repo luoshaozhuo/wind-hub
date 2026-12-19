@@ -5,14 +5,16 @@ import json
 import secrets
 import sys
 from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter, Request
+from starlette.datastructures import State
 
 from . import artifacts
-from .history import ns, samples
+from .history import samples
 from .identity import authorize
 from .routes import Protected
-from .rpc import binding
+from .rpc import binding, ns
 from .store import digest, encode, now, page, require, stamp
 
 router = APIRouter(route_class=Protected)
@@ -35,7 +37,7 @@ OPTIONS = {
 
 
 @router.post("/exploration/series")
-def series(r: Request, body: dict) -> dict:
+def series(r: Request, body: dict[str, Any]) -> dict[str, Any]:
     farm, selection = body["farm_id"], body["selection"]
     authorize(r, farm)
     state = r.app.state
@@ -53,20 +55,20 @@ def series(r: Request, body: dict) -> dict:
     first = now() // 1000 - 300 + start
     target = binding(r, farm, "storage_service")
 
-    def load(device):
+    def load(device: dict[str, Any]) -> list[dict[str, Any]]:
         mapping = device["points"]
         require(set(mapping) == {"wind", "power", "load", "model", "regime"}, 412)
         sources = {v["id"]: k for k, v in mapping.items()}
         rows, complete = samples(
             target,
-            dict(
-                wind_farm_id=farm,
-                device_ids=[device["id"]],
-                point_ids=list(sources),
-                data_level="STORAGE_DATA_LEVEL_BUSINESS",
-                start_time=stamp(first * 1000),
-                end_time=stamp((first + size) * 1000),
-            ),
+            {
+                "wind_farm_id": farm,
+                "device_ids": [device["id"]],
+                "point_ids": list(sources),
+                "data_level": "STORAGE_DATA_LEVEL_BUSINESS",
+                "start_time": stamp(first * 1000),
+                "end_time": stamp((first + size) * 1000),
+            },
         )
         require(complete and len(rows) == size * 5, 412, "窗口覆盖不足")
         result = [{"time": first + i} for i in range(size)]
@@ -87,7 +89,7 @@ def series(r: Request, body: dict) -> dict:
             result[index][role] = value
         return result
 
-    data = dict(source="Storage · " + devices[key]["id"], samples=load(devices[key]))
+    data = {"source": "Storage · " + devices[key]["id"], "samples": load(devices[key])}
     other = devices[key].get("comparison")
     if other:
         data["comparison"] = load(devices[other])
@@ -102,7 +104,7 @@ def series(r: Request, body: dict) -> dict:
 
 
 @router.get("/analysis/plans")
-def plans(r: Request, farm_id: str) -> dict:
+def plans(r: Request, farm_id: str) -> dict[str, Any]:
     authorize(r, farm_id)
     rows = r.app.state.business.execute(
         "SELECT * FROM analysis_plan WHERE farm_id=? ORDER BY id", (farm_id,)
@@ -110,21 +112,21 @@ def plans(r: Request, farm_id: str) -> dict:
     return page(
         r,
         [
-            dict(
-                plan_id=row["id"],
-                version=row["version"],
-                farm_id=farm_id,
-                name=row["name"],
-                params=json.loads(row["params"]),
-                method=row["method"],
-            )
+            {
+                "plan_id": row["id"],
+                "version": row["version"],
+                "farm_id": farm_id,
+                "name": row["name"],
+                "params": json.loads(row["params"]),
+                "method": row["method"],
+            }
             for row in rows
         ],
     )
 
 
 @router.post("/analysis/plans", status_code=201)
-def save_plan(r: Request, body: dict) -> dict:
+def save_plan(r: Request, body: dict[str, Any]) -> dict[str, Any]:
     farm = body["farm_id"]
     authorize(r, farm, "analysis.save")
     require(set(body) == {"name", "params", "method", "farm_id"} and body["name"].strip())
@@ -141,24 +143,25 @@ def save_plan(r: Request, body: dict) -> dict:
     return dict(body, plan_id=key, version=1)
 
 
-def lookup(r: Request, key: str, farm: str) -> dict:
+def lookup(r: Request, key: str, farm: str) -> dict[str, Any]:
     authorize(r, farm)
     row = r.app.state.business.execute(
-        "SELECT j.*,r.summary,r.file_id FROM analysis_job j LEFT JOIN analysis_result r ON j.id=r.job_id WHERE j.id=?",
+        "SELECT j.*,r.summary,r.file_id FROM analysis_job j LEFT JOIN "
+        "analysis_result r ON j.id=r.job_id WHERE j.id=?",
         (key,),
     ).fetchone()
     require(row, 404)
     data = json.loads(row["input"])
     require(data["actor"] == r.state.actor and data["farm_id"] == farm, 403)
-    result = dict(
-        job_id=key,
-        farm_id=farm,
-        plan_id=row["plan_id"],
-        version=row["version"],
-        state=row["state"],
-        progress=row["progress"],
-        dataset_version=data["dataset_version"],
-    )
+    result = {
+        "job_id": key,
+        "farm_id": farm,
+        "plan_id": row["plan_id"],
+        "version": row["version"],
+        "state": row["state"],
+        "progress": row["progress"],
+        "dataset_version": data["dataset_version"],
+    }
     if row["file_id"]:
         file = r.app.state.business.execute(
             "SELECT * FROM artifact WHERE id=? AND expires_ms>?", (row["file_id"], now())
@@ -173,7 +176,7 @@ def lookup(r: Request, key: str, farm: str) -> dict:
 
 
 @router.post("/analysis/jobs", status_code=202)
-async def submit(r: Request, body: dict) -> dict:
+async def submit(r: Request, body: dict[str, Any]) -> dict[str, Any]:
     farm = body["farm_id"]
     authorize(r, farm, "analysis.run")
     state = r.app.state
@@ -194,16 +197,16 @@ async def submit(r: Request, body: dict) -> dict:
         material = state.config["analysis"][farm]["devices"][body["selection"]["device"]].get(
             "material"
         )
-        data = dict(
-            actor=r.state.actor,
-            farm_id=farm,
-            dataset_version=item["version"],
-            selection=body["selection"],
-            series=json.loads(item["data"]),
-            material=material or {},
-            method=plan["method"],
-            parameter=json.loads(plan["params"])["parameter"],
-        )
+        data = {
+            "actor": r.state.actor,
+            "farm_id": farm,
+            "dataset_version": item["version"],
+            "selection": body["selection"],
+            "series": json.loads(item["data"]),
+            "material": material or {},
+            "method": plan["method"],
+            "parameter": json.loads(plan["params"])["parameter"],
+        }
         db.execute(
             "INSERT INTO analysis_job VALUES(?,?,?,?,?,'pending',0,?,NULL)",
             (key, plan["id"], plan["version"], r.state.op, encode(data), now()),
@@ -213,12 +216,12 @@ async def submit(r: Request, body: dict) -> dict:
 
 
 @router.get("/analysis/jobs/{key}")
-def status(r: Request, key: str, farm_id: str) -> dict:
+def status(r: Request, key: str, farm_id: str) -> dict[str, Any]:
     return lookup(r, key, farm_id)
 
 
 @router.post("/analysis/jobs/{key}/cancel")
-def cancel(r: Request, key: str, body: dict) -> dict:
+def cancel(r: Request, key: str, body: dict[str, Any]) -> dict[str, Any]:
     farm = body["farm_id"]
     authorize(r, farm, "analysis.run")
     require(lookup(r, key, farm)["state"] in ("pending", "running"), 409)
@@ -233,7 +236,7 @@ def columnar(data: bytes) -> bytes:
 
     job = json.loads(data)
     series = job.pop("series")
-    frames = []
+    frames: list[pl.DataFrame] = []
     for name in ("samples", "comparison"):
         if name not in series:
             continue
@@ -246,10 +249,10 @@ def columnar(data: bytes) -> bytes:
     out = pa.BufferOutputStream()
     with pa.ipc.new_stream(out, table.schema) as writer:
         writer.write_table(table)
-    return out.getvalue().to_pybytes()
+    return bytes(out.getvalue().to_pybytes())
 
 
-async def compute(state, key, data):
+async def compute(state: State, key: str, data: bytes) -> dict[str, Any] | None:
     frozen = await asyncio.to_thread(columnar, data)
     process = await asyncio.create_subprocess_exec(
         sys.executable,
@@ -280,7 +283,7 @@ async def compute(state, key, data):
                         return None
             output, _ = task.result()
             require(process.returncode == 0 and len(output) <= 4194304, 500)
-            return json.loads(output)
+            return dict(json.loads(output))
     finally:
         if process.returncode is None:
             process.kill()
@@ -288,7 +291,7 @@ async def compute(state, key, data):
         await asyncio.gather(task, return_exceptions=True)
 
 
-async def worker(state) -> None:
+async def worker(state: State) -> None:
     db = state.business
     while True:
         key = await state.queue.get()

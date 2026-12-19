@@ -3,7 +3,9 @@
 import json
 import secrets
 import sqlite3
+from typing import Any
 
+from .config_codec import remap_binary
 from .project import insert
 from .store import require
 
@@ -44,83 +46,7 @@ OWNERS = {
 }
 
 
-def rewrite(message, ids: dict) -> None:
-    references = dict.fromkeys(
-        "inputs condition_id children recording_id maintenance_role roles conditions output_role "
-        "feedback_role interlock_id permit_role resource_id".split(),
-        "serv_domain_policy",
-    )
-    references.update(
-        device_id="inst_device",
-        device_ids="inst_device",
-        target_ids="inst_device",
-        farm_id="dev_farm",
-        delivery_id="task_delivery",
-        command_task_id="task_commander",
-        plan_id="serv_energy_trial",
-        energy_manager_id="serv_energy_manager",
-    )
-    if message.DESCRIPTOR.name == "TaskOptions":
-        references["target_ids"] = {
-            "device": "inst_device",
-            "farm": "dev_farm",
-            "group": "dev_group",
-        }[message.target_scope]
-    for field, value in message.ListFields():
-        name = field.name
-        if field.message_type:
-            for child in value if field.is_repeated else [value]:
-                rewrite(child, ids)
-        elif name in references:
-            links = ids[references[name]]
-            if field.is_repeated:
-                value[:] = [links.get(key, key) for key in value]
-            else:
-                setattr(message, name, links.get(value, value))
-
-
-def remap_binary(table: str, row: dict, ids: dict) -> None:
-    from configuration_service.evaluation_runtime import decode_options
-    from contracts import configuration_pb2 as config
-    from contracts import energy_evaluator_config_pb2 as ee
-    from contracts import energy_manager_config_pb2 as em
-
-    models = {
-        "serv_energy_manager": em.EnergyStartupControlPolicy,
-        "serv_energy_manager_mode": em.EnergyControlModeOptions,
-        "serv_energy_manager_device": em.EnergyDeviceBinding,
-        "serv_energy_manager_point": em.EnergyPointBinding,
-        "serv_energy_manager_policy": em.EnergyAllocationPolicyOptions,
-        "serv_energy_trial": em.TrialPlan,
-        "serv_energy_evaluator": ee.ServiceOptions,
-        "serv_evaluation_basis": ee.BasisOptions,
-        "serv_evaluation_rule": ee.RuleOptions,
-        "task_evaluation": ee.TaskOptions,
-        "serv_domain_policy": config.DomainPolicy,
-    }
-    if table not in models:
-        return
-    key = {"serv_domain_policy": "payload", "serv_energy_manager": "startup_control_policy"}.get(
-        table, "options"
-    )
-    model = models[table]()
-    decode_options(model, row[key])
-    rewrite(model, ids)
-    if table == "serv_domain_policy":
-        model.id = row["id"]
-        model.enabled = False
-        if model.scope != "model":
-            role = "dev_farm" if model.scope == "farm" else "inst_device"
-            model.object_id = row["object_id"] = ids[role][model.object_id]
-        if model.kind == "signal":
-            for field in ("approved_digest", "reviewer_id", "reviewed_ms"):
-                model.signal_spec.ClearField(field)
-    elif table == "serv_energy_trial":
-        model.enabled = False
-    row[key] = model.SerializeToString(deterministic=True)
-
-
-def remap_routes(table: str, row: dict, ids: dict) -> None:
+def remap_routes(table: str, row: dict[str, Any], ids: dict[str, Any]) -> None:
     if table == "task_data_generator":
         scenario = json.loads(row["scenario"])
         if "scenario_id" in scenario:
@@ -140,7 +66,7 @@ def remap_routes(table: str, row: dict, ids: dict) -> None:
 
 def copy_farm(db: sqlite3.Connection, source: str, dest: str) -> None:
     ids = {"dev_farm": {source: dest}}
-    selected = {}
+    selected: dict[str, Any] = {}
     for table, (owner, parent) in OWNERS.items():
         ids[table] = {}
         selected[table] = []

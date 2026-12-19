@@ -24,7 +24,7 @@ _BLOCK_SIZE = 1024 * 1024
 _MAX_RESTORE_BYTES = 512 * 1024 * 1024
 
 
-class RestoreConflict(ValueError):
+class RestoreConflictError(ValueError):
     """正式库在准备发布期间已变化。"""
 
 
@@ -166,7 +166,9 @@ class DatabaseTransfer:
                             current.execute("BEGIN IMMEDIATE")
                             try:
                                 if global_config_hash(current) != expected:
-                                    raise RestoreConflict("configuration changed before restore")
+                                    raise RestoreConflictError(
+                                        "configuration changed before restore"
+                                    )
                             finally:
                                 current.rollback()
                         checkpoint = current.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()

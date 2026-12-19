@@ -3,9 +3,10 @@
 import json
 import math
 import sys
+from typing import Any
 
 
-def analyze(job: dict) -> dict:
+def analyze(job: dict[str, Any]) -> dict[str, Any]:
     """在生成图表或格式化指标前拒绝溢出及无效浮点运算。"""
     import numpy as np
 
@@ -16,7 +17,7 @@ def analyze(job: dict) -> dict:
         raise ValueError("计算超出数值范围") from exc
 
 
-def _analyze(job: dict) -> dict:
+def _analyze(job: dict[str, Any]) -> dict[str, Any]:
     import numpy as np
 
     method = job["method"]
@@ -35,18 +36,20 @@ def _analyze(job: dict) -> dict:
         raise ValueError("时间或风速包含非有限值")
     if method != "time" and np.ptp(y) == 0:
         raise ValueError("常量序列不适用")
-    result = dict(
-        x="时间（UTC 秒）",
-        y=unit,
-        caption=job["series"]["source"],
-        metrics=[["样本数", str(len(y))]],
-        series=[],
-    )
+    result = {
+        "x": "时间（UTC 秒）",
+        "y": unit,
+        "caption": job["series"]["source"],
+        "metrics": [["样本数", str(len(y))]],
+        "series": [],
+    }
 
-    def line(name, x, z, kind="line"):
-        result["series"].append(dict(name=name, kind=kind, data=np.column_stack([x, z]).tolist()))
+    def line(name: str, x: Any, z: Any, kind: str = "line") -> None:
+        result["series"].append(
+            {"name": name, "kind": kind, "data": np.column_stack([x, z]).tolist()}
+        )
 
-    def metric(name, value):
+    def metric(name: str, value: float) -> None:
         if not math.isfinite(value):
             raise ValueError(f"{name}超出可计算范围")
         result["metrics"].append([name, f"{value:.6g}"])
@@ -58,9 +61,13 @@ def _analyze(job: dict) -> dict:
     elif method in {"spectrum", "spectrogram"}:
         from scipy.signal import spectrogram, welch
 
-        options = dict(
-            fs=1.0, window="hann", nperseg=param, noverlap=param // 2, detrend="constant"
-        )
+        options = {
+            "fs": 1.0,
+            "window": "hann",
+            "nperseg": param,
+            "noverlap": param // 2,
+            "detrend": "constant",
+        }
         result.update(
             x="频率（Hz）", y=unit + "²/Hz", caption=f"采样率 1 Hz，Hann 窗 {param} 点，重叠 50%"
         )
@@ -72,15 +79,15 @@ def _analyze(job: dict) -> dict:
             result.update(
                 x="时间（UTC 秒）",
                 y="频率（Hz）",
-                heat=dict(
-                    x=(t[0] + times).tolist(),
-                    y=freq.tolist(),
-                    points=[
+                heat={
+                    "x": (t[0] + times).tolist(),
+                    "y": freq.tolist(),
+                    "points": [
                         [i, j, float(power[j, i])]
                         for i in range(len(times))
                         for j in range(len(freq))
                     ],
-                ),
+                },
             )
     elif method == "stats":
         counts, bounds = np.histogram(y, bins=param)
@@ -104,9 +111,11 @@ def _analyze(job: dict) -> dict:
         line("滞后相关", shifts, coef)
         metric("最大绝对相关对应滞后", shifts[np.argmax(np.abs(coef))])
     elif method in {"identify", "regress", "classify"}:
+        from numpy.typing import NDArray
         from sklearn.linear_model import LinearRegression, LogisticRegression
         from sklearn.metrics import confusion_matrix
 
+        predicted: NDArray[np.float64] | NDArray[np.int64]
         cut = int(len(t) * 0.7)
         x = wind[:, None]
         labels = y
@@ -181,7 +190,7 @@ def _analyze(job: dict) -> dict:
             raise ValueError("请选择载荷通道")
         mask = regime == param - 1 if method == "load" and param else np.ones(len(y), dtype=bool)
         edges = np.flatnonzero(np.diff(np.r_[False, mask, False])).reshape(-1, 2)
-        cycles = {}
+        cycles: dict[float, float] = {}
         for start, end in edges:
             for amplitude, count in rainflow.count_cycles(y[start:end]):
                 if amplitude > 0:
@@ -215,7 +224,10 @@ if __name__ == "__main__":
         import pyarrow as pa
 
         batch = pa.ipc.open_stream(sys.stdin.buffer).read_all()
-        params = json.loads(batch.schema.metadata[b"parameters"])
+        metadata = batch.schema.metadata
+        if not metadata or b"parameters" not in metadata:
+            raise ValueError("缺少分析参数")
+        params = json.loads(metadata[b"parameters"])
         params["series"] = {"source": params.pop("source")}
         for record in batch.to_pylist():
             params["series"].setdefault(record.pop("source"), []).append(record)

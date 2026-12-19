@@ -140,7 +140,8 @@ class CommanderClient:
                 )
             else:
                 updated = journal.execute(
-                    "UPDATE pending SET accepted=?,progress=?,point_ids=?,command_ids=?,submitted_ns=? "
+                    "UPDATE pending SET "
+                    "accepted=?,progress=?,point_ids=?,command_ids=?,submitted_ns=? "
                     "WHERE request_id=?",
                     (
                         int(tracked.accepted),

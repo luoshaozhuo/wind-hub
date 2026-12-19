@@ -1,6 +1,8 @@
 """任务意图与 Commander 调用。以实际生效版本和服务回读裁决。"""
 
 from contextlib import closing
+from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request, Response
 
@@ -23,7 +25,7 @@ TASKS = {
 }
 
 
-def business_hash(path) -> str:
+def business_hash(path: Path) -> str:
     from configuration_service.view_snapshot import global_config_hash
 
     with closing(read(path)) as db:
@@ -35,7 +37,7 @@ def export_database(r: Request, farm: str) -> bytes:
     return fetch_snapshot(binding(r, farm, "configuration"), r.app.state.config)
 
 
-def fetch_snapshot(target: dict, settings: dict) -> bytes:
+def fetch_snapshot(target: dict[str, Any], settings: dict[str, Any]) -> bytes:
     instance_info(target)
     with connection(target, "ExportDatabase") as (rpc, factory, metadata):
         stream = rpc(factory(), timeout=30, metadata=metadata)
@@ -50,12 +52,12 @@ def fetch_snapshot(target: dict, settings: dict) -> bytes:
         return bytes(data)
 
 
-def scenarios(target: dict) -> dict[str, str]:
+def scenarios(target: dict[str, Any]) -> dict[str, str]:
     versions: dict[str, str] = {}
     token = ""
     seen: set[str] = set()
     while True:
-        page = call(target, "ListScenarios", dict(page_size=500, page_token=token))
+        page = call(target, "ListScenarios", {"page_size": 500, "page_token": token})
         for item in page.scenarios:
             require(
                 item.scenario_id not in versions
@@ -74,7 +76,7 @@ def scenarios(target: dict) -> dict[str, str]:
 
 def states(
     r: Request, farm: str, table: str, base: str, key: str = "", *, editing: bool = False
-) -> list:
+) -> list[Any]:
     authorize(r, farm)
     require(table in TASKS)
     project = r.app.state.project
@@ -96,19 +98,19 @@ def states(
             for ident, enabled in rows:
                 if key and ident != key:
                     continue
-                item = dict(
-                    id=ident,
-                    service_id=target["id"],
-                    enabled=bool(enabled),
-                    desired=None,
-                    actual=None,
-                    ready=None,
-                    running=None,
-                    observed_at=None,
-                    reason=None,
-                    actions=[],
-                    runtime_instance_id=None,
-                )
+                item = {
+                    "id": ident,
+                    "service_id": target["id"],
+                    "enabled": bool(enabled),
+                    "desired": None,
+                    "actual": None,
+                    "ready": None,
+                    "running": None,
+                    "observed_at": None,
+                    "reason": None,
+                    "actions": [],
+                    "runtime_instance_id": None,
+                }
                 items.append(item)
                 try:
                     if failure:
@@ -174,7 +176,9 @@ def states(
                     desired = state.get(
                         "desired_state", state.get("desired", state.get("requested"))
                     )
-                    running = {"RUNNING": True, "STOPPED": False, "DISABLED": False}.get(actual)
+                    running = {"RUNNING": True, "STOPPED": False, "DISABLED": False}.get(
+                        str(actual)
+                    )
                     if isinstance(desired, bool):
                         desired = "RUNNING" if desired else "STOPPED"
                     revision = (
@@ -216,23 +220,25 @@ def states(
 
 
 @router.get("/admin/runtime/tasks")
-def tasks(r: Request, farm: str, table: str, hash: str) -> dict:
+def tasks(r: Request, farm: str, table: str, hash: str) -> dict[str, Any]:
     return {"items": states(r, farm, table, hash)}
 
 
-def preview(r: Request, form: Check) -> dict:
+def preview(r: Request, form: Check) -> dict[str, Any]:
     data = form.payload
     if form.action == "admin.runtime.tasks":
         rows = states(r, form.farm_id, data["table"], form.base_digest, data["id"])
         require(len(rows) == 1 and data["action"] in rows[0]["actions"], 412)
-        return dict(targets=rows, count=1, version=form.base_digest, farm_id=form.farm_id)
+        return {"targets": rows, "count": 1, "version": form.base_digest, "farm_id": form.farm_id}
     if form.action == "commands":
         return command_check(r, data)
     return preflight(r, form.action, data)
 
 
 @router.post("/admin/runtime/tasks", status_code=202)
-def act(r: Request, response: Response, farm: str, table: str, hash: str, body: dict) -> dict:
+def act(
+    r: Request, response: Response, farm: str, table: str, hash: str, body: dict[str, Any]
+) -> dict[str, Any]:
     authorize(r, farm, "admin.runtime.tasks")
     key = body["id"]
     rows = states(r, farm, table, hash, key)
@@ -261,11 +267,11 @@ def act(r: Request, response: Response, farm: str, table: str, hash: str, body: 
     target = binding(r, farm, service, current["service_id"])
     start = body["action"] == "start"
     if noun == "TaskState":
-        query = dict(request_id=r.state.op)
+        query = {"request_id": r.state.op}
         if service == "commander":
             query.update(task_id=key, running=start, config_hash=current["config_hash"])
         else:
-            query.update(key=dict(farm_id=farm, task_id=key), start=start)
+            query.update(key={"farm_id": farm, "task_id": key}, start=start)
         call(target, "SetTaskState", query)
     else:
         field = ("scenario_id" if start else "generation_id") if noun == "Generation" else "id"
@@ -290,14 +296,14 @@ def act(r: Request, response: Response, farm: str, table: str, hash: str, body: 
         fresh["reason"] = exc.detail
     state = "SUCCEEDED" if fresh["running"] is start else "PENDING"
     response.headers["Location"] = "/api/v1/operations/" + r.state.op
-    return dict(
-        operation_id=r.state.op,
-        state=state,
-        items=[dict(fresh, target_id=key, state=state, requested_running=start)],
-    )
+    return {
+        "operation_id": r.state.op,
+        "state": state,
+        "items": [dict(fresh, target_id=key, state=state, requested_running=start)],
+    }
 
 
-def same_task(expected: dict, actual: dict, start: bool) -> bool:
+def same_task(expected: dict[str, Any], actual: dict[str, Any], start: bool) -> bool:
     if not all(
         expected[k] == actual.get(k)
         for k in ("id", "service_id", "runtime_instance_id", "config_hash")
@@ -306,7 +312,7 @@ def same_task(expected: dict, actual: dict, start: bool) -> bool:
     return not start or expected.get("generation_id") == actual.get("generation_id")
 
 
-def command_check(r: Request, data: dict) -> dict:
+def command_check(r: Request, data: dict[str, Any]) -> dict[str, Any]:
     from configuration_service.domain_policy import validate_policies
 
     farm = data["farm_id"]
@@ -320,6 +326,8 @@ def command_check(r: Request, data: dict) -> dict:
     with closing(read(project.path)) as db:
         policies = validate_policies(db)
         policy = policies.get(data["operation_id"])
+        if policy is None:
+            raise HTTPException(403, "未授权的操作")
         require(
             policy and policy.farm_id == farm and policy.enabled and policy.kind == "operation", 403
         )
@@ -355,26 +363,26 @@ def command_check(r: Request, data: dict) -> dict:
         value = r.app.state.config.get("mode_codes", {}).get(policy.id, {}).get(value)
     require(type(value) in (float, int, bool))
     require(value == op.value if op.HasField("value") else op.minimum <= value <= op.maximum)
-    return dict(
-        resolved_value=value,
-        version=version,
-        count=1,
-        instance=info.runtime_instance_id,
-        point_id=points[0][0],
-        revision=actual.revision,
-        targets=[
-            dict(
-                device_id=device,
-                operation_id=policy.id,
-                observed_at=stamp(now()),
-                current=actual.availability,
-            )
+    return {
+        "resolved_value": value,
+        "version": version,
+        "count": 1,
+        "instance": info.runtime_instance_id,
+        "point_id": points[0][0],
+        "revision": actual.revision,
+        "targets": [
+            {
+                "device_id": device,
+                "operation_id": policy.id,
+                "observed_at": stamp(now()),
+                "current": actual.availability,
+            }
         ],
-    )
+    }
 
 
 @router.post("/commands", status_code=202)
-def command(r: Request, body: dict) -> dict:
+def command(r: Request, body: dict[str, Any]) -> dict[str, Any]:
     check = command_check(r, body)
     saved = consume(r, "commands", body)
     require(
@@ -385,17 +393,17 @@ def command(r: Request, body: dict) -> dict:
         409,
     )
     value = check["resolved_value"]
-    require(isinstance(value, (int, float, bool)))
+    require(isinstance(value, int | float | bool))
     field = "bool_value" if isinstance(value, bool) else "double_value"
-    request = dict(
-        device_id=body["device_id"],
-        point_id=check["point_id"],
-        value={field: value},
-        expires_at=body["expires_at"],
-        expected_revision=check["revision"],
-        request_id=r.state.op,
-        operation_id=body["operation_id"],
-    )
+    request = {
+        "device_id": body["device_id"],
+        "point_id": check["point_id"],
+        "value": {field: value},
+        "expires_at": body["expires_at"],
+        "expected_revision": check["revision"],
+        "request_id": r.state.op,
+        "operation_id": body["operation_id"],
+    }
     target = binding(r, body["farm_id"], "commander")
     db = r.app.state.db
     with db:
@@ -430,17 +438,18 @@ def bind_receipt(r: Request, op: str, service: str, device: str, command: str) -
 
 
 @router.get("/commands/{key}")
-def command_result(r: Request, key: str, farm_id: str) -> dict:
+def command_result(r: Request, key: str, farm_id: str) -> dict[str, Any]:
     authorize(r, farm_id)
     target = binding(r, farm_id, "commander")
     row = r.app.state.db.execute(
-        "SELECT i.target FROM operation_item i JOIN operation o ON o.domain=i.domain AND o.id=i.op_id "
+        "SELECT i.target FROM operation_item i JOIN operation o ON "
+        "o.domain=i.domain AND o.id=i.op_id "
         "WHERE i.domain='web' AND i.action='command' AND i.instance=? AND i.receipt=? "
         "AND o.scope=? AND o.actor=? AND o.action='POST /api/v1/commands'",
         (target["id"], key.encode(), farm_id, r.state.actor),
     ).fetchone()
     require(row, 404)
     instance_info(target)
-    result = message(call(target, "GetCommandResult", dict(command_id=key)))
+    result = message(call(target, "GetCommandResult", {"command_id": key}))
     require(result["command_id"] == key and result["device_id"] == row[0], 502)
     return dict(result, farm_id=farm_id, protocol_state=result["outcome"])
