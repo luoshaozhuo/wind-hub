@@ -1,3 +1,5 @@
+import { authorize, once, failure } from './authorization'
+import { issueCheck, consumeCheck } from './confirmation'
 import { projectImports } from './projectImports'
 import { http, HttpResponse } from 'msw'
 import { currentFile, write } from './adminResources'
@@ -73,21 +75,25 @@ function targetsFor(value: DeploymentSnapshot | undefined, id: string): Deployme
     })
 }
 
-const url = '*/api/v1/admin/publication'
+const url = '*/api/v1/publications'
 function status(request: Request) {
   const q = new URL(request.url).searchParams
-  const id = q.get('farm') ?? ''
+  const id = q.get('farm_id') ?? ''
   const value = deploymentSnapshot(id)
   const service = serviceState(value, id)
   const targets = targetsFor(value, id)
-  return { id, value, service, targets, hash: q.get('hash') ?? '' }
+  return { id, value, service, targets, hash: q.get('base_digest') ?? '' }
 }
 export const publicationHandlers = [
   ...projectImports(currentFile, write, (id) => serviceState(deploymentSnapshot(id), id).ready),
-  http.get(url, ({ request }) => {
+  http.get(url + '/:id', ({ request, params }) => {
+    const denied = authorize(request, ['管理员'])
+    if (denied) return denied
     const { id, value, service, targets, hash } = status(request)
     const state = farmVersions(id)
     const pushedId = serviceVersion(id)?.id
+    if (params.id !== 'current' && params.id !== pushedId)
+      return failure('发布版本已变化。', 409, 'CONFLICT')
     const configs = configurationUnits(value, id).map((unit) => {
       const runtime = displayRuntime(unit.runtime, getHostObservation(value.hosts, unit.hostId))
       return {
@@ -100,6 +106,9 @@ export const publicationHandlers = [
       }
     })
     return HttpResponse.json({
+      farm_id: id,
+      base_digest: hash,
+      publication_id: pushedId,
       service,
       configs,
       pushedId,
@@ -107,35 +116,66 @@ export const publicationHandlers = [
       targets: targets.map((t) => moduleVersionStatus(t, state, hash)),
     } satisfies Publication)
   }),
-  http.post(url, async ({ request }) => {
-    try {
-      const { action, hash } = (await request.json()) as { action: string; hash: string }
-      const file = await currentFile()
-      const { id, service, targets } = status(request)
-      if (!service.ready || !file.farms?.some((f) => f.id === id))
-        throw Error('请核对风场及配置服务状态。')
-      if (file.hash !== hash) throw Error('工作库已变化，请重新确认。')
-      if (action === 'push') {
-        const draft =
-          typeof file.bytes === 'string'
-            ? (file as FarmDraft)
-            : {
-                ...file,
-                bytes: toBase64(file.bytes),
-                rows: emptyDraftRows(),
-                tables: 0,
-                records: 0,
-              }
-        pushCurrentDatabase(id, draft, true)
-        return HttpResponse.json({ hash })
-      }
-      if (action === 'notify') return HttpResponse.json(notifyModules(id, hash, true, targets))
-      throw Error('请求或版本无效，请重新确认。')
-    } catch (e) {
-      return HttpResponse.json(
-        { detail: e instanceof Error ? e.message : '发布失败。' },
-        { status: 409 },
-      )
-    }
+  http.post('*/api/v1/confirmations', async ({ request }) => {
+    const body = (await request.clone().json()) as { action: string }
+    if (!['publications.create', 'publications.reload'].includes(body?.action)) return
+    return change(request, body.action === 'publications.reload', true)
   }),
+  http.post(url, ({ request }) => change(request, false, false)),
+  http.post(url + '/:id/reload', ({ request, params }) =>
+    change(request, true, false, String(params.id)),
+  ),
 ]
+function change(request: Request, reload: boolean, preview: boolean, publication?: string) {
+  return once(request, async () => {
+    try {
+      const body = (await request.json()) as Record<string, unknown>
+      const input = (preview ? body.payload : body) as {
+        farm_id: string
+        base_digest: string
+        expected_digest: string | null
+        target_ids: string[]
+        confirmation_id: string
+      }
+      const id = input.farm_id,
+        file = await currentFile()
+      const value = deploymentSnapshot(id),
+        service = serviceState(value, id),
+        targets = targetsFor(value, id)
+      if (!service.ready || !file.farms?.some((f) => f.id === id))
+        return failure('请核对风场及配置服务状态。', 412)
+      const hash = file.hash,
+        expected = serviceVersion(id)?.id ?? null
+      const ids = (reload ? targets : configurationUnits(value, id)).map((t) => t.id).sort()
+      if (
+        !ids.length ||
+        JSON.stringify(ids) !== JSON.stringify(input.target_ids) ||
+        hash !== input.base_digest ||
+        expected !== input.expected_digest ||
+        (reload && (expected !== hash || (!preview && publication !== expected)))
+      )
+        return failure('工作库、正式版本或目标已变化。', 409, 'CONFLICT')
+      const payload = { farm_id: id, base_digest: hash, expected_digest: expected, target_ids: ids }
+      const farm_ids = reload ? [id] : file.farms.map((f) => f.id).sort()
+      const action = reload ? 'publications.reload' : 'publications.create'
+      const scope = [payload, farm_ids]
+      if (preview) return HttpResponse.json({ ...payload, farm_ids, ...issueCheck(action, scope) })
+      if (!consumeCheck(input.confirmation_id, action, scope))
+        return failure('核对单已失效。', 409, 'CONFLICT')
+      if (reload)
+        return HttpResponse.json({
+          publication_id: hash,
+          base_digest: hash,
+          items: notifyModules(id, hash, true, targets),
+        })
+      const draft =
+        typeof file.bytes === 'string'
+          ? (file as FarmDraft)
+          : { ...file, bytes: toBase64(file.bytes), rows: emptyDraftRows(), tables: 0, records: 0 }
+      pushCurrentDatabase(id, draft, true)
+      return HttpResponse.json({ publication_id: hash, base_digest: hash }, { status: 201 })
+    } catch (e) {
+      return failure(e instanceof Error ? e.message : '发布失败。', 409, 'CONFLICT')
+    }
+  }, ['管理员'])
+}

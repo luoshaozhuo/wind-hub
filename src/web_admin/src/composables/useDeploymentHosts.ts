@@ -21,7 +21,7 @@ export function useDeploymentHosts(scope: Ref<string>, enabled: Ref<boolean>) {
     const expected = plan.value
     if (!expected) throw Error('未能读取服务器清单，请重新加载。')
     const id = key.value
-    const result = await updateDeployment(scope.value, expected, { ...expected, nodes })
+    const result = await updateDeployment(scope.value, query.data.value, { ...expected, nodes })
     await client.cancelQueries({ queryKey: id })
     client.setQueryData(id, result)
   }

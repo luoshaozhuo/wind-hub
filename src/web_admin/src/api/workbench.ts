@@ -2,7 +2,7 @@ import { resource } from './resource'
 import type { HistoryExport, HistoryFilter, HistoryPreview } from '../domain/historyData'
 import type { TimeRange } from '../domain/sampleRange'
 import { ApiError, API_BASE } from './client'
-import type { Lifecycle, Log, Overview } from '../domain/overview'
+import type { Log, Overview } from '../domain/overview'
 import type { EnergyFrame } from '../domain/energyTelemetry'
 import type { energyResponse } from '../domain/energyResponse'
 // UI read models. The frozen RPCs are not part of the restored HTTP contract.
@@ -152,20 +152,6 @@ export const overviewApi = {
       { signal, timeoutMs: 5000 },
     )
   },
-  addInstance: (hostname: string, address: string, role: string, farm = '', instance?: string) =>
-    operationRequest<Overview>(
-      '/overview/instance-add',
-      { hostname, address, role, farm, instance },
-      { timeoutMs: 8000 },
-    ),
-  operateInstance: (id: string, address: string, action: Lifecycle, farm = '') =>
-    operationRequest<Overview>(
-      '/overview/instance-operation',
-      { id, address, action, farm },
-      { timeoutMs: 8000 },
-    ),
-  operate: (id: string, action: Lifecycle) =>
-    operationRequest<Overview>('/overview/operation', { id, action }, { timeoutMs: 8000 }),
 }
 
 export const siteDiagnosticsApi = {

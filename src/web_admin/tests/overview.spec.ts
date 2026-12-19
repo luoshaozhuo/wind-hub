@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { readDeployment, postDeployment } from './deploymentRequest'
 import { setupServer } from 'msw/node'
 import {
   type Log,
@@ -12,7 +13,7 @@ import {
   topologyNodes,
 } from '../src/domain/overview'
 import { setRegistry } from '../src/mocks/registry'
-import { overviewHandlers } from '../src/mocks/overview'
+import { mockLifecycle, overviewHandlers } from '../src/mocks/overview'
 import { workbenchHandlers } from '../src/mocks/workbench'
 
 const server = setupServer(...overviewHandlers, ...workbenchHandlers)
@@ -21,14 +22,10 @@ afterAll(() => server.close())
 function get(path = '') {
   return fetch('http://wind-hub-mock.test/api/v1/admin/runtime/overview' + path)
 }
-function operate(id: string, action: string) {
-  return fetch('http://wind-hub-mock.test/api/v1/admin/runtime/overview/operation', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ id, action }),
-  })
+async function operate(id: string, action: import('../src/domain/overview').Lifecycle) {
+  const message = mockLifecycle(id, action)
+  return message ? Response.json({ error: { message } }, { status: 409 }) : get()
 }
-
 describe('overview Mock API', () => {
   it('keeps all running modules on one host and preserves failure propagation', async () => {
     const snapshot: Overview = await (await get()).json()
@@ -216,13 +213,6 @@ describe('overview Mock API', () => {
 
 it('separates Ping and TCP, restricts installation to registered managed instances and rejects external Compose hosts', async () => {
   const farm = 'inventory-qa'
-  const base = 'http://wind-hub-mock.test/api/v1/admin/runtime/'
-  const post = (path: string, body: unknown) =>
-    fetch(base + path, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    })
   const local = { id: 'local', address: 'localhost', managed: true, farms: [farm] }
   const outside = { id: 'outside', address: '192.0.2.250', managed: false, farms: [farm] }
   setRegistry({
@@ -235,8 +225,7 @@ it('separates Ping and TCP, restricts installation to registered managed instanc
     dependencies: [],
   })
   try {
-    const path = 'deployment?farm=' + farm
-    const snapshot = await (await fetch(base + path)).json()
+    const snapshot = await (await readDeployment(farm)).json()
     expect(snapshot.servers[1]).toMatchObject({ ping: false, services: [{ tcp: true }] })
     expect(snapshot.compose.nodes.map((n: { hostname: string }) => n.hostname)).toEqual(['local'])
     const expected = snapshot.compose
@@ -244,19 +233,16 @@ it('separates Ping and TCP, restricts installation to registered managed instanc
       ...expected,
       nodes: [...expected.nodes, { hostname: outside.id, address: outside.address, services: [] }],
     }
-    expect((await post(path, { expected, plan })).status).toBe(409)
+    expect((await postDeployment(farm, { plan })).status).toBe(409)
     const add = (host: typeof local, role: string, instance: string) =>
-      post('overview/instance-add', {
-        farm,
-        hostname: host.id,
-        address: host.address,
-        role,
-        instance,
+      postDeployment(farm, {
+        action: 'install',
+        targets: [{ hostname: host.id, address: host.address, role, instance }],
       })
     expect((await add(outside, 'redis', 'cache')).status).toBe(409)
     expect((await add(local, 'redis', 'shared')).status).toBe(409)
     expect((await add(local, 'nats', 'bus')).status).toBe(200)
-    const installed = await (await fetch(base + path)).json()
+    const installed = await (await readDeployment(farm)).json()
     expect(installed.compose.nodes[0].services).toEqual(['bus'])
   } finally {
     setRegistry(undefined)

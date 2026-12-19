@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { postDeployment } from './deploymentRequest'
 import { setupServer } from 'msw/node'
 import {
   projectOverview,
@@ -21,17 +22,9 @@ beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterAll(() => server.close())
 const url = 'http://wind-hub-mock.test/api/v1/admin/runtime/overview'
 const operate = (id: string, address: string, action: Lifecycle, farm = '') =>
-  fetch(url + '/instance-operation', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ id, address, action, farm }),
-  })
+  postDeployment(farm, { action, targets: [{ id, address }] })
 const add = (hostname: string, address: string, role: string, farm = '') =>
-  fetch(url + '/instance-add', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ hostname, address, role, farm }),
-  })
+  postDeployment(farm, { action: 'install', targets: [{ hostname, address, role }] })
 async function runtime(id: string) {
   const base: Overview = await (await fetch(url)).json()
   return projectOverview(base, readCompose(), new Date().toISOString()).units.find(

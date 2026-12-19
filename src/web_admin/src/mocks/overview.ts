@@ -1,3 +1,4 @@
+import { authorize, once, failure as rejectRequest } from './authorization'
 import { taskHandlers, clearTasks } from './taskRuntime'
 import { readCompose, validAssignments, permitted, observeServers, registry } from './registry'
 import { servicePlan } from '../domain/serviceLinks'
@@ -41,8 +42,17 @@ import {
 } from '../domain/composeDeployment'
 import { deploymentHost, readDeployment, roleForUnit } from '../domain/deploymentPlan'
 
-const deploymentPath = '*/api/v1/admin/runtime/deployment'
-const scopeOf = (request: Request) => new URL(request.url).searchParams.get('farm') ?? ''
+const deploymentPath = '*/api/v1/deployment'
+async function digest(farm: string, plan: Compose) {
+  const bytes = new TextEncoder().encode(JSON.stringify([farm, plan]))
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (b) =>
+    b.toString(16).padStart(2, '0'),
+  ).join('')
+}
+async function snapshotResponse(farm: string) {
+  const state = deploymentSnapshot(farm)
+  return HttpResponse.json({ ...state, plan_digest: await digest(farm, state.compose) })
+}
 export function deploymentSnapshot(farm: string) {
   const compose = readCompose(farm)
   const view = projectOverview(
@@ -486,7 +496,6 @@ function instanceRuntime(farm: string) {
   }
   return { states: farmStates.get(farm)!, installs: farmInstallIds.get(farm)! }
 }
-const farmOf = (value: unknown) => (typeof value === 'string' ? value : '')
 const lastHostResources = new Map<string, HostResources>()
 const hostTrendHistory = new Map<string, HostLoadSample[]>()
 const demoHosts = new Set(
@@ -699,25 +708,14 @@ export const overviewHandlers = [
       ),
     )
   }),
-  http.get(deploymentPath, ({ request }) =>
-    HttpResponse.json(deploymentSnapshot(scopeOf(request))),
+  http.get(
+    deploymentPath,
+    ({ request }) =>
+      authorize(request) ??
+      snapshotResponse(new URL(request.url).searchParams.get('farm_id') ?? ''),
   ),
-  http.post(deploymentPath, async ({ request }) => {
-    const farm = scopeOf(request)
-    const { expected, plan } = (await request.json()) as { expected: Compose; plan: Compose }
-    if (!plan || !Array.isArray(plan.nodes))
-      return HttpResponse.json({ detail: '部署计划无效。' }, { status: 400 })
-    if (JSON.stringify(readCompose(farm)) !== JSON.stringify(expected))
-      return HttpResponse.json({ detail: '部署计划已变化，请刷新后重试。' }, { status: 409 })
-    if (!validAssignments(farm, plan))
-      return HttpResponse.json(
-        { error: { message: '部署计划含未登记或只读的服务器或基础设施。' } },
-        { status: 409 },
-      )
-    if (!saveCompose(plan, farm, true))
-      return HttpResponse.json({ detail: '部署计划未保存，请重试。' }, { status: 503 })
-    return HttpResponse.json(deploymentSnapshot(farm))
-  }),
+  http.post(deploymentPath + '/plans', ({ request }) => saveOrExecute(request, false)),
+  http.post(deploymentPath + '/actions', ({ request }) => saveOrExecute(request, true)),
   http.get(base, ({ request }) =>
     HttpResponse.json(readFarmSnapshot(new URL(request.url).searchParams.get('farm') ?? '', true)),
   ),
@@ -756,106 +754,110 @@ export const overviewHandlers = [
     saveLogs(target.key, next)
     return HttpResponse.json(next.slice(0, LOG_TAIL))
   }),
-  http.post(`${base}/instance-add`, async ({ request }) => {
-    const input = (await request.json().catch(() => null)) as {
-      hostname?: unknown
-      address?: unknown
-      instance?: string
-      role?: unknown
-      farm?: unknown
-    } | null
-    const { hostname, address, role } = input ?? {}
-    const farm = farmOf(input?.farm)
-    const original = readCompose(farm)
-    const host = original.nodes.find((row) => row.hostname === hostname && row.address === address)
-    if (!host || hostStatus(host) !== 'ready' || !isModuleRole(role)) {
-      return HttpResponse.json({ error: { message: '主机未就绪或模块不可用。' } }, { status: 409 })
-    }
-    try {
-      const observed = projectOverview(
-        readFarmSnapshot(farm),
-        original,
-        new Date().toISOString(),
-        !farm,
-      )
-      const identity = registry(farm) && repeatable(role) ? input?.instance : undefined
-      if (
-        registry(farm) &&
-        repeatable(role) &&
-        (!identity || !permitted(farm, host.hostname, identity, role))
-      )
-        throw Error('仅允许安装当前主机登记的受管实例。')
-      const pending = identity
-        ? observed.units.find(
-            (u) =>
-              u.hostId === host.hostname &&
-              u.hostname === identity &&
-              u.runtime === 'not-installed',
-          )
-        : pendingService(original, observed.units, host.hostname, role)
-      const next = pending ? original : addModule(original, host.hostname, role, identity)
-      if (!validAssignments(farm, next)) throw Error('服务器或实例不允许部署。')
-      const service =
-        pending?.hostname ??
-        next.nodes
-          .find((node) => node.hostname === host.hostname)!
-          .services.find((name) => !host.services.includes(name))
-      const instance = projectOverview(
-        readFarmSnapshot(farm),
-        next,
-        new Date().toISOString(),
-        !farm,
-      ).units.find((row) => row.hostId === host.hostname && row.hostname === service)
-      if (!instance || instance.runtime !== 'not-installed')
-        throw Error('已发现相同模块实例，不能重复安装。')
-      saveCompose(next, farm)
-      const failure = instanceOperation(instance.id, host.address, 'install', farm)
-      if (failure) {
-        saveCompose(original, farm)
-        throw Error(failure)
-      }
-      return HttpResponse.json(readFarmSnapshot(farm))
-    } catch (error) {
-      return HttpResponse.json(
-        { error: { message: error instanceof Error ? error.message : '模块安装失败。' } },
-        { status: 409 },
-      )
-    }
-  }),
-  http.post(`${base}/instance-operation`, async ({ request }) => {
-    const input = (await request.json().catch(() => null)) as {
-      id?: unknown
-      address?: unknown
-      action?: unknown
-      farm?: unknown
-    } | null
-    const { id, address, action } = input ?? {}
-    if (
-      typeof id !== 'string' ||
-      typeof address !== 'string' ||
-      (action !== 'start' && action !== 'stop' && action !== 'delete')
-    )
-      return HttpResponse.json({ error: { message: '无效的模块操作。' } }, { status: 409 })
-    const farm = farmOf(input?.farm)
-    const failure = instanceOperation(id, address, action, farm)
-    return failure
-      ? HttpResponse.json({ error: { message: failure } }, { status: 409 })
-      : HttpResponse.json(readFarmSnapshot(farm))
-  }),
-  http.post(`${base}/operation`, async ({ request }) => {
-    const input = (await request.json().catch(() => null)) as {
-      id?: unknown
-      action?: unknown
-    } | null
-    const { id, action } = input ?? {}
-    if (
-      typeof id !== 'string' ||
-      (action !== 'install' && action !== 'start' && action !== 'stop' && action !== 'delete')
-    )
-      return HttpResponse.json({ error: { message: '无效的模块操作。' } }, { status: 409 })
-    const failure = mockLifecycle(id, action)
-    return failure
-      ? HttpResponse.json({ error: { message: failure } }, { status: 409 })
-      : HttpResponse.json(readSnapshot())
-  }),
 ]
+
+function saveOrExecute(request: Request, execute: boolean) {
+  return once(request, async () => {
+    const {
+      farm_id: farm,
+      plan_digest,
+      plan,
+      targets,
+      action,
+    } = (await request.json()) as {
+      farm_id: string
+      plan_digest: string
+      plan?: Compose
+      targets?: { hostname: string; address: string; role: string; instance?: string; id: string }[]
+      action?: Lifecycle
+    }
+    if (typeof farm !== 'string' || !plan_digest) return rejectRequest('缺少风场或计划版本。')
+    const previous = readCompose(farm)
+    if (
+      (await digest(farm, previous)) !== plan_digest ||
+      JSON.stringify(previous) !== JSON.stringify(readCompose(farm))
+    )
+      return rejectRequest('部署计划已变化，请刷新后重试。', 409, 'CONFLICT')
+    if (!execute) {
+      if (!plan || !Array.isArray(plan.nodes) || targets || action)
+        return rejectRequest('部署计划无效。')
+      if (!validAssignments(farm, plan))
+        return rejectRequest('部署计划含未登记或只读资源。', 409, 'CONFLICT')
+      if (!saveCompose(plan, farm, true)) return rejectRequest('部署计划未保存。', 503)
+      return snapshotResponse(farm)
+    }
+    if (plan || !Array.isArray(targets) || targets.length !== 1 || !targets[0])
+      return rejectRequest('请指定单一部署对象。')
+    const input = targets[0]
+    const { id, hostname, address, role } = input
+    if (action === 'install') {
+      if (id || !hostname || !role) return rejectRequest('缺少安装计划。', 409)
+      const original = readCompose(farm)
+      const host = original.nodes.find(
+        (row) => row.hostname === hostname && row.address === address,
+      )
+      if (!host || hostStatus(host) !== 'ready' || !isModuleRole(role)) {
+        return HttpResponse.json(
+          { error: { message: '主机未就绪或模块不可用。' } },
+          { status: 409 },
+        )
+      }
+      try {
+        const observed = projectOverview(
+          readFarmSnapshot(farm),
+          original,
+          new Date().toISOString(),
+          !farm,
+        )
+        const identity = registry(farm) && repeatable(role) ? input?.instance : undefined
+        if (
+          registry(farm) &&
+          repeatable(role) &&
+          (!identity || !permitted(farm, host.hostname, identity, role))
+        )
+          throw Error('仅允许安装当前主机登记的受管实例。')
+        const pending = identity
+          ? observed.units.find(
+              (u) =>
+                u.hostId === host.hostname &&
+                u.hostname === identity &&
+                u.runtime === 'not-installed',
+            )
+          : pendingService(original, observed.units, host.hostname, role)
+        const next = pending ? original : addModule(original, host.hostname, role, identity)
+        if (!validAssignments(farm, next)) throw Error('服务器或实例不允许部署。')
+        const service =
+          pending?.hostname ??
+          next.nodes
+            .find((node) => node.hostname === host.hostname)!
+            .services.find((name) => !host.services.includes(name))
+        const instance = projectOverview(
+          readFarmSnapshot(farm),
+          next,
+          new Date().toISOString(),
+          !farm,
+        ).units.find((row) => row.hostId === host.hostname && row.hostname === service)
+        if (!instance || instance.runtime !== 'not-installed')
+          throw Error('已发现相同模块实例，不能重复安装。')
+        saveCompose(next, farm)
+        const failure = instanceOperation(instance.id, host.address, 'install', farm)
+        if (failure) {
+          saveCompose(original, farm)
+          throw Error(failure)
+        }
+      } catch (e) {
+        return rejectRequest(e instanceof Error ? e.message : '部署失败。', 409, 'CONFLICT')
+      }
+    } else {
+      if (!id || (action !== 'start' && action !== 'stop' && action !== 'delete'))
+        return rejectRequest('操作无效。', 409)
+      const issue = instanceOperation(id, address, action, farm)
+      if (issue) return rejectRequest(issue, 409, 'CONFLICT')
+    }
+    return HttpResponse.json({
+      farm_id: farm,
+      action,
+      items: [{ id: id ?? input.instance ?? role, state: 'completed' }],
+    })
+  }, ['管理员'])
+}

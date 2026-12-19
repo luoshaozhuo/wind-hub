@@ -17,7 +17,7 @@ import {
   requestFarmCreation,
   workingDatabase,
 } from '../native-config/store'
-import { resource } from '../api/resource'
+import { publicationStatus, preparePublication } from '../api/publication'
 import { OVERVIEW_REFRESH_MS } from '../domain/overview'
 import type { Publication } from '../api/deployment'
 import { useAuditAttempt } from '../composables/useAuditAttempt'
@@ -100,11 +100,6 @@ async function createFarm() {
   }
 }
 
-const endpoint = (id: string) =>
-  'admin/publication?farm=' +
-  encodeURIComponent(id) +
-  '&hash=' +
-  encodeURIComponent(database.value?.hash ?? '')
 const configService = computed(
   () => context.value?.service ?? { ready: false, reason: '尚未确认服务状态' },
 )
@@ -128,7 +123,7 @@ async function refreshService(id = activeSite.value, background = false) {
   const sequence = ++refreshSequence
   if (!background) syncing.value = true
   try {
-    const value = await resource<Publication>(endpoint(id))
+    const value = await publicationStatus(id, database.value?.hash ?? '')
     if (mounted && id === activeSite.value && sequence === refreshSequence) {
       context.value = value
       return value
@@ -163,8 +158,8 @@ onBeforeUnmount(() => {
   if (poll) clearInterval(poll)
 })
 watch(
-  activeSite,
-  (id) => {
+  [activeSite, () => database.value?.hash],
+  ([id]) => {
     context.value = undefined
     syncing.value = false
     void refreshService(id)
@@ -247,53 +242,55 @@ async function pull() {
     await replaceDatabase(id, id)
   })
 }
-async function push() {
+async function publish(reload: boolean) {
   await run(async (id) => {
-    const current = database.value
-    if (!current || current.hash === pushed.value?.id) return
-    try {
-      await confirmAction('推送当前 DB。此操作不通知模块加载。', '推送到 Config Service', {
-        type: 'warning',
-        confirmButtonText: '确认推送',
-        cancelButtonText: '取消',
-      })
-    } catch {
-      return
-    }
-    await refreshOnline(id)
-    if (database.value?.hash !== current.hash) throw Error('当前 DB 已变化，请重新确认后推送。')
-    await resource(endpoint(id), { action: 'push', hash: current.hash })
-    await refreshService(id)
-    auditAttempt('推送 DB', id + ' / ' + current.hash, '修改')('成功')
-    feedback.success('DB 已推送，尚未通知模块。')
-  })
-}
-async function notify() {
-  await run(async (id) => {
-    const version = pushed.value
-    if (!version || database.value?.hash !== version.id) return
+    const hash = database.value?.hash
+    if (!hash) return
+    const state = await refreshOnline(id)
+    if (state.base_digest !== hash || reload !== (state.pushedId === hash))
+      throw Error('配置版本已变化，请重新核对。')
+    const check = await preparePublication(state, reload)
+    const valid = () => mounted && id === activeSite.value && hash === database.value?.hash
+    if (!valid()) return
     try {
       await confirmAction(
-        '通知当前风场的业务模块加载已推送的 DB。未确认的模块保留上次已知 Hash。',
-        '通知模块加载',
-        { type: 'warning', confirmButtonText: '通知加载', cancelButtonText: '取消' },
+        reload
+          ? '通知 ' +
+              id +
+              ' 的 ' +
+              state.targets.map((t) => t.module + '@' + t.host).join('、') +
+              ' 加载版本 ' +
+              hash +
+              '。未确认的模块保留上次已知版本。'
+          : '整库涉及风场 ' +
+              check.farms.join('、') +
+              '。正式版本 ' +
+              (state.pushedId ?? '无') +
+              ' 将更新为 ' +
+              hash +
+              '，不通知模块加载。',
+        reload ? '通知模块加载' : '推送到 Config Service',
+        {
+          type: 'warning',
+          confirmButtonText: reload ? '通知加载' : '确认推送',
+          cancelButtonText: '取消',
+        },
       )
     } catch {
       return
     }
-    await refreshOnline(id)
-    if (database.value?.hash !== version.id) throw Error('当前 DB 尚未推送，未通知模块。')
-    const outcomes = await resource<{ state: string }[]>(endpoint(id), {
-      action: 'notify',
-      hash: version.id,
-    })
-    await refreshService(id)
+    if (!valid()) throw Error('风场或工作库已变化，未执行操作。')
+    const result = await check.submit()
+    if (!valid()) return
+    context.value = result
+    const missing = reload ? result.targets.filter((t) => !t.matches).length : 0
     auditAttempt(
-      '通知模块加载版本',
-      id + ' / ' + version.id,
+      reload ? '通知模块加载版本' : '推送 DB',
+      id + ' / ' + hash,
       '修改',
-    )(outcomes.every((row) => row.state === 'confirmed') ? '成功' : '失败')
-    feedback.info('已记录每个模块的加载结果。')
+    )(missing ? '失败' : '成功')
+    if (missing) feedback.info('仍有 ' + missing + ' 个模块未确认加载，请核对实例状态。')
+    else feedback.success(reload ? '目标模块已确认加载。' : 'DB 已推送，尚未通知模块。')
   })
 }
 function download(bytes: Uint8Array, filename: string, title: string) {
@@ -418,7 +415,7 @@ const canNotify = computed(
             :icon="Promotion"
             :type="canPush && database ? 'primary' : undefined"
             :disabled="!canPush"
-            @click="push"
+            @click="publish(false)"
             >推送到 Config Service</el-button
           >
           <el-button
@@ -426,7 +423,7 @@ const canNotify = computed(
             :icon="Bell"
             :type="canNotify ? 'primary' : undefined"
             :disabled="!canNotify"
-            @click="notify"
+            @click="publish(true)"
             >通知模块</el-button
           >
         </div>
