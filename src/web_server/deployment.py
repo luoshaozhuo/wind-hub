@@ -19,7 +19,7 @@ def configuration(r: Request, farm: str):
     return config
 
 
-def settings(config: dict, name: str):
+def settings(config: dict, names: list[str]):
     from deployment.service import DeploymentSettings
 
     return DeploymentSettings(configuration_endpoint=config["configuration_endpoint"],
@@ -27,7 +27,7 @@ def settings(config: dict, name: str):
                               enable_evaluator=config.get("enable_evaluator", False),
                               managed_infrastructure=tuple(config.get("infrastructure", {}).items()),
                               input_files=tuple(Path(v) for v in config.get("input_files", [])),
-                              resource_limits=((name, *config["limits"][name]),))
+                              resource_limits=tuple((name, *config["limits"][name]) for name in names))
 
 
 def approved(r: Request, farm: str) -> tuple[dict, str]:
@@ -51,7 +51,7 @@ def inspect(r: Request, farm: str) -> tuple[dict, dict]:
         require(node["hostname"] == host and node["address"] == address, 412)
         for name in node["services"]:
             require(name in config["limits"] and name not in managed, 412)
-            observed = managed_plan([name], settings(config, name))
+            observed = managed_plan([name], settings(config, [name]))
             managed[name] = observed["plan_digest"]
             instance = observed["instances"][name]
             current = instance["current"]
@@ -113,7 +113,7 @@ def operate(r: Request, body: dict) -> dict:
     require(view["plan_digest"] == body["plan_digest"], 409)
     name = target.get("id") or target.get("instance") or target.get("role")
     require(name in managed, 403)
-    actual = execute[action]([name], managed[name], settings(config, name))[name]
+    actual = execute[action]([name], managed[name], settings(config, [name]))[name]
     return dict(farm_id=farm, action=action, operation_id=r.state.op,
                 items=[dict(id=name, state="completed", actual=actual["state"])])
 
@@ -142,31 +142,32 @@ def modules(r: Request, farm_id: str) -> dict:
     require(admin(r), 403)
     config = r.app.state.config
     desired = call(binding(r, farm_id, "configuration"), "GetDatabaseInfo").config_hash
+    view = inspect(r, farm_id)[0] if farm_id in config.get("deployment", {}) else None
+    containers = {unit["id"]: unit["runtime"] for unit in view["units"]} if view else {}
     entries = []
     for target in config["bindings"][farm_id]:
         name = target.get("compose_name", target["id"])
         item = dict(id=name, name=target["id"], role=target["service"], hostId=target["endpoint"],
                     state="unreachable", configHash=None,
                     manageable=target["service"] != "configuration" and
-                    name in config.get("deployment", {}).get(farm_id, {}).get("limits", {}))
+                    name in containers)
         try:
             instance_info(target)
             status = call(target, "GetServiceStatus", common=True)
-            item.update(state={2: "running", 3: "degraded", 4: "stopped"}.get(status.runtime_state, "unknown"),
+            item.update(state={2: "running", 3: "degraded", 4: "degraded", 5: "degraded"}.get(status.runtime_state, "unknown"),
                         configHash=status.config_hash)
-        except HTTPException:
-            pass
+        except HTTPException as exc:
+            if exc.status_code in (503, 504) and containers.get(name) in ("stopped", "not-installed"):
+                item["state"] = containers[name]
         entries.append(item)
     stage = r.app.state.validation.get((r.state.sid, farm_id), {})
-    if stage.get("config") != desired:
+    version = view["plan_digest"] if view else None
+    if stage.get("config") != desired or stage.get("digest") != version:
         stage = {}
     history = [dict(id=row[0], label=row[1]+" · "+row[2], time=stamp(row[3])) for row in
                r.app.state.db.execute("SELECT id,action,result,at_ms FROM audit WHERE farm_id=? "
                                       "AND action LIKE '%/admin/runtime/admin' ORDER BY seq DESC LIMIT 50",
                                       (farm_id,))]
-    version = stage.get("digest")
-    if farm_id in config.get("deployment", {}) and not version:
-        version = inspect(r, farm_id)[0]["plan_digest"]
     return dict(modules=entries, desiredConfigHash=desired, history=history,
                 deployment=dict(phase=stage.get("phase", "plan"), checks=stage.get("checks", [])),
                 plan_digest=version)
@@ -189,20 +190,20 @@ def module_action(r: Request, farm_id: str, body: dict) -> dict:
         require(selected, 412)
         checks = [dict(id=name, label=name, status="ready", detail=managed[name]) for name in selected]
         phase = {"plan": "plan", "validate": "validated", "deploy": "applied"}[action]
-        if action == "deploy":
-            from deployment.service import DeploymentSettings, create_stopped, managed_plan
+        from deployment.service import create_stopped, managed_plan
 
+        require(view["plan_digest"] == current["plan_digest"], 409)
+        setup = settings(config, selected)
+        batch = managed_plan(selected, setup)["plan_digest"]
+        if action == "deploy":
+            stage = r.app.state.validation.get(key, {})
             require(current["deployment"]["phase"] == "validated" and
-                    current["plan_digest"] == body["plan_digest"] == view["plan_digest"], 409)
-            setup = DeploymentSettings(
-                configuration_endpoint=config["configuration_endpoint"], compose_file=Path(config["compose_file"]),
-                project="windhub-business", enable_evaluator=config.get("enable_evaluator", False),
-                input_files=tuple(Path(v) for v in config.get("input_files", [])),
-                resource_limits=tuple((name, *config["limits"][name]) for name in selected))
-            batch = managed_plan(selected, setup)
-            create_stopped(selected, batch["plan_digest"], setup)
+                    current["plan_digest"] == body["plan_digest"] and stage.get("batch") == batch,
+                    409, "部署计划发生变化，请重新校验")
+            r.app.state.validation.pop(key)
+            create_stopped(selected, stage["batch"], setup)
         r.app.state.validation[key] = dict(phase=phase, checks=checks, digest=view["plan_digest"],
-                                           config=current["desiredConfigHash"])
+                                           config=current["desiredConfigHash"], batch=batch)
     else:
         name = body["id"]
         candidates = [b for b in r.app.state.config["bindings"][farm_id]

@@ -14,12 +14,12 @@ from .store import digest, now, require, stamp
 
 router = APIRouter(route_class=Protected)
 TASKS = {
-    "task_collector": ("collector", "collector_id", "Task"),
-    "task_delivery": ("sink_service", "sink_service_id", "Delivery"),
-    "task_gateway": ("industrial_gateway", "gateway_id", "Gateway"),
-    "task_commander": ("commander", "commander_id", "TaskState"),
-    "task_evaluation": ("energy_evaluator", "service_id", "TaskState"),
-    "task_data_generator": ("data_generator", "generator_id", "Generation"),
+    "task_collector": ("serv_collector", "collector", "collector_id", "Task"),
+    "task_delivery": ("serv_sink", "sink_service", "sink_service_id", "Delivery"),
+    "task_gateway": ("serv_gateway", "industrial_gateway", "gateway_id", "Gateway"),
+    "task_commander": ("serv_commander", "commander", "commander_id", "TaskState"),
+    "task_evaluation": ("serv_energy_evaluator", "energy_evaluator", "service_id", "TaskState"),
+    "task_data_generator": ("serv_data_generator", "data_generator", "generator_id", "Generation"),
 }
 
 
@@ -56,14 +56,16 @@ def states(r: Request, farm: str, table: str, base: str, key: str = "") -> list:
     project = r.app.state.project
     project.check(base)
     version = business_hash(project.path)
-    service, owner, noun = TASKS[table]
+    parent, service, owner, noun = TASKS[table]
     items = []
     with closing(read(project.path)) as db:
         for target in r.app.state.config["bindings"].get(farm, []):
             if target["service"] != service:
                 continue
-            rows = db.execute(f"SELECT id,enabled FROM {table} WHERE {owner}=? ORDER BY id",
-                              (target["id"],))
+            rows = db.execute(
+                f"SELECT t.id,t.enabled FROM {table} t JOIN {parent} s ON s.id=t.{owner} "
+                "WHERE s.id=? AND s.farm_id=? ORDER BY t.id", (target["id"], farm),
+            )
             for ident, enabled in rows:
                 if key and ident != key:
                     continue
@@ -139,7 +141,7 @@ def act(r: Request, response: Response, farm: str, table: str, hash: str, body: 
     require(check["farm_id"] == farm and check["version"] == hash and all(
         current.get(k) == check["targets"][0].get(k) for k in
         ("runtime_instance_id", "service_id", "revision", "running", "generation_id")), 409)
-    service, _, noun = TASKS[table]
+    _, service, _, noun = TASKS[table]
     target = binding(r, farm, service, current["service_id"])
     start = body["action"] == "start"
     if noun == "TaskState":
@@ -215,15 +217,43 @@ def command(r: Request, body: dict) -> dict:
     request = dict(device_id=body["device_id"], point_id=check["point_id"], value={field: value},
                    expires_at=body["expires_at"], expected_revision=check["revision"],
                    request_id=r.state.op, operation_id=body["operation_id"])
-    result = message(call(binding(r, body["farm_id"], "commander"), "SubmitCommand", request))
+    target = binding(r, body["farm_id"], "commander")
+    db = r.app.state.db
+    with db:
+        db.execute("INSERT INTO operation_item VALUES('web',?,'command',?,?,?,'pending',NULL)",
+                   (r.state.op, body["device_id"], r.state.op, target["id"]))
+    result = message(call(target, "SubmitCommand", request))
     require(result["accepted"], 412, result["error_code"])
+    require(result["request_id"] == r.state.op, 502)
+    bind_receipt(r, r.state.op, target["id"], body["device_id"], result["command_id"])
     result.update(encoded=None, readback=None, farm_id=body["farm_id"], device_id=body["device_id"], operation_id=body["operation_id"])
     result["outcome"] = result["outcome"].lower() or "unknown"
     return result
 
 
+def bind_receipt(r: Request, op: str, service: str, device: str, command: str) -> None:
+    require(command, 502)
+    with r.app.state.db as db:
+        updated = db.execute(
+            "UPDATE operation_item SET state='accepted',receipt=? WHERE domain='web' AND op_id=? "
+            "AND action='command' AND instance=? AND target=? AND (receipt IS NULL OR receipt=?)",
+            (command.encode(), op, service, device, command.encode()),
+        )
+        require(updated.rowcount == 1, 502, "指令回执与下发记录不符")
+
+
 @router.get("/commands/{key}")
 def command_result(r: Request, key: str, farm_id: str) -> dict:
     authorize(r, farm_id)
-    result = message(call(binding(r, farm_id, "commander"), "GetCommandResult", dict(command_id=key)))
+    target = binding(r, farm_id, "commander")
+    row = r.app.state.db.execute(
+        "SELECT i.target FROM operation_item i JOIN operation o ON o.domain=i.domain AND o.id=i.op_id "
+        "WHERE i.domain='web' AND i.action='command' AND i.instance=? AND i.receipt=? "
+        "AND o.scope=? AND o.actor=? AND o.action='POST /api/v1/commands'",
+        (target["id"], key.encode(), farm_id, r.state.actor),
+    ).fetchone()
+    require(row, 404)
+    instance_info(target)
+    result = message(call(target, "GetCommandResult", dict(command_id=key)))
+    require(result["command_id"] == key and result["device_id"] == row[0], 502)
     return dict(result, farm_id=farm_id, protocol_state=result["outcome"])

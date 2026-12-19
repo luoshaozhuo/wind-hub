@@ -88,7 +88,7 @@ def subscribe(r: Request, farm_id: str, device_ids: str) -> StreamingResponse:
 
     authorize(r, farm_id)
     target = binding(r, farm_id, EM)
-    model, version = effective(target, farm_id)
+    model, version, _ = effective(target, farm_id)
     require(device_ids in {item.device_id for item in model.device_bindings}, 403)
     topics = r.query_params.getlist("topics")
     require(sorted(topics) == sorted([CONTROL, EXECUTION]))
@@ -167,7 +167,7 @@ def farm_feed(state, farm: str, target: dict, stop: threading.Event) -> None:
     topic = "energy_manager.farm_statistics"
     while not stop.is_set():
         try:
-            _, version = effective(target, farm)
+            _, version, _ = effective(target, farm)
             with connection(target, "Watch", common=True) as (rpc, factory, metadata):
                 request = factory(topic=topic, min_emit_interval_ms=500)
                 request.filter.Pack(em.FarmStatisticsWatchFilter(

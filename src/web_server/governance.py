@@ -101,7 +101,14 @@ def operation(r: Request, key: str) -> dict:
             }[row["action"]]
             query = dict(request_id=key) if service == "commander" else dict(
                 farm_id=farm, start_request_id=key)
-            result = message(call(binding(r, farm, service), method, query))
+            target = binding(r, farm, service)
+            result = message(call(target, method, query))
+            if service == "commander":
+                from .runtime import bind_receipt
+
+                require(result["request_id"] == key and len(result["commands"]) == 1, 502)
+                receipt = result["commands"][0]
+                bind_receipt(r, key, target["id"], receipt["device_id"], receipt["command_id"])
             state = "ACCEPTED"
         if "trial_id" in result:
             items = [result]

@@ -1,5 +1,6 @@
 """Storage 分组历史、证据、覆盖率与受限下载。"""
 
+import base64
 import csv
 import io
 import json
@@ -31,7 +32,13 @@ def scalar(value):
         return None
     if field == "payload_bytes":
         return value.payload_bytes.hex()
-    result = getattr(value, field)
+    return display_value(getattr(value, field))
+
+
+def display_value(result):
+    if isinstance(result, dict):
+        require(set(result) == {"base64"}, 502)
+        return base64.b64decode(result["base64"], validate=True).hex()
     if isinstance(result, int) and abs(result) > 2**53 - 1:
         return str(result)
     return result
@@ -72,7 +79,8 @@ def selector(scope: dict) -> dict:
     require(isinstance(devices, list) and isinstance(points, list) and
             0 < len(devices) * len(points) <= 500 and all(devices) and all(points))
     require(ns(scope["from"]) < ns(scope["to"]))
-    return dict(wind_farm_id=scope["farm_id"], device_ids=devices, point_ids=points,
+    filters = {k: scope[k] for k in ("point_table_id", "schema_fingerprint") if scope.get(k)}
+    return dict(wind_farm_id=scope["farm_id"], device_ids=devices, point_ids=points, **filters,
                 data_level="STORAGE_DATA_LEVEL_BUSINESS", start_time=scope["from"], end_time=scope["to"])
 
 
@@ -86,11 +94,13 @@ def samples(target: dict, selection: dict, limit: int = 50000) -> tuple[list, bo
         result = call(target, "QuerySamples", dict(filter=selection, page_size=500, page_token=token))
         for group in result.groups:
             require(group.wind_farm_id == selection["wind_farm_id"] and
-                    group.device_id in selection["device_ids"] and group.data_level == 3, 502)
+                    group.device_id in selection["device_ids"] and group.data_level == 3 and
+                    all(getattr(group, k) == selection[k] for k in ("point_table_id", "schema_fingerprint")
+                        if k in selection), 502)
             for record in group.rows:
                 quality = unpack_quality_bitmap(record.quality, len(group.columns))
                 for col, value, flag in zip(group.columns, record.values, quality, strict=True):
-                    ident = col.business_point_id if col.business_point_id in selection["point_ids"] else col.point_id
+                    ident = col.point_id
                     require(ident in selection["point_ids"], 502)
                     rows.append([group.device_id, ident, col.unit, record.sample_time.ToJsonString(),
                                  scalar(value), flag.name, group.schema_fingerprint, col.physical_name])
@@ -167,17 +177,19 @@ def export_rows(target: dict, farm: str, task, rows: list) -> bytes:
             require(block.offset == len(data) and len(data) + len(block.data) <= task.size_bytes, 502)
             data.extend(block.data)
     require(len(data) == task.size_bytes and digest(data) == task.sha256, 502)
-    expected = {(d, sig, col, ns(t)//1000): (v, q) for d, _, _, t, v, q, sig, col in rows}
+    expected = {(d, sig, point, col, ns(t)//1000): (v, q) for d, point, _, t, v, q, sig, col in rows}
     require(len(expected) == len(rows), 409)
     from storage_service.domain.quality_bitmap import PointQuality
 
     for group in json.loads(data)["groups"]:
-        require(group["wind_farm_id"] == farm, 502)
+        require(group["wind_farm_id"] == farm and group["data_level"] == "business", 502)
         columns = {c["point_id"]: c["physical_name"] for c in group["columns"]}
         for sample in group["rows"]:
             for point, (value, quality) in sample["points"].items():
-                key = group["device_id"], group["schema_fingerprint"], columns[point], sample["sample_time_us"]
-                require(expected.pop(key, None) == (value, PointQuality(quality).name), 409, "导出内容发生变化")
+                key = (group["device_id"], group["schema_fingerprint"], point, columns[point],
+                       sample["sample_time_us"])
+                require(expected.pop(key, None) == (display_value(value), PointQuality(quality).name),
+                        409, "导出内容发生变化")
     require(not expected, 409)
     buffer = io.StringIO(newline="")
     writer = csv.writer(buffer)

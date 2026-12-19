@@ -67,7 +67,10 @@ def call(target: dict, method: str, fields: dict | None = None, *, common: bool 
 
     with connection(target, method, common=common) as (rpc, factory, metadata):
         try:
-            request = ParseDict(fields or {}, factory())
+            request = factory()
+            require(not fields or set(fields).issubset(request.DESCRIPTOR.fields_by_name),
+                    400, "请求字段须使用契约原名")
+            ParseDict(fields or {}, request)
         except ParseError as exc:
             raise HTTPException(400, "请求与服务契约不一致") from exc
         return rpc(request, timeout=6, metadata=metadata)

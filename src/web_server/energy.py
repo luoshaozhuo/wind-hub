@@ -16,17 +16,17 @@ EE = "energy_evaluator"
 def effective(target: dict, farm: str):
     from contracts.energy_manager_config_pb2 import EnergyManagerRuntimeConfig
 
-    instance_info(target)
+    info = instance_info(target)
     config = call(target, "GetConfig", common=True)
     model = EnergyManagerRuntimeConfig()
     require(config.applied_config.Unpack(model) and model.farm_id == farm
             and model.service_id == target["id"] and config.config_hash, 412, "无有效控制快照")
-    return model, config.config_hash
+    return model, config.config_hash, info.runtime_instance_id
 
 
 def plans(r: Request, farm: str) -> dict:
     authorize(r, farm)
-    model, version = effective(binding(r, farm, EM), farm)
+    model, version, _ = effective(binding(r, farm, EM), farm)
     rows = []
     for item in model.trial_plans:
         data = message(item)
@@ -41,7 +41,7 @@ def plans(r: Request, farm: str) -> dict:
 def preflight(r: Request, action: str, data: dict) -> dict:
     farm = data["farm_id"]
     authorize(r, farm, action)
-    model, version = effective(binding(r, farm, EM), farm)
+    model, version, runtime = effective(binding(r, farm, EM), farm)
     require(model.enabled, 412, "控制服务未启用")
     if action == "trials":
         plan = next((p for p in model.trial_plans if p.plan_id == data["plan_id"]), None)
@@ -53,17 +53,23 @@ def preflight(r: Request, action: str, data: dict) -> dict:
         device = data.get("device_id")
         require(not device or device in {item.device_id for item in model.device_bindings}, 403)
         targets = [device or farm]
-    return dict(config_hash=version, version=version, targets=targets, count=len(targets))
+    return dict(config_hash=version, version=version, targets=targets, count=len(targets),
+                runtime_instance_id=runtime)
+
+
+def checked_control(r: Request, action: str, body: dict) -> None:
+    baseline = preflight(r, action, body)
+    check = consume(r, action, body)
+    require(all(check.get(key) == value for key, value in baseline.items()),
+            409, "控制实例、配置或对象已变化，请重新核对")
 
 
 @router.post("/energy/enable")
 @router.post("/energy/target")
 def control(r: Request, body: dict) -> dict:
     action = "energy." + r.url.path.rsplit("/", 1)[1]
-    baseline = preflight(r, action, body)
     require(body.get("request_id") == r.state.op)
-    check = consume(r, action, body)
-    require(check["config_hash"] == baseline["config_hash"], 409)
+    checked_control(r, action, body)
     target = binding(r, body.pop("farm_id"), EM)
     body.pop("confirmation_id")
     method = "SetControlEnabled" if action == "energy.enable" else "SetControlTarget"
@@ -76,8 +82,7 @@ def status(data: dict) -> dict:
 
 @router.post("/trials", status_code=202)
 def start(r: Request, body: dict) -> dict:
-    preflight(r, "trials", body)
-    consume(r, "trials", body)
+    checked_control(r, "trials", body)
     body.pop("confirmation_id")
     result = call(binding(r, body["farm_id"], EM), "StartTrial", {**body, "request_id": r.state.op})
     return status(message(result))
@@ -217,7 +222,9 @@ def review(r: Request, key: str, body: dict) -> dict:
 def replay(r: Request, body: dict) -> dict:
     farm = body.pop("farm_id")
     authorize(r, farm, "replays")
-    require(body["scope"]["farm_id"] == farm, 403)
+    scope = body["scope"]
+    require(isinstance(scope, dict) and set(scope) <= {"farm_id", "target_ids", "target_scope", "window"})
+    require(scope["farm_id"] == farm, 403)
     return message(call(binding(r, farm, EE), "StartReplay", {**body, "request_id": r.state.op}))
 
 
