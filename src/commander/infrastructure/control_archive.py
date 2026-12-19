@@ -1,0 +1,80 @@
+"""Read committed dispatch and feedback events without taking the command writer lock."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import sqlite3
+from contextlib import closing
+from datetime import datetime
+from pathlib import Path
+
+from commander.infrastructure.runtime_config import CommanderPlan
+from core.infrastructure.control_archive import ControlArchive
+
+_LOG = logging.getLogger(__name__)
+
+
+def _read(path: Path, after: int) -> list[tuple[int, bytes, bytes]]:
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
+        return db.execute(
+            """SELECT e.rowid, a.payload, e.payload FROM command_events e
+            JOIN command_events a ON a.command_id=e.command_id AND a.seq=0
+            WHERE e.rowid>? AND e.event_kind IN ('COMPLETED','FEEDBACK')
+            AND e.dispatched_ms IS NOT NULL ORDER BY e.rowid LIMIT 128""",
+            (after,),
+        ).fetchall()
+
+
+def _watermark(path: Path) -> int:
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
+        return int(db.execute("SELECT COALESCE(MAX(rowid),0) FROM command_events").fetchone()[0])
+
+
+async def archive_events(plan: CommanderPlan, instance: str) -> None:
+    """Start a distinct production epoch and report the prior journal boundary."""
+    path = Path(dict(plan.settings)["sqlite_path"])
+    units = {
+        (route.device_id, point.point_name): point.business_unit
+        for route in plan.routes for point in route.points
+    }
+    sink = ControlArchive("COMMANDER", plan.farm_id)
+    sink.instance = instance
+    cursor = await asyncio.to_thread(_watermark, path)
+    if cursor:
+        _LOG.warning("Control archive restart boundary journal_row=%d", cursor)
+    sink.start()
+    try:
+        while True:
+            try:
+                rows = await asyncio.to_thread(_read, path, cursor)
+            except sqlite3.Error:
+                _LOG.exception("Control archive journal read failed")
+                await asyncio.sleep(1)
+                continue
+            for cursor, raw, payload in rows:
+                initial, event = json.loads(raw), json.loads(payload)
+                feedback = event["event_type"] == "FEEDBACK"
+                if feedback:
+                    instant = event.get("feedback_at")
+                    value = event.get("feedback_value")
+                else:
+                    instant = json.loads(event.get("detail_json") or "{}").get("dispatched_at")
+                    value = json.loads(initial["requested_value"])
+                if not instant or value is None:
+                    continue
+                device, point = initial["device_id"], initial["point_id"]
+                stamp = datetime.fromisoformat(instant)
+                sink.offer(
+                    device=device, stage="feedback" if feedback else "dispatch",
+                    signal=point, value=value, unit=units.get((device, point), ""),
+                    revision=initial["config_reference"], request=initial["request_id"],
+                    command=initial["command_id"],
+                    source_ns=int(stamp.timestamp()) * 10**9 + stamp.microsecond * 1000,
+                    quality="GOOD" if not feedback or event["feedback_state"] == "CONFIRMED"
+                    else event["feedback_state"],
+                )
+            await asyncio.sleep(0.1 if len(rows) < 128 else 0)
+    finally:
+        await sink.close()

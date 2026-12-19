@@ -24,6 +24,7 @@ from google.protobuf.timestamp_pb2 import Timestamp
 from contracts import commander_pb2 as cmd
 from contracts import commander_pb2_grpc as cmd_grpc
 from contracts import common_pb2 as common
+from core.infrastructure.control_archive import ControlArchive
 from energy_manager.application.dto.commander import CommandBinding, TrackedRequest
 from energy_manager.application.services.joint_candidate import JointCandidate
 from energy_manager.infrastructure.adapters.outbound.manual import ManualJournal, ManualRequest
@@ -95,6 +96,7 @@ class CommanderClient:
         if not endpoint or not token or not math.isfinite(timeout_s) or timeout_s <= 0:
             raise CommanderAdapterError("Commander connection requires endpoint, token and timeout")
         self.trials: TrialController | None = None
+        self.archive: ControlArchive | None = None
         self._endpoint = endpoint
         self._metadata = (("authorization", f"Bearer {token}"),)
         self._timeout = timeout_s
@@ -368,6 +370,7 @@ class CommanderClient:
         deadline = Timestamp()
         deadline.FromDatetime(datetime.fromtimestamp(joint.expires_at, UTC))
         touched: list[str] = []
+        channels: list[str] = []
         for item in joint.setpoints:
             for channel, value in (("p", item.p_set), ("q", item.q_set)):
                 if value is None:
@@ -399,6 +402,7 @@ class CommanderClient:
                 elif operations:
                     command.operation_id = operations[item.device_id]
                 touched.append(item.device_id)
+                channels.append(channel)
         if not request.commands:
             raise CommanderAdapterError("empty batch cannot be submitted")
 
@@ -449,6 +453,7 @@ class CommanderClient:
             # 串行处理提交回执和查询，避免迟到的受理回执覆盖已结算的查询。
             if self.trials:
                 self.trials.fence(request_key, joint.expires_at)
+            submitted_ns = time.time_ns()
             receipt = await _rpc_reply(
                 stub.SubmitCommands(request, timeout=self._timeout, metadata=self._metadata)
             )
@@ -467,6 +472,18 @@ class CommanderClient:
                 self._persist(tracked)
                 if manual:
                     self.manual.acknowledge(request_key, manual.receipt)
+                if self.archive:
+                    trial = self.trials.status if self.trials and operations else None
+                    for child, channel, ident in zip(request.commands, channels, ids, strict=True):
+                        route = index[child.device_id, channel]
+                        self.archive.offer(
+                            device=child.device_id, stage="output", signal=child.point_id,
+                            value=child.value.double_value, source_ns=submitted_ns,
+                            unit=units[route], revision=joint.config_hash,
+                            cycle=tracked.cycle_for(channel), request=request_key, command=ident,
+                            trial=trial.trial_id if trial else "",
+                            round_no=trial.round_index if trial else 0,
+                        )
             else:
                 self._settle(request_key, "ISOLATED" if manual else None)
                 self._unresolved.discard(request_key)

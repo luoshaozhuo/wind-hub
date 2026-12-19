@@ -21,6 +21,7 @@ from commander.infrastructure.adapters.inbound.grpc.service import (
     CommanderCommonService,
 )
 from commander.infrastructure.adapters.outbound.operations import load_operations
+from commander.infrastructure.control_archive import archive_events
 from commander.infrastructure.runtime_config import commander_plan
 from contracts import commander_pb2_grpc, common_pb2_grpc
 from contracts import configuration_pb2 as config_pb
@@ -128,6 +129,7 @@ async def serve() -> None:
         loop.add_signal_handler(signum, stop.set)
     service_started = False
     grpc_started = False
+    archive: asyncio.Task[None] | None = None
     feedback: asyncio.Task[None] | None = None
     try:
         await service.start()
@@ -136,6 +138,10 @@ async def serve() -> None:
         # Production routes use the configured authorized Gateway exclusively.
         if service.startup_native_devices():
             raise RuntimeError("unfenced native control is forbidden")
+        if os.getenv("WIND_HUB_STORAGE_COMMANDER_TOKEN"):
+            archive = asyncio.create_task(
+                archive_events(plan, common_service.runtime_instance_id)
+            )
         feedback = asyncio.create_task(observe_feedback(service.control, guard.observe))
         await server.start()
         grpc_started = True
@@ -147,6 +153,9 @@ async def serve() -> None:
         if feedback:
             feedback.cancel()
             await asyncio.gather(feedback, return_exceptions=True)
+        if archive:
+            archive.cancel()
+            await asyncio.gather(archive, return_exceptions=True)
         if service_started:
             unresolved = await service.stop()
             if unresolved:

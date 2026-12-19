@@ -1,0 +1,141 @@
+"""Optional asynchronous Storage transport. It has no access to control RPCs."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import logging
+import os
+import time
+from uuid import uuid4
+
+import grpc
+
+from contracts import storage_service_pb2 as pb
+from contracts import storage_service_pb2_grpc as rpc
+from core.infrastructure.service_endpoint import validate_service_endpoint
+
+_LOG = logging.getLogger(__name__)
+
+
+class ControlArchive:
+    """Keep source clocks and immutable evidence keys across transport retries."""
+
+    def __init__(self, role: str, farm: str) -> None:
+        self.farm = farm
+        self.instance = uuid4().hex
+        self.sequence = 0
+        self.dropped = 0
+        self._endpoint = os.getenv("WIND_HUB_TRACE_ENDPOINT", "")
+        self._token = os.getenv(f"WIND_HUB_STORAGE_{role}_TOKEN", "")
+        self._queue: asyncio.Queue[pb.ControlRecord] = asyncio.Queue(4096)
+        self._task: asyncio.Task[None] | None = None
+        if self._endpoint or self._token:
+            validate_service_endpoint(self._endpoint)
+            if len(self._token) < 32 or not self._token.isascii() or " " in self._token:
+                raise ValueError("incomplete control archive binding")
+
+    def start(self) -> None:
+        """启用时在控制循环之外启动唯一发送任务。"""
+        if self._endpoint and self._task is None:
+            self._task = asyncio.create_task(self._run(), name="control-archive")
+        elif not self._endpoint:
+            _LOG.info("Control archive disabled for instance %s", self.instance)
+
+    def offer(
+        self, *, device: str, stage: str, signal: str, value: float | int | bool | str,
+        source_ns: int, unit: str, revision: str, cycle: str = "", request: str = "",
+        command: str = "", trial: str = "", round_no: int = 0, quality: str = "GOOD",
+    ) -> None:
+        """Never wait on a full queue or manufacture a device timestamp."""
+        if self._task is None:
+            return
+        self.sequence += 1
+        key = f"{self.instance}:{self.sequence}:{signal}"
+        record = pb.ControlRecord(
+            farm_id=self.farm, device_id=device, instance_id=self.instance, stage=stage,
+            source_ns=source_ns, received_ns=time.time_ns(), seq=self.sequence,
+            clock_source="UTC", sync_quality="UNKNOWN", resolution_ns=1000,
+            config_hash=revision, cycle_id=cycle, request_id=request, command_id=command,
+            trial_id=trial, round_no=round_no, signal_id=signal, unit=unit, quality=quality,
+            evidence_id=hashlib.sha256(key.encode()).hexdigest(),
+        )
+        if isinstance(value, bool):
+            record.value.value_bool = value
+        elif isinstance(value, str):
+            record.value.value_text = value
+        elif isinstance(value, float):
+            record.value.value_f64 = value
+        elif 0 <= value < 2**64:
+            record.value.value_u64 = value
+        elif -(2**63) <= value < 0:
+            record.value.value_i64 = value
+        else:
+            self._gap([record])
+            return
+        try:
+            self._queue.put_nowait(record)
+        except asyncio.QueueFull:
+            self._gap([record])
+
+    def _gap(self, records: list[pb.ControlRecord]) -> None:
+        self.dropped += len(records)
+        _LOG.warning(
+            "Control evidence gap instance=%s first=%d last=%d count=%d",
+            self.instance, records[0].seq, records[-1].seq, len(records),
+        )
+
+    async def _run(self) -> None:
+        async with grpc.aio.insecure_channel(self._endpoint) as channel:
+            stub = rpc.StorageServiceStub(channel)
+            while True:
+                batch = [await self._queue.get()]
+                while not self._queue.empty() and len(batch) < 64:
+                    batch.append(self._queue.get_nowait())
+                pending = batch
+                try:
+                    for attempt in range(4):
+                        if not pending:
+                            break
+                        if attempt:
+                            await asyncio.sleep(0.1 * 2**attempt)
+                        try:
+                            ack = await stub.AppendControl(
+                                pb.ControlBatch(records=pending),
+                                metadata=(("authorization", f"Bearer {self._token}"),),
+                                timeout=2,
+                            )
+                        except grpc.RpcError as exc:
+                            if exc.code() in (
+                                grpc.StatusCode.UNAVAILABLE, grpc.StatusCode.DEADLINE_EXCEEDED,
+                                grpc.StatusCode.RESOURCE_EXHAUSTED,
+                            ):
+                                continue
+                            break
+                        if len(ack.item_status) != len(pending):
+                            break
+                        retry = []
+                        for record, result in zip(pending, ack.item_status, strict=True):
+                            if result == "retryable":
+                                retry.append(record)
+                            elif result not in {"stored", "duplicate"}:
+                                self._gap([record])
+                        pending = retry
+                finally:
+                    if pending:
+                        self._gap(pending)
+                    for _ in batch:
+                        self._queue.task_done()
+
+    async def close(self) -> None:
+        """Bound shutdown even when the archive is unreachable."""
+        if self._task is None:
+            return
+        try:
+            await asyncio.wait_for(self._queue.join(), timeout=3)
+        except TimeoutError:
+            _LOG.warning("Control archive shutdown backlog=%d", self._queue.qsize())
+        finally:
+            self._task.cancel()
+            await asyncio.gather(self._task, return_exceptions=True)
+            self._task = None

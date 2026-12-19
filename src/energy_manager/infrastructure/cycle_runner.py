@@ -15,6 +15,7 @@ from google.protobuf.message import Message
 
 from contracts import commander_pb2 as cmd
 from contracts import energy_manager_pb2 as em
+from core.infrastructure.control_archive import ControlArchive
 from energy_manager.application.dto.commander import CommandBinding, TrackedRequest
 from energy_manager.application.dto.control_input import (
     Mode,
@@ -102,9 +103,11 @@ class EnergyCycleRunner:
         targets: ControlTargetsUseCase,
         manual: ManualJournal | None = None,
         trials: TrialController | None = None,
+        archive: ControlArchive | None = None,
     ) -> None:
         if not farm_id:
             raise RunnerError("farm ID is required")
+        self._archive = archive
         self._trials = trials
         if trials:
             trials.engine = engine
@@ -329,7 +332,7 @@ class EnergyCycleRunner:
                     valid=True,
                 )
             )
-            packet.calculation.calculated_at.FromDatetime(datetime.now(UTC))
+            packet.calculation.calculated_at.FromNanoseconds(int(calculation.calculated_at * 1e9))
             source_roles = {
                 "p_filt": "p_meas",
                 "q_filt": "q_meas",
@@ -386,6 +389,25 @@ class EnergyCycleRunner:
                     ),
                     unit="kW" if channel == "p" else "kvar",
                     now=now_utc,
+                )
+            if self._archive:
+                observation_time = packet.calculation.calculated_at.ToNanoseconds()
+                for item in (*packet.calculation.inputs, *packet.calculation.intermediate_values):
+                    sample = item.sample
+                    kind = sample.value.WhichOneof("kind")
+                    if kind and kind != "bytes_value" and sample.HasField("source_timestamp"):
+                        self._archive.offer(
+                            device=self._farm, stage="compute", signal=f"{channel}.{item.name}",
+                            value=getattr(sample.value, kind), unit=sample.unit,
+                            source_ns=sample.source_timestamp.ToNanoseconds(),
+                            revision=calculation.config_hash, cycle=calculation.cycle_id,
+                            quality="GOOD" if sample.valid else "BAD",
+                        )
+                self._archive.offer(
+                    device=self._farm, stage="compute", signal=f"{channel}.target",
+                    value=calculation.target, source_ns=observation_time,
+                    unit="kW" if channel == "p" else "kvar",
+                    revision=calculation.config_hash, cycle=calculation.cycle_id,
                 )
             if channel == "p":
                 packet.calculation.p_ctrl_kw = calculation.target
@@ -527,6 +549,9 @@ class EnergyCycleRunner:
         """一个执行帧只能引用一个分配周期，双通道共享原请求号。"""
         topic = "energy_manager.control_execution"
         for packet in _execution_frames(tracked, update):
+            if self._trials and packet.cycle_id in self._trials.status.cycle_ids:
+                packet.trial_id = self._trials.status.trial_id
+                packet.round_index = self._trials.status.round_index
             await self._watch.publish(topic, packet, frame_hash)
 
     async def _publish_query(
