@@ -1,0 +1,157 @@
+"""EE 公共接口只发布进程事实，业务结果由专用接口查询。"""
+
+import asyncio
+import shutil
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime
+from pathlib import Path
+
+import grpc
+
+from contracts import common_pb2 as pb
+from contracts import common_pb2_grpc as wire
+from core.infrastructure.common_config import active_config, reload_config, watch_status
+from core.infrastructure.common_runtime import ProcessIdentity, effective_status, timestamp
+from energy_evaluator.infrastructure.adapters.inbound.rpc import Context
+from energy_evaluator.infrastructure.service import Service
+
+
+class Common(wire.CommonServiceServicer):
+    def __init__(self, service: Service, identity: ProcessIdentity, methods: set[str]) -> None:
+        self.service = service
+        self.identity = identity
+        self.methods = methods
+        self.slots = asyncio.Semaphore(64)
+
+    async def GetServiceInfo(  # noqa: N802
+        self, request: pb.Empty, context: Context
+    ) -> pb.GetServiceInfoResponse:
+        return self.identity.as_response()
+
+    async def GetServiceStatus(  # noqa: N802
+        self, request: pb.Empty, context: Context
+    ) -> pb.GetServiceStatusResponse:
+        status = effective_status(self.service.manager, self.service.state)
+        for consumer in self.service.consumers.values():
+            status.dependencies.add(
+                name=consumer.feed.topic,
+                dependency_type="Kafka",
+                health="FAILED" if consumer.failed else "READY" if consumer.active else "WAITING",
+                observed_at=status.observed_at,
+            )
+        return status
+
+    async def GetCapabilities(  # noqa: N802
+        self, request: pb.Empty, context: Context
+    ) -> pb.GetCapabilitiesResponse:
+        names = {m.name for m in pb.DESCRIPTOR.services_by_name["CommonService"].methods}
+        return pb.GetCapabilitiesResponse(
+            rpc_names=sorted(names | self.methods),
+            features=["watch:service.status", "tracking:1", "local_results"],
+        )
+
+    async def GetMetrics(  # noqa: N802
+        self, request: pb.GetMetricsRequest, context: Context
+    ) -> pb.GetMetricsResponse:
+        if request.window_ms or request.scope not in ("", "service"):
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "仅支持当前实例指标")
+        response = pb.GetMetricsResponse()
+        consumers = self.service.consumers.values()
+        path = Path(self.service.tasks.config.options.result_path)
+        free = (await asyncio.to_thread(shutil.disk_usage, path.parent)).free
+        now = timestamp(datetime.now(UTC))
+        for name, value, unit in (
+            ("processed", sum(c.processed for c in consumers), "record"),
+            ("fetch_peak", max((c.peak for c in consumers), default=0), "record"),
+            ("disk_free", free, "byte"),
+            (
+                "running",
+                sum(s.state == "RUNNING" for s in self.service.tasks.states.values()),
+                "task",
+            ),
+        ):
+            response.metrics.add(name=name, value=value, unit=unit, sampled_at=now)
+        return response
+
+    async def GetEvents(  # noqa: N802
+        self, request: pb.GetEventsRequest, context: Context
+    ) -> pb.GetEventsResponse:
+        if request.page_size > 500:
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "分页上限 500")
+        rows = [
+            e
+            for e in reversed(self.service.events)
+            if (not request.filter or request.filter == e.error_code)
+            and (
+                not request.HasField("from_time")
+                or request.from_time.ToNanoseconds() <= e.timestamp.ToNanoseconds()
+            )
+            and (
+                not request.HasField("to_time")
+                or request.to_time.ToNanoseconds() > e.timestamp.ToNanoseconds()
+            )
+        ]
+        if request.page_token:
+            ids = [e.event_id for e in rows]
+            if request.page_token not in ids:
+                await context.abort(grpc.StatusCode.ABORTED, "事件游标失效")
+            rows = rows[ids.index(request.page_token) + 1 :]
+        page = rows[: request.page_size or 100]
+        return pb.GetEventsResponse(
+            events=page, next_page_token=page[-1].event_id if len(page) < len(rows) else ""
+        )
+
+    async def Diagnose(  # noqa: N802
+        self, request: pb.DiagnoseRequest, context: Context
+    ) -> pb.DiagnoseResponse:
+        if request.target_id not in ("", self.identity.service_id) or set(request.stages) - {
+            "business",
+            "ledger",
+        }:
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "未知诊断对象或阶段")
+        result = pb.DiagnoseResponse(overall_status="PASS")
+
+        def check() -> bool:
+            ledger = self.service.tasks.ledger
+            with ledger.lock:
+                return bool(ledger.db.execute("PRAGMA quick_check").fetchone()[0] == "ok")
+
+        for stage in request.stages or ["business", "ledger"]:
+            ok = (
+                self.service.state == pb.RUNTIME_READY
+                if stage == "business"
+                else await asyncio.wait_for(
+                    asyncio.to_thread(check), (request.timeout_ms or 5000) / 1000
+                )
+            )
+            if not ok:
+                result.overall_status = "FAIL"
+            result.stages.add(
+                stage=stage,
+                status="PASS" if ok else "FAIL",
+                source=self.identity.service_id,
+                observed_at=timestamp(datetime.now(UTC)),
+            )
+        return result
+
+    async def GetConfig(  # noqa: N802
+        self, request: pb.Empty, context: Context
+    ) -> pb.GetConfigResponse:
+        return active_config(self.service.manager)
+
+    async def ReloadConfig(  # noqa: N802
+        self, request: pb.ReloadConfigRequest, context: Context
+    ) -> pb.ReloadConfigResponse:
+        return await reload_config(self.service.manager, request, context)
+
+    async def Watch(  # noqa: N802
+        self, request: pb.WatchRequest, context: Context
+    ) -> AsyncIterator[pb.WatchFrame]:
+        async for frame in watch_status(
+            request,
+            context,
+            runtime_instance_id=self.identity.runtime_instance_id,
+            read_status=self.GetServiceStatus,
+            slots=self.slots,
+        ):
+            yield frame

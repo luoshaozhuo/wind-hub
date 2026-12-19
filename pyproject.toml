@@ -91,6 +91,7 @@ wind-hub-data-generator = "data_generator.main:main"
 wind-hub-configuration-service = "configuration_service.main:main"
 wind-hub-storage-service = "storage_service.main:main"
 wind-hub-energy-manager = "energy_manager.main:main"
+wind-hub-energy-evaluator = "energy_evaluator.main:main"
 
 [tool.ruff]
 line-length = 100

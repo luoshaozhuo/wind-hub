@@ -31,7 +31,13 @@ class Tasks:
         self.states: dict[str, rpc.TaskState] = {}
         self.reload(config)
 
-    def reload(self, config: cfg.EnergyEvaluatorServiceConfig) -> None:
+    def reload(
+        self, config: cfg.EnergyEvaluatorServiceConfig, affected: set[str] | None = None
+    ) -> None:
+        with self.ledger.lock:
+            self._reload(config, affected or set())
+
+    def _reload(self, config: cfg.EnergyEvaluatorServiceConfig, affected: set[str]) -> None:
         """许可撤销立即封存，原配置未变的任务保留运行意图和进度。"""
         if (config.farm_id, config.service_id) != (self.config.farm_id, self.config.service_id):
             raise ValueError("服务身份改变")
@@ -43,7 +49,12 @@ class Tasks:
                 raise ValueError("任务归属错误")
             old = self.states.get(task.id)
             enabled = config.enabled and task.enabled
-            if old is not None and enabled == old.enabled and previous[task.id] == task:
+            if (
+                task.id not in affected
+                and old is not None
+                and enabled == old.enabled
+                and previous[task.id] == task
+            ):
                 candidate[task.id] = old
                 stop.remove(task.id)
                 continue

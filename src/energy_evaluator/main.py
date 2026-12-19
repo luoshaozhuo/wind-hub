@@ -1,0 +1,112 @@
+"""EE 独立进程装配。只读获取业务配置，部署环境提供身份与基础设施关联。"""
+
+import asyncio
+import logging
+import os
+import signal
+from contextlib import closing
+from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
+
+import grpc
+
+from contracts import common_pb2_grpc, configuration_pb2, energy_evaluator_pb2_grpc
+from core.infrastructure.common_runtime import ProcessIdentity
+from core.infrastructure.rpc_auth import ScopedBearerInterceptor, load_role_tokens, method_scopes
+from core.infrastructure.runtime_config import RuntimeBootstrap, get_runtime_config
+from energy_evaluator.infrastructure.adapters.inbound.common import Common
+from energy_evaluator.infrastructure.adapters.inbound.rpc import Access, EvaluationRpc
+from energy_evaluator.infrastructure.adapters.outbound.ledger import Ledger
+from energy_evaluator.infrastructure.adapters.outbound.queries import Grant
+from energy_evaluator.infrastructure.service import Service, load
+
+_RPC = "windhub.energy_evaluator.v1.EnergyEvaluatorService"
+
+
+def build_server(service: Service, identity: ProcessIdentity) -> grpc.aio.Server:
+    """部署角色只访问配置任务明确列出的对象，新增授权不能由在线重载隐式扩大。"""
+    roles = {
+        "query": {"ListEvents", "GetEvent", "GetStatistics", "GetTaskState"},
+        "task": {"SetTaskState"},
+        "review": {"ReviewEvent"},
+        "adopt": {"ReviewEvent"},
+        "config": set(),
+    }
+    tokens = load_role_tokens("ENERGY_EVALUATOR", tuple(roles))
+    dto = service.tasks.config
+    targets = frozenset(
+        (task.options.target_scope.upper(), target)
+        for task in dto.tasks
+        for target in task.options.target_ids
+    )
+    evidence = frozenset(b.options.source_ref for b in dto.bases if b.options.source_ref)
+    access = {}
+    identities = {}
+    for token, permissions in tokens.items():
+        role = next(iter(permissions))
+        grant = Grant(f"{identity.service_id}/{role}", dto.farm_id, targets)
+        access[token] = Access(grant, frozenset(roles[role]), evidence, role == "adopt")
+        identities[token] = permissions | frozenset({"review"} if role == "adopt" else set())
+    scopes = method_scopes(_RPC, roles["query"], set())
+    scopes[f"/{_RPC}/SetTaskState"] = "task"
+    scopes[f"/{_RPC}/ReviewEvent"] = "review"
+    scopes["/windhub.common.v1.CommonService/GetConfig"] = "config"
+    methods = set().union(*roles.values())
+    server = grpc.aio.server(interceptors=(ScopedBearerInterceptor(identities, scopes),))
+    common_pb2_grpc.add_CommonServiceServicer_to_server(Common(service, identity, methods), server)
+    energy_evaluator_pb2_grpc.add_EnergyEvaluatorServiceServicer_to_server(
+        EvaluationRpc(service.tasks, access), server
+    )
+    return server
+
+
+async def serve() -> None:
+    boot = RuntimeBootstrap.from_environment()
+    domain = os.environ["WIND_HUB_DEPLOYMENT_DOMAIN"]
+    sinks = tuple(x.strip() for x in os.getenv("WIND_HUB_EE_SINK_IDS", "").split(",") if x.strip())
+    stop = asyncio.Event()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        asyncio.get_running_loop().add_signal_handler(sig, stop.set)
+    source = await get_runtime_config(boot, configuration_pb2.SERVICE_ENERGY_EVALUATOR)
+    first = await load(boot, source, domain, sinks)
+    path = Path(first.config.options.result_path)
+    if not path.is_absolute() or ".." in path.parts or path.is_symlink():
+        raise ValueError("评价结果库路径无效")
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        software_version = version("wind-hub")
+    except PackageNotFoundError:
+        software_version = "unknown"
+    identity = ProcessIdentity(boot.service_id, "energy_evaluator", software_version, "1")
+    with closing(Ledger(path)) as ledger:
+        service = Service(boot, source, first, ledger, domain, sinks)
+        server = build_server(service, identity)
+        host = first.config.bind_host
+        address = f"[{host}]" if ":" in host else host
+        if (
+            not host
+            or not first.config.port
+            or not server.add_insecure_port(f"{address}:{first.config.port}")
+        ):
+            raise RuntimeError("EE 服务监听地址无效")
+        await server.start()
+        monitor = asyncio.create_task(service.monitor())
+        try:
+            await stop.wait()
+        finally:
+            service.stopping = True
+            await server.stop(5)
+            await monitor
+
+
+def main() -> int:
+    try:
+        asyncio.run(serve())
+    except (ValueError, RuntimeError, OSError, grpc.RpcError, KeyError) as exc:
+        logging.getLogger(__name__).error("EE 进程无法运行，错误类型 %s", type(exc).__name__)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
