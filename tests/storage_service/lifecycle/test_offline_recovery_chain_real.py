@@ -245,6 +245,23 @@ def _configure_seed(
             "WHERE sink_id='history_kafka'",
             (json.dumps([kafka_servers]), kafka_topic),
         )
+        # 临时栈端口由系统分配，模块端点及其登记必须在同一事务中一致。
+        kafka_host, kafka_port = kafka_servers.rsplit(":", 1)
+        bindings = connection.execute(
+            "DELETE FROM inst_dependency WHERE sink_id='history_kafka' "
+            "OR storage_id='storage-main' "
+            "RETURNING infrastructure_id,sink_id,storage_id"
+        ).fetchall()
+        assert len(bindings) == 2
+        connection.executemany(
+            "UPDATE inst_infrastructure SET alias=?,port=? WHERE id=?",
+            [(kafka_host, int(kafka_port), "kafka"), (tdengine_host, tdengine_port, "tdengine")],
+        )
+        connection.executemany(
+            "INSERT INTO inst_dependency(infrastructure_id,sink_id,storage_id) VALUES(?,?,?)",
+            bindings,
+        )
+        assert not connection.execute("SELECT 1 FROM infrastructure_conflict").fetchone()
         connection.execute("DELETE FROM serv_storage_farm")
         for farm in farms:
             connection.execute(
