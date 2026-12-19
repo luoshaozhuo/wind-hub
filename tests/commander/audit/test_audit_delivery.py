@@ -137,13 +137,16 @@ async def test_transport_failure_retries_same_event_and_records_attempts(
     raw = sqlite3.connect(db_path)
     try:
         attempts = raw.execute(
-            "SELECT attempts FROM command_events WHERE event_id=?", (event_ids[0],)
+            "SELECT CAST(value AS INTEGER) FROM repository_meta WHERE name='retry:'||?",
+            (event_ids[0],),
         ).fetchone()[0]
-        states = raw.execute("SELECT DISTINCT publish_state FROM command_events").fetchall()
+        states = raw.execute(
+            "SELECT DISTINCT published_ms IS NOT NULL FROM command_events"
+        ).fetchall()
     finally:
         raw.close()
     assert attempts == 3
-    assert states == [("PUBLISHED",)]
+    assert states == [(1,)]
 
 
 async def test_stop_returns_false_when_publisher_still_in_io(

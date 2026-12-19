@@ -24,6 +24,12 @@ from commander.domain.command import (
     utc_now,
     validate_transition,
 )
+from commander.infrastructure.persistence.schema import (
+    initialize,
+    insert_event,
+    millis,
+    save_intent,
+)
 
 
 class RepositoryError(RuntimeError):
@@ -32,105 +38,6 @@ class RepositoryError(RuntimeError):
 
 class StorageFullError(RepositoryError):
     """Admission must stop to preserve terminal-event capacity."""
-
-
-_SCHEMA = """
-CREATE TABLE IF NOT EXISTS command_events (
-    event_seq INTEGER PRIMARY KEY,
-    event_id TEXT NOT NULL UNIQUE,
-    command_id TEXT NOT NULL,
-    event_type TEXT NOT NULL CHECK (
-        event_type IN ('ACCEPTED','CONNECTING','EXECUTING','COMPLETED')
-    ),
-    occurred_at TEXT NOT NULL,
-    request_id TEXT,
-    caller_id TEXT,
-    operator_id TEXT,
-    trace_id TEXT,
-    device_id TEXT,
-    point_id TEXT,
-    requested_value BLOB,
-    config_reference TEXT,
-    receive_seq INTEGER,
-    state TEXT NOT NULL,
-    outcome TEXT,
-    error_code TEXT,
-    error_message TEXT,
-    duration_ms INTEGER,
-    detail_json TEXT,
-    publish_state TEXT NOT NULL DEFAULT 'PENDING'
-        CHECK (publish_state IN ('PENDING','PUBLISHED')),
-    published_at TEXT,
-    attempts INTEGER NOT NULL DEFAULT 0,
-    CHECK (event_type <> 'ACCEPTED' OR (
-        request_id IS NOT NULL AND caller_id IS NOT NULL
-        AND device_id IS NOT NULL AND point_id IS NOT NULL
-        AND requested_value IS NOT NULL AND receive_seq IS NOT NULL
-    ))
-);
-CREATE UNIQUE INDEX IF NOT EXISTS ce_accept_once
-    ON command_events(command_id) WHERE event_type='ACCEPTED';
-CREATE UNIQUE INDEX IF NOT EXISTS ce_terminal_once
-    ON command_events(command_id) WHERE event_type='COMPLETED';
-CREATE UNIQUE INDEX IF NOT EXISTS ce_request_once
-    ON command_events(caller_id,request_id)
-    WHERE event_type='ACCEPTED'
-      AND json_extract(detail_json, '$.request_index')=0;
-CREATE INDEX IF NOT EXISTS ce_command_seq ON command_events(command_id,event_seq DESC);
-CREATE INDEX IF NOT EXISTS ce_request_query
-    ON command_events(request_id,event_seq) WHERE event_type='ACCEPTED';
-CREATE INDEX IF NOT EXISTS ce_pending_publish
-    ON command_events(event_seq) WHERE publish_state='PENDING';
-CREATE INDEX IF NOT EXISTS ce_device_order
-    ON command_events(device_id,receive_seq) WHERE event_type='ACCEPTED';
-CREATE TABLE IF NOT EXISTS recovery_blocks (
-    device_id TEXT PRIMARY KEY,
-    first_unknown_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS io_settlements (
-    command_id TEXT PRIMARY KEY,
-    device_id TEXT NOT NULL,
-    event_id TEXT NOT NULL UNIQUE,
-    occurred_at TEXT NOT NULL,
-    publish_state TEXT NOT NULL DEFAULT 'PENDING',
-    published_at TEXT,
-    attempts INTEGER NOT NULL DEFAULT 0
-);
-CREATE INDEX IF NOT EXISTS settlement_pending ON io_settlements(occurred_at)
-    WHERE publish_state='PENDING';
--- Retain pre-upgrade audit deliveries. Never consult these rows for write admission.
-CREATE TABLE IF NOT EXISTS recovery_decisions (
-    decision_id TEXT PRIMARY KEY,
-    caller_id TEXT NOT NULL,
-    request_id TEXT NOT NULL,
-    device_id TEXT NOT NULL,
-    revision TEXT NOT NULL,
-    evidence_digest TEXT NOT NULL,
-    token_id TEXT NOT NULL UNIQUE,
-    fencing_epoch INTEGER NOT NULL CHECK (fencing_epoch > 0),
-    old_instance TEXT NOT NULL,
-    new_instance TEXT NOT NULL,
-    occurred_at TEXT NOT NULL,
-    publish_state TEXT NOT NULL DEFAULT 'PENDING'
-        CHECK (publish_state IN ('PENDING','PUBLISHED')),
-    published_at TEXT,
-    attempts INTEGER NOT NULL DEFAULT 0,
-    UNIQUE(caller_id, request_id)
-);
-CREATE INDEX IF NOT EXISTS recovery_pending_publish
-    ON recovery_decisions(occurred_at) WHERE publish_state='PENDING';
-CREATE TABLE IF NOT EXISTS command_task_request (
-    service TEXT NOT NULL, caller TEXT NOT NULL, request_id TEXT NOT NULL,
-    task TEXT NOT NULL, device TEXT NOT NULL, gateway TEXT NOT NULL,
-    running INTEGER NOT NULL CHECK(running IN (0,1)), revision TEXT NOT NULL,
-    PRIMARY KEY(service,caller,request_id)
-) STRICT;
-CREATE INDEX IF NOT EXISTS command_task_history ON command_task_request(service,task);
-CREATE TABLE IF NOT EXISTS repository_meta (
-    key TEXT PRIMARY KEY, value TEXT NOT NULL
-);
-INSERT OR IGNORE INTO repository_meta(key,value) VALUES ('schema_version','1');
-"""
 
 
 _T = TypeVar("_T")
@@ -144,7 +51,7 @@ class EventRepository:
         path: str | Path,
         *,
         max_storage_bytes: int = 64 * 1024**3,
-        retention_seconds: int = 1800,
+        retention_seconds: int = 365 * 86400,
     ) -> None:
         if max_storage_bytes <= 0 or retention_seconds < 0:
             raise ValueError("invalid storage limits")
@@ -170,22 +77,7 @@ class EventRepository:
             self._db.execute("PRAGMA journal_mode=WAL")
             self._db.execute("PRAGMA synchronous=FULL")
             self._db.execute("PRAGMA foreign_keys=ON")
-            self._db.executescript(_SCHEMA)
-            # Upgrade existing databases conservatively before cleanup may
-            # delete the command history that establishes unsafe control.
-            self._db.execute(
-                "INSERT OR IGNORE INTO recovery_blocks(device_id,first_unknown_at) "
-                "SELECT DISTINCT a.device_id,t.occurred_at FROM command_events AS a "
-                "JOIN command_events AS t ON t.command_id=a.command_id "
-                "AND t.event_type='COMPLETED' AND t.state='UNKNOWN' "
-                "WHERE a.event_type='ACCEPTED' AND NOT EXISTS "
-                "(SELECT 1 FROM io_settlements s WHERE s.command_id=a.command_id)"
-            )
-            row = self._db.execute(
-                "SELECT value FROM repository_meta WHERE key='schema_version'"
-            ).fetchone()
-            if row != ("1",):
-                raise RepositoryError("unsupported repository schema")
+            initialize(self._db)
         except BaseException:
             self._db.close()
             self._lock_file.close()
@@ -210,20 +102,19 @@ class EventRepository:
                 raise RepositoryError("command journal is unavailable")
             used = self._occupied()
             accepted = self._db.execute(
-                "SELECT COUNT(*) FROM command_events WHERE event_type='ACCEPTED'"
+                "SELECT COUNT(*) FROM command_events WHERE event_kind='ACCEPTED'"
             ).fetchone()[0]
             pending, oldest = self._db.execute(
-                "SELECT COUNT(*), MIN(occurred_at) FROM command_events "
-                "WHERE publish_state='PENDING'"
+                """SELECT COUNT(*),MIN(json_extract(CAST(payload AS TEXT),'$.occurred_at'))
+                FROM command_events WHERE published_ms IS NULL"""
             ).fetchone()
             rows = self._db.execute(
                 "SELECT state, COUNT(*) FROM command_events "
-                "WHERE event_type='COMPLETED' GROUP BY state"
+                "WHERE event_kind='COMPLETED' GROUP BY state"
             ).fetchall()
             recovery_pending, recovery_oldest = self._db.execute(
-                "SELECT COUNT(*), MIN(occurred_at) FROM ("
-                "SELECT occurred_at FROM recovery_decisions WHERE publish_state='PENDING' "
-                "UNION ALL SELECT occurred_at FROM io_settlements WHERE publish_state='PENDING')"
+                "SELECT COUNT(*), MIN(occurred_at) FROM recovery_decisions WHERE "
+                "publish_state='PENDING'"
             ).fetchone()
             pending += recovery_pending
             if recovery_oldest is not None and (oldest is None or recovery_oldest < oldest):
@@ -292,15 +183,17 @@ class EventRepository:
     def task_intents(self, service: str) -> dict[str, tuple[str, str, bool]]:
         """每项任务最后一次已提交意图，不恢复任何排队命令。"""
         with self._lock:
-            return {
-                task: (device, gateway, bool(running))
-                for task, device, gateway, running in self._db.execute(
-                    """SELECT task,device,gateway,running FROM command_task_request
-                   WHERE rowid IN (SELECT max(rowid) FROM command_task_request
-                                   WHERE service=? GROUP BY task)""",
-                    (service,),
-                )
-            }
+            result = {}
+            for (
+                task,
+                running,
+                route,
+            ) in self._db.execute("""SELECT task_id,desired,value FROM command_task
+                JOIN repository_meta ON name='route:'||task_id"""):
+                owner, device, gateway = json.loads(route)
+                if owner == service:
+                    result[task] = (device, gateway, bool(running))
+            return result
 
     def set_task_intent(
         self,
@@ -316,21 +209,18 @@ class EventRepository:
         """重复请求只读回当前状态，不能用旧请求覆盖后续停止。"""
 
         def commit() -> bool:
-            key = (service, caller, request_id)
-            payload = (task, device, gateway, int(running), revision)
-            old = self._db.execute(
-                """SELECT task,device,gateway,running,revision
-                FROM command_task_request WHERE service=? AND caller=? AND request_id=?""",
-                key,
-            ).fetchone()
-            if old is not None:
-                if old != payload:
-                    raise FileExistsError("task request id conflict")
-                return False
-            self._db.execute(
-                "INSERT INTO command_task_request VALUES(?,?,?,?,?,?,?,?)", key + payload
+            return save_intent(
+                self._db,
+                service,
+                task,
+                device,
+                gateway,
+                running,
+                caller,
+                request_id,
+                revision,
+                millis(utc_now().isoformat()),
             )
-            return True
 
         return self._transaction(commit)
 
@@ -351,10 +241,11 @@ class EventRepository:
                 "SELECT DISTINCT accepted.command_id FROM command_events AS accepted "
                 "JOIN command_events AS terminal ON "
                 "terminal.command_id = accepted.command_id "
-                "WHERE accepted.event_type='ACCEPTED' AND accepted.device_id=? "
-                "AND terminal.event_type='COMPLETED' AND terminal.state='UNKNOWN' "
-                "AND NOT EXISTS (SELECT 1 FROM io_settlements s "
-                "WHERE s.command_id=accepted.command_id) ORDER BY accepted.command_id",
+                "WHERE accepted.event_kind='ACCEPTED' AND accepted.device_id=? "
+                "AND terminal.event_kind='COMPLETED' AND terminal.state='UNKNOWN' "
+                "AND NOT EXISTS (SELECT 1 FROM command_events s WHERE "
+                "s.event_kind='SETTLEMENT' AND "
+                "s.command_id=accepted.command_id) ORDER BY accepted.command_id",
                 (device_id,),
             ).fetchall()
             return tuple(str(row[0]) for row in rows)
@@ -362,7 +253,7 @@ class EventRepository:
     def latest_receive_seq(self) -> int:
         with self._lock:
             row = self._db.execute(
-                "SELECT value FROM repository_meta WHERE key='receive_seq'"
+                "SELECT value FROM repository_meta WHERE name='receive_seq'"
             ).fetchone()
             return int(row[0]) if row is not None else 0
 
@@ -370,33 +261,6 @@ class EventRepository:
         """Persist ordered volatile events, idempotently across worker retries."""
         if not events:
             return
-        columns = (
-            "event_id",
-            "command_id",
-            "event_type",
-            "occurred_at",
-            "request_id",
-            "caller_id",
-            "operator_id",
-            "trace_id",
-            "device_id",
-            "point_id",
-            "requested_value",
-            "config_reference",
-            "receive_seq",
-            "state",
-            "outcome",
-            "error_code",
-            "error_message",
-            "detail_json",
-        )
-        placeholders = ",".join("?" for _ in columns)
-        # ON CONFLICT DO NOTHING 仅吞掉唯一约束冲突（worker 重试/乱序批次的
-        # 幂等重放）；NOT NULL/CHECK 违约仍须抛出并整批回滚，避免静默丢事件。
-        statement = (
-            f"INSERT INTO command_events ({','.join(columns)}) "
-            f"VALUES ({placeholders}) ON CONFLICT DO NOTHING"
-        )
 
         def write() -> None:
             self._allow_write_behind_flush()
@@ -407,27 +271,21 @@ class EventRepository:
                     accepted.setdefault(key, []).append(event)
             for (caller_id, request_id), incoming in accepted.items():
                 existing = self._db.execute(
-                    "SELECT command_id,detail_json FROM command_events "
-                    "WHERE caller_id=? AND request_id=? AND event_type='ACCEPTED' "
+                    "SELECT command_id,fingerprint FROM command_events "
+                    "WHERE caller_id=? AND request_id=? AND event_kind='ACCEPTED' "
                     "ORDER BY receive_seq",
                     (caller_id, request_id),
                 ).fetchall()
                 if existing:
                     command_ids = [str(item["command_id"]) for item in incoming]
                     stored_ids = [str(row[0]) for row in existing]
-                    incoming_hash = json.loads(str(incoming[0]["detail_json"])).get(
-                        "request_fingerprint"
+                    incoming_hash = json.loads(incoming[0].get("detail_json") or "{}").get(
+                        "request_fingerprint", ""
                     )
-                    stored_hashes = {
-                        json.loads(str(row[1] or "{}")).get("request_fingerprint")
-                        for row in existing
-                    }
-                    if stored_ids != command_ids or stored_hashes != {incoming_hash}:
+                    if stored_ids != command_ids or {row[1] for row in existing} != {incoming_hash}:
                         raise RepositoryError("request_id already accepted with other content")
-            self._db.executemany(
-                statement,
-                [tuple(event.get(column) for column in columns) for event in events],
-            )
+            for event in events:
+                insert_event(self._db, event)
             unknown_ids = [
                 str(event["command_id"])
                 for event in events
@@ -437,8 +295,9 @@ class EventRepository:
                 self._db.execute(
                     "INSERT OR IGNORE INTO recovery_blocks(device_id,first_unknown_at) "
                     "SELECT device_id,? FROM command_events "
-                    "WHERE command_id=? AND event_type='ACCEPTED' AND NOT EXISTS "
-                    "(SELECT 1 FROM io_settlements s WHERE s.command_id=command_events.command_id)",
+                    "WHERE command_id=? AND event_kind='ACCEPTED' AND NOT EXISTS "
+                    "(SELECT 1 FROM command_events s WHERE "
+                    "s.event_kind='SETTLEMENT' AND s.command_id=command_events.command_id)",
                     (utc_now().isoformat(), command_id),
                 )
             newest = max((int(item.get("receive_seq") or 0) for item in events), default=0)
@@ -446,8 +305,8 @@ class EventRepository:
                 # UPSERT：全新库的 write-behind 首写也必须创建 meta 行，
                 # 否则重启后 latest_receive_seq() 恒为 0、受理序号归零重复。
                 self._db.execute(
-                    "INSERT INTO repository_meta(key,value) VALUES('receive_seq',?) "
-                    "ON CONFLICT(key) DO UPDATE SET "
+                    "INSERT INTO repository_meta(name,value) VALUES('receive_seq',?) "
+                    "ON CONFLICT(name) DO UPDATE SET "
                     "value=MAX(CAST(value AS INTEGER), CAST(excluded.value AS INTEGER))",
                     (str(newest),),
                 )
@@ -456,8 +315,7 @@ class EventRepository:
 
     def _current_state(self, command_id: str) -> CommandState:
         row = self._db.execute(
-            "SELECT state FROM command_events WHERE command_id=? "
-            "ORDER BY event_seq DESC LIMIT 1",
+            "SELECT state FROM command_events WHERE command_id=? " "ORDER BY seq DESC LIMIT 1",
             (command_id,),
         ).fetchone()
         if row is None:
@@ -469,46 +327,45 @@ class EventRepository:
             if self._closed or self._unavailable:
                 raise RepositoryError("command journal is unavailable")
             rows = self._db.execute(
-                "SELECT event_type,occurred_at,request_id,caller_id,device_id,point_id,"
-                "requested_value,config_reference,receive_seq,state,outcome,"
-                "error_code,error_message,detail_json FROM command_events "
-                "WHERE command_id=? ORDER BY event_seq",
+                """SELECT payload FROM command_events WHERE command_id=?
+                AND event_kind NOT IN ('FEEDBACK','SETTLEMENT') ORDER BY seq""",
                 (command_id,),
             ).fetchall()
         if not rows:
             return None
-        first = rows[0]
-        if first[0] != "ACCEPTED":
+        first = json.loads(rows[0][0])
+        if first["event_type"] != "ACCEPTED":
             raise RepositoryError("command has no accepted event")
-        detail = json.loads(first[13] or "{}")
+        detail = json.loads(first.get("detail_json") or "{}")
         expires = detail.get("expires_at")
         spec = CommandSpec(
-            device_id=first[4],
-            point_id=first[5],
-            value=json.loads(first[6]),
-            config_reference=first[7],
-            operation_id=detail.get("operation_id"),
-            expires_at=datetime.fromisoformat(expires) if expires else None,
+            first["device_id"],
+            first["point_id"],
+            json.loads(first["requested_value"]),
+            first["config_reference"],
+            datetime.fromisoformat(expires) if expires else None,
+            detail.get("operation_id"),
         )
         command = AcceptedCommand(
             command_id,
-            first[2],
-            first[3],
+            first["request_id"],
+            first["caller_id"],
             spec,
-            datetime.fromisoformat(first[1]),
-            first[8],
+            datetime.fromisoformat(first["occurred_at"]),
+            first["receive_seq"],
         )
-        last = rows[-1]
-        state = CommandState(last[9])
-        dispatched = json.loads(last[13]).get("dispatched_at") if last[13] else None
+        last = json.loads(rows[-1][0])
+        state = CommandState(last["state"])
+        dispatched = json.loads(last.get("detail_json") or "{}").get("dispatched_at")
+        at = datetime.fromisoformat(last["occurred_at"])
         return CommandResult(
             command,
             state,
-            CommandOutcome(last[10]) if last[10] else None,
-            last[11],
-            last[12],
-            datetime.fromisoformat(last[1]) if state in TERMINAL_STATES else None,
-            datetime.fromisoformat(last[1]),
+            CommandOutcome(last["outcome"]) if last.get("outcome") else None,
+            last.get("error_code"),
+            last.get("error_message"),
+            at if state in TERMINAL_STATES else None,
+            at,
             datetime.fromisoformat(dispatched) if dispatched else None,
         )
 
@@ -517,7 +374,7 @@ class EventRepository:
         with self._lock:
             rows = self._db.execute(
                 "SELECT command_id FROM command_events WHERE request_id=? "
-                "AND caller_id=? AND event_type='ACCEPTED' ORDER BY receive_seq",
+                "AND caller_id=? AND event_kind='ACCEPTED' ORDER BY receive_seq",
                 (request_id, caller_id),
             ).fetchall()
         results = (self.get(command_id) for (command_id,) in rows)
@@ -527,7 +384,8 @@ class EventRepository:
         with self._lock:
             return (
                 self._db.execute(
-                    "SELECT 1 FROM io_settlements WHERE command_id=?", (command_id,)
+                    "SELECT 1 FROM command_events WHERE event_kind='SETTLEMENT' AND command_id=?",
+                    (command_id,),
                 ).fetchone()
                 is not None
             )
@@ -541,11 +399,18 @@ class EventRepository:
             ):
                 raise RepositoryError("unsettled command identities changed")
             now = utc_now().isoformat()
-            self._db.executemany(
-                "INSERT INTO io_settlements(command_id,device_id,event_id,occurred_at) "
-                "VALUES(?,?,?,?)",
-                [(item, device_id, str(uuid4()), now) for item in command_ids],
-            )
+            for item in command_ids:
+                insert_event(
+                    self._db,
+                    {
+                        "command_id": item,
+                        "device_id": device_id,
+                        "event_id": str(uuid4()),
+                        "occurred_at": now,
+                        "event_type": "SETTLEMENT",
+                        "state": "UNKNOWN",
+                    },
+                )
             if (
                 self._db.execute(
                     "DELETE FROM recovery_blocks WHERE device_id=?", (device_id,)
@@ -563,21 +428,20 @@ class EventRepository:
             self._db.row_factory = sqlite3.Row
             try:
                 rows = self._db.execute(
-                    "SELECT * FROM command_events WHERE publish_state='PENDING' "
-                    "AND event_type IN ('ACCEPTED','CONNECTING','EXECUTING','COMPLETED') "
-                    "ORDER BY event_seq LIMIT ?",
+                    """SELECT e.rowid,e.payload,coalesce(m.value,0)
+                       FROM command_events e LEFT JOIN repository_meta m
+                       ON m.name='retry:'||json_extract(CAST(e.payload AS TEXT),'$.event_id')
+                       WHERE e.published_ms IS NULL ORDER BY e.rowid LIMIT ?""",
                     (max(1, limit - 1),),
                 ).fetchall()
-                events = [dict(row) for row in rows]
+                events = []
+                for seq, payload, attempts in rows:
+                    event = json.loads(payload)
+                    if event["event_type"] == "SETTLEMENT":
+                        event["event_type"] = "IO_SETTLED"
+                    event.update(attempts=int(attempts), event_seq=seq, publish_state="PENDING")
+                    events.append(event)
                 remaining = max(0, limit - len(events))
-                if remaining:
-                    settlements = self._db.execute(
-                        "SELECT *, 'IO_SETTLED' AS event_type FROM io_settlements "
-                        "WHERE publish_state='PENDING' ORDER BY occurred_at LIMIT ?",
-                        (remaining,),
-                    ).fetchall()
-                    events.extend(dict(row) for row in settlements)
-                    remaining -= len(settlements)
                 if remaining:
                     recovery = self._db.execute(
                         "SELECT decision_id AS event_id,device_id,caller_id,"
@@ -599,14 +463,9 @@ class EventRepository:
     def mark_published(self, event_id: str) -> None:
         def update() -> None:
             self._db.execute(
-                "UPDATE command_events SET publish_state='PUBLISHED',"
-                "published_at=? WHERE event_id=? AND publish_state='PENDING'",
-                (utc_now().isoformat(), event_id),
-            )
-            self._db.execute(
-                "UPDATE io_settlements SET publish_state='PUBLISHED',published_at=? "
-                "WHERE event_id=? AND publish_state='PENDING'",
-                (utc_now().isoformat(), event_id),
+                """UPDATE command_events SET published_ms=? WHERE
+                json_extract(CAST(payload AS TEXT),'$.event_id')=? AND published_ms IS NULL""",
+                (millis(utc_now().isoformat()), event_id),
             )
             self._db.execute(
                 "UPDATE recovery_decisions SET publish_state='PUBLISHED',"
@@ -619,11 +478,11 @@ class EventRepository:
     def record_publish_failure(self, event_id: str) -> None:
         def update() -> None:
             self._db.execute(
-                "UPDATE command_events SET attempts=attempts+1 WHERE event_id=?",
-                (event_id,),
-            )
-            self._db.execute(
-                "UPDATE io_settlements SET attempts=attempts+1 WHERE event_id=?", (event_id,)
+                """INSERT INTO repository_meta(name,value)
+                SELECT 'retry:'||?, '1' FROM command_events WHERE
+                json_extract(CAST(payload AS TEXT),'$.event_id')=? AND published_ms IS NULL
+                ON CONFLICT(name) DO UPDATE SET value=CAST(value AS INTEGER)+1""",
+                (event_id, event_id),
             )
             self._db.execute(
                 "UPDATE recovery_decisions SET attempts=attempts+1 WHERE decision_id=?",
@@ -637,9 +496,9 @@ class EventRepository:
 
         def operation() -> tuple[str, ...]:
             rows = self._db.execute(
-                "SELECT command_id FROM command_events WHERE event_type='ACCEPTED' "
+                "SELECT command_id FROM command_events WHERE event_kind='ACCEPTED' "
                 "AND command_id NOT IN "
-                "(SELECT command_id FROM command_events WHERE event_type='COMPLETED') "
+                "(SELECT command_id FROM command_events WHERE event_kind='COMPLETED') "
                 "ORDER BY receive_seq"
             ).fetchall()
             recovered: list[str] = []
@@ -651,24 +510,23 @@ class EventRepository:
                 state = CommandState.UNKNOWN
                 outcome = CommandOutcome.UNKNOWN
                 validate_transition(previous, state, outcome)
-                self._db.execute(
-                    "INSERT INTO command_events("
-                    "event_id,command_id,event_type,occurred_at,state,outcome)"
-                    " VALUES(?,?,?,?,?,?)",
-                    (
-                        str(uuid4()),
-                        command_id,
-                        "COMPLETED",
-                        utc_now().isoformat(),
-                        state.value,
-                        outcome.value,
-                    ),
+                insert_event(
+                    self._db,
+                    {
+                        "event_id": str(uuid4()),
+                        "command_id": command_id,
+                        "event_type": "COMPLETED",
+                        "occurred_at": utc_now().isoformat(),
+                        "state": state.value,
+                        "outcome": outcome.value,
+                    },
                 )
                 self._db.execute(
                     "INSERT OR IGNORE INTO recovery_blocks(device_id,first_unknown_at) "
                     "SELECT device_id,? FROM command_events "
-                    "WHERE command_id=? AND event_type='ACCEPTED' AND NOT EXISTS "
-                    "(SELECT 1 FROM io_settlements s WHERE s.command_id=command_events.command_id)",
+                    "WHERE command_id=? AND event_kind='ACCEPTED' AND NOT EXISTS "
+                    "(SELECT 1 FROM command_events s WHERE "
+                    "s.event_kind='SETTLEMENT' AND s.command_id=command_events.command_id)",
                     (utc_now().isoformat(), command_id),
                 )
                 recovered.append(command_id)
@@ -679,43 +537,48 @@ class EventRepository:
     def cleanup(self, limit: int = 100) -> int:
         if limit <= 0:
             raise ValueError("limit must be positive")
-        cutoff = (utc_now() - timedelta(seconds=self._retention)).isoformat()
+        cutoff = millis((utc_now() - timedelta(seconds=self._retention)).isoformat())
 
         def purge() -> int:
             rows = self._db.execute(
                 """SELECT a.caller_id,a.request_id
                    FROM command_events AS a
-                   WHERE a.event_type='ACCEPTED'
+                   WHERE a.event_kind='ACCEPTED'
                    GROUP BY a.caller_id,a.request_id
                    HAVING COUNT(*) = SUM(
                        CASE WHEN EXISTS (
                            SELECT 1 FROM command_events AS t
                            WHERE t.command_id=a.command_id
-                             AND t.event_type='COMPLETED'
-                             AND t.occurred_at<=?
+                             AND t.event_kind='COMPLETED'
+                             AND t.at_ms<=?
                              AND (t.state <> 'UNKNOWN' OR EXISTS (
-                                 SELECT 1 FROM io_settlements s
-                                 WHERE s.command_id=t.command_id AND s.publish_state='PUBLISHED'
+                                 SELECT 1 FROM command_events s WHERE s.event_kind='SETTLEMENT'
+                                 AND s.command_id=t.command_id AND s.published_ms IS NOT NULL
                              ))
                        ) AND NOT EXISTS (
                            SELECT 1 FROM command_events AS e
                            WHERE e.command_id=a.command_id
-                             AND e.publish_state='PENDING'
+                             AND e.published_ms IS NULL
                        ) THEN 1 ELSE 0 END
                    )
-                   AND MAX(a.occurred_at)<=?
-                   ORDER BY MIN(a.event_seq) LIMIT ?""",
+                   AND MAX(a.at_ms)<=?
+                   ORDER BY MIN(a.rowid) LIMIT ?""",
                 (cutoff, cutoff, limit),
             ).fetchall()
             deleted = 0
             for caller_id, request_id in rows:
                 command_rows = self._db.execute(
                     "SELECT command_id FROM command_events "
-                    "WHERE request_id=? AND caller_id=? AND event_type='ACCEPTED'",
+                    "WHERE request_id=? AND caller_id=? AND event_kind='ACCEPTED'",
                     (request_id, caller_id),
                 ).fetchall()
                 for (command_id,) in command_rows:
-                    self._db.execute("DELETE FROM io_settlements WHERE command_id=?", (command_id,))
+                    self._db.execute(
+                        """DELETE FROM repository_meta WHERE name IN (
+                    SELECT 'retry:'||json_extract(CAST(payload AS TEXT),'$.event_id')
+                    FROM command_events WHERE command_id=?)""",
+                        (command_id,),
+                    )
                     self._db.execute(
                         "DELETE FROM command_events WHERE command_id=?",
                         (command_id,),

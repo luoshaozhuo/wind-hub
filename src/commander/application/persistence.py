@@ -47,11 +47,13 @@ class BufferedJournal:
         maximum_events: int = 100_000,
         initial_sequence: int = 0,
         metrics: CommandMetrics | None = None,
+        task_ids: dict[str, str] | None = None,
     ) -> None:
         if maximum_events <= 0 or initial_sequence < 0:
             raise ValueError("invalid buffer capacity or receive sequence")
         self._maximum = maximum_events
         self._metrics = metrics
+        self._task_ids = task_ids or {}
         self._sequence = initial_sequence
         self._pending: deque[PendingEvent] = deque()
         self._pending_counts: dict[str, int] = defaultdict(int)
@@ -128,6 +130,7 @@ class BufferedJournal:
                     "operator_id": operator_id,
                     "trace_id": trace_id,
                     "device_id": spec.device_id,
+                    "task_id": self._task_ids.get(spec.device_id, ""),
                     "point_id": spec.point_id,
                     "requested_value": value,
                     "config_reference": spec.config_reference,

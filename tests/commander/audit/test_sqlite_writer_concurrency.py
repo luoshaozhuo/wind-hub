@@ -211,7 +211,8 @@ async def test_transient_sqlite_outage_blocks_admission_until_commit_then_settle
     assert persistence.failure is None
     rows = sqlite_writer.submit(
         lambda: repository._db.execute(
-            "SELECT COUNT(*), COUNT(DISTINCT event_id) " "FROM command_events"
+            "SELECT COUNT(*), COUNT(DISTINCT json_extract(CAST(payload AS TEXT),'$.event_id')) "
+            "FROM command_events"
         ).fetchone()
     ).result()
     # 4（首命令含 CONNECTING）+ 3（会话复用，无 CONNECTING），event_id 全唯一。
@@ -386,7 +387,9 @@ async def test_persistent_sqlite_outage_rejects_admission_without_field_io(
     assert terminal.get("INTERRUPTED") == 2
     rows = sqlite_writer.submit(
         lambda: repository._db.execute(
-            "SELECT DISTINCT outcome, error_code FROM command_events " "WHERE state='INTERRUPTED'"
+            "SELECT DISTINCT json_extract(CAST(payload AS TEXT),'$.outcome'), "
+            "json_extract(CAST(payload AS TEXT),'$.error_code') FROM command_events "
+            "WHERE state='INTERRUPTED'"
         ).fetchall()
     ).result()
     assert rows == [("NOT_SENT", "PERSISTENCE_TIMEOUT")]

@@ -308,7 +308,7 @@ async def test_late_native_write_after_kill_cannot_be_replayed(tmp_path):
             try:
                 async with asyncio.timeout(4):
                     while not db.execute(
-                        "SELECT 1 FROM command_events WHERE command_id=? AND event_type='ACCEPTED'",
+                        "SELECT 1 FROM command_events WHERE command_id=? AND event_kind='ACCEPTED'",
                         (identity,),
                     ).fetchone():
                         await asyncio.sleep(0.02)

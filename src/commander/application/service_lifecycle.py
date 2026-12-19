@@ -234,6 +234,7 @@ class CommanderService:
             )
             initial_sequence = await loop.run_in_executor(writer, journal.latest_receive_seq)
             buffer = BufferedJournal(
+                task_ids={device: task for task, (device, _, _) in manager.task_routes().items()},
                 initial_sequence=initial_sequence,
                 maximum_events=settings.persistence_max_events,
                 metrics=self._metrics,

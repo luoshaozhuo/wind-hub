@@ -63,8 +63,9 @@ def test_unknown_retained_until_settlement_and_audit(tmp_path: Path) -> None:
         assert not repo.pending_events()
         with sqlite3.connect(path) as db:
             db.execute(
-                "CREATE TRIGGER abort_second BEFORE INSERT ON io_settlements "
-                "WHEN (SELECT count(*) FROM io_settlements)>0 "
+                "CREATE TRIGGER abort_second BEFORE INSERT ON command_events "
+                "WHEN NEW.event_kind='SETTLEMENT' AND (SELECT count(*) FROM "
+                "command_events WHERE event_kind='SETTLEMENT')>0 "
                 "BEGIN SELECT RAISE(ABORT,'test'); END"
             )
         with pytest.raises(RepositoryError):
@@ -96,3 +97,50 @@ def test_unknown_retained_until_settlement_and_audit(tmp_path: Path) -> None:
         assert not repo.has_settlement(ids[0])
     finally:
         repo.close()
+
+
+@pytest.mark.parametrize("broken", [False, True])
+def test_upgrade_unversioned_journal_is_atomic(tmp_path: Path, broken: bool) -> None:
+    path = tmp_path / "legacy.db"
+    with sqlite3.connect(path) as db:
+        db.executescript("""
+        CREATE TABLE repository_meta(key TEXT PRIMARY KEY,value TEXT);
+        INSERT INTO repository_meta VALUES('schema_version','1'),('receive_seq','32');
+        CREATE TABLE command_events(event_seq INTEGER PRIMARY KEY,event_id TEXT,
+          command_id TEXT,event_type TEXT,occurred_at TEXT,state TEXT,caller_id TEXT,
+          request_id TEXT,device_id TEXT,point_id TEXT,config_reference TEXT,
+          requested_value BLOB,receive_seq INTEGER,attempts INTEGER,publish_state TEXT,
+          published_at TEXT);
+        INSERT INTO command_events VALUES(1,'event','cmd','ACCEPTED',
+          '2026-01-01T00:00:00+00:00','ACCEPTED','ops','req','wt','point','rev',
+          '42',32,2,'PENDING',NULL);
+        CREATE TABLE command_task_request(service TEXT,task TEXT,device TEXT,gateway TEXT,
+          running INTEGER,caller TEXT,request_id TEXT,revision TEXT);
+        INSERT INTO command_task_request VALUES('svc','task','wt','gw',1,'ops','run','rev');
+        """)
+        if broken:
+            db.execute("UPDATE command_events SET event_type='INVALID'")
+    if broken:
+        with pytest.raises(sqlite3.IntegrityError):
+            EventRepository(path)
+        with sqlite3.connect(path) as db:
+            assert db.execute("PRAGMA user_version").fetchone() == (0,)
+            assert db.execute("SELECT event_id FROM command_events").fetchall() == [("event",)]
+        return
+    repository = EventRepository(path)
+    try:
+        assert repository.latest_receive_seq() == 32
+        assert repository.pending_events()[0]["attempts"] == 2
+        assert repository.task_intents("svc") == {"task": ("wt", "gw", True)}
+        assert not repository.set_task_intent("svc", "task", "wt", "gw", True, "ops", "run", "rev")
+        assert repository.recover() == ("cmd",)
+        assert repository.recovery_blocked_devices() == {"wt"}
+        assert repository.get_request("req", "ops")[0].command.spec.value == 42
+        with sqlite3.connect(path) as db:
+            assert db.execute("PRAGMA user_version").fetchone() == (1,)
+            assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+            assert db.execute(
+                "SELECT seq,event_kind,task_id FROM command_events ORDER BY seq"
+            ).fetchall() == [(0, "ACCEPTED", ""), (1, "COMPLETED", "")]
+    finally:
+        repository.close()
