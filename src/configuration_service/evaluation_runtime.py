@@ -14,6 +14,7 @@ from configuration_service.runtime_tables import devices as device_rows
 from configuration_service.runtime_tables import point_tables
 from contracts import configuration_pb2 as pb
 from contracts import energy_evaluator_config_pb2 as ee
+from contracts.evaluation_policy import check_evaluation
 from core.configuration.semantic_identity import point_table_identity
 
 
@@ -244,6 +245,7 @@ def assemble_evaluator(db: sqlite3.Connection, service_id: str) -> ee.EnergyEval
         basis = bases[rule.basis_id] = _basis(basis_row)
         sources[task.kafka_delivery_id] = _source(db, farm, task)
         if task.enabled:
+            check_evaluation(basis, rule, task)
             start = basis.effective_from_ms
             end = basis.effective_to_ms if basis.HasField("effective_to_ms") else 2**63
             for target in task.options.target_ids:

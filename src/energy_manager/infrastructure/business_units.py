@@ -32,7 +32,7 @@ _UNITS = _units()
 def control_unit(unit: str) -> str:
     """把配置中的业务单位映射到控制算法的单位。"""
     if unit not in _UNITS:
-        return unit
+        return {"meter_per_second": "m/s", "degree": "deg", "°": "deg"}.get(unit, unit)
     return {
         "active_power": "kW",
         "reactive_power": "kvar",

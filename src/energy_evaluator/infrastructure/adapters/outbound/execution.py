@@ -80,7 +80,10 @@ class ExecutionFeed:
             return
         signal = next(b for b in fact.snapshot.task.options.signal_bindings
                       if b.device_id == s.target_id and b.role == "target")
-        channel = {"kW": em.CONTROL_CHANNEL_P, "kvar": em.CONTROL_CHANNEL_Q}.get(signal.unit)
+        channel = {
+            "kW": em.CONTROL_CHANNEL_P, "kilowatt": em.CONTROL_CHANNEL_P,
+            "kvar": em.CONTROL_CHANNEL_Q, "kilovar": em.CONTROL_CHANNEL_Q,
+        }.get(signal.unit)
         at = s.window.start.ToNanoseconds()
         with self.lock:
             matches = [

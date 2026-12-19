@@ -7,7 +7,7 @@ import time
 from dataclasses import replace
 from uuid import uuid4
 
-from google.protobuf.json_format import MessageToJson
+from google.protobuf.json_format import MessageToJson, Parse
 
 from contracts import commander_pb2 as cmd
 from contracts import energy_manager_config_pb2 as cfg
@@ -66,6 +66,7 @@ class TrialController:
         self.prepared: PreparedRuntime
         self.engine: ControlEngine
         self.request = ""
+        self.request_phase = ""
         self.confirmed = 0.0
         self.deadline = 0.0
         self.budget = 0.0
@@ -82,6 +83,18 @@ class TrialController:
             self.status, self.plan = pending
             if not self.status.cycle_ids:
                 await self.change("ABORTED", "RESTART_BEFORE_DISPATCH")
+                return
+            self.request, self.request_phase, saved = await self.book.call(
+                self.book.last_dispatch, self.status
+            )
+            if self.request_phase in {"STOPPING", "RECOVERING"} and set(saved) == set(
+                self.plan.device_ids
+            ):
+                commands = [Parse(raw, cmd.GetCommandResultResponse()) for raw in saved.values()]
+                if all(c.device_id == d and self._confirmed(c)
+                       for d, c in zip(saved, commands, strict=True)):
+                    await self.change("ABORTED", "RECOVERY_FEEDBACK_VERIFIED")
+                    self.request = ""
 
     @property
     def active(self) -> bool:
@@ -336,6 +349,7 @@ class TrialController:
         if cycle not in self.status.cycle_ids:
             self.status.cycle_ids.append(cycle)
         self.request = key
+        self.request_phase = self.status.phase
         return replace(
             joint,
             setpoints=tuple(points),
@@ -355,6 +369,16 @@ class TrialController:
             raise RuntimeError("trial dispatch revoked")
         self.members(time.time())
 
+    @staticmethod
+    def _confirmed(item: cmd.GetCommandResultResponse) -> bool:
+        return (
+            bool(item.command_id) and item.io_settled
+            and item.state == "SUCCEEDED" and item.outcome == "CONFIRMED_SUCCESS"
+            and item.feedback_state == "CONFIRMED" and item.HasField("dispatched_at")
+            and item.HasField("feedback_value") and item.HasField("feedback_at")
+            and item.feedback_at.ToNanoseconds() > item.dispatched_at.ToNanoseconds()
+        )
+
     async def settle(self, key: str, result: cmd.GetRequestResultResponse) -> bool:
         if self.request != key:
             return True
@@ -365,15 +389,12 @@ class TrialController:
             raise RuntimeError("wrong trial result identity")
         await self.book.call(self.book.record_result, key, rows)
         self.request = ""
+        verified = result.state == "SUCCEEDED" and all(self._confirmed(c) for c in result.commands)
         if self.status.phase == "UNRESOLVED":
+            if verified and self.request_phase in {"STOPPING", "RECOVERING"}:
+                await self.change("ABORTED", "RECOVERY_FEEDBACK_VERIFIED")
             return True
-        if result.state != "SUCCEEDED" or any(
-            c.feedback_state != "CONFIRMED"
-            or not c.HasField("dispatched_at")
-            or not c.HasField("feedback_value")
-            or c.feedback_at.ToNanoseconds() <= c.dispatched_at.ToNanoseconds()
-            for c in result.commands
-        ):
+        if not verified:
             await self.stop("UNVERIFIED_EXECUTION", offline=True)
         elif self.status.phase == "APPLYING":
             self.confirmed = time.monotonic()

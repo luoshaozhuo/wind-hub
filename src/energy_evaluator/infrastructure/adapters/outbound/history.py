@@ -86,8 +86,8 @@ class History:
                             not row.HasField("sample_time")
                             or not previous < at < right
                             or len(row.values) != len(roles)
-                            or len(row.quality) != 1
-                            or row.quality[0] >> 6
+                            or len(row.quality) != (len(roles) + 3) // 4
+                            or (len(roles) % 4 and row.quality[-1] >> (2 * (len(roles) % 4)))
                         ):
                             raise ValueError("历史行顺序、范围或质量位图无效")
                         previous = at
@@ -95,7 +95,7 @@ class History:
                         for i, role in enumerate(roles):
                             value = row.values[i]
                             kind = value.WhichOneof("value")
-                            quality = (row.quality[0] >> (i * 2)) & 3
+                            quality = (row.quality[i // 4] >> (2 * (i % 4))) & 3
                             if quality == 1 and kind in {"value_i64", "value_u64", "value_f64"}:
                                 reading = float(getattr(value, kind))
                                 values[role] = reading if isfinite(reading) else None

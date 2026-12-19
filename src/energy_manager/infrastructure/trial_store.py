@@ -218,6 +218,25 @@ class TrialStore:
                     (_wire(updated), status.trial_id, status.round_index),
                 )
 
+    def last_dispatch(self, status: em.TrialStatus) -> tuple[str, str, dict[str, str]]:
+        """按冻结轮次的最后一个周期恢复原请求，不创建新的控制意图。"""
+        rows = self._db.execute(
+            """SELECT device_id,request_id,decision,feedback,config_hash FROM em_cycle
+               WHERE trial_id=? AND round_no=? AND cycle_id=?""",
+            (status.trial_id, status.round_index, status.cycle_ids[-1]),
+        ).fetchall()
+        if not rows:
+            return "", "", {}
+        identities = {
+            (r["request_id"], json.loads(r["decision"])["phase"], r["config_hash"])
+            for r in rows
+        }
+        if len(identities) != 1 or rows[0]["config_hash"] != status.config_hash:
+            raise RuntimeError("inconsistent frozen trial command generation")
+        request, phase, _ = identities.pop()
+        evidence = {r["device_id"]: r["feedback"] for r in rows if r["feedback"]}
+        return request, phase, evidence
+
     def record_result(self, request: str, results: dict[str, tuple[str, str]]) -> None:
         with self._db:
             for device, (command, evidence) in results.items():

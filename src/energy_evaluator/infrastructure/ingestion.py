@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from contracts import energy_evaluator_config_pb2 as cfg
 from contracts import energy_evaluator_pb2 as rpc
+from contracts.evaluation_policy import check_evaluation
 from energy_evaluator.infrastructure.adapters.inbound.business import DeviceSource, decode_business
 from energy_evaluator.infrastructure.adapters.outbound.execution import ExecutionFeed
 from energy_evaluator.infrastructure.adapters.outbound.ledger import (
@@ -53,6 +54,7 @@ def prepare(
         )
         rule = rules[task.rule_id]
         snapshot = Snapshot(bases[rule.basis_id], rule, task, f"{rule.algorithm_id}-v1")
+        check_evaluation(snapshot.basis, rule, task)
         for name, device in devices.items():
             if feed.devices.setdefault(name, device) != device:
                 raise ValueError("同一主题存在冲突设备身份")

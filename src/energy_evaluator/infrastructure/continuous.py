@@ -62,7 +62,7 @@ class Continuous:
             or cfg.boundary not in signals or cfg.boundary == "target" or "target" not in signals
             or not set(cfg.evidence_roles) <= signals.keys()
             or len({b.business_point_id for b in signals.values()}) != len(signals)
-            or any(signals[k].unit != "kW" for k in (cfg.boundary, "target"))
+            or any(signals[k].unit not in {"kW", "kilowatt"} for k in (cfg.boundary, "target"))
             or any(not b.period_ms or not b.max_gap_ms for b in signals.values())
             or len({b.period_ms for b in signals.values()}) != 1
         ):

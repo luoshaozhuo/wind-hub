@@ -5,6 +5,7 @@ from dataclasses import asdict, dataclass, field
 from math import isfinite
 
 from contracts import energy_evaluator_pb2 as rpc
+from contracts.evaluation_policy import TRACKING_PARAMETERS
 from core.domain.kafka_wire import ParsedWideEnvelope, decode_value
 from energy_evaluator.domain.services.response import Sample, StepRule, evaluate_step
 from energy_evaluator.infrastructure.adapters.outbound.conditions import (
@@ -26,22 +27,6 @@ _UNITS = {
     "wind_trend": "m/s²",
     "direction": "1",
     "resolution_limited": "1",
-}
-_PARAMS = {
-    "pre_ms",
-    "observe_ms",
-    "hold_ms",
-    "stable_ms",
-    "settling_ms",
-    "tail_ms",
-    "step_min",
-    "hold_band",
-    "noise_band",
-    "settling_band",
-    "wind_min",
-    "wind_max",
-    "ti_max",
-    "trend_max",
 }
 
 
@@ -102,7 +87,7 @@ class Tracking:
         ):
             raise ValueError("跟踪任务单位无效")
         params = {p.name: p for p in opts.parameters}
-        if set(params) != _PARAMS or len(params) != len(opts.parameters):
+        if set(params) != TRACKING_PARAMETERS or len(params) != len(opts.parameters):
             raise ValueError("跟踪参数缺失或重复")
         for key, p in params.items():
             expected = {
@@ -272,11 +257,17 @@ class Window:
             obj["meter"] = Meter(**meter)
         return cls(**obj)
 
-    def _continuous(self, plan: Continuous, at: int) -> list[Fact]:
-        self.watermark = max(self.watermark, at - max(1, plan.snapshot.task.options.late_ms))
+    def _continuous(self, plan: Continuous, at: int, *, final: bool = False) -> list[Fact]:
+        lateness = 0 if final else max(1, plan.snapshot.task.options.late_ms)
+        self.watermark = max(self.watermark, at - lateness)
         times = sorted(int(t) for t in self.points if int(t) <= self.watermark)
         if self.meter is None:
             self.meter = Meter()
+        if final and times and times[-1] < at:
+            # 到期缺少末端实测值。空边界只封存缺口，不作功率外推。
+            self.points[str(at)] = {}
+            self.refs[str(at)] = [self.refs[str(times[-1])][-1]]
+            times.append(at)
         facts = []
         for left, right in zip(times[:-1], times[1:], strict=True):
             a, b = str(left), str(right)
@@ -286,6 +277,14 @@ class Window:
             ))
             del self.points[a], self.refs[a]
             self.examined = right
+        if final:
+            for period in self.meter.periods:
+                until = min(period.end, at)
+                if until > period.first:
+                    facts.append(period.finish(plan, until, partial=True))
+            self.meter = Meter()
+            self.points.clear()
+            self.refs.clear()
         self.ids = {k: v for k, v in self.ids.items() if v[0] > self.watermark}
         if len(self.points) > 65536:
             raise RuntimeError("连续评价乱序缓冲超限")
@@ -302,10 +301,15 @@ class Window:
         if rem:
             raise ValueError("跟踪窗口不接受非整毫秒时标")
         basis = plan.snapshot.basis
-        if at < basis.effective_from_ms or (
-            basis.HasField("effective_to_ms") and at >= basis.effective_to_ms
-        ):
+        if at < basis.effective_from_ms:
             return []
+        ended = basis.HasField("effective_to_ms") and at >= basis.effective_to_ms
+        if ended and not isinstance(plan, Continuous):
+            return []
+        if ended and at > basis.effective_to_ms:
+            if not self.points or self.watermark >= basis.effective_to_ms:
+                return []
+            return self._continuous(plan, basis.effective_to_ms, final=True)
         key = str(at)
         for point, entry in row.points.items():
             role = plan.signals.get(entry["business_point_id"])
@@ -338,7 +342,7 @@ class Window:
             if row.record_id not in refs:
                 refs.append(row.record_id)
         if isinstance(plan, Continuous):
-            return self._continuous(plan, at)
+            return self._continuous(plan, at, final=ended)
         if (
             len(self.points)
             > 2
