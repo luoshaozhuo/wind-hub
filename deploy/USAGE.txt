@@ -73,7 +73,7 @@ Configuration 启动先从 seed 创建 SQLite（仅在第一次、持久 DB 不�
    bind_host / 127.0.0.1 / 容器临时 IP 代替跨容器 DNS 名称。
 2. 业务容器的 Docker hostname / 管理网络逻辑地址：
    collector-realtime、collector-reliable、sink、storage、commander、
-   energy-manager、gateway-g1、gateway-g2、data-generator。
+   energy-manager、energy-evaluator（可选）、gateway-g1、gateway-g2、data-generator。
    每项均在 windhub 共享 Bridge 中 DNS 解析；实际 Bridge IP 动态分配，
    不作为跨模块配置契约。SERVICE_ID 是 Configuration 服务实例 ID，
    与 Docker hostname 不应混为同一个字段（默认值恰好相似也不例外）。
@@ -181,3 +181,11 @@ Consumer 更新权限，核对原过滤条件及游标。Sink 仅原位调整 Ma
 Redis 实时出口使用单实例同库会话隔离。ACL 须允许 EVAL、GET、SET、TIME
 及所配置的 AUTH/SELECT，允许访问数据键和 <namespace>:__wh_session__:<随机标识>。
 会话键自动过期，禁止将它作为测点读取或手工恢复旧值。
+
+EnergyEvaluator 可选部署
+-------------------------
+先在工作库配置 EE 实例、业务分发和任务，结果库放在 /var/lib/windhub/ee 独立卷。
+在 .env 指定 ENERGY_EVALUATOR_ID、稳定的 WIND_HUB_DEPLOYMENT_DOMAIN 和以逗号分隔的
+WIND_HUB_EE_SINK_IDS。为查询、配置、任务、复核及结果采用分别配置独立令牌。
+将 WIND_HUB_ENABLE_EE 设为 1 后，CLI 才将 evaluation profile 纳入业务名单。
+默认不启用，不要求标准发行库预置 EE 任务。

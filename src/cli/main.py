@@ -65,6 +65,7 @@ def _deployment_settings(path: Path | None) -> deployment_service.DeploymentSett
         compose_file=Path(source["docker"]["compose_file"]),
         project=source["docker"]["project"],
         input_files=(source_path,),
+        enable_evaluator=os.environ.get("WIND_HUB_ENABLE_EE") == "1",
     )
 
 

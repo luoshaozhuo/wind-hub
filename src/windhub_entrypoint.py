@@ -12,6 +12,7 @@ _ROLES: dict[str, str] = {
     "commander": "commander.main",
     "gateway": "industrial_gateway.main",
     "data-generator": "data_generator.main",
+    "energy-evaluator": "energy_evaluator.main",
     "energy-manager": "energy_manager.main",
 }
 
@@ -68,6 +69,10 @@ def main() -> int:
         from sink_service.main import main as run_sink
 
         return run_sink()
+    if role == "energy-evaluator":
+        from energy_evaluator.main import main as run_evaluator
+
+        return run_evaluator()
     if role == "energy-manager":
         from energy_manager.main import main as run_energy
 

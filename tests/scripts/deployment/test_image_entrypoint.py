@@ -56,6 +56,7 @@ def test_image_entrypoint_rejects_service_yaml_for_business_roles() -> None:
         ("commander", "commander.main"),
         ("gateway", "industrial_gateway.main"),
         ("data-generator", "data_generator.main"),
+        ("energy-evaluator", "energy_evaluator.main"),
         ("energy-manager", "energy_manager.main"),
     ],
 )

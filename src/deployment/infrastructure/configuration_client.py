@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import PurePosixPath
 from typing import Any
 
 import grpc
@@ -55,6 +56,8 @@ def verify_runtime_configuration(
                     f"{service_id}: loopback gRPC bind address is unreachable from "
                     "the Docker management bridge; provision Configuration first"
                 )
+            if role == configuration_pb.SERVICE_ENERGY_EVALUATOR:
+                _check_evaluator(response, services_config[service_name])
             if role == configuration_pb.SERVICE_GATEWAY:
                 network_name = gateway_networks[service_name]
                 network = services_config[service_name].get("networks", {}).get(network_name, {})
@@ -88,3 +91,43 @@ def check_hash(endpoint: str, expected_hash: str) -> None:
         )
     if not info.ready or info.config_hash != expected_hash:
         raise ValueError("Configuration changed before deployment")
+
+
+def _check_evaluator(
+    response: configuration_pb.ServiceRuntimeConfigResponse, service: dict[str, Any]
+) -> None:
+    """只核验受管身份和卷，不向日志或异常输出凭据。"""
+    env = service["environment"]
+    dto = response.energy_evaluator
+    if not str(env.get("WIND_HUB_DEPLOYMENT_DOMAIN") or "").strip():
+        raise ValueError("EE deployment domain required")
+    if (
+        any(task.enabled for task in dto.tasks)
+        and not str(env.get("WIND_HUB_EE_SINK_IDS") or "").strip()
+    ):
+        raise ValueError("EE Sink bindings required")
+    tokens = [
+        env.get(f"WIND_HUB_ENERGY_EVALUATOR_{role}_TOKEN")
+        for role in ("QUERY", "CONFIG", "TASK", "REVIEW", "ADOPT")
+    ]
+    if any(
+        not isinstance(t, str) or len(t) < 32 or not t.isascii() or not t.isprintable() or " " in t
+        for t in tokens
+    ) or len(set(tokens)) != len(tokens):
+        raise ValueError("EE independent credentials required")
+    path = PurePosixPath(dto.options.result_path)
+    mounts = [
+        m
+        for m in service.get("volumes", [])
+        if isinstance(m, dict)
+        and m.get("type") == "volume"
+        and m.get("source")
+        and not m.get("read_only")
+        and m.get("target") == "/var/lib/windhub/ee"
+    ]
+    if (
+        len(mounts) != 1
+        or ".." in path.parts
+        or PurePosixPath("/var/lib/windhub/ee") not in path.parents
+    ):
+        raise ValueError("EE result database must use its dedicated writable volume")

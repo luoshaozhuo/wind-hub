@@ -47,6 +47,13 @@ services:
       WIND_HUB_ENERGY_MANAGER_QUERY_TOKEN: ${WIND_HUB_ENERGY_MANAGER_QUERY_TOKEN-}
       WIND_HUB_ENERGY_MANAGER_CONTROL_TOKEN: ${WIND_HUB_ENERGY_MANAGER_CONTROL_TOKEN-}
       WIND_HUB_ENERGY_MANAGER_CONFIG_TOKEN: ${WIND_HUB_ENERGY_MANAGER_CONFIG_TOKEN-}
+      WIND_HUB_ENABLE_EE: ${WIND_HUB_ENABLE_EE:-0}
+      WIND_HUB_CLI_SERVICE_TARGETS: ${WIND_HUB_CLI_SERVICE_TARGETS-}
+      WIND_HUB_ENERGY_EVALUATOR_QUERY_TOKEN: ${WIND_HUB_ENERGY_EVALUATOR_QUERY_TOKEN-}
+      WIND_HUB_ENERGY_EVALUATOR_CONFIG_TOKEN: ${WIND_HUB_ENERGY_EVALUATOR_CONFIG_TOKEN-}
+      WIND_HUB_ENERGY_EVALUATOR_REVIEW_TOKEN: ${WIND_HUB_ENERGY_EVALUATOR_REVIEW_TOKEN-}
+      WIND_HUB_ENERGY_EVALUATOR_ADOPT_TOKEN: ${WIND_HUB_ENERGY_EVALUATOR_ADOPT_TOKEN-}
+      WIND_HUB_ENERGY_EVALUATOR_TASK_TOKEN: ${WIND_HUB_ENERGY_EVALUATOR_TASK_TOKEN-}
     stdin_open: true
     tty: true
     networks: [windhub]
@@ -151,6 +158,26 @@ services:
     volumes:
       - energy-manager-data:/app/data/energy-manager
     restart: unless-stopped
+
+  energy-evaluator:
+    image: *windhub-image
+    hostname: energy-evaluator
+    profiles: [evaluation]
+    command: ["serve", "energy-evaluator"]
+    environment:
+      <<: *business-env
+      SERVICE_ID: ${ENERGY_EVALUATOR_ID:-ee-main}
+      WIND_HUB_DEPLOYMENT_DOMAIN: ${WIND_HUB_DEPLOYMENT_DOMAIN-}
+      WIND_HUB_EE_SINK_IDS: ${WIND_HUB_EE_SINK_IDS-}
+      WIND_HUB_ENERGY_EVALUATOR_QUERY_TOKEN: ${WIND_HUB_ENERGY_EVALUATOR_QUERY_TOKEN-}
+      WIND_HUB_ENERGY_EVALUATOR_CONFIG_TOKEN: ${WIND_HUB_ENERGY_EVALUATOR_CONFIG_TOKEN-}
+      WIND_HUB_ENERGY_EVALUATOR_REVIEW_TOKEN: ${WIND_HUB_ENERGY_EVALUATOR_REVIEW_TOKEN-}
+      WIND_HUB_ENERGY_EVALUATOR_ADOPT_TOKEN: ${WIND_HUB_ENERGY_EVALUATOR_ADOPT_TOKEN-}
+      WIND_HUB_ENERGY_EVALUATOR_TASK_TOKEN: ${WIND_HUB_ENERGY_EVALUATOR_TASK_TOKEN-}
+    networks: [windhub]
+    volumes:
+      - energy-evaluator-data:/var/lib/windhub/ee
+    restart: always
 
   gateway-g1:
     image: *windhub-image
@@ -285,4 +312,5 @@ volumes:
   commander-data:
   storage-data:
   generator-data:
+  energy-evaluator-data:
   energy-manager-data:

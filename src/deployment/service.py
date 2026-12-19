@@ -44,6 +44,7 @@ _BUSINESS = frozenset(
         "gateway-g2",
         "data-generator",
         "energy-manager",
+        "energy-evaluator",
     }
 )
 
@@ -67,6 +68,7 @@ class DeploymentSettings:
     compose_file: Path
     project: str
     input_files: tuple[Path, ...] = ()
+    enable_evaluator: bool = False
     _input_snapshot: tuple[tuple[int, int, str], ...] = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -213,6 +215,12 @@ def _business_compose_command(settings: DeploymentSettings) -> tuple[list[str], 
         raise DeploymentError("business Compose requires a regular .env beside compose.yaml")
     defined = set(document["services"])
     available = defined & _BUSINESS
+    profiles = []
+    if "energy-evaluator" in available and document["services"]["energy-evaluator"].get("profiles"):
+        if settings.enable_evaluator:
+            profiles = ["--profile", "evaluation"]
+        else:
+            available.remove("energy-evaluator")
     if not available:
         raise DeploymentError("Compose has no managed business services")
     return [
@@ -224,6 +232,7 @@ def _business_compose_command(settings: DeploymentSettings) -> tuple[list[str], 
         str(compose_file),
         "--env-file",
         str(env_file),
+        *profiles,
     ], available
 
 

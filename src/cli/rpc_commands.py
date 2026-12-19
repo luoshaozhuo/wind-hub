@@ -99,7 +99,7 @@ def _session(
 ) -> Iterator[tuple[grpc.Channel, list[MethodDescriptor], dict[str, Any], str, tuple[str, ...]]]:
     """显式环境覆盖只存目标和令牌引用。身份、角色或版本不匹配时不发业务请求。"""
     try:
-        targets = json.loads(os.environ.get("WIND_HUB_CLI_SERVICE_TARGETS", "{}"))
+        targets = json.loads(os.environ.get("WIND_HUB_CLI_SERVICE_TARGETS") or "{}")
         target = targets.get(service_id) if isinstance(targets, dict) else None
         required = {"endpoint", "auth_token_ref", "rpc_timeout"}
         if not isinstance(target, dict) or set(target) not in (
