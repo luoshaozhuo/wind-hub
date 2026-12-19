@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -57,6 +58,7 @@ def verify_runtime_configuration(
                     f"{service_id}: loopback gRPC bind address is unreachable from "
                     "the Docker management bridge; provision Configuration first"
                 )
+            _verify_dependencies(response, services_config[service_name]["environment"])
             if role == configuration_pb.SERVICE_ENERGY_EVALUATOR:
                 _check_evaluator(response, services_config[service_name])
             if role == configuration_pb.SERVICE_GATEWAY:
@@ -92,6 +94,65 @@ def check_hash(endpoint: str, expected_hash: str) -> None:
         )
     if not info.ready or info.config_hash != expected_hash:
         raise ValueError("Configuration changed before deployment")
+
+
+def _verify_dependencies(
+    response: configuration_pb.ServiceRuntimeConfigResponse, env: dict[str, Any]
+) -> None:
+    """核查当前授权的实例、逻辑资源和凭据，只处理本服务的消费关系。"""
+    now = time.time_ns() // 1_000_000
+    policies = {p.id: p for p in response.policies}
+    if len(policies) != len(response.policies):
+        raise ValueError("duplicate runtime resource identity")
+    active: set[tuple[str, str]] = set()
+    for policy in policies.values():
+        if not policy.enabled or not policy.HasField("binding_spec"):
+            continue
+        b = policy.binding_spec
+        if not policy.from_ms <= now or (policy.HasField("to_ms") and policy.to_ms <= now):
+            continue
+        r = policies.get(b.resource_id)
+        if (
+            b.consumer != response.service_id or not b.purpose or not r or not r.enabled
+            or r.farm_id != policy.farm_id or not r.HasField("resource_spec")
+            or not r.resource_spec.infrastructure_id or r.from_ms > now
+            or (r.HasField("to_ms") and r.to_ms <= now)
+        ):
+            raise ValueError("invalid active resource binding")
+        if b.credential_ref:
+            scheme, _, name = b.credential_ref.partition(":")
+            if scheme != "env" or not name.isidentifier() or not env.get(name):
+                raise ValueError("missing bound service credential")
+        resource = r.resource_spec
+        if resource.kind == "redis":
+            if not resource.HasField("db_index") or not resource.key_prefix.strip():
+                raise ValueError("missing Redis logical database or prefix")
+            if response.service_type in {
+                configuration_pb.SERVICE_ENERGY_MANAGER, configuration_pb.SERVICE_COMMANDER
+            } and b.access != "read":
+                raise ValueError("control service requires read-only Redis")
+            if resource.sink_id and b.access == "read":
+                active.add((resource.infrastructure_id, resource.delivery_id))
+    if response.HasField("energy_manager"):
+        dto = response.energy_manager
+        if any(point.redis_key for point in dto.point_bindings) and len(active) != 1:
+            raise ValueError("missing or ambiguous EM delivery")
+    if response.HasField("commander") and active and not env.get("WIND_HUB_COMMANDER_SINK_IDS"):
+        raise ValueError("missing Commander Sink linkage")
+    for role in ("EM", "COMMANDER"):
+        if not response.HasField("energy_manager" if role == "EM" else "commander"):
+            continue
+        token = env.get(f"WIND_HUB_STORAGE_{role}_TOKEN")
+        endpoint = env.get("WIND_HUB_TRACE_ENDPOINT")
+        if endpoint or token:
+            validate_service_endpoint(endpoint)
+            if not isinstance(token, str) or len(token) < 32 or not token.isascii() or " " in token:
+                raise ValueError("incomplete trace producer binding")
+    if response.HasField("storage") and any(
+        env.get(f"WIND_HUB_STORAGE_{role}_TOKEN") for role in ("EM", "COMMANDER")
+    ):
+        if env.get("WIND_HUB_TRACE_FARM_ID") not in {f.farm_id for f in response.storage.farms}:
+            raise ValueError("trace farm outside Storage scope")
 
 
 def _check_evaluator(

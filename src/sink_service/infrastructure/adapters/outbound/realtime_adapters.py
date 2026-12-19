@@ -78,6 +78,8 @@ class RedisOutput:
         timeout_ms: int,
         credential_ref: str = "",
         db_index: int = 0,
+        valid_from_ms: int = 0,
+        valid_to_ms: int = 2**63,
     ) -> None:
         if type(db_index) is not int or db_index < 0:
             raise ValueError("Redis db_index must be a nonnegative integer")
@@ -89,12 +91,19 @@ class RedisOutput:
         self._token = ""
         self._credential_ref = credential_ref
         self._db_index = db_index
+        self._valid_from = valid_from_ms
+        self._valid_to = valid_to_ms
         self._timeout = timeout_ms / 1000
         self._reader: asyncio.StreamReader | None = None
         self._writer: asyncio.StreamWriter | None = None
         self._lock = asyncio.Lock()
 
+    def _authorized(self) -> bool:
+        return self._valid_from <= time.time_ns() // 1_000_000 < self._valid_to
+
     async def _connect(self) -> None:
+        if not self._authorized():
+            raise ValueError("Redis grant expired")
         reader, writer = await asyncio.wait_for(
             asyncio.open_connection(self._host, self._port),
             timeout=self._timeout,
@@ -279,6 +288,8 @@ class RedisOutput:
                 return BatchOutcome((), (), error=str(exc) or type(exc).__name__, failed_attempts=1)
             try:
                 started = time.perf_counter()
+                if not self._authorized():
+                    return BatchOutcome((), (), error="Redis grant expired", failed_attempts=1)
                 writer.write(command)
                 await asyncio.wait_for(writer.drain(), timeout=self._timeout)
                 results = await self._integer_array(len(samples))
