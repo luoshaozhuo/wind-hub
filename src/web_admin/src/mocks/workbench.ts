@@ -111,6 +111,14 @@ const modules: ModuleSummary[] = [
     manageable: true,
   },
   {
+    id: 'energy-evaluator',
+    name: 'Energy Evaluator',
+    role: '业务数据评价',
+    state: 'running',
+    configHash: DESIRED_HASH,
+    manageable: true,
+  },
+  {
     id: 'data-generator',
     name: 'Data Generator',
     role: '仿真数据源',

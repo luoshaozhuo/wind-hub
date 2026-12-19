@@ -141,6 +141,7 @@ export const topologyNodes = [
   { id: 'collector-reliable', kind: 'unit', x: 400, y: 110, width: 128 },
   { id: 'nats', kind: 'unit', x: 559, y: 220, width: 146 },
   { id: 'sink', kind: 'unit', x: 705, y: 220, width: 84 },
+  { id: 'energy-evaluator', kind: 'unit', x: 585, y: 106, width: 158 },
   { id: 'kafka', kind: 'unit', x: 789, y: 106, width: 106 },
   { id: 'storage', kind: 'unit', x: 932, y: 106, width: 112 },
   { id: 'tdengine', kind: 'unit', x: 1071, y: 106, width: 112 },

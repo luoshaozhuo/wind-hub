@@ -1,5 +1,6 @@
 import { resource } from './resource'
 import type { Table } from '../native-config/catalog'
+export type RuntimeTable = Table | 'task_evaluation'
 export type Action = 'start' | 'stop'
 export type TaskState = {
   id: string
@@ -27,10 +28,10 @@ export type Check = {
   version: string
   count: number
 }
-export function runtimePath(farm: string, table: Table, hash: string) {
+export function runtimePath(farm: string, table: RuntimeTable, hash: string) {
   return 'admin/runtime/tasks?' + new URLSearchParams({ farm, table, hash })
 }
-export async function taskRuntime(farm: string, table: Table, hash: string, signal: AbortSignal) {
+export async function taskRuntime(farm: string, table: RuntimeTable, hash: string, signal: AbortSignal) {
   return (await resource<{ items: TaskState[] }>(runtimePath(farm, table, hash), undefined, signal))
     .items
 }

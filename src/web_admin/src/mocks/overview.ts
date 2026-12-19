@@ -109,6 +109,7 @@ const modules = [
   ['gateway-g1', 'Gateway G1', 34],
   ['commander', 'Commander', 35],
   ['energy-manager', 'EnergyManager', 36],
+  ['energy-evaluator', 'Energy Evaluator', 38],
   ['configuration', 'Configuration', 37],
 ] as const
 const metricProfiles: Record<
@@ -127,6 +128,7 @@ const metricProfiles: Record<
   kafka: ['消息速率', '条/s', 1180, 100],
   'gateway-g1': ['转发速率', '帧/s', 166, 17],
   commander: ['指令处理', '条/min', 16, 5],
+  'energy-evaluator': ['评价速率', '条/s', 410, 20],
   'energy-manager': ['策略计算', '次/min', 56, 12],
   configuration: ['配置请求', '次/min', 19, 7],
 }
@@ -286,6 +288,7 @@ const snapshot: Overview = {
     edge('collector-nats', 'collector', 'nats', 'M455 220H486', 470, 188),
     edge('nats-sink', 'nats', 'sink', 'M632 220H663', 648, 188),
     edge('sink-kafka', 'sink', 'kafka', 'M705 189V106H736', 705, 93, 'not-checked'),
+    edge('kafka-evaluation', 'kafka', 'energy-evaluator', 'M736 106H664', 700, 76),
     edge('kafka-storage', 'kafka', 'storage', 'M842 106H876', 859, 74),
     edge('storage-td', 'storage', 'tdengine', 'M988 106H1015', 1001, 74),
     edge('sink-redis', 'sink', 'redis', 'M747 220H816', 781, 188, 'not-checked'),

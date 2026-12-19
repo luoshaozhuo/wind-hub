@@ -1,3 +1,4 @@
+import { activeTask } from './taskRuntime'
 import { policyHandlers, changePolicies, policyTables } from './policies'
 import { rowHandlers } from './projectRows'
 import { preferenceHandlers, preferences } from './preferences'
@@ -181,6 +182,8 @@ export const adminResources = [
           return failure('请提供工作库基准及资源变更。')
         if (file.hash !== body.base_digest) return failure('工作库已变化。', 409, 'CONFLICT')
         if (typeof file.bytes === 'string') return failure('无法编辑非正式结构。')
+        if (body.changes.some((c) => c.action !== 'create' && activeTask(c.kind, c.key.id)))
+          return failure('请先确认任务已停止。', 409, 'CONFLICT')
         const next = body.changes.some((c) => policyTables.has(c.kind))
           ? await changePolicies(
               file as Snapshot,

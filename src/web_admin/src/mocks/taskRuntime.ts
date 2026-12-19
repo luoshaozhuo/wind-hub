@@ -7,6 +7,13 @@ import { authorize, failure, once, sessionHeaders } from './authorization'
 import type { TaskState, Receipt } from '../api/taskRuntime'
 
 const path = '*/api/v1/admin/runtime/tasks'
+export function activeTask(table: string, id: unknown) {
+  for (const key of active.keys()) {
+    const [, kind, task] = JSON.parse(key)
+    if (kind === table && task === id) return true
+  }
+  return false
+}
 const active = new Map<string, string>()
 export function clearTasks(farm: string, unit: string) {
   for (const [key, owner] of active) if (owner === JSON.stringify([farm, unit])) active.delete(key)
@@ -46,7 +53,7 @@ export function taskHandlers(snapshot: (farm: string) => DeploymentSnapshot) {
       return failure('任务操作无效。')
     const farm = preview ? body?.farm_id : q.get('farm')
     const hash = preview ? body?.base_digest : q.get('hash')
-    const table = Object.values(taskTable).find(
+    const table = [...Object.values(taskTable), 'task_evaluation' as const].find(
       (t) => t === (preview ? command?.table : q.get('table')),
     )
     if (!table || !farm || typeof farm !== 'string' || !hash) return failure('任务范围无效。')
@@ -71,7 +78,8 @@ export function taskHandlers(snapshot: (farm: string) => DeploymentSnapshot) {
         const configured = Array.isArray(env)
           ? env.find((v) => typeof v === 'string' && v.startsWith('SERVICE_ID='))?.slice(11)
           : env?.SERVICE_ID
-        const kind = table === 'task_delivery' ? 'sink' : table.slice(5).replace('_', '-')
+        const kind = table === 'task_evaluation' ? 'energy-evaluator' :
+          table === 'task_delivery' ? 'sink' : table.slice(5).replace('_', '-')
         return (
           (role === kind || role.startsWith(kind + '-')) &&
           (configured

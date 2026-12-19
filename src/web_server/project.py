@@ -278,6 +278,32 @@ def apply(db: sqlite3.Connection, item: Change, tables: set[str]) -> None:
     require(result.rowcount == 1, 409, "业务键冲突")
 
 
+def guard_tasks(r: Request, candidate: sqlite3.Connection, base: str) -> None:
+    """在旧版绑定上核实变更或级联删除的任务已停止。"""
+    from .runtime import TASKS, states
+
+    with closing(read(r.app.state.project.path)) as original:
+        for table, (parent, service, owner, _) in TASKS.items():
+            prior = original.execute(
+                f"SELECT t.*,s.farm_id AS scope FROM {table} t JOIN {parent} s ON s.id=t.{owner}"
+            )
+            for row in prior:
+                farm = row["scope"]
+                bindings = r.app.state.config.get("bindings", {}).get(farm, [])
+                if not any(b["service"] == service and b["id"] == row[owner] for b in bindings):
+                    continue
+                current = candidate.execute(
+                    f"SELECT t.*,s.farm_id AS scope FROM {table} t JOIN {parent} s ON s.id=t.{owner} WHERE t.id=?",
+                    (row["id"],),
+                ).fetchone()
+                if current and tuple(current) == tuple(row):
+                    continue
+                observed = states(r, farm, table, base, row["id"], editing=True)
+                require(len(observed) == 1 and observed[0]["running"] is False and
+                        observed[0]["desired"] in {"STOPPED", "DISABLED"}, 409,
+                        "请先确认任务已停止：" + row["id"])
+
+
 @router.post("/project/changes")
 def changes(r: Request, batch: Batch) -> dict:
     require(admin(r), 403)
@@ -292,6 +318,7 @@ def changes(r: Request, batch: Batch) -> dict:
                 require(item.kind not in {"serv_domain_policy", "serv_evaluation_rule", "serv_evaluation_basis",
                                           "serv_energy_evaluator", "task_evaluation"}, 403)
                 apply(db, item, project.tables)
+        guard_tasks(r, db, batch.base_digest)
     return dict(base_digest=digest(project.path.read_bytes()),
                 affected=[dict(kind=item.kind, key=item.key) for item in batch.changes])
 
@@ -430,6 +457,7 @@ def replace(r: Request, form: Import) -> dict:
         project.validate(candidate)
         with closing(read(project.path)) as before, closing(read(candidate)) as after:
             check_policy_transition(validate_policies(before), validate_policies(after), restore=True)
+            guard_tasks(r, after, form.base_digest)
         project.switch(candidate, form.base_digest, r.state.actor, "import")
     meta.unlink()
     path.unlink()

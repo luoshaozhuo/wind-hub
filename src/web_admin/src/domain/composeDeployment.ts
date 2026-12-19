@@ -51,7 +51,7 @@ const seedRows = [
   ['gateway-g1'],
   ['gateway-g2', 'data-generator'],
   ['energy-manager', 'commander'],
-  ['kafka', 'redis-host-09'],
+  ['kafka', 'redis-host-09', 'energy-evaluator'],
   [],
 ]
 function sampleNodes(): Node[] {

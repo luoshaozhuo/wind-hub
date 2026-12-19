@@ -124,7 +124,7 @@ def operation(r: Request, key: str) -> dict:
     elif row["action"] == "POST /api/v1/admin/runtime/tasks" and items:
         from urllib.parse import parse_qs
 
-        from .runtime import states
+        from .runtime import same_task, states
 
         scope = parse_qs(row["scope"])
         authorize(r, scope["farm"][0])
@@ -132,7 +132,7 @@ def operation(r: Request, key: str) -> dict:
         if state == "PENDING":
             item = items[0]
             rows = states(r, scope["farm"][0], scope["table"][0], scope["hash"][0], item["id"])
-            if rows and rows[0]["runtime_instance_id"] == item["runtime_instance_id"] and (
+            if len(rows) == 1 and same_task(item, rows[0], item["requested_running"]) and (
                 rows[0]["running"] is item["requested_running"]
             ):
                 state = "SUCCEEDED"

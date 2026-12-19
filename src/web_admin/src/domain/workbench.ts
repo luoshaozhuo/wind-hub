@@ -12,6 +12,7 @@ export type ModuleId =
   | 'gateway-g1'
   | 'gateway-g2'
   | 'energy-manager'
+  | 'energy-evaluator'
   | 'data-generator'
 export interface ModuleSummary {
   id: ModuleId

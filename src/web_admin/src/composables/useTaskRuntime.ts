@@ -5,11 +5,12 @@ import {
   runtimePath,
   type Check,
   type Receipt,
+  type RuntimeTable,
   type TaskState,
 } from '../api/taskRuntime'
 import { ApiError } from '../api/client'
 import { resource } from '../api/resource'
-import { type Table, taskTable } from '../native-config/catalog'
+import { taskTable } from '../native-config/catalog'
 import { nativeDraft, nativeFarm } from '../native-config/store'
 import { confirmChange } from './useEditGuard'
 import { feedback } from './feedback'
@@ -22,19 +23,22 @@ function executable(state?: TaskState) {
     state.enabled &&
     state.runtime_instance_id &&
     state.observed_at &&
-    typeof state.running === 'boolean' &&
-    state.actions.includes(state.running ? 'stop' : 'start')
+    state.actions.length === 1 &&
+    (typeof state.running === 'boolean' ||
+      (state.desired === 'RUNNING' && state.actions[0] === 'stop'))
   )
 }
-export function useTaskRuntime(table: Ref<Table>) {
-  const isTask = computed(() => Object.values(taskTable).some((t) => t === table.value))
+export function useTaskRuntime(table: Readonly<Ref<RuntimeTable>>, visible?: Readonly<Ref<boolean>>) {
+  const isTask = computed(() =>
+    table.value === 'task_evaluation' || Object.values(taskTable).some((t) => t === table.value),
+  )
   const pending = ref('')
   const key = computed(
     () => ['task-runtime', nativeFarm.value, table.value, nativeDraft.value?.hash ?? ''] as const,
   )
   const query = useQuery({
     queryKey: key,
-    enabled: computed(() => isTask.value && !!nativeFarm.value && !!nativeDraft.value),
+    enabled: computed(() => visible?.value !== false && isTask.value && !!nativeFarm.value && !!nativeDraft.value),
     queryFn: ({ queryKey: [, farm, t, hash], signal }) => taskRuntime(farm, t, hash, signal),
     retry: false,
     refetchInterval: 1000,
@@ -46,6 +50,7 @@ export function useTaskRuntime(table: Ref<Table>) {
     if (unresolved.value.has(identity(id))) return '待核对'
     if (query.isError.value) return '状态未知'
     if (!state) return query.isFetching.value ? '读取中' : '状态未知'
+    if (state.actual === 'WAITING') return '等待数据'
     return (
       state.reason || (state.running === null ? '状态未知' : state.running ? '运行中' : '已停止')
     )
@@ -67,8 +72,8 @@ export function useTaskRuntime(table: Ref<Table>) {
     try {
       if (!operation) {
         const initial = states.value.get(id)!
-        const action = initial.running ? 'stop' : 'start'
-        const label = initial.running ? '停止' : '启动'
+        const action = initial.actions[0]
+        const label = action === 'stop' ? '停止' : '启动'
         const check = await resource<Check>('confirmations', {
           action: 'admin.runtime.tasks',
           farm_id: farm,
@@ -81,7 +86,10 @@ export function useTaskRuntime(table: Ref<Table>) {
           s?.id === id &&
           s.service_id === initial.service_id &&
           s.runtime_instance_id === initial.runtime_instance_id &&
-          s.running === initial.running
+          s.running === initial.running &&
+          s.actions[0] === action &&
+          s.actual === initial.actual &&
+          s.desired === initial.desired
         if (scope !== key.value) return
         if (
           !matches(item) ||
@@ -101,7 +109,7 @@ export function useTaskRuntime(table: Ref<Table>) {
               '，实例 ' +
               item.runtime_instance_id +
               '。当前' +
-              (item.running ? '运行中' : '已停止') +
+              status(id) +
               '，采样时间 ' +
               item.observed_at +
               '。仅' +

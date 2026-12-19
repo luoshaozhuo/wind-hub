@@ -1149,7 +1149,18 @@ export function getConfigCounts(file: Snapshot, tables: readonly Table[], farm: 
 }
 
 // Use the same service ownership as the editable task table and the DB's effective flags.
-export function taskBindings(file: Snapshot, table: Table, farm: string) {
+export function taskBindings(file: Snapshot, table: Table | 'task_evaluation', farm: string) {
+  if (table === 'task_evaluation')
+    return withDb(file, (db) =>
+      rows(
+        db,
+        `SELECT t.id,t.enabled,s.enabled AS service_enabled,f.enabled AS farm_enabled,
+          t.enabled AND s.enabled AND f.enabled AS effective_enabled,s.id AS service_id,s.hostname
+         FROM task_evaluation t JOIN serv_energy_evaluator s ON s.id=t.service_id
+         JOIN dev_farm f ON f.id=s.farm_id WHERE f.id=?`,
+        [farm],
+      ),
+    )
   const owner = parents[table]
   if (!owner || !table.startsWith('task_')) throw Error('未知任务表')
   const [service, field] = owner

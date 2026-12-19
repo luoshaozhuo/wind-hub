@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTaskRuntime } from '../composables/useTaskRuntime'
 import { computed, ref, shallowRef, watch } from 'vue'
 import {
   kinds,
@@ -25,6 +26,10 @@ const data = shallowRef<Catalog>(),
   kind = ref<Kind>('parameter'),
   search = ref(''),
   selected = ref<Policy[]>([])
+const runtime = useTaskRuntime(
+  computed(() => 'task_evaluation' as const),
+  computed(() => open.value && kind.value === 'evaluation'),
+)
 const editing = ref<Policy>(),
   original = ref<Policy>(),
   fields = ref<Record<string, string>>({})
@@ -394,6 +399,20 @@ function approve() {
               row.enabled ? '启用' : '停用'
             }}</template></el-table-column
           >
+          <el-table-column v-if="kind === 'evaluation'" label="运行评价" min-width="180">
+            <template #default="{ row }">
+              {{ runtime.status(row.id) }}
+              <el-button
+                link
+                type="primary"
+                :disabled="busy || !runtime.allowed(row.id)"
+                @click="runtime.toggle(row.id)"
+              >
+                {{ runtime.status(row.id) === '待核对' ? '核对' :
+                  runtime.states.value.get(row.id)?.actions.includes('stop') ? '停止' : '启动' }}
+              </el-button>
+            </template>
+          </el-table-column>
           <el-table-column fixed="right" label="操作" width="132"
             ><template #default="{ row }"
               ><el-button link type="primary" @click="edit(row)">编辑</el-button
