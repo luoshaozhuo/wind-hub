@@ -218,7 +218,7 @@ def export_status(r: Request, key: str, farm_id: str) -> dict:
 def download(r: Request, key: str, farm_id: str) -> Response:
     authorize(r, farm_id, "exports")
     row = r.app.state.business.execute(
-        "SELECT * FROM artifact WHERE id=? AND farm_id=? AND owner=? AND expires_ms>? AND state!='audit'",
+        "SELECT * FROM artifact WHERE id=? AND farm_id=? AND (owner=? OR state='recording') AND expires_ms>? AND state!='audit'",
         (key, farm_id, r.state.actor, now())).fetchone()
     require(row, 410)
     data = (Path(r.app.state.config["artifact_dir"]) / row["path"]).read_bytes()

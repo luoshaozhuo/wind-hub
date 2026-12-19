@@ -127,10 +127,11 @@ class Change(Form):
     kind: str
     action: Literal["create", "delete", "update"]
     key: dict[str, str | float | int | None]
-    values: dict[str, str | float | int | None] = Field(default_factory=dict)
+    values: dict = Field(default_factory=dict)
 
 
 class Batch(Form):
+    farm_id: str = ""
     base_digest: str
     changes: list[Change] = Field(min_length=1, max_length=10000)
 
@@ -178,8 +179,15 @@ def changes(r: Request, batch: Batch) -> dict:
     require(admin(r), 403)
     project = r.app.state.project
     with project.edit(batch.base_digest) as db:
-        for item in batch.changes:
-            apply(db, item, project.tables)
+        if batch.farm_id:
+            from .policies import apply_policies
+
+            apply_policies(db, batch.farm_id, batch.changes)
+        else:
+            for item in batch.changes:
+                require(item.kind not in {"serv_domain_policy", "serv_evaluation_rule", "serv_evaluation_basis",
+                                          "serv_energy_evaluator", "task_evaluation"}, 403)
+                apply(db, item, project.tables)
     return dict(base_digest=digest(project.path.read_bytes()),
                 affected=[dict(kind=item.kind, key=item.key) for item in batch.changes])
 

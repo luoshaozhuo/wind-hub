@@ -16,7 +16,7 @@ from .store import database, require
 
 
 def create_app(config: dict) -> FastAPI:
-    from . import energy, governance, history, policies, project, publication, runtime, stream
+    from . import energy, events, governance, history, monitor, policies, project, publication, runtime, stream
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -24,6 +24,7 @@ def create_app(config: dict) -> FastAPI:
         state.config = config
         state.lock = asyncio.Lock()
         state.history = {}
+        state.monitors = {}
         origin = urlsplit(config["origin"])
         require(origin.scheme == "https" and origin.netloc and not origin.path)
         dirs = [Path(config[k + "_dir"]).resolve() for k in
@@ -39,16 +40,25 @@ def create_app(config: dict) -> FastAPI:
         state.business.execute(
             "CREATE TABLE IF NOT EXISTS history_export(id TEXT PRIMARY KEY,farm TEXT NOT NULL,"
             "owner TEXT NOT NULL,snapshot TEXT NOT NULL,samples BLOB,created INTEGER NOT NULL,report BLOB) STRICT")
+        state.business.execute(
+            "CREATE TABLE IF NOT EXISTS monitor_sample(farm TEXT,device TEXT,at INTEGER,version TEXT,"
+            "signals BLOB NOT NULL,roles BLOB NOT NULL,PRIMARY KEY(farm,device,at)) STRICT")
+        workers = []
         try:
             identity.initialize(state.db, os.environ.pop("WINDHUB_INITIAL_PASSWORD", ""))
             state.project = project.Workspace(config)
+            workers = [asyncio.create_task(monitor.monitor(state, farm, settings))
+                       for farm, settings in config.get("monitoring", {}).items()]
             yield
         finally:
+            for worker in workers:
+                worker.cancel()
+            await asyncio.gather(*workers, return_exceptions=True)
             state.db.close()
             state.business.close()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-    for module in (identity, governance, project, policies, energy, runtime, history, publication, stream):
+    for module in (identity, governance, project, policies, energy, runtime, history, publication, stream, events, monitor):
         app.include_router(module.router, prefix="/api/v1")
 
     return app

@@ -169,7 +169,15 @@ def command_check(r: Request, data: dict) -> dict:
         require(len(points) == 1, 412)
     actual = call(target, "GetDevice", {"id": device}).device
     require(actual.device_id == device and actual.availability, 412)
-    return dict(version=version, count=1, instance=info.runtime_instance_id, point_id=points[0][0],
+    op = policy.operation_spec
+    value = data["value"]
+    if value is None and op.HasField("value"):
+        value = op.value
+    elif isinstance(value, str) and op.action == "mode":
+        value = r.app.state.config.get("mode_codes", {}).get(policy.id, {}).get(value)
+    require(type(value) in (float, int, bool))
+    require(value == op.value if op.HasField("value") else op.minimum <= value <= op.maximum)
+    return dict(resolved_value=value, version=version, count=1, instance=info.runtime_instance_id, point_id=points[0][0],
                 revision=actual.revision, targets=[dict(device_id=device, operation_id=policy.id,
                                                         observed_at=stamp(now()), current=actual.availability)])
 
@@ -178,8 +186,8 @@ def command_check(r: Request, data: dict) -> dict:
 def command(r: Request, body: dict) -> dict:
     check = command_check(r, body)
     saved = consume(r, "commands", body)
-    require(all(saved[k] == check[k] for k in ("instance", "point_id", "revision", "version")), 409)
-    value = body["value"]
+    require(all(saved[k] == check[k] for k in ("instance", "point_id", "revision", "version", "resolved_value")), 409)
+    value = check["resolved_value"]
     require(isinstance(value, (int, float, bool)))
     field = "bool_value" if isinstance(value, bool) else "double_value"
     request = dict(device_id=body["device_id"], point_id=check["point_id"], value={field: value},
@@ -187,7 +195,7 @@ def command(r: Request, body: dict) -> dict:
                    request_id=r.state.op, operation_id=body["operation_id"])
     result = message(call(binding(r, body["farm_id"], "commander"), "SubmitCommand", request))
     require(result["accepted"], 412, result["error_code"])
-    result.update(farm_id=body["farm_id"], device_id=body["device_id"], operation_id=body["operation_id"])
+    result.update(encoded=None, readback=None, farm_id=body["farm_id"], device_id=body["device_id"], operation_id=body["operation_id"])
     result["outcome"] = result["outcome"].lower() or "unknown"
     return result
 

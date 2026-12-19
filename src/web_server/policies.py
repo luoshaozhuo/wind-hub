@@ -33,6 +33,8 @@ def catalog(db: sqlite3.Connection, farm: str, base: str) -> dict:
                 row[name] = int(row[name])
         items.append(row)
 
+    items.extend(evaluation_items(db, farm))
+
     def keys(sql: str) -> list:
         return [row[0] for row in db.execute(sql)]
 
@@ -77,3 +79,95 @@ def approve(r: Request, payload: dict) -> dict:
             db.execute("UPDATE serv_domain_policy SET payload=? WHERE id=?",
                        (policy.SerializeToString(deterministic=True), key))
     return dict(base_digest=digest(project.path.read_bytes()), policy_ids=payload["policy_ids"])
+
+
+EXTRA = {
+    "basis": ("serv_evaluation_basis", "BasisOptions", ("document_key", "version")),
+    "rule": ("serv_evaluation_rule", "RuleOptions", ("basis_id", "clause_id", "algorithm_id")),
+    "evaluator": ("serv_energy_evaluator", "ServiceOptions", ("configuration_id", "hostname", "bind_host", "port")),
+    "evaluation": ("task_evaluation", "TaskOptions", ("service_id", "rule_id", "kafka_delivery_id", "start_on_boot")),
+}
+
+
+def evaluation_items(db, farm):
+    from google.protobuf.json_format import MessageToDict
+
+    from contracts import energy_evaluator_config_pb2 as ee
+
+    for kind, (table, model, fields) in EXTRA.items():
+        scope = {"rule": "basis_id IN (SELECT id FROM serv_evaluation_basis WHERE farm_id=?)",
+                 "evaluation": "service_id IN (SELECT id FROM serv_energy_evaluator WHERE farm_id=?)"}
+        for record in db.execute(f"SELECT * FROM {table} WHERE " + scope.get(kind, "farm_id=?"), (farm,)):
+            row = dict(record)
+            spec = MessageToDict(getattr(ee, model).FromString(row["options"]), preserving_proto_field_name=True)
+            for name in fields:
+                spec[name] = bool(row[name]) if name == "start_on_boot" else row[name]
+            yield dict(id=row["id"], farm_id=farm, object_id=farm, kind=kind, scope="farm",
+                       name=row.get("document_key") or row.get("clause_id") or row.get("hostname") or row["id"],
+                       revision=1, enabled=bool(row.get("enabled")), inputs=[], spec=spec,
+                       from_ms=row.get("effective_from_ms", 0), to_ms=row.get("effective_to_ms"))
+
+
+def policy_row(data: dict) -> dict:
+    from google.protobuf.json_format import ParseDict
+
+    from contracts import configuration_pb2, energy_evaluator_config_pb2 as ee
+
+    meta = dict(data)
+    kind = meta["kind"]
+    spec = dict(meta.pop("spec"))
+    if kind not in EXTRA:
+        value = ParseDict({**meta, kind + "_spec": spec}, configuration_pb2.DomainPolicy())
+        meta.pop("inputs", None)
+        return dict(meta, to_ms=data.get("to_ms"), payload=value.SerializeToString(deterministic=True))
+    _, model, fields = EXTRA[kind]
+    row = {name: spec.pop(name) for name in fields}
+    if kind in ("basis", "evaluator"):
+        row["farm_id"] = data["farm_id"]
+    if kind == "basis":
+        row.update(effective_from_ms=data["from_ms"], effective_to_ms=data.get("to_ms"))
+    if kind in ("evaluation", "evaluator"):
+        row["enabled"] = data["enabled"]
+    value = ParseDict(spec, getattr(ee, model)())
+    return dict(row, id=data["id"], options=value.SerializeToString(deterministic=True))
+
+
+def apply_policies(db, farm, changes):
+    from .project import insert, quote
+
+    old = {p["id"]: p for p in catalog(db, farm, "")["items"]}
+    seen = set()
+    for change in changes:
+        ident = change.key["id"]
+        require(ident and ident not in seen and set(change.key) == {"id"})
+        seen.add(ident)
+        before = old.get(ident, {})
+        require(bool(before) == (change.action != "create"), 409)
+        values = change.values
+        require(set(values) <= {"id", "farm_id", "kind", "name", "scope", "object_id", "inputs",
+                                "revision", "enabled", "spec", "from_ms", "to_ms"})
+        data = {"id": ident} | before | values
+        require(data["id"] == ident and data["farm_id"] == farm and
+                (not before or before["kind"] == data["kind"]))
+        table = EXTRA[data["kind"]][0] if data["kind"] in EXTRA else "serv_domain_policy"
+        require(table == change.kind)
+        protected = {"reviewed_ms", "reviewer_id", "approved_digest"}
+        require(not protected.intersection(values.get("spec", {})), 403)
+        spec = before.get("spec", {})
+        locked = [v for v in spec.get("parameters", []) if v.get("locked")]
+        if change.action == "delete":
+            require(not values and not locked)
+            db.execute(f"DELETE FROM {table} WHERE id=?", (ident,))
+            continue
+        require(values)
+        if before:
+            require(locked == [v for v in data["spec"].get("parameters", []) if v.get("locked")])
+            data["spec"] = data["spec"] | {k: spec[k] for k in protected if k in spec}
+        row = policy_row(data)
+        if before:
+            row.pop("id")
+            assignments = ",".join(quote(k) + "=?" for k in row)
+            db.execute(f"UPDATE {table} SET {assignments} WHERE id=?", [*row.values(), ident])
+        else:
+            insert(db, table, row)
+
