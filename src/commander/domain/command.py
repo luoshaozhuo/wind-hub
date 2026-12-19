@@ -176,5 +176,23 @@ class CommandResult:
     dispatched_at: datetime | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class Feedback:
+    state: str
+    at: datetime | None = None
+    value: bool | float | int | None = None
+    tolerance: float | None = None
+
+    def __post_init__(self) -> None:
+        if self.state not in {"CONFIRMED", "TIMEOUT", "UNAVAILABLE", "PENDING"}:
+            raise ValueError("invalid feedback state")
+        if (self.at is None) != (self.value is None) or (
+            self.at is None and self.state in {"CONFIRMED", "PENDING"}
+        ):
+            raise ValueError("feedback evidence incomplete")
+        if self.at is not None and self.at.utcoffset() is None:
+            raise ValueError("feedback requires UTC offset")
+
+
 def utc_now() -> datetime:
     return datetime.now(UTC)

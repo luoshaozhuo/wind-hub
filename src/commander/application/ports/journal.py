@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from commander.domain.command import CommandResult
+from commander.domain.command import CommandResult, Feedback
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +43,12 @@ class JournalPort(Protocol):
     def recover(self) -> tuple[str, ...]: ...
 
     def commit_settlement(self, device_id: str, command_ids: tuple[str, ...]) -> None: ...
+
+    def feedback_pending(self, after: str, limit: int) -> tuple[CommandResult, ...]: ...
+
+    def feedback(self, command_id: str) -> Feedback | None: ...
+
+    def append_feedback(self, command_id: str, evidence: Feedback) -> None: ...
 
     def has_settlement(self, command_id: str) -> bool: ...
 

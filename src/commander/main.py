@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 
 import grpc
 
+from commander.application.feedback import observe_feedback
 from commander.assembly import build_commander
 from commander.infrastructure.adapters.inbound.grpc.server import (
     CommanderRpc,
@@ -127,6 +128,7 @@ async def serve() -> None:
         loop.add_signal_handler(signum, stop.set)
     service_started = False
     grpc_started = False
+    feedback: asyncio.Task[None] | None = None
     try:
         await service.start()
         service_started = True
@@ -134,6 +136,7 @@ async def serve() -> None:
         # Production routes use the configured authorized Gateway exclusively.
         if service.startup_native_devices():
             raise RuntimeError("unfenced native control is forbidden")
+        feedback = asyncio.create_task(observe_feedback(service.control, guard.observe))
         await server.start()
         grpc_started = True
         _LOG.info("Commander started with durable journal: %s", bootstrap.service_id)
@@ -141,6 +144,9 @@ async def serve() -> None:
     finally:
         if grpc_started:
             await server.stop(grace=5)
+        if feedback:
+            feedback.cancel()
+            await asyncio.gather(feedback, return_exceptions=True)
         if service_started:
             unresolved = await service.stop()
             if unresolved:

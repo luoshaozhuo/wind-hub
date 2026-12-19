@@ -148,6 +148,15 @@ def insert_event(
         (*identity, kind, event["state"], when, sent, int(settled), payload, published),
     )
 
+    if kind == "COMPLETED" and sent is not None:
+        db.execute(
+            """INSERT INTO repository_meta(name,value)
+            SELECT 'feedback:'||command_id,command_id FROM command_events
+            WHERE command_id=? AND seq=0 AND json_extract(
+            json_extract(CAST(payload AS TEXT),'$.detail_json'),'$.operation_id') IS NOT NULL""",
+            (key,),
+        )
+
 
 def save_intent(
     db: sqlite3.Connection,

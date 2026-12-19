@@ -21,6 +21,7 @@ from commander.domain.command import (
     CommandResult,
     CommandSpec,
     CommandState,
+    Feedback,
     utc_now,
     validate_transition,
 )
@@ -380,6 +381,87 @@ class EventRepository:
         results = (self.get(command_id) for (command_id,) in rows)
         return tuple(result for result in results if result is not None)
 
+    def feedback_pending(self, after: str, limit: int) -> tuple[CommandResult, ...]:
+        with self._lock:
+            rows = self._db.execute(
+                """SELECT value FROM repository_meta WHERE
+                name GLOB 'feedback:*' AND name>? ORDER BY name LIMIT ?""",
+                ("feedback:" + after, limit),
+            ).fetchall()
+            return tuple(result for (key,) in rows if (result := self.get(key)) is not None)
+
+    def feedback(self, command_id: str) -> Feedback | None:
+        with self._lock:
+            row = self._db.execute(
+                """SELECT payload FROM command_events WHERE command_id=?
+                AND event_kind='FEEDBACK' ORDER BY seq DESC LIMIT 1""",
+                (command_id,),
+            ).fetchone()
+            if not row:
+                return None
+            data = json.loads(row[0])
+            at = data["feedback_at"]
+            return Feedback(
+                data["feedback_state"],
+                datetime.fromisoformat(at) if at else None,
+                data["feedback_value"],
+                data["tolerance"],
+            )
+
+    def append_feedback(self, command_id: str, evidence: Feedback) -> None:
+        def append() -> None:
+            result = self.get(command_id)
+            if (
+                not result
+                or not result.dispatched_at
+                or not result.completed_at
+                or not result.command.spec.operation_id
+            ):
+                raise RepositoryError("feedback requires a dispatched operation")
+            previous = self.feedback(command_id)
+            if previous and (previous.state != "PENDING" or previous == evidence):
+                return
+            if evidence.at and evidence.at <= result.dispatched_at:
+                raise RepositoryError("feedback predates dispatch")
+            if (
+                previous
+                and previous.at
+                and evidence.at
+                and evidence.at <= previous.at
+                and evidence.state != "TIMEOUT"
+            ):
+                return
+            if (
+                previous
+                and evidence.state == "TIMEOUT"
+                and (not evidence.at or (previous.at and evidence.at <= previous.at))
+            ):
+                instant, value = previous.at, previous.value
+            else:
+                instant, value = evidence.at, evidence.value
+            insert_event(
+                self._db,
+                {
+                    "command_id": command_id,
+                    "event_type": "FEEDBACK",
+                    "event_id": str(uuid4()),
+                    "occurred_at": utc_now().isoformat(),
+                    "state": result.state.value,
+                    "feedback_state": evidence.state,
+                    "feedback_at": instant.isoformat() if instant else None,
+                    "feedback_value": value,
+                    "tolerance": evidence.tolerance,
+                    "device_id": result.command.spec.device_id,
+                    "operation_id": result.command.spec.operation_id,
+                },
+            )
+            if evidence.state != "PENDING":
+                self._db.execute(
+                    "DELETE FROM repository_meta WHERE name=?", ("feedback:" + command_id,)
+                )
+
+        self._transaction(append)
+
     def has_settlement(self, command_id: str) -> bool:
         with self._lock:
             return (
@@ -559,6 +641,8 @@ class EventRepository:
                            SELECT 1 FROM command_events AS e
                            WHERE e.command_id=a.command_id
                              AND e.published_ms IS NULL
+                       ) AND NOT EXISTS (
+                           SELECT 1 FROM repository_meta WHERE name='feedback:'||a.command_id
                        ) THEN 1 ELSE 0 END
                    )
                    AND MAX(a.at_ms)<=?

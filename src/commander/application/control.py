@@ -17,6 +17,7 @@ from commander.domain.command import (
     CommandResult,
     CommandSpec,
     CommandState,
+    Feedback,
 )
 
 _T = TypeVar("_T")
@@ -146,6 +147,15 @@ class CommandControl:
 
     async def pending_unknown(self, device_id: str) -> tuple[str, ...]:
         return await self._run(self._repository.unknown_commands_for_device, device_id)
+
+    async def feedback_pending(self, after: str, limit: int) -> tuple[CommandResult, ...]:
+        return await self._run(self._repository.feedback_pending, after, limit)
+
+    async def feedback(self, command_id: str) -> Feedback | None:
+        return await self._run(self._repository.feedback, command_id)
+
+    async def append_feedback(self, command_id: str, evidence: Feedback) -> None:
+        await self._run(self._repository.append_feedback, command_id, evidence)
 
     async def has_settlement(self, command_id: str) -> bool:
         return await self._run(self._repository.has_settlement, command_id)

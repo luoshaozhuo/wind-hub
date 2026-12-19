@@ -8,7 +8,13 @@ from uuid import uuid4
 
 import pytest
 
-from commander.domain.command import CommandSpec
+from commander.domain.command import (
+    AcceptedCommand,
+    CommandOutcome,
+    CommandResult,
+    CommandSpec,
+    CommandState,
+)
 from commander.infrastructure.adapters.outbound.operations import load_operations
 from commander.infrastructure.runtime_config import CommanderPlan, CommanderPoint, CommanderRoute
 from contracts import configuration_pb2 as pb
@@ -149,6 +155,27 @@ async def test_operation_evidence(redis_service: str, monkeypatch: pytest.Monkey
             await guard.check(command, "web_operator")
         await publish("remote")
         await guard.check(command, "web_operator")
+        original = AcceptedCommand("id", "r", "web_operator", command, now, 1)
+        result = CommandResult(
+            original,
+            CommandState.SUCCEEDED,
+            CommandOutcome.CONFIRMED_SUCCESS,
+            None,
+            None,
+            now,
+            now,
+            now,
+        )
+        await publish("running", sample_time=now.isoformat())
+        assert await guard.observe(result) is None
+        await publish("running", value=False)
+        pending = await guard.observe(result)
+        assert pending and pending.state == "PENDING" and pending.value is False
+        await publish("running")
+        confirmed = await guard.observe(result)
+        assert confirmed and confirmed.state == "CONFIRMED" and confirmed.at and confirmed.at > now
+        late = await guard.observe(replace(result, dispatched_at=now - timedelta(minutes=2)))
+        assert late and late.state == "TIMEOUT" and late.value is None
         for bad in (
             replace(command, value=False),
             replace(command, point_id="remote"),

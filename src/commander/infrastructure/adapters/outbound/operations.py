@@ -7,9 +7,9 @@ import json
 import math
 import os
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
-from commander.domain.command import CommandSpec
+from commander.domain.command import CommandResult, CommandSpec, Feedback
 from commander.infrastructure.runtime_config import CommanderPlan
 from contracts import configuration_pb2 as pb
 from contracts.scalar_codec import decode_scalar
@@ -169,6 +169,45 @@ class OperationGuard:
         ):
             raise ValueError("outside approved bounds")
         return op
+
+    async def observe(self, result: CommandResult) -> Feedback | None:
+        """Only a fresh independent sample after dispatch can confirm business effect."""
+        sent = result.dispatched_at
+        spec = result.command.spec
+        if not sent or not spec.operation_id:
+            return None
+        policy = self.policies.get(spec.operation_id)
+        if not policy or spec.config_reference != self.plan.config_hash:
+            return Feedback("UNAVAILABLE")
+        op = policy.operation_spec
+        try:
+            end = sent + timedelta(milliseconds=op.timeout_ms)
+        except OverflowError:
+            return Feedback("UNAVAILABLE")
+        now = datetime.now(UTC)
+        if not _active(policy, now):
+            return Feedback("UNAVAILABLE", tolerance=op.tolerance)
+        try:
+            source = self.source(op.feedback_role, now)
+            async with asyncio.timeout(1):
+                (blob,) = await source.reader.mget((source.key,))
+            now = datetime.now(UTC)
+            sample = source.parse(blob, now)
+            if sent < sample.at <= end and _active(policy, now):
+                desired = spec.value
+                if isinstance(desired, bool):
+                    match = sample.value is desired
+                elif isinstance(desired, int | float) and not isinstance(sample.value, bool):
+                    match = abs(sample.value - desired) <= op.tolerance
+                else:
+                    raise ValueError("invalid feedback type")
+                state = "CONFIRMED" if match else ("PENDING" if now < end else "TIMEOUT")
+                return Feedback(state, sample.at, sample.value, op.tolerance)
+        except (ValueError, KeyError, TypeError, OverflowError, OSError, EOFError, RuntimeError):
+            pass
+        if datetime.now(UTC) >= end:
+            return Feedback("TIMEOUT", tolerance=op.tolerance)
+        return None
 
     async def check(self, spec: CommandSpec, caller: str) -> None:
         try:

@@ -18,6 +18,7 @@ from commander.domain.command import (
     CommandSpec,
 )
 from contracts import commander_pb2, commander_pb2_grpc, common_pb2
+from contracts.scalar_codec import encode_scalar
 from core.application.errors import ConfigError
 from core.domain import DeviceId, PointAccess
 
@@ -282,7 +283,17 @@ class CommanderRpc(commander_pb2_grpc.CommanderServiceServicer):
         )
         if not settled and result.state.value == "UNKNOWN":
             settled = await self._boundary.service.control.has_settlement(result.command.command_id)
+        feedback = None
+        if result.command.spec.operation_id and result.dispatched_at:
+            feedback = await self._boundary.service.control.feedback(result.command.command_id)
         return commander_pb2.GetCommandResultResponse(
+            feedback_state=feedback.state
+            if feedback
+            else ("PENDING" if result.command.spec.operation_id and result.dispatched_at else ""),
+            feedback_at=_timestamp(feedback.at) if feedback and feedback.at else None,
+            feedback_value=encode_scalar(feedback.value)
+            if feedback and feedback.value is not None
+            else None,
             command_id=result.command.command_id,
             state=result.state.value,
             outcome=result.outcome.value if result.outcome is not None else "",

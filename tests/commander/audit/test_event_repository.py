@@ -476,3 +476,57 @@ def test_dispatch_evidence_preserves_first_native_write_across_restart(tmp_path:
         assert result.dispatched_at == instant
     finally:
         reopened.close()
+
+
+@pytest.mark.parametrize("confirmed", [False, True])
+def test_feedback_is_append_only_and_separate_from_protocol(
+    tmp_path: Path, confirmed: bool
+) -> None:
+    from dataclasses import replace
+    from datetime import timedelta
+
+    from commander.domain.command import Feedback
+
+    path = tmp_path / "feedback.db"
+    buffer = BufferedJournal(task_ids={"WT01": "cmd-task"})
+    (command,) = buffer.accept(
+        [replace(_spec(), operation_id="op")], caller_id="web_operator", request_id="test"
+    )
+    key = command.command_id
+    sent = command.received_at
+    buffer.transition(key, CommandState.EXECUTING)
+    buffer.record_dispatch(key, sent)
+    buffer.transition(key, CommandState.SUCCEEDED, outcome=CommandOutcome.CONFIRMED_SUCCESS)
+    repo = EventRepository(path, retention_seconds=0)
+    try:
+        repo.append_events(buffer.snapshot(100))
+        for event in repo.pending_events():
+            repo.mark_published(event["event_id"])
+        assert repo.cleanup() == 0
+        with pytest.raises(RepositoryError):
+            repo.append_feedback(key, Feedback("CONFIRMED", sent, 12.5, 0.1))
+        repo.append_feedback(key, Feedback("PENDING", sent + timedelta(milliseconds=1), 3.0, 0.1))
+    finally:
+        repo.close()
+    repo = EventRepository(path, retention_seconds=0)
+    try:
+        assert repo.feedback_pending("", 16) == (repo.get(key),)
+        decision = (
+            Feedback("CONFIRMED", sent + timedelta(milliseconds=2), 12.5, 0.1)
+            if confirmed
+            else Feedback("TIMEOUT", tolerance=0.1)
+        )
+        repo.append_feedback(key, decision)
+        repo.append_feedback(key, decision)
+        evidence = repo.feedback(key)
+        assert evidence and evidence.state == decision.state
+        assert evidence.value == (12.5 if confirmed else 3.0)
+        assert _must(repo.get(key)).state is CommandState.SUCCEEDED
+        assert not repo.feedback_pending("", 16)
+        assert [e["event_type"] for e in repo.pending_events()] == ["FEEDBACK", "FEEDBACK"]
+        assert repo.cleanup() == 0
+        for event in repo.pending_events():
+            repo.mark_published(event["event_id"])
+        assert repo.cleanup() == 1
+    finally:
+        repo.close()
