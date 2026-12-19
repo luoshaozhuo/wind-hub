@@ -123,8 +123,8 @@ const hostCheck = computed(() => {
   if (!check) return
   const { ping, ssh, engine } = check
   return {
-    ping: ping ? '通过' : '未响应',
-    ssh: ssh ? '通过' : ping ? '不可用' : '未检查',
+    ping: ping === null ? '未检查' : ping ? '通过' : '未响应',
+    ssh: ssh === null ? '未检查' : ssh ? '通过' : ping ? '不可用' : '未检查',
     engine: { ready: '可用', missing: '未安装', unavailable: '不可用', unchecked: '未检查' }[
       engine
     ],

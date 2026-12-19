@@ -59,6 +59,7 @@ const metrics = [
         </div>
       </template>
       <div
+        v-if="host.usage"
         class="overview-gauges"
         :class="{ 'overview-gauges-stale': host.managementReachability !== 'reachable' }"
       >

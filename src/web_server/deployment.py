@@ -47,11 +47,15 @@ def inspect(r: Request, farm: str) -> tuple[dict, dict]:
     address = config["address"]
     units = []
     managed = {}
+    engines = set()
+    networks_by_name = {}
     for node in plan["nodes"]:
         require(node["hostname"] == host and node["address"] == address, 412)
         for name in node["services"]:
             require(name in config["limits"] and name not in managed, 412)
             observed = managed_plan([name], settings(config, [name]))
+            engines.add(observed["host"])
+            require(len(engines) == 1, 409, "部署检查期间容器引擎发生变化")
             managed[name] = observed["plan_digest"]
             instance = observed["instances"][name]
             current = instance["current"]
@@ -59,12 +63,22 @@ def inspect(r: Request, farm: str) -> tuple[dict, dict]:
                 "running": "running", "created": "stopped", "exited": "stopped"
             }.get(current["state"], "unknown")
             networks = [dict(name=k, driver=observed["networks"][k][1]) for k in instance["networks"]]
-            units.append(dict(id=name, title=name, hostId=host, hostname=host, networks=networks,
+            networks_by_name.update({network["name"]: network for network in networks})
+            units.append(dict(id=name, title=name, hostId=host, hostname=name, networks=networks,
                               runtime=runtime, manageable=True, deleteSupported=False, telemetry=None,
                               info=[dict(label="镜像摘要", value=instance["image"])], health=None))
     version = digest(encode([basis, managed]))
-    return dict(farm_id=farm, plan_digest=version, compose=plan, units=units, hosts=config.get("hosts", []),
-                checks={}, servers=config.get("servers", []), images=config["images"],
+    # 只有 Docker 引擎与容器是本次实测。不能从引擎可用推断 SSH、ICMP 或业务健康。
+    checks = {}
+    hosts = []
+    if engines:
+        checks[host] = dict(ping=None, ssh=None, engine="ready", status="ready")
+        hosts.append(dict(id=host, address=address, sampledAt=stamp(now()), docker="running",
+                          managementReachability="reachable", observationReachability="reachable",
+                          firewall=dict(backend="未检查", rules="未检查"), usage=None,
+                          listening=None, published=None, networks=list(networks_by_name.values())))
+    return dict(farm_id=farm, plan_digest=version, compose=plan, units=units, hosts=hosts,
+                checks=checks, servers=config.get("servers", []), images=config["images"],
                 plan=config["topology"], endpoints=config.get("endpoints", []), edges=config.get("edges", [])), managed
 
 
@@ -113,6 +127,10 @@ def operate(r: Request, body: dict) -> dict:
     require(view["plan_digest"] == body["plan_digest"], 409)
     name = target.get("id") or target.get("instance") or target.get("role")
     require(name in managed, 403)
+    if action == "install":
+        spec = view["compose"]["doc"]["services"][name]
+        role = spec.get("x-wind-hub-role", name)
+        require(target.get("role") == role and target.get("hostname") == config["hostname"], 409)
     actual = execute[action]([name], managed[name], settings(config, [name]))[name]
     return dict(farm_id=farm, action=action, operation_id=r.state.op,
                 items=[dict(id=name, state="completed", actual=actual["state"])])

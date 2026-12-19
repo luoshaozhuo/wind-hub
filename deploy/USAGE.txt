@@ -240,3 +240,21 @@ feedbackCodeP/Q 和场级 confirmedUnitsP/Q，feedback_codes 显式映射现场�
 analysis[风场ID].devices 按页面设备标识设置 id 及 points，wind、power、load、
 model、regime 各自指定 id 和 unit。对照设备用 comparison 指定，疲劳材料用
 material 设置 slope、section_modulus_m3、reference_mpa、reference_cycles。
+
+Web 本地探针和工作库恢复
+GET /health/live 检查进程响应，GET /health/ready 检查本地管理库与管理员入口。
+两个探针均无响应正文，不代表下游服务或工作库健康。代理应转发这两个路径并禁用缓存。
+工作库以管理库 workspace 记录为准。请一致备份工作、管理、备份卷和身份密钥，
+不要单独覆盖 working.sqlite3 或按修改时间挑选活动版本。活动文件缺失或损坏时，
+由初始化管理员在工作库错误页面核对摘要并确认恢复，恢复使用同摘要独立备份。
+若备份也不可用，保留现有卷，停服后从一致备份恢复。不得清空管理库重新初始化。
+
+任务与部署授权
+任务查询须配置 GetServiceInfo、GetServiceStatus、GetCapabilities 和该任务的查询方法。
+生成服务另需 ListScenarios 与 GetGeneration。查询凭据与启停凭据按方法分别配置。
+已登记的任务变更前必须查证已停止，运行状态不可核实则拒绝变更。
+deployment[风场ID] 的 hostname、address 必须对应实际受管引擎，compose_file 使用绝对路径，
+configuration_endpoint 指向当前域，limits 按服务名填写 [毫核数, 内存字节数]。
+compose 使用 doc、nodes、baseline，另配 images 与 topology。各 binding 的 compose_name
+填写受管服务名，第三方实例由 infrastructure 按服务名映射到类型。启用评价服务时
+同时设置 enable_evaluator。单个风场当前支持一个受管引擎，保留容器引擎的权限隔离。

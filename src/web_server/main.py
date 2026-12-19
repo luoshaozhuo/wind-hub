@@ -6,7 +6,7 @@ import json
 import os
 import sqlite3
 import threading
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -105,17 +105,18 @@ def create_app(config: dict) -> FastAPI:
         return Response(status_code=200)
 
     @app.get("/health/ready")
-    async def ready() -> Response:
-        state = app.state
-        if not hasattr(state, "project"):
+    def ready() -> Response:
+        if not hasattr(app.state, "project"):
             return Response(status_code=503)
-        async with state.lock:
-            try:
-                state.db.execute("SELECT id FROM account LIMIT 1").fetchone()
-                state.db.execute("SELECT seq FROM audit ORDER BY seq DESC LIMIT 1").fetchone()
-            except sqlite3.Error:
-                return Response(status_code=503)
-        return Response(status_code=200)
+        # 独立读取已提交状态，避免下游 RPC 或部署持锁期间误报管理服务失联。
+        path = Path(config["audit_dir"]).resolve() / "management.sqlite3"
+        try:
+            with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
+                admin = db.execute("SELECT enabled FROM account WHERE id='admin'").fetchone()
+                db.execute("SELECT seq FROM audit ORDER BY seq DESC LIMIT 1").fetchone()
+        except sqlite3.Error:
+            return Response(status_code=503)
+        return Response(status_code=200 if admin == (1,) else 503)
 
     if config.get("static_dir"):
         app.mount("/", StaticFiles(directory=config["static_dir"], html=True))

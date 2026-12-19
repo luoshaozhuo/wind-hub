@@ -103,10 +103,10 @@ const available = (action: Lifecycle) =>
           <h3 class="app-section-title"><span>02</span> Ports</h3>
           <el-descriptions :column="1" border size="small">
             <el-descriptions-item label="主机监听">{{
-              host.listening.join('、') || '无'
+              host.listening ? host.listening.join('、') || '无' : '未检查'
             }}</el-descriptions-item>
             <el-descriptions-item label="Docker 发布">{{
-              host.published.join('、') || '无'
+              host.published ? host.published.join('、') || '无' : '未检查'
             }}</el-descriptions-item>
           </el-descriptions>
         </section>

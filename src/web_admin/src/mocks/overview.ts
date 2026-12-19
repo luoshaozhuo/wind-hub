@@ -549,7 +549,7 @@ function readFarmSnapshot(farm: string, retry = false): Overview {
         cpu: latest.cpu,
         memory: latest.memory,
         disk:
-          previous?.usage.disk ?? 38 + (phase % 30) + Math.round(sampleStep(tick, phase + 6) / 2),
+          previous?.usage?.disk ?? 38 + (phase % 30) + Math.round(sampleStep(tick, phase + 6) / 2),
         rxMbps: (64 + (phase % 45) + 5 * sampleStep(tick, phase + 1)) / 10,
         txMbps: (36 + (phase % 32) + 3 * sampleStep(tick, phase + 7)) / 10,
         trend: history[history.length - 1]?.at === at ? history : [...history, latest],

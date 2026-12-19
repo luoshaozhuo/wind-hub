@@ -26,8 +26,8 @@ export type DeploymentSnapshot = Overview & {
   checks: Record<
     string,
     {
-      ping: boolean
-      ssh: boolean
+      ping: boolean | null
+      ssh: boolean | null
       engine: 'ready' | 'missing' | 'unavailable' | 'unchecked'
       status: HostStatus
     }

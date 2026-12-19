@@ -20,11 +20,11 @@ export type Host = {
   observationReachability?: Reachability
   lastRetryAt?: string
   sampledAt: string
-  usage: { cpu: number; memory: number; disk: number }
+  usage: { cpu: number; memory: number; disk: number } | null
   resources?: HostResources
   firewall: { backend: string; rules: string }
-  listening: string[]
-  published: string[]
+  listening: string[] | null
+  published: string[] | null
   docker: Runtime
   networks: Network[]
 }

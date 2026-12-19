@@ -95,7 +95,7 @@ const pending = computed(() => {
         metadata(node, name)?.runtime === 'not-installed' &&
         !serviceRows(node.hostname).some((i) => i.id === name)
       )
-        result.push({ node, name, role })
+        result.push({ node, name, role, instance: name })
     }
     for (const service of serviceRows(node.hostname)) {
       const state = metadata(node, service.id)?.runtime
