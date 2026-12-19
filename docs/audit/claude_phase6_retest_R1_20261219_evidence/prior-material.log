@@ -1,0 +1,8 @@
+expected 0.064
+fatigue DB Arrow XLSX 1 6072
+actual [['样本数', '129'], ['Miner 损伤', '0']]
+Traceback (most recent call last):
+  File "/tmp/r1.SYTD/material.py", line 75, in <module>
+    assert math.isclose(float(dict(result['metrics'])['Miner 损伤']),float(expected))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError

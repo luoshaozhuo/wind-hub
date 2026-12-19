@@ -1,0 +1,55 @@
+numpy 2.3.5 2.3.5 2.3.5
+scipy 1.17.0 1.17.0 1.17.0
+scikit-learn 1.8.0 1.8.0 1.8.0
+statsmodels 0.14.6 0.14.6 0.14.6
+rainflow 3.2.0 3.2.0 3.2.0
+polars 1.35.2 1.35.2 1.35.2
+pyarrow 22.0.0 22.0.0 22.0.0
+XlsxWriter 3.2.9 3.2.9 3.2.9
+class pyarrow Schema <class 'pyarrow.lib.Schema'>
+class pyarrow Table <class 'pyarrow.lib.Table'>
+from_pylist cls, mapping: list[dict[str, Any]] (mapping, schema=None, metadata=None)
+replace_schema_metadata self, metadata: Mapping[bytes, bytes] (self, metadata=None)
+to_pylist self (self, *, maps_as_pydicts=None)
+class pyarrow Buffer <class 'pyarrow.lib.Buffer'>
+to_pybytes self (self)
+class pyarrow BufferOutputStream <class 'pyarrow.lib.BufferOutputStream'>
+getvalue self (self)
+class pyarrow RecordBatchWriter None
+class pyarrow RecordBatchStreamReader <class 'pyarrow.ipc.RecordBatchStreamReader'>
+read_all self (self)
+class pyarrow _IPC None
+rainflow count_cycles series: ArrayLike (series, ndigits=None, nbins=None, binsize=None)
+scipy.signal welch x: ArrayLike, *, fs: float, window: str, nperseg: int, noverlap: int, detrend: str (x, fs=1.0, window='hann_periodic', nperseg=None, noverlap=None, nfft=None, detrend='constant', return_onesided=True, scaling='density', axis=-1, average='mean')
+scipy.signal spectrogram x: ArrayLike, *, fs: float, window: str, nperseg: int, noverlap: int, detrend: str (x, fs=1.0, window=('tukey_periodic', 0.25), nperseg=None, noverlap=None, nfft=None, detrend='constant', return_onesided=True, scaling='density', axis=-1, mode='psd')
+class scipy.stats PearsonRResult None
+scipy.stats pearsonr x: ArrayLike, y: ArrayLike (x, y, *, alternative='two-sided', method=None, axis=0)
+class sklearn.cluster KMeans <class 'sklearn.cluster._kmeans.KMeans'>
+__init__ self, *, n_clusters: int, n_init: int, random_state: int (self, n_clusters=8, *, init='k-means++', n_init='auto', max_iter=300, tol=0.0001, verbose=0, random_state=None, copy_x=True, algorithm='lloyd')
+fit_predict self, x: ArrayLike, / (self, X, y=None, sample_weight=None)
+class sklearn.decomposition PCA <class 'sklearn.decomposition._pca.PCA'>
+__init__ self, *, n_components: int (self, n_components=None, *, copy=True, whiten=False, svd_solver='auto', tol=0.0, iterated_power='auto', n_oversamples=10, power_iteration_normalizer='auto', random_state=None)
+fit_transform self, x: ArrayLike, / (self, X, y=None)
+class sklearn.linear_model LinearRegression <class 'sklearn.linear_model._base.LinearRegression'>
+fit self, x: ArrayLike, y: ArrayLike, / (self, X, y, sample_weight=None)
+predict self, x: ArrayLike, / (self, X)
+class sklearn.linear_model LogisticRegression <class 'sklearn.linear_model._logistic.LogisticRegression'>
+fit self, x: ArrayLike, y: ArrayLike, / (self, X, y, sample_weight=None)
+predict self, x: ArrayLike, / (self, X)
+sklearn.metrics confusion_matrix y_true: ArrayLike, y_pred: ArrayLike, *, labels: ArrayLike (y_true, y_pred, *, labels=None, sample_weight=None, normalize=None)
+class sklearn.preprocessing StandardScaler <class 'sklearn.preprocessing._data.StandardScaler'>
+fit_transform self, x: ArrayLike, / (self, X, y=None, **fit_params)
+statsmodels.api add_constant data: ArrayLike, *, has_constant: str (data, prepend=True, has_constant='skip')
+class statsmodels.api RegressionResults None
+class statsmodels.api OLS <class 'statsmodels.regression.linear_model.OLS'>
+__init__ self, endog: ArrayLike, exog: ArrayLike (self, endog, exog=None, missing='none', hasconst=None, **kwargs)
+fit self (self, method: "Literal['pinv', 'qr']" = 'pinv', cov_type: "Literal['nonrobust', 'fixed scale', 'HC0', 'HC1', 'HC2', 'HC3', 'HAC', 'hac-panel', 'hac-groupsum', 'cluster']" = 'nonrobust', cov_kwds=None, use_t: 'bool | None' = None, **kwargs)
+class xlsxwriter Worksheet None
+class xlsxwriter Workbook <class 'xlsxwriter.workbook.Workbook'>
+__init__ self, filename: BytesIO, options: Mapping[str, bool] (self, filename: Union[str, IO[~AnyStr], os.PathLike, NoneType] = None, options: Optional[Dict[str, Any]] = None) -> None
+add_worksheet self, name: str (self, name: Optional[str] = None, worksheet_class=None) -> xlsxwriter.worksheet.Worksheet
+__exit__ self, exc_type: type[BaseException] | None, exc_value: BaseException | None, traceback: object (self, type, value, traceback) -> None
+logistic dtype int64 int64
+logistic dtype <U1 <U1
+linear float32
+kmeans int32

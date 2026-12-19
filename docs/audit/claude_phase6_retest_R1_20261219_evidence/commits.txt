@@ -1,0 +1,95 @@
+23393276aff0afd60419d195151ddbd54b2fb455 60bd43e4f6af5bb5fb80e14689fd3e12d221b3aa 5aa88cadf976d1e5b7dbff769b69f71a4ae8c8d2 2026-12-19T19:24:05+08:00 test: place browser scenarios under the canonical e2e owner
+
+ src/web_admin/playwright.config.ts                     | 2 +-
+ src/web_admin/playwright.mock.config.ts                | 2 +-
+ src/web_admin/playwright.real.config.ts                | 4 ++--
+ tests/{web_admin/e2e => e2e/web}/login.spec.ts         | 0
+ tests/{web_admin/e2e => e2e/web}/mock.spec.ts          | 0
+ tests/{web_admin/e2e => e2e/web}/real_backend.spec.ts  | 0
+ tests/{web_admin/e2e => e2e/web}/real_backend_stack.py | 0
+ tests/{web_admin/e2e => e2e/web}/routes.ts             | 0
+ 8 files changed, 4 insertions(+), 4 deletions(-)
+5aa88cadf976d1e5b7dbff769b69f71a4ae8c8d2 e1ea65c593217d5bde3debdbe253221ebb4e0628 4be8d6af00597688899b47e83e6bac3a47fcc126 2026-12-19T19:10:54+08:00 test: restore offline Web contract checks and authenticated HTTPS browser coverage
+
+ scripts/generate_api_contract.py          | 48 +++++++++++++++++++++++
+ src/web_admin/playwright.config.ts        |  2 +-
+ src/web_admin/playwright.real.config.ts   | 37 +++++++-----------
+ tests/contracts/test_web_preferences.py   | 42 ++++++++++++++++++++
+ tests/web_admin/e2e/login.spec.ts         | 17 ++++++++
+ tests/web_admin/e2e/mock.spec.ts          |  8 ++++
+ tests/web_admin/e2e/real_backend.spec.ts  | 29 ++++++++++++++
+ tests/web_admin/e2e/real_backend_stack.py | 64 +++++++++++++++++++++++++++++++
+ tests/web_admin/e2e/routes.ts             | 39 +++++++++++++++++++
+ 9 files changed, 261 insertions(+), 25 deletions(-)
+4be8d6af00597688899b47e83e6bac3a47fcc126 b00f80b825923170816856d059f6bbc57aabb9ab 3d6862632d22d0c9956f6c111b7e9565644c07e3 2026-12-19T18:51:00+08:00 fix: isolate Web configuration codecs, enforce wire boundaries and check cross-host owners; resolve static findings
+
+ src/commander/infrastructure/control_archive.py    |   3 +-
+ src/configuration_service/backup.py                |   6 +-
+ src/configuration_service/domain_policy.py         |   2 +-
+ src/configuration_service/server.py                |   4 +-
+ .../infrastructure/configuration_client.py         |  11 +-
+ src/deployment/service.py                          |  43 +-
+ src/energy_evaluator/infrastructure/continuous.py  |   6 +-
+ src/energy_evaluator/infrastructure/replay.py      |   4 +-
+ src/energy_evaluator/infrastructure/tracking.py    |   2 +-
+ .../adapters/outbound/commander_client.py          |   3 +-
+ src/energy_manager/infrastructure/cycle_runner.py  |  14 +-
+ .../infrastructure/adapters/inbound/grpc_server.py |   2 +-
+ .../adapters/outbound/control_trace.py             |  15 +-
+ src/storage_service/main.py                        |   2 +-
+ src/web_server/analysis.py                         | 107 ++---
+ src/web_server/artifacts.py                        |  80 ++--
+ src/web_server/compute.py                          |  60 +--
+ src/web_server/config_codec.py                     | 219 ++++++++++
+ src/web_server/deployment.py                       | 268 ++++++------
+ src/web_server/energy.py                           | 192 ++++-----
+ src/web_server/events.py                           |  85 ++--
+ src/web_server/governance.py                       |  45 +-
+ src/web_server/history.py                          | 106 +++--
+ src/web_server/identity.py                         |  59 +--
+ src/web_server/main.py                             |  18 +-
+ src/web_server/monitor.py                          | 347 ++++++++-------
+ src/web_server/observations.py                     |  64 ++-
+ src/web_server/operations.py                       | 465 +++++++++++----------
+ src/web_server/policies.py                         | 128 ++----
+ src/web_server/project.py                          |  96 +++--
+ src/web_server/publication.py                      |  80 ++--
+ src/web_server/replicate.py                        |  82 +---
+ src/web_server/routes.py                           |  31 +-
+ src/web_server/rpc.py                              |  33 +-
+ src/web_server/runtime.py                          | 131 +++---
+ src/web_server/store.py                            |  16 +-
+ src/web_server/stream.py                           | 138 +++---
+ tests/core/architecture/test_rpc_boundary.py       |  12 +
+ 38 files changed, 1644 insertions(+), 1335 deletions(-)
+3d6862632d22d0c9956f6c111b7e9565644c07e3 d1198db3b02ca94c0e293f968de4f02f80952f01 a43fb6b421768ef010b4e8a83826ee11155d3b14 2026-12-19T18:50:32+08:00 build: align development dependencies with Web image and type scientific library interfaces
+
+ poetry.lock                       | 612 +++++++++++++++++++++++++++++++++++++-
+ pyproject.toml                    |  11 +
+ typings/pyarrow.pyi               |  32 ++
+ typings/rainflow.pyi              |   3 +
+ typings/scipy/__init__.pyi        |   1 +
+ typings/scipy/signal.pyi          |  11 +
+ typings/scipy/stats.pyi           |   6 +
+ typings/sklearn/__init__.pyi      |   1 +
+ typings/sklearn/cluster.pyi       |   6 +
+ typings/sklearn/decomposition.pyi |   7 +
+ typings/sklearn/linear_model.pyi  |  12 +
+ typings/sklearn/metrics.pyi       |   6 +
+ typings/sklearn/preprocessing.pyi |   5 +
+ typings/statsmodels/__init__.pyi  |   1 +
+ typings/statsmodels/api.pyi       |  12 +
+ typings/xlsxwriter.pyi            |  16 +
+ 16 files changed, 737 insertions(+), 5 deletions(-)
+a43fb6b421768ef010b4e8a83826ee11155d3b14 4236da873627d9e08206f2014eeeb5f39afcb1b5 1e55f4bdbfa381daf3e826da0305a4aae4d0b22f 2026-12-19T18:42:10+08:00 fix(deployment): pin Docker contexts per registered host and preflight identities before fan-out
+
+ src/deployment/service.py                          |  62 ++++++---
+ src/web_server/deployment.py                       | 149 +++++++++++++++------
+ .../deployment/test_shared_deployment_service.py   |  17 ++-
+ 3 files changed, 159 insertions(+), 69 deletions(-)
+1e55f4bdbfa381daf3e826da0305a4aae4d0b22f 6e68fdd64a8780cb1369cade15e935b678bef981 04e364fb9aef65fafbf49cd1f1a9c9423acb12de 2026-12-19T18:39:22+08:00 fix: share EM cycle timestamp, validate display preferences and reject numerical overflow
+
+ src/energy_manager/infrastructure/cycle_runner.py |  7 ++++---
+ src/web_server/compute.py                         | 16 ++++++++++++++++
+ src/web_server/identity.py                        | 11 +++++++++--
+ 3 files changed, 29 insertions(+), 5 deletions(-)

@@ -1,0 +1,250 @@
+energy_evaluator/infrastructure/adapters/inbound/business.py	new prefix	5 6
+energy_evaluator/infrastructure/adapters/inbound/common.py	new prefix	11 12
+energy_evaluator/infrastructure/adapters/inbound/rpc.py	new prefix	12 13
+energy_evaluator/infrastructure/adapters/outbound/conditions.py	new prefix	14
+energy_evaluator/infrastructure/adapters/outbound/execution.py	new prefix	13 14 15
+energy_evaluator/infrastructure/adapters/outbound/history.py	new prefix	9 10
+energy_evaluator/infrastructure/adapters/outbound/ledger.py	new prefix	17 19 20
+energy_evaluator/infrastructure/adapters/outbound/queries.py	new prefix	9 10
+energy_evaluator/infrastructure/continuous.py	new prefix	14
+energy_evaluator/infrastructure/ingestion.py	new prefix	6 7
+energy_evaluator/infrastructure/replay.py	new prefix	12 13 14
+energy_evaluator/infrastructure/service.py	new prefix	9 10 11
+energy_evaluator/infrastructure/tasks.py	new prefix	8 9
+energy_evaluator/infrastructure/tracking.py	new prefix	7
+energy_evaluator/main.py	new prefix	13 66 67 80 96 108
+web_server/energy.py	removed	-
+web_server/history.py	removed	-
+web_server/monitor.py	removed	-
+web_server/observations.py	removed	-
+web_server/policies.py	removed	-
+web_server/replicate.py	removed	-
+web_server/rpc.py	new prefix	39 62 144
+web_server/stream.py	new prefix	27 159 270
+count 23
+src/cli/rpc_reflection.py 9 from google.protobuf.descriptor_pb2 import FieldDescriptorProto, FileDescriptorProto
+src/cli/rpc_commands.py 16 from google.protobuf.descriptor_pb2 import FieldDescriptorProto
+src/cli/rpc_commands.py 22 from contracts import collector_pb2, commander_pb2, common_pb2, common_pb2_grpc, configuration_pb2, data_gener
+src/cli/configuration_commands.py 21 from contracts import common_pb2 as common_pb
+src/cli/configuration_commands.py 22 from contracts import common_pb2_grpc as common_rpc
+src/cli/configuration_commands.py 23 from contracts import configuration_pb2 as config_pb
+src/cli/configuration_commands.py 24 from contracts import configuration_pb2_grpc as config_rpc
+src/cli/main.py 24 from contracts import common_pb2 as common_pb
+src/cli/main.py 25 from contracts import common_pb2_grpc as common_rpc
+src/web_server/observations.py 15 from .config_codec import device_identity
+src/web_server/runtime.py 360 op.HasField('value')
+src/web_server/runtime.py 365 op.HasField('value')
+src/web_server/stream.py 14 from .config_codec import effective
+src/web_server/stream.py 27 from contracts import energy_manager_pb2 as em
+src/web_server/stream.py 159 from contracts import energy_manager_pb2 as em
+src/web_server/stream.py 270 from contracts import energy_manager_pb2 as em
+src/web_server/stream.py 124 observation.HasField('calculation')
+src/web_server/stream.py 112 data.value.WhichOneof('kind')
+src/web_server/stream.py 89 update.HasField('submitted_at')
+src/web_server/stream.py 91 item.HasField('dispatched_at')
+src/web_server/stream.py 141 output.HasField('p_set_kw')
+src/web_server/stream.py 143 output.HasField('q_set_kvar')
+src/web_server/stream.py 296 sample.value.WhichOneof('kind')
+src/web_server/stream.py 207 frame.HasField('data')
+src/web_server/stream.py 287 frame.HasField('data')
+src/web_server/rpc.py 144 from google.protobuf.timestamp_pb2 import Timestamp
+src/web_server/rpc.py 39 import_module(f'contracts.{name}_pb2')
+src/web_server/rpc.py 62 import_module(f'contracts.{name}_pb2_grpc')
+src/web_server/energy.py 7 from .config_codec import EnergyEvaluatorServiceConfig, effective, evaluation_config
+src/web_server/energy.py 158 condition.HasField('predicate')
+src/web_server/energy.py 167 condition.HasField('group')
+src/web_server/energy.py 161 threshold.WhichOneof('value')
+src/web_server/energy.py 185 p.WhichOneof('value')
+src/web_server/policies.py 9 from .config_codec import EXTRA, evaluation_items, policy_row
+src/web_server/policies.py 32 policy.WhichOneof('spec')
+src/web_server/policies.py 95 policy.SerializeToString(deterministic=True)
+src/web_server/monitor.py 20 from .config_codec import sink_snapshot
+src/web_server/replicate.py 8 from .config_codec import remap_binary
+src/web_server/operations.py 365 item.value.WhichOneof('kind')
+src/web_server/config_codec.py 7 from contracts.configuration_pb2 import RuntimeDevice, SinkRuntimeConfig
+src/web_server/config_codec.py 8 from contracts.energy_evaluator_config_pb2 import EnergyEvaluatorServiceConfig as EnergyEvaluatorServiceConfig
+src/web_server/config_codec.py 11 from contracts.energy_manager_config_pb2 import EnergyManagerRuntimeConfig
+src/web_server/config_codec.py 102 from contracts import configuration_pb2 as config
+src/web_server/config_codec.py 103 from contracts import energy_evaluator_config_pb2 as ee
+src/web_server/config_codec.py 104 from contracts import energy_manager_config_pb2 as em
+src/web_server/config_codec.py 160 from contracts import energy_evaluator_config_pb2 as ee
+src/web_server/config_codec.py 198 from contracts import configuration_pb2
+src/web_server/config_codec.py 199 from contracts import energy_evaluator_config_pb2 as ee
+src/web_server/config_codec.py 138 model.SerializeToString(deterministic=True)
+src/web_server/config_codec.py 219 value.SerializeToString(deterministic=True)
+src/web_server/config_codec.py 172 getattr(ee, model).FromString(row['options'])
+src/web_server/config_codec.py 208 value.SerializeToString(deterministic=True)
+src/web_server/history.py 23 value.WhichOneof('value')
+src/energy_manager/bootstrap.py 13 from contracts import common_pb2_grpc, configuration_pb2, energy_manager_pb2_grpc
+src/collector/main.py 26 from contracts import collector_pb2_grpc, common_pb2_grpc
+src/collector/main.py 27 from contracts import configuration_pb2 as config_pb
+src/industrial_gateway/main.py 14 from contracts import common_pb2_grpc, industrial_gateway_pb2_grpc
+src/industrial_gateway/main.py 15 from contracts import configuration_pb2 as config_pb
+src/contracts/evaluation_policy.py 5 from contracts import energy_evaluator_config_pb2 as cfg
+src/contracts/scalar_codec.py 12 from contracts import common_pb2 as pb
+src/configuration_service/mutations.py 20 from contracts import common_pb2
+src/configuration_service/mutations.py 21 from contracts import configuration_pb2 as pb
+src/configuration_service/resources.py 26 from contracts import configuration_pb2 as pb
+src/configuration_service/backup.py 21 from contracts import configuration_pb2 as pb
+src/configuration_service/evaluation_runtime.py 15 from contracts import configuration_pb2 as pb
+src/configuration_service/evaluation_runtime.py 16 from contracts import energy_evaluator_config_pb2 as ee
+src/configuration_service/sqlite_repository.py 24 from contracts import configuration_pb2 as pb
+src/configuration_service/server.py 22 from google.protobuf.any_pb2 import Any as ProtobufAny
+src/configuration_service/server.py 23 from google.protobuf.timestamp_pb2 import Timestamp
+src/configuration_service/server.py 37 from contracts import common_pb2 as common
+src/configuration_service/server.py 38 from contracts import common_pb2_grpc as common_rpc
+src/configuration_service/server.py 39 from contracts import configuration_pb2 as config
+src/configuration_service/server.py 40 from contracts import configuration_pb2_grpc as config_rpc
+src/configuration_service/energy_runtime.py 16 from contracts import energy_manager_config_pb2 as config_pb
+src/configuration_service/energy_runtime.py 17 from contracts import energy_manager_pb2 as energy_pb
+src/configuration_service/view_snapshot.py 12 from contracts import configuration_pb2 as pb
+src/configuration_service/runtime_tables.py 7 from contracts import configuration_pb2 as pb
+src/configuration_service/domain_policy.py 12 from contracts import configuration_pb2 as pb
+src/configuration_service/domain_policy.py 355 from contracts import energy_manager_config_pb2 as em
+src/configuration_service/main.py 26 from contracts import common_pb2_grpc, configuration_pb2_grpc
+src/configuration_service/main.py 27 from contracts import configuration_pb2 as config_pb
+src/storage_service/main.py 16 from contracts import common_pb2_grpc, storage_service_pb2_grpc
+src/storage_service/main.py 17 from contracts import configuration_pb2 as config_pb
+src/energy_evaluator/main.py 13 from contracts import common_pb2_grpc, configuration_pb2, energy_evaluator_pb2_grpc
+src/data_generator/main.py 15 from contracts import common_pb2_grpc, data_generator_pb2_grpc
+src/data_generator/main.py 16 from contracts import configuration_pb2 as config_pb
+src/sink_service/main.py 14 from contracts import common_pb2_grpc, sink_service_pb2_grpc
+src/sink_service/main.py 15 from contracts import configuration_pb2 as config_pb
+src/commander/main.py 26 from contracts import commander_pb2_grpc, common_pb2_grpc
+src/commander/main.py 27 from contracts import configuration_pb2 as config_pb
+src/energy_manager/infrastructure/trials.py 13 from contracts import commander_pb2 as cmd
+src/energy_manager/infrastructure/trials.py 14 from contracts import energy_manager_config_pb2 as cfg
+src/energy_manager/infrastructure/trials.py 15 from contracts import energy_manager_pb2 as em
+src/energy_manager/infrastructure/service.py 17 from contracts import common_pb2 as common
+src/energy_manager/infrastructure/service.py 18 from contracts import configuration_pb2 as configuration
+src/energy_manager/infrastructure/service.py 19 from contracts import energy_manager_pb2 as em
+src/energy_manager/infrastructure/cycle_runner.py 17 from contracts import commander_pb2 as cmd
+src/energy_manager/infrastructure/cycle_runner.py 18 from contracts import energy_manager_pb2 as em
+src/energy_manager/infrastructure/trial_store.py 20 from contracts import energy_manager_config_pb2 as cfg
+src/energy_manager/infrastructure/trial_store.py 21 from contracts import energy_manager_pb2 as em
+src/energy_manager/infrastructure/config/device_config.py 15 from contracts import energy_manager_config_pb2 as cfg
+src/energy_manager/infrastructure/config/device_config.py 16 from contracts import energy_manager_pb2 as em
+src/energy_manager/infrastructure/config/runtime_config.py 13 from contracts import energy_manager_config_pb2 as cfg
+src/energy_manager/infrastructure/config/runtime_config.py 14 from contracts import energy_manager_pb2 as em
+src/energy_manager/infrastructure/adapters/inbound/observations.py 9 from contracts import energy_manager_pb2 as em
+src/energy_manager/infrastructure/adapters/inbound/grpc_service.py 13 from contracts import common_pb2 as common
+src/energy_manager/infrastructure/adapters/inbound/grpc_service.py 14 from contracts import common_pb2_grpc, energy_manager_pb2_grpc
+src/energy_manager/infrastructure/adapters/inbound/grpc_service.py 15 from contracts import energy_manager_pb2 as em
+src/energy_manager/infrastructure/adapters/inbound/watch_hub.py 15 from google.protobuf.any_pb2 import Any as ProtoAny
+src/energy_manager/infrastructure/adapters/inbound/watch_hub.py 19 from contracts import common_pb2 as common
+src/energy_manager/infrastructure/adapters/inbound/watch_hub.py 20 from contracts import energy_manager_pb2 as energy
+src/energy_manager/infrastructure/adapters/outbound/manual.py 12 from contracts import commander_pb2 as cmd
+src/energy_manager/infrastructure/adapters/outbound/commander_client.py 22 from google.protobuf.timestamp_pb2 import Timestamp
+src/energy_manager/infrastructure/adapters/outbound/commander_client.py 24 from contracts import commander_pb2 as cmd
+src/energy_manager/infrastructure/adapters/outbound/commander_client.py 25 from contracts import commander_pb2_grpc as cmd_grpc
+src/energy_manager/infrastructure/adapters/outbound/commander_client.py 26 from contracts import common_pb2 as common
+src/core/infrastructure/common_runtime.py 10 from google.protobuf.timestamp_pb2 import Timestamp
+src/core/infrastructure/common_runtime.py 12 from contracts import common_pb2 as common
+src/core/infrastructure/common_config.py 15 from google.protobuf.any_pb2 import Any as ProtobufAny
+src/core/infrastructure/common_config.py 16 from google.protobuf.timestamp_pb2 import Timestamp
+src/core/infrastructure/common_config.py 18 from contracts import common_pb2 as common
+src/core/infrastructure/runtime_config.py 16 from contracts import configuration_pb2 as config_pb
+src/core/infrastructure/runtime_config.py 17 from contracts import configuration_pb2_grpc as config_rpc
+src/core/infrastructure/control_archive.py 14 from contracts import storage_service_pb2 as pb
+src/core/infrastructure/control_archive.py 15 from contracts import storage_service_pb2_grpc as rpc
+src/core/configuration/semantic_archive.py 14 from contracts import configuration_pb2 as pb
+src/core/configuration/typed_domain.py 8 from contracts import configuration_pb2 as pb
+src/core/configuration/semantic_identity.py 13 from contracts import configuration_pb2 as pb
+src/core/configuration/iec104_history.py 9 from contracts import configuration_pb2 as pb
+src/collector/infrastructure/runtime_config.py 10 from contracts import configuration_pb2 as pb
+src/collector/infrastructure/adapters/inbound/grpc/service.py 19 from google.protobuf.timestamp_pb2 import Timestamp
+src/collector/infrastructure/adapters/inbound/grpc/service.py 24 from contracts import collector_pb2 as collector_pb
+src/collector/infrastructure/adapters/inbound/grpc/service.py 25 from contracts import collector_pb2_grpc as collector_rpc
+src/collector/infrastructure/adapters/inbound/grpc/service.py 26 from contracts import common_pb2 as common
+src/collector/infrastructure/adapters/inbound/grpc/service.py 27 from contracts import common_pb2_grpc as common_rpc
+src/industrial_gateway/infrastructure/runtime_config.py 14 from contracts import configuration_pb2 as config_pb
+src/industrial_gateway/infrastructure/adapters/inbound/grpc/service.py 12 from contracts import common_pb2 as common
+src/industrial_gateway/infrastructure/adapters/inbound/grpc/service.py 13 from contracts import common_pb2_grpc as common_rpc
+src/industrial_gateway/infrastructure/adapters/inbound/grpc/data_server.py 14 from google.protobuf.timestamp_pb2 import Timestamp
+src/industrial_gateway/infrastructure/adapters/inbound/grpc/data_server.py 16 from contracts import common_pb2 as common
+src/industrial_gateway/infrastructure/adapters/inbound/grpc/data_server.py 17 from contracts import industrial_gateway_pb2 as pb
+src/industrial_gateway/infrastructure/adapters/inbound/grpc/data_server.py 18 from contracts import industrial_gateway_pb2_grpc as rpc
+src/industrial_gateway/infrastructure/adapters/inbound/grpc/diagnostics.py 11 from contracts import common_pb2 as pb
+src/industrial_gateway/infrastructure/adapters/outbound/grpc/generator_client.py 14 from contracts import common_pb2 as common
+src/industrial_gateway/infrastructure/adapters/outbound/grpc/generator_client.py 15 from contracts import data_generator_pb2 as dg
+src/industrial_gateway/infrastructure/adapters/outbound/grpc/generator_client.py 16 from contracts import data_generator_pb2_grpc as dg_rpc
+src/industrial_gateway/infrastructure/adapters/outbound/grpc/commander_client.py 9 from google.protobuf.timestamp_pb2 import Timestamp
+src/industrial_gateway/infrastructure/adapters/outbound/grpc/commander_client.py 11 from contracts import commander_pb2 as pb
+src/industrial_gateway/infrastructure/adapters/outbound/grpc/commander_client.py 12 from contracts import commander_pb2_grpc as rpc
+src/industrial_gateway/infrastructure/adapters/outbound/grpc/commander_client.py 13 from contracts import common_pb2 as common
+src/storage_service/application/runtime_config.py 29 response.WhichOneof('config')
+src/storage_service/infrastructure/service.py 13 from contracts import common_pb2 as common
+src/storage_service/infrastructure/service.py 14 from contracts import common_pb2_grpc as common_rpc
+src/storage_service/infrastructure/instance_recovery_admission.py 38 import_module('taosws')
+src/storage_service/infrastructure/instance_recovery_stage.py 52 import_module('taosws')
+src/storage_service/infrastructure/instance_recovery_stage.py 74 import_module('taosws')
+src/storage_service/infrastructure/instance_recovery_stage.py 121 import_module('taosws')
+src/storage_service/infrastructure/schema_resolver.py 12 from contracts import configuration_pb2 as config_pb
+src/storage_service/infrastructure/adapters/inbound/grpc_server.py 24 from google.protobuf.timestamp_pb2 import Timestamp
+src/storage_service/infrastructure/adapters/inbound/grpc_server.py 26 from contracts import storage_service_pb2 as pb
+src/storage_service/infrastructure/adapters/inbound/grpc_server.py 27 from contracts import storage_service_pb2_grpc as rpc
+src/storage_service/infrastructure/adapters/outbound/tdengine_backend.py 214 import_module('taosws')
+src/storage_service/infrastructure/adapters/outbound/trace_periods.py 5 from contracts import configuration_pb2 as cfg
+src/storage_service/infrastructure/adapters/outbound/control_trace.py 12 from contracts import storage_service_pb2 as pb
+src/storage_service/infrastructure/adapters/outbound/tdengine_backup.py 259 import_module('taosws')
+src/energy_evaluator/infrastructure/replay.py 12 from contracts import energy_evaluator_config_pb2 as cfg
+src/energy_evaluator/infrastructure/replay.py 13 from contracts import energy_evaluator_pb2 as pb
+src/energy_evaluator/infrastructure/replay.py 14 from contracts import storage_service_pb2 as storage
+src/energy_evaluator/infrastructure/tasks.py 8 from contracts import energy_evaluator_config_pb2 as cfg
+src/energy_evaluator/infrastructure/tasks.py 9 from contracts import energy_evaluator_pb2 as rpc
+src/energy_evaluator/infrastructure/tracking.py 7 from contracts import energy_evaluator_pb2 as rpc
+src/energy_evaluator/infrastructure/service.py 9 from contracts import common_pb2 as common
+src/energy_evaluator/infrastructure/service.py 10 from contracts import configuration_pb2 as config
+src/energy_evaluator/infrastructure/service.py 11 from contracts import energy_evaluator_config_pb2 as cfg
+src/energy_evaluator/infrastructure/ingestion.py 6 from contracts import energy_evaluator_config_pb2 as cfg
+src/energy_evaluator/infrastructure/ingestion.py 7 from contracts import energy_evaluator_pb2 as rpc
+src/energy_evaluator/infrastructure/continuous.py 14 from contracts import energy_evaluator_pb2 as rpc
+src/energy_evaluator/infrastructure/adapters/inbound/common.py 11 from contracts import common_pb2 as pb
+src/energy_evaluator/infrastructure/adapters/inbound/common.py 12 from contracts import common_pb2_grpc as wire
+src/energy_evaluator/infrastructure/adapters/inbound/business.py 5 from contracts import configuration_pb2 as pb
+src/energy_evaluator/infrastructure/adapters/inbound/business.py 6 from contracts import energy_evaluator_config_pb2 as ee
+src/energy_evaluator/infrastructure/adapters/inbound/rpc.py 12 from contracts import energy_evaluator_pb2 as pb
+src/energy_evaluator/infrastructure/adapters/inbound/rpc.py 13 from contracts import energy_evaluator_pb2_grpc as wire
+src/energy_evaluator/infrastructure/adapters/outbound/execution.py 13 from contracts import common_pb2 as common
+src/energy_evaluator/infrastructure/adapters/outbound/execution.py 14 from contracts import common_pb2_grpc as wire
+src/energy_evaluator/infrastructure/adapters/outbound/execution.py 15 from contracts import energy_manager_pb2 as em
+src/energy_evaluator/infrastructure/adapters/outbound/ledger.py 17 from google.protobuf.timestamp_pb2 import Timestamp
+src/energy_evaluator/infrastructure/adapters/outbound/ledger.py 19 from contracts import energy_evaluator_config_pb2 as config
+src/energy_evaluator/infrastructure/adapters/outbound/ledger.py 20 from contracts import energy_evaluator_pb2 as rpc
+src/energy_evaluator/infrastructure/adapters/outbound/conditions.py 14 from contracts.energy_evaluator_config_pb2 import Condition
+src/energy_evaluator/infrastructure/adapters/outbound/queries.py 9 from contracts import energy_evaluator_config_pb2 as cfg
+src/energy_evaluator/infrastructure/adapters/outbound/queries.py 10 from contracts import energy_evaluator_pb2 as rpc
+src/energy_evaluator/infrastructure/adapters/outbound/history.py 9 from contracts import storage_service_pb2 as storage
+src/energy_evaluator/infrastructure/adapters/outbound/history.py 10 from contracts import storage_service_pb2_grpc as wire
+src/data_generator/infrastructure/metrics.py 11 from google.protobuf.timestamp_pb2 import Timestamp
+src/data_generator/infrastructure/metrics.py 13 from contracts import common_pb2 as common
+src/data_generator/infrastructure/adapters/inbound/service.py 12 from contracts import common_pb2 as common
+src/data_generator/infrastructure/adapters/inbound/service.py 13 from contracts import common_pb2_grpc as common_rpc
+src/data_generator/infrastructure/adapters/inbound/server.py 12 from google.protobuf.timestamp_pb2 import Timestamp
+src/data_generator/infrastructure/adapters/inbound/server.py 14 from contracts import common_pb2 as common
+src/data_generator/infrastructure/adapters/inbound/server.py 15 from contracts import data_generator_pb2 as dg
+src/data_generator/infrastructure/adapters/inbound/server.py 16 from contracts import data_generator_pb2_grpc as dg_rpc
+src/data_generator/infrastructure/adapters/outbound/gateway_rpc.py 7 from contracts import industrial_gateway_pb2, industrial_gateway_pb2_grpc
+src/deployment/infrastructure/configuration_client.py 11 from contracts import common_pb2 as common_pb
+src/deployment/infrastructure/configuration_client.py 12 from contracts import configuration_pb2 as configuration_pb
+src/deployment/infrastructure/configuration_client.py 13 from contracts import configuration_pb2_grpc as configuration_rpc
+src/sink_service/infrastructure/service.py 13 from contracts import common_pb2 as common
+src/sink_service/infrastructure/service.py 14 from contracts import common_pb2_grpc as common_rpc
+src/sink_service/infrastructure/service.py 15 from contracts import sink_service_pb2 as sink
+src/sink_service/infrastructure/service.py 16 from contracts import sink_service_pb2_grpc as sink_rpc
+src/sink_service/infrastructure/reliable_runtime.py 26 from contracts import configuration_pb2 as pb
+src/sink_service/infrastructure/runtime_config.py 8 from contracts import configuration_pb2 as pb
+src/sink_service/infrastructure/worker_process.py 18 from contracts import configuration_pb2 as configuration
+src/sink_service/infrastructure/adapters/outbound/gateway.py 12 from contracts import industrial_gateway_pb2 as gateway
+src/sink_service/infrastructure/adapters/outbound/gateway.py 13 from contracts import industrial_gateway_pb2_grpc as gateway_rpc
+src/sink_service/infrastructure/adapters/outbound/realtime_adapters.py 399 import_module('aiokafka')
+src/commander/application/config_manager.py 34 response.WhichOneof('config')
+src/commander/infrastructure/adapters/outbound/gateway.py 11 from google.protobuf.timestamp_pb2 import Timestamp
+src/commander/infrastructure/adapters/outbound/gateway.py 16 from contracts import common_pb2
+src/commander/infrastructure/adapters/outbound/gateway.py 17 from contracts import industrial_gateway_pb2 as gateway
+src/commander/infrastructure/adapters/outbound/gateway.py 18 from contracts import industrial_gateway_pb2_grpc as gateway_rpc
+src/commander/infrastructure/adapters/outbound/operations.py 14 from contracts import configuration_pb2 as pb
+src/commander/infrastructure/adapters/inbound/grpc/service.py 14 from contracts import common_pb2 as common
+src/commander/infrastructure/adapters/inbound/grpc/service.py 15 from contracts import common_pb2_grpc as common_rpc
+src/commander/infrastructure/adapters/inbound/grpc/server.py 12 from google.protobuf.timestamp_pb2 import Timestamp
+src/commander/infrastructure/adapters/inbound/grpc/server.py 20 from contracts import commander_pb2, commander_pb2_grpc, common_pb2

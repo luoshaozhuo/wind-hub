@@ -1,0 +1,117 @@
+1797678325 1797678378 0 k64 python3 -m pytest tests/storage_service/ingestion/test_storage_capacity_publisher.py -q --junitxml=/tmp/r1.SYTD/k64.xml
+1797678378 1797678428 0 diag64 env STORAGE_WIDE_RESULT_DIR=/tmp/r1.SYTD STORAGE_WIDE_PRODUCER_MAX_INFLIGHT=64 python3 /tmp/r1.SYTD/diag.py
+1797678428 1797678485 0 diag128 env STORAGE_WIDE_RESULT_DIR=/tmp/r1.SYTD STORAGE_WIDE_PRODUCER_MAX_INFLIGHT=128 python3 /tmp/r1.SYTD/diag.py
+1797678485 1797678546 1 diag256 env STORAGE_WIDE_RESULT_DIR=/tmp/r1.SYTD STORAGE_WIDE_PRODUCER_MAX_INFLIGHT=256 python3 /tmp/r1.SYTD/diag.py
+1797678548 1797678550 0 fresh python3 -m venv /tmp/r1.SYTD/fresh
+1797678550 1797678550 127 install env -u CONDA_PREFIX VIRTUAL_ENV=/tmp/r1.SYTD/fresh PATH=[local-path] PYTHONPATH=/tmp/wind6.KECZ/poetry ~/miniconda312/envs/wind-hub/bin/python3 -m poetry install --no-root --no-interaction
+1797678550 1797678551 0 freshcheck /tmp/r1.SYTD/fresh/bin/python -m pip check
+1797678546 1797678555 0 pref0 python3 -m pytest tests/contracts/test_web_preferences.py -q
+1797678555 1797678574 1 tryteste2e npm run test:e2e
+1797678574 1797678580 0 tryteste2emock npm run test:e2e:mock
+1797678558 1797678581 0 reinstall env -u CONDA_PREFIX VIRTUAL_ENV=/tmp/r1.SYTD/fresh PATH=[local-path] PYTHONPATH=/tmp/wind6.KECZ/poetry ~/miniconda312/envs/wind-hub/bin/python3 -m poetry install --no-root --no-interaction
+1797678581 1797678581 0 check2 /tmp/r1.SYTD/fresh/bin/python -m pip check
+1797678580 1797678584 0 tryteste2ereal npm run test:e2e:real
+1797678591 1797678595 0 fullinstall env -u CONDA_PREFIX VIRTUAL_ENV=/tmp/r1.SYTD/fresh PATH=[local-path] PYTHONPATH=/tmp/wind6.KECZ/poetry ~/miniconda312/envs/wind-hub/bin/python3 -m poetry install --extras all --no-root --no-interaction
+1797678595 1797678595 0 finalpip /tmp/r1.SYTD/fresh/bin/python -m pip check
+1797678610 1797678633 1 preteste2ereal npm run test:e2e:real
+1797678633 1797678641 0 preteste2emock npm run test:e2e:mock
+1797678641 1797678644 0 preteste2e npm run test:e2e
+1797678645 1797678649 0 deployed npm run test:e2e:real
+1797678657 1797678710 0 frozen64 env STORAGE_WIDE_RESULT_DIR=/tmp/r1.SYTD/capacity python3 -m pytest -q tests/storage_service/ingestion/test_storage_capacity_publisher.py --junitxml=/tmp/r1.SYTD/frozen64.xml
+1797678711 1797678711 0 environment python3 scripts/dev.py env
+1797678711 1797678712 0 lock env PYTHONPATH=/tmp/wind6.KECZ/poetry python3 -m poetry check --lock
+1797678712 1797678712 0 dependencies python3 -m pip list
+1797678712 1797678712 0 pipcheck python3 -m pip check
+1797678712 1797678712 0 ruff ruff check src tests scripts
+1797678712 1797678712 0 typings ruff check typings
+1797678712 1797678712 0 format ruff format --check src tests scripts
+1797678711 1797678723 0 npmci npm ci --no-audit --no-fund
+1797678710 1797678725 1 jobprobe python3 -u /tmp/r1.SYTD/jobprobe.py
+1797678725 1797678726 0 worker_check python3 -u /tmp/r1.SYTD/worker_check.py
+1797678726 1797678728 0 calculations python3 -u /tmp/r1.SYTD/calculations.py
+1797678712 1797678729 0 mypy mypy --no-incremental src
+1797678729 1797678729 0 imports lint-imports
+1797678728 1797678729 0 account python3 -u /tmp/r1.SYTD/account.py
+1797678729 1797678729 0 rpc python3 scripts/generate_rpc.py --check
+1797678729 1797678731 0 recovery python3 -u /tmp/r1.SYTD/recovery.py
+1797678729 1797678732 0 collect python3 -m pytest --collect-only -q
+1797678723 1797678732 0 ts npm exec -- vue-tsc --noEmit
+1797678732 1797678733 0 arch python3 -m pytest tests/core/architecture/test_rpc_boundary.py -q --junitxml=/tmp/r1.SYTD/arch.xml
+1797678732 1797678741 0 weblint npm run lint
+1797678733 1797678742 0 pref python3 -m pytest tests/contracts/test_web_preferences.py -q --junitxml=/tmp/r1.SYTD/pref.xml
+1797678733 1797678745 1 jobs /tmp/r1.SYTD/fresh/bin/python -u /tmp/r1.SYTD/jobs.py
+1797678741 1797678747 1 webformatcheck npm run format:check
+1797678747 1797678748 1 webcheckapi npm run check:api
+1797678744 1797678758 0 jobs_final /tmp/r1.SYTD/fresh/bin/python -u /tmp/r1.SYTD/jobs_final.py
+1797678748 1797678759 0 webtest npm run test
+1797678763 1797678764 0 boundaries python3 /tmp/r1.SYTD/boundary.py
+1797678759 1797678779 0 webbuild npm run build
+1797678742 1797678782 0 em python3 -m pytest tests/energy_manager/test_runtime_service.py -q --junitxml=/tmp/r1.SYTD/em.xml
+1797678779 1797678782 0 webteste2e npm run test:e2e
+1797678782 1797678787 0 webteste2emock npm run test:e2e:mock
+1797678787 1797678790 0 webteste2ereal npm run test:e2e:real
+1797678782 1797678791 0 timing1 python3 /tmp/r1.SYTD/timing.py
+1797678791 1797678801 0 timing2 python3 /tmp/r1.SYTD/timing.py
+1797678801 1797678814 0 timing3 python3 /tmp/r1.SYTD/timing.py
+1797678814 1797678840 0 unit python3 -m pytest -q -m unit and not hardware --junitxml=/tmp/r1.SYTD/unit.xml
+1797678840 1797678841 0 clean_dependencies python3 -m pip list
+1797678841 1797678841 0 clean_pipcheck python3 -m pip check
+1797678841 1797678841 0 clean_ruff ruff check src tests scripts
+1797678841 1797678841 0 clean_typings ruff check typings
+1797678841 1797678841 0 clean_format ruff format --check src tests scripts
+1797678841 1797678850 1 clean_mypy mypy --no-incremental src
+1797678850 1797678850 0 clean_imports lint-imports
+1797678850 1797678850 0 clean_rpc python3 scripts/generate_rpc.py --check
+1797678850 1797678851 0 eetest env CYCLES=12 python3 /tmp/r1.SYTD/ee_load.py
+1797678850 1797678854 0 clean_collect python3 -m pytest --collect-only -q
+1797678854 1797678855 0 clean_arch python3 -m pytest tests/core/architecture/test_rpc_boundary.py -q --junitxml=/tmp/r1.SYTD/arch.xml
+1797678855 1797678860 0 clean_pref python3 -m pytest tests/contracts/test_web_preferences.py -q --junitxml=/tmp/r1.SYTD/pref.xml
+1797678862 1797678864 0 all_extras env -u CONDA_PREFIX VIRTUAL_ENV=/tmp/r1.SYTD/fresh PATH=[local-path] PYTHONPATH=/tmp/wind6.KECZ/poetry ~/miniconda312/envs/wind-hub/bin/python3 -m poetry install --all-extras --no-root --no-interaction
+1797678864 1797678865 0 extras_dependencies python3 -m pip list
+1797678865 1797678865 0 extras_pipcheck python3 -m pip check
+1797678865 1797678865 0 extras_ruff ruff check src tests scripts
+1797678865 1797678865 0 extras_typings ruff check typings
+1797678865 1797678865 0 extras_format ruff format --check src tests scripts
+1797678865 1797678877 0 extras_mypy mypy --no-incremental src
+1797678877 1797678877 0 extras_imports lint-imports
+1797678877 1797678877 0 extras_rpc python3 scripts/generate_rpc.py --check
+1797678877 1797678880 0 extras_collect python3 -m pytest --collect-only -q
+1797678880 1797678881 0 extras_arch python3 -m pytest tests/core/architecture/test_rpc_boundary.py -q --junitxml=/tmp/r1.SYTD/arch.xml
+1797678881 1797678886 0 extras_pref python3 -m pytest tests/contracts/test_web_preferences.py -q --junitxml=/tmp/r1.SYTD/pref.xml
+1797678860 1797678899 0 clean_em python3 -m pytest tests/energy_manager/test_runtime_service.py -q --junitxml=/tmp/r1.SYTD/em.xml
+1797678784 1797678906 0 desktop /tmp/r1.SYTD/fresh/bin/python /tmp/r1.SYTD/desktop.py
+1797678901 1797678908 0 plugin python3 -m pip install --no-deps --target /tmp/r1.SYTD/plugin poetry-plugin-export==1.10.1
+1797678908 1797678908 0 mainexport env PYTHONPATH=/tmp/r1.SYTD/plugin:/tmp/wind6.KECZ/poetry python3 -m poetry export --only main --extras all --format requirements.txt --output /tmp/r1.SYTD/requirements.txt
+1797678908 1797678908 1 dbchecks /tmp/r1.SYTD/fresh/bin/python -c from web_server.main import create_app;import json;from pathlib import Path; app=create_app({});a=set(json.loads(Path('src/web_admin/src/api/generated/openapi.json').read_text())['paths']);b=set(app.openapi()['paths']);print('generated',len(a),'current',len(b),'overlap',len(a&b));print('old only',sorted(a-b));print('new only',sorted(b-a));assert a==b
+1797678899 1797678912 0 timing1 python3 /tmp/r1.SYTD/timing.py
+1797678912 1797678922 0 timing2 python3 /tmp/r1.SYTD/timing.py
+1797678886 1797678924 0 extras_em python3 -m pytest tests/energy_manager/test_runtime_service.py -q --junitxml=/tmp/r1.SYTD/em.xml
+1797678928 1797678929 0 interfaces /tmp/r1.SYTD/fresh/bin/python /tmp/r1.SYTD/types_probe.py
+1797678922 1797678932 0 timing3 python3 /tmp/r1.SYTD/timing.py
+1797678924 1797678934 0 timing1 python3 /tmp/r1.SYTD/timing.py
+1797678934 1797678948 0 timing2 python3 /tmp/r1.SYTD/timing.py
+1797678948 1797678958 0 timing3 python3 /tmp/r1.SYTD/timing.py
+1797678932 1797678959 0 clean_unit python3 -m pytest -q -m unit and not hardware --junitxml=/tmp/r1.SYTD/unit.xml
+1797678959 1797678960 0 trace python3 /tmp/r1.SYTD/trace.py
+1797678929 1797678974 0 cross python3 -m pytest tests/cross_module/test_kafka_storage_commit.py -q --junitxml=/tmp/r1.SYTD/cross.xml
+1797678958 1797678985 0 extras_unit python3 -m pytest -q -m unit and not hardware --junitxml=/tmp/r1.SYTD/unit.xml
+1797678906 1797678987 0 mobile /tmp/r1.SYTD/fresh/bin/python /tmp/r1.SYTD/mobile.py
+1797679008 1797679025 0 infra python3 /tmp/r1.SYTD/infra.py
+1797679033 1797679035 0 isolation /tmp/r1.SYTD/fresh/bin/python /tmp/r1.SYTD/isolation.py
+1797679035 1797679035 0 ee python3 -m pytest tests/energy_evaluator -q --junitxml=/tmp/r1.SYTD/ee.xml
+1797679085 1797679091 0 mock bash /tmp/r1.SYTD/mock.sh
+1797679101 1797679121 0 download python3 -m pip download --disable-pip-version-check --retries 2 --timeout 20 --only-binary=:all: --require-hashes -r /tmp/r1.SYTD/requirements.txt -d /tmp/r1.SYTD/wheels
+1797678710 1797679122 1 candidate python3 tests/cross_module/build_candidate.py
+1797679122 1797679129 1 image timeout 420 docker build -f deploy/web.Dockerfile --build-arg WINDHUB_IMAGE=windhub-int:5aa88cadf976 -t windhub-p6-web:r1-sytd .
+1797679129 1797679154 0 deploy python3 -m pytest -q tests/cli/deployment tests/scripts/deployment --junitxml=/tmp/r1.SYTD/deploy.xml
+1797679156 1797679156 0 domain python3 /tmp/r1.SYTD/domain.py
+1797679128 1797679179 0 retrycandidate python3 tests/cross_module/build_candidate.py
+1797679229 1797679230 0 stress /tmp/r1.SYTD/fresh/bin/python /tmp/r1.SYTD/numeric_boundaries.py
+1797679230 1797679243 0 emdetail bash -c sed "s/print(\"TIMING\",now/print(\"TIMING\",__import__(\"sys\")._getframe(1).f_locals.get(\"name\"),now/" "$D/timing.py" >"$D/named.py"; python3 "$D/named.py"
+1797679255 1797679256 1 material /tmp/r1.SYTD/fresh/bin/python /tmp/r1.SYTD/material.py
+1797679154 1797679302 0 managed python3 /tmp/r1.SYTD/managed.py
+1797679302 1797679386 1 mod_core env --default-signal=INT python3 scripts/ci_gate.py module --module core --part all --record /tmp/r1.SYTD/records/core.json
+1797679386 1797679392 1 mod_energy_evaluator env --default-signal=INT python3 scripts/ci_gate.py module --module energy_evaluator --part all --record /tmp/r1.SYTD/records/energy_evaluator.json
+1797679392 1797679421 1 mod_configuration_service env --default-signal=INT python3 scripts/ci_gate.py module --module configuration_service --part all --record /tmp/r1.SYTD/records/configuration_service.json
+1797679179 1797679482 130 retryweb timeout 420 docker build -f deploy/web.Dockerfile --build-arg WINDHUB_IMAGE=windhub-int:5aa88cadf976 -t windhub-p6-web:r1-sytd .
+1797678851 1797679518 0 ee_load python3 /tmp/r1.SYTD/ee_load.py

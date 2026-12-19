@@ -1,0 +1,87 @@
+2026-12-19T19:06:06+08:00
+CONTAINER ID   NAME                           CPU %     MEM USAGE / LIMIT     MEM %     NET I/O           BLOCK I/O     PIDS
+9ca80a61fabc   wind-hub-r5-fd449e42-kafka-1   62.74%    1.414GiB / 62.72GiB   2.25%     11.1GB / 8.46MB   0B / 10.7GB   112
+2026-12-19T19:06:15+08:00
+Error response from daemon: can not get logs from container which is dead or marked for removal
+2026-12-19T19:06:22+08:00
+CONTAINER ID   NAME                           CPU %     MEM USAGE / LIMIT   MEM %     NET I/O         BLOCK I/O     PIDS
+1e55093fcf92   wind-hub-r5-68fd60d1-kafka-1   228.76%   134MiB / 62.72GiB   0.21%     2.22kB / 126B   0B / 69.6kB   43
+[0.001s][warning][cds] Unable to read generic CDS file map header from shared archive
+2026-12-19T19:06:28+08:00
+CONTAINER ID   NAME                           CPU %     MEM USAGE / LIMIT     MEM %     NET I/O         BLOCK I/O    PIDS
+1e55093fcf92   wind-hub-r5-68fd60d1-kafka-1   99.49%    610.6MiB / 62.72GiB   0.95%     246MB / 194kB   0B / 172kB   115
+	transaction.state.log.min.isr = 1
+2026-12-19T19:06:34+08:00
+CONTAINER ID   NAME                           CPU %     MEM USAGE / LIMIT     MEM %     NET I/O           BLOCK I/O     PIDS
+1e55093fcf92   wind-hub-r5-68fd60d1-kafka-1   63.28%    736.7MiB / 62.72GiB   1.15%     1.67GB / 1.29MB   0B / 1.07GB   112
+	transaction.state.log.min.isr = 1
+2026-12-19T19:06:40+08:00
+CONTAINER ID   NAME                           CPU %     MEM USAGE / LIMIT     MEM %     NET I/O           BLOCK I/O     PIDS
+1e55093fcf92   wind-hub-r5-68fd60d1-kafka-1   60.26%    810.8MiB / 62.72GiB   1.26%     4.16GB / 3.19MB   0B / 3.22GB   112
+	transaction.state.log.min.isr = 1
+2026-12-19T19:06:49+08:00
+CONTAINER ID   NAME                           CPU %     MEM USAGE / LIMIT     MEM %     NET I/O           BLOCK I/O     PIDS
+1e55093fcf92   wind-hub-r5-68fd60d1-kafka-1   142.21%   895.7MiB / 62.72GiB   1.39%     6.88GB / 5.26MB   0B / 6.44GB   112
+2026-12-19T19:06:56+08:00
+CONTAINER ID   NAME                           CPU %     MEM USAGE / LIMIT     MEM %     NET I/O           BLOCK I/O     PIDS
+1e55093fcf92   wind-hub-r5-68fd60d1-kafka-1   62.65%    978.5MiB / 62.72GiB   1.52%     9.73GB / 7.43MB   0B / 9.66GB   112
+2026-12-19T19:07:02+08:00
+CONTAINER ID   NAME                           CPU %     MEM USAGE / LIMIT     MEM %     NET I/O           BLOCK I/O     PIDS
+1e55093fcf92   wind-hub-r5-68fd60d1-kafka-1   53.19%    1.032GiB / 62.72GiB   1.65%     12.6GB / 9.58MB   0B / 11.8GB   112
+2026-12-19T19:07:08+08:00
+2026-12-19T19:07:13+08:00
+CONTAINER ID   NAME                           CPU %     MEM USAGE / LIMIT     MEM %     NET I/O         BLOCK I/O    PIDS
+f12fc5c65327   wind-hub-r5-dee6b64a-kafka-1   3.94%     357.5MiB / 62.72GiB   0.56%     2.12kB / 126B   0B / 123kB   115
+	transaction.state.log.min.isr = 1
+2026-12-19T19:07:22+08:00
+CONTAINER ID   NAME                           CPU %     MEM USAGE / LIMIT     MEM %     NET I/O         BLOCK I/O    PIDS
+f12fc5c65327   wind-hub-r5-dee6b64a-kafka-1   120.00%   1.086GiB / 62.72GiB   1.73%     730MB / 565kB   0B / 188kB   116
+	transaction.state.log.min.isr = 1
+2026-12-19T19:07:29+08:00
+CONTAINER ID   NAME                           CPU %     MEM USAGE / LIMIT     MEM %     NET I/O           BLOCK I/O     PIDS
+f12fc5c65327   wind-hub-r5-dee6b64a-kafka-1   67.56%    1.176GiB / 62.72GiB   1.88%     2.66GB / 2.04MB   0B / 2.15GB   112
+	transaction.state.log.min.isr = 1
+2026-12-19T19:07:35+08:00
+CONTAINER ID   NAME                           CPU %     MEM USAGE / LIMIT     MEM %     NET I/O           BLOCK I/O     PIDS
+f12fc5c65327   wind-hub-r5-dee6b64a-kafka-1   61.42%    1.246GiB / 62.72GiB   1.99%     5.17GB / 3.96MB   0B / 4.29GB   112
+	transaction.state.log.min.isr = 1
+2026-12-19T19:07:41+08:00
+CONTAINER ID   NAME                           CPU %     MEM USAGE / LIMIT     MEM %     NET I/O           BLOCK I/O     PIDS
+f12fc5c65327   wind-hub-r5-dee6b64a-kafka-1   81.98%    1.328GiB / 62.72GiB   2.12%     7.63GB / 5.83MB   0B / 7.51GB   115
+2026-12-19T19:07:47+08:00
+CONTAINER ID   NAME                           CPU %     MEM USAGE / LIMIT     MEM %     NET I/O           BLOCK I/O     PIDS
+f12fc5c65327   wind-hub-r5-dee6b64a-kafka-1   61.83%    1.374GiB / 62.72GiB   2.19%     9.72GB / 7.42MB   0B / 9.66GB   112
+2026-12-19T19:07:56+08:00
+CONTAINER ID   NAME                           CPU %     MEM USAGE / LIMIT     MEM %     NET I/O         BLOCK I/O     PIDS
+f12fc5c65327   wind-hub-r5-dee6b64a-kafka-1   63.54%    1.436GiB / 62.72GiB   2.29%     12GB / 9.12MB   0B / 11.8GB   112
+2026-12-19T19:08:03+08:00
+2026-12-19T19:08:08+08:00
+CONTAINER ID   NAME                           CPU %     MEM USAGE / LIMIT     MEM %     NET I/O        BLOCK I/O     PIDS
+4109c2063416   wind-hub-r5-81ab1cf1-kafka-1   115.65%   36.02MiB / 62.72GiB   0.06%     1.45kB / 84B   0B / 69.6kB   20
+[0.001s][warning][cds] Unable to read generic CDS file map header from shared archive
+2026-12-19T19:08:14+08:00
+CONTAINER ID   NAME                           CPU %     MEM USAGE / LIMIT     MEM %     NET I/O          BLOCK I/O    PIDS
+4109c2063416   wind-hub-r5-81ab1cf1-kafka-1   112.29%   495.2MiB / 62.72GiB   0.77%     122MB / 97.7kB   0B / 156kB   115
+	transaction.state.log.min.isr = 1
+2026-12-19T19:08:20+08:00
+CONTAINER ID   NAME                           CPU %     MEM USAGE / LIMIT     MEM %     NET I/O          BLOCK I/O     PIDS
+4109c2063416   wind-hub-r5-81ab1cf1-kafka-1   86.65%    721.1MiB / 62.72GiB   1.12%     1.24GB / 953kB   0B / 1.07GB   114
+	transaction.state.log.min.isr = 1
+2026-12-19T19:08:30+08:00
+CONTAINER ID   NAME                           CPU %     MEM USAGE / LIMIT     MEM %     NET I/O           BLOCK I/O     PIDS
+4109c2063416   wind-hub-r5-81ab1cf1-kafka-1   66.21%    768.3MiB / 62.72GiB   1.20%     2.72GB / 2.09MB   0B / 2.15GB   112
+	transaction.state.log.min.isr = 1
+2026-12-19T19:08:36+08:00
+CONTAINER ID   NAME                           CPU %     MEM USAGE / LIMIT     MEM %     NET I/O           BLOCK I/O     PIDS
+4109c2063416   wind-hub-r5-81ab1cf1-kafka-1   68.71%    822.8MiB / 62.72GiB   1.28%     4.49GB / 3.44MB   0B / 4.29GB   112
+	transaction.state.log.min.isr = 1
+2026-12-19T19:08:42+08:00
+CONTAINER ID   NAME                           CPU %     MEM USAGE / LIMIT     MEM %     NET I/O          BLOCK I/O     PIDS
+4109c2063416   wind-hub-r5-81ab1cf1-kafka-1   53.37%    875.9MiB / 62.72GiB   1.36%     6.29GB / 4.8MB   0B / 5.37GB   112
+2026-12-19T19:08:48+08:00
+CONTAINER ID   NAME                           CPU %     MEM USAGE / LIMIT   MEM %     NET I/O           BLOCK I/O     PIDS
+4109c2063416   wind-hub-r5-81ab1cf1-kafka-1   47.67%    930MiB / 62.72GiB   1.45%     8.15GB / 6.22MB   0B / 7.51GB   112
+2026-12-19T19:08:54+08:00
+CONTAINER ID   NAME                           CPU %     MEM USAGE / LIMIT     MEM %     NET I/O         BLOCK I/O     PIDS
+4109c2063416   wind-hub-r5-81ab1cf1-kafka-1   52.98%    985.1MiB / 62.72GiB   1.53%     10GB / 7.66MB   0B / 9.66GB   114
+2026-12-19T19:09:04+08:00

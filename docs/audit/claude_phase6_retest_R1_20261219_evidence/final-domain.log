@@ -1,0 +1,14 @@
+registered hosts inspected 3 unselected {'sink': 'sink', 'storage': 'storage'}
+stale 409 参数无效
+false target 403 参数无效
+duplicate hostname 412 参数无效
+duplicate address 412 参数无效
+duplicate docker_context 412 参数无效
+duplicate engine_id 412 参数无效
+duplicate role 412 参数无效
+unregistered address 412 参数无效
+viewer 403 参数无效
+foreign owner running False remote False accepted
+foreign owner running False remote True reject a different host owns the selected service or identity
+foreign owner running True remote False reject another local Docker deployment owns a selected Service ID
+foreign owner running True remote True reject a different host owns the selected service or identity

@@ -1,0 +1,17 @@
+copy 0 400
+{"error":{"code":"WEB_400","message":"请求字段或配置内容无效","trace_id":"eff189a6d21249608752d1d19b291091","details":{}}}
+Traceback (most recent call last):
+  File "/tmp/r1.SYTD/final/farmcopy.py", line 60, in <module>
+    with app.state.project.edit(before,'admin') as db:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "~/miniconda312/envs/wind-hub/lib/python3.12/contextlib.py", line 144, in __exit__
+    next(self.gen)
+  File "/tmp/r1.SYTD/final/previous/src/web_server/project.py", line 208, in edit
+    self.validate(candidate)
+  File "/tmp/r1.SYTD/final/previous/src/web_server/project.py", line 147, in validate
+    _check_db(path)
+  File "~/wind-hub/src/configuration_service/backup.py", line 62, in _check_db
+    _validate_cross_resource_contracts(db)
+  File "~/wind-hub/src/configuration_service/mutations.py", line 207, in _validate_cross_resource_contracts
+    raise ValueError(message)
+ValueError: Gateway Sink target must belong to the same Farm as its Delivery
