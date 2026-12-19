@@ -9,7 +9,7 @@ export const qk = {
   sinks: ['sinks'] as const,
   definitions: ['definitions'] as const,
   settings: ['settings'] as const,
-  quality: (window: string) => ['quality', window] as const,
+  quality: (window: string, farm: string) => ['quality', farm, window] as const,
   logs: (params: Record<string, string | number>) => ['logs', params] as const,
   logSources: ['logs', 'sources'] as const,
   systemHealth: (range: string) => ['system-health', range] as const,

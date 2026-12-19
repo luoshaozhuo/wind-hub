@@ -9,7 +9,7 @@ import type { EnergyOperation } from '../src/domain/workbench'
 import { workbenchHandlers, configuredEnergy } from '../src/mocks/workbench'
 import { settingsSeed } from '../src/mocks/data'
 import { resolveLocation, workspaces } from '../src/domain/workspaces'
-import type { SampleResult } from '../src/domain/workbench'
+import { type SampleResult } from '../src/domain/workbench'
 import { sampleCsv } from '../src/utils/sampleExport'
 
 setActivePinia(createPinia())
@@ -155,14 +155,37 @@ describe('workbench Mock boundary', () => {
       startTime: '2026-12-10T00:00:00Z',
       endTime: '2026-12-10T00:01:00Z',
     }
-    const result: SampleResult = await (await request('samples', filter)).json()
-    expect(result.filter).toEqual(filter)
+    const url =
+      'http://wind-hub-mock.test/api/v1/samples?' +
+      new URLSearchParams({
+        farm_id: settingsSeed.site_id,
+        device_ids: filter.deviceId,
+        point_ids: filter.pointId,
+        data_level: filter.level,
+        from: filter.startTime,
+        to: filter.endTime,
+      })
+    const page = await (await fetch(url)).json()
+    expect(page.complete).toBe(true)
+    expect(page.groups[0]).toMatchObject({
+      deviceId: filter.deviceId,
+      pointId: filter.pointId,
+      unit: 'HEX',
+    })
+    const result: SampleResult = {
+      filter: { ...filter, level: 'raw' },
+      ...page.groups[0],
+      intervalSeconds: 1,
+    }
+    expect(page.total).toBe(60)
     expect(result.rows).toHaveLength(60)
     expect(result.rows[0]?.value).toMatch(/^[0-9A-F]{8}$/)
     const csv = sampleCsv(result)
     expect(csv.split('\r\n')).toHaveLength(61)
     expect(csv).toContain('"WTG-02","active_power","raw"')
-    expect((await request('samples', { ...filter, endTime: filter.startTime })).status).toBe(400)
+    const invalid = new URL(url)
+    invalid.searchParams.set('to', filter.startTime)
+    expect((await fetch(invalid)).status).toBe(400)
     expect((await request('storage')).status).toBe(200)
   })
 })

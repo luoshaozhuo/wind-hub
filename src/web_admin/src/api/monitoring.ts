@@ -1,3 +1,4 @@
+import { resource } from './resource'
 // Monitoring capability：总览 / Workers / 数据质量 / 日志 / 系统健康。
 import { call, client } from './client'
 import type { components } from './generated/schema'
@@ -25,13 +26,15 @@ export function fetchWorker(workerId: string): Promise<WorkerDto> {
   )
 }
 
-export function fetchQuality(window: QualityWindowParam): Promise<QualityDto> {
-  return call(client.GET('/api/v1/quality', { params: { query: { window } } }))
+export function fetchQuality(window: QualityWindowParam, farm_id: string, signal?: AbortSignal) {
+  return resource<QualityDto>(
+    'quality?' + new URLSearchParams({ window, farm_id }),
+    undefined,
+    signal,
+  )
 }
-
-/** 立即刷新监控快照并按窗口重算（POST 语义，调用方负责写入 query 缓存）。 */
-export function runQualityCheck(window: QualityWindowParam): Promise<QualityDto> {
-  return call(client.POST('/api/v1/quality/check', { params: { query: { window } } }))
+export function runQualityCheck(window: QualityWindowParam, farm_id: string) {
+  return resource<QualityDto>('quality/check', { farm_id, window })
 }
 
 export interface LogQueryParams {

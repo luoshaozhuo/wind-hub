@@ -1,3 +1,4 @@
+import { nativeFarm } from '../native-config/store'
 // Quality 查询 + wire → 展示模型映射（QualityPage 使用；指标/维度明细为纯函数）。
 import { computed, type Ref } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
@@ -123,8 +124,9 @@ const EMPTY_VIEW: QualityView = {
 
 export function useQuality(window: Ref<QualityWindow>, refetchIntervalMs?: number) {
   const query = useQuery({
-    queryKey: computed(() => qk.quality(window.value)),
-    queryFn: () => fetchQuality(toApiWindow(window.value)),
+    queryKey: computed(() => qk.quality(window.value, nativeFarm.value)),
+    queryFn: ({ signal }) => fetchQuality(toApiWindow(window.value), nativeFarm.value, signal),
+    enabled: computed(() => !!nativeFarm.value),
     refetchInterval: refetchIntervalMs,
   })
   const view = computed<QualityView>(() =>

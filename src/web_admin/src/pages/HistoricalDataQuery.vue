@@ -1,15 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, onBeforeUnmount, watch } from 'vue'
 import { Download } from '@element-plus/icons-vue'
-import { workbenchApi } from '../api/workbench'
+import { queryHistory, exportHistory, type HistoryResult } from '../api/history'
 import { analysisDevices, analysisPoints } from '../domain/workbench'
-import {
-  maxHistoryExportRows,
-  type HistoryFilter,
-  type HistoryPreview,
-} from '../domain/historyData'
+import { maxHistoryExportRows, type HistoryFilter } from '../domain/historyData'
 import { useAuditAttempt } from '../composables/useAuditAttempt'
-import { downloadHistoryCsv } from '../utils/historyCsv'
+
 import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import TurbinePlotOptions from '../components/workbench/TurbinePlotOptions.vue'
 import type { TrendLaneHeight } from '../utils/chartTheme'
@@ -25,7 +21,18 @@ const pointIds = ref<string[]>(props.farm ? [analysisPoints[0].id] : [])
 const now = new Date()
 const start = ref<Date | null>(new Date(now.getTime() - 15 * 60_000))
 const end = ref<Date | null>(now)
-const result = shallowRef<HistoryPreview>()
+const result = shallowRef<HistoryResult>()
+let controller = new AbortController()
+onBeforeUnmount(() => controller.abort())
+watch(
+  () => props.farm,
+  () => {
+    controller.abort()
+    controller = new AbortController()
+    result.value = undefined
+    error.value = ''
+  },
+)
 const cursor = ref<{ source: string; at: number }>()
 const querying = ref(false)
 const exporting = ref(false)
@@ -66,7 +73,6 @@ const filter = computed<HistoryFilter | undefined>(() => {
   const ids = workbenchScopeDevices(scope.value)
   if (
     !props.farm ||
-    !props.farm ||
     !ids[0] ||
     !timeValid.value ||
     !start.value ||
@@ -92,7 +98,13 @@ const currentResult = computed(
 const busy = computed(() => querying.value || exporting.value)
 const canQuery = computed(() => !!filter.value && !busy.value && !currentResult.value)
 const canDownload = computed(
-  () => currentResult.value && !busy.value && !!count.value && !exceeds.value,
+  () =>
+    currentResult.value &&
+    result.value?.complete &&
+    result.value?.exact &&
+    !busy.value &&
+    !!count.value &&
+    !exceeds.value,
 )
 const downloadTitle = computed(() => {
   if (!currentResult.value) return '下载 CSV'
@@ -113,7 +125,9 @@ async function query() {
   error.value = ''
   querying.value = true
   try {
-    const response = await workbenchApi.queryHistory(selectedFilter)
+    const { signal } = controller
+    const response = await queryHistory(selectedFilter, signal)
+    signal.throwIfAborted()
     result.value = response
     needsRequery.value = false
     cursor.value = undefined
@@ -128,7 +142,7 @@ async function query() {
 async function exportSamples() {
   if (!result.value || !canDownload.value) return
   const snapshot = result.value.filter
-  const expected = count.value
+
   const record = auditAttempt(
     '下载历史测点 CSV',
     (snapshot.deviceIds ?? [snapshot.deviceId]).join('、') + ' / ' + snapshot.pointIds.join('、'),
@@ -138,24 +152,10 @@ async function exportSamples() {
   error.value = ''
   exporting.value = true
   try {
-    const full = await workbenchApi.exportHistory(snapshot)
-    const expectedKeys = (snapshot.deviceIds ?? [snapshot.deviceId]).flatMap((id) =>
-      snapshot.pointIds.map((point) => id + ':' + point),
-    )
-    const keys = new Set(full.series.map(({ deviceId, pointId }) => deviceId + ':' + pointId))
-    if (
-      full.rowCount !== expected ||
-      JSON.stringify(full.filter) !== JSON.stringify(snapshot) ||
-      keys.size !== expectedKeys.length ||
-      full.series.length !== expectedKeys.length ||
-      expectedKeys.some((key) => !keys.has(key))
-    ) {
-      needsRequery.value = true
-      throw Error('返回的范围或记录数与查询结果不符，请重新查询后再下载。')
-    }
-    downloadHistoryCsv(full)
+    await exportHistory(result.value, controller.signal)
     record('成功')
   } catch (e) {
+    needsRequery.value = true
     error.value = e instanceof Error ? e.message : '下载失败。'
     record('失败')
   } finally {
@@ -247,7 +247,13 @@ const laneHeight = ref<TrendLaneHeight>('standard')
       </p>
       <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
       <p v-if="currentResult && !count" class="app-caption" role="status">此范围没有样本。</p>
-      <TurbineTrendGrid v-if="plots.length" :columns="columns" spacious>
+      <p v-if="currentResult && result && count" class="app-caption" role="status">
+        {{ result.exact ? '范围内共' : '已载入' }} {{ number(count) }} 条 · 趋势显示
+        {{ result.series.reduce((n, g) => n + g.rows.length, 0) }} 条 ·
+        {{ result.complete ? '查询完成' : '存在覆盖缺口，禁止导出'
+        }}{{ !result.exact ? ' · 总数未知，禁止导出' : '' }}
+      </p>
+      <TurbineTrendGrid v-if="currentResult && plots.length" :columns="columns" spacious>
         <TurbineMultiAxisTrend
           v-for="[id, series] in plots"
           :key="id"

@@ -17,7 +17,7 @@ const request = useQuery({
   enabled: computed(() => !!props.siteId),
   queryFn: ({ signal }) =>
     resource<ReturnType<typeof summarizeInventory>>(
-      'governance/inventory?farm=' + encodeURIComponent(props.siteId ?? ''),
+      'assets?farm_id=' + encodeURIComponent(props.siteId ?? ''),
       undefined,
       signal,
     ),

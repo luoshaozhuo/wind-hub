@@ -1,3 +1,5 @@
+import { authorize, once, failure } from './authorization'
+import { accountRoles } from '../domain/admin'
 // MSW handlers（薄层）：parse path/query/body → 调用 mocks/service → HTTP 包络。
 // 状态机与成败判定全部在 service/state/scenarios；这里不写业务规则。
 import { http, HttpResponse } from 'msw'
@@ -241,14 +243,20 @@ export const handlers = [
     return worker ? HttpResponse.json(worker) : notFound(`worker ${params.workerId} not found`)
   }),
   http.get(`${API}/quality`, ({ request }) => {
+    const denied = authorize(request, accountRoles)
+    if (denied) return denied
+    if (!new URL(request.url).searchParams.get('farm_id')) return failure('请选择风场。')
     const window = new URL(request.url).searchParams.get('window') ?? '1h'
     return HttpResponse.json(qualityForWindow(window))
   }),
-  http.post(`${API}/quality/check`, async ({ request }) => {
-    const window = new URL(request.url).searchParams.get('window') ?? '1h'
-    await sleep(LATENCY.qualityCheck)
-    return HttpResponse.json(runQualityCheck(window))
-  }),
+  http.post(`${API}/quality/check`, ({ request }) =>
+    once(request, async () => {
+      const { farm_id, window } = (await request.json()) as { farm_id: string; window: string }
+      if (!farm_id || !['1h', '24h', '7d'].includes(window)) return failure('检查范围无效。')
+      await sleep(LATENCY.qualityCheck)
+      return HttpResponse.json(runQualityCheck(window))
+    }),
+  ),
   http.get(`${API}/logs`, ({ request }) => {
     const url = new URL(request.url)
     const page = Number(url.searchParams.get('page') ?? 1)

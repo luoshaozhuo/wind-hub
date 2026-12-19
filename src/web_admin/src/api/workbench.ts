@@ -1,6 +1,4 @@
 import { resource } from './resource'
-import type { HistoryExport, HistoryFilter, HistoryPreview } from '../domain/historyData'
-import type { TimeRange } from '../domain/sampleRange'
 import { ApiError, API_BASE } from './client'
 import type { Log, Overview } from '../domain/overview'
 import type { EnergyFrame } from '../domain/energyTelemetry'
@@ -14,14 +12,7 @@ import type {
   PointObservation,
   WriteObservation,
 } from '../domain/siteDiagnostics'
-import type {
-  AdminOperation,
-  AdminSnapshot,
-  EnergyState,
-  SampleFilter,
-  SampleResult,
-  StorageStats,
-} from '../domain/workbench'
+import type { AdminOperation, AdminSnapshot, EnergyState, StorageStats } from '../domain/workbench'
 
 const ADMIN_BASE = API_BASE + '/api/v1/admin/runtime'
 async function operationRequest<T>(
@@ -103,11 +94,6 @@ export const workbenchApi = {
   adminOperation: (operation: AdminOperation) =>
     operationRequest<AdminSnapshot>('/admin', operation),
   storage: () => operationRequest<StorageStats>('/storage'),
-  samples: (filter: SampleFilter) => operationRequest<SampleResult>('/samples', filter),
-  queryHistory: (filter: HistoryFilter) =>
-    resource<HistoryPreview>('exploration/history/query', filter),
-  exportHistory: (filter: HistoryFilter, range?: TimeRange) =>
-    resource<HistoryExport>('exploration/history/export', { filter, range }),
   energy: energySnapshot,
 }
 

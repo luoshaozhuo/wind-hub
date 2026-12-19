@@ -10,8 +10,7 @@ import { nativeDraft } from '../native-config/store'
 import { getConfigCounts } from '../native-config/database'
 import { monitorSnapshot, monitorDetail } from './monitoring'
 import { commandHandlers, mockOperations } from './commands'
-import { mockHistoryExport, mockHistoryPreview, type HistoryFilter } from '../domain/historyData'
-import type { TimeRange } from '../domain/sampleRange'
+import { historyResources } from './history'
 import { delay, http, HttpResponse } from 'msw'
 import type { ConfigurationSnapshot, ConfigUpdateResult } from '../domain/projectConfig'
 import { mockDatabaseBase64, mockDatabaseSha } from './configBackupFixture'
@@ -38,8 +37,6 @@ import type {
   AdminOperation,
   AdminSnapshot,
   ModuleSummary,
-  SampleFilter,
-  SampleResult,
   StorageStats,
 } from '../domain/workbench'
 
@@ -257,46 +254,6 @@ const storage: StorageStats = {
   ],
 }
 
-function samples(filter: SampleFilter) {
-  const start = Date.parse(filter.startTime)
-  const end = Date.parse(filter.endTime)
-  const deviceIndex = analysisDevices.findIndex((id) => id === filter.deviceId)
-  const point = analysisPoints.find(({ id }) => id === filter.pointId)
-  if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end || end - start > 86_400_000)
-    return fail('请选择不超过 24 小时且结束晚于开始的时间段。')
-  if (deviceIndex < 0 || !point || !['raw', 'protocol', 'business'].includes(filter.level))
-    return fail('设备、测点或数据等级无效。')
-  const intervalSeconds = Math.max(1, Math.ceil((end - start) / 60_000))
-  const rows: SampleResult['rows'] = []
-  for (let time = Math.ceil(start / 1000) * 1000; time < end; time += intervalSeconds * 1000) {
-    const wave = Math.sin(time / 33_000 + deviceIndex)
-    const value =
-      point.id === 'active_power'
-        ? 1720 + wave * 85 + 45 * deviceIndex
-        : point.id === 'reactive_power'
-          ? 60 + wave * 16
-          : 50 + wave * 0.08
-    const quality = (time / 1000) % 23 === 0 ? 'UNCERTAIN' : 'GOOD'
-    rows.push({
-      time: new Date(time).toISOString(),
-      quality,
-      value:
-        filter.level === 'raw'
-          ? Math.round(value * 100)
-              .toString(16)
-              .toUpperCase()
-              .padStart(8, '0')
-          : Number(value.toFixed(2)),
-    })
-  }
-  return HttpResponse.json({
-    filter,
-    rows,
-    unit: filter.level === 'raw' ? 'HEX' : point.unit,
-    intervalSeconds,
-  } satisfies SampleResult)
-}
-
 const api = '*/api/v1/admin/runtime'
 const project = '*/api/v1/project-config/:siteId'
 const backupBytes = () => Uint8Array.from(atob(mockDatabaseBase64), (char) => char.charCodeAt(0))
@@ -379,8 +336,12 @@ function consoleSnapshot(
   }
 }
 export const workbenchHandlers = [
-  http.get('*/api/v1/governance/lineage', ({ request }) => {
-    const farm = new URL(request.url).searchParams.get('farm') ?? ''
+  ...historyResources(sampleFarm),
+  http.get('*/api/v1/lineage', ({ request }) => {
+    const denied = authorize(request, accountRoles)
+    if (denied) return denied
+    const farm = new URL(request.url).searchParams.get('farm_id') ?? ''
+    if (!farm) return failure('请选择风场。')
     const config = useConfigStore()
     const base = config.systemInfo.siteId.trim()
     const seeded = farm === base
@@ -434,8 +395,11 @@ export const workbenchHandlers = [
     return HttpResponse.json(mockSeries(selection))
   }),
 
-  http.get('*/api/v1/governance/inventory', async ({ request }) => {
-    const farm = new URL(request.url).searchParams.get('farm') ?? ''
+  http.get('*/api/v1/assets', async ({ request }) => {
+    const denied = authorize(request, accountRoles)
+    if (denied) return denied
+    const farm = new URL(request.url).searchParams.get('farm_id') ?? ''
+    if (!farm) return failure('请选择风场。')
     return HttpResponse.json(summarizeInventory(inventoryForSite(farm, await sampleFarm(farm))))
   }),
   http.post('*/api/v1/exploration/live', async ({ request }) => {
@@ -629,26 +593,4 @@ export const workbenchHandlers = [
     settleEnergyRestarts(energy)
     return HttpResponse.json(consoleSnapshot(energy, request))
   }),
-  http.post(`*/api/v1/exploration/history/query`, async ({ request }) => {
-    try {
-      const filter = (await request.json()) as HistoryFilter
-      return HttpResponse.json(mockHistoryPreview(filter, await sampleFarm(filter?.farm)))
-    } catch (error) {
-      return fail(error instanceof Error ? error.message : '查询失败。')
-    }
-  }),
-  http.post(`*/api/v1/exploration/history/export`, async ({ request }) => {
-    try {
-      const { filter, range } = (await request.json()) as {
-        filter: HistoryFilter
-        range?: TimeRange
-      }
-      return HttpResponse.json(mockHistoryExport(filter, range, await sampleFarm(filter?.farm)))
-    } catch (error) {
-      return fail(error instanceof Error ? error.message : '导出失败。')
-    }
-  }),
-  http.post(`${api}/samples`, async ({ request }) =>
-    samples((await request.json()) as SampleFilter),
-  ),
 ]

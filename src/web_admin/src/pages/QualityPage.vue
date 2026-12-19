@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { nativeFarm } from '../native-config/store'
 import { feedback } from '../composables/feedback'
 import TablePager from '../components/workbench/TablePager.vue'
 import { useAuditAttempt } from '../composables/useAuditAttempt'
@@ -94,8 +95,10 @@ async function runCheck() {
   const record = auditAttempt('执行数据质量检查', '数据质量', '操作', '数据治理')
   try {
     const selectedWindow = dataWindow.value
-    const result = await runQualityCheck(toApiWindow(selectedWindow))
-    queryClient.setQueryData(qk.quality(selectedWindow), result)
+    const farm = nativeFarm.value
+    const result = await runQualityCheck(toApiWindow(selectedWindow), farm)
+    if (nativeFarm.value !== farm) return
+    queryClient.setQueryData(qk.quality(selectedWindow, farm), result)
     if (selectedWindow === dataWindow.value) lastChecked.value = nowText()
     record('成功')
   } catch (error) {

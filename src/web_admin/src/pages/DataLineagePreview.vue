@@ -17,11 +17,7 @@ const {
   queryKey: ['lineage', props.siteId],
   enabled: !!props.siteId,
   queryFn: ({ signal }) =>
-    resource<LineageData>(
-      'governance/lineage?farm=' + encodeURIComponent(props.siteId),
-      undefined,
-      signal,
-    ),
+    resource<LineageData>('lineage?farm_id=' + encodeURIComponent(props.siteId), undefined, signal),
   retry: false,
   gcTime: 0,
 })

@@ -22,15 +22,3 @@ export function historyCsv(result: HistoryExport) {
   }
   return '\uFEFF' + lines.join('\r\n')
 }
-
-export function downloadHistoryCsv(result: HistoryExport) {
-  const url = URL.createObjectURL(
-    new Blob([historyCsv(result)], { type: 'text/csv;charset=utf-8' }),
-  )
-  const link = document.createElement('a')
-  link.href = url
-  link.download =
-    'wind-hub-history-' + (result.filter.deviceIds ?? [result.filter.deviceId]).join('_') + '.csv'
-  link.click()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
