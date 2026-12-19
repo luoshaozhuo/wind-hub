@@ -30,6 +30,7 @@ PR_TARGETS: dict[str, tuple[str, ...]] = {
     "integration-generator": ("tests/data_generator",),
     "integration-gateway": ("tests/industrial_gateway",),
     "integration-energy-manager": ("tests/energy_manager",),
+    "integration-energy-evaluator": ("tests/energy_evaluator",),
     "integration-rpc": ("tests/contracts", "tests/configuration_service"),
     "integration-sinks": ("tests/sink_service",),
     "integration-storage": (
@@ -57,6 +58,7 @@ BACKEND_PREFIXES = (
     "src/industrial_gateway/",
     "src/data_generator/",
     "src/energy_manager/",
+    "src/energy_evaluator/",
     "src/sink_service/",
     "src/storage_service/",
 )
@@ -74,6 +76,7 @@ MODULE_SUITES: dict[str, tuple[str, ...]] = {
     "industrial_gateway": ("tests/industrial_gateway",),
     "data_generator": ("tests/data_generator",),
     "energy_manager": ("tests/energy_manager",),
+    "energy_evaluator": ("tests/energy_evaluator",),
     "cli": ("tests/cli",),
     "contracts": ("tests/contracts",),
 }
@@ -668,6 +671,7 @@ def merge_gate(paths: list[str]) -> bool:
         "tests/industrial_gateway",
         "tests/data_generator",
         "tests/energy_manager",
+        "tests/energy_evaluator",
         "tests/sink_service",
         "tests/configuration_service",
         "tests/scripts/deployment",
@@ -730,6 +734,8 @@ def merge_gate(paths: list[str]) -> bool:
             candidates.append("tests/data_generator")
         elif p.startswith("src/energy_manager/"):
             candidates.append("tests/energy_manager")
+        elif p.startswith("src/energy_evaluator/"):
+            candidates.append("tests/energy_evaluator")
         elif p.startswith("src/contracts/"):
             candidates.extend(
                 [

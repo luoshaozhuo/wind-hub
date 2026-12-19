@@ -18,6 +18,7 @@ packages = [
     { include = "industrial_gateway", from = "src" },
     { include = "data_generator", from = "src" },
     { include = "energy_manager", from = "src" },
+    { include = "energy_evaluator", from = "src" },
 ]
 
 [tool.poetry.dependencies]
@@ -37,6 +38,8 @@ pymodbus = "^3.6"
 hat-drivers = "^0.10.16"
 pyads = "^3.4"
 nats-py = "^2.10"
+python-jsonlogic = "^0.2.0"
+transitions = "^0.9.3"
 aiokafka = { version = "^0.14", optional = true }
 taos-ws-py = { version = "^0.7.0", optional = true }
 asyncpg = { version = "^0.31", optional = true }
@@ -279,6 +282,7 @@ root_packages = [
     "configuration_service",
     "storage_service",
     "energy_manager",
+    "energy_evaluator",
 ]
 
 
@@ -536,5 +540,29 @@ source_modules = ["deployment"]
 forbidden_modules = [
     "cli", "collector", "commander", "industrial_gateway",
     "sink_service", "storage_service", "configuration_service",
-    "data_generator", "energy_manager",
+    "data_generator", "energy_manager", "energy_evaluator",
 ]
+
+[[tool.importlinter.contracts]]
+name = "energy evaluator 三层依赖方向"
+type = "layers"
+layers = [
+    "energy_evaluator.infrastructure",
+    "energy_evaluator.application",
+    "energy_evaluator.domain",
+]
+
+[[tool.importlinter.contracts]]
+name = "energy evaluator 仅通过契约访问其他进程"
+type = "forbidden"
+source_modules = ["energy_evaluator"]
+forbidden_modules = [
+    "cli", "collector", "commander", "industrial_gateway", "sink_service",
+    "storage_service", "configuration_service", "data_generator", "energy_manager",
+]
+
+[[tool.importlinter.contracts]]
+name = "energy evaluator 业务层不得依赖 wire Proto"
+type = "forbidden"
+source_modules = ["energy_evaluator.application", "energy_evaluator.domain"]
+forbidden_modules = ["contracts"]

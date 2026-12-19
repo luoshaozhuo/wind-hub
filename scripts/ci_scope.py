@@ -16,6 +16,7 @@ BACKEND_PREFIXES = (
     "src/industrial_gateway/",
     "src/data_generator/",
     "src/energy_manager/",
+    "src/energy_evaluator/",
     "src/storage_service/",
     "src/sink_service/",
 )
@@ -40,6 +41,7 @@ PR_TARGET_ORDER = (
     "integration-generator",
     "integration-gateway",
     "integration-energy-manager",
+    "integration-energy-evaluator",
     "integration-rpc",
     "integration-sinks",
     "integration-storage",
@@ -75,6 +77,8 @@ def _backend_pr_targets(path: str) -> set[str]:
 
     if _starts(path, "src/energy_manager/", "tests/energy_manager/"):
         targets.add("integration-energy-manager")
+    if _starts(path, "src/energy_evaluator/", "tests/energy_evaluator/"):
+        targets.add("integration-energy-evaluator")
 
     if _starts(path, "src/industrial_gateway/", "tests/industrial_gateway/"):
         targets.add("integration-gateway")

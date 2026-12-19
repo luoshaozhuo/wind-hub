@@ -209,6 +209,8 @@ def service_runtime(
         "commander": config_pb.SERVICE_COMMANDER,
         "gateway": config_pb.SERVICE_GATEWAY,
         "data-generator": config_pb.SERVICE_DATA_GENERATOR,
+        "energy-manager": config_pb.SERVICE_ENERGY_MANAGER,
+        "energy-evaluator": config_pb.SERVICE_ENERGY_EVALUATOR,
     }.get(service_type)
     if enum_value is None:
         raise typer.BadParameter("unknown business service type")

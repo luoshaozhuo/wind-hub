@@ -392,9 +392,11 @@ def test_deploy_refuses_loopback_only_grpc_listener(
             **_kwargs: object,
         ) -> config_pb.ServiceRuntimeConfigResponse:
             response = config_pb.ServiceRuntimeConfigResponse(
+                config_hash="0" * 64,
                 service_type=config_pb.SERVICE_SINK,
                 service_id="sink-main",
             )
+            response.sink.service.service_id = response.service_id
             response.sink.service.bind_host = "127.0.0.1"
             return response
 
@@ -474,10 +476,12 @@ def _wire_gateway_fakes(
         ) -> config_pb.ServiceRuntimeConfigResponse:
             service_id = request.service_id
             response = config_pb.ServiceRuntimeConfigResponse(
+                config_hash="0" * 64,
                 service_type=config_pb.SERVICE_GATEWAY,
                 service_id=service_id,
             )
             bind = bind_by_service[service_id]
+            response.gateway.service.service_id = response.service_id
             response.gateway.service.bind_host = bind
             task = response.gateway.tasks.add()
             task.id = f"task-{service_id}"

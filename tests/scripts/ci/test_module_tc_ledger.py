@@ -631,14 +631,14 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
         "COMMON-TC-01": (
             "tests/contracts/test_six_module_common_rpc.py"
             "::test_registration_exposes_all_nine_common_rpcs[collector]",
-            "tests/contracts/test_service_matrix.py::test_rpc_total_is_72",
+            "tests/contracts/test_service_matrix.py::test_rpc_total_is_90",
             "tests/contracts/test_service_matrix.py"
             "::test_rpc_name_io_types_and_streaming[windhub.common.v1.CommonService.GetMetrics]",
             "tests/contracts/test_message_semantics.py"
             "::test_diagnose_response_expresses_stage_evidence_time_source_limits",
         ),
         "COMMON-TC-02": (
-            "tests/contracts/test_service_matrix.py::test_rpc_total_is_72",
+            "tests/contracts/test_service_matrix.py::test_rpc_total_is_90",
             "tests/contracts/test_six_module_common_rpc.py"
             "::test_get_config_is_typed_and_agrees_with_status[collector]",
             "tests/contracts/test_six_module_common_rpc.py"

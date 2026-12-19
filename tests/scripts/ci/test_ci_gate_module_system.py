@@ -140,6 +140,7 @@ def test_every_module_has_a_suite_mapping() -> None:
         "industrial_gateway",
         "data_generator",
         "energy_manager",
+        "energy_evaluator",
         "cli",
         "contracts",
     }
