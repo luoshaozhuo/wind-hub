@@ -24,6 +24,14 @@ class History:
     def samples(
         self, selector: storage.StorageFilter, signals: dict[str, tuple[str, str, str]]
     ) -> Iterator[tuple[Sample, str]]:
+        if {v[2] for v in signals.values()} != {"target", "actual", "wind"}:
+            raise ValueError("跟踪回放信号不完整")
+        for at, values, ref in self.measurements(selector, signals):
+            yield Sample(at, values["target"], values["actual"], values["wind"]), ref
+
+    def measurements(
+        self, selector: storage.StorageFilter, signals: dict[str, tuple[str, str, str]]
+    ) -> Iterator[tuple[int, dict[str, float | None], str]]:
         """固定单机、点表、点集和半开范围，拒绝版本漂移或伪造终页。"""
         if (
             selector.data_level != storage.STORAGE_DATA_LEVEL_BUSINESS
@@ -31,7 +39,7 @@ class History:
             or not selector.wind_farm_id
             or not selector.point_table_id
             or set(selector.point_ids) != signals.keys()
-            or {v[2] for v in signals.values()} != {"target", "actual", "wind"}
+            or not signals or len({v[2] for v in signals.values()}) != len(signals)
         ):
             raise ValueError("历史查询范围无效")
         left, right = ms(selector.start_time), ms(selector.end_time)
@@ -94,7 +102,7 @@ class History:
                             else:
                                 values[role] = None
                         yield (
-                            Sample(at, values["target"], values["actual"], values["wind"]),
+                            at, values,
                             "storage:" + sha256(prefix + encode(row)).hexdigest(),
                         )
                 if page.complete:

@@ -1,6 +1,5 @@
 """按来源分区提交，已证实的本地位置优先于 Broker 回执。"""
 
-import json
 import sqlite3
 from dataclasses import dataclass
 
@@ -17,8 +16,9 @@ from energy_evaluator.infrastructure.adapters.outbound.ledger import (
     digest,
     ms,
 )
+from energy_evaluator.infrastructure.continuous import Continuous
 from energy_evaluator.infrastructure.tasks import Tasks
-from energy_evaluator.infrastructure.tracking import Tracking, Window
+from energy_evaluator.infrastructure.tracking import Tracking, Window, source_device
 
 
 @dataclass(frozen=True)
@@ -26,7 +26,7 @@ class Feed:
     source: str
     topic: str
     devices: dict[str, DeviceSource]
-    plans: dict[tuple[str, str], Tracking]
+    plans: dict[tuple[str, str], Tracking | Continuous]
 
 
 def prepare(
@@ -51,19 +51,23 @@ def prepare(
             key, Feed(digest(domain, config.service_id, *key), delivery.topic, {}, {})
         )
         rule = rules[task.rule_id]
-        snapshot = Snapshot(bases[rule.basis_id], rule, task, "tracking-v1")
+        snapshot = Snapshot(bases[rule.basis_id], rule, task, f"{rule.algorithm_id}-v1")
         for name, device in devices.items():
             if feed.devices.setdefault(name, device) != device:
                 raise ValueError("同一主题存在冲突设备身份")
         for target in task.options.target_ids:
-            if target not in devices:
+            source = source_device(snapshot, target)
+            if source not in devices:
                 raise ValueError("目标未绑定分发")
-            plan = Tracking.prepare(snapshot, target)
-            actual = set(devices[target].points.values())
+            plan = (
+                Continuous.prepare(snapshot, target, source)
+                if rule.algorithm_id == "continuous" else Tracking.prepare(snapshot, target)
+            )
+            actual = set(devices[source].points.values())
             if any(
                 (b.business_point_id, b.unit) not in actual
                 for b in task.options.signal_bindings
-                if b.device_id == target
+                if b.device_id == source
             ):
                 raise ValueError("信号不属于可读点表")
             feed.plans[(task.id, target)] = plan
@@ -129,14 +133,16 @@ class Ingestion:
             progress = {}
             for identity, plan in feed.plans.items():
                 task, target = identity
-                if target != row.identity.device_id or not self.tasks.states[task].requested:
+                if plan.source_device != row.identity.device_id or not self.tasks.states[task].requested:
                     continue
                 previous = state.get(identity)
-                window = Window(**json.loads(previous.state)) if previous else Window()
+                window = Window.restore(previous.state) if previous else Window()
                 window.batch = digest(farm, feed.source, str(partition), self.config_hash)
                 facts.extend(window.ingest(plan, row))
                 state[identity] = Pending(
-                    plan.snapshot, target, offset, now + plan.limits.max_gap_ms, window.dump()
+                    plan.snapshot, target, offset,
+                    now + (plan.gap if isinstance(plan, Continuous) else plan.limits.max_gap_ms),
+                    window.dump(),
                 )
                 if window.watermark >= 0:
                     progress[task] = window.watermark
@@ -168,8 +174,26 @@ def seal_task(db: sqlite3.Connection, task_id: str) -> None:
         (task_id,),
     ).fetchall()
     for row in rows:
-        window = Window(**json.loads(row["state"]))
-        plan = Tracking.prepare(_snapshot(row), row["object_id"])
+        window = Window.restore(row["state"])
+        snapshot = _snapshot(row)
+        if snapshot.engine == "continuous-v1":
+            meter = window.meter
+            if meter:
+                target = row["object_id"]
+                continuous = Continuous.prepare(snapshot, target, source_device(snapshot, target))
+                for period in meter.periods:
+                    until = min(window.examined, period.end)
+                    if until <= period.first:
+                        continue
+                    partial = period.finish(continuous, until, partial=True)
+                    farm = snapshot.basis.farm_id
+                    db.execute(
+                        "UPDATE ee_batch SET from_ms=min(from_ms,?),to_ms=max(to_ms,?) "
+                        "WHERE id=? AND farm_id=?", (period.start, until, window.batch, farm)
+                    )
+                    Ledger._insert(db, window.batch, farm, partial, period.start, until, True)
+            continue
+        plan = Tracking.prepare(snapshot, row["object_id"])
         times = sorted(map(int, window.points))
         for i, start in enumerate(times):
             if i == 0 or start <= window.examined:
@@ -187,7 +211,7 @@ def seal_task(db: sqlite3.Connection, task_id: str) -> None:
             s = detail.summary
             s.key.farm_id = plan.snapshot.basis.farm_id
             s.target_id = plan.device
-            s.target_scope = "DEVICE"
+            s.target_scope = plan.snapshot.task.options.target_scope.upper()
             s.event_type = "tracking"
             s.original_verdict = "INCOMPLETE"
             s.reason = "TASK_STOPPED"

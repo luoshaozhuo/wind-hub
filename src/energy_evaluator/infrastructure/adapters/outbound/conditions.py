@@ -73,12 +73,20 @@ class Group:
 def compile_conditions(root: Condition, registry: Mapping[str, Variable]) -> Group:
     """只从登记项和强类型阈值生成表达式，禁止用户表达式和空组。"""
 
-    def visit(node: Condition) -> Comparison | Group:
+    leaves = 0
+
+    def visit(node: Condition, depth: int = 1) -> Comparison | Group:
+        nonlocal leaves
+        if depth > 8:
+            raise ValueError("条件深度超过 8 层")
         if node.HasField("group"):
             group = node.group
             if group.mode not in {"ALL", "ANY"} or not group.terms:
                 raise ValueError("无效条件组")
-            return Group(group.mode, tuple(visit(child) for child in group.terms))
+            return Group(group.mode, tuple(visit(child, depth + 1) for child in group.terms))
+        leaves += 1
+        if leaves > 64:
+            raise ValueError("条件叶节点超过 64 个")
         pred = node.predicate
         spec = registry.get(pred.variable)
         threshold = pred.threshold

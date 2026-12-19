@@ -6,6 +6,7 @@ import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from decimal import Decimal
 from hashlib import sha256
 from math import isfinite
 from pathlib import Path
@@ -18,6 +19,7 @@ from google.protobuf.timestamp_pb2 import Timestamp
 from contracts import energy_evaluator_config_pb2 as config
 from contracts import energy_evaluator_pb2 as rpc
 
+CURRENCY_DIGITS = {"CNY": 2, "USD": 2, "EUR": 2, "HKD": 2, "JPY": 0, "KWD": 3}
 VERDICTS = frozenset({"PASS", "FAIL", "NOT_APPLICABLE", "INCOMPLETE", "EXEMPT", "REVIEW_PENDING"})
 
 
@@ -100,6 +102,7 @@ class Fact:
     source_key: str
     detail: rpc.EventDetail
     members: tuple[tuple[str, str, str], ...] = ()
+    intervals: tuple[tuple[int, int, int], ...] = ()
 
 
 def _layout(db: sqlite3.Connection) -> list[tuple[str, str]]:
@@ -281,8 +284,11 @@ class Ledger:
             s.key.farm_id != farm
             or s.key.result_id
             or d.reviews
-            or d.HasField("estimated_amount_decimal")
-            or d.HasField("currency")
+            or d.HasField("estimated_amount_decimal") != d.HasField("currency")
+            or (d.HasField("currency") and (
+                fact.snapshot.engine != "continuous-v1"
+                or not d.currency or d.currency != fact.snapshot.rule.options.settlement.currency
+            ))
         ):
             raise ValueError("封存不得携带其他风场、既有结果、复核或账期结算")
         rid = uuid4().hex
@@ -348,6 +354,25 @@ class Ledger:
                         m.verdict,
                     ),
                 )
+        previous = left
+        for begin, stop, origin in fact.intervals:
+            if not previous <= begin < stop <= right or origin > begin:
+                raise ValueError("违规区间越界或重叠")
+            db.execute(
+                "INSERT INTO ee_interval(event_id,kind,start_ms,end_ms,period,reason) "
+                "VALUES(?, 'violation', ?, ?, ?, ?)",
+                (rid, begin, stop, str(left), str(origin)),
+            )
+            previous = stop
+        if d.HasField("estimated_amount_decimal"):
+            amount = Decimal(d.estimated_amount_decimal).scaleb(CURRENCY_DIGITS[d.currency])
+            if not amount.is_finite() or amount != amount.to_integral_value() or amount < 0:
+                raise ValueError("结算金额无效")
+            db.execute(
+                "INSERT INTO ee_interval(event_id,kind,start_ms,end_ms,period,fee_minor,currency) "
+                "VALUES(?, 'fee', ?, ?, ?, ?, ?)",
+                (rid, left, right, str(left), int(amount), d.currency),
+            )
         for gap in d.gaps:
             a, b = ms(gap.start), ms(gap.end)
             if not left <= a < b <= right:
@@ -489,6 +514,13 @@ class Ledger:
             for name in ("trial_id", "round_index"):
                 if row[name] is not None:
                     setattr(s, name, row[name])
+            fee = db.execute(
+                "SELECT fee_minor,currency FROM ee_interval WHERE event_id=? AND kind='fee'",
+                (rid,),
+            ).fetchone()
+            if fee:
+                d.estimated_amount_decimal = format(Decimal(fee[0]).scaleb(-CURRENCY_DIGITS[fee[1]]), "f")
+                d.currency = fee[1]
             groups = {"metric": s.metrics, "condition": d.conditions, "timing": d.timing_evidence}
             for item in db.execute("SELECT * FROM ee_metric WHERE event_id=? ORDER BY seq", (rid,)):
                 m = groups[item["kind"]].add()

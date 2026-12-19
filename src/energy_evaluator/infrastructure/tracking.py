@@ -13,6 +13,7 @@ from energy_evaluator.infrastructure.adapters.outbound.conditions import (
     compile_conditions,
 )
 from energy_evaluator.infrastructure.adapters.outbound.ledger import Fact, Snapshot, digest
+from energy_evaluator.infrastructure.continuous import Continuous, Meter, Period
 
 _UNITS = {
     "delay_s": "s",
@@ -44,6 +45,17 @@ _PARAMS = {
 }
 
 
+def source_device(snapshot: Snapshot, target: str) -> str:
+    """场、组的总量来自明确绑定的计量设备，禁止自动累加不明边界。"""
+    options = snapshot.task.options
+    if options.target_scope == "device":
+        return target
+    sources = {b.device_id for b in options.signal_bindings}
+    if options.target_scope not in {"group", "farm"} or len(sources) != 1:
+        raise ValueError("场或组需唯一明确的汇总测点来源")
+    return next(iter(sources))
+
+
 @dataclass(frozen=True)
 class Tracking:
     snapshot: Snapshot
@@ -52,6 +64,9 @@ class Tracking:
     limits: StepRule
     units: dict[str, str]
     thresholds: Group
+    source_device: str
+    entry: Group | None
+    exempt: Group | None
 
     @classmethod
     def prepare(cls, snapshot: Snapshot, device: str) -> "Tracking":
@@ -64,17 +79,16 @@ class Tracking:
             or opts.algorithm_version != "1"
             or any(
                 (
-                    opts.HasField("entry_conditions"),
-                    opts.HasField("exemptions"),
                     opts.HasField("settlement"),
                     opts.HasField("pricing_strategy"),
                 )
             )
         ):
             raise ValueError("跟踪策略或结算条件未登记")
-        signals = {b.role: b for b in t.options.signal_bindings if b.device_id == device}
+        source = source_device(snapshot, device)
+        signals = {b.role: b for b in t.options.signal_bindings if b.device_id == source}
         if (
-            t.options.target_scope != "device"
+            len({b.business_point_id for b in signals.values()}) != len(signals)
             or device not in t.options.target_ids
             or set(signals) != {"target", "actual", "wind"}
             or len({b.period_ms for b in signals.values()}) != 1
@@ -135,9 +149,8 @@ class Tracking:
         ):
             raise ValueError("窗口与采样周期不匹配")
         units = dict(_UNITS, amplitude=unit, steady_error=unit, rate=unit + "/s")
-        tree = compile_conditions(
-            opts.thresholds, {k: Variable("number", v) for k, v in units.items()}
-        )
+        registry = {k: Variable("number", v) for k, v in units.items()}
+        tree = compile_conditions(opts.thresholds, registry)
         return cls(
             snapshot,
             device,
@@ -145,6 +158,10 @@ class Tracking:
             limits,
             units,
             tree,
+            source,
+            compile_conditions(opts.entry_conditions, registry)
+            if opts.HasField("entry_conditions") else None,
+            compile_conditions(opts.exemptions, registry) if opts.HasField("exemptions") else None,
         )
 
     def fact(self, rows: list[Sample], start: int, refs: list[str]) -> Fact | None:
@@ -155,7 +172,7 @@ class Tracking:
         s = detail.summary
         s.key.farm_id = self.snapshot.basis.farm_id
         s.target_id = self.device
-        s.target_scope = "DEVICE"
+        s.target_scope = self.snapshot.task.options.target_scope.upper()
         s.event_type = "tracking"
         s.window.start.FromMilliseconds(start)
         end = start + self.limits.observe_ms
@@ -189,8 +206,16 @@ class Tracking:
             gap.end.FromMilliseconds(end)
         leaves: list[tuple[str, bool | None]] = []
         verdict = self.thresholds.test(response.metrics, leaves, response.failures)
+        eligible = self.entry.test(response.metrics, leaves) if self.entry else True
+        exempt = self.exempt.test(response.metrics, leaves) if self.exempt else False
         missing = {k for k, v in leaves if v is None}
-        if response.status == "INCOMPLETE" or detail.gaps or missing - response.failures:
+        if eligible is False:
+            s.original_verdict = "NOT_APPLICABLE"
+        elif eligible is None or exempt is None:
+            s.original_verdict = "INCOMPLETE"
+        elif exempt:
+            s.original_verdict = "EXEMPT"
+        elif response.status == "INCOMPLETE" or detail.gaps or missing - response.failures:
             s.original_verdict = "INCOMPLETE"
         elif not response.selected:
             s.original_verdict = "NOT_APPLICABLE"
@@ -217,7 +242,10 @@ class Tracking:
                 item.value = float(response.metrics[name] or 0)
                 item.verdict = "PASS" if passed else "FAIL"
                 item.quality = "good"
-        return Fact(self.snapshot, digest(self.device, "tracking", str(start)), detail)
+        return Fact(
+            self.snapshot, digest(self.device, "tracking", str(start)), detail,
+            ((self.source_device, "measurement", self.source_device),),
+        )
 
 
 @dataclass
@@ -232,11 +260,41 @@ class Window:
     examined: int = -1
     device_config_id: str = ""
     batch: str = ""
+    meter: Meter | None = None
+
+    @classmethod
+    def restore(cls, state: bytes) -> "Window":
+        """Recover both the uncommitted samples and the cross-period timer."""
+        obj = json.loads(state)
+        meter = obj.get("meter")
+        if meter:
+            meter["periods"] = [Period(**p) for p in meter["periods"]]
+            obj["meter"] = Meter(**meter)
+        return cls(**obj)
+
+    def _continuous(self, plan: Continuous, at: int) -> list[Fact]:
+        self.watermark = max(self.watermark, at - max(1, plan.snapshot.task.options.late_ms))
+        times = sorted(int(t) for t in self.points if int(t) <= self.watermark)
+        if self.meter is None:
+            self.meter = Meter()
+        facts = []
+        for left, right in zip(times[:-1], times[1:], strict=True):
+            a, b = str(left), str(right)
+            facts.extend(self.meter.advance(
+                plan, left, right, self.points[a], self.points[b],
+                self.refs[a][0], self.refs[b][-1],
+            ))
+            del self.points[a], self.refs[a]
+            self.examined = right
+        self.ids = {k: v for k, v in self.ids.items() if v[0] > self.watermark}
+        if len(self.points) > 65536:
+            raise RuntimeError("连续评价乱序缓冲超限")
+        return facts
 
     def dump(self) -> bytes:
         return json.dumps(asdict(self), separators=(",", ":"), allow_nan=False).encode()
 
-    def ingest(self, plan: Tracking, row: ParsedWideEnvelope) -> list[Fact]:
+    def ingest(self, plan: Tracking | Continuous, row: ParsedWideEnvelope) -> list[Fact]:
         if self.device_config_id and self.device_config_id != row.identity.device_config_id:
             raise ValueError("未决窗口的设备配置发生变化")
         self.device_config_id = row.identity.device_config_id
@@ -279,6 +337,8 @@ class Window:
             refs = self.refs.setdefault(key, [])
             if row.record_id not in refs:
                 refs.append(row.record_id)
+        if isinstance(plan, Continuous):
+            return self._continuous(plan, at)
         if (
             len(self.points)
             > 2
