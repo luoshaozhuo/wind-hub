@@ -409,10 +409,10 @@ def test_configuration_preflight_checks_all_selected_local_owners(
 
 
 @pytest.mark.parametrize(
-    ("project", "business_name", "service_id", "allowed"),
+    ("project", "business_name", "service_id", "message"),
     [
-        ("another-project", "storage", "storage-main", True),
-        ("windhub-business", "storage", "old-storage-id", False),
+        ("another-project", "storage", "storage-main", "another local"),
+        ("windhub-business", "storage", "old-storage-id", "stale Service ID"),
     ],
 )
 def test_stopped_local_containers_cannot_hide_stale_compose_identity(
@@ -420,15 +420,12 @@ def test_stopped_local_containers_cannot_hide_stale_compose_identity(
     project: str,
     business_name: str,
     service_id: str,
-    allowed: bool,
+    message: str,
 ) -> None:
     _fake_local_docker(
         monkeypatch,
         [(project, business_name, service_id)],
         running=False,
     )
-    if allowed:
+    with pytest.raises(ValueError, match=message):
         service._check_local_business_owners({"storage": "storage-main"}, ["docker"])
-    else:
-        with pytest.raises(ValueError, match="stale Service ID"):
-            service._check_local_business_owners({"storage": "storage-main"}, ["docker"])

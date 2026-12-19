@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
-from deployment.service import DeploymentSettings
+from deployment.service import DeploymentSettings, EngineUnavailableError
 
 from .identity import admin
 from .routes import Protected
@@ -67,6 +67,12 @@ def approved(r: Request, farm: str) -> tuple[dict[str, Any], str]:
     return plan, digest(encode([farm, plan, registered(config)]))
 
 
+class HostUnavailableError(EngineUnavailableError):
+    def __init__(self, host: str) -> None:
+        self.host = host
+        super().__init__("registered engine unavailable")
+
+
 def inspect(
     r: Request, farm: str, candidate: dict[str, Any] | None = None
 ) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -99,7 +105,10 @@ def inspect(
         for name in names:
             require(isinstance(name, str) and name in entry["limits"] and name not in managed, 412)
             require(name in plan["doc"]["services"], 412)
-            observed = managed_plan([name], settings(entry, [name]))
+            try:
+                observed = managed_plan([name], settings(entry, [name]))
+            except EngineUnavailableError as exc:
+                raise HostUnavailableError(host) from exc
             if engine is None:
                 engine = str(observed["host"])
                 require(engine not in engines, 409, "重复的容器引擎")
@@ -163,7 +172,10 @@ def inspect(
                 if other != host
                 for name, identity in group.items()
             }
-            verify_domain_owners(settings(registry[host], []), local, remote)
+            try:
+                verify_domain_owners(settings(registry[host], []), local, remote)
+            except EngineUnavailableError as exc:
+                raise HostUnavailableError(host) from exc
     return {
         "farm_id": farm,
         "plan_digest": digest(encode([basis, managed])),
@@ -179,14 +191,50 @@ def inspect(
     }, managed
 
 
+def observed_deployment(r: Request, farm: str) -> dict[str, Any]:
+    """仅查询可回退到相同登记和计划的末次样本。任何变更必须重新取得完整实况。"""
+    from copy import deepcopy
+
+    _, basis = approved(r, farm)
+    cache = r.app.state.last_deployment
+    try:
+        view, _ = inspect(r, farm)
+    except HostUnavailableError as exc:
+        previous = cache.get(farm)
+        if not previous or previous[0] != basis:
+            raise HTTPException(503, "引擎不可达，尚无匹配的部署快照") from exc
+        view = deepcopy(previous[1])
+        view.pop("plan_digest", None)
+        at = now()
+        view.update(stale=True, failedAt=stamp(at), failedHost=exc.host)
+        for host in view["hosts"]:
+            failed = host["id"] == exc.host
+            if failed:
+                host["lastRetryAt"] = stamp(at)
+            host.update(
+                docker="unknown",
+                managementReachability="unreachable" if failed else "not-checked",
+                observationReachability="not-checked",
+            )
+            view["checks"][host["id"]].update(
+                engine="unavailable" if failed else "unchecked",
+                status="offline" if failed else "engine",
+            )
+        for unit in view["units"]:
+            unit.update(lastRuntime=unit["runtime"], runtime="unknown", manageable=False)
+        return view
+    cache[farm] = (basis, deepcopy(view))
+    return view
+
+
 @router.get("/deployment")
 def deployment(r: Request, farm_id: str) -> dict[str, Any]:
-    return inspect(r, farm_id)[0]
+    return observed_deployment(r, farm_id)
 
 
 @router.get("/admin/runtime/overview")
 def overview(r: Request, farm: str) -> dict[str, Any]:
-    return inspect(r, farm)[0]
+    return observed_deployment(r, farm)
 
 
 @router.post("/deployment/plans")
@@ -209,6 +257,28 @@ def save(r: Request, body: dict[str, Any]) -> dict[str, Any]:
         (r.state.op, farm, digest(encode([plan, r.state.op])), r.state.actor, encode(plan), now()),
     )
     return validated
+
+
+def record_items(
+    r: Request,
+    host: str,
+    names: list[str],
+    state: str,
+    actual: dict[str, dict[str, Any]] | None = None,
+) -> None:
+    """在外部动作前后分开提交，异常或进程退出时仍能逐项回读。"""
+    db = r.app.state.db
+    with db:
+        for name in names:
+            item = {"hostId": host, "id": name, "state": state}
+            if actual is not None:
+                item["actual"] = actual[name]["state"]
+            db.execute(
+                """INSERT INTO operation_item VALUES('web',?,'deployment',?,?,?,?,?)
+            ON CONFLICT(domain,op_id,action,target) DO UPDATE SET state=excluded.state,
+            receipt=excluded.receipt""",
+                (r.state.op, name, r.state.op, host, state, encode(item)),
+            )
 
 
 @router.post("/deployment/actions")
@@ -236,7 +306,14 @@ def operate(r: Request, body: dict[str, Any]) -> dict[str, Any]:
         spec = view["compose"]["doc"]["services"][name]
         role = spec.get("x-wind-hub-role", name)
         require(target.get("role") == role and target.get("hostname") == config["hostname"], 409)
-    actual = execute[action]([name], managed[name], settings(config, [name]))[name]
+    host = config["hostname"]
+    setup = settings(config, [name])
+    record_items(r, host, [name], "unknown")
+    try:
+        actual = execute[action]([name], managed[name], setup)[name]
+    except Exception as exc:
+        raise HTTPException(503, "执行结果待核对，请按操作编号查询") from exc
+    record_items(r, host, [name], "completed", {name: actual})
     return {
         "farm_id": farm,
         "action": action,
@@ -354,18 +431,21 @@ def module_action(r: Request, farm_id: str, body: dict[str, Any]) -> dict[str, A
             for b in r.app.state.config["bindings"][farm_id]
             if b["service"] != "configuration" and b.get("compose_name") in managed
         ]
-        require(selected, 412)
+        require(selected and len(selected) == len(set(selected)), 412)
         checks = [
             {"id": name, "label": name, "status": "ready", "detail": managed[name]}
             for name in selected
         ]
         phase = {"plan": "plan", "validate": "validated", "deploy": "applied"}[action]
-        from deployment.service import create_stopped, managed_plan
+        from deployment.service import create_stopped, deployment_order, managed_plan
 
         require(view["plan_digest"] == current["plan_digest"], 409)
         groups: dict[str, list[str]] = {}
-        for service in selected:
-            host = owner(config, view["compose"], service)["hostname"]
+        assignments = {
+            service: owner(config, view["compose"], service)["hostname"] for service in selected
+        }
+        for service in deployment_order(selected, view["compose"]["doc"]["services"], assignments):
+            host = assignments[service]
             groups.setdefault(host, []).append(service)
         registry = registered(config)
         setups = {host: settings(registry[host], names) for host, names in groups.items()}
@@ -382,8 +462,11 @@ def module_action(r: Request, farm_id: str, body: dict[str, Any]) -> dict[str, A
                 "部署计划发生变化，请重新校验",
             )
             r.app.state.validation.pop(key)
+            for host, names in groups.items():
+                record_items(r, host, names, "blocked")
             completed: list[str] = []
             for host, names in groups.items():
+                record_items(r, host, names, "unknown")
                 try:
                     receipts = create_stopped(names, batch[host], setups[host])
                 except Exception as exc:
@@ -391,6 +474,7 @@ def module_action(r: Request, farm_id: str, body: dict[str, Any]) -> dict[str, A
                     raise HTTPException(
                         503, f"已完成主机 {done}，请核对 {host}，后续主机未执行"
                     ) from exc
+                record_items(r, host, names, "completed", receipts)
                 completed.append(host)
                 for check in checks:
                     if check["id"] in names:

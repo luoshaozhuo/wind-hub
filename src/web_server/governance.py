@@ -159,6 +159,14 @@ def operation(r: Request, key: str) -> dict[str, Any]:
             ):
                 state = "SUCCEEDED"
                 items = [dict(rows[0], target_id=item["id"], state=state)]
+    if row["action"] in {"POST /api/v1/deployment/actions", "POST /api/v1/admin/runtime/admin"}:
+        require(admin(r), 403)
+        records = r.app.state.db.execute(
+            """SELECT receipt FROM operation_item
+            WHERE domain='web' AND op_id=? AND action='deployment' ORDER BY rowid""",
+            (key,),
+        )
+        items = [json.loads(record[0]) for record in records] or items
     return {"operation_id": key, "state": state, "items": items, "result": result}
 
 

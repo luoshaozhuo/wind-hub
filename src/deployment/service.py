@@ -28,6 +28,10 @@ class DeploymentError(ValueError):
     """Refused deployment request or failed safety precondition."""
 
 
+class EngineUnavailableError(DeploymentError):
+    """无法取得引擎响应，禁止据此推断容器状态。"""
+
+
 class DeploymentExecutionError(RuntimeError):
     """Docker Compose terminated unsuccessfully with an exact exit code."""
 
@@ -118,7 +122,7 @@ def _check_local_business_owners(
     if not selected and not remote:
         return
     listed = subprocess.run(
-        [*docker, "ps", "--all", "--quiet", "--filter", "label=com.docker.compose.service"],
+        [*docker, "ps", "--all", "--quiet"],
         check=True,
         capture_output=True,
         text=True,
@@ -146,11 +150,14 @@ def _check_local_business_owners(
         state = item.get("State")
         if not isinstance(state, dict) or type(state.get("Running")) is not bool:
             raise ValueError("Docker container running state is unavailable")
-        running = state["Running"]
         if not isinstance(configuration, dict):
             raise ValueError("Docker container configuration is missing")
         labels = configuration.get("Labels")
         environment = configuration.get("Env")
+        if labels is None and "Labels" in configuration:
+            labels = {}
+        if environment is None and "Env" in configuration:
+            environment = []
         if not isinstance(labels, dict) or not isinstance(environment, list):
             raise ValueError("Docker container labels or environment are missing")
         if any(not isinstance(entry, str) or "=" not in entry for entry in environment):
@@ -159,6 +166,12 @@ def _check_local_business_owners(
         project = labels.get("com.docker.compose.project")
         service = labels.get("com.docker.compose.service")
         actual_id = env.get("SERVICE_ID", "")
+        if sum(entry.startswith("SERVICE_ID=") for entry in environment) > 1:
+            raise ValueError("ambiguous Docker service identity")
+        if project is None and service is None:
+            if actual_id in selected_ids or (remote and actual_id in remote.values()):
+                raise DeploymentError("unmanaged container owns a selected Service ID")
+            continue
         if not isinstance(project, str) or not isinstance(service, str):
             raise ValueError("Docker container Compose identity is missing")
         if remote and (
@@ -171,7 +184,7 @@ def _check_local_business_owners(
             found[service] = found.get(service, 0) + 1
             if found[service] > 1:
                 raise ValueError("multiple local containers own the same business service")
-        elif running and actual_id in selected_ids:
+        elif actual_id in selected_ids:
             raise ValueError("another local Docker deployment owns a selected Service ID")
 
 
@@ -193,7 +206,7 @@ def verify_domain_owners(
             remote={k: v for k, v in remote.items() if k in _BUSINESS},
         )
     except (OSError, subprocess.SubprocessError) as exc:
-        raise DeploymentError("domain ownership preflight failed") from exc
+        raise EngineUnavailableError("domain ownership preflight failed") from exc
 
 
 def _configuration_ready(settings: DeploymentSettings, selected: list[str]) -> str:
@@ -420,6 +433,8 @@ def _docker(args: list[str], *, data: str | None = None) -> str:
             args, input=data, check=True, capture_output=True, text=True, timeout=90
         ).stdout.strip()
     except (OSError, subprocess.SubprocessError) as exc:
+        if "info" in args or isinstance(exc, OSError | subprocess.TimeoutExpired):
+            raise EngineUnavailableError("Docker engine unavailable") from exc
         raise DeploymentError("managed Docker operation failed") from exc
 
 
@@ -468,7 +483,9 @@ def _managed_command(names: list[str], settings: DeploymentSettings) -> list[str
     return [*command, "--profile", profile]
 
 
-def _ordered(names: list[str], services: dict[str, Any]) -> list[str]:
+def deployment_order(
+    names: list[str], services: dict[str, Any], hosts: dict[str, str] | None = None
+) -> list[str]:
     dependencies = {
         "energy-manager": {"commander", "sink"},
         "commander": {"gateway-g1", "gateway-g2"},
@@ -477,20 +494,31 @@ def _ordered(names: list[str], services: dict[str, Any]) -> list[str]:
         "collector-realtime": {"gateway-g2"},
         "collector-reliable": {"gateway-g2"},
     }
-    ordered: list[str] = []
-    remaining = set(names)
-    while remaining:
-        ready = sorted(
-            n
-            for n in remaining
-            if not remaining.intersection(
-                dependencies.get(n, set()) | set(services[n].get("depends_on", {}))
-            )
+    requires = {
+        n: set(names).intersection(
+            dependencies.get(n, set()) | set(services[n].get("depends_on", {}))
         )
-        if not ready:
-            raise DeploymentError("cyclic deployment dependency")
-        ordered.extend(ready)
-        remaining.difference_update(ready)
+        for n in names
+    }
+
+    def order(graph: dict[str, set[str]]) -> list[str]:
+        remaining = set(graph)
+        result = []
+        while remaining:
+            ready = sorted(n for n in remaining if not remaining.intersection(graph[n]))
+            if not ready:
+                raise DeploymentError("cyclic deployment dependency")
+            result.extend(ready)
+            remaining.difference_update(ready)
+        return result
+
+    ordered = order(requires)
+    if hosts is not None:
+        # 一台主机对应一次已核准的批量动作，跨机依赖循环需要拆分计划。
+        groups: dict[str, set[str]] = {host: set() for host in hosts.values()}
+        for name, deps in requires.items():
+            groups[hosts[name]].update(hosts[d] for d in deps if hosts[d] != hosts[name])
+        return [n for host in order(groups) for n in ordered if hosts[n] == host]
     return ordered
 
 
@@ -521,6 +549,100 @@ def _check_occupied(
                     raise DeploymentError("published port assigned to another container")
 
 
+def _bind_identity(
+    settings: DeploymentSettings, path: Path, read_only: bool
+) -> tuple[int, int, str]:
+    """仅对本机套接字使用本机路径。SSH 上下文在目标机只读验证，不创建缺失路径。"""
+    import os
+    from urllib.parse import urlsplit
+
+    if not path.is_absolute() or ".." in path.parts or any(ord(ch) < 32 for ch in str(path)):
+        raise DeploymentError("invalid bind source")
+    context = settings.docker_context or os.environ.get("DOCKER_CONTEXT", "")
+    if context:
+        endpoint = _docker(
+            ["docker", "context", "inspect", context, "--format", "{{.Endpoints.docker.Host}}"]
+        )
+    elif os.environ.get("DOCKER_HOST"):
+        endpoint = os.environ["DOCKER_HOST"]
+    else:
+        endpoint = _docker(
+            ["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"]
+        )
+    if endpoint.startswith("unix://"):
+        if path.resolve() != path or not (path.is_file() or path.is_dir()):
+            raise DeploymentError("unverified host mount")
+        if read_only and path.is_file():
+            return _fingerprints((path,))[0]
+        stat = path.stat()
+        return (stat.st_dev, stat.st_ino, "directory" if path.is_dir() else "file")
+    url = urlsplit(endpoint)
+    if (
+        not settings.docker_context
+        or not settings.engine_id
+        or url.scheme != "ssh"
+        or url.password is not None
+        or url.path not in ("", "/")
+        or url.query
+        or url.fragment
+        or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.:-]*", url.hostname or "")
+        or (
+            url.username is not None
+            and not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*", url.username)
+        )
+    ):
+        raise DeploymentError("bind source requires a verified Docker SSH context")
+    # 固定命令，目录名只作为标准输入。禁止交互、转发和未登记的主机密钥。
+    args = [
+        "ssh",
+        "-T",
+        "-oBatchMode=yes",
+        "-oStrictHostKeyChecking=yes",
+        "-oClearAllForwardings=yes",
+        "-oForwardAgent=no",
+        "-oConnectTimeout=5",
+    ]
+    if url.port is not None:
+        args.extend(["-p", str(url.port)])
+    if url.username:
+        args.extend(["-l", url.username])
+    probe = """set -eu
+IFS= read -r src
+IFS= read -r mode
+test "$(realpath -e -- "$src")" = "$src"
+docker info --format '{{.ID}}'
+stat -c '%d %i' -- "$src"
+if test -d "$src"; then echo directory
+elif test -f "$src"; then
+    if test "$mode" = ro; then sha256sum < "$src"; else echo file; fi
+else exit 1; fi"""
+    try:
+        result = subprocess.run(
+            [*args, "--", str(url.hostname), probe],
+            input=str(path) + "\n" + ("ro" if read_only else "rw") + "\n",
+            text=True,
+            capture_output=True,
+            check=True,
+            timeout=20,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise DeploymentError("target bind verification failed") from exc
+    lines = result.stdout.splitlines()
+    if (
+        len(lines) != 3
+        or lines[0] != settings.engine_id
+        or not re.fullmatch(r"[0-9]+ [0-9]+", lines[1])
+    ):
+        raise DeploymentError("unexpected bind mount authority")
+    value = lines[2]
+    if value != "directory" and not (
+        re.fullmatch(r"[0-9a-f]{64}  -", value) if read_only else value == "file"
+    ):
+        raise DeploymentError("invalid target mount evidence")
+    device, inode = lines[1].split()
+    return int(device), int(inode), value.split()[0]
+
+
 def managed_plan(names: list[str], settings: DeploymentSettings) -> dict[str, Any]:
     """Bind confirmation to exact images, resolved resources, instances and host."""
     command = _managed_command(names, settings)
@@ -541,7 +663,7 @@ def managed_plan(names: list[str], settings: DeploymentSettings) -> dict[str, An
     capacity = json.loads(_docker([*_engine(command), "info", "--format", "{{json .}}"]))
     if capacity.get("ID") != host:
         raise DeploymentError("Docker host changed")
-    order = _ordered(names, services)
+    order = deployment_order(names, services)
     inputs = list(settings._input_snapshot)
     networks = {}
     for alias in sorted({k for n in names for k in services[n].get("networks", {})}):
@@ -578,15 +700,13 @@ def managed_plan(names: list[str], settings: DeploymentSettings) -> dict[str, An
             raise DeploymentError("managed image must use immutable digest")
         if spec.get("privileged") or spec.get("network_mode") == "host":
             raise DeploymentError("unmanaged host privileges")
+        bind_inputs = []
         for mount in spec.get("volumes", []):
             if not mount.get("source") or mount.get("type") not in {"bind", "volume"}:
                 raise DeploymentError("anonymous or unsupported volume")
             if mount.get("type") == "bind":
                 path = Path(mount["source"])
-                if not path.is_absolute() or path.resolve() != path or not path.exists():
-                    raise DeploymentError("unverified host mount")
-                if mount.get("read_only") and path.is_file():
-                    inputs.extend(_fingerprints((path,)))
+                bind_inputs.append(_bind_identity(settings, path, bool(mount.get("read_only"))))
             if mount.get("read_only"):
                 continue
             source = mount["source"]
@@ -621,6 +741,7 @@ def managed_plan(names: list[str], settings: DeploymentSettings) -> dict[str, An
             raise DeploymentError("missing business service identity")
         instances[name] = {
             "image": image,
+            "bind_inputs": bind_inputs,
             "current": _container(command, name),
             "service_id": spec.get("environment", {}).get("SERVICE_ID", ""),
             "millicpu": millicpu,
@@ -645,6 +766,7 @@ def managed_plan(names: list[str], settings: DeploymentSettings) -> dict[str, An
                     command,
                     services[name],
                     entry["image"],
+                    *entry["bind_inputs"],
                     entry["millicpu"],
                     entry["memory_bytes"],
                     settings.configuration_endpoint,

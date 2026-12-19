@@ -47,6 +47,7 @@ def create_app(config: dict[str, Any]) -> FastAPI:
         state.energy_feeds = {}
         stopped = threading.Event()
         state.validation = {}
+        state.last_deployment = {}
         origin = urlsplit(config["origin"])
         require(origin.scheme == "https" and origin.netloc and not origin.path)
         dirs = [
