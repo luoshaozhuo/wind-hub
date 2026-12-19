@@ -98,16 +98,24 @@ def publish(r: Request, body: dict) -> dict:
                    (key, base, str(frozen), r.state.actor, now()))
         db.execute("INSERT INTO publication VALUES(?,?,'web',?,?,NULL,'pending',?)",
                    (key, key, r.state.op, expected, encode([target["id"]])))
-    require(check_database(target) == expected, 409)
-    with connection(target, "RestoreDatabase") as (rpc, factory, metadata):
-        def blocks():
-            yield factory(header=dict(total_size_bytes=len(data), sha256_hex=base, schema_version="2.3.0"))
-            for pos in range(0, len(data), 1048576):
-                yield factory(data=data[pos:pos+1048576])
+    try:
+        with connection(target, "RestoreDatabase") as (rpc, factory, metadata):
+            def blocks():
+                file = dict(total_size_bytes=len(data), sha256_hex=base, schema_version="2.3.0")
+                yield factory(conditional_header=dict(file=file, expected_config_hash=expected))
+                for pos in range(0, len(data), 1048576):
+                    yield factory(data=data[pos:pos+1048576])
 
-        receipt = rpc(blocks(), timeout=60, metadata=metadata)
-        require(receipt.restored, 502)
-    actual = check_database(target)
+            receipt = rpc(blocks(), timeout=60, metadata=metadata)
+            require(receipt.restored and receipt.schema_version == "2.3.0", 502)
+        actual = check_database(target)
+    except Exception as exc:
+        outcome = "unknown"
+        if isinstance(exc, HTTPException) and exc.status_code < 500:
+            outcome = "conflict" if exc.status_code == 409 else "rejected"
+        with db:
+            db.execute("UPDATE publication SET state=? WHERE id=?", (outcome, key))
+        raise
     with db:
         db.execute("UPDATE publication SET actual_hash=?,state=? WHERE id=?",
                    (actual, "published" if actual == candidate else "conflict", key))

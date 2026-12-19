@@ -24,6 +24,7 @@ from google.protobuf.timestamp_pb2 import Timestamp
 
 from configuration_service.backup import (
     DatabaseTransfer,
+    RestoreConflict,
     _check_db,
     _required_tables,
     _required_views,
@@ -207,6 +208,8 @@ class ConfigurationRpcService(config_rpc.ConfigurationServiceServicer):
                 self._status_listener()
 
             return self._transfer.restore(request_iterator, on_restored=invalidate)
+        except RestoreConflict as exc:
+            context.abort(grpc.StatusCode.ABORTED, str(exc))
         except ValueError as exc:
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
         except (sqlite3.Error, OSError) as exc:

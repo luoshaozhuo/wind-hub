@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import sqlite3
 import tempfile
 from collections.abc import Callable, Iterable, Iterator
@@ -16,11 +17,15 @@ from configuration_service.mutations import (
     _validate_point_identity,
     validate_energy_configs,
 )
-from configuration_service.view_snapshot import SCHEMA_RESOURCES, official_views
+from configuration_service.view_snapshot import SCHEMA_RESOURCES, global_config_hash, official_views
 from contracts import configuration_pb2 as pb
 
 _BLOCK_SIZE = 1024 * 1024
 _MAX_RESTORE_BYTES = 512 * 1024 * 1024
+
+
+class RestoreConflict(ValueError):
+    """正式库在准备发布期间已变化。"""
 
 
 def _required_tables() -> set[str]:
@@ -109,9 +114,16 @@ class DatabaseTransfer:
                 temporary_path = Path(temporary.name)
                 iterator = iter(stream)
                 header = next(iterator, None)
-                if header is None or header.WhichOneof("content") != "header":
+                if header is None or header.WhichOneof("content") not in ("header", "conditional_header"):
                     raise ValueError("RestoreDatabase requires a first header chunk")
-                specification = header.header
+                expected = None
+                if header.HasField("conditional_header"):
+                    expected = header.conditional_header.expected_config_hash
+                    if not re.fullmatch("[0-9a-f]{64}", expected):
+                        raise ValueError("invalid expected configuration hash")
+                    specification = header.conditional_header.file
+                else:
+                    specification = header.header
                 if (
                     specification.schema_version != "2.3.0"
                     or not 0 < specification.total_size_bytes <= _MAX_RESTORE_BYTES
@@ -147,6 +159,13 @@ class DatabaseTransfer:
                 replaced = False
                 try:
                     with closing(sqlite3.connect(self._database)) as current:
+                        if expected is not None:
+                            current.execute("BEGIN IMMEDIATE")
+                            try:
+                                if global_config_hash(current) != expected:
+                                    raise RestoreConflict("configuration changed before restore")
+                            finally:
+                                current.rollback()
                         checkpoint = current.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
                         if checkpoint is None or checkpoint[0] != 0:
                             raise sqlite3.OperationalError("database WAL checkpoint is busy")

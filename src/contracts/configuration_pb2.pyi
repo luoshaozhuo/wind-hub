@@ -2143,25 +2143,54 @@ class DatabaseFileHeader(_message.Message):
 Global___DatabaseFileHeader: _TypeAlias = DatabaseFileHeader  # noqa: Y015
 
 @_typing.final
+class ConditionalRestoreHeader(_message.Message):
+    """发布时在替换锁内核对正式业务摘要。独立首帧使不支持条件恢复的服务拒绝请求。"""
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    FILE_FIELD_NUMBER: _builtins.int
+    EXPECTED_CONFIG_HASH_FIELD_NUMBER: _builtins.int
+    expected_config_hash: _builtins.str
+    @_builtins.property
+    def file(self) -> Global___DatabaseFileHeader: ...
+    def __init__(
+        self,
+        *,
+        file: Global___DatabaseFileHeader | None = ...,
+        expected_config_hash: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["file", b"file"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["expected_config_hash", b"expected_config_hash", "file", b"file"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ConditionalRestoreHeader: _TypeAlias = ConditionalRestoreHeader  # noqa: Y015
+
+@_typing.final
 class DatabaseChunk(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
     HEADER_FIELD_NUMBER: _builtins.int
     DATA_FIELD_NUMBER: _builtins.int
+    CONDITIONAL_HEADER_FIELD_NUMBER: _builtins.int
     data: _builtins.bytes
     @_builtins.property
     def header(self) -> Global___DatabaseFileHeader: ...
+    @_builtins.property
+    def conditional_header(self) -> Global___ConditionalRestoreHeader: ...
     def __init__(
         self,
         *,
         header: Global___DatabaseFileHeader | None = ...,
         data: _builtins.bytes = ...,
+        conditional_header: Global___ConditionalRestoreHeader | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["content", b"content", "data", b"data", "header", b"header"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["conditional_header", b"conditional_header", "content", b"content", "data", b"data", "header", b"header"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["content", b"content", "data", b"data", "header", b"header"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["conditional_header", b"conditional_header", "content", b"content", "data", b"data", "header", b"header"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
-    _WhichOneofReturnType_content: _TypeAlias = _typing.Literal["header", "data"]  # noqa: Y015
+    _WhichOneofReturnType_content: _TypeAlias = _typing.Literal["header", "data", "conditional_header"]  # noqa: Y015
     _WhichOneofArgType_content: _TypeAlias = _typing.Literal["content", b"content"]  # noqa: Y015
     def WhichOneof(self, oneof_group: _WhichOneofArgType_content) -> _WhichOneofReturnType_content | None: ...
 

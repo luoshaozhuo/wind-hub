@@ -520,10 +520,16 @@ message DatabaseFileHeader {
   string sha256_hex = 2;
   string schema_version = 3;
 }
+// 发布时在替换锁内核对正式业务摘要。独立首帧使不支持条件恢复的服务拒绝请求。
+message ConditionalRestoreHeader {
+  DatabaseFileHeader file = 1;
+  string expected_config_hash = 2;
+}
 message DatabaseChunk {
   oneof content {
     DatabaseFileHeader header = 1;
     bytes data = 2;
+    ConditionalRestoreHeader conditional_header = 3;
   }
 }
 message DatabaseRestoreResult {
