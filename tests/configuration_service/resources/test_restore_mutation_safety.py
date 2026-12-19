@@ -1,6 +1,6 @@
 """本轮整改专项：Restore 回退安全、非有限 REAL 拒绝、类型化过滤游标（§五.A/C/D）。
 
-全部在隔离 Schema 2.1.0 副本上执行；标准 Seed 与生产库零接触。
+全部在隔离 Schema 2.3.0 副本上执行；标准 Seed 与生产库零接触。
 """
 
 from __future__ import annotations

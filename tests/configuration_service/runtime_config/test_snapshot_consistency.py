@@ -34,9 +34,9 @@ def _cell(value: object) -> bytes:
 
 def _reference(db: sqlite3.Connection) -> str:
     names = sorted(
-        name[5:].lower() + "_view" for name, code in pb.ViewType.items() if 1 <= code <= 22
+        name[5:].lower() + "_view" for name, code in pb.ViewType.items() if 1 <= code <= 28
     )
-    assert len(names) == 22  # 发行库 2.1.0 的正式业务视图。
+    assert len(names) == 28  # 发行库 2.3.0 的正式业务视图。
     document = bytearray(_frame(b"windhub.configuration.views.v1"))
     for name in names:
         columns = db.execute(f'PRAGMA table_info("{name}")').fetchall()

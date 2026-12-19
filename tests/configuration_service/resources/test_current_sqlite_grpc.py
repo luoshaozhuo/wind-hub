@@ -104,7 +104,7 @@ class _AttachBearer(
 def live_configuration(
     migrated_seed: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> Iterator[LiveConfiguration]:
-    """Serve a Schema 2.1.0 copy of the shipped SQLite seed through actual gRPC."""
+    """Serve a Schema 2.3.0 copy of the shipped SQLite seed through actual gRPC."""
     database = tmp_path / "configuration.sqlite3"
     shutil.copyfile(migrated_seed, database)
     executor = ThreadPoolExecutor(max_workers=4)
@@ -150,7 +150,7 @@ def test_shipped_database_info_and_check_via_real_rpc(
     configuration, common_stub, _ = live_configuration
     info = configuration.GetDatabaseInfo(common.Empty(), timeout=10)
     assert info.ready
-    assert info.schema_version == "2.1.0"
+    assert info.schema_version == "2.3.0"
     check = configuration.CheckDatabase(common.Empty(), timeout=20)
     assert check.integrity_ok, check.errors
     assert check.foreign_keys_ok, check.errors
@@ -208,10 +208,10 @@ def test_database_export_restore_roundtrip_via_real_rpc(
     payload = b"".join(item.data for item in chunks[1:])
     assert len(payload) == header.total_size_bytes
     assert hashlib.sha256(payload).hexdigest() == header.sha256_hex
-    assert header.schema_version == "2.1.0"
+    assert header.schema_version == "2.3.0"
     restored = configuration.RestoreDatabase(iter(chunks), timeout=60)
     assert restored.restored
-    assert restored.schema_version == "2.1.0"
+    assert restored.schema_version == "2.3.0"
     assert "reload" in restored.message.lower()
     after = configuration.GetDatabaseInfo(common.Empty(), timeout=10)
     assert after.config_hash == before.config_hash
@@ -626,13 +626,7 @@ def test_common_reload_requires_request_id_and_admin(
 def test_all_view_schemas_over_grpc(live_configuration: LiveConfiguration) -> None:
     configuration, _, _ = live_configuration
     catalog = configuration.GetViewSchema(config.GetViewSchemaRequest(), timeout=10)
-    # 部署的 2.1.0 库仅发布原有 22 个视图，不能把协议新增项当作已迁移对象。
-    expected = set(range(1, 23))
-    with pytest.raises(grpc.RpcError) as unavailable:
-        configuration.GetViewSchema(
-            config.GetViewSchemaRequest(view=config.VIEW_SERV_DOMAIN_POLICY), timeout=10
-        )
-    assert unavailable.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+    expected = set(range(1, 29))
     assert len(catalog.views) == len(expected)
     assert {v.view for v in catalog.views} == expected
     assert len({v.name for v in catalog.views}) == len(expected)

@@ -55,7 +55,7 @@ def _field(column: str, value: Any) -> config.ScalarField:
 
 
 def _migrated_seed(tmp_path: Path) -> Path:
-    """Schema 2.1.0 copy of the shipped seed; the shipped seed is never modified."""
+    """Schema 2.3.0 copy of the shipped seed; the shipped seed is never modified."""
     output = tmp_path / "windhub_configuration_2_1_0.sqlite3"
     result = subprocess.run(
         [

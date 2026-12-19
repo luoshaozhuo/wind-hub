@@ -286,7 +286,7 @@ def database_export(
                             if part != "header":
                                 raise ValueError("first export frame must be header")
                             declared = chunk.header
-                            if declared.schema_version != "2.1.0":
+                            if declared.schema_version != "2.3.0":
                                 raise ValueError("unexpected exported SQLite schema version")
                         elif part == "data":
                             size += len(chunk.data)
@@ -346,7 +346,7 @@ def database_restore(
             header=config_pb.DatabaseFileHeader(
                 total_size_bytes=size,
                 sha256_hex=digest,
-                schema_version="2.1.0",
+                schema_version="2.3.0",
             )
         )
         with source.open("rb") as stream:
@@ -360,7 +360,7 @@ def database_restore(
         ) as channel:
             stub = config_rpc.ConfigurationServiceStub(channel)
             result = await stub.RestoreDatabase(chunks(), timeout=180, metadata=_admin_metadata())
-            if not result.restored or result.schema_version != "2.1.0":
+            if not result.restored or result.schema_version != "2.3.0":
                 raise ValueError("Configuration did not confirm successful restore")
             _output(result)
 

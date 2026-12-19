@@ -4,7 +4,7 @@ Drives the production ``energy_manager.main.serve()`` assembly end to end:
 bootstrap retry, fail-closed typed config validation, real gRPC remote
 control/adjust/Watch with role-scoped Bearer auth, dependency fault
 handling and shutdown convergence. Configuration is the real production
-reader/assembler over a migrated Schema 2.1.0 seed copy; Redis is a real
+reader/assembler over a migrated Schema 2.3.0 seed copy; Redis is a real
 RESP-speaking stand-in; Commander is a real gRPC stand-in that records
 outbound submissions. No EnergyManager production logic is mocked.
 """
@@ -258,7 +258,7 @@ class _CommanderDouble(cmd_grpc.CommanderServiceServicer):
 
 
 class _ConfigurationDouble(RuntimeConfigurationPeer):
-    """Serves the real production assembly over a Schema 2.1.0 seed copy.
+    """Serves the real production assembly over a Schema 2.3.0 seed copy.
 
     The authoritative ``dev_model.device_type`` projection is passed through
     unchanged: the EnergyManager taxonomy accepts the authoritative values

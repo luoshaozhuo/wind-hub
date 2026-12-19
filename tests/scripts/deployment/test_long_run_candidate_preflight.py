@@ -89,7 +89,7 @@ def test_sqlite_seed_schema_is_queryable_and_consistent() -> None:
         names = {(kind, name) for kind, name in objects}
         assert ("table", "meta_db_version") in names
         version = db.execute("SELECT version FROM meta_db_version").fetchall()
-        assert version == [("2.1.0",)]
+        assert version == [("2.3.0",)]
         tables = {name for kind, name in names if kind == "table"}
         for prefix in ("meta_", "pt_", "dev_", "inst_", "serv_", "task_"):
             assert any(name.startswith(prefix) for name in tables), prefix

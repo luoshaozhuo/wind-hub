@@ -139,7 +139,7 @@ def _verify(db: sqlite3.Connection) -> None:
             raise ValueError("inconsistent infrastructure binding")
     if len(triggers) != 56:
         raise ValueError("unexpected Configuration Trigger inventory")
-    if db.execute("SELECT version FROM meta_db_version").fetchall() != [("2.1.0",)]:
+    if db.execute("SELECT version FROM meta_db_version").fetchall() != [("2.3.0",)]:
         raise ValueError("unsupported SQLite Schema version")
 
 

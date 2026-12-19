@@ -1,6 +1,6 @@
 """Cross-module explicit reload: real Configuration -> real business CommonService.
 
-A real Configuration gRPC service over a Schema 2.1.0 seed copy, the real
+A real Configuration gRPC service over a Schema 2.3.0 seed copy, the real
 ``get_runtime_config`` fetch, the real ``collector_plan`` conversion, the real
 ``RuntimeReloadManager`` lifecycle and the real ``CollectorCommonService``
 gRPC surface. The reload contract is judged from the business service's

@@ -1,7 +1,7 @@
 """EnergyManager typed DTO assembly and write-path validation over a migrated copy.
 
 Reuses the shipped seed's real Farm/Device/PointTable identities on an isolated
-Schema 2.1.0 copy; the shipped seed is never modified.
+Schema 2.3.0 copy; the shipped seed is never modified.
 """
 
 from __future__ import annotations

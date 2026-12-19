@@ -15,17 +15,10 @@ _SQL_IDENTIFIER = re.compile(r"[a-z][a-z0-9_]*\Z")
 SqlValue = int | float | str | bytes | None
 
 
-# 配置服务当前只接收 2.1.0。扩展协议不能自动授予新表写权限，也不能改变在役库摘要。
 SCHEMA_RESOURCES = frozenset(
-    item.number
-    for item in pb.ResourceType.DESCRIPTOR.values
-    if 0 < item.number <= pb.RESOURCE_SERV_ENERGY_MANAGER_POINT
+    item.number for item in pb.ResourceType.DESCRIPTOR.values if item.number > 0
 )
-SCHEMA_VIEWS = frozenset(
-    item.number
-    for item in pb.ViewType.DESCRIPTOR.values
-    if 0 < item.number <= pb.VIEW_SERV_ENERGY_MANAGER_POINT
-)
+SCHEMA_VIEWS = frozenset(item.number for item in pb.ViewType.DESCRIPTOR.values if item.number > 0)
 
 
 def official_views() -> tuple[str, ...]:

@@ -465,7 +465,7 @@ def test_real_release_schema_on_disposable_copy(tmp_path: Path) -> None:
     vendor = root / "third_party" / "dc-ems" / "app" / "server" / "data.json"
     assert source.is_file() and vendor.is_file()
     frozen_hash = hashlib.sha256(source.read_bytes()).hexdigest()
-    copy = tmp_path / "configuration-2.1.0.sqlite3"
+    copy = tmp_path / "configuration-2.3.0.sqlite3"
     sql = "SELECT name,sql FROM sqlite_schema WHERE type='trigger' ORDER BY name"
     with sqlite3.connect(f"file:{source}?mode=ro", uri=True) as baseline:
         triggers = baseline.execute(sql).fetchall()
@@ -474,7 +474,7 @@ def test_real_release_schema_on_disposable_copy(tmp_path: Path) -> None:
         name for name, _ in triggers
     }
     rehearsal = rehearse(source, copy)
-    assert rehearsal["target_schema_version"] == "2.1.0"
+    assert rehearsal["target_schema_version"] == "2.3.0"
     catalog = _contract(vendor)
     apply(copy, catalog)
     aligned_hash = hashlib.sha256(copy.read_bytes()).digest()

@@ -14,6 +14,12 @@ def _database() -> sqlite3.Connection:
     db = sqlite3.connect(":memory:")
     db.executescript(
         """
+        CREATE TABLE inst_server(id TEXT, managed INTEGER);
+        CREATE TABLE inst_infrastructure(server_id TEXT, managed INTEGER);
+        CREATE TABLE inst_server_farm(server_id TEXT, farm_id TEXT);
+        CREATE TABLE inst_dependency(id TEXT);
+        CREATE VIEW infrastructure_endpoint AS SELECT id FROM inst_dependency;
+        CREATE VIEW infrastructure_conflict AS SELECT id FROM infrastructure_endpoint;
         CREATE TABLE task_collector(
             id TEXT, collector_id TEXT, device_group TEXT
         );

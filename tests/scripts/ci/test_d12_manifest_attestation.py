@@ -30,7 +30,7 @@ def _draft() -> dict[str, Any]:
             "container": "config",
             "endpoint": "127.0.0.1:50123",
             "token_env": "WIND_HUB_D12_CONFIGURATION_TOKEN",
-            "schema_version": "2.1.0",
+            "schema_version": "2.3.0",
             "expected_config_hash": "REPLACE_ACTUAL_CONFIG_HASH",
         },
         "generator": {
@@ -88,7 +88,7 @@ def _observations(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
     monkeypatch.setattr(
         signer,
         "_configuration_identity",
-        lambda _entry: ("2.1.0", "d" * 64),
+        lambda _entry: ("2.3.0", "d" * 64),
     )
     return calls
 

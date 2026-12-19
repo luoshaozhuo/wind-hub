@@ -505,7 +505,7 @@ class ConfigurationReader:
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("BEGIN")
             version = _one(db, "SELECT version FROM meta_db_version")["version"]
-            if version != "2.1.0":
+            if version != "2.3.0":
                 raise ValueError("unsupported Configuration SQLite schema version")
             validate_infrastructure(db)
             if service_type == pb.SERVICE_SINK:

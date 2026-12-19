@@ -1,7 +1,7 @@
 """Shared fixtures for Configuration SQLite tests.
 
 The shipped deploy seed stays untouched; tests that need the frozen Schema
-2.1.0 database operate on a migrated copy produced by the rehearsal script.
+2.3.0 database operate on a migrated copy produced by the rehearsal script.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ REHEARSE = ROOT / "scripts" / "rehearse_configuration_schema.py"
 
 @pytest.fixture
 def migrated_seed(tmp_path: Path) -> Path:
-    """Return a Schema 2.1.0 copy of the shipped seed without modifying the source."""
+    """Return a Schema 2.3.0 copy of the shipped seed without modifying the source."""
     output = tmp_path / "windhub_configuration_2_1_0.sqlite3"
     result = subprocess.run(
         [sys.executable, str(REHEARSE), "--source", str(SEED), "--output", str(output)],

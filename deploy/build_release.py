@@ -71,7 +71,7 @@ def _prepare_release_seed(source: Path, destination: Path) -> None:
 
     with sqlite3.connect(f"file:{source.resolve()}?mode=ro", uri=True) as db:
         versions = db.execute("SELECT version FROM meta_db_version").fetchall()
-    if versions == [("1.0.0",)]:
+    if versions == [("2.1.0",)]:
         subprocess.run(
             [
                 sys.executable,
@@ -88,7 +88,7 @@ def _prepare_release_seed(source: Path, destination: Path) -> None:
             text=True,
             timeout=120,
         )
-    elif versions == [("2.1.0",)]:
+    elif versions == [("2.3.0",)]:
         _copy_regular(source, destination)
     else:
         raise ValueError(f"unsupported release Seed Schema: {versions!r}")
@@ -126,8 +126,8 @@ def _prepare_release_seed(source: Path, destination: Path) -> None:
     if _file_digest(source) != source_digest:
         raise ValueError("release source Seed changed during packaging")
     with sqlite3.connect(f"file:{destination.resolve()}?mode=ro", uri=True) as db:
-        if db.execute("SELECT version FROM meta_db_version").fetchall() != [("2.1.0",)]:
-            raise ValueError("release Seed Schema version differs from 2.1.0")
+        if db.execute("SELECT version FROM meta_db_version").fetchall() != [("2.3.0",)]:
+            raise ValueError("release Seed Schema version differs from 2.3.0")
         if db.execute("PRAGMA integrity_check").fetchone() != ("ok",):
             raise ValueError("release Seed failed SQLite integrity validation")
         if db.execute("PRAGMA foreign_key_check").fetchall():
