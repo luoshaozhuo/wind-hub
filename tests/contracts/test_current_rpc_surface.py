@@ -146,6 +146,7 @@ def test_get_config_returns_typed_any_and_global_hash() -> None:
         "config_hash": 3,
         "config_loaded_at": 4,
     }
+    assert response.fields_by_name["applied_config"].message_type is not None
     assert response.fields_by_name["applied_config"].message_type.full_name == (
         "google.protobuf.Any"
     )

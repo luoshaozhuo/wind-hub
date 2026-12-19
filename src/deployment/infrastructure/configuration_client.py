@@ -9,6 +9,7 @@ import grpc
 from contracts import common_pb2 as common_pb
 from contracts import configuration_pb2 as configuration_pb
 from contracts import configuration_pb2_grpc as configuration_rpc
+from core.infrastructure.runtime_config import validate_runtime_binding
 
 _ROLES: dict[str, configuration_pb.ServiceType.ValueType] = {
     "collector-realtime": configuration_pb.SERVICE_COLLECTOR,
@@ -20,15 +21,7 @@ _ROLES: dict[str, configuration_pb.ServiceType.ValueType] = {
     "gateway-g2": configuration_pb.SERVICE_GATEWAY,
     "data-generator": configuration_pb.SERVICE_DATA_GENERATOR,
     "energy-manager": configuration_pb.SERVICE_ENERGY_MANAGER,
-}
-_BRANCHES = {
-    configuration_pb.SERVICE_COLLECTOR: "collector",
-    configuration_pb.SERVICE_SINK: "sink",
-    configuration_pb.SERVICE_STORAGE: "storage",
-    configuration_pb.SERVICE_COMMANDER: "commander",
-    configuration_pb.SERVICE_GATEWAY: "gateway",
-    configuration_pb.SERVICE_DATA_GENERATOR: "data_generator",
-    configuration_pb.SERVICE_ENERGY_MANAGER: "energy_manager",
+    "energy-evaluator": configuration_pb.SERVICE_ENERGY_EVALUATOR,
 }
 
 
@@ -54,12 +47,9 @@ def verify_runtime_configuration(
                 ),
                 timeout=15,
             )
-            if response.service_id != service_id or response.service_type != role:
-                raise ValueError(f"Configuration returned a mismatched service: {service_id}")
-            branch = _BRANCHES[role]
-            if response.WhichOneof("config") != branch:
-                raise ValueError(f"Configuration has no {branch} DTO for {service_id}")
-            bind_host = getattr(response, branch).service.bind_host
+            bind_host = validate_runtime_binding(response, role, service_id)
+            if response.config_hash != expected_hash:
+                raise ValueError(f"Configuration hash changed for {service_id}")
             if bind_host in {"127.0.0.1", "::1", "localhost"} or not bind_host:
                 raise ValueError(
                     f"{service_id}: loopback gRPC bind address is unreachable from "

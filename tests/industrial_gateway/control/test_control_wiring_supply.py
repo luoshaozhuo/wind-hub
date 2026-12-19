@@ -7,6 +7,7 @@ import json
 import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -465,8 +466,14 @@ def test_real_release_schema_on_disposable_copy(tmp_path: Path) -> None:
     assert source.is_file() and vendor.is_file()
     frozen_hash = hashlib.sha256(source.read_bytes()).hexdigest()
     copy = tmp_path / "configuration-2.1.0.sqlite3"
-    design = root / "docs/design/Configuration_Service_软件设计_v2_20.md"
-    rehearsal = rehearse(source, design, copy)
+    sql = "SELECT name,sql FROM sqlite_schema WHERE type='trigger' ORDER BY name"
+    with sqlite3.connect(f"file:{source}?mode=ro", uri=True) as baseline:
+        triggers = baseline.execute(sql).fetchall()
+    assert len(triggers) == 60
+    assert {"dependency_connect", "dependency_rebind", "infrastructure_bound", "server_bound"} <= {
+        name for name, _ in triggers
+    }
+    rehearsal = rehearse(source, copy)
     assert rehearsal["target_schema_version"] == "2.1.0"
     catalog = _contract(vendor)
     apply(copy, catalog)
@@ -492,10 +499,7 @@ def test_real_release_schema_on_disposable_copy(tmp_path: Path) -> None:
         provision(db, feedback_points={"iec104": "active_power", "ads": "active_power"})
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
         assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
-        assert (
-            db.execute("SELECT COUNT(*) FROM sqlite_schema WHERE type='trigger'").fetchone()[0]
-            == 56
-        )
+        assert [tuple(row) for row in db.execute(sql)] == triggers
         db.commit()
         db.execute("BEGIN IMMEDIATE")
         provision(db, feedback_points={"iec104": "active_power", "ads": "active_power"})
@@ -529,7 +533,7 @@ def test_real_release_schema_on_disposable_copy(tmp_path: Path) -> None:
 
 
 def test_int_draft_rewrites_independent_gateway_tasks_without_changing_plc_identity() -> None:
-    variants = {}
+    variants: dict[str, dict[str, Any]] = {}
     for protocol, device in (
         ("modbus", "WTG_SIM01"),
         ("iec104", "WTG_I104_SIM"),

@@ -22,7 +22,7 @@ def prepare(output: Path, *, reactive_unit: str | None = None) -> None:
     for name in ("int", "em", "d12"):
         (output / name).mkdir(mode=0o700)
     target = output / "int/configuration.sqlite3"
-    rehearse(seed, root / "docs/design/Configuration_Service_软件设计_v2_20.md", target)
+    rehearse(seed, target)
     apply(target, _contract(vendor))
     with sqlite3.connect(target) as db:
         db.execute("PRAGMA foreign_keys=ON")

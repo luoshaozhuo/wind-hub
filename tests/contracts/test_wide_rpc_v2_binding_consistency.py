@@ -35,10 +35,12 @@ def test_wide_filter_types_and_versions_are_explicit() -> None:
     request = storage_pb.StorageFilter.DESCRIPTOR.fields_by_name
     assert request["device_ids"].number == 3
     assert request["device_ids"].is_repeated
+    assert request["data_level"].enum_type is not None
     assert request["data_level"].enum_type.name == "StorageDataLevel"
     assert request["point_ids"].is_repeated
     assert request["qualities"].is_repeated
     assert request["qualities"].type == FieldDescriptor.TYPE_ENUM
+    assert request["qualities"].enum_type is not None
     assert request["qualities"].enum_type.name == "StorageQuality"
     assert request["qualities"].number == 9
     assert request["schema_fingerprint"].number == 10
@@ -59,6 +61,7 @@ def test_wide_column_units_and_numeric_results_have_lossless_types() -> None:
     values = storage_pb.StorageValue.DESCRIPTOR.fields_by_name
     assert values["value_i64"].type == FieldDescriptor.TYPE_SINT64
     assert values["value_u64"].type == FieldDescriptor.TYPE_UINT64
+    assert values["value_u64"].containing_oneof is not None
     assert values["value_u64"].containing_oneof.name == "value"
 
     aggregates = storage_pb.StorageAggregate.DESCRIPTOR.fields_by_name

@@ -5,7 +5,7 @@ from __future__ import annotations
 import hmac
 import os
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
-from typing import Any, cast
+from typing import Any, Never, cast
 
 import grpc
 
@@ -21,6 +21,21 @@ _COMMON_READ = frozenset(
         "Watch",
     }
 )
+
+
+async def inactive_rpc(
+    self: object, request: object, context: grpc.aio.ServicerContext[Any, Any]
+) -> Never:
+    """未启用的接口不发布能力，也不能转入已有业务路径。"""
+    await context.abort(grpc.StatusCode.UNIMPLEMENTED, "RPC not enabled on this instance")
+    raise AssertionError("abort must terminate RPC")
+
+
+async def inactive_stream(
+    self: object, request: object, context: grpc.aio.ServicerContext[Any, Any]
+) -> AsyncIterator[Never]:
+    """使用异步生成器注册响应流，首帧之前即中止，不能把未启用的流误判为空文件。"""
+    yield await inactive_rpc(self, request, context)
 
 
 def method_scopes(business_service: str, read: set[str], control: set[str]) -> dict[str, str]:

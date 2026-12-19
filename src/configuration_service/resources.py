@@ -17,20 +17,25 @@ from contextlib import closing
 from pathlib import Path
 from typing import cast
 
-from configuration_service.view_snapshot import global_config_hash
+from configuration_service.view_snapshot import (
+    SCHEMA_RESOURCES,
+    SCHEMA_VIEWS,
+    global_config_hash,
+    official_views,
+)
 from contracts import configuration_pb2 as pb
 
 
 def _source_table(value: pb.ResourceType.ValueType) -> str:
     name = pb.ResourceType.Name(value)
-    if not name.startswith("RESOURCE_") or name == "RESOURCE_TYPE_UNSPECIFIED":
+    if value not in SCHEMA_RESOURCES:
         raise ValueError("unknown resource type")
     return name.removeprefix("RESOURCE_").lower()
 
 
 def _view_name(value: int) -> str:
     name = pb.ViewType.Name(cast("pb.ViewType.ValueType", value))
-    if not name.startswith("VIEW_") or name == "VIEW_TYPE_UNSPECIFIED":
+    if value not in SCHEMA_VIEWS:
         raise ValueError("unknown view type")
     return name.removeprefix("VIEW_").lower() + "_view"
 
@@ -306,15 +311,7 @@ class ResourceReader:
 
     def view_schema(self, request: pb.GetViewSchemaRequest) -> pb.GetViewSchemaResponse:
         """Describe only the official View allowlist; never inspect client SQL."""
-        names = (
-            [_view_name(request.view)]
-            if request.HasField("view")
-            else sorted(
-                _view_name(value.number)
-                for value in pb.ViewType.DESCRIPTOR.values
-                if value.number > 0
-            )
-        )
+        names = [_view_name(request.view)] if request.HasField("view") else official_views()
         response = pb.GetViewSchemaResponse()
         with closing(self._connect()) as db:
             db.execute("BEGIN")

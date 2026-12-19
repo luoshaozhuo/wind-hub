@@ -18,7 +18,7 @@ from contextlib import closing
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[1]
-_DESIGN = _ROOT / "docs/design/Configuration_Service_软件设计_v2_20.md"
+_TEMPLATE = _ROOT / "src/web_admin/src/native-config/template-2.1.0.sql"
 _SEED = _ROOT / "deploy/windhub_configuration.sqlite3"
 _NEW_TABLES = {
     "serv_energy_manager",
@@ -72,43 +72,28 @@ def _definitions(db: sqlite3.Connection) -> dict[str, tuple[str, str | None]]:
     }
 
 
-def _design_sql(design: Path) -> tuple[str, str, str, set[str], set[str]]:
-    source = design.read_text(encoding="utf-8")
-    snippets = re.findall(r"```sql\s*\n([\s\S]*?)```", source)
-    if not snippets:
-        raise ValueError("Configuration design has no SQL blocks")
-    all_sql = "\n".join(snippets)
-    meta_version_sql = re.search(r'(CREATE TABLE "meta_db_version" \([\s\S]*?\) STRICT)', all_sql)
-    if meta_version_sql is None:
-        raise ValueError("meta_db_version DDL missing from Configuration design")
-    wanted_tables = set(re.findall(r'CREATE TABLE\s+(?:"([^"]+)"|([a-z_]+))', all_sql))
-    table_names = {quoted or plain for quoted, plain in wanted_tables}
-    view_names = set(re.findall(r"CREATE VIEW\s+([a-z_]+)", all_sql))
-    if len(table_names) != 49 or len(view_names) != 22:
-        raise ValueError("Configuration design Schema expected 49 tables and 22 Views")
-    table_sql = re.search(
-        r"(CREATE TABLE serv_energy_manager \([\s\S]*?"
-        r"CREATE UNIQUE INDEX ux_energy_manager_point_scope_role[\s\S]*?;)",
-        all_sql,
-    )
-    view_sql = re.search(
-        r"(CREATE VIEW serv_energy_manager_view AS[\s\S]*?"
-        r"CREATE VIEW serv_energy_manager_point_view AS[\s\S]*?;)",
-        all_sql,
-    )
-    if table_sql is None or view_sql is None:
-        raise ValueError("EnergyManager DDL missing from Configuration design")
-    if (
-        len(re.findall(r"CREATE TABLE serv_energy_manager", table_sql.group(1))) != 5
-        or len(re.findall(r"CREATE VIEW serv_energy_manager", view_sql.group(1))) != 5
-    ):
-        raise ValueError("EnergyManager Schema is not exactly five tables and Views")
+def _template_sql(template: Path) -> tuple[str, str, str, set[str], set[str]]:
+    """从发行库匹配的固定 SQL 模板提取 DDL，不依赖更新后的设计文档或模板中的数据。"""
+    sql = template.read_text(encoding="utf-8")
+    tables = re.findall(r'^CREATE TABLE "?([a-z0-9_]+)"?\s*\(', sql, re.M)
+    views = re.findall(r'^CREATE VIEW "?([a-z0-9_]+)"?\s+AS', sql, re.M)
+    if len(set(tables)) != 49 or len(set(views)) != 22:
+        raise ValueError("Configuration template expected 49 tables and 22 Views")
+
+    def ddl(kind: str, name: str) -> str:
+        match = re.search(rf'^CREATE {kind} "?{name}"?(?=[\s(])[^;]+;', sql, re.M)
+        if match is None:
+            raise ValueError(f"missing {kind} definition: {name}")
+        return match.group()
+
+    statements = [ddl("TABLE", name) for name in sorted(_NEW_TABLES)]
+    statements.append(ddl("UNIQUE INDEX", "ux_energy_manager_point_scope_role"))
     return (
-        table_sql.group(1),
-        view_sql.group(1),
-        meta_version_sql.group(1),
-        table_names,
-        view_names,
+        "\n".join(statements),
+        "\n".join(ddl("VIEW", name) for name in sorted(_NEW_VIEWS)),
+        ddl("TABLE", "meta_db_version"),
+        set(tables),
+        set(views),
     )
 
 
@@ -120,10 +105,12 @@ def _execute_statements(db: sqlite3.Connection, sql: str) -> None:
             db.execute(statement)
 
 
-def rehearse(source: Path, design: Path, output: Path | None) -> dict[str, object]:
+def rehearse(source: Path, output: Path | None) -> dict[str, object]:
     if output is not None and (output.exists() or output.resolve() == source.resolve()):
         raise ValueError("refusing to overwrite a configuration database")
-    table_sql, view_sql, meta_version_sql, required_tables, required_views = _design_sql(design)
+    table_sql, view_sql, meta_version_sql, required_tables, required_views = _template_sql(
+        _TEMPLATE
+    )
     source_sha256 = hashlib.sha256(source.read_bytes()).hexdigest()
     with closing(sqlite3.connect(f"file:{source.resolve()}?mode=ro", uri=True)) as original:
         _check(original)
@@ -249,10 +236,9 @@ def rehearse(source: Path, design: Path, output: Path | None) -> dict[str, objec
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=_SEED)
-    parser.add_argument("--design", type=Path, default=_DESIGN)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    result = rehearse(args.source, args.design, args.output)
+    result = rehearse(args.source, args.output)
     print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
     return 0
 

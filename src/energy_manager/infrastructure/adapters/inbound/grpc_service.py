@@ -1,4 +1,4 @@
-"""EnergyManager's nine Common and two dedicated strongly typed gRPC methods."""
+"""EnergyManager 公共服务与已启用的控制接口，能力声明只列实际实现的方法。"""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from contracts import common_pb2_grpc, energy_manager_pb2_grpc
 from contracts import energy_manager_pb2 as em
 from core.infrastructure.common_config import active_config, reload_config, watch_status
 from core.infrastructure.common_runtime import ProcessIdentity, timestamp
+from core.infrastructure.rpc_auth import inactive_rpc
 from energy_manager.application.dto.control_input import Mode
 from energy_manager.infrastructure.service import EnergyService
 
@@ -65,6 +66,11 @@ class EnergyRpc(energy_manager_pb2_grpc.EnergyManagerServiceServicer):
         self._completed: dict[
             str, tuple[str, bytes, em.SetControlEnabledResponse | em.SetControlTargetResponse]
         ] = {}
+
+    StartTrial = inactive_rpc
+    GetTrial = inactive_rpc
+    AbortTrial = inactive_rpc
+    ListTrialRounds = inactive_rpc
 
     async def SetControlEnabled(  # noqa: N802
         self,
@@ -154,6 +160,11 @@ class EnergyRpc(energy_manager_pb2_grpc.EnergyManagerServiceServicer):
     ) -> em.SetControlTargetResponse:
         if not request.request_id or len(request.request_id.encode()) > 256:
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "request_id required")
+        # 单机目标或解除请求不能落入当前全场设值路径。
+        if request.HasField("device_id") or request.release:
+            await context.abort(
+                grpc.StatusCode.UNIMPLEMENTED, "device target or release not supported"
+            )
         if not request.HasField("target_timestamp") or not request.HasField("expires_at"):
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "source and expiry time required")
         field = request.target.WhichOneof("value") if request.HasField("target") else None

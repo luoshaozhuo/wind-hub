@@ -14,6 +14,7 @@ from configuration_service.mutations import (
     _validate_cross_resource_contracts,
     _validate_point_identity,
 )
+from configuration_service.view_snapshot import SCHEMA_RESOURCES, official_views
 from contracts import configuration_pb2 as pb
 
 _BLOCK_SIZE = 1024 * 1024
@@ -24,16 +25,12 @@ def _required_tables() -> set[str]:
     return {
         item.name.removeprefix("RESOURCE_").lower()
         for item in pb.ResourceType.DESCRIPTOR.values
-        if item.number > 0
+        if item.number in SCHEMA_RESOURCES
     }
 
 
 def _required_views() -> set[str]:
-    return {
-        item.name.removeprefix("VIEW_").lower() + "_view"
-        for item in pb.ViewType.DESCRIPTOR.values
-        if item.number > 0
-    }
+    return set(official_views())
 
 
 def _check_db(path: Path) -> None:

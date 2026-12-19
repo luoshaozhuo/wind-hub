@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from configuration_service import sqlite_repository
+from configuration_service.view_snapshot import global_config_hash
 from contracts import configuration_pb2 as pb
 
 pytestmark = [pytest.mark.module, pytest.mark.functional]
@@ -32,7 +33,10 @@ def _cell(value: object) -> bytes:
 
 
 def _reference(db: sqlite3.Connection) -> str:
-    names = sorted(name[5:].lower() + "_view" for name, code in pb.ViewType.items() if code > 0)
+    names = sorted(
+        name[5:].lower() + "_view" for name, code in pb.ViewType.items() if 1 <= code <= 22
+    )
+    assert len(names) == 22  # 发行库 2.1.0 的正式业务视图。
     document = bytearray(_frame(b"windhub.configuration.views.v1"))
     for name in names:
         columns = db.execute(f'PRAGMA table_info("{name}")').fetchall()
@@ -57,7 +61,7 @@ def test_concurrent_commit_does_not_mix_view_hash_and_runtime_dto(
 ) -> None:
     service = "collector-realtime"
     reader = sqlite_repository.ConfigurationReader(migrated_seed)
-    original = sqlite_repository.global_config_hash
+    original = global_config_hash
     with closing(sqlite3.connect(migrated_seed)) as writer:
         assert writer.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal"
         before = _reference(writer)

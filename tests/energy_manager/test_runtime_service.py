@@ -36,6 +36,7 @@ from contracts import configuration_pb2_grpc as config_rpc
 from contracts import energy_manager_config_pb2 as config_pb
 from contracts import energy_manager_pb2 as energy_pb
 from contracts import energy_manager_pb2_grpc as energy_rpc
+from core.infrastructure.rpc_auth import inactive_rpc
 from core.infrastructure.runtime_config import RuntimeBootstrap
 from energy_manager.application.dto.commander import CommandBinding
 from energy_manager.application.services.joint_candidate import JointCandidate, JointSetpoint
@@ -51,6 +52,7 @@ from tests.configuration_service.runtime_config.test_energy_manager_assembly imp
     SERVICE_ID,
     _install_valid_service,
 )
+from tests.support.rpc_peers import RuntimeConfigurationPeer
 
 pytestmark = [pytest.mark.module, pytest.mark.functional, pytest.mark.real_service]
 
@@ -170,6 +172,11 @@ class _RespDouble:
 class _CommanderDouble(cmd_grpc.CommanderServiceServicer):
     """Records outbound submissions; answers identity queries truthfully."""
 
+    GetCommandResult = inactive_rpc
+    SetTaskState = inactive_rpc
+    GetTaskState = inactive_rpc
+    SubmitCommand = inactive_rpc
+
     def __init__(self) -> None:
         self.submissions: list[cmd.SubmitCommandsRequest] = []
         self.devices: dict[str, cmd.Device] = {}
@@ -192,12 +199,12 @@ class _CommanderDouble(cmd_grpc.CommanderServiceServicer):
         ]
 
     async def ListDevices(  # noqa: N802
-        self, request: cmd.ListDevicesRequest, context: grpc.aio.ServicerContext
+        self, request: cmd.ListDevicesRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> cmd.ListDevicesResponse:
         return cmd.ListDevicesResponse(devices=list(self.devices.values()))
 
     async def GetDevice(  # noqa: N802
-        self, request: common.ObjectId, context: grpc.aio.ServicerContext
+        self, request: common.ObjectId, context: grpc.aio.ServicerContext[Any, Any]
     ) -> cmd.GetDeviceResponse:
         device = self.devices.get(request.id)
         if device is None:
@@ -205,12 +212,12 @@ class _CommanderDouble(cmd_grpc.CommanderServiceServicer):
         return cmd.GetDeviceResponse(device=device)
 
     async def ListPoints(  # noqa: N802
-        self, request: cmd.ListPointsRequest, context: grpc.aio.ServicerContext
+        self, request: cmd.ListPointsRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> cmd.ListPointsResponse:
         return cmd.ListPointsResponse(points=self.points.get(request.device_id, []))
 
     async def SubmitCommands(  # noqa: N802
-        self, request: cmd.SubmitCommandsRequest, context: grpc.aio.ServicerContext
+        self, request: cmd.SubmitCommandsRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> cmd.SubmitCommandsResponse:
         self.submissions.append(request)
         self.submitted.set()
@@ -226,7 +233,7 @@ class _CommanderDouble(cmd_grpc.CommanderServiceServicer):
         )
 
     async def GetRequestResult(  # noqa: N802
-        self, request: cmd.GetRequestResultRequest, context: grpc.aio.ServicerContext
+        self, request: cmd.GetRequestResultRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> cmd.GetRequestResultResponse:
         if not any(item.request_id == request.request_id for item in self.submissions):
             await context.abort(grpc.StatusCode.NOT_FOUND, "unknown request")
@@ -250,7 +257,7 @@ class _CommanderDouble(cmd_grpc.CommanderServiceServicer):
         )
 
 
-class _ConfigurationDouble(config_rpc.ConfigurationServiceServicer):
+class _ConfigurationDouble(RuntimeConfigurationPeer):
     """Serves the real production assembly over a Schema 2.1.0 seed copy.
 
     The authoritative ``dev_model.device_type`` projection is passed through
@@ -264,18 +271,18 @@ class _ConfigurationDouble(config_rpc.ConfigurationServiceServicer):
     async def GetServiceRuntimeConfig(  # noqa: N802
         self,
         request: config.GetServiceRuntimeConfigRequest,
-        context: grpc.aio.ServicerContext,
+        context: grpc.aio.ServicerContext[Any, Any],
     ) -> config.ServiceRuntimeConfigResponse:
         return self._reader.get_runtime_config(request.service_type, request.service_id)
 
 
-class _BrokenConfigurationDouble(config_rpc.ConfigurationServiceServicer):
+class _BrokenConfigurationDouble(RuntimeConfigurationPeer):
     """Hands a wire-conformant DTO whose physical capability is missing."""
 
     async def GetServiceRuntimeConfig(  # noqa: N802
         self,
         request: config.GetServiceRuntimeConfigRequest,
-        context: grpc.aio.ServicerContext,
+        context: grpc.aio.ServicerContext[Any, Any],
     ) -> config.ServiceRuntimeConfigResponse:
         response = config.ServiceRuntimeConfigResponse(
             service_type=config.SERVICE_ENERGY_MANAGER,
@@ -584,6 +591,7 @@ async def test_real_grpc_control_watch_and_scope_separation(
         common.WatchRequest(topic="service.status"), metadata=_meta(QUERY_TOKEN)
     )
     first = await stream.read()
+    assert isinstance(first, common.WatchFrame)
     assert first.sequence == 1 and first.config_hash == applied.config_hash
     stream.cancel()
 
@@ -716,6 +724,15 @@ async def test_remote_enable_and_target_with_valid_measurements(
             now = datetime.now(UTC)
             target.target_timestamp.FromDatetime(now)
             target.expires_at.FromDatetime(now + timedelta(seconds=5))
+            for scoped in (
+                energy_pb.SetControlTargetRequest(device_id=DEVICE_ID),
+                energy_pb.SetControlTargetRequest(release=True),
+            ):
+                scoped.MergeFrom(target)
+                with pytest.raises(grpc.RpcError) as unsupported:
+                    await stub.SetControlTarget(scoped, metadata=_meta(CONTROL_TOKEN), timeout=3)
+                assert unsupported.value.code() == grpc.StatusCode.UNIMPLEMENTED
+                assert not commander.submissions
             ack = await stub.SetControlTarget(target, metadata=_meta(CONTROL_TOKEN), timeout=3)
             assert ack.request_id == target.request_id and ack.HasField("processed_at")
             replay = await stub.SetControlTarget(target, metadata=_meta(CONTROL_TOKEN), timeout=3)
@@ -745,6 +762,7 @@ async def test_remote_enable_and_target_with_valid_measurements(
             async with asyncio.timeout(6):
                 receipt = energy_pb.CommandExecutionUpdate()
                 first = await executions.read()
+                assert isinstance(first, common.WatchFrame)
                 assert first.data.Unpack(receipt)
                 assert receipt.progress == energy_pb.COMMAND_PROGRESS_ACCEPTED
                 assert receipt.request_id == batch.request_id and receipt.cycle_id
@@ -756,6 +774,7 @@ async def test_remote_enable_and_target_with_valid_measurements(
                 observed_input = None
                 while True:
                     frame = await observations.read()
+                    assert isinstance(frame, common.WatchFrame)
                     record = energy_pb.EnergyControlObservation()
                     assert frame.data.Unpack(record)
                     if record.HasField("calculation"):
@@ -786,7 +805,9 @@ async def test_remote_enable_and_target_with_valid_measurements(
                         assert setting.p_set_kw == command.value.double_value / 1000
                         break
                 follow_up = energy_pb.CommandExecutionUpdate()
-                assert (await executions.read()).data.Unpack(follow_up)
+                follow_frame = await executions.read()
+                assert isinstance(follow_frame, common.WatchFrame)
+                assert follow_frame.data.Unpack(follow_up)
                 assert follow_up.request_id == batch.request_id
                 assert follow_up.cycle_id == receipt.cycle_id
                 assert follow_up.dispatch_config_hash == receipt.dispatch_config_hash
@@ -1113,9 +1134,9 @@ async def test_unknown_batch_survives_restart_until_complete_settlement(
         await client.open()
         await check_pending()
         result.io_settled = True
-        for item in result.commands:
-            item.state = "SUCCEEDED"
-            item.outcome = "CONFIRMED_SUCCESS"
+        for completed in result.commands:
+            completed.state = "SUCCEEDED"
+            completed.outcome = "CONFIRMED_SUCCESS"
         result.state = "SUCCEEDED"
         second = result.commands.pop()
         await reject_incomplete()
@@ -1482,7 +1503,7 @@ async def test_declared_watch_farm_snapshot_is_filtered_and_scoped(env_tokens, m
         assert await _wait_health(stack, "READY", timeout=6) == "READY"
         async with stack.channel() as channel:
             stub = common_rpc.CommonServiceStub(channel)
-            options = {"metadata": _meta(QUERY_TOKEN), "timeout": 8}
+            options: dict[str, Any] = {"metadata": _meta(QUERY_TOKEN), "timeout": 8}
             caps = await stub.GetCapabilities(common.Empty(), **options)
             assert {f for f in caps.features if f.startswith("watch:")} == {
                 "watch:service.status",
@@ -1504,6 +1525,7 @@ async def test_declared_watch_farm_snapshot_is_filtered_and_scoped(env_tokens, m
                 async with asyncio.timeout(7):
                     while True:
                         frame = await stream.read()
+                        assert isinstance(frame, common.WatchFrame)
                         snapshot = energy_pb.FarmStatistics()
                         assert frame.data.Unpack(snapshot)
                         assert snapshot.config_hash == frame.config_hash == active.config_hash

@@ -20,6 +20,7 @@ from commander.domain.command import (
 from contracts import commander_pb2, commander_pb2_grpc, common_pb2
 from core.application.errors import ConfigError
 from core.domain import DeviceId, PointAccess
+from core.infrastructure.rpc_auth import inactive_rpc
 
 
 def _software_version() -> str:
@@ -131,6 +132,9 @@ class CommanderRpc(commander_pb2_grpc.CommanderServiceServicer):
         self._boundary = boundary
         self._submission = CommanderSubmission(boundary.service)
 
+    SetTaskState = inactive_rpc
+    GetTaskState = inactive_rpc
+
     def _devices(self) -> list[commander_pb2.Device]:
         config = self._boundary.service.config_manager
         snapshot = config.snapshot
@@ -226,6 +230,9 @@ class CommanderRpc(commander_pb2_grpc.CommanderServiceServicer):
 
     @staticmethod
     def _command_spec(item: Any) -> CommandSpec:
+        # 未加载操作策略时不能把受策略约束的命令降级为裸点写入。
+        if item.HasField("operation_id"):
+            raise PermissionError("operation policy validation unavailable")
         if not item.device_id or not item.point_id or not item.expected_revision:
             raise ValueError("device_id, point_id, expected_revision are required")
         if not item.HasField("value"):

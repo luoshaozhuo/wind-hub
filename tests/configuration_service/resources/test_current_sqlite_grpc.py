@@ -626,7 +626,13 @@ def test_common_reload_requires_request_id_and_admin(
 def test_all_view_schemas_over_grpc(live_configuration: LiveConfiguration) -> None:
     configuration, _, _ = live_configuration
     catalog = configuration.GetViewSchema(config.GetViewSchemaRequest(), timeout=10)
-    expected = {v.number for v in config.ViewType.DESCRIPTOR.values if v.number > 0}
+    # 部署的 2.1.0 库仅发布原有 22 个视图，不能把协议新增项当作已迁移对象。
+    expected = set(range(1, 23))
+    with pytest.raises(grpc.RpcError) as unavailable:
+        configuration.GetViewSchema(
+            config.GetViewSchemaRequest(view=config.VIEW_SERV_DOMAIN_POLICY), timeout=10
+        )
+    assert unavailable.value.code() == grpc.StatusCode.INVALID_ARGUMENT
     assert len(catalog.views) == len(expected)
     assert {v.view for v in catalog.views} == expected
     assert len({v.name for v in catalog.views}) == len(expected)
@@ -641,7 +647,9 @@ def test_all_view_schemas_over_grpc(live_configuration: LiveConfiguration) -> No
         assert view.logical_key_fields and set(view.logical_key_fields) <= columns
         assert {c.name for c in view.columns if c.sortable} == set(view.logical_key_fields)
     with pytest.raises(grpc.RpcError) as error:
-        configuration.GetViewSchema(config.GetViewSchemaRequest(view=0), timeout=10)
+        configuration.GetViewSchema(
+            config.GetViewSchemaRequest(view=config.VIEW_TYPE_UNSPECIFIED), timeout=10
+        )
     assert error.value.code() == grpc.StatusCode.INVALID_ARGUMENT
 
 
@@ -783,7 +791,7 @@ def test_runtime_dtos_match_the_same_database_revision(
         assert response.config_hash == revision
         assert response.service_type == kind
         assert response.service_id == service_id
-        assert response.HasField(branch)
+        assert response.WhichOneof("config") == branch
         dto = getattr(response, branch)
         assert dto.service.service_id == service_id
         assert dto.service.enabled
@@ -791,3 +799,17 @@ def test_runtime_dtos_match_the_same_database_revision(
             assert any(farm.enabled and farm.farm_id for farm in dto.farms)
         else:
             assert dto.farm.enabled and dto.farm.farm_id
+
+
+def test_configuration_rejects_evaluator_until_schema_is_provisioned(
+    live_configuration: LiveConfiguration,
+) -> None:
+    configuration, _, _ = live_configuration
+    with pytest.raises(grpc.RpcError) as error:
+        configuration.GetServiceRuntimeConfig(
+            config.GetServiceRuntimeConfigRequest(
+                service_id="ee-01", service_type=config.SERVICE_ENERGY_EVALUATOR
+            ),
+            timeout=5,
+        )
+    assert error.value.code() == grpc.StatusCode.FAILED_PRECONDITION

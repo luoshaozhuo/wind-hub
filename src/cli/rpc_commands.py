@@ -26,6 +26,7 @@ from contracts import (
     common_pb2_grpc,
     configuration_pb2,
     data_generator_pb2,
+    energy_evaluator_pb2,
     energy_manager_pb2,
     industrial_gateway_pb2,
     sink_service_pb2,
@@ -43,6 +44,7 @@ _SERVICES = {
     "sink": sink_service_pb2.DESCRIPTOR,
     "data_generator": data_generator_pb2.DESCRIPTOR,
     "energy_manager": energy_manager_pb2.DESCRIPTOR,
+    "energy_evaluator": energy_evaluator_pb2.DESCRIPTOR,
 }
 
 
@@ -244,7 +246,11 @@ def call(
         if selected.server_streaming:
             replies = channel.unary_stream(
                 path, request_serializer=_serialize, response_deserializer=decode
-            )(message, metadata=options["metadata"])
+            )(
+                message,
+                metadata=options["metadata"],
+                timeout=None if selected.name == "Watch" else options["timeout"],
+            )
             try:
                 for reply in replies:
                     _output(reply, tokens)

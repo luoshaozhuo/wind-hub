@@ -20,11 +20,12 @@ from contracts import common_pb2 as common
 from contracts import common_pb2_grpc as common_rpc
 from core.application.protocol_contract import WriteOutcome
 from tests.commander.component_helpers import FakeSession, build_executor
+from tests.support.rpc_peers import IdentityPeer
 
 pytestmark = [pytest.mark.module, pytest.mark.functional, pytest.mark.mock_service]
 
 
-class _Identity(common_rpc.CommonServiceServicer):
+class _Identity(IdentityPeer):
     async def GetServiceInfo(self, request, context):  # noqa: N802
         return common.GetServiceInfoResponse(
             service_id="cmd", process_role="commander", contract_version="1"
@@ -93,6 +94,23 @@ async def test_cli_receipt_loss_and_result_queries_never_resubmit(control, monke
         async with grpc.aio.insecure_channel(address) as channel:
             client = rpc.CommanderServiceStub(channel)
             metadata = (("authorization", f"Bearer {token}"),)
+            plain = cmd.CommandItem(
+                device_id="ok",
+                point_id="setpoint",
+                expected_revision="ref-abc",
+                value=common.ScalarValue(double_value=12.5),
+            )
+            protected = cmd.CommandItem(operation_id="op-v1")
+            protected.MergeFrom(plain)
+            with pytest.raises(grpc.RpcError) as denied:
+                await client.SubmitCommands(
+                    cmd.SubmitCommandsRequest(request_id="policy", commands=[plain, protected]),
+                    metadata=metadata,
+                    timeout=3,
+                )
+            assert denied.value.code() == grpc.StatusCode.PERMISSION_DENIED
+            assert not await control.get_request("policy", "operator")
+
             for name, expected in (
                 ("ok", "SUCCEEDED"),
                 ("reject", "FAILED"),
@@ -116,6 +134,7 @@ async def test_cli_receipt_loss_and_result_queries_never_resubmit(control, monke
                     assert list(batch.commands) == [item]
                     assert item.device_id == name and item.point_id == "setpoint"
                     assert batch.state == item.state == expected
+                    assert final.outcome is not None
                     assert item.outcome == final.outcome.value
                     assert batch.io_settled == item.io_settled
                 with pytest.raises(grpc.aio.AioRpcError) as denied:
@@ -131,7 +150,7 @@ async def test_cli_receipt_loss_and_result_queries_never_resubmit(control, monke
             (lost,) = await control.get_request("lost", "operator")
             final = await asyncio.wait_for(executor.wait(lost.command.command_id), timeout=3)
             assert final is not None and final.state.value == "SUCCEEDED"
-            assert arrivals == ["ok", "reject", "unknown", "lost"]
+            assert arrivals == ["policy", "ok", "reject", "unknown", "lost"]
             assert all(s.one_calls == ["setpoint"] and not s.many_calls for s in sessions.values())
     finally:
         await server.stop(0)

@@ -23,7 +23,7 @@ _G2 = (
 
 def _row(db: sqlite3.Connection, statement: str, *values: object) -> sqlite3.Row:
     row = db.execute(statement, values).fetchone()
-    if row is None:
+    if not isinstance(row, sqlite3.Row):
         raise ValueError(f"missing isolated control configuration: {values!r}")
     return row
 

@@ -23,6 +23,7 @@ from google.protobuf.timestamp_pb2 import Timestamp
 
 from contracts import storage_service_pb2 as pb
 from contracts import storage_service_pb2_grpc as rpc
+from core.infrastructure.rpc_auth import inactive_rpc, inactive_stream
 from storage_service.application.config import StorageConfig
 from storage_service.application.ingestion_contract import ConfigHistoryUnavailableError
 from storage_service.application.metrics import StorageRuntimeMetrics
@@ -362,6 +363,11 @@ class StorageServicer(rpc.StorageServiceServicer):
         self._config_status = config_status
         self._metrics = metrics
         self._started_at = datetime.now(UTC)
+
+    ReadExport = inactive_stream
+    AppendControl = inactive_rpc
+    QueryControl = inactive_rpc
+    QueryCoverage = inactive_rpc
 
     async def _export_task_response(self, record: TaskRecord) -> pb.StorageTask:
         if record.state != "SUCCEEDED":

@@ -7,6 +7,7 @@ Schema 2.1.0 copy; the shipped seed is never modified.
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -27,12 +28,12 @@ BUSINESS_POINT = "blade_1_pitch_angle"
 
 
 def _mode_options(
-    mode: int = energy_pb.CONTROL_MODE_AGC,
+    mode: energy_pb.ControlMode.ValueType = energy_pb.CONTROL_MODE_AGC,
     *,
     enabled: bool = True,
     cycle_s: float = 1.0,
-    target_source: int = config_pb.ENERGY_TARGET_SOURCE_GRPC,
-    control_law: int = config_pb.ENERGY_CONTROL_LAW_PI,
+    target_source: config_pb.EnergyTargetSource.ValueType = config_pb.ENERGY_TARGET_SOURCE_GRPC,
+    control_law: config_pb.EnergyControlLaw.ValueType = config_pb.ENERGY_CONTROL_LAW_PI,
 ) -> bytes:
     return config_pb.EnergyControlModeOptions(
         mode=mode,
@@ -48,10 +49,10 @@ def _mode_options(
 
 
 def _policy_options(
-    direction: int,
+    direction: config_pb.EnergyDirection.ValueType,
     *,
     cycle_s: float = 2.0,
-    triggers: tuple[int, ...] = (
+    triggers: tuple[config_pb.EnergyAllocationEventTrigger.ValueType, ...] = (
         config_pb.ENERGY_ALLOCATION_EVENT_PERMISSION_CHANGED,
         config_pb.ENERGY_ALLOCATION_EVENT_TARGET_UPDATED,
     ),
@@ -194,7 +195,7 @@ def _install_valid_service(db: sqlite3.Connection) -> None:
 
 
 @pytest.fixture
-def seeded_db(migrated_seed: Path, tmp_path: Path) -> sqlite3.Connection:
+def seeded_db(migrated_seed: Path, tmp_path: Path) -> Iterator[sqlite3.Connection]:
     database = tmp_path / "em.sqlite3"
     database.write_bytes(migrated_seed.read_bytes())
     db = sqlite3.connect(database)
@@ -580,7 +581,9 @@ def test_photovoltaic_domain_and_pfr_limits() -> None:
     ],
 )
 def test_solver_and_weight_contract(
-    seeded_db: sqlite3.Connection, objective: int, solver: int
+    seeded_db: sqlite3.Connection,
+    objective: config_pb.EnergyOptimizationObjective.ValueType,
+    solver: config_pb.EnergyOptimizationSolver.ValueType,
 ) -> None:
     policy = config_pb.EnergyAllocationPolicyOptions.FromString(
         _policy_options(config_pb.ENERGY_DIRECTION_UP)
