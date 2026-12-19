@@ -31,6 +31,10 @@ class StorageServiceStub:
     def __new__(cls, channel: _grpc.Channel) -> _Self: ...
     @_typing.overload
     def __new__(cls, channel: _aio.Channel) -> StorageServiceAsyncStub: ...
+    ReadExport: _grpc.UnaryStreamMultiCallable[_storage_service_pb2.ExportReadRequest, _storage_service_pb2.ExportBlock]
+    AppendControl: _grpc.UnaryUnaryMultiCallable[_storage_service_pb2.ControlBatch, _storage_service_pb2.ArchiveAck]
+    QueryControl: _grpc.UnaryUnaryMultiCallable[_storage_service_pb2.TraceQuery, _storage_service_pb2.TracePage]
+    QueryCoverage: _grpc.UnaryUnaryMultiCallable[_storage_service_pb2.TraceQuery, _storage_service_pb2.CoveragePage]
     QuerySamples: _grpc.UnaryUnaryMultiCallable[_storage_service_pb2.QuerySamplesRequest, _storage_service_pb2.QuerySamplesResponse]
     QueryAggregates: _grpc.UnaryUnaryMultiCallable[_storage_service_pb2.QueryAggregatesRequest, _storage_service_pb2.QueryAggregatesResponse]
     CreateExport: _grpc.UnaryUnaryMultiCallable[_storage_service_pb2.CreateExportRequest, _storage_service_pb2.StorageTask]
@@ -44,6 +48,10 @@ class StorageServiceStub:
 @_typing.type_check_only
 class StorageServiceAsyncStub(StorageServiceStub):
     def __init__(self, channel: _aio.Channel) -> None: ...
+    ReadExport: _aio.UnaryStreamMultiCallable[_storage_service_pb2.ExportReadRequest, _storage_service_pb2.ExportBlock]  # type: ignore[assignment]
+    AppendControl: _aio.UnaryUnaryMultiCallable[_storage_service_pb2.ControlBatch, _storage_service_pb2.ArchiveAck]  # type: ignore[assignment]
+    QueryControl: _aio.UnaryUnaryMultiCallable[_storage_service_pb2.TraceQuery, _storage_service_pb2.TracePage]  # type: ignore[assignment]
+    QueryCoverage: _aio.UnaryUnaryMultiCallable[_storage_service_pb2.TraceQuery, _storage_service_pb2.CoveragePage]  # type: ignore[assignment]
     QuerySamples: _aio.UnaryUnaryMultiCallable[_storage_service_pb2.QuerySamplesRequest, _storage_service_pb2.QuerySamplesResponse]  # type: ignore[assignment]
     QueryAggregates: _aio.UnaryUnaryMultiCallable[_storage_service_pb2.QueryAggregatesRequest, _storage_service_pb2.QueryAggregatesResponse]  # type: ignore[assignment]
     CreateExport: _aio.UnaryUnaryMultiCallable[_storage_service_pb2.CreateExportRequest, _storage_service_pb2.StorageTask]  # type: ignore[assignment]
@@ -55,6 +63,34 @@ class StorageServiceAsyncStub(StorageServiceStub):
     RetryBlockedPartition: _aio.UnaryUnaryMultiCallable[_storage_service_pb2.RetryBlockedPartitionRequest, _storage_service_pb2.RetryBlockedPartitionResponse]  # type: ignore[assignment]
 
 class StorageServiceServicer(metaclass=_abc_1.ABCMeta):
+    @_abc_1.abstractmethod
+    def ReadExport(
+        self,
+        request: _storage_service_pb2.ExportReadRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_abc.Iterator[_storage_service_pb2.ExportBlock], _abc.AsyncIterator[_storage_service_pb2.ExportBlock]]: ...
+
+    @_abc_1.abstractmethod
+    def AppendControl(
+        self,
+        request: _storage_service_pb2.ControlBatch,
+        context: _ServicerContext,
+    ) -> _typing.Union[_storage_service_pb2.ArchiveAck, _abc.Awaitable[_storage_service_pb2.ArchiveAck]]: ...
+
+    @_abc_1.abstractmethod
+    def QueryControl(
+        self,
+        request: _storage_service_pb2.TraceQuery,
+        context: _ServicerContext,
+    ) -> _typing.Union[_storage_service_pb2.TracePage, _abc.Awaitable[_storage_service_pb2.TracePage]]: ...
+
+    @_abc_1.abstractmethod
+    def QueryCoverage(
+        self,
+        request: _storage_service_pb2.TraceQuery,
+        context: _ServicerContext,
+    ) -> _typing.Union[_storage_service_pb2.CoveragePage, _abc.Awaitable[_storage_service_pb2.CoveragePage]]: ...
+
     @_abc_1.abstractmethod
     def QuerySamples(
         self,

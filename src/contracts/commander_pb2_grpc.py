@@ -35,6 +35,16 @@ class CommanderServiceStub:
         Args:
             channel: A grpc.Channel.
         """
+        self.SetTaskState = channel.unary_unary(
+                '/windhub.commander.v1.CommanderService/SetTaskState',
+                request_serializer=contracts_dot_commander__pb2.CommandTaskAction.SerializeToString,
+                response_deserializer=contracts_dot_commander__pb2.CommandTaskState.FromString,
+                _registered_method=True)
+        self.GetTaskState = channel.unary_unary(
+                '/windhub.commander.v1.CommanderService/GetTaskState',
+                request_serializer=contracts_dot_commander__pb2.CommandTaskKey.SerializeToString,
+                response_deserializer=contracts_dot_commander__pb2.CommandTaskState.FromString,
+                _registered_method=True)
         self.ListDevices = channel.unary_unary(
                 '/windhub.commander.v1.CommanderService/ListDevices',
                 request_serializer=contracts_dot_commander__pb2.ListDevicesRequest.SerializeToString,
@@ -74,6 +84,18 @@ class CommanderServiceStub:
 
 class CommanderServiceServicer:
     """Missing associated documentation comment in .proto file."""
+
+    def SetTaskState(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetTaskState(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
 
     def ListDevices(self, request, context):
         """Missing associated documentation comment in .proto file."""
@@ -120,6 +142,16 @@ class CommanderServiceServicer:
 
 def add_CommanderServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
+            'SetTaskState': grpc.unary_unary_rpc_method_handler(
+                    servicer.SetTaskState,
+                    request_deserializer=contracts_dot_commander__pb2.CommandTaskAction.FromString,
+                    response_serializer=contracts_dot_commander__pb2.CommandTaskState.SerializeToString,
+            ),
+            'GetTaskState': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetTaskState,
+                    request_deserializer=contracts_dot_commander__pb2.CommandTaskKey.FromString,
+                    response_serializer=contracts_dot_commander__pb2.CommandTaskState.SerializeToString,
+            ),
             'ListDevices': grpc.unary_unary_rpc_method_handler(
                     servicer.ListDevices,
                     request_deserializer=contracts_dot_commander__pb2.ListDevicesRequest.FromString,
@@ -165,6 +197,60 @@ def add_CommanderServiceServicer_to_server(servicer, server):
  # This class is part of an EXPERIMENTAL API.
 class CommanderService:
     """Missing associated documentation comment in .proto file."""
+
+    @staticmethod
+    def SetTaskState(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/windhub.commander.v1.CommanderService/SetTaskState',
+            contracts_dot_commander__pb2.CommandTaskAction.SerializeToString,
+            contracts_dot_commander__pb2.CommandTaskState.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetTaskState(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/windhub.commander.v1.CommanderService/GetTaskState',
+            contracts_dot_commander__pb2.CommandTaskKey.SerializeToString,
+            contracts_dot_commander__pb2.CommandTaskState.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
 
     @staticmethod
     def ListDevices(request,

@@ -146,6 +146,105 @@ COMMAND_PROGRESS_SUPERSEDED: CommandProgress.ValueType  # 6
 Global___CommandProgress: _TypeAlias = CommandProgress  # noqa: Y015
 
 @_typing.final
+class TrialPageRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    FARM_ID_FIELD_NUMBER: _builtins.int
+    TRIAL_ID_FIELD_NUMBER: _builtins.int
+    PAGE_SIZE_FIELD_NUMBER: _builtins.int
+    CURSOR_FIELD_NUMBER: _builtins.int
+    farm_id: _builtins.str
+    trial_id: _builtins.str
+    page_size: _builtins.int
+    cursor: _builtins.str
+    def __init__(
+        self,
+        *,
+        farm_id: _builtins.str = ...,
+        trial_id: _builtins.str | None = ...,
+        page_size: _builtins.int = ...,
+        cursor: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_trial_id", b"_trial_id", "trial_id", b"trial_id"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_trial_id", b"_trial_id", "cursor", b"cursor", "farm_id", b"farm_id", "page_size", b"page_size", "trial_id", b"trial_id"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType__trial_id: _TypeAlias = _typing.Literal["trial_id"]  # noqa: Y015
+    _WhichOneofArgType__trial_id: _TypeAlias = _typing.Literal["_trial_id", b"_trial_id"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__trial_id) -> _WhichOneofReturnType__trial_id | None: ...
+
+Global___TrialPageRequest: _TypeAlias = TrialPageRequest  # noqa: Y015
+
+@_typing.final
+class RoundDetail(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    STATUS_FIELD_NUMBER: _builtins.int
+    CASE_NO_FIELD_NUMBER: _builtins.int
+    REPEAT_NO_FIELD_NUMBER: _builtins.int
+    DEVICE_IDS_FIELD_NUMBER: _builtins.int
+    CYCLE_IDS_FIELD_NUMBER: _builtins.int
+    STARTED_AT_FIELD_NUMBER: _builtins.int
+    ENDED_AT_FIELD_NUMBER: _builtins.int
+    case_no: _builtins.int
+    repeat_no: _builtins.int
+    @_builtins.property
+    def status(self) -> Global___TrialStatus: ...
+    @_builtins.property
+    def device_ids(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]: ...
+    @_builtins.property
+    def cycle_ids(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]: ...
+    @_builtins.property
+    def started_at(self) -> _timestamp_pb2.Timestamp: ...
+    @_builtins.property
+    def ended_at(self) -> _timestamp_pb2.Timestamp: ...
+    def __init__(
+        self,
+        *,
+        status: Global___TrialStatus | None = ...,
+        case_no: _builtins.int = ...,
+        repeat_no: _builtins.int = ...,
+        device_ids: _abc.Iterable[_builtins.str] | None = ...,
+        cycle_ids: _abc.Iterable[_builtins.str] | None = ...,
+        started_at: _timestamp_pb2.Timestamp | None = ...,
+        ended_at: _timestamp_pb2.Timestamp | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["ended_at", b"ended_at", "started_at", b"started_at", "status", b"status"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["case_no", b"case_no", "cycle_ids", b"cycle_ids", "device_ids", b"device_ids", "ended_at", b"ended_at", "repeat_no", b"repeat_no", "started_at", b"started_at", "status", b"status"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___RoundDetail: _TypeAlias = RoundDetail  # noqa: Y015
+
+@_typing.final
+class TrialPage(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    ROUNDS_FIELD_NUMBER: _builtins.int
+    NEXT_CURSOR_FIELD_NUMBER: _builtins.int
+    TRIALS_FIELD_NUMBER: _builtins.int
+    next_cursor: _builtins.str
+    @_builtins.property
+    def rounds(self) -> _containers.RepeatedCompositeFieldContainer[Global___RoundDetail]: ...
+    @_builtins.property
+    def trials(self) -> _containers.RepeatedCompositeFieldContainer[Global___TrialStatus]: ...
+    def __init__(
+        self,
+        *,
+        rounds: _abc.Iterable[Global___RoundDetail] | None = ...,
+        next_cursor: _builtins.str = ...,
+        trials: _abc.Iterable[Global___TrialStatus] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["next_cursor", b"next_cursor", "rounds", b"rounds", "trials", b"trials"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___TrialPage: _TypeAlias = TrialPage  # noqa: Y015
+
+@_typing.final
 class SetControlEnabledRequest(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
@@ -263,6 +362,8 @@ Global___ControlTarget: _TypeAlias = ControlTarget  # noqa: Y015
 class SetControlTargetRequest(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
+    DEVICE_ID_FIELD_NUMBER: _builtins.int
+    RELEASE_FIELD_NUMBER: _builtins.int
     REQUEST_ID_FIELD_NUMBER: _builtins.int
     CONTROL_MODE_FIELD_NUMBER: _builtins.int
     TARGET_FIELD_NUMBER: _builtins.int
@@ -270,6 +371,8 @@ class SetControlTargetRequest(_message.Message):
     ACTION_ACTIVE_FIELD_NUMBER: _builtins.int
     TARGET_TIMESTAMP_FIELD_NUMBER: _builtins.int
     EXPIRES_AT_FIELD_NUMBER: _builtins.int
+    device_id: _builtins.str
+    release: _builtins.bool
     request_id: _builtins.str
     control_mode: Global___ControlMode.ValueType
     event_id: _builtins.str
@@ -283,6 +386,8 @@ class SetControlTargetRequest(_message.Message):
     def __init__(
         self,
         *,
+        device_id: _builtins.str | None = ...,
+        release: _builtins.bool = ...,
         request_id: _builtins.str = ...,
         control_mode: Global___ControlMode.ValueType = ...,
         target: Global___ControlTarget | None = ...,
@@ -291,11 +396,13 @@ class SetControlTargetRequest(_message.Message):
         target_timestamp: _timestamp_pb2.Timestamp | None = ...,
         expires_at: _timestamp_pb2.Timestamp | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["expires_at", b"expires_at", "target", b"target", "target_timestamp", b"target_timestamp"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_device_id", b"_device_id", "device_id", b"device_id", "expires_at", b"expires_at", "target", b"target", "target_timestamp", b"target_timestamp"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["action_active", b"action_active", "control_mode", b"control_mode", "event_id", b"event_id", "expires_at", b"expires_at", "request_id", b"request_id", "target", b"target", "target_timestamp", b"target_timestamp"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_device_id", b"_device_id", "action_active", b"action_active", "control_mode", b"control_mode", "device_id", b"device_id", "event_id", b"event_id", "expires_at", b"expires_at", "release", b"release", "request_id", b"request_id", "target", b"target", "target_timestamp", b"target_timestamp"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
-    def WhichOneof(self, oneof_group: _Never) -> None: ...
+    _WhichOneofReturnType__device_id: _TypeAlias = _typing.Literal["device_id"]  # noqa: Y015
+    _WhichOneofArgType__device_id: _TypeAlias = _typing.Literal["_device_id", b"_device_id"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__device_id) -> _WhichOneofReturnType__device_id | None: ...
 
 Global___SetControlTargetRequest: _TypeAlias = SetControlTargetRequest  # noqa: Y015
 
@@ -893,6 +1000,145 @@ class AllocationCycleRecord(_message.Message):
 Global___AllocationCycleRecord: _TypeAlias = AllocationCycleRecord  # noqa: Y015
 
 @_typing.final
+class TrialStart(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    REQUEST_ID_FIELD_NUMBER: _builtins.int
+    FARM_ID_FIELD_NUMBER: _builtins.int
+    PLAN_ID_FIELD_NUMBER: _builtins.int
+    CONFIG_HASH_FIELD_NUMBER: _builtins.int
+    EXPIRES_AT_FIELD_NUMBER: _builtins.int
+    CONFIRMED_DEVICE_IDS_FIELD_NUMBER: _builtins.int
+    request_id: _builtins.str
+    farm_id: _builtins.str
+    plan_id: _builtins.str
+    config_hash: _builtins.str
+    @_builtins.property
+    def expires_at(self) -> _timestamp_pb2.Timestamp: ...
+    @_builtins.property
+    def confirmed_device_ids(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]: ...
+    def __init__(
+        self,
+        *,
+        request_id: _builtins.str = ...,
+        farm_id: _builtins.str = ...,
+        plan_id: _builtins.str = ...,
+        config_hash: _builtins.str = ...,
+        expires_at: _timestamp_pb2.Timestamp | None = ...,
+        confirmed_device_ids: _abc.Iterable[_builtins.str] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["expires_at", b"expires_at"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["config_hash", b"config_hash", "confirmed_device_ids", b"confirmed_device_ids", "expires_at", b"expires_at", "farm_id", b"farm_id", "plan_id", b"plan_id", "request_id", b"request_id"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___TrialStart: _TypeAlias = TrialStart  # noqa: Y015
+
+@_typing.final
+class TrialAbort(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    REQUEST_ID_FIELD_NUMBER: _builtins.int
+    FARM_ID_FIELD_NUMBER: _builtins.int
+    TRIAL_ID_FIELD_NUMBER: _builtins.int
+    REASON_FIELD_NUMBER: _builtins.int
+    request_id: _builtins.str
+    farm_id: _builtins.str
+    trial_id: _builtins.str
+    reason: _builtins.str
+    def __init__(
+        self,
+        *,
+        request_id: _builtins.str = ...,
+        farm_id: _builtins.str = ...,
+        trial_id: _builtins.str = ...,
+        reason: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["farm_id", b"farm_id", "reason", b"reason", "request_id", b"request_id", "trial_id", b"trial_id"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___TrialAbort: _TypeAlias = TrialAbort  # noqa: Y015
+
+@_typing.final
+class TrialLookup(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    FARM_ID_FIELD_NUMBER: _builtins.int
+    TRIAL_ID_FIELD_NUMBER: _builtins.int
+    START_REQUEST_ID_FIELD_NUMBER: _builtins.int
+    farm_id: _builtins.str
+    trial_id: _builtins.str
+    start_request_id: _builtins.str
+    def __init__(
+        self,
+        *,
+        farm_id: _builtins.str = ...,
+        trial_id: _builtins.str = ...,
+        start_request_id: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["key", b"key", "start_request_id", b"start_request_id", "trial_id", b"trial_id"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["farm_id", b"farm_id", "key", b"key", "start_request_id", b"start_request_id", "trial_id", b"trial_id"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType_key: _TypeAlias = _typing.Literal["trial_id", "start_request_id"]  # noqa: Y015
+    _WhichOneofArgType_key: _TypeAlias = _typing.Literal["key", b"key"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType_key) -> _WhichOneofReturnType_key | None: ...
+
+Global___TrialLookup: _TypeAlias = TrialLookup  # noqa: Y015
+
+@_typing.final
+class TrialStatus(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    TRIAL_ID_FIELD_NUMBER: _builtins.int
+    START_REQUEST_ID_FIELD_NUMBER: _builtins.int
+    PHASE_FIELD_NUMBER: _builtins.int
+    ROUND_INDEX_FIELD_NUMBER: _builtins.int
+    PLAN_ID_FIELD_NUMBER: _builtins.int
+    CONFIG_HASH_FIELD_NUMBER: _builtins.int
+    CYCLE_IDS_FIELD_NUMBER: _builtins.int
+    REASON_FIELD_NUMBER: _builtins.int
+    CHANGED_AT_FIELD_NUMBER: _builtins.int
+    RECOVERY_STATE_FIELD_NUMBER: _builtins.int
+    trial_id: _builtins.str
+    start_request_id: _builtins.str
+    phase: _builtins.str
+    round_index: _builtins.int
+    plan_id: _builtins.str
+    config_hash: _builtins.str
+    reason: _builtins.str
+    recovery_state: _builtins.str
+    @_builtins.property
+    def cycle_ids(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]: ...
+    @_builtins.property
+    def changed_at(self) -> _timestamp_pb2.Timestamp: ...
+    def __init__(
+        self,
+        *,
+        trial_id: _builtins.str = ...,
+        start_request_id: _builtins.str = ...,
+        phase: _builtins.str = ...,
+        round_index: _builtins.int = ...,
+        plan_id: _builtins.str = ...,
+        config_hash: _builtins.str = ...,
+        cycle_ids: _abc.Iterable[_builtins.str] | None = ...,
+        reason: _builtins.str = ...,
+        changed_at: _timestamp_pb2.Timestamp | None = ...,
+        recovery_state: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["changed_at", b"changed_at"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["changed_at", b"changed_at", "config_hash", b"config_hash", "cycle_ids", b"cycle_ids", "phase", b"phase", "plan_id", b"plan_id", "reason", b"reason", "recovery_state", b"recovery_state", "round_index", b"round_index", "start_request_id", b"start_request_id", "trial_id", b"trial_id"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___TrialStatus: _TypeAlias = TrialStatus  # noqa: Y015
+
+@_typing.final
 class CommandItemExecution(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
@@ -905,6 +1151,7 @@ class CommandItemExecution(_message.Message):
     OBSERVED_AT_FIELD_NUMBER: _builtins.int
     IO_SETTLED_FIELD_NUMBER: _builtins.int
     OUTCOME_FIELD_NUMBER: _builtins.int
+    DISPATCHED_AT_FIELD_NUMBER: _builtins.int
     command_id: _builtins.str
     device_id: _builtins.str
     channel: Global___ControlChannel.ValueType
@@ -915,6 +1162,8 @@ class CommandItemExecution(_message.Message):
     outcome: _builtins.str
     @_builtins.property
     def observed_at(self) -> _timestamp_pb2.Timestamp: ...
+    @_builtins.property
+    def dispatched_at(self) -> _timestamp_pb2.Timestamp: ...
     def __init__(
         self,
         *,
@@ -927,10 +1176,11 @@ class CommandItemExecution(_message.Message):
         observed_at: _timestamp_pb2.Timestamp | None = ...,
         io_settled: _builtins.bool = ...,
         outcome: _builtins.str = ...,
+        dispatched_at: _timestamp_pb2.Timestamp | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["observed_at", b"observed_at"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["dispatched_at", b"dispatched_at", "observed_at", b"observed_at"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["channel", b"channel", "command_id", b"command_id", "device_id", b"device_id", "error_code", b"error_code", "io_settled", b"io_settled", "message", b"message", "observed_at", b"observed_at", "outcome", b"outcome", "progress", b"progress"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["channel", b"channel", "command_id", b"command_id", "device_id", b"device_id", "dispatched_at", b"dispatched_at", "error_code", b"error_code", "io_settled", b"io_settled", "message", b"message", "observed_at", b"observed_at", "outcome", b"outcome", "progress", b"progress"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -948,16 +1198,23 @@ class CommandExecutionUpdate(_message.Message):
     ERROR_CODE_FIELD_NUMBER: _builtins.int
     MESSAGE_FIELD_NUMBER: _builtins.int
     DISPATCH_CONFIG_HASH_FIELD_NUMBER: _builtins.int
+    SUBMITTED_AT_FIELD_NUMBER: _builtins.int
+    TRIAL_ID_FIELD_NUMBER: _builtins.int
+    ROUND_INDEX_FIELD_NUMBER: _builtins.int
     cycle_id: _builtins.str
     request_id: _builtins.str
     progress: Global___CommandProgress.ValueType
     error_code: _builtins.str
     message: _builtins.str
     dispatch_config_hash: _builtins.str
+    trial_id: _builtins.str
+    round_index: _builtins.int
     @_builtins.property
     def items(self) -> _containers.RepeatedCompositeFieldContainer[Global___CommandItemExecution]: ...
     @_builtins.property
     def observed_at(self) -> _timestamp_pb2.Timestamp: ...
+    @_builtins.property
+    def submitted_at(self) -> _timestamp_pb2.Timestamp: ...
     def __init__(
         self,
         *,
@@ -969,12 +1226,22 @@ class CommandExecutionUpdate(_message.Message):
         error_code: _builtins.str = ...,
         message: _builtins.str = ...,
         dispatch_config_hash: _builtins.str = ...,
+        submitted_at: _timestamp_pb2.Timestamp | None = ...,
+        trial_id: _builtins.str | None = ...,
+        round_index: _builtins.int | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["observed_at", b"observed_at"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_round_index", b"_round_index", "_trial_id", b"_trial_id", "observed_at", b"observed_at", "round_index", b"round_index", "submitted_at", b"submitted_at", "trial_id", b"trial_id"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["cycle_id", b"cycle_id", "dispatch_config_hash", b"dispatch_config_hash", "error_code", b"error_code", "items", b"items", "message", b"message", "observed_at", b"observed_at", "progress", b"progress", "request_id", b"request_id"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_round_index", b"_round_index", "_trial_id", b"_trial_id", "cycle_id", b"cycle_id", "dispatch_config_hash", b"dispatch_config_hash", "error_code", b"error_code", "items", b"items", "message", b"message", "observed_at", b"observed_at", "progress", b"progress", "request_id", b"request_id", "round_index", b"round_index", "submitted_at", b"submitted_at", "trial_id", b"trial_id"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
-    def WhichOneof(self, oneof_group: _Never) -> None: ...
+    _WhichOneofReturnType__round_index: _TypeAlias = _typing.Literal["round_index"]  # noqa: Y015
+    _WhichOneofArgType__round_index: _TypeAlias = _typing.Literal["_round_index", b"_round_index"]  # noqa: Y015
+    _WhichOneofReturnType__trial_id: _TypeAlias = _typing.Literal["trial_id"]  # noqa: Y015
+    _WhichOneofArgType__trial_id: _TypeAlias = _typing.Literal["_trial_id", b"_trial_id"]  # noqa: Y015
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__round_index) -> _WhichOneofReturnType__round_index | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__trial_id) -> _WhichOneofReturnType__trial_id | None: ...
 
 Global___CommandExecutionUpdate: _TypeAlias = CommandExecutionUpdate  # noqa: Y015
 

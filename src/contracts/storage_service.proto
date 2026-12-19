@@ -181,7 +181,43 @@ message RetryBlockedPartitionResponse {
   bool accepted = 1;
   string result = 2;
 }
+message ControlRecord {
+  string farm_id = 1; string device_id = 2; string instance_id = 3; string stage = 4;
+  optional int64 source_ns = 5; int64 received_ns = 6; uint64 seq = 7;
+  string clock_source = 8; string sync_quality = 9; uint64 resolution_ns = 10;
+  string config_hash = 11; string cycle_id = 12; string request_id = 13;
+  string command_id = 14; string trial_id = 15; uint32 round_no = 16;
+  string signal_id = 17; string unit = 18; string quality = 19;
+  StorageValue value = 20; string evidence_id = 21;
+}
+message ControlBatch { repeated ControlRecord records = 1; }
+message ArchiveAck { repeated string item_status = 1; }
+message TraceQuery {
+  string farm_id = 1; string device_id = 2; int64 from_ns = 3; int64 to_ns = 4;
+  optional string signal_id = 5; optional string trial_id = 6; string cursor = 7; uint32 limit = 8;
+}
+message Gap { int64 from_ns = 1; int64 to_ns = 2; string reason = 3; }
+message TracePage { repeated ControlRecord records = 1; repeated Gap gaps = 2; string next_cursor = 3; }
+message Coverage {
+  string signal_id = 1; string config_hash = 2; optional int64 first_ns = 3;
+  optional int64 last_ns = 4; uint64 good = 5; uint64 bad = 6; uint64 duplicates = 7;
+  optional uint64 period_ns = 8; repeated Gap gaps = 9; int64 retention_cutoff_ns = 10;
+}
+message CoveragePage { repeated Coverage items = 1; string next_cursor = 2; }
+message ExportReadRequest {
+  string task_id = 1;
+  string artifact_id = 2;
+  string wind_farm_id = 3;
+}
+message ExportBlock {
+  uint64 offset = 1;
+  bytes data = 2;
+}
 service StorageService {
+  rpc ReadExport(ExportReadRequest) returns (stream ExportBlock);
+  rpc AppendControl(ControlBatch) returns (ArchiveAck);
+  rpc QueryControl(TraceQuery) returns (TracePage);
+  rpc QueryCoverage(TraceQuery) returns (CoveragePage);
   rpc QuerySamples(QuerySamplesRequest) returns (QuerySamplesResponse);
   rpc QueryAggregates(QueryAggregatesRequest) returns (QueryAggregatesResponse);
   rpc CreateExport(CreateExportRequest) returns (StorageTask);

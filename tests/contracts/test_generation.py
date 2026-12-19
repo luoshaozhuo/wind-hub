@@ -20,6 +20,10 @@ from contracts import (
     configuration_pb2_grpc,
     data_generator_pb2,
     data_generator_pb2_grpc,
+    energy_evaluator_config_pb2,
+    energy_evaluator_config_pb2_grpc,
+    energy_evaluator_pb2,
+    energy_evaluator_pb2_grpc,
     energy_manager_config_pb2,
     energy_manager_config_pb2_grpc,
     energy_manager_pb2,
@@ -42,6 +46,8 @@ PROTO_STEMS = (
     "configuration",
     "energy_manager",
     "energy_manager_config",
+    "energy_evaluator",
+    "energy_evaluator_config",
     "collector",
     "commander",
     "sink_service",
@@ -68,7 +74,7 @@ def _generated_paths() -> set[Path]:
 def test_all_generated_artifacts_exist() -> None:
     missing = [str(p) for p in _generated_paths() if not p.is_file()]
     assert missing == []
-    assert len(_generated_paths()) == 40
+    assert len(_generated_paths()) == 48
 
 
 def test_all_generated_modules_importable() -> None:
@@ -80,6 +86,10 @@ def test_all_generated_modules_importable() -> None:
         configuration_pb2_grpc,
         energy_manager_pb2,
         energy_manager_pb2_grpc,
+        energy_evaluator_pb2,
+        energy_evaluator_pb2_grpc,
+        energy_evaluator_config_pb2,
+        energy_evaluator_config_pb2_grpc,
         energy_manager_config_pb2,
         energy_manager_config_pb2_grpc,
         collector_pb2,
@@ -95,7 +105,7 @@ def test_all_generated_modules_importable() -> None:
         storage_service_pb2,
         storage_service_pb2_grpc,
     )
-    assert len(modules) == 20
+    assert len(modules) == 24
     for module in modules:
         assert module.__name__.startswith("contracts.")
 
@@ -113,6 +123,11 @@ def test_all_generated_modules_importable() -> None:
             energy_manager_pb2_grpc,
             "EnergyManagerServiceServicer",
             "add_EnergyManagerServiceServicer_to_server",
+        ),
+        (
+            energy_evaluator_pb2_grpc,
+            "EnergyEvaluatorServiceServicer",
+            "add_EnergyEvaluatorServiceServicer_to_server",
         ),
         (collector_pb2_grpc, "CollectorServiceServicer", "add_CollectorServiceServicer_to_server"),
         (commander_pb2_grpc, "CommanderServiceServicer", "add_CommanderServiceServicer_to_server"),

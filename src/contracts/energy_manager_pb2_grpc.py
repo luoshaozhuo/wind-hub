@@ -34,6 +34,11 @@ class EnergyManagerServiceStub:
         Args:
             channel: A grpc.Channel.
         """
+        self.ListTrialRounds = channel.unary_unary(
+                '/windhub.energy_manager.v1.EnergyManagerService/ListTrialRounds',
+                request_serializer=contracts_dot_energy__manager__pb2.TrialPageRequest.SerializeToString,
+                response_deserializer=contracts_dot_energy__manager__pb2.TrialPage.FromString,
+                _registered_method=True)
         self.SetControlEnabled = channel.unary_unary(
                 '/windhub.energy_manager.v1.EnergyManagerService/SetControlEnabled',
                 request_serializer=contracts_dot_energy__manager__pb2.SetControlEnabledRequest.SerializeToString,
@@ -44,10 +49,31 @@ class EnergyManagerServiceStub:
                 request_serializer=contracts_dot_energy__manager__pb2.SetControlTargetRequest.SerializeToString,
                 response_deserializer=contracts_dot_energy__manager__pb2.SetControlTargetResponse.FromString,
                 _registered_method=True)
+        self.StartTrial = channel.unary_unary(
+                '/windhub.energy_manager.v1.EnergyManagerService/StartTrial',
+                request_serializer=contracts_dot_energy__manager__pb2.TrialStart.SerializeToString,
+                response_deserializer=contracts_dot_energy__manager__pb2.TrialStatus.FromString,
+                _registered_method=True)
+        self.AbortTrial = channel.unary_unary(
+                '/windhub.energy_manager.v1.EnergyManagerService/AbortTrial',
+                request_serializer=contracts_dot_energy__manager__pb2.TrialAbort.SerializeToString,
+                response_deserializer=contracts_dot_energy__manager__pb2.TrialStatus.FromString,
+                _registered_method=True)
+        self.GetTrial = channel.unary_unary(
+                '/windhub.energy_manager.v1.EnergyManagerService/GetTrial',
+                request_serializer=contracts_dot_energy__manager__pb2.TrialLookup.SerializeToString,
+                response_deserializer=contracts_dot_energy__manager__pb2.TrialStatus.FromString,
+                _registered_method=True)
 
 
 class EnergyManagerServiceServicer:
     """Missing associated documentation comment in .proto file."""
+
+    def ListTrialRounds(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
 
     def SetControlEnabled(self, request, context):
         """Missing associated documentation comment in .proto file."""
@@ -56,6 +82,24 @@ class EnergyManagerServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def SetControlTarget(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def StartTrial(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def AbortTrial(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetTrial(self, request, context):
         """Watch 由通用 windhub.common.v1.CommonService 提供
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
@@ -65,6 +109,11 @@ class EnergyManagerServiceServicer:
 
 def add_EnergyManagerServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
+            'ListTrialRounds': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListTrialRounds,
+                    request_deserializer=contracts_dot_energy__manager__pb2.TrialPageRequest.FromString,
+                    response_serializer=contracts_dot_energy__manager__pb2.TrialPage.SerializeToString,
+            ),
             'SetControlEnabled': grpc.unary_unary_rpc_method_handler(
                     servicer.SetControlEnabled,
                     request_deserializer=contracts_dot_energy__manager__pb2.SetControlEnabledRequest.FromString,
@@ -74,6 +123,21 @@ def add_EnergyManagerServiceServicer_to_server(servicer, server):
                     servicer.SetControlTarget,
                     request_deserializer=contracts_dot_energy__manager__pb2.SetControlTargetRequest.FromString,
                     response_serializer=contracts_dot_energy__manager__pb2.SetControlTargetResponse.SerializeToString,
+            ),
+            'StartTrial': grpc.unary_unary_rpc_method_handler(
+                    servicer.StartTrial,
+                    request_deserializer=contracts_dot_energy__manager__pb2.TrialStart.FromString,
+                    response_serializer=contracts_dot_energy__manager__pb2.TrialStatus.SerializeToString,
+            ),
+            'AbortTrial': grpc.unary_unary_rpc_method_handler(
+                    servicer.AbortTrial,
+                    request_deserializer=contracts_dot_energy__manager__pb2.TrialAbort.FromString,
+                    response_serializer=contracts_dot_energy__manager__pb2.TrialStatus.SerializeToString,
+            ),
+            'GetTrial': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetTrial,
+                    request_deserializer=contracts_dot_energy__manager__pb2.TrialLookup.FromString,
+                    response_serializer=contracts_dot_energy__manager__pb2.TrialStatus.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -85,6 +149,33 @@ def add_EnergyManagerServiceServicer_to_server(servicer, server):
  # This class is part of an EXPERIMENTAL API.
 class EnergyManagerService:
     """Missing associated documentation comment in .proto file."""
+
+    @staticmethod
+    def ListTrialRounds(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/windhub.energy_manager.v1.EnergyManagerService/ListTrialRounds',
+            contracts_dot_energy__manager__pb2.TrialPageRequest.SerializeToString,
+            contracts_dot_energy__manager__pb2.TrialPage.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
 
     @staticmethod
     def SetControlEnabled(request,
@@ -130,6 +221,87 @@ class EnergyManagerService:
             '/windhub.energy_manager.v1.EnergyManagerService/SetControlTarget',
             contracts_dot_energy__manager__pb2.SetControlTargetRequest.SerializeToString,
             contracts_dot_energy__manager__pb2.SetControlTargetResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def StartTrial(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/windhub.energy_manager.v1.EnergyManagerService/StartTrial',
+            contracts_dot_energy__manager__pb2.TrialStart.SerializeToString,
+            contracts_dot_energy__manager__pb2.TrialStatus.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def AbortTrial(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/windhub.energy_manager.v1.EnergyManagerService/AbortTrial',
+            contracts_dot_energy__manager__pb2.TrialAbort.SerializeToString,
+            contracts_dot_energy__manager__pb2.TrialStatus.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetTrial(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/windhub.energy_manager.v1.EnergyManagerService/GetTrial',
+            contracts_dot_energy__manager__pb2.TrialLookup.SerializeToString,
+            contracts_dot_energy__manager__pb2.TrialStatus.FromString,
             options,
             channel_credentials,
             insecure,

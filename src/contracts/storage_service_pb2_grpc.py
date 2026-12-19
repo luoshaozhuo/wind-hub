@@ -34,6 +34,26 @@ class StorageServiceStub:
         Args:
             channel: A grpc.Channel.
         """
+        self.ReadExport = channel.unary_stream(
+                '/windhub.storage.v2.StorageService/ReadExport',
+                request_serializer=contracts_dot_storage__service__pb2.ExportReadRequest.SerializeToString,
+                response_deserializer=contracts_dot_storage__service__pb2.ExportBlock.FromString,
+                _registered_method=True)
+        self.AppendControl = channel.unary_unary(
+                '/windhub.storage.v2.StorageService/AppendControl',
+                request_serializer=contracts_dot_storage__service__pb2.ControlBatch.SerializeToString,
+                response_deserializer=contracts_dot_storage__service__pb2.ArchiveAck.FromString,
+                _registered_method=True)
+        self.QueryControl = channel.unary_unary(
+                '/windhub.storage.v2.StorageService/QueryControl',
+                request_serializer=contracts_dot_storage__service__pb2.TraceQuery.SerializeToString,
+                response_deserializer=contracts_dot_storage__service__pb2.TracePage.FromString,
+                _registered_method=True)
+        self.QueryCoverage = channel.unary_unary(
+                '/windhub.storage.v2.StorageService/QueryCoverage',
+                request_serializer=contracts_dot_storage__service__pb2.TraceQuery.SerializeToString,
+                response_deserializer=contracts_dot_storage__service__pb2.CoveragePage.FromString,
+                _registered_method=True)
         self.QuerySamples = channel.unary_unary(
                 '/windhub.storage.v2.StorageService/QuerySamples',
                 request_serializer=contracts_dot_storage__service__pb2.QuerySamplesRequest.SerializeToString,
@@ -83,6 +103,30 @@ class StorageServiceStub:
 
 class StorageServiceServicer:
     """Missing associated documentation comment in .proto file."""
+
+    def ReadExport(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def AppendControl(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def QueryControl(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def QueryCoverage(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
 
     def QuerySamples(self, request, context):
         """Missing associated documentation comment in .proto file."""
@@ -141,6 +185,26 @@ class StorageServiceServicer:
 
 def add_StorageServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
+            'ReadExport': grpc.unary_stream_rpc_method_handler(
+                    servicer.ReadExport,
+                    request_deserializer=contracts_dot_storage__service__pb2.ExportReadRequest.FromString,
+                    response_serializer=contracts_dot_storage__service__pb2.ExportBlock.SerializeToString,
+            ),
+            'AppendControl': grpc.unary_unary_rpc_method_handler(
+                    servicer.AppendControl,
+                    request_deserializer=contracts_dot_storage__service__pb2.ControlBatch.FromString,
+                    response_serializer=contracts_dot_storage__service__pb2.ArchiveAck.SerializeToString,
+            ),
+            'QueryControl': grpc.unary_unary_rpc_method_handler(
+                    servicer.QueryControl,
+                    request_deserializer=contracts_dot_storage__service__pb2.TraceQuery.FromString,
+                    response_serializer=contracts_dot_storage__service__pb2.TracePage.SerializeToString,
+            ),
+            'QueryCoverage': grpc.unary_unary_rpc_method_handler(
+                    servicer.QueryCoverage,
+                    request_deserializer=contracts_dot_storage__service__pb2.TraceQuery.FromString,
+                    response_serializer=contracts_dot_storage__service__pb2.CoveragePage.SerializeToString,
+            ),
             'QuerySamples': grpc.unary_unary_rpc_method_handler(
                     servicer.QuerySamples,
                     request_deserializer=contracts_dot_storage__service__pb2.QuerySamplesRequest.FromString,
@@ -196,6 +260,114 @@ def add_StorageServiceServicer_to_server(servicer, server):
  # This class is part of an EXPERIMENTAL API.
 class StorageService:
     """Missing associated documentation comment in .proto file."""
+
+    @staticmethod
+    def ReadExport(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_stream(
+            request,
+            target,
+            '/windhub.storage.v2.StorageService/ReadExport',
+            contracts_dot_storage__service__pb2.ExportReadRequest.SerializeToString,
+            contracts_dot_storage__service__pb2.ExportBlock.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def AppendControl(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/windhub.storage.v2.StorageService/AppendControl',
+            contracts_dot_storage__service__pb2.ControlBatch.SerializeToString,
+            contracts_dot_storage__service__pb2.ArchiveAck.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def QueryControl(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/windhub.storage.v2.StorageService/QueryControl',
+            contracts_dot_storage__service__pb2.TraceQuery.SerializeToString,
+            contracts_dot_storage__service__pb2.TracePage.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def QueryCoverage(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/windhub.storage.v2.StorageService/QueryCoverage',
+            contracts_dot_storage__service__pb2.TraceQuery.SerializeToString,
+            contracts_dot_storage__service__pb2.CoveragePage.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
 
     @staticmethod
     def QuerySamples(request,

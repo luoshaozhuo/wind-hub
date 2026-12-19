@@ -1,0 +1,146 @@
+syntax = "proto3";
+package windhub.energy_evaluator.v1;
+
+import "google/protobuf/timestamp.proto";
+
+service EnergyEvaluatorService {
+  rpc ListEvents(EventQuery) returns (EventPage);
+  rpc GetEvent(EventKey) returns (EventDetail);
+  rpc GetStatistics(StatisticsQuery) returns (Statistics);
+  rpc StartReplay(ReplayRequest) returns (ReplayStatus);
+  rpc GetReplay(ReplayKey) returns (ReplayStatus);
+  rpc ReviewEvent(ReviewRequest) returns (ReviewRecord);
+  rpc SetTaskState(TaskAction) returns (TaskState);
+  rpc GetTaskState(TaskKey) returns (TaskState);
+}
+message Window {
+  google.protobuf.Timestamp start = 1;
+  google.protobuf.Timestamp end = 2;
+}
+message Scope {
+  string farm_id = 1;
+  repeated string target_ids = 2;
+  Window window = 3;
+  string target_scope = 4;
+}
+message EventQuery {
+  Scope scope = 1;
+  optional uint32 page_size = 2;
+  string page_token = 3;
+  repeated string verdicts = 4;
+  optional string batch_id = 5;
+  optional string trial_id = 6;
+}
+message EventKey { string farm_id = 1; string result_id = 2; }
+message Measurement {
+  string name = 1;
+  optional double value = 2;
+  string unit = 3;
+  string quality = 4;
+  optional string reason = 5;
+  google.protobuf.Timestamp observed_at = 6;
+  optional double threshold = 7;
+  string verdict = 8;
+}
+message EventSummary {
+  EventKey key = 1;
+  string event_id = 2;
+  string target_id = 3;
+  Window window = 4;
+  string rule_id = 5;
+  string basis_version = 6;
+  string original_verdict = 7;
+  string effective_verdict = 8;
+  string batch_id = 9;
+  optional string trial_id = 10;
+  optional uint32 round_index = 11;
+  repeated Measurement metrics = 12;
+  string event_type = 13;
+  string target_scope = 14;
+  string reason = 15;
+  bool ongoing = 16;
+}
+message EventPage {
+  repeated EventSummary items = 1;
+  string next_page_token = 2;
+  string snapshot = 3;
+  uint64 total = 4;
+  Window coverage = 5;
+}
+message EventDetail {
+  EventSummary summary = 1;
+  repeated Measurement conditions = 2;
+  repeated ReviewRecord reviews = 3;
+  repeated string evidence_refs = 4;
+  repeated Window gaps = 5;
+  bool replay_available = 6;
+  string config_hash = 7;
+  string algorithm_version = 8;
+  string clause_id = 9;
+  repeated string cycle_ids = 10;
+  repeated string command_ids = 11;
+  repeated string request_ids = 12;
+  optional string estimated_amount_decimal = 13;
+  optional string currency = 14;
+  repeated Measurement timing_evidence = 15;
+}
+message StatisticsQuery {
+  Scope scope = 1;
+  string group_by = 2;
+  repeated string metrics = 3;
+  string batch_id = 4;
+  string rule_id = 5;
+}
+message Bucket {
+  string group_key = 1;
+  Window window = 2;
+  double numerator = 3;
+  double denominator = 4;
+  string unit = 5;
+  uint64 incomplete = 6;
+  uint64 exempt = 7;
+  repeated Measurement metrics = 8;
+}
+message Statistics { repeated Bucket buckets = 1; string snapshot = 2; }
+message ReplayRequest {
+  string request_id = 1;
+  Scope scope = 2;
+  string rule_id = 3;
+  string basis_version = 4;
+  repeated string evidence_refs = 5;
+  string replay_mode = 6;
+}
+message ReplayKey {
+  string farm_id = 1;
+  oneof key { string batch_id = 2; string start_request_id = 3; }
+}
+message ReplayStatus { ReplayKey key = 1; string state = 2; repeated Window gaps = 3; string reason = 4; }
+message ReviewRequest {
+  optional string expected_selected_result_id = 7;
+  string request_id = 1;
+  EventKey key = 2;
+  optional string previous_review_id = 3;
+  string opinion = 4;
+  repeated string evidence_refs = 5;
+  string verdict = 6;
+}
+message ReviewRecord {
+  string review_id = 1;
+  ReviewRequest decision = 2;
+  string actor_id = 3;
+  google.protobuf.Timestamp recorded_at = 4;
+  string effective_verdict = 5;
+}
+message TaskKey { string farm_id = 1; string task_id = 2; }
+message TaskAction { string request_id = 1; TaskKey key = 2; optional bool start = 3; }
+message TaskState {
+  TaskKey key = 1;
+  bool enabled = 2;
+  bool requested = 3;
+  string state = 4;
+  string reason = 5;
+  google.protobuf.Timestamp changed_at = 6;
+  google.protobuf.Timestamp watermark = 7;
+  repeated Window gaps = 8;
+  repeated string missing_dependencies = 9;
+}

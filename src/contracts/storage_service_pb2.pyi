@@ -789,3 +789,352 @@ class RetryBlockedPartitionResponse(_message.Message):
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
 Global___RetryBlockedPartitionResponse: _TypeAlias = RetryBlockedPartitionResponse  # noqa: Y015
+
+@_typing.final
+class ControlRecord(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    FARM_ID_FIELD_NUMBER: _builtins.int
+    DEVICE_ID_FIELD_NUMBER: _builtins.int
+    INSTANCE_ID_FIELD_NUMBER: _builtins.int
+    STAGE_FIELD_NUMBER: _builtins.int
+    SOURCE_NS_FIELD_NUMBER: _builtins.int
+    RECEIVED_NS_FIELD_NUMBER: _builtins.int
+    SEQ_FIELD_NUMBER: _builtins.int
+    CLOCK_SOURCE_FIELD_NUMBER: _builtins.int
+    SYNC_QUALITY_FIELD_NUMBER: _builtins.int
+    RESOLUTION_NS_FIELD_NUMBER: _builtins.int
+    CONFIG_HASH_FIELD_NUMBER: _builtins.int
+    CYCLE_ID_FIELD_NUMBER: _builtins.int
+    REQUEST_ID_FIELD_NUMBER: _builtins.int
+    COMMAND_ID_FIELD_NUMBER: _builtins.int
+    TRIAL_ID_FIELD_NUMBER: _builtins.int
+    ROUND_NO_FIELD_NUMBER: _builtins.int
+    SIGNAL_ID_FIELD_NUMBER: _builtins.int
+    UNIT_FIELD_NUMBER: _builtins.int
+    QUALITY_FIELD_NUMBER: _builtins.int
+    VALUE_FIELD_NUMBER: _builtins.int
+    EVIDENCE_ID_FIELD_NUMBER: _builtins.int
+    farm_id: _builtins.str
+    device_id: _builtins.str
+    instance_id: _builtins.str
+    stage: _builtins.str
+    source_ns: _builtins.int
+    received_ns: _builtins.int
+    seq: _builtins.int
+    clock_source: _builtins.str
+    sync_quality: _builtins.str
+    resolution_ns: _builtins.int
+    config_hash: _builtins.str
+    cycle_id: _builtins.str
+    request_id: _builtins.str
+    command_id: _builtins.str
+    trial_id: _builtins.str
+    round_no: _builtins.int
+    signal_id: _builtins.str
+    unit: _builtins.str
+    quality: _builtins.str
+    evidence_id: _builtins.str
+    @_builtins.property
+    def value(self) -> Global___StorageValue: ...
+    def __init__(
+        self,
+        *,
+        farm_id: _builtins.str = ...,
+        device_id: _builtins.str = ...,
+        instance_id: _builtins.str = ...,
+        stage: _builtins.str = ...,
+        source_ns: _builtins.int | None = ...,
+        received_ns: _builtins.int = ...,
+        seq: _builtins.int = ...,
+        clock_source: _builtins.str = ...,
+        sync_quality: _builtins.str = ...,
+        resolution_ns: _builtins.int = ...,
+        config_hash: _builtins.str = ...,
+        cycle_id: _builtins.str = ...,
+        request_id: _builtins.str = ...,
+        command_id: _builtins.str = ...,
+        trial_id: _builtins.str = ...,
+        round_no: _builtins.int = ...,
+        signal_id: _builtins.str = ...,
+        unit: _builtins.str = ...,
+        quality: _builtins.str = ...,
+        value: Global___StorageValue | None = ...,
+        evidence_id: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_source_ns", b"_source_ns", "source_ns", b"source_ns", "value", b"value"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_source_ns", b"_source_ns", "clock_source", b"clock_source", "command_id", b"command_id", "config_hash", b"config_hash", "cycle_id", b"cycle_id", "device_id", b"device_id", "evidence_id", b"evidence_id", "farm_id", b"farm_id", "instance_id", b"instance_id", "quality", b"quality", "received_ns", b"received_ns", "request_id", b"request_id", "resolution_ns", b"resolution_ns", "round_no", b"round_no", "seq", b"seq", "signal_id", b"signal_id", "source_ns", b"source_ns", "stage", b"stage", "sync_quality", b"sync_quality", "trial_id", b"trial_id", "unit", b"unit", "value", b"value"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType__source_ns: _TypeAlias = _typing.Literal["source_ns"]  # noqa: Y015
+    _WhichOneofArgType__source_ns: _TypeAlias = _typing.Literal["_source_ns", b"_source_ns"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__source_ns) -> _WhichOneofReturnType__source_ns | None: ...
+
+Global___ControlRecord: _TypeAlias = ControlRecord  # noqa: Y015
+
+@_typing.final
+class ControlBatch(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    RECORDS_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def records(self) -> _containers.RepeatedCompositeFieldContainer[Global___ControlRecord]: ...
+    def __init__(
+        self,
+        *,
+        records: _abc.Iterable[Global___ControlRecord] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["records", b"records"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ControlBatch: _TypeAlias = ControlBatch  # noqa: Y015
+
+@_typing.final
+class ArchiveAck(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    ITEM_STATUS_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def item_status(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]: ...
+    def __init__(
+        self,
+        *,
+        item_status: _abc.Iterable[_builtins.str] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["item_status", b"item_status"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ArchiveAck: _TypeAlias = ArchiveAck  # noqa: Y015
+
+@_typing.final
+class TraceQuery(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    FARM_ID_FIELD_NUMBER: _builtins.int
+    DEVICE_ID_FIELD_NUMBER: _builtins.int
+    FROM_NS_FIELD_NUMBER: _builtins.int
+    TO_NS_FIELD_NUMBER: _builtins.int
+    SIGNAL_ID_FIELD_NUMBER: _builtins.int
+    TRIAL_ID_FIELD_NUMBER: _builtins.int
+    CURSOR_FIELD_NUMBER: _builtins.int
+    LIMIT_FIELD_NUMBER: _builtins.int
+    farm_id: _builtins.str
+    device_id: _builtins.str
+    from_ns: _builtins.int
+    to_ns: _builtins.int
+    signal_id: _builtins.str
+    trial_id: _builtins.str
+    cursor: _builtins.str
+    limit: _builtins.int
+    def __init__(
+        self,
+        *,
+        farm_id: _builtins.str = ...,
+        device_id: _builtins.str = ...,
+        from_ns: _builtins.int = ...,
+        to_ns: _builtins.int = ...,
+        signal_id: _builtins.str | None = ...,
+        trial_id: _builtins.str | None = ...,
+        cursor: _builtins.str = ...,
+        limit: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_signal_id", b"_signal_id", "_trial_id", b"_trial_id", "signal_id", b"signal_id", "trial_id", b"trial_id"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_signal_id", b"_signal_id", "_trial_id", b"_trial_id", "cursor", b"cursor", "device_id", b"device_id", "farm_id", b"farm_id", "from_ns", b"from_ns", "limit", b"limit", "signal_id", b"signal_id", "to_ns", b"to_ns", "trial_id", b"trial_id"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType__signal_id: _TypeAlias = _typing.Literal["signal_id"]  # noqa: Y015
+    _WhichOneofArgType__signal_id: _TypeAlias = _typing.Literal["_signal_id", b"_signal_id"]  # noqa: Y015
+    _WhichOneofReturnType__trial_id: _TypeAlias = _typing.Literal["trial_id"]  # noqa: Y015
+    _WhichOneofArgType__trial_id: _TypeAlias = _typing.Literal["_trial_id", b"_trial_id"]  # noqa: Y015
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__signal_id) -> _WhichOneofReturnType__signal_id | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__trial_id) -> _WhichOneofReturnType__trial_id | None: ...
+
+Global___TraceQuery: _TypeAlias = TraceQuery  # noqa: Y015
+
+@_typing.final
+class Gap(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    FROM_NS_FIELD_NUMBER: _builtins.int
+    TO_NS_FIELD_NUMBER: _builtins.int
+    REASON_FIELD_NUMBER: _builtins.int
+    from_ns: _builtins.int
+    to_ns: _builtins.int
+    reason: _builtins.str
+    def __init__(
+        self,
+        *,
+        from_ns: _builtins.int = ...,
+        to_ns: _builtins.int = ...,
+        reason: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["from_ns", b"from_ns", "reason", b"reason", "to_ns", b"to_ns"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___Gap: _TypeAlias = Gap  # noqa: Y015
+
+@_typing.final
+class TracePage(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    RECORDS_FIELD_NUMBER: _builtins.int
+    GAPS_FIELD_NUMBER: _builtins.int
+    NEXT_CURSOR_FIELD_NUMBER: _builtins.int
+    next_cursor: _builtins.str
+    @_builtins.property
+    def records(self) -> _containers.RepeatedCompositeFieldContainer[Global___ControlRecord]: ...
+    @_builtins.property
+    def gaps(self) -> _containers.RepeatedCompositeFieldContainer[Global___Gap]: ...
+    def __init__(
+        self,
+        *,
+        records: _abc.Iterable[Global___ControlRecord] | None = ...,
+        gaps: _abc.Iterable[Global___Gap] | None = ...,
+        next_cursor: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["gaps", b"gaps", "next_cursor", b"next_cursor", "records", b"records"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___TracePage: _TypeAlias = TracePage  # noqa: Y015
+
+@_typing.final
+class Coverage(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    SIGNAL_ID_FIELD_NUMBER: _builtins.int
+    CONFIG_HASH_FIELD_NUMBER: _builtins.int
+    FIRST_NS_FIELD_NUMBER: _builtins.int
+    LAST_NS_FIELD_NUMBER: _builtins.int
+    GOOD_FIELD_NUMBER: _builtins.int
+    BAD_FIELD_NUMBER: _builtins.int
+    DUPLICATES_FIELD_NUMBER: _builtins.int
+    PERIOD_NS_FIELD_NUMBER: _builtins.int
+    GAPS_FIELD_NUMBER: _builtins.int
+    RETENTION_CUTOFF_NS_FIELD_NUMBER: _builtins.int
+    signal_id: _builtins.str
+    config_hash: _builtins.str
+    first_ns: _builtins.int
+    last_ns: _builtins.int
+    good: _builtins.int
+    bad: _builtins.int
+    duplicates: _builtins.int
+    period_ns: _builtins.int
+    retention_cutoff_ns: _builtins.int
+    @_builtins.property
+    def gaps(self) -> _containers.RepeatedCompositeFieldContainer[Global___Gap]: ...
+    def __init__(
+        self,
+        *,
+        signal_id: _builtins.str = ...,
+        config_hash: _builtins.str = ...,
+        first_ns: _builtins.int | None = ...,
+        last_ns: _builtins.int | None = ...,
+        good: _builtins.int = ...,
+        bad: _builtins.int = ...,
+        duplicates: _builtins.int = ...,
+        period_ns: _builtins.int | None = ...,
+        gaps: _abc.Iterable[Global___Gap] | None = ...,
+        retention_cutoff_ns: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_first_ns", b"_first_ns", "_last_ns", b"_last_ns", "_period_ns", b"_period_ns", "first_ns", b"first_ns", "last_ns", b"last_ns", "period_ns", b"period_ns"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_first_ns", b"_first_ns", "_last_ns", b"_last_ns", "_period_ns", b"_period_ns", "bad", b"bad", "config_hash", b"config_hash", "duplicates", b"duplicates", "first_ns", b"first_ns", "gaps", b"gaps", "good", b"good", "last_ns", b"last_ns", "period_ns", b"period_ns", "retention_cutoff_ns", b"retention_cutoff_ns", "signal_id", b"signal_id"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType__first_ns: _TypeAlias = _typing.Literal["first_ns"]  # noqa: Y015
+    _WhichOneofArgType__first_ns: _TypeAlias = _typing.Literal["_first_ns", b"_first_ns"]  # noqa: Y015
+    _WhichOneofReturnType__last_ns: _TypeAlias = _typing.Literal["last_ns"]  # noqa: Y015
+    _WhichOneofArgType__last_ns: _TypeAlias = _typing.Literal["_last_ns", b"_last_ns"]  # noqa: Y015
+    _WhichOneofReturnType__period_ns: _TypeAlias = _typing.Literal["period_ns"]  # noqa: Y015
+    _WhichOneofArgType__period_ns: _TypeAlias = _typing.Literal["_period_ns", b"_period_ns"]  # noqa: Y015
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__first_ns) -> _WhichOneofReturnType__first_ns | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__last_ns) -> _WhichOneofReturnType__last_ns | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__period_ns) -> _WhichOneofReturnType__period_ns | None: ...
+
+Global___Coverage: _TypeAlias = Coverage  # noqa: Y015
+
+@_typing.final
+class CoveragePage(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    ITEMS_FIELD_NUMBER: _builtins.int
+    NEXT_CURSOR_FIELD_NUMBER: _builtins.int
+    next_cursor: _builtins.str
+    @_builtins.property
+    def items(self) -> _containers.RepeatedCompositeFieldContainer[Global___Coverage]: ...
+    def __init__(
+        self,
+        *,
+        items: _abc.Iterable[Global___Coverage] | None = ...,
+        next_cursor: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["items", b"items", "next_cursor", b"next_cursor"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___CoveragePage: _TypeAlias = CoveragePage  # noqa: Y015
+
+@_typing.final
+class ExportReadRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    TASK_ID_FIELD_NUMBER: _builtins.int
+    ARTIFACT_ID_FIELD_NUMBER: _builtins.int
+    WIND_FARM_ID_FIELD_NUMBER: _builtins.int
+    task_id: _builtins.str
+    artifact_id: _builtins.str
+    wind_farm_id: _builtins.str
+    def __init__(
+        self,
+        *,
+        task_id: _builtins.str = ...,
+        artifact_id: _builtins.str = ...,
+        wind_farm_id: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["artifact_id", b"artifact_id", "task_id", b"task_id", "wind_farm_id", b"wind_farm_id"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ExportReadRequest: _TypeAlias = ExportReadRequest  # noqa: Y015
+
+@_typing.final
+class ExportBlock(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    OFFSET_FIELD_NUMBER: _builtins.int
+    DATA_FIELD_NUMBER: _builtins.int
+    offset: _builtins.int
+    data: _builtins.bytes
+    def __init__(
+        self,
+        *,
+        offset: _builtins.int = ...,
+        data: _builtins.bytes = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["data", b"data", "offset", b"offset"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ExportBlock: _TypeAlias = ExportBlock  # noqa: Y015

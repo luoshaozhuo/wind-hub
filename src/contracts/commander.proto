@@ -15,6 +15,7 @@ message ListPointsResponse {
   string next_page_token = 2;
 }
 message SubmitCommandRequest {
+  optional string operation_id = 7;
   string device_id = 1; string point_id = 2;
   windhub.common.v1.ScalarValue value = 3;
   google.protobuf.Timestamp expires_at = 4; string expected_revision = 5;
@@ -28,13 +29,18 @@ message SubmitCommandResponse {
 }
 message GetCommandResultRequest { string command_id = 1; }
 message GetCommandResultResponse {
+  string feedback_state = 11;
+  google.protobuf.Timestamp feedback_at = 12;
+  windhub.common.v1.ScalarValue feedback_value = 13;
   string command_id = 1; string state = 2; string outcome = 3;
   string error_code = 4; string message = 5; string device_id = 6;
   string point_id = 7; google.protobuf.Timestamp updated_at = 8;
   bool io_settled = 9;
+  google.protobuf.Timestamp dispatched_at = 10;
 }
 // Batch acceptance is atomic; physical execution is independently reported per item.
 message CommandItem {
+  optional string operation_id = 6;
   string device_id = 1;
   string point_id = 2;
   windhub.common.v1.ScalarValue value = 3;
@@ -63,7 +69,12 @@ message GetRequestResultResponse {
   google.protobuf.Timestamp updated_at = 4;
   bool io_settled = 5;
 }
+message CommandTaskKey { string task_id = 1; }
+message CommandTaskAction { string task_id = 1; optional bool running = 2; string request_id = 3; string config_hash = 4; }
+message CommandTaskState { string task_id = 1; bool enabled = 2; bool desired = 3; string actual = 4; uint32 pending = 5; string reason = 6; }
 service CommanderService {
+  rpc SetTaskState(CommandTaskAction) returns (CommandTaskState);
+  rpc GetTaskState(CommandTaskKey) returns (CommandTaskState);
   rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
   rpc GetDevice(windhub.common.v1.ObjectId) returns (GetDeviceResponse);
   rpc ListPoints(ListPointsRequest) returns (ListPointsResponse);

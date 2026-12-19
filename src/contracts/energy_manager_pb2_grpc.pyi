@@ -31,18 +31,33 @@ class EnergyManagerServiceStub:
     def __new__(cls, channel: _grpc.Channel) -> _Self: ...
     @_typing.overload
     def __new__(cls, channel: _aio.Channel) -> EnergyManagerServiceAsyncStub: ...
+    ListTrialRounds: _grpc.UnaryUnaryMultiCallable[_energy_manager_pb2.TrialPageRequest, _energy_manager_pb2.TrialPage]
     SetControlEnabled: _grpc.UnaryUnaryMultiCallable[_energy_manager_pb2.SetControlEnabledRequest, _energy_manager_pb2.SetControlEnabledResponse]
     SetControlTarget: _grpc.UnaryUnaryMultiCallable[_energy_manager_pb2.SetControlTargetRequest, _energy_manager_pb2.SetControlTargetResponse]
+    StartTrial: _grpc.UnaryUnaryMultiCallable[_energy_manager_pb2.TrialStart, _energy_manager_pb2.TrialStatus]
+    AbortTrial: _grpc.UnaryUnaryMultiCallable[_energy_manager_pb2.TrialAbort, _energy_manager_pb2.TrialStatus]
+    GetTrial: _grpc.UnaryUnaryMultiCallable[_energy_manager_pb2.TrialLookup, _energy_manager_pb2.TrialStatus]
     """Watch 由通用 windhub.common.v1.CommonService 提供"""
 
 @_typing.type_check_only
 class EnergyManagerServiceAsyncStub(EnergyManagerServiceStub):
     def __init__(self, channel: _aio.Channel) -> None: ...
+    ListTrialRounds: _aio.UnaryUnaryMultiCallable[_energy_manager_pb2.TrialPageRequest, _energy_manager_pb2.TrialPage]  # type: ignore[assignment]
     SetControlEnabled: _aio.UnaryUnaryMultiCallable[_energy_manager_pb2.SetControlEnabledRequest, _energy_manager_pb2.SetControlEnabledResponse]  # type: ignore[assignment]
     SetControlTarget: _aio.UnaryUnaryMultiCallable[_energy_manager_pb2.SetControlTargetRequest, _energy_manager_pb2.SetControlTargetResponse]  # type: ignore[assignment]
+    StartTrial: _aio.UnaryUnaryMultiCallable[_energy_manager_pb2.TrialStart, _energy_manager_pb2.TrialStatus]  # type: ignore[assignment]
+    AbortTrial: _aio.UnaryUnaryMultiCallable[_energy_manager_pb2.TrialAbort, _energy_manager_pb2.TrialStatus]  # type: ignore[assignment]
+    GetTrial: _aio.UnaryUnaryMultiCallable[_energy_manager_pb2.TrialLookup, _energy_manager_pb2.TrialStatus]  # type: ignore[assignment]
     """Watch 由通用 windhub.common.v1.CommonService 提供"""
 
 class EnergyManagerServiceServicer(metaclass=_abc_1.ABCMeta):
+    @_abc_1.abstractmethod
+    def ListTrialRounds(
+        self,
+        request: _energy_manager_pb2.TrialPageRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_energy_manager_pb2.TrialPage, _abc.Awaitable[_energy_manager_pb2.TrialPage]]: ...
+
     @_abc_1.abstractmethod
     def SetControlEnabled(
         self,
@@ -55,7 +70,28 @@ class EnergyManagerServiceServicer(metaclass=_abc_1.ABCMeta):
         self,
         request: _energy_manager_pb2.SetControlTargetRequest,
         context: _ServicerContext,
-    ) -> _typing.Union[_energy_manager_pb2.SetControlTargetResponse, _abc.Awaitable[_energy_manager_pb2.SetControlTargetResponse]]:
+    ) -> _typing.Union[_energy_manager_pb2.SetControlTargetResponse, _abc.Awaitable[_energy_manager_pb2.SetControlTargetResponse]]: ...
+
+    @_abc_1.abstractmethod
+    def StartTrial(
+        self,
+        request: _energy_manager_pb2.TrialStart,
+        context: _ServicerContext,
+    ) -> _typing.Union[_energy_manager_pb2.TrialStatus, _abc.Awaitable[_energy_manager_pb2.TrialStatus]]: ...
+
+    @_abc_1.abstractmethod
+    def AbortTrial(
+        self,
+        request: _energy_manager_pb2.TrialAbort,
+        context: _ServicerContext,
+    ) -> _typing.Union[_energy_manager_pb2.TrialStatus, _abc.Awaitable[_energy_manager_pb2.TrialStatus]]: ...
+
+    @_abc_1.abstractmethod
+    def GetTrial(
+        self,
+        request: _energy_manager_pb2.TrialLookup,
+        context: _ServicerContext,
+    ) -> _typing.Union[_energy_manager_pb2.TrialStatus, _abc.Awaitable[_energy_manager_pb2.TrialStatus]]:
         """Watch 由通用 windhub.common.v1.CommonService 提供"""
 
 def add_EnergyManagerServiceServicer_to_server(servicer: EnergyManagerServiceServicer, server: _typing.Union[_grpc.Server, _aio.Server]) -> None: ...

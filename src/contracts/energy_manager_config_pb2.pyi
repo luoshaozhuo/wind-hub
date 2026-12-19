@@ -281,6 +281,7 @@ class EnergyManagerRuntimeConfig(_message.Message):
     ALLOCATION_POLICIES_FIELD_NUMBER: _builtins.int
     DEVICE_BINDINGS_FIELD_NUMBER: _builtins.int
     POINT_BINDINGS_FIELD_NUMBER: _builtins.int
+    TRIAL_PLANS_FIELD_NUMBER: _builtins.int
     service_id: _builtins.str
     farm_id: _builtins.str
     enabled: _builtins.bool
@@ -294,6 +295,8 @@ class EnergyManagerRuntimeConfig(_message.Message):
     def device_bindings(self) -> _containers.RepeatedCompositeFieldContainer[Global___EnergyDeviceBinding]: ...
     @_builtins.property
     def point_bindings(self) -> _containers.RepeatedCompositeFieldContainer[Global___EnergyPointBinding]: ...
+    @_builtins.property
+    def trial_plans(self) -> _containers.RepeatedCompositeFieldContainer[Global___TrialPlan]: ...
     def __init__(
         self,
         *,
@@ -305,14 +308,152 @@ class EnergyManagerRuntimeConfig(_message.Message):
         allocation_policies: _abc.Iterable[Global___EnergyAllocationPolicyOptions] | None = ...,
         device_bindings: _abc.Iterable[Global___EnergyDeviceBinding] | None = ...,
         point_bindings: _abc.Iterable[Global___EnergyPointBinding] | None = ...,
+        trial_plans: _abc.Iterable[Global___TrialPlan] | None = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["service", b"service"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["allocation_policies", b"allocation_policies", "control_modes", b"control_modes", "device_bindings", b"device_bindings", "enabled", b"enabled", "farm_id", b"farm_id", "point_bindings", b"point_bindings", "service", b"service", "service_id", b"service_id"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["allocation_policies", b"allocation_policies", "control_modes", b"control_modes", "device_bindings", b"device_bindings", "enabled", b"enabled", "farm_id", b"farm_id", "point_bindings", b"point_bindings", "service", b"service", "service_id", b"service_id", "trial_plans", b"trial_plans"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
 Global___EnergyManagerRuntimeConfig: _TypeAlias = EnergyManagerRuntimeConfig  # noqa: Y015
+
+@_typing.final
+class TrialPlan(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    PLAN_ID_FIELD_NUMBER: _builtins.int
+    DEVICE_IDS_FIELD_NUMBER: _builtins.int
+    CHANNEL_FIELD_NUMBER: _builtins.int
+    ALGORITHM_ID_FIELD_NUMBER: _builtins.int
+    REPEATS_FIELD_NUMBER: _builtins.int
+    MAX_WAIT_MS_FIELD_NUMBER: _builtins.int
+    HOLD_MS_FIELD_NUMBER: _builtins.int
+    RECOVERY_MS_FIELD_NUMBER: _builtins.int
+    TOTAL_BUDGET_MS_FIELD_NUMBER: _builtins.int
+    CASES_FIELD_NUMBER: _builtins.int
+    ENABLED_FIELD_NUMBER: _builtins.int
+    plan_id: _builtins.str
+    channel: _energy_manager_pb2.ControlChannel.ValueType
+    algorithm_id: _builtins.str
+    repeats: _builtins.int
+    max_wait_ms: _builtins.int
+    hold_ms: _builtins.int
+    recovery_ms: _builtins.int
+    total_budget_ms: _builtins.int
+    enabled: _builtins.bool
+    @_builtins.property
+    def device_ids(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]: ...
+    @_builtins.property
+    def cases(self) -> _containers.RepeatedCompositeFieldContainer[Global___TrialCase]: ...
+    def __init__(
+        self,
+        *,
+        plan_id: _builtins.str = ...,
+        device_ids: _abc.Iterable[_builtins.str] | None = ...,
+        channel: _energy_manager_pb2.ControlChannel.ValueType = ...,
+        algorithm_id: _builtins.str = ...,
+        repeats: _builtins.int = ...,
+        max_wait_ms: _builtins.int = ...,
+        hold_ms: _builtins.int = ...,
+        recovery_ms: _builtins.int = ...,
+        total_budget_ms: _builtins.int = ...,
+        cases: _abc.Iterable[Global___TrialCase] | None = ...,
+        enabled: _builtins.bool = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["algorithm_id", b"algorithm_id", "cases", b"cases", "channel", b"channel", "device_ids", b"device_ids", "enabled", b"enabled", "hold_ms", b"hold_ms", "max_wait_ms", b"max_wait_ms", "plan_id", b"plan_id", "recovery_ms", b"recovery_ms", "repeats", b"repeats", "total_budget_ms", b"total_budget_ms"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___TrialPlan: _TypeAlias = TrialPlan  # noqa: Y015
+
+@_typing.final
+class TrialCase(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    STEP_FIELD_NUMBER: _builtins.int
+    UNIT_FIELD_NUMBER: _builtins.int
+    ENTRY_RANGES_FIELD_NUMBER: _builtins.int
+    SETTINGS_FIELD_NUMBER: _builtins.int
+    step: _builtins.float
+    unit: _builtins.str
+    @_builtins.property
+    def entry_ranges(self) -> _containers.RepeatedCompositeFieldContainer[Global___TrialRange]: ...
+    @_builtins.property
+    def settings(self) -> _containers.RepeatedCompositeFieldContainer[Global___TrialSetting]: ...
+    def __init__(
+        self,
+        *,
+        step: _builtins.float = ...,
+        unit: _builtins.str = ...,
+        entry_ranges: _abc.Iterable[Global___TrialRange] | None = ...,
+        settings: _abc.Iterable[Global___TrialSetting] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["entry_ranges", b"entry_ranges", "settings", b"settings", "step", b"step", "unit", b"unit"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___TrialCase: _TypeAlias = TrialCase  # noqa: Y015
+
+@_typing.final
+class TrialRange(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    SIGNAL_FIELD_NUMBER: _builtins.int
+    LOWER_FIELD_NUMBER: _builtins.int
+    UPPER_FIELD_NUMBER: _builtins.int
+    UNIT_FIELD_NUMBER: _builtins.int
+    WINDOW_MS_FIELD_NUMBER: _builtins.int
+    signal: _builtins.str
+    lower: _builtins.float
+    upper: _builtins.float
+    unit: _builtins.str
+    window_ms: _builtins.int
+    def __init__(
+        self,
+        *,
+        signal: _builtins.str = ...,
+        lower: _builtins.float = ...,
+        upper: _builtins.float = ...,
+        unit: _builtins.str = ...,
+        window_ms: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["lower", b"lower", "signal", b"signal", "unit", b"unit", "upper", b"upper", "window_ms", b"window_ms"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___TrialRange: _TypeAlias = TrialRange  # noqa: Y015
+
+@_typing.final
+class TrialSetting(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    PARAMETER_ID_FIELD_NUMBER: _builtins.int
+    VALUE_FIELD_NUMBER: _builtins.int
+    UNIT_FIELD_NUMBER: _builtins.int
+    parameter_id: _builtins.str
+    value: _builtins.float
+    unit: _builtins.str
+    def __init__(
+        self,
+        *,
+        parameter_id: _builtins.str = ...,
+        value: _builtins.float = ...,
+        unit: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["parameter_id", b"parameter_id", "unit", b"unit", "value", b"value"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___TrialSetting: _TypeAlias = TrialSetting  # noqa: Y015
 
 @_typing.final
 class EnergyManagerServiceOptions(_message.Message):

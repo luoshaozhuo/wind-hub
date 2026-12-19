@@ -4,9 +4,16 @@ package windhub.energy_manager.v1;
 import "contracts/common.proto";
 import "google/protobuf/timestamp.proto";
 
+message TrialPageRequest { string farm_id = 1; optional string trial_id = 2; uint32 page_size = 3; string cursor = 4; }
+message RoundDetail { TrialStatus status = 1; uint32 case_no = 2; uint32 repeat_no = 3; repeated string device_ids = 4; repeated string cycle_ids = 5; google.protobuf.Timestamp started_at = 6; google.protobuf.Timestamp ended_at = 7; }
+message TrialPage { repeated RoundDetail rounds = 1; string next_cursor = 2; repeated TrialStatus trials = 3; }
 service EnergyManagerService {
+  rpc ListTrialRounds(TrialPageRequest) returns (TrialPage);
   rpc SetControlEnabled(SetControlEnabledRequest) returns (SetControlEnabledResponse);
   rpc SetControlTarget(SetControlTargetRequest) returns (SetControlTargetResponse);
+  rpc StartTrial(TrialStart) returns (TrialStatus);
+  rpc AbortTrial(TrialAbort) returns (TrialStatus);
+  rpc GetTrial(TrialLookup) returns (TrialStatus);
   // Watch 由通用 windhub.common.v1.CommonService 提供
 }
 
@@ -47,6 +54,8 @@ message ControlTarget {
   }
 }
 message SetControlTargetRequest {
+  optional string device_id = 8;
+  bool release = 9;
   string request_id = 1;
   ControlMode control_mode = 2;
   ControlTarget target = 3;
@@ -192,6 +201,37 @@ message AllocationCycleRecord {
   bool feasible = 12;
   string reason = 13;
 }
+message TrialStart {
+  string request_id = 1;
+  string farm_id = 2;
+  string plan_id = 3;
+  string config_hash = 4;
+  google.protobuf.Timestamp expires_at = 5;
+  repeated string confirmed_device_ids = 6;
+}
+message TrialAbort {
+  string request_id = 1;
+  string farm_id = 2;
+  string trial_id = 3;
+  string reason = 4;
+}
+message TrialLookup {
+  string farm_id = 1;
+  oneof key { string trial_id = 2; string start_request_id = 3; }
+}
+message TrialStatus {
+  string trial_id = 1;
+  string start_request_id = 2;
+  string phase = 3;
+  uint32 round_index = 4;
+  string plan_id = 5;
+  string config_hash = 6;
+  repeated string cycle_ids = 7;
+  string reason = 8;
+  google.protobuf.Timestamp changed_at = 9;
+  string recovery_state = 10;
+}
+
 message CommandItemExecution {
   string command_id = 1;
   string device_id = 2;
@@ -202,6 +242,7 @@ message CommandItemExecution {
   google.protobuf.Timestamp observed_at = 7;
   bool io_settled = 8;
   string outcome = 9;
+  google.protobuf.Timestamp dispatched_at = 10;
 }
 message CommandExecutionUpdate {
   string cycle_id = 1;
@@ -212,6 +253,9 @@ message CommandExecutionUpdate {
   string error_code = 6;
   string message = 7;
   string dispatch_config_hash = 8;
+  google.protobuf.Timestamp submitted_at = 9;
+  optional string trial_id = 10;
+  optional uint32 round_index = 11;
 }
 // 以下均为 Common.Watch 的业务 Filter/Payload；公共帧及 Gap 由 common.proto 定义。
 message FarmStatisticsWatchFilter {

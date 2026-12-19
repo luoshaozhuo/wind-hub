@@ -78,6 +78,10 @@ def test_wide_column_units_and_numeric_results_have_lossless_types() -> None:
 def test_all_v2_rpc_and_message_descriptors_match_frozen_contract() -> None:
     service = storage_pb.DESCRIPTOR.services_by_name["StorageService"]
     assert [method.name for method in service.methods] == [
+        "ReadExport",
+        "AppendControl",
+        "QueryControl",
+        "QueryCoverage",
         "QuerySamples",
         "QueryAggregates",
         "CreateExport",

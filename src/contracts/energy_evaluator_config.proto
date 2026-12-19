@@ -1,0 +1,118 @@
+syntax = "proto3";
+package windhub.energy_evaluator.v1;
+
+message EnergyEvaluatorServiceConfig {
+  string service_id = 1;
+  string farm_id = 2;
+  bool enabled = 3;
+  string bind_host = 4;
+  uint32 port = 5;
+  ServiceOptions options = 6;
+  repeated EvaluationTask tasks = 7;
+  repeated Rule rules = 8;
+  repeated Basis bases = 9;
+  repeated DeliverySource sources = 10;
+}
+message ServiceOptions {
+  uint32 queue_limit = 1;
+  string result_path = 2;
+  optional string energy_manager_id = 3;
+  optional string storage_id = 4;
+}
+message Basis {
+  string id = 1;
+  string farm_id = 2;
+  string document_key = 3;
+  string version = 4;
+  int64 effective_from_ms = 5;
+  optional int64 effective_to_ms = 6;
+  BasisOptions options = 7;
+}
+message BasisOptions { string title = 1; string issuer = 2; string category = 3; string region = 4; string source_ref = 5; }
+message Rule {
+  string id = 1;
+  string basis_id = 2;
+  string clause_id = 3;
+  string algorithm_id = 4;
+  RuleOptions options = 5;
+}
+message Parameter {
+  string name = 1;
+  string unit = 2;
+  oneof value { double number = 3; string text = 4; bool flag = 5; }
+  bool locked = 6;
+}
+message Predicate {
+  string variable = 1;
+  string comparison = 2;
+  Parameter threshold = 3;
+}
+message Condition {
+  oneof expression { Predicate predicate = 1; ConditionGroup group = 2; }
+}
+message ConditionGroup { string mode = 1; repeated Condition terms = 2; }
+message TariffBand {
+  int64 from_ms = 1;
+  int64 to_ms = 2;
+  uint64 lower_wh = 3;
+  int64 price_micro_minor = 4;
+}
+message Settlement {
+  string boundary = 1;
+  string direction = 2;
+  string cycle = 3;
+  string currency = 4;
+  repeated TariffBand bands = 5;
+  optional uint64 cap_minor = 6;
+  uint64 violation_ms = 7;
+  uint64 recovery_ms = 8;
+  double min_coverage = 9;
+  uint64 max_gap_ms = 10;
+  repeated string evidence_roles = 11;
+  repeated int64 period_edges_ms = 12;
+  optional int64 fixed_minor = 13;
+}
+message RuleOptions {
+  optional Settlement settlement = 7;
+  string algorithm_version = 1;
+  repeated Parameter parameters = 2;
+  Condition thresholds = 3;
+  Condition exemptions = 4;
+  optional string pricing_strategy = 5;
+  Condition entry_conditions = 6;
+}
+message EvaluationTask {
+  string id = 1;
+  string service_id = 2;
+  string rule_id = 3;
+  string kafka_delivery_id = 4;
+  bool enabled = 5;
+  bool start_on_boot = 6;
+  TaskOptions options = 7;
+}
+message TaskOptions {
+  string target_scope = 1;
+  repeated string target_ids = 2;
+  repeated SignalBinding signal_bindings = 3;
+  uint32 late_ms = 4;
+  string period_zone = 5;
+  optional string price_source = 6;
+}
+message SignalBinding {
+  string role = 1;
+  string business_point_id = 2;
+  string unit = 3;
+  uint32 period_ms = 4;
+  uint32 max_gap_ms = 5;
+  string device_id = 6;
+}
+message DeliverySource {
+  string delivery_id = 1;
+  string topic = 2;
+  string cluster_ref = 3;
+  repeated string device_ids = 4;
+  string data_level = 5;
+  repeated string point_table_ids = 6;
+  string credential_ref = 7;
+  repeated string bootstrap_servers = 8;
+}

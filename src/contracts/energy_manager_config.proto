@@ -12,6 +12,38 @@ message EnergyManagerRuntimeConfig {
   repeated EnergyAllocationPolicyOptions allocation_policies = 6;
   repeated EnergyDeviceBinding device_bindings = 7;
   repeated EnergyPointBinding point_bindings = 8;
+  repeated TrialPlan trial_plans = 9;
+}
+message TrialPlan {
+  string plan_id = 1;
+  repeated string device_ids = 2;
+  ControlChannel channel = 3;
+  string algorithm_id = 4;
+  uint32 repeats = 5;
+  uint32 max_wait_ms = 6;
+  uint32 hold_ms = 7;
+  uint32 recovery_ms = 8;
+  uint32 total_budget_ms = 9;
+  repeated TrialCase cases = 10;
+  bool enabled = 11;
+}
+message TrialCase {
+  double step = 1;
+  string unit = 2;
+  repeated TrialRange entry_ranges = 3;
+  repeated TrialSetting settings = 4;
+}
+message TrialRange {
+  string signal = 1;
+  double lower = 2;
+  double upper = 3;
+  string unit = 4;
+  uint32 window_ms = 5;
+}
+message TrialSetting {
+  string parameter_id = 1;
+  double value = 2;
+  string unit = 3;
 }
 message EnergyManagerServiceOptions {
   string bind_host = 1;

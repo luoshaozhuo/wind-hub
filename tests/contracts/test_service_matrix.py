@@ -1,9 +1,4 @@
-"""72 个 RPC 的 Service Descriptor 矩阵，覆盖全部九个服务。
-
-D10 收敛后 CommonService 不含配置 Snapshot 接口（Contracts 设计 v1_53）；
-Common 契约 v1_8 后 CommonService 增加 GetConfig/ReloadConfig/Watch，其中
-Watch 和 ExportDatabase 为服务端流，RestoreDatabase 为客户端流。
-"""
+"""十个服务的 90 项 RPC，固定方法路径、消息类型和流式方向。"""
 
 from __future__ import annotations
 
@@ -18,6 +13,7 @@ from contracts import (
     common_pb2,
     configuration_pb2,
     data_generator_pb2,
+    energy_evaluator_pb2,
     energy_manager_pb2,
     industrial_gateway_pb2,
     sink_service_pb2,
@@ -83,10 +79,76 @@ EXPECTED: dict[ModuleType, tuple[str, str, list[tuple[str, str, str]]]] = {
             ),
         ],
     ),
+    energy_evaluator_pb2: (
+        "windhub.energy_evaluator.v1",
+        "EnergyEvaluatorService",
+        [
+            (
+                "ListEvents",
+                "windhub.energy_evaluator.v1.EventQuery",
+                "windhub.energy_evaluator.v1.EventPage",
+            ),
+            (
+                "GetEvent",
+                "windhub.energy_evaluator.v1.EventKey",
+                "windhub.energy_evaluator.v1.EventDetail",
+            ),
+            (
+                "GetStatistics",
+                "windhub.energy_evaluator.v1.StatisticsQuery",
+                "windhub.energy_evaluator.v1.Statistics",
+            ),
+            (
+                "StartReplay",
+                "windhub.energy_evaluator.v1.ReplayRequest",
+                "windhub.energy_evaluator.v1.ReplayStatus",
+            ),
+            (
+                "GetReplay",
+                "windhub.energy_evaluator.v1.ReplayKey",
+                "windhub.energy_evaluator.v1.ReplayStatus",
+            ),
+            (
+                "ReviewEvent",
+                "windhub.energy_evaluator.v1.ReviewRequest",
+                "windhub.energy_evaluator.v1.ReviewRecord",
+            ),
+            (
+                "SetTaskState",
+                "windhub.energy_evaluator.v1.TaskAction",
+                "windhub.energy_evaluator.v1.TaskState",
+            ),
+            (
+                "GetTaskState",
+                "windhub.energy_evaluator.v1.TaskKey",
+                "windhub.energy_evaluator.v1.TaskState",
+            ),
+        ],
+    ),
     energy_manager_pb2: (
         "windhub.energy_manager.v1",
         "EnergyManagerService",
         [
+            (
+                "ListTrialRounds",
+                "windhub.energy_manager.v1.TrialPageRequest",
+                "windhub.energy_manager.v1.TrialPage",
+            ),
+            (
+                "StartTrial",
+                "windhub.energy_manager.v1.TrialStart",
+                "windhub.energy_manager.v1.TrialStatus",
+            ),
+            (
+                "AbortTrial",
+                "windhub.energy_manager.v1.TrialAbort",
+                "windhub.energy_manager.v1.TrialStatus",
+            ),
+            (
+                "GetTrial",
+                "windhub.energy_manager.v1.TrialLookup",
+                "windhub.energy_manager.v1.TrialStatus",
+            ),
             (
                 "SetControlEnabled",
                 "windhub.energy_manager.v1.SetControlEnabledRequest",
@@ -103,6 +165,14 @@ EXPECTED: dict[ModuleType, tuple[str, str, list[tuple[str, str, str]]]] = {
         "windhub.storage.v2",
         "StorageService",
         [
+            (
+                "ReadExport",
+                "windhub.storage.v2.ExportReadRequest",
+                "windhub.storage.v2.ExportBlock",
+            ),
+            ("AppendControl", "windhub.storage.v2.ControlBatch", "windhub.storage.v2.ArchiveAck"),
+            ("QueryControl", "windhub.storage.v2.TraceQuery", "windhub.storage.v2.TracePage"),
+            ("QueryCoverage", "windhub.storage.v2.TraceQuery", "windhub.storage.v2.CoveragePage"),
             (
                 "QuerySamples",
                 "windhub.storage.v2.QuerySamplesRequest",
@@ -218,6 +288,16 @@ EXPECTED: dict[ModuleType, tuple[str, str, list[tuple[str, str, str]]]] = {
         "windhub.commander.v1",
         "CommanderService",
         [
+            (
+                "SetTaskState",
+                "windhub.commander.v1.CommandTaskAction",
+                "windhub.commander.v1.CommandTaskState",
+            ),
+            (
+                "GetTaskState",
+                "windhub.commander.v1.CommandTaskKey",
+                "windhub.commander.v1.CommandTaskState",
+            ),
             (
                 "ListDevices",
                 "windhub.commander.v1.ListDevicesRequest",
@@ -386,9 +466,9 @@ def test_each_proto_declares_exactly_one_service_with_expected_package() -> None
         assert set(descriptor.services_by_name) == {service_name}
 
 
-def test_rpc_total_is_72() -> None:
-    assert sum(len(rpcs) for _, _, rpcs in EXPECTED.values()) == 72
-    assert len(_all_methods()) == 72
+def test_rpc_total_is_90() -> None:
+    assert sum(len(rpcs) for _, _, rpcs in EXPECTED.values()) == 90
+    assert len(_all_methods()) == 90
 
 
 def test_data_generator_rpc_count_is_nine() -> None:
@@ -412,22 +492,22 @@ def test_input_execution_message_field_numbers_frozen() -> None:
     assert response.fields_by_name["effective_step"].type == FieldDescriptor.TYPE_UINT64
 
 
-def test_commander_rpc_count_is_seven() -> None:
+def test_commander_rpc_count_is_nine() -> None:
     _, _, rpcs = EXPECTED[commander_pb2]
-    assert len(rpcs) == 7
+    assert len(rpcs) == 9
 
 
 def test_commander_message_and_field_counts() -> None:
-    # Commander v2_27 保留原七项 RPC 的消息及字段编号。
+    # Commander v2_29 增加任务控制、操作标识和独立反馈。
     messages = commander_pb2.DESCRIPTOR.message_types_by_name
-    assert len(messages) == 15
-    assert sum(len(message.fields) for message in messages.values()) == 58
+    assert len(messages) == 18
+    assert sum(len(message.fields) for message in messages.values()) == 75
 
 
 def test_commander_has_no_manual_release_contract() -> None:
     descriptor = commander_pb2.DESCRIPTOR
     methods = descriptor.services_by_name["CommanderService"].methods_by_name
-    assert len(methods) == 7
+    assert len(methods) == 9
     assert "RecoverDeviceControl" not in methods
     assert not any(
         name.startswith("RecoverDeviceControl") for name in descriptor.message_types_by_name
@@ -452,7 +532,7 @@ def test_rpc_name_io_types_and_streaming(method: MethodDescriptor) -> None:
     assert method.input_type.full_name == input_name
     assert method.output_type.full_name == output_name
     assert method.client_streaming is (method.name == "RestoreDatabase")
-    assert method.server_streaming is (method.name in {"Watch", "ExportDatabase"})
+    assert method.server_streaming is (method.name in {"Watch", "ExportDatabase", "ReadExport"})
 
 
 def test_service_names_match_design() -> None:
@@ -461,6 +541,7 @@ def test_service_names_match_design() -> None:
         "ConfigurationService",
         "CommonService",
         "EnergyManagerService",
+        "EnergyEvaluatorService",
         "StorageService",
         "CollectorService",
         "CommanderService",

@@ -17,6 +17,7 @@ from configuration_service.server import (
 from contracts import (
     common_pb2,
     configuration_pb2,
+    energy_evaluator_pb2,
     energy_manager_pb2,
     storage_service_pb2,
 )
@@ -55,10 +56,30 @@ ENERGY_MANAGER_METHODS = frozenset(
     {
         "SetControlEnabled",
         "SetControlTarget",
+        "StartTrial",
+        "GetTrial",
+        "AbortTrial",
+        "ListTrialRounds",
+    }
+)
+ENERGY_EVALUATOR_METHODS = frozenset(
+    {
+        "ListEvents",
+        "GetEvent",
+        "GetStatistics",
+        "StartReplay",
+        "GetReplay",
+        "ReviewEvent",
+        "SetTaskState",
+        "GetTaskState",
     }
 )
 STORAGE_METHODS = frozenset(
     {
+        "ReadExport",
+        "AppendControl",
+        "QueryControl",
+        "QueryCoverage",
         "QuerySamples",
         "QueryAggregates",
         "CreateExport",
@@ -83,6 +104,7 @@ def _method_names(descriptor: FileDescriptor) -> frozenset[str]:
     [
         (common_pb2.DESCRIPTOR, COMMON_METHODS),
         (configuration_pb2.DESCRIPTOR, CONFIGURATION_METHODS),
+        (energy_evaluator_pb2.DESCRIPTOR, ENERGY_EVALUATOR_METHODS),
         (energy_manager_pb2.DESCRIPTOR, ENERGY_MANAGER_METHODS),
         (storage_service_pb2.DESCRIPTOR, STORAGE_METHODS),
     ],
@@ -104,6 +126,7 @@ def test_reload_config_lives_only_on_common_service() -> None:
     for descriptor in (
         common_pb2.DESCRIPTOR,
         configuration_pb2.DESCRIPTOR,
+        energy_evaluator_pb2.DESCRIPTOR,
         energy_manager_pb2.DESCRIPTOR,
         storage_service_pb2.DESCRIPTOR,
     ):

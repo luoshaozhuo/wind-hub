@@ -17,6 +17,8 @@ PROTO_FILES = (
     "contracts/common.proto",
     "contracts/energy_manager.proto",
     "contracts/energy_manager_config.proto",
+    "contracts/energy_evaluator.proto",
+    "contracts/energy_evaluator_config.proto",
     "contracts/configuration.proto",
     "contracts/collector.proto",
     "contracts/commander.proto",

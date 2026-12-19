@@ -12,9 +12,15 @@ from contracts import (
     collector_pb2,
     commander_pb2,
     common_pb2,
+    configuration_pb2,
     data_generator_pb2,
+    energy_evaluator_config_pb2,
+    energy_evaluator_pb2,
+    energy_manager_config_pb2,
+    energy_manager_pb2,
     industrial_gateway_pb2,
     sink_service_pb2,
+    storage_service_pb2,
 )
 
 pytestmark = pytest.mark.module
@@ -23,6 +29,12 @@ ALL_FILES: tuple[FileDescriptor, ...] = (
     common_pb2.DESCRIPTOR,
     collector_pb2.DESCRIPTOR,
     commander_pb2.DESCRIPTOR,
+    configuration_pb2.DESCRIPTOR,
+    energy_manager_pb2.DESCRIPTOR,
+    energy_manager_config_pb2.DESCRIPTOR,
+    energy_evaluator_pb2.DESCRIPTOR,
+    energy_evaluator_config_pb2.DESCRIPTOR,
+    storage_service_pb2.DESCRIPTOR,
     sink_service_pb2.DESCRIPTOR,
     industrial_gateway_pb2.DESCRIPTOR,
     data_generator_pb2.DESCRIPTOR,
@@ -44,7 +56,7 @@ def test_field_numbers_and_names_unique_per_message() -> None:
             names = [field.name for field in message.fields]
             assert len(numbers) == len(set(numbers)), f"{message.full_name} 字段编号重复"
             assert len(names) == len(set(names)), f"{message.full_name} 字段名重复"
-            # 冻结要求：编号不得落入预留/保留区间（当前无 reserved，全量 1..max 连续占用即可）。
+            # 冻结要求：字段号为正，保留号由 protoc 检查。
             assert all(number >= 1 for number in numbers)
 
 
@@ -117,9 +129,13 @@ def test_snapshot_contract_retired_from_common() -> None:
     }
 
 
-def test_all_packages_versioned_v1() -> None:
+def test_all_package_versions() -> None:
     assert {file_desc.package for file_desc in ALL_FILES} == {
         "windhub.common.v1",
+        "windhub.configuration.v1",
+        "windhub.energy_manager.v1",
+        "windhub.energy_evaluator.v1",
+        "windhub.storage.v2",
         "windhub.collector.v1",
         "windhub.commander.v1",
         "windhub.sink.v1",
@@ -172,7 +188,7 @@ def test_no_retired_packages_or_services() -> None:
         )
 
 
-def test_no_streaming_anywhere_and_no_google_empty_substitute() -> None:
+def test_no_google_empty_substitute() -> None:
     # Empty 由 common.proto 自定义承载；GetServiceInfo 等无参 RPC 必须引用它。
     get_info = common_pb2.DESCRIPTOR.services_by_name["CommonService"].methods_by_name[
         "GetServiceInfo"
