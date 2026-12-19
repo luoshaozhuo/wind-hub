@@ -98,7 +98,7 @@ export const adminResources = [
     if (denied) return denied
     const file = await currentFile()
     const user = useAccountPreview().current!
-    const can_backup = user.role === '管理员'
+    const can_backup = user.id === previewUserId && user.role === '管理员'
     return HttpResponse.json({
       can_backup,
       base_digest: file.hash,

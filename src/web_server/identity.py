@@ -77,7 +77,7 @@ def user(db: sqlite3.Connection, uid: str) -> dict:
 
 
 def admin(r: Request) -> bool:
-    return r.state.user["role"] == ADMIN and not r.state.user["farm_ids"]
+    return r.state.actor == "admin" and r.state.user["role"] == ADMIN
 
 
 def authorize(r: Request, farm: str, action: str = "read") -> None:

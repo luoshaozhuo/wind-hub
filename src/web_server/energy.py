@@ -120,17 +120,55 @@ def trials(r: Request, farm_id: str, page_size: int = 100, trial: str = "") -> d
     return dict(items=items, snapshot=version, total=None, next_cursor=cursor(r, version, response.next_cursor))
 
 
-@router.get("/evaluations")
-@router.get("/statistics")
-def results(r: Request, farm_id: str, page_size: int = 100) -> dict:
+def evaluator(r: Request, farm_id: str):
     from contracts.energy_evaluator_config_pb2 import EnergyEvaluatorServiceConfig
 
     authorize(r, farm_id)
-    require(1 <= page_size <= 500)
     target = binding(r, farm_id, EE)
     applied = call(target, "GetConfig", common=True)
     config = EnergyEvaluatorServiceConfig()
-    require(applied.applied_config.Unpack(config) and config.farm_id == farm_id, 412)
+    require(applied.applied_config.Unpack(config) and config.farm_id == farm_id
+            and config.service_id == target["id"] and applied.config_hash, 412, "评价配置范围不匹配")
+    return target, config, applied.config_hash
+
+
+def condition_text(condition) -> str:
+    if condition.HasField("predicate"):
+        predicate = condition.predicate
+        threshold = predicate.threshold
+        field = threshold.WhichOneof("value")
+        require(field, 502, "评价阈值缺少参数值")
+        return f"{predicate.variable} {predicate.comparison} {getattr(threshold, field)} {threshold.unit}".strip()
+    if condition.HasField("group"):
+        separator = f" {condition.group.mode} "
+        return "(" + separator.join(condition_text(term) for term in condition.group.terms) + ")"
+    return ""
+
+
+def rules(r: Request, farm_id: str) -> dict:
+    _, config, version = evaluator(r, farm_id)
+    bases = {basis.id: basis for basis in config.bases if basis.farm_id == farm_id}
+    enabled = {task.rule_id for task in config.tasks if task.enabled}
+    rows = []
+    for rule in config.rules:
+        require(rule.basis_id in bases, 502)
+        basis = bases[rule.basis_id]
+        options = rule.options
+        parameters = [f"{p.name}={getattr(p, field)} {p.unit}".strip()
+                      for p in options.parameters if (field := p.WhichOneof("value"))]
+        threshold = condition_text(options.thresholds) or "、".join(parameters) or "未设置"
+        rows.append(dict(id=rule.id, basis_id=rule.basis_id, clause_id=rule.clause_id,
+                         algorithm_id=rule.algorithm_id,
+                         options=dict(version=basis.version, category=basis.options.category,
+                                      enabled=config.enabled and rule.id in enabled, threshold=threshold, unit="")))
+    return page(r, rows, version)
+
+
+@router.get("/evaluations")
+@router.get("/statistics")
+def results(r: Request, farm_id: str, page_size: int = 100) -> dict:
+    require(1 <= page_size <= 500)
+    target, config, version = evaluator(r, farm_id)
     groups: dict[str, set[str]] = {}
     for task in config.tasks:
         groups.setdefault(task.options.target_scope.upper(), set()).update(task.options.target_ids)
@@ -155,10 +193,10 @@ def results(r: Request, farm_id: str, page_size: int = 100) -> dict:
         return result
     if "trial_id" in q:
         query["trial_id"] = q["trial_id"]
-    query.update(page_size=page_size, page_token=cursor(r, applied.config_hash), verdicts=q.getlist("verdicts"))
+    query.update(page_size=page_size, page_token=cursor(r, version), verdicts=q.getlist("verdicts"))
     result = call(target, "ListEvents", query)
     return dict(items=[message(row) for row in result.items], snapshot=result.snapshot, total=result.total,
-                coverage=message(result.coverage), next_cursor=cursor(r, applied.config_hash, result.next_page_token))
+                coverage=message(result.coverage), next_cursor=cursor(r, version, result.next_page_token))
 
 
 @router.get("/evaluations/{key}")

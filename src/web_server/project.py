@@ -219,6 +219,10 @@ def add_farm(r: Request, farm: Farm) -> Response:
 def resources(r: Request, kind: str, base_digest: str = "", farm_id: str = "",
               search: str = "", sort: str = "", order: str = "", filters: str = "{}") -> dict:
     project = r.app.state.project
+    if kind == "serv_evaluation_rule" and not base_digest:
+        from .energy import rules
+
+        return rules(r, farm_id)
     if kind == "serv_energy_trial" and not base_digest:
         from .energy import plans
 

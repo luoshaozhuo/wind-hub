@@ -1,5 +1,5 @@
 import { HttpResponse } from 'msw'
-import { useAccountPreview } from '../stores/accountPreview'
+import { previewUserId, useAccountPreview } from '../stores/accountPreview'
 
 let token = crypto.randomUUID()
 export function sessionHeaders(rotate = false) {
@@ -16,6 +16,12 @@ export function authorize(request: Request, roles: readonly string[] = ['管理�
   const user = useAccountPreview().current
   if (!user?.enabled) return failure('请登录。', 401, 'UNAUTHENTICATED')
   if (!roles.includes(user.role)) return failure('没有操作权限。', 403, 'FORBIDDEN')
+  if (user.id !== previewUserId) {
+    const query = new URL(request.url).searchParams
+    const farm = query.get('farm_id') || query.get('farm')
+    if ((roles.length === 1 && roles[0] === '管理员') || (farm && !user.farm_ids?.includes(farm)))
+      return failure('没有操作权限。', 403, 'FORBIDDEN')
+  }
   if (request.method !== 'GET') {
     if (request.headers.get('X-CSRF-Token') !== token) return failure('会话已变更。', 403, 'CSRF')
     if (!request.headers.get('Idempotency-Key')?.trim()) return failure('缺少操作标识。')

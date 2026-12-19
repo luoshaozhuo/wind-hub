@@ -80,7 +80,7 @@ type Rule = {
   basis_id: string
   clause_id: string
   algorithm_id: string
-  options: { enabled: boolean; threshold: number; unit: string; category: string; version: string }
+  options: { enabled: boolean; threshold: string | number; unit: string; category: string; version: string }
 }
 const rules = useQuery({
   ...common,
@@ -283,7 +283,7 @@ async function review() {
           <el-table-column prop="options.version" label="版本" />
           <el-table-column prop="clause_id" label="条款" min-width="150" />
           <el-table-column prop="algorithm_id" label="算法" min-width="155" />
-          <el-table-column label="阈值"
+          <el-table-column label="阈值或算法参数" min-width="190" show-overflow-tooltip
             ><template #default="{ row }"
               >{{ row.options.threshold }} {{ row.options.unit }}</template
             ></el-table-column
