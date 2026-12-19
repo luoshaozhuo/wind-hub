@@ -273,7 +273,7 @@ markers = [
 [tool.importlinter]
 include_external_packages = true
 root_packages = [
-    { include = "web_server", from = "src" },
+    "web_server",
     "core",
     "collector",
     "commander",
