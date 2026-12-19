@@ -838,19 +838,52 @@ def test_evaluator_requires_business_delivery(
                 ).SerializeToString(),
             ),
         )
+        rule = ee.RuleOptions(algorithm_version="1")
+        for unit, values in (
+            (
+                "ms",
+                {
+                    "pre_ms": 1000,
+                    "observe_ms": 21000,
+                    "hold_ms": 20000,
+                    "stable_ms": 20000,
+                    "settling_ms": 500,
+                    "tail_ms": 500,
+                },
+            ),
+            (
+                "watt",
+                {"step_min": 100000, "hold_band": 1000, "noise_band": 1000, "settling_band": 2000},
+            ),
+            ("meter_per_second", {"wind_min": 5, "wind_max": 15}),
+            ("1", {"ti_max": 0.1}),
+            ("m/s²", {"trend_max": 0.1}),
+        ):
+            for name, value in values.items():
+                rule.parameters.add(name=name, unit=unit, number=value)
+        limit = rule.thresholds.predicate
+        limit.variable = "delay_s"
+        limit.comparison = "LE"
+        limit.threshold.number = 5
+        limit.threshold.unit = "s"
         db.execute(
             "INSERT INTO serv_evaluation_rule VALUES ('rule','basis','one','tracking',?)",
-            (ee.RuleOptions(algorithm_version="1").SerializeToString(),),
+            (rule.SerializeToString(),),
         )
         task = ee.TaskOptions(target_scope="device", target_ids=["WTG_SIM01"])
-        task.signal_bindings.add(
-            device_id="WTG_SIM01",
-            role="pitch",
-            business_point_id="blade_1_pitch_angle",
-            unit="degree",
-            period_ms=100,
-            max_gap_ms=300,
-        )
+        for role, point, unit in (
+            ("target", "sim_active_power_setpoint", "watt"),
+            ("actual", "sim_active_power", "watt"),
+            ("wind", "wind_speed", "meter_per_second"),
+        ):
+            task.signal_bindings.add(
+                device_id="WTG_SIM01",
+                role=role,
+                business_point_id=point,
+                unit=unit,
+                period_ms=100,
+                max_gap_ms=300,
+            )
         db.execute(
             """INSERT INTO task_evaluation VALUES
             ('task','ee-01','rule','power_history_sim',0,0,?)""",
