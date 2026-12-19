@@ -86,7 +86,7 @@ export const useSession = defineStore('session', () => {
     )
     if (password) patch.password = password
     if (!Object.keys(patch).length) return
-    await resource('users/' + encodeURIComponent(user.id), patch, undefined, 'PATCH')
+    await resource('users/' + encodeURIComponent(user.id), { ...patch, version: user.version }, undefined, 'PATCH')
     await refresh()
     await queryClient.invalidateQueries({ queryKey: ['admin', 'users'] })
   }

@@ -1,0 +1,189 @@
+"""生效方案、试验、调节、评价及重算。"""
+
+from fastapi import APIRouter, Request
+
+from .governance import consume
+from .identity import authorize
+from .routes import Protected
+from .rpc import binding, call, cursor, instance_info, message, revision
+from .store import page, require
+
+router = APIRouter(route_class=Protected)
+EM = "energy_manager"
+EE = "energy_evaluator"
+
+
+def effective(target: dict, farm: str):
+    from contracts.energy_manager_config_pb2 import EnergyManagerRuntimeConfig
+
+    instance_info(target)
+    config = call(target, "GetConfig", common=True)
+    model = EnergyManagerRuntimeConfig()
+    require(config.applied_config.Unpack(model) and model.farm_id == farm
+            and model.service_id == target["id"] and config.config_hash, 412, "无有效控制快照")
+    return model, config.config_hash
+
+
+def plans(r: Request, farm: str) -> dict:
+    authorize(r, farm)
+    model, version = effective(binding(r, farm, EM), farm)
+    rows = []
+    for item in model.trial_plans:
+        data = message(item)
+        data["channel"] = data["channel"].removeprefix("CONTROL_CHANNEL_")
+        allowed = item.enabled and model.enabled
+        data.update(config_hash=version, can_start=allowed, reason="" if allowed else "方案或服务未启用",
+                    recovery_policy="按生效方案恢复并核实反馈")
+        rows.append(data)
+    return page(r, rows, version)
+
+
+def preflight(r: Request, action: str, data: dict) -> dict:
+    farm = data["farm_id"]
+    authorize(r, farm, action)
+    model, version = effective(binding(r, farm, EM), farm)
+    require(model.enabled, 412, "控制服务未启用")
+    if action == "trials":
+        plan = next((p for p in model.trial_plans if p.plan_id == data["plan_id"]), None)
+        require(plan and plan.enabled and version == data["config_hash"]
+                and list(plan.device_ids) == data["confirmed_device_ids"], 409)
+        targets = list(plan.device_ids)
+    else:
+        require(action in {"energy.enable", "energy.target"})
+        device = data.get("device_id")
+        require(not device or device in {item.device_id for item in model.device_bindings}, 403)
+        targets = [device or farm]
+    return dict(config_hash=version, version=version, targets=targets, count=len(targets))
+
+
+@router.post("/energy/enable")
+@router.post("/energy/target")
+def control(r: Request, body: dict) -> dict:
+    action = "energy." + r.url.path.rsplit("/", 1)[1]
+    baseline = preflight(r, action, body)
+    require(body.get("request_id") == r.state.op)
+    check = consume(r, action, body)
+    require(check["config_hash"] == baseline["config_hash"], 409)
+    target = binding(r, body.pop("farm_id"), EM)
+    body.pop("confirmation_id")
+    method = "SetControlEnabled" if action == "energy.enable" else "SetControlTarget"
+    return message(call(target, method, body))
+
+
+def status(data: dict) -> dict:
+    return {**data, "can_abort": data["phase"] in {"WAITING", "APPLYING", "RECOVERING"}}
+
+
+@router.post("/trials", status_code=202)
+def start(r: Request, body: dict) -> dict:
+    preflight(r, "trials", body)
+    consume(r, "trials", body)
+    body.pop("confirmation_id")
+    result = call(binding(r, body["farm_id"], EM), "StartTrial", {**body, "request_id": r.state.op})
+    return status(message(result))
+
+
+@router.post("/trials/{trial}/abort", status_code=202)
+def abort(r: Request, trial: str, body: dict) -> dict:
+    farm = body["farm_id"]
+    authorize(r, farm, "trials.abort")
+    return status(message(call(binding(r, farm, EM), "AbortTrial",
+                               {**body, "trial_id": trial, "request_id": r.state.op})))
+
+
+@router.get("/trials/{trial}")
+def trial_detail(r: Request, farm_id: str, trial: str) -> dict:
+    authorize(r, farm_id)
+    return status(message(call(binding(r, farm_id, EM), "GetTrial",
+                               dict(farm_id=farm_id, trial_id=trial))))
+
+
+@router.get("/trials")
+@router.get("/trials/{trial}/rounds")
+def trials(r: Request, farm_id: str, page_size: int = 100, trial: str = "") -> dict:
+    authorize(r, farm_id)
+    require(1 <= page_size <= 500)
+    target = binding(r, farm_id, EM)
+    version = revision(r, target)
+    query = dict(farm_id=farm_id, page_size=page_size, cursor=cursor(r, version))
+    require(not trial or "/rounds" in r.url.path)
+    if trial:
+        query["trial_id"] = trial
+    response = call(target, "ListTrialRounds", query)
+    if trial:
+        items = [message(row) for row in response.rounds]
+        for item in items:
+            item["status"] = status(item["status"])
+            item.setdefault("ended_at", None)
+    else:
+        items = [status(message(row)) for row in response.trials]
+    return dict(items=items, snapshot=version, total=None, next_cursor=cursor(r, version, response.next_cursor))
+
+
+@router.get("/evaluations")
+@router.get("/statistics")
+def results(r: Request, farm_id: str, page_size: int = 100) -> dict:
+    from contracts.energy_evaluator_config_pb2 import EnergyEvaluatorServiceConfig
+
+    authorize(r, farm_id)
+    require(1 <= page_size <= 500)
+    target = binding(r, farm_id, EE)
+    applied = call(target, "GetConfig", common=True)
+    config = EnergyEvaluatorServiceConfig()
+    require(applied.applied_config.Unpack(config) and config.farm_id == farm_id, 412)
+    groups: dict[str, set[str]] = {}
+    for task in config.tasks:
+        groups.setdefault(task.options.target_scope.upper(), set()).update(task.options.target_ids)
+    q = r.query_params
+    level = q.get("target_scope", "")
+    if not level:
+        require(len(groups) == 1, 412, "请选择评价对象层级")
+        level = next(iter(groups))
+    ids = q.getlist("target_ids") or sorted(groups.get(level, set()))
+    require(ids and set(ids) <= groups.get(level, set()), 403)
+    scope = dict(farm_id=farm_id, target_scope=level, target_ids=ids,
+                 window=dict(start=q["from"], end=q["to"]))
+    query = {"scope": scope}
+    if "batch_id" in q:
+        query["batch_id"] = q["batch_id"]
+    if r.url.path.endswith("/statistics"):
+        query.update(group_by=q.get("group_by", "OBJECT"), metrics=q.getlist("metrics"))
+        result = message(call(target, "GetStatistics", query))
+        for bucket in result["buckets"]:
+            for key in ("incomplete", "exempt"):
+                bucket[key] = int(bucket[key])
+        return result
+    if "trial_id" in q:
+        query["trial_id"] = q["trial_id"]
+    query.update(page_size=page_size, page_token=cursor(r, applied.config_hash), verdicts=q.getlist("verdicts"))
+    result = call(target, "ListEvents", query)
+    return dict(items=[message(row) for row in result.items], snapshot=result.snapshot, total=result.total,
+                coverage=message(result.coverage), next_cursor=cursor(r, applied.config_hash, result.next_page_token))
+
+
+@router.get("/evaluations/{key}")
+def event(r: Request, farm_id: str, key: str) -> dict:
+    authorize(r, farm_id)
+    return message(call(binding(r, farm_id, EE), "GetEvent", dict(farm_id=farm_id, result_id=key)))
+
+
+@router.post("/evaluations/{key}/reviews")
+def review(r: Request, key: str, body: dict) -> dict:
+    farm = body.pop("farm_id")
+    authorize(r, farm, "evaluations.review")
+    body.update(request_id=r.state.op, key=dict(farm_id=farm, result_id=key))
+    return message(call(binding(r, farm, EE), "ReviewEvent", body))
+
+
+@router.post("/replays", status_code=202)
+def replay(r: Request, body: dict) -> dict:
+    farm = body.pop("farm_id")
+    authorize(r, farm, "replays")
+    require(body["scope"]["farm_id"] == farm, 403)
+    return message(call(binding(r, farm, EE), "StartReplay", {**body, "request_id": r.state.op}))
+
+
+@router.get("/replays/{key}")
+def replay_result(r: Request, farm_id: str, key: str) -> dict:
+    authorize(r, farm_id)
+    return message(call(binding(r, farm_id, EE), "GetReplay", dict(farm_id=farm_id, batch_id=key)))

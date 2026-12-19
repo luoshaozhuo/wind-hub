@@ -95,7 +95,7 @@ async function save() {
       return
     }
     if (existing.value)
-      await resource('users/' + encodeURIComponent(input.id), patch, undefined, 'PATCH')
+      await resource('users/' + encodeURIComponent(input.id), { ...patch, version: before.version }, undefined, 'PATCH')
     else await resource('users', patch)
     if (input.id === session.current?.id)
       await session.refresh().catch(() => feedback.warning('用户已保存，请刷新个人信息。'))
@@ -147,7 +147,7 @@ async function applyAccess(mode: 'roles' | 'enabled') {
     const id = user.id
     const path = 'users/' + encodeURIComponent(id)
     if (mode === 'enabled' && !user.enabled)
-      await resource(path, { enabled: true }, undefined, 'PATCH')
+      await resource(path, { enabled: true, version: user.version }, undefined, 'PATCH')
     else {
       const isRole = mode === 'roles'
       const title = isRole ? '更新授权' : '停用账号'

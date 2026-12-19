@@ -1,0 +1,199 @@
+"""任务意图与 Commander 调用。以实际生效版本和服务回读裁决。"""
+
+from contextlib import closing
+
+from fastapi import APIRouter, HTTPException, Request, Response
+
+from .energy import preflight
+from .governance import Check, consume
+from .identity import authorize
+from .project import read
+from .routes import Protected
+from .rpc import binding, call, connection, instance_info, message
+from .store import digest, now, require, stamp
+
+router = APIRouter(route_class=Protected)
+TASKS = {
+    "task_collector": ("collector", "collector_id", "Task"),
+    "task_delivery": ("sink_service", "sink_service_id", "Delivery"),
+    "task_gateway": ("industrial_gateway", "gateway_id", "Gateway"),
+    "task_commander": ("commander", "commander_id", "TaskState"),
+    "task_evaluation": ("energy_evaluator", "service_id", "TaskState"),
+    "task_data_generator": ("data_generator", "generator_id", "Generation"),
+}
+
+
+def business_hash(path) -> str:
+    from configuration_service.view_snapshot import global_config_hash
+
+    with closing(read(path)) as db:
+        db.execute("BEGIN")
+        return global_config_hash(db)
+
+
+def export_database(r: Request, farm: str) -> bytes:
+    target = binding(r, farm, "configuration")
+    instance_info(target)
+    with connection(target, "ExportDatabase") as (rpc, factory, metadata):
+        stream = rpc(factory(), timeout=30, metadata=metadata)
+        header = next(stream).header
+        limit = r.app.state.config.get("upload_limit_mib", 256) * 1024**2
+        require(0 < header.total_size_bytes <= limit and header.schema_version == "2.3.0", 412)
+        data = bytearray()
+        for block in stream:
+            require(block.data and len(data) + len(block.data) <= header.total_size_bytes, 502)
+            data.extend(block.data)
+        require(len(data) == header.total_size_bytes and digest(data) == header.sha256_hex, 502)
+        return bytes(data)
+
+
+def states(r: Request, farm: str, table: str, base: str, key: str = "") -> list:
+    authorize(r, farm)
+    require(table in TASKS)
+    project = r.app.state.project
+    project.check(base)
+    version = business_hash(project.path)
+    service, owner, noun = TASKS[table]
+    items = []
+    with closing(read(project.path)) as db:
+        for target in r.app.state.config["bindings"].get(farm, []):
+            if target["service"] != service:
+                continue
+            rows = db.execute(f"SELECT id,enabled FROM {table} WHERE {owner}=? ORDER BY id",
+                              (target["id"],))
+            for ident, enabled in rows:
+                if key and ident != key:
+                    continue
+                item = dict(id=ident, service_id=target["id"], enabled=bool(enabled), desired=None,
+                            actual=None, ready=None, running=None, observed_at=None, reason=None,
+                            actions=[], runtime_instance_id=None)
+                items.append(item)
+                try:
+                    info = instance_info(target)
+                    status = call(target, "GetServiceStatus", common=True)
+                    require(status.config_hash == version, 409, "任务运行版本与工作库不一致")
+                    query = {"id": ident}
+                    if noun == "TaskState":
+                        query = {"task_id": ident}
+                        if service == "energy_evaluator":
+                            query["farm_id"] = farm
+                    reply = message(call(target, "Get" + noun, query))
+                    state = reply if noun == "TaskState" else reply[noun.lower()]
+                    actual = state.get("actual_state", state.get("actual", state.get("state")))
+                    desired = state.get("desired_state", state.get("desired", state.get("requested")))
+                    running = {"RUNNING": True, "STOPPED": False, "DISABLED": False}.get(actual)
+                    ready = status.runtime_state == 2 and running is not None
+                    item.update(runtime_instance_id=info.runtime_instance_id, ready=ready, actual=actual,
+                                desired=desired, running=running, observed_at=stamp(now()),
+                                reason=state.get("reason", state.get("last_error")),
+                                revision=state.get("revision", version), config_hash=version,
+                                actions=["stop" if running else "start"] if enabled and ready else [])
+                except HTTPException as exc:
+                    if exc.status_code == 409 or key:
+                        raise
+                    item.update(reason=exc.detail)
+    return items
+
+
+@router.get("/admin/runtime/tasks")
+def tasks(r: Request, farm: str, table: str, hash: str) -> dict:
+    return {"items": states(r, farm, table, hash)}
+
+
+def preview(r: Request, form: Check) -> dict:
+    data = form.payload
+    if form.action == "admin.runtime.tasks":
+        rows = states(r, form.farm_id, data["table"], form.base_digest, data["id"])
+        require(len(rows) == 1 and data["action"] in rows[0]["actions"], 412)
+        return dict(targets=rows, count=1, version=form.base_digest, farm_id=form.farm_id)
+    if form.action == "commands":
+        return command_check(r, data)
+    return preflight(r, form.action, data)
+
+
+@router.post("/admin/runtime/tasks", status_code=202)
+def act(r: Request, response: Response, farm: str, table: str, hash: str, body: dict) -> dict:
+    authorize(r, farm, "admin.runtime.tasks")
+    key = body["id"]
+    rows = states(r, farm, table, hash, key)
+    require(len(rows) == 1 and body["action"] in rows[0]["actions"], 412)
+    current = rows[0]
+    check = consume(r, "admin.runtime.tasks", {**body, "table": table})
+    require(check["farm_id"] == farm and check["version"] == hash and all(
+        current[k] == check["targets"][0][k] for k in
+        ("runtime_instance_id", "service_id", "revision", "running")), 409)
+    service, _, noun = TASKS[table]
+    target = binding(r, farm, service, current["service_id"])
+    start = body["action"] == "start"
+    if noun == "TaskState":
+        query = dict(request_id=r.state.op)
+        if service == "commander":
+            query.update(task_id=key, running=start, config_hash=current["config_hash"])
+        else:
+            query.update(key=dict(farm_id=farm, task_id=key), start=start)
+        call(target, "SetTaskState", query)
+    else:
+        field = ("scenario_id" if start else "generation_id") if noun == "Generation" else "id"
+        result = call(target, ("Start" if start else "Stop") + noun,
+                      {field: key, "expected_revision": current["revision"]})
+        require(result.accepted, 412, result.error_code)
+    fresh = states(r, farm, table, hash, key)[0]
+    require(fresh["runtime_instance_id"] == current["runtime_instance_id"], 502)
+    state = "SUCCEEDED" if fresh["running"] == start else "PENDING"
+    response.headers["Location"] = "/api/v1/operations/" + r.state.op
+    return dict(operation_id=r.state.op, state=state, items=[dict(fresh, target_id=key, state=state, requested_running=start)])
+
+
+def command_check(r: Request, data: dict) -> dict:
+    from configuration_service.domain_policy import validate_policies
+
+    farm = data["farm_id"]
+    authorize(r, farm, "commands")
+    target = binding(r, farm, "commander")
+    info = instance_info(target)
+    device = data["device_id"]
+    version = call(target, "GetConfig", common=True).config_hash
+    project = r.app.state.project
+    require(version == data["config_hash"] == business_hash(project.path), 409)
+    with closing(read(project.path)) as db:
+        policies = validate_policies(db)
+        policy = policies.get(data["operation_id"])
+        require(policy and policy.farm_id == farm and policy.enabled and policy.kind == "operation", 403)
+        output = policies[policy.operation_spec.output_role].signal_spec
+        require(output.device_id == device and output.approved_digest, 412)
+        points = db.execute(
+            "SELECT t.point_name FROM inst_device_view d JOIN pt_table_view t "
+            "ON d.point_table_name=t.table_name AND d.protocol=t.protocol "
+            "WHERE d.id=? AND d.farm_id=? AND t.business_point_name=?", (device, farm, output.point)
+        ).fetchall()
+        require(len(points) == 1, 412)
+    actual = call(target, "GetDevice", {"id": device}).device
+    require(actual.device_id == device and actual.availability, 412)
+    return dict(version=version, count=1, instance=info.runtime_instance_id, point_id=points[0][0],
+                revision=actual.revision, targets=[dict(device_id=device, operation_id=policy.id,
+                                                        observed_at=stamp(now()), current=actual.availability)])
+
+
+@router.post("/commands", status_code=202)
+def command(r: Request, body: dict) -> dict:
+    check = command_check(r, body)
+    saved = consume(r, "commands", body)
+    require(all(saved[k] == check[k] for k in ("instance", "point_id", "revision", "version")), 409)
+    value = body["value"]
+    require(isinstance(value, (int, float, bool)))
+    field = "bool_value" if isinstance(value, bool) else "double_value"
+    request = dict(device_id=body["device_id"], point_id=check["point_id"], value={field: value},
+                   expires_at=body["expires_at"], expected_revision=check["revision"],
+                   request_id=r.state.op, operation_id=body["operation_id"])
+    result = message(call(binding(r, body["farm_id"], "commander"), "SubmitCommand", request))
+    require(result["accepted"], 412, result["error_code"])
+    result.update(farm_id=body["farm_id"], device_id=body["device_id"], operation_id=body["operation_id"])
+    result["outcome"] = result["outcome"].lower() or "unknown"
+    return result
+
+
+@router.get("/commands/{key}")
+def command_result(r: Request, key: str, farm_id: str) -> dict:
+    authorize(r, farm_id)
+    result = message(call(binding(r, farm_id, "commander"), "GetCommandResult", dict(command_id=key)))
+    return dict(result, farm_id=farm_id, protocol_state=result["outcome"])

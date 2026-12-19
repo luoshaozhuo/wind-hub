@@ -6,6 +6,7 @@ authors = ["luoshaozhuo <luoshaozhuo@example.com>"]
 readme = "README.md"
 license = "MIT"
 packages = [
+    { include = "web_server", from = "src" },
     { include = "core", from = "src" },
     { include = "contracts", from = "src" },
     { include = "configuration_service", from = "src" },
@@ -82,6 +83,7 @@ types-aiofiles = "^25.1.0.20260518"
 c104 = "^2.2"
 
 [tool.poetry.scripts]
+wind-hub-web = "web_server.main:main"
 wind-hub-sink-service = "sink_service.main:main"
 wind-hub-collector = "collector.main:main"
 wind-hub-commander = "commander.__main__:main"
@@ -271,6 +273,7 @@ markers = [
 [tool.importlinter]
 include_external_packages = true
 root_packages = [
+    { include = "web_server", from = "src" },
     "core",
     "collector",
     "commander",

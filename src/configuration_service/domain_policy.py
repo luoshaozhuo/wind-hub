@@ -71,7 +71,7 @@ def _references(p: pb.DomainPolicy) -> dict[str, str]:
     return refs
 
 
-def _signal(db: sqlite3.Connection, p: pb.DomainPolicy, uses: set[str]) -> None:
+def _signal(db: sqlite3.Connection, p: pb.DomainPolicy, uses: set[str]) -> dict[str, object] | None:
     spec = p.signal_spec
     if not spec.role.strip() or not spec.unit:
         raise ValueError("missing signal role or unit")
@@ -144,6 +144,16 @@ def _signal(db: sqlite3.Connection, p: pb.DomainPolicy, uses: set[str]) -> None:
         or spec.approved_digest != digest
     ):
         raise ValueError("missing or stale signal approval")
+    return {
+        "model": r["model_id"],
+        "table": r["table_name"],
+        "point": spec.point,
+        "direction": "write" if write else "read",
+        "unit": spec.unit,
+        "purpose": ",".join(sorted(uses or {"monitor"})),
+        "digest": digest,
+        "approved": all(review),
+    }
 
 
 def _resource(db: sqlite3.Connection, p: pb.DomainPolicy, resources: list[pb.DomainPolicy]) -> None:
@@ -259,7 +269,9 @@ def _validate_spec(db: sqlite3.Connection, p: pb.DomainPolicy) -> None:
             raise ValueError("invalid operation target or limits")
 
 
-def validate_policies(db: sqlite3.Connection) -> dict[str, pb.DomainPolicy]:
+def validate_policies(
+    db: sqlite3.Connection, *, evidence: dict[str, dict[str, object]] | None = None
+) -> dict[str, pb.DomainPolicy]:
     """同一事务内验证完整引用图，避免按单条修改顺序判断依赖。"""
     policies = {
         row["id"]: _read(row)
@@ -328,7 +340,9 @@ def validate_policies(db: sqlite3.Connection) -> dict[str, pb.DomainPolicy]:
     for ident in order:
         p = policies[ident]
         if p.kind == "signal":
-            _signal(db, p, uses.get(ident, set()))
+            binding = _signal(db, p, uses.get(ident, set()))
+            if binding and evidence is not None:
+                evidence[ident] = binding
     for (service_id,) in db.execute("SELECT id FROM serv_energy_manager"):
         _validate_redis_source(db, service_id, policies)
     return policies
