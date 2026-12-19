@@ -81,8 +81,11 @@ const data = ref<Row[]>([]),
   total = ref(0),
   page = ref(1),
   search = ref('')
-const error = ref(''),
-  busy = ref(false),
+const readError = ref('')
+const facetError = ref('')
+const error = computed(() => readError.value || facetError.value)
+const retry = ref(0)
+const busy = ref(false),
   loading = ref(false),
   opened = ref(false)
 const current = ref<Input>(),
@@ -300,7 +303,11 @@ const hasTableQuery = computed(
 )
 const isOutputTable = computed(() => table.value === 'inst_sink')
 const defaults: Partial<Record<Table, Input>> = serviceDefaults
-watch(table, () => {
+watch([table, nativeFarm], () => {
+  data.value = []
+  cols.value = []
+  total.value = 0
+  scope.value = false
   page.value = 1
   search.value = ''
   opened.value = false
@@ -308,9 +315,13 @@ watch(table, () => {
   columnSort.value = undefined
   facetValues.value = {}
 })
-const readRows = projectRowReader()
+let readRows = projectRowReader()
+function retryQuery() {
+  readRows = projectRowReader()
+  retry.value++
+}
 watch(
-  [nativeDraft, table, nativeFarm, search, page, pageSize, columnFilters, columnSort],
+  [nativeDraft, table, nativeFarm, search, page, pageSize, columnFilters, columnSort, retry],
   async ([draft, t, f, s, p, size, filters, sort], _, onCleanup) => {
     const controller = new AbortController()
     let active = true
@@ -318,9 +329,14 @@ watch(
       controller.abort()
       active = false
     })
-    if (!draft || !t) return
-    loading.value = true
-    error.value = ''
+    readError.value = ''
+    loading.value = !!draft && !!t
+    if (!draft || !t) {
+      data.value = []
+      cols.value = []
+      total.value = 0
+      return
+    }
     try {
       const result = await readRows(
         draft.hash,
@@ -341,7 +357,7 @@ watch(
           page.value = Math.max(1, Math.ceil(result.total / size))
       }
     } catch (cause) {
-      if (active) error.value = cause instanceof Error ? cause.message : String(cause)
+      if (active) readError.value = cause instanceof Error ? cause.message : String(cause)
     } finally {
       if (active) loading.value = false
     }
@@ -350,8 +366,10 @@ watch(
 )
 const facetFields = computed(() => titles.value.map((field) => field.name).join(','))
 watch(
-  [nativeDraft, table, nativeFarm, facetFields],
+  [nativeDraft, table, nativeFarm, facetFields, retry],
   async ([file, t, farm, fields], _, onCleanup) => {
+    facetError.value = ''
+    facetValues.value = {}
     if (!file || !t || !fields) return
     let active = true
     onCleanup(() => {
@@ -361,7 +379,7 @@ watch(
       const values = await getTableFacets(file, t, farm, fields.split(','))
       if (active) facetValues.value = values
     } catch (cause) {
-      if (active) error.value = cause instanceof Error ? cause.message : String(cause)
+      if (active) facetError.value = cause instanceof Error ? cause.message : String(cause)
     }
   },
   { immediate: true },
@@ -578,6 +596,9 @@ function clearBatchSelection() {
   batchTable.value?.clearSelection()
   batchSelection.value = []
 }
+watch(error, (message) => {
+  if (message) clearBatchSelection()
+})
 watch([table, nativeFarm, () => nativeDraft.value?.hash], () => {
   clearBatchSelection()
   if (batchOpen.value && !busy.value) {
@@ -589,6 +610,7 @@ async function startBatch(trigger?: EventTarget | null) {
   if (
     !file ||
     !pointBatchEnabled.value ||
+    error.value ||
     !batchSelection.value.length ||
     loading.value ||
     busy.value ||
@@ -822,7 +844,7 @@ async function remove(row: Row) {
         <el-button
           plain
           type="primary"
-          :disabled="busy || loading || blocked"
+          :disabled="busy || loading || !!error || blocked"
           @click="startBatch($event.currentTarget)"
           >批量修改</el-button
         >
@@ -846,16 +868,22 @@ async function remove(row: Row) {
         >
       </template>
     </div>
-    <el-alert v-if="error" :title="error" :closable="false" type="error" />
+    <el-alert v-if="error" :title="error" :closable="false" type="error">
+      <el-button link type="primary" :disabled="loading" @click="retryQuery">重新读取</el-button>
+    </el-alert>
     <ConfigurationHint v-else-if="needsFarm" message="请先选择或新增风场。" to="project" />
-    <div v-else ref="tableViewport" :class="{ 'app-fit-table': !noTableFit }">
+    <div
+      v-show="!error && !needsFarm"
+      ref="tableViewport"
+      :class="{ 'app-fit-table': !noTableFit }"
+    >
       <el-table
         ref="batchTable"
         v-loading="loading"
         :row-key="pointBatchEnabled ? pointRowKey : undefined"
         @selection-change="chooseBatchRows"
         :height="tableHeight"
-        :key="table"
+        :key="JSON.stringify([table, nativeFarm])"
         :data="data"
         :empty-text="hasTableQuery ? '没有匹配记录' : '暂无记录'"
         @sort-change="sortColumns"

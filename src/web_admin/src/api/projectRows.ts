@@ -12,7 +12,8 @@ type Result = {
 }
 export function projectRowReader() {
   let previous = ''
-  const cursors = new Map<number, string>()
+  const cursors: string[] = []
+  let total: number | undefined
   return async (
     digest: string,
     kind: Table,
@@ -23,6 +24,14 @@ export function projectRowReader() {
     view: TableView,
     signal: AbortSignal,
   ) => {
+    if (
+      !Number.isSafeInteger(page) ||
+      page < 1 ||
+      !Number.isInteger(size) ||
+      size < 1 ||
+      size > 100
+    )
+      throw Error('配置分页参数无效。')
     const path =
       (dictionaries.some((k) => k === kind) ? 'project/dictionary/' : 'project/resources/') + kind
     const q = new URLSearchParams({ base_digest: digest, page_size: String(size) })
@@ -36,13 +45,13 @@ export function projectRowReader() {
       q.set('filters', JSON.stringify(view.filters))
     const signature = path + '?' + q
     if (signature !== previous) {
-      cursors.clear()
+      cursors.length = 0
+      total = undefined
       previous = signature
     }
-    let current = page
-    while (current > 1 && !cursors.has(current)) current--
+    let current = Math.min(page, cursors.length + 1)
     for (;;) {
-      if (current > 1) q.set('cursor', cursors.get(current)!)
+      if (current > 1) q.set('cursor', cursors[current - 2]!)
       const result = await resource<Result>(path + '?' + q, undefined, signal)
       signal.throwIfAborted()
       if (
@@ -52,18 +61,22 @@ export function projectRowReader() {
         !Array.isArray(result.items) ||
         !Number.isSafeInteger(result.total) ||
         result.total < 0 ||
-        result.items.length > size
+        typeof result.scoped !== 'boolean' ||
+        (total !== undefined && result.total !== total) ||
+        result.items.length !== Math.min(size, result.total - (current - 1) * size)
       )
         throw Error('配置分页与当前工作库不匹配，请重新读取。')
-      if (result.next_cursor) {
+      const next = result.next_cursor
+      if (current * size < result.total) {
         if (
-          result.next_cursor === q.get('cursor') ||
-          !result.items.length ||
-          current * size >= result.total
+          typeof next !== 'string' ||
+          !next.trim() ||
+          cursors.some((value, index) => index < current - 1 && value === next)
         )
           throw Error('配置游标无效。')
-        cursors.set(current + 1, result.next_cursor)
-      }
+        if (next !== cursors[current - 1]) cursors.splice(current - 1, Infinity, next)
+      } else if (next !== null) throw Error('配置末页游标无效。')
+      total = result.total
       if (current === page || !result.next_cursor) {
         const binary = result.columns.filter((c) => c.type === 'BLOB')
         for (const row of result.items)
