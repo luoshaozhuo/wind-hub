@@ -13,6 +13,7 @@ from configuration_service.energy_runtime import assemble_energy_manager
 from contracts import energy_manager_config_pb2 as cfg
 from contracts import energy_manager_pb2 as em
 from energy_manager.infrastructure.business_units import control_unit
+from tests.support.energy_redis import bind_redis
 
 _SERVICE = "energy-manager-main"
 _UNITS = {
@@ -308,6 +309,7 @@ def _install(db: sqlite3.Connection, plan: dict[str, Any]) -> None:
                 point.SerializeToString(),
             ),
         )
+    bind_redis(db,_SERVICE,farm)
     runtime = assemble_energy_manager(db, _SERVICE)
     if not runtime.enabled or db.execute("PRAGMA foreign_key_check").fetchone():
         raise ValueError("disabled farm or invalid foreign key")

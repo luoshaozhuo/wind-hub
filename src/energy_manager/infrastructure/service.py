@@ -95,6 +95,8 @@ class EnergyService:
                 raise RestartRequiredError(
                     "EnergyManager service/Farm identity change requires restart"
                 )
+            if replacement.redis_binding != self._prepared.redis_binding:
+                raise RestartRequiredError("Redis logical resource change requires restart")
             old = self._prepared.dto.service
             new = replacement.dto.service
             if (old.bind_host, old.port, old.redis_endpoint, old.commander_endpoint) != (
@@ -235,7 +237,25 @@ class EnergyService:
             queue_size=dto.service.stream_buffer_size,
             max_subscribers=dto.service.max_subscriptions,
         )
-        self._redis = RedisStateReader(dto.service.redis_endpoint, timeout_s=dto.service.t_rpc_s)
+        binding = self._prepared.redis_binding
+        password = None
+        if binding is not None:
+            binding.check_active()
+            if binding.credential_ref:
+                scheme, _, key = binding.credential_ref.partition(":")
+                if (
+                    scheme != "env"
+                    or not key.isascii()
+                    or not key.isidentifier()
+                    or not (password := os.getenv(key))
+                ):
+                    raise ValueError("invalid or unavailable Redis credential reference")
+        self._redis = RedisStateReader(
+            dto.service.redis_endpoint,
+            timeout_s=dto.service.t_rpc_s,
+            password=password,
+            db_index=binding.db_index if binding else 0,
+        )
         self._commander = CommanderClient(
             dto.service.commander_endpoint,
             token=commander_token,
@@ -323,6 +343,9 @@ class EnergyService:
 
     async def read_redis_once(self) -> int:
         dto = self._prepared.dto
+        binding = self._prepared.redis_binding
+        if binding:
+            binding.check_active()
         points = tuple(
             RedisPoint(
                 farm_id=dto.farm_id,
@@ -341,6 +364,8 @@ class EnergyService:
         if not points:
             await self._redis.ping()
         samples = await self._redis.read(points)
+        if binding:
+            binding.check_active()
         if dto is not self._prepared.dto:
             return 0
         now = time.time()

@@ -161,6 +161,7 @@ def _resource(db: sqlite3.Connection, p: pb.DomainPolicy, resources: list[pb.Dom
             """SELECT 1 FROM task_delivery t JOIN serv_sink s ON t.sink_service_id=s.id
             JOIN inst_sink_ext_redis r ON r.sink_id=t.sink_id
             JOIN inst_dependency d ON d.sink_id=t.sink_id WHERE t.id=? AND t.sink_id=?
+            AND t.data_level='business' AND t.delivery_mode='realtime'
             AND r.db_index=? AND r.key_prefix=? AND d.infrastructure_id=? AND s.farm_id=?""",
             (r.delivery_id, r.sink_id, r.db_index, r.key_prefix, r.infrastructure_id, p.farm_id),
         ).fetchone():
@@ -328,7 +329,68 @@ def validate_policies(db: sqlite3.Connection) -> dict[str, pb.DomainPolicy]:
         p = policies[ident]
         if p.kind == "signal":
             _signal(db, p, uses.get(ident, set()))
+    for (service_id,) in db.execute("SELECT id FROM serv_energy_manager"):
+        _validate_redis_source(db, service_id, policies)
     return policies
+
+
+def _validate_redis_source(
+    db: sqlite3.Connection, service_id: str, policies: dict[str, pb.DomainPolicy]
+) -> None:
+    """绑定同场实时分发，拒绝授权指向另一端点或与声明设备不符的键。"""
+    from contracts import energy_manager_config_pb2 as em
+
+    sources: list[tuple[int, int]] = []
+    points = []
+    for (payload,) in db.execute(
+        "SELECT options FROM serv_energy_manager_point WHERE service_id=?", (service_id,)
+    ):
+        point = em.EnergyPointBinding()
+        decode_options(point, payload)
+        if point.redis_key:
+            points.append(point)
+    for p in policies.values():
+        if p.kind != "binding" or not p.enabled or p.binding_spec.consumer != service_id:
+            continue
+        r = policies[p.binding_spec.resource_id].resource_spec
+        if r.kind != "redis" or not r.sink_id:
+            continue
+        if p.binding_spec.access != "read" or any(
+            p.from_ms < b and a < _end(p) for a, b in sources
+        ):
+            raise ValueError("EnergyManager requires a unique read-only Redis source")
+        sources.append((p.from_ms, _end(p)))
+        row = db.execute(
+            """SELECT t.collector_id,t.device_group FROM task_delivery t
+            JOIN inst_sink i ON i.id=t.sink_id JOIN serv_energy_manager m ON m.farm_id=?
+            WHERE t.id=? AND m.id=? AND m.redis_endpoint=coalesce(i.hostname,i.ip)||':'||i.port
+            AND t.enabled AND i.enabled""",
+            (p.farm_id, r.delivery_id, service_id),
+        ).fetchone()
+        if row is None:
+            raise ValueError("invalid EnergyManager Redis endpoint or delivery")
+        prefix = f"{r.key_prefix}:{p.farm_id}:{row['collector_id']}:"
+        for point in points:
+            key = point.redis_key.removeprefix(prefix)
+            owner, _, name = key.partition(":")
+            if (
+                not point.redis_key.startswith(prefix)
+                or not owner
+                or not name
+                or ":" in name
+                or (point.device_id and point.device_id != owner)
+            ):
+                raise ValueError("EnergyManager Redis key does not match delivery")
+            if (
+                point.device_id
+                and not db.execute(
+                    'SELECT 1 FROM inst_device WHERE id=? AND farm_id=? AND "group"=?',
+                    (owner, p.farm_id, row["device_group"]),
+                ).fetchone()
+            ):
+                raise ValueError("EnergyManager Redis device outside delivery")
+    if points and not sources:
+        raise ValueError("EnergyManager Redis source missing")
 
 
 def runtime_policies(

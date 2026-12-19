@@ -52,6 +52,7 @@ from tests.configuration_service.runtime_config.test_energy_manager_assembly imp
     SERVICE_ID,
     _install_valid_service,
 )
+from tests.support.energy_redis import bind_redis
 from tests.support.rpc_peers import RuntimeConfigurationPeer
 
 pytestmark = [pytest.mark.module, pytest.mark.functional, pytest.mark.real_service]
@@ -148,7 +149,7 @@ class _RespDouble:
                 await writer.wait_closed()
 
     def sample(self, key: str) -> bytes:
-        _, owner, role = key.split(":")
+        _, _, _, owner, role = key.split(":")
         device_id = "" if owner == FARM_ID else owner
         value, unit = _READINGS[role]
         if unit == "kW":
@@ -342,6 +343,15 @@ def _seeded_database(tmp_path: Path, *, bind_port: int, redis_port: int, cmd_por
                 SERVICE_ID,
             ),
         )
+        db.execute("DELETE FROM inst_dependency WHERE sink_id='ems_redis'")
+        db.execute(
+            "UPDATE inst_infrastructure SET alias='127.0.0.1', port=? WHERE id='redis'",
+            (redis_port,),
+        )
+        db.execute(
+            "INSERT INTO inst_dependency(infrastructure_id,sink_id) VALUES('redis','ems_redis')"
+        )
+        bind_redis(db, SERVICE_ID, FARM_ID)
         db.execute("DELETE FROM serv_energy_manager_point WHERE id='em-point-1'")
         mode = config_pb.EnergyControlModeOptions.FromString(
             db.execute(
@@ -368,7 +378,7 @@ def _seeded_database(tmp_path: Path, *, bind_port: int, redis_port: int, cmd_por
                     channel=energy_pb.CONTROL_CHANNEL_Q
                     if channel == "Q"
                     else energy_pb.CONTROL_CHANNEL_P,
-                    redis_key=f"em:{owner}:{role}",
+                    redis_key=f"windhub:{FARM_ID}:collector-realtime:{owner}:{role}",
                 )
                 db.execute(
                     "INSERT INTO serv_energy_manager_point "

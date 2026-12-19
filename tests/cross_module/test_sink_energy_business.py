@@ -23,8 +23,11 @@ pytestmark = [
 ]
 
 
+@pytest.mark.parametrize("db_index", [0, 4])
 @pytest.mark.parametrize("level", ["business", "protocol", "raw"])
-async def test_energy_manager_accepts_only_business_redis(redis_service: str, level: str) -> None:
+async def test_energy_manager_accepts_only_business_redis(
+    redis_service: str, level: str, db_index: int
+) -> None:
     config = _config(redis_service, "nats://127.0.0.1:4222")
     config.sink.deliveries[0].data_level = level
     point = config.sink.point_tables[0].points[0]
@@ -33,6 +36,8 @@ async def test_energy_manager_accepts_only_business_redis(redis_service: str, le
     point.business_scale_to_base = 1.0
     prefix = f"em-{uuid4().hex}"
     for field in config.sink.targets[0].target_parameters:
+        if field.column == "db_index":
+            field.value.sint64_value = db_index
         if field.column == "key_prefix":
             field.value.string_value = prefix
     runtime = CurrentSinkRealtime(ConfigSource(config_hash=config.config_hash, config=config))
@@ -44,9 +49,12 @@ async def test_energy_manager_accepts_only_business_redis(redis_service: str, le
     await writer.open()
     try:
         assert (await writer.write_batch((projected,))).delivered == (0,)
-        reader = RedisStateReader(redis_service, timeout_s=2)
+        reader = RedisStateReader(redis_service, timeout_s=2, db_index=db_index)
+        await reader.ping()
         key = f"{prefix}:farm-a:collector-rt:device-1:p1"
         binding = RedisPoint("farm-a", "device-1", "p_meas", key, 5, "kW", "bp1")
+        if db_index:
+            assert not await RedisStateReader(redis_service, timeout_s=2).read((binding,))
         if level != "business":
             with pytest.raises(RedisStateError):
                 await reader.read((binding,))

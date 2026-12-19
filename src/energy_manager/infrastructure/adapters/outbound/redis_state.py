@@ -109,13 +109,18 @@ class RedisPoint:
 class RedisStateReader:
     """Short-lived RESP2 MGET requests with timeout, strict JSON and sample validation."""
 
-    def __init__(self, endpoint: str, *, timeout_s: float, password: str | None = None) -> None:
+    def __init__(
+        self, endpoint: str, *, timeout_s: float, password: str | None = None, db_index: int = 0
+    ) -> None:
         host, sep, port = endpoint.rpartition(":")
         if not sep or not host or not port.isdecimal() or not 1 <= int(port) <= 65535:
             raise RedisStateError("Redis endpoint must be host:port")
         if not math.isfinite(timeout_s) or timeout_s <= 0:
             raise RedisStateError("invalid Redis read timeout")
         self._host, self._port, self._timeout = host, int(port), timeout_s
+        if type(db_index) is not int or db_index < 0:
+            raise RedisStateError("invalid Redis database index")
+        self._db_index = db_index
         self._password = password
 
     async def _line(self, reader: asyncio.StreamReader) -> bytes:
@@ -140,17 +145,26 @@ class RedisStateReader:
             raise RedisStateError("corrupt Redis bulk payload")
         return value[:-2]
 
+    async def _select(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        """认证和逻辑库选择均为连接级状态，失败时禁止回落到默认库。"""
+        if self._password is not None:
+            writer.write(_command("AUTH", self._password))
+            await asyncio.wait_for(writer.drain(), self._timeout)
+            if await self._line(reader) != b"+OK":
+                raise RedisStateError("Redis authentication failed")
+        if self._db_index:
+            writer.write(_command("SELECT", str(self._db_index)))
+            await asyncio.wait_for(writer.drain(), self._timeout)
+            if await self._line(reader) != b"+OK":
+                raise RedisStateError("Redis database selection failed")
+
     async def ping(self) -> None:
         """Probe the real configured Redis dependency without fabricating sample health."""
         reader, writer = await asyncio.wait_for(
             asyncio.open_connection(self._host, self._port), self._timeout
         )
         try:
-            if self._password is not None:
-                writer.write(_command("AUTH", self._password))
-                await asyncio.wait_for(writer.drain(), self._timeout)
-                if await self._line(reader) != b"+OK":
-                    raise RedisStateError("Redis authentication failed")
+            await self._select(reader, writer)
             writer.write(_command("PING"))
             await asyncio.wait_for(writer.drain(), self._timeout)
             if await self._line(reader) != b"+PONG":
@@ -168,11 +182,7 @@ class RedisStateReader:
             asyncio.open_connection(self._host, self._port), self._timeout
         )
         try:
-            if self._password is not None:
-                writer.write(_command("AUTH", self._password))
-                await asyncio.wait_for(writer.drain(), self._timeout)
-                if await self._line(reader) != b"+OK":
-                    raise RedisStateError("Redis authentication failed")
+            await self._select(reader, writer)
             writer.write(_command("MGET", *(item.redis_key for item in bindings)))
             await asyncio.wait_for(writer.drain(), self._timeout)
             header = await self._line(reader)

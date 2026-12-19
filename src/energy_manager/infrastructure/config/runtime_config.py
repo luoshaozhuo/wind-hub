@@ -7,6 +7,7 @@ This layer never reads SQLite or interprets unknown model IDs heuristically.
 from __future__ import annotations
 
 import math
+import time
 from dataclasses import dataclass
 
 from contracts import energy_manager_config_pb2 as cfg
@@ -69,7 +70,73 @@ _LAWS = {
 
 
 @dataclass(frozen=True, slots=True)
+class RedisBinding:
+    db_index: int
+    key_prefix: str
+    credential_ref: str
+    from_ms: int
+    to_ms: int
+
+    def check_active(self) -> None:
+        if not self.from_ms <= time.time_ns() // 1_000_000 < self.to_ms:
+            raise RuntimeConfigError("Redis binding outside its validity period")
+
+
+def _redis_binding(source: CurrentRuntimeConfig) -> RedisBinding | None:
+    dto = source.config.energy_manager
+    policies = {p.id: p for p in source.config.policies}
+    if len(policies) != len(source.config.policies):
+        raise RuntimeConfigError("duplicate EnergyManager policies")
+    active: list[RedisBinding] = []
+    declared = False
+    now = time.time_ns() // 1_000_000
+    for policy in policies.values():
+        if not policy.HasField("binding_spec"):
+            continue
+        b = policy.binding_spec
+        resource = policies.get(b.resource_id)
+        if (
+            resource is None
+            or not resource.HasField("resource_spec")
+            or b.consumer != dto.service_id
+            or policy.farm_id != dto.farm_id
+            or resource.farm_id != dto.farm_id
+        ):
+            raise RuntimeConfigError("unresolved EnergyManager resource")
+        r = resource.resource_spec
+        if r.kind != "redis" or not r.sink_id:
+            continue
+        declared = True
+        if (
+            not resource.enabled
+            or not policy.enabled
+            or b.access != "read"
+            or not r.delivery_id
+            or not r.HasField("db_index")
+            or not r.key_prefix.strip()
+        ):
+            raise RuntimeConfigError("invalid EnergyManager Redis read permission")
+        start = max(resource.from_ms, policy.from_ms)
+        end = min(v.to_ms if v.HasField("to_ms") else 2**63 for v in (resource, policy))
+        if start <= now < end:
+            active.append(RedisBinding(r.db_index, r.key_prefix, b.credential_ref, start, end))
+    if not declared:
+        if any(point.redis_key for point in dto.point_bindings):
+            raise RuntimeConfigError("Redis measurements require an explicit resource binding")
+        return None
+    if len(active) != 1:
+        raise RuntimeConfigError("expected one effective realtime Redis binding")
+    binding = active[0]
+    prefix = f"{binding.key_prefix}:{dto.farm_id}:"
+    for point in dto.point_bindings:
+        if point.redis_key and not point.redis_key.startswith(prefix):
+            raise RuntimeConfigError("Redis point outside authorized key prefix")
+    return binding
+
+
+@dataclass(frozen=True, slots=True)
 class PreparedRuntime:
+    redis_binding: RedisBinding | None
     source: CurrentRuntimeConfig
     dto: cfg.EnergyManagerRuntimeConfig
     authorizations: tuple[ModeAuthorization, ...]
@@ -501,6 +568,7 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
         query_s=service.t_query_s,
     )
     return PreparedRuntime(
+        redis_binding=_redis_binding(source),
         source=source,
         dto=dto,
         authorizations=tuple(authorizations),
