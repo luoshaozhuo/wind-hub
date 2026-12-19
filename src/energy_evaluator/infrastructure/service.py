@@ -43,6 +43,7 @@ class Prepared:
             c.options.queue_limit,
             c.options.result_path,
             c.options.storage_id,
+            c.options.energy_manager_id,
             tuple(
                 sorted((t.options.target_scope, v) for t in c.tasks for v in t.options.target_ids)
             ),

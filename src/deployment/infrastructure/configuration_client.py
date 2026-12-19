@@ -11,6 +11,7 @@ from contracts import common_pb2 as common_pb
 from contracts import configuration_pb2 as configuration_pb
 from contracts import configuration_pb2_grpc as configuration_rpc
 from core.infrastructure.runtime_config import validate_runtime_binding
+from core.infrastructure.service_endpoint import validate_service_endpoint
 
 _ROLES: dict[str, configuration_pb.ServiceType.ValueType] = {
     "collector-realtime": configuration_pb.SERVICE_COLLECTOR,
@@ -110,6 +111,9 @@ def _check_evaluator(
         env.get(f"WIND_HUB_ENERGY_EVALUATOR_{role}_TOKEN")
         for role in ("QUERY", "CONFIG", "TASK", "REVIEW", "ADOPT")
     ]
+    if dto.options.HasField("energy_manager_id"):
+        validate_service_endpoint(str(env.get("WIND_HUB_EE_EM_ENDPOINT") or ""))
+        tokens.append(env.get("WIND_HUB_ENERGY_MANAGER_QUERY_TOKEN"))
     if dto.options.HasField("storage_id"):
         tokens.extend(
             [

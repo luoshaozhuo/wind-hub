@@ -123,8 +123,8 @@ class CommanderClient:
             if new:
                 journal.execute(
                     "INSERT INTO pending(request_id,cycle_ids,command_devices,accepted,progress,"
-                    "point_ids,command_ids,dispatch_config_hash)"
-                    " VALUES(?,?,?,?,?,?,?,?)",
+                    "point_ids,command_ids,dispatch_config_hash,trial_id,round_index)"
+                    " VALUES(?,?,?,?,?,?,?,?,?,?)",
                     (
                         tracked.request_id,
                         json.dumps(tracked.cycle_ids),
@@ -134,17 +134,20 @@ class CommanderClient:
                         json.dumps(tracked.point_ids),
                         json.dumps(tracked.command_ids),
                         tracked.dispatch_config_hash,
+                        tracked.trial_id,
+                        tracked.round_index,
                     ),
                 )
             else:
                 updated = journal.execute(
-                    "UPDATE pending SET accepted=?,progress=?,point_ids=?,command_ids=? "
+                    "UPDATE pending SET accepted=?,progress=?,point_ids=?,command_ids=?,submitted_ns=? "
                     "WHERE request_id=?",
                     (
                         int(tracked.accepted),
                         tracked.progress,
                         json.dumps(tracked.point_ids),
                         json.dumps(tracked.command_ids),
+                        tracked.submitted_ns,
                         tracked.request_id,
                     ),
                 )
@@ -197,6 +200,12 @@ class CommanderClient:
                 journal.execute("ALTER TABLE pending ADD COLUMN command_ids TEXT")
             if "dispatch_config_hash" not in columns:
                 journal.execute("ALTER TABLE pending ADD COLUMN dispatch_config_hash TEXT")
+            if "submitted_ns" not in columns:
+                journal.execute("ALTER TABLE pending ADD COLUMN submitted_ns INTEGER")
+            if "trial_id" not in columns:
+                journal.execute("ALTER TABLE pending ADD COLUMN trial_id TEXT")
+            if "round_index" not in columns:
+                journal.execute("ALTER TABLE pending ADD COLUMN round_index INTEGER")
             self._manual = ManualJournal(journal)
             for row in journal.execute("SELECT * FROM pending"):
                 ident = str(row["request_id"])
@@ -227,6 +236,9 @@ class CommanderClient:
                     request_id=ident,
                     cycle_ids=cycles,
                     dispatch_config_hash=dispatch_hash or "",
+                    submitted_ns=row["submitted_ns"] or 0,
+                    trial_id=row["trial_id"] or "",
+                    round_index=row["round_index"] or 0,
                     command_devices=devices,
                     point_ids=points,
                     command_ids=commands,
@@ -415,7 +427,10 @@ class CommanderClient:
             if request_key in self._tracked or self._unresolved:
                 raise CommanderAdapterError("unresolved or duplicate Commander request")
             # Record before network transmit: cancellation or timeout cannot prove no write.
+            trial = self.trials.status if self.trials and operations else None
             pending = TrackedRequest(
+                trial_id=trial.trial_id if trial else "",
+                round_index=trial.round_index if trial else 0,
                 request_id=request_key,
                 cycle_ids=tuple(x for x in (joint.p_cycle_id, joint.q_cycle_id) if x is not None),
                 command_devices=tuple(touched),
@@ -466,14 +481,14 @@ class CommanderClient:
             ):
                 raise CommanderAdapterError("invalid Commander receipt command identities")
             tracked = replace(
-                pending, accepted=receipt.accepted, progress=progress, command_ids=ids
+                pending, accepted=receipt.accepted, progress=progress, command_ids=ids,
+                submitted_ns=submitted_ns,
             )
             if receipt.accepted:
                 self._persist(tracked)
                 if manual:
                     self.manual.acknowledge(request_key, manual.receipt)
                 if self.archive:
-                    trial = self.trials.status if self.trials and operations else None
                     for child, channel, ident in zip(request.commands, channels, ids, strict=True):
                         route = index[child.device_id, channel]
                         self.archive.offer(

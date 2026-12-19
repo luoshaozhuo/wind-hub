@@ -549,9 +549,11 @@ class EnergyCycleRunner:
         """一个执行帧只能引用一个分配周期，双通道共享原请求号。"""
         topic = "energy_manager.control_execution"
         for packet in _execution_frames(tracked, update):
-            if self._trials and packet.cycle_id in self._trials.status.cycle_ids:
-                packet.trial_id = self._trials.status.trial_id
-                packet.round_index = self._trials.status.round_index
+            if tracked.submitted_ns:
+                packet.submitted_at.FromNanoseconds(tracked.submitted_ns)
+            if tracked.trial_id:
+                packet.trial_id = tracked.trial_id
+                packet.round_index = tracked.round_index
             await self._watch.publish(topic, packet, frame_hash)
 
     async def _publish_query(
@@ -598,6 +600,8 @@ class EnergyCycleRunner:
                     else em.COMMAND_PROGRESS_UNKNOWN
                 ),
             )
+            if item.HasField("dispatched_at"):
+                child.dispatched_at.CopyFrom(item.dispatched_at)
             if item.HasField("updated_at"):
                 child.observed_at.CopyFrom(item.updated_at)
         update.observed_at.FromDatetime(datetime.now(UTC))

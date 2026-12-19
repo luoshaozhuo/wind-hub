@@ -36,6 +36,9 @@ class TrackedRequest:
     point_ids: tuple[str, ...]
     command_ids: tuple[str, ...]
     dispatch_config_hash: str
+    submitted_ns: int = 0
+    trial_id: str = ""
+    round_index: int = 0
 
     def cycle_for(self, channel: str) -> str:
         """按原始候选周期归属，旧记录缺失时不推测当前周期。"""

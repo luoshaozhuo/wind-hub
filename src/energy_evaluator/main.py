@@ -16,6 +16,7 @@ from core.infrastructure.rpc_auth import ScopedBearerInterceptor, load_role_toke
 from core.infrastructure.runtime_config import RuntimeBootstrap, get_runtime_config
 from energy_evaluator.infrastructure.adapters.inbound.common import Common
 from energy_evaluator.infrastructure.adapters.inbound.rpc import Access, EvaluationRpc
+from energy_evaluator.infrastructure.adapters.outbound.execution import ExecutionFeed
 from energy_evaluator.infrastructure.adapters.outbound.history import History
 from energy_evaluator.infrastructure.adapters.outbound.ledger import Ledger
 from energy_evaluator.infrastructure.adapters.outbound.queries import Grant
@@ -100,6 +101,23 @@ async def serve() -> None:
                 f"{target.hostname}:{target.port}", os.environ["WIND_HUB_STORAGE_EE_TOKEN"]
             )
             replay = resources.enter_context(closing(Replays(service, history)))
+        execution = None
+        if first.config.options.HasField("energy_manager_id"):
+            manager_id = first.config.options.energy_manager_id
+            origin = RuntimeBootstrap(manager_id, boot.configuration_endpoint)
+            manager = await get_runtime_config(origin, configuration_pb2.SERVICE_ENERGY_MANAGER)
+            if (
+                manager.config_hash != source.config_hash
+                or manager.config.energy_manager.farm_id != first.config.farm_id
+                or manager.config.energy_manager.service_id != manager_id
+            ):
+                raise ValueError("EM 风场或版本不一致")
+            execution = ExecutionFeed(
+                os.environ["WIND_HUB_EE_EM_ENDPOINT"],
+                os.environ["WIND_HUB_ENERGY_MANAGER_QUERY_TOKEN"],
+                manager_id, first.config.farm_id, first.config.options.queue_limit,
+            )
+            service.ingestion.execution = execution
         server = build_server(service, identity, replay)
         host = first.config.bind_host
         address = f"[{host}]" if ":" in host else host
@@ -111,10 +129,14 @@ async def serve() -> None:
             raise RuntimeError("EE 服务监听地址无效")
         await server.start()
         monitor = asyncio.create_task(service.monitor())
+        observer = asyncio.create_task(execution.observe(service.record)) if execution else None
         try:
             await stop.wait()
         finally:
             service.stopping = True
+            if observer:
+                observer.cancel()
+                await asyncio.gather(observer, return_exceptions=True)
             await server.stop(5)
             await monitor
 

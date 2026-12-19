@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from contracts import energy_evaluator_config_pb2 as cfg
 from contracts import energy_evaluator_pb2 as rpc
 from energy_evaluator.infrastructure.adapters.inbound.business import DeviceSource, decode_business
+from energy_evaluator.infrastructure.adapters.outbound.execution import ExecutionFeed
 from energy_evaluator.infrastructure.adapters.outbound.ledger import (
     Checkpoint,
     ConflictError,
@@ -100,6 +101,7 @@ class Ingestion:
         self.tasks = tasks
         self.ledger = tasks.ledger
         self.config_hash = config_hash
+        self.execution: ExecutionFeed | None = None
 
     def consume(self, feed: Feed, partition: int, offset: int, key: bytes, raw: bytes) -> int:
         with self.ledger.lock:
@@ -149,6 +151,9 @@ class Ingestion:
             start = min([now] + [ms(f.detail.summary.window.start) for f in facts])
             end = max([now + 1] + [ms(f.detail.summary.window.end) for f in facts])
             watermark = max(cp[1] if cp else -1, min(progress.values(), default=-1))
+            if self.execution:
+                for fact in facts:
+                    self.execution.attach(fact, self.config_hash)
             self.ledger.commit(
                 batch=digest(farm, feed.source, str(partition), self.config_hash),
                 farm=farm,
