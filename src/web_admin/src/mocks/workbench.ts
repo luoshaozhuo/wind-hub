@@ -26,7 +26,7 @@ import { liveWaveTimes, syntheticWave } from './realtimeWaveform'
 import type { WavePoint } from '../domain/waveRecording'
 import { mockSeries } from './exploration'
 import type { Selection } from '../domain/exploration'
-import { graph, isEditable, type Groups } from '../domain/energyParameterFlow'
+import { parameterDraftHandlers } from './parameterDraft'
 import { energyWindow } from '../domain/energyTelemetry'
 import { latestUnitFeedback, energyResponse } from '../domain/energyResponse'
 import type { EnergySnapshot } from '../api/workbench'
@@ -300,14 +300,13 @@ function guardConfig(siteId: unknown, request: Request) {
   if (request.headers.get('If-Match') !== '"' + admin.desiredConfigHash + '"')
     return fail('配置 Hash 已变化，请核对后重试。', 409)
 }
-function draftKey(request: Request) {
-  const query = new URL(request.url).searchParams
-  return JSON.stringify([
-    'windhub.energy-parameter-flow.v2',
-    true,
-    query.get('farm'),
-    query.get('version') || null,
-  ])
+function knownFarm(farm: string) {
+  return nativeDraft.value
+    ? nativeDraft.value.farms.some((f) => f.id === farm)
+    : eligibleProject(farm)
+}
+function configDigest() {
+  return nativeDraft.value?.hash ?? 'demo'
 }
 function consoleSnapshot(
   state: ReturnType<typeof makeEnergyState>,
@@ -360,37 +359,7 @@ export const workbenchHandlers = [
     })
   }),
 
-  http.get('*/api/v1/energy/draft', ({ request }) => {
-    try {
-      const groups = JSON.parse(localStorage.getItem(draftKey(request)) ?? '{}')
-      if (!groups || typeof groups !== 'object' || Array.isArray(groups))
-        return fail('无法读取草稿。')
-      return HttpResponse.json(
-        Object.fromEntries(
-          Object.entries(groups).filter(
-            ([key, group]) =>
-              (key.startsWith('global:') ||
-                graph.some(([id]) => key.startsWith(id + ':') && isEditable(id))) &&
-              group &&
-              typeof group === 'object' &&
-              'values' in group,
-          ),
-        ),
-      )
-    } catch {
-      return fail('无法读取本地草稿。')
-    }
-  }),
-  http.post('*/api/v1/energy/draft', async ({ request }) => {
-    try {
-      const groups = (await request.json()) as Groups
-      if (request.signal.aborted) return fail('请求已取消', 409)
-      localStorage.setItem(draftKey(request), JSON.stringify(groups))
-      return HttpResponse.json(groups)
-    } catch {
-      return fail('草稿未保存，请检查存储空间。')
-    }
-  }),
+  ...parameterDraftHandlers(knownFarm, configDigest),
   http.post('*/api/v1/exploration/series', async ({ request }) => {
     const denied = authorize(request, accountRoles)
     if (denied) return denied
@@ -531,13 +500,7 @@ export const workbenchHandlers = [
   ),
   http.get(`${api}/storage`, () => HttpResponse.json(storage)),
   ...eventHandlers(energyForFarm),
-  ...evaluationHandlers(
-    (farm) =>
-      nativeDraft.value
-        ? nativeDraft.value.farms.some((f) => f.id === farm)
-        : eligibleProject(farm),
-    () => nativeDraft.value?.hash ?? 'demo',
-  ),
+  ...evaluationHandlers(knownFarm, configDigest),
   observationHandler(energyForFarm, () => nativeDraft.value?.hash ?? 'demo'),
   historyHandler(energyForFarm, () => nativeDraft.value?.hash ?? 'demo'),
   ...trialHandlers(energyForFarm, () => nativeDraft.value?.hash ?? 'demo'),

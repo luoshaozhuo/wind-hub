@@ -101,3 +101,27 @@ it('preserves zero bounds and false switches on parameter readback', async () =>
   const result = await changePolicies(db, farm, [insert(param)])
   expect((await policyCatalog(result, farm)).items[0].spec).toEqual(param.spec)
 })
+
+it('keeps the mock policy wire definitions aligned with both design sources', () => {
+  const configuration = readFileSync(
+    resolve('../../docs/design/Configuration_Service_软件设计_v2_22.md'),
+    'utf8',
+  )
+  const evaluator = readFileSync(
+    resolve('../../docs/design/EnergyEvaluator_软件设计_v1_2.md'),
+    'utf8',
+  )
+  const start = configuration.indexOf('message DomainPolicy {')
+  const service = evaluator.indexOf('message EnergyEvaluatorServiceConfig {')
+  const proto =
+    'syntax = "proto3";\n' +
+    configuration.slice(
+      start,
+      configuration.indexOf('message ServiceRuntimeConfigResponse {', start),
+    ) +
+    evaluator.slice(
+      evaluator.indexOf('message ServiceOptions {', service),
+      evaluator.indexOf('message DeliverySource {', service),
+    )
+  expect(readFileSync(resolve('src/mocks/policy.proto'), 'utf8').trim()).toBe(proto.trim())
+})

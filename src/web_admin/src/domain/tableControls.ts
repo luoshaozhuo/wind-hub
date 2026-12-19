@@ -32,7 +32,7 @@ export function applyTableView<T>(
 // Reserve space separately from the cell value: sort and filter are independent controls.
 export function tableHeaderMinWidth(label: string, preferred: number, controls = 0) {
   const title = Array.from(label).reduce(
-    (width, char) => width + (/[^\x00-\x7f]/.test(char) ? 13 : 8),
+    (width, char) => width + (char.charCodeAt(0) > 127 ? 13 : 8),
     0,
   )
   return Math.max(preferred, 24 + title + controls * 19)

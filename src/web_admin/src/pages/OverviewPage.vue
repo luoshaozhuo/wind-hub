@@ -407,7 +407,10 @@ const statTone = (onlineCount: number, total: number): Tone => {
             <div class="card-top">
               <span class="card-label">Devices</span>
               <DataSourceBadge :state="deviceSource" />
-              <span v-if="deviceSource === 'valid'" class="wh-state ov-status-pill" :class="deviceTone"
+              <span
+                v-if="deviceSource === 'valid'"
+                class="wh-state ov-status-pill"
+                :class="deviceTone"
                 ><i></i>{{ offline === 0 ? 'HEALTHY' : 'ATTENTION' }}</span
               >
             </div>
@@ -482,7 +485,10 @@ const statTone = (onlineCount: number, total: number): Tone => {
                 </el-tooltip>
               </span>
               <DataSourceBadge :state="qualitySource" />
-              <span v-if="qualitySource === 'valid'" class="wh-state ov-status-pill" :class="acquisitionTone"
+              <span
+                v-if="qualitySource === 'valid'"
+                class="wh-state ov-status-pill"
+                :class="acquisitionTone"
                 ><i></i>{{ acquisition.availability >= 99.9 ? 'HEALTHY' : 'DEGRADED' }}</span
               >
             </div>
@@ -577,7 +583,10 @@ const statTone = (onlineCount: number, total: number): Tone => {
             <div class="card-top">
               <span class="card-label">Sinks</span>
               <DataSourceBadge :state="sinkSource" />
-              <span v-if="sinkSource === 'valid'" class="wh-state ov-status-pill" :class="sinkCardTone"
+              <span
+                v-if="sinkSource === 'valid'"
+                class="wh-state ov-status-pill"
+                :class="sinkCardTone"
                 ><i></i>{{ sinkCardTone === 'normal' ? 'AVAILABLE' : 'ATTENTION' }}</span
               >
             </div>

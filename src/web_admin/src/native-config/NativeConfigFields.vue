@@ -5,7 +5,6 @@ import type { Input, Column } from './database'
 defineProps<{
   table?: Table
   columns: Column[]
-  values: Input
   options: Record<string, string[]>
   unitSymbols?: Record<string, string>
   editing?: boolean
@@ -13,6 +12,10 @@ defineProps<{
   free?: string[]
   presets?: boolean
 }>()
+const values = defineModel<Input>('values', { required: true })
+function update(name: string, value: string | null | undefined) {
+  values.value = { ...values.value, [name]: value ?? null }
+}
 const emit = defineEmits<{ fieldChange: [name: string, value: string | null | undefined] }>()
 const choices: Record<string, string[]> = {
   target_type: ['kafka', 'redis', 'gateway', 'modbus_tcp'],
@@ -49,7 +52,8 @@ const longFields = new Set([
     >
       <el-select
         v-if="c.name === 'enabled'"
-        v-model="values[c.name]"
+        :model-value="values[c.name]"
+        @update:model-value="update(c.name, $event)"
         :aria-label="fieldTitles[c.name]"
         clearable
         :disabled="locked?.includes(c.name)"
@@ -58,7 +62,8 @@ const longFields = new Set([
       /></el-select>
       <el-select
         v-else-if="c.name === 'device_type' && presets"
-        v-model="values[c.name]"
+        :model-value="values[c.name]"
+        @update:model-value="update(c.name, $event)"
         :aria-label="fieldTitles[c.name]"
         filterable
         allow-create
@@ -77,7 +82,8 @@ const longFields = new Set([
           ((c.reference && options[c.reference.join('.')]) ||
             (c.name !== 'device_type' || presets ? choices[c.name] : undefined))
         "
-        v-model="values[c.name]"
+        :model-value="values[c.name]"
+        @update:model-value="update(c.name, $event)"
         :aria-label="fieldTitles[c.name] ?? c.name"
         :options="
           (
@@ -102,7 +108,8 @@ const longFields = new Set([
       />
       <el-input
         v-else
-        v-model="values[c.name]"
+        :model-value="values[c.name]"
+        @update:model-value="update(c.name, $event)"
         :aria-label="fieldTitles[c.name] ?? c.name"
         :type="longFields.has(c.name) || c.type === 'BLOB' ? 'textarea' : 'text'"
         :rows="table === 'pt_business_point' && c.name === 'description' ? 3 : undefined"

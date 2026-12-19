@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { draftGain } from '../domain/trialResponse'
 import { useSession } from '../stores/session'
-import { useQuery } from '@tanstack/vue-query'
+import { hashKey, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { resource } from '../api/resource'
 import { useEditGuard } from '../composables/useEditGuard'
 import { computed, ref } from 'vue'
@@ -55,20 +55,40 @@ function importGain() {
   draftGain.value = undefined
   open('compare')
 }
-const path = 'energy/draft?' + new URLSearchParams({ farm: props.farm, version: baseVersion ?? '' })
+const scope = { farm_id: props.farm, base_digest: baseVersion ?? 'demo' }
+type Draft = typeof scope & { revision: number; groups: Groups }
+const readDraft = async (signal?: AbortSignal) => {
+  const result = await resource<Draft>(
+    'energy/draft?' + new URLSearchParams(scope),
+    undefined,
+    signal,
+  )
+  if (
+    result.farm_id !== scope.farm_id ||
+    result.base_digest !== scope.base_digest ||
+    !Number.isSafeInteger(result.revision) ||
+    result.revision < 0 ||
+    !result.groups
+  )
+    throw Error('草稿与当前风场或工作库版本不匹配。')
+  return result
+}
+const cache = useQueryClient()
+const draftKey = ['energy-draft', scope, account.current?.id]
 const {
-  data: saved,
+  data: draft,
   isLoading,
   error,
   refetch,
 } = useQuery({
-  queryKey: ['energy-draft', props.farm, baseVersion],
-  queryFn: ({ signal }) => resource<Groups>(path, undefined, signal),
+  queryKey: draftKey,
+  queryFn: ({ signal }) => readDraft(signal),
   enabled: !!props.farm,
   retry: false,
   staleTime: Infinity,
   gcTime: 0,
 })
+const saved = computed(() => draft.value?.groups)
 const saving = ref(false)
 const pending = ref<Groups>({})
 const groups = computed(() => ({ ...saved.value, ...pending.value }))
@@ -149,12 +169,21 @@ async function save() {
     for (const [key, g] of Object.entries(groups.value))
       if (changed(g, undefined, contextFrom(key))) next[key] = g
     saving.value = true
-    await resource<Groups>(path, next)
-    const check = await refetch()
-    if (check.isError) {
-      feedback.error('草稿已提交，重新读取失败，请重试。')
+    const revision = draft.value!.revision
+    const receipt = await resource<Draft>('energy/draft', { ...scope, revision, groups: next })
+    const check = await readDraft()
+    if (
+      receipt.farm_id !== scope.farm_id ||
+      receipt.base_digest !== scope.base_digest ||
+      receipt.revision !== revision + 1 ||
+      check.revision !== receipt.revision ||
+      hashKey([check.groups]) !== hashKey([next]) ||
+      props.version !== baseVersion
+    ) {
+      feedback.error('草稿回读与提交内容不一致，请核对后重新打开。')
       return
     }
+    cache.setQueryData(draftKey, check)
     pending.value = {}
     feedback.success('已保存当前风场的草稿')
   } catch (e) {
@@ -193,7 +222,7 @@ function pendingGroup(k: string) {
         <el-button
           type="primary"
           :icon="Document"
-          :disabled="!dirty.size"
+          :disabled="!dirty.size || account.current?.role === '只读用户'"
           :loading="saving"
           @click="save"
           >保存草稿<span v-if="dirty.size" class="toolbar-number">{{ dirty.size }}</span></el-button

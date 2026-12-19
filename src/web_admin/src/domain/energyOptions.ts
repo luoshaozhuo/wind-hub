@@ -322,7 +322,7 @@ export function fields(stage: Stage, mode: Mode, d: Draft, ch: 'P' | 'Q'): Field
   }
 }
 export function normalizedDraft(stage: Stage, mode: Mode, raw: Draft, ch: 'P' | 'Q'): Draft {
-  let result: Draft = {}
+  const result: Draft = {}
   for (const field of fields(stage, mode, { ...raw }, ch)) {
     const v = raw[field.key]
     const valid = field.options

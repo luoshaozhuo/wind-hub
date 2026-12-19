@@ -1076,7 +1076,7 @@ async function remove(row: Row) {
         :table="editingTable"
         :columns="editingCols"
         :presets="guided"
-        :values="form"
+        v-model:values="form"
         :options="fieldOptions"
         :unit-symbols="unitSymbols"
         @field-change="onFieldChange"
@@ -1096,7 +1096,7 @@ async function remove(row: Row) {
         <NativeConfigFields
           :table="children.table"
           :columns="children.columns"
-          :values="extra"
+          v-model:values="extra"
           :options="options"
           :editing="!!current"
         />
