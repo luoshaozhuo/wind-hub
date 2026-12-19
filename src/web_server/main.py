@@ -19,8 +19,21 @@ from .store import database, now, require
 
 
 def create_app(config: dict) -> FastAPI:
-    from . import (analysis, deployment, energy, events, governance, history, monitor, operations,
-                   policies, project, publication, runtime, stream)
+    from . import (
+        analysis,
+        deployment,
+        energy,
+        events,
+        governance,
+        history,
+        monitor,
+        operations,
+        policies,
+        project,
+        publication,
+        runtime,
+        stream,
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -34,10 +47,17 @@ def create_app(config: dict) -> FastAPI:
         state.validation = {}
         origin = urlsplit(config["origin"])
         require(origin.scheme == "https" and origin.netloc and not origin.path)
-        dirs = [Path(config[k + "_dir"]).resolve() for k in
-                ("work", "audit", "business", "artifact", "backup", "staging")]
-        require(all(a != b and a not in b.parents and b not in a.parents
-                    for i, a in enumerate(dirs) for b in dirs[i+1:]))
+        dirs = [
+            Path(config[k + "_dir"]).resolve()
+            for k in ("work", "audit", "business", "artifact", "backup", "staging")
+        ]
+        require(
+            all(
+                a != b and a not in b.parents and b not in a.parents
+                for i, a in enumerate(dirs)
+                for b in dirs[i + 1 :]
+            )
+        )
         for path in dirs:
             path.mkdir(mode=0o700, parents=True, exist_ok=True)
         state.secret = Path(config["identity_secret_ref"]).read_bytes().strip()
@@ -46,28 +66,41 @@ def create_app(config: dict) -> FastAPI:
         state.business = database(dirs[2], "business")
         state.business.execute(
             "CREATE TABLE IF NOT EXISTS history_export(id TEXT PRIMARY KEY,farm TEXT NOT NULL,"
-            "owner TEXT NOT NULL,snapshot TEXT NOT NULL,samples BLOB,created INTEGER NOT NULL,report BLOB) STRICT")
+            "owner TEXT NOT NULL,snapshot TEXT NOT NULL,samples BLOB,created INTEGER NOT NULL,report BLOB) STRICT"
+        )
         state.business.execute(
             "CREATE TABLE IF NOT EXISTS monitor_sample(farm TEXT,device TEXT,at INTEGER,version TEXT,"
-            "signals BLOB NOT NULL,roles BLOB NOT NULL,PRIMARY KEY(farm,device,at)) STRICT")
+            "signals BLOB NOT NULL,roles BLOB NOT NULL,PRIMARY KEY(farm,device,at)) STRICT"
+        )
         state.business.execute(
             "CREATE TABLE IF NOT EXISTS dataset(version TEXT,owner TEXT,farm TEXT,selection BLOB,"
-            "data BLOB,expires INTEGER,PRIMARY KEY(version,owner)) STRICT")
+            "data BLOB,expires INTEGER,PRIMARY KEY(version,owner)) STRICT"
+        )
         with state.business as db:
-            db.execute("UPDATE analysis_job SET state='failed',ended_ms=? WHERE state IN ('pending','running')",
-                       (now(),))
+            db.execute(
+                "UPDATE analysis_job SET state='failed',ended_ms=? WHERE state IN ('pending','running')",
+                (now(),),
+            )
         state.db.execute(
             "CREATE TABLE IF NOT EXISTS diagnostic(id TEXT PRIMARY KEY,farm TEXT,owner TEXT,"
-            "expires INTEGER,data BLOB NOT NULL) STRICT")
+            "expires INTEGER,data BLOB NOT NULL) STRICT"
+        )
         state.db.execute(
             "CREATE TABLE IF NOT EXISTS control_draft(farm TEXT,base TEXT,revision INTEGER,groups_json BLOB,"
-            "actor TEXT,op TEXT,PRIMARY KEY(farm,base)) STRICT")
-        require(1 <= config.get("queue_limit", 16) <= 1024 and 1 <= config.get("compute_workers", 2) <= 16)
+            "actor TEXT,op TEXT,PRIMARY KEY(farm,base)) STRICT"
+        )
+        require(
+            1 <= config.get("queue_limit", 16) <= 1024
+            and 1 <= config.get("compute_workers", 2) <= 16
+        )
         state.queue = asyncio.Queue(maxsize=config.get("queue_limit", 16))
         workers = []
         try:
             password = os.environ.pop("WINDHUB_INITIAL_PASSWORD", "")
-            if config.get("initial_password_ref") and not state.db.execute("SELECT 1 FROM account").fetchone():
+            if (
+                config.get("initial_password_ref")
+                and not state.db.execute("SELECT 1 FROM account").fetchone()
+            ):
                 password = Path(config["initial_password_ref"]).read_text().rstrip("\r\n")
             identity.initialize(state.db, password)
             del password
@@ -77,15 +110,22 @@ def create_app(config: dict) -> FastAPI:
                     continue
                 managed = [t for t in config["bindings"][farm] if t["service"] == "energy_manager"]
                 require(len(managed) == 1 and settings.get("station_device"), 412)
-                threading.Thread(target=stream.farm_feed, args=(state, farm, managed[0], stopped),
-                                 daemon=True).start()
-            workers = [asyncio.create_task(monitor.monitor(state, farm, settings))
-                       for farm, settings in config.get("monitoring", {}).items()]
+                threading.Thread(
+                    target=stream.farm_feed, args=(state, farm, managed[0], stopped), daemon=True
+                ).start()
+            workers = [
+                asyncio.create_task(monitor.monitor(state, farm, settings))
+                for farm, settings in config.get("monitoring", {}).items()
+            ]
             workers.append(asyncio.create_task(artifacts.cleanup(state)))
-            workers.extend(asyncio.create_task(observations.watch(state, farm))
-                           for farm in config.get("monitoring", {}))
-            workers.extend(asyncio.create_task(analysis.worker(state))
-                           for _ in range(config.get("compute_workers", 2)))
+            workers.extend(
+                asyncio.create_task(observations.watch(state, farm))
+                for farm in config.get("monitoring", {})
+            )
+            workers.extend(
+                asyncio.create_task(analysis.worker(state))
+                for _ in range(config.get("compute_workers", 2))
+            )
             yield
         finally:
             stopped.set()
@@ -96,8 +136,22 @@ def create_app(config: dict) -> FastAPI:
             state.business.close()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-    for module in (identity, governance, project, policies, energy, runtime, history, publication,
-                   stream, events, monitor, analysis, deployment, operations):
+    for module in (
+        identity,
+        governance,
+        project,
+        policies,
+        energy,
+        runtime,
+        history,
+        publication,
+        stream,
+        events,
+        monitor,
+        analysis,
+        deployment,
+        operations,
+    ):
         app.include_router(module.router, prefix="/api/v1")
 
     @app.get("/health/live")
@@ -130,9 +184,13 @@ def main() -> None:
     args = parser.parse_args()
     os.umask(0o077)
     config = json.loads(args.config.read_bytes())
-    uvicorn.run(create_app(config), host=config.get("host", "127.0.0.1"),
-                port=config.get("port", 8080), limit_concurrency=config.get("max_inflight", 64),
-                access_log=False)
+    uvicorn.run(
+        create_app(config),
+        host=config.get("host", "127.0.0.1"),
+        port=config.get("port", 8080),
+        limit_concurrency=config.get("max_inflight", 64),
+        access_log=False,
+    )
 
 
 if __name__ == "__main__":

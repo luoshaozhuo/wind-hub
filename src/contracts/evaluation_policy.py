@@ -40,8 +40,10 @@ def check_evaluation(basis: cfg.Basis, rule: cfg.Rule, task: cfg.EvaluationTask)
         raise ValueError("duplicate evaluation parameter")
     if rule.algorithm_id == "tracking":
         if (
-            basis.options.category != "internal" or names != TRACKING_PARAMETERS
-            or opts.HasField("pricing_strategy") or opts.HasField("settlement")
+            basis.options.category != "internal"
+            or names != TRACKING_PARAMETERS
+            or opts.HasField("pricing_strategy")
+            or opts.HasField("settlement")
             or not opts.HasField("thresholds")
         ):
             raise ValueError("invalid tracking rule")
@@ -49,16 +51,22 @@ def check_evaluation(basis: cfg.Basis, rule: cfg.Rule, task: cfg.EvaluationTask)
     else:
         policy = opts.settlement
         if (
-            not target.period_zone or not opts.HasField("settlement")
+            not target.period_zone
+            or not opts.HasField("settlement")
             or not {"upper_band", "lower_band", "integration_mode", "recovery_band"} <= names
             or policy.direction not in {"import", "export"}
             or policy.cycle not in {"day", "month", "contract"}
-            or not 0 < policy.min_coverage <= 1 or not policy.max_gap_ms
+            or not 0 < policy.min_coverage <= 1
+            or not policy.max_gap_ms
             or policy.boundary in {"", "target"}
-            or (opts.HasField("pricing_strategy") and (
-                opts.pricing_strategy not in {"fixed", "energy", "tiered"}
-                or not policy.currency or basis.options.category == "internal"
-            ))
+            or (
+                opts.HasField("pricing_strategy")
+                and (
+                    opts.pricing_strategy not in {"fixed", "energy", "tiered"}
+                    or not policy.currency
+                    or basis.options.category == "internal"
+                )
+            )
         ):
             raise ValueError("invalid continuous assessment")
         required = {"target", policy.boundary, *policy.evidence_roles}
@@ -66,8 +74,10 @@ def check_evaluation(basis: cfg.Basis, rule: cfg.Rule, task: cfg.EvaluationTask)
         signals = [b for b in target.signal_bindings if b.device_id == device]
         roles = {b.role for b in signals}
         if (
-            not required <= roles or (rule.algorithm_id == "tracking" and roles != required)
-            or len(roles) != len(signals) or len({b.period_ms for b in signals}) != 1
+            not required <= roles
+            or (rule.algorithm_id == "tracking" and roles != required)
+            or len(roles) != len(signals)
+            or len({b.period_ms for b in signals}) != 1
             or len({b.business_point_id for b in signals}) != len(signals)
             or any(not b.period_ms or b.period_ms > b.max_gap_ms for b in signals)
         ):
@@ -92,7 +102,8 @@ def _validate_tree(root: cfg.Condition) -> None:
         count += 1
         pred = node.predicate
         if (
-            count > 64 or not pred.variable.strip()
+            count > 64
+            or not pred.variable.strip()
             or pred.comparison not in {"LE", "LT", "GT", "GE", "EQ", "NE"}
             or pred.threshold.WhichOneof("value") != "number"
             or not isfinite(pred.threshold.number)

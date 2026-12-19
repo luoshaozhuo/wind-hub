@@ -21,8 +21,13 @@ def analyze(job: dict) -> dict:
         raise ValueError("样本不足、缺失或间隔不一致")
     if method != "time" and np.ptp(y) == 0:
         raise ValueError("常量序列不适用")
-    result = dict(x="时间（UTC 秒）", y=unit, caption=job["series"]["source"],
-                  metrics=[["样本数", str(len(y))]], series=[])
+    result = dict(
+        x="时间（UTC 秒）",
+        y=unit,
+        caption=job["series"]["source"],
+        metrics=[["样本数", str(len(y))]],
+        series=[],
+    )
 
     def line(name, x, z, kind="line"):
         result["series"].append(dict(name=name, kind=kind, data=np.column_stack([x, z]).tolist()))
@@ -37,30 +42,45 @@ def analyze(job: dict) -> dict:
     elif method in {"spectrum", "spectrogram"}:
         from scipy.signal import spectrogram, welch
 
-        options = dict(fs=1.0, window="hann", nperseg=param, noverlap=param//2, detrend="constant")
-        result.update(x="频率（Hz）", y=unit+"²/Hz", caption=f"采样率 1 Hz，Hann 窗 {param} 点，重叠 50%")
+        options = dict(
+            fs=1.0, window="hann", nperseg=param, noverlap=param // 2, detrend="constant"
+        )
+        result.update(
+            x="频率（Hz）", y=unit + "²/Hz", caption=f"采样率 1 Hz，Hann 窗 {param} 点，重叠 50%"
+        )
         if method == "spectrum":
             freq, power = welch(y, **options)
             line("Welch", freq, power)
         else:
             freq, times, power = spectrogram(y, **options)
-            result.update(x="时间（UTC 秒）", y="频率（Hz）",
-                          heat=dict(x=(t[0]+times).tolist(), y=freq.tolist(),
-                                    points=[[i, j, float(power[j, i])] for i in range(len(times))
-                                            for j in range(len(freq))]))
+            result.update(
+                x="时间（UTC 秒）",
+                y="频率（Hz）",
+                heat=dict(
+                    x=(t[0] + times).tolist(),
+                    y=freq.tolist(),
+                    points=[
+                        [i, j, float(power[j, i])]
+                        for i in range(len(times))
+                        for j in range(len(freq))
+                    ],
+                ),
+            )
     elif method == "stats":
         counts, bounds = np.histogram(y, bins=param)
-        line("频数", (bounds[:-1]+bounds[1:])/2, counts, "bar")
+        line("频数", (bounds[:-1] + bounds[1:]) / 2, counts, "bar")
         result.update(x=unit, y="频数")
         for percentile in (5, 50, 95):
-            metric("P"+str(percentile), np.percentile(y, percentile))
+            metric("P" + str(percentile), np.percentile(y, percentile))
         metric("标准差", y.std())
     elif method == "association":
         from scipy.stats import pearsonr
 
-        shifts = np.arange(-param, param+1)
-        pairs = [(wind[:-k], y[k:]) if k > 0 else (wind[-k:], y[:k]) if k < 0 else (wind, y)
-                 for k in shifts]
+        shifts = np.arange(-param, param + 1)
+        pairs = [
+            (wind[:-k], y[k:]) if k > 0 else (wind[-k:], y[:k]) if k < 0 else (wind, y)
+            for k in shifts
+        ]
         if any(not np.ptp(a) or not np.ptp(b) for a, b in pairs):
             raise ValueError("常量窗口无法计算相关系数")
         coef = [pearsonr(a, b).statistic for a, b in pairs]
@@ -71,17 +91,17 @@ def analyze(job: dict) -> dict:
         from sklearn.linear_model import LinearRegression, LogisticRegression
         from sklearn.metrics import confusion_matrix
 
-        cut = int(len(t)*0.7)
+        cut = int(len(t) * 0.7)
         x = wind[:, None]
         labels = y
         if method == "identify":
             import statsmodels.api as sm
 
             x = sm.add_constant(np.column_stack((y[:-1], wind[:-1])), has_constant="add")
-            if np.linalg.matrix_rank(x[:cut-1]) < 3:
+            if np.linalg.matrix_rank(x[: cut - 1]) < 3:
                 raise ValueError("训练段无法辨识一阶模型")
-            fitted = sm.OLS(y[1:cut], x[:cut-1]).fit()
-            predicted = fitted.predict(x[cut-1:])
+            fitted = sm.OLS(y[1:cut], x[: cut - 1]).fit()
+            predicted = fitted.predict(x[cut - 1 :])
             for name, value in zip(("截距", "AR(1)", "输入滞后 1"), fitted.params, strict=True):
                 metric(name, value)
         elif method == "regress":
@@ -97,7 +117,7 @@ def analyze(job: dict) -> dict:
         result["caption"] = "前 70% 拟合，末 30% 顺序验证"
         line("实际", t[cut:], labels[cut:])
         line("预测", t[cut:], predicted)
-        metric("验证 RMSE", np.mean((labels[cut:]-predicted)**2)**0.5)
+        metric("验证 RMSE", np.mean((labels[cut:] - predicted) ** 2) ** 0.5)
     elif method == "cluster":
         from sklearn.cluster import KMeans
         from sklearn.decomposition import PCA
@@ -130,20 +150,20 @@ def analyze(job: dict) -> dict:
             t = t[matches]
         else:
             residual = y - np.median(y)
-            scale = 1.4826*np.median(np.abs(residual))
+            scale = 1.4826 * np.median(np.abs(residual))
             if scale <= 0:
                 raise ValueError("稳健尺度为零")
-            mask = np.abs(residual) > param*scale
+            mask = np.abs(residual) > param * scale
             metric("异常点数", mask.sum())
             line("异常", t[mask], residual[mask], "scatter")
         line("残差", t, residual, "scatter")
-        metric("均方根", np.mean(residual**2)**0.5)
+        metric("均方根", np.mean(residual**2) ** 0.5)
     elif method in {"load", "fatigue"}:
         import rainflow
 
         if field != "load":
             raise ValueError("请选择载荷通道")
-        mask = regime == param-1 if method == "load" and param else np.ones(len(y), dtype=bool)
+        mask = regime == param - 1 if method == "load" and param else np.ones(len(y), dtype=bool)
         edges = np.flatnonzero(np.diff(np.r_[False, mask, False])).reshape(-1, 2)
         cycles = {}
         for start, end in edges:
@@ -157,8 +177,15 @@ def analyze(job: dict) -> dict:
         if method == "fatigue":
             material = job.get("material", {})
             if material and material["slope"] == param and min(material.values()) > 0:
-                damage = sum(n*(a/(1000*material["section_modulus_m3"]*material["reference_mpa"]))**param
-                             for a, n in cycles.items())/material["reference_cycles"]
+                damage = (
+                    sum(
+                        n
+                        * (a / (1000 * material["section_modulus_m3"] * material["reference_mpa"]))
+                        ** param
+                        for a, n in cycles.items()
+                    )
+                    / material["reference_cycles"]
+                )
                 metric("Miner 损伤", damage)
             else:
                 result["caption"] = "缺少适用的材料参数，仅显示循环谱"

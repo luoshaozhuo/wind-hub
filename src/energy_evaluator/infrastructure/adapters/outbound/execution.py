@@ -37,8 +37,11 @@ class ExecutionFeed:
 
     def __init__(self, endpoint: str, token: str, service: str, farm: str, limit: int) -> None:
         validate_service_endpoint(endpoint)
-        if not service or not farm or limit < 1 or (
-            len(token) < 32 or not token.isascii() or not token.isprintable() or " " in token
+        if (
+            not service
+            or not farm
+            or limit < 1
+            or (len(token) < 32 or not token.isascii() or not token.isprintable() or " " in token)
         ):
             raise ValueError("缺少 EM 只读身份或订阅范围")
         self.endpoint = endpoint
@@ -53,8 +56,10 @@ class ExecutionFeed:
         update = em.CommandExecutionUpdate()
         if not frame.data.Unpack(update):
             raise ValueError("执行帧类型错误")
-        if not update.cycle_id or not update.request_id or (
-            not frame.config_hash or update.dispatch_config_hash != frame.config_hash
+        if (
+            not update.cycle_id
+            or not update.request_id
+            or (not frame.config_hash or update.dispatch_config_hash != frame.config_hash)
         ):
             return
         with self.lock:
@@ -63,9 +68,16 @@ class ExecutionFeed:
                     continue
                 key = (update.request_id, child.command_id)
                 self.records[key] = Dispatch(
-                    frame.config_hash, child.device_id, child.channel, update.cycle_id,
-                    update.request_id, child.command_id, update.submitted_at.ToNanoseconds(),
-                    child.dispatched_at.ToNanoseconds(), update.trial_id, update.round_index,
+                    frame.config_hash,
+                    child.device_id,
+                    child.channel,
+                    update.cycle_id,
+                    update.request_id,
+                    child.command_id,
+                    update.submitted_at.ToNanoseconds(),
+                    child.dispatched_at.ToNanoseconds(),
+                    update.trial_id,
+                    update.round_index,
                     child.io_settled and child.progress == em.COMMAND_PROGRESS_APPLIED,
                 )
                 self.records.move_to_end(key)
@@ -78,17 +90,25 @@ class ExecutionFeed:
         s = detail.summary
         if s.target_scope != "DEVICE" or s.event_type != "tracking" or s.key.farm_id != self.farm:
             return
-        signal = next(b for b in fact.snapshot.task.options.signal_bindings
-                      if b.device_id == s.target_id and b.role == "target")
+        signal = next(
+            b
+            for b in fact.snapshot.task.options.signal_bindings
+            if b.device_id == s.target_id and b.role == "target"
+        )
         channel = {
-            "kW": em.CONTROL_CHANNEL_P, "kilowatt": em.CONTROL_CHANNEL_P,
-            "kvar": em.CONTROL_CHANNEL_Q, "kilovar": em.CONTROL_CHANNEL_Q,
+            "kW": em.CONTROL_CHANNEL_P,
+            "kilowatt": em.CONTROL_CHANNEL_P,
+            "kvar": em.CONTROL_CHANNEL_Q,
+            "kilovar": em.CONTROL_CHANNEL_Q,
         }.get(signal.unit)
         at = s.window.start.ToNanoseconds()
         with self.lock:
             matches = [
-                r for r in self.records.values()
-                if r.device == s.target_id and r.channel == channel and r.revision == revision
+                r
+                for r in self.records.values()
+                if r.device == s.target_id
+                and r.channel == channel
+                and r.revision == revision
                 and at - signal.period_ms * 1_000_000 < r.dispatched <= at
             ]
         if len(matches) != 1 or not matches[0].applied:
@@ -121,9 +141,13 @@ class ExecutionFeed:
             try:
                 async with grpc.aio.insecure_channel(self.endpoint) as channel:
                     stub: Any = wire.CommonServiceStub(channel)
-                    info = await stub.GetServiceInfo(common.Empty(), metadata=self.metadata, timeout=5)
-                    if info.service_id != self.service or info.process_role != "energy_manager" or (
-                        not info.runtime_instance_id or info.contract_version != "1"
+                    info = await stub.GetServiceInfo(
+                        common.Empty(), metadata=self.metadata, timeout=5
+                    )
+                    if (
+                        info.service_id != self.service
+                        or info.process_role != "energy_manager"
+                        or (not info.runtime_instance_id or info.contract_version != "1")
                     ):
                         raise ValueError("EM 服务身份错误")
                     last = 0
@@ -131,7 +155,8 @@ class ExecutionFeed:
                         if (
                             frame.topic != request.topic
                             or frame.runtime_instance_id != info.runtime_instance_id
-                            or frame.sequence != last + 1 or not frame.HasField("data")
+                            or frame.sequence != last + 1
+                            or not frame.HasField("data")
                         ):
                             raise ValueError("执行证据中断")
                         last = frame.sequence

@@ -114,7 +114,10 @@ class DatabaseTransfer:
                 temporary_path = Path(temporary.name)
                 iterator = iter(stream)
                 header = next(iterator, None)
-                if header is None or header.WhichOneof("content") not in ("header", "conditional_header"):
+                if header is None or header.WhichOneof("content") not in (
+                    "header",
+                    "conditional_header",
+                ):
                     raise ValueError("RestoreDatabase requires a first header chunk")
                 expected = None
                 if header.HasField("conditional_header"):

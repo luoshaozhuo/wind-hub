@@ -13,13 +13,24 @@ from zoneinfo import ZoneInfo
 
 from contracts import energy_evaluator_pb2 as rpc
 from energy_evaluator.domain.services.energy import (
-    Power, Price, integrate, settle_period, tier_charges,
+    Power,
+    Price,
+    integrate,
+    settle_period,
+    tier_charges,
 )
 from energy_evaluator.domain.services.intervals import ViolationWindow
 from energy_evaluator.infrastructure.adapters.outbound.conditions import (
-    Group, Variable, compile_conditions,
+    Group,
+    Variable,
+    compile_conditions,
 )
-from energy_evaluator.infrastructure.adapters.outbound.ledger import CURRENCY_DIGITS, Fact, Snapshot, digest
+from energy_evaluator.infrastructure.adapters.outbound.ledger import (
+    CURRENCY_DIGITS,
+    Fact,
+    Snapshot,
+    digest,
+)
 
 
 @dataclass(frozen=True)
@@ -50,7 +61,8 @@ class Continuous:
         signals = {b.role: b for b in task.signal_bindings if b.device_id == source}
         needed = {"upper_band", "lower_band", "recovery_band", "integration_mode"}
         if (
-            opts.algorithm_version != "1" or not opts.HasField("settlement")
+            opts.algorithm_version != "1"
+            or not opts.HasField("settlement")
             or not needed <= params.keys()
             or len(signals) != sum(b.device_id == source for b in task.signal_bindings)
             or any(b.period_ms > min(cfg.max_gap_ms, b.max_gap_ms) for b in signals.values())
@@ -59,8 +71,11 @@ class Continuous:
             or params["integration_mode"].text not in {"HOLD", "LINEAR"}
             or cfg.direction not in {"import", "export"}
             or cfg.cycle not in {"day", "month", "contract"}
-            or not 0 < cfg.min_coverage <= 1 or not cfg.max_gap_ms
-            or cfg.boundary not in signals or cfg.boundary == "target" or "target" not in signals
+            or not 0 < cfg.min_coverage <= 1
+            or not cfg.max_gap_ms
+            or cfg.boundary not in signals
+            or cfg.boundary == "target"
+            or "target" not in signals
             or not set(cfg.evidence_roles) <= signals.keys()
             or len({b.business_point_id for b in signals.values()}) != len(signals)
             or any(signals[k].unit not in {"kW", "kilowatt"} for k in (cfg.boundary, "target"))
@@ -75,9 +90,9 @@ class Continuous:
             p = params[name]
             if p.WhichOneof("value") != "number" or p.unit != "kW" or not isfinite(p.number):
                 raise ValueError("偏差带须使用有限 kW 数值")
-        high, low, recovery = (params[k].number for k in (
-            "upper_band", "lower_band", "recovery_band"
-        ))
+        high, low, recovery = (
+            params[k].number for k in ("upper_band", "lower_band", "recovery_band")
+        )
         if not 0 <= recovery <= min(high, low):
             raise ValueError("恢复带越界")
         for k, duration in (("entry_ms", cfg.violation_ms), ("recovery_ms", cfg.recovery_ms)):
@@ -93,7 +108,8 @@ class Continuous:
         ):
             raise ValueError("合同账期未覆盖依据有效期")
         if opts.HasField("pricing_strategy") and (
-            opts.pricing_strategy not in {"energy", "fixed", "tiered"} or cfg.currency not in CURRENCY_DIGITS
+            opts.pricing_strategy not in {"energy", "fixed", "tiered"}
+            or cfg.currency not in CURRENCY_DIGITS
             or (cfg.HasField("fixed_minor") and cfg.fixed_minor < 0)
         ):
             raise ValueError("计价方式或币种无效")
@@ -119,10 +135,18 @@ class Continuous:
             return compile_conditions(getattr(opts, name), registry)
 
         return cls(
-            snapshot, target, source, {s.business_point_id: k for k, s in signals.items()},
+            snapshot,
+            target,
+            source,
+            {s.business_point_id: k for k, s in signals.items()},
             min(cfg.max_gap_ms, *(b.max_gap_ms for b in signals.values())),
-            params["integration_mode"].text, high, low, recovery,
-            condition("entry_conditions"), condition("exemptions"), condition("thresholds"),
+            params["integration_mode"].text,
+            high,
+            low,
+            recovery,
+            condition("entry_conditions"),
+            condition("exemptions"),
+            condition("thresholds"),
             {k: tuple(v) for k, v in tiers.items()},
         )
 
@@ -209,15 +233,20 @@ class Period:
         summary.original_verdict = verdict
         summary.reason = "PARTIAL_PERIOD" if partial else "POWER_INTEGRAL"
         for name, value, unit in (
-            ("coverage", coverage, "1"), ("valid_ms", self.valid, "ms"),
+            ("coverage", coverage, "1"),
+            ("valid_ms", self.valid, "ms"),
             ("eligible_ms", duration - self.exempt - self.excluded, "ms"),
             ("missing_ms", duration - self.valid - self.exempt - self.excluded, "ms"),
             ("compliant_ms", self.valid - self.violation, "ms"),
             ("violation_energy_kwh", sum(y - x for x, y in self.endpoints), "kWh"),
-            ("exempt_ms", self.exempt, "ms"), ("excluded_ms", self.excluded, "ms"),
-            ("duration_s", self.violation / 1000, "s"), ("actual_energy_kwh", self.actual, "kWh"),
-            ("positive_deviation_kwh", self.positive, "kWh"), ("negative_deviation_kwh", self.negative, "kWh"),
-            ("above_band_kwh", self.above, "kWh"), ("below_band_kwh", self.below, "kWh"),
+            ("exempt_ms", self.exempt, "ms"),
+            ("excluded_ms", self.excluded, "ms"),
+            ("duration_s", self.violation / 1000, "s"),
+            ("actual_energy_kwh", self.actual, "kWh"),
+            ("positive_deviation_kwh", self.positive, "kWh"),
+            ("negative_deviation_kwh", self.negative, "kWh"),
+            ("above_band_kwh", self.above, "kWh"),
+            ("below_band_kwh", self.below, "kWh"),
         ):
             m = summary.metrics.add(name=name, unit=unit)
             m.observed_at.FromMilliseconds(until)
@@ -246,11 +275,20 @@ class Period:
                     wh = int((Decimal(str(self.prices.get(str(a), 0))) * 1000).to_integral_value())
                     for band, amount in zip(prices, tier_charges(wh, prices), strict=False):
                         charges.append(amount)
-                        detail.evidence_refs.append("tariff:" + json.dumps({
-                            "start_ms": a, "lower_wh": band.lower_wh,
-                            "price_micro_minor": band.micro_minor, "window_wh": wh,
-                            "charge_minor": format(amount, "f"),
-                        }, sort_keys=True, separators=(",", ":")))
+                        detail.evidence_refs.append(
+                            "tariff:"
+                            + json.dumps(
+                                {
+                                    "start_ms": a,
+                                    "lower_wh": band.lower_wh,
+                                    "price_micro_minor": band.micro_minor,
+                                    "window_wh": wh,
+                                    "charge_minor": format(amount, "f"),
+                                },
+                                sort_keys=True,
+                                separators=(",", ":"),
+                            )
+                        )
                 fee = settle_period(charges, None)
             else:
                 summary.reason = "MISSING_PRICE"
@@ -258,10 +296,14 @@ class Period:
             if cfg.HasField("cap_minor"):
                 fee = min(fee, cfg.cap_minor)
             detail.currency = cfg.currency
-            detail.estimated_amount_decimal = format(Decimal(fee).scaleb(-CURRENCY_DIGITS[cfg.currency]), "f")
+            detail.estimated_amount_decimal = format(
+                Decimal(fee).scaleb(-CURRENCY_DIGITS[cfg.currency]), "f"
+            )
         detail.evidence_refs.extend(dict.fromkeys(r for r in (self.first_ref, self.last_ref) if r))
         return Fact(
-            plan.snapshot, digest(plan.device, "continuous", str(self.start), str(self.first)), detail,
+            plan.snapshot,
+            digest(plan.device, "continuous", str(self.start), str(self.first)),
+            detail,
             ((plan.source_device, "boundary", cfg.boundary),),
             tuple(
                 (a, b, origin, x, y, self.meter_digest)
@@ -300,9 +342,14 @@ class Meter:
         self.counted = max(end, self.counted)
 
     def advance(
-        self, plan: Continuous, start: int, end: int,
-        first: dict[str, float | None], last: dict[str, float | None],
-        first_ref: str, last_ref: str,
+        self,
+        plan: Continuous,
+        start: int,
+        end: int,
+        first: dict[str, float | None],
+        last: dict[str, float | None],
+        first_ref: str,
+        last_ref: str,
     ) -> list[Fact]:
         """Split before integration. Confirmation may arrive after a period boundary."""
         cfg = plan.snapshot.rule.options.settlement
@@ -311,7 +358,10 @@ class Meter:
         target = first.get("target")
         a, b = first.get(cfg.boundary), last.get(cfg.boundary)
         valid = (
-            a is not None and b is not None and target is not None and end-start <= plan.gap
+            a is not None
+            and b is not None
+            and target is not None
+            and end - start <= plan.gap
             and all(first.get(k) is not None for k in cfg.evidence_roles)
         )
         edges = {start, end}
@@ -336,10 +386,17 @@ class Meter:
         for period in self.periods:
             if period.start < end and period.end > start:
                 period.meter_digest = digest(
-                    period.meter_digest, plan.source_device, plan.mode,
+                    period.meter_digest,
+                    plan.source_device,
+                    plan.mode,
                     next(p for p, role in plan.signals.items() if role == cfg.boundary),
-                    str(period.start), str(period.end), str(start), str(end),
-                    repr(a), repr(b), str(valid),
+                    str(period.start),
+                    str(period.end),
+                    str(start),
+                    str(end),
+                    repr(a),
+                    repr(b),
+                    str(valid),
                 )
         for left, right in pairwise(sorted(edges)):
             period = next(p for p in self.periods if p.start <= left < p.end)
@@ -350,35 +407,39 @@ class Meter:
             outside = recovered = False
             if valid:
                 assert target is not None and a is not None and b is not None
-                slope = (b-a)/(end-start) if plan.mode == "LINEAR" else 0.0
-                x, y = a + slope*(left-start), a + slope*(right-start)
+                slope = (b - a) / (end - start) if plan.mode == "LINEAR" else 0.0
+                x, y = a + slope * (left - start), a + slope * (right - start)
                 if period.pending_start_kwh is None:
                     period.pending_start_kwh = period.meter_kwh
                 meter_increment = (x / 2 + y / 2) * ((right - left) / 3_600_000)
-                delta = x/2 + y/2 - target
+                delta = x / 2 + y / 2 - target
                 variables = dict(first, deviation=delta)
                 allowed = plan.entry.test(variables, []) if plan.entry else True
                 waived = plan.exempt.test(variables, []) if plan.exempt else False
                 inside = (
-                    plan.qualification.test(variables, []) if plan.qualification
+                    plan.qualification.test(variables, [])
+                    if plan.qualification
                     else -plan.lower <= delta <= plan.upper
                 )
                 if allowed is False:
-                    period.excluded += right-left
+                    period.excluded += right - left
                     usable = False
                 elif allowed is None or waived is None or inside is None:
                     period.add_gap(left, right)
                     usable = False
                 elif waived:
-                    period.exempt += right-left
+                    period.exempt += right - left
                     usable = False
                 else:
                     outside = not inside
                     recovered = inside and abs(delta) <= plan.recovery
-                    period.valid += right-left
+                    period.valid += right - left
                     energy = integrate(
-                        (Power(left, x), Power(right, y)), target_kw=target,
-                        upper_kw=plan.upper, lower_kw=plan.lower, mode=plan.mode,
+                        (Power(left, x), Power(right, y)),
+                        target_kw=target,
+                        upper_kw=plan.upper,
+                        lower_kw=plan.lower,
+                        mode=plan.mode,
                         max_gap_ms=plan.gap,
                     )
                     period.actual += energy.actual_kwh

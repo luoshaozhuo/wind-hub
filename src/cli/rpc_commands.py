@@ -103,9 +103,8 @@ def _session(
         target = targets.get(service_id) if isinstance(targets, dict) else None
         required = {"endpoint", "auth_token_ref", "rpc_timeout"}
         optional = {
-            f"{role}_token_ref" for role in (
-                "query", "task", "trial", "replay", "review", "adopt", "config", "control"
-            )
+            f"{role}_token_ref"
+            for role in ("query", "task", "trial", "replay", "review", "adopt", "config", "control")
         }
         if not isinstance(target, dict) or not required <= target.keys() <= required | optional:
             raise ValueError("unregistered CLI target")

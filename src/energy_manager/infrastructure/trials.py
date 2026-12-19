@@ -94,8 +94,10 @@ class TrialController:
                 self.plan.device_ids
             ):
                 commands = [Parse(raw, cmd.GetCommandResultResponse()) for raw in saved.values()]
-                if all(c.device_id == d and self._confirmed(c)
-                       for d, c in zip(saved, commands, strict=True)):
+                if all(
+                    c.device_id == d and self._confirmed(c)
+                    for d, c in zip(saved, commands, strict=True)
+                ):
                     await self.change("ABORTED", "RECOVERY_FEEDBACK_VERIFIED")
                     self.request = ""
 
@@ -110,8 +112,10 @@ class TrialController:
     @property
     def blocked(self) -> bool:
         return self.active and bool(
-            self.request or self.status.phase in {"APPLYING", "UNRESOLVED"}
-            or self.stopping or self._failed_stop
+            self.request
+            or self.status.phase in {"APPLYING", "UNRESOLVED"}
+            or self.stopping
+            or self._failed_stop
         )
 
     @property
@@ -162,8 +166,10 @@ class TrialController:
             status = await self.book.call(self.book.abort, "trial", request)
         except (sqlite3.Error, RuntimeError) as exc:
             if (
-                self.active and request.trial_id == self.status.trial_id
-                and request.farm_id == self.book.farm and request.request_id.strip()
+                self.active
+                and request.trial_id == self.status.trial_id
+                and request.farm_id == self.book.farm
+                and request.request_id.strip()
                 and request.reason.strip()
             ):
                 self._failed_stop = em.TrialAbort()
@@ -405,10 +411,14 @@ class TrialController:
     @staticmethod
     def _confirmed(item: cmd.GetCommandResultResponse) -> bool:
         return (
-            bool(item.command_id) and item.io_settled
-            and item.state == "SUCCEEDED" and item.outcome == "CONFIRMED_SUCCESS"
-            and item.feedback_state == "CONFIRMED" and item.HasField("dispatched_at")
-            and item.HasField("feedback_value") and item.HasField("feedback_at")
+            bool(item.command_id)
+            and item.io_settled
+            and item.state == "SUCCEEDED"
+            and item.outcome == "CONFIRMED_SUCCESS"
+            and item.feedback_state == "CONFIRMED"
+            and item.HasField("dispatched_at")
+            and item.HasField("feedback_value")
+            and item.HasField("feedback_at")
             and item.feedback_at.ToNanoseconds() > item.dispatched_at.ToNanoseconds()
         )
 

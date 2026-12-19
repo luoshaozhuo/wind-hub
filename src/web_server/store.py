@@ -49,8 +49,14 @@ def database(directory: Path, name: str) -> sqlite3.Connection:
     if name == "management":
         previous = "0" * 64
         for seq, row in enumerate(db.execute("SELECT * FROM audit ORDER BY seq"), 1):
-            expected = digest(encode([row["id"], seq, previous, *tuple(row)[4:-1], json.loads(row["detail"])]))
-            if row["seq"] != seq or row["previous_hash"] != previous or row["entry_hash"] != expected:
+            expected = digest(
+                encode([row["id"], seq, previous, *tuple(row)[4:-1], json.loads(row["detail"])])
+            )
+            if (
+                row["seq"] != seq
+                or row["previous_hash"] != previous
+                or row["entry_hash"] != expected
+            ):
                 db.close()
                 raise RuntimeError("审计链校验失败")
             previous = expected
@@ -62,14 +68,22 @@ def audit(request: Request, result: str) -> None:
     last = db.execute("SELECT seq,entry_hash FROM audit ORDER BY seq DESC LIMIT 1").fetchone()
     seq, previous = last or (0, "0" * 64)
     fields = [
-        request.state.actor, "web", request.state.farm, request.state.op, now(),
-        request.method + " " + request.url.path, request.url.path, result,
+        request.state.actor,
+        "web",
+        request.state.farm,
+        request.state.op,
+        now(),
+        request.method + " " + request.url.path,
+        request.url.path,
+        result,
     ]
     detail = {"source": request.client.host if request.client else ""}
     key = secrets.token_hex(16)
     signature = digest(encode([key, seq + 1, previous, *fields, detail]))
-    db.execute("INSERT INTO audit VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
-               (key, seq + 1, previous, signature, *fields, encode(detail)))
+    db.execute(
+        "INSERT INTO audit VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (key, seq + 1, previous, signature, *fields, encode(detail)),
+    )
 
 
 def page(request: Request, items: list, snapshot: str = "") -> dict:
@@ -85,8 +99,15 @@ def page(request: Request, items: list, snapshot: str = "") -> dict:
         return f"{offset}.{signature.hex()}"
 
     start = int(cursor.split(".")[0]) if cursor else 0
-    require(not cursor or (0 < start < len(items) and hmac.compare_digest(cursor, token(start))),
-            409, "列表版本或查询范围已变化")
+    require(
+        not cursor or (0 < start < len(items) and hmac.compare_digest(cursor, token(start))),
+        409,
+        "列表版本或查询范围已变化",
+    )
     end = start + limit
-    return dict(items=items[start:end], total=len(items), snapshot=snapshot,
-                next_cursor=token(end) if end < len(items) else None)
+    return dict(
+        items=items[start:end],
+        total=len(items),
+        snapshot=snapshot,
+        next_cursor=token(end) if end < len(items) else None,
+    )

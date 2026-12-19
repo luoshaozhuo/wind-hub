@@ -224,9 +224,14 @@ class EnergyCycleRunner:
                     ):
                         continue
                     self._archive.offer(
-                        device=device or self._farm, stage="sample", signal=role, unit=unit,
+                        device=device or self._farm,
+                        stage="sample",
+                        signal=role,
+                        unit=unit,
                         source_ns=round(sample.source_timestamp * 1_000_000_000),
-                        value=sample.value, revision=revision, quality=sample.quality,
+                        value=sample.value,
+                        revision=revision,
+                        quality=sample.quality,
                     )
                     self._archived_samples[key] = sample
 
@@ -418,17 +423,25 @@ class EnergyCycleRunner:
                     kind = sample.value.WhichOneof("kind")
                     if kind and kind != "bytes_value" and sample.HasField("source_timestamp"):
                         self._archive.offer(
-                            device=self._farm, stage="compute", signal=f"{channel}.{item.name}",
-                            value=getattr(sample.value, kind), unit=sample.unit,
+                            device=self._farm,
+                            stage="compute",
+                            signal=f"{channel}.{item.name}",
+                            value=getattr(sample.value, kind),
+                            unit=sample.unit,
                             source_ns=sample.source_timestamp.ToNanoseconds(),
-                            revision=calculation.config_hash, cycle=calculation.cycle_id,
+                            revision=calculation.config_hash,
+                            cycle=calculation.cycle_id,
                             quality="GOOD" if sample.valid else "BAD",
                         )
                 self._archive.offer(
-                    device=self._farm, stage="compute", signal=f"{channel}.target",
-                    value=calculation.target, source_ns=observation_time,
+                    device=self._farm,
+                    stage="compute",
+                    signal=f"{channel}.target",
+                    value=calculation.target,
+                    source_ns=observation_time,
                     unit="kW" if channel == "p" else "kvar",
-                    revision=calculation.config_hash, cycle=calculation.cycle_id,
+                    revision=calculation.config_hash,
+                    cycle=calculation.cycle_id,
                 )
             if channel == "p":
                 packet.calculation.p_ctrl_kw = calculation.target

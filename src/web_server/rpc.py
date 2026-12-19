@@ -21,8 +21,9 @@ def binding(r: Request, farm: str, service: str, instance: str = "") -> dict:
 def message(value) -> dict:
     from google.protobuf.json_format import MessageToDict
 
-    return MessageToDict(value, preserving_proto_field_name=True,
-                         always_print_fields_with_no_presence=True)
+    return MessageToDict(
+        value, preserving_proto_field_name=True, always_print_fields_with_no_presence=True
+    )
 
 
 @contextmanager
@@ -44,19 +45,30 @@ def connection(target: dict, method: str, *, common: bool = False):
     require(token, 412, "下游凭据为空")
     options = [("grpc.enable_retries", 0)]
     if target.get("ca_file"):
-        channel = grpc.secure_channel(target["endpoint"],
-                                      grpc.ssl_channel_credentials(Path(target["ca_file"]).read_bytes()),
-                                      options=options)
+        channel = grpc.secure_channel(
+            target["endpoint"],
+            grpc.ssl_channel_credentials(Path(target["ca_file"]).read_bytes()),
+            options=options,
+        )
     else:
         require(target.get("private_network") is True, 412, "需要配置服务证书")
         channel = grpc.insecure_channel(target["endpoint"], options=options)
     try:
-        stub = getattr(import_module(f"contracts.{name}_pb2_grpc"), descriptor.name + "Stub")(channel)
+        stub = getattr(import_module(f"contracts.{name}_pb2_grpc"), descriptor.name + "Stub")(
+            channel
+        )
         yield getattr(stub, method), factory, (("authorization", "Bearer " + token),)
     except grpc.RpcError as exc:
-        status = {"INVALID_ARGUMENT": 400, "FAILED_PRECONDITION": 412, "ABORTED": 409,
-                  "NOT_FOUND": 404, "PERMISSION_DENIED": 403, "ALREADY_EXISTS": 409,
-                  "RESOURCE_EXHAUSTED": 429, "DEADLINE_EXCEEDED": 504}.get(exc.code().name, 503)
+        status = {
+            "INVALID_ARGUMENT": 400,
+            "FAILED_PRECONDITION": 412,
+            "ABORTED": 409,
+            "NOT_FOUND": 404,
+            "PERMISSION_DENIED": 403,
+            "ALREADY_EXISTS": 409,
+            "RESOURCE_EXHAUSTED": 429,
+            "DEADLINE_EXCEEDED": 504,
+        }.get(exc.code().name, 503)
         raise HTTPException(status, f"{method} 调用失败，{exc.code().name}") from exc
     finally:
         channel.close()
@@ -68,8 +80,11 @@ def call(target: dict, method: str, fields: dict | None = None, *, common: bool 
     with connection(target, method, common=common) as (rpc, factory, metadata):
         try:
             request = factory()
-            require(not fields or set(fields).issubset(request.DESCRIPTOR.fields_by_name),
-                    400, "请求字段须使用契约原名")
+            require(
+                not fields or set(fields).issubset(request.DESCRIPTOR.fields_by_name),
+                400,
+                "请求字段须使用契约原名",
+            )
             ParseDict(fields or {}, request)
         except ParseError as exc:
             raise HTTPException(400, "请求与服务契约不一致") from exc
@@ -103,5 +118,12 @@ def cursor(r: Request, snapshot: str, value: str | None = None) -> str:
 
 
 def revision(r: Request, target: dict) -> str:
-    return digest(encode([target["id"], instance_info(target).runtime_instance_id,
-                          call(target, "GetConfig", common=True).config_hash]))
+    return digest(
+        encode(
+            [
+                target["id"],
+                instance_info(target).runtime_instance_id,
+                call(target, "GetConfig", common=True).config_hash,
+            ]
+        )
+    )

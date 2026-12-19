@@ -425,7 +425,10 @@ class StorageServicer(rpc.StorageServiceServicer):
     ) -> None:
         self._backend = backend
         self._trace = ControlTrace(
-            config.service_id, config.tdengine.database.keep, cursor_secret, trace_periods,
+            config.service_id,
+            config.tdengine.database.keep,
+            cursor_secret,
+            trace_periods,
             config.query.max_range_days,
         )
         self._auth = AuthorizationPolicy(config)
@@ -517,8 +520,10 @@ class StorageServicer(rpc.StorageServiceServicer):
         owner = self._auth.require(context, permission="storage.trace", farm=first.farm_id)
         stages = self._auth.producers.get(owner)
         if not stages or any(
-            r.farm_id != first.farm_id or r.instance_id != first.instance_id
-            or r.stage not in stages for r in request.records
+            r.farm_id != first.farm_id
+            or r.instance_id != first.instance_id
+            or r.stage not in stages
+            for r in request.records
         ):
             raise AuthorizationError("invalid control producer scope")
         return await self._backend.run_trace(self._trace.append, request)

@@ -235,8 +235,7 @@ class TrialStore:
         if not rows:
             return "", "", {}
         identities = {
-            (r["request_id"], json.loads(r["decision"])["phase"], r["config_hash"])
-            for r in rows
+            (r["request_id"], json.loads(r["decision"])["phase"], r["config_hash"]) for r in rows
         }
         if len(identities) != 1 or rows[0]["config_hash"] != status.config_hash:
             raise RuntimeError("inconsistent frozen trial command generation")
@@ -439,7 +438,8 @@ class TrialStore:
                 self._db.execute(
                     """DELETE FROM em_receipt WHERE rowid IN (
                     SELECT rowid FROM em_receipt WHERE method='ListTrialRounds'
-                    AND at_ms<? LIMIT 64)""", (now - 900_000,)
+                    AND at_ms<? LIMIT 64)""",
+                    (now - 900_000,),
                 )
                 snapshot = self._freeze(request.trial_id)
             page = em.TrialPage()
@@ -456,8 +456,11 @@ class TrialStore:
                         bytes.fromhex(snapshot["status"]) if frozen else row["status"]
                     )
                     detail = page.rounds.add(
-                        status=status, case_no=row["case_no"], repeat_no=row["repeat_no"],
-                        device_ids=plan.device_ids, cycle_ids=status.cycle_ids,
+                        status=status,
+                        case_no=row["case_no"],
+                        repeat_no=row["repeat_no"],
+                        device_ids=plan.device_ids,
+                        cycle_ids=status.cycle_ids,
                     )
                     if row["start_ms"] is not None:
                         detail.started_at.FromMilliseconds(row["start_ms"])
@@ -470,12 +473,20 @@ class TrialStore:
                     """SELECT * FROM em_trial WHERE farm_id=? AND rowid<=?
                     AND start_ms<=? AND (start_ms<? OR id>?)
                     ORDER BY start_ms DESC,id LIMIT ?""",
-                    (self.farm, snapshot["limit"], snapshot["time"], snapshot["time"],
-                     snapshot["after"], size + 1),
+                    (
+                        self.farm,
+                        snapshot["limit"],
+                        snapshot["time"],
+                        snapshot["time"],
+                        snapshot["after"],
+                        size + 1,
+                    ),
                 ).fetchall()
                 for row in rows[:size]:
                     if row["id"] == snapshot["active"]:
-                        page.trials.append(em.TrialStatus.FromString(bytes.fromhex(snapshot["status"])))
+                        page.trials.append(
+                            em.TrialStatus.FromString(bytes.fromhex(snapshot["status"]))
+                        )
                     else:
                         page.trials.append(self._status(row))
                     snapshot["time"], snapshot["after"] = row["start_ms"], row["id"]
@@ -494,17 +505,22 @@ class TrialStore:
             self._row(trial)
             last = self._db.execute(
                 "SELECT round_no,status,end_ms FROM em_round WHERE trial_id=? "
-                "ORDER BY round_no DESC LIMIT 1", (trial,)
+                "ORDER BY round_no DESC LIMIT 1",
+                (trial,),
             ).fetchone()
             return {
-                "limit": last[0] if last else 0, "active": last[0] if last else None,
-                "status": last[1].hex() if last else "", "end": last[2] if last else None,
+                "limit": last[0] if last else 0,
+                "active": last[0] if last else None,
+                "status": last[1].hex() if last else "",
+                "end": last[2] if last else None,
                 "after": 0,
             }
         latest = self._db.execute("SELECT coalesce(max(rowid),0) FROM em_trial").fetchone()[0]
         pending = self.pending()
         return {
-            "limit": latest, "time": 2**63 - 1, "after": "",
+            "limit": latest,
+            "time": 2**63 - 1,
+            "after": "",
             "active": pending[0].trial_id if pending else None,
             "status": _wire(pending[0]).hex() if pending else "",
         }

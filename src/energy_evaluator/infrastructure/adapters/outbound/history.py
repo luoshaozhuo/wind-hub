@@ -39,7 +39,8 @@ class History:
             or not selector.wind_farm_id
             or not selector.point_table_id
             or set(selector.point_ids) != signals.keys()
-            or not signals or len({v[2] for v in signals.values()}) != len(signals)
+            or not signals
+            or len({v[2] for v in signals.values()}) != len(signals)
         ):
             raise ValueError("历史查询范围无效")
         left, right = ms(selector.start_time), ms(selector.end_time)
@@ -102,7 +103,8 @@ class History:
                             else:
                                 values[role] = None
                         yield (
-                            at, values,
+                            at,
+                            values,
                             "storage:" + sha256(prefix + encode(row)).hexdigest(),
                         )
                 if page.complete:

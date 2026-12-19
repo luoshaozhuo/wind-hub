@@ -12,9 +12,23 @@ from typing import Any
 from contracts import storage_service_pb2 as pb
 
 _COLUMNS = (
-    "source_ns", "received_ns", "seq", "clock_source", "sync_quality", "resolution_ns",
-    "config_hash", "cycle_id", "request_id", "command_id", "trial_id", "round_no",
-    "signal_id", "unit", "quality", "encoded_value", "evidence_id",
+    "source_ns",
+    "received_ns",
+    "seq",
+    "clock_source",
+    "sync_quality",
+    "resolution_ns",
+    "config_hash",
+    "cycle_id",
+    "request_id",
+    "command_id",
+    "trial_id",
+    "round_no",
+    "signal_id",
+    "unit",
+    "quality",
+    "encoded_value",
+    "evidence_id",
 )
 _TAGS = ("farm_id", "device_id", "instance_id", "stage")
 _SCHEMA = """(
@@ -26,8 +40,12 @@ _SCHEMA = """(
  encoded_value VARBINARY(4096), evidence_id VARCHAR(128), digest VARCHAR(64)
 ) TAGS (farm_id VARCHAR(128), device_id VARCHAR(128), instance_id VARCHAR(128), stage VARCHAR(32))"""
 _LIMITS = {
-    "clock_source": 64, "sync_quality": 32, "config_hash": 64, "unit": 32,
-    "quality": 32, "stage": 32,
+    "clock_source": 64,
+    "sync_quality": 32,
+    "config_hash": 64,
+    "unit": 32,
+    "quality": 32,
+    "stage": 32,
 }
 
 
@@ -39,14 +57,22 @@ def _literal(value: str, maximum: int = 128) -> str:
 
 def _fields(item: pb.ControlRecord) -> str:
     if (
-        not all(v.strip() for v in (
-            item.farm_id, item.device_id, item.instance_id, item.signal_id,
-            item.clock_source, item.sync_quality, item.config_hash, item.quality,
-            item.evidence_id,
-        ))
-        or item.evidence_id != hashlib.sha256(
-            f"{item.instance_id}:{item.seq}:{item.signal_id}".encode()
-        ).hexdigest()
+        not all(
+            v.strip()
+            for v in (
+                item.farm_id,
+                item.device_id,
+                item.instance_id,
+                item.signal_id,
+                item.clock_source,
+                item.sync_quality,
+                item.config_hash,
+                item.quality,
+                item.evidence_id,
+            )
+        )
+        or item.evidence_id
+        != hashlib.sha256(f"{item.instance_id}:{item.seq}:{item.signal_id}".encode()).hexdigest()
         or not 0 < item.seq < 2**63
         or not 0 < item.resolution_ns < 2**63
         or item.received_ns <= 0
@@ -88,7 +114,10 @@ class ControlTrace:
     """所有写操作在后端工作线程内串行，超时调用仍持有写锁直到退出。"""
 
     def __init__(
-        self, service: str, keep: str, secret: bytes,
+        self,
+        service: str,
+        keep: str,
+        secret: bytes,
         periods: dict[tuple[str, str, str, str], int] | None = None,
         max_range_days: int = 31,
     ) -> None:
@@ -128,12 +157,14 @@ class ControlTrace:
                 lease.remaining()
                 digest = hashlib.sha256(item.SerializeToString(deterministic=True)).hexdigest()
                 table = self._database + ".c_" + hashlib.sha256(tags.encode()).hexdigest()
-                old = list(db.query(
-                    f"SELECT digest FROM {self._stable} "
-                    f"WHERE farm_id={_literal(item.farm_id)} "
-                    f"AND instance_id={_literal(item.instance_id)} "
-                    f"AND evidence_id={_literal(item.evidence_id)} LIMIT 1"
-                ))
+                old = list(
+                    db.query(
+                        f"SELECT digest FROM {self._stable} "
+                        f"WHERE farm_id={_literal(item.farm_id)} "
+                        f"AND instance_id={_literal(item.instance_id)} "
+                        f"AND evidence_id={_literal(item.evidence_id)} LIMIT 1"
+                    )
+                )
                 if old:
                     ack.item_status.append("duplicate" if old[0][0] == digest else "conflict")
                     continue
@@ -154,11 +185,15 @@ class ControlTrace:
     ) -> pb.TracePage | pb.CoveragePage:
         """游标仅对原始身份、范围及方法有效，空结果不假定有可用数据。"""
         if (
-            not query.device_id.strip() or not query.farm_id.strip()
+            not query.device_id.strip()
+            or not query.farm_id.strip()
             or query.to_ns - query.from_ns > self._range
-            or not 0 <= query.from_ns < query.to_ns or not 1 <= query.limit <= 500
-            or any(query.HasField(k) and not getattr(query, k).strip()
-                   for k in ("trial_id", "signal_id"))
+            or not 0 <= query.from_ns < query.to_ns
+            or not 1 <= query.limit <= 500
+            or any(
+                query.HasField(k) and not getattr(query, k).strip()
+                for k in ("trial_id", "signal_id")
+            )
         ):
             raise ValueError("invalid trace scope")
         scope = pb.TraceQuery()
@@ -184,12 +219,14 @@ class ControlTrace:
         )
         if query.trial_id:
             trial = _literal(query.trial_id)
-            requests = list(db.query(
-                f"SELECT DISTINCT request_id FROM {self._stable} "
-                f"WHERE farm_id={_literal(query.farm_id)} AND device_id={_literal(query.device_id)} "
-                f"AND archived_at<={watermark} "
-                f"AND trial_id={trial} AND stage='output' LIMIT 2049"
-            ))
+            requests = list(
+                db.query(
+                    f"SELECT DISTINCT request_id FROM {self._stable} "
+                    f"WHERE farm_id={_literal(query.farm_id)} AND device_id={_literal(query.device_id)} "
+                    f"AND archived_at<={watermark} "
+                    f"AND trial_id={trial} AND stage='output' LIMIT 2049"
+                )
+            )
             if len(requests) > 2048:
                 raise ValueError("narrow trial range")
             ids = ",".join(_literal(r[0]) for r in requests if r[0])
@@ -200,11 +237,13 @@ class ControlTrace:
         lease.remaining()
         if coverage:
             return self._coverage(db, lease, query, where, key, watermark, offset)
-        rows = list(db.query(
-            f"SELECT {','.join((*_TAGS, *_COLUMNS))},digest FROM {self._stable} WHERE {where} "
-            f"ORDER BY source_ns,instance_id,seq,archived_at LIMIT {query.limit + 1} OFFSET {offset}"
-        ))
-        result = pb.TracePage(records=[_record(r) for r in rows[:query.limit]])
+        rows = list(
+            db.query(
+                f"SELECT {','.join((*_TAGS, *_COLUMNS))},digest FROM {self._stable} WHERE {where} "
+                f"ORDER BY source_ns,instance_id,seq,archived_at LIMIT {query.limit + 1} OFFSET {offset}"
+            )
+        )
+        result = pb.TracePage(records=[_record(r) for r in rows[: query.limit]])
         if len(rows) > query.limit:
             result.next_cursor = self._cursor(key, watermark, offset + query.limit)
         if not rows and not offset:
@@ -212,20 +251,31 @@ class ControlTrace:
         return result
 
     def _coverage(
-        self, db: Any, lease: Any, query: pb.TraceQuery, where: str, key: bytes,
-        watermark: int, offset: int,
+        self,
+        db: Any,
+        lease: Any,
+        query: pb.TraceQuery,
+        where: str,
+        key: bytes,
+        watermark: int,
+        offset: int,
     ) -> pb.CoveragePage:
-        rows = list(db.query(
-            "SELECT signal_id,config_hash,MIN(source_ns),MAX(source_ns),"
-            "COUNT(*),SUM(CASE WHEN quality='GOOD' THEN 1 ELSE 0 END),COUNT(source_ns) "
-            f"FROM {self._stable} WHERE {where} GROUP BY signal_id,config_hash "
-            f"ORDER BY signal_id,config_hash LIMIT {query.limit + 1} OFFSET {offset}"
-        ))
+        rows = list(
+            db.query(
+                "SELECT signal_id,config_hash,MIN(source_ns),MAX(source_ns),"
+                "COUNT(*),SUM(CASE WHEN quality='GOOD' THEN 1 ELSE 0 END),COUNT(source_ns) "
+                f"FROM {self._stable} WHERE {where} GROUP BY signal_id,config_hash "
+                f"ORDER BY signal_id,config_hash LIMIT {query.limit + 1} OFFSET {offset}"
+            )
+        )
         result = pb.CoveragePage()
         budget = 100_000
-        for signal, revision, first, last, count, good, timed in rows[:query.limit]:
+        for signal, revision, first, last, count, good, timed in rows[: query.limit]:
             item = result.items.add(
-                signal_id=signal, config_hash=revision, good=good, bad=count-good,
+                signal_id=signal,
+                config_hash=revision,
+                good=good,
+                bad=count - good,
                 retention_cutoff_ns=time.time_ns() - self._keep * 86400_000_000_000,
             )
             if first is not None:

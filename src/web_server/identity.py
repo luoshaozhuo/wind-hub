@@ -48,8 +48,9 @@ class Preferences(Form):
 
 def password_hash(password: str, salt: str = "") -> str:
     salt = salt or secrets.token_hex(16)
-    key = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=2**15, r=8, p=3,
-                         maxmem=64 * 1024**2)
+    key = hashlib.scrypt(
+        password.encode(), salt=bytes.fromhex(salt), n=2**15, r=8, p=3, maxmem=64 * 1024**2
+    )
     return salt + "." + key.hex()
 
 
@@ -60,19 +61,25 @@ def initialize(db: sqlite3.Connection, password: str) -> None:
         raise ValueError("首次启动需要至少十二位的管理员密码")
     with db:
         db.executemany("INSERT INTO role VALUES(?,?)", [(role, role) for role in ROLES])
-        db.execute("INSERT INTO account VALUES('admin','管理员',?,'','',1,1)",
-                   (password_hash(password),))
+        db.execute(
+            "INSERT INTO account VALUES('admin','管理员',?,'','',1,1)", (password_hash(password),)
+        )
         db.execute("INSERT INTO domain_grant VALUES('admin',?,'web')", (ADMIN,))
 
 
 def user(db: sqlite3.Connection, uid: str) -> dict:
     row = db.execute(
         "SELECT id,name,phone,email,enabled,version,role_id AS role FROM account "
-        "JOIN domain_grant ON user_id=id WHERE id=? AND domain='web'", (uid,)
+        "JOIN domain_grant ON user_id=id WHERE id=? AND domain='web'",
+        (uid,),
     ).fetchone()
     require(row, 404, "账号不存在")
-    farms = [r[0] for r in db.execute(
-        "SELECT farm_id FROM grant_scope WHERE user_id=? ORDER BY farm_id", (uid,))]
+    farms = [
+        r[0]
+        for r in db.execute(
+            "SELECT farm_id FROM grant_scope WHERE user_id=? ORDER BY farm_id", (uid,)
+        )
+    ]
     return {**row, "enabled": bool(row["enabled"]), "farm_ids": farms}
 
 
@@ -96,22 +103,31 @@ def authenticate(r: Request) -> None:
     token = r.cookies.get(COOKIE, "")
     db = r.app.state.db
     sid = digest(token.encode())
-    row = db.execute("SELECT * FROM session WHERE token_hash=? AND revoked_ms IS NULL "
-                     "AND expires_ms>? AND last_ms>?", (sid, now(), now() - 1800000)).fetchone()
+    row = db.execute(
+        "SELECT * FROM session WHERE token_hash=? AND revoked_ms IS NULL "
+        "AND expires_ms>? AND last_ms>?",
+        (sid, now(), now() - 1800000),
+    ).fetchone()
     require(row, 401, "请重新登录")
     r.state.actor = row["user_id"]
     r.state.user = user(db, r.state.actor)
     r.state.sid = sid
     require(r.state.user["enabled"], 401, "账号已停用")
     if r.method != "GET":
-        require(hmac.compare_digest(row["csrf_hash"], digest(r.headers.get("X-CSRF-Token", "").encode())),
-                403, "防伪凭据无效")
+        require(
+            hmac.compare_digest(
+                row["csrf_hash"], digest(r.headers.get("X-CSRF-Token", "").encode())
+            ),
+            403,
+            "防伪凭据无效",
+        )
     db.execute("UPDATE session SET last_ms=? WHERE token_hash=?", (now(), sid))
 
 
 def preferences(r: Request) -> dict:
-    row = r.app.state.db.execute("SELECT farm_id,settings FROM preference WHERE user_id=?",
-                                 (r.state.actor,)).fetchone()
+    row = r.app.state.db.execute(
+        "SELECT farm_id,settings FROM preference WHERE user_id=?", (r.state.actor,)
+    ).fetchone()
     if not row:
         return {}
     return {**json.loads(row[1]), "farm_id": row[0]}
@@ -119,27 +135,41 @@ def preferences(r: Request) -> dict:
 
 def info(r: Request, response: Response, token: str) -> dict:
     response.headers["X-CSRF-Token"] = csrf(r, token)
-    return dict(current=user(r.app.state.db, r.state.actor), preferences=preferences(r),
-                label="Wind Hub", passwordRequired=True)
+    return dict(
+        current=user(r.app.state.db, r.state.actor),
+        preferences=preferences(r),
+        label="Wind Hub",
+        passwordRequired=True,
+    )
 
 
 @router.post("/sessions")
 def login(r: Request, response: Response, form: Login) -> dict:
     db = r.app.state.db
-    failures = db.execute("SELECT count(*) FROM audit WHERE action='POST /api/v1/sessions' "
-                          "AND result='失败' AND at_ms>?", (now() - 60000,)).fetchone()[0]
+    failures = db.execute(
+        "SELECT count(*) FROM audit WHERE action='POST /api/v1/sessions' "
+        "AND result='失败' AND at_ms>?",
+        (now() - 60000,),
+    ).fetchone()[0]
     require(failures < 30, 429, "登录失败次数过多")
     account = db.execute("SELECT * FROM account WHERE id=?", (form.id,)).fetchone()
     stored = account["password_hash"] if account else "0" * 32
     candidate = password_hash(form.password.get_secret_value(), stored.split(".")[0])
-    require(hmac.compare_digest(candidate, stored) and account and account["enabled"],
-            401, "账号或密码错误")
+    require(
+        hmac.compare_digest(candidate, stored) and account and account["enabled"],
+        401,
+        "账号或密码错误",
+    )
     r.state.actor = form.id
     token = secrets.token_urlsafe(32)
-    db.execute("UPDATE session SET revoked_ms=? WHERE token_hash=?",
-               (now(), digest(r.cookies.get(COOKIE, "").encode())))
-    db.execute("INSERT INTO session VALUES(?,?,?,?,?,NULL)",
-               (digest(token.encode()), form.id, digest(csrf(r, token).encode()), now()+28800000, now()))
+    db.execute(
+        "UPDATE session SET revoked_ms=? WHERE token_hash=?",
+        (now(), digest(r.cookies.get(COOKIE, "").encode())),
+    )
+    db.execute(
+        "INSERT INTO session VALUES(?,?,?,?,?,NULL)",
+        (digest(token.encode()), form.id, digest(csrf(r, token).encode()), now() + 28800000, now()),
+    )
     response.set_cookie(COOKIE, token, secure=True, httponly=True, samesite="strict")
     return info(r, response, token)
 
@@ -151,7 +181,9 @@ def current(r: Request, response: Response) -> dict:
 
 @router.delete("/sessions/current")
 def logout(r: Request, response: Response) -> dict:
-    r.app.state.db.execute("UPDATE session SET revoked_ms=? WHERE token_hash=?", (now(), r.state.sid))
+    r.app.state.db.execute(
+        "UPDATE session SET revoked_ms=? WHERE token_hash=?", (now(), r.state.sid)
+    )
     response.delete_cookie(COOKIE, secure=True, httponly=True)
     return dict(current=None, passwordRequired=True, label="")
 
@@ -165,8 +197,9 @@ def preference(r: Request, form: Preferences) -> dict:
         require(form.farm_id in r.app.state.project.farms(), 404, "风场不存在")
     data = preferences(r) | form.model_dump(exclude_unset=True)
     farm = data.pop("farm_id", None)
-    r.app.state.db.execute("INSERT OR REPLACE INTO preference VALUES(?,?,?)",
-                           (r.state.actor, farm, encode(data)))
+    r.app.state.db.execute(
+        "INSERT OR REPLACE INTO preference VALUES(?,?,?)", (r.state.actor, farm, encode(data))
+    )
     return preferences(r)
 
 
@@ -183,9 +216,17 @@ def create(r: Request, form: Edit) -> dict:
     require(form.name and form.password and form.role == "只读用户" and not form.farm_ids)
     db = r.app.state.db
     uid = secrets.token_hex(12)
-    db.execute("INSERT INTO account VALUES(?,?,?,?,?,?,1)",
-               (uid, form.name, password_hash(form.password.get_secret_value()),
-                form.phone or "", form.email or "", form.enabled is not False))
+    db.execute(
+        "INSERT INTO account VALUES(?,?,?,?,?,?,1)",
+        (
+            uid,
+            form.name,
+            password_hash(form.password.get_secret_value()),
+            form.phone or "",
+            form.email or "",
+            form.enabled is not False,
+        ),
+    )
     grants(r, uid, form.role, form.farm_ids or [])
     return user(db, uid)
 
@@ -247,7 +288,9 @@ def modify(r: Request, uid: str, form: Edit) -> dict:
         db.execute("UPDATE session SET revoked_ms=? WHERE user_id=?", (now(), uid))
     data = old | values
     secret = password_hash(form.password.get_secret_value()) if form.password else None
-    db.execute("UPDATE account SET name=?,phone=?,email=?,enabled=?,password_hash=coalesce(?,password_hash),"
-               "version=version+1 WHERE id=?", (data["name"], data["phone"], data["email"],
-                                                data["enabled"], secret, uid))
+    db.execute(
+        "UPDATE account SET name=?,phone=?,email=?,enabled=?,password_hash=coalesce(?,password_hash),"
+        "version=version+1 WHERE id=?",
+        (data["name"], data["phone"], data["email"], data["enabled"], secret, uid),
+    )
     return user(db, uid)

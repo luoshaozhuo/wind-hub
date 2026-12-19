@@ -57,8 +57,13 @@ def scenarios(target: dict) -> dict[str, str]:
     while True:
         page = call(target, "ListScenarios", dict(page_size=500, page_token=token))
         for item in page.scenarios:
-            require(item.scenario_id not in versions and item.active_version in item.available_versions
-                    and item.active_version, 502, "生成方案版本无效")
+            require(
+                item.scenario_id not in versions
+                and item.active_version in item.available_versions
+                and item.active_version,
+                502,
+                "生成方案版本无效",
+            )
             versions[item.scenario_id] = item.active_version
         token = page.next_page_token
         if not token:
@@ -67,7 +72,9 @@ def scenarios(target: dict) -> dict[str, str]:
         seen.add(token)
 
 
-def states(r: Request, farm: str, table: str, base: str, key: str = "", *, editing: bool = False) -> list:
+def states(
+    r: Request, farm: str, table: str, base: str, key: str = "", *, editing: bool = False
+) -> list:
     authorize(r, farm)
     require(table in TASKS)
     project = r.app.state.project
@@ -81,16 +88,27 @@ def states(r: Request, farm: str, table: str, base: str, key: str = "", *, editi
                 continue
             rows = db.execute(
                 f"SELECT t.id,t.enabled FROM {table} t JOIN {parent} s ON s.id=t.{owner} "
-                "WHERE s.id=? AND s.farm_id=? ORDER BY t.id", (target["id"], farm),
+                "WHERE s.id=? AND s.farm_id=? ORDER BY t.id",
+                (target["id"], farm),
             )
             info = None
             failure = None
             for ident, enabled in rows:
                 if key and ident != key:
                     continue
-                item = dict(id=ident, service_id=target["id"], enabled=bool(enabled), desired=None,
-                            actual=None, ready=None, running=None, observed_at=None, reason=None,
-                            actions=[], runtime_instance_id=None)
+                item = dict(
+                    id=ident,
+                    service_id=target["id"],
+                    enabled=bool(enabled),
+                    desired=None,
+                    actual=None,
+                    ready=None,
+                    running=None,
+                    observed_at=None,
+                    reason=None,
+                    actions=[],
+                    runtime_instance_id=None,
+                )
                 items.append(item)
                 try:
                     if failure:
@@ -100,8 +118,11 @@ def states(r: Request, farm: str, table: str, base: str, key: str = "", *, editi
                             binding(r, farm, service, target["id"])
                             identity = instance_info(target)
                             status = call(target, "GetServiceStatus", common=True)
-                            require(status.config_hash and (editing or status.config_hash == version),
-                                    409, "任务运行版本与工作库不一致")
+                            require(
+                                status.config_hash and (editing or status.config_hash == version),
+                                409,
+                                "任务运行版本与工作库不一致",
+                            )
                             methods = set(call(target, "GetCapabilities", common=True).rpc_names)
                             require("Get" + noun in methods, 412, "服务缺少任务查询能力")
                             versions = {}
@@ -124,16 +145,22 @@ def states(r: Request, farm: str, table: str, base: str, key: str = "", *, editi
                         for dependency in status.dependencies:
                             if dependency.dependency_type != "simulation_generation":
                                 continue
-                            generation = call(target, "GetGeneration", {"id": dependency.name}).generation
+                            generation = call(
+                                target, "GetGeneration", {"id": dependency.name}
+                            ).generation
                             require(generation.generation_id == dependency.name, 502)
                             if generation.scenario_id == ident and generation.actual_state not in {
-                                "STOPPED", "COMPLETED", "CANCELLED"
+                                "STOPPED",
+                                "COMPLETED",
+                                "CANCELLED",
                             }:
                                 active.append(generation)
                         require(len(active) <= 1, 409, "同场景存在多个运行实例")
-                        state = message(active[0]) if active else {
-                            "actual_state": "STOPPED", "desired_state": "STOPPED"
-                        }
+                        state = (
+                            message(active[0])
+                            if active
+                            else {"actual_state": "STOPPED", "desired_state": "STOPPED"}
+                        )
                         item["generation_id"] = active[0].generation_id if active else ""
                     else:
                         reply = message(call(target, "Get" + noun, query))
@@ -144,23 +171,41 @@ def states(r: Request, farm: str, table: str, base: str, key: str = "", *, editi
                             field = "task_id" if noun == "TaskState" else noun.lower() + "_id"
                             require(state.get(field) == ident, 502, "任务身份错误")
                     actual = state.get("actual_state", state.get("actual", state.get("state")))
-                    desired = state.get("desired_state", state.get("desired", state.get("requested")))
+                    desired = state.get(
+                        "desired_state", state.get("desired", state.get("requested"))
+                    )
                     running = {"RUNNING": True, "STOPPED": False, "DISABLED": False}.get(actual)
                     if isinstance(desired, bool):
                         desired = "RUNNING" if desired else "STOPPED"
-                    revision = status.config_hash if noun in {"Generation", "TaskState"} else state.get("revision")
+                    revision = (
+                        status.config_hash
+                        if noun in {"Generation", "TaskState"}
+                        else state.get("revision")
+                    )
                     stop = running is True or desired == "RUNNING"
-                    method = "SetTaskState" if noun == "TaskState" else ("Stop" if stop else "Start") + noun
+                    method = (
+                        "SetTaskState"
+                        if noun == "TaskState"
+                        else ("Stop" if stop else "Start") + noun
+                    )
                     capable = method in methods and bool(target["credentials"].get(method))
                     ready = status.runtime_state == 2 and bool(revision) and capable
                     actionable = running is not None or (service == "energy_evaluator" and stop)
                     item["enabled"] = bool(enabled and state.get("enabled", True))
-                    item.update(runtime_instance_id=info.runtime_instance_id, ready=ready, actual=actual,
-                                desired=desired, running=running, observed_at=stamp(now()),
-                                reason=state.get("reason", state.get("last_error")),
-                                revision=revision, config_hash=status.config_hash,
-                                actions=["stop" if stop else "start"]
-                                if item["enabled"] and ready and actionable else [])
+                    item.update(
+                        runtime_instance_id=info.runtime_instance_id,
+                        ready=ready,
+                        actual=actual,
+                        desired=desired,
+                        running=running,
+                        observed_at=stamp(now()),
+                        reason=state.get("reason", state.get("last_error")),
+                        revision=revision,
+                        config_hash=status.config_hash,
+                        actions=["stop" if stop else "start"]
+                        if item["enabled"] and ready and actionable
+                        else [],
+                    )
                     if not capable or not revision:
                         item["reason"] = "缺少任务操作能力、授权或可信修订"
                 except HTTPException as exc:
@@ -194,10 +239,24 @@ def act(r: Request, response: Response, farm: str, table: str, hash: str, body: 
     require(len(rows) == 1 and body["action"] in rows[0]["actions"], 412)
     current = rows[0]
     check = consume(r, "admin.runtime.tasks", {**body, "table": table})
-    require(check["farm_id"] == farm and check["version"] == hash and all(
-        current.get(k) == check["targets"][0].get(k) for k in
-        ("runtime_instance_id", "service_id", "revision", "running", "desired", "actual",
-         "generation_id", "scenario_version")), 409)
+    require(
+        check["farm_id"] == farm
+        and check["version"] == hash
+        and all(
+            current.get(k) == check["targets"][0].get(k)
+            for k in (
+                "runtime_instance_id",
+                "service_id",
+                "revision",
+                "running",
+                "desired",
+                "actual",
+                "generation_id",
+                "scenario_version",
+            )
+        ),
+        409,
+    )
     _, service, _, noun = TASKS[table]
     target = binding(r, farm, service, current["service_id"])
     start = body["action"] == "start"
@@ -210,8 +269,10 @@ def act(r: Request, response: Response, farm: str, table: str, hash: str, body: 
         call(target, "SetTaskState", query)
     else:
         field = ("scenario_id" if start else "generation_id") if noun == "Generation" else "id"
-        query = {field: current["generation_id"] if field == "generation_id" else key,
-                 "expected_revision": current["revision"]}
+        query = {
+            field: current["generation_id"] if field == "generation_id" else key,
+            "expected_revision": current["revision"],
+        }
         if noun == "Generation" and start:
             query["scenario_version"] = current["scenario_version"]
         result = call(target, ("Start" if start else "Stop") + noun, query)
@@ -229,11 +290,18 @@ def act(r: Request, response: Response, farm: str, table: str, hash: str, body: 
         fresh["reason"] = exc.detail
     state = "SUCCEEDED" if fresh["running"] is start else "PENDING"
     response.headers["Location"] = "/api/v1/operations/" + r.state.op
-    return dict(operation_id=r.state.op, state=state, items=[dict(fresh, target_id=key, state=state, requested_running=start)])
+    return dict(
+        operation_id=r.state.op,
+        state=state,
+        items=[dict(fresh, target_id=key, state=state, requested_running=start)],
+    )
 
 
 def same_task(expected: dict, actual: dict, start: bool) -> bool:
-    if not all(expected[k] == actual.get(k) for k in ("id", "service_id", "runtime_instance_id", "config_hash")):
+    if not all(
+        expected[k] == actual.get(k)
+        for k in ("id", "service_id", "runtime_instance_id", "config_hash")
+    ):
         return False
     return not start or expected.get("generation_id") == actual.get("generation_id")
 
@@ -252,17 +320,29 @@ def command_check(r: Request, data: dict) -> dict:
     with closing(read(project.path)) as db:
         policies = validate_policies(db)
         policy = policies.get(data["operation_id"])
-        require(policy and policy.farm_id == farm and policy.enabled and policy.kind == "operation", 403)
+        require(
+            policy and policy.farm_id == farm and policy.enabled and policy.kind == "operation", 403
+        )
         signal = policies[policy.operation_spec.output_role]
         at = now()
-        require(all(p.enabled and p.farm_id == farm and p.from_ms <= at and (not p.to_ms or at < p.to_ms)
-                    for p in (policy, signal)), 412, "操作或输出策略已失效")
+        require(
+            all(
+                p.enabled
+                and p.farm_id == farm
+                and p.from_ms <= at
+                and (not p.to_ms or at < p.to_ms)
+                for p in (policy, signal)
+            ),
+            412,
+            "操作或输出策略已失效",
+        )
         output = signal.signal_spec
         require(output.device_id == device and output.approved_digest, 412)
         points = db.execute(
             "SELECT t.point_name FROM inst_device_view d JOIN pt_table_view t "
             "ON d.point_table_name=t.table_name AND d.protocol=t.protocol "
-            "WHERE d.id=? AND d.farm_id=? AND d.enabled=1 AND t.business_point_name=?", (device, farm, output.point)
+            "WHERE d.id=? AND d.farm_id=? AND d.enabled=1 AND t.business_point_name=?",
+            (device, farm, output.point),
         ).fetchall()
         require(len(points) == 1, 412)
     actual = call(target, "GetDevice", {"id": device}).device
@@ -275,32 +355,65 @@ def command_check(r: Request, data: dict) -> dict:
         value = r.app.state.config.get("mode_codes", {}).get(policy.id, {}).get(value)
     require(type(value) in (float, int, bool))
     require(value == op.value if op.HasField("value") else op.minimum <= value <= op.maximum)
-    return dict(resolved_value=value, version=version, count=1, instance=info.runtime_instance_id, point_id=points[0][0],
-                revision=actual.revision, targets=[dict(device_id=device, operation_id=policy.id,
-                                                        observed_at=stamp(now()), current=actual.availability)])
+    return dict(
+        resolved_value=value,
+        version=version,
+        count=1,
+        instance=info.runtime_instance_id,
+        point_id=points[0][0],
+        revision=actual.revision,
+        targets=[
+            dict(
+                device_id=device,
+                operation_id=policy.id,
+                observed_at=stamp(now()),
+                current=actual.availability,
+            )
+        ],
+    )
 
 
 @router.post("/commands", status_code=202)
 def command(r: Request, body: dict) -> dict:
     check = command_check(r, body)
     saved = consume(r, "commands", body)
-    require(all(saved[k] == check[k] for k in ("instance", "point_id", "revision", "version", "resolved_value")), 409)
+    require(
+        all(
+            saved[k] == check[k]
+            for k in ("instance", "point_id", "revision", "version", "resolved_value")
+        ),
+        409,
+    )
     value = check["resolved_value"]
     require(isinstance(value, (int, float, bool)))
     field = "bool_value" if isinstance(value, bool) else "double_value"
-    request = dict(device_id=body["device_id"], point_id=check["point_id"], value={field: value},
-                   expires_at=body["expires_at"], expected_revision=check["revision"],
-                   request_id=r.state.op, operation_id=body["operation_id"])
+    request = dict(
+        device_id=body["device_id"],
+        point_id=check["point_id"],
+        value={field: value},
+        expires_at=body["expires_at"],
+        expected_revision=check["revision"],
+        request_id=r.state.op,
+        operation_id=body["operation_id"],
+    )
     target = binding(r, body["farm_id"], "commander")
     db = r.app.state.db
     with db:
-        db.execute("INSERT INTO operation_item VALUES('web',?,'command',?,?,?,'pending',NULL)",
-                   (r.state.op, body["device_id"], r.state.op, target["id"]))
+        db.execute(
+            "INSERT INTO operation_item VALUES('web',?,'command',?,?,?,'pending',NULL)",
+            (r.state.op, body["device_id"], r.state.op, target["id"]),
+        )
     result = message(call(target, "SubmitCommand", request))
     require(result["accepted"], 412, result["error_code"])
     require(result["request_id"] == r.state.op, 502)
     bind_receipt(r, r.state.op, target["id"], body["device_id"], result["command_id"])
-    result.update(encoded=None, readback=None, farm_id=body["farm_id"], device_id=body["device_id"], operation_id=body["operation_id"])
+    result.update(
+        encoded=None,
+        readback=None,
+        farm_id=body["farm_id"],
+        device_id=body["device_id"],
+        operation_id=body["operation_id"],
+    )
     result["outcome"] = result["outcome"].lower() or "unknown"
     return result
 

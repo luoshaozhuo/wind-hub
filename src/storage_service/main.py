@@ -94,10 +94,16 @@ def _reload_manager(
         # Only additive immutable semantic pins are safe to apply live.
         # Existing Kafka partitions and TDengine statements remain owned
         # by this process; old identity bindings are never replaced.
-        updated = await resolve_periods(
-            bootstrap, candidate, os.getenv("WIND_HUB_TRACE_EM_ID", ""),
-            os.getenv("WIND_HUB_TRACE_FARM_ID", ""),
-        ) if periods is not None else {}
+        updated = (
+            await resolve_periods(
+                bootstrap,
+                candidate,
+                os.getenv("WIND_HUB_TRACE_EM_ID", ""),
+                os.getenv("WIND_HUB_TRACE_FARM_ID", ""),
+            )
+            if periods is not None
+            else {}
+        )
         resolver.pin_current(
             candidate.config.storage.devices,
             candidate.config.storage.point_tables,
@@ -253,10 +259,14 @@ async def serve() -> None:
             )
 
             periods = await resolve_periods(
-                bootstrap, initial, os.getenv("WIND_HUB_TRACE_EM_ID", ""),
+                bootstrap,
+                initial,
+                os.getenv("WIND_HUB_TRACE_EM_ID", ""),
                 os.getenv("WIND_HUB_TRACE_FARM_ID", ""),
             )
-            manager = _reload_manager(bootstrap, initial, config, plan, data_root, resolver, periods)
+            manager = _reload_manager(
+                bootstrap, initial, config, plan, data_root, resolver, periods
+            )
             server = grpc.aio.server(
                 maximum_concurrent_rpcs=config.grpc.max_active_rpcs,
                 options=[

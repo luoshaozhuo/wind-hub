@@ -64,7 +64,8 @@ def prepare(
                 raise ValueError("目标未绑定分发")
             plan = (
                 Continuous.prepare(snapshot, target, source)
-                if rule.algorithm_id == "continuous" else Tracking.prepare(snapshot, target)
+                if rule.algorithm_id == "continuous"
+                else Tracking.prepare(snapshot, target)
             )
             actual = set(devices[source].points.values())
             if any(
@@ -137,14 +138,19 @@ class Ingestion:
             progress = {}
             for identity, plan in feed.plans.items():
                 task, target = identity
-                if plan.source_device != row.identity.device_id or not self.tasks.states[task].requested:
+                if (
+                    plan.source_device != row.identity.device_id
+                    or not self.tasks.states[task].requested
+                ):
                     continue
                 previous = state.get(identity)
                 window = Window.restore(previous.state) if previous else Window()
                 window.batch = digest(farm, feed.source, str(partition), self.config_hash)
                 facts.extend(window.ingest(plan, row))
                 state[identity] = Pending(
-                    plan.snapshot, target, offset,
+                    plan.snapshot,
+                    target,
+                    offset,
                     now + (plan.gap if isinstance(plan, Continuous) else plan.limits.max_gap_ms),
                     window.dump(),
                 )
@@ -196,7 +202,8 @@ def seal_task(db: sqlite3.Connection, task_id: str) -> None:
                     farm = snapshot.basis.farm_id
                     db.execute(
                         "UPDATE ee_batch SET from_ms=min(from_ms,?),to_ms=max(to_ms,?) "
-                        "WHERE id=? AND farm_id=?", (period.start, until, window.batch, farm)
+                        "WHERE id=? AND farm_id=?",
+                        (period.start, until, window.batch, farm),
                     )
                     Ledger._insert(db, window.batch, farm, partial, period.start, until, True)
             continue

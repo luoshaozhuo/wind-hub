@@ -53,7 +53,12 @@ def confirm(r: Request, form: Check) -> dict:
     elif action == "project.recovery":
         require(admin(r), 403)
         r.app.state.project.recovery_file(data)
-    elif action in {"project.import", "project.approve", "publications.create", "publications.reload"}:
+    elif action in {
+        "project.import",
+        "project.approve",
+        "publications.create",
+        "publications.reload",
+    }:
         require(admin(r), 403)
         project = r.app.state.project
         project.check(data.get("base_digest"))
@@ -71,8 +76,10 @@ def confirm(r: Request, form: Check) -> dict:
     key = secrets.token_hex(24)
     expiry = now() + r.app.state.config.get("confirmation_ttl_s", 120) * 1000
     fingerprint = digest(encode([action, form.id, data]))
-    r.app.state.db.execute("INSERT INTO confirmation VALUES(?,?,?,?,?,?,NULL)",
-                           (key, r.state.actor, r.state.sid, fingerprint, encode(check), expiry))
+    r.app.state.db.execute(
+        "INSERT INTO confirmation VALUES(?,?,?,?,?,?,NULL)",
+        (key, r.state.actor, r.state.sid, fingerprint, encode(check), expiry),
+    )
     return {**check, "confirmation_id": key, "expires_at": stamp(expiry)}
 
 
@@ -83,14 +90,23 @@ def operation(r: Request, key: str) -> dict:
     ).fetchone()
     require(row, 404)
     access = r.app.state.db.execute(
-        "SELECT * FROM operation_item WHERE domain='web' AND op_id=? AND action='access'", (key,)).fetchone()
-    require(access and access["receipt"] == encode([r.state.user["role"], r.state.user["farm_ids"]]), 403)
+        "SELECT * FROM operation_item WHERE domain='web' AND op_id=? AND action='access'", (key,)
+    ).fetchone()
+    require(
+        access and access["receipt"] == encode([r.state.user["role"], r.state.user["farm_ids"]]),
+        403,
+    )
     result = json.loads(row["reply"])["data"] if row["reply"] else {}
     if not isinstance(result, dict):
         result = {"data": result}
     items = result.get("items", [])
-    state = {"failed": "FAILED", "pending": "PENDING", "unknown": "UNKNOWN",
-             "done": "SUCCEEDED", "accepted": "ACCEPTED"}[row["state"]]
+    state = {
+        "failed": "FAILED",
+        "pending": "PENDING",
+        "unknown": "UNKNOWN",
+        "done": "SUCCEEDED",
+        "accepted": "ACCEPTED",
+    }[row["state"]]
     if row["action"] in {"POST /api/v1/trials", "POST /api/v1/replays", "POST /api/v1/commands"}:
         farm = row["scope"]
         authorize(r, farm)
@@ -102,8 +118,11 @@ def operation(r: Request, key: str) -> dict:
                 "POST /api/v1/replays": ("energy_evaluator", "GetReplay"),
                 "POST /api/v1/commands": ("commander", "GetRequestResult"),
             }[row["action"]]
-            query = dict(request_id=key) if service == "commander" else dict(
-                farm_id=farm, start_request_id=key)
+            query = (
+                dict(request_id=key)
+                if service == "commander"
+                else dict(farm_id=farm, start_request_id=key)
+            )
             target = binding(r, farm, service)
             result = message(call(target, method, query))
             if service == "commander":
@@ -132,8 +151,10 @@ def operation(r: Request, key: str) -> dict:
         if state == "PENDING":
             item = items[0]
             rows = states(r, scope["farm"][0], scope["table"][0], scope["hash"][0], item["id"])
-            if len(rows) == 1 and same_task(item, rows[0], item["requested_running"]) and (
-                rows[0]["running"] is item["requested_running"]
+            if (
+                len(rows) == 1
+                and same_task(item, rows[0], item["requested_running"])
+                and (rows[0]["running"] is item["requested_running"])
             ):
                 state = "SUCCEEDED"
                 items = [dict(rows[0], target_id=item["id"], state=state)]
@@ -147,12 +168,26 @@ def events(r: Request, ids: set[str] | None = None) -> list:
         if ids is not None and row["id"] not in ids:
             continue
         group = row["object_key"].split("/")[3]
-        category = {"sessions": "账号", "users": "账号", "project": "配置",
-                    "admin": "配置", "publications": "配置", "deployment": "部署"}
-        rows.append(dict(id=row["id"], at=stamp(row["at_ms"]), actor=row["actor"],
-                         category=category.get(group, "数据治理"), action=row["action"],
-                         target=row["object_key"], result=row["result"],
-                         source=json.loads(row["detail"])["source"]))
+        category = {
+            "sessions": "账号",
+            "users": "账号",
+            "project": "配置",
+            "admin": "配置",
+            "publications": "配置",
+            "deployment": "部署",
+        }
+        rows.append(
+            dict(
+                id=row["id"],
+                at=stamp(row["at_ms"]),
+                actor=row["actor"],
+                category=category.get(group, "数据治理"),
+                action=row["action"],
+                target=row["object_key"],
+                result=row["result"],
+                source=json.loads(row["detail"])["source"],
+            )
+        )
     return rows
 
 
@@ -175,16 +210,19 @@ def export(r: Request, form: Export) -> dict:
     writer = csv.writer(buffer)
     writer.writerow(rows[0])
     for row in rows:
-        writer.writerow(["'" + v if v.lstrip().startswith(("=", "+", "-", "@")) else v
-                         for v in row.values()])
+        writer.writerow(
+            ["'" + v if v.lstrip().startswith(("=", "+", "-", "@")) else v for v in row.values()]
+        )
     data = buffer.getvalue().encode("utf-8-sig")
     key = secrets.token_hex(16)
     path = Path(r.app.state.config["artifact_dir"]) / (key + ".csv")
     path.write_bytes(data)
     expiry = now() + r.app.state.config.get("export_ttl_min", 10) * 60000
     with r.app.state.business as db:
-        db.execute("INSERT INTO artifact VALUES(?,?,?,?,?,?,?,'audit')",
-                   (key, "", r.state.actor, path.name, digest(data), len(data), expiry))
+        db.execute(
+            "INSERT INTO artifact VALUES(?,?,?,?,?,?,?,'audit')",
+            (key, "", r.state.actor, path.name, digest(data), len(data), expiry),
+        )
     return dict(id=key, count=len(rows), expires_at=stamp(expiry), sha256=digest(data))
 
 
@@ -193,7 +231,8 @@ def download(r: Request, key: str) -> Response:
     require(admin(r), 403)
     row = r.app.state.business.execute(
         "SELECT * FROM artifact WHERE id=? AND owner=? AND state='audit' AND expires_ms>?",
-        (key, r.state.actor, now())).fetchone()
+        (key, r.state.actor, now()),
+    ).fetchone()
     require(row, 410)
     data = (Path(r.app.state.config["artifact_dir"]) / row["path"]).read_bytes()
     require(digest(data) == row["digest"], 409)

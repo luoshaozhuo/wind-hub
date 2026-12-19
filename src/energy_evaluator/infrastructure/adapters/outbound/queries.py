@@ -163,9 +163,12 @@ class Queries:
         """统计事件数口径，按原始分子分母累计，零分母不生成比率。"""
         units = {
             "violation_energy_kwh": "kWh",
-            "duration_s": "s", "actual_energy_kwh": "kWh",
-            "positive_deviation_kwh": "kWh", "negative_deviation_kwh": "kWh",
-            "above_band_kwh": "kWh", "below_band_kwh": "kWh",
+            "duration_s": "s",
+            "actual_energy_kwh": "kWh",
+            "positive_deviation_kwh": "kWh",
+            "negative_deviation_kwh": "kWh",
+            "above_band_kwh": "kWh",
+            "below_band_kwh": "kWh",
             "assessed_energy_kwh": "kWh",
         }
         requested = set(query.metrics) or {"pass_rate"}
@@ -174,12 +177,20 @@ class Queries:
         ):
             raise ValueError("不支持的统计口径")
         where, args = self._filter(query.scope, grant, query.batch_id)
-        sql = "SELECT e.id,e.start_ms,e.end_ms,e.object_id,e.batch_id,r.rule," + self._effective() + " AS verdict" + where + " ORDER BY e.start_ms"
+        sql = (
+            "SELECT e.id,e.start_ms,e.end_ms,e.object_id,e.batch_id,r.rule,"
+            + self._effective()
+            + " AS verdict"
+            + where
+            + " ORDER BY e.start_ms"
+        )
         ends: dict[tuple[str, str], int] = {}
         sums: dict[tuple[str, str], float] = defaultdict(float)
         missing: set[tuple[str, str]] = set()
         spans: dict[str, tuple[int, int]] = {}
-        intervals: dict[tuple[str, str, str], list[tuple[int, int, float, float, str]]] = defaultdict(list)
+        intervals: dict[tuple[str, str, str], list[tuple[int, int, float, float, str]]] = (
+            defaultdict(list)
+        )
         totals = requested - {"pass_rate", "duration_s", "violation_energy_kwh"}
         counts: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0, 0])
         with self.ledger.lock:
@@ -199,16 +210,22 @@ class Queries:
                 if query.group_by == "PERIOD":
                     spans[key] = (row["start_ms"], row["end_ms"])
                 bucket = counts[key]
-                if requested & {"duration_s", "violation_energy_kwh"} and definition.algorithm_id == "continuous":
+                if (
+                    requested & {"duration_s", "violation_energy_kwh"}
+                    and definition.algorithm_id == "continuous"
+                ):
                     boundary = definition.options.settlement.boundary
                     identity = (key, row["object_id"], boundary)
                     pieces = intervals[identity]
                     for a, b, raw in self.ledger.db.execute(
                         "SELECT start_ms,end_ms,reason FROM ee_interval "
-                        "WHERE event_id=? AND kind='violation'", (row["id"],)
+                        "WHERE event_id=? AND kind='violation'",
+                        (row["id"],),
                     ):
                         evidence = json.loads(raw)
-                        pieces.append((a, b, evidence["first"], evidence["last"], evidence["meter"]))
+                        pieces.append(
+                            (a, b, evidence["first"], evidence["last"], evidence["meter"])
+                        )
                     if row["verdict"] == "INCOMPLETE":
                         missing.add((key, "violation_energy_kwh"))
                 if totals:
@@ -218,9 +235,11 @@ class Queries:
                             missing.add((key, name))
                     ends[metering_key] = row["end_ms"]
                     values = {
-                        name: (value, unit) for name, value, unit in self.ledger.db.execute(
+                        name: (value, unit)
+                        for name, value, unit in self.ledger.db.execute(
                             "SELECT name,value,unit FROM ee_metric "
-                            "WHERE event_id=? AND kind='metric'", (row["id"],)
+                            "WHERE event_id=? AND kind='metric'",
+                            (row["id"],),
                         )
                     }
                     for name in totals:

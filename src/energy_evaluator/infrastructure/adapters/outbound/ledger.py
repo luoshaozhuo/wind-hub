@@ -285,10 +285,14 @@ class Ledger:
             or s.key.result_id
             or d.reviews
             or d.HasField("estimated_amount_decimal") != d.HasField("currency")
-            or (d.HasField("currency") and (
-                fact.snapshot.engine != "continuous-v1"
-                or not d.currency or d.currency != fact.snapshot.rule.options.settlement.currency
-            ))
+            or (
+                d.HasField("currency")
+                and (
+                    fact.snapshot.engine != "continuous-v1"
+                    or not d.currency
+                    or d.currency != fact.snapshot.rule.options.settlement.currency
+                )
+            )
         ):
             raise ValueError("封存不得携带其他风场、既有结果、复核或账期结算")
         rid = uuid4().hex
@@ -361,9 +365,22 @@ class Ledger:
             db.execute(
                 "INSERT INTO ee_interval(event_id,kind,start_ms,end_ms,period,reason,energy_wh) "
                 "VALUES(?, 'violation', ?, ?, ?, ?, ?)",
-                (rid, begin, stop, str(left), json.dumps({
-                    "origin": origin, "first": first, "last": last, "meter": meter,
-                }, allow_nan=False), round((last - first) * 1000)),
+                (
+                    rid,
+                    begin,
+                    stop,
+                    str(left),
+                    json.dumps(
+                        {
+                            "origin": origin,
+                            "first": first,
+                            "last": last,
+                            "meter": meter,
+                        },
+                        allow_nan=False,
+                    ),
+                    round((last - first) * 1000),
+                ),
             )
             previous = stop
         if d.HasField("estimated_amount_decimal"):
@@ -521,7 +538,9 @@ class Ledger:
                 (rid,),
             ).fetchone()
             if fee:
-                d.estimated_amount_decimal = format(Decimal(fee[0]).scaleb(-CURRENCY_DIGITS[fee[1]]), "f")
+                d.estimated_amount_decimal = format(
+                    Decimal(fee[0]).scaleb(-CURRENCY_DIGITS[fee[1]]), "f"
+                )
                 d.currency = fee[1]
             groups = {"metric": s.metrics, "condition": d.conditions, "timing": d.timing_evidence}
             for item in db.execute("SELECT * FROM ee_metric WHERE event_id=? ORDER BY seq", (rid,)):

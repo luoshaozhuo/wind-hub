@@ -25,8 +25,9 @@ def catalog(db: sqlite3.Connection, farm: str, base: str) -> dict:
         if policy.farm_id != farm:
             evidence.pop(key, None)
             continue
-        row = MessageToDict(policy, preserving_proto_field_name=True,
-                            always_print_fields_with_no_presence=True)
+        row = MessageToDict(
+            policy, preserving_proto_field_name=True, always_print_fields_with_no_presence=True
+        )
         row["spec"] = row.pop(policy.WhichOneof("spec"))
         for name in ("from_ms", "to_ms", "revision"):
             if name in row:
@@ -38,13 +39,22 @@ def catalog(db: sqlite3.Connection, farm: str, base: str) -> dict:
     def keys(sql: str) -> list:
         return [row[0] for row in db.execute(sql)]
 
-    return dict(base_digest=base, farm_id=farm, items=items, evidence=evidence,
-                models=keys("SELECT id FROM dev_model ORDER BY id"),
-                devices=[dict(row) for row in db.execute(
-                    "SELECT id,model_id FROM inst_device WHERE farm_id=? ORDER BY id", (farm,))],
-                points=keys("SELECT name FROM pt_business_point ORDER BY name"),
-                units=keys("SELECT unit FROM meta_unit ORDER BY unit"),
-                infrastructure=keys("SELECT id FROM inst_infrastructure ORDER BY id"))
+    return dict(
+        base_digest=base,
+        farm_id=farm,
+        items=items,
+        evidence=evidence,
+        models=keys("SELECT id FROM dev_model ORDER BY id"),
+        devices=[
+            dict(row)
+            for row in db.execute(
+                "SELECT id,model_id FROM inst_device WHERE farm_id=? ORDER BY id", (farm,)
+            )
+        ],
+        points=keys("SELECT name FROM pt_business_point ORDER BY name"),
+        units=keys("SELECT unit FROM meta_unit ORDER BY unit"),
+        infrastructure=keys("SELECT id FROM inst_infrastructure ORDER BY id"),
+    )
 
 
 def proof(r: Request, payload: dict) -> list:
@@ -76,16 +86,26 @@ def approve(r: Request, payload: dict) -> dict:
             policy.signal_spec.approved_digest = value
             policy.signal_spec.reviewer_id = r.state.actor
             policy.signal_spec.reviewed_ms = now()
-            db.execute("UPDATE serv_domain_policy SET payload=? WHERE id=?",
-                       (policy.SerializeToString(deterministic=True), key))
+            db.execute(
+                "UPDATE serv_domain_policy SET payload=? WHERE id=?",
+                (policy.SerializeToString(deterministic=True), key),
+            )
     return dict(base_digest=digest(project.path.read_bytes()), policy_ids=payload["policy_ids"])
 
 
 EXTRA = {
     "basis": ("serv_evaluation_basis", "BasisOptions", ("document_key", "version")),
     "rule": ("serv_evaluation_rule", "RuleOptions", ("basis_id", "clause_id", "algorithm_id")),
-    "evaluator": ("serv_energy_evaluator", "ServiceOptions", ("configuration_id", "hostname", "bind_host", "port")),
-    "evaluation": ("task_evaluation", "TaskOptions", ("service_id", "rule_id", "kafka_delivery_id", "start_on_boot")),
+    "evaluator": (
+        "serv_energy_evaluator",
+        "ServiceOptions",
+        ("configuration_id", "hostname", "bind_host", "port"),
+    ),
+    "evaluation": (
+        "task_evaluation",
+        "TaskOptions",
+        ("service_id", "rule_id", "kafka_delivery_id", "start_on_boot"),
+    ),
 }
 
 
@@ -95,17 +115,36 @@ def evaluation_items(db, farm):
     from contracts import energy_evaluator_config_pb2 as ee
 
     for kind, (table, model, fields) in EXTRA.items():
-        scope = {"rule": "basis_id IN (SELECT id FROM serv_evaluation_basis WHERE farm_id=?)",
-                 "evaluation": "service_id IN (SELECT id FROM serv_energy_evaluator WHERE farm_id=?)"}
-        for record in db.execute(f"SELECT * FROM {table} WHERE " + scope.get(kind, "farm_id=?"), (farm,)):
+        scope = {
+            "rule": "basis_id IN (SELECT id FROM serv_evaluation_basis WHERE farm_id=?)",
+            "evaluation": "service_id IN (SELECT id FROM serv_energy_evaluator WHERE farm_id=?)",
+        }
+        for record in db.execute(
+            f"SELECT * FROM {table} WHERE " + scope.get(kind, "farm_id=?"), (farm,)
+        ):
             row = dict(record)
-            spec = MessageToDict(getattr(ee, model).FromString(row["options"]), preserving_proto_field_name=True)
+            spec = MessageToDict(
+                getattr(ee, model).FromString(row["options"]), preserving_proto_field_name=True
+            )
             for name in fields:
                 spec[name] = bool(row[name]) if name == "start_on_boot" else row[name]
-            yield dict(id=row["id"], farm_id=farm, object_id=farm, kind=kind, scope="farm",
-                       name=row.get("document_key") or row.get("clause_id") or row.get("hostname") or row["id"],
-                       revision=1, enabled=bool(row.get("enabled")), inputs=[], spec=spec,
-                       from_ms=row.get("effective_from_ms", 0), to_ms=row.get("effective_to_ms"))
+            yield dict(
+                id=row["id"],
+                farm_id=farm,
+                object_id=farm,
+                kind=kind,
+                scope="farm",
+                name=row.get("document_key")
+                or row.get("clause_id")
+                or row.get("hostname")
+                or row["id"],
+                revision=1,
+                enabled=bool(row.get("enabled")),
+                inputs=[],
+                spec=spec,
+                from_ms=row.get("effective_from_ms", 0),
+                to_ms=row.get("effective_to_ms"),
+            )
 
 
 def policy_row(data: dict) -> dict:
@@ -119,7 +158,9 @@ def policy_row(data: dict) -> dict:
     if kind not in EXTRA:
         value = ParseDict({**meta, kind + "_spec": spec}, configuration_pb2.DomainPolicy())
         meta.pop("inputs", None)
-        return dict(meta, to_ms=data.get("to_ms"), payload=value.SerializeToString(deterministic=True))
+        return dict(
+            meta, to_ms=data.get("to_ms"), payload=value.SerializeToString(deterministic=True)
+        )
     _, model, fields = EXTRA[kind]
     row = {name: spec.pop(name) for name in fields}
     if kind in ("basis", "evaluator"):
@@ -144,11 +185,29 @@ def apply_policies(db, farm, changes):
         before = old.get(ident, {})
         require(bool(before) == (change.action != "create"), 409)
         values = change.values
-        require(set(values) <= {"id", "farm_id", "kind", "name", "scope", "object_id", "inputs",
-                                "revision", "enabled", "spec", "from_ms", "to_ms"})
+        require(
+            set(values)
+            <= {
+                "id",
+                "farm_id",
+                "kind",
+                "name",
+                "scope",
+                "object_id",
+                "inputs",
+                "revision",
+                "enabled",
+                "spec",
+                "from_ms",
+                "to_ms",
+            }
+        )
         data = {"id": ident} | before | values
-        require(data["id"] == ident and data["farm_id"] == farm and
-                (not before or before["kind"] == data["kind"]))
+        require(
+            data["id"] == ident
+            and data["farm_id"] == farm
+            and (not before or before["kind"] == data["kind"])
+        )
         table = EXTRA[data["kind"]][0] if data["kind"] in EXTRA else "serv_domain_policy"
         require(table == change.kind)
         protected = {"reviewed_ms", "reviewer_id", "approved_digest"}

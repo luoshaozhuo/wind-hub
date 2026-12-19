@@ -25,16 +25,52 @@ def evidence(frame, farm: str, device: str) -> list:
     records = []
     received = str(time.time_ns())
 
-    def add(stage, source, cycle, signal, value, unit, quality, request="", command="", trial="", round_no=0):
-        ident = [frame.runtime_instance_id, frame.topic, frame.sequence, device, len(records), signal]
-        records.append(dict(
-            farm_id=farm, device_id=device, instance_id=frame.runtime_instance_id,
-            stage=stage, source_ns=str(source.ToNanoseconds()) if source.ByteSize() else None,
-            received_ns=received, seq=str(frame.sequence), clock_source="UTC", sync_quality="UNKNOWN",
-            resolution_ns="1000", config_hash=frame.config_hash, cycle_id=cycle, request_id=request,
-            command_id=command, trial_id=trial, round_no=round_no, signal_id=signal, unit=unit,
-            quality=quality, value=value, evidence_id=digest(encode(ident)),
-        ))
+    def add(
+        stage,
+        source,
+        cycle,
+        signal,
+        value,
+        unit,
+        quality,
+        request="",
+        command="",
+        trial="",
+        round_no=0,
+    ):
+        ident = [
+            frame.runtime_instance_id,
+            frame.topic,
+            frame.sequence,
+            device,
+            len(records),
+            signal,
+        ]
+        records.append(
+            dict(
+                farm_id=farm,
+                device_id=device,
+                instance_id=frame.runtime_instance_id,
+                stage=stage,
+                source_ns=str(source.ToNanoseconds()) if source.ByteSize() else None,
+                received_ns=received,
+                seq=str(frame.sequence),
+                clock_source="UTC",
+                sync_quality="UNKNOWN",
+                resolution_ns="1000",
+                config_hash=frame.config_hash,
+                cycle_id=cycle,
+                request_id=request,
+                command_id=command,
+                trial_id=trial,
+                round_no=round_no,
+                signal_id=signal,
+                unit=unit,
+                quality=quality,
+                value=value,
+                evidence_id=digest(encode(ident)),
+            )
+        )
 
     if frame.topic == EXECUTION:
         update = em.CommandExecutionUpdate()
@@ -42,12 +78,23 @@ def evidence(frame, farm: str, device: str) -> list:
         for item in update.items:
             require(item.device_id == device, 502)
             for field, stage, source in (
-                ("submitted_at", "output", update), ("dispatched_at", "dispatch", item)
+                ("submitted_at", "output", update),
+                ("dispatched_at", "dispatch", item),
             ):
                 if source.HasField(field):
-                    add(stage, getattr(source, field), update.cycle_id, field, None, "",
-                        item.outcome or em.CommandProgress.Name(item.progress), update.request_id,
-                        item.command_id, update.trial_id, update.round_index)
+                    add(
+                        stage,
+                        getattr(source, field),
+                        update.cycle_id,
+                        field,
+                        None,
+                        "",
+                        item.outcome or em.CommandProgress.Name(item.progress),
+                        update.request_id,
+                        item.command_id,
+                        update.trial_id,
+                        update.round_index,
+                    )
         return records
 
     observation = em.EnergyControlObservation()
@@ -56,9 +103,15 @@ def evidence(frame, farm: str, device: str) -> list:
     def sample(cycle, name, data, stage):
         key = data.value.WhichOneof("kind")
         value = getattr(data.value, key) if key and data.valid else None
-        add(stage, data.source_timestamp, cycle, name,
-            value if isinstance(value, (int, float)) else None, data.unit,
-            em.DataQuality.Name(data.quality).removeprefix("DATA_QUALITY_"))
+        add(
+            stage,
+            data.source_timestamp,
+            cycle,
+            name,
+            value if isinstance(value, (int, float)) else None,
+            data.unit,
+            em.DataQuality.Name(data.quality).removeprefix("DATA_QUALITY_"),
+        )
 
     if observation.HasField("calculation"):
         calc = observation.calculation
@@ -77,8 +130,15 @@ def evidence(frame, farm: str, device: str) -> list:
             require(output.device_id == device, 502)
             for key, unit in (("p_set_kw", "kW"), ("q_set_kvar", "kvar")):
                 if output.HasField(key):
-                    add("compute", cycle.snapshot_at, cycle.cycle_id, key, getattr(output, key),
-                        unit, "GOOD" if cycle.feasible else "UNCERTAIN")
+                    add(
+                        "compute",
+                        cycle.snapshot_at,
+                        cycle.cycle_id,
+                        key,
+                        getattr(output, key),
+                        unit,
+                        "GOOD" if cycle.feasible else "UNCERTAIN",
+                    )
     return records
 
 
@@ -101,13 +161,24 @@ def subscribe(r: Request, farm_id: str, device_ids: str) -> StreamingResponse:
             with connection(target, "Watch", common=True) as (rpc, factory, metadata):
                 request = factory(topic=topic)
                 if topic == CONTROL:
-                    request.filter.Pack(em.DeviceControlWatchFilter(
-                        scope=em.SUBSCRIPTION_SCOPE_DEVICE, device_ids=[device_ids],
-                        include_inputs=True, include_intermediate=True, include_output=True,
-                        channel=em.CONTROL_CHANNEL_BOTH))
+                    request.filter.Pack(
+                        em.DeviceControlWatchFilter(
+                            scope=em.SUBSCRIPTION_SCOPE_DEVICE,
+                            device_ids=[device_ids],
+                            include_inputs=True,
+                            include_intermediate=True,
+                            include_output=True,
+                            channel=em.CONTROL_CHANNEL_BOTH,
+                        )
+                    )
                 else:
-                    request.filter.Pack(em.ControlExecutionWatchFilter(
-                        farm_id=farm_id, device_ids=[device_ids], channel=em.CONTROL_CHANNEL_BOTH))
+                    request.filter.Pack(
+                        em.ControlExecutionWatchFilter(
+                            farm_id=farm_id,
+                            device_ids=[device_ids],
+                            channel=em.CONTROL_CHANNEL_BOTH,
+                        )
+                    )
                 stream = rpc(request, metadata=metadata, timeout=1800)
                 streams[topic] = stream
                 if stopped.is_set():
@@ -116,11 +187,24 @@ def subscribe(r: Request, farm_id: str, device_ids: str) -> StreamingResponse:
                 for frame in stream:
                     if stopped.is_set():
                         return
-                    require(frame.topic == topic and frame.config_hash == version and frame.HasField("data"), 409)
-                    pending.put_nowait(dict(farm_id=farm_id, device_id=device_ids, service_id=target["id"],
-                                            topic=topic, sequence=str(frame.sequence), config_hash=version,
-                                            runtime_instance_id=frame.runtime_instance_id,
-                                            records=evidence(frame, farm_id, device_ids)))
+                    require(
+                        frame.topic == topic
+                        and frame.config_hash == version
+                        and frame.HasField("data"),
+                        409,
+                    )
+                    pending.put_nowait(
+                        dict(
+                            farm_id=farm_id,
+                            device_id=device_ids,
+                            service_id=target["id"],
+                            topic=topic,
+                            sequence=str(frame.sequence),
+                            config_hash=version,
+                            runtime_instance_id=frame.runtime_instance_id,
+                            records=evidence(frame, farm_id, device_ids),
+                        )
+                    )
         except Exception:
             stopped.set()
         finally:
@@ -135,7 +219,9 @@ def subscribe(r: Request, farm_id: str, device_ids: str) -> StreamingResponse:
                 async with r.app.state.lock:
                     session = r.app.state.db.execute(
                         "SELECT 1 FROM session WHERE token_hash=? AND revoked_ms IS NULL "
-                        "AND expires_ms>? AND last_ms>?", (r.state.sid, now(), now()-1800000)).fetchone()
+                        "AND expires_ms>? AND last_ms>?",
+                        (r.state.sid, now(), now() - 1800000),
+                    ).fetchone()
                 if not session:
                     return
                 try:
@@ -146,15 +232,18 @@ def subscribe(r: Request, farm_id: str, device_ids: str) -> StreamingResponse:
                 kind = "data" if data["topic"] in seen else "snapshot"
                 seen.add(data["topic"])
                 yield b"event: " + kind.encode() + b"\ndata: " + encode(data) + b"\n\n"
-            gap = dict(farm_id=farm_id, device_id=device_ids, reason="观测中断或发生缺帧，请重建订阅")
+            gap = dict(
+                farm_id=farm_id, device_id=device_ids, reason="观测中断或发生缺帧，请重建订阅"
+            )
             yield b"event: gap\ndata: " + encode(gap) + b"\n\n"
         finally:
             stopped.set()
             for stream in list(streams.values()):
                 stream.cancel()
 
-    return StreamingResponse(stream_events(), media_type="text/event-stream",
-                             headers={"X-Accel-Buffering": "no"})
+    return StreamingResponse(
+        stream_events(), media_type="text/event-stream", headers={"X-Accel-Buffering": "no"}
+    )
 
 
 def farm_feed(state, farm: str, target: dict, stop: threading.Event) -> None:
@@ -170,14 +259,21 @@ def farm_feed(state, farm: str, target: dict, stop: threading.Event) -> None:
             _, version, _ = effective(target, farm)
             with connection(target, "Watch", common=True) as (rpc, factory, metadata):
                 request = factory(topic=topic, min_emit_interval_ms=500)
-                request.filter.Pack(em.FarmStatisticsWatchFilter(
-                    farm_id=farm, channel=em.CONTROL_CHANNEL_BOTH))
+                request.filter.Pack(
+                    em.FarmStatisticsWatchFilter(farm_id=farm, channel=em.CONTROL_CHANNEL_BOTH)
+                )
                 for frame in rpc(request, metadata=metadata, timeout=60):
                     if stop.is_set():
                         return
                     packet = em.FarmStatistics()
-                    require(frame.topic == topic and frame.HasField("data") and frame.data.Unpack(packet)
-                            and packet.farm_id == farm and packet.config_hash == version == frame.config_hash, 409)
+                    require(
+                        frame.topic == topic
+                        and frame.HasField("data")
+                        and frame.data.Unpack(packet)
+                        and packet.farm_id == farm
+                        and packet.config_hash == version == frame.config_hash,
+                        409,
+                    )
                     fields = {}
                     for entry in packet.statistics:
                         sample = entry.sample
@@ -185,10 +281,16 @@ def farm_feed(state, farm: str, target: dict, stop: threading.Event) -> None:
                         if sample.valid and sample.quality == em.DATA_QUALITY_GOOD and key:
                             value = getattr(sample.value, key)
                             if type(value) in (int, float, bool) and math.isfinite(value):
-                                fields[entry.name] = (value, sample.source_timestamp.ToMilliseconds(), sample.unit)
+                                fields[entry.name] = (
+                                    value,
+                                    sample.source_timestamp.ToMilliseconds(),
+                                    sample.unit,
+                                )
                     state.energy_feeds[farm] = (version, frame.runtime_instance_id, fields)
         except Exception as exc:
-            logging.getLogger(__name__).warning("farm Watch farm=%s error=%s", farm, type(exc).__name__)
+            logging.getLogger(__name__).warning(
+                "farm Watch farm=%s error=%s", farm, type(exc).__name__
+            )
         finally:
             state.energy_feeds.pop(farm, None)
         stop.wait(3)

@@ -145,7 +145,8 @@ class Tracking:
             tree,
             source,
             compile_conditions(opts.entry_conditions, registry)
-            if opts.HasField("entry_conditions") else None,
+            if opts.HasField("entry_conditions")
+            else None,
             compile_conditions(opts.exemptions, registry) if opts.HasField("exemptions") else None,
         )
 
@@ -228,7 +229,9 @@ class Tracking:
                 item.verdict = "PASS" if passed else "FAIL"
                 item.quality = "good"
         return Fact(
-            self.snapshot, digest(self.device, "tracking", str(start)), detail,
+            self.snapshot,
+            digest(self.device, "tracking", str(start)),
+            detail,
             ((self.source_device, "measurement", self.source_device),),
         )
 
@@ -271,10 +274,17 @@ class Window:
         facts = []
         for left, right in zip(times[:-1], times[1:], strict=True):
             a, b = str(left), str(right)
-            facts.extend(self.meter.advance(
-                plan, left, right, self.points[a], self.points[b],
-                self.refs[a][0], self.refs[b][-1],
-            ))
+            facts.extend(
+                self.meter.advance(
+                    plan,
+                    left,
+                    right,
+                    self.points[a],
+                    self.points[b],
+                    self.refs[a][0],
+                    self.refs[b][-1],
+                )
+            )
             del self.points[a], self.refs[a]
             self.examined = right
         if final:

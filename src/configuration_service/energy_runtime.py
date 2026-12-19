@@ -563,7 +563,8 @@ def _validate_trial(
         )
         mode = energy_pb.CONTROL_MODE_AGC if channel == "P" else energy_pb.CONTROL_MODE_AVC
         matches = [
-            p for p in runtime.allocation_policies
+            p
+            for p in runtime.allocation_policies
             if p.channel == plan.channel and p.direction == direction and p.control_mode == mode
         ]
         if len(matches) != 1 or (
@@ -572,8 +573,12 @@ def _validate_trial(
         ):
             raise ValueError("trial mode, algorithm or direction unavailable")
         units = {
-            "wind_mean": "m/s", "wind_trend": "m/s²", "turbulence": "1",
-            "pitch_angle": "deg", "p_meas": "kW", "margin": case.unit,
+            "wind_mean": "m/s",
+            "wind_trend": "m/s²",
+            "turbulence": "1",
+            "pitch_angle": "deg",
+            "p_meas": "kW",
+            "margin": case.unit,
         }
         signals: set[str] = set()
         for bound in case.entry_ranges:

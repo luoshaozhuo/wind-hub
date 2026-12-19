@@ -221,19 +221,29 @@ class CurrentSinkRealtime:
                 continue
             task = self._tasks.get(spec.delivery_id)
             if (
-                not policy.enabled or not resource.enabled or binding.access != "write"
-                or policy.farm_id != self._plan.farm_id or resource.farm_id != self._plan.farm_id
-                or not spec.HasField("db_index") or spec.db_index != data["db_index"]
+                not policy.enabled
+                or not resource.enabled
+                or binding.access != "write"
+                or policy.farm_id != self._plan.farm_id
+                or resource.farm_id != self._plan.farm_id
+                or not spec.HasField("db_index")
+                or spec.db_index != data["db_index"]
                 or spec.key_prefix != data["key_prefix"]
-                or task is None or task.sink_id != target_id or not task.effective_enabled
-                or task.delivery_mode != "realtime" or task.data_level != "business"
+                or task is None
+                or task.sink_id != target_id
+                or not task.effective_enabled
+                or task.delivery_mode != "realtime"
+                or task.data_level != "business"
             ):
                 raise ValueError("inconsistent Sink Redis grant")
             active.append((binding.credential_ref, first, last, task.id))
         if not declared:
             return "", 0, 2**63
-        enabled = {task.id for task in self._tasks.values()
-                   if task.sink_id == target_id and task.effective_enabled}
+        enabled = {
+            task.id
+            for task in self._tasks.values()
+            if task.sink_id == target_id and task.effective_enabled
+        }
         if len(active) != 1 or enabled != {active[0][3]}:
             raise ValueError("missing or ambiguous Sink Redis grant")
         credential, first, last, _ = active[0]

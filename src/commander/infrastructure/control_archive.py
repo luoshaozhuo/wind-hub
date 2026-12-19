@@ -37,7 +37,8 @@ async def start_archive(plan: CommanderPlan, instance: str) -> asyncio.Task[None
     path = Path(dict(plan.settings)["sqlite_path"])
     units = {
         (route.device_id, point.point_name): point.business_unit
-        for route in plan.routes for point in route.points
+        for route in plan.routes
+        for point in route.points
     }
     sink = ControlArchive("COMMANDER", plan.farm_id)
     sink.instance = instance
@@ -73,12 +74,17 @@ async def _follow(
                 device, point = initial["device_id"], initial["point_id"]
                 stamp = datetime.fromisoformat(instant)
                 sink.offer(
-                    device=device, stage="feedback" if feedback else "dispatch",
-                    signal=point, value=value, unit=units.get((device, point), ""),
-                    revision=initial["config_reference"], request=initial["request_id"],
+                    device=device,
+                    stage="feedback" if feedback else "dispatch",
+                    signal=point,
+                    value=value,
+                    unit=units.get((device, point), ""),
+                    revision=initial["config_reference"],
+                    request=initial["request_id"],
                     command=initial["command_id"],
                     source_ns=int(stamp.timestamp()) * 10**9 + stamp.microsecond * 1000,
-                    quality="GOOD" if not feedback or event["feedback_state"] == "CONFIRMED"
+                    quality="GOOD"
+                    if not feedback or event["feedback_state"] == "CONFIRMED"
                     else event["feedback_state"],
                 )
             await asyncio.sleep(0.1 if len(rows) < 128 else 0)

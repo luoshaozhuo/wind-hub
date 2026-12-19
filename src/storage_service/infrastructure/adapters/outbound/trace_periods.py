@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from contracts import configuration_pb2 as cfg
 from contracts.scalar_codec import decode_scalar
-from core.infrastructure.runtime_config import CurrentRuntimeConfig, RuntimeBootstrap, get_runtime_config
+from core.infrastructure.runtime_config import (
+    CurrentRuntimeConfig,
+    RuntimeBootstrap,
+    get_runtime_config,
+)
 
 type Periods = dict[tuple[str, str, str, str], int]
 
@@ -36,7 +40,10 @@ async def resolve_periods(
             source = await get_runtime_config(
                 RuntimeBootstrap(cid, origin.configuration_endpoint), cfg.SERVICE_COLLECTOR
             )
-            if source.config_hash != storage.config_hash or source.config.collector.farm.farm_id != farm:
+            if (
+                source.config_hash != storage.config_hash
+                or source.config.collector.farm.farm_id != farm
+            ):
                 raise ValueError("trace collector generation mismatch")
             collectors[cid] = source.config.collector
         collector = collectors[cid]
@@ -46,18 +53,24 @@ async def resolve_periods(
         device = devices[0]
         options = {p.column: decode_scalar(p.value) for p in device.protocol_parameters}
         if device.protocol == "iec104" or (
-            device.protocol == "ads" and options.get("notification_trigger") in {"on_change", "cyclic"}
+            device.protocol == "ads"
+            and options.get("notification_trigger") in {"on_change", "cyclic"}
         ):
             continue
         points = [
-            p for table in collector.point_tables if table.table_name == device.point_table_name
-            for p in table.points if p.point_name == point_id
-            and p.business_point_name == binding.business_point_id
+            p
+            for table in collector.point_tables
+            if table.table_name == device.point_table_name
+            for p in table.points
+            if p.point_name == point_id and p.business_point_name == binding.business_point_id
         ]
         if len(points) != 1:
             continue
         tasks = [
-            t for t in collector.tasks if t.effective_enabled and t.device_group == device.group
+            t
+            for t in collector.tasks
+            if t.effective_enabled
+            and t.device_group == device.group
             and (t.point_group in ("all", "") or t.point_group in points[0].point_groups)
         ]
         if len(tasks) == 1 and tasks[0].interval_ms:

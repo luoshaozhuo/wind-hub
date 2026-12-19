@@ -48,7 +48,9 @@ class PeriodEvidence:
         if self.samples[0][0] != self.start or self.samples[-1][0] != self.end:
             return None
         for first, last in zip(self.samples[:-1], self.samples[1:], strict=True):
-            facts = meter.advance(self.plan, first[0], last[0], first[1], last[1], first[2], last[2])
+            facts = meter.advance(
+                self.plan, first[0], last[0], first[1], last[1], first[2], last[2]
+            )
             if facts:
                 return facts[0]
         return None
@@ -100,7 +102,9 @@ class Replays:
                     interval.end.FromMilliseconds(gap[3])
             return reply
 
-    def _evidence(self, req: pb.ReplayRequest, access: Access) -> tuple[str, list[Evidence | PeriodEvidence]]:
+    def _evidence(
+        self, req: pb.ReplayRequest, access: Access
+    ) -> tuple[str, list[Evidence | PeriodEvidence]]:
         left, right = access.grant.window(req.scope)
         active = self.service.manager.current.resource
         jobs = []
@@ -128,8 +132,16 @@ class Replays:
                     WHERE e.farm_id=? AND e.object_id=? AND e.task_id=?
                     AND e.start_ms>=? AND e.start_ms<? AND e.target_scope=?
                     AND e.event_type=? ORDER BY e.start_ms,e.id LIMIT ?""",
-                    (req.scope.farm_id, target, plan.snapshot.task.id, left, right,
-                     req.scope.target_scope, plan.snapshot.rule.algorithm_id, remaining + 1),
+                    (
+                        req.scope.farm_id,
+                        target,
+                        plan.snapshot.task.id,
+                        left,
+                        right,
+                        req.scope.target_scope,
+                        plan.snapshot.rule.algorithm_id,
+                        remaining + 1,
+                    ),
                 ).fetchall()
             if not rows or len(rows) > remaining:
                 raise RuntimeError("缺少可重算事件或超过队列上限")
@@ -155,7 +167,8 @@ class Replays:
                         raise ValueError("原版本与重算请求不一致")
                     selected = (
                         Continuous.prepare(original, target, source_device(original, target))
-                        if isinstance(plan, Continuous) else Tracking.prepare(original, target)
+                        if isinstance(plan, Continuous)
+                        else Tracking.prepare(original, target)
                     )
                 else:
                     selected = plan
@@ -184,7 +197,13 @@ class Replays:
                                 "JOIN ee_interval i ON i.event_id=e.id WHERE e.task_id=? "
                                 "AND e.farm_id=? AND e.object_id=? AND e.start_ms=? "
                                 "AND i.kind='violation' AND json_extract(i.reason, '$.origin') < ?",
-                                (selected.snapshot.task.id, req.scope.farm_id, target, start, start),
+                                (
+                                    selected.snapshot.task.id,
+                                    req.scope.farm_id,
+                                    target,
+                                    start,
+                                    start,
+                                ),
                             ).fetchone()
                         if prior or req.replay_mode != "ORIGINAL":
                             raise ValueError("缺少跨期的初始确认状态")
@@ -275,7 +294,8 @@ class Replays:
             partial = False
             for job in jobs:
                 fact = (
-                    job.evaluate() if isinstance(job, PeriodEvidence)
+                    job.evaluate()
+                    if isinstance(job, PeriodEvidence)
                     else job.plan.fact(job.samples, job.start, job.refs)
                 )
                 if fact is None:

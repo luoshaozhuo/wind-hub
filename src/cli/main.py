@@ -170,6 +170,7 @@ def deploy_managed(
     config: Path | None = typer.Option(None, "--config"),
 ) -> None:
     """Preview or execute an explicit lifecycle action against a confirmed plan."""
+
     def execute() -> dict[str, Any]:
         resources = []
         for item in limits or ():
@@ -181,7 +182,8 @@ def deploy_managed(
             instances.append((name, kind))
         settings = replace(
             _deployment_settings(config),
-            managed_infrastructure=tuple(instances), resource_limits=tuple(resources),
+            managed_infrastructure=tuple(instances),
+            resource_limits=tuple(resources),
         )
         if action == "plan" and not digest:
             return deployment_service.managed_plan(names, settings)
@@ -191,7 +193,9 @@ def deploy_managed(
             "stop": deployment_service.stop_managed,
         }
         if action not in operations or not digest:
-            raise deployment_service.DeploymentError("expected plan or explicit action with --digest")
+            raise deployment_service.DeploymentError(
+                "expected plan or explicit action with --digest"
+            )
         return operations[action](names, digest, settings)
 
     print(json.dumps(_deployment_call(execute)))

@@ -66,10 +66,14 @@ def begin(r: Request, body: bytes) -> Response | None:
         data = json.loads(body)
         require(isinstance(data, dict) and isinstance(data.get("farm_id"), str))
         r.state.farm = data["farm_id"]
-    db.execute("INSERT INTO operation VALUES('web',?,?,?,?,?,'pending',?,NULL)",
-               (op, r.state.actor, action, r.state.farm or r.url.query, fingerprint, now()))
-    db.execute("INSERT INTO operation_item VALUES('web',?,'access',?,?,NULL,'bound',?)",
-               (op, r.state.actor, op, encode([r.state.user["role"], r.state.user["farm_ids"]])))
+    db.execute(
+        "INSERT INTO operation VALUES('web',?,?,?,?,?,'pending',?,NULL)",
+        (op, r.state.actor, action, r.state.farm or r.url.query, fingerprint, now()),
+    )
+    db.execute(
+        "INSERT INTO operation_item VALUES('web',?,'access',?,?,NULL,'bound',?)",
+        (op, r.state.actor, op, encode([r.state.user["role"], r.state.user["farm_ids"]])),
+    )
     db.commit()
     r.state.new_operation = True
     return None
@@ -81,12 +85,21 @@ def finish(r: Request, response: Response) -> None:
         saved = None
         if response.media_type == "application/json":
             headers = {k: v for k, v in response.headers.items() if k in {"location", "etag"}}
-            saved = encode(dict(code=response.status_code, data=json.loads(response.body), headers=headers))
+            saved = encode(
+                dict(code=response.status_code, data=json.loads(response.body), headers=headers)
+            )
         elif response.media_type == "application/vnd.sqlite3":
-            saved = encode(dict(code=response.status_code, sqlite=response.headers["etag"].strip('"'),
-                                data={"base_digest": response.headers["etag"].strip('"')}))
-        db.execute("UPDATE operation SET state=?,reply=? WHERE domain='web' AND id=?",
-                   ("accepted" if response.status_code == 202 else "done", saved, r.state.op))
+            saved = encode(
+                dict(
+                    code=response.status_code,
+                    sqlite=response.headers["etag"].strip('"'),
+                    data={"base_digest": response.headers["etag"].strip('"')},
+                )
+            )
+        db.execute(
+            "UPDATE operation SET state=?,reply=? WHERE domain='web' AND id=?",
+            ("accepted" if response.status_code == 202 else "done", saved, r.state.op),
+        )
     if r.method != "GET" or any(k in r.url.path for k in ("/exports", "/files/", "/backup")):
         audit(r, "待核对" if response.status_code == 202 else "成功")
     db.commit()
@@ -109,8 +122,16 @@ class Protected(APIRoute):
                     body = await bounded_body(r)
             except (TimeoutError, HTTPException) as exc:
                 code = exc.status_code if isinstance(exc, HTTPException) else 408
-                return JSONResponse({"error": {"code": f"WEB_{code}", "message": "请求过大或超时",
-                                                "trace_id": trace}}, status_code=code)
+                return JSONResponse(
+                    {
+                        "error": {
+                            "code": f"WEB_{code}",
+                            "message": "请求过大或超时",
+                            "trace_id": trace,
+                        }
+                    },
+                    status_code=code,
+                )
             async with state.lock:
                 try:
                     prior = begin(r, body)
@@ -132,9 +153,14 @@ class Protected(APIRoute):
                     response = JSONResponse({"error": error}, status_code=code)
                     with state.db:
                         if r.state.new_operation:
-                            state.db.execute("UPDATE operation SET state=?,reply=? WHERE domain='web' AND id=?",
-                                             ("unknown" if code >= 500 else "failed",
-                                              encode(dict(code=code, data={"error": error}, headers={})), r.state.op))
+                            state.db.execute(
+                                "UPDATE operation SET state=?,reply=? WHERE domain='web' AND id=?",
+                                (
+                                    "unknown" if code >= 500 else "failed",
+                                    encode(dict(code=code, data={"error": error}, headers={})),
+                                    r.state.op,
+                                ),
+                            )
                         audit(r, "待核对" if code >= 500 else "失败")
                 response.headers["Cache-Control"] = "no-store"
                 response.headers["X-Trace-Id"] = trace

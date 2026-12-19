@@ -113,9 +113,14 @@ def _verify_dependencies(
             continue
         r = policies.get(b.resource_id)
         if (
-            b.consumer != response.service_id or not b.purpose or not r or not r.enabled
-            or r.farm_id != policy.farm_id or not r.HasField("resource_spec")
-            or not r.resource_spec.infrastructure_id or r.from_ms > now
+            b.consumer != response.service_id
+            or not b.purpose
+            or not r
+            or not r.enabled
+            or r.farm_id != policy.farm_id
+            or not r.HasField("resource_spec")
+            or not r.resource_spec.infrastructure_id
+            or r.from_ms > now
             or (r.HasField("to_ms") and r.to_ms <= now)
         ):
             raise ValueError("invalid active resource binding")
@@ -127,9 +132,11 @@ def _verify_dependencies(
         if resource.kind == "redis":
             if not resource.HasField("db_index") or not resource.key_prefix.strip():
                 raise ValueError("missing Redis logical database or prefix")
-            if response.service_type in {
-                configuration_pb.SERVICE_ENERGY_MANAGER, configuration_pb.SERVICE_COMMANDER
-            } and b.access != "read":
+            if (
+                response.service_type
+                in {configuration_pb.SERVICE_ENERGY_MANAGER, configuration_pb.SERVICE_COMMANDER}
+                and b.access != "read"
+            ):
                 raise ValueError("control service requires read-only Redis")
             if resource.sink_id and b.access == "read":
                 active.add((resource.infrastructure_id, resource.delivery_id))

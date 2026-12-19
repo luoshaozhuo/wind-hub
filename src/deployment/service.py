@@ -394,7 +394,9 @@ def _container(command: list[str], name: str) -> dict[str, Any] | None:
     ):
         raise DeploymentError("container ownership mismatch")
     return {
-        "id": obj["Id"], "image": obj["Image"], "state": obj["State"]["Status"],
+        "id": obj["Id"],
+        "image": obj["Image"],
+        "state": obj["State"]["Status"],
         "restart": obj["HostConfig"]["RestartPolicy"]["Name"],
         "install_id": labels.get("windhub.install_id"),
         "manifest": labels.get("windhub.manifest"),
@@ -411,7 +413,7 @@ def _managed_command(names: list[str], settings: DeploymentSettings) -> list[str
     if set(names) <= available:
         return command
     if "--profile" in command:
-        del command[command.index("--profile"):]
+        del command[command.index("--profile") :]
     if names == ["configuration"]:
         project, profile = "windhub-config", "configuration"
     elif set(names) <= dict(settings.managed_infrastructure).keys():
@@ -426,14 +428,18 @@ def _ordered(names: list[str], services: dict[str, Any]) -> list[str]:
     dependencies = {
         "energy-manager": {"commander", "sink"},
         "commander": {"gateway-g1", "gateway-g2"},
-        "storage": {"sink"}, "energy-evaluator": {"sink"},
-        "collector-realtime": {"gateway-g2"}, "collector-reliable": {"gateway-g2"},
+        "storage": {"sink"},
+        "energy-evaluator": {"sink"},
+        "collector-realtime": {"gateway-g2"},
+        "collector-reliable": {"gateway-g2"},
     }
     ordered: list[str] = []
     remaining = set(names)
     while remaining:
         ready = sorted(
-            n for n in remaining if not remaining.intersection(
+            n
+            for n in remaining
+            if not remaining.intersection(
                 dependencies.get(n, set()) | set(services[n].get("depends_on", {}))
             )
         )
@@ -451,7 +457,7 @@ def _check_occupied(
     project = command[command.index("-p") + 1]
     ids = _docker(["docker", "ps", "--all", "--no-trunc", "--quiet"]).split()
     for index in range(0, len(ids), 32):
-        containers = json.loads(_docker(["docker", "inspect", *ids[index:index + 32]]))
+        containers = json.loads(_docker(["docker", "inspect", *ids[index : index + 32]]))
         for obj in containers:
             labels = obj["Config"].get("Labels") or {}
             if (
@@ -518,7 +524,8 @@ def managed_plan(names: list[str], settings: DeploymentSettings) -> dict[str, An
             if "infrastructure" not in spec.get("profiles", ()):
                 raise DeploymentError("unmanaged infrastructure profile")
             if dict(settings.managed_infrastructure)[name] == "kafka" and (
-                spec.get("environment", {}).get("CLUSTER_ID") in (None, "", "REPLACE_KAFKA_CLUSTER_ID")
+                spec.get("environment", {}).get("CLUSTER_ID")
+                in (None, "", "REPLACE_KAFKA_CLUSTER_ID")
             ):
                 raise DeploymentError("unconfigured Kafka cluster")
         if not re.fullmatch(r"[^\s]+@sha256:[a-f0-9]{64}", spec["image"]):
@@ -563,10 +570,13 @@ def managed_plan(names: list[str], settings: DeploymentSettings) -> dict[str, An
         if millicpu <= 0 or memory < 6 * 1024**2:
             raise DeploymentError("invalid resource limit")
         instances[name] = {
-            "image": image, "current": _container(command, name),
-            "millicpu": millicpu, "memory_bytes": memory,
+            "image": image,
+            "current": _container(command, name),
+            "millicpu": millicpu,
+            "memory_bytes": memory,
             "networks": sorted(spec.get("networks", {})),
-            "ports": spec.get("ports", []), "volumes": [
+            "ports": spec.get("ports", []),
+            "volumes": [
                 (m["source"], m["target"], bool(m.get("read_only")))
                 for m in spec.get("volumes", [])
             ],
@@ -577,20 +587,42 @@ def managed_plan(names: list[str], settings: DeploymentSettings) -> dict[str, An
         raise DeploymentError("selected limits exceed host capacity")
     _check_occupied(command, names, ports, set(mounts))
     for name, entry in instances.items():
-        entry["manifest"] = hashlib.sha256(json.dumps([
-            host, command, services[name], entry["image"], entry["millicpu"],
-            entry["memory_bytes"], settings.configuration_endpoint,
-            {k: networks[k] for k in entry["networks"]},
-        ], sort_keys=True).encode()).hexdigest()
+        entry["manifest"] = hashlib.sha256(
+            json.dumps(
+                [
+                    host,
+                    command,
+                    services[name],
+                    entry["image"],
+                    entry["millicpu"],
+                    entry["memory_bytes"],
+                    settings.configuration_endpoint,
+                    {k: networks[k] for k in entry["networks"]},
+                ],
+                sort_keys=True,
+            ).encode()
+        ).hexdigest()
     digest = hashlib.sha256(
-        json.dumps([
-            host, command, rendered, order, instances, inputs, networks,
-            settings.managed_infrastructure, settings.configuration_endpoint,
-        ]).encode()
+        json.dumps(
+            [
+                host,
+                command,
+                rendered,
+                order,
+                instances,
+                inputs,
+                networks,
+                settings.managed_infrastructure,
+                settings.configuration_endpoint,
+            ]
+        ).encode()
     ).hexdigest()
     return {
-        "host": host, "order": order, "instances": instances,
-        "networks": networks, "plan_digest": digest,
+        "host": host,
+        "order": order,
+        "instances": instances,
+        "networks": networks,
+        "plan_digest": digest,
     }
 
 
@@ -640,17 +672,33 @@ def _managed(
         try:
             for name in reversed(order) if action == "stop" else order:
                 if action == "create":
-                    override = {"services": {name: {
-                        "restart": "no", "cpus": expected[name]["millicpu"] / 1000,
-                        "mem_limit": expected[name]["memory_bytes"],
-                        "labels": {
-                            "windhub.manifest": expected[name]["manifest"],
-                            "windhub.install_id": install_id,
-                        },
-                    }}}
+                    override = {
+                        "services": {
+                            name: {
+                                "restart": "no",
+                                "cpus": expected[name]["millicpu"] / 1000,
+                                "mem_limit": expected[name]["memory_bytes"],
+                                "labels": {
+                                    "windhub.manifest": expected[name]["manifest"],
+                                    "windhub.install_id": install_id,
+                                },
+                            }
+                        }
+                    }
                     _docker(
-                        [*command, "-f", "-", "up", "--no-start", "--no-recreate",
-                         "--no-build", "--pull", "never", "--no-deps", name],
+                        [
+                            *command,
+                            "-f",
+                            "-",
+                            "up",
+                            "--no-start",
+                            "--no-recreate",
+                            "--no-build",
+                            "--pull",
+                            "never",
+                            "--no-deps",
+                            name,
+                        ],
                         data=json.dumps(override),
                     )
                 else:
@@ -694,7 +742,9 @@ def _managed(
                     if state == "created":
                         _docker(["docker", "rm", ident])
                 except DeploymentError as exc:
-                    raise DeploymentError("installation interrupted, inspect stopped resources") from exc
+                    raise DeploymentError(
+                        "installation interrupted, inspect stopped resources"
+                    ) from exc
             raise
         return result
 

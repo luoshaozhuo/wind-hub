@@ -48,7 +48,10 @@ class Common(wire.CommonServiceServicer):
         return pb.GetCapabilitiesResponse(
             rpc_names=sorted(names | self.methods),
             features=[
-                "watch:service.status", "tracking:1", "continuous:1", "local_results",
+                "watch:service.status",
+                "tracking:1",
+                "continuous:1",
+                "local_results",
                 *(["em_execution"] if self.service.ingestion.execution else []),
                 *(["storage_replay"] if "StartReplay" in self.methods else []),
             ],

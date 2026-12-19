@@ -481,7 +481,10 @@ class CommanderClient:
             ):
                 raise CommanderAdapterError("invalid Commander receipt command identities")
             tracked = replace(
-                pending, accepted=receipt.accepted, progress=progress, command_ids=ids,
+                pending,
+                accepted=receipt.accepted,
+                progress=progress,
+                command_ids=ids,
                 submitted_ns=submitted_ns,
             )
             if receipt.accepted:
@@ -492,10 +495,16 @@ class CommanderClient:
                     for child, channel, ident in zip(request.commands, channels, ids, strict=True):
                         route = index[child.device_id, channel]
                         self.archive.offer(
-                            device=child.device_id, stage="output", signal=child.point_id,
-                            value=child.value.double_value, source_ns=submitted_ns,
-                            unit=units[route], revision=joint.config_hash,
-                            cycle=tracked.cycle_for(channel), request=request_key, command=ident,
+                            device=child.device_id,
+                            stage="output",
+                            signal=child.point_id,
+                            value=child.value.double_value,
+                            source_ns=submitted_ns,
+                            unit=units[route],
+                            revision=joint.config_hash,
+                            cycle=tracked.cycle_for(channel),
+                            request=request_key,
+                            command=ident,
                             trial=trial.trial_id if trial else "",
                             round_no=trial.round_index if trial else 0,
                         )

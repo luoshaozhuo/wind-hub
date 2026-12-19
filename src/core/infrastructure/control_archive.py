@@ -43,9 +43,21 @@ class ControlArchive:
             _LOG.info("Control archive disabled for instance %s", self.instance)
 
     def offer(
-        self, *, device: str, stage: str, signal: str, value: float | int | bool | str,
-        source_ns: int, unit: str, revision: str, cycle: str = "", request: str = "",
-        command: str = "", trial: str = "", round_no: int = 0, quality: str = "GOOD",
+        self,
+        *,
+        device: str,
+        stage: str,
+        signal: str,
+        value: float | int | bool | str,
+        source_ns: int,
+        unit: str,
+        revision: str,
+        cycle: str = "",
+        request: str = "",
+        command: str = "",
+        trial: str = "",
+        round_no: int = 0,
+        quality: str = "GOOD",
     ) -> None:
         """Never wait on a full queue or manufacture a device timestamp."""
         if self._task is None:
@@ -53,11 +65,25 @@ class ControlArchive:
         self.sequence += 1
         key = f"{self.instance}:{self.sequence}:{signal}"
         record = pb.ControlRecord(
-            farm_id=self.farm, device_id=device, instance_id=self.instance, stage=stage,
-            source_ns=source_ns, received_ns=time.time_ns(), seq=self.sequence,
-            clock_source="UTC", sync_quality="UNKNOWN", resolution_ns=1000,
-            config_hash=revision, cycle_id=cycle, request_id=request, command_id=command,
-            trial_id=trial, round_no=round_no, signal_id=signal, unit=unit, quality=quality,
+            farm_id=self.farm,
+            device_id=device,
+            instance_id=self.instance,
+            stage=stage,
+            source_ns=source_ns,
+            received_ns=time.time_ns(),
+            seq=self.sequence,
+            clock_source="UTC",
+            sync_quality="UNKNOWN",
+            resolution_ns=1000,
+            config_hash=revision,
+            cycle_id=cycle,
+            request_id=request,
+            command_id=command,
+            trial_id=trial,
+            round_no=round_no,
+            signal_id=signal,
+            unit=unit,
+            quality=quality,
             evidence_id=hashlib.sha256(key.encode()).hexdigest(),
         )
         if isinstance(value, bool):
@@ -82,7 +108,10 @@ class ControlArchive:
         self.dropped += len(records)
         _LOG.warning(
             "Control evidence gap instance=%s first=%d last=%d count=%d",
-            self.instance, records[0].seq, records[-1].seq, len(records),
+            self.instance,
+            records[0].seq,
+            records[-1].seq,
+            len(records),
         )
 
     async def _run(self) -> None:
@@ -107,7 +136,8 @@ class ControlArchive:
                             )
                         except grpc.RpcError as exc:
                             if exc.code() in (
-                                grpc.StatusCode.UNAVAILABLE, grpc.StatusCode.DEADLINE_EXCEEDED,
+                                grpc.StatusCode.UNAVAILABLE,
+                                grpc.StatusCode.DEADLINE_EXCEEDED,
                                 grpc.StatusCode.RESOURCE_EXHAUSTED,
                             ):
                                 continue

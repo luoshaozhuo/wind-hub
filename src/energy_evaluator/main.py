@@ -115,7 +115,9 @@ async def serve() -> None:
             execution = ExecutionFeed(
                 os.environ["WIND_HUB_EE_EM_ENDPOINT"],
                 os.environ["WIND_HUB_ENERGY_MANAGER_QUERY_TOKEN"],
-                manager_id, first.config.farm_id, first.config.options.queue_limit,
+                manager_id,
+                first.config.farm_id,
+                first.config.options.queue_limit,
             )
             service.ingestion.execution = execution
         server = build_server(service, identity, replay)

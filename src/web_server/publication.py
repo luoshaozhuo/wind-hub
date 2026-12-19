@@ -24,8 +24,15 @@ def check_database(target: dict) -> str:
     instance_info(target)
     info = call(target, "GetDatabaseInfo")
     check = call(target, "CheckDatabase")
-    require(info.ready and info.schema_version == "2.3.0" and check.integrity_ok
-            and check.foreign_keys_ok and check.schema_complete and not check.errors, 412)
+    require(
+        info.ready
+        and info.schema_version == "2.3.0"
+        and check.integrity_ok
+        and check.foreign_keys_ok
+        and check.schema_complete
+        and not check.errors,
+        412,
+    )
     return info.config_hash
 
 
@@ -38,30 +45,56 @@ def status(r: Request, key: str, farm_id: str, base_digest: str) -> dict:
     version = check_database(config)
     db = r.app.state.db
     if key == "current":
-        row = db.execute("SELECT * FROM publication WHERE domain=? AND targets=? ORDER BY rowid DESC LIMIT 1",
-                         ("web", encode([config["id"]]))).fetchone()
+        row = db.execute(
+            "SELECT * FROM publication WHERE domain=? AND targets=? ORDER BY rowid DESC LIMIT 1",
+            ("web", encode([config["id"]])),
+        ).fetchone()
     else:
-        row = db.execute("SELECT * FROM publication WHERE id=? AND targets=?",
-                         (key, encode([config["id"]]))).fetchone()
+        row = db.execute(
+            "SELECT * FROM publication WHERE id=? AND targets=?", (key, encode([config["id"]]))
+        ).fetchone()
         require(row, 404)
     matches = version == business_hash(project.path)
     items = []
     for target in targets(r, farm_id):
-        item = dict(id=target["id"], module=target["service"], host=target["endpoint"],
-                    ready=False, matches=False, loaded="", status="未取得运行状态")
+        item = dict(
+            id=target["id"],
+            module=target["service"],
+            host=target["endpoint"],
+            ready=False,
+            matches=False,
+            loaded="",
+            status="未取得运行状态",
+        )
         try:
             identity = instance_info(target)
             actual = call(target, "GetServiceStatus", common=True)
-            item.update(runtime=identity.runtime_instance_id, loaded=actual.config_hash,
-                        status=actual.health, ready=actual.runtime_state == 2,
-                        matches=actual.config_hash == version)
+            item.update(
+                runtime=identity.runtime_instance_id,
+                loaded=actual.config_hash,
+                status=actual.health,
+                ready=actual.runtime_state == 2,
+                matches=actual.config_hash == version,
+            )
         except HTTPException as exc:
             item["status"] = exc.detail
         items.append(item)
-    result = dict(farm_id=farm_id, base_digest=base_digest, service=dict(ready=True, reason=""),
-                  configs=[dict(id=config["id"], module="configuration", host=config["endpoint"],
-                                loaded=version, status="就绪")], targets=items,
-                  pushedId=base_digest if matches else version)
+    result = dict(
+        farm_id=farm_id,
+        base_digest=base_digest,
+        service=dict(ready=True, reason=""),
+        configs=[
+            dict(
+                id=config["id"],
+                module="configuration",
+                host=config["endpoint"],
+                loaded=version,
+                status="就绪",
+            )
+        ],
+        targets=items,
+        pushedId=base_digest if matches else version,
+    )
     if row:
         result.update(publication_id=row["id"], state=row["state"])
     if matches and items and all(t["matches"] and t["ready"] for t in items):
@@ -93,17 +126,22 @@ def publish(r: Request, body: dict) -> dict:
     db = r.app.state.db
     with db:
         project.check(base)
-        db.execute("INSERT INTO snapshot VALUES(?,'work',?,?,'publish',?,?,NULL)",
-                   (key, base, str(frozen), r.state.actor, now()))
-        db.execute("INSERT INTO publication VALUES(?,?,'web',?,?,NULL,'pending',?)",
-                   (key, key, r.state.op, expected, encode([target["id"]])))
+        db.execute(
+            "INSERT INTO snapshot VALUES(?,'work',?,?,'publish',?,?,NULL)",
+            (key, base, str(frozen), r.state.actor, now()),
+        )
+        db.execute(
+            "INSERT INTO publication VALUES(?,?,'web',?,?,NULL,'pending',?)",
+            (key, key, r.state.op, expected, encode([target["id"]])),
+        )
     try:
         with connection(target, "RestoreDatabase") as (rpc, factory, metadata):
+
             def blocks():
                 file = dict(total_size_bytes=len(data), sha256_hex=base, schema_version="2.3.0")
                 yield factory(conditional_header=dict(file=file, expected_config_hash=expected))
                 for pos in range(0, len(data), 1048576):
-                    yield factory(data=data[pos:pos+1048576])
+                    yield factory(data=data[pos : pos + 1048576])
 
             receipt = rpc(blocks(), timeout=60, metadata=metadata)
             require(receipt.restored and receipt.schema_version == "2.3.0", 502)
@@ -116,8 +154,10 @@ def publish(r: Request, body: dict) -> dict:
             db.execute("UPDATE publication SET state=? WHERE id=?", (outcome, key))
         raise
     with db:
-        db.execute("UPDATE publication SET actual_hash=?,state=? WHERE id=?",
-                   (actual, "published" if actual == candidate else "conflict", key))
+        db.execute(
+            "UPDATE publication SET actual_hash=?,state=? WHERE id=?",
+            (actual, "published" if actual == candidate else "conflict", key),
+        )
     require(actual == candidate, 502, "正式版本与发布候选不一致")
     return dict(publication_id=key, base_digest=base)
 
@@ -129,11 +169,19 @@ def reload_services(r: Request, key: str, body: dict) -> dict:
     project = r.app.state.project
     project.check(body["base_digest"])
     db = r.app.state.db
-    row = db.execute("SELECT p.actual_hash,s.digest,p.targets FROM publication p JOIN snapshot s "
-                     "ON p.snapshot_id=s.id WHERE p.id=? AND p.state='published'", (key,)).fetchone()
+    row = db.execute(
+        "SELECT p.actual_hash,s.digest,p.targets FROM publication p JOIN snapshot s "
+        "ON p.snapshot_id=s.id WHERE p.id=? AND p.state='published'",
+        (key,),
+    ).fetchone()
     config = binding(r, farm, "configuration")
-    require(row and json.loads(row[2]) == [config["id"]] and row[1] == body["base_digest"]
-            == body["expected_digest"] and check_database(config) == row[0], 409)
+    require(
+        row
+        and json.loads(row[2]) == [config["id"]]
+        and row[1] == body["base_digest"] == body["expected_digest"]
+        and check_database(config) == row[0],
+        409,
+    )
     selected = {entry["id"]: entry for entry in targets(r, farm)}
     require(body["target_ids"] and set(body["target_ids"]) <= selected.keys())
     consume(r, "publications.reload", body)
@@ -146,14 +194,22 @@ def reload_services(r: Request, key: str, body: dict) -> dict:
             instance_info(target)
             receipt = call(target, "ReloadConfig", dict(request_id=request_id), common=True)
             applied = call(target, "GetServiceStatus", common=True)
-            state = "completed" if (receipt.result in (1, 2) and
-                                    applied.config_hash == receipt.config_hash == row[0]) else "failed"
+            state = (
+                "completed"
+                if (
+                    receipt.result in (1, 2)
+                    and applied.config_hash == receipt.config_hash == row[0]
+                )
+                else "failed"
+            )
         except HTTPException as exc:
             if exc.status_code < 500:
                 state = "failed"
         item = dict(id=ident, state=state)
         items.append(item)
         with db:
-            db.execute("INSERT INTO operation_item VALUES('web',?,'reload',?,?,NULL,?,?)",
-                       (r.state.op, ident, request_id, state, encode(item)))
+            db.execute(
+                "INSERT INTO operation_item VALUES('web',?,'reload',?,?,NULL,?,?)",
+                (r.state.op, ident, request_id, state, encode(item)),
+            )
     return dict(publication_id=key, base_digest=row[1], items=items)

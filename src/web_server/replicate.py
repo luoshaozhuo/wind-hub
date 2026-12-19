@@ -15,11 +15,24 @@ OWNERS = {
     "inst_dev_ext_modbus": ("device_id", "inst_device"),
     "inst_server_farm": ("farm_id", "dev_farm"),
     "serv_storage_farm": ("farm_id", "dev_farm"),
-    **{"serv_" + k: ("farm_id", "dev_farm") for k in (
-        "collector", "commander", "gateway", "sink", "data_generator", "energy_manager",
-        "energy_evaluator", "evaluation_basis", "domain_policy")},
-    **{"serv_energy_manager_" + k: ("service_id", "serv_energy_manager")
-       for k in ("device", "mode", "point", "policy")},
+    **{
+        "serv_" + k: ("farm_id", "dev_farm")
+        for k in (
+            "collector",
+            "commander",
+            "gateway",
+            "sink",
+            "data_generator",
+            "energy_manager",
+            "energy_evaluator",
+            "evaluation_basis",
+            "domain_policy",
+        )
+    },
+    **{
+        "serv_energy_manager_" + k: ("service_id", "serv_energy_manager")
+        for k in ("device", "mode", "point", "policy")
+    },
     "serv_energy_trial": ("service_id", "serv_energy_manager"),
     "serv_evaluation_rule": ("basis_id", "serv_evaluation_basis"),
     "task_gateway": ("gateway_id", "serv_gateway"),
@@ -34,13 +47,25 @@ OWNERS = {
 def rewrite(message, ids: dict) -> None:
     references = dict.fromkeys(
         "inputs condition_id children recording_id maintenance_role roles conditions output_role "
-        "feedback_role interlock_id permit_role resource_id".split(), "serv_domain_policy")
-    references.update(device_id="inst_device", device_ids="inst_device", target_ids="inst_device",
-                      farm_id="dev_farm", delivery_id="task_delivery", command_task_id="task_commander",
-                      plan_id="serv_energy_trial", energy_manager_id="serv_energy_manager")
+        "feedback_role interlock_id permit_role resource_id".split(),
+        "serv_domain_policy",
+    )
+    references.update(
+        device_id="inst_device",
+        device_ids="inst_device",
+        target_ids="inst_device",
+        farm_id="dev_farm",
+        delivery_id="task_delivery",
+        command_task_id="task_commander",
+        plan_id="serv_energy_trial",
+        energy_manager_id="serv_energy_manager",
+    )
     if message.DESCRIPTOR.name == "TaskOptions":
-        references["target_ids"] = {"device": "inst_device", "farm": "dev_farm", "group": "dev_group"}[
-            message.target_scope]
+        references["target_ids"] = {
+            "device": "inst_device",
+            "farm": "dev_farm",
+            "group": "dev_group",
+        }[message.target_scope]
     for field, value in message.ListFields():
         name = field.name
         if field.message_type:
@@ -76,7 +101,8 @@ def remap_binary(table: str, row: dict, ids: dict) -> None:
     if table not in models:
         return
     key = {"serv_domain_policy": "payload", "serv_energy_manager": "startup_control_policy"}.get(
-        table, "options")
+        table, "options"
+    )
     model = models[table]()
     decode_options(model, row[key])
     rewrite(model, ids)
@@ -127,8 +153,11 @@ def copy_farm(db: sqlite3.Connection, source: str, dest: str) -> None:
                 ids[table][row[key]] = secrets.token_hex(16)
             selected[table].append(row)
     for table, rows in selected.items():
-        links = {fk[3]: fk[2] for fk in db.execute(f"PRAGMA foreign_key_list({table})")
-                 if fk[2] in ids and fk[4] in {"id", "group"}}
+        links = {
+            fk[3]: fk[2]
+            for fk in db.execute(f"PRAGMA foreign_key_list({table})")
+            if fk[2] in ids and fk[4] in {"id", "group"}
+        }
         links[OWNERS[table][0]] = OWNERS[table][1]
         links["group" if table == "dev_group" else "id"] = table
         links["device_group"] = "dev_group"
@@ -143,5 +172,8 @@ def copy_farm(db: sqlite3.Connection, source: str, dest: str) -> None:
             remap_binary(table, row, ids)
             insert(db, table, row)
     for old, new in ids["serv_commander"].items():
-        db.execute("INSERT INTO inst_dependency(infrastructure_id,commander_id) "
-                   "SELECT infrastructure_id,? FROM inst_dependency WHERE commander_id=?", (new, old))
+        db.execute(
+            "INSERT INTO inst_dependency(infrastructure_id,commander_id) "
+            "SELECT infrastructure_id,? FROM inst_dependency WHERE commander_id=?",
+            (new, old),
+        )
