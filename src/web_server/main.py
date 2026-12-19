@@ -16,13 +16,14 @@ from .store import database, require
 
 
 def create_app(config: dict) -> FastAPI:
-    from . import energy, governance, policies, project, runtime
+    from . import energy, governance, history, policies, project, publication, runtime, stream
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         state = app.state
         state.config = config
         state.lock = asyncio.Lock()
+        state.history = {}
         origin = urlsplit(config["origin"])
         require(origin.scheme == "https" and origin.netloc and not origin.path)
         dirs = [Path(config[k + "_dir"]).resolve() for k in
@@ -35,6 +36,9 @@ def create_app(config: dict) -> FastAPI:
         require(len(state.secret) >= 32)
         state.db = database(dirs[1], "management")
         state.business = database(dirs[2], "business")
+        state.business.execute(
+            "CREATE TABLE IF NOT EXISTS history_export(id TEXT PRIMARY KEY,farm TEXT NOT NULL,"
+            "owner TEXT NOT NULL,snapshot TEXT NOT NULL,samples BLOB,created INTEGER NOT NULL,report BLOB) STRICT")
         try:
             identity.initialize(state.db, os.environ.pop("WINDHUB_INITIAL_PASSWORD", ""))
             state.project = project.Workspace(config)
@@ -44,7 +48,7 @@ def create_app(config: dict) -> FastAPI:
             state.business.close()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-    for module in (identity, governance, project, policies, energy, runtime):
+    for module in (identity, governance, project, policies, energy, runtime, history, publication, stream):
         app.include_router(module.router, prefix="/api/v1")
 
     return app

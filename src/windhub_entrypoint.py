@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 
 _ROLES: dict[str, str] = {
+    "web-server": "web_server.main",
     "configuration": "configuration_service.main",
     "collector": "collector.main",
     "sink": "sink_service.main",
@@ -31,6 +32,12 @@ def main() -> int:
     target = _ROLES.get(role)
     if target is None:
         raise SystemExit(f"unknown role: {role}")
+    if role == "web-server":
+        from web_server.main import main as run_web
+
+        sys.argv = ["wind-hub-web", *arguments[2:]]
+        run_web()
+        return 0
     if role == "configuration":
         if (
             arguments[2:4] != ["--config", "/opt/wind-hub/deploy/configuration.yaml"]
