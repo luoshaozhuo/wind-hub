@@ -34,21 +34,53 @@ def read(path: Path) -> sqlite3.Connection:
 
 
 class Workspace:
-    def __init__(self, config: dict):
+    def __init__(self, config: dict, management: sqlite3.Connection):
         original = Path(config["original_path"])
-        self.path = Path(config["work_dir"]) / "working.sqlite3"
+        self.db = management
+        self.root = Path(config["work_dir"]).resolve()
+        legacy = self.root / "working.sqlite3"
         self.staging = Path(config["staging_dir"])
         self.backups = Path(config["backup_dir"])
-        require(original.is_file() and original.resolve() != self.path.resolve())
+        require(original.is_file() and self.root not in original.resolve().parents)
         with closing(read(original)) as db:
             self.schema = schema(db)
             self.tables = {name for kind, name, _ in self.schema if kind == "table"}
-        if not self.path.exists():
+        current = self.db.execute("SELECT digest FROM workspace WHERE id='work'").fetchone()
+        if current:
+            self.validate(self.path)
+            self.check(current[0])
+            return
+        require(not any(self.root.glob("working*.sqlite3-*")), 409, "存在工作库恢复文件")
+        require(not any(self.root.glob("working-*.sqlite3")), 409, "发现未登记版本，需恢复工作库")
+        if legacy.exists():
+            source = "adopt"
+        else:
+            source = "original"
             with self.candidate() as candidate:
                 shutil.copyfile(original, candidate)
                 self.validate(candidate)
-                self.replace(candidate)
-        self.validate(self.path)
+                self.install(candidate, legacy)
+        self.validate(self.safe_path(legacy))
+        base = digest(legacy.read_bytes())
+        with self.db:
+            self.db.execute("INSERT INTO workspace VALUES('work','web',?,?,1)", (str(legacy), base))
+            self.record(legacy, base, source, "system")
+
+    def safe_path(self, path: Path) -> Path:
+        require(path.parent == self.root and not path.is_symlink() and path.is_file()
+                and path.name.startswith("working") and path.suffix == ".sqlite3"
+                and not any(self.root.glob(path.name + "-*")), 409, "工作库缺失或需恢复")
+        return path
+
+    @property
+    def path(self) -> Path:
+        row = self.db.execute("SELECT active_path FROM workspace WHERE id='work'").fetchone()
+        require(row, 409, "缺少工作库记录")
+        return self.safe_path(Path(row[0]))
+
+    def record(self, path: Path, base: str, source: str, actor: str) -> None:
+        self.db.execute("INSERT INTO snapshot VALUES(?,'work',?,?,?,?,?,NULL)",
+                        (secrets.token_hex(16), base, str(path), source, actor, now()))
 
     def validate(self, path: Path) -> None:
         from configuration_service.backup import _check_db
@@ -59,7 +91,7 @@ class Workspace:
 
     @contextmanager
     def candidate(self):
-        with tempfile.TemporaryDirectory(dir=self.path.parent) as temp:
+        with tempfile.TemporaryDirectory(dir=self.root) as temp:
             yield Path(temp) / "candidate.sqlite3"
 
     def farms(self, path: Path | None = None) -> dict:
@@ -67,20 +99,36 @@ class Workspace:
             return dict(db.execute("SELECT id,name FROM dev_farm ORDER BY id"))
 
     def check(self, expected: str) -> None:
-        require(expected == digest(self.path.read_bytes()), 409, "工作库已变化")
+        active = self.db.execute("SELECT digest FROM workspace WHERE id='work'").fetchone()
+        require(active and expected == active[0] == digest(self.path.read_bytes()), 409, "工作库已变化")
 
-    def replace(self, path: Path) -> None:
+    def install(self, path: Path, target: Path) -> None:
         with path.open("rb") as stream:
             os.fsync(stream.fileno())
-        os.replace(path, self.path)
-        fd = os.open(self.path.parent, os.O_DIRECTORY)
+        os.replace(path, target)
+        fd = os.open(self.root, os.O_DIRECTORY)
         try:
             os.fsync(fd)
         finally:
             os.close(fd)
 
+    def switch(self, candidate: Path, expected: str, actor: str, source: str) -> None:
+        """落盘不可变版本，指针与回执、审计由路由在同一事务提交。"""
+        self.check(expected)
+        base = digest(candidate.read_bytes())
+        if base == expected:
+            return
+        target = self.root / f"working-{secrets.token_hex(16)}.sqlite3"
+        self.install(candidate, target)
+        changed = self.db.execute(
+            "UPDATE workspace SET active_path=?,digest=?,generation=generation+1 WHERE id='work' AND digest=?",
+            (str(target), base, expected),
+        )
+        require(changed.rowcount == 1, 409, "工作库已变化")
+        self.record(target, base, source, actor)
+
     @contextmanager
-    def edit(self, expected: str, *, approval: bool = False):
+    def edit(self, expected: str, actor: str, *, approval: bool = False):
         from configuration_service.domain_policy import check_policy_transition, validate_policies
 
         self.check(expected)
@@ -95,9 +143,7 @@ class Workspace:
                 yield db
                 check_policy_transition(before, validate_policies(db), restore=not approval)
             self.validate(candidate)
-            self.check(expected)
-            shutil.copyfile(self.path, self.backups / (expected + ".sqlite3"))
-            self.replace(candidate)
+            self.switch(candidate, expected, actor, "approve" if approval else "edit")
 
 
 @router.get("/project")
@@ -178,7 +224,7 @@ def apply(db: sqlite3.Connection, item: Change, tables: set[str]) -> None:
 def changes(r: Request, batch: Batch) -> dict:
     require(admin(r), 403)
     project = r.app.state.project
-    with project.edit(batch.base_digest) as db:
+    with project.edit(batch.base_digest, r.state.actor) as db:
         if batch.farm_id:
             from .policies import apply_policies
 
@@ -204,7 +250,7 @@ def add_farm(r: Request, farm: Farm) -> Response:
     require(admin(r), 403)
     project = r.app.state.project
     require(farm.id.strip() and farm.name.strip() and (farm.basis == "current") == bool(farm.source))
-    with project.edit(r.headers.get("if-match", "").strip('"')) as db:
+    with project.edit(r.headers.get("if-match", "").strip('"'), r.state.actor) as db:
         insert(db, "dev_farm", {"id": farm.id, "name": farm.name, "enabled": 0})
         if farm.source:
             from .replicate import copy_farm
@@ -326,8 +372,7 @@ def replace(r: Request, form: Import) -> dict:
         project.validate(candidate)
         with closing(read(project.path)) as before, closing(read(candidate)) as after:
             check_policy_transition(validate_policies(before), validate_policies(after), restore=True)
-        shutil.copyfile(project.path, project.backups / (form.base_digest + ".sqlite3"))
-        project.replace(candidate)
+        project.switch(candidate, form.base_digest, r.state.actor, "import")
     meta.unlink()
     path.unlink()
     return summary(r)

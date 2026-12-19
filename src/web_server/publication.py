@@ -92,8 +92,7 @@ def publish(r: Request, body: dict) -> dict:
     frozen.write_bytes(data)
     db = r.app.state.db
     with db:
-        db.execute("INSERT INTO workspace VALUES('work','web',?,?,1) ON CONFLICT(id) DO UPDATE "
-                   "SET digest=excluded.digest,generation=generation+1", (str(project.path), base))
+        project.check(base)
         db.execute("INSERT INTO snapshot VALUES(?,'work',?,?,'publish',?,?,NULL)",
                    (key, base, str(frozen), r.state.actor, now()))
         db.execute("INSERT INTO publication VALUES(?,?,'web',?,?,NULL,'pending',?)",

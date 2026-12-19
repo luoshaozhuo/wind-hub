@@ -68,7 +68,7 @@ def approve(r: Request, payload: dict) -> dict:
     project = r.app.state.project
     hashes = proof(r, payload)
     consume(r, "project.approve", payload)
-    with project.edit(payload["base_digest"], approval=True) as db:
+    with project.edit(payload["base_digest"], r.state.actor, approval=True) as db:
         policies = validate_policies(db)
         for key, value in zip(payload["policy_ids"], hashes, strict=True):
             policy = policies[key]

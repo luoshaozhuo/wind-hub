@@ -70,7 +70,7 @@ def create_app(config: dict) -> FastAPI:
                 password = Path(config["initial_password_ref"]).read_text().rstrip("\r\n")
             identity.initialize(state.db, password)
             del password
-            state.project = project.Workspace(config)
+            state.project = project.Workspace(config, state.db)
             for farm, settings in config.get("monitoring", {}).items():
                 if not settings.get("farm_statistics"):
                     continue
