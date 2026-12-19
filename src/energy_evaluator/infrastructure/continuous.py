@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -165,6 +166,10 @@ class Period:
     prices: dict[str, float] = field(default_factory=dict)
     pending: dict[str, float] = field(default_factory=dict)
     intervals: list[list[int]] = field(default_factory=list)
+    meter_kwh: float = 0
+    meter_digest: str = ""
+    pending_start_kwh: float | None = None
+    endpoints: list[list[float]] = field(default_factory=list)
     missing_price: bool = False
     first_ref: str = ""
     last_ref: str = ""
@@ -205,6 +210,10 @@ class Period:
         summary.reason = "PARTIAL_PERIOD" if partial else "POWER_INTEGRAL"
         for name, value, unit in (
             ("coverage", coverage, "1"), ("valid_ms", self.valid, "ms"),
+            ("eligible_ms", duration - self.exempt - self.excluded, "ms"),
+            ("missing_ms", duration - self.valid - self.exempt - self.excluded, "ms"),
+            ("compliant_ms", self.valid - self.violation, "ms"),
+            ("violation_energy_kwh", sum(y - x for x, y in self.endpoints), "kWh"),
             ("exempt_ms", self.exempt, "ms"), ("excluded_ms", self.excluded, "ms"),
             ("duration_s", self.violation / 1000, "s"), ("actual_energy_kwh", self.actual, "kWh"),
             ("positive_deviation_kwh", self.positive, "kWh"), ("negative_deviation_kwh", self.negative, "kWh"),
@@ -230,11 +239,18 @@ class Period:
                 summary.reason = "INCOMPLETE_PRICE_OR_METER"
             elif opts.pricing_strategy == "fixed" and cfg.HasField("fixed_minor"):
                 fee = cfg.fixed_minor if self.violation else 0
+                detail.evidence_refs.append(f"fixed_minor:{cfg.fixed_minor}")
             elif opts.pricing_strategy != "fixed" and not self.missing_price:
                 charges = []
                 for (a, _), prices in plan.tariffs.items():
                     wh = int((Decimal(str(self.prices.get(str(a), 0))) * 1000).to_integral_value())
-                    charges.extend(tier_charges(wh, prices))
+                    for band, amount in zip(prices, tier_charges(wh, prices), strict=False):
+                        charges.append(amount)
+                        detail.evidence_refs.append("tariff:" + json.dumps({
+                            "start_ms": a, "lower_wh": band.lower_wh,
+                            "price_micro_minor": band.micro_minor, "window_wh": wh,
+                            "charge_minor": format(amount, "f"),
+                        }, sort_keys=True, separators=(",", ":")))
                 fee = settle_period(charges, None)
             else:
                 summary.reason = "MISSING_PRICE"
@@ -247,7 +263,10 @@ class Period:
         return Fact(
             plan.snapshot, digest(plan.device, "continuous", str(self.start), str(self.first)), detail,
             ((plan.source_device, "boundary", cfg.boundary),),
-            tuple((a, b, origin) for a, b, origin in self.intervals),
+            tuple(
+                (a, b, origin, x, y, self.meter_digest)
+                for (a, b, origin), (x, y) in zip(self.intervals, self.endpoints, strict=True)
+            ),
         )
 
 
@@ -268,8 +287,13 @@ class Meter:
                 period.violation += right - left
                 if period.intervals and period.intervals[-1][1:] == [left, start]:
                     period.intervals[-1][1] = right
+                    period.endpoints[-1][1] = period.meter_kwh
                 else:
+                    if period.pending_start_kwh is None:
+                        raise ValueError("缺少确认段起始电量")
                     period.intervals.append([left, right, start])
+                    period.endpoints.append([period.pending_start_kwh, period.meter_kwh])
+                period.pending_start_kwh = None
                 for key, value in period.pending.items():
                     period.prices[key] = period.prices.get(key, 0.0) + value
                 period.pending.clear()
@@ -309,16 +333,28 @@ class Meter:
             cursor = right
             if cursor < end:
                 edges.add(cursor)
+        for period in self.periods:
+            if period.start < end and period.end > start:
+                period.meter_digest = digest(
+                    period.meter_digest, plan.source_device, plan.mode,
+                    next(p for p, role in plan.signals.items() if role == cfg.boundary),
+                    str(period.start), str(period.end), str(start), str(end),
+                    repr(a), repr(b), str(valid),
+                )
         for left, right in pairwise(sorted(edges)):
             period = next(p for p in self.periods if p.start <= left < p.end)
             period.first_ref = period.first_ref or first_ref
             period.last_ref = last_ref
+            meter_increment = 0.0
             usable = valid
             outside = recovered = False
             if valid:
                 assert target is not None and a is not None and b is not None
                 slope = (b-a)/(end-start) if plan.mode == "LINEAR" else 0.0
                 x, y = a + slope*(left-start), a + slope*(right-start)
+                if period.pending_start_kwh is None:
+                    period.pending_start_kwh = period.meter_kwh
+                meter_increment = (x / 2 + y / 2) * ((right - left) / 3_600_000)
                 delta = x/2 + y/2 - target
                 variables = dict(first, deviation=delta)
                 allowed = plan.entry.test(variables, []) if plan.entry else True
@@ -365,9 +401,11 @@ class Meter:
             )
             if closed and closed.confirmed:
                 self._credit(closed.start_ms, closed.end_ms)
+            period.meter_kwh += meter_increment
             if machine.state == "normal":
                 for pending in self.periods:
                     pending.pending.clear()
+                    pending.pending_start_kwh = None
             if machine.state == "active":
                 self._credit(machine.start, right)
         self.phase, self.start, self.recovery = machine.state, machine.start, machine.recovery

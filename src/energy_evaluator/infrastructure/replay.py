@@ -183,7 +183,7 @@ class Replays:
                                 "SELECT 1 FROM ee_event e JOIN ee_selection s ON s.result_id=e.id "
                                 "JOIN ee_interval i ON i.event_id=e.id WHERE e.task_id=? "
                                 "AND e.farm_id=? AND e.object_id=? AND e.start_ms=? "
-                                "AND i.kind='violation' AND CAST(i.reason AS INTEGER) < ?",
+                                "AND i.kind='violation' AND json_extract(i.reason, '$.origin') < ?",
                                 (selected.snapshot.task.id, req.scope.farm_id, target, start, start),
                             ).fetchone()
                         if prior or req.replay_mode != "ORIGINAL":

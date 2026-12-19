@@ -162,6 +162,7 @@ class Queries:
     def statistics(self, query: rpc.StatisticsQuery, grant: Grant) -> rpc.Statistics:
         """统计事件数口径，按原始分子分母累计，零分母不生成比率。"""
         units = {
+            "violation_energy_kwh": "kWh",
             "duration_s": "s", "actual_energy_kwh": "kWh",
             "positive_deviation_kwh": "kWh", "negative_deviation_kwh": "kWh",
             "above_band_kwh": "kWh", "below_band_kwh": "kWh",
@@ -178,7 +179,8 @@ class Queries:
         sums: dict[tuple[str, str], float] = defaultdict(float)
         missing: set[tuple[str, str]] = set()
         spans: dict[str, tuple[int, int]] = {}
-        intervals: dict[tuple[str, str, str], list[tuple[int, int]]] = defaultdict(list)
+        intervals: dict[tuple[str, str, str], list[tuple[int, int, float, float, str]]] = defaultdict(list)
+        totals = requested - {"pass_rate", "duration_s", "violation_energy_kwh"}
         counts: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0, 0])
         with self.ledger.lock:
             result = rpc.Statistics(snapshot=self._snapshot(grant))
@@ -197,19 +199,22 @@ class Queries:
                 if query.group_by == "PERIOD":
                     spans[key] = (row["start_ms"], row["end_ms"])
                 bucket = counts[key]
-                if "duration_s" in requested and definition.algorithm_id == "continuous":
+                if requested & {"duration_s", "violation_energy_kwh"} and definition.algorithm_id == "continuous":
                     boundary = definition.options.settlement.boundary
                     identity = (key, row["object_id"], boundary)
-                    intervals[identity].extend(
-                        (a, b) for a, b in self.ledger.db.execute(
-                            "SELECT start_ms,end_ms FROM ee_interval "
-                            "WHERE event_id=? AND kind='violation'", (row["id"],)
-                        )
-                    )
-                if requested - {"pass_rate", "duration_s"}:
+                    pieces = intervals[identity]
+                    for a, b, raw in self.ledger.db.execute(
+                        "SELECT start_ms,end_ms,reason FROM ee_interval "
+                        "WHERE event_id=? AND kind='violation'", (row["id"],)
+                    ):
+                        evidence = json.loads(raw)
+                        pieces.append((a, b, evidence["first"], evidence["last"], evidence["meter"]))
+                    if row["verdict"] == "INCOMPLETE":
+                        missing.add((key, "violation_energy_kwh"))
+                if totals:
                     metering_key = (key, row["object_id"])
                     if ends.get(metering_key, row["start_ms"]) > row["start_ms"]:
-                        for name in requested - {"pass_rate", "duration_s"}:
+                        for name in totals:
                             missing.add((key, name))
                     ends[metering_key] = row["end_ms"]
                     values = {
@@ -218,7 +223,7 @@ class Queries:
                             "WHERE event_id=? AND kind='metric'", (row["id"],)
                         )
                     }
-                    for name in requested - {"pass_rate", "duration_s"}:
+                    for name in totals:
                         value, unit = values.get(name, (None, ""))
                         if value is None or unit != units[name]:
                             missing.add((key, name))
@@ -232,10 +237,23 @@ class Queries:
         for (group, _, _), pieces in intervals.items():
             stop = None
             duration = 0
-            for a, b in sorted(pieces):
-                duration += b - a if stop is None else max(0, b - max(stop, a))
-                stop = b if stop is None else max(stop, b)
+            energy = 0.0
+            last_kwh = 0.0
+            previous_meter = ""
+            for a, b, first_kwh, end_kwh, meter in sorted(pieces):
+                if stop is None or a >= stop:
+                    duration += b - a
+                    energy += end_kwh - first_kwh
+                else:
+                    if previous_meter != meter:
+                        missing.add((group, "violation_energy_kwh"))
+                    if b <= stop:
+                        continue
+                    duration += b - stop
+                    energy += end_kwh - last_kwh
+                stop, last_kwh, previous_meter = b, end_kwh, meter
             sums[group, "duration_s"] += duration / 1000
+            sums[group, "violation_energy_kwh"] += energy
         for group, (passed, total, incomplete, exempt) in sorted(counts.items()):
             item = result.buckets.add(
                 group_key=group,

@@ -102,7 +102,7 @@ class Fact:
     source_key: str
     detail: rpc.EventDetail
     members: tuple[tuple[str, str, str], ...] = ()
-    intervals: tuple[tuple[int, int, int], ...] = ()
+    intervals: tuple[tuple[int, int, int, float, float, str], ...] = ()
 
 
 def _layout(db: sqlite3.Connection) -> list[tuple[str, str]]:
@@ -355,13 +355,15 @@ class Ledger:
                     ),
                 )
         previous = left
-        for begin, stop, origin in fact.intervals:
+        for begin, stop, origin, first, last, meter in fact.intervals:
             if not previous <= begin < stop <= right or origin > begin:
                 raise ValueError("违规区间越界或重叠")
             db.execute(
-                "INSERT INTO ee_interval(event_id,kind,start_ms,end_ms,period,reason) "
-                "VALUES(?, 'violation', ?, ?, ?, ?)",
-                (rid, begin, stop, str(left), str(origin)),
+                "INSERT INTO ee_interval(event_id,kind,start_ms,end_ms,period,reason,energy_wh) "
+                "VALUES(?, 'violation', ?, ?, ?, ?, ?)",
+                (rid, begin, stop, str(left), json.dumps({
+                    "origin": origin, "first": first, "last": last, "meter": meter,
+                }, allow_nan=False), round((last - first) * 1000)),
             )
             previous = stop
         if d.HasField("estimated_amount_decimal"):
