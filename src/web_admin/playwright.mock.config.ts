@@ -17,7 +17,7 @@ function browserEnv(): Record<string, string> {
 }
 
 export default defineConfig({
-  testDir: '../../tests/web_admin/e2e',
+  testDir: '../../tests/e2e/web',
   testMatch: 'mock.spec.ts',
   timeout: 30_000,
   retries: 0,

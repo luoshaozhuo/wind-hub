@@ -16,7 +16,7 @@ function browserEnv(): Record<string, string> {
 }
 
 export default defineConfig({
-  testDir: '../../tests/web_admin/e2e',
+  testDir: '../../tests/e2e/web',
   testMatch: 'real_backend.spec.ts',
   timeout: 60_000,
   expect: { timeout: 20_000 },
@@ -28,7 +28,7 @@ export default defineConfig({
     launchOptions: { env: browserEnv() },
   },
   webServer: {
-    command: 'PYTHONPATH=../..:.. exec python3 ../../tests/web_admin/e2e/real_backend_stack.py',
+    command: 'PYTHONPATH=../..:.. exec python3 ../../tests/e2e/web/real_backend_stack.py',
     url: 'https://127.0.0.1:15175/health/ready',
     ignoreHTTPSErrors: true,
     reuseExistingServer: false,
