@@ -63,8 +63,8 @@ export function useAnalysisJob(
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(120000)])
     running.value = true
     try {
-      const query = '?farm_id=' + encodeURIComponent(farm_id)
-      const plans = await readAll<Plan>('analysis/plans' + query, signal)
+      const query = `?farm_id=${encodeURIComponent(farm_id)}` as const
+      const plans = await readAll<Plan>(`analysis/plans${query}`, signal)
       const matches = (p: Plan) =>
         p.farm_id === farm_id &&
         p.method === method &&
@@ -122,7 +122,7 @@ export function useAnalysisJob(
         if (!['pending', 'running'].includes(row.state)) throw Error('未知任务状态。')
         await new Promise((resolve) => setTimeout(resolve, 400))
         row = await resource<AnalysisJob>(
-          'analysis/jobs/' + encodeURIComponent(row.job_id) + query,
+          `analysis/jobs/${encodeURIComponent(row.job_id)}${query}`,
           undefined,
           signal,
         )
@@ -141,7 +141,7 @@ export function useAnalysisJob(
     cancelling.value = true
     try {
       await resource(
-        'analysis/jobs/' + encodeURIComponent(current.job_id) + '/cancel',
+        `analysis/jobs/${encodeURIComponent(current.job_id)}/cancel`,
         { farm_id: current.farm_id },
         signal,
       )

@@ -95,7 +95,12 @@ async function save() {
       return
     }
     if (existing.value)
-      await resource('users/' + encodeURIComponent(input.id), { ...patch, version: before.version }, undefined, 'PATCH')
+      await resource(
+        `users/${encodeURIComponent(input.id)}`,
+        { ...patch, version: before.version },
+        undefined,
+        'PATCH',
+      )
     else await resource('users', patch)
     if (input.id === session.current?.id)
       await session.refresh().catch(() => feedback.warning('用户已保存，请刷新个人信息。'))
@@ -145,7 +150,7 @@ async function applyAccess(mode: 'roles' | 'enabled') {
   saving.value = true
   try {
     const id = user.id
-    const path = 'users/' + encodeURIComponent(id)
+    const path = `users/${encodeURIComponent(id)}` as const
     if (mode === 'enabled' && !user.enabled)
       await resource(path, { enabled: true, version: user.version }, undefined, 'PATCH')
     else {
@@ -185,7 +190,7 @@ async function applyAccess(mode: 'roles' | 'enabled') {
       if (!grantsOpen.value || !(Date.parse(check.expires_at) > Date.now()))
         throw Error('核对单已过期。')
       await resource(
-        path + (isRole ? '/roles' : ''),
+        `${path}${isRole ? '/roles' : ''}`,
         { ...payload, confirmation_id: check.confirmation_id },
         undefined,
         isRole ? 'PUT' : 'PATCH',

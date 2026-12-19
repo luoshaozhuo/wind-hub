@@ -1,7 +1,7 @@
 // Mock 可变运行时状态：task 状态机、sink 计数器、config 三层
 // （Working Copy / Applied State / Revision History）、异步 Operation、
 // Quality tick。静态种子在 data.ts，故障场景在 scenarios.ts。
-import type { components } from '../api/generated/schema'
+import type { components } from '../mocks/preview'
 import {
   devicesSeed,
   seedYamlFiles,

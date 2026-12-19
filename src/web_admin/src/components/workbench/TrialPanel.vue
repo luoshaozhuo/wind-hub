@@ -66,7 +66,7 @@ const detail = useQuery({
     !id
       ? Promise.resolve(null)
       : resource<Trial>(
-          'trials/' + encodeURIComponent(id) + '?' + new URLSearchParams({ farm_id }),
+          `trials/${encodeURIComponent(id)}?${new URLSearchParams({ farm_id })}`,
           undefined,
           signal,
         ),
@@ -78,7 +78,7 @@ const rounds = useQuery({
   queryFn: ({ queryKey: [, site, id], signal }) =>
     !id
       ? Promise.resolve([] as Round[])
-      : trialList<Round>('trials/' + encodeURIComponent(id) + '/rounds', site, signal),
+      : trialList<Round>(`trials/${encodeURIComponent(id)}/rounds`, site, signal),
 })
 const status = detail.data
 const failure = computed(
@@ -106,7 +106,7 @@ async function verify() {
     operation_id: string
     state: string
     items: { trial_id: string }[]
-  }>('operations/' + encodeURIComponent(op))
+  }>(`operations/${encodeURIComponent(op)}`)
   if (response.operation_id !== op) throw Error('操作编号不匹配。')
   if (['FAILED', 'REJECTED'].includes(response.state)) {
     pendingTrials.delete(key)
@@ -127,12 +127,12 @@ async function run(action: 'start' | 'abort' | 'verify') {
       await verify()
       return
     }
-    let path = 'trials'
+    let path: 'trials' | `trials/${string}/abort` = 'trials'
     let body: unknown
     if (action === 'abort') {
       const t = status.value
       if (!t?.can_abort || !reason.value.trim() || t.trial_id !== current.value) return
-      path += '/' + encodeURIComponent(t.trial_id) + '/abort'
+      path = `trials/${encodeURIComponent(t.trial_id)}/abort`
       body = { farm_id: farm, reason: reason.value.trim() }
     } else {
       const p = plan.value

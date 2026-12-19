@@ -65,7 +65,7 @@ const summary = useQuery({
   ...common,
   queryKey: computed(() => ['evaluations', scope.value] as const),
   enabled: computed(() => !!farm && tab.value !== 'overview' && tab.value !== 'rules'),
-  queryFn: ({ queryKey: [, q], signal }) => readAll<Summary>('evaluations?' + q, signal),
+  queryFn: ({ queryKey: [, q], signal }) => readAll<Summary>(`evaluations?${q}`, signal),
 })
 const stats = useQuery({
   ...common,
@@ -73,14 +73,20 @@ const stats = useQuery({
   enabled: computed(() => !!farm && tab.value === 'overview'),
   refetchInterval: 1000,
   queryFn: ({ queryKey: [, q], signal }) =>
-    resource<{ buckets: Bucket[] }>('statistics?' + q, undefined, signal),
+    resource<{ buckets: Bucket[] }>(`statistics?${q}`, undefined, signal),
 })
 type Rule = {
   id: string
   basis_id: string
   clause_id: string
   algorithm_id: string
-  options: { enabled: boolean; threshold: string | number; unit: string; category: string; version: string }
+  options: {
+    enabled: boolean
+    threshold: string | number
+    unit: string
+    category: string
+    version: string
+  }
 }
 const rules = useQuery({
   ...common,
@@ -88,7 +94,7 @@ const rules = useQuery({
   enabled: computed(() => !!farm && tab.value === 'rules'),
   queryFn: ({ signal }) =>
     readAll<Rule>(
-      'project/resources/serv_evaluation_rule?' + new URLSearchParams({ farm_id: farm }),
+      `project/resources/serv_evaluation_rule?${new URLSearchParams({ farm_id: farm })}`,
       signal,
     ),
 })
@@ -99,7 +105,7 @@ const detail = useQuery({
   refetchOnWindowFocus: false,
   queryFn: ({ queryKey: [, farm_id, id], signal }) =>
     resource<Detail>(
-      'evaluations/' + encodeURIComponent(id) + '?' + new URLSearchParams({ farm_id }),
+      `evaluations/${encodeURIComponent(id)}?${new URLSearchParams({ farm_id })}`,
       undefined,
       signal,
     ),
@@ -176,7 +182,7 @@ async function review() {
     )
       return
     if (!opened.value || id !== selected.value || d !== record.value) return
-    await resource('evaluations/' + encodeURIComponent(id) + '/reviews', input)
+    await resource(`evaluations/${encodeURIComponent(id)}/reviews`, input)
     opinion.value = ''
     evidence.value = []
     feedback.success('复核已追加。')
@@ -200,7 +206,13 @@ async function review() {
     /></el-tabs>
     <div class="conditions">
       <template v-if="tab !== 'rules'">
-        <el-select v-model="targetScope" clearable placeholder="对象层级（自动）" aria-label="评价对象层级" style="width: 170px">
+        <el-select
+          v-model="targetScope"
+          clearable
+          placeholder="对象层级（自动）"
+          aria-label="评价对象层级"
+          style="width: 170px"
+        >
           <el-option label="风场" value="FARM" />
           <el-option label="设备组" value="GROUP" />
           <el-option label="设备" value="DEVICE" />

@@ -54,7 +54,7 @@ export async function trace(
   let snapshot = ''
   const cursors = new Set<string>()
   for (;;) {
-    const page = await resource<TracePage>('control/history?' + query, undefined, signal)
+    const page = await resource<TracePage>(`control/history?${query}`, undefined, signal)
     if (!page.snapshot || (snapshot && snapshot !== page.snapshot))
       throw Error('时序快照变化，请重新查询。')
     snapshot = page.snapshot

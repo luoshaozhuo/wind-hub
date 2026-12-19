@@ -28,9 +28,13 @@ function executable(state?: TaskState) {
       (state.desired === 'RUNNING' && state.actions[0] === 'stop'))
   )
 }
-export function useTaskRuntime(table: Readonly<Ref<RuntimeTable>>, visible?: Readonly<Ref<boolean>>) {
-  const isTask = computed(() =>
-    table.value === 'task_evaluation' || Object.values(taskTable).some((t) => t === table.value),
+export function useTaskRuntime(
+  table: Readonly<Ref<RuntimeTable>>,
+  visible?: Readonly<Ref<boolean>>,
+) {
+  const isTask = computed(
+    () =>
+      table.value === 'task_evaluation' || Object.values(taskTable).some((t) => t === table.value),
   )
   const pending = ref('')
   const key = computed(
@@ -38,7 +42,9 @@ export function useTaskRuntime(table: Readonly<Ref<RuntimeTable>>, visible?: Rea
   )
   const query = useQuery({
     queryKey: key,
-    enabled: computed(() => visible?.value !== false && isTask.value && !!nativeFarm.value && !!nativeDraft.value),
+    enabled: computed(
+      () => visible?.value !== false && isTask.value && !!nativeFarm.value && !!nativeDraft.value,
+    ),
     queryFn: ({ queryKey: [, farm, t, hash], signal }) => taskRuntime(farm, t, hash, signal),
     retry: false,
     refetchInterval: 1000,
@@ -143,7 +149,7 @@ export function useTaskRuntime(table: Readonly<Ref<RuntimeTable>>, visible?: Rea
           throw e
         }
       }
-      const receipt = await resource<Receipt>('operations/' + encodeURIComponent(operation))
+      const receipt = await resource<Receipt>(`operations/${encodeURIComponent(operation)}`)
       const item = receipt.items.find((s) => s.target_id === id)
       if (
         receipt.operation_id !== operation ||

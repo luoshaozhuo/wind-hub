@@ -1,6 +1,6 @@
 // Mock System Health：CPU / Memory / RSS / Disk / 温度随时间确定性变化
 // （sin/cos + epoch 哈希，无随机数），历史序列按 range 生成。
-import type { components } from '../api/generated/schema'
+import type { components } from '../mocks/preview'
 import { epochSecNow, hash32 } from './values'
 
 type SystemHealthResponse = components['schemas']['SystemHealthResponse']

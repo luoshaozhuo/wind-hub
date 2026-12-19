@@ -2,7 +2,7 @@
 // 56 台设备（48 风机 + 8 PCS，ADS/Modbus/IEC104）、6 个 task、4 个 sink、
 // settings、workers，以及 7 个配置文件的 YAML 文本（由结构化数据生成）。
 // 故障场景不在此处定义 —— 见 scenarios.ts（单一事实源）。
-import type { components } from '../api/generated/schema'
+import type { components } from '../mocks/preview'
 
 export type SettingsDto = components['schemas']['SettingsResponse']
 export type DefinitionsDto = components['schemas']['DefinitionsResponse']

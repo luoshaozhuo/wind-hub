@@ -1,6 +1,6 @@
 // Tasks capability：任务定义/运行态查询与启停控制。
 import { call, client } from './client'
-import type { components } from './generated/schema'
+import type { components } from '../mocks/preview'
 
 export type TaskDto = components['schemas']['TaskResponse']
 export type TaskPageDto = components['schemas']['TaskPageResponse']

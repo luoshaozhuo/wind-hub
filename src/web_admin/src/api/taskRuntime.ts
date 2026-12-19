@@ -29,9 +29,14 @@ export type Check = {
   count: number
 }
 export function runtimePath(farm: string, table: RuntimeTable, hash: string) {
-  return 'admin/runtime/tasks?' + new URLSearchParams({ farm, table, hash })
+  return `admin/runtime/tasks?${new URLSearchParams({ farm, table, hash })}` as const
 }
-export async function taskRuntime(farm: string, table: RuntimeTable, hash: string, signal: AbortSignal) {
+export async function taskRuntime(
+  farm: string,
+  table: RuntimeTable,
+  hash: string,
+  signal: AbortSignal,
+) {
   return (await resource<{ items: TaskState[] }>(runtimePath(farm, table, hash), undefined, signal))
     .items
 }

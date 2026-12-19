@@ -408,8 +408,13 @@ function approve() {
                 :disabled="busy || !runtime.allowed(row.id)"
                 @click="runtime.toggle(row.id)"
               >
-                {{ runtime.status(row.id) === '待核对' ? '核对' :
-                  runtime.states.value.get(row.id)?.actions.includes('stop') ? '停止' : '启动' }}
+                {{
+                  runtime.status(row.id) === '待核对'
+                    ? '核对'
+                    : runtime.states.value.get(row.id)?.actions.includes('stop')
+                      ? '停止'
+                      : '启动'
+                }}
               </el-button>
             </template>
           </el-table-column>

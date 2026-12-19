@@ -1,6 +1,6 @@
 // Devices capability：设备配置/运行时查询、即时点值、趋势、命令下发。
 import { call, client } from './client'
-import type { components } from './generated/schema'
+import type { components } from '../mocks/preview'
 
 export type DeviceDto = components['schemas']['DeviceResponse']
 export type DevicePageDto = components['schemas']['DevicePageResponse']

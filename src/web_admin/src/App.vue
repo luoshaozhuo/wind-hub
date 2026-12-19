@@ -510,8 +510,15 @@ const deviceScope = useQuery({
           :sub-title="nativeError"
         >
           <template #extra>
-            <el-button :disabled="recovering" @click="initializeNative(account.preferredFarm)">重试</el-button>
-            <el-button v-if="recovery" type="primary" :loading="recovering" @click="recoverWorkspace">
+            <el-button :disabled="recovering" @click="initializeNative(account.preferredFarm)"
+              >重试</el-button
+            >
+            <el-button
+              v-if="recovery"
+              type="primary"
+              :loading="recovering"
+              @click="recoverWorkspace"
+            >
               恢复工作库
             </el-button>
           </template>
@@ -617,7 +624,12 @@ const deviceScope = useQuery({
           <UserManagementPage v-else-if="menu === 'Users'" />
           <AuditDataPage v-else-if="menu === 'Audit'" />
           <DataGovernanceAudit v-else-if="menu === 'DataAudit'" />
-          <AdminWorkbenchPage v-else-if="adminSection" :key="activeSite" :farm="activeSite" :section="adminSection" />
+          <AdminWorkbenchPage
+            v-else-if="adminSection"
+            :key="activeSite"
+            :farm="activeSite"
+            :section="adminSection"
+          />
           <DeviceOverviewPage
             v-else-if="menu === 'DeviceMonitor'"
             :key="activeSite"

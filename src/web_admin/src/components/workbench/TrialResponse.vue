@@ -52,7 +52,7 @@ const rounds = useQuery({
   queryFn: ({ queryKey: [, farm, id], signal }) =>
     !id
       ? Promise.resolve([] as Round[])
-      : trialList<Round>('trials/' + encodeURIComponent(id) + '/rounds', farm, signal),
+      : trialList<Round>(`trials/${encodeURIComponent(id)}/rounds`, farm, signal),
   refetchInterval: 1000,
 })
 const finished = computed(

@@ -157,7 +157,7 @@ async function acknowledgeAlarm(event: DeviceMonitorEvent) {
   submitting.value = true
   try {
     const result = await resource<{ id: string; version: number; acknowledged_at: string }>(
-      'alarms/' + encodeURIComponent(event.id) + '/ack',
+      `alarms/${encodeURIComponent(event.id)}/ack`,
       { farm_id: props.farm, version: event.version, comment: '' },
     )
     if (

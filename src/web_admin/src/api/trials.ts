@@ -97,6 +97,10 @@ export function validatePlan(plan: TrialPlan) {
   if (trialBudget(plan) > plan.total_budget_ms) return '全部轮次超出累计预算'
   return plan.can_start ? '' : plan.reason || '当前不允许启动'
 }
-export function trialList<T>(path: string, farm_id: string, signal: AbortSignal) {
-  return readAll<T>(path + '?' + new URLSearchParams({ farm_id }), signal, 100)
+export function trialList<T>(
+  path: import('./resource').ResourcePath,
+  farm_id: string,
+  signal: AbortSignal,
+) {
+  return readAll<T>(`${path}?${new URLSearchParams({ farm_id })}`, signal, 100)
 }

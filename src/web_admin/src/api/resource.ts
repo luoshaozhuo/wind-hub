@@ -1,3 +1,9 @@
+import type { paths } from './generated/schema'
+type Route<S extends string> = S extends `${infer Start}{${string}}${infer End}`
+  ? `${Start}${string}${Route<End>}`
+  : S
+type ApiPath<S> = S extends `/api/v1/${infer Path}` ? Route<Path> : never
+export type ResourcePath = ApiPath<keyof paths>
 import { API_BASE, ApiError, normalizeApiError } from './client'
 
 // 仅保存在内存，登录和会话恢复时由服务端响应头提供。
@@ -8,7 +14,7 @@ export function writeHeaders(operation = crypto.randomUUID() as string) {
 }
 type Method = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
 export async function resource<T>(
-  path: string,
+  path: ResourcePath | `${ResourcePath}?${string}`,
   body?: unknown,
   signal?: AbortSignal,
   method: Method = body === undefined ? 'GET' : 'POST',

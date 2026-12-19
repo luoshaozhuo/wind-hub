@@ -17,7 +17,7 @@ const request = useQuery({
   enabled: computed(() => !!props.siteId),
   queryFn: ({ signal }) =>
     resource<ReturnType<typeof summarizeInventory>>(
-      'assets?farm_id=' + encodeURIComponent(props.siteId ?? ''),
+      `assets?farm_id=${encodeURIComponent(props.siteId ?? '')}`,
       undefined,
       signal,
     ),
@@ -64,14 +64,15 @@ const filtered = computed(() =>
 
 const number = new Intl.NumberFormat('zh-CN')
 const formatBytes = (bytes: number | null) =>
-  bytes === null ? "未提供" :
-  bytes >= 1024 ** 3
-    ? (bytes / 1024 ** 3).toFixed(2) + ' GiB'
-    : bytes >= 1024 ** 2
-      ? (bytes / 1024 ** 2).toFixed(1) + ' MiB'
-      : bytes >= 1024
-        ? (bytes / 1024).toFixed(1) + ' KiB'
-        : bytes + ' B'
+  bytes === null
+    ? '未提供'
+    : bytes >= 1024 ** 3
+      ? (bytes / 1024 ** 3).toFixed(2) + ' GiB'
+      : bytes >= 1024 ** 2
+        ? (bytes / 1024 ** 2).toFixed(1) + ' MiB'
+        : bytes >= 1024
+          ? (bytes / 1024).toFixed(1) + ' KiB'
+          : bytes + ' B'
 const percentage = (n: number, total: number) => (total ? (100 * n) / total : 0)
 const share = (n: number, total: number) => percentage(n, total).toFixed(1) + '%'
 </script>
@@ -94,8 +95,11 @@ const share = (n: number, total: number) => percentage(n, total).toFixed(1) + '%
     <template v-else>
       <div class="asset-summary-note app-caption">
         <span
-          >统计范围：{{ snapshot.start }} 至
-          {{ snapshot.end }}。{{ snapshot.totals.bytes == null ? '按 UTC 采样日统计有效点值，存储服务未提供占用字节数。' : '容量为估算值。' }}</span
+          >统计范围：{{ snapshot.start }} 至 {{ snapshot.end }}。{{
+            snapshot.totals.bytes == null
+              ? '按 UTC 采样日统计有效点值，存储服务未提供占用字节数。'
+              : '容量为估算值。'
+          }}</span
         >
       </div>
       <div class="asset-metrics" aria-label="数据资产汇总">
@@ -120,11 +124,7 @@ const share = (n: number, total: number) => percentage(n, total).toFixed(1) + '%
       </div>
 
       <div class="asset-overview">
-        <WorkbenchPanel
-          compact
-          title="每日新增记录"
-          description="最近 7 天按采样日汇总。"
-        >
+        <WorkbenchPanel compact title="每日新增记录" description="最近 7 天按采样日汇总。">
           <WorkbenchChart
             :option="dailyChart"
             label="最近七天每日新增记录"

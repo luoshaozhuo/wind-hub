@@ -34,7 +34,7 @@ export type DeploymentSnapshot = Overview & {
   >
 }
 export const deployment = (farm: string, signal?: AbortSignal) =>
-  resource<DeploymentSnapshot>('deployment?farm_id=' + encodeURIComponent(farm), undefined, signal)
+  resource<DeploymentSnapshot>(`deployment?farm_id=${encodeURIComponent(farm)}`, undefined, signal)
 function requireDigest(snapshot?: DeploymentSnapshot) {
   if (!snapshot?.plan_digest) throw Error('缺少部署计划版本，请刷新。')
   return snapshot.plan_digest

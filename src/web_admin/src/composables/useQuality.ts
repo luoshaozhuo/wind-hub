@@ -4,7 +4,7 @@ import { computed, type Ref } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { qk } from '../api/queryKeys'
 import { fetchQuality, type QualityDto, type QualityWindowParam } from '../api/monitoring'
-import type { components } from '../api/generated/schema'
+import type { components } from '../mocks/preview'
 
 export type QualityWindow = '1 h' | '24 h' | '7 d'
 

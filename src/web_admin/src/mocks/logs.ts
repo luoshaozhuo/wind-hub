@@ -1,7 +1,7 @@
 // 全局 Mock 日志存储：固定 seed（>=100 条，无随机内容），操作（verify /
 // command / task / sink / config / quality check）动态追加，容量上限 500，
 // 最新在前。与 GET /api/v1/logs 的 LogEntryResponse 形状一致。
-import type { components } from '../api/generated/schema'
+import type { components } from '../mocks/preview'
 
 export type MockLogEntry = components['schemas']['LogEntryResponse']
 

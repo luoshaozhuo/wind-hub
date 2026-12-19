@@ -3,7 +3,7 @@
 // 页面不再各自写 sleep/while 循环。
 import { promiseTimeout } from '@vueuse/core'
 import { ApiError, call, client } from './client'
-import type { components } from './generated/schema'
+import type { components } from '../mocks/preview'
 
 export type OperationDto = components['schemas']['OperationResponse']
 

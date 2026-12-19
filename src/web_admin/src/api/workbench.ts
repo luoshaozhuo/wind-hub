@@ -66,7 +66,7 @@ export type EnergySnapshot = Omit<EnergyState, 'telemetry'> & {
 }
 async function energySnapshot(farm: string, signal?: AbortSignal) {
   const data = await resource<EnergySnapshot>(
-    'energy?' + new URLSearchParams({ farm_id: farm }),
+    `energy?${new URLSearchParams({ farm_id: farm })}`,
     undefined,
     signal,
   )
@@ -91,10 +91,13 @@ async function energySnapshot(farm: string, signal?: AbortSignal) {
   return data
 }
 export const workbenchApi = {
-  admin: (farm: string) => resource<AdminSnapshot>('admin/runtime/admin?farm_id=' + encodeURIComponent(farm)),
+  admin: (farm: string) =>
+    resource<AdminSnapshot>(`admin/runtime/admin?farm_id=${encodeURIComponent(farm)}`),
   adminOperation: (farm: string, operation: AdminOperation, current: AdminSnapshot) =>
-    resource<AdminSnapshot>('admin/runtime/admin?farm_id=' + encodeURIComponent(farm), {
-      ...operation, config_hash: current.desiredConfigHash, plan_digest: current.plan_digest,
+    resource<AdminSnapshot>(`admin/runtime/admin?farm_id=${encodeURIComponent(farm)}`, {
+      ...operation,
+      config_hash: current.desiredConfigHash,
+      plan_digest: current.plan_digest,
     }),
   storage: () => operationRequest<StorageStats>('/storage'),
   energy: energySnapshot,
@@ -136,7 +139,7 @@ export const overviewApi = {
   ) => {
     const search = new URLSearchParams({ ...filters, farm_id: farm })
     return readAll<Log & { host: string; module: string }>(
-      'logs?' + search,
+      `logs?${search}`,
       signal ?? new AbortController().signal,
     )
   },
@@ -156,10 +159,7 @@ async function diagnose<T>(farm_id: string, kind: string, target: unknown, signa
     observed_at: string
     result: T
   }>(
-    'diagnostics/' +
-      encodeURIComponent(entry.diagnostic_id) +
-      '?farm_id=' +
-      encodeURIComponent(farm_id),
+    `diagnostics/${encodeURIComponent(entry.diagnostic_id)}?farm_id=${encodeURIComponent(farm_id)}`,
     undefined,
     signal,
   )
@@ -175,7 +175,7 @@ async function diagnose<T>(farm_id: string, kind: string, target: unknown, signa
 export const siteDiagnosticsApi = {
   catalog: (siteId: string, signal?: AbortSignal) =>
     resource<DiagnosticCatalog>(
-      'diagnostics/catalog?farm_id=' + encodeURIComponent(siteId),
+      `diagnostics/catalog?farm_id=${encodeURIComponent(siteId)}`,
       undefined,
       signal,
     ),

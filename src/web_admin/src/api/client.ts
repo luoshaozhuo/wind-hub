@@ -1,9 +1,6 @@
-// HTTP 访问层：openapi-fetch + OpenAPI 生成契约（api/generated/schema.d.ts）。
-// Wire DTO 一律来自生成契约，禁止手写 DeviceDto/TaskDto 等接口。
-// 错误统一归一化为 ApiError（保留既有 status/code/details 语义）：
-// 后端错误包络为 {"error": {"code", "message", "details"}}（见 webapi/errors.py）。
+// 预览接口只供 MSW 和单元测试使用。真实服务统一由 resource 请求。
 import createClient from 'openapi-fetch'
-import type { paths } from './generated/schema'
+import type { paths } from '../mocks/preview'
 
 // 生成路径已含 /api/v1 前缀；VITE_API_BASE 允许指向其他主机（可含 /api/v1 后缀，
 // 这里剥掉以避免重复）。
@@ -69,11 +66,18 @@ export function normalizeApiError(error: unknown, status = 0): ApiError {
   return new ApiError(String(error || 'Request failed'), status)
 }
 
+function assertPreview() {
+  if (!import.meta.env.TEST && import.meta.env.VITE_API_MODE !== 'mock')
+    throw new ApiError('该操作仅在模拟预览中可用', 403)
+}
 export const client = createClient<paths>({
   baseUrl: API_BASE,
   // 调用时解析当前 globalThis.fetch：MSW（测试 Node 拦截器）在模块加载后
   // 替换全局 fetch，捕获旧引用会绕过拦截。
-  fetch: (...args) => globalThis.fetch(...args),
+  fetch: (...args) => {
+    assertPreview()
+    return globalThis.fetch(...args)
+  },
   // openapi-fetch 默认在抛出前保留 fetch TypeError；统一在 call() 归一化。
 })
 
@@ -101,6 +105,7 @@ export async function call<T>(result: Promise<FetchResult<T>>): Promise<T> {
 
 /** 二进制下载（配置备份等非 JSON 响应）。 */
 export async function downloadBlob(path: string): Promise<Blob> {
+  assertPreview()
   let response: Response
   try {
     response = await fetch(API_BASE + path)

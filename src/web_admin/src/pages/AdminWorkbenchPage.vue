@@ -7,7 +7,11 @@ import WorkbenchStatus from '../components/workbench/WorkbenchStatus.vue'
 import { useAdminWorkbench } from '../composables/useWorkbench'
 import type { AdminOperation, ModuleSummary } from '../domain/workbench'
 
-const props = defineProps<{ farm: string; section: 'modules' | 'deployment' | 'reload'; compact?: boolean }>()
+const props = defineProps<{
+  farm: string
+  section: 'modules' | 'deployment' | 'reload'
+  compact?: boolean
+}>()
 const { data, error, loading, operate } = useAdminWorkbench(props.farm)
 const content = computed(
   () =>
@@ -73,9 +77,12 @@ function change(module: ModuleSummary, action: 'start' | 'stop' | 'reload') {
             <el-descriptions-item label="配置指纹">{{
               data.desiredConfigHash
             }}</el-descriptions-item>
-            <el-descriptions-item label="业务目标"
-              >{{ data.modules.filter(m => m.manageable).map(m => m.name).join("、") }}</el-descriptions-item
-            >
+            <el-descriptions-item label="业务目标">{{
+              data.modules
+                .filter((m) => m.manageable)
+                .map((m) => m.name)
+                .join('、')
+            }}</el-descriptions-item>
           </el-descriptions>
           <el-table v-if="data.deployment.checks.length" :data="data.deployment.checks">
             <el-table-column prop="label" label="预检项" min-width="135" />

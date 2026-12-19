@@ -3,7 +3,7 @@ import type { Publication } from './deployment'
 
 export async function publicationStatus(farm_id: string, base_digest: string, id = 'current') {
   const state = await resource<Publication>(
-    'publications/' + encodeURIComponent(id) + '?' + new URLSearchParams({ farm_id, base_digest }),
+    `publications/${encodeURIComponent(id)}?${new URLSearchParams({ farm_id, base_digest })}`,
   )
   if (
     state.farm_id !== farm_id ||
@@ -49,7 +49,7 @@ export async function preparePublication(state: Publication, reload: boolean) {
     async submit() {
       if (!(Date.parse(check.expires_at) > Date.now())) throw Error('发布核对已过期。')
       const path = reload
-        ? 'publications/' + encodeURIComponent(publication_id!) + '/reload'
+        ? (`publications/${encodeURIComponent(publication_id!)}/reload` as const)
         : 'publications'
       const receipt = await resource<{
         publication_id: string

@@ -60,7 +60,13 @@ export const planLinks: readonly PlanLink[] = [
   { id: 'sink-redis', from: 'sink', to: 'redis', label: '实时 · 最新值', fixed: false },
   { id: 'sink-g1', from: 'sink', to: 'gateway-g1', label: '实时 · 工业测量', fixed: false },
   { id: 'sink-kafka', from: 'sink', to: 'kafka', label: '可靠 · 历史投递', fixed: false },
-  { id: 'kafka-evaluation', from: 'kafka', to: 'energy-evaluator', label: '业务值 · 实时评价', fixed: true },
+  {
+    id: 'kafka-evaluation',
+    from: 'kafka',
+    to: 'energy-evaluator',
+    label: '业务值 · 实时评价',
+    fixed: true,
+  },
   { id: 'kafka-storage', from: 'kafka', to: 'storage', label: '可靠 · 历史消费', fixed: true },
   { id: 'storage-db', from: 'storage', to: 'tdengine', label: '数据 · 持久化', fixed: true },
   {

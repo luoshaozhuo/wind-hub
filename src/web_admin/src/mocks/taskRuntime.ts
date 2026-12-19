@@ -78,8 +78,12 @@ export function taskHandlers(snapshot: (farm: string) => DeploymentSnapshot) {
         const configured = Array.isArray(env)
           ? env.find((v) => typeof v === 'string' && v.startsWith('SERVICE_ID='))?.slice(11)
           : env?.SERVICE_ID
-        const kind = table === 'task_evaluation' ? 'energy-evaluator' :
-          table === 'task_delivery' ? 'sink' : table.slice(5).replace('_', '-')
+        const kind =
+          table === 'task_evaluation'
+            ? 'energy-evaluator'
+            : table === 'task_delivery'
+              ? 'sink'
+              : table.slice(5).replace('_', '-')
         return (
           (role === kind || role.startsWith(kind + '-')) &&
           (configured

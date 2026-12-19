@@ -1,7 +1,7 @@
 import { resource } from './resource'
 // Monitoring capability：总览 / Workers / 数据质量 / 日志 / 系统健康。
 import { call, client } from './client'
-import type { components } from './generated/schema'
+import type { components } from '../mocks/preview'
 
 export type OverviewDto = components['schemas']['OverviewResponse']
 export type WorkerDto = components['schemas']['WorkerResponse']
@@ -28,7 +28,7 @@ export function fetchWorker(workerId: string): Promise<WorkerDto> {
 
 export function fetchQuality(window: QualityWindowParam, farm_id: string, signal?: AbortSignal) {
   return resource<QualityDto>(
-    'quality?' + new URLSearchParams({ window, farm_id }),
+    `quality?${new URLSearchParams({ window, farm_id })}`,
     undefined,
     signal,
   )

@@ -17,7 +17,8 @@ export function useAdminWorkbench(farm: string) {
     retry: false,
   })
   const operation = useMutation({
-    mutationFn: (value: AdminOperation) => workbenchApi.adminOperation(farm, value, query.data.value!),
+    mutationFn: (value: AdminOperation) =>
+      workbenchApi.adminOperation(farm, value, query.data.value!),
     onSuccess: (data) => {
       cache.setQueryData(key, data)
       void cache.invalidateQueries({ queryKey: ['workbench', 'overview'] })

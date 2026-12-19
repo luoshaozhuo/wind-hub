@@ -1,6 +1,6 @@
 // Sinks capability：Sink 查询、状态验证与生命周期管理。
 import { API_BASE, call, client, normalizeApiError } from './client'
-import type { components } from './generated/schema'
+import type { components } from '../mocks/preview'
 
 export type SinkDto = components['schemas']['SinkResponse']
 export type SinkTestResult = components['schemas']['SinkTestResponse']

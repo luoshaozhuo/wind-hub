@@ -1,7 +1,7 @@
 // Mock Service 层：状态机、成败判定、错误码、日志生成、跨模块联动。
 // Handler 只 parse + 调用这里 + 包 HTTP；复杂行为全部收敛在本文件。
 // 所有成败由 scenarios.ts 单一事实源决定，禁止随机数。
-import type { components } from '../api/generated/schema'
+import type { components } from '../mocks/preview'
 import {
   devicesYaml,
   modelOf,

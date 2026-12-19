@@ -37,7 +37,7 @@ const status = useQuery({
   retry: false,
   queryFn: async ({ queryKey: [, farm, batch], signal }) => {
     const data = await resource<ReplayStatus>(
-      'replays/' + encodeURIComponent(batch) + '?' + new URLSearchParams({ farm_id: farm }),
+      `replays/${encodeURIComponent(batch)}?${new URLSearchParams({ farm_id: farm })}`,
       undefined,
       signal,
     )
@@ -62,7 +62,7 @@ const results = useQuery({
       from: original.window.start,
       to: original.window.end,
     })
-    const rows = await readAll<Summary>('evaluations?' + q, signal)
+    const rows = await readAll<Summary>(`evaluations?${q}`, signal)
     const same = rows.filter(
       (s) => s.event_id === event && s.key.farm_id === farm && s.batch_id === batch_id,
     )
@@ -104,9 +104,9 @@ async function adopt() {
   if (!row || !note || busy.value) return
   busy.value = true
   try {
-    const path = 'evaluations/' + encodeURIComponent(row.key.result_id)
+    const path = `evaluations/${encodeURIComponent(row.key.result_id)}` as const
     const d = await resource<Detail>(
-      path + '?' + new URLSearchParams({ farm_id }),
+      `${path}?${new URLSearchParams({ farm_id })}`,
       undefined,
       signal,
     )
@@ -137,7 +137,7 @@ async function adopt() {
     )
       return
     await resource(
-      path + '/reviews',
+      `${path}/reviews`,
       {
         farm_id,
         expected_selected_result_id: original.key.result_id,

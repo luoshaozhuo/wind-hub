@@ -1,6 +1,6 @@
 // Mock Quality：由 device scenarios / task runtime / sink runtime 动态派生，
 // 支持 1h / 24h / 7d 窗口与 Auto Check（tick 驱动确定性变化 + Logs）。
-import type { components } from '../api/generated/schema'
+import type { components } from '../mocks/preview'
 import { mockState, sinkRuntimeOf, taskPhase } from './state'
 import { deviceRuntimeState } from './scenarios'
 import { appendLog } from './logs'

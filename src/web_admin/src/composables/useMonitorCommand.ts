@@ -27,18 +27,20 @@ export function useMonitorCommand(
   const outcome = computed(() => outcomes.value.get(key.value))
   const sending = ref(false)
   async function verify(scope: string, id: string, op: string) {
-    const receipt = await resource<Receipt>('operations/' + encodeURIComponent(op))
+    const receipt = await resource<Receipt>(`operations/${encodeURIComponent(op)}`)
     const command = receipt.items.find((i) => i.target_id === id)?.command_id
     if (receipt.operation_id !== op || !command) throw Error('指令受理状态待核对。')
     const result = await resource<CommandResult>(
-      'commands/' + encodeURIComponent(command) + '?' + new URLSearchParams({ farm_id: farm }),
+      `commands/${encodeURIComponent(command)}?${new URLSearchParams({ farm_id: farm })}`,
     )
     if (result.command_id !== command || result.device_id !== id || result.farm_id !== farm)
       throw Error('回执范围不符。')
     outcomes.value.set(scope, result)
     if (
       result.feedback_state !== 'PENDING' &&
-      ['SUCCEEDED', 'FAILED', 'REJECTED', 'EXPIRED', 'CANCELLED', 'INTERRUPTED'].includes(result.state)
+      ['SUCCEEDED', 'FAILED', 'REJECTED', 'EXPIRED', 'CANCELLED', 'INTERRUPTED'].includes(
+        result.state,
+      )
     )
       outstanding.value.delete(scope)
     if (scope === key.value) await refresh()

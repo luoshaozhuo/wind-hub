@@ -42,7 +42,7 @@ const events = useQuery({
   queryFn: ({ queryKey: [, farm, device, type, only], signal }) => {
     const q = new URLSearchParams({ farm_id: farm, device_ids: device })
     if (only) q.set(type === 'alarms' ? 'acknowledged' : 'recovered', 'false')
-    return readAll<EventRow>(type + '?' + q, signal)
+    return readAll<EventRow>(`${type}?${q}`, signal)
   },
   refetchInterval: 1000,
   retry: false,
@@ -53,7 +53,7 @@ const metadata = useQuery({
   enabled: computed(() => !!recording.value && visible.value),
   queryFn: async ({ queryKey: [, farm, device, id], signal }) => {
     const result = await resource<Recording>(
-      'recordings/' + encodeURIComponent(id) + '?' + new URLSearchParams({ farm_id: farm }),
+      `recordings/${encodeURIComponent(id)}?${new URLSearchParams({ farm_id: farm })}`,
       undefined,
       signal,
     )

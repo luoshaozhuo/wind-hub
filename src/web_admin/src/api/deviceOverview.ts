@@ -51,10 +51,10 @@ export async function readMonitor(
     to: new Date(end).toISOString(),
   })
   const [data, unit] = await Promise.all([
-    resource<FarmSnapshot>('monitor?' + query, undefined, signal),
+    resource<FarmSnapshot>(`monitor?${query}`, undefined, signal),
     device
       ? resource<DeviceSnapshot>(
-          'devices/' + encodeURIComponent(device) + '?' + query,
+          `devices/${encodeURIComponent(device)}?${query}`,
           undefined,
           signal,
         )

@@ -64,7 +64,7 @@ export function resourceKind(kind: Kind) {
 }
 export async function readPolicies(farm_id: string, base_digest: string, signal: AbortSignal) {
   const data = await resource<Catalog>(
-    'project/resources/serv_domain_policy?' + new URLSearchParams({ farm_id, base_digest }),
+    `project/resources/serv_domain_policy?${new URLSearchParams({ farm_id, base_digest })}`,
     undefined,
     signal,
   )

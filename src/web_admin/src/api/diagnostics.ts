@@ -1,6 +1,6 @@
 // Diagnostics capability：ping / 端口探测 / 子网扫描 / 协议检查与读写 / 点表测试。
 import { call, client } from './client'
-import type { components } from './generated/schema'
+import type { components } from '../mocks/preview'
 
 export type PingResult = components['schemas']['PingResponse']
 export type PortProbe = components['schemas']['PortProbeResponse']

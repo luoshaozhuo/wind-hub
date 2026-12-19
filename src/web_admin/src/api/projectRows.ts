@@ -33,7 +33,7 @@ export function projectRowReader() {
     )
       throw Error('配置分页参数无效。')
     const path =
-      (dictionaries.some((k) => k === kind) ? 'project/dictionary/' : 'project/resources/') + kind
+      `${dictionaries.some((k) => k === kind) ? 'project/dictionary/' : 'project/resources/'}${kind}` as const
     const q = new URLSearchParams({ base_digest: digest, page_size: String(size) })
     if (farm) q.set('farm_id', farm)
     if (term.trim()) q.set('search', term.trim())
@@ -52,7 +52,7 @@ export function projectRowReader() {
     let current = Math.min(page, cursors.length + 1)
     for (;;) {
       if (current > 1) q.set('cursor', cursors[current - 2]!)
-      const result = await resource<Result>(path + '?' + q, undefined, signal)
+      const result = await resource<Result>(`${path}?${q}`, undefined, signal)
       signal.throwIfAborted()
       if (
         previous !== signature ||

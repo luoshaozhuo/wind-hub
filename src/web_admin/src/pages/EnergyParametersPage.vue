@@ -59,7 +59,7 @@ const scope = { farm_id: props.farm, base_digest: baseVersion ?? 'demo' }
 type Draft = typeof scope & { revision: number; groups: Groups }
 const readDraft = async (signal?: AbortSignal) => {
   const result = await resource<Draft>(
-    'energy/draft?' + new URLSearchParams(scope),
+    `energy/draft?${new URLSearchParams(scope)}`,
     undefined,
     signal,
   )

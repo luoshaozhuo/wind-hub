@@ -2,7 +2,7 @@
 // 同时承载 Edit Model → Wire DTO（AdminStateRequest）的序列化，序列化是唯一
 // 允许把 UI 模型翻译回 wire 形态的位置。
 import { call, client, downloadBlob } from './client'
-import type { components } from './generated/schema'
+import type { components } from '../mocks/preview'
 import type {
   DeviceInst,
   DeviceModelDef,
