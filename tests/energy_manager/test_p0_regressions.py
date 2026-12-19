@@ -805,3 +805,32 @@ def test_manual_or_isolated_unit_excluded_from_automatic_commands(held, remainin
     )
     assert plan.setpoints() == pytest.approx({"B": remaining}, abs=1e-5)
     assert plan.feasible == pytest.approx(80.0, abs=1e-5)
+
+
+def test_trial_window_requires_distinct_observations_and_full_group() -> None:
+    from dataclasses import replace
+
+    from energy_manager.domain.services.trial import Criterion, EntryWindow, trial_allocation
+
+    a, b = (_state(_definition(d)) for d in ("a", "b"))
+    window = EntryWindow((Criterion("wind_mean", 8, 10, 2), Criterion("wind_trend", 0, 1, 2)))
+
+    def sample(t: float, v: float) -> DeviceState:
+        return replace(a, signals={**a.signals, "wind_speed": Sample(v, NOW + t, "GOOD", 1.5)})
+
+    assert window.observe((sample(0, 8),), NOW) is None
+    assert window.observe((sample(0, 8),), NOW + 1) is None
+    assert window.observe((sample(2, 8),), NOW + 2) is None
+    assert window.observe((sample(3, 9),), NOW + 3) is None
+    assert window.observe((sample(4, 10),), NOW + 4) == {"a": {"wind_mean": 9, "wind_trend": 1}}
+    assert window.observe((sample(4, 11),), NOW + 4) is None
+    settings = AllocationSettings(AllocationStrategy.EQUAL_POWER, 0.01)
+    baseline = {"a": 20.0, "b": 20.0}
+    assert trial_allocation((a, b), "p", baseline, 10, settings, {}, NOW) == {"a": 25, "b": 25}
+    for step in (-50, 70, 0, float("nan")):
+        with pytest.raises(ValueError):
+            trial_allocation((a, b), "p", baseline, step, settings, {}, NOW)
+    with pytest.raises(ValueError):
+        trial_allocation((a, b), "p", baseline, 10, settings, {"eta": 1}, NOW)
+    with pytest.raises(ValueError):
+        trial_allocation((a,), "p", baseline, 10, settings, {}, NOW)
