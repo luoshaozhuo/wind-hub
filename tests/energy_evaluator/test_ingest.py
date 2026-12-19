@@ -156,3 +156,73 @@ def test_stop_seals_only_affected_task(tmp_path: Path) -> None:
             "a": "INCOMPLETE",
             "b": "PASS",
         }
+
+
+@pytest.mark.real_service
+@pytest.mark.reliability
+@pytest.mark.asyncio
+async def test_kafka_group_recovers_pending_window(tmp_path: Path) -> None:
+    """真实消费组在窗口中途重建，校验 Broker 和 Ledger 的提交位置。"""
+    import asyncio
+
+    from aiokafka import AIOKafkaProducer, TopicPartition
+    from aiokafka.admin import AIOKafkaAdminClient, NewTopic
+
+    from energy_evaluator.infrastructure.adapters.inbound.kafka import Consumer
+    from tests.fixtures.services.r5_stack import docker_available, down_stack, up_stack
+
+    assert docker_available(), "BLOCKED: EE 消费组需要独立 Kafka"
+    config = setup_config()
+    device = DeviceSource(
+        "collector",
+        frozenset({"task"}),
+        "dev_" + "b" * 64,
+        "pt_" + "a" * 64,
+        "wind_turbine",
+        POINTS,
+    )
+    feed = prepare(config, {"k": {"wtg_001": device}}, "test")[("c", "topic")]
+    stack = up_stack()
+    try:
+        admin = AIOKafkaAdminClient(bootstrap_servers=stack.kafka)
+        try:
+            await admin.start()
+            await admin.create_topics([NewTopic(feed.topic, 1, 1)])
+        finally:
+            await admin.close()
+        tp = TopicPartition(feed.topic, 0)
+        async with AIOKafkaProducer(bootstrap_servers=stack.kafka, acks="all") as producer:
+            for start, end in ((0, 5), (5, 9)):
+                with closing(Ledger(tmp_path / "network.db")) as ledger:
+                    tasks = Tasks(ledger, config, lambda *_: pytest.fail("unexpected reset"))
+                    consumer = Consumer(
+                        feed, (stack.kafka,), 3, Ingestion(tasks, "h"), asyncio.Lock()
+                    )
+                    for i in range(start, end):
+                        sent = await producer.send_and_wait(
+                            feed.topic, record(i), key=b"farm:wtg_001"
+                        )
+                        assert sent.offset == i
+                    runner = asyncio.create_task(consumer.run())
+                    try:
+                        async with asyncio.timeout(30):
+                            while True:
+                                if runner.done():
+                                    await runner
+                                    pytest.fail("consumer stopped before commit")
+                                if (
+                                    tp in consumer.active
+                                    and await consumer.client.committed(tp) == end
+                                ):
+                                    break
+                                await asyncio.sleep(0.05)
+                    finally:
+                        consumer.stopping = True
+                        await asyncio.wait_for(runner, 10)
+                    assert consumer.processed == end - start
+                    assert 0 < consumer.peak <= 3
+                    assert position(ledger, feed.source, 0)[0] == end
+                    events = list(ledger.db.execute("SELECT original FROM ee_event"))
+                    assert [e[0] for e in events] == (["PASS", "PASS"] if end == 9 else [])
+    finally:
+        down_stack(stack)

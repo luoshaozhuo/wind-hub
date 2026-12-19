@@ -9,7 +9,9 @@ flock 串行化、up/start 均过预检、--no-recreate 保留运行容器（真
 from __future__ import annotations
 
 import fcntl
+import sqlite3
 import subprocess
+from contextlib import closing
 from pathlib import Path
 from uuid import uuid4
 
@@ -76,9 +78,22 @@ def config_endpoint(tmp_path: Path):
 
     database = tmp_path / "configuration.sqlite3"
     _migrated_seed(database)
+    # 独立身份避免与本机既有停机实例冲突，保留真实 Docker 归属检查。
+    service_id = f"collector-{uuid4().hex}"
+    with closing(sqlite3.connect(database)) as db, db:
+        for table, column in (
+            ("serv_collector", "id"),
+            ("task_collector", "collector_id"),
+            ("task_delivery", "collector_id"),
+        ):
+            db.execute(
+                f"UPDATE {table} SET {column}=? WHERE {column}='collector-realtime'",
+                (service_id,),
+            )
+        assert not db.execute("PRAGMA foreign_key_check").fetchall()
     service = _ConfigService(database)
     try:
-        yield f"127.0.0.1:{service.port}"
+        yield f"127.0.0.1:{service.port}", service_id
     finally:
         service.stop()
 
@@ -163,12 +178,12 @@ def test_guards_reject_input_drift_during_preflight(
 
 
 def test_configuration_hash_recheck_rejects_midflight_changes(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, config_endpoint: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, config_endpoint: tuple[str, str]
 ) -> None:
     """DTO 读取期间全局 Hash 变化必须拒绝部署（§4 Hash TOCTOU）。"""
     assert docker_available(), "BLOCKED: 部署预检需要查询真实 Docker daemon"
     compose, bootstrap = _compose(
-        tmp_path, {"collector-realtime": "collector-realtime"}, config_endpoint
+        tmp_path, {"collector-realtime": config_endpoint[1]}, config_endpoint[0]
     )
     import grpc
 
@@ -254,11 +269,11 @@ def test_local_flock_serializes_concurrent_deploys(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("action", ["up", "start"])
 def test_up_and_start_both_pass_through_preflight(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, config_endpoint: str, action: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, config_endpoint: tuple[str, str], action: str
 ) -> None:
     """deploy up 与 service compose up/start 均经正式预检（§4）。"""
     compose, bootstrap = _compose(
-        tmp_path, {"collector-realtime": "collector-realtime"}, config_endpoint
+        tmp_path, {"collector-realtime": config_endpoint[1]}, config_endpoint[0]
     )
     recorded: list[str] = []
     import grpc as grpc_lib
@@ -266,7 +281,7 @@ def test_up_and_start_both_pass_through_preflight(
     from contracts import common_pb2
     from contracts import configuration_pb2_grpc as config_rpc
 
-    with grpc_lib.insecure_channel(config_endpoint) as channel:
+    with grpc_lib.insecure_channel(config_endpoint[0]) as channel:
         real_hash = (
             config_rpc.ConfigurationServiceStub(channel)
             .GetDatabaseInfo(common_pb2.Empty(), timeout=10)

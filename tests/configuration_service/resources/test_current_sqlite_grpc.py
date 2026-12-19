@@ -764,6 +764,7 @@ def test_bootstrap_rejects_foreign_identity(tmp_path: Path, identity: str) -> No
         _load_bootstrap(path)
 
 
+@pytest.mark.real_service
 def test_runtime_dtos_match_the_same_database_revision(
     live_configuration: LiveConfiguration,
 ) -> None:
