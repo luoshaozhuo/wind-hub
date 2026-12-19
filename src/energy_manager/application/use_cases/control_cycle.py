@@ -195,7 +195,9 @@ class ControlCycleUseCase(Generic[ResultT]):
             states=self._engine.current_states(),
         )
 
-    async def execute(self, *, now_utc: float, now_monotonic: float) -> ControlCycleResult[ResultT]:
+    async def execute(
+        self, *, now_utc: float, now_monotonic: float, inhibit_dispatch: bool = False
+    ) -> ControlCycleResult[ResultT]:
         errors: list[tuple[str, Exception]] = []
         channels: list[ChannelCycle] = []
         publish_farm = False
@@ -223,7 +225,7 @@ class ControlCycleUseCase(Generic[ResultT]):
         # query still resolves earlier UNKNOWN requests.
         if errors:
             self._engine.invalidate_candidates()
-        else:
+        elif not inhibit_dispatch:
             try:
                 dispatched = await self._dispatcher.submit_due(
                     now_utc=now_utc, now_monotonic=now_monotonic

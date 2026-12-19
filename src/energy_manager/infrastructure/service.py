@@ -16,6 +16,7 @@ import grpc
 
 from contracts import common_pb2 as common
 from contracts import configuration_pb2 as configuration
+from contracts import energy_manager_pb2 as em
 from core.application.runtime_reload import (
     EffectiveConfiguration,
     RestartRequiredError,
@@ -42,6 +43,7 @@ from energy_manager.infrastructure.config.runtime_config import (
 )
 from energy_manager.infrastructure.cycle_runner import EnergyCycleRunner
 from energy_manager.infrastructure.trial_store import TrialStore
+from energy_manager.infrastructure.trials import TrialController
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +62,13 @@ class EnergyService:
         prepared = prepare_runtime(first)
         self._prepared = prepared
         self.inputs: ControlInputManager = prepared.new_inputs()
+        directory = Path(
+            os.environ.get("WIND_HUB_ENERGY_MANAGER_DATA_DIR", "/app/data/energy-manager")
+        )
+        self.trials = TrialController(
+            TrialStore(directory / "trials.sqlite3", prepared.dto.farm_id), self.inputs
+        )
+        self.trial_enabled = bool(os.getenv("WIND_HUB_ENERGY_MANAGER_TRIAL_TOKEN"))
         self._targets = ControlTargetsUseCase(
             self.inputs,
             prepared.target_routes(),
@@ -82,7 +91,6 @@ class EnergyService:
         self._read_lock = asyncio.Lock()
         self._watch: WatchHub | None = None
         self._runner: EnergyCycleRunner | None = None
-        self._trials: TrialStore | None = None
 
         async def fetch() -> CurrentRuntimeConfig:
             return await get_runtime_config(
@@ -125,6 +133,8 @@ class EnergyService:
             # The same lock fences Redis snapshot adoption and configuration
             # replacement. No samples from the old DTO can reach the new engine.
             async with self._read_lock:
+                if self.trials.active and candidate.source.config_hash != self.config_hash:
+                    await self.end_trials("CONFIG_CHANGED")
                 if self._runner is not None:
                     if candidate.dto == self._prepared.dto:
                         await self._runner.apply_global_hash(candidate.source.config_hash)
@@ -164,12 +174,6 @@ class EnergyService:
         )
 
     @property
-    def trials(self) -> TrialStore:
-        if self._trials is None:
-            raise RuntimeError("trial history unavailable")
-        return self._trials
-
-    @property
     def prepared(self) -> PreparedRuntime:
         return self._prepared
 
@@ -191,6 +195,8 @@ class EnergyService:
             return common.RUNTIME_STARTING
         if not self._prepared.dto.enabled:
             return common.RUNTIME_DISABLED
+        if self.trials.status.phase == "UNRESOLVED":
+            return common.RUNTIME_DEGRADED
         if not self._redis_ok or not self._commander_ok or self._cycle_failed:
             return common.RUNTIME_DEGRADED
         # A live link is not proof of a resolved physical capability model.
@@ -277,12 +283,8 @@ class EnergyService:
             ),
         )
         await self._commander.open()
-        directory = Path(
-            os.environ.get("WIND_HUB_ENERGY_MANAGER_DATA_DIR", "/app/data/energy-manager")
-        )
-        trials = TrialStore(directory / "trials.sqlite3", dto.farm_id)
-        await trials.call(trials.open)
-        self._trials = trials
+        await self.trials.open()
+        self._commander.trials = self.trials
         self._started = True
         self._poll_task = asyncio.create_task(self._poll_loop(), name="energy-dependency-poll")
 
@@ -303,6 +305,7 @@ class EnergyService:
             watch=self._watch,
             commander=self._commander,
             manual=self._commander.manual,
+            trials=self.trials,
             commands=prepared.device_config.commands,
             farm_id=prepared.dto.farm_id,
             farm_units=prepared.farm_units(),
@@ -335,6 +338,8 @@ class EnergyService:
                 self._last_error = str(exc)
                 self.record("REDIS_UNAVAILABLE", str(exc))
             healthy = self._redis_ok and self._commander_ok
+            if self.trials.active and self._runner and (not self._runner.running or not healthy):
+                await self.end_trials("DEPENDENCY_FAILED")
             if self._runner is not None and not self._runner.running:
                 await self._runner.stop()
                 self._runner = None
@@ -397,6 +402,34 @@ class EnergyService:
         self._redis_ok = True
         return len(samples)
 
+    async def start_trial(self, request: em.TrialStart) -> em.TrialStatus:
+        async with self._read_lock:
+            if not self.trial_enabled:
+                raise PermissionError("trial writes disabled")
+            if not self._runner or not self._commander:
+                return await self.trials.start(request, self._prepared, False)
+            return await self._runner.start_trial(
+                request,
+                self._prepared,
+                self.state == common.RUNTIME_READY and not self._commander.unresolved,
+            )
+
+    async def abort_trial(self, request: em.TrialAbort) -> em.TrialStatus:
+        async with self._read_lock:
+            if not self.trial_enabled:
+                raise PermissionError("trial writes disabled")
+            if self._runner:
+                return await self._runner.abort_trial(request)
+            return await self.trials.abort(request)
+
+    async def end_trials(self, reason: str) -> None:
+        if self.trials.active:
+            self.trials.stopping = reason
+            if self._runner:
+                await self._runner.stop()
+                self._runner = None
+            await self.trials.stop(reason, offline=True)
+
     async def accept_device_target(
         self,
         *,
@@ -411,6 +444,8 @@ class EnergyService:
     ) -> bytes:
         async with self._read_lock:
             client = self._commander
+            if self.trials.active:
+                raise RuntimeError("trial interlock")
             if not client or not self._runner or self.state != common.RUNTIME_READY:
                 raise RuntimeError("control runner not ready")
             prepared = self._prepared
@@ -500,6 +535,8 @@ class EnergyService:
         event_id: str,
         action_active: bool,
     ) -> None:
+        if self.trials.active:
+            raise RuntimeError("trial interlock")
         self._targets.accept_grpc(
             mode=mode,
             target_kind=target_kind,
@@ -539,6 +576,7 @@ class EnergyService:
         return value
 
     async def close(self) -> None:
+        await self.end_trials("STOPPED")
         self._stopping = True
         if self._runner is not None:
             await self._runner.stop()
@@ -551,7 +589,7 @@ class EnergyService:
             await self._watch.close()
         if self._commander is not None:
             await self._commander.close()
-        if self._trials is not None:
-            await self._trials.close()
-            self._trials = None
+        if self.trials.opened:
+            await self.trials.book.close()
+            self.trials.opened = False
         self._started = False

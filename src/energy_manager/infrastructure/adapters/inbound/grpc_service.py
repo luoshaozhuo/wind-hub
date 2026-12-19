@@ -15,7 +15,6 @@ from contracts import common_pb2_grpc, energy_manager_pb2_grpc
 from contracts import energy_manager_pb2 as em
 from core.infrastructure.common_config import active_config, reload_config, watch_status
 from core.infrastructure.common_runtime import ProcessIdentity, timestamp
-from core.infrastructure.rpc_auth import inactive_rpc
 from energy_manager.application.dto.control_input import Mode
 from energy_manager.infrastructure.service import EnergyService
 
@@ -40,7 +39,9 @@ _TARGETS = {
 
 
 async def _reject(context: grpc.aio.ServicerContext[Any, Any], exc: Exception) -> None:
-    if isinstance(exc, KeyError):
+    if isinstance(exc, FileExistsError):
+        code = grpc.StatusCode.ALREADY_EXISTS
+    elif isinstance(exc, KeyError):
         code = grpc.StatusCode.NOT_FOUND
     elif isinstance(exc, PermissionError):
         code = grpc.StatusCode.PERMISSION_DENIED
@@ -67,14 +68,31 @@ class EnergyRpc(energy_manager_pb2_grpc.EnergyManagerServiceServicer):
             str, tuple[str, bytes, em.SetControlEnabledResponse | em.SetControlTargetResponse]
         ] = {}
 
-    StartTrial = inactive_rpc
-    AbortTrial = inactive_rpc
+    async def StartTrial(  # noqa: N802
+        self, request: em.TrialStart, context: grpc.aio.ServicerContext[Any, Any]
+    ) -> em.TrialStatus:
+        """Admit a configured plan against the live generation."""
+        try:
+            return await self._runtime.start_trial(request)
+        except (ValueError, PermissionError, RuntimeError, KeyError, FileExistsError) as exc:
+            await _reject(context, exc)
+            raise AssertionError("abort must terminate RPC") from exc
+
+    async def AbortTrial(  # noqa: N802
+        self, request: em.TrialAbort, context: grpc.aio.ServicerContext[Any, Any]
+    ) -> em.TrialStatus:
+        """Record the stop intent before reconciling outstanding commands."""
+        try:
+            return await self._runtime.abort_trial(request)
+        except (ValueError, PermissionError, RuntimeError, KeyError, FileExistsError) as exc:
+            await _reject(context, exc)
+            raise AssertionError("abort must terminate RPC") from exc
 
     async def GetTrial(  # noqa: N802
         self, request: em.TrialLookup, context: grpc.aio.ServicerContext[Any, Any]
     ) -> em.TrialStatus:
         try:
-            book = self._runtime.trials
+            book = self._runtime.trials.book
             return await book.call(book.get, request)
         except (ValueError, PermissionError, RuntimeError, KeyError) as exc:
             await _reject(context, exc)
@@ -84,7 +102,7 @@ class EnergyRpc(energy_manager_pb2_grpc.EnergyManagerServiceServicer):
         self, request: em.TrialPageRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> em.TrialPage:
         try:
-            book = self._runtime.trials
+            book = self._runtime.trials.book
             return await book.call(book.page, "query", request)
         except (ValueError, PermissionError, RuntimeError, KeyError) as exc:
             await _reject(context, exc)
@@ -388,6 +406,7 @@ class EnergyCommonRpc(common_pb2_grpc.CommonServiceServicer):
                 "SetControlTarget",
                 "GetTrial",
                 "ListTrialRounds",
+                *(("StartTrial", "AbortTrial") if self._service.trial_enabled else ()),
             ],
             features=[
                 "watch:service.status",

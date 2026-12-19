@@ -37,6 +37,7 @@ from energy_manager.infrastructure.adapters.inbound.observations import (
 from energy_manager.infrastructure.adapters.outbound.commander_client import CommanderClient
 from energy_manager.infrastructure.adapters.outbound.manual import ManualJournal, ManualRequest
 from energy_manager.infrastructure.config.runtime_config import PreparedRuntime
+from energy_manager.infrastructure.trials import TrialController
 
 
 class RunnerError(ValueError):
@@ -100,9 +101,13 @@ class EnergyCycleRunner:
         device_units: Mapping[tuple[str, str], str] | None = None,
         targets: ControlTargetsUseCase,
         manual: ManualJournal | None = None,
+        trials: TrialController | None = None,
     ) -> None:
         if not farm_id:
             raise RunnerError("farm ID is required")
+        self._trials = trials
+        if trials:
+            trials.engine = engine
         self._engine = engine
         self._manual = manual
         self._cycle = ControlCycleUseCase(
@@ -123,6 +128,38 @@ class EnergyCycleRunner:
         self._stop = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
         self._errors: list[str] = []
+
+    async def start_trial(
+        self, request: em.TrialStart, prepared: PreparedRuntime, ready: bool
+    ) -> em.TrialStatus:
+        async with self._iteration_lock:
+            if not self._trials or not self._manual:
+                raise RuntimeError("trial service unavailable")
+            return await self._trials.start(
+                request,
+                prepared,
+                ready
+                and self.running
+                and not self._manual.holds(time.time(), prepared.source.config_hash),
+            )
+
+    async def abort_trial(self, request: em.TrialAbort) -> em.TrialStatus:
+        trials = self._trials
+        if not trials:
+            raise RuntimeError("trial service unavailable")
+        if (
+            request.farm_id == trials.book.farm
+            and request.trial_id == trials.status.trial_id
+            and request.reason.strip()
+            and request.request_id.strip()
+            and trials.active
+        ):
+            trials.stopping = request.reason
+        async with self._iteration_lock:
+            try:
+                return await trials.abort(request)
+            finally:
+                trials.stopping = ""
 
     async def manual_target(
         self, client: CommanderClient, mode: Mode, key: str, item: ManualRequest, revision: str
@@ -230,7 +267,23 @@ class EnergyCycleRunner:
                     self._engine.reserve_manual(
                         self._manual.holds(now_utc, self._engine.config_hash())
                     )
-                result = await self._cycle.execute(now_utc=now_utc, now_monotonic=time.monotonic())
+                trials = self._trials
+                if trials:
+                    await trials.tick()
+                result = await self._cycle.execute(
+                    now_utc=time.time(),
+                    now_monotonic=time.monotonic(),
+                    inhibit_dispatch=bool(trials and trials.blocked),
+                )
+                if (
+                    trials
+                    and trials.active
+                    and (
+                        result.errors
+                        or (result.dispatched and not result.dispatched.request.accepted)
+                    )
+                ):
+                    await trials.stop("CONTROL_CYCLE_FAILED", offline=True)
                 for scope, exc in result.errors:
                     self._record_error(scope, exc)
                 if result.publish_farm:

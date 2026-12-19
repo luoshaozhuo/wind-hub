@@ -723,7 +723,16 @@ def test_trial_binding_and_budget(seeded_db: sqlite3.Connection) -> None:
         total_budget_ms=1200,
         enabled=True,
     )
-    plan.cases.add(step=5, unit="kW")
+    case = plan.cases.add(step=5, unit="kW")
+    for signal, unit in (
+        ("wind_mean", "m/s"),
+        ("wind_trend", "m/s²"),
+        ("turbulence", "1"),
+        ("pitch_angle", "deg"),
+        ("p_meas", "kW"),
+        ("margin", "kW"),
+    ):
+        case.entry_ranges.add(signal=signal, unit=unit, lower=0, upper=100, window_ms=50)
     seeded_db.execute(
         "INSERT INTO serv_energy_trial VALUES(?,?,1,?)",
         (plan.plan_id, SERVICE_ID, plan.SerializeToString(deterministic=True)),

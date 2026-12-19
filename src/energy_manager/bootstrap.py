@@ -40,12 +40,17 @@ async def serve() -> None:
         contract_version="1",
     )
     # Each role has a different secret and an explicit method allowlist.
-    tokens = load_role_tokens("ENERGY_MANAGER", ("query", "control", "config"))
+    roles = ("query", "control", "config")
+    trials = bool(os.getenv("WIND_HUB_ENERGY_MANAGER_TRIAL_TOKEN"))
+    tokens = load_role_tokens("ENERGY_MANAGER", (*roles, "trial") if trials else roles)
     scopes = method_scopes(
         "windhub.energy_manager.v1.EnergyManagerService",
         read={"GetTrial", "ListTrialRounds"},
         control={"SetControlEnabled", "SetControlTarget"},
     )
+    if trials:
+        for method in ("StartTrial", "AbortTrial"):
+            scopes[f"/windhub.energy_manager.v1.EnergyManagerService/{method}"] = "trial"
     interceptor = ScopedBearerInterceptor(tokens, scopes)
 
     stop = asyncio.Event()

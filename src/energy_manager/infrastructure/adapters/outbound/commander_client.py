@@ -28,6 +28,7 @@ from energy_manager.application.dto.commander import CommandBinding, TrackedRequ
 from energy_manager.application.services.joint_candidate import JointCandidate
 from energy_manager.infrastructure.adapters.outbound.manual import ManualJournal, ManualRequest
 from energy_manager.infrastructure.business_units import business_number, control_unit
+from energy_manager.infrastructure.trials import TrialController
 
 _Reply = TypeVar("_Reply")
 
@@ -93,6 +94,7 @@ class CommanderClient:
     ) -> None:
         if not endpoint or not token or not math.isfinite(timeout_s) or timeout_s <= 0:
             raise CommanderAdapterError("Commander connection requires endpoint, token and timeout")
+        self.trials: TrialController | None = None
         self._endpoint = endpoint
         self._metadata = (("authorization", f"Bearer {token}"),)
         self._timeout = timeout_s
@@ -359,6 +361,9 @@ class CommanderClient:
         request_key = uuid.uuid4().hex if request_id is None else request_id
         if not request_key.strip():
             raise CommanderAdapterError("missing Commander request identity")
+        operations: dict[str, str] = {}
+        if self.trials and not manual:
+            joint, operations = await self.trials.prepare(joint, request_key)
         request = cmd.SubmitCommandsRequest(request_id=request_key)
         deadline = Timestamp()
         deadline.FromDatetime(datetime.fromtimestamp(joint.expires_at, UTC))
@@ -391,6 +396,8 @@ class CommanderClient:
                     ) or manual.value != value:
                         raise CommanderAdapterError("manual command binding mismatch")
                     command.operation_id = manual.operation
+                elif operations:
+                    command.operation_id = operations[item.device_id]
                 touched.append(item.device_id)
         if not request.commands:
             raise CommanderAdapterError("empty batch cannot be submitted")
@@ -434,10 +441,14 @@ class CommanderClient:
                     book.db.rollback()
                     raise
             else:
+                if self.trials:
+                    self.trials.fence(request_key, joint.expires_at)
                 self._persist(pending, new=True)
             self._unresolved.add(request_key)
             self._tracked[request_key] = pending
             # 串行处理提交回执和查询，避免迟到的受理回执覆盖已结算的查询。
+            if self.trials:
+                self.trials.fence(request_key, joint.expires_at)
             receipt = await _rpc_reply(
                 stub.SubmitCommands(request, timeout=self._timeout, metadata=self._metadata)
             )
@@ -495,6 +506,8 @@ class CommanderClient:
             ):
                 raise CommanderAdapterError("Commander result batch identity mismatch")
             settled = _is_settled(result)
+            if settled and self.trials:
+                settled = await self.trials.settle(request_id, result)
             manual_status = self.manual.confirmed(request_id, result) if settled else None
             if manual_status == "PENDING":
                 settled = False

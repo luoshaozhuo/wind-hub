@@ -28,6 +28,7 @@ _NEXT = {
     "APPLYING": {"RECOVERING", "STOPPING"},
     "RECOVERING": {"COMPLETED", "WAITING", "STOPPING"},
     "STOPPING": {"ABORTED", "UNRESOLVED"},
+    "UNRESOLVED": {"ABORTED"},
 }
 
 
@@ -167,6 +168,69 @@ class TrialStore:
             (actor, method, key, digest, status.trial_id, _wire(status), _now()),
         )
 
+    def pending(self) -> tuple[em.TrialStatus, cfg.TrialPlan] | None:
+        row = self._db.execute(
+            "SELECT * FROM em_trial WHERE end_ms IS NULL OR phase='UNRESOLVED'"
+        ).fetchone()
+        if not row:
+            return None
+        self._farm(row["farm_id"])
+        return self._status(row), cfg.TrialPlan.FromString(row["plan"])
+
+    def record_dispatch(
+        self,
+        status: em.TrialStatus,
+        instance: str,
+        cycle: str,
+        request: str,
+        values: dict[str, float],
+    ) -> None:
+        with self._db:
+            if self._status(self._row(status.trial_id)).phase != status.phase:
+                raise RuntimeError("stale trial dispatch")
+            self._db.executemany(
+                """INSERT INTO em_cycle VALUES(?,?,?,?,?,?,?,?,NULL,?,NULL)""",
+                [
+                    (
+                        instance,
+                        cycle,
+                        d,
+                        status.trial_id,
+                        status.round_index,
+                        _now(),
+                        status.config_hash,
+                        request,
+                        json.dumps({"phase": status.phase, "setpoint": v}, allow_nan=False),
+                    )
+                    for d, v in values.items()
+                ],
+            )
+            if cycle not in status.cycle_ids:
+                updated = em.TrialStatus()
+                updated.CopyFrom(status)
+                updated.cycle_ids.append(cycle)
+                self._db.execute(
+                    "UPDATE em_trial SET recovery=? WHERE id=?",
+                    (self._details(updated), status.trial_id),
+                )
+                self._db.execute(
+                    "UPDATE em_round SET status=? WHERE trial_id=? AND round_no=?",
+                    (_wire(updated), status.trial_id, status.round_index),
+                )
+
+    def record_result(self, request: str, results: dict[str, tuple[str, str]]) -> None:
+        with self._db:
+            for device, (command, evidence) in results.items():
+                if (
+                    self._db.execute(
+                        """UPDATE em_cycle SET command_id=?,feedback=?
+                   WHERE request_id=? AND device_id=?""",
+                        (command, evidence, request, device),
+                    ).rowcount
+                    != 1
+                ):
+                    raise RuntimeError("trial execution identity mismatch")
+
     def start(
         self,
         actor: str,
@@ -301,7 +365,7 @@ class TrialStore:
                 snapshot.recovery_state = "VERIFIED"
             self._db.execute(
                 """UPDATE em_round SET state=?,reason=?,end_ms=?,status=?
-                WHERE trial_id=? AND round_no=? AND end_ms IS NULL""",
+                WHERE trial_id=? AND round_no=? AND (end_ms IS NULL OR state='UNRESOLVED')""",
                 (
                     snapshot.phase,
                     reason,
@@ -311,6 +375,10 @@ class TrialStore:
                     status.round_index,
                 ),
             )
+        if phase == "WAITING":
+            status.ClearField("cycle_ids")
+        if phase == "ABORTED" and not status.round_index:
+            status.recovery_state = "NOT_REQUIRED"
         self._db.execute(
             "UPDATE em_trial SET phase=?,end_ms=?,recovery=? WHERE id=?",
             (phase, now if phase in _TERMINAL else None, self._details(status), status.trial_id),

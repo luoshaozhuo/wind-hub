@@ -558,12 +558,30 @@ def _validate_trial(
             or case.unit != ("kW" if channel == "P" else "kvar")
         ):
             raise ValueError("invalid trial step or unit")
+        direction = (
+            config_pb.ENERGY_DIRECTION_UP if case.step > 0 else config_pb.ENERGY_DIRECTION_DOWN
+        )
+        mode = energy_pb.CONTROL_MODE_AGC if channel == "P" else energy_pb.CONTROL_MODE_AVC
+        matches = [
+            p for p in runtime.allocation_policies
+            if p.channel == plan.channel and p.direction == direction and p.control_mode == mode
+        ]
+        if len(matches) != 1 or (
+            config_pb.EnergyAllocationStrategy.Name(matches[0].strategy)
+            != "ENERGY_ALLOCATION_" + plan.algorithm_id
+        ):
+            raise ValueError("trial mode, algorithm or direction unavailable")
+        units = {
+            "wind_mean": "m/s", "wind_trend": "m/s²", "turbulence": "1",
+            "pitch_angle": "deg", "p_meas": "kW", "margin": case.unit,
+        }
         signals: set[str] = set()
         for bound in case.entry_ranges:
             if (
                 not bound.signal.strip()
                 or bound.signal in signals
-                or not bound.unit.strip()
+                or units.get(bound.signal) != bound.unit
+                or bound.window_ms >= plan.max_wait_ms
                 or not bound.window_ms
                 or not math.isfinite(bound.lower)
                 or not math.isfinite(bound.upper)
@@ -571,12 +589,17 @@ def _validate_trial(
             ):
                 raise ValueError("invalid trial entry range")
             signals.add(bound.signal)
+        if signals != units.keys():
+            raise ValueError("missing trial entry signals")
         parameters: set[str] = set()
         for setting in case.settings:
             if (
-                not setting.parameter_id.strip()
+                setting.parameter_id != "eta"
+                or matches[0].optimization.objective != config_pb.ENERGY_OPT_BALANCED_LOADING
+                or plan.algorithm_id != "OPTIMIZATION"
+                or setting.unit != "1"
+                or not 0 <= setting.value <= 1
                 or setting.parameter_id in parameters
-                or not setting.unit.strip()
                 or not math.isfinite(setting.value)
             ):
                 raise ValueError("invalid trial parameter")
