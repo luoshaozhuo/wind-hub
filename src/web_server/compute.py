@@ -1,10 +1,22 @@
 """隔离计算进程。只接收冻结的业务数据和参数。"""
 
 import json
+import math
 import sys
 
 
 def analyze(job: dict) -> dict:
+    """在生成图表或格式化指标前拒绝溢出及无效浮点运算。"""
+    import numpy as np
+
+    try:
+        with np.errstate(over="raise", invalid="raise", divide="raise"):
+            return _analyze(job)
+    except ArithmeticError as exc:
+        raise ValueError("计算超出数值范围") from exc
+
+
+def _analyze(job: dict) -> dict:
     import numpy as np
 
     method = job["method"]
@@ -19,6 +31,8 @@ def analyze(job: dict) -> dict:
     regime = np.array([x["regime"] for x in rows])
     if len(t) < 8 or not np.all(np.diff(t) == 1) or not np.isfinite(y).all():
         raise ValueError("样本不足、缺失或间隔不一致")
+    if not np.isfinite(wind).all() or not np.isfinite(t).all():
+        raise ValueError("时间或风速包含非有限值")
     if method != "time" and np.ptp(y) == 0:
         raise ValueError("常量序列不适用")
     result = dict(
@@ -33,6 +47,8 @@ def analyze(job: dict) -> dict:
         result["series"].append(dict(name=name, kind=kind, data=np.column_stack([x, z]).tolist()))
 
     def metric(name, value):
+        if not math.isfinite(value):
+            raise ValueError(f"{name}超出可计算范围")
         result["metrics"].append([name, f"{value:.6g}"])
 
     if method == "time":

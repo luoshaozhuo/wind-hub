@@ -291,16 +291,17 @@ class EnergyCycleRunner:
     async def _loop(self) -> None:
         while not self._stop.is_set():
             async with self._iteration_lock:
-                now_utc = time.time()
                 if self._manual is not None:
                     self._engine.reserve_manual(
-                        self._manual.holds(now_utc, self._engine.config_hash())
+                        self._manual.holds(time.time(), self._engine.config_hash())
                     )
                 trials = self._trials
                 if trials:
                     await trials.tick()
+                # 试验调度可能挂起，计算与观测必须共用调度后的周期时标。
+                now_utc = time.time()
                 result = await self._cycle.execute(
-                    now_utc=time.time(),
+                    now_utc=now_utc,
                     now_monotonic=time.monotonic(),
                     inhibit_dispatch=bool(trials and trials.blocked),
                 )

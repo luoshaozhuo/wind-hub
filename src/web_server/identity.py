@@ -42,7 +42,9 @@ class Edit(Form):
 
 
 class Preferences(Form):
-    farm_id: str | None = None
+    farm_id: str | None = Field(default=None, min_length=1)
+    language: str | None = Field(default=None, pattern=r"^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$")
+    layout: int | None = Field(default=None, ge=0, le=4)
     theme: Literal["light", "dark"] | None = None
 
 
@@ -191,7 +193,12 @@ def logout(r: Request, response: Response) -> dict:
 @router.put("/sessions/current/farm")
 @router.patch("/sessions/current/preferences")
 def preference(r: Request, form: Preferences) -> dict:
-    require(form.model_fields_set == ({"farm_id"} if r.method == "PUT" else {"theme"}))
+    fields = form.model_fields_set
+    if r.method == "PUT":
+        require(fields == {"farm_id"})
+    else:
+        require(bool(fields) and fields <= {"theme", "language", "layout"})
+        require(all(getattr(form, field) is not None for field in fields))
     if form.farm_id:
         authorize(r, form.farm_id)
         require(form.farm_id in r.app.state.project.farms(), 404, "风场不存在")
