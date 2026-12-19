@@ -1,11 +1,19 @@
 """回环对端只实现测试需要的方法，其余调用明确返回 UNIMPLEMENTED。"""
 
+from collections.abc import AsyncIterator
 from typing import Any, Never
 
 import grpc
 
 from contracts import common_pb2_grpc, configuration_pb2_grpc
-from core.infrastructure.rpc_auth import inactive_rpc, inactive_stream
+from core.infrastructure.rpc_auth import inactive_rpc
+
+
+async def inactive_stream(
+    self: object, request: object, context: grpc.aio.ServicerContext[Any, Any]
+) -> AsyncIterator[Never]:
+    """使用异步生成器注册响应流，首帧之前即中止，不能把未启用的流误判为空文件。"""
+    yield await inactive_rpc(self, request, context)
 
 
 class RuntimeConfigurationPeer(configuration_pb2_grpc.ConfigurationServiceServicer):

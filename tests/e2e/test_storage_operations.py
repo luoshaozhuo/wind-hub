@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import time
@@ -234,8 +235,23 @@ def test_storage_export_has_real_completed_artifact(
         )
         assert created.task_id
         task = _terminal_export(rpc, created.task_id, metadata)
+        digest = hashlib.sha256()
+        offset = 0
+        for block in rpc.ReadExport(
+            storage.ExportReadRequest(
+                task_id=task.task_id,
+                artifact_id=task.artifact_id,
+                wind_farm_id=config["wind_farm_id"],
+            ),
+            metadata=metadata,
+            timeout=120,
+        ):
+            assert block.offset == offset and 0 < len(block.data) <= 1048576
+            offset += len(block.data)
+            digest.update(block.data)
+        assert offset == task.size_bytes and digest.hexdigest() == task.sha256
     assert task.state == storage.STORAGE_TASK_STATE_SUCCEEDED, task
-    assert task.size_bytes > 0 and task.sha256 and task.artifact_path
+    assert task.size_bytes > 0 and task.sha256 and task.artifact_id
     assert task.integrity_verified, task
     (evidence_dir / "storage-export.json").write_text(
         json.dumps(
@@ -244,7 +260,7 @@ def test_storage_export_has_real_completed_artifact(
                 "task_id": task.task_id,
                 "size_bytes": task.size_bytes,
                 "sha256": task.sha256,
-                "artifact_path": task.artifact_path,
+                "artifact_id": task.artifact_id,
                 "integrity_verified": task.integrity_verified,
             },
             indent=2,

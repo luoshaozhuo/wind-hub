@@ -11,19 +11,21 @@ import logging
 import math
 import os
 import re
+import stat
 import time
-from collections.abc import Callable, Coroutine
+from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from functools import wraps
 from pathlib import Path
-from typing import Any, TypeVar, cast
+from typing import Any, BinaryIO, TypeVar, cast
 
 import grpc
 from google.protobuf.timestamp_pb2 import Timestamp
 
 from contracts import storage_service_pb2 as pb
 from contracts import storage_service_pb2_grpc as rpc
-from core.infrastructure.rpc_auth import inactive_rpc, inactive_stream
+from core.infrastructure.rpc_auth import inactive_rpc
 from storage_service.application.config import StorageConfig
 from storage_service.application.ingestion_contract import ConfigHistoryUnavailableError
 from storage_service.application.metrics import StorageRuntimeMetrics
@@ -97,6 +99,13 @@ class AuthorizationPolicy:
             raise ValueError("all Storage caller tokens require 32+ bytes")
         if len(set(supplied)) != len(supplied):
             raise ValueError("Storage caller tokens must be distinct")
+
+    def local_operator(self, context: grpc.aio.ServicerContext[Any, Any], owner: str) -> bool:
+        """仅本机管理员可以获知宿主路径。"""
+        peer = context.peer()
+        return peer.startswith(("unix:", "ipv4:127.0.0.1:", "ipv6:[::1]:")) and any(
+            c.token_env == owner and "storage.admin" in c.permissions for c in self._callers
+        )
 
     def allow_public_status(self, context: grpc.aio.ServicerContext[Any, Any]) -> bool:
         """Only an explicitly enabled, credential-free status request is public."""
@@ -299,22 +308,51 @@ def _task(
     return result
 
 
+_EXPORT_TTL = timedelta(minutes=10)
+_BLOCK_BYTES = 1024 * 1024
+
+
+def _require_current(record: TaskRecord) -> None:
+    if record.state != "SUCCEEDED" or record.kind != "EXPORT" or not record.finished_at:
+        raise RuntimeError("export not ready")
+    finished = datetime.fromisoformat(record.finished_at)
+    if finished.tzinfo is None or not timedelta(0) <= datetime.now(UTC) - finished < _EXPORT_TTL:
+        raise RuntimeError("export expired")
+
+
+@contextmanager
+def _export_handle(root: Path, record: TaskRecord) -> Iterator[BinaryIO]:
+    """目录和文件分别以只读句柄固定，拒绝符号链接、硬链接和非普通文件。"""
+    _require_current(record)
+    if re.fullmatch(r"[0-9a-f]{32}\.(csv|json|zip)", record.artifact_id) is None:
+        raise RuntimeError("invalid export identity")
+    directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fd = os.open(
+            record.artifact_id, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory
+        )
+    finally:
+        os.close(directory)
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(fd)
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_nlink != 1
+            or info.st_size != record.size_bytes
+        ):
+            raise RuntimeError("export file identity mismatch")
+        yield stream
+
+
 def _verify_export_file(root: Path, record: TaskRecord) -> str:
-    """Recheck a completed export before disclosing a trusted artifact path."""
-    if (
-        root.is_symlink()
-        or re.fullmatch(r"[0-9a-f]{32}\.(csv|json|zip)", record.artifact_id) is None
-    ):
-        raise RuntimeError("Storage export artifact identity is invalid")
-    artifact = root / record.artifact_id
-    if artifact.is_symlink() or not artifact.is_file():
-        raise RuntimeError("Storage completed export is unavailable")
-    with artifact.open("rb") as stream:
-        size = os.fstat(stream.fileno()).st_size
-        digest = hashlib.file_digest(stream, "sha256").hexdigest()
-    if size != record.size_bytes or not hmac.compare_digest(digest, record.sha256):
+    with _export_handle(root, record) as stream:
+        checksum = hashlib.sha256()
+        while data := stream.read(_BLOCK_BYTES):
+            checksum.update(data)
+        digest = checksum.hexdigest()
+    if not hmac.compare_digest(digest, record.sha256):
         raise RuntimeError("Storage export integrity verification failed")
-    return str(artifact)
+    return str(root / record.artifact_id)
 
 
 def _verify_backup_directory(root: Path, record: TaskRecord) -> str:
@@ -364,15 +402,80 @@ class StorageServicer(rpc.StorageServiceServicer):
         self._metrics = metrics
         self._started_at = datetime.now(UTC)
 
-    ReadExport = inactive_stream
+    async def ReadExport(
+        self, request: pb.ExportReadRequest, context: grpc.aio.ServicerContext[Any, Any]
+    ) -> AsyncIterator[pb.ExportBlock]:
+        """先验证成功工件，再在同一只读句柄上连续发送并复核完整性。"""
+        try:
+            owner = self._auth.require(
+                context, permission="storage.export", farm=request.wind_farm_id
+            )
+            if not request.task_id or not request.artifact_id or not request.wind_farm_id:
+                raise ValueError("missing export identity")
+            record = await asyncio.to_thread(self._jobs.get_export, request.task_id, owner_id=owner)
+            if (
+                record is None
+                or record.wind_farm_id != request.wind_farm_id
+                or record.artifact_id != request.artifact_id
+                or record.owner_id != owner
+                or record.kind != "EXPORT"
+            ):
+                await context.abort(grpc.StatusCode.NOT_FOUND, "export not visible")
+                return
+            with _export_handle(self._config.export.root, record) as stream:
+                for verify in (True, False):
+                    offset = 0
+                    digest = hashlib.sha256()
+                    while True:
+                        if context.cancelled():
+                            raise asyncio.CancelledError
+                        if (
+                            self._auth.require(
+                                context, permission="storage.export", farm=record.wind_farm_id
+                            )
+                            != owner
+                        ):
+                            raise AuthorizationError("owner changed")
+                        _require_current(record)
+                        data = await asyncio.to_thread(stream.read, _BLOCK_BYTES)
+                        if not data:
+                            break
+                        if offset + len(data) > record.size_bytes:
+                            raise RuntimeError("export length changed")
+                        digest.update(data)
+                        if not verify:
+                            yield pb.ExportBlock(offset=offset, data=data)
+                        offset += len(data)
+                    if offset != record.size_bytes or not hmac.compare_digest(
+                        digest.hexdigest(), record.sha256
+                    ):
+                        await context.abort(grpc.StatusCode.DATA_LOSS, "export integrity mismatch")
+                        return
+                    if verify:
+                        await asyncio.to_thread(stream.seek, 0)
+        except AuthenticationError:
+            await context.abort(grpc.StatusCode.UNAUTHENTICATED, "Storage authentication failed")
+        except AuthorizationError:
+            await context.abort(grpc.StatusCode.PERMISSION_DENIED, "Storage authorization denied")
+        except ValueError:
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid export request")
+        except (RuntimeError, FileNotFoundError):
+            await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "export not available")
+        except OSError:
+            await context.abort(grpc.StatusCode.UNAVAILABLE, "export read failed")
+
     AppendControl = inactive_rpc
     QueryControl = inactive_rpc
     QueryCoverage = inactive_rpc
 
-    async def _export_task_response(self, record: TaskRecord) -> pb.StorageTask:
+    async def _export_task_response(
+        self, record: TaskRecord, context: grpc.aio.ServicerContext[Any, Any]
+    ) -> pb.StorageTask:
         if record.state != "SUCCEEDED":
             return _task(record)
         path = await asyncio.to_thread(_verify_export_file, self._config.export.root, record)
+        if not self._auth.local_operator(context, record.owner_id):
+            path = ""
         return _task(record, artifact_path=path, integrity_verified=True)
 
     async def _backup_task_response(self, record: TaskRecord) -> pb.StorageTask:
@@ -579,7 +682,7 @@ class StorageServicer(rpc.StorageServiceServicer):
             export_format=request.export_format,
             owner_id=owner,
         )
-        return await self._export_task_response(record)
+        return await self._export_task_response(record, context)
 
     @guarded
     async def GetExportTask(
@@ -592,7 +695,7 @@ class StorageServicer(rpc.StorageServiceServicer):
         if record is None:
             await context.abort(grpc.StatusCode.NOT_FOUND, "export task not visible")
         self._auth.require(context, permission="storage.export", farm=record.wind_farm_id)
-        return await self._export_task_response(record)
+        return await self._export_task_response(record, context)
 
     @guarded
     async def CreateBackup(

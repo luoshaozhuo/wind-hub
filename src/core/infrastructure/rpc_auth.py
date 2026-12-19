@@ -31,13 +31,6 @@ async def inactive_rpc(
     raise AssertionError("abort must terminate RPC")
 
 
-async def inactive_stream(
-    self: object, request: object, context: grpc.aio.ServicerContext[Any, Any]
-) -> AsyncIterator[Never]:
-    """使用异步生成器注册响应流，首帧之前即中止，不能把未启用的流误判为空文件。"""
-    yield await inactive_rpc(self, request, context)
-
-
 def method_scopes(business_service: str, read: set[str], control: set[str]) -> dict[str, str]:
     """Whitelist each registered Common and business RPC explicitly."""
     common = {f"/windhub.common.v1.CommonService/{name}": "query" for name in _COMMON_READ}

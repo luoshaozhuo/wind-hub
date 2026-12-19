@@ -106,6 +106,7 @@ class StorageCommonService(common_rpc.CommonServiceServicer):
                 "QueryAggregates",
                 "CreateExport",
                 "GetExportTask",
+                "ReadExport",
                 "CreateBackup",
                 "GetBackupTask",
                 "GetStorageStats",

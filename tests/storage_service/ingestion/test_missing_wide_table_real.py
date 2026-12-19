@@ -694,9 +694,19 @@ async def test_sql_rpc_export_repin_and_latency_distribution(
                         )
                 timings["export"].append(time.perf_counter() - began)
                 assert task.state == pb.STORAGE_TASK_STATE_SUCCEEDED and task.integrity_verified
-                path = Path(task.artifact_path)
-                assert path.parent == root and path.name == task.artifact_id
-                content = path.read_bytes()
+                assert not task.artifact_path
+                content = bytearray()
+                async for block in client.ReadExport(
+                    pb.ExportReadRequest(
+                        task_id=task.task_id,
+                        artifact_id=task.artifact_id,
+                        wind_farm_id=selector.wind_farm_id,
+                    ),
+                    **options,
+                ):
+                    assert block.offset == len(content) and 0 < len(block.data) <= 1048576
+                    content.extend(block.data)
+                assert bytes(content) == (root / task.artifact_id).read_bytes()
                 assert (
                     len(content) == task.size_bytes
                     and hashlib.sha256(content).hexdigest() == task.sha256
