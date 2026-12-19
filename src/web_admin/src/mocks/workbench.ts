@@ -1,3 +1,4 @@
+import { analysisHandlers } from './analysisJobs'
 import { energyControlHandlers } from './energyControl'
 import { observationHandler } from './observations'
 import { evaluationHandlers } from './evaluations'
@@ -337,6 +338,7 @@ function consoleSnapshot(
 }
 export const workbenchHandlers = [
   ...historyResources(sampleFarm),
+  ...analysisHandlers(sampleFarm),
   http.get('*/api/v1/lineage', ({ request }) => {
     const denied = authorize(request, accountRoles)
     if (denied) return denied
@@ -390,7 +392,12 @@ export const workbenchHandlers = [
     }
   }),
   http.post('*/api/v1/exploration/series', async ({ request }) => {
-    const { farm, selection } = (await request.json()) as { farm: string; selection: Selection }
+    const denied = authorize(request, accountRoles)
+    if (denied) return denied
+    const { farm_id: farm, selection } = (await request.json()) as {
+      farm_id: string
+      selection: Selection
+    }
     if (!(await sampleFarm(farm))) return fail('当前风场暂无可分析样本。', 404)
     return HttpResponse.json(mockSeries(selection))
   }),

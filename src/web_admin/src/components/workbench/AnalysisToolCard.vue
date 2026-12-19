@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAnalysisJob } from '../../composables/useAnalysisJob'
 import { computed, ref, watch } from 'vue'
 import { Delete } from '@element-plus/icons-vue'
 import WorkbenchPanel from './WorkbenchPanel.vue'
@@ -9,10 +10,11 @@ import {
   parameterLabels,
   parameterOptionsFor,
 } from '../../domain/analysisBoard'
-import { explorationMethods, analyzeSeries } from '../../domain/exploration'
-import type { AnalysisResult, Method, Selection } from '../../domain/exploration'
+import { explorationMethods } from '../../domain/exploration'
+import type { Method, Selection } from '../../domain/exploration'
 
 const props = defineProps<{
+  farm: string
   title: string
   methods: readonly Method[]
   initialMethod: Method
@@ -24,8 +26,6 @@ defineEmits<{ remove: [] }>()
 const method = ref(props.initialMethod)
 const parameter = ref(props.initialParameter ?? analysisDefaults[method.value] ?? 0)
 const options = computed(() => parameterOptionsFor(method.value))
-const result = ref<AnalysisResult>()
-const error = ref('')
 watch(
   method,
   (value) => {
@@ -33,29 +33,13 @@ watch(
   },
   { flush: 'sync' },
 )
-watch(
-  [() => props.series, () => props.selection, method, parameter],
-  () => {
-    result.value = undefined
-    error.value = ''
-  },
-  { deep: true, flush: 'sync' },
-)
-function run() {
-  if (!props.series) return
-  try {
-    result.value = analyzeSeries(
-      { ...props.selection },
-      method.value,
-      parameter.value,
-      props.series,
-    )
-    error.value = ''
-  } catch (cause) {
-    result.value = undefined
-    error.value = cause instanceof Error ? cause.message : '该数据无法分析。'
-  }
-}
+const { result, error, run, running, cancel, job, progress, cancelling } = useAnalysisJob(() => ({
+  farm: props.farm,
+  selection: props.selection,
+  series: props.series,
+  method: method.value,
+  parameter: parameter.value,
+}))
 function download() {
   if (result.value && props.series)
     downloadAnalysis(props.selection, method.value, parameter.value, result.value, props.series)
@@ -103,9 +87,12 @@ function download() {
             type="primary"
             class="app-primary-action"
             size="small"
-            :disabled="!series"
+            :disabled="!series || running"
             native-type="submit"
-            >运行分析</el-button
+            >{{ running ? '分析中 ' + progress + '%' : '运行分析' }}</el-button
+          >
+          <el-button v-if="running && job" :loading="cancelling" @click="cancel"
+            >取消分析</el-button
           >
           <el-button v-if="result" size="small" @click="download">下载分析记录</el-button>
         </div>

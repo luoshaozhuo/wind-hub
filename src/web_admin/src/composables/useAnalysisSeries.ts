@@ -15,7 +15,7 @@ export function useAnalysisSeries(
       const selected = { ...selection.value }
       const series = await resource<AnalysisSeries>(
         'exploration/series',
-        { farm, selection: selected },
+        { farm_id: farm, selection: selected },
         signal,
       )
       if (

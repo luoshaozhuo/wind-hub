@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAnalysisJob } from '../composables/useAnalysisJob'
 import { useAnalysisSeries } from '../composables/useAnalysisSeries'
 import { useTaskTab } from '../composables/useTaskTab'
 import { computed, ref, watch } from 'vue'
@@ -22,9 +23,8 @@ import {
   categoryForMethod,
   toolCategories,
   explorationMethods,
-  analyzeSeries,
 } from '../domain/exploration'
-import type { AnalysisResult, Method, Selection } from '../domain/exploration'
+import type { Method, Selection } from '../domain/exploration'
 import type { PageId } from '../domain/workspaces'
 
 const props = defineProps<{ farm: string; page: PageId }>()
@@ -34,8 +34,6 @@ const selection = ref<Selection>({ device: 'WTG-01', signal: 'power', start: 0, 
 const method = ref<Method>('time')
 const parameter = ref(0)
 const saved = ref<{ selection: Selection; method: Method; parameter: number }>()
-const result = ref<AnalysisResult>()
-const error = ref('')
 const category = computed(() => toolCategories.find((item) => item.id === props.page))
 const methodsHere = computed(() => category.value?.methods ?? [method.value])
 const theme = computed(() => analysisThemes.find(([id]) => id === props.page))
@@ -57,15 +55,6 @@ function setMethod(value: Method) {
   method.value = value
   parameter.value = analysisDefaults[value] ?? 0
 }
-
-watch(
-  [selection, method, parameter],
-  () => {
-    result.value = undefined
-    error.value = ''
-  },
-  { deep: true, flush: 'sync' },
-)
 
 watch(
   () => [props.page, regimeTab.value],
@@ -91,17 +80,13 @@ const {
   error: seriesError,
   refetch,
 } = useAnalysisSeries(props.farm, selection, () => !category.value)
-function run() {
-  if (!series.value) return
-  error.value = ''
-  try {
-    result.value = analyzeSeries(selection.value, method.value, parameter.value, series.value)
-  } catch (cause) {
-    result.value = undefined
-    error.value = cause instanceof Error ? cause.message : '该数据无法分析。'
-  }
-}
-
+const { result, error, run, running, cancel, job, progress, cancelling } = useAnalysisJob(() => ({
+  farm: props.farm,
+  selection: selection.value,
+  series: series.value,
+  method: method.value,
+  parameter: parameter.value,
+}))
 saved.value = readAnalysisSnapshot(false, props.farm)
 function save() {
   saved.value = {
@@ -175,8 +160,15 @@ function restore() {
           </el-form-item>
         </el-form>
         <div class="workbench-actions exploration-start">
-          <el-button type="primary" class="app-primary-action" :disabled="!series" @click="run"
-            >运行分析</el-button
+          <el-button
+            type="primary"
+            class="app-primary-action"
+            :disabled="!series || running"
+            @click="run"
+            >{{ running ? '分析中 ' + progress + '%' : '运行分析' }}</el-button
+          >
+          <el-button v-if="running && job" :loading="cancelling" @click="cancel"
+            >取消分析</el-button
           >
           <el-button v-if="theme && methodCategory" @click="openTool">带到分析工具</el-button>
         </div>

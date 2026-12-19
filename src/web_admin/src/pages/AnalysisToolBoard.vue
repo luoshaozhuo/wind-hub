@@ -128,6 +128,7 @@ const preview = computed<EChartsOption>(() => ({
         </header>
         <div class="analysis-deck">
           <AnalysisToolCard
+            :farm="farm"
             v-for="card in cards"
             :key="card.id"
             :title="card.category.label"
