@@ -6,13 +6,13 @@ from pathlib import Path
 
 import pytest
 
+from core.domain.kafka_wire import WideDataLevel
 from storage_service.application.wide_query import (
     WideCursorCodec,
     WideHistoryFilter,
     WideHistoryQueryService,
 )
 from storage_service.domain.errors import TDengineSchemaConflictError, WideTableNotCreatedError
-from storage_service.domain.wide_record import WideDataLevel
 from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
 from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
 from tests.support.semantic_identity import synthetic_point_table_id

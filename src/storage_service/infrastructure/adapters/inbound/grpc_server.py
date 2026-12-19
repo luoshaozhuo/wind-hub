@@ -25,6 +25,7 @@ from google.protobuf.timestamp_pb2 import Timestamp
 
 from contracts import storage_service_pb2 as pb
 from contracts import storage_service_pb2_grpc as rpc
+from core.domain.kafka_wire import WideDataLevel
 from core.infrastructure.rpc_auth import inactive_rpc
 from storage_service.application.config import StorageConfig
 from storage_service.application.ingestion_contract import ConfigHistoryUnavailableError
@@ -43,7 +44,6 @@ from storage_service.domain.errors import (
 )
 from storage_service.domain.quality_bitmap import pack_quality_bitmap
 from storage_service.domain.tasks import TaskRecord
-from storage_service.domain.wide_record import WideDataLevel
 from storage_service.domain.wide_schema import WideSchema
 from storage_service.infrastructure.adapters.outbound.kafka_consumer import (
     KafkaStorageConsumer,

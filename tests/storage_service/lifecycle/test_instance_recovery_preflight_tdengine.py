@@ -29,12 +29,12 @@ from core.configuration.semantic_identity import (
     device_config_identity,
     point_table_identity,
 )
+from core.domain.kafka_wire import WideDataLevel, WideIdentity
 from storage_service.application.config import BackupConfig
 from storage_service.application.ingestion_contract import KafkaRecord
 from storage_service.application.metrics import StorageRuntimeMetrics
 from storage_service.application.offsets import PartitionOffsets
 from storage_service.application.wide_ingestion import WideIngestionService
-from storage_service.domain.wide_record import WideDataLevel, WideIdentity
 from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
 from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
 from storage_service.infrastructure.adapters.outbound.tdengine_backend import TDengineBackend

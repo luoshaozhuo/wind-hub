@@ -13,9 +13,9 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Protocol
 
+from core.domain.kafka_wire import WideDataLevel
 from storage_service.domain.errors import HistoryReplayUnavailableError, WideTableNotCreatedError
 from storage_service.domain.quality_bitmap import PointQuality
-from storage_service.domain.wide_record import WideDataLevel
 from storage_service.domain.wide_schema import WideSchema
 
 

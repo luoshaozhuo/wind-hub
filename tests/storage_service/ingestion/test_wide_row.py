@@ -2,7 +2,8 @@
 
 import pytest
 
-from storage_service.domain.wide_record import WideDataLevel, WideRecord
+from core.domain.kafka_wire import WideDataLevel
+from storage_service.domain.wide_record import WideRecord
 from storage_service.domain.wide_row import bind_wide_row
 from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
 from tests.support.kafka_wire_v3 import AUTO, build_record, encode_record, point_entry

@@ -4,13 +4,13 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from core.domain.kafka_wire import WideDataLevel
 from storage_service.application.wide_aggregate import WideAggregationService
 from storage_service.application.wide_query import (
     WideHistoryFilter,
     WideHistoryPage,
     WideHistoryRow,
 )
-from storage_service.domain.wide_record import WideDataLevel
 from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
 from tests.support.semantic_identity import synthetic_point_table_id
 

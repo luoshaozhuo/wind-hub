@@ -4,8 +4,9 @@ import json
 
 import pytest
 
+from core.domain.kafka_wire import WideDataLevel
 from storage_service.domain.quality_bitmap import unpack_quality_bitmap
-from storage_service.domain.wide_record import WideDataLevel, WideRecord
+from storage_service.domain.wide_record import WideRecord
 from tests.support.kafka_wire_v3 import build_record, point_entry
 
 _COLUMNS = ("active_power", "wind_speed", "rotor_speed")

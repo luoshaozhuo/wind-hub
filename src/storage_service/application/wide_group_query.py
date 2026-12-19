@@ -10,6 +10,7 @@ import time
 from dataclasses import dataclass
 from typing import Protocol
 
+from core.domain.kafka_wire import WideDataLevel, WideIdentity
 from storage_service.application.config import TypeMapping
 from storage_service.application.wide_aggregate import WideAggregateRow, WideAggregationService
 from storage_service.application.wide_query import (
@@ -17,7 +18,6 @@ from storage_service.application.wide_query import (
     WideHistoryQueryService,
     WideHistoryRow,
 )
-from storage_service.domain.wide_record import WideDataLevel, WideIdentity
 from storage_service.domain.wide_schema import WideSchema
 
 

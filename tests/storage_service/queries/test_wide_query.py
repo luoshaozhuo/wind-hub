@@ -6,8 +6,8 @@ from unittest.mock import Mock
 
 import pytest
 
+from core.domain.kafka_wire import WideDataLevel
 from storage_service.application.wide_query import WideHistoryFilter
-from storage_service.domain.wide_record import WideDataLevel
 from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
 from storage_service.infrastructure.adapters.outbound.tdengine_backend import (
     TDengineBackend,

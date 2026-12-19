@@ -9,11 +9,12 @@ from unittest.mock import Mock
 
 import pytest
 
+from core.domain.kafka_wire import WideDataLevel
 from storage_service.application.ingestion_contract import (
     WriteNotStartedError,
     WriteUnconfirmedError,
 )
-from storage_service.domain.wide_record import WideDataLevel, WideRecord
+from storage_service.domain.wide_record import WideRecord
 from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
 from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
 from storage_service.infrastructure.adapters.outbound.tdengine_backend import TDengineBackend

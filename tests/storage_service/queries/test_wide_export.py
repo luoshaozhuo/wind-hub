@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from core.domain.kafka_wire import WideDataLevel, WideIdentity
 from storage_service.application.tasks import AsyncStorageTasks
 from storage_service.application.wide_group_export import (
     WideExportQuotaExceededError,
@@ -24,7 +25,6 @@ from storage_service.application.wide_group_query import (
 )
 from storage_service.application.wide_query import WideHistoryRow
 from storage_service.domain.quality_bitmap import PointQuality
-from storage_service.domain.wide_record import WideDataLevel, WideIdentity
 from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
 from storage_service.infrastructure.adapters.outbound.metadata_store import (
     MetadataConflictError,

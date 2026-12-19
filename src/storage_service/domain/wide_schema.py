@@ -11,7 +11,7 @@ import json
 import re
 from dataclasses import dataclass, field
 
-from storage_service.domain.wide_record import WideDataLevel
+from core.domain.kafka_wire import WideDataLevel
 
 _SQL_TYPE = re.compile(
     r"(?:BOOL|FLOAT|DOUBLE|(?:TINYINT|SMALLINT|INT|BIGINT)(?: UNSIGNED)?)"

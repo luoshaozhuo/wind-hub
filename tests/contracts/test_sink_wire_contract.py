@@ -9,10 +9,11 @@ import pytest
 from collector.application.batch_builder import BatchBuilder
 from contracts.sample_batch import SampleBatch, SampleItem
 from core.application.protocol_contract import ProtocolSample
+from core.domain.kafka_wire import WideDataLevel, parse_wide_envelope
 from sink_service.application.business_projection import BusinessValue
 from sink_service.application.delivery_point import project_cycle
 from sink_service.infrastructure.adapters.outbound.kafka_wire import encode_kafka_wide
-from storage_service.domain.wide_record import WideDataLevel, WideRecord, parse_wide_envelope
+from storage_service.domain.wide_record import WideRecord
 from storage_service.domain.wide_row import bind_wide_row
 from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
 from tests.support.semantic_identity import synthetic_device_config_id, synthetic_point_table_id

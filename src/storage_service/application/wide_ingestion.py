@@ -12,6 +12,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import NoReturn, Protocol
 
+from core.domain.kafka_wire import WideIdentity, parse_wide_envelope
 from storage_service.application.config import TypeMapping
 from storage_service.application.ingestion_contract import (
     ConfigHistoryUnavailableError,
@@ -23,11 +24,7 @@ from storage_service.application.ingestion_contract import (
 from storage_service.application.metrics import StorageRuntimeMetrics
 from storage_service.application.offsets import PartitionOffsets
 from storage_service.domain.errors import TDengineSchemaConflictError
-from storage_service.domain.wide_record import (
-    WideIdentity,
-    WideRecord,
-    parse_wide_envelope,
-)
+from storage_service.domain.wide_record import WideRecord
 from storage_service.domain.wide_row import bind_wide_row
 from storage_service.domain.wide_schema import WideSchema
 

@@ -20,6 +20,7 @@ import pytest
 from contracts import configuration_pb2 as configuration_pb
 from core.configuration.semantic_archive import SemanticBinding
 from core.configuration.semantic_identity import device_config_identity, point_table_identity
+from core.domain.kafka_wire import WideDataLevel, WideIdentity
 from storage_service.application.config import StorageConfig
 from storage_service.application.ingestion_contract import IngestionBlockedError, KafkaRecord
 from storage_service.application.metrics import StorageRuntimeMetrics
@@ -28,7 +29,7 @@ from storage_service.application.wide_ingestion import WideIngestionService
 from storage_service.application.wide_query import WideHistoryFilter
 from storage_service.domain.errors import TDengineSchemaConflictError
 from storage_service.domain.quality_bitmap import PointQuality
-from storage_service.domain.wide_record import WideDataLevel, WideIdentity, WideRecord
+from storage_service.domain.wide_record import WideRecord
 from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
 from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
 from storage_service.infrastructure.adapters.outbound.tdengine_backend import TDengineBackend

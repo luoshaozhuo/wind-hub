@@ -8,7 +8,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from storage_service.domain.wide_record import WideDataLevel, WideRecord
+from core.domain.kafka_wire import WideDataLevel
+from storage_service.domain.wide_record import WideRecord
 from storage_service.domain.wide_schema import WideSchema
 
 _INTEGERS = {

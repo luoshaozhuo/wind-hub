@@ -2,7 +2,7 @@
 
 import pytest
 
-from storage_service.domain.wide_record import WideDataLevel
+from core.domain.kafka_wire import WideDataLevel
 from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
 from storage_service.infrastructure.adapters.outbound.wide_ddl import (
     stable_ddl,

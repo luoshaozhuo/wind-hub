@@ -16,8 +16,9 @@ import pytest
 from aiokafka import AIOKafkaProducer
 from aiokafka.admin import AIOKafkaAdminClient, NewTopic
 
+from core.domain.kafka_wire import WideDataLevel
 from storage_service.domain.quality_bitmap import unpack_quality_bitmap
-from storage_service.domain.wide_record import WideDataLevel, WideRecord
+from storage_service.domain.wide_record import WideRecord
 from tests.fixtures.services.r5_stack import R5Stack, docker_available, down_stack, up_stack
 from tests.support.kafka_wire_v3 import wire_record_id
 from tests.support.semantic_identity import synthetic_device_config_id, synthetic_point_table_id

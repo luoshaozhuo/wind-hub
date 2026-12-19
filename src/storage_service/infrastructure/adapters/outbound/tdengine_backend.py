@@ -22,6 +22,7 @@ from contextlib import contextmanager, suppress
 from importlib import import_module
 from typing import Any, Protocol, TypeVar, cast
 
+from core.domain.kafka_wire import WideDataLevel
 from storage_service.application.config import StorageConfig
 from storage_service.application.ingestion_contract import (
     WriteNotStartedError,
@@ -31,7 +32,7 @@ from storage_service.application.wide_query import WideHistoryFilter, WideHistor
 from storage_service.domain.errors import TDengineSchemaConflictError, WideTableNotCreatedError
 from storage_service.domain.naming import StorageObjectNames
 from storage_service.domain.quality_bitmap import unpack_quality_bitmap
-from storage_service.domain.wide_record import WideDataLevel, WideRecord
+from storage_service.domain.wide_record import WideRecord
 from storage_service.domain.wide_schema import WideSchema
 from storage_service.infrastructure.adapters.outbound.metadata_store import (
     MetadataConflictError,

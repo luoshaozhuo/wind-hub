@@ -7,10 +7,10 @@ import pytest
 from google.protobuf.timestamp_pb2 import Timestamp
 
 from contracts import storage_service_pb2 as pb
+from core.domain.kafka_wire import WideDataLevel, WideIdentity
 from storage_service.application.wide_group_query import GroupedWidePage, GroupedWideRows
 from storage_service.application.wide_query import WideHistoryRow
 from storage_service.domain.quality_bitmap import PointQuality, unpack_quality_bitmap
-from storage_service.domain.wide_record import WideDataLevel, WideIdentity
 from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
 from storage_service.infrastructure.adapters.inbound.grpc_server import StorageServicer
 from tests.support.semantic_identity import synthetic_point_table_id
