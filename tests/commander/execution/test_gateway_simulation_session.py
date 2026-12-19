@@ -177,6 +177,7 @@ async def test_applied_only_after_pending_polling(tmp_path: Path) -> None:
     try:
         result = await session.write_authorized(_command("cmd-001"))
         assert result.outcome is WriteOutcome.CONFIRMED_SUCCESS
+        assert result.dispatched_at is not None
         assert len(service.execute_calls) == 1
         assert service.execute_calls[0].request_id == "cmd-001"
         assert service.execute_calls[0].expected_revision == "rev-42"

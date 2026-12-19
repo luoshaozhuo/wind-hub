@@ -10,6 +10,7 @@ from pymodbus.client import AsyncModbusTcpClient
 
 from core.application.errors import ProtocolConnectionError, ProtocolError
 from core.application.protocol_contract import WriteOutcome
+from core.infrastructure.protocol.dispatch import mark_handoff
 
 from .config import ModbusConfig
 
@@ -24,6 +25,12 @@ class _ModbusIllegalDataAddressError(ProtocolError):
     """Server explicitly rejected a register span containing an invalid address."""
 
 
+def _trace_packet(sending: bool, packet: bytes) -> bytes:
+    if sending:
+        mark_handoff()
+    return packet
+
+
 class _ModbusSession:
     """独占一个客户端；不对正常读写增加外部串行锁。"""
 
@@ -33,6 +40,7 @@ class _ModbusSession:
             port=config.port,
             timeout=config.timeout,
             retries=0,
+            trace_packet=_trace_packet,
             reconnect_delay=0.0,
         )
         self._closing = False

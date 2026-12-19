@@ -35,6 +35,7 @@ from core.application.protocol_contract import (
 )
 from core.application.settings import ADSLocalConfig
 from core.domain import ConnectionEndpoint, PointAccess, PointTable, ProtocolOptions
+from core.infrastructure.protocol.dispatch import observe_dispatch
 from core.infrastructure.protocol.mapping_barrier import MappingBarrier
 
 from .codec import (
@@ -674,18 +675,21 @@ class ADSDriver:
                 return ProtocolWriteResult(write.point, WriteOutcome.CONFIRMED_FAILURE, str(exc))
             try:
                 # index_group/index_offset: PLC 点地址；value/plc_datatype: 写入字节及类型。
-                await session.execute(
-                    operation="write",
-                    index_group=point.group,
-                    index_offset=point.offset,
-                    value=(pyads.PLCTYPE_BYTE * len(raw)).from_buffer_copy(raw),
-                    plc_datatype=pyads.PLCTYPE_BYTE * len(raw),
-                )
+                with observe_dispatch() as evidence:
+                    await session.execute(
+                        operation="write",
+                        index_group=point.group,
+                        index_offset=point.offset,
+                        value=(pyads.PLCTYPE_BYTE * len(raw)).from_buffer_copy(raw),
+                        plc_datatype=pyads.PLCTYPE_BYTE * len(raw),
+                    )
             except ADSCommandNotSentError as exc:
                 return ProtocolWriteResult(write.point, WriteOutcome.CONFIRMED_FAILURE, str(exc))
             except Exception as exc:
                 return ProtocolWriteResult(write.point, WriteOutcome.UNKNOWN, str(exc))
-            return ProtocolWriteResult(write.point, WriteOutcome.CONFIRMED_SUCCESS)
+            return ProtocolWriteResult(
+                write.point, WriteOutcome.CONFIRMED_SUCCESS, dispatched_at=evidence.started
+            )
 
     async def write_many(
         self, writes: Sequence[ProtocolWrite[Any]]
@@ -720,16 +724,17 @@ class ADSDriver:
                     request_type = pyads.PLCTYPE_BYTE * len(payload)
                     # index_group: Sum Write 命令；index_offset: 子请求数。
                     # plc_read_datatype: 每点错误码；value/plc_write_datatype: 地址头和写入数据。
-                    reply = await session.execute(
-                        operation="read_write",
-                        index_group=ADSIGRP_SUMUP_WRITE,
-                        index_offset=len(chunk),
-                        plc_read_datatype=pyads.PLCTYPE_BYTE * (4 * len(chunk)),
-                        value=request_type.from_buffer_copy(payload),
-                        plc_write_datatype=request_type,
-                        return_ctypes=False,
-                        check_length=True,
-                    )
+                    with observe_dispatch() as evidence:
+                        reply = await session.execute(
+                            operation="read_write",
+                            index_group=ADSIGRP_SUMUP_WRITE,
+                            index_offset=len(chunk),
+                            plc_read_datatype=pyads.PLCTYPE_BYTE * (4 * len(chunk)),
+                            value=request_type.from_buffer_copy(payload),
+                            plc_write_datatype=request_type,
+                            return_ctypes=False,
+                            check_length=True,
+                        )
                     errors = _decode_sum_write_errors(reply, len(chunk))
                 except Exception as exc:
                     outcome = (
@@ -753,6 +758,7 @@ class ADSDriver:
                             else WriteOutcome.CONFIRMED_FAILURE
                         ),
                         None if error == 0 else f"ADS error {error}",
+                        evidence.started,
                     )
             if any(result is None for result in results):
                 raise ProtocolError("ADS write result incomplete")

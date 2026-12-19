@@ -10,6 +10,7 @@ from typing import Any, cast
 import pyads  # type: ignore[import-untyped]
 
 from core.application.errors import ProtocolError
+from core.infrastructure.protocol.dispatch import mark_handoff
 
 logger = logging.getLogger(__name__)
 
@@ -111,7 +112,14 @@ class _AdsSession:
                     raise ADSCommandNotSentError("ADS session is closing")
                 method = getattr(self._connection, operation)
                 started = True
-                return await asyncio.to_thread(method, *args, **kwargs)
+                if operation not in ("write", "read_write"):
+                    return await asyncio.to_thread(method, *args, **kwargs)
+
+                def invoke() -> Any:
+                    mark_handoff()
+                    return method(*args, **kwargs)
+
+                return await asyncio.to_thread(invoke)
 
         task = asyncio.create_task(run())
         self._own(task)

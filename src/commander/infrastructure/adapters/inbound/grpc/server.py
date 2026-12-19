@@ -296,6 +296,7 @@ class CommanderRpc(commander_pb2_grpc.CommanderServiceServicer):
                 result.updated_at or result.completed_at or result.command.received_at
             ),
             io_settled=settled,
+            dispatched_at=_timestamp(result.dispatched_at) if result.dispatched_at else None,
         )
 
     async def SubmitCommand(self, request: Any, context: Any) -> Any:

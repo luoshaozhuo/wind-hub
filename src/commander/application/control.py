@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable, Sequence
 from concurrent.futures import Executor
+from datetime import datetime
 from functools import partial
 from typing import Any, TypeVar
 
@@ -93,6 +94,9 @@ class CommandControl:
 
     async def executing(self, command_id: str) -> None:
         self._buffer.transition(command_id, CommandState.EXECUTING)
+
+    def record_dispatch(self, command_id: str, instant: datetime) -> None:
+        self._buffer.record_dispatch(command_id, instant)
 
     async def executing_many(self, command_ids: Sequence[str]) -> None:
         self._buffer.transition_many(

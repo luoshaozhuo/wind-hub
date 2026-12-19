@@ -8,7 +8,8 @@ import json
 from collections import defaultdict, deque
 from collections.abc import Sequence
 from concurrent.futures import Executor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import datetime
 from functools import partial
 from typing import Any
 from uuid import uuid4
@@ -188,6 +189,7 @@ class BufferedJournal:
                 message,
                 now if state in TERMINAL_STATES else None,
                 now,
+                previous.dispatched_at,
             )
             self._add(
                 {
@@ -199,12 +201,20 @@ class BufferedJournal:
                     "outcome": outcome.value if outcome else None,
                     "error_code": error_code,
                     "error_message": message,
+                    "detail_json": json.dumps({"dispatched_at": previous.dispatched_at.isoformat()})
+                    if previous.dispatched_at
+                    else None,
                 }
             )
             if state in TERMINAL_STATES:
                 if self._metrics is not None and outcome is not None:
                     self._metrics.completed(outcome.value)
                 self._reserved_total -= self._reserved.pop(command_id, 0)
+
+    def record_dispatch(self, command_id: str, instant: datetime) -> None:
+        current = self._results.get(command_id)
+        if current and current.state is CommandState.EXECUTING and current.dispatched_at is None:
+            self._results[command_id] = replace(current, dispatched_at=instant)
 
     def get_cached(self, command_id: str) -> CommandResult | None:
         return self._results.get(command_id)

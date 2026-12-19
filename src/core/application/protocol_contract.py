@@ -71,6 +71,7 @@ class ProtocolWriteResult:
     point_id: str
     outcome: WriteOutcome
     message: str | None = None
+    dispatched_at: datetime | None = None
 
     def __post_init__(self) -> None:
         point_id = self.point_id.strip()

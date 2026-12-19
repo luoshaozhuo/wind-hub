@@ -47,11 +47,13 @@ async def test_real_ads_server_single_read_write_and_batch() -> None:
             assert [item.point_id for item in samples] == ["power", "power"]
             result = await driver.write_one(ProtocolWrite("power", 15.0))
             assert result.outcome is WriteOutcome.CONFIRMED_SUCCESS
+            assert result.dispatched_at is not None
             updated = await driver.read_one("power")
             assert updated.value == pytest.approx(15.0)
             batch = await driver.write_many([ProtocolWrite("power", 17.5)])
             assert len(batch) == 1
             assert batch[0].outcome is WriteOutcome.CONFIRMED_SUCCESS
+            assert batch[0].dispatched_at is not None
             assert (await driver.read_one("power")).value == pytest.approx(17.5)
         finally:
             await driver.close()

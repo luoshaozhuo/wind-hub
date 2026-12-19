@@ -37,6 +37,7 @@ async def test_iec104_direct_control_reaches_server(iec104_server) -> None:
     try:
         reply = await driver.write_one(ProtocolWrite("switch", True))
         assert reply.outcome is WriteOutcome.CONFIRMED_SUCCESS
+        assert reply.dispatched_at is not None
         assert iec104_server.last_control.get("C_SC_NA_1") == 1001
     finally:
         await driver.close()

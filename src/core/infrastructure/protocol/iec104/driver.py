@@ -503,6 +503,7 @@ class IEC104Driver:
         return self._session
 
     async def write_one(self, write: ProtocolWrite) -> ProtocolWriteResult:
+        sent: list[datetime] = []
         async with self._mapping_barrier.read():
             point = self._point(write.point)
             try:
@@ -534,13 +535,14 @@ class IEC104Driver:
                                 write.point, WriteOutcome.CONFIRMED_FAILURE, "SELECT rejected"
                             )
                     accepted = await self._control_phase(
-                        session, point, command, "execute", point.confirmation
+                        session, point, command, "execute", point.confirmation, sent
                     )
                     return ProtocolWriteResult(
                         write.point,
                         WriteOutcome.CONFIRMED_SUCCESS
                         if accepted
                         else WriteOutcome.CONFIRMED_FAILURE,
+                        dispatched_at=sent[0] if sent else None,
                     )
                 except (TimeoutError, ProtocolError, asyncio.CancelledError) as exc:
                     await asyncio.shield(self._isolate(session))
@@ -551,6 +553,7 @@ class IEC104Driver:
                         write.point,
                         WriteOutcome.UNKNOWN,
                         f"IEC104 write outcome unknown; command may have executed: {reason}",
+                        dispatched_at=sent[0] if sent else None,
                     )
 
     async def _control_phase(
@@ -560,6 +563,7 @@ class IEC104Driver:
         command: object,
         phase: str,
         confirmation: str,
+        sent: list[datetime] | None = None,
     ) -> bool:
         key = (point.common_address, point.ioa)
         future: asyncio.Future[iec104.CommandMsg] = asyncio.get_running_loop().create_future()
@@ -582,6 +586,8 @@ class IEC104Driver:
                     ),
                 ]
             )
+            if sent is not None:
+                sent.append(datetime.now(UTC))
             response = await asyncio.wait_for(future, timeout=self._config.command_timeout)
             if (
                 phase == "execute"

@@ -499,6 +499,7 @@ class EventRepository:
         )
         last = rows[-1]
         state = CommandState(last[9])
+        dispatched = json.loads(last[13]).get("dispatched_at") if last[13] else None
         return CommandResult(
             command,
             state,
@@ -507,6 +508,7 @@ class EventRepository:
             last[12],
             datetime.fromisoformat(last[1]) if state in TERMINAL_STATES else None,
             datetime.fromisoformat(last[1]),
+            datetime.fromisoformat(dispatched) if dispatched else None,
         )
 
     def get_request(self, request_id: str, caller_id: str) -> tuple[CommandResult, ...]:

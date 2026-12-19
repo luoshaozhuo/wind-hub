@@ -899,7 +899,12 @@ class QueuedExecutor:
             and ProtocolCapability.WRITE_MANY in session.capabilities()
         ):
             started_count[0] = len(writes)
-            return await session.write_many(writes)
+            results = await session.write_many(writes)
+            if len(results) == len(writes):
+                for command, write, result in zip(commands, writes, results, strict=True):
+                    if result.point_id == write.point and result.dispatched_at:
+                        self._control.record_dispatch(command.command_id, result.dispatched_at)
+            return results
         for write, command in zip(writes, commands, strict=True):
             if stop_unstarted.is_set() or time.monotonic() >= write_deadline:
                 # Only completed writes can be confirmed. Unstarted suffix
@@ -923,6 +928,8 @@ class QueuedExecutor:
                     result = await session.write_one(write)
             except Exception as exc:
                 raise _SerialWriteError(tuple(progress), exc, current_unconfirmed=True) from exc
+            if result.point_id == write.point and result.dispatched_at:
+                self._control.record_dispatch(command.command_id, result.dispatched_at)
             progress.append(result)
             if result.outcome is WriteOutcome.UNKNOWN:
                 raise _SerialWriteError(

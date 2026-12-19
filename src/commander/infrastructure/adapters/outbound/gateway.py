@@ -111,16 +111,20 @@ class GatewaySimulationSession:
         timestamp = Timestamp()
         timestamp.FromDatetime(expiry)
         try:
+            request = gateway.SimulationCommandRequest(
+                gateway_id=self._target.gateway_id,
+                device_id=spec.device_id,
+                point_id=spec.point_id,
+                value=encode_scalar(spec.value),
+                request_id=command.command_id,
+                expected_revision=revision,
+                expires_at=timestamp,
+            )
+            # Timestamp the simulation transport handoff, conditional on a
+            # matching remote response. No PLC clock is inferred from the step.
+            sent = datetime.now(UTC)
             response = await client.ExecuteSimulationCommand(
-                gateway.SimulationCommandRequest(
-                    gateway_id=self._target.gateway_id,
-                    device_id=spec.device_id,
-                    point_id=spec.point_id,
-                    value=encode_scalar(spec.value),
-                    request_id=command.command_id,
-                    expected_revision=revision,
-                    expires_at=timestamp,
-                ),
+                request,
                 timeout=max(0.001, (expiry - datetime.now(UTC)).total_seconds()),
                 metadata=self._metadata,
             )
@@ -139,12 +143,18 @@ class GatewaySimulationSession:
             return ProtocolWriteResult(
                 spec.point_id, WriteOutcome.UNKNOWN, response.error_code or response.state
             )
+
+        def confirmed_handoff(
+            point: str, outcome: WriteOutcome, message: str | None = None
+        ) -> ProtocolWriteResult:
+            return ProtocolWriteResult(point, outcome, message, dispatched_at=sent)
+
         # Acceptance reserves a future model step; poll only for execution proof.
         # Query failure is ambiguous. Never resubmit with a new request identity.
         while response.state in {"ACCEPTED", "PENDING"}:
             remaining = (expiry - datetime.now(UTC)).total_seconds()
             if remaining <= 0:
-                return ProtocolWriteResult(
+                return confirmed_handoff(
                     spec.point_id, WriteOutcome.UNKNOWN, "EXECUTION_CONFIRMATION_TIMEOUT"
                 )
             await asyncio.sleep(min(0.05, remaining))
@@ -162,18 +172,18 @@ class GatewaySimulationSession:
                 )
             except grpc.aio.AioRpcError as exc:
                 # Once accepted, a query failure cannot prove command rejection.
-                return ProtocolWriteResult(spec.point_id, WriteOutcome.UNKNOWN, exc.code().name)
+                return confirmed_handoff(spec.point_id, WriteOutcome.UNKNOWN, exc.code().name)
             if response.request_id != command.command_id:
-                return ProtocolWriteResult(
+                return confirmed_handoff(
                     spec.point_id, WriteOutcome.UNKNOWN, "SIMULATION_REQUEST_ID_MISMATCH"
                 )
         if response.accepted and response.state == "APPLIED":
-            return ProtocolWriteResult(spec.point_id, WriteOutcome.CONFIRMED_SUCCESS)
+            return confirmed_handoff(spec.point_id, WriteOutcome.CONFIRMED_SUCCESS)
         if not response.accepted and response.state == "REJECTED":
-            return ProtocolWriteResult(
+            return confirmed_handoff(
                 spec.point_id, WriteOutcome.CONFIRMED_FAILURE, response.error_code
             )
-        return ProtocolWriteResult(
+        return confirmed_handoff(
             spec.point_id, WriteOutcome.UNKNOWN, response.error_code or response.state
         )
 

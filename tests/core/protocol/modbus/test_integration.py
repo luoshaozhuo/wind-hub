@@ -30,6 +30,7 @@ async def test_modbus_one_logical_point_fc16(modbus_server) -> None:
     try:
         reply = await driver.write_one(ProtocolWrite("command", 25.5))
         assert reply.outcome is WriteOutcome.CONFIRMED_SUCCESS
+        assert reply.dispatched_at is not None
         assert modbus_server.write_count == 1
         sample = await driver.read_one("command")
         assert sample.value == pytest.approx(25.5)
@@ -87,6 +88,7 @@ async def test_modbus_confirmed_failure_does_not_transmit(modbus_server) -> None
         before = modbus_server.write_count
         result = await driver.write_one(ProtocolWrite("command", float("nan")))
         assert result.outcome is WriteOutcome.CONFIRMED_FAILURE
+        assert result.dispatched_at is None
         assert modbus_server.write_count == before
     finally:
         await driver.close()

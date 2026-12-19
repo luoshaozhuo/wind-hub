@@ -31,6 +31,7 @@ from core.application.protocol_contract import (
     WriteOutcome,
 )
 from core.domain import ConnectionEndpoint, PointAccess, PointTable, ProtocolOptions
+from core.infrastructure.protocol.dispatch import observe_dispatch
 from core.infrastructure.protocol.mapping_barrier import MappingBarrier
 
 from .codec import _encode_coil, _encode_registers, decode
@@ -437,10 +438,16 @@ class ModbusDriver:
                 session = self._require_session()
             except ProtocolConnectionError as exc:
                 return _result(point.point_id, WriteOutcome.CONFIRMED_FAILURE, str(exc))
-            outcome, message = await session.write(
-                point.register_type, point.address, values, point.slave_id
+            with observe_dispatch() as evidence:
+                outcome, message = await session.write(
+                    point.register_type, point.address, values, point.slave_id
+                )
+            return ProtocolWriteResult(
+                point.point_id,
+                outcome,
+                message,
+                evidence.started if outcome is WriteOutcome.CONFIRMED_SUCCESS else None,
             )
-            return _result(point.point_id, outcome, message)
 
     async def write_many(self, writes: Sequence[ProtocolWrite]) -> tuple[ProtocolWriteResult, ...]:
         """不支持多逻辑测点批量写入；单测点可使用 FC16。"""

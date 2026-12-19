@@ -446,3 +446,33 @@ async def test_control_accept_times_out_fail_closed_when_writer_blocked(
     finally:
         release.set()
         sqlite_writer.submit(repo.close).result()
+
+
+def test_dispatch_evidence_preserves_first_native_write_across_restart(tmp_path: Path) -> None:
+    from datetime import timedelta
+
+    path = tmp_path / "dispatch.db"
+    buffer = BufferedJournal(initial_sequence=0)
+    (command,) = buffer.accept([_spec()], caller_id="op", request_id="req")
+    key = command.command_id
+    instant = command.received_at + timedelta(microseconds=1)
+    buffer.record_dispatch(key, command.received_at)
+    assert _must(buffer.get_cached(key)).dispatched_at is None
+    buffer.transition(key, CommandState.CONNECTING)
+    buffer.transition(key, CommandState.EXECUTING)
+    buffer.record_dispatch(key, instant)
+    buffer.record_dispatch(key, instant + timedelta(seconds=1))
+    buffer.transition(key, CommandState.UNKNOWN, outcome=CommandOutcome.UNKNOWN)
+    assert _must(buffer.get_cached(key)).dispatched_at == instant
+    repository = EventRepository(path, retention_seconds=1800)
+    try:
+        repository.append_events(buffer.snapshot(500))
+    finally:
+        repository.close()
+    reopened = EventRepository(path, retention_seconds=1800)
+    try:
+        result = _must(reopened.get(key))
+        assert result.state is CommandState.UNKNOWN
+        assert result.dispatched_at == instant
+    finally:
+        reopened.close()
