@@ -11,12 +11,13 @@ from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 from starlette.datastructures import State
 
+from web_server.domain.exceptions import require
 from web_server.infrastructure.adapters.inbound.access import authorize
 from web_server.infrastructure.adapters.inbound.energy import EM
 from web_server.infrastructure.adapters.inbound.routes import Protected
 from web_server.infrastructure.adapters.outbound.config_codec import effective
 from web_server.infrastructure.adapters.outbound.rpc import binding, connection
-from web_server.infrastructure.persistence.store import digest, encode, now, require
+from web_server.infrastructure.persistence.store import digest, encode, now
 
 router = APIRouter(route_class=Protected)
 CONTROL = "energy_manager.device_control"

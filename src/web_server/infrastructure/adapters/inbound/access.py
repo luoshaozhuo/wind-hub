@@ -2,32 +2,18 @@
 
 import hmac
 import json
-import sqlite3
 from typing import Any
 
 from fastapi import Request
 
-from web_server.infrastructure.persistence.store import digest, now, require
+from web_server.application.use_cases.access import check_permission
+from web_server.domain.exceptions import RejectedError, require
+from web_server.infrastructure.persistence.sessions import active_session, user
+from web_server.infrastructure.persistence.store import digest, now
 
 ADMIN = "管理员"
 
 COOKIE = "__Host-windhub"
-
-
-def user(db: sqlite3.Connection, uid: str) -> dict[str, Any]:
-    row = db.execute(
-        "SELECT id,name,phone,email,enabled,version,role_id AS role FROM account "
-        "JOIN domain_grant ON user_id=id WHERE id=? AND domain='web'",
-        (uid,),
-    ).fetchone()
-    require(row, 404, "账号不存在")
-    farms = [
-        r[0]
-        for r in db.execute(
-            "SELECT farm_id FROM grant_scope WHERE user_id=? ORDER BY farm_id", (uid,)
-        )
-    ]
-    return {**row, "enabled": bool(row["enabled"]), "farm_ids": farms}
 
 
 def admin(r: Request) -> bool:
@@ -35,11 +21,10 @@ def admin(r: Request) -> bool:
 
 
 def authorize(r: Request, farm: str, action: str = "read") -> None:
-    require(farm and (admin(r) or farm in r.state.user["farm_ids"]), 403, "风场未授权")
+    check_permission(
+        r.state.actor, r.state.user, farm, action, r.app.state.config.get("permissions", {})
+    )
     r.state.farm = farm
-    if action != "read" and r.state.user["role"] != ADMIN:
-        allowed = r.app.state.config.get("permissions", {}).get(r.state.user["role"], [])
-        require(action in allowed, 403, "未授权操作")
 
 
 def csrf(r: Request, token: str) -> str:
@@ -50,12 +35,9 @@ def authenticate(r: Request) -> None:
     token = r.cookies.get(COOKIE, "")
     db = r.app.state.db
     sid = digest(token.encode())
-    row = db.execute(
-        "SELECT * FROM session WHERE token_hash=? AND revoked_ms IS NULL "
-        "AND expires_ms>? AND last_ms>?",
-        (sid, now(), now() - 1800000),
-    ).fetchone()
-    require(row, 401, "请重新登录")
+    row = active_session(db, sid, now())
+    if row is None:
+        raise RejectedError(401, "请重新登录")
     r.state.actor = row["user_id"]
     r.state.user = user(db, r.state.actor)
     r.state.sid = sid

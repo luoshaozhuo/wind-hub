@@ -11,7 +11,8 @@ from typing import Any
 
 from starlette.datastructures import State
 
-from web_server.infrastructure.persistence.store import digest, encode, now, require
+from web_server.domain.exceptions import require
+from web_server.infrastructure.persistence.store import digest, encode, now
 
 LOG = logging.getLogger(__name__)
 

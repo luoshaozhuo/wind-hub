@@ -6,8 +6,9 @@ from typing import Any
 
 from fastapi import Request
 
+from web_server.domain.exceptions import require
 from web_server.infrastructure.persistence.archive import save
-from web_server.infrastructure.persistence.store import digest, encode, now, require, stamp
+from web_server.infrastructure.persistence.store import digest, encode, now, stamp
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 

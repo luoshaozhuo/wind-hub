@@ -6,12 +6,14 @@ import secrets
 from contextlib import closing
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request
 
+from web_server.domain.exceptions import RejectedError, require
 from web_server.infrastructure.adapters.inbound.access import authorize
+from web_server.infrastructure.adapters.inbound.pagination import page
 from web_server.infrastructure.adapters.inbound.routes import Protected
 from web_server.infrastructure.adapters.outbound.rpc import binding, call, instance_info
-from web_server.infrastructure.persistence.store import digest, encode, now, page, require, stamp
+from web_server.infrastructure.persistence.store import digest, encode, now, stamp
 from web_server.infrastructure.persistence.workspace import read
 
 router = APIRouter(route_class=Protected)
@@ -243,7 +245,7 @@ def catalog(r: Request, farm_id: str) -> dict[str, Any]:
         for t in settings["bindings"].get(farm_id, [])
     ]
     from configuration_service.offline import validate_policies
-    from web_server.infrastructure.adapters.inbound.runtime import business_hash
+    from web_server.infrastructure.persistence.workspace import business_hash
 
     path = r.app.state.project.path
     version = business_hash(path)
@@ -294,7 +296,7 @@ def observe(target: dict[str, Any]) -> dict[str, Any]:
     try:
         instance_info(target)
         state = "responded"
-    except HTTPException:
+    except RejectedError:
         state = "no-response"
     return {
         "ip": host,
@@ -509,7 +511,7 @@ def quality_snapshot(r: Request, farm: str, window: str) -> dict[str, Any]:
                 (item.name, item.health, item.dependency_type, item.detail)
                 for item in status.dependencies
             ] or [(target["id"], status.health, service, "")]
-        except HTTPException as exc:
+        except RejectedError as exc:
             rows = [(target["id"], "unknown", service, str(exc.detail))]
         for name, health, protocol, detail in rows:
             value = health.lower()

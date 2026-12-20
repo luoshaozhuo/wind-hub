@@ -10,11 +10,14 @@ from typing import Any
 from fastapi import APIRouter, Request, Response
 from pydantic import Field
 
-from web_server.infrastructure.adapters.inbound.access import admin, authorize, user
+from web_server.domain.exceptions import require
+from web_server.infrastructure.adapters.inbound.access import admin, authorize
 from web_server.infrastructure.adapters.inbound.forms import Check
 from web_server.infrastructure.adapters.inbound.identity import Form
+from web_server.infrastructure.adapters.inbound.pagination import page
 from web_server.infrastructure.adapters.inbound.routes import Protected
-from web_server.infrastructure.persistence.store import digest, encode, now, page, require, stamp
+from web_server.infrastructure.persistence.sessions import user
+from web_server.infrastructure.persistence.store import digest, encode, now, stamp
 
 router = APIRouter(route_class=Protected)
 
@@ -106,11 +109,13 @@ def operation(r: Request, key: str) -> dict[str, Any]:
             target = binding(r, farm, service)
             result = message(call(target, method, query))
             if service == "commander":
-                from web_server.infrastructure.adapters.inbound.runtime import bind_receipt
+                from web_server.infrastructure.persistence.operations import bind_receipt
 
                 require(result["request_id"] == key and len(result["commands"]) == 1, 502)
                 receipt = result["commands"][0]
-                bind_receipt(r, key, target["id"], receipt["device_id"], receipt["command_id"])
+                bind_receipt(
+                    r.app.state.db, key, target["id"], receipt["device_id"], receipt["command_id"]
+                )
             state = "ACCEPTED"
         if "trial_id" in result:
             items = [result]

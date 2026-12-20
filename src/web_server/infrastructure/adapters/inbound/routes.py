@@ -14,7 +14,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 
-from web_server.infrastructure.persistence.store import audit, encode, now, require
+from web_server.domain.exceptions import RejectedError, require
+from web_server.infrastructure.persistence.operations import replay, reserve
+from web_server.infrastructure.persistence.store import audit as append_audit
+from web_server.infrastructure.persistence.store import encode
 
 LOG = logging.getLogger(__name__)
 
@@ -29,6 +32,19 @@ async def bounded_body(r: Request) -> bytes:
         chunks.extend(part)
     r._body = bytes(chunks)
     return r._body
+
+
+def audit(r: Request, result: str) -> None:
+    append_audit(
+        r.app.state.db,
+        result,
+        actor=r.state.actor,
+        farm=r.state.farm,
+        operation=r.state.op,
+        method=r.method,
+        path=r.url.path,
+        source=r.client.host if r.client else "",
+    )
 
 
 def begin(r: Request, body: bytes) -> Response | None:
@@ -51,32 +67,22 @@ def begin(r: Request, body: bytes) -> Response | None:
     if r.headers.get("content-type", "").split(";")[0] == "application/json" and body:
         body = encode(json.loads(body))
     fingerprint = hmac.digest(state.secret, encode(scope) + body, "sha256").hex()
-    old = db.execute("SELECT * FROM operation WHERE domain='web' AND id=?", (op,)).fetchone()
-    if old:
-        require(old["fingerprint"] == fingerprint, 409, "操作编号冲突")
-        if old["reply"]:
-            saved = json.loads(old["reply"])
-            if saved.get("sqlite"):
-                from web_server.infrastructure.adapters.inbound.backup import download
+    access = encode([r.state.user["role"], r.state.user["farm_ids"]])
+    reply = replay(db, op, r.state.actor, fingerprint, access)
+    if reply is not None:
+        saved = json.loads(reply)
+        if saved.get("sqlite"):
+            from web_server.infrastructure.adapters.inbound.backup import download
 
-                require(identity.admin(r), 403)
-                state.project.check(saved["sqlite"])
-                return download(state.project, saved["code"])
-            return JSONResponse(saved["data"], status_code=saved["code"], headers=saved["headers"])
-        require(False, 409, "需核查原操作结果，请勿重复提交")
+            require(identity.admin(r), 403)
+            state.project.check(saved["sqlite"])
+            return download(state.project, saved["code"])
+        return JSONResponse(saved["data"], status_code=saved["code"], headers=saved["headers"])
     if r.url.path in {"/api/v1/trials", "/api/v1/replays", "/api/v1/commands"}:
         data = json.loads(body)
         require(isinstance(data, dict) and isinstance(data.get("farm_id"), str))
         r.state.farm = data["farm_id"]
-    db.execute(
-        "INSERT INTO operation VALUES('web',?,?,?,?,?,'pending',?,NULL)",
-        (op, r.state.actor, action, r.state.farm or r.url.query, fingerprint, now()),
-    )
-    db.execute(
-        "INSERT INTO operation_item VALUES('web',?,'access',?,?,NULL,'bound',?)",
-        (op, r.state.actor, op, encode([r.state.user["role"], r.state.user["farm_ids"]])),
-    )
-    db.commit()
+    reserve(db, op, r.state.actor, action, r.state.farm or r.url.query, fingerprint, access)
     r.state.new_operation = True
     return None
 
@@ -126,8 +132,8 @@ class Protected(APIRoute):
             try:
                 async with asyncio.timeout(30):
                     body = await bounded_body(r)
-            except (TimeoutError, HTTPException) as exc:
-                code = exc.status_code if isinstance(exc, HTTPException) else 408
+            except (TimeoutError, RejectedError) as exc:
+                code = exc.status_code if isinstance(exc, RejectedError) else 408
                 return JSONResponse(
                     {
                         "error": {
@@ -156,15 +162,52 @@ class Protected(APIRoute):
                         state.db.commit()
                         await scope.aclose()
                         detached = True
+                    # 纯下游读不使用共享连接，离开事务后再等待网络。
+                    remote_read = r.method == "GET" and self.path in {
+                        "/api/v1/coverage",
+                        "/api/v1/control/history",
+                        "/api/v1/trials",
+                        "/api/v1/trials/{trial}",
+                        "/api/v1/trials/{trial}/rounds",
+                        "/api/v1/evaluations",
+                        "/api/v1/statistics",
+                    }
+                    if remote_read:
+                        state.db.commit()
+                        await scope.aclose()
+                        detached = True
                     response = prior if prior is not None else await handler(r)
+                    if remote_read:
+                        from web_server.infrastructure.adapters.inbound.access import (
+                            authenticate,
+                            authorize,
+                        )
+
+                        async with state.lock:
+                            with state.db:
+                                authenticate(r)
+                                authorize(r, r.state.farm)
                     if not detached:
                         finish(r, response)
+                except asyncio.CancelledError:
+                    if not detached:
+                        state.db.rollback()
+                        state.business.rollback()
+                        if r.state.new_operation:
+                            with state.db:
+                                state.db.execute(
+                                    "UPDATE operation SET state='unknown' "
+                                    "WHERE domain='web' AND id=? AND state='pending'",
+                                    (r.state.op,),
+                                )
+                                audit(r, "待核对")
+                    raise
                 except Exception as exc:
                     if not detached:
                         state.db.rollback()
                         state.business.rollback()
                     code, message = 500, "处理失败，请核查操作记录"
-                    if isinstance(exc, HTTPException):
+                    if isinstance(exc, RejectedError | HTTPException):
                         code, message = exc.status_code, str(exc.detail)
                     elif isinstance(exc, sqlite3.IntegrityError):
                         code, message = 409, "数据约束冲突"

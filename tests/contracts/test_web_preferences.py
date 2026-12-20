@@ -86,3 +86,64 @@ def test_preference_merge_and_farm_clear(session: TestClient) -> None:
     session.headers["Idempotency-Key"] = secrets.token_hex(16)
     del session.headers["X-CSRF-Token"]
     assert session.patch(path, json={"theme": "dark"}).status_code == 403
+
+
+def test_operation_replay_checks_grant_snapshot(session: TestClient) -> None:
+    """相同请求在撤权后不能凭旧操作编号取得历史成功回执。"""
+    url = "/api/v1/sessions/current/preferences"
+    payload = {"theme": "dark"}
+    first = session.patch(url, json=payload)
+    assert first.status_code == 200
+    assert session.patch(url, json=payload).json() == first.json()
+    assert session.patch(url, json={"theme": "light"}).status_code == 409
+    db = session.app.state.db
+    with db:
+        db.execute(
+            "UPDATE domain_grant SET role_id='只读用户' WHERE user_id='admin' AND domain='web'"
+        )
+    assert session.patch(url, json=payload).status_code == 403
+
+
+def test_alarm_gap_and_hysteresis() -> None:
+    from web_server.domain.services.alarms import transition
+
+    policy = {"inputs": ["x"], "spec": {"high": 10, "hysteresis": 2, "assert_ms": 5, "clear_ms": 3}}
+    state: dict[str, object] = {}
+    assert transition(policy, {"x": 11}, False, 0, state) is None
+    assert transition(policy, {}, False, 4, state) is None
+    assert transition(policy, {"x": 12}, False, 5, state) is None
+    assert transition(policy, {"x": 12}, False, 10, state) == (True, [12])
+    assert transition(policy, {"x": 9}, True, 11, state) is None
+    assert transition(policy, {"x": 8}, True, 12, state) is None
+    assert transition(policy, {"x": 7}, True, 15, state) == (False, [7])
+
+
+def test_remote_read_rechecks_revocation(
+    session: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """远端等待期间允许注销，已撤销的会话不能取得迟到的响应。"""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from web_server.infrastructure.adapters.inbound import energy
+
+    entered = Event()
+    release = Event()
+
+    def remote(*args: object) -> dict[str, object]:
+        entered.set()
+        assert release.wait(8)
+        return {"state": "RUNNING"}
+
+    monkeypatch.setattr(energy, "binding", lambda *_: {})
+    monkeypatch.setattr(energy, "call_data", remote)
+    monkeypatch.setattr(energy, "status", lambda row: row)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        query = pool.submit(session.get, "/api/v1/trials/trial1?farm_id=farm")
+        try:
+            assert entered.wait(5)
+            logout = pool.submit(session.delete, "/api/v1/sessions/current")
+            assert logout.result(timeout=4).is_success
+        finally:
+            release.set()
+        assert query.result(timeout=5).status_code == 401

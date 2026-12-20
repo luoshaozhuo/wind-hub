@@ -6,6 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, Request
 
+from web_server.domain.exceptions import require
 from web_server.infrastructure.adapters.inbound.access import admin
 from web_server.infrastructure.adapters.inbound.forms import Change
 from web_server.infrastructure.adapters.inbound.routes import Protected
@@ -17,7 +18,7 @@ from web_server.infrastructure.adapters.outbound.config_codec import (
     policy_items,
     policy_row,
 )
-from web_server.infrastructure.persistence.store import digest, now, require
+from web_server.infrastructure.persistence.store import digest, now
 from web_server.infrastructure.persistence.workspace import read
 
 router = APIRouter(route_class=Protected)
@@ -68,10 +69,9 @@ def approve(r: Request, payload: dict[str, Any]) -> dict[str, Any]:
     hashes = proof(r, payload)
     consume(r, "project.approve", payload)
     with project.edit(payload["base_digest"], r.state.actor, approval=True) as db:
-        from fastapi import HTTPException
-
         from web_server.application.use_cases.approval import EnabledPolicyError
         from web_server.application.use_cases.approval import approve as decide
+        from web_server.domain.exceptions import RejectedError
         from web_server.infrastructure.persistence.workspace import save_approvals
 
         inputs = approval_inputs(db)
@@ -84,7 +84,7 @@ def approve(r: Request, payload: dict[str, Any]) -> dict[str, Any]:
                 now(),
             )
         except EnabledPolicyError as exc:
-            raise HTTPException(409, "参数无效") from exc
+            raise RejectedError(409, "参数无效") from exc
         save_approvals(
             db, [(approval_payload(inputs[item.key][1], item), item.key) for item in decisions]
         )

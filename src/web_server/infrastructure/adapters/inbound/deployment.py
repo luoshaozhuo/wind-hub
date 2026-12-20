@@ -1,15 +1,18 @@
 """仅从服务端配置选择受管主机和 Compose 清单。计划和执行严格分离。"""
 
 import json
-from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request
 
-from deployment.service import DeploymentSettings, EngineUnavailableError
+from web_server.application.use_cases.deployment import HostUnavailableError, inspect_hosts
+from web_server.domain.exceptions import RejectedError, require
+from web_server.domain.services.deployment import owner, registered
 from web_server.infrastructure.adapters.inbound.access import admin
 from web_server.infrastructure.adapters.inbound.routes import Protected
-from web_server.infrastructure.persistence.store import digest, encode, now, require, stamp
+from web_server.infrastructure.adapters.outbound.deployment import observe, settings, verify
+from web_server.infrastructure.persistence.operations import record_items
+from web_server.infrastructure.persistence.store import digest, encode, now, stamp
 
 router = APIRouter(route_class=Protected)
 
@@ -21,42 +24,6 @@ def configuration(r: Request, farm: str) -> dict[str, Any]:
     return dict(config)
 
 
-def settings(config: dict[str, Any], names: list[str]) -> DeploymentSettings:
-    return DeploymentSettings(
-        docker_context=config.get("docker_context", ""),
-        engine_id=config.get("engine_id", ""),
-        configuration_endpoint=config["configuration_endpoint"],
-        compose_file=Path(config["compose_file"]),
-        project="windhub-business",
-        enable_evaluator=config.get("enable_evaluator", False),
-        managed_infrastructure=tuple(config.get("infrastructure", {}).items()),
-        input_files=tuple(Path(v) for v in config.get("input_files", [])),
-        resource_limits=tuple((name, *config["limits"][name]) for name in names),
-    )
-
-
-def registered(config: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """主机、引擎和资源限额只能来自服务端登记。"""
-    entries = config.get("hosts", [config])
-    require(isinstance(entries, list) and entries, 412)
-    hosts = {item["hostname"]: item for item in entries}
-    require(len(hosts) == len(entries) == len({item["address"] for item in entries}), 412)
-    if len(entries) > 1:
-        for field in ("docker_context", "engine_id"):
-            require(
-                all(item.get(field) for item in entries)
-                and len({item[field] for item in entries}) == len(entries),
-                412,
-            )
-    return hosts
-
-
-def owner(config: dict[str, Any], plan: dict[str, Any], name: str) -> dict[str, Any]:
-    nodes = [node for node in plan["nodes"] if name in node["services"]]
-    require(len(nodes) == 1, 403)
-    return registered(config)[nodes[0]["hostname"]]
-
-
 def approved(r: Request, farm: str) -> tuple[dict[str, Any], str]:
     config = configuration(r, farm)
     row = r.app.state.db.execute(
@@ -66,128 +33,21 @@ def approved(r: Request, farm: str) -> tuple[dict[str, Any], str]:
     return plan, digest(encode([farm, plan, registered(config)]))
 
 
-class HostUnavailableError(EngineUnavailableError):
-    def __init__(self, host: str) -> None:
-        self.host = host
-        super().__init__("registered engine unavailable")
-
-
 def inspect(
     r: Request, farm: str, candidate: dict[str, Any] | None = None
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    from deployment.service import managed_plan, verify_domain_owners
-
-    config = configuration(r, farm)
     plan, basis = approved(r, farm)
-    registry = registered(config)
-    if candidate is not None:
-        plan = candidate
-        basis = digest(encode([farm, plan, registry]))
-    require(isinstance(plan["nodes"], list) and plan["nodes"])
-    units = []
-    managed = {}
-    checks = {}
-    hosts = []
-    identities: set[str] = set()
-    assignments: dict[str, dict[str, str]] = {key: {} for key in registry}
-    engines: set[str] = set()
-    for node in plan["nodes"]:
-        require(isinstance(node, dict) and set(node) == {"hostname", "address", "services"})
-        host, address = node["hostname"], node["address"]
-        require(isinstance(host, str) and host in registry and host not in checks, 412)
-        entry = registry[host]
-        require(entry["address"] == address, 412)
-        names = node["services"]
-        require(isinstance(names, list) and names)
-        networks_by_name = {}
-        engine: str | None = None
-        for name in names:
-            require(isinstance(name, str) and name in entry["limits"] and name not in managed, 412)
-            require(name in plan["doc"]["services"], 412)
-            try:
-                observed = managed_plan([name], settings(entry, [name]))
-            except EngineUnavailableError as exc:
-                raise HostUnavailableError(host) from exc
-            if engine is None:
-                engine = str(observed["host"])
-                require(engine not in engines, 409, "重复的容器引擎")
-                engines.add(engine)
-            require(engine == observed["host"], 409, "部署检查期间容器引擎发生变化")
-            managed[name] = observed["plan_digest"]
-            instance = observed["instances"][name]
-            identity = instance["service_id"]
-            assignments[host][name] = identity
-            if identity:
-                require(identity not in identities, 409, "跨主机服务标识重复")
-                identities.add(identity)
-            current = instance["current"]
-            runtime = (
-                "not-installed"
-                if current is None
-                else {"running": "running", "created": "stopped", "exited": "stopped"}.get(
-                    current["state"], "unknown"
-                )
-            )
-            networks = [
-                {"name": k, "driver": observed["networks"][k][1]} for k in instance["networks"]
-            ]
-            networks_by_name.update({network["name"]: network for network in networks})
-            units.append(
-                {
-                    "id": name,
-                    "title": name,
-                    "hostId": host,
-                    "hostname": name,
-                    "networks": networks,
-                    "runtime": runtime,
-                    "manageable": True,
-                    "deleteSupported": False,
-                    "telemetry": None,
-                    "info": [{"label": "镜像摘要", "value": instance["image"]}],
-                    "health": None,
-                }
-            )
-        checks[host] = {"ping": None, "ssh": None, "engine": "ready", "status": "ready"}
-        hosts.append(
-            {
-                "id": host,
-                "address": address,
-                "sampledAt": stamp(now()),
-                "docker": "running",
-                "managementReachability": "reachable",
-                "observationReachability": "not-checked",
-                "firewall": {"backend": "未检查", "rules": "未检查"},
-                "usage": None,
-                "listening": None,
-                "published": None,
-                "networks": list(networks_by_name.values()),
-            }
-        )
-    if len(registry) > 1:
-        for host, local in assignments.items():
-            remote = {
-                name: identity
-                for other, group in assignments.items()
-                if other != host
-                for name, identity in group.items()
-            }
-            try:
-                verify_domain_owners(settings(registry[host], []), local, remote)
-            except EngineUnavailableError as exc:
-                raise HostUnavailableError(host) from exc
-    return {
-        "farm_id": farm,
-        "plan_digest": digest(encode([basis, managed])),
-        "compose": plan,
-        "units": units,
-        "hosts": hosts,
-        "checks": checks,
-        "servers": config.get("servers", []),
-        "images": config["images"],
-        "plan": config["topology"],
-        "endpoints": config.get("endpoints", []),
-        "edges": config.get("edges", []),
-    }, managed
+    return inspect_hosts(
+        farm,
+        configuration(r, farm),
+        plan,
+        basis,
+        candidate,
+        observe=observe,
+        verify=verify,
+        timestamp=lambda: stamp(now()),
+        fingerprint=lambda items: digest(encode(items)),
+    )
 
 
 def observed_deployment(r: Request, farm: str) -> dict[str, Any]:
@@ -201,7 +61,7 @@ def observed_deployment(r: Request, farm: str) -> dict[str, Any]:
     except HostUnavailableError as exc:
         previous = cache.get(farm)
         if not previous or previous[0] != basis:
-            raise HTTPException(503, "引擎不可达，尚无匹配的部署快照") from exc
+            raise RejectedError(503, "引擎不可达，尚无匹配的部署快照") from exc
         view = deepcopy(previous[1])
         view.pop("plan_digest", None)
         at = now()
@@ -258,28 +118,6 @@ def save(r: Request, body: dict[str, Any]) -> dict[str, Any]:
     return validated
 
 
-def record_items(
-    r: Request,
-    host: str,
-    names: list[str],
-    state: str,
-    actual: dict[str, dict[str, Any]] | None = None,
-) -> None:
-    """在外部动作前后分开提交，异常或进程退出时仍能逐项回读。"""
-    db = r.app.state.db
-    with db:
-        for name in names:
-            item = {"hostId": host, "id": name, "state": state}
-            if actual is not None:
-                item["actual"] = actual[name]["state"]
-            db.execute(
-                """INSERT INTO operation_item VALUES('web',?,'deployment',?,?,?,?,?)
-            ON CONFLICT(domain,op_id,action,target) DO UPDATE SET state=excluded.state,
-            receipt=excluded.receipt""",
-                (r.state.op, name, r.state.op, host, state, encode(item)),
-            )
-
-
 @router.post("/deployment/actions")
 def operate(r: Request, body: dict[str, Any]) -> dict[str, Any]:
     from deployment.service import create_stopped, start_managed, stop_managed
@@ -307,12 +145,12 @@ def operate(r: Request, body: dict[str, Any]) -> dict[str, Any]:
         require(target.get("role") == role and target.get("hostname") == config["hostname"], 409)
     host = config["hostname"]
     setup = settings(config, [name])
-    record_items(r, host, [name], "unknown")
+    record_items(r.app.state.db, r.state.op, host, [name], "unknown")
     try:
         actual = execute[action]([name], managed[name], setup)[name]
     except Exception as exc:
-        raise HTTPException(503, "执行结果待核对，请按操作编号查询") from exc
-    record_items(r, host, [name], "completed", {name: actual})
+        raise RejectedError(503, "执行结果待核对，请按操作编号查询") from exc
+    record_items(r.app.state.db, r.state.op, host, [name], "completed", {name: actual})
     return {
         "farm_id": farm,
         "action": action,
@@ -385,7 +223,7 @@ def modules(r: Request, farm_id: str) -> dict[str, Any]:
                 ),
                 configHash=status.config_hash,
             )
-        except HTTPException as exc:
+        except RejectedError as exc:
             if exc.status_code in (503, 504) and containers.get(name) in (
                 "stopped",
                 "not-installed",
@@ -469,11 +307,11 @@ def module_action(r: Request, farm_id: str, body: dict[str, Any]) -> dict[str, A
                 results = execute_hosts(
                     groups,
                     lambda host, names: create_stopped(names, batch[host], setups[host]),
-                    partial(record_items, r),
+                    partial(record_items, r.app.state.db, r.state.op),
                 )
             except HostExecutionError as exc:
                 done = "、".join(exc.completed) or "无"
-                raise HTTPException(
+                raise RejectedError(
                     503, f"已完成主机 {done}，请核对 {exc.host}，后续主机未执行"
                 ) from exc
             for check in checks:

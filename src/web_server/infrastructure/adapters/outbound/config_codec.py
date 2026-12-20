@@ -11,9 +11,9 @@ from contracts.energy_evaluator_config_pb2 import (
 )
 from contracts.energy_manager_config_pb2 import EnergyManagerRuntimeConfig
 from web_server.application.use_cases.approval import Approval
+from web_server.domain.exceptions import require
 from web_server.domain.services.monitoring import SignalRule, Source, StateRule
 from web_server.infrastructure.adapters.outbound.rpc import call, instance_info, message
-from web_server.infrastructure.persistence.store import require
 from web_server.infrastructure.persistence.workspace import evaluation_rows
 
 

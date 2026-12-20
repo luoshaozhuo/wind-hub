@@ -8,10 +8,11 @@ from importlib import import_module
 from pathlib import Path
 from typing import Any
 
-from fastapi import HTTPException, Request
+from fastapi import Request
 from google.protobuf.message import Message
 
-from web_server.infrastructure.persistence.store import digest, encode, require
+from web_server.domain.exceptions import RejectedError, require
+from web_server.infrastructure.persistence.store import digest, encode
 
 
 def binding(r: Request, farm: str, service: str, instance: str = "") -> dict[str, Any]:
@@ -74,7 +75,7 @@ def connection(
             "RESOURCE_EXHAUSTED": 429,
             "DEADLINE_EXCEEDED": 504,
         }.get(exc.code().name, 503)
-        raise HTTPException(status, f"{method} 调用失败，{exc.code().name}") from exc
+        raise RejectedError(status, f"{method} 调用失败，{exc.code().name}") from exc
     finally:
         channel.close()
 
@@ -98,7 +99,7 @@ def call(
             )
             ParseDict(fields or {}, request)
         except ParseError as exc:
-            raise HTTPException(400, "请求与服务契约不一致") from exc
+            raise RejectedError(400, "请求与服务契约不一致") from exc
         return rpc(request, timeout=6, metadata=metadata)
 
 

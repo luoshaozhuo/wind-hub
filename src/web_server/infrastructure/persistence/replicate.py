@@ -5,8 +5,8 @@ import secrets
 import sqlite3
 from typing import Any
 
+from web_server.domain.exceptions import require
 from web_server.infrastructure.adapters.outbound.config_codec import remap_binary
-from web_server.infrastructure.persistence.store import require
 from web_server.infrastructure.persistence.workspace import insert
 
 OWNERS = {

@@ -6,9 +6,10 @@ import secrets
 import sqlite3
 from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
+from web_server.domain.exceptions import RejectedError, require
 from web_server.infrastructure.adapters.inbound.access import (
     ADMIN,
     COOKIE,
@@ -16,10 +17,11 @@ from web_server.infrastructure.adapters.inbound.access import (
     authorize,
     csrf,
     preferences,
-    user,
 )
+from web_server.infrastructure.adapters.inbound.pagination import page
 from web_server.infrastructure.adapters.inbound.routes import Protected
-from web_server.infrastructure.persistence.store import digest, encode, now, page, require
+from web_server.infrastructure.persistence.sessions import user
+from web_server.infrastructure.persistence.store import digest, encode, now
 
 router = APIRouter(route_class=Protected)
 ROLES = (ADMIN, "运维人员", "只读用户")
@@ -160,7 +162,7 @@ def users(r: Request) -> dict[str, Any]:
 def create(r: Request, form: Edit) -> dict[str, Any]:
     require(admin(r), 403)
     if not form.name or not form.password or form.role != "只读用户" or form.farm_ids:
-        raise HTTPException(400, "新账户必须为未授权的只读用户")
+        raise RejectedError(400, "新账户必须为未授权的只读用户")
     db = r.app.state.db
     uid = secrets.token_hex(12)
     db.execute(

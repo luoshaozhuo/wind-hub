@@ -2,10 +2,12 @@
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request
 
+from web_server.domain.exceptions import RejectedError, require
 from web_server.infrastructure.adapters.inbound.access import authorize
 from web_server.infrastructure.adapters.inbound.confirmation import consume
+from web_server.infrastructure.adapters.inbound.pagination import page
 from web_server.infrastructure.adapters.inbound.routes import Protected
 from web_server.infrastructure.adapters.outbound.config_codec import (
     EvaluationConfig,
@@ -13,7 +15,6 @@ from web_server.infrastructure.adapters.outbound.config_codec import (
     evaluation_config,
 )
 from web_server.infrastructure.adapters.outbound.rpc import binding, call_data, cursor, revision
-from web_server.infrastructure.persistence.store import page, require
 
 router = APIRouter(route_class=Protected)
 EM = "energy_manager"
@@ -45,7 +46,7 @@ def preflight(r: Request, action: str, data: dict[str, Any]) -> dict[str, Any]:
     if action == "trials":
         plan = next((p for p in model.trial_plans if p["plan_id"] == data["plan_id"]), None)
         if plan is None:
-            raise HTTPException(409, "试验计划不存在")
+            raise RejectedError(409, "试验计划不存在")
         require(
             plan["enabled"]
             and version == data["config_hash"]

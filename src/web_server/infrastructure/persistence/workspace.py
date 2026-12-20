@@ -10,9 +10,8 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import HTTPException
-
-from web_server.infrastructure.persistence.store import digest, encode, now, require
+from web_server.domain.exceptions import RejectedError, require
+from web_server.infrastructure.persistence.store import digest, encode, now
 
 
 def schema(db: sqlite3.Connection) -> list[Any]:
@@ -103,7 +102,7 @@ class Workspace:
         path, base, generation = row
         try:
             actual = digest(self.safe_path(Path(path)).read_bytes())
-        except (HTTPException, OSError):
+        except (RejectedError, OSError):
             actual = "unavailable"
         if actual == base:
             return None
@@ -230,3 +229,49 @@ def evaluation_rows(
         "evaluation": "service_id IN (SELECT id FROM serv_energy_evaluator WHERE farm_id=?)",
     }
     yield from db.execute(f"SELECT * FROM {table} WHERE " + scope.get(kind, "farm_id=?"), (farm,))
+
+
+def apply_change(
+    db: sqlite3.Connection,
+    tables: set[str],
+    kind: str,
+    action: str,
+    key: dict[str, str | float | int | None],
+    values: dict[str, Any],
+) -> None:
+    require(kind in tables and not kind.startswith("meta_") and kind != "serv_configuration", 403)
+    table = quote(kind)
+    columns = list(db.execute(f"PRAGMA table_info({table})"))
+    types = {row[1]: row[2] for row in columns}
+    keys = {row[1] for row in columns if row[5]}
+    if kind == "inst_dependency":
+        keys = set(key) & {"broker_id", "sink_id", "storage_id", "commander_id"}
+        require(len(keys) == 1)
+    require(keys and keys == set(key) and set(values) <= set(types) - keys)
+    data = {
+        k: bytes.fromhex(v) if types[k] == "BLOB" and v is not None else v
+        for k, v in values.items()
+    }
+    if action == "create":
+        insert(db, kind, key | data)
+        return
+    where = " AND ".join(f"{quote(k)} IS ?" for k in key)
+    args = list(key.values())
+    if action == "delete":
+        require(not data)
+        result = db.execute(f"DELETE FROM {table} WHERE {where}", args)
+    else:
+        require(data)
+        assignments = ",".join(f"{quote(k)}=?" for k in data)
+        result = db.execute(
+            f"UPDATE {table} SET {assignments} WHERE {where}", [*data.values(), *args]
+        )
+    require(result.rowcount == 1, 409, "业务键冲突")
+
+
+def business_hash(path: Path) -> str:
+    from configuration_service.offline import global_config_hash
+
+    with closing(read(path)) as db:
+        db.execute("BEGIN")
+        return global_config_hash(db)

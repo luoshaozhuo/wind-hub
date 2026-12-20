@@ -6,12 +6,15 @@ from typing import Any
 
 from fastapi import APIRouter, Request
 
+from web_server.domain.exceptions import require
 from web_server.infrastructure.adapters.inbound.access import authorize
-from web_server.infrastructure.adapters.inbound.history import samples
 from web_server.infrastructure.adapters.inbound.jobs import lookup
+from web_server.infrastructure.adapters.inbound.pagination import page
 from web_server.infrastructure.adapters.inbound.routes import Protected
+from web_server.infrastructure.adapters.outbound.history import samples
 from web_server.infrastructure.adapters.outbound.rpc import binding, ns
-from web_server.infrastructure.persistence.store import digest, encode, now, page, require, stamp
+from web_server.infrastructure.persistence.analysis import freeze_job
+from web_server.infrastructure.persistence.store import digest, encode, now, stamp
 
 router = APIRouter(route_class=Protected)
 OPTIONS = {
@@ -146,35 +149,7 @@ async def submit(r: Request, body: dict[str, Any]) -> dict[str, Any]:
     state = r.app.state
     require(not state.queue.full(), 429, "分析队列已满")
     key = secrets.token_hex(16)
-    with state.business as db:
-        plan = db.execute(
-            "SELECT * FROM analysis_plan WHERE id=? AND version=? AND farm_id=?",
-            (body["plan_id"], body["version"], farm),
-        ).fetchone()
-        item = db.execute(
-            "SELECT * FROM dataset WHERE version=? AND owner=? AND farm=? AND expires>?",
-            (body["dataset_version"], r.state.actor, farm, now()),
-        ).fetchone()
-        require(
-            plan and item and item["selection"] == encode(body["selection"]), 409, "输入快照已变化"
-        )
-        material = state.config["analysis"][farm]["devices"][body["selection"]["device"]].get(
-            "material"
-        )
-        data = {
-            "actor": r.state.actor,
-            "farm_id": farm,
-            "dataset_version": item["version"],
-            "selection": body["selection"],
-            "series": json.loads(item["data"]),
-            "material": material or {},
-            "method": plan["method"],
-            "parameter": json.loads(plan["params"])["parameter"],
-        }
-        db.execute(
-            "INSERT INTO analysis_job VALUES(?,?,?,?,?,'pending',0,?,NULL)",
-            (key, plan["id"], plan["version"], r.state.op, encode(data), now()),
-        )
+    freeze_job(state.business, key, farm, r.state.actor, r.state.op, body, state.config)
     state.queue.put_nowait(key)
     return lookup(r, key, farm)
 

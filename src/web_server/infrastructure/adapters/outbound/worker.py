@@ -9,8 +9,9 @@ from typing import Any
 from starlette.datastructures import State
 
 from web_server.application.use_cases.exploration import prepare_archive
+from web_server.domain.exceptions import require
 from web_server.infrastructure.persistence import archive as archive_store
-from web_server.infrastructure.persistence.store import digest, encode, now, require
+from web_server.infrastructure.persistence.store import digest, encode, now
 
 
 def columnar(data: bytes) -> bytes:

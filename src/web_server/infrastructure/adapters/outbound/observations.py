@@ -11,8 +11,9 @@ from nats.aio.msg import Msg
 from starlette.datastructures import State
 
 from contracts.sample_batch import SampleBatch
+from web_server.domain.exceptions import require
 from web_server.infrastructure.adapters.outbound.config_codec import device_identity
-from web_server.infrastructure.persistence.store import encode, now, require
+from web_server.infrastructure.persistence.store import encode, now
 
 LOG = logging.getLogger(__name__)
 

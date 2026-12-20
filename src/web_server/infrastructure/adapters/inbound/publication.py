@@ -2,17 +2,19 @@
 
 import json
 import secrets
-from collections.abc import Iterator
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request
 
+from web_server.domain.exceptions import RejectedError, require
 from web_server.infrastructure.adapters.inbound.access import admin
 from web_server.infrastructure.adapters.inbound.confirmation import consume
 from web_server.infrastructure.adapters.inbound.routes import Protected
-from web_server.infrastructure.adapters.inbound.runtime import business_hash, export_database
-from web_server.infrastructure.adapters.outbound.rpc import binding, call, connection, instance_info
-from web_server.infrastructure.persistence.store import digest, encode, now, require
+from web_server.infrastructure.adapters.inbound.runtime import export_database
+from web_server.infrastructure.adapters.outbound.publication import check_database, restore
+from web_server.infrastructure.adapters.outbound.rpc import binding, call, instance_info
+from web_server.infrastructure.persistence.store import digest, encode, now
+from web_server.infrastructure.persistence.workspace import business_hash
 
 router = APIRouter(route_class=Protected)
 
@@ -20,22 +22,6 @@ router = APIRouter(route_class=Protected)
 def targets(r: Request, farm: str) -> list[Any]:
     require(admin(r), 403)
     return [b for b in r.app.state.config["bindings"][farm] if b["service"] != "configuration"]
-
-
-def check_database(target: dict[str, Any]) -> str:
-    instance_info(target)
-    info = call(target, "GetDatabaseInfo")
-    check = call(target, "CheckDatabase")
-    require(
-        info.ready
-        and info.schema_version == "2.3.0"
-        and check.integrity_ok
-        and check.foreign_keys_ok
-        and check.schema_complete
-        and not check.errors,
-        412,
-    )
-    return str(info.config_hash)
 
 
 @router.get("/publications/{key}")
@@ -78,7 +64,7 @@ def status(r: Request, key: str, farm_id: str, base_digest: str) -> dict[str, An
                 ready=actual.runtime_state == 2,
                 matches=actual.config_hash == version,
             )
-        except HTTPException as exc:
+        except RejectedError as exc:
             item["status"] = exc.detail
         items.append(item)
     result = {
@@ -137,24 +123,10 @@ def publish(r: Request, body: dict[str, Any]) -> dict[str, Any]:
             (key, key, r.state.op, expected, encode([target["id"]])),
         )
     try:
-        with connection(target, "RestoreDatabase") as (rpc, factory, metadata):
-
-            def blocks() -> Iterator[Any]:
-                file = {
-                    "total_size_bytes": len(data),
-                    "sha256_hex": base,
-                    "schema_version": "2.3.0",
-                }
-                yield factory(conditional_header={"file": file, "expected_config_hash": expected})
-                for pos in range(0, len(data), 1048576):
-                    yield factory(data=data[pos : pos + 1048576])
-
-            receipt = rpc(blocks(), timeout=60, metadata=metadata)
-            require(receipt.restored and receipt.schema_version == "2.3.0", 502)
-        actual = check_database(target)
+        actual = restore(target, data, base, expected)
     except Exception as exc:
         outcome = "unknown"
-        if isinstance(exc, HTTPException) and exc.status_code < 500:
+        if isinstance(exc, RejectedError) and exc.status_code < 500:
             outcome = "conflict" if exc.status_code == 409 else "rejected"
         with db:
             db.execute("UPDATE publication SET state=? WHERE id=?", (outcome, key))
@@ -208,7 +180,7 @@ def reload_services(r: Request, key: str, body: dict[str, Any]) -> dict[str, Any
                 )
                 else "failed"
             )
-        except HTTPException as exc:
+        except RejectedError as exc:
             if exc.status_code < 500:
                 state = "failed"
         item = {"id": ident, "state": state}

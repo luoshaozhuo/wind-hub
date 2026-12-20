@@ -13,10 +13,12 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI, Response
 from fastapi.staticfiles import StaticFiles
 
+from web_server.domain.exceptions import require
 from web_server.infrastructure.adapters.inbound import identity
 from web_server.infrastructure.adapters.outbound import observations
+from web_server.infrastructure.monitoring import monitor as run_monitor
 from web_server.infrastructure.persistence import archive as archive_store
-from web_server.infrastructure.persistence.store import database, require
+from web_server.infrastructure.persistence.store import database
 from web_server.infrastructure.persistence.workspace import Workspace
 
 
@@ -96,7 +98,7 @@ def create_app(config: dict[str, Any]) -> FastAPI:
                     target=stream.farm_feed, args=(state, farm, managed[0], stopped), daemon=True
                 ).start()
             workers = [
-                asyncio.create_task(monitor.monitor(state, farm, settings))
+                asyncio.create_task(run_monitor(state, farm, settings))
                 for farm, settings in config.get("monitoring", {}).items()
             ]
             workers.append(asyncio.create_task(archive_store.cleanup(state)))

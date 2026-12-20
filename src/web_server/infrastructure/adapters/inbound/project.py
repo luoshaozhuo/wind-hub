@@ -10,13 +10,15 @@ from typing import Any, Literal
 from fastapi import APIRouter, Request, Response
 from pydantic import Field
 
+from web_server.domain.exceptions import require
 from web_server.infrastructure.adapters.inbound.access import admin, authorize
 from web_server.infrastructure.adapters.inbound.backup import download
 from web_server.infrastructure.adapters.inbound.forms import Change
 from web_server.infrastructure.adapters.inbound.identity import Form
+from web_server.infrastructure.adapters.inbound.pagination import page
 from web_server.infrastructure.adapters.inbound.routes import Protected
-from web_server.infrastructure.persistence.store import digest, encode, now, page, require, stamp
-from web_server.infrastructure.persistence.workspace import insert, quote, read
+from web_server.infrastructure.persistence.store import digest, encode, now, stamp
+from web_server.infrastructure.persistence.workspace import apply_change, insert, quote, read
 
 router = APIRouter(route_class=Protected)
 
@@ -73,38 +75,6 @@ class Batch(Form):
     changes: list[Change] = Field(min_length=1, max_length=10000)
 
 
-def apply(db: sqlite3.Connection, item: Change, tables: set[str]) -> None:
-    kind = item.kind
-    require(kind in tables and not kind.startswith("meta_") and kind != "serv_configuration", 403)
-    table = quote(kind)
-    columns = list(db.execute(f"PRAGMA table_info({table})"))
-    types = {row[1]: row[2] for row in columns}
-    keys = {row[1] for row in columns if row[5]}
-    if kind == "inst_dependency":
-        keys = set(item.key) & {"broker_id", "sink_id", "storage_id", "commander_id"}
-        require(len(keys) == 1)
-    require(keys and keys == set(item.key) and set(item.values) <= set(types) - keys)
-    data = {
-        k: bytes.fromhex(v) if types[k] == "BLOB" and v is not None else v
-        for k, v in item.values.items()
-    }
-    if item.action == "create":
-        insert(db, kind, item.key | data)
-        return
-    where = " AND ".join(f"{quote(k)} IS ?" for k in item.key)
-    args = list(item.key.values())
-    if item.action == "delete":
-        require(not data)
-        result = db.execute(f"DELETE FROM {table} WHERE {where}", args)
-    else:
-        require(data)
-        assignments = ",".join(f"{quote(k)}=?" for k in data)
-        result = db.execute(
-            f"UPDATE {table} SET {assignments} WHERE {where}", [*data.values(), *args]
-        )
-    require(result.rowcount == 1, 409, "业务键冲突")
-
-
 def guard_tasks(r: Request, candidate: sqlite3.Connection, base: str) -> None:
     """在旧版绑定上核实变更或级联删除的任务已停止。"""
     from web_server.infrastructure.adapters.inbound.runtime import TASKS, states
@@ -158,7 +128,7 @@ def changes(r: Request, batch: Batch) -> dict[str, Any]:
                     },
                     403,
                 )
-                apply(db, item, project.tables)
+                apply_change(db, project.tables, item.kind, item.action, item.key, item.values)
         guard_tasks(r, db, batch.base_digest)
     return {
         "base_digest": digest(project.path.read_bytes()),

@@ -1,25 +1,26 @@
 """任务意图与 Commander 调用。以实际生效版本和服务回读裁决。"""
 
 from contextlib import closing
-from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, Request, Response
 
+from web_server.domain.exceptions import RejectedError, require
 from web_server.infrastructure.adapters.inbound.access import authorize
 from web_server.infrastructure.adapters.inbound.confirmation import consume
 from web_server.infrastructure.adapters.inbound.energy import preflight
 from web_server.infrastructure.adapters.inbound.forms import Check
 from web_server.infrastructure.adapters.inbound.routes import Protected
+from web_server.infrastructure.adapters.outbound.publication import fetch_snapshot
 from web_server.infrastructure.adapters.outbound.rpc import (
     binding,
     call,
-    connection,
     instance_info,
     message,
 )
-from web_server.infrastructure.persistence.store import digest, now, require, stamp
-from web_server.infrastructure.persistence.workspace import read
+from web_server.infrastructure.persistence.operations import bind_receipt, reserve_command
+from web_server.infrastructure.persistence.store import now, stamp
+from web_server.infrastructure.persistence.workspace import business_hash, read
 
 router = APIRouter(route_class=Protected)
 TASKS = {
@@ -32,31 +33,8 @@ TASKS = {
 }
 
 
-def business_hash(path: Path) -> str:
-    from configuration_service.offline import global_config_hash
-
-    with closing(read(path)) as db:
-        db.execute("BEGIN")
-        return global_config_hash(db)
-
-
 def export_database(r: Request, farm: str) -> bytes:
     return fetch_snapshot(binding(r, farm, "configuration"), r.app.state.config)
-
-
-def fetch_snapshot(target: dict[str, Any], settings: dict[str, Any]) -> bytes:
-    instance_info(target)
-    with connection(target, "ExportDatabase") as (rpc, factory, metadata):
-        stream = rpc(factory(), timeout=30, metadata=metadata)
-        header = next(stream).header
-        limit = settings.get("upload_limit_mib", 256) * 1024**2
-        require(0 < header.total_size_bytes <= limit and header.schema_version == "2.3.0", 412)
-        data = bytearray()
-        for block in stream:
-            require(block.data and len(data) + len(block.data) <= header.total_size_bytes, 502)
-            data.extend(block.data)
-        require(len(data) == header.total_size_bytes and digest(data) == header.sha256_hex, 502)
-        return bytes(data)
 
 
 def scenarios(target: dict[str, Any]) -> dict[str, str]:
@@ -139,7 +117,7 @@ def states(
                                 require("ListScenarios" in methods, 412, "服务缺少场景查询能力")
                                 versions = scenarios(target)
                             info = identity
-                        except HTTPException as exc:
+                        except RejectedError as exc:
                             failure = exc
                             raise
                     query = {"id": ident}
@@ -219,7 +197,7 @@ def states(
                     )
                     if not capable or not revision:
                         item["reason"] = "缺少任务操作能力、授权或可信修订"
-                except HTTPException as exc:
+                except RejectedError as exc:
                     if key:
                         raise
                     item.update(reason=exc.detail)
@@ -299,7 +277,7 @@ def act(
         after = states(r, farm, table, hash, key)
         if len(after) == 1 and same_task(current, after[0], start):
             fresh = after[0]
-    except HTTPException as exc:
+    except RejectedError as exc:
         fresh["reason"] = exc.detail
     state = "SUCCEEDED" if fresh["running"] is start else "PENDING"
     response.headers["Location"] = "/api/v1/operations/" + r.state.op
@@ -334,7 +312,7 @@ def command_check(r: Request, data: dict[str, Any]) -> dict[str, Any]:
         policies = validate_policies(db)
         policy = policies.get(data["operation_id"])
         if policy is None:
-            raise HTTPException(403, "未授权的操作")
+            raise RejectedError(403, "未授权的操作")
         require(
             policy and policy.farm_id == farm and policy.enabled and policy.kind == "operation", 403
         )
@@ -412,16 +390,11 @@ def command(r: Request, body: dict[str, Any]) -> dict[str, Any]:
         "operation_id": body["operation_id"],
     }
     target = binding(r, body["farm_id"], "commander")
-    db = r.app.state.db
-    with db:
-        db.execute(
-            "INSERT INTO operation_item VALUES('web',?,'command',?,?,?,'pending',NULL)",
-            (r.state.op, body["device_id"], r.state.op, target["id"]),
-        )
+    reserve_command(r.app.state.db, r.state.op, body["device_id"], target["id"])
     result = message(call(target, "SubmitCommand", request))
     require(result["accepted"], 412, result["error_code"])
     require(result["request_id"] == r.state.op, 502)
-    bind_receipt(r, r.state.op, target["id"], body["device_id"], result["command_id"])
+    bind_receipt(r.app.state.db, r.state.op, target["id"], body["device_id"], result["command_id"])
     result.update(
         encoded=None,
         readback=None,
@@ -431,17 +404,6 @@ def command(r: Request, body: dict[str, Any]) -> dict[str, Any]:
     )
     result["outcome"] = result["outcome"].lower() or "unknown"
     return result
-
-
-def bind_receipt(r: Request, op: str, service: str, device: str, command: str) -> None:
-    require(command, 502)
-    with r.app.state.db as db:
-        updated = db.execute(
-            "UPDATE operation_item SET state='accepted',receipt=? WHERE domain='web' AND op_id=? "
-            "AND action='command' AND instance=? AND target=? AND (receipt IS NULL OR receipt=?)",
-            (command.encode(), op, service, device, command.encode()),
-        )
-        require(updated.rowcount == 1, 502, "指令回执与下发记录不符")
 
 
 @router.get("/commands/{key}")

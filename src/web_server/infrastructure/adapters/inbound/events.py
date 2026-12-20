@@ -5,10 +5,12 @@ from typing import Any
 
 from fastapi import APIRouter, Request
 
+from web_server.domain.exceptions import require
 from web_server.infrastructure.adapters.inbound.access import authorize
+from web_server.infrastructure.adapters.inbound.pagination import page
 from web_server.infrastructure.adapters.inbound.routes import Protected
 from web_server.infrastructure.persistence.alarms import rows
-from web_server.infrastructure.persistence.store import now, page, require, stamp
+from web_server.infrastructure.persistence.store import now, stamp
 
 router = APIRouter(route_class=Protected)
 

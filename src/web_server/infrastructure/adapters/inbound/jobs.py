@@ -5,8 +5,9 @@ from typing import Any
 
 from fastapi import Request
 
+from web_server.domain.exceptions import require
 from web_server.infrastructure.adapters.inbound.access import authorize
-from web_server.infrastructure.persistence.store import now, require, stamp
+from web_server.infrastructure.persistence.store import now, stamp
 
 
 def lookup(r: Request, key: str, farm: str) -> dict[str, Any]:

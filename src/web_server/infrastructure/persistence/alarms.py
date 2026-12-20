@@ -7,7 +7,8 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from web_server.infrastructure.persistence.store import digest, encode, require, stamp
+from web_server.domain.services.alarms import transition
+from web_server.infrastructure.persistence.store import digest, encode, stamp
 
 
 def evaluate(
@@ -42,82 +43,48 @@ def evaluate(
         "SELECT * FROM alarm WHERE farm_id=? AND device_id=? AND rule_id=? " "AND end_ms IS NULL",
         key,
     ).fetchone()
-    need = [*policy["inputs"], *spec.get("children", [])]
-    readings = [values.get(k) for k in need]
-    if spec.get("maintenance_role") and (
-        values.get(spec["maintenance_role"]) is not False
-        and values.get(spec["maintenance_role"]) != 0
-    ):
-        readings = []
-    if not readings or any(v is None for v in readings):
-        state.clear()
-    else:
-        delta = spec.get("hysteresis", 0) if opened else 0
-
-        def abnormal(value: Any) -> bool:
-            if type(value) is bool:
-                return value
-            if int(spec.get("mask", 0)):
-                return bool(int(value) & int(spec["mask"]))
-            if "low" in spec or "high" in spec:
-                return ("low" in spec and value < spec["low"] + delta) or (
-                    "high" in spec and value > spec["high"] - delta
-                )
-            return bool(value)
-
-        logic = spec.get("logic", "").lower()
-        require(logic in {"", "and", "or", "all", "any", "not"}, 412, "未知告警逻辑")
-        combine = all if logic in {"and", "all"} else any
-        active = combine(abnormal(value) for value in readings)
-        if logic == "not":
-            require(len(readings) == 1, 412)
-            active = not active
-        if active == bool(opened):
-            state.clear()
-        else:
-            since = state.setdefault("since", at)
-            delay = int(spec["assert_ms" if active else "clear_ms"])
-            if at - since >= delay:
-                state.clear()
-                if active:
-                    ident = secrets.token_hex(16)
-                    db.execute(
-                        "INSERT INTO alarm VALUES(?,?,?,?,?,?,NULL,NULL,?,1)",
-                        (ident, *key, encode(policy), at, spec["severity"]),
-                    )
-                    if spec.get("code"):
-                        fault = secrets.token_hex(16)
-                        db.execute(
-                            "INSERT INTO fault VALUES(?,?,?,?,?,?,NULL,?)",
-                            (fault, ident, farm, device, spec["code"], at, encode(spec)),
-                        )
-                        db.execute(
-                            "UPDATE downtime SET fault_id=?,reason=? "
-                            "WHERE farm_id=? AND device_id=? "
-                            "AND end_ms IS NULL AND fault_id IS NULL AND start_ms=?",
-                            (fault, spec["code"], farm, device, at),
-                        )
-                    if spec.get("recording_id"):
-                        trigger(db, farm, device, ident, policy["recording"], at)
-                else:
-                    ident = opened["id"]
-                    db.execute(
-                        "UPDATE alarm SET "
-                        "version=version+1,end_ms=?,close_reason='recovered' WHERE id=?",
-                        (at, ident),
-                    )
-                    db.execute("UPDATE fault SET end_ms=? WHERE alarm_id=?", (at, ident))
+    change = transition(policy, values, opened is not None, at, state)
+    if change is not None:
+        active, readings = change
+        if active:
+            ident = secrets.token_hex(16)
+            db.execute(
+                "INSERT INTO alarm VALUES(?,?,?,?,?,?,NULL,NULL,?,1)",
+                (ident, *key, encode(policy), at, spec["severity"]),
+            )
+            if spec.get("code"):
+                fault = secrets.token_hex(16)
                 db.execute(
-                    "INSERT INTO transition VALUES(?,?,?,?,?,?)",
-                    (
-                        ident,
-                        1 if active else 2,
-                        at,
-                        "assert" if active else "clear",
-                        str(at),
-                        encode({"values": readings, "historical": replay}),
-                    ),
+                    "INSERT INTO fault VALUES(?,?,?,?,?,?,NULL,?)",
+                    (fault, ident, farm, device, spec["code"], at, encode(spec)),
                 )
+                db.execute(
+                    "UPDATE downtime SET fault_id=?,reason=? "
+                    "WHERE farm_id=? AND device_id=? "
+                    "AND end_ms IS NULL AND fault_id IS NULL AND start_ms=?",
+                    (fault, spec["code"], farm, device, at),
+                )
+            if spec.get("recording_id"):
+                trigger(db, farm, device, ident, policy["recording"], at)
+        else:
+            ident = opened["id"]
+            db.execute(
+                "UPDATE alarm SET "
+                "version=version+1,end_ms=?,close_reason='recovered' WHERE id=?",
+                (at, ident),
+            )
+            db.execute("UPDATE fault SET end_ms=? WHERE alarm_id=?", (at, ident))
+        db.execute(
+            "INSERT INTO transition VALUES(?,?,?,?,?,?)",
+            (
+                ident,
+                1 if active else 2,
+                at,
+                "assert" if active else "clear",
+                str(at),
+                encode({"values": readings, "historical": replay}),
+            ),
+        )
     db.execute(
         "INSERT OR REPLACE INTO monitor_cursor VALUES(?,'alarm',?,?,?,?)", (*key, at, encode(state))
     )

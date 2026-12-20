@@ -1,6 +1,5 @@
 """Storage 分组历史、证据、覆盖率与受限下载。"""
 
-import base64
 import csv
 import io
 import json
@@ -10,9 +9,11 @@ from typing import Any
 
 from fastapi import APIRouter, Request, Response
 
+from web_server.domain.exceptions import require
 from web_server.infrastructure.adapters.inbound import artifacts
 from web_server.infrastructure.adapters.inbound.access import authorize
 from web_server.infrastructure.adapters.inbound.routes import Protected
+from web_server.infrastructure.adapters.outbound.history import display_value, samples, scalar
 from web_server.infrastructure.adapters.outbound.rpc import (
     binding,
     call,
@@ -22,27 +23,9 @@ from web_server.infrastructure.adapters.outbound.rpc import (
     ns,
     revision,
 )
-from web_server.infrastructure.persistence.store import digest, encode, now, require, stamp
+from web_server.infrastructure.persistence.store import digest, encode, now, stamp
 
 router = APIRouter(route_class=Protected)
-
-
-def scalar(value: Any) -> Any:
-    field = value.WhichOneof("value")
-    if not field:
-        return None
-    if field == "payload_bytes":
-        return value.payload_bytes.hex()
-    return display_value(getattr(value, field))
-
-
-def display_value(result: Any) -> Any:
-    if isinstance(result, dict):
-        require(set(result) == {"base64"}, 502)
-        return base64.b64decode(result["base64"], validate=True).hex()
-    if isinstance(result, int) and abs(result) > 2**53 - 1:
-        return str(result)
-    return result
 
 
 @router.get("/control/history")
@@ -109,55 +92,6 @@ def selector(scope: dict[str, Any]) -> dict[str, Any]:
         start_time=scope["from"],
         end_time=scope["to"],
     )
-
-
-def samples(
-    target: dict[str, Any], selection: dict[str, Any], limit: int = 50000
-) -> tuple[list[Any], bool]:
-    from storage_service import unpack_quality_bitmap
-
-    token = ""
-    seen: set[str] = set()
-    rows = []
-    while True:
-        result = call(
-            target, "QuerySamples", {"filter": selection, "page_size": 500, "page_token": token}
-        )
-        for group in result.groups:
-            require(
-                group.wind_farm_id == selection["wind_farm_id"]
-                and group.device_id in selection["device_ids"]
-                and group.data_level == 3
-                and all(
-                    getattr(group, k) == selection[k]
-                    for k in ("point_table_id", "schema_fingerprint")
-                    if k in selection
-                ),
-                502,
-            )
-            for record in group.rows:
-                quality = unpack_quality_bitmap(record.quality, len(group.columns))
-                for col, value, flag in zip(group.columns, record.values, quality, strict=True):
-                    ident = col.point_id
-                    require(ident in selection["point_ids"], 502)
-                    rows.append(
-                        [
-                            group.device_id,
-                            ident,
-                            col.unit,
-                            record.sample_time.ToJsonString(),
-                            scalar(value),
-                            flag.name,
-                            group.schema_fingerprint,
-                            col.physical_name,
-                        ]
-                    )
-                    require(len(rows) <= limit, 413, "样本过多，请缩短窗口")
-        token = result.next_page_token
-        if not token:
-            return rows, result.complete
-        require(token not in seen and not result.complete and len(seen) < 500, 502)
-        seen.add(token)
 
 
 def snapshot(r: Request, selection: dict[str, Any], rows: list[Any], complete: bool) -> str:
