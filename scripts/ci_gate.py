@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -116,6 +117,10 @@ def _python(*args: str) -> list[str]:
 
 def _python_module(module: str, *args: str) -> list[str]:
     """使用当前解释器执行 Python module。"""
+    if module == "pytest" and os.environ.get("WIND_GATE_NODES"):
+        if os.environ.get("WIND_GATE_SOURCE") != _clean_revision():
+            raise ValueError("node ledger must match the clean candidate")
+        return [sys.executable, "-m", module, "-p", "scripts.gate_nodes", *args]
     return [sys.executable, "-m", module, *args]
 
 
@@ -447,103 +452,91 @@ def _clean_revision() -> str:
     ).strip()
 
 
-def _modules_accepted(data: dict[str, dict[str, str]], sha: str) -> bool:
-    """同一候选的四项原始裁决与汇总必须同时成立。"""
-    return (
-        isinstance(data, dict)
-        and set(data) == set(MODULE_SUITES)
-        and all(
-            isinstance(entry, dict)
-            and entry.get("SOURCE_SHA") == sha
-            and entry.get("MODULE_ACCEPTANCE") == "YES"
-            and module_acceptance(entry) == "YES"
-            and (name not in _REVIEWS or entry["MODULE_ADAPTER_VERIFICATION"] == "PASS")
-            for name, entry in data.items()
-        )
-    )
-
-
 _REVIEWS = {
     "deployment": {"design", "engine", "multi_host", "recovery"},
     "web_server": {"design", "https", "authorization", "persistence", "archive"},
     "web_admin": {"design", "workflows", "charts", "roles", "responsive"},
 }
+_KEYS = {
+    "design": "MODULE_DESIGN_COMPLIANCE",
+    "static": "MODULE_STATIC_CHECK",
+    "tests": "MODULE_TEST",
+    "adapter": "MODULE_ADAPTER_VERIFICATION",
+}
+
+
+def _digest(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def _original(root: Path, name: str) -> Path:
+    path = (root / name).resolve(strict=True)
+    if not path.is_relative_to(root.resolve()) or not path.is_file():
+        raise ValueError("evidence outside its bundle")
+    return path
+
+
+def _review_result(module: str, review: Path | None, source: str | None) -> str:
+    """独立签署的每项 JUnit 都必须自带范围、命令和可区分的节点。"""
+    if not review or not source:
+        return "BLOCKED"
+    try:
+        data = json.loads(review.read_text(encoding="utf-8"))
+        if data["SOURCE_SHA"] != source or data["module"] != module:
+            return "BLOCKED"
+        items = _REVIEWS[module]
+        if any(
+            data.get(i, {}).get("result") == "FAIL" for i in items if isinstance(data.get(i), dict)
+        ):
+            return "FAIL"
+        seen: set[str] = set()
+        for i in sorted(items):
+            entry = data[i]
+            path = _original(review.parent, entry["evidence"])
+            digest = _digest(path)
+            if digest in seen or digest != entry["sha256"]:
+                return "BLOCKED"
+            seen.add(digest)
+            suite = ET.parse(path).getroot()
+            command = entry["command"]
+            if (
+                suite.tag != "testsuite"
+                or suite.get("name") != f"{module}.{i}"
+                or suite.get("source") != source
+                or not isinstance(command, str)
+                or not command.strip()
+                or suite.get("command") != command
+            ):
+                return "BLOCKED"
+            nodes = [case.get("name") for case in suite.findall("testcase")]
+            if (
+                not nodes
+                or not all(nodes)
+                or len(set(nodes)) != len(nodes)
+                or nodes != entry["nodes"]
+            ):
+                return "BLOCKED"
+            result, counts = verdict_from_junit(path)
+            if result == "FAIL":
+                return "FAIL"
+            if result != "PASS" or counts["tests"] != len(nodes) or entry["result"] != "PASS":
+                return "BLOCKED"
+        return "PASS"
+    except (OSError, ValueError, TypeError, KeyError, ET.ParseError, RuntimeError):
+        return "BLOCKED"
 
 
 def _reviewed(module: str, review: Path | None, source: str | None) -> bool:
-    """独立评审清单须绑定候选及逐项原始证据，缺项一律阻塞。"""
-    if not review or not review.is_file() or not source:
-        return False
-    data = json.loads(review.read_text(encoding="utf-8"))
-    if (
-        not isinstance(data, dict)
-        or data.get("SOURCE_SHA") != source
-        or data.get("module") != module
-    ):
-        return False
-    for item in _REVIEWS[module]:
-        entry = data.get(item)
-        if not isinstance(entry, dict) or entry.get("result") != "PASS":
-            return False
-        name = entry.get("evidence")
-        if not isinstance(name, str):
-            return False
-        evidence = (review.parent / name).resolve()
-        if (
-            not evidence.is_relative_to(review.parent.resolve())
-            or not evidence.is_file()
-            or not evidence.stat().st_size
-        ):
-            return False
-        if hashlib.sha256(evidence.read_bytes()).hexdigest() != entry.get("sha256"):
-            return False
-    return True
+    return _review_result(module, review, source) == "PASS"
 
 
-def _vitest_verdict(directory: Path) -> str:
-    """缺少历史夹具时 Vitest 仍可能返回零，必须核对逐节点状态。"""
-    with tempfile.TemporaryDirectory(prefix="vitest-gate-") as tmp:
-        report = Path(tmp) / "junit.xml"
-        if not _run(
-            "vitest",
-            [
-                "npm",
-                "run",
-                "test",
-                "--",
-                "--reporter=default",
-                "--reporter=junit",
-                f"--outputFile.junit={report}",
-            ],
-            cwd=directory,
-        ):
-            return "FAIL"
-        try:
-            verdict, counts = verdict_from_junit(report)
-        except (OSError, ET.ParseError):
-            return "FAIL"
-        print(f"Vitest: {counts}")
-        return verdict
-
-
-def module_gate(module: str, part: str, record: Path | None, review: Path | None = None) -> bool:
-    """执行模块独立门禁（A）。"""
-    if module not in MODULE_SUITES:
-        print(f"unknown module: {module}; known: {', '.join(MODULE_SUITES)}", file=sys.stderr)
-        return False
-    source = _clean_revision() if record is not None or review else None
-    suites = MODULE_SUITES[module]
-    keys: dict[str, str] = {}
-    parts = ("design", "static", "tests", "adapter") if part == "all" else (part,)
-
-    if "design" in parts and module in _REVIEWS:
-        keys["MODULE_DESIGN_COMPLIANCE"] = (
-            "PASS" if _reviewed(module, review, source) else "BLOCKED"
-        )
-    elif "design" in parts:
-        passed = _run("module-design-structure", _python("scripts/check_test_structure.py"))
-        ledger_passed = _run(
-            "module-design-tc-ledger",
+def _plan(module: str) -> dict[str, list[list[str]]]:
+    """生成和回读共用同一执行计划，报告路径相对独立证据目录。"""
+    plan: dict[str, list[list[str]]] = {k: [] for k in _KEYS}
+    if module not in _REVIEWS:
+        plan["design"] = [
+            _python("scripts/check_test_structure.py"),
             _python_module(
                 "pytest",
                 "tests/scripts/ci/test_module_tc_ledger.py",
@@ -552,85 +545,164 @@ def module_gate(module: str, part: str, record: Path | None, review: Path | None
                 "-k",
                 module,
             ),
-        )
-        # 台账结构合法只能证明缺口有登记，不能据此声称设计全覆盖。
-        complete = _run(
-            "module-coverage", _python("tests/scripts/ci/test_module_tc_ledger.py", module)
-        )
-        keys["MODULE_DESIGN_COMPLIANCE"] = (
-            "FAIL" if not (passed and ledger_passed) else "PASS" if complete else "BLOCKED"
-        )
+            _python("tests/scripts/ci/test_module_tc_ledger.py", module),
+        ]
     if module == "web_admin":
-        for stage, key, commands in (
-            ("static", "MODULE_STATIC_CHECK", ("check:api", "lint", "format:check", "build")),
-            ("tests", "MODULE_TEST", ("test",)),
-            (
-                "adapter",
-                "MODULE_ADAPTER_VERIFICATION",
-                ("test:e2e", "test:e2e:mock", "test:e2e:real"),
-            ),
-        ):
-            if stage in parts:
-                if stage == "tests":
-                    keys[key] = _vitest_verdict(REPO_ROOT / suites[0])
-                    continue
-                ok = all(
-                    _run(cmd, ["npm", "run", cmd], cwd=REPO_ROOT / suites[0]) for cmd in commands
-                )
-                keys[key] = "PASS" if ok else "FAIL"
-    elif "static" in parts:
-        passed = _run_many(
+        plan["static"] = [
+            ["npm", "run", cmd] for cmd in ("check:api", "lint", "format:check", "build")
+        ]
+        plan["tests"] = [
             [
-                ("ruff", _python_module("ruff", "check", "src", "tests", "scripts")),
-                (
-                    "ruff-format",
-                    _python_module("ruff", "format", "--check", "src", "tests", "scripts"),
-                ),
-                ("mypy", _python_module("mypy", "src")),
-                ("import-linter", _tool("lint-imports")),
+                "npm",
+                "run",
+                "test",
+                "--",
+                "--reporter=default",
+                "--reporter=junit",
+                "--outputFile.junit={report}",
             ]
-        )
-        keys["MODULE_STATIC_CHECK"] = "PASS" if passed else "FAIL"
-    if "tests" in parts and module != "web_admin":
-        verdict, _ = _run_pytest_verdict(f"module-test[{module}]", suites, "not hardware")
-        keys["MODULE_TEST"] = verdict
-    if "adapter" in parts and module == "web_server":
-        ok = _run("web-https", ["npm", "run", "test:e2e:real"], cwd=REPO_ROOT / "src/web_admin")
-        keys["MODULE_ADAPTER_VERIFICATION"] = "PASS" if ok else "FAIL"
-    elif "adapter" in parts and module != "web_admin":
-        verdict, _ = _run_pytest_verdict(
-            f"module-adapter[{module}]", suites, "real_service and not hardware"
-        )
-        keys["MODULE_ADAPTER_VERIFICATION"] = verdict
+        ]
+        plan["adapter"] = [
+            ["npm", "run", cmd] for cmd in ("test:e2e", "test:e2e:mock", "test:e2e:real")
+        ]
+    else:
+        plan["static"] = [
+            _python_module("ruff", "check", "src", "tests", "scripts"),
+            _python_module("ruff", "format", "--check", "src", "tests", "scripts"),
+            _python_module("mypy", "src"),
+            _tool("lint-imports"),
+        ]
+        for key, marker in (
+            ("tests", "not hardware"),
+            ("adapter", "real_service and not hardware"),
+        ):
+            plan[key] = [
+                _python_module(
+                    "pytest", *MODULE_SUITES[module], "-q", "--junitxml", "{report}", "-m", marker
+                )
+            ]
+        if module == "web_server":
+            plan["adapter"] = [["npm", "run", "test:e2e:real"]]
+    return plan
 
-    keys["MODULE_ACCEPTANCE"] = module_acceptance(keys)
-    print(f"\n# module gate: {module}")
-    for name in (
-        "MODULE_DESIGN_COMPLIANCE",
-        "MODULE_STATIC_CHECK",
-        "MODULE_TEST",
-        "MODULE_ADAPTER_VERIFICATION",
-        "MODULE_ACCEPTANCE",
-    ):
-        if name in keys:
-            print(f"{name} = {keys[name]}")
-    if record is not None:
-        data: dict[str, dict[str, str]] = {}
-        if record.exists():
-            data = json.loads(record.read_text(encoding="utf-8"))
-        if not source or source != _clean_revision():
-            raise ValueError("module source changed during verification")
-        data[module] = {**keys, "SOURCE_SHA": source}
+
+def _stage(
+    root: Path, module: str, source: str, stage: str, commands: list[list[str]], *, execute: bool
+) -> str:
+    """保留命令输出、退出码和原始节点。回读时禁止重新执行。"""
+    result = "PASS"
+    for index, args in enumerate(commands):
+        stem = f"{stage}-{index}"
+        report = root / f"{stem}.xml"
+        command = [v.replace("{report}", str(report)) for v in args]
+        cwd = REPO_ROOT / "src/web_admin" if command[0] == "npm" else REPO_ROOT
+        binding = json.dumps([source, module, stem, str(cwd), command], ensure_ascii=False)
+        log = root / f"{stem}.log"
+        if execute:
+            print(binding, flush=True)
+            with log.open("xb") as out:
+                out.write((binding + "\n").encode())
+                out.flush()
+                code = subprocess.run(
+                    command, cwd=cwd, stdout=out, stderr=subprocess.STDOUT, check=False
+                ).returncode
+                out.write(f"\nexit={code}\n".encode())
+            print(log.read_text(errors="replace"))
+        lines = _original(root, log.name).read_text(errors="replace").splitlines()
+        if len(lines) < 3 or lines[0] != binding or not lines[-1].startswith("exit="):
+            return "FAIL"
+        code = int(lines[-1][5:])
+        status = "PASS"
+        if any("{report}" in v for v in args):
+            if not report.exists() and code == 5:
+                status = "NOT_RUN"
+            elif not report.exists():
+                status = "FAIL"
+            else:
+                status, _ = verdict_from_junit(_original(root, report.name))
+                if code and not (code == 5 and status == "NOT_RUN"):
+                    status = "FAIL"
+        elif code:
+            status = "BLOCKED" if stage == "design" and index == 2 and code == 1 else "FAIL"
+        if status == "FAIL" or result == "PASS":
+            result = status
+    return result
+
+
+def _bundle(root: Path) -> str:
+    return hashlib.sha256(
+        json.dumps(
+            {p.name: _digest(_original(root, p.name)) for p in sorted(root.iterdir())}
+        ).encode()
+    ).hexdigest()
+
+
+def _modules_accepted(data: dict[str, dict[str, str]], sha: str, base: Path | None = None) -> bool:
+    """拒绝裸汇总。重算各命令、附件和最终准入。"""
+    if not isinstance(data, dict) or set(data) != set(MODULE_SUITES) or base is None:
+        return False
+    try:
+        for module, entry in data.items():
+            if entry["SOURCE_SHA"] != sha or entry["MODULE_ACCEPTANCE"] != "YES":
+                return False
+            root = (base / entry["bundle"]).resolve(strict=True)
+            if not root.is_relative_to(base.resolve()) or _bundle(root) != entry["digest"]:
+                return False
+            for stage, commands in _plan(module).items():
+                status = (
+                    _stage(root, module, sha, stage, commands, execute=False)
+                    if commands
+                    else _review_result(module, _original(base, entry["review"]), sha)
+                )
+                if status != "PASS" or entry[_KEYS[stage]] != status:
+                    return False
+        return True
+    except (OSError, KeyError, ValueError, TypeError, ET.ParseError, RuntimeError):
+        return False
+
+
+def module_gate(module: str, part: str, record: Path | None, review: Path | None = None) -> bool:
+    """完整执行产生不可覆盖的模块原件；分项诊断不签发准入。"""
+    if module not in MODULE_SUITES or (record and part != "all"):
+        return False
+    source = _clean_revision() if record or review else "diagnostic"
+    data: dict[str, dict[str, str]] = {}
+    if record:
+        record = record.resolve()
         record.parent.mkdir(parents=True, exist_ok=True)
-        record.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-    if part == "all":
-        return keys.get("MODULE_ACCEPTANCE") == "YES"
-    # 单部分执行只裁决该部分自身；MODULE_ACCEPTANCE 需四键齐全才可 YES。
-    return all(
-        value in ("PASS", "NOT_APPLICABLE")
-        for name, value in keys.items()
-        if name != "MODULE_ACCEPTANCE"
-    )
+        if record.exists():
+            data = json.loads(record.read_text())
+            if module in data or any(v["SOURCE_SHA"] != source for v in data.values()):
+                raise ValueError("use a fresh manifest for a new run")
+    with tempfile.TemporaryDirectory() as tmp:
+        root = (
+            Path(tempfile.mkdtemp(prefix=module + "-", dir=record.parent)) if record else Path(tmp)
+        )
+        keys = {}
+        for stage, commands in _plan(module).items():
+            if part not in (stage, "all"):
+                continue
+            keys[_KEYS[stage]] = (
+                _stage(root, module, source, stage, commands, execute=True)
+                if commands
+                else _review_result(module, review, source)
+            )
+        passed = all(v == "PASS" for v in keys.values()) and bool(keys)
+        keys["MODULE_ACCEPTANCE"] = module_acceptance(keys)
+        for key, value in keys.items():
+            print(f"{key} = {value}")
+        if record:
+            if source != _clean_revision():
+                raise ValueError("module source changed during verification")
+            data[module] = {
+                **keys,
+                "SOURCE_SHA": source,
+                "bundle": root.name,
+                "digest": _bundle(root),
+                "review": str(review.resolve().relative_to(record.parent)) if review else "",
+            }
+            record.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        return passed
 
 
 def system_gate(part: str, modules_manifest: Path | None) -> bool:
@@ -664,7 +736,12 @@ def system_gate(part: str, modules_manifest: Path | None) -> bool:
         data: dict[str, dict[str, str]] = {}
         if modules_manifest is not None and modules_manifest.exists():
             data = json.loads(modules_manifest.read_text(encoding="utf-8"))
-        accepted = bool(source and source == _clean_revision() and _modules_accepted(data, source))
+        accepted = bool(
+            source
+            and source == _clean_revision()
+            and modules_manifest
+            and _modules_accepted(data, source, modules_manifest.resolve().parent)
+        )
         keys["ALL_MODULES_ACCEPTED"] = "YES" if accepted else "NO"
         production_ready = (
             keys.get("ALL_MODULES_ACCEPTED") == "YES"

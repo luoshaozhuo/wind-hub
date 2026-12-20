@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 from aiokafka import AIOKafkaProducer
 from aiokafka.admin import AIOKafkaAdminClient, NewTopic
+from aiokafka.structs import RecordMetadata
 
 from core.domain.kafka_wire import WideDataLevel
 from storage_service.domain.quality_bitmap import unpack_quality_bitmap
@@ -135,18 +136,15 @@ async def test_storage_capacity_publisher(kafka_stack: tuple[R5Stack, str]) -> N
     peak_pending = 0
     verified_samples = 0
 
-    async def publish_one(device: str, cycle: int, raw: bytes) -> None:
+    async def confirm(
+        receipt: asyncio.Future[RecordMetadata], send_started: float, size: int
+    ) -> None:
         nonlocal acknowledged_rows, published_payload_bytes
-        send_started = time.perf_counter()
-        confirmation = await producer.send_and_wait(
-            topic,
-            key=f"{_WIND_FARM_ID}:{device}".encode(),
-            value=raw,
-        )
+        confirmation = await receipt
         assert confirmation.topic == topic
         ack_latencies.append(time.perf_counter() - send_started)
         acknowledged_rows += 1
-        published_payload_bytes += len(raw)
+        published_payload_bytes += size
 
     await producer.start()
     started_at = time.monotonic()
@@ -195,7 +193,13 @@ async def test_storage_capacity_publisher(kafka_stack: tuple[R5Stack, str]) -> N
             if device in {_DEVICES[0], _DEVICES[-1]} and cycle in {0, _CYCLES - 1}:
                 _verify_sample(raw, device=device, cycle=cycle, sample_time_us=sample_time_us)
                 verified_samples += 1
-            pending.add(asyncio.create_task(publish_one(device, cycle, raw)))
+            # 单分区只用一个入队者，避免并发发送竞争同一批次的剩余空间。
+            # 仍按逐条 Broker 回执计数，延迟包含等待入队的时间。
+            send_started = time.perf_counter()
+            receipt = await producer.send(
+                topic, key=f"{_WIND_FARM_ID}:{device}".encode(), value=raw
+            )
+            pending.add(asyncio.create_task(confirm(receipt, send_started, len(raw))))
             peak_pending = max(peak_pending, len(pending))
             if len(pending) >= max_inflight:
                 done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)

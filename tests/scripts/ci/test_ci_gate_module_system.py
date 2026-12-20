@@ -8,6 +8,7 @@ NOT_RUN/BLOCKED/SKIPPED/XFAIL 不得计 PASS。本文件只测门禁/选择器�
 from __future__ import annotations
 
 import importlib.util
+import json
 from pathlib import Path
 from types import ModuleType
 
@@ -438,7 +439,7 @@ def test_readiness_recomputes_each_module_for_same_candidate() -> None:
         name: {**_keys(), "SOURCE_SHA": sha, "MODULE_ACCEPTANCE": "YES"}
         for name in ci_gate.MODULE_SUITES
     }
-    assert ci_gate._modules_accepted(data, sha)
+    assert not ci_gate._modules_accepted(data, sha)
     assert not ci_gate._modules_accepted(data, "b" * 40)
     for bad in (
         {"MODULE_ACCEPTANCE": "YES"},
@@ -448,3 +449,51 @@ def test_readiness_recomputes_each_module_for_same_candidate() -> None:
         assert not ci_gate._modules_accepted({**data, "core": bad}, sha)
     del data["core"]
     assert not ci_gate._modules_accepted(data, sha)
+
+
+def test_review_scope_and_replay(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    sha = "a" * 40
+    module = "deployment"
+    review = tmp_path / "review.json"
+    data = {"module": module, "SOURCE_SHA": sha}
+    for item in ci_gate._REVIEWS[module]:
+        path = tmp_path / f"{item}.xml"
+        path.write_text(
+            f'<testsuite name="{module}.{item}" source="{sha}" command="probe {item}">'
+            f'<testcase name="{item}"/></testsuite>'
+        )
+        data[item] = {
+            "result": "PASS",
+            "command": f"probe {item}",
+            "nodes": [item],
+            "sha256": ci_gate._digest(path),
+            "evidence": path.name,
+        }
+    review.write_text(json.dumps(data))
+    assert ci_gate._reviewed(module, review, sha)
+    monkeypatch.setattr(ci_gate, "MODULE_SUITES", {module: ()})
+    monkeypatch.setattr(ci_gate, "_clean_revision", lambda: sha)
+    monkeypatch.setattr(
+        ci_gate,
+        "_plan",
+        lambda _: {
+            "design": [],
+            **{
+                stage: [ci_gate._python("-c", "print(1)")]
+                for stage in ("tests", "adapter", "static")
+            },
+        },
+    )
+    record = tmp_path / "modules.json"
+    assert ci_gate.module_gate(module, "all", record, review)
+    manifest = json.loads(record.read_text())
+    assert ci_gate._modules_accepted(manifest, sha, tmp_path)
+    assert not ci_gate._modules_accepted(manifest, "b" * 40, tmp_path)
+    for value in ({"engine": data["design"]}, {"engine": data["design"], "design": data["engine"]}):
+        review.write_text(json.dumps({**data, **value}))
+        assert not ci_gate._modules_accepted(manifest, sha, tmp_path)
+    review.write_text(json.dumps({**data, "design": {"result": "FAIL"}}))
+    assert ci_gate._review_result(module, review, sha) == "FAIL"
+    review.write_text(json.dumps(data))
+    (tmp_path / manifest[module]["bundle"] / "tests-0.log").unlink()
+    assert not ci_gate._modules_accepted(manifest, sha, tmp_path)
