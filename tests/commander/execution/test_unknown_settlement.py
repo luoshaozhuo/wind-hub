@@ -14,7 +14,7 @@ async def test_settled_evidence_eviction_is_conservative(control) -> None:
     """100k 落定证据窗口淘汰后回退为未落定，绝不凭淘汰宣称落定。"""
     executor = build_executor(control, {"WT01": FakeSession()})
     for index in range(100_001):
-        executor._record_io_settled(f"cmd-{index}")
+        executor._evidence.record(f"cmd-{index}")
     # 淘汰窗口=100_000：最旧的证据丢失 → 重新报告未落定（保守方向）。
     assert executor.io_settled("cmd-0", CommandState.UNKNOWN, None) is False
     # 未淘汰的证据保持落定。
@@ -30,7 +30,7 @@ async def test_connect_uncertainty_requires_settled_evidence(control) -> None:
     executor = build_executor(control, {"WT01": FakeSession()})
     assert executor.io_settled("cmd-1", CommandState.FAILED, "CONNECT_TIMEOUT") is False
     assert executor.io_settled("cmd-1", CommandState.FAILED, "CONNECT_FAILED") is False
-    executor._record_io_settled("cmd-1")
+    executor._evidence.record("cmd-1")
     assert executor.io_settled("cmd-1", CommandState.FAILED, "CONNECT_TIMEOUT") is True
     assert executor.io_settled("cmd-1", CommandState.FAILED, "CONNECT_FAILED") is True
     # 其他失败错误码默认按终态处理。

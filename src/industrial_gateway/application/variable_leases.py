@@ -12,6 +12,7 @@ from industrial_gateway.application.variable_store import (
     UpdateResult,
     VariableStore,
 )
+from industrial_gateway.domain.entities.lease import TargetLease
 
 
 class LeaseError(RuntimeError):
@@ -35,15 +36,6 @@ class ClaimResult:
     lease_token: str = ""
     error_code: str = ""
     message: str = ""
-
-
-@dataclass(frozen=True, slots=True)
-class TargetLease:
-    owner_id: str
-    principal: str
-    token: str
-    names: frozenset[str]
-    expires_at: float
 
 
 class VariableLeases:
@@ -106,12 +98,7 @@ class VariableLeases:
                 (claim for claim in claims if claim.token == request.lease_token),
                 None,
             )
-            if (
-                existing is None
-                or existing.owner_id != request.owner_id
-                or existing.principal != request.principal
-                or existing.names != names
-            ):
+            if existing is None or not existing.matches(request.owner_id, request.principal, names):
                 return ClaimResult(accepted=False, error_code="LEASE_LOST")
             if request.action == "RELEASE":
                 claims.remove(existing)
@@ -144,7 +131,7 @@ class VariableLeases:
                 (claim for claim in active if claim.token == lease_token),
                 None,
             )
-            if owned is None or owned.principal != principal or not requested <= owned.names:
+            if owned is None or not owned.permits(principal, requested):
                 raise LeaseError("LEASE_LOST")
             results: list[UpdateResult] = []
             for variable_id, value in values:

@@ -608,17 +608,9 @@ class CollectorAcquisition:
         """Apply independent device changes and retain failed objects for retry."""
         async with self._lock:
             self._shutdown_timeout = plan.shutdown_timeout
-            for item in plan.devices:
-                self._task_revisions.setdefault(item.task_id, 0)
-                if item.task_id not in self._task_intents:
-                    self._task_intents[item.task_id] = (
-                        "START"
-                        if any(
-                            other.task_id == item.task_id and other.desired_state == "START"
-                            for other in plan.devices
-                        )
-                        else "STOP"
-                    )
+            for task_id, intent in plan.initial_intents().items():
+                self._task_revisions.setdefault(task_id, 0)
+                self._task_intents.setdefault(task_id, intent)
             desired = {(str(item.device.device_id), item.task_id): item for item in plan.devices}
             errors: dict[tuple[str, str], str] = {}
             for key, worker in tuple(self._workers.items()):

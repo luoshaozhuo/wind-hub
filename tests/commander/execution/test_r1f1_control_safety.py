@@ -444,14 +444,14 @@ async def test_isolate_without_local_session_fails_closed_and_keeps_block(contro
     executor = build_executor(control, {"WT01": session}, initially_blocked=frozenset({"WT01"}))
     assert executor._sessions == {}  # noqa: SLF001  # 旧进程 I/O 无本地句柄
     retained_before = dict(executor._retained_permits)  # noqa: SLF001
-    settled_before = set(executor._settled_unknown)  # noqa: SLF001
+    settled_before = set(executor._evidence.settled)  # noqa: SLF001
     # 并发解除与重复解除：全部返回 False，且无任何副作用。
     results = await asyncio.gather(executor.isolate_device("WT01"), executor.isolate_device("WT01"))
     assert results == [False, False]
     assert await executor.isolate_device("WT01") is False
     assert executor.blocked_devices() == frozenset({"WT01"})
     assert dict(executor._retained_permits) == retained_before  # noqa: SLF001
-    assert set(executor._settled_unknown) == settled_before  # noqa: SLF001
+    assert set(executor._evidence.settled) == settled_before  # noqa: SLF001
     assert session.closes == 0  # 不得"新建 Session 后立即关闭"伪造证据
     assert session.connects == 0
     with pytest.raises(RuntimeError, match="device unavailable"):

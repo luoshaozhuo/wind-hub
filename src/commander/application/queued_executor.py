@@ -8,11 +8,11 @@ import logging
 import time
 from collections import defaultdict, deque
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
 from commander.application.control import CommandControl
+from commander.application.device_queue import QueueEntry, select_batch
 from commander.application.ports.write import (
     AuthorizedWriteSession,
     OperationCheck,
@@ -21,7 +21,11 @@ from commander.application.ports.write import (
     SettlementSession,
     WriteSession,
 )
-from commander.application.settlement import failure_code, serial_terminal_changes
+from commander.application.settlement import (
+    IsolationEvidence,
+    failure_code,
+    serial_terminal_changes,
+)
 from commander.domain.command import (
     AcceptedCommand,
     CommandOutcome,
@@ -38,17 +42,6 @@ from core.application.protocol_contract import (
 )
 
 logger = logging.getLogger(__name__)
-
-
-@dataclass(slots=True)
-class _Entry:
-    command: AcceptedCommand
-    deadline: float
-    finished: asyncio.Future[None]
-    terminal_in_queue: bool = False
-    gate_acquired: bool = False
-    wakeup: asyncio.Event | None = None
-    deadline_handle: asyncio.TimerHandle | None = None
 
 
 class _SerialWriteError(Exception):
@@ -121,9 +114,9 @@ class QueuedExecutor:
         self._idle_tasks: dict[str, asyncio.Task[None]] = {}
         self._deadline_tasks: set[asyncio.Task[None]] = set()
         self._idle_closing: set[str] = set()
-        self._queues: dict[str, deque[_Entry]] = defaultdict(deque)
+        self._queues: dict[str, deque[QueueEntry]] = defaultdict(deque)
         self._workers: dict[str, asyncio.Task[None]] = {}
-        self._entries: dict[str, _Entry] = {}
+        self._entries: dict[str, QueueEntry] = {}
         self._sessions: dict[str, WriteSession] = {}
         self._blocked: set[str] = set(initially_blocked)
         self._recovered_blocked: set[str] = set(initially_blocked)
@@ -133,9 +126,7 @@ class QueuedExecutor:
         self._isolation_tasks: dict[str, asyncio.Task[None]] = {}
         self._retained_permits: dict[str, int] = defaultdict(int)
         self._closing_connections: dict[str, str] = {}
-        self._pending_unknown: dict[str, set[str]] = defaultdict(set)
-        self._settled_unknown: set[str] = set()
-        self._settled_unknown_order: deque[str] = deque()
+        self._evidence = IsolationEvidence()
         self._auto_recovery: set[asyncio.Task[bool]] = set()
         self._reconciling: dict[str, asyncio.Task[bool]] = {}
         self._review_queue: deque[str] = deque()
@@ -243,7 +234,7 @@ class QueuedExecutor:
                 )
                 return accepted
             for command in accepted:
-                entry = _Entry(
+                entry = QueueEntry(
                     command=command,
                     deadline=started + self._queue_timeout,
                     finished=loop.create_future(),
@@ -256,7 +247,7 @@ class QueuedExecutor:
                 self._ensure_worker(device_id)
             return accepted
 
-    async def _terminate_queued(self, entry: _Entry, state: CommandState, code: str) -> None:
+    async def _terminate_queued(self, entry: QueueEntry, state: CommandState, code: str) -> None:
         if entry.finished.done() or entry.terminal_in_queue:
             return
         # Claim the queued entry before finalizing its in-memory state.
@@ -276,12 +267,12 @@ class QueuedExecutor:
             self._entries.pop(entry.command.command_id, None)
             entry.finished.set_result(None)
 
-    def _schedule_expiry(self, entry: _Entry) -> None:
+    def _schedule_expiry(self, entry: QueueEntry) -> None:
         task = asyncio.create_task(self._expire_queued(entry))
         self._deadline_tasks.add(task)
         task.add_done_callback(self._deadline_tasks.discard)
 
-    async def _expire_queued(self, entry: _Entry) -> None:
+    async def _expire_queued(self, entry: QueueEntry) -> None:
         if entry.finished.done() or entry.terminal_in_queue or entry.gate_acquired:
             return
         try:
@@ -310,7 +301,7 @@ class QueuedExecutor:
     def task_pending(self, device_id: str) -> int:
         depth = self.device_queue_depth(device_id)
         return max(
-            depth, len(self._pending_unknown.get(device_id, ())), int(device_id in self._blocked)
+            depth, len(self._evidence.pending.get(device_id, ())), int(device_id in self._blocked)
         )
 
     async def quiesce_devices(self, device_ids: frozenset[str]) -> frozenset[str]:
@@ -403,7 +394,7 @@ class QueuedExecutor:
         }:
             return command_id not in self._closing_connections.values()
         if state is CommandState.UNKNOWN or error_code in {"CONNECT_TIMEOUT", "CONNECT_FAILED"}:
-            return command_id in self._settled_unknown
+            return command_id in self._evidence.settled
         return state in (
             CommandState.SUCCEEDED,
             CommandState.FAILED,
@@ -411,28 +402,6 @@ class QueuedExecutor:
             CommandState.EXPIRED,
             CommandState.CANCELLED,
         )
-
-    def _track_unknown(
-        self,
-        device_id: str,
-        changes: tuple[tuple[str, CommandState, CommandOutcome, str | None], ...],
-    ) -> None:
-        for command_id, state, _, _ in changes:
-            if state is CommandState.UNKNOWN:
-                self._pending_unknown[device_id].add(command_id)
-
-    def _record_io_settled(self, command_id: str) -> None:
-        if command_id not in self._settled_unknown:
-            self._settled_unknown.add(command_id)
-            self._settled_unknown_order.append(command_id)
-        # Eviction loses evidence conservatively; it cannot create false success.
-        while len(self._settled_unknown_order) > 100_000:
-            expired = self._settled_unknown_order.popleft()
-            self._settled_unknown.discard(expired)
-
-    def _confirm_unknown_settled(self, device_id: str) -> None:
-        for command_id in self._pending_unknown.pop(device_id, set()):
-            self._record_io_settled(command_id)
 
     def _ensure_worker(self, device_id: str) -> None:
         task = self._workers.get(device_id)
@@ -500,7 +469,7 @@ class QueuedExecutor:
             error_code=code,
         )
 
-    async def _check_before_write(self, entry: _Entry, *, queued: bool) -> bool:
+    async def _check_before_write(self, entry: QueueEntry, *, queued: bool) -> bool:
         if self._fatal or entry.terminal_in_queue:
             return False
         if self._closed:
@@ -523,7 +492,7 @@ class QueuedExecutor:
             return False
         return True
 
-    async def _acquire_gate(self, entry: _Entry) -> bool:
+    async def _acquire_gate(self, entry: QueueEntry) -> bool:
         acquire = asyncio.create_task(self._gate.acquire())
         wakeup = asyncio.create_task(entry.wakeup.wait()) if entry.wakeup else None
         interrupted = False
@@ -563,7 +532,7 @@ class QueuedExecutor:
             return False
         return True
 
-    async def _execute(self, device_id: str, entry: _Entry) -> None:
+    async def _execute(self, device_id: str, entry: QueueEntry) -> None:
         command_id = entry.command.command_id
         if not await self._check_before_write(entry, queued=True):
             return
@@ -603,7 +572,9 @@ class QueuedExecutor:
                     return
             if not await self._check_before_write(entry, queued=False):
                 return
-            group = self._batch_entries(device_id, entry, session)
+            group = select_batch(
+                self._queues[device_id], entry, self._max_batch_points, self._authorize
+            )
             # Each member shares the acquired permit; no queued timeout may
             # race the in-memory T2 transitions.
             for member in group:
@@ -673,7 +644,7 @@ class QueuedExecutor:
                         unsettled=True,
                         started_count=started_count[0],
                     )
-                    self._track_unknown(device_id, changes)
+                    self._evidence.track(device_id, changes)
                     await self._control.complete_many(changes)
                 except _SerialWriteError as exc:
                     if not exc.current_unconfirmed and isinstance(exc.cause, PermissionError):
@@ -699,7 +670,7 @@ class QueuedExecutor:
                         unsettled=False,
                         current_unconfirmed=exc.current_unconfirmed,
                     )
-                    self._track_unknown(device_id, changes)
+                    self._evidence.track(device_id, changes)
                     await self._control.complete_many(changes)
                     self._schedule_auto_isolation(device_id)
                 except Exception as exc:
@@ -712,7 +683,7 @@ class QueuedExecutor:
                         type(exc).__name__,
                         unsettled=True,
                     )
-                    self._track_unknown(device_id, changes)
+                    self._evidence.track(device_id, changes)
                     await self._control.complete_many(changes)
                     self._schedule_auto_isolation(device_id)
                 else:
@@ -734,7 +705,7 @@ class QueuedExecutor:
                             )
                             for member in group
                         )
-                        self._track_unknown(device_id, changes)
+                        self._evidence.track(device_id, changes)
                         await self._control.complete_many(changes)
                         self._schedule_auto_isolation(device_id)
                     else:
@@ -776,7 +747,7 @@ class QueuedExecutor:
                         if uncertain:
                             self._blocked.add(device_id)
                         if uncertain:
-                            self._track_unknown(device_id, changes)
+                            self._evidence.track(device_id, changes)
                         await self._control.complete_many(changes)
                         if uncertain:
                             self._retain_gate(device_id)
@@ -891,30 +862,6 @@ class QueuedExecutor:
                 )
         return tuple(progress)
 
-    def _batch_entries(
-        self, device_id: str, head: _Entry, session: WriteSession
-    ) -> tuple[_Entry, ...]:
-        if self._max_batch_points == 1:
-            return (head,)
-        group = [head]
-        for member in list(self._queues[device_id])[1 : self._max_batch_points]:
-            spec = member.command.spec
-            if (
-                member.terminal_in_queue
-                or member.finished.done()
-                or member.deadline <= time.monotonic()
-                or member.command.caller_id != head.command.caller_id
-                or member.command.request_id != head.command.request_id
-                or member.deadline != head.deadline
-                or spec.expires_at != head.command.spec.expires_at
-                or spec.config_reference != head.command.spec.config_reference
-                or (spec.expires_at is not None and spec.expires_at <= datetime.now(UTC))
-                or not self._authorize(spec)
-            ):
-                break
-            group.append(member)
-        return tuple(group)
-
     async def _await_connect(
         self,
         device_id: str,
@@ -998,7 +945,7 @@ class QueuedExecutor:
             if device_id not in self._reconciling and (
                 device_id in self._recovered_blocked
                 or device_id in self._closing_connections
-                or self._pending_unknown.get(device_id)
+                or self._evidence.pending.get(device_id)
             ):
                 self._schedule_auto_isolation(device_id)
 
@@ -1029,8 +976,8 @@ class QueuedExecutor:
             ids = await self._control.pending_unknown(device_id)
             if not ids:
                 return False
-            self._pending_unknown[device_id].update(ids)
-        pending = tuple(self._pending_unknown.get(device_id, ()))
+            self._evidence.pending[device_id].update(ids)
+        pending = tuple(self._evidence.pending.get(device_id, ()))
         session = self._sessions.get(device_id)
         if session is not None:
             closing = self._isolation_tasks.get(device_id)
@@ -1066,7 +1013,7 @@ class QueuedExecutor:
 
         self._recovered_blocked.discard(device_id)
         self._blocked.discard(device_id)
-        self._confirm_unknown_settled(device_id)
+        self._evidence.confirm(device_id)
         return True
 
     def _release_retained(self, device_id: str) -> None:

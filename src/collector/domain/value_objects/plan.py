@@ -29,3 +29,12 @@ class AcquisitionPlan:
     watchdog_interval: float
     shutdown_timeout: float = 10.0
     health_timeout: float = 1.0
+
+    def initial_intents(self) -> dict[str, str]:
+        """同任务任一设备要求运行时初始意图为运行，已有人工意图由调用方保留。"""
+        intents: dict[str, str] = {}
+        for item in self.devices:
+            intents.setdefault(item.task_id, "STOP")
+            if item.desired_state == "START":
+                intents[item.task_id] = "START"
+        return intents
