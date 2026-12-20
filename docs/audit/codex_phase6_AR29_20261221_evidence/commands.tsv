@@ -1,0 +1,171 @@
+startUTC	endUTC	batch	label	exit	command	stdout	stderr
+2026-12-20T14:31:43+00:00	2026-12-20T14:31:44+00:00	pre	env	0	python3 scripts/dev.py env	pre/env.log	pre/env.err
+2026-12-20T14:31:44+00:00	2026-12-20T14:31:45+00:00	pre	refs	0	git ls-remote origin refs/heads/main refs/heads/feat/system-implementation-20261218	pre/refs.log	pre/refs.err
+2026-12-20T14:31:46+00:00	2026-12-20T14:31:46+00:00	pre	R4	0	sha256sum -c sha256.txt	pre/R4.log	pre/R4.err
+2026-12-20T14:31:46+00:00	2026-12-20T14:31:46+00:00	pre	deps	0	python -m pip list	pre/deps.log	pre/deps.err
+2026-12-20T14:31:46+00:00	2026-12-20T14:31:46+00:00	pre	lock	0	env PYTHONPATH=/tmp/wind6.KECZ/poetry python3 -m poetry check --lock	pre/lock.log	pre/lock.err
+2026-12-20T14:31:46+00:00	2026-12-20T14:31:47+00:00	pre	check	0	python -m pip check	pre/check.log	pre/check.err
+2026-12-20T14:31:47+00:00	2026-12-20T14:31:47+00:00	pre	format	0	ruff format --check src tests scripts	pre/format.log	pre/format.err
+2026-12-20T14:31:47+00:00	2026-12-20T14:31:47+00:00	pre	ruff	0	ruff check src tests scripts typings	pre/ruff.log	pre/ruff.err
+2026-12-20T14:31:47+00:00	2026-12-20T14:31:57+00:00	pre	mypy	1	mypy --no-incremental src	pre/mypy.log	pre/mypy.err
+2026-12-20T14:31:57+00:00	2026-12-20T14:31:57+00:00	pre	imports	1	lint-imports	pre/imports.log	pre/imports.err
+2026-12-20T14:31:57+00:00	2026-12-20T14:31:57+00:00	pre	rpc	0	python3 scripts/generate_rpc.py --check	pre/rpc.log	pre/rpc.err
+2026-12-20T14:31:57+00:00	2026-12-20T14:31:58+00:00	pre	structure	0	python scripts/check_test_structure.py	pre/structure.log	pre/structure.err
+2026-12-20T14:31:58+00:00	2026-12-20T14:31:59+00:00	pre	build	0	env PYTHONPATH=/tmp/wind6.KECZ/poetry python -m poetry build -f wheel -o /tmp/ar29.7qmAP2EB/wheel	pre/build.log	pre/build.err
+2026-12-20T14:31:59+00:00	2026-12-20T14:32:00+00:00	pre	install	0	python -m pip install --no-deps --target /tmp/ar29.7qmAP2EB/site /tmp/ar29.7qmAP2EB/wheel/wind_hub-0.1.0-py3-none-any.whl	pre/install.log	pre/install.err
+2026-12-20T14:32:00+00:00	2026-12-20T14:32:00+00:00	pre	cli	0	env PYTHONPATH=/tmp/ar29.7qmAP2EB/site python -c import cli;print(cli.__file__)	pre/cli.log	pre/cli.err
+2026-12-20T14:32:00+00:00	2026-12-20T14:32:00+00:00	pre	helpmodule	0	python scripts/ci_gate.py module --help	pre/helpmodule.log	pre/helpmodule.err
+2026-12-20T14:32:00+00:00	2026-12-20T14:32:00+00:00	pre	helpperformance	0	python scripts/ci_gate.py performance --help	pre/helpperformance.log	pre/helpperformance.err
+2026-12-20T14:32:00+00:00	2026-12-20T14:32:00+00:00	pre	helprelease	0	python scripts/ci_gate.py release --help	pre/helprelease.log	pre/helprelease.err
+2026-12-20T14:32:00+00:00	2026-12-20T14:32:00+00:00	pre	helpsoak	0	python scripts/ci_gate.py soak --help	pre/helpsoak.log	pre/helpsoak.err
+2026-12-20T14:32:00+00:00	2026-12-20T14:32:00+00:00	pre	helpsystem	0	python scripts/ci_gate.py system --help	pre/helpsystem.log	pre/helpsystem.err
+2026-12-20T14:32:33+00:00	2026-12-20T14:32:33+00:00	pre	importfix	0	lint-imports	pre/importfix.log	pre/importfix.err
+2026-12-20T14:32:33+00:00	2026-12-20T14:32:33+00:00	pre	mypyfix	0	python -m mypy src	pre/mypyfix.log	pre/mypyfix.err
+2026-12-20T14:32:33+00:00	2026-12-20T14:43:56+00:00	pre	ee_0_1	0	env LEVEL=0 SAMPLE=/tmp/ar29.7qmAP2EB/pre/ee_0_1.json python -u /tmp/ar29.7qmAP2EB/pre/fixed.py	pre/ee_0_1.log	pre/ee_0_1.err
+2026-12-20T14:33:10+00:00	2026-12-20T14:33:12+00:00	pre	archscan	0	python /tmp/ar29.7qmAP2EB/pre/archscan.py	pre/archscan.log	pre/archscan.err
+2026-12-20T14:33:10+00:00	2026-12-20T14:34:03+00:00	pre	publisher	0	env STORAGE_WIDE_RESULT_DIR=/tmp/ar29.7qmAP2EB/pre/published python -m pytest -q tests/storage_service/ingestion/test_storage_capacity_publisher.py --junitxml=/tmp/ar29.7qmAP2EB/pre/publisher.xml	pre/publisher.log	pre/publisher.err
+2026-12-20T14:33:12+00:00	2026-12-20T14:33:14+00:00	pre	lockprobe	0	python /tmp/ar29.7qmAP2EB/pre/lockprobe.py	pre/lockprobe.log	pre/lockprobe.err
+2026-12-20T14:33:14+00:00	2026-12-20T14:33:15+00:00	pre	late2	0	python /tmp/ar29.7qmAP2EB/pre/late2.py	pre/late2.log	pre/late2.err
+2026-12-20T14:33:15+00:00	2026-12-20T14:33:15+00:00	pre	cache	0	python /tmp/ar29.7qmAP2EB/pre/cache.py	pre/cache.log	pre/cache.err
+2026-12-20T14:33:15+00:00	2026-12-20T14:33:15+00:00	pre	confirmation	1	python /tmp/ar29.7qmAP2EB/pre/confirmation.py	pre/confirmation.log	pre/confirmation.err
+2026-12-20T14:33:15+00:00	2026-12-20T14:33:15+00:00	pre	extra4	0	python /tmp/ar29.7qmAP2EB/pre/extra4.py	pre/extra4.log	pre/extra4.err
+2026-12-20T14:33:15+00:00	2026-12-20T14:33:19+00:00	pre	assignment	0	python /tmp/ar29.7qmAP2EB/pre/assignment.py	pre/assignment.log	pre/assignment.err
+2026-12-20T14:33:19+00:00	2026-12-20T14:33:23+00:00	pre	physical	0	python /tmp/ar29.7qmAP2EB/pre/physical.py	pre/physical.log	pre/physical.err
+2026-12-20T14:33:23+00:00	2026-12-20T14:33:31+00:00	pre	jobs_final	0	python /tmp/ar29.7qmAP2EB/pre/jobs_final.py	pre/jobs_final.log	pre/jobs_final.err
+2026-12-20T14:33:31+00:00	2026-12-20T14:33:31+00:00	pre	fault5	1	python /tmp/ar29.7qmAP2EB/pre/fault5.py	pre/fault5.log	pre/fault5.err
+2026-12-20T14:33:31+00:00	2026-12-20T14:33:41+00:00	pre	timing	0	python /tmp/ar29.7qmAP2EB/pre/timing.py	pre/timing.log	pre/timing.err
+2026-12-20T14:33:41+00:00	2026-12-20T14:34:04+00:00	pre	rebalance	0	python /tmp/ar29.7qmAP2EB/pre/rebalance.py	pre/rebalance.log	pre/rebalance.err
+2026-12-20T14:33:46+00:00	2026-12-20T14:35:33+00:00	pre	image	0	timeout 900 docker build --progress plain -f deploy/Dockerfile --build-arg WIND_HUB_SOURCE_SHA=c6db3cb5578253714fc1d8182505b62577ad17e5 -t windhub-int:ar29-7qm .	pre/image.log	pre/image.err
+2026-12-20T14:33:58+00:00	2026-12-20T14:33:58+00:00	pre	fault6	1	python /tmp/ar29.7qmAP2EB/pre/fault5.py	pre/fault6.log	pre/fault6.err
+2026-12-20T14:34:03+00:00	2026-12-20T14:35:02+00:00	pre	legacy	1	env STORAGE_WIDE_RESULT_DIR=/tmp/ar29.7qmAP2EB/pre/old python -m pytest -c /tmp/ar29.7qmAP2EB/src/pyproject.toml -q /tmp/ar29.7qmAP2EB/pre/legacy.py --junitxml=/tmp/ar29.7qmAP2EB/pre/legacy.xml	pre/legacy.log	pre/legacy.err
+2026-12-20T14:34:04+00:00	2026-12-20T14:34:05+00:00	pre	projection	0	python -m pytest -c /tmp/ar29.7qmAP2EB/src/pyproject.toml -qs /tmp/ar29.7qmAP2EB/pre/projection.py --junitxml=/tmp/ar29.7qmAP2EB/pre/projection.xml	pre/projection.log	pre/projection.err
+2026-12-20T14:34:05+00:00	2026-12-20T14:34:06+00:00	pre	race	0	python -m pytest -c /tmp/ar29.7qmAP2EB/src/pyproject.toml -qs /tmp/ar29.7qmAP2EB/pre/race.py --junitxml=/tmp/ar29.7qmAP2EB/pre/race.xml	pre/race.log	pre/race.err
+2026-12-20T14:34:05+00:00	2026-12-20T14:34:07+00:00	pre	confirm	1	python /tmp/ar29.7qmAP2EB/pre/adapt/confirmation.py	pre/confirm.log	pre/confirm.err
+2026-12-20T14:34:06+00:00	2026-12-20T14:34:08+00:00	pre	SIG_DFL	0	"python -c import os,signal,sys; signal.signal(signal.SIGINT,getattr(signal,sys.argv[1])); os.execv(sys.executable,[sys.executable,""-m"",""pytest"",""-q"",*sys.argv[2:]]) SIG_DFL tests/cli/deployment/test_rpc_commands.py::test_watch_slow_cli_process_interrupt_and_explicit_recovery --junitxml=/tmp/ar29.7qmAP2EB/pre/SIG_DFL.xml"	pre/SIG_DFL.log	pre/SIG_DFL.err
+2026-12-20T14:34:07+00:00	2026-12-20T14:34:08+00:00	pre	fault7	0	python /tmp/ar29.7qmAP2EB/pre/adapt/fault5.py	pre/fault7.log	pre/fault7.err
+2026-12-20T14:34:08+00:00	2026-12-20T14:34:09+00:00	frontend	npmci	217	npm ci --no-audit --no-fund	frontend/npmci.log	frontend/npmci.err
+2026-12-20T14:34:08+00:00	2026-12-20T14:34:10+00:00	pre	SIG_IGN	0	"python -c import os,signal,sys; signal.signal(signal.SIGINT,getattr(signal,sys.argv[1])); os.execv(sys.executable,[sys.executable,""-m"",""pytest"",""-q"",*sys.argv[2:]]) SIG_IGN tests/cli/deployment/test_rpc_commands.py::test_watch_slow_cli_process_interrupt_and_explicit_recovery --junitxml=/tmp/ar29.7qmAP2EB/pre/SIG_IGN.xml"	pre/SIG_IGN.log	pre/SIG_IGN.err
+2026-12-20T14:34:09+00:00	2026-12-20T14:34:26+00:00	frontend	types	2	npm exec -- vue-tsc --noEmit	frontend/types.log	frontend/types.err
+2026-12-20T14:34:10+00:00	2026-12-20T14:45:32+00:00	pre	rate	1	env LEVEL=1 SAMPLE=/tmp/ar29.7qmAP2EB/pre/rate.json python -u /tmp/ar29.7qmAP2EB/pre/stairs.py	pre/rate.log	pre/rate.err
+2026-12-20T14:34:26+00:00	2026-12-20T14:34:26+00:00	frontend	lint	127	npm run lint	frontend/lint.log	frontend/lint.err
+2026-12-20T14:34:26+00:00	2026-12-20T14:34:27+00:00	frontend	format:check	127	npm run format:check	frontend/format:check.log	frontend/format:check.err
+2026-12-20T14:34:27+00:00	2026-12-20T14:34:28+00:00	frontend	check:api	1	npm run check:api	frontend/check:api.log	frontend/check:api.err
+2026-12-20T14:34:28+00:00	2026-12-20T14:34:28+00:00	frontend	build	127	npm run build	frontend/build.log	frontend/build.err
+2026-12-20T14:34:28+00:00	2026-12-20T14:34:28+00:00	frontend	test	127	npm run test	frontend/test.log	frontend/test.err
+2026-12-20T14:34:28+00:00	2026-12-20T14:34:29+00:00	frontend	test:e2e	1	npm run test:e2e	frontend/test:e2e.log	frontend/test:e2e.err
+2026-12-20T14:34:29+00:00	2026-12-20T14:34:30+00:00	frontend	test:e2e:mock	1	npm run test:e2e:mock	frontend/test:e2e:mock.log	frontend/test:e2e:mock.err
+2026-12-20T14:34:30+00:00	2026-12-20T14:34:30+00:00	frontend	test:e2e:real	1	npm run test:e2e:real	frontend/test:e2e:real.log	frontend/test:e2e:real.err
+2026-12-20T14:34:40+00:00	2026-12-20T14:34:41+00:00	pre	confirmed	0	python /tmp/ar29.7qmAP2EB/pre/confirmed.py	pre/confirmed.log	pre/confirmed.err
+2026-12-20T14:34:41+00:00	2026-12-20T14:34:41+00:00	pre	ports	0	python /tmp/ar29.7qmAP2EB/pre/ports.py	pre/ports.log	pre/ports.err
+2026-12-20T14:34:41+00:00	2026-12-20T14:35:40+00:00	pre	storage15	0	python -m pytest tests/storage_service/ingestion/test_missing_wide_table_real.py -q --junitxml=/tmp/ar29.7qmAP2EB/pre/storage15.xml	pre/storage15.log	pre/storage15.err
+2026-12-20T14:35:02+00:00	2026-12-20T14:35:02+00:00	pre	broker128	1	env STORAGE_WIDE_PRODUCER_MAX_INFLIGHT=128 STORAGE_WIDE_RESULT_DIR=/tmp/ar29.7qmAP2EB/pre/observed python /tmp/ar29.7qmAP2EB/pre/broker.py	pre/broker128.log	pre/broker128.err
+2026-12-20T14:35:02+00:00	2026-12-20T14:35:02+00:00	pre	broker256	1	env STORAGE_WIDE_PRODUCER_MAX_INFLIGHT=256 STORAGE_WIDE_RESULT_DIR=/tmp/ar29.7qmAP2EB/pre/observed python /tmp/ar29.7qmAP2EB/pre/broker.py	pre/broker256.log	pre/broker256.err
+2026-12-20T14:35:02+00:00	2026-12-20T14:35:02+00:00	pre	broker64	1	env STORAGE_WIDE_PRODUCER_MAX_INFLIGHT=64 STORAGE_WIDE_RESULT_DIR=/tmp/ar29.7qmAP2EB/pre/observed python /tmp/ar29.7qmAP2EB/pre/broker.py	pre/broker64.log	pre/broker64.err
+2026-12-20T14:35:10+00:00	2026-12-20T14:36:21+00:00	pre	diag64	0	env STORAGE_WIDE_PRODUCER_MAX_INFLIGHT=64 STORAGE_WIDE_RESULT_DIR=/tmp/ar29.7qmAP2EB/pre/observed python /tmp/ar29.7qmAP2EB/pre/broker.py	pre/diag64.log	pre/diag64.err
+2026-12-20T14:35:28+00:00	2026-12-20T14:35:28+00:00	pre	R2	0	sha256sum -c sha256.txt	pre/R2.log	pre/R2.err
+2026-12-20T14:35:28+00:00	2026-12-20T14:35:28+00:00	pre	R3	0	sha256sum -c sha256.txt	pre/R3.log	pre/R3.err
+2026-12-20T14:35:28+00:00	2026-12-20T14:35:47+00:00	pre	mypy_clean	0	python -m mypy --no-incremental src	pre/mypy_clean.log	pre/mypy_clean.err
+2026-12-20T14:35:33+00:00	2026-12-20T14:37:01+00:00	pre	webimage	0	docker build --progress plain -f deploy/web.Dockerfile --build-arg WINDHUB_IMAGE=windhub-int:ar29-7qm -t windhub-web:ar29-7qm .	pre/webimage.log	pre/webimage.err
+2026-12-20T14:35:47+00:00	2026-12-20T14:35:59+00:00	formal	collection	0	/tmp/ar29.7qmAP2EB/src python -m pytest -p scripts.gate_nodes tests --collect-only -q	formal/logs/collection.log	combined
+2026-12-20T14:36:21+00:00	2026-12-20T14:37:21+00:00	pre	diag128	0	env STORAGE_WIDE_PRODUCER_MAX_INFLIGHT=128 STORAGE_WIDE_RESULT_DIR=/tmp/ar29.7qmAP2EB/pre/observed python /tmp/ar29.7qmAP2EB/pre/broker.py	pre/diag128.log	pre/diag128.err
+2026-12-20T14:36:45+00:00	2026-12-20T14:36:46+00:00	pre	ids	1	"docker image inspect --format {{.Id}} {{index .Config.Labels ""org.opencontainers.image.revision""}} windhub-int:ar29-7qm windhub-web:ar29-7qm"	pre/ids.log	pre/ids.err
+2026-12-20T14:37:03+00:00	2026-12-20T14:37:03+00:00	pre	images	0	"docker image inspect --format {{.Id}} {{index .Config.Labels ""org.opencontainers.image.revision""}} windhub-int:ar29-7qm windhub-web:ar29-7qm"	pre/images.log	pre/images.err
+2026-12-20T14:37:03+00:00	2026-12-20T14:37:08+00:00	pre	tls	1	python /tmp/ar29.7qmAP2EB/pre/tls.py windhub-web:ar29-7qm	pre/tls.log	pre/tls.err
+2026-12-20T14:37:05+00:00	2026-12-20T14:37:05+00:00	pre	special	4	python -m pytest -q tests/web_server tests/deployment tests/core/architecture tests/scripts/ci/test_ci_gate_module_system.py tests/contracts/test_web_preferences.py --junitxml=/tmp/ar29.7qmAP2EB/pre/special.xml	pre/special.log	pre/special.err
+2026-12-20T14:37:08+00:00	2026-12-20T14:37:14+00:00	pre	restart	1	python /tmp/ar29.7qmAP2EB/pre/container.py windhub-web:ar29-7qm	pre/restart.log	pre/restart.err
+2026-12-20T14:37:21+00:00	2026-12-20T14:38:34+00:00	pre	diag256	0	env STORAGE_WIDE_PRODUCER_MAX_INFLIGHT=256 STORAGE_WIDE_RESULT_DIR=/tmp/ar29.7qmAP2EB/pre/observed python /tmp/ar29.7qmAP2EB/pre/broker.py	pre/diag256.log	pre/diag256.err
+2026-12-20T14:37:23+00:00	2026-12-20T14:37:25+00:00	pre	tls2	1	python /tmp/ar29.7qmAP2EB/pre/tls2.py windhub-web:ar29-7qm	pre/tls2.log	pre/tls2.err
+2026-12-20T14:37:23+00:00	2026-12-20T14:38:21+00:00	pre	scoped	0	python -m pytest -q tests/cli/deployment tests/scripts/deployment tests/core/architecture tests/scripts/ci/test_ci_gate_module_system.py tests/contracts/test_web_preferences.py --junitxml=/tmp/ar29.7qmAP2EB/pre/scoped.xml	pre/scoped.log	pre/scoped.err
+2026-12-20T14:37:40+00:00	2026-12-20T14:39:18+00:00	pre	int2	0	docker build --progress plain -f /tmp/ar29.7qmAP2EB/context/deploy/Dockerfile --build-arg WIND_HUB_SOURCE_SHA=c6db3cb5578253714fc1d8182505b62577ad17e5 -t windhub-int:ar29-7qm-b /tmp/ar29.7qmAP2EB/context	pre/int2.log	pre/int2.err
+2026-12-20T14:38:03+00:00	2026-12-20T14:38:04+00:00	pre	actual	0	python /tmp/ar29.7qmAP2EB/pre/actual.py	pre/actual.log	pre/actual.err
+2026-12-20T14:38:57+00:00	2026-12-20T14:39:26+00:00	pre	neg	0	python /tmp/ar29.7qmAP2EB/pre/neg.py	pre/neg.log	pre/neg.err
+2026-12-20T14:39:18+00:00	2026-12-20T14:41:19+00:00	pre	web2	1	docker build --progress plain -f /tmp/ar29.7qmAP2EB/context/deploy/web.Dockerfile --build-arg WINDHUB_IMAGE=windhub-int:ar29-7qm-b -t windhub-web:ar29-7qm-b /tmp/ar29.7qmAP2EB/context	pre/web2.log	pre/web2.err
+2026-12-20T14:39:20+00:00	2026-12-20T14:39:37+00:00	web2	npmci	0	npm ci --no-audit --no-fund	web2/npmci.log	web2/npmci.err
+2026-12-20T14:39:34+00:00	2026-12-20T14:39:48+00:00	pre	cold	0	python -m pytest -q tests/energy_evaluator/test_ingest.py::test_kafka_group_recovers_pending_window --junitxml=/tmp/ar29.7qmAP2EB/pre/cold.xml	pre/cold.log	pre/cold.err
+2026-12-20T14:39:37+00:00	2026-12-20T14:39:54+00:00	web2	types	0	npm exec -- vue-tsc --noEmit	web2/types.log	web2/types.err
+2026-12-20T14:39:48+00:00	2026-12-20T14:40:43+00:00	pre	cross	0	python -m pytest -q tests/cross_module/test_kafka_storage_commit.py --junitxml=/tmp/ar29.7qmAP2EB/pre/cross.xml	pre/cross.log	pre/cross.err
+2026-12-20T14:39:54+00:00	2026-12-20T14:40:07+00:00	web2	lint	0	npm run lint	web2/lint.log	web2/lint.err
+2026-12-20T14:40:07+00:00	2026-12-20T14:40:17+00:00	web2	format:check	0	npm run format:check	web2/format:check.log	web2/format:check.err
+2026-12-20T14:40:17+00:00	2026-12-20T14:40:18+00:00	web2	check:api	0	npm run check:api	web2/check:api.log	web2/check:api.err
+2026-12-20T14:40:18+00:00	2026-12-20T14:40:33+00:00	web2	test	0	npm run test	web2/test.log	web2/test.err
+2026-12-20T14:40:33+00:00	2026-12-20T14:41:02+00:00	web2	build	0	npm run build	web2/build.log	web2/build.err
+2026-12-20T14:40:42+00:00	2026-12-20T14:40:45+00:00	pre	cmdlock	1	python /tmp/ar29.7qmAP2EB/pre/cmdlock.py	pre/cmdlock.log	pre/cmdlock.err
+2026-12-20T14:40:52+00:00	2026-12-20T14:40:55+00:00	pre	cmdlock2	1	python /tmp/ar29.7qmAP2EB/pre/cmdlock2.py	pre/cmdlock2.log	pre/cmdlock2.err
+2026-12-20T14:40:55+00:00	2026-12-20T14:40:56+00:00	pre	actual2	0	python /tmp/ar29.7qmAP2EB/pre/actual2.py	pre/actual2.log	pre/actual2.err
+2026-12-20T14:41:02+00:00	2026-12-20T14:41:11+00:00	web2	test:e2e	0	npm run test:e2e	web2/test:e2e.log	web2/test:e2e.err
+2026-12-20T14:41:11+00:00	2026-12-20T14:41:18+00:00	web2	test:e2e:mock	0	npm run test:e2e:mock	web2/test:e2e:mock.log	web2/test:e2e:mock.err
+2026-12-20T14:41:18+00:00	2026-12-20T14:41:25+00:00	web2	test:e2e:real	0	npm run test:e2e:real	web2/test:e2e:real.log	web2/test:e2e:real.err
+2026-12-20T14:41:19+00:00	2026-12-20T14:41:19+00:00	pre	images2	1	"docker image inspect --format {{.Id}} {{index .Config.Labels ""org.opencontainers.image.revision""}} windhub-int:ar29-7qm-b windhub-web:ar29-7qm-b"	pre/images2.log	pre/images2.err
+2026-12-20T14:41:30+00:00	2026-12-20T14:43:27+00:00	pre	web3	1	docker build --progress plain -f /tmp/ar29.7qmAP2EB/context/deploy/web.Dockerfile --build-arg WINDHUB_IMAGE=windhub-int:ar29-7qm-b -t windhub-web:ar29-7qm-b /tmp/ar29.7qmAP2EB/context	pre/web3.log	pre/web3.err
+2026-12-20T14:41:46+00:00	2026-12-20T14:43:05+00:00	formal	module-core	0	/tmp/ar29.7qmAP2EB/src python scripts/ci_gate.py module --module core --part all --record /tmp/wind-hub-ar29.0Hni3Xdv/modules.json	formal/logs/module-core.log	combined
+2026-12-20T14:43:05+00:00	2026-12-20T14:43:35+00:00	formal	module-configuration_service	0	/tmp/ar29.7qmAP2EB/src python scripts/ci_gate.py module --module configuration_service --part all --record /tmp/wind-hub-ar29.0Hni3Xdv/modules.json	formal/logs/module-configuration_service.log	combined
+2026-12-20T14:43:27+00:00	2026-12-20T14:43:27+00:00	pre	stage	0	python /tmp/ar29.7qmAP2EB/pre/stage.py	pre/stage.log	pre/stage.err
+2026-12-20T14:43:27+00:00	2026-12-20T14:45:21+00:00	pre	web4	1	docker build --progress plain -f /tmp/ar29.7qmAP2EB/context/deploy/web.Dockerfile --build-arg WINDHUB_IMAGE=windhub-int:ar29-7qm-b -t windhub-web:ar29-7qm-b /tmp/ar29.7qmAP2EB/context	pre/web4.log	pre/web4.err
+2026-12-20T14:43:35+00:00	2026-12-20T14:44:21+00:00	formal	module-collector	0	/tmp/ar29.7qmAP2EB/src python scripts/ci_gate.py module --module collector --part all --record /tmp/wind-hub-ar29.0Hni3Xdv/modules.json	formal/logs/module-collector.log	combined
+2026-12-20T14:43:56+00:00	2026-12-20T14:54:38+00:00	pre	ee_0_2	0	env LEVEL=0 SAMPLE=/tmp/ar29.7qmAP2EB/pre/ee_0_2.json python -u /tmp/ar29.7qmAP2EB/pre/fixed.py	pre/ee_0_2.log	pre/ee_0_2.err
+2026-12-20T14:44:21+00:00	2026-12-20T14:45:53+00:00	formal	module-commander	1	/tmp/ar29.7qmAP2EB/src python scripts/ci_gate.py module --module commander --part all --record /tmp/wind-hub-ar29.0Hni3Xdv/modules.json	formal/logs/module-commander.log	combined
+2026-12-20T14:44:30+00:00	2026-12-20T14:46:26+00:00	pre	desktop	0	python /tmp/ar29.7qmAP2EB/pre/desktop.py	pre/desktop.log	pre/desktop.err
+2026-12-20T14:44:49+00:00	2026-12-20T14:44:55+00:00	pre	markers	0	python /tmp/ar29.7qmAP2EB/pre/markers.py	pre/markers.log	pre/markers.err
+2026-12-20T14:45:21+00:00	2026-12-20T14:47:19+00:00	pre	web5	1	docker build --progress plain -f /tmp/ar29.7qmAP2EB/context/deploy/web.Dockerfile --build-arg WINDHUB_IMAGE=windhub-int:ar29-7qm-b -t windhub-web:ar29-7qm-b /tmp/ar29.7qmAP2EB/context	pre/web5.log	pre/web5.err
+2026-12-20T14:45:53+00:00	2026-12-20T14:47:51+00:00	formal	module-sink_service	1	/tmp/ar29.7qmAP2EB/src python scripts/ci_gate.py module --module sink_service --part all --record /tmp/wind-hub-ar29.0Hni3Xdv/modules.json	formal/logs/module-sink_service.log	combined
+2026-12-20T14:46:26+00:00	2026-12-20T14:47:44+00:00	pre	mobile	0	python /tmp/ar29.7qmAP2EB/pre/mobile.py	pre/mobile.log	pre/mobile.err
+2026-12-20T14:46:55+00:00	2026-12-20T14:46:55+00:00	pre	rules	0	python /tmp/ar29.7qmAP2EB/pre/rules.py	pre/rules.log	pre/rules.err
+2026-12-20T14:46:55+00:00	2026-12-20T14:46:55+00:00	pre	wheelbytes	0	python /tmp/ar29.7qmAP2EB/pre/wheel.py	pre/wheelbytes.log	pre/wheelbytes.err
+2026-12-20T14:47:21+00:00	2026-12-20T14:49:10+00:00	pre	web6	1	timeout 1200 docker build --progress plain --secret id=pip_conf,src=/tmp/ar29.7qmAP2EB/pre/pip.conf -f /tmp/ar29.7qmAP2EB/context/deploy/web.Dockerfile --build-arg WINDHUB_IMAGE=windhub-int:ar29-7qm-b -t windhub-web:ar29-7qm-b /tmp/ar29.7qmAP2EB/context	pre/web6.log	pre/web6.err
+2026-12-20T14:47:44+00:00	2026-12-20T14:48:03+00:00	pre	managed	1	python /tmp/ar29.7qmAP2EB/pre/managed.py	pre/managed.log	pre/managed.err
+2026-12-20T14:47:48+00:00	2026-12-20T14:48:03+00:00	pre	fixture	0	python -m pytest -q tests/sink_service/delivery/test_jetstream_dlq_real.py --junitxml=/tmp/ar29.7qmAP2EB/pre/fixture.xml	pre/fixture.log	pre/fixture.err
+2026-12-20T14:47:51+00:00	2026-12-20T15:46:39+00:00	formal	module-storage_service	1	/tmp/ar29.7qmAP2EB/src bash /tmp/ar29.7qmAP2EB/td.sh storage python scripts/ci_gate.py module --module storage_service --part all --record /tmp/wind-hub-ar29.0Hni3Xdv/modules.json	formal/logs/module-storage_service.log	combined
+2026-12-20T14:48:22+00:00	2026-12-20T14:48:24+00:00	pre	baseline	0	python /tmp/ar29.7qmAP2EB/pre/baseline.py	pre/baseline.log	pre/baseline.err
+2026-12-20T14:49:12+00:00	2026-12-20T14:49:12+00:00	pre	compare	1	python /tmp/ar29.7qmAP2EB/pre/compare.py	pre/compare.log	pre/compare.err
+2026-12-20T14:49:12+00:00	2026-12-20T14:49:12+00:00	pre	window	0	python /tmp/ar29.7qmAP2EB/pre/window.py	pre/window.log	pre/window.err
+2026-12-20T14:49:12+00:00	2026-12-20T14:49:13+00:00	pre	forward	0	python /tmp/ar29.7qmAP2EB/pre/forward.py	pre/forward.log	pre/forward.err
+2026-12-20T14:49:14+00:00	2026-12-20T14:49:15+00:00	pre	reverse	0	python /tmp/ar29.7qmAP2EB/pre/reverse.py	pre/reverse.log	pre/reverse.err
+2026-12-20T14:49:15+00:00	2026-12-20T14:49:16+00:00	pre	farmcheck	0	python /tmp/ar29.7qmAP2EB/pre/farmcheck.py	pre/farmcheck.log	pre/farmcheck.err
+2026-12-20T14:49:16+00:00	2026-12-20T14:49:18+00:00	pre	isolation	0	python /tmp/ar29.7qmAP2EB/pre/isolation.py	pre/isolation.log	pre/isolation.err
+2026-12-20T14:49:18+00:00	2026-12-20T14:49:20+00:00	pre	material	0	python /tmp/ar29.7qmAP2EB/pre/material.py	pre/material.log	pre/material.err
+2026-12-20T14:49:20+00:00	2026-12-20T14:49:20+00:00	pre	equiv	0	python /tmp/ar29.7qmAP2EB/pre/equiv.py	pre/equiv.log	pre/equiv.err
+2026-12-20T14:49:25+00:00	2026-12-20T14:49:26+00:00	pre	schema	0	python /tmp/ar29.7qmAP2EB/pre/schema.py	pre/schema.log	pre/schema.err
+2026-12-20T14:49:26+00:00	2026-12-20T14:49:29+00:00	pre	order	0	python /tmp/ar29.7qmAP2EB/pre/order.py	pre/order.log	pre/order.err
+2026-12-20T14:49:26+00:00	2026-12-20T14:50:09+00:00	pre	webdiag	0	docker build --progress plain --build-context wheels=/tmp/wind6.KECZ/ui-build/wheels -f /tmp/ar29.7qmAP2EB/pre/web-local.Dockerfile --build-arg WINDHUB_IMAGE=windhub-int:ar29-7qm-b -t windhub-web:ar29-7qm-diag /tmp/ar29.7qmAP2EB/context	pre/webdiag.log	pre/webdiag.err
+2026-12-20T14:49:53+00:00	2026-12-20T14:49:54+00:00	pre	oldevents	0	env PYTHONPATH=/tmp/ar29.7qmAP2EB/prior/src:/tmp/ar29.7qmAP2EB/prior python /tmp/ar29.7qmAP2EB/pre/equiv.py	pre/oldevents.log	pre/oldevents.err
+2026-12-20T14:49:54+00:00	2026-12-20T14:49:54+00:00	pre	compared	0	python /tmp/ar29.7qmAP2EB/pre/compare2.py	pre/compared.log	pre/compared.err
+2026-12-20T14:49:54+00:00	2026-12-20T14:53:35+00:00	pre	managed2	0	python /tmp/ar29.7qmAP2EB/pre/managed2.py	pre/managed2.log	pre/managed2.err
+2026-12-20T14:50:09+00:00	2026-12-20T14:50:09+00:00	pre	diagid	0	"docker image inspect --format {{.Id}} {{index .Config.Labels ""org.opencontainers.image.revision""}} windhub-web:ar29-7qm-diag"	pre/diagid.log	pre/diagid.err
+2026-12-20T14:50:09+00:00	2026-12-20T14:50:21+00:00	pre	tlsdiag	0	python /tmp/ar29.7qmAP2EB/pre/tls2.py windhub-web:ar29-7qm-diag	pre/tlsdiag.log	pre/tlsdiag.err
+2026-12-20T14:50:21+00:00	2026-12-20T14:50:32+00:00	pre	restartdiag	0	python /tmp/ar29.7qmAP2EB/pre/container.py windhub-web:ar29-7qm-diag	pre/restartdiag.log	pre/restartdiag.err
+2026-12-20T14:50:23+00:00	2026-12-20T14:50:50+00:00	pre	hard	0	python -u /tmp/ar29.7qmAP2EB/pre/hard.py	pre/hard.log	pre/hard.err
+2026-12-20T14:51:11+00:00	2026-12-20T14:51:11+00:00	pre	flows	0	python /tmp/ar29.7qmAP2EB/pre/flows.py	pre/flows.log	pre/flows.err
+2026-12-20T14:54:16+00:00	2026-12-20T14:56:05+00:00	pre	web7	1	timeout 720 docker build --progress plain -f /tmp/ar29.7qmAP2EB/context/deploy/web.Dockerfile --build-arg WINDHUB_IMAGE=windhub-int:ar29-7qm-b -t windhub-web:ar29-7qm-b /tmp/ar29.7qmAP2EB/context	pre/web7.log	pre/web7.err
+2026-12-20T14:54:38+00:00	2026-12-20T15:05:01+00:00	pre	ee_0_3	0	env LEVEL=0 SAMPLE=/tmp/ar29.7qmAP2EB/pre/ee_0_3.json python -u /tmp/ar29.7qmAP2EB/pre/fixed.py	pre/ee_0_3.log	pre/ee_0_3.err
+2026-12-20T14:56:05+00:00	2026-12-20T14:57:52+00:00	pre	web8	1	timeout 720 docker build --progress plain -f /tmp/ar29.7qmAP2EB/context/deploy/web.Dockerfile --build-arg WINDHUB_IMAGE=windhub-int:ar29-7qm-b -t windhub-web:ar29-7qm-b /tmp/ar29.7qmAP2EB/context	pre/web8.log	pre/web8.err
+2026-12-20T15:05:01+00:00	2026-12-20T15:15:20+00:00	pre	ee_1_1	0	env LEVEL=1 SAMPLE=/tmp/ar29.7qmAP2EB/pre/ee_1_1.json python -u /tmp/ar29.7qmAP2EB/pre/fixed.py	pre/ee_1_1.log	pre/ee_1_1.err
+2026-12-20T15:15:20+00:00	2026-12-20T15:25:36+00:00	pre	ee_1_2	0	env LEVEL=1 SAMPLE=/tmp/ar29.7qmAP2EB/pre/ee_1_2.json python -u /tmp/ar29.7qmAP2EB/pre/fixed.py	pre/ee_1_2.log	pre/ee_1_2.err
+2026-12-20T15:17:49+00:00	2026-12-20T15:17:53+00:00	pre	portchange	0	bash /tmp/ar29.7qmAP2EB/pre/portchange.sh	pre/portchange.log	pre/portchange.err
+2026-12-20T15:19:49+00:00	2026-12-20T15:19:49+00:00	pre	taosdump	0	taosdump -V	pre/taosdump.log	pre/taosdump.err
+2026-12-20T15:25:36+00:00	2026-12-20T15:35:53+00:00	pre	ee_1_3	0	env LEVEL=1 SAMPLE=/tmp/ar29.7qmAP2EB/pre/ee_1_3.json python -u /tmp/ar29.7qmAP2EB/pre/fixed.py	pre/ee_1_3.log	pre/ee_1_3.err
+2026-12-20T15:35:53+00:00	2026-12-20T15:46:09+00:00	pre	ee_2_1	0	env LEVEL=2 SAMPLE=/tmp/ar29.7qmAP2EB/pre/ee_2_1.json python -u /tmp/ar29.7qmAP2EB/pre/fixed.py	pre/ee_2_1.log	pre/ee_2_1.err
+2026-12-20T15:46:09+00:00	2026-12-20T15:56:26+00:00	pre	ee_2_2	0	env LEVEL=2 SAMPLE=/tmp/ar29.7qmAP2EB/pre/ee_2_2.json python -u /tmp/ar29.7qmAP2EB/pre/fixed.py	pre/ee_2_2.log	pre/ee_2_2.err
+2026-12-20T15:46:40+00:00	2026-12-20T15:47:17+00:00	formal	module-industrial_gateway	0	/tmp/ar29.7qmAP2EB/src python scripts/ci_gate.py module --module industrial_gateway --part all --record /tmp/wind-hub-ar29.0Hni3Xdv/modules.json	formal/logs/module-industrial_gateway.log	combined
+2026-12-20T15:46:45+00:00	2026-12-20T16:47:39+00:00	diagnostic	storage	0	bash /tmp/ar29.7qmAP2EB/diagtd.sh retest python scripts/ci_gate.py module --module storage_service --part all --record /tmp/ar29.7qmAP2EB/diagnostic/modules.json	diagnostic/storage.log	diagnostic/storage.err
+2026-12-20T15:47:17+00:00	2026-12-20T15:47:30+00:00	formal	module-data_generator	0	/tmp/ar29.7qmAP2EB/src python scripts/ci_gate.py module --module data_generator --part all --record /tmp/wind-hub-ar29.0Hni3Xdv/modules.json	formal/logs/module-data_generator.log	combined
+2026-12-20T15:47:31+00:00	2026-12-20T15:48:47+00:00	formal	module-energy_manager	0	/tmp/ar29.7qmAP2EB/src python scripts/ci_gate.py module --module energy_manager --part all --record /tmp/wind-hub-ar29.0Hni3Xdv/modules.json	formal/logs/module-energy_manager.log	combined
+2026-12-20T15:48:47+00:00	2026-12-20T15:49:26+00:00	formal	module-energy_evaluator	1	/tmp/ar29.7qmAP2EB/src python scripts/ci_gate.py module --module energy_evaluator --part all --record /tmp/wind-hub-ar29.0Hni3Xdv/modules.json	formal/logs/module-energy_evaluator.log	combined
+2026-12-20T15:49:27+00:00	2026-12-20T15:50:33+00:00	formal	module-cli	1	/tmp/ar29.7qmAP2EB/src python scripts/ci_gate.py module --module cli --part all --record /tmp/wind-hub-ar29.0Hni3Xdv/modules.json	formal/logs/module-cli.log	combined
+2026-12-20T15:50:33+00:00	2026-12-20T15:51:08+00:00	formal	module-contracts	0	/tmp/ar29.7qmAP2EB/src python scripts/ci_gate.py module --module contracts --part all --record /tmp/wind-hub-ar29.0Hni3Xdv/modules.json	formal/logs/module-contracts.log	combined
+2026-12-20T15:51:08+00:00	2026-12-20T15:51:58+00:00	formal	module-deployment	1	/tmp/ar29.7qmAP2EB/src python scripts/ci_gate.py module --module deployment --part all --record /tmp/wind-hub-ar29.0Hni3Xdv/modules.json --review /tmp/wind-hub-ar29.0Hni3Xdv/deployment.json	formal/logs/module-deployment.log	combined
+2026-12-20T15:51:58+00:00	2026-12-20T15:52:11+00:00	formal	module-web_server	1	/tmp/ar29.7qmAP2EB/src python scripts/ci_gate.py module --module web_server --part all --record /tmp/wind-hub-ar29.0Hni3Xdv/modules.json --review /tmp/wind-hub-ar29.0Hni3Xdv/web_server.json	formal/logs/module-web_server.log	combined
+2026-12-20T15:52:11+00:00	2026-12-20T15:53:02+00:00	formal	module-web_admin	1	/tmp/ar29.7qmAP2EB/src python scripts/ci_gate.py module --module web_admin --part all --record /tmp/wind-hub-ar29.0Hni3Xdv/modules.json --review /tmp/wind-hub-ar29.0Hni3Xdv/web_admin.json	formal/logs/module-web_admin.log	combined
+2026-12-20T15:53:24+00:00	2026-12-20T15:57:34+00:00	formal	system	1	/tmp/ar29.7qmAP2EB/src bash /tmp/ar29.7qmAP2EB/ns.sh python scripts/ci_gate.py system --part all --modules-manifest /tmp/wind-hub-ar29.0Hni3Xdv/modules.json	formal/logs/system.log	combined
+2026-12-20T15:53:41+00:00	2026-12-20T15:53:41+00:00	pre	manifest	0	python /tmp/ar29.7qmAP2EB/pre/manifest.py	pre/manifest.log	pre/manifest.err
+2026-12-20T15:56:26+00:00	2026-12-20T16:06:44+00:00	pre	ee_2_3	0	env LEVEL=2 SAMPLE=/tmp/ar29.7qmAP2EB/pre/ee_2_3.json python -u /tmp/ar29.7qmAP2EB/pre/fixed.py	pre/ee_2_3.log	pre/ee_2_3.err
+2026-12-20T15:57:34+00:00	2026-12-20T16:23:47+00:00	formal	release	1	/tmp/ar29.7qmAP2EB/src bash /tmp/ar29.7qmAP2EB/stable.sh release python scripts/ci_gate.py release --part all --evidence-dir /tmp/wind-hub-ar29.0Hni3Xdv/release	formal/logs/release.log	combined
+2026-12-20T16:06:44+00:00	2026-12-20T16:17:09+00:00	pre	ee_3_1	0	env LEVEL=3 SAMPLE=/tmp/ar29.7qmAP2EB/pre/ee_3_1.json python -u /tmp/ar29.7qmAP2EB/pre/fixed.py	pre/ee_3_1.log	pre/ee_3_1.err
+2026-12-20T16:17:09+00:00	2026-12-20T16:27:37+00:00	pre	ee_3_2	0	env LEVEL=3 SAMPLE=/tmp/ar29.7qmAP2EB/pre/ee_3_2.json python -u /tmp/ar29.7qmAP2EB/pre/fixed.py	pre/ee_3_2.log	pre/ee_3_2.err
+2026-12-20T16:23:47+00:00	2026-12-20T16:33:21+00:00	formal	performance	0	/tmp/ar29.7qmAP2EB/src bash /tmp/ar29.7qmAP2EB/stable.sh performance python scripts/ci_gate.py performance --output /tmp/wind-hub-ar29.0Hni3Xdv/performance.xml	formal/logs/performance.log	combined
+2026-12-20T16:27:37+00:00	2026-12-20T16:38:05+00:00	pre	ee_3_3	0	env LEVEL=3 SAMPLE=/tmp/ar29.7qmAP2EB/pre/ee_3_3.json python -u /tmp/ar29.7qmAP2EB/pre/fixed.py	pre/ee_3_3.log	pre/ee_3_3.err
+2026-12-20T16:33:21+00:00	2026-12-20T16:36:46+00:00	formal	reliability	1	/tmp/ar29.7qmAP2EB/src bash /tmp/ar29.7qmAP2EB/stable.sh reliability python scripts/ci_gate.py soak --output /tmp/wind-hub-ar29.0Hni3Xdv/reliability.xml	formal/logs/reliability.log	combined
+2026-12-20T16:36:46+00:00	2026-12-20T16:36:46+00:00	formal	nodes	1	/tmp/ar29.7qmAP2EB/src python scripts/gate_nodes.py /tmp/wind-hub-ar29.0Hni3Xdv/nodes c6db3cb5578253714fc1d8182505b62577ad17e5	formal/logs/nodes.log	combined
+2026-12-20T16:38:05+00:00	2026-12-20T16:48:35+00:00	pre	ee_4_1	0	env LEVEL=4 SAMPLE=/tmp/ar29.7qmAP2EB/pre/ee_4_1.json python -u /tmp/ar29.7qmAP2EB/pre/fixed.py	pre/ee_4_1.log	pre/ee_4_1.err
+2026-12-20T16:48:35+00:00	2026-12-20T16:59:05+00:00	pre	ee_4_2	0	env LEVEL=4 SAMPLE=/tmp/ar29.7qmAP2EB/pre/ee_4_2.json python -u /tmp/ar29.7qmAP2EB/pre/fixed.py	pre/ee_4_2.log	pre/ee_4_2.err
+2026-12-20T16:59:05+00:00	2026-12-20T17:09:37+00:00	pre	ee_4_3	0	env LEVEL=4 SAMPLE=/tmp/ar29.7qmAP2EB/pre/ee_4_3.json python -u /tmp/ar29.7qmAP2EB/pre/fixed.py	pre/ee_4_3.log	pre/ee_4_3.err
+2026-12-20T17:09:57+00:00	2026-12-20T17:09:58+00:00	pre	cleanup	0	bash /tmp/ar29.7qmAP2EB/pre/cleanup.sh	pre/cleanup.log	pre/cleanup.err
