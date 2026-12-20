@@ -852,7 +852,11 @@ Python 3.12。模块根目录为 `src/energy_evaluator/`。入口 `main.py` 组�
 | 任务转换 | `application/use_cases/tasks.py` |
 | 任务回执 | `infrastructure/persistence/tasks.py` |
 | 结果台账 | `infrastructure/adapters/outbound/ledger.py` |
-| 回放编排 | `infrastructure/replay.py` |
+| 历史读取与回放批次持久化 | `infrastructure/replay.py` |
+| 统计口径与区间合并 | `domain/services/statistics.py` |
+| 重算证据与版本 | `application/use_cases/replay.py` |
+| 复核与采用条件 | `application/use_cases/review.py` |
+| 配置代次切换 | `application/use_cases/lifecycle.py` |
 
 ### 5.4.1 技术选型与依赖边界
 

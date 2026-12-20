@@ -78,3 +78,38 @@ def test_imports_include_function_local_and_relative_edges() -> None:
                     ):
                         violations.append((relative, node.lineno, name))
     assert not violations, violations
+
+
+def test_shared_evaluation_rules_have_no_runtime_adapter_dependency() -> None:
+    tree = ast.parse((_ROOT / "evaluation_rules.py").read_text())
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            assert all(alias.name in {"typing", "math", "decimal"} for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            if node.module == "contracts.evaluation_policy":
+                assert all(alias.name == "EvaluationFields" for alias in node.names)
+                assert any(
+                    isinstance(parent, ast.If)
+                    and isinstance(parent.test, ast.Name)
+                    and parent.test.id == "TYPE_CHECKING"
+                    and node in parent.body
+                    for parent in ast.walk(tree)
+                )
+            else:
+                assert node.module in {"__future__", "typing", "math", "decimal"}
+
+
+def test_web_inner_rejections_use_business_reasons() -> None:
+    for layer in ("application", "domain"):
+        for file in (_ROOT / "web_server" / layer).rglob("*.py"):
+            for node in ast.walk(ast.parse(file.read_text())):
+                if isinstance(node, ast.Attribute):
+                    assert node.attr != "status_code", file
+                if (
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Name)
+                    and node.func.id in {"require", "RejectedError"}
+                ):
+                    index = int(node.func.id == "require")
+                    if len(node.args) > index:
+                        assert not isinstance(node.args[index], ast.Constant), file

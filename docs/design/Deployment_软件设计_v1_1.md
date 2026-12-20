@@ -985,9 +985,12 @@ src/
     application/use_cases/lifecycle.py  # 单机回读及多机回执顺序
     infrastructure/config/settings.py  # 引擎及输入文件绑定
     infrastructure/adapters/outbound/docker.py  # 引擎操作
+    infrastructure/adapters/outbound/preflight.py  # 预检事实快照
     infrastructure/configuration_client.py  # 配置服务访问
   cli/
-    main.py          # Typer / 终端错误映射
+    main.py          # Typer 命令注册
+    deployment_commands.py  # 部署命令与终端错误映射
+    service_commands.py  # 服务操作
     deployment_config.py  # CLI 参数及本地配置转换
 deploy/              # 唯一 Dockerfile、Compose、Seed、发行源
 tests/cli/deployment/ # 共享部署与 CLI 行为契约

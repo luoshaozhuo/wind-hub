@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import hashlib
-import math
 import sqlite3
 from copy import copy
 from graphlib import CycleError, TopologicalSorter
 
+from configuration_service.domain.services import limits
 from configuration_service.domain.services.changes import validate_publication
 from configuration_service.domain.services.signals import (
     check_source,
@@ -187,70 +187,43 @@ def _validate_spec(db: sqlite3.Connection, p: pb.DomainPolicy) -> None:
             raise ValueError("unresolved policy unit")
     if p.kind == "parameter":
         v = p.parameter_spec
-        if (
-            not v.unit
-            or not all(map(math.isfinite, [v.minimum, v.maximum, v.value]))
-            or not v.minimum <= v.value <= v.maximum
-        ):
-            raise ValueError("invalid parameter bounds")
+        limits.parameter(v.unit, v.minimum, v.maximum, v.value)
     elif p.kind == "curve":
         c = p.curve_spec
-        if (
-            not c.x_unit
-            or not c.y_unit
-            or len(c.x) < 2
-            or len(c.x) != len(c.y)
-            or not all(map(math.isfinite, [*c.x, *c.y]))
-            or any(a >= b for a, b in zip(c.x, c.x[1:], strict=False))
-            or c.interpolation not in {"linear", "step", "loglog"}
-            or (c.interpolation == "loglog" and (c.kind != "S-N" or min(*c.x, *c.y) <= 0))
-        ):
-            raise ValueError("invalid curve")
+        limits.curve(c.x_unit, c.y_unit, c.x, c.y, c.interpolation, c.kind)
     elif p.kind == "binding":
         b = p.binding_spec
-        if (
-            not b.consumer
-            or not b.purpose
-            or b.access not in {"read", "write", "publish", "subscribe"}
-        ):
-            raise ValueError("invalid resource binding")
+        limits.binding(b.consumer, b.purpose, b.access)
     elif p.kind == "recording":
         r = p.recording_spec
-        if not (
-            r.roles
-            and r.sample_ms
-            and r.max_ms >= r.pre_ms + r.post_ms
-            and r.max_ms
-            and r.retain_days
-            and r.quota_bytes
-        ):
-            raise ValueError("invalid recording limits")
+        limits.recording(
+            bool(r.roles), r.sample_ms, r.max_ms, r.pre_ms, r.post_ms, r.retain_days, r.quota_bytes
+        )
     elif p.kind == "quality":
         q = p.quality_spec
-        if (
-            not q.window_ms
-            or not math.isfinite(q.limit)
-            or q.action not in {"mark", "exclude", "block"}
-        ):
-            raise ValueError("invalid quality policy")
+        limits.quality(q.window_ms, q.limit, q.action)
     elif p.kind == "operation":
         op = p.operation_spec
-        if (
-            op.action not in {"start", "stop", "reset", "restart", "mode", "limit", "release"}
-            or not op.timeout_ms
-            or op.tolerance < 0
-            or op.output_role == op.feedback_role
-            or not all(map(math.isfinite, [op.value, op.minimum, op.maximum, op.tolerance]))
-            or op.HasField("minimum") != op.HasField("maximum")
-            or op.HasField("value") == op.HasField("minimum")
-            or op.minimum > op.maximum
-            or not db.execute(
-                """SELECT 1 FROM task_commander t JOIN serv_commander c
-                ON t.commander_id=c.id WHERE t.id=? AND c.farm_id=? AND t.device_id=?""",
-                (op.command_task_id, p.farm_id, p.object_id),
-            ).fetchone()
-        ):
-            raise ValueError("invalid operation target or limits")
+        limits.operation(
+            op.action,
+            op.timeout_ms,
+            op.tolerance,
+            op.output_role,
+            op.feedback_role,
+            op.value,
+            op.minimum,
+            op.maximum,
+            op.HasField("minimum"),
+            op.HasField("maximum"),
+            op.HasField("value"),
+            bool(
+                db.execute(
+                    """SELECT 1 FROM task_commander t JOIN serv_commander c
+        ON t.commander_id=c.id WHERE t.id=? AND c.farm_id=? AND t.device_id=?""",
+                    (op.command_task_id, p.farm_id, p.object_id),
+                ).fetchone()
+            ),
+        )
 
 
 def validate_policies(
@@ -282,24 +255,22 @@ def validate_policies(
             raise ValueError("invalid policy scope")
         if p.enabled:
             intervals = spans.setdefault((p.farm_id, p.scope, p.object_id, p.kind, p.name), [])
-            if any(p.from_ms < b and a < _end(p) for a, b in intervals):
-                raise ValueError("overlapping policy versions")
-            intervals.append((p.from_ms, _end(p)))
+            limits.add_interval(intervals, p.from_ms, _end(p))
         _validate_spec(db, p)
         refs = _references(p)
         graph[p.id] = set(refs)
         for ident, kind in refs.items():
             parent = policies.get(ident)
-            if (
-                parent is None
-                or parent.kind != kind
-                or parent.farm_id != p.farm_id
-                or (
-                    p.enabled
-                    and (not parent.enabled or parent.from_ms > p.from_ms or _end(parent) < _end(p))
-                )
-            ):
-                raise ValueError("invalid policy dependency")
+            limits.require_parent(
+                kind,
+                p.farm_id,
+                p.enabled,
+                p.from_ms,
+                _end(p),
+                None
+                if parent is None
+                else (parent.kind, parent.farm_id, parent.enabled, parent.from_ms, _end(parent)),
+            )
         for ident in p.inputs:
             uses.setdefault(ident, set()).add(p.kind)
         if p.kind == "operation":

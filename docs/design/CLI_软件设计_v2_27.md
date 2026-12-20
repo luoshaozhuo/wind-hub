@@ -1816,6 +1816,8 @@ flowchart TD
 
 ## 5.1 工程目录结构
 
+部署仅按单管理机操作多个受信引擎的范围申请资格。不同管理机控制同一引擎须另证引擎侧互斥，本机文件锁不能作为该项凭证。
+
 main 仅负责命令组注册、交互分派和退出。服务操作由 service_commands 处理，部署命令由 deployment_commands 解析选项并翻译部署库异常。配置装配与命令执行分离，部署库不依赖终端配置。
 
 命令层解析选择、确认和退出状态。部署参数由调用方转换，部署库不得反向读取 CLI 配置。Watch 中断在背压和远端已结束时仍需验证退出码、资源释放和显式恢复。命令验收按 TC 分别记录，不能用订阅结果替代诊断覆盖。
@@ -1831,11 +1833,11 @@ src/cli/
 ├── configuration_commands.py
 ├── deployment_commands.py
 ├── deployment_config.py
-├── service_commands.py
 ├── main.py
 ├── network_commands.py
 ├── rpc_commands.py
-└── rpc_reflection.py
+├── rpc_reflection.py
+└── service_commands.py
 ```
 
 命令入口负责解析和路由；统一 gRPC Client 负责认证、方法解析、编解码、超时及取消。CLI 自身独立 Bootstrap 由 CLI 加载，不恢复 Core 已废弃的 YAML 读写和配置比较 API。网络探测只复用正式 Core 设计规定的诊断能力，不导入业务服务内部实现。

@@ -13,8 +13,12 @@ from typing import cast
 
 from google.protobuf.message import DecodeError, Message
 
+from configuration_service.domain.services.capability import (
+    command_options,
+    power_model,
+    validate_capability,
+)
 from configuration_service.domain.services.capability import finite as _finite
-from configuration_service.domain.services.capability import validate_capability
 from contracts import energy_manager_config_pb2 as config_pb
 from contracts import energy_manager_pb2 as energy_pb
 
@@ -77,70 +81,45 @@ def _capability(binding: config_pb.EnergyDeviceBinding) -> None:
 def _power_model(binding: config_pb.EnergyDeviceBinding) -> None:
     model = binding.power_model.WhichOneof("model") if binding.HasField("power_model") else None
     dtype = binding.device_type.strip().upper()
-    if model == "wind":
-        if dtype != "TURBINE":
-            raise ValueError("wind model assigned to nonwind device")
-        knots = binding.power_model.wind.knots
-        if len(knots) < 2:
-            raise ValueError("wind power curve has too few knots")
-        speed = -math.inf
-        for knot in knots:
-            _finite(knot.wind_speed_m_s, "wind speed")
-            _finite(knot.power_kw, "wind power")
-            if knot.wind_speed_m_s < 0 or knot.wind_speed_m_s <= speed or knot.power_kw < 0:
-                raise ValueError("wind knots must be increasing and nonnegative")
-            speed = knot.wind_speed_m_s
-    elif model == "photovoltaic":
-        if dtype != "PHOTOVOLTAIC":
-            raise ValueError("photovoltaic model assigned to non-PV device")
-        pv = binding.power_model.photovoltaic
-        for name in ("p_reference_kw", "irradiance_reference_w_m2", "p_ac_limit_kw"):
-            _finite(getattr(pv, name), name, positive=True)
-        for name in (
-            "temperature_reference_c",
-            "temperature_coefficient_per_c",
-            "temperature_min_c",
-            "temperature_max_c",
-        ):
-            _finite(getattr(pv, name), name)
-        if not pv.temperature_min_c < pv.temperature_max_c or not (
-            pv.temperature_min_c <= pv.temperature_reference_c <= pv.temperature_max_c
-        ):
-            raise ValueError("invalid photovoltaic model temperature domain")
-    elif model is not None:
-        raise ValueError("unknown EnergyManager theoretical power model")
+    pv = binding.power_model.photovoltaic
+    power_model(
+        model,
+        dtype,
+        [(k.wind_speed_m_s, k.power_kw) for k in binding.power_model.wind.knots],
+        {
+            key: getattr(pv, key)
+            for key in (
+                "temperature_min_c",
+                "temperature_max_c",
+                "temperature_reference_c",
+                "temperature_coefficient_per_c",
+                "p_reference_kw",
+                "irradiance_reference_w_m2",
+                "p_ac_limit_kw",
+            )
+        },
+    )
 
 
 def _command_options(binding: config_pb.EnergyDeviceBinding) -> None:
     for channel, name in (("p", "command_p"), ("q", "command_q")):
         configured = getattr(binding, name)
         policy = getattr(binding, f"dispatch_policy_{channel}").lower()
-        if policy not in {"participate", "free", "fixed", "read_only"}:
-            raise ValueError("unknown EnergyManager dispatch policy")
-        writable = policy != "read_only"
-        if not writable and cast(Message, binding).HasField(name):
-            raise ValueError("read-only channel must not have write command options")
-        if writable and not cast(Message, binding).HasField(name):
-            raise ValueError("writable channel lacks command semantics")
-        if not writable:
-            continue
-        if configured.semantic not in (
-            config_pb.ENERGY_COMMAND_POWER_TRACKING,
-            config_pb.ENERGY_COMMAND_CURTAILMENT_UPPER_LIMIT,
-        ) or (channel == "q" and configured.semantic != config_pb.ENERGY_COMMAND_POWER_TRACKING):
-            raise ValueError("unsupported P/Q command semantics")
-        if configured.measurement_location not in (
-            config_pb.ENERGY_MEASUREMENT_DEVICE_TERMINAL,
-            config_pb.ENERGY_MEASUREMENT_PLANT_PCC,
-        ):
-            raise ValueError("unverified command measurement location")
-        if configured.HasField("measurement_scale") != configured.HasField("measurement_offset"):
-            raise ValueError("command measurement transformation incomplete")
-        if configured.HasField("measurement_scale"):
-            _finite(configured.measurement_scale, "measurement_scale")
-            _finite(configured.measurement_offset, "measurement_offset")
-            if configured.measurement_scale == 0:
-                raise ValueError("zero measurement transformation scale")
+        command_options(
+            channel,
+            policy,
+            cast(Message, binding).HasField(name),
+            {
+                config_pb.ENERGY_COMMAND_POWER_TRACKING: "tracking",
+                config_pb.ENERGY_COMMAND_CURTAILMENT_UPPER_LIMIT: "limit",
+            }.get(configured.semantic, ""),
+            {
+                config_pb.ENERGY_MEASUREMENT_DEVICE_TERMINAL: "terminal",
+                config_pb.ENERGY_MEASUREMENT_PLANT_PCC: "pcc",
+            }.get(configured.measurement_location, ""),
+            configured.measurement_scale if configured.HasField("measurement_scale") else None,
+            configured.measurement_offset if configured.HasField("measurement_offset") else None,
+        )
 
 
 def _pfr_options(mode: config_pb.EnergyControlModeOptions) -> None:

@@ -508,6 +508,14 @@ def test_review_scope_and_replay(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     record = tmp_path / "modules.json"
     assert ci_gate.module_gate(module, "all", record, review)
     manifest = json.loads(record.read_text())
+    monkeypatch.delenv("WIND_GATE_MANIFEST_SHA256", raising=False)
+    assert not ci_gate._verified_manifest(record)
+    monkeypatch.setenv("WIND_GATE_MANIFEST_SHA256", ci_gate._digest(record))
+    assert ci_gate._verified_manifest(record) == manifest
+    raw = record.read_bytes()
+    record.write_bytes(raw + b" ")
+    assert not ci_gate._verified_manifest(record)
+    record.write_bytes(raw)
     assert ci_gate._modules_accepted(manifest, sha, tmp_path)
     assert not ci_gate._modules_accepted(manifest, "b" * 40, tmp_path)
     for value in ({"engine": data["design"]}, {"engine": data["design"], "design": data["engine"]}):

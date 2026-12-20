@@ -871,6 +871,8 @@ stateDiagram-v2
 
 ## 5.1 工程目录结构
 
+部署仅按单管理机操作多个受信引擎的范围申请资格。不同管理机控制同一引擎须另证引擎侧互斥，本机文件锁不能作为该项凭证。
+
 运行任务查询在锁内固定工作库路径，锁外另开只读连接，回传前复核授权、工作库路径和摘要。指令提交、配置恢复和服务重载等待期间不持有管理事务，返回后复核会话及工作库代次。历史补读落库前再次核对来源、版本和订阅有效期。作业取消和归档使用互斥条件更新，迟到计算不能覆盖取消结果。
 
 入站将业务拒绝原因 Reason 映射到 HTTP 状态，应用用例负责账户授权、工作库切换、补读资格、指令、部署校验、作业终结、发布和确认。写操作先持久化幂等键、授权范围及载荷指纹，确认单须绑定未决操作、用户、会话、目标、载荷和有效期。异常退出遗留的未决操作和发布在启动时转为待核对，不自动重发。指令回执以原请求号核实，正式配置提交和各实例生效分列记录。多机部署重新采集每台主机计划，执行前消耗校验资格。
@@ -913,10 +915,16 @@ Python 3.12。模块根目录为 `src/web_server/`。`main.py` 负责进程入�
 | 控制与评价 | `infrastructure/adapters/inbound/energy.py` |
 | 分析计算 | `domain/services/compute.py` |
 | 隔离计算传输 | `infrastructure/adapters/outbound/arrow_process.py` |
-| 配置发布 | `infrastructure/adapters/outbound/publication.py` |
+| 配置传输 | `infrastructure/adapters/outbound/publication.py` |
 | 归档复核 | `application/use_cases/exploration.py` |
 | 治理 | `infrastructure/adapters/inbound/governance.py` |
 | 操作审计 | `infrastructure/adapters/inbound/routes.py`、`infrastructure/persistence/operations.py`、`infrastructure/persistence/store.py` |
+| 工作库版本检查 | `application/use_cases/project.py` |
+| 意图与核对单绑定 | `application/use_cases/operations.py` |
+| 远端指令与回执 | `application/use_cases/commands.py` |
+| 配置提交与重载判定 | `application/use_cases/publication.py` |
+| 历史缺口与补读资格 | `application/use_cases/monitoring.py` |
+| 业务拒绝原因 | `domain/exceptions.py` |
 
 ### 5.4.1 技术选型与依赖边界
 

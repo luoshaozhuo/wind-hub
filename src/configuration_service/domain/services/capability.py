@@ -66,3 +66,68 @@ def validate_capability(kind: str, policy: str, values: dict[str, float]) -> Non
             raise ValueError("circle requires a compatible projection policy")
         if math.hypot(p_required, q_required) > values["s_max_kva"]:
             raise ValueError("joint projection exceeds apparent capacity")
+
+
+def power_model(
+    model: str | None, dtype: str, knots: list[tuple[float, float]], pv: dict[str, float]
+) -> None:
+    if model == "wind":
+        if dtype != "TURBINE":
+            raise ValueError("wind model assigned to nonwind device")
+        if len(knots) < 2:
+            raise ValueError("wind power curve has too few knots")
+        speed = -math.inf
+        for wind, power in knots:
+            finite(wind, "wind speed")
+            finite(power, "wind power")
+            if wind < 0 or wind <= speed or power < 0:
+                raise ValueError("wind knots must be increasing and nonnegative")
+            speed = wind
+    elif model == "photovoltaic":
+        if dtype != "PHOTOVOLTAIC":
+            raise ValueError("photovoltaic model assigned to non-PV device")
+        for name in ("p_reference_kw", "irradiance_reference_w_m2", "p_ac_limit_kw"):
+            finite(pv[name], name, positive=True)
+        for name in (
+            "temperature_reference_c",
+            "temperature_coefficient_per_c",
+            "temperature_min_c",
+            "temperature_max_c",
+        ):
+            finite(pv[name], name)
+        if not pv["temperature_min_c"] < pv["temperature_max_c"] or not (
+            pv["temperature_min_c"] <= pv["temperature_reference_c"] <= pv["temperature_max_c"]
+        ):
+            raise ValueError("invalid photovoltaic model temperature domain")
+    elif model is not None:
+        raise ValueError("unknown EnergyManager theoretical power model")
+
+
+def command_options(
+    channel: str,
+    policy: str,
+    present: bool,
+    semantic: str,
+    location: str,
+    scale: float | None,
+    offset: float | None,
+) -> None:
+    if policy not in {"participate", "free", "fixed", "read_only"}:
+        raise ValueError("unknown EnergyManager dispatch policy")
+    if policy == "read_only":
+        if present:
+            raise ValueError("read-only channel must not have write command options")
+        return
+    if not present:
+        raise ValueError("writable channel lacks command semantics")
+    if semantic != "tracking" and not (semantic == "limit" and channel == "p"):
+        raise ValueError("unsupported P/Q command semantics")
+    if location not in {"terminal", "pcc"}:
+        raise ValueError("unverified command measurement location")
+    if (scale is None) != (offset is None):
+        raise ValueError("command measurement transformation incomplete")
+    if scale is not None and offset is not None:
+        finite(scale, "measurement_scale")
+        finite(offset, "measurement_offset")
+        if scale == 0:
+            raise ValueError("zero measurement transformation scale")

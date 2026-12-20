@@ -92,3 +92,34 @@ async def test_live_tasks_and_evidence(tmp_path: Path) -> None:
                 assert unavailable.value.code() == grpc.StatusCode.FAILED_PRECONDITION
         finally:
             await server.stop(0)
+
+
+@pytest.mark.functional
+@pytest.mark.asyncio
+async def test_generation_abort_and_adjacent_basis() -> None:
+    from energy_evaluator.application.use_cases.lifecycle import activate_generation
+    from evaluation_rules import register_interval
+
+    spans: list[tuple[int, int]] = []
+    register_interval(spans, 0, 10)
+    register_interval(spans, 10, None)
+    with pytest.raises(ValueError, match="overlapping"):
+        register_interval(spans, 9, 11)
+    source = ("a", "t")
+    live = {source: "v1"}
+
+    async def reject(affected: set[str]) -> None:
+        assert affected == {"task"}
+        raise RuntimeError("seal failed")
+
+    with pytest.raises(RuntimeError, match="seal failed"):
+        await activate_generation(
+            live,
+            {source: "v2"},
+            live,
+            lambda version: ("wtg", {("task", "wtg"): version}),
+            lambda _: "",
+            reject,
+            live.update,
+        )
+    assert live == {source: "v1"}

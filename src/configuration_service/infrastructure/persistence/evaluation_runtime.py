@@ -16,7 +16,7 @@ from contracts import configuration_pb2 as pb
 from contracts import energy_evaluator_config_pb2 as ee
 from contracts.evaluation_policy import evaluation_fields
 from core.configuration.semantic_identity import point_table_identity
-from evaluation_rules import check_evaluation, evaluation_interval
+from evaluation_rules import check_evaluation, register_interval
 
 
 def decode_options(message: Message, data: bytes) -> None:
@@ -248,7 +248,6 @@ def assemble_evaluator(db: sqlite3.Connection, service_id: str) -> ee.EnergyEval
         if task.enabled:
             fields = evaluation_fields(basis, rule, task)
             check_evaluation(fields)
-            start, end = evaluation_interval(fields.start, fields.end)
             for target in task.options.target_ids:
                 key = (
                     basis.document_key,
@@ -258,9 +257,7 @@ def assemble_evaluator(db: sqlite3.Connection, service_id: str) -> ee.EnergyEval
                     target,
                 )
                 spans = intervals.setdefault(key, [])
-                if any(start < b and a < end for a, b in spans):
-                    raise ValueError("overlapping evaluation basis versions")
-                spans.append((start, end))
+                register_interval(spans, fields.start, fields.end)
     result.sources.extend(sources[k] for k in sorted(sources))
     result.rules.extend(rules[k] for k in sorted(rules))
     result.bases.extend(bases[k] for k in sorted(bases))

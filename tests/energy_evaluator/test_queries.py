@@ -103,3 +103,30 @@ def test_selection_pages(tmp_path: Path) -> None:
         stats = queries.statistics(rpc.StatisticsQuery(scope=scope, group_by="ALL"), grant)
         assert stats.buckets[0].exempt == 1
         assert not stats.buckets[0].metrics[0].HasField("value")
+
+
+@pytest.mark.functional
+def test_group_denominators_and_meter_union() -> None:
+    from energy_evaluator.domain.services.statistics import Statistics
+
+    stats = Statistics(["duration_s", "violation_energy_kwh", "pass_rate"], "OBJECT")
+    for device, verdict, start in (("a", "PASS", 0), ("a", "FAIL", 500), ("b", "INCOMPLETE", 0)):
+        stats.observe(
+            device,
+            start,
+            start + 1000,
+            "b",
+            verdict,
+            "rule",
+            "continuous",
+            "meter",
+            [(start, start + 1000, start / 1000, 1 + start / 1000, "m")],
+            {},
+        )
+    stats.finish()
+    assert stats.counts == {"a": [1, 2, 0, 0], "b": [0, 0, 1, 0]}
+    assert stats.rate(*stats.counts["a"][:2]) == 0.5
+    assert stats.rate(*stats.counts["b"][:2]) is None
+    assert stats.sums["a", "duration_s"] == 1.5
+    assert stats.sums["a", "violation_energy_kwh"] == 1.5
+    assert ("b", "violation_energy_kwh") in stats.missing

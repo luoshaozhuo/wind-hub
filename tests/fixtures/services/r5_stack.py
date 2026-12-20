@@ -41,10 +41,21 @@ def docker_available() -> bool:
     return probe.returncode == 0
 
 
+def _reserve_ports(count: int) -> list[int]:
+    """同一栈同时持有候选端口，避免释放后再次取得同一端口。"""
+    from contextlib import ExitStack
+
+    with ExitStack() as stack:
+        result = []
+        for _ in range(count):
+            sock = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_STREAM))
+            sock.bind(("127.0.0.1", 0))
+            result.append(int(sock.getsockname()[1]))
+        return result
+
+
 def free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.bind(("127.0.0.1", 0))
-        return int(sock.getsockname()[1])
+    return _reserve_ports(1)[0]
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,13 +163,16 @@ def up_stack() -> R5Stack:
     import secrets
 
     project = f"wind-hub-r5-{secrets.token_hex(4)}"
+    names = (
+        "R5_NATS_PORT",
+        "R5_NATS_MON_PORT",
+        "R5_REDIS_PORT",
+        "R5_TDENGINE_PORT",
+        "R5_KAFKA_PORT",
+    )
     ports = {
         "R5_PROJECT": project,
-        "R5_NATS_PORT": str(free_port()),
-        "R5_NATS_MON_PORT": str(free_port()),
-        "R5_REDIS_PORT": str(free_port()),
-        "R5_TDENGINE_PORT": str(free_port()),
-        "R5_KAFKA_PORT": str(free_port()),
+        **{k: str(v) for k, v in zip(names, _reserve_ports(len(names)), strict=True)},
     }
     import os
 
@@ -166,7 +180,6 @@ def up_stack() -> R5Stack:
     try:
         result = _compose(project, env, "up", "-d", "--wait", "--wait-timeout", "180")
         if result.returncode != 0:
-            _compose(project, env, "down", "-v", "--remove-orphans", timeout=60.0)
             raise R5StackError(
                 f"docker compose up failed ({result.returncode}):\n"
                 f"{result.stdout}\n{result.stderr}"

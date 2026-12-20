@@ -494,7 +494,19 @@ def _attested(
     if hashlib.sha256(index).hexdigest() != expected:
         return False
     data = json.loads(index)
-    record = data["runs"][key]
+    runs = data["runs"]
+    if not isinstance(runs, dict) or any(not isinstance(item, dict) for item in runs.values()):
+        return False
+    record = runs[key]
+    if any(
+        other != key
+        and (
+            item["output_sha256"] == record["output_sha256"]
+            or item["report_sha256"] == record["report_sha256"]
+        )
+        for other, item in runs.items()
+    ):
+        return False
     if not isinstance(record, dict) or data["SOURCE_SHA"] != source:
         return False
     output = _original(review.parent, record["output"])
@@ -504,7 +516,7 @@ def _attested(
         and record["report_sha256"] == digest
         and type(record["exit"]) is int
         and record["exit"] == 0
-        and output.stat().st_size > 0
+        and bool(output.read_bytes().strip())
         and record["output_sha256"] != digest
         and _digest(output) == record["output_sha256"]
     )
@@ -546,7 +558,7 @@ def _review_result(module: str, review: Path | None, source: str | None) -> str:
         return "BLOCKED"
     try:
         data = json.loads(review.read_text(encoding="utf-8"))
-        if data["SOURCE_SHA"] != source or data["module"] != module:
+        if not isinstance(data, dict) or data["SOURCE_SHA"] != source or data["module"] != module:
             return "BLOCKED"
         items = _REVIEWS[module]
         if any(
@@ -803,6 +815,18 @@ def module_gate(module: str, part: str, record: Path | None, review: Path | None
         return passed
 
 
+def _verified_manifest(path: Path) -> dict[str, dict[str, str]]:
+    """系统回读按独立保存的总清单摘要核对，同一份字节只读取一次。"""
+    try:
+        raw = path.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != os.environ.get("WIND_GATE_MANIFEST_SHA256"):
+            return {}
+        data = json.loads(raw)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
 def system_gate(part: str, modules_manifest: Path | None) -> bool:
     """执行系统生产准入门禁（B）。模块 PASS 不会自动触发系统 PASS。"""
     keys: dict[str, str] = {}
@@ -833,7 +857,7 @@ def system_gate(part: str, modules_manifest: Path | None) -> bool:
     if "readiness" in parts:
         data: dict[str, dict[str, str]] = {}
         if modules_manifest is not None and modules_manifest.exists():
-            data = json.loads(modules_manifest.read_text(encoding="utf-8"))
+            data = _verified_manifest(modules_manifest)
         accepted = bool(
             source
             and source == _clean_revision()

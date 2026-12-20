@@ -86,3 +86,11 @@ def evaluation_interval(start: int, end: int | None) -> tuple[int, int]:
     if end is not None and start >= end:
         raise ValueError("invalid evaluation period")
     return start, 2**63 if end is None else end
+
+
+def register_interval(spans: list[tuple[int, int]], start: int, end: int | None) -> None:
+    """同文档、条款、算法、范围及对象按左闭右开区间登记。"""
+    left, right = evaluation_interval(start, end)
+    if any(left < b and a < right for a, b in spans):
+        raise ValueError("overlapping evaluation basis versions")
+    spans.append((left, right))
