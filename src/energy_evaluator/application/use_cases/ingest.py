@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 
 from core.domain.kafka_wire import ParsedWideEnvelope
-from energy_evaluator.domain.services.continuous import Continuous
+from energy_evaluator.domain.services.continuous import Continuous, Meter
 from energy_evaluator.domain.services.events import Event
 from energy_evaluator.domain.services.tracking import Tracking, Window
 
@@ -35,3 +35,17 @@ class Batch:
 
     def watermark(self, committed: int) -> int:
         return max(committed, min(self.progress.values(), default=-1))
+
+
+def replay_period(
+    plan: Continuous, start: int, end: int, samples: list[tuple[int, dict[str, float | None], str]]
+) -> Event | None:
+    """仅复算有完整起止证据和可判定初态的账期。"""
+    meter = Meter()
+    if not samples or samples[0][0] != start or samples[-1][0] != end:
+        return None
+    for first, last in zip(samples[:-1], samples[1:], strict=True):
+        facts = meter.advance(plan, first[0], last[0], first[1], last[1], first[2], last[2])
+        if facts:
+            return facts[0]
+    return None

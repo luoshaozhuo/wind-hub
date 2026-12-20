@@ -125,7 +125,7 @@ def test_recovery(tmp_path: Path) -> None:
 
 def test_stop_seals_only_affected_task(tmp_path: Path) -> None:
     from contracts import energy_evaluator_pb2 as pb
-    from energy_evaluator.infrastructure.adapters.outbound.queries import Grant
+    from energy_evaluator.application.use_cases.access import Grant
     from energy_evaluator.infrastructure.ingestion import seal_task
 
     config = setup_config()

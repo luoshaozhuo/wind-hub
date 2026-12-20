@@ -4,10 +4,10 @@ import hmac
 import json
 import secrets
 from collections import defaultdict
-from dataclasses import dataclass
 
 from contracts import energy_evaluator_config_pb2 as cfg
 from contracts import energy_evaluator_pb2 as rpc
+from energy_evaluator.application.use_cases.access import Grant
 from energy_evaluator.infrastructure.adapters.outbound.ledger import (
     VERDICTS,
     ConflictError,
@@ -18,37 +18,18 @@ from energy_evaluator.infrastructure.adapters.outbound.ledger import (
 )
 
 
-@dataclass(frozen=True)
-class Grant:
-    """由认证层提供，权限显式绑定对象层级和 ID。"""
-
-    actor: str
-    farm: str
-    targets: frozenset[tuple[str, str]]
-
-    def require(self, farm: str, level: str, targets: list[str]) -> None:
-        if (
-            not self.actor.strip()
-            or not farm
-            or farm != self.farm
-            or not targets
-            or level not in {"FARM", "GROUP", "DEVICE"}
-            or any(not value.strip() or (level, value) not in self.targets for value in targets)
-        ):
-            raise PermissionError("请求超出授权范围")
-
-    def window(self, scope: rpc.Scope) -> tuple[int, int]:
-        self.require(scope.farm_id, scope.target_scope, list(scope.target_ids))
-        window = scope.window
-        left, right = ms(window.start), ms(window.end)
-        if (
-            not window.HasField("start")
-            or not window.HasField("end")
-            or left >= right
-            or len(set(scope.target_ids)) != len(scope.target_ids)
-        ):
-            raise ValueError("无效查询范围")
-        return left, right
+def authorized_window(grant: Grant, scope: rpc.Scope) -> tuple[int, int]:
+    grant.require(scope.farm_id, scope.target_scope, list(scope.target_ids))
+    window = scope.window
+    left, right = ms(window.start), ms(window.end)
+    if (
+        not window.HasField("start")
+        or not window.HasField("end")
+        or left >= right
+        or len(set(scope.target_ids)) != len(scope.target_ids)
+    ):
+        raise ValueError("无效查询范围")
+    return left, right
 
 
 class Queries:
@@ -87,7 +68,7 @@ class Queries:
 
     @staticmethod
     def _filter(scope: rpc.Scope, grant: Grant, batch: str) -> tuple[str, list[object]]:
-        start, end = grant.window(scope)
+        start, end = authorized_window(grant, scope)
         args: list[object] = [
             scope.farm_id,
             scope.target_scope,

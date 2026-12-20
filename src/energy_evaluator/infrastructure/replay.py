@@ -12,9 +12,9 @@ import grpc
 from contracts import energy_evaluator_config_pb2 as cfg
 from contracts import energy_evaluator_pb2 as pb
 from contracts import storage_service_pb2 as storage
+from energy_evaluator.application.use_cases.ingest import replay_period
 from energy_evaluator.application.use_cases.tasks import now_ms
-from energy_evaluator.domain.services.continuous import Continuous, Meter
-from energy_evaluator.domain.services.events import Event
+from energy_evaluator.domain.services.continuous import Continuous
 from energy_evaluator.domain.services.response import Sample
 from energy_evaluator.domain.services.tracking import Tracking
 from energy_evaluator.infrastructure.adapters.inbound.plans import (
@@ -30,6 +30,7 @@ from energy_evaluator.infrastructure.adapters.outbound.ledger import (
     Snapshot,
     encode,
 )
+from energy_evaluator.infrastructure.adapters.outbound.queries import authorized_window
 from energy_evaluator.infrastructure.service import Service
 
 
@@ -49,19 +50,6 @@ class PeriodEvidence:
     start: int
     end: int
     samples: list[tuple[int, dict[str, float | None], str]]
-
-    def evaluate(self) -> Event | None:
-        """仅复算有完整起止证据和可判定初态的账期。"""
-        meter = Meter()
-        if self.samples[0][0] != self.start or self.samples[-1][0] != self.end:
-            return None
-        for first, last in zip(self.samples[:-1], self.samples[1:], strict=True):
-            facts = meter.advance(
-                self.plan, first[0], last[0], first[1], last[1], first[2], last[2]
-            )
-            if facts:
-                return facts[0]
-        return None
 
 
 class Replays:
@@ -113,7 +101,7 @@ class Replays:
     def _evidence(
         self, req: pb.ReplayRequest, access: Access
     ) -> tuple[str, list[Evidence | PeriodEvidence]]:
-        left, right = access.grant.window(req.scope)
+        left, right = authorized_window(access.grant, req.scope)
         active = self.service.manager.current.resource
         jobs: list[Evidence | PeriodEvidence] = []
         remaining = active.config.options.queue_limit
@@ -252,7 +240,7 @@ class Replays:
         return active.config_hash, jobs
 
     def start(self, req: pb.ReplayRequest, access: Access) -> pb.ReplayStatus:
-        left, right = access.grant.window(req.scope)
+        left, right = authorized_window(access.grant, req.scope)
         if (
             not all(v.strip() for v in (req.request_id, req.rule_id, req.basis_version))
             or req.replay_mode not in {"ORIGINAL", "SPECIFIED"}
@@ -305,7 +293,7 @@ class Replays:
             partial = False
             for job in jobs:
                 fact = (
-                    job.evaluate()
+                    replay_period(job.plan, job.start, job.end, job.samples)
                     if isinstance(job, PeriodEvidence)
                     else job.plan.fact(job.samples, job.start, job.refs)
                 )

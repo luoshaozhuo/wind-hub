@@ -7,6 +7,7 @@ import pytest
 
 from contracts import energy_evaluator_config_pb2 as cfg
 from contracts import energy_evaluator_pb2 as rpc
+from energy_evaluator.application.use_cases.access import Grant
 from energy_evaluator.infrastructure.adapters.outbound.ledger import (
     Checkpoint,
     ConflictError,
@@ -14,7 +15,7 @@ from energy_evaluator.infrastructure.adapters.outbound.ledger import (
     Ledger,
     Snapshot,
 )
-from energy_evaluator.infrastructure.adapters.outbound.queries import Grant, Queries
+from energy_evaluator.infrastructure.adapters.outbound.queries import Queries
 
 pytestmark = pytest.mark.module
 

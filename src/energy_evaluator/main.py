@@ -14,12 +14,12 @@ from contracts import common_pb2_grpc, configuration_pb2, energy_evaluator_pb2_g
 from core.infrastructure.common_runtime import ProcessIdentity
 from core.infrastructure.rpc_auth import ScopedBearerInterceptor, load_role_tokens, method_scopes
 from core.infrastructure.runtime_config import RuntimeBootstrap, get_runtime_config
+from energy_evaluator.application.use_cases.access import Grant
 from energy_evaluator.infrastructure.adapters.inbound.common import Common
 from energy_evaluator.infrastructure.adapters.inbound.rpc import Access, EvaluationRpc
 from energy_evaluator.infrastructure.adapters.outbound.execution import ExecutionFeed
 from energy_evaluator.infrastructure.adapters.outbound.history import History
 from energy_evaluator.infrastructure.adapters.outbound.ledger import Ledger
-from energy_evaluator.infrastructure.adapters.outbound.queries import Grant
 from energy_evaluator.infrastructure.replay import Replays
 from energy_evaluator.infrastructure.service import Service, load
 

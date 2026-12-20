@@ -11,10 +11,11 @@ import grpc
 
 from contracts import energy_evaluator_pb2 as pb
 from contracts import energy_evaluator_pb2_grpc as wire
+from energy_evaluator.application.use_cases.access import Grant
 from energy_evaluator.application.use_cases.tasks import now_ms
 from energy_evaluator.infrastructure.adapters.inbound.tasks import Tasks
 from energy_evaluator.infrastructure.adapters.outbound.ledger import ConflictError
-from energy_evaluator.infrastructure.adapters.outbound.queries import Grant, Queries
+from energy_evaluator.infrastructure.adapters.outbound.queries import Queries, authorized_window
 
 type Context = grpc.aio.ServicerContext[Any, Any]
 
@@ -130,7 +131,7 @@ class EvaluationRpc(wire.EnergyEvaluatorServiceServicer):
         self, request: pb.ReplayRequest, context: Context
     ) -> pb.ReplayStatus:
         def start(access: Access) -> pb.ReplayStatus:
-            access.grant.window(request.scope)
+            authorized_window(access.grant, request.scope)
             if not set(request.evidence_refs) <= access.evidence:
                 raise PermissionError
             if self.replay is None:

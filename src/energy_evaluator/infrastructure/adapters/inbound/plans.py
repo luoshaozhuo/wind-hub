@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
-from itertools import pairwise
 from math import isfinite
-from zoneinfo import ZoneInfo
 
 from contracts.evaluation_policy import TRACKING_PARAMETERS
 from energy_evaluator.domain.services.continuous import Continuous
-from energy_evaluator.domain.services.energy import Price
+from energy_evaluator.domain.services.energy import price_windows
 from energy_evaluator.domain.services.events import Settlement, Timing
 from energy_evaluator.domain.services.response import StepRule
 from energy_evaluator.domain.services.tracking import _UNITS, Tracking
@@ -18,7 +15,7 @@ from energy_evaluator.infrastructure.adapters.outbound.conditions import (
     Variable,
     compile_conditions,
 )
-from energy_evaluator.infrastructure.adapters.outbound.ledger import CURRENCY_DIGITS, Snapshot
+from energy_evaluator.infrastructure.adapters.outbound.ledger import Snapshot
 
 
 def timing(snapshot: Snapshot) -> Timing:
@@ -63,9 +60,6 @@ def prepare_continuous(snapshot: Snapshot, target: str, source: str) -> Continuo
         or len({b.period_ms for b in signals.values()}) != 1
     ):
         raise ValueError("连续评价参数、计量边界或采样不一致")
-    if not task.period_zone:
-        raise ValueError("账期未绑定时区")
-    ZoneInfo(task.period_zone)
     for name in ("upper_band", "lower_band", "recovery_band"):
         p = params[name]
         if p.WhichOneof("value") != "number" or p.unit != "kW" or not isfinite(p.number):
@@ -76,34 +70,29 @@ def prepare_continuous(snapshot: Snapshot, target: str, source: str) -> Continuo
     for k, duration in (("entry_ms", cfg.violation_ms), ("recovery_ms", cfg.recovery_ms)):
         if k in params and (params[k].number != duration or params[k].unit != "ms"):
             raise ValueError("确认时长冲突")
-    edges = cfg.period_edges_ms
-    if (cfg.cycle == "contract" and len(edges) < 2) or any(a >= b for a, b in pairwise(edges)):
-        raise ValueError("账期边界无效")
-    if cfg.cycle == "contract" and (
-        edges[0] > snapshot.basis.effective_from_ms
-        or not snapshot.basis.HasField("effective_to_ms")
-        or edges[-1] < snapshot.basis.effective_to_ms
-    ):
-        raise ValueError("合同账期未覆盖依据有效期")
-    if opts.HasField("pricing_strategy") and (
-        opts.pricing_strategy not in {"energy", "fixed", "tiered"}
-        or cfg.currency not in CURRENCY_DIGITS
-        or (cfg.HasField("fixed_minor") and cfg.fixed_minor < 0)
-    ):
-        raise ValueError("计价方式或币种无效")
-    tiers: dict[tuple[int, int], list[Price]] = defaultdict(list)
-    for band in cfg.bands:
-        key = (band.from_ms, band.to_ms)
-        if band.from_ms >= band.to_ms or band.price_micro_minor < 0:
-            raise ValueError("价窗或价格无效")
-        group = tiers[key]
-        if (not group and band.lower_wh) or (group and band.lower_wh <= group[-1].lower_wh):
-            raise ValueError("分档下界无效")
-        group.append(Price(band.lower_wh, band.price_micro_minor))
-    if any(a[1] > b[0] for a, b in pairwise(sorted(tiers))):
-        raise ValueError("价窗重叠")
-    if opts.pricing_strategy == "energy" and any(len(v) != 1 for v in tiers.values()):
-        raise ValueError("单价策略不能使用阶梯价格")
+    clock = timing(snapshot)
+    settlement = Settlement(
+        cfg.cycle,
+        tuple(cfg.period_edges_ms),
+        task.period_zone,
+        bool(task.price_source),
+        cfg.min_coverage,
+        opts.pricing_strategy,
+        cfg.fixed_minor if cfg.HasField("fixed_minor") else None,
+        cfg.cap_minor if cfg.HasField("cap_minor") else None,
+        cfg.currency,
+        cfg.boundary,
+        cfg.violation_ms,
+        cfg.recovery_ms,
+        cfg.direction,
+        tuple(cfg.evidence_roles),
+    )
+    tiers = price_windows(
+        clock,
+        settlement,
+        opts.HasField("pricing_strategy"),
+        ((band.from_ms, band.to_ms, band.lower_wh, band.price_micro_minor) for band in cfg.bands),
+    )
     registry = {k: Variable("number", s.unit) for k, s in signals.items()}
     registry["deviation"] = Variable("number", "kW")
 
@@ -117,23 +106,8 @@ def prepare_continuous(snapshot: Snapshot, target: str, source: str) -> Continuo
         return compile_conditions(getattr(opts, name), registry)
 
     return Continuous(
-        timing(snapshot),
-        Settlement(
-            cfg.cycle,
-            tuple(cfg.period_edges_ms),
-            task.period_zone,
-            bool(task.price_source),
-            cfg.min_coverage,
-            opts.pricing_strategy,
-            cfg.fixed_minor if cfg.HasField("fixed_minor") else None,
-            cfg.cap_minor if cfg.HasField("cap_minor") else None,
-            cfg.currency,
-            cfg.boundary,
-            cfg.violation_ms,
-            cfg.recovery_ms,
-            cfg.direction,
-            tuple(cfg.evidence_roles),
-        ),
+        clock,
+        settlement,
         target,
         source,
         {s.business_point_id: k for k, s in signals.items()},
@@ -145,7 +119,7 @@ def prepare_continuous(snapshot: Snapshot, target: str, source: str) -> Continuo
         condition("entry_conditions"),
         condition("exemptions"),
         condition("thresholds"),
-        {k: tuple(v) for k, v in tiers.items()},
+        tiers,
     )
 
 

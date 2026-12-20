@@ -4,6 +4,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from sqlite3 import Connection
 
+from energy_evaluator.application.use_cases.access import Grant
 from energy_evaluator.application.use_cases.tasks import (
     Action,
     Key,
@@ -13,7 +14,6 @@ from energy_evaluator.application.use_cases.tasks import (
     transition,
 )
 from energy_evaluator.infrastructure.adapters.outbound.ledger import ConflictError, Ledger
-from energy_evaluator.infrastructure.adapters.outbound.queries import Grant
 
 
 class TaskRegistry:

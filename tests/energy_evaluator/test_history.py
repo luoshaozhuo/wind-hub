@@ -12,11 +12,11 @@ from contracts import energy_evaluator_pb2 as pb
 from contracts import storage_service_pb2 as storage
 from contracts import storage_service_pb2_grpc as wire
 from core.infrastructure.runtime_config import CurrentRuntimeConfig, RuntimeBootstrap
+from energy_evaluator.application.use_cases.access import Grant
 from energy_evaluator.infrastructure.adapters.inbound.business import DeviceSource
 from energy_evaluator.infrastructure.adapters.inbound.rpc import Access
 from energy_evaluator.infrastructure.adapters.outbound.history import History
 from energy_evaluator.infrastructure.adapters.outbound.ledger import ConflictError, Ledger
-from energy_evaluator.infrastructure.adapters.outbound.queries import Grant
 from energy_evaluator.infrastructure.ingestion import position, prepare
 from energy_evaluator.infrastructure.replay import Replays
 from energy_evaluator.infrastructure.service import Prepared, Service

@@ -6,6 +6,7 @@ from sqlite3 import Connection
 
 from contracts import energy_evaluator_config_pb2 as cfg
 from contracts import energy_evaluator_pb2 as rpc
+from energy_evaluator.application.use_cases.access import Grant
 from energy_evaluator.application.use_cases.tasks import (
     Action,
     Key,
@@ -14,7 +15,6 @@ from energy_evaluator.application.use_cases.tasks import (
     TaskDefinition,
 )
 from energy_evaluator.infrastructure.adapters.outbound.ledger import Ledger, encode
-from energy_evaluator.infrastructure.adapters.outbound.queries import Grant
 from energy_evaluator.infrastructure.persistence.tasks import TaskRegistry
 
 

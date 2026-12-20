@@ -5,6 +5,10 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, Decimal, localcontext
 from itertools import pairwise
 from math import fsum, isfinite
+from zoneinfo import ZoneInfo
+
+from energy_evaluator.domain.services.events import Settlement, Timing
+from energy_evaluator.domain.services.identity import CURRENCY_DIGITS
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,3 +130,42 @@ def settle_period(charges: Iterable[Decimal], cap_minor: int | None) -> int:
         if cap_minor is not None:
             total = min(total, Decimal(cap_minor))
         return int(total.to_integral_value(rounding=ROUND_HALF_EVEN))
+
+
+def price_windows(
+    clock: Timing, settlement: Settlement, priced: bool, bands: Iterable[tuple[int, int, int, int]]
+) -> dict[tuple[int, int], tuple[Price, ...]]:
+    """按合同有效期核对半开价窗，保留同窗原始分档次序。"""
+    if not settlement.period_zone:
+        raise ValueError("账期未绑定时区")
+    ZoneInfo(settlement.period_zone)
+    edges = settlement.period_edges_ms
+    if (settlement.cycle == "contract" and len(edges) < 2) or any(
+        a >= b for a, b in pairwise(edges)
+    ):
+        raise ValueError("账期边界无效")
+    if settlement.cycle == "contract" and (
+        edges[0] > clock.effective_from_ms
+        or clock.effective_to_ms is None
+        or edges[-1] < clock.effective_to_ms
+    ):
+        raise ValueError("合同账期未覆盖依据有效期")
+    if priced and (
+        settlement.pricing_strategy not in {"energy", "fixed", "tiered"}
+        or settlement.currency not in CURRENCY_DIGITS
+        or (settlement.fixed_minor is not None and settlement.fixed_minor < 0)
+    ):
+        raise ValueError("计价方式或币种无效")
+    tiers: dict[tuple[int, int], list[Price]] = {}
+    for start, end, lower, price in bands:
+        if start >= end or price < 0:
+            raise ValueError("价窗或价格无效")
+        group = tiers.setdefault((start, end), [])
+        if (not group and lower) or (group and lower <= group[-1].lower_wh):
+            raise ValueError("分档下界无效")
+        group.append(Price(lower, price))
+    if any(a[1] > b[0] for a, b in pairwise(sorted(tiers))):
+        raise ValueError("价窗重叠")
+    if settlement.pricing_strategy == "energy" and any(len(v) != 1 for v in tiers.values()):
+        raise ValueError("单价策略不能使用阶梯价格")
+    return {key: tuple(group) for key, group in tiers.items()}
