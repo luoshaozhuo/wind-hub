@@ -9,7 +9,6 @@ from typing import Any
 from starlette.datastructures import State
 
 from web_server.application.use_cases.exploration import prepare_archive
-from web_server.domain.services import compute as calculation
 from web_server.infrastructure.persistence import archive as archive_store
 from web_server.infrastructure.persistence.store import digest, encode, now, require
 
@@ -41,7 +40,7 @@ async def compute(state: State, key: str, data: bytes) -> dict[str, Any] | None:
     process = await asyncio.create_subprocess_exec(
         sys.executable,
         "-I",
-        str(Path(calculation.__file__)),
+        str(Path(__file__).with_name("arrow_process.py")),
         env={
             "POLARS_MAX_THREADS": "1",
             "OMP_NUM_THREADS": "1",

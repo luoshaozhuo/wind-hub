@@ -1,8 +1,6 @@
-"""隔离计算进程。只接收冻结的业务数据和参数。"""
+"""分析算法。只接收冻结的业务数据和参数。"""
 
-import json
 import math
-import sys
 from collections.abc import Iterable
 from decimal import Decimal, localcontext
 from itertools import pairwise
@@ -277,20 +275,3 @@ def _analyze(job: dict[str, Any]) -> dict[str, Any]:
     else:
         raise ValueError("不支持的算法")
     return result
-
-
-if __name__ == "__main__":
-    try:
-        import pyarrow as pa
-
-        batch = pa.ipc.open_stream(sys.stdin.buffer).read_all()
-        metadata = batch.schema.metadata
-        if not metadata or b"parameters" not in metadata:
-            raise ValueError("缺少分析参数")
-        params = json.loads(metadata[b"parameters"])
-        params["series"] = {"source": params.pop("source")}
-        for record in batch.to_pylist():
-            params["series"].setdefault(record.pop("source"), []).append(record)
-        print(json.dumps(analyze(params), allow_nan=False))
-    except ValueError as exc:
-        print(json.dumps({"error": str(exc)}))

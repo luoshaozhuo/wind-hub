@@ -453,6 +453,7 @@ def _clean_revision() -> str:
 
 
 _REVIEWS = {
+    "architecture": {f"ARCH-{i:02}" for i in range(1, 16)},
     "deployment": {"design", "engine", "multi_host", "recovery"},
     "web_server": {"design", "https", "authorization", "persistence", "archive"},
     "web_admin": {"design", "workflows", "charts", "roles", "responsive"},
@@ -743,8 +744,14 @@ def system_gate(part: str, modules_manifest: Path | None) -> bool:
             and _modules_accepted(data, source, modules_manifest.resolve().parent)
         )
         keys["ALL_MODULES_ACCEPTED"] = "YES" if accepted else "NO"
+        keys["ARCHITECTURE_REVIEW"] = _review_result(
+            "architecture",
+            modules_manifest.with_name("architecture.json") if modules_manifest else None,
+            source,
+        )
         production_ready = (
             keys.get("ALL_MODULES_ACCEPTED") == "YES"
+            and keys["ARCHITECTURE_REVIEW"] == "PASS"
             and keys.get("CROSS_MODULE_TEST") == "PASS"
             and keys.get("FULL_CHAIN_E2E") == "PASS"
             and keys.get("SYSTEM_SAFETY") == "PASS"
@@ -754,6 +761,7 @@ def system_gate(part: str, modules_manifest: Path | None) -> bool:
     print("\n# system gate")
     for name in (
         "ALL_MODULES_ACCEPTED",
+        "ARCHITECTURE_REVIEW",
         "CROSS_MODULE_TEST",
         "FULL_CHAIN_E2E",
         "SYSTEM_SAFETY",
