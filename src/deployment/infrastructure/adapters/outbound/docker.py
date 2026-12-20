@@ -8,6 +8,7 @@ from deployment.domain.services.policy import (
     DeploymentError,
     DeploymentExecutionError,
     EngineUnavailableError,
+    verify_owners,
 )
 
 
@@ -147,3 +148,49 @@ def remove_created(command: list[str], ident: str) -> None:
     state = _docker([*_engine(command), "inspect", "--format", "{{.State.Status}}", ident])
     if state == "created":
         _docker([*_engine(command), "rm", ident])
+
+
+def _check_local_business_owners(
+    selected: dict[str, str], docker: list[str], *, remote: dict[str, str] | None = None
+) -> None:
+    """Reject competing or stale local Compose owners for selected Service IDs.
+
+    This is a same-Docker-daemon preflight only. It does not prove isolation
+    from an independent host, nor authorize cross-host failover.
+    """
+    if not selected and not remote:
+        return
+    listed = subprocess.run(
+        [*docker, "ps", "--all", "--quiet"],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    ids = listed.stdout.split()
+    if not ids:
+        return
+    inspected = subprocess.run(
+        [*docker, "inspect", "--format", "{{json .}}", *ids],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    if len(inspected.stdout.splitlines()) != len(ids):
+        raise ValueError("Docker returned incomplete local business ownership evidence")
+    verify_owners(selected, remote, inspected.stdout.splitlines())
+
+
+def resolved_services(command: list[str]) -> dict[str, Any]:
+    resolved = subprocess.run(
+        [*command, "config", "--format", "json"],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    services = json.loads(resolved.stdout)["services"]
+    if not isinstance(services, dict):
+        raise ValueError("resolved Compose services are invalid")
+    return services

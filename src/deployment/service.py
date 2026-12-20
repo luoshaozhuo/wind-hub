@@ -7,11 +7,8 @@ CLI and Web Server use this single implementation.
 from __future__ import annotations
 
 import fcntl
-import hashlib
 import json
-import re
 import subprocess
-from decimal import Decimal
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -22,6 +19,7 @@ import yaml
 from deployment.application.use_cases.lifecycle import HostExecutionError as HostExecutionError
 from deployment.application.use_cases.lifecycle import execute
 from deployment.application.use_cases.lifecycle import execute_hosts as execute_hosts
+from deployment.application.use_cases.plan import build_plan
 from deployment.domain.services.policy import _BUSINESS, validate_installation
 from deployment.domain.services.policy import DeploymentError as DeploymentError
 from deployment.domain.services.policy import DeploymentExecutionError as DeploymentExecutionError
@@ -32,6 +30,7 @@ from deployment.domain.services.policy import (
 )
 from deployment.infrastructure import configuration_client
 from deployment.infrastructure.adapters.outbound.docker import (
+    _check_local_business_owners,
     _check_occupied,
     _container,
     _docker,
@@ -39,86 +38,10 @@ from deployment.infrastructure.adapters.outbound.docker import (
     _execute_compose,
     change,
     remove_created,
+    resolved_services,
 )
 from deployment.infrastructure.config.settings import DeploymentSettings as DeploymentSettings
 from deployment.infrastructure.config.settings import _bind_identity, _fingerprints
-
-
-def _check_local_business_owners(
-    selected: dict[str, str], docker: list[str], *, remote: dict[str, str] | None = None
-) -> None:
-    """Reject competing or stale local Compose owners for selected Service IDs.
-
-    This is a same-Docker-daemon preflight only. It does not prove isolation
-    from an independent host, nor authorize cross-host failover.
-    """
-    if not selected and not remote:
-        return
-    listed = subprocess.run(
-        [*docker, "ps", "--all", "--quiet"],
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=15,
-    )
-    ids = listed.stdout.split()
-    if not ids:
-        return
-    inspected = subprocess.run(
-        [*docker, "inspect", "--format", "{{json .}}", *ids],
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=20,
-    )
-    if len(inspected.stdout.splitlines()) != len(ids):
-        raise ValueError("Docker returned incomplete local business ownership evidence")
-    selected_ids = set(selected.values())
-    found: dict[str, int] = {}
-    for raw in inspected.stdout.splitlines():
-        item = json.loads(raw)
-        if not isinstance(item, dict):
-            raise ValueError("Docker returned invalid container ownership evidence")
-        configuration = item.get("Config")
-        state = item.get("State")
-        if not isinstance(state, dict) or type(state.get("Running")) is not bool:
-            raise ValueError("Docker container running state is unavailable")
-        if not isinstance(configuration, dict):
-            raise ValueError("Docker container configuration is missing")
-        labels = configuration.get("Labels")
-        environment = configuration.get("Env")
-        if labels is None and "Labels" in configuration:
-            labels = {}
-        if environment is None and "Env" in configuration:
-            environment = []
-        if not isinstance(labels, dict) or not isinstance(environment, list):
-            raise ValueError("Docker container labels or environment are missing")
-        if any(not isinstance(entry, str) or "=" not in entry for entry in environment):
-            raise ValueError("Docker container environment is invalid")
-        env = dict(entry.split("=", 1) for entry in environment)
-        project = labels.get("com.docker.compose.project")
-        service = labels.get("com.docker.compose.service")
-        actual_id = env.get("SERVICE_ID", "")
-        if sum(entry.startswith("SERVICE_ID=") for entry in environment) > 1:
-            raise ValueError("ambiguous Docker service identity")
-        if project is None and service is None:
-            if actual_id in selected_ids or (remote and actual_id in remote.values()):
-                raise DeploymentError("unmanaged container owns a selected Service ID")
-            continue
-        if not isinstance(project, str) or not isinstance(service, str):
-            raise ValueError("Docker container Compose identity is missing")
-        if remote and (
-            (project == "windhub-business" and service in remote) or actual_id in remote.values()
-        ):
-            raise DeploymentError("a different host owns the selected service or identity")
-        if project == "windhub-business" and service in selected:
-            if actual_id != selected[service]:
-                raise ValueError("existing local container uses a stale Service ID")
-            found[service] = found.get(service, 0) + 1
-            if found[service] > 1:
-                raise ValueError("multiple local containers own the same business service")
-        elif actual_id in selected_ids:
-            raise ValueError("another local Docker deployment owns a selected Service ID")
 
 
 def verify_domain_owners(
@@ -146,16 +69,7 @@ def _configuration_ready(settings: DeploymentSettings, selected: list[str]) -> s
     """Check the resolved Compose identities against authoritative Configuration DTOs."""
     command, _ = _business_compose_command(settings)
     try:
-        resolved = subprocess.run(
-            [*command, "config", "--format", "json"],
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=30,
-        )
-        services_config = json.loads(resolved.stdout)["services"]
-        if not isinstance(services_config, dict):
-            raise ValueError("resolved Compose services are invalid")
+        services_config = resolved_services(command)
         gateway_networks = {
             "gateway-g1": "plant_control",
             "gateway-g2": "device_field",
@@ -381,129 +295,26 @@ def managed_plan(names: list[str], settings: DeploymentSettings) -> dict[str, An
             _docker([*_engine(command), "network", "inspect", definition["name"]])
         )[0]
         networks[alias] = (network["Id"], network["Driver"])
-    if set(names) & _BUSINESS:
-        for role, expected, forbidden in (
-            ("gateway-g1", "plant_control", "device_field"),
-            ("gateway-g2", "device_field", "plant_control"),
-        ):
-            if role in names:
-                attached = services[role].get("networks", {})
-                if expected not in attached or forbidden in attached:
-                    raise DeploymentError("incorrect Gateway network isolation")
-    instances = {}
-    mounts: dict[str, str] = {}
-    ports: set[tuple[str, str]] = set()
-    for name in names:
-        spec = services[name]
-        if name in dict(settings.managed_infrastructure):
-            if "infrastructure" not in spec.get("profiles", ()):
-                raise DeploymentError("unmanaged infrastructure profile")
-            if dict(settings.managed_infrastructure)[name] == "kafka" and (
-                spec.get("environment", {}).get("CLUSTER_ID")
-                in (None, "", "REPLACE_KAFKA_CLUSTER_ID")
-            ):
-                raise DeploymentError("unconfigured Kafka cluster")
-        if not re.fullmatch(r"[^\s]+@sha256:[a-f0-9]{64}", spec["image"]):
-            raise DeploymentError("managed image must use immutable digest")
-        if spec.get("privileged") or spec.get("network_mode") == "host":
-            raise DeploymentError("unmanaged host privileges")
-        bind_inputs = []
-        for mount in spec.get("volumes", []):
-            if not mount.get("source") or mount.get("type") not in {"bind", "volume"}:
-                raise DeploymentError("anonymous or unsupported volume")
-            if mount.get("type") == "bind":
-                path = Path(mount["source"])
-                bind_inputs.append(_bind_identity(settings, path, bool(mount.get("read_only"))))
-            if mount.get("read_only"):
-                continue
-            source = mount["source"]
-            if mount["type"] == "volume":
-                declared = manifest.get("volumes", {}).get(source)
-                if not declared or not declared.get("name"):
-                    raise DeploymentError("unresolved volume identity")
-                source = declared["name"]
-            if mounts.setdefault(source, name) != name:
-                raise DeploymentError("shared writable volume")
-        for port in spec.get("ports", []):
-            if port.get("published"):
-                key = (str(port["published"]), port.get("protocol", "tcp"))
-                if key in ports:
-                    raise DeploymentError("conflicting port")
-                ports.add(key)
-        image = _docker(
-            [*_engine(command), "image", "inspect", "--format", "{{.Id}}", spec["image"]]
-        )
-        if not image.startswith("sha256:"):
-            raise DeploymentError("unverified image")
-        if name not in limits:
-            memory = spec.get("mem_limit")
-            cpu = spec.get("cpus")
-            if not memory or not cpu:
-                raise DeploymentError("explicit CPU and memory limits required")
-            limits[name] = (int(Decimal(str(cpu)) * 1000), int(memory))
-        millicpu, memory = limits[name]
-        if millicpu <= 0 or memory < 6 * 1024**2:
-            raise DeploymentError("invalid resource limit")
-        if name in _BUSINESS and not spec.get("environment", {}).get("SERVICE_ID"):
-            raise DeploymentError("missing business service identity")
-        instances[name] = {
-            "image": image,
-            "bind_inputs": bind_inputs,
-            "current": _container(command, name),
-            "service_id": spec.get("environment", {}).get("SERVICE_ID", ""),
-            "millicpu": millicpu,
-            "memory_bytes": memory,
-            "networks": sorted(spec.get("networks", {})),
-            "ports": spec.get("ports", []),
-            "volumes": [
-                (m["source"], m["target"], bool(m.get("read_only")))
-                for m in spec.get("volumes", [])
-            ],
-        }
-    if sum(cpu for cpu, _ in limits.values()) > int(capacity["NCPU"]) * 1000 or (
-        sum(memory for _, memory in limits.values()) > int(capacity["MemTotal"])
-    ):
-        raise DeploymentError("selected limits exceed host capacity")
-    _check_occupied(command, names, ports, set(mounts))
-    for name, entry in instances.items():
-        entry["manifest"] = hashlib.sha256(
-            json.dumps(
-                [
-                    host,
-                    command,
-                    services[name],
-                    entry["image"],
-                    *entry["bind_inputs"],
-                    entry["millicpu"],
-                    entry["memory_bytes"],
-                    settings.configuration_endpoint,
-                    {k: networks[k] for k in entry["networks"]},
-                ],
-                sort_keys=True,
-            ).encode()
-        ).hexdigest()
-    digest = hashlib.sha256(
-        json.dumps(
-            [
-                host,
-                command,
-                rendered,
-                order,
-                instances,
-                inputs,
-                networks,
-                settings.managed_infrastructure,
-                settings.configuration_endpoint,
-            ]
-        ).encode()
-    ).hexdigest()
-    return {
-        "host": host,
-        "order": order,
-        "instances": instances,
-        "networks": networks,
-        "plan_digest": digest,
-    }
+    return build_plan(
+        names=names,
+        manifest=manifest,
+        host=host,
+        limits=limits,
+        capacity=capacity,
+        order=order,
+        inputs=inputs,
+        networks=networks,
+        command=command,
+        rendered=rendered,
+        managed_infrastructure=settings.managed_infrastructure,
+        endpoint=settings.configuration_endpoint,
+        bind=partial(_bind_identity, settings),
+        inspect_image=lambda ref: _docker(
+            [*_engine(command), "image", "inspect", "--format", "{{.Id}}", ref]
+        ),
+        container=partial(_container, command),
+        occupied=partial(_check_occupied, command),
+    )
 
 
 def _managed(

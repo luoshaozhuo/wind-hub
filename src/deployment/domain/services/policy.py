@@ -1,5 +1,6 @@
 """部署依赖顺序、资源选择和拒绝原因。"""
 
+import json
 from typing import Any
 
 
@@ -104,3 +105,55 @@ def validate_installation(
                 or old["nano_cpus"] != expected[name]["millicpu"] * 1_000_000
             ):
                 raise DeploymentError("stale or active managed instance")
+
+
+def verify_owners(
+    selected: dict[str, str], remote: dict[str, str] | None, observations: list[str]
+) -> None:
+    """拒绝重复、漂移、跨主机冲突及缺少身份的归属证据。"""
+    selected_ids = set(selected.values())
+    found: dict[str, int] = {}
+    for raw in observations:
+        item = json.loads(raw)
+        if not isinstance(item, dict):
+            raise ValueError("Docker returned invalid container ownership evidence")
+        configuration = item.get("Config")
+        state = item.get("State")
+        if not isinstance(state, dict) or type(state.get("Running")) is not bool:
+            raise ValueError("Docker container running state is unavailable")
+        if not isinstance(configuration, dict):
+            raise ValueError("Docker container configuration is missing")
+        labels = configuration.get("Labels")
+        environment = configuration.get("Env")
+        if labels is None and "Labels" in configuration:
+            labels = {}
+        if environment is None and "Env" in configuration:
+            environment = []
+        if not isinstance(labels, dict) or not isinstance(environment, list):
+            raise ValueError("Docker container labels or environment are missing")
+        if any(not isinstance(entry, str) or "=" not in entry for entry in environment):
+            raise ValueError("Docker container environment is invalid")
+        env = dict(entry.split("=", 1) for entry in environment)
+        project = labels.get("com.docker.compose.project")
+        service = labels.get("com.docker.compose.service")
+        actual_id = env.get("SERVICE_ID", "")
+        if sum(entry.startswith("SERVICE_ID=") for entry in environment) > 1:
+            raise ValueError("ambiguous Docker service identity")
+        if project is None and service is None:
+            if actual_id in selected_ids or (remote and actual_id in remote.values()):
+                raise DeploymentError("unmanaged container owns a selected Service ID")
+            continue
+        if not isinstance(project, str) or not isinstance(service, str):
+            raise ValueError("Docker container Compose identity is missing")
+        if remote and (
+            (project == "windhub-business" and service in remote) or actual_id in remote.values()
+        ):
+            raise DeploymentError("a different host owns the selected service or identity")
+        if project == "windhub-business" and service in selected:
+            if actual_id != selected[service]:
+                raise ValueError("existing local container uses a stale Service ID")
+            found[service] = found.get(service, 0) + 1
+            if found[service] > 1:
+                raise ValueError("multiple local containers own the same business service")
+        elif actual_id in selected_ids:
+            raise ValueError("another local Docker deployment owns a selected Service ID")
