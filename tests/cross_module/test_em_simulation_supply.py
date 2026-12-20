@@ -9,9 +9,9 @@ from configuration_service.infrastructure.persistence.sqlite_repository import C
 from contracts import configuration_pb2 as pb
 from core.application.runtime_config_model import ConfigSource
 from core.configuration.semantic_identity import point_table_identity
-from data_generator.application.model.inputs import validate_input, writable_inputs
 from data_generator.application.physical_engine import PhysicalEngine
 from data_generator.application.settings import generator_settings
+from data_generator.domain.services.inputs import validate_input, writable_inputs
 from data_generator.infrastructure.runtime_config import generator_plan, generator_shared_domain
 from energy_manager.application.services.device_state_updater import DeviceStateUpdater
 from energy_manager.domain.entities.device import DeviceState

@@ -6,8 +6,8 @@ import copy
 
 import pytest
 
-from data_generator.application.model.ppc import PPC, optional_voltage_control
 from data_generator.domain.model import GeneratorError
+from data_generator.domain.services.ppc import PPC, optional_voltage_control
 
 pytestmark = [pytest.mark.module]
 

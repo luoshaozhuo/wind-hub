@@ -6,10 +6,10 @@ import math
 
 import pytest
 
-from data_generator.application.model.bess import BESS
-from data_generator.application.model.pv import PV
-from data_generator.application.model.turbine import Turbine
 from data_generator.domain.model import GeneratorError
+from data_generator.domain.services.bess import BESS
+from data_generator.domain.services.pv import PV
+from data_generator.domain.services.turbine import Turbine
 
 pytestmark = [pytest.mark.module]
 

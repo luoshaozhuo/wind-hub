@@ -8,8 +8,8 @@ import random
 from collections.abc import Mapping, Sequence
 from typing import cast
 
-from data_generator.application.model.common import is_real_number
 from data_generator.domain.model import GeneratorError, Scalar, validate_scalar
+from data_generator.domain.services.common import is_real_number
 
 
 def _numeric(value: object, label: str) -> float:

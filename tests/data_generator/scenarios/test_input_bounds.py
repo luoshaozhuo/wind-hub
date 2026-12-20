@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from data_generator.application.model.inputs import validate_input, writable_inputs
 from data_generator.domain.model import GeneratorError
+from data_generator.domain.services.inputs import validate_input, writable_inputs
 
 pytestmark = pytest.mark.module
 

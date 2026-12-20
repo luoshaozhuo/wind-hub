@@ -6,15 +6,15 @@ import math
 
 import pytest
 
-from data_generator.application.model.inputs import (
+from data_generator.domain.model import GeneratorError
+from data_generator.domain.services.inputs import (
     WEATHER_INPUTS,
     InputSpec,
     validate_input,
     validate_weather_input,
     writable_inputs,
 )
-from data_generator.application.model.weather import WeatherModel
-from data_generator.domain.model import GeneratorError
+from data_generator.domain.services.weather import WeatherModel
 
 pytestmark = [pytest.mark.module]
 

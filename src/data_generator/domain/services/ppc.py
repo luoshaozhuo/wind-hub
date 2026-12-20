@@ -5,13 +5,13 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 
-from data_generator.application.model.common import (
+from data_generator.domain.model import GeneratorError
+from data_generator.domain.services.common import (
     clamp,
     is_real_number,
     require_number,
     validate_finite_outputs,
 )
-from data_generator.domain.model import GeneratorError
 
 
 class PPC:

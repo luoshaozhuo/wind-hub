@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import pytest
 
-from data_generator.application.model.random import sample, validate_rule
 from data_generator.domain.model import GeneratorError
+from data_generator.domain.services.random import sample, validate_rule
 
 pytestmark = [pytest.mark.module]
 

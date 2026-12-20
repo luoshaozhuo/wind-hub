@@ -6,8 +6,8 @@ import math
 
 import pytest
 
-from data_generator.application.model.bess import BESS
 from data_generator.domain.model import GeneratorError
+from data_generator.domain.services.bess import BESS
 
 pytestmark = [pytest.mark.module]
 

@@ -8,11 +8,11 @@ from pathlib import Path
 from typing import Any
 
 from core.domain import DeviceId
-from data_generator.application.model.random import validate_rule
 from data_generator.application.physical_engine import PhysicalEngine
 from data_generator.application.runtime_config import GeneratorPlan
 from data_generator.domain.model import GeneratorError, OutputMapping, OutputTarget
 from data_generator.domain.scenario import Scenario
+from data_generator.domain.services.random import validate_rule
 
 
 @dataclass(frozen=True, slots=True)

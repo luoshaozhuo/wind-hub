@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from threading import RLock
 
-from energy_manager.application.services.fixed_slots import FixedSlotClock, SlotClaim
+from energy_manager.domain.services.fixed_slots import FixedSlotClock, SlotClaim
 
 
 @dataclass(frozen=True, slots=True)

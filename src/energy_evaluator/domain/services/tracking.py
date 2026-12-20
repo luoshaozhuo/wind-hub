@@ -5,13 +5,13 @@ from dataclasses import asdict, dataclass, field
 from math import isfinite
 
 from core.domain.kafka_wire import ParsedWideEnvelope, decode_value
+from energy_evaluator.domain.services.continuous import Continuous, Meter, Period
+from energy_evaluator.domain.services.events import Event, Metric, Outcome, Timing
+from energy_evaluator.domain.services.identity import digest
 from energy_evaluator.domain.services.response import Sample, StepRule, evaluate_step
-from energy_evaluator.infrastructure.adapters.outbound.conditions import (
+from energy_evaluator.domain.value_objects.condition import (
     Group,
 )
-from energy_evaluator.infrastructure.adapters.outbound.ledger import Snapshot, digest
-from energy_evaluator.infrastructure.continuous import Continuous, Meter, Period
-from energy_evaluator.infrastructure.events import Event, Metric, Outcome, Timing
 
 _UNITS = {
     "delay_s": "s",
@@ -27,16 +27,8 @@ _UNITS = {
 }
 
 
-def source_device(snapshot: Snapshot, target: str) -> str:
-    """场、组的总量来自明确绑定的计量设备，禁止自动累加不明边界。"""
-    from energy_evaluator.infrastructure.adapters.inbound.plans import source_device as resolve
-
-    return resolve(snapshot, target)
-
-
 @dataclass(frozen=True)
 class Tracking:
-    snapshot: Snapshot
     timing: Timing
     device: str
     signals: dict[str, str]
@@ -46,12 +38,6 @@ class Tracking:
     source_device: str
     entry: Group | None
     exempt: Group | None
-
-    @classmethod
-    def prepare(cls, snapshot: Snapshot, device: str) -> "Tracking":
-        from energy_evaluator.infrastructure.adapters.inbound.plans import prepare_tracking
-
-        return prepare_tracking(snapshot, device)
 
     def fact(self, rows: list[Sample], start: int, refs: list[str]) -> Event | None:
         response = evaluate_step(rows, start, self.limits)

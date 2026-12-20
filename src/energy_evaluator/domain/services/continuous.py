@@ -16,23 +16,21 @@ from energy_evaluator.domain.services.energy import (
     settle_period,
     tier_charges,
 )
-from energy_evaluator.domain.services.intervals import ViolationWindow
-from energy_evaluator.infrastructure.adapters.outbound.conditions import (
-    Group,
-)
-from energy_evaluator.infrastructure.adapters.outbound.ledger import (
+from energy_evaluator.domain.services.events import Event, Metric, Outcome, Settlement, Timing
+from energy_evaluator.domain.services.identity import (
     CURRENCY_DIGITS,
-    Snapshot,
     digest,
 )
-from energy_evaluator.infrastructure.events import Event, Metric, Outcome, Settlement, Timing
+from energy_evaluator.domain.services.intervals import ViolationWindow
+from energy_evaluator.domain.value_objects.condition import (
+    Group,
+)
 
 
 @dataclass(frozen=True)
 class Continuous:
     """A single explicit metering boundary per assessment target."""
 
-    snapshot: Snapshot
     timing: Timing
     settlement: Settlement
     device: str
@@ -47,12 +45,6 @@ class Continuous:
     exempt: Group | None
     qualification: Group | None
     tariffs: dict[tuple[int, int], tuple[Price, ...]]
-
-    @classmethod
-    def prepare(cls, snapshot: Snapshot, target: str, source: str) -> Continuous:
-        from energy_evaluator.infrastructure.adapters.inbound.plans import prepare_continuous
-
-        return prepare_continuous(snapshot, target, source)
 
     def period(self, at: int) -> tuple[int, int]:
         """Calendar boundaries follow local wall time, including DST changes."""

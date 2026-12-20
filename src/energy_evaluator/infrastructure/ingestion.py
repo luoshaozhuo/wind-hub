@@ -5,7 +5,17 @@ from dataclasses import dataclass
 
 from contracts import energy_evaluator_config_pb2 as cfg
 from contracts.evaluation_policy import check_evaluation
+from energy_evaluator.domain.services.continuous import Continuous
+from energy_evaluator.domain.services.events import Event, Outcome
+from energy_evaluator.domain.services.tracking import Window
 from energy_evaluator.infrastructure.adapters.inbound.business import DeviceSource, decode_business
+from energy_evaluator.infrastructure.adapters.inbound.plans import (
+    BoundContinuous,
+    BoundTracking,
+    prepare_continuous,
+    prepare_tracking,
+    source_device,
+)
 from energy_evaluator.infrastructure.adapters.inbound.tasks import Tasks
 from energy_evaluator.infrastructure.adapters.outbound.execution import ExecutionFeed
 from energy_evaluator.infrastructure.adapters.outbound.ledger import (
@@ -16,11 +26,7 @@ from energy_evaluator.infrastructure.adapters.outbound.ledger import (
     Pending,
     Snapshot,
     digest,
-    ms,
 )
-from energy_evaluator.infrastructure.continuous import Continuous
-from energy_evaluator.infrastructure.events import Event, Outcome
-from energy_evaluator.infrastructure.tracking import Tracking, Window, source_device
 
 
 @dataclass(frozen=True)
@@ -28,7 +34,7 @@ class Feed:
     source: str
     topic: str
     devices: dict[str, DeviceSource]
-    plans: dict[tuple[str, str], Tracking | Continuous]
+    plans: dict[tuple[str, str], BoundTracking | BoundContinuous]
 
 
 def prepare(
@@ -63,9 +69,9 @@ def prepare(
             if source not in devices:
                 raise ValueError("目标未绑定分发")
             plan = (
-                Continuous.prepare(snapshot, target, source)
+                prepare_continuous(snapshot, target, source)
                 if rule.algorithm_id == "continuous"
-                else Tracking.prepare(snapshot, target)
+                else prepare_tracking(snapshot, target)
             )
             actual = set(devices[source].points.values())
             if any(
@@ -135,6 +141,7 @@ class Ingestion:
                     snapshot, identity[1], item["offset_id"], item["until_ms"], item["state"]
                 )
             facts: list[Fact] = []
+            start, end = now, now + 1
             progress = {}
             for identity, plan in feed.plans.items():
                 task, target = identity
@@ -146,9 +153,10 @@ class Ingestion:
                 previous = state.get(identity)
                 window = Window.restore(previous.state) if previous else Window()
                 window.batch = digest(farm, feed.source, str(partition), self.config_hash)
-                facts.extend(
-                    Fact.from_event(plan.snapshot, event) for event in window.ingest(plan, row)
-                )
+                for event in window.ingest(plan, row):
+                    start = min(start, event.detail.start_ms)
+                    end = max(end, event.detail.end_ms)
+                    facts.append(Fact.from_event(plan.snapshot, event))
                 state[identity] = Pending(
                     plan.snapshot,
                     target,
@@ -158,8 +166,6 @@ class Ingestion:
                 )
                 if window.watermark >= 0:
                     progress[task] = window.watermark
-            start = min([now] + [ms(f.detail.summary.window.start) for f in facts])
-            end = max([now + 1] + [ms(f.detail.summary.window.end) for f in facts])
             watermark = max(cp[1] if cp else -1, min(progress.values(), default=-1))
             if self.execution:
                 for fact in facts:
@@ -195,7 +201,7 @@ def seal_task(db: sqlite3.Connection, task_id: str) -> None:
             meter = window.meter
             if meter:
                 target = row["object_id"]
-                continuous = Continuous.prepare(snapshot, target, source_device(snapshot, target))
+                continuous = prepare_continuous(snapshot, target, source_device(snapshot, target))
                 for period in meter.periods:
                     until = min(window.examined, period.end)
                     if until <= period.first:
@@ -211,7 +217,7 @@ def seal_task(db: sqlite3.Connection, task_id: str) -> None:
                     )
                     Ledger._insert(db, window.batch, farm, partial, period.start, until, True)
             continue
-        plan = Tracking.prepare(snapshot, row["object_id"])
+        plan = prepare_tracking(snapshot, row["object_id"])
         times = sorted(map(int, window.points))
         for i, start in enumerate(times):
             if i == 0 or start <= window.examined:

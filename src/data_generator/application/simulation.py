@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from data_generator.application.model.random import generate as generate_configured_random
 from data_generator.application.models import generate_values
 from data_generator.application.physical_engine import PhysicalEngine
 from data_generator.domain.model import Scalar
 from data_generator.domain.scenario import Scenario
+from data_generator.domain.services.random import generate as generate_configured_random
 
 PointValues = dict[tuple[str, str], Scalar]
 

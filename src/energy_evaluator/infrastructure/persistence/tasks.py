@@ -1,61 +1,19 @@
 """EE 运行意图、许可和实际输入进度。重载沿用人工停止，冷启动按配置恢复。"""
 
-import time
 from collections.abc import Callable
-from dataclasses import dataclass, field, replace
+from dataclasses import replace
 from sqlite3 import Connection
 
+from energy_evaluator.application.use_cases.tasks import (
+    Action,
+    Key,
+    Settings,
+    State,
+    now_ms,
+    transition,
+)
 from energy_evaluator.infrastructure.adapters.outbound.ledger import ConflictError, Ledger
 from energy_evaluator.infrastructure.adapters.outbound.queries import Grant
-
-
-def now_ms() -> int:
-    return time.time_ns() // 1_000_000
-
-
-@dataclass(frozen=True)
-class TaskDefinition:
-    id: str
-    service_id: str
-    enabled: bool
-    start_on_boot: bool
-    scope: str
-    targets: tuple[str, ...]
-    revision: str
-
-
-@dataclass(frozen=True)
-class Settings:
-    farm_id: str
-    service_id: str
-    enabled: bool
-    tasks: tuple[TaskDefinition, ...]
-
-
-@dataclass(frozen=True)
-class Key:
-    farm_id: str
-    task_id: str
-
-
-@dataclass
-class State:
-    key: Key
-    enabled: bool
-    requested: bool
-    state: str
-    changed_ms: int = field(default_factory=now_ms)
-    watermark_ms: int | None = None
-    reason: str = ""
-    missing_dependencies: list[str] = field(default_factory=list)
-
-
-@dataclass(frozen=True)
-class Action:
-    key: Key
-    request_id: str
-    start: bool | None
-    fingerprint: str
 
 
 class TaskRegistry:
@@ -145,21 +103,10 @@ class TaskRegistry:
                     if fingerprint != old[0]:
                         raise ConflictError("请求标识已使用")
                     return bytes(old[1])
-                if not self.ready or (
-                    req.start and (not state.enabled or state.state == "FAULTED")
-                ):
-                    raise RuntimeError("服务或任务未就绪")
-                reply = replace(state, missing_dependencies=state.missing_dependencies.copy())
                 at = now_ms()
-                if state.requested != req.start:
-                    if not req.start:
-                        self.seal(db, req.key.task_id)
-                    reply.requested = req.start
-                    reply.state = "WAITING" if req.start else "STOPPED"
-                    reply.reason = ""
-                    reply.changed_ms = at
-                    reply.watermark_ms = None
-                    reply.missing_dependencies.clear()
+                reply = transition(state, req.start, self.ready, at)
+                if state.requested and not req.start:
+                    self.seal(db, req.key.task_id)
                 receipt = serialize(reply)
                 db.execute(
                     "INSERT INTO ee_request VALUES(?,?,?,?,?,?,?)",

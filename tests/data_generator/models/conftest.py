@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 import yaml
 
-from data_generator.application.model.weather import Weather
+from data_generator.domain.services.weather import Weather
 
 CONFIG_ROOT = Path(__file__).resolve().parents[2] / "fixtures" / "physical_models"
 SCENARIO_PATH = CONFIG_ROOT / "instances" / "scenarios_sim_v1.0.4.yaml"

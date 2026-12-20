@@ -457,11 +457,11 @@ async def test_avc_deadband_allocation_and_settled_execution() -> None:
         ControlCalculator,
         CycleCoordinator,
     )
-    from energy_manager.application.services.fixed_slots import SlotClaim
     from energy_manager.application.use_cases.control_cycle import ChannelCycle
     from energy_manager.application.use_cases.control_input import ControlInputManager
     from energy_manager.domain.services.allocation_planner import AllocationSettings
     from energy_manager.domain.services.control_law import ControllerParameters, Law
+    from energy_manager.domain.services.fixed_slots import SlotClaim
     from energy_manager.domain.services.power_allocation import AllocationStrategy
     from energy_manager.domain.value_objects.device import DispatchPolicy, Interval, Sample
     from energy_manager.infrastructure.cycle_runner import EnergyCycleRunner

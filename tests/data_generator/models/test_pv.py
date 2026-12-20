@@ -6,8 +6,8 @@ import math
 
 import pytest
 
-from data_generator.application.model.pv import PV
 from data_generator.domain.model import GeneratorError
+from data_generator.domain.services.pv import PV
 
 pytestmark = [pytest.mark.module]
 

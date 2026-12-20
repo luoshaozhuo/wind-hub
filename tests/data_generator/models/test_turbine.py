@@ -7,9 +7,9 @@ import math
 
 import pytest
 
-from data_generator.application.model.turbine import Turbine
-from data_generator.application.model.weather import WeatherModel
 from data_generator.domain.model import GeneratorError
+from data_generator.domain.services.turbine import Turbine
+from data_generator.domain.services.weather import WeatherModel
 
 pytestmark = [pytest.mark.module]
 

@@ -5,7 +5,8 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 
-from data_generator.application.model.common import (
+from data_generator.domain.model import GeneratorError
+from data_generator.domain.services.common import (
     calculate_apparent_quantities,
     clamp,
     get_optional_number,
@@ -13,8 +14,7 @@ from data_generator.application.model.common import (
     validate_finite_outputs,
     validate_positive_parameters,
 )
-from data_generator.application.model.weather import Weather
-from data_generator.domain.model import GeneratorError
+from data_generator.domain.services.weather import Weather
 
 
 class BESS:

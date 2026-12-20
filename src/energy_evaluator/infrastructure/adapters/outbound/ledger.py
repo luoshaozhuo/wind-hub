@@ -18,9 +18,10 @@ from google.protobuf.timestamp_pb2 import Timestamp
 
 from contracts import energy_evaluator_config_pb2 as config
 from contracts import energy_evaluator_pb2 as rpc
-from energy_evaluator.infrastructure.events import Event
+from energy_evaluator.domain.services.events import Event
+from energy_evaluator.domain.services.identity import CURRENCY_DIGITS as CURRENCY_DIGITS
+from energy_evaluator.domain.services.identity import digest as digest
 
-CURRENCY_DIGITS = {"CNY": 2, "USD": 2, "EUR": 2, "HKD": 2, "JPY": 0, "KWD": 3}
 VERDICTS = frozenset({"PASS", "FAIL", "NOT_APPLICABLE", "INCOMPLETE", "EXEMPT", "REVIEW_PENDING"})
 
 
@@ -30,12 +31,6 @@ class ConflictError(Exception):
 
 def encode(message: Message) -> bytes:
     return message.SerializeToString(deterministic=True)
-
-
-def digest(*values: str) -> str:
-    return sha256(
-        json.dumps(values, ensure_ascii=False, separators=(",", ":")).encode()
-    ).hexdigest()
 
 
 def ms(stamp: Timestamp) -> int:

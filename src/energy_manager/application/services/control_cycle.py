@@ -17,7 +17,6 @@ from energy_manager.application.dto.control_input import (
     Mode,
     SelectedInput,
 )
-from energy_manager.application.services.fixed_slots import SlotClaim
 from energy_manager.application.use_cases.control_input import ControlInputManager
 from energy_manager.domain.entities.device import DeviceState
 from energy_manager.domain.services.allocation_planner import (
@@ -42,6 +41,7 @@ from energy_manager.domain.services.control_target import (
     pfr_target,
     pvr_target,
 )
+from energy_manager.domain.services.fixed_slots import SlotClaim
 from energy_manager.domain.services.pfr_target_constraints import (
     PfrBias,
     PfrRateLimiter,

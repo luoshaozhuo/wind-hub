@@ -12,7 +12,17 @@ import grpc
 from contracts import energy_evaluator_config_pb2 as cfg
 from contracts import energy_evaluator_pb2 as pb
 from contracts import storage_service_pb2 as storage
+from energy_evaluator.application.use_cases.tasks import now_ms
+from energy_evaluator.domain.services.continuous import Continuous, Meter
+from energy_evaluator.domain.services.events import Event
 from energy_evaluator.domain.services.response import Sample
+from energy_evaluator.infrastructure.adapters.inbound.plans import (
+    BoundContinuous,
+    BoundTracking,
+    prepare_continuous,
+    prepare_tracking,
+    source_device,
+)
 from energy_evaluator.infrastructure.adapters.inbound.rpc import Access
 from energy_evaluator.infrastructure.adapters.outbound.history import History
 from energy_evaluator.infrastructure.adapters.outbound.ledger import (
@@ -21,16 +31,12 @@ from energy_evaluator.infrastructure.adapters.outbound.ledger import (
     Snapshot,
     encode,
 )
-from energy_evaluator.infrastructure.continuous import Continuous, Meter
-from energy_evaluator.infrastructure.events import Event
 from energy_evaluator.infrastructure.service import Service
-from energy_evaluator.infrastructure.tasks import now_ms
-from energy_evaluator.infrastructure.tracking import Tracking, source_device
 
 
 @dataclass(frozen=True)
 class Evidence:
-    plan: Tracking
+    plan: BoundTracking
     start: int
     samples: list[Sample]
     refs: list[str]
@@ -38,7 +44,7 @@ class Evidence:
 
 @dataclass(frozen=True)
 class PeriodEvidence:
-    plan: Continuous
+    plan: BoundContinuous
     start: int
     end: int
     samples: list[tuple[int, dict[str, float | None], str]]
@@ -167,9 +173,9 @@ class Replays:
                     ):
                         raise ValueError("原版本与重算请求不一致")
                     selected = (
-                        Continuous.prepare(original, target, source_device(original, target))
+                        prepare_continuous(original, target, source_device(original, target))
                         if isinstance(plan, Continuous)
-                        else Tracking.prepare(original, target)
+                        else prepare_tracking(original, target)
                     )
                 else:
                     selected = plan
@@ -291,7 +297,7 @@ class Replays:
         try:
             with self.ledger.write() as db:
                 db.execute("UPDATE ee_batch SET state='RUNNING' WHERE id=?", (batch,))
-            facts: list[Fact] = []
+            facts: list[tuple[Fact, int, int]] = []
             partial = False
             for job in jobs:
                 fact = (
@@ -304,17 +310,22 @@ class Replays:
                     continue
                 if fact.detail.original_verdict == "INCOMPLETE":
                     partial = True
-                facts.append(Fact.from_event(job.plan.snapshot, fact))
+                facts.append(
+                    (
+                        Fact.from_event(job.plan.snapshot, fact),
+                        fact.detail.start_ms,
+                        fact.detail.end_ms,
+                    )
+                )
             with self.ledger.write() as db:
-                for item in facts:
-                    window = item.detail.summary.window
+                for item, left, right in facts:
                     self.ledger._insert(
                         db,
                         batch,
                         farm,
                         item,
-                        window.start.ToMilliseconds(),
-                        window.end.ToMilliseconds(),
+                        left,
+                        right,
                         False,
                     )
                 db.execute(

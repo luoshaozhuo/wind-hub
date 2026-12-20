@@ -16,9 +16,9 @@ from contracts import data_generator_pb2 as dg
 from contracts import data_generator_pb2_grpc as dg_rpc
 from contracts.scalar_codec import decode_scalar
 from core.domain import DeviceId
-from data_generator.application.model.inputs import WEATHER_INPUTS, writable_inputs
 from data_generator.application.runtime import GenerationState, Runtime
 from data_generator.domain.model import GeneratorError, Scalar
+from data_generator.domain.services.inputs import WEATHER_INPUTS, writable_inputs
 
 
 async def _authorize_variables(context: Any, runtime: Runtime, permission: str) -> str:

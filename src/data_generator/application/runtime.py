@@ -13,12 +13,6 @@ from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-from data_generator.application.model.inputs import (
-    WEATHER_INPUTS,
-    validate_input,
-    validate_weather_input,
-    writable_inputs,
-)
 from data_generator.application.physical_engine import PhysicalEngine
 from data_generator.application.ports.history import HistoryReaderPort
 from data_generator.application.ports.output import OutputPort
@@ -35,6 +29,12 @@ from data_generator.domain.model import (
     Scalar,
 )
 from data_generator.domain.scenario import Scenario, resolve_history
+from data_generator.domain.services.inputs import (
+    WEATHER_INPUTS,
+    validate_input,
+    validate_weather_input,
+    writable_inputs,
+)
 
 logger = logging.getLogger(__name__)
 

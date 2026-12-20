@@ -8,13 +8,13 @@ import random
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from data_generator.application.model.common import (
+from data_generator.domain.model import GeneratorError
+from data_generator.domain.services.common import (
     clamp,
     get_optional_number,
     require_mapping,
     require_number,
 )
-from data_generator.domain.model import GeneratorError
 
 
 @dataclass(frozen=True, slots=True)

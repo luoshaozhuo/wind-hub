@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from data_generator.application.model.inputs import writable_inputs
+from data_generator.domain.services.inputs import writable_inputs
 
 pytestmark = [pytest.mark.module]
 

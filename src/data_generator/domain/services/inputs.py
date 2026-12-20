@@ -5,8 +5,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from data_generator.application.model.common import is_real_number
 from data_generator.domain.model import GeneratorError, Scalar, validate_scalar
+from data_generator.domain.services.common import is_real_number
 
 
 @dataclass(frozen=True, slots=True)

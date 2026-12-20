@@ -6,8 +6,8 @@ import math
 
 import pytest
 
-from data_generator.application.model.grid import Grid
 from data_generator.domain.model import GeneratorError
+from data_generator.domain.services.grid import Grid
 
 pytestmark = [pytest.mark.module]
 

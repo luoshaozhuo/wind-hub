@@ -5,20 +5,20 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 
-from data_generator.application.model.bess import BESS
-from data_generator.application.model.common import (
+from data_generator.domain.model import GeneratorError, Scalar, validate_scalar
+from data_generator.domain.scenario import Scenario
+from data_generator.domain.services.bess import BESS
+from data_generator.domain.services.common import (
     get_optional_number,
     is_real_number,
     require_mapping,
     require_number,
 )
-from data_generator.application.model.grid import Grid
-from data_generator.application.model.ppc import PPC
-from data_generator.application.model.pv import PV
-from data_generator.application.model.turbine import Turbine
-from data_generator.application.model.weather import Weather, WeatherModel
-from data_generator.domain.model import GeneratorError, Scalar, validate_scalar
-from data_generator.domain.scenario import Scenario
+from data_generator.domain.services.grid import Grid
+from data_generator.domain.services.ppc import PPC
+from data_generator.domain.services.pv import PV
+from data_generator.domain.services.turbine import Turbine
+from data_generator.domain.services.weather import Weather, WeatherModel
 
 
 def _encode_iec104_physical(value: Scalar, metadata: Mapping[str, object]) -> Scalar:

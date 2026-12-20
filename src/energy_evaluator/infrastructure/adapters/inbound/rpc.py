@@ -11,10 +11,10 @@ import grpc
 
 from contracts import energy_evaluator_pb2 as pb
 from contracts import energy_evaluator_pb2_grpc as wire
+from energy_evaluator.application.use_cases.tasks import now_ms
 from energy_evaluator.infrastructure.adapters.inbound.tasks import Tasks
 from energy_evaluator.infrastructure.adapters.outbound.ledger import ConflictError
 from energy_evaluator.infrastructure.adapters.outbound.queries import Grant, Queries
-from energy_evaluator.infrastructure.tasks import now_ms
 
 type Context = grpc.aio.ServicerContext[Any, Any]
 

@@ -165,10 +165,10 @@ def test_business_logic_does_not_operate_on_wire_messages() -> None:
     }
     violations = []
     for path in (
-        "energy_evaluator/infrastructure/continuous.py",
-        "energy_evaluator/infrastructure/tracking.py",
-        "energy_evaluator/infrastructure/events.py",
-        "energy_evaluator/infrastructure/tasks.py",
+        "energy_evaluator/domain/services/continuous.py",
+        "energy_evaluator/domain/services/tracking.py",
+        "energy_evaluator/domain/services/events.py",
+        "energy_evaluator/infrastructure/persistence/tasks.py",
         "web_server/energy.py",
         "web_server/policies.py",
         "commander/application/config_manager.py",

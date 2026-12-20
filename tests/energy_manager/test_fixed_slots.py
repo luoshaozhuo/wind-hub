@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from energy_manager.application.services.fixed_slots import FixedSlotClock
+from energy_manager.domain.services.fixed_slots import FixedSlotClock
 
 pytestmark = [pytest.mark.module, pytest.mark.functional]
 

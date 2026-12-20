@@ -6,16 +6,16 @@ from sqlite3 import Connection
 
 from contracts import energy_evaluator_config_pb2 as cfg
 from contracts import energy_evaluator_pb2 as rpc
-from energy_evaluator.infrastructure.adapters.outbound.ledger import Ledger, encode
-from energy_evaluator.infrastructure.adapters.outbound.queries import Grant
-from energy_evaluator.infrastructure.tasks import (
+from energy_evaluator.application.use_cases.tasks import (
     Action,
     Key,
     Settings,
     State,
     TaskDefinition,
-    TaskRegistry,
 )
+from energy_evaluator.infrastructure.adapters.outbound.ledger import Ledger, encode
+from energy_evaluator.infrastructure.adapters.outbound.queries import Grant
+from energy_evaluator.infrastructure.persistence.tasks import TaskRegistry
 
 
 def settings(config: cfg.EnergyEvaluatorServiceConfig) -> Settings:

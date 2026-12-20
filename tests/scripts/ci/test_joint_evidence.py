@@ -989,8 +989,8 @@ def test_float32_diagnosis_excludes_ambiguous_values() -> None:
 
 
 def test_steady_wind_isolated_tracking(tmp_path: Path) -> None:
-    from data_generator.application.model.turbine import Turbine
-    from data_generator.application.model.weather import WeatherModel
+    from data_generator.domain.services.turbine import Turbine
+    from data_generator.domain.services.weather import WeatherModel
     from tests.support.prepare_control_e2e_supply import create
 
     root = Path(__file__).resolve().parents[3]

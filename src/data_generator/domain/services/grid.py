@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
-from data_generator.application.model.common import (
+from data_generator.domain.model import GeneratorError
+from data_generator.domain.services.common import (
     calculate_apparent_quantities,
     require_number,
     validate_finite_outputs,
     validate_positive_parameters,
 )
-from data_generator.domain.model import GeneratorError
 
 
 class Grid:
