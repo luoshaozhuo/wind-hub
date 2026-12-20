@@ -8,12 +8,19 @@ import logging
 import re
 import time
 from collections import defaultdict, deque
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Protocol, runtime_checkable
+from typing import Any
 
 from commander.application.control import CommandControl
+from commander.application.ports.write import AuthorizedWriteSession as AuthorizedWriteSession
+from commander.application.ports.write import BeforeSend as BeforeSend
+from commander.application.ports.write import OperationCheck as OperationCheck
+from commander.application.ports.write import SendDeniedError as SendDeniedError
+from commander.application.ports.write import SessionFactory as SessionFactory
+from commander.application.ports.write import SettlementSession as SettlementSession
+from commander.application.ports.write import WriteSession as WriteSession
 from commander.domain.command import (
     AcceptedCommand,
     CommandOutcome,
@@ -28,50 +35,6 @@ from core.application.protocol_contract import (
     ProtocolWriteResult,
     WriteOutcome,
 )
-
-OperationCheck = Callable[[CommandSpec, str], Awaitable[None]]
-BeforeSend = Callable[[], Awaitable[None]]
-
-
-class SendDeniedError(PermissionError):
-    """The final authorization check failed before any transport handoff."""
-
-
-class WriteSession(Protocol):
-    """One device transport. Factory construction must not perform native I/O."""
-
-    async def connect(self) -> None: ...
-
-    def is_open(self) -> bool: ...
-
-    def capabilities(self) -> frozenset[ProtocolCapability]: ...
-
-    async def write_one(self, write: ProtocolWrite) -> ProtocolWriteResult: ...
-
-    async def write_many(
-        self, writes: Sequence[ProtocolWrite]
-    ) -> tuple[ProtocolWriteResult, ...]: ...
-
-    async def close(self) -> None: ...
-
-
-@runtime_checkable
-class AuthorizedWriteSession(Protocol):
-    """Optional command-aware Port preserving the durable per-command identity."""
-
-    async def write_authorized(
-        self, command: AcceptedCommand, *, before_send: BeforeSend
-    ) -> ProtocolWriteResult: ...
-
-
-@runtime_checkable
-class SettlementSession(Protocol):
-    """只读查询旧命令是否仍可能执行。"""
-
-    async def write_settled(self, command_id: str) -> bool: ...
-
-
-SessionFactory = Callable[[str], WriteSession]
 
 logger = logging.getLogger(__name__)
 

@@ -26,7 +26,6 @@ from core.infrastructure.runtime_config import (
     get_runtime_config,
 )
 from storage_service.application.config import StorageConfig
-from storage_service.application.config_adapter import current_storage_config
 from storage_service.application.metrics import StorageRuntimeMetrics
 from storage_service.application.runtime_config import CurrentStoragePlan
 from storage_service.application.tasks import AsyncStorageTasks
@@ -34,6 +33,7 @@ from storage_service.application.wide_aggregate import WideAggregationService
 from storage_service.application.wide_group_query import WideGroupedHistoryService
 from storage_service.application.wide_ingestion import WideIngestionService
 from storage_service.application.wide_query import WideCursorCodec, WideHistoryQueryService
+from storage_service.infrastructure.adapters.inbound.config_adapter import current_storage_config
 from storage_service.infrastructure.adapters.inbound.grpc_server import (
     AuthorizationPolicy,
     StorageServicer,

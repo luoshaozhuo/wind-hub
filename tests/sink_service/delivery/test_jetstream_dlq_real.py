@@ -12,7 +12,7 @@ import nats
 import pytest
 from nats.js.api import DiscardPolicy, StorageType, StreamConfig
 
-from sink_service.application.delivery_definition import DeliveryDefinition
+from sink_service.domain.value_objects.delivery_definition import DeliveryDefinition
 from sink_service.infrastructure.adapters.inbound.reliable_message import (
     BoundedPull,
     JetStreamMessage,

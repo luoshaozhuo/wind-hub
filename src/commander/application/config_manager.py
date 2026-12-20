@@ -1,22 +1,14 @@
-"""Commander authoritative typed configuration manager.
-
-The command journal, execution queue and fencing remain owned by CommanderService.
-This adapter replaces the YAML SharedDocuments source, not the command state
-machine. Unknown point write permissions are denied explicitly.
-"""
+"""以本地配置快照执行写权限检查和工程量转换。"""
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from typing import Any
 
 from commander.application.settings import ServiceSettings
 from commander.domain.command import CommandSpec
-from contracts.scalar_codec import decode_scalar
 from core.application.protocol_contract import ProtocolWrite
 from core.configuration.shared_snapshot import SharedDomainSnapshot
-from core.configuration.typed_domain import build_runtime_domain
 from core.domain import (
     ConnectionEndpoint,
     DeviceId,
@@ -25,22 +17,14 @@ from core.domain import (
     convert_value,
 )
 from core.domain.point import raw_write_value
-from core.infrastructure.runtime_config import CurrentRuntimeConfig, runtime_kind
 
 
-def build_commander_snapshot(source: CurrentRuntimeConfig) -> SharedDomainSnapshot:
-    """Build one authorized Commander view of the current typed Domain."""
-    response = source.config
-    if runtime_kind(source) != "commander":
-        raise ValueError("Commander runtime configuration expected")
-    dto = response.commander
-    return build_runtime_domain(
-        farm_id=dto.farm.farm_id,
-        revision=source.config_hash,
-        devices_source=dto.devices,
-        point_tables_source=dto.point_tables,
-        enabled_ids=frozenset(task.device_id for task in dto.tasks if task.effective_enabled),
-    )
+@dataclass(frozen=True, slots=True)
+class CommanderInput:
+    config_hash: str
+    snapshot: SharedDomainSnapshot
+    tasks: dict[str, tuple[str, str, bool]]
+    ads_control_points: dict[str, frozenset[str]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,62 +41,19 @@ class CurrentCommanderConfigManager:
 
     def __init__(
         self,
-        source: CurrentRuntimeConfig,
+        source: CommanderInput,
         settings: ServiceSettings,
     ) -> None:
         self._source = source
         self._settings = settings
         self._snapshot: SharedDomainSnapshot | None = None
-        self._routes = {
-            route.device_id: route
-            for route in source.config.commander.tasks
-            if route.effective_enabled
-        }
-        # ADS 的冻结点表只有符号地址，无单点写权限标记。
-        # 必须另外由当前 G2 控制映射限定可执行点，不能把测量点一并授权。
-        gateways = {task.id: task for task in source.config.commander.gateway_tasks}
-        devices = {device.device_id: device for device in source.config.commander.devices}
-        self._ads_control_points: dict[str, frozenset[str]] = {}
-        for device_id, route in self._routes.items():
-            device = devices.get(device_id)
-            if device is None or device.protocol != "ads":
-                continue
-            gateway = gateways.get(route.gateway_task_id)
-            if gateway is None:
-                raise ValueError("ADS Commander route lacks a Gateway control Task")
-            controls = [
-                decode_scalar(field.value)
-                for field in gateway.control_parameters
-                if field.column == "control"
-            ]
-            if len(controls) != 1 or not isinstance(controls[0], str):
-                raise ValueError("ADS Gateway control mapping is missing")
-            try:
-                config = json.loads(controls[0])
-            except json.JSONDecodeError as exc:
-                raise ValueError("ADS Gateway control mapping is malformed") from exc
-            if not isinstance(config, dict) or config.get("enabled") is not True:
-                raise ValueError("ADS Gateway control mapping is disabled")
-            mappings = config.get("mappings")
-            if (
-                not isinstance(mappings, list)
-                or not mappings
-                or any(
-                    not isinstance(mapping, dict)
-                    or not isinstance(mapping.get("target_point_id"), str)
-                    or not mapping["target_point_id"].strip()
-                    for mapping in mappings
-                )
-            ):
-                raise ValueError("ADS Gateway control targets are invalid")
-            self._ads_control_points[device_id] = frozenset(
-                mapping["target_point_id"] for mapping in mappings
-            )
+        self._routes = frozenset(device for device, _, enabled in source.tasks.values() if enabled)
+        self._ads_control_points = source.ads_control_points
 
     def start(self) -> ServiceSettings:
         if self._snapshot is not None:
             raise RuntimeError("Commander configuration already initialized")
-        self._snapshot = build_commander_snapshot(self._source)
+        self._snapshot = self._source.snapshot
         for device_id in self._routes:
             if DeviceId(device_id) not in self._snapshot.site.devices:
                 raise ValueError("Commander route refers to missing Device")
@@ -134,10 +75,7 @@ class CurrentCommanderConfigManager:
 
     def task_routes(self) -> dict[str, tuple[str, str, bool]]:
         """保留停用任务的身份供查询，启用许可使用配置闭包的有效值。"""
-        return {
-            task.id: (task.device_id, task.gateway_task_id, task.effective_enabled)
-            for task in self._source.config.commander.tasks
-        }
+        return dict(self._source.tasks)
 
     def point_writable(self, device_id: str, point_id: str) -> bool:
         """反映 Commander 真正可下发的活动点位，而非单纯协议 Symbol 可写性。"""

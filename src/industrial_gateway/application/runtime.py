@@ -22,11 +22,6 @@ from industrial_gateway.application.ports.runtime import (
     ResolvedGatewayPort,
     ResolvedServerPort,
 )
-from industrial_gateway.application.server_lifecycle import (
-    ActualState,
-    DesiredState,
-    ServerLifecycle,
-)
 from industrial_gateway.application.variable_leases import (
     ClaimRequest,
     ClaimResult,
@@ -36,6 +31,11 @@ from industrial_gateway.application.variable_store import (
     Scalar,
     UpdateResult,
     VariableStore,
+)
+from industrial_gateway.domain.entities.server_lifecycle import (
+    ActualState,
+    DesiredState,
+    ServerLifecycle,
 )
 
 logger = logging.getLogger(__name__)

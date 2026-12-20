@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from industrial_gateway.application.server_lifecycle import (
+from industrial_gateway.domain.entities.server_lifecycle import (
     ActualState,
     DesiredState,
     ServerLifecycle,

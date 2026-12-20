@@ -7,20 +7,42 @@ from pathlib import Path
 from typing import Any
 
 from contracts.scalar_codec import decode_scalar
-from core.infrastructure.runtime_config import CurrentRuntimeConfig
+from core.infrastructure.runtime_config import CurrentRuntimeConfig, runtime_kind
 from storage_service.application.config import StorageConfig
-from storage_service.application.runtime_config import CurrentStoragePlan, storage_plan
+from storage_service.application.runtime_config import (
+    CurrentStoragePlan,
+    StorageInput,
+    storage_plan,
+)
 
 
 def current_storage_config(
     source: CurrentRuntimeConfig,
 ) -> tuple[StorageConfig, CurrentStoragePlan, Path]:
     """Reject missing or inconsistent SQLite service parameters before I/O."""
-    plan = storage_plan(source)
+    if runtime_kind(source) != "storage":
+        raise ValueError("Storage runtime DTO expected")
     dto = source.config.storage
     values: dict[str, Any] = {
         field.column: decode_scalar(field.value) for field in dto.service_parameters.fields
     }
+    if dto.service.service_id != source.config.service_id:
+        raise ValueError("Storage runtime identity mismatch")
+    if dto.kafka.target_type != "kafka" or not dto.kafka.enabled:
+        raise ValueError("Storage requires an enabled Kafka Sink")
+    plan = storage_plan(
+        StorageInput(
+            dto.service.service_id,
+            source.config_hash,
+            dto.service.bind_host,
+            dto.service.port,
+            tuple(f.farm_id for f in dto.farms if f.enabled),
+            tuple(t.table_name for t in dto.point_tables),
+            tuple((d.farm_id, d.device_id, d.point_table_name) for d in dto.devices),
+            {f.column: decode_scalar(f.value) for f in dto.kafka.target_parameters},
+            values,
+        )
+    )
     archive_root = Path(values["cache_directory"])
     if not archive_root.is_absolute():
         raise ValueError("Storage cache_directory must be an absolute path")

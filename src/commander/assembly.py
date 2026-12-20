@@ -10,6 +10,7 @@ from commander.application.config_manager import CurrentCommanderConfigManager
 from commander.application.queued_executor import OperationCheck
 from commander.application.service_lifecycle import CommanderService
 from commander.application.settings import ServiceSettings, SimulationGatewayTarget
+from commander.infrastructure.adapters.inbound.configuration import project_commander
 from commander.infrastructure.adapters.outbound.gateway import GatewaySimulationSession
 from commander.infrastructure.adapters.outbound.nats_audit import NatsAuditTransport
 from commander.infrastructure.persistence.event_repository import EventRepository
@@ -88,7 +89,7 @@ def build_commander(
         simulation_targets=targets,
         service_id=plan.service_id,
     )
-    manager = CurrentCommanderConfigManager(source, settings)
+    manager = CurrentCommanderConfigManager(project_commander(source), settings)
     audit = NatsAuditTransport(
         settings.nats_servers, stream=settings.audit_stream, subject=settings.audit_subject
     )

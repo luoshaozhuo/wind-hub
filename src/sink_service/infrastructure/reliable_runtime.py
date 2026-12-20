@@ -29,11 +29,11 @@ from contracts.scalar_codec import decode_scalar
 from core.configuration.iec104_history import historical_point_readable
 from core.configuration.semantic_archive import SemanticBindingArchive
 from core.domain.protocol_types import normalize_protocol_scalar_type
-from sink_service.application.delivery_definition import DeliveryDefinition
 from sink_service.application.delivery_point import DeliveryPoint, project_cycle
 from sink_service.application.latency_window import LatencyWindow
 from sink_service.application.ports.reliable import ReliableMessagePort
 from sink_service.application.reliable_engine import ReliableDeliveryEngine
+from sink_service.domain.value_objects.delivery_definition import DeliveryDefinition
 from sink_service.infrastructure.adapters.inbound.reliable_message import (
     BoundedPull,
 )

@@ -18,7 +18,7 @@ from core.infrastructure.common_runtime import (
     effective_status,
     timestamp,
 )
-from industrial_gateway.application.server_lifecycle import ActualState
+from industrial_gateway.domain.entities.server_lifecycle import ActualState
 from industrial_gateway.infrastructure.adapters.inbound.grpc.data_server import (
     _authorize,
 )

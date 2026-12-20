@@ -8,11 +8,13 @@ import inspect
 import logging
 import math
 import time
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, TypeVar
 
+from collector.domain.value_objects.plan import AcquisitionPlan as AcquisitionPlan
+from collector.domain.value_objects.plan import DevicePlan as DevicePlan
 from core.application import (
     InterrogationRequest,
     ListenHandle,
@@ -31,31 +33,6 @@ from .telemetry import CollectorTelemetry
 T = TypeVar("T")
 
 logger = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True, slots=True)
-class DevicePlan:
-    device: Device
-    point_table: PointTable
-    interval: float
-    desired_state: str
-    mode: str
-    device_type: str
-    point_table_id: str
-    task_id: str
-    device_config_id: str
-    data_types: Mapping[str, str] = field(default_factory=dict)
-
-
-@dataclass(frozen=True, slots=True)
-class AcquisitionPlan:
-    site_id: str
-    devices: tuple[DevicePlan, ...]
-    read_timeout: float
-    connect_timeout: float
-    watchdog_interval: float
-    shutdown_timeout: float = 10.0
-    health_timeout: float = 1.0
 
 
 DriverFactory = Callable[[Device, PointTable], ProtocolPort]

@@ -191,7 +191,7 @@ def test_business_dependency_direction() -> None:
             continue
         layer = parts[0]
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if not isinstance(node, (ast.ImportFrom, ast.Import)):
+            if not isinstance(node, ast.ImportFrom | ast.Import):
                 continue
             if isinstance(node, ast.ImportFrom):
                 base = node.module or ""

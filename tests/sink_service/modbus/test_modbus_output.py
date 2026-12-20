@@ -14,7 +14,7 @@ import pytest
 from pymodbus.client import AsyncModbusTcpClient
 from pymodbus.pdu import ExceptionResponse
 
-from sink_service.application.reliable_policy import classify_settlement
+from sink_service.domain.services.reliable_policy import classify_settlement
 from sink_service.infrastructure.adapters.outbound.realtime_adapters import ModbusOutput
 from tests.industrial_gateway.protocol_helpers import free_port
 from tests.sink_service.modbus.modbus_dto import (

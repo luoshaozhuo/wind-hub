@@ -10,6 +10,7 @@ import pytest
 from commander.application.config_manager import CurrentCommanderConfigManager
 from commander.application.settings import ServiceSettings
 from commander.domain.command import CommandSpec
+from commander.infrastructure.adapters.inbound.configuration import project_commander
 from contracts import configuration_pb2 as cfg
 from core.application.runtime_config_model import ConfigSource
 from tests.core.configuration.test_shared_domain_and_typed_domain import _device, _point, _table
@@ -64,7 +65,7 @@ def _manager(
     *, with_mapping: bool = True, has_symbol: bool = True
 ) -> CurrentCommanderConfigManager:
     manager = CurrentCommanderConfigManager(
-        _source(with_mapping=with_mapping, has_symbol=has_symbol),
+        project_commander(_source(with_mapping=with_mapping, has_symbol=has_symbol)),
         cast(ServiceSettings, object()),
     )
     manager.start()
@@ -113,7 +114,8 @@ async def test_route_change_requires_restart_and_preserves_original_command(cont
     source = _source(has_symbol=False)
     source.config.config_hash = "b" * 64
     fresh = CurrentCommanderConfigManager(
-        ConfigSource(config_hash="b" * 64, config=source.config), cast(ServiceSettings, object())
+        project_commander(ConfigSource(config_hash="b" * 64, config=source.config)),
+        cast(ServiceSettings, object()),
     )
     fresh.start()
     assert fresh.revision == "b" * 64

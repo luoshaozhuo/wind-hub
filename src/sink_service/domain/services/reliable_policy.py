@@ -8,7 +8,7 @@ from typing import Any
 from zlib import crc32
 
 from contracts.sample_batch import SampleBatch, SampleItem
-from sink_service.application.realtime import BatchOutcome
+from sink_service.domain.value_objects.outcome import BatchOutcome
 
 
 @dataclass(frozen=True, slots=True)
