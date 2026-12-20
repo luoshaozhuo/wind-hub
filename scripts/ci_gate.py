@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import shutil
 import subprocess
@@ -79,6 +80,9 @@ MODULE_SUITES: dict[str, tuple[str, ...]] = {
     "energy_evaluator": ("tests/energy_evaluator",),
     "cli": ("tests/cli",),
     "contracts": ("tests/contracts",),
+    "deployment": ("tests/cli/deployment", "tests/scripts/deployment"),
+    "web_server": ("tests/contracts/test_web_preferences.py",),
+    "web_admin": ("src/web_admin",),
 }
 SYSTEM_SUITES: dict[str, tuple[str, ...]] = {
     "cross_module": ("tests/cross_module",),
@@ -453,22 +457,64 @@ def _modules_accepted(data: dict[str, dict[str, str]], sha: str) -> bool:
             and entry.get("SOURCE_SHA") == sha
             and entry.get("MODULE_ACCEPTANCE") == "YES"
             and module_acceptance(entry) == "YES"
-            for entry in data.values()
+            and (name not in _REVIEWS or entry["MODULE_ADAPTER_VERIFICATION"] == "PASS")
+            for name, entry in data.items()
         )
     )
 
 
-def module_gate(module: str, part: str, record: Path | None) -> bool:
+_REVIEWS = {
+    "deployment": {"design", "engine", "multi_host", "recovery"},
+    "web_server": {"design", "https", "authorization", "persistence", "archive"},
+    "web_admin": {"design", "workflows", "charts", "roles", "responsive"},
+}
+
+
+def _reviewed(module: str, review: Path | None, source: str | None) -> bool:
+    """独立评审清单须绑定候选及逐项原始证据，缺项一律阻塞。"""
+    if not review or not review.is_file() or not source:
+        return False
+    data = json.loads(review.read_text(encoding="utf-8"))
+    if (
+        not isinstance(data, dict)
+        or data.get("SOURCE_SHA") != source
+        or data.get("module") != module
+    ):
+        return False
+    for item in _REVIEWS[module]:
+        entry = data.get(item)
+        if not isinstance(entry, dict) or entry.get("result") != "PASS":
+            return False
+        name = entry.get("evidence")
+        if not isinstance(name, str):
+            return False
+        evidence = (review.parent / name).resolve()
+        if (
+            not evidence.is_relative_to(review.parent.resolve())
+            or not evidence.is_file()
+            or not evidence.stat().st_size
+        ):
+            return False
+        if hashlib.sha256(evidence.read_bytes()).hexdigest() != entry.get("sha256"):
+            return False
+    return True
+
+
+def module_gate(module: str, part: str, record: Path | None, review: Path | None = None) -> bool:
     """执行模块独立门禁（A）。"""
     if module not in MODULE_SUITES:
         print(f"unknown module: {module}; known: {', '.join(MODULE_SUITES)}", file=sys.stderr)
         return False
-    source = _clean_revision() if record is not None else None
+    source = _clean_revision() if record is not None or review else None
     suites = MODULE_SUITES[module]
     keys: dict[str, str] = {}
     parts = ("design", "static", "tests", "adapter") if part == "all" else (part,)
 
-    if "design" in parts:
+    if "design" in parts and module in _REVIEWS:
+        keys["MODULE_DESIGN_COMPLIANCE"] = (
+            "PASS" if _reviewed(module, review, source) else "BLOCKED"
+        )
+    elif "design" in parts:
         passed = _run("module-design-structure", _python("scripts/check_test_structure.py"))
         ledger_passed = _run(
             "module-design-tc-ledger",
@@ -488,7 +534,22 @@ def module_gate(module: str, part: str, record: Path | None) -> bool:
         keys["MODULE_DESIGN_COMPLIANCE"] = (
             "FAIL" if not (passed and ledger_passed) else "PASS" if complete else "BLOCKED"
         )
-    if "static" in parts:
+    if module == "web_admin":
+        for stage, key, commands in (
+            ("static", "MODULE_STATIC_CHECK", ("check:api", "lint", "format:check", "build")),
+            ("tests", "MODULE_TEST", ("test",)),
+            (
+                "adapter",
+                "MODULE_ADAPTER_VERIFICATION",
+                ("test:e2e", "test:e2e:mock", "test:e2e:real"),
+            ),
+        ):
+            if stage in parts:
+                ok = all(
+                    _run(cmd, ["npm", "run", cmd], cwd=REPO_ROOT / suites[0]) for cmd in commands
+                )
+                keys[key] = "PASS" if ok else "FAIL"
+    elif "static" in parts:
         passed = _run_many(
             [
                 ("ruff", _python_module("ruff", "check", "src", "tests", "scripts")),
@@ -501,10 +562,13 @@ def module_gate(module: str, part: str, record: Path | None) -> bool:
             ]
         )
         keys["MODULE_STATIC_CHECK"] = "PASS" if passed else "FAIL"
-    if "tests" in parts:
+    if "tests" in parts and module != "web_admin":
         verdict, _ = _run_pytest_verdict(f"module-test[{module}]", suites, "not hardware")
         keys["MODULE_TEST"] = verdict
-    if "adapter" in parts:
+    if "adapter" in parts and module == "web_server":
+        ok = _run("web-https", ["npm", "run", "test:e2e:real"], cwd=REPO_ROOT / "src/web_admin")
+        keys["MODULE_ADAPTER_VERIFICATION"] = "PASS" if ok else "FAIL"
+    elif "adapter" in parts and module != "web_admin":
         verdict, _ = _run_pytest_verdict(
             f"module-adapter[{module}]", suites, "real_service and not hardware"
         )
@@ -865,6 +929,7 @@ def build_parser() -> argparse.ArgumentParser:
         "module",
         help="模块独立门禁（A）：设计符合性/静态/本模块测试/真实 Adapter 证据",
     )
+    module.add_argument("--review", type=Path, help="独立设计与真实边界的同版本 JSON 证据清单")
     module.add_argument("--module", choices=sorted(MODULE_SUITES), required=True)
     module.add_argument(
         "--part",
@@ -917,7 +982,7 @@ def main() -> int:
     elif args.gate == "release":
         passed = release_gate(args.part, args.evidence_dir)
     elif args.gate == "module":
-        passed = module_gate(args.module, args.part, args.record)
+        passed = module_gate(args.module, args.part, args.record, args.review)
     elif args.gate == "system":
         passed = system_gate(args.part, args.modules_manifest)
     else:

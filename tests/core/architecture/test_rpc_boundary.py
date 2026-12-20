@@ -178,3 +178,53 @@ def test_business_logic_does_not_operate_on_wire_messages() -> None:
             if isinstance(node, ast.Attribute) and node.attr in methods:
                 violations.append((path, node.lineno, node.attr))
     assert not violations
+
+
+def test_business_dependency_direction() -> None:
+    """检查本模块反向依赖、领域技术依赖及嵌套导入的私有符号。"""
+    import ast
+
+    errors: list[str] = []
+    for path in _source_files():
+        module, *parts = path.relative_to(SRC_ROOT).parts
+        if len(parts) < 2 or module == "contracts":
+            continue
+        layer = parts[0]
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not isinstance(node, (ast.ImportFrom, ast.Import)):
+                continue
+            if isinstance(node, ast.ImportFrom):
+                base = node.module or ""
+                if node.level:
+                    base = ".".join([module, *parts[: -node.level], base]).rstrip(".")
+                targets = [base, *(f"{base}.{alias.name}" for alias in node.names)]
+            else:
+                targets = [alias.name for alias in node.names]
+            for target in targets:
+                root, _, rest = target.partition(".")
+                wrong = layer == "domain" and root in {
+                    "grpc",
+                    "aiokafka",
+                    "fastapi",
+                    "sqlite3",
+                    "starlette",
+                    "redis",
+                    "google",
+                }
+                if root == module and layer in {"application", "domain"}:
+                    wrong |= rest.split(".")[0] in (
+                        {"application", "infrastructure"}
+                        if layer == "domain"
+                        else {"infrastructure"}
+                    )
+                if (
+                    root != module
+                    and (SRC_ROOT / root).is_dir()
+                    and rest.split(".")[-1].startswith("_")
+                ):
+                    wrong = True
+                if layer in {"domain", "application"} and root == "contracts" and "_pb2" in rest:
+                    wrong = True
+                if wrong:
+                    errors.append(f"{_relative(path)}:{node.lineno} -> {target}")
+    assert not errors
