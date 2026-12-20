@@ -22,6 +22,7 @@ import grpc
 from google.protobuf.any_pb2 import Any as ProtobufAny
 from google.protobuf.timestamp_pb2 import Timestamp
 
+from configuration_service.infrastructure.adapters.inbound.changes import ConfigurationWriter
 from configuration_service.infrastructure.persistence.backup import (
     DatabaseTransfer,
     RestoreConflictError,
@@ -30,7 +31,6 @@ from configuration_service.infrastructure.persistence.backup import (
     _required_views,
 )
 from configuration_service.infrastructure.persistence.inventory import validate_infrastructure
-from configuration_service.infrastructure.persistence.mutations import ConfigurationWriter
 from configuration_service.infrastructure.persistence.resources import ResourceReader
 from configuration_service.infrastructure.persistence.sqlite_repository import ConfigurationReader
 from configuration_service.infrastructure.persistence.view_snapshot import global_config_hash

@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 
+from configuration_service.infrastructure.adapters.inbound.changes import ConfigurationWriter
 from configuration_service.infrastructure.persistence.domain_policy import (
     runtime_policies,
     validate_policies,
 )
-from configuration_service.infrastructure.persistence.mutations import ConfigurationWriter
 from contracts import configuration_pb2 as pb
 
 pytestmark = [pytest.mark.module, pytest.mark.functional]

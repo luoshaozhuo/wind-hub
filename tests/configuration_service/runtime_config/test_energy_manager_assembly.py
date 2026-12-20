@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from configuration_service.infrastructure.adapters.inbound.changes import ConfigurationWriter
 from configuration_service.infrastructure.persistence.energy_runtime import assemble_energy_manager
-from configuration_service.infrastructure.persistence.mutations import ConfigurationWriter
 from contracts import common_pb2 as common
 from contracts import energy_manager_config_pb2 as config_pb
 from contracts import energy_manager_pb2 as energy_pb

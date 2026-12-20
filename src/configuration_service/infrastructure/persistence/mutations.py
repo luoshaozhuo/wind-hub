@@ -2,18 +2,14 @@
 
 from __future__ import annotations
 
-import hashlib
 import math
 import sqlite3
-from collections import OrderedDict
-from collections.abc import Iterable
+from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
 
-from configuration_service.application.use_cases.changes import apply_changes
+from configuration_service.application.use_cases.changes import Change
 from configuration_service.domain.services.changes import (
-    validate_request,
-    validate_target,
     validate_update,
 )
 from configuration_service.infrastructure.persistence.domain_policy import (
@@ -23,30 +19,9 @@ from configuration_service.infrastructure.persistence.domain_policy import (
 from configuration_service.infrastructure.persistence.energy_runtime import assemble_energy_manager
 from configuration_service.infrastructure.persistence.evaluation_runtime import validate_evaluations
 from configuration_service.infrastructure.persistence.inventory import validate_infrastructure
-from configuration_service.infrastructure.persistence.resources import _quote, _source_table
+from configuration_service.infrastructure.persistence.resources import _quote
 from configuration_service.infrastructure.persistence.sink_ownership import validate_sink_ownership
 from configuration_service.infrastructure.persistence.view_snapshot import global_config_hash
-from contracts import common_pb2
-from contracts import configuration_pb2 as pb
-
-
-def _decode(value: common_pb2.ScalarValue) -> object:
-    kind = value.WhichOneof("kind")
-    if kind is None:
-        return None  # Unset ScalarValue represents SQL NULL.
-    return getattr(value, kind)
-
-
-def _fields(
-    fields: Iterable[pb.ScalarField],
-    columns: set[str],
-) -> dict[str, object]:
-    result: dict[str, object] = {}
-    for field in fields:
-        if field.column not in columns or field.column in result:
-            raise ValueError("unknown or duplicate mutation field")
-        result[field.column] = _decode(field.value)
-    return result
 
 
 def _table_columns(db: sqlite3.Connection, table: str) -> tuple[set[str], list[str]]:
@@ -259,98 +234,73 @@ def _validate_cross_resource_contracts(db: sqlite3.Connection) -> None:
                 raise ValueError("Sink target protocol extension does not match TargetType")
 
 
-class ConfigurationWriter:
-    """One writer transaction per UpdateResources request.
-
-    The in-process replay cache is only an optimization. Durable replay after
-    process restart requires adding an operation ledger to the frozen SQLite
-    schema; this implementation does not claim that stronger guarantee.
-    """
-
-    def __init__(self, database: Path) -> None:
-        self._database = database
-        self._replays: OrderedDict[str, tuple[str, bytes]] = OrderedDict()
-
-    def invalidate_after_restore(self) -> None:
-        self._replays.clear()
-
-    def update(self, request: pb.UpdateResourcesRequest) -> pb.UpdateResourcesResponse:
-        validate_request(request.request_id, len(request.mutations))
-        digest = hashlib.sha256(request.SerializeToString(deterministic=True)).hexdigest()
-        data = apply_changes(
-            self._replays, request.request_id, digest, lambda: self._transaction(request)
-        )
-        return pb.UpdateResourcesResponse.FromString(data)
-
-    def _transaction(self, request: pb.UpdateResourcesRequest) -> bytes:
-        with closing(sqlite3.connect(self._database, timeout=5.0)) as db:
-            db.row_factory = sqlite3.Row
-            db.execute("PRAGMA foreign_keys=ON")
-            db.execute("BEGIN IMMEDIATE")
-            previous_policies = validate_policies(db)
-            reply = pb.UpdateResourcesResponse()
-            for mutation in request.mutations:
-                table = _source_table(mutation.key.type)
-                validate_target(table, mutation.key.type, mutation.record.type)
-                columns, primary = _table_columns(db, table)
-                keys = _fields(mutation.key.key_fields, columns)
-                if set(keys) != set(primary):
-                    raise ValueError("mutation key differs from physical primary key")
-                values = _fields(mutation.record.fields, columns)
-                _validate_values(db, table, {**keys, **values})
-                where, args = _where(keys)
-                existing = db.execute(
-                    f"SELECT 1 FROM {_quote(table)} WHERE {where}", args
-                ).fetchone()
-                if mutation.action == pb.MUTATION_CREATE:
-                    if existing is not None:
-                        raise ValueError("resource already exists")
-                    if any(
-                        name in values and values[name] != value for name, value in keys.items()
-                    ):
-                        raise ValueError("CREATE resource key conflicts with record fields")
-                    values = {**values, **keys}
-                    names = sorted(values)
-                    columns_sql = ", ".join(_quote(name) for name in names)
-                    placeholders = ", ".join("?" for _ in names)
-                    db.execute(
-                        f"INSERT INTO {_quote(table)} ({columns_sql}) VALUES ({placeholders})",
-                        [values[name] for name in names],
-                    )
-                    action = "CREATED"
-                elif mutation.action == pb.MUTATION_DELETE:
-                    if existing is None:
-                        raise LookupError("resource to delete does not exist")
-                    if values:
-                        raise ValueError("DELETE must not include mutation fields")
-                    db.execute(f"DELETE FROM {_quote(table)} WHERE {where}", args)
-                    action = "DELETED"
-                elif mutation.action in (pb.MUTATION_UPDATE, pb.MUTATION_SET_ENABLED):
-                    validate_update(
-                        existing is not None,
-                        mutation.action == pb.MUTATION_SET_ENABLED,
-                        columns,
-                        primary,
-                        values,
-                    )
-                    names = sorted(values)
-                    assignments = ", ".join(f"{_quote(name)}=?" for name in names)
-                    db.execute(
-                        f"UPDATE {_quote(table)} SET {assignments} WHERE {where}",
-                        [values[name] for name in names] + args,
-                    )
-                    action = "UPDATED"
-                else:
-                    raise ValueError("unsupported resource mutation action")
-                entry = reply.results.add(result=action)
-                entry.key.CopyFrom(mutation.key)
-            _validate_point_identity(db)
-            _validate_cross_resource_contracts(db)
-            validate_energy_configs(db)
-            check_policy_transition(previous_policies, validate_policies(db))
-            reply.config_hash = global_config_hash(db)
-            db.commit()
-        return reply.SerializeToString(deterministic=True)
+def transact(
+    database: Path, changes: list[Change], encode: Callable[[list[str], str], bytes]
+) -> bytes:
+    """在提交前编码回执，序列化失败时 SQLite 连接关闭并回滚。"""
+    with closing(sqlite3.connect(database, timeout=5.0)) as db:
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("BEGIN IMMEDIATE")
+        previous_policies = validate_policies(db)
+        actions = []
+        for change in changes:
+            table = change.table
+            columns, primary = _table_columns(db, table)
+            keys, values = change.keys, change.values
+            if not (keys.keys() | values.keys()) <= columns:
+                raise ValueError("unknown or duplicate mutation field")
+            if set(keys) != set(primary):
+                raise ValueError("mutation key differs from physical primary key")
+            _validate_values(db, table, {**keys, **values})
+            where, args = _where(keys)
+            existing = db.execute(f"SELECT 1 FROM {_quote(table)} WHERE {where}", args).fetchone()
+            if change.action == "MUTATION_CREATE":
+                if existing is not None:
+                    raise ValueError("resource already exists")
+                if any(name in values and values[name] != value for name, value in keys.items()):
+                    raise ValueError("CREATE resource key conflicts with record fields")
+                values = {**values, **keys}
+                names = sorted(values)
+                columns_sql = ", ".join(_quote(name) for name in names)
+                placeholders = ", ".join("?" for _ in names)
+                db.execute(
+                    f"INSERT INTO {_quote(table)} ({columns_sql}) VALUES ({placeholders})",
+                    [values[name] for name in names],
+                )
+                action = "CREATED"
+            elif change.action == "MUTATION_DELETE":
+                if existing is None:
+                    raise LookupError("resource to delete does not exist")
+                if values:
+                    raise ValueError("DELETE must not include mutation fields")
+                db.execute(f"DELETE FROM {_quote(table)} WHERE {where}", args)
+                action = "DELETED"
+            elif change.action in ("MUTATION_UPDATE", "MUTATION_SET_ENABLED"):
+                validate_update(
+                    existing is not None,
+                    change.action == "MUTATION_SET_ENABLED",
+                    columns,
+                    primary,
+                    values,
+                )
+                names = sorted(values)
+                assignments = ", ".join(f"{_quote(name)}=?" for name in names)
+                db.execute(
+                    f"UPDATE {_quote(table)} SET {assignments} WHERE {where}",
+                    [values[name] for name in names] + args,
+                )
+                action = "UPDATED"
+            else:
+                raise ValueError("unsupported resource mutation action")
+            actions.append(action)
+        _validate_point_identity(db)
+        _validate_cross_resource_contracts(db)
+        validate_energy_configs(db)
+        check_policy_transition(previous_policies, validate_policies(db))
+        response = encode(actions, global_config_hash(db))
+        db.commit()
+    return response
 
 
 def validate_energy_configs(db: sqlite3.Connection) -> None:

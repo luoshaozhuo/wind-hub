@@ -2,8 +2,17 @@
 
 from collections import OrderedDict
 from collections.abc import Callable
+from dataclasses import dataclass
 
 _MAX_REPLAY_CACHE = 1024
+
+
+@dataclass(frozen=True, slots=True)
+class Change:
+    table: str
+    action: str
+    keys: dict[str, object]
+    values: dict[str, object]
 
 
 def apply_changes(

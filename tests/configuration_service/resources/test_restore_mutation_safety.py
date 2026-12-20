@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 
+from configuration_service.infrastructure.adapters.inbound.changes import ConfigurationWriter
 from configuration_service.infrastructure.persistence import backup as backup_module
 from configuration_service.infrastructure.persistence.backup import DatabaseTransfer
-from configuration_service.infrastructure.persistence.mutations import ConfigurationWriter
 from configuration_service.infrastructure.persistence.resources import ResourceReader
 from contracts import common_pb2 as common
 from contracts import configuration_pb2 as pb

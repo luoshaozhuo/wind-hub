@@ -5,8 +5,10 @@ from __future__ import annotations
 import hashlib
 import math
 import sqlite3
+from copy import copy
 from graphlib import CycleError, TopologicalSorter
 
+from configuration_service.domain.services.changes import validate_publication
 from configuration_service.infrastructure.persistence.evaluation_runtime import decode_options
 from configuration_service.infrastructure.persistence.view_snapshot import _row
 from contracts import configuration_pb2 as pb
@@ -494,19 +496,21 @@ def check_policy_transition(
     before: dict[str, pb.DomainPolicy], after: dict[str, pb.DomainPolicy], *, restore: bool = False
 ) -> None:
     """启用版本只允许停用。导入的审核信息必须能与当前库已核准内容对应。"""
-    for ident, old in before.items():
-        if old.enabled:
-            new = after.get(ident)
-            if new is None:
-                raise ValueError("cannot delete a published policy")
-            old.enabled = new.enabled
-            if old != new:
-                raise ValueError("published policy requires a new revision")
-    if restore:
-        for ident, current in after.items():
-            if (
-                current.kind == "signal"
-                and current.signal_spec.HasField("approved_digest")
-                and (ident not in before or before[ident].signal_spec != current.signal_spec)
-            ):
-                raise ValueError("untrusted imported signal review")
+    for ident in sorted(before.keys() | after.keys()):
+        old = before.get(ident)
+        current = after.get(ident)
+        previous = copy(old)
+        if previous is not None and current is not None:
+            previous.enabled = current.enabled
+        validate_publication(
+            published=old is not None and old.enabled,
+            retained=current is not None,
+            unchanged=previous == current,
+            imported_approval=restore
+            and current is not None
+            and current.kind == "signal"
+            and current.signal_spec.HasField("approved_digest"),
+            same_signal=old is not None
+            and current is not None
+            and old.signal_spec == current.signal_spec,
+        )
