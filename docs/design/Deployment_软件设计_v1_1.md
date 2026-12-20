@@ -975,10 +975,15 @@ CLI 结束时关闭 gRPC Channel、文件描述符与本机锁。容器命令失
 src/
   deployment/
     __init__.py
-    service.py       # 共享应用逻辑、Compose 适配与预检
+    service.py       # 公共接口及装配
+    domain/services/policy.py       # 依赖顺序、归属及安装条件
+    application/use_cases/lifecycle.py  # 单机回读及多机回执顺序
+    infrastructure/config/settings.py  # 引擎及输入文件绑定
+    infrastructure/adapters/outbound/docker.py  # 引擎操作
+    infrastructure/configuration_client.py  # 配置服务访问
   cli/
     main.py          # Typer / 终端错误映射
-    configuration_commands.py
+    deployment_config.py  # CLI 参数及本地配置转换
 deploy/              # 唯一 Dockerfile、Compose、Seed、发行源
 tests/cli/deployment/ # 共享部署与 CLI 行为契约
 tests/scripts/deployment/
@@ -987,7 +992,7 @@ tests/e2e/
 
 ## 5.2 分层职责及对应测试
 
-Deployment 承担所有业务部署规则；CLI 只负责参数与显示；真实 Docker/Configuration 责任属于部署 Adapter；代码与相关测试都必须导入同一 Deployment 应用函数。禁止为未来 Web 服务创建无调用方的抽象接口或空层。
+Deployment 承担所有业务部署规则；CLI 只负责参数与显示；真实 Docker/Configuration 责任属于部署 Adapter；代码与相关测试都必须导入同一 Deployment 应用函数。Web Server 只负责鉴权、核对和操作记录，通过 `deployment.service.execute_hosts` 协调多机安装。禁止创建无调用方的抽象接口或空层。
 
 ## 5.3 静态依赖方向与端口实现
 

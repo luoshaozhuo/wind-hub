@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass
 from itertools import pairwise
 from math import isfinite
 from zoneinfo import ZoneInfo
@@ -22,16 +21,6 @@ from energy_evaluator.infrastructure.adapters.outbound.conditions import (
 from energy_evaluator.infrastructure.adapters.outbound.ledger import CURRENCY_DIGITS, Snapshot
 
 
-@dataclass(frozen=True, kw_only=True)
-class BoundTracking(Tracking):
-    snapshot: Snapshot
-
-
-@dataclass(frozen=True, kw_only=True)
-class BoundContinuous(Continuous):
-    snapshot: Snapshot
-
-
 def timing(snapshot: Snapshot) -> Timing:
     basis = snapshot.basis
     options = snapshot.task.options
@@ -43,7 +32,7 @@ def timing(snapshot: Snapshot) -> Timing:
     )
 
 
-def prepare_continuous(snapshot: Snapshot, target: str, source: str) -> BoundContinuous:
+def prepare_continuous(snapshot: Snapshot, target: str, source: str) -> Continuous:
     """Reject unregistered calculations instead of substituting a price or meter."""
     opts = snapshot.rule.options
     task = snapshot.task.options
@@ -127,7 +116,7 @@ def prepare_continuous(snapshot: Snapshot, target: str, source: str) -> BoundCon
             return None
         return compile_conditions(getattr(opts, name), registry)
 
-    return BoundContinuous(
+    return Continuous(
         timing(snapshot),
         Settlement(
             cfg.cycle,
@@ -157,7 +146,6 @@ def prepare_continuous(snapshot: Snapshot, target: str, source: str) -> BoundCon
         condition("exemptions"),
         condition("thresholds"),
         {k: tuple(v) for k, v in tiers.items()},
-        snapshot=snapshot,
     )
 
 
@@ -172,7 +160,7 @@ def source_device(snapshot: Snapshot, target: str) -> str:
     return next(iter(sources))
 
 
-def prepare_tracking(snapshot: Snapshot, device: str) -> BoundTracking:
+def prepare_tracking(snapshot: Snapshot, device: str) -> Tracking:
     """仅接受已实现且确有同一设备目标、实测、风速的内部跟踪策略。"""
     t = snapshot.task
     opts = snapshot.rule.options
@@ -254,7 +242,7 @@ def prepare_tracking(snapshot: Snapshot, device: str) -> BoundTracking:
     units = dict(_UNITS, amplitude=unit, steady_error=unit, rate=unit + "/s")
     registry = {k: Variable("number", v) for k, v in units.items()}
     tree = compile_conditions(opts.thresholds, registry)
-    return BoundTracking(
+    return Tracking(
         timing(snapshot),
         device,
         {b.business_point_id: k for k, b in signals.items()},
@@ -266,5 +254,4 @@ def prepare_tracking(snapshot: Snapshot, device: str) -> BoundTracking:
         if opts.HasField("entry_conditions")
         else None,
         compile_conditions(opts.exemptions, registry) if opts.HasField("exemptions") else None,
-        snapshot=snapshot,
     )

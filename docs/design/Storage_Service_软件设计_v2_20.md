@@ -993,7 +993,7 @@ src/storage_service/
 ├── application/              # wide_ingestion、wide_query、offsets、config
 ├── infrastructure/
 │   ├── adapters/
-│   │   ├── inbound/
+│   │   ├── inbound/          # config_adapter.py 将配置投影为本地输入
 │   │   └── outbound/
 │   ├── schema_resolver.py
 │   └── service.py
@@ -1002,7 +1002,7 @@ src/storage_service/
 tests/storage_service/             # 已有模块测试目录
 ```
 
-领域、应用、基础设施与接口职责由 §5.2 约束；不为形式要求创建空兼容层或第二套业务实现。
+质量位图的对外读取使用 `storage_service.PointQuality` 和 `storage_service.unpack_quality_bitmap`。领域、应用、基础设施与接口职责由 §5.2 约束；不为形式要求创建空兼容层或第二套业务实现。
 
 ## 5.2 分层职责及对应测试
 

@@ -1206,20 +1206,43 @@ flowchart TD
 
 ```text
 src/configuration_service/
-├── main.py             # 独立服务进程入口与启动、停机协调
-├── server.py           # gRPC 入站适配与 Common/专有接口注册
-├── sqlite_repository.py # SQLite 读写、事务与只读 View 访问
-├── backup.py           # SQLite Backup API 与隔离恢复
-├── mutations.py        # 受控源表事务与完整性校验
-├── resources.py        # ResourceType/ViewType 字段白名单
-├── __main__.py         # 模块启动入口
-└── __init__.py
-src/contracts/
-├── common.proto        # 公共契约（统一定义）
-└── configuration.proto # Configuration 专用契约
+├── application/
+│   ├── use_cases/
+│   │   ├── __init__.py
+│   │   └── changes.py
+│   └── __init__.py
+├── domain/
+│   ├── services/
+│   │   ├── __init__.py
+│   │   └── changes.py
+│   └── __init__.py
+├── infrastructure/
+│   ├── adapters/
+│   │   ├── inbound/
+│   │   │   ├── __init__.py
+│   │   │   └── server.py
+│   │   └── __init__.py
+│   ├── persistence/
+│   │   ├── __init__.py
+│   │   ├── backup.py
+│   │   ├── domain_policy.py
+│   │   ├── energy_runtime.py
+│   │   ├── evaluation_runtime.py
+│   │   ├── inventory.py
+│   │   ├── mutations.py
+│   │   ├── resources.py
+│   │   ├── runtime_tables.py
+│   │   ├── sink_ownership.py
+│   │   ├── sqlite_repository.py
+│   │   └── view_snapshot.py
+│   └── __init__.py
+├── __init__.py
+├── __main__.py
+├── main.py
+└── offline.py
 ```
 
-上图对应当前已存在的 Configuration 源码文件；后续模块拆分须保持分层、静态依赖和测试映射一致。业务逻辑不应通过 RPC Adapter 绕过数据约束直接执行任意 SQL；生命周期对象统一持有 gRPC、SQLite 连接和在途操作的关闭责任。
+配置离线能力经 `offline.py` 对外提供。源表及视图契约见 `src/contracts/configuration.proto`。业务逻辑不应通过 RPC Adapter 绕过数据约束直接执行任意 SQL；生命周期对象统一持有 gRPC、SQLite 连接和在途操作的关闭责任。
 
 ## 5.2 分层职责及对应测试
 

@@ -5,13 +5,12 @@ from dataclasses import dataclass
 
 from contracts import energy_evaluator_config_pb2 as cfg
 from contracts.evaluation_policy import check_evaluation
+from energy_evaluator.application.use_cases.ingest import Batch
 from energy_evaluator.domain.services.continuous import Continuous
 from energy_evaluator.domain.services.events import Event, Outcome
-from energy_evaluator.domain.services.tracking import Window
+from energy_evaluator.domain.services.tracking import Tracking, Window
 from energy_evaluator.infrastructure.adapters.inbound.business import DeviceSource, decode_business
 from energy_evaluator.infrastructure.adapters.inbound.plans import (
-    BoundContinuous,
-    BoundTracking,
     prepare_continuous,
     prepare_tracking,
     source_device,
@@ -30,11 +29,17 @@ from energy_evaluator.infrastructure.adapters.outbound.ledger import (
 
 
 @dataclass(frozen=True)
+class Binding:
+    snapshot: Snapshot
+    plan: Tracking | Continuous
+
+
+@dataclass(frozen=True)
 class Feed:
     source: str
     topic: str
     devices: dict[str, DeviceSource]
-    plans: dict[tuple[str, str], BoundTracking | BoundContinuous]
+    plans: dict[tuple[str, str], Binding]
 
 
 def prepare(
@@ -80,7 +85,7 @@ def prepare(
                 if b.device_id == source
             ):
                 raise ValueError("信号不属于可读点表")
-            feed.plans[(task.id, target)] = plan
+            feed.plans[(task.id, target)] = Binding(snapshot, plan)
     return feeds
 
 
@@ -141,48 +146,37 @@ class Ingestion:
                     snapshot, identity[1], item["offset_id"], item["until_ms"], item["state"]
                 )
             facts: list[Fact] = []
-            start, end = now, now + 1
-            progress = {}
-            for identity, plan in feed.plans.items():
+            batch = Batch(digest(farm, feed.source, str(partition), self.config_hash), now, now + 1)
+            for identity, binding in feed.plans.items():
                 task, target = identity
                 if (
-                    plan.source_device != row.identity.device_id
+                    binding.plan.source_device != row.identity.device_id
                     or not self.tasks.states[task].requested
                 ):
                     continue
                 previous = state.get(identity)
-                window = Window.restore(previous.state) if previous else Window()
-                window.batch = digest(farm, feed.source, str(partition), self.config_hash)
-                for event in window.ingest(plan, row):
-                    start = min(start, event.detail.start_ms)
-                    end = max(end, event.detail.end_ms)
-                    facts.append(Fact.from_event(plan.snapshot, event))
-                state[identity] = Pending(
-                    plan.snapshot,
-                    target,
-                    offset,
-                    now + (plan.gap if isinstance(plan, Continuous) else plan.limits.max_gap_ms),
-                    window.dump(),
+                events, until, payload = batch.advance(
+                    task, binding.plan, row, previous.state if previous else None
                 )
-                if window.watermark >= 0:
-                    progress[task] = window.watermark
-            watermark = max(cp[1] if cp else -1, min(progress.values(), default=-1))
+                facts.extend(Fact.from_event(binding.snapshot, event) for event in events)
+                state[identity] = Pending(binding.snapshot, target, offset, until, payload)
+            watermark = batch.watermark(cp[1] if cp else -1)
             if self.execution:
                 for fact in facts:
                     self.execution.attach(fact, self.config_hash)
             self.ledger.commit(
-                batch=digest(farm, feed.source, str(partition), self.config_hash),
+                batch=batch.key,
                 farm=farm,
                 config_hash=self.config_hash,
-                start=start,
-                end=end,
+                start=batch.start,
+                end=batch.end,
                 facts=tuple(facts),
                 checkpoint=Checkpoint(
                     feed.source, partition, cp[0] if cp else None, offset + 1, watermark
                 ),
                 pending=tuple(state.values()),
             )
-            for task, at in progress.items():
+            for task, at in batch.progress.items():
                 self.tasks.progress(task, at)
             return offset + 1
 
@@ -231,7 +225,7 @@ def seal_task(db: sqlite3.Connection, task_id: str) -> None:
             ):
                 continue
             end = start + plan.limits.observe_ms
-            farm = plan.snapshot.basis.farm_id
+            farm = snapshot.basis.farm_id
             detail = Outcome(plan.device, "tracking", start, end, "INCOMPLETE", "TASK_STOPPED")
             for t in times[i:]:
                 if t <= end:
@@ -239,7 +233,7 @@ def seal_task(db: sqlite3.Connection, task_id: str) -> None:
             if times[-1] < end:
                 detail.gaps.append((times[-1], end))
             fact = Fact.from_event(
-                plan.snapshot, Event(digest(plan.device, "tracking", str(start)), detail)
+                snapshot, Event(digest(plan.device, "tracking", str(start)), detail)
             )
             if (
                 db.execute(

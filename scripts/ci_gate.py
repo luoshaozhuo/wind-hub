@@ -500,6 +500,32 @@ def _reviewed(module: str, review: Path | None, source: str | None) -> bool:
     return True
 
 
+def _vitest_verdict(directory: Path) -> str:
+    """缺少历史夹具时 Vitest 仍可能返回零，必须核对逐节点状态。"""
+    with tempfile.TemporaryDirectory(prefix="vitest-gate-") as tmp:
+        report = Path(tmp) / "junit.xml"
+        if not _run(
+            "vitest",
+            [
+                "npm",
+                "run",
+                "test",
+                "--",
+                "--reporter=default",
+                "--reporter=junit",
+                f"--outputFile.junit={report}",
+            ],
+            cwd=directory,
+        ):
+            return "FAIL"
+        try:
+            verdict, counts = verdict_from_junit(report)
+        except (OSError, ET.ParseError):
+            return "FAIL"
+        print(f"Vitest: {counts}")
+        return verdict
+
+
 def module_gate(module: str, part: str, record: Path | None, review: Path | None = None) -> bool:
     """执行模块独立门禁（A）。"""
     if module not in MODULE_SUITES:
@@ -545,6 +571,9 @@ def module_gate(module: str, part: str, record: Path | None, review: Path | None
             ),
         ):
             if stage in parts:
+                if stage == "tests":
+                    keys[key] = _vitest_verdict(REPO_ROOT / suites[0])
+                    continue
                 ok = all(
                     _run(cmd, ["npm", "run", cmd], cwd=REPO_ROOT / suites[0]) for cmd in commands
                 )

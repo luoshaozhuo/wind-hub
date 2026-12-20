@@ -1951,13 +1951,16 @@ src/commander/
 ├── application/
 │   ├── ports/
 │   │   ├── __init__.py
-│   │   └── journal.py
+│   │   ├── journal.py
+│   │   └── write.py
 │   ├── __init__.py
 │   ├── audit.py
 │   ├── config_manager.py
 │   ├── control.py
+│   ├── feedback.py
 │   ├── metrics.py
 │   ├── persistence.py
+│   ├── settlement.py
 │   ├── queued_executor.py
 │   ├── service_lifecycle.py
 │   ├── settings.py
@@ -1972,17 +1975,21 @@ src/commander/
 │   │   │   │   ├── __init__.py
 │   │   │   │   ├── server.py
 │   │   │   │   └── service.py
-│   │   │   └── __init__.py
+│   │   │   ├── __init__.py
+│   │   │   └── configuration.py
 │   │   ├── outbound/
 │   │   │   ├── __init__.py
 │   │   │   ├── audit_publisher.py
 │   │   │   ├── gateway.py
-│   │   │   └── nats_audit.py
+│   │   │   ├── nats_audit.py
+│   │   │   └── operations.py
 │   │   └── __init__.py
 │   ├── persistence/
 │   │   ├── __init__.py
-│   │   └── event_repository.py
+│   │   ├── event_repository.py
+│   │   └── schema.py
 │   ├── __init__.py
+│   ├── control_archive.py
 │   └── runtime_config.py
 ├── __init__.py
 ├── __main__.py

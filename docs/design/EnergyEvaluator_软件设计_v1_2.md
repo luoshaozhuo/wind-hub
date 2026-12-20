@@ -821,10 +821,11 @@ Python 3.12。模块根目录为 `src/energy_evaluator/`。入口 `main.py` 组�
 
 | 相对目录 | 职责 | 验证层 |
 | --- | --- | --- |
-| domain/entities、domain/services | 实体约束、状态迁移、纯业务判断 | 单元与边界向量 |
-| application/use_cases、application/ports | 用例编排及能力接口 | 用例与端口契约 |
+| domain/services | 实体约束、状态迁移、纯业务判断 | 单元与边界向量 |
+| application/use_cases | 用例编排及能力接口 | 用例与端口契约 |
 | infrastructure/adapters/inbound | 接入、解码及鉴权 | 真实协议集成 |
-| infrastructure/adapters/outbound | RPC、文件与数据库适配 | 事务与故障恢复 |
+| infrastructure/adapters/outbound | RPC 与外部资源适配 | 事务与故障恢复 |
+| infrastructure/persistence | 事务、记录与恢复 | 失败回滚与重启回读 |
 | 入口与装配 | 依赖注入、资源释放 | 容器启停 |
 
 ## 5.3 静态依赖方向与端口实现
@@ -835,11 +836,17 @@ Python 3.12。模块根目录为 `src/energy_evaluator/`。入口 `main.py` 组�
 
 <p class="table-caption">表 5-2 逻辑过程到实现</p>
 
-| 过程 | 运行任务 | 实现入口 |
-| --- | --- | --- |
-| 1.0 | 输入归一 | application/use_cases/energy_evaluator_ingest.py |
-| 2.0 | 判定 | application/use_cases/energy_evaluator_evaluate.py |
-| 3.0 | 台账 | application/use_cases/energy_evaluator_ledger.py |
+| 运行职责 | 实现入口 |
+| --- | --- |
+| 规则编译 | `infrastructure/adapters/inbound/plans.py` |
+| 批次推进 | `application/use_cases/ingest.py` |
+| 在线接入 | `infrastructure/ingestion.py` |
+| 跟踪窗口 | `domain/services/tracking.py` |
+| 连续计量 | `domain/services/continuous.py` |
+| 任务转换 | `application/use_cases/tasks.py` |
+| 任务回执 | `infrastructure/persistence/tasks.py` |
+| 结果台账 | `infrastructure/adapters/outbound/ledger.py` |
+| 回放编排 | `infrastructure/replay.py` |
 
 ### 5.4.1 技术选型与依赖边界
 

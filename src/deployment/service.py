@@ -19,7 +19,9 @@ from typing import Any
 import grpc
 import yaml
 
+from deployment.application.use_cases.lifecycle import HostExecutionError as HostExecutionError
 from deployment.application.use_cases.lifecycle import execute
+from deployment.application.use_cases.lifecycle import execute_hosts as execute_hosts
 from deployment.domain.services.policy import _BUSINESS, validate_installation
 from deployment.domain.services.policy import DeploymentError as DeploymentError
 from deployment.domain.services.policy import DeploymentExecutionError as DeploymentExecutionError

@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-import re
 import time
 from collections import defaultdict, deque
 from collections.abc import Callable, Sequence
@@ -14,13 +13,15 @@ from datetime import UTC, datetime
 from typing import Any
 
 from commander.application.control import CommandControl
-from commander.application.ports.write import AuthorizedWriteSession as AuthorizedWriteSession
-from commander.application.ports.write import BeforeSend as BeforeSend
-from commander.application.ports.write import OperationCheck as OperationCheck
-from commander.application.ports.write import SendDeniedError as SendDeniedError
-from commander.application.ports.write import SessionFactory as SessionFactory
-from commander.application.ports.write import SettlementSession as SettlementSession
-from commander.application.ports.write import WriteSession as WriteSession
+from commander.application.ports.write import (
+    AuthorizedWriteSession,
+    OperationCheck,
+    SendDeniedError,
+    SessionFactory,
+    SettlementSession,
+    WriteSession,
+)
+from commander.application.settlement import failure_code, serial_terminal_changes
 from commander.domain.command import (
     AcceptedCommand,
     CommandOutcome,
@@ -37,14 +38,6 @@ from core.application.protocol_contract import (
 )
 
 logger = logging.getLogger(__name__)
-
-
-def _failure_code(result: ProtocolWriteResult) -> str:
-    """保留设备返回的结构化拒绝代码，避免全部压成 DEVICE_REJECTED。"""
-    message = result.message or ""
-    if len(message) <= 64 and re.fullmatch(r"[A-Z][A-Z0-9_]*", message):
-        return message
-    return "DEVICE_REJECTED"
 
 
 @dataclass(slots=True)
@@ -673,8 +666,8 @@ class QueuedExecutor:
                     stop_unstarted.set()
                     self._block_late(device_id, native)
                     owns_gate = False
-                    changes = self._serial_terminal_changes(
-                        group,
+                    changes = serial_terminal_changes(
+                        tuple(item.command.command_id for item in group),
                         tuple(progress),
                         "WRITE_TIMEOUT",
                         unsettled=True,
@@ -685,8 +678,8 @@ class QueuedExecutor:
                 except _SerialWriteError as exc:
                     if not exc.current_unconfirmed and isinstance(exc.cause, PermissionError):
                         await self._control.complete_many(
-                            self._serial_terminal_changes(
-                                group,
+                            serial_terminal_changes(
+                                tuple(item.command.command_id for item in group),
                                 exc.results,
                                 "TASK_STOPPED",
                                 unsettled=False,
@@ -699,8 +692,8 @@ class QueuedExecutor:
                     self._blocked.add(device_id)
                     self._retain_gate(device_id)
                     owns_gate = False
-                    changes = self._serial_terminal_changes(
-                        group,
+                    changes = serial_terminal_changes(
+                        tuple(item.command.command_id for item in group),
                         exc.results,
                         type(exc.cause).__name__,
                         unsettled=False,
@@ -713,8 +706,11 @@ class QueuedExecutor:
                     self._blocked.add(device_id)
                     self._retain_gate(device_id)
                     owns_gate = False
-                    changes = self._serial_terminal_changes(
-                        group, (), type(exc).__name__, unsettled=True
+                    changes = serial_terminal_changes(
+                        tuple(item.command.command_id for item in group),
+                        (),
+                        type(exc).__name__,
+                        unsettled=True,
                     )
                     self._track_unknown(device_id, changes)
                     await self._control.complete_many(changes)
@@ -770,7 +766,7 @@ class QueuedExecutor:
                                 (
                                     None
                                     if actual.outcome is WriteOutcome.CONFIRMED_SUCCESS
-                                    else _failure_code(actual)
+                                    else failure_code(actual)
                                     if actual.outcome is WriteOutcome.CONFIRMED_FAILURE
                                     else "WRITE_UNKNOWN"
                                 ),
@@ -801,59 +797,6 @@ class QueuedExecutor:
         finally:
             if owns_gate:
                 self._gate.release()
-
-    @staticmethod
-    def _serial_terminal_changes(
-        group: tuple[_Entry, ...],
-        confirmed: tuple[ProtocolWriteResult, ...],
-        error_code: str,
-        *,
-        unsettled: bool,
-        current_unconfirmed: bool = True,
-        started_count: int | None = None,
-    ) -> tuple[tuple[str, CommandState, CommandOutcome, str | None], ...]:
-        changes: list[tuple[str, CommandState, CommandOutcome, str | None]] = []
-        for index, member in enumerate(group):
-            if index < len(confirmed):
-                actual = confirmed[index]
-                if actual.outcome is WriteOutcome.CONFIRMED_SUCCESS:
-                    state, outcome, code = (
-                        CommandState.SUCCEEDED,
-                        CommandOutcome.CONFIRMED_SUCCESS,
-                        None,
-                    )
-                elif actual.outcome is WriteOutcome.CONFIRMED_FAILURE:
-                    state, outcome, code = (
-                        CommandState.FAILED,
-                        CommandOutcome.CONFIRMED_FAILURE,
-                        _failure_code(actual),
-                    )
-                else:
-                    state, outcome, code = (
-                        CommandState.UNKNOWN,
-                        CommandOutcome.UNKNOWN,
-                        "WRITE_UNKNOWN",
-                    )
-            elif started_count is not None and index >= started_count:
-                state, outcome, code = (
-                    CommandState.INTERRUPTED,
-                    CommandOutcome.NOT_SENT,
-                    "BATCH_ABORTED_NOT_SENT",
-                )
-            elif unsettled or (current_unconfirmed and index == len(confirmed)):
-                state, outcome, code = (
-                    CommandState.UNKNOWN,
-                    CommandOutcome.UNKNOWN,
-                    error_code,
-                )
-            else:
-                state, outcome, code = (
-                    CommandState.INTERRUPTED,
-                    CommandOutcome.NOT_SENT,
-                    "BATCH_ABORTED_NOT_SENT",
-                )
-            changes.append((member.command.command_id, state, outcome, code))
-        return tuple(changes)
 
     async def _check_operation(self, spec: CommandSpec, caller: str) -> None:
         if spec.operation_id is None and caller != "web_operator":

@@ -16,9 +16,8 @@ from energy_evaluator.application.use_cases.tasks import now_ms
 from energy_evaluator.domain.services.continuous import Continuous, Meter
 from energy_evaluator.domain.services.events import Event
 from energy_evaluator.domain.services.response import Sample
+from energy_evaluator.domain.services.tracking import Tracking
 from energy_evaluator.infrastructure.adapters.inbound.plans import (
-    BoundContinuous,
-    BoundTracking,
     prepare_continuous,
     prepare_tracking,
     source_device,
@@ -36,7 +35,8 @@ from energy_evaluator.infrastructure.service import Service
 
 @dataclass(frozen=True)
 class Evidence:
-    plan: BoundTracking
+    snapshot: Snapshot
+    plan: Tracking
     start: int
     samples: list[Sample]
     refs: list[str]
@@ -44,7 +44,8 @@ class Evidence:
 
 @dataclass(frozen=True)
 class PeriodEvidence:
-    plan: BoundContinuous
+    snapshot: Snapshot
+    plan: Continuous
     start: int
     end: int
     samples: list[tuple[int, dict[str, float | None], str]]
@@ -118,18 +119,19 @@ class Replays:
         remaining = active.config.options.queue_limit
         for target in req.scope.target_ids:
             options = [
-                (feed, plan)
+                (feed, binding)
                 for feed in active.feeds.values()
-                for plan in feed.plans.values()
-                if plan.device == target
-                and plan.snapshot.task.options.target_scope.upper() == req.scope.target_scope
-                and plan.snapshot.rule.id == req.rule_id
-                and plan.snapshot.basis.version == req.basis_version
+                for binding in feed.plans.values()
+                if binding.plan.device == target
+                and binding.snapshot.task.options.target_scope.upper() == req.scope.target_scope
+                and binding.snapshot.rule.id == req.rule_id
+                and binding.snapshot.basis.version == req.basis_version
             ]
             if len(options) != 1:
                 raise ValueError("重算规则不唯一或版本不可用")
-            feed, plan = options[0]
-            if plan.snapshot.basis.options.source_ref not in req.evidence_refs:
+            feed, binding = options[0]
+            plan = binding.plan
+            if binding.snapshot.basis.options.source_ref not in req.evidence_refs:
                 raise ValueError("缺少评价依据")
             device = feed.devices[plan.source_device]
             with self.ledger.lock:
@@ -142,11 +144,11 @@ class Replays:
                     (
                         req.scope.farm_id,
                         target,
-                        plan.snapshot.task.id,
+                        binding.snapshot.task.id,
                         left,
                         right,
                         req.scope.target_scope,
-                        plan.snapshot.rule.algorithm_id,
+                        binding.snapshot.rule.algorithm_id,
                         remaining + 1,
                     ),
                 ).fetchall()
@@ -160,9 +162,9 @@ class Replays:
                     row["engine"],
                 )
                 if (
-                    original.engine != plan.snapshot.engine
+                    original.engine != binding.snapshot.engine
                     or original.task.options.signal_bindings
-                    != plan.snapshot.task.options.signal_bindings
+                    != binding.snapshot.task.options.signal_bindings
                 ):
                     raise RuntimeError("历史算法或测点绑定不可复现")
                 if req.replay_mode == "ORIGINAL":
@@ -172,12 +174,14 @@ class Replays:
                         or original.basis.options.source_ref not in req.evidence_refs
                     ):
                         raise ValueError("原版本与重算请求不一致")
+                    evidence_snapshot = original
                     selected = (
                         prepare_continuous(original, target, source_device(original, target))
                         if isinstance(plan, Continuous)
                         else prepare_tracking(original, target)
                     )
                 else:
+                    evidence_snapshot = binding.snapshot
                     selected = plan
                 start = row["start_ms"]
                 signals = {
@@ -197,7 +201,7 @@ class Replays:
                     end = row["end_ms"]
                     if selected.period(start) != (start, end) or end > right:
                         raise ValueError("连续评价须按完整账期复算")
-                    if start != selected.snapshot.basis.effective_from_ms:
+                    if start != evidence_snapshot.basis.effective_from_ms:
                         with self.ledger.lock:
                             prior = self.ledger.db.execute(
                                 "SELECT 1 FROM ee_event e JOIN ee_selection s ON s.result_id=e.id "
@@ -205,7 +209,7 @@ class Replays:
                                 "AND e.farm_id=? AND e.object_id=? AND e.start_ms=? "
                                 "AND i.kind='violation' AND json_extract(i.reason, '$.origin') < ?",
                                 (
-                                    selected.snapshot.task.id,
+                                    evidence_snapshot.task.id,
                                     req.scope.farm_id,
                                     target,
                                     start,
@@ -227,7 +231,7 @@ class Replays:
                         raise RuntimeError("无法取得历史证据") from exc
                     if not readings:
                         raise RuntimeError("无历史证据")
-                    jobs.append(PeriodEvidence(selected, start, end, readings))
+                    jobs.append(PeriodEvidence(evidence_snapshot, selected, start, end, readings))
                     continue
                 selector.start_time.FromMilliseconds(start - selected.limits.pre_ms)
                 selector.end_time.FromMilliseconds(start + selected.limits.observe_ms + 1)
@@ -244,7 +248,7 @@ class Replays:
                     raise RuntimeError("无法取得历史证据") from exc
                 if not samples:
                     raise RuntimeError("无历史证据")
-                jobs.append(Evidence(selected, start, samples, refs))
+                jobs.append(Evidence(evidence_snapshot, selected, start, samples, refs))
         return active.config_hash, jobs
 
     def start(self, req: pb.ReplayRequest, access: Access) -> pb.ReplayStatus:
@@ -312,7 +316,7 @@ class Replays:
                     partial = True
                 facts.append(
                     (
-                        Fact.from_event(job.plan.snapshot, fact),
+                        Fact.from_event(job.snapshot, fact),
                         fact.detail.start_ms,
                         fact.detail.end_ms,
                     )

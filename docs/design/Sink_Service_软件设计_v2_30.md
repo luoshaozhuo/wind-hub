@@ -2225,13 +2225,20 @@ src/sink_service/
 │   │   └── reliable.py
 │   ├── __init__.py
 │   ├── business_projection.py
-│   ├── delivery_definition.py
 │   ├── delivery_point.py
 │   ├── latency_window.py
+│   ├── metrics_snapshot.py
+│   ├── output_quota.py
 │   ├── realtime.py
-│   ├── reliable_engine.py
-│   └── reliable_policy.py
+│   └── reliable_engine.py
 ├── domain/
+│   ├── services/
+│   │   ├── __init__.py
+│   │   └── reliable_policy.py
+│   ├── value_objects/
+│   │   ├── __init__.py
+│   │   ├── delivery_definition.py
+│   │   └── outcome.py
 │   └── __init__.py
 ├── infrastructure/
 │   ├── adapters/
@@ -2242,16 +2249,20 @@ src/sink_service/
 │   │   ├── outbound/
 │   │   │   ├── __init__.py
 │   │   │   ├── gateway.py
+│   │   │   ├── kafka_pool.py
 │   │   │   ├── kafka_wire.py
 │   │   │   └── realtime_adapters.py
 │   │   └── __init__.py
 │   ├── __init__.py
+│   ├── fence_recovery.py
+│   ├── quota_config.py
 │   ├── realtime_runtime.py
 │   ├── reliable_runtime.py
-│   ├── runtime_config.py
 │   ├── runtime.py
+│   ├── runtime_config.py
 │   ├── secrets.py
-│   └── service.py
+│   ├── service.py
+│   └── worker_process.py
 ├── __init__.py
 └── main.py
 ```
@@ -2266,7 +2277,7 @@ Realtime Delivery 的启动、停止、上游注册及 I/O 收敛由 Application
 
 | 代码位置 | 职责 | 验证重点 |
 |---|---|---|
-| `domain/config.py` | 领域状态、快照身份、通用不变量 | 领域类型与无技术依赖 |
+| `domain/services/reliable_policy.py`、`domain/value_objects/` | 可靠投递策略、批次结果及投递定义 | 领域类型与无技术依赖 |
 | `infrastructure/runtime_config.py` | Configuration DTO 获取、合法性及全局 Hash 校验 | 缺失、非法对象、未知字段、错误关联和超时 |
 | `application/service_policy.py` | 运行配额、Reliable 业务策略 | 边界、非法参数、稳定拒绝语义 |
 | `application/config.py` | Sink/Delivery 业务校验、引用一致性 | 完整快照、源过滤、目标能力 |

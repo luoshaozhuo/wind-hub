@@ -54,3 +54,35 @@ def execute(
                 ) from exc
         raise
     return result
+
+
+class HostExecutionError(RuntimeError):
+    """执行中的主机需要重新核实，尚未轮到的主机保持阻塞。"""
+
+    def __init__(self, host: str, completed: tuple[str, ...]) -> None:
+        self.host = host
+        self.completed = completed
+        super().__init__(host)
+
+
+def execute_hosts(
+    groups: dict[str, list[str]],
+    install: Callable[[str, list[str]], dict[str, dict[str, Any]]],
+    record: Callable[[str, list[str], str, dict[str, dict[str, Any]] | None], None],
+) -> dict[str, tuple[str, str]]:
+    """动作前持久化未知状态，只有核实回执后才能继续下一台。"""
+    for host, names in groups.items():
+        record(host, names, "blocked", None)
+    completed: list[str] = []
+    result = {}
+    for host, names in groups.items():
+        record(host, names, "unknown", None)
+        try:
+            receipts = install(host, names)
+            for name in names:
+                result[name] = (host, receipts[name]["state"])
+        except Exception as exc:
+            raise HostExecutionError(host, tuple(completed)) from exc
+        record(host, names, "completed", receipts)
+        completed.append(host)
+    return result

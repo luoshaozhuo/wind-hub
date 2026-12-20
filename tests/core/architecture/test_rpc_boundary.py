@@ -35,7 +35,8 @@ _ALLOWED_PB2_PREFIXES = (
     "storage_service/main.py",
     "industrial_gateway/main.py",
     "data_generator/main.py",
-    "configuration_service/",
+    "configuration_service/infrastructure/",
+    "configuration_service/main.py",
     # Deployment shares an outbound Configuration RPC adapter, never a wire-facing domain.
     "deployment/infrastructure/",
     # DTO translation and all actual transport adapters are infrastructure.
@@ -54,9 +55,9 @@ _ALLOWED_PB2_PREFIXES = (
     "energy_evaluator/infrastructure/service.py",
     "energy_evaluator/infrastructure/ingestion.py",
     "energy_evaluator/infrastructure/replay.py",
-    "web_server/config_codec.py",
-    "web_server/rpc.py",
-    "web_server/stream.py",
+    "web_server/infrastructure/adapters/outbound/config_codec.py",
+    "web_server/infrastructure/adapters/outbound/rpc.py",
+    "web_server/infrastructure/adapters/inbound/stream.py",
     # CLI is an RPC client, never a cross-imported business process.
     "cli/",
 )
@@ -169,8 +170,8 @@ def test_business_logic_does_not_operate_on_wire_messages() -> None:
         "energy_evaluator/domain/services/tracking.py",
         "energy_evaluator/domain/services/events.py",
         "energy_evaluator/infrastructure/persistence/tasks.py",
-        "web_server/energy.py",
-        "web_server/policies.py",
+        "web_server/infrastructure/adapters/inbound/energy.py",
+        "web_server/infrastructure/adapters/inbound/policies.py",
         "commander/application/config_manager.py",
         "storage_service/application/runtime_config.py",
     ):
@@ -187,7 +188,7 @@ def test_business_dependency_direction() -> None:
     errors: list[str] = []
     for path in _source_files():
         module, *parts = path.relative_to(SRC_ROOT).parts
-        if len(parts) < 2 or module == "contracts":
+        if not parts or module == "contracts":
             continue
         layer = parts[0]
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
@@ -228,3 +229,66 @@ def test_business_dependency_direction() -> None:
                 if wrong:
                     errors.append(f"{_relative(path)}:{node.lineno} -> {target}")
     assert not errors
+
+
+def test_service_import_cycles() -> None:
+    """含延迟导入的模块图必须能按依赖排序。"""
+    import ast
+    from graphlib import TopologicalSorter
+
+    for module in ("web_server", "energy_evaluator", "deployment", "configuration_service"):
+        files = {
+            ".".join(p.relative_to(SRC_ROOT).with_suffix("").parts): p
+            for p in (SRC_ROOT / module).rglob("*.py")
+        }
+        graph: dict[str, set[str]] = {}
+        for name, path in files.items():
+            edges = graph.setdefault(name, set())
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                if isinstance(node, ast.ImportFrom):
+                    base = node.module or ""
+                    if node.level:
+                        base = ".".join([*name.split(".")[: -node.level], base]).rstrip(".")
+                    edges.update(
+                        k
+                        for k in [base, *(f"{base}.{alias.name}" for alias in node.names)]
+                        if k in files
+                    )
+                if isinstance(node, ast.Import):
+                    edges.update(a.name for a in node.names if a.name in files)
+        tuple(TopologicalSorter(graph).static_order())
+
+
+def test_adapter_data_flow_boundaries() -> None:
+    """防止计算时间回读、配置分支穿透和审批写库回流。"""
+    import ast
+
+    forbidden = {
+        "energy_evaluator/infrastructure/ingestion.py": (".detail.summary.window",),
+        "energy_evaluator/infrastructure/replay.py": (".detail.summary.window",),
+        "commander/application/config_manager.py": (".config.commander",),
+        "storage_service/application/runtime_config.py": (".config.storage",),
+        "web_server/infrastructure/adapters/outbound/config_codec.py": (
+            ".execute",
+            ".executemany",
+            ".executescript",
+        ),
+    }
+    violations = []
+    for relative, suffixes in forbidden.items():
+        tree = ast.parse((SRC_ROOT / relative).read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Attribute) and ast.unparse(node).endswith(suffixes):
+                violations.append((relative, node.lineno, ast.unparse(node)))
+    assert not violations
+
+
+def test_component_entry_points() -> None:
+    """开发视图列出的运行职责应当可定位到实际实现。"""
+    for module, prefix in (("web_server", "Web_Server"), ("energy_evaluator", "EnergyEvaluator")):
+        (design,) = (REPO_ROOT / "docs/design").glob(f"{prefix}_软件设计_v*.md")
+        view = design.read_text(encoding="utf-8").split("\n## 5.4 ", 1)[1].split("\n#", 1)[0]
+        paths = re.findall(r"\| `([^\x60]+\.py)` \|", view)
+        assert paths and len(paths) == len(set(paths))
+        for path in paths:
+            assert (SRC_ROOT / module / path).is_file(), path

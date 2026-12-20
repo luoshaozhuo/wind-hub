@@ -1822,15 +1822,14 @@ CLI 是命令行客户端，采用入口、业务操作和出站适配的简单�
 
 ```text
 src/cli/
-├── __main__.py                  # CLI 启动入口
-├── main.py                      # Typer 命令注册
-├── commands.py                  # 命令解析与统一路由
-├── service_rpc.py               # 方法发现、认证、Unary/Streaming 代理
-├── deployment.py                # Docker/Compose 业务容器差量管理
-├── configuration.py             # Configuration 文件 RPC 和状态查询
-├── network_probe.py             # 授权网络诊断编排
-├── presentation.py              # 结果保真、退出码及流式输出
-└── runtime.py                   # 会话、资源所有权和退出
+├── __init__.py
+├── __main__.py
+├── configuration_commands.py
+├── deployment_config.py
+├── main.py
+├── network_commands.py
+├── rpc_commands.py
+└── rpc_reflection.py
 ```
 
 命令入口负责解析和路由；统一 gRPC Client 负责认证、方法解析、编解码、超时及取消。CLI 自身独立 Bootstrap 由 CLI 加载，不恢复 Core 已废弃的 YAML 读写和配置比较 API。网络探测只复用正式 Core 设计规定的诊断能力，不导入业务服务内部实现。
@@ -1841,12 +1840,12 @@ src/cli/
 
 | 代码职责 | DFD 过程 | 必须实现 | 验证用例 |
 |---|---|---|---|
-| `__main__.py` / `main.py` / `commands.py` | P1 | argv 与 Shell 入口和命令路由 | UC-01 |
-| `deployment.py` / `configuration.py` | P3、P5 | 受管容器、配置文件操作 | UC-02 |
-| `service_rpc.py` | P2 | 真实 Descriptor / 匹配 Stub、统一 Unary/Streaming 调用及鉴权 | UC-03～05、07 |
-| `runtime.py` | P1 | 会话及通道/任务资源生命周期 | UC-01、07 |
-| `network_probe.py` | P4 | CIDR 约束、Core 网络诊断调用、取消 | UC-06 |
-| `presentation.py` | P6 | 结果输出、退出码与状态保真 | UC-01～07 |
+| `__main__.py` / `main.py` | P1 | argv 与 Shell 入口和命令路由 | UC-01 |
+| `deployment_config.py` / `configuration_commands.py` | P3、P5 | 受管容器、配置文件操作 | UC-02 |
+| `rpc_commands.py` | P2 | 真实 Descriptor / 匹配 Stub、统一 Unary/Streaming 调用及鉴权 | UC-03～05、07 |
+| `rpc_commands.py` | P1 | 会话及通道/任务资源生命周期 | UC-01、07 |
+| `network_commands.py` | P4 | CIDR 约束、Core 网络诊断调用、取消 | UC-06 |
+| `main.py` | P6 | 结果输出、退出码与状态保真 | UC-01～07 |
 | `src/contracts`、Core | P2、P4 | 仅复用正式生成契约及诊断能力，不改变接口设计权威 | UC-03～06 |
 
 ## 5.3 静态依赖方向与端口实现
@@ -1880,12 +1879,12 @@ flowchart TB
 
 | 运行时责任（第 4 章） | 开发组件 | 主要用例/测试 |
 |---|---|---|
-| P0/T0 命令进程、状态与退出 | `__main__.py`、`main.py`、`commands.py`、`runtime.py` | UC-01/TC-01 |
-| C1/P2 通用 RPC/Watch | `service_rpc.py`、正式生成契约 | UC-03～05、UC-07 / TC-03～05、TC-07 |
-| C2/P3 受管容器 | `deployment.py` | UC-02/TC-02 |
-| C2/P5 Configuration 管理 | `configuration.py`、`service_rpc.py` | UC-02/TC-02 |
-| C3/P4 网络诊断 | `network_probe.py`、Core 诊断 | UC-06/TC-06 |
-| T0/P6 结果呈现与文件 | `presentation.py` | UC-01、UC-07 / TC-01、TC-07 |
+| P0/T0 命令进程、状态与退出 | `__main__.py`、`main.py` | UC-01/TC-01 |
+| C1/P2 通用 RPC/Watch | `rpc_commands.py`、正式生成契约 | UC-03～05、UC-07 / TC-03～05、TC-07 |
+| C2/P3 受管容器 | `deployment_config.py`、`deployment.service` | UC-02/TC-02 |
+| C2/P5 Configuration 管理 | `configuration_commands.py`、`rpc_commands.py` | UC-02/TC-02 |
+| C3/P4 网络诊断 | `network_commands.py`、Core 诊断 | UC-06/TC-06 |
+| T0/P6 结果呈现与文件 | `main.py` | UC-01、UC-07 / TC-01、TC-07 |
 
 第 4 章是进程生命周期的唯一权威。本章只描述源码执行责任；CLI 生命周期状态机及启动、关闭流程以第 4.1～4.2 节为准，不在开发视图重复定义。
 

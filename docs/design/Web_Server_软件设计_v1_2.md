@@ -871,9 +871,9 @@ stateDiagram-v2
 
 ## 5.1 工程目录结构
 
-按功能组织模块化单体。Identity 管理身份和会话，Project 管理工作库和发布，Deployment 调用部署公共接口，Monitoring 获取现场观测，Alarm 判定告警，Fault 处理故障关联，Recording 冻结录波，Energy 协调控制和评价，Exploration 管理分析与归档，Governance 管理治理任务，Audit 留存操作证据。审批决策独立于消息编码，归档以冻结载荷复核循环谱和损伤。共享写连接的事务不得交错，独立只读操作使用隔离连接。数据库初始化和既有库检查归持久化层。
+按功能组织模块化单体。Identity 管理身份和会话，Project 管理工作库和发布，Deployment 调用部署公共接口，Monitoring 获取现场观测，Alarm 判定告警，Fault 处理故障关联，Recording 冻结录波，Energy 协调控制和评价，Exploration 管理分析与归档，Governance 管理治理任务，Audit 留存操作证据。审批决策独立于消息编码，归档以冻结载荷复核循环谱和损伤。共享写连接的事务不得交错，当前会话、用户列表与角色列表在锁内完成鉴权和必要的数据读取，释放锁后只处理请求快照。其他使用共享连接的操作仍串行执行。数据库初始化和既有库检查归持久化层。
 
-Python 3.12。模块根目录为 `src/web_server/`。入口 `main.py` 组装依赖和信号处理。
+Python 3.12。模块根目录为 `src/web_server/`。`main.py` 负责进程入口，`bootstrap.py` 组装资源和路由。
 
 ## 5.2 分层职责及对应测试
 
@@ -881,10 +881,11 @@ Python 3.12。模块根目录为 `src/web_server/`。入口 `main.py` 组装依�
 
 | 相对目录 | 职责 | 验证层 |
 | --- | --- | --- |
-| domain/entities、domain/services | 实体约束、状态迁移、纯业务判断 | 单元与边界向量 |
-| application/use_cases、application/ports | 用例编排及能力接口 | 用例与端口契约 |
+| domain/services | 实体约束、状态迁移、纯业务判断 | 单元与边界向量 |
+| application/use_cases | 用例编排及能力接口 | 用例与端口契约 |
 | infrastructure/adapters/inbound | 接入、解码及鉴权 | 真实协议集成 |
-| infrastructure/adapters/outbound | RPC、文件与数据库适配 | 事务与故障恢复 |
+| infrastructure/adapters/outbound | RPC 与外部资源适配 | 事务与故障恢复 |
+| infrastructure/persistence | 事务、记录与恢复 | 失败回滚与重启回读 |
 | 入口与装配 | 依赖注入、资源释放 | 容器启停 |
 
 ## 5.3 静态依赖方向与端口实现
@@ -895,11 +896,19 @@ Python 3.12。模块根目录为 `src/web_server/`。入口 `main.py` 组装依�
 
 <p class="table-caption">表 5-2 逻辑过程到实现</p>
 
-| 过程 | 运行任务 | 实现入口 |
-| --- | --- | --- |
-| 1.0 | 入口 | application/use_cases/web_server_authorize.py |
-| 2.0 | 操作执行 | application/use_cases/web_server_dispatch.py |
-| 3.0 | 结果核验 | application/use_cases/web_server_reconcile.py |
+| 运行职责 | 实现入口 |
+| --- | --- |
+| 身份与会话 | `infrastructure/adapters/inbound/access.py` |
+| 工作库事务 | `infrastructure/persistence/workspace.py` |
+| 策略审批 | `application/use_cases/approval.py` |
+| 部署操作 | `infrastructure/adapters/inbound/deployment.py` |
+| 监控与状态判定 | `domain/services/monitoring.py` |
+| 告警、故障及录波 | `infrastructure/persistence/alarms.py` |
+| 控制与评价 | `infrastructure/adapters/inbound/energy.py` |
+| 分析计算 | `domain/services/compute.py` |
+| 归档复核 | `application/use_cases/exploration.py` |
+| 治理 | `infrastructure/adapters/inbound/governance.py` |
+| 操作审计 | `infrastructure/adapters/inbound/routes.py` |
 
 ### 5.4.1 技术选型与依赖边界
 

@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 import grpc
 from google.protobuf.timestamp_pb2 import Timestamp
 
-from commander.application.queued_executor import BeforeSend
+from commander.application.ports.write import BeforeSend
 from commander.application.settings import SimulationGatewayTarget
 from commander.domain.command import AcceptedCommand
 from contracts import common_pb2

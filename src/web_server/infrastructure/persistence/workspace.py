@@ -1,0 +1,232 @@
+"""工作库快照、结构校验与事务。"""
+
+import os
+import secrets
+import shutil
+import sqlite3
+import tempfile
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
+from pathlib import Path
+from typing import Any
+
+from fastapi import HTTPException
+
+from web_server.infrastructure.persistence.store import digest, encode, now, require
+
+
+def schema(db: sqlite3.Connection) -> list[Any]:
+    return [
+        tuple(row)
+        for row in db.execute(
+            "SELECT type,name,sql FROM sqlite_master WHERE name NOT "
+            "LIKE 'sqlite_%' ORDER BY type,name"
+        )
+    ]
+
+
+def read(path: Path) -> sqlite3.Connection:
+    db = sqlite3.connect(path.resolve().as_uri() + "?mode=ro&immutable=1", uri=True)
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA trusted_schema=OFF")
+    return db
+
+
+class Workspace:
+    def __init__(self, config: dict[str, Any], management: sqlite3.Connection) -> None:
+        original = Path(config["original_path"])
+        self.db = management
+        self.root = Path(config["work_dir"]).resolve()
+        legacy = self.root / "working.sqlite3"
+        self.staging = Path(config["staging_dir"])
+        self.backups = Path(config["backup_dir"])
+        require(original.is_file() and self.root not in original.resolve().parents)
+        with closing(read(original)) as db:
+            self.schema = schema(db)
+            self.tables = {name for kind, name, _ in self.schema if kind == "table"}
+        current = self.db.execute("SELECT digest FROM workspace WHERE id='work'").fetchone()
+        if current:
+            if not self.fault():
+                self.validate(self.path)
+                self.backup(self.path, current[0])
+            return
+        require(not any(self.root.glob("working*.sqlite3-*")), 409, "存在工作库恢复文件")
+        require(not any(self.root.glob("working-*.sqlite3")), 409, "发现未登记版本，需恢复工作库")
+        if legacy.exists():
+            source = "adopt"
+        else:
+            source = "original"
+            with self.candidate() as candidate:
+                shutil.copyfile(original, candidate)
+                self.validate(candidate)
+                self.install(candidate, legacy)
+        self.validate(self.safe_path(legacy))
+        base = digest(legacy.read_bytes())
+        self.backup(legacy, base)
+        with self.db:
+            self.db.execute("INSERT INTO workspace VALUES('work','web',?,?,1)", (str(legacy), base))
+            self.record(legacy, base, source, "system")
+
+    def safe_path(self, path: Path) -> Path:
+        require(
+            path.parent == self.root
+            and not path.is_symlink()
+            and path.is_file()
+            and path.name.startswith("working")
+            and path.suffix == ".sqlite3"
+            and not any(self.root.glob(path.name + "-*")),
+            409,
+            "工作库缺失或需恢复",
+        )
+        return path
+
+    def backup(self, path: Path, base: str) -> None:
+        target = self.backups / f"workspace-{base}.sqlite3"
+        if target.exists():
+            require(
+                not target.is_symlink() and digest(target.read_bytes()) == base,
+                409,
+                "工作库备份损坏",
+            )
+            return
+        with tempfile.TemporaryDirectory(dir=self.backups) as directory:
+            copy = Path(directory) / "backup.sqlite3"
+            shutil.copyfile(path, copy)
+            require(digest(copy.read_bytes()) == base, 409)
+            self.install(copy, target)
+
+    def fault(self) -> dict[str, Any] | None:
+        row = self.db.execute(
+            "SELECT active_path,digest,generation FROM workspace WHERE id='work'"
+        ).fetchone()
+        require(row, 409, "缺少工作库记录")
+        path, base, generation = row
+        try:
+            actual = digest(self.safe_path(Path(path)).read_bytes())
+        except (HTTPException, OSError):
+            actual = "unavailable"
+        if actual == base:
+            return None
+        fault_id = digest(encode([path, generation, base, actual]))
+        return {"fault_id": fault_id, "base_digest": base, "backup_digest": base}
+
+    @property
+    def path(self) -> Path:
+        require(not self.fault(), 409, "工作库异常，请由管理员恢复")
+        return Path(
+            self.db.execute("SELECT active_path FROM workspace WHERE id='work'").fetchone()[0]
+        )
+
+    def recovery_file(self, payload: dict[str, Any]) -> Path:
+        require(payload and payload == self.fault(), 409, "工作库故障状态已变化")
+        path: Path = self.backups / ("workspace-" + payload["base_digest"] + ".sqlite3")
+        require(
+            not path.is_symlink()
+            and path.is_file()
+            and digest(path.read_bytes()) == payload["base_digest"],
+            409,
+            "缺少与最后一次提交匹配的工作库备份",
+        )
+        return path
+
+    def record(self, path: Path, base: str, source: str, actor: str) -> None:
+        self.db.execute(
+            "INSERT INTO snapshot VALUES(?,'work',?,?,?,?,?,NULL)",
+            (secrets.token_hex(16), base, str(path), source, actor, now()),
+        )
+
+    def validate(self, path: Path) -> None:
+        from configuration_service.offline import check_database
+
+        with closing(read(path)) as db:
+            require(schema(db) == self.schema, 400, "配置库结构不一致")
+        check_database(path)
+
+    @contextmanager
+    def candidate(self) -> Iterator[Path]:
+        with tempfile.TemporaryDirectory(dir=self.root) as temp:
+            yield Path(temp) / "candidate.sqlite3"
+
+    def farms(self, path: Path | None = None) -> dict[str, Any]:
+        with closing(read(path or self.path)) as db:
+            return dict(db.execute("SELECT id,name FROM dev_farm ORDER BY id"))
+
+    def check(self, expected: str) -> None:
+        active = self.db.execute("SELECT digest FROM workspace WHERE id='work'").fetchone()
+        require(
+            active and expected == active[0] == digest(self.path.read_bytes()), 409, "工作库已变化"
+        )
+
+    def install(self, path: Path, target: Path) -> None:
+        with path.open("rb") as stream:
+            os.fsync(stream.fileno())
+        os.replace(path, target)
+        fd = os.open(target.parent, os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+    def switch(self, candidate: Path, expected: str, actor: str, source: str) -> None:
+        """落盘不可变版本，指针与回执、审计由路由在同一事务提交。"""
+        self.check(expected)
+        base = digest(candidate.read_bytes())
+        if base == expected:
+            return
+        self.backup(candidate, base)
+        self.activate(candidate, expected, base, actor, source)
+
+    def activate(self, candidate: Path, expected: str, base: str, actor: str, source: str) -> None:
+        target = self.root / f"working-{secrets.token_hex(16)}.sqlite3"
+        self.install(candidate, target)
+        changed = self.db.execute(
+            "UPDATE workspace SET "
+            "active_path=?,digest=?,generation=generation+1 WHERE id='work' AND digest=?",
+            (str(target), base, expected),
+        )
+        require(changed.rowcount == 1, 409, "工作库已变化")
+        self.record(target, base, source, actor)
+
+    @contextmanager
+    def edit(
+        self, expected: str, actor: str, *, approval: bool = False
+    ) -> Iterator[sqlite3.Connection]:
+        from configuration_service.offline import check_policy_transition, validate_policies
+
+        self.check(expected)
+        with self.candidate() as candidate:
+            shutil.copyfile(self.path, candidate)
+            with closing(sqlite3.connect(candidate)) as db, db:
+                db.row_factory = sqlite3.Row
+                db.execute("PRAGMA foreign_keys=ON")
+                db.execute("BEGIN IMMEDIATE")
+                db.execute("PRAGMA defer_foreign_keys=ON")
+                before = validate_policies(db)
+                yield db
+                check_policy_transition(before, validate_policies(db), restore=not approval)
+            self.validate(candidate)
+            self.switch(candidate, expected, actor, "approve" if approval else "edit")
+
+
+def quote(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+
+def insert(db: sqlite3.Connection, table: str, row: dict[str, Any]) -> None:
+    columns = ",".join(map(quote, row))
+    placeholders = ",".join("?" for _ in row)
+    db.execute(f"INSERT INTO {quote(table)} ({columns}) VALUES({placeholders})", list(row.values()))
+
+
+def save_approvals(db: sqlite3.Connection, rows: list[tuple[bytes, str]]) -> None:
+    db.executemany("UPDATE serv_domain_policy SET payload=? WHERE id=?", rows)
+
+
+def evaluation_rows(
+    db: sqlite3.Connection, farm: str, kind: str, table: str
+) -> Iterator[sqlite3.Row]:
+    scope = {
+        "rule": "basis_id IN (SELECT id FROM serv_evaluation_basis WHERE farm_id=?)",
+        "evaluation": "service_id IN (SELECT id FROM serv_energy_evaluator WHERE farm_id=?)",
+    }
+    yield from db.execute(f"SELECT * FROM {table} WHERE " + scope.get(kind, "farm_id=?"), (farm,))

@@ -1565,11 +1565,13 @@ src/industrial_gateway/
 │   ├── __init__.py
 │   ├── forwarding.py
 │   ├── runtime.py
-│   ├── server_lifecycle.py
 │   ├── simulation.py
 │   ├── variable_leases.py
 │   └── variable_store.py
 ├── domain/
+│   ├── entities/
+│   │   ├── __init__.py
+│   │   └── server_lifecycle.py
 │   └── __init__.py
 ├── infrastructure/
 │   ├── adapters/
@@ -1605,8 +1607,8 @@ src/industrial_gateway/
 │   │   └── schema.py
 │   ├── __init__.py
 │   ├── observability.py
-│   ├── runtime_config.py
-│   └── runtime.py
+│   ├── runtime.py
+│   └── runtime_config.py
 ├── __init__.py
 ├── __main__.py
 └── main.py

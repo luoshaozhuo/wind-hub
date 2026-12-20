@@ -1944,6 +1944,9 @@ src/collector/
 │   ├── batch_builder.py
 │   └── telemetry.py
 ├── domain/
+│   ├── value_objects/
+│   │   ├── __init__.py
+│   │   └── plan.py
 │   └── __init__.py
 ├── infrastructure/
 │   ├── adapters/
@@ -1954,6 +1957,7 @@ src/collector/
 │   │   │   └── __init__.py
 │   │   ├── outbound/
 │   │   │   ├── __init__.py
+│   │   │   ├── metrics_publisher.py
 │   │   │   ├── publisher.py
 │   │   │   └── reliable_outbox.py
 │   │   └── __init__.py

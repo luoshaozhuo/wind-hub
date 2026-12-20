@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from commander.application.config_manager import CurrentCommanderConfigManager
-from commander.application.queued_executor import OperationCheck
+from commander.application.ports.write import OperationCheck
 from commander.application.service_lifecycle import CommanderService
 from commander.application.settings import ServiceSettings, SimulationGatewayTarget
 from commander.infrastructure.adapters.inbound.configuration import project_commander
