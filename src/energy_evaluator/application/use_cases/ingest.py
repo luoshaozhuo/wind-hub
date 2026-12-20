@@ -1,10 +1,12 @@
 """按事件时间推进窗口，生成同一提交批次的结果和未决状态。"""
 
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from core.domain.kafka_wire import ParsedWideEnvelope
 from energy_evaluator.domain.services.continuous import Continuous, Meter
-from energy_evaluator.domain.services.events import Event
+from energy_evaluator.domain.services.events import Event, Outcome
+from energy_evaluator.domain.services.identity import digest
 from energy_evaluator.domain.services.tracking import Tracking, Window
 
 
@@ -49,3 +51,31 @@ def replay_period(
         if facts:
             return facts[0]
     return None
+
+
+def seal_meter(window: Window, continuous: Continuous) -> Iterator[tuple[int, int, Event]]:
+    meter = window.meter
+    if meter:
+        for period in meter.periods:
+            until = min(window.examined, period.end)
+            if until > period.first:
+                yield period.start, until, period.finish(continuous, until, partial=True)
+
+
+def seal_tracking(window: Window, plan: Tracking) -> Iterator[tuple[int, int, Event]]:
+    times = sorted(map(int, window.points))
+    for i, start in enumerate(times):
+        if i == 0 or start <= window.examined:
+            continue
+        previous = window.points[str(times[i - 1])].get("target")
+        current = window.points[str(start)].get("target")
+        if current is None or previous is None or abs(current - previous) <= plan.limits.step_min:
+            continue
+        end = start + plan.limits.observe_ms
+        detail = Outcome(plan.device, "tracking", start, end, "INCOMPLETE", "TASK_STOPPED")
+        for t in times[i:]:
+            if t <= end:
+                detail.evidence_refs.extend(window.refs[str(t)])
+        if times[-1] < end:
+            detail.gaps.append((times[-1], end))
+        yield start, end, Event(digest(plan.device, "tracking", str(start)), detail)

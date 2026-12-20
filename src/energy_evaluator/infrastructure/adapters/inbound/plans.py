@@ -5,7 +5,7 @@ from __future__ import annotations
 from math import isfinite
 
 from energy_evaluator.domain.services.continuous import Continuous
-from energy_evaluator.domain.services.energy import price_windows
+from energy_evaluator.domain.services.energy import price_windows, validate_meter
 from energy_evaluator.domain.services.events import Settlement, Timing
 from energy_evaluator.domain.services.response import StepRule
 from energy_evaluator.domain.services.tracking import _UNITS, Tracking
@@ -45,15 +45,9 @@ def prepare_continuous(snapshot: Snapshot, target: str, source: str) -> Continuo
         or any(b.period_ms > min(cfg.max_gap_ms, b.max_gap_ms) for b in signals.values())
         or params.keys() - needed - {"entry_ms", "recovery_ms"}
         or len(params) != len(opts.parameters)
-        or params["integration_mode"].text not in {"HOLD", "LINEAR"}
-        or cfg.direction not in {"import", "export"}
-        or cfg.cycle not in {"day", "month", "contract"}
-        or not 0 < cfg.min_coverage <= 1
         or not cfg.max_gap_ms
         or cfg.boundary not in signals
-        or cfg.boundary == "target"
         or "target" not in signals
-        or not set(cfg.evidence_roles) <= signals.keys()
         or len({b.business_point_id for b in signals.values()}) != len(signals)
         or any(signals[k].unit not in {"kW", "kilowatt"} for k in (cfg.boundary, "target"))
         or any(not b.period_ms or not b.max_gap_ms for b in signals.values())
@@ -65,11 +59,6 @@ def prepare_continuous(snapshot: Snapshot, target: str, source: str) -> Continuo
         if p.WhichOneof("value") != "number" or p.unit != "kW" or not isfinite(p.number):
             raise ValueError("偏差带须使用有限 kW 数值")
     high, low, recovery = (params[k].number for k in ("upper_band", "lower_band", "recovery_band"))
-    if not 0 <= recovery <= min(high, low):
-        raise ValueError("恢复带越界")
-    for k, duration in (("entry_ms", cfg.violation_ms), ("recovery_ms", cfg.recovery_ms)):
-        if k in params and (params[k].number != duration or params[k].unit != "ms"):
-            raise ValueError("确认时长冲突")
     clock = timing(snapshot)
     settlement = Settlement(
         cfg.cycle,
@@ -86,6 +75,15 @@ def prepare_continuous(snapshot: Snapshot, target: str, source: str) -> Continuo
         cfg.recovery_ms,
         cfg.direction,
         tuple(cfg.evidence_roles),
+    )
+    validate_meter(
+        settlement,
+        params["integration_mode"].text,
+        set(signals),
+        high,
+        low,
+        recovery,
+        {k: (params[k].number, params[k].unit) for k in ("entry_ms", "recovery_ms") if k in params},
     )
     tiers = price_windows(
         clock,

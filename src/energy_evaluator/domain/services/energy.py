@@ -169,3 +169,30 @@ def price_windows(
     if settlement.pricing_strategy == "energy" and any(len(v) != 1 for v in tiers.values()):
         raise ValueError("单价策略不能使用阶梯价格")
     return {key: tuple(group) for key, group in tiers.items()}
+
+
+def validate_meter(
+    cfg: Settlement,
+    mode: str,
+    signals: set[str],
+    high: float,
+    low: float,
+    recovery: float,
+    durations: dict[str, tuple[float, str]],
+) -> None:
+    if (
+        mode not in {"HOLD", "LINEAR"}
+        or cfg.direction not in {"import", "export"}
+        or cfg.cycle not in {"day", "month", "contract"}
+        or not 0 < cfg.min_coverage <= 1
+        or cfg.boundary not in signals
+        or cfg.boundary == "target"
+        or "target" not in signals
+        or not set(cfg.evidence_roles) <= signals
+    ):
+        raise ValueError("连续评价参数、计量边界或采样不一致")
+    if not 0 <= recovery <= min(high, low):
+        raise ValueError("恢复带越界")
+    for k, duration in (("entry_ms", cfg.violation_ms), ("recovery_ms", cfg.recovery_ms)):
+        if k in durations and durations[k] != (duration, "ms"):
+            raise ValueError("确认时长冲突")

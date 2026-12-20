@@ -65,3 +65,48 @@ def transition(state: State, start: bool, ready: bool, at: int) -> State:
         reply.watermark_ms = None
         reply.missing_dependencies.clear()
     return reply
+
+
+def reload_intent(
+    settings: Settings, states: dict[str, State], config: Settings, affected: set[str]
+) -> tuple[dict[str, State], set[str]]:
+    if (config.farm_id, config.service_id) != (settings.farm_id, settings.service_id):
+        raise ValueError("服务身份改变")
+    previous = {task.id: task for task in settings.tasks}
+    candidate: dict[str, State] = {}
+    stop = set(states)
+    for task in config.tasks:
+        if not task.id or task.id in candidate or task.service_id != config.service_id:
+            raise ValueError("任务归属错误")
+        old = states.get(task.id)
+        enabled = config.enabled and task.enabled
+        if (
+            task.id not in affected
+            and old is not None
+            and enabled == old.enabled
+            and previous[task.id] == task
+        ):
+            candidate[task.id] = old
+            stop.remove(task.id)
+            continue
+        requested = enabled and (old.requested if old is not None else task.start_on_boot)
+        status = State(
+            key=Key(farm_id=config.farm_id, task_id=task.id),
+            enabled=enabled,
+            requested=requested,
+            state="WAITING" if requested else "STOPPED",
+        )
+        candidate[task.id] = status
+        if not requested:
+            stop.add(task.id)
+    return candidate, stop
+
+
+def committed_progress(status: State, at: int) -> None:
+    if not status.requested or status.state == "FAULTED":
+        return
+    if status.state != "RUNNING":
+        status.state = "RUNNING"
+        status.changed_ms = now_ms()
+    if status.watermark_ms is None or status.watermark_ms < at:
+        status.watermark_ms = at

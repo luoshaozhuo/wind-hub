@@ -3,13 +3,13 @@
 import hmac
 import json
 import secrets
-from collections import defaultdict
 
 from contracts import energy_evaluator_config_pb2 as cfg
 from contracts import energy_evaluator_pb2 as rpc
 from energy_evaluator.application.use_cases.access import Grant
+from energy_evaluator.application.use_cases.review import VERDICTS
+from energy_evaluator.domain.services.statistics import Piece, Statistics
 from energy_evaluator.infrastructure.adapters.outbound.ledger import (
-    VERDICTS,
     ConflictError,
     Ledger,
     digest,
@@ -142,21 +142,7 @@ class Queries:
 
     def statistics(self, query: rpc.StatisticsQuery, grant: Grant) -> rpc.Statistics:
         """统计事件数口径，按原始分子分母累计，零分母不生成比率。"""
-        units = {
-            "violation_energy_kwh": "kWh",
-            "duration_s": "s",
-            "actual_energy_kwh": "kWh",
-            "positive_deviation_kwh": "kWh",
-            "negative_deviation_kwh": "kWh",
-            "above_band_kwh": "kWh",
-            "below_band_kwh": "kWh",
-            "assessed_energy_kwh": "kWh",
-        }
-        requested = set(query.metrics) or {"pass_rate"}
-        if query.group_by not in {"OBJECT", "RULE", "BATCH", "PERIOD", "ALL"} or (
-            requested - units.keys() - {"pass_rate"}
-        ):
-            raise ValueError("不支持的统计口径")
+        stats = Statistics(query.metrics, query.group_by)
         where, args = self._filter(query.scope, grant, query.batch_id)
         sql = (
             "SELECT e.id,e.start_ms,e.end_ms,e.object_id,e.batch_id,r.rule,"
@@ -165,15 +151,6 @@ class Queries:
             + where
             + " ORDER BY e.start_ms"
         )
-        ends: dict[tuple[str, str], int] = {}
-        sums: dict[tuple[str, str], float] = defaultdict(float)
-        missing: set[tuple[str, str]] = set()
-        spans: dict[str, tuple[int, int]] = {}
-        intervals: dict[tuple[str, str, str], list[tuple[int, int, float, float, str]]] = (
-            defaultdict(list)
-        )
-        totals = requested - {"pass_rate", "duration_s", "violation_energy_kwh"}
-        counts: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0, 0])
         with self.ledger.lock:
             result = rpc.Statistics(snapshot=self._snapshot(grant))
             for row in self.ledger.db.execute(sql, args):
@@ -181,80 +158,44 @@ class Queries:
                 rule = definition.id
                 if query.rule_id and query.rule_id != rule:
                     continue
-                key = {
-                    "OBJECT": row["object_id"],
-                    "RULE": rule,
-                    "BATCH": row["batch_id"],
-                    "ALL": "ALL",
-                    "PERIOD": f"{row['start_ms']}/{row['end_ms']}",
-                }[query.group_by]
-                if query.group_by == "PERIOD":
-                    spans[key] = (row["start_ms"], row["end_ms"])
-                bucket = counts[key]
-                if (
-                    requested & {"duration_s", "violation_energy_kwh"}
-                    and definition.algorithm_id == "continuous"
-                ):
-                    boundary = definition.options.settlement.boundary
-                    identity = (key, row["object_id"], boundary)
-                    pieces = intervals[identity]
+
+                def read_pieces(event_id: str = row["id"]) -> list[Piece]:
+                    pieces: list[Piece] = []
                     for a, b, raw in self.ledger.db.execute(
                         "SELECT start_ms,end_ms,reason FROM ee_interval "
                         "WHERE event_id=? AND kind='violation'",
-                        (row["id"],),
+                        (event_id,),
                     ):
                         evidence = json.loads(raw)
                         pieces.append(
                             (a, b, evidence["first"], evidence["last"], evidence["meter"])
                         )
-                    if row["verdict"] == "INCOMPLETE":
-                        missing.add((key, "violation_energy_kwh"))
-                if totals:
-                    metering_key = (key, row["object_id"])
-                    if ends.get(metering_key, row["start_ms"]) > row["start_ms"]:
-                        for name in totals:
-                            missing.add((key, name))
-                    ends[metering_key] = row["end_ms"]
-                    values = {
+                    return pieces
+
+                def read_values(event_id: str = row["id"]) -> dict[str, tuple[float, str]]:
+                    return {
                         name: (value, unit)
                         for name, value, unit in self.ledger.db.execute(
                             "SELECT name,value,unit FROM ee_metric "
                             "WHERE event_id=? AND kind='metric'",
-                            (row["id"],),
+                            (event_id,),
                         )
                     }
-                    for name in totals:
-                        value, unit = values.get(name, (None, ""))
-                        if value is None or unit != units[name]:
-                            missing.add((key, name))
-                        else:
-                            sums[key, name] += value
-                verdict = row["verdict"]
-                bucket[0] += int(verdict == "PASS")
-                bucket[1] += int(verdict in {"PASS", "FAIL"})
-                bucket[2] += int(verdict == "INCOMPLETE")
-                bucket[3] += int(verdict == "EXEMPT")
-        for (group, _, _), pieces in intervals.items():
-            stop = None
-            duration = 0
-            energy = 0.0
-            last_kwh = 0.0
-            previous_meter = ""
-            for a, b, first_kwh, end_kwh, meter in sorted(pieces):
-                if stop is None or a >= stop:
-                    duration += b - a
-                    energy += end_kwh - first_kwh
-                else:
-                    if previous_meter != meter:
-                        missing.add((group, "violation_energy_kwh"))
-                    if b <= stop:
-                        continue
-                    duration += b - stop
-                    energy += end_kwh - last_kwh
-                stop, last_kwh, previous_meter = b, end_kwh, meter
-            sums[group, "duration_s"] += duration / 1000
-            sums[group, "violation_energy_kwh"] += energy
-        for group, (passed, total, incomplete, exempt) in sorted(counts.items()):
+
+                stats.observe(
+                    row["object_id"],
+                    row["start_ms"],
+                    row["end_ms"],
+                    row["batch_id"],
+                    row["verdict"],
+                    rule,
+                    definition.algorithm_id,
+                    definition.options.settlement.boundary,
+                    read_pieces() if stats.needs_intervals(definition.algorithm_id) else (),
+                    read_values() if stats.totals else {},
+                )
+        stats.finish()
+        for group, (passed, total, incomplete, exempt) in sorted(stats.counts.items()):
             item = result.buckets.add(
                 group_key=group,
                 window=query.scope.window,
@@ -264,23 +205,23 @@ class Queries:
                 incomplete=incomplete,
                 exempt=exempt,
             )
-            if group in spans:
-                item.window.start.FromMilliseconds(spans[group][0])
-                item.window.end.FromMilliseconds(spans[group][1])
-            for name in sorted(requested - {"pass_rate"}):
-                measurement = item.metrics.add(name=name, unit=units[name])
+            if group in stats.spans:
+                item.window.start.FromMilliseconds(stats.spans[group][0])
+                item.window.end.FromMilliseconds(stats.spans[group][1])
+            for name in sorted(stats.requested - {"pass_rate"}):
+                measurement = item.metrics.add(name=name, unit=stats.units[name])
                 measurement.observed_at.CopyFrom(item.window.end)
-                if (group, name) in missing or (group, name) not in sums:
+                if (group, name) in stats.missing or (group, name) not in stats.sums:
                     measurement.quality, measurement.reason = "unavailable", "MISSING_EVIDENCE"
                 else:
                     measurement.quality = "good" if name == "duration_s" else "estimated"
-                    measurement.value = sums[group, name]
-            if "pass_rate" not in requested:
+                    measurement.value = stats.sums[group, name]
+            if "pass_rate" not in stats.requested:
                 continue
             metric = item.metrics.add(name="pass_rate", unit="1")
             metric.observed_at.CopyFrom(item.window.end)
-            if total:
-                metric.value = passed / total
+            if (rate := stats.rate(passed, total)) is not None:
+                metric.value = rate
                 metric.quality = "good"
             else:
                 metric.reason = "ZERO_DENOMINATOR"

@@ -10,7 +10,9 @@ from energy_evaluator.application.use_cases.tasks import (
     Key,
     Settings,
     State,
+    committed_progress,
     now_ms,
+    reload_intent,
     transition,
 )
 from energy_evaluator.infrastructure.adapters.outbound.ledger import ConflictError, Ledger
@@ -38,35 +40,7 @@ class TaskRegistry:
 
     def _reload(self, config: Settings, affected: set[str]) -> None:
         """许可撤销立即封存，原配置未变的任务保留运行意图和进度。"""
-        if (config.farm_id, config.service_id) != (self.settings.farm_id, self.settings.service_id):
-            raise ValueError("服务身份改变")
-        previous = {task.id: task for task in self.settings.tasks}
-        candidate: dict[str, State] = {}
-        stop = set(self.states)
-        for task in config.tasks:
-            if not task.id or task.id in candidate or task.service_id != config.service_id:
-                raise ValueError("任务归属错误")
-            old = self.states.get(task.id)
-            enabled = config.enabled and task.enabled
-            if (
-                task.id not in affected
-                and old is not None
-                and enabled == old.enabled
-                and previous[task.id] == task
-            ):
-                candidate[task.id] = old
-                stop.remove(task.id)
-                continue
-            requested = enabled and (old.requested if old is not None else task.start_on_boot)
-            status = State(
-                key=Key(farm_id=config.farm_id, task_id=task.id),
-                enabled=enabled,
-                requested=requested,
-                state="WAITING" if requested else "STOPPED",
-            )
-            candidate[task.id] = status
-            if not requested:
-                stop.add(task.id)
+        candidate, stop = reload_intent(self.settings, self.states, config, affected)
         with self.ledger.write() as db:
             for task_id in sorted(stop):
                 self.seal(db, task_id)
@@ -119,10 +93,4 @@ class TaskRegistry:
         """只有已确认持久化的业务输入可以推进实际状态。"""
         with self.ledger.lock:
             status = self.states[task_id]
-            if not status.requested or status.state == "FAULTED":
-                return
-            if status.state != "RUNNING":
-                status.state = "RUNNING"
-                status.changed_ms = now_ms()
-            if status.watermark_ms is None or status.watermark_ms < at:
-                status.watermark_ms = at
+            committed_progress(status, at)

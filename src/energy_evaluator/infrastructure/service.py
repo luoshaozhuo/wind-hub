@@ -20,6 +20,7 @@ from core.infrastructure.runtime_config import (
     RuntimeBootstrap,
     get_runtime_config,
 )
+from energy_evaluator.application.use_cases.lifecycle import activate_generation
 from energy_evaluator.infrastructure.adapters.inbound.business import resolve_sources
 from energy_evaluator.infrastructure.adapters.inbound.kafka import Consumer
 from energy_evaluator.infrastructure.adapters.inbound.tasks import Tasks
@@ -110,25 +111,24 @@ class Service:
         async def activate(new: Prepared) -> None:
             async with self.gate:
                 old = self.manager.current.resource
-                affected = set()
-                for key, previous in old.feeds.items():
-                    replacement = new.feeds.get(key)
-                    for identity, plan in previous.plans.items():
-                        if (
-                            replacement is None
-                            or identity not in replacement.plans
-                            or plan.snapshot != replacement.plans[identity].snapshot
-                            or previous.devices != replacement.devices
-                        ):
-                            affected.add(identity[0])
-                await asyncio.to_thread(self.tasks.reload, new.config, affected)
-                for key, consumer in self.consumers.items():
-                    if key in new.feeds:
-                        consumer.feed = new.feeds[key]
-                    else:
-                        previous = consumer.feed
-                        consumer.feed = Feed(previous.source, previous.topic, previous.devices, {})
-                self.ingestion.config_hash = new.config_hash
+
+                def publish(feeds: dict[tuple[str, str], Feed]) -> None:
+                    for key, feed in feeds.items():
+                        self.consumers[key].feed = feed
+                    self.ingestion.config_hash = new.config_hash
+
+                await activate_generation(
+                    old.feeds,
+                    new.feeds,
+                    {k: c.feed for k, c in self.consumers.items()},
+                    lambda feed: (
+                        feed.devices,
+                        {key: value.snapshot for key, value in feed.plans.items()},
+                    ),
+                    lambda feed: Feed(feed.source, feed.topic, feed.devices, {}),
+                    lambda affected: asyncio.to_thread(self.tasks.reload, new.config, affected),
+                    publish,
+                )
                 self.record("CONFIG_APPLIED")
 
         async def release(_: Prepared) -> None:

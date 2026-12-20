@@ -18,15 +18,11 @@ from google.protobuf.timestamp_pb2 import Timestamp
 
 from contracts import energy_evaluator_config_pb2 as config
 from contracts import energy_evaluator_pb2 as rpc
+from energy_evaluator.application.use_cases.review import VERDICTS, check_selection, require_review
+from energy_evaluator.application.use_cases.review import ConflictError as ConflictError
 from energy_evaluator.domain.services.events import Event
 from energy_evaluator.domain.services.identity import CURRENCY_DIGITS as CURRENCY_DIGITS
 from energy_evaluator.domain.services.identity import digest as digest
-
-VERDICTS = frozenset({"PASS", "FAIL", "NOT_APPLICABLE", "INCOMPLETE", "EXEMPT", "REVIEW_PENDING"})
-
-
-class ConflictError(Exception):
-    """位点、复核前驱或结果选择已改变。"""
 
 
 def encode(message: Message) -> bytes:
@@ -455,17 +451,17 @@ class Ledger:
     ) -> rpc.ReviewRecord:
         """调用层完成对象授权后，校验幂等键、复核链尾和采用权限。"""
         farm, rid = req.key.farm_id, req.key.result_id
-        if (
-            not all(
-                x.strip()
-                for x in (actor, farm, rid, req.request_id, req.opinion, *req.evidence_refs)
-            )
-            or not req.evidence_refs
-            or req.verdict not in VERDICTS
-        ):
-            raise ValueError("复核信息不完整")
-        if req.HasField("expected_selected_result_id") and not adopt:
-            raise PermissionError("无采用权限")
+        require_review(
+            actor,
+            farm,
+            rid,
+            req.request_id,
+            req.opinion,
+            tuple(req.evidence_refs),
+            req.verdict,
+            req.HasField("expected_selected_result_id"),
+            adopt,
+        )
         raw = encode(req)
         fingerprint = sha256(raw).hexdigest()
         key = (actor, farm, "ReviewEvent", req.request_id)
@@ -488,13 +484,16 @@ class Ledger:
                 "SELECT id FROM ee_review WHERE event_id=? ORDER BY rowid DESC LIMIT 1", (rid,)
             ).fetchone()
             previous = req.previous_review_id if req.HasField("previous_review_id") else None
-            if previous != (tail[0] if tail else None):
-                raise ConflictError("复核前驱已改变")
-            if req.HasField("expected_selected_result_id"):
+            if check_selection(
+                previous,
+                tail[0] if tail else None,
+                req.expected_selected_result_id
+                if req.HasField("expected_selected_result_id")
+                else None,
+            ):
                 expected = req.expected_selected_result_id
                 if (
-                    not expected
-                    or db.execute(
+                    db.execute(
                         "UPDATE ee_selection SET result_id=? WHERE farm_id=? "
                         "AND task_id=? AND object_id=? AND event_key=? AND result_id=?",
                         (

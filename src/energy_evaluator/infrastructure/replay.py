@@ -2,7 +2,6 @@
 
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
 from hashlib import sha256
 from threading import BoundedSemaphore
 from uuid import uuid4
@@ -12,11 +11,14 @@ import grpc
 from contracts import energy_evaluator_config_pb2 as cfg
 from contracts import energy_evaluator_pb2 as pb
 from contracts import storage_service_pb2 as storage
-from energy_evaluator.application.use_cases.ingest import replay_period
+from energy_evaluator.application.use_cases.replay import (
+    Evidence,
+    PeriodEvidence,
+    matches_version,
+    recompute,
+)
 from energy_evaluator.application.use_cases.tasks import now_ms
 from energy_evaluator.domain.services.continuous import Continuous
-from energy_evaluator.domain.services.response import Sample
-from energy_evaluator.domain.services.tracking import Tracking
 from energy_evaluator.infrastructure.adapters.inbound.plans import (
     prepare_continuous,
     prepare_tracking,
@@ -32,24 +34,6 @@ from energy_evaluator.infrastructure.adapters.outbound.ledger import (
 )
 from energy_evaluator.infrastructure.adapters.outbound.queries import authorized_window
 from energy_evaluator.infrastructure.service import Service
-
-
-@dataclass(frozen=True)
-class Evidence:
-    snapshot: Snapshot
-    plan: Tracking
-    start: int
-    samples: list[Sample]
-    refs: list[str]
-
-
-@dataclass(frozen=True)
-class PeriodEvidence:
-    snapshot: Snapshot
-    plan: Continuous
-    start: int
-    end: int
-    samples: list[tuple[int, dict[str, float | None], str]]
 
 
 class Replays:
@@ -100,20 +84,28 @@ class Replays:
 
     def _evidence(
         self, req: pb.ReplayRequest, access: Access
-    ) -> tuple[str, list[Evidence | PeriodEvidence]]:
+    ) -> tuple[str, list[tuple[Snapshot, Evidence | PeriodEvidence]]]:
         left, right = authorized_window(access.grant, req.scope)
         active = self.service.manager.current.resource
-        jobs: list[Evidence | PeriodEvidence] = []
+        jobs: list[tuple[Snapshot, Evidence | PeriodEvidence]] = []
         remaining = active.config.options.queue_limit
         for target in req.scope.target_ids:
             options = [
                 (feed, binding)
                 for feed in active.feeds.values()
                 for binding in feed.plans.values()
-                if binding.plan.device == target
-                and binding.snapshot.task.options.target_scope.upper() == req.scope.target_scope
-                and binding.snapshot.rule.id == req.rule_id
-                and binding.snapshot.basis.version == req.basis_version
+                if matches_version(
+                    target,
+                    req.scope.target_scope,
+                    req.rule_id,
+                    req.basis_version,
+                    (
+                        binding.plan.device,
+                        binding.snapshot.task.options.target_scope.upper(),
+                        binding.snapshot.rule.id,
+                        binding.snapshot.basis.version,
+                    ),
+                )
             ]
             if len(options) != 1:
                 raise ValueError("重算规则不唯一或版本不可用")
@@ -219,7 +211,7 @@ class Replays:
                         raise RuntimeError("无法取得历史证据") from exc
                     if not readings:
                         raise RuntimeError("无历史证据")
-                    jobs.append(PeriodEvidence(evidence_snapshot, selected, start, end, readings))
+                    jobs.append((evidence_snapshot, PeriodEvidence(selected, start, end, readings)))
                     continue
                 selector.start_time.FromMilliseconds(start - selected.limits.pre_ms)
                 selector.end_time.FromMilliseconds(start + selected.limits.observe_ms + 1)
@@ -236,7 +228,7 @@ class Replays:
                     raise RuntimeError("无法取得历史证据") from exc
                 if not samples:
                     raise RuntimeError("无历史证据")
-                jobs.append(Evidence(evidence_snapshot, selected, start, samples, refs))
+                jobs.append((evidence_snapshot, Evidence(selected, start, samples, refs)))
         return active.config_hash, jobs
 
     def start(self, req: pb.ReplayRequest, access: Access) -> pb.ReplayStatus:
@@ -285,18 +277,16 @@ class Replays:
             self.slot.release()
             raise
 
-    def _execute(self, batch: str, farm: str, jobs: list[Evidence | PeriodEvidence]) -> None:
+    def _execute(
+        self, batch: str, farm: str, jobs: list[tuple[Snapshot, Evidence | PeriodEvidence]]
+    ) -> None:
         try:
             with self.ledger.write() as db:
                 db.execute("UPDATE ee_batch SET state='RUNNING' WHERE id=?", (batch,))
             facts: list[tuple[Fact, int, int]] = []
             partial = False
-            for job in jobs:
-                fact = (
-                    replay_period(job.plan, job.start, job.end, job.samples)
-                    if isinstance(job, PeriodEvidence)
-                    else job.plan.fact(job.samples, job.start, job.refs)
-                )
+            for snapshot, job in jobs:
+                fact = recompute(job)
                 if fact is None:
                     partial = True
                     continue
@@ -304,7 +294,7 @@ class Replays:
                     partial = True
                 facts.append(
                     (
-                        Fact.from_event(job.snapshot, fact),
+                        Fact.from_event(snapshot, fact),
                         fact.detail.start_ms,
                         fact.detail.end_ms,
                     )

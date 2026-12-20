@@ -5,9 +5,8 @@ from dataclasses import dataclass
 
 from contracts import energy_evaluator_config_pb2 as cfg
 from contracts.evaluation_policy import evaluation_fields
-from energy_evaluator.application.use_cases.ingest import Batch
+from energy_evaluator.application.use_cases.ingest import Batch, seal_meter, seal_tracking
 from energy_evaluator.domain.services.continuous import Continuous
-from energy_evaluator.domain.services.events import Event, Outcome
 from energy_evaluator.domain.services.tracking import Tracking, Window
 from energy_evaluator.infrastructure.adapters.inbound.business import DeviceSource, decode_business
 from energy_evaluator.infrastructure.adapters.inbound.plans import (
@@ -197,45 +196,20 @@ def seal_task(db: sqlite3.Connection, task_id: str) -> None:
             if meter:
                 target = row["object_id"]
                 continuous = prepare_continuous(snapshot, target, source_device(snapshot, target))
-                for period in meter.periods:
-                    until = min(window.examined, period.end)
-                    if until <= period.first:
-                        continue
-                    partial = Fact.from_event(
-                        snapshot, period.finish(continuous, until, partial=True)
-                    )
+                for start, until, event in seal_meter(window, continuous):
+                    partial = Fact.from_event(snapshot, event)
                     farm = snapshot.basis.farm_id
                     db.execute(
                         "UPDATE ee_batch SET from_ms=min(from_ms,?),to_ms=max(to_ms,?) "
                         "WHERE id=? AND farm_id=?",
-                        (period.start, until, window.batch, farm),
+                        (start, until, window.batch, farm),
                     )
-                    Ledger._insert(db, window.batch, farm, partial, period.start, until, True)
+                    Ledger._insert(db, window.batch, farm, partial, start, until, True)
             continue
         plan = prepare_tracking(snapshot, row["object_id"])
-        times = sorted(map(int, window.points))
-        for i, start in enumerate(times):
-            if i == 0 or start <= window.examined:
-                continue
-            previous = window.points[str(times[i - 1])].get("target")
-            current = window.points[str(start)].get("target")
-            if (
-                current is None
-                or previous is None
-                or abs(current - previous) <= plan.limits.step_min
-            ):
-                continue
-            end = start + plan.limits.observe_ms
+        for start, end, event in seal_tracking(window, plan):
             farm = snapshot.basis.farm_id
-            detail = Outcome(plan.device, "tracking", start, end, "INCOMPLETE", "TASK_STOPPED")
-            for t in times[i:]:
-                if t <= end:
-                    detail.evidence_refs.extend(window.refs[str(t)])
-            if times[-1] < end:
-                detail.gaps.append((times[-1], end))
-            fact = Fact.from_event(
-                snapshot, Event(digest(plan.device, "tracking", str(start)), detail)
-            )
+            fact = Fact.from_event(snapshot, event)
             if (
                 db.execute(
                     """UPDATE ee_batch SET from_ms=min(from_ms,?),to_ms=max(to_ms,?)
