@@ -482,6 +482,63 @@ def _original(root: Path, name: str) -> Path:
     return path
 
 
+def _attested(
+    review: Path, source: str, key: str, command: str, nodes: list[str], digest: str
+) -> bool:
+    """按独立复核人固定的执行索引核对授权范围、实际输出及对应报告。"""
+    expected = os.environ.get("WIND_GATE_ATTESTATION_SHA256")
+    if not expected:
+        return False
+    index = _original(review.parent, "attestation.json").read_bytes()
+    if hashlib.sha256(index).hexdigest() != expected:
+        return False
+    data = json.loads(index)
+    record = data["runs"][key]
+    if not isinstance(record, dict) or data["SOURCE_SHA"] != source:
+        return False
+    output = _original(review.parent, record["output"])
+    return (
+        record["command"] == command
+        and record["expected_nodes"] == nodes == record["executed_nodes"]
+        and record["report_sha256"] == digest
+        and type(record["exit"]) is int
+        and record["exit"] == 0
+        and output.stat().st_size > 0
+        and record["output_sha256"] != digest
+        and _digest(output) == record["output_sha256"]
+    )
+
+
+def _stage_nodes(report: Path) -> list[list[str]]:
+    """按实际节点核实阶段计数，拒绝空身份和错配汇总。"""
+    root = ET.parse(report).getroot()
+    if root.tag not in {"testsuites", "testsuite"}:
+        raise ValueError("unexpected report")
+    nodes = []
+    for suite in root.iter():
+        if suite.tag not in {"testsuites", "testsuite"}:
+            continue
+        for field, tag in (
+            ("tests", "testcase"),
+            ("failures", "failure"),
+            ("errors", "error"),
+            ("skipped", "skipped"),
+        ):
+            if field in suite.attrib and int(suite.attrib[field]) != sum(
+                1 for _ in suite.iter(tag)
+            ):
+                raise ValueError("inconsistent JUnit totals")
+        if suite.tag == "testsuite":
+            for case in suite.findall("testcase"):
+                name = case.get("name", "")
+                if not name.strip():
+                    raise ValueError("missing test name")
+                nodes.append([suite.get("name", ""), case.get("classname", ""), name])
+    if len(nodes) != len(list(root.iter("testcase"))):
+        raise ValueError("unscoped cases")
+    return nodes
+
+
 def _review_result(module: str, review: Path | None, source: str | None) -> str:
     """独立签署的每项 JUnit 都必须自带范围、命令和可区分的节点。"""
     if not review or not source:
@@ -514,7 +571,7 @@ def _review_result(module: str, review: Path | None, source: str | None) -> str:
                 or suite.get("command") != command
             ):
                 return "BLOCKED"
-            nodes = [case.get("name") for case in suite.findall("testcase")]
+            nodes = [case.get("name", "") for case in suite.findall("testcase")]
             if (
                 not nodes
                 or not all(node and node.strip() for node in nodes)
@@ -531,6 +588,8 @@ def _review_result(module: str, review: Path | None, source: str | None) -> str:
             result, counts = verdict_from_junit(path)
             if result == "FAIL":
                 return "FAIL"
+            if not _attested(review, source, f"{module}.{i}", command, nodes, digest):
+                return "BLOCKED"
             if result != "PASS" or counts["tests"] != len(nodes) or entry["result"] != "PASS":
                 return "BLOCKED"
         return "PASS"
@@ -635,7 +694,21 @@ def _stage(
                 status = "FAIL"
             else:
                 try:
-                    status, _ = verdict_from_junit(_original(root, report.name))
+                    nodes = _stage_nodes(_original(root, report.name))
+                    receipt = root / f"{stem}.receipt.json"
+                    record = {
+                        "binding": binding,
+                        "exit": code,
+                        "nodes": nodes,
+                        "log_sha256": _digest(log),
+                        "report_sha256": digest,
+                    }
+                    if execute:
+                        with receipt.open("x", encoding="utf-8") as stream:
+                            json.dump(record, stream, ensure_ascii=False)
+                    elif json.loads(_original(root, receipt.name).read_bytes()) != record:
+                        return "FAIL"
+                    status, _ = verdict_from_junit(report)
                 except (ET.ParseError, ValueError, OSError):
                     return "FAIL"
                 if code and not (code == 5 and status == "NOT_RUN"):

@@ -470,7 +470,28 @@ def test_review_scope_and_replay(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
             "evidence": path.name,
         }
     review.write_text(json.dumps(data))
+    assert not ci_gate._reviewed(module, review, sha)
+    runs = {}
+    for item in ci_gate._REVIEWS[module]:
+        log = tmp_path / f"{item}.log"
+        log.write_text(f"probe {item} passed")
+        runs[f"{module}.{item}"] = {
+            "command": f"probe {item}",
+            "expected_nodes": [item],
+            "executed_nodes": [item],
+            "report_sha256": ci_gate._digest(tmp_path / f"{item}.xml"),
+            "output": log.name,
+            "output_sha256": ci_gate._digest(log),
+            "exit": 0,
+        }
+    index = tmp_path / "attestation.json"
+    index.write_text(json.dumps({"SOURCE_SHA": sha, "runs": runs}))
+    monkeypatch.setenv("WIND_GATE_ATTESTATION_SHA256", ci_gate._digest(index))
     assert ci_gate._reviewed(module, review, sha)
+    original = (tmp_path / "design.log").read_bytes()
+    (tmp_path / "design.log").write_text("different run")
+    assert not ci_gate._reviewed(module, review, sha)
+    (tmp_path / "design.log").write_bytes(original)
     monkeypatch.setattr(ci_gate, "MODULE_SUITES", {module: ()})
     monkeypatch.setattr(ci_gate, "_clean_revision", lambda: sha)
     monkeypatch.setattr(
@@ -497,3 +518,23 @@ def test_review_scope_and_replay(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     review.write_text(json.dumps(data))
     (tmp_path / manifest[module]["bundle"] / "tests-0.log").unlink()
     assert not ci_gate._modules_accepted(manifest, sha, tmp_path)
+
+
+def test_stage_receipt_rejects_changed_results(tmp_path: Path) -> None:
+    command = ci_gate._python(
+        "-c",
+        "import sys;from pathlib import Path;Path(sys.argv[1]).write_text(sys.argv[2])",
+        "{report}",
+        '<testsuite tests="1"><testcase name="original"/></testsuite>',
+    )
+    args = (tmp_path, "core", "a" * 40, "tests", [command])
+    assert ci_gate._stage(*args, execute=True) == "PASS"
+    assert ci_gate._stage(*args, execute=False) == "PASS"
+    report = tmp_path / "tests-0.xml"
+    log = tmp_path / "tests-0.log"
+    text = report.read_text()
+    for changed in (text.replace('tests="1"', 'tests="17"'), text.replace("original", "unrelated")):
+        old = ci_gate._digest(report)
+        report.write_text(changed)
+        log.write_text(log.read_text().replace(old, ci_gate._digest(report)))
+        assert ci_gate._stage(*args, execute=False) == "FAIL"

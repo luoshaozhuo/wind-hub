@@ -718,6 +718,10 @@ flowchart TD
 
 ## 5.1 测试执行与职责
 
+独立复核人在受控执行端核对预先批准的命令和节点、原始输出、退出码及 JUnit 后，在评审清单同目录封存 `attestation.json`。顶层包含 `SOURCE_SHA` 与 `runs`。每个 `模块.项名` 对应记录包含 `command`、`expected_nodes`、`executed_nodes`、`report_sha256`、`output`、`output_sha256`、`exit`。两组节点分别取自批准计划与实际执行，输出为非空原件的相对路径。复核人经独立渠道提供索引摘要 `WIND_GATE_ATTESTATION_SHA256`，模块与系统回读期间保持不变。缺少独立凭据不签署，禁止从待审目录自行采信摘要。摘要只能绑定复核过的内容，不能替代独立判断。
+
+模块执行器另存阶段回执，绑定候选、模块、命令、退出码、日志及报告摘要和逐节点身份。回读时重新核对节点、声明计数与实际结果。变更节点、修改计数、伪造完整自洽附件及缺少原件均不得通过。
+
 正式运行在干净工作树外新建证据根目录。设置 `WIND_GATE_SOURCE` 为候选完整 SHA，`WIND_GATE_NODES` 指向根目录下专用的空节点目录。模块完整执行使用同一 `--record`，每个模块只登记一次。重新执行须新建证据根目录，保留失败原件。系统通过 `--modules-manifest` 回读，发布门禁保留两个 JUnit。全部完成后用 `python scripts/gate_nodes.py "$WIND_GATE_NODES" "$WIND_GATE_SOURCE"` 逐节点对账，不得根据单一门禁授予发布资格。
 
 独立评审清单在证据根目录内，包含 `SOURCE_SHA`、`module` 与各评审项。Deployment、Web Server、Web Admin 使用 `--review`。系统在模块清单同目录读取 `architecture.json`，模块名为 `architecture`，逐项覆盖 ARCH-01 至 ARCH-15。各项分别记录 `result`、`command`、`nodes`、`evidence`、`sha256`。附件为评审者签署的单项 JUnit，根元素 `testsuite` 的 `name` 为模块名、点号和项名，`source` 与 `command` 对应候选及命令，直接子元素 `testcase` 的名称按序对应节点。原始日志、业务对账数据与独立意见须另存供人工复核，机检无法证明评审者身份或业务结论。
