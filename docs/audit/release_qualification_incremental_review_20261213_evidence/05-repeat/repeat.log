@@ -1,9 +1,0 @@
-BATCH_5 EXIT=1 (7 passed)
-BATCH_13 EXIT=1 (7 passed)
-TOTALS py311 pass=18 fail=2
-BATCH_16 EXIT=1 (7 passed)
-TOTALS py312 pass=19 fail=1
---- 三个失败批增强断言 ---
-/home/luosh/wind-hub-evidence/rq5-20261213-525980f6/logs/30-repeat-py311.log:retry stalled: calls=1, native=1, pending=False, cached=0, dropped=1, running=True, error=TARGET_IO_UNSETTLED, loop_elapsed=4.008081242995104, utc_elapsed=7.341449
-/home/luosh/wind-hub-evidence/rq5-20261213-525980f6/logs/30-repeat-py311.log:retry stalled: calls=1, native=1, pending=False, cached=0, dropped=1, running=True, error=TARGET_IO_UNSETTLED, loop_elapsed=4.007218493992696, utc_elapsed=7.342482
-/home/luosh/wind-hub-evidence/rq5-20261213-525980f6/logs/31-repeat-py312.log:retry stalled: calls=1, native=1, pending=False, cached=0, dropped=1, running=True, error=TARGET_IO_UNSETTLED, loop_elapsed=4.006214307999471, utc_elapsed=7.362111

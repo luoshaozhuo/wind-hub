@@ -1,5 +1,0 @@
-last observed hold 20000 False TRUNCATED
-last observed hold 20100 True TRUNCATED
-True True FAIL 1.23 []
-False True FAIL  []
-True False INCOMPLETE  [(1706716800000, 1709222400000)]

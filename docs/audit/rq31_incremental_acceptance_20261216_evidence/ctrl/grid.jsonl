@@ -1,2 +1,0 @@
-{"case": "CTRL-05", "generation": "7e717124-d254-41eb-ac67-b20d9aae8892", "injection": ["e12495c3-81c2-4615-b67d-2c87db133901"], "measurement": {"device": "GRID_SIM01", "time": "2026-12-16T08:23:20.905754+00:00", "hz": 50.0, "rocof_hz_s": 0.0}}
-{"case": "CTRL-06", "generation": "28e6c30b-39e5-47de-adbb-62d8dbcf9c0c", "injection": ["a391a26b-54b3-497f-a0d9-9c8a9ece6e2f"], "measurement": {"device": "GRID_SIM01", "time": "2026-12-16T08:23:21.345045+00:00", "hz": 50.2, "rocof_hz_s": 2.0000000000000284}}

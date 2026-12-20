@@ -1,6 +1,0 @@
-parent integrity: ok fk: 0
-current integrity: ok fk: 0
-=== task_delivery data_level parent -> current ===
-ems_power_sim        parent=('ems_redis', 'protocol', 1) current=('ems_redis', 'business', 1) <== CHANGED
-gateway_meter_sim    parent=('gateway_view', 'protocol', 1) current=('gateway_view', 'protocol', 1)
-power_history_sim    parent=('history_kafka', 'protocol', 1) current=('history_kafka', 'protocol', 1)

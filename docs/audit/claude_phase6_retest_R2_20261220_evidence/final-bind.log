@@ -1,7 +1,0 @@
-content, replacement, symlink ok
-tcp://example.invalid:123 bind source requires a verified Docker SSH context
-tcp://example.invalid:123 bind source requires a verified Docker SSH context
-tcp://example.invalid:123 bind source requires a verified Docker SSH context
-ssh://fixture.invalid target bind verification failed
-ssh://fixture.invalid unexpected bind mount authority
-remote evidence differs from local

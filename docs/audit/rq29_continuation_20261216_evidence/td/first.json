@@ -1,8 +1,0 @@
-[
-  {
-    "test": "test_fault_recovers_every_final_exit_without_replacing_source[tdengine]",
-    "seconds": "170.781",
-    "result": "failure",
-    "error": "AssertionError: {'buffer_rows': 3, 'partitions': [{'block': '', 'committed': 11273, 'confirmed': 11272, 'lag': 1, ...}, {'block': '', 'committed': 4915, 'confirmed': 4914, 'lag': 0, ...}, {'block': '', 'committed': 7958, 'confirmed': 7957, 'lag': 1, ...}], 'persisted': 1539604, 'replay': False, ...}\nassert False"
-  }
-]

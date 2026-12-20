@@ -1,8 +1,0 @@
-3 failed, 44 passed in 2.70s
-E       AssertionError: collector: each TC must give 1-6 representative nodeids: {'COL-TC-02': 7}
-E       assert not {'COL-TC-02': 7}
-E       AssertionError: configuration_service: each TC must give 1-6 representative nodeids: {'CFG-TC-02': 7}
-E       assert not {'CFG-TC-02': 7}
-E       AssertionError: industrial_gateway: each TC must give 1-6 representative nodeids: {'GW-TC-02': 7}
-E       assert not {'GW-TC-02': 7}
-覆盖脚本 OPEN=44

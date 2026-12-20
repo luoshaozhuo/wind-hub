@@ -1,5 +1,0 @@
-TOTALS selector20 pass=20 fail=0
-      1 546 passed, 47 errors in 95.97s (0:01:35)
-      1 546 passed, 47 errors in 96.34s (0:01:36)
-      1 546 passed, 47 errors in 96.55s (0:01:36)
-TOTALS nats30 pass=30 fail=0

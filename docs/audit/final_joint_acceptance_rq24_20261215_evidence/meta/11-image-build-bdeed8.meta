@@ -1,7 +1,0 @@
-LABEL=11-image-build-bdeed8
-CMD=python3 -m tests.cross_module.build_candidate
-START=2026-12-14T23:28:07+08:00
-INTERPRETER=/home/luosh/miniconda312/envs/wind-hub/bin/python3 3.12.16
-GIT_SHA=[REDACTED-HEX]
-END=2026-12-14T23:34:00+08:00
-EXIT_CODE=0

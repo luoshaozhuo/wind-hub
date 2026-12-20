@@ -1,3 +1,0 @@
-collector query_matches=true config_matches=true distinct=true reload_authorized=true
-sink query_matches=true config_matches=true distinct=true reload_authorized=true
-energy_manager query_matches=true config_matches=true distinct=true reload_authorized=true

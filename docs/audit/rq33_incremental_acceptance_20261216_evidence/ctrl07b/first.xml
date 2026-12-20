@@ -1,4 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="1" time="21.716" timestamp="2026-12-16T19:58:19.176628+08:00" hostname="boss"><testcase classname="tests.e2e.test_control_safety" name="test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity" file="tests/e2e/test_control_safety.py" line="189" time="21.679"><failure message="AssertionError: no independent OEM physical feedback after arbitration&#10;assert []">tests/e2e/test_control_safety.py:310: in test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity
-    assert feedback, "no independent OEM physical feedback after arbitration"
-E   AssertionError: no independent OEM physical feedback after arbitration
-E   assert []</failure></testcase></testsuite></testsuites>

@@ -1,9 +1,0 @@
-{
-  "routes": {},
-  "blocked": {
-    "ctrlStart": "BLOCKED: G1 command register has no unique mapping\nassert 0 == 1\n +  where 0 = len([])",
-    "emsActCtrlMode": "BLOCKED: G1 command register has no unique mapping\nassert 0 == 1\n +  where 0 = len([])",
-    "emsActPowerChangeRate": "BLOCKED: G1 command register has no unique mapping\nassert 0 == 1\n +  where 0 = len([])",
-    "emsActPowerSetInertia": "BLOCKED: G1 command register has no unique mapping\nassert 0 == 1\n +  where 0 = len([])"
-  }
-}

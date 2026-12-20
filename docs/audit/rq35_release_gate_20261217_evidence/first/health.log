@@ -1,9 +1,0 @@
-configuration configuration configuration 2 815b86c35f 815b86c35f 815b86c35f
-generator data-generator data-generator 2 815b86c35f 815b86c35f 815b86c35f
-gateway_g2 gateway-g2 gateway-g2 2 815b86c35f 815b86c35f 815b86c35f
-collector collector-reliable collector-reliable 3 815b86c35f 815b86c35f 815b86c35f
-sink sink-main sink-main 2 815b86c35f 815b86c35f 815b86c35f
-storage storage-main storage-main 2 815b86c35f 815b86c35f 815b86c35f
-gateway_g1 gateway-g1 gateway-g1 2 815b86c35f 815b86c35f 815b86c35f
-commander commander-main commander-main 2 815b86c35f 815b86c35f 815b86c35f
-energy_manager energy-manager-main energy-manager-main 2 815b86c35f 815b86c35f 815b86c35f

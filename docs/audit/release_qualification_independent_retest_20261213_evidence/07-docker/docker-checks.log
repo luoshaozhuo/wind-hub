@@ -1,9 +1,0 @@
-=== Docker 就绪业务断言 33/33 ===
-- generated xml file: /home/luosh/wind-hub-evidence/rq4-20261213-78f3a664/junit/55-docker-business.xml -
-33 passed in 123.04s (0:02:03)
-=== Docker 不可用核查 ===
-=========================== short test summary info ============================
-ERROR tests/storage_service/ingestion/test_storage_capacity_publisher.py::test_storage_capacity_publisher
-FAILED tests/cli/deployment/test_b8_deployment_preflight.py::test_no_recreate_preserves_running_container_identity
-1 failed, 1 error in 0.14s
-NO_DOCKER_EXIT=1

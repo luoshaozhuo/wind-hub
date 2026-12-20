@@ -1,8 +1,0 @@
-import json,glob,sys
-w=sys.argv[1]
-with open(w+'/physical.jsonl','w') as out:
- for f in glob.glob('/tmp/windhub-d12-recordings-rq34'+w+'/*.jsonl'):
-  for line in open(f):
-   r=json.loads(line);points=[p for p in r['points'] if p['device_id']=='WTG_CTRL001']
-   assert len(set(p['source_time'] for p in points))==1
-   print(json.dumps(dict(generation=r['generation_id'],step=r['sequence'],time=points[0]['source_time'],**{p['point_id']:p['value'] for p in points})),file=out)

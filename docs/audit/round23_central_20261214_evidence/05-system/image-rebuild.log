@@ -1,4 +1,0 @@
-候选镜像重建（当前 SHA）两试均败：pip --require-hashes 阶段 files.pythonhosted.org Read timed out（网络出口受限/不稳定）。
-非构建配方问题（同配方在 22 轮构建成功：windhub-rq22-runner:b832c20，OCI revision 绑当轮 SHA）。
-现状：历史候选镜像在库（SHA 过时，不作当前候选资格）；当前候选构建=网络条件恢复后可自动供给。
-原始日志：rq23-ef8b4c1/logs/30-image-rebuild.log、31-image-rebuild2.log。

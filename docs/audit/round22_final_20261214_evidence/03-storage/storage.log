@@ -1,3 +1,0 @@
-2 failed, 4 passed in 673.44s (0:11:13)
---- 用例清单 ---
-PASS guard/drain/sigterm/P3-600s(642.99s)；FAIL×2=taosdump NOT_RUN

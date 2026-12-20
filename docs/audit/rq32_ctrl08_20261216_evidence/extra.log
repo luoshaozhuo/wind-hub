@@ -1,7 +1,0 @@
-idle 650ms and short stall 45ms, same value captured twice, timeout 250
-Modbus control listener stalled, retiring old sessions: ('127.0.0.1', 49045)
-stall 1 queued 3 locked 1 blocked, previous transport released, fresh captures 4
-Modbus control listener stalled, retiring old sessions: ('127.0.0.1', 49045)
-stall 2 queued 3 locked 1 blocked, previous transport released, fresh captures 6
-manual stop preserved
-disabled 004000000003079002 None 0

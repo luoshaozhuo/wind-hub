@@ -1,0 +1,252 @@
+wind-hub 第六阶段 AR21 独立架构审查及 R4 全量复测委托
+
+你是会话外独立 Codex。请实际执行以下工作，完成所有可执行项后一次性反馈。先复核原件，再独立取证。不要只制定计划，不要采用开发者自测代替签署。遇到失败先保留原件，继续其余安全且独立的工作。没有权限或环境时列明阻塞，不得为取得通过而改变标准。AR21 只能提出资格建议，最终裁决和合并由委托方负责。
+
+一、冻结与权限
+
+仓库 luoshaozhuo/wind-hub，唯一开发分支 feat/system-implementation-20261218。
+main 基准 c9d68caadc9e10cd6f7cf89ff286603972f6179c
+R3 被测 cb2ca46e71658b6bf22f732d9ceeaa3b615e1f23
+R3 审计 a13c74c92a231eea45bfe032294c562a2843f045
+AR20 目标 3b96cf4d190b2e47816b092852e006d0512365ec
+目标 Tree db64f26de5053ab7d87216b02146ba8bfabb3dd2
+
+先 fetch 并核对远端开发分支、main、HEAD、Tree、父链、工作树及未跟踪文件。R3 审计至目标预计 10 个提交、130 个差异路径、16 份设计文件。逐提交检查新增、删除、移动、旧引用及全部调用方。发现漂移须列差异和影响，仍可用隔离的只读目标快照核验原目标，不得把其他 HEAD 当目标，未确认新基线前不得向分叉或前移的分支写入。禁止 reset 用户工作、清理无关资源、新建分支、强推、PR、合并或修改 main。
+
+读 AGENTS.md、CLAUDE.md、ai_shared/rules/、Python代码规范、报告模板、符号体系和建模规范，按项目要求使用 wind-hub Conda、Python 3.12、python scripts/dev.py env。环境检查失败遵守仓库停止规则，不绕过。核实 Poetry 锁、pip check、Node/npm、Docker、Compose、浏览器、时钟、资源上限和完整 Git 历史。确认 e4a2236685a4faa95aba5f1c4cbf8dd1fc8e9444:deploy/windhub_configuration.sqlite3 可读取，禁止用现行库替代历史夹具。
+
+必读 docs/audit/claude_phase6_retest_R3_20261220.md、同名 _evidence 目录、R2 报告与原始驱动。核验 R3 证据清单 28 项并核对哈希对应的实际范围。读最新总体逻辑架构第 5 章、软件设计模板第 2.3 节、跨模块测试设计尤其第 5 章、各模块软件设计及正式接口。逐一核对 16 份修订的前后差异，识别设计冲突、擅自缩小承诺和遗漏。下文内嵌 AR10 逐项清单。附表 wind-hub_AR10_414.tsv 是历史选择差异，SHA256 2092dc93688723b9dde8518c04f79cbfd44822314b188ca6149af3c8e7787881。若附件缺失，按 R3 全量收集减去 Release 两组节点并集，结合 transitions.tsv、原始结果重建并核实，不能凭数字填表。
+
+允许新增回归测试、修复有证据支持的测试错误、Fixture 和隔离测试工具，做小范围非业务性测试适配。允许在本分支提交并普通推送授权测试变更和脱敏审计资料。先保留原始失败，再写明根因、修改理由、前后断言和差异。仅测试修复单独提交，重新冻结 SHA 和 Tree，全部正式门禁与签署在同一最终版本重跑。若仅新增审计文件，不将审计提交冒充被测 SHA。
+
+禁止改动 src 生产实现、正式设计、算法、协议和数据结构、Schema、部署库、正式配置、镜像配方、依赖锁、权限、阈值、正式门禁实现与判据。不得删减、跳过、改标记、延长超时、降低负载、伪造类型、扩大白名单或用重跑覆盖首败。TC 台账属于验收控制，只提交建议映射，不擅删 GAPS 或改准入逻辑。生产及门禁缺陷交开发方，提供最小复现、责任位置、影响与建议。测试错误、生产缺陷、设计冲突、架构违规、环境不足、未授权、证据不足和根因未知分别分类。
+
+只操作明确授权的隔离资源。先记录身份、归属和清理边界，禁止触碰既有 dc-ems、生产主机或未知资源。真实 PLC、双引擎和管理机要有独立明确授权。禁止扫描网段、批量探测工业端口或向未授权设备发命令。无授权保留未执行状态，软件模拟与硬件资格分列。不得新增无人值守长稳，执行设计规定的有界负载、阶梯、故障与恢复试验。
+
+二、AR10 逐项验收
+
+先建立独立台账。每项必须有单独行，原编号不变，按实际职责判断架构适用性。六边形按模板裁剪，Core、Contracts、CLI、Vue 等按其职责判断。不要以文件长度、目录存在、命名、导入检查通过或纯转发包装签字。查真实调用路径、运行时对象、状态所有者、异常和副作用。每项记录设计版本及章节、R3 问题、当前文件与行号/符号、调用链、正向例、反例或故障注入、预期、实际、命令/节点、证据路径和哈希、状态、责任方及剩余动作。纯静态项可用具体源码和依赖图对照证明，行为项必须提供运行证据。以下各行是检查要求，不能当作已完成事实。
+
+2.1 架构责任 55 项
+WS-01 AR19 身份授权 — 授权在用例生效，越权、跨风场、撤权后迟到响应均拒绝。
+WS-02 AR19 幂等与事务 — 同键同载荷仅一次副作用，异载荷冲突，重放重新授权，失败可回滚。
+WS-03 AR19 工作库切换 — 切库有一致快照，失败保留旧库，原始库不变。
+WS-04 AR19 监控恢复 — 断连、重连、缺口和迟到数据不污染当前风场。
+WS-05 AR19 告警状态 — 越限、回差、恢复和重复告警状态迁移由业务规则决定。
+WS-06 AR19 命令回执 — 超时或断线不误报成功，迟到和重复回执可对账。
+WS-07 AR19 部署编排 — Web 经 Deployment 公共入口编排，预检与执行身份一致。
+WS-08 AR19 分析作业 — 冻结输入、取消、失败、重启和导出状态一致。
+WS-09 AR19 配置发布 — 发布前校验审批与版本，失败不产生伪成功。
+WS-10 AR19 确认单消费 — 确认与用户、风场、操作、有效期绑定，并发仅消费一次。
+WS-11 AR19 HTTP异常隔离 — HTTP 状态与异常翻译止于入站，领域不依赖框架。
+WS-12 AR19 锁与取消 — 慢 RPC 不阻塞无关资源，取消可释放，副作用未知可恢复。
+WS-13 AR19 Arrow传输移出领域层 — Arrow 与子进程传输位于适配器，异常退出无残留。
+CFG-01 AR14 更新请求解码 — 请求在边界解码，本地请求进入用例，非法输入零写入。
+CFG-02 AR14 策略规则 — 策略约束可独立测试，不改输入快照，不依赖 SQL 或消息对象。
+CFG-03 AR14 运行配置装配 — 运行配置装配与持久化分离，编码失败事务回滚。
+CFG-04 AR14 EM配置 — EM 配置投影符合契约，单位、限值和版本无漂移。
+CFG-05 AR14 EE配置 — EE 配置投影与生效区间、依据版本一致，不复制计费算法。
+CFG-06 AR14 离线接口 — 服务停用时离线工作库仍可编辑，同源校验结果一致。
+CFG-07 AR14 重启幂等 — 重放、缓存淘汰与重启分别实测，对照正式承诺标明保证边界。
+EE-01 AR18 计费与账期 — 单价、阶梯、账期、舍入、相接及重叠按领域规则判定。
+EE-02 AR18 窗口提交 — 提交前后中断无漏算、重复结算或越位确认。
+EE-03 AR18 结果和复核 — 并发首条复核仅一成功，编码失败回滚，重启可重放。
+EE-04 AR18 权限与统计 — 统计按授权范围聚合，动态撤权无下游越权。
+EE-05 AR18 回放取证 — 回放有输入证据和版本，不改在线游标。
+EE-06 AR18 任务意图 — 启停、重试与任务意图一致，重复调用无多重执行。
+EE-07 AR18 服务生命周期 — 启动失败、再均衡、关闭释放资源且无旧代写入。
+CMD-01 AR16 接纳幂等 — 重复接纳不产生重复指令，同键异参冲突。
+CMD-02 AR16 逐设备调度 — 同设备有序，不同设备可进展，容量约束有效。
+CMD-03 AR16 执行协调 — 协调、协议执行和规则判定各有明确责任。
+CMD-04 AR16 终态判断 — 成功、失败、未知和迟到反馈不能互相覆盖。
+CMD-05 AR16 在途许可 — 取消、超时和异常路径不泄漏或重复释放许可。
+CMD-06 AR16 未知结果隔离 — 未知结果有隔离证据，未核实前防止重复执行。
+CMD-07 AR16 会话管理 — 断连、换代和关闭后旧会话不能继续写入。
+SINK-01 AR17 引擎初始化 — 初始化失败释放已取得资源，重启可恢复。
+SINK-02 AR17 适配器端口 — 业务端口不依赖客户端实现，真实适配器行为一致。
+SINK-03 AR17 进程监督与隔离 — 子进程退出、IPC 断开和旧代回执不能突破隔离。
+SINK-04 AR17 实时调度 — 背压、公平性、过期和配额符合正式时序。
+SINK-05 AR17 结果类型归属 — 结果类型归属清晰，跨层不传输具体客户端对象。
+SINK-06 AR17 JetStream逐消息确认 — 逐消息显式 ACK，非连续成功不误确认失败项。
+DEP-01 AR15 子进程适配 — 进程执行限于技术适配，超时退出可回收且日志脱敏。
+DEP-02 AR15 预检端口 — 预检通过端口取得资源、配置和主机状态，失败无写入。
+DEP-03 AR15 计划生成 — 相同输入生成等价计划，预算和挂载约束明确。
+DEP-04 AR15 服务归属 — 拒绝接管外部资源，漂移后须重新验证。
+DEP-05 AR15 多机失败恢复 — 多主机中断逐主机保留事实，禁止盲重试。
+DEP-06 AR15 互斥承诺 — 分别证明单管理机与跨管理机互斥的实际范围。
+OTHER-01 AR14 Core公共能力 — 公共能力无业务反向依赖，未把专属规则搬入 Core。
+OTHER-02 AR14 Contracts共享校验 — 契约共享校验与业务策略分开，生成一致性不变。
+OTHER-03 AR16 Collector任务切换 — 采集切换不残留旧计划或错误批次。
+OTHER-04 AR17 Storage位点与查询 — 连续位点、重启、未知提交与查询边界逐分区对账。
+OTHER-05 AR16 Gateway租约 — 续租、失效、代次与写权限一致，拒绝过期写。
+OTHER-06 AR18 DataGenerator场景 — 场景模型与调度、外部 I/O 分开，同输入行为可复现。
+OTHER-07 AR18 EM控制协调 — 控制规则与技术协调分开，时标和限值等价。
+OTHER-08 AR15 CLI命令职责 — 命令解析、调用和退出码边界清楚，不让部署库依赖 CLI 配置。
+OTHER-09 AR20 WebApp页面职责 — 实际路由页面与组合函数分工清楚，切场不串数据，写操作不自动重试。
+
+2.2 全系统 ARCH 15 项，各自关联 55 项中的适用编号和全部受影响模块
+ARCH-01 分层 — 核对职责和实际依赖方向，组合根负责装配。
+ARCH-02 跨模块 — 跨模块只用允许的稳定接口，无私有实现穿透。
+ARCH-03 协议对象 — 检查直接与间接 Protobuf、生成枚举、返回消息回流和映射后的对象类型。
+ARCH-04 领域技术依赖 — 领域不操作 SQL、HTTP、RPC、消息客户端、进程及 Arrow 传输。
+ARCH-05 应用适配器 — 应用不构造或直接依赖具体适配器，检查隐藏回调及运行时注入。
+ARCH-06 循环依赖 — 区分 TYPE_CHECKING 和实际循环，干净进程变换导入顺序并启动。
+ARCH-07 公共接口 — 公共入口可用，私有函数无跨模块调用，包和镜像可加载。
+ARCH-08 源码责任 — 设计、源码、实际调用链三向对应，迁移后无同职双实现。
+ARCH-09 准入覆盖 — 15 个模块均有有效测试入口和原件，识别重叠及漏选。
+ARCH-10 行为等价 — 比较 R3 与候选的契约、DDL、控制时序、消息、回放和故障恢复，预期修复单列。
+ARCH-11 状态所有权 — 每个状态有权威写入者，代次、重启与并发一致。
+ARCH-12 事务边界 — 明确事务范围，注入序列化、提交、外部副作用阶段失败。
+ARCH-13 并发资源 — 实测锁粒度、取消、背压和资源上限，无泄漏和跨资源饥饿。
+ARCH-14 兼容与废弃实现 — 查旧路径、无调用代码、冗余兼容层、无意义包装与空目录。
+ARCH-15 规则归属 — 业务决策有唯一责任层，协议映射和存储不得暗含业务分支。
+
+2.3 设计决策 7 项，分别给出修订前后条文、实际能力和证据。发现冲突时并列报告，不自行降低原要求。
+DEC-01 Configuration、总体 同键重放与进程内 1024 项缓存的保证范围需统一。持久台账涉及 Schema 时单列迁移审批。
+DEC-02 Deployment、CLI、Web Server 明确单管理机多引擎和多管理机同引擎两种资格。不得以本地锁替代跨管理机互斥。
+DEC-03 Sink、Storage、跨模块测试 核对 Sink 第 5.1 节与逐条显式 ACK 约定；Kafka 位点另按连续前缀验收。
+DEC-04 Configuration、Web Server、Core 离线工作库与在线更新使用同源规则，保留无 Configuration 服务时的编辑能力。
+DEC-05 Web Server 按资源协调。远端调用前后记录操作状态，验证取消、撤权、未知回执与安全恢复。
+DEC-06 EE、Configuration、总体 区分契约校验与计量、价格、结算规则。保持协议和金额等价。
+DEC-07 跨模块测试、软件设计模板 系统回读候选原件并重算结论，明确机器检查和独立人工签署各自责任。
+
+2.4 R3 追踪 16 项，逐行记录改善、持平、退化或无法比较。以下为原状与复测要求。
+P0-01 | 局部通过，整体未关闭 | 复查 Web 授权、撤权竞态、编码回滚及规则归属 | projection.xml、race.xml
+P1-01 | EM 软件限定通过 | 保持时标、限值、反馈回退，实机单验 | timing1～3
+P1-02 | 偏好隔离通过 | 转回归，扩展全角色与并发 | isolation、pref
+P1-03 | 原缺陷关闭 | 保留 0.064 和三种注入，错误不得产生归档 | material、inject、jobs_final
+P1-04 | 真实双机阻塞 | 两台独立引擎验证身份、漂移、互斥与恢复 | contexts、fault2
+P1-05 | 正式适配器失败 | 默认 64 超时，256 诊断也超时。分别验证发布器、生产 Sink、Storage，不改阈值 | mod_storage_service、metrics.log
+P1-06 | 双向复制通过 | 保留外键、禁用、重放和网关重建断言 | forward、reverse、farmcheck
+P1-07 | 原冷启动故障关闭 | 保留无提交冷组、再平衡和提交中断，TC 另验 | cold.xml、rebalance.log
+CLI-Watch | 原退出码故障关闭 | 保留两种信号继承、背压、远端取消及显式恢复 | SIG_DFL.xml、SIG_IGN.xml
+CLI-TC-06 | 未闭合 | 按设计台账独立裁决，不能由 Watch 替代 | test_module_tc_ledger.py
+GATE-01 | 证据误判 | 逐项绑定模块、候选、执行命令及节点，拒绝无关文本、误复用和附件对调 | negatives.log
+GATE-02 | 汇总未复验 | 系统门禁回读原件并重算，缺证阻塞，显式失败保留 FAIL | modules.json、review_negative.py
+GATE-03 | Release 选择差异 | 全收集与各门禁按节点取并集，保留失败优先及硬件单列 | selection.tsv
+ENV-01 | 正式 Web 构建阻塞 | 稳定依赖制品来源，原 Dockerfile 重新构建并验证 | webfull、webfull2、webfull3、boundcontainer
+ENV-02 | INT、D12 阻塞 | 补候选绑定的隔离栈及真实清单，跨模块与 E2E 原样再跑 | system0.xml、system1.xml
+ENV-03 | 现场资格未验 | 仅在获明确授权后独立验收 PLC | selection.tsv
+
+2.5 EE TC-01 至 TC-09 必须覆盖设计全部场景。下列是 R3 线索，旧路径按变更追踪到新入口。
+TC-01 | infrastructure/service.py | ee.xml | Common 重载仅部分覆盖，缺零点相接与重叠 1ms
+TC-02 | domain/services/response.py | ee.xml、window.log | 独立时长边界通过，正式覆盖表仍阻塞
+TC-03 | domain/services/continuous.py | ee.xml、window.log | 跨月和缺项已测，跨条款重叠并集未闭合
+TC-04 | infrastructure/replay.py | ee.xml | 丢回执重试与跨对象合格率
+TC-05 | infrastructure/adapters/outbound/ledger.py | ee.xml | race.xml 并发首条及编码回滚通过，跨服务复核链未全验
+TC-06 | infrastructure/ingestion.py | ee.xml、cold.log、netload.log、rebalance.log | 全新组通过，负载一次，未完成每级三次阶梯试验
+TC-07 | infrastructure/ingestion.py | ee.xml | 外部终止与断流组合
+TC-08 | infrastructure/adapters/outbound/queries.py | ee.xml | 撤权动态隔离和下游控制请求零计数
+TC-09 | application/use_cases/tasks.py | ee.xml | 逐请求跨层对账
+
+TC-06 按 EE 第 10.3 节，基准 30 台 × 10 点 × 10 Hz × 600 秒，180000 行、180 万点。固定资源，每级增加初始负载的 25%，最多五级，每级同初态三次。出现错误、丢失、持续积压或资源超限即停升并保留失败。记录原始时延、窗口结束到提交 P95/P99、队列峰值、资源、丢弃、事件和检查点。不可把 R3 的 703.36 ms 当作新阈值。其余 TC 增测全场与逐机、风速失效、跨条款并集、并发冲突和回滚、跨服务复核、断流与进程终止、撤权后下游控制请求数为零、逐请求跨层关联。即使正式台账不再列 TC-05 缺口，也要独立验证。CLI-TC-06 另列，经授权仅检验已有安全功能和本地模拟，未实现部分保留缺口。
+
+三、专项与真实环境
+1. P0-01。对 EE 在线和回放、Commander 与 Storage 配置、Web 策略审批重放 R2 运行时探针。验证消息翻译只发生在边界，计算前后的原始事件区间不依赖返回消息。核验业务错误、序列化失败、重复请求、撤销权限的处理及事务一致性。
+2. P1-07。原样运行 tests/energy_evaluator/test_ingest.py::test_kafka_group_recovers_pending_window。全新主题和组不得预置提交。核对 0 到 5、重启 5 到 9、两事件以及 Broker/Ledger 一致。另测多分区真实再平衡、分配中停止、旧代拉取、检查点缺失或超出保留区间、Broker 与本地位置不一致、事务和提交间中断、无重复结算。完成 EE TC-01～09 覆盖，逐项核对版本边界、20.0/20.1 秒、跨月区间、幂等和合格率、并发复核、30 台 10 Hz 600 秒负载及 P99、故障恢复、撤权隔离和跨层对账。
+3. P1-03。独立数值基准核对 0.064、斜率 3/4/5、完整与半循环、极端有限输入、非有限值、溢出及下溢。分别篡改指标、谱、两者同步翻倍至 0.128。作业失败时不得留下成功结果、Arrow 或 XLSX 文件。核验正常 HTTP、数据库和导出一致。区分受控注入与自然错误。
+4. CLI Watch。真实慢管道、正常和继承忽略信号两种启动环境、流自然结束和中断交错，单测、整组、Release 分别记录。要求有效 SIGINT 退出 130、远端取消、零自动重订、显式恢复、凭据不泄露。CLI-TC-06 按现有台账独立裁决，未实现部分继续登记。
+5. P1-01、02、06。EM 周期时标、限值、解除和试验回退。Web 真后端和 Mock 的主题、偏好、权限、重启、跨用户隔离。普通与 simulation 风场双向复制、引用重建、禁用状态、外键、幂等、摘要变化和冲突。检查 Configuration 服务未启动时工作库仍可编辑，原始库不变。
+6. P1-04。两台受信独立 Docker 引擎，核对 SSH、引擎身份、跨管理机互斥、漂移、资源归属、外部实例保护、安装后停止及显式启停。中途故障和进程退出要逐主机留存 completed、unknown、blocked，禁止未经重新核实直接重试。模拟结果单列。
+7. P1-05。先运行正式独立 Kafka 发布器，单分区 300 台 × 600 周期 × 500 点、幂等、acks=all、180000 行、四份完整样本、吞吐至少 2850 行/秒。另测 64/128/256 在途，记录入队与 ACK、事件循环、Broker、CPU 和磁盘。对照实验不能替代原始负载。独立验证生产 Sink send_batch，Storage 30 台 × 500 点 × 10 Hz × 600 秒和 D12 三出口逐层精确对账。保留设计规定的有界性能试验，不加无人值守长稳。
+8. Web。全新 npm ci、check:api、类型、Lint、格式、Vitest、生产构建、三套 Playwright、正式 Dockerfile 构建与真实 HTTPS 容器。检查预览接口隔离、完整业务操作、图表数值与断点、桌面移动、角色矩阵、并发查询和写操作、请求取消、审计和回滚。任何跳过单列，不以浏览器进程退出码代替逐节点检查。
+9. 独立构建同一候选的隔离 INT 和 D12，核验清单与镜像、配置、服务身份、控制反馈、协议值链、确认位置、资源和恢复。软件模拟、真实双机、真实硬件分开裁决。无授权、环境缺失或未执行如实报告，不得借用历史清单或现存业务栈冒充。
+
+补充要求
+A. 对 Storage 正式适配器和完整模块分别保留首次结果。核对 AR11 测试发布器从并发等待到顺序入队、异步收 ACK 的变化，逐项比较负载、计时起止、排队、最大在途、错误传播、超时、尾批排空、ACK 完整性及实际 Kafka 读取。若工作量或判据实质变弱，不能用新试验关闭原失败。用 R3 原始驱动在独立目录做等条件对照，条件差异单列。独立发布器、生产 Sink、Storage、三出口四份结论分别给出。正式 Storage 每轮 180000 行、9000 万点，核对产生、持久化、确认、提交、缓冲、未知和冲突。额外并发诊断失败单独定性，不得替代或重定义正式阈值。
+B. Web 用原 deploy/web.Dockerfile、同候选基础镜像、受信软件源与 BuildKit 完成真实构建和冷启动、就绪、匿名拒绝、授权操作、重启持久化、停止。记录镜像摘要、构建参数名、冷暖缓存差异。禁止保存凭据。替换 Dockerfile 的构建仅算诊断。检查生产预览入口、Mock 隔离、实际路由、跨风场切换、图表对源数据、角色逐操作矩阵、锁内远端等待、注销后迟到响应与旧幂等键重放。重跑 R3 的 14 种分析方法，核对失败前后目录差异与数据库。
+C. INT/D12 按设计逐条列清单，包含控制反馈、协议单位与缩放、故障切换、断连、重启、重放、三出口对账和恢复后资源释放。用同候选真实镜像和受控数据。无现场资格不可用模拟结果签署。独立检查重构前后控制与评价公式、消息确认、状态迁移和外部契约，任何无审批语义变化均列缺陷。
+
+四、正式门禁与证据生成
+
+先核对 scripts/ci_gate.py、scripts/gate_nodes.py、tests/scripts/ci 下的台账以及各脚本 --help。执行 Ruff、typings 检查、格式、mypy、Import Linter、RPC 生成一致性、测试结构、完整收集、构建、15 模块、系统、Release、正式 performance 和有界 soak。项目规定的其他正式项照常执行。使用干净候选，同一解释器、同一路径、同一组环境变量，原件写到仓库外权限受控的新目录。先准备独立评审证据，再记录模块。以下为命令骨架，按顺序执行，逐命令保存 stdout、stderr、退出码、UTC 时间和耗时，失败后继续安全独立项。不要用管道吞掉退出码。
+
+export WIND_GATE_SOURCE="$(git rev-parse HEAD)"
+E="$(mktemp -d /tmp/windhub-ar21.XXXXXXXX)"
+export WIND_GATE_NODES="$E/nodes"
+mkdir "$WIND_GATE_NODES"
+
+15 个模块逐个执行，M 取下列每个名称一次。每个模块四列均须 PASS 才能 YES。括号内为 R3 准入，不能继承。
+core(YES)、configuration_service(YES)、collector(YES)、commander(YES)、sink_service(YES)、storage_service(NO)、industrial_gateway(YES)、data_generator(YES)、energy_manager(YES)、energy_evaluator(NO)、cli(NO)、contracts(YES)、deployment(NO)、web_server(NO)、web_admin(NO)。
+
+普通 12 个模块
+python scripts/ci_gate.py module --module "$M" --part all --record "$E/modules.json"
+deployment、web_server、web_admin 三个模块分别使用
+python scripts/ci_gate.py module --module "$M" --part all --record "$E/modules.json" --review "$E/$M.json"
+
+独立评审 JSON 放在 E 内。每份顶层有 SOURCE_SHA、module 和以下逐项键，不能用一个总 PASS。
+deployment 需要 design、engine、multi_host、recovery
+web_server 需要 design、https、authorization、persistence、archive
+web_admin 需要 design、workflows、charts、roles、responsive
+$E/architecture.json 的 module 为 architecture，键 ARCH-01 至 ARCH-15。
+
+每项提供 result、command、nodes、evidence、sha256。evidence 为该 JSON 所在目录内的相对附件路径。各项分别生成真实独立评审的单项 JUnit，根 testsuite 的 name 为“模块名.项名”，source 等于完整 SHA，command 与真实命令一致；直接子元素 testcase 的 name 按顺序等于 nodes，非空且唯一。计数与子节点一致，失败写明 failure/error，阻塞、缺证如实报告，不得伪造空成功节点。每份附件绑定原始日志、输入、输出、审批人或独立执行者、环境与断言。人工评审保留源码证据、判断理由和复核过程，不得用打印 PASS 的脚本假装验证。无原件则不能签署。明确 FAIL 即使被脚本归为 BLOCKED 也必须单列。
+
+python scripts/ci_gate.py performance --output "$E/performance.xml"
+python scripts/ci_gate.py soak --output "$E/soak.xml"
+python scripts/ci_gate.py system --part all --modules-manifest "$E/modules.json"
+python scripts/ci_gate.py release --part all --evidence-dir "$E/release"
+python scripts/gate_nodes.py "$WIND_GATE_NODES" "$WIND_GATE_SOURCE" > "$E/nodes.tsv"
+
+release 目录由脚本新建。Release 内部已做一次完整收集，节点目录只允许一份全量收集。预检、故障注入、历史驱动及其他诊断用独立目录。保留系统临时 JUnit，必要时使用外部只读采集器在回收前复制，禁止替换正式命令。确认环境变量传入每项，原件回读前不要移动路径。单阶段诊断不能签发模块准入。若正式计划仍漏选软件节点，先保留首次对账，再按批准范围逐个补跑并用同源插件记录，重算并区分补测与正式选择；禁止改写历史记录。无授权硬件不执行。相同候选复跑另建目录，保留每次完整包及最坏状态。
+
+GATE-01/02 在证据副本中做正反例。真原件应可回读。逐一注入无关文本、空节点、同件跨项复用、附件对调、错误模块/命令/节点/SHA、XML 计数矛盾、缺件、哈希变化、显式 FAIL、仅汇总无原件、日志退出码与 XML 冲突、缺模块、旧候选混入。检验修改摘要后能否掩盖错误；任何假阳性判门禁 FAIL。分别说明自动校验能证明什么、哪些须人工取证。不能只检查某个辅助函数。
+
+GATE-03 以完整 nodeid 含参数为主键。全收集、模块、适配器、性能、可靠性、系统、Release 两组及补测分别记录。对 R3 的 414 项逐行给出原节点、新节点、标记、实际命中门禁、每次状态、最终状态及证据。追踪 316 个 reliability、其他 98 个及其中的混合结果和硬件，报告新增、删除、改名和拆并依据。再独立计算本轮未选、未运行和混合结果，不把 414 当成本轮固定数量。R3 收集 3471、AR20 云端收集 3479 仅供对照。重复结果取最坏，失败优先；跳过、阻塞、未执行和硬件单列。禁止跨门禁简单相加。逐项核实未入 Release 的节点是否被其他正式门禁覆盖。对比 R3 跨模块 31/47、E2E 2/48、系统安全 166、Release 后端 3002/38、矩阵 17 的变化，斜线为通过/阻塞。
+
+五、裁决规则与交付
+
+PASS 必须满足全部适用判据且原件可复核。FAIL 表示出现反例、断言失败、实现违约或门禁误接受。BLOCKED 表示前提不具备，列具体依赖与解除办法。NOT_RUN 表示未执行并说明原因。PASS_WITH_LIMITATIONS 仅限已证明子范围，不能折算完整通过。跳过、预期失败、未收集、零节点、超时和异常退出逐项解释。单次成功不消除同版首败。阻塞不等于已证实生产缺陷，生产失败也不能用环境阻塞覆盖。按实际脚本原值和独立裁决双列，二者冲突按未通过处理。
+
+所有 55 项、15 项 ARCH、7 项 DEC、16 项追踪、EE 九项、CLI-TC-06、15 模块和全部节点必须有明确去向。正式准入需各模块四项完整、架构独立签署、系统与 Release 退出码 0 且原始结果满足设计、必需性能与恢复通过、无未解释漏测或未关闭阻断问题。软件、双机、实栈、现场硬件资格分别作答，硬件未验不得授予硬件资格。任何必需项缺证、受阻或失败均不得建议该范围放行。严禁自行合并或宣布生产发布。
+
+归档 docs/audit/claude_phase6_retest_R4_YYYYMMDD.md 与同名 _evidence/，日期取实际执行日。按项目报告模板编写。至少交付以下可机读文件，可分目录。
+01 versions、环境及逐提交差异，目标/测试修复/最终被测/审计提交各自 SHA 与 Tree。
+02 responsibilities.tsv 55 行、architecture.tsv 15 行、decisions.tsv 7 行、findings.tsv 16 行、ee_tc.tsv 9 行和 CLI 单列、modules.tsv 15 行。分别检查编号集合、唯一性与缺项，新增问题另编号，不能抵消旧项。
+03 全量节点、R3/R4 transitions.tsv、414 对照、混合结果、负面测试、全部正式门禁命令日志、JUnit、各评审 JSON、独立探针与复现说明。
+04 性能原始样本、负载配置、镜像摘要、真实栈清单、业务对账、浏览器动作及关键截图、故障时间线、清理清单、sha256.txt。原件在受控环境保留，提交前脱敏并检查秘密、地址、个人数据及受限数据。脱敏件单独生成校验清单，区分原件摘要与发布副本摘要，不能修改原件使其看似通过。无法公开的原件说明保管位置和复核方式。清单不自包含。保留失败批次。
+05 提交前核对仅授权文件变化。普通推送前再核对远端未前移；出现冲突停止写入，保留本地成果并报告。推送后从远端回读提交、Tree、文件清单、全部可发布证据哈希、main 和分支状态。审计提交自身 SHA 在最终反馈给出，不在提交内伪造自引用。清理仅本轮资源，确认既有服务未受影响。
+
+最后用中文一次性反馈，首行给独立结论和最主要阻断原因。正文按以下固定顺序。
+1. 版本、环境、授权范围、变更明细、远端核验及报告链接。
+2. R3 与 R4 逐门禁对照。各列选中、通过、失败、错误、阻塞、跳过、未执行和退出码。列出 15 模块四项和准入。
+3. 55 项、ARCH、DEC、追踪、EE、CLI 的各状态计数、未闭合编号与逐项附件链接。每个未通过项列设计依据、文件行号、复现、预期与实测、证据、责任方、最小整改建议和再验条件。
+4. 414 节点去向、本轮新增漏选、混合结果、首败与复跑、容量与资源、故障恢复、真实环境和硬件资格。
+5. 允许范围内已修复内容及剩余工作，分开发方、测试方、环境提供方。不得只写“继续完善”。结尾填下列字段，所有字段必须有值，不能事先假定 PASS。
+
+REQUESTED_SHA =
+FINAL_TESTED_SHA =
+FINAL_TESTED_TREE =
+AUDIT_SHA =
+AUDIT_TREE =
+REMOTE_HEAD =
+MAIN_UNCHANGED =
+EVIDENCE_SHA256 =
+PRODUCTION_AND_DESIGN_UNCHANGED_BY_REVIEWER =
+STATIC_CHECK =
+AR10_55_STATUS_COUNTS =
+ARCH_15_STATUS_COUNTS =
+DEC_7_STATUS_COUNTS =
+R3_16_STATUS_COUNTS =
+EE_TC_01_TO_09 =
+CLI_TC_06 =
+GATE_01_02_03 =
+R3_414_ACCOUNTED =
+UNEXECUTED_SOFTWARE_NODES =
+MODULES_ACCEPTED = x/15
+SYSTEM_GATE =
+RELEASE_GATE =
+PERFORMANCE_AND_RECOVERY =
+OFFICIAL_WEB_IMAGE =
+REAL_MULTI_HOST =
+INT =
+D12 =
+HARDWARE_PLC =
+SOFTWARE_QUALIFICATION =
+READY_FOR_PHASE_7_RECOMMENDATION =
+PRODUCTION_READY_RECOMMENDATION =
+RESOURCE_CLEANUP =
+WORKTREE_CLEAN =
+PR_CREATED =
+MERGE_EXECUTED =
+FORCE_PUSH =

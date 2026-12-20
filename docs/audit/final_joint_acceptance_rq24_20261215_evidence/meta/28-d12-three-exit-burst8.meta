@@ -1,7 +1,0 @@
-LABEL=28-d12-three-exit-burst8
-CMD=python3 -m pytest tests/e2e/test_three_exit.py::test_one_generation_reaches_dcems_redis_and_persisted_tdengine -q --junitxml=/home/luosh/wind-hub-evidence/rq24-ba2c440/junit/28-d12-three-exit-burst8.xml
-START=2026-12-15T00:31:36+08:00
-INTERPRETER=/home/luosh/miniconda312/envs/wind-hub/bin/python3 3.12.16
-GIT_SHA=[REDACTED-HEX]
-END=2026-12-15T00:33:40+08:00
-EXIT_CODE=1

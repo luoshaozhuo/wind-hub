@@ -1,6 +1,0 @@
-phase6-e5accd999b redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
-conflict conflicting port
-create_stopped [('created', 'no'), ('created', 'no')]
-start_managed [('running', 'always'), ('running', 'always')]
-stop_managed [('exited', 'no'), ('running', 'always')]
-stop_managed [('exited', 'no'), ('exited', 'no')]

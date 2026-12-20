@@ -1,4 +1,0 @@
-{"ts": 1797422135.491952, "api": "start", "point": "ctrlActPow", "value": 100.0}
-{"ts": 1797422135.4921887, "api": "start", "point": "ctrlActPow", "value": 250.0}
-{"ts": 1797422135.5201566, "api": "return", "point": "ctrlActPow", "value": 100.0}
-{"ts": 1797422135.523022, "api": "return", "point": "ctrlActPow", "value": 250.0}

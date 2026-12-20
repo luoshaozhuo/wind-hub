@@ -1,9 +1,0 @@
-windhub-d12-dcems-20261216rq31dcemsserver_default
-FAILED tests/e2e/test_control_matrix.py::test_oem_control_physical_response_and_recovery_matrix[CTRL-06]
-======================== 6 failed in 185.11s (0:03:05) =========================
-windhub-d12-dcems-20261216rq31ctrl_default
-FAILED tests/e2e/test_control_safety.py::test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity
-======================= 1 failed, 3 deselected in 1.24s ========================
-windhub-d12-dcems-20261216rq31ctrl07_default
-FAILED tests/e2e/test_control_safety.py::test_ctrl08_paused_gateway_cannot_apply_stale_oem_write
-======================= 1 failed, 3 deselected in 53.07s =======================

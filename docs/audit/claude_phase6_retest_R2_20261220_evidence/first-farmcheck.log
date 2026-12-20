@@ -1,7 +1,0 @@
-policy encoding roundtrip farm pass
-policy encoding roundtrip group pass
-policy encoding roundtrip device pass
-copy 0 201
-device rows 10 10 enabled 0
-copy 1 201
-device rows 5 5 enabled 0

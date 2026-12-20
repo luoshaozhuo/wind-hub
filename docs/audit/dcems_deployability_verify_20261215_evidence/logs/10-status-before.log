@@ -1,3 +1,0 @@
-NAME                     IMAGE                           COMMAND                  SERVICE         CREATED         STATUS                   PORTS
-dc-ems-dc-ems-db-1       dc-ems-timescaledb:2.7.0-pg14   "docker-entrypoint.s…"   dc-ems-db       4 minutes ago   Up 4 minutes (healthy)   5432/tcp
-dc-ems-dc-ems-server-1   dc-ems-server:1.1.4-583d5da     "/opt/java/openjdk/b…"   dc-ems-server   4 minutes ago   Up 22 seconds            0.0.0.0:28443->28443/tcp, [::]:28443->28443/tcp

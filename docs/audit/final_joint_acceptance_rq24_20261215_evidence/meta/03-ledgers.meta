@@ -1,7 +1,0 @@
-LABEL=03-ledgers
-CMD=timeout --signal=KILL 1800 python -m pytest -q tests/scripts/ci/test_module_tc_ledger.py tests/scripts/ci/test_tc_nodeid_ledger.py -rs --junitxml=/home/luosh/wind-hub-evidence/rq24-ba2c440/junit/03-ledgers.xml
-START=2026-12-14T22:56:51+08:00
-INTERPRETER=/home/luosh/miniconda312/envs/wind-hub/bin/python3 3.12.16
-GIT_SHA=[REDACTED-HEX]
-END=2026-12-14T22:56:54+08:00
-EXIT_CODE=0

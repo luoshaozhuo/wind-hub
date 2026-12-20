@@ -1,3 +1,0 @@
-74 = 29 已核销 + 45 OPEN；8 退项=A 类精确；剩余⊆53 无新增
-BLOCKED: contracts COMMON-TC-03/extended-watch-runtime: P test_six_module_common_rpc 与 test_watch_revoke 已有超限和精确 Gap，扩展主题仍需逐模块核验。
-45

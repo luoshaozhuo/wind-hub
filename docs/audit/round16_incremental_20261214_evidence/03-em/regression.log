@@ -1,8 +1,0 @@
-RETEST_1 EXIT=1
-RETEST_2 EXIT=1
-RETEST_3 EXIT=1
-RETEST_4 EXIT=1
-RETEST_5 EXIT=1
-      1 1 failed, 138 passed in 24.48s
-      1 1 failed, 138 passed in 24.73s
-      1 1 failed, 138 passed in 25.53s

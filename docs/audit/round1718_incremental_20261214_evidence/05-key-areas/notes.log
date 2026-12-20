@@ -1,9 +1,0 @@
---- Kafka ISR ---
-test_kafka_all_requires_full_isr_and_recovers=PASS（独立 Compose）
---- 三失败根因 ---
-                assert calculated is not None and calculated.config_hash == digest
-                assert calculated.target == pytest.approx(expected)
-                assert allocated is not None and allocated.control_cycle_id == calculated.cycle_id
->               assert allocated.plan.unmet == pytest.approx(0)
-E               assert 0.00390625 == 0 ± 1.0e-12
-E                 

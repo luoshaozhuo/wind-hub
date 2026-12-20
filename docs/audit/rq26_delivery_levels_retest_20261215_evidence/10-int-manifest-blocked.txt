@@ -1,8 +1,0 @@
-E                                                                        [100%]
-==================================== ERRORS ====================================
-_ ERROR at setup of test_int11_common_nine_methods_and_watch_first_frame[sink] _
-BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
-=========================== short test summary info ============================
-ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[sink]
-1 error in 0.01s
-EXIT=1

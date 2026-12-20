@@ -1,8 +1,0 @@
-import json,glob,sys,os
-for w in sys.argv[1:]:
- with open(f'{w}/physical.jsonl','w') as f:
-  for p in sorted(glob.glob(f'/tmp/windhub-d12-recordings-rq33{w}/*.jsonl')):
-   for l in open(p):
-    r=json.loads(l)
-    fields={x['point_id']:x['value'] for x in r['points'] if (x['device_id']=='WTG_CTRL001' and ('power' in x['point_id'] or 'mode' in x['point_id'] or 'wind_speed' in x['point_id'])) or (x['device_id']=='GRID_SIM01' and 'frequency' in x['point_id'])}
-    print(json.dumps([r['generation_id'],r['sequence'],r['produced_at'],fields]),file=f)

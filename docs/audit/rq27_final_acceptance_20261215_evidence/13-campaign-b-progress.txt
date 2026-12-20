@@ -1,9 +1,0 @@
-=== campaign B batch running ===
-luosh     610411  0.0  0.0  17784  7680 ?        S    13:54   0:00 timeout 3000 python3 -m pytest tests/e2e/test_scenari
-luosh     610413  8.8  0.2 1638264 166240 ?      Sl   13:54   0:30 python3 -m pytest tests/e2e/test_scenario_matrix.py t
-=== environment healthy ===
-16
-containers up
-=== recent service errors (60s) ===
-windhub-d12-business-20261215rq27a-commander-1: 30
-(no lines above = 0 errors)

@@ -1,7 +1,0 @@
-LABEL=04-ledger-script
-CMD=python tests/scripts/ci/test_module_tc_ledger.py
-START=2026-12-14T22:56:54+08:00
-INTERPRETER=/home/luosh/miniconda312/envs/wind-hub/bin/python3 3.12.16
-GIT_SHA=[REDACTED-HEX]
-END=2026-12-14T22:56:54+08:00
-EXIT_CODE=1

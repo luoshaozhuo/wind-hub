@@ -1,9 +1,0 @@
-SOURCE_CAPACITY_RISK: RQ30_SMALL >=90% of MaxBytes
-Reliable tiny: SOURCE_RETENTION_RISK: first=10 ack_floor=0
-retained 10 12 3
-alarm SOURCE_RETENTION_RISK: first=10 ack_floor=0
-first 10 9
-DLQ ServiceUnavailableError 10077
-same created True ack pending 1 1 floor 0 0 limit 1024
-redelivery [(10, 2, 9), (11, 1, 10), (12, 1, 11)]
-acked retained 3

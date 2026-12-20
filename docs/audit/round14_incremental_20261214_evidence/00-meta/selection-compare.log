@@ -1,7 +1,0 @@
-原开发选择=2837 新开发选择=2799 manifest依赖=47
-旧=新+manifest: False | 交集为空: True
-仅旧有(应=manifest集): 38 | 仅新有: 0
-独立矩阵=17 | 矩阵⊆新backend-full口径: True
-细化：仅旧有=38 全部⊆manifest集合: True
-manifest∩旧选择=38；manifest 外旧选择=9（本不在开发选择）
-结论：旧 = 新 + manifest∩旧；非 manifest 零丢失: True

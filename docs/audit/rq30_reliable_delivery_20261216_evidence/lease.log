@@ -1,7 +1,0 @@
-1024
-after 6.2s next 0
-1024 0 1024
-dropped ACK frame
-TimeoutError
-b'1023' 1024 2
-floor 1024

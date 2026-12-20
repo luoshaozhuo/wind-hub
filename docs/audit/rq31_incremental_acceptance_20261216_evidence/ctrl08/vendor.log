@@ -1,5 +1,0 @@
-2026-12-16T08:24:56.714420706Z 2026-12-16 08:24:56.714 [ INFO][vert-worker-pool-4][cn.hedpy.scada.ems.core.web.routers.LogRouter] [WEB-ACCESS] POST:/api/config/setParam BODY:{"param": {"d10001_ctrlActPow": 450.0}}
-2026-12-16T08:25:14.485002005Z cn.hedpy.protocol.modbus.exception.ModbusTransportException: cn.hedpy.protocol.modbus.sero.messaging.TimeoutException: request=XaMessage [transactionId=64, message=cn.hedpy.protocol.modbus.msg.WriteRegistersRequest@22a3cc31]
-2026-12-16T08:25:14.485004446Z 	at cn.hedpy.scada.ems.core.web.routers.Configure.lambda$setParam$24(Configure.java:513)
-2026-12-16T08:25:14.485031061Z Caused by: cn.hedpy.protocol.modbus.sero.messaging.TimeoutException: request=XaMessage [transactionId=64, message=cn.hedpy.protocol.modbus.msg.WriteRegistersRequest@22a3cc31]
-2026-12-16T08:25:14.486873615Z 2026-12-16 08:25:14.486 [ INFO][vert-worker-pool-4][cn.hedpy.scada.ems.core.web.routers.LogRouter] [WEB-RETURN] POST:/api/config/setParam DATA:{"code":"200","msg":"成功","data":"控制成功"}

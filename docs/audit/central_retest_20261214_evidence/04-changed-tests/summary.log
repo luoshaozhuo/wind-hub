@@ -1,4 +1,0 @@
-SKIPPED [1] tests/storage_service/lifecycle/test_offline_recovery_chain_real.py:1393: NOT_RUN: cannot override /etc/hosts for the real startup path (mount --bind failed: mount: /etc/hosts: must be superuser to use mount.
-       dmesg(1) may have more information after failed mount system call.)
-329 passed, 6 skipped, 28 errors in 112.13s (0:01:52)
-     28 BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT

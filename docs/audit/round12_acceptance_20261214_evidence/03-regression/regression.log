@@ -1,5 +1,0 @@
-TOTALS key20 pass=20 fail=0
-      1 1 failed, 1494 passed in 138.42s (0:02:18)
-      1 1 failed, 1494 passed in 138.68s (0:02:18)
-      1 1 failed, 1494 passed in 139.42s (0:02:19)
-（1 failed=ADS 硬件哨兵 BLOCKED: not enabled，模块选择未滤 hardware）

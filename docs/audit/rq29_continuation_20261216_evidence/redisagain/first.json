@@ -1,8 +1,0 @@
-[
-  {
-    "test": "test_fault_recovers_every_final_exit_without_replacing_source[redis]",
-    "seconds": "290.624",
-    "result": "failure",
-    "error": "Failed: No common fresh source sample: {'generation_id': '56384b89-348c-43d8-91be-030b7cc1edab', 'since': '2026-12-16T04:59:30.967105+00:00', 'source_count': 1490, 'outlets': {'dcems': {'fresh': 145, 'any_match': True}, 'redis': {'fresh': 0, 'any_match': False}, 'tdengine': {'fresh': 1427, 'any_match': True}, 'storage_rpc': {'fresh': 1430, 'any_match': True}}, 'storage': {'time': '2026-12-16T05:02:06.420695+00:00', 'buffer_rows': 6, 'persisted': 1634406, 'replay': False, 'unknown': 0, 'schema_conflicts': 0, 'partitions': [{'partition': 0, 'committed': 11925, 'confirmed': 11924, 'lag': 3, 'block': ''}, {'partition': 1, 'committed': 5161, 'confirmed': 5160, 'lag': 1, 'block': ''}, {'partition': 2, 'committed': 8508, 'confirmed': 8507, 'lag': 1, 'block': ''}]}}"
-  }
-]

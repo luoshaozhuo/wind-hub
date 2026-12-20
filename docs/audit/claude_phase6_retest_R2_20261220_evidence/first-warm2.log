@@ -1,8 +1,0 @@
-Group Coordinator Request failed: [Error 15] GroupCoordinatorNotAvailableError
-Marking the coordinator dead (node 1)for group ee-8b107f05d1d791ef99f97e57ef9a3699d2f7655a23dba6b1108e0e51daf2dcb5.
-Marking the coordinator dead (node 1)for group ee-8b107f05d1d791ef99f97e57ef9a3699d2f7655a23dba6b1108e0e51daf2dcb5.
-Marking the coordinator dead (node 1)for group ee-8b107f05d1d791ef99f97e57ef9a3699d2f7655a23dba6b1108e0e51daf2dcb5.
-Marking the coordinator dead (node 1)for group ee-8b107f05d1d791ef99f97e57ef9a3699d2f7655a23dba6b1108e0e51daf2dcb5.
-Marking the coordinator dead (node 1)for group ee-8b107f05d1d791ef99f97e57ef9a3699d2f7655a23dba6b1108e0e51daf2dcb5.
-seed checkpoint (5, 1795608000300) broker 5
-processed 4 peak 3 end (9, 1795608000700)

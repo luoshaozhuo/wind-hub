@@ -1,7 +1,0 @@
-{
-  "run_id": "d10-20261216rq29dcemsserver",
-  "source_sha": "3966f315d4fcd709276b9180cd26ad5424d82b19",
-  "first_party_image_id": "sha256:1b60a0b7b8fe58ab2a115657c99d29e0619aa9f19ca9b034390ab485a1de8d63",
-  "hash": "121fa7bdef2b8ca50878cd737da02ed5d811743981956e52a45ca75b0285139b",
-  "scenario": "data-generator:control-10"
-}

@@ -1,5 +1,0 @@
-e3c64d24cddd4ed37f63e519340d291f22401982bc6f8061057979a6776944c1 e3c64d24cddd4ed37f63e519340d291f22401982bc6f8061057979a6776944c1
-{'pull_max_messages': 1024, 'pull_max_bytes': 16777216, 'pull_max_wait_ms': 100, 'replay_max_rate_per_second': 900, 'retry_base_ms': 1000, 'retry_max_ms': 10000, 'write_timeout_ms': 2000, 'ack_wait_seconds': 30}
-WH_HISTORY file limits old 2592000.0 21474836480
-WH_DLQ file limits new 2592000.0 1073741824
-wh_82eec1fc023a5a3cb8d3980685d8564bd2fb 1024 30.0 wh.hist.batch.simulation.collector-reliable.>

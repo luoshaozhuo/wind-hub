@@ -1,3 +1,0 @@
-CASE test_p0_regressions.py::test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change pass=0 fail=5
-CASE test_jetstream_dlq_real.py::test_engine_restarts_after_blocked_dlq_without_early_ack pass=0 fail=5
-CASE test_missing_wide_table_real.py::test_sql_rpc_export_repin_and_latency_distribution pass=0 fail=5

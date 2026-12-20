@@ -1,7 +1,0 @@
-LABEL=33-d12-dcems-control-retest3
-CMD=python3 -m pytest tests/e2e/test_dcems_control.py -q --junitxml=/home/luosh/wind-hub-evidence/rq24-ba2c440/junit/33-d12-dcems-control-retest3.xml
-START=2026-12-15T00:41:19+08:00
-INTERPRETER=/home/luosh/miniconda312/envs/wind-hub/bin/python3 3.12.16
-GIT_SHA=[REDACTED-HEX]
-END=2026-12-15T00:41:37+08:00
-EXIT_CODE=0

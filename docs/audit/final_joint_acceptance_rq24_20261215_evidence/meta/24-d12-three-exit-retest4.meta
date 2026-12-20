@@ -1,7 +1,0 @@
-LABEL=24-d12-three-exit-retest4
-CMD=python3 -m pytest tests/e2e/test_three_exit.py -q --junitxml=/home/luosh/wind-hub-evidence/rq24-ba2c440/junit/24-d12-three-exit-retest4.xml
-START=2026-12-15T00:11:11+08:00
-INTERPRETER=/home/luosh/miniconda312/envs/wind-hub/bin/python3 3.12.16
-GIT_SHA=[REDACTED-HEX]
-END=2026-12-15T00:11:13+08:00
-EXIT_CODE=1

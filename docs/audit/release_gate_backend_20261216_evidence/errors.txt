@@ -1,7 +1,0 @@
-      3 E       	debug_error_string = "PERMISSION_DENIED:insufficient RPC scope"
-      3 E       	details = "insufficient RPC scope"
-      3 E       	status = StatusCode.PERMISSION_DENIED
-      1 E                   _taosws.ConnectionError: [0xE001] Internal error: `WebSocket internal error: IO error: Connection refused (os error 111)`
-      1 E               _taosws.ConnectionError: [0xE001] Internal error: `WebSocket internal error: IO error: Connection refused (os error 111)`
-     21 E       _taosws.ConnectionError: [0xE001] Internal error: `WebSocket internal error: IO error: Connection refused (os error 111)`
-      3 tests/cross_module/common_rpc/test_common_real.py:127:

@@ -1,3 +1,0 @@
-collector WIND_HUB_INT_COLLECTOR_TOKEN WIND_HUB_INT_COLLECTOR_CONFIG_TOKEN distinct=true reload_authorized=true
-sink WIND_HUB_INT_SINK_TOKEN WIND_HUB_INT_SINK_CONFIG_TOKEN distinct=true reload_authorized=true
-energy_manager WIND_HUB_INT_EM_ADMIN_TOKEN WIND_HUB_INT_EM_CONFIG_TOKEN distinct=true reload_authorized=true

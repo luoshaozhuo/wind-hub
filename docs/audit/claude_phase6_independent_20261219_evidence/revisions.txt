@@ -1,6 +1,0 @@
-fc3016193ca2bac7f2d24cca08500bf424c24a04 8ee225a70ce3e2a29920b147f55ee8a76a1023ac 2026-12-19T17:59:22+08:00 test: verify independent Web profile and release bootstrap inputs
-99d62c343701ee1328a825222355b48e777e841c 08e156441b9596dbbb58da10f3136cbc64605f69 2026-12-19T17:37:45+08:00 test: supply evaluator deployment prerequisites and register open TC coverage gaps
-3df7c2736eec0c29f3fc9130a953000b5033c4eb c83a3df956e1e90aca95c3b591297aef55863398 2026-12-19T17:35:26+08:00 test: bind evaluator delivery fixture to valid tracking signals and thresholds
-ddb1e264f14f86e78c98272864ab09da233b4a3f ed32e13eea1e6dbfcf884667c06ae69e382cec81 2026-12-19T17:33:49+08:00 style: format Python sources with Ruff and verify unchanged syntax trees
-802f04c7b2b4dc736f2f1c78fecefade52a3d37d 2eb5e6fdfc2f3eb540164f8bd8b8d17c0d73c838 2026-12-19T17:33:25+08:00 test: verify Web Server v1.2 display preferences through authenticated sessions
-25c2193fe9620d24c7d76407dc2627bea80db6ca a2cf79666bff97cf6de2e25bc4db6cbdde8acdcb 2026-12-19T17:32:45+08:00 test: isolate viewer preferences and inject configuration drift after DTO validation

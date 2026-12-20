@@ -1,7 +1,0 @@
-LABEL=35-d12-attest-v2
-CMD=python3 -m tests.e2e.attest_manifest --draft /home/luosh/wind-hub-evidence/rq24-ba2c440/work/d12-draft-v2.json --output /home/luosh/wind-hub-evidence/rq24-ba2c440/work/d12-signed-v2.json
-START=2026-12-15T00:43:24+08:00
-INTERPRETER=/home/luosh/miniconda312/envs/wind-hub/bin/python3 3.12.16
-GIT_SHA=[REDACTED-HEX]
-END=2026-12-15T00:43:25+08:00
-EXIT_CODE=0

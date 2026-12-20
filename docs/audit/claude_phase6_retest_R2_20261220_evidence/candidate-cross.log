@@ -1,9 +1,0 @@
-..                                                                       [100%]
-=============================== warnings summary ===============================
-tests/cross_module/test_kafka_storage_commit.py::test_sink_ack_precedes_storage_commit_and_physical_readback
-  tests/cross_module/test_kafka_storage_commit.py:45: PytestWarning: record_property is incompatible with junit_family 'xunit2' (use 'legacy' or 'xunit1')
-    @pytest.mark.asyncio
-
--- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-------------- generated xml file: /tmp/r2.f2926636/final/cross.xml -------------
-2 passed, 1 warning in 57.62s

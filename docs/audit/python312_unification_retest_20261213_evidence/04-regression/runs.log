@@ -1,9 +1,0 @@
-=== 30-setA-first ===
-SKIPPED [1] tests/energy_manager/test_runtime_service.py:564: NOT_RUN：遥控受理/遥调生效/循环下发路径需要更完整的测量替身（引擎派生信号 p_avail 推导与单位语义），遗留测试夹具工作；鉴权拒绝与未就绪 fail-closed 已在上例实证
-707 passed, 1 skipped, 1 deselected in 74.68s (0:01:14)
-=== 31-setB-first ===
-- generated xml file: /home/luosh/wind-hub-evidence/rq6-20261213-b5147927/junit/31-setB-first.xml -
-155 passed in 21.54s
-=== 32-iec104-first ===
-- generated xml file: /home/luosh/wind-hub-evidence/rq6-20261213-b5147927/junit/32-iec104-first.xml -
-106 passed in 10.54s

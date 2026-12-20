@@ -1,3 +1,0 @@
-Topic partial not found in cluster metadata
-3 BatchOutcome(delivered=(0, 2), settled=(0, 2), error='PERMANENT_KAFKA_RECORD_TOO_LARGE', successful_attempts=2, failed_attempts=1, successful_latencies_ms=(), permanent=(), successful_latency_weights=((13.448587000311818, 1), (15.814951999345794, 1)), kafka_stage_seconds=(0.0, 0.0, 0.013474264000251424, 0.0025799569993978366), quota_stage_seconds=None, native_unknown=False)
-[(0, b'a'), (1, b'c')]

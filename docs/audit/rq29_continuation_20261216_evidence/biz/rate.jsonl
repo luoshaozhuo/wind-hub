@@ -1,4 +1,0 @@
-{"time": 1797396296.4825435, "last": 50996, "ack": 34742, "pending": 16253, "ack_pending": 1, "redelivered": 0, "max_ack_pending": 1}
-{"time": 1797396301.487604, "last": 51734, "ack": 34981, "pending": 16752, "ack_pending": 1, "redelivered": 0, "max_ack_pending": 1}
-{"time": 1797396306.4942589, "last": 52485, "ack": 35220, "pending": 17264, "ack_pending": 1, "redelivered": 0, "max_ack_pending": 1}
-{"time": 1797396312.408035, "last": 53235, "ack": 35459, "pending": 17775, "ack_pending": 1, "redelivered": 0, "max_ack_pending": 1}

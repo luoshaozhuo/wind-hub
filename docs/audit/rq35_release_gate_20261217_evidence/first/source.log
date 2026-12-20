@@ -1,6 +1,0 @@
-051c0c5fa7f91a4070f02e2c6e63f781700717f1	refs/heads/fix/release-qualification-20261212
-051c0c5fa7f91a4070f02e2c6e63f781700717f1 361644955ac830e0ee4517972ebcc7dad772af6d 26f15efb606538c0a9703000dc948da6d2222381
-M	tests/cross_module/common_rpc/test_common_real.py
-M	tests/cross_module/manifest.example.json
-M	tests/scripts/ci/test_int_manifest_attestation.py
-ZERO_DIFF

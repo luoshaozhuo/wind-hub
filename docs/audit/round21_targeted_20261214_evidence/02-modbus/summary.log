@@ -1,2 +1,0 @@
-MODBUS_test_mixed_batch_preserves_confirmed_and_rejected_indexes pass=5 fail=0
-MODBUS_test_rebuild_unknown_image_after_output_restart pass=5 fail=0

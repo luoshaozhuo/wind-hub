@@ -1,8 +1,0 @@
-[
-  {
-    "test": "test_energy_manager_agc_reaches_generator_and_returns",
-    "seconds": "6.445",
-    "result": "PASS",
-    "error": null
-  }
-]

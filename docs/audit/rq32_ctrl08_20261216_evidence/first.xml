@@ -1,4 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="1" time="53.685" timestamp="2026-12-16T19:15:53.657041+08:00" hostname="boss"><testcase classname="tests.e2e.test_control_safety" name="test_ctrl08_paused_gateway_cannot_apply_stale_oem_write" file="tests/e2e/test_control_safety.py" line="288" time="53.652"><failure message="AssertionError: DCEMS write not acknowledged&#10;assert (None is not None)">tests/e2e/test_control_safety.py:379: in test_ctrl08_paused_gateway_cannot_apply_stale_oem_write
-    assert response is not None and response.get("code") == "200", "DCEMS write not acknowledged"
-E   AssertionError: DCEMS write not acknowledged
-E   assert (None is not None)</failure></testcase></testsuite></testsuites>

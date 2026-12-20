@@ -1,5 +1,0 @@
-Traceback (most recent call last):
-  File "/tmp/rq33/dcemsserver/observe.py", line 3, in <module>
-    a=json.load(open('/tmp/rq../dcemsserver/draft.json'))
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-FileNotFoundError: [Errno 2] No such file or directory: '/tmp/rq../dcemsserver/draft.json'

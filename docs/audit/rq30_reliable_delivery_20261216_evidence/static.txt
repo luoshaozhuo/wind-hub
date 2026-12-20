@@ -1,3 +1,0 @@
-usage: ci_gate.py fast [-h] --part {backend-static,backend-tests}
-                       [--targets TARGETS]
-ci_gate.py fast: error: the following arguments are required: --part

@@ -1,9 +1,0 @@
-{
-  "routes": {
-    "ctrlActPow": [
-      "WTG_CTRL001",
-      "sim_active_power_setpoint__wtg_sim"
-    ]
-  },
-  "blocked": {}
-}

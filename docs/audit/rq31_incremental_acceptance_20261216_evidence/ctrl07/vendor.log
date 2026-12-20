@@ -1,4 +1,0 @@
-2026-12-16T08:24:09.960626979Z 2026-12-16 08:24:09.960 [ INFO][vert-worker-pool-4][cn.hedpy.scada.ems.core.web.routers.LogRouter] [WEB-ACCESS] POST:/api/config/setParam BODY:{"param": {"d10001_ctrlActPow": 250.0}}
-2026-12-16T08:24:09.967432122Z 2026-12-16 08:24:09.967 [ INFO][vert-worker-pool-4][cn.hedpy.scada.ems.core.web.routers.LogRouter] [WEB-RETURN] POST:/api/config/setParam DATA:{"code":"200","msg":"成功","data":"控制成功"}
-2026-12-16T08:24:09.968089495Z 2026-12-16 08:24:09.967 [ INFO][vert-worker-pool-4][cn.hedpy.scada.ems.core.web.routers.LogRouter] [WEB-ACCESS] POST:/api/config/setParam BODY:{"param": {"d10001_ctrlActPow": 100.0}}
-2026-12-16T08:24:09.971118788Z 2026-12-16 08:24:09.970 [ INFO][vert-worker-pool-4][cn.hedpy.scada.ems.core.web.routers.LogRouter] [WEB-RETURN] POST:/api/config/setParam DATA:{"code":"200","msg":"成功","data":"控制成功"}

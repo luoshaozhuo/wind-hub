@@ -1,8 +1,0 @@
-=== THREE_EXIT result ===
-PASSED (1 passed in 6.77s) after fixes:
-  1. RQ24 defect9: recording dir chmod 777 (uid 65532 write)
-  2. TDengine URL path: /rest/sql
-  3. test tokens synced to compose .env service tokens
-  4. D12 evidence dir prefix
-Validates: same Generation/device/point/sample_time/quality/physical value + data_level across outlets
-RQ24 defect10 (timing/TTL/tail) closed at runtime

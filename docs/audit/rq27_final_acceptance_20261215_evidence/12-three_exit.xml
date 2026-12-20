@@ -1,1 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="0" skipped="0" tests="1" time="6.773" timestamp="2026-12-15T13:53:17.908168+08:00" hostname="boss"><testcase classname="tests.e2e.test_three_exit" name="test_one_generation_reaches_dcems_redis_and_persisted_tdengine" time="6.760" /></testsuite></testsuites>

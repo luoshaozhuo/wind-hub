@@ -1,5 +1,0 @@
-import asyncio,time,socket
-from dataclasses import replace
-from tests.industrial_gateway.modbus.test_modbus_server_interop import (
- _control_runtime,free_port,ServerControl,ControlTarget,GatewayApplicationRuntime)
-frame=bytes.fromhex("0040 0000 0009 07 10 0004 0001 02 002a")

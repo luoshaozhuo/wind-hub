@@ -1,8 +1,0 @@
-[
-  {
-    "test": "test_real_business_outage_does_not_make_stale_three_exit_data_new[gateway_g2]",
-    "seconds": "168.839",
-    "result": "PASS",
-    "error": null
-  }
-]

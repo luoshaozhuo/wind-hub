@@ -1,7 +1,0 @@
-Traceback (most recent call last):
-  File "/tmp/rq33/diag.py", line 13, in <module>
-    rid=m._request_id(prior,gw,issued_at=ts,point=point)
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/tmp/rq33/src/tests/e2e/test_dcems_control.py", line 297, in _request_id
-    raise AssertionError(f"no G1 write for {config['gateway_id']}/{point}")
-AssertionError: no G1 write for gateway:control-g1:001/ctrlActPow

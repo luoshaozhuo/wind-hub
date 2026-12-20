@@ -1,7 +1,0 @@
-- generated xml file: /home/luosh/wind-hub-evidence/rq12-635c2cc/junit/10-changed-tests.xml -
-123 passed in 21.36s
---- 重点面断言摘录 ---
-        catalog["source"] == "LOCAL_CONTRACT" and catalog["reflection"] == "DISCOVERY_UNAVAILABLE"
-    assert catalog["source"] == "REMOTE_REFLECTION"
-        ("drift", "SERVICE_ID_OR_CONTRACT_MISMATCH"),
-    assert reply["message"] == "[REDACTED] [REDACTED]"

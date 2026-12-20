@@ -1,5 +1,0 @@
-ERROR: tests/cross_module/test_sink_energy_business.py::test_energy_manager_accepts_only_business_redis[business]: invalid scope markers ['module'], owner scope cross_module
-
-
-no tests ran in 0.14s
-EXIT=4

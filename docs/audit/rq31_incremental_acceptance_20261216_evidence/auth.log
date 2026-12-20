@@ -1,7 +1,0 @@
-auth db3 confirmed, absent db0
-rq31-realredis
-cancel {'instance': 1} {'instance': 1}
-close timeout {'instance': 1} {'instance': 1}
-rq31-realredis
-auth unavailable {'instance': 1} {'instance': 1}
-auth restored {'instance': 0} {'instance': 0}

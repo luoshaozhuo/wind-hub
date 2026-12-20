@@ -1,7 +1,0 @@
-=== G1 15021 protocol finding ===
-Raw Modbus request to 192.168.60.10:15021 returns HTTP/1.1 404 Not Found (not Modbus)
-G1 /proc/net/tcp: only 192.168.60.10:15021-15030 + Docker DNS; no separate 50073 gRPC port
-G1 log: 'pymodbus Server listening' present; ClaimTargets gRPC works (sink ACQUIRE/RENEW accepted)
-DCEMS log: 'Modbus update value timeout :gateway-g1:15021-15030' (all 10)
-Impact: DCEMS cannot read measurements from G1 -> control_matrix measurement count < threshold
-Classification: environment/deployment (G1 gRPC vs Modbus port binding on task listen_port)

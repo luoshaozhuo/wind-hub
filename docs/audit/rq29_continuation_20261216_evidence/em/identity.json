@@ -1,7 +1,0 @@
-{
-  "run_id": "d10-20261216rq29em",
-  "source_sha": "3966f315d4fcd709276b9180cd26ad5424d82b19",
-  "first_party_image_id": "sha256:1b60a0b7b8fe58ab2a115657c99d29e0619aa9f19ca9b034390ab485a1de8d63",
-  "hash": "03cc783315a2958b26b30e633f1e6601fe4288ac48c0cdb968e98fdaf50c9fc0",
-  "scenario": "data-generator-sim:wind-plant-physical"
-}

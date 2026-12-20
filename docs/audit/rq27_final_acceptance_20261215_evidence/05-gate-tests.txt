@@ -1,9 +1,0 @@
->           raise DeploymentError(f"business deployment preflight failed: {exc}") from exc
-E           deployment.service.DeploymentError: business deployment preflight failed: another local Docker deployment owns a selected Service ID
-E        Input: 'business deployment preflight failed: another local Docker deployment owns a selected Service ID'
-FAILED tests/cli/deployment/test_b8_deployment_preflight.py::test_configuration_hash_recheck_rejects_midflight_changes
-1 failed, 2801 passed, 64 skipped, 449 deselected in 541.93s (0:09:01)
-17 passed, 52 skipped, 3246 deselected in 47.68s
-420 passed, 2895 deselected, 6 warnings in 158.84s (0:02:38)
-GATE RESULT: FAIL
-EXIT=1

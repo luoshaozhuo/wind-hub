@@ -1,7 +1,0 @@
-=== 战役 C EM 世界部署 ===
-config_hash=830774ff1e4968ea479076fa3520025e5c27c3cea2812ab840a6771987e8af09
-EM rows=1 points=12 (RQ28 C1 修复后 provision 成功)
-EM service: EnergyManager service started: energy-manager-main (C1 生效)
-projects: windhub-d12-{business,config,infra,dcems}-20261215rq28
-manifest: d10-20261215rq28 signed (energy-manager exclusive_simulation=true)
-containers: 16

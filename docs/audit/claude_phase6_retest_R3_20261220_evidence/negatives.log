@@ -1,8 +1,0 @@
-missing expected False actual False
-unrelated expected False actual True
-wrong source expected False actual False
-reused across all expected False actual True
-swapped expected False actual True
-digest drift expected False actual False
-unbacked fabricated summary expected False actual True
-lying YES expected False actual False

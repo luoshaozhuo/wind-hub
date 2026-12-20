@@ -1,6 +1,0 @@
-1 passed in 2.51s
-            assert partial.overall_status == "PASS" and not partial.limitations
-                ("NATS_PUBLISH", "NOT_RUN"),
-            assert diag.overall_status == "UNKNOWN"
-                stage.source == "collector" and stage.HasField("observed_at")
-            assert list(diag.limitations) == [
