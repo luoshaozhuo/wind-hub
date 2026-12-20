@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from math import isfinite
 
-from contracts.evaluation_policy import TRACKING_PARAMETERS
 from energy_evaluator.domain.services.continuous import Continuous
 from energy_evaluator.domain.services.energy import price_windows
 from energy_evaluator.domain.services.events import Settlement, Timing
@@ -16,6 +15,7 @@ from energy_evaluator.infrastructure.adapters.outbound.conditions import (
     compile_conditions,
 )
 from energy_evaluator.infrastructure.adapters.outbound.ledger import Snapshot
+from evaluation_rules import TRACKING_PARAMETERS
 
 
 def timing(snapshot: Snapshot) -> Timing:

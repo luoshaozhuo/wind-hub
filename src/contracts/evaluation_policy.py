@@ -1,90 +1,75 @@
-"""Configuration 和 EE 共用的评价规则注册项及装配约束。"""
+"""将评价协议字段投影为不可变的配置事实，并检查条件树结构。"""
 
 from math import isfinite
+from typing import NamedTuple
 
 from contracts import energy_evaluator_config_pb2 as cfg
 
-TRACKING_PARAMETERS = {
-    "pre_ms",
-    "observe_ms",
-    "hold_ms",
-    "stable_ms",
-    "settling_ms",
-    "tail_ms",
-    "step_min",
-    "hold_band",
-    "noise_band",
-    "settling_band",
-    "wind_min",
-    "wind_max",
-    "ti_max",
-    "trend_max",
-}
+
+class Signal(NamedTuple):
+    device_id: str
+    role: str
+    period_ms: int
+    max_gap_ms: int
+    business_point_id: str
 
 
-def check_evaluation(basis: cfg.Basis, rule: cfg.Rule, task: cfg.EvaluationTask) -> None:
-    """停用草稿可保留不完整选项。启用后禁止静默切换算法、信号或收费依据。"""
-    opts = rule.options
-    target = task.options
-    if rule.algorithm_id not in {"tracking", "continuous"} or opts.algorithm_version != "1":
-        raise ValueError("unsupported evaluation algorithm")
-    if basis.HasField("effective_to_ms") and basis.effective_from_ms >= basis.effective_to_ms:
-        raise ValueError("invalid evaluation period")
-    devices = {b.device_id for b in target.signal_bindings}
-    if not devices or (
-        devices != set(target.target_ids) if target.target_scope == "device" else len(devices) != 1
-    ):
-        raise ValueError("ambiguous evaluation metering boundary")
-    names = {p.name for p in opts.parameters}
-    if len(names) != len(opts.parameters):
-        raise ValueError("duplicate evaluation parameter")
-    if rule.algorithm_id == "tracking":
-        if (
-            basis.options.category != "internal"
-            or names != TRACKING_PARAMETERS
-            or opts.HasField("pricing_strategy")
-            or opts.HasField("settlement")
-            or not opts.HasField("thresholds")
-        ):
-            raise ValueError("invalid tracking rule")
-        required = {"target", "actual", "wind"}
-    else:
-        policy = opts.settlement
-        if (
-            not target.period_zone
-            or not opts.HasField("settlement")
-            or not {"upper_band", "lower_band", "integration_mode", "recovery_band"} <= names
-            or policy.direction not in {"import", "export"}
-            or policy.cycle not in {"day", "month", "contract"}
-            or not 0 < policy.min_coverage <= 1
-            or not policy.max_gap_ms
-            or policy.boundary in {"", "target"}
-            or (
-                opts.HasField("pricing_strategy")
-                and (
-                    opts.pricing_strategy not in {"fixed", "energy", "tiered"}
-                    or not policy.currency
-                    or basis.options.category == "internal"
-                )
-            )
-        ):
-            raise ValueError("invalid continuous assessment")
-        required = {"target", policy.boundary, *policy.evidence_roles}
-    for device in devices:
-        signals = [b for b in target.signal_bindings if b.device_id == device]
-        roles = {b.role for b in signals}
-        if (
-            not required <= roles
-            or (rule.algorithm_id == "tracking" and roles != required)
-            or len(roles) != len(signals)
-            or len({b.period_ms for b in signals}) != 1
-            or len({b.business_point_id for b in signals}) != len(signals)
-            or any(not b.period_ms or b.period_ms > b.max_gap_ms for b in signals)
-        ):
-            raise ValueError("invalid evaluation sampling")
+class EvaluationFields(NamedTuple):
+    algorithm: str
+    version: str
+    start: int
+    end: int | None
+    category: str
+    scope: str
+    targets: tuple[str, ...]
+    signals: tuple[Signal, ...]
+    parameters: tuple[str, ...]
+    pricing: str | None
+    settlement: bool
+    thresholds: bool
+    zone: str
+    direction: str
+    cycle: str
+    coverage: float
+    gap: int
+    boundary: str
+    currency: str
+    evidence: tuple[str, ...]
+
+
+def evaluation_fields(
+    basis: cfg.Basis, rule: cfg.Rule, task: cfg.EvaluationTask
+) -> EvaluationFields:
+    opts, target = rule.options, task.options
+    policy = opts.settlement
     for name in ("entry_conditions", "thresholds", "exemptions"):
         if opts.HasField(name):
             _validate_tree(getattr(opts, name))
+    return EvaluationFields(
+        rule.algorithm_id,
+        opts.algorithm_version,
+        basis.effective_from_ms,
+        basis.effective_to_ms if basis.HasField("effective_to_ms") else None,
+        basis.options.category,
+        target.target_scope,
+        tuple(target.target_ids),
+        tuple(
+            Signal(b.device_id, b.role, b.period_ms, b.max_gap_ms, b.business_point_id)
+            for b in target.signal_bindings
+        ),
+        tuple(p.name for p in opts.parameters),
+        opts.pricing_strategy if opts.HasField("pricing_strategy") else None,
+        opts.HasField("settlement"),
+        opts.HasField("thresholds"),
+        target.period_zone,
+        policy.direction,
+        policy.cycle,
+        policy.min_coverage,
+        policy.max_gap_ms,
+        policy.boundary,
+        policy.currency,
+        tuple(policy.evidence_roles),
+    )
 
 
 def _validate_tree(root: cfg.Condition) -> None:

@@ -6,6 +6,7 @@ authors = ["luoshaozhuo <luoshaozhuo@example.com>"]
 readme = "README.md"
 license = "MIT"
 packages = [
+    { include = "evaluation_rules.py", from = "src" },
     { include = "web_server", from = "src" },
     { include = "core", from = "src" },
     { include = "contracts", from = "src" },
@@ -579,3 +580,7 @@ name = "energy evaluator 业务层不得依赖 wire Proto"
 type = "forbidden"
 source_modules = ["energy_evaluator.application", "energy_evaluator.domain"]
 forbidden_modules = ["contracts"]
+
+[build-system]
+requires = ["poetry-core>=2.0,<3.0"]
+build-backend = "poetry.core.masonry.api"

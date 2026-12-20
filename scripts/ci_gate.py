@@ -51,6 +51,7 @@ PR_TARGETS: dict[str, tuple[str, ...]] = {
 BACKEND_PREFIXES = (
     "src/configuration_service/",
     "deploy/",
+    "src/evaluation_rules.py",
     "src/contracts/",
     "src/core/",
     "src/collector/",
@@ -1010,6 +1011,10 @@ def merge_gate(paths: list[str]) -> bool:
             candidates.append("tests/energy_manager")
         elif p.startswith("src/energy_evaluator/"):
             candidates.append("tests/energy_evaluator")
+        elif p == "src/evaluation_rules.py":
+            candidates.extend(
+                ["tests/energy_evaluator", "tests/configuration_service", "tests/contracts"]
+            )
         elif p.startswith("src/contracts/"):
             candidates.extend(
                 [

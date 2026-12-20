@@ -9,6 +9,12 @@ from copy import copy
 from graphlib import CycleError, TopologicalSorter
 
 from configuration_service.domain.services.changes import validate_publication
+from configuration_service.domain.services.signals import (
+    check_source,
+    direct_point,
+    validate_approval,
+    validate_signal,
+)
 from configuration_service.infrastructure.persistence.evaluation_runtime import decode_options
 from configuration_service.infrastructure.persistence.view_snapshot import _row
 from contracts import configuration_pb2 as pb
@@ -75,22 +81,15 @@ def _references(p: pb.DomainPolicy) -> dict[str, str]:
 
 def _signal(db: sqlite3.Connection, p: pb.DomainPolicy, uses: set[str]) -> dict[str, object] | None:
     spec = p.signal_spec
-    if not spec.role.strip() or not spec.unit:
-        raise ValueError("missing signal role or unit")
-    review = [
+    review = (
         spec.HasField("approved_digest"),
         spec.HasField("reviewer_id"),
         spec.HasField("reviewed_ms"),
-    ]
+    )
+    validate_signal(
+        spec.role, spec.unit, spec.point, spec.device_id, spec.operator, len(p.inputs), review
+    )
     if not spec.point:
-        if (
-            not p.inputs
-            or any(review)
-            or spec.device_id
-            or spec.operator not in {"sum", "mean", "difference", "ratio", "available_power"}
-            or (spec.operator in {"difference", "ratio"} and len(p.inputs) != 2)
-        ):
-            raise ValueError("invalid derived signal")
         return None
     rows = db.execute(
         """SELECT d.model_id,t.* FROM inst_device_view d JOIN pt_table_view t
@@ -98,23 +97,10 @@ def _signal(db: sqlite3.Connection, p: pb.DomainPolicy, uses: set[str]) -> dict[
         WHERE d.farm_id=? AND d.id=? AND t.business_point_name=?""",
         (p.farm_id, spec.device_id, spec.point),
     ).fetchall()
-    if (
-        p.inputs
-        or spec.operator not in {"", "direct"}
-        or len(rows) != 1
-        or (p.scope == "device" and spec.device_id != p.object_id)
-        or (p.scope == "model" and rows[0]["model_id"] != p.object_id)
-        or rows[0]["unit"] != spec.unit
-    ):
-        raise ValueError("unresolved direct signal")
+    write = direct_point(
+        p.scope, p.object_id, spec.device_id, spec.unit, [dict(row) for row in rows], uses
+    )
     r = rows[0]
-    write = "control" in uses
-    if write and (
-        len(uses) > 1
-        or r["register_type"] in {"input", "discrete_input"}
-        or str(r["type_name"]).startswith("M_")
-    ):
-        raise ValueError("signal is not an exclusive writable point")
     keys = _ADDRESS[r["protocol"]]
     if r[keys[0]] is None:
         raise ValueError("missing signal address")
@@ -139,13 +125,9 @@ def _signal(db: sqlite3.Connection, p: pb.DomainPolicy, uses: set[str]) -> dict[
             ]
         )
     ).hexdigest()
-    if (p.enabled or any(review)) and (
-        not all(review)
-        or not spec.reviewer_id.strip()
-        or spec.reviewed_ms <= 0
-        or spec.approved_digest != digest
-    ):
-        raise ValueError("missing or stale signal approval")
+    validate_approval(
+        p.enabled, review, spec.reviewer_id, spec.reviewed_ms, spec.approved_digest, digest
+    )
     return {
         "model": r["model_id"],
         "table": r["table_name"],
@@ -371,10 +353,7 @@ def _validate_redis_source(
         r = policies[p.binding_spec.resource_id].resource_spec
         if r.kind != "redis" or not r.sink_id:
             continue
-        if p.binding_spec.access != "read" or any(
-            p.from_ms < b and a < _end(p) for a, b in sources
-        ):
-            raise ValueError("EnergyManager requires a unique read-only Redis source")
+        check_source(p.binding_spec.access, p.from_ms, _end(p), sources)
         sources.append((p.from_ms, _end(p)))
         row = db.execute(
             """SELECT t.collector_id,t.device_group FROM task_delivery t

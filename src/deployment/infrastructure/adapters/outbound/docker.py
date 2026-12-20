@@ -70,10 +70,12 @@ def _container(command: list[str], name: str) -> dict[str, Any] | None:
     }
 
 
-def _check_occupied(
-    command: list[str], names: list[str], ports: set[tuple[str, str]], writable: set[str]
-) -> None:
-    """只读核对同一引擎中未选容器持有的端口和数据卷。"""
+def occupied_resources(
+    command: list[str], names: list[str]
+) -> tuple[frozenset[tuple[str, str]], frozenset[str]]:
+    """查询非本批实例占用的可写卷和端口。"""
+    writable: set[str] = set()
+    ports: set[tuple[str, str]] = set()
     project = command[command.index("-p") + 1]
     ids = _docker([*_engine(command), "ps", "--all", "--no-trunc", "--quiet"]).split()
     for index in range(0, len(ids), 32):
@@ -89,12 +91,12 @@ def _check_occupied(
                 if not mount.get("RW"):
                     continue
                 source = mount.get("Name") or mount.get("Source")
-                if source in writable:
-                    raise DeploymentError("writable volume already assigned to another container")
+                if source:
+                    writable.add(source)
             for target, bindings in (obj["HostConfig"].get("PortBindings") or {}).items():
                 protocol = target.rsplit("/", 1)[-1]
-                if any((str(b["HostPort"]), protocol) in ports for b in bindings or ()):
-                    raise DeploymentError("published port assigned to another container")
+                ports.update((str(b["HostPort"]), protocol) for b in bindings or ())
+    return frozenset(ports), frozenset(writable)
 
 
 def change(

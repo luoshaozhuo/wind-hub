@@ -10,6 +10,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+from configuration_service.application.use_cases.runtime import read_runtime
 from configuration_service.infrastructure.persistence.domain_policy import runtime_policies
 from configuration_service.infrastructure.persistence.energy_runtime import assemble_energy_manager
 from configuration_service.infrastructure.persistence.evaluation_runtime import assemble_evaluator
@@ -25,16 +26,6 @@ from configuration_service.infrastructure.persistence.sink_ownership import vali
 from configuration_service.infrastructure.persistence.view_snapshot import global_config_hash
 from contracts import configuration_pb2 as pb
 
-_SERVICE_TABLES = {
-    pb.SERVICE_ENERGY_EVALUATOR: ("serv_energy_evaluator", "energy_evaluator"),
-    pb.SERVICE_COLLECTOR: ("serv_collector", "collector"),
-    pb.SERVICE_SINK: ("serv_sink", "sink"),
-    pb.SERVICE_STORAGE: ("serv_storage", "storage"),
-    pb.SERVICE_COMMANDER: ("serv_commander", "commander"),
-    pb.SERVICE_GATEWAY: ("serv_gateway", "gateway"),
-    pb.SERVICE_DATA_GENERATOR: ("serv_data_generator", "data_generator"),
-    pb.SERVICE_ENERGY_MANAGER: ("serv_energy_manager", "energy_manager"),
-}
 _TASK_TABLES = {
     pb.SERVICE_COLLECTOR: ("task_collector", "collector_id"),
     pb.SERVICE_SINK: ("task_delivery", "sink_service_id"),
@@ -137,9 +128,12 @@ def _gateway_task(row: sqlite3.Row, item: pb.RuntimeGatewayTask, enabled: bool) 
 
 
 def _assemble(
-    db: sqlite3.Connection, service_type: pb.ServiceType.ValueType, service_id: str
+    db: sqlite3.Connection,
+    service_type: pb.ServiceType.ValueType,
+    service_id: str,
+    table: str,
+    branch: str,
 ) -> pb.ServiceRuntimeConfigResponse:
-    table, branch = _SERVICE_TABLES[service_type]
     service = _one(db, f'SELECT * FROM "{table}_view" WHERE id=?', service_id)
     response = pb.ServiceRuntimeConfigResponse(service_type=service_type, service_id=service_id)
     if service_type == pb.SERVICE_ENERGY_EVALUATOR:
@@ -378,7 +372,7 @@ class ConfigurationReader:
     def get_runtime_config(
         self, service_type: pb.ServiceType.ValueType, service_id: str
     ) -> pb.ServiceRuntimeConfigResponse:
-        if service_type not in _SERVICE_TABLES or not service_id.strip():
+        if service_type not in pb.ServiceType.values() or not service_id.strip():
             raise ValueError("invalid service type or identity")
         with closing(
             sqlite3.connect(f"file:{self._database.resolve()}?mode=ro", uri=True, timeout=5.0)
@@ -387,12 +381,14 @@ class ConfigurationReader:
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("BEGIN")
             version = _one(db, "SELECT version FROM meta_db_version")["version"]
-            if version != "2.3.0":
-                raise ValueError("unsupported Configuration SQLite schema version")
-            validate_infrastructure(db)
-            if service_type == pb.SERVICE_SINK:
-                validate_sink_ownership(db)
-            response = _assemble(db, service_type, service_id)
+            response = read_runtime(
+                pb.ServiceType.Name(service_type),
+                service_id,
+                version,
+                lambda: validate_infrastructure(db),
+                lambda: validate_sink_ownership(db),
+                lambda table, branch: _assemble(db, service_type, service_id, table, branch),
+            )
             response.policies.extend(runtime_policies(db, response))
             db.commit()
             return response

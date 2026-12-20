@@ -8,6 +8,7 @@ from pathlib import Path
 BACKEND_PREFIXES = (
     "src/configuration_service/",
     "deploy/",
+    "src/evaluation_rules.py",
     "src/contracts/",
     "src/core/",
     "src/collector/",
@@ -77,7 +78,7 @@ def _backend_pr_targets(path: str) -> set[str]:
 
     if _starts(path, "src/energy_manager/", "tests/energy_manager/"):
         targets.add("integration-energy-manager")
-    if _starts(path, "src/energy_evaluator/", "tests/energy_evaluator/"):
+    if _starts(path, "src/evaluation_rules.py", "src/energy_evaluator/", "tests/energy_evaluator/"):
         targets.add("integration-energy-evaluator")
 
     if _starts(path, "src/industrial_gateway/", "tests/industrial_gateway/"):
@@ -150,6 +151,7 @@ def _backend_pr_targets(path: str) -> set[str]:
         "tests/configuration_service/",
         "src/configuration_service/",
         "src/contracts/",
+        "src/evaluation_rules.py",
         "src/cli/",
     ):
         targets.add("integration-rpc")

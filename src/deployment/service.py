@@ -20,7 +20,7 @@ from deployment.application.use_cases.lifecycle import HostExecutionError as Hos
 from deployment.application.use_cases.lifecycle import execute
 from deployment.application.use_cases.lifecycle import execute_hosts as execute_hosts
 from deployment.application.use_cases.plan import build_plan
-from deployment.domain.services.policy import _BUSINESS, validate_installation
+from deployment.domain.services.policy import _BUSINESS, business_identities, validate_installation
 from deployment.domain.services.policy import DeploymentError as DeploymentError
 from deployment.domain.services.policy import DeploymentExecutionError as DeploymentExecutionError
 from deployment.domain.services.policy import EngineUnavailableError as EngineUnavailableError
@@ -31,7 +31,6 @@ from deployment.domain.services.policy import (
 from deployment.infrastructure import configuration_client
 from deployment.infrastructure.adapters.outbound.docker import (
     _check_local_business_owners,
-    _check_occupied,
     _container,
     _docker,
     _engine,
@@ -40,8 +39,9 @@ from deployment.infrastructure.adapters.outbound.docker import (
     remove_created,
     resolved_services,
 )
+from deployment.infrastructure.adapters.outbound.preflight import observe
 from deployment.infrastructure.config.settings import DeploymentSettings as DeploymentSettings
-from deployment.infrastructure.config.settings import _bind_identity, _fingerprints
+from deployment.infrastructure.config.settings import _fingerprints
 
 
 def verify_domain_owners(
@@ -70,37 +70,9 @@ def _configuration_ready(settings: DeploymentSettings, selected: list[str]) -> s
     command, _ = _business_compose_command(settings)
     try:
         services_config = resolved_services(command)
-        gateway_networks = {
-            "gateway-g1": "plant_control",
-            "gateway-g2": "device_field",
-        }
-        if all(name in services_config for name in gateway_networks):
-            gateway_ids = [
-                services_config[name]["environment"]["SERVICE_ID"] for name in gateway_networks
-            ]
-            if not all(isinstance(value, str) and value.strip() for value in gateway_ids):
-                raise ValueError("Gateway Service ID is missing")
-            if len(set(gateway_ids)) != len(gateway_ids):
-                raise ValueError("G1 and G2 must use distinct Service IDs")
-        all_service_ids = [
-            services_config[name]["environment"]["SERVICE_ID"]
-            for name in sorted(set(services_config) & _BUSINESS)
-        ]
-        if any(not isinstance(value, str) or not value.strip() for value in all_service_ids):
-            raise ValueError("business Compose contains a missing Service ID")
-        if len(all_service_ids) != len(set(all_service_ids)):
-            raise ValueError("business Compose has duplicate Service IDs")
-        identities: list[tuple[str, str]] = []
-        for name in selected:
-            environment = services_config[name]["environment"]
-            service_id = environment["SERVICE_ID"]
-            if not isinstance(service_id, str) or not service_id.strip():
-                raise ValueError(f"business Service ID is missing for {name}")
-            if environment["CONFIGURATION_ENDPOINT"] != settings.configuration_endpoint:
-                raise ValueError(f"Configuration endpoint mismatch for {name}")
-            identities.append((service_id, name))
-        if len({item[0] for item in identities}) != len(identities):
-            raise ValueError("multiple business services use the same Service ID")
+        identities, gateway_networks = business_identities(
+            services_config, selected, settings.configuration_endpoint
+        )
         _check_local_business_owners(
             {name: service_id for service_id, name in identities}, _engine(command)
         )
@@ -267,53 +239,17 @@ def _managed_command(names: list[str], settings: DeploymentSettings) -> list[str
 def managed_plan(names: list[str], settings: DeploymentSettings) -> dict[str, Any]:
     """Bind confirmation to exact images, resolved resources, instances and host."""
     command = _managed_command(names, settings)
-    paths = (settings.compose_file, settings.compose_file.parent / ".env", *settings.input_files)
-    if _fingerprints(paths) != settings._input_snapshot:
-        raise DeploymentError("deployment inputs changed")
-    rendered = _docker([*command, "config", "--format", "json"])
-    manifest = json.loads(rendered)
-    services = manifest["services"]
-    host = _docker([*_engine(command), "info", "--format", "{{.ID}}"])
-    if not host or (settings.engine_id and settings.engine_id != host):
-        raise DeploymentError("unidentified Docker daemon")
-    if set(names) - services.keys():
-        raise DeploymentError("selected service not declared")
-    limits = {n: (cpu, memory) for n, cpu, memory in settings.resource_limits}
-    if limits.keys() - set(names):
-        raise DeploymentError("resource budget outside selection")
-    capacity = json.loads(_docker([*_engine(command), "info", "--format", "{{json .}}"]))
-    if capacity.get("ID") != host:
-        raise DeploymentError("Docker host changed")
-    order = deployment_order(names, services)
-    inputs = list(settings._input_snapshot)
-    networks = {}
-    for alias in sorted({k for n in names for k in services[n].get("networks", {})}):
-        definition = manifest.get("networks", {}).get(alias)
-        if not definition or not definition.get("external"):
-            raise DeploymentError("managed install requires an existing network")
-        network = json.loads(
-            _docker([*_engine(command), "network", "inspect", definition["name"]])
-        )[0]
-        networks[alias] = (network["Id"], network["Driver"])
+    manifest, snapshot = observe(settings, command, names)
     return build_plan(
         names=names,
         manifest=manifest,
-        host=host,
-        limits=limits,
-        capacity=capacity,
-        order=order,
-        inputs=inputs,
-        networks=networks,
+        snapshot=snapshot,
+        limits={n: (cpu, memory) for n, cpu, memory in settings.resource_limits},
+        order=deployment_order(names, manifest["services"]),
+        inputs=list(settings._input_snapshot),
         command=command,
-        rendered=rendered,
         managed_infrastructure=settings.managed_infrastructure,
         endpoint=settings.configuration_endpoint,
-        bind=partial(_bind_identity, settings),
-        inspect_image=lambda ref: _docker(
-            [*_engine(command), "image", "inspect", "--format", "{{.Id}}", ref]
-        ),
-        container=partial(_container, command),
-        occupied=partial(_check_occupied, command),
     )
 
 

@@ -4,7 +4,7 @@ import sqlite3
 from dataclasses import dataclass
 
 from contracts import energy_evaluator_config_pb2 as cfg
-from contracts.evaluation_policy import check_evaluation
+from contracts.evaluation_policy import evaluation_fields
 from energy_evaluator.application.use_cases.ingest import Batch
 from energy_evaluator.domain.services.continuous import Continuous
 from energy_evaluator.domain.services.events import Event, Outcome
@@ -26,6 +26,7 @@ from energy_evaluator.infrastructure.adapters.outbound.ledger import (
     Snapshot,
     digest,
 )
+from evaluation_rules import check_evaluation
 
 
 @dataclass(frozen=True)
@@ -65,7 +66,7 @@ def prepare(
         )
         rule = rules[task.rule_id]
         snapshot = Snapshot(bases[rule.basis_id], rule, task, f"{rule.algorithm_id}-v1")
-        check_evaluation(snapshot.basis, rule, task)
+        check_evaluation(evaluation_fields(snapshot.basis, rule, task))
         for name, device in devices.items():
             if feed.devices.setdefault(name, device) != device:
                 raise ValueError("同一主题存在冲突设备身份")

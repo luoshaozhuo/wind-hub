@@ -157,3 +157,41 @@ def verify_owners(
                 raise ValueError("multiple local containers own the same business service")
         elif actual_id in selected_ids:
             raise ValueError("another local Docker deployment owns a selected Service ID")
+
+
+def business_identities(
+    services_config: dict[str, Any], selected: list[str], endpoint: str
+) -> tuple[list[tuple[str, str]], dict[str, str]]:
+    """受管服务使用唯一标识，且归属于已批准的配置端点。"""
+    gateway_networks = {
+        "gateway-g1": "plant_control",
+        "gateway-g2": "device_field",
+    }
+    if all(name in services_config for name in gateway_networks):
+        gateway_ids = [
+            services_config[name]["environment"]["SERVICE_ID"] for name in gateway_networks
+        ]
+        if not all(isinstance(value, str) and value.strip() for value in gateway_ids):
+            raise ValueError("Gateway Service ID is missing")
+        if len(set(gateway_ids)) != len(gateway_ids):
+            raise ValueError("G1 and G2 must use distinct Service IDs")
+    all_service_ids = [
+        services_config[name]["environment"]["SERVICE_ID"]
+        for name in sorted(set(services_config) & _BUSINESS)
+    ]
+    if any(not isinstance(value, str) or not value.strip() for value in all_service_ids):
+        raise ValueError("business Compose contains a missing Service ID")
+    if len(all_service_ids) != len(set(all_service_ids)):
+        raise ValueError("business Compose has duplicate Service IDs")
+    identities: list[tuple[str, str]] = []
+    for name in selected:
+        environment = services_config[name]["environment"]
+        service_id = environment["SERVICE_ID"]
+        if not isinstance(service_id, str) or not service_id.strip():
+            raise ValueError(f"business Service ID is missing for {name}")
+        if environment["CONFIGURATION_ENDPOINT"] != endpoint:
+            raise ValueError(f"Configuration endpoint mismatch for {name}")
+        identities.append((service_id, name))
+    if len({item[0] for item in identities}) != len(identities):
+        raise ValueError("multiple business services use the same Service ID")
+    return identities, gateway_networks

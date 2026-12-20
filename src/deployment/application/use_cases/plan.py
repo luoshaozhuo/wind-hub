@@ -3,7 +3,7 @@
 import hashlib
 import json
 import re
-from collections.abc import Callable
+from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -11,25 +11,34 @@ from typing import Any
 from deployment.domain.services.policy import _BUSINESS, DeploymentError
 
 
+@dataclass(frozen=True, slots=True)
+class HostSnapshot:
+    host: str
+    rendered: str
+    capacity: dict[str, Any]
+    networks: dict[str, tuple[str, str]]
+    images: dict[str, str]
+    containers: dict[str, dict[str, Any] | None]
+    binds: dict[tuple[Path, bool], tuple[int, int, str]]
+    ports: frozenset[tuple[str, str]]
+    writable: frozenset[str]
+
+
 def build_plan(
     *,
     names: list[str],
     manifest: dict[str, Any],
-    host: str,
+    snapshot: HostSnapshot,
     limits: dict[str, tuple[int, int]],
-    capacity: dict[str, Any],
     order: list[str],
     inputs: list[tuple[int, int, str]],
-    networks: dict[str, tuple[str, str]],
     command: list[str],
-    rendered: str,
     managed_infrastructure: tuple[tuple[str, str], ...],
     endpoint: str,
-    bind: Callable[[Path, bool], tuple[int, int, str]],
-    inspect_image: Callable[[str], str],
-    container: Callable[[str], dict[str, Any] | None],
-    occupied: Callable[[list[str], set[tuple[str, str]], set[str]], None],
 ) -> dict[str, Any]:
+    host, rendered = snapshot.host, snapshot.rendered
+    networks, capacity = snapshot.networks, snapshot.capacity
+    limits = dict(limits)
     services = manifest["services"]
     if set(names) & _BUSINESS:
         for role, expected, forbidden in (
@@ -63,7 +72,7 @@ def build_plan(
                 raise DeploymentError("anonymous or unsupported volume")
             if mount.get("type") == "bind":
                 path = Path(mount["source"])
-                bind_inputs.append(bind(path, bool(mount.get("read_only"))))
+                bind_inputs.append(snapshot.binds[path, bool(mount.get("read_only"))])
             if mount.get("read_only"):
                 continue
             source = mount["source"]
@@ -80,7 +89,7 @@ def build_plan(
                 if key in ports:
                     raise DeploymentError("conflicting port")
                 ports.add(key)
-        image = inspect_image(spec["image"])
+        image = snapshot.images[spec["image"]]
         if not image.startswith("sha256:"):
             raise DeploymentError("unverified image")
         if name not in limits:
@@ -97,7 +106,7 @@ def build_plan(
         instances[name] = {
             "image": image,
             "bind_inputs": bind_inputs,
-            "current": container(name),
+            "current": snapshot.containers[name],
             "service_id": spec.get("environment", {}).get("SERVICE_ID", ""),
             "millicpu": millicpu,
             "memory_bytes": memory,
@@ -112,7 +121,10 @@ def build_plan(
         sum(memory for _, memory in limits.values()) > int(capacity["MemTotal"])
     ):
         raise DeploymentError("selected limits exceed host capacity")
-    occupied(names, ports, set(mounts))
+    if snapshot.writable.intersection(mounts):
+        raise DeploymentError("writable volume already assigned to another container")
+    if snapshot.ports.intersection(ports):
+        raise DeploymentError("published port assigned to another container")
     for name, entry in instances.items():
         entry["manifest"] = hashlib.sha256(
             json.dumps(
