@@ -1,0 +1,154 @@
+startUTC	endUTC	duration_s	exit	id	command	stdout	stderr
+2026-12-20T09:27:54+00:00	2026-12-20T09:27:54+00:00	0	0	env	python scripts/dev.py env	env.log	env.err
+2026-12-20T09:28:17+00:00	2026-12-20T09:28:17+00:00	0	0	environment	python3 scripts/dev.py env	environment.log	environment.err
+2026-12-20T09:28:17+00:00	2026-12-20T09:28:17+00:00	0	0	lock	env PYTHONPATH=/tmp/wind6.KECZ/poetry python3 -m poetry check --lock	lock.log	lock.err
+2026-12-20T09:28:17+00:00	2026-12-20T09:28:17+00:00	0	0	dependencies	python3 -m pip list	dependencies.log	dependencies.err
+2026-12-20T09:28:17+00:00	2026-12-20T09:28:17+00:00	0	0	pipcheck	python3 -m pip check	pipcheck.log	pipcheck.err
+2026-12-20T09:28:17+00:00	2026-12-20T09:28:17+00:00	0	0	ruff	ruff check src tests scripts	ruff.log	ruff.err
+2026-12-20T09:28:17+00:00	2026-12-20T09:28:17+00:00	0	0	typings	ruff check typings	typings.log	typings.err
+2026-12-20T09:28:17+00:00	2026-12-20T09:28:17+00:00	0	0	format	ruff format --check src tests scripts	format.log	format.err
+2026-12-20T09:28:13+00:00	2026-12-20T09:28:17+00:00	4	0	structure	python scripts/check_test_structure.py	structure.log	structure.err
+2026-12-20T09:28:17+00:00	2026-12-20T09:28:17+00:00	0	0	helpmodule	python scripts/ci_gate.py module --help	helpmodule.log	helpmodule.err
+2026-12-20T09:28:17+00:00	2026-12-20T09:28:17+00:00	0	0	helpperformance	python scripts/ci_gate.py performance --help	helpperformance.log	helpperformance.err
+2026-12-20T09:28:17+00:00	2026-12-20T09:28:18+00:00	1	0	helpsoak	python scripts/ci_gate.py soak --help	helpsoak.log	helpsoak.err
+2026-12-20T09:28:18+00:00	2026-12-20T09:28:18+00:00	0	0	helpsystem	python scripts/ci_gate.py system --help	helpsystem.log	helpsystem.err
+2026-12-20T09:28:18+00:00	2026-12-20T09:28:18+00:00	0	0	helprelease	python scripts/ci_gate.py release --help	helprelease.log	helprelease.err
+2026-12-20T09:28:17+00:00	2026-12-20T09:28:24+00:00	7	0	npmci	npm ci --no-audit --no-fund	npmci.log	npmci.err
+2026-12-20T09:28:17+00:00	2026-12-20T09:28:29+00:00	12	0	mypy	mypy --no-incremental src	mypy.log	mypy.err
+2026-12-20T09:28:29+00:00	2026-12-20T09:28:29+00:00	0	0	imports	lint-imports	imports.log	imports.err
+2026-12-20T09:28:29+00:00	2026-12-20T09:28:29+00:00	0	0	rpc	python3 scripts/generate_rpc.py --check	rpc.log	rpc.err
+2026-12-20T09:28:24+00:00	2026-12-20T09:28:32+00:00	8	0	ts	npm exec -- vue-tsc --noEmit	ts.log	ts.err
+2026-12-20T09:28:29+00:00	2026-12-20T09:28:36+00:00	7	0	collect	python3 -m pytest --collect-only -q	collect.log	collect.err
+2026-12-20T09:28:32+00:00	2026-12-20T09:28:37+00:00	5	0	weblint	npm run lint	weblint.log	weblint.err
+2026-12-20T09:28:36+00:00	2026-12-20T09:28:38+00:00	2	0	arch	python3 -m pytest tests/core/architecture/test_rpc_boundary.py -q --junitxml=/tmp/windhub-ar21.kfsfwJgR/E/arch.xml	arch.log	arch.err
+2026-12-20T09:28:37+00:00	2026-12-20T09:28:43+00:00	6	0	webformatcheck	npm run format:check	webformatcheck.log	webformatcheck.err
+2026-12-20T09:28:43+00:00	2026-12-20T09:28:44+00:00	1	0	webcheckapi	npm run check:api	webcheckapi.log	webcheckapi.err
+2026-12-20T09:28:38+00:00	2026-12-20T09:28:44+00:00	6	0	pref	python3 -m pytest tests/contracts/test_web_preferences.py -q --junitxml=/tmp/windhub-ar21.kfsfwJgR/E/pref.xml	pref.log	pref.err
+2026-12-20T09:28:44+00:00	2026-12-20T09:28:57+00:00	13	0	webtest	npm run test	webtest.log	webtest.err
+2026-12-20T09:29:07+00:00	2026-12-20T09:29:07+00:00	0	0	projection	python -m pytest -c /tmp/windhub-ar21.kfsfwJgR/src/pyproject.toml -qs /tmp/windhub-ar21.kfsfwJgR/E/projection.py --junitxml=/tmp/windhub-ar21.kfsfwJgR/E/projection.xml	projection.log	projection.err
+2026-12-20T09:29:07+00:00	2026-12-20T09:29:08+00:00	1	0	race	python -m pytest -c /tmp/windhub-ar21.kfsfwJgR/src/pyproject.toml -qs /tmp/windhub-ar21.kfsfwJgR/E/race.py --junitxml=/tmp/windhub-ar21.kfsfwJgR/E/race.xml	race.log	race.err
+2026-12-20T09:29:08+00:00	2026-12-20T09:29:10+00:00	2	0	runtime	python /tmp/windhub-ar21.kfsfwJgR/E/runtime.py	runtime.log	runtime.err
+2026-12-20T09:28:18+00:00	2026-12-20T09:29:10+00:00	52	0	k64	python3 -m pytest -q tests/storage_service/ingestion/test_storage_capacity_publisher.py --junitxml=/tmp/windhub-ar21.kfsfwJgR/E/k64.xml	k64.log	k64.err
+2026-12-20T09:29:10+00:00	2026-12-20T09:29:10+00:00	0	0	assignment	python /tmp/windhub-ar21.kfsfwJgR/E/assignment.py	assignment.log	assignment.err
+2026-12-20T09:29:10+00:00	2026-12-20T09:29:11+00:00	1	0	signals	python /tmp/windhub-ar21.kfsfwJgR/E/signals.py	signals.log	signals.err
+2026-12-20T09:28:57+00:00	2026-12-20T09:29:18+00:00	21	0	webbuild	npm run build	webbuild.log	webbuild.err
+2026-12-20T09:28:44+00:00	2026-12-20T09:29:27+00:00	43	0	em	python3 -m pytest tests/energy_manager/test_runtime_service.py -q --junitxml=/tmp/windhub-ar21.kfsfwJgR/E/em.xml	em.log	em.err
+2026-12-20T09:29:18+00:00	2026-12-20T09:29:27+00:00	9	0	webteste2e	npm run test:e2e	webteste2e.log	webteste2e.err
+2026-12-20T09:29:11+00:00	2026-12-20T09:29:35+00:00	24	0	rebalance	python /tmp/windhub-ar21.kfsfwJgR/E/rebalance.py	rebalance.log	rebalance.err
+2026-12-20T09:29:27+00:00	2026-12-20T09:29:35+00:00	8	0	webteste2emock	npm run test:e2e:mock	webteste2emock.log	webteste2emock.err
+2026-12-20T09:29:35+00:00	2026-12-20T09:29:37+00:00	2	0	trace	python /tmp/windhub-ar21.kfsfwJgR/E/trace.py	trace.log	trace.err
+2026-12-20T09:29:27+00:00	2026-12-20T09:29:37+00:00	10	0	timing1	python3 /tmp/windhub-ar21.kfsfwJgR/E/timing.py	timing1.log	timing1.err
+2026-12-20T09:29:35+00:00	2026-12-20T09:29:42+00:00	7	0	webteste2ereal	npm run test:e2e:real	webteste2ereal.log	webteste2ereal.err
+2026-12-20T09:29:37+00:00	2026-12-20T09:29:42+00:00	5	0	selection	python /tmp/windhub-ar21.kfsfwJgR/E/selection.py	selection.log	selection.err
+2026-12-20T09:29:37+00:00	2026-12-20T09:29:48+00:00	11	0	timing2	python3 /tmp/windhub-ar21.kfsfwJgR/E/timing.py	timing2.log	timing2.err
+2026-12-20T09:29:48+00:00	2026-12-20T09:30:01+00:00	13	0	timing3	python3 /tmp/windhub-ar21.kfsfwJgR/E/timing.py	timing3.log	timing3.err
+2026-12-20T09:29:10+00:00	2026-12-20T09:30:13+00:00	63	0	broker64	env STORAGE_WIDE_PRODUCER_MAX_INFLIGHT=64 STORAGE_WIDE_RESULT_DIR=/tmp/windhub-ar21.kfsfwJgR/E/observed python3 /tmp/windhub-ar21.kfsfwJgR/E/broker.py	broker64.log	broker64.err
+2026-12-20T09:29:43+00:00	2026-12-20T09:30:17+00:00	34	0	deploy	python -m pytest -q tests/cli/deployment tests/scripts/deployment --junitxml=/tmp/windhub-ar21.kfsfwJgR/E/deploy.xml	deploy.log	deploy.err
+2026-12-20T09:30:17+00:00	2026-12-20T09:30:19+00:00	2	0	SIG_DFL	"python -c import os,signal,sys; signal.signal(signal.SIGINT,getattr(signal,sys.argv[1])); os.execv(sys.executable,[sys.executable,""-m"",""pytest"",""-q"",*sys.argv[2:]]) SIG_DFL tests/cli/deployment/test_rpc_commands.py::test_watch_slow_cli_process_interrupt_and_explicit_recovery --junitxml=/tmp/windhub-ar21.kfsfwJgR/E/SIG_DFL.xml"	SIG_DFL.log	SIG_DFL.err
+2026-12-20T09:30:19+00:00	2026-12-20T09:30:20+00:00	1	0	SIG_IGN	"python -c import os,signal,sys; signal.signal(signal.SIGINT,getattr(signal,sys.argv[1])); os.execv(sys.executable,[sys.executable,""-m"",""pytest"",""-q"",*sys.argv[2:]]) SIG_IGN tests/cli/deployment/test_rpc_commands.py::test_watch_slow_cli_process_interrupt_and_explicit_recovery --junitxml=/tmp/windhub-ar21.kfsfwJgR/E/SIG_IGN.xml"	SIG_IGN.log	SIG_IGN.err
+2026-12-20T09:30:20+00:00	2026-12-20T09:30:21+00:00	1	0	oldevents	env OLD=/tmp/windhub-ar21.kfsfwJgR/old python /tmp/windhub-ar21.kfsfwJgR/E/equiv.py	oldevents.log	oldevents.err
+2026-12-20T09:30:21+00:00	2026-12-20T09:30:21+00:00	0	0	events	python /tmp/windhub-ar21.kfsfwJgR/E/equiv.py	events.log	events.err
+2026-12-20T09:30:21+00:00	2026-12-20T09:30:23+00:00	2	0	archscan	/tmp/r3.cb2ca46e/last/bin/python /tmp/windhub-ar21.kfsfwJgR/E/archscan.py	archscan.log	archscan.err
+2026-12-20T09:30:23+00:00	2026-12-20T09:30:23+00:00	0	1	domain	/tmp/r3.cb2ca46e/last/bin/python /tmp/windhub-ar21.kfsfwJgR/E/domain.py	domain.log	domain.err
+2026-12-20T09:30:23+00:00	2026-12-20T09:30:24+00:00	1	1	owners	/tmp/r3.cb2ca46e/last/bin/python /tmp/windhub-ar21.kfsfwJgR/E/owners.py	owners.log	owners.err
+2026-12-20T09:30:24+00:00	2026-12-20T09:30:24+00:00	0	1	fault2	/tmp/r3.cb2ca46e/last/bin/python /tmp/windhub-ar21.kfsfwJgR/E/fault2.py	fault2.log	fault2.err
+2026-12-20T09:30:24+00:00	2026-12-20T09:30:25+00:00	1	0	bind	/tmp/r3.cb2ca46e/last/bin/python /tmp/windhub-ar21.kfsfwJgR/E/bind.py	bind.log	bind.err
+2026-12-20T09:30:25+00:00	2026-12-20T09:30:25+00:00	0	0	window	/tmp/r3.cb2ca46e/last/bin/python /tmp/windhub-ar21.kfsfwJgR/E/window.py	window.log	window.err
+2026-12-20T09:30:25+00:00	2026-12-20T09:30:25+00:00	0	0	compare	/tmp/r3.cb2ca46e/last/bin/python /tmp/windhub-ar21.kfsfwJgR/E/compare.py	compare.log	compare.err
+2026-12-20T09:30:01+00:00	2026-12-20T09:30:27+00:00	26	0	unit	python3 -m pytest -q -m unit and not hardware --junitxml=/tmp/windhub-ar21.kfsfwJgR/E/unit.xml	unit.log	unit.err
+2026-12-20T09:30:25+00:00	2026-12-20T09:30:27+00:00	2	0	forward	/tmp/r3.cb2ca46e/last/bin/python /tmp/windhub-ar21.kfsfwJgR/E/forward.py	forward.log	forward.err
+2026-12-20T09:30:27+00:00	2026-12-20T09:30:31+00:00	4	0	reverse	/tmp/r3.cb2ca46e/last/bin/python /tmp/windhub-ar21.kfsfwJgR/E/reverse.py	reverse.log	reverse.err
+2026-12-20T09:30:31+00:00	2026-12-20T09:30:32+00:00	1	0	farmcheck	/tmp/r3.cb2ca46e/last/bin/python /tmp/windhub-ar21.kfsfwJgR/E/farmcheck.py	farmcheck.log	farmcheck.err
+2026-12-20T09:30:32+00:00	2026-12-20T09:30:35+00:00	3	0	isolation	/tmp/r3.cb2ca46e/last/bin/python /tmp/windhub-ar21.kfsfwJgR/E/isolation.py	isolation.log	isolation.err
+2026-12-20T09:30:35+00:00	2026-12-20T09:30:37+00:00	2	0	material	/tmp/r3.cb2ca46e/last/bin/python /tmp/windhub-ar21.kfsfwJgR/E/material.py	material.log	material.err
+2026-12-20T09:30:37+00:00	2026-12-20T09:30:41+00:00	4	0	physical	/tmp/r3.cb2ca46e/last/bin/python /tmp/windhub-ar21.kfsfwJgR/E/physical.py	physical.log	physical.err
+2026-12-20T09:30:41+00:00	2026-12-20T09:30:45+00:00	4	0	inject	/tmp/r3.cb2ca46e/last/bin/python /tmp/windhub-ar21.kfsfwJgR/E/inject.py	inject.log	inject.err
+2026-12-20T09:30:52+00:00	2026-12-20T09:30:52+00:00	0	1	fault4	python /tmp/windhub-ar21.kfsfwJgR/E/adapt/fault2.py	fault4.log	fault4.err
+2026-12-20T09:30:45+00:00	2026-12-20T09:30:53+00:00	8	0	jobs_final	/tmp/r3.cb2ca46e/last/bin/python /tmp/windhub-ar21.kfsfwJgR/E/jobs_final.py	jobs_final.log	jobs_final.err
+2026-12-20T09:30:52+00:00	2026-12-20T09:30:53+00:00	1	1	lockprobe	python /tmp/windhub-ar21.kfsfwJgR/E/lockprobe.py	lockprobe.log	lockprobe.err
+2026-12-20T09:30:53+00:00	2026-12-20T09:30:53+00:00	0	0	worker_check	/tmp/r3.cb2ca46e/last/bin/python /tmp/windhub-ar21.kfsfwJgR/E/worker_check.py	worker_check.log	worker_check.err
+2026-12-20T09:30:53+00:00	2026-12-20T09:30:54+00:00	1	0	numeric_boundaries	/tmp/r3.cb2ca46e/last/bin/python /tmp/windhub-ar21.kfsfwJgR/E/numeric_boundaries.py	numeric_boundaries.log	numeric_boundaries.err
+2026-12-20T09:30:54+00:00	2026-12-20T09:30:56+00:00	2	0	types_probe	/tmp/r3.cb2ca46e/last/bin/python /tmp/windhub-ar21.kfsfwJgR/E/types_probe.py	types_probe.log	types_probe.err
+2026-12-20T09:30:56+00:00	2026-12-20T09:30:57+00:00	1	0	calculations	/tmp/r3.cb2ca46e/last/bin/python /tmp/windhub-ar21.kfsfwJgR/E/calculations.py	calculations.log	calculations.err
+2026-12-20T09:30:57+00:00	2026-12-20T09:30:59+00:00	2	0	recovery	/tmp/r3.cb2ca46e/last/bin/python /tmp/windhub-ar21.kfsfwJgR/recovery.py	recovery.log	recovery.err
+2026-12-20T09:30:59+00:00	2026-12-20T09:31:09+00:00	10	0	mock	bash /tmp/windhub-ar21.kfsfwJgR/E/mock.sh	mock.log	mock.err
+2026-12-20T09:30:13+00:00	2026-12-20T09:31:10+00:00	57	0	broker128	env STORAGE_WIDE_PRODUCER_MAX_INFLIGHT=128 STORAGE_WIDE_RESULT_DIR=/tmp/windhub-ar21.kfsfwJgR/E/observed python3 /tmp/windhub-ar21.kfsfwJgR/E/broker.py	broker128.log	broker128.err
+2026-12-20T09:31:09+00:00	2026-12-20T09:31:10+00:00	1	0	fault5	python /tmp/windhub-ar21.kfsfwJgR/E/adapt/fault2.py	fault5.log	fault5.err
+2026-12-20T09:31:10+00:00	2026-12-20T09:31:10+00:00	0	0	cache	python /tmp/windhub-ar21.kfsfwJgR/E/cache.py	cache.log	cache.err
+2026-12-20T09:31:43+00:00	2026-12-20T09:31:43+00:00	0	0	openold	env PYTHONPATH=/tmp/windhub-ar21.kfsfwJgR/old/src:/tmp/windhub-ar21.kfsfwJgR/src/src:/tmp/windhub-ar21.kfsfwJgR/src python /tmp/windhub-ar21.kfsfwJgR/E/schema.py	openold.log	openold.err
+2026-12-20T09:31:43+00:00	2026-12-20T09:31:44+00:00	1	0	opennew	python /tmp/windhub-ar21.kfsfwJgR/E/schema.py	opennew.log	opennew.err
+2026-12-20T09:31:44+00:00	2026-12-20T09:31:45+00:00	1	0	suite	python -m pytest -q tests/scripts/ci/test_ci_gate_module_system.py tests/core/architecture/test_responsibilities.py --junitxml=/tmp/windhub-ar21.kfsfwJgR/E/suite.xml	suite.log	suite.err
+2026-12-20T09:31:45+00:00	2026-12-20T09:31:46+00:00	1	0	buildwheel	env PYTHONPATH=/tmp/wind6.KECZ/poetry python -m poetry build -f wheel -o /tmp/windhub-ar21.kfsfwJgR/wheel	buildwheel.log	buildwheel.err
+2026-12-20T09:31:46+00:00	2026-12-20T09:31:47+00:00	1	0	install	python -m pip install --no-deps --target /tmp/windhub-ar21.kfsfwJgR/wheelinstalled /tmp/windhub-ar21.kfsfwJgR/wheel/wind_hub-0.1.0-py3-none-any.whl	install.log	install.err
+2026-12-20T09:31:47+00:00	2026-12-20T09:31:47+00:00	0	0	pack	env PYTHONPATH=/tmp/windhub-ar21.kfsfwJgR/wheelinstalled python /tmp/windhub-ar21.kfsfwJgR/E/inimage.py	pack.log	pack.err
+2026-12-20T09:31:10+00:00	2026-12-20T09:32:01+00:00	51	0	broker256	env STORAGE_WIDE_PRODUCER_MAX_INFLIGHT=256 STORAGE_WIDE_RESULT_DIR=/tmp/windhub-ar21.kfsfwJgR/E/observed python3 /tmp/windhub-ar21.kfsfwJgR/E/broker.py	broker256.log	broker256.err
+2026-12-20T09:32:01+00:00	2026-12-20T09:32:01+00:00	0	0	metrics	python3 /tmp/windhub-ar21.kfsfwJgR/E/metrics.py	metrics.log	metrics.err
+2026-12-20T09:32:01+00:00	2026-12-20T09:32:01+00:00	0	0	jmxstat64	python /tmp/windhub-ar21.kfsfwJgR/E/jmxstat64.py	jmxstat64.log	jmxstat64.err
+2026-12-20T09:32:01+00:00	2026-12-20T09:32:01+00:00	0	0	jmxstat128	python /tmp/windhub-ar21.kfsfwJgR/E/jmxstat128.py	jmxstat128.log	jmxstat128.err
+2026-12-20T09:32:01+00:00	2026-12-20T09:32:01+00:00	0	0	jmxstat256	python /tmp/windhub-ar21.kfsfwJgR/E/jmxstat256.py	jmxstat256.log	jmxstat256.err
+2026-12-20T09:32:04+00:00	2026-12-20T09:32:12+00:00	8	0	order	python /tmp/windhub-ar21.kfsfwJgR/E/order.py	order.log	order.err
+2026-12-20T09:32:01+00:00	2026-12-20T09:32:19+00:00	18	0	cold	python -m pytest -q tests/energy_evaluator/test_ingest.py::test_kafka_group_recovers_pending_window --junitxml=/tmp/windhub-ar21.kfsfwJgR/E/cold.xml	cold.log	cold.err
+2026-12-20T09:32:19+00:00	2026-12-20T09:32:35+00:00	16	0	ee	python3 -m pytest -q tests/energy_evaluator --junitxml=/tmp/windhub-ar21.kfsfwJgR/E/ee.xml	ee.log	ee.err
+2026-12-20T09:32:45+00:00	2026-12-20T09:32:47+00:00	2	0	neg4	python /tmp/windhub-ar21.kfsfwJgR/E/negative4.py	neg4.log	neg4.err
+2026-12-20T09:32:02+00:00	2026-12-20T09:33:01+00:00	59	1	legacy64	env STORAGE_WIDE_RESULT_DIR=/tmp/windhub-ar21.kfsfwJgR/E/legacy python -m pytest -c /tmp/windhub-ar21.kfsfwJgR/src/pyproject.toml -q /tmp/windhub-ar21.kfsfwJgR/old/tests/storage_service/ingestion/test_storage_capacity_publisher.py --junitxml=/tmp/windhub-ar21.kfsfwJgR/E/legacy.xml	legacy64.log	legacy64.err
+2026-12-20T09:31:09+00:00	2026-12-20T09:33:11+00:00	122	0	desktop	/tmp/r3.cb2ca46e/last/bin/python /tmp/windhub-ar21.kfsfwJgR/E/desktop.py	desktop.log	desktop.err
+2026-12-20T09:32:35+00:00	2026-12-20T09:33:39+00:00	64	0	cross	python3 -m pytest -q tests/cross_module/test_kafka_storage_commit.py --junitxml=/tmp/windhub-ar21.kfsfwJgR/E/cross.xml	cross.log	cross.err
+2026-12-20T09:33:39+00:00	2026-12-20T09:34:14+00:00	35	0	infra	python3 /tmp/windhub-ar21.kfsfwJgR/E/infra.py	infra.log	infra.err
+2026-12-20T09:28:17+00:00	2026-12-20T09:34:27+00:00	370	1	intfull	timeout 900 docker build --progress plain -f deploy/Dockerfile --build-arg WIND_HUB_SOURCE_SHA=3b96cf4d190b2e47816b092852e006d0512365ec -t windhub-int:ar21-3b96cf4d .	intfull.log	intfull.err
+2026-12-20T09:33:11+00:00	2026-12-20T09:34:36+00:00	85	0	mobile	/tmp/r3.cb2ca46e/last/bin/python /tmp/windhub-ar21.kfsfwJgR/E/mobile.py	mobile.log	mobile.err
+2026-12-20T09:34:14+00:00	2026-12-20T09:37:20+00:00	186	0	managed	python3 /tmp/windhub-ar21.kfsfwJgR/E/managed.py	managed.log	managed.err
+2026-12-20T09:37:21+00:00	2026-12-20T09:37:21+00:00	0	0	review4	python /tmp/windhub-ar21.kfsfwJgR/E/review4.py	review4.log	review4.err
+2026-12-20T09:37:21+00:00	2026-12-20T09:38:40+00:00	79	0	mod_core	python scripts/ci_gate.py module --module core --part all --record /tmp/windhub-ar21.kfsfwJgR/E/modules.json	mod_core.log	mod_core.err
+2026-12-20T09:38:40+00:00	2026-12-20T09:39:11+00:00	31	0	mod_configuration_service	python scripts/ci_gate.py module --module configuration_service --part all --record /tmp/windhub-ar21.kfsfwJgR/E/modules.json	mod_configuration_service.log	mod_configuration_service.err
+2026-12-20T09:39:11+00:00	2026-12-20T09:40:00+00:00	49	0	mod_collector	python scripts/ci_gate.py module --module collector --part all --record /tmp/windhub-ar21.kfsfwJgR/E/modules.json	mod_collector.log	mod_collector.err
+2026-12-20T09:28:56+00:00	2026-12-20T09:40:18+00:00	682	0	load_0_1	env LEVEL=0 SAMPLE=/tmp/windhub-ar21.kfsfwJgR/E/load_0_1.json python -u /tmp/windhub-ar21.kfsfwJgR/E/stairs.py	load_0_1.log	load_0_1.err
+2026-12-20T09:40:23+00:00	2026-12-20T09:40:25+00:00	2	1	late	python /tmp/windhub-ar21.kfsfwJgR/E/late.py	late.log	late.err
+2026-12-20T09:40:33+00:00	2026-12-20T09:40:33+00:00	0	0	late2	python /tmp/windhub-ar21.kfsfwJgR/E/late2.py	late2.log	late2.err
+2026-12-20T09:34:28+00:00	2026-12-20T09:40:40+00:00	372	1	int2	timeout 900 docker build --progress plain -f deploy/Dockerfile --build-arg WIND_HUB_SOURCE_SHA=3b96cf4d190b2e47816b092852e006d0512365ec -t windhub-int:ar21-3b96cf4d .	int2.log	int2.err
+2026-12-20T09:40:00+00:00	2026-12-20T09:41:15+00:00	75	0	mod_commander	python scripts/ci_gate.py module --module commander --part all --record /tmp/windhub-ar21.kfsfwJgR/E/modules.json	mod_commander.log	mod_commander.err
+2026-12-20T09:41:15+00:00	2026-12-20T09:43:10+00:00	115	0	mod_sink_service	python scripts/ci_gate.py module --module sink_service --part all --record /tmp/windhub-ar21.kfsfwJgR/E/modules.json	mod_sink_service.log	mod_sink_service.err
+2026-12-20T09:40:40+00:00	2026-12-20T09:46:29+00:00	349	1	int3	timeout 900 docker build --progress plain -f deploy/Dockerfile --build-arg WIND_HUB_SOURCE_SHA=3b96cf4d190b2e47816b092852e006d0512365ec -t windhub-int:ar21-3b96cf4d .	int3.log	int3.err
+2026-12-20T09:46:57+00:00	2026-12-20T09:47:14+00:00	17	0	diagint	docker build --progress plain --build-context wheels=/tmp/r3.cb2ca46e/wheels -f /tmp/windhub-ar21.kfsfwJgR/E/int-local.Dockerfile --build-arg WIND_HUB_SOURCE_SHA=3b96cf4d190b2e47816b092852e006d0512365ec -t windhub-int:diag-ar21 .	diagint.log	diagint.err
+2026-12-20T09:47:14+00:00	2026-12-20T09:47:55+00:00	41	0	diagweb	docker build --progress plain --build-context wheels=/tmp/wind6.KECZ/ui-build/wheels -f /tmp/windhub-ar21.kfsfwJgR/E/web-local.Dockerfile --build-arg WINDHUB_IMAGE=windhub-int:diag-ar21 -t windhub-p6-web:diag-ar21 .	diagweb.log	diagweb.err
+2026-12-20T09:47:56+00:00	2026-12-20T09:48:03+00:00	7	0	diagtls	python /tmp/windhub-ar21.kfsfwJgR/E/tls.py windhub-p6-web:diag-ar21	diagtls.log	diagtls.err
+2026-12-20T09:48:03+00:00	2026-12-20T09:48:13+00:00	10	0	diagrestart	python /tmp/windhub-ar21.kfsfwJgR/E/container.py windhub-p6-web:diag-ar21	diagrestart.log	diagrestart.err
+2026-12-20T09:40:18+00:00	2026-12-20T09:51:41+00:00	683	0	load_0_2	env LEVEL=0 SAMPLE=/tmp/windhub-ar21.kfsfwJgR/E/load_0_2.json python -u /tmp/windhub-ar21.kfsfwJgR/E/stairs.py	load_0_2.log	load_0_2.err
+2026-12-20T09:48:13+00:00	2026-12-20T09:54:03+00:00	350	1	int4	timeout 900 docker build --progress plain -f deploy/Dockerfile --build-arg WIND_HUB_SOURCE_SHA=3b96cf4d190b2e47816b092852e006d0512365ec -t windhub-int:ar21-3b96cf4d .	int4.log	int4.err
+2026-12-20T09:54:03+00:00	2026-12-20T09:59:54+00:00	351	1	int5	timeout 900 docker build --progress plain -f deploy/Dockerfile --build-arg WIND_HUB_SOURCE_SHA=3b96cf4d190b2e47816b092852e006d0512365ec -t windhub-int:ar21-3b96cf4d .	int5.log	int5.err
+2026-12-20T09:51:41+00:00	2026-12-20T10:03:00+00:00	679	0	load_0_3	env LEVEL=0 SAMPLE=/tmp/windhub-ar21.kfsfwJgR/E/load_0_3.json python -u /tmp/windhub-ar21.kfsfwJgR/E/stairs.py	load_0_3.log	load_0_3.err
+2026-12-20T09:59:54+00:00	2026-12-20T10:06:08+00:00	374	1	int6	timeout 900 docker build --progress plain -f deploy/Dockerfile --build-arg WIND_HUB_SOURCE_SHA=3b96cf4d190b2e47816b092852e006d0512365ec -t windhub-int:ar21-3b96cf4d .	int6.log	int6.err
+2026-12-20T10:06:22+00:00	2026-12-20T10:08:21+00:00	119	1	webrecipe	docker build --progress plain -f deploy/web.Dockerfile --build-arg WINDHUB_IMAGE=windhub-int:diag-ar21 -t windhub-p6-web:recipe-ar21 .	webrecipe.log	webrecipe.err
+2026-12-20T10:03:00+00:00	2026-12-20T10:14:24+00:00	684	1	load_1_1	env LEVEL=1 SAMPLE=/tmp/windhub-ar21.kfsfwJgR/E/load_1_1.json python -u /tmp/windhub-ar21.kfsfwJgR/E/stairs.py	load_1_1.log	load_1_1.err
+2026-12-20T09:43:10+00:00	2026-12-20T10:45:16+00:00	3726	1	mod_storage_service	bash /tmp/windhub-ar21.kfsfwJgR/E/td.sh storage python scripts/ci_gate.py module --module storage_service --part all --record /tmp/windhub-ar21.kfsfwJgR/E/modules.json	mod_storage_service.log	mod_storage_service.err
+2026-12-20T10:45:16+00:00	2026-12-20T10:45:56+00:00	40	0	mod_industrial_gateway	python scripts/ci_gate.py module --module industrial_gateway --part all --record /tmp/windhub-ar21.kfsfwJgR/E/modules.json	mod_industrial_gateway.log	mod_industrial_gateway.err
+2026-12-20T10:45:56+00:00	2026-12-20T10:46:11+00:00	15	0	mod_data_generator	python scripts/ci_gate.py module --module data_generator --part all --record /tmp/windhub-ar21.kfsfwJgR/E/modules.json	mod_data_generator.log	mod_data_generator.err
+2026-12-20T10:46:11+00:00	2026-12-20T10:47:33+00:00	82	0	mod_energy_manager	python scripts/ci_gate.py module --module energy_manager --part all --record /tmp/windhub-ar21.kfsfwJgR/E/modules.json	mod_energy_manager.log	mod_energy_manager.err
+2026-12-20T10:47:33+00:00	2026-12-20T10:48:03+00:00	30	1	mod_energy_evaluator	python scripts/ci_gate.py module --module energy_evaluator --part all --record /tmp/windhub-ar21.kfsfwJgR/E/modules.json	mod_energy_evaluator.log	mod_energy_evaluator.err
+2026-12-20T10:48:03+00:00	2026-12-20T10:48:57+00:00	54	1	mod_cli	python scripts/ci_gate.py module --module cli --part all --record /tmp/windhub-ar21.kfsfwJgR/E/modules.json	mod_cli.log	mod_cli.err
+2026-12-20T10:48:57+00:00	2026-12-20T10:49:32+00:00	35	0	mod_contracts	python scripts/ci_gate.py module --module contracts --part all --record /tmp/windhub-ar21.kfsfwJgR/E/modules.json	mod_contracts.log	mod_contracts.err
+2026-12-20T10:49:32+00:00	2026-12-20T10:50:15+00:00	43	1	mod_deployment	python scripts/ci_gate.py module --module deployment --part all --record /tmp/windhub-ar21.kfsfwJgR/E/modules.json --review /tmp/windhub-ar21.kfsfwJgR/E/deployment.json	mod_deployment.log	mod_deployment.err
+2026-12-20T10:50:15+00:00	2026-12-20T10:50:26+00:00	11	1	mod_web_server	python scripts/ci_gate.py module --module web_server --part all --record /tmp/windhub-ar21.kfsfwJgR/E/modules.json --review /tmp/windhub-ar21.kfsfwJgR/E/web_server.json	mod_web_server.log	mod_web_server.err
+2026-12-20T10:50:26+00:00	2026-12-20T10:51:18+00:00	52	1	mod_web_admin	python scripts/ci_gate.py module --module web_admin --part all --record /tmp/windhub-ar21.kfsfwJgR/E/modules.json --review /tmp/windhub-ar21.kfsfwJgR/E/web_admin.json	mod_web_admin.log	mod_web_admin.err
+2026-12-20T10:40:48+00:00	2026-12-20T10:52:12+00:00	684	0	objects_1_1	env LEVEL=1 SAMPLE=/tmp/windhub-ar21.kfsfwJgR/E/objects_1_1.json python -u /tmp/windhub-ar21.kfsfwJgR/E/fixed.py	objects_1_1.log	objects_1_1.err
+2026-12-20T10:59:27+00:00	2026-12-20T10:59:27+00:00	0	1	ready	python /tmp/windhub-ar21.kfsfwJgR/E/ready.py	ready.log	ready.err
+2026-12-20T10:59:31+00:00	2026-12-20T10:59:32+00:00	1	0	replay	env WIND_GATE_NODES=/tmp/windhub-ar21.kfsfwJgR/E/neg-nodes WIND_GATE_SOURCE=3b96cf4d190b2e47816b092852e006d0512365ec python /tmp/windhub-ar21.kfsfwJgR/E/ready.py	replay.log	replay.err
+2026-12-20T10:59:03+00:00	2026-12-20T10:59:51+00:00	48	0	retest	env WIND_GATE_NODES=/tmp/windhub-ar21.kfsfwJgR/E/retest WIND_GATE_SOURCE=3b96cf4d190b2e47816b092852e006d0512365ec python -m pytest -p scripts.gate_nodes tests/storage_service/ingestion/test_missing_wide_table_real.py -q --junitxml=/tmp/windhub-ar21.kfsfwJgR/E/retest/adapter.xml	retest.log	retest.err
+2026-12-20T10:51:18+00:00	2026-12-20T11:00:19+00:00	541	0	performance	bash /tmp/windhub-ar21.kfsfwJgR/E/td.sh performance python scripts/ci_gate.py performance --output /tmp/windhub-ar21.kfsfwJgR/E/performance.xml	performance.log	performance.err
+2026-12-20T11:00:19+00:00	2026-12-20T11:03:28+00:00	189	1	soak	bash /tmp/windhub-ar21.kfsfwJgR/E/td.sh soak python scripts/ci_gate.py soak --output /tmp/windhub-ar21.kfsfwJgR/E/soak.xml	soak.log	soak.err
+2026-12-20T10:52:12+00:00	2026-12-20T11:03:32+00:00	680	0	objects_1_2	env LEVEL=1 SAMPLE=/tmp/windhub-ar21.kfsfwJgR/E/objects_1_2.json python -u /tmp/windhub-ar21.kfsfwJgR/E/fixed.py	objects_1_2.log	objects_1_2.err
+2026-12-20T11:03:28+00:00	2026-12-20T11:07:27+00:00	239	1	system	bash /tmp/windhub-ar21.kfsfwJgR/E/ns.sh python scripts/ci_gate.py system --part all --modules-manifest /tmp/windhub-ar21.kfsfwJgR/E/modules.json	system.log	system.err
+2026-12-20T11:03:32+00:00	2026-12-20T11:14:52+00:00	680	0	objects_1_3	env LEVEL=1 SAMPLE=/tmp/windhub-ar21.kfsfwJgR/E/objects_1_3.json python -u /tmp/windhub-ar21.kfsfwJgR/E/fixed.py	objects_1_3.log	objects_1_3.err
+2026-12-20T11:15:00+00:00	2026-12-20T11:26:20+00:00	680	0	objects_2_1	env LEVEL=2 SAMPLE=/tmp/windhub-ar21.kfsfwJgR/E/objects_2_1.json python -u /tmp/windhub-ar21.kfsfwJgR/E/fixed.py	objects_2_1.log	objects_2_1.err
+2026-12-20T11:07:27+00:00	2026-12-20T11:34:37+00:00	1630	1	release	bash /tmp/windhub-ar21.kfsfwJgR/E/td.sh release python scripts/ci_gate.py release --part all --evidence-dir /tmp/windhub-ar21.kfsfwJgR/E/release	release.log	release.err
+2026-12-20T11:34:37+00:00	2026-12-20T11:34:37+00:00	0	1	reconcile	python scripts/gate_nodes.py /tmp/windhub-ar21.kfsfwJgR/E/nodes 3b96cf4d190b2e47816b092852e006d0512365ec	reconcile.log	reconcile.err
+2026-12-20T11:36:00+00:00	2026-12-20T11:36:00+00:00	0	0	extra4	python /tmp/windhub-ar21.kfsfwJgR/E/extra4.py	extra4.log	extra4.err
+2026-12-20T11:26:20+00:00	2026-12-20T11:37:39+00:00	679	0	objects_2_2	env LEVEL=2 SAMPLE=/tmp/windhub-ar21.kfsfwJgR/E/objects_2_2.json python -u /tmp/windhub-ar21.kfsfwJgR/E/fixed.py	objects_2_2.log	objects_2_2.err
+2026-12-20T11:38:18+00:00	2026-12-20T11:38:19+00:00	1	0	confirm	python /tmp/windhub-ar21.kfsfwJgR/E/confirmation.py	confirm.log	confirm.err
+2026-12-20T11:37:39+00:00	2026-12-20T11:49:03+00:00	684	0	objects_2_3	env LEVEL=2 SAMPLE=/tmp/windhub-ar21.kfsfwJgR/E/objects_2_3.json python -u /tmp/windhub-ar21.kfsfwJgR/E/fixed.py	objects_2_3.log	objects_2_3.err
+2026-12-20T11:49:03+00:00	2026-12-20T12:00:22+00:00	679	0	objects_3_1	env LEVEL=3 SAMPLE=/tmp/windhub-ar21.kfsfwJgR/E/objects_3_1.json python -u /tmp/windhub-ar21.kfsfwJgR/E/fixed.py	objects_3_1.log	objects_3_1.err
+2026-12-20T12:00:22+00:00	2026-12-20T12:11:45+00:00	683	0	objects_3_2	env LEVEL=3 SAMPLE=/tmp/windhub-ar21.kfsfwJgR/E/objects_3_2.json python -u /tmp/windhub-ar21.kfsfwJgR/E/fixed.py	objects_3_2.log	objects_3_2.err
+2026-12-20T12:11:45+00:00	2026-12-20T12:23:05+00:00	680	0	objects_3_3	env LEVEL=3 SAMPLE=/tmp/windhub-ar21.kfsfwJgR/E/objects_3_3.json python -u /tmp/windhub-ar21.kfsfwJgR/E/fixed.py	objects_3_3.log	objects_3_3.err
+2026-12-20T12:23:05+00:00	2026-12-20T12:34:28+00:00	683	0	objects_4_1	env LEVEL=4 SAMPLE=/tmp/windhub-ar21.kfsfwJgR/E/objects_4_1.json python -u /tmp/windhub-ar21.kfsfwJgR/E/fixed.py	objects_4_1.log	objects_4_1.err
+2026-12-20T12:34:28+00:00	2026-12-20T12:45:47+00:00	679	0	objects_4_2	env LEVEL=4 SAMPLE=/tmp/windhub-ar21.kfsfwJgR/E/objects_4_2.json python -u /tmp/windhub-ar21.kfsfwJgR/E/fixed.py	objects_4_2.log	objects_4_2.err
+2026-12-20T12:45:47+00:00	2026-12-20T12:57:07+00:00	680	0	objects_4_3	env LEVEL=4 SAMPLE=/tmp/windhub-ar21.kfsfwJgR/E/objects_4_3.json python -u /tmp/windhub-ar21.kfsfwJgR/E/fixed.py	objects_4_3.log	objects_4_3.err
+2026-12-20T12:57:48+00:00	2026-12-20T12:57:49+00:00	1	0	clean4	bash /tmp/windhub-ar21.kfsfwJgR/E/clean4.sh	clean4.log	clean4.err

@@ -1,0 +1,9 @@
+R3	R4	old_markers	markers	R3_runs	R4_runs	final	mixed	release
+-	tests/contracts/test_web_preferences.py::test_alarm_gap_and_hysteresis	-	functional,module	-	mod_contracts.tests-0=PASS@2057457-1797763759553273253.json;mod_web_server.tests-0=PASS@2062965-1797763822656898144.json;release.backend=PASS@118-1797766473927226095.json	PASS	-	1
+-	tests/contracts/test_web_preferences.py::test_operation_replay_checks_grant_snapshot	-	functional,module	-	mod_contracts.tests-0=PASS@2057457-1797763759553273253.json;mod_web_server.tests-0=PASS@2062965-1797763822656898144.json;release.backend=PASS@118-1797766473927226095.json	PASS	-	1
+-	tests/contracts/test_web_preferences.py::test_remote_read_rechecks_revocation	-	functional,module	-	mod_contracts.tests-0=PASS@2057457-1797763759553273253.json;mod_web_server.tests-0=PASS@2062965-1797763822656898144.json;release.backend=PASS@118-1797766473927226095.json	PASS	-	1
+-	tests/core/architecture/test_responsibilities.py::test_imports_include_function_local_and_relative_edges	-	functional,module	-	mod_core.tests-0=PASS@1990462-1797759488568068108.json;release.backend=PASS@118-1797766473927226095.json	PASS	-	1
+-	tests/energy_evaluator/test_evaluation.py::test_price_window_boundaries	-	functional,module	-	mod_energy_evaluator.tests-0=PASS@2053134-1797763671843983942.json;release.backend=PASS@118-1797766473927226095.json	PASS	-	1
+-	tests/energy_evaluator/test_ledger.py::test_concurrent_review	-	functional,module	-	mod_energy_evaluator.tests-0=PASS@2053134-1797763671843983942.json;release.backend=PASS@118-1797766473927226095.json	PASS	-	1
+-	tests/energy_evaluator/test_response.py::test_independent_selection_clocks	-	functional,module	-	mod_energy_evaluator.tests-0=PASS@2053134-1797763671843983942.json;release.backend=PASS@118-1797766473927226095.json	PASS	-	1
+-	tests/scripts/ci/test_ci_gate_module_system.py::test_review_scope_and_replay	-	functional,unit	-	release.backend=PASS@118-1797766473927226095.json	PASS	-	1
