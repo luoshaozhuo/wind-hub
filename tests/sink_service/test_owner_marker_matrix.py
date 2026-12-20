@@ -105,7 +105,7 @@ def _marker(
 
 
 def _paths(runtime: SinkRuntime, role: str = "realtime") -> tuple[Path, ...]:
-    return runtime._fence_paths(role, runtime.source)
+    return runtime.journal.fence_paths(role, runtime.source)
 
 
 # ---------------------------------------------------------------------------
@@ -115,8 +115,8 @@ def _paths(runtime: SinkRuntime, role: str = "realtime") -> tuple[Path, ...]:
 
 def test_01_no_reservation_leaves_every_role_clean() -> None:
     runtime = _runtime()
-    assert not runtime._unsafe_roles
-    assert not runtime._startup_unresolved_roles
+    assert not runtime.journal.unsafe_roles
+    assert not runtime.journal.startup_unresolved_roles
 
 
 # ---------------------------------------------------------------------------
@@ -145,11 +145,11 @@ def test_02_partial_reservation_rolls_back_only_own_paths() -> None:
         owner_start=_live_start(),
     )
     with pytest.raises(OSError):
-        runtime._claim_fence("realtime", source)
+        runtime.journal.claim_fence("realtime", source)
     # 自建的第一条已回滚；外来归属原样保留。
     assert not paths[0].exists()
     assert paths[1].exists()
-    assert "realtime" not in runtime._unsafe_roles
+    assert "realtime" not in runtime.journal.unsafe_roles
 
 
 # ---------------------------------------------------------------------------
@@ -162,7 +162,7 @@ def test_03_reserved_owner_death_is_recoverable() -> None:
     path = _paths(runtime)[0]
     owner_pid, owner_start = _dead_identity()
     _marker(path, phase="reserved", owner_pid=owner_pid, owner_start=owner_start)
-    recovered = runtime._recover_safe_fences("realtime", _paths(runtime))
+    recovered = runtime.journal.recover_safe_fences("realtime", _paths(runtime))
     assert recovered
     assert not path.exists()
 
@@ -175,7 +175,7 @@ def test_04_spawned_but_unpersisted_reservation_is_recoverable() -> None:
     owner_pid, owner_start = _dead_identity()
     _marker(path, phase="reserved", owner_pid=owner_pid, owner_start=owner_start)
     fresh = _runtime()
-    assert not fresh._unsafe_roles
+    assert not fresh.journal.unsafe_roles
     assert not path.exists()
 
 
@@ -197,12 +197,12 @@ def test_05_unactivated_active_marker_is_never_auto_reclaimed() -> None:
         worker_pid=worker_pid,
         worker_start=worker_start,
     )
-    recovered = runtime._recover_safe_fences("realtime", _paths(runtime))
+    recovered = runtime.journal.recover_safe_fences("realtime", _paths(runtime))
     assert not recovered
     assert path.exists()
     fresh = _runtime()
-    assert "realtime" in fresh._unsafe_roles
-    assert "realtime" in fresh._startup_unresolved_roles
+    assert "realtime" in fresh.journal.unsafe_roles
+    assert "realtime" in fresh.journal.startup_unresolved_roles
 
 
 # ---------------------------------------------------------------------------
@@ -224,7 +224,7 @@ def test_06_abnormal_exit_stays_unknown() -> None:
         worker_start=worker_start,
     )
     fresh = _runtime()
-    assert "realtime" in fresh._unsafe_roles
+    assert "realtime" in fresh.journal.unsafe_roles
     assert path.exists()
 
 
@@ -247,15 +247,15 @@ def test_07_clean_receipt_survives_main_crash_and_is_recoverable() -> None:
         worker_start=worker_start,
     )
     fresh = _runtime()
-    assert not fresh._unsafe_roles
+    assert not fresh.journal.unsafe_roles
     assert not path.exists()
 
 
 def test_08_clean_receipt_roundtrip_on_live_worker() -> None:
     """真实回执写入：激活后的 worker 干净退出必须把 active 转为 clean。"""
     runtime = _runtime()
-    runtime._claim_fence("realtime", runtime.source)
-    runtime._activate_fence("realtime", os.getpid())
+    runtime.journal.claim_fence("realtime", runtime.source)
+    runtime.journal.activate_fence("realtime", os.getpid())
     path = _paths(runtime)[0]
     record = json.loads(path.read_text(encoding="utf-8"))
     assert record["phase"] == "active"
@@ -268,8 +268,8 @@ def test_08_clean_receipt_roundtrip_on_live_worker() -> None:
 def test_09_clean_receipt_requires_matching_worker_identity() -> None:
     """回执不得被非持有 worker 冒领：身份不匹配即拒绝改写。"""
     runtime = _runtime()
-    runtime._claim_fence("realtime", runtime.source)
-    runtime._activate_fence("realtime", os.getpid())
+    runtime.journal.claim_fence("realtime", runtime.source)
+    runtime.journal.activate_fence("realtime", os.getpid())
     path = _paths(runtime)[0]
     record = json.loads(path.read_text(encoding="utf-8"))
     record["worker_pid"] = record["worker_pid"] + 1
@@ -290,7 +290,7 @@ def test_10_reused_pid_with_stale_start_tick_is_recoverable() -> None:
     _dead_pid, dead_start = _dead_identity()
     # 存活 PID + 陈旧 start-tick = PID 被复用的死亡所有者。
     _marker(path, phase="reserved", owner_pid=os.getpid(), owner_start=dead_start)
-    recovered = runtime._recover_safe_fences("realtime", _paths(runtime))
+    recovered = runtime.journal.recover_safe_fences("realtime", _paths(runtime))
     assert recovered
     assert not path.exists()
 
@@ -311,7 +311,7 @@ def test_10b_foreign_boot_or_namespace_evidence_is_never_reclaimed() -> None:
             boot_id=boot,
             namespace=ns,
         )
-        assert not runtime._recover_safe_fences("realtime", _paths(runtime)), tag
+        assert not runtime.journal.recover_safe_fences("realtime", _paths(runtime)), tag
         assert path.exists(), tag
         path.unlink()
 
@@ -330,7 +330,7 @@ def test_11_concurrent_reservation_is_exclusive() -> None:
     def attempt(name: str, runtime: SinkRuntime) -> None:
         barrier.wait()
         try:
-            runtime._claim_fence("realtime", source)
+            runtime.journal.claim_fence("realtime", source)
             results.append(f"{name}:ok")
         except BaseException as exc:  # noqa: BLE001 - 记录竞争结局
             results.append(f"{name}:{type(exc).__name__}")
@@ -365,7 +365,7 @@ def test_12_legacy_corrupt_and_symlink_evidence_is_never_cleared() -> None:
     _fence_dir().mkdir(parents=True, exist_ok=True)
     legacy.write_text("realtime:" + "a" * 64 + "\n", encoding="utf-8")
     fresh = _runtime()
-    assert "realtime" in fresh._unsafe_roles
+    assert "realtime" in fresh.journal.unsafe_roles
     assert legacy.exists()
     legacy.unlink()
 
@@ -373,7 +373,7 @@ def test_12_legacy_corrupt_and_symlink_evidence_is_never_cleared() -> None:
     runtime = _runtime()
     path = _paths(runtime)[0]
     path.write_text("{not json", encoding="utf-8")
-    assert not runtime._recover_safe_fences("realtime", _paths(runtime))
+    assert not runtime.journal.recover_safe_fences("realtime", _paths(runtime))
     assert path.exists()
     path.unlink()
 
@@ -381,7 +381,7 @@ def test_12_legacy_corrupt_and_symlink_evidence_is_never_cleared() -> None:
     target = _fence_dir() / "elsewhere.json"
     _marker(target, phase="reserved", owner_pid=owner_pid, owner_start=owner_start)
     path.symlink_to(target)
-    assert not runtime._recover_safe_fences("realtime", _paths(runtime))
+    assert not runtime.journal.recover_safe_fences("realtime", _paths(runtime))
     path.unlink()
     target.unlink()
 
@@ -398,7 +398,7 @@ def test_13_historical_target_markers_are_observed_after_reload() -> None:
     _marker(old_paths[0], phase="reserved", owner_pid=owner_pid, owner_start=owner_start)
     # Reload 后物理目标改为 5021：旧目标证据仍纳入同 Service/角色回收。
     fresh = _runtime(port=5021)
-    assert not fresh._unsafe_roles
+    assert not fresh.journal.unsafe_roles
     assert not old_paths[0].exists()
 
 
@@ -429,9 +429,9 @@ def test_14_one_unsafe_role_does_not_block_the_other_role() -> None:
     runtime = SinkRuntime(source)
     runtime._mark_unsafe("realtime")
     # reliable 角色仍可正常预约真实端点归属。
-    runtime._claim_fence("reliable", runtime.source)
-    assert runtime._fence_owned["reliable"]
-    assert "reliable" not in runtime._unsafe_roles
+    runtime.journal.claim_fence("reliable", runtime.source)
+    assert runtime.journal.fence_owned["reliable"]
+    assert "reliable" not in runtime.journal.unsafe_roles
     # 管理面事件记录保持可用。
     runtime.record("WORKER_EXITED", "realtime", "ERROR")
     assert any(event.code == "WORKER_EXITED" for event in runtime._events)
@@ -445,7 +445,7 @@ def test_14_one_unsafe_role_does_not_block_the_other_role() -> None:
 def test_15_unactivated_discard_refuses_tampered_evidence() -> None:
     """未激活围栏清理必须校验 token 与完整身份（cb3e2fa84）。"""
     runtime = _runtime()
-    runtime._claim_fence("realtime", runtime.source)
+    runtime.journal.claim_fence("realtime", runtime.source)
     path = _paths(runtime)[0]
     # 归属冲突：标记被其他所有者替换（token 不匹配）。
     _marker(
@@ -456,10 +456,10 @@ def test_15_unactivated_discard_refuses_tampered_evidence() -> None:
         owner_start=_live_start(),
     )
     with pytest.raises(RestartRequiredError):
-        runtime._discard_unactivated_fence("realtime")
+        runtime.journal.discard_unactivated_fence("realtime")
     assert path.exists(), "身份不符的证据绝不能被清理"
     assert json.loads(path.read_text(encoding="utf-8"))["token"] == "foreign-takeover"
-    assert "realtime" in runtime._unsafe_roles
+    assert "realtime" in runtime.journal.unsafe_roles
 
 
 def test_16_partial_rollback_never_deletes_replaced_evidence(
@@ -493,10 +493,10 @@ def test_16_partial_rollback_never_deletes_replaced_evidence(
                 raise FileExistsError(17, "File exists", str(name))
         return real_open(name, flags, *args, **kwargs)
 
-    monkeypatch.setattr("sink_service.infrastructure.runtime.os.open", racing_open)
+    monkeypatch.setattr("sink_service.infrastructure.ownership.os.open", racing_open)
     with pytest.raises(OSError):
-        runtime._claim_fence("realtime", source)
+        runtime.journal.claim_fence("realtime", source)
     monkeypatch.undo()
     record = json.loads(paths[0].read_text(encoding="utf-8"))
     assert record["token"] == "foreign-takeover", "回滚绝不能误删替换后的他人证据"
-    assert "realtime" in runtime._unsafe_roles
+    assert "realtime" in runtime.journal.unsafe_roles

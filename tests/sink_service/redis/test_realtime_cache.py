@@ -24,7 +24,8 @@ import pytest
 
 from contracts.sample_batch import SampleBatch, SampleItem
 from sink_service.application.delivery_point import DeliveryPoint
-from sink_service.application.realtime import BatchOutcome, RealtimeEngine
+from sink_service.application.realtime import RealtimeEngine
+from sink_service.domain.value_objects.outcome import BatchOutcome
 from sink_service.infrastructure.adapters.inbound.nats_consumer import NatsRealtimeIngress
 
 pytestmark = [pytest.mark.unit, pytest.mark.functional, pytest.mark.mock_service]

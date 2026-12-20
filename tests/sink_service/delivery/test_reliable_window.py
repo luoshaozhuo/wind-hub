@@ -13,7 +13,7 @@ import nats
 import pytest
 from nats.js.api import ConsumerConfig, DiscardPolicy, StorageType
 
-from sink_service.application.realtime import BatchOutcome
+from sink_service.domain.value_objects.outcome import BatchOutcome
 from sink_service.infrastructure.adapters.inbound.reliable_message import BoundedPull
 from tests.sink_service.kafka.kafka_producer_fake import build_producer_env
 from tests.sink_service.kafka.test_iec104_reliable_projection import _batch, _runtime, _table

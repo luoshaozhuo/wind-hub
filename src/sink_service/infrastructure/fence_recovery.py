@@ -19,7 +19,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sink_service.infrastructure.runtime import SinkRuntime
+from sink_service.infrastructure.ownership import OwnershipJournal
 
 _TICKET = re.compile(r"[A-Za-z0-9._-]{6,128}\Z")
 
@@ -127,14 +127,14 @@ def recover_operator_active_fences(
     ):
         raise ValueError("exact owner token and configuration hash are required")
 
-    runtime = SinkRuntime
+    runtime = OwnershipJournal
     with _exclusive_directory(directory):
-        boot_id, namespace = runtime._host_identity()
+        boot_id, namespace = runtime.host_identity()
         if not boot_id or not namespace:
             raise RuntimeError("local process identity is not verifiable")
         candidates: list[tuple[Path, dict[str, object]]] = []
         for path in sorted(directory.glob("*.owner")):
-            record = runtime._read_fence(path)
+            record = runtime.read_fence(path)
             if record.get("service_id") != service_id or record.get("role") != role:
                 continue
             candidates.append((path, record))
@@ -149,8 +149,8 @@ def recover_operator_active_fences(
         for path, record in candidates:
             same_namespace = record.get("pid_namespace") == namespace
             owner_exited = (
-                runtime._pid_has_exited(record.get("owner_pid"), record.get("owner_start"))
-                and runtime._pid_has_exited(record.get("worker_pid"), record.get("worker_start"))
+                runtime.pid_has_exited(record.get("owner_pid"), record.get("owner_start"))
+                and runtime.pid_has_exited(record.get("worker_pid"), record.get("worker_start"))
                 if same_namespace
                 else (
                     stopped_hostname != ""

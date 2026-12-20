@@ -13,7 +13,7 @@ from sink_service.application.business_projection import HistoricalPointTable
 from sink_service.application.delivery_point import DeliveryPoint, project_value, target_value
 from sink_service.application.latency_window import LatencyWindow
 from sink_service.application.ports.output import BatchWriter
-from sink_service.domain.value_objects.outcome import BatchOutcome as BatchOutcome
+from sink_service.domain.value_objects.outcome import BatchOutcome
 
 
 class RealtimeEngine:

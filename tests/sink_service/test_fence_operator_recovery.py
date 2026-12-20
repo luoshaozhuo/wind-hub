@@ -253,7 +253,7 @@ def test_owner_marker_records_only_verifiable_docker_hostname(
 ) -> None:
     runtime = _runtime()
     monkeypatch.setenv("HOSTNAME", "b" * 12)
-    runtime._claim_fence("realtime", runtime.source)
+    runtime.journal.claim_fence("realtime", runtime.source)
     owner = json.loads(_paths(runtime)[0].read_text(encoding="utf-8"))
     assert owner["container_id_prefix"] == "b" * 12
 

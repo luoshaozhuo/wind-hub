@@ -15,9 +15,9 @@ from contracts.sample_batch import SampleBatch, SampleItem
 from sink_service.application.delivery_point import DeliveryPoint, original_payload
 from sink_service.application.latency_window import LatencyWindow
 from sink_service.application.ports.reliable import ReliableMessagePort
-from sink_service.application.realtime import BatchOutcome
 from sink_service.domain.services.reliable_policy import classify_settlement, select_reliable
 from sink_service.domain.value_objects.delivery_definition import DeliveryDefinition
+from sink_service.domain.value_objects.outcome import BatchOutcome
 
 logger = logging.getLogger(__name__)
 

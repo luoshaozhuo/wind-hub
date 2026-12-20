@@ -3,27 +3,23 @@
 from __future__ import annotations
 
 import asyncio
-import fcntl
 import hashlib
 import json
 import logging
 import multiprocessing
-import os
 import time
 import uuid
 from collections import deque
-from collections.abc import Iterator
-from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from multiprocessing.connection import Connection
 from multiprocessing.process import BaseProcess
-from pathlib import Path
 from typing import Any
 
 from core.application.runtime_reload import RestartRequiredError
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
-from sink_service.infrastructure.quota_config import physical_sink_endpoints
+from sink_service.infrastructure.ipc import read_response, wait_response
+from sink_service.infrastructure.ownership import OwnershipJournal
 from sink_service.infrastructure.runtime_config import RuntimeSinkPlan, sink_plan
 from sink_service.infrastructure.worker_process import (
     MAX_IPC_FRAME_BYTES,
@@ -77,339 +73,10 @@ class SinkRuntime:
         self._next_event_id = 0
         self._retry_after: dict[str, float] = {}
         self._retries: dict[str, int] = {}
-        # These are conservative crash evidence, not external protocol fencing.
-        # The authoritative uniqueness boundary is Configuration's topology gate.
-        semantics = Path(os.environ.get("WIND_HUB_SINK_SEMANTICS_DIR", "/app/data/sink/semantics"))
-        self._fence_dir = semantics.parent / "fences"
-        self._fence_owned: dict[str, tuple[Path, ...]] = {}
-        self._fence_tokens: dict[str, str] = {}
-        self._unsafe_roles: set[str] = set()
-        for role in _ROLES:
-            try:
-                paths = self._owner_evidence_paths(role, source)
-                legacy = self._fence_dir / (
-                    f"{hashlib.sha256(f'{self.plan.service_id}:{role}'.encode()).hexdigest()}.owner"
-                )
-                recovered = (
-                    not self._fence_dir.is_symlink()
-                    and not legacy.exists()
-                    and self._recover_safe_fences(role, paths)
-                )
-            except (OSError, RuntimeError, ValueError):
-                recovered = False
-            if not recovered:
-                # A damaged or inaccessible local journal disables only the
-                # affected data-plane role, never the Main management RPC.
-                self._unsafe_roles.add(role)
-        self._startup_unresolved_roles = set(self._unsafe_roles)
-
-    @staticmethod
-    def _process_start(pid: int) -> str | None:
-        """Linux PID start tick disambiguates a dead PID from a reused PID."""
-        try:
-            fields = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
-            return fields.rsplit(")", 1)[1].strip().split()[19]
-        except (OSError, IndexError, ValueError):
-            return None
-
-    @staticmethod
-    def _host_identity() -> tuple[str, str]:
-        try:
-            boot_id = Path("/proc/sys/kernel/random/boot_id").read_text(encoding="ascii").strip()
-            namespace = os.readlink("/proc/self/ns/pid")
-        except OSError:
-            return "", ""
-        return boot_id, namespace
-
-    @staticmethod
-    def _read_fence(path: Path) -> dict[str, Any]:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
-        with os.fdopen(fd, "r", encoding="utf-8") as source:
-            value = json.load(source)
-        if not isinstance(value, dict):
-            raise ValueError("Sink owner marker is not a mapping")
-        return value
-
-    @classmethod
-    def _pid_has_exited(cls, pid: Any, start: Any) -> bool:
-        if type(pid) is not int or pid < 1 or not isinstance(start, str) or not start:
-            return False
-        current = cls._process_start(pid)
-        if current is not None:
-            return current != start
-        # /proc may be unavailable for reasons other than process death.
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            return True
-        except (PermissionError, OSError):
-            return False
-        return False
-
-    @contextmanager
-    def _ownership_lock(self) -> Iterator[None]:
-        """Serialize ownership journal mutations within one shared filesystem."""
-        self._fence_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        if self._fence_dir.is_symlink():
-            raise RuntimeError("Sink fence directory cannot be a symlink")
-        fd = os.open(
-            self._fence_dir / ".ownership.lock",
-            os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW,
-            0o600,
-        )
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX)
-            yield
-        finally:
-            fcntl.flock(fd, fcntl.LOCK_UN)
-            os.close(fd)
-
-    def _recover_safe_fences(self, role: str, paths: tuple[Path, ...]) -> bool:
-        with self._ownership_lock():
-            return self._recover_safe_fences_locked(role, paths)
-
-    def _recover_safe_fences_locked(self, role: str, paths: tuple[Path, ...]) -> bool:
-        """Reclaim only a pre-I/O reservation or a durable clean shutdown.
-
-        Every former process must have exited in the same trusted PID
-        namespace and boot epoch. Legacy, active, partial or malformed
-        evidence is never silently cleared.
-        """
-        existing = [path for path in paths if path.exists()]
-        if not existing:
-            return True
-        try:
-            records = [self._read_fence(path) for path in existing]
-        except (OSError, ValueError):
-            return False
-        first = records[0]
-        token = first.get("token")
-        phase = first.get("phase")
-        boot_id, namespace = self._host_identity()
-        if (
-            not isinstance(token, str)
-            or not token
-            or phase not in ("reserved", "clean")
-            or not boot_id
-            or not namespace
-            or any(
-                item.get("version") != 1
-                or item.get("phase") != phase
-                or item.get("token") != token
-                or item.get("role") != role
-                or item.get("service_id") != self.plan.service_id
-                or item.get("owner_pid") != first.get("owner_pid")
-                or item.get("owner_start") != first.get("owner_start")
-                or item.get("boot_id") != boot_id
-                or item.get("pid_namespace") != namespace
-                for item in records
-            )
-        ):
-            return False
-        if not self._pid_has_exited(first.get("owner_pid"), first.get("owner_start")):
-            return False
-        if phase == "clean":
-            if any(
-                item.get("worker_pid") != first.get("worker_pid")
-                or item.get("worker_start") != first.get("worker_start")
-                for item in records
-            ):
-                return False
-            if not self._pid_has_exited(first.get("worker_pid"), first.get("worker_start")):
-                return False
-        # A reserved marker precedes activation; a clean marker was emitted
-        # only after the worker's native I/O quota and connections settled.
-        try:
-            for path in existing:
-                path.unlink()
-            self._sync_fence_directory()
-        except OSError:
-            return False
-        return True
-
-    def _sync_fence_directory(self) -> None:
-        directory_fd = os.open(self._fence_dir, os.O_RDONLY | os.O_DIRECTORY)
-        try:
-            os.fsync(directory_fd)
-        finally:
-            os.close(directory_fd)
-
-    def _owner_evidence_paths(self, role: str, source: CurrentRuntimeConfig) -> tuple[Path, ...]:
-        """Also observe prior physical targets owned by this same Service."""
-        paths = set(self._fence_paths(role, source))
-        if self._fence_dir.is_dir() and not self._fence_dir.is_symlink():
-            for candidate in self._fence_dir.glob("*.owner"):
-                if candidate in paths:
-                    continue
-                try:
-                    record = self._read_fence(candidate)
-                except (OSError, ValueError):
-                    continue
-                if record.get("service_id") == self.plan.service_id and record.get("role") == role:
-                    paths.add(candidate)
-        return tuple(sorted(paths))
-
-    def _fence_paths(self, role: str, source: CurrentRuntimeConfig) -> tuple[Path, ...]:
-        plan = sink_plan(source)
-        endpoints = physical_sink_endpoints(plan, source.config.sink.targets, role)
-        return tuple(
-            self._fence_dir / f"{hashlib.sha256(endpoint.encode()).hexdigest()}.owner"
-            for endpoint in sorted(set(endpoints.values()))
-        )
-
-    def _claim_fence(self, role: str, source: CurrentRuntimeConfig) -> None:
-        with self._ownership_lock():
-            self._claim_fence_locked(role, source)
-
-    def _claim_fence_locked(self, role: str, source: CurrentRuntimeConfig) -> None:
-        if role in self._unsafe_roles:
-            raise RestartRequiredError(f"Sink {role} previous I/O not released")
-        if role in self._fence_owned:
-            raise RestartRequiredError(f"Sink {role} already owns physical endpoints")
-        self._fence_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        if self._fence_dir.is_symlink():
-            raise RuntimeError("Sink fence directory cannot be a symlink")
-        boot_id, namespace = self._host_identity()
-        owner_start = self._process_start(os.getpid())
-        if not boot_id or not namespace or owner_start is None:
-            raise RuntimeError("Sink cannot prove its local process identity")
-        token = uuid.uuid4().hex
-        marker = {
-            "version": 1,
-            "phase": "reserved",
-            "token": token,
-            "role": role,
-            "service_id": self.plan.service_id,
-            "config_hash": source.config_hash,
-            "owner_pid": os.getpid(),
-            "owner_start": owner_start,
-            "boot_id": boot_id,
-            "pid_namespace": namespace,
-        }
-        # Docker's default hostname is the immutable container-ID prefix.
-        # Without that identity, cross-namespace recovery remains unavailable.
-        hostname = os.environ.get("HOSTNAME", "").lower()
-        if (
-            len(hostname) >= 12
-            and len(hostname) <= 64
-            and all(character in "0123456789abcdef" for character in hostname)
-        ):
-            marker["container_id_prefix"] = hostname
-        payload = json.dumps(marker, separators=(",", ":"), sort_keys=True) + "\n"
-        paths = self._fence_paths(role, source)
-        claimed: list[Path] = []
-        try:
-            for path in paths:
-                fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
-                claimed.append(path)
-                with os.fdopen(fd, "w", encoding="utf-8") as output:
-                    output.write(payload)
-                    output.flush()
-                    os.fsync(output.fileno())
-            self._sync_fence_directory()
-        except BaseException:
-            # No worker has been spawned and therefore no target I/O exists.
-            # Delete only paths this reservation created, never an incumbent.
-            try:
-                for path in claimed:
-                    record = self._read_fence(path)
-                    if (
-                        record.get("token") != token
-                        or record.get("service_id") != self.plan.service_id
-                        or record.get("role") != role
-                        or record.get("phase") != "reserved"
-                    ):
-                        raise RestartRequiredError("Sink partial reservation evidence changed")
-                for path in reversed(claimed):
-                    path.unlink()
-                if claimed:
-                    self._sync_fence_directory()
-            except (OSError, ValueError, RestartRequiredError):
-                self._unsafe_roles.add(role)
-            raise
-        self._fence_owned[role] = tuple(claimed)
-        self._fence_tokens[role] = token
-
-    def _activate_fence(self, role: str, worker_pid: int) -> None:
-        """Persist the actual worker PID before allowing native I/O to start."""
-        worker_start = self._process_start(worker_pid)
-        if not worker_start:
-            raise RuntimeError("Sink worker PID cannot be verified")
-        token = self._fence_tokens[role]
-        for path in self._fence_owned[role]:
-            record = self._read_fence(path)
-            if record.get("token") != token or record.get("phase") != "reserved":
-                raise RestartRequiredError("Sink owner reservation was replaced")
-            record["phase"] = "active"
-            record["worker_pid"] = worker_pid
-            record["worker_start"] = worker_start
-            fd = os.open(path, os.O_WRONLY | os.O_TRUNC | os.O_NOFOLLOW)
-            with os.fdopen(fd, "w", encoding="utf-8") as output:
-                output.write(json.dumps(record, separators=(",", ":"), sort_keys=True) + "\n")
-                output.flush()
-                os.fsync(output.fileno())
-        self._sync_fence_directory()
-
-    def _discard_unactivated_fence(self, role: str) -> None:
-        with self._ownership_lock():
-            self._discard_unactivated_fence_locked(role)
-
-    def _discard_unactivated_fence_locked(self, role: str) -> None:
-        """Only legal when the spawn activation gate was never signaled."""
-        paths = self._fence_owned.get(role, ())
-        token = self._fence_tokens.get(role)
-        if paths and not token:
-            self._unsafe_roles.add(role)
-            raise RestartRequiredError("Sink unactivated owner token is missing")
-        try:
-            for path in paths:
-                record = self._read_fence(path)
-                if (
-                    record.get("version") != 1
-                    or record.get("token") != token
-                    or record.get("service_id") != self.plan.service_id
-                    or record.get("role") != role
-                    or record.get("phase") not in ("reserved", "active")
-                ):
-                    raise RestartRequiredError("Sink unactivated owner evidence changed")
-            for path in paths:
-                path.unlink()
-            if paths:
-                self._sync_fence_directory()
-        except (OSError, ValueError, RestartRequiredError):
-            # Unknown ownership must never be silently reclaimed.
-            self._unsafe_roles.add(role)
-            raise
-        self._fence_owned.pop(role, None)
-        self._fence_tokens.pop(role, None)
-
-    def _release_fence(self, role: str) -> None:
-        with self._ownership_lock():
-            self._release_fence_locked(role)
-
-    def _release_fence_locked(self, role: str) -> None:
-        paths = self._fence_owned.get(role)
-        if paths is None or role in self._unsafe_roles:
-            raise RestartRequiredError(f"Sink {role} native I/O safety not confirmed")
-        token = self._fence_tokens[role]
-        for path in paths:
-            record = self._read_fence(path)
-            if (
-                record.get("version") != 1
-                or record.get("token") != token
-                or record.get("service_id") != self.plan.service_id
-                or record.get("role") != role
-            ):
-                raise RestartRequiredError("Sink owner evidence changed before release")
-        for path in paths:
-            path.unlink()
-        if paths:
-            self._sync_fence_directory()
-        del self._fence_owned[role]
-        del self._fence_tokens[role]
+        self.journal = OwnershipJournal(source, lambda: self.plan.service_id, _ROLES)
 
     def _mark_unsafe(self, role: str) -> None:
-        self._unsafe_roles.add(role)
+        self.journal.unsafe_roles.add(role)
         self.record("NATIVE_IO_FENCE_UNKNOWN", role, "ERROR")
 
     def record(self, code: str, detail: str, severity: str = "INFO") -> None:
@@ -420,21 +87,6 @@ class SinkRuntime:
 
     def events(self) -> tuple[SinkEvent, ...]:
         return tuple(self._events)
-
-    @staticmethod
-    def _read(connection: Connection) -> dict[str, Any]:
-        data = json.loads(connection.recv_bytes(MAX_IPC_FRAME_BYTES))
-        if not isinstance(data, dict):
-            raise ValueError("invalid Sink worker IPC response")
-        return data
-
-    @staticmethod
-    async def _wait_response(connection: Connection, timeout: float) -> dict[str, Any]:
-        # Poll times out without leaving an untracked blocked recv thread.
-        available = await asyncio.to_thread(connection.poll, timeout)
-        if not available:
-            raise TimeoutError("Sink worker IPC timed out; operation result UNKNOWN")
-        return await asyncio.to_thread(SinkRuntime._read, connection)
 
     async def _launch(
         self,
@@ -458,7 +110,7 @@ class SinkRuntime:
                 selected.config_hash,
                 tuple(sorted(stopped_ids)),
                 activation_gate,
-                tuple(str(path) for path in self._fence_paths(role, selected)),
+                tuple(str(path) for path in self.journal.fence_paths(role, selected)),
             ),
             name=f"sink-{role}",
             daemon=False,
@@ -467,7 +119,7 @@ class SinkRuntime:
             # Child preflights read-only dependencies without a physical claim.
             # It cannot open native target I/O until Main commits its PID fence.
             process.start()
-            prepared = await self._wait_response(main_pipe, 20.0)
+            prepared = await wait_response(main_pipe, 20.0)
             if (
                 prepared.get("type") != "PREPARED"
                 or prepared.get("role") != role
@@ -476,10 +128,10 @@ class SinkRuntime:
                 raise RuntimeError(f"Sink {role} preflight failed: {prepared}")
             if not process.is_alive() or process.pid is None:
                 raise RuntimeError(f"Sink {role} preflight process exited")
-            self._claim_fence(role, selected)
+            self.journal.claim_fence(role, selected)
             if not process.is_alive():
                 raise RuntimeError(f"Sink {role} preflight worker exited before activation")
-            self._activate_fence(role, process.pid)
+            self.journal.activate_fence(role, process.pid)
             activation_gate.set()
         except BaseException:
             main_pipe.close()
@@ -493,15 +145,15 @@ class SinkRuntime:
                     process.kill()
                     await asyncio.to_thread(process.join, 5.0)
             if (
-                role in self._fence_owned
+                role in self.journal.fence_owned
                 and not activation_gate.is_set()
                 and (not spawned or not process.is_alive())
             ):
                 try:
-                    self._discard_unactivated_fence(role)
+                    self.journal.discard_unactivated_fence(role)
                 except (OSError, ValueError, RestartRequiredError):
                     self._mark_unsafe(role)
-            elif role in self._fence_owned or role in self._unsafe_roles:
+            elif role in self.journal.fence_owned or role in self.journal.unsafe_roles:
                 self._mark_unsafe(role)
             if spawned and not process.is_alive():
                 process.close()
@@ -514,7 +166,7 @@ class SinkRuntime:
         else:
             self._children[role] = child
         try:
-            response = await self._wait_response(main_pipe, 20.0)
+            response = await wait_response(main_pipe, 20.0)
             if response.get("type") != "READY" or response.get("role") != role:
                 raise RuntimeError(f"Sink {role} child did not confirm READY: {response}")
             if response.get("generation") != selected.config_hash:
@@ -536,7 +188,7 @@ class SinkRuntime:
             return
         if not await asyncio.to_thread(child.connection.poll, 0):
             raise RuntimeError("prior Sink IPC operation remains unsettled")
-        response = await asyncio.to_thread(self._read, child.connection)
+        response = await asyncio.to_thread(read_response, child.connection)
         if response.get("request_id") != child.uncertain_request_id:
             raise RuntimeError("Sink worker IPC response association mismatch")
         child.uncertain_request_id = ""
@@ -585,7 +237,7 @@ class SinkRuntime:
                 asyncio.to_thread(child.connection.send_bytes, encoded), timeout=2.0
             )
             try:
-                response = await self._wait_response(child.connection, timeout)
+                response = await wait_response(child.connection, timeout)
             except TimeoutError:
                 # Do not re-issue a side-effecting command until its original
                 # response has been reaped. UNKNOWN is not confirmed failure.
@@ -635,29 +287,29 @@ class SinkRuntime:
                 await asyncio.sleep(1)
                 continue
             for role in _ROLES:
-                if role in self._unsafe_roles:
+                if role in self.journal.unsafe_roles:
                     # Retry only startup evidence that has become provably
                     # safe. UNKNOWN incurred by a running worker is sticky
                     # until its native I/O is independently accounted for.
-                    if role not in self._startup_unresolved_roles:
+                    if role not in self.journal.startup_unresolved_roles:
                         continue
-                    legacy = self._fence_dir / (
+                    legacy = self.journal.fence_dir / (
                         f"{hashlib.sha256(f'{self.plan.service_id}:{role}'.encode()).hexdigest()}.owner"
                     )
                     try:
                         recovered = (
-                            not self._fence_dir.is_symlink()
+                            not self.journal.fence_dir.is_symlink()
                             and not legacy.exists()
-                            and self._recover_safe_fences(
-                                role, self._owner_evidence_paths(role, self.source)
+                            and self.journal.recover_safe_fences(
+                                role, self.journal.owner_evidence_paths(role, self.source)
                             )
                         )
                     except (OSError, RuntimeError, ValueError):
                         recovered = False
                     if not recovered:
                         continue
-                    self._startup_unresolved_roles.discard(role)
-                    self._unsafe_roles.discard(role)
+                    self.journal.startup_unresolved_roles.discard(role)
+                    self.journal.unsafe_roles.discard(role)
                     self.record("CLEAN_FENCE_RECOVERED", role)
                 child = self._children.get(role)
                 if child is None:
@@ -680,8 +332,8 @@ class SinkRuntime:
                         await asyncio.to_thread(child.process.join, 0)
                         if child.process.exitcode == 0:
                             try:
-                                self._unsafe_roles.discard(role)
-                                self._release_fence(role)
+                                self.journal.unsafe_roles.discard(role)
+                                self.journal.release_fence(role)
                             except (OSError, RuntimeError, RestartRequiredError):
                                 self._mark_unsafe(role)
                             else:
@@ -758,8 +410,8 @@ class SinkRuntime:
                         await asyncio.to_thread(child.process.join, 5.0)
                         if child.process.is_alive() or child.process.exitcode != 0:
                             raise RuntimeError(f"Sink {role} native I/O shutdown was not confirmed")
-                        self._unsafe_roles.discard(role)
-                        self._release_fence(role)
+                        self.journal.unsafe_roles.discard(role)
+                        self.journal.release_fence(role)
                     except Exception as exc:
                         self._mark_unsafe(role)
                         errors.append(exc)
@@ -799,7 +451,7 @@ class SinkRuntime:
                 raise LookupError("Delivery does not exist")
             if not task.enabled:
                 raise ValueError("Delivery disabled in Configuration")
-            if task.mode in self._unsafe_roles:
+            if task.mode in self.journal.unsafe_roles:
                 raise RuntimeError("Sink target native I/O ownership is fenced UNKNOWN")
             child = self._children.get(task.mode)
             if child is None:
@@ -845,8 +497,8 @@ class SinkRuntime:
                     raise RestartRequiredError(
                         f"Sink {role} has not safely released its native I/O"
                     )
-                self._unsafe_roles.discard(role)
-                self._release_fence(role)
+                self.journal.unsafe_roles.discard(role)
+                self.journal.release_fence(role)
             except BaseException:
                 self._mark_unsafe(role)
                 raise
@@ -886,7 +538,7 @@ class SinkRuntime:
         async with self._operations:
             if not self._started or self._closed:
                 raise RuntimeError("Sink supervisor cannot Reload while stopped")
-            if self._unsafe_roles or self._reload_quarantined:
+            if self.journal.unsafe_roles or self._reload_quarantined:
                 raise RestartRequiredError("Sink native ownership is fenced UNKNOWN")
             old_source, old_plan = self.source, self.plan
             old_stops = set(self._stopped_tasks)
@@ -988,7 +640,7 @@ class SinkRuntime:
             self._started
             and not self._closed
             and not self._reload_quarantined
-            and not self._unsafe_roles
+            and not self.journal.unsafe_roles
             and all(
                 (child := self._children.get(role)) is not None
                 and child.process.is_alive()
@@ -1060,7 +712,7 @@ class SinkRuntime:
         )
         if item is None:
             return "UNKNOWN"
-        if item.mode in self._unsafe_roles:
+        if item.mode in self.journal.unsafe_roles:
             return "UNKNOWN"
         child = self._children.get(item.mode)
         if child is None or not child.process.is_alive():

@@ -6,7 +6,7 @@ import asyncio
 from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from typing import Any, TypeVar
 
-from sink_service.application.realtime import BatchOutcome
+from sink_service.domain.value_objects.outcome import BatchOutcome
 
 T = TypeVar("T")
 

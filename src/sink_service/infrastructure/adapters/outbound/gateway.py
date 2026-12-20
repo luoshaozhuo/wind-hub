@@ -13,7 +13,7 @@ from contracts import industrial_gateway_pb2 as gateway
 from contracts import industrial_gateway_pb2_grpc as gateway_rpc
 from contracts.scalar_codec import encode_scalar
 from sink_service.application.delivery_point import DeliveryPoint
-from sink_service.application.realtime import BatchOutcome
+from sink_service.domain.value_objects.outcome import BatchOutcome
 
 logger = logging.getLogger(__name__)
 

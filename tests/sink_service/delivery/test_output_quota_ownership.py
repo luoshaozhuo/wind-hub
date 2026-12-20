@@ -12,7 +12,7 @@ import asyncio
 import pytest
 
 from sink_service.application.output_quota import OutputQuota
-from sink_service.application.realtime import BatchOutcome
+from sink_service.domain.value_objects.outcome import BatchOutcome
 
 pytestmark = [pytest.mark.module, pytest.mark.reliability]
 
