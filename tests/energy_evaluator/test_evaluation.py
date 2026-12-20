@@ -10,9 +10,11 @@ from energy_evaluator.domain.services.energy import (
     Power,
     Price,
     integrate,
+    price_windows,
     settle_period,
     tier_charges,
 )
+from energy_evaluator.domain.services.events import Settlement, Timing
 from energy_evaluator.infrastructure.adapters.outbound.conditions import (
     Variable,
     compile_conditions,
@@ -96,3 +98,29 @@ def test_violation_cancel_recovery_and_gap() -> None:
     assert window.append(35, 50, triggered=False, recovered=False, valid=False) == Segment(
         23, 35, True, True
     )
+
+
+def test_price_window_boundaries() -> None:
+    clock = Timing(0, 20, 0, 1)
+    contract = Settlement(
+        "contract",
+        (0, 20),
+        "UTC",
+        True,
+        1,
+        "energy",
+        None,
+        None,
+        "CNY",
+        "origin",
+        0,
+        0,
+        "import",
+        (),
+    )
+    assert price_windows(clock, contract, True, [(0, 10, 0, 1), (10, 20, 0, 2)]) == {
+        (0, 10): (Price(0, 1),),
+        (10, 20): (Price(0, 2),),
+    }
+    with pytest.raises(ValueError, match="价窗重叠"):
+        price_windows(clock, contract, True, [(9, 20, 0, 2), (0, 10, 0, 1)])

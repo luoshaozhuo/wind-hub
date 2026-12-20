@@ -1555,7 +1555,7 @@ sequenceDiagram
 
 变量租约冲突与写入资格使用本地规则。应用层持有设备锁并协调租约，协议适配器负责实际读写。旧代不得继续写入。
 
-下面列示当前仓库全部 40 个 Gateway Python 源文件，设计责任以第 5.2～5.5 节为准；不得新增占位目录。
+下面列示 Gateway 源文件，设计责任以第 5.2～5.5 节为准；不得新增占位目录。
 
 ```text
 src/industrial_gateway/
@@ -1573,6 +1573,7 @@ src/industrial_gateway/
 ├── domain/
 │   ├── entities/
 │   │   ├── __init__.py
+│   │   ├── lease.py
 │   │   └── server_lifecycle.py
 │   └── __init__.py
 ├── infrastructure/

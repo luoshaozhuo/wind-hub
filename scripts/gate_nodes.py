@@ -63,7 +63,13 @@ def reconcile(directory: Path, source: str) -> dict[str, str]:
         if data["source"] != source or not source:
             raise ValueError("mixed candidates")
         if data["collection"]:
-            if inventory or data["exit"] or not data["nodes"] or "tests" not in data["command"]:
+            if (
+                inventory
+                or data["exit"]
+                or not data["nodes"]
+                or data["command"][1:]
+                != ["-p", "scripts.gate_nodes", "tests", "--collect-only", "-q"]
+            ):
                 raise ValueError("expected one full collection")
             inventory = data["nodes"]
         else:

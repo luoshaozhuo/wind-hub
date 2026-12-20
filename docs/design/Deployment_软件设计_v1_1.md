@@ -979,6 +979,7 @@ src/
     __init__.py
     service.py       # 公共接口及装配
     domain/services/policy.py       # 依赖顺序、归属及安装条件
+    application/use_cases/plan.py       # 计划、资源预算与主机观测绑定
     application/use_cases/lifecycle.py  # 单机回读及多机回执顺序
     infrastructure/config/settings.py  # 引擎及输入文件绑定
     infrastructure/adapters/outbound/docker.py  # 引擎操作

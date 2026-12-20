@@ -1,13 +1,17 @@
 """真实 SQLite 事务、重启与复核冲突验证。"""
 
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
+from threading import Barrier
+from unittest.mock import patch
 
 import pytest
 
 from contracts import energy_evaluator_config_pb2 as cfg
 from contracts import energy_evaluator_pb2 as rpc
+from energy_evaluator.infrastructure.adapters.outbound import ledger as backend
 from energy_evaluator.infrastructure.adapters.outbound.ledger import (
     Checkpoint,
     ConflictError,
@@ -20,6 +24,14 @@ pytestmark = pytest.mark.module
 
 
 def test_atomic_recovery(tmp_path: Path) -> None:
+    _exercise_review(tmp_path, concurrent=False)
+
+
+def test_concurrent_review(tmp_path: Path) -> None:
+    _exercise_review(tmp_path, concurrent=True)
+
+
+def _exercise_review(tmp_path: Path, *, concurrent: bool) -> None:
     path = tmp_path / "result.db"
     task = cfg.EvaluationTask(id="t", rule_id="r")
     task.options.target_ids.append("f")
@@ -84,7 +96,43 @@ def test_atomic_recovery(tmp_path: Path) -> None:
         )
         with pytest.raises(PermissionError):
             ledger.review(req, actor="reviewer", adopt=False, at=11)
+        if concurrent:
+            encode = backend.encode
+
+            def fail_review(value, *args, **kwargs):
+                if isinstance(value, rpc.ReviewRecord):
+                    raise ValueError("review serialization")
+                return encode(value, *args, **kwargs)
+
+            with (
+                patch.object(backend, "encode", fail_review),
+                pytest.raises(ValueError, match="review serialization"),
+            ):
+                ledger.review(req, actor="reviewer", adopt=True, at=11)
+            assert not ledger.detail("f", new).reviews
+            assert ledger.db.execute("SELECT result_id FROM ee_selection").fetchone()[0] == old
+            start = Barrier(2, timeout=5)
+            payload = req.SerializeToString()
+
+            def submit(identifier: str):
+                request = rpc.ReviewRequest.FromString(payload)
+                request.request_id = identifier
+                start.wait()
+                try:
+                    return ledger.review(request, actor="reviewer", adopt=True, at=11)
+                except ConflictError:
+                    return None
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results = list(pool.map(submit, ["1", "competing"]))
+            assert results.count(None) == 1
+            assert len(ledger.detail("f", new).reviews) == 1
+            req.request_id = "competing" if results[0] is None else "1"
+            with pytest.raises(PermissionError):
+                ledger.review(req, actor="reviewer", adopt=False, at=12)
         reply = ledger.review(req, actor="reviewer", adopt=True, at=11)
+        if concurrent:
+            assert reply in results
         after = ledger.detail("f", new)
         assert after.summary.effective_verdict == "PASS"
         assert after.summary.original_verdict == "FAIL"

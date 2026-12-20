@@ -840,8 +840,10 @@ Python 3.12。模块根目录为 `src/energy_evaluator/`。入口 `main.py` 组�
 
 | 运行职责 | 实现入口 |
 | --- | --- |
+| 计价窗口与计量 | `domain/services/energy.py` |
+| 对象授权 | `application/use_cases/access.py` |
 | 规则编译 | `infrastructure/adapters/inbound/plans.py` |
-| 批次推进 | `application/use_cases/ingest.py` |
+| 批次推进与账期回放 | `application/use_cases/ingest.py` |
 | 在线接入 | `infrastructure/ingestion.py` |
 | 跟踪窗口 | `domain/services/tracking.py` |
 | 连续计量 | `domain/services/continuous.py` |

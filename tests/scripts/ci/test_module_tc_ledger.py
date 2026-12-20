@@ -535,13 +535,18 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
         "TC-02": (
             "tests/energy_evaluator/test_response.py::test_symmetric_step[-1]",
             "tests/energy_evaluator/test_response.py::test_timeout_and_missing",
+            "tests/energy_evaluator/test_response.py::test_independent_selection_clocks",
         ),
         "TC-03": (
             "tests/energy_evaluator/test_evaluation.py::test_violation_cancel_recovery_and_gap",
             "tests/energy_evaluator/test_evaluation.py::test_positive_energy_and_gap",
+            "tests/energy_evaluator/test_evaluation.py::test_price_window_boundaries",
         ),
         "TC-04": ("tests/energy_evaluator/test_history.py::test_history_replay",),
-        "TC-05": ("tests/energy_evaluator/test_ledger.py::test_atomic_recovery",),
+        "TC-05": (
+            "tests/energy_evaluator/test_ledger.py::test_atomic_recovery",
+            "tests/energy_evaluator/test_ledger.py::test_concurrent_review",
+        ),
         "TC-07": ("tests/energy_evaluator/test_ingest.py::test_recovery",),
         "TC-09": ("tests/energy_evaluator/test_service.py::test_live_tasks_and_evidence",),
     },
@@ -692,10 +697,9 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
     "data_generator": {},
     "energy_evaluator": {
         "TC-01": "依据版本交界、重叠及热更新矩阵",
-        "TC-02/remaining": "20.0 与 20.1 秒保持时长独立计时核对",
+        "TC-02/remaining": "全场与逐机窗口及风速质量失效对账",
         "TC-03/remaining": "月界及跨条款区间并集",
         "TC-04/remaining": "丢回执幂等及跨对象合格率",
-        "TC-05/remaining": "并发首条复核冲突",
         "TC-06": "30 台设备 10 Hz 十分钟及 P99",
         "TC-07/remaining": "外部进程终止与断流组合",
         "TC-08": "撤权隔离及下游控制请求计数",

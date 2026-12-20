@@ -1222,6 +1222,7 @@ src/configuration_service/
 │   ├── adapters/
 │   │   ├── inbound/
 │   │   │   ├── __init__.py
+│   │   │   ├── changes.py
 │   │   │   └── server.py
 │   │   └── __init__.py
 │   ├── persistence/

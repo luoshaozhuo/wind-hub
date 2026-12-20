@@ -46,3 +46,15 @@ def test_timeout_and_missing() -> None:
     assert wind_statistics([Sample(t * 1000, 0, 0, 9 + t) for t in range(3)]) == pytest.approx(
         (10, 0.1, 1)
     )
+
+
+def test_independent_selection_clocks() -> None:
+    """分别让保持和风稳成为较长约束，末个有效样本严格超过阈值才入选。"""
+    for hold, stable in ((20000, 19000), (19000, 20000), (20000, 20000)):
+        rule = replace(RULE, hold_ms=hold, stable_ms=stable)
+        for last in (19900, 20000, 20100):
+            rows = [
+                Sample(t, 1200 if 0 <= t <= last else 1000, 1000, 10)
+                for t in range(-1000, 21001, 100)
+            ]
+            assert evaluate_step(rows, 0, rule).selected is (last == 20100)

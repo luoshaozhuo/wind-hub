@@ -900,17 +900,19 @@ Python 3.12。模块根目录为 `src/web_server/`。`main.py` 负责进程入�
 
 | 运行职责 | 实现入口 |
 | --- | --- |
-| 身份与会话 | `infrastructure/adapters/inbound/access.py` |
+| 身份与会话 | `application/use_cases/access.py`、`infrastructure/persistence/sessions.py` |
 | 工作库事务 | `infrastructure/persistence/workspace.py` |
 | 策略审批 | `application/use_cases/approval.py` |
-| 部署操作 | `infrastructure/adapters/inbound/deployment.py` |
-| 监控与状态判定 | `domain/services/monitoring.py` |
-| 告警、故障及录波 | `infrastructure/persistence/alarms.py` |
+| 部署操作 | `application/use_cases/deployment.py`、`infrastructure/adapters/outbound/deployment.py` |
+| 监控与状态判定 | `infrastructure/monitoring.py`、`domain/services/monitoring.py`、`infrastructure/persistence/monitoring.py` |
+| 告警、故障及录波 | `domain/services/alarms.py`、`infrastructure/persistence/alarms.py` |
 | 控制与评价 | `infrastructure/adapters/inbound/energy.py` |
 | 分析计算 | `domain/services/compute.py` |
+| 隔离计算传输 | `infrastructure/adapters/outbound/arrow_process.py` |
+| 配置发布 | `infrastructure/adapters/outbound/publication.py` |
 | 归档复核 | `application/use_cases/exploration.py` |
 | 治理 | `infrastructure/adapters/inbound/governance.py` |
-| 操作审计 | `infrastructure/adapters/inbound/routes.py` |
+| 操作审计 | `infrastructure/adapters/inbound/routes.py`、`infrastructure/persistence/operations.py`、`infrastructure/persistence/store.py` |
 
 ### 5.4.1 技术选型与依赖边界
 

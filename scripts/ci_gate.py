@@ -117,7 +117,11 @@ def _python(*args: str) -> list[str]:
 
 def _python_module(module: str, *args: str) -> list[str]:
     """使用当前解释器执行 Python module。"""
-    if module == "pytest" and os.environ.get("WIND_GATE_NODES"):
+    if (
+        module == "pytest"
+        and os.environ.get("WIND_GATE_NODES")
+        and "PYTEST_CURRENT_TEST" not in os.environ
+    ):
         if os.environ.get("WIND_GATE_SOURCE") != _clean_revision():
             raise ValueError("node ledger must match the clean candidate")
         return [sys.executable, "-m", module, "-p", "scripts.gate_nodes", *args]
@@ -513,9 +517,15 @@ def _review_result(module: str, review: Path | None, source: str | None) -> str:
             nodes = [case.get("name") for case in suite.findall("testcase")]
             if (
                 not nodes
-                or not all(nodes)
+                or not all(node and node.strip() for node in nodes)
                 or len(set(nodes)) != len(nodes)
                 or nodes != entry["nodes"]
+            ):
+                return "BLOCKED"
+            if any(int(suite.get(key, "0")) for key in ("failures", "errors")):
+                return "FAIL"
+            if int(suite.get("skipped", "0")) or int(suite.get("tests", str(len(nodes)))) != len(
+                nodes
             ):
                 return "BLOCKED"
             result, counts = verdict_from_junit(path)
@@ -607,10 +617,14 @@ def _stage(
                 code = subprocess.run(
                     command, cwd=cwd, stdout=out, stderr=subprocess.STDOUT, check=False
                 ).returncode
-                out.write(f"\nexit={code}\n".encode())
+                digest = _digest(report) if report.is_file() else "-"
+                out.write(f"\nreport_sha256={digest}\nexit={code}\n".encode())
             print(log.read_text(errors="replace"))
         lines = _original(root, log.name).read_text(errors="replace").splitlines()
         if len(lines) < 3 or lines[0] != binding or not lines[-1].startswith("exit="):
+            return "FAIL"
+        digest = _digest(_original(root, report.name)) if report.is_file() else "-"
+        if lines[-2] != f"report_sha256={digest}":
             return "FAIL"
         code = int(lines[-1][5:])
         status = "PASS"
@@ -620,7 +634,10 @@ def _stage(
             elif not report.exists():
                 status = "FAIL"
             else:
-                status, _ = verdict_from_junit(_original(root, report.name))
+                try:
+                    status, _ = verdict_from_junit(_original(root, report.name))
+                except (ET.ParseError, ValueError, OSError):
+                    return "FAIL"
                 if code and not (code == 5 and status == "NOT_RUN"):
                     status = "FAIL"
         elif code:
@@ -648,6 +665,11 @@ def _modules_accepted(data: dict[str, dict[str, str]], sha: str, base: Path | No
                 return False
             root = (base / entry["bundle"]).resolve(strict=True)
             if not root.is_relative_to(base.resolve()) or _bundle(root) != entry["digest"]:
+                return False
+            if (
+                module in _REVIEWS
+                and _digest(_original(base, entry["review"])) != entry["review_sha256"]
+            ):
                 return False
             for stage, commands in _plan(module).items():
                 status = (
@@ -701,6 +723,7 @@ def module_gate(module: str, part: str, record: Path | None, review: Path | None
                 "bundle": root.name,
                 "digest": _bundle(root),
                 "review": str(review.resolve().relative_to(record.parent)) if review else "",
+                "review_sha256": _digest(review) if review and review.is_file() else "",
             }
             record.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
         return passed
