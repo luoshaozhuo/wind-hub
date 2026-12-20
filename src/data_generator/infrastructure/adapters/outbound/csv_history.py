@@ -159,12 +159,23 @@ async def iter_records(
                 )
 
 
+def resolve_history(root: Path, relative: str) -> Path:
+    if not relative or Path(relative).is_absolute():
+        raise GeneratorError("history path must be relative")
+    base = (root / "history").resolve()
+    candidate = (root / relative).resolve()
+    if not candidate.is_relative_to(base):
+        raise GeneratorError("history path escapes authorized history directory")
+    return candidate
+
+
 class CsvHistoryReader:
     """Production history port implementation."""
 
     def iter_records(
         self,
-        source: Path,
+        root: Path,
+        relative: str,
         start: datetime,
         end: datetime,
         *,
@@ -174,7 +185,7 @@ class CsvHistoryReader:
         point_types: Mapping[tuple[str, str], str],
     ) -> AsyncIterator[ReplayRecord]:
         return iter_records(
-            source,
+            resolve_history(root, relative),
             start,
             end,
             read_batch_size=read_batch_size,

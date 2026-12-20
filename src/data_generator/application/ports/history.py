@@ -13,7 +13,8 @@ from data_generator.application.replay import ReplayRecord
 class HistoryReaderPort(Protocol):
     def iter_records(
         self,
-        source: Path,
+        root: Path,
+        relative: str,
         start: datetime,
         end: datetime,
         *,

@@ -2,229 +2,26 @@
 
 from __future__ import annotations
 
-import asyncio
-import json
-import os
 import shlex
 import sys
-from dataclasses import replace
-from pathlib import Path
 from typing import Any
 
-import grpc
 import typer
-from google.protobuf.json_format import MessageToDict
 from typer import _click as click
 from typer.core import TyperGroup
 
 from cli.configuration_commands import configuration
-from cli.deployment_config import _deployment_settings
+from cli.deployment_commands import deployment
 from cli.network_commands import net
 from cli.rpc_commands import rpc
-from contracts import common_pb2 as common_pb
-from contracts import common_pb2_grpc as common_rpc
-from core.infrastructure.service_endpoint import validate_service_endpoint
-from deployment import service as deployment_service
+from cli.service_commands import services
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
-services = typer.Typer(help="Inspect and manage business OCI services.")
-deployment = typer.Typer(help="Deploy or inspect the isolated business Compose project.")
 app.add_typer(rpc)
 app.add_typer(net, name="net")
 app.add_typer(configuration, name="config")
 app.add_typer(services, name="service")
 app.add_typer(deployment, name="deploy")
-
-
-def _deployment_call(operation: Any, *args: Any, **kwargs: Any) -> Any:
-    """Only the CLI translates domain failures to terminal exit semantics."""
-    try:
-        return operation(*args, **kwargs)
-    except deployment_service.DeploymentExecutionError as exc:
-        raise typer.Exit(code=exc.code) from exc
-    except (deployment_service.DeploymentError, OSError, ValueError) as exc:
-        raise typer.BadParameter(str(exc)) from exc
-
-
-@services.command("status")
-def status(
-    endpoint: str = typer.Option(..., "--endpoint", help="business host:port"),
-    token_env: str | None = typer.Option(None, "--token-env"),
-) -> None:
-    """Read actual current Common service health."""
-    validate_service_endpoint(endpoint)
-    token = os.environ.get(token_env, "") if token_env else ""
-    if token_env and len(token) < 32:
-        raise typer.BadParameter("service caller Bearer token is missing")
-    metadata = (("authorization", f"Bearer {token}"),) if token else None
-
-    async def invoke() -> dict[str, Any]:
-        async with grpc.aio.insecure_channel(endpoint) as channel:
-            stub = common_rpc.CommonServiceStub(channel)
-            info, health = await asyncio.gather(
-                stub.GetServiceInfo(
-                    common_pb.Empty(),
-                    timeout=10,
-                    metadata=metadata,
-                ),
-                stub.GetServiceStatus(
-                    common_pb.Empty(),
-                    timeout=10,
-                    metadata=metadata,
-                ),
-            )
-            return {
-                "service": MessageToDict(info, preserving_proto_field_name=True),
-                "status": MessageToDict(health, preserving_proto_field_name=True),
-            }
-
-    try:
-        print(json.dumps(asyncio.run(invoke()), indent=2, ensure_ascii=False))
-    except (grpc.RpcError, ValueError, OSError) as exc:
-        raise typer.BadParameter(str(exc)) from exc
-
-
-@services.command("compose")
-def compose(
-    action: str = typer.Argument(..., help="up, stop, start, ps, logs"),
-    service: str = typer.Argument(..., help="explicit business service name"),
-    config: Path | None = typer.Option(None, "--config"),
-) -> None:
-    """Operate one authorized service through the Deployment application."""
-
-    def execute() -> None:
-        deployment_service.validate_service_selection(action, service)
-        deployment_service.operate_service(action, service, _deployment_settings(config))
-
-    _deployment_call(execute)
-
-
-@deployment.command("validate")
-def deploy_validate(
-    config: Path | None = typer.Option(None, "--config"),
-) -> None:
-    """Validate Compose and live Configuration through shared deployment logic."""
-    _deployment_call(lambda: deployment_service.validate(_deployment_settings(config)))
-
-
-@deployment.command("plan")
-def deploy_plan(
-    config: Path | None = typer.Option(None, "--config"),
-) -> None:
-    """List declared business services."""
-    plan = _deployment_call(lambda: deployment_service.plan(_deployment_settings(config)))
-    print(json.dumps(plan))
-
-
-@deployment.command("managed")
-def deploy_managed(
-    action: str = typer.Argument(..., help="plan, install, start, stop"),
-    names: list[str] = typer.Argument(..., help="Services from one project"),
-    digest: str = typer.Option("", "--digest"),
-    limits: list[str] | None = typer.Option(None, "--limit", help="service:millicpu:memory_bytes"),
-    infra: list[str] | None = typer.Option(None, "--managed-infra", help="service:kind"),
-    config: Path | None = typer.Option(None, "--config"),
-) -> None:
-    """Preview or execute an explicit lifecycle action against a confirmed plan."""
-
-    def execute() -> dict[str, Any]:
-        resources = []
-        for item in limits or ():
-            name, cpu, memory = item.split(":")
-            resources.append((name, int(cpu), int(memory)))
-        instances = []
-        for item in infra or ():
-            name, kind = item.split(":")
-            instances.append((name, kind))
-        settings = replace(
-            _deployment_settings(config),
-            managed_infrastructure=tuple(instances),
-            resource_limits=tuple(resources),
-        )
-        if action == "plan" and not digest:
-            return deployment_service.managed_plan(names, settings)
-        operations = {
-            "install": deployment_service.create_stopped,
-            "start": deployment_service.start_managed,
-            "stop": deployment_service.stop_managed,
-        }
-        if action not in operations or not digest:
-            raise deployment_service.DeploymentError(
-                "expected plan or explicit action with --digest"
-            )
-        return operations[action](names, digest, settings)
-
-    print(json.dumps(_deployment_call(execute)))
-
-
-@deployment.command("up")
-def deploy_up(
-    names: list[str] | None = typer.Argument(None, help="Explicit business service names"),
-    all_services: bool = typer.Option(False, "--all", help="All configured business services"),
-    config: Path | None = typer.Option(None, "--config"),
-) -> None:
-    """Start requested business services using the shared safe deployment contract."""
-    _deployment_call(
-        lambda: deployment_service.up(
-            list(names or []), all_services=all_services, settings=_deployment_settings(config)
-        )
-    )
-
-
-@deployment.command("status")
-def deploy_status(
-    config: Path | None = typer.Option(None, "--config"),
-) -> None:
-    """Inspect only business Compose services."""
-    _deployment_call(lambda: deployment_service.status(_deployment_settings(config)))
-
-
-@deployment.command("down")
-def deploy_down(
-    confirm: bool = typer.Option(False, "--yes", help="Explicitly stop the business project"),
-    config: Path | None = typer.Option(None, "--config"),
-) -> None:
-    """Stop business project without deleting persistent data."""
-    _deployment_call(
-        lambda: deployment_service.down(confirm=confirm, settings=_deployment_settings(config))
-    )
-
-
-@services.command("info")
-def service_info(
-    endpoint: str = typer.Option(..., "--endpoint"),
-    token_env: str | None = typer.Option(None, "--token-env"),
-) -> None:
-    """Read stable Common service identity without inferring Docker health."""
-    validate_service_endpoint(endpoint)
-    token = os.environ.get(token_env, "") if token_env else ""
-    if token_env and len(token) < 32:
-        raise typer.BadParameter("service caller Bearer token is missing")
-    metadata = (("authorization", f"Bearer {token}"),) if token else None
-    try:
-        with grpc.insecure_channel(endpoint) as channel:
-            reply = common_rpc.CommonServiceStub(channel).GetServiceInfo(
-                common_pb.Empty(),
-                timeout=10,
-                metadata=metadata,
-            )
-        print(
-            json.dumps(MessageToDict(reply, preserving_proto_field_name=True), ensure_ascii=False)
-        )
-    except (grpc.RpcError, ValueError, OSError) as exc:
-        raise typer.BadParameter(str(exc)) from exc
-
-
-@services.command("reload")
-def reload_service(
-    service_id: str = typer.Argument(...),
-    endpoint: str = typer.Option(..., "--endpoint"),
-    token_env: str = typer.Option(..., "--token-env"),
-) -> None:
-    """Use the same explicitly authorized RPC as config reload."""
-    from cli.configuration_commands import service_reload
-
-    service_reload(service_id, endpoint=endpoint, token_env=token_env)
 
 
 def _command_tree(command: click.Command) -> dict[str, Any]:

@@ -15,8 +15,10 @@ from typing import Any
 import pytest
 
 from data_generator.domain.model import GeneratorError
-from data_generator.domain.scenario import resolve_history
-from data_generator.infrastructure.adapters.outbound.csv_history import iter_records
+from data_generator.infrastructure.adapters.outbound.csv_history import (
+    iter_records,
+    resolve_history,
+)
 
 pytestmark = [pytest.mark.module, pytest.mark.reliability, pytest.mark.invalid_records]
 

@@ -1816,6 +1816,8 @@ flowchart TD
 
 ## 5.1 工程目录结构
 
+main 仅负责命令组注册、交互分派和退出。服务操作由 service_commands 处理，部署命令由 deployment_commands 解析选项并翻译部署库异常。配置装配与命令执行分离，部署库不依赖终端配置。
+
 命令层解析选择、确认和退出状态。部署参数由调用方转换，部署库不得反向读取 CLI 配置。Watch 中断在背压和远端已结束时仍需验证退出码、资源释放和显式恢复。命令验收按 TC 分别记录，不能用订阅结果替代诊断覆盖。
 
 采用命令模式。部署操作只调用共享库的公共接口。Watch 临时接管主线程中断信号，退出恢复原处理器。中断应取消远端订阅，退出码为 130。单端点测试不能替代 TC-06 全部验收。
@@ -1827,7 +1829,9 @@ src/cli/
 ├── __init__.py
 ├── __main__.py
 ├── configuration_commands.py
+├── deployment_commands.py
 ├── deployment_config.py
+├── service_commands.py
 ├── main.py
 ├── network_commands.py
 ├── rpc_commands.py

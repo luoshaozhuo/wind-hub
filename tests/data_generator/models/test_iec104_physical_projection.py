@@ -7,7 +7,8 @@ from types import SimpleNamespace
 import pytest
 
 from core.domain import BusinessPointId, Point, PointAccess, Quantity, Unit
-from data_generator.application.physical_engine import PhysicalEngine, _encode_iec104_physical
+from data_generator.application.output_mapping import encode_iec104_physical
+from data_generator.application.physical_engine import PhysicalEngine
 from data_generator.application.settings import _scenario
 from data_generator.domain.model import GeneratorError, Scalar
 from data_generator.domain.scenario import Scenario
@@ -23,15 +24,15 @@ def test_scaled_power_is_quantized_in_configured_native_units(
     engineering: float, expected: int
 ) -> None:
     metadata = {"iec104_scaled": {"scale": 1000.0, "offset": 0.0}}
-    value = _encode_iec104_physical(engineering, metadata)
+    value = encode_iec104_physical(engineering, metadata)
     assert type(value) is int
     assert value == expected
 
 
 def test_scaled_power_obeys_declared_offset_and_even_tie_rounding() -> None:
     metadata = {"iec104_scaled": {"scale": 1000.0, "offset": 100.0}}
-    assert _encode_iec104_physical(1600.0, metadata) == 2
-    assert _encode_iec104_physical(2600.0, metadata) == 2
+    assert encode_iec104_physical(1600.0, metadata) == 2
+    assert encode_iec104_physical(2600.0, metadata) == 2
 
 
 @pytest.mark.parametrize(
@@ -51,26 +52,26 @@ def test_scaled_power_rejects_unencodable_values(
     value: Scalar, metadata: dict[str, object]
 ) -> None:
     with pytest.raises(GeneratorError, match="IEC104 scaled measurement"):
-        _encode_iec104_physical(value, metadata)
+        encode_iec104_physical(value, metadata)
 
 
 @pytest.mark.parametrize(("value", "expected"), [(0, False), (1, True), (True, True)])
 def test_single_point_maps_only_declared_boolean_states(value: int | bool, expected: bool) -> None:
-    assert _encode_iec104_physical(value, {"iec104_single": True}) is expected
+    assert encode_iec104_physical(value, {"iec104_single": True}) is expected
 
 
 @pytest.mark.parametrize("value", [-1, 2, 0.0, 1.0, "1"])
 def test_single_point_rejects_ambiguous_states(value: Scalar) -> None:
     with pytest.raises(GeneratorError, match="boolean state"):
-        _encode_iec104_physical(value, {"iec104_single": True})
+        encode_iec104_physical(value, {"iec104_single": True})
 
 
 def test_other_protocol_physical_outputs_keep_original_precision() -> None:
-    assert _encode_iec104_physical(1499.3, {"data_type": "float32"}) == 1499.3
+    assert encode_iec104_physical(1499.3, {"data_type": "float32"}) == 1499.3
 
 
 def test_signed_negative_point_scale_is_not_implicitly_clipped() -> None:
-    encoded = _encode_iec104_physical(500.0, {"iec104_scaled": {"scale": -100.0, "offset": 0.0}})
+    encoded = encode_iec104_physical(500.0, {"iec104_scaled": {"scale": -100.0, "offset": 0.0}})
     assert encoded == -5
 
 
@@ -234,7 +235,7 @@ def test_runtime_scenario_binds_stock_iec104_asdu_projection_from_point_table(
     [(1_500_250.0, 1500.25), (0.0, 0.0), (-2000.0, -2.0)],
 )
 def test_iec104_float_asdu_uses_declared_source_unit(engineering: float, expected: float) -> None:
-    assert _encode_iec104_physical(
+    assert encode_iec104_physical(
         engineering,
         {"iec104_float": {"scale": 1000.0, "offset": 0.0}},
     ) == pytest.approx(expected)
@@ -243,7 +244,7 @@ def test_iec104_float_asdu_uses_declared_source_unit(engineering: float, expecte
 @pytest.mark.parametrize("value", [float("nan"), float("inf"), True, "5"])
 def test_iec104_float_asdu_rejects_invalid_physical_value(value: Scalar) -> None:
     with pytest.raises(GeneratorError, match="IEC104 floating measurement"):
-        _encode_iec104_physical(value, {"iec104_float": {"scale": 1000.0, "offset": 0.0}})
+        encode_iec104_physical(value, {"iec104_float": {"scale": 1000.0, "offset": 0.0}})
 
 
 @pytest.mark.asyncio

@@ -28,7 +28,7 @@ from data_generator.domain.model import (
     OutputTarget,
     Scalar,
 )
-from data_generator.domain.scenario import Scenario, resolve_history
+from data_generator.domain.scenario import Scenario
 from data_generator.domain.services.inputs import (
     WEATHER_INPUTS,
     validate_input,
@@ -564,7 +564,8 @@ class Runtime:
         first_time: datetime | None = None
         epoch = 0.0
         async for record in self._history_reader.iter_records(
-            resolve_history(bound.root, source["file"]),
+            bound.root,
+            source["file"],
             start,
             end,
             read_batch_size=int(limits.get("read_batch_size", 1000)),

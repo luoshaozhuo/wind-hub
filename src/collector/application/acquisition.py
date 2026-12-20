@@ -15,6 +15,7 @@ from typing import Any, TypeVar
 
 from collector.domain.value_objects.plan import AcquisitionPlan as AcquisitionPlan
 from collector.domain.value_objects.plan import DevicePlan as DevicePlan
+from collector.domain.value_objects.plan import apply_intent
 from core.application import (
     InterrogationRequest,
     ListenHandle,
@@ -109,9 +110,9 @@ class DeviceWorker:
                 if self.desired_state == "START":
                     if self._needs_reconnect:
                         await self._recover()
-                    if self._inflight is not None and not self._inflight.done():
-                        self.actual_state = "ISOLATED"
-                    elif not self._needs_reconnect:
+                    # Queue health checks behind a bounded read. Sampling _inflight
+                    # before acquiring the lock can starve a watchdog at the poll rate.
+                    if not self._needs_reconnect:
                         if self.driver.is_open() and not await self._check_health():
                             await self._recover()
                         if (
@@ -301,6 +302,8 @@ class DeviceWorker:
         self.last_error = ""
 
     def _mark_running(self) -> None:
+        if self._needs_reconnect or self._closed or self.desired_state != "START":
+            return
         if self._recovery_started is not None:
             if self.telemetry is not None:
                 self.telemetry.observe_milliseconds(
@@ -368,6 +371,8 @@ class DeviceWorker:
                 )
             try:
                 async with self._lock:
+                    if self._needs_reconnect or self._closed or self.desired_state != "START":
+                        return
                     # A poll slot is a scheduling target, not the protocol I/O
                     # deadline. A slow but healthy response skips subsequent
                     # slots without forcing a reconnect or overlapping reads.
@@ -705,26 +710,15 @@ class CollectorAcquisition:
                 )
             ):
                 raise ValueError("Collector runtime timeouts must be finite and positive")
-            candidate = {(str(item.device.device_id), item.task_id): item for item in plan.devices}
-            if len(candidate) != len(plan.devices):
-                raise ValueError("duplicate Collector acquisition identity")
-            identities = [key[0] for key in candidate]
-            if len(identities) != len(set(identities)):
-                raise ValueError("one device cannot have two Collector acquisition owners")
-
+            candidate, retained = plan.changes({key: w.plan for key, w in self._workers.items()})
             # Build all new drivers before taking any live device out of service.
             # No network I/O or callbacks are started while preparing.
             replaced: dict[tuple[str, str], DeviceWorker] = {}
             stable: dict[tuple[str, str], DeviceWorker] = {}
             for key, desired in candidate.items():
-                old = self._workers.get(key)
-                if old is not None:
-                    base = replace(old.plan, desired_state=desired.desired_state)
-                    if old.plan.mode == "poll" and desired.mode == "poll":
-                        base = replace(base, interval=desired.interval)
-                    if base == desired:
-                        stable[key] = old
-                        continue
+                if key in retained:
+                    stable[key] = self._workers[key]
+                    continue
                 # Stage replacement workers idle. No new callback is allowed
                 # until the complete device generation has committed.
                 planned = replace(desired, desired_state="STOP")
@@ -830,32 +824,15 @@ class CollectorAcquisition:
             # Commit is synchronous after all potentially blocking operations.
             # Unchanged workers retain their Session and in-memory Task intent.
             committed = {**stable, **replaced}
-            for key, worker in stable.items():
+            for key, worker in committed.items():
                 desired = candidate[key]
                 worker.permitted = desired.desired_state == "START"
-                next_state = (
-                    "START"
-                    if worker.permitted and intents.get(desired.task_id) == "START"
-                    else "STOP"
-                )
-                worker.plan = replace(desired, desired_state=next_state)
-                worker.desired_state = next_state
+                worker.plan = apply_intent(desired, intents)
+                worker.desired_state = worker.plan.desired_state
                 worker.timeout = plan.read_timeout
                 worker.connect_timeout = plan.connect_timeout
                 worker.watchdog_interval = plan.watchdog_interval
                 worker.health_timeout = plan.health_timeout
-                worker.applied_revision = revision
-                worker._wake.set()
-            for key, worker in replaced.items():
-                desired = candidate[key]
-                worker.permitted = desired.desired_state == "START"
-                next_state = (
-                    "START"
-                    if worker.permitted and intents.get(desired.task_id) == "START"
-                    else "STOP"
-                )
-                worker.plan = replace(desired, desired_state=next_state)
-                worker.desired_state = next_state
                 worker.applied_revision = revision
                 worker._wake.set()
             self._task_intents = intents
