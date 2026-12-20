@@ -11,19 +11,18 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
+from commander.application.admission import check_capacity, replay
+from commander.application.command_write import CommandWriter, SerialWriteError
 from commander.application.control import CommandControl
-from commander.application.device_queue import QueueEntry, select_batch
+from commander.application.device_queue import QueueEntry, drain_device, select_batch
+from commander.application.io_ownership import Permits, Sessions, confirm_remote
 from commander.application.ports.write import (
     AuthorizedWriteSession,
     OperationCheck,
-    SendDeniedError,
     SessionFactory,
-    SettlementSession,
-    WriteSession,
 )
 from commander.application.settlement import (
     IsolationEvidence,
-    failure_code,
     serial_terminal_changes,
 )
 from commander.domain.command import (
@@ -32,30 +31,14 @@ from commander.domain.command import (
     CommandResult,
     CommandSpec,
     CommandState,
-    request_fingerprint,
 )
 from core.application.protocol_contract import (
-    ProtocolCapability,
     ProtocolWrite,
     ProtocolWriteResult,
     WriteOutcome,
 )
 
 logger = logging.getLogger(__name__)
-
-
-class _SerialWriteError(Exception):
-    def __init__(
-        self,
-        results: tuple[ProtocolWriteResult, ...],
-        cause: Exception,
-        *,
-        current_unconfirmed: bool,
-    ) -> None:
-        super().__init__(str(cause))
-        self.results = results
-        self.cause = cause
-        self.current_unconfirmed = current_unconfirmed
 
 
 class QueuedExecutor:
@@ -98,33 +81,28 @@ class QueuedExecutor:
         self._control = control
         self._admission_lock = asyncio.Lock()
         self._admissions: set[asyncio.Task[tuple[AcceptedCommand, ...]]] = set()
-        self._factory = session_factory
+        self._pool = Sessions(session_factory, idle_timeout)
         self._authorize = authorize
-        self._operation_check = operation_check
+        self._writer = CommandWriter(control, authorize, operation_check, time.monotonic)
         self._prepare_write = prepare_write
-        self._gate = asyncio.Semaphore(global_capacity)
+        self._permits = Permits(global_capacity)
         self._queue_timeout = queue_timeout
         self._connect_timeout = connect_timeout
         self._write_timeout = write_timeout
         self._device_batch_limit = max_queued_batches_per_device
         self._global_batch_limit = max_queued_batches_global
-        self._idle_timeout = idle_timeout
         self._max_batch_points = max_batch_points
         self._max_request_id_bytes = max_request_id_bytes
         self._idle_tasks: dict[str, asyncio.Task[None]] = {}
         self._deadline_tasks: set[asyncio.Task[None]] = set()
-        self._idle_closing: set[str] = set()
         self._queues: dict[str, deque[QueueEntry]] = defaultdict(deque)
         self._workers: dict[str, asyncio.Task[None]] = {}
         self._entries: dict[str, QueueEntry] = {}
-        self._sessions: dict[str, WriteSession] = {}
         self._blocked: set[str] = set(initially_blocked)
         self._recovered_blocked: set[str] = set(initially_blocked)
         self._reloading: set[str] = set()
         self._native: set[asyncio.Task[Any]] = set()
         self._native_by_device: dict[str, set[asyncio.Task[Any]]] = defaultdict(set)
-        self._isolation_tasks: dict[str, asyncio.Task[None]] = {}
-        self._retained_permits: dict[str, int] = defaultdict(int)
         self._closing_connections: dict[str, str] = {}
         self._evidence = IsolationEvidence()
         self._auto_recovery: set[asyncio.Task[bool]] = set()
@@ -171,11 +149,7 @@ class QueuedExecutor:
         async with self._admission_lock:
             previous = await self._control.get_request(request_id, caller_id)
             if previous:
-                if request_fingerprint([item.command.spec for item in previous]) != (
-                    request_fingerprint(commands)
-                ):
-                    raise FileExistsError("request_id already belongs to different commands")
-                return tuple(result.command for result in previous)
+                return replay(previous, commands)
             if self._closed or self._fatal:
                 raise RuntimeError("dispatcher unavailable")
             if not self._storage_admission_open:
@@ -183,34 +157,19 @@ class QueuedExecutor:
             if len(commands) > self._max_batch_points:
                 raise OverflowError("batch point limit exceeded")
             for item in commands:
-                await self._check_operation(item, caller_id)
+                await self._writer.check_operation(item, caller_id)
             if self._closed or self._fatal or not self._storage_admission_open:
                 raise RuntimeError("admission closed while checking permission")
-            counts: dict[str, int] = defaultdict(int)
-            for spec in commands:
-                if spec.expires_at is not None and spec.expires_at <= datetime.now(UTC):
-                    raise ValueError("expires_at is in the past")
-                if spec.device_id in self._reloading or spec.device_id in self._blocked:
-                    raise RuntimeError("device unavailable for control")
-                if not self._authorize(spec):
-                    raise PermissionError("command device/point/config reference is not authorized")
-                # Reject invalid values before admitting them to the in-memory journal.
-                self._prepare_write(spec)
-                counts[spec.device_id] += 1
-            for device_id in counts:
-                pending = {
-                    (item.command.caller_id, item.command.request_id)
-                    for item in self._queues[device_id]
-                }
-                if len(pending) >= self._device_batch_limit:
-                    raise OverflowError("per-device pending batch capacity exceeded")
-            pending_global = {
-                (item.command.caller_id, item.command.request_id)
-                for queue in self._queues.values()
-                for item in queue
-            }
-            if len(pending_global) >= self._global_batch_limit:
-                raise OverflowError("global pending batch capacity exceeded")
+            counts = check_capacity(
+                commands,
+                self._queues,
+                self._device_batch_limit,
+                self._global_batch_limit,
+                self._reloading,
+                self._blocked,
+                self._authorize,
+                self._prepare_write,
+            )
             loop = asyncio.get_running_loop()
             started = time.monotonic()
             # Commit all T1 events durably before registering device workers.
@@ -327,12 +286,9 @@ class QueuedExecutor:
                     if not await self.isolate_device(device_id):
                         failed.add(device_id)
                     continue
-                session = self._sessions.get(device_id)
+                session = self._pool.active.get(device_id)
                 if session is not None:
-                    closing: asyncio.Task[None] | None = self._isolation_tasks.get(device_id)
-                    if closing is None:
-                        closing = asyncio.create_task(session.close())
-                        self._isolation_tasks[device_id] = closing
+                    closing = self._pool.close_task(device_id, session)
                     try:
                         await asyncio.wait_for(
                             asyncio.shield(closing),
@@ -342,8 +298,8 @@ class QueuedExecutor:
                         self._blocked.add(device_id)
                         failed.add(device_id)
                     else:
-                        self._isolation_tasks.pop(device_id, None)
-                        self._sessions.pop(device_id, None)
+                        self._pool.closing.pop(device_id, None)
+                        self._pool.active.pop(device_id, None)
             return frozenset(failed)
         finally:
             self._reloading.difference_update(device_ids)
@@ -367,7 +323,7 @@ class QueuedExecutor:
         return len(self._queues.get(device_id, ()))
 
     def in_flight_native(self) -> int:
-        return len(self._native) + sum(self._retained_permits.values())
+        return len(self._native) + sum(self._permits.retained.values())
 
     def blocked_devices(self) -> frozenset[str]:
         return frozenset(self._blocked)
@@ -376,10 +332,10 @@ class QueuedExecutor:
         """Read-only protocol capability observation; never create or poll a session."""
         if device_id in self._blocked:
             return "BLOCKED", ()
-        session = self._sessions.get(device_id)
+        session = self._pool.active.get(device_id)
         if session is None:
             return "NOT_CONNECTED", ()
-        if device_id in self._idle_closing or device_id in self._isolation_tasks:
+        if device_id in self._pool.idle_closing or device_id in self._pool.closing:
             return "CLOSING", ()
         return (
             "CONNECTED" if session.is_open() else "DISCONNECTED",
@@ -424,40 +380,24 @@ class QueuedExecutor:
     async def _run_device(self, device_id: str) -> None:
         idle = self._idle_tasks.pop(device_id, None)
         if idle is not None:
-            if device_id not in self._idle_closing:
+            if device_id not in self._pool.idle_closing:
                 idle.cancel()
             await asyncio.gather(idle, return_exceptions=True)
-        queue = self._queues[device_id]
-        while queue:
-            if self._fatal:
-                return
-            entry = queue[0]
-            try:
-                await self._execute(device_id, entry)
-            except asyncio.CancelledError:
-                self._fail_waiters(RuntimeError("device worker cancelled during command"))
-                raise
-            except Exception as exc:
-                self._fail_waiters(exc)
-                return
-            else:
-                if not entry.finished.done():
-                    entry.finished.set_result(None)
-            finally:
-                if queue and queue[0] is entry:
-                    queue.popleft()
-                if entry.deadline_handle is not None:
-                    entry.deadline_handle.cancel()
-                if entry.finished.done():
-                    self._entries.pop(entry.command.command_id, None)
+        await drain_device(
+            self._queues[device_id],
+            self._entries,
+            lambda entry: self._execute(device_id, entry),
+            lambda: bool(self._fatal),
+            self._fail_waiters,
+        )
         if (
             not self._closed
             and not self._fatal
-            and device_id in self._sessions
+            and device_id in self._pool.active
             and device_id not in self._blocked
         ):
             self._idle_tasks[device_id] = asyncio.create_task(
-                self._expire_session(device_id),
+                self._pool.expire(device_id, lambda: bool(self._queues[device_id]), self._blocked),
                 name=f"commander:idle:{device_id}",
             )
 
@@ -492,46 +432,6 @@ class QueuedExecutor:
             return False
         return True
 
-    async def _acquire_gate(self, entry: QueueEntry) -> bool:
-        acquire = asyncio.create_task(self._gate.acquire())
-        wakeup = asyncio.create_task(entry.wakeup.wait()) if entry.wakeup else None
-        interrupted = False
-        try:
-            participants = {acquire}
-            if wakeup is not None:
-                participants.add(wakeup)
-            await asyncio.wait(
-                participants,
-                timeout=max(entry.deadline - time.monotonic(), 0.0),
-                return_when=asyncio.FIRST_COMPLETED,
-            )
-        except asyncio.CancelledError:
-            interrupted = True
-        finally:
-            if wakeup is not None:
-                wakeup.cancel()
-                await asyncio.gather(wakeup, return_exceptions=True)
-            if not acquire.done():
-                acquire.cancel()
-                await asyncio.gather(acquire, return_exceptions=True)
-        acquired = (
-            acquire.done()
-            and not acquire.cancelled()
-            and acquire.exception() is None
-            and acquire.result()
-        )
-        if interrupted:
-            if acquired:
-                self._gate.release()
-            raise asyncio.CancelledError
-        if not acquired or entry.terminal_in_queue or entry.deadline <= time.monotonic():
-            if acquired:
-                self._gate.release()
-            if not entry.terminal_in_queue:
-                await self._terminate_queued(entry, CommandState.EXPIRED, "QUEUE_TIMEOUT")
-            return False
-        return True
-
     async def _execute(self, device_id: str, entry: QueueEntry) -> None:
         command_id = entry.command.command_id
         if not await self._check_before_write(entry, queued=True):
@@ -541,7 +441,9 @@ class QueuedExecutor:
             return
 
         # Only the FIFO head competes for a global connection/write permit.
-        if not await self._acquire_gate(entry):
+        if not await self._permits.acquire(entry):
+            if not entry.terminal_in_queue:
+                await self._terminate_queued(entry, CommandState.EXPIRED, "QUEUE_TIMEOUT")
             return
 
         # A global permit ends queue waiting; subsequent connect is not queue time.
@@ -552,16 +454,15 @@ class QueuedExecutor:
         try:
             if not await self._check_before_write(entry, queued=False):
                 return
-            session = self._sessions.get(device_id)
+            session = self._pool.active.get(device_id)
             if session is None:
                 try:
-                    session = self._factory(device_id)
+                    session = self._pool.open_for(device_id)
                 except Exception:
                     await self._unsent(
                         command_id, CommandState.INTERRUPTED, "SESSION_FACTORY_FAILED"
                     )
                     return
-                self._sessions[device_id] = session
             if not session.is_open():
                 await self._control.connecting(command_id)
                 connect = asyncio.create_task(session.connect())
@@ -616,7 +517,7 @@ class QueuedExecutor:
                 stop_unstarted = asyncio.Event()
                 started_count = [0]
                 native = asyncio.create_task(
-                    self._write_group(
+                    self._writer.write_group(
                         session,
                         writes,
                         progress,
@@ -646,7 +547,7 @@ class QueuedExecutor:
                     )
                     self._evidence.track(device_id, changes)
                     await self._control.complete_many(changes)
-                except _SerialWriteError as exc:
+                except SerialWriteError as exc:
                     if not exc.current_unconfirmed and isinstance(exc.cause, PermissionError):
                         await self._control.complete_many(
                             serial_terminal_changes(
@@ -661,7 +562,7 @@ class QueuedExecutor:
                         batch_completed = True
                         return
                     self._blocked.add(device_id)
-                    self._retain_gate(device_id)
+                    self._permits.retain(device_id)
                     owns_gate = False
                     changes = serial_terminal_changes(
                         tuple(item.command.command_id for item in group),
@@ -675,7 +576,7 @@ class QueuedExecutor:
                     self._schedule_auto_isolation(device_id)
                 except Exception as exc:
                     self._blocked.add(device_id)
-                    self._retain_gate(device_id)
+                    self._permits.retain(device_id)
                     owns_gate = False
                     changes = serial_terminal_changes(
                         tuple(item.command.command_id for item in group),
@@ -694,7 +595,7 @@ class QueuedExecutor:
                         for member, actual in zip(group, results, strict=False)
                     ):
                         self._blocked.add(device_id)
-                        self._retain_gate(device_id)
+                        self._permits.retain(device_id)
                         owns_gate = False
                         changes = tuple(
                             (
@@ -717,32 +618,11 @@ class QueuedExecutor:
                             )
                             for actual in results
                         )
-                        changes = tuple(
-                            (
-                                member.command.command_id,
-                                (
-                                    CommandState.SUCCEEDED
-                                    if actual.outcome is WriteOutcome.CONFIRMED_SUCCESS
-                                    else CommandState.FAILED
-                                    if actual.outcome is WriteOutcome.CONFIRMED_FAILURE
-                                    else CommandState.UNKNOWN
-                                ),
-                                (
-                                    CommandOutcome.CONFIRMED_SUCCESS
-                                    if actual.outcome is WriteOutcome.CONFIRMED_SUCCESS
-                                    else CommandOutcome.CONFIRMED_FAILURE
-                                    if actual.outcome is WriteOutcome.CONFIRMED_FAILURE
-                                    else CommandOutcome.UNKNOWN
-                                ),
-                                (
-                                    None
-                                    if actual.outcome is WriteOutcome.CONFIRMED_SUCCESS
-                                    else failure_code(actual)
-                                    if actual.outcome is WriteOutcome.CONFIRMED_FAILURE
-                                    else "WRITE_UNKNOWN"
-                                ),
-                            )
-                            for member, actual in zip(group, results, strict=True)
+                        changes = serial_terminal_changes(
+                            tuple(member.command.command_id for member in group),
+                            tuple(results),
+                            "WRITE_UNKNOWN",
+                            unsettled=uncertain,
                         )
                         if uncertain:
                             self._blocked.add(device_id)
@@ -750,7 +630,7 @@ class QueuedExecutor:
                             self._evidence.track(device_id, changes)
                         await self._control.complete_many(changes)
                         if uncertain:
-                            self._retain_gate(device_id)
+                            self._permits.retain(device_id)
                             owns_gate = False
                             self._schedule_auto_isolation(device_id)
                 batch_completed = True
@@ -767,100 +647,7 @@ class QueuedExecutor:
                             member.finished.set_result(None)
         finally:
             if owns_gate:
-                self._gate.release()
-
-    async def _check_operation(self, spec: CommandSpec, caller: str) -> None:
-        if spec.operation_id is None and caller != "web_operator":
-            return
-        if self._operation_check is None or not spec.operation_id:
-            raise PermissionError("approved operation is required")
-        await self._operation_check(spec, caller)
-
-    async def _before_send(
-        self, command: AcceptedCommand, stop: asyncio.Event, deadline: float
-    ) -> None:
-        spec = command.spec
-        await self._check_operation(spec, command.caller_id)
-        if (
-            not self._authorize(spec)
-            or stop.is_set()
-            or time.monotonic() >= deadline
-            or (spec.expires_at is not None and spec.expires_at <= datetime.now(UTC))
-        ):
-            raise PermissionError("command no longer authorized")
-
-    async def _write_group(
-        self,
-        session: WriteSession,
-        writes: tuple[ProtocolWrite, ...],
-        progress: list[ProtocolWriteResult],
-        commands: tuple[AcceptedCommand, ...],
-        stop_unstarted: asyncio.Event,
-        started_count: list[int],
-        write_deadline: float,
-    ) -> tuple[ProtocolWriteResult, ...]:
-        """Native batch for real devices; command-aware calls retain idempotent identity."""
-        if any(not self._authorize(command.spec) for command in commands):
-            raise _SerialWriteError(
-                (), PermissionError("task authorization revoked"), current_unconfirmed=False
-            )
-        authorized = isinstance(session, AuthorizedWriteSession)
-        if (
-            not authorized
-            and all(not command.spec.operation_id for command in commands)
-            and len(writes) > 1
-            and ProtocolCapability.WRITE_MANY in session.capabilities()
-        ):
-            started_count[0] = len(writes)
-            results = await session.write_many(writes)
-            if len(results) == len(writes):
-                for command, write, result in zip(commands, writes, results, strict=True):
-                    if result.point_id == write.point and result.dispatched_at:
-                        self._control.record_dispatch(command.command_id, result.dispatched_at)
-            return results
-        for write, command in zip(writes, commands, strict=True):
-            if stop_unstarted.is_set() or time.monotonic() >= write_deadline:
-                # Only completed writes can be confirmed. Unstarted suffix
-                # must not be sent even if asyncio.wait_for has not resumed.
-                raise _SerialWriteError(
-                    tuple(progress),
-                    TimeoutError("serial write deadline exceeded"),
-                    current_unconfirmed=False,
-                )
-            if not self._authorize(command.spec):
-                raise _SerialWriteError(
-                    tuple(progress),
-                    PermissionError("task authorization revoked"),
-                    current_unconfirmed=False,
-                )
-
-            async def check(item: AcceptedCommand = command) -> None:
-                try:
-                    await self._before_send(item, stop_unstarted, write_deadline)
-                except PermissionError as exc:
-                    raise SendDeniedError("permission revoked") from exc
-
-            started_count[0] += 1
-            try:
-                if isinstance(session, AuthorizedWriteSession):
-                    result = await session.write_authorized(command, before_send=check)
-                else:
-                    await check()
-                    result = await session.write_one(write)
-            except SendDeniedError as exc:
-                raise _SerialWriteError(tuple(progress), exc, current_unconfirmed=False) from exc
-            except Exception as exc:
-                raise _SerialWriteError(tuple(progress), exc, current_unconfirmed=True) from exc
-            if result.point_id == write.point and result.dispatched_at:
-                self._control.record_dispatch(command.command_id, result.dispatched_at)
-            progress.append(result)
-            if result.outcome is WriteOutcome.UNKNOWN:
-                raise _SerialWriteError(
-                    tuple(progress),
-                    RuntimeError("unknown serial write"),
-                    current_unconfirmed=False,
-                )
-        return tuple(progress)
+                self._permits.release()
 
     async def _await_connect(
         self,
@@ -880,7 +667,7 @@ class QueuedExecutor:
         except Exception:
             self._closing_connections[device_id] = command_id
             await self._unsent(command_id, CommandState.INTERRUPTED, "CONNECT_FAILED")
-            session = self._sessions[device_id]
+            session = self._pool.active[device_id]
             closing = asyncio.create_task(session.close())
             try:
                 await asyncio.wait_for(asyncio.shield(closing), timeout=self._connect_timeout)
@@ -889,20 +676,16 @@ class QueuedExecutor:
                 return False, False
             except Exception:
                 self._blocked.add(device_id)
-                self._retain_gate(device_id)
+                self._permits.retain(device_id)
                 return False, False
-            self._sessions.pop(device_id, None)
+            self._pool.active.pop(device_id, None)
             self._closing_connections.pop(device_id, None)
             return False, True
         return True, True
 
-    def _retain_gate(self, device_id: str) -> None:
-        """Transfer the current permit into retained ownership until isolation."""
-        self._retained_permits[device_id] += 1
-
     def _block_late(self, device_id: str, native: asyncio.Task[Any]) -> None:
         self._blocked.add(device_id)
-        self._retain_gate(device_id)
+        self._permits.retain(device_id)
         self._native.add(native)
         self._native_by_device[device_id].add(native)
 
@@ -921,7 +704,7 @@ class QueuedExecutor:
         if (
             device_id not in self._blocked
             or self._native_by_device[device_id]
-            or device_id in self._isolation_tasks
+            or device_id in self._pool.closing
         ):
             return
         task = asyncio.create_task(self.isolate_device(device_id))
@@ -978,19 +761,16 @@ class QueuedExecutor:
                 return False
             self._evidence.pending[device_id].update(ids)
         pending = tuple(self._evidence.pending.get(device_id, ()))
-        session = self._sessions.get(device_id)
+        session = self._pool.active.get(device_id)
         if session is not None:
-            closing = self._isolation_tasks.get(device_id)
-            if closing is None:
-                closing = asyncio.create_task(session.close())
-                self._isolation_tasks[device_id] = closing
+            closing = self._pool.close_task(device_id, session)
             try:
                 await asyncio.shield(closing)
             finally:
                 if closing.done():
-                    self._isolation_tasks.pop(device_id, None)
-            self._sessions.pop(device_id, None)
-            self._release_retained(device_id)
+                    self._pool.closing.pop(device_id, None)
+            self._pool.active.pop(device_id, None)
+            self._permits.release_retained(device_id)
             self._closing_connections.pop(device_id, None)
         elif not recovered and not pending:
             return False
@@ -999,42 +779,14 @@ class QueuedExecutor:
             if recovered or isinstance(session, AuthorizedWriteSession):
                 # 关闭本地 gRPC 通道不能取消已进入对端队列的写入。
                 self._recovered_blocked.add(device_id)
-                probe = self._factory(device_id)
-                if not isinstance(probe, SettlementSession):
+                if not await confirm_remote(self._pool.factory, device_id, pending):
                     return False
-                try:
-                    await probe.connect()
-                    for command_id in pending:
-                        if not await probe.write_settled(command_id):
-                            return False
-                finally:
-                    await probe.close()
             await self._control.commit_settlement(device_id, pending)
 
         self._recovered_blocked.discard(device_id)
         self._blocked.discard(device_id)
         self._evidence.confirm(device_id)
         return True
-
-    def _release_retained(self, device_id: str) -> None:
-        for _ in range(self._retained_permits.pop(device_id, 0)):
-            self._gate.release()
-
-    async def _expire_session(self, device_id: str) -> None:
-        await asyncio.sleep(self._idle_timeout)
-        if self._queues[device_id] or device_id in self._blocked:
-            return
-        session = self._sessions.get(device_id)
-        if session is None:
-            return
-        self._idle_closing.add(device_id)
-        try:
-            await session.close()
-            self._sessions.pop(device_id, None)
-        except BaseException:
-            self._blocked.add(device_id)
-        finally:
-            self._idle_closing.discard(device_id)
 
     async def close(self, *, grace_seconds: float = 10.0) -> frozenset[str]:
         """Bound shutdown; keep native tasks and sessions owned when unresolved."""
@@ -1077,21 +829,18 @@ class QueuedExecutor:
         if reviews:
             await asyncio.wait(reviews, timeout=grace_seconds)
         for device_id, idle in tuple(self._idle_tasks.items()):
-            if device_id not in self._idle_closing:
+            if device_id not in self._pool.idle_closing:
                 idle.cancel()
         if self._idle_tasks:
             await asyncio.wait(tuple(self._idle_tasks.values()), timeout=self._connect_timeout)
-        for device_id, session in tuple(self._sessions.items()):
+        for device_id, session in tuple(self._pool.active.items()):
             active_worker: asyncio.Task[None] | None = self._workers.get(device_id)
             if device_id in self._blocked or (
                 active_worker is not None and not active_worker.done()
             ):
                 self._blocked.add(device_id)
                 continue
-            closing: asyncio.Task[None] | None = self._isolation_tasks.get(device_id)
-            if closing is None:
-                closing = asyncio.create_task(session.close())
-                self._isolation_tasks[device_id] = closing
+            closing = self._pool.close_task(device_id, session)
             try:
                 await asyncio.wait_for(
                     asyncio.shield(closing),
@@ -1100,7 +849,7 @@ class QueuedExecutor:
             except Exception:
                 self._blocked.add(device_id)
             else:
-                self._isolation_tasks.pop(device_id, None)
-                self._sessions.pop(device_id, None)
+                self._pool.closing.pop(device_id, None)
+                self._pool.active.pop(device_id, None)
         blocked = self.blocked_devices()
         return blocked | frozenset({"__admission__"}) if admission_pending else blocked

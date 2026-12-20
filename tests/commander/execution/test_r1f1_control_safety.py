@@ -442,15 +442,15 @@ async def test_isolate_without_local_session_fails_closed_and_keeps_block(contro
     """
     session = FakeSession()
     executor = build_executor(control, {"WT01": session}, initially_blocked=frozenset({"WT01"}))
-    assert executor._sessions == {}  # noqa: SLF001  # 旧进程 I/O 无本地句柄
-    retained_before = dict(executor._retained_permits)  # noqa: SLF001
+    assert executor._pool.active == {}  # noqa: SLF001  # 旧进程 I/O 无本地句柄
+    retained_before = dict(executor._permits.retained)  # noqa: SLF001
     settled_before = set(executor._evidence.settled)  # noqa: SLF001
     # 并发解除与重复解除：全部返回 False，且无任何副作用。
     results = await asyncio.gather(executor.isolate_device("WT01"), executor.isolate_device("WT01"))
     assert results == [False, False]
     assert await executor.isolate_device("WT01") is False
     assert executor.blocked_devices() == frozenset({"WT01"})
-    assert dict(executor._retained_permits) == retained_before  # noqa: SLF001
+    assert dict(executor._permits.retained) == retained_before  # noqa: SLF001
     assert set(executor._evidence.settled) == settled_before  # noqa: SLF001
     assert session.closes == 0  # 不得"新建 Session 后立即关闭"伪造证据
     assert session.connects == 0
@@ -473,7 +473,7 @@ async def test_isolate_with_local_session_closes_and_unblocks_without_regression
     # 这是运行期本地阻断，不是崩溃恢复 UNKNOWN；本地物理关闭路径仍适用。
     vars(executor)["_blocked"].add("WT01")
     # 模拟旧配置会话仍存在（例如热重载/运行期阻断），会话物理关闭即证据。
-    vars(executor)["_sessions"]["WT01"] = session
+    vars(executor)["_pool"].active["WT01"] = session
     session.open = True
     cleared = await executor.isolate_device("WT01")
     assert cleared is True
@@ -494,7 +494,7 @@ async def test_isolate_session_close_failure_keeps_block_and_allows_retry(contro
     session = FakeSession(close_error=ConnectionError("close failed"))
     executor = build_executor(control, {"WT01": session})
     vars(executor)["_blocked"].add("WT01")
-    vars(executor)["_sessions"]["WT01"] = session
+    vars(executor)["_pool"].active["WT01"] = session
     session.open = True
     assert await executor.isolate_device("WT01") is False
     assert executor.blocked_devices() == frozenset({"WT01"})

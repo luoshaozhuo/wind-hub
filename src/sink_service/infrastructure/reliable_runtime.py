@@ -33,6 +33,7 @@ from sink_service.application.delivery_point import DeliveryPoint, project_cycle
 from sink_service.application.latency_window import LatencyWindow
 from sink_service.application.ports.reliable import ReliableMessagePort
 from sink_service.application.reliable_engine import ReliableDeliveryEngine
+from sink_service.application.reliable_limits import reliable_limits
 from sink_service.domain.value_objects.delivery_definition import DeliveryDefinition
 from sink_service.infrastructure.adapters.inbound.reliable_message import (
     BoundedPull,
@@ -98,16 +99,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         self._archive = archive
         self._config_hash = source.config_hash
         settings = source.service_settings
-        self._reliable = {
-            "max_record_bytes": min(int(settings["max_batch_bytes"]), 131072),
-            "ack_wait_seconds": int(settings["ack_wait_seconds"]),
-            "retry_base_ms": int(
-                delivery.options.get("retry_base_ms") or settings["retry_base_ms"]
-            ),
-            "retry_max_ms": int(delivery.options.get("retry_max_ms") or settings["retry_max_ms"]),
-            "replay_max_rate_per_second": int(settings["replay_max_rate_per_second"]),
-            "replay_starvation_alarm_seconds": int(settings["replay_starvation_alarm_seconds"]),
-        }
+        super().__init__(self)
         self._nats = {
             "servers": [f"nats://{source.broker_address}"],
             "reliable_stream": str(settings["reliable_stream"]),
@@ -125,8 +117,6 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         }
         if not points_by_device or any(not point_ids for point_ids in points_by_device.values()):
             raise ValueError("Reliable Device PointGroup is empty")
-        if self._reliable["retry_max_ms"] < self._reliable["retry_base_ms"]:
-            raise ValueError("Reliable retry bounds are inverted")
         ext = {field.column: decode_scalar(field.value) for field in target.target_parameters}
         try:
             bootstrap = json.loads(ext["bootstrap_servers"])
@@ -150,25 +140,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             topic=str(ext["topic"]),
             timeout_ms=int(ext["write_timeout_ms"]),
         )
-        self._reliable["write_timeout_ms"] = int(ext["write_timeout_ms"])
-        for field, lower, upper in (
-            ("pull_max_messages", 1, 4096),
-            ("pull_max_bytes", 1024, 67108864),
-            ("pull_max_wait_ms", 1, 1000),
-        ):
-            value = settings.get(field)
-            if type(value) is not int or not lower <= value <= upper:
-                raise ValueError(f"Invalid Reliable {field}")
-            self._reliable[field] = value
-        if self._reliable["pull_max_bytes"] < self._nats["max_batch_bytes"] + 1024:
-            raise ValueError("pull_max_bytes must accommodate one source batch plus framing")
-        if self._reliable["pull_max_wait_ms"] * 2 > self._reliable["ack_wait_seconds"] * 1000:
-            raise ValueError("pull_max_wait_ms exceeds half of AckWait")
-        if (
-            self._reliable["write_timeout_ms"] <= 0
-            or self._reliable["replay_max_rate_per_second"] <= 0
-        ):
-            raise ValueError("Kafka timeout and replay rate must be positive")
+        self._reliable = reliable_limits(settings, delivery.options, int(ext["write_timeout_ms"]))
         self._stop = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
         self._client: Client | None = None
@@ -326,10 +298,13 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
                 self._run(), name=f"sink-reliable:{self._definition.delivery_id}"
             )
         except BaseException:
-            if client is not None:
-                await client.close()
+            self._subscription = None
             self._client = None
-            await self._adapter.close()
+            try:
+                if client is not None:
+                    await client.close()
+            finally:
+                await self._adapter.close()
             raise
 
     async def stop(self) -> None:

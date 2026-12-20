@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import json
 import logging
 import multiprocessing
@@ -288,28 +287,8 @@ class SinkRuntime:
                 continue
             for role in _ROLES:
                 if role in self.journal.unsafe_roles:
-                    # Retry only startup evidence that has become provably
-                    # safe. UNKNOWN incurred by a running worker is sticky
-                    # until its native I/O is independently accounted for.
-                    if role not in self.journal.startup_unresolved_roles:
+                    if not self.journal.recover_startup(role, self.source):
                         continue
-                    legacy = self.journal.fence_dir / (
-                        f"{hashlib.sha256(f'{self.plan.service_id}:{role}'.encode()).hexdigest()}.owner"
-                    )
-                    try:
-                        recovered = (
-                            not self.journal.fence_dir.is_symlink()
-                            and not legacy.exists()
-                            and self.journal.recover_safe_fences(
-                                role, self.journal.owner_evidence_paths(role, self.source)
-                            )
-                        )
-                    except (OSError, RuntimeError, ValueError):
-                        recovered = False
-                    if not recovered:
-                        continue
-                    self.journal.startup_unresolved_roles.discard(role)
-                    self.journal.unsafe_roles.discard(role)
                     self.record("CLEAN_FENCE_RECOVERED", role)
                 child = self._children.get(role)
                 if child is None:

@@ -182,6 +182,29 @@ class OwnershipJournal:
         finally:
             os.close(directory_fd)
 
+    def recover_startup(self, role: str, source: CurrentRuntimeConfig) -> bool:
+        # Retry only startup evidence that has become provably
+        # safe. UNKNOWN incurred by a running worker is sticky
+        # until its native I/O is independently accounted for.
+        if role not in self.startup_unresolved_roles:
+            return False
+        legacy = self.fence_dir / (
+            f"{hashlib.sha256(f'{self.service_id()}:{role}'.encode()).hexdigest()}.owner"
+        )
+        try:
+            recovered = (
+                not self.fence_dir.is_symlink()
+                and not legacy.exists()
+                and self.recover_safe_fences(role, self.owner_evidence_paths(role, source))
+            )
+        except (OSError, RuntimeError, ValueError):
+            recovered = False
+        if not recovered:
+            return False
+        self.startup_unresolved_roles.discard(role)
+        self.unsafe_roles.discard(role)
+        return True
+
     def owner_evidence_paths(self, role: str, source: CurrentRuntimeConfig) -> tuple[Path, ...]:
         """Also observe prior physical targets owned by this same Service."""
         paths = set(self.fence_paths(role, source))

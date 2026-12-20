@@ -3,7 +3,7 @@
 import asyncio
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from itertools import islice
@@ -45,3 +45,34 @@ def select_batch(
             break
         group.append(member)
     return tuple(group)
+
+
+async def drain_device(
+    queue: deque[QueueEntry],
+    entries: dict[str, QueueEntry],
+    execute: Callable[[QueueEntry], Awaitable[None]],
+    fatal: Callable[[], bool],
+    fail: Callable[[Exception], None],
+) -> None:
+    while queue:
+        if fatal():
+            return
+        entry = queue[0]
+        try:
+            await execute(entry)
+        except asyncio.CancelledError:
+            fail(RuntimeError("device worker cancelled during command"))
+            raise
+        except Exception as exc:
+            fail(exc)
+            return
+        else:
+            if not entry.finished.done():
+                entry.finished.set_result(None)
+        finally:
+            if queue and queue[0] is entry:
+                queue.popleft()
+            if entry.deadline_handle is not None:
+                entry.deadline_handle.cancel()
+            if entry.finished.done():
+                entries.pop(entry.command.command_id, None)

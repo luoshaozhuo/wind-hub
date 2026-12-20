@@ -6,8 +6,8 @@ import asyncio
 
 from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.application.output_quota import OutputQuota
+from sink_service.application.ports.reliable import ReliableOutput
 from sink_service.domain.value_objects.outcome import BatchOutcome
-from sink_service.infrastructure.adapters.outbound.realtime_adapters import KafkaOutput
 
 
 class SharedKafkaOutput:
@@ -15,7 +15,7 @@ class SharedKafkaOutput:
 
     def __init__(
         self,
-        writer: KafkaOutput,
+        writer: ReliableOutput,
         *,
         quota: OutputQuota | None = None,
         sink_id: str = "",

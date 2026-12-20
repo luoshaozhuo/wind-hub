@@ -11,10 +11,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from contracts.sample_batch import SampleBatch, SampleItem
-from sink_service.application.delivery_point import DeliveryPoint, original_payload
+from contracts.sample_batch import SampleBatch
+from sink_service.application.delivery_point import original_payload
 from sink_service.application.latency_window import LatencyWindow
-from sink_service.application.ports.reliable import ReliableMessagePort
+from sink_service.application.ports.reliable import ReliableIO, ReliableMessagePort, ReliableOutput
 from sink_service.domain.services.reliable_policy import classify_settlement, select_reliable
 from sink_service.domain.value_objects.delivery_definition import DeliveryDefinition
 from sink_service.domain.value_objects.outcome import BatchOutcome
@@ -45,7 +45,7 @@ class ReliableDeliveryEngine:
     _nats: dict[str, Any]
     _config_hash: str
     _stop: asyncio.Event
-    _adapter: Any
+    _adapter: ReliableOutput
     _data_level: str
     _active_io: bool
     _capacity_alarm: str
@@ -88,25 +88,8 @@ class ReliableDeliveryEngine:
     quota_timed_writes_total: int
     last_error: str
 
-    async def _fetch_messages(self) -> list[ReliableMessagePort]:
-        """Implemented by the NATS source adapter."""
-        raise NotImplementedError
-
-    async def _dead_letter(
-        self, message: ReliableMessagePort, reason: str, *, sample: DeliveryPoint | None = None
-    ) -> None:
-        """Implemented by the JetStream DLQ adapter."""
-        raise NotImplementedError
-
-    async def _check_capacity(self) -> None:
-        """Implemented by the JetStream metadata adapter."""
-        raise NotImplementedError
-
-    async def _encode_kafka_wide(
-        self, batch: SampleBatch, items: tuple[SampleItem, ...]
-    ) -> tuple[bytes, ...]:
-        """Implemented by the Kafka output serialization adapter."""
-        raise NotImplementedError
+    def __init__(self, io: ReliableIO) -> None:
+        self._io = io
 
     async def _retry_pause(self, seconds: float) -> None:
         """A STOP must not wait for the full transient backoff."""
@@ -129,7 +112,7 @@ class ReliableDeliveryEngine:
         item.sample_id = ""
         self.rejected_batches_total += 1
         try:
-            await self._dead_letter(item.message, reason)
+            await self._io._dead_letter(item.message, reason)
         except Exception as exc:
             item.error = f"DLQ_BLOCKED: {exc}"
         else:
@@ -166,7 +149,7 @@ class ReliableDeliveryEngine:
             self.received_total += selected.count
             started = time.monotonic()
             try:
-                records = await self._encode_kafka_wide(batch, selected.items)
+                records = await self._io._encode_kafka_wide(batch, selected.items)
             finally:
                 self.reliable_encode_seconds_total += time.monotonic() - started
                 self.reliable_encode_operations_total += 1
@@ -372,7 +355,7 @@ class ReliableDeliveryEngine:
             self._check_replay_starvation(now)
             if now - self._last_capacity_check >= 10:
                 self._last_capacity_check = now
-                await self._check_capacity()
+                await self._io._check_capacity()
             remaining = self._next_replay_at - time.monotonic()
             if remaining > 0:
                 await self._retry_pause(remaining)
@@ -380,7 +363,7 @@ class ReliableDeliveryEngine:
                     return
             fetch_started = time.monotonic()
             try:
-                messages = await self._fetch_messages()
+                messages = await self._io._fetch_messages()
             except TimeoutError:
                 continue
             except Exception as exc:

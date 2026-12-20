@@ -6,6 +6,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
+from contracts.sample_batch import SampleBatch, SampleItem
+from sink_service.application.delivery_point import DeliveryPoint
+from sink_service.domain.value_objects.outcome import BatchOutcome
+
 
 @dataclass(frozen=True, slots=True)
 class SourceMetadata:
@@ -25,3 +29,26 @@ class ReliableMessagePort(Protocol):
     async def ack(self, timeout: float) -> None: ...
     async def retry(self, delay: float) -> None: ...
     async def extend(self) -> None: ...
+
+
+class ReliableOutput(Protocol):
+    async def open(self) -> None: ...
+    async def close(self) -> None: ...
+    async def write_batch(self, samples: tuple[DeliveryPoint, ...]) -> BatchOutcome: ...
+    async def write_encoded_batch(
+        self, payloads: tuple[bytes, ...], *, key: bytes, stripe: int
+    ) -> BatchOutcome: ...
+
+
+class ReliableIO(Protocol):
+    async def _fetch_messages(self) -> list[ReliableMessagePort]: ...
+
+    async def _dead_letter(
+        self, message: ReliableMessagePort, reason: str, *, sample: DeliveryPoint | None = None
+    ) -> None: ...
+
+    async def _check_capacity(self) -> None: ...
+
+    async def _encode_kafka_wide(
+        self, batch: SampleBatch, items: tuple[SampleItem, ...]
+    ) -> tuple[bytes, ...]: ...
