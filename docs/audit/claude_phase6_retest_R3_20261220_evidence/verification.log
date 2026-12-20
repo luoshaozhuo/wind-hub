@@ -1,0 +1,15 @@
+deployment design PASS_WITH_LIMITATIONS
+deployment engine PASS_WITH_LIMITATIONS
+deployment multi_host BLOCKED
+deployment recovery PASS_WITH_LIMITATIONS
+web_server design FAIL
+web_server https PASS_WITH_LIMITATIONS
+web_server authorization PASS_WITH_LIMITATIONS
+web_server persistence PASS_WITH_LIMITATIONS
+web_server archive PASS_WITH_LIMITATIONS
+web_admin design PASS_WITH_LIMITATIONS
+web_admin workflows PASS_WITH_LIMITATIONS
+web_admin charts PASS_WITH_LIMITATIONS
+web_admin roles PASS_WITH_LIMITATIONS
+web_admin responsive PASS_WITH_LIMITATIONS
+nodes 3471 selected without marker match 0

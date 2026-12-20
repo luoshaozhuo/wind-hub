@@ -1,0 +1,150 @@
+1797731988 1797731988 0 environment0 python scripts/dev.py env
+1797731988 1797731988 0 help_module python scripts/ci_gate.py module --help
+1797731988 1797731988 0 help_system python scripts/ci_gate.py system --help
+1797731988 1797731988 0 help_release python scripts/ci_gate.py release --help
+1797731988 1797731989 0 structure python scripts/check_test_structure.py
+1797731989 1797731990 0 venv python3 -m venv /tmp/r3.cb2ca46e/last
+1797731990 1797732000 0 freshinstall env -u CONDA_PREFIX VIRTUAL_ENV=/tmp/r3.cb2ca46e/last PATH=[local-path] PYTHONPATH=/tmp/wind6.KECZ/poetry ~/miniconda312/envs/wind-hub/bin/python3 -m poetry install --all-extras --no-root --no-interaction
+1797732000 1797732000 0 extras_dependencies python3 -m pip list
+1797732000 1797732000 0 extras_pipcheck python3 -m pip check
+1797732000 1797732000 0 extras_ruff ruff check src tests scripts
+1797732000 1797732000 0 extras_typings ruff check typings
+1797732000 1797732000 0 extras_format ruff format --check src tests scripts
+1797732000 1797732009 0 extras_mypy mypy --no-incremental src
+1797732009 1797732010 0 extras_imports lint-imports
+1797732010 1797732010 0 extras_rpc python3 scripts/generate_rpc.py --check
+1797732010 1797732015 0 extras_collect python3 -m pytest --collect-only -q
+1797732015 1797732018 0 plugin python -m pip install --no-deps --target /tmp/r3.cb2ca46e/plugin poetry-plugin-export==1.10.1
+1797732018 1797732018 0 clone_export env PYTHONPATH=/tmp/r3.cb2ca46e/plugin:/tmp/wind6.KECZ/poetry python3 -m poetry export --only main --extras all --without-hashes
+1797732019 1797732019 0 environment python3 scripts/dev.py env
+1797732019 1797732019 0 lock env PYTHONPATH=/tmp/wind6.KECZ/poetry python3 -m poetry check --lock
+1797732019 1797732019 0 dependencies python3 -m pip list
+1797732019 1797732019 0 pipcheck python3 -m pip check
+1797732019 1797732019 0 ruff ruff check src tests scripts
+1797732019 1797732019 0 typings ruff check typings
+1797732019 1797732020 0 format ruff format --check src tests scripts
+1797732019 1797732027 0 npmci npm ci --no-audit --no-fund
+1797732020 1797732030 0 mypy mypy --no-incremental src
+1797732030 1797732030 0 imports lint-imports
+1797732030 1797732031 0 rpc python3 scripts/generate_rpc.py --check
+1797732031 1797732034 0 collect python3 -m pytest --collect-only -q
+1797732027 1797732035 0 ts npm exec -- vue-tsc --noEmit
+1797732034 1797732035 0 arch python3 -m pytest tests/core/architecture/test_rpc_boundary.py -q --junitxml=/tmp/r3.cb2ca46e/E/arch.xml
+1797732035 1797732040 0 weblint npm run lint
+1797732035 1797732041 0 pref python3 -m pytest tests/contracts/test_web_preferences.py -q --junitxml=/tmp/r3.cb2ca46e/E/pref.xml
+1797732040 1797732046 0 webformatcheck npm run format:check
+1797732046 1797732048 0 webcheckapi npm run check:api
+1797732055 1797732057 0 packagebuild env PYTHONPATH=/tmp/wind6.KECZ/poetry python -m poetry build --format wheel --output /tmp/r3.cb2ca46e/dist
+1797732057 1797732061 0 installwheel /tmp/r3.cb2ca46e/last/bin/python -m pip install --no-deps /tmp/r3.cb2ca46e/dist/wind_hub-0.1.0-py3-none-any.whl
+1797732048 1797732061 0 webtest npm run test
+1797732061 1797732062 0 packaged /tmp/r3.cb2ca46e/last/bin/python -I /tmp/r3.cb2ca46e/E/package.py
+1797732037 1797732070 0 deploy python -m pytest -q tests/cli/deployment tests/scripts/deployment --junitxml=/tmp/r3.cb2ca46e/E/deploy.xml
+1797732070 1797732071 0 SIG_DFL python -c import os,signal,sys; signal.signal(signal.SIGINT,getattr(signal,sys.argv[1])); os.execv(sys.executable,[sys.executable,"-m","pytest","-q",*sys.argv[2:]]) SIG_DFL tests/cli/deployment/test_rpc_commands.py::test_watch_slow_cli_process_interrupt_and_explicit_recovery --junitxml=/tmp/r3.cb2ca46e/E/SIG_DFL.xml
+1797732071 1797732073 0 SIG_IGN python -c import os,signal,sys; signal.signal(signal.SIGINT,getattr(signal,sys.argv[1])); os.execv(sys.executable,[sys.executable,"-m","pytest","-q",*sys.argv[2:]]) SIG_IGN tests/cli/deployment/test_rpc_commands.py::test_watch_slow_cli_process_interrupt_and_explicit_recovery --junitxml=/tmp/r3.cb2ca46e/E/SIG_IGN.xml
+1797732073 1797732074 0 oldevents env OLD=/tmp/r3.cb2ca46e/old python /tmp/r3.cb2ca46e/E/equiv.py
+1797732074 1797732074 0 events python /tmp/r3.cb2ca46e/E/equiv.py
+1797732074 1797732074 1 boundary /tmp/r3.cb2ca46e/last/bin/python /tmp/r3.cb2ca46e/E/boundary.py
+1797732074 1797732075 0 domain /tmp/r3.cb2ca46e/last/bin/python /tmp/r3.cb2ca46e/E/domain.py
+1797732075 1797732075 0 owners /tmp/r3.cb2ca46e/last/bin/python /tmp/r3.cb2ca46e/E/owners.py
+1797732075 1797732076 0 fault2 /tmp/r3.cb2ca46e/last/bin/python /tmp/r3.cb2ca46e/E/fault2.py
+1797732076 1797732076 0 bind /tmp/r3.cb2ca46e/last/bin/python /tmp/r3.cb2ca46e/E/bind.py
+1797732076 1797732076 0 window /tmp/r3.cb2ca46e/last/bin/python /tmp/r3.cb2ca46e/E/window.py
+1797732076 1797732077 0 compare /tmp/r3.cb2ca46e/last/bin/python /tmp/r3.cb2ca46e/E/compare.py
+1797732077 1797732078 0 forward /tmp/r3.cb2ca46e/last/bin/python /tmp/r3.cb2ca46e/E/forward.py
+1797732078 1797732079 0 reverse /tmp/r3.cb2ca46e/last/bin/python /tmp/r3.cb2ca46e/E/reverse.py
+1797732079 1797732081 0 farmcheck /tmp/r3.cb2ca46e/last/bin/python /tmp/r3.cb2ca46e/E/farmcheck.py
+1797732041 1797732083 0 em python3 -m pytest tests/energy_manager/test_runtime_service.py -q --junitxml=/tmp/r3.cb2ca46e/E/em.xml
+1797732081 1797732084 0 isolation /tmp/r3.cb2ca46e/last/bin/python /tmp/r3.cb2ca46e/E/isolation.py
+1797732061 1797732086 0 webbuild npm run build
+1797732084 1797732087 0 material /tmp/r3.cb2ca46e/last/bin/python /tmp/r3.cb2ca46e/E/material.py
+1797732087 1797732090 0 inject /tmp/r3.cb2ca46e/last/bin/python /tmp/r3.cb2ca46e/E/inject.py
+1797732086 1797732090 0 webteste2e npm run test:e2e
+1797732093 1797732093 0 negatives python /tmp/r3.cb2ca46e/E/review_negative.py
+1797732083 1797732093 0 timing1 python3 /tmp/r3.cb2ca46e/E/timing.py
+1797732090 1797732096 0 webteste2emock npm run test:e2e:mock
+1797732096 1797732099 0 webteste2ereal npm run test:e2e:real
+1797732090 1797732099 0 jobs_final /tmp/r3.cb2ca46e/last/bin/python /tmp/r3.cb2ca46e/E/jobs_final.py
+1797732099 1797732100 0 worker_check /tmp/r3.cb2ca46e/last/bin/python /tmp/r3.cb2ca46e/E/worker_check.py
+1797732100 1797732101 0 numeric_boundaries /tmp/r3.cb2ca46e/last/bin/python /tmp/r3.cb2ca46e/E/numeric_boundaries.py
+1797732101 1797732102 0 types_probe /tmp/r3.cb2ca46e/last/bin/python /tmp/r3.cb2ca46e/E/types_probe.py
+1797732093 1797732103 0 timing2 python3 /tmp/r3.cb2ca46e/E/timing.py
+1797732102 1797732103 0 calculations /tmp/r3.cb2ca46e/last/bin/python /tmp/r3.cb2ca46e/E/calculations.py
+1797732103 1797732105 0 recovery /tmp/r3.cb2ca46e/last/bin/python /tmp/r3.cb2ca46e/recovery.py
+1797732105 1797732111 0 mock bash /tmp/r3.cb2ca46e/E/mock.sh
+1797732111 1797732112 0 archscan python /tmp/r3.cb2ca46e/E/archscan.py
+1797732103 1797732114 0 timing3 python3 /tmp/r3.cb2ca46e/E/timing.py
+1797732114 1797732139 0 unit python3 -m pytest -q -m unit and not hardware --junitxml=/tmp/r3.cb2ca46e/E/unit.xml
+1797732139 1797732141 0 trace python3 /tmp/r3.cb2ca46e/E/trace.py
+1797732111 1797732231 0 desktop /tmp/r3.cb2ca46e/last/bin/python /tmp/r3.cb2ca46e/E/desktop.py
+1797732242 1797732243 0 projection python -m pytest -c ~/wind-hub/pyproject.toml -qs /tmp/r3.cb2ca46e/E/projection.py --junitxml=/tmp/r3.cb2ca46e/E/projection.xml
+1797732243 1797732245 0 runtime python /tmp/r3.cb2ca46e/E/runtime.py
+1797731988 1797732251 124 int1 timeout 240 python3 tests/cross_module/build_candidate.py
+1797732231 1797732313 0 mobile /tmp/r3.cb2ca46e/last/bin/python /tmp/r3.cb2ca46e/E/mobile.py
+1797732315 1797732363 0 k64 python3 -m pytest -q tests/storage_service/ingestion/test_storage_capacity_publisher.py --junitxml=/tmp/r3.cb2ca46e/E/k64.xml
+1797732415 1797732416 0 mapped python /tmp/r3.cb2ca46e/E/mapped.py
+1797732363 1797732419 0 broker64 env STORAGE_WIDE_PRODUCER_MAX_INFLIGHT=64 STORAGE_WIDE_RESULT_DIR=/tmp/r3.cb2ca46e/E/observed python3 /tmp/r3.cb2ca46e/E/broker.py
+1797732419 1797732473 0 broker128 env STORAGE_WIDE_PRODUCER_MAX_INFLIGHT=128 STORAGE_WIDE_RESULT_DIR=/tmp/r3.cb2ca46e/E/observed python3 /tmp/r3.cb2ca46e/E/broker.py
+1797732455 1797732489 0 fetchwheels python -m pip download -d /tmp/r3.cb2ca46e/wheels --only-binary=:all: -r /tmp/r3.cb2ca46e/E/clone_export.log poetry==2.5.1 poetry-plugin-export==1.10.1 grpcio-tools==1.81.1 mypy-protobuf==5.1.0
+1797732251 1797732515 124 int2 timeout 240 python3 tests/cross_module/build_candidate.py
+1797732532 1797732533 0 assignment python /tmp/r3.cb2ca46e/E/assignment.py
+1797732473 1797732533 1 broker256 env STORAGE_WIDE_PRODUCER_MAX_INFLIGHT=256 STORAGE_WIDE_RESULT_DIR=/tmp/r3.cb2ca46e/E/observed python3 /tmp/r3.cb2ca46e/E/broker.py
+1797732533 1797732533 0 metrics python3 /tmp/r3.cb2ca46e/E/metrics.py
+1797732533 1797732533 0 jmxstat64 python /tmp/r3.cb2ca46e/E/jmxstat64.py
+1797732533 1797732533 0 jmxstat128 python /tmp/r3.cb2ca46e/E/jmxstat128.py
+1797732533 1797732533 0 jmxstat256 python /tmp/r3.cb2ca46e/E/jmxstat256.py
+1797732533 1797732534 0 schema0 env PYTHONPATH=/tmp/r3.cb2ca46e/old/src:~/wind-hub/src:~/wind-hub python /tmp/r3.cb2ca46e/E/schema.py
+1797732534 1797732535 0 schema3 python /tmp/r3.cb2ca46e/E/schema.py
+1797732533 1797732550 0 cold python -m pytest -q tests/energy_evaluator/test_ingest.py::test_kafka_group_recovers_pending_window --junitxml=/tmp/r3.cb2ca46e/E/cold.xml
+1797732552 1797732553 0 help_cross_module python tests/cross_module/attest_manifest.py --help
+1797732553 1797732553 0 help_e2e python tests/e2e/attest_manifest.py --help
+1797732533 1797732556 0 rebalance python -u /tmp/r3.cb2ca46e/E/rebalance.py
+1797732550 1797732564 0 ee python3 -m pytest -q tests/energy_evaluator --junitxml=/tmp/r3.cb2ca46e/E/ee.xml
+1797732593 1797732593 0 delta0 python /tmp/r3.cb2ca46e/E/delta.py
+1797732564 1797732618 0 cross python3 -m pytest -q tests/cross_module/test_kafka_storage_commit.py --junitxml=/tmp/r3.cb2ca46e/E/cross.xml
+1797732618 1797732655 0 infra python3 /tmp/r3.cb2ca46e/E/infra.py
+1797732668 1797732668 0 contexts docker context ls --format {{.Name}}
+1797732515 1797732778 124 int3 timeout 240 python3 tests/cross_module/build_candidate.py
+1797732779 1797732798 0 intlocal timeout 300 docker build --progress plain --build-context wheels=/tmp/r3.cb2ca46e/wheels -f /tmp/r3.cb2ca46e/E/int-local.Dockerfile --build-arg WIND_HUB_SOURCE_SHA=cb2ca46e71658b6bf22f732d9ceeaa3b615e1f23 -t windhub-int:cb2ca46e7165 .
+1797732796 1797732846 0 intfull timeout 900 docker build --progress plain -f deploy/Dockerfile --build-arg WIND_HUB_SOURCE_SHA=cb2ca46e71658b6bf22f732d9ceeaa3b615e1f23 -t windhub-int:r3-official-cb2ca46 .
+1797732655 1797732853 0 managed python3 /tmp/r3.cb2ca46e/E/managed.py
+1797732798 1797733084 124 official timeout 260 docker build -f deploy/web.Dockerfile --build-arg WINDHUB_IMAGE=windhub-int:cb2ca46e7165 -t windhub-p6-web:r3-cb2c .
+1797733084 1797733120 0 wheelimage timeout 240 docker build -f /tmp/r3.cb2ca46e/E/web-local.Dockerfile --build-context wheels=/tmp/wind6.KECZ/ui-build/wheels --build-arg WINDHUB_IMAGE=windhub-int:cb2ca46e7165 -t windhub-p6-web:r3-cb2c .
+1797733120 1797733129 0 webdocker python3 /tmp/r3.cb2ca46e/E/container.py windhub-p6-web:r3-cb2c
+1797733129 1797733140 0 tls python /tmp/r3.cb2ca46e/E/tls.py windhub-p6-web:r3-cb2c
+1797732846 1797733190 1 webfull timeout 900 docker build --progress plain -f deploy/web.Dockerfile --build-arg WINDHUB_IMAGE=windhub-int:r3-official-cb2ca46 -t windhub-p6-web:r3-official-cb2ca46 .
+1797733140 1797733219 0 mod_core env --default-signal=INT python scripts/ci_gate.py module --module core --part all --record /tmp/r3.cb2ca46e/E/modules.json
+1797732562 1797733238 0 netload python -u /tmp/r3.cb2ca46e/E/coldload.py
+1797733219 1797733250 0 mod_configuration_service env --default-signal=INT python scripts/ci_gate.py module --module configuration_service --part all --record /tmp/r3.cb2ca46e/E/modules.json
+1797733276 1797733276 0 signals python /tmp/r3.cb2ca46e/E/signals.py
+1797733276 1797733279 0 physical /tmp/r3.cb2ca46e/last/bin/python /tmp/r3.cb2ca46e/E/physical.py
+1797733250 1797733294 0 mod_collector env --default-signal=INT python scripts/ci_gate.py module --module collector --part all --record /tmp/r3.cb2ca46e/E/modules.json
+1797733304 1797733305 0 race python -m pytest -c ~/wind-hub/pyproject.toml -qs /tmp/r3.cb2ca46e/E/race.py --junitxml=/tmp/r3.cb2ca46e/E/race.xml
+1797733294 1797733372 0 mod_commander env --default-signal=INT python scripts/ci_gate.py module --module commander --part all --record /tmp/r3.cb2ca46e/E/modules.json
+1797733372 1797733486 0 mod_sink_service env --default-signal=INT python scripts/ci_gate.py module --module sink_service --part all --record /tmp/r3.cb2ca46e/E/modules.json
+1797733247 1797733592 1 webfull2 timeout 900 docker build --progress plain -f deploy/web.Dockerfile --build-arg WINDHUB_IMAGE=windhub-int:r3-official-cb2ca46 -t windhub-p6-web:r3-official-cb2ca46 .
+1797733592 1797733940 1 webfull3 timeout 900 docker build --progress plain -f deploy/web.Dockerfile --build-arg WINDHUB_IMAGE=windhub-int:r3-official-cb2ca46 -t windhub-p6-web:r3-official-cb2ca46 .
+1797733940 1797733946 1 tlsfull python /tmp/r3.cb2ca46e/E/tls.py windhub-p6-web:r3-official-cb2ca46
+1797733946 1797733949 1 containerfull python /tmp/r3.cb2ca46e/E/container.py windhub-p6-web:r3-official-cb2ca46
+1797733962 1797733962 0 reviews python /tmp/r3.cb2ca46e/E/reviews.py
+1797733968 1797734004 0 boundweb docker build -f /tmp/r3.cb2ca46e/E/web-local.Dockerfile --build-context wheels=/tmp/wind6.KECZ/ui-build/wheels --build-arg WINDHUB_IMAGE=windhub-int:r3-official-cb2ca46 -t windhub-p6-web:r3-bound .
+1797734004 1797734012 0 boundtls python /tmp/r3.cb2ca46e/E/tls.py windhub-p6-web:r3-bound
+1797734012 1797734022 0 boundcontainer python /tmp/r3.cb2ca46e/E/container.py windhub-p6-web:r3-bound
+1797734031 1797734031 0 finalreviews python /tmp/r3.cb2ca46e/E/reviews.py
+1797733486 1797737273 1 mod_storage_service bash /tmp/r3.cb2ca46e/E/storage.sh
+1797737273 1797737314 0 mod_industrial_gateway env --default-signal=INT python scripts/ci_gate.py module --module industrial_gateway --part all --record /tmp/r3.cb2ca46e/E/modules.json
+1797737314 1797737330 0 mod_data_generator env --default-signal=INT python scripts/ci_gate.py module --module data_generator --part all --record /tmp/r3.cb2ca46e/E/modules.json
+1797737372 1797737375 0 selection python /tmp/r3.cb2ca46e/E/selection.py
+1797737330 1797737412 0 mod_energy_manager env --default-signal=INT python scripts/ci_gate.py module --module energy_manager --part all --record /tmp/r3.cb2ca46e/E/modules.json
+1797737412 1797737446 1 mod_energy_evaluator env --default-signal=INT python scripts/ci_gate.py module --module energy_evaluator --part all --record /tmp/r3.cb2ca46e/E/modules.json
+1797737446 1797737507 1 mod_cli env --default-signal=INT python scripts/ci_gate.py module --module cli --part all --record /tmp/r3.cb2ca46e/E/modules.json
+1797737507 1797737542 0 mod_contracts env --default-signal=INT python scripts/ci_gate.py module --module contracts --part all --record /tmp/r3.cb2ca46e/E/modules.json
+1797737542 1797737595 1 mod_deployment env --default-signal=INT python scripts/ci_gate.py module --module deployment --part all --review /tmp/r3.cb2ca46e/E/deployment/review.json --record /tmp/r3.cb2ca46e/E/modules.json
+1797737595 1797737605 1 mod_web_server env --default-signal=INT python scripts/ci_gate.py module --module web_server --part all --review /tmp/r3.cb2ca46e/E/web_server/review.json --record /tmp/r3.cb2ca46e/E/modules.json
+1797737605 1797737663 1 mod_web_admin env --default-signal=INT python scripts/ci_gate.py module --module web_admin --part all --review /tmp/r3.cb2ca46e/E/web_admin/review.json --record /tmp/r3.cb2ca46e/E/modules.json
+1797737663 1797737899 1 system bash /tmp/r3.cb2ca46e/E/ns.sh python scripts/ci_gate.py system --part all --modules-manifest /tmp/r3.cb2ca46e/E/modules.json
+1797737899 1797739518 1 release bash /tmp/r3.cb2ca46e/E/releasewrap.sh
+1797739526 1797739526 0 verify3 python /tmp/r3.cb2ca46e/E/verify3.py
+1797739526 1797739526 0 delta python /tmp/r3.cb2ca46e/E/delta.py
+1797739546 1797739546 0 verification python /tmp/r3.cb2ca46e/E/verify3.py
+1797739546 1797739546 0 deltafinal python /tmp/r3.cb2ca46e/E/delta.py
+1797739546 1797739550 0 cleanup bash /tmp/r3.cb2ca46e/E/cleanup.sh
