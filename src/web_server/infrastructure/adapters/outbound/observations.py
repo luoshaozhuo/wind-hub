@@ -11,7 +11,7 @@ from nats.aio.msg import Msg
 from starlette.datastructures import State
 
 from contracts.sample_batch import SampleBatch
-from web_server.domain.exceptions import require
+from web_server.domain.exceptions import Reason, require
 from web_server.infrastructure.adapters.outbound.config_codec import device_identity
 from web_server.infrastructure.persistence.store import encode, now
 
@@ -42,7 +42,7 @@ def subscriptions(
         endpoint = settings["nats"][infra]
         require(
             resource.namespace and endpoint["namespace"] == resource.namespace,
-            412,
+            Reason.PRECONDITION,
             "NATS 账号不匹配",
         )
         token = endpoint["secrets"][grant.credential_ref] if grant.credential_ref else None
@@ -56,7 +56,7 @@ def subscriptions(
                 if row["group"] != task["device_group"]:
                     continue
                 subject = f"wh.rt.batch.{farm}.{task['collector_id']}.{device}"
-                require(not set(subject).intersection("*> \t\n"), 412)
+                require(not set(subject).intersection("*> \t\n"), Reason.PRECONDITION)
                 table = next(
                     t
                     for t in tables

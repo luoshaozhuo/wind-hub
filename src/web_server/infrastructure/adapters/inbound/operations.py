@@ -8,7 +8,7 @@ from typing import Any
 
 from fastapi import APIRouter, Request
 
-from web_server.domain.exceptions import RejectedError, require
+from web_server.domain.exceptions import Reason, RejectedError, require
 from web_server.infrastructure.adapters.inbound.access import authorize
 from web_server.infrastructure.adapters.inbound.pagination import page
 from web_server.infrastructure.adapters.inbound.routes import Protected
@@ -185,12 +185,15 @@ def assets(r: Request, farm_id: str) -> dict[str, Any]:
         while True:
             result = call(target, "QueryAggregates", query)
             for item in result.items:
-                require(item.wind_farm_id == farm_id and item.data_level == level, 502)
+                require(
+                    item.wind_farm_id == farm_id and item.data_level == level,
+                    Reason.INVALID_RECEIPT,
+                )
                 date = item.window_start.ToJsonString()[:10]
                 count = item.valid_count
                 if not count:
                     continue
-                require(date in days, 502)
+                require(date in days, Reason.INVALID_RECEIPT)
                 days[date]["records"] += count
                 total += count
                 device = devices.setdefault(
@@ -211,9 +214,9 @@ def assets(r: Request, farm_id: str) -> dict[str, Any]:
                 device["end"] = max(device["end"] or date, date)
             token = result.next_page_token
             if not token:
-                require(result.complete, 502)
+                require(result.complete, Reason.INVALID_RECEIPT)
                 break
-            require(token not in seen and len(seen) < 100, 413)
+            require(token not in seen and len(seen) < 100, Reason.TOO_LARGE)
             seen.add(token)
             query["page_token"] = token
         layers.append({"label": label, "records": total, "bytes": None})
@@ -348,7 +351,7 @@ def diagnose(r: Request, body: dict[str, Any]) -> dict[str, Any]:
                 )
                 for d in data["devices"]
             ),
-            403,
+            Reason.FORBIDDEN,
         )
         selected = {p["point_id"]: p for p in data["points"][table]}
         source = binding(
@@ -359,7 +362,7 @@ def diagnose(r: Request, body: dict[str, Any]) -> dict[str, Any]:
             "ReadPoints",
             {"device_id": ident, "point_ids": list(selected), "timeout_ms": 3000},
         )
-        require(reply.device_id == ident, 502)
+        require(reply.device_id == ident, Reason.INVALID_RECEIPT)
         result = []
         for item in reply.samples:
             point = selected[item.point_id]
@@ -400,7 +403,7 @@ def report(r: Request, key: str, farm_id: str) -> dict[str, Any]:
         "SELECT data FROM diagnostic WHERE id=? AND farm=? AND owner=? AND expires>?",
         (key, farm_id, r.state.actor, now()),
     ).fetchone()
-    require(row, 410)
+    require(row, Reason.EXPIRED)
     return dict(json.loads(row[0]))
 
 
@@ -447,7 +450,7 @@ def log_rows(r: Request, farm: str, key: str = "") -> list[Any]:
             token = response.next_page_token
             if not token:
                 break
-            require(token not in seen and len(seen) < 20, 413, "日志过多，请缩短范围")
+            require(token not in seen and len(seen) < 20, Reason.TOO_LARGE, "日志过多，请缩短范围")
             seen.add(token)
     return sorted(data, key=lambda row: row["time"], reverse=True)
 

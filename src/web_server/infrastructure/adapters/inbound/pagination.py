@@ -5,7 +5,7 @@ from typing import Any
 
 from fastapi import Request
 
-from web_server.domain.exceptions import require
+from web_server.domain.exceptions import Reason, require
 from web_server.infrastructure.persistence.store import digest, encode
 
 
@@ -24,7 +24,7 @@ def page(request: Request, items: list[Any], snapshot: str = "") -> dict[str, An
     start = int(cursor.split(".")[0]) if cursor else 0
     require(
         not cursor or (0 < start < len(items) and hmac.compare_digest(cursor, token(start))),
-        409,
+        Reason.CONFLICT,
         "列表版本或查询范围已变化",
     )
     end = start + limit

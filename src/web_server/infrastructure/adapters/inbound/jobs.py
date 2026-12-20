@@ -5,7 +5,7 @@ from typing import Any
 
 from fastapi import Request
 
-from web_server.domain.exceptions import require
+from web_server.domain.exceptions import Reason, require
 from web_server.infrastructure.adapters.inbound.access import authorize
 from web_server.infrastructure.persistence.store import now, stamp
 
@@ -17,9 +17,9 @@ def lookup(r: Request, key: str, farm: str) -> dict[str, Any]:
         "analysis_result r ON j.id=r.job_id WHERE j.id=?",
         (key,),
     ).fetchone()
-    require(row, 404)
+    require(row, Reason.MISSING)
     data = json.loads(row["input"])
-    require(data["actor"] == r.state.actor and data["farm_id"] == farm, 403)
+    require(data["actor"] == r.state.actor and data["farm_id"] == farm, Reason.FORBIDDEN)
     result = {
         "job_id": key,
         "farm_id": farm,

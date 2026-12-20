@@ -303,3 +303,12 @@ def stop_managed(
 ) -> dict[str, dict[str, Any]]:
     """Disable automatic restart before a persistent stop."""
     return _managed("stop", names, plan_digest, settings)
+
+
+def host_batches(
+    selected: list[str], services: dict[str, Any], assignments: dict[str, str]
+) -> dict[str, list[str]]:
+    groups: dict[str, list[str]] = {}
+    for service in deployment_order(selected, services, assignments):
+        groups.setdefault(assignments[service], []).append(service)
+    return groups

@@ -1,10 +1,12 @@
 """受管配置转换和部署库查询。"""
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from deployment.service import DeploymentSettings, EngineUnavailableError
 from web_server.application.use_cases.deployment import HostUnavailableError
+from web_server.domain.exceptions import Reason
 
 
 def settings(config: dict[str, Any], names: list[str]) -> DeploymentSettings:
@@ -37,3 +39,41 @@ def verify(entry: dict[str, Any], local: dict[str, str], remote: dict[str, str])
         verify_domain_owners(settings(entry, []), local, remote)
     except EngineUnavailableError as exc:
         raise HostUnavailableError(entry["hostname"]) from exc
+
+
+def host_plan(
+    config: dict[str, Any], compose: dict[str, Any], selected: list[str]
+) -> tuple[dict[str, list[str]], dict[str, DeploymentSettings], dict[str, str]]:
+    from deployment.service import host_batches, managed_plan
+    from web_server.domain.services.deployment import owner, registered
+
+    assignments = {service: owner(config, compose, service)["hostname"] for service in selected}
+    groups = host_batches(selected, compose["doc"]["services"], assignments)
+    registry = registered(config)
+    setups = {host: settings(registry[host], names) for host, names in groups.items()}
+    batch = {
+        host: managed_plan(names, setups[host])["plan_digest"] for host, names in groups.items()
+    }
+    return groups, setups, batch
+
+
+def install_hosts(
+    groups: dict[str, list[str]],
+    setups: dict[str, DeploymentSettings],
+    batch: dict[str, str],
+    record: Callable[[str, list[str], str, dict[str, dict[str, Any]] | None], None],
+) -> dict[str, tuple[str, str]]:
+    from deployment.service import HostExecutionError, create_stopped, execute_hosts
+    from web_server.domain.exceptions import RejectedError
+
+    try:
+        return execute_hosts(
+            groups,
+            lambda host, names: create_stopped(names, batch[host], setups[host]),
+            record,
+        )
+    except HostExecutionError as exc:
+        done = "、".join(exc.completed) or "无"
+        raise RejectedError(
+            Reason.UNAVAILABLE, f"已完成主机 {done}，请核对 {exc.host}，后续主机未执行"
+        ) from exc

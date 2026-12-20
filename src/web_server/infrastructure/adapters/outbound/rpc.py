@@ -11,14 +11,14 @@ from typing import Any
 from fastapi import Request
 from google.protobuf.message import Message
 
-from web_server.domain.exceptions import RejectedError, require
+from web_server.domain.exceptions import Reason, RejectedError, require
 from web_server.infrastructure.persistence.store import digest, encode
 
 
 def binding(r: Request, farm: str, service: str, instance: str = "") -> dict[str, Any]:
     options = r.app.state.config["bindings"].get(farm, [])
     rows = [b for b in options if b["service"] == service and (not instance or b["id"] == instance)]
-    require(len(rows) == 1, 412, "未绑定唯一服务实例")
+    require(len(rows) == 1, Reason.PRECONDITION, "未绑定唯一服务实例")
     return dict(rows[0])
 
 
@@ -39,16 +39,16 @@ def connection(
     name = "common" if common else target["service"]
     module = import_module(f"contracts.{name}_pb2")
     services = list(module.DESCRIPTOR.services_by_name.values())
-    require(len(services) == 1, 503)
+    require(len(services) == 1, Reason.UNAVAILABLE)
     descriptor = services[0]
     request_type = descriptor.methods_by_name[method].input_type
     from google.protobuf.message_factory import GetMessageClass
 
     factory = GetMessageClass(request_type)
     secret = target["credentials"].get(method)
-    require(secret, 412, "缺少下游方法授权")
+    require(secret, Reason.PRECONDITION, "缺少下游方法授权")
     token = Path(secret).read_text(encoding="utf8").strip()
-    require(token, 412, "下游凭据为空")
+    require(token, Reason.PRECONDITION, "下游凭据为空")
     options = [("grpc.enable_retries", 0)]
     if target.get("ca_file"):
         channel = grpc.secure_channel(
@@ -57,7 +57,7 @@ def connection(
             options=options,
         )
     else:
-        require(target.get("private_network") is True, 412, "需要配置服务证书")
+        require(target.get("private_network") is True, Reason.PRECONDITION, "需要配置服务证书")
         channel = grpc.insecure_channel(target["endpoint"], options=options)
     try:
         stub = getattr(import_module(f"contracts.{name}_pb2_grpc"), descriptor.name + "Stub")(
@@ -66,15 +66,15 @@ def connection(
         yield getattr(stub, method), factory, (("authorization", "Bearer " + token),)
     except grpc.RpcError as exc:
         status = {
-            "INVALID_ARGUMENT": 400,
-            "FAILED_PRECONDITION": 412,
-            "ABORTED": 409,
-            "NOT_FOUND": 404,
-            "PERMISSION_DENIED": 403,
-            "ALREADY_EXISTS": 409,
-            "RESOURCE_EXHAUSTED": 429,
-            "DEADLINE_EXCEEDED": 504,
-        }.get(exc.code().name, 503)
+            "INVALID_ARGUMENT": Reason.INVALID,
+            "FAILED_PRECONDITION": Reason.PRECONDITION,
+            "ABORTED": Reason.CONFLICT,
+            "NOT_FOUND": Reason.MISSING,
+            "PERMISSION_DENIED": Reason.FORBIDDEN,
+            "ALREADY_EXISTS": Reason.CONFLICT,
+            "RESOURCE_EXHAUSTED": Reason.BUSY,
+            "DEADLINE_EXCEEDED": Reason.TIMEOUT,
+        }.get(exc.code().name, Reason.UNAVAILABLE)
         raise RejectedError(status, f"{method} 调用失败，{exc.code().name}") from exc
     finally:
         channel.close()
@@ -94,18 +94,22 @@ def call(
             request = factory()
             require(
                 not fields or set(fields).issubset(request.DESCRIPTOR.fields_by_name),
-                400,
+                Reason.INVALID,
                 "请求字段须使用契约原名",
             )
             ParseDict(fields or {}, request)
         except ParseError as exc:
-            raise RejectedError(400, "请求与服务契约不一致") from exc
+            raise RejectedError(Reason.INVALID, "请求与服务契约不一致") from exc
         return rpc(request, timeout=6, metadata=metadata)
 
 
 def instance_info(target: dict[str, Any]) -> Any:
     info = call(target, "GetServiceInfo", common=True)
-    require(info.service_id == target["id"] and info.runtime_instance_id, 412, "服务身份不一致")
+    require(
+        info.service_id == target["id"] and info.runtime_instance_id,
+        Reason.PRECONDITION,
+        "服务身份不一致",
+    )
     return info
 
 
@@ -125,7 +129,7 @@ def cursor(r: Request, snapshot: str, value: str | None = None) -> str:
     if not raw:
         return ""
     body, _, mac = raw.partition(".")
-    require(hmac.compare_digest(mac, sign(body.encode())), 409, "分页范围或快照已变化")
+    require(hmac.compare_digest(mac, sign(body.encode())), Reason.CONFLICT, "分页范围或快照已变化")
     return base64.urlsafe_b64decode(body).decode()
 
 

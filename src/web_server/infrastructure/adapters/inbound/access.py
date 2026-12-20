@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import Request
 
 from web_server.application.use_cases.access import check_permission
-from web_server.domain.exceptions import RejectedError, require
+from web_server.domain.exceptions import Reason, RejectedError, require
 from web_server.infrastructure.persistence.sessions import active_session, user
 from web_server.infrastructure.persistence.store import digest, now
 
@@ -37,17 +37,17 @@ def authenticate(r: Request) -> None:
     sid = digest(token.encode())
     row = active_session(db, sid, now())
     if row is None:
-        raise RejectedError(401, "请重新登录")
+        raise RejectedError(Reason.SESSION, "请重新登录")
     r.state.actor = row["user_id"]
     r.state.user = user(db, r.state.actor)
     r.state.sid = sid
-    require(r.state.user["enabled"], 401, "账号已停用")
+    require(r.state.user["enabled"], Reason.SESSION, "账号已停用")
     if r.method != "GET":
         require(
             hmac.compare_digest(
                 row["csrf_hash"], digest(r.headers.get("X-CSRF-Token", "").encode())
             ),
-            403,
+            Reason.FORBIDDEN,
             "防伪凭据无效",
         )
     db.execute("UPDATE session SET last_ms=? WHERE token_hash=?", (now(), sid))
@@ -72,7 +72,7 @@ def snapshot(r: Request) -> None:
             "passwordRequired": True,
         }
     else:
-        require(admin(r), 403)
+        require(admin(r), Reason.FORBIDDEN)
         if r.url.path == "/api/v1/users":
             db = r.app.state.db
             r.state.snapshot = [

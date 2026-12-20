@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from typing import Any
 
+from web_server.domain.exceptions import Reason, require
 from web_server.domain.services.compute import validate_damage
 
 
@@ -20,3 +21,11 @@ def prepare_archive(
         return summary, archive(summary, job)
     except Exception:
         return encode({"message": "分析结果归档失败"}), None
+
+
+def cancel_active(state: str, cancel: Callable[[], bool]) -> None:
+    require(state in ("pending", "running") and cancel(), Reason.CONFLICT)
+
+
+def completion(payload: bytes | None) -> str:
+    return "failed" if payload is None else "completed"

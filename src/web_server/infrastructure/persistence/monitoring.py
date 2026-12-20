@@ -5,7 +5,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from web_server.domain.exceptions import RejectedError
+from web_server.domain.exceptions import Reason, RejectedError
 from web_server.domain.services.monitoring import InvalidConditionError, apply_states
 from web_server.infrastructure.persistence import alarms as alarm_store
 from web_server.infrastructure.persistence.store import encode, now
@@ -100,7 +100,7 @@ def persist(
             try:
                 apply_states(plan["states"], device, model, data, stamps, signals, axes)
             except InvalidConditionError as exc:
-                raise RejectedError(412, "参数无效") from exc
+                raise RejectedError(Reason.PRECONDITION, "参数无效") from exc
             for axis in axes:
                 previous = db.execute(
                     "SELECT * FROM device_interval WHERE farm_id=? AND device_id=? "

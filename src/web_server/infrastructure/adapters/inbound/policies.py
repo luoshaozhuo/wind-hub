@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, Request
 
-from web_server.domain.exceptions import require
+from web_server.domain.exceptions import Reason, require
 from web_server.infrastructure.adapters.inbound.access import admin
 from web_server.infrastructure.adapters.inbound.forms import Change
 from web_server.infrastructure.adapters.inbound.routes import Protected
@@ -56,7 +56,7 @@ def proof(r: Request, payload: dict[str, Any]) -> list[Any]:
     require(ids and isinstance(ids, list) and len(ids) == len(set(ids)))
     with closing(read(project.path)) as db:
         evidence = catalog(db, payload["farm_id"], payload["base_digest"])["evidence"]
-    require(all(key in evidence for key in ids), 412, "缺少绑定元数据")
+    require(all(key in evidence for key in ids), Reason.PRECONDITION, "缺少绑定元数据")
     return [evidence[key]["digest"] for key in ids]
 
 
@@ -64,7 +64,7 @@ def proof(r: Request, payload: dict[str, Any]) -> list[Any]:
 def approve(r: Request, payload: dict[str, Any]) -> dict[str, Any]:
     from web_server.infrastructure.adapters.inbound.confirmation import consume
 
-    require(admin(r), 403)
+    require(admin(r), Reason.FORBIDDEN)
     project = r.app.state.project
     hashes = proof(r, payload)
     consume(r, "project.approve", payload)
@@ -84,7 +84,7 @@ def approve(r: Request, payload: dict[str, Any]) -> dict[str, Any]:
                 now(),
             )
         except EnabledPolicyError as exc:
-            raise RejectedError(409, "参数无效") from exc
+            raise RejectedError(Reason.CONFLICT, "参数无效") from exc
         save_approvals(
             db, [(approval_payload(inputs[item.key][1], item), item.key) for item in decisions]
         )
@@ -103,7 +103,7 @@ def apply_policies(db: sqlite3.Connection, farm: str, changes: list[Change]) -> 
         require(ident and ident not in seen and set(change.key) == {"id"})
         seen.add(ident)
         before = old.get(ident, {})
-        require(bool(before) == (change.action != "create"), 409)
+        require(bool(before) == (change.action != "create"), Reason.CONFLICT)
         values = change.values
         require(
             set(values)
@@ -131,7 +131,7 @@ def apply_policies(db: sqlite3.Connection, farm: str, changes: list[Change]) -> 
         table = EXTRA[data["kind"]][0] if data["kind"] in EXTRA else "serv_domain_policy"
         require(table == change.kind)
         protected = {"reviewed_ms", "reviewer_id", "approved_digest"}
-        require(not protected.intersection(values.get("spec", {})), 403)
+        require(not protected.intersection(values.get("spec", {})), Reason.FORBIDDEN)
         spec = before.get("spec", {})
         locked = [v for v in spec.get("parameters", []) if v.get("locked")]
         if change.action == "delete":

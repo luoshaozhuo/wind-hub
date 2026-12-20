@@ -10,7 +10,8 @@ from typing import Any, Literal
 from fastapi import APIRouter, Request, Response
 from pydantic import Field
 
-from web_server.domain.exceptions import require
+from web_server.application.use_cases.project import authorize_import
+from web_server.domain.exceptions import Reason, require
 from web_server.infrastructure.adapters.inbound.access import admin, authorize
 from web_server.infrastructure.adapters.inbound.backup import download
 from web_server.infrastructure.adapters.inbound.forms import Change
@@ -28,7 +29,7 @@ def summary(r: Request) -> dict[str, Any]:
     project = r.app.state.project
     fault = project.fault()
     if fault:
-        require(admin(r), 409, "工作库异常，请联系管理员")
+        require(admin(r), Reason.CONFLICT, "工作库异常，请联系管理员")
         return {"recovery": fault, "farms": [], "can_backup": False}
     return {
         "base_digest": digest(project.path.read_bytes()),
@@ -46,23 +47,23 @@ def summary(r: Request) -> dict[str, Any]:
 def recover(r: Request, body: dict[str, Any]) -> dict[str, Any]:
     from web_server.infrastructure.adapters.inbound.confirmation import consume
 
-    require(admin(r), 403)
+    require(admin(r), Reason.FORBIDDEN)
     project = r.app.state.project
     checked = consume(r, "project.recovery", body)
     source = project.recovery_file(checked)
     base = checked["base_digest"]
     with project.candidate() as candidate:
         shutil.copyfile(source, candidate)
-        require(digest(candidate.read_bytes()) == base, 409)
+        require(digest(candidate.read_bytes()) == base, Reason.CONFLICT)
         project.validate(candidate)
-        require(project.fault() == checked, 409)
+        require(project.fault() == checked, Reason.CONFLICT)
         project.activate(candidate, base, base, r.state.actor, "recovery")
     return summary(r)
 
 
 @router.get("/project/backup")
 def backup(r: Request) -> Response:
-    require(admin(r), 403)
+    require(admin(r), Reason.FORBIDDEN)
     project = r.app.state.project
     if "if-match" in r.headers:
         project.check(r.headers["if-match"].strip('"'))
@@ -101,14 +102,14 @@ def guard_tasks(r: Request, candidate: sqlite3.Connection, base: str) -> None:
                     len(observed) == 1
                     and observed[0]["running"] is False
                     and observed[0]["desired"] in {"STOPPED", "DISABLED"},
-                    409,
+                    Reason.CONFLICT,
                     "请先确认任务已停止：" + row["id"],
                 )
 
 
 @router.post("/project/changes")
 def changes(r: Request, batch: Batch) -> dict[str, Any]:
-    require(admin(r), 403)
+    require(admin(r), Reason.FORBIDDEN)
     project = r.app.state.project
     with project.edit(batch.base_digest, r.state.actor) as db:
         if batch.farm_id:
@@ -126,7 +127,7 @@ def changes(r: Request, batch: Batch) -> dict[str, Any]:
                         "serv_energy_evaluator",
                         "task_evaluation",
                     },
-                    403,
+                    Reason.FORBIDDEN,
                 )
                 apply_change(db, project.tables, item.kind, item.action, item.key, item.values)
         guard_tasks(r, db, batch.base_digest)
@@ -145,7 +146,7 @@ class Farm(Form):
 
 @router.post("/admin/farms", status_code=201)
 def add_farm(r: Request, farm: Farm) -> Response:
-    require(admin(r), 403)
+    require(admin(r), Reason.FORBIDDEN)
     project = r.app.state.project
     require(
         farm.id.strip() and farm.name.strip() and (farm.basis == "current") == bool(farm.source)
@@ -182,7 +183,7 @@ def resources(
 
         return plans(r, farm_id)
     project.check(base_digest)
-    require(kind in project.tables, 404)
+    require(kind in project.tables, Reason.MISSING)
     if farm_id:
         authorize(r, farm_id)
     table = quote(kind)
@@ -190,7 +191,7 @@ def resources(
         if kind == "serv_domain_policy":
             from web_server.infrastructure.adapters.inbound.policies import catalog
 
-            require(admin(r) and farm_id, 403)
+            require(admin(r) and farm_id, Reason.FORBIDDEN)
             return catalog(db, farm_id, base_digest)
         columns = [
             {"name": c[1], "type": c[2], "required": bool(c[3]), "defaultSql": c[4], "key": c[5]}
@@ -203,7 +204,7 @@ def resources(
             or kind.startswith("meta_")
             or kind == "pt_business_point"
             or (scope and farm_id and kind in {"dev_farm", "dev_group", "inst_device"}),
-            403,
+            Reason.FORBIDDEN,
         )
         query = f"SELECT * FROM {table}"
         args = []
@@ -239,7 +240,7 @@ class Import(Form):
 
 @router.post("/project/imports", status_code=201)
 async def stage(r: Request, base_digest: str = "") -> dict[str, Any]:
-    require(admin(r), 403)
+    require(admin(r), Reason.FORBIDDEN)
     project = r.app.state.project
     data = await r.body()
     if r.headers.get("content-type") == "application/json":
@@ -282,18 +283,22 @@ def replace(r: Request, form: Import) -> dict[str, Any]:
     from configuration_service.offline import check_policy_transition, validate_policies
     from web_server.infrastructure.adapters.inbound.confirmation import consume
 
-    require(admin(r), 403)
+    require(admin(r), Reason.FORBIDDEN)
     project = r.app.state.project
     path = project.staging / form.import_id
     meta = path.with_suffix(".json")
-    require(meta.is_file() and path.is_file(), 410)
+    require(meta.is_file() and path.is_file(), Reason.EXPIRED)
     owner, expiry, record = json.loads(meta.read_bytes())
-    require(owner == r.state.actor and now() < expiry, 410)
-    project.check(form.base_digest)
-    require(
-        record["base_digest"] == form.base_digest
-        and record["candidate_digest"] == digest(path.read_bytes()) == form.candidate_digest,
-        409,
+    authorize_import(
+        r.state.actor,
+        owner,
+        expiry,
+        now(),
+        record,
+        form.base_digest,
+        form.candidate_digest,
+        project.check,
+        lambda: digest(path.read_bytes()),
     )
     consume(r, "project.import", form.model_dump())
     with project.candidate() as candidate:

@@ -10,7 +10,8 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any
 
-from web_server.domain.exceptions import RejectedError, require
+from web_server.application.use_cases.project import switch_version
+from web_server.domain.exceptions import Reason, RejectedError, require
 from web_server.infrastructure.persistence.store import digest, encode, now
 
 
@@ -49,8 +50,14 @@ class Workspace:
                 self.validate(self.path)
                 self.backup(self.path, current[0])
             return
-        require(not any(self.root.glob("working*.sqlite3-*")), 409, "存在工作库恢复文件")
-        require(not any(self.root.glob("working-*.sqlite3")), 409, "发现未登记版本，需恢复工作库")
+        require(
+            not any(self.root.glob("working*.sqlite3-*")), Reason.CONFLICT, "存在工作库恢复文件"
+        )
+        require(
+            not any(self.root.glob("working-*.sqlite3")),
+            Reason.CONFLICT,
+            "发现未登记版本，需恢复工作库",
+        )
         if legacy.exists():
             source = "adopt"
         else:
@@ -74,7 +81,7 @@ class Workspace:
             and path.name.startswith("working")
             and path.suffix == ".sqlite3"
             and not any(self.root.glob(path.name + "-*")),
-            409,
+            Reason.CONFLICT,
             "工作库缺失或需恢复",
         )
         return path
@@ -84,21 +91,21 @@ class Workspace:
         if target.exists():
             require(
                 not target.is_symlink() and digest(target.read_bytes()) == base,
-                409,
+                Reason.CONFLICT,
                 "工作库备份损坏",
             )
             return
         with tempfile.TemporaryDirectory(dir=self.backups) as directory:
             copy = Path(directory) / "backup.sqlite3"
             shutil.copyfile(path, copy)
-            require(digest(copy.read_bytes()) == base, 409)
+            require(digest(copy.read_bytes()) == base, Reason.CONFLICT)
             self.install(copy, target)
 
     def fault(self) -> dict[str, Any] | None:
         row = self.db.execute(
             "SELECT active_path,digest,generation FROM workspace WHERE id='work'"
         ).fetchone()
-        require(row, 409, "缺少工作库记录")
+        require(row, Reason.CONFLICT, "缺少工作库记录")
         path, base, generation = row
         try:
             actual = digest(self.safe_path(Path(path)).read_bytes())
@@ -111,19 +118,19 @@ class Workspace:
 
     @property
     def path(self) -> Path:
-        require(not self.fault(), 409, "工作库异常，请由管理员恢复")
+        require(not self.fault(), Reason.CONFLICT, "工作库异常，请由管理员恢复")
         return Path(
             self.db.execute("SELECT active_path FROM workspace WHERE id='work'").fetchone()[0]
         )
 
     def recovery_file(self, payload: dict[str, Any]) -> Path:
-        require(payload and payload == self.fault(), 409, "工作库故障状态已变化")
+        require(payload and payload == self.fault(), Reason.CONFLICT, "工作库故障状态已变化")
         path: Path = self.backups / ("workspace-" + payload["base_digest"] + ".sqlite3")
         require(
             not path.is_symlink()
             and path.is_file()
             and digest(path.read_bytes()) == payload["base_digest"],
-            409,
+            Reason.CONFLICT,
             "缺少与最后一次提交匹配的工作库备份",
         )
         return path
@@ -138,7 +145,7 @@ class Workspace:
         from configuration_service.offline import check_database
 
         with closing(read(path)) as db:
-            require(schema(db) == self.schema, 400, "配置库结构不一致")
+            require(schema(db) == self.schema, Reason.INVALID, "配置库结构不一致")
         check_database(path)
 
     @contextmanager
@@ -153,7 +160,9 @@ class Workspace:
     def check(self, expected: str) -> None:
         active = self.db.execute("SELECT digest FROM workspace WHERE id='work'").fetchone()
         require(
-            active and expected == active[0] == digest(self.path.read_bytes()), 409, "工作库已变化"
+            active and expected == active[0] == digest(self.path.read_bytes()),
+            Reason.CONFLICT,
+            "工作库已变化",
         )
 
     def install(self, path: Path, target: Path) -> None:
@@ -168,12 +177,13 @@ class Workspace:
 
     def switch(self, candidate: Path, expected: str, actor: str, source: str) -> None:
         """落盘不可变版本，指针与回执、审计由路由在同一事务提交。"""
-        self.check(expected)
-        base = digest(candidate.read_bytes())
-        if base == expected:
-            return
-        self.backup(candidate, base)
-        self.activate(candidate, expected, base, actor, source)
+        switch_version(
+            expected,
+            self.check,
+            lambda: digest(candidate.read_bytes()),
+            lambda version: self.backup(candidate, version),
+            lambda version: self.activate(candidate, expected, version, actor, source),
+        )
 
     def activate(self, candidate: Path, expected: str, base: str, actor: str, source: str) -> None:
         target = self.root / f"working-{secrets.token_hex(16)}.sqlite3"
@@ -183,7 +193,7 @@ class Workspace:
             "active_path=?,digest=?,generation=generation+1 WHERE id='work' AND digest=?",
             (str(target), base, expected),
         )
-        require(changed.rowcount == 1, 409, "工作库已变化")
+        require(changed.rowcount == 1, Reason.CONFLICT, "工作库已变化")
         self.record(target, base, source, actor)
 
     @contextmanager
@@ -239,7 +249,10 @@ def apply_change(
     key: dict[str, str | float | int | None],
     values: dict[str, Any],
 ) -> None:
-    require(kind in tables and not kind.startswith("meta_") and kind != "serv_configuration", 403)
+    require(
+        kind in tables and not kind.startswith("meta_") and kind != "serv_configuration",
+        Reason.FORBIDDEN,
+    )
     table = quote(kind)
     columns = list(db.execute(f"PRAGMA table_info({table})"))
     types = {row[1]: row[2] for row in columns}
@@ -266,7 +279,7 @@ def apply_change(
         result = db.execute(
             f"UPDATE {table} SET {assignments} WHERE {where}", [*data.values(), *args]
         )
-    require(result.rowcount == 1, 409, "业务键冲突")
+    require(result.rowcount == 1, Reason.CONFLICT, "业务键冲突")
 
 
 def business_hash(path: Path) -> str:

@@ -9,7 +9,8 @@ from typing import Any, Literal
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
-from web_server.domain.exceptions import RejectedError, require
+from web_server.application.use_cases.access import account_edit, grant_scope, new_account
+from web_server.domain.exceptions import Reason, require
 from web_server.infrastructure.adapters.inbound.access import (
     ADMIN,
     COOKIE,
@@ -20,7 +21,7 @@ from web_server.infrastructure.adapters.inbound.access import (
 )
 from web_server.infrastructure.adapters.inbound.pagination import page
 from web_server.infrastructure.adapters.inbound.routes import Protected
-from web_server.infrastructure.persistence.sessions import user
+from web_server.infrastructure.persistence.sessions import user, write_grants
 from web_server.infrastructure.persistence.store import digest, encode, now
 
 router = APIRouter(route_class=Protected)
@@ -94,13 +95,13 @@ def login(r: Request, response: Response, form: Login) -> dict[str, Any]:
         "AND result='失败' AND at_ms>?",
         (now() - 60000,),
     ).fetchone()[0]
-    require(failures < 30, 429, "登录失败次数过多")
+    require(failures < 30, Reason.BUSY, "登录失败次数过多")
     account = db.execute("SELECT * FROM account WHERE id=?", (form.id,)).fetchone()
     stored = account["password_hash"] if account else "0" * 32
     candidate = password_hash(form.password.get_secret_value(), stored.split(".")[0])
     require(
         hmac.compare_digest(candidate, stored) and account and account["enabled"],
-        401,
+        Reason.SESSION,
         "账号或密码错误",
     )
     r.state.actor = form.id
@@ -143,7 +144,7 @@ def preference(r: Request, form: Preferences) -> dict[str, Any]:
         require(all(getattr(form, field) is not None for field in fields))
     if form.farm_id:
         authorize(r, form.farm_id)
-        require(form.farm_id in r.app.state.project.farms(), 404, "风场不存在")
+        require(form.farm_id in r.app.state.project.farms(), Reason.MISSING, "风场不存在")
     data = preferences(r) | form.model_dump(exclude_unset=True)
     farm = data.pop("farm_id", None)
     r.app.state.db.execute(
@@ -154,15 +155,14 @@ def preference(r: Request, form: Preferences) -> dict[str, Any]:
 
 @router.get("/users")
 def users(r: Request) -> dict[str, Any]:
-    require(admin(r), 403)
+    require(admin(r), Reason.FORBIDDEN)
     return page(r, r.state.snapshot)
 
 
 @router.post("/users", status_code=201)
 def create(r: Request, form: Edit) -> dict[str, Any]:
-    require(admin(r), 403)
-    if not form.name or not form.password or form.role != "只读用户" or form.farm_ids:
-        raise RejectedError(400, "新账户必须为未授权的只读用户")
+    new_account(admin(r), form.name, bool(form.password), form.role, form.farm_ids)
+    assert form.password and form.role
     db = r.app.state.db
     uid = secrets.token_hex(12)
     db.execute(
@@ -181,13 +181,8 @@ def create(r: Request, form: Edit) -> dict[str, Any]:
 
 
 def grants(r: Request, uid: str, role: str, farms: list[str]) -> None:
-    db = r.app.state.db
-    require(set(farms) <= set(r.app.state.project.farms()))
-    db.execute("DELETE FROM grant_scope WHERE user_id=?", (uid,))
-    db.execute("DELETE FROM domain_grant WHERE user_id=?", (uid,))
-    db.execute("INSERT INTO domain_grant VALUES(?,?,'web')", (uid, role))
-    db.executemany("INSERT INTO grant_scope VALUES(?,?,?)", [(uid, role, f) for f in farms])
-    db.execute("DELETE FROM preference WHERE user_id=?", (uid,))
+    grant_scope(farms, set(r.app.state.project.farms()))
+    write_grants(r.app.state.db, uid, role, farms)
 
 
 @router.patch("/users/{uid}")
@@ -205,7 +200,7 @@ class Roles(Form):
 
 @router.get("/roles")
 def roles(r: Request) -> dict[str, Any]:
-    require(admin(r), 403)
+    require(admin(r), Reason.FORBIDDEN)
     return page(r, [{"id": k, "name": k} for k in ROLES])
 
 
@@ -213,20 +208,15 @@ def roles(r: Request) -> dict[str, Any]:
 def assign(r: Request, uid: str, form: Roles) -> dict[str, Any]:
     from web_server.infrastructure.adapters.inbound.confirmation import consume
 
-    require(admin(r) and form.role_ids[0] in ROLES, 403)
+    require(admin(r) and form.role_ids[0] in ROLES, Reason.FORBIDDEN)
     consume(r, "users.roles", form.model_dump(), uid)
     return modify(r, uid, Edit(role=form.role_ids[0], version=form.version, farm_ids=form.farm_ids))
 
 
 def modify(r: Request, uid: str, form: Edit) -> dict[str, Any]:
     db = r.app.state.db
-    privileged = form.model_fields_set & {"enabled", "role", "farm_ids"}
-    require(admin(r) or (uid == r.state.actor and not privileged), 403)
-    require(not privileged or uid != r.state.actor, 403)
-    old = user(db, uid)
-    require(form.version == old["version"], 409, "账号版本已变化")
     values = form.model_dump(exclude_unset=True)
-    require(all(v is not None for v in values.values()))
+    old, privileged = account_edit(r.state.actor, admin(r), uid, values, lambda: user(db, uid))
     if form.enabled is False:
         from web_server.infrastructure.adapters.inbound.confirmation import consume
 

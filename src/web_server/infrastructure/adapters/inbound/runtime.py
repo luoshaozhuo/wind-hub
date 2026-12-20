@@ -5,12 +5,13 @@ from typing import Any
 
 from fastapi import APIRouter, Request, Response
 
-from web_server.domain.exceptions import RejectedError, require
+from web_server.application.use_cases.commands import submit_command
+from web_server.domain.exceptions import Reason, RejectedError, require
 from web_server.infrastructure.adapters.inbound.access import authorize
 from web_server.infrastructure.adapters.inbound.confirmation import consume
 from web_server.infrastructure.adapters.inbound.energy import preflight
 from web_server.infrastructure.adapters.inbound.forms import Check
-from web_server.infrastructure.adapters.inbound.routes import Protected
+from web_server.infrastructure.adapters.inbound.routes import Protected, external
 from web_server.infrastructure.adapters.outbound.publication import fetch_snapshot
 from web_server.infrastructure.adapters.outbound.rpc import (
     binding,
@@ -19,7 +20,7 @@ from web_server.infrastructure.adapters.outbound.rpc import (
     message,
 )
 from web_server.infrastructure.persistence.operations import bind_receipt, reserve_command
-from web_server.infrastructure.persistence.store import now, stamp
+from web_server.infrastructure.persistence.store import digest, now, stamp
 from web_server.infrastructure.persistence.workspace import business_hash, read
 
 router = APIRouter(route_class=Protected)
@@ -48,14 +49,14 @@ def scenarios(target: dict[str, Any]) -> dict[str, str]:
                 item.scenario_id not in versions
                 and item.active_version in item.available_versions
                 and item.active_version,
-                502,
+                Reason.INVALID_RECEIPT,
                 "生成方案版本无效",
             )
             versions[item.scenario_id] = item.active_version
         token = page.next_page_token
         if not token:
             return versions
-        require(token not in seen and len(seen) < 100, 502)
+        require(token not in seen and len(seen) < 100, Reason.INVALID_RECEIPT)
         seen.add(token)
 
 
@@ -64,12 +65,16 @@ def states(
 ) -> list[Any]:
     authorize(r, farm)
     require(table in TASKS)
-    project = r.app.state.project
-    project.check(base)
-    version = business_hash(project.path)
+    path = getattr(r.state, "work_path", None)
+    if path is None:
+        r.app.state.project.check(base)
+        path = r.app.state.project.path
+    else:
+        require(digest(path.read_bytes()) == base, Reason.CONFLICT, "工作库已变化")
+    version = business_hash(path)
     parent, service, owner, noun = TASKS[table]
     items = []
-    with closing(read(project.path)) as db:
+    with closing(read(path)) as db:
         for target in r.app.state.config["bindings"].get(farm, []):
             if target["service"] != service:
                 continue
@@ -107,14 +112,20 @@ def states(
                             status = call(target, "GetServiceStatus", common=True)
                             require(
                                 status.config_hash and (editing or status.config_hash == version),
-                                409,
+                                Reason.CONFLICT,
                                 "任务运行版本与工作库不一致",
                             )
                             methods = set(call(target, "GetCapabilities", common=True).rpc_names)
-                            require("Get" + noun in methods, 412, "服务缺少任务查询能力")
+                            require(
+                                "Get" + noun in methods, Reason.PRECONDITION, "服务缺少任务查询能力"
+                            )
                             versions = {}
                             if noun == "Generation":
-                                require("ListScenarios" in methods, 412, "服务缺少场景查询能力")
+                                require(
+                                    "ListScenarios" in methods,
+                                    Reason.PRECONDITION,
+                                    "服务缺少场景查询能力",
+                                )
                                 versions = scenarios(target)
                             info = identity
                         except RejectedError as exc:
@@ -126,7 +137,7 @@ def states(
                         if service == "energy_evaluator":
                             query["farm_id"] = farm
                     if noun == "Generation":
-                        require(ident in versions, 412, "生成方案尚未加载")
+                        require(ident in versions, Reason.PRECONDITION, "生成方案尚未加载")
                         item["scenario_version"] = versions[ident]
                         active = []
                         for dependency in status.dependencies:
@@ -135,14 +146,16 @@ def states(
                             generation = call(
                                 target, "GetGeneration", {"id": dependency.name}
                             ).generation
-                            require(generation.generation_id == dependency.name, 502)
+                            require(
+                                generation.generation_id == dependency.name, Reason.INVALID_RECEIPT
+                            )
                             if generation.scenario_id == ident and generation.actual_state not in {
                                 "STOPPED",
                                 "COMPLETED",
                                 "CANCELLED",
                             }:
                                 active.append(generation)
-                        require(len(active) <= 1, 409, "同场景存在多个运行实例")
+                        require(len(active) <= 1, Reason.CONFLICT, "同场景存在多个运行实例")
                         state = (
                             message(active[0])
                             if active
@@ -153,10 +166,16 @@ def states(
                         reply = message(call(target, "Get" + noun, query))
                         state = reply if noun == "TaskState" else reply[noun.lower()]
                         if service == "energy_evaluator":
-                            require(state.get("key") == query, 502, "评价任务身份错误")
+                            require(
+                                state.get("key") == query,
+                                Reason.INVALID_RECEIPT,
+                                "评价任务身份错误",
+                            )
                         else:
                             field = "task_id" if noun == "TaskState" else noun.lower() + "_id"
-                            require(state.get(field) == ident, 502, "任务身份错误")
+                            require(
+                                state.get(field) == ident, Reason.INVALID_RECEIPT, "任务身份错误"
+                            )
                     actual = state.get("actual_state", state.get("actual", state.get("state")))
                     desired = state.get(
                         "desired_state", state.get("desired", state.get("requested"))
@@ -213,7 +232,7 @@ def preview(r: Request, form: Check) -> dict[str, Any]:
     data = form.payload
     if form.action == "admin.runtime.tasks":
         rows = states(r, form.farm_id, data["table"], form.base_digest, data["id"])
-        require(len(rows) == 1 and data["action"] in rows[0]["actions"], 412)
+        require(len(rows) == 1 and data["action"] in rows[0]["actions"], Reason.PRECONDITION)
         return {"targets": rows, "count": 1, "version": form.base_digest, "farm_id": form.farm_id}
     if form.action == "commands":
         return command_check(r, data)
@@ -227,7 +246,7 @@ def act(
     authorize(r, farm, "admin.runtime.tasks")
     key = body["id"]
     rows = states(r, farm, table, hash, key)
-    require(len(rows) == 1 and body["action"] in rows[0]["actions"], 412)
+    require(len(rows) == 1 and body["action"] in rows[0]["actions"], Reason.PRECONDITION)
     current = rows[0]
     check = consume(r, "admin.runtime.tasks", {**body, "table": table})
     require(
@@ -246,7 +265,7 @@ def act(
                 "scenario_version",
             )
         ),
-        409,
+        Reason.CONFLICT,
     )
     _, service, _, noun = TASKS[table]
     target = binding(r, farm, service, current["service_id"])
@@ -257,7 +276,7 @@ def act(
             query.update(task_id=key, running=start, config_hash=current["config_hash"])
         else:
             query.update(key={"farm_id": farm, "task_id": key}, start=start)
-        call(target, "SetTaskState", query)
+        external(r, lambda: call(target, "SetTaskState", query))
     else:
         field = ("scenario_id" if start else "generation_id") if noun == "Generation" else "id"
         query = {
@@ -266,11 +285,11 @@ def act(
         }
         if noun == "Generation" and start:
             query["scenario_version"] = current["scenario_version"]
-        result = call(target, ("Start" if start else "Stop") + noun, query)
-        require(result.accepted, 412, result.error_code)
+        result = external(r, lambda: call(target, ("Start" if start else "Stop") + noun, query))
+        require(result.accepted, Reason.PRECONDITION, result.error_code)
     # 已受理后即使查证失败，也要保留原实例与目标，只允许按原操作查询。
     if noun == "Generation" and start:
-        require(result.generation_id, 502)
+        require(result.generation_id, Reason.INVALID_RECEIPT)
         current["generation_id"] = result.generation_id
     fresh = dict(current, running=None, actual=None, actions=[], reason="等待原实例回读")
     try:
@@ -307,14 +326,15 @@ def command_check(r: Request, data: dict[str, Any]) -> dict[str, Any]:
     device = data["device_id"]
     version = call(target, "GetConfig", common=True).config_hash
     project = r.app.state.project
-    require(version == data["config_hash"] == business_hash(project.path), 409)
+    require(version == data["config_hash"] == business_hash(project.path), Reason.CONFLICT)
     with closing(read(project.path)) as db:
         policies = validate_policies(db)
         policy = policies.get(data["operation_id"])
         if policy is None:
-            raise RejectedError(403, "未授权的操作")
+            raise RejectedError(Reason.FORBIDDEN, "未授权的操作")
         require(
-            policy and policy.farm_id == farm and policy.enabled and policy.kind == "operation", 403
+            policy and policy.farm_id == farm and policy.enabled and policy.kind == "operation",
+            Reason.FORBIDDEN,
         )
         signal = policies[policy.operation_spec.output_role]
         at = now()
@@ -326,20 +346,20 @@ def command_check(r: Request, data: dict[str, Any]) -> dict[str, Any]:
                 and (not p.to_ms or at < p.to_ms)
                 for p in (policy, signal)
             ),
-            412,
+            Reason.PRECONDITION,
             "操作或输出策略已失效",
         )
         output = signal.signal_spec
-        require(output.device_id == device and output.approved_digest, 412)
+        require(output.device_id == device and output.approved_digest, Reason.PRECONDITION)
         points = db.execute(
             "SELECT t.point_name FROM inst_device_view d JOIN pt_table_view t "
             "ON d.point_table_name=t.table_name AND d.protocol=t.protocol "
             "WHERE d.id=? AND d.farm_id=? AND d.enabled=1 AND t.business_point_name=?",
             (device, farm, output.point),
         ).fetchall()
-        require(len(points) == 1, 412)
+        require(len(points) == 1, Reason.PRECONDITION)
     actual = call(target, "GetDevice", {"id": device}).device
-    require(actual.device_id == device and actual.availability, 412)
+    require(actual.device_id == device and actual.availability, Reason.PRECONDITION)
     op = policy.operation_spec
     value = data["value"]
     if value is None and op.HasField("value"):
@@ -369,41 +389,17 @@ def command_check(r: Request, data: dict[str, Any]) -> dict[str, Any]:
 @router.post("/commands", status_code=202)
 def command(r: Request, body: dict[str, Any]) -> dict[str, Any]:
     check = command_check(r, body)
-    saved = consume(r, "commands", body)
-    require(
-        all(
-            saved[k] == check[k]
-            for k in ("instance", "point_id", "revision", "version", "resolved_value")
-        ),
-        409,
-    )
-    value = check["resolved_value"]
-    require(isinstance(value, int | float | bool))
-    field = "bool_value" if isinstance(value, bool) else "double_value"
-    request = {
-        "device_id": body["device_id"],
-        "point_id": check["point_id"],
-        "value": {field: value},
-        "expires_at": body["expires_at"],
-        "expected_revision": check["revision"],
-        "request_id": r.state.op,
-        "operation_id": body["operation_id"],
-    }
     target = binding(r, body["farm_id"], "commander")
-    reserve_command(r.app.state.db, r.state.op, body["device_id"], target["id"])
-    result = message(call(target, "SubmitCommand", request))
-    require(result["accepted"], 412, result["error_code"])
-    require(result["request_id"] == r.state.op, 502)
-    bind_receipt(r.app.state.db, r.state.op, target["id"], body["device_id"], result["command_id"])
-    result.update(
-        encoded=None,
-        readback=None,
-        farm_id=body["farm_id"],
-        device_id=body["device_id"],
-        operation_id=body["operation_id"],
+    op = r.state.op
+    return submit_command(
+        body,
+        op,
+        check,
+        lambda: consume(r, "commands", body),
+        lambda: reserve_command(r.app.state.db, op, body["device_id"], target["id"]),
+        lambda req: external(r, lambda: message(call(target, "SubmitCommand", req))),
+        lambda key: bind_receipt(r.app.state.db, op, target["id"], body["device_id"], key),
     )
-    result["outcome"] = result["outcome"].lower() or "unknown"
-    return result
 
 
 @router.get("/commands/{key}")
@@ -417,8 +413,8 @@ def command_result(r: Request, key: str, farm_id: str) -> dict[str, Any]:
         "AND o.scope=? AND o.actor=? AND o.action='POST /api/v1/commands'",
         (target["id"], key.encode(), farm_id, r.state.actor),
     ).fetchone()
-    require(row, 404)
+    require(row, Reason.MISSING)
     instance_info(target)
     result = message(call(target, "GetCommandResult", {"command_id": key}))
-    require(result["command_id"] == key and result["device_id"] == row[0], 502)
+    require(result["command_id"] == key and result["device_id"] == row[0], Reason.INVALID_RECEIPT)
     return dict(result, farm_id=farm_id, protocol_state=result["outcome"])

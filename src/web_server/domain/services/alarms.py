@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from web_server.domain.exceptions import require
+from web_server.domain.exceptions import Reason, require
 
 
 def transition(
@@ -33,11 +33,13 @@ def transition(
             return bool(value)
 
         logic = spec.get("logic", "").lower()
-        require(logic in {"", "and", "or", "all", "any", "not"}, 412, "未知告警逻辑")
+        require(
+            logic in {"", "and", "or", "all", "any", "not"}, Reason.PRECONDITION, "未知告警逻辑"
+        )
         combine = all if logic in {"and", "all"} else any
         active = combine(abnormal(value) for value in readings)
         if logic == "not":
-            require(len(readings) == 1, 412)
+            require(len(readings) == 1, Reason.PRECONDITION)
             active = not active
         if active == bool(opened):
             state.clear()

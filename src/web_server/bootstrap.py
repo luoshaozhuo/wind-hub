@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI, Response
 from fastapi.staticfiles import StaticFiles
 
-from web_server.domain.exceptions import require
+from web_server.domain.exceptions import Reason, require
 from web_server.infrastructure.adapters.inbound import identity
 from web_server.infrastructure.adapters.outbound import observations
 from web_server.infrastructure.monitoring import monitor as run_monitor
@@ -93,7 +93,7 @@ def create_app(config: dict[str, Any]) -> FastAPI:
                 if not settings.get("farm_statistics"):
                     continue
                 managed = [t for t in config["bindings"][farm] if t["service"] == "energy_manager"]
-                require(len(managed) == 1 and settings.get("station_device"), 412)
+                require(len(managed) == 1 and settings.get("station_device"), Reason.PRECONDITION)
                 threading.Thread(
                     target=stream.farm_feed, args=(state, farm, managed[0], stopped), daemon=True
                 ).start()

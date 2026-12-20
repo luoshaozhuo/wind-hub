@@ -4,7 +4,7 @@ import sqlite3
 from typing import Any
 
 from web_server.application.use_cases.access import check_replay
-from web_server.domain.exceptions import require
+from web_server.domain.exceptions import Reason, require
 from web_server.infrastructure.persistence.store import encode, now
 
 
@@ -31,14 +31,14 @@ def record_items(
 
 
 def bind_receipt(db: sqlite3.Connection, op: str, service: str, device: str, command: str) -> None:
-    require(command, 502)
+    require(command, Reason.INVALID_RECEIPT)
     with db:
         updated = db.execute(
             "UPDATE operation_item SET state='accepted',receipt=? WHERE domain='web' AND op_id=? "
             "AND action='command' AND instance=? AND target=? AND (receipt IS NULL OR receipt=?)",
             (command.encode(), op, service, device, command.encode()),
         )
-        require(updated.rowcount == 1, 502, "指令回执与下发记录不符")
+        require(updated.rowcount == 1, Reason.INVALID_RECEIPT, "指令回执与下发记录不符")
 
 
 def reserve_command(db: sqlite3.Connection, op: str, device: str, instance: str) -> None:
@@ -54,7 +54,7 @@ def replay(
 ) -> bytes | None:
     old = db.execute("SELECT * FROM operation WHERE domain='web' AND id=?", (op,)).fetchone()
     if old:
-        require(old["fingerprint"] == fingerprint, 409, "操作编号冲突")
+        require(old["fingerprint"] == fingerprint, Reason.CONFLICT, "操作编号冲突")
         binding = db.execute(
             "SELECT receipt FROM operation_item WHERE domain='web' AND op_id=? "
             "AND action='access' AND target=?",
@@ -64,7 +64,7 @@ def replay(
             binding[0] if binding else None,
             access,
         )
-        require(old["reply"], 409, "需核查原操作结果，请勿重复提交")
+        require(old["reply"], Reason.CONFLICT, "需核查原操作结果，请勿重复提交")
         return bytes(old["reply"])
     return None
 

@@ -1,13 +1,40 @@
-"""可向调用方披露的拒绝原因，与传输框架无关。"""
+"""业务拒绝原因，传输状态由入站适配器映射。"""
+
+from enum import Enum, auto
+
+
+class Reason(Enum):
+    INVALID = auto()
+    SESSION = auto()
+    FORBIDDEN = auto()
+    MISSING = auto()
+    CONFLICT = auto()
+    EXPIRED = auto()
+    PRECONDITION = auto()
+    TOO_LARGE = auto()
+    BUSY = auto()
+    INTERNAL = auto()
+    INVALID_RECEIPT = auto()
+    UNAVAILABLE = auto()
+    TIMEOUT = auto()
 
 
 class RejectedError(Exception):
-    def __init__(self, status_code: int, detail: str) -> None:
+    def __init__(self, reason: Reason, detail: str) -> None:
         super().__init__(detail)
-        self.status_code = status_code
+        self.reason = reason
         self.detail = detail
 
+    @property
+    def uncertain(self) -> bool:
+        return self.reason in {
+            Reason.INTERNAL,
+            Reason.INVALID_RECEIPT,
+            Reason.UNAVAILABLE,
+            Reason.TIMEOUT,
+        }
 
-def require(test: object, status: int = 400, reason: str = "参数无效") -> None:
+
+def require(test: object, status: Reason = Reason.INVALID, reason: str = "参数无效") -> None:
     if not test:
         raise RejectedError(status, reason)

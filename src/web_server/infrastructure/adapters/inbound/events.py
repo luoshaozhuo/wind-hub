@@ -5,7 +5,7 @@ from typing import Any
 
 from fastapi import APIRouter, Request
 
-from web_server.domain.exceptions import require
+from web_server.domain.exceptions import Reason, require
 from web_server.infrastructure.adapters.inbound.access import authorize
 from web_server.infrastructure.adapters.inbound.pagination import page
 from web_server.infrastructure.adapters.inbound.routes import Protected
@@ -44,7 +44,7 @@ def detail(r: Request, farm_id: str, key: str) -> dict[str, Any]:
     authorize(r, farm_id)
     db = r.app.state.business
     row = db.execute("SELECT * FROM alarm WHERE id=? AND farm_id=?", (key, farm_id)).fetchone()
-    require(row, 404)
+    require(row, Reason.MISSING)
     transitions = [
         dict(t, detail=json.loads(t["detail"]))
         for t in db.execute("SELECT * FROM transition WHERE alarm_id=? ORDER BY seq", (key,))
@@ -62,7 +62,7 @@ def acknowledge(r: Request, key: str, body: dict[str, Any]) -> dict[str, Any]:
             "RETURNING version",
             (key, body["farm_id"], body["version"]),
         ).fetchone()
-        require(item, 409, "告警版本已变化")
+        require(item, Reason.CONFLICT, "告警版本已变化")
         db.execute(
             "INSERT INTO acknowledgement VALUES(?,?,?,?,?)",
             (key, r.state.actor, at, body["comment"], r.state.op),
@@ -78,7 +78,7 @@ def recording(r: Request, farm_id: str, key: str) -> dict[str, Any]:
         "JOIN artifact a ON a.id=c.file_id WHERE c.id=? AND a.farm_id=?",
         (key, farm_id),
     ).fetchone()
-    require(row and row["expires_ms"] > now(), 410)
+    require(row and row["expires_ms"] > now(), Reason.EXPIRED)
     return {
         "id": key,
         "device_id": json.loads(row["plan"])["device"],

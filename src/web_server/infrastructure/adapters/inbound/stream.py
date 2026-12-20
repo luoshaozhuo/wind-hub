@@ -11,7 +11,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 from starlette.datastructures import State
 
-from web_server.domain.exceptions import require
+from web_server.domain.exceptions import Reason, require
 from web_server.infrastructure.adapters.inbound.access import authorize
 from web_server.infrastructure.adapters.inbound.energy import EM
 from web_server.infrastructure.adapters.inbound.routes import Protected
@@ -79,9 +79,9 @@ def evidence(frame: Any, farm: str, device: str) -> list[Any]:
 
     if frame.topic == EXECUTION:
         update = em.CommandExecutionUpdate()
-        require(frame.data.Unpack(update), 502)
+        require(frame.data.Unpack(update), Reason.INVALID_RECEIPT)
         for item in update.items:
-            require(item.device_id == device, 502)
+            require(item.device_id == device, Reason.INVALID_RECEIPT)
             for field, stage, source in (
                 ("submitted_at", "output", update),
                 ("dispatched_at", "dispatch", item),
@@ -107,7 +107,7 @@ def evidence(frame: Any, farm: str, device: str) -> list[Any]:
         return records
 
     observation = em.EnergyControlObservation()
-    require(frame.data.Unpack(observation), 502)
+    require(frame.data.Unpack(observation), Reason.INVALID_RECEIPT)
 
     def sample(cycle: Any, name: str, data: Any, stage: str) -> None:
         key = data.value.WhichOneof("kind")
@@ -131,12 +131,12 @@ def evidence(frame: Any, farm: str, device: str) -> list[Any]:
     else:
         cycle = observation.allocation
         for state in cycle.device_states:
-            require(state.device_id == device, 502)
+            require(state.device_id == device, Reason.INVALID_RECEIPT)
             for descriptor, value in state.ListFields():
                 if isinstance(value, em.SampledValue):
                     sample(cycle.cycle_id, descriptor.name, value, "sample")
         for output in cycle.allocations:
-            require(output.device_id == device, 502)
+            require(output.device_id == device, Reason.INVALID_RECEIPT)
             for key, unit in (("p_set_kw", "kW"), ("q_set_kvar", "kvar")):
                 if (
                     output.HasField("p_set_kw")
@@ -162,7 +162,7 @@ def subscribe(r: Request, farm_id: str, device_ids: str) -> StreamingResponse:
     authorize(r, farm_id)
     target = binding(r, farm_id, EM)
     model, version, _ = effective(target, farm_id)
-    require(device_ids in model.device_ids, 403)
+    require(device_ids in model.device_ids, Reason.FORBIDDEN)
     topics = r.query_params.getlist("topics")
     require(sorted(topics) == sorted([CONTROL, EXECUTION]))
     pending: queue.Queue[dict[str, Any]] = queue.Queue(
@@ -206,7 +206,7 @@ def subscribe(r: Request, farm_id: str, device_ids: str) -> StreamingResponse:
                         frame.topic == topic
                         and frame.config_hash == version
                         and frame.HasField("data"),
-                        409,
+                        Reason.CONFLICT,
                     )
                     pending.put_nowait(
                         {
@@ -289,7 +289,7 @@ def farm_feed(state: State, farm: str, target: dict[str, Any], stop: threading.E
                         and frame.data.Unpack(packet)
                         and packet.farm_id == farm
                         and packet.config_hash == version == frame.config_hash,
-                        409,
+                        Reason.CONFLICT,
                     )
                     fields = {}
                     for entry in packet.statistics:

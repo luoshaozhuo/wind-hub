@@ -2,14 +2,21 @@
 
 import json
 import secrets
+from functools import partial
 from typing import Any
 
 from fastapi import APIRouter, Request
 
-from web_server.domain.exceptions import RejectedError, require
+from web_server.application.use_cases.publication import (
+    publish_version,
+    reload_state,
+    validate_publication,
+    validate_reload,
+)
+from web_server.domain.exceptions import Reason, RejectedError, require
 from web_server.infrastructure.adapters.inbound.access import admin
 from web_server.infrastructure.adapters.inbound.confirmation import consume
-from web_server.infrastructure.adapters.inbound.routes import Protected
+from web_server.infrastructure.adapters.inbound.routes import Protected, external
 from web_server.infrastructure.adapters.inbound.runtime import export_database
 from web_server.infrastructure.adapters.outbound.publication import check_database, restore
 from web_server.infrastructure.adapters.outbound.rpc import binding, call, instance_info
@@ -20,13 +27,13 @@ router = APIRouter(route_class=Protected)
 
 
 def targets(r: Request, farm: str) -> list[Any]:
-    require(admin(r), 403)
+    require(admin(r), Reason.FORBIDDEN)
     return [b for b in r.app.state.config["bindings"][farm] if b["service"] != "configuration"]
 
 
 @router.get("/publications/{key}")
 def status(r: Request, key: str, farm_id: str, base_digest: str) -> dict[str, Any]:
-    require(admin(r), 403)
+    require(admin(r), Reason.FORBIDDEN)
     project = r.app.state.project
     project.check(base_digest)
     config = binding(r, farm_id, "configuration")
@@ -41,7 +48,7 @@ def status(r: Request, key: str, farm_id: str, base_digest: str) -> dict[str, An
         row = db.execute(
             "SELECT * FROM publication WHERE id=? AND targets=?", (key, encode([config["id"]]))
         ).fetchone()
-        require(row, 404)
+        require(row, Reason.MISSING)
     matches = version == business_hash(project.path)
     items = []
     for target in targets(r, farm_id):
@@ -92,24 +99,23 @@ def status(r: Request, key: str, farm_id: str, base_digest: str) -> dict[str, An
 
 @router.post("/publications", status_code=201)
 def publish(r: Request, body: dict[str, Any]) -> dict[str, Any]:
-    require(admin(r), 403)
+    require(admin(r), Reason.FORBIDDEN)
     farm = body["farm_id"]
     target = binding(r, farm, "configuration")
     project = r.app.state.project
     base = body["base_digest"]
     project.check(base)
-    require(body["target_ids"] == [target["id"]], 409)
-    expected = check_database(target)
+    expected = external(r, lambda: check_database(target))
     candidate = business_hash(project.path)
-    require(body["expected_digest"] == (base if expected == candidate else expected), 409)
+    validate_publication(body, target["id"], expected, candidate)
     consume(r, "publications.create", body)
     key = secrets.token_hex(16)
     old = project.backups / (key + ".before.sqlite3")
-    old.write_bytes(export_database(r, farm))
-    require(business_hash(old) == expected, 409)
+    old.write_bytes(external(r, lambda: export_database(r, farm)))
+    require(business_hash(old) == expected, Reason.CONFLICT)
     frozen = project.backups / (key + ".sqlite3")
     data = project.path.read_bytes()
-    require(digest(data) == base, 409)
+    require(digest(data) == base, Reason.CONFLICT)
     frozen.write_bytes(data)
     db = r.app.state.db
     with db:
@@ -122,27 +128,23 @@ def publish(r: Request, body: dict[str, Any]) -> dict[str, Any]:
             "INSERT INTO publication VALUES(?,?,'web',?,?,NULL,'pending',?)",
             (key, key, r.state.op, expected, encode([target["id"]])),
         )
-    try:
-        actual = restore(target, data, base, expected)
-    except Exception as exc:
-        outcome = "unknown"
-        if isinstance(exc, RejectedError) and exc.status_code < 500:
-            outcome = "conflict" if exc.status_code == 409 else "rejected"
+
+    def record(outcome: str, actual: str | None) -> None:
         with db:
-            db.execute("UPDATE publication SET state=? WHERE id=?", (outcome, key))
-        raise
-    with db:
-        db.execute(
-            "UPDATE publication SET actual_hash=?,state=? WHERE id=?",
-            (actual, "published" if actual == candidate else "conflict", key),
-        )
-    require(actual == candidate, 502, "正式版本与发布候选不一致")
+            db.execute(
+                "UPDATE publication SET actual_hash=?,state=? WHERE id=? AND state='pending'",
+                (actual, "unknown" if r.state.uncertain else outcome, key),
+            )
+
+    publish_version(
+        candidate, lambda: external(r, lambda: restore(target, data, base, expected)), record
+    )
     return {"publication_id": key, "base_digest": base}
 
 
 @router.post("/publications/{key}/reload")
 def reload_services(r: Request, key: str, body: dict[str, Any]) -> dict[str, Any]:
-    require(admin(r), 403)
+    require(admin(r), Reason.FORBIDDEN)
     farm = body["farm_id"]
     project = r.app.state.project
     project.check(body["base_digest"])
@@ -153,36 +155,32 @@ def reload_services(r: Request, key: str, body: dict[str, Any]) -> dict[str, Any
         (key,),
     ).fetchone()
     config = binding(r, farm, "configuration")
-    require(
-        row
-        and json.loads(row[2]) == [config["id"]]
-        and row[1] == body["base_digest"] == body["expected_digest"]
-        and check_database(config) == row[0],
-        409,
-    )
     selected = {entry["id"]: entry for entry in targets(r, farm)}
-    require(body["target_ids"] and set(body["target_ids"]) <= selected.keys())
+    require(row, Reason.CONFLICT)
+    validate_reload(
+        body,
+        config["id"],
+        json.loads(row[2]),
+        row[1],
+        row[0],
+        lambda: external(r, lambda: check_database(config)),
+        set(selected),
+    )
     consume(r, "publications.reload", body)
     items = []
     for ident in sorted(set(body["target_ids"])):
         target = selected[ident]
         request_id = digest(encode([r.state.op, ident]))
-        state = "unknown"
-        try:
+
+        def request(
+            target: dict[str, Any] = target, request_id: str = request_id
+        ) -> tuple[int, str, str]:
             instance_info(target)
             receipt = call(target, "ReloadConfig", {"request_id": request_id}, common=True)
             applied = call(target, "GetServiceStatus", common=True)
-            state = (
-                "completed"
-                if (
-                    receipt.result in (1, 2)
-                    and applied.config_hash == receipt.config_hash == row[0]
-                )
-                else "failed"
-            )
-        except RejectedError as exc:
-            if exc.status_code < 500:
-                state = "failed"
+            return receipt.result, receipt.config_hash, applied.config_hash
+
+        state = external(r, partial(reload_state, row[0], request))
         item = {"id": ident, "state": state}
         items.append(item)
         with db:

@@ -147,3 +147,35 @@ def test_remote_read_rechecks_revocation(
         finally:
             release.set()
         assert query.result(timeout=5).status_code == 401
+
+
+def test_runtime_read_does_not_serialize_sessions(
+    session: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """等到另一个会话查询完成才允许远端返回，避免用固定睡眠判定。"""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from web_server.infrastructure.adapters.inbound import runtime
+
+    entered, release = Event(), Event()
+
+    def slow(*args: object) -> list[object]:
+        entered.set()
+        assert release.wait(6)
+        return []
+
+    monkeypatch.setattr(runtime, "states", slow)
+    base = session.get("/api/v1/project").json()["base_digest"]
+    with ThreadPoolExecutor(2) as pool:
+        pending = pool.submit(
+            session.get,
+            "/api/v1/admin/runtime/tasks",
+            params={"farm": "f", "table": "t", "hash": base},
+        )
+        try:
+            assert entered.wait(3)
+            assert pool.submit(session.get, "/api/v1/sessions/current").result(3).status_code == 200
+        finally:
+            release.set()
+        assert pending.result(3).status_code == 200

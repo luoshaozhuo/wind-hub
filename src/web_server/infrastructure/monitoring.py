@@ -14,7 +14,8 @@ from typing import Any
 
 from starlette.datastructures import State
 
-from web_server.domain.exceptions import require
+from web_server.application.use_cases.monitoring import gap, may_restore
+from web_server.domain.exceptions import Reason, require
 from web_server.domain.services.monitoring import derive
 from web_server.infrastructure.adapters.outbound import observations
 from web_server.infrastructure.adapters.outbound.config_codec import (
@@ -47,9 +48,9 @@ def prepare(
             candidate = Path(directory) / "snapshot.sqlite3"
             candidate.write_bytes(fetch_snapshot(target, state.config))
             state.project.validate(candidate)
-            require(business_hash(candidate) == version, 409, "正式版本已变化")
+            require(business_hash(candidate) == version, Reason.CONFLICT, "正式版本已变化")
             candidate.replace(source)
-    require(business_hash(source) == version, 409, "正式快照校验失败")
+    require(business_hash(source) == version, Reason.CONFLICT, "正式快照校验失败")
     at = now()
     with closing(read(source)) as db:
         policies = {
@@ -105,12 +106,12 @@ def prepare(
                 "AND t.enabled=1 AND s.enabled=1 AND i.enabled=1",
                 (resource.delivery_id, farm),
             ).fetchone()
-            require(delivery, 412)
+            require(delivery, Reason.PRECONDITION)
             endpoint = config["redis"][resource.infrastructure_id]
             secret = None
             if grant.credential_ref:
                 secret = Path(endpoint["secrets"][grant.credential_ref]).read_text().strip()
-                require(secret, 412)
+                require(secret, Reason.PRECONDITION)
             reader = RedisReader(
                 endpoint["endpoint"], timeout_s=1, password=secret, db_index=resource.db_index
             )
@@ -137,7 +138,7 @@ def prepare(
                             or delivery["point_group"] not in point.point_groups
                         ):
                             continue
-                        require(ident not in sources, 412, "监控角色存在多个来源")
+                        require(ident not in sources, Reason.PRECONDITION, "监控角色存在多个来源")
                         collector = delivery["collector_id"]
                         redis_key = ":".join(
                             [resource.key_prefix, farm, collector, spec.device_id, point.point_name]
@@ -154,7 +155,7 @@ def prepare(
                             "quality": "good",
                         }
                         sources[ident] = (reader, redis_key, expected, spec)
-    require(sources, 412, "未配置已审核的监控角色")
+    require(sources, Reason.PRECONDITION, "未配置已审核的监控角色")
     return {
         "version": version,
         "expires": expires,
@@ -232,7 +233,7 @@ def recovery_frames(
             continue
         for _, point, unit, time, value, quality, fingerprint, _ in rows:
             instant = ns(time) // 1000000
-            require(start < instant < end and fingerprint == schema[device], 409)
+            require(start < instant < end and fingerprint == schema[device], Reason.CONFLICT)
             if (
                 quality != "GOOD"
                 or type(value) not in (bool, float, int)
@@ -240,10 +241,12 @@ def recovery_frames(
             ):
                 continue
             for key, expected, spec in sources[point]:
-                require(unit == expected["unit"] and key not in frames[instant][device], 409)
+                require(
+                    unit == expected["unit"] and key not in frames[instant][device], Reason.CONFLICT
+                )
                 if instant >= plan["effective"][key]:
                     frames[instant][device][key] = (spec.role, value, instant)
-        require(len(frames) <= 3600, 413)
+        require(len(frames) <= 3600, Reason.TOO_LARGE)
     return frames
 
 
@@ -263,11 +266,7 @@ async def recover(
                 "ORDER BY at DESC LIMIT 1",
                 (farm, device),
             ).fetchone()
-            if (
-                row
-                and row[1] == plan["version"]
-                and config.get("max_gap_ms", 3000) < end - row[0] <= 3600000
-            ):
+            if row and gap(row[0], row[1], plan["version"], end, config.get("max_gap_ms", 3000)):
                 gaps[device] = (row[0], end)
     if not gaps:
         return
@@ -276,10 +275,27 @@ async def recover(
     except Exception as exc:
         LOG.warning("history unavailable farm=%s error=%s", farm, type(exc).__name__)
         return
+    sources = [b for b in state.config["bindings"].get(farm, []) if b["service"] == "configuration"]
+    if not frames or len(sources) != 1:
+        return
+    info = await asyncio.to_thread(call, sources[0], "GetDatabaseInfo")
     for instant in sorted(frames):
         data = frames[instant]
         derive(plan, data)
         async with state.lock:
+            bindings = state.config["bindings"].get(farm, [])
+            if not may_restore(
+                info.ready,
+                info.config_hash,
+                plan["version"],
+                plan["expires"],
+                now(),
+                farm not in state.monitors
+                and sources[0] in bindings
+                and targets[0] in bindings
+                and config.get("recovery_schemas", {}).get(plan["version"]) == schema,
+            ):
+                return
             persist(
                 state.business,
                 Path(state.config["artifact_dir"]),
@@ -297,9 +313,9 @@ async def monitor(state: State, farm: str, config: dict[str, Any]) -> None:
     while True:
         try:
             targets = [b for b in state.config["bindings"][farm] if b["service"] == "configuration"]
-            require(len(targets) == 1, 412)
+            require(len(targets) == 1, Reason.PRECONDITION)
             info = await asyncio.to_thread(call, targets[0], "GetDatabaseInfo")
-            require(info.ready and info.config_hash, 412)
+            require(info.ready and info.config_hash, Reason.PRECONDITION)
             version = info.config_hash
             if not plan or version != plan["version"] or now() >= plan["expires"]:
                 plan = await asyncio.to_thread(prepare, state, farm, config, version, targets[0])
@@ -321,7 +337,7 @@ async def monitor(state: State, farm: str, config: dict[str, Any]) -> None:
                     ):
                         require(
                             role not in {item[0] for item in observations[station].values()},
-                            412,
+                            Reason.PRECONDITION,
                             "场级角色来源冲突",
                         )
                         observations[station]["watch:" + role] = (role, field[0], field[1])

@@ -4,7 +4,7 @@ from typing import Any
 
 from fastapi import APIRouter, Request
 
-from web_server.domain.exceptions import RejectedError, require
+from web_server.domain.exceptions import Reason, RejectedError, require
 from web_server.infrastructure.adapters.inbound.access import authorize
 from web_server.infrastructure.adapters.inbound.confirmation import consume
 from web_server.infrastructure.adapters.inbound.pagination import page
@@ -42,22 +42,22 @@ def preflight(r: Request, action: str, data: dict[str, Any]) -> dict[str, Any]:
     farm = data["farm_id"]
     authorize(r, farm, action)
     model, version, runtime = effective(binding(r, farm, EM), farm)
-    require(model.enabled, 412, "控制服务未启用")
+    require(model.enabled, Reason.PRECONDITION, "控制服务未启用")
     if action == "trials":
         plan = next((p for p in model.trial_plans if p["plan_id"] == data["plan_id"]), None)
         if plan is None:
-            raise RejectedError(409, "试验计划不存在")
+            raise RejectedError(Reason.CONFLICT, "试验计划不存在")
         require(
             plan["enabled"]
             and version == data["config_hash"]
             and list(plan["device_ids"]) == data["confirmed_device_ids"],
-            409,
+            Reason.CONFLICT,
         )
         targets = list(plan["device_ids"])
     else:
         require(action in {"energy.enable", "energy.target"})
         device = data.get("device_id")
-        require(not device or device in model.device_ids, 403)
+        require(not device or device in model.device_ids, Reason.FORBIDDEN)
         targets = [device or farm]
     return {
         "config_hash": version,
@@ -73,7 +73,7 @@ def checked_control(r: Request, action: str, body: dict[str, Any]) -> None:
     check = consume(r, action, body)
     require(
         all(check.get(key) == value for key, value in baseline.items()),
-        409,
+        Reason.CONFLICT,
         "控制实例、配置或对象已变化，请重新核对",
     )
 
@@ -173,10 +173,10 @@ def results(r: Request, farm_id: str, page_size: int = 100) -> dict[str, Any]:
     q = r.query_params
     level = q.get("target_scope", "").upper()
     if not level:
-        require(len(groups) == 1, 412, "请选择评价对象层级")
+        require(len(groups) == 1, Reason.PRECONDITION, "请选择评价对象层级")
         level = next(iter(groups))
     ids = q.getlist("target_ids") or sorted(groups.get(level, set()))
-    require(ids and set(ids) <= groups.get(level, set()), 403)
+    require(ids and set(ids) <= groups.get(level, set()), Reason.FORBIDDEN)
     scope = {
         "farm_id": farm_id,
         "target_scope": level,
@@ -229,7 +229,7 @@ def replay(r: Request, body: dict[str, Any]) -> dict[str, Any]:
         isinstance(scope, dict)
         and set(scope) <= {"farm_id", "target_ids", "target_scope", "window"}
     )
-    require(scope["farm_id"] == farm, 403)
+    require(scope["farm_id"] == farm, Reason.FORBIDDEN)
     return call_data(binding(r, farm, EE), "StartReplay", {**body, "request_id": r.state.op})
 
 
@@ -246,7 +246,7 @@ def draft(r: Request, farm_id: str, base_digest: str) -> dict[str, Any]:
     authorize(r, farm_id)
     project = r.app.state.project
     project.check(base_digest)
-    require(farm_id in project.farms(), 404)
+    require(farm_id in project.farms(), Reason.MISSING)
     row = r.app.state.db.execute(
         "SELECT revision,groups_json FROM control_draft WHERE farm=? AND base=?",
         (farm_id, base_digest),
@@ -266,7 +266,7 @@ def save_draft(r: Request, body: dict[str, Any]) -> dict[str, Any]:
     farm, base = body["farm_id"], body["base_digest"]
     authorize(r, farm, "energy.draft")
     current = draft(r, farm, base)
-    require(current["revision"] == body["revision"], 409, "草稿已更新")
+    require(current["revision"] == body["revision"], Reason.CONFLICT, "草稿已更新")
     groups = body["groups"]
     require(isinstance(groups, dict) and len(groups) <= 2000)
     for name, item in groups.items():

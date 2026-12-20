@@ -88,6 +88,9 @@ def audit(
 
 
 def initialize(db: sqlite3.Connection, business: sqlite3.Connection) -> None:
+    with db:
+        db.execute("UPDATE operation SET state='unknown' WHERE domain='web' AND state='pending'")
+        db.execute("UPDATE publication SET state='unknown' WHERE domain='web' AND state='pending'")
     business.execute(
         "CREATE TABLE IF NOT EXISTS history_export(id TEXT PRIMARY KEY,farm TEXT NOT NULL,"
         "owner TEXT NOT NULL,snapshot TEXT NOT NULL,samples "

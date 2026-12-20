@@ -4,7 +4,7 @@ import json
 import sqlite3
 from typing import Any
 
-from web_server.domain.exceptions import require
+from web_server.domain.exceptions import Reason, require
 from web_server.infrastructure.persistence.store import encode, now
 
 
@@ -27,7 +27,9 @@ def freeze_job(
             (body["dataset_version"], actor, farm, now()),
         ).fetchone()
         require(
-            plan and item and item["selection"] == encode(body["selection"]), 409, "输入快照已变化"
+            plan and item and item["selection"] == encode(body["selection"]),
+            Reason.CONFLICT,
+            "输入快照已变化",
         )
         material = config["analysis"][farm]["devices"][body["selection"]["device"]].get("material")
         data = {
@@ -43,4 +45,16 @@ def freeze_job(
         db.execute(
             "INSERT INTO analysis_job VALUES(?,?,?,?,?,'pending',0,?,NULL)",
             (key, plan["id"], plan["version"], operation, encode(data), now()),
+        )
+
+
+def cancel_job(db: sqlite3.Connection, key: str) -> bool:
+    with db:
+        return (
+            db.execute(
+                "UPDATE analysis_job SET state='cancelled',ended_ms=? WHERE id=? "
+                "AND state IN ('pending','running')",
+                (now(), key),
+            ).rowcount
+            == 1
         )

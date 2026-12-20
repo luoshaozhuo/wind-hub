@@ -9,7 +9,7 @@ from typing import Any
 
 from fastapi import APIRouter, Request, Response
 
-from web_server.domain.exceptions import require
+from web_server.domain.exceptions import Reason, require
 from web_server.infrastructure.adapters.inbound import artifacts
 from web_server.infrastructure.adapters.inbound.access import authorize
 from web_server.infrastructure.adapters.inbound.routes import Protected
@@ -58,7 +58,7 @@ def records(r: Request, farm_id: str, device_ids: str, page_size: int = 100) -> 
         return dict(result, items=[message(row) for row in response.items])
     items = []
     for row in response.records:
-        require(row.farm_id == farm_id and row.device_id == device_ids, 502)
+        require(row.farm_id == farm_id and row.device_id == device_ids, Reason.INVALID_RECEIPT)
         data = message(row)
         data.setdefault("source_ns", None)
         data["value"] = scalar(row.value)
@@ -110,7 +110,7 @@ def query(r: Request, farm_id: str, page_size: int = 100) -> dict[str, Any]:
     cache_key = digest(encode([r.state.sid, selection]))
     cached = state.history.get(cache_key)
     if q.get("cursor"):
-        require(cached and cached[0] > now(), 409, "查询快照已过期")
+        require(cached and cached[0] > now(), Reason.CONFLICT, "查询快照已过期")
         _, rows, complete, version = cached
     else:
         rows, complete = samples(binding(r, farm_id, "storage_service"), selection)
@@ -155,13 +155,16 @@ def create_export(r: Request, body: dict[str, Any]) -> dict[str, Any]:
     require(body["kind"] == "history" and body["format"] == "csv")
     selection = selector(body)
     cached = r.app.state.history.get(digest(encode([r.state.sid, selection])))
-    require(cached and cached[0] > now() and cached[2] and cached[3] == body["snapshot"], 409)
+    require(
+        cached and cached[0] > now() and cached[2] and cached[3] == body["snapshot"],
+        Reason.CONFLICT,
+    )
     result = call(
         binding(r, farm, "storage_service"),
         "CreateExport",
         {"filter": selection, "export_format": "json", "request_id": r.state.op},
     )
-    require(result.task_id, 502)
+    require(result.task_id, Reason.INVALID_RECEIPT)
     with r.app.state.business as db:
         db.execute(
             "INSERT INTO history_export VALUES(?,?,?,?,?,?,NULL)",
@@ -171,24 +174,28 @@ def create_export(r: Request, body: dict[str, Any]) -> dict[str, Any]:
 
 
 def export_rows(target: dict[str, Any], farm: str, task: Any, rows: list[Any]) -> bytes:
-    require(0 < task.size_bytes <= 64 * 1024**2 and task.integrity_verified, 502)
+    require(0 < task.size_bytes <= 64 * 1024**2 and task.integrity_verified, Reason.INVALID_RECEIPT)
     with connection(target, "ReadExport") as (rpc, factory, metadata):
         data = bytearray()
         request = factory(task_id=task.task_id, artifact_id=task.artifact_id, wind_farm_id=farm)
         for block in rpc(request, timeout=30, metadata=metadata):
             require(
-                block.offset == len(data) and len(data) + len(block.data) <= task.size_bytes, 502
+                block.offset == len(data) and len(data) + len(block.data) <= task.size_bytes,
+                Reason.INVALID_RECEIPT,
             )
             data.extend(block.data)
-    require(len(data) == task.size_bytes and digest(data) == task.sha256, 502)
+    require(len(data) == task.size_bytes and digest(data) == task.sha256, Reason.INVALID_RECEIPT)
     expected = {
         (d, sig, point, col, ns(t) // 1000): (v, q) for d, point, _, t, v, q, sig, col in rows
     }
-    require(len(expected) == len(rows), 409)
+    require(len(expected) == len(rows), Reason.CONFLICT)
     from storage_service import PointQuality
 
     for group in json.loads(data)["groups"]:
-        require(group["wind_farm_id"] == farm and group["data_level"] == "business", 502)
+        require(
+            group["wind_farm_id"] == farm and group["data_level"] == "business",
+            Reason.INVALID_RECEIPT,
+        )
         columns = {c["point_id"]: c["physical_name"] for c in group["columns"]}
         for sample in group["rows"]:
             for point, (value, quality) in sample["points"].items():
@@ -201,10 +208,10 @@ def export_rows(target: dict[str, Any], farm: str, task: Any, rows: list[Any]) -
                 )
                 require(
                     expected.pop(key, None) == (display_value(value), PointQuality(quality).name),
-                    409,
+                    Reason.CONFLICT,
                     "导出内容发生变化",
                 )
-    require(not expected, 409)
+    require(not expected, Reason.CONFLICT)
     buffer = io.StringIO(newline="")
     writer = csv.writer(buffer)
     writer.writerow(["device", "point", "unit", "time", "value", "quality"])
@@ -226,7 +233,7 @@ def export_status(r: Request, key: str, farm_id: str) -> dict[str, Any]:
         "SELECT * FROM history_export WHERE id=? AND farm=? AND owner=?",
         (key, farm_id, r.state.actor),
     ).fetchone()
-    require(row, 404)
+    require(row, Reason.MISSING)
     if row["report"]:
         return dict(json.loads(row["report"]))
     target = binding(r, farm_id, "storage_service")
@@ -267,9 +274,9 @@ def download(r: Request, key: str, farm_id: str) -> Response:
         "OR state='recording') AND expires_ms>? AND state!='audit'",
         (key, farm_id, r.state.actor, now()),
     ).fetchone()
-    require(row, 410)
+    require(row, Reason.EXPIRED)
     data = (Path(r.app.state.config["artifact_dir"]) / row["path"]).read_bytes()
-    require(digest(data) == row["digest"], 409)
+    require(digest(data) == row["digest"], Reason.CONFLICT)
     mime = {"xlsx": artifacts.XLSX, "arrow": "application/vnd.apache.arrow.file"}.get(
         row["state"], "text/csv"
     )

@@ -3,7 +3,7 @@
 from collections.abc import Iterator
 from typing import Any
 
-from web_server.domain.exceptions import require
+from web_server.domain.exceptions import Reason, require
 from web_server.infrastructure.adapters.outbound.rpc import call, connection, instance_info
 from web_server.infrastructure.persistence.store import digest
 
@@ -19,7 +19,7 @@ def check_database(target: dict[str, Any]) -> str:
         and check.foreign_keys_ok
         and check.schema_complete
         and not check.errors,
-        412,
+        Reason.PRECONDITION,
     )
     return str(info.config_hash)
 
@@ -38,7 +38,7 @@ def restore(target: dict[str, Any], data: bytes, base: str, expected: str) -> st
                 yield factory(data=data[pos : pos + 1048576])
 
         receipt = rpc(blocks(), timeout=60, metadata=metadata)
-        require(receipt.restored and receipt.schema_version == "2.3.0", 502)
+        require(receipt.restored and receipt.schema_version == "2.3.0", Reason.INVALID_RECEIPT)
     return check_database(target)
 
 
@@ -48,10 +48,19 @@ def fetch_snapshot(target: dict[str, Any], settings: dict[str, Any]) -> bytes:
         stream = rpc(factory(), timeout=30, metadata=metadata)
         header = next(stream).header
         limit = settings.get("upload_limit_mib", 256) * 1024**2
-        require(0 < header.total_size_bytes <= limit and header.schema_version == "2.3.0", 412)
+        require(
+            0 < header.total_size_bytes <= limit and header.schema_version == "2.3.0",
+            Reason.PRECONDITION,
+        )
         data = bytearray()
         for block in stream:
-            require(block.data and len(data) + len(block.data) <= header.total_size_bytes, 502)
+            require(
+                block.data and len(data) + len(block.data) <= header.total_size_bytes,
+                Reason.INVALID_RECEIPT,
+            )
             data.extend(block.data)
-        require(len(data) == header.total_size_bytes and digest(data) == header.sha256_hex, 502)
+        require(
+            len(data) == header.total_size_bytes and digest(data) == header.sha256_hex,
+            Reason.INVALID_RECEIPT,
+        )
         return bytes(data)

@@ -10,7 +10,7 @@ from typing import Any
 from fastapi import APIRouter, Request, Response
 from pydantic import Field
 
-from web_server.domain.exceptions import require
+from web_server.domain.exceptions import Reason, require
 from web_server.infrastructure.adapters.inbound.access import admin, authorize
 from web_server.infrastructure.adapters.inbound.forms import Check
 from web_server.infrastructure.adapters.inbound.identity import Form
@@ -30,11 +30,11 @@ def confirm(r: Request, form: Check) -> dict[str, Any]:
     require(not form.farm_id or farm == form.farm_id)
     check = dict(data)
     if action in {"users.roles", "users.disable"}:
-        require(admin(r) and form.id != r.state.actor, 403)
-        require(user(r.app.state.db, form.id)["version"] == data.get("version"), 409)
+        require(admin(r) and form.id != r.state.actor, Reason.FORBIDDEN)
+        require(user(r.app.state.db, form.id)["version"] == data.get("version"), Reason.CONFLICT)
         check["targets"] = [form.id]
     elif action == "project.recovery":
-        require(admin(r), 403)
+        require(admin(r), Reason.FORBIDDEN)
         r.app.state.project.recovery_file(data)
     elif action in {
         "project.import",
@@ -42,7 +42,7 @@ def confirm(r: Request, form: Check) -> dict[str, Any]:
         "publications.create",
         "publications.reload",
     }:
-        require(admin(r), 403)
+        require(admin(r), Reason.FORBIDDEN)
         project = r.app.state.project
         project.check(data.get("base_digest"))
         if action == "project.approve":
@@ -71,13 +71,13 @@ def operation(r: Request, key: str) -> dict[str, Any]:
     row = r.app.state.db.execute(
         "SELECT * FROM operation WHERE id=? AND domain='web' AND actor=?", (key, r.state.actor)
     ).fetchone()
-    require(row, 404)
+    require(row, Reason.MISSING)
     access = r.app.state.db.execute(
         "SELECT * FROM operation_item WHERE domain='web' AND op_id=? AND action='access'", (key,)
     ).fetchone()
     require(
         access and access["receipt"] == encode([r.state.user["role"], r.state.user["farm_ids"]]),
-        403,
+        Reason.FORBIDDEN,
     )
     result = json.loads(row["reply"])["data"] if row["reply"] else {}
     if not isinstance(result, dict):
@@ -111,7 +111,10 @@ def operation(r: Request, key: str) -> dict[str, Any]:
             if service == "commander":
                 from web_server.infrastructure.persistence.operations import bind_receipt
 
-                require(result["request_id"] == key and len(result["commands"]) == 1, 502)
+                require(
+                    result["request_id"] == key and len(result["commands"]) == 1,
+                    Reason.INVALID_RECEIPT,
+                )
                 receipt = result["commands"][0]
                 bind_receipt(
                     r.app.state.db, key, target["id"], receipt["device_id"], receipt["command_id"]
@@ -144,7 +147,7 @@ def operation(r: Request, key: str) -> dict[str, Any]:
                 state = "SUCCEEDED"
                 items = [dict(rows[0], target_id=item["id"], state=state)]
     if row["action"] in {"POST /api/v1/deployment/actions", "POST /api/v1/admin/runtime/admin"}:
-        require(admin(r), 403)
+        require(admin(r), Reason.FORBIDDEN)
         records = r.app.state.db.execute(
             """SELECT receipt FROM operation_item
             WHERE domain='web' AND op_id=? AND action='deployment' ORDER BY rowid""",
@@ -155,7 +158,7 @@ def operation(r: Request, key: str) -> dict[str, Any]:
 
 
 def events(r: Request, ids: set[str] | None = None) -> list[Any]:
-    require(admin(r), 403)
+    require(admin(r), Reason.FORBIDDEN)
     rows = []
     for row in r.app.state.db.execute("SELECT * FROM audit ORDER BY seq DESC"):
         if ids is not None and row["id"] not in ids:
@@ -198,7 +201,7 @@ class Export(Form):
 def export(r: Request, form: Export) -> dict[str, Any]:
     require(form.format == "csv")
     rows = events(r, set(form.ids))
-    require(len(rows) == len(form.ids), 409)
+    require(len(rows) == len(form.ids), Reason.CONFLICT)
     buffer = io.StringIO(newline="")
     writer = csv.writer(buffer)
     writer.writerow(rows[0])
@@ -221,12 +224,12 @@ def export(r: Request, form: Export) -> dict[str, Any]:
 
 @router.get("/audit/exports/{key}")
 def download(r: Request, key: str) -> Response:
-    require(admin(r), 403)
+    require(admin(r), Reason.FORBIDDEN)
     row = r.app.state.business.execute(
         "SELECT * FROM artifact WHERE id=? AND owner=? AND state='audit' AND expires_ms>?",
         (key, r.state.actor, now()),
     ).fetchone()
-    require(row, 410)
+    require(row, Reason.EXPIRED)
     data = (Path(r.app.state.config["artifact_dir"]) / row["path"]).read_bytes()
-    require(digest(data) == row["digest"], 409)
+    require(digest(data) == row["digest"], Reason.CONFLICT)
     return Response(data, media_type="text/csv", headers={"Content-Disposition": "attachment"})

@@ -14,12 +14,30 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 
-from web_server.domain.exceptions import RejectedError, require
+from web_server.application.use_cases.operations import begin_operation
+from web_server.domain.exceptions import Reason, RejectedError, require
 from web_server.infrastructure.persistence.operations import replay, reserve
 from web_server.infrastructure.persistence.store import audit as append_audit
 from web_server.infrastructure.persistence.store import encode
 
 LOG = logging.getLogger(__name__)
+
+
+HTTP_STATUS = {
+    Reason.INVALID: 400,
+    Reason.SESSION: 401,
+    Reason.FORBIDDEN: 403,
+    Reason.MISSING: 404,
+    Reason.CONFLICT: 409,
+    Reason.EXPIRED: 410,
+    Reason.PRECONDITION: 412,
+    Reason.TOO_LARGE: 413,
+    Reason.BUSY: 429,
+    Reason.INTERNAL: 500,
+    Reason.INVALID_RECEIPT: 502,
+    Reason.UNAVAILABLE: 503,
+    Reason.TIMEOUT: 504,
+}
 
 
 async def bounded_body(r: Request) -> bytes:
@@ -28,7 +46,7 @@ async def bounded_body(r: Request) -> bytes:
         limit = min(limit, 4 * 1024**2)
     chunks = bytearray()
     async for part in r.stream():
-        require(len(chunks) + len(part) <= limit, 413, "请求过大")
+        require(len(chunks) + len(part) <= limit, Reason.TOO_LARGE, "请求过大")
         chunks.extend(part)
     r._body = bytes(chunks)
     return r._body
@@ -54,13 +72,12 @@ def begin(r: Request, body: bytes) -> Response | None:
     db = state.db
     login = r.method == "POST" and r.url.path == "/api/v1/sessions"
     if r.method != "GET":
-        require(r.headers.get("origin") == state.config["origin"], 403, "请求来源无效")
+        require(r.headers.get("origin") == state.config["origin"], Reason.FORBIDDEN, "请求来源无效")
     if not login:
         identity.authenticate(r)
     if r.method == "GET" or login:
         return None
     op = r.headers.get("Idempotency-Key", "")
-    require(0 < len(op) <= 128)
     r.state.op = op
     action = r.method + " " + r.url.path
     scope = [r.state.actor, r.state.sid, action, r.url.query, r.headers.get("if-match")]
@@ -68,21 +85,23 @@ def begin(r: Request, body: bytes) -> Response | None:
         body = encode(json.loads(body))
     fingerprint = hmac.digest(state.secret, encode(scope) + body, "sha256").hex()
     access = encode([r.state.user["role"], r.state.user["farm_ids"]])
-    reply = replay(db, op, r.state.actor, fingerprint, access)
+    reply, r.state.farm = begin_operation(
+        op,
+        action,
+        r.url.query,
+        lambda: replay(db, op, r.state.actor, fingerprint, access),
+        lambda target: reserve(db, op, r.state.actor, action, target, fingerprint, access),
+        lambda: json.loads(body),
+    )
     if reply is not None:
         saved = json.loads(reply)
         if saved.get("sqlite"):
             from web_server.infrastructure.adapters.inbound.backup import download
 
-            require(identity.admin(r), 403)
+            require(identity.admin(r), Reason.FORBIDDEN)
             state.project.check(saved["sqlite"])
             return download(state.project, saved["code"])
         return JSONResponse(saved["data"], status_code=saved["code"], headers=saved["headers"])
-    if r.url.path in {"/api/v1/trials", "/api/v1/replays", "/api/v1/commands"}:
-        data = json.loads(body)
-        require(isinstance(data, dict) and isinstance(data.get("farm_id"), str))
-        r.state.farm = data["farm_id"]
-    reserve(db, op, r.state.actor, action, r.state.farm or r.url.query, fingerprint, access)
     r.state.new_operation = True
     return None
 
@@ -128,12 +147,13 @@ class Protected(APIRoute):
             r.state.actor = "anonymous"
             r.state.op = r.state.farm = None
             r.state.new_operation = False
+            r.state.uncertain = False
             trace = secrets.token_hex(16)
             try:
                 async with asyncio.timeout(30):
                     body = await bounded_body(r)
             except (TimeoutError, RejectedError) as exc:
-                code = exc.status_code if isinstance(exc, RejectedError) else 408
+                code = HTTP_STATUS[exc.reason] if isinstance(exc, RejectedError) else 408
                 return JSONResponse(
                     {
                         "error": {
@@ -164,6 +184,7 @@ class Protected(APIRoute):
                         detached = True
                     # 纯下游读不使用共享连接，离开事务后再等待网络。
                     remote_read = r.method == "GET" and self.path in {
+                        "/api/v1/admin/runtime/tasks",
                         "/api/v1/coverage",
                         "/api/v1/control/history",
                         "/api/v1/trials",
@@ -172,6 +193,10 @@ class Protected(APIRoute):
                         "/api/v1/evaluations",
                         "/api/v1/statistics",
                     }
+                    runtime_read = remote_read and self.path == "/api/v1/admin/runtime/tasks"
+                    if runtime_read:
+                        r.state.work_path = state.project.path
+                        r.state.farm = r.query_params.get("farm", "")
                     if remote_read:
                         state.db.commit()
                         await scope.aclose()
@@ -187,6 +212,13 @@ class Protected(APIRoute):
                             with state.db:
                                 authenticate(r)
                                 authorize(r, r.state.farm)
+                                if runtime_read:
+                                    require(
+                                        state.project.path == r.state.work_path,
+                                        Reason.CONFLICT,
+                                        "工作库已切换",
+                                    )
+                                    state.project.check(r.query_params.get("hash", ""))
                     if not detached:
                         finish(r, response)
                 except asyncio.CancelledError:
@@ -207,7 +239,9 @@ class Protected(APIRoute):
                         state.db.rollback()
                         state.business.rollback()
                     code, message = 500, "处理失败，请核查操作记录"
-                    if isinstance(exc, RejectedError | HTTPException):
+                    if isinstance(exc, RejectedError):
+                        code, message = HTTP_STATUS[exc.reason], exc.detail
+                    elif isinstance(exc, HTTPException):
                         code, message = exc.status_code, str(exc.detail)
                     elif isinstance(exc, sqlite3.IntegrityError):
                         code, message = 409, "数据约束冲突"
@@ -229,16 +263,54 @@ class Protected(APIRoute):
                                     "UPDATE operation SET state=?,reply=? "
                                     "WHERE domain='web' AND id=?",
                                     (
-                                        "unknown" if code >= 500 else "failed",
+                                        "unknown" if code >= 500 or r.state.uncertain else "failed",
                                         encode(
                                             {"code": code, "data": {"error": error}, "headers": {}}
                                         ),
                                         r.state.op,
                                     ),
                                 )
-                            audit(r, "待核对" if code >= 500 else "失败")
+                            audit(r, "待核对" if code >= 500 or r.state.uncertain else "失败")
                 response.headers["Cache-Control"] = "no-store"
                 response.headers["X-Trace-Id"] = trace
                 return response
 
         return execute
+
+
+def external[T](r: Request, send: Callable[[], T]) -> T:
+    """仅同步路由的工作线程可用。远端等待期间不占用管理连接。"""
+    from anyio import CancelScope, from_thread
+
+    from web_server.infrastructure.adapters.inbound.access import authenticate
+
+    async def exchange() -> T:
+        state = r.app.state
+
+        def generation() -> int:
+            return int(
+                state.db.execute("SELECT generation FROM workspace WHERE id='work'").fetchone()[0]
+            )
+
+        require(not state.db.in_transaction and not state.business.in_transaction, Reason.INTERNAL)
+        version = generation()
+        before = (r.state.actor, r.state.sid, r.state.user)
+        state.lock.release()
+        try:
+            result = await asyncio.to_thread(send)
+        finally:
+            with CancelScope(shield=True):
+                await state.lock.acquire()
+        r.state.uncertain = True
+        with state.db:
+            authenticate(r)
+            require(
+                before == (r.state.actor, r.state.sid, r.state.user),
+                Reason.FORBIDDEN,
+                "授权发生变化",
+            )
+            require(generation() == version, Reason.CONFLICT, "工作库已切换")
+        r.state.uncertain = False
+        return result
+
+    return from_thread.run(exchange)

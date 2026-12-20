@@ -9,7 +9,7 @@ from typing import Any
 
 from fastapi import APIRouter, Request
 
-from web_server.domain.exceptions import require
+from web_server.domain.exceptions import Reason, require
 from web_server.infrastructure.adapters.inbound.access import admin, authorize
 from web_server.infrastructure.adapters.inbound.routes import Protected
 from web_server.infrastructure.adapters.outbound.rpc import ns
@@ -80,9 +80,9 @@ def snapshot(r: Request, farm_id: str, device: str = "") -> dict[str, Any]:
     authorize(r, farm_id)
     require(not device or r.url.path.endswith("/devices/" + device))
     state = r.app.state
-    require(farm_id in state.monitors, 503, "监控来源不可用")
+    require(farm_id in state.monitors, Reason.UNAVAILABLE, "监控来源不可用")
     plan, observations, at = state.monitors[farm_id]
-    require(now() - at <= 5000, 503, "监控数据已过期")
+    require(now() - at <= 5000, Reason.UNAVAILABLE, "监控数据已过期")
     end = ns(r.query_params["to"]) // 1000000 if "to" in r.query_params else now() + 1
     start = ns(r.query_params["from"]) // 1000000 if "from" in r.query_params else end - 600000
     require(0 < end - start <= 86400000)
@@ -100,7 +100,7 @@ def snapshot(r: Request, farm_id: str, device: str = "") -> dict[str, Any]:
     grants = state.config.get("permissions", {}).get(r.state.user["role"], [])
     writable = admin(r) or r.state.user["role"] == "管理员" or "commands" in grants
     if device:
-        require(device in readings, 404)
+        require(device in readings, Reason.MISSING)
         detail = [
             dict(at=row[1], **{k: v for k, v in json.loads(row[2]).items() if k in FIELDS})
             for row in samples
@@ -187,7 +187,7 @@ def snapshot(r: Request, farm_id: str, device: str = "") -> dict[str, Any]:
         )
     current = frame(at, roles, config, members)
     if r.url.path.endswith("/energy"):
-        require(frames, 412, "无能量管理实测值")
+        require(frames, Reason.PRECONDITION, "无能量管理实测值")
     station = config.get("station_device")
     system = roles.get(station, {})
     feedback: dict[str, Any] = {}
@@ -278,9 +278,11 @@ def wave(r: Request, body: dict[str, Any]) -> dict[str, Any]:
         "grid_frequency": "frequencyHz",
     }
     state = r.app.state
-    require(farm in state.monitors, 503)
+    require(farm in state.monitors, Reason.UNAVAILABLE)
     plan, _, last = state.monitors[farm]
-    require(set(devices) <= plan["devices"].keys() and set(points) <= aliases.keys(), 403)
+    require(
+        set(devices) <= plan["devices"].keys() and set(points) <= aliases.keys(), Reason.FORBIDDEN
+    )
     frames: dict[int, Any] = defaultdict(dict)
     for row in state.business.execute(
         "SELECT at,device,roles FROM monitor_sample WHERE farm=? AND at>=? "

@@ -5,7 +5,7 @@ import secrets
 import sqlite3
 from typing import Any
 
-from web_server.domain.exceptions import require
+from web_server.domain.exceptions import Reason, require
 from web_server.infrastructure.adapters.outbound.config_codec import remap_binary
 from web_server.infrastructure.persistence.workspace import insert
 
@@ -88,7 +88,7 @@ def copy_farm(db: sqlite3.Connection, source: str, dest: str) -> None:
         sink = db.execute(
             "SELECT * FROM inst_sink WHERE id=? AND target_type='gateway'", (old,)
         ).fetchone()
-        require(sink, 409, "网关出口配置不完整")
+        require(sink, Reason.CONFLICT, "网关出口配置不完整")
         new = secrets.token_hex(16)
         gateway_sinks[old] = new
         insert(db, "inst_sink", dict(sink, id=new, enabled=0))
@@ -114,7 +114,7 @@ def copy_farm(db: sqlite3.Connection, source: str, dest: str) -> None:
         for row in rows:
             for column, parent in links.items():
                 if row.get(column) is not None:
-                    require(row[column] in ids[parent], 409, "复制存在跨场或悬空引用")
+                    require(row[column] in ids[parent], Reason.CONFLICT, "复制存在跨场或悬空引用")
                     row[column] = ids[parent][row[column]]
             if "enabled" in row:
                 row["enabled"] = 0

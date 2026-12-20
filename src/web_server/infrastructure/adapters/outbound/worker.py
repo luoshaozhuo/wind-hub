@@ -8,8 +8,8 @@ from typing import Any
 
 from starlette.datastructures import State
 
-from web_server.application.use_cases.exploration import prepare_archive
-from web_server.domain.exceptions import require
+from web_server.application.use_cases.exploration import completion, prepare_archive
+from web_server.domain.exceptions import Reason, require
 from web_server.infrastructure.persistence import archive as archive_store
 from web_server.infrastructure.persistence.store import digest, encode, now
 
@@ -25,7 +25,7 @@ def columnar(data: bytes) -> bytes:
         if name not in series:
             continue
         frame = pl.from_dicts(series[name], infer_schema_length=None).sort("time")
-        require(frame["time"].n_unique() == frame.height, 409, "存在重复时标")
+        require(frame["time"].n_unique() == frame.height, Reason.CONFLICT, "存在重复时标")
         frames.append(frame.with_columns(pl.lit(name).alias("source")))
     table = pl.concat(frames, how="vertical_relaxed").to_arrow()
     metadata = {b"parameters": encode(dict(job, source=series["source"]))}
@@ -66,7 +66,7 @@ async def compute(state: State, key: str, data: bytes) -> dict[str, Any] | None:
                     ):
                         return None
             output, _ = task.result()
-            require(process.returncode == 0 and len(output) <= 4194304, 500)
+            require(process.returncode == 0 and len(output) <= 4194304, Reason.INTERNAL)
             return dict(json.loads(output))
     finally:
         if process.returncode is None:
@@ -106,7 +106,7 @@ async def worker(state: State) -> None:
                     if db.execute(
                         "UPDATE analysis_job SET state=?,progress=1,ended_ms=? "
                         "WHERE id=? AND state='running'",
-                        ("failed" if payload is None else "completed", now(), key),
+                        (completion(payload), now(), key),
                     ).rowcount:
                         file_id = None
                         if payload is not None:

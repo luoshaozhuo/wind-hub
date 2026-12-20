@@ -6,14 +6,15 @@ from typing import Any
 
 from fastapi import APIRouter, Request
 
-from web_server.domain.exceptions import require
+from web_server.application.use_cases.exploration import cancel_active
+from web_server.domain.exceptions import Reason, require
 from web_server.infrastructure.adapters.inbound.access import authorize
 from web_server.infrastructure.adapters.inbound.jobs import lookup
 from web_server.infrastructure.adapters.inbound.pagination import page
 from web_server.infrastructure.adapters.inbound.routes import Protected
 from web_server.infrastructure.adapters.outbound.history import samples
 from web_server.infrastructure.adapters.outbound.rpc import binding, ns
-from web_server.infrastructure.persistence.analysis import freeze_job
+from web_server.infrastructure.persistence.analysis import cancel_job, freeze_job
 from web_server.infrastructure.persistence.store import digest, encode, now, stamp
 
 router = APIRouter(route_class=Protected)
@@ -43,7 +44,7 @@ def series(r: Request, body: dict[str, Any]) -> dict[str, Any]:
     config = state.config.get("analysis", {}).get(farm, {})
     devices = config.get("devices", {})
     key = selection["device"]
-    require(key in devices, 412, "未绑定分析设备")
+    require(key in devices, Reason.PRECONDITION, "未绑定分析设备")
     start = selection["start"]
     size = selection["length"]
     require(
@@ -56,7 +57,7 @@ def series(r: Request, body: dict[str, Any]) -> dict[str, Any]:
 
     def load(device: dict[str, Any]) -> list[dict[str, Any]]:
         mapping = device["points"]
-        require(set(mapping) == {"wind", "power", "load", "model", "regime"}, 412)
+        require(set(mapping) == {"wind", "power", "load", "model", "regime"}, Reason.PRECONDITION)
         sources = {v["id"]: k for k, v in mapping.items()}
         rows, complete = samples(
             target,
@@ -69,7 +70,7 @@ def series(r: Request, body: dict[str, Any]) -> dict[str, Any]:
                 "end_time": stamp((first + size) * 1000),
             },
         )
-        require(complete and len(rows) == size * 5, 412, "窗口覆盖不足")
+        require(complete and len(rows) == size * 5, Reason.PRECONDITION, "窗口覆盖不足")
         result = [{"time": first + i} for i in range(size)]
         for _, point, unit, time, value, quality, *_ in rows:
             at = ns(time)
@@ -82,7 +83,7 @@ def series(r: Request, body: dict[str, Any]) -> dict[str, Any]:
                 and 0 <= index < size
                 and role not in result[index]
                 and at % 1000000000 == 0,
-                412,
+                Reason.PRECONDITION,
                 "时标、质量或单位不满足分析条件",
             )
             result[index][role] = value
@@ -147,7 +148,7 @@ async def submit(r: Request, body: dict[str, Any]) -> dict[str, Any]:
     farm = body["farm_id"]
     authorize(r, farm, "analysis.run")
     state = r.app.state
-    require(not state.queue.full(), 429, "分析队列已满")
+    require(not state.queue.full(), Reason.BUSY, "分析队列已满")
     key = secrets.token_hex(16)
     freeze_job(state.business, key, farm, r.state.actor, r.state.op, body, state.config)
     state.queue.put_nowait(key)
@@ -163,7 +164,5 @@ def status(r: Request, key: str, farm_id: str) -> dict[str, Any]:
 def cancel(r: Request, key: str, body: dict[str, Any]) -> dict[str, Any]:
     farm = body["farm_id"]
     authorize(r, farm, "analysis.run")
-    require(lookup(r, key, farm)["state"] in ("pending", "running"), 409)
-    with r.app.state.business as db:
-        db.execute("UPDATE analysis_job SET state='cancelled',ended_ms=? WHERE id=?", (now(), key))
+    cancel_active(lookup(r, key, farm)["state"], lambda: cancel_job(r.app.state.business, key))
     return lookup(r, key, farm)

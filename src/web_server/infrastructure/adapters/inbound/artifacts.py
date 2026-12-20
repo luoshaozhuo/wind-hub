@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import Request
 
-from web_server.domain.exceptions import require
+from web_server.domain.exceptions import Reason, require
 from web_server.infrastructure.persistence.archive import save
 from web_server.infrastructure.persistence.store import digest, encode, now, stamp
 
@@ -25,7 +25,7 @@ def export(r: Request, body: dict[str, Any]) -> dict[str, str]:
     require(body["format"] == "xlsx")
     if body["kind"] == "analysis":
         job = lookup(r, body["job_id"], farm)
-        require(job["state"] == "completed" and job["dataset_version"] == snapshot, 409)
+        require(job["state"] == "completed" and job["dataset_version"] == snapshot, Reason.CONFLICT)
         result = job["result"]
         sheets = {
             "指标": [
@@ -43,13 +43,13 @@ def export(r: Request, body: dict[str, Any]) -> dict[str, str]:
             ]
     else:
         data = lineage(r, farm)
-        require(snapshot == data["base_digest"], 409)
+        require(snapshot == data["base_digest"], Reason.CONFLICT)
         sheets = {}
         for key in ("devices", "tasks", "links", "sinks"):
             rows = data[key]
             if rows:
                 sheets[key] = [list(rows[0])] + [[str(row[k]) for k in rows[0]] for row in rows]
-        require(sheets, 412, "没有可导出的血缘记录")
+        require(sheets, Reason.PRECONDITION, "没有可导出的血缘记录")
     buf = io.BytesIO()
     with xlsxwriter.Workbook(
         buf, {"in_memory": True, "strings_to_formulas": False, "strings_to_urls": False}
@@ -57,7 +57,7 @@ def export(r: Request, body: dict[str, Any]) -> dict[str, str]:
         for name, rows in sheets.items():
             sheet = workbook.add_worksheet(name)
             for index, row in enumerate(rows):
-                require(sheet.write_row(index, 0, row) == 0, 413)
+                require(sheet.write_row(index, 0, row) == 0, Reason.TOO_LARGE)
     content = buf.getvalue()
     task = secrets.token_hex(16)
     expires = now() + state.config.get("export_ttl_min", 10) * 60000

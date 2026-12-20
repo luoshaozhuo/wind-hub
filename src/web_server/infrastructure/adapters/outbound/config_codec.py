@@ -11,7 +11,7 @@ from contracts.energy_evaluator_config_pb2 import (
 )
 from contracts.energy_manager_config_pb2 import EnergyManagerRuntimeConfig
 from web_server.application.use_cases.approval import Approval
-from web_server.domain.exceptions import require
+from web_server.domain.exceptions import Reason, require
 from web_server.domain.services.monitoring import SignalRule, Source, StateRule
 from web_server.infrastructure.adapters.outbound.rpc import call, instance_info, message
 from web_server.infrastructure.persistence.workspace import evaluation_rows
@@ -56,7 +56,7 @@ def effective(target: dict[str, Any], farm: str) -> tuple[ControlConfig, str, st
         and model.farm_id == farm
         and model.service_id == target["id"]
         and config.config_hash,
-        412,
+        Reason.PRECONDITION,
         "无有效控制快照",
     )
     return (
@@ -80,7 +80,7 @@ def evaluation_config(
         and config.farm_id == farm_id
         and config.service_id == target["id"]
         and applied.config_hash,
-        412,
+        Reason.PRECONDITION,
         "评价配置范围不匹配",
     )
     return target, project_evaluation(config, farm_id), applied.config_hash
@@ -242,7 +242,7 @@ def condition_text(condition: Any) -> str:
         predicate = condition.predicate
         threshold = predicate.threshold
         field = threshold.WhichOneof("value")
-        require(field, 502, "评价阈值缺少参数值")
+        require(field, Reason.INVALID_RECEIPT, "评价阈值缺少参数值")
         return (
             f"{predicate.variable} {predicate.comparison} "
             f"{getattr(threshold, field)} {threshold.unit}"
@@ -258,7 +258,7 @@ def project_evaluation(config: _Evaluator, farm_id: str) -> EvaluationConfig:
     enabled = {task.rule_id for task in config.tasks if task.enabled}
     rows = []
     for rule in config.rules:
-        require(rule.basis_id in bases, 502)
+        require(rule.basis_id in bases, Reason.INVALID_RECEIPT)
         basis = bases[rule.basis_id]
         options = rule.options
         parameters = [

@@ -4,7 +4,7 @@ import json
 import sqlite3
 from typing import Any
 
-from web_server.domain.exceptions import require
+from web_server.domain.exceptions import Reason, require
 from web_server.infrastructure.persistence.store import now
 
 
@@ -14,7 +14,7 @@ def user(db: sqlite3.Connection, uid: str) -> dict[str, Any]:
         "JOIN domain_grant ON user_id=id WHERE id=? AND domain='web'",
         (uid,),
     ).fetchone()
-    require(row, 404, "账号不存在")
+    require(row, Reason.MISSING, "账号不存在")
     farms = [
         r[0]
         for r in db.execute(
@@ -38,9 +38,19 @@ def consume_confirmation(
 ) -> dict[str, Any]:
     item = db.execute(
         "UPDATE confirmation SET consumed_by=? WHERE id=? AND actor=? AND session_hash=? "
-        "AND fingerprint=? AND expires_ms>? AND consumed_by IS NULL RETURNING scope",
-        (operation, key, actor, sid, fingerprint, now()),
+        "AND fingerprint=? AND expires_ms>? AND consumed_by IS NULL "
+        "AND EXISTS(SELECT 1 FROM operation WHERE domain='web' AND id=? AND actor=? "
+        "AND state='pending') RETURNING scope",
+        (operation, key, actor, sid, fingerprint, now(), operation, actor),
     ).fetchone()
-    require(item, 409, "核对单不匹配、已使用或已过期")
+    require(item, Reason.CONFLICT, "核对单不匹配、已使用或已过期")
     db.commit()
     return dict(json.loads(item[0]))
+
+
+def write_grants(db: sqlite3.Connection, uid: str, role: str, farms: list[str]) -> None:
+    db.execute("DELETE FROM grant_scope WHERE user_id=?", (uid,))
+    db.execute("DELETE FROM domain_grant WHERE user_id=?", (uid,))
+    db.execute("INSERT INTO domain_grant VALUES(?,?,'web')", (uid, role))
+    db.executemany("INSERT INTO grant_scope VALUES(?,?,?)", [(uid, role, f) for f in farms])
+    db.execute("DELETE FROM preference WHERE user_id=?", (uid,))
