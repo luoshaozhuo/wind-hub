@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from configuration_service.energy_runtime import assemble_energy_manager
-from configuration_service.mutations import ConfigurationWriter
+from configuration_service.infrastructure.persistence.energy_runtime import assemble_energy_manager
+from configuration_service.infrastructure.persistence.mutations import ConfigurationWriter
 from contracts import common_pb2 as common
 from contracts import energy_manager_config_pb2 as config_pb
 from contracts import energy_manager_pb2 as energy_pb
@@ -539,7 +539,10 @@ def test_circular_projection_and_wind_curve_are_checked_before_publication(
 
 
 def test_photovoltaic_domain_and_pfr_limits() -> None:
-    from configuration_service.energy_runtime import _pfr_options, _power_model
+    from configuration_service.infrastructure.persistence.energy_runtime import (
+        _pfr_options,
+        _power_model,
+    )
 
     binding = config_pb.EnergyDeviceBinding(device_type="photovoltaic")
     pv = binding.power_model.photovoltaic
@@ -652,8 +655,10 @@ def test_legacy_blob_never_replaces_typed_snapshot(
 
 def test_publication_and_runtime_agree_on_physical_models() -> None:
     """同一 DTO 分别送入发布校验器和运行时模型构造器，双向检查边界。"""
-    from configuration_service.energy_runtime import _capability as validate_capability
-    from configuration_service.energy_runtime import _power_model
+    from configuration_service.infrastructure.persistence.energy_runtime import (
+        _capability as validate_capability,
+    )
+    from configuration_service.infrastructure.persistence.energy_runtime import _power_model
     from energy_manager.infrastructure.config.device_config import _definition
 
     binding = config_pb.EnergyDeviceBinding.FromString(_device_options())

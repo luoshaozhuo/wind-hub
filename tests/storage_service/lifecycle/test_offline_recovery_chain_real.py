@@ -39,7 +39,7 @@ import pytest
 from aiokafka import AIOKafkaProducer, TopicPartition
 from aiokafka.structs import OffsetAndMetadata
 
-from configuration_service.server import ConfigurationRpcService
+from configuration_service.infrastructure.adapters.inbound.server import ConfigurationRpcService
 from contracts import common_pb2_grpc, storage_service_pb2_grpc
 from contracts import configuration_pb2_grpc as config_rpc
 from core.configuration.semantic_archive import SemanticBinding, SemanticBindingArchive

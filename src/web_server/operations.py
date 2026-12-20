@@ -242,7 +242,7 @@ def catalog(r: Request, farm_id: str) -> dict[str, Any]:
         {"id": t["id"], "address": t["endpoint"].rsplit(":", 1)[0]}
         for t in settings["bindings"].get(farm_id, [])
     ]
-    from configuration_service.domain_policy import validate_policies
+    from configuration_service.offline import validate_policies
 
     from .runtime import business_hash
 

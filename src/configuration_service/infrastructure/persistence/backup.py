@@ -11,13 +11,20 @@ from collections.abc import Callable, Iterable, Iterator
 from contextlib import AbstractContextManager, closing
 from pathlib import Path
 
-from configuration_service.domain_policy import check_policy_transition, validate_policies
-from configuration_service.mutations import (
+from configuration_service.infrastructure.persistence.domain_policy import (
+    check_policy_transition,
+    validate_policies,
+)
+from configuration_service.infrastructure.persistence.mutations import (
     _validate_cross_resource_contracts,
     _validate_point_identity,
     validate_energy_configs,
 )
-from configuration_service.view_snapshot import SCHEMA_RESOURCES, global_config_hash, official_views
+from configuration_service.infrastructure.persistence.view_snapshot import (
+    SCHEMA_RESOURCES,
+    global_config_hash,
+    official_views,
+)
 from contracts import configuration_pb2 as pb
 
 _BLOCK_SIZE = 1024 * 1024

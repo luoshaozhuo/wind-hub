@@ -16,7 +16,7 @@ from .store import require
 
 
 def sink_snapshot(db: sqlite3.Connection, devices: list[sqlite3.Row]) -> SinkRuntimeConfig:
-    from configuration_service.runtime_tables import point_tables
+    from configuration_service.offline import point_tables
 
     runtime = SinkRuntimeConfig()
     point_tables(db, devices, runtime.point_tables)
@@ -24,11 +24,11 @@ def sink_snapshot(db: sqlite3.Connection, devices: list[sqlite3.Row]) -> SinkRun
 
 
 def device_identity(db: sqlite3.Connection, row: sqlite3.Row, table: Any) -> str:
-    from configuration_service.sqlite_repository import _device
+    from configuration_service.offline import populate_device
     from core.configuration.semantic_identity import device_config_identity
 
     runtime = RuntimeDevice()
-    _device(db, row, runtime)
+    populate_device(db, row, runtime)
     return device_config_identity(runtime, table)
 
 
@@ -120,7 +120,7 @@ def rewrite(message: Any, ids: dict[str, Any]) -> None:
 
 
 def remap_binary(table: str, row: dict[str, Any], ids: dict[str, Any]) -> None:
-    from configuration_service.evaluation_runtime import decode_options
+    from configuration_service.offline import decode_options
     from contracts import configuration_pb2 as config
     from contracts import energy_evaluator_config_pb2 as ee
     from contracts import energy_manager_config_pb2 as em
@@ -297,7 +297,7 @@ def policy_items(
 ) -> tuple[list[dict[str, Any]], dict[str, dict[str, object]]]:
     from google.protobuf.json_format import MessageToDict
 
-    from configuration_service.domain_policy import validate_policies
+    from configuration_service.offline import validate_policies
 
     evidence: dict[str, dict[str, object]] = {}
     items = []
@@ -323,7 +323,7 @@ def policy_items(
 def record_approvals(
     db: sqlite3.Connection, ids: list[str], hashes: list[Any], actor: str, stamp: int
 ) -> None:
-    from configuration_service.domain_policy import validate_policies
+    from configuration_service.offline import validate_policies
 
     policies = validate_policies(db)
     for key, value in zip(ids, hashes, strict=True):

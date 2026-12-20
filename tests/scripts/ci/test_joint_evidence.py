@@ -11,8 +11,8 @@ from typing import Any
 
 import pytest
 
-from configuration_service.energy_runtime import assemble_energy_manager
-from configuration_service.sqlite_repository import ConfigurationReader
+from configuration_service.infrastructure.persistence.energy_runtime import assemble_energy_manager
+from configuration_service.infrastructure.persistence.sqlite_repository import ConfigurationReader
 from contracts import configuration_pb2 as pb
 from core.application.runtime_config_model import ConfigSource
 from energy_manager.infrastructure.config.runtime_config import prepare_runtime

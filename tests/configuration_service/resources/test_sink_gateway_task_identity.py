@@ -6,7 +6,9 @@ import sqlite3
 
 import pytest
 
-from configuration_service.mutations import _validate_cross_resource_contracts
+from configuration_service.infrastructure.persistence.mutations import (
+    _validate_cross_resource_contracts,
+)
 
 
 def _database() -> sqlite3.Connection:

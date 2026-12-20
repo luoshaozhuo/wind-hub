@@ -11,7 +11,7 @@ import sqlite3
 
 import pytest
 
-from configuration_service.sink_ownership import validate_sink_ownership
+from configuration_service.infrastructure.persistence.sink_ownership import validate_sink_ownership
 
 pytestmark = [pytest.mark.module, pytest.mark.functional]
 

@@ -18,11 +18,11 @@ from typing import Any
 import grpc
 import yaml
 
-from configuration_service.backup import _check_db
-from configuration_service.server import (
+from configuration_service.infrastructure.adapters.inbound.server import (
     ConfigurationCommonService,
     ConfigurationRpcService,
 )
+from configuration_service.infrastructure.persistence.backup import _check_db
 from contracts import common_pb2_grpc, configuration_pb2_grpc
 from contracts import configuration_pb2 as config_pb
 

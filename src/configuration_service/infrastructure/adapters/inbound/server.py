@@ -22,18 +22,18 @@ import grpc
 from google.protobuf.any_pb2 import Any as ProtobufAny
 from google.protobuf.timestamp_pb2 import Timestamp
 
-from configuration_service.backup import (
+from configuration_service.infrastructure.persistence.backup import (
     DatabaseTransfer,
     RestoreConflictError,
     _check_db,
     _required_tables,
     _required_views,
 )
-from configuration_service.infrastructure import validate_infrastructure
-from configuration_service.mutations import ConfigurationWriter
-from configuration_service.resources import ResourceReader
-from configuration_service.sqlite_repository import ConfigurationReader
-from configuration_service.view_snapshot import global_config_hash
+from configuration_service.infrastructure.persistence.inventory import validate_infrastructure
+from configuration_service.infrastructure.persistence.mutations import ConfigurationWriter
+from configuration_service.infrastructure.persistence.resources import ResourceReader
+from configuration_service.infrastructure.persistence.sqlite_repository import ConfigurationReader
+from configuration_service.infrastructure.persistence.view_snapshot import global_config_hash
 from contracts import common_pb2 as common
 from contracts import common_pb2_grpc as common_rpc
 from contracts import configuration_pb2 as config

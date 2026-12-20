@@ -21,7 +21,7 @@ import grpc
 import pytest
 
 from collector.infrastructure.runtime_config import collector_plan
-from configuration_service.server import ConfigurationRpcService
+from configuration_service.infrastructure.adapters.inbound.server import ConfigurationRpcService
 from contracts import common_pb2 as common
 from contracts import configuration_pb2 as config
 from contracts import configuration_pb2_grpc as config_rpc

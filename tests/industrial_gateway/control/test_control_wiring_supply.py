@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from commander.infrastructure.runtime_config import commander_plan
-from configuration_service.sqlite_repository import ConfigurationReader
+from configuration_service.infrastructure.persistence.sqlite_repository import ConfigurationReader
 from contracts import configuration_pb2 as config_pb
 from core.application.runtime_config_model import ConfigSource
 from data_generator.infrastructure.runtime_config import generator_plan

@@ -79,7 +79,9 @@ async def test_configuration_recovery_serves_pinned_hash_until_sigterm(
     import sys
     from uuid import uuid4
 
-    from configuration_service.sqlite_repository import ConfigurationReader
+    from configuration_service.infrastructure.persistence.sqlite_repository import (
+        ConfigurationReader,
+    )
     from contracts import common_pb2 as common
     from contracts import common_pb2_grpc as common_rpc
     from contracts import configuration_pb2 as cfg

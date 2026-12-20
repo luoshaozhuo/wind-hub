@@ -10,8 +10,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from google.protobuf.message import DecodeError, Message
 
-from configuration_service.runtime_tables import devices as device_rows
-from configuration_service.runtime_tables import point_tables
+from configuration_service.infrastructure.persistence.runtime_tables import devices as device_rows
+from configuration_service.infrastructure.persistence.runtime_tables import point_tables
 from contracts import configuration_pb2 as pb
 from contracts import energy_evaluator_config_pb2 as ee
 from contracts.evaluation_policy import check_evaluation

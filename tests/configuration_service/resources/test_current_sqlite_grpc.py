@@ -17,11 +17,11 @@ import pytest
 from typer.testing import CliRunner
 
 from cli.main import app
-from configuration_service.main import _load_bootstrap
-from configuration_service.server import (
+from configuration_service.infrastructure.adapters.inbound.server import (
     ConfigurationCommonService,
     ConfigurationRpcService,
 )
+from configuration_service.main import _load_bootstrap
 from contracts import common_pb2 as common
 from contracts import common_pb2_grpc as common_rpc
 from contracts import configuration_pb2 as config

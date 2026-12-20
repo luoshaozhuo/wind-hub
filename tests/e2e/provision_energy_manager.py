@@ -9,7 +9,7 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any
 
-from configuration_service.energy_runtime import assemble_energy_manager
+from configuration_service.infrastructure.persistence.energy_runtime import assemble_energy_manager
 from contracts import energy_manager_config_pb2 as cfg
 from contracts import energy_manager_pb2 as em
 from energy_manager.infrastructure.business_units import control_unit

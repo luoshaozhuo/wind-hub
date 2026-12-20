@@ -10,24 +10,24 @@ from collections.abc import Iterable
 from contextlib import closing
 from pathlib import Path
 
-from configuration_service.domain_policy import check_policy_transition, validate_policies
-from configuration_service.energy_runtime import assemble_energy_manager
-from configuration_service.evaluation_runtime import validate_evaluations
-from configuration_service.infrastructure import validate_infrastructure
-from configuration_service.resources import _quote, _source_table
-from configuration_service.sink_ownership import validate_sink_ownership
-from configuration_service.view_snapshot import global_config_hash
+from configuration_service.application.use_cases.changes import apply_changes
+from configuration_service.domain.services.changes import (
+    validate_request,
+    validate_target,
+    validate_update,
+)
+from configuration_service.infrastructure.persistence.domain_policy import (
+    check_policy_transition,
+    validate_policies,
+)
+from configuration_service.infrastructure.persistence.energy_runtime import assemble_energy_manager
+from configuration_service.infrastructure.persistence.evaluation_runtime import validate_evaluations
+from configuration_service.infrastructure.persistence.inventory import validate_infrastructure
+from configuration_service.infrastructure.persistence.resources import _quote, _source_table
+from configuration_service.infrastructure.persistence.sink_ownership import validate_sink_ownership
+from configuration_service.infrastructure.persistence.view_snapshot import global_config_hash
 from contracts import common_pb2
 from contracts import configuration_pb2 as pb
-
-_PROTECTED = frozenset(
-    {
-        "meta_db_version",
-        "serv_configuration",
-    }
-)
-_MAX_REQUEST_MUTATIONS = 128
-_MAX_REPLAY_CACHE = 1024
 
 
 def _decode(value: common_pb2.ScalarValue) -> object:
@@ -275,18 +275,14 @@ class ConfigurationWriter:
         self._replays.clear()
 
     def update(self, request: pb.UpdateResourcesRequest) -> pb.UpdateResourcesResponse:
-        if not request.request_id or len(request.request_id.encode("utf-8")) > 256:
-            raise ValueError("request_id must contain 1..256 UTF-8 bytes")
-        if not 1 <= len(request.mutations) <= _MAX_REQUEST_MUTATIONS:
-            raise ValueError("UpdateResources requires 1..128 mutations")
+        validate_request(request.request_id, len(request.mutations))
         digest = hashlib.sha256(request.SerializeToString(deterministic=True)).hexdigest()
-        previous = self._replays.get(request.request_id)
-        if previous is not None:
-            if previous[0] != digest:
-                raise ValueError("request_id reused with different mutation payload")
-            self._replays.move_to_end(request.request_id)
-            return pb.UpdateResourcesResponse.FromString(previous[1])
+        data = apply_changes(
+            self._replays, request.request_id, digest, lambda: self._transaction(request)
+        )
+        return pb.UpdateResourcesResponse.FromString(data)
 
+    def _transaction(self, request: pb.UpdateResourcesRequest) -> bytes:
         with closing(sqlite3.connect(self._database, timeout=5.0)) as db:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys=ON")
@@ -295,10 +291,7 @@ class ConfigurationWriter:
             reply = pb.UpdateResourcesResponse()
             for mutation in request.mutations:
                 table = _source_table(mutation.key.type)
-                if table in _PROTECTED:
-                    raise PermissionError(f"resource {table} is protected")
-                if mutation.record.type not in (0, mutation.key.type):
-                    raise ValueError("mutation record type does not match key type")
+                validate_target(table, mutation.key.type, mutation.record.type)
                 columns, primary = _table_columns(db, table)
                 keys = _fields(mutation.key.key_fields, columns)
                 if set(keys) != set(primary):
@@ -333,15 +326,13 @@ class ConfigurationWriter:
                     db.execute(f"DELETE FROM {_quote(table)} WHERE {where}", args)
                     action = "DELETED"
                 elif mutation.action in (pb.MUTATION_UPDATE, pb.MUTATION_SET_ENABLED):
-                    if existing is None:
-                        raise LookupError("resource to modify does not exist")
-                    if mutation.action == pb.MUTATION_SET_ENABLED:
-                        if "enabled" not in columns or set(values) != {"enabled"}:
-                            raise ValueError("SET_ENABLED requires only an enabled field")
-                        if type(values["enabled"]) is not bool:
-                            raise ValueError("enabled must use ScalarValue.bool_value")
-                    if not values or any(name in primary for name in values):
-                        raise ValueError("UPDATE needs mutable non-key fields")
+                    validate_update(
+                        existing is not None,
+                        mutation.action == pb.MUTATION_SET_ENABLED,
+                        columns,
+                        primary,
+                        values,
+                    )
                     names = sorted(values)
                     assignments = ", ".join(f"{_quote(name)}=?" for name in names)
                     db.execute(
@@ -359,11 +350,7 @@ class ConfigurationWriter:
             check_policy_transition(previous_policies, validate_policies(db))
             reply.config_hash = global_config_hash(db)
             db.commit()
-        self._replays[request.request_id] = (digest, reply.SerializeToString(deterministic=True))
-        self._replays.move_to_end(request.request_id)
-        if len(self._replays) > _MAX_REPLAY_CACHE:
-            self._replays.popitem(last=False)
-        return reply
+        return reply.SerializeToString(deterministic=True)
 
 
 def validate_energy_configs(db: sqlite3.Connection) -> None:

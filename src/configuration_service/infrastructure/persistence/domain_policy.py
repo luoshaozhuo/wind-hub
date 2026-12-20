@@ -7,8 +7,8 @@ import math
 import sqlite3
 from graphlib import CycleError, TopologicalSorter
 
-from configuration_service.evaluation_runtime import decode_options
-from configuration_service.view_snapshot import _row
+from configuration_service.infrastructure.persistence.evaluation_runtime import decode_options
+from configuration_service.infrastructure.persistence.view_snapshot import _row
 from contracts import configuration_pb2 as pb
 
 _ADDRESS = {

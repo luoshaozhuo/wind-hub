@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from configuration_service.sqlite_repository import ConfigurationReader
+from configuration_service.infrastructure.persistence.sqlite_repository import ConfigurationReader
 from contracts import configuration_pb2 as pb
 from core.application.runtime_config_model import ConfigSource
 from core.configuration.semantic_identity import point_table_identity

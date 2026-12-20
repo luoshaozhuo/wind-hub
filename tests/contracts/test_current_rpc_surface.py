@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 from google.protobuf.descriptor import FileDescriptor
 
-from configuration_service.server import (
+from configuration_service.infrastructure.adapters.inbound.server import (
     ConfigurationCommonService,
     ConfigurationRpcService,
 )

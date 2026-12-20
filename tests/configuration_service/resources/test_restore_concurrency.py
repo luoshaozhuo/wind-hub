@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from configuration_service.backup import DatabaseTransfer
+from configuration_service.infrastructure.persistence.backup import DatabaseTransfer
 from contracts import configuration_pb2 as pb
 
 pytestmark = [pytest.mark.module, pytest.mark.reliability]
@@ -31,7 +31,7 @@ def _rows(path: Path) -> tuple[tuple[object, ...], ...]:
 
 
 def _hash(path: Path) -> str:
-    from configuration_service.view_snapshot import global_config_hash
+    from configuration_service.infrastructure.persistence.view_snapshot import global_config_hash
 
     with sqlite3.connect(path) as connection:
         connection.execute("BEGIN")
@@ -159,7 +159,9 @@ def test_swap_serializes_reads_between_old_and_new_database(
     new_seen = threading.Event()
 
     def _reader() -> None:
-        from configuration_service.view_snapshot import global_config_hash
+        from configuration_service.infrastructure.persistence.view_snapshot import (
+            global_config_hash,
+        )
 
         try:
             while not stop.is_set():
@@ -201,7 +203,7 @@ def test_concurrent_restores_leave_one_complete_database(
     migrated_seed: Path, tmp_path: Path
 ) -> None:
     """并发 Restore 不得留下部分数据库或错误状态。"""
-    from configuration_service.backup import _check_db
+    from configuration_service.infrastructure.persistence.backup import _check_db
 
     lock = threading.RLock()
     donors = []

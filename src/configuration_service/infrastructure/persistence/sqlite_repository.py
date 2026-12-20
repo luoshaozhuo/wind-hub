@@ -10,17 +10,19 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from configuration_service.domain_policy import runtime_policies
-from configuration_service.energy_runtime import assemble_energy_manager
-from configuration_service.evaluation_runtime import assemble_evaluator
-from configuration_service.infrastructure import validate_infrastructure
-from configuration_service.runtime_tables import devices as _devices
-from configuration_service.runtime_tables import one as _one
-from configuration_service.runtime_tables import point_tables as _point_tables
-from configuration_service.runtime_tables import rows as _rows
-from configuration_service.runtime_tables import scalar as _scalar
-from configuration_service.sink_ownership import validate_sink_ownership
-from configuration_service.view_snapshot import global_config_hash
+from configuration_service.infrastructure.persistence.domain_policy import runtime_policies
+from configuration_service.infrastructure.persistence.energy_runtime import assemble_energy_manager
+from configuration_service.infrastructure.persistence.evaluation_runtime import assemble_evaluator
+from configuration_service.infrastructure.persistence.inventory import validate_infrastructure
+from configuration_service.infrastructure.persistence.runtime_tables import devices as _devices
+from configuration_service.infrastructure.persistence.runtime_tables import one as _one
+from configuration_service.infrastructure.persistence.runtime_tables import (
+    point_tables as _point_tables,
+)
+from configuration_service.infrastructure.persistence.runtime_tables import rows as _rows
+from configuration_service.infrastructure.persistence.runtime_tables import scalar as _scalar
+from configuration_service.infrastructure.persistence.sink_ownership import validate_sink_ownership
+from configuration_service.infrastructure.persistence.view_snapshot import global_config_hash
 from contracts import configuration_pb2 as pb
 
 _SERVICE_TABLES = {

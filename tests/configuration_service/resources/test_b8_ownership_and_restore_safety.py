@@ -16,12 +16,12 @@ from pathlib import Path
 
 import pytest
 
-from configuration_service.backup import _check_db
-from configuration_service.mutations import (
+from configuration_service.infrastructure.persistence.backup import _check_db
+from configuration_service.infrastructure.persistence.mutations import (
     _validate_cross_resource_contracts,
     _validate_point_identity,
 )
-from configuration_service.sink_ownership import validate_sink_ownership
+from configuration_service.infrastructure.persistence.sink_ownership import validate_sink_ownership
 
 pytestmark = [pytest.mark.module, pytest.mark.functional, pytest.mark.safety]
 

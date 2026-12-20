@@ -16,7 +16,7 @@ import pytest
 from typer.testing import CliRunner
 
 from cli.main import app
-from configuration_service.server import ConfigurationRpcService
+from configuration_service.infrastructure.adapters.inbound.server import ConfigurationRpcService
 from contracts import common_pb2 as common
 from contracts import common_pb2_grpc as business
 from contracts import configuration_pb2 as config

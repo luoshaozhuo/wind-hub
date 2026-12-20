@@ -17,7 +17,7 @@ from contextlib import closing
 from pathlib import Path
 from typing import cast
 
-from configuration_service.view_snapshot import (
+from configuration_service.infrastructure.persistence.view_snapshot import (
     SCHEMA_RESOURCES,
     SCHEMA_VIEWS,
     global_config_hash,

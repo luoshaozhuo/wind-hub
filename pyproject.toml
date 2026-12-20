@@ -136,9 +136,7 @@ extend-immutable-calls = [
 "src/data_generator/infrastructure/adapters/inbound/server.py" = ["N802"]
 "src/sink_service/infrastructure/adapters/inbound/grpc_server.py" = ["N802"]
 "src/sink_service/infrastructure/adapters/outbound/realtime_adapters.py" = ["N802"]
-"src/configuration_service/server.py" = ["N802"]
-"src/configuration_service/infrastructure/adapters/inbound/grpc/repository_server.py" = ["N802"]
-"src/configuration_service/infrastructure/adapters/inbound/grpc/common_server.py" = ["N802"]
+"src/configuration_service/infrastructure/adapters/inbound/server.py" = ["N802"]
 "src/storage_service/infrastructure/adapters/inbound/grpc_server.py" = ["N802"]
 # 测试 servicer 复刻同一 proto 方法名（契约双实现），同上规则。
 "tests/cli/deployment/test_current_cli_contract.py" = ["N802"]

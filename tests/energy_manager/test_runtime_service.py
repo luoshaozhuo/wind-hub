@@ -26,7 +26,7 @@ from typing import Any
 import grpc
 import pytest
 
-from configuration_service.sqlite_repository import ConfigurationReader
+from configuration_service.infrastructure.persistence.sqlite_repository import ConfigurationReader
 from contracts import commander_pb2 as cmd
 from contracts import commander_pb2_grpc as cmd_grpc
 from contracts import common_pb2 as common
@@ -948,7 +948,10 @@ def test_authoritative_projected_device_type_is_accepted_by_em(tmp_path: Path) -
 
 def test_published_optimizer_and_pfr_match_runtime(tmp_path: Path) -> None:
     """从真实配置快照派生边界输入，同时核对发布拒绝和运行时解析结果。"""
-    from configuration_service.energy_runtime import _allocation_options, _pfr_options
+    from configuration_service.infrastructure.persistence.energy_runtime import (
+        _allocation_options,
+        _pfr_options,
+    )
     from core.application.runtime_config_model import ConfigSource
     from energy_manager.domain.services.optimization import Objective
     from energy_manager.domain.services.pfr_target_constraints import PfrRateLimits

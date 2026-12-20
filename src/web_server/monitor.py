@@ -45,7 +45,7 @@ FIELDS = (
 def prepare(
     state: State, farm: str, config: dict[str, Any], version: str, target: dict[str, Any]
 ) -> dict[str, Any]:
-    from configuration_service.domain_policy import validate_policies
+    from configuration_service.offline import validate_policies
     from core.configuration.semantic_identity import point_table_identity
     from core.infrastructure.redis_reader import RedisReader
 

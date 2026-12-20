@@ -26,7 +26,7 @@ TASKS = {
 
 
 def business_hash(path: Path) -> str:
-    from configuration_service.view_snapshot import global_config_hash
+    from configuration_service.offline import global_config_hash
 
     with closing(read(path)) as db:
         db.execute("BEGIN")
@@ -313,7 +313,7 @@ def same_task(expected: dict[str, Any], actual: dict[str, Any], start: bool) -> 
 
 
 def command_check(r: Request, data: dict[str, Any]) -> dict[str, Any]:
-    from configuration_service.domain_policy import validate_policies
+    from configuration_service.offline import validate_policies
 
     farm = data["farm_id"]
     authorize(r, farm, "commands")

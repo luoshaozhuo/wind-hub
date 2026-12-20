@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from configuration_service import sqlite_repository
-from configuration_service.view_snapshot import global_config_hash
+from configuration_service.infrastructure.persistence import sqlite_repository
+from configuration_service.infrastructure.persistence.view_snapshot import global_config_hash
 from contracts import configuration_pb2 as pb
 
 pytestmark = [pytest.mark.module, pytest.mark.functional]

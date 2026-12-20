@@ -142,11 +142,11 @@ class Workspace:
         )
 
     def validate(self, path: Path) -> None:
-        from configuration_service.backup import _check_db
+        from configuration_service.offline import check_database
 
         with closing(read(path)) as db:
             require(schema(db) == self.schema, 400, "配置库结构不一致")
-        _check_db(path)
+        check_database(path)
 
     @contextmanager
     def candidate(self) -> Iterator[Path]:
@@ -197,7 +197,7 @@ class Workspace:
     def edit(
         self, expected: str, actor: str, *, approval: bool = False
     ) -> Iterator[sqlite3.Connection]:
-        from configuration_service.domain_policy import check_policy_transition, validate_policies
+        from configuration_service.offline import check_policy_transition, validate_policies
 
         self.check(expected)
         with self.candidate() as candidate:
@@ -529,7 +529,7 @@ async def stage(r: Request, base_digest: str = "") -> dict[str, Any]:
 
 @router.post("/project/import")
 def replace(r: Request, form: Import) -> dict[str, Any]:
-    from configuration_service.domain_policy import check_policy_transition, validate_policies
+    from configuration_service.offline import check_policy_transition, validate_policies
 
     from .governance import consume
 

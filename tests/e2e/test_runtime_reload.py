@@ -27,7 +27,7 @@ import pytest
 from collector.infrastructure.adapters.inbound.grpc.service import CollectorCommonService
 from collector.infrastructure.runtime_config import collector_plan
 from collector.main import CollectorCandidate, _static_signature
-from configuration_service.server import (
+from configuration_service.infrastructure.adapters.inbound.server import (
     ConfigurationCommonService,
     ConfigurationRpcService,
 )
