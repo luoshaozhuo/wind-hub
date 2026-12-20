@@ -5,6 +5,7 @@ import math
 import sys
 from collections.abc import Iterable
 from decimal import Decimal, localcontext
+from itertools import pairwise
 from typing import Any
 
 
@@ -37,19 +38,41 @@ def miner_damage(
 
 
 def validate_damage(job: dict[str, Any], result: dict[str, Any]) -> None:
-    """归档前用返回的循环谱和冻结的材料参数核对展示值。"""
+    """从冻结载荷提取完整及半循环，独立核对计算进程返回的谱和损伤。"""
     if job["method"] != "fatigue":
         return
-    material = job.get("material") or {}
-    values = [v for k, v in result["metrics"] if k == "Miner 损伤"]
-    if not material or material.get("slope") != job["parameter"]:
-        if values:
-            raise ValueError("无适用材料时不得归档损伤")
-        return
+    import rainflow
+
+    rows = sorted(job["series"]["samples"], key=lambda row: row["time"])
+    loads = [float(row["load"]) for row in rows]
+    if (
+        job["selection"]["signal"] != "load"
+        or len(rows) < 8
+        or not all(map(math.isfinite, loads))
+        or any(b["time"] - a["time"] != 1 for a, b in pairwise(rows))
+    ):
+        raise ValueError("冻结载荷样本不完整")
+    cycles: dict[float, float] = {}
+    for amplitude, _, count, _, _ in rainflow.extract_cycles(loads):
+        if amplitude > 0:
+            cycles[amplitude] = cycles.get(amplitude, 0.0) + count
+    expected = [[amplitude, cycles[amplitude]] for amplitude in sorted(cycles)]
     (spectrum,) = result["series"]
-    damage = miner_damage(spectrum["data"], material, job["parameter"])
-    if values != [f"{damage:.6g}"]:
-        raise ValueError("疲劳损伤与雨流循环谱不一致")
+    if (
+        not expected
+        or spectrum["name"] != "雨流循环"
+        or spectrum["kind"] != "bar"
+        or spectrum["data"] != expected
+        or any(type(value) not in (int, float) for pair in spectrum["data"] for value in pair)
+    ):
+        raise ValueError("雨流循环谱与冻结载荷不一致")
+    material = job.get("material") or {}
+    metrics = [["样本数", str(len(rows))]]
+    if material and material.get("slope") == job["parameter"]:
+        damage = miner_damage(cycles.items(), material, job["parameter"])
+        metrics.append(["Miner 损伤", f"{damage:.6g}"])
+    if result["metrics"] != metrics:
+        raise ValueError("疲劳指标与冻结载荷不一致")
 
 
 def analyze(job: dict[str, Any]) -> dict[str, Any]:

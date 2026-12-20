@@ -5,9 +5,12 @@ from __future__ import annotations
 import json
 import math
 import os
+import signal
+import threading
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
+from types import FrameType
 from typing import Any
 
 import grpc
@@ -246,6 +249,29 @@ def _output(message: Message, tokens: tuple[str, ...]) -> None:
     typer.echo(payload)
 
 
+@contextmanager
+def _watch_interrupt() -> Iterator[None]:
+    """Watch 主线程显式接收 SIGINT，退出后恢复调用方的信号策略。"""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    interrupted = False
+
+    def interrupt(_signum: int, _frame: FrameType | None) -> None:
+        nonlocal interrupted
+        interrupted = True
+        raise KeyboardInterrupt
+
+    previous = signal.signal(signal.SIGINT, interrupt)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGINT, previous)
+        # 即使底层流在中断时正常结束，也不能将已收到的取消报告为成功。
+        if interrupted:
+            raise typer.Exit(130)
+
+
 @rpc.command()
 def call(
     service_id: str,
@@ -283,18 +309,19 @@ def call(
         decode = GetMessageClass(selected.output_type).FromString
         typer.echo(source + " " + path, err=True)
         if selected.server_streaming:
-            replies = channel.unary_stream(
-                path, request_serializer=_serialize, response_deserializer=decode
-            )(
-                message,
-                metadata=options["metadata"],
-                timeout=None if selected.name == "Watch" else options["timeout"],
-            )
-            try:
-                for reply in replies:
-                    _output(reply, tokens)
-            finally:
-                replies.cancel()
+            with _watch_interrupt() if selected.name == "Watch" else nullcontext():
+                replies = channel.unary_stream(
+                    path, request_serializer=_serialize, response_deserializer=decode
+                )(
+                    message,
+                    metadata=options["metadata"],
+                    timeout=None if selected.name == "Watch" else options["timeout"],
+                )
+                try:
+                    for reply in replies:
+                        _output(reply, tokens)
+                finally:
+                    replies.cancel()
         else:
             reply = channel.unary_unary(
                 path, request_serializer=_serialize, response_deserializer=decode

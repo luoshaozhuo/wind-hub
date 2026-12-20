@@ -1,3 +1,6 @@
+from collections.abc import Iterable, Iterator
+
 from numpy.typing import ArrayLike
 
 def count_cycles(series: ArrayLike) -> list[tuple[float, float]]: ...
+def extract_cycles(series: Iterable[float]) -> Iterator[tuple[float, float, float, int, int]]: ...

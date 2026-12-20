@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import suppress
 
-from aiokafka import AIOKafkaConsumer, ConsumerRebalanceListener, TopicPartition
+from aiokafka import AIOKafkaConsumer, ConsumerRebalanceListener, ConsumerRecord, TopicPartition
 
 from energy_evaluator.infrastructure.adapters.outbound.ledger import ConflictError
 from energy_evaluator.infrastructure.ingestion import Feed, Ingestion, position
@@ -36,6 +37,10 @@ class Consumer(ConsumerRebalanceListener):  # type: ignore[misc]
         )
         self.client.subscribe(topics=[feed.topic], listener=self)
         self.active: dict[TopicPartition, int] = {}
+        self._assigned = asyncio.Event()
+        self._poll: (
+            asyncio.Task[dict[TopicPartition, list[ConsumerRecord[bytes, bytes]]]] | None
+        ) = None
         self.epoch = 0
         self.failed: Exception | None = None
         self.stopping = False
@@ -45,8 +50,11 @@ class Consumer(ConsumerRebalanceListener):  # type: ignore[misc]
     async def on_partitions_revoked(self, revoked: set[TopicPartition]) -> None:
         """先阻断后续提交，再等当前本地事务结束。"""
         self.epoch += 1
-        for tp in revoked:
-            self.active.pop(tp, None)
+        self._assigned.clear()
+        self.active.clear()
+        # 旧拉取可能在新分配公布后、定位完成前返回，不能让它跨代读取。
+        if self._poll is not None:
+            self._poll.cancel()
         async with self.gate:
             pass
 
@@ -56,6 +64,7 @@ class Consumer(ConsumerRebalanceListener):  # type: ignore[misc]
         try:
             starts = await self.client.beginning_offsets(assigned)
             ends = await self.client.end_offsets(assigned)
+            offsets: dict[TopicPartition, int] = {}
             for tp in assigned:
                 saved = await asyncio.to_thread(
                     position, self.ingestion.ledger, self.feed.source, tp.partition
@@ -66,12 +75,16 @@ class Consumer(ConsumerRebalanceListener):  # type: ignore[misc]
                 offset = starts[tp] if saved is None else saved[0]
                 if not starts[tp] <= offset <= ends[tp]:
                     raise ConflictError("Kafka 保留范围不覆盖持久检查点")
+                offsets[tp] = offset
+            # 所有检查点通过后一次性开放消费，避免部分分区提前进入 READY。
+            for tp, offset in offsets.items():
                 self.client.seek(tp, offset)
-                self.active[tp] = self.epoch
+            self.active = dict.fromkeys(assigned, self.epoch)
         except Exception as exc:
             # aiokafka 对监听器异常仅记录日志，必须同步将主循环置为不可消费。
             self.failed = exc
             self.active.clear()
+        self._assigned.set()
 
     async def run(self) -> None:
         """每次只持有一个受限抓取批，写入异常不再拉取。"""
@@ -80,11 +93,30 @@ class Consumer(ConsumerRebalanceListener):  # type: ignore[misc]
             while not self.stopping:
                 if self.failed:
                     raise self.failed
-                groups = await self.client.getmany(timeout_ms=300, max_records=self.limit)
+                if not self.active:
+                    # 与正常拉取保持相同的停机检查周期，超时绝不开放消费。
+                    with suppress(TimeoutError):
+                        await asyncio.wait_for(self._assigned.wait(), timeout=0.3)
+                    continue
+                epoch = self.epoch
+                self._poll = asyncio.create_task(
+                    self.client.getmany(timeout_ms=300, max_records=self.limit)
+                )
+                try:
+                    groups = await self._poll
+                except asyncio.CancelledError:
+                    owner = asyncio.current_task()
+                    if epoch == self.epoch or owner is None or owner.cancelling():
+                        raise
+                    continue
+                finally:
+                    self._poll = None
+                if epoch != self.epoch:
+                    continue
                 self.peak = max(self.peak, sum(map(len, groups.values())))
                 for tp, messages in groups.items():
                     generation = self.active.get(tp)
-                    if generation is None:
+                    if generation != epoch:
                         continue
                     for record in messages:
                         async with self.gate:
