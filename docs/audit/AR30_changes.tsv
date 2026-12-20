@@ -1,0 +1,71 @@
+commit	subject	path	added	removed	sections	review
+c8c05ee0e5d62aa8ce66698acbc718d5de613655	AR01 define module boundaries and evidence requirements	docs/design/CLI_软件设计_v2_27.md	2	0	-1816,6 +1816,8	补充职责与边界，运行等价另验
+c8c05ee0e5d62aa8ce66698acbc718d5de613655	AR01 define module boundaries and evidence requirements	docs/design/Collector_软件设计_v2_28.md	2	0	-1929,6 +1929,8	补充职责与边界，运行等价另验
+c8c05ee0e5d62aa8ce66698acbc718d5de613655	AR01 define module boundaries and evidence requirements	docs/design/Commander_软件设计_v2_29.md	2	0	-1942,6 +1942,8	补充职责与边界，运行等价另验
+c8c05ee0e5d62aa8ce66698acbc718d5de613655	AR01 define module boundaries and evidence requirements	docs/design/Configuration_Service_软件设计_v2_22.md	2	0	-1202,6 +1202,8	补充职责与边界，运行等价另验
+c8c05ee0e5d62aa8ce66698acbc718d5de613655	AR01 define module boundaries and evidence requirements	docs/design/Core_软件设计_v2_21.md	2	0	-1586,6 +1586,8	补充职责与边界，运行等价另验
+c8c05ee0e5d62aa8ce66698acbc718d5de613655	AR01 define module boundaries and evidence requirements	docs/design/Data_Generator_软件设计_v2_27.md	2	0	-1684,6 +1684,8	补充职责与边界，运行等价另验
+c8c05ee0e5d62aa8ce66698acbc718d5de613655	AR01 define module boundaries and evidence requirements	docs/design/Deployment_软件设计_v1_1.md	2	0	-969,6 +969,8	补充职责与边界，运行等价另验
+c8c05ee0e5d62aa8ce66698acbc718d5de613655	AR01 define module boundaries and evidence requirements	docs/design/EnergyEvaluator_软件设计_v1_2.md	2	0	-811,6 +811,8	补充职责与边界，运行等价另验
+c8c05ee0e5d62aa8ce66698acbc718d5de613655	AR01 define module boundaries and evidence requirements	docs/design/EnergyManager_软件设计_v2_26.md	2	0	-2061,6 +2061,8	补充职责与边界，运行等价另验
+c8c05ee0e5d62aa8ce66698acbc718d5de613655	AR01 define module boundaries and evidence requirements	docs/design/Sink_Service_软件设计_v2_30.md	2	0	-2212,6 +2212,8	补充职责与边界，运行等价另验
+c8c05ee0e5d62aa8ce66698acbc718d5de613655	AR01 define module boundaries and evidence requirements	docs/design/Storage_Service_软件设计_v2_20.md	2	0	-985,6 +985,8	补充职责与边界，运行等价另验
+c8c05ee0e5d62aa8ce66698acbc718d5de613655	AR01 define module boundaries and evidence requirements	docs/design/Web_Server_软件设计_v1_2.md	2	0	-871,6 +871,8	补充职责与边界，运行等价另验
+c8c05ee0e5d62aa8ce66698acbc718d5de613655	AR01 define module boundaries and evidence requirements	docs/design/industrial_gateway_软件设计_v2_29.md	2	0	-1551,6 +1551,8	补充职责与边界，运行等价另验
+c8c05ee0e5d62aa8ce66698acbc718d5de613655	AR01 define module boundaries and evidence requirements	docs/design/wind-hub_总体逻辑架构设计_v2_9.md	4	0	-418,6 +418,10	核对架构选型、规则及公共边界
+c8c05ee0e5d62aa8ce66698acbc718d5de613655	AR01 define module boundaries and evidence requirements	docs/design/wind-hub_跨模块测试设计_v2_24.md	4	0	-734,6 +734,10	核验原分母及新增证据约束
+cb2ca46e71658b6bf22f732d9ceeaa3b615e1f23	AR07 重组 Web 服务与审批、监控及归档边界，收口批次执行、回执、门禁及设计映射	docs/design/CLI_软件设计_v2_27.md	20	21	-1822,15 +1822,14 / -1841,12 +1840,12 / -1880,12 +1879,12	复核职责迁移及旧入口，不以目录匹配签署
+cb2ca46e71658b6bf22f732d9ceeaa3b615e1f23	AR07 重组 Web 服务与审批、监控及归档边界，收口批次执行、回执、门禁及设计映射	docs/design/Collector_软件设计_v2_28.md	4	0	-1944,6 +1944,9 / -1954,6 +1957,7	补充职责与边界，运行等价另验
+cb2ca46e71658b6bf22f732d9ceeaa3b615e1f23	AR07 重组 Web 服务与审批、监控及归档边界，收口批次执行、回执、门禁及设计映射	docs/design/Commander_软件设计_v2_29.md	11	4	-1951,13 +1951,16 / -1972,17 +1975,21	复核职责迁移及旧入口，不以目录匹配签署
+cb2ca46e71658b6bf22f732d9ceeaa3b615e1f23	AR07 重组 Web 服务与审批、监控及归档边界，收口批次执行、回执、门禁及设计映射	docs/design/Configuration_Service_软件设计_v2_22.md	35	12	-1206,20 +1206,43	复核职责迁移及旧入口，不以目录匹配签署
+cb2ca46e71658b6bf22f732d9ceeaa3b615e1f23	AR07 重组 Web 服务与审批、监控及归档边界，收口批次执行、回执、门禁及设计映射	docs/design/Data_Generator_软件设计_v2_27.md	14	13	-1686,22 +1686,12 / -1713,11 +1703,22 / -1731,8 +1732,8	复核职责迁移及旧入口，不以目录匹配签署
+cb2ca46e71658b6bf22f732d9ceeaa3b615e1f23	AR07 重组 Web 服务与审批、监控及归档边界，收口批次执行、回执、门禁及设计映射	docs/design/Deployment_软件设计_v1_1.md	8	3	-975,10 +975,15 / -987,7 +992,7	复核职责迁移及旧入口，不以目录匹配签署
+cb2ca46e71658b6bf22f732d9ceeaa3b615e1f23	AR07 重组 Web 服务与审批、监控及归档边界，收口批次执行、回执、门禁及设计映射	docs/design/EnergyEvaluator_软件设计_v1_2.md	15	8	-821,10 +821,11 / -835,11 +836,17	复核职责迁移及旧入口，不以目录匹配签署
+cb2ca46e71658b6bf22f732d9ceeaa3b615e1f23	AR07 重组 Web 服务与审批、监控及归档边界，收口批次执行、回执、门禁及设计映射	docs/design/EnergyManager_软件设计_v2_26.md	1	1	-2061,7 +2061,7	复核职责迁移及旧入口，不以目录匹配签署
+cb2ca46e71658b6bf22f732d9ceeaa3b615e1f23	AR07 重组 Web 服务与审批、监控及归档边界，收口批次执行、回执、门禁及设计映射	docs/design/Sink_Service_软件设计_v2_30.md	17	6	-2225,13 +2225,20 / -2242,16 +2249,20 / -2266,7 +2277,7	复核职责迁移及旧入口，不以目录匹配签署
+cb2ca46e71658b6bf22f732d9ceeaa3b615e1f23	AR07 重组 Web 服务与审批、监控及归档边界，收口批次执行、回执、门禁及设计映射	docs/design/Storage_Service_软件设计_v2_20.md	2	2	-993,7 +993,7 / -1002,7 +1002,7	复核职责迁移及旧入口，不以目录匹配签署
+cb2ca46e71658b6bf22f732d9ceeaa3b615e1f23	AR07 重组 Web 服务与审批、监控及归档边界，收口批次执行、回执、门禁及设计映射	docs/design/Web_Server_软件设计_v1_2.md	19	10	-871,20 +871,21 / -895,11 +896,19	复核职责迁移及旧入口，不以目录匹配签署
+cb2ca46e71658b6bf22f732d9ceeaa3b615e1f23	AR07 重组 Web 服务与审批、监控及归档边界，收口批次执行、回执、门禁及设计映射	docs/design/industrial_gateway_软件设计_v2_29.md	5	3	-1565,11 +1565,13 / -1605,8 +1607,8	复核职责迁移及旧入口，不以目录匹配签署
+ce97c7744c77f8fe55cf515eaaff4245e14b947d	AR12 Specify ownership, recovery, acknowledgements and evidence across sixteen designs	docs/design/CLI_软件设计_v2_27.md	2	0	-1816,6 +1816,8	补充职责与边界，运行等价另验
+ce97c7744c77f8fe55cf515eaaff4245e14b947d	AR12 Specify ownership, recovery, acknowledgements and evidence across sixteen designs	docs/design/Collector_软件设计_v2_28.md	2	0	-1929,6 +1929,8	补充职责与边界，运行等价另验
+ce97c7744c77f8fe55cf515eaaff4245e14b947d	AR12 Specify ownership, recovery, acknowledgements and evidence across sixteen designs	docs/design/Commander_软件设计_v2_29.md	2	0	-1942,6 +1942,8	补充职责与边界，运行等价另验
+ce97c7744c77f8fe55cf515eaaff4245e14b947d	AR12 Specify ownership, recovery, acknowledgements and evidence across sixteen designs	docs/design/Configuration_Service_软件设计_v2_22.md	2	0	-1202,6 +1202,8	补充职责与边界，运行等价另验
+ce97c7744c77f8fe55cf515eaaff4245e14b947d	AR12 Specify ownership, recovery, acknowledgements and evidence across sixteen designs	docs/design/Core_软件设计_v2_21.md	2	0	-1586,6 +1586,8	补充职责与边界，运行等价另验
+ce97c7744c77f8fe55cf515eaaff4245e14b947d	AR12 Specify ownership, recovery, acknowledgements and evidence across sixteen designs	docs/design/Data_Generator_软件设计_v2_27.md	2	0	-1684,6 +1684,8	补充职责与边界，运行等价另验
+ce97c7744c77f8fe55cf515eaaff4245e14b947d	AR12 Specify ownership, recovery, acknowledgements and evidence across sixteen designs	docs/design/Deployment_软件设计_v1_1.md	2	0	-969,6 +969,8	管理机范围单列，保留跨管理机验证
+ce97c7744c77f8fe55cf515eaaff4245e14b947d	AR12 Specify ownership, recovery, acknowledgements and evidence across sixteen designs	docs/design/EnergyEvaluator_软件设计_v1_2.md	2	0	-811,6 +811,8	补充职责与边界，运行等价另验
+ce97c7744c77f8fe55cf515eaaff4245e14b947d	AR12 Specify ownership, recovery, acknowledgements and evidence across sixteen designs	docs/design/EnergyManager_软件设计_v2_26.md	2	0	-2061,6 +2061,8	补充职责与边界，运行等价另验
+ce97c7744c77f8fe55cf515eaaff4245e14b947d	AR12 Specify ownership, recovery, acknowledgements and evidence across sixteen designs	docs/design/Sink_Service_软件设计_v2_30.md	3	1	-2212,7 +2212,9	复核职责迁移及旧入口，不以目录匹配签署
+ce97c7744c77f8fe55cf515eaaff4245e14b947d	AR12 Specify ownership, recovery, acknowledgements and evidence across sixteen designs	docs/design/Storage_Service_软件设计_v2_20.md	2	0	-985,6 +985,8	补充职责与边界，运行等价另验
+ce97c7744c77f8fe55cf515eaaff4245e14b947d	AR12 Specify ownership, recovery, acknowledgements and evidence across sixteen designs	docs/design/Web_Server_软件设计_v1_2.md	2	0	-871,6 +871,8	补充职责与边界，运行等价另验
+ce97c7744c77f8fe55cf515eaaff4245e14b947d	AR12 Specify ownership, recovery, acknowledgements and evidence across sixteen designs	docs/design/industrial_gateway_软件设计_v2_29.md	2	0	-1551,6 +1551,8	补充职责与边界，运行等价另验
+ce97c7744c77f8fe55cf515eaaff4245e14b947d	AR12 Specify ownership, recovery, acknowledgements and evidence across sixteen designs	docs/design/wind-hub_总体逻辑架构设计_v2_9.md	2	0	-407,6 +407,8	核对架构选型、规则及公共边界
+ce97c7744c77f8fe55cf515eaaff4245e14b947d	AR12 Specify ownership, recovery, acknowledgements and evidence across sixteen designs	docs/design/wind-hub_跨模块测试设计_v2_24.md	2	0	-718,6 +718,8	核验原分母及新增证据约束
+ce97c7744c77f8fe55cf515eaaff4245e14b947d	AR12 Specify ownership, recovery, acknowledgements and evidence across sixteen designs	docs/design/软件设计模板_v1_19.md	2	0	-492,6 +492,8	核对架构选型、规则及公共边界
+3b96cf4d190b2e47816b092852e006d0512365ec	AR20 分离 Web 部署操作，核对设计映射、逐节点证据及评价边界	docs/design/Commander_软件设计_v2_29.md	1	0	-1959,6 +1959,7	补充职责与边界，运行等价另验
+3b96cf4d190b2e47816b092852e006d0512365ec	AR20 分离 Web 部署操作，核对设计映射、逐节点证据及评价边界	docs/design/Configuration_Service_软件设计_v2_22.md	1	0	-1222,6 +1222,7	补充职责与边界，运行等价另验
+3b96cf4d190b2e47816b092852e006d0512365ec	AR20 分离 Web 部署操作，核对设计映射、逐节点证据及评价边界	docs/design/Deployment_软件设计_v1_1.md	1	0	-979,6 +979,7	补充职责与边界，运行等价另验
+3b96cf4d190b2e47816b092852e006d0512365ec	AR20 分离 Web 部署操作，核对设计映射、逐节点证据及评价边界	docs/design/EnergyEvaluator_软件设计_v1_2.md	3	1	-840,8 +840,10	复核职责迁移及旧入口，不以目录匹配签署
+3b96cf4d190b2e47816b092852e006d0512365ec	AR20 分离 Web 部署操作，核对设计映射、逐节点证据及评价边界	docs/design/Sink_Service_软件设计_v2_30.md	2	0	-2258,6 +2258,8	补充职责与边界，运行等价另验
+3b96cf4d190b2e47816b092852e006d0512365ec	AR20 分离 Web 部署操作，核对设计映射、逐节点证据及评价边界	docs/design/Web_Server_软件设计_v1_2.md	7	5	-900,17 +900,19	复核职责迁移及旧入口，不以目录匹配签署
+3b96cf4d190b2e47816b092852e006d0512365ec	AR20 分离 Web 部署操作，核对设计映射、逐节点证据及评价边界	docs/design/industrial_gateway_软件设计_v2_29.md	2	1	-1555,7 +1555,7 / -1573,6 +1573,7	复核职责迁移及旧入口，不以目录匹配签署
+3b96cf4d190b2e47816b092852e006d0512365ec	AR20 分离 Web 部署操作，核对设计映射、逐节点证据及评价边界	docs/design/wind-hub_跨模块测试设计_v2_24.md	19	0	-718,6 +718,10 / -734,6 +738,21	核验原分母及新增证据约束
+87d2e7b2b0fd063741b326ee74b024e0211bea65	AR22-B 以独立复核摘要与实际节点回执核验门禁，拒绝重绑定和计数错配	docs/design/wind-hub_跨模块测试设计_v2_24.md	4	0	-718,6 +718,10	核验原分母及新增证据约束
+1dc1c45e78300ca57821a86157d7b6e6e07696d5	AR23 分离信号、能力及评价规则，固定主机预检快照与部署计划输入	docs/design/Configuration_Service_软件设计_v2_22.md	2	0	-1202,6 +1202,8	补充职责与边界，运行等价另验
+1dc1c45e78300ca57821a86157d7b6e6e07696d5	AR23 分离信号、能力及评价规则，固定主机预检快照与部署计划输入	docs/design/Deployment_软件设计_v1_1.md	2	0	-969,6 +969,8	补充职责与边界，运行等价另验
+1dc1c45e78300ca57821a86157d7b6e6e07696d5	AR23 分离信号、能力及评价规则，固定主机预检快照与部署计划输入	docs/design/wind-hub_总体逻辑架构设计_v2_9.md	2	0	-407,6 +407,8	核对架构选型、规则及公共边界
+22e9768a300350549beb922a8e7bb6fc182bf36f	AR24 分离命令接纳、逐设备执行和许可回收，显式约束可靠投递端口及启动围栏	docs/design/Commander_软件设计_v2_29.md	2	0	-1942,6 +1942,8	补充职责与边界，运行等价另验
+22e9768a300350549beb922a8e7bb6fc182bf36f	AR24 分离命令接纳、逐设备执行和许可回收，显式约束可靠投递端口及启动围栏	docs/design/Sink_Service_软件设计_v2_30.md	2	0	-2212,6 +2212,8	补充职责与边界，运行等价另验
+a4d21a298ad9fcc2505db5af45bd54b57173b8e7	AR25 按领域和应用职责拆分评价计量、封窗、复核、统计、回放、任务和代次激活	docs/design/EnergyEvaluator_软件设计_v1_2.md	2	0	-811,6 +811,8	补充职责与边界，运行等价另验
+2ae2d58c0dd3249285ff25f8761c2165ae832843	AR26 分离 Web 业务裁决与传输映射，复核迟到响应并隔离任务读取、确认与提交	docs/design/Web_Server_软件设计_v1_2.md	4	0	-871,6 +871,10	补充职责与边界，运行等价另验
+337770530599522741129802707d617df5086ddb	AR27 收拢采集计划和意图，避免同频探针饥饿，分离场景输入输出与 CLI 命令	docs/design/CLI_软件设计_v2_27.md	4	0	-1816,6 +1816,8 / -1827,7 +1829,9	补充职责与边界，运行等价另验
+337770530599522741129802707d617df5086ddb	AR27 收拢采集计划和意图，避免同频探针饥饿，分离场景输入输出与 CLI 命令	docs/design/Collector_软件设计_v2_28.md	2	0	-1929,6 +1929,8	补充职责与边界，运行等价另验
+337770530599522741129802707d617df5086ddb	AR27 收拢采集计划和意图，避免同频探针饥饿，分离场景输入输出与 CLI 命令	docs/design/Data_Generator_软件设计_v2_27.md	3	0	-1684,6 +1684,8 / -1703,6 +1705,7	补充职责与边界，运行等价另验
+c6db3cb5578253714fc1d8182505b62577ad17e5	AR28 补齐配置值域、架构回归、实栈夹具与独立证据核验，同步开发视图	docs/design/CLI_软件设计_v2_27.md	4	2	-1816,6 +1816,8 / -1831,11 +1833,11	管理机范围单列，保留跨管理机验证
+c6db3cb5578253714fc1d8182505b62577ad17e5	AR28 补齐配置值域、架构回归、实栈夹具与独立证据核验，同步开发视图	docs/design/Commander_软件设计_v2_29.md	4	1	-1958,17 +1958,20	复核职责迁移及旧入口，不以目录匹配签署
+c6db3cb5578253714fc1d8182505b62577ad17e5	AR28 补齐配置值域、架构回归、实栈夹具与独立证据核验，同步开发视图	docs/design/Configuration_Service_软件设计_v2_22.md	8	2	-1202,6 +1202,8 / -1213,12 +1215,16	复核职责迁移及旧入口，不以目录匹配签署
+c6db3cb5578253714fc1d8182505b62577ad17e5	AR28 补齐配置值域、架构回归、实栈夹具与独立证据核验，同步开发视图	docs/design/Deployment_软件设计_v1_1.md	4	1	-985,9 +985,12	复核职责迁移及旧入口，不以目录匹配签署
+c6db3cb5578253714fc1d8182505b62577ad17e5	AR28 补齐配置值域、架构回归、实栈夹具与独立证据核验，同步开发视图	docs/design/EnergyEvaluator_软件设计_v1_2.md	5	1	-852,7 +852,11	复核职责迁移及旧入口，不以目录匹配签署
+c6db3cb5578253714fc1d8182505b62577ad17e5	AR28 补齐配置值域、架构回归、实栈夹具与独立证据核验，同步开发视图	docs/design/Sink_Service_软件设计_v2_30.md	3	2	-2234,7 +2234,8 / -2259,9 +2260,9	复核职责迁移及旧入口，不以目录匹配签署
+c6db3cb5578253714fc1d8182505b62577ad17e5	AR28 补齐配置值域、架构回归、实栈夹具与独立证据核验，同步开发视图	docs/design/Web_Server_软件设计_v1_2.md	9	1	-871,6 +871,8 / -913,10 +915,16	管理机范围单列，保留跨管理机验证
+c6db3cb5578253714fc1d8182505b62577ad17e5	AR28 补齐配置值域、架构回归、实栈夹具与独立证据核验，同步开发视图	docs/design/wind-hub_跨模块测试设计_v2_24.md	2	0	-718,6 +718,8	核验原分母及新增证据约束

@@ -1,6 +1,6 @@
 <h1 class="title">wind-hub 跨模块测试设计</h1>
 
-<p class="subtitle">v2_24 · 20261218 · wind-hub 跨模块测试设计</p>
+<p class="subtitle">v2_24 · 20261221 · wind-hub 跨模块测试设计</p>
 
 <style>
 body {
@@ -151,6 +151,8 @@ pre code {
 ---
 
 
+**分册使用说明。** 本文为[系统验收测试设计 v3.0](wind-hub_系统验收测试设计_v3_0.md)的必测用例分册。沿用原路径和全部编号。总册第3～15章补充本分册，最终资格取两册全部适用条件的交集。原文涉及的单轮、增量、延期和能力探索只限定对应试验，不削减最终验收分母。
+
 **文档定位：** 本文件是 wind-hub **唯一全链路联合测试设计**，同时覆盖 Data Generator、Gateway、Collector、NATS/JetStream、Sink、Redis、Kafka、Storage、TDengine 、EM、EE、Web Server 和第三方 DCEMS 的真实数据、评价与控制闭环。
 
 **核心测试方式**：先完成模块独立验收，再完成真实分段集成（INT），最后完成完整 E2E 和联合系统验收。现场控制对象为 PLC；开发期间由 **Gateway G2 + Data Generator 共同模拟 PLC**。PLC 侧必须覆盖 Modbus TCP、IEC 104、ADS 多工业协议源与控制执行。Sink 有三条并行支路：① 经 **同一个 Modbus Gateway G1** 向 DCEMS 提供测量并接收 DCEMS 的 Modbus 写控制，G1 再转发给 Commander；② 经 Redis 向 EnergyManager 提供数据，EM 经正式内部接口向 Commander 提交控制；③ Kafka 业务值供 EE 独立消费，同一 Kafka 集群可另由 Storage 消费并写入 TDengine。DCEMS 和 EM 是替代控制方案，不相互串联；Commander 的最终对象均为 PLC。不得将独立局部实验拼接为一次全链路 PASS。
@@ -254,6 +256,8 @@ pre code {
 
 **跨模块配置一致性验收。** Configuration 在同一 SQLite 读事务中对全部正式业务 View 规范化计算唯一全局 `config_hash`。测试必须验证：不同 Service 在同一配置快照下取得相同 Hash；任意正式业务 View 数据变化导致全局 Hash 正确变化；整库 Restore 后新 Hash 与 View 内容一致；配置加载失败/需重启时模块保留原活动 Hash；显式 Reload 成功后模块上报新 Hash；CLI `config status` 的 SYNCED/OUTDATED/UNKNOWN 判定正确；跨无关业务 View 的变更也按全局 Hash 判定 OUTDATED。仅数据库 Schema 版本 `meta_db_version.version` 承担结构兼容性，禁止使用 `meta_config_revision`、配置 CAS 及模块专属 Hash。配置更新不自动 Reload。需检查旧契约 `config_revision` 字段迁移、Proto 保留字段号与原有业务级 expected_revision 的区分。
 
+**软件范围。** 实体设备资格另行报告。三个出口、两条控制方案、三种设备协议与真实第三方依赖按总册第3章执行，软件未验证的分支不得转列硬件。
+
 ## 1.1 三个强制末端
 
 <p class="table-caption">表 1-1 三个强制末端</p>
@@ -350,6 +354,8 @@ pre code {
 # 2. 联合测试用例与业务场景
 
 ## 2.1 Level 0 系统上下文图
+
+总册表12-1的系统任务按原用例关联，沿用本章异常与恢复要求。
 
 本测试系统以全部必经真实业务服务与第三方容器为被测对象，仅对Data Generator模型或授权外部源注入真实激励，使用独立协议客户端和数据库客户端采集最终证据，不承担任何被测模块业务职责。
 
@@ -585,7 +591,10 @@ flowchart TD
 
 ## 3.1 三个出口的统一数据流
 
+所有页面和命令触发的业务须关联下游回执、执行结果及独立回读。控制路径不得将查询、受理或协议成功充当设备反馈。
+
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart LR
   subgraph PLC["开发环境模拟 PLC：Gateway G2 + Data Generator"]
     G2["G2：Modbus TCP / IEC 104 / ADS"]
@@ -614,6 +623,7 @@ flowchart LR
 ## 3.2 反向控制路径
 
 ```mermaid
+%%{init: {"sequence": {"useMaxWidth": true}}}%%
 sequenceDiagram
   participant PLC as 模拟PLC（G2+DG）
   participant CS as Collector/NATS/Sink
@@ -640,6 +650,7 @@ COMMANDER→PLC 是正式逻辑目标，在开发测试中具体是 Commander→
 ## 3.3 EnergyManager 控制闭环与真实边界
 
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart LR
   subgraph PLC["模拟 PLC"]
     G2["Gateway G2"]
@@ -697,7 +708,10 @@ EnergyManager 的真实输入必须来自公共采集链经 Sink 写入的 Redis
 
 ## 4.2 先分后总测试执行约束
 
+表4-1与总册表5-1共同构成 INT-01～26。新增分段逐项独立裁决，保留本表的全部参数化组合。
+
 ```mermaid
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TD
   A["模块独立验收（各模块设计书）"] --> B["准备统一真实容器与 G2+DG 模拟 PLC"]
   B --> C["分段 INT：采集、三数据支路、两控制入口、PLC 执行"]
@@ -761,6 +775,8 @@ flowchart TD
 
 ## 5.3 独立证据采集
 
+ARCH-11～15 依次核对状态所有权、事务边界、并发资源、兼容与废弃实现、规则归属。ARCH-01～15 的逐项判据见总册表8-1，签署方式见总册第15章。
+
 同一源码版本分别登记十二个原有模块、Deployment、Web Server 和 Web App。Web App 使用原生构建、组件及浏览器验证。Deployment 与 Web Server 分别提供真实引擎和真实服务证据。缺少任一模块的完整证据时不得签发系统准入。
 
 架构复核依次检查分层方向（ARCH-01）、跨模块调用（ARCH-02）、直接与间接协议对象（ARCH-03）、领域技术依赖（ARCH-04）、应用对具体适配器的依赖（ARCH-05）、运行时循环（ARCH-06）、公共接口（ARCH-07）、源码责任（ARCH-08）、准入覆盖（ARCH-09）和行为等价（ARCH-10）。静态扫描须结合运行时类型、请求响应、持久化结果、重放和故障注入。对同一输入比对事件时间、状态、金额、控制时序、确认位置及失败恢复。随机标识只允许按关联关系归一化，不得忽略业务差异。
@@ -771,6 +787,8 @@ flowchart TD
 # 6. 真实容器环境与启动
 
 ## 6.1 运行资源
+
+逐个完成总册表4-1独立部署，再执行本章联合环境启动。独立部署、单机联合、双引擎和跨管理机互斥分别留证。
 
 Configuration 由运维独立通过 docker run/compose 启动，检查 SQLite `meta_db_version.version`（以 Configuration 正式设计的 `2.3.0` Schema 与发行 Seed 实测值为准）、DB 完整性和 Common READY。CLI 自身独立容器，可使用 docker run --rm -it 或 docker exec -it；业务由手动 docker run/compose 或 CLI deploy up / deploy up --all 创建。--all 仅包含当前 Compose 的业务服务选择集选中的业务容器，不含 Configuration、CLI、基础设施或已注释的可选服务。各容器共用固定 digest 的 wind-hub 镜像，第三方和中间件用各自镜像。
 
@@ -804,6 +822,8 @@ Configuration 由运维独立通过 docker run/compose 启动，检查 SQLite `m
 本设计不提供新的入站RPC/Proto；正式Common、Configuration与各模块软件设计是接口权威。本章规定真实服务的RPC注册、鉴权、错误以及观察验收。
 
 ## 7.1 Common与专用接口互操作
+
+以总册索引的 HTTP、RPC、CLI 和菜单入口分别对照服务注册及实际调用。未经登记的预览端点不得替代正式接口。
 
 本节以最新冻结的 Common、Configuration、Core、总体架构和各模块正式设计为权威，九项公共 RPC 包含 `Watch`，不能把仅有八项 Unary 的目标测试冒充完整覆盖。工业协议客户端和真正工业 Server 是不同技术能力；部署缺少真实协议 Server 时标明阻塞，不以 mock Session 代替独立读回。CLI/Compose 切换配置时必须区分 Configuration 的全部业务 View Hash、各模块最后成功生效 Hash 和业务设备级 expected_revision。
 
@@ -862,6 +882,8 @@ Configuration 由运维独立通过 docker run/compose 启动，检查 SQLite `m
 性能至少记录三出口贯通场景的源生成速率、采集窗口、消息/s、批/s、TDengine 行/s、CPU/RSS、积压及 P50/P95/P99，DCEMS 测量新鲜度及控制执行/物理反馈时延单独量化。控制链中任何不安全的双写、错设备执行、失效值当新值、Fencing 失效必须 FAIL。
 
 ## 8.4 基于实测的容量与可靠性基线
+
+总册第9、13章规定生产目标冻结和专项复验。能力测量成功只能证明该工况的实测能力。
 
 三出口容量、恢复和长稳的正式设计不强制所有环境使用同一套预设数值阈值。首先根据真实业务规模开展能力测量，收集源采样有效率、可靠消息完整率、端到端 P50/P95/P99、Kafka/JetStream 积压、TDengine 物理行数、CPU/RSS、故障检测与恢复轨迹，再用测得的能力曲线与实际运行需求共同形成可复测的目标。性能验收与能力测量分开报告。
 
@@ -1049,6 +1071,8 @@ F-08 在隔离的软件环境中分别注入写前崩溃、写后回执丢失和
 # 9. 测试配置与环境基线
 
 ## 9.1 配置单一权威与生效语义
+
+正式验收前同时锁定总册表9-1。若缺少目标值，应在能力测量后另行批准并重新执行生产验收。
 
 Configuration使用独立Bootstrap，SQLite `meta_db_version.version=2.3.0`表示Schema兼容性。全部正式业务View唯一全局`config_hash`；业务Service冷启动或显式Reload获得完整类型化DTO并独立记录最后成功生效Hash。恢复数据库不隐式触发下游Reload。Configuration自身的授权Common.ReloadConfig仅重载自身Bootstrap。
 
@@ -1462,6 +1486,8 @@ DCEMS 许可、网络或第三方实际消费者不可用时，**涉及该真实
 设计冻结仅批准据此开展生产代码实现和独立验收，不能自动批准生产投入。只有同一候选版本的全部必要实际证据经过独立复核，方可记 `PRODUCTION_ENTRY=ALLOWED`；否则必须记 `PRODUCTION_ENTRY=DENIED`。DCEMS 外部缺陷与 wind-hub 缺陷需独立归责，但不得以外部缺陷使相应真实闭环获得 PASS；未定义同设备双主站授权时禁止同时写入，控制方案须按正式配置隔离验证，同时保留越权拒绝场景。
 
 ## 10.12 系统级需求—用例—场景—测试双向追溯
+
+表10-22须与总册表14-1联合判定。原分段、三出口、完整控制、评价、入口和运行专项均须通过。临时延期的 CTRL-02、04 仍是完整生产必测项。
 
 <p class="table-caption">表 10-24 系统级UR—UC—SC—TC追溯矩阵</p>
 
