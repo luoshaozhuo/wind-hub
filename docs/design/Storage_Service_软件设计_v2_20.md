@@ -985,6 +985,8 @@ sequenceDiagram
 
 ## 5.1 工程目录结构
 
+配置适配器解码运行消息，交由应用层校验本地绑定和运行限制。数据库写入、提交位置和重启恢复分别核对，禁止用入队代替确认。
+
 ```text
 src/storage_service/
 ├── domain/                   # wide_record、wide_schema、quality_bitmap 等

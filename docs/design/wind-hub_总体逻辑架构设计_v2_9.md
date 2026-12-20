@@ -418,6 +418,10 @@ sequenceDiagram
 
 ## 5.2 Ports & Adapters 适用原则与依赖方向
 
+按业务规则、外部依赖和状态所有权确定架构。Configuration Service、Commander、Sink Service、Storage Service、Industrial Gateway、EnergyManager、EnergyEvaluator 按端口与适配器组织。Collector、Data Generator 和 Deployment 按同一方向裁剪。Deployment 是共享库，CLI 与 Web Server 调用同一公共接口，不启动额外进程。Web Server 在模块化单体内按能力划分领域、用例与适配器。Core 按公共能力组织，Contracts 维护传输契约，CLI 使用命令模式，Web App 按 Vue 功能组件组织。
+
+业务对象不得持有生成的消息或从通用配置包装中取回协议分支。消息与本地模型的转换在适配器完成。配置工作库读写复用 Configuration 公开的离线接口，服务未启动时也应可用。业务进程间的操作必须走正式契约。跨模块调用不得依赖私有实现。
+
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TB

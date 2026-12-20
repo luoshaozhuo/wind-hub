@@ -871,6 +871,8 @@ stateDiagram-v2
 
 ## 5.1 工程目录结构
 
+按功能组织模块化单体。Identity 管理身份和会话，Project 管理工作库和发布，Deployment 调用部署公共接口，Monitoring 获取现场观测，Alarm 判定告警，Fault 处理故障关联，Recording 冻结录波，Energy 协调控制和评价，Exploration 管理分析与归档，Governance 管理治理任务，Audit 留存操作证据。审批决策独立于消息编码，归档以冻结载荷复核循环谱和损伤。共享写连接的事务不得交错，独立只读操作使用隔离连接。数据库初始化和既有库检查归持久化层。
+
 Python 3.12。模块根目录为 `src/web_server/`。入口 `main.py` 组装依赖和信号处理。
 
 ## 5.2 分层职责及对应测试

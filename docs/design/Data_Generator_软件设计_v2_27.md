@@ -1684,6 +1684,8 @@ $$
 
 ## 5.1 工程目录结构
 
+按仿真运行需要裁剪。物理模型独立于调度和外部读写，步长、初态、输入序列和随机种子一致时须保持结果可复现。
+
 `src/data_generator` 的职责按下列源文件划分；模型实现实际位于 `application/model`，不得把目前不存在的 `assembly.py` 与 `infrastructure/config` 作为已实现事实。
 
 ```text
