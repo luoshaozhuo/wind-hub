@@ -1,7 +1,7 @@
 """Shared Deployment application: preflight, Compose ownership and lifecycle.
 
 Not a daemon, HTTP server, RPC provider or independent configuration store.
-Both CLI and future management adapters use this single implementation.
+CLI and Web Server use this single implementation.
 """
 
 from __future__ import annotations
@@ -10,105 +10,36 @@ import fcntl
 import hashlib
 import json
 import re
-import secrets
 import subprocess
-from dataclasses import dataclass, field
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 import grpc
 import yaml
 
-from core.infrastructure.service_endpoint import validate_service_endpoint
-from deployment.infrastructure import configuration_client
-
-
-class DeploymentError(ValueError):
-    """Refused deployment request or failed safety precondition."""
-
-
-class EngineUnavailableError(DeploymentError):
-    """无法取得引擎响应，禁止据此推断容器状态。"""
-
-
-class DeploymentExecutionError(RuntimeError):
-    """Docker Compose terminated unsuccessfully with an exact exit code."""
-
-    def __init__(self, code: int) -> None:
-        super().__init__(f"Docker Compose exited with status {code}")
-        self.code = code
-
-
-_BUSINESS = frozenset(
-    {
-        "collector-realtime",
-        "collector-reliable",
-        "sink",
-        "storage",
-        "commander",
-        "gateway-g1",
-        "gateway-g2",
-        "data-generator",
-        "energy-manager",
-        "energy-evaluator",
-    }
+from deployment.application.use_cases.lifecycle import execute
+from deployment.domain.services.policy import _BUSINESS, validate_installation
+from deployment.domain.services.policy import DeploymentError as DeploymentError
+from deployment.domain.services.policy import DeploymentExecutionError as DeploymentExecutionError
+from deployment.domain.services.policy import EngineUnavailableError as EngineUnavailableError
+from deployment.domain.services.policy import deployment_order as deployment_order
+from deployment.domain.services.policy import (
+    validate_service_selection as validate_service_selection,
 )
-
-
-def _fingerprints(paths: tuple[Path, ...]) -> tuple[tuple[int, int, str], ...]:
-    """Capture immutable input identity and bytes; reject symlink or missing data."""
-    result: list[tuple[int, int, str]] = []
-    for path in paths:
-        if path.is_symlink() or not path.is_file():
-            raise DeploymentError("deployment input is not a regular file")
-        stat = path.stat()
-        result.append((stat.st_dev, stat.st_ino, hashlib.sha256(path.read_bytes()).hexdigest()))
-    return tuple(result)
-
-
-@dataclass(frozen=True, slots=True)
-class DeploymentSettings:
-    """Caller-owned configuration, independent of CLI files or framework."""
-
-    configuration_endpoint: str
-    compose_file: Path
-    project: str
-    input_files: tuple[Path, ...] = ()
-    enable_evaluator: bool = False
-    managed_infrastructure: tuple[tuple[str, str], ...] = ()
-    resource_limits: tuple[tuple[str, int, int], ...] = ()
-    docker_context: str = ""
-    engine_id: str = ""
-    _input_snapshot: tuple[tuple[int, int, str], ...] = field(init=False, repr=False)
-
-    def __post_init__(self) -> None:
-        validate_service_endpoint(self.configuration_endpoint)
-        if self.docker_context and (
-            not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}", self.docker_context)
-            or not self.engine_id
-        ):
-            raise DeploymentError("Docker context requires a pinned engine identity")
-        if self.project != "windhub-business":
-            raise DeploymentError("only windhub-business Compose project is managed")
-        if len(dict(self.managed_infrastructure)) != len(self.managed_infrastructure):
-            raise DeploymentError("duplicate infrastructure identity")
-        for name, kind in self.managed_infrastructure:
-            if (
-                kind not in {"redis", "nats", "kafka", "tdengine"}
-                or not re.fullmatch(r"[a-z][a-z0-9-]{0,62}", name)
-                or name in _BUSINESS | {"configuration", "cli", "web-server"}
-            ):
-                raise DeploymentError("invalid infrastructure role")
-        if len({n for n, _, _ in self.resource_limits}) != len(self.resource_limits) or any(
-            type(cpu) is not int or type(memory) is not int or cpu < 1 or memory < 6 * 1024**2
-            for _, cpu, memory in self.resource_limits
-        ):
-            raise DeploymentError("invalid CPU or memory budget")
-        if not self.compose_file.is_absolute():
-            raise DeploymentError("Compose file must be absolute")
-        paths = (self.compose_file, self.compose_file.parent / ".env", *self.input_files)
-        object.__setattr__(self, "_input_snapshot", _fingerprints(paths))
+from deployment.infrastructure import configuration_client
+from deployment.infrastructure.adapters.outbound.docker import (
+    _check_occupied,
+    _container,
+    _docker,
+    _engine,
+    _execute_compose,
+    change,
+    remove_created,
+)
+from deployment.infrastructure.config.settings import DeploymentSettings as DeploymentSettings
+from deployment.infrastructure.config.settings import _bind_identity, _fingerprints
 
 
 def _check_local_business_owners(
@@ -307,21 +238,6 @@ def _business_compose_command(
     ], available
 
 
-def _execute_compose(command: list[str]) -> None:
-    """Run only an approved Compose operation and propagate its exit code."""
-    try:
-        result = subprocess.run(
-            command,
-            check=False,
-            timeout=120,
-            stdin=subprocess.DEVNULL,
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise DeploymentError(str(exc)) from exc
-    if result.returncode:
-        raise DeploymentExecutionError(result.returncode)
-
-
 def _guarded_business_up(
     command: list[str],
     selected: list[str],
@@ -385,14 +301,6 @@ def up(names: list[str], *, all_services: bool = False, settings: DeploymentSett
     _guarded_business_up(command, selected, settings)
 
 
-def validate_service_selection(action: str, service: str) -> None:
-    """Reject unsafe service operations before any caller configuration is loaded."""
-    if action not in {"up", "stop", "start", "ps", "logs"}:
-        raise DeploymentError("only up/stop/start/ps/logs are allowed")
-    if service not in _BUSINESS:
-        raise DeploymentError("Configuration and infrastructure are not managed")
-
-
 def operate_service(action: str, service: str, settings: DeploymentSettings) -> None:
     """Operate an authorized single business service only."""
     validate_service_selection(action, service)
@@ -421,49 +329,6 @@ def down(*, confirm: bool, settings: DeploymentSettings) -> None:
     _execute_compose([*command, "down"])
 
 
-def _engine(command: list[str]) -> list[str]:
-    """确保查询、执行和失败清理均使用生成计划时选定的 Docker 上下文。"""
-    return command[: command.index("compose")]
-
-
-def _docker(args: list[str], *, data: str | None = None) -> str:
-    """Never expose resolved Compose credentials or Docker stderr to the caller."""
-    try:
-        return subprocess.run(
-            args, input=data, check=True, capture_output=True, text=True, timeout=90
-        ).stdout.strip()
-    except (OSError, subprocess.SubprocessError) as exc:
-        if "info" in args or isinstance(exc, OSError | subprocess.TimeoutExpired):
-            raise EngineUnavailableError("Docker engine unavailable") from exc
-        raise DeploymentError("managed Docker operation failed") from exc
-
-
-def _container(command: list[str], name: str) -> dict[str, Any] | None:
-    ids = _docker([*command, "ps", "--all", "--quiet", name]).split()
-    if not ids:
-        return None
-    if len(ids) != 1:
-        raise DeploymentError("ambiguous managed instance")
-    obj = json.loads(_docker([*_engine(command), "inspect", ids[0]]))[0]
-    labels = obj["Config"]["Labels"]
-    if (
-        labels.get("com.docker.compose.project") != command[command.index("-p") + 1]
-        or labels.get("com.docker.compose.service") != name
-        or not obj["Id"].startswith(ids[0])
-    ):
-        raise DeploymentError("container ownership mismatch")
-    return {
-        "id": obj["Id"],
-        "image": obj["Image"],
-        "state": obj["State"]["Status"],
-        "restart": obj["HostConfig"]["RestartPolicy"]["Name"],
-        "install_id": labels.get("windhub.install_id"),
-        "manifest": labels.get("windhub.manifest"),
-        "nano_cpus": obj["HostConfig"]["NanoCpus"],
-        "memory_bytes": obj["HostConfig"]["Memory"],
-    }
-
-
 def _managed_command(names: list[str], settings: DeploymentSettings) -> list[str]:
     """每次确认只授权一个独立项目，外部实例不属于可选集合。"""
     command, available = _business_compose_command(settings, require_business=False)
@@ -481,166 +346,6 @@ def _managed_command(names: list[str], settings: DeploymentSettings) -> list[str
         raise DeploymentError("disabled, external or cross-project selection")
     command[command.index("-p") + 1] = project
     return [*command, "--profile", profile]
-
-
-def deployment_order(
-    names: list[str], services: dict[str, Any], hosts: dict[str, str] | None = None
-) -> list[str]:
-    dependencies = {
-        "energy-manager": {"commander", "sink"},
-        "commander": {"gateway-g1", "gateway-g2"},
-        "storage": {"sink"},
-        "energy-evaluator": {"sink"},
-        "collector-realtime": {"gateway-g2"},
-        "collector-reliable": {"gateway-g2"},
-    }
-    requires = {
-        n: set(names).intersection(
-            dependencies.get(n, set()) | set(services[n].get("depends_on", {}))
-        )
-        for n in names
-    }
-
-    def order(graph: dict[str, set[str]]) -> list[str]:
-        remaining = set(graph)
-        result = []
-        while remaining:
-            ready = sorted(n for n in remaining if not remaining.intersection(graph[n]))
-            if not ready:
-                raise DeploymentError("cyclic deployment dependency")
-            result.extend(ready)
-            remaining.difference_update(ready)
-        return result
-
-    ordered = order(requires)
-    if hosts is not None:
-        # 一台主机对应一次已核准的批量动作，跨机依赖循环需要拆分计划。
-        groups: dict[str, set[str]] = {host: set() for host in hosts.values()}
-        for name, deps in requires.items():
-            groups[hosts[name]].update(hosts[d] for d in deps if hosts[d] != hosts[name])
-        return [n for host in order(groups) for n in ordered if hosts[n] == host]
-    return ordered
-
-
-def _check_occupied(
-    command: list[str], names: list[str], ports: set[tuple[str, str]], writable: set[str]
-) -> None:
-    """只读核对同一引擎中未选容器持有的端口和数据卷。"""
-    project = command[command.index("-p") + 1]
-    ids = _docker([*_engine(command), "ps", "--all", "--no-trunc", "--quiet"]).split()
-    for index in range(0, len(ids), 32):
-        containers = json.loads(_docker([*_engine(command), "inspect", *ids[index : index + 32]]))
-        for obj in containers:
-            labels = obj["Config"].get("Labels") or {}
-            if (
-                labels.get("com.docker.compose.project") == project
-                and labels.get("com.docker.compose.service") in names
-            ):
-                continue
-            for mount in obj["Mounts"]:
-                if not mount.get("RW"):
-                    continue
-                source = mount.get("Name") or mount.get("Source")
-                if source in writable:
-                    raise DeploymentError("writable volume already assigned to another container")
-            for target, bindings in (obj["HostConfig"].get("PortBindings") or {}).items():
-                protocol = target.rsplit("/", 1)[-1]
-                if any((str(b["HostPort"]), protocol) in ports for b in bindings or ()):
-                    raise DeploymentError("published port assigned to another container")
-
-
-def _bind_identity(
-    settings: DeploymentSettings, path: Path, read_only: bool
-) -> tuple[int, int, str]:
-    """仅对本机套接字使用本机路径。SSH 上下文在目标机只读验证，不创建缺失路径。"""
-    import os
-    from urllib.parse import urlsplit
-
-    if not path.is_absolute() or ".." in path.parts or any(ord(ch) < 32 for ch in str(path)):
-        raise DeploymentError("invalid bind source")
-    context = settings.docker_context or os.environ.get("DOCKER_CONTEXT", "")
-    if context:
-        endpoint = _docker(
-            ["docker", "context", "inspect", context, "--format", "{{.Endpoints.docker.Host}}"]
-        )
-    elif os.environ.get("DOCKER_HOST"):
-        endpoint = os.environ["DOCKER_HOST"]
-    else:
-        endpoint = _docker(
-            ["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"]
-        )
-    if endpoint.startswith("unix://"):
-        if path.resolve() != path or not (path.is_file() or path.is_dir()):
-            raise DeploymentError("unverified host mount")
-        if read_only and path.is_file():
-            return _fingerprints((path,))[0]
-        stat = path.stat()
-        return (stat.st_dev, stat.st_ino, "directory" if path.is_dir() else "file")
-    url = urlsplit(endpoint)
-    if (
-        not settings.docker_context
-        or not settings.engine_id
-        or url.scheme != "ssh"
-        or url.password is not None
-        or url.path not in ("", "/")
-        or url.query
-        or url.fragment
-        or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.:-]*", url.hostname or "")
-        or (
-            url.username is not None
-            and not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*", url.username)
-        )
-    ):
-        raise DeploymentError("bind source requires a verified Docker SSH context")
-    # 固定命令，目录名只作为标准输入。禁止交互、转发和未登记的主机密钥。
-    args = [
-        "ssh",
-        "-T",
-        "-oBatchMode=yes",
-        "-oStrictHostKeyChecking=yes",
-        "-oClearAllForwardings=yes",
-        "-oForwardAgent=no",
-        "-oConnectTimeout=5",
-    ]
-    if url.port is not None:
-        args.extend(["-p", str(url.port)])
-    if url.username:
-        args.extend(["-l", url.username])
-    probe = """set -eu
-IFS= read -r src
-IFS= read -r mode
-test "$(realpath -e -- "$src")" = "$src"
-docker info --format '{{.ID}}'
-stat -c '%d %i' -- "$src"
-if test -d "$src"; then echo directory
-elif test -f "$src"; then
-    if test "$mode" = ro; then sha256sum < "$src"; else echo file; fi
-else exit 1; fi"""
-    try:
-        result = subprocess.run(
-            [*args, "--", str(url.hostname), probe],
-            input=str(path) + "\n" + ("ro" if read_only else "rw") + "\n",
-            text=True,
-            capture_output=True,
-            check=True,
-            timeout=20,
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise DeploymentError("target bind verification failed") from exc
-    lines = result.stdout.splitlines()
-    if (
-        len(lines) != 3
-        or lines[0] != settings.engine_id
-        or not re.fullmatch(r"[0-9]+ [0-9]+", lines[1])
-    ):
-        raise DeploymentError("unexpected bind mount authority")
-    value = lines[2]
-    if value != "directory" and not (
-        re.fullmatch(r"[0-9a-f]{64}  -", value) if read_only else value == "file"
-    ):
-        raise DeploymentError("invalid target mount evidence")
-    device, inode = lines[1].split()
-    return int(device), int(inode), value.split()[0]
 
 
 def managed_plan(names: list[str], settings: DeploymentSettings) -> dict[str, Any]:
@@ -806,24 +511,7 @@ def _managed(
     with settings.compose_file.open("rb") as gate:
         fcntl.flock(gate.fileno(), fcntl.LOCK_EX)
         approved = managed_plan(names, settings)
-        if approved["plan_digest"] != plan_digest:
-            raise DeploymentError("stale deployment plan")
-        expected = approved["instances"]
-        for name in names:
-            old = expected[name]["current"]
-            if action == "create" and old:
-                raise DeploymentError("refusing to recreate an installed instance")
-            if action != "create":
-                if not old:
-                    raise DeploymentError("missing managed instance")
-                if action == "start" and (
-                    old["state"] not in {"created", "exited"}
-                    or old["manifest"] != expected[name]["manifest"]
-                    or old["image"] != expected[name]["image"]
-                    or old["memory_bytes"] != expected[name]["memory_bytes"]
-                    or old["nano_cpus"] != expected[name]["millicpu"] * 1_000_000
-                ):
-                    raise DeploymentError("stale or active managed instance")
+        validate_installation(action, names, plan_digest, approved)
         if action == "create" and set(names) <= _BUSINESS:
             services = json.loads(_docker([*command, "config", "--format", "json"]))["services"]
             selected = {n: services[n]["environment"]["SERVICE_ID"] for n in names}
@@ -838,90 +526,13 @@ def _managed(
                 raise DeploymentError("unable to confirm configuration revision") from exc
         if managed_plan(names, settings)["plan_digest"] != plan_digest:
             raise DeploymentError("deployment changed during preflight")
-        result = {}
-        order = approved["order"]
-        install_id = secrets.token_hex(16)
-        created: list[str] = []
-        try:
-            for name in reversed(order) if action == "stop" else order:
-                if action == "create":
-                    override = {
-                        "services": {
-                            name: {
-                                "restart": "no",
-                                "cpus": expected[name]["millicpu"] / 1000,
-                                "mem_limit": expected[name]["memory_bytes"],
-                                "labels": {
-                                    "windhub.manifest": expected[name]["manifest"],
-                                    "windhub.install_id": install_id,
-                                },
-                            }
-                        }
-                    }
-                    _docker(
-                        [
-                            *command,
-                            "-f",
-                            "-",
-                            "up",
-                            "--no-start",
-                            "--no-recreate",
-                            "--no-build",
-                            "--pull",
-                            "never",
-                            "--no-deps",
-                            name,
-                        ],
-                        data=json.dumps(override),
-                    )
-                else:
-                    ident = expected[name]["current"]["id"]
-                    if action == "start":
-                        _docker([*_engine(command), "update", "--restart=always", ident])
-                        try:
-                            _docker([*_engine(command), "start", ident])
-                        except DeploymentError:
-                            _docker([*_engine(command), "update", "--restart=no", ident])
-                            raise
-                    else:
-                        _docker([*_engine(command), "update", "--restart=no", ident])
-                        _docker([*_engine(command), "stop", ident])
-                current = _container(command, name)
-                if not current or (
-                    action != "create" and current["id"] != expected[name]["current"]["id"]
-                ):
-                    raise DeploymentError("managed instance identity changed")
-                if action == "create":
-                    if current["install_id"] != install_id:
-                        raise DeploymentError("concurrent container installation")
-                    created.append(current["id"])
-                if action != "stop" and (
-                    current["manifest"] != expected[name]["manifest"]
-                    or current["image"] != expected[name]["image"]
-                    or current["memory_bytes"] != expected[name]["memory_bytes"]
-                    or current["nano_cpus"] != expected[name]["millicpu"] * 1_000_000
-                ):
-                    raise DeploymentError("installed image mismatch")
-                if action == "start":
-                    if current["state"] != "running" or current["restart"] != "always":
-                        raise DeploymentError("start verification failed")
-                elif current["state"] not in {"created", "exited"} or current["restart"] != "no":
-                    raise DeploymentError("stopped state verification failed")
-                result[name] = current
-        except (DeploymentError, ValueError, KeyError):
-            for ident in reversed(created):
-                try:
-                    state = _docker(
-                        [*_engine(command), "inspect", "--format", "{{.State.Status}}", ident]
-                    )
-                    if state == "created":
-                        _docker([*_engine(command), "rm", ident])
-                except DeploymentError as exc:
-                    raise DeploymentError(
-                        "installation interrupted, inspect stopped resources"
-                    ) from exc
-            raise
-        return result
+        return execute(
+            action,
+            approved,
+            partial(change, command),
+            partial(_container, command),
+            partial(remove_created, command),
+        )
 
 
 def create_stopped(

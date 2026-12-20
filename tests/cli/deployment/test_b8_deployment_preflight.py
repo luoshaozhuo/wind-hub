@@ -18,7 +18,7 @@ from uuid import uuid4
 import pytest
 import yaml
 
-from cli.main import _deployment_settings
+from cli.deployment_config import _deployment_settings
 from deployment import service as deployment_service
 from tests.fixtures.services.compose import docker_available
 

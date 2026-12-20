@@ -11,7 +11,8 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
-from cli.main import _bootstrap, _deployment_settings, app
+from cli.deployment_config import _bootstrap, _deployment_settings
+from cli.main import app
 from deployment import service as deployment_service
 
 pytestmark = [pytest.mark.unit, pytest.mark.functional]
