@@ -455,7 +455,7 @@ def test_review_scope_and_replay(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     sha = "a" * 40
     module = "deployment"
     review = tmp_path / "review.json"
-    data = {"module": module, "SOURCE_SHA": sha}
+    data: dict[str, object] = {"module": module, "SOURCE_SHA": sha}
     for item in ci_gate._REVIEWS[module]:
         path = tmp_path / f"{item}.xml"
         path.write_text(
@@ -569,10 +569,12 @@ def test_failure_receipt_preserves_duplicate_case_events(tmp_path: Path) -> None
 def test_independent_seals_and_replay(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """只替换隔离样例的命令计划，实际产生、独立移交并回读两份摘要。"""
     import hashlib
+    import shlex
+    import sys
 
-    from scripts import gate_review
+    from scripts import ci_gate as gate
+    from scripts import gate_capture, gate_review
 
-    gate = gate_review.gate
     sha = "1" * 40
     root = tmp_path / "evidence"
     root.mkdir()
@@ -583,29 +585,24 @@ def test_independent_seals_and_replay(tmp_path: Path, monkeypatch: pytest.Monkey
     monkeypatch.setenv("WIND_GATE_NODES", str(root / "nodes"))
     monkeypatch.delenv(gate_review.FIRST, raising=False)
     monkeypatch.delenv(gate_review.SECOND, raising=False)
+    probe = tmp_path / "sample.py"
+    probe.write_text("""import os, sys, xml.etree.ElementTree as ET
+key=sys.argv[1]
+assert key==os.environ["WIND_GATE_KEY"]
+assert "WIND_GATE_ATTESTATION_SHA256" not in os.environ
+assert "WIND_GATE_MANIFEST_SHA256" not in os.environ
+suite=ET.Element("testsuite",name=key,source=os.environ["WIND_GATE_SOURCE"],
+                 command=os.environ["WIND_GATE_COMMAND"],tests="1")
+ET.SubElement(suite,"testcase",name=key)
+ET.ElementTree(suite).write(os.environ["WIND_GATE_REPORT"])
+print("sample",key)
+""")
     runs = {}
     for module, items in gate._REVIEWS.items():
         for item in items:
             key = f"{module}.{item}"
-            command = f"check {key}"
+            command = shlex.join([sys.executable, str(probe), key])
             runs[key] = {"command": command, "expected_nodes": [key]}
-            (root / f"{key}.xml").write_text(
-                f'<testsuite source="{sha}" name="{key}" command="{command}" tests="1">'
-                f'<testcase name="{key}"/></testsuite>'
-            )
-            (root / f"{key}.log").write_text(f"{key} passed")
-            (root / f"{key}.run.json").write_text(
-                json.dumps(
-                    {
-                        "SOURCE_SHA": sha,
-                        "key": key,
-                        "command": command,
-                        "exit": 0,
-                        "output": f"{key}.log",
-                        "report": f"{key}.xml",
-                    }
-                )
-            )
     assert len(runs) == 29
     plan.write_text(
         json.dumps(
@@ -619,6 +616,12 @@ def test_independent_seals_and_replay(tmp_path: Path, monkeypatch: pytest.Monkey
             }
         )
     )
+    with pytest.raises(ValueError):
+        gate_capture.capture(root, plan, "deployment.design", [sys.executable, "-V"])
+    for key in runs:
+        assert gate_capture.capture(root, plan, key, [sys.executable, str(probe), key]) == 0
+    with pytest.raises(FileExistsError):
+        gate_capture.capture(root, plan, key, [sys.executable, str(probe), key])
     with pytest.raises(ValueError):
         gate_review.process("attest", root, plan, root / "first")
     log = root / "deployment.design.log"

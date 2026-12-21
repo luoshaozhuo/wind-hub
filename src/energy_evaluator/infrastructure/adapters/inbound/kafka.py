@@ -59,6 +59,7 @@ class Consumer(ConsumerRebalanceListener):  # type: ignore[misc]
             pass
 
     async def on_partitions_assigned(self, assigned: set[TopicPartition]) -> None:
+        epoch = self.epoch
         if not assigned:
             return
         try:
@@ -76,11 +77,15 @@ class Consumer(ConsumerRebalanceListener):  # type: ignore[misc]
                 if not starts[tp] <= offset <= ends[tp]:
                     raise ConflictError("Kafka 保留范围不覆盖持久检查点")
                 offsets[tp] = offset
+            if epoch != self.epoch or self.stopping:
+                return
             # 所有检查点通过后一次性开放消费，避免部分分区提前进入 READY。
             for tp, offset in offsets.items():
                 self.client.seek(tp, offset)
             self.active = dict.fromkeys(assigned, self.epoch)
         except Exception as exc:
+            if epoch != self.epoch:
+                return
             # aiokafka 对监听器异常仅记录日志，必须同步将主循环置为不可消费。
             self.failed = exc
             self.active.clear()

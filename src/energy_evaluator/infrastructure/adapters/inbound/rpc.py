@@ -33,7 +33,9 @@ class Access:
 class Replay(Protocol):
     """重算独立于调用方等待生命周期。"""
 
-    def start(self, req: pb.ReplayRequest, access: Access) -> pb.ReplayStatus: ...
+    def start(
+        self, req: pb.ReplayRequest, access: Access, *, recheck: Callable[[], None]
+    ) -> pb.ReplayStatus: ...
     def get(self, key: pb.ReplayKey, access: Access) -> pb.ReplayStatus: ...
 
 
@@ -46,7 +48,7 @@ class EvaluationRpc(wire.EnergyEvaluatorServiceServicer):
         self.credentials = credentials
         self.replay = replay
 
-    def _access(self, context: Context, method: str) -> Access:
+    def _token(self, context: Context) -> str:
         supplied = [v for k, v in context.invocation_metadata() or () if k == "authorization"]
         if (
             len(supplied) != 1
@@ -57,6 +59,9 @@ class EvaluationRpc(wire.EnergyEvaluatorServiceServicer):
         token = supplied[0][7:]
         if not token.isascii() or len(token) < 32:
             raise PermissionError
+        return token
+
+    def _access(self, token: str, method: str) -> Access:
         for secret, access in self.credentials.items():
             if (
                 hmac.compare_digest(token, secret)
@@ -66,10 +71,20 @@ class EvaluationRpc(wire.EnergyEvaluatorServiceServicer):
                 return access
         raise PermissionError
 
-    async def _run[T](self, context: Context, name: str, work: Callable[[Access], T]) -> T:
+    async def _run[T](
+        self, context: Context, name: str, work: Callable[[Access, Callable[[], None]], T]
+    ) -> T:
         try:
-            access = self._access(context, name)
-            return await asyncio.to_thread(work, access)
+            token = self._token(context)
+            access = self._access(token, name)
+
+            def recheck() -> None:
+                if self._access(token, name) != access:
+                    raise PermissionError
+
+            result = await asyncio.to_thread(work, access, recheck)
+            recheck()
+            return result
         except PermissionError:
             await context.abort(grpc.StatusCode.PERMISSION_DENIED, "身份或对象权限不足")
         except ConflictError:
@@ -87,28 +102,33 @@ class EvaluationRpc(wire.EnergyEvaluatorServiceServicer):
     async def ListEvents(  # noqa: N802
         self, request: pb.EventQuery, context: Context
     ) -> pb.EventPage:
-        return await self._run(context, "ListEvents", lambda a: self.queries.page(request, a.grant))
+        return await self._run(
+            context, "ListEvents", lambda a, _: self.queries.page(request, a.grant)
+        )
 
     async def GetEvent(  # noqa: N802
         self, request: pb.EventKey, context: Context
     ) -> pb.EventDetail:
-        return await self._run(context, "GetEvent", lambda a: self.queries.detail(request, a.grant))
+        return await self._run(
+            context, "GetEvent", lambda a, _: self.queries.detail(request, a.grant)
+        )
 
     async def GetStatistics(  # noqa: N802
         self, request: pb.StatisticsQuery, context: Context
     ) -> pb.Statistics:
         return await self._run(
-            context, "GetStatistics", lambda a: self.queries.statistics(request, a.grant)
+            context, "GetStatistics", lambda a, _: self.queries.statistics(request, a.grant)
         )
 
     async def ReviewEvent(  # noqa: N802
         self, request: pb.ReviewRequest, context: Context
     ) -> pb.ReviewRecord:
-        def review(access: Access) -> pb.ReviewRecord:
+        def review(access: Access, recheck: Callable[[], None]) -> pb.ReviewRecord:
             with self.tasks.ledger.lock:
                 self.queries.detail(request.key, access.grant)
                 if not set(request.evidence_refs) <= access.evidence:
                     raise PermissionError
+                recheck()
                 return self.tasks.ledger.review(
                     request, actor=access.grant.actor, adopt=access.adopt, at=now_ms()
                 )
@@ -118,32 +138,37 @@ class EvaluationRpc(wire.EnergyEvaluatorServiceServicer):
     async def SetTaskState(  # noqa: N802
         self, request: pb.TaskAction, context: Context
     ) -> pb.TaskState:
-        return await self._run(
-            context, "SetTaskState", lambda a: self.tasks.apply(request, a.grant)
-        )
+        def apply(access: Access, recheck: Callable[[], None]) -> pb.TaskState:
+            with self.tasks.ledger.lock:
+                recheck()
+                return self.tasks.apply(request, access.grant)
+
+        return await self._run(context, "SetTaskState", apply)
 
     async def GetTaskState(  # noqa: N802
         self, request: pb.TaskKey, context: Context
     ) -> pb.TaskState:
-        return await self._run(context, "GetTaskState", lambda a: self.tasks.get(request, a.grant))
+        return await self._run(
+            context, "GetTaskState", lambda a, _: self.tasks.get(request, a.grant)
+        )
 
     async def StartReplay(  # noqa: N802
         self, request: pb.ReplayRequest, context: Context
     ) -> pb.ReplayStatus:
-        def start(access: Access) -> pb.ReplayStatus:
+        def start(access: Access, recheck: Callable[[], None]) -> pb.ReplayStatus:
             authorized_window(access.grant, request.scope)
             if not set(request.evidence_refs) <= access.evidence:
                 raise PermissionError
             if self.replay is None:
                 raise RuntimeError
-            return self.replay.start(request, access)
+            return self.replay.start(request, access, recheck=recheck)
 
         return await self._run(context, "StartReplay", start)
 
     async def GetReplay(  # noqa: N802
         self, request: pb.ReplayKey, context: Context
     ) -> pb.ReplayStatus:
-        def get(access: Access) -> pb.ReplayStatus:
+        def get(access: Access, _: Callable[[], None]) -> pb.ReplayStatus:
             if request.farm_id != access.grant.farm:
                 raise PermissionError
             if self.replay is None:

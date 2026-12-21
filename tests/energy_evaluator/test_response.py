@@ -58,3 +58,50 @@ def test_independent_selection_clocks() -> None:
                 for t in range(-1000, 21001, 100)
             ]
             assert evaluate_step(rows, 0, rule).selected is (last == 20100)
+
+
+def test_farm_and_device_quality_windows() -> None:
+    """总表与单机独立取证，失效风速与缺样均不得生成无响应超时。"""
+    from energy_evaluator.infrastructure.adapters.inbound.plans import prepare_tracking
+    from energy_evaluator.infrastructure.adapters.outbound.ledger import Snapshot
+    from tests.energy_evaluator.test_ingest import setup_config
+
+    config = setup_config()
+    task = config.tasks[0]
+    for p in config.rules[0].options.parameters:
+        if p.name in {"hold_ms", "stable_ms"}:
+            p.number = 20000
+        if p.name == "observe_ms":
+            p.number = 21000
+    snapshot = Snapshot(config.bases[0], config.rules[0], task, "tracking-v1")
+    device = prepare_tracking(snapshot, "wtg_001")
+    task.options.target_ids[:] = ["farm"]
+    task.options.target_scope = "farm"
+    for signal in task.options.signal_bindings:
+        signal.device_id = "total_meter"
+    farm = prepare_tracking(snapshot, "farm")
+    assert device.source_device == "wtg_001" and farm.source_device == "total_meter"
+    rows = [Sample(t, 1000 if t < 0 else 1200, 1000, 10) for t in range(-200, 21001, 100)]
+    for plan in (device, farm):
+        for last, expected in ((20000, False), (20100, True)):
+            held = [replace(r, target=1000) if r.at > last else r for r in rows]
+            assert evaluate_step(held, 0, plan.limits).selected is expected
+        timeout = plan.fact(rows, 0, ["complete"])
+        assert timeout and timeout.detail.original_verdict == "FAIL"
+        assert timeout.detail.conditions[0].reason == "TIMEOUT"
+    for field in ("actual", "wind"):
+        broken = [
+            (replace(r, wind=None) if field == "wind" else replace(r, actual=None))
+            if r.at == 300
+            else r
+            for r in rows
+        ]
+        affected = device.fact(broken, 0, ["bad"])
+        assert affected and affected.detail.original_verdict == "INCOMPLETE"
+        assert affected.detail.gaps and all(
+            m.reason != "TIMEOUT" for m in affected.detail.conditions
+        )
+        restored = [replace(r, at=r.at + 30000, actual=r.target) for r in rows]
+        good = device.fact(restored, 30000, ["new"])
+        assert good and good.detail.original_verdict == "PASS"
+        assert good.detail.evidence_refs == ["new"] and not good.detail.gaps

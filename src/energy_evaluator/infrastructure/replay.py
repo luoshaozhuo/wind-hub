@@ -1,6 +1,7 @@
 """对已封存跟踪事件重新取证。独立批次不接触在线位点或当前选择。"""
 
 import sqlite3
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from threading import BoundedSemaphore
@@ -231,7 +232,9 @@ class Replays:
                 jobs.append((evidence_snapshot, Evidence(selected, start, samples, refs)))
         return active.config_hash, jobs
 
-    def start(self, req: pb.ReplayRequest, access: Access) -> pb.ReplayStatus:
+    def start(
+        self, req: pb.ReplayRequest, access: Access, *, recheck: Callable[[], None] | None = None
+    ) -> pb.ReplayStatus:
         left, right = authorized_window(access.grant, req.scope)
         if (
             not all(v.strip() for v in (req.request_id, req.rule_id, req.basis_version))
@@ -244,6 +247,8 @@ class Replays:
         key = (actor, farm, "StartReplay", req.request_id)
         fingerprint = sha256(encode(req)).hexdigest()
         with self.ledger.lock:
+            if recheck:
+                recheck()
             saved = self.ledger.db.execute(
                 """SELECT digest,reply FROM ee_request WHERE actor=?
                   AND farm_id=? AND method=? AND request_id=?""",
@@ -260,6 +265,8 @@ class Replays:
             batch = uuid4().hex
             reply = pb.ReplayStatus(key=pb.ReplayKey(farm_id=farm, batch_id=batch), state="QUEUED")
             with self.ledger.write() as db:
+                if recheck:
+                    recheck()
                 if self.service.manager.current.resource.config_hash != revision:
                     raise ConflictError("预检期间配置已变更")
                 db.execute(

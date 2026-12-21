@@ -21,7 +21,7 @@ pytestmark = [pytest.mark.module, pytest.mark.functional]
 
 ROOT = Path(__file__).resolve().parents[3]
 
-# 与 scripts/ci_gate.py MODULE_SUITES 的键一致的 12 个模块。
+# 12 个具有编号 TC 的模块。Deployment、Web Server、Web App 另由独立评审清单覆盖。
 EXPECTED_MODULES: tuple[str, ...] = (
     "core",
     "configuration_service",
@@ -532,23 +532,46 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
     # --- energy_manager：EM-TC-01 电厂自动功率控制；TC-02 远程控制与服务管理；
     # TC-03 控制数据监视；TC-04 配置变更与安全生效；TC-05 启动/关闭/故障恢复 ---
     "energy_evaluator": {
+        "TC-01": (
+            "tests/energy_evaluator/test_service.py::test_version_boundary_reload_and_trace",
+            "tests/energy_evaluator/test_service.py::test_generation_abort_and_adjacent_basis",
+        ),
         "TC-02": (
+            "tests/energy_evaluator/test_response.py::test_farm_and_device_quality_windows",
             "tests/energy_evaluator/test_response.py::test_symmetric_step[-1]",
             "tests/energy_evaluator/test_response.py::test_timeout_and_missing",
             "tests/energy_evaluator/test_response.py::test_independent_selection_clocks",
         ),
         "TC-03": (
+            "tests/energy_evaluator/test_evaluation.py::test_month_boundary_and_overlapping_clauses",
             "tests/energy_evaluator/test_evaluation.py::test_violation_cancel_recovery_and_gap",
             "tests/energy_evaluator/test_evaluation.py::test_positive_energy_and_gap",
             "tests/energy_evaluator/test_evaluation.py::test_price_window_boundaries",
         ),
-        "TC-04": ("tests/energy_evaluator/test_history.py::test_history_replay",),
+        "TC-04": (
+            "tests/energy_evaluator/test_history.py::test_history_replay",
+            "tests/energy_evaluator/test_queries.py::test_selection_pages",
+            "tests/energy_evaluator/test_queries.py::test_group_denominators_and_meter_union",
+        ),
         "TC-05": (
             "tests/energy_evaluator/test_ledger.py::test_atomic_recovery",
             "tests/energy_evaluator/test_ledger.py::test_concurrent_review",
         ),
-        "TC-07": ("tests/energy_evaluator/test_ingest.py::test_recovery",),
-        "TC-09": ("tests/energy_evaluator/test_service.py::test_live_tasks_and_evidence",),
+        "TC-06": ("tests/energy_evaluator/test_capacity.py::test_capacity_baseline",),
+        "TC-07": (
+            "tests/energy_evaluator/test_ingest.py::test_recovery",
+            "tests/energy_evaluator/test_ingest.py::test_kafka_group_recovers_pending_window",
+            "tests/energy_evaluator/test_ingest.py::test_late_assignment_does_not_restore_revoked_partition",
+            "tests/energy_evaluator/test_crash.py::test_process_loss_and_retention",
+        ),
+        "TC-08": (
+            "tests/energy_evaluator/test_service.py::test_revoked_inflight_query_and_cross_farm",
+            "tests/energy_evaluator/test_service.py::test_execution_feed_has_only_observation_calls",
+        ),
+        "TC-09": (
+            "tests/energy_evaluator/test_service.py::test_live_tasks_and_evidence",
+            "tests/energy_evaluator/test_service.py::test_version_boundary_reload_and_trace",
+        ),
     },
     "energy_manager": {
         "EM-TC-01": (
@@ -696,13 +719,13 @@ MODULE_TC_GAPS: dict[str, dict[str, str]] = {
     "industrial_gateway": {},
     "data_generator": {},
     "energy_evaluator": {
-        "TC-01": "依据版本交界、重叠及热更新矩阵",
+        "TC-01/remaining": "依据版本交界、重叠及热更新矩阵",
         "TC-02/remaining": "全场与逐机窗口及风速质量失效对账",
         "TC-03/remaining": "月界及跨条款区间并集",
         "TC-04/remaining": "丢回执幂等及跨对象合格率",
-        "TC-06": "30 台设备 10 Hz 十分钟及 P99",
+        "TC-06/remaining": "30 台设备 10 Hz 十分钟及 P99",
         "TC-07/remaining": "外部进程终止与断流组合",
-        "TC-08": "撤权隔离及下游控制请求计数",
+        "TC-08/remaining": "撤权隔离及下游控制请求计数",
         "TC-09/remaining": "逐请求跨层独立对账",
     },
     "energy_manager": {},
@@ -968,11 +991,17 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
         ),
     },
     "energy_evaluator": {
+        "TC-01": ("tests/energy_evaluator/test_service.py",),
         "TC-02": ("tests/energy_evaluator/test_response.py",),
         "TC-03": ("tests/energy_evaluator/test_evaluation.py",),
-        "TC-04": ("tests/energy_evaluator/test_history.py",),
+        "TC-04": (
+            "tests/energy_evaluator/test_history.py",
+            "tests/energy_evaluator/test_queries.py",
+        ),
         "TC-05": ("tests/energy_evaluator/test_ledger.py",),
-        "TC-07": ("tests/energy_evaluator/test_ingest.py",),
+        "TC-06": ("tests/energy_evaluator/test_capacity.py",),
+        "TC-07": ("tests/energy_evaluator/test_ingest.py", "tests/energy_evaluator/test_crash.py"),
+        "TC-08": ("tests/energy_evaluator/test_service.py",),
         "TC-09": ("tests/energy_evaluator/test_service.py",),
     },
     "energy_manager": {

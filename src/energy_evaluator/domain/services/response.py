@@ -183,6 +183,9 @@ def evaluate_step(samples: list[Sample], start: int, rule: StepRule) -> Response
     }
     if wind is not None:
         metrics.update(wind_mean=wind[0], turbulence=wind[1], wind_trend=wind[2])
+    # 失效风速不是无响应证据。保留已测得的响应量，缺项不得按超时判罚。
+    if any(s.wind is None or not isfinite(s.wind) for s in observed):
+        return Response("INCOMPLETE", False, metrics)
     failures = frozenset(
         k for k in ("delay_s", "rise_time_s", "settling_time_s") if complete and metrics[k] is None
     )

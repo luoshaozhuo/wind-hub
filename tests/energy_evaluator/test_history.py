@@ -10,7 +10,6 @@ import pytest
 from contracts import configuration_pb2 as config
 from contracts import energy_evaluator_pb2 as pb
 from contracts import storage_service_pb2 as storage
-from contracts import storage_service_pb2_grpc as wire
 from core.infrastructure.runtime_config import CurrentRuntimeConfig, RuntimeBootstrap
 from energy_evaluator.application.use_cases.access import Grant
 from energy_evaluator.infrastructure.adapters.inbound.business import DeviceSource
@@ -29,17 +28,28 @@ pytestmark = pytest.mark.module
 async def test_history_replay(tmp_path: Path) -> None:
     token = "x" * 32
 
-    class Source(wire.StorageServiceServicer):
+    failure = ""
+    pages: list[str] = []
+
+    class Source:
         async def QuerySamples(self, request, context):  # noqa: N802
             assert dict(context.invocation_metadata())["authorization"] == "Bearer " + token
             selector = request.filter
             assert selector.data_level == storage.STORAGE_DATA_LEVEL_BUSINESS
             assert selector.wind_farm_id == "farm"
             assert selector.device_ids == ["wtg_001"]
+            pages.append(request.page_token)
+            if failure == "outage":
+                await context.abort(grpc.StatusCode.UNAVAILABLE, "offline")
+            if failure == "empty":
+                return storage.QuerySamplesResponse(complete=False, next_page_token="later")
             result = storage.QuerySamplesResponse(
                 complete=bool(request.page_token),
                 next_page_token="" if request.page_token else "next",
             )
+            if failure == "cycle" and request.page_token:
+                result.complete = False
+                result.next_page_token = "next"
             group = result.groups.add(
                 wind_farm_id="farm",
                 device_id="wtg_001",
@@ -58,7 +68,19 @@ async def test_history_replay(tmp_path: Path) -> None:
             return result
 
     provider = grpc.aio.server()
-    wire.add_StorageServiceServicer_to_server(Source(), provider)
+    handler = grpc.unary_unary_rpc_method_handler(
+        Source().QuerySamples,
+        request_deserializer=storage.QuerySamplesRequest.FromString,
+        response_serializer=storage.QuerySamplesResponse.SerializeToString,
+    )
+    provider.add_generic_rpc_handlers(
+        (
+            grpc.method_handlers_generic_handler(
+                storage.DESCRIPTOR.services_by_name["StorageService"].full_name,
+                {"QuerySamples": handler},
+            ),
+        )
+    )
     port = provider.add_insecure_port("127.0.0.1:0")
     await provider.start()
     try:
@@ -114,11 +136,45 @@ async def test_history_replay(tmp_path: Path) -> None:
                 )
                 replay = Replays(service, History(f"127.0.0.1:{port}", token))
                 try:
+                    for mode, error in (
+                        ("outage", RuntimeError),
+                        ("empty", ValueError),
+                        ("cycle", ValueError),
+                    ):
+                        failure = mode
+                        with pytest.raises(error):
+                            await asyncio.wait_for(asyncio.to_thread(replay.start, req, access), 5)
+                        assert ledger.detail("farm", old) == detail
+                        assert position(ledger, feed.source, 0) == before
+                    failure = ""
+
+                    def check() -> None:
+                        if pages:
+                            raise PermissionError
+
+                    pages.clear()
+                    with pytest.raises(PermissionError):
+                        await asyncio.to_thread(replay.start, req, access, recheck=check)
+                    assert pages == ["", "next"]
+                    assert not ledger.db.execute(
+                        "SELECT 1 FROM ee_batch WHERE mode='REPLAY'"
+                    ).fetchone()
+                    assert not ledger.db.execute("SELECT 1 FROM ee_request").fetchone()
+                    pages.clear()
                     accepted = await asyncio.to_thread(replay.start, req, access)
                     assert replay.start(req, access) == accepted
+                    assert pages == ["", "next"]
                     req.replay_mode = "SPECIFIED"
                     with pytest.raises(ConflictError):
                         replay.start(req, access)
+                    req.replay_mode = "ORIGINAL"
+                    req.request_id = "r2"
+                    async with asyncio.timeout(5):
+                        while replay.get(accepted.key, access).state in {"QUEUED", "RUNNING"}:
+                            await asyncio.sleep(0.01)
+                    another = await asyncio.to_thread(replay.start, req, access)
+                    assert another.key != accepted.key
+                    assert pages == ["", "next", "", "next"]
                 finally:
                     await asyncio.to_thread(replay.close)
                 status = replay.get(pb.ReplayKey(farm_id="farm", start_request_id="r"), access)
@@ -132,6 +188,16 @@ async def test_history_replay(tmp_path: Path) -> None:
                 )
                 assert ledger.db.execute("SELECT result_id FROM ee_selection").fetchone()[0] == old
                 assert position(ledger, feed.source, 0) == before
+                assert replay.get(another.key, access).state == "COMPLETED"
+                other = ledger.db.execute(
+                    "SELECT id FROM ee_event WHERE batch_id=?", (another.key.batch_id,)
+                ).fetchone()[0]
+                first, second = ledger.detail("farm", new), ledger.detail("farm", other)
+                assert first.summary.metrics and first.summary.metrics == second.summary.metrics
+                assert first.evidence_refs == second.evidence_refs
+                assert first.summary.event_id == second.summary.event_id
+                assert first.summary.original_verdict == second.summary.original_verdict == "PASS"
+                assert ledger.detail("farm", old) == detail
             finally:
                 for consumer in service.consumers.values():
                     await consumer.client.stop()

@@ -3,6 +3,8 @@
 预批 plan.json 存在受保护目录，含 SOURCE_SHA、executor、reviewer、runner、approval
 及 runs（29 个 模块.项名 → {command, expected_nodes}）。执行端在证据根提供每项
 <模块.项名>.run.json，含 SOURCE_SHA、key、command、exit、output、report，路径相对根。
+执行回执同时绑定 plan_sha256、output_sha256、report_sha256，按原始字节计算。
+执行端用 python -m scripts.gate_capture --help 查看采集入口。
 报告为冻结格式的单 testsuite，原始输出须由复核人逐项审阅。禁止执行包内命令。
 
 复核席 attest ROOT --plan PLAN --receipt FIRST 生成四份评审清单、索引及外部回执。
@@ -57,7 +59,10 @@ def _index(root: Path, sha: str, plan: dict[str, Any], plan_digest: str) -> str:
             nodes = [row[2] for row in gate._stage_nodes(report)]
             digest, log = gate._digest(report), gate._digest(output)
             if (
-                actual["SOURCE_SHA"] != sha
+                actual["plan_sha256"] != plan_digest
+                or actual["output_sha256"] != log
+                or actual["report_sha256"] != digest
+                or actual["SOURCE_SHA"] != sha
                 or actual["key"] != key
                 or type(actual["exit"]) is not int
                 or actual["exit"] != 0

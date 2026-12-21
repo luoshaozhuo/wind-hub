@@ -124,3 +124,95 @@ def test_price_window_boundaries() -> None:
     }
     with pytest.raises(ValueError, match="价窗重叠"):
         price_windows(clock, contract, True, [(9, 20, 0, 2), (0, 10, 0, 1)])
+
+
+def test_month_boundary_and_overlapping_clauses() -> None:
+    """自然月交界前后各一小时，同表两条款重复命中只计一次。"""
+    from dataclasses import replace
+    from datetime import UTC, datetime
+
+    from energy_evaluator.domain.services.continuous import Continuous, Meter
+    from energy_evaluator.domain.services.statistics import Statistics
+
+    edge = int(datetime(2026, 2, 1, tzinfo=UTC).timestamp()) * 1000
+    hour = 3600000
+    left, right = edge - hour, edge + hour
+    january, march = edge - 31 * 24 * hour, edge + 28 * 24 * hour
+    contract = Settlement(
+        "month", (), "UTC", True, 1, "energy", None, None, "CNY", "actual", 1000, 1000, "export", ()
+    )
+    plan = Continuous(
+        Timing(january, march, 0, hour),
+        contract,
+        "wt",
+        "meter",
+        {"active": "actual", "set": "target"},
+        2 * hour,
+        "HOLD",
+        1,
+        1,
+        0.5,
+        None,
+        None,
+        None,
+        {(january, march): (Price(0, 1000000),)},
+    )
+    values: dict[str, float | None] = {"actual": 12.0, "target": 10.0}
+    stats = Statistics(["duration_s", "violation_energy_kwh"], "ALL")
+    for rule in ("clause1", "clause2"):
+        meter = Meter()
+        idle: dict[str, float | None] = {"actual": 0.0, "target": 0.0}
+        periods = []
+        for tick in range(january, march, hour):
+            first = values if left <= tick < right else idle
+            last = values if left <= tick + hour < right else idle
+            periods.extend(
+                meter.advance(plan, tick, tick + hour, first, last, str(tick), str(tick + hour))
+            )
+        assert [e.detail.end_ms for e in periods] == [edge, march]
+        assert all(e.detail.original_verdict == "FAIL" for e in periods)
+        assert [e.detail.estimated_amount_decimal for e in periods] == ["0.01", "0.01"]
+        energy = [
+            next(m.value for m in e.detail.metrics if m.name == "actual_energy_kwh")
+            for e in periods
+        ]
+        assert energy == [12, 12]
+        for event in periods:
+            assert len(event.intervals) == 1
+            a, b, origin, x, y, digest = event.intervals[0]
+            assert b - a == hour and origin == left and y - x == 12
+            stats.observe(
+                "wt",
+                event.detail.start_ms,
+                event.detail.end_ms,
+                "batch",
+                event.detail.original_verdict,
+                rule,
+                "continuous",
+                "meter",
+                [(a, b, x, y, digest)],
+                {},
+            )
+    stats.finish()
+    assert stats.sums["ALL", "duration_s"] == 7200
+    assert stats.sums["ALL", "violation_energy_kwh"] == 24
+
+    single = replace(
+        plan,
+        timing=Timing(left, right, 0, hour),
+        tariffs={(left, right): (Price(0, 1000000),)},
+        settlement=replace(contract, cycle="contract", period_edges_ms=(left, right)),
+    )
+
+    def assess(policy: Continuous, value: float | None):
+        row = {"actual": value, "target": 10.0}
+        return Meter().advance(policy, left, right, row, row, "a", "b")[0].detail
+
+    missing = assess(replace(single, tariffs={}), 12)
+    assert missing.reason == "MISSING_PRICE" and not missing.estimated_amount_decimal
+    incomplete = assess(single, None)
+    assert incomplete.original_verdict == "INCOMPLETE" and not incomplete.estimated_amount_decimal
+    assert next(m for m in incomplete.metrics if m.name == "actual_energy_kwh").value is None
+    priced = assess(single, 12)
+    assert priced.estimated_amount_decimal == "0.02"
+    assert not missing.estimated_amount_decimal and not incomplete.estimated_amount_decimal

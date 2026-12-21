@@ -34,7 +34,11 @@ class History:
     ) -> Iterator[tuple[int, dict[str, float | None], str]]:
         """固定单机、点表、点集和半开范围，拒绝版本漂移或伪造终页。"""
         if (
-            selector.data_level != storage.STORAGE_DATA_LEVEL_BUSINESS
+            not selector.HasField("start_time")
+            or not selector.HasField("end_time")
+            or selector.start_time.ToNanoseconds() >= selector.end_time.ToNanoseconds()
+            or len(selector.point_ids) != len(signals)
+            or selector.data_level != storage.STORAGE_DATA_LEVEL_BUSINESS
             or len(selector.device_ids) != 1
             or not selector.wind_farm_id
             or not selector.point_table_id
@@ -54,6 +58,8 @@ class History:
                 page = stub.QuerySamples(request, metadata=self._metadata, timeout=10)
                 if page.complete == bool(page.next_page_token) or page.next_page_token in seen:
                     raise ValueError("历史分页不完整或游标重复")
+                if not page.complete and not any(group.rows for group in page.groups):
+                    raise ValueError("历史游标没有推进样本")
                 for group in page.groups:
                     if (
                         group.wind_farm_id != selector.wind_farm_id

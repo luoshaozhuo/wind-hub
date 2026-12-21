@@ -25,7 +25,7 @@ from energy_evaluator.infrastructure.adapters.outbound.ledger import (
     Snapshot,
     digest,
 )
-from evaluation_rules import check_evaluation
+from evaluation_rules import check_evaluation, register_interval
 
 
 @dataclass(frozen=True)
@@ -53,6 +53,14 @@ def prepare(
     rules = {r.id: r for r in config.rules}
     bases = {b.id: b for b in config.bases}
     descriptors = {s.delivery_id: s for s in config.sources}
+    if (
+        len(rules) != len(config.rules)
+        or len(bases) != len(config.bases)
+        or len(descriptors) != len(config.sources)
+        or len({t.id for t in config.tasks}) != len(config.tasks)
+    ):
+        raise ValueError("评价配置标识重复")
+    intervals: dict[tuple[str, str, str, str, str], list[tuple[int, int]]] = {}
     feeds: dict[tuple[str, str], Feed] = {}
     for task in config.tasks:
         if not task.enabled:
@@ -65,11 +73,22 @@ def prepare(
         )
         rule = rules[task.rule_id]
         snapshot = Snapshot(bases[rule.basis_id], rule, task, f"{rule.algorithm_id}-v1")
-        check_evaluation(evaluation_fields(snapshot.basis, rule, task))
+        fields = evaluation_fields(snapshot.basis, rule, task)
+        check_evaluation(fields)
+        if snapshot.basis.farm_id != config.farm_id or task.service_id != config.service_id:
+            raise ValueError("评价任务或依据归属不一致")
         for name, device in devices.items():
             if feed.devices.setdefault(name, device) != device:
                 raise ValueError("同一主题存在冲突设备身份")
         for target in task.options.target_ids:
+            scope = (
+                snapshot.basis.document_key,
+                rule.clause_id,
+                rule.algorithm_id,
+                task.options.target_scope,
+                target,
+            )
+            register_interval(intervals.setdefault(scope, []), fields.start, fields.end)
             source = source_device(snapshot, target)
             if source not in devices:
                 raise ValueError("目标未绑定分发")

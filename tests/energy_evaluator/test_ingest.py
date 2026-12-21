@@ -50,11 +50,17 @@ def setup_config() -> cfg.EnergyEvaluatorServiceConfig:
     pred.comparison = "LE"
     pred.threshold.number = 0.2
     pred.threshold.unit = "s"
+    # 两项独立考核使用不同条款，同一条款的重叠依据在发布时必须拒绝。
+    rule.clause_id = "first"
+    other = c.rules.add()
+    other.CopyFrom(rule)
+    other.id = "r2"
+    other.clause_id = "second"
     for name in ("a", "b"):
         task = c.tasks.add(
             id=name,
             service_id="ee",
-            rule_id="r",
+            rule_id="r" if name == "a" else "r2",
             enabled=True,
             start_on_boot=True,
             kafka_delivery_id="k",
@@ -112,7 +118,7 @@ def test_recovery(tmp_path: Path) -> None:
             assert handler.consume(feed, 0, end - 1, key, record(end - 1)) == end
             with pytest.raises(ConflictError):
                 handler.consume(feed, 0, end + 1, key, record(9))
-            assert position(ledger, feed.source, 0)[0] == end
+            assert (saved := position(ledger, feed.source, 0)) is not None and saved[0] == end
             assert ledger.db.execute("SELECT count(*) FROM ee_pending").fetchone()[0] == 2
             events = list(ledger.db.execute("SELECT id FROM ee_event"))
             assert len(events) == (2 if end == 9 else 0)
@@ -221,8 +227,70 @@ async def test_kafka_group_recovers_pending_window(tmp_path: Path) -> None:
                         await asyncio.wait_for(runner, 10)
                     assert consumer.processed == end - start
                     assert 0 < consumer.peak <= 3
-                    assert position(ledger, feed.source, 0)[0] == end
+                    assert (saved := position(ledger, feed.source, 0)) is not None and saved[
+                        0
+                    ] == end
                     events = list(ledger.db.execute("SELECT original FROM ee_event"))
                     assert [e[0] for e in events] == (["PASS", "PASS"] if end == 9 else [])
     finally:
         down_stack(stack)
+
+
+@pytest.mark.asyncio
+@pytest.mark.reliability
+async def test_late_assignment_does_not_restore_revoked_partition(tmp_path: Path) -> None:
+    import asyncio
+    from unittest.mock import AsyncMock, Mock
+
+    from aiokafka import TopicPartition
+
+    from energy_evaluator.infrastructure.adapters.inbound.kafka import Consumer
+
+    config = setup_config()
+    source = DeviceSource(
+        "collector",
+        frozenset({"task"}),
+        "dev_" + "b" * 64,
+        "pt_" + "a" * 64,
+        "wind_turbine",
+        POINTS,
+    )
+    feed = prepare(config, {"k": {"wtg_001": source}}, "test")[("c", "topic")]
+    tp = TopicPartition("topic", 0)
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def late(_: TopicPartition) -> None:
+        entered.set()
+        await release.wait()
+
+    with closing(Ledger(tmp_path / "assign.db")) as ledger:
+        tasks = Tasks(ledger, config, lambda *_: None)
+        handler = Ingestion(tasks, "h")
+        consumer = Consumer(feed, ("localhost:9092",), 3, handler, asyncio.Lock())
+        client = consumer.client
+        try:
+            fake = Mock()
+            fake.beginning_offsets = AsyncMock(return_value={tp: 0})
+            fake.end_offsets = AsyncMock(return_value={tp: 9})
+            fake.committed = late
+            consumer.client = fake
+            async with asyncio.timeout(5):
+                assignment = asyncio.create_task(consumer.on_partitions_assigned({tp}))
+                await entered.wait()
+                await consumer.on_partitions_revoked({tp})
+                release.set()
+                await assignment
+            fake.seek.assert_not_called()
+            assert not consumer.active and not consumer._assigned.is_set()
+            handler.consume(feed, 0, 0, b"farm:wtg_001", record(0))
+            fake.committed = AsyncMock(return_value=4)
+            await consumer.on_partitions_assigned({tp})
+            fake.seek.assert_called_once_with(tp, 1)
+            await consumer.on_partitions_revoked({tp})
+            fake.beginning_offsets = AsyncMock(return_value={tp: 2})
+            await consumer.on_partitions_assigned({tp})
+            assert isinstance(consumer.failed, ConflictError) and not consumer.active
+            fake.seek.assert_called_once_with(tp, 1)
+            assert (saved := position(ledger, feed.source, 0)) is not None and saved[0] == 1
+        finally:
+            await client.stop()
