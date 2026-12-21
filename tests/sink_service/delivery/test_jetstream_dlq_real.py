@@ -11,6 +11,7 @@ from uuid import uuid4
 import nats
 import pytest
 from nats.js.api import DiscardPolicy, StorageType, StreamConfig
+
 from sink_service.application.reliable_engine import ReliableDeliveryEngine
 from sink_service.domain.value_objects.delivery_definition import DeliveryDefinition
 from sink_service.infrastructure.adapters.inbound.reliable_message import (
@@ -18,7 +19,6 @@ from sink_service.infrastructure.adapters.inbound.reliable_message import (
     JetStreamMessage,
 )
 from sink_service.infrastructure.reliable_runtime import CurrentReliableDeliveryRuntime
-
 from tests.fixtures.services import r5_stack
 
 pytestmark = [pytest.mark.module, pytest.mark.functional, pytest.mark.real_service]
