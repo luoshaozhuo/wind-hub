@@ -546,3 +546,196 @@ def test_stage_receipt_rejects_changed_results(tmp_path: Path) -> None:
         report.write_text(changed)
         log.write_text(log.read_text().replace(old, ci_gate._digest(report)))
         assert ci_gate._stage(*args, execute=False) == "FAIL"
+
+
+def test_failure_receipt_preserves_duplicate_case_events(tmp_path: Path) -> None:
+    xml = (
+        '<testsuite tests="1" failures="1" errors="1">'
+        '<testcase name="same"><failure/></testcase>'
+        '<testcase name="same"><error/></testcase></testsuite>'
+    )
+    command = ci_gate._python(
+        "-c", "import sys;open(sys.argv[1],'w').write(sys.argv[2])", "{report}", xml
+    )
+    args = (tmp_path, "storage_service", "a" * 40, "tests", [command])
+    assert ci_gate._stage(*args, execute=True) == "FAIL"
+    receipt = json.loads((tmp_path / "tests-0.receipt.json").read_bytes())
+    assert receipt["reason"] == "inconsistent JUnit totals"
+    assert receipt["status"] == "FAIL"
+    assert (tmp_path / "tests-0.xml").read_text() == xml
+    assert ci_gate._stage(*args, execute=False) == "FAIL"
+
+
+def test_independent_seals_and_replay(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """只替换隔离样例的命令计划，实际产生、独立移交并回读两份摘要。"""
+    import hashlib
+
+    from scripts import gate_review
+
+    gate = gate_review.gate
+    sha = "1" * 40
+    root = tmp_path / "evidence"
+    root.mkdir()
+    first, second = tmp_path / "first", tmp_path / "second"
+    plan = tmp_path / "approved.json"
+    monkeypatch.setattr(gate, "_clean_revision", lambda: sha)
+    monkeypatch.setenv("WIND_GATE_SOURCE", sha)
+    monkeypatch.setenv("WIND_GATE_NODES", str(root / "nodes"))
+    monkeypatch.delenv(gate_review.FIRST, raising=False)
+    monkeypatch.delenv(gate_review.SECOND, raising=False)
+    runs = {}
+    for module, items in gate._REVIEWS.items():
+        for item in items:
+            key = f"{module}.{item}"
+            command = f"check {key}"
+            runs[key] = {"command": command, "expected_nodes": [key]}
+            (root / f"{key}.xml").write_text(
+                f'<testsuite source="{sha}" name="{key}" command="{command}" tests="1">'
+                f'<testcase name="{key}"/></testsuite>'
+            )
+            (root / f"{key}.log").write_text(f"{key} passed")
+            (root / f"{key}.run.json").write_text(
+                json.dumps(
+                    {
+                        "SOURCE_SHA": sha,
+                        "key": key,
+                        "command": command,
+                        "exit": 0,
+                        "output": f"{key}.log",
+                        "report": f"{key}.xml",
+                    }
+                )
+            )
+    assert len(runs) == 29
+    plan.write_text(
+        json.dumps(
+            {
+                "SOURCE_SHA": sha,
+                "executor": "test",
+                "reviewer": "review",
+                "runner": "isolated",
+                "approval": "example",
+                "runs": runs,
+            }
+        )
+    )
+    with pytest.raises(ValueError):
+        gate_review.process("attest", root, plan, root / "first")
+    log = root / "deployment.design.log"
+    original = log.read_bytes()
+    log.write_bytes((root / "deployment.engine.log").read_bytes())
+    with pytest.raises(ValueError):
+        gate_review.process("attest", root, plan, first)
+    assert not first.exists()
+    log.write_bytes(original)
+    gate_review.process("attest", root, plan, first)
+    index = root / "attestation.json"
+    manifest = root / "modules.json"
+    digest = json.loads(first.read_bytes())["sha256"]
+    assert digest == hashlib.sha256(index.read_bytes()).hexdigest()
+    with pytest.raises(ValueError):
+        gate.module_gate("core", "all", manifest)
+    monkeypatch.setenv(gate_review.FIRST, digest)
+
+    sample = tmp_path / "test_evidence_sample.py"
+    sample.write_text("def test_probe():\n    assert 2 + 3 == 5\n")
+
+    def fixture_plan(module: str) -> dict[str, list[list[str]]]:
+        stages = {
+            stage: []
+            if stage == "design" and module in gate._REVIEWS
+            else [gate._python("-c", f"print('{module}.{stage}')")]
+            for stage in gate._KEYS
+        }
+
+        if module == "core":
+            stages["tests"] = [
+                gate._python_module(
+                    "pytest",
+                    "-p",
+                    "scripts.gate_nodes",
+                    str(sample),
+                    "-q",
+                    "--junitxml",
+                    "{report}",
+                )
+            ]
+        return stages
+
+    monkeypatch.setattr(gate, "_plan", fixture_plan)
+    for module in gate.MODULE_SUITES:
+        review = root / f"{module}.json" if module in gate._REVIEWS else None
+        assert gate.module_gate(module, "all", manifest, review)
+    assert len(json.loads(manifest.read_bytes())) == 15
+    gate_review.process("manifest", root, plan, second)
+    with pytest.raises(ValueError):
+        gate_review.process("verify", root, None, None)
+    approved = json.loads(second.read_bytes())
+    assert approved["sha256"] == hashlib.sha256(manifest.read_bytes()).hexdigest()
+    assert approved["attestation_sha256"] == digest
+    monkeypatch.setenv(gate_review.SECOND, approved["sha256"])
+    gate_review.process("verify", root, None, None)
+    gate_review.verify(root, first, second, tmp_path / "check")
+    assert json.loads((tmp_path / "check").read_bytes())["result"] == "PASS"
+    with pytest.raises(ValueError):
+        gate_review.verify(root, second, first, tmp_path / "swapped")
+    assert json.loads((tmp_path / "swapped").read_bytes())["result"] == "FAIL"
+    for path in (
+        log,
+        index,
+        manifest,
+        next(root.glob("core-*/tests-0.log")),
+        next((root / "nodes").glob("core-*-tests-0.json")),
+        root / "architecture.json",
+        root / "architecture.ARCH-01.run.json",
+    ):
+        raw = path.read_bytes()
+        path.write_bytes(raw + b" ")
+        with pytest.raises(ValueError):
+            gate_review.process("verify", root, None, None)
+        path.write_bytes(raw)
+    monkeypatch.delenv(gate_review.FIRST)
+    with pytest.raises(ValueError):
+        gate_review.verify(root, first, second, tmp_path / "missing")
+    assert json.loads((tmp_path / "missing").read_bytes())["result"] == "BLOCKED"
+    with pytest.raises(ValueError):
+        gate_review.process("verify", root, None, None)
+
+
+def test_release_single_inventory_and_worst_verdict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from scripts import gate_nodes
+
+    monkeypatch.setenv("WIND_GATE_NODES", str(tmp_path))
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    command = ["pytest", "-p", "scripts.gate_nodes", "tests", "--collect-only", "-q"]
+    inventory = {
+        "source": "sha",
+        "command": command,
+        "collection": True,
+        "exit": 0,
+        "selected": 2,
+        "nodes": {"n": "software", "h": "hardware"},
+    }
+    (tmp_path / "inventory.json").write_text(json.dumps(inventory))
+    with pytest.raises(ValueError, match="Release owns"):
+        ci_gate.release_gate("all")
+    for i, status in enumerate(("FAIL", "PASS", "BLOCKED")):
+        (tmp_path / f"{i}.json").write_text(
+            json.dumps(
+                {
+                    "source": "sha",
+                    "collection": False,
+                    "exit": int(status == "FAIL"),
+                    "selected": 1,
+                    "nodes": {"n": status},
+                }
+            )
+        )
+    assert gate_nodes.reconcile(tmp_path, "sha") == {"n": "FAIL", "h": "HARDWARE_NOT_RUN"}
+    with pytest.raises(ValueError, match="mixed"):
+        gate_nodes.reconcile(tmp_path, "other")
+    (tmp_path / "duplicate.json").write_text(json.dumps(inventory))
+    with pytest.raises(ValueError, match="one full"):
+        gate_nodes.reconcile(tmp_path, "sha")

@@ -6,13 +6,14 @@ import json
 import os
 import sys
 import time
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 import pytest
 
 _STATUS = ("PASS", "BLOCKED", "FAIL")
 _results: dict[str, str] = {}
+_events: dict[str, list[dict[str, str]]] = defaultdict(list)
 
 
 def pytest_runtest_logreport(report: pytest.TestReport) -> None:
@@ -26,9 +27,12 @@ def pytest_runtest_logreport(report: pytest.TestReport) -> None:
         )
     elif report.skipped or hasattr(report, "wasxfail"):
         state = "BLOCKED"
-    elif report.when == "call":
-        state = "PASS"
     else:
+        state = "PASS"
+    _events[report.nodeid].append(
+        {"phase": report.when, "state": state, "detail": str(report.longrepr or "")}
+    )
+    if state == "PASS" and report.when != "call":
         return
     _results[report.nodeid] = max(state, _results.get(report.nodeid, "PASS"), key=_STATUS.index)
 
@@ -43,6 +47,8 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
         "command": sys.argv,
         "exit": exitstatus,
         "collection": collection,
+        "events": _events,
+        "selected": len(session.items),
         "nodes": {
             item.nodeid: ("hardware" if item.get_closest_marker("hardware") else "software")
             if collection
@@ -50,21 +56,28 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
             for item in session.items
         },
     }
-    with (directory / f"{os.getpid()}-{time.time_ns()}.json").open("x") as stream:
+    name = os.environ.get("WIND_GATE_NODE_FILE", f"{os.getpid()}-{time.time_ns()}.json")
+    if Path(name).name != name or not name.endswith(".json"):
+        raise ValueError("invalid node output name")
+    with (directory / name).open("x") as stream:
         json.dump(payload, stream)
 
 
-def reconcile(directory: Path, source: str) -> dict[str, str]:
+def reconcile(directory: Path, source: str, *, explain: bool = False) -> dict[str, str]:
     """完整收集必须唯一。未运行的硬件单列，不把软件资格延伸至硬件。"""
     states: dict[str, str] = {}
     inventory: dict[str, str] = {}
+    history: dict[str, list[str]] = defaultdict(list)
     for path in sorted(directory.glob("*.json")):
         data = json.loads(path.read_text())
         if data["source"] != source or not source:
             raise ValueError("mixed candidates")
+        if data["selected"] != len(data["nodes"]):
+            raise ValueError("duplicate or missing node identity")
         if data["collection"]:
             if (
                 inventory
+                or set(data["nodes"].values()) - {"hardware", "software"}
                 or data["exit"]
                 or not data["nodes"]
                 or data["command"][1:]
@@ -78,8 +91,26 @@ def reconcile(directory: Path, source: str) -> dict[str, str]:
             ):
                 raise ValueError("runner failure")
             for node, status in data["nodes"].items():
+                history[node].append(status)
                 states[node] = max(states.get(node, "PASS"), status, key=_STATUS.index)
-    if not inventory or states.keys() - inventory.keys():
+    unknown = states.keys() - inventory.keys()
+    if explain:
+        repeated = {k: v for k, v in history.items() if len(v) > 1}
+        mixed = {k: v for k, v in repeated.items() if len(set(v)) > 1}
+        print(
+            json.dumps(
+                {
+                    "collected": len(inventory),
+                    "executed": len(states),
+                    "unknown": sorted(unknown),
+                    "missing": sorted(inventory.keys() - states.keys()),
+                    "repeated": repeated,
+                    "mixed": mixed,
+                }
+            ),
+            file=sys.stderr,
+        )
+    if not inventory or unknown:
         raise ValueError("missing collection or unknown nodes")
     return {
         n: states.get(n, "HARDWARE_NOT_RUN" if kind == "hardware" else "NOT_RUN")
@@ -88,7 +119,7 @@ def reconcile(directory: Path, source: str) -> dict[str, str]:
 
 
 if __name__ == "__main__":
-    results = reconcile(Path(sys.argv[1]), sys.argv[2])
+    results = reconcile(Path(sys.argv[1]), sys.argv[2], explain=True)
     for node, state in sorted(results.items()):
         print(f"{state}\t{node}")
     print(Counter(results.values()), file=sys.stderr)

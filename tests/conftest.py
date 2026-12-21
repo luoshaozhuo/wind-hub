@@ -168,9 +168,9 @@ def redis_service(request: pytest.FixtureRequest) -> str:
 @pytest.fixture(scope="session")
 def nats_service() -> Iterator[str]:
     """Provide a real NATS endpoint, owning only the test container we create."""
+    import asyncio
     import os
     import secrets
-    import socket
     import subprocess
     import time
 
@@ -189,7 +189,8 @@ def nats_service() -> Iterator[str]:
         "--detach",
         "--rm",
         "--pull=never",
-        "--publish-all",
+        "--publish",
+        "127.0.0.1::4222",
         "--name",
         container_name,
         "nats:2.10",
@@ -208,16 +209,36 @@ def nats_service() -> Iterator[str]:
             check=True,
         )
         port = int(published.stdout.strip().splitlines()[0].rsplit(":", 1)[-1])
-        deadline = time.monotonic() + 15
-        while time.monotonic() < deadline:
+        endpoint = f"nats://127.0.0.1:{port}"
+
+        import nats
+
+        async def ready() -> None:
+            async with asyncio.timeout(3):
+                client = await nats.connect(endpoint, allow_reconnect=False, connect_timeout=1)
+                try:
+                    await client.jetstream(timeout=1).account_info()
+                finally:
+                    await client.close()
+
+        start = time.monotonic()
+        while time.monotonic() - start < 15:
             try:
-                with socket.create_connection(("127.0.0.1", port), timeout=1):
-                    break
-            except OSError:
+                asyncio.run(ready())
+                break
+            except (OSError, nats.errors.Error) as exc:
+                print(endpoint, round(time.monotonic() - start, 2), repr(exc))
                 time.sleep(0.2)
         else:
-            pytest.skip("BLOCKED: managed real NATS did not become reachable")
-        yield f"nats://127.0.0.1:{port}"
+            state = subprocess.run(
+                ["docker", "inspect", "--format", "{{.State.Status}}", container_id],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            pytest.skip(f"BLOCKED: managed JetStream not ready: {endpoint} {state.stdout.strip()}")
+        yield endpoint
     finally:
         subprocess.run(
             ["docker", "rm", "-f", container_id],

@@ -13,7 +13,14 @@ pytestmark = [pytest.mark.module, pytest.mark.functional]
 
 
 @pytest.fixture
-def session(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+def initial_password() -> str:
+    return secrets.token_urlsafe()
+
+
+@pytest.fixture
+def session(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, initial_password: str
+) -> Iterator[TestClient]:
     origin = "https://testserver"
     key = tmp_path / "secret"
     key.write_text(secrets.token_hex(32))
@@ -25,7 +32,7 @@ def session(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestCli
         for name in ("work", "audit", "business", "artifact", "backup", "staging")
     }
     config.update(origin=origin, identity_secret_ref=str(key), original_path=str(original))
-    password = secrets.token_urlsafe()
+    password = initial_password
     monkeypatch.setenv("WINDHUB_INITIAL_PASSWORD", password)
     with TestClient(create_app(config), base_url=origin) as client:
         client.headers["Origin"] = origin
@@ -179,3 +186,72 @@ def test_runtime_read_does_not_serialize_sessions(
         finally:
             release.set()
         assert pending.result(3).status_code == 200
+
+
+@pytest.mark.parametrize(("change", "expected"), [("none", 200), ("owner", 409), ("revoke", 401)])
+def test_command_wait_releases_lock_and_rechecks_owner(
+    session: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    change: str,
+    expected: int,
+    initial_password: str,
+) -> None:
+    """远端等待期间另一独立会话仍可访问，归属变化时拒绝旧结果。"""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from web_server.infrastructure.adapters.inbound import runtime
+
+    first = dict(session.cookies)
+    calls = []
+    session.cookies.clear()
+    second = session.post("/api/v1/sessions", json={"id": "admin", "password": initial_password})
+    assert second.status_code == 200 and dict(session.cookies) != first
+    state = session.app.state
+    state.config["bindings"] = {"f": [{"id": "svc", "service": "commander"}]}
+    with state.db as db:
+        db.execute(
+            "INSERT INTO operation VALUES(?,?,?,?,?,?,?,?,NULL)",
+            ("web", "op", "admin", "POST /api/v1/commands", "f", "abc", "pending", 1),
+        )
+        db.execute(
+            "INSERT INTO operation_item VALUES(?,?,?,?,?,?,?,?)",
+            ("web", "op", "command", "device", "request", "svc", "pending", b"cmd"),
+        )
+    entered, release = Event(), Event()
+
+    def slow(target: dict[str, object], key: str) -> dict[str, str]:
+        calls.append(key)
+        assert target["id"] == "svc" and key == "cmd"
+        entered.set()
+        assert release.wait(6)
+        return {"command_id": key, "device_id": "device", "outcome": "accepted"}
+
+    monkeypatch.setattr(runtime, "fetch_command_result", slow)
+    with ThreadPoolExecutor(2) as pool:
+        pending = pool.submit(
+            session.get,
+            "/api/v1/commands/cmd",
+            params={"farm_id": "f"},
+            headers={"cookie": "; ".join(f"{k}={v}" for k, v in first.items())},
+        )
+        try:
+            assert entered.wait(3)
+            assert pool.submit(session.get, "/api/v1/sessions/current").result(3).status_code == 200
+            if change == "revoke":
+                revoked = pool.submit(
+                    session.delete,
+                    "/api/v1/sessions/current",
+                    headers={"cookie": "; ".join(f"{k}={v}" for k, v in first.items())},
+                )
+                assert revoked.result(3).is_success
+            if change == "owner":
+                with state.db as db:
+                    db.execute("UPDATE operation_item SET target='other' WHERE op_id='op'")
+        finally:
+            release.set()
+        result = pending.result(3)
+        assert calls == ["cmd"]
+        assert result.status_code == expected, result.text
+        if expected == 200:
+            assert result.json()["command_id"] == "cmd"

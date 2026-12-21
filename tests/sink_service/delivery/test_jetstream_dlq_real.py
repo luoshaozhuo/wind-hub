@@ -11,13 +11,14 @@ from uuid import uuid4
 import nats
 import pytest
 from nats.js.api import DiscardPolicy, StorageType, StreamConfig
-
+from sink_service.application.reliable_engine import ReliableDeliveryEngine
 from sink_service.domain.value_objects.delivery_definition import DeliveryDefinition
 from sink_service.infrastructure.adapters.inbound.reliable_message import (
     BoundedPull,
     JetStreamMessage,
 )
 from sink_service.infrastructure.reliable_runtime import CurrentReliableDeliveryRuntime
+
 from tests.fixtures.services import r5_stack
 
 pytestmark = [pytest.mark.module, pytest.mark.functional, pytest.mark.real_service]
@@ -69,6 +70,7 @@ async def _exercise_dead_letter(
             cleanup.push_async_callback(consumer.unsubscribe)
         published = await js.publish(source, payload)
         runtime = object.__new__(CurrentReliableDeliveryRuntime)
+        ReliableDeliveryEngine.__init__(runtime, runtime)
         runtime._client = client
         runtime._definition = DeliveryDefinition("test-delivery", "sink", "reliable", "START")
         runtime._nats = {"dead_letter_stream": dlq, "dead_letter_subject": dlq}
@@ -178,6 +180,7 @@ async def _restart_delivery(nats_service: str, *, lose_confirmation: bool) -> No
             sub = await js.pull_subscribe(source, durable="delivery", stream=source)
             runtime_type = StopDuringRedelivery if attempt == 1 else CurrentReliableDeliveryRuntime
             engine = object.__new__(runtime_type)
+            ReliableDeliveryEngine.__init__(engine, engine)
             engine._client = client
             engine._subscription = BoundedPull(
                 client, source, "delivery", messages=16, size=200000, wait_ms=100

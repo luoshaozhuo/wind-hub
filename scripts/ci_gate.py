@@ -245,6 +245,11 @@ def release_gate(part: str, evidence_dir: Path | None = None) -> bool:
     if evidence_dir is not None:
         # 不覆盖首发证据；同一候选的复测也必须另建目录。
         evidence_dir.mkdir(parents=True, exist_ok=False)
+    ledger = os.environ.get("WIND_GATE_NODES")
+    if ledger and "PYTEST_CURRENT_TEST" not in os.environ:
+        for path in Path(ledger).glob("*.json"):
+            if json.loads(path.read_bytes())["collection"]:
+                raise ValueError("Release owns full collection. Preserve this run and start fresh")
     static_ok = fast_gate("backend-static", "")
     collected = _run("test-collection", _python_module("pytest", "tests", "--collect-only", "-q"))
     functional, _ = _run_pytest_verdict(
@@ -498,6 +503,13 @@ def _attested(
     if not isinstance(runs, dict) or any(not isinstance(item, dict) for item in runs.values()):
         return False
     record = runs[key]
+    if "plan_sha256" in data:
+        if set(runs) != {f"{m}.{i}" for m, items in _REVIEWS.items() for i in items}:
+            return False
+        if _digest(review) != data["reviews"][key.split(".")[0]]:
+            return False
+        if _digest(_original(review.parent, key + ".run.json")) != record["run_sha256"]:
+            return False
     if any(
         other != key
         and (
@@ -573,6 +585,7 @@ def _review_result(module: str, review: Path | None, source: str | None) -> str:
             if digest in seen or digest != entry["sha256"]:
                 return "BLOCKED"
             seen.add(digest)
+            _stage_nodes(path)
             suite = ET.parse(path).getroot()
             command = entry["command"]
             if (
@@ -681,14 +694,25 @@ def _stage(
         cwd = REPO_ROOT / "src/web_admin" if command[0] == "npm" else REPO_ROOT
         binding = json.dumps([source, module, stem, str(cwd), command], ensure_ascii=False)
         log = root / f"{stem}.log"
+        ledger = os.environ.get("WIND_GATE_NODES") if "scripts.gate_nodes" in command else None
+        node_file = f"{root.name}-{stem}.json"
         if execute:
             print(binding, flush=True)
             with log.open("xb") as out:
                 out.write((binding + "\n").encode())
                 out.flush()
-                code = subprocess.run(
-                    command, cwd=cwd, stdout=out, stderr=subprocess.STDOUT, check=False
-                ).returncode
+                try:
+                    code = subprocess.run(
+                        command,
+                        cwd=cwd,
+                        stdout=out,
+                        stderr=subprocess.STDOUT,
+                        check=False,
+                        env=dict(os.environ, WIND_GATE_NODE_FILE=node_file) if ledger else None,
+                    ).returncode
+                except OSError as exc:
+                    out.write(str(exc).encode())
+                    code = 127
                 digest = _digest(report) if report.is_file() else "-"
                 out.write(f"\nreport_sha256={digest}\nexit={code}\n".encode())
             print(log.read_text(errors="replace"))
@@ -700,34 +724,60 @@ def _stage(
             return "FAIL"
         code = int(lines[-1][5:])
         status = "PASS"
+        nodes: list[list[str]] = []
+        reason = ""
         if any("{report}" in v for v in args):
-            if not report.exists() and code == 5:
-                status = "NOT_RUN"
-            elif not report.exists():
-                status = "FAIL"
+            if not report.exists():
+                reason = "missing JUnit"
+                status = "NOT_RUN" if code == 5 else "FAIL"
             else:
                 try:
                     nodes = _stage_nodes(_original(root, report.name))
-                    receipt = root / f"{stem}.receipt.json"
-                    record = {
-                        "binding": binding,
-                        "exit": code,
-                        "nodes": nodes,
-                        "log_sha256": _digest(log),
-                        "report_sha256": digest,
-                    }
-                    if execute:
-                        with receipt.open("x", encoding="utf-8") as stream:
-                            json.dump(record, stream, ensure_ascii=False)
-                    elif json.loads(_original(root, receipt.name).read_bytes()) != record:
-                        return "FAIL"
                     status, _ = verdict_from_junit(report)
-                except (ET.ParseError, ValueError, OSError):
-                    return "FAIL"
+                except (ET.ParseError, ValueError, OSError) as exc:
+                    reason = str(exc)
+                    status = "FAIL"
                 if code and not (code == 5 and status == "NOT_RUN"):
                     status = "FAIL"
         elif code:
             status = "BLOCKED" if stage == "design" and index == 2 and code == 1 else "FAIL"
+        node_digest = ""
+        if ledger:
+            try:
+                raw = _original(Path(ledger), node_file).read_bytes()
+                node_digest = hashlib.sha256(raw).hexdigest()
+                actual = json.loads(raw)
+                if (
+                    actual["source"] != source
+                    or actual["command"][1:] != command[3:]
+                    or actual["collection"]
+                    or actual["exit"] != code
+                    or actual["selected"] != len(actual["nodes"])
+                    or not actual["nodes"]
+                    or set(actual["nodes"].values()) != {"PASS"}
+                    or (report.is_file() and len(nodes) != actual["selected"])
+                ):
+                    raise ValueError("inconsistent or unsuccessful node ledger")
+            except (ValueError, OSError, TypeError, KeyError) as exc:
+                reason = reason or str(exc)
+                if status == "PASS":
+                    status = "FAIL"
+        receipt = root / f"{stem}.receipt.json"
+        record = {
+            "binding": binding,
+            "exit": code,
+            "nodes": nodes,
+            "status": status,
+            "node_sha256": node_digest,
+            "reason": reason,
+            "log_sha256": _digest(log),
+            "report_sha256": digest,
+        }
+        if execute:
+            with receipt.open("x", encoding="utf-8") as stream:
+                json.dump(record, stream, ensure_ascii=False)
+        elif json.loads(_original(root, receipt.name).read_bytes()) != record:
+            return "FAIL"
         if status == "FAIL" or result == "PASS":
             result = status
     return result
@@ -747,6 +797,10 @@ def _modules_accepted(data: dict[str, dict[str, str]], sha: str, base: Path | No
         return False
     try:
         for module, entry in data.items():
+            if not isinstance(entry, dict):
+                return False
+            if entry["attestation_sha256"] != os.environ.get("WIND_GATE_ATTESTATION_SHA256"):
+                return False
             if entry["SOURCE_SHA"] != sha or entry["MODULE_ACCEPTANCE"] != "YES":
                 return False
             root = (base / entry["bundle"]).resolve(strict=True)
@@ -779,9 +833,15 @@ def module_gate(module: str, part: str, record: Path | None, review: Path | None
     if record:
         record = record.resolve()
         record.parent.mkdir(parents=True, exist_ok=True)
+        expected = os.environ.get("WIND_GATE_ATTESTATION_SHA256")
+        if not expected or _digest(_original(record.parent, "attestation.json")) != expected:
+            raise ValueError("missing or changed independent attestation")
         if record.exists():
             data = json.loads(record.read_text())
-            if module in data or any(v["SOURCE_SHA"] != source for v in data.values()):
+            if module in data or any(
+                v["SOURCE_SHA"] != source or v["attestation_sha256"] != expected
+                for v in data.values()
+            ):
                 raise ValueError("use a fresh manifest for a new run")
     with tempfile.TemporaryDirectory() as tmp:
         root = (
@@ -803,7 +863,10 @@ def module_gate(module: str, part: str, record: Path | None, review: Path | None
         if record:
             if source != _clean_revision():
                 raise ValueError("module source changed during verification")
+            if _digest(_original(record.parent, "attestation.json")) != expected:
+                raise ValueError("attestation changed during module run")
             data[module] = {
+                "attestation_sha256": expected,
                 **keys,
                 "SOURCE_SHA": source,
                 "bundle": root.name,
