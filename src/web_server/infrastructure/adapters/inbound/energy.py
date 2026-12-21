@@ -8,7 +8,7 @@ from web_server.domain.exceptions import Reason, RejectedError, require
 from web_server.infrastructure.adapters.inbound.access import authorize
 from web_server.infrastructure.adapters.inbound.confirmation import consume
 from web_server.infrastructure.adapters.inbound.pagination import page
-from web_server.infrastructure.adapters.inbound.routes import Protected
+from web_server.infrastructure.adapters.inbound.routes import Protected, external
 from web_server.infrastructure.adapters.outbound.config_codec import (
     EvaluationConfig,
     effective,
@@ -41,7 +41,8 @@ def plans(r: Request, farm: str) -> dict[str, Any]:
 def preflight(r: Request, action: str, data: dict[str, Any]) -> dict[str, Any]:
     farm = data["farm_id"]
     authorize(r, farm, action)
-    model, version, runtime = effective(binding(r, farm, EM), farm)
+    target = binding(r, farm, EM)
+    model, version, runtime = external(r, lambda: effective(target, farm))
     require(model.enabled, Reason.PRECONDITION, "控制服务未启用")
     if action == "trials":
         plan = next((p for p in model.trial_plans if p["plan_id"] == data["plan_id"]), None)
@@ -87,7 +88,7 @@ def control(r: Request, body: dict[str, Any]) -> dict[str, Any]:
     target = binding(r, body.pop("farm_id"), EM)
     body.pop("confirmation_id")
     method = "SetControlEnabled" if action == "energy.enable" else "SetControlTarget"
-    return call_data(target, method, body)
+    return external(r, lambda: call_data(target, method, body))
 
 
 def status(data: dict[str, Any]) -> dict[str, Any]:
@@ -98,9 +99,9 @@ def status(data: dict[str, Any]) -> dict[str, Any]:
 def start(r: Request, body: dict[str, Any]) -> dict[str, Any]:
     checked_control(r, "trials", body)
     body.pop("confirmation_id")
-    result = call_data(
-        binding(r, body["farm_id"], EM), "StartTrial", {**body, "request_id": r.state.op}
-    )
+    target = binding(r, body["farm_id"], EM)
+    request = {**body, "request_id": r.state.op}
+    result = external(r, lambda: call_data(target, "StartTrial", request))
     return status(result)
 
 
@@ -108,13 +109,9 @@ def start(r: Request, body: dict[str, Any]) -> dict[str, Any]:
 def abort(r: Request, trial: str, body: dict[str, Any]) -> dict[str, Any]:
     farm = body["farm_id"]
     authorize(r, farm, "trials.abort")
-    return status(
-        call_data(
-            binding(r, farm, EM),
-            "AbortTrial",
-            {**body, "trial_id": trial, "request_id": r.state.op},
-        )
-    )
+    target = binding(r, farm, EM)
+    request = {**body, "trial_id": trial, "request_id": r.state.op}
+    return status(external(r, lambda: call_data(target, "AbortTrial", request)))
 
 
 @router.get("/trials/{trial}")
@@ -217,7 +214,8 @@ def review(r: Request, key: str, body: dict[str, Any]) -> dict[str, Any]:
     farm = body.pop("farm_id")
     authorize(r, farm, "evaluations.review")
     body.update(request_id=r.state.op, key={"farm_id": farm, "result_id": key})
-    return call_data(binding(r, farm, EE), "ReviewEvent", body)
+    target = binding(r, farm, EE)
+    return external(r, lambda: call_data(target, "ReviewEvent", body))
 
 
 @router.post("/replays", status_code=202)
@@ -230,7 +228,9 @@ def replay(r: Request, body: dict[str, Any]) -> dict[str, Any]:
         and set(scope) <= {"farm_id", "target_ids", "target_scope", "window"}
     )
     require(scope["farm_id"] == farm, Reason.FORBIDDEN)
-    return call_data(binding(r, farm, EE), "StartReplay", {**body, "request_id": r.state.op})
+    target = binding(r, farm, EE)
+    request = {**body, "request_id": r.state.op}
+    return external(r, lambda: call_data(target, "StartReplay", request))
 
 
 @router.get("/replays/{key}")

@@ -77,9 +77,21 @@ def occupied_resources(
     writable: set[str] = set()
     ports: set[tuple[str, str]] = set()
     project = command[command.index("-p") + 1]
-    ids = _docker([*_engine(command), "ps", "--all", "--no-trunc", "--quiet"]).split()
+    engine = _engine(command)
+    inventory = [*engine, "ps", "--all", "--no-trunc", "--quiet"]
+    ids = _docker(inventory).split()
+    if len(set(ids)) != len(ids):
+        raise DeploymentError("duplicate container identity")
     for index in range(0, len(ids), 32):
-        containers = json.loads(_docker([*_engine(command), "inspect", *ids[index : index + 32]]))
+        batch = ids[index : index + 32]
+        containers = json.loads(_docker([*engine, "inspect", *batch]))
+        if (
+            not isinstance(containers, list)
+            or len(containers) != len(batch)
+            or any(not isinstance(item, dict) for item in containers)
+            or {item.get("Id") for item in containers} != set(batch)
+        ):
+            raise DeploymentError("incomplete Docker resource inspection")
         for obj in containers:
             labels = obj["Config"].get("Labels") or {}
             if (
@@ -96,6 +108,9 @@ def occupied_resources(
             for target, bindings in (obj["HostConfig"].get("PortBindings") or {}).items():
                 protocol = target.rsplit("/", 1)[-1]
                 ports.update((str(b["HostPort"]), protocol) for b in bindings or ())
+    # 清单可能在分批读取期间变化，禁止用不完整的观察结果放行。
+    if set(_docker(inventory).split()) != set(ids):
+        raise DeploymentError("container inventory changed during preflight")
     return frozenset(ports), frozenset(writable)
 
 

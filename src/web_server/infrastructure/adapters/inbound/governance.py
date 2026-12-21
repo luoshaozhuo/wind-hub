@@ -10,12 +10,14 @@ from typing import Any
 from fastapi import APIRouter, Request, Response
 from pydantic import Field
 
+from web_server.application.use_cases.commands import reconcile_command
 from web_server.domain.exceptions import Reason, require
 from web_server.infrastructure.adapters.inbound.access import admin, authorize
 from web_server.infrastructure.adapters.inbound.forms import Check
 from web_server.infrastructure.adapters.inbound.identity import Form
 from web_server.infrastructure.adapters.inbound.pagination import page
-from web_server.infrastructure.adapters.inbound.routes import Protected
+from web_server.infrastructure.adapters.inbound.routes import Protected, external
+from web_server.infrastructure.persistence.operations import bind_receipt, command_intent
 from web_server.infrastructure.persistence.sessions import user
 from web_server.infrastructure.persistence.store import digest, encode, now, stamp
 
@@ -101,24 +103,23 @@ def operation(r: Request, key: str) -> dict[str, Any]:
                 "POST /api/v1/replays": ("energy_evaluator", "GetReplay"),
                 "POST /api/v1/commands": ("commander", "GetRequestResult"),
             }[row["action"]]
-            query = (
-                {"request_id": key}
-                if service == "commander"
-                else {"farm_id": farm, "start_request_id": key}
-            )
             target = binding(r, farm, service)
-            result = message(call(target, method, query))
-            if service == "commander":
-                from web_server.infrastructure.persistence.operations import bind_receipt
 
-                require(
-                    result["request_id"] == key and len(result["commands"]) == 1,
-                    Reason.INVALID_RECEIPT,
+            def fetch(query: dict[str, str]) -> dict[str, Any]:
+                return external(r, lambda: message(call(target, method, query)))
+
+            if service == "commander":
+                db = r.app.state.db
+                result = reconcile_command(
+                    r.state.actor,
+                    farm,
+                    key,
+                    lambda: command_intent(db, key, target["id"]),
+                    lambda request: fetch({"request_id": request}),
+                    lambda device, command: bind_receipt(db, key, target["id"], device, command),
                 )
-                receipt = result["commands"][0]
-                bind_receipt(
-                    r.app.state.db, key, target["id"], receipt["device_id"], receipt["command_id"]
-                )
+            else:
+                result = fetch({"farm_id": farm, "start_request_id": key})
             state = "ACCEPTED"
         if "trial_id" in result:
             items = [result]

@@ -31,27 +31,13 @@ def targets(r: Request, farm: str) -> list[Any]:
     return [b for b in r.app.state.config["bindings"][farm] if b["service"] != "configuration"]
 
 
-@router.get("/publications/{key}")
-def status(r: Request, key: str, farm_id: str, base_digest: str) -> dict[str, Any]:
-    require(admin(r), Reason.FORBIDDEN)
-    project = r.app.state.project
-    project.check(base_digest)
-    config = binding(r, farm_id, "configuration")
+def _observe_versions(
+    config: dict[str, Any], selected: list[dict[str, Any]]
+) -> tuple[str, list[dict[str, Any]]]:
+    """同一轮观察只读取下游，不持有管理库连接。"""
     version = check_database(config)
-    db = r.app.state.db
-    if key == "current":
-        row = db.execute(
-            "SELECT * FROM publication WHERE domain=? AND targets=? ORDER BY rowid DESC LIMIT 1",
-            ("web", encode([config["id"]])),
-        ).fetchone()
-    else:
-        row = db.execute(
-            "SELECT * FROM publication WHERE id=? AND targets=?", (key, encode([config["id"]]))
-        ).fetchone()
-        require(row, Reason.MISSING)
-    matches = version == business_hash(project.path)
     items = []
-    for target in targets(r, farm_id):
+    for target in selected:
         item = {
             "id": target["id"],
             "module": target["service"],
@@ -74,6 +60,31 @@ def status(r: Request, key: str, farm_id: str, base_digest: str) -> dict[str, An
         except RejectedError as exc:
             item["status"] = exc.detail
         items.append(item)
+    require(check_database(config) == version, Reason.CONFLICT, "发布版本已变化")
+    return version, items
+
+
+@router.get("/publications/{key}")
+def status(r: Request, key: str, farm_id: str, base_digest: str) -> dict[str, Any]:
+    require(admin(r), Reason.FORBIDDEN)
+    project = r.app.state.project
+    project.check(base_digest)
+    config = binding(r, farm_id, "configuration")
+    selected = targets(r, farm_id)
+    version, items = external(r, lambda: _observe_versions(config, selected))
+    project.check(base_digest)
+    db = r.app.state.db
+    if key == "current":
+        row = db.execute(
+            "SELECT * FROM publication WHERE domain=? AND targets=? ORDER BY rowid DESC LIMIT 1",
+            ("web", encode([config["id"]])),
+        ).fetchone()
+    else:
+        row = db.execute(
+            "SELECT * FROM publication WHERE id=? AND targets=?", (key, encode([config["id"]]))
+        ).fetchone()
+        require(row, Reason.MISSING)
+    matches = version == business_hash(project.path)
     result = {
         "farm_id": farm_id,
         "base_digest": base_digest,

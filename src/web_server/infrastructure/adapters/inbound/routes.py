@@ -7,6 +7,7 @@ import logging
 import secrets
 import sqlite3
 from collections.abc import Callable, Coroutine
+from contextlib import suppress
 from typing import Any
 
 from fastapi import HTTPException, Request, Response
@@ -136,6 +137,28 @@ def finish(r: Request, response: Response) -> None:
     db.commit()
 
 
+async def run_locked(
+    r: Request, handler: Callable[[Request], Coroutine[Any, Any, Response]]
+) -> Response:
+    """取消请求不能让事务清理早于同步处理线程归还共享锁。"""
+    from anyio import CancelScope
+
+    r.state.cancelled = False
+    task = asyncio.create_task(handler(r))
+    try:
+        return await asyncio.shield(task)
+    except asyncio.CancelledError:
+        r.state.cancelled = True
+        # 正在执行的远端动作不能假定已撤销。等处理线程停止使用连接再回滚。
+        with CancelScope(shield=True):
+            while not task.done():
+                with suppress(asyncio.CancelledError, Exception):
+                    await asyncio.shield(task)
+            if not task.cancelled():
+                task.exception()
+        raise
+
+
 class Protected(APIRoute):
     """在路由解析后、业务处理前完成认证与持久化意图。"""
 
@@ -173,13 +196,15 @@ class Protected(APIRoute):
                 await scope.enter_async_context(state.lock)
                 try:
                     prior = begin(r, body)
+                    if r.method == "GET":
+                        # 鉴权刷新会话时间。只提交该短事务，业务处理尚未开始。
+                        state.db.commit()
                     if r.method == "GET" and r.url.path in {
                         "/api/v1/sessions/current",
                         "/api/v1/users",
                         "/api/v1/roles",
                     }:
                         snapshot(r)
-                        state.db.commit()
                         await scope.aclose()
                         detached = True
                     # 纯下游读不使用共享连接，离开事务后再等待网络。
@@ -191,6 +216,8 @@ class Protected(APIRoute):
                         "/api/v1/trials/{trial}",
                         "/api/v1/trials/{trial}/rounds",
                         "/api/v1/evaluations",
+                        "/api/v1/evaluations/{key}",
+                        "/api/v1/replays/{key}",
                         "/api/v1/statistics",
                     }
                     runtime_read = remote_read and self.path == "/api/v1/admin/runtime/tasks"
@@ -198,10 +225,16 @@ class Protected(APIRoute):
                         r.state.work_path = state.project.path
                         r.state.farm = r.query_params.get("farm", "")
                     if remote_read:
-                        state.db.commit()
+                        identity = (r.state.actor, r.state.sid, r.state.user)
+                        version = generation(r)
                         await scope.aclose()
                         detached = True
-                    response = prior if prior is not None else await handler(r)
+                    if prior is not None:
+                        response = prior
+                    elif detached:
+                        response = await handler(r)
+                    else:
+                        response = await run_locked(r, handler)
                     if remote_read:
                         from web_server.infrastructure.adapters.inbound.access import (
                             authenticate,
@@ -211,7 +244,12 @@ class Protected(APIRoute):
                         async with state.lock:
                             with state.db:
                                 authenticate(r)
+                                require(
+                                    identity == (r.state.actor, r.state.sid, r.state.user),
+                                    Reason.FORBIDDEN,
+                                )
                                 authorize(r, r.state.farm)
+                                require(version == generation(r), Reason.CONFLICT)
                                 if runtime_read:
                                     require(
                                         state.project.path == r.state.work_path,
@@ -278,6 +316,12 @@ class Protected(APIRoute):
         return execute
 
 
+def generation(r: Request) -> int:
+    """取当前工作库代次，识别切换后又切回原路径的情况。"""
+    row = r.app.state.db.execute("SELECT generation FROM workspace WHERE id='work'").fetchone()
+    return int(row[0])
+
+
 def external[T](r: Request, send: Callable[[], T]) -> T:
     """仅同步路由的工作线程可用。远端等待期间不占用管理连接。"""
     from anyio import CancelScope, from_thread
@@ -287,30 +331,27 @@ def external[T](r: Request, send: Callable[[], T]) -> T:
     async def exchange() -> T:
         state = r.app.state
 
-        def generation() -> int:
-            return int(
-                state.db.execute("SELECT generation FROM workspace WHERE id='work'").fetchone()[0]
-            )
-
         require(not state.db.in_transaction and not state.business.in_transaction, Reason.INTERNAL)
-        version = generation()
+        require(not r.state.cancelled, Reason.CONFLICT, "请求已取消")
+        version = generation(r)
         before = (r.state.actor, r.state.sid, r.state.user)
         state.lock.release()
         try:
-            result = await asyncio.to_thread(send)
+            return await asyncio.to_thread(send)
         finally:
             with CancelScope(shield=True):
                 await state.lock.acquire()
-        r.state.uncertain = True
-        with state.db:
-            authenticate(r)
-            require(
-                before == (r.state.actor, r.state.sid, r.state.user),
-                Reason.FORBIDDEN,
-                "授权发生变化",
-            )
-            require(generation() == version, Reason.CONFLICT, "工作库已切换")
-        r.state.uncertain = False
-        return result
+            # 下游异常也可能进入缓存回退路径，必须先确认会话及工作库仍有效。
+            r.state.uncertain = True
+            require(not r.state.cancelled, Reason.CONFLICT, "请求已取消")
+            with state.db:
+                authenticate(r)
+                require(
+                    before == (r.state.actor, r.state.sid, r.state.user),
+                    Reason.FORBIDDEN,
+                    "授权发生变化",
+                )
+                require(generation(r) == version, Reason.CONFLICT, "工作库已切换")
+            r.state.uncertain = False
 
     return from_thread.run(exchange)

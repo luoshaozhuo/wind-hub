@@ -69,6 +69,10 @@ def observe(
                 readonly = bool(mount.get("read_only"))
                 binds[path, readonly] = _bind_identity(settings, path, readonly)
     ports, writable = occupied_resources(command, names)
+    if _docker([*_engine(command), "info", "--format", "{{.ID}}"]) != host:
+        raise DeploymentError("Docker host changed")
+    if _fingerprints(paths) != settings._input_snapshot:
+        raise DeploymentError("deployment inputs changed during preflight")
     return manifest, HostSnapshot(
         host, rendered, capacity, networks, images, containers, binds, ports, writable
     )

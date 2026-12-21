@@ -1,11 +1,12 @@
 """任务意图与 Commander 调用。以实际生效版本和服务回读裁决。"""
 
 from contextlib import closing
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Request, Response
 
-from web_server.application.use_cases.commands import submit_command
+from web_server.application.use_cases.commands import read_command_result, submit_command
 from web_server.domain.exceptions import Reason, RejectedError, require
 from web_server.infrastructure.adapters.inbound.access import authorize
 from web_server.infrastructure.adapters.inbound.confirmation import consume
@@ -16,10 +17,16 @@ from web_server.infrastructure.adapters.outbound.publication import fetch_snapsh
 from web_server.infrastructure.adapters.outbound.rpc import (
     binding,
     call,
+    command_version,
+    fetch_command_result,
     instance_info,
     message,
 )
-from web_server.infrastructure.persistence.operations import bind_receipt, reserve_command
+from web_server.infrastructure.persistence.operations import (
+    bind_receipt,
+    command_receipts,
+    reserve_command,
+)
 from web_server.infrastructure.persistence.store import digest, now, stamp
 from web_server.infrastructure.persistence.workspace import business_hash, read
 
@@ -71,6 +78,15 @@ def states(
         path = r.app.state.project.path
     else:
         require(digest(path.read_bytes()) == base, Reason.CONFLICT, "工作库已变化")
+    if not editing and not hasattr(r.state, "work_path"):
+        return external(r, lambda: _read_states(r, path, farm, table, key, editing))
+    return _read_states(r, path, farm, table, key, editing)
+
+
+def _read_states(
+    r: Request, path: Path, farm: str, table: str, key: str, editing: bool
+) -> list[Any]:
+    """只读取已固定的工作文件，远端等待期间不访问共享管理连接。"""
     version = business_hash(path)
     parent, service, owner, noun = TASKS[table]
     items = []
@@ -291,12 +307,16 @@ def act(
     if noun == "Generation" and start:
         require(result.generation_id, Reason.INVALID_RECEIPT)
         current["generation_id"] = result.generation_id
-    fresh = dict(current, running=None, actual=None, actions=[], reason="等待原实例回读")
+    fresh: dict[str, Any] = dict(
+        current, running=None, actual=None, actions=[], reason="等待原实例回读"
+    )
     try:
         after = states(r, farm, table, hash, key)
         if len(after) == 1 and same_task(current, after[0], start):
             fresh = after[0]
     except RejectedError as exc:
+        if r.state.uncertain:
+            raise
         fresh["reason"] = exc.detail
     state = "SUCCEEDED" if fresh["running"] is start else "PENDING"
     response.headers["Location"] = "/api/v1/operations/" + r.state.op
@@ -322,9 +342,8 @@ def command_check(r: Request, data: dict[str, Any]) -> dict[str, Any]:
     farm = data["farm_id"]
     authorize(r, farm, "commands")
     target = binding(r, farm, "commander")
-    info = instance_info(target)
+    instance, version = external(r, lambda: command_version(target))
     device = data["device_id"]
-    version = call(target, "GetConfig", common=True).config_hash
     project = r.app.state.project
     require(version == data["config_hash"] == business_hash(project.path), Reason.CONFLICT)
     with closing(read(project.path)) as db:
@@ -358,7 +377,7 @@ def command_check(r: Request, data: dict[str, Any]) -> dict[str, Any]:
             (device, farm, output.point),
         ).fetchall()
         require(len(points) == 1, Reason.PRECONDITION)
-    actual = call(target, "GetDevice", {"id": device}).device
+    actual = external(r, lambda: call(target, "GetDevice", {"id": device}).device)
     require(actual.device_id == device and actual.availability, Reason.PRECONDITION)
     op = policy.operation_spec
     value = data["value"]
@@ -372,7 +391,7 @@ def command_check(r: Request, data: dict[str, Any]) -> dict[str, Any]:
         "resolved_value": value,
         "version": version,
         "count": 1,
-        "instance": info.runtime_instance_id,
+        "instance": instance,
         "point_id": points[0][0],
         "revision": actual.revision,
         "targets": [
@@ -406,15 +425,16 @@ def command(r: Request, body: dict[str, Any]) -> dict[str, Any]:
 def command_result(r: Request, key: str, farm_id: str) -> dict[str, Any]:
     authorize(r, farm_id)
     target = binding(r, farm_id, "commander")
-    row = r.app.state.db.execute(
-        "SELECT i.target FROM operation_item i JOIN operation o ON "
-        "o.domain=i.domain AND o.id=i.op_id "
-        "WHERE i.domain='web' AND i.action='command' AND i.instance=? AND i.receipt=? "
-        "AND o.scope=? AND o.actor=? AND o.action='POST /api/v1/commands'",
-        (target["id"], key.encode(), farm_id, r.state.actor),
-    ).fetchone()
-    require(row, Reason.MISSING)
-    instance_info(target)
-    result = message(call(target, "GetCommandResult", {"command_id": key}))
-    require(result["command_id"] == key and result["device_id"] == row[0], Reason.INVALID_RECEIPT)
-    return dict(result, farm_id=farm_id, protocol_state=result["outcome"])
+    db = r.app.state.db
+
+    def receipts() -> list[tuple[str, str, str, str]]:
+        require(binding(r, farm_id, "commander") == target, Reason.CONFLICT)
+        return command_receipts(db, target["id"], key)
+
+    return read_command_result(
+        r.state.actor,
+        farm_id,
+        key,
+        receipts,
+        lambda command: external(r, lambda: fetch_command_result(target, command)),
+    )

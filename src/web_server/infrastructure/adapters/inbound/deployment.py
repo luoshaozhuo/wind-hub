@@ -1,6 +1,7 @@
 """仅从服务端配置选择受管主机和 Compose 清单。计划和执行严格分离。"""
 
 import json
+from collections.abc import Callable
 from typing import Any
 
 from fastapi import APIRouter, Request
@@ -13,7 +14,7 @@ from web_server.application.use_cases.deployment import (
 from web_server.domain.exceptions import Reason, RejectedError, require
 from web_server.domain.services.deployment import owner, registered
 from web_server.infrastructure.adapters.inbound.access import admin
-from web_server.infrastructure.adapters.inbound.routes import Protected
+from web_server.infrastructure.adapters.inbound.routes import Protected, external
 from web_server.infrastructure.adapters.outbound.deployment import observe, settings, verify
 from web_server.infrastructure.persistence.operations import record_items
 from web_server.infrastructure.persistence.store import digest, encode, now, stamp
@@ -41,17 +42,28 @@ def inspect(
     r: Request, farm: str, candidate: dict[str, Any] | None = None
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     plan, basis = approved(r, farm)
-    return inspect_hosts(
-        farm,
-        configuration(r, farm),
-        plan,
-        basis,
-        candidate,
-        observe=observe,
-        verify=verify,
-        timestamp=lambda: stamp(now()),
-        fingerprint=lambda items: digest(encode(items)),
-    )
+    config = configuration(r, farm)
+
+    def observe_plan() -> tuple[dict[str, Any], dict[str, Any]]:
+        return inspect_hosts(
+            farm,
+            config,
+            plan,
+            basis,
+            candidate,
+            observe=observe,
+            verify=verify,
+            timestamp=lambda: stamp(now()),
+            fingerprint=lambda items: digest(encode(items)),
+        )
+
+    try:
+        result = external(r, observe_plan)
+    except HostUnavailableError:
+        require(approved(r, farm)[1] == basis, Reason.CONFLICT)
+        raise
+    require(approved(r, farm)[1] == basis, Reason.CONFLICT, "部署计划已变化")
+    return result
 
 
 def observed_deployment(r: Request, farm: str) -> dict[str, Any]:
@@ -59,7 +71,7 @@ def observed_deployment(r: Request, farm: str) -> dict[str, Any]:
     from copy import deepcopy
 
     _, basis = approved(r, farm)
-    cache = r.app.state.last_deployment
+    cache: dict[str, tuple[str, dict[str, Any]]] = r.app.state.last_deployment
     try:
         view, _ = inspect(r, farm)
     except HostUnavailableError as exc:
@@ -154,7 +166,9 @@ def operate(r: Request, body: dict[str, Any]) -> dict[str, Any]:
     setup = settings(config, [name])
     record_items(r.app.state.db, r.state.op, host, [name], "unknown")
     try:
-        actual = execute[action]([name], managed[name], setup)[name]
+        actual = external(r, lambda: execute[action]([name], managed[name], setup)[name])
+    except RejectedError:
+        raise
     except Exception as exc:
         raise RejectedError(Reason.UNAVAILABLE, "执行结果待核对，请按操作编号查询") from exc
     record_items(r.app.state.db, r.state.op, host, [name], "completed", {name: actual})
@@ -199,18 +213,13 @@ def registration(r: Request, body: dict[str, Any]) -> list[Any]:
     return result
 
 
-@router.get("/admin/runtime/admin")
-def modules(r: Request, farm_id: str) -> dict[str, Any]:
-    from web_server.infrastructure.adapters.outbound.rpc import binding, call, instance_info
+def _observe_modules(
+    bindings: list[dict[str, Any]], containers: dict[str, Any], placement: dict[str, str]
+) -> list[dict[str, Any]]:
+    from web_server.infrastructure.adapters.outbound.rpc import call, instance_info
 
-    require(admin(r), Reason.FORBIDDEN)
-    config = r.app.state.config
-    desired = call(binding(r, farm_id, "configuration"), "GetDatabaseInfo").config_hash
-    view = inspect(r, farm_id)[0] if farm_id in config.get("deployment", {}) else None
-    containers = {unit["id"]: unit["runtime"] for unit in view["units"]} if view else {}
-    placement = {unit["id"]: unit["hostId"] for unit in view["units"]} if view else {}
     entries = []
-    for target in config["bindings"][farm_id]:
+    for target in bindings:
         name = target.get("compose_name", target["id"])
         item = {
             "id": name,
@@ -237,6 +246,25 @@ def modules(r: Request, farm_id: str) -> dict[str, Any]:
             ):
                 item["state"] = containers[name]
         entries.append(item)
+    return entries
+
+
+@router.get("/admin/runtime/admin")
+def modules(r: Request, farm_id: str) -> dict[str, Any]:
+    from web_server.infrastructure.adapters.outbound.rpc import binding, call
+
+    require(admin(r), Reason.FORBIDDEN)
+    config = r.app.state.config
+    target = binding(r, farm_id, "configuration")
+    desired = external(r, lambda: call(target, "GetDatabaseInfo").config_hash)
+    basis = approved(r, farm_id)[1] if farm_id in config.get("deployment", {}) else None
+    view = inspect(r, farm_id)[0] if farm_id in config.get("deployment", {}) else None
+    containers = {unit["id"]: unit["runtime"] for unit in view["units"]} if view else {}
+    placement = {unit["id"]: unit["hostId"] for unit in view["units"]} if view else {}
+    bindings = config["bindings"][farm_id]
+    entries = external(r, lambda: _observe_modules(bindings, containers, placement))
+    if view:
+        require(approved(r, farm_id)[1] == basis, Reason.CONFLICT)
     stage = r.app.state.validation.get((r.state.sid, farm_id), {})
     version = view["plan_digest"] if view else None
     if stage.get("config") != desired or stage.get("digest") != version:
@@ -278,18 +306,30 @@ def module_action(r: Request, farm_id: str, body: dict[str, Any]) -> dict[str, A
         groups: dict[str, list[str]] = {}
         setups: dict[str, DeploymentSettings] = {}
 
+        basis = approved(r, farm_id)[1]
+        original = r.app.state.validation.get(key)
+
         def plan(selected: list[str]) -> dict[str, str]:
             nonlocal groups, setups
-            groups, setups, batch = host_plan(config, view["compose"], selected)
+            groups, setups, batch = external(
+                r, lambda: host_plan(config, view["compose"], selected)
+            )
+            require(r.app.state.validation.get(key) is original, Reason.CONFLICT)
+            require(approved(r, farm_id)[1] == basis, Reason.CONFLICT)
             return batch
 
         def install(batch: dict[str, str]) -> dict[str, tuple[str, str]]:
             r.app.state.validation.pop(key)
+
+            def run_host(send: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+                require(approved(r, farm_id)[1] == basis, Reason.CONFLICT)
+                return external(r, send)
+
             return install_hosts(
-                groups, setups, batch, partial(record_items, r.app.state.db, r.state.op)
+                groups, setups, batch, partial(record_items, r.app.state.db, r.state.op), run_host
             )
 
-        r.app.state.validation[key] = prepare_modules(
+        prepared = prepare_modules(
             action,
             r.app.state.config["bindings"][farm_id],
             managed,
@@ -300,6 +340,8 @@ def module_action(r: Request, farm_id: str, body: dict[str, Any]) -> dict[str, A
             plan,
             install,
         )
+        if action != "deploy" or key not in r.app.state.validation:
+            r.app.state.validation[key] = prepared
     else:
         name = body["id"]
         candidates = [
@@ -312,8 +354,13 @@ def module_action(r: Request, farm_id: str, body: dict[str, Any]) -> dict[str, A
         require(name in config["limits"], Reason.FORBIDDEN)
         target = candidates[0]
         if action == "reload":
-            instance_info(target)
-            receipt = call(target, "ReloadConfig", {"request_id": r.state.op}, common=True)
+            request = {"request_id": r.state.op}
+
+            def reload_config() -> Any:
+                instance_info(target)
+                return call(target, "ReloadConfig", request, common=True)
+
+            receipt = external(r, reload_config)
             require(
                 receipt.result in (1, 2) and receipt.config_hash == current["desiredConfigHash"],
                 Reason.PRECONDITION,
@@ -339,9 +386,8 @@ def storage_stats(r: Request, farm_id: str) -> dict[str, Any]:
     from web_server.infrastructure.adapters.outbound.rpc import binding, call
 
     require(admin(r), Reason.FORBIDDEN)
-    reply = call(
-        binding(r, farm_id, "storage_service"), "GetStorageStats", {"wind_farm_id": farm_id}
-    )
+    target = binding(r, farm_id, "storage_service")
+    reply = external(r, lambda: call(target, "GetStorageStats", {"wind_farm_id": farm_id}))
     return {
         "persistedRows": reply.persisted_rows_total,
         "bufferRows": reply.buffer_rows,

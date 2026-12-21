@@ -2,6 +2,8 @@
 
 import math
 from collections.abc import Sequence
+from dataclasses import dataclass
+from graphlib import CycleError, TopologicalSorter
 
 
 def parameter(unit: str, minimum: float, maximum: float, value: float) -> None:
@@ -107,3 +109,38 @@ def require_parent(
         or (enabled and (not parent[2] or parent[3] > start or parent[4] < end))
     ):
         raise ValueError("invalid policy dependency")
+
+
+@dataclass(frozen=True, slots=True)
+class RedisRange:
+    """某一基础设施、逻辑库及有效期内独占的键前缀。"""
+
+    infrastructure: str
+    database: int
+    prefix: str
+    start: int
+    end: int
+
+    def overlaps(self, other: "RedisRange") -> bool:
+        return (
+            self.infrastructure == other.infrastructure
+            and self.database == other.database
+            and self.start < other.end
+            and other.start < self.end
+            and (self.prefix.startswith(other.prefix) or other.prefix.startswith(self.prefix))
+        )
+
+
+def dependency_order(
+    graph: dict[str, dict[str, str]],
+    versions: dict[str, tuple[str, str, bool, int, int]],
+) -> tuple[str, ...]:
+    """按同一快照核对每条依赖的类型、归属及生效区间，再检查环。"""
+    for ident, parents in graph.items():
+        _, farm, enabled, start, end = versions[ident]
+        for parent, kind in parents.items():
+            require_parent(kind, farm, enabled, start, end, versions.get(parent))
+    try:
+        return tuple(TopologicalSorter(graph).static_order())
+    except CycleError as exc:
+        raise ValueError("cyclic policy dependencies") from exc

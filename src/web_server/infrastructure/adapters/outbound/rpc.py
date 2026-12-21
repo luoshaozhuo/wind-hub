@@ -155,3 +155,15 @@ def ns(value: str) -> int:
 
 def call_data(target: dict[str, Any], method: str, fields: dict[str, Any]) -> dict[str, Any]:
     return message(call(target, method, fields))
+
+
+def fetch_command_result(target: dict[str, Any], key: str) -> dict[str, Any]:
+    """在同一配置绑定上校验服务身份并读取指令结果。"""
+    instance_info(target)
+    return message(call(target, "GetCommandResult", {"command_id": key}))
+
+
+def command_version(target: dict[str, Any]) -> tuple[str, str]:
+    """仅返回实例与生效配置标识，不向用例传递协议对象。"""
+    instance = instance_info(target).runtime_instance_id
+    return instance, call(target, "GetConfig", common=True).config_hash

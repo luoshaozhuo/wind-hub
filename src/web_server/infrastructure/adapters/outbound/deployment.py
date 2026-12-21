@@ -10,6 +10,10 @@ from web_server.domain.exceptions import Reason
 
 
 def settings(config: dict[str, Any], names: list[str]) -> DeploymentSettings:
+    budgets: list[tuple[str, int, int]] = []
+    for name in names:
+        cpu, memory = config["limits"][name]
+        budgets.append((name, cpu, memory))
     return DeploymentSettings(
         docker_context=config.get("docker_context", ""),
         engine_id=config.get("engine_id", ""),
@@ -19,7 +23,7 @@ def settings(config: dict[str, Any], names: list[str]) -> DeploymentSettings:
         enable_evaluator=config.get("enable_evaluator", False),
         managed_infrastructure=tuple(config.get("infrastructure", {}).items()),
         input_files=tuple(Path(v) for v in config.get("input_files", [])),
-        resource_limits=tuple((name, *config["limits"][name]) for name in names),
+        resource_limits=tuple(budgets),
     )
 
 
@@ -62,6 +66,7 @@ def install_hosts(
     setups: dict[str, DeploymentSettings],
     batch: dict[str, str],
     record: Callable[[str, list[str], str, dict[str, dict[str, Any]] | None], None],
+    run_host: Callable[[Callable[[], dict[str, Any]]], dict[str, Any]],
 ) -> dict[str, tuple[str, str]]:
     from deployment.service import HostExecutionError, create_stopped, execute_hosts
     from web_server.domain.exceptions import RejectedError
@@ -69,7 +74,7 @@ def install_hosts(
     try:
         return execute_hosts(
             groups,
-            lambda host, names: create_stopped(names, batch[host], setups[host]),
+            lambda host, names: run_host(lambda: create_stopped(names, batch[host], setups[host])),
             record,
         )
     except HostExecutionError as exc:

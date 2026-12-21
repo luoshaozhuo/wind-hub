@@ -5,8 +5,8 @@ from __future__ import annotations
 import hashlib
 import sqlite3
 from copy import copy
-from graphlib import CycleError, TopologicalSorter
 
+from configuration_service.application.use_cases.runtime import PolicyBinding, select_policies
 from configuration_service.domain.services import limits
 from configuration_service.domain.services.changes import validate_publication
 from configuration_service.domain.services.signals import (
@@ -140,7 +140,9 @@ def _signal(db: sqlite3.Connection, p: pb.DomainPolicy, uses: set[str]) -> dict[
     }
 
 
-def _resource(db: sqlite3.Connection, p: pb.DomainPolicy, resources: list[pb.DomainPolicy]) -> None:
+def _resource(
+    db: sqlite3.Connection, p: pb.DomainPolicy, resources: list[limits.RedisRange]
+) -> None:
     r = p.resource_spec
     if not db.execute(
         "SELECT 1 FROM inst_infrastructure WHERE id=? AND kind=?", (r.infrastructure_id, r.kind)
@@ -163,20 +165,12 @@ def _resource(db: sqlite3.Connection, p: pb.DomainPolicy, resources: list[pb.Dom
     elif not (r.ttl_ms and r.quota_bytes and r.rate_limit):
         raise ValueError("unbounded Redis cache")
     if p.enabled:
-        for other in resources:
-            previous = other.resource_spec
-            if (
-                previous.infrastructure_id == r.infrastructure_id
-                and previous.db_index == r.db_index
-                and p.from_ms < _end(other)
-                and other.from_ms < _end(p)
-                and (
-                    previous.key_prefix.startswith(r.key_prefix)
-                    or r.key_prefix.startswith(previous.key_prefix)
-                )
-            ):
-                raise ValueError("overlapping Redis prefixes")
-        resources.append(p)
+        current = limits.RedisRange(
+            r.infrastructure_id, r.db_index, r.key_prefix, p.from_ms, _end(p)
+        )
+        if any(current.overlaps(other) for other in resources):
+            raise ValueError("overlapping Redis prefixes")
+        resources.append(current)
 
 
 def _validate_spec(db: sqlite3.Connection, p: pb.DomainPolicy) -> None:
@@ -234,9 +228,13 @@ def validate_policies(
         row["id"]: _read(row)
         for row in db.execute("SELECT * FROM serv_domain_policy_view ORDER BY id")
     }
-    graph: dict[str, set[str]] = {}
+    graph = {key: _references(policy) for key, policy in policies.items()}
+    versions = {
+        key: (p.kind, p.farm_id, p.enabled, p.from_ms, _end(p)) for key, p in policies.items()
+    }
+    order = limits.dependency_order(graph, versions)
     uses: dict[str, set[str]] = {}
-    resources: list[pb.DomainPolicy] = []
+    resources: list[limits.RedisRange] = []
     spans: dict[tuple[str, ...], list[tuple[int, int]]] = {}
     for p in policies.values():
         if (
@@ -257,20 +255,6 @@ def validate_policies(
             intervals = spans.setdefault((p.farm_id, p.scope, p.object_id, p.kind, p.name), [])
             limits.add_interval(intervals, p.from_ms, _end(p))
         _validate_spec(db, p)
-        refs = _references(p)
-        graph[p.id] = set(refs)
-        for ident, kind in refs.items():
-            parent = policies.get(ident)
-            limits.require_parent(
-                kind,
-                p.farm_id,
-                p.enabled,
-                p.from_ms,
-                _end(p),
-                None
-                if parent is None
-                else (parent.kind, parent.farm_id, parent.enabled, parent.from_ms, _end(parent)),
-            )
         for ident in p.inputs:
             uses.setdefault(ident, set()).add(p.kind)
         if p.kind == "operation":
@@ -288,10 +272,6 @@ def validate_policies(
                 raise ValueError("operation signal device mismatch")
         if p.kind == "resource":
             _resource(db, p, resources)
-    try:
-        order = tuple(TopologicalSorter(graph).static_order())
-    except CycleError as exc:
-        raise ValueError("cyclic policy dependencies") from exc
     for ident in order:
         p = policies[ident]
         if p.kind == "signal":
@@ -394,52 +374,28 @@ def runtime_policies(
         for task in response.energy_evaluator.tasks
         for signal in task.options.signal_bindings
     }
-    roots = set()
-    for p in policies.values():
-        if not p.enabled or p.farm_id not in farms:
-            continue
-        if (
-            p.kind == "binding"
-            and p.binding_spec.consumer == service
-            and (kind != pb.SERVICE_COMMANDER or p.binding_spec.access == "read")
-        ):
-            roots.add(p.id)
-        if (
-            kind == pb.SERVICE_COMMANDER
-            and p.kind == "operation"
-            and p.operation_spec.command_task_id in tasks
-        ):
-            roots.add(p.id)
-        if (
-            kind == pb.SERVICE_ENERGY_MANAGER
-            and p.kind == "operation"
-            and p.operation_spec.action in {"limit", "release"}
-        ):
-            output = policies[p.operation_spec.output_role].signal_spec
-            if (p.object_id, output.point) in em_points and output.device_id == p.object_id:
-                roots.add(p.id)
-        if (
-            kind == pb.SERVICE_ENERGY_EVALUATOR
-            and p.kind == "signal"
-            and (p.id in roles or p.signal_spec.role in roles)
-        ):
-            roots.add(p.id)
-    if kind == pb.SERVICE_ENERGY_EVALUATOR:
-        roots.update(
-            p.id
-            for p in policies.values()
-            if p.enabled
-            and p.farm_id in farms
-            and p.kind == "quality"
-            and set(p.quality_spec.roles).intersection(roots)
+    bindings = {
+        key: PolicyBinding(
+            kind=p.kind,
+            farm=p.farm_id,
+            enabled=p.enabled,
+            dependencies=tuple(_references(p)),
+            consumer=p.binding_spec.consumer,
+            access=p.binding_spec.access,
+            task=p.operation_spec.command_task_id,
+            action=p.operation_spec.action,
+            device=p.signal_spec.device_id if p.kind == "signal" else p.object_id,
+            output=p.operation_spec.output_role,
+            point=p.signal_spec.point,
+            role=p.signal_spec.role,
+            quality_roles=tuple(p.quality_spec.roles),
         )
-    pending = list(roots)
-    while pending:
-        for dep in _references(policies[pending.pop()]):
-            if dep not in roots:
-                roots.add(dep)
-                pending.append(dep)
-    return [policies[k] for k in sorted(roots)]
+        for key, p in policies.items()
+    }
+    selected = select_policies(
+        bindings, pb.ServiceType.Name(kind), service, farms, tasks, em_points, roles
+    )
+    return [policies[key] for key in selected]
 
 
 def check_policy_transition(
