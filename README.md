@@ -81,7 +81,7 @@ Seed 修订只允许在隔离开发分支、经过事务性检查后执行；不
 
 ## 测试体系
 
-正式测试规范以 `docs/design/wind-hub_总体逻辑架构设计_v2_9.md` 第 6 章为准，跨模块场景以 `docs/design/wind-hub_跨模块测试设计_v2_24.md` 为准。
+正式测试规范以 `docs/design/wind-hub_总体逻辑架构设计_v2_9.md` 第 6 章为准，跨模块场景以 `docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md` 为准。
 
 测试按模块业务能力、`tests/cross_module/`、`tests/e2e/`、`tests/scripts/`、共享 Fixture 与 support 归属。每个 pytest 实例恰有一个范围 marker（`unit`、`module`、`cross_module`、`e2e`）及一个目标 marker（`functional`、`performance`、`reliability`）；协议、真实服务、硬件与环境要求为辅助标记。禁止 `tests/current_*/`、`tests/src/` 和按旧测试层级划分的目录。
 

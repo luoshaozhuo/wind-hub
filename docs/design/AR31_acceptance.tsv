@@ -1316,88 +1316,88 @@ TRACE	Storage.L1854	docs/design/Storage_Service_软件设计_v2_20.md	1854	| STO
 TRACE	Storage.L1855	docs/design/Storage_Service_软件设计_v2_20.md	1855	| STO-UC-02 | UR-02、UR-03 | STO-SC-001、STO-SC-003、STO-SC-006、STO-SC-010 | STO-TC-001-01、STO-TC-003-01、STO-TC-006-01、STO-TC-010-01 |	按原表完整展开，区分主用例、别名和专项
 TRACE	Storage.L1856	docs/design/Storage_Service_软件设计_v2_20.md	1856	| STO-UC-03 | UR-02、UR-04 | STO-SC-004、STO-SC-005、STO-SC-011 | STO-TC-004-01、STO-TC-005-01、STO-TC-011-01 |	按原表完整展开，区分主用例、别名和专项
 TRACE	Storage.L1857	docs/design/Storage_Service_软件设计_v2_20.md	1857	| STO-UC-04 | UR-03、UR-05、UR-06 | STO-SC-007、STO-SC-008、STO-SC-009、STO-SC-010 | STO-TC-007-01、STO-TC-008-01、STO-TC-009-01、STO-TC-010-01 |	按原表完整展开，区分主用例、别名和专项
-MENU	WebApp.355.—	docs/design/Web_App_页面设计规范_v1_2.md	355	设备监控 / 设备总览 / — 并网运行、全场趋势和单台设备的状态、测点与趋势	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.356.—	docs/design/Web_App_页面设计规范_v1_2.md	356	设备监控 / 故障信息 / — 设备故障记录（预留）	预留提示与零副作用，核对第9章
-MENU	WebApp.357.—	docs/design/Web_App_页面设计规范_v1_2.md	357	设备监控 / 生产报表 / — 电场生产统计（预留）	预留提示与零副作用，核对第9章
-MENU	WebApp.358.—	docs/design/Web_App_页面设计规范_v1_2.md	358	设备监控 / 风光资源 / — 风况与太阳辐照（预留）	预留提示与零副作用，核对第9章
-MENU	WebApp.359.—	docs/design/Web_App_页面设计规范_v1_2.md	359	设备监控 / 运维工单 / — 巡检、检修和故障处置工单（预留）	预留提示与零副作用，核对第9章
-MENU	WebApp.360.—	docs/design/Web_App_页面设计规范_v1_2.md	360	设备监控 / 电气拓扑 / — 场内电气连接关系（预留）	预留提示与零副作用，核对第9章
-MENU	WebApp.361.—	docs/design/Web_App_页面设计规范_v1_2.md	361	设备监控 / 网络拓扑 / — 现场网络连接关系（预留）	预留提示与零副作用，核对第9章
-MENU	WebApp.362.—	docs/design/Web_App_页面设计规范_v1_2.md	362	运营效益 / 效益总览 / — 风场及设备的综合效益（预留）	预留提示与零副作用，核对第9章
-MENU	WebApp.363.—	docs/design/Web_App_页面设计规范_v1_2.md	363	运营效益 / 成本分析 / — 投资、运营和维护成本（预留）	预留提示与零副作用，核对第9章
-MENU	WebApp.364.—	docs/design/Web_App_页面设计规范_v1_2.md	364	运营效益 / 风险分析 / — 设备失效、疲劳损伤和寿命消耗（预留）	预留提示与零副作用，核对第9章
-MENU	WebApp.365.—	docs/design/Web_App_页面设计规范_v1_2.md	365	运营效益 / 绩效分析 / — 发电量、可利用率和运行效率（预留）	预留提示与零副作用，核对第9章
-MENU	WebApp.366.—	docs/design/Web_App_页面设计规范_v1_2.md	366	运营效益 / 价值分析 / — 净收益、剩余价值和全生命周期价值（预留）	预留提示与零副作用，核对第9章
-MENU	WebApp.367.—	docs/design/Web_App_页面设计规范_v1_2.md	367	运营效益 / 策略优化 / — 不同方案的成本、风险、绩效与价值权衡（预留）	预留提示与零副作用，核对第9章
-MENU	WebApp.368.全场控制	docs/design/Web_App_页面设计规范_v1_2.md	368	能量管理 / 控制台 / 全场控制 风场与单台设备的控制目标和反馈	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.368.单机控制	docs/design/Web_App_页面设计规范_v1_2.md	368	能量管理 / 控制台 / 单机控制 风场与单台设备的控制目标和反馈	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.369.—	docs/design/Web_App_页面设计规范_v1_2.md	369	能量管理 / 控制参数 / — 控制流程、节点参数、全局参数和草稿差异	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.370.试验管理	docs/design/Web_App_页面设计规范_v1_2.md	370	能量管理 / 运行调试 / 试验管理 主动试验、过程核对和方案对比	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.370.单机响应	docs/design/Web_App_页面设计规范_v1_2.md	370	能量管理 / 运行调试 / 单机响应 主动试验、过程核对和方案对比	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.370.群控响应	docs/design/Web_App_页面设计规范_v1_2.md	370	能量管理 / 运行调试 / 群控响应 主动试验、过程核对和方案对比	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.370.控制时序	docs/design/Web_App_页面设计规范_v1_2.md	370	能量管理 / 运行调试 / 控制时序 主动试验、过程核对和方案对比	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.370.参数整定	docs/design/Web_App_页面设计规范_v1_2.md	370	能量管理 / 运行调试 / 参数整定 主动试验、过程核对和方案对比	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.370.试验记录	docs/design/Web_App_页面设计规范_v1_2.md	370	能量管理 / 运行调试 / 试验记录 主动试验、过程核对和方案对比	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.371.评价总览	docs/design/Web_App_页面设计规范_v1_2.md	371	能量管理 / 运行评价 / 评价总览 被动评价、证据复盘与条款复核	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.371.响应评价	docs/design/Web_App_页面设计规范_v1_2.md	371	能量管理 / 运行评价 / 响应评价 被动评价、证据复盘与条款复核	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.371.持续运行评价	docs/design/Web_App_页面设计规范_v1_2.md	371	能量管理 / 运行评价 / 持续运行评价 被动评价、证据复盘与条款复核	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.371.性能分析	docs/design/Web_App_页面设计规范_v1_2.md	371	能量管理 / 运行评价 / 性能分析 被动评价、证据复盘与条款复核	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.371.考核与归因	docs/design/Web_App_页面设计规范_v1_2.md	371	能量管理 / 运行评价 / 考核与归因 被动评价、证据复盘与条款复核	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.371.评价规则	docs/design/Web_App_页面设计规范_v1_2.md	371	能量管理 / 运行评价 / 评价规则 被动评价、证据复盘与条款复核	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.372.实时数据	docs/design/Web_App_页面设计规范_v1_2.md	372	数据探索 / 数据工作台 / 实时数据 当前测点值和指定时段的样本	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.372.历史数据	docs/design/Web_App_页面设计规范_v1_2.md	372	数据探索 / 数据工作台 / 历史数据 当前测点值和指定时段的样本	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.373.时频域分析	docs/design/Web_App_页面设计规范_v1_2.md	373	数据探索 / 分析工具 / 时频域分析 同一数据范围下的多种分析方法与结果	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.373.概率统计	docs/design/Web_App_页面设计规范_v1_2.md	373	数据探索 / 分析工具 / 概率统计 同一数据范围下的多种分析方法与结果	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.373.系统辨识	docs/design/Web_App_页面设计规范_v1_2.md	373	数据探索 / 分析工具 / 系统辨识 同一数据范围下的多种分析方法与结果	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.373.关联分析	docs/design/Web_App_页面设计规范_v1_2.md	373	数据探索 / 分析工具 / 关联分析 同一数据范围下的多种分析方法与结果	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.373.判别与回归	docs/design/Web_App_页面设计规范_v1_2.md	373	数据探索 / 分析工具 / 判别与回归 同一数据范围下的多种分析方法与结果	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.373.降维聚类	docs/design/Web_App_页面设计规范_v1_2.md	373	数据探索 / 分析工具 / 降维聚类 同一数据范围下的多种分析方法与结果	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.374.—	docs/design/Web_App_页面设计规范_v1_2.md	374	数据探索 / 异常识别 / — 偏离基准的信号片段	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.375.—	docs/design/Web_App_页面设计规范_v1_2.md	375	数据探索 / 故障归因 / — 信号间的先后关系与待核查线索	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.376.—	docs/design/Web_App_页面设计规范_v1_2.md	376	数据探索 / 对比验证 / — 同一时段内两台机组的差异	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.377.—	docs/design/Web_App_页面设计规范_v1_2.md	377	数据探索 / 疲劳损伤 / — 应力循环和选定时段的损伤估计	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.378.工况分组	docs/design/Web_App_页面设计规范_v1_2.md	378	数据探索 / 工况归集 / 工况分组 工况分类及各类工况对应的载荷分布	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.378.载荷谱	docs/design/Web_App_页面设计规范_v1_2.md	378	数据探索 / 工况归集 / 载荷谱 工况分类及各类工况对应的载荷分布	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.379.—	docs/design/Web_App_页面设计规范_v1_2.md	379	数据探索 / 模型偏差 / — 实测数据与模型基准之间的残差	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.380.—	docs/design/Web_App_页面设计规范_v1_2.md	380	数字孪生 / 数字风场 / — 机位和场区地形（预留）	预留提示与零副作用，核对第9章
-MENU	WebApp.381.—	docs/design/Web_App_页面设计规范_v1_2.md	381	数字孪生 / 模型总览 / — 部件、整机和电场模型清单（预留）	预留提示与零副作用，核对第9章
-MENU	WebApp.382.—	docs/design/Web_App_页面设计规范_v1_2.md	382	数字孪生 / 部件建模 / — 部件模型（预留）	预留提示与零副作用，核对第9章
-MENU	WebApp.383.—	docs/design/Web_App_页面设计规范_v1_2.md	383	数字孪生 / 整机建模 / — 整机模型（预留）	预留提示与零副作用，核对第9章
-MENU	WebApp.384.—	docs/design/Web_App_页面设计规范_v1_2.md	384	数字孪生 / 电场建模 / — 电场模型（预留）	预留提示与零副作用，核对第9章
-MENU	WebApp.385.—	docs/design/Web_App_页面设计规范_v1_2.md	385	数字孪生 / 仿真优化 / — 仿真计算与优化任务（预留）	预留提示与零副作用，核对第9章
-MENU	WebApp.386.应用部署	docs/design/Web_App_页面设计规范_v1_2.md	386	Admin / 系统监控 / 应用部署 服务器、软件模块、通信链路与服务参数	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.386.链路设置	docs/design/Web_App_页面设计规范_v1_2.md	386	Admin / 系统监控 / 链路设置 服务器、软件模块、通信链路与服务参数	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.386.服务配置	docs/design/Web_App_页面设计规范_v1_2.md	386	Admin / 系统监控 / 服务配置 服务器、软件模块、通信链路与服务参数	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.387.项目设定	docs/design/Web_App_页面设计规范_v1_2.md	387	Admin / 基本配置 / 项目设定 工作库、风场、设备类型、实例与测点关系	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.387.配置关系图	docs/design/Web_App_页面设计规范_v1_2.md	387	Admin / 基本配置 / 配置关系图 工作库、风场、设备类型、实例与测点关系	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.388.采集任务	docs/design/Web_App_页面设计规范_v1_2.md	388	Admin / 任务管理 / 采集任务 任务及其依赖、运行状态与启停	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.388.分发任务	docs/design/Web_App_页面设计规范_v1_2.md	388	Admin / 任务管理 / 分发任务 任务及其依赖、运行状态与启停	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.388.网关任务	docs/design/Web_App_页面设计规范_v1_2.md	388	Admin / 任务管理 / 网关任务 任务及其依赖、运行状态与启停	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.388.指令任务	docs/design/Web_App_页面设计规范_v1_2.md	388	Admin / 任务管理 / 指令任务 任务及其依赖、运行状态与启停	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.388.数据生成任务	docs/design/Web_App_页面设计规范_v1_2.md	388	Admin / 任务管理 / 数据生成任务 任务及其依赖、运行状态与启停	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.389.主机探测	docs/design/Web_App_页面设计规范_v1_2.md	389	Admin / 系统诊断 / 主机探测 从主机到应用服务的故障定位依据	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.389.端口探测	docs/design/Web_App_页面设计规范_v1_2.md	389	Admin / 系统诊断 / 端口探测 从主机到应用服务的故障定位依据	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.389.协议测试	docs/design/Web_App_页面设计规范_v1_2.md	389	Admin / 系统诊断 / 协议测试 从主机到应用服务的故障定位依据	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.389.运行日志	docs/design/Web_App_页面设计规范_v1_2.md	389	Admin / 系统诊断 / 运行日志 从主机到应用服务的故障定位依据	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.390.数据资产	docs/design/Web_App_页面设计规范_v1_2.md	390	Admin / 数据治理 / 数据资产 数据存量、质量、来源去向和访问记录	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.390.数据质量	docs/design/Web_App_页面设计规范_v1_2.md	390	Admin / 数据治理 / 数据质量 数据存量、质量、来源去向和访问记录	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.390.数据血缘	docs/design/Web_App_页面设计规范_v1_2.md	390	Admin / 数据治理 / 数据血缘 数据存量、质量、来源去向和访问记录	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.390.数据审计	docs/design/Web_App_页面设计规范_v1_2.md	390	Admin / 数据治理 / 数据审计 数据存量、质量、来源去向和访问记录	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.391.—	docs/design/Web_App_页面设计规范_v1_2.md	391	Admin / 用户管理 / — 账号、角色与账号状态	INT-14 / WEB-01～16 / 第9、11章
-MENU	WebApp.392.—	docs/design/Web_App_页面设计规范_v1_2.md	392	Admin / 操作审计 / — 操作人、操作对象、动作和结果	INT-14 / WEB-01～16 / 第9、11章
-QA	WebApp.QA-001	docs/design/Web_App_页面设计规范_v1_2.md	4069	**`QA-001`　浏览器实操。** ChatGPT 分别以用户交互设计师、视觉效果设计师和 Web 功能测试工程师的身份，使用内置浏览器直接操作待验版本的 Web App。每项	真实浏览器 / 第11章
-QA	WebApp.QA-002	docs/design/Web_App_页面设计规范_v1_2.md	4081	**`QA-002`　场景设计。** 每个场景先确定规则编号、任务起点、身份、数据来源、对象、初始状态、预期变化及必须保持不变的内容。预期值取自已知样本、独立计算、接口契约或可信回	真实浏览器 / 第11章
-QA	WebApp.QA-013	docs/design/Web_App_页面设计规范_v1_2.md	4087	**`QA-013`　数据来源替换验收。** 对同一提交先运行动态 `Mock`，再仅切换请求来源与地址，连接隔离的 `Server`。保持身份权限、对象、初始数据、主题、视口及操	真实浏览器 / 第11章
-QA	WebApp.QA-003	docs/design/Web_App_页面设计规范_v1_2.md	4089	**`QA-003`**　全量页面验收以表 3-1 的六个工作区、38 个二级页面、30 个三级入口及第 9.7 节的两个全局入口为范围。每个入口均实际进入，核对名称、选中项、内容	真实浏览器 / 第11章
-QA	WebApp.QA-004	docs/design/Web_App_页面设计规范_v1_2.md	4105	**`QA-004`**　按页面具备的操作选用下表场景。对可写任务，正常完成、提交前取消、校验失败、明确拒绝、结果未知及恢复分别判定。只读任务核对查询与展示，不能出现可执行的写入入	真实浏览器 / 第11章
-QA	WebApp.QA-005	docs/design/Web_App_页面设计规范_v1_2.md	4124	**`QA-005`**　视觉检查同时观察静止画面、交互变化和刷新后的稳定状态。布局按浏览器内容区的 CSS 像素宽度判定。截图缩放不能代替实际改变视口，鼠标操作不能代替触屏验证。	真实浏览器 / 第11章
-QA	WebApp.QA-010	docs/design/Web_App_页面设计规范_v1_2.md	4139	**`QA-010`　公共控件组合验收。** 在内置浏览器中分别从业务页面和复用该组合的其他入口实际操作。采用已知顺序、跨页同名且标识不同的对象，另备长文本、极值、空值及无权限样本	真实浏览器 / 第11章
-QA	WebApp.QA-011	docs/design/Web_App_页面设计规范_v1_2.md	4152	**`QA-011`　按钮与表单专项验收。** 在查询工具栏、编辑抽屉和参数编辑区分别检查适用项目。控件尺寸按当前主题实际生成值核对。	真实浏览器 / 第11章
-QA	WebApp.QA-012	docs/design/Web_App_页面设计规范_v1_2.md	4160	**`QA-012`　文字与越界验收。** 在密集表格、详情浮层和实时图表中检查下列边界。	真实浏览器 / 第11章
-QA	WebApp.QA-006	docs/design/Web_App_页面设计规范_v1_2.md	4168	**`QA-006`**　业务流程从第 9 章的实际入口开始。跨页核对采用同一组已知对象与记录，比较操作前、执行中和操作后的状态。下表适用于已接入能力，预留入口按第 11.2 节判	真实浏览器 / 第11章
-QA	WebApp.QA-007	docs/design/Web_App_页面设计规范_v1_2.md	4190	**`QA-007`**　每个场景按交互、视觉和功能分别给出适用结论。交互判断依据实际任务路径和反馈，视觉判断依据渲染画面及必要的测量，功能判断依据输入、结果与独立证据。证据只支持	真实浏览器 / 第11章
-QA	WebApp.QA-008	docs/design/Web_App_页面设计规范_v1_2.md	4202	**`QA-008`　通过条件。** 单项场景须在所有适用视角均通过。页面须通过其全部必测场景，业务流程还须通过跨页关联及最终结果核实。任何必测项失败、阻断或未测，所在范围均不能判	真实浏览器 / 第11章
-QA	WebApp.QA-009	docs/design/Web_App_页面设计规范_v1_2.md	4204	**`QA-009`　证据与复测。** 测试记录独立于本规范，关联规则编号、受测版本、环境与数据来源、视口与主题、初始对象、操作路径、预期及实际结果、分项判断和证据位置。证据中隐去	真实浏览器 / 第11章
+MENU	WebApp.355.—	docs/design/Web_App_页面设计规范_v1_2.md	355	设备监控 / 设备总览 / — 并网运行、全场趋势和单台设备的状态、测点与趋势	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.356.—	docs/design/Web_App_页面设计规范_v1_2.md	356	设备监控 / 故障信息 / — 设备故障记录（预留）	预留提示与零副作用，核对Web App 第9章
+MENU	WebApp.357.—	docs/design/Web_App_页面设计规范_v1_2.md	357	设备监控 / 生产报表 / — 电场生产统计（预留）	预留提示与零副作用，核对Web App 第9章
+MENU	WebApp.358.—	docs/design/Web_App_页面设计规范_v1_2.md	358	设备监控 / 风光资源 / — 风况与太阳辐照（预留）	预留提示与零副作用，核对Web App 第9章
+MENU	WebApp.359.—	docs/design/Web_App_页面设计规范_v1_2.md	359	设备监控 / 运维工单 / — 巡检、检修和故障处置工单（预留）	预留提示与零副作用，核对Web App 第9章
+MENU	WebApp.360.—	docs/design/Web_App_页面设计规范_v1_2.md	360	设备监控 / 电气拓扑 / — 场内电气连接关系（预留）	预留提示与零副作用，核对Web App 第9章
+MENU	WebApp.361.—	docs/design/Web_App_页面设计规范_v1_2.md	361	设备监控 / 网络拓扑 / — 现场网络连接关系（预留）	预留提示与零副作用，核对Web App 第9章
+MENU	WebApp.362.—	docs/design/Web_App_页面设计规范_v1_2.md	362	运营效益 / 效益总览 / — 风场及设备的综合效益（预留）	预留提示与零副作用，核对Web App 第9章
+MENU	WebApp.363.—	docs/design/Web_App_页面设计规范_v1_2.md	363	运营效益 / 成本分析 / — 投资、运营和维护成本（预留）	预留提示与零副作用，核对Web App 第9章
+MENU	WebApp.364.—	docs/design/Web_App_页面设计规范_v1_2.md	364	运营效益 / 风险分析 / — 设备失效、疲劳损伤和寿命消耗（预留）	预留提示与零副作用，核对Web App 第9章
+MENU	WebApp.365.—	docs/design/Web_App_页面设计规范_v1_2.md	365	运营效益 / 绩效分析 / — 发电量、可利用率和运行效率（预留）	预留提示与零副作用，核对Web App 第9章
+MENU	WebApp.366.—	docs/design/Web_App_页面设计规范_v1_2.md	366	运营效益 / 价值分析 / — 净收益、剩余价值和全生命周期价值（预留）	预留提示与零副作用，核对Web App 第9章
+MENU	WebApp.367.—	docs/design/Web_App_页面设计规范_v1_2.md	367	运营效益 / 策略优化 / — 不同方案的成本、风险、绩效与价值权衡（预留）	预留提示与零副作用，核对Web App 第9章
+MENU	WebApp.368.全场控制	docs/design/Web_App_页面设计规范_v1_2.md	368	能量管理 / 控制台 / 全场控制 风场与单台设备的控制目标和反馈	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.368.单机控制	docs/design/Web_App_页面设计规范_v1_2.md	368	能量管理 / 控制台 / 单机控制 风场与单台设备的控制目标和反馈	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.369.—	docs/design/Web_App_页面设计规范_v1_2.md	369	能量管理 / 控制参数 / — 控制流程、节点参数、全局参数和草稿差异	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.370.试验管理	docs/design/Web_App_页面设计规范_v1_2.md	370	能量管理 / 运行调试 / 试验管理 主动试验、过程核对和方案对比	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.370.单机响应	docs/design/Web_App_页面设计规范_v1_2.md	370	能量管理 / 运行调试 / 单机响应 主动试验、过程核对和方案对比	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.370.群控响应	docs/design/Web_App_页面设计规范_v1_2.md	370	能量管理 / 运行调试 / 群控响应 主动试验、过程核对和方案对比	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.370.控制时序	docs/design/Web_App_页面设计规范_v1_2.md	370	能量管理 / 运行调试 / 控制时序 主动试验、过程核对和方案对比	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.370.参数整定	docs/design/Web_App_页面设计规范_v1_2.md	370	能量管理 / 运行调试 / 参数整定 主动试验、过程核对和方案对比	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.370.试验记录	docs/design/Web_App_页面设计规范_v1_2.md	370	能量管理 / 运行调试 / 试验记录 主动试验、过程核对和方案对比	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.371.评价总览	docs/design/Web_App_页面设计规范_v1_2.md	371	能量管理 / 运行评价 / 评价总览 被动评价、证据复盘与条款复核	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.371.响应评价	docs/design/Web_App_页面设计规范_v1_2.md	371	能量管理 / 运行评价 / 响应评价 被动评价、证据复盘与条款复核	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.371.持续运行评价	docs/design/Web_App_页面设计规范_v1_2.md	371	能量管理 / 运行评价 / 持续运行评价 被动评价、证据复盘与条款复核	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.371.性能分析	docs/design/Web_App_页面设计规范_v1_2.md	371	能量管理 / 运行评价 / 性能分析 被动评价、证据复盘与条款复核	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.371.考核与归因	docs/design/Web_App_页面设计规范_v1_2.md	371	能量管理 / 运行评价 / 考核与归因 被动评价、证据复盘与条款复核	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.371.评价规则	docs/design/Web_App_页面设计规范_v1_2.md	371	能量管理 / 运行评价 / 评价规则 被动评价、证据复盘与条款复核	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.372.实时数据	docs/design/Web_App_页面设计规范_v1_2.md	372	数据探索 / 数据工作台 / 实时数据 当前测点值和指定时段的样本	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.372.历史数据	docs/design/Web_App_页面设计规范_v1_2.md	372	数据探索 / 数据工作台 / 历史数据 当前测点值和指定时段的样本	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.373.时频域分析	docs/design/Web_App_页面设计规范_v1_2.md	373	数据探索 / 分析工具 / 时频域分析 同一数据范围下的多种分析方法与结果	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.373.概率统计	docs/design/Web_App_页面设计规范_v1_2.md	373	数据探索 / 分析工具 / 概率统计 同一数据范围下的多种分析方法与结果	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.373.系统辨识	docs/design/Web_App_页面设计规范_v1_2.md	373	数据探索 / 分析工具 / 系统辨识 同一数据范围下的多种分析方法与结果	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.373.关联分析	docs/design/Web_App_页面设计规范_v1_2.md	373	数据探索 / 分析工具 / 关联分析 同一数据范围下的多种分析方法与结果	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.373.判别与回归	docs/design/Web_App_页面设计规范_v1_2.md	373	数据探索 / 分析工具 / 判别与回归 同一数据范围下的多种分析方法与结果	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.373.降维聚类	docs/design/Web_App_页面设计规范_v1_2.md	373	数据探索 / 分析工具 / 降维聚类 同一数据范围下的多种分析方法与结果	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.374.—	docs/design/Web_App_页面设计规范_v1_2.md	374	数据探索 / 异常识别 / — 偏离基准的信号片段	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.375.—	docs/design/Web_App_页面设计规范_v1_2.md	375	数据探索 / 故障归因 / — 信号间的先后关系与待核查线索	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.376.—	docs/design/Web_App_页面设计规范_v1_2.md	376	数据探索 / 对比验证 / — 同一时段内两台机组的差异	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.377.—	docs/design/Web_App_页面设计规范_v1_2.md	377	数据探索 / 疲劳损伤 / — 应力循环和选定时段的损伤估计	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.378.工况分组	docs/design/Web_App_页面设计规范_v1_2.md	378	数据探索 / 工况归集 / 工况分组 工况分类及各类工况对应的载荷分布	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.378.载荷谱	docs/design/Web_App_页面设计规范_v1_2.md	378	数据探索 / 工况归集 / 载荷谱 工况分类及各类工况对应的载荷分布	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.379.—	docs/design/Web_App_页面设计规范_v1_2.md	379	数据探索 / 模型偏差 / — 实测数据与模型基准之间的残差	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.380.—	docs/design/Web_App_页面设计规范_v1_2.md	380	数字孪生 / 数字风场 / — 机位和场区地形（预留）	预留提示与零副作用，核对Web App 第9章
+MENU	WebApp.381.—	docs/design/Web_App_页面设计规范_v1_2.md	381	数字孪生 / 模型总览 / — 部件、整机和电场模型清单（预留）	预留提示与零副作用，核对Web App 第9章
+MENU	WebApp.382.—	docs/design/Web_App_页面设计规范_v1_2.md	382	数字孪生 / 部件建模 / — 部件模型（预留）	预留提示与零副作用，核对Web App 第9章
+MENU	WebApp.383.—	docs/design/Web_App_页面设计规范_v1_2.md	383	数字孪生 / 整机建模 / — 整机模型（预留）	预留提示与零副作用，核对Web App 第9章
+MENU	WebApp.384.—	docs/design/Web_App_页面设计规范_v1_2.md	384	数字孪生 / 电场建模 / — 电场模型（预留）	预留提示与零副作用，核对Web App 第9章
+MENU	WebApp.385.—	docs/design/Web_App_页面设计规范_v1_2.md	385	数字孪生 / 仿真优化 / — 仿真计算与优化任务（预留）	预留提示与零副作用，核对Web App 第9章
+MENU	WebApp.386.应用部署	docs/design/Web_App_页面设计规范_v1_2.md	386	Admin / 系统监控 / 应用部署 服务器、软件模块、通信链路与服务参数	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.386.链路设置	docs/design/Web_App_页面设计规范_v1_2.md	386	Admin / 系统监控 / 链路设置 服务器、软件模块、通信链路与服务参数	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.386.服务配置	docs/design/Web_App_页面设计规范_v1_2.md	386	Admin / 系统监控 / 服务配置 服务器、软件模块、通信链路与服务参数	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.387.项目设定	docs/design/Web_App_页面设计规范_v1_2.md	387	Admin / 基本配置 / 项目设定 工作库、风场、设备类型、实例与测点关系	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.387.配置关系图	docs/design/Web_App_页面设计规范_v1_2.md	387	Admin / 基本配置 / 配置关系图 工作库、风场、设备类型、实例与测点关系	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.388.采集任务	docs/design/Web_App_页面设计规范_v1_2.md	388	Admin / 任务管理 / 采集任务 任务及其依赖、运行状态与启停	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.388.分发任务	docs/design/Web_App_页面设计规范_v1_2.md	388	Admin / 任务管理 / 分发任务 任务及其依赖、运行状态与启停	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.388.网关任务	docs/design/Web_App_页面设计规范_v1_2.md	388	Admin / 任务管理 / 网关任务 任务及其依赖、运行状态与启停	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.388.指令任务	docs/design/Web_App_页面设计规范_v1_2.md	388	Admin / 任务管理 / 指令任务 任务及其依赖、运行状态与启停	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.388.数据生成任务	docs/design/Web_App_页面设计规范_v1_2.md	388	Admin / 任务管理 / 数据生成任务 任务及其依赖、运行状态与启停	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.389.主机探测	docs/design/Web_App_页面设计规范_v1_2.md	389	Admin / 系统诊断 / 主机探测 从主机到应用服务的故障定位依据	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.389.端口探测	docs/design/Web_App_页面设计规范_v1_2.md	389	Admin / 系统诊断 / 端口探测 从主机到应用服务的故障定位依据	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.389.协议测试	docs/design/Web_App_页面设计规范_v1_2.md	389	Admin / 系统诊断 / 协议测试 从主机到应用服务的故障定位依据	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.389.运行日志	docs/design/Web_App_页面设计规范_v1_2.md	389	Admin / 系统诊断 / 运行日志 从主机到应用服务的故障定位依据	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.390.数据资产	docs/design/Web_App_页面设计规范_v1_2.md	390	Admin / 数据治理 / 数据资产 数据存量、质量、来源去向和访问记录	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.390.数据质量	docs/design/Web_App_页面设计规范_v1_2.md	390	Admin / 数据治理 / 数据质量 数据存量、质量、来源去向和访问记录	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.390.数据血缘	docs/design/Web_App_页面设计规范_v1_2.md	390	Admin / 数据治理 / 数据血缘 数据存量、质量、来源去向和访问记录	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.390.数据审计	docs/design/Web_App_页面设计规范_v1_2.md	390	Admin / 数据治理 / 数据审计 数据存量、质量、来源去向和访问记录	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.391.—	docs/design/Web_App_页面设计规范_v1_2.md	391	Admin / 用户管理 / — 账号、角色与账号状态	INT-14 / WEB-01～16 / Web App 第9、11章
+MENU	WebApp.392.—	docs/design/Web_App_页面设计规范_v1_2.md	392	Admin / 操作审计 / — 操作人、操作对象、动作和结果	INT-14 / WEB-01～16 / Web App 第9、11章
+QA	WebApp.QA-001	docs/design/Web_App_页面设计规范_v1_2.md	4069	**`QA-001`　浏览器实操。** ChatGPT 分别以用户交互设计师、视觉效果设计师和 Web 功能测试工程师的身份，使用内置浏览器直接操作待验版本的 Web App。每项	真实浏览器 / Web App 第11章
+QA	WebApp.QA-002	docs/design/Web_App_页面设计规范_v1_2.md	4081	**`QA-002`　场景设计。** 每个场景先确定规则编号、任务起点、身份、数据来源、对象、初始状态、预期变化及必须保持不变的内容。预期值取自已知样本、独立计算、接口契约或可信回	真实浏览器 / Web App 第11章
+QA	WebApp.QA-013	docs/design/Web_App_页面设计规范_v1_2.md	4087	**`QA-013`　数据来源替换验收。** 对同一提交先运行动态 `Mock`，再仅切换请求来源与地址，连接隔离的 `Server`。保持身份权限、对象、初始数据、主题、视口及操	真实浏览器 / Web App 第11章
+QA	WebApp.QA-003	docs/design/Web_App_页面设计规范_v1_2.md	4089	**`QA-003`**　全量页面验收以表 3-1 的六个工作区、38 个二级页面、30 个三级入口及第 9.7 节的两个全局入口为范围。每个入口均实际进入，核对名称、选中项、内容	真实浏览器 / Web App 第11章
+QA	WebApp.QA-004	docs/design/Web_App_页面设计规范_v1_2.md	4105	**`QA-004`**　按页面具备的操作选用下表场景。对可写任务，正常完成、提交前取消、校验失败、明确拒绝、结果未知及恢复分别判定。只读任务核对查询与展示，不能出现可执行的写入入	真实浏览器 / Web App 第11章
+QA	WebApp.QA-005	docs/design/Web_App_页面设计规范_v1_2.md	4124	**`QA-005`**　视觉检查同时观察静止画面、交互变化和刷新后的稳定状态。布局按浏览器内容区的 CSS 像素宽度判定。截图缩放不能代替实际改变视口，鼠标操作不能代替触屏验证。	真实浏览器 / Web App 第11章
+QA	WebApp.QA-010	docs/design/Web_App_页面设计规范_v1_2.md	4139	**`QA-010`　公共控件组合验收。** 在内置浏览器中分别从业务页面和复用该组合的其他入口实际操作。采用已知顺序、跨页同名且标识不同的对象，另备长文本、极值、空值及无权限样本	真实浏览器 / Web App 第11章
+QA	WebApp.QA-011	docs/design/Web_App_页面设计规范_v1_2.md	4152	**`QA-011`　按钮与表单专项验收。** 在查询工具栏、编辑抽屉和参数编辑区分别检查适用项目。控件尺寸按当前主题实际生成值核对。	真实浏览器 / Web App 第11章
+QA	WebApp.QA-012	docs/design/Web_App_页面设计规范_v1_2.md	4160	**`QA-012`　文字与越界验收。** 在密集表格、详情浮层和实时图表中检查下列边界。	真实浏览器 / Web App 第11章
+QA	WebApp.QA-006	docs/design/Web_App_页面设计规范_v1_2.md	4168	**`QA-006`**　业务流程从第 9 章的实际入口开始。跨页核对采用同一组已知对象与记录，比较操作前、执行中和操作后的状态。下表适用于已接入能力，预留入口按第 11.2 节判	真实浏览器 / Web App 第11章
+QA	WebApp.QA-007	docs/design/Web_App_页面设计规范_v1_2.md	4190	**`QA-007`**　每个场景按交互、视觉和功能分别给出适用结论。交互判断依据实际任务路径和反馈，视觉判断依据渲染画面及必要的测量，功能判断依据输入、结果与独立证据。证据只支持	真实浏览器 / Web App 第11章
+QA	WebApp.QA-008	docs/design/Web_App_页面设计规范_v1_2.md	4202	**`QA-008`　通过条件。** 单项场景须在所有适用视角均通过。页面须通过其全部必测场景，业务流程还须通过跨页关联及最终结果核实。任何必测项失败、阻断或未测，所在范围均不能判	真实浏览器 / Web App 第11章
+QA	WebApp.QA-009	docs/design/Web_App_页面设计规范_v1_2.md	4204	**`QA-009`　证据与复测。** 测试记录独立于本规范，关联规则编号、受测版本、环境与数据来源、视口与主题、初始对象、操作路径、预期及实际结果、分项判断和证据位置。证据中隐去	真实浏览器 / Web App 第11章
 DESIGN	WebServer.UR-01	docs/design/Web_Server_软件设计_v1_2.md	274	1.1.1 UR-01 初始化及维护工作库	模块原表全部工况及反例
 TRACE	WebServer.L324	docs/design/Web_Server_软件设计_v1_2.md	324	| UR-01-E01 | 业务约束 | 库损坏、上传无效或工作基准过期 | 保存原文件，阻止写入并展示恢复入口 | 授权恢复备份或刷新基准 | UC-01-S02/S03 |	按原表完整展开，区分主用例、别名和专项
 DESIGN	WebServer.UR-02	docs/design/Web_Server_软件设计_v1_2.md	326	1.1.2 UR-02 发布配置与核对生效	模块原表全部工况及反例
@@ -1704,77 +1704,77 @@ TRACE	Gateway.L2716	docs/design/industrial_gateway_软件设计_v2_29.md	2716	| 
 TRACE	Gateway.L2717	docs/design/industrial_gateway_软件设计_v2_29.md	2717	| UR-04 / GW-SC-004/006/007 | 统一 gRPC、诊断指标及异常（主流程、边界、异常和恢复） | 真实输入与实际输出一致；错误及副作用符合第一章与第七/九章 | 由独立验收填写 |	按原表完整展开，区分主用例、别名和专项
 TRACE	Gateway.L2718	docs/design/industrial_gateway_软件设计_v2_29.md	2718	| UR-05 / GW-SC-005 | 配置获取与 Reload 原子切换（主流程、边界、异常和恢复） | 真实输入与实际输出一致；错误及副作用符合第一章与第七/九章 | 由独立验收填写 |	按原表完整展开，区分主用例、别名和专项
 TRACE	Gateway.L2719	docs/design/industrial_gateway_软件设计_v2_29.md	2719	| UR-06 / GW-SC-008 | 进程生命周期与故障恢复（主流程、边界、异常和恢复） | 真实输入与实际输出一致；错误及副作用符合第一章与第七/九章 | 由独立验收填写 |	按原表完整展开，区分主用例、别名和专项
-CHAIN	System.XMOD-UR-01	docs/design/wind-hub_跨模块测试设计_v2_24.md	341	XMOD-UR-01 全部参与链路必须真实启动 实际 wind-hub 业务镜像及 NATS/Redis/Kafka/TDengine 与 DCEMS Vendor Server/依赖容器、授权和工业网络	原表全部分支
-CHAIN	System.XMOD-UR-02	docs/design/wind-hub_跨模块测试设计_v2_24.md	342	XMOD-UR-02 同源三数据出口对账 同一DG run_id、设备/点、采样时标和Golden Data	原表全部分支
-CHAIN	System.XMOD-UR-03	docs/design/wind-hub_跨模块测试设计_v2_24.md	343	XMOD-UR-03 真实 DCEMS 工业控制闭环 合法 Vendor Server 算法/操作、G1工业协议、Commander与G2设备模型	原表全部分支
-CHAIN	System.XMOD-UR-04	docs/design/wind-hub_跨模块测试设计_v2_24.md	344	XMOD-UR-04 EnergyManager控制闭环 采集链→Redis真实状态、有效控制目标及正式授权	原表全部分支
-CHAIN	System.XMOD-UR-05	docs/design/wind-hub_跨模块测试设计_v2_24.md	345	XMOD-UR-05 DCEMS与EnergyManager控制权隔离 两个真实控制系统及Commander正式设备权限/Fencing	原表全部分支
-CHAIN	System.XMOD-UR-06	docs/design/wind-hub_跨模块测试设计_v2_24.md	346	XMOD-UR-06 配置与部署生效一致性 唯一Configuration数据库/全局View Hash、CLI、Docker Compose与各业务服务	原表全部分支
-CHAIN	System.XMOD-UR-07	docs/design/wind-hub_跨模块测试设计_v2_24.md	347	XMOD-UR-07 故障恢复与可靠交付 运行中真实网关、消息、数据库、配置和控制依赖的故障注入	原表全部分支
-CHAIN	System.XMOD-UR-08	docs/design/wind-hub_跨模块测试设计_v2_24.md	348	XMOD-UR-08 真实共同负载能力测量 正式批准设备/点/频率工况、真实全链资源/统计窗口	原表全部分支
-CHAIN	System.XMOD-UR-09	docs/design/wind-hub_跨模块测试设计_v2_24.md	349	XMOD-UR-09 公共及专属RPC真服务互操作 全部适用 Common 九项、Configuration和模块专属接口、真实授权请求	原表全部分支
-CHAIN	System.XMOD-UR-10	docs/design/wind-hub_跨模块测试设计_v2_24.md	350	XMOD-UR-10 评价与管理隔离 实际控制、独立消费、工作库发布、Web 会话	原表全部分支
-CHAIN	System.INT-01	docs/design/wind-hub_跨模块测试设计_v2_24.md	693	INT-01 G2+DG 模拟 PLC→Collector Modbus/IEC104/ADS 真采集、身份、质量、时间	原表全部分支
-CHAIN	System.INT-02	docs/design/wind-hub_跨模块测试设计_v2_24.md	694	INT-02 Collector→NATS/JetStream→Sink SampleBatch、实时/可靠交付、异常与恢复	原表全部分支
-CHAIN	System.INT-03	docs/design/wind-hub_跨模块测试设计_v2_24.md	695	INT-03 Sink→同一 Modbus G1↔DCEMS Vendor 实际 Modbus 测量读取和寄存器映射	原表全部分支
-CHAIN	System.INT-04	docs/design/wind-hub_跨模块测试设计_v2_24.md	696	INT-04 Sink→Redis→EM 真实输入、质量、时标、周期状态	原表全部分支
-CHAIN	System.INT-05	docs/design/wind-hub_跨模块测试设计_v2_24.md	697	INT-05 Sink→Kafka→Storage→TDengine 记录身份、Offset、持久化和历史查询	原表全部分支
-CHAIN	System.INT-06	docs/design/wind-hub_跨模块测试设计_v2_24.md	698	INT-06 DCEMS→同一 G1→Commander Modbus 控制写入、G1 转换、Commander 受理与拒绝	原表全部分支
-CHAIN	System.INT-07	docs/design/wind-hub_跨模块测试设计_v2_24.md	699	INT-07 EM→Commander 逐机 P/Q、授权、命令和 UNKNOWN	原表全部分支
-CHAIN	System.INT-08	docs/design/wind-hub_跨模块测试设计_v2_24.md	700	INT-08 Commander→G2+DG 模拟 PLC 三协议真实写、DG 执行、反馈再采集	原表全部分支
-CHAIN	System.INT-09	docs/design/wind-hub_跨模块测试设计_v2_24.md	701	INT-09 Configuration→各业务 Service / CLI 全局 Hash、DTO、Reload、真实部署	原表全部分支
-CHAIN	System.INT-10	docs/design/wind-hub_跨模块测试设计_v2_24.md	702	INT-10 DCEMS、EM、G1、Commander、模拟 PLC 受控切换、失权、同设备控制冲突及 Fencing	原表全部分支
-CHAIN	System.INT-11	docs/design/wind-hub_跨模块测试设计_v2_24.md	703	INT-11 各公共/专用 RPC 提供方 真实 Descriptor、九项 Common、权限和错误	原表全部分支
-CHAIN	System.INT-12	docs/design/wind-hub_跨模块测试设计_v2_24.md	704	INT-12 Sink → Kafka → EE，Storage 可并行消费 业务值、独立消费组、重复投递、缺口和同版本复算	原表全部分支
-CHAIN	System.INT-13	docs/design/wind-hub_跨模块测试设计_v2_24.md	705	INT-13 Web Server → Configuration、Deployment、EM、EE 工作库隔离、计划和启动、授权、试验与评价可追踪	原表全部分支
-CHAIN	System.CTRL-10	docs/design/wind-hub_跨模块测试设计_v2_24.md	922	CTRL-10 E2E-UC-002 E2E-TC-002-01	原表全部分支
-CHAIN	System.EM-E2E-09	docs/design/wind-hub_跨模块测试设计_v2_24.md	925	EM-E2E-09 E2E-UC-006 E2E-TC-006-01	原表全部分支
-CHAIN	System.EM-E2E-10	docs/design/wind-hub_跨模块测试设计_v2_24.md	926	EM-E2E-10 E2E-UC-007 E2E-TC-007-01	原表全部分支
-CHAIN	System.XMOD-TC-001-01	docs/design/wind-hub_跨模块测试设计_v2_24.md	1116	### 10.2.1 XMOD-TC-001-01 G2→Collector→NATS→Sink	原第10章全部工况
-CHAIN	System.XMOD-TC-002-01	docs/design/wind-hub_跨模块测试设计_v2_24.md	1130	### 10.2.2 XMOD-TC-002-01 Configuration→业务服务显式 Reload	原第10章全部工况
-CHAIN	System.XMOD-TC-003-01	docs/design/wind-hub_跨模块测试设计_v2_24.md	1144	### 10.2.3 XMOD-TC-003-01 Sink→Kafka→Storage→TDengine	原第10章全部工况
-CHAIN	System.XMOD-TC-004-01	docs/design/wind-hub_跨模块测试设计_v2_24.md	1158	### 10.2.4 XMOD-TC-004-01 G1→Commander→G2→DG	原第10章全部工况
-CHAIN	System.E2E-TC-001-01	docs/design/wind-hub_跨模块测试设计_v2_24.md	1172	### 10.2.5 E2E-TC-001-01 DG 同源 DCEMS/Redis/TDengine 三出口	原第10章全部工况
-CHAIN	System.E2E-TC-002-01	docs/design/wind-hub_跨模块测试设计_v2_24.md	1186	### 10.2.6 E2E-TC-002-01 DCEMS AGC/AVC/PFR 控制与反馈	原第10章全部工况
-CHAIN	System.E2E-TC-003-01	docs/design/wind-hub_跨模块测试设计_v2_24.md	1200	### 10.2.7 E2E-TC-003-01 真实容器安装与 CLI/Compose 等价	原第10章全部工况
-CHAIN	System.E2E-TC-004-01	docs/design/wind-hub_跨模块测试设计_v2_24.md	1214	### 10.2.8 E2E-TC-004-01 全链共同负载能力测量	原第10章全部工况
-CHAIN	System.E2E-TC-005-01	docs/design/wind-hub_跨模块测试设计_v2_24.md	1228	### 10.2.9 E2E-TC-005-01 全链故障与长稳	原第10章全部工况
-CHAIN	System.E2E-TC-006-01	docs/design/wind-hub_跨模块测试设计_v2_24.md	1242	### 10.2.10 E2E-TC-006-01 EnergyManager 真实控制闭环	原第10章全部工况
-CHAIN	System.E2E-TC-007-01	docs/design/wind-hub_跨模块测试设计_v2_24.md	1256	### 10.2.11 E2E-TC-007-01 双控制路径授权与隔离	原第10章全部工况
-CHAIN	System.E2E-TC-008-01	docs/design/wind-hub_跨模块测试设计_v2_24.md	1270	### 10.2.12 E2E-TC-008-01 在线评价与试验管理	原第10章全部工况
-CHAIN	System.CTRL-01	docs/design/wind-hub_跨模块测试设计_v2_24.md	1286	CTRL-01 单设备有功上/下、零、限幅；无功正/负/零 DCEMS 真实发令，目标设备执行与 P/Q 反馈，非目标设备不动作	原表全部分支
-CHAIN	System.CTRL-02	docs/design/wind-hub_跨模块测试设计_v2_24.md	1287	CTRL-02 启停/复位、模式切换、变化速率和惯量设定 真实工业写点、设备状态改变及后续物理响应	原表全部分支
-CHAIN	System.CTRL-03	docs/design/wind-hub_跨模块测试设计_v2_24.md	1288	CTRL-03 场站 AGC 目标阶跃、不可达目标、故障/禁控机组 独立按机组能力验证总功率、分配、速率、稳定误差、真实反馈	原表全部分支
-CHAIN	System.CTRL-04	docs/design/wind-hub_跨模块测试设计_v2_24.md	1289	CTRL-04 场站 AVC/无功及电压模式 方向、无功能力约束、并网点响应与模式实际生效	原表全部分支
-CHAIN	System.CTRL-05	docs/design/wind-hub_跨模块测试设计_v2_24.md	1290	CTRL-05 一次调频 PFR：死区内、边界、高低频与恢复 响应方向/幅值/限值、时延和退出，无旧命令继续执行	原表全部分支
-CHAIN	System.CTRL-06	docs/design/wind-hub_跨模块测试设计_v2_24.md	1291	CTRL-06 惯量响应：频率斜率正负、阈值/恢复 对频率变化率而非仅频率绝对值验证响应和退出	原表全部分支
-CHAIN	System.CTRL-07	docs/design/wind-hub_跨模块测试设计_v2_24.md	1292	CTRL-07 并发控制与多机异质约束 控制器所有权/仲裁、Fencing、幂等/顺序，无双控制、错设备和旧命令覆盖	原表全部分支
-CHAIN	System.CTRL-08	docs/design/wind-hub_跨模块测试设计_v2_24.md	1293	CTRL-08 Gateway1/DCEMS 断链、陈旧测量与非法/缺失映射 不伪新、不虚报命令 APPLIED、不用 Redis/API 绕过工业协议	原表全部分支
-CHAIN	System.CTRL-09	docs/design/wind-hub_跨模块测试设计_v2_24.md	1294	CTRL-09 仅 ACK 但未执行、超时 UNKNOWN、反馈点缺失 请求级结果及物理反馈；缺真实执行证据必须 BLOCKED	原表全部分支
-CHAIN	System.EM-E2E-01	docs/design/wind-hub_跨模块测试设计_v2_24.md	1398	EM-E2E-01 DG/G2 产生多设备正常、坏质量、过期和缺测输入 Collector→NATS→Sink→Redis→EnergyManager 真实贯通；坏质量/过期不得参与有效控制	原表全部分支
-CHAIN	System.EM-E2E-02	docs/design/wind-hub_跨模块测试设计_v2_24.md	1399	EM-E2E-02 AGC 目标与多个不同可用容量的设备 有功逐机分配约束正确，Commander 逐项执行与 DG 实际响应关联	原表全部分支
-CHAIN	System.EM-E2E-03	docs/design/wind-hub_跨模块测试设计_v2_24.md	1400	EM-E2E-03 AVC 目标及功率因数/无功边界 无功逐机分配符合设备能力并独立执行确认	原表全部分支
-CHAIN	System.EM-E2E-04	docs/design/wind-hub_跨模块测试设计_v2_24.md	1401	EM-E2E-04 AGC/AVC 同时运行并加入适用的 PFR/INR/PVR 事件 P/Q 同时满足可行域，模式优先级、事件结束和设备级提交仲裁正确	原表全部分支
-CHAIN	System.EM-E2E-05	docs/design/wind-hub_跨模块测试设计_v2_24.md	1402	EM-E2E-05 能力动态下降、控制权收回、设备断连 不发不安全新命令，已在途和 UNKNOWN 状态得到保守处理	原表全部分支
-CHAIN	System.EM-E2E-06	docs/design/wind-hub_跨模块测试设计_v2_24.md	1403	EM-E2E-06 Commander 响应超时或中断、G2 I/O 未终结 不盲目更换 request_id 重放，不把 ACCEPTED 当物理达标	原表全部分支
-CHAIN	System.EM-E2E-07	docs/design/wind-hub_跨模块测试设计_v2_24.md	1404	EM-E2E-07 CLI 更新 Configuration，显式 Reload EnergyManager 候选与实际生效配置区分；旧周期/新周期无混用，失败保留旧配置	原表全部分支
-CHAIN	System.EM-E2E-08	docs/design/wind-hub_跨模块测试设计_v2_24.md	1405	EM-E2E-08 CLI 遥控使能、遥调目标及订阅控制数据 Common 九项 RPC（八项 Unary、一项 Watch）及 EM 六项专用 Unary RPC 的权限、结果、逐设备完整业务 Topic 订阅一致	原表全部分支
-CHAIN	System.WEB-01	docs/design/wind-hub_跨模块测试设计_v2_24.md	1534	WEB-01 设备总览 /monitor、/devices/{id}、/observations、/samples，筛选、详情、趋势、事件定位 Web TC-06；断流、撤权、重连，区分全场与筛选统计，源时标不变	原表全部分支
-CHAIN	System.WEB-02	docs/design/wind-hub_跨模块测试设计_v2_24.md	1535	WEB-02 告警与故障 /alarms、/faults、确认、录波与文件下载 Web TC-06；触发、抑制、先恢复后确认、重启和规则换版，开放事件唯一，缺失证据可见	原表全部分支
-CHAIN	System.WEB-03	docs/design/wind-hub_跨模块测试设计_v2_24.md	1536	WEB-03 全场与单机控制 /energy、使能、目标、解除、/commands 及结果 EM TC-01、TC-02，Commander TC-02；拒绝互锁失效，核对实际发送、超时未决与独立反馈	原表全部分支
-CHAIN	System.WEB-04	docs/design/wind-hub_跨模块测试设计_v2_24.md	1537	WEB-04 控制参数 /project/resources/{kind}、/project/changes，节点、批量角色、全局参数、差异、保存 Web TC-01、TC-02；上游缺失禁用，单位、角色、批改和引用全量回滚	原表全部分支
-CHAIN	System.WEB-05	docs/design/wind-hub_跨模块测试设计_v2_24.md	1538	WEB-05 运行调试 试验管理、单机及群控响应、时序、参数整定和记录；/trials、中止、轮次、/control/history Web TC-04、EM TC-02、TC-03；扫描重复、全组准入、失联恢复、五阶段缺口及跨实例时钟	原表全部分支
-CHAIN	System.WEB-06	docs/design/wind-hub_跨模块测试设计_v2_24.md	1539	WEB-06 运行评价 总览、响应、持续、性能、考核归因、规则；/evaluations、/statistics、复核、/replays、项目变更 EE TC-01 至 TC-05；无页面持续消费，跨价段、封顶、豁免、原判保留，缺 Storage 可查不可虚构复盘	原表全部分支
-CHAIN	System.WEB-07	docs/design/wind-hub_跨模块测试设计_v2_24.md	1540	WEB-07 实时与历史工作台 /observations、/samples、/exports 和下载 Web TC-06、Storage TC-03；不同主机无共享卷，验证 ReadExport 分块完整性、多页快照、过期、跨场拒绝及缺口	原表全部分支
-CHAIN	System.WEB-08	docs/design/wind-hub_跨模块测试设计_v2_24.md	1541	WEB-08 六类分析工具 /analysis/plans、任务启动、查进度、取消和导出 Web TC-06；频谱峰值、分位、辨识残差、相关滞后、判别回归误差、聚类与降维分别对照已知输入	原表全部分支
-CHAIN	System.WEB-09	docs/design/wind-hub_跨模块测试设计_v2_24.md	1542	WEB-09 六类主题 同一分析接口选择异常识别、故障归因、对比验证、工况分组及载荷谱、模型偏差、疲劳损伤 Web TC-06；核对异常区间、候选顺序、同窗、分箱、残差、循环计数，缺 S-N 禁止报损伤	原表全部分支
-CHAIN	System.WEB-10	docs/design/wind-hub_跨模块测试设计_v2_24.md	1543	WEB-10 应用部署、链路、服务配置 /deployment、计划、单项及全部部署、启动、停止、项目变更 Web TC-03；外部不可写、资源冲突、管理入口独立、部署后停止，重启策略与实际状态一致	原表全部分支
-CHAIN	System.WEB-11	docs/design/wind-hub_跨模块测试设计_v2_24.md	1544	WEB-11 项目设定与关系图 风场切换、新建、复制、字典、批改、角色审核、导入、备份、发布、通知、核验 Web TC-01、TC-02；损坏不覆盖，替换工作库对其余各库无写，摘要冲突零提交	原表全部分支
-CHAIN	System.WEB-12	docs/design/wind-hub_跨模块测试设计_v2_24.md	1545	WEB-12 五类任务及评价任务 /admin/runtime/tasks 读、启动、停止、核查 Web TC-03；按源表与实例定位，停止排队项不重放，执行中等待，未决隔离	原表全部分支
-CHAIN	System.WEB-13	docs/design/wind-hub_跨模块测试设计_v2_24.md	1546	WEB-13 系统诊断 /diagnostics、/logs，主机、端口、协议、运行日志 Web TC-03、TC-05；只读与操作分权，部分失败可查，脱敏可复核	原表全部分支
-CHAIN	System.WEB-14	docs/design/wind-hub_跨模块测试设计_v2_24.md	1547	WEB-14 数据治理 /assets、/quality、/lineage、/audit，资产、质量、血缘、数据审计 Web TC-06；区分配置与实存、真实 ACK 与持久回读，证据不足不连线	原表全部分支
-CHAIN	System.WEB-15	docs/design/wind-hub_跨模块测试设计_v2_24.md	1548	WEB-15 用户与操作审计 /users、/roles、授权、启停、/audit 查询详情与导出 Web TC-05；撤权后会话、订阅和文件同时失效，审计不可写时阻止特权动作	原表全部分支
-CHAIN	System.WEB-16	docs/design/wind-hub_跨模块测试设计_v2_24.md	1549	WEB-16 全局入口 /sessions 登录退出、个人资料、偏好、选场、主题、帮助和 AI 示例 Web TC-05；本地帮助与示例无现场调用，退出清空缓存，不能借偏好提升权限	原表全部分支
+CHAIN	System.XMOD-UR-01	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	412	| XMOD-UR-01 | 全部参与链路必须真实启动 | 实际 wind-hub 业务镜像及 NATS/Redis/Kafka/TDengine 与 DCEMS Vendor Server/依赖容器、授权和工业网络 | 全部参与容器镜像ID/进程与依赖READY、独立真实观测；缺失任何必经组件 BLOCKED，不允许Mock/Fake/Stub、Lite Broker、旁路写入 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.XMOD-UR-02	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	413	| XMOD-UR-02 | 同源三数据出口对账 | 同一DG run_id、设备/点、采样时标和Golden Data | DCEMS真实工业消费、Redis独立读回、Kafka→Storage→TDengine独立SQL与正式查询一致；任一出口缺失FULL_CHAIN_PASS=NO |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.XMOD-UR-03	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	414	| XMOD-UR-03 | 真实 DCEMS 工业控制闭环 | 合法 Vendor Server 算法/操作、G1工业协议、Commander与G2设备模型 | 真实控制发令、授权、I/O执行及DG物理反馈重新采集；协议ACK或客户端代替发令不得PASS |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.XMOD-UR-04	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	415	| XMOD-UR-04 | EnergyManager控制闭环 | 采集链→Redis真实状态、有效控制目标及正式授权 | 周期、逐机P/Q、Commander状态、G2/DG物理反馈及下一次采样可关联；UNKNOWN不可盲重发 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.XMOD-UR-05	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	416	| XMOD-UR-05 | DCEMS与EnergyManager控制权隔离 | 两个真实控制系统及Commander正式设备权限/Fencing | 无权或旧请求拒绝且设备无副作用；未定义同时授权时不得两主站写同设备 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.XMOD-UR-06	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	417	| XMOD-UR-06 | 配置与部署生效一致性 | 唯一Configuration数据库/全局View Hash、CLI、Docker Compose与各业务服务 | 容器真实READY与活动Hash可核；Restore不自动Reload，合法显式Reload原子生效；Configuration独立于CLI生命周期 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.XMOD-UR-07	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	418	| XMOD-UR-07 | 故障恢复与可靠交付 | 运行中真实网关、消息、数据库、配置和控制依赖的故障注入 | 不伪新、不静默丢可靠消息、不越权控制；恢复后在新采样窗口独立核对三出口、控制及持久化 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.XMOD-UR-08	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	419	| XMOD-UR-08 | 真实共同负载能力测量 | 正式批准设备/点/频率工况、真实全链资源/统计窗口 | 测吞吐、P50/P95/P99、CPU/RSS、积压、错误与安全约束，实测上限及不确定性；不预设无依据的性能达标 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.XMOD-UR-09	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	420	| XMOD-UR-09 | 公共及专属RPC真服务互操作 | 全部适用 Common 九项、Configuration和模块专属接口、真实授权请求 | 真实Descriptor及业务输出、Watch首帧/推送/Gap/取消、错误/超时与配置Hash一致；缺接口NOT_IMPLEMENTED并阻断相关E2E |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.XMOD-UR-10	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	421	| XMOD-UR-10 | 评价与管理隔离 | 实际控制、独立消费、工作库发布、Web 会话 | 实测结果可复算、管理与控制权限不串用、缺口可见且生产控制未受阻 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.INT-01	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	654	| INT-01 | G2+DG 模拟 PLC→Collector | Modbus/IEC104/ADS 真采集、身份、质量、时间 | XMOD-TC-001-01 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.INT-02	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	655	| INT-02 | Collector→NATS/JetStream→Sink | SampleBatch、实时/可靠交付、异常与恢复 | XMOD-TC-001-01 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.INT-03	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	656	| INT-03 | Sink→同一 Modbus G1↔DCEMS | Vendor 实际 Modbus 测量读取和寄存器映射 | XMOD-TC-004-01、E2E-TC-002 组 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.INT-04	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	657	| INT-04 | Sink→Redis→EM | 真实输入、质量、时标、周期状态 | E2E-TC-006 组 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.INT-05	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	658	| INT-05 | Sink→Kafka→Storage→TDengine | 记录身份、Offset、持久化和历史查询 | XMOD-TC-003-01 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.INT-06	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	659	| INT-06 | DCEMS→同一 G1→Commander | Modbus 控制写入、G1 转换、Commander 受理与拒绝 | XMOD-TC-004-01 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.INT-07	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	660	| INT-07 | EM→Commander | 逐机 P/Q、授权、命令和 UNKNOWN | E2E-TC-006 组 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.INT-08	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	661	| INT-08 | Commander→G2+DG 模拟 PLC | 三协议真实写、DG 执行、反馈再采集 | XMOD-TC-004-01、E2E-TC-006 组 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.INT-09	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	662	| INT-09 | Configuration→各业务 Service / CLI | 全局 Hash、DTO、Reload、真实部署 | XMOD-TC-002-01 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.INT-10	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	663	| INT-10 | DCEMS、EM、G1、Commander、模拟 PLC | 受控切换、失权、同设备控制冲突及 Fencing | E2E-TC-007 组 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.INT-11	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	664	| INT-11 | 各公共/专用 RPC 提供方 | 真实 Descriptor、九项 Common、权限和错误 | 第5章及相关正式 TC |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.INT-12	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	665	| INT-12 | Sink → Kafka → EE，Storage 可并行消费 | 业务值、独立消费组、重复投递、缺口和同版本复算 | E2E-TC-008-01 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.INT-13	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	666	| INT-13 | Web Server → Configuration、Deployment、EM、EE | 工作库隔离、计划和启动、授权、试验与评价可追踪 | E2E-TC-008-01 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.CTRL-10	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	998	| CTRL-10 | DCEMS Server、数据库、许可、Admin/Web/API/WS | 真实 Manager/算法与采集线程在运行、真实展示和必要操作成功 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.EM-E2E-09	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1152	| EM-E2E-09 | 真实多设备长时控制、订阅客户端慢消费及负载递增 | 固定业务周期硬约束不破坏，报告可持续设备数、时延 P50/P95/P99、CPU/RSS、积压、失败边界 | 负载阶梯、完整窗口原始指标及真实反馈 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.EM-E2E-10	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1153	| EM-E2E-10 | DCEMS 与 EnergyManager 发起同设备并发控制需求 | 双通道冲突不绕过 Commander，逐项权限与最终执行状态可追溯 | 两侧真实请求、Commander 请求账本、Gateway/DG 反馈 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.XMOD-TC-001-01	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	837	### 8.4.1 XMOD-TC-001-01 G2→Collector→NATS→Sink	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.XMOD-TC-002-01	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	849	### 8.4.2 XMOD-TC-002-01 Configuration→业务服务显式 Reload	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.XMOD-TC-003-01	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	861	### 8.4.3 XMOD-TC-003-01 Sink→Kafka→Storage→TDengine	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.XMOD-TC-004-01	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	873	### 8.4.4 XMOD-TC-004-01 G1→Commander→G2→DG	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.E2E-TC-001-01	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	885	### 8.4.5 E2E-TC-001-01 DG 同源 DCEMS/Redis/TDengine 三出口	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.E2E-TC-002-01	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	897	### 8.4.6 E2E-TC-002-01 DCEMS AGC/AVC/PFR 控制与反馈	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.E2E-TC-003-01	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	909	### 8.4.7 E2E-TC-003-01 真实容器安装与 CLI/Compose 等价	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.E2E-TC-004-01	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	921	### 8.4.8 E2E-TC-004-01 全链共同负载能力测量	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.E2E-TC-005-01	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	933	### 8.4.9 E2E-TC-005-01 全链故障与长稳	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.E2E-TC-006-01	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	945	### 8.4.10 E2E-TC-006-01 EnergyManager 真实控制闭环	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.E2E-TC-007-01	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	957	### 8.4.11 E2E-TC-007-01 双控制路径授权与隔离	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.E2E-TC-008-01	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	969	### 8.4.12 E2E-TC-008-01 在线评价与试验管理	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.CTRL-01	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	989	| CTRL-01 | 单设备有功上/下、零、限幅；无功正/负/零 | DCEMS 真实发令，目标设备执行与 P/Q 反馈，非目标设备不动作 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.CTRL-02	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	990	| CTRL-02 | 启停/复位、模式切换、变化速率和惯量设定 | 真实工业写点、设备状态改变及后续物理响应 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.CTRL-03	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	991	| CTRL-03 | 场站 AGC 目标阶跃、不可达目标、故障/禁控机组 | 独立按机组能力验证总功率、分配、速率、稳定误差、真实反馈 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.CTRL-04	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	992	| CTRL-04 | 场站 AVC/无功及电压模式 | 方向、无功能力约束、并网点响应与模式实际生效 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.CTRL-05	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	993	| CTRL-05 | 一次调频 PFR：死区内、边界、高低频与恢复 | 响应方向/幅值/限值、时延和退出，无旧命令继续执行 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.CTRL-06	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	994	| CTRL-06 | 惯量响应：频率斜率正负、阈值/恢复 | 对频率变化率而非仅频率绝对值验证响应和退出 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.CTRL-07	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	995	| CTRL-07 | 并发控制与多机异质约束 | 控制器所有权/仲裁、Fencing、幂等/顺序，无双控制、错设备和旧命令覆盖 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.CTRL-08	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	996	| CTRL-08 | Gateway1/DCEMS 断链、陈旧测量与非法/缺失映射 | 不伪新、不虚报命令 APPLIED、不用 Redis/API 绕过工业协议 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.CTRL-09	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	997	| CTRL-09 | 仅 ACK 但未执行、超时 UNKNOWN、反馈点缺失 | 请求级结果及物理反馈；缺真实执行证据必须 BLOCKED |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.EM-E2E-01	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1144	| EM-E2E-01 | DG/G2 产生多设备正常、坏质量、过期和缺测输入 | Collector→NATS→Sink→Redis→EnergyManager 真实贯通；坏质量/过期不得参与有效控制 | 独立源样本、Redis 读回、EM 周期输入记录 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.EM-E2E-02	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1145	| EM-E2E-02 | AGC 目标与多个不同可用容量的设备 | 有功逐机分配约束正确，Commander 逐项执行与 DG 实际响应关联 | 周期 ID、逐机 P 设定、request_id、模型反馈 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.EM-E2E-03	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1146	| EM-E2E-03 | AVC 目标及功率因数/无功边界 | 无功逐机分配符合设备能力并独立执行确认 | Q 目标、约束计算、Commander 结果及 Q 测量 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.EM-E2E-04	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1147	| EM-E2E-04 | AGC/AVC 同时运行并加入适用的 PFR/INR/PVR 事件 | P/Q 同时满足可行域，模式优先级、事件结束和设备级提交仲裁正确 | 输入事件标识、控制周期、P/Q 目标及结果 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.EM-E2E-05	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1148	| EM-E2E-05 | 能力动态下降、控制权收回、设备断连 | 不发不安全新命令，已在途和 UNKNOWN 状态得到保守处理 | 设备状态、闭锁事件、Commander 历史及实际写入数 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.EM-E2E-06	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1149	| EM-E2E-06 | Commander 响应超时或中断、G2 I/O 未终结 | 不盲目更换 request_id 重放，不把 ACCEPTED 当物理达标 | 请求查询、Fencing、设备实际变化与审计 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.EM-E2E-07	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1150	| EM-E2E-07 | CLI 更新 Configuration，显式 Reload EnergyManager | 候选与实际生效配置区分；旧周期/新周期无混用，失败保留旧配置 | SQLite 全部正式业务 View 的全局 config_hash、GetConfig、周期快照及 Reload 结果 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.EM-E2E-08	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1151	| EM-E2E-08 | CLI 遥控使能、遥调目标及订阅控制数据 | Common 九项 RPC（八项 Unary、一项 Watch）及 EM 六项专用 Unary RPC 的权限、结果、逐设备完整业务 Topic 订阅一致 | CLI/RPC、订阅记录、拒绝原因与时标 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.WEB-01	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1229	| WEB-01 设备总览 | /monitor、/devices/{id}、/observations、/samples，筛选、详情、趋势、事件定位 | Web TC-06；断流、撤权、重连，区分全场与筛选统计，源时标不变 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.WEB-02	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1230	| WEB-02 告警与故障 | /alarms、/faults、确认、录波与文件下载 | Web TC-06；触发、抑制、先恢复后确认、重启和规则换版，开放事件唯一，缺失证据可见 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.WEB-03	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1231	| WEB-03 全场与单机控制 | /energy、使能、目标、解除、/commands 及结果 | EM TC-01、TC-02，Commander TC-02；拒绝互锁失效，核对实际发送、超时未决与独立反馈 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.WEB-04	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1232	| WEB-04 控制参数 | /project/resources/{kind}、/project/changes，节点、批量角色、全局参数、差异、保存 | Web TC-01、TC-02；上游缺失禁用，单位、角色、批改和引用全量回滚 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.WEB-05	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1233	| WEB-05 运行调试 | 试验管理、单机及群控响应、时序、参数整定和记录；/trials、中止、轮次、/control/history | Web TC-04、EM TC-02、TC-03；扫描重复、全组准入、失联恢复、五阶段缺口及跨实例时钟 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.WEB-06	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1234	| WEB-06 运行评价 | 总览、响应、持续、性能、考核归因、规则；/evaluations、/statistics、复核、/replays、项目变更 | EE TC-01 至 TC-05；无页面持续消费，跨价段、封顶、豁免、原判保留，缺 Storage 可查不可虚构复盘 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.WEB-07	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1235	| WEB-07 实时与历史工作台 | /observations、/samples、/exports 和下载 | Web TC-06、Storage TC-03；不同主机无共享卷，验证 ReadExport 分块完整性、多页快照、过期、跨场拒绝及缺口 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.WEB-08	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1236	| WEB-08 六类分析工具 | /analysis/plans、任务启动、查进度、取消和导出 | Web TC-06；频谱峰值、分位、辨识残差、相关滞后、判别回归误差、聚类与降维分别对照已知输入 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.WEB-09	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1237	| WEB-09 六类主题 | 同一分析接口选择异常识别、故障归因、对比验证、工况分组及载荷谱、模型偏差、疲劳损伤 | Web TC-06；核对异常区间、候选顺序、同窗、分箱、残差、循环计数，缺 S-N 禁止报损伤 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.WEB-10	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1238	| WEB-10 应用部署、链路、服务配置 | /deployment、计划、单项及全部部署、启动、停止、项目变更 | Web TC-03；外部不可写、资源冲突、管理入口独立、部署后停止，重启策略与实际状态一致 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.WEB-11	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1239	| WEB-11 项目设定与关系图 | 风场切换、新建、复制、字典、批改、角色审核、导入、备份、发布、通知、核验 | Web TC-01、TC-02；损坏不覆盖，替换工作库对其余各库无写，摘要冲突零提交 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.WEB-12	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1240	| WEB-12 五类任务及评价任务 | /admin/runtime/tasks 读、启动、停止、核查 | Web TC-03；按源表与实例定位，停止排队项不重放，执行中等待，未决隔离 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.WEB-13	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1241	| WEB-13 系统诊断 | /diagnostics、/logs，主机、端口、协议、运行日志 | Web TC-03、TC-05；只读与操作分权，部分失败可查，脱敏可复核 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.WEB-14	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1242	| WEB-14 数据治理 | /assets、/quality、/lineage、/audit，资产、质量、血缘、数据审计 | Web TC-06；区分配置与实存、真实 ACK 与持久回读，证据不足不连线 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.WEB-15	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1243	| WEB-15 用户与操作审计 | /users、/roles、授权、启停、/audit 查询详情与导出 | Web TC-05；撤权后会话、订阅和文件同时失效，审计不可写时阻止特权动作 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.WEB-16	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1244	| WEB-16 全局入口 | /sessions 登录退出、个人资料、偏好、选场、主题、帮助和 AI 示例 | Web TC-05；本地帮助与示例无现场调用，退出清空缓存，不能借偏好提升权限 |	按现行条款逐分支取证，保留全部参数与反例
 RPC	CommonService.GetServiceInfo	src/contracts/common.proto	8	rpc GetServiceInfo(Empty) returns (GetServiceInfoResponse);	INT-11、15 / 每个适用服务实例、角色及流
 RPC	CommonService.GetServiceStatus	src/contracts/common.proto	9	rpc GetServiceStatus(Empty) returns (GetServiceStatusResponse);	INT-11、15 / 每个适用服务实例、角色及流
 RPC	CommonService.GetCapabilities	src/contracts/common.proto	10	rpc GetCapabilities(Empty) returns (GetCapabilitiesResponse);	INT-11、15 / 每个适用服务实例、角色及流
@@ -1865,54 +1865,847 @@ RPC	StorageService.GetBackupTask	src/contracts/storage_service.proto	226	rpc Get
 RPC	StorageService.GetStorageStats	src/contracts/storage_service.proto	227	rpc GetStorageStats(GetStorageStatsRequest) returns (GetStorageStatsResponse);	INT-11、15 / 每个适用服务实例、角色及流
 RPC	StorageService.ListBlockedPartitions	src/contracts/storage_service.proto	228	rpc ListBlockedPartitions(ListBlockedPartitionsRequest) returns (ListBlockedPartitionsResponse);	INT-11、15 / 每个适用服务实例、角色及流
 RPC	StorageService.RetryBlockedPartition	src/contracts/storage_service.proto	229	rpc RetryBlockedPartition(RetryBlockedPartitionRequest) returns (RetryBlockedPartitionResponse);	INT-11、15 / 每个适用服务实例、角色及流
-SYSTEM	OCI-01	docs/design/wind-hub_系统验收测试设计_v3_0.md	330	Configuration	挂载正式配置卷，独立查询版本和全局摘要，备份后恢复 / 损坏输入拒绝，重建后核对旧库与摘要，不隐式通知
-SYSTEM	OCI-02	docs/design/wind-hub_系统验收测试设计_v3_0.md	331	DG	给定模型、种子和时钟，独立观察设备步、物理量及指令响应 / 中断通道后恢复，核对场景代次与时间连续性
-SYSTEM	OCI-03	docs/design/wind-hub_系统验收测试设计_v3_0.md	332	Gateway G1	独立运行场站角色，真实 Modbus 客户端读值，核对受权写入转发 / 旧租约、非法地址、失权请求无有效下游动作
-SYSTEM	OCI-04	docs/design/wind-hub_系统验收测试设计_v3_0.md	333	Gateway G2	独立运行设备角色，三协议分别读写，独立核对模型状态 / 断开重连、代次切换及越界写入，G1/G2 空间不得串用
-SYSTEM	OCI-05	docs/design/wind-hub_系统验收测试设计_v3_0.md	334	Collector	加载真实采集计划，经协议读样并核对发布批次 / 对端失联和计划换版后核对质量、采样时标与旧代清退
-SYSTEM	OCI-06	docs/design/wind-hub_系统验收测试设计_v3_0.md	335	Sink	从真实 JetStream 消费，按配置同时核对各出口 / 分支阻塞、丢确认、重投和死信恢复，逐消息核对
-SYSTEM	OCI-07	docs/design/wind-hub_系统验收测试设计_v3_0.md	336	Commander	受权提交后按设备核对顺序、执行和终态 / 在途断连、许可失效和重启，未知结果不得自动重发
-SYSTEM	OCI-08	docs/design/wind-hub_系统验收测试设计_v3_0.md	337	Storage	新卷建库、消费、独立 SQL 与正式查询逐行核对 / 中断写入后重建，检查模式版本、持久化与提交位置
-SYSTEM	OCI-09	docs/design/wind-hub_系统验收测试设计_v3_0.md	338	EM	从真实 Redis 取运行输入，核对控制周期与逐机目标 / 失鲜、解列和试验退出，验证限值、解除与回退
-SYSTEM	OCI-10	docs/design/wind-hub_系统验收测试设计_v3_0.md	339	EE	独立消费业务值，在 Storage 停止时完成在线判定 / 新组、再均衡、硬退出后核对账本、事件及连续位点
-SYSTEM	OCI-11	docs/design/wind-hub_系统验收测试设计_v3_0.md	340	Web Server 与正式 Web App	校验静态制品摘要，受信 HTTPS 登录，在 Configuration 未启动时编辑工作库 / 服务重建后重登，回读持久业务，断网不得回退到示例数据
-SYSTEM	OCI-12	docs/design/wind-hub_系统验收测试设计_v3_0.md	341	CLI	用正式镜像运行一次性命令和交互会话，核对输出与退出码 / 无凭据、撤权、中断、超时后检查通道和进程释放
-SYSTEM	INT-14	docs/design/wind-hub_系统验收测试设计_v3_0.md	355	浏览器与 Web Server	正式制品、全部页面动作、身份和请求匹配，服务断开时显示缺失且无本地伪成功 / SYS-TC-01～10
-SYSTEM	INT-15	docs/design/wind-hub_系统验收测试设计_v3_0.md	356	CLI 与受管服务	真实接口发现、调用、取消、退出和服务端结果，拒绝输入无写入 / SYS-TC-03
-SYSTEM	INT-16	docs/design/wind-hub_系统验收测试设计_v3_0.md	357	两入口与 Deployment	同一基线计划相符，操作后由引擎读回，外部实例未变 / SYS-TC-01、09
-SYSTEM	INT-17	docs/design/wind-hub_系统验收测试设计_v3_0.md	358	工作库、Configuration 与各服务	保存、发布、显式通知及逐实例生效分列，基准过期零提交 / SYS-TC-02
-SYSTEM	INT-18	docs/design/wind-hub_系统验收测试设计_v3_0.md	359	监控、订阅、历史与趋势	同源时标、质量和换算一致，断流后补读或标明缺口 / SYS-TC-04
-SYSTEM	INT-19	docs/design/wind-hub_系统验收测试设计_v3_0.md	360	事件、告警、故障与录波	事件唯一、窗口正确、文件可核，归档失败无伪链接 / SYS-TC-05
-SYSTEM	INT-20	docs/design/wind-hub_系统验收测试设计_v3_0.md	361	Web、Commander、设备与再采集	逐次核对回执归属、协议终态、模型执行步与实际反馈，失权无发令 / SYS-TC-06
-SYSTEM	INT-21	docs/design/wind-hub_系统验收测试设计_v3_0.md	362	探索、分析、归档与导出	冻结样本独立复算，取消、篡改与归档失败不得产出有效文件 / SYS-TC-08
-SYSTEM	INT-22	docs/design/wind-hub_系统验收测试设计_v3_0.md	363	治理、质量、血缘与实存	抽取资产追至源与末端，移除证据后关系标为未知 / SYS-TC-04、08
-SYSTEM	INT-23	docs/design/wind-hub_系统验收测试设计_v3_0.md	364	身份、会话、确认与审计	多用户跨场、撤权、下载及订阅隔离，审计不可写时阻止特权动作 / SYS-TC-10
-SYSTEM	INT-24	docs/design/wind-hub_系统验收测试设计_v3_0.md	365	主机、引擎与部署恢复	第二台中断时停止后续，未知回执先核实，竞争操作不能双重生效 / SYS-TC-09
-SYSTEM	INT-25	docs/design/wind-hub_系统验收测试设计_v3_0.md	366	跨模块配置与回退	逐实例观测代次，旧响应不覆盖新状态，回退后重新核对 / SYS-TC-02、11
-SYSTEM	INT-26	docs/design/wind-hub_系统验收测试设计_v3_0.md	367	全系统备份与恢复	从独立介质恢复，比较库、文件、位点、未决意图及设备写入次数 / SYS-TC-11
-SYSTEM	ARCH-01	docs/design/wind-hub_系统验收测试设计_v3_0.md	391	分层	核对职责和实际依赖方向，组合根负责装配。
-SYSTEM	ARCH-02	docs/design/wind-hub_系统验收测试设计_v3_0.md	392	跨模块	跨模块只用允许的稳定接口，无私有实现穿透。
-SYSTEM	ARCH-03	docs/design/wind-hub_系统验收测试设计_v3_0.md	393	协议对象	检查直接与间接 Protobuf、生成枚举、返回消息回流和映射后的对象类型。
-SYSTEM	ARCH-04	docs/design/wind-hub_系统验收测试设计_v3_0.md	394	领域技术依赖	领域不操作 SQL、HTTP、RPC、消息客户端、进程及 Arrow 传输。
-SYSTEM	ARCH-05	docs/design/wind-hub_系统验收测试设计_v3_0.md	395	应用适配器	应用不构造或直接依赖具体适配器，检查隐藏回调及运行时注入。
-SYSTEM	ARCH-06	docs/design/wind-hub_系统验收测试设计_v3_0.md	396	循环依赖	区分 TYPE_CHECKING 和实际循环，干净进程变换导入顺序并启动。
-SYSTEM	ARCH-07	docs/design/wind-hub_系统验收测试设计_v3_0.md	397	公共接口	公共入口可用，私有函数无跨模块调用，包和镜像可加载。
-SYSTEM	ARCH-08	docs/design/wind-hub_系统验收测试设计_v3_0.md	398	源码责任	设计、源码、实际调用链三向对应，迁移后无同职双实现。
-SYSTEM	ARCH-09	docs/design/wind-hub_系统验收测试设计_v3_0.md	399	准入覆盖	15 个模块均有有效测试入口和原件，识别重叠及漏选。
-SYSTEM	ARCH-10	docs/design/wind-hub_系统验收测试设计_v3_0.md	400	行为等价	比较 R3 与候选的契约、DDL、控制时序、消息、回放和故障恢复，预期修复单列。
-SYSTEM	ARCH-11	docs/design/wind-hub_系统验收测试设计_v3_0.md	401	状态所有权	每个状态有权威写入者，代次、重启与并发一致。
-SYSTEM	ARCH-12	docs/design/wind-hub_系统验收测试设计_v3_0.md	402	事务边界	明确事务范围，注入序列化、提交、外部副作用阶段失败。
-SYSTEM	ARCH-13	docs/design/wind-hub_系统验收测试设计_v3_0.md	403	并发资源	实测锁粒度、取消、背压和资源上限，无泄漏和跨资源饥饿。
-SYSTEM	ARCH-14	docs/design/wind-hub_系统验收测试设计_v3_0.md	404	兼容与废弃实现	查旧路径、无调用代码、冗余兼容层、无意义包装与空目录。
-SYSTEM	ARCH-15	docs/design/wind-hub_系统验收测试设计_v3_0.md	405	规则归属	业务决策有唯一责任层，协议映射和存储不得暗含业务分支。
-SYSTEM	SYS-TC-01	docs/design/wind-hub_系统验收测试设计_v3_0.md	465	空环境建场，WEB-10～12、E2E-UC-003/008	无工作卷，从原库生成工作库，创建风场、绑定点表、部署后核对停止状态，显式启动后观察首批真实样本 / 已有工作库时不得覆盖，损坏导入拒绝，中断后重启核对两库及实例唯一性
-SYSTEM	SYS-TC-02	docs/design/wind-hub_系统验收测试设计_v3_0.md	466	版本发布，XMOD-UC-002	两人同基准编辑，保存并发布一版，核对正式摘要，再通知目标实例并逐个回读 / 第二人旧基准拒绝，单实例掉线时保持部分生效记录，恢复后显式补通知
-SYSTEM	SYS-TC-03	docs/design/wind-hub_系统验收测试设计_v3_0.md	467	运维查询，CLI TC-01～07	使用只读和管理身份执行第11.2节各组，核对服务端请求、输出及进程终态 / 空结果、非法输入、撤权、断流与中断，恢复后新会话不继承旧权限
-SYSTEM	SYS-TC-04	docs/design/wind-hub_系统验收测试设计_v3_0.md	468	实时监视与历史，E2E-UC-001	DG 产生可辨识阶跃，三出口同窗核对，页面对比实时、历史和跨页统计 / 窗口端点、同时间戳、坏质量、断流和迟到样本，补读后无伪连续段
-SYSTEM	SYS-TC-05	docs/design/wind-hub_系统验收测试设计_v3_0.md	469	事件处置，WEB-02	按冻结规则从源驱动越限、持续、恢复、确认和录波，逐个核对迁移与文件摘要 / 等阈值、回差、抑制、并发确认、先恢复和重启，恢复后开放事件唯一
-SYSTEM	SYS-TC-06	docs/design/wind-hub_系统验收测试设计_v3_0.md	470	控制与权限，E2E-UC-002/006/007	分别以正式 DCEMS、EM 及获准页面操作验证请求、执行、反馈与再采集，按权限切换 / 限值两侧、旧授权、未知回执、远端阻塞及恢复，禁止重复动作或双主控制
-SYSTEM	SYS-TC-07	docs/design/wind-hub_系统验收测试设计_v3_0.md	471	试验及评价，E2E-UC-008	分别执行自然事件和主动试验，核对退出回退、在线结果、同版复算、异版差异及复核 / 保持恰好20秒和超过20秒，跨账期、重启、再均衡与 Storage 离线，禁止重复计费和跨缺口判定
-SYSTEM	SYS-TC-08	docs/design/wind-hub_系统验收测试设计_v3_0.md	472	分析与归档，WEB-07～09、14	冻结源窗口，执行分析、归档及下载，按独立输入复算，核对数据库、Arrow、导出与血缘 / 空窗、配额、取消和迟到结果，同时篡改循环谱及损伤仍须拒绝，恢复后不得出现错误归档
-SYSTEM	SYS-TC-09	docs/design/wind-hub_系统验收测试设计_v3_0.md	473	多机运维，E2E-UC-003	两入口复核计划，跨引擎部署、启停、升级及回退，核实镜像、卷与角色 / 同资源竞争、第二台中断、回执未知，先逐机核对再显式恢复，外部实例不变
-SYSTEM	SYS-TC-10	docs/design/wind-hub_系统验收测试设计_v3_0.md	474	身份与隔离，WEB-15、16	两风场、两会话、相同业务键，切场后独立查询文件、订阅、偏好与审计 / 确认临界过期、撤权、重放、审计写失败，恢复后重新授权且日志序号与前驱连续
-SYSTEM	SYS-TC-11	docs/design/wind-hub_系统验收测试设计_v3_0.md	475	全系统恢复，E2E-UC-005	创建独立备份，记录跨库一致性水位，在空环境按依赖顺序恢复并核对业务结果 / 备份损坏、提交前后终止、旧卷回退及未决控制，禁止重发，恢复后对账并验证新业务
+SYSTEM	OCI-01	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	456	| OCI-01 | Configuration | 挂载正式配置卷，独立查询版本和全局摘要，备份后恢复 | 损坏输入拒绝，重建后核对旧库与摘要，不隐式通知 |	挂载正式配置卷，独立查询版本和全局摘要，备份后恢复 / 损坏输入拒绝，重建后核对旧库与摘要，不隐式通知
+SYSTEM	OCI-02	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	457	| OCI-02 | DG | 给定模型、种子和时钟，独立观察设备步、物理量及指令响应 | 中断通道后恢复，核对场景代次与时间连续性 |	给定模型、种子和时钟，独立观察设备步、物理量及指令响应 / 中断通道后恢复，核对场景代次与时间连续性
+SYSTEM	OCI-03	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	458	| OCI-03 | Gateway G1 | 独立运行场站角色，真实 Modbus 客户端读值，核对受权写入转发 | 旧租约、非法地址、失权请求无有效下游动作 |	独立运行场站角色，真实 Modbus 客户端读值，核对受权写入转发 / 旧租约、非法地址、失权请求无有效下游动作
+SYSTEM	OCI-04	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	459	| OCI-04 | Gateway G2 | 独立运行设备角色，三协议分别读写，独立核对模型状态 | 断开重连、代次切换及越界写入，G1/G2 空间不得串用 |	独立运行设备角色，三协议分别读写，独立核对模型状态 / 断开重连、代次切换及越界写入，G1/G2 空间不得串用
+SYSTEM	OCI-05	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	460	| OCI-05 | Collector | 加载真实采集计划，经协议读样并核对发布批次 | 对端失联和计划换版后核对质量、采样时标与旧代清退 |	加载真实采集计划，经协议读样并核对发布批次 / 对端失联和计划换版后核对质量、采样时标与旧代清退
+SYSTEM	OCI-06	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	461	| OCI-06 | Sink | 从真实 JetStream 消费，按配置同时核对各出口 | 分支阻塞、丢确认、重投和死信恢复，逐消息核对 |	从真实 JetStream 消费，按配置同时核对各出口 / 分支阻塞、丢确认、重投和死信恢复，逐消息核对
+SYSTEM	OCI-07	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	462	| OCI-07 | Commander | 受权提交后按设备核对顺序、执行和终态 | 在途断连、许可失效和重启，未知结果不得自动重发 |	受权提交后按设备核对顺序、执行和终态 / 在途断连、许可失效和重启，未知结果不得自动重发
+SYSTEM	OCI-08	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	463	| OCI-08 | Storage | 新卷建库、消费、独立 SQL 与正式查询逐行核对 | 中断写入后重建，检查模式版本、持久化与提交位置 |	新卷建库、消费、独立 SQL 与正式查询逐行核对 / 中断写入后重建，检查模式版本、持久化与提交位置
+SYSTEM	OCI-09	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	464	| OCI-09 | EM | 从真实 Redis 取运行输入，核对控制周期与逐机目标 | 失鲜、解列和试验退出，验证限值、解除与回退 |	从真实 Redis 取运行输入，核对控制周期与逐机目标 / 失鲜、解列和试验退出，验证限值、解除与回退
+SYSTEM	OCI-10	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	465	| OCI-10 | EE | 独立消费业务值，在 Storage 停止时完成在线判定 | 新组、再均衡、硬退出后核对账本、事件及连续位点 |	独立消费业务值，在 Storage 停止时完成在线判定 / 新组、再均衡、硬退出后核对账本、事件及连续位点
+SYSTEM	OCI-11	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	466	| OCI-11 | Web Server 与正式 Web App | 校验静态制品摘要，受信 HTTPS 登录，在 Configuration 未启动时编辑工作库 | 服务重建后重登，回读持久业务，断网不得回退到示例数据 |	校验静态制品摘要，受信 HTTPS 登录，在 Configuration 未启动时编辑工作库 / 服务重建后重登，回读持久业务，断网不得回退到示例数据
+SYSTEM	OCI-12	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	467	| OCI-12 | CLI | 用正式镜像运行一次性命令和交互会话，核对输出与退出码 | 无凭据、撤权、中断、超时后检查通道和进程释放 |	用正式镜像运行一次性命令和交互会话，核对输出与退出码 / 无凭据、撤权、中断、超时后检查通道和进程释放
+SYSTEM	INT-14	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	667	| INT-14 | 浏览器与 Web Server | 正式制品、全部页面动作、身份和请求匹配，服务断开时显示缺失且无本地伪成功 | SYS-TC-01～10 |	正式制品、全部页面动作、身份和请求匹配，服务断开时显示缺失且无本地伪成功 / SYS-TC-01～10
+SYSTEM	INT-15	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	668	| INT-15 | CLI 与受管服务 | 真实接口发现、调用、取消、退出和服务端结果，拒绝输入无写入 | SYS-TC-03 |	真实接口发现、调用、取消、退出和服务端结果，拒绝输入无写入 / SYS-TC-03
+SYSTEM	INT-16	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	669	| INT-16 | 两入口与 Deployment | 同一基线计划相符，操作后由引擎读回，外部实例未变 | SYS-TC-01、09 |	同一基线计划相符，操作后由引擎读回，外部实例未变 / SYS-TC-01、09
+SYSTEM	INT-17	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	670	| INT-17 | 工作库、Configuration 与各服务 | 保存、发布、显式通知及逐实例生效分列，基准过期零提交 | SYS-TC-02 |	保存、发布、显式通知及逐实例生效分列，基准过期零提交 / SYS-TC-02
+SYSTEM	INT-18	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	671	| INT-18 | 监控、订阅、历史与趋势 | 同源时标、质量和换算一致，断流后补读或标明缺口 | SYS-TC-04 |	同源时标、质量和换算一致，断流后补读或标明缺口 / SYS-TC-04
+SYSTEM	INT-19	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	672	| INT-19 | 事件、告警、故障与录波 | 事件唯一、窗口正确、文件可核，归档失败无伪链接 | SYS-TC-05 |	事件唯一、窗口正确、文件可核，归档失败无伪链接 / SYS-TC-05
+SYSTEM	INT-20	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	673	| INT-20 | Web、Commander、设备与再采集 | 逐次核对回执归属、协议终态、模型执行步与实际反馈，失权无发令 | SYS-TC-06 |	逐次核对回执归属、协议终态、模型执行步与实际反馈，失权无发令 / SYS-TC-06
+SYSTEM	INT-21	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	674	| INT-21 | 探索、分析、归档与导出 | 冻结样本独立复算，取消、篡改与归档失败不得产出有效文件 | SYS-TC-08 |	冻结样本独立复算，取消、篡改与归档失败不得产出有效文件 / SYS-TC-08
+SYSTEM	INT-22	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	675	| INT-22 | 治理、质量、血缘与实存 | 抽取资产追至源与末端，移除证据后关系标为未知 | SYS-TC-04、08 |	抽取资产追至源与末端，移除证据后关系标为未知 / SYS-TC-04、08
+SYSTEM	INT-23	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	676	| INT-23 | 身份、会话、确认与审计 | 多用户跨场、撤权、下载及订阅隔离，审计不可写时阻止特权动作 | SYS-TC-10 |	多用户跨场、撤权、下载及订阅隔离，审计不可写时阻止特权动作 / SYS-TC-10
+SYSTEM	INT-24	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	677	| INT-24 | 主机、引擎与部署恢复 | 第二台中断时停止后续，未知回执先核实，竞争操作不能双重生效 | SYS-TC-09 |	第二台中断时停止后续，未知回执先核实，竞争操作不能双重生效 / SYS-TC-09
+SYSTEM	INT-25	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	678	| INT-25 | 跨模块配置与回退 | 逐实例观测代次，旧响应不覆盖新状态，回退后重新核对 | SYS-TC-02、11 |	逐实例观测代次，旧响应不覆盖新状态，回退后重新核对 / SYS-TC-02、11
+SYSTEM	INT-26	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	679	| INT-26 | 全系统备份与恢复 | 从独立介质恢复，比较库、文件、位点、未决意图及设备写入次数 | SYS-TC-11 |	从独立介质恢复，比较库、文件、位点、未决意图及设备写入次数 / SYS-TC-11
+SYSTEM	ARCH-01	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	532	| ARCH-01 | 分层 | 核对职责和实际依赖方向，组合根负责装配。 |	核对职责和实际依赖方向，组合根负责装配。
+SYSTEM	ARCH-02	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	533	| ARCH-02 | 跨模块 | 跨模块只用允许的稳定接口，无私有实现穿透。 |	跨模块只用允许的稳定接口，无私有实现穿透。
+SYSTEM	ARCH-03	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	534	| ARCH-03 | 协议对象 | 检查直接与间接 Protobuf、生成枚举、返回消息回流和映射后的对象类型。 |	检查直接与间接 Protobuf、生成枚举、返回消息回流和映射后的对象类型。
+SYSTEM	ARCH-04	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	535	| ARCH-04 | 领域技术依赖 | 领域不操作 SQL、HTTP、RPC、消息客户端、进程及 Arrow 传输。 |	领域不操作 SQL、HTTP、RPC、消息客户端、进程及 Arrow 传输。
+SYSTEM	ARCH-05	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	536	| ARCH-05 | 应用适配器 | 应用不构造或直接依赖具体适配器，检查隐藏回调及运行时注入。 |	应用不构造或直接依赖具体适配器，检查隐藏回调及运行时注入。
+SYSTEM	ARCH-06	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	537	| ARCH-06 | 循环依赖 | 区分 TYPE_CHECKING 和实际循环，干净进程变换导入顺序并启动。 |	区分 TYPE_CHECKING 和实际循环，干净进程变换导入顺序并启动。
+SYSTEM	ARCH-07	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	538	| ARCH-07 | 公共接口 | 公共入口可用，私有函数无跨模块调用，包和镜像可加载。 |	公共入口可用，私有函数无跨模块调用，包和镜像可加载。
+SYSTEM	ARCH-08	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	539	| ARCH-08 | 源码责任 | 设计、源码、实际调用链三向对应，迁移后无同职双实现。 |	设计、源码、实际调用链三向对应，迁移后无同职双实现。
+SYSTEM	ARCH-09	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	540	| ARCH-09 | 准入覆盖 | 15 个模块均有有效测试入口和原件，识别重叠及漏选。 |	15 个模块均有有效测试入口和原件，识别重叠及漏选。
+SYSTEM	ARCH-10	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	541	| ARCH-10 | 行为等价 | 比较 R3 与候选的契约、DDL、控制时序、消息、回放和故障恢复，预期修复单列。 |	比较 R3 与候选的契约、DDL、控制时序、消息、回放和故障恢复，预期修复单列。
+SYSTEM	ARCH-11	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	542	| ARCH-11 | 状态所有权 | 每个状态有权威写入者，代次、重启与并发一致。 |	每个状态有权威写入者，代次、重启与并发一致。
+SYSTEM	ARCH-12	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	543	| ARCH-12 | 事务边界 | 明确事务范围，注入序列化、提交、外部副作用阶段失败。 |	明确事务范围，注入序列化、提交、外部副作用阶段失败。
+SYSTEM	ARCH-13	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	544	| ARCH-13 | 并发资源 | 实测锁粒度、取消、背压和资源上限，无泄漏和跨资源饥饿。 |	实测锁粒度、取消、背压和资源上限，无泄漏和跨资源饥饿。
+SYSTEM	ARCH-14	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	545	| ARCH-14 | 兼容与废弃实现 | 查旧路径、无调用代码、冗余兼容层、无意义包装与空目录。 |	查旧路径、无调用代码、冗余兼容层、无意义包装与空目录。
+SYSTEM	ARCH-15	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	546	| ARCH-15 | 规则归属 | 业务决策有唯一责任层，协议映射和存储不得暗含业务分支。 |	业务决策有唯一责任层，协议映射和存储不得暗含业务分支。
+SYSTEM	SYS-TC-01	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	713	| SYS-TC-01 | 空环境建场，WEB-10～12、E2E-UC-003/008 | 无工作卷，从原库生成工作库，创建风场、绑定点表、部署后核对停止状态，显式启动后观察首批真实样本 | 已有工作库时不得覆盖，损坏导入拒绝，中断后重启核对两库及实例唯一性 |	无工作卷，从原库生成工作库，创建风场、绑定点表、部署后核对停止状态，显式启动后观察首批真实样本 / 已有工作库时不得覆盖，损坏导入拒绝，中断后重启核对两库及实例唯一性
+SYSTEM	SYS-TC-02	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	714	| SYS-TC-02 | 版本发布，XMOD-UC-002 | 两人同基准编辑，保存并发布一版，核对正式摘要，再通知目标实例并逐个回读 | 第二人旧基准拒绝，单实例掉线时保持部分生效记录，恢复后显式补通知 |	两人同基准编辑，保存并发布一版，核对正式摘要，再通知目标实例并逐个回读 / 第二人旧基准拒绝，单实例掉线时保持部分生效记录，恢复后显式补通知
+SYSTEM	SYS-TC-03	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	715	| SYS-TC-03 | 运维查询，CLI TC-01～07 | 使用只读和管理身份执行第10.3节各组，核对服务端请求、输出及进程终态 | 空结果、非法输入、撤权、断流与中断，恢复后新会话不继承旧权限 |	使用只读和管理身份执行第10.3节各组，核对服务端请求、输出及进程终态 / 空结果、非法输入、撤权、断流与中断，恢复后新会话不继承旧权限
+SYSTEM	SYS-TC-04	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	716	| SYS-TC-04 | 实时监视与历史，E2E-UC-001 | DG 产生可辨识阶跃，三出口同窗核对，页面对比实时、历史和跨页统计 | 窗口端点、同时间戳、坏质量、断流和迟到样本，补读后无伪连续段 |	DG 产生可辨识阶跃，三出口同窗核对，页面对比实时、历史和跨页统计 / 窗口端点、同时间戳、坏质量、断流和迟到样本，补读后无伪连续段
+SYSTEM	SYS-TC-05	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	717	| SYS-TC-05 | 事件处置，WEB-02 | 按冻结规则从源驱动越限、持续、恢复、确认和录波，逐个核对迁移与文件摘要 | 等阈值、回差、抑制、并发确认、先恢复和重启，恢复后开放事件唯一 |	按冻结规则从源驱动越限、持续、恢复、确认和录波，逐个核对迁移与文件摘要 / 等阈值、回差、抑制、并发确认、先恢复和重启，恢复后开放事件唯一
+SYSTEM	SYS-TC-06	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	718	| SYS-TC-06 | 控制与权限，E2E-UC-002/006/007 | 分别以正式 DCEMS、EM 及获准页面操作验证请求、执行、反馈与再采集，按权限切换 | 限值两侧、旧授权、未知回执、远端阻塞及恢复，禁止重复动作或双主控制 |	分别以正式 DCEMS、EM 及获准页面操作验证请求、执行、反馈与再采集，按权限切换 / 限值两侧、旧授权、未知回执、远端阻塞及恢复，禁止重复动作或双主控制
+SYSTEM	SYS-TC-07	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	719	| SYS-TC-07 | 试验及评价，E2E-UC-008 | 分别执行自然事件和主动试验，核对退出回退、在线结果、同版复算、异版差异及复核 | 保持恰好20秒和超过20秒，跨账期、重启、再均衡与 Storage 离线，禁止重复计费和跨缺口判定 |	分别执行自然事件和主动试验，核对退出回退、在线结果、同版复算、异版差异及复核 / 保持恰好20秒和超过20秒，跨账期、重启、再均衡与 Storage 离线，禁止重复计费和跨缺口判定
+SYSTEM	SYS-TC-08	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	720	| SYS-TC-08 | 分析与归档，WEB-07～09、14 | 冻结源窗口，执行分析、归档及下载，按独立输入复算，核对数据库、Arrow、导出与血缘 | 空窗、配额、取消和迟到结果，同时篡改循环谱及损伤仍须拒绝，恢复后不得出现错误归档 |	冻结源窗口，执行分析、归档及下载，按独立输入复算，核对数据库、Arrow、导出与血缘 / 空窗、配额、取消和迟到结果，同时篡改循环谱及损伤仍须拒绝，恢复后不得出现错误归档
+SYSTEM	SYS-TC-09	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	721	| SYS-TC-09 | 多机运维，E2E-UC-003 | 两入口复核计划，跨引擎部署、启停、升级及回退，核实镜像、卷与角色 | 同资源竞争、第二台中断、回执未知，先逐机核对再显式恢复，外部实例不变 |	两入口复核计划，跨引擎部署、启停、升级及回退，核实镜像、卷与角色 / 同资源竞争、第二台中断、回执未知，先逐机核对再显式恢复，外部实例不变
+SYSTEM	SYS-TC-10	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	722	| SYS-TC-10 | 身份与隔离，WEB-15、16 | 两风场、两会话、相同业务键，切场后独立查询文件、订阅、偏好与审计 | 确认临界过期、撤权、重放、审计写失败，恢复后重新授权且日志序号与前驱连续 |	两风场、两会话、相同业务键，切场后独立查询文件、订阅、偏好与审计 / 确认临界过期、撤权、重放、审计写失败，恢复后重新授权且日志序号与前驱连续
+SYSTEM	SYS-TC-11	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	723	| SYS-TC-11 | 全系统恢复，E2E-UC-005 | 创建独立备份，记录跨库一致性水位，在空环境按依赖顺序恢复并核对业务结果 | 备份损坏、提交前后终止、旧卷回退及未决控制，禁止重发，恢复后对账并验证新业务 |	创建独立备份，记录跨库一致性水位，在空环境按依赖顺序恢复并核对业务结果 / 备份损坏、提交前后终止、旧卷回退及未决控制，禁止重发，恢复后对账并验证新业务
+SECTION	CLI_软件设计_v2_27.L272	docs/design/CLI_软件设计_v2_27.md	272	# 1. 软件需求	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	CLI_软件设计_v2_27.L276	docs/design/CLI_软件设计_v2_27.md	276	## 1.1 原始需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L1011	docs/design/CLI_软件设计_v2_27.md	1011	## 1.2 功能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L1026	docs/design/CLI_软件设计_v2_27.md	1026	## 1.3 性能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L1036	docs/design/CLI_软件设计_v2_27.md	1036	## 1.4 可靠性需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L1046	docs/design/CLI_软件设计_v2_27.md	1046	## 1.5 安全需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L1056	docs/design/CLI_软件设计_v2_27.md	1056	## 1.6 横切能力需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L1067	docs/design/CLI_软件设计_v2_27.md	1067	## 1.7 总—分一致性检查	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L1081	docs/design/CLI_软件设计_v2_27.md	1081	## 2.1 系统上下文图	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L1097	docs/design/CLI_软件设计_v2_27.md	1097	## 2.2 业务场景与完整用例	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L1187	docs/design/CLI_软件设计_v2_27.md	1187	## 2.3 关键业务交互	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L1239	docs/design/CLI_软件设计_v2_27.md	1239	## 2.4 用例覆盖检查	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L1316	docs/design/CLI_软件设计_v2_27.md	1316	# 3. 逻辑视图	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	CLI_软件设计_v2_27.L1320	docs/design/CLI_软件设计_v2_27.md	1320	## 3.1 模块设计（含 Level 1 DFD）	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L1436	docs/design/CLI_软件设计_v2_27.md	1436	## 3.2 领域数据模型	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L1502	docs/design/CLI_软件设计_v2_27.md	1502	## 3.3 状态机	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L1538	docs/design/CLI_软件设计_v2_27.md	1538	## 3.4 错误类设计	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L1565	docs/design/CLI_软件设计_v2_27.md	1565	## 3.5 组件协作	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L1611	docs/design/CLI_软件设计_v2_27.md	1611	# 4. 进程视图	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	CLI_软件设计_v2_27.L1615	docs/design/CLI_软件设计_v2_27.md	1615	## 4.1 模块生命周期状态机	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L1650	docs/design/CLI_软件设计_v2_27.md	1650	## 4.2 模块启动与关闭流程	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L1700	docs/design/CLI_软件设计_v2_27.md	1700	## 4.3 运行时执行单元与任务映射	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L1740	docs/design/CLI_软件设计_v2_27.md	1740	## 4.4 并发、同步与调度	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L1787	docs/design/CLI_软件设计_v2_27.md	1787	## 4.5 资源管理与故障恢复	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L1817	docs/design/CLI_软件设计_v2_27.md	1817	## 5.1 工程目录结构	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L1845	docs/design/CLI_软件设计_v2_27.md	1845	## 5.2 分层职责及对应测试	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L1859	docs/design/CLI_软件设计_v2_27.md	1859	## 5.3 静态依赖方向与端口实现	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L1884	docs/design/CLI_软件设计_v2_27.md	1884	## 5.4 运行时组件与源码责任映射	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L1899	docs/design/CLI_软件设计_v2_27.md	1899	## 5.5 裁剪与一致性要求	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L1915	docs/design/CLI_软件设计_v2_27.md	1915	# 6. 物理视图（部署视图）	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	CLI_软件设计_v2_27.L1955	docs/design/CLI_软件设计_v2_27.md	1955	## 6.1 部署拓扑及网络依赖	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L1972	docs/design/CLI_软件设计_v2_27.md	1972	## 6.2 配置、资源和故障域	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L1981	docs/design/CLI_软件设计_v2_27.md	1981	## 7.1 接口分类与责任	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L1985	docs/design/CLI_软件设计_v2_27.md	1985	## 7.3 公共接口实现和错误映射	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L1989	docs/design/CLI_软件设计_v2_27.md	1989	# 8. 专题技术设计	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	CLI_软件设计_v2_27.L1993	docs/design/CLI_软件设计_v2_27.md	1993	## 8.1 命令模型与交互方式	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L2019	docs/design/CLI_软件设计_v2_27.md	2019	## 8.2 客户端 RPC 适配与方法发现	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L2035	docs/design/CLI_软件设计_v2_27.md	2035	## 8.3 客户端连接、认证与错误语义	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L2051	docs/design/CLI_软件设计_v2_27.md	2051	## 8.4 整库恢复、显式 Reload 与部署操作	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L2070	docs/design/CLI_软件设计_v2_27.md	2070	## 8.5 专属 RPC 代理的业务边界	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L2080	docs/design/CLI_软件设计_v2_27.md	2080	## 8.6 统一结果呈现与数据保真	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L2084	docs/design/CLI_软件设计_v2_27.md	2084	## 8.7 Watch 与流式代理	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L2107	docs/design/CLI_软件设计_v2_27.md	2107	## 8.8 远程诊断与本地网络探测	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L2113	docs/design/CLI_软件设计_v2_27.md	2113	## 8.9 统一结果、错误与安全输出	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L2141	docs/design/CLI_软件设计_v2_27.md	2141	## 9.1 Service 配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L2159	docs/design/CLI_软件设计_v2_27.md	2159	## 9.2 业务配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L2163	docs/design/CLI_软件设计_v2_27.md	2163	## 9.3 配置模型与完整性	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L2167	docs/design/CLI_软件设计_v2_27.md	2167	# 10. 测试与验收	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	CLI_软件设计_v2_27.L2171	docs/design/CLI_软件设计_v2_27.md	2171	## 10.1 测试范围与环境	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L2179	docs/design/CLI_软件设计_v2_27.md	2179	## 10.2 用例测试与验收	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L2283	docs/design/CLI_软件设计_v2_27.md	2283	## 10.3 非功能验收与能力探索	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L2293	docs/design/CLI_软件设计_v2_27.md	2293	## 10.4 需求—用例—测试用例追溯矩阵	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	CLI_软件设计_v2_27.L2309	docs/design/CLI_软件设计_v2_27.md	2309	## 10.5 验收结果与证据要求	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L317	docs/design/Collector_软件设计_v2_28.md	317	# 1. 软件需求	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Collector_软件设计_v2_28.L321	docs/design/Collector_软件设计_v2_28.md	321	## 1.1 原始需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L855	docs/design/Collector_软件设计_v2_28.md	855	## 1.2 功能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L869	docs/design/Collector_软件设计_v2_28.md	869	## 1.3 性能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L933	docs/design/Collector_软件设计_v2_28.md	933	## 1.4 可靠性需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L944	docs/design/Collector_软件设计_v2_28.md	944	## 1.5 安全需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L954	docs/design/Collector_软件设计_v2_28.md	954	## 1.6 横切能力需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L963	docs/design/Collector_软件设计_v2_28.md	963	## 1.7 总—分一致性检查	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L979	docs/design/Collector_软件设计_v2_28.md	979	## 2.1 系统上下文图	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L999	docs/design/Collector_软件设计_v2_28.md	999	## 2.2 业务场景与完整用例	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L1118	docs/design/Collector_软件设计_v2_28.md	1118	## 2.3 关键业务交互	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L1372	docs/design/Collector_软件设计_v2_28.md	1372	## 2.4 用例覆盖检查	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L1412	docs/design/Collector_软件设计_v2_28.md	1412	## 3.1 模块设计（含 Level 1 DFD）	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L1455	docs/design/Collector_软件设计_v2_28.md	1455	## 3.2 领域数据模型	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L1493	docs/design/Collector_软件设计_v2_28.md	1493	## 3.3 状态机	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L1517	docs/design/Collector_软件设计_v2_28.md	1517	## 3.4 错误类设计	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L1529	docs/design/Collector_软件设计_v2_28.md	1529	## 3.5 组件协作	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L1560	docs/design/Collector_软件设计_v2_28.md	1560	## 4.1 模块生命周期状态机	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L1578	docs/design/Collector_软件设计_v2_28.md	1578	## 4.2 模块启动与关闭流程	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L1653	docs/design/Collector_软件设计_v2_28.md	1653	## 4.3 运行时执行单元与任务映射	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L1703	docs/design/Collector_软件设计_v2_28.md	1703	## 4.4 并发、同步与调度	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L1772	docs/design/Collector_软件设计_v2_28.md	1772	## 4.5 资源管理与故障恢复	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L1926	docs/design/Collector_软件设计_v2_28.md	1926	# 5. 开发视图	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Collector_软件设计_v2_28.L1930	docs/design/Collector_软件设计_v2_28.md	1930	## 5.1 工程目录结构	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L1990	docs/design/Collector_软件设计_v2_28.md	1990	## 5.2 分层职责及对应测试	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L2012	docs/design/Collector_软件设计_v2_28.md	2012	## 5.3 静态依赖方向与端口实现	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L2016	docs/design/Collector_软件设计_v2_28.md	2016	## 5.4 运行时组件与源码责任映射	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L2028	docs/design/Collector_软件设计_v2_28.md	2028	## 5.5 裁剪与一致性要求	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L2034	docs/design/Collector_软件设计_v2_28.md	2034	## 6.1 部署拓扑及网络依赖	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L2053	docs/design/Collector_软件设计_v2_28.md	2053	## 6.2 配置、资源和故障域	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L2057	docs/design/Collector_软件设计_v2_28.md	2057	# 7. 对外接口与通信契约	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Collector_软件设计_v2_28.L2063	docs/design/Collector_软件设计_v2_28.md	2063	## 7.1 接口分类与责任	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L2077	docs/design/Collector_软件设计_v2_28.md	2077	## 7.2 专用接口契约	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L2394	docs/design/Collector_软件设计_v2_28.md	2394	## 7.3 公共接口实现和错误映射	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L2418	docs/design/Collector_软件设计_v2_28.md	2418	## 7.4 关键接口时序	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L2466	docs/design/Collector_软件设计_v2_28.md	2466	# 8. 专题技术设计	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Collector_软件设计_v2_28.L2492	docs/design/Collector_软件设计_v2_28.md	2492	## 8.1 单设备唯一任务与采集机制	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L2528	docs/design/Collector_软件设计_v2_28.md	2528	## 8.2 设备恢复与任务意图	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L2532	docs/design/Collector_软件设计_v2_28.md	2532	## 8.3 采样数据完整性	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L2554	docs/design/Collector_软件设计_v2_28.md	2554	## 8.4 NATS 投递及可靠性边界	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L2564	docs/design/Collector_软件设计_v2_28.md	2564	## 8.5 指标时间与长期存储职责	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L2568	docs/design/Collector_软件设计_v2_28.md	2568	## 8.6 主动协议操作、部分成功与发布确认	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L2574	docs/design/Collector_软件设计_v2_28.md	2574	## 8.7 外部适配与集成契约	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L2603	docs/design/Collector_软件设计_v2_28.md	2603	## 8.8 安全、可观测性与运行指标	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L2708	docs/design/Collector_软件设计_v2_28.md	2708	## 9.1 Service 配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L2725	docs/design/Collector_软件设计_v2_28.md	2725	## 9.2 业务配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L2769	docs/design/Collector_软件设计_v2_28.md	2769	## 9.3 配置模型与完整性	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L2806	docs/design/Collector_软件设计_v2_28.md	2806	# 10. 测试与验收	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Collector_软件设计_v2_28.L2810	docs/design/Collector_软件设计_v2_28.md	2810	## 10.1 测试范围与环境	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L2818	docs/design/Collector_软件设计_v2_28.md	2818	## 10.2 用例测试与验收	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L2915	docs/design/Collector_软件设计_v2_28.md	2915	## 10.3 非功能验收与能力探索	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L2925	docs/design/Collector_软件设计_v2_28.md	2925	## 10.4 需求—用例—测试用例追溯矩阵	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Collector_软件设计_v2_28.L2962	docs/design/Collector_软件设计_v2_28.md	2962	## 10.5 验收结果与证据要求	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L335	docs/design/Commander_软件设计_v2_29.md	335	## 1.1 原始需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L854	docs/design/Commander_软件设计_v2_29.md	854	## 1.2 功能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L877	docs/design/Commander_软件设计_v2_29.md	877	## 1.3 性能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L916	docs/design/Commander_软件设计_v2_29.md	916	## 1.4 可靠性需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L934	docs/design/Commander_软件设计_v2_29.md	934	## 1.5 安全需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L946	docs/design/Commander_软件设计_v2_29.md	946	## 1.6 横切能力需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L958	docs/design/Commander_软件设计_v2_29.md	958	## 1.7 总—分一致性检查	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L998	docs/design/Commander_软件设计_v2_29.md	998	## 2.1 系统上下文图	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L1030	docs/design/Commander_软件设计_v2_29.md	1030	## 2.2 业务场景与完整用例	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L1076	docs/design/Commander_软件设计_v2_29.md	1076	## 2.3 关键业务交互	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L1347	docs/design/Commander_软件设计_v2_29.md	1347	## 2.4 用例覆盖检查	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L1486	docs/design/Commander_软件设计_v2_29.md	1486	## 3.1 模块设计（含 Level 1 DFD）	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L1524	docs/design/Commander_软件设计_v2_29.md	1524	## 3.2 领域数据模型	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L1597	docs/design/Commander_软件设计_v2_29.md	1597	## 3.3 状态机	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L1643	docs/design/Commander_软件设计_v2_29.md	1643	## 3.4 错误类设计	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L1661	docs/design/Commander_软件设计_v2_29.md	1661	## 3.5 组件协作	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L1667	docs/design/Commander_软件设计_v2_29.md	1667	## 4.1 模块生命周期状态机	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L1685	docs/design/Commander_软件设计_v2_29.md	1685	## 4.2 模块启动与关闭流程	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L1731	docs/design/Commander_软件设计_v2_29.md	1731	## 4.3 运行时执行单元与任务映射	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L1772	docs/design/Commander_软件设计_v2_29.md	1772	## 4.4 并发、同步与调度	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L1831	docs/design/Commander_软件设计_v2_29.md	1831	## 4.5 资源管理与故障恢复	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L1939	docs/design/Commander_软件设计_v2_29.md	1939	# 5. 开发视图	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Commander_软件设计_v2_29.L1943	docs/design/Commander_软件设计_v2_29.md	1943	## 5.1 工程目录结构	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2012	docs/design/Commander_软件设计_v2_29.md	2012	## 5.2 分层职责及对应测试	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2033	docs/design/Commander_软件设计_v2_29.md	2033	## 5.3 静态依赖方向与端口实现	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2072	docs/design/Commander_软件设计_v2_29.md	2072	## 5.4 运行时组件与源码责任映射	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2085	docs/design/Commander_软件设计_v2_29.md	2085	## 5.5 裁剪与一致性要求	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2104	docs/design/Commander_软件设计_v2_29.md	2104	## 6.1 部署拓扑及网络依赖	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2132	docs/design/Commander_软件设计_v2_29.md	2132	## 6.2 配置、资源和故障域	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2138	docs/design/Commander_软件设计_v2_29.md	2138	## 7.1 接口分类与责任	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2142	docs/design/Commander_软件设计_v2_29.md	2142	## 7.2 专用接口契约	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2347	docs/design/Commander_软件设计_v2_29.md	2347	## 7.3 公共接口实现和错误映射	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2388	docs/design/Commander_软件设计_v2_29.md	2388	## 7.4 关键接口时序	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2410	docs/design/Commander_软件设计_v2_29.md	2410	## 7.5 请求级持久受理、批量执行与结果查询	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2447	docs/design/Commander_软件设计_v2_29.md	2447	## 7.6 正式契约、控制安全和验收	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2451	docs/design/Commander_软件设计_v2_29.md	2451	## 7.7 对外接口与 Contracts	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2457	docs/design/Commander_软件设计_v2_29.md	2457	## 7.8 控制请求、结果和审计的字段语义	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2474	docs/design/Commander_软件设计_v2_29.md	2474	## 7.9 Common.Watch 运行状态订阅与验收边界	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2480	docs/design/Commander_软件设计_v2_29.md	2480	# 8. 专题技术设计	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Commander_软件设计_v2_29.L2484	docs/design/Commander_软件设计_v2_29.md	2484	## 8.1 数据模型、身份与来源权威	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2492	docs/design/Commander_软件设计_v2_29.md	2492	## 8.2 核心业务算法与确定性规则	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2513	docs/design/Commander_软件设计_v2_29.md	2513	## 8.3 数据处理、通信与可靠性	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2523	docs/design/Commander_软件设计_v2_29.md	2523	## 8.4 一致性与故障边界	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2529	docs/design/Commander_软件设计_v2_29.md	2529	## 8.5 外部适配与集成契约	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2557	docs/design/Commander_软件设计_v2_29.md	2557	## 8.6 安全、可观测性与运行指标	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2690	docs/design/Commander_软件设计_v2_29.md	2690	## 9.1 Service 配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2714	docs/design/Commander_软件设计_v2_29.md	2714	## 9.2 业务配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2731	docs/design/Commander_软件设计_v2_29.md	2731	## 9.3 配置模型与完整性	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2751	docs/design/Commander_软件设计_v2_29.md	2751	# 10. 测试与验收	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Commander_软件设计_v2_29.L2755	docs/design/Commander_软件设计_v2_29.md	2755	## 10.1 测试范围与环境	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2763	docs/design/Commander_软件设计_v2_29.md	2763	## 10.2 用例测试与验收	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2829	docs/design/Commander_软件设计_v2_29.md	2829	## 10.3 非功能验收与能力探索	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2839	docs/design/Commander_软件设计_v2_29.md	2839	## 10.4 需求—用例—测试用例追溯矩阵	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2878	docs/design/Commander_软件设计_v2_29.md	2878	## 10.5 验收结果与证据要求	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Common_接口设计_v1_9.L206	docs/design/Common_接口设计_v1_9.md	206	## 1.1 原始需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Common_接口设计_v1_9.L220	docs/design/Common_接口设计_v1_9.md	220	## 1.2 功能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Common_接口设计_v1_9.L372	docs/design/Common_接口设计_v1_9.md	372	## 1.3 性能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Common_接口设计_v1_9.L376	docs/design/Common_接口设计_v1_9.md	376	## 1.4 可靠性需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Common_接口设计_v1_9.L380	docs/design/Common_接口设计_v1_9.md	380	## 1.5 安全需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Common_接口设计_v1_9.L384	docs/design/Common_接口设计_v1_9.md	384	## 1.6 横切能力需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Common_接口设计_v1_9.L390	docs/design/Common_接口设计_v1_9.md	390	## 2.1 系统边界	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Common_接口设计_v1_9.L403	docs/design/Common_接口设计_v1_9.md	403	## 2.2 业务用例	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Common_接口设计_v1_9.L416	docs/design/Common_接口设计_v1_9.md	416	## 3.1 逻辑组件和职责	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Common_接口设计_v1_9.L447	docs/design/Common_接口设计_v1_9.md	447	## 4.1 契约源码与生成物目录	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Common_接口设计_v1_9.L475	docs/design/Common_接口设计_v1_9.md	475	## 5.1 CommonService 接口全集	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Common_接口设计_v1_9.L493	docs/design/Common_接口设计_v1_9.md	493	## 5.2 完整服务定义	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Common_接口设计_v1_9.L517	docs/design/Common_接口设计_v1_9.md	517	## 5.3 基础公共消息结构	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Common_接口设计_v1_9.L673	docs/design/Common_接口设计_v1_9.md	673	## 5.4 配置查询与重新加载消息结构	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Common_接口设计_v1_9.L705	docs/design/Common_接口设计_v1_9.md	705	## 5.5 Watch 持续订阅契约	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Common_接口设计_v1_9.L817	docs/design/Common_接口设计_v1_9.md	817	## 5.6 公共接口错误与空数据规则	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Common_接口设计_v1_9.L842	docs/design/Common_接口设计_v1_9.md	842	## 5.7 配置应用交互	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Common_接口设计_v1_9.L865	docs/design/Common_接口设计_v1_9.md	865	## 6.1 Protobuf 契约与代码生成	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Common_接口设计_v1_9.L878	docs/design/Common_接口设计_v1_9.md	878	# 7. 测试与验收	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Common_接口设计_v1_9.L882	docs/design/Common_接口设计_v1_9.md	882	## 7.1 环境与范围	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Common_接口设计_v1_9.L886	docs/design/Common_接口设计_v1_9.md	886	## 7.2 测试用例与验收设计	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Common_接口设计_v1_9.L932	docs/design/Common_接口设计_v1_9.md	932	## 7.3 非功能验收与限时能力探索	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Common_接口设计_v1_9.L936	docs/design/Common_接口设计_v1_9.md	936	## 7.4 UR–UC–TC 双向追溯	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Common_接口设计_v1_9.L950	docs/design/Common_接口设计_v1_9.md	950	## 7.5 证据与验收裁决	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L332	docs/design/Configuration_Service_软件设计_v2_22.md	332	# 1. 软件需求	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Configuration_Service_软件设计_v2_22.L336	docs/design/Configuration_Service_软件设计_v2_22.md	336	## 1.1 原始需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L568	docs/design/Configuration_Service_软件设计_v2_22.md	568	## 1.2 功能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L583	docs/design/Configuration_Service_软件设计_v2_22.md	583	## 1.3 性能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L595	docs/design/Configuration_Service_软件设计_v2_22.md	595	## 1.4 可靠性需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L608	docs/design/Configuration_Service_软件设计_v2_22.md	608	## 1.5 安全需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L621	docs/design/Configuration_Service_软件设计_v2_22.md	621	## 1.6 横切能力需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L634	docs/design/Configuration_Service_软件设计_v2_22.md	634	## 1.7 总—分一致性检查	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L649	docs/design/Configuration_Service_软件设计_v2_22.md	649	## 2.1 系统上下文图	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L675	docs/design/Configuration_Service_软件设计_v2_22.md	675	## 2.2 业务场景与完整用例	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L753	docs/design/Configuration_Service_软件设计_v2_22.md	753	## 2.3 关键业务交互	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L782	docs/design/Configuration_Service_软件设计_v2_22.md	782	## 2.4 用例覆盖检查	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L805	docs/design/Configuration_Service_软件设计_v2_22.md	805	# 3. 逻辑视图	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Configuration_Service_软件设计_v2_22.L809	docs/design/Configuration_Service_软件设计_v2_22.md	809	## 3.1 模块设计（含 Level 1 DFD）	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L870	docs/design/Configuration_Service_软件设计_v2_22.md	870	## 3.2 领域数据模型	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L913	docs/design/Configuration_Service_软件设计_v2_22.md	913	## 3.3 状态机	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L943	docs/design/Configuration_Service_软件设计_v2_22.md	943	## 3.4 错误类设计	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L969	docs/design/Configuration_Service_软件设计_v2_22.md	969	## 3.5 组件协作	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L1010	docs/design/Configuration_Service_软件设计_v2_22.md	1010	# 4. 进程视图	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Configuration_Service_软件设计_v2_22.L1014	docs/design/Configuration_Service_软件设计_v2_22.md	1014	## 4.1 模块生命周期状态机	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L1050	docs/design/Configuration_Service_软件设计_v2_22.md	1050	## 4.2 模块启动与关闭流程	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L1098	docs/design/Configuration_Service_软件设计_v2_22.md	1098	## 4.3 运行时执行单元与任务映射	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L1138	docs/design/Configuration_Service_软件设计_v2_22.md	1138	## 4.4 并发、同步与调度	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L1174	docs/design/Configuration_Service_软件设计_v2_22.md	1174	## 4.5 资源管理与故障恢复	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L1199	docs/design/Configuration_Service_软件设计_v2_22.md	1199	# 5. 开发视图	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Configuration_Service_软件设计_v2_22.L1203	docs/design/Configuration_Service_软件设计_v2_22.md	1203	## 5.1 工程目录结构	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L1258	docs/design/Configuration_Service_软件设计_v2_22.md	1258	## 5.2 分层职责及对应测试	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L1271	docs/design/Configuration_Service_软件设计_v2_22.md	1271	## 5.3 静态依赖方向与端口实现	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L1287	docs/design/Configuration_Service_软件设计_v2_22.md	1287	## 5.4 运行时组件与源码责任映射	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L1302	docs/design/Configuration_Service_软件设计_v2_22.md	1302	## 5.5 裁剪与一致性要求	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L1306	docs/design/Configuration_Service_软件设计_v2_22.md	1306	# 6. 物理视图（部署视图）	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Configuration_Service_软件设计_v2_22.L1312	docs/design/Configuration_Service_软件设计_v2_22.md	1312	## 6.1 部署拓扑及网络依赖	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L1318	docs/design/Configuration_Service_软件设计_v2_22.md	1318	## 6.2 配置、资源和故障域	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L1322	docs/design/Configuration_Service_软件设计_v2_22.md	1322	# 7. 对外接口与通信契约	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Configuration_Service_软件设计_v2_22.L1327	docs/design/Configuration_Service_软件设计_v2_22.md	1327	## 7.1 接口分类与责任	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L1349	docs/design/Configuration_Service_软件设计_v2_22.md	1349	## 7.2 专用接口契约	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L2314	docs/design/Configuration_Service_软件设计_v2_22.md	2314	## 7.3 公共接口实现和错误映射	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L2334	docs/design/Configuration_Service_软件设计_v2_22.md	2334	## 7.4 关键接口时序	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L2372	docs/design/Configuration_Service_软件设计_v2_22.md	2372	## 8.1 SQLite 数据模型与约束	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L4890	docs/design/Configuration_Service_软件设计_v2_22.md	4890	## 8.2 SQLite 当前配置与一致性查询	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L4898	docs/design/Configuration_Service_软件设计_v2_22.md	4898	## 8.3 全局 View Hash 与同事务类型化装配	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L4904	docs/design/Configuration_Service_软件设计_v2_22.md	4904	## 9.1 Service 配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L4927	docs/design/Configuration_Service_软件设计_v2_22.md	4927	## 9.2 业务配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L4941	docs/design/Configuration_Service_软件设计_v2_22.md	4941	## 9.3 配置模型与完整性	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L4949	docs/design/Configuration_Service_软件设计_v2_22.md	4949	# 10. 测试与验收	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Configuration_Service_软件设计_v2_22.L4953	docs/design/Configuration_Service_软件设计_v2_22.md	4953	## 10.1 测试范围与环境	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L4961	docs/design/Configuration_Service_软件设计_v2_22.md	4961	## 10.2 用例测试与验收	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L5027	docs/design/Configuration_Service_软件设计_v2_22.md	5027	## 10.3 非功能验收与能力探索	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L5037	docs/design/Configuration_Service_软件设计_v2_22.md	5037	## 10.4 需求—用例—测试用例追溯矩阵	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L5052	docs/design/Configuration_Service_软件设计_v2_22.md	5052	## 10.5 验收结果与证据要求	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L363	docs/design/Core_软件设计_v2_21.md	363	# 1. 软件需求	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Core_软件设计_v2_21.L369	docs/design/Core_软件设计_v2_21.md	369	## 1.1 原始需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L773	docs/design/Core_软件设计_v2_21.md	773	## 1.2 功能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L788	docs/design/Core_软件设计_v2_21.md	788	## 1.3 性能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L798	docs/design/Core_软件设计_v2_21.md	798	## 1.4 可靠性需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L809	docs/design/Core_软件设计_v2_21.md	809	## 1.5 安全需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L819	docs/design/Core_软件设计_v2_21.md	819	## 1.6 横切能力需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L829	docs/design/Core_软件设计_v2_21.md	829	## 1.7 总—分一致性检查	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L842	docs/design/Core_软件设计_v2_21.md	842	## 2.1 系统上下文图	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L876	docs/design/Core_软件设计_v2_21.md	876	## 2.2 业务场景与完整用例	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L1096	docs/design/Core_软件设计_v2_21.md	1096	## 2.3 关键业务交互	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L1121	docs/design/Core_软件设计_v2_21.md	1121	## 2.4 用例覆盖检查	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L1146	docs/design/Core_软件设计_v2_21.md	1146	## 3.1 模块设计（含 Level 1 DFD）	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L1208	docs/design/Core_软件设计_v2_21.md	1208	## 3.2 领域数据模型	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L1261	docs/design/Core_软件设计_v2_21.md	1261	## 3.3 状态机	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L1307	docs/design/Core_软件设计_v2_21.md	1307	## 3.4 错误类设计	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L1335	docs/design/Core_软件设计_v2_21.md	1335	## 3.5 组件协作	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L1408	docs/design/Core_软件设计_v2_21.md	1408	# 4. 进程视图	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Core_软件设计_v2_21.L1412	docs/design/Core_软件设计_v2_21.md	1412	## 4.1 模块生命周期状态机	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L1443	docs/design/Core_软件设计_v2_21.md	1443	## 4.2 模块启动与关闭流程	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L1499	docs/design/Core_软件设计_v2_21.md	1499	## 4.3 运行时执行单元与任务映射	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L1547	docs/design/Core_软件设计_v2_21.md	1547	## 4.4 并发、同步与调度	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L1560	docs/design/Core_软件设计_v2_21.md	1560	## 4.5 资源管理与故障恢复	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L1587	docs/design/Core_软件设计_v2_21.md	1587	## 5.1 工程目录结构	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L1680	docs/design/Core_软件设计_v2_21.md	1680	## 5.2 分层职责及对应测试	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L1787	docs/design/Core_软件设计_v2_21.md	1787	## 5.3 静态依赖方向与端口实现	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L1917	docs/design/Core_软件设计_v2_21.md	1917	## 5.4 运行时组件与源码责任映射	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L1930	docs/design/Core_软件设计_v2_21.md	1930	## 5.5 裁剪与一致性要求	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L1962	docs/design/Core_软件设计_v2_21.md	1962	## 6.1 部署拓扑及网络依赖	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L1966	docs/design/Core_软件设计_v2_21.md	1966	## 6.2 配置、资源和故障域	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L2005	docs/design/Core_软件设计_v2_21.md	2005	# 7. 对外接口与通信契约	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Core_软件设计_v2_21.L2009	docs/design/Core_软件设计_v2_21.md	2009	## 7.1 接口分类与责任	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L2038	docs/design/Core_软件设计_v2_21.md	2038	## 7.2 专用接口契约	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L2042	docs/design/Core_软件设计_v2_21.md	2042	## 7.3 公共接口实现和错误映射	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L2046	docs/design/Core_软件设计_v2_21.md	2046	## 7.4 关键接口时序	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L2052	docs/design/Core_软件设计_v2_21.md	2052	## 8.1 ADS/Modbus/IEC104 工业协议通信与点表在线更新	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L2977	docs/design/Core_软件设计_v2_21.md	2977	## 8.2 非侵入式观测与横切设施	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L3292	docs/design/Core_软件设计_v2_21.md	3292	## 8.3 公共共享领域对象及基础服务	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L3608	docs/design/Core_软件设计_v2_21.md	3608	## 8.4 通信链路主动诊断	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L3746	docs/design/Core_软件设计_v2_21.md	3746	## 8.5 安全、性能及运行边界	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L3785	docs/design/Core_软件设计_v2_21.md	3785	## 9.1 Service 配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L3823	docs/design/Core_软件设计_v2_21.md	3823	## 9.2 业务配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L3873	docs/design/Core_软件设计_v2_21.md	3873	## 9.3 配置模型与完整性	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L3898	docs/design/Core_软件设计_v2_21.md	3898	# 10. 测试与验收	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Core_软件设计_v2_21.L3902	docs/design/Core_软件设计_v2_21.md	3902	## 10.1 测试范围与环境	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L3910	docs/design/Core_软件设计_v2_21.md	3910	## 10.2 用例测试与验收	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L4056	docs/design/Core_软件设计_v2_21.md	4056	## 10.3 非功能验收与能力探索	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L4069	docs/design/Core_软件设计_v2_21.md	4069	## 10.4 需求—用例—测试用例追溯矩阵	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L4129	docs/design/Core_软件设计_v2_21.md	4129	## 10.5 验收结果与证据要求	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L329	docs/design/Data_Generator_软件设计_v2_27.md	329	## 1.1 原始需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L817	docs/design/Data_Generator_软件设计_v2_27.md	817	## 1.2 功能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L827	docs/design/Data_Generator_软件设计_v2_27.md	827	## 1.3 性能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L834	docs/design/Data_Generator_软件设计_v2_27.md	834	## 1.4 可靠性需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L841	docs/design/Data_Generator_软件设计_v2_27.md	841	## 1.5 安全需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L848	docs/design/Data_Generator_软件设计_v2_27.md	848	## 1.6 横切能力需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L855	docs/design/Data_Generator_软件设计_v2_27.md	855	## 1.7 总—分一致性检查	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L868	docs/design/Data_Generator_软件设计_v2_27.md	868	## 2.1 系统上下文图	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L899	docs/design/Data_Generator_软件设计_v2_27.md	899	## 2.2 业务场景与完整用例	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L1212	docs/design/Data_Generator_软件设计_v2_27.md	1212	## 2.3 关键业务交互	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L1235	docs/design/Data_Generator_软件设计_v2_27.md	1235	## 2.4 用例覆盖检查	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L1273	docs/design/Data_Generator_软件设计_v2_27.md	1273	## 3.1 模块设计（含 Level 1 DFD）	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L1338	docs/design/Data_Generator_软件设计_v2_27.md	1338	## 3.2 领域数据模型	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L1453	docs/design/Data_Generator_软件设计_v2_27.md	1453	## 3.3 状态机	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L1473	docs/design/Data_Generator_软件设计_v2_27.md	1473	## 3.4 错误类设计	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L1485	docs/design/Data_Generator_软件设计_v2_27.md	1485	## 3.5 组件协作	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L1514	docs/design/Data_Generator_软件设计_v2_27.md	1514	## 4.1 模块生命周期状态机	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L1550	docs/design/Data_Generator_软件设计_v2_27.md	1550	## 4.2 模块启动与关闭流程	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L1602	docs/design/Data_Generator_软件设计_v2_27.md	1602	## 4.3 运行时执行单元与任务映射	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L1638	docs/design/Data_Generator_软件设计_v2_27.md	1638	## 4.4 并发、同步与调度	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L1667	docs/design/Data_Generator_软件设计_v2_27.md	1667	## 4.5 资源管理与故障恢复	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L1685	docs/design/Data_Generator_软件设计_v2_27.md	1685	## 5.1 工程目录结构	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L1771	docs/design/Data_Generator_软件设计_v2_27.md	1771	## 5.2 分层职责及对应测试	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L1786	docs/design/Data_Generator_软件设计_v2_27.md	1786	## 5.3 静态依赖方向与端口实现	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L1821	docs/design/Data_Generator_软件设计_v2_27.md	1821	## 5.4 运行时组件与源码责任映射	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L1835	docs/design/Data_Generator_软件设计_v2_27.md	1835	## 6.1 部署拓扑及网络依赖	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L1856	docs/design/Data_Generator_软件设计_v2_27.md	1856	## 6.2 配置、资源和故障域	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L1873	docs/design/Data_Generator_软件设计_v2_27.md	1873	## 7.1 接口分类与责任	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L1884	docs/design/Data_Generator_软件设计_v2_27.md	1884	## 7.2 专用接口契约	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L2114	docs/design/Data_Generator_软件设计_v2_27.md	2114	## 7.3 公共接口实现和错误映射	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L2152	docs/design/Data_Generator_软件设计_v2_27.md	2152	## 7.4 关键接口时序	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L2216	docs/design/Data_Generator_软件设计_v2_27.md	2216	## 8.1 随机数据模型	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L2220	docs/design/Data_Generator_软件设计_v2_27.md	2220	## 8.2 简单物理模型（`physical`）	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L2224	docs/design/Data_Generator_软件设计_v2_27.md	2224	## 8.3 历史数据重放	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L2239	docs/design/Data_Generator_软件设计_v2_27.md	2239	## 8.4 统一数据源与扩展	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L2260	docs/design/Data_Generator_软件设计_v2_27.md	2260	## 8.5 数据生成模型：随机生成与固定简单物理模型	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L3042	docs/design/Data_Generator_软件设计_v2_27.md	3042	## 8.6 气象、配置参数与 Modbus 点表的独立契约	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L3321	docs/design/Data_Generator_软件设计_v2_27.md	3321	## 8.7 任务数据及目标变量映射	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L3338	docs/design/Data_Generator_软件设计_v2_27.md	3338	## 8.8 安全、诊断、Metrics 与运行技术契约	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L3401	docs/design/Data_Generator_软件设计_v2_27.md	3401	# 9. 配置设计	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Data_Generator_软件设计_v2_27.L3405	docs/design/Data_Generator_软件设计_v2_27.md	3405	## 9.1 Service 配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L3420	docs/design/Data_Generator_软件设计_v2_27.md	3420	## 9.2 业务配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L3437	docs/design/Data_Generator_软件设计_v2_27.md	3437	## 9.3 配置模型与完整性	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L3458	docs/design/Data_Generator_软件设计_v2_27.md	3458	## 10.1 测试范围与环境	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L3466	docs/design/Data_Generator_软件设计_v2_27.md	3466	## 10.2 用例测试与验收	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L3527	docs/design/Data_Generator_软件设计_v2_27.md	3527	## 10.3 非功能验收与能力探索	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L3534	docs/design/Data_Generator_软件设计_v2_27.md	3534	## 10.4 需求—用例—测试用例追溯矩阵	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Data_Generator_软件设计_v2_27.L3551	docs/design/Data_Generator_软件设计_v2_27.md	3551	## 10.5 验收结果与证据要求	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L319	docs/design/Deployment_软件设计_v1_1.md	319	## 1.1 原始需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L641	docs/design/Deployment_软件设计_v1_1.md	641	## 1.2 功能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L656	docs/design/Deployment_软件设计_v1_1.md	656	## 1.3 性能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L660	docs/design/Deployment_软件设计_v1_1.md	660	## 1.4 可靠性需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L664	docs/design/Deployment_软件设计_v1_1.md	664	## 1.5 安全需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L668	docs/design/Deployment_软件设计_v1_1.md	668	## 1.6 横切能力需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L672	docs/design/Deployment_软件设计_v1_1.md	672	## 1.7 总—分一致性检查	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L678	docs/design/Deployment_软件设计_v1_1.md	678	## 2.1 系统上下文图	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L693	docs/design/Deployment_软件设计_v1_1.md	693	## 2.2 业务场景与完整用例	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L846	docs/design/Deployment_软件设计_v1_1.md	846	## 2.3 关键业务交互	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L867	docs/design/Deployment_软件设计_v1_1.md	867	## 2.4 用例覆盖检查	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L873	docs/design/Deployment_软件设计_v1_1.md	873	## 3.1 模块设计（含 Level 1 DFD）	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L890	docs/design/Deployment_软件设计_v1_1.md	890	## 3.2 领域数据模型	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L904	docs/design/Deployment_软件设计_v1_1.md	904	## 3.3 状态机	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L924	docs/design/Deployment_软件设计_v1_1.md	924	## 3.4 错误类设计	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L928	docs/design/Deployment_软件设计_v1_1.md	928	## 3.5 组件协作	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L934	docs/design/Deployment_软件设计_v1_1.md	934	## 4.1 模块生命周期状态机	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L938	docs/design/Deployment_软件设计_v1_1.md	938	## 4.2 模块启动与关闭流程	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L948	docs/design/Deployment_软件设计_v1_1.md	948	## 4.3 运行时执行单元与任务映射	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L958	docs/design/Deployment_软件设计_v1_1.md	958	## 4.4 并发、同步与调度	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L962	docs/design/Deployment_软件设计_v1_1.md	962	## 4.5 资源管理与故障恢复	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L970	docs/design/Deployment_软件设计_v1_1.md	970	## 5.1 工程目录结构	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1001	docs/design/Deployment_软件设计_v1_1.md	1001	## 5.2 分层职责及对应测试	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1005	docs/design/Deployment_软件设计_v1_1.md	1005	## 5.3 静态依赖方向与端口实现	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1009	docs/design/Deployment_软件设计_v1_1.md	1009	## 5.4 运行时组件与源码责任映射	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1020	docs/design/Deployment_软件设计_v1_1.md	1020	## 5.5 裁剪与一致性要求	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1026	docs/design/Deployment_软件设计_v1_1.md	1026	## 6.1 部署拓扑及网络依赖	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1052	docs/design/Deployment_软件设计_v1_1.md	1052	## 6.2 配置、资源和故障域	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1069	docs/design/Deployment_软件设计_v1_1.md	1069	## 7.1 接口分类与责任	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1073	docs/design/Deployment_软件设计_v1_1.md	1073	## 7.2 专用接口契约	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1088	docs/design/Deployment_软件设计_v1_1.md	1088	## 7.3 公共接口实现和错误映射	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1092	docs/design/Deployment_软件设计_v1_1.md	1092	## 7.4 关键接口时序	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1098	docs/design/Deployment_软件设计_v1_1.md	1098	## 8.1 发行、离线安装与升级	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1102	docs/design/Deployment_软件设计_v1_1.md	1102	## 8.2 安全预检与 TOCTOU	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1106	docs/design/Deployment_软件设计_v1_1.md	1106	## 8.3 备份、恢复与外部 DCEMS	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1110	docs/design/Deployment_软件设计_v1_1.md	1110	## 8.4 实际宿主机安装与部署操作	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1253	docs/design/Deployment_软件设计_v1_1.md	1253	## 8.5 发行与运行目录合同	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1323	docs/design/Deployment_软件设计_v1_1.md	1323	## 9.1 Service 配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1327	docs/design/Deployment_软件设计_v1_1.md	1327	## 9.2 业务配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1331	docs/design/Deployment_软件设计_v1_1.md	1331	## 9.3 配置模型与完整性	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1337	docs/design/Deployment_软件设计_v1_1.md	1337	## 10.1 测试范围与环境	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1344	docs/design/Deployment_软件设计_v1_1.md	1344	## 10.2 用例测试与验收	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1481	docs/design/Deployment_软件设计_v1_1.md	1481	## 10.3 非功能验收与能力探索	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1509	docs/design/Deployment_软件设计_v1_1.md	1509	## 10.4 需求—用例—测试用例追溯矩阵	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1531	docs/design/Deployment_软件设计_v1_1.md	1531	## 10.5 验收结果与证据要求	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L260	docs/design/EnergyEvaluator_软件设计_v1_2.md	260	## 1.1 原始需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L522	docs/design/EnergyEvaluator_软件设计_v1_2.md	522	## 1.2 功能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L534	docs/design/EnergyEvaluator_软件设计_v1_2.md	534	## 1.3 性能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L538	docs/design/EnergyEvaluator_软件设计_v1_2.md	538	## 1.4 可靠性需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L542	docs/design/EnergyEvaluator_软件设计_v1_2.md	542	## 1.5 安全需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L546	docs/design/EnergyEvaluator_软件设计_v1_2.md	546	## 1.6 横切能力需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L550	docs/design/EnergyEvaluator_软件设计_v1_2.md	550	## 1.7 总—分一致性检查	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L564	docs/design/EnergyEvaluator_软件设计_v1_2.md	564	## 2.1 系统上下文图	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L597	docs/design/EnergyEvaluator_软件设计_v1_2.md	597	## 2.2 业务场景与完整用例	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L659	docs/design/EnergyEvaluator_软件设计_v1_2.md	659	## 2.4 用例覆盖检查	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L665	docs/design/EnergyEvaluator_软件设计_v1_2.md	665	## 3.1 模块设计（含 Level 1 DFD）	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L699	docs/design/EnergyEvaluator_软件设计_v1_2.md	699	## 3.2 领域数据模型	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L716	docs/design/EnergyEvaluator_软件设计_v1_2.md	716	## 3.3 状态机	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L734	docs/design/EnergyEvaluator_软件设计_v1_2.md	734	## 3.4 错误类设计	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L746	docs/design/EnergyEvaluator_软件设计_v1_2.md	746	## 3.5 组件协作	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L752	docs/design/EnergyEvaluator_软件设计_v1_2.md	752	## 4.1 模块生命周期状态机	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L776	docs/design/EnergyEvaluator_软件设计_v1_2.md	776	## 4.2 模块启动与关闭流程	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L786	docs/design/EnergyEvaluator_软件设计_v1_2.md	786	## 4.3 运行时执行单元与任务映射	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L796	docs/design/EnergyEvaluator_软件设计_v1_2.md	796	## 4.4 并发、同步与调度	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L800	docs/design/EnergyEvaluator_软件设计_v1_2.md	800	## 4.5 资源管理与故障恢复	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L812	docs/design/EnergyEvaluator_软件设计_v1_2.md	812	## 5.1 工程目录结构	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L822	docs/design/EnergyEvaluator_软件设计_v1_2.md	822	## 5.2 分层职责及对应测试	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L835	docs/design/EnergyEvaluator_软件设计_v1_2.md	835	## 5.3 静态依赖方向与端口实现	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L839	docs/design/EnergyEvaluator_软件设计_v1_2.md	839	## 5.4 运行时组件与源码责任映射	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L876	docs/design/EnergyEvaluator_软件设计_v1_2.md	876	## 6.1 部署拓扑及网络依赖	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L880	docs/design/EnergyEvaluator_软件设计_v1_2.md	880	## 6.2 配置、资源和故障域	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L888	docs/design/EnergyEvaluator_软件设计_v1_2.md	888	## 7.1 接口分类与责任	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L892	docs/design/EnergyEvaluator_软件设计_v1_2.md	892	## 7.2 专用接口契约	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L1185	docs/design/EnergyEvaluator_软件设计_v1_2.md	1185	## 7.3 公共接口实现和错误映射	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L1197	docs/design/EnergyEvaluator_软件设计_v1_2.md	1197	## 8.1 时间、数据等级与来源	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L1207	docs/design/EnergyEvaluator_软件设计_v1_2.md	1207	## 8.2 阶跃、工况与响应指标	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L1253	docs/design/EnergyEvaluator_软件设计_v1_2.md	1253	## 8.3 连续区间与电量	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L1285	docs/design/EnergyEvaluator_软件设计_v1_2.md	1285	## 8.4 规则执行与考核边界	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L1315	docs/design/EnergyEvaluator_软件设计_v1_2.md	1315	## 8.5 可重复分析与试验关联	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L1357	docs/design/EnergyEvaluator_软件设计_v1_2.md	1357	## 9.1 Service 配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L1369	docs/design/EnergyEvaluator_软件设计_v1_2.md	1369	## 9.2 业务配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L1394	docs/design/EnergyEvaluator_软件设计_v1_2.md	1394	## 9.3 配置模型与完整性	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L1416	docs/design/EnergyEvaluator_软件设计_v1_2.md	1416	## 10.1 测试范围与环境	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L1420	docs/design/EnergyEvaluator_软件设计_v1_2.md	1420	## 10.2 用例测试与验收	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L1490	docs/design/EnergyEvaluator_软件设计_v1_2.md	1490	## 10.3 非功能验收与能力探索	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L1505	docs/design/EnergyEvaluator_软件设计_v1_2.md	1505	## 10.4 需求—用例—测试用例追溯矩阵	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_2.L1518	docs/design/EnergyEvaluator_软件设计_v1_2.md	1518	## 10.5 验收结果与证据要求	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L310	docs/design/EnergyManager_软件设计_v2_26.md	310	# 1. 软件需求	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	EnergyManager_软件设计_v2_26.L314	docs/design/EnergyManager_软件设计_v2_26.md	314	## 1.1 原始需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L982	docs/design/EnergyManager_软件设计_v2_26.md	982	## 1.2 功能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L999	docs/design/EnergyManager_软件设计_v2_26.md	999	## 1.3 性能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L1017	docs/design/EnergyManager_软件设计_v2_26.md	1017	## 1.4 可靠性需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L1031	docs/design/EnergyManager_软件设计_v2_26.md	1031	## 1.5 安全需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L1044	docs/design/EnergyManager_软件设计_v2_26.md	1044	## 1.6 横切能力需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L1057	docs/design/EnergyManager_软件设计_v2_26.md	1057	## 1.7 总—分一致性检查	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L1074	docs/design/EnergyManager_软件设计_v2_26.md	1074	## 2.1 系统上下文图	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L1103	docs/design/EnergyManager_软件设计_v2_26.md	1103	## 2.2 业务场景与完整用例	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L1267	docs/design/EnergyManager_软件设计_v2_26.md	1267	## 2.3 关键业务交互	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L1293	docs/design/EnergyManager_软件设计_v2_26.md	1293	## 2.4 用例覆盖检查	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L1414	docs/design/EnergyManager_软件设计_v2_26.md	1414	# 3. 逻辑视图	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	EnergyManager_软件设计_v2_26.L1418	docs/design/EnergyManager_软件设计_v2_26.md	1418	## 3.1 模块设计（含 Level 1 DFD）	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L1507	docs/design/EnergyManager_软件设计_v2_26.md	1507	## 3.2 领域数据模型	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L1555	docs/design/EnergyManager_软件设计_v2_26.md	1555	## 3.3 状态机	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L1589	docs/design/EnergyManager_软件设计_v2_26.md	1589	## 3.4 错误类设计	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L1627	docs/design/EnergyManager_软件设计_v2_26.md	1627	## 3.5 组件协作	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L1672	docs/design/EnergyManager_软件设计_v2_26.md	1672	# 4. 进程视图	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	EnergyManager_软件设计_v2_26.L1676	docs/design/EnergyManager_软件设计_v2_26.md	1676	## 4.1 模块生命周期状态机	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L1729	docs/design/EnergyManager_软件设计_v2_26.md	1729	## 4.2 模块启动与关闭流程	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L1784	docs/design/EnergyManager_软件设计_v2_26.md	1784	## 4.3 运行时执行单元与任务映射	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L1850	docs/design/EnergyManager_软件设计_v2_26.md	1850	## 4.4 并发、同步与调度	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L2016	docs/design/EnergyManager_软件设计_v2_26.md	2016	## 4.5 资源管理与故障恢复	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L2062	docs/design/EnergyManager_软件设计_v2_26.md	2062	## 5.1 工程目录结构	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L2100	docs/design/EnergyManager_软件设计_v2_26.md	2100	## 5.2 分层职责及对应测试	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L2115	docs/design/EnergyManager_软件设计_v2_26.md	2115	## 5.3 静态依赖方向与端口实现	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L2147	docs/design/EnergyManager_软件设计_v2_26.md	2147	## 5.4 运行时组件与源码责任映射	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L2164	docs/design/EnergyManager_软件设计_v2_26.md	2164	## 5.5 模块文件命名及裁剪	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L2170	docs/design/EnergyManager_软件设计_v2_26.md	2170	## 6.1 部署拓扑及网络依赖	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L2203	docs/design/EnergyManager_软件设计_v2_26.md	2203	## 6.2 网络、资源及故障域	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L2219	docs/design/EnergyManager_软件设计_v2_26.md	2219	## 7.1 接口分类与责任	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L2233	docs/design/EnergyManager_软件设计_v2_26.md	2233	## 7.2 服务管理及专用接口契约	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L2990	docs/design/EnergyManager_软件设计_v2_26.md	2990	## 7.3 公共接口实现和错误映射	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L3515	docs/design/EnergyManager_软件设计_v2_26.md	3515	## 7.4 关键接口交互与异常语义	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L3521	docs/design/EnergyManager_软件设计_v2_26.md	3521	## 8.1 控制目标计算	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L3677	docs/design/EnergyManager_软件设计_v2_26.md	3677	## 8.2 功率分配	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L3938	docs/design/EnergyManager_软件设计_v2_26.md	3938	## 8.3 设备状态与可控能力	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L4058	docs/design/EnergyManager_软件设计_v2_26.md	4058	## 8.4 控制指令下发及结果关联	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L4170	docs/design/EnergyManager_软件设计_v2_26.md	4170	## 8.5 契约与需求的对应	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L4184	docs/design/EnergyManager_软件设计_v2_26.md	4184	## 8.6 算法实现契约与确定性边界	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L4202	docs/design/EnergyManager_软件设计_v2_26.md	4202	## 8.7 控制符号与计量约定	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L4546	docs/design/EnergyManager_软件设计_v2_26.md	4546	## 8.8 可扩展功率分配架构（Planner + Strategy + Registry + Objective/Solver）	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L4826	docs/design/EnergyManager_软件设计_v2_26.md	4826	## 8.9 可组合信号处理架构（Pipes and Filters + Strategy）	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L4976	docs/design/EnergyManager_软件设计_v2_26.md	4976	## 8.10 主动试验与评价协作	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L5035	docs/design/EnergyManager_软件设计_v2_26.md	5035	# 9. 配置设计	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	EnergyManager_软件设计_v2_26.L5039	docs/design/EnergyManager_软件设计_v2_26.md	5039	## 9.1 Service 配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L5061	docs/design/EnergyManager_软件设计_v2_26.md	5061	## 9.2 业务配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L5147	docs/design/EnergyManager_软件设计_v2_26.md	5147	## 9.3 配置模型与完整性	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L5207	docs/design/EnergyManager_软件设计_v2_26.md	5207	## 9.4 类型化运行配置与装配契约	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L5240	docs/design/EnergyManager_软件设计_v2_26.md	5240	# 10. 测试与验收	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	EnergyManager_软件设计_v2_26.L5244	docs/design/EnergyManager_软件设计_v2_26.md	5244	## 10.1 测试范围与环境	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L5252	docs/design/EnergyManager_软件设计_v2_26.md	5252	## 10.2 用例测试与验收	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L5328	docs/design/EnergyManager_软件设计_v2_26.md	5328	## 10.3 非功能验收与能力探索	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L5338	docs/design/EnergyManager_软件设计_v2_26.md	5338	## 10.4 需求—用例—测试用例追溯矩阵	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L5352	docs/design/EnergyManager_软件设计_v2_26.md	5352	## 10.5 验收结果与证据要求	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L329	docs/design/Sink_Service_软件设计_v2_30.md	329	## 1.1 原始需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L970	docs/design/Sink_Service_软件设计_v2_30.md	970	## 1.2 功能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L984	docs/design/Sink_Service_软件设计_v2_30.md	984	## 1.3 性能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L992	docs/design/Sink_Service_软件设计_v2_30.md	992	## 1.4 可靠性需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L1001	docs/design/Sink_Service_软件设计_v2_30.md	1001	## 1.5 安全需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L1009	docs/design/Sink_Service_软件设计_v2_30.md	1009	## 1.6 横切能力需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L1017	docs/design/Sink_Service_软件设计_v2_30.md	1017	## 1.7 总—分一致性检查	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L1033	docs/design/Sink_Service_软件设计_v2_30.md	1033	## 2.1 系统上下文图	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L1071	docs/design/Sink_Service_软件设计_v2_30.md	1071	## 2.2 业务场景与完整用例	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L1603	docs/design/Sink_Service_软件设计_v2_30.md	1603	## 2.3 关键业务交互	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L1633	docs/design/Sink_Service_软件设计_v2_30.md	1633	## 2.4 用例覆盖检查	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L1693	docs/design/Sink_Service_软件设计_v2_30.md	1693	## 3.1 模块设计（含 Level 1 DFD）	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L1752	docs/design/Sink_Service_软件设计_v2_30.md	1752	## 3.2 领域数据模型	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L1883	docs/design/Sink_Service_软件设计_v2_30.md	1883	## 3.3 状态机	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L1926	docs/design/Sink_Service_软件设计_v2_30.md	1926	## 3.4 错误类设计	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L1938	docs/design/Sink_Service_软件设计_v2_30.md	1938	## 3.5 组件协作	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L1969	docs/design/Sink_Service_软件设计_v2_30.md	1969	## 4.1 模块生命周期状态机	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L2004	docs/design/Sink_Service_软件设计_v2_30.md	2004	## 4.2 模块启动与关闭流程	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L2046	docs/design/Sink_Service_软件设计_v2_30.md	2046	## 4.3 运行时执行单元与任务映射	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L2095	docs/design/Sink_Service_软件设计_v2_30.md	2095	## 4.4 并发、同步与调度	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L2176	docs/design/Sink_Service_软件设计_v2_30.md	2176	## 4.5 资源管理与故障恢复	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L2209	docs/design/Sink_Service_软件设计_v2_30.md	2209	# 5. 开发视图	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Sink_Service_软件设计_v2_30.L2213	docs/design/Sink_Service_软件设计_v2_30.md	2213	## 5.1 工程目录结构	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L2281	docs/design/Sink_Service_软件设计_v2_30.md	2281	## 5.2 分层职责及对应测试	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L2300	docs/design/Sink_Service_软件设计_v2_30.md	2300	## 5.3 静态依赖方向与端口实现	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L2319	docs/design/Sink_Service_软件设计_v2_30.md	2319	## 5.4 运行时组件与源码责任映射	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L2335	docs/design/Sink_Service_软件设计_v2_30.md	2335	## 6.1 部署拓扑及网络依赖	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L2386	docs/design/Sink_Service_软件设计_v2_30.md	2386	## 6.2 部署身份与重建约束	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L2394	docs/design/Sink_Service_软件设计_v2_30.md	2394	# 7. 对外接口与通信契约	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Sink_Service_软件设计_v2_30.L2409	docs/design/Sink_Service_软件设计_v2_30.md	2409	## 7.1 接口分类与责任	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L2421	docs/design/Sink_Service_软件设计_v2_30.md	2421	## 7.2 专用接口契约	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L2580	docs/design/Sink_Service_软件设计_v2_30.md	2580	## 7.3 公共接口实现和错误映射	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L2607	docs/design/Sink_Service_软件设计_v2_30.md	2607	## 7.4 关键接口时序	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L2633	docs/design/Sink_Service_软件设计_v2_30.md	2633	# 8. 专题技术设计	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Sink_Service_软件设计_v2_30.L2639	docs/design/Sink_Service_软件设计_v2_30.md	2639	## 8.1 数据交付全链路	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L2679	docs/design/Sink_Service_软件设计_v2_30.md	2679	## 8.2 关键问题与性能瓶颈	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L2694	docs/design/Sink_Service_软件设计_v2_30.md	2694	## 8.3 批量消息接收与校验	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L2752	docs/design/Sink_Service_软件设计_v2_30.md	2752	## 8.4 来源筛选、测点路由与 Delivery 派发	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L2814	docs/design/Sink_Service_软件设计_v2_30.md	2814	## 8.5 Realtime 最新值缓存与输出调度	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L2872	docs/design/Sink_Service_软件设计_v2_30.md	2872	## 8.6 Reliable 消息确认与重复处理	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L3029	docs/design/Sink_Service_软件设计_v2_30.md	3029	## 8.7 Kafka 高吞吐批量交付	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L3055	docs/design/Sink_Service_软件设计_v2_30.md	3055	## 8.8 设备顺序与有界写入并发	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L3119	docs/design/Sink_Service_软件设计_v2_30.md	3119	## 8.9 交付故障、历史补发及配置切换	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L3146	docs/design/Sink_Service_软件设计_v2_30.md	3146	## 8.10 Sink Adapter 能力与输出映射	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L3326	docs/design/Sink_Service_软件设计_v2_30.md	3326	## 8.11 安全、可观测性与运行指标	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L3404	docs/design/Sink_Service_软件设计_v2_30.md	3404	## 9.1 Service 配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L3429	docs/design/Sink_Service_软件设计_v2_30.md	3429	## 9.2 业务配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L3442	docs/design/Sink_Service_软件设计_v2_30.md	3442	## 9.3 配置模型与完整性	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L3462	docs/design/Sink_Service_软件设计_v2_30.md	3462	## 10.1 测试范围与环境	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L3470	docs/design/Sink_Service_软件设计_v2_30.md	3470	## 10.2 用例测试与验收	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L3531	docs/design/Sink_Service_软件设计_v2_30.md	3531	## 10.3 非功能验收与能力探索	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L3594	docs/design/Sink_Service_软件设计_v2_30.md	3594	## 10.4 需求—用例—测试用例追溯矩阵	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Sink_Service_软件设计_v2_30.L3618	docs/design/Sink_Service_软件设计_v2_30.md	3618	## 10.5 验收结果与证据要求	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L271	docs/design/Storage_Service_软件设计_v2_20.md	271	## 1.1 原始需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L606	docs/design/Storage_Service_软件设计_v2_20.md	606	## 1.2 功能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L610	docs/design/Storage_Service_软件设计_v2_20.md	610	## 1.3 性能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L614	docs/design/Storage_Service_软件设计_v2_20.md	614	## 1.4 可靠性需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L618	docs/design/Storage_Service_软件设计_v2_20.md	618	## 1.5 安全需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L622	docs/design/Storage_Service_软件设计_v2_20.md	622	## 1.6 横切能力需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L626	docs/design/Storage_Service_软件设计_v2_20.md	626	## 1.7 总—分一致性检查	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L632	docs/design/Storage_Service_软件设计_v2_20.md	632	## 2.1 系统上下文图	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L650	docs/design/Storage_Service_软件设计_v2_20.md	650	## 2.2 业务场景与完整用例	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L759	docs/design/Storage_Service_软件设计_v2_20.md	759	## 2.3 关键业务交互	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L779	docs/design/Storage_Service_软件设计_v2_20.md	779	## 2.4 用例覆盖检查	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L794	docs/design/Storage_Service_软件设计_v2_20.md	794	## 3.1 模块设计（含 Level 1 DFD）	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L830	docs/design/Storage_Service_软件设计_v2_20.md	830	## 3.2 领域数据模型	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L844	docs/design/Storage_Service_软件设计_v2_20.md	844	## 3.3 状态机	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L868	docs/design/Storage_Service_软件设计_v2_20.md	868	## 3.4 错误类设计	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L880	docs/design/Storage_Service_软件设计_v2_20.md	880	## 3.5 组件协作	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L886	docs/design/Storage_Service_软件设计_v2_20.md	886	## 4.1 模块生命周期状态机	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L906	docs/design/Storage_Service_软件设计_v2_20.md	906	## 4.2 模块启动与关闭流程	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L939	docs/design/Storage_Service_软件设计_v2_20.md	939	## 4.3 运行时执行单元与任务映射	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L953	docs/design/Storage_Service_软件设计_v2_20.md	953	## 4.4 并发、同步与调度	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L978	docs/design/Storage_Service_软件设计_v2_20.md	978	## 4.5 资源管理与故障恢复	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L986	docs/design/Storage_Service_软件设计_v2_20.md	986	## 5.1 工程目录结构	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1009	docs/design/Storage_Service_软件设计_v2_20.md	1009	## 5.2 分层职责及对应测试	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1023	docs/design/Storage_Service_软件设计_v2_20.md	1023	## 5.3 静态依赖方向与端口实现	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1037	docs/design/Storage_Service_软件设计_v2_20.md	1037	## 5.4 运行时组件与源码责任映射	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1051	docs/design/Storage_Service_软件设计_v2_20.md	1051	## 6.1 部署拓扑及网络依赖	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1065	docs/design/Storage_Service_软件设计_v2_20.md	1065	## 6.2 配置、资源和故障域	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1080	docs/design/Storage_Service_软件设计_v2_20.md	1080	## 7.1 接口分类与责任	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1092	docs/design/Storage_Service_软件设计_v2_20.md	1092	## 7.2 专用接口契约	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1469	docs/design/Storage_Service_软件设计_v2_20.md	1469	## 7.3 公共接口实现和错误映射	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1487	docs/design/Storage_Service_软件设计_v2_20.md	1487	## 7.4 关键接口时序	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1509	docs/design/Storage_Service_软件设计_v2_20.md	1509	## 8.1 数据库及版本化宽表	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1544	docs/design/Storage_Service_软件设计_v2_20.md	1544	## 8.2 Schema 生成与类型	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1568	docs/design/Storage_Service_软件设计_v2_20.md	1568	## 8.3 Quality 与 NULL	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1583	docs/design/Storage_Service_软件设计_v2_20.md	1583	## 8.4 写入与确认	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1591	docs/design/Storage_Service_软件设计_v2_20.md	1591	## 8.5 故障和覆盖顺序	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1607	docs/design/Storage_Service_软件设计_v2_20.md	1607	## 8.6 外部适配与集成契约	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1658	docs/design/Storage_Service_软件设计_v2_20.md	1658	## 8.7 安全、可观测与运行管理	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1697	docs/design/Storage_Service_软件设计_v2_20.md	1697	## 9.1 Service 配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1713	docs/design/Storage_Service_软件设计_v2_20.md	1713	## 9.2 业务配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1739	docs/design/Storage_Service_软件设计_v2_20.md	1739	## 9.3 配置模型与完整性	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1759	docs/design/Storage_Service_软件设计_v2_20.md	1759	## 10.1 测试范围与环境	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1767	docs/design/Storage_Service_软件设计_v2_20.md	1767	## 10.2 用例测试与验收	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1828	docs/design/Storage_Service_软件设计_v2_20.md	1828	## 10.3 非功能验收与能力探索	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1848	docs/design/Storage_Service_软件设计_v2_20.md	1848	## 10.4 需求—用例—测试用例追溯矩阵	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1873	docs/design/Storage_Service_软件设计_v2_20.md	1873	## 10.5 验收结果与证据要求	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1880	docs/design/Storage_Service_软件设计_v2_20.md	1880	## 10.6 既有宽表功能、TDengine 与容量测试细目	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_App_页面设计规范_v1_2.L343	docs/design/Web_App_页面设计规范_v1_2.md	343	## 3.1 菜单层级与全局入口	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L349	docs/design/Web_App_页面设计规范_v1_2.md	349	## 3.2 工作区、页面与子任务	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L398	docs/design/Web_App_页面设计规范_v1_2.md	398	## 3.3 页面之间的业务关系	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L416	docs/design/Web_App_页面设计规范_v1_2.md	416	## 4.1 页面结构与布局模板	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L433	docs/design/Web_App_页面设计规范_v1_2.md	433	## 4.2 导航、账号与滚动	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L455	docs/design/Web_App_页面设计规范_v1_2.md	455	## 4.3 正文与响应式适配	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L472	docs/design/Web_App_页面设计规范_v1_2.md	472	## 4.4 图标、徽标与角标的位置	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L478	docs/design/Web_App_页面设计规范_v1_2.md	478	## 4.5 可用空间与内容越界	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L509	docs/design/Web_App_页面设计规范_v1_2.md	509	# 5. 风格设计规范	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Web_App_页面设计规范_v1_2.L513	docs/design/Web_App_页面设计规范_v1_2.md	513	## 5.1 种子参数（Seed Tokens）	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L567	docs/design/Web_App_页面设计规范_v1_2.md	567	## 5.2 生成规则	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L652	docs/design/Web_App_页面设计规范_v1_2.md	652	## 5.3 主题令牌（Tokens）	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L807	docs/design/Web_App_页面设计规范_v1_2.md	807	## 5.4 组件参数映射	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3062	docs/design/Web_App_页面设计规范_v1_2.md	3062	## 5.5 状态色、图标与徽标	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3098	docs/design/Web_App_页面设计规范_v1_2.md	3098	## 5.6 按钮外观与状态	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3128	docs/design/Web_App_页面设计规范_v1_2.md	3128	## 5.7 文字层级与可读性	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3161	docs/design/Web_App_页面设计规范_v1_2.md	3161	## 6.1 组件体系与选用原则	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3175	docs/design/Web_App_页面设计规范_v1_2.md	3175	## 6.2 内容容器	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3191	docs/design/Web_App_页面设计规范_v1_2.md	3191	## 6.3 导航与对象选择	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3208	docs/design/Web_App_页面设计规范_v1_2.md	3208	## 6.4 查询与操作	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3234	docs/design/Web_App_页面设计规范_v1_2.md	3234	## 6.5 数据列表	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3274	docs/design/Web_App_页面设计规范_v1_2.md	3274	## 6.6 表单与参数编辑	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3316	docs/design/Web_App_页面设计规范_v1_2.md	3316	## 6.7 详情与浮层	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3334	docs/design/Web_App_页面设计规范_v1_2.md	3334	## 6.8 状态与反馈	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3367	docs/design/Web_App_页面设计规范_v1_2.md	3367	## 6.9 工业业务组件	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3388	docs/design/Web_App_页面设计规范_v1_2.md	3388	## 6.10 典型组件组合模式	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3405	docs/design/Web_App_页面设计规范_v1_2.md	3405	## 6.11 公共控件组合	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3426	docs/design/Web_App_页面设计规范_v1_2.md	3426	# 7. 通用交互规范	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Web_App_页面设计规范_v1_2.L3432	docs/design/Web_App_页面设计规范_v1_2.md	3432	## 7.1 查询、选择与返回	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3451	docs/design/Web_App_页面设计规范_v1_2.md	3451	## 7.2 编辑、取消与提交	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3470	docs/design/Web_App_页面设计规范_v1_2.md	3470	## 7.3 实时刷新与异常恢复	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3488	docs/design/Web_App_页面设计规范_v1_2.md	3488	## 7.4 导航、风场切换与跨页操作	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3504	docs/design/Web_App_页面设计规范_v1_2.md	3504	## 7.5 批量修改与工作库发布	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3523	docs/design/Web_App_页面设计规范_v1_2.md	3523	## 7.6 现场控制、结果核实与告警确认	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3542	docs/design/Web_App_页面设计规范_v1_2.md	3542	## 7.7 键盘、触屏与焦点	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3554	docs/design/Web_App_页面设计规范_v1_2.md	3554	## 7.8 操作风险与二次确认	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3571	docs/design/Web_App_页面设计规范_v1_2.md	3571	## 7.9 消息并发与关闭	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3577	docs/design/Web_App_页面设计规范_v1_2.md	3577	## 7.10 初始值、联动与重置	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3597	docs/design/Web_App_页面设计规范_v1_2.md	3597	# 8. 数据展示与可视化规范	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Web_App_页面设计规范_v1_2.L3601	docs/design/Web_App_页面设计规范_v1_2.md	3601	## 8.1 数值、单位与来源	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3617	docs/design/Web_App_页面设计规范_v1_2.md	3617	## 8.2 时间、时效与统计范围	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3627	docs/design/Web_App_页面设计规范_v1_2.md	3627	## 8.3 指标与图表选择	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3645	docs/design/Web_App_页面设计规范_v1_2.md	3645	## 8.4 配色、字体与线条	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3677	docs/design/Web_App_页面设计规范_v1_2.md	3677	## 8.5 趋势、录波与同步读数	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3689	docs/design/Web_App_页面设计规范_v1_2.md	3689	## 8.6 热图、分布与状态矩阵	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3703	docs/design/Web_App_页面设计规范_v1_2.md	3703	## 8.7 拓扑、关系与控制流程	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3719	docs/design/Web_App_页面设计规范_v1_2.md	3719	# 9. 业务页面设计	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Web_App_页面设计规范_v1_2.L3729	docs/design/Web_App_页面设计规范_v1_2.md	3729	## 9.1 设备监控	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3763	docs/design/Web_App_页面设计规范_v1_2.md	3763	## 9.2 运营效益	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3780	docs/design/Web_App_页面设计规范_v1_2.md	3780	## 9.3 能量管理	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3835	docs/design/Web_App_页面设计规范_v1_2.md	3835	## 9.4 数据探索	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3882	docs/design/Web_App_页面设计规范_v1_2.md	3882	## 9.5 数字孪生	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3897	docs/design/Web_App_页面设计规范_v1_2.md	3897	## 9.6 Admin	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L3999	docs/design/Web_App_页面设计规范_v1_2.md	3999	## 9.7 全局入口	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L4009	docs/design/Web_App_页面设计规范_v1_2.md	4009	## 10.1 页面、路由与组件	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L4028	docs/design/Web_App_页面设计规范_v1_2.md	4028	## 10.2 视觉实现与适配	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L4036	docs/design/Web_App_页面设计规范_v1_2.md	4036	## 10.3 数据来源与请求边界	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L4057	docs/design/Web_App_页面设计规范_v1_2.md	4057	## 10.4 写入、授权与结果	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L4067	docs/design/Web_App_页面设计规范_v1_2.md	4067	## 11.1 测试方法与角色	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L4085	docs/design/Web_App_页面设计规范_v1_2.md	4085	## 11.2 范围与环境	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L4103	docs/design/Web_App_页面设计规范_v1_2.md	4103	## 11.3 功能、交互与探索式测试	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L4122	docs/design/Web_App_页面设计规范_v1_2.md	4122	## 11.4 视觉、适配与数据表达测试	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L4166	docs/design/Web_App_页面设计规范_v1_2.md	4166	## 11.5 业务流程与结果核实	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_App_页面设计规范_v1_2.L4188	docs/design/Web_App_页面设计规范_v1_2.md	4188	## 11.6 判定与回归	第10章 / 真实页面、视口、主题、交互及写入回读
+SECTION	Web_Server_软件设计_v1_2.L272	docs/design/Web_Server_软件设计_v1_2.md	272	## 1.1 原始需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L560	docs/design/Web_Server_软件设计_v1_2.md	560	## 1.2 功能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L573	docs/design/Web_Server_软件设计_v1_2.md	573	## 1.3 性能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L577	docs/design/Web_Server_软件设计_v1_2.md	577	## 1.4 可靠性需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L581	docs/design/Web_Server_软件设计_v1_2.md	581	## 1.5 安全需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L585	docs/design/Web_Server_软件设计_v1_2.md	585	## 1.6 横切能力需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L589	docs/design/Web_Server_软件设计_v1_2.md	589	## 1.7 总—分一致性检查	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L604	docs/design/Web_Server_软件设计_v1_2.md	604	## 2.1 系统上下文图	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L639	docs/design/Web_Server_软件设计_v1_2.md	639	## 2.2 业务场景与完整用例	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L705	docs/design/Web_Server_软件设计_v1_2.md	705	## 2.4 用例覆盖检查	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L711	docs/design/Web_Server_软件设计_v1_2.md	711	## 3.1 模块设计（含 Level 1 DFD）	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L751	docs/design/Web_Server_软件设计_v1_2.md	751	## 3.2 领域数据模型	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L768	docs/design/Web_Server_软件设计_v1_2.md	768	## 3.3 状态机	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L789	docs/design/Web_Server_软件设计_v1_2.md	789	## 3.4 错误类设计	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L801	docs/design/Web_Server_软件设计_v1_2.md	801	## 3.5 组件协作	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L807	docs/design/Web_Server_软件设计_v1_2.md	807	## 4.1 模块生命周期状态机	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L827	docs/design/Web_Server_软件设计_v1_2.md	827	## 4.2 模块启动与关闭流程	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L837	docs/design/Web_Server_软件设计_v1_2.md	837	## 4.3 运行时执行单元与任务映射	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L847	docs/design/Web_Server_软件设计_v1_2.md	847	## 4.4 并发、同步与调度	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L851	docs/design/Web_Server_软件设计_v1_2.md	851	## 4.5 资源管理与故障恢复	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L872	docs/design/Web_Server_软件设计_v1_2.md	872	## 5.1 工程目录结构	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L886	docs/design/Web_Server_软件设计_v1_2.md	886	## 5.2 分层职责及对应测试	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L899	docs/design/Web_Server_软件设计_v1_2.md	899	## 5.3 静态依赖方向与端口实现	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L903	docs/design/Web_Server_软件设计_v1_2.md	903	## 5.4 运行时组件与源码责任映射	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L943	docs/design/Web_Server_软件设计_v1_2.md	943	## 6.1 部署拓扑及网络依赖	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L947	docs/design/Web_Server_软件设计_v1_2.md	947	## 6.2 配置、资源和故障域	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L953	docs/design/Web_Server_软件设计_v1_2.md	953	## 7.1 接口分类与责任	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L957	docs/design/Web_Server_软件设计_v1_2.md	957	## 7.2 专用接口契约	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L1039	docs/design/Web_Server_软件设计_v1_2.md	1039	## 7.3 公共接口实现和错误映射	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L1045	docs/design/Web_Server_软件设计_v1_2.md	1045	## 8.1 工作库、字典与首次启动	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L1079	docs/design/Web_Server_软件设计_v1_2.md	1079	## 8.2 发布与对账	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L1123	docs/design/Web_Server_软件设计_v1_2.md	1123	## 8.3 部署计划、服务与任务	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L1154	docs/design/Web_Server_软件设计_v1_2.md	1154	## 8.4 试验、评价与配置提示	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L1176	docs/design/Web_Server_软件设计_v1_2.md	1176	## 8.5 身份、审计与故障隔离	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L1256	docs/design/Web_Server_软件设计_v1_2.md	1256	## 9.1 Service 配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L1274	docs/design/Web_Server_软件设计_v1_2.md	1274	## 9.2 业务配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L1286	docs/design/Web_Server_软件设计_v1_2.md	1286	## 9.3 配置模型与完整性	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L1292	docs/design/Web_Server_软件设计_v1_2.md	1292	## 10.1 测试范围与环境	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L1296	docs/design/Web_Server_软件设计_v1_2.md	1296	## 10.2 用例测试与验收	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L1372	docs/design/Web_Server_软件设计_v1_2.md	1372	## 10.3 非功能验收与能力探索	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L1385	docs/design/Web_Server_软件设计_v1_2.md	1385	## 10.4 需求—用例—测试用例追溯矩阵	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Web_Server_软件设计_v1_2.L1399	docs/design/Web_Server_软件设计_v1_2.md	1399	## 10.5 验收结果与证据要求	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L313	docs/design/industrial_gateway_软件设计_v2_29.md	313	## 1.1 原始需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L777	docs/design/industrial_gateway_软件设计_v2_29.md	777	## 1.2 功能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L790	docs/design/industrial_gateway_软件设计_v2_29.md	790	## 1.3 性能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L800	docs/design/industrial_gateway_软件设计_v2_29.md	800	## 1.4 可靠性需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L812	docs/design/industrial_gateway_软件设计_v2_29.md	812	## 1.5 安全需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L823	docs/design/industrial_gateway_软件设计_v2_29.md	823	## 1.6 横切能力需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L833	docs/design/industrial_gateway_软件设计_v2_29.md	833	## 1.7 总—分一致性检查	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L854	docs/design/industrial_gateway_软件设计_v2_29.md	854	## 2.1 系统上下文图	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L886	docs/design/industrial_gateway_软件设计_v2_29.md	886	## 2.2 业务场景与完整用例	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L964	docs/design/industrial_gateway_软件设计_v2_29.md	964	## 2.3 关键业务交互	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L1215	docs/design/industrial_gateway_软件设计_v2_29.md	1215	## 2.4 用例覆盖检查	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L1270	docs/design/industrial_gateway_软件设计_v2_29.md	1270	## 3.1 模块设计（含 Level 1 DFD）	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L1310	docs/design/industrial_gateway_软件设计_v2_29.md	1310	## 3.2 领域数据模型	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L1324	docs/design/industrial_gateway_软件设计_v2_29.md	1324	## 3.3 状态机	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L1346	docs/design/industrial_gateway_软件设计_v2_29.md	1346	## 3.4 错误类设计	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L1358	docs/design/industrial_gateway_软件设计_v2_29.md	1358	## 3.5 组件协作	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L1390	docs/design/industrial_gateway_软件设计_v2_29.md	1390	## 4.1 模块生命周期状态机	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L1408	docs/design/industrial_gateway_软件设计_v2_29.md	1408	## 4.2 模块启动与关闭流程	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L1463	docs/design/industrial_gateway_软件设计_v2_29.md	1463	## 4.3 运行时执行单元与任务映射	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L1511	docs/design/industrial_gateway_软件设计_v2_29.md	1511	## 4.4 并发、同步与调度	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L1534	docs/design/industrial_gateway_软件设计_v2_29.md	1534	## 4.5 资源管理与故障恢复	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L1552	docs/design/industrial_gateway_软件设计_v2_29.md	1552	## 5.1 工程目录结构	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L1628	docs/design/industrial_gateway_软件设计_v2_29.md	1628	## 5.2 分层职责及对应测试	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L1641	docs/design/industrial_gateway_软件设计_v2_29.md	1641	## 5.3 静态依赖方向与端口实现	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L1656	docs/design/industrial_gateway_软件设计_v2_29.md	1656	## 5.4 运行时组件与源码责任映射	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L1669	docs/design/industrial_gateway_软件设计_v2_29.md	1669	## 5.5 裁剪与一致性要求	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L1675	docs/design/industrial_gateway_软件设计_v2_29.md	1675	## 6.1 部署拓扑及网络依赖	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L1707	docs/design/industrial_gateway_软件设计_v2_29.md	1707	## 6.2 配置、资源和故障域	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L1711	docs/design/industrial_gateway_软件设计_v2_29.md	1711	# 7. 对外接口与通信契约	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	industrial_gateway_软件设计_v2_29.L1719	docs/design/industrial_gateway_软件设计_v2_29.md	1719	## 7.1 接口分类与责任	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L1737	docs/design/industrial_gateway_软件设计_v2_29.md	1737	## 7.2 专用接口契约	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L2005	docs/design/industrial_gateway_软件设计_v2_29.md	2005	## 7.3 公共接口实现和错误映射	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L2038	docs/design/industrial_gateway_软件设计_v2_29.md	2038	## 7.4 关键接口时序	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L2067	docs/design/industrial_gateway_软件设计_v2_29.md	2067	## 7.5 RPC 生成对象的唯一持有边界（规范性）	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L2080	docs/design/industrial_gateway_软件设计_v2_29.md	2080	## 7.6 同目标捕获顺序与并行执行边界（规范性）	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L2084	docs/design/industrial_gateway_软件设计_v2_29.md	2084	## 7.7 冻结基础契约核对（规范性）	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L2095	docs/design/industrial_gateway_软件设计_v2_29.md	2095	## 7.8 正式接口契约与职责边界	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L2101	docs/design/industrial_gateway_软件设计_v2_29.md	2101	## 7.9 字段语义与控制执行边界	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L2115	docs/design/industrial_gateway_软件设计_v2_29.md	2115	# 8. 专题技术设计	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	industrial_gateway_软件设计_v2_29.L2119	docs/design/industrial_gateway_软件设计_v2_29.md	2119	## 8.1 单一字段权威	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L2124	docs/design/industrial_gateway_软件设计_v2_29.md	2124	## 8.2 写入事件及映射语义	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L2136	docs/design/industrial_gateway_软件设计_v2_29.md	2136	## 8.3 转发与失效边界	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L2146	docs/design/industrial_gateway_软件设计_v2_29.md	2146	## 8.4 数据模型与生效约束	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L2156	docs/design/industrial_gateway_软件设计_v2_29.md	2156	## 8.5 工业 Server 外部适配与集成契约	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L2195	docs/design/industrial_gateway_软件设计_v2_29.md	2195	## 8.6 安全、可观测性与运行指标	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L2375	docs/design/industrial_gateway_软件设计_v2_29.md	2375	## 9.1 Service 配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L2396	docs/design/industrial_gateway_软件设计_v2_29.md	2396	## 9.2 业务配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L2421	docs/design/industrial_gateway_软件设计_v2_29.md	2421	## 9.3 配置模型与完整性	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L2454	docs/design/industrial_gateway_软件设计_v2_29.md	2454	## 10.1 测试范围与环境	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L2462	docs/design/industrial_gateway_软件设计_v2_29.md	2462	## 10.2 用例测试与验收	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L2527	docs/design/industrial_gateway_软件设计_v2_29.md	2527	## 10.3 非功能验收与能力探索	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L2545	docs/design/industrial_gateway_软件设计_v2_29.md	2545	## 10.4 需求—用例—测试用例追溯矩阵	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L2582	docs/design/industrial_gateway_软件设计_v2_29.md	2582	## 10.5 验收结果与证据要求	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	industrial_gateway_软件设计_v2_29.L2589	docs/design/industrial_gateway_软件设计_v2_29.md	2589	## 10.6 测试工况及执行证据细化	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L289	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	289	## 2.1 适用对象	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L293	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	293	## 2.2 目标	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L301	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	301	## 2.3 生产应用场景与设备接入模式	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L347	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	347	## 2.4 软件和现场验收矩阵	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L364	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	364	## 2.5 设备、控制与评价边界	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L386	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	386	## 3.1 验收对象与执行项身份	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L400	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	400	## 3.2 软件和现场资格	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L406	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	406	## 3.3 跨模块原始需求	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L425	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	425	## 3.4 分母与试验归属	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L448	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	448	## 4.1 独立部署与最小业务证明	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L473	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	473	## 4.2 环境隔离与部署拓扑	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L487	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	487	## 4.3 网络、生命周期与启动责任	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L507	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	507	## 4.4 配置一致性与真实参数	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L526	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	526	## 5.1 架构门禁与行为等价	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L552	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	552	## 5.2 逐项取证范围	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L569	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	569	## 5.3 接口注册与数据对账	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L600	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	600	## 5.4 命令与配置互操作	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L608	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	608	## 6.1 模块责任与真实边界	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L618	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	618	## 6.2 模块核验清单	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L644	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	644	## 7.1 分段矩阵	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L683	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	683	## 7.2 工业协议与故障恢复	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L705	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	705	## 8.1 系统业务场景	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L727	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	727	## 8.2 数据与控制闭环	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L812	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	812	## 8.3 用例、场景与测试标识	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L831	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	831	## 8.4 用例与验收步骤	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L983	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	983	## 9.1 DCEMS 控制与执行证据	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1012	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1012	## 9.2 DCEMS 功能、故障与恢复	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1073	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1073	## 9.3 工业接口、模型及真值	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1122	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1122	## 9.4 EnergyManager 必测分支	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1169	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1169	## 9.5 EnergyManager 故障与性能	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1186	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1186	## 9.6 EnergyEvaluator 在线评价与试验	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1203	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1203	## 10.1 真实浏览器与业务模块	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1221	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1221	## 10.2 页面动作及服务契约	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1250	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1250	## 10.3 命令、取消与共用能力	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1258	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1258	## 10.4 疲劳损伤独立核验	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1264	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1264	## 10.5 生产制品与视口	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1270	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1270	## 11.1 联合链路与真实依赖	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1314	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1314	## 11.2 同源执行与控制切换	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1328	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1328	## 11.3 独立真值与对账	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1352	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1352	## 11.4 全链路场景与采样组合	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1384	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1384	## 11.5 Storage 与 Redis 实际读回	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1405	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1405	## 11.6 业务专项与测试映射	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1451	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1451	## 12.1 投产目标与预算冻结	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1465	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1465	## 12.2 固定基线、扩展负载与排空	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1487	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1487	## 12.3 EE 基线与分档复验	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1493	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1493	## 12.4 Kafka 发布与 Storage P3	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1499	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1499	## 12.5 故障、隔离与恢复	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1509	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1509	## 13.1 权限与运行保障	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1513	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1513	## 13.2 挂载、升级与恢复	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1521	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1521	## 14.1 执行顺序与记录	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1547	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1547	## 14.2 冻结与变更控制	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1555	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1555	## 14.3 证据目录与回执	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1567	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1567	## 14.4 两次独立核验	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1578	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1578	## 14.5 生产证据索引	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1595	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1595	## 15.1 双向映射与缺口	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1605	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1605	## 15.2 需求至业务用例及测试	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1626	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1626	## 15.3 控制场景追溯	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1644	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1644	## 16.1 全链路必要条件	本节及下级条款逐项核验，按正式编号去重
+SECTION	wind-hub_系统集成与生产验收测试设计_v1_1.L1667	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1667	## 16.2 软件生产资格与放行	本节及下级条款逐项核验，按正式编号去重
