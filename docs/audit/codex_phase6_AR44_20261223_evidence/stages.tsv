@@ -1,0 +1,13 @@
+﻿状态	数量	范围
+PASS	3390	全集
+FAIL	35	全集
+BLOCKED	95	全集
+NOT_RUN	1	全集
+PASS	3032	发行所选的跨轮最差
+FAIL	29	发行所选的跨轮最差
+BLOCKED	38	发行所选的跨轮最差
+NOT_RUN	0	发行所选的跨轮最差
+PASS	358	发行之外
+FAIL	6	发行之外
+BLOCKED	57	发行之外
+NOT_RUN	1	发行之外

@@ -1,0 +1,30 @@
+﻿键	候选	正式	前置	诊断边界	关联
+architecture.ARCH-01	e52a267511b3cf20143d056a677c816066c2d16e	BLOCKED	无预批节点或独立授权	组合根装配，Web 路由仍持有会话与代次决策	dependencies.tsv arch.log 103.tsv
+architecture.ARCH-02	e52a267511b3cf20143d056a677c816066c2d16e	BLOCKED	无预批节点或独立授权	跨包导入见 dependencies，未穷尽动态注入	dependencies.tsv arch.log 103.tsv
+architecture.ARCH-03	e52a267511b3cf20143d056a677c816066c2d16e	BLOCKED	无预批节点或独立授权	EE 在入口解码，生成消息及间接回流需逐边核对	dependencies.tsv arch.log 103.tsv
+architecture.ARCH-04	e52a267511b3cf20143d056a677c816066c2d16e	BLOCKED	无预批节点或独立授权	Sink reliable_policy 引用 contracts.sample_batch，需辨别领域值与传输类型	dependencies.tsv arch.log 103.tsv
+architecture.ARCH-05	e52a267511b3cf20143d056a677c816066c2d16e	BLOCKED	无预批节点或独立授权	EE ingestion 使用具体 Ledger，未证明全部应用回调隔离	dependencies.tsv arch.log 103.tsv
+architecture.ARCH-06	e52a267511b3cf20143d056a677c816066c2d16e	BLOCKED	无预批节点或独立授权	580 个源文件模块级排序及双顺序导入成功，未穷尽动态加载	dependencies.tsv arch.log 103.tsv
+architecture.ARCH-07	e52a267511b3cf20143d056a677c816066c2d16e	BLOCKED	无预批节点或独立授权	wheel 安装导入及 OCI 启动见 imports 与 containers2	dependencies.tsv arch.log 103.tsv
+architecture.ARCH-08	e52a267511b3cf20143d056a677c816066c2d16e	BLOCKED	无预批节点或独立授权	24 文件变更见 changes，未覆盖迁移前后全部职责	dependencies.tsv arch.log 103.tsv
+architecture.ARCH-09	e52a267511b3cf20143d056a677c816066c2d16e	BLOCKED	无预批节点或独立授权	模块与发行选择差见 outside，两个 TC 代表数超限	dependencies.tsv arch.log 103.tsv
+architecture.ARCH-10	e52a267511b3cf20143d056a677c816066c2d16e	BLOCKED	无预批节点或独立授权	缺 R3 同环境行为基线	dependencies.tsv arch.log 103.tsv
+architecture.ARCH-11	e52a267511b3cf20143d056a677c816066c2d16e	BLOCKED	无预批节点或独立授权	Sink REPIN 迟到、错配见 matrix0，生产并发另判	dependencies.tsv arch.log 103.tsv
+architecture.ARCH-12	e52a267511b3cf20143d056a677c816066c2d16e	BLOCKED	无预批节点或独立授权	EE 整轮事务回滚与恢复见 ee，外部 Kafka 确认在提交之后	dependencies.tsv arch.log 103.tsv
+architecture.ARCH-13	e52a267511b3cf20143d056a677c816066c2d16e	BLOCKED	无预批节点或独立授权	EE 升载持续积压，Storage 停机超时	dependencies.tsv arch.log 103.tsv
+architecture.ARCH-14	e52a267511b3cf20143d056a677c816066c2d16e	BLOCKED	无预批节点或独立授权	Kafka 点字段集合回退保留乱序兼容，未完成全部旧路径排查	dependencies.tsv arch.log 103.tsv
+architecture.ARCH-15	e52a267511b3cf20143d056a677c816066c2d16e	BLOCKED	无预批节点或独立授权	Web 权限快照及响应前校验仍由入站适配器编排，P0-01 未闭合	dependencies.tsv arch.log 103.tsv
+deployment.design	e52a267511b3cf20143d056a677c816066c2d16e	BLOCKED	无预批节点或独立授权	无受控拓扑签署	deployment.log ids.log containers2.log
+deployment.engine	e52a267511b3cf20143d056a677c816066c2d16e	BLOCKED	无预批节点或独立授权	本地单引擎	deployment.log ids.log containers2.log
+deployment.multi_host	e52a267511b3cf20143d056a677c816066c2d16e	BLOCKED	无预批节点或独立授权	未提供两台独立管理机	deployment.log ids.log containers2.log
+deployment.recovery	e52a267511b3cf20143d056a677c816066c2d16e	BLOCKED	无预批节点或独立授权	单机重启不能证明双机恢复	deployment.log ids.log containers2.log
+web_server.archive	e52a267511b3cf20143d056a677c816066c2d16e	BLOCKED	无预批节点或独立授权	未覆盖联合归档链	web.xml linked.log webtest4.log vitest.xml
+web_server.authorization	e52a267511b3cf20143d056a677c816066c2d16e	BLOCKED	无预批节点或独立授权	本地账号及定向反例，缺生产身份	web.xml linked.log webtest4.log vitest.xml
+web_server.design	e52a267511b3cf20143d056a677c816066c2d16e	BLOCKED	无预批节点或独立授权	缺独立语义复核	web.xml linked.log webtest4.log vitest.xml
+web_server.https	e52a267511b3cf20143d056a677c816066c2d16e	BLOCKED	无预批节点或独立授权	仅隔离 TLS	web.xml linked.log webtest4.log vitest.xml
+web_server.persistence	e52a267511b3cf20143d056a677c816066c2d16e	BLOCKED	无预批节点或独立授权	未核完全部持久化与恢复	web.xml linked.log webtest4.log vitest.xml
+web_admin.charts	e52a267511b3cf20143d056a677c816066c2d16e	BLOCKED	无预批节点或独立授权	缺全部图表逐值对账	web.xml linked.log webtest4.log vitest.xml
+web_admin.design	e52a267511b3cf20143d056a677c816066c2d16e	BLOCKED	无预批节点或独立授权	缺独立语义复核	web.xml linked.log webtest4.log vitest.xml
+web_admin.responsive	e52a267511b3cf20143d056a677c816066c2d16e	BLOCKED	无预批节点或独立授权	两个视口不能证明全矩阵	web.xml linked.log webtest4.log vitest.xml
+web_admin.roles	e52a267511b3cf20143d056a677c816066c2d16e	BLOCKED	无预批节点或独立授权	角色操作矩阵未穷尽	web.xml linked.log webtest4.log vitest.xml
+web_admin.workflows	e52a267511b3cf20143d056a677c816066c2d16e	BLOCKED	无预批节点或独立授权	未穷尽全部工作流	web.xml linked.log webtest4.log vitest.xml

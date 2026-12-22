@@ -1,0 +1,5 @@
+﻿阶段	状态	缺项
+预批	BLOCKED	独立执行及复核身份、受控根、预批命令和完整节点
+FIRST	BLOCKED	无 attest 及独立期望摘要
+SECOND	BLOCKED	无同版正式模块原件及 manifest 回执
+CHECK	BLOCKED	前两份不可核验，未签发

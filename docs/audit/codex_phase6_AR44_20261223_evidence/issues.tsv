@@ -1,0 +1,17 @@
+﻿编号	责任	依据	位置	最小复现键，见commands.tsv及logs	预期	实际	整改
+44-01	测试登记	系统14，AR44二	tests/scripts/ci/test_module_tc_ledger.py:321,568,1091	sink_service energy_evaluator release	每用例1到6代表，完整节点另账	两处各7个，模块和发行均失败	拆分代表与全量扩展映射，保持原节点全执行再复核
+44-02	功能缺失	CLI 2255–2266	src/cli/network_commands.py:17,75	clihelp clionce ledger	受权单端点和有限范围，超限及撤权隔离	仅单端点，Watch 三项不可替代	实现冻结功能后仅在授权环境全量复核
+44-03	生产性能与资源待分离	EE 1496,1501	tests/energy_evaluator/test_capacity.py:142,211,309 及 ingestion.py:142	ee levels	逐级三轮，守恒，无持续积压	125% 第三轮周期1199待处理28664。停止后位点16937，未获恢复时间	固定 CPU 内存磁盘和 Broker 预算，分解 FULL 与确认延迟，原五级重跑
+44-04	测试发布器与资源	系统12.4	tests/storage_service/ingestion/test_storage_capacity_publisher.py:142,274	pub64 pub128 pub256	180000唯一ACK且默认每秒2850行	分别1031.91、1094.08、1154.41，均未启动 Storage	单列编码、排队、网络及 Broker，保留默认重测
+44-05	生产路径性能未达标	系统12.4	tests/storage_service/lifecycle/test_offline_recovery_chain_real.py:1713,1761–1778	p3 storage_service release	稳态写入≥285，积压和缓冲斜率≤6	定向254.17、45.88、0，排空96.52秒。跨轮稳态均不闭合	按批次跟踪解码、写入、确认，冻结资源后重测全等级及出口
+44-06	测试证据	系统14.2–14.3	test_storage_capacity_publisher.py:99–101,269	storage_service	跨调用不覆盖	主套件1120.15，适配器1139.34，后者覆盖同名文件，前者可在 tests-0.log 回读	每次新目录并排他创建，保留原日志
+44-07	资源及驱动	系统12，Storage 宽表	tests/storage_service/ingestion/test_tdengine_wide_probe.py:44,849,879	performance td9 tdserial allsoftware	九组连接、落盘与读回成功	四组0x073A，串行也出现0xE004，跨轮5个节点曾失败，未能唯一归因	分别监控服务端内存、驱动和宿主，独立资源预算重测
+44-08	生产停机或资源待定位	系统12.5	test_offline_recovery_chain_real.py:311–318	storage_service pressure cleanup	30秒内优雅停机并回收	适配器 SIGTERM 等待超时后强杀，Compose 回收超时，二次回收成功	分解停止阶段和资源等待，原并发复测
+44-09	环境与夹具	系统14	tests/fixtures/services/r5_stack.py:223 及 Docker 可用性预检	allsoftware residual clean2 storage26	每次 setup 与 teardown 成功	25 次 docker info 超时，1 次 compose down 超时。首败保留	预留回收资源，检查超时后的所有权和回收结果
+44-10	部署配置	系统 OCI-03/04/05 INT-01	tests/support/joint_runtime.py:103–124	worlds recontainers2 gws	实际网卡和映射一致，业务监听与重启正常	两组地址均未分配，Collector 降级。EM 种子仅 Modbus	部署方提供批准的隔离网卡、三协议和映射，逐实例读写复测
+44-11	联验供给与授权	系统 INT-12 FL-EE	tests/support/prepare_joint_worlds.py:57–67 及 evaluation_runtime.py:97	worlds supply recontainers2 reee3	独立可靠业务分发，Storage 停止仍判定	默认无 EE，protocol 被拒，实验副本可装配但重启仍降级	提交已审批配置与实际分发，验证独立消费、恢复、位点及审计
+44-12	审查执行环境	系统表4-1	deploy/Dockerfile:43 及非 root 入口	image containers2 modes image2 webimage2 webimage3 ids3	以实际身份可读启动	初检出权限600导致入口不可读，重建期间依赖下载失败，原版644重建成功	固定检出权限，留存不可变构建依赖和摘要
+44-13	测试或服务就绪待定位	系统12.5	tests/energy_manager/test_runtime_service.py:469,1755	allsoftware emfocus emfile	15秒内可查询指定服务	首轮启动日志后未满足，单点和整文件19项补测通过	记录每次 RPC 异常和服务 ID，区分错误身份与超时，原顺序复验
+44-14	独审与外部授权	系统14,16	scripts/gate_review.py:174,253 及 qualification_preflight.py:54	pretd system cross soak release	受控身份和两摘要、真实外部清单	缺独立授权及受信拓扑，95项阻断，正式门禁未进入	执行席和复核席分别预批及核验，多机和许可到位后从准入重跑
+44-15	语义及覆盖	系统 ARCH-15 INT-23 P0-01	src/web_server/infrastructure/adapters/inbound/routes.py:202–253	web rewebtest4 relinked	全部跨场撤权、审计和下游副作用可核	三快照和局部迟到拒绝，未穷尽角色与操作矩阵	复核权限决策层，按角色逐操作关联审计与控制调用计数
+44-16	测试执行	AR44 三、六及 OCI-12	ee3first.py:116 ptycli.py:1	ee3 lab supply shellcli ttycli	独立装配和 TTY 运行	首次外部脚本未配置 sqlite3.Row，另缺 pexpect，改用正确行工厂和系统 PTY 成功	保留两次外部脚本证据，不计生产缺陷

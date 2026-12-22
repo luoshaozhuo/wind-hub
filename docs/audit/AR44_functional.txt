@@ -1,0 +1,36 @@
+AR44 功能优先复测补充裁决（取代同目录历史报告中的阶段安排，保留所有历史失败）
+SOURCE_SHA_VERIFIED=YES e52a267511b3cf20143d056a677c816066c2d16e
+FROZEN_DESIGN_UNCHANGED=YES
+STATIC_CHECK=PASS 15/15
+MODULE_FUNCTIONAL_ACCEPTANCE=PARTIAL 见 modules.tsv，正式签署 0/15
+DCEMS_EE_SCENARIO=BLOCKED
+EM_EE_SCENARIO=BLOCKED
+MODBUS_QUALIFICATION=PARTIAL 12 项互操作通过
+ADS_QUALIFICATION=PARTIAL 7 项互操作通过
+IEC104_QUALIFICATION=PARTIAL 8 项互操作通过
+CLI_FUNCTIONAL_ACCEPTANCE=FAIL CLI-TC-06 见 issues.tsv 44-02
+WEB_FUNCTIONAL_ACCEPTANCE=PARTIAL
+DATA_CONSISTENCY=BLOCKED
+CONTROL_SAFETY=BLOCKED
+AUTHORIZATION_ISOLATION=PARTIAL
+BASIC_STABILITY=NOT_EXECUTED
+FAULT_RECOVERY=PARTIAL
+GRACEFUL_SHUTDOWN=PARTIAL
+MEMORY_LEAK_CHECK=INCONCLUSIVE
+OOM_ROOT_CAUSE=全局内存耗尽，导出进程持续增长的内部原因待查
+DEFERRED_PERFORMANCE_ITEMS=8 见 deferred.tsv
+OPEN_COVERAGE_ITEMS=103.tsv 保留逐行裁决，R1.tsv 和 new.tsv 保留 15+4，九项见 gaps.tsv。补测未满足新的完整关闭条件。N04 的命令行 HTTPS 写凭据仍缺失，推送另走 GitHub API。
+REMAINING_PRODUCTION_DEFECTS=CLI 有界批量缺失。既有 EE 和 P3 失败保留。Storage 停机超时及 Collector 降级待分因。
+FUNCTIONAL_READY=NO
+SYSTEM_GATE=BLOCKED 正式，历史诊断 FAIL
+RELEASE_GATE=BLOCKED 正式，历史诊断 FAIL
+PRODUCTION_READY=NO
+READY_FOR_PHASE_7=NO
+
+上一启动周期的内核证据见 pre、process、td。按 PID 和内存快照去重，05:33 重放不重复计数。7.36 GiB WSL 与 Docker 共享内存，2 GiB Swap 两次耗尽。05:05 全局 OOM 杀掉本次 Storage 夹具无容器内存上限的 taosd（匿名 RSS 2560196 KiB）。同一 taosdump PID 12373 从 289886 页升至 967519 页，05:20 被杀（匿名 RSS 3869988 KiB）。不能把两个时点相加。storage26c 串行混排宽表与恢复，日志中断，无完整退出或节点报告。storage26b 18 通过、4 失败、5 错误，含回收超时。数据库和导出工具竞争内存有直接证据，未证明 pytest 并发、Python 夹具泄漏或生产代码泄漏。避免跨用例沿用大库，基础恢复应独立小库、分段写读，另监控宿主导出进程和容器合计。禁止重试该组合。
+
+新批次仅内部网络，单容器 768 MiB、1 CPU、512 PID，按序运行，未改 Swap 或保护。首次 gateway 的外部校验缺 PYTHONPATH，recheck 补验，chain 设置 PYTHONPATH=src 后重读实际网卡及完整 TCP 表。G1 三个、G2 七个端口首启和重启均监听。DG 就绪。chain 缺 NATS 时实时采集 DNS 失败，bus 补齐 NATS 后两 Collector 仍降级，status 证实 NATS READY。见 src/collector/infrastructure/adapters/inbound/grpc/service.py:115–129，需核对采集错误与 START 任务实际状态。不能以监听替代协议交易。实际采样见 stats*，峰值为采样下界，未采到的模块无法还原。历史各阶段原件见 evidence.zip，逐节点状态见 nodes.zip/events.tsv。复现脚本依赖隔离供给与本地镜像，未附数据库或秘密。
+
+A 缺 Vendor 许可及获核实的独立 EE 配置，INT 配置查询 ee-main 未找到。B 的 EM 种子只有 Modbus，缺同场三协议及有效 EE 分发。prepare_joint_worlds.py:59 仅给 EM 安装可选评价。两者缺 INT/D12 实例清单，未使用示例冒充。未向现场发命令，未让两方同时控制。恢复前需要同场依据、规则、任务、可靠 BUSINESS Kafka 来源并由装配器反查，随后 A 释放控制再启动 B，各自 3 台、10 Hz、至少 600 秒，逐记录对账并独立检查基本故障与退出。正式双摘要仍缺。
+
+补充定位（覆盖上文 Collector 待分因）。config 显示 INT 和 EM 原采集周期均为 1000 ms。hz.py 只对临时副本设 100 ms。未启动模型时，25 秒后两路采集均有五台 Modbus RUNNING，ADS 与 IEC104 STARTING。active.py 用生产 RPC 分别启动三个单机风机模型，两路 Collector 均 READY，七个设备均 RUNNING（保留 INT 原组，其余四个未启动物理模型）。故首轮降级与未启动模型有关，不据此判生产缺陷。sample 每秒读取 JetStream，消息数 480、552、622。subjects 逐条读取 WH_HISTORY 序号 1 至 140，三台风机 IEC104、ADS、Modbus 分别 21、20、19 条。该短测未证明逐点数值、持续频率或 Sink 分发，消费者数为零。三项 StopGeneration 返回 STOPPED。第一方容器退出 0，NATS 收到 SIGTERM 后退出 1，保留异常。post 为空代表各批后无运行容器，旧 OOM 夹具未删，未获得所有模块的独立线程、连接及峰值证据。basic.zip 中脚本在仓库根以 PYTHONPATH=src 执行，需恢复外部证据根布局，日志中的地址只用于内部网络。

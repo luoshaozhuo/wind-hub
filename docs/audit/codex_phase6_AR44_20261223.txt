@@ -1,0 +1,68 @@
+wind-hub 第六阶段 AR44 独立审查与复测
+2026-12-22 至 23，时间按 +08:00。结论为拒绝生产准入，不具备第七阶段条件。
+
+一 版本与权限
+仓库 luoshaozhuo/wind-hub 分支 feat/system-implementation-20261218
+目标及被测 e52a267511b3cf20143d056a677c816066c2d16e
+Tree 0406f1a38aff7d8944c15f1c6dcbfd11e546ae64
+父 986ed12fe7fe52f054a4fc83341a078f1731a174
+相对 8caa7dd9bbffadc1fc5e76eb23788c062444dd28 的六个提交、24 文件，新增 974 行、删除 165 行。远端、原分支及无分支隔离检出一致。未提交测试修复，未变更源码、冻结设计、分母、阈值和授权。审计提交自身哈希不能自引用，以 git log -1 -- 本报告及远端回读为准。其父为被测提交，审计树不参与测试。
+AR38 的 13 项摘要与两个 ZIP 中 76 项原件已核验，见 history。历史摘要只用于追溯。AR40 的 103 个来源编号唯一，与 AR38 的责任、原关闭条件、历史状态逐行相等。无历史义务据此关闭。AR40 入口并非完整映射，TC-07 缺整轮回滚节点，另补 CLI Watch、单端点和 Web 全文件，见 103.tsv。AR39 的 15 项及新增 4 项分别见 R1.tsv 和 new.tsv。24 文件逐项复核见 changes.tsv，当前问题及复现见 issues.tsv。
+
+二 证据读法
+同名 _evidence 目录中 sha256.txt 以 docs/audit 为基准，index.tsv 列出 ZIP 每个成员的原始与脱敏摘要。evidence.zip 保留日志、命令元数据、环境、真实 XML、节点事件、资源采样、实验脚本、浏览器记录、升载时间线等。nodes.zip 的 commands.tsv 按调用键定位 logs/键.log 和对应 meta，绝对目录脱敏为 $RUN、$HOME。命令的环境差异由 start、modules、all、redo 及元数据还原。使用仓库激活脚本、独立目录，Python 3.12.16、Node 24.24.0、npm 10.9.8、Docker 29.8.0、Compose 5.5.1、TDengine 3.3.6.13。默认发布档 64，另外两轮显式设 128、256，输出各自独立。数据库、密钥、授权材料和密码不入库。脱敏后文件与原始字节可能不同，本地诊断回执不可转作签署。保留的脚本用于解释实测过程，非正式预批计划。
+未获得独立执行与复核席、受控登记、唯一批准运行、受信双引擎和两管理机、正式证书、Vendor 许可、正式资源与回收预算、完整 EE_CONFIG、INT/D12 清单与证据根。隔离卷、不同设备与私有挂载命名空间可用。见 pretd、env、reviews、seals。29 个键全部 BLOCKED，独立完成 0。无 FIRST、SECOND 与 CHECK，未自行签署，不能运行依赖此前置的正式门禁。以下命令包括 release --part all 只作隔离诊断，没有审批、正式回读或生产签发。
+
+三 静态、模块与节点
+锁文件、依赖、wheel 构建和安装导入、Ruff、格式、mypy、import-linter、RPC、配置演练和前端安装构建均通过。Vitest 74 文件 245 项通过。依赖扫描 580 个 Python 文件、模块级排序及两次导入顺序见 arch、dependencies。跨包标记 578、internal 280 是候选边，不是等量缺陷。Sink 的两个领域候选依赖均来自 contracts.sample_batch。Web 入站路由仍编排会话、代次与事务边界，实际权限判定委托 check_permission。未完成全局规则唯一性、动态回流和 R3 等价证明，ARCH-01 至 15 不签过。
+模块四阶段见 modules.tsv。15 项静态均通过。8 个诊断 YES，Sink 与 EE 因代表节点数量冲突失败，Storage 主套件 537 通过 2 失败，真实适配器 156 通过 2 失败并有清理错误。CLI 和部署、Web Server、Web Admin 的设计阶段阻断。正式模块通过 0/15。129 个本地回执日志摘要相符，28 份声明报告摘要者亦相符，101 份无报告摘要，见 receipts.tsv。
+设计索引 2710 行，其中 793 个 SECTION 仅定位。design.tsv 未精确映射处不作覆盖证明。registered.tsv 列当前登记和实收，gaps.tsv 保留 EE TC-01～04、06～09 与 CLI-TC-06。TC-05 局部通过也不推定完整独审。Watch 的 Gap、中断与恢复和单端点四项均不能补足受控批量功能。
+原生 gate_nodes 在单独全量软件诊断中收集 3521，实际执行 3520，未登记节点 0，真实 ADS 硬件 1 项未执行。setup 95 阻断、25 失败，call 3394 通过、6 失败，teardown 1 失败。原生最坏 3393 通过、95 阻断、32 失败，退出 1。见 inventory、allsoftware、reconcile 及 events.tsv。跨全部轮次按完整参数化节点取最坏，3390 通过、35 失败、95 阻断、硬件 1 未执行，混合 31。相对 AR38 新增16、移除0。nodes.tsv 逐次列真实 XML，重复副本不增加唯一节点。额外框架自测 XML、Vitest 等非清单项在 extra.tsv，不纳入 pytest 分母。未用汇总生成 XML。
+Release 单次隔离诊断后端 3082 项，3041 通过、3 失败、38 阻断，另矩阵契约 17 项通过。失败为 Sink 与 EE 登记及 P3。选择并集 3099，之外 422，见 outside.tsv。发行外跨轮 358 通过、6 失败、57 阻断、1 硬件未测。系统安全 168 通过，跨模块 80 中 47 阻断，E2E 50 中 48 阻断。性能 70 中 65 通过、5 失败，soak 443 中 434 通过、9 阻断。均以原始调用为准，不拼接出通过结论。
+
+四 定向结论
+Sink 管道与进程 6 项、单独 SIGTERM 和 soak 同节点均通过。matrix0 为生产 _call 加独立管道对端，记录双角色 PID、代次、请求、退出与未知栅栏。迟到 REPIN 后按新代次停机，错配与未知保持栅栏并拒绝停机，不能计正常退出。该辅助实验不代替真实下游副作用和全工况。Web 24 项通过。隔离自签 TLS、实际浏览器、正式静态制品和本地账户下，最后管理员两种修改返回 403，跨场和管理拒绝，RPC 等待时注销的迟到读取 401。1440 和 390 两视口、CLI 前后与 UI 均为 FAULTED、0，属于故障事实一致。缺正式证书、完整角色矩阵、审计和下游逐次计数。CLI 镜像单次与交互退出 0。
+EE 定向 33 通过。每轮各分区最多一条，FULL 事务内推进位点、未决、事件，提交后更新进度与确认。双分区冲突回滚后状态不变且无延迟样本，重启后重复投递未改字节。真实 Kafka 进程丢失、恢复和保留缺口见 ee.xml。重分配和迟到部分仅受控单测，不具备逐轮 Broker 和任务全链独立账。容量单基线 180000 行、8970 事件。五级计划 15 轮，5 轮完成，第6轮触发持续积压，后9轮按停止规则未执行。基线三轮最差 P99 324.74ms，125% 前两轮最差 1156.93ms。第6轮约120秒发送45600，最后周期处理16936，停机后16937，事件和延迟样本各816，未决38。日志有协调器失联提示，不能据此锁定根因。详见 trials.tsv 及 ee-levels。
+独立发布三档各180000唯一 ACK，均低于2850行/秒。首轮 P3 600秒持久化152021，Broker 已确认152040，96.52秒后排空。完整 SQL 500列、质量及 RPC 三列核查已越过，最终9000万点，但60～540秒稳态254.17、积压增长45.88、缓冲斜率0，吞吐与积压均失败。模块及 Release 对应写入272.04和271.95。其他档位、三出口和全链600秒不能由单链推定。TDengine 四组内存不足、独立再测连接超时，宿主约7.35GiB内存和2GiB交换空间曾耗尽，不能推断唯一生产根因。首发 setup 和回收超时、EM 就绪首败及补测均保留。EM 单点和整文件19项补测未复现。
+
+五 容器和系统裁决
+首轮隔离检出权限导致入口不可读。以同一 Git 归档、常规权限和原 Dockerfile 重建，Web 下载失败后重试成功。见 modes、ids、ids3。实际复验后端 sha256:c7176d4292da8aeec5f29813741388d979516165834cdd197ff3a53413442131，Web sha256:d48c97762544a1fd6934258427b2424222e4a4ac0fd683eb2a44918b164e5587。运行身份未提升。隔离网络，业务容器限制1 CPU、768MiB，分组启动和重启，未作为同窗生产组网。12组涉及的服务与入口均有诊断记录，未完成12组正式容量和恢复验收。
+Configuration、Commander、EM、DG 和 Sink 两次 READY。Storage 首次降级、重启 READY。G1、G2 实际地址分别是隔离网络的 .8 和 .10，配置要求的 192.168.50.10:15021 与 192.168.40.10:15321～15325 未分配，重启后仍无对应业务监听。联合检查在 G1 首错拒绝，另逐实例回读，见 recontainers2、gws。未扩大监听。两类 Collector 均降级并出现 Modbus 网络不可达。默认 EM 无 EE 实例，两次查询 NOT_FOUND。隔离实验副本仅供装配诊断，启动任务和可靠 BUSINESS 分发可反查，但无实际获批供给，EE 仍两次降级。见 supply、reee3。
+按第16章，scope.tsv 保留全部 OCI、INT、ARCH、SYS 和链路索引。正式 INT-01～26、三协议、两控制路径、XMOD 四项、E2E 八项、E2E-DCEMS、E2E-EM、E2E-STORAGE、E2E-EE、E2E-JOINT、A-SIM、B-SIM 及600秒联合长稳全部阻断未执行。各分支无不适用豁免。按表16-1逐行计，FL-EM-CTRL、FL-EM-COEXIST、FL-EE 各1个必测条件，各0通过、0实链失败、1阻断、0其他未执行、0不适用。子场景分解见 scope，未以条件数冒充完整获批参数分母。COMMON_PATH、FL-DCEMS、FL-REDIS、FL-TD、CONFIG_LIFECYCLE、RESILIENCE 均阻断，CAPACITY 已有必要工况失败。
+SOURCE_SHA_VERIFIED=YES
+FROZEN_DESIGN_UNCHANGED=YES
+DESIGN_FROZEN=未独立签认
+STATIC_CHECK=PASS
+AR40_AR43_REVIEW=已审查，存在未决项
+LEDGER_103_REVIEW=103/103 已对账，正式关闭0
+OPEN_COVERAGE_ITEMS=9 BLOCKED
+MODULE_ACCEPTANCE=NO
+ARCHITECTURE_ACCEPTANCE=BLOCKED
+INDEPENDENT_ATTESTATION=BLOCKED
+INDEPENDENT_MANIFEST=BLOCKED
+CONTAINER_ACCEPTANCE=NO
+INT_ACCEPTANCE=BLOCKED
+E2E_ACCEPTANCE=BLOCKED
+PERFORMANCE_ACCEPTANCE=FAIL
+SYSTEM_GATE=FAIL 诊断，正式 BLOCKED
+RELEASE_GATE=FAIL 诊断，正式 BLOCKED
+ARCHITECTURE_ACCEPTED=NO
+MODULE_ACCEPTED=NO
+COMMON_ACCEPTED=BLOCKED
+CONTRACT_ACCEPTED=BLOCKED
+CONTAINER_ACCEPTED=NO
+DEPLOYMENT_ACCEPTED=BLOCKED
+CROSS_MODULE_ACCEPTED=BLOCKED
+FULL_CHAIN_PASS=NO
+CLI_REAL_ACCEPTED=NO
+WEB_REAL_ACCEPTED=BLOCKED
+SECURITY_ACCEPTED=BLOCKED
+RECOVERY_ACCEPTED=BLOCKED
+PERFORMANCE_ACCEPTED=NO
+STABILITY_ACCEPTED=BLOCKED
+EVIDENCE_VERIFIED=NO
+REMAINING_PRODUCTION_DEFECTS=CLI功能缺失，EE升载及P3生产路径性能未达标，停机超时待定位。没有将所有资源或测试失败认定为生产代码缺陷
+READY_FOR_PHASE_7=NO
+PRODUCTION_READY=NO
+PRODUCTION_ENTRY=DENIED
+先补代表与扩展映射、冻结资源及产品能力，复核隔离拓扑和供给，再由独立授权席按第14章重新批准同版完整范围。未经审批不得放行。
