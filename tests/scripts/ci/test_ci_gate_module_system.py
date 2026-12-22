@@ -151,9 +151,9 @@ def test_every_module_has_a_suite_mapping() -> None:
     assert set(ci_gate.MODULE_SUITES) == expected
     for module, suites in ci_gate.MODULE_SUITES.items():
         for suite in suites:
-            assert Path(suite).is_file() if module == "web_server" else Path(suite).is_dir(), (
-                f"{module}: missing suite {suite}"
-            )
+            assert (
+                Path(suite).is_file() if module == "web_server" else Path(suite).is_dir()
+            ), f"{module}: missing suite {suite}"
 
 
 # ---------------------------------------------------------------------------
