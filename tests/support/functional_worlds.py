@@ -1,0 +1,362 @@
+"""从发行种子独占创建 DCEMS 和 EM 两个三协议功能联验副本。"""
+
+import argparse
+import json
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+from typing import Any
+
+from configuration_service.infrastructure.persistence.energy_runtime import assemble_energy_manager
+from configuration_service.infrastructure.persistence.evaluation_runtime import _source
+from configuration_service.infrastructure.persistence.sqlite_repository import ConfigurationReader
+from contracts import configuration_pb2 as pb
+from contracts import energy_evaluator_config_pb2 as ee
+from contracts import energy_manager_config_pb2 as em
+from scripts.deployment.align_dcems_seed import _contract, apply
+from scripts.rehearse_configuration_schema import rehearse
+from tests.cross_module.prepare_control_wiring import provision
+from tests.cross_module.prepare_control_world import supply_control_world
+from tests.e2e.provision_energy_manager import _STATUS, _install
+from tests.support.joint_runtime import check_listeners, install_evaluation
+from tests.support.prepare_control_e2e_supply import vendor_data
+
+_ROOT = Path(__file__).resolve().parents[2]
+_PHYSICAL = "data-generator-sim:wind-plant-physical"
+_TWINS = {"ads": "WTG_ADS_SIM", "iec104": "WTG_I104_SIM"}
+_MANAGER = "energy-manager-main"
+
+
+def _business_delivery(db: sqlite3.Connection) -> None:
+    """沿用可靠历史流的集群及确认策略，独立主题不污染 Storage。"""
+    db.execute("""INSERT INTO inst_sink
+        SELECT 'evaluation_kafka',target_type,hostname,ip,port,enabled,'EE'
+        FROM inst_sink WHERE id='history_kafka' AND enabled=1""")
+    db.execute("""INSERT INTO inst_sink_ext_kafka
+        SELECT 'evaluation_kafka',bootstrap_servers,'windhub-evaluation',acks,
+        enable_idempotence,write_timeout_ms,key_field,business_duplicate_policy,
+        dedup_identity_fields FROM inst_sink_ext_kafka
+        WHERE sink_id='history_kafka' AND acks='all' AND enable_idempotence=1""")
+    db.execute("""INSERT INTO inst_dependency(infrastructure_id,sink_id)
+        SELECT infrastructure_id,'evaluation_kafka' FROM inst_dependency
+        WHERE sink_id='history_kafka'""")
+    db.execute("""INSERT INTO task_delivery
+        (id,sink_service_id,collector_id,device_group,point_group,sink_id,data_level,
+        delivery_mode,retry_base_ms,retry_max_ms,dead_letter_subject,enabled)
+        SELECT 'evaluation_sim',sink_service_id,collector_id,device_group,point_group,
+        'evaluation_kafka','business',delivery_mode,retry_base_ms,retry_max_ms,
+        dead_letter_subject,enabled FROM task_delivery WHERE id='power_history_sim'
+        AND enabled=1 AND delivery_mode='reliable' AND data_level='protocol'""")
+
+
+def _evaluation(db: sqlite3.Connection, manager: bool) -> None:
+    config = ee.EnergyEvaluatorServiceConfig(
+        service_id="ee-main",
+        farm_id="simulation",
+        enabled=True,
+        bind_host="0.0.0.0",
+        port=50062,
+    )
+    config.options.queue_limit = 32
+    config.options.result_path = "/var/lib/windhub/ee/ee.db"
+    config.options.storage_id = "storage-main"
+    if manager:
+        config.options.energy_manager_id = _MANAGER
+    config.bases.add(
+        id="internal",
+        farm_id="simulation",
+        document_key="functional-tracking",
+        version="1",
+        options=ee.BasisOptions(
+            title="仿真有功跟踪",
+            issuer="wind-hub",
+            category="internal",
+            region="simulation",
+            source_ref="AR44/ee3.py",
+        ),
+    )
+    rule = config.rules.add(
+        id="tracking", basis_id="internal", clause_id="step", algorithm_id="tracking"
+    )
+    rule.options.algorithm_version = "1"
+    for unit, values in (
+        (
+            "ms",
+            {
+                "pre_ms": 1000,
+                "observe_ms": 21000,
+                "hold_ms": 20000,
+                "stable_ms": 20000,
+                "settling_ms": 500,
+                "tail_ms": 500,
+            },
+        ),
+        (
+            "watt",
+            {"step_min": 100000, "hold_band": 1000, "noise_band": 1000, "settling_band": 2000},
+        ),
+        ("meter_per_second", {"wind_min": 5, "wind_max": 15}),
+        ("1", {"ti_max": 0.1}),
+        ("m/s²", {"trend_max": 0.1}),
+    ):
+        for name, value in values.items():
+            rule.options.parameters.add(name=name, unit=unit, number=value)
+    limit = rule.options.thresholds.predicate
+    limit.variable = "delay_s"
+    limit.comparison = "LE"
+    limit.threshold.number = 5
+    limit.threshold.unit = "s"
+    task = config.tasks.add(
+        id="tracking-sim",
+        service_id=config.service_id,
+        rule_id=rule.id,
+        kafka_delivery_id="evaluation_sim",
+        enabled=True,
+        start_on_boot=True,
+    )
+    task.options.target_scope = "device"
+    for device, prefix in (("WTG_SIM01", "sim"), ("WTG_ADS_SIM", "ads"), ("WTG_I104_SIM", "i104")):
+        task.options.target_ids.append(device)
+        for role, point, unit in (
+            (
+                "target",
+                "i104_demand_feedback" if prefix == "i104" else prefix + "_active_power_setpoint",
+                "watt",
+            ),
+            ("actual", prefix + "_active_power", "watt"),
+            ("wind", "wind_speed", "meter_per_second"),
+        ):
+            task.options.signal_bindings.add(
+                device_id=device,
+                role=role,
+                business_point_id=point,
+                unit=unit,
+                period_ms=100,
+                max_gap_ms=300,
+            )
+    config.sources.append(_source(db, config.farm_id, task))
+    install_evaluation(db, config.SerializeToString(deterministic=True))
+
+
+def _extend_twin(db: sqlite3.Connection, protocol: str, manager: bool) -> dict[str, Any]:
+    device = _TWINS[protocol]
+    table = db.execute(
+        "SELECT point_table_name FROM inst_device_view WHERE id=?", (device,)
+    ).fetchone()[0]
+    task = "wind-plant-" + protocol
+    scenario: dict[str, Any] = json.loads(
+        db.execute("SELECT scenario FROM task_data_generator WHERE id=?", (task,)).fetchone()[0]
+    )
+    signals = {"wind_speed": ("wind_speed", "wind_speed")}
+    if protocol == "iec104":
+        # C_SE_NC_1 是命令，跟踪目标必须来自模型遥测回读。
+        db.execute("""INSERT INTO pt_business_point VALUES
+            ('i104_demand_feedback','float32','watt','IEC104 有功目标回读')""")
+        signals["demand_feedback"] = ("active_power_setpoint", "i104_demand_feedback")
+    if manager:
+        signals.update(
+            reactive_power=("reactive_power", "sim_reactive_power"),
+            available_power=("available_power", "sim_available_power"),
+        )
+        signals.update({"em_wtg_" + role: value for role, value in _STATUS.items()})
+        if protocol == "ads":
+            db.execute("""INSERT INTO meta_protocol_datatype VALUES
+                ('ads','bool',1,'ADS BOOL canonical alias')""")
+    for ioa, (point, (variable, business)) in enumerate(signals.items(), 1002):
+        dtype, unit = db.execute(
+            "SELECT dtype,unit FROM pt_business_point WHERE name=?", (business,)
+        ).fetchone()
+        db.execute(
+            "INSERT INTO pt_point VALUES(?,?,?,?,?,?,1,0,?)",
+            (point, table, protocol, dtype, business, unit, variable),
+        )
+        if protocol == "ads":
+            db.execute(
+                "INSERT INTO pt_point_ext_ads VALUES(?,?,?,NULL,NULL)", (point, table, point)
+            )
+        else:
+            db.execute(
+                "INSERT INTO pt_point_ext_iec104 VALUES(?,?,1,?,?,NULL,NULL)",
+                (point, table, ioa, "M_SP_NA_1" if dtype == "bool" else "M_ME_NC_1"),
+            )
+        db.execute("INSERT INTO pt_point_group VALUES(?,?,'all')", (point, table))
+        db.execute("INSERT INTO pt_member VALUES(?,?,?)", (table, point, table))
+        scenario["devices"][0]["points"].append({"point_id": point, "variable_id": variable})
+        scenario["gateways"][0]["variable_mapping"][point] = point
+    db.execute("UPDATE task_data_generator SET scenario=? WHERE id=?", (json.dumps(scenario), task))
+    return scenario
+
+
+def _bind_twin(db: sqlite3.Connection, device: str) -> None:
+    model, table = db.execute(
+        "SELECT model_id,point_table_name FROM inst_device_view WHERE id=?", (device,)
+    ).fetchone()
+    binding = em.EnergyDeviceBinding.FromString(
+        db.execute(
+            "SELECT options FROM serv_energy_manager_device WHERE device_id='WTG_SIM01'"
+        ).fetchone()[0]
+    )
+    binding.device_id = device
+    binding.model_id = model
+    db.execute(
+        "INSERT INTO serv_energy_manager_device(service_id,device_id,options) VALUES (?,?,?)",
+        (_MANAGER, device, binding.SerializeToString()),
+    )
+    for row in db.execute(
+        "SELECT * FROM serv_energy_manager_point WHERE device_id='WTG_SIM01'"
+    ).fetchall():
+        point = em.EnergyPointBinding.FromString(row["options"])
+        point.device_id = device
+        if point.point_role == "p_set":
+            point.commander_point_id = "active_power_setpoint"
+        else:
+            name = {
+                "p_meas": "active_power",
+                "q_meas": "reactive_power",
+                "p_avail_rep": "available_power",
+            }.get(point.point_role, "em_wtg_" + point.point_role)
+            point.business_point_id = db.execute(
+                "SELECT business_point_name FROM pt_table_view WHERE table_name=? AND point_name=?",
+                (table, name),
+            ).fetchone()[0]
+            point.redis_key = point.redis_key.split(":WTG_SIM01:")[0] + ":" + device + ":" + name
+        db.execute(
+            """INSERT INTO serv_energy_manager_point
+            (id,service_id,scope,device_id,point_role,channel,options) VALUES (?,?,?,?,?,?,?)""",
+            (
+                row["id"] + "-" + device,
+                _MANAGER,
+                "DEVICE",
+                device,
+                point.point_role,
+                row["channel"],
+                point.SerializeToString(),
+            ),
+        )
+
+
+def _plant(db: sqlite3.Connection, manager: bool) -> None:
+    if manager:
+        _install(
+            db,
+            json.loads(
+                (_ROOT / "tests/e2e/energy_manager_plan.example.json").read_text(encoding="utf-8")
+            ),
+        )
+        db.execute(
+            "UPDATE task_delivery SET enabled=0 WHERE sink_id IN "
+            "(SELECT id FROM inst_sink WHERE target_type='gateway')"
+        )
+        db.execute("UPDATE task_gateway SET enabled=0 WHERE gateway_id='gateway-g1'")
+        db.execute("UPDATE serv_gateway SET enabled=0 WHERE id='gateway-g1'")
+        db.execute("UPDATE task_data_generator SET enabled=0 WHERE id<>?", (_PHYSICAL,))
+        plant = json.loads(
+            db.execute(
+                "SELECT scenario FROM task_data_generator WHERE id=?", (_PHYSICAL,)
+            ).fetchone()[0]
+        )
+    else:
+        plant = json.loads(
+            db.execute(
+                "SELECT scenario FROM task_data_generator WHERE id='wind-plant-modbus'"
+            ).fetchone()[0]
+        )
+        plant["devices"][0]["points"].append(
+            {"point_id": "wind_speed", "variable_id": "wind_speed"}
+        )
+        plant["gateways"][0]["variable_mapping"]["wind_speed"] = "wind_speed"
+        db.execute(
+            "UPDATE task_data_generator SET scenario=? WHERE id='wind-plant-modbus'",
+            (json.dumps(plant),),
+        )
+        db.execute("UPDATE task_data_generator SET enabled=0 WHERE id=?", (_PHYSICAL,))
+    for protocol, device in _TWINS.items():
+        twin = _extend_twin(db, protocol, manager)
+        if manager:
+            turbine = twin["devices"][0]
+            turbine.update(model_ref="wtg_sim_physical", controller_mode="local")
+            plant["devices"].append(turbine)
+            plant["gateways"].extend(twin["gateways"])
+            db.execute(
+                """UPDATE task_gateway SET control=json_set(control,'$.simulation.scenario_id',?)
+                WHERE device_id=? AND gateway_id='gateway-g2'""",
+                (_PHYSICAL, device),
+            )
+            _bind_twin(db, device)
+    if manager:
+        db.execute(
+            "UPDATE task_data_generator SET scenario=? WHERE id=?", (json.dumps(plant), _PHYSICAL)
+        )
+        assemble_energy_manager(db, _MANAGER)
+
+
+def prepare(output: Path, *, manager: bool) -> None:
+    """只创建一个新场景。部署前检查各服务能读取同一配置快照。"""
+    output.mkdir(mode=0o700)
+    target = output / "configuration.sqlite3"
+    vendor = _ROOT / "third_party/dc-ems/app/server/data.json"
+    rehearse(_ROOT / "deploy/windhub_configuration.sqlite3", target)
+    apply(target, _contract(vendor))
+    target.chmod(0o600)
+    with closing(sqlite3.connect(target)) as db, db:
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("BEGIN IMMEDIATE")
+        supply_control_world(db)
+        provision(db, feedback_points={"iec104": "active_power", "ads": "active_power"})
+        _plant(db, manager)
+        _business_delivery(db)
+        if (
+            db.execute("""UPDATE task_collector SET interval_ms=100 WHERE enabled=1
+             AND device_group='simulation'
+             AND collector_id IN ('collector-realtime','collector-reliable')""").rowcount
+            != 2
+        ):
+            raise ValueError("expected both simulation collectors")
+        _evaluation(db, manager)
+        if len(check_listeners(db, "gateway-g2", ["192.168.40.10"])) != 7:
+            raise ValueError("invalid G2 supply")
+        if not manager:
+            catalog = vendor_data(vendor, count=3)
+            check_listeners(db, "gateway-g1", ["192.168.50.10"])
+            for name, server in zip(
+                ("MODBUS", "IEC104", "ADS"), catalog["edgeServers"], strict=True
+            ):
+                endpoint = db.execute(
+                    """SELECT listen_port FROM task_gateway WHERE enabled=1
+                    AND gateway_id='gateway-g1' AND device_id=?""",
+                    ("DCEMS_G1_" + name,),
+                ).fetchone()
+                if not endpoint or server["port1"] != endpoint[0]:
+                    raise ValueError("DCEMS endpoint mismatch")
+            (output / "data.json").write_text(
+                json.dumps(catalog, ensure_ascii=False), encoding="utf-8"
+            )
+        if (
+            db.execute("PRAGMA foreign_key_check").fetchone()
+            or db.execute("PRAGMA integrity_check").fetchone()[0] != "ok"
+        ):
+            raise ValueError("invalid functional configuration")
+    reader = ConfigurationReader(target)
+    services = [
+        (pb.SERVICE_COLLECTOR, "collector-realtime"),
+        (pb.SERVICE_COLLECTOR, "collector-reliable"),
+        (pb.SERVICE_GATEWAY, "gateway-g2"),
+        (pb.SERVICE_COMMANDER, "commander-main"),
+        (pb.SERVICE_DATA_GENERATOR, "data-generator"),
+        (pb.SERVICE_STORAGE, "storage-main"),
+        (pb.SERVICE_SINK, "sink-main"),
+        (pb.SERVICE_ENERGY_EVALUATOR, "ee-main"),
+        (pb.SERVICE_ENERGY_MANAGER, _MANAGER) if manager else (pb.SERVICE_GATEWAY, "gateway-g1"),
+    ]
+    hashes = {reader.get_runtime_config(kind, name).config_hash for kind, name in services}
+    if len(hashes) != 1 or not all(hashes):
+        raise ValueError("mixed runtime snapshots")
+    (output / "config_hash.txt").write_text(hashes.pop() + "\n", encoding="ascii")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("scenario", choices=("dcems", "em"))
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    prepare(args.output, manager=args.scenario == "em")

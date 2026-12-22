@@ -97,7 +97,8 @@ async def test_storage_capacity_publisher(kafka_stack: tuple[R5Stack, str]) -> N
     if max_inflight not in {64, 128, 256}:
         raise ValueError("STORAGE_WIDE_PRODUCER_MAX_INFLIGHT must be 64, 128, or 256")
     result_dir = Path(os.environ.get("STORAGE_WIDE_RESULT_DIR", "/tmp"))
-    result_dir.mkdir(parents=True, exist_ok=True)
+    result_dir = result_dir / uuid.uuid4().hex
+    result_dir.mkdir(mode=0o700, parents=True, exist_ok=False)
     result_path = result_dir / f"publisher_{max_inflight}.json"
 
     # 与 Storage 容量用例相同：同周期的 500 点不可变 JSON 片段在计时前编码。
@@ -266,7 +267,9 @@ async def test_storage_capacity_publisher(kafka_stack: tuple[R5Stack, str]) -> N
         "minimum_rows_per_second": _MINIMUM_ROWS_PER_SECOND,
         "pass": rows_per_second >= _MINIMUM_ROWS_PER_SECOND,
     }
-    result_path.write_text(json.dumps(result, indent=2), encoding="utf-8")
+    with result_path.open("x", encoding="utf-8") as output:
+        json.dump(result, output, indent=2)
+    print(f"STORAGE_WIDE_RESULT={result_path}")
     print(json.dumps(result, indent=2))
     assert acknowledged_rows == _DEVICE_COUNT * _CYCLES, result
     assert peak_pending <= max_inflight, result

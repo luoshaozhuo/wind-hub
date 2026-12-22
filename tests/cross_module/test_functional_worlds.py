@@ -1,0 +1,171 @@
+"""离线装配真实服务配置、EE 跟踪算法与物理引擎，不签发网络联验资格。"""
+
+from pathlib import Path
+
+import pytest
+
+from collector.infrastructure.runtime_config import collector_plan
+from commander.infrastructure.runtime_config import commander_plan
+from configuration_service.infrastructure.persistence.sqlite_repository import ConfigurationReader
+from contracts import configuration_pb2 as pb
+from core.application.runtime_config_model import ConfigSource
+from data_generator.application.physical_engine import PhysicalEngine
+from data_generator.application.settings import generator_settings
+from data_generator.infrastructure.runtime_config import generator_plan, generator_shared_domain
+from energy_evaluator.domain.services.response import Sample
+from energy_evaluator.infrastructure.adapters.inbound.business import bind_source
+from energy_evaluator.infrastructure.adapters.inbound.plans import prepare_tracking
+from energy_evaluator.infrastructure.adapters.outbound.ledger import Snapshot
+from energy_manager.infrastructure.business_units import business_number
+from energy_manager.infrastructure.config.runtime_config import prepare_runtime
+from industrial_gateway.infrastructure.runtime_config import build_gateway_runtime
+from sink_service.infrastructure.runtime_config import sink_plan
+from storage_service.infrastructure.adapters.inbound.config_adapter import current_storage_config
+from tests.support.functional_worlds import prepare
+
+pytestmark = [pytest.mark.cross_module, pytest.mark.functional]
+
+
+@pytest.mark.parametrize("manager", [False, True])
+def test_functional_world(tmp_path: Path, manager: bool) -> None:
+    root = tmp_path / "world"
+    prepare(root, manager=manager)
+    with pytest.raises(FileExistsError):
+        prepare(root, manager=not manager)
+    assert (root / "data.json").exists() is not manager
+    reader = ConfigurationReader(root / "configuration.sqlite3")
+
+    def source(
+        kind: pb.ServiceType.ValueType, name: str
+    ) -> ConfigSource[pb.ServiceRuntimeConfigResponse]:
+        response = reader.get_runtime_config(kind, name)
+        return ConfigSource(response.config_hash, response)
+
+    for name in ("collector-realtime", "collector-reliable"):
+        acquisition = collector_plan(reader.get_runtime_config(pb.SERVICE_COLLECTOR, name))
+        assert len(acquisition.devices) == 7
+        assert all(d.interval == 0.1 for d in acquisition.devices)
+    for gateway, count in (
+        [("gateway-g2", 7)] if manager else [("gateway-g1", 3), ("gateway-g2", 7)]
+    ):
+        assert len(build_gateway_runtime(source(pb.SERVICE_GATEWAY, gateway)).servers) == count
+    _, history, _ = current_storage_config(source(pb.SERVICE_STORAGE, "storage-main"))
+    assert history.kafka_topic == "windhub-history"
+    commands_plan = commander_plan(source(pb.SERVICE_COMMANDER, "commander-main"))
+    routes = {r.device_id: r for r in commands_plan.routes if r.enabled}
+    sink = reader.get_runtime_config(pb.SERVICE_SINK, "sink-main")
+    plan = sink_plan(ConfigSource(sink.config_hash, sink))
+    active = {d.delivery_id: d for d in plan.deliveries if d.enabled}
+    assert active["power_history_sim"].data_level == "protocol"
+    assert active["ems_power_sim"].mode == "realtime"
+    assert sum(d.target_type == "gateway" for d in active.values()) == (0 if manager else 3)
+    evaluator = reader.get_runtime_config(pb.SERVICE_ENERGY_EVALUATOR, "ee-main").energy_evaluator
+    (business,) = evaluator.sources
+    assert business.topic == "windhub-evaluation"
+    delivery = active[business.delivery_id]
+    assert (delivery.mode, delivery.data_level) == ("reliable", "business")
+    assert delivery.sink_id != active["power_history_sim"].sink_id
+    collector = reader.get_runtime_config(pb.SERVICE_COLLECTOR, delivery.collector_id).collector
+    devices = bind_source(evaluator.farm_id, business, collector, delivery.device_group)
+    (task,) = evaluator.tasks
+    turbines = {"WTG_SIM01", "WTG_ADS_SIM", "WTG_I104_SIM"}
+    assert set(routes) == turbines
+    assert {r.protocol for r in routes.values()} == {"modbus", "ads", "iec104"}
+    assert set(task.options.target_ids) == turbines
+    assert task.start_on_boot and task.enabled
+    assert evaluator.options.HasField("energy_manager_id") == manager
+    if manager:
+        config = reader.get_runtime_config(
+            pb.SERVICE_ENERGY_MANAGER, evaluator.options.energy_manager_id
+        )
+        runtime = prepare_runtime(ConfigSource(config.config_hash, config))
+        assert runtime.redis_binding is not None
+        runtime.redis_binding.check_active()
+        commands = [p for p in config.energy_manager.point_bindings if p.commander_point_id]
+        for command in commands:
+            (target,) = [
+                p
+                for p in routes[command.device_id].points
+                if p.point_name == command.commander_point_id
+            ]
+            assert business_number(1000.0, command.unit, target.business_unit) == 1000000.0
+        assert len(commands) == 3 and {p.device_id for p in commands} == turbines
+        assert all(p.expected_commander_revision == sink.config_hash for p in commands)
+    raw = reader.get_runtime_config(pb.SERVICE_DATA_GENERATOR, "data-generator")
+    current = ConfigSource(raw.config_hash, raw)
+    generator = generator_plan(current)
+    scenarios = generator_settings(generator, generator_shared_domain(current, generator)).scenarios
+    assert len(scenarios) == (1 if manager else 3)
+    fields: dict[str, dict[str, str]] = {d: {} for d in turbines}
+    for signal in task.options.signal_bindings:
+        (point,) = [
+            name
+            for name, identity in devices[signal.device_id].points.items()
+            if identity == (signal.business_point_id, signal.unit)
+        ]
+        fields[signal.device_id][signal.role] = point
+    traces: dict[str, list[Sample]] = {d: [] for d in turbines}
+    values = {}
+    for scenario in scenarios.values():
+        engine = PhysicalEngine(scenario)
+        members = turbines.intersection(scenario.devices)
+        for name in members:
+            engine.set_inputs(
+                name,
+                {
+                    "active_power_setpoint": 1000000.0,
+                    "control_mode": 1,
+                    "remote_control_enabled": 1,
+                },
+            )
+        for step in range(1, 12001):
+            if step in (600, 1200):
+                for name in members:
+                    engine.set_inputs(
+                        name, {"active_power_setpoint": 500000.0 if step == 600 else 1000000.0}
+                    )
+            output = engine.advance(0.05, step)
+            if step % 2:
+                continue
+            for name in members:
+                data = {}
+                for role, point in fields[name].items():
+                    value = output[name, point]
+                    assert isinstance(value, float)
+                    data[role] = value
+                assert data["wind"] > 0
+                traces[name].append(Sample(step * 50, data["target"], data["actual"], data["wind"]))
+        values.update(output)
+    if manager:
+        assert ("GRID_SIM01", "sim_active_power__grid_sim") in values
+        keys = set()
+        for binding in config.energy_manager.point_bindings:
+            if binding.redis_key:
+                assert binding.redis_key not in keys
+                keys.add(binding.redis_key)
+                prefix, device_id, point_id = binding.redis_key.rsplit(":", 2)
+                assert prefix == "windhub:simulation:collector-realtime"
+                assert device_id == (binding.device_id or "GRID_SIM01")
+                assert devices[device_id].points[point_id] == (
+                    binding.business_point_id,
+                    binding.unit,
+                )
+                assert (device_id, point_id) in values
+                if binding.point_role in {"local_state_rep", "p_enabled", "is_grid_connected"}:
+                    assert values[device_id, point_id] is True
+                if binding.point_role in {"p_external", "is_fault", "is_maintenance", "is_test"}:
+                    assert values[device_id, point_id] is False
+    for device, samples in traces.items():
+        tracking = prepare_tracking(
+            Snapshot(evaluator.bases[0], evaluator.rules[0], task, "tracking"), device
+        )
+        assert len(samples) == 6000
+        assert samples[298].target == 1000000 and samples[299].target == 500000
+        assert samples[599].target == 1000000
+        down = tracking.fact(samples, 30000, [])
+        assert down and down.detail.reason == "COMPLETE" and not down.detail.gaps
+        assert down.detail.original_verdict == "PASS"
+        assert any(m.name == "rise_time_s" and m.value is not None for m in down.detail.metrics)
+        # 同一风况序列中的反向阶跃不满足风速趋势条件，必须保留不适用裁决。
+        up = tracking.fact(samples, 60000, [])
+        assert up and up.detail.original_verdict == "NOT_APPLICABLE"

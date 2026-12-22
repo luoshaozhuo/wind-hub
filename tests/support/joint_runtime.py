@@ -14,7 +14,7 @@ from contracts.energy_evaluator_config_pb2 import EnergyEvaluatorServiceConfig
 
 
 def install_evaluation(db: sqlite3.Connection, raw: bytes) -> None:
-    """在新建的 EM 副本中写入同场任务，再由生产装配器逐字段反查。"""
+    """在新建的联验副本中写入同场任务，再由生产装配器逐字段反查。"""
     config = EnergyEvaluatorServiceConfig()
     decode_options(config, raw)
     result = PurePosixPath(config.options.result_path)
@@ -31,19 +31,36 @@ def install_evaluation(db: sqlite3.Connection, raw: bytes) -> None:
         raise ValueError(
             "require enabled evaluation with linked tasks, sources and isolated volume"
         )
-    managers = db.execute(
-        "SELECT configuration_id FROM serv_energy_manager WHERE enabled=1 AND farm_id=?",
-        (config.farm_id,),
-    ).fetchall()
-    if len(managers) != 1:
-        raise ValueError("expected one active manager for the evaluation farm")
+    origins = set()
+    for source in config.sources:
+        row = db.execute(
+            "SELECT s.configuration_id FROM task_delivery t JOIN serv_sink s "
+            "ON t.sink_service_id=s.id WHERE t.id=? AND s.farm_id=? AND s.enabled=1 "
+            "AND t.enabled=1 AND t.delivery_mode='reliable' AND t.data_level='business'",
+            (source.delivery_id, config.farm_id),
+        ).fetchone()
+        if not row:
+            raise ValueError("missing active same-farm business delivery")
+        origins.add(row[0])
+    if len(origins) != 1:
+        raise ValueError("mixed configuration services")
+    configuration_id = origins.pop()
+    if (
+        config.options.HasField("energy_manager_id")
+        and not db.execute(
+            "SELECT 1 FROM serv_energy_manager WHERE enabled=1 AND farm_id=? "
+            "AND configuration_id=? AND id=?",
+            (config.farm_id, configuration_id, config.options.energy_manager_id),
+        ).fetchone()
+    ):
+        raise ValueError("missing active same-farm manager")
     db.execute(
         "INSERT INTO serv_energy_evaluator "
         "(id,configuration_id,farm_id,hostname,bind_host,port,enabled,options) "
         "VALUES (?,?,?,?,?,?,1,?)",
         (
             config.service_id,
-            managers[0][0],
+            configuration_id,
             config.farm_id,
             "energy-evaluator",
             config.bind_host,

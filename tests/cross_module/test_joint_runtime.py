@@ -44,8 +44,20 @@ def test_reject_empty_or_unbound_evaluator_before_install() -> None:
         with pytest.raises(ValueError, match="require enabled"):
             install_evaluation(db, config.SerializeToString(deterministic=True))
         config.tasks[0].service_id = "ee-main"
-        db.execute("CREATE TABLE serv_energy_manager(configuration_id, farm_id, enabled)")
-        with pytest.raises(ValueError, match="one active manager"):
+        db.execute("CREATE TABLE serv_sink(id,configuration_id,farm_id,enabled)")
+        db.execute(
+            "CREATE TABLE task_delivery(id,sink_service_id,enabled,delivery_mode,data_level)"
+        )
+        with pytest.raises(ValueError, match="active same-farm business delivery"):
+            install_evaluation(db, config.SerializeToString(deterministic=True))
+        db.executescript("""
+            INSERT INTO serv_sink VALUES('sink','cfg','farm',1);
+            INSERT INTO task_delivery VALUES('delivery','sink',1,'reliable','business');
+            CREATE TABLE serv_energy_manager(id,configuration_id,farm_id,enabled);
+            INSERT INTO serv_energy_manager VALUES('manager','cfg','other',1);
+        """)
+        config.options.energy_manager_id = "manager"
+        with pytest.raises(ValueError, match="active same-farm manager"):
             install_evaluation(db, config.SerializeToString(deterministic=True))
         config.options.result_path = "/var/lib/windhub/ee/../outside"
         with pytest.raises(ValueError, match="require enabled"):

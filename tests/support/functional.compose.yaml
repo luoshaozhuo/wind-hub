@@ -1,0 +1,61 @@
+# 仅叠加到 deploy/compose.yaml。外部网络按本轮独占名称预先创建。
+x-limits: &limits
+  cpus: 1
+  mem_limit: 768m
+  pids_limit: 512
+  restart: "no"
+
+networks:
+  windhub:
+    name: ${AR45_RUN:?}-management
+  plant_control:
+    name: ${AR45_RUN:?}-plant
+  device_field:
+    name: ${AR45_RUN:?}-devices
+
+services:
+  configuration:
+    <<: *limits
+    volumes:
+      - ${AR45_DB:?}:/app/bootstrap/windhub_configuration.sqlite3:ro
+  gateway-g1: *limits
+  gateway-g2: *limits
+  data-generator: *limits
+  collector-realtime: *limits
+  collector-reliable: *limits
+  sink: *limits
+  nats: *limits
+  redis: *limits
+  kafka:
+    <<: *limits
+    environment:
+      KAFKA_HEAP_OPTS: "-Xms128m -Xmx384m"
+  tdengine: *limits
+  storage:
+    <<: *limits
+    networks:
+      windhub:
+        aliases: [storage-main]
+    environment:
+      WIND_HUB_STORAGE_EE_FARM_ID: simulation
+      WIND_HUB_STORAGE_EE_TOKEN: ${WIND_HUB_STORAGE_EE_TOKEN:?}
+      WIND_HUB_STORAGE_COMMANDER_TOKEN: ${WIND_HUB_STORAGE_COMMANDER_TOKEN:?}
+      WIND_HUB_TRACE_FARM_ID: simulation
+      WIND_HUB_TRACE_EM_ID: ${AR45_EM_ID-}
+  commander:
+    <<: *limits
+    environment:
+      WIND_HUB_STORAGE_COMMANDER_TOKEN: ${WIND_HUB_STORAGE_COMMANDER_TOKEN:?}
+      WIND_HUB_COMMANDER_SINK_IDS: sink-main
+      WIND_HUB_TRACE_ENDPOINT: storage-main:51110
+  energy-manager:
+    <<: *limits
+    environment:
+      WIND_HUB_TRACE_ENDPOINT: storage-main:51110
+  energy-evaluator:
+    <<: *limits
+    environment:
+      WIND_HUB_DEPLOYMENT_DOMAIN: ${AR45_RUN:?}
+      WIND_HUB_STORAGE_EE_TOKEN: ${WIND_HUB_STORAGE_EE_TOKEN:?}
+      WIND_HUB_EE_SINK_IDS: sink-main
+      WIND_HUB_EE_EM_ENDPOINT: ${AR45_EM_ENDPOINT-}

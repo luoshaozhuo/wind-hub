@@ -327,8 +327,6 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "::test_shutdown_never_reissues_unknown_operation",
             "tests/sink_service/test_worker_process_ipc.py"
             "::test_ipc_request_correlation_and_generation_fence",
-            "tests/sink_service/test_worker_process_ipc.py::test_worker_exit_is_confirmed_before_r"
-            "elease",
             "tests/sink_service/modbus/test_modbus_target_wiring.py"
             "::test_modbus_delivery_from_runtime_dto_starts_a_real_server",
             "tests/sink_service/delivery/test_current_config_scalar.py"
@@ -572,7 +570,6 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "::test_round_rollback_and_restart_preserve_committed_bytes",
             "tests/energy_evaluator/test_ingest.py::test_window_state_wire_compatibility",
             "tests/energy_evaluator/test_ingest.py::test_kafka_group_recovers_pending_window",
-            "tests/energy_evaluator/test_ingest.py::test_late_assignment_does_not_restore_revoked_partition",
             "tests/energy_evaluator/test_crash.py::test_process_loss_and_retention",
         ),
         "TC-08": (
@@ -1073,6 +1070,30 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
         ),
     },
 }
+
+
+@pytest.mark.parametrize(
+    ("module", "tc", "node"),
+    [
+        (
+            "sink_service",
+            "SINK-TC-03",
+            "tests/sink_service/test_worker_process_ipc.py::test_worker_exit_is_confirmed_before_r"
+            "elease",
+        ),
+        (
+            "energy_evaluator",
+            "TC-07",
+            "tests/energy_evaluator/test_ingest.py::test_late_assignment_does_not_restore_revoked_partition",
+        ),
+    ],
+)
+def test_additional_recovery_regressions(
+    module: str, tc: str, node: str, collected: set[str]
+) -> None:
+    """保留进程退出及分区撤销回归，独立核验其收集状态。"""
+    assert node not in MODULE_TC_LEDGER[module][tc]
+    assert node in collected
 
 
 @pytest.mark.parametrize("module", sorted(FORMAL_TCS))
