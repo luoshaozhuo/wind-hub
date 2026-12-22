@@ -1,0 +1,4 @@
+﻿候选	步骤	原件	受控预期	实测	批准者	时间	状态	原因
+ebd891cd26a481f7a5f562bc9f29a0ab0e982d72	FIRST	attestation.json					BLOCKED	0/29正式采集，计划、身份、审批与可信注入缺失
+ebd891cd26a481f7a5f562bc9f29a0ab0e982d72	SECOND	modules.json					BLOCKED	缺首摘要及15个有效准入回执，不能签发
+ebd891cd26a481f7a5f562bc9f29a0ab0e982d72	CHECK	独立核验回执					BLOCKED	双份有效授权缺失，无受保护执行端

@@ -1,0 +1,16 @@
+﻿编号	分类	状态	判据与实测	定位或复现	责任及建议
+R1-01	产品缺项	FAIL	CLI-TC-06 冻结有界批量未实现	python -m cli net --help 和 ledger.log，CLI设计2111/2264–2265	CLI开发补受控范围、并发与取消，获授权隔离网验证
+R1-02	容量	FAIL	EE 300行/秒应守恒，基准出现持续积压	capacity.tsv、ee_read.log，test_capacity.py:196	EE开发分解消费、提交及持久化耗时，独占复跑
+R1-03	基础负载	FAIL	Kafka独立发布低于2850行/秒，未启动Storage	publisher.tsv，test_storage_capacity_publisher.py	测试平台与性能团队分解编码、ACK及资源，不据此归责Storage
+R1-04	实链性能	FAIL	P3 600秒发布180000，首轮期限内179370，积压斜率超限	P3.json，test_offline_recovery_chain_real.py:1540	Storage开发定位批次、写入、确认和排空瓶颈，重做三等级
+R1-05	正式机制	FAIL	批准时间缺失或逆序仍通过，本轮不能独立确认先后	scripts/gate_review.py:197–258，replay.log	门禁负责人校验时间、顺序与独立凭据
+R1-06	正式机制	FAIL	同源同计划复制整组后能再次生成相同索引	scripts/gate_review.py:44/130，replay.log	独立控制端绑定单次运行、已用授权及重放记录
+R1-07	Web测试	FAIL	Vitest默认5000ms三项超时，另跑五项，两个worker补跑全过	web_admin.summary、vitest.tsv	前端核对并发预算与SQLite耗时，保持断言及超时
+R1-08	环境	FAIL	Docker info 15s超时，补跑20/20	private-instance_recovery_admission.summary	平台隔离并核查守护进程
+R1-09	测试执行	FAIL	采样脚本遮蔽watchfiles，导致12个setup超时与Contracts中断	hang.log、invocations.tsv、recheck_*	执行端已改名，原脚本结果保留，正式重测必须隔离观察脚本
+R1-10	环境	FAIL	负构建在docker:cli元数据请求先失败，定向通过	release.summary、contextretry.summary	平台保证镜像仓库访问和受控制品
+R1-11	测试执行	FAIL	首次补跑元数据和归档同设备，两个测试报IdentityArchiveError	private-offline_recovery_chain_real.summary、stdev.log、dual.summary	执行端改用不同设备，归档条件不变
+R1-12	证据	BLOCKED	首轮Vitest临时XML未收回，只有门禁摘要和日志，首次性能会话143	web_admin.log、interrupted/performance.log	预先设置原件收集，重试原件单列
+R1-13	信任与场景	BLOCKED	无预批、复核人、双摘要、两个受信引擎、联合清单及许可、签署预算	reviews.tsv、signing.tsv、primary.tsv	负责人按设计3、6、9、15章提供并重新锁定
+R1-14	Web执行	FAIL	重启动态端口失效，页面抽屉位于main外，初次关联缺失	webtest4/5/6/7.log、UI.tsv	执行端固定隔离回环映射，核查实际DOM与RPC；缺真实命令授权
+R1-15	覆盖	BLOCKED	EE仍有8项部分覆盖，CLI另列，29个节点不能代表9项全闭合	ledger.log、EE29.tsv、registered.tsv	开发与独审逐条件核对缺失边界

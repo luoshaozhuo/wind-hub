@@ -1,0 +1,141 @@
+wind-hub　第六阶段 AR34-R1 独立复测
+2026-12-22　执行端 Codex　诊断与正式准入分列
+
+一　结论和版本
+
+拒绝进入第七阶段和生产发布。合并及最终裁决留给项目负责人。正式预批、独立复核和受控注入不具备，依委托第五节 G 运行诊断。未使用 --record，未补填正式 PLAN、FIRST、SECOND、CHECK、modules.json 或节点目录。模拟材料均位于独立目录。下述通过仅限相应诊断，不能签发资格。
+
+仓库 luoshaozhuo/wind-hub，分支 feat/system-implementation-20261218。
+起点 f89906df479f3f57910d55d00b3119bbf64a8c48
+父 43ec219c298eb1f4ac0a39c4c91289ce607dcb83
+Tree b19f3915a8a9ce31371a25f32075ff31a09dc242
+起点相对父 17 文件，新增 1276 行，删除 57 行。独立单分支克隆，核对远端、父、树和工作区。未使用原工作区的缓存卷、运行目录、签署或测试结果。原附件在仓库外解压，风场与服务资源按轮隔离。本机为 WSL2 诊断资源，不能证明为可认证的独立物理换机或受信生产主机。
+首修 60efadf8b7fea77748dff2d51efb8c9b6b1f5a62
+首修 Tree e2db0357fcd7cb263acebe21a5d980e55679a6b0
+终测 ebd891cd26a481f7a5f562bc9f29a0ab0e982d72
+终测父 60efadf8b7fea77748dff2d51efb8c9b6b1f5a62
+终测 Tree 5e9520aaa947bc1bca5220d922dffe19b49cc2c0
+审计版由本报告所在的独立后继提交标识，以该提交父等于终测 SHA、差异仅新增 docs/audit 本批文件为准。报告无法包含自身提交号。HTTPS push --dry-run 无用户名返回 128，两笔修复均在 GitHub 连接器使用预期父和非强制更新，立即 ls-remote、fetch、读回提交父树，未积压。未建新分支、PR 或合并 main。
+
+二　初测、设计与最小修复
+
+BASE 探索收集 3499，机制既有测试 40/40，EE 非容量 28/28，Sink 真实死信 4/4。登记命令退出 1，EE 余 8、CLI 余 1。Ruff 检出 JetStream 死信测试 I001，首修仅去掉分组内一空行。首修后独立候选的 Storage 主测因 TD07 强杀触发 --rm 删除，出现 199 通过、2 失败、18 跳过、33 错误，后续重启失去原实例，保留中断和清理记录。定向 TD07、TD11 原为 1 失败 2 错误，测试夹具只删 --rm，保留 finally 清理，定向 2/2。终测记录 kill、die 137、start 和固定回环映射，未改判据。首修 Storage 发布能力约 1090.56 行/秒，原失败不与终测合并。见 fixes.tsv、两份补丁和 rawIndex.tsv。
+
+AR29 被测 c6db3cb5578253714fc1d8182505b62577ad17e5。至 BASE 的设计变化集中于 c3e50823。新增系统 v3.0 和 1917 条索引，总体 v2.9 第500行、分册 v2.24 第154行起多处和模板 v1.19 第789行增加范围及裁决说明，三处删除均为副标题日期行。变更说明不能替代批准记录。未发现本轮为通过而删除冻结义务或降低阈值，未取得范围变更的独立审批原件。AR32 生产基准 32bd00e7e22e0031ed34868d60e02be8bf5771f3、43ec219c、f89906df 累计涉及 21 个 src 路径。changes.tsv 列出逐笔行号、责任入口和依据，终测相对起点只涉及两份测试文件。设计文件前后 23 项见 before.log、after.log 及 enddiff.log。
+
+保留待裁决的 DEC-01～07。进程内重放缓存不能承诺冷启动幂等，管理机本地锁不能证明跨机排他。JetStream 逐消息 ACK 与 Kafka 分区连续前缀分别查验。离线与在线规则、Web 远端等待前后核权、EE 契约与计量归属、自动回读与人工批准不能互相替代。表9-1未获签署，不自行选择有利预算。CLI 设计第2111、2264–2265行保留批量要求。单端点检查不抵扣，未对网段或工业端口执行批量探测。
+
+三　环境与证据边界
+
+Linux 6.18.33.2 WSL2 x86_64，16 逻辑 CPU，约 7531 MiB 内存，Docker Desktop 4.91.0、Engine 29.8.0、Compose v5.5.1。初始 Python 环境不合要求，另建 Python 3.12.16、Poetry 2.5.3 隔离环境，锁及 extras 安装、pip check、结构、两套种子、schema、RPC、Ruff、1066 文件格式、mypy --no-incremental 584 文件、26 条导入约束、wheel 构建及目标目录导入通过。Node 24.24.0、npm 11.21.3、Chromium 153.0.8010.12，锁定安装及生产构建通过。第三方基础镜像重新请求拉取，Docker 可命中同内容层，未声称物理无缓存。自建发行镜像关闭构建缓存，非 root 65532，候选标签及摘要见 imageids.log，依赖见 base-images.log。taosdump 及配套客户端取自 3.3.6.13 镜像。未获取外部许可、生产密码或现场设备。终测没有活动容器，endcontainers.log 中的 20 个历史同前缀容器均创建于本轮之前，未作清理。
+
+仅一台 Docker 引擎。真实隔离网络分别启动 Configuration、Storage、G1、G2、Commander、EM、Sink、DG、Collector 实时与可靠进程，实际依赖使用独立 NATS/Redis/Kafka/TDengine，查询身份、摘要及重启前后健康。Storage 从 DEGRADED 到 READY，G1/G2 与两个 Collector 出现 DEGRADED，缺完整现场替代链。三个临时库均无 EE 配置，原启动 NOT_FOUND。新建独立临时库增配空任务 EE，原镜像启动、重启、同卷重建三次 READY，实例标识变化，SQLite quick_check 正常，事件为零。无在线计算证明。见 probes.tsv、containers2/3、eecontainer。缺两台受信引擎、跨管理机竞争、全套回退与卷恢复证明。INT、D12 临时库分别生成，缺同源可信清单、DCEMS 及受控端，未冒充在运风场。Modbus、ADS 软件、IEC104 的模块结果按节点列出，读写、质量、时标、控制反馈、断线历史及三等级到 Redis、JetStream、Kafka、TDengine 的同窗守恒均未获联合证明。硬件 ADS 现场符号单列未跑，不设为软件前置。
+
+四　模块与专项
+
+原 15 个诊断命令的脚本 YES 为 Core、Configuration、Collector、Commander、Sink。独立准入 0。AR29 脚本的 7 个 YES 为 Core、Configuration、Collector、Gateway、DG、EM、Contracts，脚本仅见所选路径与断言，未解决全链、覆盖、独审和正式原件。新旧差异见 moduleDelta.tsv。六个模块的设计子进程被本轮外部监测脚本 watchfiles.py 遮蔽依赖，收集 300 秒超时，Contracts 收集进程在监测脚本等待，保留现场后发送 SIGINT。改名隔离，恢复 3499 收集并逐组补测 24/24，Contracts 342/342、50/50。中断时仅暂存 316 个候选对象，零运行事件，不可计为已执行。未把补跑改写成模块准入。首轮性能会话收到外部 SIGTERM 143，保留已有样本及中断日志，按标签清理本轮资源后从头完整运行。
+
+Sink 主测 336/336，适配器 20/20。真实 JetStream 死信去重与独立回读四项通过，128 在途窗口使用可控 Producer，另有 IPC、进程退出及 Commander 真实重放节点，不能拼成 Kafka 三出口实证。EE29.tsv 区分 26 项非实栈和实测 3 项。新组待完成窗口与进程损失保留测试通过，本地/代理 26/26、27/26、27/27 切点与保留缺口有断言，容量失败。TC-05 登记有入口，其余八项保留缺口。EEbasis.tsv 逐条列举版本、缺风速、月界、回放、只读、撤权和多层对账。另用 129 点形成 64 个三角循环，独立期望损伤 0.064，真实计算与 SQLite、Arrow、XLSX 回读。仅谱翻倍、仅损伤翻倍、二者翻倍三次均为失败状态且无新增归档，属于应用进程专项，未证明全 HTTP 导出链。
+
+CLI 单端点用例 4/4，Watch 在 SIG_DFL 和 SIG_IGN 继承条件各验证背压、SIGINT 130、取消与显式恢复，限测试对端。Web API 契约、类型、Lint、格式、生产构建和原镜像可用，Dockerfile 有 InvalidDefaultArgInFrom 提示。Vitest 默认 242/245，临时 XML 未在删除前保全，保留脚本日志及报告摘要。单独原配置重跑 240/245，涉及配置图、草稿、原库及两种设备版本创建，均 5000ms 超时。另限 2 workers 保持原超时，全 245 项通过，只作为资源争用线索。Playwright 三套 2/2、1/1、1/1，含 mock 套件，计数不转为实栈。
+
+生产前端经本机临时 HTTPS 与透明字节转发访问 Web Server、真实 Collector RPC，浏览器接受临时自签证书，不能证明正式信任链。重启动态端口失效后改为固定本机映射。补装隔离中文字体，纠正初次只读 main 未包含抽屉的问题。webtest7.log、UI.tsv 和 1440/390 图记录四次页面自动查询，页面显示的原因、任务标识和状态与 API 关联，独立镜像 CLI GetTask 同为 FAULTED、修订 0。只证明故障读回一致。暂停 Collector 时另一会话 58ms 返回 200，恢复后正常返回，注销后的迟到响应 401。管理员本人降权和禁用、只读越场和用户管理均拒绝。双会话、偏好写入、重启重登、958464 字节备份前后摘要、过期 If-Match 409、SQLite 完整性及外键已验。窄屏存在表内横向滚动和文本截断，尚未完成全角色与图表检查。三套库无启用的命令操作策略，真实命令归属切换、取消、工作库切换及完整导出未验，替换远端函数的 200/409/401 单测不补足。
+
+架构静态遍历 580 个 Python 源文件与正反顺序导入，跨模块、内部引用和职责定位见 dependencies.tsv、architecture15.tsv。Sink 两处领域引用为契约数据模型。命令归属在应用层读取并复核，远端适配器负责获取实例与回执，尚未证实所有动态回调和规则唯一归属。R3 等价、兼容废弃路径、全链事务和授权竞争缺少完整独审。
+五　性能、安全、系统及发布
+
+系统 78 个跨模块节点中 31 通过、47 缺 WIND_HUB_INT_MANIFEST。50 个 E2E 节点中 2 通过、48 缺 WIND_HUB_D12_MANIFEST。契约或准备节点不等于端到端通过。安全 168 中 150 通过、18 挂载跳过。性能 70 中 68 通过、2 失败。可靠性 438 中 429 通过、9 个跨模块环境阻塞，不能等同生产长稳。Release 仅作一次诊断，静态及 3499 收集通过。后端 3065 中 2993 通过、1 失败、33 跳过、38 阻塞。错误上下文构建卡在 docker:cli 元数据，未抵达预期缺文件，原样定向补测 1/1。另三文件矩阵 17/17，见 release 摘要与 junit/diag/release。以上退出码均见 commands.tsv，正式门禁全未批准。
+
+EE 独占入口前无其他运行容器，采样按 10 Hz、30 台、每台 10 点。首档第一轮前 1200 个周期每次 30 行，发送确认 36000，四次 30 秒末积压 2722、4483、6317、7915。清理时已处理 28086，差 7914，队列峰值 32，SQLite 30 分区位点合计 28086，1379 个 PASS 窗口与采样数相符，integrity_check 正常。Kafka 端最终位点未完成排空核验，不能判定永久丢失。test_capacity.py:196 触发持续积压停止，未生成完整 600 秒结果，不能给出有效整轮 P99。五档 180000、225000、270000、315000、360000 各三轮中 0 完成、1 触发停止、14 未运行。第 2、4 档脚本为 37 或 52 台各 6000 周期加 1 台前 3000 周期。半台实测未发生。保留原 150 分钟计划，不补外推。capacity.tsv 的四个门禁基线按时间为 EE 主测、适配器、中断性能及重跑性能，不计入独占轮次。
+
+Storage 主测 536 个节点，501 通过、1 发布能力失败、33 跳过、1 个 docker info 15 秒超时。适配器 158 中 142 通过、1 失败、15 跳过。主测 536 setup、502 call、536 teardown，JUnit 536。setup 失败无 call，禁止把事件条数、单一节点不同阶段异常当不同节点，未用 537 替代本轮分母。独立 Kafka 发布器 64 在途，三次各 180000 行全部确认，1110.34、983.98、1110.39 行/秒，均低于 2850。Storage 未启动，不能据此断言 Storage 写入慢。独立挂载后归档迁移 18/18、准入 20/20、暂存恢复 10/10。离线恢复组第一次 3/6 通过，元数据目录置于主目录与归档同设备导致两项拒绝，P3 也失败。第二次元数据置于独立 tmpfs，独立卷校验保持原样，结果见 dual.summary。宿主 hosts 前后摘要一致。
+
+P3 逐轮 600 秒，20 个样本。首轮稳态持久化 224.23 行/秒，低于 285。积压斜率 75.80 行/秒，高于 6。600 秒末提交 133920，排空边界轮询约 181.48 秒后只提交、确认及持久化 179370/180000，少 630 行，缓冲仍有 30。第二轮独立卷前五项通过，P3 排空 148.17 秒后 180000 行与 90000000 点完整，稳态持久化 235.06 行/秒、积压斜率 64.99，仍判失败。实际轮次及原始指标见 P3.tsv、P3*.json。20 秒受理探测 134898.9 点/秒与 P3、完整三等级、D12 三出口分别计量。未完成三等级独立与并发、100/300 台全链探索、同窗三出口及正式额定长稳。
+
+六　签署与证据核对
+
+执行端没有扮演正式复核人。审批、预期摘要、实测正式摘要及 CHECK 均不存在，signing.tsv 对应值留空。机制自测独立进程用合成命令与样例身份完成 29 次原生采集，模拟模块计划在测试子进程内替换为夹具，执行两次生成及再读，不具备业务效力。既有 40/40 和另外 20 个负例拒绝符合预期，包括缺项、错误摘要、同人审批、换计划、日志/XML/模块回执替换、错版、重复、跳过失败及旧版重放。额外差分中错误身份与错 SHA 被拒，删除首授权 approved_at 或颠倒两次时间仍获 PASS。同源同计划复制 29 组文件到另一空根，未重执行也能生成相同索引。签署自测 FAIL。未证明真实控制端被绕过，必须由独立方核定时间、单次运行与重放收据约束。机制复现仅限全新外部临时目录，先审阅 mechanism.py.txt、replay.py.txt，使用独立副本运行，永不输入正式门禁。
+
+历史 21 个校验条目、6 包 1156 成员索引、CRC 与字节摘要回读，未执行历史驱动。AR29 原 3485 为 3293 通过、84 失败、107 阻塞、1 硬件。全部标识保留，新增 14，无删除或改名。原 414 个发布外节点仍在发布外，新增 3 个发布外，合计 417。脚本两段选择并集 3082。3499 节点中 3498 个有阶段事件，只有现场硬件无事件，清单外实际节点 0。诊断中嵌套的两项同名收集自检没有执行事件，独立列在 collections.tsv。Commander 终态参数从集合构造，跨进程顺序有差别，见 order.tsv 和 test_command_state.py:73。集合相同，不能借此填写预批顺序。无正式节点文件，未运行正式 gate_nodes 核验。
+
+按选中批次同轮最差，BLOCKED=125 FAIL=19 NOT_RUN=317 PASS=3038。仅统计实际事件时 BLOCKED=125 FAIL=19 NOT_RUN=1 PASS=3354。两种口径差异为 316 个 Contracts 中断时已暂列但尚无事件的节点。实际事件混合 29，含无事件中断混合 345。原 84 项失败迁移 FAIL=2 PASS=82。原 94 混合迁移 BLOCKED=8 FAIL=2 PASS=84。原 414 迁移 BLOCKED=57 FAIL=1 NOT_RUN=2 PASS=354。原 289 条异常事件迁移 BLOCKED=158 FAIL=4 PASS=127。新 14 项 FAIL=1 PASS=13。历史 Sink 2 项通过，Storage 82 中 80 通过，另 2 个双卷首败保留。
+
+103 行按来源与编号核对 AR29 原 55+48，附件摘要 05531d157961dfef2df2852eeb94dfd4de412c12e9a6ee57cfa225c0ba374815，utf-8-sig 解码。原十列逐值顺序相同，两个来源的 CLI-TC-06 各自保留。结果 BLOCKED=22 FAIL=10 NOT_RUN=1 PASS_WITH_LIMITATIONS=70。关联节点仅供定位，不能证明全部原条件。design.tsv 完整索引 1917 行，MISSING=1346 PARTIAL=571。按原文显式 TC、RPC 名及专项关联，MISSING 表示缺少可复核的精确关联，不推定无实现。clauses.tsv 另索引系统、跨模块及 EE 重点原行。未完成逐分支独立确认，所有整条未获准入。
+
+七　独立裁决
+
+SOURCE_SHA_VERIFIED = PASS
+FROZEN_DESIGN_UNCHANGED = PASS
+STATIC_CHECK = PASS
+TEST_COLLECTION = PASS_WITH_LIMITATIONS
+AR32_LEDGER_103 = PASS_WITH_LIMITATIONS
+AR29_REGRESSIONS = FAIL
+ARCH_01_15 = BLOCKED
+EE_TC = FAIL
+CLI_TC = FAIL
+CONTAINER_INDEPENDENCE = PASS_WITH_LIMITATIONS
+TWO_ENGINE_DEPLOYMENT = BLOCKED
+REAL_INT = BLOCKED
+REAL_E2E = BLOCKED
+D12 = BLOCKED
+CLI_REAL = PASS_WITH_LIMITATIONS
+WEB_REAL = PASS_WITH_LIMITATIONS
+EE_CAPACITY = FAIL
+PERFORMANCE = FAIL
+SOAK = BLOCKED
+SYSTEM_SECURITY = BLOCKED
+SIGNING_SELFTEST = FAIL
+REVIEW_RUNS_29 = BLOCKED
+ATTESTATION_SHA256 = BLOCKED
+MANIFEST_SHA256 = BLOCKED
+INDEPENDENT_VERIFY = BLOCKED
+MODULE_GATE_SCRIPT = FAIL（诊断）
+MODULE_GATE_INDEPENDENT = BLOCKED
+SYSTEM_GATE = BLOCKED（正式，诊断退出 1）
+RELEASE_GATE = BLOCKED（正式，诊断 FAIL）
+NODE_RECONCILIATION = BLOCKED（正式，诊断已对账）
+REMAINING_PRODUCTION_DEFECTS = FAIL
+REMAINING_TEST_DEFECTS = FAIL
+ENVIRONMENT_BLOCKERS = BLOCKED
+READY_FOR_PHASE_7 = NO
+PRODUCTION_READY = NO
+
+表14-1 分项
+DESIGN_FROZEN = BLOCKED（内容未改，正式批准未获）
+ARCHITECTURE_ACCEPTED = BLOCKED
+MODULE_ACCEPTED = FAIL
+COMMON_ACCEPTED = BLOCKED
+CONTRACT_ACCEPTED = BLOCKED
+CONTAINER_ACCEPTED = BLOCKED
+DEPLOYMENT_ACCEPTED = BLOCKED
+CROSS_MODULE_ACCEPTED = BLOCKED
+FULL_CHAIN_PASS = NO
+CLI_REAL_ACCEPTED = FAIL
+WEB_REAL_ACCEPTED = BLOCKED
+SECURITY_ACCEPTED = BLOCKED
+RECOVERY_ACCEPTED = FAIL
+PERFORMANCE_ACCEPTED = FAIL
+STABILITY_ACCEPTED = BLOCKED
+EVIDENCE_VERIFIED = BLOCKED
+PRODUCTION_ENTRY = DENIED
+
+八　索引、复现与复测次序
+
+同名 evidence 目录 index.tsv 给出各包成员及 SHA256，sha256.txt 含本报告。压缩包中 rawIndex.tsv 为受控原件索引，commands.tsv 为顶层测试命令，invocations.tsv 对应子进程，stages.tsv 和 events.tsv 记录阶段，nodes.tsv、observed.tsv、sets.tsv 区分选择与事件。按节点联查 registered、design、EE29、matrix17、cross26，再以批次名查原始事件与 XML 摘要。junit/ 内只保留测试标识、时间和判定结构，错误明文及进程输出不入库。summary 为日志选行，不能替代原件。样本中的本机回环参数为仓库预定义测试值。命令表来自执行包装器，未囊括每条交互式只读检查和环境引导子命令，未恢复被中断或被工具删除的原件。身份、批准、私钥及原始库不入仓库。报告按纯文本交付。仓库未找到另名 Python代码规范.md 与 报告模板.md，执行仓库可见路由与静态约束，未声称按缺失文件复核。
+
+受控根目录别名 $CONTROL 为本次独立工作区 ar34-r1-ebd8。diag、events、ee-levels、interrupted 及截图目录相对该根。BASE、FIX1、RUN 分别对应其 protected/DIAG、protected/finaldiag、protected 下原始文件副本，原始临时运行目录另存。依受控路径核对摘要，不能据压缩包推算审批值。
+
+最小复现均从同一干净 SHA、仓库根、激活锁定环境及 PYTHONPATH 指向根和 src 开始。各项新建隔离目录；署名自测、补测及正式目录互斥。不得执行未审查的历史包命令。
+  python tests/scripts/ci/test_module_tc_ledger.py energy_evaluator cli
+  python -m cli net --help
+  python -m pytest -q tests/scripts/ci/test_ci_gate_module_system.py
+  python -m pytest -q tests/energy_evaluator/test_crash.py tests/energy_evaluator/test_ingest.py tests/energy_evaluator/test_capacity.py
+  WIND_GATE_SOURCE="$(git rev-parse HEAD)" python -m tests.energy_evaluator.test_capacity "$NEW/ee-levels"
+  python -m pytest -q tests/storage_service/ingestion/test_storage_capacity_publisher.py
+  python -m pytest -q tests/scripts/deployment/test_docker_build_context.py
+  python -m pytest -q tests/sink_service/delivery/test_jetstream_dlq_real.py tests/commander/audit/test_real_jetstream.py
+  python -m pytest -q tests/storage_service/lifecycle/test_offline_recovery_chain_real.py
+  python -m scripts.storage_fixture python scripts/ci_gate.py module --module storage_service --part all
+  在 src/web_admin 中执行 npm ci、npm run test，以及 npm run test:e2e、npm run test:e2e:mock、npm run test:e2e:real。
+
+离线恢复链需独占私有挂载和真实独立文件系统，仅在该命名空间运行，TMPDIR 指向与归档不同设备，禁止改宿主解析。TDengine 包装前安全注入独立测试密码，使用 3.3.6.13 配套工具。挂载、凭据、命令和失败详见 commands.tsv 与 defects.tsv。按原样先验证 CLI 缺项、EE 与 P3 积压、发布器、签署时间与重放、Vitest 默认并发、挂载和 Docker 上下文，再核实完整命令等待授权、恢复和关键来回链路。修订后重新锁定提交、计划、制品和表9-1。两台受信引擎及管理机竞争、合规 DCEMS、隔离 INT/D12 到位后，从头按 29 项独立预批采集、首摘要、15 模块串行登记、第二摘要和独立回读、系统、性能、稳定性、唯一正式 Release、gate_nodes 全量重验。任一强制条件未满足继续拒绝。
