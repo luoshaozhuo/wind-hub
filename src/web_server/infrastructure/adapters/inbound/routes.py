@@ -199,14 +199,13 @@ class Protected(APIRoute):
                     if r.method == "GET":
                         # 鉴权刷新会话时间。只提交该短事务，业务处理尚未开始。
                         state.db.commit()
-                    if r.method == "GET" and r.url.path in {
+                    local_snapshot = r.method == "GET" and r.url.path in {
                         "/api/v1/sessions/current",
                         "/api/v1/users",
                         "/api/v1/roles",
-                    }:
+                    }
+                    if local_snapshot:
                         snapshot(r)
-                        await scope.aclose()
-                        detached = True
                     # 纯下游读不使用共享连接，离开事务后再等待网络。
                     remote_read = r.method == "GET" and self.path in {
                         "/api/v1/admin/runtime/tasks",
@@ -224,9 +223,9 @@ class Protected(APIRoute):
                     if runtime_read:
                         r.state.work_path = state.project.path
                         r.state.farm = r.query_params.get("farm", "")
-                    if remote_read:
+                    if local_snapshot or remote_read:
                         identity = (r.state.actor, r.state.sid, r.state.user)
-                        version = generation(r)
+                        version = generation(r) if remote_read else None
                         await scope.aclose()
                         detached = True
                     if prior is not None:
@@ -235,7 +234,8 @@ class Protected(APIRoute):
                         response = await handler(r)
                     else:
                         response = await run_locked(r, handler)
-                    if remote_read:
+                    if detached:
+                        # 本地快照在锁外编码期间也可能被注销或撤权。
                         from web_server.infrastructure.adapters.inbound.access import (
                             authenticate,
                             authorize,
@@ -248,8 +248,9 @@ class Protected(APIRoute):
                                     identity == (r.state.actor, r.state.sid, r.state.user),
                                     Reason.FORBIDDEN,
                                 )
-                                authorize(r, r.state.farm)
-                                require(version == generation(r), Reason.CONFLICT)
+                                if remote_read:
+                                    authorize(r, r.state.farm)
+                                    require(version == generation(r), Reason.CONFLICT)
                                 if runtime_read:
                                     require(
                                         state.project.path == r.state.work_path,

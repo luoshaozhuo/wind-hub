@@ -255,3 +255,30 @@ def test_command_wait_releases_lock_and_rechecks_owner(
         assert result.status_code == expected, result.text
         if expected == 200:
             assert result.json()["command_id"] == "cmd"
+
+
+@pytest.mark.parametrize("path", ["/sessions/current", "/users", "/roles"])
+def test_snapshot_requires_live_session_at_return(
+    session: TestClient, monkeypatch: pytest.MonkeyPatch, path: str
+) -> None:
+    from fastapi import Request
+
+    from web_server.infrastructure.adapters.inbound import access
+
+    original = access.snapshot
+
+    def revoke_after_read(request: Request) -> None:
+        original(request)
+        with request.app.state.db as db:
+            assert (
+                db.execute(
+                    "UPDATE session SET revoked_ms=1 WHERE token_hash=?", (request.state.sid,)
+                ).rowcount
+                == 1
+            )
+
+    monkeypatch.setattr(access, "snapshot", revoke_after_read)
+    response = session.get("/api/v1" + path)
+    assert response.status_code == 401
+    assert "X-CSRF-Token" not in response.headers
+    assert set(response.json()) == {"error"}

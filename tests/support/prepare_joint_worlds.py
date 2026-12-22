@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 from scripts.deployment.align_dcems_seed import _contract, apply
@@ -11,10 +12,13 @@ from scripts.rehearse_configuration_schema import rehearse
 from tests.cross_module.prepare_control_wiring import provision
 from tests.cross_module.prepare_control_world import supply_control_world
 from tests.e2e.provision_energy_manager import provision as provision_em
+from tests.support.joint_runtime import install_evaluation
 from tests.support.prepare_control_e2e_supply import create, vendor_data
 
 
-def prepare(output: Path, *, reactive_unit: str | None = None) -> None:
+def prepare(
+    output: Path, *, reactive_unit: str | None = None, evaluation: Path | None = None
+) -> None:
     root = Path(__file__).resolve().parents[2]
     seed = root / "deploy/windhub_configuration.sqlite3"
     vendor = root / "third_party/dc-ems/app/server/data.json"
@@ -50,7 +54,18 @@ def prepare(output: Path, *, reactive_unit: str | None = None) -> None:
     plan = json.loads(
         (root / "tests/e2e/energy_manager_plan.example.json").read_text(encoding="utf-8")
     )
-    provision_em(seed, output / "em/configuration.sqlite3", plan)
+    target = output / "em/configuration.sqlite3"
+    provision_em(seed, target, plan)
+    if evaluation is not None:
+        try:
+            with closing(sqlite3.connect(target)) as db, db:
+                db.row_factory = sqlite3.Row
+                db.execute("PRAGMA foreign_keys=ON")
+                db.execute("BEGIN IMMEDIATE")
+                install_evaluation(db, evaluation.read_bytes())
+        except BaseException:
+            target.unlink(missing_ok=True)
+            raise
     create(
         seed,
         output / "d12/configuration.sqlite3",
@@ -66,5 +81,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "--reactive-unit", choices=("var", "kvar"), help="仅在已核实 DCEMS 无功单位后指定"
     )
+    parser.add_argument(
+        "--evaluation", type=Path, help="经核准的确定性 EnergyEvaluatorServiceConfig 二进制"
+    )
     args = parser.parse_args()
-    prepare(args.output, reactive_unit=args.reactive_unit)
+    prepare(args.output, reactive_unit=args.reactive_unit, evaluation=args.evaluation)
