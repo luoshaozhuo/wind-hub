@@ -58,7 +58,6 @@ def main() -> int:
     cid = _run(
         "docker",
         "run",
-        "--rm",
         "-d",
         "--pull=never",
         "--name",
