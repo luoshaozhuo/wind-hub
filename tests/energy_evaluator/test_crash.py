@@ -105,6 +105,7 @@ async def scenario(broker: str, root: Path, cut: str) -> list[bytes]:
     topic = "ee-" + uuid4().hex
     _, feed = equipment(2, topic)
     path = root / f"{cut}.db"
+    durable: dict[str, bytes] = {}
     await create_topic(broker, topic, 2)
     async with AIOKafkaProducer(bootstrap_servers=broker, acks="all") as producer:
 
@@ -151,6 +152,10 @@ async def scenario(broker: str, root: Path, cut: str) -> list[bytes]:
                 assert (
                     ledger.db.execute("SELECT count(*) FROM ee_event").fetchone()[0] == local - 26
                 )
+                for row in ledger.db.execute("SELECT id FROM ee_event"):
+                    durable[row[0]] = ledger.detail("farm", row[0]).SerializeToString(
+                        deterministic=True
+                    )
             async with AIOKafkaConsumer(
                 bootstrap_servers=broker, group_id="ee-" + feed.source, enable_auto_commit=False
             ) as observer:
@@ -159,6 +164,9 @@ async def scenario(broker: str, root: Path, cut: str) -> list[bytes]:
         await send(1, 0, 49)
     await asyncio.wait_for(consume(path, broker, topic, "resume"), 60)
     results = recovered(path, topic)
+    with closing(Ledger(path)) as restored:
+        for key, original in durable.items():
+            assert restored.detail("farm", key).SerializeToString(deterministic=True) == original
     if cut == "confirmed":
         async with AIOKafkaProducer(bootstrap_servers=broker, acks="all") as tail:
             await tail.send_and_wait(

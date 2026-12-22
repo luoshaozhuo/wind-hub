@@ -372,3 +372,46 @@ async def test_partition_commit_rounds(tmp_path: Path) -> None:
             assert (saved := position(ledger, feed.source, 0)) and saved[0] == 4
         finally:
             await consumer.client.stop()
+
+
+@pytest.mark.reliability
+def test_round_rollback_and_restart_preserve_committed_bytes(tmp_path: Path) -> None:
+    """两个分区均即将封存事件时注入第二分区失败，再重启、重投并逐字节核对。"""
+    from datetime import UTC, datetime
+
+    from tests.energy_evaluator.test_capacity import TimedLedger, equipment, payload
+
+    config, feed = equipment(2, "atomic-round")
+    base = datetime(2026, 1, 1, tzinfo=UTC)
+
+    def inputs(offset: int) -> list[tuple[int, int, bytes, bytes]]:
+        return [
+            (i, offset, f"farm:{device}".encode(), payload(device, offset, base))
+            for i, device in enumerate(("wtg_001", "wtg_002"))
+        ]
+
+    def snapshot(ledger: Ledger) -> list[str]:
+        return list(ledger.db.iterdump())
+
+    path = tmp_path / "atomic.db"
+    with closing(TimedLedger(path)) as ledger:
+        ledger.origin = 0
+        ledger.start_ms = 0
+        handler = Ingestion(Tasks(ledger, config, lambda *_: None), "stable")
+        for offset in range(26):
+            assert handler.consume_round(feed, inputs(offset)) == [offset + 1] * 2
+        before = snapshot(ledger)
+        marks = [state.watermark_ms for state in handler.tasks.states.values()]
+        with pytest.raises(ConflictError):
+            handler.consume_round(feed, [inputs(26)[0], inputs(27)[1]])
+        assert snapshot(ledger) == before
+        assert [state.watermark_ms for state in handler.tasks.states.values()] == marks
+        assert not ledger.delays
+        assert handler.consume_round(feed, inputs(26)) == [27, 27]
+        assert len(ledger.delays) == 2
+        sealed = snapshot(ledger)
+    with closing(Ledger(path)) as reopened:
+        handler = Ingestion(Tasks(reopened, config, lambda *_: None), "stable")
+        assert snapshot(reopened) == sealed
+        assert handler.consume_round(feed, inputs(26)) == [27, 27]
+        assert snapshot(reopened) == sealed

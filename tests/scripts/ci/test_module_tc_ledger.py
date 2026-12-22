@@ -319,6 +319,12 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "::test_permanent_and_transient_os_errors_are_distinct",
         ),
         "SINK-TC-03": (
+            "tests/sink_service/test_shutdown_reconciliation.py"
+            "::test_shutdown_adopts_cancelled_reader[False]",
+            "tests/sink_service/test_shutdown_reconciliation.py"
+            "::test_shutdown_adopts_cancelled_reader[True]",
+            "tests/sink_service/test_shutdown_reconciliation.py"
+            "::test_shutdown_never_reissues_unknown_operation",
             "tests/sink_service/test_worker_process_ipc.py"
             "::test_ipc_request_correlation_and_generation_fence",
             "tests/sink_service/test_worker_process_ipc.py::test_worker_exit_is_confirmed_before_r"
@@ -562,6 +568,8 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
         "TC-07": (
             "tests/energy_evaluator/test_ingest.py::test_recovery",
             "tests/energy_evaluator/test_ingest.py::test_partition_commit_rounds",
+            "tests/energy_evaluator/test_ingest.py"
+            "::test_round_rollback_and_restart_preserve_committed_bytes",
             "tests/energy_evaluator/test_ingest.py::test_window_state_wire_compatibility",
             "tests/energy_evaluator/test_ingest.py::test_kafka_group_recovers_pending_window",
             "tests/energy_evaluator/test_ingest.py::test_late_assignment_does_not_restore_revoked_partition",
@@ -883,6 +891,7 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/sink_service/delivery/test_jetstream_dlq_real.py",
             "tests/sink_service/test_realtime_real_link.py",
             "tests/cross_module/configuration_runtime/test_unavailable_startup.py",
+            "tests/sink_service/test_shutdown_reconciliation.py",
             "tests/sink_service/test_worker_process_ipc.py",
             "tests/sink_service/modbus/test_modbus_target_wiring.py",
             "tests/sink_service/delivery/test_current_config_scalar.py",

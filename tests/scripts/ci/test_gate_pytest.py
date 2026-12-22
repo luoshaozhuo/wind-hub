@@ -1,11 +1,14 @@
 """使用独立临时仓库验证真实 pytest 事件和拒绝路径。"""
 
+import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
@@ -28,7 +31,7 @@ def test_capture_real_events(tmp_path: Path, statement: str, verdict: str) -> No
     repo = tmp_path / "repo"
     (repo / "scripts").mkdir(parents=True)
     (repo / "tests").mkdir()
-    for name in ("ci_gate.py", "gate_pytest.py"):
+    for name in ("ci_gate.py", "gate_pytest.py", "gate_capture.py", "gate_review.py"):
         shutil.copy(ci_gate.REPO_ROOT / "scripts" / name, repo / "scripts")
     (repo / ".gitignore").write_text("__pycache__/\n.pytest_cache/\n")
     (repo / "tests/test_probe.py").write_text(
@@ -49,16 +52,32 @@ def test_capture_real_events(tmp_path: Path, statement: str, verdict: str) -> No
     git("-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "-qm", "probe")
     key = "architecture.ARCH-01"
     node = "tests/test_probe.py::test_probe"
-    report = tmp_path / f"{key}.xml"
-    env.update(
-        WIND_GATE_KEY=key,
-        WIND_GATE_REPORT=str(report),
-        WIND_GATE_SOURCE=git("rev-parse", "HEAD"),
-        WIND_GATE_COMMAND="probe",
+    root = tmp_path / "evidence"
+    root.mkdir()
+    plan = tmp_path / "plan.json"
+    report = root / f"{key}.xml"
+    env["WIND_GATE_SOURCE"] = git("rev-parse", "HEAD")
+    argv = [sys.executable, "-m", "scripts.gate_pytest", node]
+    plan.write_text(
+        json.dumps(
+            {
+                "SOURCE_SHA": env["WIND_GATE_SOURCE"],
+                "executor": "probe",
+                "reviewer": "tester",
+                "run_id": uuid4().hex,
+                "evidence_root": str(root.resolve()),
+                "runs": {key: {"expected_nodes": [node], "command": shlex.join(argv)}},
+            }
+        )
     )
-    command = [sys.executable, "-m", "scripts.gate_pytest", node]
+    command = [sys.executable, "-m", "scripts.gate_capture", str(root), str(plan), key, "--", *argv]
     result = subprocess.run(command, cwd=repo, env=env, check=False, timeout=30)
     assert (result.returncode == 0) == (verdict == "PASS")
+    receipt = json.loads((root / f"{key}.run.json").read_text())
+    assert receipt["report_sha256"] == ci_gate._digest(report)
+    assert receipt["plan_sha256"] == ci_gate._digest(plan)
+    assert receipt["output_sha256"] == ci_gate._digest(root / f"{key}.log")
+    assert receipt["exit"] == result.returncode
     suite = ET.parse(report).getroot()
     assert suite.get("source") == env["WIND_GATE_SOURCE"]
     assert [case.get("name") for case in suite.findall("testcase")] == [node]

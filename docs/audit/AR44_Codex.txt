@@ -1,0 +1,31 @@
+wind-hub AR44 独立复测委托｜先做准入预检，未满足前置条件时只做隔离诊断
+
+一、候选和权限
+在 feat/system-implementation-20261218 回读远端。以委托方给出的完整 SHA 为目标，记录 HEAD、Tree、父链、与 8caa7dd9bbffadc1fc5e76eb23788c062444dd28 的差异以及新推送。发现漂移先报告，不能改绑旧结果。保持工作树干净，证据、凭据及两次回执放在工作树外。不得修改冻结设计、生产实现、阈值、分母、历史记录或授权。只允许独立复测与必要的小范围测试、夹具修正。任何修正单独提交，重新冻结、重建、预批、重跑。禁止新分支、PR、合并和强推。完成后仅将脱敏报告及证据归档到当前分支。
+
+二、先判定可执行性
+以 docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md、docs/design/AR31_acceptance.tsv 和模块设计为准。回查 AR38 的报告和原件，按 docs/audit/AR40_retest.tsv 的来源和编号回填 103 行。逐条保留原关闭条件及 AR39 历史 15 项和新增 4 项。索引 SECTION 仅定位，不能当执行节点。重建候选范围、用例、节点、入口与镜像关系。静态、构建、探索收集独立保存。使用仓库 Python 3.12 环境和锁定依赖，前端先 npm ci、npm run build。验证双受信引擎、两管理机、隔离卷和挂载命名空间、正式证书、独立运行身份、Vendor 许可、资源与回收预算、INT/D12 授权。任何缺项写明受影响场景。
+运行 python tests/scripts/ci/test_module_tc_ledger.py energy_evaluator cli。交接时 EE TC-01～04、06～09 及 CLI-TC-06 共九个剩余项。保持 BLOCKED，严禁删除登记冒充通过。按每项原判据提交可复现证据，标明仍缺的断言。CLI Watch 与 CLI-TC-06 分判。缺独立授权时不执行现场或外部网络操作。前置未满足时保留阻断，继续可执行的诊断，不进入依赖准入的正式阶段。
+
+三、优先定向复测
+1. Sink 执行 tests/sink_service/test_shutdown_reconciliation.py、test_worker_process_ipc.py 及
+python -m pytest -q 'tests/cross_module/configuration_runtime/test_unavailable_startup.py::test_configuration_recovery_serves_pinned_hash_until_sigterm[sink_service]'
+在原 soak 并发工况及单独工况复验。覆盖两个角色、取消、迟到、错配、未知副作用与 REPIN，记录 PID、代次、请求关联、退出码和残留。正常停机必须为 0，强杀、未知结果和未释放栅栏均不得判通过。
+2. Web 执行 tests/contracts/test_web_preferences.py 全部节点。核对三条快照路径、跨场、最后管理员、角色与操作矩阵、撤权、回放、取消、编码回滚、审计及下游副作用。完整 HTTPS、真实身份、生产制品、非 Mock 浏览器和 CLI 同事实核查。P0-01 另需架构语义审查。
+3. EE 先覆盖 tests/energy_evaluator 全部用例，真实 Kafka 新组、恢复、断流、进程终止、保留缺口、重分配和迟到回执。对账 checkpoint、pending、事件及 Broker，记录每轮提交和回滚边界。容量独占执行
+python -m tests.energy_evaluator.test_capacity "$OUT/ee-levels"
+WIND_GATE_SOURCE 必须为当前候选。30 台、10 点、10 Hz、600 秒起步，五级各三轮。核对延迟样本与事件数、原始时间线、P95/P99、资源、积压和停止条件。不能以单基线或本地 SQLite 诊断代替。
+4. 无 Storage 单独运行 tests/storage_service/ingestion/test_storage_capacity_publisher.py。STORAGE_WIDE_PRODUCER_MAX_INFLIGHT 分别为 64、128、256，STORAGE_WIDE_RESULT_DIR 每次使用独立目录。默认 64 必须独立通过，180000 个真实唯一 ACK，至少 2850 行/秒。保留编码、入队、ACK 和 CPU 原件。生产 Sink 另测。
+5. 单独运行 tests/storage_service/lifecycle/test_offline_recovery_chain_real.py::test_formal_600s_capacity_30x500x10hz。保留采样、截止时快照、完整物理读回和查询，60～540 秒稳态至少 285 行/秒，积压和缓冲斜率均不超过 6 行/秒。事后排空不得冲抵失败。核查其余等级、出口与真实联合链。
+6. 使用隔离副本。联验供给可用 python -m tests.support.prepare_joint_worlds --output "$OUT/worlds" --evaluation "$EE_CONFIG"。EE_CONFIG 为经核实的完整 EnergyEvaluatorServiceConfig 确定性 protobuf，必须与 EM 同场、服务 ID 与部署一致，依据、规则、任务及可靠 BUSINESS Kafka 来源均须由真实装配器反查。缺少输入或有效分发时保留阻断，禁止空实例报绿。无 Storage 评价独立回读。已有 EM 单独场景不得冒充 EE 场景。
+按各容器实际网卡记录执行 python -m tests.support.joint_runtime "$DB" --g1 <G1地址列表> --g2 <G2地址列表>。分别核对实例、协议、监听端口、映射、实际监听和重启恢复，记录 Collector 降级上下游。离线比对不证明监听成功，禁止扩大监听范围过关。
+7. 独立部署 12 组 OCI，核验制品身份、健康、容量及重启。两机互斥、漂移、失败恢复不得用单机 flock 替代。按设计顺序逐段验证 INT-01～26，三协议、两控制路径、四项 XMOD、八项 E2E、四项业务专项、联合试验及 600 秒全链长稳。先满足上游准入。硬件资格另列。
+
+四、正式取证
+按第14章及 scripts/gate_review.py 执行。预批 29 项独审对应的真实命令与完整参数化节点。独立执行人、复核人、受控授权目录、唯一 run_id 与证据根缺一不可。pytest 类项目可使用
+python -m scripts.gate_capture "$ROOT" "$PLAN" "$KEY" -- python -m scripts.gate_pytest <完整节点列表>
+其他项目用预批原生工具，保留真实设计复核和外部动作原件。通用取证器、本地单测及预批本身均不证明实证完成。禁止从汇总表反造 XML 或复用历史原件。
+复核席 attest 后独立核对 FIRST。按同版、同绝对路径和解释器执行 15 模块全门禁并保留原件，复核席 manifest 后独立核对 SECOND，verify 生成 CHECK。不得由执行人自签或从候选自行注入信任。系统回读、performance、soak、唯一正式 release --part all 和 python -m scripts.gate_nodes "$WIND_GATE_NODES" "$WIND_GATE_SOURCE" 逐节点核对。所有失败、阻断、未执行、跳过、重跑和混合结果必须保留。按第16章逐项给出结论。
+
+五、一次性反馈
+列出目标、被测、修复、审计 SHA 与 Tree，命令、环境及制品摘要，各阶段分母和状态，差集与最坏状态，29 项与双摘要回执的独立核验结论，103 行、19 项和新增缺陷的判据、实际值、原件路径、摘要、责任类别及最小复现。分别裁决生产代码、测试夹具、门禁和环境。无证据不关闭。不得自行批准第七阶段或发布。

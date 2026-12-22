@@ -64,7 +64,9 @@ def main() -> int:
     source = os.environ["WIND_GATE_SOURCE"]
     nodes = sys.argv[1:]
     if (
-        not nodes
+        not __debug__
+        or not nodes
+        or len(set(nodes)) != len(nodes)
         or any(not node.startswith("tests/") or "::" not in node for node in nodes)
         or key not in {f"{m}.{i}" for m, items in ci_gate._REVIEWS.items() for i in items}
         or report.name != key + ".xml"
@@ -73,6 +75,7 @@ def main() -> int:
         or source != ci_gate._clean_revision()
     ):
         raise ValueError("invalid review invocation")
+    print(f"review={key} source={source} run={os.environ['WIND_GATE_RUN_ID']}", flush=True)
     events = ReviewEvents()
     code = pytest.main(["-v", "--", *nodes], plugins=[events])
     suite = ET.Element(
