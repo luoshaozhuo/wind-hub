@@ -43,7 +43,7 @@ def equipment(count: int, topic: str) -> tuple[cfg.EnergyEvaluatorServiceConfig,
     del config.tasks[:]
     sources = {}
     for index in range(count):
-        name = f"wtg_{index+1:03}"
+        name = f"wtg_{index + 1:03}"
         task = config.tasks.add()
         task.ParseFromString(template)
         task.id = f"task-{index}"
@@ -220,6 +220,11 @@ async def measure(broker: str, root: Path, level: int) -> dict[str, Any]:
                                 "sent": sent,
                                 "processed": consumer.processed,
                                 "peak": consumer.peak,
+                                "elapsed_s": time.monotonic() - ledger.origin,
+                                "expected_offsets": expected,
+                                "durable_positions": [
+                                    position(ledger, feed.source, tp.partition) for tp in partitions
+                                ],
                             }
                         )
                     )

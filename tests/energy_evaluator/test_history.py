@@ -161,7 +161,16 @@ async def test_history_replay(tmp_path: Path) -> None:
                     ).fetchone()
                     assert not ledger.db.execute("SELECT 1 FROM ee_request").fetchone()
                     pages.clear()
+
+                    async def lose_response() -> None:
+                        await asyncio.to_thread(replay.start, req, access)
+                        raise TimeoutError("reply lost after acceptance")
+
+                    with pytest.raises(TimeoutError, match="reply lost"):
+                        await lose_response()
+                    assert ledger.db.execute("SELECT count(*) FROM ee_request").fetchone()[0] == 1
                     accepted = await asyncio.to_thread(replay.start, req, access)
+                    assert ledger.db.execute("SELECT count(*) FROM ee_request").fetchone()[0] == 1
                     assert replay.start(req, access) == accepted
                     assert pages == ["", "next"]
                     req.replay_mode = "SPECIFIED"

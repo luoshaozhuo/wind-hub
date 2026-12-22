@@ -96,12 +96,13 @@ def test_farm_and_device_quality_windows() -> None:
             else r
             for r in rows
         ]
-        affected = device.fact(broken, 0, ["bad"])
-        assert affected and affected.detail.original_verdict == "INCOMPLETE"
-        assert affected.detail.gaps and all(
-            m.reason != "TIMEOUT" for m in affected.detail.conditions
-        )
-        restored = [replace(r, at=r.at + 30000, actual=r.target) for r in rows]
-        good = device.fact(restored, 30000, ["new"])
-        assert good and good.detail.original_verdict == "PASS"
-        assert good.detail.evidence_refs == ["new"] and not good.detail.gaps
+        for plan in (device, farm):
+            affected = plan.fact(broken, 0, ["bad"])
+            assert affected and affected.detail.original_verdict == "INCOMPLETE"
+            assert affected.detail.gaps and all(
+                m.reason != "TIMEOUT" for m in affected.detail.conditions
+            )
+            restored = [replace(r, at=r.at + 30000, actual=r.target) for r in rows]
+            good = plan.fact(restored, 30000, ["new"])
+            assert good and good.detail.original_verdict == "PASS"
+            assert good.detail.evidence_refs == ["new"] and not good.detail.gaps

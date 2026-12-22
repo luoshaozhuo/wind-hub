@@ -1,5 +1,6 @@
 """用真实 gRPC 验证身份、复核、任务回执及无 Storage 的降级边界。"""
 
+import sqlite3
 from contextlib import closing
 from pathlib import Path
 
@@ -82,6 +83,26 @@ async def test_live_tasks_and_evidence(tmp_path: Path) -> None:
                 review.evidence_refs[:] = ["approved"]
                 reply = await stub.ReviewEvent(review, metadata=metadata)
                 assert reply.actor_id == "operator"
+                assert await stub.ReviewEvent(review, metadata=metadata) == reply
+                with closing(sqlite3.connect(tmp_path / "ee.sqlite")) as reader:
+                    records = reader.execute(
+                        "SELECT actor, farm_id, request_id, reply FROM ee_request "
+                        "WHERE method='ReviewEvent'"
+                    ).fetchall()
+                    assert records == [
+                        ("operator", "f", "r", reply.SerializeToString(deterministic=True))
+                    ]
+                    rows = reader.execute(
+                        "SELECT id, actor, decision, request FROM ee_review"
+                    ).fetchall()
+                    assert rows == [
+                        (
+                            reply.review_id,
+                            "operator",
+                            "EXEMPT",
+                            review.SerializeToString(deterministic=True),
+                        )
+                    ]
                 assert (await stub.GetEvent(event, metadata=metadata)).reviews[0] == reply
                 stats = await stub.GetStatistics(
                     pb.StatisticsQuery(scope=scope, group_by="ALL"), metadata=metadata
@@ -260,10 +281,29 @@ async def test_version_boundary_reload_and_trace(
             run(0, 30)
             old = ledger.db.execute("SELECT id FROM ee_event").fetchone()[0]
             saved = ledger.detail("farm", old)
+
+            def persisted():
+                return (
+                    [
+                        tuple(row)
+                        for row in ledger.db.execute(
+                            "SELECT * FROM ee_checkpoint ORDER BY source, partition_id"
+                        )
+                    ],
+                    [
+                        tuple(row)
+                        for row in ledger.db.execute("SELECT * FROM ee_pending ORDER BY rowid")
+                    ],
+                    ledger.detail("farm", old),
+                )
+
+            before = persisted()
+            assert before[0]
             second.effective_from_ms = at - 1
             fetch.return_value = source("overlap")
             rejection = await service.manager.reload()
             assert rejection.result == "FAILED" and "overlap" in rejection.message
+            assert persisted() == before
             second.effective_from_ms = at
             new_task.options.signal_bindings[0].unit = "MW"
             fetch.return_value = source("unit")
@@ -273,6 +313,7 @@ async def test_version_boundary_reload_and_trace(
                 and consumer.feed is first.feeds["c", "test"]
             )
             assert service.ingestion.config_hash == "first"
+            assert persisted() == before
             new_task.options.signal_bindings[0].unit = "kW"
             dto.rules[1].options.thresholds.predicate.threshold.number = 0.3
             fetch.return_value = source("corrected")

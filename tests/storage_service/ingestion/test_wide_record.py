@@ -149,3 +149,10 @@ def test_empty_data_level_is_rejected() -> None:
     payload["data_level"] = ""
     with pytest.raises(ValueError, match="missing Kafka identity data_level"):
         _decode(payload, _COLUMNS)
+
+
+def test_duplicate_nested_wire_member_rejected() -> None:
+    from core.domain.kafka_wire import parse_wide_envelope
+
+    with pytest.raises(ValueError, match="duplicate JSON member: value"):
+        parse_wide_envelope(b'{"points":[{"value":1,"value":2}]}')

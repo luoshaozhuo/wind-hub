@@ -119,26 +119,36 @@ class Consumer(ConsumerRebalanceListener):  # type: ignore[misc]
                 if epoch != self.epoch:
                     continue
                 self.peak = max(self.peak, sum(map(len, groups.values())))
-                for tp, messages in groups.items():
-                    generation = self.active.get(tp)
-                    if generation != epoch:
-                        continue
-                    for record in messages:
-                        async with self.gate:
-                            if self.stopping or generation != self.active.get(tp):
-                                break
-                            next_offset = await asyncio.to_thread(
-                                self.ingestion.consume,
-                                self.feed,
-                                tp.partition,
-                                record.offset,
-                                record.key,
-                                record.value,
-                            )
-                            self.processed += 1
-                        if generation != self.active.get(tp):
-                            break
-                        await self.client.commit({tp: next_offset})
+                await self._deliver(groups, epoch)
         finally:
             self.active.clear()
             await self.client.stop()
+
+    async def _deliver(
+        self, groups: dict[TopicPartition, list[ConsumerRecord[bytes, bytes]]], epoch: int
+    ) -> None:
+        """各分区轮流落一条，再一次提交该轮所有连续位点。换代时丢弃旧轮确认。"""
+        active = {tp: iter(records) for tp, records in groups.items() if records}
+        while active:
+            offsets: dict[TopicPartition, int] = {}
+            for tp in tuple(active):
+                record = next(active[tp], None)
+                if record is None:
+                    del active[tp]
+                    continue
+                async with self.gate:
+                    if self.stopping or self.epoch != epoch or self.active.get(tp) != epoch:
+                        return
+                    offsets[tp] = await asyncio.to_thread(
+                        self.ingestion.consume,
+                        self.feed,
+                        tp.partition,
+                        record.offset,
+                        record.key,
+                        record.value,
+                    )
+                    self.processed += 1
+            if self.epoch != epoch or any(self.active.get(tp) != epoch for tp in offsets):
+                return
+            if offsets:
+                await self.client.commit(offsets)

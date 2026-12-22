@@ -81,16 +81,12 @@ class CurrentStorageResolver:
             or binding.device.farm_id != identity.wind_farm_id
         ):
             raise ConfigHistoryUnavailableError("historical Device/Farm identity mismatch")
-        registered = {
-            (farm, device, config_id, table_id)
-            for farm, device, config_id, table_id in self._metadata.list_device_bindings()
-        }
-        if (
+        if not self._metadata.has_device_binding(
             identity.wind_farm_id,
             identity.device_id,
             identity.device_config_id,
             binding.point_table_id,
-        ) not in registered:
+        ):
             raise ConfigHistoryUnavailableError("historical semantic pin is not registered")
         return binding
 

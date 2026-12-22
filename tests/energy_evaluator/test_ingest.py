@@ -294,3 +294,74 @@ async def test_late_assignment_does_not_restore_revoked_partition(tmp_path: Path
             assert (saved := position(ledger, feed.source, 0)) is not None and saved[0] == 1
         finally:
             await client.stop()
+
+
+def test_window_state_wire_compatibility() -> None:
+    from dataclasses import asdict
+
+    from energy_evaluator.domain.services.continuous import Meter, Period
+    from energy_evaluator.domain.services.tracking import Window
+
+    window = Window(
+        points={"风速": {"1": 1.5}}, ids={"a": (1, "b")}, meter=Meter(periods=[Period(0, 60, 0)])
+    )
+    expected = json.dumps(asdict(window), separators=(",", ":"), allow_nan=False).encode()
+    assert window.dump() == expected
+    assert Window.restore(expected).dump() == expected
+    window.points["风速"]["1"] = float("nan")
+    with pytest.raises(ValueError):
+        window.dump()
+
+
+@pytest.mark.asyncio
+async def test_partition_commit_rounds(tmp_path: Path) -> None:
+    import asyncio
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, call
+
+    from aiokafka import TopicPartition
+
+    from energy_evaluator.infrastructure.adapters.inbound.kafka import Consumer
+    from tests.energy_evaluator.test_capacity import equipment, payload
+
+    config, feed = equipment(2, "topic")
+    left, right = (TopicPartition("topic", i) for i in range(2))
+
+    def item(device: int, offset: int):
+        name = f"wtg_{device:03}"
+        return SimpleNamespace(
+            offset=offset,
+            key=f"farm:{name}".encode(),
+            value=payload(name, offset, datetime(2026, 1, 1, tzinfo=UTC)),
+        )
+
+    with closing(Ledger(tmp_path / "rounds.db")) as ledger:
+        handler = Ingestion(Tasks(ledger, config, lambda *_: None), "stable")
+        consumer = Consumer(feed, ("localhost:9092",), 8, handler, asyncio.Lock())
+        commit = AsyncMock()
+        consumer.client.commit = commit
+        consumer.active = {left: 0, right: 0}
+        try:
+            await consumer._deliver({left: [item(1, 0), item(1, 1)], right: [item(2, 0)]}, 0)
+            assert commit.await_args_list == [call({left: 1, right: 1}), call({left: 2})]
+            commit.reset_mock()
+            with pytest.raises(ConflictError):
+                await consumer._deliver({left: [item(1, 3)]}, 0)
+            await consumer.on_partitions_revoked({left, right})
+            await consumer._deliver({left: [item(1, 2)]}, 0)
+            commit.assert_not_awaited()
+            assert (saved := position(ledger, feed.source, 0)) and saved[0] == 2
+            assert (saved := position(ledger, feed.source, 1)) and saved[0] == 1
+            consumer.active = {left: consumer.epoch}
+            commit.side_effect = TimeoutError("broker response lost")
+            with pytest.raises(TimeoutError, match="broker response lost"):
+                await consumer._deliver({left: [item(1, 2), item(1, 3)]}, consumer.epoch)
+            commit.assert_awaited_once_with({left: 3})
+            assert (saved := position(ledger, feed.source, 0)) and saved[0] == 3
+            commit.side_effect = None
+            await consumer._deliver({left: [item(1, 2), item(1, 3)]}, consumer.epoch)
+            assert commit.await_args_list[-2:] == [call({left: 3}), call({left: 4})]
+            assert (saved := position(ledger, feed.source, 0)) and saved[0] == 4
+        finally:
+            await consumer.client.stop()

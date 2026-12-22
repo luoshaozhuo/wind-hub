@@ -2,7 +2,7 @@
 
 import asyncio
 import os
-import subprocess
+import signal
 import sys
 from contextlib import closing
 from datetime import UTC, datetime
@@ -27,7 +27,7 @@ pytestmark = [
     pytest.mark.docker,
 ]
 BASE = datetime(2026, 1, 1, tzinfo=UTC)
-CUTS = {"transaction": (26, 26), "durable": (27, 26), "confirmed": (27, 27)}
+CUTS = {"transaction": (26, 26), "durable": (27, 26), "confirmed": (27, 27), "external": (27, 26)}
 
 
 async def consume(path: Path, broker: str, topic: str, cut: str) -> None:
@@ -51,6 +51,9 @@ async def consume(path: Path, broker: str, topic: str, cut: str) -> None:
             async def observed(offsets: dict[TopicPartition, int]) -> None:
                 if offsets.get(fast) == 27 and cut == "durable":
                     os._exit(76)
+                if offsets.get(fast) == 27 and cut == "external":
+                    path.with_suffix(".ready").touch(exist_ok=False)
+                    await asyncio.Event().wait()
                 await commit(offsets)
                 if offsets.get(fast) == 27 and cut == "confirmed":
                     os._exit(76)
@@ -106,7 +109,7 @@ async def scenario(broker: str, root: Path, cut: str) -> list[bytes]:
     async with AIOKafkaProducer(bootstrap_servers=broker, acks="all") as producer:
 
         async def send(partition: int, start: int, end: int) -> None:
-            device = f"wtg_{partition+1:03}"
+            device = f"wtg_{partition + 1:03}"
             for i in range(start, end):
                 reply = await producer.send_and_wait(
                     topic,
@@ -118,21 +121,29 @@ async def scenario(broker: str, root: Path, cut: str) -> list[bytes]:
 
         await send(0, 0, 27)
         if cut in CUTS:
-            result = await asyncio.to_thread(
-                subprocess.run,
-                [
-                    sys.executable,
-                    "-m",
-                    "tests.energy_evaluator.test_crash",
-                    str(path),
-                    broker,
-                    topic,
-                    cut,
-                ],
-                timeout=90,
-                check=False,
+            child = await asyncio.create_subprocess_exec(
+                sys.executable,
+                "-m",
+                "tests.energy_evaluator.test_crash",
+                str(path),
+                broker,
+                topic,
+                cut,
             )
-            assert result.returncode == 76
+            try:
+                async with asyncio.timeout(90):
+                    if cut == "external":
+                        while not path.with_suffix(".ready").exists():
+                            assert child.returncode is None
+                            await asyncio.sleep(0.05)
+                        child.kill()
+                        assert await child.wait() == -signal.SIGKILL
+                    else:
+                        assert await child.wait() == 76
+            finally:
+                if child.returncode is None:
+                    child.kill()
+                    await child.wait()
             local, remote = CUTS[cut]
             with closing(Ledger(path)) as ledger:
                 saved = position(ledger, feed.source, 0)

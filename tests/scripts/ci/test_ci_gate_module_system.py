@@ -691,6 +691,9 @@ print("sample",key)
     assert approved["attestation_sha256"] == digest
     monkeypatch.setenv(gate_review.SECOND, approved["sha256"])
     gate_review.process("verify", root, None, None)
+    with pytest.raises(FileExistsError):
+        gate_review.verify(root, first, second, second)
+    assert not gate._signed_run(root, sha)
     gate_review.verify(root, first, second, tmp_path / "check")
     assert json.loads((tmp_path / "check").read_bytes())["result"] == "PASS"
     assert gate._signed_run(root, sha)

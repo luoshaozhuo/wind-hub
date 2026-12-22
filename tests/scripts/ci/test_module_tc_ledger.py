@@ -547,6 +547,7 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/energy_evaluator/test_evaluation.py::test_violation_cancel_recovery_and_gap",
             "tests/energy_evaluator/test_evaluation.py::test_positive_energy_and_gap",
             "tests/energy_evaluator/test_evaluation.py::test_price_window_boundaries",
+            "tests/energy_evaluator/test_evaluation.py::test_same_meter_overlap_energy",
         ),
         "TC-04": (
             "tests/energy_evaluator/test_history.py::test_history_replay",
@@ -560,6 +561,8 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
         "TC-06": ("tests/energy_evaluator/test_capacity.py::test_capacity_baseline",),
         "TC-07": (
             "tests/energy_evaluator/test_ingest.py::test_recovery",
+            "tests/energy_evaluator/test_ingest.py::test_partition_commit_rounds",
+            "tests/energy_evaluator/test_ingest.py::test_window_state_wire_compatibility",
             "tests/energy_evaluator/test_ingest.py::test_kafka_group_recovers_pending_window",
             "tests/energy_evaluator/test_ingest.py::test_late_assignment_does_not_restore_revoked_partition",
             "tests/energy_evaluator/test_crash.py::test_process_loss_and_retention",

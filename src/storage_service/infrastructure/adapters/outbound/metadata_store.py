@@ -730,6 +730,20 @@ class MetadataStore:
                 db.execute("ROLLBACK")
                 raise
 
+    def has_device_binding(self, farm: str, device: str, config_id: str, table_id: str) -> bool:
+        """按复合键检查当前注册，不在每条消息上构造全场历史清单。"""
+        with self._mutex:
+            return (
+                self._db()
+                .execute(
+                    """SELECT 1 FROM device_binding_pins WHERE wind_farm_id=? AND device_id=?
+                   AND device_config_id=? AND point_table_id=?""",
+                    (farm, device, config_id, table_id),
+                )
+                .fetchone()
+                is not None
+            )
+
     def list_device_bindings(self) -> tuple[tuple[str, str, str, str], ...]:
         """List immutable Farm/Device/semantic ID tuples for grouped history."""
         with self._mutex:

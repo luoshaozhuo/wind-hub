@@ -216,3 +216,27 @@ def test_month_boundary_and_overlapping_clauses() -> None:
     priced = assess(single, 12)
     assert priced.estimated_amount_decimal == "0.02"
     assert not missing.estimated_amount_decimal and not incomplete.estimated_amount_decimal
+
+
+def test_same_meter_overlap_energy() -> None:
+    """同一计量边界、恒定 12 MW，两条款分别覆盖 0–20 和 10–30 分钟。"""
+    from energy_evaluator.domain.services.statistics import Statistics
+
+    stats = Statistics(["duration_s", "violation_energy_kwh"], "ALL")
+    for rule, start in (("a", 0), ("b", 600_000)):
+        end = start + 1_200_000
+        stats.observe(
+            "wt",
+            start,
+            end,
+            "batch",
+            "FAIL",
+            rule,
+            "continuous",
+            "meter",
+            [(start, end, start / 300, end / 300, "common")],
+            {},
+        )
+    stats.finish()
+    assert stats.sums["ALL", "duration_s"] == 1800
+    assert stats.sums["ALL", "violation_energy_kwh"] == 6000

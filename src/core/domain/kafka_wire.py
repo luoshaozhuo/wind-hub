@@ -51,7 +51,11 @@ _POINT_FIELDS = frozenset(
 
 
 def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    result: dict[str, Any] = {}
+    result = dict(pairs)
+    if len(result) == len(pairs):
+        return result
+    # 只在重复键的异常路径定位首个冲突字段。
+    result.clear()
     for key, value in pairs:
         if key in result:
             raise ValueError(f"duplicate JSON member: {key}")
@@ -77,6 +81,8 @@ def _wire_timestamp(text: object) -> int:
 
 
 def decode_value(value_type: object, value: object) -> int | float | bool | str | None:
+    if value_type == "f64" and type(value) is float and math.isfinite(value):
+        return value
     if value is None:
         if value_type is not None:
             raise ValueError("NULL point must have NULL value_type")
@@ -186,6 +192,7 @@ def parse_wide_envelope(raw: bytes) -> ParsedWideEnvelope:
     if not isinstance(records, list) or not records:
         raise ValueError("Kafka points must be a nonempty JSON array")
     by_point: dict[str, dict[str, Any]] = {}
+    previous = b""
     for entry in records:
         if not isinstance(entry, dict) or set(entry) != _POINT_FIELDS:
             raise ValueError("Kafka point must match the seven-field contract")
@@ -196,6 +203,10 @@ def parse_wide_envelope(raw: bytes) -> ParsedWideEnvelope:
         unit = entry["unit"]
         if not isinstance(point_id, str) or not point_id or point_id in by_point:
             raise ValueError("missing or duplicate Kafka point_id")
+        encoded = point_id.encode("utf-8")
+        if encoded <= previous:
+            raise ValueError("Kafka points must be ordered by UTF-8 point_id")
+        previous = encoded
         if not isinstance(quality, str) or quality not in QUALITY_BITS:
             raise ValueError("unknown Kafka point quality")
         if quality == "not_collected":
@@ -217,9 +228,6 @@ def parse_wide_envelope(raw: bytes) -> ParsedWideEnvelope:
             raise ValueError("non-RAW cannot impersonate original bytes")
         decode_value(entry["value_type"], entry["value"])
         by_point[point_id] = entry
-    ordered = sorted(by_point, key=lambda point: point.encode("utf-8"))
-    if [entry["point_id"] for entry in records] != ordered:
-        raise ValueError("Kafka points must be ordered by UTF-8 point_id")
     return ParsedWideEnvelope(
         WideIdentity(
             data["wind_farm_id"],

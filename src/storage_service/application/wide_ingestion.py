@@ -147,7 +147,8 @@ class WideIngestionService:
             )
         if parsed.point_table_id != schema.point_table_id:
             raise ValueError("Kafka point_table_id differs from immutable schema")
-        if parsed.device_type != self._resolver.wide_device_type(identity):
+        device_type = self._resolver.wide_device_type(identity)
+        if parsed.device_type != device_type:
             raise ValueError("Kafka device_type differs from pinned Device identity")
         row = WideRecord.from_parsed(
             parsed,
@@ -155,8 +156,6 @@ class WideIngestionService:
         )
         # Fail before DDL when any physical value is invalid or truncated.
         bind_wide_row(row, schema)
-        # The immutable DeviceModel type is available from the resolved binding.
-        device_type = self._resolver.wide_device_type(identity)
         return _Validated(source, parsed.record_id, row, schema, device_type)
 
     async def _flush(

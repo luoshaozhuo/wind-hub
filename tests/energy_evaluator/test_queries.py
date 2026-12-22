@@ -85,6 +85,11 @@ def test_selection_pages(tmp_path: Path) -> None:
             bucket.incomplete,
             bucket.metrics[0].value,
         ) == (2, 4, 1, 0.5)
+        groups = queries.statistics(rpc.StatisticsQuery(scope=scope, group_by="OBJECT"), grant)
+        assert sorted((b.numerator, b.denominator, b.incomplete) for b in groups.buckets) == [
+            (1, 1, 1),
+            (1, 3, 0),
+        ]
         ledger.review(
             rpc.ReviewRequest(
                 key=page.items[0].key,

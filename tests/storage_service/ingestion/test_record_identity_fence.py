@@ -271,3 +271,18 @@ async def test_capacity_exhaustion_is_not_a_permanent_identity_conflict(
             pass
         else:  # pragma: no cover
             pytest.fail("exhausted metadata volume must fail closed")
+
+
+def test_binding_requires_exact_persistent_identity(tmp_path: Path) -> None:
+    path = tmp_path / "pin.sqlite3"
+    pin = ("farm", "device", "config", "table")
+    with _store(path) as store, sqlite3.connect(path) as writer:
+        assert not store.has_device_binding(*pin)
+        writer.execute("INSERT INTO device_binding_pins VALUES(?,?,?,?)", pin)
+        writer.commit()
+        assert store.has_device_binding(*pin)
+        for i in range(4):
+            assert not store.has_device_binding(*pin[:i], "other", *pin[i + 1 :])
+        writer.execute("DELETE FROM device_binding_pins")
+        writer.commit()
+        assert not store.has_device_binding(*pin)

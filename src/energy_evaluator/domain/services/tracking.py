@@ -1,7 +1,7 @@
 """跟踪规则 v1 的设备采样、事件时间水位和可恢复窗口。"""
 
 import json
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field, fields
 from math import isfinite
 
 from core.domain.kafka_wire import ParsedWideEnvelope, decode_value
@@ -178,7 +178,14 @@ class Window:
         return facts
 
     def dump(self) -> bytes:
-        return json.dumps(asdict(self), separators=(",", ":"), allow_nan=False).encode()
+        """同步编码持久字段，避免对窗口中每条历史采样递归深复制。"""
+
+        def state(value: object) -> dict[str, object]:
+            if not isinstance(value, Window | Meter | Period):
+                raise TypeError(f"unsupported window state: {type(value).__name__}")
+            return {item.name: getattr(value, item.name) for item in fields(value)}
+
+        return json.dumps(self, default=state, separators=(",", ":"), allow_nan=False).encode()
 
     def ingest(self, plan: Tracking | Continuous, row: ParsedWideEnvelope) -> list[Event]:
         if self.device_config_id and self.device_config_id != row.identity.device_config_id:

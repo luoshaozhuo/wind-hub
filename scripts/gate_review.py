@@ -321,12 +321,6 @@ def verify(root: Path, first: Path, second: Path, receipt: Path) -> None:
             ):
                 raise ValueError("different approvals")
             process("verify", root, None, None)
-            proof = {key: gate._digest(gate._original(registry, key)) for key in (FIRST, SECOND)}
-            marker = registry / "verified.json"
-            if not marker.exists():
-                _write(marker, proof)
-            elif json.loads(gate._original(registry, marker.name).read_bytes()) != proof:
-                raise ValueError("changed verification record")
     except (OSError, ValueError, TypeError, KeyError, RuntimeError):
         status = "FAIL"
         raise
@@ -342,6 +336,12 @@ def verify(root: Path, first: Path, second: Path, receipt: Path) -> None:
         )
     if status != "PASS":
         raise ValueError(f"independent verification: {status}")
+    proof = {key: gate._digest(gate._original(registry, key)) for key in (FIRST, SECOND)}
+    marker = registry / "verified.json"
+    if not marker.exists():
+        _write(marker, proof)
+    elif json.loads(gate._original(registry, marker.name).read_bytes()) != proof:
+        raise ValueError("changed verification record")
 
 
 def main() -> None:
