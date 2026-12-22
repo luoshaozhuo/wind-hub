@@ -156,3 +156,17 @@ def test_duplicate_nested_wire_member_rejected() -> None:
 
     with pytest.raises(ValueError, match="duplicate JSON member: value"):
         parse_wide_envelope(b'{"points":[{"value":1,"value":2}]}')
+
+
+def test_point_member_order_does_not_change_contract() -> None:
+    payload = _payload()
+    points = payload["points"]
+    assert isinstance(points, list)
+    expected = _decode(payload, _COLUMNS)
+    payload["points"] = [dict(reversed(tuple(point.items()))) for point in points]
+    assert _decode(payload, _COLUMNS) == expected
+    reordered = payload["points"]
+    assert isinstance(reordered, list)
+    reordered[0]["extra"] = reordered[0].pop("unit")
+    with pytest.raises(ValueError, match="seven-field"):
+        _decode(payload, _COLUMNS)

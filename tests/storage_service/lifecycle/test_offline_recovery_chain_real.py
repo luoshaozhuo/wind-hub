@@ -1760,10 +1760,7 @@ async def test_formal_600s_capacity_30x500x10hz(
         evidence = json.dumps(report, sort_keys=True)
         print("\nFORMAL_600S_CAPACITY=" + evidence)
         (tmp_path / "formal_600s_capacity.json").write_text(evidence, encoding="utf-8")
-        assert final_committed == produced == device_count * cycles
-        assert final["persisted"] == final["confirmed"] == produced
-        assert final["points"] == produced * point_count
-        assert final["buffer"] == final["unknown"] == final["conflicts"] == 0
+        # 先冻结截止时刻的确认数和斜率，再做物理核对。迟到的排空不能回填快照。
         _verify_capacity_rows(
             process,
             stack.tdengine_rest,
@@ -1772,6 +1769,10 @@ async def test_formal_600s_capacity_30x500x10hz(
             int(start_time.timestamp()) * 1_000_000,
             cycles,
         )
+        assert final_committed == produced == device_count * cycles
+        assert final["persisted"] == final["confirmed"] == produced
+        assert final["points"] == produced * point_count
+        assert final["buffer"] == final["unknown"] == final["conflicts"] == 0
         assert rates["produced"] >= target_rate
         assert rates["persisted"] >= 0.95 * target_rate
         assert max(rates["backlog"], rates["buffer"]) <= 0.02 * target_rate

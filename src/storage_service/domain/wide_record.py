@@ -35,13 +35,14 @@ class WideRecord:
         cls, parsed: ParsedWideEnvelope, *, physical_points: Sequence[str]
     ) -> WideRecord:
         ordered = tuple(physical_points)
+        physical_ids = set(ordered)
         if (
             not ordered
-            or len(set(ordered)) != len(ordered)
+            or len(physical_ids) != len(ordered)
             or any(not isinstance(point, str) or not point for point in ordered)
         ):
             raise ValueError("physical schema requires unique nonempty point IDs")
-        if set(parsed.points) != set(ordered):
+        if parsed.points.keys() != physical_ids:
             raise ValueError("wide record must contain complete physical point set")
         values: list[int | float | bool | str | None] = []
         qualities: list[int] = []

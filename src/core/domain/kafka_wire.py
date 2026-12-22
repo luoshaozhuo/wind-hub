@@ -37,17 +37,16 @@ _TOP_FIELDS = frozenset(
         "points",
     }
 )
-_POINT_FIELDS = frozenset(
-    {
-        "point_id",
-        "sample_id",
-        "business_point_id",
-        "unit",
-        "quality",
-        "value_type",
-        "value",
-    }
+_POINT_ORDER = (
+    "point_id",
+    "sample_id",
+    "business_point_id",
+    "unit",
+    "quality",
+    "value_type",
+    "value",
 )
+_POINT_FIELDS = frozenset(_POINT_ORDER)
 
 
 def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -192,9 +191,13 @@ def parse_wide_envelope(raw: bytes) -> ParsedWideEnvelope:
     if not isinstance(records, list) or not records:
         raise ValueError("Kafka points must be a nonempty JSON array")
     by_point: dict[str, dict[str, Any]] = {}
+    business = level == WideDataLevel.BUSINESS
+    original = level == WideDataLevel.RAW
     previous = b""
     for entry in records:
-        if not isinstance(entry, dict) or set(entry) != _POINT_FIELDS:
+        if not isinstance(entry, dict) or (
+            tuple(entry) != _POINT_ORDER and entry.keys() != _POINT_FIELDS
+        ):
             raise ValueError("Kafka point must match the seven-field contract")
         point_id = entry["point_id"]
         quality = entry["quality"]
@@ -214,17 +217,17 @@ def parse_wide_envelope(raw: bytes) -> ParsedWideEnvelope:
                 raise ValueError("NOT_COLLECTED must have NULL sample_id/value")
         elif not isinstance(sample_id, str) or not sample_id:
             raise ValueError("collected point must have sample_id")
-        if level == WideDataLevel.BUSINESS:
+        if business:
             if not isinstance(business_id, str) or not business_id:
                 raise ValueError("BUSINESS point needs business_point_id")
             if not isinstance(unit, str) or not unit:
                 raise ValueError("BUSINESS point needs standard unit")
         elif business_id is not None or unit is not None:
             raise ValueError("RAW/PROTOCOL must not invent business metadata")
-        if level == WideDataLevel.RAW and entry["value"] is not None:
+        if original and entry["value"] is not None:
             if entry["value_type"] != "bytes":
                 raise ValueError("RAW must preserve original byte representation")
-        elif level != WideDataLevel.RAW and entry["value_type"] == "bytes":
+        elif not original and entry["value_type"] == "bytes":
             raise ValueError("non-RAW cannot impersonate original bytes")
         decode_value(entry["value_type"], entry["value"])
         by_point[point_id] = entry

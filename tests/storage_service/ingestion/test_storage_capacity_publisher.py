@@ -129,7 +129,8 @@ async def test_storage_capacity_publisher(kafka_stack: tuple[R5Stack, str]) -> N
         linger_ms=5,
         max_batch_size=1048576,
     )
-    pending: set[asyncio.Task[None]] = set()
+    pending: dict[asyncio.Future[RecordMetadata], tuple[float, int]] = {}
+    confirmed_offsets: set[int] = set()
     ack_latencies: list[float] = []
     acknowledged_rows = 0
     published_payload_bytes = 0
@@ -138,15 +139,18 @@ async def test_storage_capacity_publisher(kafka_stack: tuple[R5Stack, str]) -> N
     cpu_start = time.process_time()
     verified_samples = 0
 
-    async def confirm(
-        receipt: asyncio.Future[RecordMetadata], send_started: float, size: int
-    ) -> None:
+    def collect(done: set[asyncio.Future[RecordMetadata]]) -> None:
         nonlocal acknowledged_rows, published_payload_bytes
-        confirmation = await receipt
-        assert confirmation.topic == topic
-        ack_latencies.append(time.perf_counter() - send_started)
-        acknowledged_rows += 1
-        published_payload_bytes += size
+        for receipt in done:
+            confirmation = receipt.result()
+            send_started, size = pending.pop(receipt)
+            assert confirmation.topic == topic and confirmation.partition == 0
+            assert confirmation.offset >= 0 and confirmation.offset not in confirmed_offsets
+            confirmed_offsets.add(confirmation.offset)
+            # 采用观察到回执的时刻，包含入队和调度等待。
+            ack_latencies.append(time.perf_counter() - send_started)
+            acknowledged_rows += 1
+            published_payload_bytes += size
 
     await producer.start()
     started_at = time.monotonic()
@@ -204,16 +208,17 @@ async def test_storage_capacity_publisher(kafka_stack: tuple[R5Stack, str]) -> N
             )
             encoding_seconds += send_started - encoding_start
             enqueue_seconds += time.perf_counter() - send_started
-            pending.add(asyncio.create_task(confirm(receipt, send_started, len(raw))))
+            assert receipt not in pending
+            pending[receipt] = (send_started, len(raw))
             peak_pending = max(peak_pending, len(pending))
             if len(pending) >= max_inflight:
-                done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
-                await asyncio.gather(*done)
-        if pending:
-            await asyncio.gather(*pending)
-            pending = set()
+                done, _ = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+                collect(done)
+        while pending:
+            done, _ = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+            collect(done)
     finally:
-        # 失败时也要有界取消全部发送任务，再停止 producer 和销毁真实服务栈。
+        # 失败时也要有界取消全部在途回执，再停止 producer 和销毁真实服务栈。
         for task in pending:
             task.cancel()
         if pending:
@@ -235,6 +240,9 @@ async def test_storage_capacity_publisher(kafka_stack: tuple[R5Stack, str]) -> N
             "key": "wind_farm_id:device_id",
             "max_inflight": max_inflight,
             "peak_pending_tasks": peak_pending,
+            "unique_ack_offsets": len(confirmed_offsets),
+            "linger_ms": 5,
+            "max_batch_size": 1048576,
         },
         "device_count": _DEVICE_COUNT,
         "cycles_per_device": _CYCLES,

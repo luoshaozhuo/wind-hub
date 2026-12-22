@@ -11,6 +11,8 @@ import pytest
 
 from scripts import ci_gate
 
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
+
 
 @pytest.mark.parametrize(
     ("statement", "verdict"),
