@@ -297,45 +297,51 @@ $$
 
 ## 2.3 生产应用场景与设备接入模式
 
-本设计按两类主要应用业务组织联合验收，但不将 DCEMS、EnergyManager（EM）和 EnergyEvaluator（EE）误认为同类组件。DCEMS 为第三方电厂控制系统，EM 是 wind-hub 控制服务（两条受权控制路径），EE 是在线评价、试验与分析服务。DCEMS 与 EM 对同一设备不得出现未经授权的双主站控制；EE 可与任一控制路径共存，并非替代控制器。统一按冻结契约判断服务启用与许可要求。
+本设计按控制系统分为两类主要生产应用场景：A 为第三方 DCEMS 控制，B 为 wind-hub EnergyManager（EM）控制。两者均须具备 EnergyEvaluator（EE）在线评价能力，且共用 Configuration、Deployment、CLI、Web Server、Web App、Collector、Sink、Storage 等公共能力。EE 消费实际业务值并开展评价、试验和归档，不承担设备控制决策；不依赖选择 DCEMS 或 EM 作为控制源，但所评价的控制行为必须与真实采集反馈相符。
 
-<p class="table-caption">表 2-1 两类应用场景与公共能力</p>
+<p class="table-caption">表 2-1 两类完整生产应用场景</p>
 
-| 场景 | 业务目的与主路径 | 系统级必须验证 |
-|---|---|---|
-| A：DCEMS 电厂运行与控制 | 真实采集 → Collector → NATS/JetStream → Sink → G1 → DCEMS；控制由 DCEMS → G1 → Commander → PLC | 真实 Vendor 许可与协议、AGC/AVC/PFR 等冻结功能、授权与 Fencing、物理执行反馈及再次采集，完整部署、CLI/Web、持久化与恢复 |
-| B：EE 在线评价与分析 | 真实采集 → Collector → NATS/JetStream → Sink → Kafka → EE；Kafka → Storage → TDengine 为并行归档支路 | 在线窗口、试验管理、版本/规则、质量、独立复算、事件、归档、查询、Web/CLI、位点/幂等、容量与恢复 |
+| 场景 | 数据与控制主路径 | 两场景共同的评价与应用链 | 完整验收要求 |
+|---|---|---|---|
+| A：DCEMS + EE | 设备 → Collector → NATS/JetStream → Sink → G1 → DCEMS；DCEMS → G1 → Commander → 设备 → 再采集 | Sink → Kafka → EE；并行 Kafka → Storage → TDengine；CLI / Web Server / Web App | 第三方 Vendor 真实许可、AGC/AVC/PFR 等冻结控制能力、授权与 Fencing、真实执行反馈；同时验证 EE 在线评价、试验、重算、归档和全部公共业务 |
+| B：EM + EE | 设备 → Collector → NATS/JetStream → Sink → Redis → EM → Commander → 设备 → 再采集 | Sink → Kafka → EE；并行 Kafka → Storage → TDengine；CLI / Web Server / Web App | EM 控制周期、逐机 P/Q、控制权限、限值、恢复和真实执行反馈；同时验证 EE 在线评价、试验、重算、归档和全部公共业务 |
 
-两场景共用 Configuration、Deployment、CLI、Web Server、Web App 及按正式配置启用的采集、消息与存储能力。EE 可以与场景 A 同时部署，EM 也可按正式授权配置参与；上述两类为验收视角，不代表两个互斥产品部署包。不得把某场景未启用的服务断言为实际通过，也不得通过拆分场景删除既有强制验收分母。
+两个场景均应从独立部署、配置、设备采集、控制、评价、历史数据、CLI/Web 实际操作、权限、安全、容量、故障恢复直至生产准入完整验收。EE 不得仅因控制链已经通过而免验，控制链也不得以评价结果正确代替设备真实执行反馈。
 
-<p class="table-caption">表 2-2 设备接入模式</p>
+DCEMS 与 EM 是两种控制来源，并非必须互斥安装；共存时必须遵守冻结的设备级授权、控制权隔离与 Fencing 契约，禁止无授权的同设备双主控制，原 FL-EM-COEXIST 等强制用例仍单独保留。两类场景是业务验证维度，不代表可删除任何原有强制用例或发行物。
+
+<p class="table-caption">表 2-2 两类设备接入模式</p>
 
 | 模式 | 设备侧正式边界 | 用途与资格 |
 |---|---|---|
-| 软件仿真 | Gateway G2（PLC 协议映射/服务端）+ Data Generator（物理模型/执行反馈） | 开发、隔离集成、正式软件协议与系统 E2E；真实协议、反馈闭环、故障、容量、权限均须复核 |
-| 真实设备 | 现场 PLC/设备控制器，按正式 Modbus TCP、IEC 104、ADS 等协议配置接入 | 现场生产部署和硬件互操作；替代 G2+DG 的整个模拟 PLC 边界，不在真实 PLC 前额外堆叠 G2 |
+| 软件仿真 | Gateway G2（PLC 工业协议服务与映射）+ Data Generator（物理模型与执行反馈） | 两个控制场景均进行软件仿真完整 E2E、协议、安全、可靠性、容量和恢复验收 |
+| 真实设备 | 现场 PLC/控制器，按已批准的 Modbus TCP、IEC 104、ADS 等协议接入 | 两个控制场景均进行独立现场互操作与部署验收；真实 PLC 替换整个 G2+DG 模拟设备边界，不额外串接 G2 |
 
-两种模式均从独立部署、配置发布、采集、业务计算/控制、CLI/Web 应用一直验收到归档、恢复与观测。软件资格与现场资格分别签发：软件仿真测试通过不自动证明现场可投运；真实硬件资格仍须现场另行核验。
+软件模拟资格与现场实机投运资格分别裁决。软件 E2E 通过不自动证明现场设备兼容；硬件未到场不得豁免已有软件协议资格。
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TB
-  DEV["设备边界：G2+DG 仿真 / 现场 PLC"] --> COL["Collector → NATS → Sink"]
-  COL --> G1["G1 → DCEMS（控制场景）"]
+  DEV["设备侧：G2+DG 仿真 或 真实 PLC"]
+  COL["Collector → NATS/JetStream → Sink"]
+  DEV --> COL
+  COL --> G1["G1 → DCEMS：场景 A 控制"]
+  COL --> RED["Redis → EM：场景 B 控制"]
   G1 --> CMD["Commander"]
-  CMD --> DEV
-  COL --> RED["Redis → EM（可选控制路径）"]
   RED --> CMD
+  CMD --> DEV
   COL --> K["Kafka"]
-  K --> EE["EE 在线评价 → Web Server / Web App"]
-  K --> STO["Storage → TDengine → Web Server / Web App"]
-  CLI["CLI / Deployment / Configuration"] -.-> COL
+  K --> EE["EE：两场景共有的评价"]
+  K --> STO["Storage → TDengine"]
+  EE --> UI["Web Server / Web App"]
+  STO --> UI
+  CTRL["Configuration / Deployment / CLI"] -.-> COL
+  CTRL -.-> UI
 ```
 
-<p class="figure-caption">图 2-1 两类应用与两种 PLC 接入模式的公共链路（逻辑示意）</p>
+<p class="figure-caption">图 2-1 DCEMS+EE 与 EM+EE 两类生产应用及两种设备接入模式</p>
 
-本章只明确场景分类和追溯关系，不降低后文冻结工况、运行规模、双引擎、真实 Vendor、完整 E2E 与独立证据签署条件。
-
+本章是场景说明和验收矩阵的归类修正，不改变后文冻结测试编号、阈值、许可要求、完整 E2E、真实部署和独立证据签署条件。
 
 # 3. 验收边界与分母
 
