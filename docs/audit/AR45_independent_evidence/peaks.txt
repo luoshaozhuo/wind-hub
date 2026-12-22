@@ -1,0 +1,25 @@
+run samples min_MemAvailable_KiB min_SwapFree_KiB max_full_PSI_avg10 OOMKilled_samples
+ar45129f5b91 77 3254924 2078560 0.52 0
+ar456153058f 14 4321296 2092332 0.0 0
+ar458c8655b1 56 3436888 2092000 0.0 0
+ar459fcff6b0 59 3153948 2092340 0.0 0
+ar45c5b94b5e 105 3058084 2092376 0.0 0
+ar45df7907cd 18 3985212 2078588 0.0 0
+ar45e2ec457a 20 3931164 2078576 0.36 0
+service max_MiB max_CPU_percent max_PIDs
+collector-realtime 71.57 100.76 25
+collector-reliable 62.93 80.64 23
+commander 62.01 92.77 23
+configuration 66.64 89.85 23
+data-generator 76.55 89.17 40
+energy-evaluator 95.84 73.18 23
+energy-manager 66.33 71.77 42
+gateway-g1 54.99 10.15 20
+gateway-g2 58.06 51.82 20
+kafka 548.3 103.93 143
+nats 209.9 12.28 10
+redis 18.31 31.87 13
+sink 186.2 97.63 50
+storage 87.67 92.83 31
+tdengine 305.3 103.09 308
+web 107.7 97.88 8

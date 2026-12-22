@@ -1,0 +1,19 @@
+环节	A DCEMS+EE	B EM+EE	证据（raw.zip/log）
+独立装配	PASS	PASS	dcems em dcemsfix emfix change b3change
+配置部署和软件PLC	PARTIAL	PARTIAL	a1 a2 aw b1 b2 b3 bw。G1只在A启动
+三协议及两路采集	PARTIAL	PARTIAL	a2 amatch b3 b3trace。未证明全窗无缺测
+实时Redis	PARTIAL	PARTIAL	a2 blocal b3snap
+可靠JetStream和Sink	PARTIAL	PARTIAL	ajs bjs b3js系列。ACK、重投和积压分别看
+Kafka分流	PARTIAL	PARTIAL	ak adecode3 bk bdecode b3trace
+Storage查询及TD	PARTIAL	PARTIAL	amatch atd b3match b3td2 join
+导出	NOT_EXECUTED	PASS（抽样）	b3export b3zip
+EE任务	FAIL	FAIL	aee bee1 bdiag b3diag b3ee3
+结果持久化与回放	BLOCKED	BLOCKED	无可验事件
+授权控制	BLOCKED	PARTIAL	无许可。B见bagclocal bcalc btasks b2 b3 b3audit2
+独立反馈	BLOCKED	PARTIAL	b3trace b3zip b3snap
+Web与CLI	PARTIAL	PARTIAL	aw bw bcli
+跨场、撤权	PARTIAL	PARTIAL	aw bw 独立浏览器批
+恢复与重启	PARTIAL	FAIL	a1 aw b1 bevents2 b3restart b3ee3
+在线配置更新	NOT_EXECUTED	NOT_EXECUTED	未证实全链原子更新
+正常停机	PARTIAL	PARTIAL	Storage退出0，NATS退出1
+连续600秒	NOT_EXECUTED	NOT_EXECUTED	均未达到全链就绪
