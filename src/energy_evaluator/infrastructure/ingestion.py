@@ -137,67 +137,90 @@ class Ingestion:
         self.execution: ExecutionFeed | None = None
 
     def consume(self, feed: Feed, partition: int, offset: int, key: bytes, raw: bytes) -> int:
+        return self.consume_round(feed, [(partition, offset, key, raw)])[0]
+
+    def consume_round(self, feed: Feed, records: list[tuple[int, int, bytes, bytes]]) -> list[int]:
+        """每分区最多一条，共用一次 FULL 提交。任一异常回滚整轮。"""
+        if not records or len({record[0] for record in records}) != len(records):
+            raise ValueError("分区轮次为空或重复")
+        progress: list[tuple[str, int]] = []
         with self.ledger.lock:
-            cp = position(self.ledger, feed.source, partition)
-            if cp and offset < cp[0]:
-                return cp[0]
-            if cp and offset > cp[0]:
-                raise ConflictError("来源位点不连续")
-            farm = self.tasks.config.farm_id
-            row = decode_business(farm, feed.devices, key, raw)
-            now = row.sample_time_us // 1000
-            state: dict[tuple[str, str], Pending] = {}
-            for item in self.ledger.db.execute(
-                """SELECT p.*,r.basis,r.rule,r.task,r.engine
-                 FROM ee_pending p JOIN ee_rule r ON r.id=p.rule_id
-                 WHERE source=? AND partition_id=?""",
-                (feed.source, partition),
-            ):
-                identity = (item["task_id"], item["object_id"])
-                snapshot = _snapshot(item)
-                if (
-                    identity not in feed.plans
-                    or feed.plans[identity].snapshot != snapshot
-                    or identity in state
-                ):
-                    raise ConflictError("未决窗口与当前规则或来源不符")
-                state[identity] = Pending(
-                    snapshot, identity[1], item["offset_id"], item["until_ms"], item["state"]
-                )
-            facts: list[Fact] = []
-            batch = Batch(digest(farm, feed.source, str(partition), self.config_hash), now, now + 1)
-            for identity, binding in feed.plans.items():
-                task, target = identity
-                if (
-                    binding.plan.source_device != row.identity.device_id
-                    or not self.tasks.states[task].requested
-                ):
-                    continue
-                previous = state.get(identity)
-                events, until, payload = batch.advance(
-                    task, binding.plan, row, previous.state if previous else None
-                )
-                facts.extend(Fact.from_event(binding.snapshot, event) for event in events)
-                state[identity] = Pending(binding.snapshot, target, offset, until, payload)
-            watermark = batch.watermark(cp[1] if cp else -1)
-            if self.execution:
-                for fact in facts:
-                    self.execution.attach(fact, self.config_hash)
-            self.ledger.commit(
-                batch=batch.key,
-                farm=farm,
-                config_hash=self.config_hash,
-                start=batch.start,
-                end=batch.end,
-                facts=tuple(facts),
-                checkpoint=Checkpoint(
-                    feed.source, partition, cp[0] if cp else None, offset + 1, watermark
-                ),
-                pending=tuple(state.values()),
-            )
-            for task, at in batch.progress.items():
+            with self.ledger.write() as db:
+                offsets = [self._append(db, progress, feed, *record) for record in records]
+            for task, at in progress:
                 self.tasks.progress(task, at)
-            return offset + 1
+            return offsets
+
+    def _append(
+        self,
+        db: sqlite3.Connection,
+        progress: list[tuple[str, int]],
+        feed: Feed,
+        partition: int,
+        offset: int,
+        key: bytes,
+        raw: bytes,
+    ) -> int:
+        cp = position(self.ledger, feed.source, partition)
+        if cp and offset < cp[0]:
+            return cp[0]
+        if cp and offset > cp[0]:
+            raise ConflictError("来源位点不连续")
+        farm = self.tasks.config.farm_id
+        row = decode_business(farm, feed.devices, key, raw)
+        now = row.sample_time_us // 1000
+        state: dict[tuple[str, str], Pending] = {}
+        for item in self.ledger.db.execute(
+            """SELECT p.*,r.basis,r.rule,r.task,r.engine
+             FROM ee_pending p JOIN ee_rule r ON r.id=p.rule_id
+             WHERE source=? AND partition_id=?""",
+            (feed.source, partition),
+        ):
+            identity = (item["task_id"], item["object_id"])
+            snapshot = _snapshot(item)
+            if (
+                identity not in feed.plans
+                or feed.plans[identity].snapshot != snapshot
+                or identity in state
+            ):
+                raise ConflictError("未决窗口与当前规则或来源不符")
+            state[identity] = Pending(
+                snapshot, identity[1], item["offset_id"], item["until_ms"], item["state"]
+            )
+        facts: list[Fact] = []
+        batch = Batch(digest(farm, feed.source, str(partition), self.config_hash), now, now + 1)
+        for identity, binding in feed.plans.items():
+            task, target = identity
+            if (
+                binding.plan.source_device != row.identity.device_id
+                or not self.tasks.states[task].requested
+            ):
+                continue
+            previous = state.get(identity)
+            events, until, payload = batch.advance(
+                task, binding.plan, row, previous.state if previous else None
+            )
+            facts.extend(Fact.from_event(binding.snapshot, event) for event in events)
+            state[identity] = Pending(binding.snapshot, target, offset, until, payload)
+        watermark = batch.watermark(cp[1] if cp else -1)
+        if self.execution:
+            for fact in facts:
+                self.execution.attach(fact, self.config_hash)
+        self.ledger.append_batch(
+            db,
+            batch=batch.key,
+            farm=farm,
+            config_hash=self.config_hash,
+            start=batch.start,
+            end=batch.end,
+            facts=tuple(facts),
+            checkpoint=Checkpoint(
+                feed.source, partition, cp[0] if cp else None, offset + 1, watermark
+            ),
+            pending=tuple(state.values()),
+        )
+        progress.extend(batch.progress.items())
+        return offset + 1
 
 
 def seal_task(db: sqlite3.Connection, task_id: str) -> None:

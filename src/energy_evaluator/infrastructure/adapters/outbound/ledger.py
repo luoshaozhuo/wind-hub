@@ -211,33 +211,61 @@ class Ledger:
         pending: tuple[Pending, ...] = (),
     ) -> list[str]:
         """在线批次必须同时写位点，重算批次须已受理并进入运行态。"""
+        with self.write() as db:
+            return self.append_batch(
+                db,
+                batch=batch,
+                farm=farm,
+                config_hash=config_hash,
+                start=start,
+                end=end,
+                facts=facts,
+                checkpoint=checkpoint,
+                pending=pending,
+            )
+
+    def append_batch(
+        self,
+        db: sqlite3.Connection,
+        *,
+        batch: str,
+        farm: str,
+        config_hash: str,
+        start: int,
+        end: int,
+        facts: tuple[Fact, ...],
+        checkpoint: Checkpoint | None,
+        pending: tuple[Pending, ...] = (),
+    ) -> list[str]:
+        """仅追加到调用方持有的写事务，外层提交前不得更新进度或确认 Kafka。"""
+        if db is not self.db or not db.in_transaction:
+            raise RuntimeError("追加批次需要本库活动写事务")
         if not batch or not farm or not config_hash or end <= start:
             raise ValueError("批次参数无效")
-        with self.write() as db:
-            if checkpoint is not None:
-                self._advance(db, checkpoint, farm, pending)
-                db.execute(
-                    """INSERT INTO ee_batch(id,farm_id,mode,
-                    from_ms,to_ms,state,watermark,config_hash)
-                    VALUES(?,?,'ONLINE',?,?,'RUNNING',?,?) ON CONFLICT(id) DO UPDATE SET
-                    from_ms=min(from_ms,excluded.from_ms),to_ms=max(to_ms,excluded.to_ms),
-                    watermark=max(watermark,excluded.watermark) WHERE farm_id=excluded.farm_id
-                    AND mode='ONLINE' AND config_hash=excluded.config_hash AND state='RUNNING'""",
-                    (batch, farm, start, end, checkpoint.watermark, config_hash),
-                )
-            elif pending:
-                raise ValueError("重算不得改变在线未决窗口")
-            mode = "ONLINE" if checkpoint else "REPLAY"
-            if not db.execute(
-                """SELECT 1 FROM ee_batch WHERE id=? AND farm_id=? AND mode=?
-                AND config_hash=? AND state='RUNNING' AND from_ms<=? AND to_ms>=?""",
-                (batch, farm, mode, config_hash, start, end),
-            ).fetchone():
-                raise ConflictError("批次身份或范围冲突")
-            return [
-                self._insert(db, batch, farm, fact, start, end, checkpoint is not None)
-                for fact in facts
-            ]
+        if checkpoint is not None:
+            self._advance(db, checkpoint, farm, pending)
+            db.execute(
+                """INSERT INTO ee_batch(id,farm_id,mode,
+                from_ms,to_ms,state,watermark,config_hash)
+                VALUES(?,?,'ONLINE',?,?,'RUNNING',?,?) ON CONFLICT(id) DO UPDATE SET
+                from_ms=min(from_ms,excluded.from_ms),to_ms=max(to_ms,excluded.to_ms),
+                watermark=max(watermark,excluded.watermark) WHERE farm_id=excluded.farm_id
+                AND mode='ONLINE' AND config_hash=excluded.config_hash AND state='RUNNING'""",
+                (batch, farm, start, end, checkpoint.watermark, config_hash),
+            )
+        elif pending:
+            raise ValueError("重算不得改变在线未决窗口")
+        mode = "ONLINE" if checkpoint else "REPLAY"
+        if not db.execute(
+            """SELECT 1 FROM ee_batch WHERE id=? AND farm_id=? AND mode=?
+            AND config_hash=? AND state='RUNNING' AND from_ms<=? AND to_ms>=?""",
+            (batch, farm, mode, config_hash, start, end),
+        ).fetchone():
+            raise ConflictError("批次身份或范围冲突")
+        return [
+            self._insert(db, batch, farm, fact, start, end, checkpoint is not None)
+            for fact in facts
+        ]
 
     @staticmethod
     def _advance(

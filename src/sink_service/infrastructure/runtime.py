@@ -17,7 +17,6 @@ from typing import Any
 
 from core.application.runtime_reload import RestartRequiredError
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
-
 from sink_service.infrastructure.ipc import wait_response
 from sink_service.infrastructure.ownership import OwnershipJournal
 from sink_service.infrastructure.runtime_config import RuntimeSinkPlan, sink_plan

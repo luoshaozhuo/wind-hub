@@ -346,6 +346,13 @@ async def test_partition_commit_rounds(tmp_path: Path) -> None:
             await consumer._deliver({left: [item(1, 0), item(1, 1)], right: [item(2, 0)]}, 0)
             assert commit.await_args_list == [call({left: 1, right: 1}), call({left: 2})]
             commit.reset_mock()
+            # 第二分区跳号时，第一分区的合法写入也不得残留。
+            with pytest.raises(ConflictError):
+                await consumer._deliver({left: [item(1, 2)], right: [item(2, 3)]}, 0)
+            assert (saved := position(ledger, feed.source, 0)) and saved[0] == 2
+            assert (saved := position(ledger, feed.source, 1)) and saved[0] == 1
+            assert consumer.processed == 3
+            commit.assert_not_awaited()
             with pytest.raises(ConflictError):
                 await consumer._deliver({left: [item(1, 3)]}, 0)
             await consumer.on_partitions_revoked({left, right})

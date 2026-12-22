@@ -4,9 +4,11 @@ import asyncio
 import json
 import os
 import resource
+import sqlite3
 import sys
 import time
-from contextlib import closing
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from statistics import quantiles
@@ -114,11 +116,24 @@ class TimedLedger(Ledger):
         super().__init__(path)
         self.delays: list[float] = []
 
-    def commit(self, **kwargs: Any) -> list[str]:
-        result = super().commit(**kwargs)
-        at = self.start_ms + (time.monotonic() - self.origin) * 1000
-        for fact in kwargs["facts"]:
-            self.delays.append(at - fact.detail.summary.window.end.ToMilliseconds())
+        self._ends: list[int] = []
+
+    @contextmanager
+    def write(self) -> Iterator[sqlite3.Connection]:
+        with self.lock:
+            self._ends.clear()
+            with super().write() as db:
+                yield db
+            # 只有整轮提交成功才计入延迟，回滚不得产生样本。
+            if self._ends:
+                at = self.start_ms + (time.monotonic() - self.origin) * 1000
+                self.delays.extend(at - end for end in self._ends)
+
+    def append_batch(self, db: sqlite3.Connection, **kwargs: Any) -> list[str]:
+        result = super().append_batch(db, **kwargs)
+        self._ends.extend(
+            fact.detail.summary.window.end.ToMilliseconds() for fact in kwargs["facts"]
+        )
         return result
 
 

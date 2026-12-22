@@ -130,25 +130,29 @@ class Consumer(ConsumerRebalanceListener):  # type: ignore[misc]
         """各分区轮流落一条，再一次提交该轮所有连续位点。换代时丢弃旧轮确认。"""
         active = {tp: iter(records) for tp, records in groups.items() if records}
         while active:
-            offsets: dict[TopicPartition, int] = {}
+            partitions: list[TopicPartition] = []
+            records: list[tuple[int, int, bytes, bytes]] = []
             for tp in tuple(active):
                 record = next(active[tp], None)
                 if record is None:
                     del active[tp]
                     continue
-                async with self.gate:
-                    if self.stopping or self.epoch != epoch or self.active.get(tp) != epoch:
-                        return
-                    offsets[tp] = await asyncio.to_thread(
-                        self.ingestion.consume,
-                        self.feed,
-                        tp.partition,
-                        record.offset,
-                        record.key,
-                        record.value,
-                    )
-                    self.processed += 1
+                partitions.append(tp)
+                records.append((tp.partition, record.offset, record.key, record.value))
+            if not records:
+                break
+            async with self.gate:
+                if (
+                    self.stopping
+                    or self.epoch != epoch
+                    or any(self.active.get(tp) != epoch for tp in partitions)
+                ):
+                    return
+                positions = await asyncio.to_thread(
+                    self.ingestion.consume_round, self.feed, records
+                )
+                offsets = dict(zip(partitions, positions, strict=True))
+                self.processed += len(offsets)
             if self.epoch != epoch or any(self.active.get(tp) != epoch for tp in offsets):
                 return
-            if offsets:
-                await self.client.commit(offsets)
+            await self.client.commit(offsets)
