@@ -1,0 +1,5 @@
+﻿编号	状态	命令或位置	根因与处置
+N01	PASS	python -m ruff format --check tests/scripts/ci/test_ci_gate_module_system.py	AR36 第154行格式，原失败，d7051b93c 修复，AST 相同
+N02	FAIL	tests/cross_module/configuration_runtime/test_unavailable_startup.py:179	Sink SIGTERM 退出1，runtime.py:189,214,388 先前 IPC 未决，强杀 reliable，定向复测通过仍保留首败
+N03	PASS_WITH_LIMITATIONS	web_server adapter	执行时未预建 dist，构建后相同入口通过
+N04	BLOCKED	git push	HTTPS 写凭据缺失，随后远端分叉，禁止推送
