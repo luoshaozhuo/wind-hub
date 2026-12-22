@@ -134,6 +134,8 @@ async def test_storage_capacity_publisher(kafka_stack: tuple[R5Stack, str]) -> N
     acknowledged_rows = 0
     published_payload_bytes = 0
     peak_pending = 0
+    encoding_seconds = enqueue_seconds = 0.0
+    cpu_start = time.process_time()
     verified_samples = 0
 
     async def confirm(
@@ -150,6 +152,7 @@ async def test_storage_capacity_publisher(kafka_stack: tuple[R5Stack, str]) -> N
     started_at = time.monotonic()
     try:
         for sequence in range(_DEVICE_COUNT * _CYCLES):
+            encoding_start = time.perf_counter()
             device = _DEVICES[sequence % _DEVICE_COUNT]
             cycle = sequence // _DEVICE_COUNT
             sample_time_us = sample_start_us + cycle * 100_000
@@ -199,6 +202,8 @@ async def test_storage_capacity_publisher(kafka_stack: tuple[R5Stack, str]) -> N
             receipt = await producer.send(
                 topic, key=f"{_WIND_FARM_ID}:{device}".encode(), value=raw
             )
+            encoding_seconds += send_started - encoding_start
+            enqueue_seconds += time.perf_counter() - send_started
             pending.add(asyncio.create_task(confirm(receipt, send_started, len(raw))))
             peak_pending = max(peak_pending, len(pending))
             if len(pending) >= max_inflight:
@@ -219,6 +224,9 @@ async def test_storage_capacity_publisher(kafka_stack: tuple[R5Stack, str]) -> N
     result = {
         "test": "independent Kafka publisher / 500-point complete device rows",
         "storage_started": False,
+        "encoding_and_sample_seconds": encoding_seconds,
+        "enqueue_seconds": enqueue_seconds,
+        "publisher_cpu_seconds": time.process_time() - cpu_start,
         "kafka": {
             "bootstrap_servers": stack.kafka,
             "topic": topic,

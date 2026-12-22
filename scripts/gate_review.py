@@ -1,5 +1,9 @@
 """独立复核席使用 python -m scripts.gate_review，所有目录均在干净工作树外。
 
+独立控制端指定固定、持久、仅复核人可写的 WIND_GATE_AUTHORITY 目录（仓库及证据外）。
+预批新增 run_id（每轮 uuid4().hex）、evidence_root（本轮唯一绝对路径）。同一授权只签一次。
+不得在重试时更换控制目录或清除已用记录。中断后只读检查，重跑重新预批。
+系统阶段以只读方式访问同一受保护目录，复核成功前不得放行。
 预批 plan.json 存在受保护目录，含 SOURCE_SHA、executor、reviewer、runner、approval
 及 runs（29 个 模块.项名 → {command, expected_nodes}）。执行端在证据根提供每项
 <模块.项名>.run.json，含 SOURCE_SHA、key、command、exit、output、report，路径相对根。
@@ -29,6 +33,7 @@ import xml.etree.ElementTree as ET
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 from scripts import ci_gate as gate
 
@@ -39,6 +44,39 @@ SECOND = "WIND_GATE_MANIFEST_SHA256"
 def _write(path: Path, data: dict[str, Any]) -> None:
     with path.open("x", encoding="utf-8") as stream:
         json.dump(data, stream, ensure_ascii=False, sort_keys=True, indent=2)
+
+
+def _binding(scope: dict[str, Any], root: Path) -> str:
+    """授权绑定一次运行和固定工作路径，不能换目录复用采集结果。"""
+    value = scope.get("run_id")
+    if not isinstance(value, str) or scope.get("evidence_root") != str(root):
+        raise ValueError("missing run identity or wrong evidence root")
+    token = UUID(value)
+    if token.version != 4 or value != token.hex:
+        raise ValueError("require canonical random run id")
+    return value
+
+
+def _registry(root: Path, run_id: str) -> Path:
+    """控制端负责目录权限。执行端不从待验包获取受信记录。"""
+    authority = Path(os.environ["WIND_GATE_AUTHORITY"]).resolve(strict=True)
+    if authority.is_relative_to(root) or authority.is_relative_to(gate.REPO_ROOT):
+        raise ValueError("registry must be external")
+    directory = authority / run_id
+    if directory.is_symlink() or root.is_relative_to(directory):
+        raise ValueError("invalid registry path")
+    return directory
+
+
+def _approved(record: dict[str, Any]) -> datetime:
+    """只接受签发器写出的规范 UTC 时间。"""
+    value = record.get("approved_at")
+    if not isinstance(value, str):
+        raise ValueError("missing approval time")
+    stamp = datetime.fromisoformat(value)
+    if stamp.tzinfo != UTC or stamp.isoformat() != value or stamp > datetime.now(UTC):
+        raise ValueError("invalid approval time")
+    return stamp
 
 
 def _index(root: Path, sha: str, plan: dict[str, Any], plan_digest: str) -> str:
@@ -60,6 +98,8 @@ def _index(root: Path, sha: str, plan: dict[str, Any], plan_digest: str) -> str:
             digest, log = gate._digest(report), gate._digest(output)
             if (
                 actual["plan_sha256"] != plan_digest
+                or actual.get("run_id") != plan["run_id"]
+                or actual.get("evidence_root") != str(root)
                 or actual["output_sha256"] != log
                 or actual["report_sha256"] != digest
                 or actual["SOURCE_SHA"] != sha
@@ -104,6 +144,8 @@ def _index(root: Path, sha: str, plan: dict[str, Any], plan_digest: str) -> str:
         reviews[module] = review
     if set(plan["runs"]) != set(runs):
         raise ValueError("unexpected scope")
+    # 所有采集原件核对后才占用本轮授权。并发竞争只能有一个成功者。
+    _registry(root, plan["run_id"]).mkdir(mode=0o700)
     for module, review in reviews.items():
         _write(root / f"{module}.json", review)
     index = root / "attestation.json"
@@ -112,6 +154,8 @@ def _index(root: Path, sha: str, plan: dict[str, Any], plan_digest: str) -> str:
         {
             "SOURCE_SHA": sha,
             "runs": runs,
+            "run_id": plan["run_id"],
+            "evidence_root": str(root),
             "plan_sha256": plan_digest,
             "approval": {k: plan[k] for k in ("executor", "reviewer", "runner", "approval")},
             "reviews": {m: gate._digest(root / f"{m}.json") for m in reviews},
@@ -142,6 +186,8 @@ def process(action: str, root: Path, plan: Path | None, receipt: Path | None) ->
             raise ValueError("independent plan and receipt paths required")
         raw = plan.read_bytes()
         scope = json.loads(raw)
+        run_id = _binding(scope, root)
+        registry = _registry(root, run_id)
         identities = {k: scope[k] for k in ("executor", "reviewer", "runner", "approval")}
         if (
             scope["SOURCE_SHA"] != sha
@@ -180,18 +226,28 @@ def process(action: str, root: Path, plan: Path | None, receipt: Path | None) ->
     if sha != gate._clean_revision():
         raise ValueError("candidate changed")
     if action != "verify" and receipt:
-        _write(
-            receipt,
-            {
-                **identities,
-                "SOURCE_SHA": sha,
-                "variable": name,
-                "sha256": digest,
-                "approved_at": datetime.now(UTC).isoformat(),
-                "plan_sha256": hashlib.sha256(raw).hexdigest(),
-                "attestation_sha256": digest if action == "attest" else os.environ[FIRST],
-            },
-        )
+        now = datetime.now(UTC)
+        if action == "manifest":
+            first = json.loads(gate._original(registry, FIRST).read_bytes())
+            if (
+                first["sha256"] != os.environ[FIRST]
+                or first["plan_sha256"] != hashlib.sha256(raw).hexdigest()
+                or _approved(first) >= now
+            ):
+                raise ValueError("invalid first authorization")
+        approval = {
+            **identities,
+            "run_id": run_id,
+            "evidence_root": str(root),
+            "SOURCE_SHA": sha,
+            "variable": name,
+            "sha256": digest,
+            "approved_at": now.isoformat(),
+            "plan_sha256": hashlib.sha256(raw).hexdigest(),
+            "attestation_sha256": digest if action == "attest" else os.environ[FIRST],
+        }
+        _write(registry / name, approval)
+        _write(receipt, approval)
 
 
 def verify(root: Path, first: Path, second: Path, receipt: Path) -> None:
@@ -204,13 +260,27 @@ def verify(root: Path, first: Path, second: Path, receipt: Path) -> None:
     status = "PASS"
     try:
         index = json.loads(gate._original(root, "attestation.json").read_bytes())
+        run_id = _binding(index, root)
+        registry = _registry(root, run_id)
+        previous = None
         for variable, path, target in (
             (FIRST, first, "attestation.json"),
             (SECOND, second, "modules.json"),
         ):
             expected = os.environ.get(variable)
             actual = gate._digest(gate._original(root, target))
-            authorization = json.loads(path.read_bytes()) if path.is_file() else {}
+            raw = path.read_bytes() if path.is_file() else b""
+            authorization = json.loads(raw) if raw else {}
+            if authorization:
+                stamp = _approved(authorization)
+                if previous is not None and stamp <= previous:
+                    raise ValueError("reversed approval order")
+                previous = stamp
+                if (
+                    _binding(authorization, root) != run_id
+                    or gate._original(registry, variable).read_bytes() != raw
+                ):
+                    raise ValueError("authorization differs from protected original")
             if not expected or not authorization:
                 result = "BLOCKED"
             elif (
@@ -251,6 +321,12 @@ def verify(root: Path, first: Path, second: Path, receipt: Path) -> None:
             ):
                 raise ValueError("different approvals")
             process("verify", root, None, None)
+            proof = {key: gate._digest(gate._original(registry, key)) for key in (FIRST, SECOND)}
+            marker = registry / "verified.json"
+            if not marker.exists():
+                _write(marker, proof)
+            elif json.loads(gate._original(registry, marker.name).read_bytes()) != proof:
+                raise ValueError("changed verification record")
     except (OSError, ValueError, TypeError, KeyError, RuntimeError):
         status = "FAIL"
         raise

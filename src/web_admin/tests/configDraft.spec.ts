@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Buffer } from 'node:buffer'
 import { describe, expect, it, vi } from 'vitest'
 import { resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -47,7 +48,7 @@ describe('isolated Mock SQLite configuration', () => {
     )
     expect(copy.rows).toEqual(base.rows)
     expect(copy.hash).toBe(base.hash)
-    expect(bytesOf(copy)).toEqual(bytesOf(base))
+    expect(Buffer.compare(bytesOf(copy), bytesOf(base))).toBe(0)
     const edited = await saveFarmDraft('draft-unit-test-copy', {
       ...copy.rows,
       device_types: [{ id: 'wind', name: '风电机组' }],
@@ -194,7 +195,7 @@ describe('complete native SQLite restore', () => {
         expect(rows.every((row) => row.id && row.service && row.detail)).toBe(true)
         expect(await previewNativeTasks(database, 'unknown', kind)).toEqual([])
       }
-      expect(bytesOf(database)).toEqual(fixture)
+      expect(Buffer.compare(bytesOf(database), fixture)).toBe(0)
     },
   )
   it.skipIf(release.status !== 0)(
@@ -208,7 +209,7 @@ describe('complete native SQLite restore', () => {
       const imported = await importFarmDraft(farm, fixture.buffer)
       expect(imported.native).toBe(true)
       expect(imported.hash).toBe('363156224ca99c15c5d7114c28ea711887ac82fa8f05c2e4700cc84fbdba8eb0')
-      expect(bytesOf(imported)).toEqual(fixture)
+      expect(Buffer.compare(bytesOf(imported), fixture)).toBe(0)
       expect(imported.tables).toBe(45)
       expect(imported.rows.device_models).toHaveLength(7)
       expect(imported.rows.instances).toHaveLength(15)

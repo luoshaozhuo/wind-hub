@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolve } from 'node:path'
 import { writeFileSync } from 'node:fs'
@@ -507,7 +508,7 @@ describe('authorable native SQLite', () => {
       await validateForExport(file)
       const reopened = await openConfig(file.bytes)
       expect(reopened.hash).toBe(file.hash)
-      expect(reopened.bytes).toEqual(file.bytes)
+      expect(Buffer.compare(reopened.bytes, file.bytes)).toBe(0)
       expect((await getTable(reopened, 'inst_device', 'other', '', 1)).total).toBe(0)
       if (process.env.WINDHUB_QA_EXPORT_PREFIX)
         writeFileSync(

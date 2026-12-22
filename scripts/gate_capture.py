@@ -16,7 +16,7 @@ import subprocess
 from pathlib import Path
 
 from scripts import ci_gate as gate
-from scripts.gate_review import FIRST, SECOND, _write
+from scripts.gate_review import FIRST, SECOND, _binding, _write
 
 
 def capture(root: Path, plan: Path, key: str, argv: list[str]) -> int:
@@ -33,6 +33,7 @@ def capture(root: Path, plan: Path, key: str, argv: list[str]) -> int:
         raise ValueError("invalid execution scope")
     raw = plan.read_bytes()
     scope = json.loads(raw)
+    run_id = _binding(scope, root)
     command = shlex.join(argv)
     approved = scope["runs"][key]
     if (
@@ -52,9 +53,14 @@ def capture(root: Path, plan: Path, key: str, argv: list[str]) -> int:
     env = {
         name: value
         for name, value in os.environ.items()
-        if name not in {FIRST, SECOND, "WIND_GATE_NODE_FILE"}
+        if name not in {FIRST, SECOND, "WIND_GATE_NODE_FILE", "WIND_GATE_AUTHORITY"}
     }
-    env.update(WIND_GATE_KEY=key, WIND_GATE_COMMAND=command, WIND_GATE_REPORT=str(report))
+    env.update(
+        WIND_GATE_RUN_ID=run_id,
+        WIND_GATE_KEY=key,
+        WIND_GATE_COMMAND=command,
+        WIND_GATE_REPORT=str(report),
+    )
     with output.open("xb") as stream:
         try:
             code = subprocess.run(
@@ -73,6 +79,8 @@ def capture(root: Path, plan: Path, key: str, argv: list[str]) -> int:
         {
             "SOURCE_SHA": sha,
             "key": key,
+            "run_id": run_id,
+            "evidence_root": str(root),
             "command": command,
             "exit": code,
             "output": output.name,

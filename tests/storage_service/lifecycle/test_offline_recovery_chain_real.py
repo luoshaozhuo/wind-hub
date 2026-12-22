@@ -822,14 +822,25 @@ async def _prepare_chain(
 # ---------------------------------------------------------------------------
 
 
+@pytest.fixture
+def chain_workspace(tmp_path: Path, volume: dict[str, Any]) -> Path:
+    """pytest 临时区可能与归档同盘，此时使用已通过挂载预检的元数据卷。"""
+    if tmp_path.stat().st_dev != volume["volume_root"].stat().st_dev:
+        return tmp_path
+    workspace = Path(volume["meta_root"]) / "recovery"
+    workspace.mkdir(mode=0o700)
+    return workspace
+
+
 async def test_full_offline_recovery_chain_a_to_e(
     stack: R5Stack,
     target: _Target,
     volume: dict[str, Any],
-    tmp_path: Path,
+    chain_workspace: Path,
     namespace: Path,
 ) -> None:
     """完整停机恢复：A 停机→B 恢复→C 发布→D 启动→E 重放/查询（§8 全表）。"""
+    tmp_path = chain_workspace
     chain = await _prepare_chain(stack, target, volume, tmp_path, namespace)
     config_service: _ConfigService = chain.config_service
     try:
@@ -1146,10 +1157,11 @@ async def test_install_fault_matrix_never_publishes_partial_history(
     stack: R5Stack,
     target: _Target,
     volume: dict[str, Any],
-    tmp_path: Path,
+    chain_workspace: Path,
     namespace: Path,
 ) -> None:
     """复制中断/篡改/目录冲突/卷丢失/位点漂移/目标失联/kill -9 全部拒绝（§5.C/§5.F）。"""
+    tmp_path = chain_workspace
     chain = await _prepare_chain(stack, target, volume, tmp_path, namespace)
     chain.config_service.stop()
     base_kwargs: dict[str, Any] = {
@@ -1296,9 +1308,10 @@ async def test_install_fault_matrix_never_publishes_partial_history(
 
 
 async def test_old_instance_drain_timeout_never_claims_safety(
-    stack: R5Stack, volume: dict[str, Any], tmp_path: Path, namespace: Path
+    stack: R5Stack, volume: dict[str, Any], chain_workspace: Path, namespace: Path
 ) -> None:
     """TDengine 原生写挂起时停机：未确认记录不得提交、尾部留存 Kafka（§5.A）。"""
+    tmp_path = chain_workspace
     suffix = uuid4().hex[:8]
     topic = f"drain-{suffix}"
     group = f"grp-drain-{suffix}"
@@ -1538,9 +1551,10 @@ def _verify_capacity_rows(
 
 
 async def test_formal_600s_capacity_30x500x10hz(
-    stack: R5Stack, volume: dict[str, Any], tmp_path: Path, namespace: Path
+    stack: R5Stack, volume: dict[str, Any], chain_workspace: Path, namespace: Path
 ) -> None:
     """正式 600 秒工况：真实 serve 消费写入，每 30 秒采样吞吐/位点/积压/资源。"""
+    tmp_path = chain_workspace
     suffix = uuid4().hex[:8]
     topic = f"capacity-{suffix}"
     group = f"grp-cap-{suffix}"

@@ -29,9 +29,14 @@ def volume() -> Iterator[dict[str, Any]]:
     需要可挂载命名空间（`unshare -rm` 下执行）；无法挂载时按 NOT_RUN 跳过，
     不以同一文件系统冒充独立卷。
     """
-    meta_root = Path(f"/tmp/sb-final-meta-{uuid4().hex}")
+    meta_base = Path(os.getenv("WIND_TEST_META_ROOT", "/tmp")).resolve(strict=True)
+    archive_base = Path(os.getenv("WIND_TEST_ARCHIVE_ROOT", str(Path.home() / "wind-hub-testdata")))
+    archive_base.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if meta_base.stat().st_dev == archive_base.stat().st_dev:
+        pytest.skip("NOT_RUN: archive volume is not a separate filesystem")
+    meta_root = meta_base / f"sb-final-meta-{uuid4().hex}"
     meta_root.mkdir(mode=0o700)
-    volume_root = Path.home() / "wind-hub-testdata" / f"archive-{uuid4().hex}" / "primary"
+    volume_root = archive_base / f"archive-{uuid4().hex}" / "primary"
     volume_root.mkdir(parents=True, mode=0o700)
     mountpoint = meta_root / "identity_archive"
     mountpoint.mkdir(mode=0o700)
@@ -57,6 +62,10 @@ def volume() -> Iterator[dict[str, Any]]:
 
     def provision(meta_dir: Path) -> None:
         """给另一个元数据目录供给独立归档卷（同扩展设备挂载点）。"""
+        if meta_dir.stat().st_dev == volume_root.stat().st_dev:
+            pytest.fail(
+                "metadata and archive share a device; use --basetemp on the metadata device"
+            )
         source = volume_root.parent / f"vol-{uuid4().hex[:8]}"
         source.mkdir(parents=True, mode=0o700)
         target = meta_dir / "identity_archive"
@@ -70,6 +79,8 @@ def volume() -> Iterator[dict[str, Any]]:
         if result.returncode != 0:
             raise RuntimeError(f"cannot provision archive volume: {result.stderr}")
         mounts.append(target)
+        if target.stat().st_dev != source.stat().st_dev:
+            pytest.fail("archive mount does not match its provisioned device")
 
     try:
         yield {

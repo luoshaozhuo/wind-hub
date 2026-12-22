@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -104,7 +105,7 @@ describe('configuration relationship map', () => {
     const bytes = releaseFixtureBytes()
     const saved = bytes.slice()
     await readGraphDictionary(bytes)
-    expect(bytes).toEqual(saved)
+    expect(Buffer.compare(bytes, saved)).toBe(0)
     const child = await related(file, 'inst_sink', { target_type: 'gateway' }, false)
     expect(child?.columns.find((c) => c.name === 'gateway_id')?.reference).toEqual([
       'task_gateway',
@@ -423,7 +424,7 @@ describe('configuration relationship map', () => {
       await expect(editPointBatch(prior, [keyB, keyA], { set: 'set_b' })).rejects.toThrow(
         '目标测点集已有同名测点',
       )
-      expect(prior.bytes).toEqual(firstBytes)
+      expect(Buffer.compare(prior.bytes, firstBytes)).toBe(0)
       expect((await related(prior, 'pt_point', second, true))?.previous?.address).toBe(20)
       await expect(editPointBatch(prior, [keyA], { set: 'absent' })).rejects.toThrow(
         '目标测点集不存在',

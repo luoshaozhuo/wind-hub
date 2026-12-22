@@ -11,7 +11,8 @@ import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -390,6 +391,22 @@ def _write_runner_report(report: Path, label: str, returncode: int, reason: str)
     ET.ElementTree(root).write(report, encoding="utf-8", xml_declaration=True)
 
 
+@contextmanager
+def _workspace(label: str) -> Iterator[str]:
+    """诊断原件直接写入仓库外独占目录，即使运行器中断也不随临时目录删除。"""
+    value = os.environ.get("WIND_GATE_DIAGNOSTICS")
+    if value:
+        base = Path(value).resolve(strict=True)
+        if base.is_relative_to(REPO_ROOT) or not base.is_dir():
+            raise ValueError("diagnostics require an external directory")
+        path = tempfile.mkdtemp(prefix=label + "-", dir=base)
+        print(f"diagnostic evidence: {path}", flush=True)
+        yield path
+    else:
+        with tempfile.TemporaryDirectory(prefix="ci-gate-") as tmp:
+            yield tmp
+
+
 def _run_pytest_verdict(
     label: str,
     paths: Sequence[str],
@@ -400,7 +417,7 @@ def _run_pytest_verdict(
     output: str | None = None,
 ) -> tuple[str, dict[str, int]]:
     """运行 pytest 并返回严格裁决与计数。"""
-    with tempfile.TemporaryDirectory(prefix="ci-gate-") as tmp:
+    with _workspace("pytest") as tmp:
         report = Path(tmp) / "junit.xml"
         command = _python_module("pytest", *paths, "-q", "--junitxml", str(report))
         if marker:
@@ -416,6 +433,8 @@ def _run_pytest_verdict(
         except (FileNotFoundError, ET.ParseError) as exc:
             reason = "missing" if isinstance(exc, FileNotFoundError) else "malformed"
             print(f"pytest exit={completed.returncode}, JUnit {reason}: {label}", flush=True)
+            if report.exists():
+                report.rename(report.with_suffix(".original.xml"))
             _write_runner_report(report, label, completed.returncode, reason)
             verdict, counts = verdict_from_junit(report)
         if (
@@ -426,6 +445,7 @@ def _run_pytest_verdict(
                 or (completed.returncode == 5 and verdict == "NOT_RUN")
             )
         ):
+            shutil.copyfile(report, report.with_suffix(".original.xml"))
             _write_runner_report(report, label, completed.returncode, "exit_mismatch")
             verdict, counts = verdict_from_junit(
                 report, blocked_failure_prefixes=blocked_failure_prefixes
@@ -682,6 +702,22 @@ def _plan(module: str) -> dict[str, list[list[str]]]:
     return plan
 
 
+def _stage_env(node_file: str | None) -> dict[str, str]:
+    """从项目与已安装依赖加载模块，不继承外部监测工具的导入目录。"""
+    env = dict(os.environ)
+    env["PYTHONPATH"] = os.pathsep.join((str(REPO_ROOT), str(REPO_ROOT / "src")))
+    for name in (
+        "WIND_GATE_NODE_FILE",
+        "WIND_GATE_AUTHORITY",
+        "WIND_GATE_MANIFEST_SHA256",
+        "WIND_GATE_ATTESTATION_SHA256",
+    ):
+        env.pop(name, None)
+    if node_file:
+        env["WIND_GATE_NODE_FILE"] = node_file
+    return env
+
+
 def _stage(
     root: Path, module: str, source: str, stage: str, commands: list[list[str]], *, execute: bool
 ) -> str:
@@ -708,7 +744,7 @@ def _stage(
                         stdout=out,
                         stderr=subprocess.STDOUT,
                         check=False,
-                        env=dict(os.environ, WIND_GATE_NODE_FILE=node_file) if ledger else None,
+                        env=_stage_env(node_file if ledger else None),
                     ).returncode
                 except OSError as exc:
                     out.write(str(exc).encode())
@@ -843,7 +879,7 @@ def module_gate(module: str, part: str, record: Path | None, review: Path | None
                 for v in data.values()
             ):
                 raise ValueError("use a fresh manifest for a new run")
-    with tempfile.TemporaryDirectory() as tmp:
+    with _workspace(module) as tmp:
         root = (
             Path(tempfile.mkdtemp(prefix=module + "-", dir=record.parent)) if record else Path(tmp)
         )
@@ -890,6 +926,41 @@ def _verified_manifest(path: Path) -> dict[str, dict[str, str]]:
         return {}
 
 
+def _signed_run(root: Path, source: str) -> bool:
+    """正式准入同时要求控制端已回读两份授权，不能只靠执行环境变量。"""
+    try:
+        index = json.loads(_original(root, "attestation.json").read_bytes())
+        run_id = index["run_id"]
+        if (
+            not isinstance(run_id, str)
+            or len(run_id) != 32
+            or any(c not in "0123456789abcdef" for c in run_id)
+        ):
+            return False
+        registry = Path(os.environ["WIND_GATE_AUTHORITY"]).resolve(strict=True) / run_id
+        if (
+            registry.is_symlink()
+            or registry.is_relative_to(root)
+            or registry.is_relative_to(REPO_ROOT)
+        ):
+            return False
+        proof = json.loads(_original(registry, "verified.json").read_bytes())
+        for key in ("WIND_GATE_ATTESTATION_SHA256", "WIND_GATE_MANIFEST_SHA256"):
+            raw = _original(registry, key).read_bytes()
+            record = json.loads(raw)
+            if (
+                proof[key] != hashlib.sha256(raw).hexdigest()
+                or record["sha256"] != os.environ[key]
+                or record["SOURCE_SHA"] != source
+                or record["run_id"] != run_id
+                or record["evidence_root"] != str(root)
+            ):
+                return False
+        return True
+    except (KeyError, OSError, ValueError, TypeError):
+        return False
+
+
 def system_gate(part: str, modules_manifest: Path | None) -> bool:
     """执行系统生产准入门禁（B）。模块 PASS 不会自动触发系统 PASS。"""
     keys: dict[str, str] = {}
@@ -925,6 +996,7 @@ def system_gate(part: str, modules_manifest: Path | None) -> bool:
             source
             and source == _clean_revision()
             and modules_manifest
+            and _signed_run(modules_manifest.resolve().parent, source)
             and _modules_accepted(data, source, modules_manifest.resolve().parent)
         )
         keys["ALL_MODULES_ACCEPTED"] = "YES" if accepted else "NO"

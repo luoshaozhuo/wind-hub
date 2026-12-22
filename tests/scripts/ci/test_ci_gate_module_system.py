@@ -151,9 +151,9 @@ def test_every_module_has_a_suite_mapping() -> None:
     assert set(ci_gate.MODULE_SUITES) == expected
     for module, suites in ci_gate.MODULE_SUITES.items():
         for suite in suites:
-            assert (
-                Path(suite).is_file() if module == "web_server" else Path(suite).is_dir()
-            ), f"{module}: missing suite {suite}"
+            assert Path(suite).is_file() if module == "web_server" else Path(suite).is_dir(), (
+                f"{module}: missing suite {suite}"
+            )
 
 
 # ---------------------------------------------------------------------------
@@ -579,6 +579,9 @@ def test_independent_seals_and_replay(tmp_path: Path, monkeypatch: pytest.Monkey
     root = tmp_path / "evidence"
     root.mkdir()
     first, second = tmp_path / "first", tmp_path / "second"
+    authority = tmp_path / "authority"
+    authority.mkdir()
+    monkeypatch.setenv("WIND_GATE_AUTHORITY", str(authority))
     plan = tmp_path / "approved.json"
     monkeypatch.setattr(gate, "_clean_revision", lambda: sha)
     monkeypatch.setenv("WIND_GATE_SOURCE", sha)
@@ -612,6 +615,8 @@ print("sample",key)
                 "reviewer": "review",
                 "runner": "isolated",
                 "approval": "example",
+                "run_id": "0123456789ab4def8123456789abcdef",
+                "evidence_root": str(root.resolve()),
                 "runs": runs,
             }
         )
@@ -632,6 +637,14 @@ print("sample",key)
     assert not first.exists()
     log.write_bytes(original)
     gate_review.process("attest", root, plan, first)
+    import shutil
+
+    duplicate = tmp_path / "duplicate"
+    shutil.copytree(root, duplicate)
+    with pytest.raises(ValueError):
+        gate_review.process("attest", duplicate, plan, tmp_path / "rescoped")
+    with pytest.raises(FileExistsError):
+        gate_review.process("attest", root, plan, tmp_path / "second-issue")
     index = root / "attestation.json"
     manifest = root / "modules.json"
     digest = json.loads(first.read_bytes())["sha256"]
@@ -680,6 +693,23 @@ print("sample",key)
     gate_review.process("verify", root, None, None)
     gate_review.verify(root, first, second, tmp_path / "check")
     assert json.loads((tmp_path / "check").read_bytes())["result"] == "PASS"
+    assert gate._signed_run(root, sha)
+    original_first = first.read_bytes()
+    for number, invalid in enumerate(
+        (None, "bad", approved["approved_at"], "2000-01-01T00:00:00+00:00")
+    ):
+        mutated = json.loads(original_first)
+        if invalid is None:
+            del mutated["approved_at"]
+        else:
+            mutated["approved_at"] = invalid
+        first.write_text(json.dumps(mutated))
+        rejected = tmp_path / f"bad-time-{number}"
+        with pytest.raises(ValueError):
+            gate_review.verify(root, first, second, rejected)
+        assert json.loads(rejected.read_bytes())["result"] == "FAIL"
+    first.write_bytes(original_first)
+    gate_review.verify(root, first, second, tmp_path / "readonly-recheck")
     with pytest.raises(ValueError):
         gate_review.verify(root, second, first, tmp_path / "swapped")
     assert json.loads((tmp_path / "swapped").read_bytes())["result"] == "FAIL"
@@ -742,3 +772,21 @@ def test_release_single_inventory_and_worst_verdict(
     (tmp_path / "duplicate.json").write_text(json.dumps(inventory))
     with pytest.raises(ValueError, match="one full"):
         gate_nodes.reconcile(tmp_path, "sha")
+
+
+def test_diagnostic_artifacts_survive_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("WIND_GATE_DIAGNOSTICS", str(tmp_path))
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path / "observer"))
+    monkeypatch.setenv("WIND_GATE_AUTHORITY", str(tmp_path / "authority"))
+    child = ci_gate._stage_env(None)
+    assert "observer" not in child["PYTHONPATH"]
+    assert "WIND_GATE_AUTHORITY" not in child
+    with pytest.raises(InterruptedError), ci_gate._workspace("web_admin") as folder:
+        report = Path(folder) / "tests-0.xml"
+        report.write_bytes(b"<partial")
+        raise InterruptedError
+    assert report.read_bytes() == b"<partial"
+    with ci_gate._workspace("web_admin") as other:
+        assert Path(other) != report.parent

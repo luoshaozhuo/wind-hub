@@ -70,7 +70,7 @@ def test_legal_transitions(
     validate_transition(previous, current, outcome)
 
 
-@pytest.mark.parametrize("state", list(TERMINAL_STATES))
+@pytest.mark.parametrize("state", sorted(TERMINAL_STATES, key=lambda state: state.name))
 def test_terminal_states_have_no_outgoing_transitions(state: CommandState) -> None:
     with pytest.raises(CommandStateError):
         validate_transition(state, CommandState.FAILED, CommandOutcome.CONFIRMED_FAILURE)

@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import initSqlJs from 'sql.js'
 import previous21 from '../src/native-config/template-2.1.0.sql?raw'
 import { resolve } from 'node:path'
@@ -51,7 +52,7 @@ describe('release baseline for 2.3.0', () => {
     const reopened = await openConfig(working.bytes)
     expect(reopened.farms).toEqual([{ id: 'release_qa', name: 'Release QA' }])
     await validateForExport(reopened)
-    expect(original.bytes).toEqual(releaseFixtureBytes())
+    expect(Buffer.compare(original.bytes, releaseFixtureBytes())).toBe(0)
   })
 
   it('preserves both released 2.1.0 schema shapes and their original bytes', async () => {
