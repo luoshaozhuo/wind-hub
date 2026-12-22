@@ -698,7 +698,7 @@ def _plan(module: str) -> dict[str, list[list[str]]]:
                 )
             ]
         if module == "web_server":
-            plan["adapter"] = [["npm", "run", "test:e2e:real"]]
+            plan["adapter"] = [["npm", "run", "build"], ["npm", "run", "test:e2e:real"]]
     return plan
 
 

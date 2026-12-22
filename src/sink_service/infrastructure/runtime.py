@@ -17,7 +17,8 @@ from typing import Any
 
 from core.application.runtime_reload import RestartRequiredError
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
-from sink_service.infrastructure.ipc import read_response, wait_response
+
+from sink_service.infrastructure.ipc import wait_response
 from sink_service.infrastructure.ownership import OwnershipJournal
 from sink_service.infrastructure.runtime_config import RuntimeSinkPlan, sink_plan
 from sink_service.infrastructure.worker_process import (
@@ -46,6 +47,7 @@ class _Child:
     generation: str
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     uncertain_request_id: str = ""
+    reader: asyncio.Task[dict[str, Any]] | None = None
     pending_command: str = ""
     pending_new_hash: str = ""
     status: dict[str, Any] = field(default_factory=dict)
@@ -179,15 +181,38 @@ class SinkRuntime:
             self.record("WORKER_START_FAILED", role, "ERROR")
             raise
 
-    async def _reap_uncertain(self, child: _Child) -> None:
+    @staticmethod
+    async def _receive(child: _Child, timeout: float) -> dict[str, Any]:
+        """调用方取消后保留唯一读者，避免两个线程争抢同一帧。"""
+        if child.reader is None:
+            child.reader = asyncio.create_task(wait_response(child.connection, timeout))
+        try:
+            response = await asyncio.shield(child.reader)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            child.reader = None
+            raise
+        child.reader = None
+        return response
+
+    async def _reap_uncertain(self, child: _Child, deadline: float | None = None) -> None:
         if not child.uncertain_request_id:
             return
         if not child.process.is_alive():
             child.error = "worker exited with an unresolved IPC operation"
             return
-        if not await asyncio.to_thread(child.connection.poll, 0):
+        if deadline is None and child.reader is not None and not child.reader.done():
             raise RuntimeError("prior Sink IPC operation remains unsettled")
-        response = await asyncio.to_thread(read_response, child.connection)
+        try:
+            response = await self._receive(
+                child, 0 if deadline is None else max(0, deadline - time.monotonic())
+            )
+        except TimeoutError as exc:
+            # 原读者可能只持有监督轮询的短时限。停机可使用剩余预算等同一请求。
+            if deadline is None or deadline <= time.monotonic():
+                raise RuntimeError("prior Sink IPC operation remains unsettled") from exc
+            response = await self._receive(child, deadline - time.monotonic())
         if response.get("request_id") != child.uncertain_request_id:
             raise RuntimeError("Sink worker IPC response association mismatch")
         child.uncertain_request_id = ""
@@ -211,7 +236,9 @@ class SinkRuntime:
         timeout: float = 10.0,
     ) -> dict[str, Any]:
         async with child.lock:
-            await self._reap_uncertain(child)
+            deadline = time.monotonic() + timeout if command == "SHUTDOWN" else None
+            async with asyncio.timeout(timeout if deadline is not None else None):
+                await self._reap_uncertain(child, deadline)
             if not child.process.is_alive():
                 raise RuntimeError(f"Sink {child.role} process has terminated")
             if child.generation != self.plan.config_hash and command not in ("REPIN", "SHUTDOWN"):
@@ -233,14 +260,12 @@ class SinkRuntime:
             child.pending_command = command
             child.pending_new_hash = new_hash
             await asyncio.wait_for(
-                asyncio.to_thread(child.connection.send_bytes, encoded), timeout=2.0
+                asyncio.to_thread(child.connection.send_bytes, encoded),
+                timeout=2.0 if deadline is None else min(2.0, deadline - time.monotonic()),
             )
-            try:
-                response = await wait_response(child.connection, timeout)
-            except TimeoutError:
-                # Do not re-issue a side-effecting command until its original
-                # response has been reaped. UNKNOWN is not confirmed failure.
-                raise
+            remaining = timeout if deadline is None else deadline - time.monotonic()
+            async with asyncio.timeout(remaining if deadline is not None else None):
+                response = await self._receive(child, remaining)
             if response.get("request_id") != request_id:
                 raise RuntimeError("Sink IPC request correlation mismatch")
             child.uncertain_request_id = ""
