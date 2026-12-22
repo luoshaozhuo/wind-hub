@@ -304,6 +304,19 @@ def prepare(output: Path, *, manager: bool) -> None:
         supply_control_world(db)
         provision(db, feedback_points={"iec104": "active_power", "ads": "active_power"})
         _plant(db, manager)
+        # 出站身份由接收服务校验，不能复用 Gateway 自己的入站凭据。
+        for field, receiver in (("target", "COMMANDER"), ("simulation", "GENERATOR")):
+            path = f"$.{field}.token_env"
+            db.execute(
+                """UPDATE task_gateway SET control=json_set(control, ?, ?)
+                   WHERE enabled=1 AND json_extract(control, ?) = ?""",
+                (
+                    path,
+                    f"WIND_HUB_{receiver}_GATEWAY_TOKEN",
+                    path,
+                    f"WIND_HUB_GATEWAY_{receiver}_TOKEN",
+                ),
+            )
         _business_delivery(db)
         if (
             db.execute("""UPDATE task_collector SET interval_ms=100 WHERE enabled=1

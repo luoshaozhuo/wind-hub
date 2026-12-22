@@ -48,7 +48,14 @@ def test_functional_world(tmp_path: Path, manager: bool) -> None:
     for gateway, count in (
         [("gateway-g2", 7)] if manager else [("gateway-g1", 3), ("gateway-g2", 7)]
     ):
-        assert len(build_gateway_runtime(source(pb.SERVICE_GATEWAY, gateway)).servers) == count
+        servers = build_gateway_runtime(source(pb.SERVICE_GATEWAY, gateway)).servers
+        assert len(servers) == count
+        for server in servers.values():
+            control = server.settings.control
+            if control.target.endpoint:
+                assert control.target.token_env == "WIND_HUB_COMMANDER_GATEWAY_TOKEN"
+            if control.simulation:
+                assert control.simulation.token_env == "WIND_HUB_GENERATOR_GATEWAY_TOKEN"
     _, history, _ = current_storage_config(source(pb.SERVICE_STORAGE, "storage-main"))
     assert history.kafka_topic == "windhub-history"
     commands_plan = commander_plan(source(pb.SERVICE_COMMANDER, "commander-main"))
