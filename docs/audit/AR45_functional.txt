@@ -1,0 +1,59 @@
+AR45 双场景独立复测委托
+
+基线 6d281eb9490effe6f337420d4cc49646d54ac0be，候选 30df8b5243c073ec041080d6d7e90741a2d81bea。
+在 feat/system-implementation-20261218 核对当前 HEAD 与候选差异。若有新增代码先核对并重新绑定被测 SHA。
+遵循冻结 v1_1、验收索引和 AR44 功能优先要求。不修改生产代码、设计、门禁、阈值或旧证据。
+仅允许最小夹具修复，单独记录后重测。禁止新建分支、PR、合并或强推。
+
+一、离线基线
+Python 3.12，仓库根目录执行。RUN_ROOT 为本轮私有目录，两个子目录尚不存在。
+export PYTHONPATH="$PWD/src:$PWD"
+python -m pytest -q tests/cross_module/test_joint_runtime.py tests/cross_module/test_functional_worlds.py
+python -m pytest -q tests/scripts/ci/test_module_tc_ledger.py
+python -m tests.support.functional_worlds dcems "$RUN_ROOT/dcems"
+python -m tests.support.functional_worlds em "$RUN_ROOT/em"
+
+仅使用退出码为零且已有 config_hash.txt 的输出。数据库为 configuration.sqlite3，A 另有 data.json。
+离线每个场景推进 12000 个物理步，每台机组检查 6000 个 100 ms 采样。30 s 降阶跃仅核验内部
+delay_s 判据，60 s 反向阶跃在该模拟风况不适用。保留 settling_time_s 超时和所有不适用结果。
+内部规则来自 AR44 ee3.py，不替代正式依据。44-01 要全树收集，44-06 按调用子目录收集
+STORAGE_WIDE_RESULT。本轮不启动容量压测。原 INT、EM、D12 专项及正式授权要求不变。
+
+二、隔离部署
+A 和 B 严格串行，独立网络、项目、数据卷、消费组和运行身份。核验 INT、D12 清单、独立授权、
+Vendor 许可适用范围。缺项单列 BLOCKED，继续其他获授权测试。禁止访问现场或绕过许可。
+按 deploy/compose.yaml、tests/support/functional.compose.yaml 顺序以两个 -f 参数加载。先执行
+docker compose 配置校验 config --quiet，另检查合并后挂载和网络，不记录明文密钥。
+AR45_RUN 使用每轮唯一小写字母数字标识，预建该标识加 -management、-plant、-devices 的内部隔离网络。
+后两者分别 192.168.50.0/24、192.168.40.0/24，先排除路由冲突。G1_PLANT_IP=192.168.50.10，
+G2_DEVICE_IP=192.168.40.10。AR45_DB 指向对应隔离副本绝对路径，核验容器非 root 身份只读可达。
+Configuration 独立项目和新工作卷。按设计注入独立角色令牌，同一链路两端配对。镜像绑定摘要。
+A 清空 AR45_EM_ID、AR45_EM_ENDPOINT，不启 EM。B 设置 AR45_EM_ID=energy-manager-main、
+AR45_EM_ENDPOINT=energy-manager:50061，不启动 G1 或 DCEMS。显式选服务及所需 profiles。
+验证 storage-main:51110、EE 卷权限、sink-main、基础设施和运行配置摘要。Kafka 自动建主题关闭，
+按设计预建 windhub-history 与 windhub-evaluation。记录实际监听、消费组、服务健康和重启前后状态。
+持续监测宿主机可用内存、Swap、PSI、RSS、内核及容器 OOM 和重启次数。不得并发 taosdump、压测、
+构建或另一场景。容器上限不能保证整机余量。资源告急安全停机保留证据，必要时换有足够内存的受控主机。
+
+三、真实执行
+通过生产 RPC 启动 A 的 wind-plant-modbus、wind-plant-ads、wind-plant-iec104。
+B 只启动 data-generator-sim:wind-plant-physical，三台机组共用 GRID_SIM01。
+核对 WTG_SIM01、WTG_ADS_SIM、WTG_I104_SIM。先验证就地状态和安全拒绝，在授权仿真环境
+经 UpdateVariables 显式设置 control_mode=1、remote_control_enabled=1，查 GetInputExecution 和状态。
+不得直接向模型注入验收功率指令。A 由合法 DCEMS 经 G1、Commander、G2 下发，B 由真实 Redis
+反馈和 EM AGC 经 Commander、G2 下发。Q 只读，AVC 缺口另列。逐机核对 kW 与 W、配置版本、
+命令身份、反馈及实际功率。IEC104 通过 demand_feedback 遥测核对，禁止用命令帧自证。
+
+短链预检后从全链就绪起各连续运行至少 600 秒真实时间，不拼接。记录两个 Collector、JetStream
+消费者及积压、Sink 确认、Redis、Kafka 双主题分区位点、Storage 与 TDengine 回读、EE 评价与恢复。
+按设备、业务身份、时标、质量和原值对账，区分协议与业务点、变化上报与轮询，禁止只看条数。
+实际执行 CLI、Web 登录及业务操作，核验跨场拒绝、撤权、审计、下游状态和故障恢复。
+停止控制后排空并优雅停机，记录 Storage 30 秒界限、未确认写入与位点，核实 NATS 退出码。
+不得以 SIGKILL、重启、放宽超时或固定响应判通过。
+
+四、反馈
+按 AR44 原字段分别裁决两场景、三协议、数据一致性、控制安全、应用、稳定性、恢复和资源。
+追踪 44-01 至 44-16、103 项台账、19 项历史问题、九项专项缺口和八类 DEFERRED。
+保留历史 FAIL、未执行项和所有不适用事件。按原机制核验两份独立摘要，归档脱敏命令、退出码、
+时间窗和差异。未证实功能则 FUNCTIONAL_READY=NO，禁止据此签发正式门禁和第七阶段。
+仅推送本轮报告、证据及获准的夹具修复到原分支，远端回读，反馈被测与审计 SHA、缺口及最小复现。
