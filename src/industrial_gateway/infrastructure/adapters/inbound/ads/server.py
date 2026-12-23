@@ -196,15 +196,14 @@ class DeviceAdsServer:
         server = self._server
         if server is None:
             return
+        self._server = None
         server.close()
-        await server.wait_closed()
         tasks = tuple(self._tasks)
         for task in tasks:
             task.cancel()
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
-        self._tasks.clear()
-        self._server = None
+        await server.wait_closed()
 
     def _binding(self, group: int, offset: int, handles: dict[int, AdsBinding]) -> AdsBinding:
         if group == _VALUE_BY_HANDLE:
@@ -488,7 +487,7 @@ class DeviceAdsServer:
         notify_task: asyncio.Task[None] | None = None
         next_handle = 1
         try:
-            if len(self._tasks) > 64:
+            if self._server is None or len(self._tasks) > 64:
                 return
             while True:
                 tcp = await reader.readexactly(6)

@@ -362,3 +362,23 @@ def test_ads_independent_process_wire_and_reconnect() -> None:
         if process.is_alive():
             process.kill()
             process.join(5)
+
+
+@pytest.mark.asyncio
+@pytest.mark.reliability
+@pytest.mark.parametrize("prefix", [b"", b"\x00\x00\x20", b"\x00\x00\x20\x00\x00\x00x"])
+async def test_stop_with_connected_peer(env: _Env, prefix: bytes) -> None:
+    reader, writer = await asyncio.open_connection(_HOST, _TCP_PORT)
+    try:
+        writer.write(prefix)
+        await writer.drain()
+        await asyncio.sleep(0.02)
+        assert env.server._tasks
+        await asyncio.wait_for(env.stop(), 2)
+        assert not env.server._tasks
+        assert await asyncio.wait_for(reader.read(), 1) == b""
+        await env.stop()
+        await env.start()
+    finally:
+        writer.close()
+        await writer.wait_closed()
