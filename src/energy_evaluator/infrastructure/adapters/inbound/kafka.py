@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+import traceback
 from contextlib import suppress
 
 from aiokafka import AIOKafkaConsumer, ConsumerRebalanceListener, ConsumerRecord, TopicPartition
+from aiokafka.errors import CommitFailedError, KafkaError
 
 from energy_evaluator.infrastructure.adapters.outbound.ledger import ConflictError
 from energy_evaluator.infrastructure.ingestion import Feed, Ingestion, position
@@ -26,16 +29,8 @@ class Consumer(ConsumerRebalanceListener):  # type: ignore[misc]
         self.ingestion = ingestion
         self.gate = gate
         self.limit = limit
-        self.client = AIOKafkaConsumer(
-            bootstrap_servers=list(servers),
-            group_id="ee-" + feed.source,
-            enable_auto_commit=False,
-            auto_offset_reset="none",
-            isolation_level="read_committed",
-            max_poll_records=limit,
-            max_partition_fetch_bytes=16 * 1024 * 1024,
-        )
-        self.client.subscribe(topics=[feed.topic], listener=self)
+        self.servers = servers
+        self.client = self._new_client()
         self.active: dict[TopicPartition, int] = {}
         self._assigned = asyncio.Event()
         self._poll: (
@@ -44,8 +39,24 @@ class Consumer(ConsumerRebalanceListener):  # type: ignore[misc]
         self.epoch = 0
         self.failed: Exception | None = None
         self.stopping = False
+        self._stop = asyncio.Event()
+        self.positions: dict[int, int] = {}
         self.processed = 0
         self.peak = 0
+
+    def _new_client(self) -> AIOKafkaConsumer:
+        servers, feed, limit = self.servers, self.feed, self.limit
+        client = AIOKafkaConsumer(
+            bootstrap_servers=list(servers),
+            group_id="ee-" + feed.source,
+            enable_auto_commit=False,
+            auto_offset_reset="none",
+            isolation_level="read_committed",
+            max_poll_records=limit,
+            max_partition_fetch_bytes=16 * 1024 * 1024,
+        )
+        client.subscribe(topics=[feed.topic], listener=self)
+        return client
 
     async def on_partitions_revoked(self, revoked: set[TopicPartition]) -> None:
         """先阻断后续提交，再等当前本地事务结束。"""
@@ -82,6 +93,7 @@ class Consumer(ConsumerRebalanceListener):  # type: ignore[misc]
             # 所有检查点通过后一次性开放消费，避免部分分区提前进入 READY。
             for tp, offset in offsets.items():
                 self.client.seek(tp, offset)
+                self.positions[tp.partition] = offset
             self.active = dict.fromkeys(assigned, self.epoch)
         except Exception as exc:
             if epoch != self.epoch:
@@ -92,6 +104,56 @@ class Consumer(ConsumerRebalanceListener):  # type: ignore[misc]
         self._assigned.set()
 
     async def run(self) -> None:
+        """仅对瞬态传输或再均衡异常重建订阅；新代必须重新验证本地进度。"""
+        delay = 0.25
+        while not self.stopping:
+            processed = self.processed
+            try:
+                await self._session()
+                return
+            except Exception as exc:
+                if self.stopping:
+                    return
+                self.failed = exc
+                retry = isinstance(exc, TimeoutError | CommitFailedError) or (
+                    isinstance(exc, KafkaError) and bool(exc.retriable)
+                )
+                chain: list[tuple[str, list[tuple[str, int]]]] = []
+                cause: BaseException | None = exc
+                while cause is not None and len(chain) < 8:
+                    frames = traceback.extract_tb(cause.__traceback__)
+                    chain.append(
+                        (type(cause).__name__, [(frame.name, frame.lineno) for frame in frames])
+                    )
+                    cause = cause.__cause__ or cause.__context__
+                logging.getLogger(__name__).error(
+                    "EE input source=%s positions=%s retry=%s chain=%s",
+                    self.feed.source,
+                    self.positions,
+                    retry,
+                    chain,
+                )
+                if not retry:
+                    raise
+                if self.processed > processed:
+                    delay = 0.25
+                try:
+                    await asyncio.wait_for(self._stop.wait(), delay)
+                    return
+                except TimeoutError:
+                    if self.stopping:
+                        return
+                delay = min(8.0, delay * 2)
+                self.epoch += 1
+                self._assigned.clear()
+                self.failed = None
+                self.client = self._new_client()
+
+    def stop(self) -> None:
+        self.stopping = True
+        self._stop.set()
+
+    async def _session(self) -> None:
         """每次只持有一个受限抓取批，写入异常不再拉取。"""
         try:
             await self.client.start()
@@ -157,6 +219,7 @@ class Consumer(ConsumerRebalanceListener):  # type: ignore[misc]
                 finally:
                     ledger.online.clear()
                 offsets = dict(zip(partitions, positions, strict=True))
+                self.positions.update({tp.partition: n for tp, n in offsets.items()})
                 self.processed += len(offsets)
             if self.epoch != epoch or any(self.active.get(tp) != epoch for tp in offsets):
                 return

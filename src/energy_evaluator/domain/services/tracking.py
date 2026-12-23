@@ -191,7 +191,13 @@ class Window:
 
         return json.dumps(self, default=state, separators=(",", ":"), allow_nan=False).encode()
 
-    def ingest(self, plan: Tracking | Continuous, row: ParsedWideEnvelope) -> list[Event]:
+    def ingest(
+        self,
+        plan: Tracking | Continuous,
+        row: ParsedWideEnvelope,
+        *,
+        late: dict[str, str] | None = None,
+    ) -> list[Event]:
         if self.device_config_id and self.device_config_id != row.identity.device_config_id:
             raise ValueError("未决窗口的设备配置发生变化")
         self.device_config_id = row.identity.device_config_id
@@ -220,7 +226,11 @@ class Window:
             ids = [digest(point, i) for i in (row.record_id, entry["sample_id"])]
             if any(i in self.ids and self.ids[i][1] != fingerprint for i in ids):
                 raise ValueError("重复样本内容冲突")
-            if at <= self.watermark or any(i in self.ids for i in ids):
+            if any(i in self.ids for i in ids):
+                continue
+            if at <= self.watermark:
+                if late is not None:
+                    late[point] = fingerprint
                 continue
             for i in ids:
                 self.ids[i] = (at, fingerprint)

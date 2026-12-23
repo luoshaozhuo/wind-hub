@@ -277,7 +277,8 @@ class ControlTrace:
             db.query(
                 f"SELECT {','.join((*_TAGS, *_COLUMNS))},digest,CAST(archived_at AS BIGINT) "
                 f"FROM {self._stable} WHERE {where} "
-                f"ORDER BY source_ns ASC NULLS FIRST,instance_id,seq,archived_at LIMIT {query.limit + 1}"
+                f"ORDER BY source_ns ASC NULLS FIRST,instance_id,seq,archived_at "
+                f"LIMIT {query.limit + 1}"
             )
         )
         result = pb.TracePage(records=[_record(r[:-1]) for r in rows[: query.limit]])

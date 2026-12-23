@@ -198,6 +198,35 @@ class Ingestion:
             events, until, payload = batch.advance(
                 task, binding.plan, row, previous.state if previous else None
             )
+            for point, fingerprint in batch.late.items():
+                sample = row.points[point]["sample_id"]
+                scope = (farm, task, target, feed.source, point)
+                known = db.execute(
+                    """SELECT fingerprint FROM ee_late_sample WHERE farm_id=? AND task_id=?
+                    AND object_id=? AND source=? AND point_id=? AND (sample_id=? OR record_id=?)""",
+                    (*scope, sample, row.record_id),
+                ).fetchall()
+                if any(item[0] != fingerprint for item in known):
+                    raise ConflictError("迟到样本内容冲突")
+                if not known:
+                    db.execute(
+                        """INSERT INTO ee_late_sample VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                        (
+                            farm,
+                            task,
+                            target,
+                            feed.source,
+                            partition,
+                            offset,
+                            point,
+                            sample,
+                            row.record_id,
+                            now,
+                            batch.sealed_us,
+                            fingerprint,
+                            self.config_hash,
+                        ),
+                    )
             facts.extend(Fact.from_event(binding.snapshot, event) for event in events)
             state[identity] = Pending(binding.snapshot, target, offset, until, payload)
         watermark = batch.watermark(cp[1] if cp else -1)

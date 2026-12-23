@@ -420,3 +420,65 @@ def test_round_rollback_and_restart_preserve_committed_bytes(tmp_path: Path) -> 
         assert snapshot(reopened) == sealed
         assert handler.consume_round(feed, inputs(26)) == [27, 27]
         assert snapshot(reopened) == sealed
+
+
+def test_sealed_sample_audit_is_atomic_and_durable(tmp_path: Path) -> None:
+    device = DeviceSource(
+        "collector",
+        frozenset({"task"}),
+        "dev_" + "b" * 64,
+        "pt_" + "a" * 64,
+        "wind_turbine",
+        POINTS,
+    )
+    config = setup_config()
+    feed = prepare(config, {"k": {"wtg_001": device}}, "test")[("c", "topic")]
+    path = tmp_path / "db"
+    key = b"farm:wtg_001"
+    with closing(Ledger(path)) as ledger:
+        ingestion = Ingestion(Tasks(ledger, config, lambda *_: None), "h")
+        for i in range(9):
+            ingestion.consume(feed, 0, i, key, record(i))
+        original = list(ledger.db.execute("SELECT * FROM ee_event"))
+        late = record(9).replace(b".900Z", b".250001Z")
+        with pytest.raises(ValueError):
+            ingestion.consume_round(feed, [(0, 9, key, late), (1, 0, key, b"invalid")])
+        assert ledger.db.execute("SELECT count(*) FROM ee_late_sample").fetchone()[0] == 0
+        assert ingestion.consume(feed, 0, 9, key, late) == 10
+        assert ingestion.consume(feed, 0, 10, key, late) == 11
+    with closing(Ledger(path)) as ledger:
+        rows = list(ledger.db.execute("SELECT * FROM ee_late_sample"))
+        assert len(rows) == 6
+        assert all(r["sample_us"] <= r["watermark_us"] and r["offset_id"] == 9 for r in rows)
+        assert list(ledger.db.execute("SELECT * FROM ee_event")) == original
+        assert position(ledger, feed.source, 0)[0] == 11
+
+
+@pytest.mark.asyncio
+async def test_transient_input_rebuild_and_conflict_stop() -> None:
+    import asyncio
+    from unittest.mock import AsyncMock, Mock, patch
+
+    from aiokafka.errors import KafkaConnectionError
+
+    from energy_evaluator.infrastructure.adapters.inbound.kafka import Consumer
+
+    with patch.object(Consumer, "_new_client") as build:
+        consumer = Consumer(Mock(), ("localhost",), 2, Mock(), asyncio.Lock())
+        with (
+            patch.object(
+                consumer,
+                "_session",
+                AsyncMock(side_effect=[KafkaConnectionError(), ConflictError("gap")]),
+            ),
+            pytest.raises(ConflictError),
+        ):
+            await consumer.run()
+        assert build.call_count == 2
+        assert isinstance(consumer.failed, ConflictError)
+        with patch.object(consumer, "_session", AsyncMock(side_effect=KafkaConnectionError())):
+            task = asyncio.create_task(consumer.run())
+            await asyncio.sleep(0.01)
+            consumer.stop()
+            await asyncio.wait_for(task, 0.2)
+        assert build.call_count == 2

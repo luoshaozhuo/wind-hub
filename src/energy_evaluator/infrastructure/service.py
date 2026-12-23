@@ -196,5 +196,5 @@ class Service:
         finally:
             self.tasks.ready = False
             for consumer in self.consumers.values():
-                consumer.stopping = True
+                consumer.stop()
             await asyncio.gather(*self.workers)

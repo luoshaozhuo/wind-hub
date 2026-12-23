@@ -1330,10 +1330,10 @@ $$
 RuleOptions.settlement 为可选结算参数，启用计费时必填。boundary 指向已校准的计量角色，方向 import 或 export；cycle 为 day、month 或 contract，按 TaskOptions.period_zone 当地日历切分，再转 UTC，跨价段和版本边界拆段。价格按 currency 最小货币单位的百万分之一每 kWh 存为整数，费率窗左闭右开，不得重叠，缺价只出电量和缺价标志。pricing_strategy 取 energy、fixed 或 tiered，分档下界严格递增，从零起，按档内增量计价。先判工况与质量，再计算响应延迟、达标时间、偏差与持续超限，达到 violation_ms 确认，连续恢复 recovery_ms 后闭合，缺样中断连续性。豁免单列命中理由和证据，不删事件。按账期汇总后封顶，十进制定点、半偶舍入到最小货币单位，禁止跨币种合计。证据项、最低覆盖率、允许缺口、账期边界和价格快照随批次固化。禁止在线修改已用条款。
 
 
-**EE Results DB 物理结构。** SQLite 独占结果卷，WAL 和 FULL 同步。版本 2 的唯一结果表为 ee_event，result 为 JSON 对象，保留指标、条件、区间、质量和证据。sample_count 是参与计算的有效实测行数，边界补点不计入。expected_count 是理论行数。algorithm_hash 标记算法实现，config_hash 标记配置快照。事件起止均为 UTC 微秒，毫秒配置只在边界换算。禁止直接截断输入时标。ee_operation、ee_pending、ee_checkpoint 分别保存操作、窗口和消费进度。
+**EE Results DB 物理结构。** SQLite 独占结果卷，WAL 和 FULL 同步。版本 3 的唯一结果表为 ee_event，result 为 JSON 对象，保留指标、条件、区间、质量和证据。sample_count 是参与计算的有效实测行数，边界补点不计入。expected_count 是理论行数。algorithm_hash 标记算法实现，config_hash 标记配置快照。事件起止均为 UTC 微秒，毫秒配置只在边界换算。禁止直接截断输入时标。ee_operation、ee_pending、ee_checkpoint 分别保存操作、窗口和消费进度。ee_late_sample 是补证清单，按风场、任务、对象及微秒时刻匹配受影响的观察区间，保留分区、位点、身份和原水位。版本 2 按下述独立卷升级。
 
 ```sql
-PRAGMA user_version=2;
+PRAGMA user_version=3;
 CREATE TABLE ee_event(
  id TEXT PRIMARY KEY, batch_id TEXT NOT NULL, task_id TEXT NOT NULL, farm_id TEXT NOT NULL,
  object_id TEXT NOT NULL, target_scope TEXT NOT NULL, rule_id TEXT NOT NULL, basis_version TEXT NOT NULL,
@@ -1353,6 +1353,14 @@ CREATE TABLE ee_operation(actor TEXT NOT NULL,farm_id TEXT NOT NULL,method TEXT 
  digest TEXT NOT NULL,reply BLOB NOT NULL,at_ms INTEGER NOT NULL,id TEXT UNIQUE,state TEXT,revision TEXT,
  PRIMARY KEY(actor,farm_id,method,request_id)) STRICT;
 CREATE INDEX ee_wait ON ee_operation(state,at_ms);
+CREATE TABLE ee_late_sample(
+ farm_id TEXT,task_id TEXT,object_id TEXT,source TEXT,partition_id INTEGER,offset_id INTEGER NOT NULL,
+ point_id TEXT,sample_id TEXT,record_id TEXT NOT NULL,sample_us INTEGER NOT NULL,watermark_us INTEGER NOT NULL,
+ fingerprint TEXT NOT NULL,config_hash TEXT NOT NULL,
+ PRIMARY KEY(farm_id,task_id,object_id,source,point_id,sample_id),
+ UNIQUE(farm_id,task_id,object_id,source,point_id,record_id)
+) STRICT;
+CREATE INDEX ee_late_scope ON ee_late_sample(farm_id,task_id,object_id,sample_us);
 ```
 
 **首次配置与升级。** 发布服务和独立结果卷，配置业务级可靠 Kafka 分发、规则依据与有效期、对象和任务，每台机组绑定目标、实测和风速及其单位、周期与允许缺口。按需绑定 Storage 和独立只读凭据。配置任务启动意图，核对运行状态、输入水位与实测结果。旧库不原地覆盖。停机备份整个旧卷并验证可回读，使用新卷及独立消费域，记录切换水位，以历史重算补齐可证明区间。缺失历史保留缺口，回退须恢复旧软件、凭据、卷及原消费域。

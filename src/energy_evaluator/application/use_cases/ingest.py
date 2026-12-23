@@ -17,6 +17,9 @@ class Batch:
     end: int
     progress: dict[str, int] = field(default_factory=dict)
 
+    late: dict[str, str] = field(default_factory=dict)
+    sealed_us: int = -1
+
     def advance(
         self,
         task: str,
@@ -26,7 +29,9 @@ class Batch:
     ) -> tuple[list[Event], int, bytes]:
         window = Window.restore(previous) if previous is not None else Window()
         window.batch = self.key
-        events = window.ingest(plan, row)
+        self.late.clear()
+        self.sealed_us = window.watermark
+        events = window.ingest(plan, row, late=self.late)
         for event in events:
             self.start = min(self.start, event.detail.start_us)
             self.end = max(self.end, event.detail.end_us)

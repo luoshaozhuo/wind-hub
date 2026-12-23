@@ -192,7 +192,7 @@ class Ledger:
         version = db.execute("PRAGMA user_version").fetchone()[0]
         if not version and not _layout(db):
             db.executescript("BEGIN IMMEDIATE;\n" + ddl + "\nCOMMIT;")
-        elif version != 2:
+        elif version != 3:
             raise ValueError("结果库版本不匹配")
         reference = sqlite3.connect(":memory:")
         try:
