@@ -395,8 +395,14 @@ class DeviceWorker:
                             )
                         samples = tuple(by_point[point_id] for point_id in point_ids)
                     validate_read_many_results(point_ids, samples)
+                read_finished = time.monotonic()
+                if self.telemetry is not None:
+                    prefix = f"collector.device.{self.plan.device.device_id}.poll."
+                    self.telemetry.observe_milliseconds(
+                        prefix + "read_ms", (read_finished - started) * 1000
+                    )
                 # Never fill a closed cycle with data received after its deadline.
-                if time.monotonic() >= next_slot:
+                if read_finished >= next_slot:
                     if self.telemetry is not None:
                         self.telemetry.increment("collector.poll.late_discarded")
                     # The data missed its sampling window, but a completed
@@ -407,6 +413,9 @@ class DeviceWorker:
                 else:
                     await self._on_samples(samples, sample_time=cycle_time)
                 if self.telemetry is not None:
+                    self.telemetry.observe_milliseconds(
+                        prefix + "admission_ms", (time.monotonic() - read_finished) * 1000
+                    )
                     self.telemetry.increment("collector.poll.success")
                     if any(item.quality is Quality.BAD for item in samples):
                         self.telemetry.increment("collector.poll.partial_success")

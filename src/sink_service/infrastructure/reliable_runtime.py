@@ -29,6 +29,7 @@ from contracts.scalar_codec import decode_scalar
 from core.configuration.iec104_history import historical_point_readable
 from core.configuration.semantic_archive import SemanticBindingArchive
 from core.domain.protocol_types import normalize_protocol_scalar_type
+from sink_service.application.business_projection import HistoricalPointTable
 from sink_service.application.delivery_point import DeliveryPoint, project_cycle
 from sink_service.application.latency_window import LatencyWindow
 from sink_service.application.ports.reliable import ReliableMessagePort
@@ -97,6 +98,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         }
         self._data_level = delivery.data_level
         self._archive = archive
+        self._projections: dict[tuple[str, str], HistoricalPointTable] = {}
         self._config_hash = source.config_hash
         settings = source.service_settings
         super().__init__(self)
@@ -411,9 +413,14 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             raise ValueError("Kafka source batch is missing historical physical columns")
         business_values = None
         if self._data_level == "business":
-            history = bind_projection(
-                binding.device, binding.point_table, batch.device_config_id, batch.point_table_id
-            )
+            # 每批仍读取并验证归档；相同语义身份无需重复构建整个运行域。
+            identity = (batch.device_config_id, batch.point_table_id)
+            history = self._projections.get(identity)
+            if history is None:
+                history = bind_projection(binding.device, binding.point_table, *identity)
+                if len(self._projections) >= 16:
+                    del self._projections[next(iter(self._projections))]
+                self._projections[identity] = history
             try:
                 business_values = {
                     item.sample_id: history.project(item.point_id, item.value) for item in items

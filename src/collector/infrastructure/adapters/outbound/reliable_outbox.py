@@ -22,7 +22,7 @@ class ReliableOutbox:
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         self._capacity = capacity
         self._lock = RLock()
-        self._db = sqlite3.connect(path, isolation_level=None, timeout=5)
+        self._db = sqlite3.connect(path, isolation_level=None, timeout=5, check_same_thread=False)
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA synchronous=FULL")
         self._db.execute(

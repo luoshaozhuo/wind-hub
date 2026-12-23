@@ -542,3 +542,37 @@ async def test_stop_timeout_keeps_batches_durable(
     outbox = ReliableOutbox(spool, capacity=8)
     assert len(outbox.recover()) == 1
     outbox.close()
+
+
+@pytest.mark.asyncio
+async def test_cancel_at_durable_admission_keeps_batch_owned(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from threading import Event
+
+    publisher = _publisher(tmp_path / "cancel.db")
+    outbox = publisher._outbox
+    assert outbox is not None
+    entered, release = Event(), Event()
+    append = outbox.append
+
+    def delayed(batches: tuple[SampleBatch, ...]) -> None:
+        entered.set()
+        assert release.wait(3)
+        append(batches)
+
+    monkeypatch.setattr(outbox, "append", delayed)
+    task = asyncio.create_task(_publish(publisher))
+    try:
+        assert await asyncio.to_thread(entered.wait, 1)
+        task.cancel()
+        await asyncio.sleep(0)
+        release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert len(outbox.recover()) == 1
+        assert publisher._queue.get_nowait() == outbox.recover()[0]
+        publisher._queue.task_done()
+    finally:
+        release.set()
+        await publisher.stop()

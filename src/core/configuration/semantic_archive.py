@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import tempfile
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 from contracts import configuration_pb2 as pb
@@ -50,6 +51,13 @@ def _deserialize(data: bytes) -> SemanticBinding:
         device_config_id=device_config_identity(device, table),
         point_table_id=point_table_identity(table),
     )
+
+
+@lru_cache(maxsize=16)
+def _verified_ids(data: bytes) -> tuple[str, str]:
+    """只缓存按原始字节核验的身份，文件被替换后必须重新验证。"""
+    item = _deserialize(data)
+    return item.device_config_id, item.point_table_id
 
 
 class SemanticBindingArchive:
@@ -117,17 +125,25 @@ class SemanticBindingArchive:
         path = self._filename(device_config_id)
         if path.is_symlink():
             raise ValueError("semantic archive entry is a symlink")
-        binding = _deserialize(path.read_bytes())
+        data = path.read_bytes()
+        if len(data) <= 256 * 1024:
+            device_id, table_id = _verified_ids(data)
+            boundary = 4 + int.from_bytes(data[:4], "big")
+            binding = SemanticBinding(
+                pb.RuntimeDevice.FromString(data[4:boundary]),
+                pb.RuntimePointTable.FromString(data[boundary + 4 :]),
+                device_id,
+                table_id,
+            )
+        else:
+            binding = _deserialize(data)
         if binding.device_config_id != device_config_id:
             raise ValueError("stored Device semantic content hash mismatch")
         return binding
 
     def load(self, device_config_id: str, point_table_id: str) -> SemanticBinding:
         """Fail closed if source names an unknown or conflicting historical pin."""
-        path = self._filename(device_config_id)
-        if path.is_symlink():
-            raise ValueError("semantic archive entry is a symlink")
-        binding = _deserialize(path.read_bytes())
-        if binding.device_config_id != device_config_id or binding.point_table_id != point_table_id:
+        binding = self.load_device(device_config_id)
+        if binding.point_table_id != point_table_id:
             raise ValueError("historical Device/PointTable semantic IDs differ")
         return binding

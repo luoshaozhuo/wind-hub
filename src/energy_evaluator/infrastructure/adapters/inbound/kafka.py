@@ -118,7 +118,7 @@ class Consumer(ConsumerRebalanceListener):  # type: ignore[misc]
                 retry = isinstance(exc, TimeoutError | CommitFailedError) or (
                     isinstance(exc, KafkaError) and bool(exc.retriable)
                 )
-                chain: list[tuple[str, list[tuple[str, int]]]] = []
+                chain: list[tuple[str, list[tuple[str, int | None]]]] = []
                 cause: BaseException | None = exc
                 while cause is not None and len(chain) < 8:
                     frames = traceback.extract_tb(cause.__traceback__)

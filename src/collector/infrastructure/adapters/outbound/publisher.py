@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from collections import deque
 from datetime import UTC, datetime
 from pathlib import Path
@@ -140,17 +141,18 @@ class CollectorPublisher:
         self.attempted_samples = 0
         self.published_samples = 0
         self.pubacked_samples = 0
-        self._last_sample_evidence: tuple[dict[str, str], ...] = ()
+        self._evidence: dict[tuple[str, str], deque[dict[str, str]]] = {}
+        self._persisting = False
 
     @property
     def last_sample_evidence(self) -> tuple[dict[str, str], ...]:
         """返回按设备可过滤的有界传输确认证据，而非全局匿名 ID。"""
-        return self._last_sample_evidence
+        return tuple(entry.copy() for history in self._evidence.values() for entry in history)
 
     @property
     def last_sample_ids(self) -> tuple[str, ...]:
         """Return identities for existing metrics consumers."""
-        return tuple(item["sample_id"] for item in self._last_sample_evidence)
+        return tuple(item["sample_id"] for history in self._evidence.values() for item in history)
 
     @property
     def connected(self) -> bool:
@@ -185,6 +187,8 @@ class CollectorPublisher:
             raise ValueError("invalid enqueue timeout")
         if self._delivery == "realtime" and max_staleness_ms <= 0:
             raise ValueError("realtime staleness must be positive")
+        if self._persisting:
+            raise RestartRequiredError("reliable admission is committing")
         if self._queue.qsize() > capacity:
             raise RestartRequiredError("queued source batches exceed new capacity")
         pending = self._queue.pending()
@@ -341,7 +345,27 @@ class CollectorPublisher:
                                 "reliable event exceeds retuned transport limits; "
                                 "publication not accepted"
                             ) from exc
-                    self._outbox.append(tuple(batches))
+                    # FULL 同步不占用协议事件循环。取消时先结算持久化及入队，避免孤立已接纳的批次。
+                    self._persisting = True
+                    started = time.monotonic()
+                    try:
+                        write = asyncio.create_task(
+                            asyncio.to_thread(self._outbox.append, tuple(batches))
+                        )
+                        try:
+                            await asyncio.shield(write)
+                        except asyncio.CancelledError:
+                            await write
+                            for batch in batches:
+                                self._queue.put_nowait(batch)
+                            raise
+                    finally:
+                        self._persisting = False
+                        if self._telemetry is not None:
+                            self._telemetry.observe_milliseconds(
+                                "collector.publisher.persist_ms",
+                                (time.monotonic() - started) * 1000,
+                            )
                 for batch in batches:
                     self._queue.put_nowait(batch)
             return
@@ -392,14 +416,19 @@ class CollectorPublisher:
         else:
             # Retries, if initiated by the broker or an operator, retain the
             # original batch_id. PubAck is the only publication confirmation.
+            started = time.monotonic()
             await connection.jetstream().publish(
                 subject,
                 payload,
                 timeout=2,
                 headers={"Nats-Msg-Id": batch.batch_id},
             )
+            if self._telemetry is not None:
+                self._telemetry.observe_milliseconds(
+                    "collector.publisher.puback_ms", (time.monotonic() - started) * 1000
+                )
             if self._outbox is not None:
-                self._outbox.acknowledge(batch.batch_id)
+                await asyncio.to_thread(self._outbox.acknowledge, batch.batch_id)
             self.pubacked += 1
             self.pubacked_samples += len(batch.samples)
             if self._telemetry is not None:
@@ -410,10 +439,7 @@ class CollectorPublisher:
         self.published += 1
         self.published_samples += len(batch.samples)
         confirmed_at = datetime.now(UTC).isoformat()
-        evidence: dict[tuple[str, str], deque[dict[str, str]]] = {}
-        for item in self._last_sample_evidence:
-            key = (item["device_id"], item["point_id"])
-            evidence.setdefault(key, deque(maxlen=self._EVIDENCE_HISTORY)).append(item)
+        evidence = self._evidence
         for sample in batch.samples:
             key = (batch.device_id, sample.point_id)
             history = evidence.get(key)
@@ -432,9 +458,6 @@ class CollectorPublisher:
         if overflow > 0:
             for stale_key in tuple(evidence)[:overflow]:
                 del evidence[stale_key]
-        self._last_sample_evidence = tuple(
-            entry for history in evidence.values() for entry in history
-        )
         if self._telemetry is not None:
             self._telemetry.increment("collector.publisher.samples_published", len(batch.samples))
             received = min(
