@@ -405,7 +405,14 @@ async def test_accepted_event_is_durable_before_publication(
 
 
 @pytest.mark.asyncio
-async def test_puback_retires_the_durable_row(fake_nats: FakeNatsClient, tmp_path: Path) -> None:
+async def test_puback_retires_the_durable_row(
+    fake_nats: FakeNatsClient,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setenv("WIND_HUB_TRACE_LOG_ACK", "1")
+    caplog.set_level("INFO")
     spool = tmp_path / "outbox.sqlite3"
     publisher = _publisher(spool)
     await publisher.start()
@@ -416,6 +423,10 @@ async def test_puback_retires_the_durable_row(fake_nats: FakeNatsClient, tmp_pat
     assert outbox.recover() == ()
     outbox.close()
     assert publisher.pubacked == 1
+    assert (
+        "Collector PubAck batch=" + fake_nats.jetstream_calls[0]["headers"]["Nats-Msg-Id"]
+        in caplog.text
+    )
 
 
 @pytest.mark.asyncio

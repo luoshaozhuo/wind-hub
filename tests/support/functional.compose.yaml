@@ -22,9 +22,14 @@ services:
   gateway-g2: *limits
   data-generator: *limits
   collector-realtime: *limits
-  collector-reliable: *limits
+  collector-reliable:
+    <<: *limits
+    environment:
+      WIND_HUB_TRACE_LOG_ACK: "1"
   sink:
     <<: *limits
+    environment:
+      WIND_HUB_TRACE_LOG_ACK: "1"
     stop_grace_period: 30s
   nats:
     <<: *limits

@@ -12,6 +12,7 @@ import nats
 import pytest
 from nats.js.api import DiscardPolicy, StorageType, StreamConfig
 
+from sink_service.application.output_quota import OutputQuota
 from sink_service.application.reliable_engine import ReliableDeliveryEngine
 from sink_service.domain.value_objects.delivery_definition import DeliveryDefinition
 from sink_service.infrastructure.adapters.inbound.reliable_message import (
@@ -181,6 +182,9 @@ async def _restart_delivery(nats_service: str, *, lose_confirmation: bool) -> No
             runtime_type = StopDuringRedelivery if attempt == 1 else CurrentReliableDeliveryRuntime
             engine = object.__new__(runtime_type)
             ReliableDeliveryEngine.__init__(engine, engine)
+            engine.output_quota = OutputQuota(
+                global_capacity=1, sink_capacities={"sink": 1}, endpoints={"sink": "isolated"}
+            )
             engine._client = client
             engine._subscription = BoundedPull(
                 client, source, "delivery", messages=16, size=200000, wait_ms=100

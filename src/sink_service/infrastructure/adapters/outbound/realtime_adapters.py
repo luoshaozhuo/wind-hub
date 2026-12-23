@@ -6,9 +6,11 @@ These adapters do not parse NATS messages, select source points, or run schedule
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import math
+import os
 import struct
 import time
 from collections import OrderedDict
@@ -382,6 +384,7 @@ class KafkaOutput:
         if type(max_batch_size) is not int or max_batch_size <= 0:
             raise ValueError("Kafka max_batch_size must be positive")
         self._servers, self._topic = servers, topic
+        self._trace_ack = os.getenv("WIND_HUB_TRACE_LOG_ACK") == "1"
         self._timeout_ms = timeout_ms
         self._credential_ref = credential_ref
         self._max_batch_size = max_batch_size
@@ -697,7 +700,7 @@ class KafkaOutput:
         except Exception:
             logging.getLogger(__name__).exception("Kafka metadata refresh failed")
 
-    async def _await_confirmation(self, confirmation: asyncio.Future[Any], partition: int) -> None:
+    async def _await_confirmation(self, confirmation: asyncio.Future[Any], partition: int) -> Any:
         """保留原生 Future 所有权，超时只刷新路由，绝不并发提交副本。"""
         delay = max(0.1, self._timeout_ms / 1000)
         while not confirmation.done():
@@ -715,7 +718,7 @@ class KafkaOutput:
                     len(self._settlements),
                 )
             delay = min(10.0, delay * 2)
-        await confirmation
+        return await confirmation
 
     async def _settle_group(
         self,
@@ -733,9 +736,9 @@ class KafkaOutput:
             for members, confirmation, submitted_at in pending:
                 try:
                     if isinstance(confirmation, asyncio.Future):
-                        await self._await_confirmation(confirmation, partition)
+                        receipt = await self._await_confirmation(confirmation, partition)
                     else:
-                        await confirmation
+                        receipt = await confirmation
                 except Exception as exc:
                     members[0][0].failed_attempts += 1
                     logging.getLogger(__name__).exception(
@@ -758,6 +761,19 @@ class KafkaOutput:
                             else f"Kafka batch [{begin}, {end}) not confirmed: {exc}"
                         )
                 else:
+                    if self._trace_ack:
+                        # 仅记录字节摘要。物理批次的首位点由 Broker 回执提供。
+                        logging.getLogger(__name__).info(
+                            "Kafka confirmed topic=%s partition=%d base_offset=%s sha256=%s",
+                            self._topic,
+                            partition,
+                            getattr(receipt, "offset", None),
+                            ",".join(
+                                hashlib.sha256(payload).hexdigest()
+                                for member, start, stop in members
+                                for payload in member.payloads[start:stop]
+                            ),
+                        )
                     members[0][0].successful_attempts += 1
                     latency_ms = (time.perf_counter() - submitted_at) * 1000
                     for request, begin, end in members:

@@ -212,7 +212,8 @@ class ReliableDeliveryEngine:
             self._record_write(outcome)
             if not done or outcome.native_unknown:
                 logger.warning(
-                    "Kafka settlement delivery=%s device=%s first=%s confirmed=%d/%d unknown=%s reason=%s",
+                    "Kafka settlement delivery=%s device=%s first=%s "
+                    "confirmed=%d/%d unknown=%s reason=%s",
                     self._definition.delivery_id,
                     items[0].device_id,
                     items[0].sample_id,

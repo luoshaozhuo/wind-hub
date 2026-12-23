@@ -1,0 +1,27 @@
+wind-hub 第六阶段 AR80 开发侧验证记录
+2026-12-23　开发分支 feat/system-implementation-20261218
+基线 38b5afcca61ceb83a926ed3af90ceead596b5023。适用范围为本记录所在提交，独立复测必须记录实际 HEAD、Tree 和镜像摘要。
+
+一、整改边界
+AR72 的证据复核记录见 AR72_review.tsv。AR73 至 AR74 将业务观察超时与 Kafka 原生等待分离，提交前检查路由，跟踪在途终态，未知端点停止新拉取，保留停机异常及失败裁决。40 秒原生等待下限不延长验收截止时间。未知写入仍须隔离，暂时失主与持久未知必须分开复验。
+AR75 可靠接纳由独立线程持有 SQLite 连接，并发事件短窗合并 FULL 事务，原生确认后成组清理。事务失败不得接受前缀。未清理的已确认批次可能按原身份重投。并发、抖动、崩溃和 600 秒实际质量均待实栈复验。
+AR76 至 AR77 保护 EE 首抛及检查点代次，隔离数据库执行后驱动异常，拒绝控制证据的周期、试验号或轮次冲突。普通调节保留独立反馈，不虚构正式试验。
+AR78 修正类型声明和五个 CLI 实例登记。AR78_trace.tsv 的 177 个原键均属于 2716 条历史索引，当前设计原文有对应位置，HTTP 方法和路径按占位符结构与 OpenAPI 核对。未签发逐项行为、全量 UC/SC 或授权通过。
+AR79 修改 Admin 与运行评价，保留任务管理和历史操作权限。光储响应演示限 Mock，不能证明生产算法支持。真实后端数据规模、原始时序、跨场和撤权需复测。
+AR80 仅在隔离配置打开 Collector、Sink 的逐批确认跟踪，按独立原件复核，关注日志量、轮转及开销。未变更正式种子、数据质量、控制截止或门禁要求。
+
+二、开发侧结果
+Conda wind-hub，Python 3.12.16。python scripts/dev.py env、ruff check .、ruff format --check .（1095 文件）、python -m mypy src（584 文件）、python scripts/check_test_structure.py（353 文件）、python scripts/generate_rpc.py --check、python scripts/generate_api_contract.py --check、lint-imports（26/26）、python -m pytest --collect-only -q（3585）均退出 0。
+Web 目录执行 vue-tsc --noEmit、eslint .、prettier --check .、vitest run（75 文件，257 项通过）及 vite build --outDir node_modules/.wind-preview/realbuild 均退出 0。构建有大分块提示，未取得真实后端浏览器联验资格。
+定向组合使用本机临时 JetStream 和 Redis。首轮 323 通过、5 失败、7 跳过，修正绕过构造函数的 DLQ 夹具配额。开启逐批日志后 323 通过、5 失败、7 跳过，修正缺少扩展元数据时的日志访问，避免影响已完成确认。两次均含下列三项 Docker 阻断。
+最终同一组合 335 项，325 通过、3 失败、7 跳过，pytest 退出 1。
+以下三项断言失败。当前沙箱无 Docker，不能启动独立容器重启 NATS 或使用独立 Kafka。
+tests/sink_service/delivery/test_jetstream_dlq_real.py::test_dead_letter_survives_dedicated_broker_restart
+tests/energy_evaluator/test_ingest.py::test_kafka_group_recovers_pending_window
+tests/energy_evaluator/test_crash.py::test_process_loss_and_retention
+Collector 的 test_batch_nats_real_link.py 和 test_metrics_nats_real_link.py 共七个节点因 Docker 夹具跳过。另以每例一个独立本地 NATS 2.10.29 进程运行这七个原异步测试函数均成功，仅作补证，未计入 pytest 通过数。
+最终组合命令（Bash，WIND_HUB_TEST_NATS 与 WIND_HUB_TEST_REDIS 指向临时本机实例）
+WIND_HUB_TRACE_LOG_ACK=1 python -m pytest -q -rs tests/collector/{acquisition,publishing} tests/sink_service/kafka/test_kafka_{device_stripes,encoded_batch,attempt_counters}.py tests/sink_service/delivery/test_{output_quota_ownership,reliable_window,jetstream_dlq_real,capacity_audit_shutdown}.py tests/sink_service/test_{shutdown_reconciliation,worker_process_ipc,reliable_history_metrics,service_status_diagnostics}.py tests/storage_service/ingestion/test_wide_{ingestion,backend_multitable}.py tests/energy_evaluator/test_{history,ingest,crash}.py tests/energy_manager/test_{runtime_service,trial_store}.py tests/cross_module/test_functional_worlds.py tests/cli/deployment/test_network_commands.py tests/scripts/ci/test_{tc_nodeid,module_tc}_ledger.py
+
+三、未完成资格
+未执行全量 3585 项、独立 Docker 构建、真实双场景、600 秒质量、Kafka 重启与 Sink 排空、TDengine 组合故障、正式试验、DCEMS 实控、INT/D12、正式系统及发布门禁和独立审批。八类专项继续暂缓。历史失败和所有未闭合台账均保留。AR71 裁决不升级，功能与生产未就绪，不进入第七阶段。

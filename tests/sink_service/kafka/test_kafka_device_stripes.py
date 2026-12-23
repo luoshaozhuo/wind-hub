@@ -398,6 +398,7 @@ async def test_owned_late_confirmation_refreshes_route_without_resubmit(
 @pytest.mark.asyncio
 async def test_leader_outage_before_enqueue_retains_retry_eligibility(
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     from unittest.mock import AsyncMock, Mock
 
@@ -410,7 +411,9 @@ async def test_leader_outage_before_enqueue_retains_retry_eligibility(
     refresh = Mock()
     monkeypatch.setattr(producer.client, "force_metadata_update", refresh, raising=False)
     confirmed = asyncio.get_running_loop().create_future()
-    confirmed.set_result(None)
+    confirmed.set_result(Mock(offset=123))
+    monkeypatch.setenv("WIND_HUB_TRACE_LOG_ACK", "1")
+    caplog.set_level("INFO")
     send = AsyncMock(return_value=confirmed)
     monkeypatch.setattr(producer, "send_batch", send)
     writer = _output()
@@ -423,6 +426,8 @@ async def test_leader_outage_before_enqueue_retains_retry_eligibility(
         send.assert_not_awaited()
         settled = await writer.write_encoded_batch((b"data",), key=b"d", stripe=1)
         assert settled.delivered == (0,)
+        assert caplog.text.count("Kafka confirmed") == 1
+        assert "base_offset=123 sha256=3a6eb0790f39" in caplog.text
         send.assert_awaited_once()
     finally:
         await writer.close()
