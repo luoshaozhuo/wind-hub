@@ -1,0 +1,117 @@
+key	AR52	AR61	AR71	evidence	scope
+SOURCE_SHA_VERIFIED	PASS	PASS	PASS	versions.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+TESTED_SHA	c050014c6dfc42fe628cf550299e169dd98e692f	4329707a99984d86bb37e235d437b337147f5392	4f385d85d3a7fd2b1c48961a0d7c565f49b98ad3	versions.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+TESTED_TREE_SHA	e072828827ae1afd12585f50513af4ab747dae53	3cf7cf984db078973a968eb8c1b62b29940ae379	458c640ee2b8dc5be81b2b79fd41f808e035cf50	versions.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+AUDIT_SHA	由包含本文件的远端审计提交确定	git log -1 --format=%H -- docs/audit/AR61_independent.md	git log -1 --format=%H -- docs/audit/AR71_independent.md	versions.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+DESIGN_COMPLIANCE	FAIL	INCONCLUSIVE	PARTIAL	issues.tsv, nodes.tsv, AR71_independent.md	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+FROZEN_DESIGN_UNCHANGED_BY_TESTER	PASS	PASS	PASS	versions.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+STATIC_CHECK	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	FAIL	raw/cleanmypy, raw/collect2, raw/arch2, raw/api, raw/proto	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+TEST_COLLECTION	PASS	PASS	PASS	raw/cleanmypy, raw/collect2, raw/arch2, raw/api, raw/proto	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+ARCHITECTURE_CHECK	PASS	PASS	PASS	raw/cleanmypy, raw/collect2, raw/arch2, raw/api, raw/proto	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+CONTRACT_CHECK	PASS_WITH_LIMITATIONS	PASS	PASS_WITH_LIMITATIONS	raw/cleanmypy, raw/collect2, raw/arch2, raw/api, raw/proto	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+MODULE_FUNCTIONAL_ACCEPTANCE	PARTIAL	PARTIAL	PARTIAL	issues.tsv, nodes.tsv, AR71_independent.md	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+DCEMS_EE_SCENARIO	BLOCKED	BLOCKED	BLOCKED	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+DCEMS_EE_600S	BLOCKED	BLOCKED	BLOCKED	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+EM_EE_SCENARIO	FAIL	FAIL	FAIL	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+EM_EE_600S	FAIL	FAIL	FAIL	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+MODBUS_FUNCTIONAL	PARTIAL	PARTIAL	PARTIAL	sampling.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+ADS_FUNCTIONAL	PARTIAL	PARTIAL	PARTIAL	sampling.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+IEC104_FUNCTIONAL	PARTIAL	PARTIAL	PARTIAL	sampling.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+PHYSICAL_MODEL	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	issues.tsv, nodes.tsv, AR71_independent.md	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+COLLECTOR_REALTIME	PARTIAL	PARTIAL	PARTIAL	sampling.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+COLLECTOR_RELIABLE	PARTIAL	FAIL	FAIL	sampling.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+JETSTREAM_DELIVERY	PARTIAL	PARTIAL	FAIL	delivery.tsv, recovery.tsv, shutdown.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+SINK_DELIVERY	PARTIAL	FAIL	FAIL	delivery.tsv, recovery.tsv, shutdown.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+REDIS_RECONCILIATION	PARTIAL	PARTIAL	PARTIAL	issues.tsv, nodes.tsv, AR71_independent.md	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+KAFKA_RECONCILIATION	PARTIAL	PARTIAL	PARTIAL	delivery.tsv, recovery.tsv, shutdown.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+STORAGE_PERSISTENCE	FAIL	PARTIAL	PARTIAL	delivery.tsv, recovery.tsv, shutdown.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+TDENGINE_READBACK	PARTIAL	PARTIAL	PARTIAL	delivery.tsv, recovery.tsv, shutdown.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+HISTORY_EXPORT	PASS_WITH_LIMITATIONS	PARTIAL	PARTIAL	issues.tsv, nodes.tsv, AR71_independent.md	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+EE_MICROSECOND_TIMESTAMP	PASS	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+EE_ONLINE_EVALUATION	PASS_WITH_LIMITATIONS	PARTIAL	PARTIAL	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+EE_ALGORITHM_CORRECTNESS	PARTIAL	PARTIAL	INCONCLUSIVE	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+EE_RESULT_PERSISTENCE	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+EE_RESULT_QUERY	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+EE_SINGLE_RESULT_TABLE	PASS	PASS	PASS_WITH_LIMITATIONS	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+EE_ALGORITHM_HASH	PARTIAL	PARTIAL	INCONCLUSIVE	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+EE_SAMPLE_COUNT	PARTIAL	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+EE_HISTORY_PREVIEW	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	PARTIAL	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+EE_HISTORY_RECALCULATION	PARTIAL	PARTIAL	PARTIAL	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+EE_HISTORY_OVERWRITE	PARTIAL	PARTIAL	PARTIAL	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+EE_RANGE_DELETE	PASS_WITH_LIMITATIONS	PARTIAL	PARTIAL	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+EE_MULTI_TARGET_SCOPE	PARTIAL	PARTIAL	PARTIAL	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+EE_OPERATION_QUEUE	PARTIAL	PARTIAL	PARTIAL	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+EE_OPERATION_CANCELLATION	PASS_WITH_LIMITATIONS	PARTIAL	PARTIAL	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+EE_OPERATION_RECOVERY	PARTIAL	INCONCLUSIVE	INCONCLUSIVE	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+EE_ONLINE_HISTORY_ISOLATION	PARTIAL	PARTIAL	INCONCLUSIVE	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+EE_COMMON_RPC	PASS_WITH_LIMITATIONS	PARTIAL	PARTIAL	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+EE_WITHOUT_EM	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	PARTIAL	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+EE_WITHOUT_STORAGE	PASS_WITH_LIMITATIONS	PARTIAL	NOT_EXECUTED	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+EM_AGC	PASS_WITH_LIMITATIONS	PARTIAL	PARTIAL	feedback.tsv, archive.tsv, control.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+EM_AVC	NOT_EXECUTED	INCONCLUSIVE	NOT_EXECUTED	feedback.tsv, archive.tsv, control.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+EM_REJECTION_RECOVERY	PARTIAL	PARTIAL	PARTIAL	feedback.tsv, archive.tsv, control.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+EM_UNKNOWN_REQUEST_ISOLATION	INCONCLUSIVE	PARTIAL	INCONCLUSIVE	feedback.tsv, archive.tsv, control.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+CONTROL_ARCHIVE	PASS_WITH_LIMITATIONS	PARTIAL	PASS_WITH_LIMITATIONS	feedback.tsv, archive.tsv, control.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+CONTROL_ARCHIVE_RECONCILIATION	PARTIAL	PARTIAL	PASS_WITH_LIMITATIONS	feedback.tsv, archive.tsv, control.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+COMMANDER_TASK_LIFECYCLE	PASS	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	feedback.tsv, archive.tsv, control.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+CONTROL_CLOSED_LOOP	PARTIAL	PARTIAL	PARTIAL	feedback.tsv, archive.tsv, control.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+CONTROL_SAFETY	PARTIAL	PARTIAL	PARTIAL	feedback.tsv, archive.tsv, control.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+CLI_FUNCTIONAL_ACCEPTANCE	PARTIAL	PARTIAL	PARTIAL	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+CLI_TC_06	PARTIAL	BLOCKED	PARTIAL	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+WEB_SERVER_FUNCTIONAL_ACCEPTANCE	PARTIAL	PARTIAL	PARTIAL	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+WEB_APP_FUNCTIONAL_ACCEPTANCE	PARTIAL	PARTIAL	PARTIAL	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+WEB_REAL_BUSINESS_OPERATIONS	PARTIAL	PARTIAL	PARTIAL	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+COMMON_RPC_ACCEPTANCE	PARTIAL	PARTIAL	PARTIAL	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+DATA_CONSISTENCY	FAIL	FAIL	FAIL	issues.tsv, nodes.tsv, AR71_independent.md	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+AUTHORIZATION_ISOLATION	PARTIAL	PARTIAL	PARTIAL	issues.tsv, nodes.tsv, AR71_independent.md	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+BASIC_STABILITY	FAIL	FAIL	FAIL	issues.tsv, nodes.tsv, AR71_independent.md	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+FAULT_RECOVERY	FAIL	FAIL	FAIL	delivery.tsv, recovery.tsv, shutdown.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+GRACEFUL_SHUTDOWN	FAIL	FAIL	FAIL	issues.tsv, nodes.tsv, AR71_independent.md	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+NATS_SHUTDOWN	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	issues.tsv, nodes.tsv, AR71_independent.md	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+STORAGE_SHUTDOWN	PARTIAL	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	delivery.tsv, recovery.tsv, shutdown.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+HOST_MEMORY_PEAK	5121704 KiB (MemTotal - MemAvailable)	4766296 KiB sampled	5024756 KiB (total-available)	peaks.tsv, resources.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+MINIMUM_AVAILABLE_MEMORY	2590708 KiB	2946116 KiB	2687656 KiB	peaks.tsv, resources.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+SWAP_PEAK	487364 KiB	606516 KiB	539020 KiB	peaks.tsv, resources.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+CONTAINER_MEMORY_PEAKS	peaks.tsv	peaks.tsv	peaks.tsv	peaks.tsv, resources.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+OOM_EVENTS	0 observed	0 observed	0 observed	peaks.tsv, resources.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+MEMORY_LEAK_CHECK	INCONCLUSIVE	INCONCLUSIVE	INCONCLUSIVE	peaks.tsv, resources.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+AR44_ISSUES_REVIEW	PARTIAL	PARTIAL	PARTIAL	issues.tsv, nodes.tsv, AR71_independent.md	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+AR45_ISSUES_REVIEW	PARTIAL	PARTIAL	PARTIAL	issues.tsv, nodes.tsv, AR71_independent.md	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+HISTORICAL_LEDGER_REVIEW	PARTIAL	PARTIAL	PARTIAL	issues.tsv, nodes.tsv, AR71_independent.md	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+REMAINING_PRODUCTION_DEFECTS	52-02 / 52-03 / 52-04 / 52-06 to 52-09 (mixed attribution)	issues.tsv	52-03,52-06,61-01	issues.tsv, nodes.tsv, AR71_independent.md	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+REMAINING_TEST_DEFECTS	52-05 repaired, remaining INCONCLUSIVE	NONE_CONFIRMED	71-01,71-02,71-03	issues.tsv, nodes.tsv, AR71_independent.md	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+REMAINING_FIXTURE_DEFECTS	52-01	INCONCLUSIVE	INCONCLUSIVE	issues.tsv, nodes.tsv, AR71_independent.md	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+REMAINING_DEPLOYMENT_DEFECTS	52-01 and 52-04	INCONCLUSIVE	INCONCLUSIVE	issues.tsv, nodes.tsv, AR71_independent.md	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+ENVIRONMENT_BLOCKERS	INT D12 Vendor FIRST SECOND	INT D12 / PyPI	BLOCKED	authorization.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+AUTHORIZATION_BLOCKERS	BLOCKED	DCEMS FIRST SECOND	BLOCKED	issues.tsv, nodes.tsv, AR71_independent.md	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+VENDOR_LICENSE	BLOCKED	BLOCKED	BLOCKED	authorization.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+DEFERRED_PERFORMANCE_ITEMS	DEFERRED	8 DEFERRED (deferred.tsv)	DEFERRED	issues.tsv, nodes.tsv, AR71_independent.md	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+OPEN_COVERAGE_ITEMS	carry.tsv and issues.tsv	nodes.tsv + raw.zip/denominator.tsv + carry.tsv	nodes.tsv,carry.tsv,legacy.tsv,raw.zip/denominator.tsv	issues.tsv, nodes.tsv, AR71_independent.md	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+FUNCTIONAL_READY	FAIL	NO	NO	issues.tsv, nodes.tsv, AR71_independent.md	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+SYSTEM_GATE	BLOCKED	BLOCKED	FAIL	feedback.tsv, archive.tsv, control.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+RELEASE_GATE	BLOCKED	BLOCKED	BLOCKED	issues.tsv, nodes.tsv, AR71_independent.md	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+PRODUCTION_READY	BLOCKED	NO	NO	issues.tsv, nodes.tsv, AR71_independent.md	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+READY_FOR_PHASE_7	BLOCKED	NO	NO	issues.tsv, nodes.tsv, AR71_independent.md	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+AR52_ISSUES_CLOSED	-	NO	NO	issues.tsv, nodes.tsv, AR71_independent.md	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+COLLECTION_10HZ	-	FAIL	FAIL	sampling.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+RELIABLE_DELIVERY	-	FAIL	FAIL	delivery.tsv, recovery.tsv, shutdown.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+KAFKA_DATA_FRESHNESS	-	FAIL	FAIL	delivery.tsv, recovery.tsv, shutdown.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+TDENGINE_RECOVERY	-	FAIL	PARTIAL	delivery.tsv, recovery.tsv, shutdown.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+EE_LATE_EVIDENCE	-	PASS_WITH_LIMITATIONS	PARTIAL	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+EE_INPUT_RECOVERY	-	FAIL	PARTIAL	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+EE_HISTORY_ATTRIBUTION	-	INCONCLUSIVE	INCONCLUSIVE	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+DESIGN_TRACEABILITY	-	-	FAIL	issues.tsv, nodes.tsv, AR71_independent.md	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+AR61_ISSUES_CLOSED	-	-	NO	issues.tsv, nodes.tsv, AR71_independent.md	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+SINK_SHUTDOWN	-	-	FAIL	delivery.tsv, recovery.tsv, shutdown.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+KAFKA_RESTART_RECOVERY	-	-	FAIL	delivery.tsv, recovery.tsv, shutdown.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+UNKNOWN_WRITE_SETTLEMENT	-	-	PARTIAL	delivery.tsv, recovery.tsv, shutdown.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+EE_RESULT_DELETION	-	-	PARTIAL	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+CONTROL_RESPONSE_TIME	-	-	PARTIAL	feedback.tsv, archive.tsv, control.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+CONTROL_TRACKING_ACCURACY	-	-	INCONCLUSIVE	feedback.tsv, archive.tsv, control.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+CONTROL_FEEDBACK	-	-	PASS_WITH_LIMITATIONS	feedback.tsv, archive.tsv, control.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+COMMON_INTERFACE	-	-	PARTIAL	operations.tsv, evaluation.tsv, ticks.tsv, A/log, B/log	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+HOST_MIN_AVAILABLE_MEMORY	-	-	2687656 KiB	peaks.tsv, resources.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+INT_ENVIRONMENT	-	-	BLOCKED	authorization.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+D12_ENVIRONMENT	-	-	BLOCKED	authorization.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+FIRST_APPROVAL	-	-	BLOCKED	authorization.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭
+SECOND_APPROVAL	-	-	BLOCKED	authorization.tsv	限本次独立窗口和已执行节点。未覆盖项按原设计补齐才可关闭

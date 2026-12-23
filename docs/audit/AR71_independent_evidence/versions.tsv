@@ -1,0 +1,11 @@
+object	value
+branch	feat/system-implementation-20261218
+HEAD	4f385d85d3a7fd2b1c48961a0d7c565f49b98ad3
+tree	458c640ee2b8dc5be81b2b79fd41f808e035cf50
+python	3.12.16
+mypy	1.20.2
+evidence	raw/versions, raw/proof.log, raw/images, raw/verify
+poetry.lock	bb285bf66dcec401951202f10fdcaf9a230d06301478dc632ee5c2cef1cf0e60
+src/web_admin/package-lock.json	05e82b1998858124931baf7969ffaecd7b8786679e76715e1d7a7513d1be06af
+backend	sha256:ecfdcd5435ca3ed748c568279aca592bf8f7e30b7cbe11b3b07c5fab1f8aa4e6 4f385d85d3a7fd2b1c48961a0d7c565f49b98ad3
+web	sha256:cd87392460598450e89e4d19bf655c846545d72b0838cf39dc2d621345a11254 4f385d85d3a7fd2b1c48961a0d7c565f49b98ad3

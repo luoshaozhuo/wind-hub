@@ -1,0 +1,103 @@
+world	line	observation
+B	74259	12:22:57 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} 7d0328ca20f4daae82dd63e95a1f89c9b100a17fdabcc7b9ce570f9d6a02d41f rc 0 /ar71c37ac07c-gateway-g2-1 0 false
+B	74608	12:23:53 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} b512464261a90e8dbe963287d39b1d109a7d1fa0e3bab86412d1b672795a9a71 rc 0 /ar71c37ac07c-collector-reliable-1 0 false
+B	74878	12:24:42 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} bb8f0f2afaac265a9afa890cb9bb2db11a0a7f91b8e9c9b41589d8d4c12473ea rc 0 /ar71c37ac07c-sink-1 0 false
+B	75147	12:25:33 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} 4b69ddb20c72ff1d62340a3f067e6241649280cc08170eeeab109893abbecd1c rc 0 /ar71c37ac07c-kafka-1 143 false
+B	75525	STOPPING energy-manager 1798000020.544684
+B	75527	12:27:00 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}} ac3365a85fd141e86f0dad9815687563b684132519e51b635f5bbe2ea4614aef rc 0 /ar71c37ac07c-energy-manager-1 0 false 0
+B	75540	EXIT energy-manager 1798000020.681176
+B	78502	STOPPING commander 1798000020.8295636
+B	78504	12:27:01 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}} cfa04ad6578eab73f46cfc33e7d07e034717f3923dd1b7215f4b863dccbe118b rc 0 /ar71c37ac07c-commander-1 0 false 0
+B	78517	EXIT commander 1798000022.0153358
+B	78533	STOPPING collector-realtime 1798000022.1003168
+B	78535	12:27:03 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}} 37eb5acf3c353de06a39594ea0f597a80d1e9e684a7ec60de8ee946579032383 rc 0 /ar71c37ac07c-collector-realtime-1 0 false 0
+B	78548	EXIT collector-realtime 1798000023.2300677
+B	78583	STOPPING collector-reliable 1798000023.2976534
+B	78585	12:27:04 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}} b512464261a90e8dbe963287d39b1d109a7d1fa0e3bab86412d1b672795a9a71 rc 0 /ar71c37ac07c-collector-reliable-1 0 false 0
+B	78598	EXIT collector-reliable 1798000024.1600392
+B	78636	STOPPING data-generator 1798000024.225735
+B	78638	12:27:04 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}} 70d043aaf6b17bf620ba34cc24226c3a280a435738560b8f289af40c89971db7 rc 0 /ar71c37ac07c-data-generator-1 0 false 0
+B	78651	EXIT data-generator 1798000025.0206516
+B	98785	STOPPING sink 1798000025.2644615
+B	98787	12:27:05 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}} bb8f0f2afaac265a9afa890cb9bb2db11a0a7f91b8e9c9b41589d8d4c12473ea rc 0 /ar71c37ac07c-sink-1 1 false 0
+B	98788	12:27:05 logs --tail 12 bb8f0f2afaac265a9afa890cb9bb2db11a0a7f91b8e9c9b41589d8d4c12473ea rc 0 |     raise ExceptionGroup("Sink worker shutdown unresolved", errors)
+B	98789	| ExceptionGroup: Sink worker shutdown unresolved (2 sub-exceptions)
+B	98800	EXIT sink 1798000025.9746099
+B	121394	|     raise ExceptionGroup("Sink worker shutdown unresolved", errors)
+B	121395	| ExceptionGroup: Sink worker shutdown unresolved (2 sub-exceptions)
+B	121406	STOPPING energy-evaluator 1798000026.26235
+B	121408	12:27:07 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}} f81d1a30efde882eccd189475b67c7d73c9d3b6c690dccb4631f20de8314fe2a rc 0 /ar71c37ac07c-energy-evaluator-1 0 false 0
+B	121421	EXIT energy-evaluator 1798000027.085756
+B	122450	STOPPING storage 1798000027.1482198
+B	122452	12:27:08 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}} c485f907a05ee8a7b53f8081b19f1e7529e462d81d251e0dc8ed76c917febc94 rc 0 /ar71c37ac07c-storage-1 0 false 0
+B	122465	EXIT storage 1798000028.1304152
+B	123832	STOPPING tdengine 1798000028.208917
+B	123834	12:27:08 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}} e6f11ac2a329776f5f566a17332cb08a05c51af4e0893d2dac8f43f99abceaf3 rc 0 /ar71c37ac07c-tdengine-1 143 false 0
+B	123847	EXIT tdengine 1798000028.789147
+B	130918	STOPPING kafka 1798000028.9094539
+B	130920	12:27:10 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}} 4b69ddb20c72ff1d62340a3f067e6241649280cc08170eeeab109893abbecd1c rc 0 /ar71c37ac07c-kafka-1 143 false 0
+B	130933	EXIT kafka 1798000030.8046463
+B	133575	STOPPING redis 1798000030.8832033
+B	133577	12:27:11 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}} ba8d5ddebf1f2a17850ffc8665e83a226adae9fbb1a094d9554ed88e062029e1 rc 0 /ar71c37ac07c-redis-1 0 false 0
+B	133590	EXIT redis 1798000031.3680186
+B	133771	STOPPING gateway-g2 1798000031.4197743
+B	133773	12:27:11 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}} 7d0328ca20f4daae82dd63e95a1f89c9b100a17fdabcc7b9ce570f9d6a02d41f rc 0 /ar71c37ac07c-gateway-g2-1 0 false 0
+B	133786	EXIT gateway-g2 1798000032.0470698
+B	134507	STOPPING nats 1798000032.1269963
+B	134509	12:27:12 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}} 023f35cfffd269919e2c2ade1effcce1cdf459a30a927fc9c2a9c7b2100f89b3 rc 0 /ar71c37ac07c-nats-1 0 false 0
+B	134522	EXIT nats 1798000032.6006594
+B	134549	STOPPING configuration 1798000032.6563241
+B	134551	12:27:13 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}} 7103718f4872940f04a7d5d4fcaf65a396b8a0f8867cf292d8a2b374f6c7f01a rc 0 /ar71c37ac07ccfg-configuration-1 0 false 0
+B	134554	EXIT configuration 1798000033.2855592
+A	67947	12:40:01 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} 4ea8fb99ca76141214a106b2013e04762d12ac0a870e0e422f999e7a632af0f8 rc 0 /ar71001b85f7-tdengine-1 143 false
+A	68217	12:40:52 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} a096556082627b2ef2764cd6a15dbdaae931ad517a9552c3436dfb6ed2d5dbe6 rc 0 /ar71001b85f7-storage-1 0 false
+A	68476	12:41:42 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} 06607c23d09c6505f4b298d7e5dcffe06b98ef0618948d9581a297e358d9899a rc 0 /ar71001b85f7-energy-evaluator-1 0 false
+A	68723	12:42:34 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} fb6395b2b76852ab2c81b479372b86e28e955714216c778d422da56cbbab59f2 rc 0 /ar71001b85f7-gateway-g2-1 0 false
+A	69072	12:43:35 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} 16afd10ca1d6a2b912fd81b1dda7c455694c6cb8b3f53f8f198c896c72178b9b rc 0 /ar71001b85f7-sink-1 0 false
+A	69333	12:44:31 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} aa87af48168671ffae2a8738ebfd10d9fcf65b1d05c1fdad104d2ffa64f9fb83 rc 0 /ar71001b85f7-kafka-1 143 false
+A	69819	STOPPING commander 1798001186.1913488
+A	69821	12:46:26 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}} b092d7ac4234b9e7c777b8287017b35209ad1aad0a363b8bc484451840cb6120 rc 0 /ar71001b85f7-commander-1 0 false 0
+A	69824	EXIT commander 1798001187.0351279
+A	69827	STOPPING collector-realtime 1798001187.095309
+A	69829	12:46:28 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}} afb513783cf1496c192c1801535f7ea28fc670a03c897866c035f109d0491a95 rc 0 /ar71001b85f7-collector-realtime-1 0 false 0
+A	69842	EXIT collector-realtime 1798001188.334128
+A	69877	STOPPING collector-reliable 1798001188.396344
+A	69879	12:46:29 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}} 674d71a52eef45ca69f4f24c46440bff252879d834e5ff1146e96fd46aa40d82 rc 0 /ar71001b85f7-collector-reliable-1 0 false 0
+A	69892	EXIT collector-reliable 1798001189.6638324
+A	69927	STOPPING data-generator 1798001189.7228677
+A	69929	12:46:30 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}} a2de365435968aef2429baa231c3ae5214a8199379da324cb664a59192f6ea87 rc 0 /ar71001b85f7-data-generator-1 0 false 0
+A	69942	EXIT data-generator 1798001190.429664
+A	134377	STOPPING sink 1798001191.0969925
+A	134379	12:46:31 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}} 16afd10ca1d6a2b912fd81b1dda7c455694c6cb8b3f53f8f198c896c72178b9b rc 0 /ar71001b85f7-sink-1 1 false 0
+A	134380	12:46:32 logs --tail 12 16afd10ca1d6a2b912fd81b1dda7c455694c6cb8b3f53f8f198c896c72178b9b rc 0 |     raise ExceptionGroup("Sink worker shutdown unresolved", errors)
+A	134381	| ExceptionGroup: Sink worker shutdown unresolved (2 sub-exceptions)
+A	134392	EXIT sink 1798001192.055744
+A	161376	|     raise ExceptionGroup("Sink worker shutdown unresolved", errors)
+A	161377	| ExceptionGroup: Sink worker shutdown unresolved (2 sub-exceptions)
+A	161388	STOPPING energy-evaluator 1798001192.3654964
+A	161390	12:46:33 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}} 06607c23d09c6505f4b298d7e5dcffe06b98ef0618948d9581a297e358d9899a rc 0 /ar71001b85f7-energy-evaluator-1 0 false 0
+A	161403	EXIT energy-evaluator 1798001193.3263605
+A	162614	STOPPING storage 1798001193.40188
+A	162616	12:46:34 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}} a096556082627b2ef2764cd6a15dbdaae931ad517a9552c3436dfb6ed2d5dbe6 rc 0 /ar71001b85f7-storage-1 0 false 0
+A	162629	EXIT storage 1798001194.4148633
+A	164223	STOPPING tdengine 1798001194.4930124
+A	164225	12:46:34 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}} 4ea8fb99ca76141214a106b2013e04762d12ac0a870e0e422f999e7a632af0f8 rc 0 /ar71001b85f7-tdengine-1 143 false 0
+A	164238	EXIT tdengine 1798001194.8933778
+A	174655	STOPPING kafka 1798001195.0290868
+A	174657	12:46:36 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}} aa87af48168671ffae2a8738ebfd10d9fcf65b1d05c1fdad104d2ffa64f9fb83 rc 0 /ar71001b85f7-kafka-1 143 false 0
+A	174670	EXIT kafka 1798001196.6586056
+A	177328	STOPPING redis 1798001196.7665002
+A	177330	12:46:37 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}} fb1bf4b9f7c6d6bee46704b727689d321787850256d8c2b754d302f012be6d25 rc 0 /ar71001b85f7-redis-1 0 false 0
+A	177343	EXIT redis 1798001197.1512992
+A	177519	STOPPING gateway-g2 1798001197.208142
+A	177521	12:46:37 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}} fb6395b2b76852ab2c81b479372b86e28e955714216c778d422da56cbbab59f2 rc 0 /ar71001b85f7-gateway-g2-1 0 false 0
+A	177534	EXIT gateway-g2 1798001197.8833215
+A	178105	STOPPING gateway-g1 1798001197.945805
+A	178107	12:46:39 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}} ef9f1946a895d5251a381330583219f1f3135dc9396627139a388f023baa63be rc 0 /ar71001b85f7-gateway-g1-1 0 false 0
+A	178120	EXIT gateway-g1 1798001199.2423704
+A	178778	STOPPING nats 1798001199.2981732
+A	178780	12:46:39 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}} 34761d13442b1bf3f2e1965e5006bbd13d9d61c633691120abfa6c4ba179d3bd rc 0 /ar71001b85f7-nats-1 0 false 0
+A	178793	EXIT nats 1798001199.627351
+A	178820	STOPPING configuration 1798001199.6766362
+A	178822	12:46:40 inspect --format {{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}} 6d08987a996ccfab932ca664004f70d9851f1f1cfe7a377eae964bf78fdbeee2 rc 0 /ar71001b85f7cfg-configuration-1 0 false 0
+A	178825	EXIT configuration 1798001200.2915344
