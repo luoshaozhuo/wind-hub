@@ -16,7 +16,10 @@ from contracts import data_generator_pb2 as dg
 from contracts import data_generator_pb2_grpc as dg_rpc
 from contracts.scalar_codec import encode_scalar
 from core.infrastructure.service_endpoint import validate_service_endpoint
-from industrial_gateway.application.ports.simulation import SimulationInputReceipt
+from industrial_gateway.application.ports.simulation import (
+    SimulationInputReceipt,
+    SubmissionUnknownError,
+)
 from industrial_gateway.application.variable_store import Scalar
 
 
@@ -78,70 +81,78 @@ class GeneratorRpcClient:
                 raise TimeoutError("Generator control deadline expired")
             return left
 
-        device = await stub.GetDevice(
-            common.ObjectId(id=device_id), timeout=remaining(), metadata=self._metadata
-        )
-        generation_id = device.device.generation_id
-        if device.device.actual_state != "RUNNING" or not generation_id:
-            raise ValueError("target device has no running Generation")
-        generation = await stub.GetGeneration(
-            common.ObjectId(id=generation_id), timeout=remaining(), metadata=self._metadata
-        )
-        bound = generation.generation
-        if (
-            bound.generation_id != generation_id
-            or bound.scenario_id != self._scenario_id
-            or bound.actual_state != "RUNNING"
-            or bound.desired_state != "RUNNING"
-        ):
-            raise ValueError("Generation binding changed or does not match scenario")
-
-        # Discover from the server, not from a second Gateway-side input whitelist.
-        token = ""
-        seen_tokens: set[str] = set()
-        writable = False
-        for _ in range(100):
-            listing = await stub.ListVariables(
-                dg.ListVariablesRequest(
-                    generation_id=generation_id,
-                    device_id=device_id,
-                    page_size=500,
-                    page_token=token,
-                ),
-                timeout=remaining(),
-                metadata=self._metadata,
+        try:
+            device = await stub.GetDevice(
+                common.ObjectId(id=device_id), timeout=remaining(), metadata=self._metadata
             )
-            if listing.generation_state != "RUNNING":
-                raise ValueError("Generation is no longer running")
-            for item in listing.variables:
-                if item.point_id == point_id:
-                    if not item.writable or item.role != "INPUT":
-                        raise PermissionError("Generator model input is not writable")
-                    writable = True
+            generation_id = device.device.generation_id
+            if device.device.actual_state != "RUNNING" or not generation_id:
+                raise ValueError("target device has no running Generation")
+            generation = await stub.GetGeneration(
+                common.ObjectId(id=generation_id), timeout=remaining(), metadata=self._metadata
+            )
+            bound = generation.generation
+            if (
+                bound.generation_id != generation_id
+                or bound.scenario_id != self._scenario_id
+                or bound.actual_state != "RUNNING"
+                or bound.desired_state != "RUNNING"
+            ):
+                raise ValueError("Generation binding changed or does not match scenario")
+
+            # Discover from the server, not from a second Gateway-side input whitelist.
+            token = ""
+            seen_tokens: set[str] = set()
+            writable = False
+            for _ in range(100):
+                listing = await stub.ListVariables(
+                    dg.ListVariablesRequest(
+                        generation_id=generation_id,
+                        device_id=device_id,
+                        page_size=500,
+                        page_token=token,
+                    ),
+                    timeout=remaining(),
+                    metadata=self._metadata,
+                )
+                if listing.generation_state != "RUNNING":
+                    raise ValueError("Generation is no longer running")
+                for item in listing.variables:
+                    if item.point_id == point_id:
+                        if not item.writable or item.role != "INPUT":
+                            raise PermissionError("Generator model input is not writable")
+                        writable = True
+                        break
+                if writable or not listing.next_page_token:
                     break
-            if writable or not listing.next_page_token:
-                break
-            token = listing.next_page_token
-            if token in seen_tokens:
-                raise ValueError("Generator variable pagination repeated a token")
-            seen_tokens.add(token)
-        else:
-            raise ValueError("Generator variable catalog pagination limit exceeded")
-        if not writable:
-            raise ValueError("control point is not an authorized Generator input")
+                token = listing.next_page_token
+                if token in seen_tokens:
+                    raise ValueError("Generator variable pagination repeated a token")
+                seen_tokens.add(token)
+            else:
+                raise ValueError("Generator variable catalog pagination limit exceeded")
+            if not writable:
+                raise ValueError("control point is not an authorized Generator input")
+            write_timeout = remaining()
+        except (grpc.aio.AioRpcError, TimeoutError) as exc:
+            # 本次只执行了只读发现，尚未调用 UpdateVariables。
+            raise ValueError("Generator preflight unavailable before submit") from exc
 
         # The model service performs authoritative atomic validation and fencing.
         # Transport failure after submission remains UNKNOWN to the caller.
-        response = await stub.UpdateVariables(
-            dg.UpdateVariablesRequest(
-                generation_id=generation_id,
-                device_id=device_id,
-                request_id=request_id,
-                values=[dg.VariableUpdate(point_id=point_id, value=encode_scalar(value))],
-            ),
-            timeout=remaining(),
-            metadata=self._metadata,
-        )
+        try:
+            response = await stub.UpdateVariables(
+                dg.UpdateVariablesRequest(
+                    generation_id=generation_id,
+                    device_id=device_id,
+                    request_id=request_id,
+                    values=[dg.VariableUpdate(point_id=point_id, value=encode_scalar(value))],
+                ),
+                timeout=write_timeout,
+                metadata=self._metadata,
+            )
+        except (grpc.aio.AioRpcError, TimeoutError) as exc:
+            raise SubmissionUnknownError(generation_id) from exc
         return SimulationInputReceipt(
             accepted=response.accepted,
             effective_step=response.effective_step,

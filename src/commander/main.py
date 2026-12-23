@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 import grpc
 
 from commander.application.feedback import observe_feedback
+from commander.application.service_lifecycle import CommanderService
 from commander.assembly import build_commander
 from commander.infrastructure.adapters.inbound.grpc.server import (
     CommanderRpc,
@@ -65,6 +66,25 @@ def _permissions() -> dict[str, tuple[str, frozenset[str]]]:
             raise ValueError("Commander Bearer role tokens must be unique")
         result[token] = caller, frozenset(grants)
     return result
+
+
+async def _shutdown(
+    service: CommanderService, archive: asyncio.Task[None] | None, finish: asyncio.Event
+) -> None:
+    """先结算命令，归档最后一次事务。未证明释放时以失败退出。"""
+    try:
+        unresolved = await service.stop()
+        if unresolved:
+            raise RuntimeError(
+                f"Commander has unresolved in-flight device I/O: {sorted(unresolved)}"
+            )
+    finally:
+        if archive is not None:
+            finish.set()
+            try:
+                await asyncio.wait_for(archive, timeout=8.0)
+            except TimeoutError as exc:
+                raise RuntimeError("Commander final archive did not drain") from exc
 
 
 async def serve() -> None:
@@ -129,6 +149,7 @@ async def serve() -> None:
         loop.add_signal_handler(signum, stop.set)
     service_started = False
     grpc_started = False
+    finish_archive = asyncio.Event()
     archive: asyncio.Task[None] | None = None
     feedback: asyncio.Task[None] | None = None
     try:
@@ -139,7 +160,7 @@ async def serve() -> None:
         if service.startup_native_devices():
             raise RuntimeError("unfenced native control is forbidden")
         if os.getenv("WIND_HUB_STORAGE_COMMANDER_TOKEN"):
-            archive = await start_archive(plan, common_service.runtime_instance_id)
+            archive = await start_archive(plan, common_service.runtime_instance_id, finish_archive)
         feedback = asyncio.create_task(observe_feedback(service.control, guard.observe))
         await server.start()
         grpc_started = True
@@ -151,13 +172,8 @@ async def serve() -> None:
         if feedback:
             feedback.cancel()
             await asyncio.gather(feedback, return_exceptions=True)
-        if archive:
-            archive.cancel()
-            await asyncio.gather(archive, return_exceptions=True)
         if service_started:
-            unresolved = await service.stop()
-            if unresolved:
-                _LOG.error("Commander has unresolved in-flight device I/O: %s", unresolved)
+            await _shutdown(service, archive, finish_archive)
 
 
 def main() -> int:

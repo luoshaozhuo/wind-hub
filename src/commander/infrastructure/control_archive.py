@@ -32,7 +32,9 @@ def _watermark(path: Path) -> int:
         return int(db.execute("SELECT COALESCE(MAX(rowid),0) FROM command_events").fetchone()[0])
 
 
-async def start_archive(plan: CommanderPlan, instance: str) -> asyncio.Task[None]:
+async def start_archive(
+    plan: CommanderPlan, instance: str, finish: asyncio.Event
+) -> asyncio.Task[None]:
     """Start a distinct production epoch and report the prior journal boundary."""
     path = Path(dict(plan.settings)["sqlite_path"])
     units = {
@@ -46,17 +48,25 @@ async def start_archive(plan: CommanderPlan, instance: str) -> asyncio.Task[None
     if cursor:
         _LOG.warning("Control archive restart boundary journal_row=%d", cursor)
     sink.start()
-    return asyncio.create_task(_follow(sink, path, units, cursor))
+    return asyncio.create_task(_follow(sink, path, units, cursor, finish))
 
 
 async def _follow(
-    sink: ControlArchive, path: Path, units: dict[tuple[str, str], str], cursor: int
+    sink: ControlArchive,
+    path: Path,
+    units: dict[tuple[str, str], str],
+    cursor: int,
+    finish: asyncio.Event,
 ) -> None:
     try:
         while True:
+            # 结束信号可能在 SQL 查询期间到达，此时必须另读一次。
+            final_read = finish.is_set()
             try:
                 rows = await asyncio.to_thread(_read, path, cursor)
-            except sqlite3.Error:
+            except sqlite3.Error as exc:
+                if final_read:
+                    raise RuntimeError("Commander archive final read failed") from exc
                 _LOG.exception("Control archive journal read failed")
                 await asyncio.sleep(1)
                 continue
@@ -91,6 +101,8 @@ async def _follow(
                     if not feedback or event["feedback_state"] == "CONFIRMED"
                     else event["feedback_state"],
                 )
-            await asyncio.sleep(0.1 if len(rows) < 128 else 0)
+            if final_read and len(rows) < 128:
+                break
+            await asyncio.sleep(0 if finish.is_set() or len(rows) == 128 else 0.1)
     finally:
         await sink.close()

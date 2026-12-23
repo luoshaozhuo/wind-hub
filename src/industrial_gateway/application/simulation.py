@@ -9,7 +9,10 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-from industrial_gateway.application.ports.simulation import SimulationInputPort
+from industrial_gateway.application.ports.simulation import (
+    SimulationInputPort,
+    SubmissionUnknownError,
+)
 from industrial_gateway.application.variable_store import Scalar
 
 logger = logging.getLogger(__name__)
@@ -132,7 +135,7 @@ class SimulationController:
             outcome = task.result()
         except Exception as exc:
             return SimulationOutcome(request_id, True, execution_id, "UNKNOWN", type(exc).__name__)
-        if outcome.state != "ACCEPTED" or not outcome.generation_id:
+        if outcome.state not in {"ACCEPTED", "UNKNOWN"} or not outcome.generation_id:
             return outcome
         client: SimulationInputPort | None = None
         try:
@@ -218,6 +221,21 @@ class SimulationController:
                     "ACCEPTED",
                     effective_step=receipt.effective_step,
                     generation_id=receipt.generation_id,
+                )
+            except SubmissionUnknownError as exc:
+                logger.warning(
+                    "Generator receipt missing gateway=%s device=%s request=%s",
+                    command.gateway_id,
+                    command.device_id,
+                    command.request_id,
+                )
+                return SimulationOutcome(
+                    command.request_id,
+                    True,
+                    execution_id,
+                    "UNKNOWN",
+                    "SUBMISSION_UNKNOWN",
+                    generation_id=exc.generation_id,
                 )
             except (ValueError, PermissionError) as exc:
                 return SimulationOutcome(

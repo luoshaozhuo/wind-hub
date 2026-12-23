@@ -106,6 +106,8 @@ class ScriptedGeneratorService(dg_rpc.DataGeneratorServiceServicer):
     ) -> dg.UpdateVariablesResponse:
         await self._authorize(context)
         self.update_calls.append(request)
+        if request.request_id == "lost-1":
+            await context.abort(grpc.StatusCode.UNAVAILABLE, "lost receipt")
         return dg.UpdateVariablesResponse(
             accepted=self.update_accepted,
             effective_step=12 if self.update_accepted else 0,
@@ -265,3 +267,32 @@ async def test_rejected_update_returns_not_accepted_receipt(tmp_path: Path) -> N
     finally:
         await client.close()
         await server.stop(1.0)
+
+
+async def test_lost_rpc_receipt_keeps_original_generation(tmp_path: Path) -> None:
+    from industrial_gateway.application.ports.simulation import SubmissionUnknownError
+
+    service = ScriptedGeneratorService()
+    endpoint, server = await _start_server(tmp_path, service)
+    client = _client(endpoint)
+    client.start()
+    try:
+        with pytest.raises(SubmissionUnknownError) as caught:
+            await client.submit(
+                device_id=DEVICE_ID,
+                point_id=POINT_ID,
+                value=1000.0,
+                request_id="lost-1",
+                timeout=3.0,
+            )
+        assert caught.value.generation_id == GENERATION_ID
+        assert (
+            await client.get_execution(
+                generation_id=caught.value.generation_id, request_id="lost-1", timeout=3.0
+            )
+            == "APPLIED"
+        )
+        assert len(service.update_calls) == 1
+    finally:
+        await client.close()
+        await server.stop(1)

@@ -265,3 +265,21 @@ async def test_capacity_limit_rejects_new_identities() -> None:
     outcome = await controller.execute(_command("req-overflow"))
     assert outcome.accepted is False
     assert outcome.error_code == "EXECUTION_CAPACITY_EXCEEDED"
+
+
+async def test_lost_submit_receipt_reconciles_same_generation_without_reissue() -> None:
+    from industrial_gateway.application.ports.simulation import SubmissionUnknownError
+
+    port = FakePort(
+        submit_error=SubmissionUnknownError("gen-original"), evidence=["UNKNOWN", "APPLIED"]
+    )
+    controller = SimulationController(lambda _: port)
+    request = _command()
+    assert (await controller.execute(request)).state == "UNKNOWN"
+    for expected in ("UNKNOWN", "APPLIED"):
+        result = await controller.result(
+            caller=request.caller, gateway_id=request.gateway_id, request_id=request.request_id
+        )
+        assert result.state == expected
+    assert port.queries == [("gen-original", request.request_id)] * 2
+    assert len(port.submissions) == 1
