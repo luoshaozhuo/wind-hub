@@ -91,6 +91,10 @@ class ReliableDeliveryEngine:
     def __init__(self, io: ReliableIO) -> None:
         self._io = io
         self._window: list[_Source] = []
+        self._unresolved: list[_Source] = []
+
+    def _requires_readback(self, message: ReliableMessagePort) -> bool:
+        return False
 
     async def _previously_written(self, message: ReliableMessagePort, payload: bytes) -> bool:
         """未提供受控恢复证据时按正常交付流程处理。"""
@@ -127,6 +131,7 @@ class ReliableDeliveryEngine:
         """一个源批只编码一条完整设备记录，不保留整窗解码后的点对象。"""
         message = item.message
         self.received_batches_total += 1
+        protected = self._requires_readback(message)
         try:
             batch = SampleBatch.decode(
                 message.data,
@@ -138,6 +143,8 @@ class ReliableDeliveryEngine:
             self.input_values_total += len(batch.samples)
             selected = select_reliable(batch, self._selector)
             if not selected.count:
+                if protected:
+                    raise RuntimeError("recovery record no longer matches selector")
                 logger.info(
                     "Reliable zero-match ACK delivery=%s revision=%s reason=%s batch_values=%d",
                     self._definition.delivery_id,
@@ -163,12 +170,17 @@ class ReliableDeliveryEngine:
             item.payload = records[0]
             item.sample_id = selected.items[0].sample_id
             item.device_id = batch.device_id
-            if await self._previously_written(message, item.payload):
+            if protected:
+                if not await self._previously_written(message, item.payload):
+                    raise RuntimeError("recovery proof disappeared")
                 item.terminal = True
                 return
             groups.setdefault((selected.key, selected.stripe), []).append(item)
         except ValueError as exc:
-            await self._reject(item, str(exc))
+            if protected:
+                item.error = f"recovery source invalid: {exc}"
+            else:
+                await self._reject(item, str(exc))
         except Exception as exc:
             item.error = f"source preparation failed: {exc}"
 
@@ -242,6 +254,9 @@ class ReliableDeliveryEngine:
         for item in items:
             if not item.terminal:
                 item.error = outcome.error or "unconfirmed Kafka source record"
+                if outcome.native_unknown:
+                    # 物理端点已隔离，源退回后仍须为停机交接保留本窗口的责任。
+                    self._unresolved.append(item)
         # 只有确定的尺寸拒绝才允许逐条复核，不能把共享 Builder 的失败扩散到邻项。
         if not outcome.native_unknown and all(
             part == "PERMANENT_KAFKA_RECORD_TOO_LARGE" for part in outcome.error.split("; ")
@@ -320,6 +335,9 @@ class ReliableDeliveryEngine:
                 if self._stop.is_set():
                     break
                 await self._prepare(item, groups)
+                if item.error and self._requires_readback(item.message):
+                    groups.clear()
+                    break
             if not self._stop.is_set():
                 await asyncio.gather(
                     *(
@@ -380,6 +398,9 @@ class ReliableDeliveryEngine:
         max_backoff = config["retry_max_ms"] / 1000
         backoff = base_backoff
         while not self._stop.is_set():
+            if self._unresolved:
+                await self._stop.wait()
+                return
             now = time.monotonic()
             self._check_replay_starvation(now)
             if now - self._last_capacity_check >= 10:

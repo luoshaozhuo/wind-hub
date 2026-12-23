@@ -356,6 +356,8 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             else:
                 self._client = None
                 self._subscription = None
+        if self._unresolved:
+            errors.append(RuntimeError("unresolved native Kafka delivery"))
         if errors:
             raise ExceptionGroup("Reliable Sink shutdown had errors", errors)
 
@@ -390,15 +392,18 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
     def stop_window(self) -> list[dict[str, Any]]:
         """与当前事件循环同步冻结接纳，仅保存未完成源确认的候选记录。"""
         self._stop.set()
-        return [
-            self._identity(item.message, item.payload)
-            for item in self._window
-            if item.payload and not item.finished
-        ]
+        pending = {id(item): item for item in self._window if item.payload and not item.finished}
+        pending.update((id(item), item) for item in self._unresolved)
+        return [self._identity(item.message, item.payload) for item in pending.values()]
 
-    async def _previously_written(self, message: ReliableMessagePort, payload: bytes) -> bool:
+    def _requires_readback(self, message: ReliableMessagePort) -> bool:
         if not self.recovery_matches:
             return False
+        durable = self._durable_id(self._definition.delivery_id)
+        key = f'{durable}/{self._nats["reliable_stream"]}/{message.metadata.stream_sequence}'
+        return key in self.recovery_matches
+
+    async def _previously_written(self, message: ReliableMessagePort, payload: bytes) -> bool:
         durable = self._durable_id(self._definition.delivery_id)
         match = self.recovery_matches.get(
             f'{durable}/{self._nats["reliable_stream"]}/{message.metadata.stream_sequence}'

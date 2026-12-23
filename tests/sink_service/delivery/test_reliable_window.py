@@ -540,8 +540,14 @@ async def test_fenced_window_requires_independent_exact_reconciliation(
     monkeypatch.setattr(reliable_runtime, "confirm_offset", readback)
     engine._adapter.write_encoded_batch.reset_mock()
     messages[0].ack.reset_mock()
-    await engine._process_window(messages[:1], 0)
+    await engine._process_window(messages, 0)
     messages[0].ack.assert_not_awaited()
+    damaged = _source(0)
+    damaged.metadata.stream_sequence = 5988
+    damaged.data = b"bad"
+    await engine._process_window([damaged], 0)
+    damaged.ack.assert_not_awaited()
+    damaged.retry.assert_awaited_once()
     engine._adapter.write_encoded_batch.assert_not_awaited()
     readback.side_effect = None
     await engine._process_window(messages, 0)
@@ -581,3 +587,15 @@ async def test_recovery_reads_exact_kafka_position_without_committing(
     assert factory.call_args.kwargs["enable_auto_commit"] is False
     client.commit.assert_not_called()
     client.stop.assert_awaited_once()
+
+
+async def test_unknown_after_window_retains_source_for_shutdown(engine):
+    msg = _source(1)
+    msg.metadata.stream_sequence = 5988
+    engine._adapter.write_encoded_batch = AsyncMock(
+        return_value=BatchOutcome((), (), "lost reply", native_unknown=True)
+    )
+    assert not await engine._process_window([msg], 0)
+    assert not engine._window
+    msg.ack.assert_not_awaited()
+    assert [row["sequence"] for row in engine.stop_window()] == [5988]

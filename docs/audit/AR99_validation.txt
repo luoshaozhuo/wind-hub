@@ -1,0 +1,31 @@
+wind-hub 第六阶段 AR99 开发验证及交接记录
+2026-12-24　feat/system-implementation-20261218
+
+范围
+基线 d44d49c8fac1645b2aef674d1aa4fcd7c07cee73。以下为 GitHub 提交。交接候选为加入本文件和 AR100_functional.txt 的同一提交，由复测端实际读取 SHA 与 Tree。
+AR93 85d8a12d95c83ee5250cfecedca10ffdb2fb560f　界定人工核实、受控恢复及故障窗口。
+AR94 5583b5f6a9b22a7b20fc7b6fb336c2fe69d28520　可靠角色停机快照、审计和 Kafka 原位点重投核验，回收 IPC 读者。
+AR95 d34d81920adcf4199ec0da2ade0bfc5129722dcf　Commander 未决停机非零退出、末端归档，Gateway 区分只读预检和提交后回执未知。
+AR96 d27fcf6d9259ab2456816d6663eb333620363f85　EM 既有观测字段传出分配边界，隔离三机五秒目标续期和 Watch 取证。
+AR97 03894b545c47daabe506557f4ee6604c707bfa61　EE 历史分段定位、旧结果保护回归及控制归档集合核验。
+AR98 5aeb62954f9b68922ee0a006ccfa972dc3b8af9c　J/P/K/V 旁路和浏览器真实历史操作脚本。
+AR99　保留已退出当前窗口的 native_unknown 责任，受保护重投解析失败不得走死信或零匹配确认，核验失败时不提交同窗待写组。补齐操作员和停机测试，按场景查询控制归档，发出 AR100 委托。未改冻结设计、外部 RPC、生产配置和采样周期。
+
+本地验证
+工作环境为独立 wind-hub 前缀、Python 3.12.16，按需安装依赖，未证明与整套发布镜像等价。scripts/dev.py env 通过。全仓 Ruff 通过，格式 1100 文件通过，scripts/check_test_structure.py 354 测试文件通过。lint-imports 26/26。python -m mypy src 加 tests/support/functional_{agc,archive,capture}.py 及两份 Sink 夹具 test_capacity_audit_shutdown.py、test_fence_operator_recovery.py 共 590 文件通过。首次单独检查时导入路径和增量缓存影响契约识别，连同 src 无缓存复核成功，再检查上述范围。node --check tests/support/functional_web.cjs 通过。首次收集缺 grpc_tools，补齐锁定的 grpcio-tools、mypy-protobuf 和 setuptools 后 generate_rpc.py --check 通过，pytest --collect-only -q 收集 3613 项，有依赖弃用警告。
+
+分批回归记录，存在交集，不合并为全量通过数。
+Commander、Gateway 定向 422 通过 2 跳过，EM 与当时双场景配置 167 通过，EE 历史及场景定向 22 通过。
+联合运行 tests/sink_service tests/commander tests/industrial_gateway tests/energy_manager tests/energy_evaluator tests/cross_module/test_functional_worlds.py，-m 'not docker and not hardware and not performance'。974 通过、18 跳过、7 未选、3 失败。两项停机测试用 object.__new__ 跳过引擎构造，访问 _unresolved 抛 AttributeError。修正夹具调用引擎初始化，未调整测试断言。另一个 test_kafka_group_recovers_pending_window 在 docker_available() 处失败。
+修正后重跑整个 tests/sink_service，332 通过、20 跳过、1 失败。test_dead_letter_survives_dedicated_broker_restart 在 docker_available() 处失败。操作员与双场景配置复验 16 通过。最终夹具类型整理后复验 test_fence_operator_recovery、test_capacity_audit_shutdown、test_reliable_window，25 通过、3 跳过。未声称最终整套重跑。
+
+未结事项
+当前开发环境没有 Docker，独立 Kafka、JetStream、真实 TDengine、两条 600 秒链、许可、三机实际调节、故障注入和真实浏览器操作留给 AR100。未跑 Web 构建、API 生成检查、全量 pytest、INT、D12、正式门禁。不能据此签发生产或进入第七阶段。
+未决窗口依赖共享卷完好、已捕捉的停机快照、授权外部逐条证明及原 Broker 留存。缺失、冲突、无法证明未写入或突发断电继续隔离。不得用受控重启替代优雅停机裁决。历史 PONG 与 Storage 测试修复保留实栈复验。B4 p-241 根因、历史 PARTIAL 上游覆盖、10 Hz 缺采根因未获新实栈证实。现有三机夹具仅启用有功目标，不代签 AVC 或正式试验。八类性能专项继续暂缓。
+DEVELOPMENT_HANDOFF = READY_FOR_AR100
+AR100_INDEPENDENT_RETEST = NOT_RUN
+FUNCTIONAL_READY = NO
+SYSTEM_GATE = BLOCKED
+RELEASE_GATE = BLOCKED
+PRODUCTION_READY = NO
+READY_FOR_PHASE_7 = NO

@@ -1,0 +1,55 @@
+wind-hub 第六阶段 AR100 独立审查与集中复测委托
+2026-12-24
+
+一　候选、授权与范围
+
+只在 luoshaozhuo/wind-hub 的 feat/system-implementation-20261218 工作。先读取远端最新 HEAD。以首次加入本委托的提交及其 Tree 为交接候选，核实相对 d44d49c8fac1645b2aef674d1aa4fcd7c07cee73 的全部文件和中间提交。记录 main、当前远端、干净导出树、配置摘要、依赖锁、镜像及真实挂载。后续变动须核对、重绑并重跑受影响项，禁止拼接不同版本或窗口。不要新建分支、PR、合入 main 或强推。
+
+沿用 AR91_functional.txt 的完整验收范围、原始判据、角色分权、历史反查与归档要求，版本、文件前缀和本轮优先次序以本文为准。读 AR91_independent.md、AR91_independent_evidence 全部表和解包证据，核对 127 项矩阵和修复前原件。审查 AR93_recovery.txt、AR99_validation.txt 和实际源码。执行仓库环境检查，在 wind-hub Python 3.12 环境独立运行全量静态、生成物、契约、模块和实栈测试。列出最终收集分母和逐节点终态。环境缺失、历史退役缓存和失败分别记录，不删除来源不明的文件。
+
+延续既有小范围修复权限。仅限已留证且可复现的生产、测试、夹具及隔离环境问题。先归档失败，最小改动、回归并分项提交，独立审批前保留自修自验标记。涉及冻结设计、验收标准、授权、安全边界、控制策略、重大架构或超出授权时停止相应操作并报告。不得代签许可、外部结算证明或正式试验授权。本委托不授予现场操作权限。
+
+二　顺序及资源
+
+重型任务串行。预检和模块验证后，先 B 再 A，正常窗口与独立故障窗口分离。资源允许时尽早完成业务，单项延迟超限继续其余安全功能。监测宿主机与容器内存、可用 Swap、PSI、CPU 节流、磁盘延迟、队列老化和 OOM，开窗前记录保护值和触发原因，禁止在运行中下调以求通过。保留 TDengine 768 MiB 限额及 OOM 保护。联验禁用 taosdump，不并跑构建、重型测试或多套世界。八项高资源专项维持 DEFERRED。危险趋势主动停控和安全停机，保存原件。资源不足换获授权的充足隔离环境重开完整窗口。禁止拼接。
+
+三　两条真实链
+
+分别 python -m tests.support.functional_worlds em <新目录> 和 dcems <另一新目录>。按 AR91 第三节检查独占网络、无现场路由、独立凭据及配置实际加载。审计流、三机路由及启停走 tests.support.functional_preflight。确认 simulation、三种协议、双 Collector 100 ms、G2、实际物理模型、JetStream、Sink、Kafka、Redis、Storage、TDengine、EE、CLI、Web Server、真实浏览器。经授权 RPC 显式设 control_mode=1、remote_control_enabled=1，读取模式、并网状态、风况和独立实测。记录源配置修订、进程实例、代次、时钟、设备和端口，不用 Mock、直接写库、固定响应或离线回放代替实链。
+
+每场独立连续正常墙钟至少 600 秒。含预热和排空的旁路取证应先启动，选定并封存开始时刻，至少覆盖窗口结束和尾批确认。以下命令中的容器和路径均须换成本轮核实的隔离值。工具可经 docker exec -i 在具备对应依赖与管理网访问的同版容器运行。不要把令牌写入命令或日志。
+docker exec -i -e AR100_ISOLATED=simulation <只读取证容器> python - 780 < tests/support/functional_capture.py > grab
+仅用于全新两主题和 WH_HISTORY 已建立的世界。按实际预热安排加长取证。检查 JEND、KEND、END 及退出码。J/P/K/V 与 Collector PubAck、三个 Durable 的 AckSync、Kafka 确认位点和实际内容逐条核对。逐批要求同设备、同批号、三个正确层级、唯一记录及摘要，不能忽略额外或缺失项。逐点核对有效值、时标、质量、原始协议及业务缩放、Redis、TDengine 和 EE。逐槽拆解读取、接纳、唤醒、跳槽、事件循环及宿主机压力。单独裁决正常和重投窗口。不得用数量相同替代内容相同。
+
+B　Collector → Sink → Redis → EM → Commander → G2 → 模型，三机共用 GRID_SIM01。先确认仅有指定三台可控、无外部控制、旧目标已释放、真实反馈映射正确、紧急撤控可用。用当前已核实配置摘要运行
+docker exec -i -e AR100_ISOLATED=simulation <EM> python - <config_hash> < tests/support/functional_agc.py > agc.jsonl
+保留首次阶跃和重复试验，1500、2250、1200 kW 各 30 秒，每 2 秒发出新的五秒目标。逐周期核对受理和有效期、无空窗、设备分配上下限、剩余功率、命令终态、独立反馈、GRID 实测全轨迹和误差。Watch 两类帧必须覆盖全部设备和周期，脚本退出零不足以签发通过。超时、未知执行或撤控异常立即核实停控，禁止自动重发未知命令。另验越权、过期、幂等、撤权与迟到响应。普通 AGC 与正式试验独立。现有 Q 只读，未经可写绑定、授权及物理模型验证不得启用 AVC。无相应条件维持 BLOCKED。
+
+A　DCEMS → G1 → Commander → G2 → 模型。按 vendor 清单和官方工具，在具备本次管理员和隔离授权时验证有效许可或办理签发。核实独占 plant_control、functional.dcems.compose.yaml、DEPLOY_DATA_JSON 三机挂载、dcems-scope、G1 15021/15022/15023，检查默认单机模板未加载。实际登录，三机分别执行 500、750 kW，核对六组源请求、协议写入、独立寄存器反馈、CONFIRMED_SUCCESS、同代次 APPLIED、功率收敛及 EE 事件。自动控制另行验证，不能由手动实控代签。按授权清理临时载体。
+
+四　两场都要完成的业务
+
+同窗完成在线评价、历史查询、试算、按段覆盖、非空删除与重算恢复。单机、多机、全选，跨版本和跨年另设合法数据范围，核对算法及配置、窗口、微秒、样本、结构化结果、晚到补证、失败段旧值不变、队列/取消/冲突/FIFO/断点和在线隔离。不能以 PARTIAL 或任务受理当成功。逐条检查 EE 首个缺信号、质量、缺口与上游对账。真实 CLI 与浏览器操作 Admin 配置编辑发布、任务启停、身份与错误分级、四层导航返回、事件独立页、时间范围、变量多图和导出。配置变更另开独立窗口以免污染资格。
+
+仅在授权可删除的临时项目，先备份并确认非空已封窗区间，独立核实项目摘要及 URL。使用本机回环 TEST_URL、隔离管理员 R1_PASS、PROJECT_DIGEST、BEGIN_UTC 与 END_UTC（整秒 ISO，末尾 .000Z），均经私密环境提供。执行
+AR100_ISOLATED=disposable-simulation NODE_PATH=src/web_admin/node_modules node tests/support/functional_web.cjs
+只用真实后端。跟踪浏览器控件、真实网络和正式结果，试算不变、重算完成、删除为空、再算恢复，还须人工独立对照恢复内容及范围外记录。失败保留原件，按授权恢复，不得换成 API 冒充 UI。
+
+停控后保持 Storage 可用，先结算 EM 和 Commander，保留所有实例完整日志，随后用 EE 只读身份查询涵盖全部实例首尾的纳秒范围。场景名用 em 或 dcems。
+docker exec -i <EE> python - export <场景名> <begin_ns> <end_ns> < tests/support/functional_archive.py > trace.jsonl
+python -m tests.support.functional_archive verify <场景名> trace.jsonl commander.full.log [em.full.log]
+B 必须提供两份日志。验证逐实例生产、逐项确认、落库集合及身份摘要。另核实际值、单位、来源、时标、质量、配置、命令链及重启前后的独立持久日志，防止发端漏产。单一末序、条数或身份摘要均不足以证明全部内容。
+
+五　首要故障闭合
+
+分窗复验正常停机、Kafka 单独重启、断连且原生确认仍在途时 SIGTERM、Kafka 先于和晚于停机恢复、确认迟返/丢失、已返回 native_unknown 后停机、重启再中断。19 秒排空和 30 秒宽限不变。每次记录信号、退出码、进程树、双角色、IPC、旧 owner、在途与 Broker 证据。受控恢复成功不能替代优雅停机。未知结果必须阻止接管。保留原容器及卷，不要提前重建或清卷。
+
+在旧写者已隔离、旧进程退出及所有目标在途已结算且有正式工单时才可运行 scripts/sink_fence_recover.py --help 所示入口。外部复核真实挂载 fences、旧容器完整 ID、token、配置、源 Durable 和每条候选。可靠角色需 --settlement-evidence 文件，JSON 顶层 window_sha256 为原 <token>.pending.json 文件字节摘要，ticket 与工单一致，decisions 与 records 同序等长。每项 record 为原行，reference 指向独立证据，state=MATCHED 需真实 partition 和 offset，state=NOT_WRITTEN 需独立确证从未写入并附 confirmed_not_written=true。确认标志只表述已证事实。未匹配查询、超时、lag 归零和进程死亡不能证明未写。缺快照、外部凭据不足或目标不明则继续隔离。不得删除围栏、跳位点、盲发、借用他人授权。
+
+核查审核前拒绝、错误凭据、同序异内容、未知、过期、空洞、部分结算、混合组、损坏输入、回读超时和重复恢复。已写项验证原位点及完整内容后只 ACK 不再写，确证未写项按原语义交付。核对重启后所有源责任、三路积压清零和年龄恢复、无丢失/错误确认/重复副作用及双角色干净退出。无证明的突然掉电仍需人工处置。另复测 AR91 迟到 PONG、Storage 三工况和 TDengine 重启全部未知写入分支。
+
+按 B4 p-241 复现三机 WRITE_UNKNOWN，逐台核对截止前未提交、提交后回执丢失、超时后迟到、换代、旧代拒绝、并发和重启。禁止用另两台代签 Modbus。核对原 request_id 和 Generation，只读查询，不重复执行。未知设备保持隔离，Commander 未结算退出须非零，重启持久责任不可消失。核对最终归档及终态反馈，独立核实权限和安全联锁。
+
+六　提交
+
+完成 INT、D12、真实依赖、历史全部未闭合项、设计反查和审批，缺条件按实记。提交 docs/audit/AR100_independent.md 及 AR100_independent_evidence/。按仓库模板和规范编写报告。至少含 versions、matrix、issues、findings、carry、commands、resources、peaks、authorization、deferred、nodes、index 各 TSV，verdicts.txt、sha256.txt、分包原件及包内索引，保留失败首件、操作脚本、原始时钟、进程和脱敏恢复证据。不得上传口令、令牌、许可证、机器码或可复用凭据。复核包内外摘要和远端回读，提交并推送当前分支。反馈原始候选、所有修复及最终被测 SHA/Tree、审计 SHA、文件、测试分母、证据路径、偏差和关闭条件。两场业务、10 Hz、600 秒、故障恢复、优雅停机、系统、发布、生产和第七阶段分别裁决。未执行或无证据不得通过。

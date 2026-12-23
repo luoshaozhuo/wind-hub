@@ -23,12 +23,13 @@ _FINAL = re.compile(
 _ACK = re.compile(r"Control archive ack instance=(\w+) items=(\S+)")
 
 
-def export_trace(begin: int, end: int) -> Iterator[pb.ControlRecord]:
+def export_trace(begin: int, end: int, scene: str) -> Iterator[pb.ControlRecord]:
     """只查询隔离仿真场。游标不推进或服务报告有缺口时停止。"""
     metadata = (("authorization", "Bearer " + os.environ["WIND_HUB_STORAGE_EE_TOKEN"]),)
     with grpc.insecure_channel("storage-main:51110") as channel:
         client = rpc.StorageServiceStub(channel)
-        for device in _SCOPE:
+        # EM 的并网点读数以 farm 为归档对象，A 只有 Commander 的设备记录。
+        for device in _SCOPE[1:4] if scene == "dcems" else _SCOPE[:4]:
             query = pb.TraceQuery(
                 farm_id="simulation", device_id=device, from_ns=begin, to_ns=end, limit=500
             )
@@ -111,16 +112,23 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
     dump = commands.add_parser("export")
+    dump.add_argument("scene", choices=("em", "dcems"))
     dump.add_argument("begin_ns", type=int)
     dump.add_argument("end_ns", type=int)
     check = commands.add_parser("verify")
+    check.add_argument("scene", choices=("em", "dcems"))
     check.add_argument("trace", type=Path)
     check.add_argument("logs", type=Path, nargs="+")
     args = parser.parse_args()
     if args.action == "export":
-        for record in export_trace(args.begin_ns, args.end_ns):
+        for record in export_trace(args.begin_ns, args.end_ns, args.scene):
             print(MessageToJson(record, indent=None, preserving_proto_field_name=True))
     else:
+        if len(args.logs) != (2 if args.scene == "em" else 1):
+            raise ValueError("one complete log per required producer")
+        for path in args.logs:
+            if not any((m := _FINAL.search(line)) and int(m[2]) for line in _lines([path])):
+                raise ValueError(f"no completed production in {path}")
         print(
             verify(
                 _lines(args.logs),

@@ -9,7 +9,6 @@ from pathlib import Path
 
 import pytest
 
-from sink_service.infrastructure import fence_recovery
 from sink_service.infrastructure.fence_recovery import recover_operator_active_fences
 from tests.sink_service.test_owner_marker_matrix import (
     _dead_identity,
@@ -150,7 +149,7 @@ def _docker_inspect_stub(
             stderr="",
         )
 
-    monkeypatch.setattr(fence_recovery.subprocess, "run", inspect)
+    monkeypatch.setattr(subprocess, "run", inspect)
 
 
 def test_cross_namespace_operator_requires_stopped_docker_witness(
@@ -263,3 +262,51 @@ def test_deployment_must_not_override_sink_container_identity() -> None:
     compose = source.read_text(encoding="utf-8")
     sink_section = compose.split("\n  sink:\n", 1)[1].split("\n  storage:\n", 1)[0]
     assert "hostname:" not in sink_section
+
+
+def test_reliable_operator_cannot_release_with_stale_window(tmp_path: Path) -> None:
+    from hashlib import sha256
+
+    from sink_service.infrastructure.recovery_window import save_window
+
+    runtime = _runtime()
+    path = _paths(runtime)[0]
+    pid, start = _dead_identity()
+    _marker(
+        path,
+        phase="active",
+        role="reliable",
+        token=_TOKEN,
+        owner_pid=pid,
+        owner_start=start,
+        worker_pid=pid,
+        worker_start=start,
+    )
+    proof = tmp_path / "evidence.json"
+
+    def recover() -> tuple[Path, ...]:
+        return recover_operator_active_fences(
+            _fence_dir(),
+            service_id=runtime.plan.service_id,
+            role="reliable",
+            expected_token=_TOKEN,
+            expected_config_hash=_HASH,
+            ticket="INC-20261224-001",
+            confirm_target_fenced=True,
+            confirm_no_inflight_io=True,
+            settlement_evidence=proof,
+        )
+
+    with pytest.raises(FileNotFoundError):
+        recover()
+    snapshot = save_window(path, [])
+    evidence = {"ticket": "INC-20261224-001", "window_sha256": "stale", "decisions": []}
+    proof.write_text(json.dumps(evidence))
+    with pytest.raises(ValueError, match="incomplete or stale"):
+        recover()
+    assert path.exists()
+    evidence["window_sha256"] = sha256(snapshot.read_bytes()).hexdigest()
+    proof.write_text(json.dumps(evidence))
+    archived = recover()
+    assert archived[0].exists() and not path.exists()
+    assert (_fence_dir() / f"{_TOKEN}.decisions.json").is_file()

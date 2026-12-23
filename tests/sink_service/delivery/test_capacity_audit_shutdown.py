@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import asyncio
 from typing import Any, cast
+from unittest.mock import Mock
 
 import pytest
 
+from sink_service.application.reliable_engine import ReliableDeliveryEngine
 from sink_service.infrastructure.reliable_runtime import CurrentReliableDeliveryRuntime
 
 pytestmark = [pytest.mark.module, pytest.mark.reliability]
@@ -29,14 +31,15 @@ class _Client:
 
 
 def _runtime() -> tuple[CurrentReliableDeliveryRuntime, _Adapter, _Client]:
-    runtime = cast(CurrentReliableDeliveryRuntime, object.__new__(CurrentReliableDeliveryRuntime))
+    runtime = object.__new__(CurrentReliableDeliveryRuntime)
+    ReliableDeliveryEngine.__init__(runtime, runtime)
     adapter = _Adapter()
     client = _Client()
     runtime._stop = asyncio.Event()
     runtime._task = None
     runtime._adapter = cast(Any, adapter)
     runtime._client = cast(Any, client)
-    runtime._subscription = object()
+    runtime._subscription = Mock()
     return runtime, adapter, client
 
 
