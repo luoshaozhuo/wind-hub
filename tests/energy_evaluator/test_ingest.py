@@ -533,3 +533,22 @@ def test_input_gap_restarts_from_fresh_baseline(tmp_path: Path, quality: str) ->
             assert all(
                 ledger.detail("farm", e[0]).summary.original_verdict == "PASS" for e in events
             )
+
+
+@pytest.mark.asyncio
+async def test_cleanup_failure_never_retries_primary_conflict() -> None:
+    import asyncio
+    from unittest.mock import AsyncMock, Mock, patch
+
+    from aiokafka.errors import KafkaConnectionError
+
+    from energy_evaluator.infrastructure.adapters.inbound.kafka import Consumer
+
+    with patch.object(Consumer, "_new_client") as build:
+        consumer = Consumer(Mock(), ("localhost",), 2, Mock(), asyncio.Lock())
+        build.return_value.start = AsyncMock(side_effect=ConflictError("checkpoint"))
+        build.return_value.stop = AsyncMock(side_effect=KafkaConnectionError())
+        with pytest.raises(ExceptionGroup) as failure:
+            await consumer.run()
+        assert [type(e) for e in failure.value.exceptions] == [ConflictError, KafkaConnectionError]
+        assert build.call_count == 1 and not consumer.active

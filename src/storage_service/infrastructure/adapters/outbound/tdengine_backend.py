@@ -717,6 +717,21 @@ class TDengineBackend:
             # even if the event has not yet been published at observation time.
             with self._lock:
                 self._wide_unknown_tables.update(names)
+            if (
+                write_started.is_set()
+                and isinstance(exc, Exception)
+                and not isinstance(exc, (OSError, WriteUnconfirmedError))
+            ):
+                # 原生驱动可在 execute 后抛出非 RuntimeError；此时也必须持久化分区围栏。
+                _LOG.exception(
+                    "STMT2 unresolved after execute family=%s tables=%d rows=%d",
+                    schema.supertable_name(),
+                    len(names),
+                    len(records),
+                )
+                raise WriteUnconfirmedError(
+                    f"TDengine execute outcome UNKNOWN: {type(exc).__name__}"
+                ) from exc
             raise
 
     def _observe_wide_write(

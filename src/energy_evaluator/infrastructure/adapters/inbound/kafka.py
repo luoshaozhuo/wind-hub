@@ -93,7 +93,7 @@ class Consumer(ConsumerRebalanceListener):  # type: ignore[misc]
             # 所有检查点通过后一次性开放消费，避免部分分区提前进入 READY。
             for tp, offset in offsets.items():
                 self.client.seek(tp, offset)
-                self.positions[tp.partition] = offset
+            self.positions = {tp.partition: offset for tp, offset in offsets.items()}
             self.active = dict.fromkeys(assigned, self.epoch)
         except Exception as exc:
             if epoch != self.epoch:
@@ -182,7 +182,19 @@ class Consumer(ConsumerRebalanceListener):  # type: ignore[misc]
                     continue
                 self.peak = max(self.peak, sum(map(len, groups.values())))
                 await self._deliver(groups, epoch)
-        finally:
+        except BaseException as primary:
+            self.active.clear()
+            try:
+                await self.client.stop()
+            except Exception as cleanup:
+                # 清理错误不可覆盖首抛，尤其不能把数据冲突降级为可重试的连接错误。
+                if isinstance(primary, asyncio.CancelledError):
+                    raise primary from cleanup
+                raise BaseExceptionGroup(
+                    "EE input and session release failed", [primary, cleanup]
+                ) from primary
+            raise
+        else:
             self.active.clear()
             await self.client.stop()
 

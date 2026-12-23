@@ -330,3 +330,25 @@ async def test_late_execute_success_settles_once(
     finally:
         await backend.close()
         metadata.close()
+
+
+@pytest.mark.asyncio
+async def test_private_driver_exception_after_execute_is_unknown(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class NativeError(Exception):
+        pass
+
+    backend, metadata, connection, statement = await _setup(tmp_path, monkeypatch)
+    schema = _schema()
+    statement.execute.side_effect = NativeError()
+    try:
+        with pytest.raises(WriteUnconfirmedError, match="NativeError") as failure:
+            await backend.insert_wide_batch(schema, [_record(schema, "wtg001", 0)])
+        assert isinstance(failure.value.__cause__, NativeError)
+        assert backend._wide_unknown_tables
+        connection.close.assert_called_once()
+        statement.execute.assert_called_once()
+    finally:
+        await backend.close()
+        metadata.close()
