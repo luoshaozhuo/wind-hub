@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
+import yaml
 
 from collector.infrastructure.runtime_config import collector_plan
 from commander.infrastructure.runtime_config import commander_plan
@@ -47,6 +48,19 @@ def test_functional_world(tmp_path: Path, manager: bool) -> None:
             ("gateway-g1", 15021, "WTG_SIM01"),
             ("gateway-g1", 15022, "WTG_I104_SIM"),
             ("gateway-g1", 15023, "WTG_ADS_SIM"),
+        ]
+        repo = Path(__file__).resolve().parents[2]
+        overlay = yaml.safe_load((repo / "tests/support/functional.dcems.compose.yaml").read_text())
+        vendor = yaml.safe_load(
+            (repo / "third_party/dc-ems/runtime/containerized/compose.yaml").read_text()
+        )
+        base = yaml.safe_load((repo / "deploy/compose.yaml").read_text())
+        assert "plant_control" in base["services"]["gateway-g1"]["networks"]
+        assert "plant_control" in vendor["services"]["dc-ems-server"]["networks"]
+        assert overlay["networks"]["plant_control"] == vendor["networks"]["plant_control"]
+        catalog = json.loads((root / "data.json").read_text())
+        assert [(s["serverIp1"], s["port1"]) for s in catalog["edgeServers"]] == [
+            (t["gateway"], t["port"]) for t in scope["targets"]
         ]
     binding = json.loads((root / "web-ee-binding.json").read_text())
     credentials = binding["credentials"]

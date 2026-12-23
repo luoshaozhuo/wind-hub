@@ -1,0 +1,10 @@
+# 仅作为场景 A 第三层覆盖。在独占测试引擎新建同名 internal 网络后使用。
+# 传入本轮网络 ID 供容器身份复核，禁止复用已有网络。见 AR91_functional.txt。
+networks:
+  plant_control:
+    external: true
+    name: plant_control
+services:
+  gateway-g1:
+    labels:
+      windhub.test.plant-id: ${AR91_PLANT_NETWORK_ID:?}
