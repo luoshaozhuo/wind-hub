@@ -390,7 +390,11 @@ class Replays:
                             return
                     facts = parent.recv()
                     if isinstance(facts, str):
-                        raise ValueError(facts)
+                        failed, _, begin, end = job
+                        raise ValueError(
+                            f"segment={op.completed_segments+1}/{len(jobs)} "
+                            f"target={failed.plan.device} range_us=[{begin},{end}) {facts}"
+                        )
                 binding, _, left, right = job
                 obj = binding.plan.device
                 prepared = []

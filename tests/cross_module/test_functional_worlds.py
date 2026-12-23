@@ -379,3 +379,35 @@ def test_agc_renewal_uses_new_identity_with_original_expiry():
     )
     with pytest.raises(ValueError):
         target(100000, now)
+
+
+def test_archive_requires_matching_sets_for_each_instance():
+    from hashlib import sha256
+
+    from contracts import storage_service_pb2 as pb
+    from tests.support.functional_archive import verify
+
+    logs = [
+        "Control archive ack instance=x items=1:stored,2:retryable",
+        "Control archive ack instance=x items=2:duplicate",
+        "Control archive final instance=x produced=2 confirmed=2 dropped=0",
+    ]
+    rows = [
+        pb.ControlRecord(
+            instance_id="x",
+            seq=i,
+            signal_id="p",
+            farm_id="simulation",
+            device_id="WTG_SIM01",
+            evidence_id=sha256(f"x:{i}:p".encode()).hexdigest(),
+        )
+        for i in (1, 2)
+    ]
+    assert verify(logs, rows) == {"x": 2}
+    for bad in (rows[:1], rows + rows[:1]):
+        with pytest.raises(ValueError):
+            verify(logs, bad)
+    with pytest.raises(ValueError):
+        verify(logs[1:], rows)
+    with pytest.raises(ValueError):
+        verify(logs + ["Commander has unresolved in-flight device I/O"], rows)

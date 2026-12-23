@@ -30,16 +30,23 @@ def calculate(
     meter = Meter()
     previous: Reading | None = None
     output = []
-    for row in readings:
+    expected = set(plan.signals.values())
+    for index, row in enumerate(readings):
         at, values, ref = row
-        if (
-            not first <= at <= last
-            or set(values) != set(plan.signals.values())
-            or None in values.values()
-        ):
-            raise ValueError("历史数据质量或边界不满足覆盖条件")
+        if not first <= at <= last:
+            raise ValueError(f"历史越界 at_us={at} expected_us=[{first},{last}]")
+        if values.keys() != expected or None in values.values():
+            missing = sorted(expected - values.keys())
+            extra = sorted(values.keys() - expected)
+            invalid = sorted(k for k, v in values.items() if v is None)
+            raise ValueError(
+                f"历史数据质量或边界不满足覆盖条件 at_us={at} valid_rows={index} "
+                f"missing={missing} extra={extra} invalid={invalid}"
+            )
         if previous is not None and not 0 < at - previous[0] <= gap:
-            raise ValueError("历史时标不连续")
+            raise ValueError(
+                f"历史时标不连续 previous_us={previous[0]} at_us={at} max_gap_us={gap}"
+            )
         if isinstance(plan, Continuous):
             if previous is None and at != first:
                 raise ValueError("缺少账期初始状态")
@@ -50,7 +57,7 @@ def calculate(
             )
         else:
             if previous is None and at > first + gap:
-                raise ValueError("缺少前置数据")
+                raise ValueError(f"缺少前置数据 first_us={at} latest_allowed_us={first+gap}")
             window.points[str(at)] = values
             window.refs[str(at)] = [ref]
             window.latest = dict.fromkeys(values, at)
@@ -67,5 +74,8 @@ def calculate(
         if previous[0] != right or not output or output[-1].detail.end_us != right:
             raise ValueError("跨期状态未闭合")
     elif window.watermark < right + plan.limits.observe_ms * 1000:
-        raise ValueError("缺少尾部数据")
+        raise ValueError(
+            f"缺少尾部数据 watermark_us={window.watermark} "
+            f"required_us={right + plan.limits.observe_ms * 1000}"
+        )
     return output

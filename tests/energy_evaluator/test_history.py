@@ -62,6 +62,8 @@ async def test_history_replay(tmp_path: Path) -> None:
                 group.columns.add(point_id=name, business_point_id=business, unit=unit)
             for i in range(4, 19) if request.page_token else range(4):
                 item = group.rows.add(quality=b"\x15")
+                if failure == "quality" and i == 6:
+                    item.quality = b"\x11"
                 item.sample_time.FromMilliseconds(selector.start_time.ToMilliseconds() + i * 100)
                 for value in (10 if i < 3 else 20, 10 if i < 5 else 20, 10):
                     item.values.add(value_i64=value)
@@ -148,6 +150,21 @@ async def test_history_replay(tmp_path: Path) -> None:
                             await asyncio.sleep(0.02)
                         pytest.fail("操作超时")
 
+                    failure = "quality"
+                    failed = await run(failure)
+                    assert failed.state == "FAILED"
+                    assert all(
+                        key in failed.reason
+                        for key in (
+                            "segment=1/",
+                            "target=",
+                            "range_us=",
+                            "at_us=",
+                            "valid_rows=6",
+                            "invalid=",
+                        )
+                    )
+                    assert ledger.detail("farm", old) == detail
                     for failure in ("outage", "empty", "cycle"):
                         assert (await run(failure)).state == "FAILED"
                         assert ledger.detail("farm", old) == detail

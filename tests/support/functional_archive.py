@@ -1,0 +1,129 @@
+"""先停控，再从 EE 的只读身份逐页取证，离线按实例对账。"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import os
+import re
+from collections import defaultdict
+from collections.abc import Iterable, Iterator
+from pathlib import Path
+
+import grpc
+from google.protobuf.json_format import MessageToJson, Parse
+
+from contracts import storage_service_pb2 as pb
+from contracts import storage_service_pb2_grpc as rpc
+
+_SCOPE = ("simulation", "WTG_SIM01", "WTG_I104_SIM", "WTG_ADS_SIM", "GRID_SIM01")
+_FINAL = re.compile(
+    r"Control archive final instance=(\w+) produced=(\d+) confirmed=(\d+) dropped=(\d+)"
+)
+_ACK = re.compile(r"Control archive ack instance=(\w+) items=(\S+)")
+
+
+def export_trace(begin: int, end: int) -> Iterator[pb.ControlRecord]:
+    """只查询隔离仿真场。游标不推进或服务报告有缺口时停止。"""
+    metadata = (("authorization", "Bearer " + os.environ["WIND_HUB_STORAGE_EE_TOKEN"]),)
+    with grpc.insecure_channel("storage-main:51110") as channel:
+        client = rpc.StorageServiceStub(channel)
+        for device in _SCOPE:
+            query = pb.TraceQuery(
+                farm_id="simulation", device_id=device, from_ns=begin, to_ns=end, limit=500
+            )
+            seen: set[str] = set()
+            while True:
+                page = client.QueryControl(query, metadata=metadata, timeout=10)
+                if page.gaps:
+                    raise ValueError(f"Storage reports gaps for {device}")
+                for row in page.records:
+                    instant = row.source_ns if row.HasField("source_ns") else row.received_ns
+                    if (
+                        row.device_id != device
+                        or row.farm_id != "simulation"
+                        or not begin <= instant < end
+                    ):
+                        raise ValueError("trace outside requested scope")
+                    yield row
+                if not page.next_cursor:
+                    break
+                if page.next_cursor in seen or not page.records:
+                    raise ValueError("trace cursor did not advance")
+                query.cursor = page.next_cursor
+                seen.add(query.cursor)
+
+
+def verify(logs: Iterable[str], rows: Iterable[pb.ControlRecord]) -> dict[str, int]:
+    """生产者、逐项终态与存储主键必须一致。拒绝无数据、缺实例及重复落库。"""
+    final: dict[str, int] = {}
+    ack: dict[str, set[int]] = defaultdict(set)
+    attempts: dict[str, set[int]] = defaultdict(set)
+    for line in logs:
+        if "Control evidence gap" in line or "unresolved in-flight device I/O" in line:
+            raise ValueError("unsafe shutdown or publisher gap")
+        if match := _FINAL.search(line):
+            key, total, confirmed, dropped = match.groups()
+            if total != confirmed or int(dropped) or key in final:
+                raise ValueError(f"invalid final {key}")
+            final[key] = int(total)
+        if match := _ACK.search(line):
+            key, items = match.groups()
+            for item in items.split(","):
+                seq, status = item.split(":")
+                n = int(seq)
+                attempts[key].add(n)
+                if status in {"stored", "duplicate"}:
+                    ack[key].add(n)
+                elif status != "retryable":
+                    raise ValueError(f"archive conflict {key}/{seq}")
+    if not sum(final.values()) or attempts.keys() - final.keys():
+        raise ValueError("missing final archive evidence")
+    stored: dict[str, set[int]] = defaultdict(set)
+    for row in rows:
+        key = row.instance_id
+        digest = hashlib.sha256(f"{key}:{row.seq}:{row.signal_id}".encode()).hexdigest()
+        if (
+            key not in final
+            or row.farm_id != "simulation"
+            or row.device_id not in _SCOPE
+            or digest != row.evidence_id
+            or row.seq in stored[key]
+        ):
+            raise ValueError(f"invalid stored identity {key}/{row.seq}")
+        stored[key].add(row.seq)
+    for key, count in final.items():
+        expected = set(range(1, count + 1))
+        if not expected == attempts[key] == ack[key] == stored[key]:
+            raise ValueError(
+                f"{key} expected={count} ack={len(ack[key])} stored={len(stored[key])}"
+            )
+    return final
+
+
+def _lines(paths: list[Path]) -> Iterator[str]:
+    for path in paths:
+        with path.open(encoding="utf8") as stream:
+            yield from stream
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="action", required=True)
+    dump = commands.add_parser("export")
+    dump.add_argument("begin_ns", type=int)
+    dump.add_argument("end_ns", type=int)
+    check = commands.add_parser("verify")
+    check.add_argument("trace", type=Path)
+    check.add_argument("logs", type=Path, nargs="+")
+    args = parser.parse_args()
+    if args.action == "export":
+        for record in export_trace(args.begin_ns, args.end_ns):
+            print(MessageToJson(record, indent=None, preserving_proto_field_name=True))
+    else:
+        print(
+            verify(
+                _lines(args.logs),
+                (Parse(line, pb.ControlRecord()) for line in _lines([args.trace])),
+            )
+        )
