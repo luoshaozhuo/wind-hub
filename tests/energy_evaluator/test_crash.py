@@ -13,6 +13,7 @@ import pytest
 from aiokafka import AIOKafkaConsumer, AIOKafkaProducer, TopicPartition
 from aiokafka.admin import AIOKafkaAdminClient, RecordsToDelete
 
+from contracts import energy_evaluator_pb2 as pb
 from energy_evaluator.infrastructure.adapters.inbound.kafka import Consumer
 from energy_evaluator.infrastructure.adapters.inbound.tasks import Tasks
 from energy_evaluator.infrastructure.adapters.outbound.ledger import ConflictError, Ledger
@@ -102,6 +103,7 @@ def recovered(path: Path, topic: str) -> list[bytes]:
 
 
 async def scenario(broker: str, root: Path, cut: str) -> list[bytes]:
+    started = datetime.now(UTC)
     topic = "ee-" + uuid4().hex
     _, feed = equipment(2, topic)
     path = root / f"{cut}.db"
@@ -180,7 +182,15 @@ async def scenario(broker: str, root: Path, cut: str) -> list[bytes]:
             await admin.close()
         await asyncio.wait_for(consume(path, broker, topic, "gap"), 60)
         assert recovered(path, topic) == results
-    return results
+    # 同库恢复已按原件比较。独立运行的计算时刻须落在各自窗口内。
+    finished = datetime.now(UTC)
+    comparable = []
+    for raw in results:
+        event = pb.EventDetail.FromString(raw)
+        assert started <= event.summary.computed_at.ToDatetime(UTC) <= finished
+        event.summary.ClearField("computed_at")
+        comparable.append(event.SerializeToString(deterministic=True))
+    return comparable
 
 
 @pytest.mark.asyncio
