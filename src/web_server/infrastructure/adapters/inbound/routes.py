@@ -216,7 +216,9 @@ class Protected(APIRoute):
                         "/api/v1/trials/{trial}/rounds",
                         "/api/v1/evaluations",
                         "/api/v1/evaluations/{key}",
-                        "/api/v1/replays/{key}",
+                        "/api/v1/evaluation-operations/{key}",
+                        "/api/v1/evaluation-operations",
+                        "/api/v1/evaluation-tasks",
                         "/api/v1/statistics",
                     }
                     runtime_read = remote_read and self.path == "/api/v1/admin/runtime/tasks"

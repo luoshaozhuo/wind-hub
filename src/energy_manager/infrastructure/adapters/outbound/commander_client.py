@@ -7,6 +7,7 @@ same request_id and never triggers an implicit second SubmitCommands.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import math
 import sqlite3
@@ -470,9 +471,21 @@ class CommanderClient:
             if self.trials:
                 self.trials.fence(request_key, joint.expires_at)
             submitted_ns = time.time_ns()
-            receipt = await _rpc_reply(
-                stub.SubmitCommands(request, timeout=self._timeout, metadata=self._metadata)
-            )
+            try:
+                receipt = await _rpc_reply(
+                    stub.SubmitCommands(request, timeout=self._timeout, metadata=self._metadata)
+                )
+            except grpc.aio.AioRpcError as exc:
+                # 仅结算明确绑定本批载荷的接纳前拒绝。传输失败仍需查询原请求。
+                fingerprint = hashlib.sha256(
+                    request.SerializeToString(deterministic=True)
+                ).hexdigest()
+                if exc.code() != grpc.StatusCode.PERMISSION_DENIED or (
+                    "windhub-admission-denied",
+                    fingerprint,
+                ) not in tuple(exc.trailing_metadata() or ()):
+                    raise
+                receipt = cmd.SubmitCommandsResponse(request_id=request_key, accepted=False)
             if receipt.request_id != request_key:
                 raise CommanderAdapterError("Commander receipt request identity mismatch")
             progress = "ACCEPTED" if receipt.accepted else "REJECTED"

@@ -2137,6 +2137,8 @@ Commander 独立服务容器使用 Core 进程内工业 Driver；Configuration�
 
 ## 7.1 接口分类与责任
 
+接纳前设备、点或配置授权拒绝时，SubmitCommands 在 PERMISSION_DENIED 尾部元数据 windhub-admission-denied 中返回本次确定性序列化请求的 SHA-256。认证错误、已接纳命令和传输异常不得携带此标志。
+
 Commander 作为 gRPC Server 实现 `CommonService` 九项公共 RPC（八项 Unary、一项 Watch Server Streaming）和 `CommanderService` 专用 RPC。公共接口遵从 Common 契约，专用接口由 §7.2 定义；业务配置持久化 CRUD 由 Configuration Service 提供，Commander 的 GetConfig/ReloadConfig 只涉及本模块已生效配置及其安全重载。
 
 ## 7.2 专用接口契约

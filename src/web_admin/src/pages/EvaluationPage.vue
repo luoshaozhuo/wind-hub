@@ -15,8 +15,8 @@ import {
 } from '../api/evaluations'
 import { useTaskTab } from '../composables/useTaskTab'
 import { useTableViewport } from '../composables/useTableViewport'
-import { feedback } from '../composables/feedback'
-import { confirmChange } from '../composables/useEditGuard'
+import PolicyEditor from '../native-config/PolicyEditor.vue'
+
 import { formatTimestamp } from '../utils/format'
 import WorkbenchHeader from '../components/workbench/WorkbenchHeader.vue'
 import TablePager from '../components/workbench/TablePager.vue'
@@ -115,7 +115,9 @@ const rows = computed(() =>
   (summary.data.value ?? []).filter(
     (row) =>
       (!filter.value || row.effective_verdict === filter.value) &&
-      (!['response', 'continuous'].includes(tab.value) || row.event_type === tab.value),
+      (!['response', 'continuous'].includes(tab.value) ||
+        row.event_type === tab.value ||
+        (tab.value === 'response' && row.event_type === 'tracking')),
   ),
 )
 const active = computed(() =>
@@ -137,61 +139,10 @@ watch([filter, tab, scope], () => {
   page.value = 1
   opened.value = false
 })
-const decision = ref<Verdict>('REVIEW_PENDING')
-const opinion = ref('')
-const evidence = ref<string[]>([])
-const saving = ref(false)
 const stamp = (value: string) => formatTimestamp(new Date(value))
 function show(row: Summary) {
   selected.value = row.key.result_id
-  opinion.value = ''
-  evidence.value = []
-  decision.value = 'REVIEW_PENDING'
   opened.value = true
-}
-function onAdopted() {
-  opened.value = false
-  void summary.refetch()
-}
-async function review() {
-  const d = record.value
-  if (!d?.can_review || saving.value || !opinion.value.trim() || !evidence.value.length) return
-  const id = d.summary.key.result_id
-  const input = {
-    farm_id: farm,
-    opinion: opinion.value.trim(),
-    verdict: decision.value,
-    evidence_refs: [...evidence.value],
-    previous_review_id: d.reviews[d.reviews.length - 1]?.review_id,
-  }
-  saving.value = true
-  try {
-    if (
-      !(await confirmChange(
-        '复核 ' + d.summary.target_id,
-        stamp(d.summary.window.start) +
-          ' · ' +
-          d.summary.rule_id +
-          '，有效结论由' +
-          verdict(d.summary.effective_verdict) +
-          '变为' +
-          verdict(input.verdict) +
-          '，保留原判和历史复核。',
-        '追加复核',
-      ))
-    )
-      return
-    if (!opened.value || id !== selected.value || d !== record.value) return
-    await resource(`evaluations/${encodeURIComponent(id)}/reviews`, input)
-    opinion.value = ''
-    evidence.value = []
-    feedback.success('复核已追加。')
-    await Promise.all([detail.refetch(), summary.refetch()])
-  } catch (e) {
-    feedback.error((e as Error).message)
-  } finally {
-    saving.value = false
-  }
 }
 </script>
 <template>
@@ -205,6 +156,9 @@ async function review() {
       ><el-tab-pane v-for="(name, id) in tabs" :key="id" :label="name" :name="id"
     /></el-tabs>
     <div class="conditions">
+      <PolicyEditor :farm="farm" initial="rule" trigger-label="评价规则配置" />
+      <PolicyEditor :farm="farm" initial="evaluation" trigger-label="评价任务管理" />
+      <EvaluationReplay :key="farm" :farm="farm" />
       <template v-if="tab !== 'rules'">
         <el-select
           v-model="targetScope"
@@ -317,11 +271,8 @@ async function review() {
           >
           <el-table-column prop="target_id" label="对象" min-width="120" />
           <el-table-column prop="rule_id" label="评价规则" min-width="135" />
-          <el-table-column label="原判"
-            ><template #default="{ row }">{{
-              verdict(row.original_verdict)
-            }}</template></el-table-column
-          >
+          <el-table-column prop="sample_count" label="有效样本" width="108" />
+          <el-table-column prop="source" label="来源" width="98" />
           <el-table-column label="有效判定" min-width="115"
             ><template #default="{ row }">{{
               verdict(row.effective_verdict)
@@ -346,7 +297,7 @@ async function review() {
     <el-drawer
       v-model="opened"
       :close-on-click-modal="false"
-      title="评价依据与复核"
+      title="评价依据与证据"
       size="min(680px,94vw)"
     >
       <el-skeleton v-if="detail.isLoading.value" animated />
@@ -374,51 +325,12 @@ async function review() {
           <el-table-column prop="quality" label="质量" />
           <el-table-column prop="threshold" label="阈值" />
         </el-table>
-        <EvaluationReplay
-          v-if="opened && tab === 'review' && record.replay_available"
-          :key="record.summary.key.result_id"
-          :record="record"
-          @adopted="onAdopted"
-        />
-        <h3 class="app-panel-title">复核记录</h3>
-        <p v-if="!record.reviews.length">尚无复核记录</p>
-        <p v-for="item in record.reviews" :key="item.review_id">
-          {{ stamp(item.recorded_at) }} · {{ item.actor_id }} ·
-          {{ verdict(item.effective_verdict) }} · {{ item.decision.opinion }}
+        <p>评价任务 {{ record.summary.task_id }} · {{ record.summary.source }}</p>
+        <p>
+          有效样本 {{ record.summary.sample_count }} / {{ record.summary.expected_count ?? '—' }}
         </p>
-        <el-button link type="primary" @click="detail.refetch()">重新核对最新记录</el-button>
-        <el-form
-          v-if="tab === 'review' && record.can_review"
-          label-position="top"
-          :disabled="saving"
-        >
-          <el-form-item label="复核结论"
-            ><el-select v-model="decision"
-              ><el-option
-                v-for="(label, id) in verdicts"
-                :key="id"
-                :label="label"
-                :value="id" /></el-select
-          ></el-form-item>
-          <el-form-item label="证据引用"
-            ><el-select v-model="evidence" multiple
-              ><el-option
-                v-for="refId in record.evidence_refs"
-                :key="refId"
-                :value="refId"
-                :label="refId" /></el-select
-          ></el-form-item>
-          <el-form-item label="复核意见"
-            ><el-input v-model="opinion" type="textarea" :rows="3" maxlength="1000" show-word-limit
-          /></el-form-item>
-          <el-button
-            type="primary"
-            :loading="saving"
-            :disabled="!opinion.trim() || !evidence.length"
-            @click="review"
-            >追加复核</el-button
-          >
-        </el-form>
+        <p style="overflow-wrap: anywhere">算法摘要 {{ record.summary.algorithm_hash }}</p>
+        <p style="overflow-wrap: anywhere">配置摘要 {{ record.config_hash }}</p>
       </template>
     </el-drawer>
   </section>

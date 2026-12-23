@@ -50,12 +50,12 @@ class Continuous:
         """Calendar boundaries follow local wall time, including DST changes."""
         cfg = self.settlement
         if cfg.cycle == "contract":
-            for a, b in pairwise(cfg.period_edges_ms):
+            for a, b in pairwise(t * 1000 for t in cfg.period_edges_ms):
                 if a <= at < b:
                     return a, b
             raise ValueError("超出已发布的合同计量边界")
         zone = ZoneInfo(cfg.period_zone)
-        day = datetime.fromtimestamp(at // 1000, zone).replace(
+        day = datetime.fromtimestamp(at // 1_000_000, zone).replace(
             hour=0, minute=0, second=0, microsecond=0
         )
         if cfg.cycle == "day":
@@ -63,7 +63,7 @@ class Continuous:
         else:
             day = day.replace(day=1)
             end = (day + timedelta(days=32)).replace(day=1)
-        return int(day.timestamp()) * 1000, int(end.timestamp()) * 1000
+        return int(day.timestamp()) * 1_000_000, int(end.timestamp()) * 1_000_000
 
 
 @dataclass
@@ -91,6 +91,7 @@ class Period:
     pending_start_kwh: float | None = None
     endpoints: list[list[float]] = field(default_factory=list)
     missing_price: bool = False
+    sample_count: int = 0
     first_ref: str = ""
     last_ref: str = ""
 
@@ -104,6 +105,8 @@ class Period:
         """Only complete periods with a known basis are eligible for an estimate."""
         cfg = plan.settlement
         detail = Outcome(plan.device, "continuous", self.start, until)
+        detail.sample_count = self.sample_count
+        detail.expected_count = (until - self.start) // (plan.timing.period_ms * 1000)
         if self.first > self.start:
             self.gaps.insert(0, [self.start, self.first])
         for a, b in self.gaps:
@@ -127,7 +130,7 @@ class Period:
             ("violation_energy_kwh", sum(y - x for x, y in self.endpoints), "kWh"),
             ("exempt_ms", self.exempt, "ms"),
             ("excluded_ms", self.excluded, "ms"),
-            ("duration_s", self.violation / 1000, "s"),
+            ("duration_s", self.violation / 1_000_000, "s"),
             ("actual_energy_kwh", self.actual, "kWh"),
             ("positive_deviation_kwh", self.positive, "kWh"),
             ("negative_deviation_kwh", self.negative, "kWh"),
@@ -139,7 +142,10 @@ class Period:
             if unit == "kWh" and not self.valid:
                 m.quality, m.reason = "unavailable", "NO_MEASUREMENTS"
             else:
-                m.value, m.quality = value, "estimated" if unit == "kWh" else "good"
+                m.value, m.quality = (
+                    value / 1000 if unit == "ms" else value,
+                    "estimated" if unit == "kWh" else "good",
+                )
         assessed = Metric(name="assessed_energy_kwh", unit="kWh")
         detail.metrics.append(assessed)
         if cfg.pricing_strategy in {"energy", "tiered"} and verdict in {"PASS", "FAIL"}:
@@ -238,7 +244,7 @@ class Meter:
     ) -> list[Event]:
         """Split before integration. Confirmation may arrive after a period boundary."""
         cfg = plan.settlement
-        machine = ViolationWindow(cfg.violation_ms, cfg.recovery_ms)
+        machine = ViolationWindow(cfg.violation_ms * 1000, cfg.recovery_ms * 1000)
         machine.state, machine.start, machine.recovery = self.phase, self.start, self.recovery
         target = first.get("target")
         a, b = first.get(cfg.boundary), last.get(cfg.boundary)
@@ -246,7 +252,7 @@ class Meter:
             a is not None
             and b is not None
             and target is not None
-            and end - start <= plan.gap
+            and end - start <= plan.gap * 1000
             and all(first.get(k) is not None for k in cfg.evidence_roles)
         )
         edges = {start, end}
@@ -270,6 +276,8 @@ class Meter:
                 edges.add(cursor)
         for period in self.periods:
             if period.start < end and period.end > start:
+                if valid and period.start <= start < period.end:
+                    period.sample_count += 1
                 period.meter_digest = digest(
                     period.meter_digest,
                     plan.source_device,
@@ -296,7 +304,7 @@ class Meter:
                 x, y = a + slope * (left - start), a + slope * (right - start)
                 if period.pending_start_kwh is None:
                     period.pending_start_kwh = period.meter_kwh
-                meter_increment = (x / 2 + y / 2) * ((right - left) / 3_600_000)
+                meter_increment = (x / 2 + y / 2) * ((right - left) / 3_600_000_000)
                 delta = x / 2 + y / 2 - target
                 variables = dict(first, deviation=delta)
                 allowed = plan.entry.test(variables, []) if plan.entry else True
@@ -326,6 +334,7 @@ class Meter:
                         lower_kw=plan.lower,
                         mode=plan.mode,
                         max_gap_ms=plan.gap,
+                        ticks_per_ms=1000,
                     )
                     period.actual += energy.actual_kwh
                     period.positive += energy.positive_kwh

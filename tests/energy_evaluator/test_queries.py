@@ -51,7 +51,7 @@ def populate(ledger: Ledger) -> None:
         farm="f",
         config_hash="h",
         start=0,
-        end=10,
+        end=10000,
         facts=tuple(facts),
         checkpoint=Checkpoint("cluster/topic/group", 0, None, 6, 10),
     )
@@ -90,18 +90,8 @@ def test_selection_pages(tmp_path: Path) -> None:
             (1, 1, 1),
             (1, 3, 0),
         ]
-        ledger.review(
-            rpc.ReviewRequest(
-                key=page.items[0].key,
-                request_id="1",
-                verdict="FAIL",
-                opinion="invalid",
-                evidence_refs=["ref"],
-            ),
-            actor="reviewer",
-            adopt=False,
-            at=12,
-        )
+        with ledger.write() as db:
+            db.execute("DELETE FROM ee_event WHERE id=?", (page.items[0].key.result_id,))
         with pytest.raises(ConflictError):
             queries.page(request, grant)
         scope.target_ids[:] = ["c"]
@@ -125,7 +115,7 @@ def test_group_denominators_and_meter_union() -> None:
             "rule",
             "continuous",
             "meter",
-            [(start, start + 1000, start / 1000, 1 + start / 1000, "m")],
+            [(start * 1000, (start + 1000) * 1000, start / 1000, 1 + start / 1000, "m")],
             {},
         )
     stats.finish()

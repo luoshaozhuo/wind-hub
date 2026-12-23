@@ -68,8 +68,10 @@ ENERGY_EVALUATOR_METHODS = frozenset(
         "GetEvent",
         "GetStatistics",
         "StartReplay",
-        "GetReplay",
-        "ReviewEvent",
+        "DeleteResults",
+        "GetOperation",
+        "ListOperations",
+        "CancelOperation",
         "SetTaskState",
         "GetTaskState",
     }

@@ -89,7 +89,7 @@ async def test_evaluator_binding_checks_flat_identity_options_and_configuration_
     ee.options.result_path = "/var/lib/windhub/ee/result.sqlite3"
     environment = {
         f"WIND_HUB_ENERGY_EVALUATOR_{role}_TOKEN": f"test-{role}".ljust(40, "x")
-        for role in ("QUERY", "CONFIG", "TASK", "REVIEW", "ADOPT")
+        for role in ("QUERY", "CONFIG", "TASK", "DELETE")
     }
     environment["WIND_HUB_DEPLOYMENT_DOMAIN"] = "test"
     service = {

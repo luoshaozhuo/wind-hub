@@ -148,7 +148,7 @@ class Ingestion:
             with self.ledger.write() as db:
                 offsets = [self._append(db, progress, feed, *record) for record in records]
             for task, at in progress:
-                self.tasks.progress(task, at)
+                self.tasks.progress(task, at // 1000)
             return offsets
 
     def _append(
@@ -168,12 +168,10 @@ class Ingestion:
             raise ConflictError("来源位点不连续")
         farm = self.tasks.config.farm_id
         row = decode_business(farm, feed.devices, key, raw)
-        now = row.sample_time_us // 1000
+        now = row.sample_time_us
         state: dict[tuple[str, str], Pending] = {}
         for item in self.ledger.db.execute(
-            """SELECT p.*,r.basis,r.rule,r.task,r.engine
-             FROM ee_pending p JOIN ee_rule r ON r.id=p.rule_id
-             WHERE source=? AND partition_id=?""",
+            """SELECT * FROM ee_pending WHERE source=? AND partition_id=?""",
             (feed.source, partition),
         ):
             identity = (item["task_id"], item["object_id"])
@@ -185,7 +183,7 @@ class Ingestion:
             ):
                 raise ConflictError("未决窗口与当前规则或来源不符")
             state[identity] = Pending(
-                snapshot, identity[1], item["offset_id"], item["until_ms"], item["state"]
+                snapshot, identity[1], item["offset_id"], item["until_us"], item["state"]
             )
         facts: list[Fact] = []
         batch = Batch(digest(farm, feed.source, str(partition), self.config_hash), now, now + 1)
@@ -226,8 +224,7 @@ class Ingestion:
 def seal_task(db: sqlite3.Connection, task_id: str) -> None:
     """任务停用时封存尚未判定的阶跃，不把单纯的基线缓存算作事件。"""
     rows = db.execute(
-        """SELECT p.*,r.basis,r.rule,r.task,r.engine FROM ee_pending p
-        JOIN ee_rule r ON p.rule_id=r.id WHERE p.task_id=?""",
+        """SELECT * FROM ee_pending p WHERE p.task_id=?""",
         (task_id,),
     ).fetchall()
     for row in rows:
@@ -241,25 +238,11 @@ def seal_task(db: sqlite3.Connection, task_id: str) -> None:
                 for start, until, event in seal_meter(window, continuous):
                     partial = Fact.from_event(snapshot, event)
                     farm = snapshot.basis.farm_id
-                    db.execute(
-                        "UPDATE ee_batch SET from_ms=min(from_ms,?),to_ms=max(to_ms,?) "
-                        "WHERE id=? AND farm_id=?",
-                        (start, until, window.batch, farm),
-                    )
                     Ledger._insert(db, window.batch, farm, partial, start, until, True)
             continue
         plan = prepare_tracking(snapshot, row["object_id"])
         for start, end, event in seal_tracking(window, plan):
             farm = snapshot.basis.farm_id
             fact = Fact.from_event(snapshot, event)
-            if (
-                db.execute(
-                    """UPDATE ee_batch SET from_ms=min(from_ms,?),to_ms=max(to_ms,?)
-                    WHERE id=? AND mode='ONLINE' AND farm_id=?""",
-                    (start, end, window.batch, farm),
-                ).rowcount
-                != 1
-            ):
-                raise ConflictError("未决窗口找不到所属批次")
             Ledger._insert(db, window.batch, farm, fact, start, end, True)
     db.execute("DELETE FROM ee_pending WHERE task_id=?", (task_id,))

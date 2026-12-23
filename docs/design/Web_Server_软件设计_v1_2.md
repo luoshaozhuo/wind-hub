@@ -974,7 +974,7 @@ Python 3.12。模块根目录为 `src/web_server/`。`main.py` 负责进程入�
 | GET /admin/runtime/tasks、POST /admin/runtime/tasks | 任务读取或运行权限、风场与意图 | 向所属服务查询或执行启停，定义增删改走项目事务 |
 | POST /trials、POST /trials/{id}/abort、GET /trials/{id} | 调试权限、方案快照、对象与安全确认 | EM 受理、请求中止、查证试验状态 |
 | GET /evaluations、GET /evaluations/{id}、GET /statistics | 评价读取权、范围、时间及对象 | EE 事件列表、详情与统计 |
-| POST /replays、GET /replays/{id}、POST /evaluations/{id}/reviews | 分别授予重算、查询或复核权 | 批次状态、复核链及依据，只有显式采用重算结果才提交 expected_selected_result_id |
+| POST /replays、POST /evaluation-deletions、GET /evaluation-tasks、GET /evaluation-operations、GET /evaluation-operations/{key}、POST /evaluation-operations/{key}/cancel | 分别核验查询、重算和删除，取消沿用原操作权限 | 已发布对象范围、操作进度与影响条数 |
 | GET /samples、GET /observations | 历史读取或实时观测权、测点和区间 | Storage.QuerySamples 分页或有界只读观测 |
 | GET /sessions/current | 本人会话 | 返回本人资料、当前授权范围和可用操作，不回显会话凭据 |
 | GET /users、POST /users、PATCH /users/{id} | 管理权限，本人仅修改允许的个人字段 | 账户投影，角色和范围变更撤销旧授权 |
@@ -985,9 +985,9 @@ Python 3.12。模块根目录为 `src/web_server/`。`main.py` 负责进程入�
 
 建立会话校验来源，其他变更请求携带操作 ID 和防跨站请求凭据。同一部署域内复用操作标识须先核对主体、作用域、动作及规范化请求指纹，内容相同返回原进度，冲突返回 409。异步响应 202 只表示受理，包含 operation_id、state、items 与下一次查询入口。错误体含 code、message、trace_id、可选 missing、destination、retryable。下载仅经认证的短期访问，响应禁止共享缓存。
 
-**HTTP 与下游调用对应关系。** GET /evaluations、GET /evaluations/{id} 和 GET /statistics 分别调用 EE 的 ListEvents、GetEvent、GetStatistics。重算创建和查询分别调用 StartReplay、GetReplay，复核调用 ReviewEvent。评价任务通过 GET /admin/runtime/tasks 与 POST /admin/runtime/tasks 查询和改变意图，对应 GetTaskState 与 SetTaskState，按当前工作风场和服务绑定解析，不得直接信任客户端指定的服务端点。
+**HTTP 与下游调用对应关系。** GET /evaluations、GET /evaluations/{id} 和 GET /statistics 分别调用 EE 的 ListEvents、GetEvent、GetStatistics。按已发布任务创建重算或删除，分别调用 StartReplay、DeleteResults。查询调用 ListOperations、GetOperation，取消调用 CancelOperation。评价任务通过 GET /admin/runtime/tasks 与 POST /admin/runtime/tasks 查询和改变意图，对应 GetTaskState 与 SetTaskState，按当前工作风场和服务绑定解析，不得直接信任客户端指定的服务端点。
 
-POST /trials 调用 EM.StartTrial，POST /trials/{id}/abort 调用 EM.AbortTrial，GET /trials/{id} 调用 EM.GetTrial。GET /trials 与 GET /trials/{id}/rounds 均调用 EM.ListTrialRounds，分别省略和提供 trial_id。启动回执遗失时，GET /operations/{id} 从台账读取原始请求标识，分别调用 EM.GetTrial 或 EE.GetReplay 的 start_request_id 分支。取得试验 ID 或批次 ID 后绑定原操作。普通控制、试验启动与安全中止分开授权。试验只引用已生效快照；入场条件由 EM 最终核验。重算、复核和试验的分项标识稳定映射到下游 request_id，跨服务不复用调用凭据。不得由恢复流程新建补发请求。
+POST /trials 调用 EM.StartTrial，POST /trials/{id}/abort 调用 EM.AbortTrial，GET /trials/{id} 调用 EM.GetTrial。GET /trials 与 GET /trials/{id}/rounds 均调用 EM.ListTrialRounds，分别省略和提供 trial_id。启动回执遗失时，GET /operations/{id} 从台账读取原始请求标识，分别调用 EM.GetTrial 或 EE.GetOperation 的 start_request_id 分支。取得试验 ID 或批次 ID 后绑定原操作。普通控制、试验启动与安全中止分开授权。试验只引用已生效快照；入场条件由 EM 最终核验。重算、删除和试验的分项标识稳定映射到下游 request_id，跨服务不复用调用凭据。不得由恢复流程新建补发请求。
 
 **控制时序。** GET /observations 使用各自的 Common.Watch 流订阅 energy_manager.device_control 与 energy_manager.control_execution，保留 runtime_instance_id、sequence、Gap、config_hash 和业务时标。对象变更先取消旧订阅，再重建授权范围。面向浏览器的慢连接只能丢弃并明示缺口或终止连接。历史详情显示已存的 timing_evidence，不能通过重新订阅恢复丢失帧。
 
@@ -1171,7 +1171,7 @@ ReloadConfigRequest 只携带 request_id，无法指定历史版本。通知发�
 
 **页面能力。** GET /project 和业务页面可用的摘要响应携带 capabilities。每项给出 action、available、reason_code、missing、destination。missing 是有权查看的缺项对象列表，destination 是登记的页面标识和定位键，由前端解析为站内入口，不接受外部跳转地址。多项缺失时先列能解除后续阻塞的上游项，保留已填写内容。读取能正常完成时返回 200，空结果 items 为空数组。写请求到达时若依赖已变化，服务端返回 412 并沿用相同引导结构。权限不足不泄露对象及配置详情，依赖失联保留最后观测时间，禁止把通信故障提示成要求重新配置。
 
-**调试与评价边界。** 试验启动传递 plan_id、farm_id、config_hash、expires_at 和 confirmed_device_ids，方案内容由 EM 读取已生效版本。原请求 ID 用于断线查证。中止按 trial_id 和原因独立授权，不要求 EE、Storage、原启动方案或新的进入条件可用。评价规则编辑走工作库事务，历史试算只引用已发布版本。没有 Storage 时仍能读取 EE 留存的原判、复核链和证据摘要。复核按结果 ID 和前次复核 ID 提交，冲突时先刷新链尾再由用户决定。缺 EM 时保留具备完整业务输入的第三方系统评价能力。
+**调试与评价边界。** 试验启动传递 plan_id、farm_id、config_hash、expires_at 和 confirmed_device_ids，方案内容由 EM 读取已生效版本。原请求 ID 用于断线查证。中止按 trial_id 和原因独立授权，不要求 EE、Storage、原启动方案或新的进入条件可用。评价规则编辑走工作库事务，历史试算只引用已发布版本。没有 Storage 时仍可查询结果、证据和按范围删除。试算和重算必须读取真实历史。启动回执丢失时按方法和原请求号回查。
 
 ## 8.5 身份、审计与故障隔离
 

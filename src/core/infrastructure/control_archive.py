@@ -123,11 +123,11 @@ class ControlArchive:
                     batch.append(self._queue.get_nowait())
                 pending = batch
                 try:
-                    for attempt in range(4):
-                        if not pending:
-                            break
+                    attempt = 0
+                    while pending:
                         if attempt:
-                            await asyncio.sleep(0.1 * 2**attempt)
+                            await asyncio.sleep(0.1 * 2 ** min(attempt, 4))
+                        attempt += 1
                         try:
                             ack = await stub.AppendControl(
                                 pb.ControlBatch(records=pending),
@@ -140,7 +140,15 @@ class ControlArchive:
                                 grpc.StatusCode.DEADLINE_EXCEEDED,
                                 grpc.StatusCode.RESOURCE_EXHAUSTED,
                             ):
+                                if attempt in (1, 4) or attempt % 30 == 0:
+                                    _LOG.warning(
+                                        "Control archive retry=%d status=%s queued=%d",
+                                        attempt,
+                                        exc.code(),
+                                        self._queue.qsize(),
+                                    )
                                 continue
+                            _LOG.error("Control archive rejected: %s", exc.code())
                             break
                         if len(ack.item_status) != len(pending):
                             break
@@ -162,10 +170,16 @@ class ControlArchive:
         if self._task is None:
             return
         try:
-            await asyncio.wait_for(self._queue.join(), timeout=3)
+            await asyncio.wait_for(self._queue.join(), timeout=5)
         except TimeoutError:
             _LOG.warning("Control archive shutdown backlog=%d", self._queue.qsize())
         finally:
             self._task.cancel()
             await asyncio.gather(self._task, return_exceptions=True)
             self._task = None
+            while not self._queue.empty():
+                remaining: list[pb.ControlRecord] = []
+                while not self._queue.empty() and len(remaining) < 64:
+                    remaining.append(self._queue.get_nowait())
+                    self._queue.task_done()
+                self._gap(remaining)

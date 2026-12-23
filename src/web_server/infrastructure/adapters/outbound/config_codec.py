@@ -45,6 +45,7 @@ class ControlConfig:
 class EvaluationConfig:
     rules: list[dict[str, Any]]
     groups: dict[str, set[str]]
+    tasks: list[dict[str, Any]]
 
 
 def effective(target: dict[str, Any], farm: str) -> tuple[ControlConfig, str, str]:
@@ -285,7 +286,19 @@ def project_evaluation(config: _Evaluator, farm_id: str) -> EvaluationConfig:
     groups: dict[str, set[str]] = {}
     for task in config.tasks:
         groups.setdefault(task.options.target_scope.upper(), set()).update(task.options.target_ids)
-    return EvaluationConfig(rows, groups)
+    return EvaluationConfig(
+        rows,
+        groups,
+        [
+            {
+                "id": t.id,
+                "level": t.options.target_scope.upper(),
+                "targets": list(t.options.target_ids),
+            }
+            for t in config.tasks
+            if t.enabled
+        ],
+    )
 
 
 def policy_items(

@@ -100,18 +100,28 @@ EXPECTED: dict[ModuleType, tuple[str, str, list[tuple[str, str, str]]]] = {
             ),
             (
                 "StartReplay",
-                "windhub.energy_evaluator.v1.ReplayRequest",
-                "windhub.energy_evaluator.v1.ReplayStatus",
+                "windhub.energy_evaluator.v1.RangeRequest",
+                "windhub.energy_evaluator.v1.Operation",
             ),
             (
-                "GetReplay",
-                "windhub.energy_evaluator.v1.ReplayKey",
-                "windhub.energy_evaluator.v1.ReplayStatus",
+                "DeleteResults",
+                "windhub.energy_evaluator.v1.RangeRequest",
+                "windhub.energy_evaluator.v1.Operation",
             ),
             (
-                "ReviewEvent",
-                "windhub.energy_evaluator.v1.ReviewRequest",
-                "windhub.energy_evaluator.v1.ReviewRecord",
+                "GetOperation",
+                "windhub.energy_evaluator.v1.OperationKey",
+                "windhub.energy_evaluator.v1.Operation",
+            ),
+            (
+                "ListOperations",
+                "windhub.energy_evaluator.v1.OperationQuery",
+                "windhub.energy_evaluator.v1.OperationPage",
+            ),
+            (
+                "CancelOperation",
+                "windhub.energy_evaluator.v1.OperationKey",
+                "windhub.energy_evaluator.v1.Operation",
             ),
             (
                 "SetTaskState",
@@ -466,9 +476,9 @@ def test_each_proto_declares_exactly_one_service_with_expected_package() -> None
         assert set(descriptor.services_by_name) == {service_name}
 
 
-def test_rpc_total_is_90() -> None:
-    assert sum(len(rpcs) for _, _, rpcs in EXPECTED.values()) == 90
-    assert len(_all_methods()) == 90
+def test_rpc_total_is_92() -> None:
+    assert sum(len(rpcs) for _, _, rpcs in EXPECTED.values()) == 92
+    assert len(_all_methods()) == 92
 
 
 def test_data_generator_rpc_count_is_nine() -> None:

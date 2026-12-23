@@ -40,10 +40,10 @@ class Tracking:
     exempt: Group | None
 
     def fact(self, rows: list[Sample], start: int, refs: list[str]) -> Event | None:
-        response = evaluate_step(rows, start, self.limits)
+        response = evaluate_step(rows, start, self.limits, ticks_per_ms=1000)
         if response.status in {"NO_STEP", "UNSTABLE_BASELINE"}:
             return None
-        end = start + self.limits.observe_ms
+        end = start + self.limits.observe_ms * 1000
         detail = Outcome(self.device, "tracking", start, end, evidence_refs=list(refs))
         # 只描述有证据的缺口，不把整个事件一概标为缺失。
         valid = [
@@ -54,6 +54,10 @@ class Tracking:
             and r.actual is not None
             and r.wind is not None
         ]
+        detail.sample_count = sum(None not in (r.wind, r.target, r.actual) for r in rows)
+        detail.expected_count = (
+            self.limits.pre_ms + self.limits.observe_ms
+        ) // self.timing.period_ms + 1
         invalid = {
             r.at for r in rows if start <= r.at <= end and None in (r.actual, r.target, r.wind)
         }
@@ -61,7 +65,7 @@ class Tracking:
         for at in valid:
             if at > previous and (
                 (previous == start and start not in valid)
-                or at - previous > self.limits.max_gap_ms
+                or at - previous > self.limits.max_gap_ms * 1000
                 or any(previous <= v < at for v in invalid)
             ):
                 detail.gaps.append((previous, at))
@@ -138,7 +142,7 @@ class Window:
         return cls(**obj)
 
     def _continuous(self, plan: Continuous, at: int, *, final: bool = False) -> list[Event]:
-        lateness = 0 if final else max(1, plan.timing.late_ms)
+        lateness = 0 if final else max(1, plan.timing.late_ms * 1000)
         self.watermark = max(self.watermark, at - lateness)
         times = sorted(int(t) for t in self.points if int(t) <= self.watermark)
         if self.meter is None:
@@ -191,23 +195,21 @@ class Window:
         if self.device_config_id and self.device_config_id != row.identity.device_config_id:
             raise ValueError("未决窗口的设备配置发生变化")
         self.device_config_id = row.identity.device_config_id
-        at, rem = divmod(row.sample_time_us, 1000)
-        if rem:
-            raise ValueError("跟踪窗口不接受非整毫秒时标")
+        at = row.sample_time_us
         basis = plan.timing
-        if at < basis.effective_from_ms:
+        if at < basis.effective_from_ms * 1000:
             return []
-        ended = basis.effective_to_ms is not None and at >= basis.effective_to_ms
+        ended = basis.effective_to_ms is not None and at >= basis.effective_to_ms * 1000
         if ended and not isinstance(plan, Continuous):
             return []
         if (
             isinstance(plan, Continuous)
             and basis.effective_to_ms is not None
-            and at > basis.effective_to_ms
+            and at > basis.effective_to_ms * 1000
         ):
-            if not self.points or self.watermark >= basis.effective_to_ms:
+            if not self.points or self.watermark >= basis.effective_to_ms * 1000:
                 return []
-            return self._continuous(plan, basis.effective_to_ms, final=True)
+            return self._continuous(plan, basis.effective_to_ms * 1000, final=True)
         key = str(at)
         for point, entry in row.points.items():
             role = plan.signals.get(entry["business_point_id"])
@@ -239,6 +241,10 @@ class Window:
             refs = self.refs.setdefault(key, [])
             if row.record_id not in refs:
                 refs.append(row.record_id)
+        return self.advance(plan, at, ended)
+
+    def advance(self, plan: Tracking | Continuous, at: int, ended: bool = False) -> list[Event]:
+        """在线与历史按同一个微秒水位封窗，边界由相邻的有效观测包围。"""
         if isinstance(plan, Continuous):
             return self._continuous(plan, at, final=ended)
         if (
@@ -256,35 +262,53 @@ class Window:
             raise RuntimeError("输入失活，未决窗口超限")
         if len(self.latest) < 3:
             return []
-        self.watermark = max(self.watermark, min(self.latest.values()) - plan.timing.late_ms)
-        last = self.watermark - plan.limits.observe_ms
+        self.watermark = max(self.watermark, min(self.latest.values()) - plan.timing.late_ms * 1000)
+        last = self.watermark - plan.limits.observe_ms * 1000
         times = sorted(int(t) for t in self.points if int(t) <= self.watermark)
         facts = []
-        for start in times:
+        for i, start in enumerate(times):
             if not self.examined < start <= last:
                 continue
             self.examined = start
-            if start - plan.limits.pre_ms < times[0]:
+            left = start - plan.limits.pre_ms * 1000
+            right = start + plan.limits.observe_ms * 1000
+            if left < times[0] or not i:
                 continue
             current = self.points[str(start)].get("target")
-            prev = self.points.get(str(start - plan.limits.pre_ms), {}).get("target")
+            prev = self.points[str(times[i - 1])].get("target")
             if current is None or prev is None or abs(current - prev) <= plan.limits.step_min:
                 continue
-            segment = [
-                t
-                for t in times
-                if start - plan.limits.pre_ms <= t <= start + plan.limits.observe_ms
-            ]
+            segment = [t for t in times if left <= t <= right]
             rows = [
                 Sample(t, **self.points[str(t)])
                 if len(self.points[str(t)]) == 3
                 else Sample(t, None, None, None)
                 for t in segment
             ]
-            fact = plan.fact(rows, start, [ref for t in segment for ref in self.refs[str(t)]])
+            refs = [ref for t in segment for ref in self.refs[str(t)]]
+            # 仅对有双侧观测、间隔合规的边界采用前值保持，不外推、不制造有效样本数。
+            measured = sum(None not in (r.wind, r.target, r.actual) for r in rows)
+            for boundary in (left, right):
+                if boundary in segment:
+                    continue
+                a = max(t for t in times if t < boundary)
+                if times[-1] < boundary:
+                    continue
+                b = min(t for t in times if t > boundary)
+                if b - a > plan.limits.max_gap_ms * 1000 or any(
+                    len(self.points[str(t)]) != 3 or None in self.points[str(t)].values()
+                    for t in (a, b)
+                ):
+                    continue
+                rows.insert(
+                    0 if boundary == left else len(rows), Sample(boundary, **self.points[str(a)])
+                )
+                refs.extend(self.refs[str(a if boundary == left else b)])
+            fact = plan.fact(rows, start, refs)
             if fact:
+                fact.detail.sample_count = measured
                 facts.append(fact)
-        floor = last - plan.limits.pre_ms
+        floor = last - (plan.limits.pre_ms + plan.limits.max_gap_ms) * 1000
         for t in times:
             if t < floor:
                 del self.points[str(t)]

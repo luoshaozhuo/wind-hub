@@ -1,189 +1,220 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
-import { useQuery } from '@tanstack/vue-query'
+import { computed, ref, watch } from 'vue'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import type { EvaluationTask, Operation } from '../../api/evaluations'
 import { resource } from '../../api/resource'
-import { readAll } from '../../api/pages'
-import {
-  replayInput,
-  verdict,
-  type Detail,
-  type Summary,
-  type ReplayStatus,
-} from '../../api/evaluations'
 import { feedback } from '../../composables/feedback'
 import { confirmChange } from '../../composables/useEditGuard'
-
-const props = defineProps<{ record: Detail }>()
-const emit = defineEmits<{ adopted: [] }>()
-const id = ref('')
-const busy = ref(false)
-const opinion = ref('')
-const controller = new AbortController()
-onBeforeUnmount(() => controller.abort())
-const { signal } = controller
-const original = props.record.summary
-const farm_id = original.key.farm_id
-const states = {
-  QUEUED: '排队中',
-  RUNNING: '重算中',
-  PARTIAL: '部分完成',
-  FAILED: '失败',
-  COMPLETED: '已完成',
-}
-const status = useQuery({
-  queryKey: computed(() => ['replay', farm_id, id.value] as const),
-  enabled: computed(() => !!id.value),
-  gcTime: 0,
+const { farm } = defineProps<{ farm: string }>()
+const client = useQueryClient()
+const opened = ref(false),
+  busy = ref(false),
+  id = ref(''),
+  targets = ref<string[]>([])
+const range = ref<[Date, Date]>()
+const preview = ref<Operation>()
+const params = new URLSearchParams({ farm_id: farm })
+const tasks = useQuery({
+  queryKey: ['evaluation-tasks', farm],
+  enabled: opened,
   retry: false,
-  queryFn: async ({ queryKey: [, farm, batch], signal }) => {
-    const data = await resource<ReplayStatus>(
-      `replays/${encodeURIComponent(batch)}?${new URLSearchParams({ farm_id: farm })}`,
+  queryFn: ({ signal }) =>
+    resource<{ items: EvaluationTask[]; version: string }>(
+      `evaluation-tasks?${params}`,
       undefined,
       signal,
-    )
-    if (data.key.farm_id !== farm || data.key.batch_id !== batch) throw Error('重算批次不匹配。')
-    return data
-  },
-  refetchInterval: (q) =>
-    ['QUEUED', 'RUNNING'].includes(q.state.data?.state ?? '') ? 1000 : false,
+    ),
 })
-const batch = status.data
-const results = useQuery({
-  queryKey: computed(() => ['replay-results', farm_id, id.value, original.event_id] as const),
-  enabled: computed(() => batch.value?.state === 'COMPLETED'),
+const selected = computed(() => tasks.data.value?.items.find((t) => t.id === id.value))
+watch(id, () => (targets.value = []))
+const active = ['RUNNING', 'PAUSED', 'QUEUED']
+const operations = useQuery<{ items: Operation[] }>({
+  queryKey: ['evaluation-operations', farm],
+  enabled: opened,
   retry: false,
-  gcTime: 0,
-  queryFn: async ({ queryKey: [, farm, batch_id, event], signal }) => {
-    const q = new URLSearchParams({
-      farm_id: farm,
-      batch_id,
-      target_scope: original.target_scope,
-      target_ids: original.target_id,
-      from: original.window.start,
-      to: original.window.end,
-    })
-    const rows = await readAll<Summary>(`evaluations?${q}`, signal)
-    const same = rows.filter(
-      (s) => s.event_id === event && s.key.farm_id === farm && s.batch_id === batch_id,
-    )
-    if (same.length !== 1) throw Error('未找到唯一同源候选，不能采用。')
-    return same[0]!
-  },
+  refetchInterval: (q) =>
+    q.state.data?.items.some((op) => active.includes(op.state)) ? 1500 : false,
+  queryFn: ({ signal }) =>
+    resource<{ items: Operation[] }>(`evaluation-operations?${params}`, undefined, signal),
 })
-const candidate = results.data
-async function start() {
-  if (busy.value || id.value) return
+watch(operations.data, (now, old) => {
+  if (
+    now?.items.some(
+      (op) =>
+        !active.includes(op.state) &&
+        old?.items.some(
+          (prev) => prev.key.operation_id === op.key.operation_id && active.includes(prev.state),
+        ),
+    )
+  )
+    void refresh()
+})
+async function refresh() {
+  await Promise.all(
+    ['evaluations', 'evaluation', 'statistics', 'evaluation-statistics'].map((key) =>
+      client.invalidateQueries({ queryKey: [key] }),
+    ),
+  )
+}
+async function send(action: '历史重算' | '删除结果' | '临时试算') {
+  const task = selected.value
+  if (!task || !range.value || busy.value || !targets.value.length) return
+  const [a, b] = range.value
+  if (!(a < b && b.getTime() <= Date.now())) {
+    feedback.error('请选择已结束的历史时间范围。')
+    return
+  }
+  const body = {
+    farm_id: farm,
+    version: tasks.data.value?.version,
+    task_id: task.id,
+    scope: {
+      farm_id: farm,
+      target_scope: task.level,
+      target_ids: [...targets.value],
+      window: { start: a.toISOString(), end: b.toISOString() },
+    },
+    ...(action === '删除结果' ? {} : { persist: action === '历史重算' }),
+  }
   busy.value = true
   try {
     if (
       !(await confirmChange(
-        '按原版本重算',
-        original.target_id +
-          ' · ' +
-          original.rule_id +
-          ' · ' +
-          original.basis_version +
-          '。仅生成候选，保留当前结果。',
-        '重算',
-      )) ||
-      signal.aborted
+        action,
+        `${task.id} · ${body.scope.target_ids.join('、')} · ${a.toLocaleString()} 至 ${b.toLocaleString()}（不含）。${action === '历史重算' ? '按段覆盖已有记录，已完成段不可撤销。' : action === '删除结果' ? '删除后无法撤销。' : '试算结果不入库。'}`,
+        action,
+      ))
     )
       return
-    const receipt = await resource<ReplayStatus>('replays', replayInput(props.record), signal)
-    if (receipt.key.farm_id !== farm_id || !receipt.key.batch_id) throw Error('重算回执无效。')
-    id.value = receipt.key.batch_id
+    await resource(action === '删除结果' ? 'evaluation-deletions' : 'replays', body)
+    feedback.success('操作已受理。')
+    await operations.refetch()
+    await refresh()
   } catch (e) {
-    if (!signal.aborted) feedback.error((e as Error).message)
+    feedback.error((e as Error).message)
   } finally {
     busy.value = false
   }
 }
-async function adopt() {
-  const row = candidate.value
-  const note = opinion.value.trim()
-  if (!row || !note || busy.value) return
-  busy.value = true
+async function act(row: Operation, cancel: boolean) {
+  const key = encodeURIComponent(row.key.operation_id)
   try {
-    const path = `evaluations/${encodeURIComponent(row.key.result_id)}` as const
-    const d = await resource<Detail>(
-      `${path}?${new URLSearchParams({ farm_id })}`,
-      undefined,
-      signal,
-    )
-    const s = d.summary
-    if (
-      !d.can_review ||
-      s.key.farm_id !== farm_id ||
-      s.key.result_id !== row.key.result_id ||
-      s.event_id !== original.event_id ||
-      s.batch_id !== id.value ||
-      !d.evidence_refs.length
-    )
-      throw Error('候选身份、证据或权限已变化。')
-    if (
-      !(await confirmChange(
-        '采用重算结果',
-        s.target_id +
-          ' · ' +
-          s.rule_id +
-          '，由' +
-          verdict(original.effective_verdict) +
-          '改为' +
-          verdict(s.effective_verdict) +
-          '。后续统计将使用此候选，保留原结果。',
-        '采用并追加复核',
-      )) ||
-      signal.aborted
-    )
-      return
-    await resource(
-      `${path}/reviews`,
-      {
-        farm_id,
-        expected_selected_result_id: original.key.result_id,
-        previous_review_id: d.reviews[d.reviews.length - 1]?.review_id,
-        verdict: s.effective_verdict,
-        opinion: note,
-        evidence_refs: d.evidence_refs,
-      },
-      signal,
-    )
-    if (!signal.aborted) {
-      feedback.success('已采用重算结果。')
-      emit('adopted')
-    }
+    if (cancel) {
+      if (!(await confirmChange('取消操作', '已提交的区段会保留。', '取消操作'))) return
+      await resource(`evaluation-operations/${key}/cancel`, { farm_id: farm })
+      await operations.refetch()
+    } else preview.value = await resource<Operation>(`evaluation-operations/${key}?${params}`)
   } catch (e) {
-    if (!signal.aborted) feedback.error((e as Error).message)
-  } finally {
-    busy.value = false
+    feedback.error((e as Error).message)
   }
 }
 </script>
 <template>
-  <section>
-    <h3 class="app-panel-title">原版本重算</h3>
-    <el-button v-if="!id" :loading="busy" @click="start">生成重算候选</el-button>
-    <template v-else>
-      <p>批次 {{ id }} · {{ batch ? (states[batch.state] ?? '不可判') : '查询中' }}</p>
-      <p v-if="batch?.reason">{{ batch.reason }}</p>
-      <p v-for="g in batch?.gaps" :key="g.start">缺段 {{ g.start }} — {{ g.end }}</p>
-      <el-button v-if="status.isError.value" @click="status.refetch()">重新查证批次</el-button>
-      <el-button v-if="results.isError.value" @click="results.refetch()"
-        >{{ results.error.value?.message }} · 重查候选</el-button
+  <el-button size="small" @click="opened = true">历史操作</el-button>
+  <el-drawer
+    v-model="opened"
+    title="历史操作"
+    size="min(920px, 96vw)"
+    append-to-body
+    @closed="preview = undefined"
+  >
+    <el-alert
+      v-if="tasks.error.value || operations.error.value"
+      type="error"
+      :title="String(tasks.error.value || operations.error.value)"
+      :closable="false"
+    />
+    <el-form label-position="top" :disabled="busy">
+      <el-form-item label="已发布评价任务"
+        ><el-select v-model="id"
+          ><el-option v-for="t in tasks.data.value?.items" :key="t.id" :value="t.id" /></el-select
+      ></el-form-item>
+      <el-form-item label="评价对象"
+        ><el-select v-model="targets" multiple filterable collapse-tags clearable
+          ><el-option
+            v-for="target in selected?.targets"
+            :key="target"
+            :value="target" /></el-select
+        ><el-button link @click="targets = [...(selected?.targets ?? [])]"
+          >全选当前任务对象</el-button
+        ></el-form-item
       >
-      <template v-if="candidate && batch?.state === 'COMPLETED' && !results.isError.value">
-        <p>
-          当前 {{ verdict(original.effective_verdict) }} · 候选
-          {{ verdict(candidate.effective_verdict) }} · {{ candidate.reason }}
-        </p>
-        <p v-for="m in candidate.metrics" :key="m.name">
-          {{ m.name }} {{ m.value ?? '—' }} {{ m.unit }} · {{ m.quality }}
-        </p>
-        <el-input v-model="opinion" placeholder="采用理由" maxlength="1000" :disabled="busy" />
-        <el-button type="primary" :loading="busy" :disabled="!opinion.trim()" @click="adopt"
-          >采用重算结果</el-button
-        >
-      </template>
-    </template>
-  </section>
+      <el-form-item label="事件起始时间范围（不含结束时刻）"
+        ><el-date-picker v-model="range" type="datetimerange"
+      /></el-form-item>
+      <el-button
+        v-for="action in ['临时试算', '历史重算', '删除结果'] as const"
+        :key="action"
+        :disabled="!range || !targets.length || !selected"
+        :type="action === '删除结果' ? 'danger' : action === '历史重算' ? 'primary' : 'default'"
+        @click="send(action)"
+        >{{ action }}</el-button
+      >
+    </el-form>
+    <h3>操作记录 <el-button link @click="operations.refetch()">刷新</el-button></h3>
+    <el-table :data="operations.data.value?.items ?? []" max-height="360" show-overflow-tooltip>
+      <el-table-column label="任务 / 类型" min-width="140"
+        ><template #default="{ row }"
+          >{{ row.request.task_id }} ·
+          {{
+            row.method === 'DeleteResults' ? '删除' : row.request.persist ? '重算' : '试算'
+          }}</template
+        ></el-table-column
+      >
+      <el-table-column label="对象和区间" min-width="150"
+        ><template #default="{ row }"
+          >{{ row.request.scope.target_ids.join('、') }} {{ row.request.scope.window.start }} —
+          {{ row.request.scope.window.end }}</template
+        ></el-table-column
+      >
+      <el-table-column label="状态" width="135">
+        <template #default="{ row }">{{
+          row.state === 'QUEUED' ? '排队第 ' + row.queue_position + ' 位' : row.state
+        }}</template>
+      </el-table-column>
+      <el-table-column label="完成段数"
+        ><template #default="{ row }"
+          >{{ row.completed_segments }} / {{ row.total_segments }}</template
+        ></el-table-column
+      >
+      <el-table-column label="删除 / 写入"
+        ><template #default="{ row }"
+          >{{ row.removed }} / {{ row.written }}</template
+        ></el-table-column
+      >
+      <el-table-column prop="reason" label="原因" />
+      <el-table-column label="操作"
+        ><template #default="{ row }"
+          ><el-button v-if="active.includes(row.state)" link @click="act(row, true)">取消</el-button
+          ><el-button v-else-if="!row.request.persist" link @click="act(row, false)"
+            >查看</el-button
+          ></template
+        ></el-table-column
+      >
+    </el-table>
+    <template v-if="preview"
+      ><h3>试算结果</h3>
+      <p v-if="preview.reason">{{ preview.reason }}</p>
+      <el-table :data="preview.preview ?? []" max-height="280"
+        ><el-table-column prop="target_id" label="对象" /><el-table-column
+          prop="window.start"
+          label="时间"
+          width="230"
+        /><el-table-column prop="original_verdict" label="判定" /><el-table-column
+          prop="sample_count"
+          label="有效样本"
+        /><el-table-column
+          prop="algorithm_hash"
+          label="算法摘要"
+          show-overflow-tooltip
+        /><el-table-column label="指标" min-width="200"
+          ><template #default="{ row }"
+            ><div v-for="m in row.metrics" :key="m.name">
+              {{ m.name }} {{ m.value ?? '—' }} {{ m.unit }}
+            </div></template
+          ></el-table-column
+        ></el-table
+      ></template
+    >
+  </el-drawer>
 </template>

@@ -214,6 +214,15 @@ class EventSummary(_message.Message):
     TARGET_SCOPE_FIELD_NUMBER: _builtins.int
     REASON_FIELD_NUMBER: _builtins.int
     ONGOING_FIELD_NUMBER: _builtins.int
+    TASK_ID_FIELD_NUMBER: _builtins.int
+    ALGORITHM_ID_FIELD_NUMBER: _builtins.int
+    ALGORITHM_HASH_FIELD_NUMBER: _builtins.int
+    CONFIG_HASH_FIELD_NUMBER: _builtins.int
+    SAMPLE_COUNT_FIELD_NUMBER: _builtins.int
+    EXPECTED_COUNT_FIELD_NUMBER: _builtins.int
+    SOURCE_FIELD_NUMBER: _builtins.int
+    QUALITY_FIELD_NUMBER: _builtins.int
+    COMPUTED_AT_FIELD_NUMBER: _builtins.int
     event_id: _builtins.str
     target_id: _builtins.str
     rule_id: _builtins.str
@@ -227,12 +236,22 @@ class EventSummary(_message.Message):
     target_scope: _builtins.str
     reason: _builtins.str
     ongoing: _builtins.bool
+    task_id: _builtins.str
+    algorithm_id: _builtins.str
+    algorithm_hash: _builtins.str
+    config_hash: _builtins.str
+    sample_count: _builtins.int
+    expected_count: _builtins.int
+    source: _builtins.str
+    quality: _builtins.str
     @_builtins.property
     def key(self) -> Global___EventKey: ...
     @_builtins.property
     def window(self) -> Global___Window: ...
     @_builtins.property
     def metrics(self) -> _containers.RepeatedCompositeFieldContainer[Global___Measurement]: ...
+    @_builtins.property
+    def computed_at(self) -> _timestamp_pb2.Timestamp: ...
     def __init__(
         self,
         *,
@@ -252,15 +271,28 @@ class EventSummary(_message.Message):
         target_scope: _builtins.str = ...,
         reason: _builtins.str = ...,
         ongoing: _builtins.bool = ...,
+        task_id: _builtins.str = ...,
+        algorithm_id: _builtins.str = ...,
+        algorithm_hash: _builtins.str = ...,
+        config_hash: _builtins.str = ...,
+        sample_count: _builtins.int = ...,
+        expected_count: _builtins.int | None = ...,
+        source: _builtins.str = ...,
+        quality: _builtins.str = ...,
+        computed_at: _timestamp_pb2.Timestamp | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["_round_index", b"_round_index", "_trial_id", b"_trial_id", "key", b"key", "round_index", b"round_index", "trial_id", b"trial_id", "window", b"window"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_expected_count", b"_expected_count", "_round_index", b"_round_index", "_trial_id", b"_trial_id", "computed_at", b"computed_at", "expected_count", b"expected_count", "key", b"key", "round_index", b"round_index", "trial_id", b"trial_id", "window", b"window"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["_round_index", b"_round_index", "_trial_id", b"_trial_id", "basis_version", b"basis_version", "batch_id", b"batch_id", "effective_verdict", b"effective_verdict", "event_id", b"event_id", "event_type", b"event_type", "key", b"key", "metrics", b"metrics", "ongoing", b"ongoing", "original_verdict", b"original_verdict", "reason", b"reason", "round_index", b"round_index", "rule_id", b"rule_id", "target_id", b"target_id", "target_scope", b"target_scope", "trial_id", b"trial_id", "window", b"window"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_expected_count", b"_expected_count", "_round_index", b"_round_index", "_trial_id", b"_trial_id", "algorithm_hash", b"algorithm_hash", "algorithm_id", b"algorithm_id", "basis_version", b"basis_version", "batch_id", b"batch_id", "computed_at", b"computed_at", "config_hash", b"config_hash", "effective_verdict", b"effective_verdict", "event_id", b"event_id", "event_type", b"event_type", "expected_count", b"expected_count", "key", b"key", "metrics", b"metrics", "ongoing", b"ongoing", "original_verdict", b"original_verdict", "quality", b"quality", "reason", b"reason", "round_index", b"round_index", "rule_id", b"rule_id", "sample_count", b"sample_count", "source", b"source", "target_id", b"target_id", "target_scope", b"target_scope", "task_id", b"task_id", "trial_id", b"trial_id", "window", b"window"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType__expected_count: _TypeAlias = _typing.Literal["expected_count"]  # noqa: Y015
+    _WhichOneofArgType__expected_count: _TypeAlias = _typing.Literal["_expected_count", b"_expected_count"]  # noqa: Y015
     _WhichOneofReturnType__round_index: _TypeAlias = _typing.Literal["round_index"]  # noqa: Y015
     _WhichOneofArgType__round_index: _TypeAlias = _typing.Literal["_round_index", b"_round_index"]  # noqa: Y015
     _WhichOneofReturnType__trial_id: _TypeAlias = _typing.Literal["trial_id"]  # noqa: Y015
     _WhichOneofArgType__trial_id: _TypeAlias = _typing.Literal["_trial_id", b"_trial_id"]  # noqa: Y015
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__expected_count) -> _WhichOneofReturnType__expected_count | None: ...
     @_typing.overload
     def WhichOneof(self, oneof_group: _WhichOneofArgType__round_index) -> _WhichOneofReturnType__round_index | None: ...
     @_typing.overload
@@ -307,7 +339,6 @@ class EventDetail(_message.Message):
 
     SUMMARY_FIELD_NUMBER: _builtins.int
     CONDITIONS_FIELD_NUMBER: _builtins.int
-    REVIEWS_FIELD_NUMBER: _builtins.int
     EVIDENCE_REFS_FIELD_NUMBER: _builtins.int
     GAPS_FIELD_NUMBER: _builtins.int
     REPLAY_AVAILABLE_FIELD_NUMBER: _builtins.int
@@ -331,8 +362,6 @@ class EventDetail(_message.Message):
     @_builtins.property
     def conditions(self) -> _containers.RepeatedCompositeFieldContainer[Global___Measurement]: ...
     @_builtins.property
-    def reviews(self) -> _containers.RepeatedCompositeFieldContainer[Global___ReviewRecord]: ...
-    @_builtins.property
     def evidence_refs(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]: ...
     @_builtins.property
     def gaps(self) -> _containers.RepeatedCompositeFieldContainer[Global___Window]: ...
@@ -349,7 +378,6 @@ class EventDetail(_message.Message):
         *,
         summary: Global___EventSummary | None = ...,
         conditions: _abc.Iterable[Global___Measurement] | None = ...,
-        reviews: _abc.Iterable[Global___ReviewRecord] | None = ...,
         evidence_refs: _abc.Iterable[_builtins.str] | None = ...,
         gaps: _abc.Iterable[Global___Window] | None = ...,
         replay_available: _builtins.bool = ...,
@@ -365,7 +393,7 @@ class EventDetail(_message.Message):
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["_currency", b"_currency", "_estimated_amount_decimal", b"_estimated_amount_decimal", "currency", b"currency", "estimated_amount_decimal", b"estimated_amount_decimal", "summary", b"summary"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["_currency", b"_currency", "_estimated_amount_decimal", b"_estimated_amount_decimal", "algorithm_version", b"algorithm_version", "clause_id", b"clause_id", "command_ids", b"command_ids", "conditions", b"conditions", "config_hash", b"config_hash", "currency", b"currency", "cycle_ids", b"cycle_ids", "estimated_amount_decimal", b"estimated_amount_decimal", "evidence_refs", b"evidence_refs", "gaps", b"gaps", "replay_available", b"replay_available", "request_ids", b"request_ids", "reviews", b"reviews", "summary", b"summary", "timing_evidence", b"timing_evidence"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_currency", b"_currency", "_estimated_amount_decimal", b"_estimated_amount_decimal", "algorithm_version", b"algorithm_version", "clause_id", b"clause_id", "command_ids", b"command_ids", "conditions", b"conditions", "config_hash", b"config_hash", "currency", b"currency", "cycle_ids", b"cycle_ids", "estimated_amount_decimal", b"estimated_amount_decimal", "evidence_refs", b"evidence_refs", "gaps", b"gaps", "replay_available", b"replay_available", "request_ids", b"request_ids", "summary", b"summary", "timing_evidence", b"timing_evidence"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     _WhichOneofReturnType__currency: _TypeAlias = _typing.Literal["currency"]  # noqa: Y015
     _WhichOneofArgType__currency: _TypeAlias = _typing.Literal["_currency", b"_currency"]  # noqa: Y015
@@ -477,176 +505,160 @@ class Statistics(_message.Message):
 Global___Statistics: _TypeAlias = Statistics  # noqa: Y015
 
 @_typing.final
-class ReplayRequest(_message.Message):
+class RangeRequest(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
     REQUEST_ID_FIELD_NUMBER: _builtins.int
     SCOPE_FIELD_NUMBER: _builtins.int
-    RULE_ID_FIELD_NUMBER: _builtins.int
-    BASIS_VERSION_FIELD_NUMBER: _builtins.int
-    EVIDENCE_REFS_FIELD_NUMBER: _builtins.int
-    REPLAY_MODE_FIELD_NUMBER: _builtins.int
+    TASK_ID_FIELD_NUMBER: _builtins.int
+    ALL_TARGETS_FIELD_NUMBER: _builtins.int
+    PERSIST_FIELD_NUMBER: _builtins.int
     request_id: _builtins.str
-    rule_id: _builtins.str
-    basis_version: _builtins.str
-    replay_mode: _builtins.str
+    task_id: _builtins.str
+    all_targets: _builtins.bool
+    persist: _builtins.bool
     @_builtins.property
     def scope(self) -> Global___Scope: ...
-    @_builtins.property
-    def evidence_refs(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]: ...
     def __init__(
         self,
         *,
         request_id: _builtins.str = ...,
         scope: Global___Scope | None = ...,
-        rule_id: _builtins.str = ...,
-        basis_version: _builtins.str = ...,
-        evidence_refs: _abc.Iterable[_builtins.str] | None = ...,
-        replay_mode: _builtins.str = ...,
+        task_id: _builtins.str = ...,
+        all_targets: _builtins.bool = ...,
+        persist: _builtins.bool | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["scope", b"scope"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_persist", b"_persist", "persist", b"persist", "scope", b"scope"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["basis_version", b"basis_version", "evidence_refs", b"evidence_refs", "replay_mode", b"replay_mode", "request_id", b"request_id", "rule_id", b"rule_id", "scope", b"scope"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_persist", b"_persist", "all_targets", b"all_targets", "persist", b"persist", "request_id", b"request_id", "scope", b"scope", "task_id", b"task_id"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
-    def WhichOneof(self, oneof_group: _Never) -> None: ...
+    _WhichOneofReturnType__persist: _TypeAlias = _typing.Literal["persist"]  # noqa: Y015
+    _WhichOneofArgType__persist: _TypeAlias = _typing.Literal["_persist", b"_persist"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__persist) -> _WhichOneofReturnType__persist | None: ...
 
-Global___ReplayRequest: _TypeAlias = ReplayRequest  # noqa: Y015
+Global___RangeRequest: _TypeAlias = RangeRequest  # noqa: Y015
 
 @_typing.final
-class ReplayKey(_message.Message):
+class OperationKey(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
     FARM_ID_FIELD_NUMBER: _builtins.int
-    BATCH_ID_FIELD_NUMBER: _builtins.int
+    OPERATION_ID_FIELD_NUMBER: _builtins.int
     START_REQUEST_ID_FIELD_NUMBER: _builtins.int
+    METHOD_FIELD_NUMBER: _builtins.int
     farm_id: _builtins.str
-    batch_id: _builtins.str
+    operation_id: _builtins.str
     start_request_id: _builtins.str
+    method: _builtins.str
     def __init__(
         self,
         *,
         farm_id: _builtins.str = ...,
-        batch_id: _builtins.str = ...,
+        operation_id: _builtins.str = ...,
         start_request_id: _builtins.str = ...,
+        method: _builtins.str = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["batch_id", b"batch_id", "key", b"key", "start_request_id", b"start_request_id"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["batch_id", b"batch_id", "farm_id", b"farm_id", "key", b"key", "start_request_id", b"start_request_id"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["farm_id", b"farm_id", "method", b"method", "operation_id", b"operation_id", "start_request_id", b"start_request_id"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
-    _WhichOneofReturnType_key: _TypeAlias = _typing.Literal["batch_id", "start_request_id"]  # noqa: Y015
-    _WhichOneofArgType_key: _TypeAlias = _typing.Literal["key", b"key"]  # noqa: Y015
-    def WhichOneof(self, oneof_group: _WhichOneofArgType_key) -> _WhichOneofReturnType_key | None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-Global___ReplayKey: _TypeAlias = ReplayKey  # noqa: Y015
+Global___OperationKey: _TypeAlias = OperationKey  # noqa: Y015
 
 @_typing.final
-class ReplayStatus(_message.Message):
+class OperationQuery(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    FARM_ID_FIELD_NUMBER: _builtins.int
+    LIMIT_FIELD_NUMBER: _builtins.int
+    farm_id: _builtins.str
+    limit: _builtins.int
+    def __init__(
+        self,
+        *,
+        farm_id: _builtins.str = ...,
+        limit: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["farm_id", b"farm_id", "limit", b"limit"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___OperationQuery: _TypeAlias = OperationQuery  # noqa: Y015
+
+@_typing.final
+class OperationPage(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    ITEMS_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def items(self) -> _containers.RepeatedCompositeFieldContainer[Global___Operation]: ...
+    def __init__(
+        self,
+        *,
+        items: _abc.Iterable[Global___Operation] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["items", b"items"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___OperationPage: _TypeAlias = OperationPage  # noqa: Y015
+
+@_typing.final
+class Operation(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
     KEY_FIELD_NUMBER: _builtins.int
+    METHOD_FIELD_NUMBER: _builtins.int
     STATE_FIELD_NUMBER: _builtins.int
-    GAPS_FIELD_NUMBER: _builtins.int
+    REQUEST_FIELD_NUMBER: _builtins.int
+    COMPLETED_SEGMENTS_FIELD_NUMBER: _builtins.int
+    TOTAL_SEGMENTS_FIELD_NUMBER: _builtins.int
+    REMOVED_FIELD_NUMBER: _builtins.int
+    WRITTEN_FIELD_NUMBER: _builtins.int
     REASON_FIELD_NUMBER: _builtins.int
+    PREVIEW_FIELD_NUMBER: _builtins.int
+    QUEUE_POSITION_FIELD_NUMBER: _builtins.int
+    method: _builtins.str
     state: _builtins.str
+    completed_segments: _builtins.int
+    total_segments: _builtins.int
+    removed: _builtins.int
+    written: _builtins.int
     reason: _builtins.str
+    queue_position: _builtins.int
     @_builtins.property
-    def key(self) -> Global___ReplayKey: ...
+    def key(self) -> Global___OperationKey: ...
     @_builtins.property
-    def gaps(self) -> _containers.RepeatedCompositeFieldContainer[Global___Window]: ...
+    def request(self) -> Global___RangeRequest: ...
+    @_builtins.property
+    def preview(self) -> _containers.RepeatedCompositeFieldContainer[Global___EventSummary]: ...
     def __init__(
         self,
         *,
-        key: Global___ReplayKey | None = ...,
+        key: Global___OperationKey | None = ...,
+        method: _builtins.str = ...,
         state: _builtins.str = ...,
-        gaps: _abc.Iterable[Global___Window] | None = ...,
+        request: Global___RangeRequest | None = ...,
+        completed_segments: _builtins.int = ...,
+        total_segments: _builtins.int = ...,
+        removed: _builtins.int = ...,
+        written: _builtins.int = ...,
         reason: _builtins.str = ...,
+        preview: _abc.Iterable[Global___EventSummary] | None = ...,
+        queue_position: _builtins.int = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["key", b"key"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["key", b"key", "request", b"request"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["gaps", b"gaps", "key", b"key", "reason", b"reason", "state", b"state"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["completed_segments", b"completed_segments", "key", b"key", "method", b"method", "preview", b"preview", "queue_position", b"queue_position", "reason", b"reason", "removed", b"removed", "request", b"request", "state", b"state", "total_segments", b"total_segments", "written", b"written"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
-Global___ReplayStatus: _TypeAlias = ReplayStatus  # noqa: Y015
-
-@_typing.final
-class ReviewRequest(_message.Message):
-    DESCRIPTOR: _descriptor.Descriptor
-
-    EXPECTED_SELECTED_RESULT_ID_FIELD_NUMBER: _builtins.int
-    REQUEST_ID_FIELD_NUMBER: _builtins.int
-    KEY_FIELD_NUMBER: _builtins.int
-    PREVIOUS_REVIEW_ID_FIELD_NUMBER: _builtins.int
-    OPINION_FIELD_NUMBER: _builtins.int
-    EVIDENCE_REFS_FIELD_NUMBER: _builtins.int
-    VERDICT_FIELD_NUMBER: _builtins.int
-    expected_selected_result_id: _builtins.str
-    request_id: _builtins.str
-    previous_review_id: _builtins.str
-    opinion: _builtins.str
-    verdict: _builtins.str
-    @_builtins.property
-    def key(self) -> Global___EventKey: ...
-    @_builtins.property
-    def evidence_refs(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]: ...
-    def __init__(
-        self,
-        *,
-        expected_selected_result_id: _builtins.str | None = ...,
-        request_id: _builtins.str = ...,
-        key: Global___EventKey | None = ...,
-        previous_review_id: _builtins.str | None = ...,
-        opinion: _builtins.str = ...,
-        evidence_refs: _abc.Iterable[_builtins.str] | None = ...,
-        verdict: _builtins.str = ...,
-    ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["_expected_selected_result_id", b"_expected_selected_result_id", "_previous_review_id", b"_previous_review_id", "expected_selected_result_id", b"expected_selected_result_id", "key", b"key", "previous_review_id", b"previous_review_id"]  # noqa: Y015
-    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["_expected_selected_result_id", b"_expected_selected_result_id", "_previous_review_id", b"_previous_review_id", "evidence_refs", b"evidence_refs", "expected_selected_result_id", b"expected_selected_result_id", "key", b"key", "opinion", b"opinion", "previous_review_id", b"previous_review_id", "request_id", b"request_id", "verdict", b"verdict"]  # noqa: Y015
-    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
-    _WhichOneofReturnType__expected_selected_result_id: _TypeAlias = _typing.Literal["expected_selected_result_id"]  # noqa: Y015
-    _WhichOneofArgType__expected_selected_result_id: _TypeAlias = _typing.Literal["_expected_selected_result_id", b"_expected_selected_result_id"]  # noqa: Y015
-    _WhichOneofReturnType__previous_review_id: _TypeAlias = _typing.Literal["previous_review_id"]  # noqa: Y015
-    _WhichOneofArgType__previous_review_id: _TypeAlias = _typing.Literal["_previous_review_id", b"_previous_review_id"]  # noqa: Y015
-    @_typing.overload
-    def WhichOneof(self, oneof_group: _WhichOneofArgType__expected_selected_result_id) -> _WhichOneofReturnType__expected_selected_result_id | None: ...
-    @_typing.overload
-    def WhichOneof(self, oneof_group: _WhichOneofArgType__previous_review_id) -> _WhichOneofReturnType__previous_review_id | None: ...
-
-Global___ReviewRequest: _TypeAlias = ReviewRequest  # noqa: Y015
-
-@_typing.final
-class ReviewRecord(_message.Message):
-    DESCRIPTOR: _descriptor.Descriptor
-
-    REVIEW_ID_FIELD_NUMBER: _builtins.int
-    DECISION_FIELD_NUMBER: _builtins.int
-    ACTOR_ID_FIELD_NUMBER: _builtins.int
-    RECORDED_AT_FIELD_NUMBER: _builtins.int
-    EFFECTIVE_VERDICT_FIELD_NUMBER: _builtins.int
-    review_id: _builtins.str
-    actor_id: _builtins.str
-    effective_verdict: _builtins.str
-    @_builtins.property
-    def decision(self) -> Global___ReviewRequest: ...
-    @_builtins.property
-    def recorded_at(self) -> _timestamp_pb2.Timestamp: ...
-    def __init__(
-        self,
-        *,
-        review_id: _builtins.str = ...,
-        decision: Global___ReviewRequest | None = ...,
-        actor_id: _builtins.str = ...,
-        recorded_at: _timestamp_pb2.Timestamp | None = ...,
-        effective_verdict: _builtins.str = ...,
-    ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["decision", b"decision", "recorded_at", b"recorded_at"]  # noqa: Y015
-    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["actor_id", b"actor_id", "decision", b"decision", "effective_verdict", b"effective_verdict", "recorded_at", b"recorded_at", "review_id", b"review_id"]  # noqa: Y015
-    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
-    def WhichOneof(self, oneof_group: _Never) -> None: ...
-
-Global___ReviewRecord: _TypeAlias = ReviewRecord  # noqa: Y015
+Global___Operation: _TypeAlias = Operation  # noqa: Y015
 
 @_typing.final
 class TaskKey(_message.Message):

@@ -210,7 +210,7 @@ flowchart TB
     CF -.->|"评价规则与绑定"| EE
     W["Web Server"] -->|"发布工作库"| CF
     W -->|"授权试验"| EM
-    W -->|"查询与重算"| EE
+    W -->|"查询、删除与重算"| EE
     subgraph B["业务模块集合"]
         COL["Collector"]
         SINK["Sink"]
@@ -240,7 +240,7 @@ flowchart TB
 | Sink | NATS 消费；Redis、Gateway G1、Kafka 三路交付 | 将 Kafka ACK 解释为 Storage 持久化 |
 | Storage | Kafka 消费、TDengine 宽表持久化、查询与导出 | 使用当前点表重解释历史数据 |
 | **Web Server** | 会话、项目、部署、监控、告警故障、录波、运营分析、治理与审计 | 替代运行配置权威、持有控制权、直接写现场 |
-| **EnergyEvaluator** | 单实例、可选。连续评价、试验评分、复算、考核与复核证据 | 下发指令、改动控制参数、替代调度结算 |
+| **EnergyEvaluator** | 单实例、可选。连续评价、试验评分、复算、考核与追溯证据 | 下发指令、改动控制参数、替代调度结算 |
 | **EnergyManager** | AGC/AVC/PFR/INR/PVR 控制目标、设备状态与能力、功率分配、控制周期及结果关联 | 自行执行工业协议写入、替代 Commander 的 Fencing/幂等 |
 | Commander | 指令准入、幂等、Fencing、审计、路由及执行结果 | 把受理视为设备物理响应成功 |
 | Industrial Gateway | 现场协议 Server 与变量空间、G1/G2 工业网络桥接 | 代替 Commander 做控制授权决策 |
@@ -332,7 +332,7 @@ flowchart LR
 | `serv_`、`task_` | 服务及任务参数、启用状态 | 期望 enabled 与实际 READY 分离 |
 | RuntimeConfig | 每服务一次查询得到的配置闭包 | 单次事务一致、内容摘要稳定、类型化 |
 | Web 工作库 | 镜像内置只读原始库，独立卷存工作副本 | 本地草稿与备份不参与线上配置授权。发布后由 Configuration 返回正式摘要 |
-| 评价与试验 | 依据、规则、对象、测点、试验方案和运行依赖 | 结果与复核归 EE，试验执行事实归 EM，审计与发布回执归 Web Server |
+| 评价与试验 | 依据、规则、对象、测点、试验方案和运行依赖 | 评价结果与范围操作归 EE，试验执行事实归 EM，审计与发布回执归 Web Server |
 | EnergyManager 配置 | 电厂控制模式、设备能力参数、Commander/Redis 依赖、周期参数 | 配置由统一权威提供，不在模块内部建立第二持久源 |
 
 Web Server 是独立引导的管理入口，复用 Deployment，与 CLI 平级。基础配置编辑、初始化部署及本机诊断可先于 Configuration 开始。其工作库文件摘要与正式业务 View 摘要分栏记录。整库发布、通知 Reload、读取各实例生效记录分步确认。Web Server 不作为 Configuration 下发的业务任务，也不通过 Common 暴露浏览器接口。
@@ -361,7 +361,7 @@ Web Server 是独立引导的管理入口，复用 Deployment，与 CLI 平级�
 | Original DB、Working DB | 镜像构建生成只读原件，Web Project 独占工作副本 | 仅首次缺失复制，损坏隔离。新建追加，复制重映射，上传只换工作副本 |
 | Web Management DB | Web 保存身份、授权、会话、偏好、工作区、部署发布、审计与操作回执 | 恢复撤销会话，核查实际部署与各实例加载状态 |
 | Web Business DB | Web 保存事件、确认、状态区间、统计、质量、录波索引与分析任务 | 恢复开放事件，按真实覆盖补算，保留原规则及缺口 |
-| EE Results DB | EE 保存结算证据、复核、批次、未决窗口和分区检查点 | 结果和进度同事务，重放去重，缺 Storage 仍能读摘要 |
+| EE Results DB | EE 保存单表评价结果、历史操作、未决窗口和分区检查点 | 结果和进度同事务，重放去重，缺 Storage 仍能读摘要 |
 | EM Runtime DB、Commander DB | EM 保存试验与控制决策，Commander 单独保存请求、执行与幂等事实 | 仅经各自接口对账。失去执行证明时禁止自动重发 |
 | TDengine | Storage 写历史测点与控制过程 | 按原始时标、配置和实际覆盖查询，归档失败单列缺口 |
 | 业务文件卷 | 生成方独占录波、分析及导出文件 | 临时写入、同步、原子改名后登记摘要，缺文件返回证据缺失 |

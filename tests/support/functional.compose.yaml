@@ -24,7 +24,9 @@ services:
   collector-realtime: *limits
   collector-reliable: *limits
   sink: *limits
-  nats: *limits
+  nats:
+    <<: *limits
+    stop_signal: SIGINT
   redis: *limits
   kafka:
     <<: *limits
@@ -32,6 +34,7 @@ services:
       KAFKA_HEAP_OPTS: "-Xms128m -Xmx384m"
   tdengine: *limits
   storage:
+    stop_grace_period: 30s
     <<: *limits
     networks:
       windhub:

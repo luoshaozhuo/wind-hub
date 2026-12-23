@@ -16,14 +16,14 @@ import { feedback } from '../composables/feedback'
 import { nativeDraft, commitPolicyBatch } from './store'
 import { policyFields, examples } from './policyFields'
 const scopeLabels: Record<string, string> = { farm: '风场', model: '型号', device: '设备' }
-const props = defineProps<{ farm: string }>()
+const props = defineProps<{ farm: string; initial?: Kind; triggerLabel?: string }>()
 const open = ref(false),
   loading = ref(false),
   busy = ref(false),
   failure = ref(''),
   refresh = ref(0)
 const data = shallowRef<Catalog>(),
-  kind = ref<Kind>('parameter'),
+  kind = ref<Kind>(props.initial ?? 'parameter'),
   search = ref(''),
   selected = ref<Policy[]>([])
 const runtime = useTaskRuntime(
@@ -99,7 +99,11 @@ watch([open, () => nativeDraft.value?.hash, refresh], async ([show, hash], _, cl
   data.value = undefined
   selected.value = []
   failure.value = ''
-  if (!show || !hash) return
+  if (!show) return
+  if (!hash) {
+    failure.value = '请先在项目设定中加载工作库。'
+    return
+  }
   loading.value = true
   try {
     const result = await readPolicies(props.farm, hash, controller.signal)
@@ -301,7 +305,9 @@ function approve() {
 }
 </script>
 <template>
-  <el-button plain size="small" @click="open = true">业务策略与审核</el-button>
+  <el-button plain size="small" @click="open = true">{{
+    triggerLabel ?? '业务策略与审核'
+  }}</el-button>
   <el-drawer
     v-model="open"
     append-to-body

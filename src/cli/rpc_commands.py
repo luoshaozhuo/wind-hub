@@ -98,7 +98,11 @@ def _token(ref: object) -> str:
 
 @contextmanager
 def _session(
-    service_id: str, *, discovery_only: bool = False, method_name: str = "", adopt: bool = False
+    service_id: str,
+    *,
+    discovery_only: bool = False,
+    method_name: str = "",
+    cancel_delete: bool = False,
 ) -> Iterator[tuple[grpc.Channel, list[MethodDescriptor], dict[str, Any], str, tuple[str, ...]]]:
     """显式环境覆盖只存目标和令牌引用。身份、角色或版本不匹配时不发业务请求。"""
     try:
@@ -107,7 +111,7 @@ def _session(
         required = {"endpoint", "auth_token_ref", "rpc_timeout"}
         optional = {
             f"{role}_token_ref"
-            for role in ("query", "task", "trial", "replay", "review", "adopt", "config", "control")
+            for role in ("query", "task", "trial", "replay", "delete", "config", "control")
         }
         if not isinstance(target, dict) or not required <= target.keys() <= required | optional:
             raise ValueError("unregistered CLI target")
@@ -152,7 +156,10 @@ def _session(
                     "GetEvent": "query",
                     "ListEvents": "query",
                     "GetStatistics": "query",
-                    "GetReplay": "replay",
+                    "DeleteResults": "delete",
+                    "GetOperation": "query",
+                    "ListOperations": "query",
+                    "CancelOperation": "delete" if cancel_delete else "replay",
                     "StartReplay": "replay",
                     "QueryCoverage": "query",
                     "QueryControl": "query",
@@ -160,8 +167,6 @@ def _session(
                 }.get(name)
                 if name == "GetConfig" and info.process_role == "energy_evaluator":
                     role = "config"
-                if name == "ReviewEvent":
-                    role = "adopt" if adopt else "review"
                 if role and f"{role}_token_ref" in target:
                     token = _token(target[f"{role}_token_ref"])
                 options["metadata"] = (("authorization", f"Bearer {token}"),)
@@ -278,6 +283,7 @@ def call(
     method: str,
     request: str | None = typer.Option(None, "--request"),
     request_file: Path | None = typer.Option(None, "--request-file"),
+    cancel_delete: bool = typer.Option(False, "--cancel-delete"),
 ) -> None:
     """使用已核验的方法发送一次业务请求，流式响应按行输出。"""
     if request is not None and request_file is not None:
@@ -290,15 +296,7 @@ def call(
         except (OSError, ValueError):
             typer.echo("INVALID_RPC_INPUT_OR_TARGET", err=True)
             raise typer.Exit(2) from None
-    adopt = False
-    if method.rsplit("/", 1)[-1] == "ReviewEvent":
-        decision = energy_evaluator_pb2.ReviewRequest()
-        try:
-            Parse(request or "{}", decision)
-        except Error as exc:
-            raise typer.BadParameter("invalid review request") from exc
-        adopt = decision.HasField("expected_selected_result_id")
-    with _session(service_id, method_name=method, adopt=adopt) as session:
+    with _session(service_id, method_name=method, cancel_delete=cancel_delete) as session:
         channel, methods, options, source, tokens = session
         selected = _select(methods, method)
         if selected.client_streaming or selected.name == "ExportDatabase":

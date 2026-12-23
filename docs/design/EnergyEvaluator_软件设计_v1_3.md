@@ -1,6 +1,6 @@
 <h1 class="title">EnergyEvaluator 软件设计</h1>
 
-<p class="subtitle">v1_2 · 20261218</p>
+<p class="subtitle">v1_3 · 20261223</p>
 
 <style>
 body {
@@ -180,7 +180,7 @@ pre code {
       - 1.1.4.4 关键约束
       - 1.1.4.5 可配置参数
       - 1.1.4.6 异常及处理
-    - 1.1.5 UR-05 复核事件与查询证据
+    - 1.1.5 UR-05 查询评价与按范围删除
       - 1.1.5.1 基本信息与触发方式
       - 1.1.5.2 业务流程
       - 1.1.5.3 业务规则
@@ -200,7 +200,7 @@ pre code {
     - 2.2.2 UC-02 识别自然阶跃与试验响应
     - 2.2.3 UC-03 连续跟踪与考核
     - 2.2.4 UC-04 历史重算与性能比较
-    - 2.2.5 UC-05 复核事件与查询证据
+    - 2.2.5 UC-05 查询评价与按范围删除
   - 2.4 用例覆盖检查
 - 3. 逻辑视图
   - 3.1 模块设计（含 Level 1 DFD）
@@ -250,7 +250,7 @@ pre code {
     - 10.2.2 TC-02 识别自然阶跃与试验响应
     - 10.2.3 TC-03 连续跟踪与考核
     - 10.2.4 TC-04 历史重算与性能比较
-    - 10.2.5 TC-05 复核事件与查询证据
+    - 10.2.5 TC-05 查询评价与按范围删除
   - 10.3 非功能验收与能力探索
   - 10.4 需求—用例—测试用例追溯矩阵
   - 10.5 验收结果与证据要求
@@ -425,10 +425,10 @@ flowchart TD
 | --- | --- |
 | Requester | 授权分析员 |
 | Trigger | API |
-| Input | 对象、时间区间、规则快照、历史数据版本 |
+| Input | 任务、对象、时间区间、写入意图 |
 | Response | 返回受理标识或明确错误，查询直接返回授权结果 |
 | Destination | 分析员 |
-| Output | 原始及重算指标、差异与工况分层统计 |
+| Output | 重算进度、指标、差异与工况分层统计 |
 
 #### 1.1.4.2 业务流程
 
@@ -436,8 +436,8 @@ flowchart TD
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TD
     A(["授权分析员"]) --> B{"检查授权、历史覆盖与计算预算通过？"}
-    B -->|是| C["重放并生成独立计算批次"]
-    C --> D[/"原始及重算指标、差异与工况分层统计"/]
+    B -->|是| C["按片重算覆盖或只读试算"]
+    C --> D[/"重算进度、指标、差异与工况分层统计"/]
     B -->|否| E["拒绝缺证范围，提供可用摘要"]
 ```
 
@@ -445,7 +445,7 @@ flowchart TD
 
 #### 1.1.4.3 业务规则
 
-**BR-04**　复算隔离实时状态，结果不可覆盖原记录。
+**BR-04**　复算与在线消费状态隔离。默认按范围覆盖；persist=false 时只返回试算，最多 256 条摘要，仅缓存最近一次，重启失效。
 
 #### 1.1.4.4 关键约束
 
@@ -457,7 +457,7 @@ flowchart TD
 
 | 字段 | 粒度 | 类型与范围 | 默认 | 生效 |
 | --- | --- | --- | --- | --- |
-| replay_mode | 批次 | 原版本或指定版本 | 原版本 | 提交时 |
+| persist | 操作 | 布尔值 | true | 提交时 |
 
 #### 1.1.4.6 异常及处理
 
@@ -467,57 +467,57 @@ flowchart TD
 | --- | --- | --- | --- | --- | --- |
 | UR-04-E01 | 业务约束 | Storage 离线或关键控制量已过期 | 拒绝缺证范围，提供可用摘要 | 恢复历史覆盖并提交新批次 | UC-04-S02/S03 |
 
-### 1.1.5 UR-05 复核事件与查询证据
+### 1.1.5 UR-05 查询评价与按范围删除
 
 #### 1.1.5.1 基本信息与触发方式
 
-<p class="table-caption">表 1-13 复核事件与查询证据的参与者与数据</p>
+<p class="table-caption">表 1-13 查询评价与按范围删除的参与者与数据</p>
 
 | 字段 | 内容 |
 | --- | --- |
-| Requester | 审核员 |
+| Requester | 授权运维员 |
 | Trigger | API |
-| Input | 事件编号、对象权限、判定依据、证据引用和意见 |
+| Input | 风场、任务、机组集合、起止时刻和请求号 |
 | Response | 返回受理标识或明确错误，查询直接返回授权结果 |
 | Destination | 授权用户 |
-| Output | 原判、复核链与有效结论 |
+| Output | 结果详情、操作进度和影响条数 |
 
 #### 1.1.5.2 业务流程
 
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TD
-    A(["审核员"]) --> B{"核验角色及前次复核标识通过？"}
-    B -->|是| C["追加复核结论并按权限查询"]
-    C --> D[/"原判、复核链与有效结论"/]
-    B -->|否| E["拒绝追加，记录拒绝原因"]
+    A(["授权运维员"]) --> B{"核验角色、任务、对象范围与请求摘要通过？"}
+    B -->|是| C["查询或提交范围删除"]
+    C --> D[/"结果详情、操作进度和影响条数"/]
+    B -->|否| E["拒绝操作，记录拒绝原因"]
 ```
 
-<p class="figure-caption">图 1-5 复核事件与查询证据</p>
+<p class="figure-caption">图 1-5 查询评价与按范围删除</p>
 
 #### 1.1.5.3 业务规则
 
-**BR-05**　原判不可改写，人工免考核需引用有效证据。
+**BR-05**　只允许外部指令删除。起点落在左闭右开区间内的记录归入该次操作。不得删除原始采样、规则、检查点或其他对象。
 
 #### 1.1.5.4 关键约束
 
-验收场景为两个用户基于同一前次记录并发提交，另用跨场身份读取。要求只有一次追加，拒绝跨场读取，原判和历史链可回读。资源与权限约束见 PR-01、SR-01。
+验收场景为同号指令重试、同时重算和删除、跨场及越权访问。已受理操作按顺序执行，失败和取消均可查证。
 
 #### 1.1.5.5 可配置参数
 
-<p class="table-caption">表 1-14 复核事件与查询证据的配置边界</p>
+<p class="table-caption">表 1-14 查询评价与按范围删除的配置边界</p>
 
 | 字段 | 粒度 | 类型与范围 | 默认 | 生效 |
 | --- | --- | --- | --- | --- |
-| evidence_refs | 人工豁免 | 非空受控证据 ID | 必填 | 复核提交 |
+| target_ids | 操作 | 非空授权对象集合，与 all_targets 二选一 | 无隐式全选 | 受理时冻结 |
 
 #### 1.1.5.6 异常及处理
 
-<p class="table-caption">表 1-15 复核事件与查询证据的异常出口</p>
+<p class="table-caption">表 1-15 查询评价与按范围删除的异常出口</p>
 
 | 编号 | 类型 | 条件 | 处置及影响 | 恢复 | 用例分支 |
 | --- | --- | --- | --- | --- | --- |
-| UR-05-E01 | 业务约束 | 并发复核基准已变化或越权 | 拒绝追加，记录拒绝原因 | 刷新最新复核或重新授权 | UC-05-S02/S03 |
+| UR-05-E01 | 业务约束 | 请求摘要冲突或越权 | 拒绝操作，记录拒绝原因 | 核对原请求或重新授权 | UC-05-S02/S03 |
 
 ## 1.2 功能需求
 
@@ -528,8 +528,8 @@ flowchart TD
 | FR-01 | 切换不可变规则快照 | 各任务生效范围与依据版本 | UR-01 |
 | FR-02 | 逐对象计算响应并分类 | 阶跃、观测窗口、可用指标与失败原因 | UR-02 |
 | FR-03 | 累计偏差并结转期间结果 | 时段、实际电量、偏差电量与预计费用 | UR-03 |
-| FR-04 | 重放并生成独立计算批次 | 原始及重算指标、差异与工况分层统计 | UR-04 |
-| FR-05 | 追加复核结论并按权限查询 | 原判、复核链与有效结论 | UR-05 |
+| FR-04 | 按片重算覆盖或只读试算 | 重算进度、指标、差异与工况分层统计 | UR-04 |
+| FR-05 | 查询或提交范围删除 | 结果详情、操作进度和影响条数 | UR-05 |
 
 ## 1.3 性能需求
 
@@ -556,8 +556,8 @@ flowchart TD
 | UR-01 | FR-01 | PR-01、RR-01、SR-01、CR-01 | 各任务生效范围与依据版本 |
 | UR-02 | FR-02 | PR-01、RR-01、SR-01、CR-01 | 阶跃、观测窗口、可用指标与失败原因 |
 | UR-03 | FR-03 | PR-01、RR-01、SR-01、CR-01 | 时段、实际电量、偏差电量与预计费用 |
-| UR-04 | FR-04 | PR-01、RR-01、SR-01、CR-01 | 原始及重算指标、差异与工况分层统计 |
-| UR-05 | FR-05 | PR-01、RR-01、SR-01、CR-01 | 原判、复核链与有效结论 |
+| UR-04 | FR-04 | PR-01、RR-01、SR-01、CR-01 | 重算进度、指标、差异与工况分层统计 |
+| UR-05 | FR-05 | PR-01、RR-01、SR-01、CR-01 | 结果详情、操作进度和影响条数 |
 
 # 2. 用例视图
 
@@ -574,7 +574,7 @@ flowchart TB
     P0 -->|"F05 只读订阅条件"| E5["能量管理器"]
     P0 -->|"F06 授权样本范围"| E6["历史存储"]
     E7["历史存储"] -->|"F07 分段样本及版本"| P0
-    E8["管理客户端"] -->|"F08 任务、查询与复核请求"| P0
+    E8["管理客户端"] -->|"F08 任务、查询、删除及重算请求"| P0
     P0 -->|"F09 状态、证据及统计"| E9["管理客户端"]
 ```
 
@@ -591,7 +591,7 @@ flowchart TB
 | F05 | 能量管理器 | 输出 | 只读订阅条件 | 1.0 |
 | F06 | 历史存储 | 输出 | 授权样本范围 | 1.0 |
 | F07 | 历史存储 | 输入 | 分段样本及版本 | 1.0 |
-| F08 | 管理客户端 | 输入 | 任务、查询与复核请求 | 1.0 |
+| F08 | 管理客户端 | 输入 | 任务、查询、删除及重算请求 | 1.0 |
 | F09 | 管理客户端 | 输出 | 状态、证据及统计 | 3.0 |
 
 ## 2.2 业务场景与完整用例
@@ -634,27 +634,27 @@ flowchart TB
 
 ### 2.2.4 UC-04 历史重算与性能比较
 
-授权分析员提供对象、时间区间、规则快照、历史数据版本。依 BR-04 处理，结果交付分析员。
+授权分析员提供任务、对象、时间区间、写入意图。依 BR-04 处理，结果交付分析员。
 
 <p class="table-caption">表 2-5 历史重算与性能比较的场景</p>
 
 | 分支 | 前置与触发 | 后置条件 | 依据 |
 | --- | --- | --- | --- |
-| UC-04-S01 | 检查授权、历史覆盖与计算预算通过 | 重放并生成独立计算批次，输出原始及重算指标、差异与工况分层统计 | FR-04 |
+| UC-04-S01 | 检查授权、历史覆盖与计算预算通过 | 按片重算覆盖或只读试算，输出重算进度、指标、差异与工况分层统计 | FR-04 |
 | UC-04-S02 | Storage 离线或关键控制量已过期 | 拒绝缺证范围，提供可用摘要 | UR-04-E01 |
 | UC-04-S03 | 恢复历史覆盖并提交新批次 | 重新检查授权、历史覆盖与计算预算，按新证据处理并保留失败记录 | RR-01 |
 
-### 2.2.5 UC-05 复核事件与查询证据
+### 2.2.5 UC-05 查询评价与按范围删除
 
-审核员提供事件编号、对象权限、判定依据、证据引用和意见。依 BR-05 处理，结果交付授权用户。
+授权运维员提供风场、任务、机组集合、起止时刻和请求号。依 BR-05 处理，结果交付授权用户。
 
-<p class="table-caption">表 2-6 复核事件与查询证据的场景</p>
+<p class="table-caption">表 2-6 查询评价与按范围删除的场景</p>
 
 | 分支 | 前置与触发 | 后置条件 | 依据 |
 | --- | --- | --- | --- |
-| UC-05-S01 | 核验角色及前次复核标识通过 | 追加复核结论并按权限查询，输出原判、复核链与有效结论 | FR-05 |
-| UC-05-S02 | 并发复核基准已变化或越权 | 拒绝追加，记录拒绝原因 | UR-05-E01 |
-| UC-05-S03 | 刷新最新复核或重新授权 | 重新核验角色及前次复核标识，按新证据处理并保留失败记录 | RR-01 |
+| UC-05-S01 | 核验角色、任务、对象范围与请求摘要通过 | 查询或提交范围删除，输出结果详情、操作进度和影响条数 | FR-05 |
+| UC-05-S02 | 请求摘要冲突或越权 | 拒绝操作，记录拒绝原因 | UR-05-E01 |
+| UC-05-S03 | 核对原请求或重新授权 | 重新核验角色、任务、对象范围与请求摘要，按新证据处理并保留失败记录 | RR-01 |
 
 ## 2.4 用例覆盖检查
 
@@ -677,7 +677,7 @@ flowchart TB
     P1 -->|"F05 只读订阅条件"| E5["边界流 F05"]
     P1 -->|"F06 授权样本范围"| E6["边界流 F06"]
     E7["边界流 F07"] -->|"F07 分段样本及版本"| P1
-    E8["边界流 F08"] -->|"F08 任务、查询与复核请求"| P1
+    E8["边界流 F08"] -->|"F08 任务、查询、删除及重算请求"| P1
     P3 -->|"F09 状态、证据及统计"| E9["边界流 F09"]
     P1 -->|校验后的上下文| P2
     P1 -->|授权查询| P3
@@ -694,7 +694,7 @@ flowchart TB
 | --- | --- | --- | --- |
 | 1.0 核对数据 | 校验授权与快照，统一样本口径 | 短期重排缓冲 | 保留源时标存在性 |
 | 2.0 计算评价 | 分区事件、指标与判定 | 窗口和计算批次 | 新旧快照隔离 |
-| 3.0 登记与查询 | 追加记录及复核，受限分页 | 结果库和检查点 | 读请求绕过计算，按授权对象过滤 |
+| 3.0 登记与查询 | 在线提交与范围替换，受限分页 | 结果库和检查点 | 读请求绕过计算，按授权对象过滤 |
 
 ## 3.2 领域数据模型
 
@@ -705,13 +705,13 @@ flowchart TB
 | 依据及条款 | 依据 ID、版本、条款号 | 发布方、原文地址、地区、日期、责任主体 | 版本不可就地修改 |
 | 任务绑定 | 风场、任务、规则版本、对象 | 点集、方向、单位、额定容量、来源 | 组成员按事件开始冻结 |
 | 事件 | 风场、任务、对象、规则版本、触发锚点、方向 | 起止、基线、工况、状态、缺口、试验 ID | 连续事件以首个越限样本为锚，跨月不改键 |
-| 评价结果 | 事件键、计算批次 | 判项、观测值、阈值、原因、证据指纹、配置摘要 | 实时批次由任务、版本及事件键确定，重算引用原记录 |
-| 复核 | 结果 ID、复核 ID | 前次 ID、操作者、意见、证据和时间 | 同一前次仅一个后继，首条也做唯一约束 |
+| 评价结果 | 事件键、计算批次 | 判项、观测值、阈值、原因、证据指纹、配置摘要 | 实时批次由任务、版本及事件键确定，重算按事件起点归属 |
+| 历史操作 | 操作 ID、请求摘要、操作者 | 任务、对象范围、时间、进度、状态和原因 | 已提交片段与进度同事务；请求号冲突拒绝 |
 | 检查点 | 分区、数据源 | 末样本、未决事件、观测截止、算法摘要 | 与结果同事务，恢复时核对连续性和下一消费位置 |
 
-触发锚点优先使用来源、设备、点及有效 sample_id，否则使用来源、record_id 和 point_id。同一时刻多个输入共同触发时，按策略指定的主输入定位，其他输入作为证据。以触发指令或越限观测确定事件，禁止以本地到达时间作键。事件 ID 标识事实，结果 ID 标识一次计算，重算批次保留与原结果的关联。多对象、多条款分别落账，禁止把全场、组与机组的事件数相加作为全场发生次数。
+触发锚点优先使用来源、设备、点及有效 sample_id，否则使用来源、record_id 和 point_id。同一时刻多个输入共同触发时，按策略指定的主输入定位，其他输入作为证据。以触发指令或越限观测确定事件，禁止以本地到达时间作键。事件 ID 标识事实，结果 ID 标识一次计算，重算结果关联操作编号。多对象、多条款分别落账，禁止把全场、组与机组的事件数相加作为全场发生次数。
 
-**持久化约束。** 结果库独占于 EE。以结果 ID 和判项名定位指标，以事件、账期及片段起点定位区间明细并区分计算批次。查询索引覆盖风场、对象、起点和结果 ID。复核链按结果锁定链尾，首条用独立唯一约束，后续以结果和前次 ID 唯一。写事务内同时校验请求摘要和链尾，对重试先返回原回执，仅对新请求检查链尾冲突。复核仅改变有效结论，禁止重写原判或补造测量值。统计读取同一快照内每个事件选定批次的最新有效结论。
+**持久化约束。** EE 独占结果卷，每条结果对应一个事件或连续计量区间。在线与重算共用 ee_event。只在当前风场、任务、对象、事件起点范围内替换，先完整计算和验证，再在短事务内移除旧记录、写入新集合并更新进度。完整证据下零事件也应清除旧结果。缺证、配置改变或写失败时该片保留原状。操作记录保留请求身份和计数，外部审计保留变更依据。历史版本的人工复核链在原卷只读留档。
 
 ## 3.3 状态机
 
@@ -790,12 +790,12 @@ stateDiagram-v2
 | 任务 | 执行单元 | 资源与职责 | 退出条件 |
 | --- | --- | --- | --- |
 | 输入归一 | 异步 I/O | 分离实时订阅、控制流与历史分页 | 取消订阅并释放连接 |
-| 判定 | 分区串行计算，批分析独立工作进程 | 单一计算分区独占窗口，批分析只读副本 | 持久化未决区间，取消未开始批次 |
+| 判定 | 分区串行计算，批分析独立工作进程 | 单一计算分区独占窗口，批分析只读副本 | 持久化未决区间，保留排队及片段进度 |
 | 台账 | 单写者与短只读事务 | SQLite WAL、FULL 同步、外键启用 | 完成提交或回滚后关闭 |
 
 ## 4.4 并发、同步与调度
 
-按风场、任务、对象、规则版本划分计算分区，单分区按事件时间排序。实时优先，历史重算独立只读分页，在分区队列达到八成时让出。达到高水位即暂停拉取并维持组心跳，队列释放后续读。不可反压的 Watch 溢出产生缺口，停止跨缺口计算。禁止阻塞生产者。单进程内使用有界队列。外部取消只停止尚未发出的工作，已提交的副作用按原标识对账。
+在线消费由协程调度，单写线程按分区顺序提交。历史重算和删除共用持久化 FIFO，一个执行、最多十个等待，满载返回 RESOURCE_EXHAUSTED。调度线程只向一个独立子进程发送历史计算，子进程不持结果库写锁。跟踪按每对象最多 60 秒切片，连续计量按完整账期范围处理。片间在线写入优先，容器内存达到限额的 85% 时让出；压力解除后恢复。以在线提交间隔、消息积压及 P99 实测验证，不能仅凭并发模型签发通过。
 
 ## 4.5 资源管理与故障恢复
 
@@ -811,9 +811,9 @@ Kafka 禁止自动提交。每分区按顺序处理，所有受影响窗口的�
 
 ## 5.1 工程目录结构
 
-连续评价的计量、阈值和计费约束由领域服务 energy 判定。statistics 按对象和边界合并区间，零分母不输出比率。应用用例 ingest 负责在线推进与停机封窗，review 判定复核前驱和采用权限，replay 只按冻结版本及证据重算，tasks 管理意图和提交后的进度。lifecycle 先准备各订阅替换值，再提交受影响任务的封窗事务，成功后在同一互斥区发布订阅及配置版本。数据库保留条件写入、编码、回滚和检查点原子提交，提交前不确认来源消息。
+连续评价的计量、阈值和计费约束由领域服务 energy 判定。statistics 按对象和边界合并区间，零分母不输出比率。应用用例 ingest 负责在线推进与停机封窗，results 约束结果状态，replay 只按冻结版本及证据重算，tasks 管理意图和提交后的进度。lifecycle 先准备各订阅替换值，再提交受影响任务的封窗事务，成功后在同一互斥区发布订阅及配置版本。数据库保留条件写入、编码、回滚和检查点原子提交，提交前不确认来源消息。
 
-输入适配器将协议参数映射为本地时间、计量、币种和价格。领域服务确定账期、计量方向、重叠区间、阈值与舍入。应用用例协调窗口、任务意图、实时提交与回放，持久层在事务内写入结果、复核链与检查点，编码失败整批回滚。统计前复核对象权限，回放不调用控制接口。退出时停止接纳，处理在途提交并释放消费者，逐请求核对证据。
+输入适配器将协议参数映射为本地时间、计量、币种和价格。领域服务确定账期、计量方向、重叠区间、阈值与舍入。应用用例协调窗口、任务意图、实时提交与回放，持久层在事务内写入结果、进度与检查点，编码失败整批回滚。统计前复核对象权限，回放不调用控制接口。退出时停止接纳，处理在途提交并释放消费者，逐请求核对证据。
 
 跟踪窗口、连续计量、事件和结算使用本地领域对象。任务状态与批次边界由应用层管理。实时和回放先用本地事件确定时间区间，再由账本适配器编码。所有分区位置校验并完成定位后才能消费，撤销分配时取消旧代拉取。事件、未决窗口及连续检查点原子写入后才提交消费位置。
 
@@ -855,7 +855,7 @@ Python 3.12。模块根目录为 `src/energy_evaluator/`。入口 `main.py` 组�
 | 历史读取与回放批次持久化 | `infrastructure/replay.py` |
 | 统计口径与区间合并 | `domain/services/statistics.py` |
 | 重算证据与版本 | `application/use_cases/replay.py` |
-| 复核与采用条件 | `application/use_cases/review.py` |
+| 结果判定集合和摘要 | `application/use_cases/results.py` |
 | 配置代次切换 | `application/use_cases/lifecycle.py` |
 
 ### 5.4.1 技术选型与依赖边界
@@ -896,17 +896,18 @@ EE 容器经管理网访问 Configuration、Kafka、可选 EM 和 Storage。对�
 | 方法 | 必需输入 | 成功响应 | 失败条件 |
 | --- | --- | --- | --- |
 | ListEvents | 风场、对象集、起止、页大小，可带游标及状态过滤 | 快照范围、事件摘要列表、下一游标 | 游标与过滤不符 |
-| GetEvent | 风场、结果 ID | 指标、工况、复核链、证据清单及回放能力 | 对象失权或不存在 |
+| GetEvent | 风场、结果 ID | 指标、工况、样本数、算法摘要及证据清单 | 对象失权或不存在 |
 | GetStatistics | 风场、区间、分组、指标、批次 | 分子、分母、缺证、豁免数与趋势 | 口径不兼容 |
-| StartReplay | 请求 ID、对象与区间、规则版本、输入清单 | 批次 ID、受理状态 | 关键输入不可得 |
-| GetReplay | 风场、批次 ID 或原重算请求 ID | 排队、运行、完成、部分完成或失败及缺段 | 批次不存在 |
-| ReviewEvent | 请求 ID、结果 ID、意见、结论、依据，首次省略前次复核 ID，其后必填 | 追加记录 ID 和有效结论 | 基准冲突或证据不足 |
+| StartReplay | 请求号、任务、对象、区间、persist | 操作 ID、状态 | 无历史绑定、范围无效、队满 |
+| DeleteResults | 请求号、任务、对象、区间 | 操作 ID、状态 | 非删除身份、跨域、携带 persist |
+| GetOperation、ListOperations | 风场，单查用操作 ID 或原请求号及方法 | 状态、顺序、分段进度、删除和写入数 | 未授权、单查缺失或歧义 |
+| CancelOperation | 风场和操作 ID，要求原操作权限 | 保留已提交片段，停止剩余工作 | 跨域或权限不足 |
 | SetTaskState | 请求 ID、任务 ID、启停意图 | 实际状态、拒绝原因、时刻 | 无许可、服务未就绪 |
 | GetTaskState | 风场、任务 ID | 配置许可、当前意图、依赖、处理水位与缺口 | 任务不存在 |
 
-专用请求均携带风场 ID，身份来自受信通道。标识为非空字符串，时间采用 UTC Timestamp，区间左闭右开。页大小 1 至 500，默认 100，游标绑定身份、快照和过滤。变更按身份、风场、方法、请求 ID 唯一，同内容返回既有结果，异内容拒绝。客户端取消等待不取消已受理批次。启动回执丢失时，GetReplay 按同一身份、风场和原 StartReplay 请求 ID 查证，响应中的 key 返回实际批次 ID。未查得时保留待核对状态，不用新标识重发。TaskAction.start 缺失时拒绝请求，禁止按停止处理。停任务封存未决事件，启任务从新基线开始，重启按配置许可及启动策略恢复。
+专用请求均携带风场 ID，身份来自受信通道。标识为非空字符串，时间采用 UTC Timestamp，区间左闭右开。页大小 1 至 500，默认 100，游标绑定身份、快照和过滤。变更按身份、风场、方法、请求 ID 唯一，同内容返回既有结果，异内容拒绝。客户端取消等待不取消已受理批次。启动回执丢失时，GetOperation 按授权风场、方法和原请求 ID 查证，响应中的 key 返回实际批次 ID。未查得时保留待核对状态，不用新标识重发。TaskAction.start 缺失时拒绝请求，禁止按停止处理。停任务封存未决事件，启任务从新基线开始，重启按配置许可及启动策略恢复。
 
-**专用服务。** 以下定义归属 src/contracts/energy_evaluator.proto。请求中直接或通过 Scope、EventKey、TaskKey、ReplayKey 携带风场身份。风场、组和单机分别标识为 FARM、GROUP、DEVICE，空目标集不得扩大权限。查询未给定页大小时使用默认值。已关闭的事件必须有结束时刻，进行中事件只显示统计截止时刻。审核者由受信上下文解析，禁止由浏览器填写。
+**专用服务。** 以下定义归属 src/contracts/energy_evaluator.proto。请求中直接或通过 Scope、EventKey、TaskKey、OperationKey 携带风场身份。风场、组和单机分别标识为 FARM、GROUP、DEVICE，空目标集不得扩大权限。查询未给定页大小时使用默认值。已关闭的事件必须有结束时刻，进行中事件只显示统计截止时刻。审核者由受信上下文解析，禁止由浏览器填写。
 
 ```protobuf
 syntax = "proto3";
@@ -918,9 +919,11 @@ service EnergyEvaluatorService {
   rpc ListEvents(EventQuery) returns (EventPage);
   rpc GetEvent(EventKey) returns (EventDetail);
   rpc GetStatistics(StatisticsQuery) returns (Statistics);
-  rpc StartReplay(ReplayRequest) returns (ReplayStatus);
-  rpc GetReplay(ReplayKey) returns (ReplayStatus);
-  rpc ReviewEvent(ReviewRequest) returns (ReviewRecord);
+  rpc StartReplay(RangeRequest) returns (Operation);
+  rpc DeleteResults(RangeRequest) returns (Operation);
+  rpc GetOperation(OperationKey) returns (Operation);
+  rpc ListOperations(OperationQuery) returns (OperationPage);
+  rpc CancelOperation(OperationKey) returns (Operation);
   rpc SetTaskState(TaskAction) returns (TaskState);
   rpc GetTaskState(TaskKey) returns (TaskState);
 }
@@ -970,6 +973,15 @@ message EventSummary {
   string target_scope = 14;
   string reason = 15;
   bool ongoing = 16;
+  string task_id = 17;
+  string algorithm_id = 18;
+  string algorithm_hash = 19;
+  string config_hash = 20;
+  uint64 sample_count = 21;
+  optional uint64 expected_count = 22;
+  string source = 23;
+  string quality = 24;
+  google.protobuf.Timestamp computed_at = 25;
 }
 message EventPage {
   repeated EventSummary items = 1;
@@ -981,7 +993,8 @@ message EventPage {
 message EventDetail {
   EventSummary summary = 1;
   repeated Measurement conditions = 2;
-  repeated ReviewRecord reviews = 3;
+  reserved 3;
+  reserved "reviews";
   repeated string evidence_refs = 4;
   repeated Window gaps = 5;
   bool replay_available = 6;
@@ -1013,34 +1026,28 @@ message Bucket {
   repeated Measurement metrics = 8;
 }
 message Statistics { repeated Bucket buckets = 1; string snapshot = 2; }
-message ReplayRequest {
+message RangeRequest {
   string request_id = 1;
   Scope scope = 2;
-  string rule_id = 3;
-  string basis_version = 4;
-  repeated string evidence_refs = 5;
-  string replay_mode = 6;
+  string task_id = 3;
+  bool all_targets = 4;
+  optional bool persist = 5;
 }
-message ReplayKey {
-  string farm_id = 1;
-  oneof key { string batch_id = 2; string start_request_id = 3; }
-}
-message ReplayStatus { ReplayKey key = 1; string state = 2; repeated Window gaps = 3; string reason = 4; }
-message ReviewRequest {
-  optional string expected_selected_result_id = 7;
-  string request_id = 1;
-  EventKey key = 2;
-  optional string previous_review_id = 3;
-  string opinion = 4;
-  repeated string evidence_refs = 5;
-  string verdict = 6;
-}
-message ReviewRecord {
-  string review_id = 1;
-  ReviewRequest decision = 2;
-  string actor_id = 3;
-  google.protobuf.Timestamp recorded_at = 4;
-  string effective_verdict = 5;
+message OperationKey { string farm_id = 1; string operation_id = 2; string start_request_id = 3; string method = 4; }
+message OperationQuery { string farm_id = 1; uint32 limit = 2; }
+message OperationPage { repeated Operation items = 1; }
+message Operation {
+  OperationKey key = 1;
+  string method = 2;
+  string state = 3;
+  RangeRequest request = 4;
+  uint32 completed_segments = 5;
+  uint32 total_segments = 6;
+  uint64 removed = 7;
+  uint64 written = 8;
+  string reason = 9;
+  repeated EventSummary preview = 10;
+  uint32 queue_position = 11;
 }
 message TaskKey { string farm_id = 1; string task_id = 2; }
 message TaskAction { string request_id = 1; TaskKey key = 2; optional bool start = 3; }
@@ -1057,7 +1064,7 @@ message TaskState {
 }
 ```
 
-状态值限于以下集合。原判和有效判定分别使用 PASS、FAIL、EXEMPT、INCOMPLETE、REVIEW_PENDING、NOT_APPLICABLE。任务允许 STOPPED、WAITING、RUNNING、FAULTED，重算允许 QUEUED、RUNNING、COMPLETED、PARTIAL、FAILED。未声明值拒绝写入，读取未知值时标记不可判。TaskAction.start 缺失拒绝请求。未取得数值的 Measurement 必须说明质量和原因。费用使用十进制字符串和明确币种，拒绝浮点金额。结果页按起始时刻和结果 ID 稳定排序。首条复核不填前次 ID，后续复核须绑定当前末项。
+评价状态包括 PASS、FAIL、EXEMPT、INCOMPLETE、REVIEW_PENDING、NOT_APPLICABLE。任务状态包括 STOPPED、WAITING、RUNNING、FAULTED。历史操作状态包括 QUEUED、RUNNING、PAUSED、COMPLETED、PARTIAL、CANCELLED、FAILED。重启恢复未终结队列，在配置和算法一致时从第一片未提交范围继续。取消不撤销已提交片段。
 
 **运行配置。** 以下消息归属 src/contracts/energy_evaluator_config.proto，由 Configuration 导入。服务、依据、规则和任务四类 options 分别对应 ServiceOptions、BasisOptions、RuleOptions、TaskOptions。参数名在策略内唯一，数值必须有限。计价系数用规范十进制文本。锁定项由服务端依据策略决定，客户端不得解除。算法和条件变化发布为新快照，历史结果引用原快照。
 
@@ -1184,7 +1191,7 @@ message DeliverySource {
 
 ## 7.3 公共接口实现和错误映射
 
-实现 Common 九项。GetServiceInfo 和 GetCapabilities 暴露身份、方法和限制。GetServiceStatus 与 GetConfig 同源，后者返回类型化 EnergyEvaluatorServiceConfig。ReloadConfig 遵守四态和原子切换。GetMetrics、GetEvents、Diagnose 提供延时、缺口、队列和依赖只读诊断。Watch 支持 service.status。参数错误 INVALID_ARGUMENT，权限未通过 UNAUTHENTICATED 或 PERMISSION_DENIED，缺对象 NOT_FOUND，前提不足 FAILED_PRECONDITION，并发冲突 ABORTED，依赖中断 UNAVAILABLE，容量不足 RESOURCE_EXHAUSTED。空查询成功返回空集合。
+实现 Common 九项。GetServiceInfo 和 GetCapabilities 暴露身份、方法和限制。GetServiceStatus 与 GetConfig 同源，后者返回类型化 EnergyEvaluatorServiceConfig。ReloadConfig 遵守四态和原子切换。GetMetrics 增加 operations_queued、operations_running、operations_paused。GetMetrics、GetEvents、Diagnose 提供延时、缺口、队列和依赖只读诊断。Watch 支持 service.status。参数错误 INVALID_ARGUMENT，权限未通过 UNAUTHENTICATED 或 PERMISSION_DENIED，缺对象 NOT_FOUND，前提不足 FAILED_PRECONDITION，并发冲突 ABORTED，依赖中断 UNAVAILABLE，容量不足 RESOURCE_EXHAUSTED。空查询成功返回空集合。
 
 **任务启停。** SetTaskState 以服务端当前 READY、操作授权和同场身份为前提。启动还要求服务与任务均启用。手动停止清除当前运行意图，服务恢复或配置重载不能自行重启已停止任务。进程冷启动按 enabled 与 start_on_boot 重新确定意图，配置撤销许可立即停止对应任务。内部保护性停止不受外部操作门槛限制。GetTaskState 在可查询时返回实际状态、意图及缺失依赖。requested 为真且等待必需输入时为 WAITING，处理输入后为 RUNNING，已停止为 STOPPED，需人工消除故障时为 FAULTED。缺少可选 Storage 只关闭相应历史能力。
 
@@ -1314,7 +1321,7 @@ $$
 
 ## 8.5 可重复分析与试验关联
 
-历史查询冻结样本范围、等级、质量、来源配置、规则、软件版本和时间口径。计量点不足以还原中间变量。区分原版复现和指定版本比较，按原序流入同一内核。以 EM 试验、周期、请求和命令标识关联采集、运算、提交、Commander 发出、实际反馈。不同钟域保留各自时刻和同步不确定度，无法比较时不算链路时延。
+历史查询冻结样本范围、等级、质量、来源配置、规则、软件版本和时间口径。计量点不足以还原中间变量。记录当前发布版本，同版本复现，异版本先试算对比，按原序流入同一内核。以 EM 试验、周期、请求和命令标识关联采集、运算、提交、Commander 发出、实际反馈。不同钟域保留各自时刻和同步不确定度，无法比较时不算链路时延。
 
 按机型、风速、初始功率、桨距角和方向分层。记录样本量、剔除原因及线性插值分位数 P50、P90、P95、P99。同工况比较基准期和观察期。仅对完整特征向量执行标准化及 KMeans，常量列剔除，簇数不超过不同向量数，保存中心和种子。样本不足只列明细。参数比较先排除违反硬约束的试验，再按指定指标排序，展示重复次数与离散性，不自动写回 EM。
 
@@ -1323,34 +1330,32 @@ $$
 RuleOptions.settlement 为可选结算参数，启用计费时必填。boundary 指向已校准的计量角色，方向 import 或 export；cycle 为 day、month 或 contract，按 TaskOptions.period_zone 当地日历切分，再转 UTC，跨价段和版本边界拆段。价格按 currency 最小货币单位的百万分之一每 kWh 存为整数，费率窗左闭右开，不得重叠，缺价只出电量和缺价标志。pricing_strategy 取 energy、fixed 或 tiered，分档下界严格递增，从零起，按档内增量计价。先判工况与质量，再计算响应延迟、达标时间、偏差与持续超限，达到 violation_ms 确认，连续恢复 recovery_ms 后闭合，缺样中断连续性。豁免单列命中理由和证据，不删事件。按账期汇总后封顶，十进制定点、半偶舍入到最小货币单位，禁止跨币种合计。证据项、最低覆盖率、允许缺口、账期边界和价格快照随批次固化。禁止在线修改已用条款。
 
 
-**EE Results DB 物理结构。** 独占本地 SQLite，user_version 为 1，启用外键、WAL 与 FULL 同步。下列时间整数字段均为 UTC 毫秒，规范快照按记录对应版本解码。
+**EE Results DB 物理结构。** SQLite 独占结果卷，WAL 和 FULL 同步。版本 2 的唯一结果表为 ee_event，result 为 JSON 对象，保留指标、条件、区间、质量和证据。sample_count 是参与计算的有效实测行数，边界补点不计入。expected_count 是理论行数。algorithm_hash 标记算法实现，config_hash 标记配置快照。事件起止均为 UTC 微秒，毫秒配置只在边界换算。禁止直接截断输入时标。ee_operation、ee_pending、ee_checkpoint 分别保存操作、窗口和消费进度。
 
 ```sql
-PRAGMA user_version=1;
-CREATE TABLE ee_batch(id TEXT PRIMARY KEY,farm_id TEXT NOT NULL,mode TEXT NOT NULL,from_ms INTEGER NOT NULL,to_ms INTEGER,state TEXT NOT NULL,watermark INTEGER,config_hash TEXT NOT NULL,actor TEXT,request_id TEXT,UNIQUE(actor,farm_id,request_id),CHECK((actor IS NULL)=(request_id IS NULL))) STRICT;
-CREATE TABLE ee_rule(id TEXT PRIMARY KEY,digest TEXT NOT NULL UNIQUE,basis BLOB NOT NULL,rule BLOB NOT NULL,task BLOB NOT NULL,engine TEXT NOT NULL) STRICT;
-CREATE TABLE ee_event(id TEXT PRIMARY KEY,batch_id TEXT NOT NULL REFERENCES ee_batch,task_id TEXT NOT NULL,farm_id TEXT NOT NULL,object_id TEXT NOT NULL,rule_id TEXT NOT NULL REFERENCES ee_rule,start_ms INTEGER NOT NULL,end_ms INTEGER,condition TEXT NOT NULL,original TEXT NOT NULL,trial_id TEXT,round_index INTEGER,event_key TEXT NOT NULL,event_type TEXT NOT NULL,target_scope TEXT NOT NULL,reason TEXT NOT NULL,source_key TEXT NOT NULL,UNIQUE(batch_id,task_id,object_id,source_key),UNIQUE(batch_id,task_id,object_id,event_key),UNIQUE(farm_id,task_id,object_id,event_key,id),CHECK(end_ms>=start_ms)) STRICT;
-CREATE INDEX ee_lookup ON ee_event(farm_id,object_id,start_ms,id);
-CREATE TABLE ee_object(event_id TEXT REFERENCES ee_event,device_id TEXT,role TEXT,name TEXT NOT NULL,PRIMARY KEY(event_id,device_id,role)) STRICT;
-CREATE TABLE ee_metric(event_id TEXT REFERENCES ee_event,kind TEXT CHECK(kind IN ('metric','condition','timing')),seq INTEGER,name TEXT NOT NULL,value REAL,unit TEXT NOT NULL,quality TEXT NOT NULL,reason TEXT,observed_ms INTEGER NOT NULL,threshold REAL,verdict TEXT NOT NULL,PRIMARY KEY(event_id,kind,seq)) STRICT;
-CREATE UNIQUE INDEX ee_metric_name ON ee_metric(event_id,name) WHERE kind='metric';
-CREATE TABLE ee_interval(event_id TEXT REFERENCES ee_event,kind TEXT,start_ms INTEGER,end_ms INTEGER,period TEXT NOT NULL,energy_wh INTEGER,fee_minor INTEGER,currency TEXT,reason TEXT,PRIMARY KEY(event_id,kind,period,start_ms),CHECK(end_ms>=start_ms)) STRICT;
-CREATE TABLE ee_evidence(event_id TEXT REFERENCES ee_event,seq INTEGER,source TEXT NOT NULL,from_ms INTEGER NOT NULL,to_ms INTEGER NOT NULL,quality TEXT NOT NULL,digest TEXT,locator TEXT,cycle_id TEXT,request_id TEXT,command_id TEXT,PRIMARY KEY(event_id,seq)) STRICT;
-CREATE TABLE ee_review(id TEXT PRIMARY KEY,event_id TEXT NOT NULL REFERENCES ee_event,previous TEXT,actor TEXT NOT NULL,at_ms INTEGER NOT NULL,decision TEXT NOT NULL,reason TEXT NOT NULL,request BLOB NOT NULL,UNIQUE(event_id,id),UNIQUE(event_id,previous),FOREIGN KEY(event_id,previous) REFERENCES ee_review(event_id,id),CHECK(previous<>id)) STRICT;
-CREATE UNIQUE INDEX ee_first ON ee_review(event_id) WHERE previous IS NULL;
-CREATE TABLE ee_stat(batch_id TEXT REFERENCES ee_batch,farm_id TEXT,period TEXT,object_id TEXT,rule_id TEXT,metric TEXT,value REAL,unit TEXT NOT NULL,numerator REAL NOT NULL,denominator REAL NOT NULL,incomplete INTEGER NOT NULL,exempt INTEGER NOT NULL,asof_ms INTEGER NOT NULL,PRIMARY KEY(batch_id,farm_id,period,object_id,rule_id,metric)) STRICT;
-CREATE TABLE ee_selection(farm_id TEXT,task_id TEXT,object_id TEXT,event_key TEXT,result_id TEXT NOT NULL UNIQUE,PRIMARY KEY(farm_id,task_id,object_id,event_key),FOREIGN KEY(farm_id,task_id,object_id,event_key,result_id) REFERENCES ee_event(farm_id,task_id,object_id,event_key,id)) STRICT;
+PRAGMA user_version=2;
+CREATE TABLE ee_event(
+ id TEXT PRIMARY KEY, batch_id TEXT NOT NULL, task_id TEXT NOT NULL, farm_id TEXT NOT NULL,
+ object_id TEXT NOT NULL, target_scope TEXT NOT NULL, rule_id TEXT NOT NULL, basis_version TEXT NOT NULL,
+ algorithm_id TEXT NOT NULL, algorithm_hash TEXT NOT NULL, config_hash TEXT NOT NULL,
+ start_us INTEGER NOT NULL, end_us INTEGER NOT NULL CHECK(end_us>start_us), event_key TEXT NOT NULL UNIQUE,
+ event_type TEXT NOT NULL, original TEXT NOT NULL, trial_id TEXT, sample_count INTEGER NOT NULL CHECK(sample_count>=0),
+ expected_count INTEGER, source TEXT NOT NULL CHECK(source IN ('ONLINE','REPLAY')), computed_at INTEGER NOT NULL,
+ quality TEXT NOT NULL, result TEXT NOT NULL CHECK(json_valid(result))
+) STRICT;
+CREATE INDEX ee_lookup ON ee_event(farm_id,object_id,start_us,id);
+CREATE INDEX ee_task ON ee_event(farm_id,task_id,object_id,start_us);
 CREATE TABLE ee_checkpoint(source TEXT,partition_id INTEGER,next_offset INTEGER NOT NULL,watermark INTEGER NOT NULL,PRIMARY KEY(source,partition_id)) STRICT;
-CREATE TABLE ee_pending(task_id TEXT,object_id TEXT,source TEXT,partition_id INTEGER,offset_id INTEGER,until_ms INTEGER NOT NULL,rule_id TEXT NOT NULL REFERENCES ee_rule,state BLOB NOT NULL,PRIMARY KEY(task_id,object_id,source,partition_id,offset_id)) STRICT;
-CREATE INDEX ee_due ON ee_pending(until_ms);
-CREATE TABLE ee_request(actor TEXT,farm_id TEXT,method TEXT,request_id TEXT,digest TEXT NOT NULL,reply BLOB NOT NULL,at_ms INTEGER NOT NULL,PRIMARY KEY(actor,farm_id,method,request_id)) STRICT;
+CREATE TABLE ee_pending(task_id TEXT,object_id TEXT,source TEXT,partition_id INTEGER,offset_id INTEGER,
+ until_us INTEGER NOT NULL,basis BLOB NOT NULL,rule BLOB NOT NULL,task BLOB NOT NULL,engine TEXT NOT NULL,
+ state BLOB NOT NULL,PRIMARY KEY(task_id,object_id,source,partition_id)) STRICT;
+CREATE TABLE ee_operation(actor TEXT NOT NULL,farm_id TEXT NOT NULL,method TEXT NOT NULL,request_id TEXT NOT NULL,
+ digest TEXT NOT NULL,reply BLOB NOT NULL,at_ms INTEGER NOT NULL,id TEXT UNIQUE,state TEXT,revision TEXT,
+ PRIMARY KEY(actor,farm_id,method,request_id)) STRICT;
+CREATE INDEX ee_wait ON ee_operation(state,at_ms);
 ```
 
-ee_interval.kind 区分 violation、recovery、energy、fee、exemption、gap。ee_rule.id 为完整配置快照键。检查点 source 含集群、主题和消费组，pending.state 含窗口累积量、去重键和未决样本。单写者在同一事务提交窗口、指标、区间、证据及下一位点，再提交 Kafka；重启以库内位点重读，源已截断须登记缺口。复核与重算按调用人、风场、方法、请求键和摘要幂等，复核变更使同批统计失效，重算生成新批次，禁止覆盖原批。无页面仍持续消费。无 Storage 可查本库明细，缺原始证据拒绝相应重算。默认已结结果保留五年，合同保全优先，先清理过期关联明细再清孤立快照，禁止清未决窗口。
-
-**结果和事件身份。** ee_event.id 为不可复用的 result_id，event_key 为 EventSummary.event_id，按风场、任务、对象、业务触发源键与原始窗口起点规范编码，禁止包含批次或复核状态。相同事件在不同批次产生不同结果。ee_selection 在同事务核验结果归属后仅首次插入在线结果；重算只产生候选，按指定 batch_id 查阅。只有具备结果采用权限且提交 ReviewRequest.expected_selected_result_id 时，核验当前选择等于所传非空结果 ID 且候选与当前结果具有同一事件身份，冲突返回 ABORTED；校验通过才，原子更新指针和复核记录，失效相关统计。分裂、合并或不再命中的事件不自动替换原判。查询默认按选择指针，显式批次直接查该批。跨批次汇总按所选明细重新聚合，不对批次缓存求和。
-
-ee_metric.kind 分别对应 metrics、conditions、timing_evidence，顺序取 seq，缺值保留 NULL。ee_evidence 保留原始业务关联及定位符，缺口取 ee_interval 的 gap；ee_review.request 固化 ReviewRequest，actor 取受信主体，previous 同请求前驱一致。首评与续评在单写事务中验证链尾，禁止修改既有复核。ee_batch 的重算请求键限调用者及风场域，在线批次不设请求键。按批次、规则、对象及账期分开统计分子、分母和缺失数。费用项保存实际采用档位与未舍入十进制明细到对应 ee_evidence，账期封顶和舍入后只记一次结算金额，严禁每个事件重复扣取整期费用。TC-05 需重启后逐字段比较 EventDetail，覆盖两批同一事件、并发复核、零分母与重算未选中。
+**首次配置与升级。** 发布服务和独立结果卷，配置业务级可靠 Kafka 分发、规则依据与有效期、对象和任务，每台机组绑定目标、实测和风速及其单位、周期与允许缺口。按需绑定 Storage 和独立只读凭据。配置任务启动意图，核对运行状态、输入水位与实测结果。旧库不原地覆盖。停机备份整个旧卷并验证可回读，使用新卷及独立消费域，记录切换水位，以历史重算补齐可证明区间。缺失历史保留缺口，回退须恢复旧软件、凭据、卷及原消费域。
 
 # 9. 配置设计
 
@@ -1375,8 +1380,8 @@ ee_metric.kind 分别对应 metrics、conditions、timing_evidence，顺序取 s
 | effective_from_ms | 依据版本 | UTC 毫秒，早于截止 | 必填 | 按事件时间 |
 | hold_ms | 响应规则 | 正整数，毫秒 | 20000 | 新窗口 |
 | entry_ms | 越限条款 | 非负整数，毫秒 | 条款必填 | 新窗口 |
-| replay_mode | 批次 | 原版本或指定版本 | 原版本 | 提交时 |
-| evidence_refs | 人工豁免 | 非空受控证据 ID | 必填 | 复核提交 |
+| persist | 操作 | 布尔值 | true | 提交时 |
+| target_ids | 操作 | 非空授权对象集合，与 all_targets 二选一 | 无隐式全选 | 受理时冻结 |
 
 <p class="table-caption">表 9-3 运行规则的必需绑定</p>
 
@@ -1435,7 +1440,7 @@ Configuration 关联依据、条款、规则、任务和测点映射。外键保
 | TC-03 | 触发需 3 s、恢复需 2 s。第 0 秒越界，第 5 秒回带，第 6 秒再越界，第 9 秒起持续回带 | 第 3 秒确认，第 11 秒结清，违规区间为起点至第 9 秒，不含第 9 秒，未拆成两次 |
 | TC-04 | 同一批次启动回执丢失，以原启动请求 ID 查证后再提交相同请求 | 仅一个批次。不同载荷复用原 ID 被拒，在线位点不变 |
 | TC-04 | 两个对象各有 1 次合格，第一个另有 2 次不合格，第二个另有 1 次缺证 | 合并事件合格率为 50%，缺证数 1，不作为场级跟踪合格率 |
-| TC-05 | 同一结果两个首条复核并发，成功方再用原请求重试 | 链上仅一条，重试返回原回执，另一方冲突，原判不变 |
+| TC-05 | 两次同号删除与一次不同载荷冲突，跨场回读并尝试取消 | 同号同载荷只执行一次，冲突和越权均拒绝，范围外结果不变 |
 
 ### 10.2.1 TC-01 发布评价依据与任务
 
@@ -1475,17 +1480,17 @@ Configuration 关联依据、条款、规则、任务和测点映射。外键保
 | --- | --- | --- | --- |
 | UC-04-S01 | 相同版本和输入分别重算两次 | 指标一致，在线游标不动 | 输入摘要与批次 |
 | UC-04-S02 | 中断 Storage 或移除关键控制证据 | 摘要仍可读，缺证范围禁止完整复算 | 覆盖检查和拒绝原因 |
-| UC-04-S03 | 恢复覆盖后提交新批次 | 独立输出差异，不覆盖在线结果 | 新旧批次及游标 |
+| UC-04-S03 | 恢复覆盖后提交新批次 | 先试算验证无写入，再覆盖范围内记录，核对差异与范围外不变 | 新旧批次及游标 |
 
-### 10.2.5 TC-05 复核事件与查询证据
+### 10.2.5 TC-05 查询评价与按范围删除
 
-<p class="table-caption">表 10-6 复核事件与查询证据的验收步骤</p>
+<p class="table-caption">表 10-6 查询评价与按范围删除的验收步骤</p>
 
 | 场景 | 操作与输入 | 验收谓词 | 留存证据 |
 | --- | --- | --- | --- |
-| UC-05-S01 | 有权限用户按最新复核标识提交 | 仅追加一条，原判可读 | 复核链和有效结论 |
-| UC-05-S02 | 并发使用同一基准并尝试跨场读取 | 并发仅一次成功，跨场不返回业务数据 | 冲突记录和授权结果 |
-| UC-05-S03 | 重新读取链尾，经授权提交新结论 | 按最新基准追加，保留历次结论 | 链尾及前次标识 |
+| UC-05-S01 | 同任务两个机组，仅删除其一的指定区间 | 左端命中、右端排除，其余对象与历史样本不变 | 删除前后结果及操作计数 |
+| UC-05-S02 | 重算、删除交错排队，尝试越权及重用请求号 | 按序执行、重复无副作用，拒绝越权和异载荷 | 队列、授权和审计 |
+| UC-05-S03 | 中断后恢复，取消运行和排队操作 | 不重复已提交片段，未提交片段原样保留 | 进度和逐项对账 |
 
 ## 10.3 非功能验收与能力探索
 
@@ -1511,8 +1516,8 @@ Configuration 关联依据、条款、规则、任务和测点映射。外键保
 | UR-01、FR-01 | BR-01、UR-01-E01 | UC-01-S01 至 S03 | TC-01 | 各任务生效范围与依据版本 |
 | UR-02、FR-02 | BR-02、UR-02-E01 | UC-02-S01 至 S03 | TC-02 | 阶跃、观测窗口、可用指标与失败原因 |
 | UR-03、FR-03 | BR-03、UR-03-E01 | UC-03-S01 至 S03 | TC-03 | 时段、实际电量、偏差电量与预计费用 |
-| UR-04、FR-04 | BR-04、UR-04-E01 | UC-04-S01 至 S03 | TC-04 | 原始及重算指标、差异与工况分层统计 |
-| UR-05、FR-05 | BR-05、UR-05-E01 | UC-05-S01 至 S03 | TC-05 | 原判、复核链与有效结论 |
+| UR-04、FR-04 | BR-04、UR-04-E01 | UC-04-S01 至 S03 | TC-04 | 重算进度、指标、差异与工况分层统计 |
+| UR-05、FR-05 | BR-05、UR-05-E01 | UC-05-S01 至 S03 | TC-05 | 结果详情、操作进度和影响条数 |
 | 全部 UR 的 PR/RR/SR/CR 各 01 | 依次对应性能、可靠性、安全、横切 | 全部用例相关路径 | TC-06 至 TC-09，依次对应 | 负载、恢复、权限和关联记录 |
 
 ## 10.5 验收结果与证据要求

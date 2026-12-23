@@ -96,7 +96,11 @@ def record(i: int) -> bytes:
     ).encode()
 
 
-def test_recovery(tmp_path: Path) -> None:
+@pytest.mark.parametrize("fraction", [0, 479, 999])
+def test_recovery(tmp_path: Path, fraction: int) -> None:
+    def payload(i: int) -> bytes:
+        return record(i).replace(f".{i}00Z".encode(), f".{i}00{fraction:03d}Z".encode())
+
     config = setup_config()
     device = DeviceSource(
         "collector",
@@ -114,8 +118,8 @@ def test_recovery(tmp_path: Path) -> None:
             tasks = Tasks(ledger, config, lambda *_: pytest.fail("unexpected reset"))
             handler = Ingestion(tasks, "h")
             for i in range(start, end):
-                assert handler.consume(feed, 0, i, key, record(i)) == i + 1
-            assert handler.consume(feed, 0, end - 1, key, record(end - 1)) == end
+                assert handler.consume(feed, 0, i, key, payload(i)) == i + 1
+            assert handler.consume(feed, 0, end - 1, key, payload(end - 1)) == end
             with pytest.raises(ConflictError):
                 handler.consume(feed, 0, end + 1, key, record(9))
             assert (saved := position(ledger, feed.source, 0)) is not None and saved[0] == end
@@ -125,6 +129,7 @@ def test_recovery(tmp_path: Path) -> None:
             for event in events:
                 detail = ledger.detail("farm", event[0])
                 assert detail.summary.original_verdict == "PASS"
+                assert detail.summary.window.start.nanos % 1_000_000 == fraction * 1000
                 assert detail.conditions[0].value == 0.2
                 assert len(detail.evidence_refs) == 8
 

@@ -155,7 +155,7 @@ def test_month_boundary_and_overlapping_clauses() -> None:
         None,
         None,
         None,
-        {(january, march): (Price(0, 1000000),)},
+        {(january * 1000, march * 1000): (Price(0, 1000000),)},
     )
     values: dict[str, float | None] = {"actual": 12.0, "target": 10.0}
     stats = Statistics(["duration_s", "violation_energy_kwh"], "ALL")
@@ -167,9 +167,17 @@ def test_month_boundary_and_overlapping_clauses() -> None:
             first = values if left <= tick < right else idle
             last = values if left <= tick + hour < right else idle
             periods.extend(
-                meter.advance(plan, tick, tick + hour, first, last, str(tick), str(tick + hour))
+                meter.advance(
+                    plan,
+                    tick * 1000,
+                    (tick + hour) * 1000,
+                    first,
+                    last,
+                    str(tick),
+                    str(tick + hour),
+                )
             )
-        assert [e.detail.end_ms for e in periods] == [edge, march]
+        assert [e.detail.end_us // 1000 for e in periods] == [edge, march]
         assert all(e.detail.original_verdict == "FAIL" for e in periods)
         assert [e.detail.estimated_amount_decimal for e in periods] == ["0.01", "0.01"]
         energy = [
@@ -180,11 +188,11 @@ def test_month_boundary_and_overlapping_clauses() -> None:
         for event in periods:
             assert len(event.intervals) == 1
             a, b, origin, x, y, digest = event.intervals[0]
-            assert b - a == hour and origin == left and y - x == 12
+            assert b - a == hour * 1000 and origin == left * 1000 and y - x == 12
             stats.observe(
                 "wt",
-                event.detail.start_ms,
-                event.detail.end_ms,
+                event.detail.start_us,
+                event.detail.end_us,
                 "batch",
                 event.detail.original_verdict,
                 rule,
@@ -200,13 +208,13 @@ def test_month_boundary_and_overlapping_clauses() -> None:
     single = replace(
         plan,
         timing=Timing(left, right, 0, hour),
-        tariffs={(left, right): (Price(0, 1000000),)},
+        tariffs={(left * 1000, right * 1000): (Price(0, 1000000),)},
         settlement=replace(contract, cycle="contract", period_edges_ms=(left, right)),
     )
 
     def assess(policy: Continuous, value: float | None):
         row = {"actual": value, "target": 10.0}
-        return Meter().advance(policy, left, right, row, row, "a", "b")[0].detail
+        return Meter().advance(policy, left * 1000, right * 1000, row, row, "a", "b")[0].detail
 
     missing = assess(replace(single, tariffs={}), 12)
     assert missing.reason == "MISSING_PRICE" and not missing.estimated_amount_decimal
@@ -234,7 +242,7 @@ def test_same_meter_overlap_energy() -> None:
             rule,
             "continuous",
             "meter",
-            [(start, end, start / 300, end / 300, "common")],
+            [(start * 1000, end * 1000, start / 300, end / 300, "common")],
             {},
         )
     stats.finish()

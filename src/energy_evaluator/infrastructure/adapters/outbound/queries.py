@@ -4,24 +4,23 @@ import hmac
 import json
 import secrets
 
-from contracts import energy_evaluator_config_pb2 as cfg
 from contracts import energy_evaluator_pb2 as rpc
 from energy_evaluator.application.use_cases.access import Grant
-from energy_evaluator.application.use_cases.review import VERDICTS
-from energy_evaluator.domain.services.statistics import Piece, Statistics
+from energy_evaluator.application.use_cases.results import VERDICTS
+from energy_evaluator.domain.services.statistics import Statistics
 from energy_evaluator.infrastructure.adapters.outbound.ledger import (
     ConflictError,
     Ledger,
     digest,
     encode,
-    ms,
+    micros,
 )
 
 
 def authorized_window(grant: Grant, scope: rpc.Scope) -> tuple[int, int]:
     grant.require(scope.farm_id, scope.target_scope, list(scope.target_ids))
     window = scope.window
-    left, right = ms(window.start), ms(window.end)
+    left, right = micros(window.start), micros(window.end)
     if (
         not window.HasField("start")
         or not window.HasField("end")
@@ -45,7 +44,11 @@ class Queries:
             grant.farm,
             json.dumps(sorted(grant.targets)),
             str(self.ledger.db.execute("SELECT max(rowid) FROM ee_event").fetchone()[0]),
-            str(self.ledger.db.execute("SELECT max(rowid) FROM ee_review").fetchone()[0]),
+            str(
+                self.ledger.db.execute("SELECT count(*),max(computed_at) FROM ee_event").fetchone()[
+                    :
+                ]
+            ),
         )
 
     def _token(self, query: rpc.EventQuery, snapshot: str, offset: int) -> str:
@@ -76,20 +79,17 @@ class Queries:
             end,
             json.dumps(list(scope.target_ids)),
         ]
-        where = """ FROM ee_event e JOIN ee_rule r ON r.id=e.rule_id
-          WHERE e.farm_id=? AND e.target_scope=? AND e.start_ms>=? AND e.start_ms<?
+        where = """ FROM ee_event e
+          WHERE e.farm_id=? AND e.target_scope=? AND e.start_us>=? AND e.start_us<?
           AND e.object_id IN (SELECT value FROM json_each(?))"""
         if batch:
             where += " AND e.batch_id=?"
             args.append(batch)
-        else:
-            where += " AND EXISTS (SELECT 1 FROM ee_selection s WHERE s.result_id=e.id)"
         return where, args
 
     @staticmethod
     def _effective() -> str:
-        return """COALESCE((SELECT decision FROM ee_review v WHERE v.event_id=e.id
-            ORDER BY v.rowid DESC LIMIT 1),e.original)"""
+        return "e.original"
 
     def page(self, query: rpc.EventQuery, grant: Grant) -> rpc.EventPage:
         size = query.page_size if query.HasField("page_size") else 100
@@ -124,14 +124,14 @@ class Queries:
                 offset = int(head)
             db = self.ledger.db
             total, first, last = db.execute(
-                "SELECT count(*),min(e.start_ms),max(e.end_ms)" + where, args
+                "SELECT count(*),min(e.start_us),max(e.end_us)" + where, args
             ).fetchone()
             page = rpc.EventPage(snapshot=snapshot, total=total)
             if total:
-                page.coverage.start.FromMilliseconds(first)
-                page.coverage.end.FromMilliseconds(last)
+                page.coverage.start.FromMicroseconds(first)
+                page.coverage.end.FromMicroseconds(last)
             rows = db.execute(
-                "SELECT e.id" + where + " ORDER BY e.start_ms,e.id LIMIT ? OFFSET ?",
+                "SELECT e.id" + where + " ORDER BY e.start_us,e.id LIMIT ? OFFSET ?",
                 [*args, size, offset],
             )
             for row in rows:
@@ -145,54 +145,34 @@ class Queries:
         stats = Statistics(query.metrics, query.group_by)
         where, args = self._filter(query.scope, grant, query.batch_id)
         sql = (
-            "SELECT e.id,e.start_ms,e.end_ms,e.object_id,e.batch_id,r.rule,"
+            "SELECT e.id,e.start_us,e.end_us,e.object_id,e.batch_id,e.rule_id,"
+            "e.algorithm_id,e.result,"
             + self._effective()
             + " AS verdict"
             + where
-            + " ORDER BY e.start_ms"
+            + " ORDER BY e.start_us"
         )
         with self.ledger.lock:
             result = rpc.Statistics(snapshot=self._snapshot(grant))
             for row in self.ledger.db.execute(sql, args):
-                definition = cfg.Rule.FromString(row["rule"])
-                rule = definition.id
+                rule = row["rule_id"]
                 if query.rule_id and query.rule_id != rule:
                     continue
-
-                def read_pieces(event_id: str = row["id"]) -> list[Piece]:
-                    pieces: list[Piece] = []
-                    for a, b, raw in self.ledger.db.execute(
-                        "SELECT start_ms,end_ms,reason FROM ee_interval "
-                        "WHERE event_id=? AND kind='violation'",
-                        (event_id,),
-                    ):
-                        evidence = json.loads(raw)
-                        pieces.append(
-                            (a, b, evidence["first"], evidence["last"], evidence["meter"])
-                        )
-                    return pieces
-
-                def read_values(event_id: str = row["id"]) -> dict[str, tuple[float, str]]:
-                    return {
-                        name: (value, unit)
-                        for name, value, unit in self.ledger.db.execute(
-                            "SELECT name,value,unit FROM ee_metric "
-                            "WHERE event_id=? AND kind='metric'",
-                            (event_id,),
-                        )
-                    }
-
+                data = json.loads(row["result"])
+                pieces = [(a, b, x, y, meter) for a, b, _, x, y, meter in data["intervals"]]
+                summary = self.ledger.detail(grant.farm, row["id"]).summary
+                values = {m.name: (m.value, m.unit) for m in summary.metrics if m.HasField("value")}
                 stats.observe(
                     row["object_id"],
-                    row["start_ms"],
-                    row["end_ms"],
+                    row["start_us"],
+                    row["end_us"],
                     row["batch_id"],
                     row["verdict"],
                     rule,
-                    definition.algorithm_id,
-                    definition.options.settlement.boundary,
-                    read_pieces() if stats.needs_intervals(definition.algorithm_id) else (),
-                    read_values() if stats.totals else {},
+                    row["algorithm_id"],
+                    data["boundary"],
+                    pieces if stats.needs_intervals(row["algorithm_id"]) else (),
+                    values if stats.totals else {},
                 )
         stats.finish()
         for group, (passed, total, incomplete, exempt) in sorted(stats.counts.items()):
@@ -206,8 +186,8 @@ class Queries:
                 exempt=exempt,
             )
             if group in stats.spans:
-                item.window.start.FromMilliseconds(stats.spans[group][0])
-                item.window.end.FromMilliseconds(stats.spans[group][1])
+                item.window.start.FromMicroseconds(stats.spans[group][0])
+                item.window.end.FromMicroseconds(stats.spans[group][1])
             for name in sorted(stats.requested - {"pass_rate"}):
                 measurement = item.metrics.add(name=name, unit=stats.units[name])
                 measurement.observed_at.CopyFrom(item.window.end)

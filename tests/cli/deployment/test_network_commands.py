@@ -133,3 +133,19 @@ def test_cancelled_local_diagnostic_releases_resources_and_rechecks_grant(
         with connection:
             connection.settimeout(3)
             assert connection.recv(1) == b""
+
+
+def test_registered_service_health(policy: Path) -> None:
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+        listener.listen(1)
+        policy.write_text(f"{os.geteuid()} 127.0.0.1 {port}\n" * 2, encoding="ascii")
+        policy.chmod(0o600)
+        assert CliRunner().invoke(app, ["net", "health", "--concurrency", "5"]).exit_code == 2
+        result = CliRunner().invoke(app, ["net", "health"])
+        assert result.exit_code == 0
+        assert json.loads(result.stdout)["port"] == port
+        listener.settimeout(2)
+        connection, _ = listener.accept()
+        connection.close()

@@ -10,7 +10,7 @@ from contracts import storage_service_pb2 as storage
 from contracts import storage_service_pb2_grpc as wire
 from core.infrastructure.service_endpoint import validate_service_endpoint
 from energy_evaluator.domain.services.response import Sample
-from energy_evaluator.infrastructure.adapters.outbound.ledger import encode, ms
+from energy_evaluator.infrastructure.adapters.outbound.ledger import encode, micros
 
 
 class History:
@@ -47,7 +47,7 @@ class History:
             or len({v[2] for v in signals.values()}) != len(signals)
         ):
             raise ValueError("历史查询范围无效")
-        left, right = ms(selector.start_time), ms(selector.end_time)
+        left, right = micros(selector.start_time), micros(selector.end_time)
         request = storage.QuerySamplesRequest(filter=selector, page_size=200)
         seen: set[str] = set()
         fingerprint = ""
@@ -88,7 +88,7 @@ class History:
                     header.ClearField("rows")
                     prefix = encode(header)
                     for row in group.rows:
-                        at = ms(row.sample_time)
+                        at = micros(row.sample_time)
                         if (
                             not row.HasField("sample_time")
                             or not previous < at < right

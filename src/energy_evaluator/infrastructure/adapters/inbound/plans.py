@@ -117,7 +117,7 @@ def prepare_continuous(snapshot: Snapshot, target: str, source: str) -> Continuo
         condition("entry_conditions"),
         condition("exemptions"),
         condition("thresholds"),
-        tiers,
+        {(a * 1000, b * 1000): prices for (a, b), prices in tiers.items()},
     )
 
 

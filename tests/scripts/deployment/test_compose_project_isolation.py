@@ -59,7 +59,7 @@ def test_evaluator_profile_requires_explicit_selection(tmp_path: Path) -> None:
     source.energy_evaluator.options.result_path = "/var/lib/windhub/ee/results.db"
     env = {
         f"WIND_HUB_ENERGY_EVALUATOR_{role}_TOKEN": str(i) * 32
-        for i, role in enumerate(["QUERY", "CONFIG", "TASK", "REVIEW", "ADOPT"])
+        for i, role in enumerate(["QUERY", "CONFIG", "TASK", "DELETE"])
     }
     env["WIND_HUB_DEPLOYMENT_DOMAIN"] = "test"
     service = {

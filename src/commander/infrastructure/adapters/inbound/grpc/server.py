@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError, version
@@ -11,6 +12,7 @@ from typing import Any
 import grpc
 from google.protobuf.timestamp_pb2 import Timestamp
 
+from commander.application.admission import AdmissionDeniedError
 from commander.application.service_lifecycle import CommanderService
 from commander.application.submission import CommanderSubmission, request_state
 from commander.domain.command import (
@@ -343,6 +345,10 @@ class CommanderRpc(commander_pb2_grpc.CommanderServiceServicer):
                 command_ids=receipt.command_ids,
                 state=receipt.state,
             )
+        except AdmissionDeniedError as exc:
+            fingerprint = hashlib.sha256(request.SerializeToString(deterministic=True)).hexdigest()
+            context.set_trailing_metadata((("windhub-admission-denied", fingerprint),))
+            await self._boundary.invalid(context, exc)
         except Exception as exc:
             await self._boundary.invalid(context, exc)
         finally:

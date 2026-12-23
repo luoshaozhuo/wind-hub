@@ -69,7 +69,7 @@ class TaskRegistry:
             state = self._require(req.key, grant)
             with self.ledger.write() as db:
                 old = db.execute(
-                    """SELECT digest,reply FROM ee_request WHERE actor=?
+                    """SELECT digest,reply FROM ee_operation WHERE actor=?
                    AND farm_id=? AND method=? AND request_id=?""",
                     key,
                 ).fetchone()
@@ -83,7 +83,8 @@ class TaskRegistry:
                     self.seal(db, req.key.task_id)
                 receipt = serialize(reply)
                 db.execute(
-                    "INSERT INTO ee_request VALUES(?,?,?,?,?,?,?)",
+                    "INSERT INTO ee_operation(actor,farm_id,method,request_id,digest,"
+                    "reply,at_ms) VALUES(?,?,?,?,?,?,?)",
                     (*key, fingerprint, receipt, at),
                 )
             self.states[req.key.task_id] = reply

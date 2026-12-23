@@ -148,9 +148,14 @@ class Consumer(ConsumerRebalanceListener):  # type: ignore[misc]
                     or any(self.active.get(tp) != epoch for tp in partitions)
                 ):
                     return
-                positions = await asyncio.to_thread(
-                    self.ingestion.consume_round, self.feed, records
-                )
+                ledger = self.ingestion.ledger
+                ledger.online.set()
+                try:
+                    positions = await asyncio.get_running_loop().run_in_executor(
+                        ledger.writer, self.ingestion.consume_round, self.feed, records
+                    )
+                finally:
+                    ledger.online.clear()
                 offsets = dict(zip(partitions, positions, strict=True))
                 self.processed += len(offsets)
             if self.epoch != epoch or any(self.active.get(tp) != epoch for tp in offsets):

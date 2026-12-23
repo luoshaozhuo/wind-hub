@@ -108,7 +108,7 @@ it('keeps the mock policy wire definitions aligned with both design sources', ()
     'utf8',
   )
   const evaluator = readFileSync(
-    resolve('../../docs/design/EnergyEvaluator_软件设计_v1_2.md'),
+    resolve('../../docs/design/EnergyEvaluator_软件设计_v1_3.md'),
     'utf8',
   )
   const start = configuration.indexOf('message DomainPolicy {')

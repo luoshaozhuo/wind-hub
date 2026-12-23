@@ -35,25 +35,15 @@ export type Summary = {
   target_scope: string
   reason: string
   ongoing: boolean
-}
-export type Decision = {
-  opinion: string
-  evidence_refs: string[]
-  verdict: Verdict
-  previous_review_id?: string
-  expected_selected_result_id?: string
-}
-export type Review = {
-  review_id: string
-  decision: Decision
-  actor_id: string
-  recorded_at: string
-  effective_verdict: Verdict
+  task_id: string
+  source: string
+  algorithm_hash: string
+  sample_count: string
+  expected_count?: string
 }
 export type Detail = {
   summary: Summary
   conditions: Metric[]
-  reviews: Review[]
   evidence_refs: string[]
   gaps: Window[]
   replay_available: boolean
@@ -64,7 +54,6 @@ export type Detail = {
   command_ids: string[]
   request_ids: string[]
   timing_evidence: Metric[]
-  can_review: boolean
   estimated_amount_decimal?: string
   currency?: string
 }
@@ -94,7 +83,11 @@ export function percentiles(rows: Summary[]) {
         metric.unit,
       ].join(' · ')
       const values = groups.get(key) ?? []
-      if (metric.quality === 'GOOD' && metric.value !== null && Number.isFinite(metric.value))
+      if (
+        metric.quality.toUpperCase() === 'GOOD' &&
+        metric.value !== null &&
+        Number.isFinite(metric.value)
+      )
         values.push(metric.value)
       groups.set(key, values)
     }
@@ -114,20 +107,17 @@ export function percentiles(rows: Summary[]) {
   })
 }
 
-export type ReplayStatus = {
-  key: { farm_id: string; batch_id: string }
-  state: 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'PARTIAL' | 'FAILED'
-  gaps: Window[]
+export type EvaluationTask = { id: string; level: string; targets: string[] }
+export type Operation = {
+  key: { operation_id: string; farm_id: string }
+  request: { task_id: string; persist: boolean; scope: { target_ids: string[]; window: Window } }
+  method: string
+  queue_position: number
+  state: string
   reason: string
-}
-export function replayInput(d: Detail) {
-  const { key, target_id, target_scope, window, rule_id, basis_version } = d.summary
-  return {
-    farm_id: key.farm_id,
-    scope: { farm_id: key.farm_id, target_ids: [target_id], target_scope, window },
-    rule_id,
-    basis_version,
-    evidence_refs: d.evidence_refs,
-    replay_mode: 'original',
-  }
+  written: string
+  removed: string
+  completed_segments: number
+  total_segments: number
+  preview?: Summary[]
 }

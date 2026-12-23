@@ -81,18 +81,18 @@ def test_farm_and_device_quality_windows() -> None:
         signal.device_id = "total_meter"
     farm = prepare_tracking(snapshot, "farm")
     assert device.source_device == "wtg_001" and farm.source_device == "total_meter"
-    rows = [Sample(t, 1000 if t < 0 else 1200, 1000, 10) for t in range(-200, 21001, 100)]
+    rows = [Sample(t * 1000, 1000 if t < 0 else 1200, 1000, 10) for t in range(-200, 21001, 100)]
     for plan in (device, farm):
         for last, expected in ((20000, False), (20100, True)):
-            held = [replace(r, target=1000) if r.at > last else r for r in rows]
-            assert evaluate_step(held, 0, plan.limits).selected is expected
+            held = [replace(r, target=1000) if r.at > last * 1000 else r for r in rows]
+            assert evaluate_step(held, 0, plan.limits, ticks_per_ms=1000).selected is expected
         timeout = plan.fact(rows, 0, ["complete"])
         assert timeout and timeout.detail.original_verdict == "FAIL"
         assert timeout.detail.conditions[0].reason == "TIMEOUT"
     for field in ("actual", "wind"):
         broken = [
             (replace(r, wind=None) if field == "wind" else replace(r, actual=None))
-            if r.at == 300
+            if r.at == 300000
             else r
             for r in rows
         ]
@@ -102,7 +102,19 @@ def test_farm_and_device_quality_windows() -> None:
             assert affected.detail.gaps and all(
                 m.reason != "TIMEOUT" for m in affected.detail.conditions
             )
-            restored = [replace(r, at=r.at + 30000, actual=r.target) for r in rows]
-            good = plan.fact(restored, 30000, ["new"])
+            restored = [replace(r, at=r.at + 30000000, actual=r.target) for r in rows]
+            good = plan.fact(restored, 30000000, ["new"])
             assert good and good.detail.original_verdict == "PASS"
             assert good.detail.evidence_refs == ["new"] and not good.detail.gaps
+
+
+def test_submillisecond_samples_keep_real_delay() -> None:
+    """同一毫秒内先后到达的观测仍能区分实际响应时刻。"""
+    rows = [
+        Sample(t * 1000, 1000 if t < 0 else 1200, 1000 if t < 100 else 1200, 10)
+        for t in range(-1000, 21001, 100)
+    ]
+    rows.insert(11, Sample(479, 1200, 1000, 10))
+    rows.insert(12, Sample(940, 1200, 1200, 10))
+    result = evaluate_step(rows, 0, RULE, ticks_per_ms=1000)
+    assert result.metrics["delay_s"] == pytest.approx(0.00094)

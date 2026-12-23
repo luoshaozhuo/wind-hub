@@ -2218,6 +2218,8 @@ EnergyManager 不直接接触工业现场网，不实现 ADS/Modbus/IEC104 设�
 
 ## 7.1 接口分类与责任
 
+仅当 SubmitCommands 明确返回 PERMISSION_DENIED 且 windhub-admission-denied 与当前请求摘要一致时按接纳前拒绝结算。超时、未匹配回执和恢复查询 NOT_FOUND 保持未决隔离，禁止自动补发。旧版遗留未决须按原请求和现场证据另行核对。
+
 **契约依据：**九项公共 RPC（含 Watch）遵守《Common 接口设计》最新版第五章；业务专属实现表 7-3 所列六项 Unary。Configuration 的 `GetServiceRuntimeConfig` 是唯一运行配置获取入口，返回同一 SQLite 快照的类型化 DTO 和全部正式 View 的全局 `config_hash`。Core 是宿主复用的工业协议 Client 技术层；EnergyManager 不直接管理原生 PLC Session，也不注册 Core CommonService。EnergyManager 的工业测量由约定的 Redis/状态通路进入，下发控制经 Commander→Gateway；不得因 Core 具备写入能力而绕过 Commander 的安全受理、Fencing 与审计。
 
 <p class="table-caption">表 7-1 接口与契约归属（接口类别、契约归属）</p>

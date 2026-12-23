@@ -28,12 +28,12 @@ class Batch:
         window.batch = self.key
         events = window.ingest(plan, row)
         for event in events:
-            self.start = min(self.start, event.detail.start_ms)
-            self.end = max(self.end, event.detail.end_ms)
+            self.start = min(self.start, event.detail.start_us)
+            self.end = max(self.end, event.detail.end_us)
         if window.watermark >= 0:
             self.progress[task] = window.watermark
         gap = plan.gap if isinstance(plan, Continuous) else plan.limits.max_gap_ms
-        return events, row.sample_time_us // 1000 + gap, window.dump()
+        return events, row.sample_time_us + gap * 1000, window.dump()
 
     def watermark(self, committed: int) -> int:
         return max(committed, min(self.progress.values(), default=-1))
@@ -71,7 +71,7 @@ def seal_tracking(window: Window, plan: Tracking) -> Iterator[tuple[int, int, Ev
         current = window.points[str(start)].get("target")
         if current is None or previous is None or abs(current - previous) <= plan.limits.step_min:
             continue
-        end = start + plan.limits.observe_ms
+        end = start + plan.limits.observe_ms * 1000
         detail = Outcome(plan.device, "tracking", start, end, "INCOMPLETE", "TASK_STOPPED")
         for t in times[i:]:
             if t <= end:

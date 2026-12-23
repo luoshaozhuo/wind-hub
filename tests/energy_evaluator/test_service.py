@@ -1,6 +1,5 @@
 """用真实 gRPC 验证身份、复核、任务回执及无 Storage 的降级边界。"""
 
-import sqlite3
 from contextlib import closing
 from pathlib import Path
 
@@ -31,7 +30,7 @@ async def test_live_tasks_and_evidence(tmp_path: Path) -> None:
     methods = frozenset(
         m.name for m in pb.DESCRIPTOR.services_by_name["EnergyEvaluatorService"].methods
     )
-    roles = {token: Access(grant, methods, frozenset({"approved"}))}
+    roles = {token: Access(grant, methods)}
     sealed = []
     with closing(Ledger(tmp_path / "ee.sqlite")) as ledger:
         populate(ledger)
@@ -70,46 +69,16 @@ async def test_live_tasks_and_evidence(tmp_path: Path) -> None:
                 page = await stub.ListEvents(pb.EventQuery(scope=scope), metadata=metadata)
                 assert page.total == 3
                 event = page.items[0].key
-                review = pb.ReviewRequest(
-                    key=event,
-                    verdict="EXEMPT",
-                    request_id="r",
-                    opinion="approved",
-                    evidence_refs=["unknown"],
+                detail = await stub.GetEvent(event, metadata=metadata)
+                assert (
+                    detail.summary.source == "ONLINE" and len(detail.summary.algorithm_hash) == 64
                 )
-                with pytest.raises(grpc.aio.AioRpcError) as invalid_ref:
-                    await stub.ReviewEvent(review, metadata=metadata)
-                assert invalid_ref.value.code() == grpc.StatusCode.PERMISSION_DENIED
-                review.evidence_refs[:] = ["approved"]
-                reply = await stub.ReviewEvent(review, metadata=metadata)
-                assert reply.actor_id == "operator"
-                assert await stub.ReviewEvent(review, metadata=metadata) == reply
-                with closing(sqlite3.connect(tmp_path / "ee.sqlite")) as reader:
-                    records = reader.execute(
-                        "SELECT actor, farm_id, request_id, reply FROM ee_request "
-                        "WHERE method='ReviewEvent'"
-                    ).fetchall()
-                    assert records == [
-                        ("operator", "f", "r", reply.SerializeToString(deterministic=True))
-                    ]
-                    rows = reader.execute(
-                        "SELECT id, actor, decision, request FROM ee_review"
-                    ).fetchall()
-                    assert rows == [
-                        (
-                            reply.review_id,
-                            "operator",
-                            "EXEMPT",
-                            review.SerializeToString(deterministic=True),
-                        )
-                    ]
-                assert (await stub.GetEvent(event, metadata=metadata)).reviews[0] == reply
                 stats = await stub.GetStatistics(
                     pb.StatisticsQuery(scope=scope, group_by="ALL"), metadata=metadata
                 )
-                assert stats.buckets[0].exempt == 1
+                assert stats.buckets[0].exempt == 0
                 with pytest.raises(grpc.aio.AioRpcError) as unavailable:
-                    await stub.StartReplay(pb.ReplayRequest(scope=scope), metadata=metadata)
+                    await stub.StartReplay(pb.RangeRequest(scope=scope), metadata=metadata)
                 assert unavailable.value.code() == grpc.StatusCode.FAILED_PRECONDITION
         finally:
             await server.stop(0)
@@ -162,7 +131,7 @@ async def test_revoked_inflight_query_and_cross_farm(
     token = "s" * 32
     metadata = (("authorization", "Bearer " + token),)
     grant = Grant("viewer", "f", frozenset({("DEVICE", "a")}))
-    roles = {token: Access(grant, frozenset({"ListEvents", "SetTaskState", "ReviewEvent"}))}
+    roles = {token: Access(grant, frozenset({"ListEvents", "SetTaskState", "DeleteResults"}))}
     entered, release = Event(), Event()
     with closing(Ledger(tmp_path / "access.db")) as ledger:
         populate(ledger)
@@ -331,9 +300,14 @@ async def test_version_boundary_reload_and_trace(
                 detail = query.detail(event.key, grant)
                 cycle = (event.window.start.ToMilliseconds() - start) // 100
                 assert cycle in {20, 40}
-                assert (event.rule_id, event.basis_version, detail.config_hash) == (
-                    ("r", "v1", "first") if cycle == 20 else ("r2", "v2", "corrected")
+                assert (event.rule_id, event.basis_version) == (
+                    ("r", "v1") if cycle == 20 else ("r2", "v2")
                 )
+                assert len(detail.config_hash) == 64 and detail.config_hash == event.config_hash
+                if cycle == 20:
+                    first_hash = detail.config_hash
+                else:
+                    assert first_hash != detail.config_hash
                 assert detail.algorithm_version == "1" and detail.clause_id == "first"
                 assert list(detail.evidence_refs) == [
                     recorded[i] for i in range(cycle - 2, cycle + 6)

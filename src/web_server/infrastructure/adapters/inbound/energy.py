@@ -209,34 +209,64 @@ def event(r: Request, farm_id: str, key: str) -> dict[str, Any]:
     return call_data(binding(r, farm_id, EE), "GetEvent", {"farm_id": farm_id, "result_id": key})
 
 
-@router.post("/evaluations/{key}/reviews")
-def review(r: Request, key: str, body: dict[str, Any]) -> dict[str, Any]:
-    farm = body.pop("farm_id")
-    authorize(r, farm, "evaluations.review")
-    body.update(request_id=r.state.op, key={"farm_id": farm, "result_id": key})
-    target = binding(r, farm, EE)
-    return external(r, lambda: call_data(target, "ReviewEvent", body))
+@router.get("/evaluation-tasks")
+def evaluation_tasks(r: Request, farm_id: str) -> dict[str, Any]:
+    _, config, version = evaluator(r, farm_id)
+    return {"items": config.tasks, "version": version}
 
 
 @router.post("/replays", status_code=202)
-def replay(r: Request, body: dict[str, Any]) -> dict[str, Any]:
+@router.post("/evaluation-deletions", status_code=202)
+def operation(r: Request, body: dict[str, Any]) -> dict[str, Any]:
     farm = body.pop("farm_id")
-    authorize(r, farm, "replays")
+    deleting = r.url.path.endswith("/evaluation-deletions")
+    authorize(r, farm, "evaluations.delete" if deleting else "replays")
     scope = body["scope"]
     require(
         isinstance(scope, dict)
         and set(scope) <= {"farm_id", "target_ids", "target_scope", "window"}
     )
     require(scope["farm_id"] == farm, Reason.FORBIDDEN)
-    target = binding(r, farm, EE)
-    request = {**body, "request_id": r.state.op}
-    return external(r, lambda: call_data(target, "StartReplay", request))
+    require(set(body) <= {"task_id", "scope", "persist", "all_targets", "version"})
+    target, config, version = evaluator(r, farm)
+    require(body.pop("version") == version, Reason.CONFLICT, "评价配置已变化")
+    task = next((t for t in config.tasks if t["id"] == body["task_id"]), None)
+    require(
+        task
+        and task["level"] == scope["target_scope"]
+        and set(scope.get("target_ids", [])) <= set(task["targets"]),
+        Reason.FORBIDDEN,
+    )
+    method = "DeleteResults" if deleting else "StartReplay"
+    return external(r, lambda: call_data(target, method, {**body, "request_id": r.state.op}))
 
 
-@router.get("/replays/{key}")
-def replay_result(r: Request, farm_id: str, key: str) -> dict[str, Any]:
+@router.get("/evaluation-operations")
+def list_operations(r: Request, farm_id: str) -> dict[str, Any]:
     authorize(r, farm_id)
-    return call_data(binding(r, farm_id, EE), "GetReplay", {"farm_id": farm_id, "batch_id": key})
+    return call_data(binding(r, farm_id, EE), "ListOperations", {"farm_id": farm_id})
+
+
+@router.get("/evaluation-operations/{key}")
+def get_operation(r: Request, farm_id: str, key: str) -> dict[str, Any]:
+    authorize(r, farm_id)
+    return call_data(
+        binding(r, farm_id, EE), "GetOperation", {"farm_id": farm_id, "operation_id": key}
+    )
+
+
+@router.post("/evaluation-operations/{key}/cancel")
+def cancel_operation(r: Request, key: str, body: dict[str, Any]) -> dict[str, Any]:
+    farm = body["farm_id"]
+    op = get_operation(r, farm, key)
+    authorize(r, farm, "evaluations.delete" if op["method"] == "DeleteResults" else "replays")
+    target = dict(binding(r, farm, EE))
+    credentials = dict(target["credentials"])
+    credentials["CancelOperation"] = credentials.get(op["method"])
+    target["credentials"] = credentials
+    return external(
+        r, lambda: call_data(target, "CancelOperation", {"farm_id": farm, "operation_id": key})
+    )
 
 
 @router.get("/energy/draft")

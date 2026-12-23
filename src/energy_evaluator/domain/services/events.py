@@ -1,4 +1,4 @@
-"""评价窗口的输入参数和封窗结果，时标统一使用 Unix 毫秒。"""
+"""评价窗口的输入参数和封窗结果，事件时间为 Unix 微秒，配置时长以毫秒计。"""
 
 from dataclasses import dataclass, field
 
@@ -43,14 +43,16 @@ class Metric:
 class Outcome:
     target_id: str
     event_type: str
-    start_ms: int
-    end_ms: int
+    start_us: int
+    end_us: int
     original_verdict: str = ""
     reason: str = ""
     gaps: list[tuple[int, int]] = field(default_factory=list)
     evidence_refs: list[str] = field(default_factory=list)
     metrics: list[Metric] = field(default_factory=list)
     conditions: list[Metric] = field(default_factory=list)
+    sample_count: int = 0
+    expected_count: int | None = None
     currency: str = ""
     estimated_amount_decimal: str = ""
 

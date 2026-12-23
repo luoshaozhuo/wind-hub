@@ -1068,6 +1068,8 @@ Deployment 是可供 CLI、Web Server 等入口复用的独立应用组件；只
 
 ## 7.1 接口分类与责任
 
+EE 独占 /var/lib/windhub/ee 结果卷。分配 QUERY、CONFIG、TASK、DELETE 独立令牌，绑定 Storage 时另配 REPLAY 和 Storage 只读令牌。升级 v2 结果库前保留旧卷和消费位点证据，禁止将旧库当空库初始化。
+
 Deployment 仅提供进程内 Python API；无新 gRPC、HTTP、CLI Server、持久库。出站是 Configuration Service 的 `GetDatabaseInfo`、`GetServiceRuntimeConfig` 与 Docker Compose 子进程。CLI 与 Web Server 分别作为授权调用方，浏览器不能直接访问部署组件。
 
 ## 7.2 专用接口契约

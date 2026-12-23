@@ -4,7 +4,7 @@ import asyncio
 import hmac
 import sqlite3
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Protocol
 
 import grpc
@@ -12,31 +12,27 @@ import grpc
 from contracts import energy_evaluator_pb2 as pb
 from contracts import energy_evaluator_pb2_grpc as wire
 from energy_evaluator.application.use_cases.access import Grant
-from energy_evaluator.application.use_cases.tasks import now_ms
 from energy_evaluator.infrastructure.adapters.inbound.tasks import Tasks
 from energy_evaluator.infrastructure.adapters.outbound.ledger import ConflictError
-from energy_evaluator.infrastructure.adapters.outbound.queries import Queries, authorized_window
+from energy_evaluator.infrastructure.adapters.outbound.queries import Queries
 
 type Context = grpc.aio.ServicerContext[Any, Any]
 
 
 @dataclass(frozen=True)
 class Access:
-    """身份由部署端绑定。采用结果与普通复核权限分离。"""
+    """身份由部署端绑定，写权限按方法分离。"""
 
     grant: Grant
     methods: frozenset[str]
-    evidence: frozenset[str] = field(default_factory=frozenset)
-    adopt: bool = False
 
 
 class Replay(Protocol):
-    """重算独立于调用方等待生命周期。"""
-
-    def start(
-        self, req: pb.ReplayRequest, access: Access, *, recheck: Callable[[], None]
-    ) -> pb.ReplayStatus: ...
-    def get(self, key: pb.ReplayKey, access: Access) -> pb.ReplayStatus: ...
+    def submit(
+        self, method: str, request: pb.RangeRequest, access: Access, recheck: Callable[[], None]
+    ) -> pb.Operation: ...
+    def get(self, key: pb.OperationKey, access: Access, cancel: bool = False) -> pb.Operation: ...
+    def listing(self, req: pb.OperationQuery, access: Access) -> pb.OperationPage: ...
 
 
 class EvaluationRpc(wire.EnergyEvaluatorServiceServicer):
@@ -91,7 +87,9 @@ class EvaluationRpc(wire.EnergyEvaluatorServiceServicer):
             await context.abort(grpc.StatusCode.ABORTED, "请求、游标或结果基准冲突")
         except KeyError:
             await context.abort(grpc.StatusCode.NOT_FOUND, "未找到结果")
-        except (ValueError, OverflowError):
+        except OverflowError:
+            await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, "操作队列或范围超限")
+        except ValueError:
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "评价请求无效")
         except RuntimeError:
             await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "评价依赖未就绪")
@@ -120,21 +118,6 @@ class EvaluationRpc(wire.EnergyEvaluatorServiceServicer):
             context, "GetStatistics", lambda a, _: self.queries.statistics(request, a.grant)
         )
 
-    async def ReviewEvent(  # noqa: N802
-        self, request: pb.ReviewRequest, context: Context
-    ) -> pb.ReviewRecord:
-        def review(access: Access, recheck: Callable[[], None]) -> pb.ReviewRecord:
-            with self.tasks.ledger.lock:
-                self.queries.detail(request.key, access.grant)
-                if not set(request.evidence_refs) <= access.evidence:
-                    raise PermissionError
-                recheck()
-                return self.tasks.ledger.review(
-                    request, actor=access.grant.actor, adopt=access.adopt, at=now_ms()
-                )
-
-        return await self._run(context, "ReviewEvent", review)
-
     async def SetTaskState(  # noqa: N802
         self, request: pb.TaskAction, context: Context
     ) -> pb.TaskState:
@@ -152,27 +135,38 @@ class EvaluationRpc(wire.EnergyEvaluatorServiceServicer):
             context, "GetTaskState", lambda a, _: self.tasks.get(request, a.grant)
         )
 
-    async def StartReplay(  # noqa: N802
-        self, request: pb.ReplayRequest, context: Context
-    ) -> pb.ReplayStatus:
-        def start(access: Access, recheck: Callable[[], None]) -> pb.ReplayStatus:
-            authorized_window(access.grant, request.scope)
-            if not set(request.evidence_refs) <= access.evidence:
-                raise PermissionError
-            if self.replay is None:
-                raise RuntimeError
-            return self.replay.start(request, access, recheck=recheck)
+    def _operations(self) -> Replay:
+        if not self.replay:
+            raise RuntimeError("操作调度器未就绪")
+        return self.replay
 
-        return await self._run(context, "StartReplay", start)
+    async def StartReplay(self, request: pb.RangeRequest, context: Context) -> pb.Operation:  # noqa: N802
+        return await self._run(
+            context,
+            "StartReplay",
+            lambda a, check: self._operations().submit("StartReplay", request, a, check),
+        )
 
-    async def GetReplay(  # noqa: N802
-        self, request: pb.ReplayKey, context: Context
-    ) -> pb.ReplayStatus:
-        def get(access: Access, _: Callable[[], None]) -> pb.ReplayStatus:
-            if request.farm_id != access.grant.farm:
-                raise PermissionError
-            if self.replay is None:
-                raise RuntimeError
-            return self.replay.get(request, access)
+    async def DeleteResults(self, request: pb.RangeRequest, context: Context) -> pb.Operation:  # noqa: N802
+        return await self._run(
+            context,
+            "DeleteResults",
+            lambda a, check: self._operations().submit("DeleteResults", request, a, check),
+        )
 
-        return await self._run(context, "GetReplay", get)
+    async def GetOperation(self, request: pb.OperationKey, context: Context) -> pb.Operation:  # noqa: N802
+        return await self._run(
+            context, "GetOperation", lambda a, check: self._operations().get(request, a)
+        )
+
+    async def ListOperations(  # noqa: N802
+        self, request: pb.OperationQuery, context: Context
+    ) -> pb.OperationPage:  # noqa: N802
+        return await self._run(
+            context, "ListOperations", lambda a, check: self._operations().listing(request, a)
+        )
+
+    async def CancelOperation(self, request: pb.OperationKey, context: Context) -> pb.Operation:  # noqa: N802
+        return await self._run(
+            context, "CancelOperation", lambda a, check: self._operations().get(request, a, True)
+        )

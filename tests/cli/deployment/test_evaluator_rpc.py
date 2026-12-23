@@ -25,13 +25,13 @@ def test_evaluator_discovery_and_replay_lookup(monkeypatch: pytest.MonkeyPatch) 
             )
 
         def GetCapabilities(self, request, context):  # noqa: N802
-            return common.GetCapabilitiesResponse(rpc_names=["GetReplay"])
+            return common.GetCapabilitiesResponse(rpc_names=["GetOperation"])
 
     requests = []
 
     def lookup(request, context):
         requests.append(request)
-        return ee.ReplayStatus(key=ee.ReplayKey(farm_id="farm", batch_id="b"), state="running")
+        return ee.Operation(key=ee.OperationKey(farm_id="farm", operation_id="b"), state="running")
 
     with ThreadPoolExecutor(max_workers=2) as workers:
         server = grpc.server(workers)
@@ -41,10 +41,10 @@ def test_evaluator_discovery_and_replay_lookup(monkeypatch: pytest.MonkeyPatch) 
                 grpc.method_handlers_generic_handler(
                     "windhub.energy_evaluator.v1.EnergyEvaluatorService",
                     {
-                        "GetReplay": grpc.unary_unary_rpc_method_handler(
+                        "GetOperation": grpc.unary_unary_rpc_method_handler(
                             lookup,
-                            request_deserializer=ee.ReplayKey.FromString,
-                            response_serializer=ee.ReplayStatus.SerializeToString,
+                            request_deserializer=ee.OperationKey.FromString,
+                            response_serializer=ee.Operation.SerializeToString,
                         )
                     },
                 ),
@@ -70,22 +70,22 @@ def test_evaluator_discovery_and_replay_lookup(monkeypatch: pytest.MonkeyPatch) 
             result = runner.invoke(app, ["interfaces", "ee"])
             assert result.exit_code == 0, result.output
             methods = json.loads(result.stdout)["methods"]
-            assert len(methods) == 17
+            assert len(methods) == 19
             assert [m["method"] for m in methods if m["advertised"]] == [
-                "windhub.energy_evaluator.v1.EnergyEvaluatorService/GetReplay"
+                "windhub.energy_evaluator.v1.EnergyEvaluatorService/GetOperation"
             ]
             result = runner.invoke(
                 app,
                 [
                     "call",
                     "ee",
-                    "GetReplay",
+                    "GetOperation",
                     "--request",
-                    '{"farmId":"farm","startRequestId":"original"}',
+                    '{"farmId":"farm","operationId":"original"}',
                 ],
             )
             assert result.exit_code == 0, result.output
-            assert json.loads(result.stdout)["key"]["batch_id"] == "b"
-            assert requests == [ee.ReplayKey(farm_id="farm", start_request_id="original")]
+            assert json.loads(result.stdout)["key"]["operation_id"] == "b"
+            assert requests == [ee.OperationKey(farm_id="farm", operation_id="original")]
         finally:
             server.stop(0).wait()

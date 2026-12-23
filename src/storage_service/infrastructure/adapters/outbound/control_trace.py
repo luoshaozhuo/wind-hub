@@ -148,33 +148,49 @@ class ControlTrace:
         with self._lock:
             lease.remaining()
             self._open(db)
-            for item in batch.records:
-                try:
-                    tags = ",".join(_literal(getattr(item, k)) for k in _TAGS)
-                    body = _fields(item)
-                except ValueError:
+            for offset in range(0, len(batch.records), 64):
+                groups: dict[tuple[str, str], list[tuple[int, str, str, str, str]]] = {}
+                for item in batch.records[offset : offset + 64]:
+                    index = len(ack.item_status)
                     ack.item_status.append("invalid")
-                    continue
-                lease.remaining()
-                digest = hashlib.sha256(item.SerializeToString(deterministic=True)).hexdigest()
-                table = self._database + ".c_" + hashlib.sha256(tags.encode()).hexdigest()
-                old = list(
-                    db.query(
-                        f"SELECT digest FROM {self._stable} "
-                        f"WHERE farm_id={_literal(item.farm_id)} "
-                        f"AND instance_id={_literal(item.instance_id)} "
-                        f"AND evidence_id={_literal(item.evidence_id)} LIMIT 1"
+                    try:
+                        tags = ",".join(_literal(getattr(item, k)) for k in _TAGS)
+                        body = _fields(item)
+                    except ValueError:
+                        continue
+                    digest = hashlib.sha256(item.SerializeToString(deterministic=True)).hexdigest()
+                    groups.setdefault((item.farm_id, item.instance_id), []).append(
+                        (index, item.evidence_id, digest, tags, body)
                     )
-                )
-                if old:
-                    ack.item_status.append("duplicate" if old[0][0] == digest else "conflict")
-                    continue
-                self._last = max(time.time_ns(), self._last + 1)
-                db.execute(
-                    f"INSERT INTO {table} USING {self._stable} TAGS({tags}) "
-                    f"VALUES({self._last},{body},'{digest}')"
-                )
-                ack.item_status.append("stored")
+                for (farm, instance), entries in groups.items():
+                    lease.remaining()
+                    keys = ",".join(_literal(entry[1]) for entry in entries)
+                    known = dict(
+                        db.query(
+                            f"SELECT evidence_id,digest FROM {self._stable} "
+                            f"WHERE farm_id={_literal(farm)} AND instance_id={_literal(instance)} "
+                            f"AND evidence_id IN ({keys})"
+                        )
+                    )
+                    blocks: dict[str, list[str]] = {}
+                    for index, key, digest, tags, body in entries:
+                        if key in known:
+                            ack.item_status[index] = (
+                                "duplicate" if known[key] == digest else "conflict"
+                            )
+                            continue
+                        known[key] = digest
+                        self._last = max(time.time_ns(), self._last + 1)
+                        blocks.setdefault(tags, []).append(f"({self._last},{body},'{digest}')")
+                        ack.item_status[index] = "stored"
+                    # 同一子表合并写入，保持 WAL 同步。异常时不返回部分成功回执。
+                    for tags, rows in blocks.items():
+                        lease.remaining()
+                        table = self._database + ".c_" + hashlib.sha256(tags.encode()).hexdigest()
+                        db.execute(
+                            f"INSERT INTO {table} USING {self._stable} TAGS({tags}) VALUES "
+                            + " ".join(rows)
+                        )
         return ack
 
     def _cursor(self, key: bytes, watermark: int, offset: int) -> str:

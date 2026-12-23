@@ -47,6 +47,7 @@ TRACE	CLI.L947	docs/design/CLI_软件设计_v2_27.md	947	| CLI-UR04-E02 | 请求
 TRACE	CLI.L948	docs/design/CLI_软件设计_v2_27.md	948	| CLI-UR04-E03 | 无权限、认证错误 | 保留服务端错误，不绕过正式接口 | UC-04 |	按原表完整展开，区分主用例、别名和专项
 TRACE	CLI.L949	docs/design/CLI_软件设计_v2_27.md	949	| CLI-UR04-E04 | 超时、部分成功、业务结果 UNKNOWN | 保留原始结果、不盲目重发；按正式查询获取终局 | UC-04 |	按原表完整展开，区分主用例、别名和专项
 TRACE	CLI.L950	docs/design/CLI_软件设计_v2_27.md	950	| CLI-UR04-E05 | 流断开、慢客户端、Gap 或取消 | 保留缺口与来源，释放流，不触发业务重采集 | UC-07 |	按原表完整展开，区分主用例、别名和专项
+CLI	CLI.health	docs/design/CLI_软件设计_v2_27.md	2111	net health 管理员登记端点的有界健康检查	INT-15 / SYS-TC-03
 CLI	CLI.1-28.971	docs/design/CLI_软件设计_v2_27.md	971	`net scan` `windhub net scan <cidr>`	INT-15 / SYS-TC-03
 CLI	CLI.1-28.972	docs/design/CLI_软件设计_v2_27.md	972	`net tcp` `windhub net tcp <host> <port>`	INT-15 / SYS-TC-03
 CLI	CLI.1-28.973	docs/design/CLI_软件设计_v2_27.md	973	`net industrial` `windhub net industrial <host>`	INT-15 / SYS-TC-03
@@ -384,36 +385,36 @@ TRACE	Commander.L1477	docs/design/Commander_软件设计_v2_29.md	1477	| UR-05 |
 TRACE	Commander.L1478	docs/design/Commander_软件设计_v2_29.md	1478	| UR-06 | CMD-SC-003 | 设备分页、详情和授权 |	按原表完整展开，区分主用例、别名和专项
 TRACE	Commander.L1479	docs/design/Commander_软件设计_v2_29.md	1479	| UR-07 | CMD-SC-005 | GetConfig 与安全 Reload 生效和回滚 |	按原表完整展开，区分主用例、别名和专项
 TRACE	Commander.L1480	docs/design/Commander_软件设计_v2_29.md	1480	| UR-08 | CMD-SC-002/008 | 命令审计持久化与异步投递 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	Commander.TC-01	docs/design/Commander_软件设计_v2_29.md	2767	10.2.1 TC-01 管理生命周期与在途责任	模块原表全部工况及反例
-TRACE	Commander.L2773	docs/design/Commander_软件设计_v2_29.md	2773	| 用例及关联需求 | **CMD-UC-01：管理生命周期与在途责任**；UR-01～UR-03、UR-05～UR-08；关联业务场景：CMD-SC-001、CMD-SC-006、CMD-SC-007、CMD-SC-008 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Commander.L2776	docs/design/Commander_软件设计_v2_29.md	2776	| 工况与输入 | 正常、边界：正常/异常启动、非法配置、故障关闭、旧 I/O 未结束、崩溃重启、旧写入收敛；异常：CMD-UR01-E07、CMD-UR01-E08、CMD-UR01-E03、CMD-UR01-E04、CMD-UR01-E05、CMD-UR01-E06、CMD-UR01-E01、CMD-UR01-E02，采用第1/2章的	按原表完整展开，区分主用例、别名和专项
-DESIGN	Commander.TC-02	docs/design/Commander_软件设计_v2_29.md	2782	10.2.2 TC-02 安全受理执行及审计设备指令	模块原表全部工况及反例
-TRACE	Commander.L2788	docs/design/Commander_软件设计_v2_29.md	2788	| 用例及关联需求 | **CMD-UC-02：安全受理执行及审计设备指令**；UR-02～UR-05、UR-08；关联业务场景：CMD-SC-002、CMD-SC-008 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Commander.L2791	docs/design/Commander_软件设计_v2_29.md	2791	| 工况与输入 | 正常、边界：单点/批量真实控制、caller/request_id 幂等、Fencing、设备 FIFO、超时/负确认/UNKNOWN、写入恢复、Outbox 重投；异常：CMD-UR01-E07、CMD-UR01-E08、CMD-UR02-E01、CMD-UR02-E02、CMD-UR03-E01、CMD-UR03-	按原表完整展开，区分主用例、别名和专项
-DESIGN	Commander.TC-03	docs/design/Commander_软件设计_v2_29.md	2797	10.2.3 TC-03 查询设备/变量/命令及服务状态	模块原表全部工况及反例
-TRACE	Commander.L2803	docs/design/Commander_软件设计_v2_29.md	2803	| 用例及关联需求 | **CMD-UC-03：查询设备/变量/命令及服务状态**；UR-04～UR-06；关联业务场景：CMD-SC-003、CMD-SC-004 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Commander.L2806	docs/design/Commander_软件设计_v2_29.md	2806	| 工况与输入 | 正常、边界：分页设备与可写点、命令不存在/历史、Common 九项和 Watch、权限/失联、空指标窗口；异常：CMD-UR05-E03、CMD-UR05-E04、CMD-UR05-E01、CMD-UR05-E02、CMD-UR06-E03、CMD-UR06-E04、CMD-UR06-E01、CMD-UR06-E02，	按原表完整展开，区分主用例、别名和专项
-DESIGN	Commander.TC-04	docs/design/Commander_软件设计_v2_29.md	2812	10.2.4 TC-04 安全更新配置并确认生效	模块原表全部工况及反例
-TRACE	Commander.L2818	docs/design/Commander_软件设计_v2_29.md	2818	| 用例及关联需求 | **CMD-UC-04：安全更新配置并确认生效**；UR-01、UR-07；关联业务场景：CMD-SC-005、CMD-SC-007 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Commander.L2821	docs/design/Commander_软件设计_v2_29.md	2821	| 工况与输入 | 正常、边界：同 Hash、合法映射/参数、非法 DTO、在途 FIFO/旧 Session、需重启与并发 Reload；异常：CMD-UR01-E05、CMD-UR01-E06、CMD-UR07-E03、CMD-UR07-E04、CMD-UR07-E01、CMD-UR07-E02，采用第1/2章的原始触发条件；恢复：排	按原表完整展开，区分主用例、别名和专项
-TRACE	Commander.L2845	docs/design/Commander_软件设计_v2_29.md	2845	| UR-01 | FR-01/13、PR-05、RR-04/05/06/09、SR-03/04、CR-01/03/04 | UC-01/04；SC-001/006/007/008 | TC-01/04；在途责任可恢复，不误判 READY |	按原表完整展开，区分主用例、别名和专项
-TRACE	Commander.L2846	docs/design/Commander_软件设计_v2_29.md	2846	| UR-02 | FR-02/11、PR-01/02/03、RR-01～05、SR-01～03、CR-01/03/05 | UC-02；SC-002/008 | TC-02；受理/执行分离、原生写次数和 UNKNOWN |	按原表完整展开，区分主用例、别名和专项
-TRACE	Commander.L2847	docs/design/Commander_软件设计_v2_29.md	2847	| UR-03 | FR-03/11、PR-01～04、RR-01～05、SR-01～03、CR-01/05 | UC-02；SC-002 | TC-02；整批原子受理、逐项结果、设备 FIFO |	按原表完整展开，区分主用例、别名和专项
-TRACE	Commander.L2848	docs/design/Commander_软件设计_v2_29.md	2848	| UR-04 | FR-04、PR-01、RR-04/07、CR-03 | UC-02/03；SC-002/003 | TC-02/03；查询真实请求与子命令状态 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Commander.L2849	docs/design/Commander_软件设计_v2_29.md	2849	| UR-05 | FR-05/06、SR-05、CR-02～05 | UC-01/02/03；SC-001/004 | TC-01/02/03；Common 九项、Watch/诊断真实且有界 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Commander.L2850	docs/design/Commander_软件设计_v2_29.md	2850	| UR-06 | FR-07/08、SR-02/05 | UC-03；SC-003/004 | TC-03；权限、完整分页和可写点契约 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Commander.L2851	docs/design/Commander_软件设计_v2_29.md	2851	| UR-07 | FR-09/10、RR-06、SR-01/02、CR-01/04 | UC-01/04；SC-005/007 | TC-01/04；Reload 四态与活动 Hash/点表一致 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Commander.L2852	docs/design/Commander_软件设计_v2_29.md	2852	| UR-08 | FR-04/11/12、PR-03、RR-01/02/07/08、CR-01～03/05 | UC-01/02；SC-002/008 | TC-01/02；持久幂等、审计 Outbox 重试不重控 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Commander.L2858	docs/design/Commander_软件设计_v2_29.md	2858	| UR-01 冷启动、关闭、重启、旧 I/O 未终结 | SC-001/006/007/008 | TC-01 | 不自动重发旧写；证明控制权已转移后恢复 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Commander.L2859	docs/design/Commander_软件设计_v2_29.md	2859	| UR-02/03 控制参数、幂等键、Fencing、批量部分完成 | SC-002 | TC-02 | 重复请求零重复写，旧写入收敛前阻断冲突控制 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Commander.L2860	docs/design/Commander_软件设计_v2_29.md	2860	| UR-04 查询空结果、已过期请求、UNKNOWN | SC-002/003 | TC-02/03 | 返回真实状态或 NOT_FOUND，不猜成功 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Commander.L2861	docs/design/Commander_软件设计_v2_29.md	2861	| UR-05/06 Common、设备/点表查询及授权异常 | SC-003/004 | TC-03 | 鉴权拒绝及零现场控制副作用 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Commander.L2862	docs/design/Commander_软件设计_v2_29.md	2862	| UR-07 非法 DTO、Reload 竞争、静态资源变更 | SC-005/007 | TC-04 | 旧活动配置不变，需重启明确反馈 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Commander.L2863	docs/design/Commander_软件设计_v2_29.md	2863	| UR-08 SQLite/JetStream 审计故障与重复投递 | SC-002/008 | TC-01/02 | 已受理身份不丢，不因审计重发控制 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Commander.L2871	docs/design/Commander_软件设计_v2_29.md	2871	| CMD-UC-01 | UR-01、UR-05、UR-07、UR-08 | CMD-SC-001/006/007/008 的 E01、E02；按第 2.4.2 节触发/恢复条件逐项判定 | 表 10-1 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Commander.L2872	docs/design/Commander_软件设计_v2_29.md	2872	| CMD-UC-02 | UR-02、UR-03、UR-04、UR-05、UR-08 | CMD-SC-002/008 的 E01、E02；覆盖权限、幂等、审计、UNKNOWN 与恢复 | 表 10-2 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Commander.L2873	docs/design/Commander_软件设计_v2_29.md	2873	| CMD-UC-03 | UR-04、UR-05、UR-06 | CMD-SC-003/004 的 E01、E02；覆盖只读结果、状态与查询权限 | 表 10-3 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Commander.L2874	docs/design/Commander_软件设计_v2_29.md	2874	| CMD-UC-04 | UR-01、UR-07 | CMD-SC-005/007 的 E01、E02；覆盖全局 Hash、安全 Reload 与在途边界 | 表 10-4 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	Commander.TC-01	docs/design/Commander_软件设计_v2_29.md	2769	10.2.1 TC-01 管理生命周期与在途责任	模块原表全部工况及反例
+TRACE	Commander.L2775	docs/design/Commander_软件设计_v2_29.md	2775	| 用例及关联需求 | **CMD-UC-01：管理生命周期与在途责任**；UR-01～UR-03、UR-05～UR-08；关联业务场景：CMD-SC-001、CMD-SC-006、CMD-SC-007、CMD-SC-008 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Commander.L2778	docs/design/Commander_软件设计_v2_29.md	2778	| 工况与输入 | 正常、边界：正常/异常启动、非法配置、故障关闭、旧 I/O 未结束、崩溃重启、旧写入收敛；异常：CMD-UR01-E07、CMD-UR01-E08、CMD-UR01-E03、CMD-UR01-E04、CMD-UR01-E05、CMD-UR01-E06、CMD-UR01-E01、CMD-UR01-E02，采用第1/2章的	按原表完整展开，区分主用例、别名和专项
+DESIGN	Commander.TC-02	docs/design/Commander_软件设计_v2_29.md	2784	10.2.2 TC-02 安全受理执行及审计设备指令	模块原表全部工况及反例
+TRACE	Commander.L2790	docs/design/Commander_软件设计_v2_29.md	2790	| 用例及关联需求 | **CMD-UC-02：安全受理执行及审计设备指令**；UR-02～UR-05、UR-08；关联业务场景：CMD-SC-002、CMD-SC-008 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Commander.L2793	docs/design/Commander_软件设计_v2_29.md	2793	| 工况与输入 | 正常、边界：单点/批量真实控制、caller/request_id 幂等、Fencing、设备 FIFO、超时/负确认/UNKNOWN、写入恢复、Outbox 重投；异常：CMD-UR01-E07、CMD-UR01-E08、CMD-UR02-E01、CMD-UR02-E02、CMD-UR03-E01、CMD-UR03-	按原表完整展开，区分主用例、别名和专项
+DESIGN	Commander.TC-03	docs/design/Commander_软件设计_v2_29.md	2799	10.2.3 TC-03 查询设备/变量/命令及服务状态	模块原表全部工况及反例
+TRACE	Commander.L2805	docs/design/Commander_软件设计_v2_29.md	2805	| 用例及关联需求 | **CMD-UC-03：查询设备/变量/命令及服务状态**；UR-04～UR-06；关联业务场景：CMD-SC-003、CMD-SC-004 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Commander.L2808	docs/design/Commander_软件设计_v2_29.md	2808	| 工况与输入 | 正常、边界：分页设备与可写点、命令不存在/历史、Common 九项和 Watch、权限/失联、空指标窗口；异常：CMD-UR05-E03、CMD-UR05-E04、CMD-UR05-E01、CMD-UR05-E02、CMD-UR06-E03、CMD-UR06-E04、CMD-UR06-E01、CMD-UR06-E02，	按原表完整展开，区分主用例、别名和专项
+DESIGN	Commander.TC-04	docs/design/Commander_软件设计_v2_29.md	2814	10.2.4 TC-04 安全更新配置并确认生效	模块原表全部工况及反例
+TRACE	Commander.L2820	docs/design/Commander_软件设计_v2_29.md	2820	| 用例及关联需求 | **CMD-UC-04：安全更新配置并确认生效**；UR-01、UR-07；关联业务场景：CMD-SC-005、CMD-SC-007 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Commander.L2823	docs/design/Commander_软件设计_v2_29.md	2823	| 工况与输入 | 正常、边界：同 Hash、合法映射/参数、非法 DTO、在途 FIFO/旧 Session、需重启与并发 Reload；异常：CMD-UR01-E05、CMD-UR01-E06、CMD-UR07-E03、CMD-UR07-E04、CMD-UR07-E01、CMD-UR07-E02，采用第1/2章的原始触发条件；恢复：排	按原表完整展开，区分主用例、别名和专项
+TRACE	Commander.L2847	docs/design/Commander_软件设计_v2_29.md	2847	| UR-01 | FR-01/13、PR-05、RR-04/05/06/09、SR-03/04、CR-01/03/04 | UC-01/04；SC-001/006/007/008 | TC-01/04；在途责任可恢复，不误判 READY |	按原表完整展开，区分主用例、别名和专项
+TRACE	Commander.L2848	docs/design/Commander_软件设计_v2_29.md	2848	| UR-02 | FR-02/11、PR-01/02/03、RR-01～05、SR-01～03、CR-01/03/05 | UC-02；SC-002/008 | TC-02；受理/执行分离、原生写次数和 UNKNOWN |	按原表完整展开，区分主用例、别名和专项
+TRACE	Commander.L2849	docs/design/Commander_软件设计_v2_29.md	2849	| UR-03 | FR-03/11、PR-01～04、RR-01～05、SR-01～03、CR-01/05 | UC-02；SC-002 | TC-02；整批原子受理、逐项结果、设备 FIFO |	按原表完整展开，区分主用例、别名和专项
+TRACE	Commander.L2850	docs/design/Commander_软件设计_v2_29.md	2850	| UR-04 | FR-04、PR-01、RR-04/07、CR-03 | UC-02/03；SC-002/003 | TC-02/03；查询真实请求与子命令状态 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Commander.L2851	docs/design/Commander_软件设计_v2_29.md	2851	| UR-05 | FR-05/06、SR-05、CR-02～05 | UC-01/02/03；SC-001/004 | TC-01/02/03；Common 九项、Watch/诊断真实且有界 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Commander.L2852	docs/design/Commander_软件设计_v2_29.md	2852	| UR-06 | FR-07/08、SR-02/05 | UC-03；SC-003/004 | TC-03；权限、完整分页和可写点契约 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Commander.L2853	docs/design/Commander_软件设计_v2_29.md	2853	| UR-07 | FR-09/10、RR-06、SR-01/02、CR-01/04 | UC-01/04；SC-005/007 | TC-01/04；Reload 四态与活动 Hash/点表一致 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Commander.L2854	docs/design/Commander_软件设计_v2_29.md	2854	| UR-08 | FR-04/11/12、PR-03、RR-01/02/07/08、CR-01～03/05 | UC-01/02；SC-002/008 | TC-01/02；持久幂等、审计 Outbox 重试不重控 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Commander.L2860	docs/design/Commander_软件设计_v2_29.md	2860	| UR-01 冷启动、关闭、重启、旧 I/O 未终结 | SC-001/006/007/008 | TC-01 | 不自动重发旧写；证明控制权已转移后恢复 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Commander.L2861	docs/design/Commander_软件设计_v2_29.md	2861	| UR-02/03 控制参数、幂等键、Fencing、批量部分完成 | SC-002 | TC-02 | 重复请求零重复写，旧写入收敛前阻断冲突控制 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Commander.L2862	docs/design/Commander_软件设计_v2_29.md	2862	| UR-04 查询空结果、已过期请求、UNKNOWN | SC-002/003 | TC-02/03 | 返回真实状态或 NOT_FOUND，不猜成功 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Commander.L2863	docs/design/Commander_软件设计_v2_29.md	2863	| UR-05/06 Common、设备/点表查询及授权异常 | SC-003/004 | TC-03 | 鉴权拒绝及零现场控制副作用 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Commander.L2864	docs/design/Commander_软件设计_v2_29.md	2864	| UR-07 非法 DTO、Reload 竞争、静态资源变更 | SC-005/007 | TC-04 | 旧活动配置不变，需重启明确反馈 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Commander.L2865	docs/design/Commander_软件设计_v2_29.md	2865	| UR-08 SQLite/JetStream 审计故障与重复投递 | SC-002/008 | TC-01/02 | 已受理身份不丢，不因审计重发控制 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Commander.L2873	docs/design/Commander_软件设计_v2_29.md	2873	| CMD-UC-01 | UR-01、UR-05、UR-07、UR-08 | CMD-SC-001/006/007/008 的 E01、E02；按第 2.4.2 节触发/恢复条件逐项判定 | 表 10-1 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Commander.L2874	docs/design/Commander_软件设计_v2_29.md	2874	| CMD-UC-02 | UR-02、UR-03、UR-04、UR-05、UR-08 | CMD-SC-002/008 的 E01、E02；覆盖权限、幂等、审计、UNKNOWN 与恢复 | 表 10-2 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Commander.L2875	docs/design/Commander_软件设计_v2_29.md	2875	| CMD-UC-03 | UR-04、UR-05、UR-06 | CMD-SC-003/004 的 E01、E02；覆盖只读结果、状态与查询权限 | 表 10-3 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Commander.L2876	docs/design/Commander_软件设计_v2_29.md	2876	| CMD-UC-04 | UR-01、UR-07 | CMD-SC-005/007 的 E01、E02；覆盖全局 Hash、安全 Reload 与在途边界 | 表 10-4 |	按原表完整展开，区分主用例、别名和专项
 DESIGN	Contracts.UR-01	docs/design/Common_接口设计_v1_9.md	212	| UR-01 | 服务身份与能力查询 | 可信身份、运行实例与支持能力 |	模块原表全部工况及反例
 DESIGN	Contracts.UR-02	docs/design/Common_接口设计_v1_9.md	213	| UR-02 | 运行状态与诊断 | 真实业务就绪、依赖故障和分阶段诊断 |	模块原表全部工况及反例
 DESIGN	Contracts.UR-03	docs/design/Common_接口设计_v1_9.md	214	| UR-03 | 指标与事件查询 | 有单位和统计窗口的指标，以及可追溯的事件 |	模块原表全部工况及反例
@@ -486,18 +487,18 @@ TRACE	Configuration.L800	docs/design/Configuration_Service_软件设计_v2_22.md
 TRACE	Configuration.L801	docs/design/Configuration_Service_软件设计_v2_22.md	801	| `CFG-UR04-E02` | `CFG-SC-04` | `CFG-SC-04-E02` |	按原表完整展开，区分主用例、别名和专项
 TRACE	Configuration.L802	docs/design/Configuration_Service_软件设计_v2_22.md	802	| `CFG-UR04-E03` | `CFG-SC-04` | `CFG-SC-04-E03` |	按原表完整展开，区分主用例、别名和专项
 TRACE	Configuration.L803	docs/design/Configuration_Service_软件设计_v2_22.md	803	| `CFG-UR04-E04` | `CFG-SC-04` | `CFG-SC-04-E04` |	按原表完整展开，区分主用例、别名和专项
-DESIGN	Configuration.TC-01	docs/design/Configuration_Service_软件设计_v2_22.md	4965	10.2.1 TC-01 启动、服务健康与自身配置	模块原表全部工况及反例
-TRACE	Configuration.L4974	docs/design/Configuration_Service_软件设计_v2_22.md	4974	| 工况与输入 | 正常、边界：合法 Seed/单行 Schema 版本；损坏库、版本不兼容、缺令牌、Bootstrap Reload、停止与重启；固定 hostname、错误 hostname、DNS 失效/恢复、服务重建后 IP 变化；全部异常 CFG-UR01-E01～E04，按第 1、2 章的需求及场景触发；移除异常后恢复完整用例	按原表完整展开，区分主用例、别名和专项
-DESIGN	Configuration.TC-02	docs/design/Configuration_Service_软件设计_v2_22.md	4980	10.2.2 TC-02 查询当前完整类型化业务配置	模块原表全部工况及反例
-TRACE	Configuration.L4989	docs/design/Configuration_Service_软件设计_v2_22.md	4989	| 工况与输入 | 正常、边界：完整 RuntimeConfig DTO/全局 View Hash；EnergyManager 能力矩形/圆域、风机曲线、光伏模型、P/Q 指令语义、点映射、PFR 偏置/变化限速、LP/QP 目标与权重；非法模型参数、旧字段 BLOB、未知 Service、跨 Farm/悬空引用、View Schema、	按原表完整展开，区分主用例、别名和专项
-DESIGN	Configuration.TC-03	docs/design/Configuration_Service_软件设计_v2_22.md	4995	10.2.3 TC-03 原子维护配置资源	模块原表全部工况及反例
-TRACE	Configuration.L5004	docs/design/Configuration_Service_软件设计_v2_22.md	5004	| 工况与输入 | 正常、边界：合法 CRUD、EnergyManager options BLOB 原子替换/非规范或旧式 BLOB 拒绝、全局 Hash 更新、SQLite 写锁冲突/外键/值域冲突、并发写、回滚及无关 View 改变；全部异常 CFG-UR03-E01、CFG-UR03-E02、CFG-UR03-E03，按第 1、2	按原表完整展开，区分主用例、别名和专项
-DESIGN	Configuration.TC-04	docs/design/Configuration_Service_软件设计_v2_22.md	5010	10.2.4 TC-04 检查、备份与安全恢复数据库	模块原表全部工况及反例
-TRACE	Configuration.L5019	docs/design/Configuration_Service_软件设计_v2_22.md	5019	| 工况与输入 | 正常、边界：Check/Backup/Restore、损坏备份、Schema/引用非法、无权限、并发事务与停止；全部异常 CFG-UR04-E01、CFG-UR04-E02、CFG-UR04-E03、CFG-UR04-E04，按第 1、2 章的需求及场景触发；移除异常后恢复完整用例 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Configuration.L5043	docs/design/Configuration_Service_软件设计_v2_22.md	5043	| UR-01、CFG-UR01-E01～E04 | CFG-UC-01、CFG-UC-02；CFG-SC-01-N/E01～E04 | CFG-TC-01、CFG-TC-02 | 启动、固定名称、DNS 可达性、健康、鉴权及可信查询 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Configuration.L5044	docs/design/Configuration_Service_软件设计_v2_22.md	5044	| UR-02、CFG-UR02-E01～E04 | CFG-UC-02、CFG-UC-03；CFG-SC-02-N/E01～E04 | CFG-TC-02、CFG-TC-03 | View Schema、配置闭包、全局 Hash |	按原表完整展开，区分主用例、别名和专项
-TRACE	Configuration.L5045	docs/design/Configuration_Service_软件设计_v2_22.md	5045	| UR-03、CFG-UR03-E01～E03 | CFG-UC-02、CFG-UC-03；CFG-SC-03-N/E01～E03 | CFG-TC-02、CFG-TC-03 | 事务完整性、并发与回滚 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Configuration.L5046	docs/design/Configuration_Service_软件设计_v2_22.md	5046	| UR-04、CFG-UR04-E01～E04 | CFG-UC-01、CFG-UC-04；CFG-SC-04-N/E01～E04 | CFG-TC-01、CFG-TC-04 | 版本、备份、安全恢复与停机 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	Configuration.TC-01	docs/design/Configuration_Service_软件设计_v2_22.md	4967	10.2.1 TC-01 启动、服务健康与自身配置	模块原表全部工况及反例
+TRACE	Configuration.L4976	docs/design/Configuration_Service_软件设计_v2_22.md	4976	| 工况与输入 | 正常、边界：合法 Seed/单行 Schema 版本；损坏库、版本不兼容、缺令牌、Bootstrap Reload、停止与重启；固定 hostname、错误 hostname、DNS 失效/恢复、服务重建后 IP 变化；全部异常 CFG-UR01-E01～E04，按第 1、2 章的需求及场景触发；移除异常后恢复完整用例	按原表完整展开，区分主用例、别名和专项
+DESIGN	Configuration.TC-02	docs/design/Configuration_Service_软件设计_v2_22.md	4982	10.2.2 TC-02 查询当前完整类型化业务配置	模块原表全部工况及反例
+TRACE	Configuration.L4991	docs/design/Configuration_Service_软件设计_v2_22.md	4991	| 工况与输入 | 正常、边界：完整 RuntimeConfig DTO/全局 View Hash；EnergyManager 能力矩形/圆域、风机曲线、光伏模型、P/Q 指令语义、点映射、PFR 偏置/变化限速、LP/QP 目标与权重；非法模型参数、旧字段 BLOB、未知 Service、跨 Farm/悬空引用、View Schema、	按原表完整展开，区分主用例、别名和专项
+DESIGN	Configuration.TC-03	docs/design/Configuration_Service_软件设计_v2_22.md	4997	10.2.3 TC-03 原子维护配置资源	模块原表全部工况及反例
+TRACE	Configuration.L5006	docs/design/Configuration_Service_软件设计_v2_22.md	5006	| 工况与输入 | 正常、边界：合法 CRUD、EnergyManager options BLOB 原子替换/非规范或旧式 BLOB 拒绝、全局 Hash 更新、SQLite 写锁冲突/外键/值域冲突、并发写、回滚及无关 View 改变；全部异常 CFG-UR03-E01、CFG-UR03-E02、CFG-UR03-E03，按第 1、2	按原表完整展开，区分主用例、别名和专项
+DESIGN	Configuration.TC-04	docs/design/Configuration_Service_软件设计_v2_22.md	5012	10.2.4 TC-04 检查、备份与安全恢复数据库	模块原表全部工况及反例
+TRACE	Configuration.L5021	docs/design/Configuration_Service_软件设计_v2_22.md	5021	| 工况与输入 | 正常、边界：Check/Backup/Restore、损坏备份、Schema/引用非法、无权限、并发事务与停止；全部异常 CFG-UR04-E01、CFG-UR04-E02、CFG-UR04-E03、CFG-UR04-E04，按第 1、2 章的需求及场景触发；移除异常后恢复完整用例 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Configuration.L5045	docs/design/Configuration_Service_软件设计_v2_22.md	5045	| UR-01、CFG-UR01-E01～E04 | CFG-UC-01、CFG-UC-02；CFG-SC-01-N/E01～E04 | CFG-TC-01、CFG-TC-02 | 启动、固定名称、DNS 可达性、健康、鉴权及可信查询 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Configuration.L5046	docs/design/Configuration_Service_软件设计_v2_22.md	5046	| UR-02、CFG-UR02-E01～E04 | CFG-UC-02、CFG-UC-03；CFG-SC-02-N/E01～E04 | CFG-TC-02、CFG-TC-03 | View Schema、配置闭包、全局 Hash |	按原表完整展开，区分主用例、别名和专项
+TRACE	Configuration.L5047	docs/design/Configuration_Service_软件设计_v2_22.md	5047	| UR-03、CFG-UR03-E01～E03 | CFG-UC-02、CFG-UC-03；CFG-SC-03-N/E01～E03 | CFG-TC-02、CFG-TC-03 | 事务完整性、并发与回滚 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Configuration.L5048	docs/design/Configuration_Service_软件设计_v2_22.md	5048	| UR-04、CFG-UR04-E01～E04 | CFG-UC-01、CFG-UC-04；CFG-SC-04-N/E01～E04 | CFG-TC-01、CFG-TC-04 | 版本、备份、安全恢复与停机 |	按原表完整展开，区分主用例、别名和专项
 DESIGN	Core.UR-01	docs/design/Core_软件设计_v2_21.md	378	| UR-01 | 结构化配置验证与共享领域快照 | 类型化 DTO 的只读校验、稳定语义身份、不可变领域视图 | 数据库 CRUD、配置变更发布、宿主安全应用和业务控制 |	模块原表全部工况及反例
 DESIGN	Core.UR-02	docs/design/Core_软件设计_v2_21.md	379	| UR-02 | 通用工业协议通信 | ADS、Modbus、IEC104 协议会话及其实际支持的通信能力 | 采集调度、控制授权、业务重试与命令裁决 |	模块原表全部工况及反例
 DESIGN	Core.UR-03	docs/design/Core_软件设计_v2_21.md	380	| UR-03 | 通用非侵入式横切能力 | 日志接入、指标采集、追踪、请求关联与异常观测的统一接入机制 | 业务埋点语义、业务审计、告警策略、业务状态机 |	模块原表全部工况及反例
@@ -549,104 +550,104 @@ TRACE	Core.L1925	docs/design/Core_软件设计_v2_21.md	1925	| P3 ProtocolDriver
 TRACE	Core.L1926	docs/design/Core_软件设计_v2_21.md	1926	| P4 Crosscutting | infrastructure/crosscutting | C03 | CORE-SC-004, ST-10/11/30/60 |	按原表完整展开，区分主用例、别名和专项
 TRACE	Core.L1927	docs/design/Core_软件设计_v2_21.md	1927	| P5 ResourceHelpers | application、infrastructure/executor | C04、T02+ | CORE-SC-005, ST-12/13/23/27 |	按原表完整展开，区分主用例、别名和专项
 TRACE	Core.L1928	docs/design/Core_软件设计_v2_21.md	1928	| P6 Diagnostic | infrastructure/diagnostic | C03 | CORE-SC-007, ST-16～19/29 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3891	docs/design/Core_软件设计_v2_21.md	3891	| 未取得配置及 Hash | 宿主不 READY，Core 不生成伪默认值 | CORE-SC-006，ST-14/15/28 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3894	docs/design/Core_软件设计_v2_21.md	3894	| 不可安全热切换 | 宿主 RESTART_REQUIRED，保留原有效对象及 Hash | CORE-SC-001/002/005，ST-05/13/28 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3895	docs/design/Core_软件设计_v2_21.md	3895	| 协议点映射更新失败 | Driver 返回真实已应用状态与本地代次 | CORE-SC-003，ST-20～27/53～58 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	Core.TC-01	docs/design/Core_软件设计_v2_21.md	3914	10.2.1 TC-01 共享配置、领域对象与语义身份	模块原表全部工况及反例
-TRACE	Core.L3933	docs/design/Core_软件设计_v2_21.md	3933	| ST-01 | CORE-SC-001 | 构造合法强类型 RuntimeDevice/PointTable/BusinessPoint/Unit DTO | 纯函数构造不可变领域视图，引用闭合，调用方对象未修改 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3934	docs/design/Core_软件设计_v2_21.md	3934	| ST-02 | CORE-SC-001 | 注入缺失设备引用、单位量纲冲突、非法协议与非有限值 | CORE-UR01-E01 精确拒绝，不输出半初始化快照 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3935	docs/design/Core_软件设计_v2_21.md	3935	| ST-03 | CORE-SC-002 | 相同点表/设备输入重复构造、调整地址/类型/单位字段 | 相同语义确定性内容身份一致，关键字段变化身份随内容变化 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3936	docs/design/Core_软件设计_v2_21.md	3936	| ST-04 | CORE-SC-002 | 无宿主进程重复调用与并发读取共享视图 | 输入不被更改、不同调用无共享可变缓存，纯 API 可独立执行 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3937	docs/design/Core_软件设计_v2_21.md	3937	| ST-05 | CORE-SC-001 | 缺失/畸形全局 config_hash、错误响应类型和模拟依赖异常 | CORE-UR01-E02 分类返回；Core 不自行补 Hash、不改变宿主已生效对象 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3938	docs/design/Core_软件设计_v2_21.md	3938	| ST-14 | CORE-SC-006 | 两套独立调用方 Fixture 交换设备、点值对象 | 类型和语义一致，无反向依赖，不需启动业务模块 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3939	docs/design/Core_软件设计_v2_21.md	3939	| ST-15 | CORE-SC-006 | 设备、点表、单位非法引用和边界值 | 稳定拒绝，无半初始化对象 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3940	docs/design/Core_软件设计_v2_21.md	3940	| ST-28 | CORE-SC-006 | 协议/单位/型号/业务点/点表正式配置 | 字段、全局 Hash、语义身份和关联校验一致 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	Core.TC-02	docs/design/Core_软件设计_v2_21.md	3942	10.2.2 TC-02 三工业协议真实通信、诊断与资源关闭	模块原表全部工况及反例
-TRACE	Core.L3961	docs/design/Core_软件设计_v2_21.md	3961	| ST-06 | CORE-SC-003 | ADS 连接、健康、单点读写与原生通知 | 真实能力、协议结果、句柄收敛可核对 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3962	docs/design/Core_软件设计_v2_21.md	3962	| ST-07 | CORE-SC-003 | Modbus 四区域读取与 Coil/Holding 写 | FC01～06/16 类型及回显正确 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3963	docs/design/Core_软件设计_v2_21.md	3963	| ST-08 | CORE-SC-003 | IEC104 读取、被动监听、站/组/计数器召唤 | COT/CA/IOA 关联与完成证据正确 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3964	docs/design/Core_软件设计_v2_21.md	3964	| ST-09 | CORE-SC-003 | 三协议控制超时/取消/断连 | `UNKNOWN` 与已确认失败区分，不自动重发 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3965	docs/design/Core_软件设计_v2_21.md	3965	| ST-16 | CORE-SC-007 | TCP、ICMP、端口诊断成功/失败/超时 | 结果含状态、证据、耗时单位 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3966	docs/design/Core_软件设计_v2_21.md	3966	| ST-17 | CORE-SC-007 | 防火墙证据不足 | 返回 `UNKNOWN`，不宣称可连通 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3967	docs/design/Core_软件设计_v2_21.md	3967	| ST-18 | CORE-SC-007 | 不依赖固定模板目录的协议只读诊断 | 不写入控制点，诊断 Session 独立关闭 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3968	docs/design/Core_软件设计_v2_21.md	3968	| ST-19 | CORE-SC-007 | 诊断样本量、间隔、整体 Deadline 极值 | 不越界、不泄漏资源，统计口径正确 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3969	docs/design/Core_软件设计_v2_21.md	3969	| ST-20 | CORE-SC-003 | ADS Symbol 和 Notification 点表热更新 | 原 Session 不重建，映射增量验证，句柄一致 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3970	docs/design/Core_软件设计_v2_21.md	3970	| ST-21 | CORE-SC-003 | Modbus 缓存命中、淘汰、相关点更新 | 分组正确，未受影响计划复用，输出顺序不变 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3971	docs/design/Core_软件设计_v2_21.md	3971	| ST-22 | CORE-SC-003 | IEC104 点表更新并发、Listener 队列满 | 原子映射，旧请求收敛，故障显式报告 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3972	docs/design/Core_软件设计_v2_21.md	3972	| ST-24 | CORE-SC-003 | 全协议整体 Deadline、I/O 与关闭并发 | 截止时间包含排队/子操作，原生任务安全收敛 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3973	docs/design/Core_软件设计_v2_21.md	3973	| ST-25 | CORE-SC-003 | 三协议完整点表增量更新 | 新/变/删/不变分类准确、逐点错误可见 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3974	docs/design/Core_软件设计_v2_21.md	3974	| ST-26 | CORE-SC-003 | 点表更新 NOT_READY/TIMEOUT/部分应用 | `status/applied/active_version` 真实可观察 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3975	docs/design/Core_软件设计_v2_21.md	3975	| ST-29 | CORE-SC-007 | 诊断 JSON、异常、关闭失败 | 完整字段/状态/错误码，失败仍可见 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3976	docs/design/Core_软件设计_v2_21.md	3976	| ST-31 | CORE-SC-003 | ADS Sum Read，边界值、重复测点、跨块 | 动态块数正确，逐点 BAD 与输入位置对应 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3977	docs/design/Core_软件设计_v2_21.md	3977	| ST-32 | CORE-SC-003 | ADS Sum Write 跨块部分成功/失败/未知 | 三态逐点保留，未发送范围明确，非事务 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3978	docs/design/Core_软件设计_v2_21.md	3978	| ST-33 | CORE-SC-003 | ADS Notification 按 Group/Offset/跨度编块 | 同组排序，空洞计跨度，重叠拒绝，偏移解码正确 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3979	docs/design/Core_软件设计_v2_21.md	3979	| ST-34 | CORE-SC-003 | ADS Notification 周期、队列容量与溢出 | Configuration 正式 DTO 或显式运行参数生效；队列溢出策略可观测，停止清理完整 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3980	docs/design/Core_软件设计_v2_21.md	3980	| ST-35 | CORE-SC-003 | ADS 未实现 `listen/interrogate` | 立即 `ProtocolCapabilityError`，无协议流量 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3981	docs/design/Core_软件设计_v2_21.md	3981	| ST-36 | CORE-SC-003 | Modbus `read_many` 同 Unit/区、不同 Unit/区 | 同类区间按规则合并，跨桶不合并 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3982	docs/design/Core_软件设计_v2_21.md	3982	| ST-37 | CORE-SC-003 | Modbus `read_merge_max_gap=0/2/8`、稀疏及重叠地址 | 分组跨度与空洞判断正确；不越协议/设备单帧上限 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3983	docs/design/Core_软件设计_v2_21.md	3983	| ST-38 | CORE-SC-003 | Modbus 寄存器/位请求触及上限与越限 | 合法边界成功；超限拆组或拒绝单点超限 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3984	docs/design/Core_软件设计_v2_21.md	3984	| ST-39 | CORE-SC-003 | Modbus 重复输入及缓存容量为 0/1/64 | 输出重复点保留，LRU 开关/淘汰正确 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3985	docs/design/Core_软件设计_v2_21.md	3985	| ST-40 | CORE-SC-003 | Modbus 动态调整分组/缓存参数后再次批读 | 旧受影响计划失效，新规划按参数构建，静态点表不变 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3986	docs/design/Core_软件设计_v2_21.md	3986	| ST-41 | CORE-SC-003 | Modbus FC05/06/16 回显、异常码与超时 | `CONFIRMED_SUCCESS/FAILURE/UNKNOWN` 证据正确 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3987	docs/design/Core_软件设计_v2_21.md	3987	| ST-42 | CORE-SC-003 | Modbus 未实现 `write_many/subscribe/listen/interrogate` | 全部拒绝且不产生访问流量 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3988	docs/design/Core_软件设计_v2_21.md	3988	| ST-43 | CORE-SC-003 | IEC104 `read_one` C_RD、错误 COT/CA/IOA/Type | 正确关联 Future；错误应答不污染其他请求 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3989	docs/design/Core_软件设计_v2_21.md	3989	| ST-44 | CORE-SC-003 | IEC104 `listen` 自发上送、过滤与批次质量 | 本地句柄不发送远程注册/总召；时间与质量正确 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3990	docs/design/Core_软件设计_v2_21.md	3990	| ST-45 | CORE-SC-003 | IEC104 Listener 容量动态配置、满队列与关闭 | 满队列故障隔离，句柄可确认收敛 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3991	docs/design/Core_软件设计_v2_21.md	3991	| ST-46 | CORE-SC-003 | IEC104 站召、组召、计数器召唤及多 CA | CA/组/COT/结束证据准确，分 CA 锁生效 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3992	docs/design/Core_软件设计_v2_21.md	3992	| ST-47 | CORE-SC-003 | IEC104 召唤部分完成/超时/夹杂自发上送 | partial samples 和失败原因可观察，不伪称完整 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3993	docs/design/Core_软件设计_v2_21.md	3993	| ST-48 | CORE-SC-003 | IEC104 直控、选择执行、ACT_CON/ACT_TERM | 地址并发锁、三态/未结清语义正确 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3994	docs/design/Core_软件设计_v2_21.md	3994	| ST-49 | CORE-SC-003 | IEC104 未实现 `read_many/write_many/subscribe` | 全部明确拒绝，无伪能力/多次单点回退 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3995	docs/design/Core_软件设计_v2_21.md	3995	| ST-50 | CORE-SC-003/005 | 三协议连接/关闭/健康/点表更新全操作检查 | 每种均正确报告能力，重入、故障、状态一致 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3996	docs/design/Core_软件设计_v2_21.md	3996	| ST-51 | CORE-SC-003 | 改变 ADS/Modbus/IEC104 新增配置键、非法参数 | 参数合法值生效；错误配置明确拒绝，不静默取硬编码默认 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3997	docs/design/Core_软件设计_v2_21.md	3997	| ST-52 | CORE-SC-003/005 | 三协议批处理/推送在修改点表与 close 并发 | 当前请求持有一致快照，句柄与旧 Session 安全收敛 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3998	docs/design/Core_软件设计_v2_21.md	3998	| ST-53 | CORE-SC-003/005 | `update_point_table()` 成功、无变化、未就绪、静态错误、在线错误 | 完整校验第 8.1.1 节在线点表更新结果的字段、类型、状态和代次；原映射保留或增代正确 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L3999	docs/design/Core_软件设计_v2_21.md	3999	| ST-54 | CORE-SC-003/005 | 更新提交前发生注册失败、超时、取消、清理故障 | 映射不切换；撤销预备句柄；清理不确定时报告 `FAULTED` 与残留资源 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4000	docs/design/Core_软件设计_v2_21.md	4000	| ST-55 | CORE-SC-003/005 | 更新提交后旧句柄注销失败、超时、部分资源恢复失败 | `applied=true` 和新 `active_version` 保留；`DEGRADED/FAULTED`、残留资源完整可观察，不假回滚 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4001	docs/design/Core_软件设计_v2_21.md	4001	| ST-56 | CORE-SC-003/005 | ADS 点表在线更新与 Notification 并发持续上送 | 新旧代次回调门阻断重复投递；允许可证明的短暂间隙；恢复/重试幂等，未变句柄复用 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4002	docs/design/Core_软件设计_v2_21.md	4002	| ST-57 | CORE-SC-003/005 | IEC104 Listener 与点表更新同时到达旧代次帧 | 路由与映射同代次切换；旧请求隔离，重复/迟到帧不污染当前点值 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4003	docs/design/Core_软件设计_v2_21.md	4003	| ST-58 | CORE-SC-003/005 | `active_version` 首次初始化、更新、重连、重建 Driver | 首次为 1、提交递增、无变化及重连不增代；重建后重新计数，不混用 Configuration 全局 Hash 或历史模板版本 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4004	docs/design/Core_软件设计_v2_21.md	4004	| ST-59 | CORE-SC-003 | 修改 Configuration 结构化协议选项及类型化 DTO 后检查 Driver 装配 | 正式配置字段、合法域、设备/型号配置引用和显式覆盖均生效；未进入权威 DTO 的字段须拒绝，不允许任何非正式配置源回退 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	Core.TC-03	docs/design/Core_软件设计_v2_21.md	4006	10.2.3 TC-03 横切观测非侵入和宿主运行隔离	模块原表全部工况及反例
-TRACE	Core.L4025	docs/design/Core_软件设计_v2_21.md	4025	| ST-10 | CORE-SC-004 | 开关观测后执行相同业务 | API、返回、异常一致 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4026	docs/design/Core_软件设计_v2_21.md	4026	| ST-11 | CORE-SC-004 | 并发链路关联、观测后端故障 | 无上下文串扰，出口故障不阻塞业务 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4027	docs/design/Core_软件设计_v2_21.md	4027	| ST-30 | CORE-SC-004 | 只改进程装配代码启用观测 | JSON Lines、指标和 Trace 正常，原业务不改、无重复埋点 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4028	docs/design/Core_软件设计_v2_21.md	4028	| ST-60 | CORE-SC-004 | 两次相同及冲突观测装配、gRPC 四流形态、HTTP、出口故障 | 无双重上报；冲突拒绝；Request-ID/Trace 双向传播，业务 Handler 无修改，关闭有界 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	Core.TC-04	docs/design/Core_软件设计_v2_21.md	4030	10.2.4 TC-04 宿主拥有的并发、重连、更新与退出收敛	模块原表全部工况及反例
-TRACE	Core.L4049	docs/design/Core_软件设计_v2_21.md	4049	| ST-12 | CORE-SC-005 | 线程池重复装配/冲突配置 | 幂等或明确拒绝 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4050	docs/design/Core_软件设计_v2_21.md	4050	| ST-13 | CORE-SC-005 | Watchdog 重新连接、停止、代际竞争 | 不重复重连，不由旧回调覆盖新 Session |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4051	docs/design/Core_软件设计_v2_21.md	4051	| ST-23 | CORE-SC-005 | Watchdog 连续失败、指数退避、恢复回调失败 | 两次失败才重连，按配置周期退避，不重复建链 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4052	docs/design/Core_软件设计_v2_21.md	4052	| ST-27 | CORE-SC-005 | Watchdog 重连后的缓存状态 | 不调用 `update_point_table()`；静态缓存保留，ADS 重新核符号 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	Core.CORE-UC-01	docs/design/Core_软件设计_v2_21.md	4062	| CORE-UC-01 | Python 3.11、100 台×100 点、预热 10 次、重复 100 次，分别测 DTO 创建与语义身份计算 P50/P95、峰值内存；记录 CPU 型号 | 不依赖宿主服务；同内容哈希稳定；无可信硬阈值时限时探索稳定	模块原表全部工况及反例
-DESIGN	Core.CORE-UC-03	docs/design/Core_软件设计_v2_21.md	4063	| CORE-UC-03 | 同一最小宿主业务函数执行 10,000 次，观测关闭/启用各 5 组，禁用外部出口并记录原始耗时 | 已有设计目标为启用观测后的中位总耗时增幅 ≤5%；无实测不可宣布达标，返回及异常严格不变 |	模块原表全部工况及反例
-DESIGN	Core.CORE-UC-02	docs/design/Core_软件设计_v2_21.md	4065	| CORE-UC-02 | 授权诊断端点、Deadline 极值、可观测超时及错误比例 | 只读、不扫描未授权网络、资源有界；测量耗时与能力边界，未知证据返回 UNKNOWN |	模块原表全部工况及反例
-TRACE	Core.L4075	docs/design/Core_软件设计_v2_21.md	4075	| UR-01；CORE-UR01-E01/E02 | CORE-UC-01；CORE-SC-001/002 | CORE-TC-01 | DTO、Hash、领域关系与拒绝后恢复 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4076	docs/design/Core_软件设计_v2_21.md	4076	| UR-02；CORE-UR02-E01/E02 | CORE-UC-02、CORE-UC-04；CORE-SC-003/005 | CORE-TC-02、CORE-TC-04 | 三协议能力、在线点表、未知写入与资源 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4077	docs/design/Core_软件设计_v2_21.md	4077	| UR-03；CORE-UR03-E01/E02 | CORE-UC-03；CORE-SC-004 | CORE-TC-03、CORE-TC-04 | 非侵入观测、上下文与故障隔离 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4078	docs/design/Core_软件设计_v2_21.md	4078	| UR-04；CORE-UR04-E01/E02 | CORE-UC-03、CORE-UC-04；CORE-SC-004/005 | CORE-TC-03、CORE-TC-04 | 线程、原生 I/O、重连/清理收敛 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4079	docs/design/Core_软件设计_v2_21.md	4079	| UR-05；CORE-UR05-E01/E02 | CORE-UC-01；CORE-SC-006 | CORE-TC-01 | 共享值对象、单位与类型不变量 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4080	docs/design/Core_软件设计_v2_21.md	4080	| UR-06；CORE-UR06-E01/E02 | CORE-UC-02；CORE-SC-007 | CORE-TC-02 | 授权只读诊断、错误、超时及证据 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4098	docs/design/Core_软件设计_v2_21.md	4098	| FR-01 | UR-01 | CORE-SC-001 | CORE-TC-01／ST-01、02 | 类型校验与纯对象构造 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4099	docs/design/Core_软件设计_v2_21.md	4099	| FR-02 | UR-01、05 | CORE-SC-002、006 | CORE-TC-01／ST-03、14、28 | 内容身份稳定、引用闭合 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4100	docs/design/Core_软件设计_v2_21.md	4100	| FR-03 | UR-02 | CORE-SC-003 | CORE-TC-02／ST-06～09、35、42、49 | 协议真实能力与拒绝 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4101	docs/design/Core_软件设计_v2_21.md	4101	| FR-04 | UR-03 | CORE-SC-004 | CORE-TC-03／ST-10、11、60 | 观测非侵入 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4102	docs/design/Core_软件设计_v2_21.md	4102	| FR-05 | UR-04 | CORE-SC-005 | CORE-TC-04／ST-12、13、23、27 | 显式资源管理 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4103	docs/design/Core_软件设计_v2_21.md	4103	| FR-06 | UR-05 | CORE-SC-006 | CORE-TC-01／ST-14、15 | 共享对象不变量 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4104	docs/design/Core_软件设计_v2_21.md	4104	| FR-07 | UR-06 | CORE-SC-007 | CORE-TC-02／ST-16～19、29 | 诊断只读且有证据 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4105	docs/design/Core_软件设计_v2_21.md	4105	| PR-01 | UR-02、04、06 | CORE-SC-003、005、007 | CORE-TC-02／ST-19、24；CORE-TC-04／ST-12 | 截止时间与并发上界 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4106	docs/design/Core_软件设计_v2_21.md	4106	| PR-02 | UR-03 | CORE-SC-004 | CORE-TC-03／ST-11、60 | 有界观测背压 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4107	docs/design/Core_软件设计_v2_21.md	4107	| RR-01 | UR-01 | CORE-SC-001、002 | CORE-TC-01／ST-02～05 | 拒绝不改变有效对象 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4108	docs/design/Core_软件设计_v2_21.md	4108	| RR-02 | UR-02、04 | CORE-SC-003、005 | CORE-TC-02／ST-09、53～58；CORE-TC-04／ST-13 | 未知写入及资源清理事实 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4109	docs/design/Core_软件设计_v2_21.md	4109	| RR-03 | UR-03 | CORE-SC-004 | CORE-TC-03／ST-10、11 | 后端故障隔离 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4110	docs/design/Core_软件设计_v2_21.md	4110	| SR-01 | UR-01 | CORE-SC-001、006 | CORE-TC-01／ST-02、15 | 非法输入拒绝 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4111	docs/design/Core_软件设计_v2_21.md	4111	| SR-02 | UR-03、06 | CORE-SC-004、007 | CORE-TC-02／ST-18；CORE-TC-03／ST-60 | 只读诊断与安全边界 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4112	docs/design/Core_软件设计_v2_21.md	4112	| CR-01 | UR-03 | CORE-SC-004 | CORE-TC-03／ST-10、60 | 观测可插拔与隔离 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4113	docs/design/Core_软件设计_v2_21.md	4113	| CR-02 | UR-01～06 | CORE-SC-001～007 | CORE-TC-01～04／ST-01、06、10、12 | Core 不持有业务生命周期 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4119	docs/design/Core_软件设计_v2_21.md	4119	| CORE-UR01-E01/E02 | CORE-SC-001 | CORE-TC-01／ST-02、05 | 明确拒绝，合法 DTO 重试后成功 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4120	docs/design/Core_软件设计_v2_21.md	4120	| CORE-UR02-E01/E02 | CORE-SC-003 | CORE-TC-02／ST-09、35、42、49、54、55 | 明确拒绝或 UNKNOWN；资源重新建立后恢复 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4121	docs/design/Core_软件设计_v2_21.md	4121	| CORE-UR03-E01/E02 | CORE-SC-004 | CORE-TC-03／ST-11、60 | 出口失联或装配冲突隔离，恢复后无重复日志 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4122	docs/design/Core_软件设计_v2_21.md	4122	| CORE-UR04-E01/E02 | CORE-SC-005 | CORE-TC-04／ST-12、13、23；CORE-TC-02／ST-54～58 | 失败收敛或隔离；确认清理后恢复 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4123	docs/design/Core_软件设计_v2_21.md	4123	| CORE-UR05-E01/E02 | CORE-SC-006 | CORE-TC-01／ST-14、15 | 无效值拒绝；合法领域对象可构造 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Core.L4124	docs/design/Core_软件设计_v2_21.md	4124	| CORE-UR06-E01/E02 | CORE-SC-007 | CORE-TC-02／ST-16～19、29 | 诊断失败有证据；授权端点复测 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3893	docs/design/Core_软件设计_v2_21.md	3893	| 未取得配置及 Hash | 宿主不 READY，Core 不生成伪默认值 | CORE-SC-006，ST-14/15/28 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3896	docs/design/Core_软件设计_v2_21.md	3896	| 不可安全热切换 | 宿主 RESTART_REQUIRED，保留原有效对象及 Hash | CORE-SC-001/002/005，ST-05/13/28 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3897	docs/design/Core_软件设计_v2_21.md	3897	| 协议点映射更新失败 | Driver 返回真实已应用状态与本地代次 | CORE-SC-003，ST-20～27/53～58 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	Core.TC-01	docs/design/Core_软件设计_v2_21.md	3916	10.2.1 TC-01 共享配置、领域对象与语义身份	模块原表全部工况及反例
+TRACE	Core.L3935	docs/design/Core_软件设计_v2_21.md	3935	| ST-01 | CORE-SC-001 | 构造合法强类型 RuntimeDevice/PointTable/BusinessPoint/Unit DTO | 纯函数构造不可变领域视图，引用闭合，调用方对象未修改 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3936	docs/design/Core_软件设计_v2_21.md	3936	| ST-02 | CORE-SC-001 | 注入缺失设备引用、单位量纲冲突、非法协议与非有限值 | CORE-UR01-E01 精确拒绝，不输出半初始化快照 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3937	docs/design/Core_软件设计_v2_21.md	3937	| ST-03 | CORE-SC-002 | 相同点表/设备输入重复构造、调整地址/类型/单位字段 | 相同语义确定性内容身份一致，关键字段变化身份随内容变化 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3938	docs/design/Core_软件设计_v2_21.md	3938	| ST-04 | CORE-SC-002 | 无宿主进程重复调用与并发读取共享视图 | 输入不被更改、不同调用无共享可变缓存，纯 API 可独立执行 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3939	docs/design/Core_软件设计_v2_21.md	3939	| ST-05 | CORE-SC-001 | 缺失/畸形全局 config_hash、错误响应类型和模拟依赖异常 | CORE-UR01-E02 分类返回；Core 不自行补 Hash、不改变宿主已生效对象 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3940	docs/design/Core_软件设计_v2_21.md	3940	| ST-14 | CORE-SC-006 | 两套独立调用方 Fixture 交换设备、点值对象 | 类型和语义一致，无反向依赖，不需启动业务模块 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3941	docs/design/Core_软件设计_v2_21.md	3941	| ST-15 | CORE-SC-006 | 设备、点表、单位非法引用和边界值 | 稳定拒绝，无半初始化对象 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3942	docs/design/Core_软件设计_v2_21.md	3942	| ST-28 | CORE-SC-006 | 协议/单位/型号/业务点/点表正式配置 | 字段、全局 Hash、语义身份和关联校验一致 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	Core.TC-02	docs/design/Core_软件设计_v2_21.md	3944	10.2.2 TC-02 三工业协议真实通信、诊断与资源关闭	模块原表全部工况及反例
+TRACE	Core.L3963	docs/design/Core_软件设计_v2_21.md	3963	| ST-06 | CORE-SC-003 | ADS 连接、健康、单点读写与原生通知 | 真实能力、协议结果、句柄收敛可核对 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3964	docs/design/Core_软件设计_v2_21.md	3964	| ST-07 | CORE-SC-003 | Modbus 四区域读取与 Coil/Holding 写 | FC01～06/16 类型及回显正确 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3965	docs/design/Core_软件设计_v2_21.md	3965	| ST-08 | CORE-SC-003 | IEC104 读取、被动监听、站/组/计数器召唤 | COT/CA/IOA 关联与完成证据正确 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3966	docs/design/Core_软件设计_v2_21.md	3966	| ST-09 | CORE-SC-003 | 三协议控制超时/取消/断连 | `UNKNOWN` 与已确认失败区分，不自动重发 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3967	docs/design/Core_软件设计_v2_21.md	3967	| ST-16 | CORE-SC-007 | TCP、ICMP、端口诊断成功/失败/超时 | 结果含状态、证据、耗时单位 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3968	docs/design/Core_软件设计_v2_21.md	3968	| ST-17 | CORE-SC-007 | 防火墙证据不足 | 返回 `UNKNOWN`，不宣称可连通 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3969	docs/design/Core_软件设计_v2_21.md	3969	| ST-18 | CORE-SC-007 | 不依赖固定模板目录的协议只读诊断 | 不写入控制点，诊断 Session 独立关闭 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3970	docs/design/Core_软件设计_v2_21.md	3970	| ST-19 | CORE-SC-007 | 诊断样本量、间隔、整体 Deadline 极值 | 不越界、不泄漏资源，统计口径正确 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3971	docs/design/Core_软件设计_v2_21.md	3971	| ST-20 | CORE-SC-003 | ADS Symbol 和 Notification 点表热更新 | 原 Session 不重建，映射增量验证，句柄一致 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3972	docs/design/Core_软件设计_v2_21.md	3972	| ST-21 | CORE-SC-003 | Modbus 缓存命中、淘汰、相关点更新 | 分组正确，未受影响计划复用，输出顺序不变 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3973	docs/design/Core_软件设计_v2_21.md	3973	| ST-22 | CORE-SC-003 | IEC104 点表更新并发、Listener 队列满 | 原子映射，旧请求收敛，故障显式报告 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3974	docs/design/Core_软件设计_v2_21.md	3974	| ST-24 | CORE-SC-003 | 全协议整体 Deadline、I/O 与关闭并发 | 截止时间包含排队/子操作，原生任务安全收敛 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3975	docs/design/Core_软件设计_v2_21.md	3975	| ST-25 | CORE-SC-003 | 三协议完整点表增量更新 | 新/变/删/不变分类准确、逐点错误可见 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3976	docs/design/Core_软件设计_v2_21.md	3976	| ST-26 | CORE-SC-003 | 点表更新 NOT_READY/TIMEOUT/部分应用 | `status/applied/active_version` 真实可观察 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3977	docs/design/Core_软件设计_v2_21.md	3977	| ST-29 | CORE-SC-007 | 诊断 JSON、异常、关闭失败 | 完整字段/状态/错误码，失败仍可见 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3978	docs/design/Core_软件设计_v2_21.md	3978	| ST-31 | CORE-SC-003 | ADS Sum Read，边界值、重复测点、跨块 | 动态块数正确，逐点 BAD 与输入位置对应 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3979	docs/design/Core_软件设计_v2_21.md	3979	| ST-32 | CORE-SC-003 | ADS Sum Write 跨块部分成功/失败/未知 | 三态逐点保留，未发送范围明确，非事务 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3980	docs/design/Core_软件设计_v2_21.md	3980	| ST-33 | CORE-SC-003 | ADS Notification 按 Group/Offset/跨度编块 | 同组排序，空洞计跨度，重叠拒绝，偏移解码正确 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3981	docs/design/Core_软件设计_v2_21.md	3981	| ST-34 | CORE-SC-003 | ADS Notification 周期、队列容量与溢出 | Configuration 正式 DTO 或显式运行参数生效；队列溢出策略可观测，停止清理完整 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3982	docs/design/Core_软件设计_v2_21.md	3982	| ST-35 | CORE-SC-003 | ADS 未实现 `listen/interrogate` | 立即 `ProtocolCapabilityError`，无协议流量 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3983	docs/design/Core_软件设计_v2_21.md	3983	| ST-36 | CORE-SC-003 | Modbus `read_many` 同 Unit/区、不同 Unit/区 | 同类区间按规则合并，跨桶不合并 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3984	docs/design/Core_软件设计_v2_21.md	3984	| ST-37 | CORE-SC-003 | Modbus `read_merge_max_gap=0/2/8`、稀疏及重叠地址 | 分组跨度与空洞判断正确；不越协议/设备单帧上限 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3985	docs/design/Core_软件设计_v2_21.md	3985	| ST-38 | CORE-SC-003 | Modbus 寄存器/位请求触及上限与越限 | 合法边界成功；超限拆组或拒绝单点超限 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3986	docs/design/Core_软件设计_v2_21.md	3986	| ST-39 | CORE-SC-003 | Modbus 重复输入及缓存容量为 0/1/64 | 输出重复点保留，LRU 开关/淘汰正确 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3987	docs/design/Core_软件设计_v2_21.md	3987	| ST-40 | CORE-SC-003 | Modbus 动态调整分组/缓存参数后再次批读 | 旧受影响计划失效，新规划按参数构建，静态点表不变 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3988	docs/design/Core_软件设计_v2_21.md	3988	| ST-41 | CORE-SC-003 | Modbus FC05/06/16 回显、异常码与超时 | `CONFIRMED_SUCCESS/FAILURE/UNKNOWN` 证据正确 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3989	docs/design/Core_软件设计_v2_21.md	3989	| ST-42 | CORE-SC-003 | Modbus 未实现 `write_many/subscribe/listen/interrogate` | 全部拒绝且不产生访问流量 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3990	docs/design/Core_软件设计_v2_21.md	3990	| ST-43 | CORE-SC-003 | IEC104 `read_one` C_RD、错误 COT/CA/IOA/Type | 正确关联 Future；错误应答不污染其他请求 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3991	docs/design/Core_软件设计_v2_21.md	3991	| ST-44 | CORE-SC-003 | IEC104 `listen` 自发上送、过滤与批次质量 | 本地句柄不发送远程注册/总召；时间与质量正确 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3992	docs/design/Core_软件设计_v2_21.md	3992	| ST-45 | CORE-SC-003 | IEC104 Listener 容量动态配置、满队列与关闭 | 满队列故障隔离，句柄可确认收敛 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3993	docs/design/Core_软件设计_v2_21.md	3993	| ST-46 | CORE-SC-003 | IEC104 站召、组召、计数器召唤及多 CA | CA/组/COT/结束证据准确，分 CA 锁生效 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3994	docs/design/Core_软件设计_v2_21.md	3994	| ST-47 | CORE-SC-003 | IEC104 召唤部分完成/超时/夹杂自发上送 | partial samples 和失败原因可观察，不伪称完整 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3995	docs/design/Core_软件设计_v2_21.md	3995	| ST-48 | CORE-SC-003 | IEC104 直控、选择执行、ACT_CON/ACT_TERM | 地址并发锁、三态/未结清语义正确 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3996	docs/design/Core_软件设计_v2_21.md	3996	| ST-49 | CORE-SC-003 | IEC104 未实现 `read_many/write_many/subscribe` | 全部明确拒绝，无伪能力/多次单点回退 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3997	docs/design/Core_软件设计_v2_21.md	3997	| ST-50 | CORE-SC-003/005 | 三协议连接/关闭/健康/点表更新全操作检查 | 每种均正确报告能力，重入、故障、状态一致 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3998	docs/design/Core_软件设计_v2_21.md	3998	| ST-51 | CORE-SC-003 | 改变 ADS/Modbus/IEC104 新增配置键、非法参数 | 参数合法值生效；错误配置明确拒绝，不静默取硬编码默认 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L3999	docs/design/Core_软件设计_v2_21.md	3999	| ST-52 | CORE-SC-003/005 | 三协议批处理/推送在修改点表与 close 并发 | 当前请求持有一致快照，句柄与旧 Session 安全收敛 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4000	docs/design/Core_软件设计_v2_21.md	4000	| ST-53 | CORE-SC-003/005 | `update_point_table()` 成功、无变化、未就绪、静态错误、在线错误 | 完整校验第 8.1.1 节在线点表更新结果的字段、类型、状态和代次；原映射保留或增代正确 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4001	docs/design/Core_软件设计_v2_21.md	4001	| ST-54 | CORE-SC-003/005 | 更新提交前发生注册失败、超时、取消、清理故障 | 映射不切换；撤销预备句柄；清理不确定时报告 `FAULTED` 与残留资源 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4002	docs/design/Core_软件设计_v2_21.md	4002	| ST-55 | CORE-SC-003/005 | 更新提交后旧句柄注销失败、超时、部分资源恢复失败 | `applied=true` 和新 `active_version` 保留；`DEGRADED/FAULTED`、残留资源完整可观察，不假回滚 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4003	docs/design/Core_软件设计_v2_21.md	4003	| ST-56 | CORE-SC-003/005 | ADS 点表在线更新与 Notification 并发持续上送 | 新旧代次回调门阻断重复投递；允许可证明的短暂间隙；恢复/重试幂等，未变句柄复用 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4004	docs/design/Core_软件设计_v2_21.md	4004	| ST-57 | CORE-SC-003/005 | IEC104 Listener 与点表更新同时到达旧代次帧 | 路由与映射同代次切换；旧请求隔离，重复/迟到帧不污染当前点值 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4005	docs/design/Core_软件设计_v2_21.md	4005	| ST-58 | CORE-SC-003/005 | `active_version` 首次初始化、更新、重连、重建 Driver | 首次为 1、提交递增、无变化及重连不增代；重建后重新计数，不混用 Configuration 全局 Hash 或历史模板版本 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4006	docs/design/Core_软件设计_v2_21.md	4006	| ST-59 | CORE-SC-003 | 修改 Configuration 结构化协议选项及类型化 DTO 后检查 Driver 装配 | 正式配置字段、合法域、设备/型号配置引用和显式覆盖均生效；未进入权威 DTO 的字段须拒绝，不允许任何非正式配置源回退 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	Core.TC-03	docs/design/Core_软件设计_v2_21.md	4008	10.2.3 TC-03 横切观测非侵入和宿主运行隔离	模块原表全部工况及反例
+TRACE	Core.L4027	docs/design/Core_软件设计_v2_21.md	4027	| ST-10 | CORE-SC-004 | 开关观测后执行相同业务 | API、返回、异常一致 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4028	docs/design/Core_软件设计_v2_21.md	4028	| ST-11 | CORE-SC-004 | 并发链路关联、观测后端故障 | 无上下文串扰，出口故障不阻塞业务 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4029	docs/design/Core_软件设计_v2_21.md	4029	| ST-30 | CORE-SC-004 | 只改进程装配代码启用观测 | JSON Lines、指标和 Trace 正常，原业务不改、无重复埋点 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4030	docs/design/Core_软件设计_v2_21.md	4030	| ST-60 | CORE-SC-004 | 两次相同及冲突观测装配、gRPC 四流形态、HTTP、出口故障 | 无双重上报；冲突拒绝；Request-ID/Trace 双向传播，业务 Handler 无修改，关闭有界 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	Core.TC-04	docs/design/Core_软件设计_v2_21.md	4032	10.2.4 TC-04 宿主拥有的并发、重连、更新与退出收敛	模块原表全部工况及反例
+TRACE	Core.L4051	docs/design/Core_软件设计_v2_21.md	4051	| ST-12 | CORE-SC-005 | 线程池重复装配/冲突配置 | 幂等或明确拒绝 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4052	docs/design/Core_软件设计_v2_21.md	4052	| ST-13 | CORE-SC-005 | Watchdog 重新连接、停止、代际竞争 | 不重复重连，不由旧回调覆盖新 Session |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4053	docs/design/Core_软件设计_v2_21.md	4053	| ST-23 | CORE-SC-005 | Watchdog 连续失败、指数退避、恢复回调失败 | 两次失败才重连，按配置周期退避，不重复建链 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4054	docs/design/Core_软件设计_v2_21.md	4054	| ST-27 | CORE-SC-005 | Watchdog 重连后的缓存状态 | 不调用 `update_point_table()`；静态缓存保留，ADS 重新核符号 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	Core.CORE-UC-01	docs/design/Core_软件设计_v2_21.md	4064	| CORE-UC-01 | Python 3.11、100 台×100 点、预热 10 次、重复 100 次，分别测 DTO 创建与语义身份计算 P50/P95、峰值内存；记录 CPU 型号 | 不依赖宿主服务；同内容哈希稳定；无可信硬阈值时限时探索稳定	模块原表全部工况及反例
+DESIGN	Core.CORE-UC-03	docs/design/Core_软件设计_v2_21.md	4065	| CORE-UC-03 | 同一最小宿主业务函数执行 10,000 次，观测关闭/启用各 5 组，禁用外部出口并记录原始耗时 | 已有设计目标为启用观测后的中位总耗时增幅 ≤5%；无实测不可宣布达标，返回及异常严格不变 |	模块原表全部工况及反例
+DESIGN	Core.CORE-UC-02	docs/design/Core_软件设计_v2_21.md	4067	| CORE-UC-02 | 授权诊断端点、Deadline 极值、可观测超时及错误比例 | 只读、不扫描未授权网络、资源有界；测量耗时与能力边界，未知证据返回 UNKNOWN |	模块原表全部工况及反例
+TRACE	Core.L4077	docs/design/Core_软件设计_v2_21.md	4077	| UR-01；CORE-UR01-E01/E02 | CORE-UC-01；CORE-SC-001/002 | CORE-TC-01 | DTO、Hash、领域关系与拒绝后恢复 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4078	docs/design/Core_软件设计_v2_21.md	4078	| UR-02；CORE-UR02-E01/E02 | CORE-UC-02、CORE-UC-04；CORE-SC-003/005 | CORE-TC-02、CORE-TC-04 | 三协议能力、在线点表、未知写入与资源 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4079	docs/design/Core_软件设计_v2_21.md	4079	| UR-03；CORE-UR03-E01/E02 | CORE-UC-03；CORE-SC-004 | CORE-TC-03、CORE-TC-04 | 非侵入观测、上下文与故障隔离 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4080	docs/design/Core_软件设计_v2_21.md	4080	| UR-04；CORE-UR04-E01/E02 | CORE-UC-03、CORE-UC-04；CORE-SC-004/005 | CORE-TC-03、CORE-TC-04 | 线程、原生 I/O、重连/清理收敛 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4081	docs/design/Core_软件设计_v2_21.md	4081	| UR-05；CORE-UR05-E01/E02 | CORE-UC-01；CORE-SC-006 | CORE-TC-01 | 共享值对象、单位与类型不变量 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4082	docs/design/Core_软件设计_v2_21.md	4082	| UR-06；CORE-UR06-E01/E02 | CORE-UC-02；CORE-SC-007 | CORE-TC-02 | 授权只读诊断、错误、超时及证据 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4100	docs/design/Core_软件设计_v2_21.md	4100	| FR-01 | UR-01 | CORE-SC-001 | CORE-TC-01／ST-01、02 | 类型校验与纯对象构造 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4101	docs/design/Core_软件设计_v2_21.md	4101	| FR-02 | UR-01、05 | CORE-SC-002、006 | CORE-TC-01／ST-03、14、28 | 内容身份稳定、引用闭合 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4102	docs/design/Core_软件设计_v2_21.md	4102	| FR-03 | UR-02 | CORE-SC-003 | CORE-TC-02／ST-06～09、35、42、49 | 协议真实能力与拒绝 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4103	docs/design/Core_软件设计_v2_21.md	4103	| FR-04 | UR-03 | CORE-SC-004 | CORE-TC-03／ST-10、11、60 | 观测非侵入 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4104	docs/design/Core_软件设计_v2_21.md	4104	| FR-05 | UR-04 | CORE-SC-005 | CORE-TC-04／ST-12、13、23、27 | 显式资源管理 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4105	docs/design/Core_软件设计_v2_21.md	4105	| FR-06 | UR-05 | CORE-SC-006 | CORE-TC-01／ST-14、15 | 共享对象不变量 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4106	docs/design/Core_软件设计_v2_21.md	4106	| FR-07 | UR-06 | CORE-SC-007 | CORE-TC-02／ST-16～19、29 | 诊断只读且有证据 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4107	docs/design/Core_软件设计_v2_21.md	4107	| PR-01 | UR-02、04、06 | CORE-SC-003、005、007 | CORE-TC-02／ST-19、24；CORE-TC-04／ST-12 | 截止时间与并发上界 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4108	docs/design/Core_软件设计_v2_21.md	4108	| PR-02 | UR-03 | CORE-SC-004 | CORE-TC-03／ST-11、60 | 有界观测背压 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4109	docs/design/Core_软件设计_v2_21.md	4109	| RR-01 | UR-01 | CORE-SC-001、002 | CORE-TC-01／ST-02～05 | 拒绝不改变有效对象 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4110	docs/design/Core_软件设计_v2_21.md	4110	| RR-02 | UR-02、04 | CORE-SC-003、005 | CORE-TC-02／ST-09、53～58；CORE-TC-04／ST-13 | 未知写入及资源清理事实 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4111	docs/design/Core_软件设计_v2_21.md	4111	| RR-03 | UR-03 | CORE-SC-004 | CORE-TC-03／ST-10、11 | 后端故障隔离 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4112	docs/design/Core_软件设计_v2_21.md	4112	| SR-01 | UR-01 | CORE-SC-001、006 | CORE-TC-01／ST-02、15 | 非法输入拒绝 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4113	docs/design/Core_软件设计_v2_21.md	4113	| SR-02 | UR-03、06 | CORE-SC-004、007 | CORE-TC-02／ST-18；CORE-TC-03／ST-60 | 只读诊断与安全边界 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4114	docs/design/Core_软件设计_v2_21.md	4114	| CR-01 | UR-03 | CORE-SC-004 | CORE-TC-03／ST-10、60 | 观测可插拔与隔离 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4115	docs/design/Core_软件设计_v2_21.md	4115	| CR-02 | UR-01～06 | CORE-SC-001～007 | CORE-TC-01～04／ST-01、06、10、12 | Core 不持有业务生命周期 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4121	docs/design/Core_软件设计_v2_21.md	4121	| CORE-UR01-E01/E02 | CORE-SC-001 | CORE-TC-01／ST-02、05 | 明确拒绝，合法 DTO 重试后成功 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4122	docs/design/Core_软件设计_v2_21.md	4122	| CORE-UR02-E01/E02 | CORE-SC-003 | CORE-TC-02／ST-09、35、42、49、54、55 | 明确拒绝或 UNKNOWN；资源重新建立后恢复 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4123	docs/design/Core_软件设计_v2_21.md	4123	| CORE-UR03-E01/E02 | CORE-SC-004 | CORE-TC-03／ST-11、60 | 出口失联或装配冲突隔离，恢复后无重复日志 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4124	docs/design/Core_软件设计_v2_21.md	4124	| CORE-UR04-E01/E02 | CORE-SC-005 | CORE-TC-04／ST-12、13、23；CORE-TC-02／ST-54～58 | 失败收敛或隔离；确认清理后恢复 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4125	docs/design/Core_软件设计_v2_21.md	4125	| CORE-UR05-E01/E02 | CORE-SC-006 | CORE-TC-01／ST-14、15 | 无效值拒绝；合法领域对象可构造 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Core.L4126	docs/design/Core_软件设计_v2_21.md	4126	| CORE-UR06-E01/E02 | CORE-SC-007 | CORE-TC-02／ST-16～19、29 | 诊断失败有证据；授权端点复测 |	按原表完整展开，区分主用例、别名和专项
 DESIGN	DG.UR-01	docs/design/Data_Generator_软件设计_v2_27.md	335	| UR-01 | 模拟数据生成 | 根据场景以随机模型或简单物理模型生成符合点表的值。 | API：StartGeneration 启动指定场景；周期：运行实例每次生成周期；生命周期：显式停止时结束。 |	模块原表全部工况及反例
 DESIGN	DG.UR-02	docs/design/Data_Generator_软件设计_v2_27.md	336	| UR-02 | 历史数据重放 | 按历史时间顺序和配置倍率重新输出设备测点值。 | API：StartGeneration 绑定重放场景；周期：按历史时间差及倍率调度；状态：源读取或输出故障触发失败处理。 |	模块原表全部工况及反例
 DESIGN	DG.UR-03	docs/design/Data_Generator_软件设计_v2_27.md	337	| UR-03 | 虚拟设备数据输出 | 将模拟或重放结果经 Gateway 的正式 gRPC 接口更新虚拟变量。 | 周期：模拟/重放产生数据后；状态：Gateway 响应、故障或恢复。 |	模块原表全部工况及反例
@@ -788,106 +789,106 @@ TRACE	Deployment.L814	docs/design/Deployment_软件设计_v1_1.md	814	| 用例�
 TRACE	Deployment.L820	docs/design/Deployment_软件设计_v1_1.md	820	| 对应验收 | DEP-TC-008-01；第10.2.8节含正常、异常和恢复观测要求 |	按原表完整展开，区分主用例、别名和专项
 TRACE	Deployment.L828	docs/design/Deployment_软件设计_v1_1.md	828	| 用例、场景及关联需求 | DEP-UC-009；DEP-SC-009（正常 `DEP-SC-009-N`、异常 `DEP-SC-009-E`、恢复 `DEP-SC-009-R`）；DEP-UR-05、DEP-UR-08、DEP-UR-09 |	按原表完整展开，区分主用例、别名和专项
 TRACE	Deployment.L834	docs/design/Deployment_软件设计_v1_1.md	834	| 对应验收 | DEP-TC-009-01；第10.2.9节含正常、异常和恢复观测要求 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	Deployment.DEP-TC-001-01	docs/design/Deployment_软件设计_v1_1.md	1346	10.2.1 DEP-TC-001-01（DEP-UC-001）	模块原表全部工况及反例
-TRACE	Deployment.L1352	docs/design/Deployment_软件设计_v1_1.md	1352	| 用例及关联需求 | **DEP-UC-001 / DEP-TC-001-01**；DEP-UR-01、DEP-UR-02、DEP-UR-03、DEP-UR-08 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Deployment.L1355	docs/design/Deployment_软件设计_v1_1.md	1355	| 工况与输入 | DEP-SC-001-N/E/R； Ubuntu 裸机准备、Docker/Compose 安装、完整发行包校验；正常合法输入、边界值、非法输入、断连及恢复均需执行 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	Deployment.DEP-TC-002-01	docs/design/Deployment_软件设计_v1_1.md	1360	10.2.2 DEP-TC-002-01（DEP-UC-002）	模块原表全部工况及反例
-TRACE	Deployment.L1366	docs/design/Deployment_软件设计_v1_1.md	1366	| 用例及关联需求 | **DEP-UC-002 / DEP-TC-002-01**；DEP-UR-03、DEP-UR-08 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Deployment.L1369	docs/design/Deployment_软件设计_v1_1.md	1369	| 工况与输入 | DEP-SC-002-N/E/R； 创建 bridge、G1 plant_control 与 G2 device_field macvlan；正常合法输入、边界值、非法输入、断连及恢复均需执行 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	Deployment.DEP-TC-003-01	docs/design/Deployment_软件设计_v1_1.md	1374	10.2.3 DEP-TC-003-01（DEP-UC-003）	模块原表全部工况及反例
-TRACE	Deployment.L1380	docs/design/Deployment_软件设计_v1_1.md	1380	| 用例及关联需求 | **DEP-UC-003 / DEP-TC-003-01**；DEP-UR-05、DEP-UR-07、DEP-UR-08 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Deployment.L1383	docs/design/Deployment_软件设计_v1_1.md	1383	| 工况与输入 | DEP-SC-003-N/E/R； Configuration 独立启动、SQLite seed 初始化及健康验证；正常合法输入、边界值、非法输入、断连及恢复均需执行 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	Deployment.DEP-TC-004-01	docs/design/Deployment_软件设计_v1_1.md	1388	10.2.4 DEP-TC-004-01（DEP-UC-004）	模块原表全部工况及反例
-TRACE	Deployment.L1394	docs/design/Deployment_软件设计_v1_1.md	1394	| 用例及关联需求 | **DEP-UC-004 / DEP-TC-004-01**；DEP-UR-04、DEP-UR-06 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Deployment.L1397	docs/design/Deployment_软件设计_v1_1.md	1397	| 工况与输入 | DEP-SC-004-N/E/R； 手动 Compose 与 CLI 选择性启动相同业务集；正常合法输入、边界值、非法输入、断连及恢复均需执行 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	Deployment.DEP-TC-005-01	docs/design/Deployment_软件设计_v1_1.md	1402	10.2.5 DEP-TC-005-01（DEP-UC-005）	模块原表全部工况及反例
-TRACE	Deployment.L1408	docs/design/Deployment_软件设计_v1_1.md	1408	| 用例及关联需求 | **DEP-UC-005 / DEP-TC-005-01**；DEP-UR-02、DEP-UR-05、DEP-UR-08 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Deployment.L1411	docs/design/Deployment_软件设计_v1_1.md	1411	| 工况与输入 | DEP-SC-005-N/E/R； 升级、备份、恢复和选择性删除；故障/恢复的注入持续时间、观察窗口在用例配置中记录；正常合法输入、边界值、非法输入、断连及恢复均需执行 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	Deployment.DEP-TC-006-01	docs/design/Deployment_软件设计_v1_1.md	1416	10.2.6 DEP-TC-006-01（DEP-UC-006）	模块原表全部工况及反例
-TRACE	Deployment.L1422	docs/design/Deployment_软件设计_v1_1.md	1422	| 用例及关联需求 | **DEP-UC-006 / DEP-TC-006-01**；DEP-UR-01、DEP-UR-02、DEP-UR-08 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Deployment.L1425	docs/design/Deployment_软件设计_v1_1.md	1425	| 工况与输入 | DEP-SC-006-N/E/R； 发行包生成、镜像构建、Compose 静态解析；正常合法输入、边界值、非法输入、断连及恢复均需执行 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	Deployment.DEP-TC-007-01	docs/design/Deployment_软件设计_v1_1.md	1430	10.2.7 DEP-TC-007-01（DEP-UC-007）	模块原表全部工况及反例
-TRACE	Deployment.L1436	docs/design/Deployment_软件设计_v1_1.md	1436	| 用例及关联需求 | **DEP-UC-007 / DEP-TC-007-01**；DEP-UR-08、DEP-UR-09 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Deployment.L1439	docs/design/Deployment_软件设计_v1_1.md	1439	| 工况与输入 | DEP-SC-007-N/E/R； DCEMS 外部系统边界及许可缺失；外部 Vendor 镜像、有效/无效许可与部署命令；故障/恢复的注入持续时间、观察窗口在用例配置中记录；正常合法输入、边界值、非法输入、断连及恢复均需执行 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	Deployment.DEP-TC-008-01	docs/design/Deployment_软件设计_v1_1.md	1444	10.2.8 DEP-TC-008-01（DEP-UC-008）	模块原表全部工况及反例
-TRACE	Deployment.L1450	docs/design/Deployment_软件设计_v1_1.md	1450	| 用例及关联需求 | **DEP-UC-008 / DEP-TC-008-01**；DEP-UR-03、DEP-UR-04、DEP-UR-05、DEP-UR-08 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Deployment.L1453	docs/design/Deployment_软件设计_v1_1.md	1453	| 工况与输入 | DEP-SC-008-N/E/R； 部署前置校验及失败回滚；非法镜像、网段冲突、缺失依赖；正常合法输入、边界值、非法输入、断连及恢复均需执行 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	Deployment.DEP-TC-009-01	docs/design/Deployment_软件设计_v1_1.md	1458	10.2.9 DEP-TC-009-01（DEP-UC-009）	模块原表全部工况及反例
-TRACE	Deployment.L1464	docs/design/Deployment_软件设计_v1_1.md	1464	| 用例及关联需求 | **DEP-UC-009 / DEP-TC-009-01**；DEP-UR-05、DEP-UR-08、DEP-UR-09 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Deployment.L1467	docs/design/Deployment_软件设计_v1_1.md	1467	| 工况与输入 | DEP-SC-009-N/E/R； EnergyManager 独立业务角色部署、配置及实际控制闭环；正常合法输入、边界值、非法输入、断连及恢复均需执行 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	Deployment.DEP-TC-010-01	docs/design/Deployment_软件设计_v1_1.md	1472	10.2.10 DEP-TC-010-01（DEP-UC-010）	模块原表全部工况及反例
-TRACE	Deployment.L1476	docs/design/Deployment_软件设计_v1_1.md	1476	| DEP-SC-010-N | CLI 与 Deployment Application 调用同一 `up/validate/plan/operate_service/status/down`，Docker 实际 Service ID 和 Hash 等价 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Deployment.L1477	docs/design/Deployment_软件设计_v1_1.md	1477	| DEP-SC-010-E | 错误项目、非法服务、重复 ID、错误 Gateway 网络、Symlink、漂移 Hash、Compose 非零退出均拒绝，并保留原退出码 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Deployment.L1478	docs/design/Deployment_软件设计_v1_1.md	1478	| DEP-SC-010-R | 解除外部故障后重新配置预检，成功复用原容器（`--no-recreate`）；保留卷、Configuration 和 Vendor |	按原表完整展开，区分主用例、别名和专项
-TRACE	Deployment.L1515	docs/design/Deployment_软件设计_v1_1.md	1515	| DEP-UR-01 | DEP-UC-001、DEP-UC-006 | DEP-SC-001、DEP-SC-006 | DEP-TC-001-01、DEP-TC-006-01 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Deployment.L1516	docs/design/Deployment_软件设计_v1_1.md	1516	| DEP-UR-02 | DEP-UC-001、DEP-UC-005、DEP-UC-006 | DEP-SC-001、DEP-SC-005、DEP-SC-006 | DEP-TC-001-01、DEP-TC-005-01、DEP-TC-006-01 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Deployment.L1517	docs/design/Deployment_软件设计_v1_1.md	1517	| DEP-UR-03 | DEP-UC-001、DEP-UC-002、DEP-UC-008 | DEP-SC-001、DEP-SC-002、DEP-SC-008 | DEP-TC-001-01、DEP-TC-002-01、DEP-TC-008-01 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Deployment.L1518	docs/design/Deployment_软件设计_v1_1.md	1518	| DEP-UR-04 | DEP-UC-004、DEP-UC-008 | DEP-SC-004、DEP-SC-008 | DEP-TC-004-01、DEP-TC-008-01 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Deployment.L1519	docs/design/Deployment_软件设计_v1_1.md	1519	| DEP-UR-05 | DEP-UC-003、DEP-UC-005、DEP-UC-008、DEP-UC-009 | DEP-SC-003、DEP-SC-005、DEP-SC-008、DEP-SC-009 | DEP-TC-003-01、DEP-TC-005-01、DEP-TC-008-01、DEP-TC-009-01 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Deployment.L1520	docs/design/Deployment_软件设计_v1_1.md	1520	| DEP-UR-06 | DEP-UC-004 | DEP-SC-004 | DEP-TC-004-01 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Deployment.L1521	docs/design/Deployment_软件设计_v1_1.md	1521	| DEP-UR-07 | DEP-UC-003 | DEP-SC-003 | DEP-TC-003-01 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Deployment.L1522	docs/design/Deployment_软件设计_v1_1.md	1522	| DEP-UR-08 | DEP-UC-001、DEP-UC-002、DEP-UC-003、DEP-UC-005、DEP-UC-006、DEP-UC-007、DEP-UC-008、DEP-UC-009 | DEP-SC-001、DEP-SC-002、DEP-SC-003、DEP-SC-005、DEP-SC-006、DEP-SC-007、	按原表完整展开，区分主用例、别名和专项
-TRACE	Deployment.L1523	docs/design/Deployment_软件设计_v1_1.md	1523	| DEP-UR-09 | DEP-UC-007、DEP-UC-009 | DEP-SC-007、DEP-SC-009 | DEP-TC-007-01、DEP-TC-009-01 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Deployment.L1525	docs/design/Deployment_软件设计_v1_1.md	1525	| DEP-UR-10 | DEP-UC-010 | DEP-SC-010-N/E/R | DEP-TC-010-01 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	EE.UR-01	docs/design/EnergyEvaluator_软件设计_v1_2.md	262	1.1.1 UR-01 发布评价依据与任务	模块原表全部工况及反例
-TRACE	EE.L312	docs/design/EnergyEvaluator_软件设计_v1_2.md	312	| UR-01-E01 | 业务约束 | 绑定单位不相容或生效区间重叠 | 拒绝整份候选，继续使用旧配置 | 纠正绑定或区间后重新加载 | UC-01-S02/S03 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	EE.UR-02	docs/design/EnergyEvaluator_软件设计_v1_2.md	314	1.1.2 UR-02 识别自然阶跃与试验响应	模块原表全部工况及反例
-TRACE	EE.L364	docs/design/EnergyEvaluator_软件设计_v1_2.md	364	| UR-02-E01 | 业务约束 | 风速质量无效或观察中断 | 保留候选，受影响指标不可判 | 新连续窗口重新满足条件 | UC-02-S02/S03 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	EE.UR-03	docs/design/EnergyEvaluator_软件设计_v1_2.md	366	1.1.3 UR-03 连续跟踪与考核	模块原表全部工况及反例
-TRACE	EE.L416	docs/design/EnergyEvaluator_软件设计_v1_2.md	416	| UR-03-E01 | 业务约束 | 计量缺失或费用依据不全 | 保留时段，缺项留空并标原因 | 取得同一期间有效计量与单价后复算 | UC-03-S02/S03 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	EE.UR-04	docs/design/EnergyEvaluator_软件设计_v1_2.md	418	1.1.4 UR-04 历史重算与性能比较	模块原表全部工况及反例
-TRACE	EE.L468	docs/design/EnergyEvaluator_软件设计_v1_2.md	468	| UR-04-E01 | 业务约束 | Storage 离线或关键控制量已过期 | 拒绝缺证范围，提供可用摘要 | 恢复历史覆盖并提交新批次 | UC-04-S02/S03 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	EE.UR-05	docs/design/EnergyEvaluator_软件设计_v1_2.md	470	1.1.5 UR-05 复核事件与查询证据	模块原表全部工况及反例
-TRACE	EE.L520	docs/design/EnergyEvaluator_软件设计_v1_2.md	520	| UR-05-E01 | 业务约束 | 并发复核基准已变化或越权 | 拒绝追加，记录拒绝原因 | 刷新最新复核或重新授权 | UC-05-S02/S03 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	EE.UC-01	docs/design/EnergyEvaluator_软件设计_v1_2.md	599	2.2.1 UC-01 发布评价依据与任务	模块原表全部工况及反例
-TRACE	EE.L607	docs/design/EnergyEvaluator_软件设计_v1_2.md	607	| UC-01-S01 | 验证绑定与规则类型通过 | 切换不可变规则快照，输出各任务生效范围与依据版本 | FR-01 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EE.L608	docs/design/EnergyEvaluator_软件设计_v1_2.md	608	| UC-01-S02 | 绑定单位不相容或生效区间重叠 | 拒绝整份候选，继续使用旧配置 | UR-01-E01 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EE.L609	docs/design/EnergyEvaluator_软件设计_v1_2.md	609	| UC-01-S03 | 纠正绑定或区间后重新加载 | 重新验证绑定与规则类型，按新证据处理并保留失败记录 | RR-01 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	EE.UC-02	docs/design/EnergyEvaluator_软件设计_v1_2.md	611	2.2.2 UC-02 识别自然阶跃与试验响应	模块原表全部工况及反例
-TRACE	EE.L619	docs/design/EnergyEvaluator_软件设计_v1_2.md	619	| UC-02-S01 | 定位指令变化与前置基线通过 | 逐对象计算响应并分类，输出阶跃、观测窗口、可用指标与失败原因 | FR-02 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EE.L620	docs/design/EnergyEvaluator_软件设计_v1_2.md	620	| UC-02-S02 | 风速质量无效或观察中断 | 保留候选，受影响指标不可判 | UR-02-E01 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EE.L621	docs/design/EnergyEvaluator_软件设计_v1_2.md	621	| UC-02-S03 | 新连续窗口重新满足条件 | 重新定位指令变化与前置基线，按新证据处理并保留失败记录 | RR-01 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	EE.UC-03	docs/design/EnergyEvaluator_软件设计_v1_2.md	623	2.2.3 UC-03 连续跟踪与考核	模块原表全部工况及反例
-TRACE	EE.L631	docs/design/EnergyEvaluator_软件设计_v1_2.md	631	| UC-03-S01 | 确定适用条款与时间窗通过 | 累计偏差并结转期间结果，输出时段、实际电量、偏差电量与预计费用 | FR-03 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EE.L632	docs/design/EnergyEvaluator_软件设计_v1_2.md	632	| UC-03-S02 | 计量缺失或费用依据不全 | 保留时段，缺项留空并标原因 | UR-03-E01 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EE.L633	docs/design/EnergyEvaluator_软件设计_v1_2.md	633	| UC-03-S03 | 取得同一期间有效计量与单价后复算 | 重新确定适用条款与时间窗，按新证据处理并保留失败记录 | RR-01 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	EE.UC-04	docs/design/EnergyEvaluator_软件设计_v1_2.md	635	2.2.4 UC-04 历史重算与性能比较	模块原表全部工况及反例
-TRACE	EE.L643	docs/design/EnergyEvaluator_软件设计_v1_2.md	643	| UC-04-S01 | 检查授权、历史覆盖与计算预算通过 | 重放并生成独立计算批次，输出原始及重算指标、差异与工况分层统计 | FR-04 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EE.L644	docs/design/EnergyEvaluator_软件设计_v1_2.md	644	| UC-04-S02 | Storage 离线或关键控制量已过期 | 拒绝缺证范围，提供可用摘要 | UR-04-E01 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EE.L645	docs/design/EnergyEvaluator_软件设计_v1_2.md	645	| UC-04-S03 | 恢复历史覆盖并提交新批次 | 重新检查授权、历史覆盖与计算预算，按新证据处理并保留失败记录 | RR-01 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	EE.UC-05	docs/design/EnergyEvaluator_软件设计_v1_2.md	647	2.2.5 UC-05 复核事件与查询证据	模块原表全部工况及反例
-TRACE	EE.L655	docs/design/EnergyEvaluator_软件设计_v1_2.md	655	| UC-05-S01 | 核验角色及前次复核标识通过 | 追加复核结论并按权限查询，输出原判、复核链与有效结论 | FR-05 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EE.L656	docs/design/EnergyEvaluator_软件设计_v1_2.md	656	| UC-05-S02 | 并发复核基准已变化或越权 | 拒绝追加，记录拒绝原因 | UR-05-E01 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EE.L657	docs/design/EnergyEvaluator_软件设计_v1_2.md	657	| UC-05-S03 | 刷新最新复核或重新授权 | 重新核验角色及前次复核标识，按新证据处理并保留失败记录 | RR-01 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	EE.TC-01	docs/design/EnergyEvaluator_软件设计_v1_2.md	1428	| TC-01 | 同一依据下同一条款的两个版本在零点相接，另一次让旧版多覆盖 1 ms | 零点只命中新版。重叠候选整体拒绝，活动摘要不变 |	模块原表全部工况及反例
-DESIGN	EE.TC-02	docs/design/EnergyEvaluator_软件设计_v1_2.md	1430	| TC-02 | 10 Hz、连续风稳、阶跃保持 20.0 s 与 20.1 s，均使用默认门槛 | 前者不入选，后者入选，起点均为指令变化时刻 |	模块原表全部工况及反例
-DESIGN	EE.TC-03	docs/design/EnergyEvaluator_软件设计_v1_2.md	1433	| TC-03 | 目标 10 MW，实测恒为 12 MW，正容差 1 MW，从月末 23 时 50 分持续到次月 0 时 20 分，无缺口，允许功率积分 | 实际电量估算分别为 2 和 4 MWh，正偏差共 1 MWh，带外共 0.5 MWh，违规时长分	模块原表全部工况及反例
-DESIGN	EE.TC-04	docs/design/EnergyEvaluator_软件设计_v1_2.md	1436	| TC-04 | 同一批次启动回执丢失，以原启动请求 ID 查证后再提交相同请求 | 仅一个批次。不同载荷复用原 ID 被拒，在线位点不变 |	模块原表全部工况及反例
-DESIGN	EE.TC-05	docs/design/EnergyEvaluator_软件设计_v1_2.md	1438	| TC-05 | 同一结果两个首条复核并发，成功方再用原请求重试 | 链上仅一条，重试返回原回执，另一方冲突，原判不变 |	模块原表全部工况及反例
-TRACE	EE.L1446	docs/design/EnergyEvaluator_软件设计_v1_2.md	1446	| UC-01-S01 | 相邻规则区间交界前后各触发一次 | 各事件只绑定一个版本，旧事件快照保持不变 | 事件时标与依据摘要 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EE.L1447	docs/design/EnergyEvaluator_软件设计_v1_2.md	1447	| UC-01-S02 | 同一范围版本重叠或绑定单位不兼容 | 整批拒绝，活动快照不变 | 冲突字段及前后摘要 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EE.L1448	docs/design/EnergyEvaluator_软件设计_v1_2.md	1448	| UC-01-S03 | 消除重叠并校正单位后加载 | 新事件使用纠正版本，失败记录仍可查 | 加载回执与事件引用 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EE.L1456	docs/design/EnergyEvaluator_软件设计_v1_2.md	1456	| UC-02-S01 | 阶跃保持与风稳同时达到 20 秒，再延长一个采样间隔 | 边界不入选，超过后按全场和各机组分别评价，完整观察无响应判超时 | 基线与逐对象窗口 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EE.L1457	docs/design/EnergyEvaluator_软件设计_v1_2.md	1457	| UC-02-S02 | 单台反馈缺样或风速质量失效 | 受影响指标不可判，不将缺样计作超时 | 质量标识与原因 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EE.L1458	docs/design/EnergyEvaluator_软件设计_v1_2.md	1458	| UC-02-S03 | 质量恢复后重新形成完整连续窗口 | 只用新窗口评价，不跨缺口拼接 | 窗口起止与样本数 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EE.L1466	docs/design/EnergyEvaluator_软件设计_v1_2.md	1466	| UC-03-S01 | 两条款同时命中跨月连续超限 | 同一事件跨月分摊守恒，重叠时长去重 | 分段电量与月汇总 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EE.L1467	docs/design/EnergyEvaluator_软件设计_v1_2.md	1467	| UC-03-S02 | 移除单价或部分计量 | 保留区间，缺失项及依赖值为空，不填零 | 缺证原因与已知指标 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EE.L1468	docs/design/EnergyEvaluator_软件设计_v1_2.md	1468	| UC-03-S03 | 补齐计量和单价后依法定或合同口径重算 | 生成新批次，原缺证结果保留，汇总不重复 | 批次差异与汇总 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EE.L1476	docs/design/EnergyEvaluator_软件设计_v1_2.md	1476	| UC-04-S01 | 相同版本和输入分别重算两次 | 指标一致，在线游标不动 | 输入摘要与批次 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EE.L1477	docs/design/EnergyEvaluator_软件设计_v1_2.md	1477	| UC-04-S02 | 中断 Storage 或移除关键控制证据 | 摘要仍可读，缺证范围禁止完整复算 | 覆盖检查和拒绝原因 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EE.L1478	docs/design/EnergyEvaluator_软件设计_v1_2.md	1478	| UC-04-S03 | 恢复覆盖后提交新批次 | 独立输出差异，不覆盖在线结果 | 新旧批次及游标 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EE.L1486	docs/design/EnergyEvaluator_软件设计_v1_2.md	1486	| UC-05-S01 | 有权限用户按最新复核标识提交 | 仅追加一条，原判可读 | 复核链和有效结论 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EE.L1487	docs/design/EnergyEvaluator_软件设计_v1_2.md	1487	| UC-05-S02 | 并发使用同一基准并尝试跨场读取 | 并发仅一次成功，跨场不返回业务数据 | 冲突记录和授权结果 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EE.L1488	docs/design/EnergyEvaluator_软件设计_v1_2.md	1488	| UC-05-S03 | 重新读取链尾，经授权提交新结论 | 按最新基准追加，保留历次结论 | 链尾及前次标识 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	EE.TC-06	docs/design/EnergyEvaluator_软件设计_v1_2.md	1496	| TC-06 | 固定资源记录基线，逐级增加对象与请求并测队列峰值 | 30 台设备各 10 个业务点、10 Hz 连续 10 分钟，无源缺口时输入计数守恒，队列不溢出，记录从观察窗闭合到结果提交的 P99 时延。该负载用作初始探索工况，验收上限按第 1	模块原表全部工况及反例
-DESIGN	EE.TC-07	docs/design/EnergyEvaluator_软件设计_v1_2.md	1497	| TC-07 | 终止进程并制造断线，在已提交与未提交边界恢复 | 已提交事件重启零重复，未证实连续的区间零跨段判定，无 Storage 时在线任务继续 |	模块原表全部工况及反例
-DESIGN	EE.TC-08	docs/design/EnergyEvaluator_软件设计_v1_2.md	1498	| TC-08 | 撤销权限、伪造跨场请求并检查所有下游副作用 | 只读数据源，未授权对象零泄露，所有 EE 路径向 Commander 和 EM 发送的控制请求数为零 |	模块原表全部工况及反例
-DESIGN	EE.TC-09	docs/design/EnergyEvaluator_软件设计_v1_2.md	1499	| TC-09 | 按请求标识对照入口、存储与查询结果 | 每次判定可回溯到事件、规则与算法版本、来源、质量和实际生效配置，缺项不得生成确定结论 |	模块原表全部工况及反例
-TRACE	EE.L1511	docs/design/EnergyEvaluator_软件设计_v1_2.md	1511	| UR-01、FR-01 | BR-01、UR-01-E01 | UC-01-S01 至 S03 | TC-01 | 各任务生效范围与依据版本 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EE.L1512	docs/design/EnergyEvaluator_软件设计_v1_2.md	1512	| UR-02、FR-02 | BR-02、UR-02-E01 | UC-02-S01 至 S03 | TC-02 | 阶跃、观测窗口、可用指标与失败原因 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EE.L1513	docs/design/EnergyEvaluator_软件设计_v1_2.md	1513	| UR-03、FR-03 | BR-03、UR-03-E01 | UC-03-S01 至 S03 | TC-03 | 时段、实际电量、偏差电量与预计费用 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EE.L1514	docs/design/EnergyEvaluator_软件设计_v1_2.md	1514	| UR-04、FR-04 | BR-04、UR-04-E01 | UC-04-S01 至 S03 | TC-04 | 原始及重算指标、差异与工况分层统计 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EE.L1515	docs/design/EnergyEvaluator_软件设计_v1_2.md	1515	| UR-05、FR-05 | BR-05、UR-05-E01 | UC-05-S01 至 S03 | TC-05 | 原判、复核链与有效结论 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	Deployment.DEP-TC-001-01	docs/design/Deployment_软件设计_v1_1.md	1348	10.2.1 DEP-TC-001-01（DEP-UC-001）	模块原表全部工况及反例
+TRACE	Deployment.L1354	docs/design/Deployment_软件设计_v1_1.md	1354	| 用例及关联需求 | **DEP-UC-001 / DEP-TC-001-01**；DEP-UR-01、DEP-UR-02、DEP-UR-03、DEP-UR-08 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Deployment.L1357	docs/design/Deployment_软件设计_v1_1.md	1357	| 工况与输入 | DEP-SC-001-N/E/R； Ubuntu 裸机准备、Docker/Compose 安装、完整发行包校验；正常合法输入、边界值、非法输入、断连及恢复均需执行 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	Deployment.DEP-TC-002-01	docs/design/Deployment_软件设计_v1_1.md	1362	10.2.2 DEP-TC-002-01（DEP-UC-002）	模块原表全部工况及反例
+TRACE	Deployment.L1368	docs/design/Deployment_软件设计_v1_1.md	1368	| 用例及关联需求 | **DEP-UC-002 / DEP-TC-002-01**；DEP-UR-03、DEP-UR-08 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Deployment.L1371	docs/design/Deployment_软件设计_v1_1.md	1371	| 工况与输入 | DEP-SC-002-N/E/R； 创建 bridge、G1 plant_control 与 G2 device_field macvlan；正常合法输入、边界值、非法输入、断连及恢复均需执行 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	Deployment.DEP-TC-003-01	docs/design/Deployment_软件设计_v1_1.md	1376	10.2.3 DEP-TC-003-01（DEP-UC-003）	模块原表全部工况及反例
+TRACE	Deployment.L1382	docs/design/Deployment_软件设计_v1_1.md	1382	| 用例及关联需求 | **DEP-UC-003 / DEP-TC-003-01**；DEP-UR-05、DEP-UR-07、DEP-UR-08 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Deployment.L1385	docs/design/Deployment_软件设计_v1_1.md	1385	| 工况与输入 | DEP-SC-003-N/E/R； Configuration 独立启动、SQLite seed 初始化及健康验证；正常合法输入、边界值、非法输入、断连及恢复均需执行 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	Deployment.DEP-TC-004-01	docs/design/Deployment_软件设计_v1_1.md	1390	10.2.4 DEP-TC-004-01（DEP-UC-004）	模块原表全部工况及反例
+TRACE	Deployment.L1396	docs/design/Deployment_软件设计_v1_1.md	1396	| 用例及关联需求 | **DEP-UC-004 / DEP-TC-004-01**；DEP-UR-04、DEP-UR-06 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Deployment.L1399	docs/design/Deployment_软件设计_v1_1.md	1399	| 工况与输入 | DEP-SC-004-N/E/R； 手动 Compose 与 CLI 选择性启动相同业务集；正常合法输入、边界值、非法输入、断连及恢复均需执行 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	Deployment.DEP-TC-005-01	docs/design/Deployment_软件设计_v1_1.md	1404	10.2.5 DEP-TC-005-01（DEP-UC-005）	模块原表全部工况及反例
+TRACE	Deployment.L1410	docs/design/Deployment_软件设计_v1_1.md	1410	| 用例及关联需求 | **DEP-UC-005 / DEP-TC-005-01**；DEP-UR-02、DEP-UR-05、DEP-UR-08 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Deployment.L1413	docs/design/Deployment_软件设计_v1_1.md	1413	| 工况与输入 | DEP-SC-005-N/E/R； 升级、备份、恢复和选择性删除；故障/恢复的注入持续时间、观察窗口在用例配置中记录；正常合法输入、边界值、非法输入、断连及恢复均需执行 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	Deployment.DEP-TC-006-01	docs/design/Deployment_软件设计_v1_1.md	1418	10.2.6 DEP-TC-006-01（DEP-UC-006）	模块原表全部工况及反例
+TRACE	Deployment.L1424	docs/design/Deployment_软件设计_v1_1.md	1424	| 用例及关联需求 | **DEP-UC-006 / DEP-TC-006-01**；DEP-UR-01、DEP-UR-02、DEP-UR-08 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Deployment.L1427	docs/design/Deployment_软件设计_v1_1.md	1427	| 工况与输入 | DEP-SC-006-N/E/R； 发行包生成、镜像构建、Compose 静态解析；正常合法输入、边界值、非法输入、断连及恢复均需执行 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	Deployment.DEP-TC-007-01	docs/design/Deployment_软件设计_v1_1.md	1432	10.2.7 DEP-TC-007-01（DEP-UC-007）	模块原表全部工况及反例
+TRACE	Deployment.L1438	docs/design/Deployment_软件设计_v1_1.md	1438	| 用例及关联需求 | **DEP-UC-007 / DEP-TC-007-01**；DEP-UR-08、DEP-UR-09 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Deployment.L1441	docs/design/Deployment_软件设计_v1_1.md	1441	| 工况与输入 | DEP-SC-007-N/E/R； DCEMS 外部系统边界及许可缺失；外部 Vendor 镜像、有效/无效许可与部署命令；故障/恢复的注入持续时间、观察窗口在用例配置中记录；正常合法输入、边界值、非法输入、断连及恢复均需执行 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	Deployment.DEP-TC-008-01	docs/design/Deployment_软件设计_v1_1.md	1446	10.2.8 DEP-TC-008-01（DEP-UC-008）	模块原表全部工况及反例
+TRACE	Deployment.L1452	docs/design/Deployment_软件设计_v1_1.md	1452	| 用例及关联需求 | **DEP-UC-008 / DEP-TC-008-01**；DEP-UR-03、DEP-UR-04、DEP-UR-05、DEP-UR-08 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Deployment.L1455	docs/design/Deployment_软件设计_v1_1.md	1455	| 工况与输入 | DEP-SC-008-N/E/R； 部署前置校验及失败回滚；非法镜像、网段冲突、缺失依赖；正常合法输入、边界值、非法输入、断连及恢复均需执行 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	Deployment.DEP-TC-009-01	docs/design/Deployment_软件设计_v1_1.md	1460	10.2.9 DEP-TC-009-01（DEP-UC-009）	模块原表全部工况及反例
+TRACE	Deployment.L1466	docs/design/Deployment_软件设计_v1_1.md	1466	| 用例及关联需求 | **DEP-UC-009 / DEP-TC-009-01**；DEP-UR-05、DEP-UR-08、DEP-UR-09 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Deployment.L1469	docs/design/Deployment_软件设计_v1_1.md	1469	| 工况与输入 | DEP-SC-009-N/E/R； EnergyManager 独立业务角色部署、配置及实际控制闭环；正常合法输入、边界值、非法输入、断连及恢复均需执行 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	Deployment.DEP-TC-010-01	docs/design/Deployment_软件设计_v1_1.md	1474	10.2.10 DEP-TC-010-01（DEP-UC-010）	模块原表全部工况及反例
+TRACE	Deployment.L1478	docs/design/Deployment_软件设计_v1_1.md	1478	| DEP-SC-010-N | CLI 与 Deployment Application 调用同一 `up/validate/plan/operate_service/status/down`，Docker 实际 Service ID 和 Hash 等价 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Deployment.L1479	docs/design/Deployment_软件设计_v1_1.md	1479	| DEP-SC-010-E | 错误项目、非法服务、重复 ID、错误 Gateway 网络、Symlink、漂移 Hash、Compose 非零退出均拒绝，并保留原退出码 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Deployment.L1480	docs/design/Deployment_软件设计_v1_1.md	1480	| DEP-SC-010-R | 解除外部故障后重新配置预检，成功复用原容器（`--no-recreate`）；保留卷、Configuration 和 Vendor |	按原表完整展开，区分主用例、别名和专项
+TRACE	Deployment.L1517	docs/design/Deployment_软件设计_v1_1.md	1517	| DEP-UR-01 | DEP-UC-001、DEP-UC-006 | DEP-SC-001、DEP-SC-006 | DEP-TC-001-01、DEP-TC-006-01 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Deployment.L1518	docs/design/Deployment_软件设计_v1_1.md	1518	| DEP-UR-02 | DEP-UC-001、DEP-UC-005、DEP-UC-006 | DEP-SC-001、DEP-SC-005、DEP-SC-006 | DEP-TC-001-01、DEP-TC-005-01、DEP-TC-006-01 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Deployment.L1519	docs/design/Deployment_软件设计_v1_1.md	1519	| DEP-UR-03 | DEP-UC-001、DEP-UC-002、DEP-UC-008 | DEP-SC-001、DEP-SC-002、DEP-SC-008 | DEP-TC-001-01、DEP-TC-002-01、DEP-TC-008-01 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Deployment.L1520	docs/design/Deployment_软件设计_v1_1.md	1520	| DEP-UR-04 | DEP-UC-004、DEP-UC-008 | DEP-SC-004、DEP-SC-008 | DEP-TC-004-01、DEP-TC-008-01 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Deployment.L1521	docs/design/Deployment_软件设计_v1_1.md	1521	| DEP-UR-05 | DEP-UC-003、DEP-UC-005、DEP-UC-008、DEP-UC-009 | DEP-SC-003、DEP-SC-005、DEP-SC-008、DEP-SC-009 | DEP-TC-003-01、DEP-TC-005-01、DEP-TC-008-01、DEP-TC-009-01 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Deployment.L1522	docs/design/Deployment_软件设计_v1_1.md	1522	| DEP-UR-06 | DEP-UC-004 | DEP-SC-004 | DEP-TC-004-01 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Deployment.L1523	docs/design/Deployment_软件设计_v1_1.md	1523	| DEP-UR-07 | DEP-UC-003 | DEP-SC-003 | DEP-TC-003-01 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Deployment.L1524	docs/design/Deployment_软件设计_v1_1.md	1524	| DEP-UR-08 | DEP-UC-001、DEP-UC-002、DEP-UC-003、DEP-UC-005、DEP-UC-006、DEP-UC-007、DEP-UC-008、DEP-UC-009 | DEP-SC-001、DEP-SC-002、DEP-SC-003、DEP-SC-005、DEP-SC-006、DEP-SC-007、	按原表完整展开，区分主用例、别名和专项
+TRACE	Deployment.L1525	docs/design/Deployment_软件设计_v1_1.md	1525	| DEP-UR-09 | DEP-UC-007、DEP-UC-009 | DEP-SC-007、DEP-SC-009 | DEP-TC-007-01、DEP-TC-009-01 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Deployment.L1527	docs/design/Deployment_软件设计_v1_1.md	1527	| DEP-UR-10 | DEP-UC-010 | DEP-SC-010-N/E/R | DEP-TC-010-01 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	EE.UR-01	docs/design/EnergyEvaluator_软件设计_v1_3.md	262	1.1.1 UR-01 发布评价依据与任务	模块原表全部工况及反例
+TRACE	EE.L312	docs/design/EnergyEvaluator_软件设计_v1_3.md	312	| UR-01-E01 | 业务约束 | 绑定单位不相容或生效区间重叠 | 拒绝整份候选，继续使用旧配置 | 纠正绑定或区间后重新加载 | UC-01-S02/S03 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	EE.UR-02	docs/design/EnergyEvaluator_软件设计_v1_3.md	314	1.1.2 UR-02 识别自然阶跃与试验响应	模块原表全部工况及反例
+TRACE	EE.L364	docs/design/EnergyEvaluator_软件设计_v1_3.md	364	| UR-02-E01 | 业务约束 | 风速质量无效或观察中断 | 保留候选，受影响指标不可判 | 新连续窗口重新满足条件 | UC-02-S02/S03 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	EE.UR-03	docs/design/EnergyEvaluator_软件设计_v1_3.md	366	1.1.3 UR-03 连续跟踪与考核	模块原表全部工况及反例
+TRACE	EE.L416	docs/design/EnergyEvaluator_软件设计_v1_3.md	416	| UR-03-E01 | 业务约束 | 计量缺失或费用依据不全 | 保留时段，缺项留空并标原因 | 取得同一期间有效计量与单价后复算 | UC-03-S02/S03 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	EE.UR-04	docs/design/EnergyEvaluator_软件设计_v1_3.md	418	1.1.4 UR-04 历史重算与性能比较	模块原表全部工况及反例
+TRACE	EE.L468	docs/design/EnergyEvaluator_软件设计_v1_3.md	468	| UR-04-E01 | 业务约束 | Storage 离线或关键控制量已过期 | 拒绝缺证范围，提供可用摘要 | 恢复历史覆盖并提交新批次 | UC-04-S02/S03 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	EE.UR-05	docs/design/EnergyEvaluator_软件设计_v1_3.md	470	1.1.5 UR-05 查询评价与按范围删除	模块原表全部工况及反例
+TRACE	EE.L520	docs/design/EnergyEvaluator_软件设计_v1_3.md	520	| UR-05-E01 | 业务约束 | 请求摘要冲突或越权 | 拒绝操作，记录拒绝原因 | 核对原请求或重新授权 | UC-05-S02/S03 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	EE.UC-01	docs/design/EnergyEvaluator_软件设计_v1_3.md	599	2.2.1 UC-01 发布评价依据与任务	模块原表全部工况及反例
+TRACE	EE.L607	docs/design/EnergyEvaluator_软件设计_v1_3.md	607	| UC-01-S01 | 验证绑定与规则类型通过 | 切换不可变规则快照，输出各任务生效范围与依据版本 | FR-01 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EE.L608	docs/design/EnergyEvaluator_软件设计_v1_3.md	608	| UC-01-S02 | 绑定单位不相容或生效区间重叠 | 拒绝整份候选，继续使用旧配置 | UR-01-E01 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EE.L609	docs/design/EnergyEvaluator_软件设计_v1_3.md	609	| UC-01-S03 | 纠正绑定或区间后重新加载 | 重新验证绑定与规则类型，按新证据处理并保留失败记录 | RR-01 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	EE.UC-02	docs/design/EnergyEvaluator_软件设计_v1_3.md	611	2.2.2 UC-02 识别自然阶跃与试验响应	模块原表全部工况及反例
+TRACE	EE.L619	docs/design/EnergyEvaluator_软件设计_v1_3.md	619	| UC-02-S01 | 定位指令变化与前置基线通过 | 逐对象计算响应并分类，输出阶跃、观测窗口、可用指标与失败原因 | FR-02 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EE.L620	docs/design/EnergyEvaluator_软件设计_v1_3.md	620	| UC-02-S02 | 风速质量无效或观察中断 | 保留候选，受影响指标不可判 | UR-02-E01 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EE.L621	docs/design/EnergyEvaluator_软件设计_v1_3.md	621	| UC-02-S03 | 新连续窗口重新满足条件 | 重新定位指令变化与前置基线，按新证据处理并保留失败记录 | RR-01 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	EE.UC-03	docs/design/EnergyEvaluator_软件设计_v1_3.md	623	2.2.3 UC-03 连续跟踪与考核	模块原表全部工况及反例
+TRACE	EE.L631	docs/design/EnergyEvaluator_软件设计_v1_3.md	631	| UC-03-S01 | 确定适用条款与时间窗通过 | 累计偏差并结转期间结果，输出时段、实际电量、偏差电量与预计费用 | FR-03 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EE.L632	docs/design/EnergyEvaluator_软件设计_v1_3.md	632	| UC-03-S02 | 计量缺失或费用依据不全 | 保留时段，缺项留空并标原因 | UR-03-E01 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EE.L633	docs/design/EnergyEvaluator_软件设计_v1_3.md	633	| UC-03-S03 | 取得同一期间有效计量与单价后复算 | 重新确定适用条款与时间窗，按新证据处理并保留失败记录 | RR-01 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	EE.UC-04	docs/design/EnergyEvaluator_软件设计_v1_3.md	635	2.2.4 UC-04 历史重算与性能比较	模块原表全部工况及反例
+TRACE	EE.L643	docs/design/EnergyEvaluator_软件设计_v1_3.md	643	| UC-04-S01 | 检查授权、历史覆盖与计算预算通过 | 按片重算覆盖或只读试算，输出重算进度、指标、差异与工况分层统计 | FR-04 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EE.L644	docs/design/EnergyEvaluator_软件设计_v1_3.md	644	| UC-04-S02 | Storage 离线或关键控制量已过期 | 拒绝缺证范围，提供可用摘要 | UR-04-E01 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EE.L645	docs/design/EnergyEvaluator_软件设计_v1_3.md	645	| UC-04-S03 | 恢复历史覆盖并提交新批次 | 重新检查授权、历史覆盖与计算预算，按新证据处理并保留失败记录 | RR-01 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	EE.UC-05	docs/design/EnergyEvaluator_软件设计_v1_3.md	647	2.2.5 UC-05 查询评价与按范围删除	模块原表全部工况及反例
+TRACE	EE.L655	docs/design/EnergyEvaluator_软件设计_v1_3.md	655	| UC-05-S01 | 核验角色、任务、对象范围与请求摘要通过 | 查询或提交范围删除，输出结果详情、操作进度和影响条数 | FR-05 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EE.L656	docs/design/EnergyEvaluator_软件设计_v1_3.md	656	| UC-05-S02 | 请求摘要冲突或越权 | 拒绝操作，记录拒绝原因 | UR-05-E01 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EE.L657	docs/design/EnergyEvaluator_软件设计_v1_3.md	657	| UC-05-S03 | 核对原请求或重新授权 | 重新核验角色、任务、对象范围与请求摘要，按新证据处理并保留失败记录 | RR-01 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	EE.TC-01	docs/design/EnergyEvaluator_软件设计_v1_3.md	1433	| TC-01 | 同一依据下同一条款的两个版本在零点相接，另一次让旧版多覆盖 1 ms | 零点只命中新版。重叠候选整体拒绝，活动摘要不变 |	模块原表全部工况及反例
+DESIGN	EE.TC-02	docs/design/EnergyEvaluator_软件设计_v1_3.md	1435	| TC-02 | 10 Hz、连续风稳、阶跃保持 20.0 s 与 20.1 s，均使用默认门槛 | 前者不入选，后者入选，起点均为指令变化时刻 |	模块原表全部工况及反例
+DESIGN	EE.TC-03	docs/design/EnergyEvaluator_软件设计_v1_3.md	1438	| TC-03 | 目标 10 MW，实测恒为 12 MW，正容差 1 MW，从月末 23 时 50 分持续到次月 0 时 20 分，无缺口，允许功率积分 | 实际电量估算分别为 2 和 4 MWh，正偏差共 1 MWh，带外共 0.5 MWh，违规时长分	模块原表全部工况及反例
+DESIGN	EE.TC-04	docs/design/EnergyEvaluator_软件设计_v1_3.md	1441	| TC-04 | 同一批次启动回执丢失，以原启动请求 ID 查证后再提交相同请求 | 仅一个批次。不同载荷复用原 ID 被拒，在线位点不变 |	模块原表全部工况及反例
+DESIGN	EE.TC-05	docs/design/EnergyEvaluator_软件设计_v1_3.md	1443	| TC-05 | 两次同号删除与一次不同载荷冲突，跨场回读并尝试取消 | 同号同载荷只执行一次，冲突和越权均拒绝，范围外结果不变 |	模块原表全部工况及反例
+TRACE	EE.L1451	docs/design/EnergyEvaluator_软件设计_v1_3.md	1451	| UC-01-S01 | 相邻规则区间交界前后各触发一次 | 各事件只绑定一个版本，旧事件快照保持不变 | 事件时标与依据摘要 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EE.L1452	docs/design/EnergyEvaluator_软件设计_v1_3.md	1452	| UC-01-S02 | 同一范围版本重叠或绑定单位不兼容 | 整批拒绝，活动快照不变 | 冲突字段及前后摘要 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EE.L1453	docs/design/EnergyEvaluator_软件设计_v1_3.md	1453	| UC-01-S03 | 消除重叠并校正单位后加载 | 新事件使用纠正版本，失败记录仍可查 | 加载回执与事件引用 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EE.L1461	docs/design/EnergyEvaluator_软件设计_v1_3.md	1461	| UC-02-S01 | 阶跃保持与风稳同时达到 20 秒，再延长一个采样间隔 | 边界不入选，超过后按全场和各机组分别评价，完整观察无响应判超时 | 基线与逐对象窗口 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EE.L1462	docs/design/EnergyEvaluator_软件设计_v1_3.md	1462	| UC-02-S02 | 单台反馈缺样或风速质量失效 | 受影响指标不可判，不将缺样计作超时 | 质量标识与原因 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EE.L1463	docs/design/EnergyEvaluator_软件设计_v1_3.md	1463	| UC-02-S03 | 质量恢复后重新形成完整连续窗口 | 只用新窗口评价，不跨缺口拼接 | 窗口起止与样本数 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EE.L1471	docs/design/EnergyEvaluator_软件设计_v1_3.md	1471	| UC-03-S01 | 两条款同时命中跨月连续超限 | 同一事件跨月分摊守恒，重叠时长去重 | 分段电量与月汇总 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EE.L1472	docs/design/EnergyEvaluator_软件设计_v1_3.md	1472	| UC-03-S02 | 移除单价或部分计量 | 保留区间，缺失项及依赖值为空，不填零 | 缺证原因与已知指标 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EE.L1473	docs/design/EnergyEvaluator_软件设计_v1_3.md	1473	| UC-03-S03 | 补齐计量和单价后依法定或合同口径重算 | 生成新批次，原缺证结果保留，汇总不重复 | 批次差异与汇总 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EE.L1481	docs/design/EnergyEvaluator_软件设计_v1_3.md	1481	| UC-04-S01 | 相同版本和输入分别重算两次 | 指标一致，在线游标不动 | 输入摘要与批次 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EE.L1482	docs/design/EnergyEvaluator_软件设计_v1_3.md	1482	| UC-04-S02 | 中断 Storage 或移除关键控制证据 | 摘要仍可读，缺证范围禁止完整复算 | 覆盖检查和拒绝原因 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EE.L1483	docs/design/EnergyEvaluator_软件设计_v1_3.md	1483	| UC-04-S03 | 恢复覆盖后提交新批次 | 先试算验证无写入，再覆盖范围内记录，核对差异与范围外不变 | 新旧批次及游标 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EE.L1491	docs/design/EnergyEvaluator_软件设计_v1_3.md	1491	| UC-05-S01 | 同任务两个机组，仅删除其一的指定区间 | 左端命中、右端排除，其余对象与历史样本不变 | 删除前后结果及操作计数 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EE.L1492	docs/design/EnergyEvaluator_软件设计_v1_3.md	1492	| UC-05-S02 | 重算、删除交错排队，尝试越权及重用请求号 | 按序执行、重复无副作用，拒绝越权和异载荷 | 队列、授权和审计 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EE.L1493	docs/design/EnergyEvaluator_软件设计_v1_3.md	1493	| UC-05-S03 | 中断后恢复，取消运行和排队操作 | 不重复已提交片段，未提交片段原样保留 | 进度和逐项对账 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	EE.TC-06	docs/design/EnergyEvaluator_软件设计_v1_3.md	1501	| TC-06 | 固定资源记录基线，逐级增加对象与请求并测队列峰值 | 30 台设备各 10 个业务点、10 Hz 连续 10 分钟，无源缺口时输入计数守恒，队列不溢出，记录从观察窗闭合到结果提交的 P99 时延。该负载用作初始探索工况，验收上限按第 1	模块原表全部工况及反例
+DESIGN	EE.TC-07	docs/design/EnergyEvaluator_软件设计_v1_3.md	1502	| TC-07 | 终止进程并制造断线，在已提交与未提交边界恢复 | 已提交事件重启零重复，未证实连续的区间零跨段判定，无 Storage 时在线任务继续 |	模块原表全部工况及反例
+DESIGN	EE.TC-08	docs/design/EnergyEvaluator_软件设计_v1_3.md	1503	| TC-08 | 撤销权限、伪造跨场请求并检查所有下游副作用 | 只读数据源，未授权对象零泄露，所有 EE 路径向 Commander 和 EM 发送的控制请求数为零 |	模块原表全部工况及反例
+DESIGN	EE.TC-09	docs/design/EnergyEvaluator_软件设计_v1_3.md	1504	| TC-09 | 按请求标识对照入口、存储与查询结果 | 每次判定可回溯到事件、规则与算法版本、来源、质量和实际生效配置，缺项不得生成确定结论 |	模块原表全部工况及反例
+TRACE	EE.L1516	docs/design/EnergyEvaluator_软件设计_v1_3.md	1516	| UR-01、FR-01 | BR-01、UR-01-E01 | UC-01-S01 至 S03 | TC-01 | 各任务生效范围与依据版本 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EE.L1517	docs/design/EnergyEvaluator_软件设计_v1_3.md	1517	| UR-02、FR-02 | BR-02、UR-02-E01 | UC-02-S01 至 S03 | TC-02 | 阶跃、观测窗口、可用指标与失败原因 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EE.L1518	docs/design/EnergyEvaluator_软件设计_v1_3.md	1518	| UR-03、FR-03 | BR-03、UR-03-E01 | UC-03-S01 至 S03 | TC-03 | 时段、实际电量、偏差电量与预计费用 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EE.L1519	docs/design/EnergyEvaluator_软件设计_v1_3.md	1519	| UR-04、FR-04 | BR-04、UR-04-E01 | UC-04-S01 至 S03 | TC-04 | 重算进度、指标、差异与工况分层统计 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EE.L1520	docs/design/EnergyEvaluator_软件设计_v1_3.md	1520	| UR-05、FR-05 | BR-05、UR-05-E01 | UC-05-S01 至 S03 | TC-05 | 结果详情、操作进度和影响条数 |	按原表完整展开，区分主用例、别名和专项
 DESIGN	EM.UR-01	docs/design/EnergyManager_软件设计_v2_26.md	325	| UR-01 | 功率控制目标计算 | 有功／无功控制目标及有效性 | UR-02、UR-05 |	模块原表全部工况及反例
 DESIGN	EM.UR-02	docs/design/EnergyManager_软件设计_v2_26.md	326	| UR-02 | 功率分配 | 单机 P/Q 设定值及未满足功率 | UR-03、UR-04 |	模块原表全部工况及反例
 DESIGN	EM.UR-03	docs/design/EnergyManager_软件设计_v2_26.md	327	| UR-03 | 设备状态更新 | 完整单机状态及共同可行能力 | UR-01、UR-02、UR-04 |	模块原表全部工况及反例
@@ -1105,40 +1106,40 @@ TRACE	EM.L2212	docs/design/EnergyManager_软件设计_v2_26.md	2212	| Redis 连�
 TRACE	EM.L2213	docs/design/EnergyManager_软件设计_v2_26.md	2213	| Commander 通道 | 单批量、查询频率和在途容量有界 | EM-SC-020/021/025 |	按原表完整展开，区分主用例、别名和专项
 TRACE	EM.L2214	docs/design/EnergyManager_软件设计_v2_26.md	2214	| gRPC 订阅 | 每订阅者缓冲有界，溢出后报告 Gap | EM-SC-017/031 |	按原表完整展开，区分主用例、别名和专项
 TRACE	EM.L2215	docs/design/EnergyManager_软件设计_v2_26.md	2215	| 进程终止 | 先停止新提交，安全终结或隔离未结束 I/O | EM-SC-028/029 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EM.L4818	docs/design/EnergyManager_软件设计_v2_26.md	4818	| 算法/目标未注册、Solver 与模型不兼容 | 配置阶段整份拒绝；旧有效配置不被部分替换 | UR-02-E07/E09；EM-SC-010/018 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EM.L4819	docs/design/EnergyManager_软件设计_v2_26.md	4819	| 求解超时、数值 NaN/Inf、结果缺设备、不可行 | 拒绝候选；仅使用显式允许且经同快照统一校核的安全结果，绝不虚报最优 | UR-02-E08；EM-SC-010 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EM.L4820	docs/design/EnergyManager_软件设计_v2_26.md	4820	| 目标超当前能力 | 返回最近可行目标及明确非零剩余量，不放松物理限制 | UR-02-E06；EM-SC-009 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EM.L4821	docs/design/EnergyManager_软件设计_v2_26.md	4821	| 配置 Hash、授权、共同 P/Q 能力变化 | 废弃旧待发结果，以新快照重算；在途已受理指令继续追踪 | UR-02-E03、UR-03-E04；EM-SC-011/021 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EM.L4822	docs/design/EnergyManager_软件设计_v2_26.md	4822	| 输出处理引起残差扩大或 P/Q 越界 | 重新平衡/联合可行校核，不成功则禁止新批次提交 | UR-02-E05/E06；EM-SC-009/011 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EM.L4968	docs/design/EnergyManager_软件设计_v2_26.md	4968	| 重复/回退/未来/过期时间戳、缺测、质量无效 | 不推进有状态算子，不产生新合法目标 | UR-01-E02/E04、UR-03-E01/E02；EM-SC-012 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EM.L4969	docs/design/EnergyManager_软件设计_v2_26.md	4969	| 算子产生非有限值、单位错误或非法顺序 | 管道无效；非法配置整份拒绝 Reload | UR-01-E03/E09、UR-05-E03；EM-SC-018 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EM.L4970	docs/design/EnergyManager_软件设计_v2_26.md	4970	| 输出平滑破坏 P/Q 共同可行或全场平衡 | 重新进行最终联合校核/残差判断；失败禁止提交，不静默独立截断 | UR-02-E05/E06、UR-04-E01；EM-SC-009/011 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EM.L4971	docs/design/EnergyManager_软件设计_v2_26.md	4971	| 模式切换、参数变更或算法重构 | 选择性重置及初始化，旧周期失效 | UR-01-E07、UR-05-E04/E05；EM-SC-003/018 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EM.L4972	docs/design/EnergyManager_软件设计_v2_26.md	4972	| Commander 旧写未收敛、运行许可撤回 | 阻断冲突控制，仅按原请求 ID 查询。收敛且重新授权后由新周期决策 | UR-04-E04/E06；EM-SC-020/021 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EM.L5173	docs/design/EnergyManager_软件设计_v2_26.md	5173	| Bootstrap | 服务身份空、Configuration 地址不可达、无有效配置 | 冷启动保持不就绪，不启用控制 | EM-SC-026 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EM.L5174	docs/design/EnergyManager_软件设计_v2_26.md	5174	| 引用闭合 | 设备不属于场站、测点或命令点不存在、单位/类型不符 | 拒绝整个候选，保留旧配置 | EM-SC-019 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EM.L5175	docs/design/EnergyManager_软件设计_v2_26.md	5175	| 模式策略 | 不受支持的目标类型/控制律/参数、输入来源冲突 | 拒绝候选，不部分切换 | EM-SC-018 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EM.L5176	docs/design/EnergyManager_软件设计_v2_26.md	5176	| 功率能力 | P/Q 预留不同时可行、物理模型无可信来源 | 禁止相关设备扩大能力，提供诊断 | EM-SC-011 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EM.L5177	docs/design/EnergyManager_软件设计_v2_26.md	5177	| 配置无变化 | 规范化内容 hash 未变化 | 返回 UNCHANGED，不重建资源或重置控制器 | EM-SC-018 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EM.L5178	docs/design/EnergyManager_软件设计_v2_26.md	5178	| 安全可热更 | 校验及资源准备完成、无冲突的周期边界 | 原子发布新全局配置 Hash，新周期使用新 Hash 对应的配置 | EM-SC-018/030 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EM.L5179	docs/design/EnergyManager_软件设计_v2_26.md	5179	| 不可热更 | 监听端口或关键资源无法无损切换 | 返回 RESTART_REQUIRED，原生效配置及 Hash 保持有效 | EM-SC-018/028 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EM.L5231	docs/design/EnergyManager_软件设计_v2_26.md	5231	| 新配置仅改变可热更算法系数 | 周期边界原子生效；新周期使用新 hash，旧周期按第 4.4.6 节提交前复核 | `EM-SC-018/030` |	按原表完整展开，区分主用例、别名和专项
-TRACE	EM.L5232	docs/design/EnergyManager_软件设计_v2_26.md	5232	| 新配置变更监听端口或无法安全转移的进程资源 | `RELOAD_RESTART_REQUIRED`，旧资源继续有效，不自动重启 | `EM-SC-018/028` |	按原表完整展开，区分主用例、别名和专项
-DESIGN	EM.TC-01	docs/design/EnergyManager_软件设计_v2_26.md	5256	10.2.1 TC-01（EM-UC-01）电厂自动功率控制	模块原表全部工况及反例
-TRACE	EM.L5265	docs/design/EnergyManager_软件设计_v2_26.md	5265	| 工况与输入 | 正常、边界：AGC/AVC/PFR/INR/PVR；风光储/PCS/SVG；Direct/P/PI/PID；有功、无功与 P-Q 共同可行域；频率扰动、失效数据、能力不足、优化器无解、旧快照及恢复；异常：UR-01-E01、UR-01-E02、UR-01-E03、UR-01-E04、UR-01-E05、UR-01-E0	按原表完整展开，区分主用例、别名和专项
-DESIGN	EM.TC-02	docs/design/EnergyManager_软件设计_v2_26.md	5270	10.2.2 TC-02（EM-UC-02）远程控制与服务管理	模块原表全部工况及反例
-TRACE	EM.L5279	docs/design/EnergyManager_软件设计_v2_26.md	5279	| 工况与输入 | 正常、边界：使能、遥调、外部目标来源、重复事件、非法单位/取值、未授权请求与恢复；异常：UR-01-E01、UR-01-E03、UR-01-E06、UR-04-E01、UR-05-E01、UR-05-E02、UR-05-E07，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	EM.TC-03	docs/design/EnergyManager_软件设计_v2_26.md	5284	10.2.3 TC-03（EM-UC-03）控制数据监视	模块原表全部工况及反例
-TRACE	EM.L5293	docs/design/EnergyManager_软件设计_v2_26.md	5293	| 工况与输入 | 正常、边界：全场/逐机强类型订阅、连续周期、执行关联、输入缺失、慢消费者、Gap/权限/取消；异常：UR-05-E07、UR-05-E08、UR-05-E09、UR-05-E10，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	EM.TC-04	docs/design/EnergyManager_软件设计_v2_26.md	5298	10.2.4 TC-04（EM-UC-04）配置变更与安全生效	模块原表全部工况及反例
-TRACE	EM.L5307	docs/design/EnergyManager_软件设计_v2_26.md	5307	| 工况与输入 | 正常、边界：同 Hash、变化、非法映射/参数、变更中的计算/写入、需重启资源、配置服务不可用；异常：UR-01-E09、UR-02-E03、UR-03-E05、UR-03-E08、UR-04-E01、UR-04-E02、UR-04-E03、UR-04-E08、UR-05-E03、UR-05-E04、UR-05-E05	按原表完整展开，区分主用例、别名和专项
-DESIGN	EM.TC-05	docs/design/EnergyManager_软件设计_v2_26.md	5312	10.2.5 TC-05（EM-UC-05）服务启动、关闭与故障恢复	模块原表全部工况及反例
-TRACE	EM.L5321	docs/design/EnergyManager_软件设计_v2_26.md	5321	| 工况与输入 | 正常、边界：稳态负载、Redis/Commander 断联、重启、未结清命令、受控停机；异常：UR-03-E01、UR-04-E04、UR-04-E07、UR-04-E08、UR-05-E06、UR-05-E09、UR-06-E01、UR-06-E02、UR-06-E03、UR-06-E04、UR-06-E05、UR-	按原表完整展开，区分主用例、别名和专项
-TRACE	EM.L5344	docs/design/EnergyManager_软件设计_v2_26.md	5344	| EM-UC-01 | UR-01～UR-05 | EM-SC-001、EM-SC-002、EM-SC-003、EM-SC-004、EM-SC-005、EM-SC-006、EM-SC-007、EM-SC-008、EM-SC-009、EM-SC-010、EM-SC-011、EM-SC-012、EM-SC-020、EM-SC-021、EM-	按原表完整展开，区分主用例、别名和专项
-TRACE	EM.L5345	docs/design/EnergyManager_软件设计_v2_26.md	5345	| EM-UC-02 | UR-01、UR-04、UR-05 | EM-SC-013、EM-SC-014、EM-SC-027 | UR-01-E01、UR-01-E03、UR-01-E06、UR-04-E01、UR-05-E01、UR-05-E02、UR-05-E07 | EM-TC-02 | 表 10-2 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EM.L5346	docs/design/EnergyManager_软件设计_v2_26.md	5346	| EM-UC-03 | UR-04、UR-05 | EM-SC-015、EM-SC-016、EM-SC-017、EM-SC-031 | UR-05-E07、UR-05-E08、UR-05-E09、UR-05-E10 | EM-TC-03 | 表 10-3 |	按原表完整展开，区分主用例、别名和专项
-TRACE	EM.L5347	docs/design/EnergyManager_软件设计_v2_26.md	5347	| EM-UC-04 | UR-01～UR-06 | EM-SC-018、EM-SC-019、EM-SC-026 | UR-01-E09、UR-02-E03、UR-03-E05、UR-03-E08、UR-04-E01、UR-04-E02、UR-04-E03、UR-04-E08、UR-05-E03、UR-05-E04、UR-05-E05、U	按原表完整展开，区分主用例、别名和专项
-TRACE	EM.L5348	docs/design/EnergyManager_软件设计_v2_26.md	5348	| EM-UC-05 | UR-03～UR-06 | EM-SC-024、EM-SC-025、EM-SC-028、EM-SC-029 | UR-03-E01、UR-04-E04、UR-04-E07、UR-04-E08、UR-05-E06、UR-05-E09、UR-06-E01、UR-06-E02、UR-06-E03、UR-06-E04、U	按原表完整展开，区分主用例、别名和专项
+TRACE	EM.L4820	docs/design/EnergyManager_软件设计_v2_26.md	4820	| 算法/目标未注册、Solver 与模型不兼容 | 配置阶段整份拒绝；旧有效配置不被部分替换 | UR-02-E07/E09；EM-SC-010/018 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EM.L4821	docs/design/EnergyManager_软件设计_v2_26.md	4821	| 求解超时、数值 NaN/Inf、结果缺设备、不可行 | 拒绝候选；仅使用显式允许且经同快照统一校核的安全结果，绝不虚报最优 | UR-02-E08；EM-SC-010 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EM.L4822	docs/design/EnergyManager_软件设计_v2_26.md	4822	| 目标超当前能力 | 返回最近可行目标及明确非零剩余量，不放松物理限制 | UR-02-E06；EM-SC-009 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EM.L4823	docs/design/EnergyManager_软件设计_v2_26.md	4823	| 配置 Hash、授权、共同 P/Q 能力变化 | 废弃旧待发结果，以新快照重算；在途已受理指令继续追踪 | UR-02-E03、UR-03-E04；EM-SC-011/021 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EM.L4824	docs/design/EnergyManager_软件设计_v2_26.md	4824	| 输出处理引起残差扩大或 P/Q 越界 | 重新平衡/联合可行校核，不成功则禁止新批次提交 | UR-02-E05/E06；EM-SC-009/011 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EM.L4970	docs/design/EnergyManager_软件设计_v2_26.md	4970	| 重复/回退/未来/过期时间戳、缺测、质量无效 | 不推进有状态算子，不产生新合法目标 | UR-01-E02/E04、UR-03-E01/E02；EM-SC-012 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EM.L4971	docs/design/EnergyManager_软件设计_v2_26.md	4971	| 算子产生非有限值、单位错误或非法顺序 | 管道无效；非法配置整份拒绝 Reload | UR-01-E03/E09、UR-05-E03；EM-SC-018 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EM.L4972	docs/design/EnergyManager_软件设计_v2_26.md	4972	| 输出平滑破坏 P/Q 共同可行或全场平衡 | 重新进行最终联合校核/残差判断；失败禁止提交，不静默独立截断 | UR-02-E05/E06、UR-04-E01；EM-SC-009/011 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EM.L4973	docs/design/EnergyManager_软件设计_v2_26.md	4973	| 模式切换、参数变更或算法重构 | 选择性重置及初始化，旧周期失效 | UR-01-E07、UR-05-E04/E05；EM-SC-003/018 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EM.L4974	docs/design/EnergyManager_软件设计_v2_26.md	4974	| Commander 旧写未收敛、运行许可撤回 | 阻断冲突控制，仅按原请求 ID 查询。收敛且重新授权后由新周期决策 | UR-04-E04/E06；EM-SC-020/021 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EM.L5175	docs/design/EnergyManager_软件设计_v2_26.md	5175	| Bootstrap | 服务身份空、Configuration 地址不可达、无有效配置 | 冷启动保持不就绪，不启用控制 | EM-SC-026 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EM.L5176	docs/design/EnergyManager_软件设计_v2_26.md	5176	| 引用闭合 | 设备不属于场站、测点或命令点不存在、单位/类型不符 | 拒绝整个候选，保留旧配置 | EM-SC-019 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EM.L5177	docs/design/EnergyManager_软件设计_v2_26.md	5177	| 模式策略 | 不受支持的目标类型/控制律/参数、输入来源冲突 | 拒绝候选，不部分切换 | EM-SC-018 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EM.L5178	docs/design/EnergyManager_软件设计_v2_26.md	5178	| 功率能力 | P/Q 预留不同时可行、物理模型无可信来源 | 禁止相关设备扩大能力，提供诊断 | EM-SC-011 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EM.L5179	docs/design/EnergyManager_软件设计_v2_26.md	5179	| 配置无变化 | 规范化内容 hash 未变化 | 返回 UNCHANGED，不重建资源或重置控制器 | EM-SC-018 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EM.L5180	docs/design/EnergyManager_软件设计_v2_26.md	5180	| 安全可热更 | 校验及资源准备完成、无冲突的周期边界 | 原子发布新全局配置 Hash，新周期使用新 Hash 对应的配置 | EM-SC-018/030 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EM.L5181	docs/design/EnergyManager_软件设计_v2_26.md	5181	| 不可热更 | 监听端口或关键资源无法无损切换 | 返回 RESTART_REQUIRED，原生效配置及 Hash 保持有效 | EM-SC-018/028 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EM.L5233	docs/design/EnergyManager_软件设计_v2_26.md	5233	| 新配置仅改变可热更算法系数 | 周期边界原子生效；新周期使用新 hash，旧周期按第 4.4.6 节提交前复核 | `EM-SC-018/030` |	按原表完整展开，区分主用例、别名和专项
+TRACE	EM.L5234	docs/design/EnergyManager_软件设计_v2_26.md	5234	| 新配置变更监听端口或无法安全转移的进程资源 | `RELOAD_RESTART_REQUIRED`，旧资源继续有效，不自动重启 | `EM-SC-018/028` |	按原表完整展开，区分主用例、别名和专项
+DESIGN	EM.TC-01	docs/design/EnergyManager_软件设计_v2_26.md	5258	10.2.1 TC-01（EM-UC-01）电厂自动功率控制	模块原表全部工况及反例
+TRACE	EM.L5267	docs/design/EnergyManager_软件设计_v2_26.md	5267	| 工况与输入 | 正常、边界：AGC/AVC/PFR/INR/PVR；风光储/PCS/SVG；Direct/P/PI/PID；有功、无功与 P-Q 共同可行域；频率扰动、失效数据、能力不足、优化器无解、旧快照及恢复；异常：UR-01-E01、UR-01-E02、UR-01-E03、UR-01-E04、UR-01-E05、UR-01-E0	按原表完整展开，区分主用例、别名和专项
+DESIGN	EM.TC-02	docs/design/EnergyManager_软件设计_v2_26.md	5272	10.2.2 TC-02（EM-UC-02）远程控制与服务管理	模块原表全部工况及反例
+TRACE	EM.L5281	docs/design/EnergyManager_软件设计_v2_26.md	5281	| 工况与输入 | 正常、边界：使能、遥调、外部目标来源、重复事件、非法单位/取值、未授权请求与恢复；异常：UR-01-E01、UR-01-E03、UR-01-E06、UR-04-E01、UR-05-E01、UR-05-E02、UR-05-E07，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	EM.TC-03	docs/design/EnergyManager_软件设计_v2_26.md	5286	10.2.3 TC-03（EM-UC-03）控制数据监视	模块原表全部工况及反例
+TRACE	EM.L5295	docs/design/EnergyManager_软件设计_v2_26.md	5295	| 工况与输入 | 正常、边界：全场/逐机强类型订阅、连续周期、执行关联、输入缺失、慢消费者、Gap/权限/取消；异常：UR-05-E07、UR-05-E08、UR-05-E09、UR-05-E10，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	EM.TC-04	docs/design/EnergyManager_软件设计_v2_26.md	5300	10.2.4 TC-04（EM-UC-04）配置变更与安全生效	模块原表全部工况及反例
+TRACE	EM.L5309	docs/design/EnergyManager_软件设计_v2_26.md	5309	| 工况与输入 | 正常、边界：同 Hash、变化、非法映射/参数、变更中的计算/写入、需重启资源、配置服务不可用；异常：UR-01-E09、UR-02-E03、UR-03-E05、UR-03-E08、UR-04-E01、UR-04-E02、UR-04-E03、UR-04-E08、UR-05-E03、UR-05-E04、UR-05-E05	按原表完整展开，区分主用例、别名和专项
+DESIGN	EM.TC-05	docs/design/EnergyManager_软件设计_v2_26.md	5314	10.2.5 TC-05（EM-UC-05）服务启动、关闭与故障恢复	模块原表全部工况及反例
+TRACE	EM.L5323	docs/design/EnergyManager_软件设计_v2_26.md	5323	| 工况与输入 | 正常、边界：稳态负载、Redis/Commander 断联、重启、未结清命令、受控停机；异常：UR-03-E01、UR-04-E04、UR-04-E07、UR-04-E08、UR-05-E06、UR-05-E09、UR-06-E01、UR-06-E02、UR-06-E03、UR-06-E04、UR-06-E05、UR-	按原表完整展开，区分主用例、别名和专项
+TRACE	EM.L5346	docs/design/EnergyManager_软件设计_v2_26.md	5346	| EM-UC-01 | UR-01～UR-05 | EM-SC-001、EM-SC-002、EM-SC-003、EM-SC-004、EM-SC-005、EM-SC-006、EM-SC-007、EM-SC-008、EM-SC-009、EM-SC-010、EM-SC-011、EM-SC-012、EM-SC-020、EM-SC-021、EM-	按原表完整展开，区分主用例、别名和专项
+TRACE	EM.L5347	docs/design/EnergyManager_软件设计_v2_26.md	5347	| EM-UC-02 | UR-01、UR-04、UR-05 | EM-SC-013、EM-SC-014、EM-SC-027 | UR-01-E01、UR-01-E03、UR-01-E06、UR-04-E01、UR-05-E01、UR-05-E02、UR-05-E07 | EM-TC-02 | 表 10-2 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EM.L5348	docs/design/EnergyManager_软件设计_v2_26.md	5348	| EM-UC-03 | UR-04、UR-05 | EM-SC-015、EM-SC-016、EM-SC-017、EM-SC-031 | UR-05-E07、UR-05-E08、UR-05-E09、UR-05-E10 | EM-TC-03 | 表 10-3 |	按原表完整展开，区分主用例、别名和专项
+TRACE	EM.L5349	docs/design/EnergyManager_软件设计_v2_26.md	5349	| EM-UC-04 | UR-01～UR-06 | EM-SC-018、EM-SC-019、EM-SC-026 | UR-01-E09、UR-02-E03、UR-03-E05、UR-03-E08、UR-04-E01、UR-04-E02、UR-04-E03、UR-04-E08、UR-05-E03、UR-05-E04、UR-05-E05、U	按原表完整展开，区分主用例、别名和专项
+TRACE	EM.L5350	docs/design/EnergyManager_软件设计_v2_26.md	5350	| EM-UC-05 | UR-03～UR-06 | EM-SC-024、EM-SC-025、EM-SC-028、EM-SC-029 | UR-03-E01、UR-04-E04、UR-04-E07、UR-04-E08、UR-05-E06、UR-05-E09、UR-06-E01、UR-06-E02、UR-06-E03、UR-06-E04、U	按原表完整展开，区分主用例、别名和专项
 DESIGN	Sink.UR-01	docs/design/Sink_Service_软件设计_v2_30.md	335	| UR-01 | 实时数据派发 | 按策略输出最新且未过期的采样，原样保留质量标志 | 消息、周期、状态 |	模块原表全部工况及反例
 DESIGN	Sink.UR-02	docs/design/Sink_Service_软件设计_v2_30.md	336	| UR-02 | 历史数据派发 | 持久消费并至少一次交付历史采样，支持故障恢复 | 消息、状态 |	模块原表全部工况及反例
 DESIGN	Sink.UR-03	docs/design/Sink_Service_软件设计_v2_30.md	337	| UR-03 | Delivery 管理 | 独立启停和管理 Delivery 的期望/实际状态 | API、生命周期、状态 |	模块原表全部工况及反例
@@ -1297,25 +1298,25 @@ TRACE	Storage.L785	docs/design/Storage_Service_软件设计_v2_20.md	785	| STO-U
 TRACE	Storage.L786	docs/design/Storage_Service_软件设计_v2_20.md	786	| STO-UC-02 | UR-02、UR-03 | STO-SC-001、STO-SC-003、STO-SC-006、STO-SC-010 | STO-TC-001-01、STO-TC-003-01、STO-TC-006-01、STO-TC-010-01 |	按原表完整展开，区分主用例、别名和专项
 TRACE	Storage.L787	docs/design/Storage_Service_软件设计_v2_20.md	787	| STO-UC-03 | UR-02、UR-04 | STO-SC-004、STO-SC-005、STO-SC-011 | STO-TC-004-01、STO-TC-005-01、STO-TC-011-01 |	按原表完整展开，区分主用例、别名和专项
 TRACE	Storage.L788	docs/design/Storage_Service_软件设计_v2_20.md	788	| STO-UC-04 | UR-03、UR-05、UR-06 | STO-SC-007、STO-SC-008、STO-SC-009、STO-SC-010 | STO-TC-007-01、STO-TC-008-01、STO-TC-009-01、STO-TC-010-01 |	按原表完整展开，区分主用例、别名和专项
-DESIGN	Storage.TC-01	docs/design/Storage_Service_软件设计_v2_20.md	1769	10.2.1 TC-01（STO-UC-01） 初始化、Schema 和历史版本	模块原表全部工况及反例
-DESIGN	Storage.TC-02	docs/design/Storage_Service_软件设计_v2_20.md	1783	10.2.2 TC-02（STO-UC-02） 可靠批写和恢复	模块原表全部工况及反例
-DESIGN	Storage.TC-03	docs/design/Storage_Service_软件设计_v2_20.md	1797	10.2.3 TC-03（STO-UC-03） 历史查询、聚合、导出	模块原表全部工况及反例
-DESIGN	Storage.TC-04	docs/design/Storage_Service_软件设计_v2_20.md	1811	10.2.4 TC-04（STO-UC-04） 配置、观测、容量与备份	模块原表全部工况及反例
-STORAGE	Storage.STO-TC-001-01	docs/design/Storage_Service_软件设计_v2_20.md	1836	Kafka 消费及验证	Storage 专项与主用例交叉核对
-STORAGE	Storage.STO-TC-002-01	docs/design/Storage_Service_软件设计_v2_20.md	1837	宽表 Schema 创建和演进	Storage 专项与主用例交叉核对
-STORAGE	Storage.STO-TC-003-01	docs/design/Storage_Service_软件设计_v2_20.md	1838	TDengine 混合批写	Storage 专项与主用例交叉核对
-STORAGE	Storage.STO-TC-004-01	docs/design/Storage_Service_软件设计_v2_20.md	1839	历史查询、分页和导出	Storage 专项与主用例交叉核对
-STORAGE	Storage.STO-TC-005-01	docs/design/Storage_Service_软件设计_v2_20.md	1840	聚合与质量	Storage 专项与主用例交叉核对
-STORAGE	Storage.STO-TC-006-01	docs/design/Storage_Service_软件设计_v2_20.md	1841	重放与读取可见性	Storage 专项与主用例交叉核对
-STORAGE	Storage.STO-TC-007-01	docs/design/Storage_Service_软件设计_v2_20.md	1842	容量与恢复	Storage 专项与主用例交叉核对
-STORAGE	Storage.STO-TC-008-01	docs/design/Storage_Service_软件设计_v2_20.md	1843	单实例多 Farm	Storage 专项与主用例交叉核对
-STORAGE	Storage.STO-TC-009-01	docs/design/Storage_Service_软件设计_v2_20.md	1844	Reload 与重启要求	Storage 专项与主用例交叉核对
-STORAGE	Storage.STO-TC-010-01	docs/design/Storage_Service_软件设计_v2_20.md	1845	分区撤销与 Fencing	Storage 专项与主用例交叉核对
-STORAGE	Storage.STO-TC-011-01	docs/design/Storage_Service_软件设计_v2_20.md	1846	历史查询性能测量	Storage 专项与主用例交叉核对
-TRACE	Storage.L1854	docs/design/Storage_Service_软件设计_v2_20.md	1854	| STO-UC-01 | UR-01、UR-02、UR-05 | STO-SC-002、STO-SC-008、STO-SC-009 | STO-TC-002-01、STO-TC-008-01、STO-TC-009-01 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Storage.L1855	docs/design/Storage_Service_软件设计_v2_20.md	1855	| STO-UC-02 | UR-02、UR-03 | STO-SC-001、STO-SC-003、STO-SC-006、STO-SC-010 | STO-TC-001-01、STO-TC-003-01、STO-TC-006-01、STO-TC-010-01 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Storage.L1856	docs/design/Storage_Service_软件设计_v2_20.md	1856	| STO-UC-03 | UR-02、UR-04 | STO-SC-004、STO-SC-005、STO-SC-011 | STO-TC-004-01、STO-TC-005-01、STO-TC-011-01 |	按原表完整展开，区分主用例、别名和专项
-TRACE	Storage.L1857	docs/design/Storage_Service_软件设计_v2_20.md	1857	| STO-UC-04 | UR-03、UR-05、UR-06 | STO-SC-007、STO-SC-008、STO-SC-009、STO-SC-010 | STO-TC-007-01、STO-TC-008-01、STO-TC-009-01、STO-TC-010-01 |	按原表完整展开，区分主用例、别名和专项
+DESIGN	Storage.TC-01	docs/design/Storage_Service_软件设计_v2_20.md	1771	10.2.1 TC-01（STO-UC-01） 初始化、Schema 和历史版本	模块原表全部工况及反例
+DESIGN	Storage.TC-02	docs/design/Storage_Service_软件设计_v2_20.md	1785	10.2.2 TC-02（STO-UC-02） 可靠批写和恢复	模块原表全部工况及反例
+DESIGN	Storage.TC-03	docs/design/Storage_Service_软件设计_v2_20.md	1799	10.2.3 TC-03（STO-UC-03） 历史查询、聚合、导出	模块原表全部工况及反例
+DESIGN	Storage.TC-04	docs/design/Storage_Service_软件设计_v2_20.md	1813	10.2.4 TC-04（STO-UC-04） 配置、观测、容量与备份	模块原表全部工况及反例
+STORAGE	Storage.STO-TC-001-01	docs/design/Storage_Service_软件设计_v2_20.md	1838	Kafka 消费及验证	Storage 专项与主用例交叉核对
+STORAGE	Storage.STO-TC-002-01	docs/design/Storage_Service_软件设计_v2_20.md	1839	宽表 Schema 创建和演进	Storage 专项与主用例交叉核对
+STORAGE	Storage.STO-TC-003-01	docs/design/Storage_Service_软件设计_v2_20.md	1840	TDengine 混合批写	Storage 专项与主用例交叉核对
+STORAGE	Storage.STO-TC-004-01	docs/design/Storage_Service_软件设计_v2_20.md	1841	历史查询、分页和导出	Storage 专项与主用例交叉核对
+STORAGE	Storage.STO-TC-005-01	docs/design/Storage_Service_软件设计_v2_20.md	1842	聚合与质量	Storage 专项与主用例交叉核对
+STORAGE	Storage.STO-TC-006-01	docs/design/Storage_Service_软件设计_v2_20.md	1843	重放与读取可见性	Storage 专项与主用例交叉核对
+STORAGE	Storage.STO-TC-007-01	docs/design/Storage_Service_软件设计_v2_20.md	1844	容量与恢复	Storage 专项与主用例交叉核对
+STORAGE	Storage.STO-TC-008-01	docs/design/Storage_Service_软件设计_v2_20.md	1845	单实例多 Farm	Storage 专项与主用例交叉核对
+STORAGE	Storage.STO-TC-009-01	docs/design/Storage_Service_软件设计_v2_20.md	1846	Reload 与重启要求	Storage 专项与主用例交叉核对
+STORAGE	Storage.STO-TC-010-01	docs/design/Storage_Service_软件设计_v2_20.md	1847	分区撤销与 Fencing	Storage 专项与主用例交叉核对
+STORAGE	Storage.STO-TC-011-01	docs/design/Storage_Service_软件设计_v2_20.md	1848	历史查询性能测量	Storage 专项与主用例交叉核对
+TRACE	Storage.L1856	docs/design/Storage_Service_软件设计_v2_20.md	1856	| STO-UC-01 | UR-01、UR-02、UR-05 | STO-SC-002、STO-SC-008、STO-SC-009 | STO-TC-002-01、STO-TC-008-01、STO-TC-009-01 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Storage.L1857	docs/design/Storage_Service_软件设计_v2_20.md	1857	| STO-UC-02 | UR-02、UR-03 | STO-SC-001、STO-SC-003、STO-SC-006、STO-SC-010 | STO-TC-001-01、STO-TC-003-01、STO-TC-006-01、STO-TC-010-01 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Storage.L1858	docs/design/Storage_Service_软件设计_v2_20.md	1858	| STO-UC-03 | UR-02、UR-04 | STO-SC-004、STO-SC-005、STO-SC-011 | STO-TC-004-01、STO-TC-005-01、STO-TC-011-01 |	按原表完整展开，区分主用例、别名和专项
+TRACE	Storage.L1859	docs/design/Storage_Service_软件设计_v2_20.md	1859	| STO-UC-04 | UR-03、UR-05、UR-06 | STO-SC-007、STO-SC-008、STO-SC-009、STO-SC-010 | STO-TC-007-01、STO-TC-008-01、STO-TC-009-01、STO-TC-010-01 |	按原表完整展开，区分主用例、别名和专项
 MENU	WebApp.355.—	docs/design/Web_App_页面设计规范_v1_2.md	355	设备监控 / 设备总览 / — 并网运行、全场趋势和单台设备的状态、测点与趋势	INT-14 / WEB-01～16 / Web App 第9、11章
 MENU	WebApp.356.—	docs/design/Web_App_页面设计规范_v1_2.md	356	设备监控 / 故障信息 / — 设备故障记录（预留）	预留提示与零副作用，核对Web App 第9章
 MENU	WebApp.357.—	docs/design/Web_App_页面设计规范_v1_2.md	357	设备监控 / 生产报表 / — 电场生产统计（预留）	预留提示与零副作用，核对Web App 第9章
@@ -1456,9 +1457,12 @@ HTTP	WebServer.GET /trials/{id}	docs/design/Web_Server_软件设计_v1_2.md	975	
 HTTP	WebServer.GET /evaluations	docs/design/Web_Server_软件设计_v1_2.md	976	评价读取权、范围、时间及对象 → EE 事件列表、详情与统计	INT-14 / 授权与拒绝 / 独立回读
 HTTP	WebServer.GET /evaluations/{id}	docs/design/Web_Server_软件设计_v1_2.md	976	评价读取权、范围、时间及对象 → EE 事件列表、详情与统计	INT-14 / 授权与拒绝 / 独立回读
 HTTP	WebServer.GET /statistics	docs/design/Web_Server_软件设计_v1_2.md	976	评价读取权、范围、时间及对象 → EE 事件列表、详情与统计	INT-14 / 授权与拒绝 / 独立回读
-HTTP	WebServer.POST /replays	docs/design/Web_Server_软件设计_v1_2.md	977	分别授予重算、查询或复核权 → 批次状态、复核链及依据，只有显式采用重算结果才提交 expected_selected_result_id	INT-14 / 授权与拒绝 / 独立回读
-HTTP	WebServer.GET /replays/{id}	docs/design/Web_Server_软件设计_v1_2.md	977	分别授予重算、查询或复核权 → 批次状态、复核链及依据，只有显式采用重算结果才提交 expected_selected_result_id	INT-14 / 授权与拒绝 / 独立回读
-HTTP	WebServer.POST /evaluations/{id}/reviews	docs/design/Web_Server_软件设计_v1_2.md	977	分别授予重算、查询或复核权 → 批次状态、复核链及依据，只有显式采用重算结果才提交 expected_selected_result_id	INT-14 / 授权与拒绝 / 独立回读
+HTTP	WebServer.POST /replays	docs/design/Web_Server_软件设计_v1_2.md	977	授权风场、任务和机组 → 查询、试算、覆盖、删除、进度及取消	INT-14 / 授权与拒绝 / 独立回读
+HTTP	WebServer.POST /evaluation-deletions	docs/design/Web_Server_软件设计_v1_2.md	977	授权风场、任务和机组 → 查询、试算、覆盖、删除、进度及取消	INT-14 / 授权与拒绝 / 独立回读
+HTTP	WebServer.GET /evaluation-tasks	docs/design/Web_Server_软件设计_v1_2.md	977	授权风场、任务和机组 → 查询、试算、覆盖、删除、进度及取消	INT-14 / 授权与拒绝 / 独立回读
+HTTP	WebServer.GET /evaluation-operations	docs/design/Web_Server_软件设计_v1_2.md	977	授权风场、任务和机组 → 查询、试算、覆盖、删除、进度及取消	INT-14 / 授权与拒绝 / 独立回读
+HTTP	WebServer.GET /evaluation-operations/{key}	docs/design/Web_Server_软件设计_v1_2.md	977	授权风场、任务和机组 → 查询、试算、覆盖、删除、进度及取消	INT-14 / 授权与拒绝 / 独立回读
+HTTP	WebServer.POST /evaluation-operations/{key}/cancel	docs/design/Web_Server_软件设计_v1_2.md	977	授权风场、任务和机组 → 查询、试算、覆盖、删除、进度及取消	INT-14 / 授权与拒绝 / 独立回读
 HTTP	WebServer.GET /samples	docs/design/Web_Server_软件设计_v1_2.md	978	历史读取或实时观测权、测点和区间 → Storage.QuerySamples 分页或有界只读观测	INT-14 / 授权与拒绝 / 独立回读
 HTTP	WebServer.GET /observations	docs/design/Web_Server_软件设计_v1_2.md	978	历史读取或实时观测权、测点和区间 → Storage.QuerySamples 分页或有界只读观测	INT-14 / 授权与拒绝 / 独立回读
 HTTP	WebServer.GET /sessions/current	docs/design/Web_Server_软件设计_v1_2.md	979	本人会话 → 返回本人资料、当前授权范围和可用操作，不回显会话凭据	INT-14 / 授权与拒绝 / 独立回读
@@ -1764,7 +1768,7 @@ CHAIN	System.WEB-02	docs/design/wind-hub_系统集成与生产验收测试设计
 CHAIN	System.WEB-03	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1231	| WEB-03 全场与单机控制 | /energy、使能、目标、解除、/commands 及结果 | EM TC-01、TC-02，Commander TC-02；拒绝互锁失效，核对实际发送、超时未决与独立反馈 |	按现行条款逐分支取证，保留全部参数与反例
 CHAIN	System.WEB-04	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1232	| WEB-04 控制参数 | /project/resources/{kind}、/project/changes，节点、批量角色、全局参数、差异、保存 | Web TC-01、TC-02；上游缺失禁用，单位、角色、批改和引用全量回滚 |	按现行条款逐分支取证，保留全部参数与反例
 CHAIN	System.WEB-05	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1233	| WEB-05 运行调试 | 试验管理、单机及群控响应、时序、参数整定和记录；/trials、中止、轮次、/control/history | Web TC-04、EM TC-02、TC-03；扫描重复、全组准入、失联恢复、五阶段缺口及跨实例时钟 |	按现行条款逐分支取证，保留全部参数与反例
-CHAIN	System.WEB-06	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1234	| WEB-06 运行评价 | 总览、响应、持续、性能、考核归因、规则；/evaluations、/statistics、复核、/replays、项目变更 | EE TC-01 至 TC-05；无页面持续消费，跨价段、封顶、豁免、原判保留，缺 Storage 可查不可虚构复盘 |	按现行条款逐分支取证，保留全部参数与反例
+CHAIN	System.WEB-06	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1234	| WEB-06 运行评价 | 总览、响应、持续、性能、考核归因、规则；/evaluations、/statistics、试算、/evaluation-deletions、/evaluation-operations、/replays、项目变更 | EE TC-01 至 TC-05；无页面持续消费，跨价段、封顶、豁免、范围外原判保留，缺 Storage 可查不可虚构复盘 |	按现行条款逐分支取证，保留全部参数与反例
 CHAIN	System.WEB-07	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1235	| WEB-07 实时与历史工作台 | /observations、/samples、/exports 和下载 | Web TC-06、Storage TC-03；不同主机无共享卷，验证 ReadExport 分块完整性、多页快照、过期、跨场拒绝及缺口 |	按现行条款逐分支取证，保留全部参数与反例
 CHAIN	System.WEB-08	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1236	| WEB-08 六类分析工具 | /analysis/plans、任务启动、查进度、取消和导出 | Web TC-06；频谱峰值、分位、辨识残差、相关滞后、判别回归误差、聚类与降维分别对照已知输入 |	按现行条款逐分支取证，保留全部参数与反例
 CHAIN	System.WEB-09	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	1237	| WEB-09 六类主题 | 同一分析接口选择异常识别、故障归因、对比验证、工况分组及载荷谱、模型偏差、疲劳损伤 | Web TC-06；核对异常区间、候选顺序、同窗、分箱、残差、循环计数，缺 S-N 禁止报损伤 |	按现行条款逐分支取证，保留全部参数与反例
@@ -1793,11 +1797,13 @@ RPC	EnergyManagerService.GetTrial	src/contracts/energy_manager.proto	16	rpc GetT
 RPC	EnergyEvaluatorService.ListEvents	src/contracts/energy_evaluator.proto	7	rpc ListEvents(EventQuery) returns (EventPage);	INT-11、15 / 每个适用服务实例、角色及流
 RPC	EnergyEvaluatorService.GetEvent	src/contracts/energy_evaluator.proto	8	rpc GetEvent(EventKey) returns (EventDetail);	INT-11、15 / 每个适用服务实例、角色及流
 RPC	EnergyEvaluatorService.GetStatistics	src/contracts/energy_evaluator.proto	9	rpc GetStatistics(StatisticsQuery) returns (Statistics);	INT-11、15 / 每个适用服务实例、角色及流
-RPC	EnergyEvaluatorService.StartReplay	src/contracts/energy_evaluator.proto	10	rpc StartReplay(ReplayRequest) returns (ReplayStatus);	INT-11、15 / 每个适用服务实例、角色及流
-RPC	EnergyEvaluatorService.GetReplay	src/contracts/energy_evaluator.proto	11	rpc GetReplay(ReplayKey) returns (ReplayStatus);	INT-11、15 / 每个适用服务实例、角色及流
-RPC	EnergyEvaluatorService.ReviewEvent	src/contracts/energy_evaluator.proto	12	rpc ReviewEvent(ReviewRequest) returns (ReviewRecord);	INT-11、15 / 每个适用服务实例、角色及流
-RPC	EnergyEvaluatorService.SetTaskState	src/contracts/energy_evaluator.proto	13	rpc SetTaskState(TaskAction) returns (TaskState);	INT-11、15 / 每个适用服务实例、角色及流
-RPC	EnergyEvaluatorService.GetTaskState	src/contracts/energy_evaluator.proto	14	rpc GetTaskState(TaskKey) returns (TaskState);	INT-11、15 / 每个适用服务实例、角色及流
+RPC	EnergyEvaluatorService.StartReplay	src/contracts/energy_evaluator.proto	10	rpc StartReplay(RangeRequest) returns (Operation);	INT-11、15 / 每个适用服务实例、角色及流
+RPC	EnergyEvaluatorService.DeleteResults	src/contracts/energy_evaluator.proto	11	rpc DeleteResults(RangeRequest) returns (Operation);	INT-11、15 / 每个适用服务实例、角色及流
+RPC	EnergyEvaluatorService.GetOperation	src/contracts/energy_evaluator.proto	12	rpc GetOperation(OperationKey) returns (Operation);	INT-11、15 / 每个适用服务实例、角色及流
+RPC	EnergyEvaluatorService.ListOperations	src/contracts/energy_evaluator.proto	13	rpc ListOperations(OperationQuery) returns (OperationPage);	INT-11、15 / 每个适用服务实例、角色及流
+RPC	EnergyEvaluatorService.CancelOperation	src/contracts/energy_evaluator.proto	14	rpc CancelOperation(OperationKey) returns (Operation);	INT-11、15 / 每个适用服务实例、角色及流
+RPC	EnergyEvaluatorService.SetTaskState	src/contracts/energy_evaluator.proto	15	rpc SetTaskState(TaskAction) returns (TaskState);	INT-11、15 / 每个适用服务实例、角色及流
+RPC	EnergyEvaluatorService.GetTaskState	src/contracts/energy_evaluator.proto	16	rpc GetTaskState(TaskKey) returns (TaskState);	INT-11、15 / 每个适用服务实例、角色及流
 RPC	ConfigurationService.GetViewSchema	src/contracts/configuration.proto	574	rpc GetViewSchema(GetViewSchemaRequest) returns (GetViewSchemaResponse);	INT-11、15 / 每个适用服务实例、角色及流
 RPC	ConfigurationService.GetServiceRuntimeConfig	src/contracts/configuration.proto	575	rpc GetServiceRuntimeConfig(GetServiceRuntimeConfigRequest) returns (ServiceRuntimeConfigResponse);	INT-11、15 / 每个适用服务实例、角色及流
 RPC	ConfigurationService.GetResource	src/contracts/configuration.proto	576	rpc GetResource(GetResourceRequest) returns (ResourceResponse);	INT-11、15 / 每个适用服务实例、角色及流
@@ -2052,30 +2058,30 @@ SECTION	Commander_软件设计_v2_29.L2085	docs/design/Commander_软件设计_v2
 SECTION	Commander_软件设计_v2_29.L2104	docs/design/Commander_软件设计_v2_29.md	2104	## 6.1 部署拓扑及网络依赖	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
 SECTION	Commander_软件设计_v2_29.L2132	docs/design/Commander_软件设计_v2_29.md	2132	## 6.2 配置、资源和故障域	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
 SECTION	Commander_软件设计_v2_29.L2138	docs/design/Commander_软件设计_v2_29.md	2138	## 7.1 接口分类与责任	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Commander_软件设计_v2_29.L2142	docs/design/Commander_软件设计_v2_29.md	2142	## 7.2 专用接口契约	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Commander_软件设计_v2_29.L2347	docs/design/Commander_软件设计_v2_29.md	2347	## 7.3 公共接口实现和错误映射	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Commander_软件设计_v2_29.L2388	docs/design/Commander_软件设计_v2_29.md	2388	## 7.4 关键接口时序	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Commander_软件设计_v2_29.L2410	docs/design/Commander_软件设计_v2_29.md	2410	## 7.5 请求级持久受理、批量执行与结果查询	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Commander_软件设计_v2_29.L2447	docs/design/Commander_软件设计_v2_29.md	2447	## 7.6 正式契约、控制安全和验收	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Commander_软件设计_v2_29.L2451	docs/design/Commander_软件设计_v2_29.md	2451	## 7.7 对外接口与 Contracts	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Commander_软件设计_v2_29.L2457	docs/design/Commander_软件设计_v2_29.md	2457	## 7.8 控制请求、结果和审计的字段语义	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Commander_软件设计_v2_29.L2474	docs/design/Commander_软件设计_v2_29.md	2474	## 7.9 Common.Watch 运行状态订阅与验收边界	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Commander_软件设计_v2_29.L2480	docs/design/Commander_软件设计_v2_29.md	2480	# 8. 专题技术设计	章节导言 / 本章适用范围和通用约束，随所辖用例核验
-SECTION	Commander_软件设计_v2_29.L2484	docs/design/Commander_软件设计_v2_29.md	2484	## 8.1 数据模型、身份与来源权威	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Commander_软件设计_v2_29.L2492	docs/design/Commander_软件设计_v2_29.md	2492	## 8.2 核心业务算法与确定性规则	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Commander_软件设计_v2_29.L2513	docs/design/Commander_软件设计_v2_29.md	2513	## 8.3 数据处理、通信与可靠性	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Commander_软件设计_v2_29.L2523	docs/design/Commander_软件设计_v2_29.md	2523	## 8.4 一致性与故障边界	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Commander_软件设计_v2_29.L2529	docs/design/Commander_软件设计_v2_29.md	2529	## 8.5 外部适配与集成契约	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Commander_软件设计_v2_29.L2557	docs/design/Commander_软件设计_v2_29.md	2557	## 8.6 安全、可观测性与运行指标	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Commander_软件设计_v2_29.L2690	docs/design/Commander_软件设计_v2_29.md	2690	## 9.1 Service 配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Commander_软件设计_v2_29.L2714	docs/design/Commander_软件设计_v2_29.md	2714	## 9.2 业务配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Commander_软件设计_v2_29.L2731	docs/design/Commander_软件设计_v2_29.md	2731	## 9.3 配置模型与完整性	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Commander_软件设计_v2_29.L2751	docs/design/Commander_软件设计_v2_29.md	2751	# 10. 测试与验收	章节导言 / 本章适用范围和通用约束，随所辖用例核验
-SECTION	Commander_软件设计_v2_29.L2755	docs/design/Commander_软件设计_v2_29.md	2755	## 10.1 测试范围与环境	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Commander_软件设计_v2_29.L2763	docs/design/Commander_软件设计_v2_29.md	2763	## 10.2 用例测试与验收	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Commander_软件设计_v2_29.L2829	docs/design/Commander_软件设计_v2_29.md	2829	## 10.3 非功能验收与能力探索	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Commander_软件设计_v2_29.L2839	docs/design/Commander_软件设计_v2_29.md	2839	## 10.4 需求—用例—测试用例追溯矩阵	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Commander_软件设计_v2_29.L2878	docs/design/Commander_软件设计_v2_29.md	2878	## 10.5 验收结果与证据要求	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2144	docs/design/Commander_软件设计_v2_29.md	2144	## 7.2 专用接口契约	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2349	docs/design/Commander_软件设计_v2_29.md	2349	## 7.3 公共接口实现和错误映射	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2390	docs/design/Commander_软件设计_v2_29.md	2390	## 7.4 关键接口时序	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2412	docs/design/Commander_软件设计_v2_29.md	2412	## 7.5 请求级持久受理、批量执行与结果查询	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2449	docs/design/Commander_软件设计_v2_29.md	2449	## 7.6 正式契约、控制安全和验收	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2453	docs/design/Commander_软件设计_v2_29.md	2453	## 7.7 对外接口与 Contracts	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2459	docs/design/Commander_软件设计_v2_29.md	2459	## 7.8 控制请求、结果和审计的字段语义	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2476	docs/design/Commander_软件设计_v2_29.md	2476	## 7.9 Common.Watch 运行状态订阅与验收边界	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2482	docs/design/Commander_软件设计_v2_29.md	2482	# 8. 专题技术设计	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Commander_软件设计_v2_29.L2486	docs/design/Commander_软件设计_v2_29.md	2486	## 8.1 数据模型、身份与来源权威	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2494	docs/design/Commander_软件设计_v2_29.md	2494	## 8.2 核心业务算法与确定性规则	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2515	docs/design/Commander_软件设计_v2_29.md	2515	## 8.3 数据处理、通信与可靠性	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2525	docs/design/Commander_软件设计_v2_29.md	2525	## 8.4 一致性与故障边界	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2531	docs/design/Commander_软件设计_v2_29.md	2531	## 8.5 外部适配与集成契约	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2559	docs/design/Commander_软件设计_v2_29.md	2559	## 8.6 安全、可观测性与运行指标	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2692	docs/design/Commander_软件设计_v2_29.md	2692	## 9.1 Service 配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2716	docs/design/Commander_软件设计_v2_29.md	2716	## 9.2 业务配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2733	docs/design/Commander_软件设计_v2_29.md	2733	## 9.3 配置模型与完整性	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2753	docs/design/Commander_软件设计_v2_29.md	2753	# 10. 测试与验收	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Commander_软件设计_v2_29.L2757	docs/design/Commander_软件设计_v2_29.md	2757	## 10.1 测试范围与环境	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2765	docs/design/Commander_软件设计_v2_29.md	2765	## 10.2 用例测试与验收	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2831	docs/design/Commander_软件设计_v2_29.md	2831	## 10.3 非功能验收与能力探索	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2841	docs/design/Commander_软件设计_v2_29.md	2841	## 10.4 需求—用例—测试用例追溯矩阵	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Commander_软件设计_v2_29.L2880	docs/design/Commander_软件设计_v2_29.md	2880	## 10.5 验收结果与证据要求	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
 SECTION	Common_接口设计_v1_9.L206	docs/design/Common_接口设计_v1_9.md	206	## 1.1 原始需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
 SECTION	Common_接口设计_v1_9.L220	docs/design/Common_接口设计_v1_9.md	220	## 1.2 功能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
 SECTION	Common_接口设计_v1_9.L372	docs/design/Common_接口设计_v1_9.md	372	## 1.3 性能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
@@ -2135,21 +2141,21 @@ SECTION	Configuration_Service_软件设计_v2_22.L1312	docs/design/Configuration
 SECTION	Configuration_Service_软件设计_v2_22.L1318	docs/design/Configuration_Service_软件设计_v2_22.md	1318	## 6.2 配置、资源和故障域	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
 SECTION	Configuration_Service_软件设计_v2_22.L1322	docs/design/Configuration_Service_软件设计_v2_22.md	1322	# 7. 对外接口与通信契约	章节导言 / 本章适用范围和通用约束，随所辖用例核验
 SECTION	Configuration_Service_软件设计_v2_22.L1327	docs/design/Configuration_Service_软件设计_v2_22.md	1327	## 7.1 接口分类与责任	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Configuration_Service_软件设计_v2_22.L1349	docs/design/Configuration_Service_软件设计_v2_22.md	1349	## 7.2 专用接口契约	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Configuration_Service_软件设计_v2_22.L2314	docs/design/Configuration_Service_软件设计_v2_22.md	2314	## 7.3 公共接口实现和错误映射	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Configuration_Service_软件设计_v2_22.L2334	docs/design/Configuration_Service_软件设计_v2_22.md	2334	## 7.4 关键接口时序	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Configuration_Service_软件设计_v2_22.L2372	docs/design/Configuration_Service_软件设计_v2_22.md	2372	## 8.1 SQLite 数据模型与约束	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Configuration_Service_软件设计_v2_22.L4890	docs/design/Configuration_Service_软件设计_v2_22.md	4890	## 8.2 SQLite 当前配置与一致性查询	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Configuration_Service_软件设计_v2_22.L4898	docs/design/Configuration_Service_软件设计_v2_22.md	4898	## 8.3 全局 View Hash 与同事务类型化装配	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Configuration_Service_软件设计_v2_22.L4904	docs/design/Configuration_Service_软件设计_v2_22.md	4904	## 9.1 Service 配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Configuration_Service_软件设计_v2_22.L4927	docs/design/Configuration_Service_软件设计_v2_22.md	4927	## 9.2 业务配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Configuration_Service_软件设计_v2_22.L4941	docs/design/Configuration_Service_软件设计_v2_22.md	4941	## 9.3 配置模型与完整性	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Configuration_Service_软件设计_v2_22.L4949	docs/design/Configuration_Service_软件设计_v2_22.md	4949	# 10. 测试与验收	章节导言 / 本章适用范围和通用约束，随所辖用例核验
-SECTION	Configuration_Service_软件设计_v2_22.L4953	docs/design/Configuration_Service_软件设计_v2_22.md	4953	## 10.1 测试范围与环境	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Configuration_Service_软件设计_v2_22.L4961	docs/design/Configuration_Service_软件设计_v2_22.md	4961	## 10.2 用例测试与验收	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Configuration_Service_软件设计_v2_22.L5027	docs/design/Configuration_Service_软件设计_v2_22.md	5027	## 10.3 非功能验收与能力探索	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Configuration_Service_软件设计_v2_22.L5037	docs/design/Configuration_Service_软件设计_v2_22.md	5037	## 10.4 需求—用例—测试用例追溯矩阵	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Configuration_Service_软件设计_v2_22.L5052	docs/design/Configuration_Service_软件设计_v2_22.md	5052	## 10.5 验收结果与证据要求	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L1351	docs/design/Configuration_Service_软件设计_v2_22.md	1351	## 7.2 专用接口契约	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L2316	docs/design/Configuration_Service_软件设计_v2_22.md	2316	## 7.3 公共接口实现和错误映射	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L2336	docs/design/Configuration_Service_软件设计_v2_22.md	2336	## 7.4 关键接口时序	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L2374	docs/design/Configuration_Service_软件设计_v2_22.md	2374	## 8.1 SQLite 数据模型与约束	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L4892	docs/design/Configuration_Service_软件设计_v2_22.md	4892	## 8.2 SQLite 当前配置与一致性查询	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L4900	docs/design/Configuration_Service_软件设计_v2_22.md	4900	## 8.3 全局 View Hash 与同事务类型化装配	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L4906	docs/design/Configuration_Service_软件设计_v2_22.md	4906	## 9.1 Service 配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L4929	docs/design/Configuration_Service_软件设计_v2_22.md	4929	## 9.2 业务配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L4943	docs/design/Configuration_Service_软件设计_v2_22.md	4943	## 9.3 配置模型与完整性	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L4951	docs/design/Configuration_Service_软件设计_v2_22.md	4951	# 10. 测试与验收	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Configuration_Service_软件设计_v2_22.L4955	docs/design/Configuration_Service_软件设计_v2_22.md	4955	## 10.1 测试范围与环境	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L4963	docs/design/Configuration_Service_软件设计_v2_22.md	4963	## 10.2 用例测试与验收	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L5029	docs/design/Configuration_Service_软件设计_v2_22.md	5029	## 10.3 非功能验收与能力探索	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L5039	docs/design/Configuration_Service_软件设计_v2_22.md	5039	## 10.4 需求—用例—测试用例追溯矩阵	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Configuration_Service_软件设计_v2_22.L5054	docs/design/Configuration_Service_软件设计_v2_22.md	5054	## 10.5 验收结果与证据要求	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
 SECTION	Core_软件设计_v2_21.L363	docs/design/Core_软件设计_v2_21.md	363	# 1. 软件需求	章节导言 / 本章适用范围和通用约束，随所辖用例核验
 SECTION	Core_软件设计_v2_21.L369	docs/design/Core_软件设计_v2_21.md	369	## 1.1 原始需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
 SECTION	Core_软件设计_v2_21.L773	docs/design/Core_软件设计_v2_21.md	773	## 1.2 功能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
@@ -2182,23 +2188,23 @@ SECTION	Core_软件设计_v2_21.L1962	docs/design/Core_软件设计_v2_21.md	196
 SECTION	Core_软件设计_v2_21.L1966	docs/design/Core_软件设计_v2_21.md	1966	## 6.2 配置、资源和故障域	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
 SECTION	Core_软件设计_v2_21.L2005	docs/design/Core_软件设计_v2_21.md	2005	# 7. 对外接口与通信契约	章节导言 / 本章适用范围和通用约束，随所辖用例核验
 SECTION	Core_软件设计_v2_21.L2009	docs/design/Core_软件设计_v2_21.md	2009	## 7.1 接口分类与责任	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Core_软件设计_v2_21.L2038	docs/design/Core_软件设计_v2_21.md	2038	## 7.2 专用接口契约	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Core_软件设计_v2_21.L2042	docs/design/Core_软件设计_v2_21.md	2042	## 7.3 公共接口实现和错误映射	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Core_软件设计_v2_21.L2046	docs/design/Core_软件设计_v2_21.md	2046	## 7.4 关键接口时序	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Core_软件设计_v2_21.L2052	docs/design/Core_软件设计_v2_21.md	2052	## 8.1 ADS/Modbus/IEC104 工业协议通信与点表在线更新	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Core_软件设计_v2_21.L2977	docs/design/Core_软件设计_v2_21.md	2977	## 8.2 非侵入式观测与横切设施	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Core_软件设计_v2_21.L3292	docs/design/Core_软件设计_v2_21.md	3292	## 8.3 公共共享领域对象及基础服务	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Core_软件设计_v2_21.L3608	docs/design/Core_软件设计_v2_21.md	3608	## 8.4 通信链路主动诊断	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Core_软件设计_v2_21.L3746	docs/design/Core_软件设计_v2_21.md	3746	## 8.5 安全、性能及运行边界	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Core_软件设计_v2_21.L3785	docs/design/Core_软件设计_v2_21.md	3785	## 9.1 Service 配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Core_软件设计_v2_21.L3823	docs/design/Core_软件设计_v2_21.md	3823	## 9.2 业务配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Core_软件设计_v2_21.L3873	docs/design/Core_软件设计_v2_21.md	3873	## 9.3 配置模型与完整性	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Core_软件设计_v2_21.L3898	docs/design/Core_软件设计_v2_21.md	3898	# 10. 测试与验收	章节导言 / 本章适用范围和通用约束，随所辖用例核验
-SECTION	Core_软件设计_v2_21.L3902	docs/design/Core_软件设计_v2_21.md	3902	## 10.1 测试范围与环境	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Core_软件设计_v2_21.L3910	docs/design/Core_软件设计_v2_21.md	3910	## 10.2 用例测试与验收	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Core_软件设计_v2_21.L4056	docs/design/Core_软件设计_v2_21.md	4056	## 10.3 非功能验收与能力探索	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Core_软件设计_v2_21.L4069	docs/design/Core_软件设计_v2_21.md	4069	## 10.4 需求—用例—测试用例追溯矩阵	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Core_软件设计_v2_21.L4129	docs/design/Core_软件设计_v2_21.md	4129	## 10.5 验收结果与证据要求	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L2040	docs/design/Core_软件设计_v2_21.md	2040	## 7.2 专用接口契约	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L2044	docs/design/Core_软件设计_v2_21.md	2044	## 7.3 公共接口实现和错误映射	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L2048	docs/design/Core_软件设计_v2_21.md	2048	## 7.4 关键接口时序	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L2054	docs/design/Core_软件设计_v2_21.md	2054	## 8.1 ADS/Modbus/IEC104 工业协议通信与点表在线更新	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L2979	docs/design/Core_软件设计_v2_21.md	2979	## 8.2 非侵入式观测与横切设施	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L3294	docs/design/Core_软件设计_v2_21.md	3294	## 8.3 公共共享领域对象及基础服务	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L3610	docs/design/Core_软件设计_v2_21.md	3610	## 8.4 通信链路主动诊断	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L3748	docs/design/Core_软件设计_v2_21.md	3748	## 8.5 安全、性能及运行边界	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L3787	docs/design/Core_软件设计_v2_21.md	3787	## 9.1 Service 配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L3825	docs/design/Core_软件设计_v2_21.md	3825	## 9.2 业务配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L3875	docs/design/Core_软件设计_v2_21.md	3875	## 9.3 配置模型与完整性	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L3900	docs/design/Core_软件设计_v2_21.md	3900	# 10. 测试与验收	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	Core_软件设计_v2_21.L3904	docs/design/Core_软件设计_v2_21.md	3904	## 10.1 测试范围与环境	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L3912	docs/design/Core_软件设计_v2_21.md	3912	## 10.2 用例测试与验收	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L4058	docs/design/Core_软件设计_v2_21.md	4058	## 10.3 非功能验收与能力探索	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L4071	docs/design/Core_软件设计_v2_21.md	4071	## 10.4 需求—用例—测试用例追溯矩阵	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Core_软件设计_v2_21.L4131	docs/design/Core_软件设计_v2_21.md	4131	## 10.5 验收结果与证据要求	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
 SECTION	Data_Generator_软件设计_v2_27.L329	docs/design/Data_Generator_软件设计_v2_27.md	329	## 1.1 原始需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
 SECTION	Data_Generator_软件设计_v2_27.L817	docs/design/Data_Generator_软件设计_v2_27.md	817	## 1.2 功能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
 SECTION	Data_Generator_软件设计_v2_27.L827	docs/design/Data_Generator_软件设计_v2_27.md	827	## 1.3 性能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
@@ -2276,64 +2282,64 @@ SECTION	Deployment_软件设计_v1_1.L1020	docs/design/Deployment_软件设计_v
 SECTION	Deployment_软件设计_v1_1.L1026	docs/design/Deployment_软件设计_v1_1.md	1026	## 6.1 部署拓扑及网络依赖	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
 SECTION	Deployment_软件设计_v1_1.L1052	docs/design/Deployment_软件设计_v1_1.md	1052	## 6.2 配置、资源和故障域	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
 SECTION	Deployment_软件设计_v1_1.L1069	docs/design/Deployment_软件设计_v1_1.md	1069	## 7.1 接口分类与责任	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Deployment_软件设计_v1_1.L1073	docs/design/Deployment_软件设计_v1_1.md	1073	## 7.2 专用接口契约	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Deployment_软件设计_v1_1.L1088	docs/design/Deployment_软件设计_v1_1.md	1088	## 7.3 公共接口实现和错误映射	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Deployment_软件设计_v1_1.L1092	docs/design/Deployment_软件设计_v1_1.md	1092	## 7.4 关键接口时序	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Deployment_软件设计_v1_1.L1098	docs/design/Deployment_软件设计_v1_1.md	1098	## 8.1 发行、离线安装与升级	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Deployment_软件设计_v1_1.L1102	docs/design/Deployment_软件设计_v1_1.md	1102	## 8.2 安全预检与 TOCTOU	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Deployment_软件设计_v1_1.L1106	docs/design/Deployment_软件设计_v1_1.md	1106	## 8.3 备份、恢复与外部 DCEMS	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Deployment_软件设计_v1_1.L1110	docs/design/Deployment_软件设计_v1_1.md	1110	## 8.4 实际宿主机安装与部署操作	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Deployment_软件设计_v1_1.L1253	docs/design/Deployment_软件设计_v1_1.md	1253	## 8.5 发行与运行目录合同	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Deployment_软件设计_v1_1.L1323	docs/design/Deployment_软件设计_v1_1.md	1323	## 9.1 Service 配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Deployment_软件设计_v1_1.L1327	docs/design/Deployment_软件设计_v1_1.md	1327	## 9.2 业务配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Deployment_软件设计_v1_1.L1331	docs/design/Deployment_软件设计_v1_1.md	1331	## 9.3 配置模型与完整性	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Deployment_软件设计_v1_1.L1337	docs/design/Deployment_软件设计_v1_1.md	1337	## 10.1 测试范围与环境	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Deployment_软件设计_v1_1.L1344	docs/design/Deployment_软件设计_v1_1.md	1344	## 10.2 用例测试与验收	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Deployment_软件设计_v1_1.L1481	docs/design/Deployment_软件设计_v1_1.md	1481	## 10.3 非功能验收与能力探索	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Deployment_软件设计_v1_1.L1509	docs/design/Deployment_软件设计_v1_1.md	1509	## 10.4 需求—用例—测试用例追溯矩阵	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Deployment_软件设计_v1_1.L1531	docs/design/Deployment_软件设计_v1_1.md	1531	## 10.5 验收结果与证据要求	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L260	docs/design/EnergyEvaluator_软件设计_v1_2.md	260	## 1.1 原始需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L522	docs/design/EnergyEvaluator_软件设计_v1_2.md	522	## 1.2 功能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L534	docs/design/EnergyEvaluator_软件设计_v1_2.md	534	## 1.3 性能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L538	docs/design/EnergyEvaluator_软件设计_v1_2.md	538	## 1.4 可靠性需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L542	docs/design/EnergyEvaluator_软件设计_v1_2.md	542	## 1.5 安全需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L546	docs/design/EnergyEvaluator_软件设计_v1_2.md	546	## 1.6 横切能力需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L550	docs/design/EnergyEvaluator_软件设计_v1_2.md	550	## 1.7 总—分一致性检查	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L564	docs/design/EnergyEvaluator_软件设计_v1_2.md	564	## 2.1 系统上下文图	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L597	docs/design/EnergyEvaluator_软件设计_v1_2.md	597	## 2.2 业务场景与完整用例	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L659	docs/design/EnergyEvaluator_软件设计_v1_2.md	659	## 2.4 用例覆盖检查	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L665	docs/design/EnergyEvaluator_软件设计_v1_2.md	665	## 3.1 模块设计（含 Level 1 DFD）	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L699	docs/design/EnergyEvaluator_软件设计_v1_2.md	699	## 3.2 领域数据模型	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L716	docs/design/EnergyEvaluator_软件设计_v1_2.md	716	## 3.3 状态机	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L734	docs/design/EnergyEvaluator_软件设计_v1_2.md	734	## 3.4 错误类设计	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L746	docs/design/EnergyEvaluator_软件设计_v1_2.md	746	## 3.5 组件协作	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L752	docs/design/EnergyEvaluator_软件设计_v1_2.md	752	## 4.1 模块生命周期状态机	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L776	docs/design/EnergyEvaluator_软件设计_v1_2.md	776	## 4.2 模块启动与关闭流程	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L786	docs/design/EnergyEvaluator_软件设计_v1_2.md	786	## 4.3 运行时执行单元与任务映射	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L796	docs/design/EnergyEvaluator_软件设计_v1_2.md	796	## 4.4 并发、同步与调度	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L800	docs/design/EnergyEvaluator_软件设计_v1_2.md	800	## 4.5 资源管理与故障恢复	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L812	docs/design/EnergyEvaluator_软件设计_v1_2.md	812	## 5.1 工程目录结构	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L822	docs/design/EnergyEvaluator_软件设计_v1_2.md	822	## 5.2 分层职责及对应测试	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L835	docs/design/EnergyEvaluator_软件设计_v1_2.md	835	## 5.3 静态依赖方向与端口实现	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L839	docs/design/EnergyEvaluator_软件设计_v1_2.md	839	## 5.4 运行时组件与源码责任映射	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L876	docs/design/EnergyEvaluator_软件设计_v1_2.md	876	## 6.1 部署拓扑及网络依赖	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L880	docs/design/EnergyEvaluator_软件设计_v1_2.md	880	## 6.2 配置、资源和故障域	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L888	docs/design/EnergyEvaluator_软件设计_v1_2.md	888	## 7.1 接口分类与责任	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L892	docs/design/EnergyEvaluator_软件设计_v1_2.md	892	## 7.2 专用接口契约	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L1185	docs/design/EnergyEvaluator_软件设计_v1_2.md	1185	## 7.3 公共接口实现和错误映射	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L1197	docs/design/EnergyEvaluator_软件设计_v1_2.md	1197	## 8.1 时间、数据等级与来源	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L1207	docs/design/EnergyEvaluator_软件设计_v1_2.md	1207	## 8.2 阶跃、工况与响应指标	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L1253	docs/design/EnergyEvaluator_软件设计_v1_2.md	1253	## 8.3 连续区间与电量	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L1285	docs/design/EnergyEvaluator_软件设计_v1_2.md	1285	## 8.4 规则执行与考核边界	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L1315	docs/design/EnergyEvaluator_软件设计_v1_2.md	1315	## 8.5 可重复分析与试验关联	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L1357	docs/design/EnergyEvaluator_软件设计_v1_2.md	1357	## 9.1 Service 配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L1369	docs/design/EnergyEvaluator_软件设计_v1_2.md	1369	## 9.2 业务配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L1394	docs/design/EnergyEvaluator_软件设计_v1_2.md	1394	## 9.3 配置模型与完整性	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L1416	docs/design/EnergyEvaluator_软件设计_v1_2.md	1416	## 10.1 测试范围与环境	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L1420	docs/design/EnergyEvaluator_软件设计_v1_2.md	1420	## 10.2 用例测试与验收	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L1490	docs/design/EnergyEvaluator_软件设计_v1_2.md	1490	## 10.3 非功能验收与能力探索	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L1505	docs/design/EnergyEvaluator_软件设计_v1_2.md	1505	## 10.4 需求—用例—测试用例追溯矩阵	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyEvaluator_软件设计_v1_2.L1518	docs/design/EnergyEvaluator_软件设计_v1_2.md	1518	## 10.5 验收结果与证据要求	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1075	docs/design/Deployment_软件设计_v1_1.md	1075	## 7.2 专用接口契约	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1090	docs/design/Deployment_软件设计_v1_1.md	1090	## 7.3 公共接口实现和错误映射	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1094	docs/design/Deployment_软件设计_v1_1.md	1094	## 7.4 关键接口时序	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1100	docs/design/Deployment_软件设计_v1_1.md	1100	## 8.1 发行、离线安装与升级	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1104	docs/design/Deployment_软件设计_v1_1.md	1104	## 8.2 安全预检与 TOCTOU	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1108	docs/design/Deployment_软件设计_v1_1.md	1108	## 8.3 备份、恢复与外部 DCEMS	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1112	docs/design/Deployment_软件设计_v1_1.md	1112	## 8.4 实际宿主机安装与部署操作	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1255	docs/design/Deployment_软件设计_v1_1.md	1255	## 8.5 发行与运行目录合同	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1325	docs/design/Deployment_软件设计_v1_1.md	1325	## 9.1 Service 配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1329	docs/design/Deployment_软件设计_v1_1.md	1329	## 9.2 业务配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1333	docs/design/Deployment_软件设计_v1_1.md	1333	## 9.3 配置模型与完整性	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1339	docs/design/Deployment_软件设计_v1_1.md	1339	## 10.1 测试范围与环境	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1346	docs/design/Deployment_软件设计_v1_1.md	1346	## 10.2 用例测试与验收	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1483	docs/design/Deployment_软件设计_v1_1.md	1483	## 10.3 非功能验收与能力探索	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1511	docs/design/Deployment_软件设计_v1_1.md	1511	## 10.4 需求—用例—测试用例追溯矩阵	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Deployment_软件设计_v1_1.L1533	docs/design/Deployment_软件设计_v1_1.md	1533	## 10.5 验收结果与证据要求	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L260	docs/design/EnergyEvaluator_软件设计_v1_3.md	260	## 1.1 原始需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L522	docs/design/EnergyEvaluator_软件设计_v1_3.md	522	## 1.2 功能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L534	docs/design/EnergyEvaluator_软件设计_v1_3.md	534	## 1.3 性能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L538	docs/design/EnergyEvaluator_软件设计_v1_3.md	538	## 1.4 可靠性需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L542	docs/design/EnergyEvaluator_软件设计_v1_3.md	542	## 1.5 安全需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L546	docs/design/EnergyEvaluator_软件设计_v1_3.md	546	## 1.6 横切能力需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L550	docs/design/EnergyEvaluator_软件设计_v1_3.md	550	## 1.7 总—分一致性检查	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L564	docs/design/EnergyEvaluator_软件设计_v1_3.md	564	## 2.1 系统上下文图	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L597	docs/design/EnergyEvaluator_软件设计_v1_3.md	597	## 2.2 业务场景与完整用例	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L659	docs/design/EnergyEvaluator_软件设计_v1_3.md	659	## 2.4 用例覆盖检查	统一设计第6、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L665	docs/design/EnergyEvaluator_软件设计_v1_3.md	665	## 3.1 模块设计（含 Level 1 DFD）	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L699	docs/design/EnergyEvaluator_软件设计_v1_3.md	699	## 3.2 领域数据模型	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L716	docs/design/EnergyEvaluator_软件设计_v1_3.md	716	## 3.3 状态机	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L734	docs/design/EnergyEvaluator_软件设计_v1_3.md	734	## 3.4 错误类设计	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L746	docs/design/EnergyEvaluator_软件设计_v1_3.md	746	## 3.5 组件协作	统一设计第5章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L752	docs/design/EnergyEvaluator_软件设计_v1_3.md	752	## 4.1 模块生命周期状态机	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L776	docs/design/EnergyEvaluator_软件设计_v1_3.md	776	## 4.2 模块启动与关闭流程	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L786	docs/design/EnergyEvaluator_软件设计_v1_3.md	786	## 4.3 运行时执行单元与任务映射	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L796	docs/design/EnergyEvaluator_软件设计_v1_3.md	796	## 4.4 并发、同步与调度	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L800	docs/design/EnergyEvaluator_软件设计_v1_3.md	800	## 4.5 资源管理与故障恢复	统一设计第4、5、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L812	docs/design/EnergyEvaluator_软件设计_v1_3.md	812	## 5.1 工程目录结构	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L822	docs/design/EnergyEvaluator_软件设计_v1_3.md	822	## 5.2 分层职责及对应测试	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L835	docs/design/EnergyEvaluator_软件设计_v1_3.md	835	## 5.3 静态依赖方向与端口实现	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L839	docs/design/EnergyEvaluator_软件设计_v1_3.md	839	## 5.4 运行时组件与源码责任映射	统一设计第5、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L876	docs/design/EnergyEvaluator_软件设计_v1_3.md	876	## 6.1 部署拓扑及网络依赖	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L880	docs/design/EnergyEvaluator_软件设计_v1_3.md	880	## 6.2 配置、资源和故障域	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L888	docs/design/EnergyEvaluator_软件设计_v1_3.md	888	## 7.1 接口分类与责任	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L892	docs/design/EnergyEvaluator_软件设计_v1_3.md	892	## 7.2 专用接口契约	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L1192	docs/design/EnergyEvaluator_软件设计_v1_3.md	1192	## 7.3 公共接口实现和错误映射	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L1204	docs/design/EnergyEvaluator_软件设计_v1_3.md	1204	## 8.1 时间、数据等级与来源	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L1214	docs/design/EnergyEvaluator_软件设计_v1_3.md	1214	## 8.2 阶跃、工况与响应指标	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L1260	docs/design/EnergyEvaluator_软件设计_v1_3.md	1260	## 8.3 连续区间与电量	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L1292	docs/design/EnergyEvaluator_软件设计_v1_3.md	1292	## 8.4 规则执行与考核边界	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L1322	docs/design/EnergyEvaluator_软件设计_v1_3.md	1322	## 8.5 可重复分析与试验关联	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L1362	docs/design/EnergyEvaluator_软件设计_v1_3.md	1362	## 9.1 Service 配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L1374	docs/design/EnergyEvaluator_软件设计_v1_3.md	1374	## 9.2 业务配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L1399	docs/design/EnergyEvaluator_软件设计_v1_3.md	1399	## 9.3 配置模型与完整性	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L1421	docs/design/EnergyEvaluator_软件设计_v1_3.md	1421	## 10.1 测试范围与环境	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L1425	docs/design/EnergyEvaluator_软件设计_v1_3.md	1425	## 10.2 用例测试与验收	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L1495	docs/design/EnergyEvaluator_软件设计_v1_3.md	1495	## 10.3 非功能验收与能力探索	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L1510	docs/design/EnergyEvaluator_软件设计_v1_3.md	1510	## 10.4 需求—用例—测试用例追溯矩阵	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyEvaluator_软件设计_v1_3.L1523	docs/design/EnergyEvaluator_软件设计_v1_3.md	1523	## 10.5 验收结果与证据要求	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
 SECTION	EnergyManager_软件设计_v2_26.L310	docs/design/EnergyManager_软件设计_v2_26.md	310	# 1. 软件需求	章节导言 / 本章适用范围和通用约束，随所辖用例核验
 SECTION	EnergyManager_软件设计_v2_26.L314	docs/design/EnergyManager_软件设计_v2_26.md	314	## 1.1 原始需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
 SECTION	EnergyManager_软件设计_v2_26.L982	docs/design/EnergyManager_软件设计_v2_26.md	982	## 1.2 功能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
@@ -2366,30 +2372,30 @@ SECTION	EnergyManager_软件设计_v2_26.L2164	docs/design/EnergyManager_软件�
 SECTION	EnergyManager_软件设计_v2_26.L2170	docs/design/EnergyManager_软件设计_v2_26.md	2170	## 6.1 部署拓扑及网络依赖	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
 SECTION	EnergyManager_软件设计_v2_26.L2203	docs/design/EnergyManager_软件设计_v2_26.md	2203	## 6.2 网络、资源及故障域	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
 SECTION	EnergyManager_软件设计_v2_26.L2219	docs/design/EnergyManager_软件设计_v2_26.md	2219	## 7.1 接口分类与责任	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyManager_软件设计_v2_26.L2233	docs/design/EnergyManager_软件设计_v2_26.md	2233	## 7.2 服务管理及专用接口契约	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyManager_软件设计_v2_26.L2990	docs/design/EnergyManager_软件设计_v2_26.md	2990	## 7.3 公共接口实现和错误映射	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyManager_软件设计_v2_26.L3515	docs/design/EnergyManager_软件设计_v2_26.md	3515	## 7.4 关键接口交互与异常语义	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyManager_软件设计_v2_26.L3521	docs/design/EnergyManager_软件设计_v2_26.md	3521	## 8.1 控制目标计算	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyManager_软件设计_v2_26.L3677	docs/design/EnergyManager_软件设计_v2_26.md	3677	## 8.2 功率分配	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyManager_软件设计_v2_26.L3938	docs/design/EnergyManager_软件设计_v2_26.md	3938	## 8.3 设备状态与可控能力	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyManager_软件设计_v2_26.L4058	docs/design/EnergyManager_软件设计_v2_26.md	4058	## 8.4 控制指令下发及结果关联	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyManager_软件设计_v2_26.L4170	docs/design/EnergyManager_软件设计_v2_26.md	4170	## 8.5 契约与需求的对应	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyManager_软件设计_v2_26.L4184	docs/design/EnergyManager_软件设计_v2_26.md	4184	## 8.6 算法实现契约与确定性边界	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyManager_软件设计_v2_26.L4202	docs/design/EnergyManager_软件设计_v2_26.md	4202	## 8.7 控制符号与计量约定	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyManager_软件设计_v2_26.L4546	docs/design/EnergyManager_软件设计_v2_26.md	4546	## 8.8 可扩展功率分配架构（Planner + Strategy + Registry + Objective/Solver）	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyManager_软件设计_v2_26.L4826	docs/design/EnergyManager_软件设计_v2_26.md	4826	## 8.9 可组合信号处理架构（Pipes and Filters + Strategy）	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyManager_软件设计_v2_26.L4976	docs/design/EnergyManager_软件设计_v2_26.md	4976	## 8.10 主动试验与评价协作	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyManager_软件设计_v2_26.L5035	docs/design/EnergyManager_软件设计_v2_26.md	5035	# 9. 配置设计	章节导言 / 本章适用范围和通用约束，随所辖用例核验
-SECTION	EnergyManager_软件设计_v2_26.L5039	docs/design/EnergyManager_软件设计_v2_26.md	5039	## 9.1 Service 配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyManager_软件设计_v2_26.L5061	docs/design/EnergyManager_软件设计_v2_26.md	5061	## 9.2 业务配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyManager_软件设计_v2_26.L5147	docs/design/EnergyManager_软件设计_v2_26.md	5147	## 9.3 配置模型与完整性	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyManager_软件设计_v2_26.L5207	docs/design/EnergyManager_软件设计_v2_26.md	5207	## 9.4 类型化运行配置与装配契约	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyManager_软件设计_v2_26.L5240	docs/design/EnergyManager_软件设计_v2_26.md	5240	# 10. 测试与验收	章节导言 / 本章适用范围和通用约束，随所辖用例核验
-SECTION	EnergyManager_软件设计_v2_26.L5244	docs/design/EnergyManager_软件设计_v2_26.md	5244	## 10.1 测试范围与环境	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyManager_软件设计_v2_26.L5252	docs/design/EnergyManager_软件设计_v2_26.md	5252	## 10.2 用例测试与验收	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyManager_软件设计_v2_26.L5328	docs/design/EnergyManager_软件设计_v2_26.md	5328	## 10.3 非功能验收与能力探索	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyManager_软件设计_v2_26.L5338	docs/design/EnergyManager_软件设计_v2_26.md	5338	## 10.4 需求—用例—测试用例追溯矩阵	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	EnergyManager_软件设计_v2_26.L5352	docs/design/EnergyManager_软件设计_v2_26.md	5352	## 10.5 验收结果与证据要求	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L2235	docs/design/EnergyManager_软件设计_v2_26.md	2235	## 7.2 服务管理及专用接口契约	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L2992	docs/design/EnergyManager_软件设计_v2_26.md	2992	## 7.3 公共接口实现和错误映射	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L3517	docs/design/EnergyManager_软件设计_v2_26.md	3517	## 7.4 关键接口交互与异常语义	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L3523	docs/design/EnergyManager_软件设计_v2_26.md	3523	## 8.1 控制目标计算	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L3679	docs/design/EnergyManager_软件设计_v2_26.md	3679	## 8.2 功率分配	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L3940	docs/design/EnergyManager_软件设计_v2_26.md	3940	## 8.3 设备状态与可控能力	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L4060	docs/design/EnergyManager_软件设计_v2_26.md	4060	## 8.4 控制指令下发及结果关联	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L4172	docs/design/EnergyManager_软件设计_v2_26.md	4172	## 8.5 契约与需求的对应	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L4186	docs/design/EnergyManager_软件设计_v2_26.md	4186	## 8.6 算法实现契约与确定性边界	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L4204	docs/design/EnergyManager_软件设计_v2_26.md	4204	## 8.7 控制符号与计量约定	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L4548	docs/design/EnergyManager_软件设计_v2_26.md	4548	## 8.8 可扩展功率分配架构（Planner + Strategy + Registry + Objective/Solver）	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L4828	docs/design/EnergyManager_软件设计_v2_26.md	4828	## 8.9 可组合信号处理架构（Pipes and Filters + Strategy）	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L4978	docs/design/EnergyManager_软件设计_v2_26.md	4978	## 8.10 主动试验与评价协作	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L5037	docs/design/EnergyManager_软件设计_v2_26.md	5037	# 9. 配置设计	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	EnergyManager_软件设计_v2_26.L5041	docs/design/EnergyManager_软件设计_v2_26.md	5041	## 9.1 Service 配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L5063	docs/design/EnergyManager_软件设计_v2_26.md	5063	## 9.2 业务配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L5149	docs/design/EnergyManager_软件设计_v2_26.md	5149	## 9.3 配置模型与完整性	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L5209	docs/design/EnergyManager_软件设计_v2_26.md	5209	## 9.4 类型化运行配置与装配契约	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L5242	docs/design/EnergyManager_软件设计_v2_26.md	5242	# 10. 测试与验收	章节导言 / 本章适用范围和通用约束，随所辖用例核验
+SECTION	EnergyManager_软件设计_v2_26.L5246	docs/design/EnergyManager_软件设计_v2_26.md	5246	## 10.1 测试范围与环境	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L5254	docs/design/EnergyManager_软件设计_v2_26.md	5254	## 10.2 用例测试与验收	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L5330	docs/design/EnergyManager_软件设计_v2_26.md	5330	## 10.3 非功能验收与能力探索	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L5340	docs/design/EnergyManager_软件设计_v2_26.md	5340	## 10.4 需求—用例—测试用例追溯矩阵	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	EnergyManager_软件设计_v2_26.L5354	docs/design/EnergyManager_软件设计_v2_26.md	5354	## 10.5 验收结果与证据要求	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
 SECTION	Sink_Service_软件设计_v2_30.L329	docs/design/Sink_Service_软件设计_v2_30.md	329	## 1.1 原始需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
 SECTION	Sink_Service_软件设计_v2_30.L970	docs/design/Sink_Service_软件设计_v2_30.md	970	## 1.2 功能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
 SECTION	Sink_Service_软件设计_v2_30.L984	docs/design/Sink_Service_软件设计_v2_30.md	984	## 1.3 性能需求	统一设计第3、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
@@ -2471,25 +2477,25 @@ SECTION	Storage_Service_软件设计_v2_20.L1037	docs/design/Storage_Service_软
 SECTION	Storage_Service_软件设计_v2_20.L1051	docs/design/Storage_Service_软件设计_v2_20.md	1051	## 6.1 部署拓扑及网络依赖	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
 SECTION	Storage_Service_软件设计_v2_20.L1065	docs/design/Storage_Service_软件设计_v2_20.md	1065	## 6.2 配置、资源和故障域	统一设计第4、13章 / 逐条核对适用约束、异常与恢复，保留来源判据
 SECTION	Storage_Service_软件设计_v2_20.L1080	docs/design/Storage_Service_软件设计_v2_20.md	1080	## 7.1 接口分类与责任	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Storage_Service_软件设计_v2_20.L1092	docs/design/Storage_Service_软件设计_v2_20.md	1092	## 7.2 专用接口契约	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Storage_Service_软件设计_v2_20.L1469	docs/design/Storage_Service_软件设计_v2_20.md	1469	## 7.3 公共接口实现和错误映射	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Storage_Service_软件设计_v2_20.L1487	docs/design/Storage_Service_软件设计_v2_20.md	1487	## 7.4 关键接口时序	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Storage_Service_软件设计_v2_20.L1509	docs/design/Storage_Service_软件设计_v2_20.md	1509	## 8.1 数据库及版本化宽表	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Storage_Service_软件设计_v2_20.L1544	docs/design/Storage_Service_软件设计_v2_20.md	1544	## 8.2 Schema 生成与类型	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Storage_Service_软件设计_v2_20.L1568	docs/design/Storage_Service_软件设计_v2_20.md	1568	## 8.3 Quality 与 NULL	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Storage_Service_软件设计_v2_20.L1583	docs/design/Storage_Service_软件设计_v2_20.md	1583	## 8.4 写入与确认	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Storage_Service_软件设计_v2_20.L1591	docs/design/Storage_Service_软件设计_v2_20.md	1591	## 8.5 故障和覆盖顺序	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Storage_Service_软件设计_v2_20.L1607	docs/design/Storage_Service_软件设计_v2_20.md	1607	## 8.6 外部适配与集成契约	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Storage_Service_软件设计_v2_20.L1658	docs/design/Storage_Service_软件设计_v2_20.md	1658	## 8.7 安全、可观测与运行管理	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Storage_Service_软件设计_v2_20.L1697	docs/design/Storage_Service_软件设计_v2_20.md	1697	## 9.1 Service 配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Storage_Service_软件设计_v2_20.L1713	docs/design/Storage_Service_软件设计_v2_20.md	1713	## 9.2 业务配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Storage_Service_软件设计_v2_20.L1739	docs/design/Storage_Service_软件设计_v2_20.md	1739	## 9.3 配置模型与完整性	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Storage_Service_软件设计_v2_20.L1759	docs/design/Storage_Service_软件设计_v2_20.md	1759	## 10.1 测试范围与环境	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Storage_Service_软件设计_v2_20.L1767	docs/design/Storage_Service_软件设计_v2_20.md	1767	## 10.2 用例测试与验收	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Storage_Service_软件设计_v2_20.L1828	docs/design/Storage_Service_软件设计_v2_20.md	1828	## 10.3 非功能验收与能力探索	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Storage_Service_软件设计_v2_20.L1848	docs/design/Storage_Service_软件设计_v2_20.md	1848	## 10.4 需求—用例—测试用例追溯矩阵	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Storage_Service_软件设计_v2_20.L1873	docs/design/Storage_Service_软件设计_v2_20.md	1873	## 10.5 验收结果与证据要求	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
-SECTION	Storage_Service_软件设计_v2_20.L1880	docs/design/Storage_Service_软件设计_v2_20.md	1880	## 10.6 既有宽表功能、TDengine 与容量测试细目	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1094	docs/design/Storage_Service_软件设计_v2_20.md	1094	## 7.2 专用接口契约	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1471	docs/design/Storage_Service_软件设计_v2_20.md	1471	## 7.3 公共接口实现和错误映射	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1489	docs/design/Storage_Service_软件设计_v2_20.md	1489	## 7.4 关键接口时序	统一设计第5、7章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1511	docs/design/Storage_Service_软件设计_v2_20.md	1511	## 8.1 数据库及版本化宽表	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1546	docs/design/Storage_Service_软件设计_v2_20.md	1546	## 8.2 Schema 生成与类型	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1570	docs/design/Storage_Service_软件设计_v2_20.md	1570	## 8.3 Quality 与 NULL	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1585	docs/design/Storage_Service_软件设计_v2_20.md	1585	## 8.4 写入与确认	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1593	docs/design/Storage_Service_软件设计_v2_20.md	1593	## 8.5 故障和覆盖顺序	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1609	docs/design/Storage_Service_软件设计_v2_20.md	1609	## 8.6 外部适配与集成契约	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1660	docs/design/Storage_Service_软件设计_v2_20.md	1660	## 8.7 安全、可观测与运行管理	统一设计第6、9、11、12章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1699	docs/design/Storage_Service_软件设计_v2_20.md	1699	## 9.1 Service 配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1715	docs/design/Storage_Service_软件设计_v2_20.md	1715	## 9.2 业务配置	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1741	docs/design/Storage_Service_软件设计_v2_20.md	1741	## 9.3 配置模型与完整性	统一设计第4、6章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1761	docs/design/Storage_Service_软件设计_v2_20.md	1761	## 10.1 测试范围与环境	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1769	docs/design/Storage_Service_软件设计_v2_20.md	1769	## 10.2 用例测试与验收	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1830	docs/design/Storage_Service_软件设计_v2_20.md	1830	## 10.3 非功能验收与能力探索	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1850	docs/design/Storage_Service_软件设计_v2_20.md	1850	## 10.4 需求—用例—测试用例追溯矩阵	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1875	docs/design/Storage_Service_软件设计_v2_20.md	1875	## 10.5 验收结果与证据要求	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
+SECTION	Storage_Service_软件设计_v2_20.L1882	docs/design/Storage_Service_软件设计_v2_20.md	1882	## 10.6 既有宽表功能、TDengine 与容量测试细目	统一设计第6、14、15章 / 逐条核对适用约束、异常与恢复，保留来源判据
 SECTION	Web_App_页面设计规范_v1_2.L343	docs/design/Web_App_页面设计规范_v1_2.md	343	## 3.1 菜单层级与全局入口	第10章 / 真实页面、视口、主题、交互及写入回读
 SECTION	Web_App_页面设计规范_v1_2.L349	docs/design/Web_App_页面设计规范_v1_2.md	349	## 3.2 工作区、页面与子任务	第10章 / 真实页面、视口、主题、交互及写入回读
 SECTION	Web_App_页面设计规范_v1_2.L398	docs/design/Web_App_页面设计规范_v1_2.md	398	## 3.3 页面之间的业务关系	第10章 / 真实页面、视口、主题、交互及写入回读

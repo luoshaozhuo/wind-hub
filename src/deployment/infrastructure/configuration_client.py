@@ -180,7 +180,7 @@ def _check_evaluator(
         raise ValueError("EE Sink bindings required")
     tokens = [
         env.get(f"WIND_HUB_ENERGY_EVALUATOR_{role}_TOKEN")
-        for role in ("QUERY", "CONFIG", "TASK", "REVIEW", "ADOPT")
+        for role in ("QUERY", "CONFIG", "TASK", "DELETE")
     ]
     if dto.options.HasField("energy_manager_id"):
         validate_service_endpoint(str(env.get("WIND_HUB_EE_EM_ENDPOINT") or ""))

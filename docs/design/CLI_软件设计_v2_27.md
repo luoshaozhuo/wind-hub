@@ -2071,7 +2071,7 @@ flowchart TD
 
 Collector 的主动读取、Commander 控制及结果查询、Gateway 租约和变量写入、EnergyManager 遥控遥调、Storage 历史查询等都是模块专属方法。CLI 通过 `interfaces` 查询实际注册方法及参数，通过 `call <service_id> <短方法名>` 单次透传；只有方法名冲突才使用完全限定名。不能把多个专属 RPC 自动编排成所谓统一业务命令（例如自动申请租约、写入、释放），也不能把受理反馈解释为设备已执行。需要多步业务事务时，调用方应显式执行合法方法，或由业务模块提供原子业务 RPC。
 
-**评价与试验。** energy-evaluator 是可选业务角色。通过正式服务发现与生成的描述符列出公共九项及 EE 专用方法，继续使用 interfaces 与 call。以 ListEvents、GetEvent、GetStatistics 查询台账，StartReplay 受理重算，GetReplay 按批次 ID 或原启动请求 ID 查证。回执未知时禁止换标识重发。ReviewEvent 追加复核。SetTaskState、GetTaskState 仅作用于已配置任务。启动、停止任务前核对角色、READY 和许可。查询权限不得推导出任务变更、复核或试验权限。
+**评价与试验。** energy-evaluator 是可选业务角色。通过正式服务发现与生成的描述符列出公共九项及 EE 专用方法，继续使用 interfaces 与 call。以 ListEvents、GetEvent、GetStatistics 查询台账，StartReplay 受理重算，DeleteResults 受理范围删除。ListOperations 查询队列，GetOperation 按操作 ID 或方法及原请求 ID 查证。回执未知时禁止换标识重发。CancelOperation 取消未提交部分，取消删除须指定 --cancel-delete。SetTaskState、GetTaskState 仅作用于已配置任务。启动、停止任务前核对角色、READY 和许可。查询权限不得推导出任务变更、删除或试验权限。
 
 EnergyManager 的 StartTrial、AbortTrial、GetTrial 和 ListTrialRounds 分开鉴权。启动明确指定已发布方案、风场、对象、配置摘要、有效期限及原始请求 ID。未确认结果按该 ID 查询，禁止作为新请求重试。中止不依赖 EE、历史存储或正常启动条件。观察时分别订阅 `energy_manager.device_control` 和 `energy_manager.control_execution`，按周期与请求关联，缺少命令发送证据时输出缺失原因。
 
@@ -2108,7 +2108,7 @@ sequenceDiagram
 
 远程服务诊断通过统一 `service <service_id> diagnose` 代理调用；诊断目标、阶段、证据及结果由目标模块规定。CLI 不编造跨服务因果诊断结论，必要的跨模块诊断应由业务模块发布专用 RPC。
 
-本地 `net scan`、`net industrial`、`net tcp` 分别执行网段探测、常用工业 TCP 端口探测、指定 IP/端口连接检查。复用 Core 的 `ping_probe/ping_host`、`scan_ports`、`tcp_probe` 等公开原语。CIDR 展开、目标数限制、输出整理由 CLI 承担；端口拒绝、超时、ICMP 无响应必须区分。探测范围需明确授权并保持有限并发；不得把探测当作 PLC 读写。
+本地 `net scan`、`net industrial`、`net tcp` 分别执行网段探测、常用工业 TCP 端口探测、指定 IP/端口连接检查。复用 Core 的 `ping_probe/ping_host`、`scan_ports`、`tcp_probe` 等公开原语。CIDR 展开、目标数限制、输出整理由 CLI 承担；端口拒绝、超时、ICMP 无响应必须区分。探测范围需明确授权并保持有限并发；不得把探测当作 PLC 读写。 net health 只检查管理员逐项登记给当前 UID 的服务，去重后最多 32 项，并发 1 至 4，单项超时不超过 5 秒。此项单独记录，不能替代 TC-06 其他分支。
 
 ## 8.9 统一结果、错误与安全输出
 

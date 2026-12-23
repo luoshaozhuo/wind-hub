@@ -18,6 +18,10 @@ from core.application.protocol_contract import (
 )
 
 
+class AdmissionDeniedError(PermissionError):
+    """本次授权检查失败，尚未登记任何控制指令。"""
+
+
 def replay(
     previous: Sequence[CommandResult], commands: Sequence[CommandSpec]
 ) -> tuple[AcceptedCommand, ...]:
@@ -45,7 +49,7 @@ def check_capacity(
         if spec.device_id in reloading or spec.device_id in blocked:
             raise RuntimeError("device unavailable for control")
         if not authorize(spec):
-            raise PermissionError("command device/point/config reference is not authorized")
+            raise AdmissionDeniedError("command device/point/config reference is not authorized")
         # Reject invalid values before admitting them to the in-memory journal.
         prepare(spec)
         counts[spec.device_id] += 1

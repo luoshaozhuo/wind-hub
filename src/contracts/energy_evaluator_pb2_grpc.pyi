@@ -34,9 +34,11 @@ class EnergyEvaluatorServiceStub:
     ListEvents: _grpc.UnaryUnaryMultiCallable[_energy_evaluator_pb2.EventQuery, _energy_evaluator_pb2.EventPage]
     GetEvent: _grpc.UnaryUnaryMultiCallable[_energy_evaluator_pb2.EventKey, _energy_evaluator_pb2.EventDetail]
     GetStatistics: _grpc.UnaryUnaryMultiCallable[_energy_evaluator_pb2.StatisticsQuery, _energy_evaluator_pb2.Statistics]
-    StartReplay: _grpc.UnaryUnaryMultiCallable[_energy_evaluator_pb2.ReplayRequest, _energy_evaluator_pb2.ReplayStatus]
-    GetReplay: _grpc.UnaryUnaryMultiCallable[_energy_evaluator_pb2.ReplayKey, _energy_evaluator_pb2.ReplayStatus]
-    ReviewEvent: _grpc.UnaryUnaryMultiCallable[_energy_evaluator_pb2.ReviewRequest, _energy_evaluator_pb2.ReviewRecord]
+    StartReplay: _grpc.UnaryUnaryMultiCallable[_energy_evaluator_pb2.RangeRequest, _energy_evaluator_pb2.Operation]
+    DeleteResults: _grpc.UnaryUnaryMultiCallable[_energy_evaluator_pb2.RangeRequest, _energy_evaluator_pb2.Operation]
+    GetOperation: _grpc.UnaryUnaryMultiCallable[_energy_evaluator_pb2.OperationKey, _energy_evaluator_pb2.Operation]
+    ListOperations: _grpc.UnaryUnaryMultiCallable[_energy_evaluator_pb2.OperationQuery, _energy_evaluator_pb2.OperationPage]
+    CancelOperation: _grpc.UnaryUnaryMultiCallable[_energy_evaluator_pb2.OperationKey, _energy_evaluator_pb2.Operation]
     SetTaskState: _grpc.UnaryUnaryMultiCallable[_energy_evaluator_pb2.TaskAction, _energy_evaluator_pb2.TaskState]
     GetTaskState: _grpc.UnaryUnaryMultiCallable[_energy_evaluator_pb2.TaskKey, _energy_evaluator_pb2.TaskState]
 
@@ -46,9 +48,11 @@ class EnergyEvaluatorServiceAsyncStub(EnergyEvaluatorServiceStub):
     ListEvents: _aio.UnaryUnaryMultiCallable[_energy_evaluator_pb2.EventQuery, _energy_evaluator_pb2.EventPage]  # type: ignore[assignment]
     GetEvent: _aio.UnaryUnaryMultiCallable[_energy_evaluator_pb2.EventKey, _energy_evaluator_pb2.EventDetail]  # type: ignore[assignment]
     GetStatistics: _aio.UnaryUnaryMultiCallable[_energy_evaluator_pb2.StatisticsQuery, _energy_evaluator_pb2.Statistics]  # type: ignore[assignment]
-    StartReplay: _aio.UnaryUnaryMultiCallable[_energy_evaluator_pb2.ReplayRequest, _energy_evaluator_pb2.ReplayStatus]  # type: ignore[assignment]
-    GetReplay: _aio.UnaryUnaryMultiCallable[_energy_evaluator_pb2.ReplayKey, _energy_evaluator_pb2.ReplayStatus]  # type: ignore[assignment]
-    ReviewEvent: _aio.UnaryUnaryMultiCallable[_energy_evaluator_pb2.ReviewRequest, _energy_evaluator_pb2.ReviewRecord]  # type: ignore[assignment]
+    StartReplay: _aio.UnaryUnaryMultiCallable[_energy_evaluator_pb2.RangeRequest, _energy_evaluator_pb2.Operation]  # type: ignore[assignment]
+    DeleteResults: _aio.UnaryUnaryMultiCallable[_energy_evaluator_pb2.RangeRequest, _energy_evaluator_pb2.Operation]  # type: ignore[assignment]
+    GetOperation: _aio.UnaryUnaryMultiCallable[_energy_evaluator_pb2.OperationKey, _energy_evaluator_pb2.Operation]  # type: ignore[assignment]
+    ListOperations: _aio.UnaryUnaryMultiCallable[_energy_evaluator_pb2.OperationQuery, _energy_evaluator_pb2.OperationPage]  # type: ignore[assignment]
+    CancelOperation: _aio.UnaryUnaryMultiCallable[_energy_evaluator_pb2.OperationKey, _energy_evaluator_pb2.Operation]  # type: ignore[assignment]
     SetTaskState: _aio.UnaryUnaryMultiCallable[_energy_evaluator_pb2.TaskAction, _energy_evaluator_pb2.TaskState]  # type: ignore[assignment]
     GetTaskState: _aio.UnaryUnaryMultiCallable[_energy_evaluator_pb2.TaskKey, _energy_evaluator_pb2.TaskState]  # type: ignore[assignment]
 
@@ -77,23 +81,37 @@ class EnergyEvaluatorServiceServicer(metaclass=_abc_1.ABCMeta):
     @_abc_1.abstractmethod
     def StartReplay(
         self,
-        request: _energy_evaluator_pb2.ReplayRequest,
+        request: _energy_evaluator_pb2.RangeRequest,
         context: _ServicerContext,
-    ) -> _typing.Union[_energy_evaluator_pb2.ReplayStatus, _abc.Awaitable[_energy_evaluator_pb2.ReplayStatus]]: ...
+    ) -> _typing.Union[_energy_evaluator_pb2.Operation, _abc.Awaitable[_energy_evaluator_pb2.Operation]]: ...
 
     @_abc_1.abstractmethod
-    def GetReplay(
+    def DeleteResults(
         self,
-        request: _energy_evaluator_pb2.ReplayKey,
+        request: _energy_evaluator_pb2.RangeRequest,
         context: _ServicerContext,
-    ) -> _typing.Union[_energy_evaluator_pb2.ReplayStatus, _abc.Awaitable[_energy_evaluator_pb2.ReplayStatus]]: ...
+    ) -> _typing.Union[_energy_evaluator_pb2.Operation, _abc.Awaitable[_energy_evaluator_pb2.Operation]]: ...
 
     @_abc_1.abstractmethod
-    def ReviewEvent(
+    def GetOperation(
         self,
-        request: _energy_evaluator_pb2.ReviewRequest,
+        request: _energy_evaluator_pb2.OperationKey,
         context: _ServicerContext,
-    ) -> _typing.Union[_energy_evaluator_pb2.ReviewRecord, _abc.Awaitable[_energy_evaluator_pb2.ReviewRecord]]: ...
+    ) -> _typing.Union[_energy_evaluator_pb2.Operation, _abc.Awaitable[_energy_evaluator_pb2.Operation]]: ...
+
+    @_abc_1.abstractmethod
+    def ListOperations(
+        self,
+        request: _energy_evaluator_pb2.OperationQuery,
+        context: _ServicerContext,
+    ) -> _typing.Union[_energy_evaluator_pb2.OperationPage, _abc.Awaitable[_energy_evaluator_pb2.OperationPage]]: ...
+
+    @_abc_1.abstractmethod
+    def CancelOperation(
+        self,
+        request: _energy_evaluator_pb2.OperationKey,
+        context: _ServicerContext,
+    ) -> _typing.Union[_energy_evaluator_pb2.Operation, _abc.Awaitable[_energy_evaluator_pb2.Operation]]: ...
 
     @_abc_1.abstractmethod
     def SetTaskState(

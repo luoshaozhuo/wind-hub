@@ -26,7 +26,7 @@ def test_extension_round_trips() -> None:
     scope = ee.Scope(farm_id="farm", target_scope="DEVICE", target_ids=["wtg"])
     key = ee.EventKey(farm_id="farm", result_id="result")
     task = ee.TaskKey(farm_id="farm", task_id="eval")
-    replay = ee.ReplayStatus(key=ee.ReplayKey(farm_id="farm", batch_id="batch"), state="queued")
+    replay = ee.Operation(key=ee.OperationKey(farm_id="farm", operation_id="batch"), state="queued")
     trial = em.TrialStatus(trial_id="trial", start_request_id="start", phase="waiting")
     trace = storage.TraceQuery(farm_id="farm", device_id="wtg", from_ns=2**55, to_ns=2**55 + 10)
     record = storage.ControlRecord(
@@ -58,14 +58,11 @@ def test_extension_round_trips() -> None:
                     ee.StatisticsQuery(scope=scope, group_by="day"),
                     ee.Statistics(buckets=[ee.Bucket(incomplete=1)]),
                 ),
-                "StartReplay": (ee.ReplayRequest(request_id="r", scope=scope), replay),
-                "GetReplay": (ee.ReplayKey(farm_id="farm", start_request_id="r"), replay),
-                "ReviewEvent": (
-                    ee.ReviewRequest(
-                        key=key, request_id="rev", expected_selected_result_id="result"
-                    ),
-                    ee.ReviewRecord(review_id="review"),
-                ),
+                "StartReplay": (ee.RangeRequest(request_id="r", scope=scope), replay),
+                "DeleteResults": (ee.RangeRequest(), ee.Operation()),
+                "GetOperation": (ee.OperationKey(), ee.Operation()),
+                "ListOperations": (ee.OperationQuery(), ee.OperationPage()),
+                "CancelOperation": (ee.OperationKey(), ee.Operation()),
                 "SetTaskState": (
                     ee.TaskAction(key=task, start=False, request_id="stop"),
                     ee.TaskState(key=task, state="stopped"),

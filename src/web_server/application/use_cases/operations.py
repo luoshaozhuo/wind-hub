@@ -19,7 +19,12 @@ def begin_operation(
     if reply is not None:
         return reply, None
     farm = None
-    if action in {"POST /api/v1/trials", "POST /api/v1/replays", "POST /api/v1/commands"}:
+    if action in {
+        "POST /api/v1/trials",
+        "POST /api/v1/replays",
+        "POST /api/v1/evaluation-deletions",
+        "POST /api/v1/commands",
+    }:
         data = payload()
         require(isinstance(data, dict) and isinstance(data.get("farm_id"), str))
         farm = data["farm_id"]

@@ -90,7 +90,7 @@ def recovered(path: Path, topic: str) -> list[bytes]:
             checkpoint = position(ledger, feed.source, index)
             assert checkpoint and checkpoint[0] == 49
         results = []
-        for row in ledger.db.execute("SELECT id FROM ee_event ORDER BY object_id,start_ms"):
+        for row in ledger.db.execute("SELECT id FROM ee_event ORDER BY object_id,start_us"):
             detail = ledger.detail("farm", row[0])
             assert detail.summary.original_verdict == "PASS"
             assert detail.summary.metrics and detail.evidence_refs

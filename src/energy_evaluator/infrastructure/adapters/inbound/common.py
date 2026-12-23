@@ -67,7 +67,22 @@ class Common(wire.CommonServiceServicer):
         path = Path(self.service.tasks.config.options.result_path)
         free = (await asyncio.to_thread(shutil.disk_usage, path.parent)).free
         now = timestamp(datetime.now(UTC))
+
+        def operations() -> dict[str, int]:
+            ledger = self.service.tasks.ledger
+            with ledger.lock:
+                return dict(
+                    ledger.db.execute(
+                        "SELECT state,count(*) FROM ee_operation WHERE state IN "
+                        "('RUNNING','QUEUED','PAUSED') GROUP BY state"
+                    )
+                )
+
+        counts = await asyncio.to_thread(operations)
         for name, value, unit in (
+            ("operations_queued", counts.get("QUEUED", 0), "operation"),
+            ("operations_running", counts.get("RUNNING", 0), "operation"),
+            ("operations_paused", counts.get("PAUSED", 0), "operation"),
             ("processed", sum(c.processed for c in consumers), "record"),
             ("fetch_peak", max((c.peak for c in consumers), default=0), "record"),
             ("disk_free", free, "byte"),
@@ -87,7 +102,7 @@ class Common(wire.CommonServiceServicer):
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "分页上限 500")
         rows = [
             e
-            for e in reversed(self.service.events)
+            for e in reversed(tuple(self.service.events))
             if (not request.filter or request.filter == e.error_code)
             and (
                 not request.HasField("from_time")

@@ -21,6 +21,7 @@ from energy_manager.infrastructure.config.runtime_config import prepare_runtime
 from industrial_gateway.infrastructure.runtime_config import build_gateway_runtime
 from sink_service.infrastructure.runtime_config import sink_plan
 from storage_service.infrastructure.adapters.inbound.config_adapter import current_storage_config
+from tests.support.functional_preflight import simulation_plan
 from tests.support.functional_worlds import prepare
 
 pytestmark = [pytest.mark.cross_module, pytest.mark.functional]
@@ -59,6 +60,7 @@ def test_functional_world(tmp_path: Path, manager: bool) -> None:
     _, history, _ = current_storage_config(source(pb.SERVICE_STORAGE, "storage-main"))
     assert history.kafka_topic == "windhub-history"
     commands_plan = commander_plan(source(pb.SERVICE_COMMANDER, "commander-main"))
+    assert simulation_plan(root) == commands_plan
     routes = {r.device_id: r for r in commands_plan.routes if r.enabled}
     sink = reader.get_runtime_config(pb.SERVICE_SINK, "sink-main")
     plan = sink_plan(ConfigSource(sink.config_hash, sink))
@@ -141,7 +143,9 @@ def test_functional_world(tmp_path: Path, manager: bool) -> None:
                     assert isinstance(value, float)
                     data[role] = value
                 assert data["wind"] > 0
-                traces[name].append(Sample(step * 50, data["target"], data["actual"], data["wind"]))
+                traces[name].append(
+                    Sample(step * 50_000, data["target"], data["actual"], data["wind"])
+                )
         values.update(output)
     if manager:
         assert ("GRID_SIM01", "sim_active_power__grid_sim") in values
@@ -169,10 +173,10 @@ def test_functional_world(tmp_path: Path, manager: bool) -> None:
         assert len(samples) == 6000
         assert samples[298].target == 1000000 and samples[299].target == 500000
         assert samples[599].target == 1000000
-        down = tracking.fact(samples, 30000, [])
+        down = tracking.fact(samples, 30_000_000, [])
         assert down and down.detail.reason == "COMPLETE" and not down.detail.gaps
         assert down.detail.original_verdict == "PASS"
         assert any(m.name == "rise_time_s" and m.value is not None for m in down.detail.metrics)
         # 同一风况序列中的反向阶跃不满足风速趋势条件，必须保留不适用裁决。
-        up = tracking.fact(samples, 60000, [])
+        up = tracking.fact(samples, 60_000_000, [])
         assert up and up.detail.original_verdict == "NOT_APPLICABLE"

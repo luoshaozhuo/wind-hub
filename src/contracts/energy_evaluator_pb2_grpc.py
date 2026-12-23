@@ -51,18 +51,28 @@ class EnergyEvaluatorServiceStub:
                 _registered_method=True)
         self.StartReplay = channel.unary_unary(
                 '/windhub.energy_evaluator.v1.EnergyEvaluatorService/StartReplay',
-                request_serializer=contracts_dot_energy__evaluator__pb2.ReplayRequest.SerializeToString,
-                response_deserializer=contracts_dot_energy__evaluator__pb2.ReplayStatus.FromString,
+                request_serializer=contracts_dot_energy__evaluator__pb2.RangeRequest.SerializeToString,
+                response_deserializer=contracts_dot_energy__evaluator__pb2.Operation.FromString,
                 _registered_method=True)
-        self.GetReplay = channel.unary_unary(
-                '/windhub.energy_evaluator.v1.EnergyEvaluatorService/GetReplay',
-                request_serializer=contracts_dot_energy__evaluator__pb2.ReplayKey.SerializeToString,
-                response_deserializer=contracts_dot_energy__evaluator__pb2.ReplayStatus.FromString,
+        self.DeleteResults = channel.unary_unary(
+                '/windhub.energy_evaluator.v1.EnergyEvaluatorService/DeleteResults',
+                request_serializer=contracts_dot_energy__evaluator__pb2.RangeRequest.SerializeToString,
+                response_deserializer=contracts_dot_energy__evaluator__pb2.Operation.FromString,
                 _registered_method=True)
-        self.ReviewEvent = channel.unary_unary(
-                '/windhub.energy_evaluator.v1.EnergyEvaluatorService/ReviewEvent',
-                request_serializer=contracts_dot_energy__evaluator__pb2.ReviewRequest.SerializeToString,
-                response_deserializer=contracts_dot_energy__evaluator__pb2.ReviewRecord.FromString,
+        self.GetOperation = channel.unary_unary(
+                '/windhub.energy_evaluator.v1.EnergyEvaluatorService/GetOperation',
+                request_serializer=contracts_dot_energy__evaluator__pb2.OperationKey.SerializeToString,
+                response_deserializer=contracts_dot_energy__evaluator__pb2.Operation.FromString,
+                _registered_method=True)
+        self.ListOperations = channel.unary_unary(
+                '/windhub.energy_evaluator.v1.EnergyEvaluatorService/ListOperations',
+                request_serializer=contracts_dot_energy__evaluator__pb2.OperationQuery.SerializeToString,
+                response_deserializer=contracts_dot_energy__evaluator__pb2.OperationPage.FromString,
+                _registered_method=True)
+        self.CancelOperation = channel.unary_unary(
+                '/windhub.energy_evaluator.v1.EnergyEvaluatorService/CancelOperation',
+                request_serializer=contracts_dot_energy__evaluator__pb2.OperationKey.SerializeToString,
+                response_deserializer=contracts_dot_energy__evaluator__pb2.Operation.FromString,
                 _registered_method=True)
         self.SetTaskState = channel.unary_unary(
                 '/windhub.energy_evaluator.v1.EnergyEvaluatorService/SetTaskState',
@@ -103,13 +113,25 @@ class EnergyEvaluatorServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def GetReplay(self, request, context):
+    def DeleteResults(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def ReviewEvent(self, request, context):
+    def GetOperation(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ListOperations(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def CancelOperation(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -147,18 +169,28 @@ def add_EnergyEvaluatorServiceServicer_to_server(servicer, server):
             ),
             'StartReplay': grpc.unary_unary_rpc_method_handler(
                     servicer.StartReplay,
-                    request_deserializer=contracts_dot_energy__evaluator__pb2.ReplayRequest.FromString,
-                    response_serializer=contracts_dot_energy__evaluator__pb2.ReplayStatus.SerializeToString,
+                    request_deserializer=contracts_dot_energy__evaluator__pb2.RangeRequest.FromString,
+                    response_serializer=contracts_dot_energy__evaluator__pb2.Operation.SerializeToString,
             ),
-            'GetReplay': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetReplay,
-                    request_deserializer=contracts_dot_energy__evaluator__pb2.ReplayKey.FromString,
-                    response_serializer=contracts_dot_energy__evaluator__pb2.ReplayStatus.SerializeToString,
+            'DeleteResults': grpc.unary_unary_rpc_method_handler(
+                    servicer.DeleteResults,
+                    request_deserializer=contracts_dot_energy__evaluator__pb2.RangeRequest.FromString,
+                    response_serializer=contracts_dot_energy__evaluator__pb2.Operation.SerializeToString,
             ),
-            'ReviewEvent': grpc.unary_unary_rpc_method_handler(
-                    servicer.ReviewEvent,
-                    request_deserializer=contracts_dot_energy__evaluator__pb2.ReviewRequest.FromString,
-                    response_serializer=contracts_dot_energy__evaluator__pb2.ReviewRecord.SerializeToString,
+            'GetOperation': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetOperation,
+                    request_deserializer=contracts_dot_energy__evaluator__pb2.OperationKey.FromString,
+                    response_serializer=contracts_dot_energy__evaluator__pb2.Operation.SerializeToString,
+            ),
+            'ListOperations': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListOperations,
+                    request_deserializer=contracts_dot_energy__evaluator__pb2.OperationQuery.FromString,
+                    response_serializer=contracts_dot_energy__evaluator__pb2.OperationPage.SerializeToString,
+            ),
+            'CancelOperation': grpc.unary_unary_rpc_method_handler(
+                    servicer.CancelOperation,
+                    request_deserializer=contracts_dot_energy__evaluator__pb2.OperationKey.FromString,
+                    response_serializer=contracts_dot_energy__evaluator__pb2.Operation.SerializeToString,
             ),
             'SetTaskState': grpc.unary_unary_rpc_method_handler(
                     servicer.SetTaskState,
@@ -277,8 +309,8 @@ class EnergyEvaluatorService:
             request,
             target,
             '/windhub.energy_evaluator.v1.EnergyEvaluatorService/StartReplay',
-            contracts_dot_energy__evaluator__pb2.ReplayRequest.SerializeToString,
-            contracts_dot_energy__evaluator__pb2.ReplayStatus.FromString,
+            contracts_dot_energy__evaluator__pb2.RangeRequest.SerializeToString,
+            contracts_dot_energy__evaluator__pb2.Operation.FromString,
             options,
             channel_credentials,
             insecure,
@@ -290,7 +322,7 @@ class EnergyEvaluatorService:
             _registered_method=True)
 
     @staticmethod
-    def GetReplay(request,
+    def DeleteResults(request,
             target,
             options=(),
             channel_credentials=None,
@@ -303,9 +335,9 @@ class EnergyEvaluatorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.energy_evaluator.v1.EnergyEvaluatorService/GetReplay',
-            contracts_dot_energy__evaluator__pb2.ReplayKey.SerializeToString,
-            contracts_dot_energy__evaluator__pb2.ReplayStatus.FromString,
+            '/windhub.energy_evaluator.v1.EnergyEvaluatorService/DeleteResults',
+            contracts_dot_energy__evaluator__pb2.RangeRequest.SerializeToString,
+            contracts_dot_energy__evaluator__pb2.Operation.FromString,
             options,
             channel_credentials,
             insecure,
@@ -317,7 +349,7 @@ class EnergyEvaluatorService:
             _registered_method=True)
 
     @staticmethod
-    def ReviewEvent(request,
+    def GetOperation(request,
             target,
             options=(),
             channel_credentials=None,
@@ -330,9 +362,63 @@ class EnergyEvaluatorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.energy_evaluator.v1.EnergyEvaluatorService/ReviewEvent',
-            contracts_dot_energy__evaluator__pb2.ReviewRequest.SerializeToString,
-            contracts_dot_energy__evaluator__pb2.ReviewRecord.FromString,
+            '/windhub.energy_evaluator.v1.EnergyEvaluatorService/GetOperation',
+            contracts_dot_energy__evaluator__pb2.OperationKey.SerializeToString,
+            contracts_dot_energy__evaluator__pb2.Operation.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListOperations(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/windhub.energy_evaluator.v1.EnergyEvaluatorService/ListOperations',
+            contracts_dot_energy__evaluator__pb2.OperationQuery.SerializeToString,
+            contracts_dot_energy__evaluator__pb2.OperationPage.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def CancelOperation(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/windhub.energy_evaluator.v1.EnergyEvaluatorService/CancelOperation',
+            contracts_dot_energy__evaluator__pb2.OperationKey.SerializeToString,
+            contracts_dot_energy__evaluator__pb2.Operation.FromString,
             options,
             channel_credentials,
             insecure,

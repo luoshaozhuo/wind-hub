@@ -1,37 +1,71 @@
-"""冻结重算输入，不接触在线游标。"""
+"""历史证据按时间顺序推进与在线相同的事件识别器。"""
 
-from dataclasses import dataclass
+from collections.abc import Iterable
 
-from energy_evaluator.application.use_cases.ingest import replay_period
-from energy_evaluator.domain.services.continuous import Continuous
+from energy_evaluator.domain.services.continuous import Continuous, Meter
 from energy_evaluator.domain.services.events import Event
-from energy_evaluator.domain.services.response import Sample
-from energy_evaluator.domain.services.tracking import Tracking
+from energy_evaluator.domain.services.tracking import Tracking, Window
+
+type Reading = tuple[int, dict[str, float | None], str]
 
 
-@dataclass(frozen=True)
-class Evidence:
-    plan: Tracking
-    start: int
-    samples: list[Sample]
-    refs: list[str]
+def bounds(plan: Tracking | Continuous, left: int, right: int) -> tuple[int, int]:
+    """辅助证据只用于封窗，事件归属由开始时刻决定。"""
+    if isinstance(plan, Continuous):
+        if plan.period(left)[0] != left or plan.period(right - 1)[1] != right:
+            raise ValueError("须选择完整账期")
+        # 从规则生效时刻恢复跨期超限计时，不能假设区间起点为正常状态。
+        return plan.timing.effective_from_ms * 1000, right
+    return max(0, left - (plan.limits.pre_ms + plan.limits.max_gap_ms) * 1000), right + (
+        plan.limits.observe_ms + plan.timing.late_ms + plan.limits.max_gap_ms
+    ) * 1000
 
 
-@dataclass(frozen=True)
-class PeriodEvidence:
-    plan: Continuous
-    start: int
-    end: int
-    samples: list[tuple[int, dict[str, float | None], str]]
-
-
-def recompute(job: Evidence | PeriodEvidence) -> Event | None:
-    if isinstance(job, PeriodEvidence):
-        return replay_period(job.plan, job.start, job.end, job.samples)
-    return job.plan.fact(job.samples, job.start, job.refs)
-
-
-def matches_version(
-    target: str, scope: str, rule: str, version: str, candidate: tuple[str, str, str, str]
-) -> bool:
-    return (target, scope, rule, version) == candidate
+def calculate(
+    plan: Tracking | Continuous, left: int, right: int, readings: Iterable[Reading]
+) -> list[Event]:
+    first, last = bounds(plan, left, right)
+    gap = (plan.gap if isinstance(plan, Continuous) else plan.limits.max_gap_ms) * 1000
+    window = Window()
+    meter = Meter()
+    previous: Reading | None = None
+    output = []
+    for row in readings:
+        at, values, ref = row
+        if (
+            not first <= at <= last
+            or set(values) != set(plan.signals.values())
+            or None in values.values()
+        ):
+            raise ValueError("历史数据质量或边界不满足覆盖条件")
+        if previous is not None and not 0 < at - previous[0] <= gap:
+            raise ValueError("历史时标不连续")
+        if isinstance(plan, Continuous):
+            if previous is None and at != first:
+                raise ValueError("缺少账期初始状态")
+            events = (
+                []
+                if previous is None
+                else meter.advance(plan, previous[0], at, previous[1], values, previous[2], ref)
+            )
+        else:
+            if previous is None and at > first + gap:
+                raise ValueError("缺少前置数据")
+            window.points[str(at)] = values
+            window.refs[str(at)] = [ref]
+            window.latest = dict.fromkeys(values, at)
+            events = window.advance(plan, at)
+        previous = row
+        for event in events:
+            if left <= event.detail.start_us < right:
+                output.append(event)
+        if len(output) > 512:
+            raise ValueError("分段结果过多，需缩短区间")
+    if previous is None:
+        raise ValueError("历史数据为空")
+    if isinstance(plan, Continuous):
+        if previous[0] != right or not output or output[-1].detail.end_us != right:
+            raise ValueError("跨期状态未闭合")
+    elif window.watermark < right + plan.limits.observe_ms * 1000:
+        raise ValueError("缺少尾部数据")
+    return output

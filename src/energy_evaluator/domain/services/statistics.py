@@ -43,8 +43,8 @@ class Statistics:
     def observe(
         self,
         object_id: str,
-        start_ms: int,
-        end_ms: int,
+        start_us: int,
+        end_us: int,
         batch_id: str,
         verdict: str,
         rule: str,
@@ -59,10 +59,10 @@ class Statistics:
             "RULE": rule,
             "BATCH": batch_id,
             "ALL": "ALL",
-            "PERIOD": f"{start_ms}/{end_ms}",
+            "PERIOD": f"{start_us}/{end_us}",
         }[group_by]
         if group_by == "PERIOD":
-            self.spans[key] = (start_ms, end_ms)
+            self.spans[key] = (start_us, end_us)
         bucket = self.counts[key]
         if self.needs_intervals(algorithm):
             boundary = meter
@@ -73,10 +73,10 @@ class Statistics:
                 self.missing.add((key, "violation_energy_kwh"))
         if self.totals:
             metering_key = (key, object_id)
-            if self.ends.get(metering_key, start_ms) > start_ms:
+            if self.ends.get(metering_key, start_us) > start_us:
                 for name in self.totals:
                     self.missing.add((key, name))
-            self.ends[metering_key] = end_ms
+            self.ends[metering_key] = end_us
             for name in self.totals:
                 value, unit = values.get(name, (None, ""))
                 if value is None or unit != self.units[name]:
@@ -107,7 +107,7 @@ class Statistics:
                     duration += b - stop
                     energy += end_kwh - last_kwh
                 stop, last_kwh, previous_meter = b, end_kwh, meter
-            self.sums[group, "duration_s"] += duration / 1000
+            self.sums[group, "duration_s"] += duration / 1_000_000
             self.sums[group, "violation_energy_kwh"] += energy
 
     @staticmethod

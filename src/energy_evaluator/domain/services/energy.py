@@ -49,6 +49,7 @@ def integrate(
     lower_kw: float,
     mode: str,
     max_gap_ms: int,
+    ticks_per_ms: int = 1,
 ) -> Energy:
     """目标或边界切换前由调用方分段，末样本不外推。"""
     if (
@@ -65,7 +66,13 @@ def integrate(
         if dt <= 0:
             raise ValueError("计量时刻必须严格递增")
         a, b = first.kw, last.kw
-        if dt > max_gap_ms or a is None or b is None or not isfinite(a) or not isfinite(b):
+        if (
+            dt > max_gap_ms * ticks_per_ms
+            or a is None
+            or b is None
+            or not isfinite(a)
+            or not isfinite(b)
+        ):
             if gaps and gaps[-1][1] == first.at_ms:
                 gaps[-1] = (gaps[-1][0], last.at_ms)
             else:
@@ -81,7 +88,7 @@ def integrate(
             _positive_mean(x - upper_kw, y - upper_kw),
             _positive_mean(-x - lower_kw, -y - lower_kw),
         )
-        parts.append(tuple(value * (dt / 3_600_000) for value in means))
+        parts.append(tuple(value * (dt / (3_600_000 * ticks_per_ms)) for value in means))
     totals = [fsum(part[i] for part in parts) for i in range(5)]
     if not all(map(isfinite, totals)):
         raise ValueError("电量超出范围")

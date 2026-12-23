@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import json
 import socket
 import sqlite3
@@ -179,6 +180,7 @@ class _CommanderDouble(cmd_grpc.CommanderServiceServicer):
     SubmitCommand = inactive_rpc
 
     def __init__(self) -> None:
+        self.deny_before_admission = False
         self.submissions: list[cmd.SubmitCommandsRequest] = []
         self.devices: dict[str, cmd.Device] = {}
         self.points: dict[str, list[common.PointMetadata]] = {}
@@ -220,6 +222,10 @@ class _CommanderDouble(cmd_grpc.CommanderServiceServicer):
     async def SubmitCommands(  # noqa: N802
         self, request: cmd.SubmitCommandsRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> cmd.SubmitCommandsResponse:
+        if self.deny_before_admission:
+            digest = hashlib.sha256(request.SerializeToString(deterministic=True)).hexdigest()
+            context.set_trailing_metadata((("windhub-admission-denied", digest),))
+            await context.abort(grpc.StatusCode.PERMISSION_DENIED, "inactive task")
         self.submissions.append(request)
         self.submitted.set()
         if self.receipt_gate is not None:
@@ -1408,6 +1414,10 @@ async def test_query_cannot_overtake_command_receipt(tmp_path: Path) -> None:
                 replace(joint, setpoints=joint.setpoints * 2), (binding,), now_utc=now
             )
         assert not server.submissions
+        server.deny_before_admission = True
+        denied = await client.submit(joint, (binding,), now_utc=now, request_id="denied")
+        assert not denied.accepted and not client.unresolved
+        server.deny_before_admission = False
         async with asyncio.TaskGroup() as jobs:
             sent = jobs.create_task(
                 client.submit(joint, (binding,), now_utc=now, request_id="race")

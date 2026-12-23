@@ -1,4 +1,4 @@
-"""以 gRPC 历史服务测试替身验证分页取证、回执丢失和选择隔离。"""
+"""以 gRPC 历史服务测试替身验证分页取证、回执丢失和分段覆盖及试算隔离。"""
 
 import asyncio
 from contextlib import closing
@@ -60,10 +60,10 @@ async def test_history_replay(tmp_path: Path) -> None:
             )
             for name, (business, unit) in POINTS.items():
                 group.columns.add(point_id=name, business_point_id=business, unit=unit)
-            for i in range(4, 8) if request.page_token else range(4):
+            for i in range(4, 19) if request.page_token else range(4):
                 item = group.rows.add(quality=b"\x15")
                 item.sample_time.FromMilliseconds(selector.start_time.ToMilliseconds() + i * 100)
-                for value in (10 if i < 2 else 20, 10 if i < 4 else 20, 10):
+                for value in (10 if i < 3 else 20, 10 if i < 5 else 20, 10):
                     item.values.add(value_i64=value)
             return result
 
@@ -109,104 +109,104 @@ async def test_history_replay(tmp_path: Path) -> None:
                 (),
             )
             try:
-                for i in range(9):
-                    service.ingestion.consume(feed, 0, i, b"farm:wtg_001", record(i))
-                old = ledger.db.execute("SELECT result_id FROM ee_selection").fetchone()[0]
+                for i in range(21):
+                    service.ingestion.consume(
+                        feed,
+                        0,
+                        i,
+                        b"farm:wtg_001",
+                        record(i).replace(f"00.{i}00Z".encode(), f"{i//10:02}.{i%10}00Z".encode()),
+                    )
+                old = ledger.db.execute("SELECT id FROM ee_event").fetchone()[0]
                 detail = ledger.detail("farm", old)
                 before = position(ledger, feed.source, 0)
                 access = Access(
                     Grant("actor", "farm", frozenset({("DEVICE", "wtg_001")})),
-                    frozenset({"StartReplay", "GetReplay"}),
-                    frozenset({"basis"}),
+                    frozenset({"StartReplay", "DeleteResults"}),
                 )
-                req = pb.ReplayRequest(
-                    request_id="r",
-                    rule_id="r",
-                    basis_version="v1",
-                    replay_mode="ORIGINAL",
-                    evidence_refs=["basis"],
-                )
-                req.scope.CopyFrom(
-                    pb.Scope(
+                req = pb.RangeRequest(
+                    task_id="a",
+                    scope=pb.Scope(
                         farm_id="farm",
                         target_ids=["wtg_001"],
                         target_scope="DEVICE",
                         window=detail.summary.window,
-                    )
+                    ),
                 )
-                replay = Replays(service, History(f"127.0.0.1:{port}", token))
-                try:
-                    for mode, error in (
-                        ("outage", RuntimeError),
-                        ("empty", ValueError),
-                        ("cycle", ValueError),
-                    ):
-                        failure = mode
-                        with pytest.raises(error):
-                            await asyncio.wait_for(asyncio.to_thread(replay.start, req, access), 5)
+                start = req.scope.window.start.ToMicroseconds()
+                req.scope.window.end.FromMicroseconds(start + 800000)
+                with closing(Replays(service, History(f"127.0.0.1:{port}", token))) as replay:
+
+                    async def run(label, method="StartReplay"):
+                        req.request_id = label
+                        receipt = replay.submit(method, req, access, lambda: None)
+                        assert replay.submit(method, req, access, lambda: None).key == receipt.key
+                        for _ in range(500):
+                            op = replay.get(receipt.key, access)
+                            if op.state not in ("RUNNING", "QUEUED", "PAUSED"):
+                                return op
+                            await asyncio.sleep(0.02)
+                        pytest.fail("操作超时")
+
+                    for failure in ("outage", "empty", "cycle"):
+                        assert (await run(failure)).state == "FAILED"
                         assert ledger.detail("farm", old) == detail
-                        assert position(ledger, feed.source, 0) == before
                     failure = ""
-
-                    def check() -> None:
-                        if pages:
-                            raise PermissionError
-
-                    pages.clear()
-                    with pytest.raises(PermissionError):
-                        await asyncio.to_thread(replay.start, req, access, recheck=check)
-                    assert pages == ["", "next"]
-                    assert not ledger.db.execute(
-                        "SELECT 1 FROM ee_batch WHERE mode='REPLAY'"
-                    ).fetchone()
-                    assert not ledger.db.execute("SELECT 1 FROM ee_request").fetchone()
-                    pages.clear()
-
-                    async def lose_response() -> None:
-                        await asyncio.to_thread(replay.start, req, access)
-                        raise TimeoutError("reply lost after acceptance")
-
-                    with pytest.raises(TimeoutError, match="reply lost"):
-                        await lose_response()
-                    assert ledger.db.execute("SELECT count(*) FROM ee_request").fetchone()[0] == 1
-                    accepted = await asyncio.to_thread(replay.start, req, access)
-                    assert ledger.db.execute("SELECT count(*) FROM ee_request").fetchone()[0] == 1
-                    assert replay.start(req, access) == accepted
-                    assert pages == ["", "next"]
-                    req.replay_mode = "SPECIFIED"
+                    ledger.online.set()
+                    try:
+                        req.request_id = "pause"
+                        paused = replay.submit("StartReplay", req, access, lambda: None)
+                        for _ in range(100):
+                            if replay.get(paused.key, access).state == "PAUSED":
+                                break
+                            await asyncio.sleep(0.02)
+                        assert replay.get(paused.key, access).state == "PAUSED"
+                        waiting = []
+                        for i in range(10):
+                            req.request_id = f"waiting-{i}"
+                            queued = replay.submit("DeleteResults", req, access, lambda: None)
+                            assert replay.get(queued.key, access).queue_position == i + 1
+                            waiting.append(queued)
+                        req.request_id = "overflow"
+                        with pytest.raises(OverflowError):
+                            replay.submit("DeleteResults", req, access, lambda: None)
+                        for job in [*waiting, paused]:
+                            assert replay.get(job.key, access, cancel=True).state == "CANCELLED"
+                        assert ledger.detail("farm", old) == detail
+                    finally:
+                        ledger.online.clear()
+                    req.persist = False
+                    op = await run("preview")
+                    assert op.state == "COMPLETED" and op.preview, op
+                    assert op.preview[0].source == "PREVIEW" and op.preview[0].sample_count
+                    assert op.preview[0].algorithm_hash == detail.summary.algorithm_hash
+                    assert not op.preview[0].key.result_id
+                    assert ledger.detail("farm", old) == detail
+                    req.ClearField("persist")
+                    op = await run("delete", "DeleteResults")
+                    assert op.removed == 1 and op.state == "COMPLETED", op
+                    with pytest.raises(KeyError):
+                        ledger.detail("farm", old)
+                    op = await run("restore")
+                    assert op.state == "COMPLETED" and op.written == 1, op
+                    new = ledger.db.execute("SELECT id FROM ee_event").fetchone()[0]
+                    first = ledger.detail("farm", new)
+                    op = await run("repeat")
+                    assert op.removed == op.written == 1
+                    other = ledger.db.execute("SELECT id FROM ee_event").fetchone()[0]
+                    second = ledger.detail("farm", other)
+                    assert new != other and first.summary.event_id == second.summary.event_id
+                    assert (
+                        first.summary.metrics == second.summary.metrics
+                        and first.evidence_refs == second.evidence_refs
+                    )
+                    assert (
+                        first.summary.original_verdict == second.summary.original_verdict == "PASS"
+                    )
+                    assert before == position(ledger, feed.source, 0)
+                    req.scope.window.end.FromMicroseconds(start + 700000)
                     with pytest.raises(ConflictError):
-                        replay.start(req, access)
-                    req.replay_mode = "ORIGINAL"
-                    req.request_id = "r2"
-                    async with asyncio.timeout(5):
-                        while replay.get(accepted.key, access).state in {"QUEUED", "RUNNING"}:
-                            await asyncio.sleep(0.01)
-                    another = await asyncio.to_thread(replay.start, req, access)
-                    assert another.key != accepted.key
-                    assert pages == ["", "next", "", "next"]
-                finally:
-                    await asyncio.to_thread(replay.close)
-                status = replay.get(pb.ReplayKey(farm_id="farm", start_request_id="r"), access)
-                assert status.state == "COMPLETED" and status.key == accepted.key
-                new = ledger.db.execute(
-                    "SELECT id FROM ee_event WHERE batch_id=?", (status.key.batch_id,)
-                ).fetchone()[0]
-                assert (
-                    new != old
-                    and ledger.detail("farm", new).summary.event_id == detail.summary.event_id
-                )
-                assert ledger.db.execute("SELECT result_id FROM ee_selection").fetchone()[0] == old
-                assert position(ledger, feed.source, 0) == before
-                assert replay.get(another.key, access).state == "COMPLETED"
-                other = ledger.db.execute(
-                    "SELECT id FROM ee_event WHERE batch_id=?", (another.key.batch_id,)
-                ).fetchone()[0]
-                first, second = ledger.detail("farm", new), ledger.detail("farm", other)
-                assert first.summary.metrics and first.summary.metrics == second.summary.metrics
-                assert first.evidence_refs == second.evidence_refs
-                assert first.summary.event_id == second.summary.event_id
-                assert first.summary.original_verdict == second.summary.original_verdict == "PASS"
-                assert ledger.detail("farm", old) == detail
+                        replay.submit("StartReplay", req, access, lambda: None)
             finally:
                 for consumer in service.consumers.values():
                     await consumer.client.stop()

@@ -7,7 +7,7 @@ from statistics import fmean, linear_regression, stdev
 
 @dataclass(frozen=True, slots=True)
 class Sample:
-    """毫秒时标。质量不满足的信号保留空值。"""
+    """有序整数时标。质量不满足的信号保留空值。"""
 
     at: int
     target: float | None
@@ -76,7 +76,9 @@ class Response:
     failures: frozenset[str] = frozenset()
 
 
-def wind_statistics(samples: list[Sample]) -> tuple[float, float, float] | None:
+def wind_statistics(
+    samples: list[Sample], ticks_per_ms: int = 1
+) -> tuple[float, float, float] | None:
     """风速均值、样本湍流强度及按秒计算的最小二乘斜率。"""
     winds = [s.wind for s in samples if s.wind is not None and isfinite(s.wind)]
     if len(winds) != len(samples) or len(winds) < 2:
@@ -84,26 +86,29 @@ def wind_statistics(samples: list[Sample]) -> tuple[float, float, float] | None:
     mean = fmean(winds)
     if mean <= 0:
         return None
-    times = [(s.at - samples[0].at) / 1000 for s in samples]
-    if times[1] <= 0 or any(
-        s.at - samples[i].at != samples[1].at - samples[0].at for i, s in enumerate(samples[1:])
-    ):
+    times = [(s.at - samples[0].at) / (1000 * ticks_per_ms) for s in samples]
+    if times[1] <= 0 or any(s.at <= samples[i].at for i, s in enumerate(samples[1:])):
         return None
     return mean, stdev(winds) / mean, linear_regression(times, winds).slope
 
 
-def evaluate_step(samples: list[Sample], start: int, rule: StepRule) -> Response:
+def evaluate_step(
+    samples: list[Sample], start: int, rule: StepRule, *, ticks_per_ms: int = 1
+) -> Response:
     """从原始触发点验证基线、入选段和观察段，不向后挑选更有利的窗口。"""
     if any(a.at >= b.at for a, b in zip(samples, samples[1:], strict=False)):
         raise ValueError("采样时标必须严格递增")
-    left = start - rule.pre_ms
-    end = start + rule.observe_ms
+    left = start - rule.pre_ms * ticks_per_ms
+    end = start + rule.observe_ms * ticks_per_ms
     rows = [s for s in samples if left <= s.at <= end]
     if (
         not rows
         or rows[0].at != left
         or rows[-1].at != end
-        or any(b.at - a.at > rule.max_gap_ms for a, b in zip(rows, rows[1:], strict=False))
+        or any(
+            b.at - a.at > rule.max_gap_ms * ticks_per_ms
+            for a, b in zip(rows, rows[1:], strict=False)
+        )
     ):
         return Response("INCOMPLETE")
     if any(x is None or not isfinite(x) for s in rows for x in (s.actual, s.target)):
@@ -134,17 +139,21 @@ def evaluate_step(samples: list[Sample], start: int, rule: StepRule) -> Response
     observed = window[:cutoff]
     complete = cutoff == len(window)
     joint = next(
-        (i for i, s in enumerate(observed) if s.at - start > max(rule.stable_ms, rule.hold_ms)),
+        (
+            i
+            for i, s in enumerate(observed)
+            if s.at - start > max(rule.stable_ms, rule.hold_ms) * ticks_per_ms
+        ),
         None,
     )
-    wind = wind_statistics(observed[: joint + 1]) if joint is not None else None
+    wind = wind_statistics(observed[: joint + 1], ticks_per_ms) if joint is not None else None
     selected = (
         wind is not None
         and rule.wind_min <= wind[0] <= rule.wind_max
         and wind[1] <= rule.ti_max
         and abs(wind[2]) <= rule.trend_max
     )
-    values = [(s.at - start, s.actual) for s in observed if s.actual is not None]
+    values = [((s.at - start) / ticks_per_ms, s.actual) for s in observed if s.actual is not None]
     direction = 1 if delta > 0 else -1
     progress = [(t, direction * (x - baseline)) for t, x in values]
     amp = abs(delta)

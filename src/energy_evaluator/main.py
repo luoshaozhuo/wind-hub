@@ -33,12 +33,12 @@ def build_server(
     roles = {
         "query": {"ListEvents", "GetEvent", "GetStatistics", "GetTaskState"},
         "task": {"SetTaskState"},
-        "review": {"ReviewEvent"},
-        "adopt": {"ReviewEvent"},
+        "delete": {"DeleteResults", "CancelOperation"},
         "config": set(),
     }
-    if replay:
-        roles["replay"] = {"StartReplay", "GetReplay"}
+    roles["query"].update({"ListOperations", "GetOperation"})
+    if replay and replay.history is not None:
+        roles["replay"] = {"StartReplay", "CancelOperation"}
     tokens = load_role_tokens("ENERGY_EVALUATOR", tuple(roles))
     dto = service.tasks.config
     targets = frozenset(
@@ -46,21 +46,22 @@ def build_server(
         for task in dto.tasks
         for target in task.options.target_ids
     )
-    evidence = frozenset(b.options.source_ref for b in dto.bases if b.options.source_ref)
     access = {}
     identities = {}
     for token, permissions in tokens.items():
         role = next(iter(permissions))
         grant = Grant(f"{identity.service_id}/{role}", dto.farm_id, targets)
-        access[token] = Access(grant, frozenset(roles[role]), evidence, role == "adopt")
-        identities[token] = permissions | frozenset({"review"} if role == "adopt" else set())
+        access[token] = Access(grant, frozenset(roles[role]))
+        identities[token] = permissions | frozenset(
+            {"cancel"} if role in {"replay", "delete"} else set()
+        )
     scopes = method_scopes(_RPC, roles["query"], set())
     scopes[f"/{_RPC}/SetTaskState"] = "task"
-    scopes[f"/{_RPC}/ReviewEvent"] = "review"
+    scopes[f"/{_RPC}/DeleteResults"] = "delete"
+    scopes[f"/{_RPC}/CancelOperation"] = "cancel"
     scopes["/windhub.common.v1.CommonService/GetConfig"] = "config"
-    if replay:
-        for method in roles["replay"]:
-            scopes[f"/{_RPC}/{method}"] = "replay"
+    if "replay" in roles:
+        scopes[f"/{_RPC}/StartReplay"] = "replay"
     methods = set().union(*roles.values())
     server = grpc.aio.server(interceptors=(ScopedBearerInterceptor(identities, scopes),))
     common_pb2_grpc.add_CommonServiceServicer_to_server(Common(service, identity, methods), server)
@@ -90,7 +91,7 @@ async def serve() -> None:
     identity = ProcessIdentity(boot.service_id, "energy_evaluator", software_version, "1")
     with closing(Ledger(path)) as ledger, ExitStack() as resources:
         service = Service(boot, source, first, ledger, domain, sinks)
-        replay = None
+        history = None
         if first.config.options.HasField("storage_id"):
             origin = RuntimeBootstrap(first.config.options.storage_id, boot.configuration_endpoint)
             storage = await get_runtime_config(origin, configuration_pb2.SERVICE_STORAGE)
@@ -100,7 +101,7 @@ async def serve() -> None:
             history = History(
                 f"{target.hostname}:{target.port}", os.environ["WIND_HUB_STORAGE_EE_TOKEN"]
             )
-            replay = resources.enter_context(closing(Replays(service, history)))
+        replay = resources.enter_context(closing(Replays(service, history)))
         execution = None
         if first.config.options.HasField("energy_manager_id"):
             manager_id = first.config.options.energy_manager_id

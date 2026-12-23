@@ -10,7 +10,6 @@ import pytest
 from contracts import common_pb2 as pb
 from contracts import common_pb2_grpc as wire
 from contracts import configuration_pb2 as config
-from contracts import configuration_pb2_grpc as config_wire
 from core.infrastructure.common_runtime import ProcessIdentity
 from core.infrastructure.runtime_config import RuntimeBootstrap, get_runtime_config
 from energy_evaluator.infrastructure.adapters.outbound.ledger import Ledger
@@ -23,7 +22,7 @@ pytestmark = pytest.mark.module
 @pytest.mark.asyncio
 async def test_process_common(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     tokens = {}
-    for i, role in enumerate(("query", "config", "review", "task", "adopt")):
+    for i, role in enumerate(("query", "config", "delete", "task")):
         token = str(i) * 32
         tokens[role] = (("authorization", "Bearer " + token),)
         monkeypatch.setenv(f"WIND_HUB_ENERGY_EVALUATOR_{role.upper()}_TOKEN", token)
@@ -41,13 +40,26 @@ async def test_process_common(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     c.options.result_path = str(tmp_path / "ee.sqlite")
     c.options.queue_limit = 32
 
-    class Source(config_wire.ConfigurationServiceServicer):
+    class Source:
         async def GetServiceRuntimeConfig(self, request, context):  # noqa: N802
             assert request.service_type == config.SERVICE_ENERGY_EVALUATOR
             return dto
 
     provider = grpc.aio.server()
-    config_wire.add_ConfigurationServiceServicer_to_server(Source(), provider)
+    provider.add_generic_rpc_handlers(
+        (
+            grpc.method_handlers_generic_handler(
+                config.DESCRIPTOR.services_by_name["ConfigurationService"].full_name,
+                {
+                    "GetServiceRuntimeConfig": grpc.unary_unary_rpc_method_handler(
+                        Source().GetServiceRuntimeConfig,
+                        request_deserializer=config.GetServiceRuntimeConfigRequest.FromString,
+                        response_serializer=config.ServiceRuntimeConfigResponse.SerializeToString,
+                    )
+                },
+            ),
+        )
+    )
     addr = f"127.0.0.1:{provider.add_insecure_port('127.0.0.1:0')}"
     await provider.start()
     try:
@@ -70,7 +82,7 @@ async def test_process_common(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
                         await stub.GetServiceStatus(pb.Empty(), metadata=query)
                     ).runtime_state == pb.RUNTIME_READY
                     caps = await stub.GetCapabilities(pb.Empty(), metadata=query)
-                    assert len(caps.rpc_names) == 15
+                    assert len(caps.rpc_names) == 18
                     assert "StartReplay" not in caps.rpc_names
                     assert (await stub.GetEvents(pb.GetEventsRequest(), metadata=query)).events[
                         0
@@ -82,7 +94,8 @@ async def test_process_common(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
                     sub = stub.Watch(
                         pb.WatchRequest(topic="service.status"), metadata=query, timeout=3
                     )
-                    assert (await sub.read()).config_hash == dto.config_hash
+                    frame = await sub.read()
+                    assert isinstance(frame, pb.WatchFrame) and frame.config_hash == dto.config_hash
                     sub.cancel()
                     with pytest.raises(grpc.aio.AioRpcError) as error:
                         await stub.GetConfig(pb.Empty(), metadata=query)

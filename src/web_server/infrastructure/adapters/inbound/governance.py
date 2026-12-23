@@ -92,7 +92,12 @@ def operation(r: Request, key: str) -> dict[str, Any]:
         "done": "SUCCEEDED",
         "accepted": "ACCEPTED",
     }[row["state"]]
-    if row["action"] in {"POST /api/v1/trials", "POST /api/v1/replays", "POST /api/v1/commands"}:
+    if row["action"] in {
+        "POST /api/v1/trials",
+        "POST /api/v1/replays",
+        "POST /api/v1/evaluation-deletions",
+        "POST /api/v1/commands",
+    }:
         farm = row["scope"]
         authorize(r, farm)
         if state in {"UNKNOWN", "PENDING"}:
@@ -100,7 +105,8 @@ def operation(r: Request, key: str) -> dict[str, Any]:
 
             service, method = {
                 "POST /api/v1/trials": ("energy_manager", "GetTrial"),
-                "POST /api/v1/replays": ("energy_evaluator", "GetReplay"),
+                "POST /api/v1/replays": ("energy_evaluator", "GetOperation"),
+                "POST /api/v1/evaluation-deletions": ("energy_evaluator", "GetOperation"),
                 "POST /api/v1/commands": ("commander", "GetRequestResult"),
             }[row["action"]]
             target = binding(r, farm, service)
@@ -118,6 +124,9 @@ def operation(r: Request, key: str) -> dict[str, Any]:
                     lambda request: fetch({"request_id": request}),
                     lambda device, command: bind_receipt(db, key, target["id"], device, command),
                 )
+            elif service == "energy_evaluator":
+                action = "StartReplay" if row["action"].endswith("replays") else "DeleteResults"
+                result = fetch({"farm_id": farm, "start_request_id": key, "method": action})
             else:
                 result = fetch({"farm_id": farm, "start_request_id": key})
             state = "ACCEPTED"
