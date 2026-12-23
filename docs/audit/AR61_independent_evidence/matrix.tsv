@@ -1,0 +1,24 @@
+业务节点	B EM+EE	A DCEMS+EE	原件 raw.zip 内（L=log/B 或 log/A）及核验边界
+原配置装配	PASS	PASS	log/em dcems permissions，L functional_preflight audit，未改种子或配置副本映射
+生产容器与隔离	PARTIAL	PARTIAL	log/identity2 verified same，缓存依赖层重装源码，独立网络卷，非发行构建资格
+G2、模型与控制模式	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	L APPLIED，mode，CLI拒绝，GATEWAY执行，未全量回读每周期模式
+三协议与双采集	FAIL	FAIL	L SIGNAL、metrics，三机读通，间隔超标
+Core、Redis	PARTIAL	PARTIAL	L JSON、snap、log/qualityB qualityA，时点抽样
+可靠分发与历史供给	PARTIAL	PARTIAL	L SequenceInfo、match3、biz、SIGNAL，log/cmpHist2，仅A有全窗双主题比对
+数据时效	FAIL	FAIL	log/qualityB qualityA correlated
+Storage 历史写入查询导出	PARTIAL	PARTIAL	L QuerySamples、export，未逐行比对全部导出值
+并网点和G1	PARTIAL	PASS_WITH_LIMITATIONS	B GRID_SIM01，A L G1 15021–23 只读，不含 Vendor
+控制执行与反馈	PARTIAL	BLOCKED	B log/ctrlB qualityB，21条确认，未证精度及完整安全边界
+AVC及试验	NOT_RUN	BLOCKED	未取得独立实际无功和试验轮次证据
+Control 归档	PARTIAL	BLOCKED	B log/ackB，缺首实例末序及反馈。A L PAGE 仅空集
+EE 独立在线	PARTIAL	PARTIAL	L ONLINE、RESULT、offsets，B log/truthB；A 无正式跟踪事件
+EE 试算覆盖删除	PARTIAL	PARTIAL	L BOUNDARY、OPDB、PARTIAL，A 短段零事件，原长段拒绝
+EE 历史归因	INCONCLUSIVE	BLOCKED	log/ctrlB，未取得成功历史匹配
+CLI	PARTIAL	PARTIAL	L cli call，真实任务查询、统计、试算，现场不在范围
+Web	PARTIAL	PARTIAL	L UI、EEWRITE、MATCH、OPDB，任务页及真实会话，未全菜单逐角色验证
+权限及配置	PARTIAL	PARTIAL	L PERMISSION_DENIED、ReloadConfig、403，A late 401，缺全量切换撤权和重放
+600 秒正常运行	FAIL	BLOCKED	B 627.801s，A 627.155s软件子链，均有采集缺口
+数据库恢复	FAIL	FAIL	L STOPPED、FRESH、PREFIX，log/block1 blockedRaw nearby
+Kafka与EE恢复	FAIL	FAIL	L LAG，log/eeFail stuck tailInput stalled stalled2，A 无新鲜输入不证明 EE 重建成功
+G2活跃连接停止	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	L STOPPED gateway-g2 及 inspect，未全覆盖订阅与未决请求
+整体优雅停机	FAIL	FAIL	L Sink worker shutdown unresolved，检查Docker退出码、OOM和资源释放

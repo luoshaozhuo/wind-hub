@@ -1,0 +1,7 @@
+范围	结论	依据	关闭条件
+隔离网络软件PLC	PASS	用户本轮授权及本次独占网络，仅仿真设备	禁止外推真实设备
+DCEMS	BLOCKED	log/permissions，third_party/dc-ems/README.md 26–40，start.sh 与 gen-license.sh	管理员针对本机签发或明确授予签发权限，核实实例与设备清单
+INT	BLOCKED	单机隔离软件环境	正式集成环境身份与验收证据
+D12	BLOCKED	未获双机供给	按冻结口径独立复验
+FIRST	BLOCKED	没有签名身份与授权清单	独立授权审核人签署
+SECOND	BLOCKED	没有第二独立身份	第二独立授权审核人签署

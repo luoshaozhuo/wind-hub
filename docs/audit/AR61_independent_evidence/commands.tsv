@@ -1,0 +1,126 @@
+start	end	rc	log	command
+2026-12-23T10:10:10+08:00	2026-12-23T10:10:10+08:00	0	versions	git log -4 --format=%H %T %P
+2026-12-23T10:10:10+08:00	2026-12-23T10:10:10+08:00	0	env	python scripts/dev.py env
+2026-12-23T10:10:10+08:00	2026-12-23T10:10:10+08:00	0	env	python scripts/dev.py env
+2026-12-23T10:10:10+08:00	2026-12-23T10:10:16+08:00	0	source	bash -c git status -sb; git ls-remote origin $(git branch --show-current); git diff --name-status HEAD^; git merge-base --is-ancestor cfebbc4 HEAD && git diff --stat cfebbc4; sha256sum poetry.lock; free; docker version; cat /sys/fs/cgroup/memory.{events,max}; grep oom_kill /proc/vmstat
+2026-12-23T10:10:16+08:00	2026-12-23T10:10:16+08:00	127	prior	bash -c cd docs/audit; sha256sum -c AR52_independent_evidence/sha256.txt && unzip -t AR52_independent_evidence/raw.zip
+2026-12-23T10:10:16+08:00	2026-12-23T10:10:16+08:00	0	review	bash -c sha256sum docs/design/*.* docs/audit/AR52*.* $(git diff --name-only --diff-filter=AM cfebbc4); git diff cfebbc4|sha256sum
+2026-12-23T10:10:16+08:00	2026-12-23T10:10:16+08:00	0	lint	ruff check .
+2026-12-23T10:10:16+08:00	2026-12-23T10:10:16+08:00	0	format	ruff format --check .
+2026-12-23T10:10:16+08:00	2026-12-23T10:10:16+08:00	0	rpc	python scripts/generate_rpc.py --check
+2026-12-23T10:10:16+08:00	2026-12-23T10:10:19+08:00	0	api	python scripts/generate_api_contract.py --check
+2026-12-23T10:10:19+08:00	2026-12-23T10:10:19+08:00	0	arch	lint-imports
+2026-12-23T10:10:19+08:00	2026-12-23T10:10:22+08:00	0	types	python -m mypy src
+2026-12-23T10:10:22+08:00	2026-12-23T10:10:28+08:00	0	collect	python -m pytest --collect-only -q
+2026-12-23T10:10:35+08:00	2026-12-23T10:10:35+08:00	0	zip	python -m zipfile -t docs/audit/AR52_independent_evidence/raw.zip
+2026-12-23T10:10:35+08:00	2026-12-23T10:10:37+08:00	1	structure	python scripts/check_test_structure.py
+2026-12-23T10:10:37+08:00	2026-12-23T10:10:38+08:00	0	test_network_commands.py	python -m pytest -vv tests/cli/deployment/test_network_commands.py
+2026-12-23T10:10:38+08:00	2026-12-23T10:10:47+08:00	0	test_reliable_outbox.py	python -m pytest -vv tests/collector/publishing/test_reliable_outbox.py
+2026-12-23T10:10:47+08:00	2026-12-23T10:11:00+08:00	0	test_web_preferences.py	python -m pytest -vv tests/contracts/test_web_preferences.py
+2026-12-23T10:11:00+08:00	2026-12-23T10:11:00+08:00	0	test_semantic_cache.py	python -m pytest -vv tests/core/configuration/test_semantic_cache.py
+2026-12-23T10:11:00+08:00	2026-12-23T10:11:01+08:00	0	test_control_archive.py	python -m pytest -vv tests/core/lifecycle/test_control_archive.py
+2026-12-23T10:11:01+08:00	2026-12-23T10:11:06+08:00	0	test_functional_worlds.py	python -m pytest -vv tests/cross_module/test_functional_worlds.py
+2026-12-23T10:11:06+08:00	2026-12-23T10:11:10+08:00	0	test_history.py	python -m pytest -vv tests/energy_evaluator/test_history.py
+2026-12-23T10:11:10+08:00	2026-12-23T10:11:30+08:00	0	test_ingest.py	python -m pytest -vv tests/energy_evaluator/test_ingest.py
+2026-12-23T10:11:30+08:00	2026-12-23T10:12:08+08:00	0	test_runtime_service.py	python -m pytest -vv tests/energy_manager/test_runtime_service.py
+2026-12-23T10:12:08+08:00	2026-12-23T10:12:09+08:00	0	test_ads_server_interop.py	python -m pytest -vv tests/industrial_gateway/ads/test_ads_server_interop.py
+2026-12-23T10:12:09+08:00	2026-12-23T10:12:24+08:00	0	test_modbus_server_interop.py	python -m pytest -vv tests/industrial_gateway/modbus/test_modbus_server_interop.py
+2026-12-23T10:12:24+08:00	2026-12-23T10:12:25+08:00	0	test_wide_backend_multitable.py	python -m pytest -vv tests/storage_service/ingestion/test_wide_backend_multitable.py
+2026-12-23T10:12:25+08:00	2026-12-23T10:12:25+08:00	0	test_control_batch.py	python -m pytest -vv tests/storage_service/queries/test_control_batch.py
+2026-12-23T10:12:25+08:00	2026-12-23T10:13:24+08:00	0	test_crash.py	python -m pytest -vv tests/energy_evaluator/test_crash.py
+2026-12-23T10:13:24+08:00	2026-12-23T10:13:36+08:00	0	eslint	npm run lint
+2026-12-23T10:13:36+08:00	2026-12-23T10:13:46+08:00	0	pretty	npm run format:check
+2026-12-23T10:13:46+08:00	2026-12-23T10:14:22+08:00	0	web	npm run build
+2026-12-23T10:14:22+08:00	2026-12-23T10:14:22+08:00	0	em	python -m tests.support.functional_worlds em $RUN/em
+2026-12-23T10:14:22+08:00	2026-12-23T10:14:23+08:00	0	dcems	python -m tests.support.functional_worlds dcems $RUN/dcems
+2026-12-23T10:14:24+08:00	2026-12-23T10:16:27+08:00	130	backend	docker build -f deploy/Dockerfile --build-arg WIND_HUB_SOURCE_SHA=4329707a99984d86bb37e235d437b337147f5392 -t wh-ar61:tested .
+2026-12-23T10:16:27+08:00	2026-12-23T10:16:32+08:00	1	frontend	docker build -f deploy/web.Dockerfile --build-arg WINDHUB_IMAGE=wh-ar61:tested -t wh-ar61:testedweb .
+2026-12-23T10:16:32+08:00	2026-12-23T10:16:32+08:00	1	identity	docker image inspect --format {{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} wh-ar61:tested wh-ar61:testedweb
+2026-12-23T10:16:33+08:00	2026-12-23T10:16:35+08:00	0	structure_clean	python $RUN/context/scripts/check_test_structure.py
+2026-12-23T10:16:35+08:00	2026-12-23T10:16:35+08:00	0	v2	python $RUN/v2
+2026-12-23T10:16:35+08:00	2026-12-23T10:16:36+08:00	0	maps	python $RUN/maps
+2026-12-23T10:16:36+08:00	2026-12-23T10:16:36+08:00	0	permissions	bash -c find third_party/dc-ems -iname "*lic*" -printf "%f\n"; docker ps --format "{{.Names}}"; sha256sum poetry.lock src/web_admin/package-lock.json "$D"/*/configuration.sqlite3; free; grep oom_kill /proc/vmstat
+2026-12-23T10:16:36+08:00	2026-12-23T10:16:36+08:00	0	same	git diff --exit-code c050014c6dfc42fe628cf550299e169dd98e692f HEAD -- pyproject.toml poetry.lock README.md deploy/Dockerfile deploy/web.Dockerfile src/contracts src/web_admin scripts/generate_rpc.py
+2026-12-23T10:16:37+08:00	2026-12-23T10:16:42+08:00	0	deps	timeout 55 docker build -f deploy/Dockerfile --build-arg WIND_HUB_SOURCE_SHA=c050014c6dfc42fe628cf550299e169dd98e692f -t wh-ar61:dep .
+2026-12-23T10:16:42+08:00	2026-12-23T10:16:53+08:00	0	webdep	timeout 160 docker build -f deploy/web.Dockerfile --build-arg WINDHUB_IMAGE=wh-ar61:dep -t wh-ar61:webdep .
+2026-12-23T10:16:53+08:00	2026-12-23T10:16:55+08:00	0	rebuilddep	docker build -f $RUN/Dockerfile.dep -t wh-ar61:tested .
+2026-12-23T10:16:55+08:00	2026-12-23T10:16:57+08:00	0	checkdep	docker run --rm --network none --memory 384m --entrypoint python wh-ar61:tested -m pip check
+2026-12-23T10:16:57+08:00	2026-12-23T10:16:59+08:00	0	rebuildwebdep	docker build -f $RUN/Dockerfile.webdep -t wh-ar61:testedweb .
+2026-12-23T10:16:55+08:00	2026-12-23T10:16:59+08:00	1	imageverify	python $RUN/checkimage
+2026-12-23T10:16:59+08:00	2026-12-23T10:17:00+08:00	0	checkwebdep	docker run --rm --network none --memory 384m --entrypoint python wh-ar61:testedweb -m pip check
+2026-12-23T10:17:00+08:00	2026-12-23T10:17:01+08:00	0	identity2	docker image inspect --format {{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} wh-ar61:tested wh-ar61:testedweb
+2026-12-23T10:17:05+08:00	2026-12-23T10:17:07+08:00	0	verified	python $RUN/checkimage
+2026-12-23T10:31:10+08:00	2026-12-23T10:31:10+08:00	0	eeFail	docker logs ar616ea2edba-energy-evaluator-1
+2026-12-23T10:31:25+08:00	2026-12-23T10:31:25+08:00	0	stuck	docker exec -i ar616ea2edba-energy-evaluator-1 python -
+2026-12-23T10:31:32+08:00	2026-12-23T10:31:34+08:00	0	tailInput	docker exec -i ar616ea2edba-energy-evaluator-1 python -
+2026-12-23T10:17:07+08:00	2026-12-23T10:32:08+08:00	0	B	python -u $RUN/plus.py em
+2026-12-23T10:32:08+08:00	2026-12-23T10:32:10+08:00	0	between	bash -c free;grep oom_kill /proc/vmstat; docker ps -a --filter name=ar61; docker volume ls --filter name=ar61;docker network ls --filter name=ar61; git status -sb; git ls-remote origin $(git branch --show-current)
+2026-12-23T10:32:15+08:00	2026-12-23T10:32:15+08:00	0	ackB	python ack log/B
+2026-12-23T10:32:15+08:00	2026-12-23T10:32:15+08:00	0	truthB	python truth log/B
+2026-12-23T10:32:15+08:00	2026-12-23T10:32:15+08:00	0	onlineB	python online log/B
+2026-12-23T10:32:15+08:00	2026-12-23T10:32:15+08:00	0	qcB	python qc log/B
+2026-12-23T10:32:15+08:00	2026-12-23T10:32:15+08:00	0	analysis52B	python analysis52 log/B
+2026-12-23T10:32:59+08:00	2026-12-23T10:33:00+08:00	0	qualityB	python quality log/B
+2026-12-23T10:33:38+08:00	2026-12-23T10:33:38+08:00	1	jscheck	docker exec -i ar61caefe261-configuration-1 python -
+2026-12-23T10:33:42+08:00	2026-12-23T10:33:44+08:00	0	jscheck2	docker exec -i ar61caefe261cfg-configuration-1 python -
+2026-12-23T10:33:51+08:00	2026-12-23T10:33:52+08:00	0	rawjs	docker exec -i ar61caefe261cfg-configuration-1 python -
+2026-12-23T10:37:16+08:00	2026-12-23T10:37:16+08:00	0	ctrlB	python control log/B
+2026-12-23T10:44:19+08:00	2026-12-23T10:44:19+08:00	0	qualityA	python quality log/A
+2026-12-23T10:44:19+08:00	2026-12-23T10:44:20+08:00	0	correlated	python compareJet log/A
+2026-12-23T10:45:03+08:00	2026-12-23T10:45:03+08:00	0	isolatedTD	docker logs ar61caefe261-storage-1
+2026-12-23T10:46:04+08:00	2026-12-23T10:46:04+08:00	0	block1	docker exec -i ar61caefe261-storage-1 python -
+2026-12-23T10:46:17+08:00	2026-12-23T10:46:18+08:00	0	blockedRaw	docker exec -i ar61caefe261-storage-1 python -
+2026-12-23T10:46:26+08:00	2026-12-23T10:46:26+08:00	0	nearby	docker exec -i ar61caefe261-storage-1 python -
+2026-12-23T10:46:32+08:00	2026-12-23T10:46:32+08:00	0	kafka-sink	docker logs --tail 160 ar61caefe261-sink-1
+2026-12-23T10:46:32+08:00	2026-12-23T10:46:32+08:00	0	kafka-energy-evaluator	docker logs --tail 160 ar61caefe261-energy-evaluator-1
+2026-12-23T10:46:32+08:00	2026-12-23T10:46:32+08:00	0	kafka-storage	docker logs --tail 160 ar61caefe261-storage-1
+2026-12-23T10:46:47+08:00	2026-12-23T10:46:48+08:00	0	block2	docker exec -i ar61caefe261-storage-1 python -
+2026-12-23T10:46:53+08:00	2026-12-23T10:46:54+08:00	0	stalled	docker exec -i ar61caefe261-sink-1 python -
+2026-12-23T10:47:49+08:00	2026-12-23T10:47:49+08:00	0	stalled2	docker exec -i ar61caefe261-sink-1 python -
+2026-12-23T10:32:10+08:00	2026-12-23T10:52:06+08:00	0	A	python -u $RUN/plus.py dcems
+2026-12-23T10:52:09+08:00	2026-12-23T10:52:09+08:00	0	residual	bash -c docker ps -a --filter name=ar61;docker volume ls --filter name=ar61;docker network ls --filter name=ar61;free;grep oom_kill /proc/vmstat
+2026-12-23T10:52:09+08:00	2026-12-23T10:52:11+08:00	0	test_common.py	python -m pytest -vv tests/energy_evaluator/test_common.py -m not performance and not hardware and not docker
+2026-12-23T10:52:11+08:00	2026-12-23T10:52:12+08:00	0	test_evaluation.py	python -m pytest -vv tests/energy_evaluator/test_evaluation.py -m not performance and not hardware and not docker
+2026-12-23T10:52:12+08:00	2026-12-23T10:52:12+08:00	0	test_ledger.py	python -m pytest -vv tests/energy_evaluator/test_ledger.py -m not performance and not hardware and not docker
+2026-12-23T10:52:12+08:00	2026-12-23T10:52:13+08:00	0	test_queries.py	python -m pytest -vv tests/energy_evaluator/test_queries.py -m not performance and not hardware and not docker
+2026-12-23T10:52:13+08:00	2026-12-23T10:52:14+08:00	0	test_response.py	python -m pytest -vv tests/energy_evaluator/test_response.py -m not performance and not hardware and not docker
+2026-12-23T10:52:14+08:00	2026-12-23T10:52:15+08:00	0	test_service.py	python -m pytest -vv tests/energy_evaluator/test_service.py -m not performance and not hardware and not docker
+2026-12-23T10:52:15+08:00	2026-12-23T10:52:16+08:00	0	test_allocation_algorithms.py	python -m pytest -vv tests/energy_manager/test_allocation_algorithms.py -m not performance and not hardware and not docker
+2026-12-23T10:52:16+08:00	2026-12-23T10:52:17+08:00	0	test_business_units.py	python -m pytest -vv tests/energy_manager/test_business_units.py -m not performance and not hardware and not docker
+2026-12-23T10:52:17+08:00	2026-12-23T10:52:17+08:00	0	test_domain_control.py	python -m pytest -vv tests/energy_manager/test_domain_control.py -m not performance and not hardware and not docker
+2026-12-23T10:52:17+08:00	2026-12-23T10:52:18+08:00	0	test_watch_isolation.py	python -m pytest -vv tests/energy_manager/test_watch_isolation.py -m not performance and not hardware and not docker
+2026-12-23T10:52:18+08:00	2026-12-23T10:52:19+08:00	0	test_watch_revoke.py	python -m pytest -vv tests/energy_manager/test_watch_revoke.py -m not performance and not hardware and not docker
+2026-12-23T10:52:19+08:00	2026-12-23T10:52:20+08:00	0	test_signal_pipeline.py	python -m pytest -vv tests/energy_manager/test_signal_pipeline.py -m not performance and not hardware and not docker
+2026-12-23T10:52:20+08:00	2026-12-23T10:52:21+08:00	0	test_iec104_server_interop.py	python -m pytest -vv tests/industrial_gateway/iec104/test_iec104_server_interop.py -m not performance and not hardware and not docker
+2026-12-23T10:52:21+08:00	2026-12-23T10:52:21+08:00	0	test_server_lifecycle.py	python -m pytest -vv tests/industrial_gateway/lifecycle/test_server_lifecycle.py -m not performance and not hardware and not docker
+2026-12-23T10:52:21+08:00	2026-12-23T10:52:23+08:00	0	test_acquisition_runtime.py	python -m pytest -vv tests/collector/acquisition/test_acquisition_runtime.py -m not performance and not hardware and not docker
+2026-12-23T10:52:23+08:00	2026-12-23T10:52:25+08:00	0	test_publisher.py	python -m pytest -vv tests/collector/publishing/test_publisher.py -m not performance and not hardware and not docker
+2026-12-23T10:52:25+08:00	2026-12-23T10:52:26+08:00	0	test_publisher_sample_evidence.py	python -m pytest -vv tests/collector/publishing/test_publisher_sample_evidence.py -m not performance and not hardware and not docker
+2026-12-23T10:52:26+08:00	2026-12-23T10:52:29+08:00	0	test_r1f1_control_safety.py	python -m pytest -vv tests/commander/execution/test_r1f1_control_safety.py -m not performance and not hardware and not docker
+2026-12-23T10:52:29+08:00	2026-12-23T10:52:29+08:00	0	test_unknown_settlement.py	python -m pytest -vv tests/commander/execution/test_unknown_settlement.py -m not performance and not hardware and not docker
+2026-12-23T10:52:29+08:00	2026-12-23T10:52:31+08:00	0	test_request_idempotency_real_sqlite.py	python -m pytest -vv tests/commander/admission/test_request_idempotency_real_sqlite.py -m not performance and not hardware and not docker
+2026-12-23T10:52:31+08:00	2026-12-23T10:52:36+08:00	0	test_reliable_window.py	python -m pytest -vv tests/sink_service/delivery/test_reliable_window.py -m not performance and not hardware and not docker
+2026-12-23T10:52:36+08:00	2026-12-23T10:52:37+08:00	0	test_shutdown_reconciliation.py	python -m pytest -vv tests/sink_service/test_shutdown_reconciliation.py -m not performance and not hardware and not docker
+2026-12-23T10:52:37+08:00	2026-12-23T10:52:37+08:00	0	test_reliable_history_metrics.py	python -m pytest -vv tests/sink_service/test_reliable_history_metrics.py -m not performance and not hardware and not docker
+2026-12-23T10:52:37+08:00	2026-12-23T10:52:38+08:00	0	test_iec104_reliable_projection.py	python -m pytest -vv tests/sink_service/kafka/test_iec104_reliable_projection.py -m not performance and not hardware and not docker
+2026-12-23T10:52:39+08:00	2026-12-23T10:52:42+08:00	0	test_realtime_cache.py	python -m pytest -vv tests/sink_service/redis/test_realtime_cache.py -m not performance and not hardware and not docker
+2026-12-23T10:52:42+08:00	2026-12-23T10:52:42+08:00	0	test_wide_stmt2.py	python -m pytest -vv tests/storage_service/ingestion/test_wide_stmt2.py -m not performance and not hardware and not docker
+2026-12-23T10:52:42+08:00	2026-12-23T10:52:43+08:00	0	test_partition_offsets.py	python -m pytest -vv tests/storage_service/replay/test_partition_offsets.py -m not performance and not hardware and not docker
+2026-12-23T10:52:43+08:00	2026-12-23T10:52:44+08:00	0	test_kafka_retry.py	python -m pytest -vv tests/storage_service/replay/test_kafka_retry.py -m not performance and not hardware and not docker
+2026-12-23T10:52:44+08:00	2026-12-23T10:52:45+08:00	0	test_semantic_refresh.py	python -m pytest -vv tests/storage_service/ingestion/test_semantic_refresh.py -m not performance and not hardware and not docker
+2026-12-23T10:52:45+08:00	2026-12-23T10:53:16+08:00	0	ads31	python $RUN/ads31
+2026-12-23T10:53:22+08:00	2026-12-23T10:53:22+08:00	0	trace	python $RUN/table
+2026-12-23T10:53:22+08:00	2026-12-23T10:53:22+08:00	0	peaks	python $RUN/summary
+2026-12-23T10:53:16+08:00	2026-12-23T10:54:37+08:00	0	vitest	npm run test -- --maxWorkers=1
+2026-12-23T10:54:37+08:00	2026-12-23T10:54:37+08:00	0	ctrlA	python control log/A
+2026-12-23T10:54:37+08:00	2026-12-23T10:54:37+08:00	0	qualityAfinal	python quality log/A
+2026-12-23T10:54:37+08:00	2026-12-23T10:54:37+08:00	0	cmpHist	python histCmp
+2026-12-23T10:54:37+08:00	2026-12-23T10:54:37+08:00	0	finalstate	bash -c free; grep oom_kill /proc/vmstat; docker ps -a --filter name=ar61;docker network ls --filter name=ar61;docker volume ls --filter name=ar61
+2026-12-23T10:54:39+08:00	2026-12-23T10:54:40+08:00	0	browserlist	npm run test:e2e -- --list
+2026-12-23T10:54:40+08:00	2026-12-23T10:54:46+08:00	0	browser	npm run test:e2e -- --workers=1 --output=$RUN/browser
+2026-12-23T10:55:01+08:00	2026-12-23T10:55:01+08:00	0	trace2	python $RUN/table
+2026-12-23T10:55:01+08:00	2026-12-23T10:55:01+08:00	0	cmpHist2	python histCmp
+2026-12-23T10:55:01+08:00	2026-12-23T10:55:03+08:00	0	cleanup	docker image rm --no-prune wh-ar61:testedweb wh-ar61:tested wh-ar61:webdep wh-ar61:dep
+2026-12-23T10:55:03+08:00	2026-12-23T10:55:05+08:00	0	endstate	bash -c git diff --exit-code HEAD -- docs/design src tests; git ls-remote origin $(git branch --show-current); docker ps -a --filter name=ar61;docker network ls --filter name=ar61;docker volume ls --filter name=ar61;free;grep oom_kill /proc/vmstat
+2026-12-23T10:55:05+08:00	2026-12-23T10:55:05+08:00	0	finalpeaks	python $RUN/summary
+2026-12-23T10:55:05+08:00	2026-12-23T10:55:05+08:00	0	verdict	python $RUN/verdict
