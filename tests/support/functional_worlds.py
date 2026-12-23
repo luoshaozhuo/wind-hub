@@ -40,13 +40,22 @@ def _business_delivery(db: sqlite3.Connection) -> None:
     db.execute("""INSERT INTO inst_dependency(infrastructure_id,sink_id)
         SELECT infrastructure_id,'evaluation_kafka' FROM inst_dependency
         WHERE sink_id='history_kafka'""")
-    db.execute("""INSERT INTO task_delivery
+    for delivery, target in (
+        ("evaluation_sim", "evaluation_kafka"),
+        ("business_history_sim", "history_kafka"),
+    ):
+        result = db.execute(
+            """INSERT INTO task_delivery
         (id,sink_service_id,collector_id,device_group,point_group,sink_id,data_level,
         delivery_mode,retry_base_ms,retry_max_ms,dead_letter_subject,enabled)
-        SELECT 'evaluation_sim',sink_service_id,collector_id,device_group,point_group,
-        'evaluation_kafka','business',delivery_mode,retry_base_ms,retry_max_ms,
+        SELECT ?,sink_service_id,collector_id,device_group,point_group,
+        ?,'business',delivery_mode,retry_base_ms,retry_max_ms,
         dead_letter_subject,enabled FROM task_delivery WHERE id='power_history_sim'
-        AND enabled=1 AND delivery_mode='reliable' AND data_level='protocol'""")
+        AND enabled=1 AND delivery_mode='reliable' AND data_level='protocol'""",
+            (delivery, target),
+        )
+        if result.rowcount != 1:
+            raise ValueError("缺少可靠协议历史分发模板")
 
 
 def _evaluation(db: sqlite3.Connection, manager: bool) -> None:

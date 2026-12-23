@@ -66,6 +66,10 @@ def test_functional_world(tmp_path: Path, manager: bool) -> None:
     plan = sink_plan(ConfigSource(sink.config_hash, sink))
     active = {d.delivery_id: d for d in plan.deliveries if d.enabled}
     assert active["power_history_sim"].data_level == "protocol"
+    archived = active["business_history_sim"]
+    assert (archived.mode, archived.data_level) == ("reliable", "business")
+    assert archived.sink_id == active["power_history_sim"].sink_id
+    assert archived.collector_id == active["evaluation_sim"].collector_id
     assert active["ems_power_sim"].mode == "realtime"
     assert sum(d.target_type == "gateway" for d in active.values()) == (0 if manager else 3)
     evaluator = reader.get_runtime_config(pb.SERVICE_ENERGY_EVALUATOR, "ee-main").energy_evaluator
