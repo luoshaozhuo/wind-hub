@@ -226,6 +226,12 @@ async def test_history_replay(tmp_path: Path) -> None:
         "stale_reply",
         "same_time",
         "ordinary",
+        "split_roles",
+        "partial_trial",
+        "partial_round",
+        "conflicting_trial",
+        "conflicting_cycle",
+        "conflicting_round",
     ],
 )
 def test_archived_control_requires_unique_evidence(
@@ -269,6 +275,22 @@ def test_archived_control_requires_unique_evidence(
             trial_id="trial",
             round_no=1,
         )
+        if stage == "feedback":
+            if missing == "conflicting_trial":
+                row.trial_id = "another"
+            if missing == "conflicting_cycle":
+                row.cycle_id = "another"
+            if missing == "conflicting_round":
+                row.round_no = 2
+        if missing == "partial_trial":
+            row.ClearField("round_no")
+        if missing == "partial_round":
+            row.ClearField("trial_id")
+        if missing == "split_roles" and stage != "output":
+            row.instance_id = "commander"
+            row.ClearField("trial_id")
+            row.ClearField("round_no")
+            row.ClearField("cycle_id")
         if missing == "ordinary":
             row.ClearField("trial_id")
             row.ClearField("round_no")
@@ -300,7 +322,7 @@ def test_archived_control_requires_unique_evidence(
     if missing == "ordinary":
         assert not summary.trial_id and list(fact.detail.command_ids) == ["command"]
         stub.QueryCoverage.assert_called_once()
-    elif missing:
+    elif missing and missing != "split_roles":
         assert not summary.trial_id and not fact.detail.command_ids
         assert fact.detail.timing_evidence[0].quality == "unavailable"
     else:

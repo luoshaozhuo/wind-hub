@@ -230,6 +230,13 @@ def match_dispatch(
             or replies[0].instance_id != sent.instance_id
             or replies[0].seq <= sent.seq
             or any(r.config_hash != revision or r.device_id != output.device_id for r in linked)
+            or sum(r.stage == "dispatch" for r in linked) != 1
+            or any(
+                (r.cycle_id and r.cycle_id != output.cycle_id)
+                or (r.trial_id and r.trial_id != output.trial_id)
+                or (r.round_no and r.round_no != output.round_no)
+                for r in linked
+            )
             or not output.cycle_id
             or output.source_ns > sent.source_ns
             or any(r.quality != "GOOD" for r in linked)

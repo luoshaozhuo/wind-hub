@@ -158,7 +158,13 @@ def attach_dispatch(fact: Fact, matches: list[Dispatch]) -> None:
     detail = fact.detail
     s = detail.summary
     at = s.window.start.ToNanoseconds()
-    if len(matches) != 1 or not matches[0].applied:
+    if (
+        len(matches) != 1
+        or not matches[0].applied
+        or bool(matches[0].trial) != bool(matches[0].round_no)
+        or not matches[0].cycle
+        or not matches[0].request
+    ):
         m = detail.timing_evidence.add(name="dispatch_age_ms", unit="ms")
         m.quality, m.reason = "unavailable", "UNRESOLVED_EXECUTION"
         m.observed_at.CopyFrom(s.window.start)
