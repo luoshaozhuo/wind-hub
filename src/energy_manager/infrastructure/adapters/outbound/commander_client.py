@@ -480,16 +480,20 @@ class CommanderClient:
                 fingerprint = hashlib.sha256(
                     request.SerializeToString(deterministic=True)
                 ).hexdigest()
-                if exc.code() != grpc.StatusCode.PERMISSION_DENIED or (
-                    "windhub-admission-denied",
-                    fingerprint,
-                ) not in tuple(exc.trailing_metadata() or ()):
+                proofs = [
+                    value
+                    for key, value in (exc.trailing_metadata() or ())
+                    if key == "windhub-admission-denied"
+                ]
+                if exc.code() != grpc.StatusCode.PERMISSION_DENIED or proofs != [fingerprint]:
                     raise
                 receipt = cmd.SubmitCommandsResponse(request_id=request_key, accepted=False)
             if receipt.request_id != request_key:
                 raise CommanderAdapterError("Commander receipt request identity mismatch")
             progress = "ACCEPTED" if receipt.accepted else "REJECTED"
             ids = tuple(receipt.command_ids)
+            if not receipt.accepted and ids:
+                raise CommanderAdapterError("rejection contains command identities")
             if receipt.accepted and (
                 len(ids) != len(touched) or not all(ids) or len(set(ids)) != len(ids)
             ):

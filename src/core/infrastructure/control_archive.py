@@ -26,6 +26,8 @@ class ControlArchive:
         self.instance = uuid4().hex
         self.sequence = 0
         self.dropped = 0
+        self.confirmed = 0
+        self._audit_ack = os.getenv("WIND_HUB_TRACE_LOG_ACK") == "1"
         self._endpoint = os.getenv("WIND_HUB_TRACE_ENDPOINT", "")
         self._token = os.getenv(f"WIND_HUB_STORAGE_{role}_TOKEN", "")
         self._queue: asyncio.Queue[pb.ControlRecord] = asyncio.Queue(4096)
@@ -152,11 +154,23 @@ class ControlArchive:
                             break
                         if len(ack.item_status) != len(pending):
                             break
+                        if self._audit_ack:
+                            allowed = {"stored", "duplicate", "retryable", "conflict"}
+                            _LOG.info(
+                                "Control archive ack instance=%s items=%s",
+                                self.instance,
+                                ",".join(
+                                    f"{r.seq}:{status if status in allowed else 'invalid'}"
+                                    for r, status in zip(pending, ack.item_status, strict=True)
+                                ),
+                            )
                         retry = []
                         for record, result in zip(pending, ack.item_status, strict=True):
                             if result == "retryable":
                                 retry.append(record)
-                            elif result not in {"stored", "duplicate"}:
+                            elif result in {"stored", "duplicate"}:
+                                self.confirmed += 1
+                            else:
                                 self._gap([record])
                         pending = retry
                 finally:
@@ -183,3 +197,10 @@ class ControlArchive:
                     remaining.append(self._queue.get_nowait())
                     self._queue.task_done()
                 self._gap(remaining)
+            _LOG.info(
+                "Control archive final instance=%s produced=%d confirmed=%d dropped=%d",
+                self.instance,
+                self.sequence,
+                self.confirmed,
+                self.dropped,
+            )

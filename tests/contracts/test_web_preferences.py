@@ -282,3 +282,39 @@ def test_snapshot_requires_live_session_at_return(
     assert response.status_code == 401
     assert "X-CSRF-Token" not in response.headers
     assert set(response.json()) == {"error"}
+
+
+@pytest.mark.parametrize(
+    "scope",
+    [
+        {"target_ids": []},
+        {"target_ids": ["one", "one"]},
+        {"target_ids": "one"},
+        {"target_ids": ["one"], "farm_id": "other"},
+        {"target_ids": ["one"], "window": {"start": "2026-01-01T00:00:00Z"}},
+    ],
+)
+def test_invalid_ee_mutation_is_rejected_before_rpc(
+    scope: dict[str, object], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import Mock
+
+    from web_server.infrastructure.adapters.inbound import energy
+
+    request = Mock()
+    request.url.path = "/api/v1/evaluation-deletions"
+    monkeypatch.setattr(energy, "authorize", lambda *_: None)
+    monkeypatch.setattr(energy, "evaluator", lambda *_: pytest.fail("invalid range reached RPC"))
+    body = {
+        "farm_id": "farm",
+        "task_id": "tracking",
+        "version": "v",
+        "scope": {
+            "farm_id": "farm",
+            "window": {"start": "2026-01-01T00:00:00Z", "end": "2026-01-02T00:00:00Z"},
+            "target_scope": "turbine",
+            **scope,
+        },
+    }
+    with pytest.raises(energy.RejectedError):
+        energy.operation(request, body)

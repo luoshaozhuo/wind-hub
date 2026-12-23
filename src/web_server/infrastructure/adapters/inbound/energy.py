@@ -226,7 +226,20 @@ def operation(r: Request, body: dict[str, Any]) -> dict[str, Any]:
         isinstance(scope, dict)
         and set(scope) <= {"farm_id", "target_ids", "target_scope", "window"}
     )
-    require(scope["farm_id"] == farm, Reason.FORBIDDEN)
+    require(scope.get("farm_id") == farm, Reason.FORBIDDEN)
+    ids = scope.get("target_ids", [])
+    all_targets = body.get("all_targets", False)
+    window = scope.get("window")
+    require(
+        isinstance(ids, list)
+        and all(isinstance(v, str) and v.strip() for v in ids)
+        and len(set(ids)) == len(ids)
+        and isinstance(all_targets, bool)
+        and all_targets != bool(ids)
+        and isinstance(window, dict)
+        and set(window) == {"start", "end"}
+        and ("persist" not in body or (not deleting and isinstance(body["persist"], bool)))
+    )
     require(set(body) <= {"task_id", "scope", "persist", "all_targets", "version"})
     target, config, version = evaluator(r, farm)
     require(body.pop("version") == version, Reason.CONFLICT, "评价配置已变化")
@@ -259,6 +272,7 @@ def get_operation(r: Request, farm_id: str, key: str) -> dict[str, Any]:
 def cancel_operation(r: Request, key: str, body: dict[str, Any]) -> dict[str, Any]:
     farm = body["farm_id"]
     op = get_operation(r, farm, key)
+    require(op.get("method") in {"StartReplay", "DeleteResults"}, Reason.FORBIDDEN)
     authorize(r, farm, "evaluations.delete" if op["method"] == "DeleteResults" else "replays")
     target = dict(binding(r, farm, EE))
     credentials = dict(target["credentials"])

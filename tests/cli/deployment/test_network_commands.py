@@ -149,3 +149,18 @@ def test_registered_service_health(policy: Path) -> None:
         listener.settimeout(2)
         connection, _ = listener.accept()
         connection.close()
+
+
+@pytest.mark.parametrize(
+    "options", [["--concurrency", "0"], ["--timeout", "nan"], ["--timeout", "5.1"], []]
+)
+def test_health_refuses_out_of_policy_batch_before_io(
+    policy: Path, monkeypatch: pytest.MonkeyPatch, options: list[str]
+) -> None:
+    count = 1 if options else 33
+    policy.write_text("".join(f"{os.geteuid()} 127.0.0.1 {20000+i}\n" for i in range(count)))
+    policy.chmod(0o600)
+    probe = AsyncMock()
+    monkeypatch.setattr(network_commands, "tcp_probe", probe)
+    assert CliRunner().invoke(app, ["net", "health", *options]).exit_code == 2
+    probe.assert_not_called()

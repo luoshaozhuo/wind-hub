@@ -48,12 +48,14 @@ services:
   commander:
     <<: *limits
     environment:
+      WIND_HUB_TRACE_LOG_ACK: "1"
       WIND_HUB_STORAGE_COMMANDER_TOKEN: ${WIND_HUB_STORAGE_COMMANDER_TOKEN:?}
       WIND_HUB_COMMANDER_SINK_IDS: sink-main
       WIND_HUB_TRACE_ENDPOINT: storage-main:51110
   energy-manager:
     <<: *limits
     environment:
+      WIND_HUB_TRACE_LOG_ACK: "1"
       WIND_HUB_TRACE_ENDPOINT: storage-main:51110
   energy-evaluator:
     <<: *limits

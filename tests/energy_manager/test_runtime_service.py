@@ -181,6 +181,7 @@ class _CommanderDouble(cmd_grpc.CommanderServiceServicer):
 
     def __init__(self) -> None:
         self.deny_before_admission = False
+        self.wrong_proof = False
         self.submissions: list[cmd.SubmitCommandsRequest] = []
         self.devices: dict[str, cmd.Device] = {}
         self.points: dict[str, list[common.PointMetadata]] = {}
@@ -224,6 +225,8 @@ class _CommanderDouble(cmd_grpc.CommanderServiceServicer):
     ) -> cmd.SubmitCommandsResponse:
         if self.deny_before_admission:
             digest = hashlib.sha256(request.SerializeToString(deterministic=True)).hexdigest()
+            if self.wrong_proof:
+                digest = "0" * 64
             context.set_trailing_metadata((("windhub-admission-denied", digest),))
             await context.abort(grpc.StatusCode.PERMISSION_DENIED, "inactive task")
         self.submissions.append(request)
@@ -1837,3 +1840,41 @@ async def test_scoped_device_rpc_never_becomes_farm_target(
         await stack.stop_config()
         await stack.stop_commander()
         await stack.redis.stop()
+
+
+@pytest.mark.asyncio
+async def test_mismatched_denial_survives_restart_and_not_found(tmp_path: Path) -> None:
+    stack = _Stack()
+    stack._commander_port = _free_port()
+    server = stack.commander
+    server.install_device()
+    server.deny_before_admission = True
+    server.wrong_proof = True
+    client = CommanderClient(
+        f"127.0.0.1:{stack._commander_port}",
+        token=COMMANDER_TOKEN,
+        timeout_s=5,
+        journal_path=tmp_path / "requests.sqlite3",
+    )
+    await stack.start_commander()
+    try:
+        await client.open()
+        now = datetime.now(UTC).timestamp()
+        joint = JointCandidate(
+            "a" * 64, 1, "cycle", None, now + 60, (JointSetpoint(DEVICE_ID, 800, None, 800, 0),)
+        )
+        binding = CommandBinding(DEVICE_ID, "p", "commander-point-p", "revision-1", "kW")
+        with pytest.raises(grpc.RpcError) as denied:
+            await client.submit(joint, (binding,), now_utc=now, request_id="uncertain")
+        assert denied.value.code() == grpc.StatusCode.PERMISSION_DENIED
+        await client.close()
+        await client.open()
+        assert client.unresolved == {"uncertain"}
+        with pytest.raises(grpc.RpcError) as missing:
+            await client.query("uncertain")
+        assert missing.value.code() == grpc.StatusCode.NOT_FOUND
+        assert client.unresolved == {"uncertain"}
+        assert not server.submissions
+    finally:
+        await client.close()
+        await stack.stop_commander()
