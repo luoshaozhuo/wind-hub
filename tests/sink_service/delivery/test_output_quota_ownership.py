@@ -212,3 +212,31 @@ async def test_failed_fence_preserves_quarantine() -> None:
     with pytest.raises(RuntimeError, match="UNKNOWN"):
         await quota.run("sink-b", _deterministic_failure)
     assert quota.in_flight == 1
+
+
+@pytest.mark.asyncio
+async def test_terminal_unknown_pauses_shared_source_until_stop() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from sink_service.infrastructure.reliable_runtime import CurrentReliableDeliveryRuntime
+
+    quota = _quota(shared=True)
+
+    async def unknown() -> BatchOutcome:
+        return BatchOutcome((), (), "native confirmation lost", native_unknown=True)
+
+    await quota.run("sink-a", unknown)
+    runtime = object.__new__(CurrentReliableDeliveryRuntime)
+    runtime._stop = asyncio.Event()
+    runtime._subscription = SimpleNamespace(fetch=AsyncMock())
+    runtime._definition = SimpleNamespace(sink_id="sink-b")
+    runtime.output_quota = quota
+    pull = asyncio.create_task(runtime._fetch_messages())
+    await asyncio.sleep(0)
+    assert not pull.done() and "quarantined" in runtime.last_error
+    runtime._stop.set()
+    assert await asyncio.wait_for(pull, 1) == []
+    runtime._subscription.fetch.assert_not_awaited()
+    with pytest.raises(RuntimeError, match="quarantined"):
+        await quota.require_safe_shutdown()

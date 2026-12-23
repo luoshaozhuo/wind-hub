@@ -131,6 +131,7 @@ class SinkDataWorker:
                 shared = SharedKafkaOutput(runtime._adapter, quota=quota, sink_id=task.sink_id)
                 pooled[task.sink_id] = shared
             runtime._adapter = shared.handle()
+            runtime.output_quota = quota
             self._reliable[task.delivery_id] = runtime
 
     async def start(self) -> None:
@@ -401,6 +402,9 @@ async def _worker_loop(
                     raise ValueError("unknown Sink IPC command")
                 _send(connection, {"request_id": request_id, "ok": True, **result})
             except Exception as exc:
+                if command == "SHUTDOWN":
+                    # 主进程收到失败后可能回收子进程，必须先记录完整叶异常。
+                    _LOG.exception("Sink %s shutdown failed before release", role)
                 _send(
                     connection,
                     {

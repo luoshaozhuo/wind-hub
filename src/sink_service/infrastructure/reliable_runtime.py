@@ -32,6 +32,7 @@ from core.domain.protocol_types import normalize_protocol_scalar_type
 from sink_service.application.business_projection import HistoricalPointTable
 from sink_service.application.delivery_point import DeliveryPoint, project_cycle
 from sink_service.application.latency_window import LatencyWindow
+from sink_service.application.output_quota import OutputQuota
 from sink_service.application.ports.reliable import ReliableMessagePort
 from sink_service.application.reliable_engine import ReliableDeliveryEngine
 from sink_service.application.reliable_limits import reliable_limits
@@ -137,6 +138,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             raise ValueError("Reliable Kafka requires acks=all and enable_idempotence=1")
         if ext.get("business_duplicate_policy") == "require_dedup":
             raise ValueError("Kafka cross-restart exactly-once identity is not proven")
+        self.output_quota: OutputQuota | None = None
         self._adapter = KafkaOutput(
             servers=bootstrap,
             topic=str(ext["topic"]),
@@ -356,6 +358,13 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
     async def _fetch_messages(self) -> list[ReliableMessagePort]:
         if self._subscription is None:
             raise RuntimeError("JetStream Durable is not bound")
+        if self.output_quota is not None and self.output_quota.quarantined_for_sink(
+            self._definition.sink_id
+        ):
+            # 终态未知时不再消耗源投递次数，保留 Durable，等待受控结算。
+            self.last_error = "KAFKA_CONFIRM_UNKNOWN: endpoint quarantined"
+            await self._stop.wait()
+            return []
         return await self._subscription.fetch()
 
     async def _encode_kafka_wide(

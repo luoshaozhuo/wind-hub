@@ -418,6 +418,10 @@ class SinkRuntime:
                     except Exception as exc:
                         self._mark_unsafe(role)
                         errors.append(exc)
+                        # 已回送失败回执的子进程会主动退出，允许其落完异常链。
+                        # 无论退出码为何，都不解除本次失败的写入隔离。
+                        if not child.uncertain_request_id and child.process.is_alive():
+                            await asyncio.to_thread(child.process.join, 1.0)
                     finally:
                         if child.process.is_alive():
                             # Prevent orphan writers; forced exit is explicitly
