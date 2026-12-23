@@ -1,0 +1,23 @@
+wind-hub 第六阶段 AR82–AR90 开发验证　2026-12-23
+分支 feat/system-implementation-20261218，基线 8a0aafd08228fc374781f58d86289ef723f69791。
+核对 AR81 的 27 项 SHA256、三个归档 CRC 及 index.tsv 内 419 条归档摘要。按 findings.tsv 追踪，不以开发测试代替新容器证据。
+
+81-03　两窗 storage.stream / storage.restart 均出现 _taosws.QueryError 0xE002，等待响应时连接关闭。原线程已返回才允许独立查询，核对每一物理行及标签。未证实仍隔离。驱动丢回复、短暂断连、缺失、冲突、重复及不同身份已覆盖，真实重启后完全未写或部分写仍需受控处置。
+81-04　两个角色共用 19 秒停止请求窗口，同角色分代顺序不变，失败仍记录未知责任。不得承诺 Kafka 持续离线且无法证明确认时可自动接管。要求实测退出码、原生责任、立刻重启和受控恢复。
+81-02　补收同连接拉取超时后、退订前可见的投递，不提前确认。此措施不能排除所有传输抖动，须独立复验首次投递、30 秒重投。
+81-01　下次读取可与上次接纳重叠，每机最多一笔接纳，保留原时标与截止，异常槽记录分项耗时。未证明足以消除多机共同调度停顿。
+81-05　同分区多条数据的在线优先信号跨轮次确认保持，新增慢事务日志。须同负载对照实测，并核对持续积压下历史操作的进展与取消。
+81-T　故障脚本须按实际执行步骤记录故障，不得归因于循环下一项。
+Web　原包 scripts/webA、webB、webC 有 GetTaskState 无 SetTaskState。补充独立凭据路径模板及诊断，修正跨年日期，实际后端授权、曲线和启停需联验。DCEMS 模拟清单仅描述测试范围，不含许可或凭据。
+
+开发环境为 Conda wind-hub、Python 3.12.16。
+python scripts/dev.py env、ruff check .、ruff format --check .（1095 文件）、python -m mypy src（584 文件）、python scripts/check_test_structure.py、python scripts/generate_rpc.py --check、python scripts/generate_api_contract.py --check、lint-imports（26/26）、python -m pytest --collect-only -q（3597 项）均退出 0。
+Web 的 vue-tsc --noEmit、eslint .、prettier --check .、vitest run（258 项通过）及 Vite 生产构建均退出 0。构建有大分块提示。
+定向组合 384 项，374 通过、3 失败、7 跳过，pytest 退出 1。Starlette 测试依赖有弃用提示。独立模拟目标清单补齐后另跑 tests/cross_module/test_functional_worlds.py，4 通过，与组合范围重叠。组合命令使用本机临时 NATS 2.10.29 和 Redis，未运行 Docker。
+WIND_HUB_TRACE_LOG_ACK=1 python -m pytest -q -rs tests/collector/{acquisition,publishing} tests/sink_service/kafka/test_kafka_{device_stripes,encoded_batch,attempt_counters}.py tests/sink_service/delivery/test_{output_quota_ownership,reliable_window,jetstream_dlq_real,capacity_audit_shutdown}.py tests/sink_service/test_{shutdown_reconciliation,worker_process_ipc,reliable_history_metrics,service_status_diagnostics}.py tests/storage_service/ingestion/test_wide_{ingestion,backend_multitable}.py tests/energy_evaluator/test_{history,ingest,crash}.py tests/energy_manager/test_{runtime_service,trial_store}.py tests/cross_module/test_functional_worlds.py tests/cli/deployment/test_network_commands.py tests/scripts/ci/test_{tc_nodeid,module_tc}_ledger.py tests/contracts/test_web_preferences.py tests/sink_service/test_fence_operator_recovery.py
+失败均为缺少 Docker 的环境断言，保持原裁决。
+tests/sink_service/delivery/test_jetstream_dlq_real.py::test_dead_letter_survives_dedicated_broker_restart
+tests/energy_evaluator/test_ingest.py::test_kafka_group_recovers_pending_window
+tests/energy_evaluator/test_crash.py::test_process_loss_and_retention
+跳过的七项来自 Collector 的 test_batch_nats_real_link.py、test_metrics_nats_real_link.py 容器夹具。
+未执行全量回归、实栈场景、Vendor 签发或控制、独立验收及正式门禁，AR81 失败和历史未闭合台账全部保留。
