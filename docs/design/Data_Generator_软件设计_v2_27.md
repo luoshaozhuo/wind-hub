@@ -867,6 +867,8 @@ flowchart TD
 
 ## 2.1 系统上下文图
 
+模拟风机经授权接口切换远控与控制模式，分别核验目标遥测及实际物理响应。离线时长不能替代实时时长。
+
 Level 0 DFD 只包含本服务 P0、外部实体 E1～E5 和跨边界数据流 F01～F10，箭头不表示时序。Data Generator 不负责工业协议 Server、Configuration SQLite 持久化和 Commander 决策。
 
 ```mermaid

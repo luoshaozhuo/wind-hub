@@ -389,6 +389,8 @@ Common **统一 RPC 方法、调用模式、公共 Protobuf 消息字段号、�
 
 ## 2.1 系统边界
 
+公共任务启停不授予历史写权限。评价查询、试算、重算、删除及取消经 EE 专用接口分别核验主体、风场与对象；未就绪、超时与订阅中断不得推导控制成功。
+
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart LR

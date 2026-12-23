@@ -1073,6 +1073,8 @@ flowchart TB
 
 ## 2.1 系统上下文图
 
+多机共用并网点时站级计量不得重复求和。拒绝恢复只释放有明确拒绝证据的请求，未知结果保持隔离，禁止以新请求替代。AGC 与 AVC 分别验收。
+
 EnergyManager 的业务参与者是调度与监控系统、运维／管理客户端、进程管理系统。Redis、Configuration、Commander、Gateway 与现场设备是业务依赖／数据输出目标，不将其内部 Task 当作发起用例的参与者。下图仅表达系统边界，不代替第五章 Level 0/1 DFD。
 
 EnergyManager 的边界外包含六类直接交互实体：调度与运行管理端、Redis（Collector／Sink 数据的实际读取端）、Configuration、Commander、可选 Storage 和监控订阅客户端。Collector、Sink、现场设备与 DG 是上游或下游间接参与者，不作为本系统 DFD 的直接外部实体。

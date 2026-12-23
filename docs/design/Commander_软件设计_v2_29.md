@@ -997,6 +997,8 @@ Commander 的冻结目标接口为 CommonService 全部九项（含 GetConfig、
 
 ## 2.1 系统上下文图
 
+明确拒绝与回执未知分别记录。按原请求标识、摘要及受理事实核对，NOT_FOUND 单独不足以证明从未执行。归档按生产端实例末序、逐条确认与落库记录对账。
+
 本图为唯一 Level 0 系统上下文 DFD；Commander 的外部数据流来自授权控制客户端（EnergyManager、Gateway G1 转发器、CLI、授权 Web Server）、Configuration 的类型化 DTO 和实际工业通路，出站包括持久命令账本及 JetStream 审计。操作系统进程启停属于第 4 章生命周期动作，不混作 DFD 的业务数据流。外部审计订阅方不被视为 Commander 已完成现场控制的证据。
 
 ```mermaid

@@ -201,6 +201,8 @@ wind-hub 负责工业设备数据采集、分发、存储、控制指令执行�
 
 # 2. 系统架构和角色
 
+控制权按场景独占。DCEMS 经同一 G1 读写，EM 读取三机与共用并网点。两者独立验收，另执行联合试验。跨主机验收须绑定各自引擎、镜像、网络和实例身份。
+
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TB

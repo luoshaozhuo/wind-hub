@@ -853,6 +853,8 @@ flowchart TD
 
 ## 2.1 系统上下文图
 
+G1 经 ClaimTargets 与 UpdateVariables 接收 Sink 测量，向 DCEMS 提供 Modbus。协议停机先拒绝接入，再回收存量会话、订阅和读写任务，最后等待监听器释放；残帧不得依赖对端主动断开。
+
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TB

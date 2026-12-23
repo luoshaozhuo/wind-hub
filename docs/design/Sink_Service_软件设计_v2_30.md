@@ -1032,6 +1032,8 @@ flowchart TD
 
 ## 2.1 系统上下文图
 
+双评价场景可靠历史目标同时保留 protocol 与 business 层级，评价专用主题只供 business。按目标核对确认、重试及积压。G1 使用 Gateway RPC，独立 Modbus 服务不可替代 G1。
+
 下图是全篇唯一 Level 0 DFD，P0 为 Sink Service，E1～E8 为外部实体。Collector 属于上游，通过正式 NATS Core/JetStream 输入；Sink 不直接消费 Collector 内存数据，也不直接写入 TDengine。F01～F14 按实际跨系统边界定义，不将内部 Worker 或适配器画作外部实体。
 
 ```mermaid

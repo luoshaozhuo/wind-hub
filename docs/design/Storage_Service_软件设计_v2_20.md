@@ -631,6 +631,8 @@ Farm/对象授权、Bearer、SQL 标识符白名单、秘密不回显。
 
 ## 2.1 系统上下文图
 
+STMT2 句柄仅对当前会话有效。绑定失败与执行结果未知分开处置，未结算写入须先对账，禁止越过未确认前缀。控制分页按身份、范围、归档水位和稳定排序键续取。
+
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TB
