@@ -1,0 +1,6 @@
+范围	状态	边界
+本机隔离三机	AUTHORIZED	用户两次回复以后一次为准，限本机三台模拟风机读写
+官方许可	AUTHORIZED	官方管理员最短一年，V、A3、A 三套隔离数据库，随项目清理
+现场及正式试验	BLOCKED	授权不外推，同样不解除未知写入围栏
+INT/D12	BLOCKED	未提供合格独立环境清单
+FIRST/SECOND	NOT_SIGNED	自修自验，待独立审批

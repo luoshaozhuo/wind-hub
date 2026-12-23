@@ -1,0 +1,158 @@
+start	end	rc	log	command
+2026-12-23T21:07:14+08:00	2026-12-23T21:07:16+08:00	0	version	"bash -ec git log --format=""%H %T %s"" 8a0aafd08^..HEAD; git diff --stat 8a0aafd08 HEAD; git status -sb; free -m; docker ps; docker network ls; docker volume ls|grep -i dc-ems || true; cd third_party/dc-ems; sha256sum -c MANIFEST.sha256 --quiet"
+2026-12-23T21:07:16+08:00	2026-12-23T21:07:17+08:00	0	em	python -m tests.support.functional_worlds em /tmp/wh91audit/em
+2026-12-23T21:07:17+08:00	2026-12-23T21:07:17+08:00	0	dcems	python -m tests.support.functional_worlds dcems /tmp/wh91audit/dcems
+2026-12-23T21:07:17+08:00	2026-12-23T21:08:43+08:00	0	image	timeout 200 docker build -f deploy/Dockerfile --build-arg WIND_HUB_SOURCE_SHA=ed58144f2f911f327b18bff2a4191d7d994c357a -t wh91audit:tested .
+2026-12-23T21:08:23+08:00	2026-12-23T21:08:23+08:00	0	self	bash /tmp/wh91audit/self
+2026-12-23T21:08:23+08:00	2026-12-23T21:08:24+08:00	0	chromium	"env LD_LIBRARY_PATH=/tmp/wh91audit/deb/usr/lib/x86_64-linux-gnu NODE_PATH=/home/user/wind-hub/src/web_admin/node_modules node -e require(""playwright"").chromium.launch().then(async b=>{console.log(b.version());await b.close()})"
+2026-12-23T21:08:44+08:00	2026-12-23T21:10:37+08:00	0	webimage	timeout 200 docker build -f deploy/web.Dockerfile --build-arg WINDHUB_IMAGE=wh91audit:tested -t wh91audit:testedweb .
+2026-12-23T21:10:37+08:00	2026-12-23T21:10:37+08:00	0	images2	"bash -ec for i in wh91audit:tested wh91audit:testedweb nats:2.10-alpine redis:7-alpine apache/kafka:3.9.1 tdengine/tdengine:3.3.6.13; do docker image inspect ""$i"" --format ""{{.Id}} {{.RepoDigests}}""; done; sha256sum $D/{em,dcems}/configuration.sqlite3 deploy/compose.yaml tests/support/functional.compose.yaml; docker ps; free -m; df -h ."
+2026-12-23T21:10:38+08:00	2026-12-23T21:10:38+08:00	0	validate	python -
+2026-12-23T21:10:38+08:00	2026-12-23T21:22:15+08:00	130	B0	python -u /tmp/wh91audit/plus_em em
+2026-12-23T21:12:29+08:00	2026-12-23T21:12:29+08:00	0	supply	python supply
+2026-12-23T21:22:22+08:00	2026-12-23T21:22:23+08:00	0	clearB0	python /tmp/wh91audit/teardown B
+2026-12-23T21:22:39+08:00	2026-12-23T21:36:47+08:00	130	A1	python -u /tmp/wh91audit/plus_em dcems
+2026-12-23T21:36:47+08:00	2026-12-23T21:36:48+08:00	0	clearA1	python /tmp/wh91audit/teardown A
+2026-12-23T21:36:48+08:00	2026-12-23T21:49:29+08:00	130	B1	python -u /tmp/wh91audit/plus_em em
+2026-12-23T21:37:09+08:00	2026-12-23T21:37:12+08:00	0	previous	bash -ec sha256sum /tmp/wh81audit/raw.zip /tmp/wh81audit/pre.zip
+2026-12-23T21:47:24+08:00	2026-12-23T21:47:25+08:00	0	priororder	bash -ec sha256sum /tmp/wh81audit/out/{B,A}{batch,order}.tsv
+2026-12-23T21:49:29+08:00	2026-12-23T21:49:30+08:00	0	clearB1	python /tmp/wh91audit/teardown B
+2026-12-23T21:49:30+08:00	2026-12-23T21:49:31+08:00	0	worldD	python -m tests.support.functional_worlds dcems /tmp/wh91audit/diagD
+2026-12-23T21:49:31+08:00	2026-12-23T21:53:41+08:00	0	D1	python -u /tmp/wh91audit/diagnostic.py dcems short
+2026-12-23T21:53:41+08:00	2026-12-23T21:53:41+08:00	0	clearD1	python /tmp/wh91audit/teardown D
+2026-12-23T21:53:41+08:00	2026-12-23T21:53:42+08:00	0	worldE	python -m tests.support.functional_worlds dcems /tmp/wh91audit/diagE
+2026-12-23T21:53:42+08:00	2026-12-23T21:56:30+08:00	0	E	python -u /tmp/wh91audit/diagnostic.py dcems recovery tdengine
+2026-12-23T21:54:32+08:00	2026-12-23T21:54:34+08:00	1	late_before	python -m pytest --asyncio-mode=auto -q --tb=short /tmp/wh91audit/test_late.py
+2026-12-23T21:54:46+08:00	2026-12-23T21:54:48+08:00	0	late_after	python -m pytest -q --tb=short tests/sink_service/delivery/test_reliable_window.py -k late_pong or first_delivery_arriving or pull_deadline
+2026-12-23T21:55:02+08:00	2026-12-23T21:55:03+08:00	0	late_final	python -m pytest -q --tb=short tests/sink_service/delivery/test_reliable_window.py -k late_pong or first_delivery_arriving
+2026-12-23T21:56:30+08:00	2026-12-23T21:56:30+08:00	0	clearE	python /tmp/wh91audit/teardown E
+2026-12-23T21:56:30+08:00	2026-12-23T21:56:31+08:00	0	worldF	python -m tests.support.functional_worlds dcems /tmp/wh91audit/diagF
+2026-12-23T21:56:31+08:00	2026-12-23T22:05:29+08:00	0	F	python -u /tmp/wh91audit/diagnostic.py dcems recovery energy-evaluator gateway-g2 collector-reliable sink kafka tdengine
+2026-12-23T22:05:29+08:00	2026-12-23T22:05:29+08:00	0	clearF	python /tmp/wh91audit/teardown F
+2026-12-23T22:05:31+08:00	2026-12-23T22:05:31+08:00	0	candidate	"bash -ec git log -2 --format=""%H %T %P""; git diff --stat HEAD^ HEAD; git status -sb; free -m; cat /proc/pressure/memory; sha256sum poetry.lock src/web_admin/package-lock.json tests/support/functional*.yaml deploy/compose.yaml"
+2026-12-23T22:05:31+08:00	2026-12-23T22:07:02+08:00	0	finalimage	timeout 240 docker build -f deploy/Dockerfile --build-arg WIND_HUB_SOURCE_SHA=0183a4164fc3909fcdf7aaa8dcba171af6065c8b -t wh91audit:final .
+2026-12-23T22:07:02+08:00	2026-12-23T22:08:49+08:00	0	finalweb	timeout 240 docker build -f deploy/web.Dockerfile --build-arg WINDHUB_IMAGE=wh91audit:final -t wh91audit:finalweb .
+2026-12-23T22:08:49+08:00	2026-12-23T22:08:49+08:00	0	finalimages	"bash -ec for i in wh91audit:final wh91audit:finalweb nats:2.10-alpine redis:7-alpine apache/kafka:3.9.1 tdengine/tdengine:3.3.6.13; do docker image inspect ""$i"" --format ""{{.Id}} {{.RepoDigests}}""; done; sha256sum $D/{em,dcems}/configuration.sqlite3 deploy/compose.yaml tests/support/functional.compose.yaml; docker ps; free -m; df -h ."
+2026-12-23T22:08:49+08:00	2026-12-23T22:08:50+08:00	0	finalworldem	python -m tests.support.functional_worlds em /tmp/wh91audit/em
+2026-12-23T22:08:50+08:00	2026-12-23T22:08:51+08:00	0	finalworlddcems	python -m tests.support.functional_worlds dcems /tmp/wh91audit/dcems
+2026-12-23T22:08:51+08:00	2026-12-23T22:08:55+08:00	0	oldfilesB	bash -ec cd /tmp/wh81audit/tree/docs/audit; sha256sum -c AR81_independent_evidence/sha256.txt; sha256sum /tmp/wh81audit/{raw.zip,pre.zip}
+2026-12-23T22:08:55+08:00	2026-12-23T22:09:46+08:00	130	B2	python -u /tmp/wh91audit/plus_em em
+2026-12-23T22:09:46+08:00	2026-12-23T22:09:46+08:00	0	clearB2	python /tmp/wh91audit/teardown B
+2026-12-23T22:09:46+08:00	2026-12-23T22:09:47+08:00	0	oldfilesA	bash -ec cd /tmp/wh81audit/tree/docs/audit; sha256sum -c AR71_independent_evidence/sha256.txt; sha256sum -c AR61_independent_evidence/sha256.txt; sha256sum -c AR52_independent_evidence/sha256.txt
+2026-12-23T22:09:47+08:00	2026-12-23T22:22:21+08:00	130	A2	python -u /tmp/wh91audit/plus_em dcems
+2026-12-23T22:22:21+08:00	2026-12-23T22:22:21+08:00	0	clearA2	python /tmp/wh91audit/teardown A
+2026-12-23T22:22:22+08:00	2026-12-23T22:22:22+08:00	0	newdiagD	python -m tests.support.functional_worlds dcems /tmp/wh91audit/postD
+2026-12-23T22:22:22+08:00	2026-12-23T22:27:42+08:00	0	D	python -u /tmp/wh91audit/diagfinal dcems short
+2026-12-23T22:27:42+08:00	2026-12-23T22:27:43+08:00	0	clearD	python /tmp/wh91audit/teardown D
+2026-12-23T22:27:43+08:00	2026-12-23T22:27:43+08:00	0	newdiagG	python -m tests.support.functional_worlds dcems /tmp/wh91audit/postG
+2026-12-23T22:27:43+08:00	2026-12-23T22:34:22+08:00	0	G	python -u /tmp/wh91audit/diagfinal dcems recovery energy-evaluator gateway-g2 collector-reliable sink kafka tdengine
+2026-12-23T22:34:22+08:00	2026-12-23T22:34:22+08:00	0	clearG	python /tmp/wh91audit/teardown G
+2026-12-23T22:34:23+08:00	2026-12-23T22:34:25+08:00	0	oldarchives	bash -ec cd /tmp/wh81audit/tree/docs/audit; sha256sum -c AR81_independent_evidence/sha256.txt; sha256sum -c AR71_independent_evidence/sha256.txt; sha256sum /tmp/wh81audit/{pre.zip,raw.zip}
+2026-12-23T22:34:45+08:00	2026-12-23T22:34:52+08:00	130	B3	python -u /tmp/wh91audit/resume_em em
+2026-12-23T22:34:52+08:00	2026-12-23T22:34:52+08:00	0	clearB3	python /tmp/wh91audit/teardown B
+2026-12-23T22:34:52+08:00	2026-12-23T22:34:52+08:00	0	priorfilesA	bash -ec cd /tmp/wh81audit/tree/docs/audit; sha256sum -c AR81_independent_evidence/sha256.txt; sha256sum -c AR61_independent_evidence/sha256.txt; sha256sum /tmp/wh81audit/{raw.zip,pre.zip}
+2026-12-23T22:35:14+08:00	2026-12-23T22:46:55+08:00	130	B4	python -u /tmp/wh91audit/resume_em em
+2026-12-23T22:46:55+08:00	2026-12-23T22:46:56+08:00	0	clearB4	python /tmp/wh91audit/teardown B
+2026-12-23T22:47:04+08:00	2026-12-23T22:47:07+08:00	1	official	python /tmp/wh91audit/preparevendor
+2026-12-23T22:47:22+08:00	2026-12-23T22:47:23+08:00	0	bundlecheck	python /tmp/wh91audit/preparevendor
+2026-12-23T22:47:28+08:00	2026-12-23T22:48:17+08:00	1	V0	python -u /tmp/wh91audit/vendorcase dcems
+2026-12-23T22:48:17+08:00	2026-12-23T22:48:17+08:00	0	clearV0	python /tmp/wh91audit/teardown V
+2026-12-23T22:48:34+08:00	2026-12-23T22:57:20+08:00	130	V	python -u /tmp/wh91audit/vendorcase dcems
+2026-12-23T22:49:48+08:00	2026-12-23T22:49:48+08:00	0	scope_db	docker exec dc-ems-dc-ems-db-1 psql -U postgres -d ems -Atc select d.device_id,d.server_id,s.server_ip1,s.port1,s.port2 from device d join edge_server s on d.server_id=s.id order by s.port1; select device_id,var_path,addr,is_ctrl from edge_addr_set_view where var_path='ctrlActPow'; select count(*) from sync_data;
+2026-12-23T22:49:59+08:00	2026-12-23T22:49:59+08:00	0	initialized	docker exec dc-ems-dc-ems-db-1 psql -U postgres -d ems -Atc select count(*) from device;select count(*) from edge_server;select count(*) from edge_addr_set;select count(*) from ems_config; select device_id,server_id from device;select id,server_ip1,port1 from edge_server;
+2026-12-23T22:50:06+08:00	2026-12-23T22:50:07+08:00	0	dbtargets	docker exec dc-ems-dc-ems-db-1 psql -U postgres -d ems -Atc select d.device_id,d.server_id,s.server_ip1,s.port1,s.port2 from device d left join edge_server s on d.server_id=s.id order by s.port1
+2026-12-23T22:50:16+08:00	2026-12-23T22:50:17+08:00	0	vcounts	docker exec dc-ems-dc-ems-db-1 psql -U postgres -d ems -Atc select device_id,var_path,addr,is_ctrl from edge_addr_set_view where var_path='ctrlActPow'
+2026-12-23T22:50:17+08:00	2026-12-23T22:50:17+08:00	0	vtrace	bash -c docker logs --tail 300 dc-ems-dc-ems-server-1 2>&1|grep -oE 'at [a-zA-Z0-9.select device_id,var_path,addr,is_ctrl from edge_addr_set_view where var_path='ctrlActPow']+\([A-Za-z0-9.:]+\)'|sort|uniq -c
+2026-12-23T22:57:20+08:00	2026-12-23T22:57:21+08:00	0	clearV	python /tmp/wh91audit/teardown V
+2026-12-23T22:57:54+08:00	2026-12-23T22:57:56+08:00	0	checkhost	bash -ec cd /tmp/wh81audit/tree/docs/audit; sha256sum -c AR81_independent_evidence/sha256.txt; sha256sum -c AR71_independent_evidence/sha256.txt; sha256sum -c AR61_independent_evidence/sha256.txt; sha256sum /tmp/wh81audit/{raw.zip,pre.zip,out/*.tsv}; free -m
+2026-12-23T22:57:56+08:00	2026-12-23T22:58:01+08:00	0	official2	python /tmp/wh91audit/preparevendor
+2026-12-23T22:58:09+08:00	2026-12-23T23:05:05+08:00	1	A3	python -u /tmp/wh91audit/vendorcase dcems
+2026-12-23T23:00:44+08:00	2026-12-23T23:00:44+08:00	0	finaltargets	docker exec dc-ems-dc-ems-db-1 psql -U postgres -d ems -Atc select d.device_id,d.server_id,s.server_ip1,s.port1,s.port2,e.var_path,e.addr,e.is_ctrl from device d join edge_server s on d.server_id=s.id join edge_addr_set_view e on e.device_id=d.device_id where e.var_path='ctrlActPow' order by s.port1
+2026-12-23T23:01:08+08:00	2026-12-23T23:01:09+08:00	0	dg500	python /tmp/wh91audit/confirmdg A
+2026-12-23T23:01:34+08:00	2026-12-23T23:01:35+08:00	0	plantlinks	bash -c docker exec dc-ems-dc-ems-server-1 sh -c 'cat /proc/net/tcp /proc/net/tcp6' |grep -Ei ':(3AAD|3AAE|3AAF) 01 '
+2026-12-23T23:01:47+08:00	2026-12-23T23:01:48+08:00	0	dg750	python /tmp/wh91audit/confirmdg A
+2026-12-23T23:04:43+08:00	2026-12-23T23:04:44+08:00	0	finaltrace	"bash -c docker logs --since 120s dc-ems-dc-ems-server-1 2>&1|grep -oE ""at [a-zA-Z0-9.$_]+\([A-Za-z0-9.:]+\)""|sort|uniq -c"
+2026-12-23T23:05:05+08:00	2026-12-23T23:05:06+08:00	0	clearA3	python /tmp/wh91audit/teardown A
+2026-12-23T23:05:29+08:00	2026-12-23T23:05:33+08:00	0	official3	python /tmp/wh91audit/preparevendor
+2026-12-23T23:05:33+08:00	2026-12-23T23:16:56+08:00	130	A	python -u /tmp/wh91audit/lastA dcems
+2026-12-23T23:08:33+08:00	2026-12-23T23:08:34+08:00	0	Aphysical500	python /tmp/wh91audit/confirmdg A
+2026-12-23T23:08:34+08:00	2026-12-23T23:08:35+08:00	0	Atargets	"bash -c docker exec dc-ems-dc-ems-db-1 psql -U postgres -d ems -Atc ""select d.device_id,d.server_id,s.server_ip1,s.port1,s.port2,e.var_path,e.addr,e.is_ctrl from device d join edge_server s on d.server_id=s.id join edge_addr_set_view e on e.device_id=d.device_id where e.var_path='ctrlActPow' order by s.port1"""
+2026-12-23T23:09:29+08:00	2026-12-23T23:09:30+08:00	0	Aphysical750	python /tmp/wh91audit/confirmdg A
+2026-12-23T23:16:56+08:00	2026-12-23T23:16:57+08:00	0	clearA	python /tmp/wh91audit/teardown A
+2026-12-23T23:17:09+08:00	2026-12-23T23:17:11+08:00	0	baselineB	bash /tmp/wh91audit/checkB
+2026-12-23T23:17:23+08:00	2026-12-23T23:24:22+08:00	130	B	python -u /tmp/wh91audit/lastB em
+2026-12-23T23:24:22+08:00	2026-12-23T23:24:22+08:00	0	clearB	python /tmp/wh91audit/teardown B
+2026-12-23T23:24:23+08:00	2026-12-23T23:24:26+08:00	0	host	"bash -ec free -m; df -h .; cat /proc/pressure/memory; grep -E ""oom_kill|pswp"" /proc/vmstat; docker info --format ""{{.ServerVersion}} {{.MemTotal}} {{.NCPU}}""; node -v; python -V; python -m pip list"
+2026-12-23T23:24:26+08:00	2026-12-23T23:24:27+08:00	0	prior81	bash -ec sha256sum -c AR81_independent_evidence/sha256.txt; python $D/previous81.py
+2026-12-23T23:24:27+08:00	2026-12-23T23:24:28+08:00	0	prior	python /tmp/wh91audit/prior.py
+2026-12-23T23:24:28+08:00	2026-12-23T23:24:28+08:00	0	design	python /tmp/wh91audit/design.py
+2026-12-23T23:24:28+08:00	2026-12-23T23:24:28+08:00	0	prior45	sha256sum -c AR45_independent_evidence/sha256.txt
+2026-12-23T23:24:28+08:00	2026-12-23T23:24:30+08:00	1	workspace_structure	python scripts/check_test_structure.py
+2026-12-23T23:24:30+08:00	2026-12-23T23:24:32+08:00	0	export	"bash -o pipefail -c mkdir ""$HOME/.wh91audit/tree"" && ln -s ""$HOME/.wh91audit/tree"" ""$D/tree"" && git archive HEAD |tar -x -C $D/tree"
+2026-12-23T23:24:32+08:00	2026-12-23T23:24:34+08:00	0	clean_structure	python scripts/check_test_structure.py
+2026-12-23T23:24:34+08:00	2026-12-23T23:24:34+08:00	0	clean_format	ruff format --check .
+2026-12-23T23:24:34+08:00	2026-12-23T23:24:34+08:00	0	clean_lint	ruff check .
+2026-12-23T23:24:34+08:00	2026-12-23T23:24:35+08:00	0	clean_proto	python scripts/generate_rpc.py --check
+2026-12-23T23:24:35+08:00	2026-12-23T23:24:37+08:00	0	clean_api	python scripts/generate_api_contract.py --check
+2026-12-23T23:24:37+08:00	2026-12-23T23:24:38+08:00	0	clean_arch	lint-imports
+2026-12-23T23:24:38+08:00	2026-12-23T23:24:55+08:00	0	clean_types	python -m mypy src
+2026-12-23T23:24:55+08:00	2026-12-23T23:25:08+08:00	0	clean_collect	python -m pytest --collect-only -q
+2026-12-23T23:25:08+08:00	2026-12-23T23:25:17+08:00	0	ledger	python -m pytest -vv --tb=short tests/scripts/ci/test_tc_nodeid_ledger.py tests/scripts/ci/test_module_tc_ledger.py tests/scripts/ci/test_test_structure.py tests/cli/deployment/test_network_commands.py
+2026-12-23T23:25:10+08:00	2026-12-23T23:25:14+08:00	0	reconA1	python reconcile.py A1
+2026-12-23T23:25:14+08:00	2026-12-23T23:25:15+08:00	0	reconB	python reconcile.py B
+2026-12-23T23:25:15+08:00	2026-12-23T23:25:16+08:00	0	reconD	python fault.py D
+2026-12-23T23:25:16+08:00	2026-12-23T23:25:17+08:00	0	orderA1	python order.py A1
+2026-12-23T23:25:17+08:00	2026-12-23T23:25:18+08:00	0	orderB	python order.py B
+2026-12-23T23:25:17+08:00	2026-12-23T23:26:59+08:00	0	d2	bash /tmp/wh91audit/d2test
+2026-12-23T23:25:18+08:00	2026-12-23T23:25:18+08:00	0	orderD	python order.py D
+2026-12-23T23:25:18+08:00	2026-12-23T23:25:19+08:00	0	reverseAck	python reverse_ack.py
+2026-12-23T23:25:19+08:00	2026-12-23T23:25:19+08:00	0	bizA	python business.py A
+2026-12-23T23:25:19+08:00	2026-12-23T23:25:19+08:00	0	bizB	python business.py B
+2026-12-23T23:25:19+08:00	2026-12-23T23:25:19+08:00	0	bizB1	python business.py B1
+2026-12-23T23:25:19+08:00	2026-12-23T23:25:19+08:00	0	bizB4	python business.py B4
+2026-12-23T23:25:19+08:00	2026-12-23T23:25:20+08:00	0	bizA2	python business.py A2
+2026-12-23T23:25:20+08:00	2026-12-23T23:25:20+08:00	0	control91	python control91.py
+2026-12-23T23:25:20+08:00	2026-12-23T23:25:20+08:00	0	measurements	python metrics.py
+2026-12-23T23:25:20+08:00	2026-12-23T23:25:20+08:00	0	summary	python summarize.py
+2026-12-23T23:25:58+08:00	2026-12-23T23:25:59+08:00	0	B190	python range91.py B
+2026-12-23T23:26:59+08:00	2026-12-23T23:27:07+08:00	0	pwreal	npm run test:e2e:real -- --workers=1 --output=/tmp/wh91audit/pwreal
+2026-12-23T23:27:07+08:00	2026-12-23T23:27:16+08:00	0	pwmock	npm run test:e2e:mock -- --workers=1 --output=/tmp/wh91audit/pwmock
+2026-12-23T23:27:16+08:00	2026-12-23T23:27:35+08:00	0	vue2	node_modules/.bin/vue-tsc --noEmit
+2026-12-23T23:27:35+08:00	2026-12-23T23:27:47+08:00	0	eslint2	node_modules/.bin/eslint .
+2026-12-23T23:27:47+08:00	2026-12-23T23:27:58+08:00	0	prettier2	node_modules/.bin/prettier --check .
+2026-12-23T23:27:58+08:00	2026-12-23T23:29:39+08:00	0	missed2	python -m pytest -vv --tb=short tests/sink_service/delivery/test_jetstream_dlq_real.py::test_dead_letter_survives_dedicated_broker_restart tests/energy_evaluator/test_ingest.py::test_kafka_group_recovers_pending_window tests/energy_evaluator/test_crash.py::test_process_loss_and_retention tests/collector/publishing/test_metrics_nats_real_link.py tests/collector/publishing/test_batch_nats_real_link.py
+2026-12-23T23:29:39+08:00	2026-12-23T23:31:02+08:00	0	vitest2	node_modules/.bin/vitest run --maxWorkers=1
+2026-12-23T23:31:02+08:00	2026-12-23T23:31:24+08:00	0	build2	node_modules/.bin/vite build --outDir node_modules/.wind-preview/ar91-check
+2026-12-23T23:31:24+08:00	2026-12-23T23:31:52+08:00	0	suite_collector	python -m pytest -vv -rs --tb=short tests/collector -m not (performance or hardware or network or root or field or requires_int_manifest or load or overload or e2e) --ignore=tests/storage_service/ingestion/test_tdengine_wide_probe.py --ignore=tests/storage_service/lifecycle/test_offline_recovery_chain_real.py --ignore=tests/storage_service/lifecycle/test_instance_recovery_stage_real.py --ignore=tests/storage_service/lifecycle/test_instance_recovery_preflight_tdengine.py --ignore=tests/cross_module/common_rpc/test_common_real.py -k not (test_xmod_tc_001_003_real or test_xmod_tc_004_real or test_xmod_fault_recovery_real or restore_dump_total_timeout_budget_and_cleanup)
+2026-12-23T23:31:52+08:00	2026-12-23T23:33:08+08:00	0	suite_sink_service	python -m pytest -vv -rs --tb=short tests/sink_service -m not (performance or hardware or network or root or field or requires_int_manifest or load or overload or e2e) --ignore=tests/storage_service/ingestion/test_tdengine_wide_probe.py --ignore=tests/storage_service/lifecycle/test_offline_recovery_chain_real.py --ignore=tests/storage_service/lifecycle/test_instance_recovery_stage_real.py --ignore=tests/storage_service/lifecycle/test_instance_recovery_preflight_tdengine.py --ignore=tests/cross_module/common_rpc/test_common_real.py -k not (test_xmod_tc_001_003_real or test_xmod_tc_004_real or test_xmod_fault_recovery_real or restore_dump_total_timeout_budget_and_cleanup)
+2026-12-23T23:33:08+08:00	2026-12-23T23:34:27+08:00	0	suite_energy_evaluator	python -m pytest -vv -rs --tb=short tests/energy_evaluator -m not (performance or hardware or network or root or field or requires_int_manifest or load or overload or e2e) --ignore=tests/storage_service/ingestion/test_tdengine_wide_probe.py --ignore=tests/storage_service/lifecycle/test_offline_recovery_chain_real.py --ignore=tests/storage_service/lifecycle/test_instance_recovery_stage_real.py --ignore=tests/storage_service/lifecycle/test_instance_recovery_preflight_tdengine.py --ignore=tests/cross_module/common_rpc/test_common_real.py -k not (test_xmod_tc_001_003_real or test_xmod_tc_004_real or test_xmod_fault_recovery_real or restore_dump_total_timeout_budget_and_cleanup)
+2026-12-23T23:34:27+08:00	2026-12-23T23:35:05+08:00	0	suite_energy_manager	python -m pytest -vv -rs --tb=short tests/energy_manager -m not (performance or hardware or network or root or field or requires_int_manifest or load or overload or e2e) --ignore=tests/storage_service/ingestion/test_tdengine_wide_probe.py --ignore=tests/storage_service/lifecycle/test_offline_recovery_chain_real.py --ignore=tests/storage_service/lifecycle/test_instance_recovery_stage_real.py --ignore=tests/storage_service/lifecycle/test_instance_recovery_preflight_tdengine.py --ignore=tests/cross_module/common_rpc/test_common_real.py -k not (test_xmod_tc_001_003_real or test_xmod_tc_004_real or test_xmod_fault_recovery_real or restore_dump_total_timeout_budget_and_cleanup)
+2026-12-23T23:35:05+08:00	2026-12-23T23:40:29+08:00	1	suite_storage_service	python -m pytest -vv -rs --tb=short tests/storage_service -m not (performance or hardware or network or root or field or requires_int_manifest or load or overload or e2e) --ignore=tests/storage_service/ingestion/test_tdengine_wide_probe.py --ignore=tests/storage_service/lifecycle/test_offline_recovery_chain_real.py --ignore=tests/storage_service/lifecycle/test_instance_recovery_stage_real.py --ignore=tests/storage_service/lifecycle/test_instance_recovery_preflight_tdengine.py --ignore=tests/cross_module/common_rpc/test_common_real.py -k not (test_xmod_tc_001_003_real or test_xmod_tc_004_real or test_xmod_fault_recovery_real or restore_dump_total_timeout_budget_and_cleanup)
+2026-12-23T23:40:29+08:00	2026-12-23T23:41:20+08:00	0	suite_commander	python -m pytest -vv -rs --tb=short tests/commander -m not (performance or hardware or network or root or field or requires_int_manifest or load or overload or e2e) --ignore=tests/storage_service/ingestion/test_tdengine_wide_probe.py --ignore=tests/storage_service/lifecycle/test_offline_recovery_chain_real.py --ignore=tests/storage_service/lifecycle/test_instance_recovery_stage_real.py --ignore=tests/storage_service/lifecycle/test_instance_recovery_preflight_tdengine.py --ignore=tests/cross_module/common_rpc/test_common_real.py -k not (test_xmod_tc_001_003_real or test_xmod_tc_004_real or test_xmod_fault_recovery_real or restore_dump_total_timeout_budget_and_cleanup)
+2026-12-23T23:41:20+08:00	2026-12-23T23:41:46+08:00	0	suite_industrial_gateway	python -m pytest -vv -rs --tb=short tests/industrial_gateway -m not (performance or hardware or network or root or field or requires_int_manifest or load or overload or e2e) --ignore=tests/storage_service/ingestion/test_tdengine_wide_probe.py --ignore=tests/storage_service/lifecycle/test_offline_recovery_chain_real.py --ignore=tests/storage_service/lifecycle/test_instance_recovery_stage_real.py --ignore=tests/storage_service/lifecycle/test_instance_recovery_preflight_tdengine.py --ignore=tests/cross_module/common_rpc/test_common_real.py -k not (test_xmod_tc_001_003_real or test_xmod_tc_004_real or test_xmod_fault_recovery_real or restore_dump_total_timeout_budget_and_cleanup)
+2026-12-23T23:41:46+08:00	2026-12-23T23:41:52+08:00	0	suite_data_generator	python -m pytest -vv -rs --tb=short tests/data_generator -m not (performance or hardware or network or root or field or requires_int_manifest or load or overload or e2e) --ignore=tests/storage_service/ingestion/test_tdengine_wide_probe.py --ignore=tests/storage_service/lifecycle/test_offline_recovery_chain_real.py --ignore=tests/storage_service/lifecycle/test_instance_recovery_stage_real.py --ignore=tests/storage_service/lifecycle/test_instance_recovery_preflight_tdengine.py --ignore=tests/cross_module/common_rpc/test_common_real.py -k not (test_xmod_tc_001_003_real or test_xmod_tc_004_real or test_xmod_fault_recovery_real or restore_dump_total_timeout_budget_and_cleanup)
+2026-12-23T23:41:52+08:00	2026-12-23T23:42:43+08:00	0	suite_core	python -m pytest -vv -rs --tb=short tests/core -m not (performance or hardware or network or root or field or requires_int_manifest or load or overload or e2e) --ignore=tests/storage_service/ingestion/test_tdengine_wide_probe.py --ignore=tests/storage_service/lifecycle/test_offline_recovery_chain_real.py --ignore=tests/storage_service/lifecycle/test_instance_recovery_stage_real.py --ignore=tests/storage_service/lifecycle/test_instance_recovery_preflight_tdengine.py --ignore=tests/cross_module/common_rpc/test_common_real.py -k not (test_xmod_tc_001_003_real or test_xmod_tc_004_real or test_xmod_fault_recovery_real or restore_dump_total_timeout_budget_and_cleanup)
+2026-12-23T23:42:43+08:00	2026-12-23T23:43:08+08:00	0	suite_contracts	python -m pytest -vv -rs --tb=short tests/contracts -m not (performance or hardware or network or root or field or requires_int_manifest or load or overload or e2e) --ignore=tests/storage_service/ingestion/test_tdengine_wide_probe.py --ignore=tests/storage_service/lifecycle/test_offline_recovery_chain_real.py --ignore=tests/storage_service/lifecycle/test_instance_recovery_stage_real.py --ignore=tests/storage_service/lifecycle/test_instance_recovery_preflight_tdengine.py --ignore=tests/cross_module/common_rpc/test_common_real.py -k not (test_xmod_tc_001_003_real or test_xmod_tc_004_real or test_xmod_fault_recovery_real or restore_dump_total_timeout_budget_and_cleanup)
+2026-12-23T23:43:08+08:00	2026-12-23T23:43:34+08:00	0	suite_configuration_service	python -m pytest -vv -rs --tb=short tests/configuration_service -m not (performance or hardware or network or root or field or requires_int_manifest or load or overload or e2e) --ignore=tests/storage_service/ingestion/test_tdengine_wide_probe.py --ignore=tests/storage_service/lifecycle/test_offline_recovery_chain_real.py --ignore=tests/storage_service/lifecycle/test_instance_recovery_stage_real.py --ignore=tests/storage_service/lifecycle/test_instance_recovery_preflight_tdengine.py --ignore=tests/cross_module/common_rpc/test_common_real.py -k not (test_xmod_tc_001_003_real or test_xmod_tc_004_real or test_xmod_fault_recovery_real or restore_dump_total_timeout_budget_and_cleanup)
+2026-12-23T23:43:34+08:00	2026-12-23T23:43:50+08:00	0	suite_cli	python -m pytest -vv -rs --tb=short tests/cli -m not (performance or hardware or network or root or field or requires_int_manifest or load or overload or e2e) --ignore=tests/storage_service/ingestion/test_tdengine_wide_probe.py --ignore=tests/storage_service/lifecycle/test_offline_recovery_chain_real.py --ignore=tests/storage_service/lifecycle/test_instance_recovery_stage_real.py --ignore=tests/storage_service/lifecycle/test_instance_recovery_preflight_tdengine.py --ignore=tests/cross_module/common_rpc/test_common_real.py -k not (test_xmod_tc_001_003_real or test_xmod_tc_004_real or test_xmod_fault_recovery_real or restore_dump_total_timeout_budget_and_cleanup)
+2026-12-23T23:43:50+08:00	2026-12-23T23:44:12+08:00	0	suite_scripts	python -m pytest -vv -rs --tb=short tests/scripts -m not (performance or hardware or network or root or field or requires_int_manifest or load or overload or e2e) --ignore=tests/storage_service/ingestion/test_tdengine_wide_probe.py --ignore=tests/storage_service/lifecycle/test_offline_recovery_chain_real.py --ignore=tests/storage_service/lifecycle/test_instance_recovery_stage_real.py --ignore=tests/storage_service/lifecycle/test_instance_recovery_preflight_tdengine.py --ignore=tests/cross_module/common_rpc/test_common_real.py -k not (test_xmod_tc_001_003_real or test_xmod_tc_004_real or test_xmod_fault_recovery_real or restore_dump_total_timeout_budget_and_cleanup)
+2026-12-23T23:44:12+08:00	2026-12-23T23:45:47+08:00	0	suite_cross_module	python -m pytest -vv -rs --tb=short tests/cross_module -m not (performance or hardware or network or root or field or requires_int_manifest or load or overload or e2e) --ignore=tests/storage_service/ingestion/test_tdengine_wide_probe.py --ignore=tests/storage_service/lifecycle/test_offline_recovery_chain_real.py --ignore=tests/storage_service/lifecycle/test_instance_recovery_stage_real.py --ignore=tests/storage_service/lifecycle/test_instance_recovery_preflight_tdengine.py --ignore=tests/cross_module/common_rpc/test_common_real.py -k not (test_xmod_tc_001_003_real or test_xmod_tc_004_real or test_xmod_fault_recovery_real or restore_dump_total_timeout_budget_and_cleanup)
+2026-12-23T23:45:47+08:00	2026-12-23T23:45:49+08:00	0	rerun_ns	unshare -rm python -m pytest -vv -rs --tb=short tests/storage_service/lifecycle/test_identity_archive_migration.py
+2026-12-23T23:45:49+08:00	2026-12-23T23:45:52+08:00	0	rerun_light	python -m pytest -vv -rs --tb=short tests/collector/publishing/test_publisher.py tests/core/lifecycle/test_st_30_observability_assembly.py tests/core/protocol/iec104/test_st_45_iec104_listener.py tests/data_generator/models/test_metrics.py tests/data_generator/scenarios/test_output_backpressure.py
+2026-12-23T23:45:52+08:00	2026-12-23T23:45:58+08:00	0	rerun_codec	python -m pytest -vv -rs --tb=short tests/collector/publishing/test_batch_pipeline_load.py tests/collector/performance/test_batch_throughput.py tests/contracts/test_kafka_wire_codec_performance.py
+2026-12-23T23:45:58+08:00	2026-12-23T23:46:29+08:00	0	rerun_private	"unshare -rmfp --mount-proc bash -c unshare -m --propagation private python -m pytest -vv -rs --tb=short tests/storage_service/lifecycle/test_offline_recovery_chain_real.py -k ""startup_guard_rejects or old_instance_drain_timeout or startup_sigterm_during_native_open""; rc=$?; exit $rc"
+2026-12-23T23:46:39+08:00	2026-12-23T23:46:39+08:00	0	fixtureSHA	sha256sum tests/storage_service/ingestion/test_backend_multitable_real.py
+2026-12-23T23:46:39+08:00	2026-12-23T23:47:43+08:00	1	rerun_receipt	python -m pytest -vv --tb=short tests/storage_service/ingestion/test_backend_multitable_real.py
+2026-12-23T23:46:44+08:00	2026-12-23T23:46:44+08:00	0	firstnodes	python /tmp/wh91audit/nodes.py
+2026-12-23T23:47:43+08:00	2026-12-23T23:47:43+08:00	0	fixtureformat	ruff format --check .
+2026-12-23T23:47:43+08:00	2026-12-23T23:47:43+08:00	0	fixturelint	ruff check .
+2026-12-23T23:47:43+08:00	2026-12-23T23:47:45+08:00	0	fixturestructure	python scripts/check_test_structure.py
+2026-12-23T23:47:45+08:00	2026-12-23T23:47:50+08:00	0	fixturecollect	python -m pytest --collect-only -q
+2026-12-23T23:48:08+08:00	2026-12-23T23:48:08+08:00	0	fixtureSHA2	sha256sum tests/storage_service/ingestion/test_backend_multitable_real.py
+2026-12-23T23:48:08+08:00	2026-12-23T23:49:11+08:00	0	rerun_receipt2	python -m pytest -vv --tb=short tests/storage_service/ingestion/test_backend_multitable_real.py
+2026-12-23T23:49:11+08:00	2026-12-23T23:49:11+08:00	0	fixtureformat2	ruff format --check .
+2026-12-23T23:49:11+08:00	2026-12-23T23:49:11+08:00	0	fixturelint2	ruff check .
+2026-12-23T23:49:11+08:00	2026-12-23T23:49:13+08:00	0	fixturestructure2	python scripts/check_test_structure.py
+2026-12-23T23:49:13+08:00	2026-12-23T23:49:18+08:00	0	fixturecollect2	python -m pytest --collect-only -q
+2026-12-23T23:49:30+08:00	2026-12-23T23:49:30+08:00	0	node_results	python /tmp/wh91audit/nodesfinal.py
+2026-12-23T23:50:05+08:00	2026-12-23T23:50:05+08:00	0	finalbinding	"bash -ec git log -2 --format=""%H %T %P %s""; git diff --stat 0183a4164 HEAD; git diff --exit-code 0183a4164 HEAD -- src deploy tests/support; sha256sum tests/storage_service/ingestion/test_backend_multitable_real.py; git rev-parse HEAD:src HEAD:deploy HEAD:tests/support; docker ps; docker network ls --filter name=plant_control; docker volume ls --filter label=com.docker.compose.project=dc-ems; grep oom_kill /proc/vmstat"
