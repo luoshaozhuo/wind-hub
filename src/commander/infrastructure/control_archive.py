@@ -65,6 +65,9 @@ async def _follow(
                 initial, event = json.loads(raw), json.loads(payload)
                 feedback = event["event_type"] == "FEEDBACK"
                 if feedback:
+                    # 过程观测保留在命令日志，归因只接收一次终态反馈。
+                    if event["feedback_state"] == "PENDING":
+                        continue
                     instant = event.get("feedback_at")
                     value = event.get("feedback_value")
                 else:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from typing import Any
 
 from nats.aio.client import Client
@@ -19,6 +20,14 @@ class JetStreamMessage:
         self.data: bytes = raw.data
         self.subject: str = raw.subject
         source = raw.metadata
+        if source.num_delivered > 1 and hasattr(source, "sequence"):
+            logging.getLogger(__name__).warning(
+                "JetStream redelivery consumer=%s stream_seq=%d consumer_seq=%d delivery_count=%d",
+                source.consumer,
+                source.sequence.stream,
+                source.sequence.consumer,
+                source.num_delivered,
+            )
         self.metadata = SourceMetadata(
             num_pending=source.num_pending,
             num_delivered=source.num_delivered,
@@ -46,12 +55,12 @@ class BoundedPull:
         self._messages = messages
         self._size = size
         self._wait = wait_ms / 1000
-        # nats-py 2.16 的 fetch 没有 max_bytes 参数。为到期响应预留少量往返时间。
+        # 服务端先结束拉取，剩余预算留给排队、网络及事件循环调度。
         self._request = json.dumps(
             {
                 "batch": messages,
                 "max_bytes": size,
-                "expires": (wait_ms - min(5, wait_ms // 10)) * 1_000_000,
+                "expires": wait_ms * 500_000,
             }
         ).encode()
 
@@ -65,25 +74,45 @@ class BoundedPull:
         )
         result: list[ReliableMessagePort] = []
         try:
-            async with asyncio.timeout(self._wait):
+            loop = asyncio.get_running_loop()
+            deadline = loop.time() + self._wait
+            async with asyncio.timeout_at(deadline):
                 await self._client.publish(self._subject, self._request, reply=inbox)
-                while len(result) < self._messages:
-                    raw = await subscription.next_msg(timeout=self._wait)
-                    headers = raw.headers or {}
-                    status = headers.get("Status")
-                    if status and not raw.reply:
-                        description = headers.get("Description", "")
-                        if status == "408" or (
-                            status == "409"
-                            and result
-                            and "maxbytes" in description.lower().replace(" ", "")
-                        ):
-                            break
-                        raise RuntimeError(f"JetStream pull {status}: {description}")
-                    result.append(JetStreamMessage(raw))
+            # next_msg 自身拥有超时；避免外层取消恰好丢弃已经出队的响应。
+            while len(result) < self._messages:
+                remaining = deadline - loop.time()
+                if remaining <= 0:
+                    raise TimeoutError
+                raw = await subscription.next_msg(timeout=remaining)
+                headers = raw.headers or {}
+                status = headers.get("Status")
+                if status and not raw.reply:
+                    description = headers.get("Description", "")
+                    if status == "408" or (
+                        status == "409"
+                        and result
+                        and "maxbytes" in description.lower().replace(" ", "")
+                    ):
+                        break
+                    raise RuntimeError(f"JetStream pull {status}: {description}")
+                result.append(JetStreamMessage(raw))
         except TimeoutError:
-            # 已收到的部分批次仍有独立确认责任。
-            pass
+            # 超时与本地投递可能同轮发生。先接管已在本收件箱排队的消息，
+            # 不跨请求复用额度，也不对无法确认是否交付的消息发 ACK。
+            logging.getLogger(__name__).warning(
+                "JetStream local pull deadline consumer=%s accepted=%d pending=%s",
+                self._subject,
+                len(result),
+                subscription.pending_msgs,
+            )
+            while len(result) < self._messages and subscription.pending_msgs:
+                try:
+                    raw = await subscription.next_msg(timeout=0.001)
+                except TimeoutError:
+                    break
+                if not raw.reply:
+                    break
+                result.append(JetStreamMessage(raw))
         finally:
             await subscription.unsubscribe()
         return result

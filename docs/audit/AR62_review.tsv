@@ -1,0 +1,178 @@
+历史键	当前设计	行号	类别	核对范围（仅设计追溯，不代表执行通过）
+CLI.1-3.311	docs/design/CLI_软件设计_v2_27.md	311	CLI	命令及功能
+CLI.1-3.312	docs/design/CLI_软件设计_v2_27.md	312	CLI	命令及功能
+CLI.1-3.313	docs/design/CLI_软件设计_v2_27.md	313	CLI	命令及功能
+CLI.1-3.314	docs/design/CLI_软件设计_v2_27.md	314	CLI	命令及功能
+CLI.1-9.442	docs/design/CLI_软件设计_v2_27.md	442	CLI	命令及功能
+CLI.1-9.443	docs/design/CLI_软件设计_v2_27.md	443	CLI	命令及功能
+CLI.1-9.444	docs/design/CLI_软件设计_v2_27.md	444	CLI	命令及功能
+CLI.1-9.445	docs/design/CLI_软件设计_v2_27.md	445	CLI	命令及功能
+CLI.1-9.446	docs/design/CLI_软件设计_v2_27.md	446	CLI	命令及功能
+CLI.1-9.447	docs/design/CLI_软件设计_v2_27.md	447	CLI	命令及功能
+CLI.1-16.679	docs/design/CLI_软件设计_v2_27.md	679	CLI	命令及功能
+CLI.1-16.680	docs/design/CLI_软件设计_v2_27.md	680	CLI	命令及功能
+CLI.1-16.681	docs/design/CLI_软件设计_v2_27.md	681	CLI	命令及功能
+CLI.1-16.682	docs/design/CLI_软件设计_v2_27.md	682	CLI	命令及功能
+CLI.1-16.683	docs/design/CLI_软件设计_v2_27.md	683	CLI	命令及功能
+CLI.1-22.844	docs/design/CLI_软件设计_v2_27.md	844	CLI	命令及功能
+CLI.1-22.845	docs/design/CLI_软件设计_v2_27.md	845	CLI	命令及功能
+CLI.1-22.846	docs/design/CLI_软件设计_v2_27.md	846	CLI	命令及功能
+CLI.1-22.847	docs/design/CLI_软件设计_v2_27.md	847	CLI	命令及功能
+CLI.1-23.855	docs/design/CLI_软件设计_v2_27.md	855	CLI	命令及功能
+CLI.1-23.856	docs/design/CLI_软件设计_v2_27.md	856	CLI	命令及功能
+CLI.1-23.857	docs/design/CLI_软件设计_v2_27.md	857	CLI	命令及功能
+CLI.1-23.858	docs/design/CLI_软件设计_v2_27.md	858	CLI	命令及功能
+CLI.1-23.859	docs/design/CLI_软件设计_v2_27.md	859	CLI	命令及功能
+CLI.1-23.860	docs/design/CLI_软件设计_v2_27.md	860	CLI	命令及功能
+CLI.1-23.861	docs/design/CLI_软件设计_v2_27.md	861	CLI	命令及功能
+CLI.1-23.862	docs/design/CLI_软件设计_v2_27.md	862	CLI	命令及功能
+CLI.1-23.863	docs/design/CLI_软件设计_v2_27.md	863	CLI	命令及功能
+CLI.health	docs/design/CLI_软件设计_v2_27.md	973	CLI	命令及功能
+CLI.1-28.971	docs/design/CLI_软件设计_v2_27.md	971	CLI	命令及功能
+CLI.1-28.972	docs/design/CLI_软件设计_v2_27.md	972	CLI	命令及功能
+CLI.1-28.973	docs/design/CLI_软件设计_v2_27.md	974	CLI	命令及功能
+Core.CORE-UC-01	docs/design/Core_软件设计_v2_21.md	4066	DESIGN	Python 3.12，规模与指标不变
+WebApp.355.—	docs/design/Web_App_页面设计规范_v1_2.md	355	MENU	三级路径及用途
+WebApp.356.—	docs/design/Web_App_页面设计规范_v1_2.md	356	MENU	三级路径及用途
+WebApp.357.—	docs/design/Web_App_页面设计规范_v1_2.md	357	MENU	三级路径及用途
+WebApp.358.—	docs/design/Web_App_页面设计规范_v1_2.md	358	MENU	三级路径及用途
+WebApp.359.—	docs/design/Web_App_页面设计规范_v1_2.md	359	MENU	三级路径及用途
+WebApp.360.—	docs/design/Web_App_页面设计规范_v1_2.md	360	MENU	三级路径及用途
+WebApp.361.—	docs/design/Web_App_页面设计规范_v1_2.md	361	MENU	三级路径及用途
+WebApp.362.—	docs/design/Web_App_页面设计规范_v1_2.md	362	MENU	三级路径及用途
+WebApp.363.—	docs/design/Web_App_页面设计规范_v1_2.md	363	MENU	三级路径及用途
+WebApp.364.—	docs/design/Web_App_页面设计规范_v1_2.md	364	MENU	三级路径及用途
+WebApp.365.—	docs/design/Web_App_页面设计规范_v1_2.md	365	MENU	三级路径及用途
+WebApp.366.—	docs/design/Web_App_页面设计规范_v1_2.md	366	MENU	三级路径及用途
+WebApp.367.—	docs/design/Web_App_页面设计规范_v1_2.md	367	MENU	三级路径及用途
+WebApp.368.全场控制	docs/design/Web_App_页面设计规范_v1_2.md	368	MENU	三级路径及用途
+WebApp.368.单机控制	docs/design/Web_App_页面设计规范_v1_2.md	368	MENU	三级路径及用途
+WebApp.369.—	docs/design/Web_App_页面设计规范_v1_2.md	369	MENU	三级路径及用途
+WebApp.370.试验管理	docs/design/Web_App_页面设计规范_v1_2.md	370	MENU	三级路径及用途
+WebApp.370.单机响应	docs/design/Web_App_页面设计规范_v1_2.md	370	MENU	三级路径及用途
+WebApp.370.群控响应	docs/design/Web_App_页面设计规范_v1_2.md	370	MENU	三级路径及用途
+WebApp.370.控制时序	docs/design/Web_App_页面设计规范_v1_2.md	370	MENU	三级路径及用途
+WebApp.370.参数整定	docs/design/Web_App_页面设计规范_v1_2.md	370	MENU	三级路径及用途
+WebApp.370.试验记录	docs/design/Web_App_页面设计规范_v1_2.md	370	MENU	三级路径及用途
+WebApp.371.评价总览	docs/design/Web_App_页面设计规范_v1_2.md	371	MENU	三级路径及用途
+WebApp.371.响应评价	docs/design/Web_App_页面设计规范_v1_2.md	371	MENU	三级路径及用途
+WebApp.371.持续运行评价	docs/design/Web_App_页面设计规范_v1_2.md	371	MENU	三级路径及用途
+WebApp.371.性能分析	docs/design/Web_App_页面设计规范_v1_2.md	371	MENU	三级路径及用途
+WebApp.371.考核与归因	docs/design/Web_App_页面设计规范_v1_2.md	371	MENU	三级路径及用途
+WebApp.371.评价规则	docs/design/Web_App_页面设计规范_v1_2.md	371	MENU	三级路径及用途
+WebApp.372.实时数据	docs/design/Web_App_页面设计规范_v1_2.md	372	MENU	三级路径及用途
+WebApp.372.历史数据	docs/design/Web_App_页面设计规范_v1_2.md	372	MENU	三级路径及用途
+WebApp.373.时频域分析	docs/design/Web_App_页面设计规范_v1_2.md	373	MENU	三级路径及用途
+WebApp.373.概率统计	docs/design/Web_App_页面设计规范_v1_2.md	373	MENU	三级路径及用途
+WebApp.373.系统辨识	docs/design/Web_App_页面设计规范_v1_2.md	373	MENU	三级路径及用途
+WebApp.373.关联分析	docs/design/Web_App_页面设计规范_v1_2.md	373	MENU	三级路径及用途
+WebApp.373.判别与回归	docs/design/Web_App_页面设计规范_v1_2.md	373	MENU	三级路径及用途
+WebApp.373.降维聚类	docs/design/Web_App_页面设计规范_v1_2.md	373	MENU	三级路径及用途
+WebApp.374.—	docs/design/Web_App_页面设计规范_v1_2.md	374	MENU	三级路径及用途
+WebApp.375.—	docs/design/Web_App_页面设计规范_v1_2.md	375	MENU	三级路径及用途
+WebApp.376.—	docs/design/Web_App_页面设计规范_v1_2.md	376	MENU	三级路径及用途
+WebApp.377.—	docs/design/Web_App_页面设计规范_v1_2.md	377	MENU	三级路径及用途
+WebApp.378.工况分组	docs/design/Web_App_页面设计规范_v1_2.md	378	MENU	三级路径及用途
+WebApp.378.载荷谱	docs/design/Web_App_页面设计规范_v1_2.md	378	MENU	三级路径及用途
+WebApp.379.—	docs/design/Web_App_页面设计规范_v1_2.md	379	MENU	三级路径及用途
+WebApp.380.—	docs/design/Web_App_页面设计规范_v1_2.md	380	MENU	三级路径及用途
+WebApp.381.—	docs/design/Web_App_页面设计规范_v1_2.md	381	MENU	三级路径及用途
+WebApp.382.—	docs/design/Web_App_页面设计规范_v1_2.md	382	MENU	三级路径及用途
+WebApp.383.—	docs/design/Web_App_页面设计规范_v1_2.md	383	MENU	三级路径及用途
+WebApp.384.—	docs/design/Web_App_页面设计规范_v1_2.md	384	MENU	三级路径及用途
+WebApp.385.—	docs/design/Web_App_页面设计规范_v1_2.md	385	MENU	三级路径及用途
+WebApp.386.应用部署	docs/design/Web_App_页面设计规范_v1_2.md	386	MENU	三级路径及用途
+WebApp.386.链路设置	docs/design/Web_App_页面设计规范_v1_2.md	386	MENU	三级路径及用途
+WebApp.386.服务配置	docs/design/Web_App_页面设计规范_v1_2.md	386	MENU	三级路径及用途
+WebApp.387.项目设定	docs/design/Web_App_页面设计规范_v1_2.md	387	MENU	三级路径及用途
+WebApp.387.配置关系图	docs/design/Web_App_页面设计规范_v1_2.md	387	MENU	三级路径及用途
+WebApp.388.采集任务	docs/design/Web_App_页面设计规范_v1_2.md	388	MENU	三级路径及用途
+WebApp.388.分发任务	docs/design/Web_App_页面设计规范_v1_2.md	388	MENU	三级路径及用途
+WebApp.388.网关任务	docs/design/Web_App_页面设计规范_v1_2.md	388	MENU	三级路径及用途
+WebApp.388.指令任务	docs/design/Web_App_页面设计规范_v1_2.md	388	MENU	三级路径及用途
+WebApp.388.数据生成任务	docs/design/Web_App_页面设计规范_v1_2.md	388	MENU	三级路径及用途
+WebApp.389.主机探测	docs/design/Web_App_页面设计规范_v1_2.md	389	MENU	三级路径及用途
+WebApp.389.端口探测	docs/design/Web_App_页面设计规范_v1_2.md	389	MENU	三级路径及用途
+WebApp.389.协议测试	docs/design/Web_App_页面设计规范_v1_2.md	389	MENU	三级路径及用途
+WebApp.389.运行日志	docs/design/Web_App_页面设计规范_v1_2.md	389	MENU	三级路径及用途
+WebApp.390.数据资产	docs/design/Web_App_页面设计规范_v1_2.md	390	MENU	三级路径及用途
+WebApp.390.数据质量	docs/design/Web_App_页面设计规范_v1_2.md	390	MENU	三级路径及用途
+WebApp.390.数据血缘	docs/design/Web_App_页面设计规范_v1_2.md	390	MENU	三级路径及用途
+WebApp.390.数据审计	docs/design/Web_App_页面设计规范_v1_2.md	390	MENU	三级路径及用途
+WebApp.391.—	docs/design/Web_App_页面设计规范_v1_2.md	391	MENU	三级路径及用途
+WebApp.392.—	docs/design/Web_App_页面设计规范_v1_2.md	392	MENU	三级路径及用途
+WebServer.POST /sessions	docs/design/Web_Server_软件设计_v1_2.md	963	HTTP	方法、路径、操作及结果
+WebServer.DELETE /sessions/current	docs/design/Web_Server_软件设计_v1_2.md	963	HTTP	方法、路径、操作及结果
+WebServer.GET /project	docs/design/Web_Server_软件设计_v1_2.md	964	HTTP	方法、路径、操作及结果
+WebServer.GET /project/dictionary/{kind}	docs/design/Web_Server_软件设计_v1_2.md	964	HTTP	方法、路径、操作及结果
+WebServer.GET /project/resources/{kind}	docs/design/Web_Server_软件设计_v1_2.md	964	HTTP	方法、路径、操作及结果
+WebServer.PUT /sessions/current/farm	docs/design/Web_Server_软件设计_v1_2.md	965	HTTP	方法、路径、操作及结果
+WebServer.POST /confirmations	docs/design/Web_Server_软件设计_v1_2.md	966	HTTP	方法、路径、操作及结果
+WebServer.POST /admin/farms	docs/design/Web_Server_软件设计_v1_2.md	967	HTTP	方法、路径、操作及结果
+WebServer.POST /project/changes	docs/design/Web_Server_软件设计_v1_2.md	968	HTTP	方法、路径、操作及结果
+WebServer.GET /project/backup	docs/design/Web_Server_软件设计_v1_2.md	969	HTTP	方法、路径、操作及结果
+WebServer.POST /project/imports	docs/design/Web_Server_软件设计_v1_2.md	969	HTTP	方法、路径、操作及结果
+WebServer.POST /project/import	docs/design/Web_Server_软件设计_v1_2.md	969	HTTP	方法、路径、操作及结果
+WebServer.POST /publications	docs/design/Web_Server_软件设计_v1_2.md	970	HTTP	方法、路径、操作及结果
+WebServer.POST /publications/{id}/reload	docs/design/Web_Server_软件设计_v1_2.md	971	HTTP	方法、路径、操作及结果
+WebServer.GET /publications/{id}	docs/design/Web_Server_软件设计_v1_2.md	971	HTTP	方法、路径、操作及结果
+WebServer.GET /deployment	docs/design/Web_Server_软件设计_v1_2.md	972	HTTP	方法、路径、操作及结果
+WebServer.POST /deployment/plans	docs/design/Web_Server_软件设计_v1_2.md	972	HTTP	方法、路径、操作及结果
+WebServer.POST /deployment/actions	docs/design/Web_Server_软件设计_v1_2.md	973	HTTP	方法、路径、操作及结果
+WebServer.GET /admin/runtime/tasks	docs/design/Web_Server_软件设计_v1_2.md	974	HTTP	方法、路径、操作及结果
+WebServer.POST /admin/runtime/tasks	docs/design/Web_Server_软件设计_v1_2.md	974	HTTP	方法、路径、操作及结果
+WebServer.POST /trials	docs/design/Web_Server_软件设计_v1_2.md	975	HTTP	方法、路径、操作及结果
+WebServer.POST /trials/{id}/abort	docs/design/Web_Server_软件设计_v1_2.md	975	HTTP	方法、路径、操作及结果
+WebServer.GET /trials/{id}	docs/design/Web_Server_软件设计_v1_2.md	975	HTTP	方法、路径、操作及结果
+WebServer.GET /evaluations	docs/design/Web_Server_软件设计_v1_2.md	976	HTTP	方法、路径、操作及结果
+WebServer.GET /evaluations/{id}	docs/design/Web_Server_软件设计_v1_2.md	976	HTTP	方法、路径、操作及结果
+WebServer.GET /statistics	docs/design/Web_Server_软件设计_v1_2.md	976	HTTP	方法、路径、操作及结果
+WebServer.POST /replays	docs/design/Web_Server_软件设计_v1_2.md	977	HTTP	方法、路径、操作及结果
+WebServer.POST /evaluation-deletions	docs/design/Web_Server_软件设计_v1_2.md	977	HTTP	方法、路径、操作及结果
+WebServer.GET /evaluation-tasks	docs/design/Web_Server_软件设计_v1_2.md	977	HTTP	方法、路径、操作及结果
+WebServer.GET /evaluation-operations	docs/design/Web_Server_软件设计_v1_2.md	977	HTTP	方法、路径、操作及结果
+WebServer.GET /evaluation-operations/{key}	docs/design/Web_Server_软件设计_v1_2.md	977	HTTP	方法、路径、操作及结果
+WebServer.POST /evaluation-operations/{key}/cancel	docs/design/Web_Server_软件设计_v1_2.md	977	HTTP	方法、路径、操作及结果
+WebServer.GET /samples	docs/design/Web_Server_软件设计_v1_2.md	978	HTTP	方法、路径、操作及结果
+WebServer.GET /observations	docs/design/Web_Server_软件设计_v1_2.md	978	HTTP	方法、路径、操作及结果
+WebServer.GET /sessions/current	docs/design/Web_Server_软件设计_v1_2.md	979	HTTP	方法、路径、操作及结果
+WebServer.GET /users	docs/design/Web_Server_软件设计_v1_2.md	980	HTTP	方法、路径、操作及结果
+WebServer.POST /users	docs/design/Web_Server_软件设计_v1_2.md	980	HTTP	方法、路径、操作及结果
+WebServer.PATCH /users/{id}	docs/design/Web_Server_软件设计_v1_2.md	980	HTTP	方法、路径、操作及结果
+WebServer.GET /audit	docs/design/Web_Server_软件设计_v1_2.md	981	HTTP	方法、路径、操作及结果
+WebServer.POST /audit/exports	docs/design/Web_Server_软件设计_v1_2.md	981	HTTP	方法、路径、操作及结果
+WebServer.GET /audit/exports/{id}	docs/design/Web_Server_软件设计_v1_2.md	981	HTTP	方法、路径、操作及结果
+WebServer.GET /operations/{id}	docs/design/Web_Server_软件设计_v1_2.md	981	HTTP	方法、路径、操作及结果
+WebServer.POST /diagnostics	docs/design/Web_Server_软件设计_v1_2.md	982	HTTP	方法、路径、操作及结果
+WebServer.GET /assets	docs/design/Web_Server_软件设计_v1_2.md	982	HTTP	方法、路径、操作及结果
+WebServer.GET /monitor	docs/design/Web_Server_软件设计_v1_2.md	1013	HTTP	方法、路径、操作及结果
+WebServer.GET /devices/{id}	docs/design/Web_Server_软件设计_v1_2.md	1013	HTTP	方法、路径、操作及结果
+WebServer.GET /alarms	docs/design/Web_Server_软件设计_v1_2.md	1014	HTTP	方法、路径、操作及结果
+WebServer.GET /faults	docs/design/Web_Server_软件设计_v1_2.md	1014	HTTP	方法、路径、操作及结果
+WebServer.GET /alarms/{id}	docs/design/Web_Server_软件设计_v1_2.md	1014	HTTP	方法、路径、操作及结果
+WebServer.POST /alarms/{id}/ack	docs/design/Web_Server_软件设计_v1_2.md	1015	HTTP	方法、路径、操作及结果
+WebServer.GET /recordings/{id}	docs/design/Web_Server_软件设计_v1_2.md	1016	HTTP	方法、路径、操作及结果
+WebServer.GET /files/{id}	docs/design/Web_Server_软件设计_v1_2.md	1016	HTTP	方法、路径、操作及结果
+WebServer.POST /commands	docs/design/Web_Server_软件设计_v1_2.md	1017	HTTP	方法、路径、操作及结果
+WebServer.GET /commands/{id}	docs/design/Web_Server_软件设计_v1_2.md	1017	HTTP	方法、路径、操作及结果
+WebServer.GET /energy	docs/design/Web_Server_软件设计_v1_2.md	1018	HTTP	方法、路径、操作及结果
+WebServer.POST /energy/enable	docs/design/Web_Server_软件设计_v1_2.md	1018	HTTP	方法、路径、操作及结果
+WebServer.POST /energy/target	docs/design/Web_Server_软件设计_v1_2.md	1018	HTTP	方法、路径、操作及结果
+WebServer.GET /trials	docs/design/Web_Server_软件设计_v1_2.md	1019	HTTP	方法、路径、操作及结果
+WebServer.GET /trials/{id}/rounds	docs/design/Web_Server_软件设计_v1_2.md	1019	HTTP	方法、路径、操作及结果
+WebServer.GET /control/history	docs/design/Web_Server_软件设计_v1_2.md	1019	HTTP	方法、路径、操作及结果
+WebServer.GET /analysis/plans	docs/design/Web_Server_软件设计_v1_2.md	1020	HTTP	方法、路径、操作及结果
+WebServer.POST /analysis/plans	docs/design/Web_Server_软件设计_v1_2.md	1020	HTTP	方法、路径、操作及结果
+WebServer.POST /analysis/jobs	docs/design/Web_Server_软件设计_v1_2.md	1021	HTTP	方法、路径、操作及结果
+WebServer.GET /analysis/jobs/{id}	docs/design/Web_Server_软件设计_v1_2.md	1021	HTTP	方法、路径、操作及结果
+WebServer.POST /analysis/jobs/{id}/cancel	docs/design/Web_Server_软件设计_v1_2.md	1021	HTTP	方法、路径、操作及结果
+WebServer.GET /quality	docs/design/Web_Server_软件设计_v1_2.md	1022	HTTP	方法、路径、操作及结果
+WebServer.GET /lineage	docs/design/Web_Server_软件设计_v1_2.md	1022	HTTP	方法、路径、操作及结果
+WebServer.POST /exports	docs/design/Web_Server_软件设计_v1_2.md	1023	HTTP	方法、路径、操作及结果
+WebServer.GET /exports/{id}	docs/design/Web_Server_软件设计_v1_2.md	1023	HTTP	方法、路径、操作及结果
+WebServer.GET /logs	docs/design/Web_Server_软件设计_v1_2.md	1024	HTTP	方法、路径、操作及结果
+WebServer.GET /diagnostics/{id}	docs/design/Web_Server_软件设计_v1_2.md	1024	HTTP	方法、路径、操作及结果
+WebServer.GET /roles	docs/design/Web_Server_软件设计_v1_2.md	1025	HTTP	方法、路径、操作及结果
+WebServer.PUT /users/{id}/roles	docs/design/Web_Server_软件设计_v1_2.md	1025	HTTP	方法、路径、操作及结果
+WebServer.PATCH /sessions/current/preferences	docs/design/Web_Server_软件设计_v1_2.md	1026	HTTP	方法、路径、操作及结果
+ARCH-10	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	541	SYSTEM	架构重构前冻结基线，行为比较项不变

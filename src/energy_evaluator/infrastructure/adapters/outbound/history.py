@@ -226,10 +226,10 @@ def match_dispatch(
         replies = [r for r in linked if r.stage == "feedback"]
         if (
             len(replies) != 1
-            or replies[0].source_ns < sent.source_ns
+            or replies[0].source_ns <= sent.source_ns
             or replies[0].instance_id != sent.instance_id
             or replies[0].seq <= sent.seq
-            or output.config_hash != revision
+            or any(r.config_hash != revision or r.device_id != output.device_id for r in linked)
             or not output.cycle_id
             or output.source_ns > sent.source_ns
             or any(r.quality != "GOOD" for r in linked)

@@ -286,12 +286,14 @@ class CommanderRpc(commander_pb2_grpc.CommanderServiceServicer):
         if not settled and result.state.value == "UNKNOWN":
             settled = await self._boundary.service.control.has_settlement(result.command.command_id)
         feedback = None
-        if result.command.spec.operation_id and result.dispatched_at:
+        observes = bool(
+            result.dispatched_at
+            and (result.command.spec.operation_id or result.command.caller_id == "energy_manager")
+        )
+        if observes:
             feedback = await self._boundary.service.control.feedback(result.command.command_id)
         return commander_pb2.GetCommandResultResponse(
-            feedback_state=feedback.state
-            if feedback
-            else ("PENDING" if result.command.spec.operation_id and result.dispatched_at else ""),
+            feedback_state=feedback.state if feedback else ("PENDING" if observes else ""),
             feedback_at=_timestamp(feedback.at) if feedback and feedback.at else None,
             feedback_value=encode_scalar(feedback.value)
             if feedback and feedback.value is not None

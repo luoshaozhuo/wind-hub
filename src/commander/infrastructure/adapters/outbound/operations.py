@@ -170,12 +170,73 @@ class OperationGuard:
             raise ValueError("outside approved bounds")
         return op
 
+    async def _automatic_feedback(self, spec: CommandSpec, sent: datetime) -> Feedback | None:
+        """普通自动指令只读独立目标遥测，不赋予任何写权限或试验身份。"""
+        now = datetime.now(UTC)
+        try:
+            (point,) = [
+                point
+                for route in self.plan.routes
+                if route.enabled and route.device_id == spec.device_id
+                for point in route.points
+                if point.point_name == spec.point_id
+            ]
+            (source,) = [
+                source
+                for candidates in self.sources.values()
+                for source in candidates
+                if source.binding.binding_spec.purpose == "command_feedback"
+                and source.signal.id in source.binding.inputs
+                and source.signal.signal_spec.role == "feedback:" + spec.point_id
+                and source.signal.signal_spec.device_id == spec.device_id
+                and source.signal.farm_id == self.plan.farm_id
+                and _active(source.signal, now)
+                and _active(source.binding, now)
+                and _active(source.resource, now)
+            ]
+            signal = source.signal.signal_spec
+            if (
+                not signal.approved_digest
+                or not signal.reviewer_id
+                or signal.reviewed_ms <= 0
+                or not signal.max_skew_ms
+                or not signal.point
+                or source.point == spec.point_id
+                or signal.point == point.business_point_name
+                or signal.unit != point.business_unit
+                or isinstance(spec.value, bool)
+                or not isinstance(spec.value, int | float)
+            ):
+                return Feedback("UNAVAILABLE")
+            end = sent + timedelta(milliseconds=signal.max_skew_ms)
+        except (ValueError, OverflowError):
+            return Feedback("UNAVAILABLE")
+        try:
+            async with asyncio.timeout(1):
+                (blob,) = await source.reader.mget((source.key,))
+            now = datetime.now(UTC)
+            reading = source.parse(blob, now)
+            if sent < reading.at <= end and not isinstance(reading.value, bool):
+                # 单精度遥测的表示误差不能充当并网点调节精度。
+                tolerance = abs(spec.value) * 2**-24 if point.business_dtype == "float32" else 0.0
+                if abs(reading.value - spec.value) <= tolerance:
+                    return Feedback("CONFIRMED", reading.at, reading.value, tolerance)
+        except (ValueError, KeyError, TypeError, OverflowError, OSError, EOFError, RuntimeError):
+            pass
+        return Feedback("TIMEOUT") if datetime.now(UTC) >= end else None
+
     async def observe(self, result: CommandResult) -> Feedback | None:
         """Only a fresh independent sample after dispatch can confirm business effect."""
         sent = result.dispatched_at
         spec = result.command.spec
-        if not sent or not spec.operation_id:
+        if not sent:
             return None
+        if not spec.operation_id:
+            if result.command.caller_id != "energy_manager":
+                return None
+            if spec.config_reference != self.plan.config_hash:
+                return Feedback("UNAVAILABLE")
+            return await self._automatic_feedback(spec, sent)
         policy = self.policies.get(spec.operation_id)
         if not policy or spec.config_reference != self.plan.config_hash:
             return Feedback("UNAVAILABLE")
@@ -319,7 +380,8 @@ async def load_operations(
                         for signal in policies.values():
                             s = signal.signal_spec
                             if (
-                                s.device_id == device.device_id
+                                (b.purpose != "command_feedback" or signal.id in binding.inputs)
+                                and s.device_id == device.device_id
                                 and s.point == point.business_point_name
                                 and s.unit == point.business_unit
                             ):

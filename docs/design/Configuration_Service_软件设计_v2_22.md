@@ -2375,6 +2375,8 @@ sequenceDiagram
 
 ## 8.1 SQLite 数据模型与约束
 
+**普通自动控制反馈。** 复用 DomainPolicy 的只读 binding，consumer 为对应 Commander，purpose 为 command_feedback，resource_id 指向同场站的业务级实时 Redis，inputs 枚举获准的直接遥测信号。各 signal 的 role 为 `feedback:<命令点名>`，绑定同设备、同业务单位的独立回读点，max_skew_ms 同时限定读数新鲜度与发送后的反馈观察期。映射必须唯一且在有效期内，校核点表身份及审核摘要。只读绑定不授予控制权限。
+
 **数据库模型约束：**正式 Schema 版本为 `2.3.0`，包含 55 张业务源表、28 个只读 View 及对应 Trigger。`meta_db_version.version` 仅标识 Schema 兼容性；没有 `meta_config_revision` 或独立业务配置版本表。所有源表、外键、索引、Trigger、View 与标准 Seed 均须遵守本章定义，实际部署数据库必须通过 Schema 与内容完整性校验，不接受版本不兼容的 Seed。
 
 ### 8.1.1 模型范围与单一权威

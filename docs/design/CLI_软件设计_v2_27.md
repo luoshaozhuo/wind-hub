@@ -970,6 +970,7 @@ CLI 仅规定 `service_id`、`method`、`--request`/`--request-file`、`--timeou
 |---|---|---|
 | `net scan` | `windhub net scan <cidr>` | 有界网段探测 |
 | `net tcp` | `windhub net tcp <host> <port>` | TCP 连通检查 |
+| `net health` | `windhub net health --concurrency 2 --timeout 1` | 管理员登记端点的有界健康检查，使用当前 UID 的许可范围 |
 | `net industrial` | `windhub net industrial <host>` | 工业端口网络探测，不执行工业协议写入 |
 
 #### 1.1.5.2 业务流程

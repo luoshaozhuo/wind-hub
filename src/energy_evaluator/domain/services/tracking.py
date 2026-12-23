@@ -219,7 +219,15 @@ class Window:
         key = str(at)
         for point, entry in row.points.items():
             role = plan.signals.get(entry["business_point_id"])
-            if not role or entry["quality"] == "not_collected":
+            if not role:
+                continue
+            if entry["quality"] == "not_collected":
+                if isinstance(plan, Tracking) and at > self.watermark:
+                    # 显式缺采只推进到达边界，不构造数值，不覆盖同刻已有的有效点。
+                    self.points.setdefault(key, {})
+                    refs = self.refs.setdefault(key, [])
+                    if row.record_id not in refs:
+                        refs.append(row.record_id)
                 continue
             value = decode_value(entry["value_type"], entry["value"])
             fingerprint = digest(key, entry["quality"], repr(value))
@@ -257,22 +265,26 @@ class Window:
         """在线与历史按同一个微秒水位封窗，边界由相邻的有效观测包围。"""
         if isinstance(plan, Continuous):
             return self._continuous(plan, at, final=ended)
-        if (
-            len(self.points)
-            > 2
-            + (
-                plan.limits.pre_ms
-                + plan.limits.observe_ms
-                + plan.timing.late_ms
-                + plan.limits.max_gap_ms
+        # 角色完全断流时仅在越过允许迟到和最大间隔后按缺口封存。
+        # 单条远未来异常不能提前结算，仍要求有足够多的不同采样时刻。
+        horizon = (
+            plan.limits.pre_ms
+            + plan.limits.observe_ms
+            + plan.timing.late_ms
+            + plan.limits.max_gap_ms
+        )
+        if len(self.latest) == 3:
+            self.watermark = max(
+                self.watermark, min(self.latest.values()) - plan.timing.late_ms * 1000
             )
-            * 2
-            // plan.timing.period_ms
-        ):
-            raise RuntimeError("输入失活，未决窗口超限")
-        if len(self.latest) < 3:
+        if len(self.points) > 1 + horizon // plan.timing.period_ms:
+            # 两个独立时刻均超出容差才推进缺证边界。正常水位不承担额外排序。
+            allowance = (plan.limits.max_gap_ms + plan.timing.late_ms) * 1000
+            if at > self.watermark + allowance:
+                edge = sorted(map(int, self.points))[-2] - allowance
+                self.watermark = max(self.watermark, edge)
+        if self.watermark < 0:
             return []
-        self.watermark = max(self.watermark, min(self.latest.values()) - plan.timing.late_ms * 1000)
         last = self.watermark - plan.limits.observe_ms * 1000
         times = sorted(int(t) for t in self.points if int(t) <= self.watermark)
         facts = []
@@ -323,5 +335,7 @@ class Window:
             if t < floor:
                 del self.points[str(t)]
                 self.refs.pop(str(t), None)
+        if len(self.points) > 2 + horizon * 2 // plan.timing.period_ms:
+            raise RuntimeError("输入失活，未决窗口超限")
         self.ids = {k: v for k, v in self.ids.items() if v[0] >= floor}
         return facts

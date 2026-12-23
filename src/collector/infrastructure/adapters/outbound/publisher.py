@@ -270,6 +270,7 @@ class CollectorPublisher:
         # Realtime empty cycles carry no latest-value update.
         if not samples and self._delivery == "realtime":
             return
+        packed_at = time.monotonic()
         try:
             batches = self._builder.pack(
                 device_id,
@@ -290,6 +291,10 @@ class CollectorPublisher:
             # Invalid samples must not be reported as an accepted acquisition
             # batch. The owning task reports the failure and can recover.
             raise ValueError(f"acquisition batch rejected: {exc}") from exc
+        queued_at = time.monotonic()
+        prefix = f"collector.device.{device_id}.publisher."
+        if self._telemetry is not None:
+            self._telemetry.observe_milliseconds(prefix + "pack_ms", (queued_at - packed_at) * 1000)
         if self._delivery == "reliable":
             # Never publish an accepted prefix of an event later reported as
             # rejected. Queue admission is all-or-nothing for its fragments.
@@ -323,6 +328,10 @@ class CollectorPublisher:
                         raise RuntimeError(
                             "reliable event enqueue timed out; publication not accepted"
                         ) from exc
+                if self._telemetry is not None:
+                    self._telemetry.observe_milliseconds(
+                        prefix + "admission_wait_ms", (time.monotonic() - queued_at) * 1000
+                    )
                 if self._outbox is not None:
                     batches = [
                         batch.model_copy(update={"publish_time": datetime.now(UTC)})
@@ -362,10 +371,11 @@ class CollectorPublisher:
                     finally:
                         self._persisting = False
                         if self._telemetry is not None:
+                            elapsed = (time.monotonic() - started) * 1000
                             self._telemetry.observe_milliseconds(
-                                "collector.publisher.persist_ms",
-                                (time.monotonic() - started) * 1000,
+                                "collector.publisher.persist_ms", elapsed
                             )
+                            self._telemetry.observe_milliseconds(prefix + "persist_ms", elapsed)
                 for batch in batches:
                     self._queue.put_nowait(batch)
             return
@@ -424,8 +434,10 @@ class CollectorPublisher:
                 headers={"Nats-Msg-Id": batch.batch_id},
             )
             if self._telemetry is not None:
+                elapsed = (time.monotonic() - started) * 1000
+                self._telemetry.observe_milliseconds("collector.publisher.puback_ms", elapsed)
                 self._telemetry.observe_milliseconds(
-                    "collector.publisher.puback_ms", (time.monotonic() - started) * 1000
+                    f"collector.device.{batch.device_id}.publisher.puback_ms", elapsed
                 )
             if self._outbox is not None:
                 await asyncio.to_thread(self._outbox.acknowledge, batch.batch_id)

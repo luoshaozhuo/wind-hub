@@ -593,11 +593,16 @@ class EnergyService:
             self._poll_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await self._poll_task
-        if self._watch is not None:
-            await self._watch.close()
-        if self._commander is not None:
-            await self._commander.close()
-        await self._archive.close()
+        # 控制循环已经停止，客户端清理异常不能跳过归档排空和生产端末序。
+        try:
+            if self._watch is not None:
+                await self._watch.close()
+        finally:
+            try:
+                if self._commander is not None:
+                    await self._commander.close()
+            finally:
+                await self._archive.close()
         if self.trials.opened:
             await self.trials.book.close()
             self.trials.opened = False

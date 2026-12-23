@@ -17,7 +17,10 @@ from storage_service.application.ingestion_contract import (
 from storage_service.domain.wide_record import WideRecord
 from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
 from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
-from storage_service.infrastructure.adapters.outbound.tdengine_backend import TDengineBackend
+from storage_service.infrastructure.adapters.outbound.tdengine_backend import (
+    TDengineBackend,
+    _OperationLease,
+)
 from tests.storage_service.config_factory import build_storage_config
 from tests.support.kafka_wire_v3 import build_record, encode_record, point_entry
 
@@ -259,6 +262,71 @@ async def test_stale_binding_discards_session_before_retry(
         statement.close.assert_called_once()
         connection.close.assert_called_once()
         assert not backend._wide_statements
+    finally:
+        await backend.close()
+        metadata.close()
+
+
+@pytest.mark.asyncio
+async def test_expired_native_bind_cannot_enter_execute(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import threading
+
+    backend, metadata, connection, statement = await _setup(tmp_path, monkeypatch)
+    schema = _schema()
+    release = threading.Event()
+    entered = threading.Event()
+
+    def block(*args: object) -> None:
+        entered.set()
+        assert release.wait(3)
+
+    statement.bind.side_effect = block
+    monkeypatch.setattr(
+        "storage_service.infrastructure.adapters.outbound.tdengine_backend._OperationLease",
+        lambda _: _OperationLease(100),
+    )
+    try:
+        with pytest.raises(WriteNotStartedError):
+            await backend.insert_wide_batch(schema, [_record(schema, "wtg001", 0)])
+        assert entered.is_set() and not backend._wide_unknown_tables
+        release.set()
+        for _ in range(100):
+            if connection.close.called:
+                break
+            await asyncio.sleep(0.01)
+        assert connection.close.called
+        statement.execute.assert_not_called()
+    finally:
+        release.set()
+        await backend.close()
+        metadata.close()
+
+
+@pytest.mark.asyncio
+async def test_late_execute_success_settles_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import time
+
+    backend, metadata, connection, statement = await _setup(tmp_path, monkeypatch)
+    schema = _schema()
+
+    def execute() -> int:
+        time.sleep(0.15)
+        return 1
+
+    statement.execute.side_effect = execute
+    monkeypatch.setattr(
+        "storage_service.infrastructure.adapters.outbound.tdengine_backend._OperationLease",
+        lambda _: _OperationLease(100),
+    )
+    try:
+        await backend.insert_wide_batch(schema, [_record(schema, "wtg001", 0)])
+        statement.execute.assert_called_once()
+        connection.close.assert_called_once()
+        assert not backend._wide_unknown_tables
     finally:
         await backend.close()
         metadata.close()

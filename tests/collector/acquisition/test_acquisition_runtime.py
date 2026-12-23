@@ -1065,3 +1065,9 @@ async def test_iec104_incomplete_or_ambiguous_interrogation_never_publishes_hist
     assert worker.actual_state == "FAULTED"
     assert "exactly the configured readable point set" in worker.last_error
     assert not publisher.received
+
+
+def test_overrun_preserves_open_slot_without_replaying_expired_cycles() -> None:
+    assert DeviceWorker._open_slot(10, 10.001, 0.1) == (10, 0)
+    assert DeviceWorker._open_slot(10, 10.245, 0.1) == (10.2, 2)
+    assert DeviceWorker._open_slot(10, 10.5, 0.125) == (10.5, 4)

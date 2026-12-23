@@ -138,6 +138,13 @@ def test_functional_world(tmp_path: Path, manager: bool) -> None:
                         name, {"active_power_setpoint": 500000.0 if step == 600 else 1000000.0}
                     )
             output = engine.advance(0.05, step)
+            if manager:
+                for name, echo in (
+                    ("WTG_SIM01", "sim_demand_feedback"),
+                    ("WTG_ADS_SIM", "ads_demand_feedback"),
+                    ("WTG_I104_SIM", "demand_feedback"),
+                ):
+                    assert output[name, echo] == output[name, fields[name]["target"]]
             if step % 2:
                 continue
             for name in members:
@@ -184,3 +191,75 @@ def test_functional_world(tmp_path: Path, manager: bool) -> None:
         # 同一风况序列中的反向阶跃不满足风速趋势条件，必须保留不适用裁决。
         up = tracking.fact(samples, 60_000_000, [])
         assert up and up.detail.original_verdict == "NOT_APPLICABLE"
+
+
+@pytest.mark.asyncio
+@pytest.mark.mock_service
+async def test_automatic_feedback_uses_independent_simulated_telemetry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+    from datetime import UTC, datetime, timedelta
+
+    from commander.domain.command import AcceptedCommand, CommandResult, CommandSpec, CommandState
+    from commander.infrastructure.adapters.outbound.operations import load_operations
+    from core.infrastructure.redis_reader import RedisReader
+    from core.infrastructure.runtime_config import CurrentRuntimeConfig, RuntimeBootstrap
+
+    root = tmp_path / "em"
+    prepare(root, manager=True)
+    reader = ConfigurationReader(root / "configuration.sqlite3")
+
+    async def fetch(boot, kind):
+        response = reader.get_runtime_config(kind, boot.service_id)
+        return CurrentRuntimeConfig(response.config_hash, response)
+
+    monkeypatch.setattr(
+        "commander.infrastructure.adapters.outbound.operations.get_runtime_config", fetch
+    )
+    bootstrap = RuntimeBootstrap("commander-main", "localhost:1")
+    current = await fetch(bootstrap, pb.SERVICE_COMMANDER)
+    guard = await load_operations(bootstrap, current, simulation_plan(root), ("sink-main",))
+    assert len(guard.sources) == 3
+    samples = {}
+
+    async def read(self, keys):
+        return [samples[k] for k in keys]
+
+    monkeypatch.setattr(RedisReader, "mget", read)
+    for candidates in guard.sources.values():
+        (source,) = candidates
+        signal = source.signal.signal_spec
+        now = datetime.now(UTC)
+        sent = now - timedelta(milliseconds=100)
+        spec = CommandSpec(
+            signal.device_id, signal.role.removeprefix("feedback:"), 500000.0, current.config_hash
+        )
+        assert spec.point_id != source.point
+        command = AcceptedCommand("cmd", "req", "energy_manager", spec, sent, 1)
+        result = CommandResult(
+            command, CommandState.SUCCEEDED, None, None, None, now, dispatched_at=sent
+        )
+        row = {
+            "wind_farm_id": "simulation",
+            "collector_id": source.collector,
+            "device_id": signal.device_id,
+            "point_id": source.point,
+            "point_table_id": source.table,
+            "business_point_id": signal.point,
+            "unit": "watt",
+            "data_level": "business",
+            "quality": "good",
+            "sample_id": "s",
+            "sample_time": sent.isoformat(),
+            "value": 500000.0,
+        }
+        samples[source.key] = json.dumps(row).encode()
+        assert await guard.observe(result) is None
+        row["sample_time"] = now.isoformat()
+        samples[source.key] = json.dumps(row).encode()
+        evidence = await guard.observe(result)
+        assert evidence and evidence.state == "CONFIRMED" and evidence.at == now
+        row["quality"] = "bad"
+        samples[source.key] = json.dumps(row).encode()
+        assert await guard.observe(result) is None

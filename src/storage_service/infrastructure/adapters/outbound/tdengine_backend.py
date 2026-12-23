@@ -79,13 +79,22 @@ class _OperationLease:
         self.timeout_s = timeout_ms / 1000
         self._deadline = time.monotonic() + self.timeout_s
         self._expired = threading.Event()
+        self._execution_lock = threading.Lock()
+
+    def begin_write(self, started: threading.Event) -> None:
+        """与超时撤销互斥，确保过期线程绝不能在判定未发起后再执行。"""
+        with self._execution_lock:
+            if self.expired or time.monotonic() >= self._deadline:
+                raise TimeoutError("TDengine lease expired before execute")
+            started.set()
 
     @property
     def expired(self) -> bool:
         return self._expired.is_set()
 
     def expire(self) -> None:
-        self._expired.set()
+        with self._execution_lock:
+            self._expired.set()
 
     def remaining(self) -> float:
         remaining = self._deadline - time.monotonic()
@@ -154,7 +163,25 @@ class TDengineBackend:
             if self._closed:
                 raise RuntimeError("TDengine adapter is closed")
             future = self._executor.submit(operation, *args, lease=lease, **kwargs)
-        return await self._await_bounded(future, lease)
+        try:
+            return await self._await_bounded(future, lease)
+        except TimeoutError as exc:
+            # 仅在本层持有真实线程租约时才能证明未执行，跨分片共享标志不可清空。
+            lease.expire()
+            started = kwargs.get("write_started")
+            if isinstance(started, threading.Event) and not started.is_set():
+                raise WriteNotStartedError("TDengine lease revoked before execute") from exc
+            if isinstance(started, threading.Event) and not future.cancelled():
+                # 已进入 execute 的任务仍持有物理表。只结算原调用，不再提交任何 SQL。
+                # 未得到确定成功时由上层保留 UNKNOWN，绝不以未查到记录判成功。
+                late = asyncio.wrap_future(future)
+                done, _ = await asyncio.wait({late}, timeout=min(lease.timeout_s, 1.0))
+                if done and not late.cancelled() and late.exception() is None:
+                    _LOG.warning("TDengine late STMT2 completion confirmed on expired lease")
+                    return late.result()
+                if not done:
+                    late.cancel()
+            raise
 
     async def open(self) -> None:
         """Open the pool without keeping an unbounded native connect alive at exit.
@@ -794,7 +821,7 @@ class TDengineBackend:
                 records=records,
                 device_types=device_types,
                 statement=statement,
-                before_execute=write_started.set,
+                before_execute=lambda: lease.begin_write(write_started),
                 stage_seconds=stages,
             )
             self._observe_wide_write(

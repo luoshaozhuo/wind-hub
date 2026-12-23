@@ -318,3 +318,36 @@ async def test_user_operation_atomic_admission_revocation_and_replay(
         assert saved and saved.command.spec.operation_id == "op-1"
     finally:
         await executor.close()
+
+
+async def test_automatic_dispatch_feedback_is_durable_and_unique(
+    idem_stack: _IdemStack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dataclasses import replace
+
+    from commander.domain.command import Feedback
+    from core.application import ProtocolWrite, ProtocolWriteResult
+
+    session = idem_stack.sessions["WT01"]
+    write = session.write_one
+
+    async def timed_write(item: ProtocolWrite) -> ProtocolWriteResult:
+        sent = datetime.now(UTC)
+        return replace(await write(item), dispatched_at=sent)
+
+    monkeypatch.setattr(session, "write_one", timed_write)
+
+    accepted = await idem_stack.executor.accept(
+        [make_spec("p1", device="WT01")], caller_id="energy_manager", request_id=_rid()
+    )
+    await _settle(idem_stack, accepted)
+    await asyncio.wait_for(idem_stack.buffer.wait_persisted([accepted[0].command_id]), 2)
+    (result,) = await idem_stack.control.feedback_pending("", 16)
+    assert result.dispatched_at and result.command.spec.operation_id is None
+    reply = Feedback(
+        "CONFIRMED", result.dispatched_at + timedelta(milliseconds=100), result.command.spec.value
+    )
+    await idem_stack.control.append_feedback(result.command.command_id, reply)
+    await idem_stack.control.append_feedback(result.command.command_id, reply)
+    assert await idem_stack.control.feedback_pending("", 16) == ()
+    assert await idem_stack.control.feedback(result.command.command_id) == reply

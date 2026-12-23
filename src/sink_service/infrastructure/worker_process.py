@@ -157,11 +157,15 @@ class SinkDataWorker:
                 await asyncio.shield(self._realtime.stop())
             except Exception as exc:
                 failures.append(exc)
-        for runtime in reversed(tuple(self._reliable.values())):
-            try:
-                await asyncio.shield(runtime.stop())
-            except Exception as exc:
-                failures.append(exc)
+        # 所有可靠消费域先停止拉取，再等待各自结算；共享 Producer 由最后一个引用关闭。
+        drains = [runtime.stop() for runtime in self._reliable.values()]
+        if drains:
+            results = await asyncio.shield(asyncio.gather(*drains, return_exceptions=True))
+            for result in results:
+                if isinstance(result, asyncio.CancelledError):
+                    raise result
+                if isinstance(result, Exception):
+                    failures.append(result)
         # A cancelled native Kafka Future is UNKNOWN, not an ACK. Do not let
         # the supervisor recycle this worker as a confirmed clean release.
         quota = self._realtime._quota if self._realtime is not None else self._reliable_quota
@@ -414,7 +418,7 @@ async def _worker_loop(
         if "metric_task" in locals():
             metric_task.cancel()
             await asyncio.gather(metric_task, return_exceptions=True)
-        if worker._started:
+        if worker._started and not worker._shutdown_failed:
             await worker.stop()
 
 

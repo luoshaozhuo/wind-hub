@@ -366,3 +366,32 @@ async def test_expired_pull_cannot_ack_late_response_or_reuse_inbox():
     late.ack_sync.assert_not_awaited()
     await messages[1].ack(1)
     late.ack_sync.assert_awaited_once()
+
+
+async def test_pull_owns_buffered_delivery_at_deadline():
+    msg = SimpleNamespace(
+        data=b"sample",
+        subject="x",
+        headers={},
+        reply="ack",
+        metadata=SimpleNamespace(num_pending=0, num_delivered=1, timestamp=None),
+        ack_sync=AsyncMock(),
+    )
+    sub = SimpleNamespace(
+        pending_msgs=1,
+        next_msg=AsyncMock(side_effect=[TimeoutError(), msg]),
+        unsubscribe=AsyncMock(),
+    )
+    client = SimpleNamespace(
+        is_connected=True,
+        new_inbox=lambda: "inbox",
+        subscribe=AsyncMock(return_value=sub),
+        publish=AsyncMock(),
+    )
+    pull = BoundedPull(client, "s", "d", messages=1, size=4096, wait_ms=100)
+    (delivery,) = await pull.fetch()
+    assert delivery.data == b"sample"
+    msg.ack_sync.assert_not_awaited()
+    await delivery.ack(1)
+    msg.ack_sync.assert_awaited_once()
+    sub.unsubscribe.assert_awaited_once()

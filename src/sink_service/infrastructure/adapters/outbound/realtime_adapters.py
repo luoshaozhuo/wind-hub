@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import math
 import struct
 import time
@@ -357,6 +358,10 @@ _KafkaSlice = tuple[_KafkaWrite, int, int]
 _KafkaConfirmation = tuple[list[_KafkaSlice], Any, float]
 
 
+class _NotEnqueuedError(RuntimeError):
+    """客户端已经证明未交给发送队列。"""
+
+
 class KafkaOutput:
     """Broker-confirmed Kafka JSON v3 device rows with partition-local batching."""
 
@@ -595,8 +600,19 @@ class KafkaOutput:
         submitted_at = time.perf_counter()
         try:
             confirmation = await producer.send_batch(builder, self._topic, partition=partition)
-        except Exception:
+        except Exception as exc:
             members[0][0].failed_attempts += 1
+            # aiokafka 0.14 的 add_batch 在等待空槽超时后未入队；
+            # 已返回 Future 的同名异常仍属未知，不得走这条重试路径。
+            errors = import_module("aiokafka.errors")
+            if isinstance(
+                exc,
+                errors.KafkaTimeoutError
+                | errors.ProducerClosed
+                | errors.UnknownTopicOrPartitionError
+                | errors.TopicAuthorizationFailedError,
+            ):
+                raise _NotEnqueuedError("Kafka batch never entered accumulator") from exc
             raise
         finally:
             now = time.perf_counter()
@@ -644,14 +660,40 @@ class KafkaOutput:
             for request in requests:
                 self._partition_cache.pop(request.key, None)
                 request.submit_seconds = time.perf_counter() - request.enqueued_at
-                if error != "PERMANENT_KAFKA_RECORD_TOO_LARGE":
+                if error != "PERMANENT_KAFKA_RECORD_TOO_LARGE" and not isinstance(
+                    exc, _NotEnqueuedError
+                ):
                     # A failed submission can be uncertain after the broker
                     # accepted bytes but before the client obtained a Future.
                     request.native_unknown = True
         return pending, error
 
-    @staticmethod
+    async def _await_confirmation(self, confirmation: asyncio.Future[Any]) -> None:
+        """保留原生 Future 所有权，超时只刷新路由，绝不并发提交副本。"""
+        delay = max(0.1, self._timeout_ms / 1000)
+        while not confirmation.done():
+            done, _ = await asyncio.wait({confirmation}, timeout=delay)
+            if done:
+                break
+            producer = self._producer
+            if producer is not None:
+                self._partition_cache.clear()
+                # 元数据刷新失败也不得丢弃尚未结算的 Future。
+                try:
+                    producer.client.force_metadata_update()
+                except Exception:
+                    logging.getLogger(__name__).exception("Kafka metadata refresh failed")
+                logging.getLogger(__name__).warning(
+                    "Kafka pending confirmation topic=%s workers=%d settlements=%d",
+                    self._topic,
+                    len(self._partition_workers),
+                    len(self._settlements),
+                )
+            delay = min(10.0, delay * 2)
+        await confirmation
+
     async def _settle_group(
+        self,
         requests: list[_KafkaWrite],
         pending: list[_KafkaConfirmation],
         queue_error: str,
@@ -664,7 +706,10 @@ class KafkaOutput:
         try:
             for members, confirmation, submitted_at in pending:
                 try:
-                    await confirmation
+                    if isinstance(confirmation, asyncio.Future):
+                        await self._await_confirmation(confirmation)
+                    else:
+                        await confirmation
                 except Exception as exc:
                     members[0][0].failed_attempts += 1
                     deterministic_size = type(exc).__name__ in (

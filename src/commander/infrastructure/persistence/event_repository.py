@@ -415,7 +415,10 @@ class EventRepository:
                 not result
                 or not result.dispatched_at
                 or not result.completed_at
-                or not result.command.spec.operation_id
+                or (
+                    not result.command.spec.operation_id
+                    and result.command.caller_id != "energy_manager"
+                )
             ):
                 raise RepositoryError("feedback requires a dispatched operation")
             previous = self.feedback(command_id)

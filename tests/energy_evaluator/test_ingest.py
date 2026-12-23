@@ -482,3 +482,54 @@ async def test_transient_input_rebuild_and_conflict_stop() -> None:
             consumer.stop()
             await asyncio.wait_for(task, 0.2)
         assert build.call_count == 2
+
+
+@pytest.mark.parametrize("quality", ["bad", "not_collected"])
+def test_input_gap_restarts_from_fresh_baseline(tmp_path: Path, quality: str) -> None:
+    config = setup_config()
+    device = DeviceSource(
+        "collector",
+        frozenset({"task"}),
+        "dev_" + "b" * 64,
+        "pt_" + "a" * 64,
+        "wind_turbine",
+        POINTS,
+    )
+    feed = prepare(config, {"k": {"wtg_001": device}}, "test")[("c", "topic")]
+    path = tmp_path / "result.db"
+    for start, end in [(0, 35), (35, 70)]:
+        with closing(Ledger(path)) as ledger:
+            handler = Ingestion(
+                Tasks(ledger, config, lambda *_: pytest.fail("unexpected reset")), "h"
+            )
+            for i in range(start, end):
+                t = f"2026-11-25T12:00:{i//10:02d}.{i%10}00Z"
+                points = []
+                for k, (_, unit) in POINTS.items():
+                    q = quality if k == "wind" and i < 50 else "good"
+                    v = 20 if (k == "target" and i >= 55) or (k == "actual" and i >= 57) else 10
+                    points.append(
+                        point_entry(
+                            k,
+                            None if q == "not_collected" else v,
+                            quality=q,
+                            unit=unit,
+                            business_point_id=k,
+                            sample_id=None if q == "not_collected" else f"{k}-{i}",
+                        )
+                    )
+                raw = json.dumps(
+                    build_record(
+                        points,
+                        data_level="business",
+                        batch_id=str(i),
+                        sample_time=t,
+                        publish_time=t,
+                    )
+                ).encode()
+                assert handler.consume(feed, 0, i, b"farm:wtg_001", raw) == i + 1
+            events = list(ledger.db.execute("SELECT id FROM ee_event"))
+            assert len(events) == (2 if end == 70 else 0)
+            assert all(
+                ledger.detail("farm", e[0]).summary.original_verdict == "PASS" for e in events
+            )

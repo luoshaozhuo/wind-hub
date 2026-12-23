@@ -974,7 +974,7 @@ Python 3.12。模块根目录为 `src/web_server/`。`main.py` 负责进程入�
 | GET /admin/runtime/tasks、POST /admin/runtime/tasks | 任务读取或运行权限、风场与意图 | 向所属服务查询或执行启停，定义增删改走项目事务 |
 | POST /trials、POST /trials/{id}/abort、GET /trials/{id} | 调试权限、方案快照、对象与安全确认 | EM 受理、请求中止、查证试验状态 |
 | GET /evaluations、GET /evaluations/{id}、GET /statistics | 评价读取权、范围、时间及对象 | EE 事件列表、详情与统计 |
-| POST /replays、POST /evaluation-deletions、GET /evaluation-tasks、GET /evaluation-operations、GET /evaluation-operations/{key}、POST /evaluation-operations/{key}/cancel | 分别核验查询、重算和删除，取消沿用原操作权限 | 已发布对象范围、操作进度与影响条数 |
+| POST /replays、POST /evaluation-deletions、GET /evaluation-tasks、GET /evaluation-operations、GET /evaluation-operations/{key}、POST /evaluation-operations/{key}/cancel | 授权风场、任务和机组，分别核验查询、重算和删除，取消沿用原操作权限 | 已发布对象范围内的查询、试算、覆盖、删除、进度及取消，返回影响条数 |
 | GET /samples、GET /observations | 历史读取或实时观测权、测点和区间 | Storage.QuerySamples 分页或有界只读观测 |
 | GET /sessions/current | 本人会话 | 返回本人资料、当前授权范围和可用操作，不回显会话凭据 |
 | GET /users、POST /users、PATCH /users/{id} | 管理权限，本人仅修改允许的个人字段 | 账户投影，角色和范围变更撤销旧授权 |

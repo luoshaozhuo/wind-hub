@@ -357,14 +357,30 @@ class DeviceWorker:
                 expected_point_ids=tuple(self.plan.point_table.points),
             )
 
+    @staticmethod
+    def _open_slot(scheduled: float, now: float, interval: float) -> tuple[float, int]:
+        """只跳过已经关闭的周期，保留当前周期原截止时间，不追补历史数据。"""
+        skipped = max(0, int((now - scheduled) / interval))
+        return scheduled + skipped * interval, skipped
+
     async def _poll_loop(self, point_ids: tuple[str, ...]) -> None:
         next_slot = time.monotonic()
         while self.desired_state == "START" and not self._closed:
-            next_slot += self.plan.interval
             started = time.monotonic()
+            next_slot, skipped = self._open_slot(next_slot, started, self.plan.interval)
+            next_slot += self.plan.interval
+            prefix = f"collector.device.{self.plan.device.device_id}.poll."
             cycle_time = datetime.now(UTC)
             if self.telemetry is not None:
+                if skipped:
+                    self.telemetry.increment("collector.poll.skipped_slots", skipped)
+                    self.telemetry.increment(prefix + "skipped_slots", skipped)
                 self.telemetry.increment("collector.poll.executions")
+                self.telemetry.increment(prefix + "executions")
+                self.telemetry.observe_milliseconds(
+                    prefix + "scheduler_deviation_ms",
+                    max(0.0, (started - (next_slot - self.plan.interval)) * 1000),
+                )
                 self.telemetry.observe_milliseconds(
                     "collector.poll.scheduler_deviation_ms",
                     max(0.0, (started - (next_slot - self.plan.interval)) * 1000),
@@ -397,7 +413,6 @@ class DeviceWorker:
                     validate_read_many_results(point_ids, samples)
                 read_finished = time.monotonic()
                 if self.telemetry is not None:
-                    prefix = f"collector.device.{self.plan.device.device_id}.poll."
                     self.telemetry.observe_milliseconds(
                         prefix + "read_ms", (read_finished - started) * 1000
                     )
@@ -405,6 +420,7 @@ class DeviceWorker:
                 if read_finished >= next_slot:
                     if self.telemetry is not None:
                         self.telemetry.increment("collector.poll.late_discarded")
+                        self.telemetry.increment(prefix + "late_discarded")
                     # The data missed its sampling window, but a completed
                     # healthy read still establishes a working session.
                     if any(sample.quality is Quality.GOOD for sample in samples):
@@ -437,14 +453,7 @@ class DeviceWorker:
                         str(exc),
                     )
                 return
-            delay = next_slot - time.monotonic()
-            if delay < 0:
-                slots = int(-delay // self.plan.interval + 1)
-                if self.telemetry is not None:
-                    self.telemetry.increment("collector.poll.skipped_slots", slots)
-                next_slot += slots * self.plan.interval
-                delay = max(0.0, next_slot - time.monotonic())
-            await asyncio.sleep(delay)
+            await asyncio.sleep(max(0.0, next_slot - time.monotonic()))
 
     async def stop(self) -> None:
         self._closed = True

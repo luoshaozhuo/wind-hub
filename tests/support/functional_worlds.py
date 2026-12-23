@@ -7,6 +7,7 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any
 
+from configuration_service.infrastructure.persistence.domain_policy import validate_policies
 from configuration_service.infrastructure.persistence.energy_runtime import assemble_energy_manager
 from configuration_service.infrastructure.persistence.evaluation_runtime import _source
 from configuration_service.infrastructure.persistence.sqlite_repository import ConfigurationReader
@@ -81,7 +82,7 @@ def _evaluation(db: sqlite3.Connection, manager: bool) -> None:
             issuer="wind-hub",
             category="internal",
             region="simulation",
-            source_ref="AR44/ee3.py",
+            source_ref="functional-tracking/v1",
         ),
     )
     rule = config.rules.add(
@@ -244,6 +245,103 @@ def _bind_twin(db: sqlite3.Connection, device: str) -> None:
         )
 
 
+def _feedback(db: sqlite3.Connection, plant: dict[str, Any]) -> None:
+    """隔离仿真专用只读绑定，遥测由物理模型经独立地址送入 Collector。"""
+    signals = []
+    for device, prefix in (("WTG_SIM01", "sim"), ("WTG_ADS_SIM", "ads"), ("WTG_I104_SIM", "i104")):
+        business = prefix + "_demand_feedback"
+        if prefix != "i104":
+            table, group, protocol = (
+                ("modbus_wtg_sim", "wtg_sim", "modbus")
+                if prefix == "sim"
+                else ("int_ads_twin", "int_ads_twin", "ads")
+            )
+            db.execute(
+                "INSERT INTO pt_business_point VALUES(?,'float32','watt','有功目标遥测')",
+                (business,),
+            )
+            db.execute(
+                "INSERT INTO pt_point VALUES(?,?,?,'float32',?,'watt',1,0,'有功目标遥测')",
+                (business, group, protocol, business),
+            )
+            if prefix == "sim":
+                db.execute(
+                    "INSERT INTO pt_point_ext_modbus VALUES(?,?,'input',56,2,1)", (business, group)
+                )
+            else:
+                db.execute(
+                    "INSERT INTO pt_point_ext_ads VALUES(?,?,?,NULL,NULL)",
+                    (business, group, business),
+                )
+            db.execute("INSERT INTO pt_point_group VALUES(?,?,'all')", (business, group))
+            db.execute("INSERT INTO pt_member VALUES(?,?,?)", (table, business, group))
+            (model,) = [d for d in plant["devices"] if d["device_id"] == device]
+            (gateway,) = [g for g in plant["gateways"] if g["device_id"] == device]
+            model["points"].append({"point_id": business, "variable_id": "active_power_setpoint"})
+            gateway["variable_mapping"][business] = business
+        signal = pb.DomainPolicy(
+            id=business,
+            farm_id="simulation",
+            scope="device",
+            object_id=device,
+            kind="signal",
+            name=business,
+            revision=1,
+        )
+        point = "sim_active_power_setpoint__wtg_sim" if prefix == "sim" else "active_power_setpoint"
+        spec = signal.signal_spec
+        spec.role = "feedback:" + point
+        spec.device_id, spec.point, spec.unit, spec.max_skew_ms = device, business, "watt", 1000
+        signals.append(signal)
+    binding = pb.DomainPolicy(
+        id="commander-feedback",
+        farm_id="simulation",
+        scope="farm",
+        object_id="simulation",
+        kind="binding",
+        name="commander-feedback",
+        revision=1,
+        inputs=[s.id for s in signals],
+    )
+    binding.binding_spec.CopyFrom(
+        pb.BindingSpec(
+            resource_id="resource",
+            consumer="commander-main",
+            purpose="command_feedback",
+            access="read",
+        )
+    )
+    for policy in [*signals, binding]:
+        db.execute(
+            "INSERT INTO serv_domain_policy VALUES(?,?,?,?,?,?,1,0,NULL,0,?)",
+            (
+                policy.id,
+                policy.farm_id,
+                policy.scope,
+                policy.object_id,
+                policy.kind,
+                policy.name,
+                policy.SerializeToString(),
+            ),
+        )
+    evidence: dict[str, dict[str, object]] = {}
+    validate_policies(db, evidence=evidence)
+    for signal in signals:
+        proof = evidence[signal.id]
+        if proof["direction"] != "read" or proof["point"] != signal.id or proof["unit"] != "watt":
+            raise ValueError("unexpected simulation feedback mapping")
+        signal.signal_spec.approved_digest = str(proof["digest"])
+        signal.signal_spec.reviewer_id = "simulation-fixture-only"
+        signal.signal_spec.reviewed_ms = 1
+    for policy in [*signals, binding]:
+        policy.enabled = True
+        db.execute(
+            "UPDATE serv_domain_policy SET enabled=1,payload=? WHERE id=?",
+            (policy.SerializeToString(), policy.id),
+        )
+    validate_policies(db)
+
+
 def _plant(db: sqlite3.Connection, manager: bool) -> None:
     if manager:
         _install(
@@ -293,6 +391,7 @@ def _plant(db: sqlite3.Connection, manager: bool) -> None:
             )
             _bind_twin(db, device)
     if manager:
+        _feedback(db, plant)
         db.execute(
             "UPDATE task_data_generator SET scenario=? WHERE id=?", (json.dumps(plant), _PHYSICAL)
         )

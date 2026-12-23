@@ -215,7 +215,18 @@ async def test_history_replay(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "missing", ["", "coverage", "feedback", "revision", "ambiguous", "foreign"]
+    "missing",
+    [
+        "",
+        "coverage",
+        "feedback",
+        "revision",
+        "ambiguous",
+        "foreign",
+        "stale_reply",
+        "same_time",
+        "ordinary",
+    ],
 )
 def test_archived_control_requires_unique_evidence(
     missing: str, monkeypatch: pytest.MonkeyPatch
@@ -258,6 +269,13 @@ def test_archived_control_requires_unique_evidence(
             trial_id="trial",
             round_no=1,
         )
+        if missing == "ordinary":
+            row.ClearField("trial_id")
+            row.ClearField("round_no")
+        if stage == "feedback" and missing == "stale_reply":
+            row.config_hash = "old"
+        if stage == "feedback" and missing == "same_time":
+            row.source_ns = 440000000
         rows.append(row)
         if missing == "ambiguous" and stage == "dispatch":
             rows.append(row)
@@ -279,7 +297,10 @@ def test_archived_control_requires_unique_evidence(
             reader.attach_control(fact, "rev", 0)
         return
     reader.attach_control(fact, "rev", 0)
-    if missing:
+    if missing == "ordinary":
+        assert not summary.trial_id and list(fact.detail.command_ids) == ["command"]
+        stub.QueryCoverage.assert_called_once()
+    elif missing:
         assert not summary.trial_id and not fact.detail.command_ids
         assert fact.detail.timing_evidence[0].quality == "unavailable"
     else:

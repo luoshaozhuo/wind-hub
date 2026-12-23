@@ -335,3 +335,61 @@ def test_partition_cache_is_an_ordered_dict() -> None:
     # The LRU structure used by write_encoded_batch remains an OrderedDict.
     output = _output()
     assert isinstance(output._partition_cache, OrderedDict)  # noqa: SLF001
+
+
+@pytest.mark.asyncio
+async def test_prequeue_timeout_is_not_a_native_confirmation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unittest.mock import AsyncMock
+
+    from aiokafka.errors import KafkaTimeoutError
+
+    producer = _BatchProducer()
+    _patch_producer(monkeypatch, producer)
+    writer = _output()
+    await writer.open()
+    original = producer.send_batch
+    try:
+        monkeypatch.setattr(producer, "send_batch", AsyncMock(side_effect=KafkaTimeoutError()))
+        outcome = await writer.write_encoded_batch((b"a",), key=b"dev", stripe=1)
+        assert outcome.error and not outcome.delivered and not outcome.native_unknown
+        result = asyncio.get_running_loop().create_future()
+        result.set_exception(KafkaTimeoutError())
+        monkeypatch.setattr(producer, "send_batch", AsyncMock(return_value=result))
+        outcome = await writer.write_encoded_batch((b"b",), key=b"dev", stripe=1)
+        assert outcome.native_unknown and not outcome.delivered
+    finally:
+        monkeypatch.setattr(producer, "send_batch", original)
+        await writer.close()
+
+
+@pytest.mark.asyncio
+async def test_owned_late_confirmation_refreshes_route_without_resubmit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unittest.mock import AsyncMock, Mock
+
+    producer = _BatchProducer()
+    _patch_producer(monkeypatch, producer)
+    writer = KafkaOutput(servers=["localhost:9092"], topic=TOPIC, timeout_ms=100)
+    await writer.open()
+    future = asyncio.get_running_loop().create_future()
+    submitted = AsyncMock(return_value=future)
+    refreshed = asyncio.Event()
+    monkeypatch.setattr(producer, "send_batch", submitted)
+    monkeypatch.setattr(
+        producer.client, "force_metadata_update", Mock(side_effect=refreshed.set), raising=False
+    )
+    task = asyncio.create_task(writer.write_encoded_batch((b"data",), key=b"d", stripe=1))
+    try:
+        await asyncio.wait_for(refreshed.wait(), 2)
+        assert not task.done() and not future.cancelled()
+        future.set_result(None)
+        result = await asyncio.wait_for(task, 2)
+        assert result.delivered == (0,) and not result.native_unknown
+        submitted.assert_awaited_once()
+    finally:
+        if not future.done():
+            future.set_result(None)
+        await writer.close()
