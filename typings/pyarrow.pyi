@@ -1,5 +1,6 @@
 from collections.abc import Mapping
 from contextlib import AbstractContextManager
+from types import TracebackType
 from typing import Any, BinaryIO
 
 class Schema:
@@ -19,6 +20,13 @@ class BufferOutputStream:
     def getvalue(self) -> Buffer: ...
 
 class RecordBatchWriter(AbstractContextManager["RecordBatchWriter"]):
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+        /,
+    ) -> None: ...
     def write_table(self, table: Table) -> None: ...
 
 class RecordBatchStreamReader:

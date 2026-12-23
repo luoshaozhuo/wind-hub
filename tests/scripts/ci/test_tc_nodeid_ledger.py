@@ -99,6 +99,12 @@ LEDGER: dict[str, tuple[str, ...]] = {
         "tests/cli/deployment/test_network_commands.py::test_unauthorized_targets_never_open_a_socket",
         "tests/cli/deployment/test_network_commands.py::test_authorized_loopback_connect_then_refusal",
         "tests/cli/deployment/test_network_commands.py::test_timeout_cancels_pending_connector",
+        "tests/cli/deployment/test_network_commands.py::test_registered_service_health",
+        *(
+            "tests/cli/deployment/test_network_commands.py"
+            f"::test_health_refuses_out_of_policy_batch_before_io[options{index}]"
+            for index in range(4)
+        ),
     ),
     "CMD-TC-03": (
         "tests/commander/execution/test_cli_receipt.py"

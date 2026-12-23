@@ -1,0 +1,178 @@
+原键	设计书	当前行	原审查范围	当前OpenAPI方法与路径	行为验证
+CLI.1-3.311	docs/design/CLI_软件设计_v2_27.md	311	命令与说明同列	不适用	待独立业务验证
+CLI.1-3.312	docs/design/CLI_软件设计_v2_27.md	312	命令与说明同列	不适用	待独立业务验证
+CLI.1-3.313	docs/design/CLI_软件设计_v2_27.md	313	命令与说明同列	不适用	待独立业务验证
+CLI.1-3.314	docs/design/CLI_软件设计_v2_27.md	314	命令与说明同列	不适用	待独立业务验证
+CLI.1-9.442	docs/design/CLI_软件设计_v2_27.md	442	命令与说明同列	不适用	待独立业务验证
+CLI.1-9.443	docs/design/CLI_软件设计_v2_27.md	443	命令与说明同列	不适用	待独立业务验证
+CLI.1-9.444	docs/design/CLI_软件设计_v2_27.md	444	命令与说明同列	不适用	待独立业务验证
+CLI.1-9.445	docs/design/CLI_软件设计_v2_27.md	445	命令与说明同列	不适用	待独立业务验证
+CLI.1-9.446	docs/design/CLI_软件设计_v2_27.md	446	命令与说明同列	不适用	待独立业务验证
+CLI.1-9.447	docs/design/CLI_软件设计_v2_27.md	447	命令与说明同列	不适用	待独立业务验证
+CLI.1-16.679	docs/design/CLI_软件设计_v2_27.md	679	命令与说明同列	不适用	待独立业务验证
+CLI.1-16.680	docs/design/CLI_软件设计_v2_27.md	680	命令与说明同列	不适用	待独立业务验证
+CLI.1-16.681	docs/design/CLI_软件设计_v2_27.md	681	命令与说明同列	不适用	待独立业务验证
+CLI.1-16.682	docs/design/CLI_软件设计_v2_27.md	682	命令与说明同列	不适用	待独立业务验证
+CLI.1-16.683	docs/design/CLI_软件设计_v2_27.md	683	命令与说明同列	不适用	待独立业务验证
+CLI.1-22.844	docs/design/CLI_软件设计_v2_27.md	844	命令与说明同列	不适用	待独立业务验证
+CLI.1-22.845	docs/design/CLI_软件设计_v2_27.md	845	命令与说明同列	不适用	待独立业务验证
+CLI.1-22.846	docs/design/CLI_软件设计_v2_27.md	846	命令与说明同列	不适用	待独立业务验证
+CLI.1-22.847	docs/design/CLI_软件设计_v2_27.md	847	命令与说明同列	不适用	待独立业务验证
+CLI.1-23.855	docs/design/CLI_软件设计_v2_27.md	855	命令与说明同列	不适用	待独立业务验证
+CLI.1-23.856	docs/design/CLI_软件设计_v2_27.md	856	命令与说明同列	不适用	待独立业务验证
+CLI.1-23.857	docs/design/CLI_软件设计_v2_27.md	857	命令与说明同列	不适用	待独立业务验证
+CLI.1-23.858	docs/design/CLI_软件设计_v2_27.md	858	命令与说明同列	不适用	待独立业务验证
+CLI.1-23.859	docs/design/CLI_软件设计_v2_27.md	859	命令与说明同列	不适用	待独立业务验证
+CLI.1-23.860	docs/design/CLI_软件设计_v2_27.md	860	命令与说明同列	不适用	待独立业务验证
+CLI.1-23.861	docs/design/CLI_软件设计_v2_27.md	861	命令与说明同列	不适用	待独立业务验证
+CLI.1-23.862	docs/design/CLI_软件设计_v2_27.md	862	命令与说明同列	不适用	待独立业务验证
+CLI.1-23.863	docs/design/CLI_软件设计_v2_27.md	863	命令与说明同列	不适用	待独立业务验证
+CLI.health	docs/design/CLI_软件设计_v2_27.md	973	仅当前 UID 登记端点，现场探测未授权	不适用	待独立业务验证
+CLI.1-28.971	docs/design/CLI_软件设计_v2_27.md	971	命令与说明同列	不适用	待独立业务验证
+CLI.1-28.972	docs/design/CLI_软件设计_v2_27.md	972	命令与说明同列	不适用	待独立业务验证
+CLI.1-28.973	docs/design/CLI_软件设计_v2_27.md	974	命令与说明同列	不适用	待独立业务验证
+Core.CORE-UC-01	docs/design/Core_软件设计_v2_21.md	4066	Python 3.11→3.12，负载和计量保持，专项暂缓	不适用	待独立业务验证
+WebApp.355.—	docs/design/Web_App_页面设计规范_v1_2.md	355	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.356.—	docs/design/Web_App_页面设计规范_v1_2.md	356	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.357.—	docs/design/Web_App_页面设计规范_v1_2.md	357	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.358.—	docs/design/Web_App_页面设计规范_v1_2.md	358	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.359.—	docs/design/Web_App_页面设计规范_v1_2.md	359	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.360.—	docs/design/Web_App_页面设计规范_v1_2.md	360	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.361.—	docs/design/Web_App_页面设计规范_v1_2.md	361	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.362.—	docs/design/Web_App_页面设计规范_v1_2.md	362	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.363.—	docs/design/Web_App_页面设计规范_v1_2.md	363	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.364.—	docs/design/Web_App_页面设计规范_v1_2.md	364	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.365.—	docs/design/Web_App_页面设计规范_v1_2.md	365	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.366.—	docs/design/Web_App_页面设计规范_v1_2.md	366	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.367.—	docs/design/Web_App_页面设计规范_v1_2.md	367	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.368.全场控制	docs/design/Web_App_页面设计规范_v1_2.md	368	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.368.单机控制	docs/design/Web_App_页面设计规范_v1_2.md	368	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.369.—	docs/design/Web_App_页面设计规范_v1_2.md	369	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.370.试验管理	docs/design/Web_App_页面设计规范_v1_2.md	370	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.370.单机响应	docs/design/Web_App_页面设计规范_v1_2.md	370	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.370.群控响应	docs/design/Web_App_页面设计规范_v1_2.md	370	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.370.控制时序	docs/design/Web_App_页面设计规范_v1_2.md	370	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.370.参数整定	docs/design/Web_App_页面设计规范_v1_2.md	370	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.370.试验记录	docs/design/Web_App_页面设计规范_v1_2.md	370	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.371.评价总览	docs/design/Web_App_页面设计规范_v1_2.md	371	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.371.响应评价	docs/design/Web_App_页面设计规范_v1_2.md	371	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.371.持续运行评价	docs/design/Web_App_页面设计规范_v1_2.md	371	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.371.性能分析	docs/design/Web_App_页面设计规范_v1_2.md	371	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.371.考核与归因	docs/design/Web_App_页面设计规范_v1_2.md	371	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.371.评价规则	docs/design/Web_App_页面设计规范_v1_2.md	371	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.372.实时数据	docs/design/Web_App_页面设计规范_v1_2.md	372	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.372.历史数据	docs/design/Web_App_页面设计规范_v1_2.md	372	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.373.时频域分析	docs/design/Web_App_页面设计规范_v1_2.md	373	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.373.概率统计	docs/design/Web_App_页面设计规范_v1_2.md	373	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.373.系统辨识	docs/design/Web_App_页面设计规范_v1_2.md	373	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.373.关联分析	docs/design/Web_App_页面设计规范_v1_2.md	373	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.373.判别与回归	docs/design/Web_App_页面设计规范_v1_2.md	373	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.373.降维聚类	docs/design/Web_App_页面设计规范_v1_2.md	373	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.374.—	docs/design/Web_App_页面设计规范_v1_2.md	374	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.375.—	docs/design/Web_App_页面设计规范_v1_2.md	375	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.376.—	docs/design/Web_App_页面设计规范_v1_2.md	376	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.377.—	docs/design/Web_App_页面设计规范_v1_2.md	377	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.378.工况分组	docs/design/Web_App_页面设计规范_v1_2.md	378	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.378.载荷谱	docs/design/Web_App_页面设计规范_v1_2.md	378	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.379.—	docs/design/Web_App_页面设计规范_v1_2.md	379	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.380.—	docs/design/Web_App_页面设计规范_v1_2.md	380	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.381.—	docs/design/Web_App_页面设计规范_v1_2.md	381	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.382.—	docs/design/Web_App_页面设计规范_v1_2.md	382	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.383.—	docs/design/Web_App_页面设计规范_v1_2.md	383	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.384.—	docs/design/Web_App_页面设计规范_v1_2.md	384	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.385.—	docs/design/Web_App_页面设计规范_v1_2.md	385	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.386.应用部署	docs/design/Web_App_页面设计规范_v1_2.md	386	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.386.链路设置	docs/design/Web_App_页面设计规范_v1_2.md	386	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.386.服务配置	docs/design/Web_App_页面设计规范_v1_2.md	386	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.387.项目设定	docs/design/Web_App_页面设计规范_v1_2.md	387	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.387.配置关系图	docs/design/Web_App_页面设计规范_v1_2.md	387	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.388.采集任务	docs/design/Web_App_页面设计规范_v1_2.md	388	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.388.分发任务	docs/design/Web_App_页面设计规范_v1_2.md	388	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.388.网关任务	docs/design/Web_App_页面设计规范_v1_2.md	388	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.388.指令任务	docs/design/Web_App_页面设计规范_v1_2.md	388	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.388.数据生成任务	docs/design/Web_App_页面设计规范_v1_2.md	388	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.389.主机探测	docs/design/Web_App_页面设计规范_v1_2.md	389	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.389.端口探测	docs/design/Web_App_页面设计规范_v1_2.md	389	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.389.协议测试	docs/design/Web_App_页面设计规范_v1_2.md	389	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.389.运行日志	docs/design/Web_App_页面设计规范_v1_2.md	389	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.390.数据资产	docs/design/Web_App_页面设计规范_v1_2.md	390	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.390.数据质量	docs/design/Web_App_页面设计规范_v1_2.md	390	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.390.数据血缘	docs/design/Web_App_页面设计规范_v1_2.md	390	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.390.数据审计	docs/design/Web_App_页面设计规范_v1_2.md	390	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.391.—	docs/design/Web_App_页面设计规范_v1_2.md	391	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebApp.392.—	docs/design/Web_App_页面设计规范_v1_2.md	392	父级、子入口及适用范围匹配	不适用	待独立业务验证
+WebServer.POST /sessions	docs/design/Web_Server_软件设计_v1_2.md	963	方法路径、权限输入及输出原文匹配	POST /api/v1/sessions	待独立业务验证
+WebServer.DELETE /sessions/current	docs/design/Web_Server_软件设计_v1_2.md	963	方法路径、权限输入及输出原文匹配	DELETE /api/v1/sessions/current	待独立业务验证
+WebServer.GET /project	docs/design/Web_Server_软件设计_v1_2.md	964	方法路径、权限输入及输出原文匹配	GET /api/v1/project	待独立业务验证
+WebServer.GET /project/dictionary/{kind}	docs/design/Web_Server_软件设计_v1_2.md	964	方法路径、权限输入及输出原文匹配	GET /api/v1/project/dictionary/{kind}	待独立业务验证
+WebServer.GET /project/resources/{kind}	docs/design/Web_Server_软件设计_v1_2.md	964	方法路径、权限输入及输出原文匹配	GET /api/v1/project/resources/{kind}	待独立业务验证
+WebServer.PUT /sessions/current/farm	docs/design/Web_Server_软件设计_v1_2.md	965	方法路径、权限输入及输出原文匹配	PUT /api/v1/sessions/current/farm	待独立业务验证
+WebServer.POST /confirmations	docs/design/Web_Server_软件设计_v1_2.md	966	方法路径、权限输入及输出原文匹配	POST /api/v1/confirmations	待独立业务验证
+WebServer.POST /admin/farms	docs/design/Web_Server_软件设计_v1_2.md	967	方法路径、权限输入及输出原文匹配	POST /api/v1/admin/farms	待独立业务验证
+WebServer.POST /project/changes	docs/design/Web_Server_软件设计_v1_2.md	968	方法路径、权限输入及输出原文匹配	POST /api/v1/project/changes	待独立业务验证
+WebServer.GET /project/backup	docs/design/Web_Server_软件设计_v1_2.md	969	方法路径、权限输入及输出原文匹配	GET /api/v1/project/backup	待独立业务验证
+WebServer.POST /project/imports	docs/design/Web_Server_软件设计_v1_2.md	969	方法路径、权限输入及输出原文匹配	POST /api/v1/project/imports	待独立业务验证
+WebServer.POST /project/import	docs/design/Web_Server_软件设计_v1_2.md	969	方法路径、权限输入及输出原文匹配	POST /api/v1/project/import	待独立业务验证
+WebServer.POST /publications	docs/design/Web_Server_软件设计_v1_2.md	970	方法路径、权限输入及输出原文匹配	POST /api/v1/publications	待独立业务验证
+WebServer.POST /publications/{id}/reload	docs/design/Web_Server_软件设计_v1_2.md	971	路径参数异名 /api/v1/publications/{key}/reload	POST /api/v1/publications/{key}/reload	待独立业务验证
+WebServer.GET /publications/{id}	docs/design/Web_Server_软件设计_v1_2.md	971	路径参数异名 /api/v1/publications/{key}	GET /api/v1/publications/{key}	待独立业务验证
+WebServer.GET /deployment	docs/design/Web_Server_软件设计_v1_2.md	972	方法路径、权限输入及输出原文匹配	GET /api/v1/deployment	待独立业务验证
+WebServer.POST /deployment/plans	docs/design/Web_Server_软件设计_v1_2.md	972	方法路径、权限输入及输出原文匹配	POST /api/v1/deployment/plans	待独立业务验证
+WebServer.POST /deployment/actions	docs/design/Web_Server_软件设计_v1_2.md	973	方法路径、权限输入及输出原文匹配	POST /api/v1/deployment/actions	待独立业务验证
+WebServer.GET /admin/runtime/tasks	docs/design/Web_Server_软件设计_v1_2.md	974	方法路径、权限输入及输出原文匹配	GET /api/v1/admin/runtime/tasks	待独立业务验证
+WebServer.POST /admin/runtime/tasks	docs/design/Web_Server_软件设计_v1_2.md	974	方法路径、权限输入及输出原文匹配	POST /api/v1/admin/runtime/tasks	待独立业务验证
+WebServer.POST /trials	docs/design/Web_Server_软件设计_v1_2.md	975	方法路径、权限输入及输出原文匹配	POST /api/v1/trials	待独立业务验证
+WebServer.POST /trials/{id}/abort	docs/design/Web_Server_软件设计_v1_2.md	975	路径参数异名 /api/v1/trials/{trial}/abort	POST /api/v1/trials/{trial}/abort	待独立业务验证
+WebServer.GET /trials/{id}	docs/design/Web_Server_软件设计_v1_2.md	975	路径参数异名 /api/v1/trials/{trial}	GET /api/v1/trials/{trial}	待独立业务验证
+WebServer.GET /evaluations	docs/design/Web_Server_软件设计_v1_2.md	976	方法路径、权限输入及输出原文匹配	GET /api/v1/evaluations	待独立业务验证
+WebServer.GET /evaluations/{id}	docs/design/Web_Server_软件设计_v1_2.md	976	路径参数异名 /api/v1/evaluations/{key}	GET /api/v1/evaluations/{key}	待独立业务验证
+WebServer.GET /statistics	docs/design/Web_Server_软件设计_v1_2.md	976	方法路径、权限输入及输出原文匹配	GET /api/v1/statistics	待独立业务验证
+WebServer.POST /replays	docs/design/Web_Server_软件设计_v1_2.md	977	已发布对象限定，分权，取消继承原权限，补影响条数	POST /api/v1/replays	待独立业务验证
+WebServer.POST /evaluation-deletions	docs/design/Web_Server_软件设计_v1_2.md	977	已发布对象限定，分权，取消继承原权限，补影响条数	POST /api/v1/evaluation-deletions	待独立业务验证
+WebServer.GET /evaluation-tasks	docs/design/Web_Server_软件设计_v1_2.md	977	已发布对象限定，分权，取消继承原权限，补影响条数	GET /api/v1/evaluation-tasks	待独立业务验证
+WebServer.GET /evaluation-operations	docs/design/Web_Server_软件设计_v1_2.md	977	已发布对象限定，分权，取消继承原权限，补影响条数	GET /api/v1/evaluation-operations	待独立业务验证
+WebServer.GET /evaluation-operations/{key}	docs/design/Web_Server_软件设计_v1_2.md	977	已发布对象限定，分权，取消继承原权限，补影响条数	GET /api/v1/evaluation-operations/{key}	待独立业务验证
+WebServer.POST /evaluation-operations/{key}/cancel	docs/design/Web_Server_软件设计_v1_2.md	977	已发布对象限定，分权，取消继承原权限，补影响条数	POST /api/v1/evaluation-operations/{key}/cancel	待独立业务验证
+WebServer.GET /samples	docs/design/Web_Server_软件设计_v1_2.md	978	方法路径、权限输入及输出原文匹配	GET /api/v1/samples	待独立业务验证
+WebServer.GET /observations	docs/design/Web_Server_软件设计_v1_2.md	978	方法路径、权限输入及输出原文匹配	GET /api/v1/observations	待独立业务验证
+WebServer.GET /sessions/current	docs/design/Web_Server_软件设计_v1_2.md	979	方法路径、权限输入及输出原文匹配	GET /api/v1/sessions/current	待独立业务验证
+WebServer.GET /users	docs/design/Web_Server_软件设计_v1_2.md	980	方法路径、权限输入及输出原文匹配	GET /api/v1/users	待独立业务验证
+WebServer.POST /users	docs/design/Web_Server_软件设计_v1_2.md	980	方法路径、权限输入及输出原文匹配	POST /api/v1/users	待独立业务验证
+WebServer.PATCH /users/{id}	docs/design/Web_Server_软件设计_v1_2.md	980	路径参数异名 /api/v1/users/{uid}	PATCH /api/v1/users/{uid}	待独立业务验证
+WebServer.GET /audit	docs/design/Web_Server_软件设计_v1_2.md	981	方法路径、权限输入及输出原文匹配	GET /api/v1/audit	待独立业务验证
+WebServer.POST /audit/exports	docs/design/Web_Server_软件设计_v1_2.md	981	方法路径、权限输入及输出原文匹配	POST /api/v1/audit/exports	待独立业务验证
+WebServer.GET /audit/exports/{id}	docs/design/Web_Server_软件设计_v1_2.md	981	路径参数异名 /api/v1/audit/exports/{key}	GET /api/v1/audit/exports/{key}	待独立业务验证
+WebServer.GET /operations/{id}	docs/design/Web_Server_软件设计_v1_2.md	981	路径参数异名 /api/v1/operations/{key}	GET /api/v1/operations/{key}	待独立业务验证
+WebServer.POST /diagnostics	docs/design/Web_Server_软件设计_v1_2.md	982	方法路径、权限输入及输出原文匹配	POST /api/v1/diagnostics	待独立业务验证
+WebServer.GET /assets	docs/design/Web_Server_软件设计_v1_2.md	982	方法路径、权限输入及输出原文匹配	GET /api/v1/assets	待独立业务验证
+WebServer.GET /monitor	docs/design/Web_Server_软件设计_v1_2.md	1013	方法路径、权限输入及输出原文匹配	GET /api/v1/monitor	待独立业务验证
+WebServer.GET /devices/{id}	docs/design/Web_Server_软件设计_v1_2.md	1013	路径参数异名 /api/v1/devices/{device}	GET /api/v1/devices/{device}	待独立业务验证
+WebServer.GET /alarms	docs/design/Web_Server_软件设计_v1_2.md	1014	方法路径、权限输入及输出原文匹配	GET /api/v1/alarms	待独立业务验证
+WebServer.GET /faults	docs/design/Web_Server_软件设计_v1_2.md	1014	方法路径、权限输入及输出原文匹配	GET /api/v1/faults	待独立业务验证
+WebServer.GET /alarms/{id}	docs/design/Web_Server_软件设计_v1_2.md	1014	路径参数异名 /api/v1/alarms/{key}	GET /api/v1/alarms/{key}	待独立业务验证
+WebServer.POST /alarms/{id}/ack	docs/design/Web_Server_软件设计_v1_2.md	1015	路径参数异名 /api/v1/alarms/{key}/ack	POST /api/v1/alarms/{key}/ack	待独立业务验证
+WebServer.GET /recordings/{id}	docs/design/Web_Server_软件设计_v1_2.md	1016	路径参数异名 /api/v1/recordings/{key}	GET /api/v1/recordings/{key}	待独立业务验证
+WebServer.GET /files/{id}	docs/design/Web_Server_软件设计_v1_2.md	1016	路径参数异名 /api/v1/files/{key}	GET /api/v1/files/{key}	待独立业务验证
+WebServer.POST /commands	docs/design/Web_Server_软件设计_v1_2.md	1017	方法路径、权限输入及输出原文匹配	POST /api/v1/commands	待独立业务验证
+WebServer.GET /commands/{id}	docs/design/Web_Server_软件设计_v1_2.md	1017	路径参数异名 /api/v1/commands/{key}	GET /api/v1/commands/{key}	待独立业务验证
+WebServer.GET /energy	docs/design/Web_Server_软件设计_v1_2.md	1018	方法路径、权限输入及输出原文匹配	GET /api/v1/energy	待独立业务验证
+WebServer.POST /energy/enable	docs/design/Web_Server_软件设计_v1_2.md	1018	方法路径、权限输入及输出原文匹配	POST /api/v1/energy/enable	待独立业务验证
+WebServer.POST /energy/target	docs/design/Web_Server_软件设计_v1_2.md	1018	方法路径、权限输入及输出原文匹配	POST /api/v1/energy/target	待独立业务验证
+WebServer.GET /trials	docs/design/Web_Server_软件设计_v1_2.md	1019	方法路径、权限输入及输出原文匹配	GET /api/v1/trials	待独立业务验证
+WebServer.GET /trials/{id}/rounds	docs/design/Web_Server_软件设计_v1_2.md	1019	路径参数异名 /api/v1/trials/{trial}/rounds	GET /api/v1/trials/{trial}/rounds	待独立业务验证
+WebServer.GET /control/history	docs/design/Web_Server_软件设计_v1_2.md	1019	方法路径、权限输入及输出原文匹配	GET /api/v1/control/history	待独立业务验证
+WebServer.GET /analysis/plans	docs/design/Web_Server_软件设计_v1_2.md	1020	方法路径、权限输入及输出原文匹配	GET /api/v1/analysis/plans	待独立业务验证
+WebServer.POST /analysis/plans	docs/design/Web_Server_软件设计_v1_2.md	1020	方法路径、权限输入及输出原文匹配	POST /api/v1/analysis/plans	待独立业务验证
+WebServer.POST /analysis/jobs	docs/design/Web_Server_软件设计_v1_2.md	1021	方法路径、权限输入及输出原文匹配	POST /api/v1/analysis/jobs	待独立业务验证
+WebServer.GET /analysis/jobs/{id}	docs/design/Web_Server_软件设计_v1_2.md	1021	路径参数异名 /api/v1/analysis/jobs/{key}	GET /api/v1/analysis/jobs/{key}	待独立业务验证
+WebServer.POST /analysis/jobs/{id}/cancel	docs/design/Web_Server_软件设计_v1_2.md	1021	路径参数异名 /api/v1/analysis/jobs/{key}/cancel	POST /api/v1/analysis/jobs/{key}/cancel	待独立业务验证
+WebServer.GET /quality	docs/design/Web_Server_软件设计_v1_2.md	1022	方法路径、权限输入及输出原文匹配	GET /api/v1/quality	待独立业务验证
+WebServer.GET /lineage	docs/design/Web_Server_软件设计_v1_2.md	1022	方法路径、权限输入及输出原文匹配	GET /api/v1/lineage	待独立业务验证
+WebServer.POST /exports	docs/design/Web_Server_软件设计_v1_2.md	1023	方法路径、权限输入及输出原文匹配	POST /api/v1/exports	待独立业务验证
+WebServer.GET /exports/{id}	docs/design/Web_Server_软件设计_v1_2.md	1023	路径参数异名 /api/v1/exports/{key}	GET /api/v1/exports/{key}	待独立业务验证
+WebServer.GET /logs	docs/design/Web_Server_软件设计_v1_2.md	1024	方法路径、权限输入及输出原文匹配	GET /api/v1/logs	待独立业务验证
+WebServer.GET /diagnostics/{id}	docs/design/Web_Server_软件设计_v1_2.md	1024	路径参数异名 /api/v1/diagnostics/{key}	GET /api/v1/diagnostics/{key}	待独立业务验证
+WebServer.GET /roles	docs/design/Web_Server_软件设计_v1_2.md	1025	方法路径、权限输入及输出原文匹配	GET /api/v1/roles	待独立业务验证
+WebServer.PUT /users/{id}/roles	docs/design/Web_Server_软件设计_v1_2.md	1025	路径参数异名 /api/v1/users/{uid}/roles	PUT /api/v1/users/{uid}/roles	待独立业务验证
+WebServer.PATCH /sessions/current/preferences	docs/design/Web_Server_软件设计_v1_2.md	1026	方法路径、权限输入及输出原文匹配	PATCH /api/v1/sessions/current/preferences	待独立业务验证
+ARCH-10	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	541	R3 改称重构前冻结基线，六项比较保持，未见本轮等价实测	不适用	待独立业务验证
