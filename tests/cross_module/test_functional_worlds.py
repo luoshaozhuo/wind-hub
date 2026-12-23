@@ -268,7 +268,7 @@ async def test_automatic_feedback_uses_independent_simulated_telemetry(
     current = await fetch(bootstrap, pb.SERVICE_COMMANDER)
     guard = await load_operations(bootstrap, current, simulation_plan(root), ("sink-main",))
     assert len(guard.sources) == 3
-    samples = {}
+    samples: dict[str, bytes] = {}
 
     async def read(self, keys):
         return [samples[k] for k in keys]
@@ -317,17 +317,22 @@ def test_ee_task_controls_require_independent_capability_and_binding(
 ) -> None:
     from types import SimpleNamespace
 
+    from fastapi import FastAPI, Request
+
     from contracts import energy_evaluator_pb2 as ee
     from web_server.infrastructure.adapters.inbound import runtime
+    from web_server.infrastructure.persistence.workspace import business_hash
 
     root = tmp_path / "world"
     prepare(root, manager=True)
     path = root / "configuration.sqlite3"
     binding = json.loads((root / "web-ee-binding.json").read_text())
     config = {"bindings": {"simulation": [binding]}}
-    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(config=config)))
+    app = FastAPI()
+    app.state.config = config
+    request = Request({"type": "http", "app": app})
     methods = ["GetTaskState"]
-    status = SimpleNamespace(runtime_state=2, config_hash=runtime.business_hash(path))
+    status = SimpleNamespace(runtime_state=2, config_hash=business_hash(path))
 
     def call(target, method, *args, **kwargs):
         if method == "GetServiceStatus":
