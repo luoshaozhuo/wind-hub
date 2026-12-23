@@ -64,7 +64,7 @@ class _StatementProbe:
 
     def bind(self, params: list[object]) -> None:
         self.bound_devices.append(len(params))
-        self.real.bind(params)
+        self.real.bind(params[:1] if self.driver.partial_bind else params)
 
     def execute(self) -> int:
         hook = self.driver.execute_hook
@@ -87,6 +87,10 @@ class _ConnectionProbe:
         self.close_count = 0
 
     def query(self, sql: str) -> Any:
+        if "WHERE ts IN (" in sql:
+            self.driver.readback_attempts += 1
+            if self.driver.readback_unavailable:
+                raise OSError("injected readback outage")
         return self.real.query(sql)
 
     def execute(self, sql: str) -> int:
@@ -110,6 +114,9 @@ class _DriverProbe:
         self.real = real
         self.connections: list[_ConnectionProbe] = []
         self.statements: list[_StatementProbe] = []
+        self.partial_bind = False
+        self.readback_unavailable = False
+        self.readback_attempts = 0
         self.execute_hook: Callable[[_StatementProbe], int] | None = None
 
     def connect(self, **kwargs: object) -> _ConnectionProbe:
@@ -879,6 +886,27 @@ async def test_execute_timeout_fences_all_tables_without_offset_and_cleans_conne
 async def test_partial_success_after_real_execute_is_unknown_and_not_committed(
     stack: R5Stack, driver: _DriverProbe, tmp_path: Path
 ) -> None:
+    # 仅首台真正写入。另一台缺行时，不能按已写入的前缀释放位点。
+    driver.partial_bind = True
+    await _verify_lost_receipt(stack, driver, tmp_path)
+
+
+async def test_complete_execute_without_readback_stays_fenced(
+    stack: R5Stack, driver: _DriverProbe, tmp_path: Path
+) -> None:
+    driver.readback_unavailable = True
+    await _verify_lost_receipt(stack, driver, tmp_path)
+    assert driver.readback_attempts == 4
+
+
+async def test_complete_execute_with_exact_readback_commits_once(
+    stack: R5Stack, driver: _DriverProbe, tmp_path: Path
+) -> None:
+    await _verify_lost_receipt(stack, driver, tmp_path)
+    assert driver.readback_attempts == 2
+
+
+async def _verify_lost_receipt(stack: R5Stack, driver: _DriverProbe, tmp_path: Path) -> None:
     suffix = uuid.uuid4().hex
     schema = _schema(suffix, "partial_success")
     farm = f"farm-{suffix}"
@@ -892,38 +920,62 @@ async def test_partial_success_after_real_execute_is_unknown_and_not_committed(
         driver.execute_hook = persist_then_fail
         offsets = _ObservedOffsets()
         devices = ("wtg001", "wtg002")
-        with pytest.raises(IngestionBlockedError):
-            await environment.service.process(
-                generation=offsets.generation,
-                offsets=offsets,
-                records=[
-                    _record(
-                        schema,
-                        farm=farm,
-                        device=device,
-                        offset=index,
-                        timestamp_us=SAMPLE_TIME_US + index,
-                        base=10_000 + index,
-                    )
-                    for index, device in enumerate(devices)
-                ],
+        records = [
+            _record(
+                schema,
+                farm=farm,
+                device=device,
+                offset=index,
+                timestamp_us=SAMPLE_TIME_US + index,
+                base=10_000 + index,
             )
-        assert offsets.next_commit_offset == 0
-        assert offsets.confirmations == []
-        assert environment.metrics.snapshot().write_unknown == 1
-        assert environment.evidence.blocks[0][3] == "TDENGINE_WIDE_IO_UNKNOWN: OSError"
-        for device in devices:
-            rows = stack.tdengine_sql(
-                f"SELECT COUNT(*) FROM {schema.database_name(farm)}.{schema.subtable_name(device)}"
-            )["data"]
-            assert rows[0][0] == 1
-        await _assert_unknown_fenced(
-            environment,
-            schema,
-            farm=farm,
-            devices=devices,
-            next_timestamp_us=SAMPLE_TIME_US + 100,
+            for index, device in enumerate(devices)
+        ]
+        attempt = environment.service.process(
+            generation=offsets.generation, offsets=offsets, records=records
         )
+        if driver.partial_bind or driver.readback_unavailable:
+            with pytest.raises(IngestionBlockedError):
+                await attempt
+            assert offsets.next_commit_offset == 0
+            assert offsets.confirmations == []
+            assert environment.metrics.snapshot().write_unknown == 1
+            assert environment.evidence.blocks[0][3] == "TDENGINE_WIDE_IO_UNKNOWN: OSError"
+            await _assert_unknown_fenced(
+                environment,
+                schema,
+                farm=farm,
+                devices=devices,
+                next_timestamp_us=SAMPLE_TIME_US + 100,
+            )
+        else:
+            result = await attempt
+            assert result.next_commit_offset == 2
+            assert offsets.confirmations == [0, 1]
+            assert environment.metrics.snapshot().write_unknown == 0
+            assert not environment.evidence.blocks
+            assert not environment.backend._wide_unknown_tables
+        assert [statement.execute_count for statement in driver.statements] == [1]
+        assert driver.statements[0].bound_devices == [2]
+        database = schema.database_name(farm)
+        rows = stack.tdengine_sql(
+            f"SELECT ts, device_id FROM {database}.{schema.supertable_name()} ORDER BY ts"
+        )["data"]
+        assert [row[1] for row in rows] == list(devices[:1] if driver.partial_bind else devices)
+        for index, device in enumerate(devices):
+            readback = _assert_full_row(
+                environment,
+                schema,
+                farm=farm,
+                device=device,
+                timestamp_us=SAMPLE_TIME_US + index,
+                base=10_000 + index,
+            )
+            if driver.partial_bind or driver.readback_unavailable:
+                with pytest.raises(TDengineSchemaConflictError, match="unresolved writes"):
+                    await readback
+            else:
+                await readback
         driver.execute_hook = None
     assert all(statement.close_count == 1 for statement in driver.statements)
     assert all(connection.close_count == 1 for connection in driver.connections)
