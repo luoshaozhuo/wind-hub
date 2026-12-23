@@ -1,0 +1,78 @@
+start	end	rc	log	command
+2026-12-23T08:33:06+08:00	2026-12-23T08:33:06+08:00	0	versions	git log -4 --format=%H %T %P
+2026-12-23T08:33:06+08:00	2026-12-23T08:33:06+08:00	0	env	python scripts/dev.py env
+2026-12-23T08:33:06+08:00	2026-12-23T08:33:09+08:00	2	source	bash -c git status -sb; git merge-base --is-ancestor c9d68ca HEAD && git diff --stat 2768264; sha256sum poetry.lock; free; docker info; cat /sys/fs/cgroup/memory.{events,max}
+2026-12-23T08:33:09+08:00	2026-12-23T08:33:09+08:00	127	prior	bash -c cd docs/audit; sha256sum -c AR45_independent_evidence/sha256.txt && unzip -t AR45_independent_evidence/raw.zip
+2026-12-23T08:33:09+08:00	2026-12-23T08:33:09+08:00	0	review	bash -c sha256sum docs/design/*.* docs/audit/AR45*.* $(git diff --name-only --diff-filter=AM 2768264); git diff 2768264|sha256sum
+2026-12-23T08:33:09+08:00	2026-12-23T08:33:09+08:00	0	lint	ruff check .
+2026-12-23T08:33:09+08:00	2026-12-23T08:33:09+08:00	0	format	ruff format --check .
+2026-12-23T08:33:09+08:00	2026-12-23T08:33:18+08:00	0	collect	python -m pytest --collect-only -q
+2026-12-23T08:33:18+08:00	2026-12-23T08:33:19+08:00	0	tests-cli-deployment	python -m pytest -q tests/cli/deployment/test_evaluator_rpc.py tests/cli/deployment/test_network_commands.py
+2026-12-23T08:33:19+08:00	2026-12-23T08:33:21+08:00	0	tests-contracts	python -m pytest -q tests/contracts/test_current_rpc_surface.py tests/contracts/test_rpc_extensions.py tests/contracts/test_service_matrix.py
+2026-12-23T08:33:21+08:00	2026-12-23T08:33:22+08:00	0	tests-core-configuration	python -m pytest -q tests/core/configuration/test_runtime_hash.py
+2026-12-23T08:33:22+08:00	2026-12-23T08:33:29+08:00	0	tests-cross_module	python -m pytest -q tests/cross_module/test_functional_worlds.py
+2026-12-23T08:33:29+08:00	2026-12-23T08:34:19+08:00	1	tests-energy_evaluator	python -m pytest -q tests/energy_evaluator/test_common.py tests/energy_evaluator/test_crash.py tests/energy_evaluator/test_evaluation.py tests/energy_evaluator/test_history.py tests/energy_evaluator/test_ingest.py tests/energy_evaluator/test_ledger.py tests/energy_evaluator/test_queries.py tests/energy_evaluator/test_response.py tests/energy_evaluator/test_service.py
+2026-12-23T08:34:19+08:00	2026-12-23T08:34:59+08:00	0	tests-energy_manager	python -m pytest -q tests/energy_manager/test_runtime_service.py
+2026-12-23T08:34:59+08:00	2026-12-23T08:35:06+08:00	0	tests-scripts-ci	python -m pytest -q tests/scripts/ci/test_module_tc_ledger.py
+2026-12-23T08:35:06+08:00	2026-12-23T08:35:07+08:00	0	tests-scripts-deployment	python -m pytest -q tests/scripts/deployment/test_compose_project_isolation.py
+2026-12-23T08:35:07+08:00	2026-12-23T08:35:08+08:00	0	tests-storage_service-queries	python -m pytest -q tests/storage_service/queries/test_control_batch.py
+2026-12-23T08:35:08+08:00	2026-12-23T08:35:08+08:00	0	em	python -m tests.support.functional_worlds em $RUN/em
+2026-12-23T08:35:08+08:00	2026-12-23T08:35:09+08:00	0	dcems	python -m tests.support.functional_worlds dcems $RUN/dcems
+2026-12-23T08:35:10+08:00	2026-12-23T08:36:36+08:00	0	build	docker build -f deploy/Dockerfile --build-arg WIND_HUB_SOURCE_SHA=d5b6ce619af98501ea122f4a5c306b5d0d5df59e -t wh-ar52:normal .
+2026-12-23T08:36:36+08:00	2026-12-23T08:38:22+08:00	0	webbuild	docker build -f deploy/web.Dockerfile --build-arg WINDHUB_IMAGE=wh-ar52:normal -t wh-ar52:webnormal .
+2026-12-23T08:38:24+08:00	2026-12-23T08:38:24+08:00	0	rebound	git log -4 --format=%H %T %P
+2026-12-23T08:38:24+08:00	2026-12-23T08:38:24+08:00	0	zip	python -m zipfile -t docs/audit/AR45_independent_evidence/raw.zip
+2026-12-23T08:38:24+08:00	2026-12-23T08:38:24+08:00	0	compare	python $RUN/compare
+2026-12-23T08:38:24+08:00	2026-12-23T08:38:25+08:00	0	lint2	ruff check .
+2026-12-23T08:38:25+08:00	2026-12-23T08:38:25+08:00	0	fmt2	ruff format --check .
+2026-12-23T08:38:25+08:00	2026-12-23T08:38:25+08:00	0	rpc	python scripts/generate_rpc.py --check
+2026-12-23T08:38:25+08:00	2026-12-23T08:38:28+08:00	0	api	python scripts/generate_api_contract.py --check
+2026-12-23T08:38:28+08:00	2026-12-23T08:38:29+08:00	0	arch	lint-imports
+2026-12-23T08:38:29+08:00	2026-12-23T08:38:32+08:00	0	mypy	python -m mypy src
+2026-12-23T08:38:32+08:00	2026-12-23T08:38:39+08:00	0	collected	python -m pytest -q --collect-only
+2026-12-23T08:38:39+08:00	2026-12-23T08:38:39+08:00	0	permissions	bash $RUN/inspect
+2026-12-23T08:38:51+08:00	2026-12-23T08:38:51+08:00	0	cgroup	bash -c cat /sys/fs/cgroup/init.scope/memory.{max,events}; cat /proc/meminfo|head -4; docker info --format "{{.MemTotal}}"
+2026-12-23T08:38:39+08:00	2026-12-23T08:39:47+08:00	0	crash	python -m pytest -q tests/energy_evaluator/test_crash.py
+2026-12-23T08:39:47+08:00	2026-12-23T08:39:47+08:00	0	residual	docker ps
+2026-12-23T08:40:19+08:00	2026-12-23T08:40:19+08:00	0	priorread	python $RUN/verify
+2026-12-23T08:39:48+08:00	2026-12-23T08:41:02+08:00	0	backend	docker build -f deploy/Dockerfile --build-arg WIND_HUB_SOURCE_SHA=c050014c6dfc42fe628cf550299e169dd98e692f -t wh-ar52:tested .
+2026-12-23T08:41:02+08:00	2026-12-23T08:42:49+08:00	0	frontend	docker build -f deploy/web.Dockerfile --build-arg WINDHUB_IMAGE=wh-ar52:tested -t wh-ar52:testedweb .
+2026-12-23T08:42:49+08:00	2026-12-23T08:42:49+08:00	0	identity	docker image inspect --format {{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} wh-ar52:tested wh-ar52:testedweb
+2026-12-23T08:46:58+08:00	2026-12-23T08:46:58+08:00	0	supply	python $RUN/supply
+2026-12-23T08:48:05+08:00	2026-12-23T08:48:05+08:00	0	truth	python $RUN/truth $RUN/log/B
+2026-12-23T08:42:49+08:00	2026-12-23T08:49:30+08:00	0	B	python -u $RUN/lab.py em
+2026-12-23T08:49:35+08:00	2026-12-23T08:49:35+08:00	0	between	docker ps
+2026-12-23T08:57:50+08:00	2026-12-23T08:57:50+08:00	1	tdmem	docker exec ar52d5b9f448-tdengine-1 sh -c head -6 /sys/fs/cgroup/memory.stat;cat /sys/fs/cgroup/memory.{current,events,pressure}
+2026-12-23T08:57:56+08:00	2026-12-23T08:57:56+08:00	0	tdmem2	docker exec ar52d5b9f448-tdengine-1 sh -c head -3 /sys/fs/cgroup/memory.stat;cat /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.pressure
+2026-12-23T08:58:04+08:00	2026-12-23T08:58:04+08:00	0	tdmem3	docker exec ar52d5b9f448-tdengine-1 sh -c head -3 /sys/fs/cgroup/memory.stat;cat /sys/fs/cgroup/memory.events
+2026-12-23T08:58:13+08:00	2026-12-23T08:58:13+08:00	0	tdbudget	docker update --memory 960m ar52d5b9f448-tdengine-1
+2026-12-23T08:58:13+08:00	2026-12-23T08:58:14+08:00	0	tdbudget2	docker inspect --format {{.HostConfig.Memory}} {{.HostConfig.MemorySwap}} ar52d5b9f448-tdengine-1
+2026-12-23T08:58:14+08:00	2026-12-23T09:03:18+08:00	0	tdwatch	bash $RUN/tdwatch
+2026-12-23T08:49:35+08:00	2026-12-23T09:03:26+08:00	0	B2	python -u $RUN/plus.py em
+2026-12-23T09:03:32+08:00	2026-12-23T09:03:32+08:00	0	between2	docker ps
+2026-12-23T09:06:18+08:00	2026-12-23T09:06:18+08:00	0	online	python online log/B2
+2026-12-23T09:06:18+08:00	2026-12-23T09:06:18+08:00	0	analysis52	python analysis52 log/B2
+2026-12-23T09:06:18+08:00	2026-12-23T09:06:18+08:00	0	qc	python qc log/B2
+2026-12-23T09:06:18+08:00	2026-12-23T09:06:18+08:00	0	truth	python truth log/B2
+2026-12-23T09:12:12+08:00	2026-12-23T09:12:16+08:00	0	finalA	bash $RUN/finalprobe
+2026-12-23T09:12:21+08:00	2026-12-23T09:12:21+08:00	0	faultEE	docker logs --tail 140 ar528360aff5-energy-evaluator-1
+2026-12-23T09:12:27+08:00	2026-12-23T09:12:28+08:00	0	checkee	bash $RUN/checkee
+2026-12-23T09:12:40+08:00	2026-12-23T09:12:41+08:00	0	lastEE	bash $RUN/checkee
+2026-12-23T09:03:32+08:00	2026-12-23T09:12:55+08:00	0	A	python -u $RUN/a.py dcems
+2026-12-23T09:12:56+08:00	2026-12-23T09:12:56+08:00	0	left	docker ps
+2026-12-23T09:12:56+08:00	2026-12-23T09:12:59+08:00	0	term	bash $RUN/termlab
+2026-12-23T09:12:59+08:00	2026-12-23T09:13:14+08:00	0	eslint	npm run lint
+2026-12-23T09:13:14+08:00	2026-12-23T09:13:27+08:00	0	prettify	npm run format:check
+2026-12-23T09:13:27+08:00	2026-12-23T09:14:57+08:00	0	vitest	npm run test -- --maxWorkers=1
+2026-12-23T09:14:57+08:00	2026-12-23T09:14:58+08:00	0	browserlist	npm run test:e2e -- --list
+2026-12-23T09:14:58+08:00	2026-12-23T09:15:06+08:00	0	browser	npm run test:e2e -- --workers=1 --output=$RUN/browser
+2026-12-23T09:15:06+08:00	2026-12-23T09:15:19+08:00	0	commander	python -m pytest -q tests/commander/admission tests/commander/execution/test_unknown_settlement.py tests/commander/reliability/test_request_recovery_real_sqlite.py
+2026-12-23T09:15:19+08:00	2026-12-23T09:15:20+08:00	0	emextra	python -m pytest -q tests/energy_manager/test_p0_regressions.py tests/energy_manager/test_signal_pipeline.py tests/energy_manager/test_watch_isolation.py tests/energy_manager/test_watch_revoke.py tests/energy_manager/test_business_units.py tests/energy_manager/test_domain_control.py tests/energy_manager/test_fixed_slots.py
+2026-12-23T09:15:20+08:00	2026-12-23T09:15:21+08:00	5	webapi	python -m pytest -q tests/web_server/webapi
+2026-12-23T09:15:26+08:00	2026-12-23T09:15:28+08:00	0	ads	python $RUN/ads
+2026-12-23T09:15:28+08:00	2026-12-23T09:15:57+08:00	0	webcontracts	python -m pytest -q tests/contracts/test_web_preferences.py tests/contracts/test_six_module_common_rpc.py
+2026-12-23T09:15:57+08:00	2026-12-23T09:15:58+08:00	0	adsinterop	python -m pytest -q tests/industrial_gateway/ads/test_ads_server_interop.py
+2026-12-23T09:16:07+08:00	2026-12-23T09:16:38+08:00	0	ads31	python $RUN/ads31
+2026-12-23T09:16:38+08:00	2026-12-23T09:16:39+08:00	0	post	bash -c docker ps; docker ps -a --filter name=ar52; docker network ls --filter name=ar52; docker volume ls --filter name=ar52; cat /sys/fs/cgroup/init.scope/memory.events; dmesg|grep -Ei "oom-kill|killed process"|tail -5; git status -sb; git diff --exit-code d5b6ce6 -- src docs/design deploy
+2026-12-23T09:17:07+08:00	2026-12-23T09:17:08+08:00	0	images	docker image inspect --format {{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} wh-ar52:testedweb wh-ar52:tested wh-ar52:webnormal wh-ar52:normal
+2026-12-23T09:17:08+08:00	2026-12-23T09:17:12+08:00	0	recycle	docker image rm --no-prune wh-ar52:testedweb wh-ar52:webnormal wh-ar52:tested wh-ar52:normal

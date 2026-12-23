@@ -1,0 +1,21 @@
+编号	AR45	原判据及证据	AR52	复查及关闭范围	当前原件
+44-01	PASS（登记修复）	ledger 50通过，collect 3525含两个移出的回归，未减全树分母	PASS	登记50项及3532项收集	log/tests-scripts-ci log/collected
+44-02	FAIL	CLI-TC-06 仍仅单端点，src/cli/network_commands.py:70 未变	PARTIAL	net health 仅面向登记服务，原受限探测未签发	log/tests-cli-deployment
+44-03	DEFERRED	历史 EE 升载失败保留，在线输入故障单列	DEFERRED	保留原失败	AR45_independent_evidence/issues.tsv
+44-04	DEFERRED	历史三档发布率失败保留	DEFERRED	保留原失败	AR45_independent_evidence/issues.tsv
+44-05	DEFERRED	历史 P3 不达标保留	DEFERRED	保留原失败	AR45_independent_evidence/issues.tsv
+44-06	PASS（路径隔离）	99–102行按调用UUID建目录，269行排他创建。exclusive 为路径验证，未跑发布性能	PASS_WITH_LIMITATIONS	路径隔离原证据保留，不推导速率达标	AR45_independent_evidence/issues.tsv
+44-07	DEFERRED	历史宽表驱动失败保留	DEFERRED	原失败保留	AR45_independent_evidence/issues.tsv
+44-08	PARTIAL	基础场景 Storage 退出0，历史超时未消除	PARTIAL	Storage 基础停机正常，原负载未复验	log/B2 log/A
+44-09	PARTIAL	本轮项目回收见 post，旧全套超时保留	PARTIAL	本轮项目回收，不覆盖历史全量超时	log/B2 log/A
+44-10	PARTIAL	三协议实际采集，修正令牌后 B 可写。A 未获 Vendor 闭环	PARTIAL	B 三机控制，A 授权受阻	log/B2 log/A
+44-11	FAIL	供给有真实 BUSINESS，但 EE INPUT_FAILED	PARTIAL	真实微秒输入可用，迟到清单仍缺	log/B2 log/A
+44-12	PARTIAL	同生产树复用镜像，未重新构建或验证正式双机	PARTIAL	生产双镜像重建，双机未验	log/identity
+44-13	PARTIAL	EM 能启动，拒绝后的未决恢复受阻	PARTIAL	EM 可恢复控制，明确拒绝摘要未全证	log/B2 log/A
+44-14	BLOCKED	未获正式身份、清单、双签和外部许可	BLOCKED	外部身份未供给	authorization.tsv
+44-15	PARTIAL	局部 Web 撤权无法关闭全矩阵	PARTIAL	跨场拒绝与注销迟到响应已验，完整矩阵待验	log/B2 log/A
+44-16	PARTIAL	本轮已使用生产 RPC，历史诊断工具限制不影响原始失败	PARTIAL	已用生产 RPC，诊断工具问题仍留存	log/B2 log/A
+45-EE	见AR45	AR45_independent.md	PASS_WITH_LIMITATIONS	原异常未复现，见52-02	log/B2 log/A
+45-EM归档	见AR45	AR45_independent.md	PASS_WITH_LIMITATIONS	两次 FULLSEQ 无洞，未实测全部异常ACK	log/B2 log/A
+45-EM拒绝	见AR45	AR45_independent.md	PARTIAL	未开任务与重启后实控，缺拒绝链逐项关联	log/B2 log/A
+45-授权	见AR45	AR45_independent.md	BLOCKED	见 authorization.tsv	log/B2 log/A

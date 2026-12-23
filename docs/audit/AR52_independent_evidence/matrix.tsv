@@ -1,0 +1,20 @@
+环节	A DCEMS+EE	B EM+EE	证据及边界
+配置与装配	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	log/dcems em supply；原场景业务历史未供给，另用副本
+生产容器和隔离网络	PASS	PASS	log/identity A B2 between between2
+G1、G2 与物理模型	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	log/A DNS tcp APPLIED，B2 使用 G2 与 GRID_SIM01
+Modbus、ADS、IEC104	PARTIAL	PARTIAL	log/A B2 trace3，B2 CENSUS 有缺测
+实时、可靠 Collector	PARTIAL	FAIL	log/A B2 offsets 与 collector.poll
+JetStream、Sink、Redis	PARTIAL	PARTIAL	log/A B2 SequenceInfo、SNAP脚本、delivery.*，未全量匹配
+双 Kafka 主题	PARTIAL	PARTIAL	log/A B2 trace3 lag，B2 历史主题同时分发协议与业务，评价专用主题仅业务
+Storage 查询、导出	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	log/A 42621 字节，B2 42815 字节，均核验摘要，样本回读非全量
+EE 在线	PARTIAL	PARTIAL	log/A 位点推进，无控制事件；B2 RESULT 三条，52-02
+EE 历史	PARTIAL	PARTIAL	log/A 试算完成零事件；B2 两机覆盖、单机与多机删除，质量不足和部分完成保留
+控制器资格	BLOCKED	PASS_WITH_LIMITATIONS	log/permissions；B2 仅 EM 独占
+AGC 控制闭环	BLOCKED	PASS_WITH_LIMITATIONS	log/B2 auditall、CONTROL、SAMPLE，未证明全部阶跃精度
+AVC	BLOCKED	NOT_EXECUTED	未取得完整无功闭环
+归档	BLOCKED	PASS_WITH_LIMITATIONS	log/B2 FULLSEQ 与 ALL，重启前后流式读取，未证明全部重试与冲突
+CLI	PARTIAL	PARTIAL	log/A B2 LOCAL_CONTRACT，B2 试算完成
+Web	PARTIAL	PARTIAL	log/A EEWEB、EEWRITE、OPDB、late，B2 MATCH；API 操作与页面覆盖分开
+权限	PARTIAL	PARTIAL	log/A B2 PERMISSION_DENIED 与注销、跨场拒绝
+恢复与停机	FAIL	PARTIAL	log/A B2 STOPPED、inspect、容器日志
+连续正常600秒	BLOCKED	FAIL	许可阻断 A；B2 WINDOW 630.95秒，采样与时效未满足
