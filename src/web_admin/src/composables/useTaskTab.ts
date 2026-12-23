@@ -7,7 +7,6 @@ const tasks = {
   'analysis/AnalysisRegime': ['cluster', 'load'],
   'energy/EnergyControl': ['farm', 'device'],
   'energy/EnergyDebug': ['trials', 'single', 'group', 'timing', 'tuning', 'records'],
-  'energy/EnergyResults': ['overview', 'response', 'continuous', 'performance', 'review', 'rules'],
 } as const
 
 export function useTaskTab<K extends keyof typeof tasks>(path: K) {

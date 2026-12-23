@@ -1,3 +1,4 @@
+import { eventSamples, windows } from './evaluationDemo'
 import { http, HttpResponse } from 'msw'
 import { accountRoles } from '../domain/admin'
 import { mockHistoryExport, mockHistoryPreview, type HistoryFilter } from '../domain/historyData'
@@ -68,7 +69,14 @@ export function historyResources(available: (farm: string) => Promise<boolean>) 
           from: q.get('from') ?? '',
           to: q.get('to') ?? '',
         })
-        const result = mockHistoryPreview(filter, await available(farm_id))
+        const allowed = await available(farm_id)
+        const result =
+          (allowed &&
+            eventSamples(
+              filter,
+              windows.get([filter.deviceId, filter.startTime, filter.endTime].join('/')) ?? -1,
+            )) ||
+          mockHistoryPreview(filter, allowed)
         const level = q.get('data_level') ?? 'business'
         if (!['raw', 'protocol', 'business'].includes(level)) return failure('等级无效。')
         if (level === 'raw')

@@ -52,6 +52,7 @@ export const taskConfigTabs = [
   ['gateway', '网关任务'],
   ['commander', '指令任务'],
   ['generator', '数据生成任务'],
+  ['evaluation', '评价任务'],
 ] as const
 
 export type TaskConfigTab = (typeof taskConfigTabs)[number][0]

@@ -652,6 +652,7 @@ const deviceScope = useQuery({
             :farm="activeSite"
           />
           <EvaluationPage
+            @manage-tasks="selectTaskTab('evaluation')"
             v-else-if="menu === 'EnergyResults' && activeSite"
             :key="activeSite"
             :farm="activeSite"

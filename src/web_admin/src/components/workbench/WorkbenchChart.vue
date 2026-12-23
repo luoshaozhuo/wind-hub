@@ -22,6 +22,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   zoomRange: [selection: ZoomSelection]
+  datum: [index: number]
+  seriesSelect: [name: string]
   timeCursor: [at?: number]
   legendChange: [selected: Record<string, boolean>]
 }>()
@@ -84,6 +86,10 @@ onMounted(() => {
   if (!container.value) return
   instance = echarts.init(container.value)
   instance.setOption(withLegend(props.option))
+  instance.on('click', (e) => {
+    if (e.componentType === 'series' && e.seriesName) emit('seriesSelect', e.seriesName)
+    if (e.componentType === 'series' && Number.isInteger(e.dataIndex)) emit('datum', e.dataIndex)
+  })
   if (props.cursorPoints) {
     instance.getZr().add(pointLayer)
     drawCursorPoints()

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EvaluationBindings from './EvaluationBindings.vue'
 import { useTaskRuntime } from '../composables/useTaskRuntime'
 import { computed, ref, shallowRef, watch } from 'vue'
 import {
@@ -15,9 +16,17 @@ import { confirmAction, useEditGuard } from '../composables/useEditGuard'
 import { feedback } from '../composables/feedback'
 import { nativeDraft, commitPolicyBatch } from './store'
 import { policyFields, examples } from './policyFields'
+import { evaluationOptions } from './evaluationOptions'
+const eeOptions = shallowRef<Awaited<ReturnType<typeof evaluationOptions>>>()
 const scopeLabels: Record<string, string> = { farm: '风场', model: '型号', device: '设备' }
-const props = defineProps<{ farm: string; initial?: Kind; triggerLabel?: string }>()
-const open = ref(false),
+const props = defineProps<{
+  farm: string
+  initial?: Kind
+  triggerLabel?: string
+  taskMode?: boolean
+}>()
+const emit = defineEmits<{ dismiss: [] }>()
+const open = ref(!!props.taskMode),
   loading = ref(false),
   busy = ref(false),
   failure = ref(''),
@@ -33,6 +42,19 @@ const runtime = useTaskRuntime(
 const editing = ref<Policy>(),
   original = ref<Policy>(),
   fields = ref<Record<string, string>>({})
+const objectOptions = computed(() =>
+  fields.value.target_scope === 'farm'
+    ? [props.farm]
+    : fields.value.target_scope === 'group'
+      ? (eeOptions.value?.groups.map((g) => g.id) ?? [])
+      : (eeOptions.value?.devices ?? []),
+)
+const targets = computed<string[]>({
+  get: () => JSON.parse(fields.value.target_ids || '[]'),
+  set: (v) => {
+    fields.value.target_ids = JSON.stringify(v)
+  },
+})
 function resetSelection() {
   selected.value = []
   search.value = ''
@@ -67,6 +89,13 @@ const choices = computed<Record<string, string[]>>(() => {
   if (!list) return {} as Record<string, string[]>
   const ids = (k: Kind) => list.items.filter((x) => x.kind === k).map((x) => x.id)
   return {
+    ...(kind.value === 'evaluation'
+      ? {
+          kafka_delivery_id: eeOptions.value?.deliveries ?? [],
+          target_scope: ['device', 'group', 'farm'],
+          period_zone: ['Asia/Shanghai', 'UTC'],
+        }
+      : {}),
     device_id: list.devices.map((d) => d.id),
     point: list.points,
     unit: list.units,
@@ -77,6 +106,7 @@ const choices = computed<Record<string, string[]>>(() => {
     outside: ['reject', 'clamp'],
     access: ['read', 'write', 'subscribe', 'publish'],
     infrastructure_id: list.infrastructure,
+    algorithm_id: ['tracking', 'continuous'],
     basis_id: ids('basis'),
     service_id: ids('evaluator'),
     rule_id: ids('rule'),
@@ -93,27 +123,36 @@ async function close(done: () => void) {
     done()
   }
 }
-watch([open, () => nativeDraft.value?.hash, refresh], async ([show, hash], _, cleanup) => {
-  const controller = new AbortController()
-  cleanup(() => controller.abort())
-  data.value = undefined
-  selected.value = []
-  failure.value = ''
-  if (!show) return
-  if (!hash) {
-    failure.value = '请先在项目设定中加载工作库。'
-    return
-  }
-  loading.value = true
-  try {
-    const result = await readPolicies(props.farm, hash, controller.signal)
-    if (!controller.signal.aborted) data.value = result
-  } catch (e) {
-    if (!controller.signal.aborted) failure.value = String(e)
-  } finally {
-    if (!controller.signal.aborted) loading.value = false
-  }
-})
+watch(
+  [open, () => nativeDraft.value?.hash, refresh],
+  async ([show, hash], _, cleanup) => {
+    const controller = new AbortController()
+    cleanup(() => controller.abort())
+    data.value = undefined
+    selected.value = []
+    failure.value = ''
+    if (!show) return
+    if (!hash) {
+      failure.value = '请先在项目设定中加载工作库。'
+      return
+    }
+    loading.value = true
+    try {
+      const file = nativeDraft.value
+      const options =
+        file?.version === '2.3.0' ? await evaluationOptions(file, props.farm) : undefined
+      if (controller.signal.aborted) return
+      eeOptions.value = options
+      const result = await readPolicies(props.farm, hash, controller.signal)
+      if (!controller.signal.aborted) data.value = result
+    } catch (e) {
+      if (!controller.signal.aborted) failure.value = String(e)
+    } finally {
+      if (!controller.signal.aborted) loading.value = false
+    }
+  },
+  { immediate: true },
+)
 const baseline = ref('')
 function edit(p?: Policy) {
   if (!data.value) return
@@ -252,6 +291,25 @@ function submit() {
   const p = editing.value!
   if (!p.id.trim() || !p.object_id || (domain.value && !p.name.trim()))
     return feedback.warning('请填写标识、名称及适用对象。')
+  if (
+    p.kind === 'evaluation' &&
+    (!fields.value.service_id ||
+      !fields.value.rule_id ||
+      !fields.value.kafka_delivery_id ||
+      !fields.value.target_scope ||
+      !targets.value.length)
+  )
+    return feedback.warning('请核对评价服务、规则、可靠分发及评价对象。')
+  const algorithm =
+    p.kind === 'rule'
+      ? fields.value.algorithm_id
+      : data.value?.items.find((r) => r.kind === 'rule' && r.id === fields.value.rule_id)?.spec
+          .algorithm_id
+  if (
+    (p.kind === 'rule' || p.kind === 'evaluation') &&
+    !choices.value.algorithm_id.includes(String(algorithm))
+  )
+    return feedback.warning('当前 EE 仅支持 tracking 和 continuous。示例算法不能用于生产任务。')
   const spec: Record<string, unknown> = {}
   for (const f of policyFields(p.kind)) {
     const text = fields.value[f.key]?.trim()
@@ -269,6 +327,24 @@ function submit() {
     } catch {
       return feedback.error('请核对' + f.label + '的格式。')
     }
+  }
+  if (p.kind === 'evaluation') {
+    const rows = spec.signal_bindings
+    if (
+      !Array.isArray(rows) ||
+      !rows.length ||
+      rows.some(
+        (r) =>
+          !r.device_id ||
+          !r.role ||
+          !r.business_point_id ||
+          !r.unit ||
+          !(r.period_ms > 0 && r.max_gap_ms >= r.period_ms),
+      )
+    )
+      return feedback.warning('请完善测点绑定，最大间隔不能小于采样周期。')
+    if (new Set(rows.map((r) => JSON.stringify([r.device_id, r.role]))).size !== rows.length)
+      return feedback.warning('同一设备的信号角色不能重复。')
   }
   return save([{ ...p, spec }], original.value ? 'update' : 'create')
 }
@@ -305,7 +381,7 @@ function approve() {
 }
 </script>
 <template>
-  <el-button plain size="small" @click="open = true">{{
+  <el-button v-if="!taskMode" plain size="small" @click="open = true">{{
     triggerLabel ?? '业务策略与审核'
   }}</el-button>
   <el-drawer
@@ -314,7 +390,8 @@ function approve() {
     destroy-on-close
     size="min(1040px, 100vw)"
     :before-close="close"
-    :title="'业务策略与审核 · ' + farm"
+    :title="taskMode ? '评价任务' : '业务策略与审核 · ' + farm"
+    @closed="taskMode && emit('dismiss')"
   >
     <el-alert v-if="failure" type="error" :closable="false" :title="failure"
       ><el-button @click="refresh++">重新读取</el-button></el-alert
@@ -323,7 +400,7 @@ function approve() {
     <section v-else-if="data" class="policies" v-loading="busy">
       <template v-if="!editing">
         <div class="bar">
-          <el-select v-model="kind" aria-label="策略类别" @change="resetSelection"
+          <el-select v-if="!taskMode" v-model="kind" aria-label="策略类别" @change="resetSelection"
             ><el-option v-for="(name, k) in kinds" :key="k" :value="k" :label="name"
           /></el-select>
           <el-input v-model="search" placeholder="搜索标识、名称或对象" clearable />
@@ -354,7 +431,13 @@ function approve() {
             >停用</el-button
           >
         </div>
-        <p class="app-caption">工作库 · 设备优先于型号，型号优先于风场。变更后需另行发布和通知。</p>
+        <p v-if="taskMode" class="app-caption">
+          在线评价使用可靠分发的 Kafka 业务数据。保存后需发布并加载配置，历史操作位于能量管理 →
+          运行评价。
+        </p>
+        <p v-else class="app-caption">
+          工作库 · 设备优先于型号，型号优先于风场。变更后需另行发布和通知。
+        </p>
         <el-table
           :data="visible"
           :key="kind"
@@ -366,7 +449,15 @@ function approve() {
           <el-table-column type="selection" width="44" />
           <el-table-column prop="id" label="标识" sortable min-width="132" />
           <el-table-column prop="name" label="名称" sortable min-width="132" />
-          <el-table-column label="适用范围" min-width="145"
+          <template v-if="taskMode">
+            <el-table-column prop="spec.service_id" label="评价服务" min-width="120" />
+            <el-table-column prop="spec.rule_id" label="评价规则" min-width="130" />
+            <el-table-column prop="spec.kafka_delivery_id" label="可靠分发任务" min-width="145" />
+            <el-table-column label="评价对象" min-width="135">
+              <template #default="{ row }">{{ row.spec.target_ids?.join('、') || '—' }}</template>
+            </el-table-column>
+          </template>
+          <el-table-column v-else label="适用范围" min-width="145"
             ><template #default="{ row }"
               >{{ scopeLabels[row.scope] }} · {{ row.object_id }}</template
             ></el-table-column
@@ -436,6 +527,28 @@ function approve() {
       </template>
       <template v-else>
         <el-form label-position="top" class="fields">
+          <el-alert
+            v-if="
+              kind === 'evaluation' &&
+              (!choices.service_id.length ||
+                !choices.rule_id.length ||
+                !choices.kafka_delivery_id.length)
+            "
+            class="wide"
+            type="warning"
+            :closable="false"
+            :title="
+              '当前风场缺少' +
+              [
+                !choices.service_id.length ? '评价服务' : '',
+                !choices.rule_id.length ? '评价规则' : '',
+                !choices.kafka_delivery_id.length ? '可靠 Kafka 业务分发' : '',
+              ]
+                .filter(Boolean)
+                .join('、') +
+              '，请先配置。'
+            "
+          />
           <el-form-item label="标识"
             ><el-input v-model.trim="editing.id" :disabled="!!original"
           /></el-form-item>
@@ -485,8 +598,44 @@ function approve() {
             :label="f.label"
             :class="{ wide: f.type === '@' }"
           >
-            <el-select v-if="choices[f.key]" v-model="fields[f.key]" filterable clearable
-              ><el-option v-for="v in choices[f.key]" :key="v" :value="v"
+            <EvaluationBindings
+              v-if="kind === 'evaluation' && f.key === 'signal_bindings'"
+              v-model="fields[f.key]"
+              :devices="choices.device_id"
+              :points="data.points"
+              :units="data.units"
+            />
+            <el-select
+              v-else-if="kind === 'evaluation' && f.key === 'target_ids'"
+              v-model="targets"
+              multiple
+              collapse-tags
+              collapse-tags-tooltip
+              filterable
+            >
+              <el-option v-for="v in objectOptions" :key="v" :value="v" />
+            </el-select>
+            <el-select
+              v-else-if="choices[f.key]"
+              v-model="fields[f.key]"
+              filterable
+              clearable
+              :allow-create="f.key === 'period_zone'"
+              @change="f.key === 'target_scope' && (targets = [])"
+              ><el-option
+                v-for="v in choices[f.key]"
+                :key="v"
+                :value="v"
+                :label="
+                  f.key === 'target_scope'
+                    ? (
+                        { device: '单机', group: '设备组整体', farm: '全场' } as Record<
+                          string,
+                          string
+                        >
+                      )[v]
+                    : v
+                "
             /></el-select>
             <el-switch
               v-else-if="f.type === '!'"

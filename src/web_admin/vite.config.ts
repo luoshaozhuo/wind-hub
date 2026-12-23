@@ -2,7 +2,7 @@ import initSqlJs from 'sql.js'
 import { graphDictionaryFields } from './src/native-config/catalog'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
 const fileName = 'config-presets/windhub_configuration.sqlite3'
@@ -23,11 +23,14 @@ function serveSeed(source: Buffer): Plugin {
 }
 
 export default defineConfig(async ({ mode }) => {
+  const demoWorkspace = mode === 'mock' && loadEnv(mode, process.cwd()).VITE_DEMO_WORKSPACE === '1'
   const seed = readFileSync(
     new URL(
-      mode === 'mock'
-        ? '../../deploy/windhub_configuration.sqlite3'
-        : './release-baseline/original_db.sqlite3',
+      demoWorkspace
+        ? './release-baseline/default_db.sqlite3'
+        : mode === 'mock'
+          ? '../../deploy/windhub_configuration.sqlite3'
+          : './release-baseline/original_db.sqlite3',
       import.meta.url,
     ),
   )

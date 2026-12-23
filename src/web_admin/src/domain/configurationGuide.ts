@@ -15,7 +15,7 @@ export const destinations = {
 } as const
 export type Destination = keyof typeof destinations
 type Dependency = [Table, Destination]
-const requirements: Record<TaskConfigTab, Dependency[]> = {
+const requirements: Record<Exclude<TaskConfigTab, 'evaluation'>, Dependency[]> = {
   collect: [
     ['serv_collector', 'services'],
     ['dev_group', 'groups'],
@@ -44,7 +44,10 @@ export const taskDependencies = [
       .map(([table]) => table),
   ),
 ]
-export function missingDependencies(task: TaskConfigTab, counts: Partial<Record<Table, number>>) {
+export function missingDependencies(
+  task: keyof typeof requirements,
+  counts: Partial<Record<Table, number>>,
+) {
   return requirements[task]
     .filter(([key]) => counts[key] === 0)
     .map(([key, to]) => ({ key, to, name: configTables[key] }))

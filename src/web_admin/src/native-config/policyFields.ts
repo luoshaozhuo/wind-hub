@@ -40,6 +40,4 @@ export const examples: Record<string, string> = {
   parameters: '[{"name":"limit","number":1,"unit":"kW"}]',
   thresholds:
     '{"group":{"mode":"all","terms":[{"predicate":{"variable":"power","comparison":"gt","threshold":{"number":0}}}]}}',
-  signal_bindings:
-    '[{"role":"meter","business_point_id":"power","device_id":"WTG01","unit":"kW","period_ms":1000,"max_gap_ms":3000}]',
 }

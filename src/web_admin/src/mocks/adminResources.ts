@@ -211,6 +211,8 @@ class Conflict extends Error {}
 type WorkingFile = Snapshot | FarmDraft
 const binary = (file: WorkingFile) =>
   typeof file.bytes === 'string' ? bytesOf(file as FarmDraft) : file.bytes
+// 独立演示工作区只读取自己的草稿，避免覆盖用户原有的预览配置。
+const demoWorkspace = import.meta.env.MODE === 'mock' && import.meta.env.VITE_DEMO_WORKSPACE === '1'
 function previousDatabase(): FarmDraft | undefined {
   try {
     return JSON.parse(localStorage.getItem('wind-hub.mock.open-database.v1') ?? 'null') ?? undefined
@@ -226,9 +228,14 @@ export async function currentFile(): Promise<WorkingFile> {
     read.onerror = () => reject(read.error)
   })
   if (existing) return existing
-  const previous = previousDatabase()
+  const previous = demoWorkspace ? undefined : previousDatabase()
   const seed = previous ? undefined : await loadStartupDatabase(() => false)
-  const file = previous ?? (seed && (await previewDatabase(seed)))
+  const file =
+    previous ??
+    (seed &&
+      (demoWorkspace
+        ? await (await import('./evaluationDemo')).withEvaluation(seed)
+        : await previewDatabase(seed)))
   if (!file) throw Error('无法初始化工作库。')
   try {
     await write(file, undefined)
@@ -246,7 +253,10 @@ function getStore() {
       reject(Error('浏览器不支持原生草稿存储。'))
       return
     }
-    const req = indexedDB.open('windhub-native-config-v1', 1)
+    const req = indexedDB.open(
+      demoWorkspace ? 'windhub-demo-ee-config-2.4' : 'windhub-native-config-v1',
+      1,
+    )
     req.onupgradeneeded = () => req.result.createObjectStore('files')
     req.onsuccess = () => resolve(req.result)
     req.onerror = () => reject(req.error)

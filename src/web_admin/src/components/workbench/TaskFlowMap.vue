@@ -3,6 +3,7 @@ import ConfigurationHint from './ConfigurationHint.vue'
 import { computed, ref, watch } from 'vue'
 import {
   Aim,
+  DataAnalysis,
   Connection,
   Download,
   Monitor,
@@ -16,7 +17,8 @@ import type { Component } from 'vue'
 import { useDrawerContent } from '../../composables/useDrawerContent'
 import { getFarmDraft, workingFarmRows } from '../../native-config/configDraft'
 import { type TaskConfigTab } from '../../domain/workspaces'
-import { getConfigCounts } from '../../native-config/database'
+import PolicyEditor from '../../native-config/PolicyEditor.vue'
+import { getConfigCounts, taskBindings } from '../../native-config/database'
 import { taskDependencies, missingDependencies } from '../../domain/configurationGuide'
 import { taskTable, type Table } from '../../native-config/catalog'
 import { nativeDraft } from '../../native-config/store'
@@ -39,6 +41,7 @@ const metadata: Record<
   TaskConfigTab,
   { title: string; details: string; icon: Component; x: number; y: number }
 > = {
+  evaluation: { title: '评价任务', details: '绑定评价规则与测点', icon: DataAnalysis, x: 4, y: 74 },
   generator: { title: '数据生成任务', details: '用场景生成模拟信号', icon: Platform, x: 0, y: 74 },
   collect: { title: '采集任务', details: '按设备与测点分组采集', icon: Download, x: 1, y: 209 },
   delivery: { title: '分发任务', details: '按任务路由输出数据', icon: Upload, x: 3, y: 209 },
@@ -79,6 +82,7 @@ watch(
 const endpointInfo = computed(() =>
   endpoints.find((item) => item.key && item.key === endpoint.value),
 )
+const evaluationAvailable = computed(() => props.native && nativeDraft.value?.version === '2.3.0')
 const drawerOpen = computed({
   get: () => !!(endpoint.value || props.task),
   set: (isOpen: boolean) => {
@@ -112,7 +116,7 @@ const legacyRows = computed(() => (!props.native ? workingFarmRows(props.farm) :
 const totals = ref<Partial<Record<TaskConfigTab, number>>>({})
 const dependencyCounts = ref<Partial<Record<Table, number>>>({})
 const missing = computed(() =>
-  props.native && props.task && loaded.value && !countError.value
+  props.native && props.task && props.task !== 'evaluation' && loaded.value && !countError.value
     ? missingDependencies(props.task, dependencyCounts.value)
     : [],
 )
@@ -140,11 +144,32 @@ watch(
       )
       if (active) {
         dependencyCounts.value = next
-        totals.value = Object.fromEntries(tasks.map((id) => [id, next[taskTable[id]]]))
+        totals.value = Object.fromEntries(
+          Object.entries(taskTable).map(([id, table]) => [id, next[table]]),
+        )
         loaded.value = true
       }
     } catch {
       if (active) countError.value = true
+    }
+  },
+  { immediate: true },
+)
+const evaluationCount = ref<number | null>()
+watch(
+  [nativeDraft, () => props.farm, evaluationAvailable],
+  async ([file, farm, available], _, cleanup) => {
+    let active = true
+    cleanup(() => {
+      active = false
+    })
+    evaluationCount.value = undefined
+    if (!available || !file) return
+    try {
+      const bindings = await taskBindings(file, 'task_evaluation', farm)
+      if (active) evaluationCount.value = bindings.length
+    } catch {
+      if (active) evaluationCount.value = null
     }
   },
   { immediate: true },
@@ -154,6 +179,11 @@ const cardStyle = (x: number, y: number) => ({
   top: y - 40 + 'px',
 })
 function count(kind: TaskConfigTab) {
+  if (kind === 'evaluation') {
+    if (!evaluationAvailable.value) return '未提供'
+    if (evaluationCount.value === null) return '读取失败'
+    return evaluationCount.value === undefined ? '读取中' : evaluationCount.value + ' 项'
+  }
   if (props.native)
     return countError.value
       ? '读取失败'
@@ -165,6 +195,7 @@ function count(kind: TaskConfigTab) {
   return compatible.value?.native ? '只读' : '未提供'
 }
 function lit(kind: TaskConfigTab) {
+  if (kind === 'evaluation') return (evaluationCount.value ?? 0) > 0
   if (props.native) return !countError.value && (totals.value[kind] ?? 0) > 0
   if (kind === 'collect') return !!legacyRows.value?.collector_tasks.length
   if (kind === 'delivery') return !!legacyRows.value?.delivery_tasks.length
@@ -223,6 +254,7 @@ function lit(kind: TaskConfigTab) {
             <path d="M383 209H415" />
             <path d="M583 209H615" />
             <path d="M783 209H815" />
+            <path d="M900 169V116" />
             <path class="dashed" d="M100 114V166" />
           </g>
           <g class="control-edges" marker-end="url(#task-control-arrow)">
@@ -230,6 +262,7 @@ function lit(kind: TaskConfigTab) {
             <path d="M583 365H615" />
           </g>
         </svg>
+        <span class="lane-label evaluation-label">Kafka 业务数据</span>
         <span class="lane-label data-label">数据采集与分发</span>
         <span class="lane-label control-label">指令通道 · 按配置绑定</span>
         <template v-for="item in endpoints" :key="item.title">
@@ -280,7 +313,16 @@ function lit(kind: TaskConfigTab) {
       </div>
     </div>
   </el-card>
+  <PolicyEditor
+    v-if="task === 'evaluation' && evaluationAvailable"
+    :key="farm"
+    :farm="farm"
+    initial="evaluation"
+    task-mode
+    @dismiss="emit('choose')"
+  />
   <el-drawer
+    v-else
     v-model="drawerOpen"
     append-to-body
     modal-class="config-fast-drawer"
@@ -345,6 +387,10 @@ function lit(kind: TaskConfigTab) {
         guided
       />
     </template>
+    <el-empty
+      v-else-if="task === 'evaluation'"
+      description="评价任务需要 2.3.0 工作库，请先在项目设定中加载。"
+    />
     <template v-else-if="task">
       <p v-if="!native || !dataReady" class="app-caption drawer-intro">
         {{ metadata[task].details }}
@@ -501,6 +547,14 @@ function lit(kind: TaskConfigTab) {
   font-size: var(--app-font-body);
   font-weight: var(--app-font-weight-semibold);
   color: var(--el-text-color-secondary);
+}
+.evaluation-label {
+  top: 142px;
+  transform: translateY(-50%);
+  left: auto;
+  right: 11%;
+  font-size: var(--app-font-caption);
+  color: var(--el-color-primary);
 }
 .data-label {
   top: 146px;

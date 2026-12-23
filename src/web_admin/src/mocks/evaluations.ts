@@ -1,3 +1,4 @@
+import { isDemo, delay, windows, demoDevices, demoTasks } from './evaluationDemo'
 import { http, HttpResponse } from 'msw'
 import type { Bucket, Detail, Summary, Window } from '../api/evaluations'
 import { accountRoles } from '../domain/admin'
@@ -7,38 +8,72 @@ import { paginate } from './pagination'
 const root = '*/api/v1/'
 function demo(farm_id: string, config_hash: string) {
   const end = Math.floor(Date.now() / 60000) * 60000
-  return Array.from({ length: 48 }, (_, i): Detail => {
-    const continuous = i % 2 === 1
-    const start = end - (i + 1) * 120000
+  const simulation = isDemo(farm_id)
+  return Array.from({ length: simulation ? demoDevices.length * 104 : 48 }, (_, i): Detail => {
+    const entry = demoDevices[i % demoDevices.length]
+    const wind = entry.task.delivery === 'wind'
+    const continuous = !simulation && i % 2 === 1
+    const device = simulation ? entry.device : farm_id
+    const round = Math.floor(i / demoDevices.length)
+    const start =
+      end -
+      (simulation
+        ? (round < 4 ? round * 1.5 : 7 + (round - 4) * 3.6) * 86400000 +
+          (1 + (i % demoDevices.length)) * 180000
+        : (i + 1) * 120000)
     const window = {
       start: new Date(start).toISOString(),
-      end: new Date(start + 60000).toISOString(),
+      end: new Date(start + (simulation ? 22000 : 60000)).toISOString(),
     }
-    const value = i % 11 === 0 ? null : continuous ? 5 + (i % 7) : 1 + (i % 9) / 4
-    const threshold = continuous ? 8 : 2
+    if (simulation) windows.set([device, window.start, window.end].join('/'), i)
+    const value = simulation
+      ? delay(i)
+      : i % 11 === 0
+        ? null
+        : continuous
+          ? 5 + (i % 7)
+          : 1 + (i % 9) / 4
+    const threshold = simulation ? 5 : continuous ? 8 : 2
     const original_verdict = value === null ? 'INCOMPLETE' : value <= threshold ? 'PASS' : 'FAIL'
     const event_id = farm_id + '-' + start
     const summary: Summary = {
       key: { farm_id, result_id: 'online-' + event_id },
       event_id,
-      target_id: farm_id,
-      target_scope: 'farm',
+      target_id: device,
+      target_scope: simulation ? 'DEVICE' : 'FARM',
       window,
-      rule_id: continuous ? 'demo-tracking' : 'demo-response',
-      basis_version: 'demo-1',
+      rule_id: simulation ? entry.task.rule : continuous ? 'demo-tracking' : 'demo-response',
+      basis_version: simulation ? '1' : 'demo-1',
+      algorithm_id: simulation
+        ? wind
+          ? 'tracking'
+          : 'response'
+        : continuous
+          ? 'continuous'
+          : 'response',
+      config_hash,
+      computed_at: window.end,
+      quality: value === null ? 'unavailable' : 'good',
       batch_id: 'online',
-      task_id: 'demo',
+      task_id: simulation ? entry.task.id : 'demo',
       source: 'ONLINE',
       algorithm_hash: 'demo',
-      sample_count: '600',
+      sample_count: simulation ? (value === null ? '203' : '220') : '600',
+      expected_count: simulation ? '220' : '600',
       original_verdict,
       effective_verdict: original_verdict,
-      event_type: continuous ? 'continuous' : 'response',
+      event_type: simulation
+        ? wind
+          ? 'tracking'
+          : 'response'
+        : continuous
+          ? 'continuous'
+          : 'response',
       ongoing: false,
       reason: value === null ? '样本覆盖不足' : value > threshold ? '超过工程阈值' : '满足工程阈值',
       metrics: [
         {
-          name: continuous ? '最大偏差' : '响应延迟',
+          name: simulation ? 'delay_s' : continuous ? '最大偏差' : '响应延迟',
           value,
           threshold,
           unit: continuous ? 'kW' : 's',
@@ -48,16 +83,51 @@ function demo(farm_id: string, config_hash: string) {
         },
       ],
     }
+    const conditions = simulation ? [{ ...summary.metrics[0] }] : []
+    if (simulation) {
+      const extra: [string, number | null, string][] = [
+        ['direction', i % 2 ? -1 : 1, '1'],
+        ['amplitude', 350000, 'W'],
+        ['rise_time_s', value == null ? null : 0.8, 's'],
+        ['settling_time_s', value == null ? null : value + 3.2, 's'],
+        ['rate', value == null ? null : 350000, 'W/s'],
+        ['overshoot', value == null ? null : 0.045, '1'],
+        ['steady_error', value == null ? null : 0.2, 'W'],
+        ['oscillations', value == null ? null : 1, '1'],
+        ['wind_mean', 9.31, 'm/s'],
+        ['turbulence', 0.0076, '1'],
+        ['wind_trend', 0.001, 'm/s²'],
+      ]
+      for (const [name, v, unit] of wind ? extra : extra.slice(0, 8))
+        summary.metrics.push({
+          name,
+          value: v,
+          unit,
+          quality: v == null ? 'unavailable' : 'good',
+          observed_at: window.end,
+          verdict: '',
+        })
+    }
     return {
       summary,
-      conditions: [],
+      conditions,
 
       evidence_refs: ['sample-' + event_id],
-      gaps: value === null ? [window] : [],
+      gaps:
+        value === null
+          ? simulation
+            ? [
+                {
+                  start: new Date(start + 6300).toISOString(),
+                  end: new Date(start + 8000).toISOString(),
+                },
+              ]
+            : [window]
+          : [],
       replay_available: true,
       config_hash,
-      algorithm_version: 'demo-1',
-      clause_id: '内部工程基准',
+      algorithm_version: simulation ? '1' : 'demo-1',
+      clause_id: simulation ? '有功阶跃响应' : '内部工程基准',
       cycle_ids: [],
       command_ids: [],
       request_ids: [],
@@ -176,7 +246,9 @@ export function evaluationHandlers(configured: (farm: string) => boolean, versio
       const farm = new URL(request.url).searchParams.get('farm_id') ?? ''
       return configured(farm)
         ? HttpResponse.json({
-            items: [{ id: 'demo', targets: [farm], level: 'FARM' }],
+            items: isDemo(farm)
+              ? demoTasks.map(({ id, targets }) => ({ id, targets, level: 'DEVICE' }))
+              : [{ id: 'demo', targets: [farm], level: 'FARM' }],
             version: version(),
           })
         : failure('风场不可用。', 404)

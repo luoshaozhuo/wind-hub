@@ -16,7 +16,7 @@ export type Metric = {
   reason?: string
   observed_at: string
   threshold?: number
-  verdict: Verdict
+  verdict: Verdict | ''
 }
 export type Summary = {
   key: { farm_id: string; result_id: string }
@@ -38,6 +38,10 @@ export type Summary = {
   task_id: string
   source: string
   algorithm_hash: string
+  algorithm_id?: string
+  config_hash?: string
+  computed_at?: string
+  quality?: string
   sample_count: string
   expected_count?: string
 }
