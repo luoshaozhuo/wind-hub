@@ -44,6 +44,7 @@ from sink_service.infrastructure.adapters.outbound.kafka_wire import (
     encode_kafka_wide,
 )
 from sink_service.infrastructure.adapters.outbound.realtime_adapters import KafkaOutput
+from sink_service.infrastructure.recovery_window import confirm_offset
 from sink_service.infrastructure.runtime_config import (
     RuntimeDelivery,
     RuntimeSinkPlan,
@@ -139,9 +140,12 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         if ext.get("business_duplicate_policy") == "require_dedup":
             raise ValueError("Kafka cross-restart exactly-once identity is not proven")
         self.output_quota: OutputQuota | None = None
+        self._servers = bootstrap
+        self._topic = str(ext["topic"])
+        self.recovery_matches: dict[str, dict[str, Any]] = {}
         self._adapter = KafkaOutput(
             servers=bootstrap,
-            topic=str(ext["topic"]),
+            topic=self._topic,
             timeout_ms=int(ext["write_timeout_ms"]),
         )
         self._reliable = reliable_limits(settings, delivery.options, int(ext["write_timeout_ms"]))
@@ -366,6 +370,57 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             await self._stop.wait()
             return []
         return await self._subscription.fetch()
+
+    def _identity(self, message: ReliableMessagePort, payload: bytes) -> dict[str, Any]:
+        record = json.loads(payload)
+        delivery = self._definition.delivery_id
+        return {
+            "delivery": delivery,
+            "durable": self._durable_id(delivery),
+            "stream": self._nats["reliable_stream"],
+            "sequence": message.metadata.stream_sequence,
+            "config_hash": self._config_hash,
+            "sink": self._definition.sink_id,
+            "topic": self._topic,
+            "batch_id": record["batch_id"],
+            "record_id": record["record_id"],
+            "sha256": hashlib.sha256(payload).hexdigest(),
+        }
+
+    def stop_window(self) -> list[dict[str, Any]]:
+        """与当前事件循环同步冻结接纳，仅保存未完成源确认的候选记录。"""
+        self._stop.set()
+        return [
+            self._identity(item.message, item.payload)
+            for item in self._window
+            if item.payload and not item.finished
+        ]
+
+    async def _previously_written(self, message: ReliableMessagePort, payload: bytes) -> bool:
+        if not self.recovery_matches:
+            return False
+        durable = self._durable_id(self._definition.delivery_id)
+        match = self.recovery_matches.get(
+            f'{durable}/{self._nats["reliable_stream"]}/{message.metadata.stream_sequence}'
+        )
+        if match is None:
+            return False
+        row = self._identity(message, payload)
+        if any(match.get(k) != v for k, v in row.items()):
+            raise RuntimeError("reliable settlement identity mismatch")
+        try:
+            await confirm_offset(self._servers, match, payload)
+        except Exception as exc:
+            # 读回失败不能误入永久错误的 DLQ 分支。
+            raise RuntimeError("independent Kafka readback unavailable") from exc
+        _LOG.info(
+            "Verified prior Kafka delivery=%s seq=%d partition=%d offset=%d",
+            row["delivery"],
+            row["sequence"],
+            match["partition"],
+            match["offset"],
+        )
+        return True
 
     async def _encode_kafka_wide(
         self, batch: SampleBatch, items: tuple[SampleItem, ...]

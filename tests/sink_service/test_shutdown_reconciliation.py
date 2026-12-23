@@ -62,6 +62,8 @@ async def test_shutdown_never_reissues_unknown_operation() -> None:
             await runtime._call(child, "SHUTDOWN", timeout=0.05)
         assert not peer.poll()
         assert child.uncertain_request_id == "unknown"
+        if child.reader is not None:
+            await asyncio.gather(child.reader, return_exceptions=True)
 
 
 @pytest.mark.asyncio

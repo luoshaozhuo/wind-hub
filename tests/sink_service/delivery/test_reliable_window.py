@@ -462,3 +462,122 @@ async def test_late_pong_after_pull_deadline_keeps_reader_alive(monkeypatch):
     await asyncio.sleep(0)
     assert client._pongs_received == 1
     assert sub.unsubscribe.await_count == 2
+
+
+async def test_fenced_window_requires_independent_exact_reconciliation(
+    engine, tmp_path, monkeypatch
+):
+    import hashlib
+
+    from sink_service.infrastructure import reliable_runtime
+    from sink_service.infrastructure.recovery_window import (
+        approve_window,
+        load_matches,
+        save_window,
+    )
+
+    token = uuid4().hex
+    marker = tmp_path / "test.owner"
+    marker.write_text(
+        json.dumps(
+            {
+                "service_id": "s",
+                "role": "reliable",
+                "phase": "active",
+                "token": token,
+                "config_hash": engine._config_hash,
+            }
+        )
+    )
+    pending = asyncio.Event()
+    release = asyncio.Event()
+
+    async def blocked(payloads, **kwargs):
+        pending.set()
+        await release.wait()
+        return BatchOutcome((0,), (0,), "partial")
+
+    engine._adapter.write_encoded_batch = AsyncMock(side_effect=blocked)
+    messages = [_source(i) for i in range(2)]
+    for seq, msg in enumerate(messages, 5988):
+        msg.metadata.stream_sequence = seq
+    task = asyncio.create_task(engine._process_window(messages, 0))
+    await asyncio.wait_for(pending.wait(), 3)
+    records = engine.stop_window()
+    release.set()
+    await task
+    assert [x["sequence"] for x in records] == [5988, 5989]
+    path = save_window(marker, records)
+    evidence = tmp_path / "decisions.json"
+    proof = {
+        "window_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        "ticket": "INC-100",
+        "decisions": [
+            {
+                "record": records[0],
+                "state": "MATCHED",
+                "partition": 3,
+                "offset": 17,
+                "reference": "readback",
+            },
+            {"record": records[1], "state": "UNKNOWN", "reference": "blocked"},
+        ],
+    }
+
+    def approve():
+        approve_window(tmp_path, "s", token, engine._config_hash, evidence, "INC-100")
+
+    evidence.write_text(json.dumps(proof))
+    with pytest.raises(ValueError, match="unknown reliable"):
+        approve()
+    assert not load_matches(tmp_path, "s")
+    proof["decisions"][1].update(state="NOT_WRITTEN", confirmed_not_written=True)
+    evidence.write_text(json.dumps(proof))
+    approve()
+    engine.recovery_matches = load_matches(tmp_path, "s")
+    engine._stop.clear()
+    readback = AsyncMock(side_effect=TimeoutError)
+    monkeypatch.setattr(reliable_runtime, "confirm_offset", readback)
+    engine._adapter.write_encoded_batch.reset_mock()
+    messages[0].ack.reset_mock()
+    await engine._process_window(messages[:1], 0)
+    messages[0].ack.assert_not_awaited()
+    engine._adapter.write_encoded_batch.assert_not_awaited()
+    readback.side_effect = None
+    await engine._process_window(messages, 0)
+    messages[0].ack.assert_awaited_once()
+    messages[1].ack.assert_awaited_once()
+    assert len(engine._adapter.write_encoded_batch.await_args.args[0]) == 1
+
+
+@pytest.mark.parametrize(
+    "offset,body,valid", [(22, b"same", True), (23, b"same", False), (22, b"other", False)]
+)
+async def test_recovery_reads_exact_kafka_position_without_committing(
+    monkeypatch, offset, body, valid
+):
+    from unittest.mock import Mock
+
+    import aiokafka
+
+    from sink_service.infrastructure.recovery_window import confirm_offset
+
+    client = Mock(
+        start=AsyncMock(),
+        stop=AsyncMock(),
+        getone=AsyncMock(
+            return_value=SimpleNamespace(topic="t", partition=1, offset=offset, value=body)
+        ),
+    )
+    factory = Mock(return_value=client)
+    monkeypatch.setattr(aiokafka, "AIOKafkaConsumer", factory)
+    operation = confirm_offset(["server"], {"topic": "t", "partition": 1, "offset": 22}, b"same")
+    if valid:
+        await operation
+    else:
+        with pytest.raises(RuntimeError, match="mismatch"):
+            await operation
+    assert factory.call_args.kwargs["group_id"] is None
+    assert factory.call_args.kwargs["enable_auto_commit"] is False
+    client.commit.assert_not_called()
+    client.stop.assert_awaited_once()

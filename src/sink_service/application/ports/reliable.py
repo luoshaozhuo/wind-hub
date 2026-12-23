@@ -16,6 +16,7 @@ class SourceMetadata:
     num_pending: int
     num_delivered: int
     timestamp: datetime
+    stream_sequence: int = 0
 
 
 class ReliableMessagePort(Protocol):

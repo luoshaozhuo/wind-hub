@@ -90,6 +90,11 @@ class ReliableDeliveryEngine:
 
     def __init__(self, io: ReliableIO) -> None:
         self._io = io
+        self._window: list[_Source] = []
+
+    async def _previously_written(self, message: ReliableMessagePort, payload: bytes) -> bool:
+        """未提供受控恢复证据时按正常交付流程处理。"""
+        return False
 
     async def _retry_pause(self, seconds: float) -> None:
         """A STOP must not wait for the full transient backoff."""
@@ -158,6 +163,9 @@ class ReliableDeliveryEngine:
             item.payload = records[0]
             item.sample_id = selected.items[0].sample_id
             item.device_id = batch.device_id
+            if await self._previously_written(message, item.payload):
+                item.terminal = True
+                return
             groups.setdefault((selected.key, selected.stripe), []).append(item)
         except ValueError as exc:
             await self._reject(item, str(exc))
@@ -302,6 +310,7 @@ class ReliableDeliveryEngine:
                 time.monotonic() + replay / self._reliable["replay_max_rate_per_second"]
             )
         heartbeat = asyncio.create_task(self._renew(sources))
+        self._window = sources
         self._active_io = True
         try:
             groups: dict[tuple[bytes, int], list[_Source]] = {}
@@ -329,6 +338,7 @@ class ReliableDeliveryEngine:
             heartbeat.cancel()
             await asyncio.gather(heartbeat, return_exceptions=True)
             self._active_io = False
+            self._window = []
         errors = [item.error for item in sources if item.error]
         self._backlog = messages[-1].metadata.num_pending + len(errors)
         self.retry_total += len(errors)

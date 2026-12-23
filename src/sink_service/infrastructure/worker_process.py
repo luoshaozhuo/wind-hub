@@ -24,6 +24,7 @@ from sink_service.application.output_quota import OutputQuota
 from sink_service.infrastructure.adapters.outbound.kafka_pool import SharedKafkaOutput
 from sink_service.infrastructure.quota_config import worker_output_quota
 from sink_service.infrastructure.realtime_runtime import CurrentSinkRealtime
+from sink_service.infrastructure.recovery_window import load_matches, save_window
 from sink_service.infrastructure.reliable_runtime import (
     CurrentReliableDeliveryRuntime,
     _historical_readable_points,
@@ -351,11 +352,17 @@ async def _worker_loop(
     config_bytes: bytes,
     config_hash: str,
     initially_stopped: tuple[str, ...],
+    marker_paths: tuple[str, ...],
 ) -> None:
     response = configuration.ServiceRuntimeConfigResponse.FromString(config_bytes)
     source = CurrentRuntimeConfig(config_hash=config_hash, config=response)
     worker = SinkDataWorker(source, role, frozenset(initially_stopped))
     try:
+        marker = Path(marker_paths[0]) if marker_paths and role == "reliable" else None
+        if marker:
+            matches = await asyncio.to_thread(load_matches, marker.parent, worker.plan.service_id)
+            for runtime in worker._reliable.values():
+                runtime.recovery_matches = matches
         await worker.start()
         metric_task = asyncio.create_task(worker.run_metrics(), name=f"sink-metrics:{role}")
         _send(connection, {"type": "READY", "role": role, **worker.status()})
@@ -395,7 +402,17 @@ async def _worker_loop(
                     worker.repin_hash(str(request.get("new_hash", "")))
                     result = worker.status()
                 elif command == "SHUTDOWN":
+                    pending = None
+                    if marker:
+                        records = [
+                            row
+                            for runtime in worker._reliable.values()
+                            for row in runtime.stop_window()
+                        ]
+                        pending = await asyncio.to_thread(save_window, marker, records)
                     await worker.stop()
+                    if pending:
+                        await asyncio.to_thread(pending.unlink)
                     _send(connection, {"request_id": request_id, "ok": True})
                     return
                 else:
@@ -567,7 +584,11 @@ def sink_worker_entry(
         _send(connection, {"type": "PREPARED", "role": role, "generation": config_hash})
         if not activation_gate.wait(timeout=30.0):
             raise RuntimeError("Sink worker activation was not durably authorized")
-        asyncio.run(_worker_loop(connection, role, config_bytes, config_hash, initially_stopped))
+        asyncio.run(
+            _worker_loop(
+                connection, role, config_bytes, config_hash, initially_stopped, marker_paths
+            )
+        )
         # _worker_loop can return only after its finally block has safely
         # stopped all native I/O. A new Main can trust this durable receipt
         # only after both the former Main and this worker PID have terminated.

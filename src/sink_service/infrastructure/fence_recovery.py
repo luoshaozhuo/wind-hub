@@ -20,6 +20,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from sink_service.infrastructure.ownership import OwnershipJournal
+from sink_service.infrastructure.recovery_window import approve_window
 
 _TICKET = re.compile(r"[A-Za-z0-9._-]{6,128}\Z")
 
@@ -109,6 +110,7 @@ def recover_operator_active_fences(
     confirm_target_fenced: bool,
     confirm_no_inflight_io: bool,
     stopped_container_id: str | None = None,
+    settlement_evidence: Path | None = None,
 ) -> tuple[Path, ...]:
     """Move proven-dead active markers into an audit archive under a shared lock.
 
@@ -188,6 +190,15 @@ def recover_operator_active_fences(
             ),
             "paths": [path.name for path, _ in candidates],
         }
+        if role == "reliable":
+            common["decision_sha256"] = approve_window(
+                directory,
+                service_id,
+                expected_token,
+                expected_config_hash,
+                settlement_evidence,
+                ticket,
+            )
         _audit(directory, {**common, "phase": "AUTHORIZED"})
         archived: list[tuple[Path, Path]] = []
         try:
@@ -225,6 +236,7 @@ def main() -> None:
     parser.add_argument("--confirm-target-fenced", action="store_true")
     parser.add_argument("--confirm-no-inflight-io", action="store_true")
     parser.add_argument("--stopped-container-id")
+    parser.add_argument("--settlement-evidence", type=Path)
     args = parser.parse_args()
     archived = recover_operator_active_fences(
         args.fence_dir,
@@ -236,6 +248,7 @@ def main() -> None:
         confirm_target_fenced=args.confirm_target_fenced,
         confirm_no_inflight_io=args.confirm_no_inflight_io,
         stopped_container_id=args.stopped_container_id,
+        settlement_evidence=args.settlement_evidence,
     )
     for path in archived:
         print(f"RECOVERED_ARCHIVE={path}")

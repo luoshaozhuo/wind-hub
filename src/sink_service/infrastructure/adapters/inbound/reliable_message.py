@@ -34,6 +34,7 @@ class JetStreamMessage:
             num_pending=source.num_pending,
             num_delivered=source.num_delivered,
             timestamp=source.timestamp,
+            stream_sequence=getattr(getattr(source, "sequence", None), "stream", 0),
         )
 
     async def ack(self, timeout: float) -> None:

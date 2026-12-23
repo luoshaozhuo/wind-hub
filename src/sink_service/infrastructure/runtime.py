@@ -447,6 +447,11 @@ class SinkRuntime:
                                     f"Sink {role} required SIGKILL after failed termination"
                                 )
                             )
+                        # 仅在最终回收时释放唯一 IPC 读者，不能取消在途业务写入。
+                        if child.reader is not None:
+                            child.reader.cancel()
+                            await asyncio.gather(child.reader, return_exceptions=True)
+                            child.reader = None
                         child.connection.close()
                         if not child.process.is_alive():
                             child.process.close()

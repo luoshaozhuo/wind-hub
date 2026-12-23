@@ -1,0 +1,149 @@
+"""仅在可靠角色停机和经授权的重投时核对未决窗口。"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import os
+import uuid
+from pathlib import Path
+from typing import Any
+
+from sink_service.infrastructure.ownership import OwnershipJournal
+
+
+def _publish(path: Path, data: dict[str, Any]) -> None:
+    """同目录原子发布，未完成的临时文件不能成为接管凭据。"""
+    temp = path.with_suffix(f".{uuid.uuid4().hex}.tmp")
+    try:
+        fd = os.open(temp, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        with os.fdopen(fd, "w", encoding="utf8") as stream:
+            json.dump(data, stream, sort_keys=True, separators=(",", ":"))
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp, path)
+        fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def save_window(marker: Path, records: list[dict[str, Any]]) -> Path:
+    owner = OwnershipJournal.read_fence(marker)
+    token = owner["token"]
+    if owner["phase"] != "active" or owner["role"] != "reliable" or token != uuid.UUID(token).hex:
+        raise RuntimeError("reliable window requires an active owner")
+    path = marker.parent / f"{token}.pending.json"
+    _publish(
+        path,
+        {
+            "owner_sha256": hashlib.sha256(token.encode()).hexdigest(),
+            "service_id": owner["service_id"],
+            "config_hash": owner["config_hash"],
+            "records": records,
+        },
+    )
+    return path
+
+
+def _ledger(directory: Path, service: str) -> Path:
+    return directory / (hashlib.sha256(service.encode()).hexdigest() + ".settled.json")
+
+
+def load_matches(directory: Path, service: str) -> dict[str, dict[str, Any]]:
+    try:
+        data = OwnershipJournal.read_fence(_ledger(directory, service))
+    except FileNotFoundError:
+        return {}
+    if data.get("service_id") != service or not isinstance(data.get("matches"), dict):
+        raise RuntimeError("invalid reliable settlement ledger")
+    return dict(data["matches"])
+
+
+def approve_window(
+    directory: Path, service: str, token: str, config_hash: str, evidence: Path | None, ticket: str
+) -> str:
+    """核对外部逐项结论。未写入必须有独立证明，不能由查询为空推断。"""
+    path = directory / f"{token}.pending.json"
+    window = OwnershipJournal.read_fence(path)
+    if (
+        window.get("service_id") != service
+        or window.get("config_hash") != config_hash
+        or window.get("owner_sha256") != hashlib.sha256(token.encode()).hexdigest()
+    ):
+        raise ValueError("recovery owner mismatch")
+    records = window["records"]
+    if evidence is None:
+        raise ValueError("independent reliable settlement evidence required")
+    proof = OwnershipJournal.read_fence(evidence)
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    decisions = proof.get("decisions")
+    if (
+        proof.get("window_sha256") != digest
+        or proof.get("ticket") != ticket
+        or not isinstance(decisions, list)
+        or len(decisions) != len(records)
+    ):
+        raise ValueError("incomplete or stale reliable settlement evidence")
+    matches = load_matches(directory, service)
+    seen: set[str] = set()
+    for row, decision in zip(records, decisions, strict=True):
+        key = f'{row["durable"]}/{row["stream"]}/{row["sequence"]}'
+        if (
+            key in seen
+            or type(row["sequence"]) is not int
+            or row["sequence"] <= 0
+            or row["config_hash"] != config_hash
+            or not isinstance(decision, dict)
+            or decision.get("record") != row
+            or not isinstance(decision.get("reference"), str)
+            or not decision["reference"].strip()
+        ):
+            raise ValueError("unresolved reliable record identity")
+        seen.add(key)
+        if decision.get("state") == "NOT_WRITTEN" and key not in matches:
+            if decision.get("confirmed_not_written") is not True:
+                raise ValueError("non-write must be independently proven")
+            continue
+        if decision.get("state") != "MATCHED" or any(
+            type(decision.get(k)) is not int or decision[k] < 0 for k in ("partition", "offset")
+        ):
+            raise ValueError("unknown reliable target outcome")
+        value = {**row, "partition": decision["partition"], "offset": decision["offset"]}
+        if matches.setdefault(key, value) != value:
+            raise ValueError("conflicting reliable settlement")
+    _publish(directory / f"{token}.decisions.json", proof)
+    _publish(_ledger(directory, service), {"service_id": service, "matches": matches})
+    return hashlib.sha256(json.dumps(proof, sort_keys=True).encode()).hexdigest()
+
+
+async def confirm_offset(servers: list[str], match: dict[str, Any], payload: bytes) -> None:
+    """用无消费组只读客户端复核实际记录，不提交任何位点。"""
+    from aiokafka import AIOKafkaConsumer, TopicPartition
+
+    tp = TopicPartition(match["topic"], match["partition"])
+    client = AIOKafkaConsumer(
+        bootstrap_servers=servers,
+        group_id=None,
+        enable_auto_commit=False,
+        auto_offset_reset="none",
+        isolation_level="read_committed",
+    )
+    try:
+        async with asyncio.timeout(5):
+            await client.start()
+            client.assign([tp])
+            client.seek(tp, match["offset"])
+            value = await client.getone(tp)
+            if (value.topic, value.partition, value.offset) != (
+                tp.topic,
+                tp.partition,
+                match["offset"],
+            ) or value.value != payload:
+                raise RuntimeError("reliable settlement Kafka readback mismatch")
+    finally:
+        await client.stop()
