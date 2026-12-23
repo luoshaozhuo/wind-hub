@@ -199,10 +199,28 @@ class ReliableDeliveryEngine:
             done, _ = await asyncio.wait({task}, timeout=self._reliable["write_timeout_ms"] / 1000)
             if not done:
                 self.last_error = "KAFKA_CONFIRM_UNKNOWN: awaiting owned write"
-                logger.warning("Kafka confirmation timeout for %s", self._definition.delivery_id)
+                logger.warning(
+                    "Kafka confirmation timeout delivery=%s device=%s first=%s last=%s count=%d",
+                    self._definition.delivery_id,
+                    items[0].device_id,
+                    items[0].sample_id,
+                    items[-1].sample_id,
+                    len(items),
+                )
             outcome: BatchOutcome = await asyncio.shield(task)
             classify_settlement(outcome, len(items), kafka=True)
             self._record_write(outcome)
+            if not done or outcome.native_unknown:
+                logger.warning(
+                    "Kafka settlement delivery=%s device=%s first=%s confirmed=%d/%d unknown=%s reason=%s",
+                    self._definition.delivery_id,
+                    items[0].device_id,
+                    items[0].sample_id,
+                    len(outcome.delivered),
+                    len(items),
+                    outcome.native_unknown,
+                    outcome.error[:256],
+                )
         except Exception as exc:
             for item in items:
                 item.error = f"Kafka write failed: {exc}"

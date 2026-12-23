@@ -393,3 +393,36 @@ async def test_owned_late_confirmation_refreshes_route_without_resubmit(
         if not future.done():
             future.set_result(None)
         await writer.close()
+
+
+@pytest.mark.asyncio
+async def test_leader_outage_before_enqueue_retains_retry_eligibility(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unittest.mock import AsyncMock, Mock
+
+    producer = _BatchProducer()
+    factory = Mock(return_value=producer)
+    monkeypatch.setattr(aiokafka, "AIOKafkaProducer", factory)
+    monkeypatch.setattr(
+        producer.client.cluster, "leader_for_partition", Mock(side_effect=[-1, 1]), raising=False
+    )
+    refresh = Mock()
+    monkeypatch.setattr(producer.client, "force_metadata_update", refresh, raising=False)
+    confirmed = asyncio.get_running_loop().create_future()
+    confirmed.set_result(None)
+    send = AsyncMock(return_value=confirmed)
+    monkeypatch.setattr(producer, "send_batch", send)
+    writer = _output()
+    await writer.open()
+    try:
+        assert factory.call_args.kwargs["request_timeout_ms"] >= 40000
+        refused = await writer.write_encoded_batch((b"data",), key=b"d", stripe=1)
+        assert not refused.native_unknown and not refused.delivered and refused.error
+        refresh.assert_called_once()
+        send.assert_not_awaited()
+        settled = await writer.write_encoded_batch((b"data",), key=b"d", stripe=1)
+        assert settled.delivered == (0,)
+        send.assert_awaited_once()
+    finally:
+        await writer.close()

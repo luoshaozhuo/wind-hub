@@ -406,7 +406,9 @@ class KafkaOutput:
             "bootstrap_servers": self._servers,
             "acks": "all",
             "enable_idempotence": True,
-            "request_timeout_ms": self._timeout_ms,
+            # aiokafka 同时用此值作为失去 Leader 时的累加器 TTL。
+            # 业务观察超时独立计时，不能把短观察窗当作原生批次寿命。
+            "request_timeout_ms": max(40_000, self._timeout_ms),
             "linger_ms": 0,
             "max_batch_size": self._max_batch_size,
         }
@@ -572,7 +574,9 @@ class KafkaOutput:
                 queue.clear()
                 try:
                     pending, error = await self._submit_group(partition, producer, requests)
-                    task = asyncio.create_task(self._settle_group(requests, pending, error))
+                    task = asyncio.create_task(
+                        self._settle_group(requests, pending, error, partition)
+                    )
                     self._settlements.add(task)
                     task.add_done_callback(self._settlement_finished)
                 except BaseException:
@@ -596,6 +600,14 @@ class KafkaOutput:
         pending: list[_KafkaConfirmation],
     ) -> None:
         """Submit one physical Builder and retain every source slice it owns."""
+        # 已知无路由时尚未提交，等待下一次源投递，不占用原生序列号。
+        leader_for = getattr(producer.client.cluster, "leader_for_partition", None)
+        if leader_for is not None:
+            tp = import_module("aiokafka").TopicPartition(self._topic, partition)
+            if leader_for(tp) in (None, -1):
+                members[0][0].failed_attempts += 1
+                self._refresh_metadata(producer)
+                raise _NotEnqueuedError(f"Kafka leader unavailable partition={partition}")
         builder.close()
         submitted_at = time.perf_counter()
         try:
@@ -612,7 +624,9 @@ class KafkaOutput:
                 | errors.UnknownTopicOrPartitionError
                 | errors.TopicAuthorizationFailedError,
             ):
-                raise _NotEnqueuedError("Kafka batch never entered accumulator") from exc
+                raise _NotEnqueuedError(
+                    f"Kafka batch never entered accumulator: {type(exc).__name__}"
+                ) from exc
             raise
         finally:
             now = time.perf_counter()
@@ -651,6 +665,14 @@ class KafkaOutput:
             if members:
                 await self._submit_builder(producer, partition, builder, members, pending)
         except Exception as exc:
+            logging.getLogger(__name__).warning(
+                "Kafka submit failed topic=%s partition=%d queued_builders=%d reason=%s",
+                self._topic,
+                partition,
+                len(pending),
+                type(exc).__name__,
+                exc_info=not isinstance(exc, _NotEnqueuedError),
+            )
             error = (
                 "PERMANENT_KAFKA_RECORD_TOO_LARGE"
                 if isinstance(exc, ValueError)
@@ -668,7 +690,14 @@ class KafkaOutput:
                     request.native_unknown = True
         return pending, error
 
-    async def _await_confirmation(self, confirmation: asyncio.Future[Any]) -> None:
+    def _refresh_metadata(self, producer: Any) -> None:
+        self._partition_cache.clear()
+        try:
+            producer.client.force_metadata_update()
+        except Exception:
+            logging.getLogger(__name__).exception("Kafka metadata refresh failed")
+
+    async def _await_confirmation(self, confirmation: asyncio.Future[Any], partition: int) -> None:
         """保留原生 Future 所有权，超时只刷新路由，绝不并发提交副本。"""
         delay = max(0.1, self._timeout_ms / 1000)
         while not confirmation.done():
@@ -677,15 +706,11 @@ class KafkaOutput:
                 break
             producer = self._producer
             if producer is not None:
-                self._partition_cache.clear()
-                # 元数据刷新失败也不得丢弃尚未结算的 Future。
-                try:
-                    producer.client.force_metadata_update()
-                except Exception:
-                    logging.getLogger(__name__).exception("Kafka metadata refresh failed")
+                self._refresh_metadata(producer)
                 logging.getLogger(__name__).warning(
-                    "Kafka pending confirmation topic=%s workers=%d settlements=%d",
+                    "Kafka pending confirmation topic=%s partition=%d workers=%d settlements=%d",
                     self._topic,
+                    partition,
                     len(self._partition_workers),
                     len(self._settlements),
                 )
@@ -697,6 +722,7 @@ class KafkaOutput:
         requests: list[_KafkaWrite],
         pending: list[_KafkaConfirmation],
         queue_error: str,
+        partition: int,
     ) -> None:
         """Fan physical confirmations out to the original zero-based indexes.
 
@@ -707,11 +733,18 @@ class KafkaOutput:
             for members, confirmation, submitted_at in pending:
                 try:
                     if isinstance(confirmation, asyncio.Future):
-                        await self._await_confirmation(confirmation)
+                        await self._await_confirmation(confirmation, partition)
                     else:
                         await confirmation
                 except Exception as exc:
                     members[0][0].failed_attempts += 1
+                    logging.getLogger(__name__).exception(
+                        "Kafka terminal failure topic=%s partition=%d slices=%d elapsed_ms=%.1f",
+                        self._topic,
+                        partition,
+                        len(members),
+                        (time.perf_counter() - submitted_at) * 1000,
+                    )
                     deterministic_size = type(exc).__name__ in (
                         "RecordTooLargeError",
                         "MessageSizeTooLargeError",
