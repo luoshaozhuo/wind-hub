@@ -1071,3 +1071,32 @@ def test_overrun_preserves_open_slot_without_replaying_expired_cycles() -> None:
     assert DeviceWorker._open_slot(10, 10.001, 0.1) == (10, 0)
     assert DeviceWorker._open_slot(10, 10.245, 0.1) == (10.2, 2)
     assert DeviceWorker._open_slot(10, 10.5, 0.125) == (10.5, 4)
+
+
+@pytest.mark.asyncio
+async def test_poll_overlaps_one_admission_without_unbounded_prefetch(monkeypatch):
+    worker, driver, publisher = _iec104_history_worker(("p2", "p1"))
+    worker.plan = replace(worker.plan, interval=0.02)
+    release = asyncio.Event()
+    entered = asyncio.Event()
+    publish = publisher.publish
+
+    async def stalled(*args, **kwargs):
+        entered.set()
+        await release.wait()
+        await publish(*args, **kwargs)
+
+    monkeypatch.setattr(publisher, "publish", stalled)
+    task = asyncio.create_task(worker._poll_loop(("p1", "p2")))
+    try:
+        await asyncio.wait_for(entered.wait(), 1)
+        async with asyncio.timeout(1):
+            while driver.reads < 2:
+                await asyncio.sleep(0.005)
+        await asyncio.sleep(0.06)
+        assert driver.reads == 2 and not publisher.received
+    finally:
+        task.cancel()
+        release.set()
+        await asyncio.gather(task, return_exceptions=True)
+    assert len(publisher.received) == 1

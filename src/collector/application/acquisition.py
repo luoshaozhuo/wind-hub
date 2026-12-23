@@ -364,96 +364,133 @@ class DeviceWorker:
         return scheduled + skipped * interval, skipped
 
     async def _poll_loop(self, point_ids: tuple[str, ...]) -> None:
-        next_slot = time.monotonic()
-        while self.desired_state == "START" and not self._closed:
-            started = time.monotonic()
-            next_slot, skipped = self._open_slot(next_slot, started, self.plan.interval)
-            next_slot += self.plan.interval
-            prefix = f"collector.device.{self.plan.device.device_id}.poll."
-            cycle_time = datetime.now(UTC)
+        # 每台设备至多一个未结算事件。下次协议读取可与前次接纳重叠，
+        # 但先结算前次再交付本次，禁止乱序、无限预读和停机遗留。
+        pending: asyncio.Task[None] | None = None
+        prefix = f"collector.device.{self.plan.device.device_id}.poll."
+
+        async def admit(
+            values: tuple[ProtocolSample, ...],
+            stamp: datetime,
+            started: float,
+            read_finished: float,
+            skipped: int,
+            deadline: float,
+        ) -> None:
+            await self._on_samples(values, sample_time=stamp)
+            ended = time.monotonic()
+            if skipped or read_finished >= deadline or ended >= deadline:
+                logging.getLogger(__name__).warning(
+                    "Collector slot device=%s time=%s skipped=%d wake_ms=%.3f "
+                    "read_ms=%.3f admission_ms=%.3f late=%s",
+                    self.plan.device.device_id,
+                    stamp.isoformat(),
+                    skipped,
+                    (started - deadline + self.plan.interval) * 1000,
+                    (read_finished - started) * 1000,
+                    (ended - read_finished) * 1000,
+                    read_finished >= deadline,
+                )
             if self.telemetry is not None:
-                if skipped:
-                    self.telemetry.increment("collector.poll.skipped_slots", skipped)
-                    self.telemetry.increment(prefix + "skipped_slots", skipped)
-                self.telemetry.increment("collector.poll.executions")
-                self.telemetry.increment(prefix + "executions")
                 self.telemetry.observe_milliseconds(
-                    prefix + "scheduler_deviation_ms",
-                    max(0.0, (started - (next_slot - self.plan.interval)) * 1000),
+                    prefix + "admission_ms", (time.monotonic() - read_finished) * 1000
                 )
+                self.telemetry.increment("collector.poll.success")
+                if any(item.quality is Quality.BAD for item in values):
+                    self.telemetry.increment("collector.poll.partial_success")
                 self.telemetry.observe_milliseconds(
-                    "collector.poll.scheduler_deviation_ms",
-                    max(0.0, (started - (next_slot - self.plan.interval)) * 1000),
+                    "collector.poll.latency_ms",
+                    (time.monotonic() - started) * 1000,
                 )
+
+        try:
             try:
-                async with self._lock:
-                    if self._needs_reconnect or self._closed or self.desired_state != "START":
-                        return
-                    # A poll slot is a scheduling target, not the protocol I/O
-                    # deadline. A slow but healthy response skips subsequent
-                    # slots without forcing a reconnect or overlapping reads.
-                    if ProtocolCapability.READ_MANY in self.driver.capabilities():
-                        received = await self._bounded(
-                            self.driver.read_many(point_ids), self.timeout
-                        )
-                        samples = tuple(received)
-                    else:
-                        # IEC104 has no native READ_MANY. A station interrogation
-                        # completes per CA; do not merge unrelated LISTEN callbacks.
-                        received = await self._bounded(
-                            self.driver.interrogate(InterrogationRequest()), self.timeout
-                        )
-                        by_point = {sample.point_id: sample for sample in received}
-                        if len(by_point) != len(received) or set(by_point) != set(point_ids):
-                            raise ValueError(
-                                "IEC104 interrogation did not return exactly the "
-                                "configured readable point set"
-                            )
-                        samples = tuple(by_point[point_id] for point_id in point_ids)
-                    validate_read_many_results(point_ids, samples)
-                read_finished = time.monotonic()
-                if self.telemetry is not None:
-                    self.telemetry.observe_milliseconds(
-                        prefix + "read_ms", (read_finished - started) * 1000
-                    )
-                # Never fill a closed cycle with data received after its deadline.
-                if read_finished >= next_slot:
+                next_slot = time.monotonic()
+                while self.desired_state == "START" and not self._closed:
+                    started = time.monotonic()
+                    next_slot, skipped = self._open_slot(next_slot, started, self.plan.interval)
+                    next_slot += self.plan.interval
+                    cycle_time = datetime.now(UTC)
                     if self.telemetry is not None:
-                        self.telemetry.increment("collector.poll.late_discarded")
-                        self.telemetry.increment(prefix + "late_discarded")
-                    # The data missed its sampling window, but a completed
-                    # healthy read still establishes a working session.
-                    if any(sample.quality is Quality.GOOD for sample in samples):
-                        self._mark_running()
-                    await self._on_samples((), sample_time=cycle_time)
-                else:
-                    await self._on_samples(samples, sample_time=cycle_time)
-                if self.telemetry is not None:
-                    self.telemetry.observe_milliseconds(
-                        prefix + "admission_ms", (time.monotonic() - read_finished) * 1000
+                        if skipped:
+                            self.telemetry.increment("collector.poll.skipped_slots", skipped)
+                            self.telemetry.increment(prefix + "skipped_slots", skipped)
+                        self.telemetry.increment("collector.poll.executions")
+                        self.telemetry.increment(prefix + "executions")
+                        self.telemetry.observe_milliseconds(
+                            prefix + "scheduler_deviation_ms",
+                            max(0.0, (started - (next_slot - self.plan.interval)) * 1000),
+                        )
+                        self.telemetry.observe_milliseconds(
+                            "collector.poll.scheduler_deviation_ms",
+                            max(0.0, (started - (next_slot - self.plan.interval)) * 1000),
+                        )
+                    if pending is not None and pending.done():
+                        pending.result()
+                        pending = None
+                    async with self._lock:
+                        if self._needs_reconnect or self._closed or self.desired_state != "START":
+                            return
+                        # A poll slot is a scheduling target, not the protocol I/O
+                        # deadline. A slow but healthy response skips subsequent
+                        # slots without forcing a reconnect or overlapping reads.
+                        if ProtocolCapability.READ_MANY in self.driver.capabilities():
+                            received = await self._bounded(
+                                self.driver.read_many(point_ids), self.timeout
+                            )
+                            samples = tuple(received)
+                        else:
+                            # IEC104 has no native READ_MANY. A station interrogation
+                            # completes per CA; do not merge unrelated LISTEN callbacks.
+                            received = await self._bounded(
+                                self.driver.interrogate(InterrogationRequest()), self.timeout
+                            )
+                            by_point = {sample.point_id: sample for sample in received}
+                            if len(by_point) != len(received) or set(by_point) != set(point_ids):
+                                raise ValueError(
+                                    "IEC104 interrogation did not return exactly the "
+                                    "configured readable point set"
+                                )
+                            samples = tuple(by_point[point_id] for point_id in point_ids)
+                        validate_read_many_results(point_ids, samples)
+                    read_finished = time.monotonic()
+                    if self.telemetry is not None:
+                        self.telemetry.observe_milliseconds(
+                            prefix + "read_ms", (read_finished - started) * 1000
+                        )
+                    # Never fill a closed cycle with data received after its deadline.
+                    if read_finished >= next_slot:
+                        if self.telemetry is not None:
+                            self.telemetry.increment("collector.poll.late_discarded")
+                            self.telemetry.increment(prefix + "late_discarded")
+                        # The data missed its sampling window, but a completed
+                        # healthy read still establishes a working session.
+                        if any(sample.quality is Quality.GOOD for sample in samples):
+                            self._mark_running()
+                        samples = ()
+                    if pending is not None:
+                        await asyncio.shield(pending)
+                    pending = asyncio.create_task(
+                        admit(samples, cycle_time, started, read_finished, skipped, next_slot)
                     )
-                    self.telemetry.increment("collector.poll.success")
-                    if any(item.quality is Quality.BAD for item in samples):
-                        self.telemetry.increment("collector.poll.partial_success")
-                    self.telemetry.observe_milliseconds(
-                        "collector.poll.latency_ms",
-                        (time.monotonic() - started) * 1000,
-                    )
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:
-                self.actual_state = "FAULTED"
-                self.last_error = str(exc)
-                if self.telemetry is not None:
-                    self.telemetry.increment("collector.poll.failed")
-                    self.telemetry.event(
-                        "ERROR",
-                        str(self.plan.device.device_id),
-                        "ACQUISITION_FAILED",
-                        str(exc),
-                    )
-                return
-            await asyncio.sleep(max(0.0, next_slot - time.monotonic()))
+                    await asyncio.sleep(max(0.0, next_slot - time.monotonic()))
+            finally:
+                if pending is not None:
+                    await asyncio.shield(pending)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            self.actual_state = "FAULTED"
+            self.last_error = str(exc)
+            if self.telemetry is not None:
+                self.telemetry.increment("collector.poll.failed")
+                self.telemetry.event(
+                    "ERROR",
+                    str(self.plan.device.device_id),
+                    "ACQUISITION_FAILED",
+                    str(exc),
+                )
+            return
 
     async def stop(self) -> None:
         self._closed = True
