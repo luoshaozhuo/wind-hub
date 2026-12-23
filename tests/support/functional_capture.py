@@ -8,9 +8,11 @@ import json
 import os
 import sys
 import time
+from typing import Any
 
 import nats
 from aiokafka import AIOKafkaConsumer, TopicPartition
+from aiokafka.admin import AIOKafkaAdminClient
 
 _STREAM = "WH_HISTORY"
 _TOPICS = ("windhub-history", "windhub-evaluation")
@@ -70,6 +72,21 @@ async def jetstream(end: float) -> None:
         await client.close()
 
 
+def capture_partitions(metadata: list[dict[str, Any]]) -> list[TopicPartition]:
+    """从同一份集群元数据中取两路分区，拒绝缺失、重复或故障分区。"""
+    result: list[TopicPartition] = []
+    for topic in _TOPICS:
+        rows = [r for r in metadata if r["topic"] == topic]
+        if len(rows) != 1 or rows[0]["error_code"] or not rows[0]["partitions"]:
+            raise ValueError(f"missing simulation topic {topic}")
+        parts = rows[0]["partitions"]
+        ids = sorted(p["partition"] for p in parts)
+        if any(p["error_code"] for p in parts) or ids != list(range(len(parts))):
+            raise ValueError(f"incomplete simulation partitions {topic}")
+        result.extend(TopicPartition(topic, i) for i in ids)
+    return result
+
+
 async def kafka(end: float) -> None:
     client = AIOKafkaConsumer(
         bootstrap_servers="kafka:9092",
@@ -80,13 +97,13 @@ async def kafka(end: float) -> None:
     )
     try:
         await client.start()
-        await client.topics()
-        partitions: list[TopicPartition] = []
-        for topic in _TOPICS:
-            ids = client.partitions_for_topic(topic)
-            if not ids:
-                raise ValueError(f"missing simulation topic {topic}")
-            partitions.extend(TopicPartition(topic, i) for i in sorted(ids))
+        # topics() 返回独立快照，不会填充未订阅消费者的分区缓存。
+        admin = AIOKafkaAdminClient(bootstrap_servers="kafka:9092")
+        try:
+            await admin.start()
+            partitions = capture_partitions(await admin.describe_topics())
+        finally:
+            await admin.close()
         client.assign(partitions)
         starts = await client.beginning_offsets(partitions)
         for part in partitions:

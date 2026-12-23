@@ -437,3 +437,22 @@ def test_capture_distinguishes_invalid_samples_from_missing_times():
     assert "not_collected" in lines[2]
     with pytest.raises(ValueError):
         source_lines(13, subject, "other", data)
+
+
+def test_capture_uses_complete_broker_metadata():
+    from tests.support.functional_capture import capture_partitions
+
+    rows = [
+        {
+            "topic": name,
+            "error_code": 0,
+            "partitions": [{"partition": i, "error_code": 0} for i in (1, 0)],
+        }
+        for name in ("windhub-history", "windhub-evaluation")
+    ]
+    assert [p.partition for p in capture_partitions(rows)] == [0, 1, 0, 1]
+    with pytest.raises(ValueError, match="missing"):
+        capture_partitions(rows[:1])
+    rows[1]["partitions"][0]["partition"] = 0
+    with pytest.raises(ValueError, match="incomplete"):
+        capture_partitions(rows)
