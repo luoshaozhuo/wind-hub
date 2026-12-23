@@ -576,3 +576,55 @@ async def test_cancel_at_durable_admission_keeps_batch_owned(
     finally:
         release.set()
         await publisher.stop()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fail", [False, True])
+async def test_concurrent_devices_share_one_full_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fail: bool
+) -> None:
+    publisher = _publisher(tmp_path / "wave.db")
+    journal = publisher._outbox
+    assert journal is not None
+    commits = []
+    original = journal.append
+
+    def append(batches: tuple[SampleBatch, ...]) -> None:
+        commits.append(tuple(batch.device_id for batch in batches))
+        if fail:
+            raise sqlite3.OperationalError("group rollback")
+        original(batches)
+
+    monkeypatch.setattr(journal, "append", append)
+    try:
+        devices = ("wtg-01", "wtg-02", "wtg-03")
+        results = await asyncio.gather(
+            *(_publish(publisher, d) for d in devices), return_exceptions=True
+        )
+        assert commits == [devices]
+        if fail:
+            assert all(isinstance(r, sqlite3.OperationalError) for r in results)
+            assert not journal.recover() and publisher._queue.empty()
+        else:
+            assert results == [None] * 3
+            durable = journal.recover()
+            assert tuple(b.device_id for b in durable) == devices
+            for batch in durable:
+                assert publisher._queue.get_nowait() == batch
+                publisher._queue.task_done()
+    finally:
+        await publisher.stop()
+
+
+@pytest.mark.asyncio
+async def test_retire_group_requires_every_confirmed_identity(tmp_path: Path) -> None:
+    outbox = ReliableOutbox(tmp_path / "confirmed.db", capacity=4)
+    try:
+        await outbox.persist((_batch("a"), _batch("b"), _batch("c")))
+        with pytest.raises(RuntimeError, match="identity missing"):
+            await outbox.retire(("a", "missing"))
+        assert [b.batch_id for b in outbox.recover()] == ["a", "b", "c"]
+        await outbox.retire(("a", "c"))
+        assert [b.batch_id for b in outbox.recover()] == ["b"]
+    finally:
+        outbox.close()
