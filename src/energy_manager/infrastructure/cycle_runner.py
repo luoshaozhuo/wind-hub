@@ -480,6 +480,16 @@ class EnergyCycleRunner:
                 allocation_item = observation.allocation.allocations.add(
                     device_id=device.device_id, reason=device.reason
                 )
+                # 输出求解器实际使用的物理、策略和爬坡交集，不能用额定容量代替。
+                if device.allocation_bounds is not None:
+                    if channel == "p":
+                        allocation_item.p_lower_kw, allocation_item.p_upper_kw = (
+                            device.allocation_bounds
+                        )
+                    else:
+                        allocation_item.q_lower_kvar, allocation_item.q_upper_kvar = (
+                            device.allocation_bounds
+                        )
                 if device.setpoint is not None:
                     if channel == "p":
                         allocation_item.p_set_kw = device.setpoint

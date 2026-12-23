@@ -70,6 +70,7 @@ class PlannedDevice:
     setpoint: float | None
     expected_contribution: float
     reason: str
+    allocation_bounds: tuple[float, float] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -269,7 +270,7 @@ def _plan_channel(
     for unit in participants:
         value = setpoints[unit.device_id]
         result_items[unit.device_id] = PlannedDevice(
-            unit.device_id, channel, True, value, value, "ALLOCATED"
+            unit.device_id, channel, True, value, value, "ALLOCATED", unit.bounds()
         )
     # 不把目标裁剪造成的缺额误报成功；非参与设备均保留原记录。
     return ChannelPlan(

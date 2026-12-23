@@ -360,3 +360,22 @@ def test_ee_task_controls_require_independent_capability_and_binding(
     assert state()["actions"] == ["stop"]
     del binding["credentials"]["SetTaskState"]
     assert state()["actions"] == [] and "操作凭据" in state()["reason"]
+
+
+def test_agc_renewal_uses_new_identity_with_original_expiry():
+    from datetime import UTC, datetime, timedelta
+
+    from tests.support.functional_agc import target
+
+    now = datetime.now(UTC)
+    steps = [
+        target(p, now + timedelta(seconds=2 * i)) for i, p in enumerate((1500, 1500, 2250, 1200))
+    ]
+    assert len({s.request_id for s in steps}) == 4
+    assert [s.target.p_agc_kw for s in steps] == [1500, 1500, 2250, 1200]
+    assert all(
+        s.expires_at.ToMicroseconds() - s.target_timestamp.ToMicroseconds() == 5000000
+        for s in steps
+    )
+    with pytest.raises(ValueError):
+        target(100000, now)

@@ -188,6 +188,7 @@ def test_p0_w01_all_devices_participate() -> None:
         now=NOW,
         settings=_settings(weights={"A": 1.0, "B": 1.0}),
     )
+    assert [item.allocation_bounds for item in plan.devices] == [(0.0, 50.0), (0.0, 50.0)]
     # 等权水位法：Σbase=50，λ=(80−50)/2=15 → 35/45
     assert plan.setpoints() == pytest.approx({"A": 35.0, "B": 45.0}, abs=1e-5)
 
