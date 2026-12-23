@@ -435,3 +435,30 @@ async def test_first_delivery_arriving_during_pull_flush():
     raw.ack_sync.assert_not_awaited()
     assert delivery.data == b"first"
     sub.unsubscribe.assert_awaited_once()
+
+
+async def test_late_pong_after_pull_deadline_keeps_reader_alive(monkeypatch):
+    """本地收件截止后，迟到 PONG 仍须能完成客户端的原始等待对象。"""
+    client = nats.aio.client.Client()
+    current = asyncio.current_task()
+    monkeypatch.setattr(client, "_reading_task", current)
+    monkeypatch.setattr(client, "_flusher_task", current)
+    monkeypatch.setattr(type(client), "is_connected", property(lambda self: True))
+    sub = SimpleNamespace(
+        pending_msgs=0, next_msg=AsyncMock(side_effect=TimeoutError), unsubscribe=AsyncMock()
+    )
+    monkeypatch.setattr(client, "subscribe", AsyncMock(return_value=sub))
+    monkeypatch.setattr(client, "publish", AsyncMock())
+
+    async def send_ping(future):
+        client._pongs.append(future)
+
+    monkeypatch.setattr(client, "_send_ping", send_ping)
+    pull = BoundedPull(client, "s", "d", messages=1, size=4096, wait_ms=20)
+    assert await pull.fetch() == []
+    assert await pull.fetch() == []
+    assert len(client._pongs) == 1
+    await client._process_pong()
+    await asyncio.sleep(0)
+    assert client._pongs_received == 1
+    assert sub.unsubscribe.await_count == 2

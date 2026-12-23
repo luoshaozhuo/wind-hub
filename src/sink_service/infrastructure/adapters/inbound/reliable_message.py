@@ -66,6 +66,7 @@ class BoundedPull:
         self._messages = messages
         self._size = size
         self._wait = wait_ms / 1000
+        self._flush_task: asyncio.Task[None] | None = None
         # 服务端先结束拉取，剩余预算留给排队、网络及事件循环调度。
         self._request = json.dumps(
             {
@@ -74,6 +75,15 @@ class BoundedPull:
                 "expires": wait_ms * 500_000,
             }
         ).encode()
+
+    async def _flush_inbox(self) -> None:
+        """让客户端自行结算 PING，避免取消仍在其 PONG 队列里的 Future。"""
+        try:
+            await self._client.flush(timeout=1)
+        except (TimeoutError, ConnectionError, NatsError) as exc:
+            logging.getLogger(__name__).warning("Pull flush incomplete: %s", exc)
+        except Exception:
+            logging.getLogger(__name__).exception("Unexpected JetStream pull flush failure")
 
     async def fetch(self) -> list[ReliableMessagePort]:
         """每次使用独立收件箱，迟到的响应不能进入下一批或绕过其预算。"""
@@ -118,11 +128,10 @@ class BoundedPull:
             )
             # 先跨过同连接的 PING/PONG 屏障，再检查已到达的首投。仅超时路径
             # 使用独立短清理预算，屏障失败也不丢弃已经收取的消息。
-            try:
-                async with asyncio.timeout(min(0.1, self._wait)):
-                    await self._client.flush(timeout=1)
-            except (TimeoutError, ConnectionError, NatsError) as exc:
-                logging.getLogger(__name__).warning("Pull flush incomplete: %s", exc)
+            # 同一 Durable 最多保留一个屏障。旧 PING 不能证明新收件箱已排空。
+            if self._flush_task is None or self._flush_task.done():
+                self._flush_task = asyncio.create_task(self._flush_inbox())
+                await asyncio.wait({self._flush_task}, timeout=min(0.1, self._wait))
             before = len(result)
             while len(result) < self._messages and subscription.pending_msgs:
                 try:
