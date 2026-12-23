@@ -69,6 +69,7 @@ async def _setup(
     metadata = MetadataStore(tmp_path / "metadata.sqlite3")
     metadata.open()
     driver, connection, statement = Mock(), Mock(), Mock()
+    connection.query.return_value = []
     connection.stmt2_statement.return_value = statement
     statement.execute.return_value = 2
     driver.connect.return_value = connection
@@ -121,6 +122,10 @@ async def test_unknown_multidevice_write_fences_every_table(
 ) -> None:
     backend, metadata, connection, statement = await _setup(tmp_path, monkeypatch)
     schema = _schema()
+    replacement = Mock()
+    replacement.query.return_value = []
+    assert backend._driver is not None
+    monkeypatch.setattr(backend._driver, "connect", Mock(return_value=replacement))
     statement.execute.side_effect = OSError("injected partial-success uncertainty")
     try:
         with pytest.raises(OSError, match="uncertainty"):
@@ -349,6 +354,45 @@ async def test_private_driver_exception_after_execute_is_unknown(
         assert backend._wide_unknown_tables
         connection.close.assert_called_once()
         statement.execute.assert_called_once()
+    finally:
+        await backend.close()
+        metadata.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "case", ["complete", "missing", "quality", "value", "duplicate", "identity", "offline"]
+)
+async def test_lost_execute_receipt_requires_complete_readback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    backend, metadata, connection, statement = await _setup(tmp_path, monkeypatch)
+    schema = _schema()
+    records = [_record(schema, "wtg001", i) for i in (0, 1)]
+    statement.execute.side_effect = OSError("lost reply")
+    rows = [(r.sample_time_us, 5, 1.5, r.quality_bitmap) for r in records]
+    if case == "quality":
+        rows[1] = (*rows[1][:-1], b"wrong")
+    if case == "value":
+        rows[1] = (rows[1][0], 6, *rows[1][2:])
+    if case == "duplicate":
+        rows[1] = rows[0]
+    rows = [(*r, "wtg001", "wind", schema.point_table_id, 2, schema.fingerprint) for r in rows]
+    if case == "identity":
+        rows[1] = (*rows[1][:-1], "foreign")
+    connection.query.return_value = rows[:1] if case == "missing" else rows
+    if case == "offline":
+        connection.query.side_effect = [ConnectionError("restarting"), rows]
+    try:
+        if case in {"complete", "offline"}:
+            await backend.insert_wide_batch(schema, records)
+            assert not backend._wide_unknown_tables
+        else:
+            with pytest.raises(OSError, match="lost reply"):
+                await backend.insert_wide_batch(schema, records)
+            assert backend._wide_unknown_tables
+        statement.execute.assert_called_once()
+        assert connection.query.call_count == (2 if case == "offline" else 1)
     finally:
         await backend.close()
         metadata.close()

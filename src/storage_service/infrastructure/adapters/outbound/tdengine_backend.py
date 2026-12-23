@@ -33,6 +33,7 @@ from storage_service.domain.errors import TDengineSchemaConflictError, WideTable
 from storage_service.domain.naming import StorageObjectNames
 from storage_service.domain.quality_bitmap import unpack_quality_bitmap
 from storage_service.domain.wide_record import WideRecord
+from storage_service.domain.wide_row import bind_wide_row
 from storage_service.domain.wide_schema import WideSchema
 from storage_service.infrastructure.adapters.outbound.metadata_store import (
     MetadataConflictError,
@@ -693,32 +694,76 @@ class TDengineBackend:
                 ]
                 for row in records
             }
-        write_started = threading.Event()
         try:
             for start in range(0, len(records), 1000):
-                await self._run_bounded(
-                    self._insert_wide_batch_sync,
-                    schema=schema,
-                    records=tuple(records[start : start + 1000]),
-                    device_types=device_types,
-                    write_started=write_started,
-                )
+                write_started = threading.Event()
+                chunk = tuple(records[start : start + 1000])
+                returned = threading.Event()
+                try:
+                    await self._run_bounded(
+                        self._insert_and_signal,
+                        schema=schema,
+                        records=chunk,
+                        device_types=device_types,
+                        write_started=write_started,
+                        returned=returned,
+                    )
+                except Exception as failure:
+                    if (
+                        not returned.is_set()
+                        or not write_started.is_set()
+                        or isinstance(failure, TDengineSchemaConflictError | ValueError)
+                    ):
+                        raise
+                    # 上一会话已销毁。只验证当前分片，绝不重发或推断空表代表失败。
+                    confirmed = False
+                    try:
+                        async with asyncio.timeout(8.0):
+                            for delay in (0.0, 0.25, 1.0, 2.0):
+                                await asyncio.sleep(delay)
+                                try:
+                                    confirmed = await self._run_bounded(
+                                        self._matches_chunk,
+                                        schema=schema,
+                                        records=chunk,
+                                        device_types=device_types,
+                                    )
+                                except Exception as error:
+                                    _LOG.warning(
+                                        "STMT2 readback unavailable: %s", type(error).__name__
+                                    )
+                                else:
+                                    break
+                    except TimeoutError:
+                        _LOG.warning("STMT2 readback budget exhausted")
+                    if not confirmed:
+                        raise
+                    _LOG.warning(
+                        "STMT2 exact readback confirmed rows=%d family=%s",
+                        len(chunk),
+                        schema.supertable_name(),
+                    )
         except BaseException as exc:
             if (
                 isinstance(exc, Exception)
                 and not isinstance(exc, TimeoutError | TDengineSchemaConflictError | ValueError)
+                and start == 0
                 and not write_started.is_set()
             ):
                 # A completed worker failed before entering native STMT2:
                 # its failure is retryable without any competing prior write.
                 raise WriteNotStartedError("TDengine statement execution was not started") from exc
+            if start > 0 and isinstance(exc, WriteNotStartedError):
+                with self._lock:
+                    self._wide_unknown_tables.update(names)
+                raise WriteUnconfirmedError("prior STMT2 chunks already executed") from exc
             # On timeout/cancellation the thread may still start its native
             # write after this coroutine returns. Always preserve the fence,
             # even if the event has not yet been published at observation time.
             with self._lock:
                 self._wide_unknown_tables.update(names)
             if (
-                write_started.is_set()
+                (start > 0 or write_started.is_set())
                 and isinstance(exc, Exception)
                 and not isinstance(exc, OSError | WriteUnconfirmedError)
             ):
@@ -733,6 +778,55 @@ class TDengineBackend:
                     f"TDengine execute outcome UNKNOWN: {type(exc).__name__}"
                 ) from exc
             raise
+
+    def _insert_and_signal(self, *, returned: threading.Event, **kwargs: Any) -> None:
+        try:
+            self._insert_wide_batch_sync(**kwargs)
+        finally:
+            returned.set()
+
+    def _matches_chunk(
+        self,
+        *,
+        schema: WideSchema,
+        records: tuple[WideRecord, ...],
+        device_types: dict[str, str],
+        lease: _OperationLease,
+    ) -> bool:
+        """用独立会话匹配全列及原始质量位图，部分命中不释放任何位点。"""
+        database = schema.database_name(records[0].wind_farm_id)
+        expected: dict[str, dict[int, tuple[object, ...]]] = {}
+        for row in records:
+            bound = bind_wide_row(row, schema)
+            target = expected.setdefault(schema.subtable_name(row.device_id), {})
+            if bound.timestamp_us in target:
+                return False
+            target[bound.timestamp_us] = (
+                *bound.values,
+                bound.quality_bitmap,
+                row.device_id,
+                device_types[row.device_id],
+                schema.point_table_id,
+                _LEVEL[schema.data_level],
+                schema.fingerprint,
+            )
+        columns = ", ".join(c.column_name for c in schema.columns)
+        with self._borrow_connection(lease=lease) as (connection, _):
+            for table, rows in expected.items():
+                lease.remaining()
+                times = ",".join(str(int(ts)) for ts in rows)
+                sql = (
+                    f"SELECT ts, {columns}, quality, device_id, device_type, point_table_id, "
+                    f"data_level, schema_fingerprint FROM {database}.{table} "
+                    f"WHERE ts IN ({times}) LIMIT {len(rows)+1}"
+                )
+                for raw in connection.query(sql):
+                    ts = self._datetime_us(raw[0])
+                    if rows.pop(ts, None) != tuple(raw[1:]):
+                        return False
+                if rows:
+                    return False
+        return True
 
     def _observe_wide_write(
         self,
