@@ -352,6 +352,7 @@ async def test_expired_pull_cannot_ack_late_response_or_reuse_inbox():
     second.next_msg.side_effect = [fresh, late]
     client = SimpleNamespace(
         is_connected=True,
+        flush=AsyncMock(),
         new_inbox=Mock(side_effect=["i1", "i2"]),
         subscribe=AsyncMock(side_effect=[first, second]),
         publish=AsyncMock(),
@@ -384,6 +385,7 @@ async def test_pull_owns_buffered_delivery_at_deadline():
     )
     client = SimpleNamespace(
         is_connected=True,
+        flush=AsyncMock(),
         new_inbox=lambda: "inbox",
         subscribe=AsyncMock(return_value=sub),
         publish=AsyncMock(),
@@ -394,4 +396,42 @@ async def test_pull_owns_buffered_delivery_at_deadline():
     msg.ack_sync.assert_not_awaited()
     await delivery.ack(1)
     msg.ack_sync.assert_awaited_once()
+    sub.unsubscribe.assert_awaited_once()
+
+
+async def test_first_delivery_arriving_during_pull_flush():
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from sink_service.infrastructure.adapters.inbound.reliable_message import BoundedPull
+
+    raw = SimpleNamespace(
+        data=b"first",
+        subject="s",
+        headers={},
+        reply="r",
+        ack_sync=AsyncMock(),
+        metadata=SimpleNamespace(num_pending=0, num_delivered=1, timestamp=None),
+    )
+    sub = SimpleNamespace(
+        pending_msgs=0,
+        next_msg=AsyncMock(side_effect=[TimeoutError(), raw]),
+        unsubscribe=AsyncMock(),
+    )
+
+    async def flush(*, timeout):
+        assert timeout == 1
+        sub.unsubscribe.assert_not_awaited()
+        sub.pending_msgs = 1
+
+    client = SimpleNamespace(
+        is_connected=True,
+        new_inbox=lambda: "i",
+        subscribe=AsyncMock(return_value=sub),
+        publish=AsyncMock(),
+        flush=flush,
+    )
+    (delivery,) = await BoundedPull(client, "s", "d", messages=1, size=4096, wait_ms=50).fetch()
+    raw.ack_sync.assert_not_awaited()
+    assert delivery.data == b"first"
     sub.unsubscribe.assert_awaited_once()

@@ -394,8 +394,11 @@ class SinkRuntime:
             if self._resuming is not None:
                 self._resuming.cancel()
                 self._resuming = None
-            for group in (self._staging, self._children):
-                for role in reversed(_ROLES):
+            # 两类出口独立排空，共用绝对截止，预留失败回收和父进程退出时间。
+            deadline = asyncio.get_running_loop().time() + 19.0
+
+            async def drain(role: str) -> None:
+                for group in (self._staging, self._children):
                     child = group.get(role)
                     if child is None:
                         continue
@@ -409,8 +412,13 @@ class SinkRuntime:
                                     f"Sink {role} died without confirmed native I/O release"
                                 )
                         else:
-                            await self._call(child, "SHUTDOWN", timeout=30.0)
-                        await asyncio.to_thread(child.process.join, 5.0)
+                            async with asyncio.timeout_at(deadline):
+                                await self._call(
+                                    child,
+                                    "SHUTDOWN",
+                                    timeout=max(0.01, deadline - asyncio.get_running_loop().time()),
+                                )
+                        await asyncio.to_thread(child.process.join, 2.0)
                         if child.process.is_alive() or child.process.exitcode != 0:
                             raise RuntimeError(f"Sink {role} native I/O shutdown was not confirmed")
                         self.journal.unsafe_roles.discard(role)
@@ -427,13 +435,13 @@ class SinkRuntime:
                             # Prevent orphan writers; forced exit is explicitly
                             # recorded as an UNKNOWN external side-effect.
                             child.process.terminate()
-                            await asyncio.to_thread(child.process.join, 5.0)
+                            await asyncio.to_thread(child.process.join, 2.0)
                             errors.append(
                                 RuntimeError(f"Sink {role} required forced process termination")
                             )
                         if child.process.is_alive():
                             child.process.kill()
-                            await asyncio.to_thread(child.process.join, 5.0)
+                            await asyncio.to_thread(child.process.join, 2.0)
                             errors.append(
                                 RuntimeError(
                                     f"Sink {role} required SIGKILL after failed termination"
@@ -443,6 +451,15 @@ class SinkRuntime:
                         if not child.process.is_alive():
                             child.process.close()
                         group.pop(role, None)
+
+            results = await asyncio.gather(
+                *(drain(role) for role in _ROLES), return_exceptions=True
+            )
+            for result in results:
+                if isinstance(result, Exception):
+                    errors.append(result)
+                elif isinstance(result, BaseException):
+                    raise result
             self._started = False
         if errors:
             raise ExceptionGroup("Sink worker shutdown unresolved", errors)

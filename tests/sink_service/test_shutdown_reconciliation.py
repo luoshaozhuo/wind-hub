@@ -62,3 +62,40 @@ async def test_shutdown_never_reissues_unknown_operation() -> None:
             await runtime._call(child, "SHUTDOWN", timeout=0.05)
         assert not peer.poll()
         assert child.uncertain_request_id == "unknown"
+
+
+@pytest.mark.asyncio
+async def test_blocked_reliable_does_not_withhold_realtime_shutdown():
+    from unittest.mock import Mock
+
+    runtime = object.__new__(SinkRuntime)
+    runtime._closed = False
+    runtime._resuming = runtime._monitor = None
+    runtime._operations = asyncio.Lock()
+    runtime._staging = {}
+    runtime.journal = Mock(unsafe_roles=set())
+    runtime._mark_unsafe = runtime.journal.unsafe_roles.add
+    released = asyncio.Event()
+    runtime.journal.release_fence.side_effect = (
+        lambda role: released.set() if role == "realtime" else None
+    )
+    runtime._children = {}
+    for role in ("realtime", "reliable"):
+        process = Mock(exitcode=0)
+        process.is_alive.return_value = True
+        runtime._children[role] = _Child(role, process, Mock(), "v")
+
+    async def shutdown(child, command, *, timeout):
+        assert command == "SHUTDOWN" and 0 < timeout < 30
+        if child.role == "reliable":
+            await asyncio.wait_for(released.wait(), 1)
+            child.process.is_alive.return_value = False
+            raise RuntimeError("unknown native outcome")
+        child.process.is_alive.return_value = False
+
+    runtime._call = shutdown
+    with pytest.raises(ExceptionGroup) as caught:
+        await runtime.stop()
+    assert str(caught.value.exceptions[0]) == "unknown native outcome"
+    assert runtime.journal.unsafe_roles == {"reliable"}
+    runtime.journal.release_fence.assert_called_once_with("realtime")

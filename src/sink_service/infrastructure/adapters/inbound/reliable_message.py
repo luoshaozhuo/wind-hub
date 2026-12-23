@@ -9,6 +9,7 @@ import os
 from typing import Any
 
 from nats.aio.client import Client
+from nats.errors import Error as NatsError
 
 from sink_service.application.ports.reliable import ReliableMessagePort, SourceMetadata
 
@@ -115,6 +116,14 @@ class BoundedPull:
                 len(result),
                 subscription.pending_msgs,
             )
+            # 先跨过同连接的 PING/PONG 屏障，再检查已到达的首投。仅超时路径
+            # 使用独立短清理预算，屏障失败也不丢弃已经收取的消息。
+            try:
+                async with asyncio.timeout(min(0.1, self._wait)):
+                    await self._client.flush(timeout=1)
+            except (TimeoutError, ConnectionError, NatsError) as exc:
+                logging.getLogger(__name__).warning("Pull flush incomplete: %s", exc)
+            before = len(result)
             while len(result) < self._messages and subscription.pending_msgs:
                 try:
                     raw = await subscription.next_msg(timeout=0.001)
@@ -123,6 +132,13 @@ class BoundedPull:
                 if not raw.reply:
                     break
                 result.append(JetStreamMessage(raw))
+            logging.getLogger(__name__).info(
+                "JetStream pull close consumer=%s inbox=%s recovered=%d pending=%s",
+                self._subject,
+                inbox,
+                len(result) - before,
+                subscription.pending_msgs,
+            )
         finally:
             await subscription.unsubscribe()
         return result
