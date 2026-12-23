@@ -2008,7 +2008,7 @@ Configuration 的 `UpdateResources` 仍可供正式受控资源管理客户端�
 | `UpdateResourcesRequest` | `request_id` | string | — | 追踪单次受控事务 | 不充当配置版本号 |
 | `DatabaseFileHeader` | `total_size_bytes` | uint64 | B | 实际文件字节数；由真实备份生成 | 不一致拒绝导入 |
 | 同上 | `sha256_hex` | string | — | 全文件 SHA-256 十六进制摘要 | 失败不替换原库 |
-| `DatabaseChunk` | `header/data` | oneof | B | 元数据与数据片段分离，按规定顺序流式传输 | 超限或中断不产生半恢复 |
+| `DatabaseChunk` | `header/conditional_header/data` | oneof | B | 元数据与数据片段分离，按规定顺序流式传输 | 超限或中断不产生半恢复 |
 
 专用消息的完整 Wire 字段在第 7.2.6 节定义；对正式业务逻辑具有独立约束的字段必须在后续接口变更时逐项核对第 1 章与第 8.1 节来源，不得用“现行字段清单”替代业务语义。
 
@@ -2068,7 +2068,8 @@ Configuration 的 `UpdateResources` 仍可供正式受控资源管理客户端�
 | `DatabaseInfo` | `1: string schema_version`；`reserved 2`；`3: uint64 database_size_bytes`；`4: bool ready`；`5: string config_hash` |
 | `DatabaseCheckResult` | `1: bool integrity_ok`；`2: bool foreign_keys_ok`；`3: bool schema_complete`；`4: string schema_version`；`5: repeated string errors` |
 | `DatabaseFileHeader` | `1: uint64 total_size_bytes`；`2: string sha256_hex`；`3: string schema_version` |
-| `DatabaseChunk` | `1: DatabaseFileHeader header (oneof content)`；`2: bytes data (oneof content)` |
+| `DatabaseChunk` | `1: DatabaseFileHeader header (oneof content)`；`2: bytes data (oneof content)`；`3: ConditionalRestoreHeader conditional_header (oneof content)` |
+| `ConditionalRestoreHeader` | `1: DatabaseFileHeader file`；`2: string expected_config_hash` |
 | `DatabaseRestoreResult` | `1: bool restored`；`2: string schema_version`；`3: string message` |
 
 <p class="table-caption">表 7-6 专用枚举定义（枚举名、现行数值映射）</p>
@@ -2288,6 +2289,7 @@ Configuration 的 `UpdateResources` 仍可供正式受控资源管理客户端�
 | `DatabaseFileHeader.schema_version` (3) | `string` | — | 实际 SQLite 结构版本，设计目标 2.3.0；仅用于兼容性，不是配置变更标识 | 不兼容版本拒绝备份恢复或服务启动 |
 | `DatabaseChunk.header` (1) | `DatabaseFileHeader` | — | 类型化消息；需要满足引用闭包、字段规则及同一快照一致性 | 缺失必需消息或非法嵌套值拒绝，禁止返回半份配置 |
 | `DatabaseChunk.data` (2) | `bytes` | B | 连续二进制分片，必须属于本次备份/恢复文件，大小受限 | 分片丢失、中断、越限则恢复失败且保留原库 |
+| `DatabaseChunk.conditional_header` (3) | `ConditionalRestoreHeader` | — | 条件恢复首帧携带文件头和预期配置摘要，与普通首帧互斥。提交前在写入互斥区内核对当前摘要，失配时禁止替换；后续只允许数据帧。导出使用普通文件头。 |
 | `DatabaseRestoreResult.restored` (1) | `bool` | — | 仅当完整 SQLite 备份校验、替换、重开及完整性核验成功才为 true | 中途任何失败必须报告 false/异常并保留或恢复原库 |
 | `DatabaseRestoreResult.schema_version` (2) | `string` | — | 实际 SQLite 结构版本，设计目标 2.3.0；仅用于兼容性，不是配置变更标识 | 不兼容版本拒绝备份恢复或服务启动 |
 | `DatabaseRestoreResult.message` (3) | `string` | — | UTF-8 字符串；关键标识和筛选字段按白名单及归属验证；空串含义由业务上下文决定 | 非法标识/字段拒绝，禁止转化为任意 SQL |

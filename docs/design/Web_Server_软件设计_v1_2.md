@@ -980,6 +980,15 @@ Python 3.12。模块根目录为 `src/web_server/`。`main.py` 负责进程入�
 | GET /users、POST /users、PATCH /users/{id} | 管理权限，本人仅修改允许的个人字段 | 账户投影，角色和范围变更撤销旧授权 |
 | GET /audit、POST /audit/exports、GET /audit/exports/{id}、GET /operations/{id} | 审计查询、导出或本次操作访问权 | 分页、受限导出或操作进度 |
 | POST /diagnostics、GET /assets | 诊断或数据治理读取权，限定主机、任务或数据集 | 受限探测结果、资产与血缘摘要 |
+| GET /admin/runtime/admin、POST /admin/runtime/admin | 读取与修改运行管理设置 | 分离读写权限，变更核对授权和操作回执 |
+| GET /admin/runtime/overview、GET /admin/runtime/storage | 运行概览与存储状态 | 按可见实例返回，失联不可冒充健康 |
+| GET /admin/runtime/overview/instance-logs/{key}、GET /admin/runtime/overview/logs/{key} | 定位实例及运行日志 | 限制范围、脱敏、拒绝越权键 |
+| POST /admin/runtime/registration | 登记运行实例 | 校验授权与冲突，保留审计 |
+| GET /coverage、GET /diagnostics/catalog | 证据覆盖与诊断目录 | 区分缺口、无权限和空结果 |
+| GET /energy/draft、POST /energy/draft | 读取、保存能量管理草稿 | 草稿与生效配置隔离，禁止隐式下发 |
+| POST /exploration/live、POST /exploration/series、POST /quality/check | 实时、历史及质量分析 | 校验对象、时段和数据量，保留质量信息 |
+| POST /project/approvals、POST /project/recovery | 审批与恢复 | 核对主体、版本和授权，记录失败与成功 |
+| GET /health/live、GET /health/ready（根路径） | 进程存活与依赖就绪 | 分别验证，禁止暴露凭据或业务数据 |
 
 资源 ID 为非空字符串。涉及风场必须带 farm_id，整库操作单独验证全部受影响风场的权限。时间为 UTC RFC 3339，区间左闭右开。游标绑定身份、风场、过滤、排序与快照。页大小默认 100、上限 500。本地分页返回 items、total、next_cursor 和 snapshot，total 为授权过滤后的总数。代理分页保留下游的完整性和覆盖范围，无法提供精确总数时 total 为空。Storage.QuerySamples 的 groups 逐组保留，传递 complete 与封装后的下一页标识，不能以当前页长度推断完整性。跨快照分页要求重新读取，禁止忽略末页。
 

@@ -799,7 +799,7 @@ stateDiagram-v2
 
 ## 4.5 资源管理与故障恢复
 
-Kafka 禁止自动提交。每分区按顺序处理，所有受影响窗口的状态及结果落库后才提交下一位点。分区撤销时冻结输入并只提交连续完成前缀。恢复以持久检查点核对 Broker 位点，重复投递按来源和样本身份幂等，发现跳读则从可用位置重读。首次启动显式记录起算点，不能据此认定此前整期达标。消息保留期外的缺段只能由同口径历史补证。批量交付存在延迟，时域指标使用事件时间，另行报告交付延时，不将 EE 用作实时安全联锁。
+Kafka 禁止自动提交。连接中断时撤销就绪，按有上限的退避重建订阅并重核检查点。记录原始异常类型与分区进度，不向日志写入凭据。保留范围缺口、契约和身份冲突须安全阻断。每分区按顺序处理，所有受影响窗口的状态及结果落库后才提交下一位点。分区撤销时冻结输入并只提交连续完成前缀。恢复以持久检查点核对 Broker 位点，重复投递按来源和样本身份幂等，发现跳读则从可用位置重读。首次启动显式记录起算点，不能据此认定此前整期达标。消息保留期外的缺段只能由同口径历史补证。批量交付存在延迟，时域指标使用事件时间，另行报告交付延时，不将 EE 用作实时安全联锁。
 
 结果、事件状态与处理位置同一事务提交。恢复时校验来源身份和时间连续性，Kafka 位点超出保留范围时禁止静默跳至最新，未证明连续时关闭旧窗口并标缺口。磁盘满则停止接受计算，禁止降为内存成功。记录队列峰值、失败原因、最早未完成时间、磁盘余量及恢复耗时。
 
@@ -887,7 +887,7 @@ EE 容器经管理网访问 Configuration、Kafka、可选 EM 和 Storage。对�
 
 ## 7.1 接口分类与责任
 
-入站为 windhub.energy_evaluator.v1.EnergyEvaluatorService 及 CommonService。出站只读 GetServiceRuntimeConfig、独立消费组订阅的 Sink Kafka JSON v3 设备批次（仅 business）、EM Watch 与 Storage.QuerySamples。每个 Watch 独立建流。energy_manager.device_control 解包 EnergyControlObservation，energy_manager.control_execution 解包 CommandExecutionUpdate。全场统计可选订阅 energy_manager.farm_statistics。
+入站为 windhub.energy_evaluator.v1.EnergyEvaluatorService 及 CommonService。出站只读 GetServiceRuntimeConfig、独立消费组订阅的 Sink Kafka JSON v3 设备批次（仅 business）、EM Watch 与 Storage.QuerySamples；需要控制归因时还须读取 Storage.QueryControl 与 QueryCoverage，核对实例、序号、覆盖和授权，缺证不得推断执行成功。每个 Watch 独立建流。energy_manager.device_control 解包 EnergyControlObservation，energy_manager.control_execution 解包 CommandExecutionUpdate。全场统计可选订阅 energy_manager.farm_statistics。
 
 ## 7.2 专用接口契约
 
@@ -1209,7 +1209,7 @@ message DeliverySource {
 
 **计算次序。** 先校验来源、类型、质量和单位，再将同一事件时间的测点组成快照，最后推进状态机。只用 good 且非空的有限数值。区间内显式 bad 或 uncertain 立即中断对应证据。相邻有效采样的间隔等于 max_gap_ms 时允许连续，超过即断开。失联计时基于本地单调时钟，诊断超时不得替代样本证明。相同输入换分区到达次序且均在迟到预算内，必须生成相同的业务结果。
 
-**窗口封存。** 水位覆盖观察终点且必需输入完整，才能判定未响应或未稳定。水位前已处理的迟到记录进入补证清单，禁止回写在线指标。触发和恢复均以采样时刻定位，内部保存原始精度，显示舍入只在输出时进行。无同步证明的跨源时间差不可用，不影响同一时钟下独立可算的指标。
+**窗口封存。** 水位覆盖观察终点且必需输入完整，才能判定未响应或未稳定。水位及以前的新有效样本与检查点同事务登记补证，记录任务、对象、事件时刻、来源分区及位点，可按窗口检索；同源重投幂等，内容冲突显式失败，禁止回写在线指标。触发和恢复均以采样时刻定位，内部保存原始精度，显示舍入只在输出时进行。无同步证明的跨源时间差不可用，不影响同一时钟下独立可算的指标。
 
 ## 8.2 阶跃、工况与响应指标
 

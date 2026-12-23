@@ -1499,7 +1499,7 @@ Deployment 不拥有启动配置文件：调用方必须显式注入 DeploymentS
 |---|---|---|---|
 | DEP-EM-01 | Compose 全量声明及角色启动 | `energy-manager` 在唯一 Compose 中、使用同一镜像且引导参数一致；不被缺省注释遗漏 | 配置渲染、容器启动记录 |
 | DEP-EM-02 | Configuration 未就绪、Redis 或 Commander 故障 | 不会产生未经授权的新控制；实际健康与依赖状态准确 | GetServiceStatus、日志、Command 查询 |
-| DEP-EM-03 | CLI Common、遥控、遥调、试验及订阅 | 九项公共接口（含 Watch）与五个专用 Unary RPC 由真实服务提供，权限和执行边界可验证 | RPC 结果、授权拒绝与订阅记录 |
+| DEP-EM-03 | CLI Common、遥控、遥调、试验及订阅 | 九项公共接口（含 Watch）与六个专用 Unary RPC（含 ListTrialRounds） 由真实服务提供，权限和执行边界可验证 | RPC 结果、授权拒绝与订阅记录 |
 | DEP-EM-04 | 真正执行闭环 | Redis 状态 → EnergyManager → Commander → Gateway G2 → DG/设备反馈可关联，不能把受理当功率达标 | 源事件、周期 ID、request_id、测量反馈 |
 | DEP-EM-05 | 和 DCEMS 控制通路共存 | 两种控制需求经过统一 Commander 设备权限、Fencing 与状态裁决，无冲突并发绕行 | 并发请求及逐项执行结果 |
 

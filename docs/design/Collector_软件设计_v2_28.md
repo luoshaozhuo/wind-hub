@@ -2475,7 +2475,7 @@ StartTask/StopTask 的独立运行期控制时序见4.5.2，不通过 Configurat
 | RPC 与配置查询 | grpcio ^1.75；protobuf ^6.32 | grpc.aio Server/Channel；Core 配置客户端；生成 stub 仅在边界使用 | TC-02、03 |
 | 数据模型与编码 | Pydantic ^2.0、正式 Contracts | SampleBatch / SampleItem、model_validate_json；统一身份和质量校验 | TC-01 |
 | NATS | nats-py ^2.10 | NATS publish、jetstream().publish、drain；可靠通道必须取得 PubAck | TC-01、04 |
-| 异步调度 | Python 3.11 asyncio | create_task、sleep、Lock、Queue(maxsize)；fixed-rate、不重入、有界背压 | TC-01、04 |
+| 异步调度 | Python 3.12 asyncio | create_task、sleep、Lock、Queue(maxsize)；fixed-rate、不重入、有界背压 | TC-01、04 |
 | 阻塞原生 I/O | concurrent.futures.ThreadPoolExecutor | 宿主受管执行器、run_in_executor；不得因取消等待释放在途原生资源 | TC-01、04 |
 | Reliable Outbox | SQLite，标准库 sqlite3 | WAL、synchronous=FULL、事务原子受理、唯一 batch_id、PubAck 后删除；单一受管连接所有者 | TC-01、04 |
 | 时间 | time.monotonic、datetime UTC | 周期及期限使用单调时钟，采样和发布时刻使用带时区 UTC | TC-01、03 |
