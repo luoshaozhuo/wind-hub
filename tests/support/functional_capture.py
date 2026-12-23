@@ -1,0 +1,143 @@
+"""隔离双场景只读旁路。持续输出兼容 AR91 的 J/P/K 行，不加入业务消费组。"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import os
+import sys
+import time
+
+import nats
+from aiokafka import AIOKafkaConsumer, TopicPartition
+
+_STREAM = "WH_HISTORY"
+_TOPICS = ("windhub-history", "windhub-evaluation")
+
+
+def source_lines(seq: int, subject: str, msg_id: str, data: bytes) -> list[str]:
+    """保留批次身份、点质量和独立功率反馈，禁止仅以时标齐全代表有效。"""
+    batch = json.loads(data)
+    device = batch["device_id"]
+    instant = batch["sample_time"]
+    samples = batch["samples"]
+    if (
+        not msg_id
+        or msg_id != batch["batch_id"]
+        or not samples
+        or subject != f"wh.hist.batch.simulation.collector-reliable.{device}"
+    ):
+        raise ValueError("unexpected source identity")
+    names = ",".join(x["point_id"] for x in samples)
+    qualities = "".join(x["quality"][0] for x in samples)
+    clocks = {x["sample_time"] for x in samples}
+    mismatch = sum(x["sample_time"] != instant for x in samples)
+    result = [
+        f"J {seq} {msg_id} {subject} {hashlib.sha256(data).hexdigest()}",
+        f"P {seq} {device} {instant} {batch['publish_time']} {names} "
+        f"{qualities} {len(clocks)} {mismatch}",
+    ]
+    for point in samples:
+        if "power" in point["point_id"] or "feedback" in point["point_id"]:
+            result.append(f"V {seq} {device} " + json.dumps(point, separators=(",", ":")))
+    return result
+
+
+async def jetstream(end: float) -> None:
+    client = await nats.connect("nats://nats:4222")
+    try:
+        js = client.jetstream()
+        seq = 1
+        while True:
+            final = time.monotonic() >= end
+            state = (await js.stream_info(_STREAM)).state
+            if state.first_seq > seq or state.last_seq < seq - 1:
+                raise ValueError("JetStream history incomplete or reset")
+            while seq <= state.last_seq:
+                msg = await js.get_msg(_STREAM, seq=seq)
+                if msg.seq != seq or not msg.data or not msg.subject or not msg.headers:
+                    raise ValueError(f"invalid JetStream readback {seq}")
+                for line in source_lines(seq, msg.subject, msg.headers["Nats-Msg-Id"], msg.data):
+                    print(line)
+                seq += 1
+            sys.stdout.flush()
+            if final:
+                print("JEND", seq - 1, flush=True)
+                return
+            await asyncio.sleep(0.5)
+    finally:
+        await client.close()
+
+
+async def kafka(end: float) -> None:
+    client = AIOKafkaConsumer(
+        bootstrap_servers="kafka:9092",
+        group_id=None,
+        enable_auto_commit=False,
+        isolation_level="read_committed",
+        auto_offset_reset="none",
+    )
+    try:
+        await client.start()
+        await client.topics()
+        partitions: list[TopicPartition] = []
+        for topic in _TOPICS:
+            ids = client.partitions_for_topic(topic)
+            if not ids:
+                raise ValueError(f"missing simulation topic {topic}")
+            partitions.extend(TopicPartition(topic, i) for i in sorted(ids))
+        client.assign(partitions)
+        starts = await client.beginning_offsets(partitions)
+        for part in partitions:
+            if starts[part] != 0:
+                raise ValueError("requires fresh isolated topics")
+            client.seek(part, 0)
+        ends = None
+        while True:
+            if ends is None and time.monotonic() >= end:
+                ends = await client.end_offsets(partitions)
+            pages = await client.getmany(timeout_ms=500, max_records=300)
+            for tp, records in pages.items():
+                for row in records:
+                    if ends is not None and row.offset >= ends[tp]:
+                        break
+                    v = json.loads(row.value)
+                    print(
+                        "K",
+                        tp.topic,
+                        tp.partition,
+                        row.offset,
+                        hashlib.sha256(row.value).hexdigest(),
+                        v["device_id"],
+                        v["data_level"],
+                        v["batch_id"],
+                        v["sample_time"],
+                        row.timestamp,
+                        v["record_id"],
+                    )
+            sys.stdout.flush()
+            if ends is not None:
+                positions = [await client.position(p) for p in partitions]
+                if all(pos >= ends[p] for pos, p in zip(positions, partitions, strict=True)):
+                    print("KEND", flush=True)
+                    return
+                if time.monotonic() > end + 30:
+                    raise TimeoutError("Kafka readback incomplete")
+    finally:
+        await client.stop()
+
+
+async def main(seconds: int) -> None:
+    if os.getenv("AR100_ISOLATED") != "simulation" or seconds < 600:
+        raise ValueError("requires authorized simulation and complete observation interval")
+    end = time.monotonic() + seconds
+    print("CAPTURE", time.time_ns(), seconds, flush=True)
+    async with asyncio.TaskGroup() as group:
+        group.create_task(jetstream(end))
+        group.create_task(kafka(end))
+    print("END", time.time_ns(), flush=True)
+
+
+if __name__ == "__main__":
+    asyncio.run(main(int(sys.argv[1])))

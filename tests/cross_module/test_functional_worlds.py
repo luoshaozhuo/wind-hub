@@ -411,3 +411,29 @@ def test_archive_requires_matching_sets_for_each_instance():
         verify(logs[1:], rows)
     with pytest.raises(ValueError):
         verify(logs + ["Commander has unresolved in-flight device I/O"], rows)
+
+
+def test_capture_distinguishes_invalid_samples_from_missing_times():
+    import json
+
+    import pytest
+
+    from tests.support.functional_capture import source_lines
+
+    subject = "wh.hist.batch.simulation.collector-reliable.GRID_SIM01"
+    data = json.dumps(
+        {
+            "batch_id": "b",
+            "device_id": "GRID_SIM01",
+            "sample_time": "t",
+            "publish_time": "p",
+            "samples": [
+                {"point_id": "active_power", "quality": "not_collected", "sample_time": "t"}
+            ],
+        }
+    ).encode()
+    lines = source_lines(13, subject, "b", data)
+    assert lines[1].endswith("active_power n 1 0")
+    assert "not_collected" in lines[2]
+    with pytest.raises(ValueError):
+        source_lines(13, subject, "other", data)
