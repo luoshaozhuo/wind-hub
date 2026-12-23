@@ -95,12 +95,7 @@ class ExecutionFeed:
             for b in fact.snapshot.task.options.signal_bindings
             if b.device_id == s.target_id and b.role == "target"
         )
-        channel = {
-            "kW": em.CONTROL_CHANNEL_P,
-            "kilowatt": em.CONTROL_CHANNEL_P,
-            "kvar": em.CONTROL_CHANNEL_Q,
-            "kilovar": em.CONTROL_CHANNEL_Q,
-        }.get(signal.unit)
+        channel = channel_for_unit(signal.unit)
         at = s.window.start.ToNanoseconds()
         with self.lock:
             matches = [
@@ -111,27 +106,7 @@ class ExecutionFeed:
                 and r.revision == revision
                 and at - signal.period_ms * 1_000_000 < r.dispatched <= at
             ]
-        if len(matches) != 1 or not matches[0].applied:
-            m = detail.timing_evidence.add(name="dispatch_age_ms", unit="ms")
-            m.quality, m.reason = "unavailable", "UNRESOLVED_EXECUTION"
-            m.observed_at.CopyFrom(s.window.start)
-            return
-        record = matches[0]
-        detail.cycle_ids.append(record.cycle)
-        detail.request_ids.append(record.request)
-        detail.command_ids.append(record.command)
-        if record.trial and record.round_no:
-            s.trial_id, s.round_index = record.trial, record.round_no
-        for name, begin, end in (
-            ("dispatch_age_ms", record.dispatched, at),
-            ("submit_to_dispatch_ms", record.submitted, record.dispatched),
-        ):
-            m = detail.timing_evidence.add(name=name, unit="ms")
-            m.observed_at.CopyFrom(s.window.start)
-            if 0 < begin <= end:
-                m.value, m.quality = (end - begin) / 1_000_000, "estimated"
-            else:
-                m.quality, m.reason = "unavailable", "MISSING_OR_UNORDERED_CLOCK"
+        attach_dispatch(fact, matches)
 
     async def observe(self, report: Callable[[str], None]) -> None:
         """订阅失败仅影响证据，不阻止独立消费。"""
@@ -167,3 +142,40 @@ class ExecutionFeed:
                 with self.lock:
                     self.records.clear()
             await asyncio.sleep(2)
+
+
+def channel_for_unit(unit: str) -> int | None:
+    """业务点与指令可分别使用 SI 基本单位与千倍单位。"""
+    if unit in {"W", "watt", "kW", "kilowatt"}:
+        return em.CONTROL_CHANNEL_P
+    if unit in {"var", "kvar", "kilovar"}:
+        return em.CONTROL_CHANNEL_Q
+    return None
+
+
+def attach_dispatch(fact: Fact, matches: list[Dispatch]) -> None:
+    """在线及历史共用归属及计时规则，不从单独的控制目标推断成功。"""
+    detail = fact.detail
+    s = detail.summary
+    at = s.window.start.ToNanoseconds()
+    if len(matches) != 1 or not matches[0].applied:
+        m = detail.timing_evidence.add(name="dispatch_age_ms", unit="ms")
+        m.quality, m.reason = "unavailable", "UNRESOLVED_EXECUTION"
+        m.observed_at.CopyFrom(s.window.start)
+        return
+    record = matches[0]
+    detail.cycle_ids.append(record.cycle)
+    detail.request_ids.append(record.request)
+    detail.command_ids.append(record.command)
+    if record.trial and record.round_no:
+        s.trial_id, s.round_index = record.trial, record.round_no
+    for name, begin, end in (
+        ("dispatch_age_ms", record.dispatched, at),
+        ("submit_to_dispatch_ms", record.submitted, record.dispatched),
+    ):
+        m = detail.timing_evidence.add(name=name, unit="ms")
+        m.observed_at.CopyFrom(s.window.start)
+        if 0 < begin <= end:
+            m.value, m.quality = (end - begin) / 1_000_000, "estimated"
+        else:
+            m.quality, m.reason = "unavailable", "MISSING_OR_UNORDERED_CLOCK"

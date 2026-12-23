@@ -413,3 +413,28 @@ async def test_stall_fences_write_waiting_for_lock_and_stop_prevents_restart() -
         assert runtime.instances["g1"].lifecycle.status.restart_count == 0
     finally:
         await runtime.stop()
+
+
+@pytest.mark.asyncio
+async def test_sparse_ranges_stage_only_requested_registers() -> None:
+    store = VariableStore({"low": "uint16", "high": "uint16", "flag": "bool", "other": "bool"})
+    server = DeviceModbusServer(
+        host="127.0.0.1",
+        port=free_port(),
+        unit_id=UNIT,
+        store=store,
+        mappings=(
+            RegisterMapping("dev1", "low", "holding", 0, "uint16"),
+            RegisterMapping("dev1", "high", "holding", 41501, "uint16"),
+            RegisterMapping("dev1", "other", "coil", 0, "bool"),
+            RegisterMapping("dev1", "flag", "coil", 12809, "bool"),
+        ),
+    )
+    await store.update("high", 123)
+    await store.update("flag", True)
+    registers = [7] * 41503
+    assert await server._handle_access(3, 0, 41501, 1, registers, None) is None
+    assert registers[41500:] == [7, 123, 7]
+    bits = [0] * 802
+    assert await server._handle_access(1, 0, 12809, 1, bits, None) is None
+    assert bits[800] == 512 and sum(bits) == 512

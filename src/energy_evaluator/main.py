@@ -99,7 +99,9 @@ async def serve() -> None:
                 raise ValueError("历史服务配置已改变")
             target = storage.config.storage.service
             history = History(
-                f"{target.hostname}:{target.port}", os.environ["WIND_HUB_STORAGE_EE_TOKEN"]
+                f"{target.hostname}:{target.port}",
+                os.environ["WIND_HUB_STORAGE_EE_TOKEN"],
+                control=first.config.options.HasField("energy_manager_id"),
             )
         replay = resources.enter_context(closing(Replays(service, history)))
         execution = None

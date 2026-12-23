@@ -67,7 +67,10 @@ class DeviceModbusServer:
         self._on_write = on_write
         self._allowed_writes = allowed_writes
         self._store = store
-        self._mappings = mappings
+        self._by_area = {
+            area: sorted((m for m in mappings if m.area == area), key=lambda m: m.address)
+            for area in _AREAS
+        }
         blocks: list[list[SimData]] = [[], [], [], []]
         for mapping in mappings:
             is_bit = mapping.area in {"coil", "discrete_input"}
@@ -123,21 +126,16 @@ class DeviceModbusServer:
             begin, end = (
                 (requested[0], requested[0] + requested[1])
                 if requested is not None
-                else (start_address * 16, (start_address + count) * 16)
+                else ((address // 16) * 16, (address // 16 + count) * 16)
             )
         else:
             begin, end = address, address + count
 
-        relevant = sorted(
-            (
-                mapping
-                for mapping in self._mappings
-                if mapping.area == area
-                and mapping.address < end
-                and mapping.address + mapping.count > begin
-            ),
-            key=lambda mapping: mapping.address,
-        )
+        relevant = [
+            mapping
+            for mapping in self._by_area[area]
+            if mapping.address < end and mapping.address + mapping.count > begin
+        ]
         if not relevant:
             return ExcCodes.ILLEGAL_ADDRESS
 
@@ -195,7 +193,12 @@ class DeviceModbusServer:
                 cursor += mapping.count
             if cursor != end:
                 return ExcCodes.ILLEGAL_ADDRESS
-        updated = list(current_registers)
+        # pymodbus 传入整块寄存器。稀疏点表可能跨数万地址，只暂存请求片段，完整编码后一次更新。
+        first = address // 16 if is_bit else address
+        offset = first - start_address
+        if offset < 0 or offset + count > len(current_registers):
+            return ExcCodes.ILLEGAL_ADDRESS
+        updated = current_registers[offset : offset + count]
         bits = SimUtils.registersToBits(updated) if is_bit else None
         for mapping in relevant:
             stored: bool | int | float | str | bytes | None = self._store.read(
@@ -210,14 +213,16 @@ class DeviceModbusServer:
             except (TypeError, ValueError, OverflowError):
                 return ExcCodes.DEVICE_FAILURE
             if bits is not None:
-                index = mapping.address - start_address * 16
+                index = mapping.address - first * 16
                 if not 0 <= index < len(bits):
                     return ExcCodes.ILLEGAL_ADDRESS
                 bits[index] = bool(words[0])
             else:
-                index = mapping.address - start_address
+                index = mapping.address - first
                 updated[index : index + mapping.count] = words
-        current_registers[:] = SimUtils.bitsToRegisters(bits) if bits is not None else updated
+        current_registers[offset : offset + count] = (
+            SimUtils.bitsToRegisters(bits) if bits is not None else updated
+        )
         return None
 
     @property

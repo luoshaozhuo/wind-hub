@@ -80,6 +80,8 @@ def algorithm_hash(engine: str) -> str:
         root / "infrastructure/adapters/inbound/plans.py",
         root / "application/use_cases/ingest.py",
         root / "application/use_cases/replay.py",
+        root / "infrastructure/adapters/outbound/execution.py",
+        root / "infrastructure/adapters/outbound/history.py",
     ]
     return digest(engine, *(sha256(f.read_bytes()).hexdigest() for f in files))
 

@@ -841,6 +841,8 @@ FR/PR/RR/SR/CR 均以上述六项 UR 为唯一来源，并通过 CORE-SC-001～0
 
 ## 2.1 系统上下文图
 
+控制归档发端按实例分配单调序号。停机记录 produced、confirmed、dropped，部分重试只对最终 stored 或 duplicate 计一次确认。隔离联验可显式设置 WIND_HUB_TRACE_LOG_ACK=1 记录每批序号和确认状态，默认关闭。不得记录凭据或控制载荷。末序缺失或对账不全不能判定完整。
+
 Core 面向的直接参与者是**使用公开 Python API 的宿主进程或独立测试进程**。Configuration Service 的业务配置权威不属于 Core；只有在跨模块验收中，宿主通过 Configuration RPC 获取正式 DTO/全局 Hash。Core 的工业协议 Client 使用设备端点；观测与诊断各自拥有技术出口。
 
 ```mermaid

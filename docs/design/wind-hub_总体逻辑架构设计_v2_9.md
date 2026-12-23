@@ -239,7 +239,7 @@ flowchart TB
 | Configuration | 唯一正式运行配置源、受控 CRUD、类型化运行配置 | 业务控制与业务容器启停 |
 | CLI | 配置维护、业务容器启停与服务管理 | 直接修改业务内部状态、管理 Configuration 容器 |
 | Collector | 工业协议采样、质量标记、NATS 发布 | 现场控制决策、TDengine 直接写入 |
-| Sink | NATS 消费；Redis、Gateway G1、Kafka 三路交付 | 将 Kafka ACK 解释为 Storage 持久化 |
+| Sink | NATS 消费；支持 Redis、独立 Modbus Server、Gateway RPC、Kafka 四类目标；联合场景使用 Redis、G1 和 Kafka 三路交付 | 将 Kafka ACK 解释为 Storage 持久化 |
 | Storage | Kafka 消费、TDengine 宽表持久化、查询与导出 | 使用当前点表重解释历史数据 |
 | **Web Server** | 会话、项目、部署、监控、告警故障、录波、运营分析、治理与审计 | 替代运行配置权威、持有控制权、直接写现场 |
 | **EnergyEvaluator** | 单实例、可选。连续评价、试验评分、复算、考核与追溯证据 | 下发指令、改动控制参数、替代调度结算 |

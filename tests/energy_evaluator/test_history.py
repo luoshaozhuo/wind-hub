@@ -212,3 +212,78 @@ async def test_history_replay(tmp_path: Path) -> None:
                     await consumer.client.stop()
     finally:
         await provider.stop(0)
+
+
+@pytest.mark.parametrize(
+    "missing", ["", "coverage", "feedback", "revision", "ambiguous", "foreign"]
+)
+def test_archived_control_requires_unique_evidence(
+    missing: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import Mock
+
+    from contracts import energy_evaluator_config_pb2 as cfg
+    from energy_evaluator.infrastructure.adapters.outbound import history
+    from energy_evaluator.infrastructure.adapters.outbound.ledger import Fact, Snapshot
+
+    task = cfg.EvaluationTask(id="t", rule_id="r")
+    task.options.signal_bindings.add(device_id="d", role="target", unit="watt", period_ms=100)
+    snapshot = Snapshot(cfg.Basis(farm_id="f"), cfg.Rule(), task, "v1")
+    fact = Fact(snapshot, "trigger", pb.EventDetail())
+    summary = fact.detail.summary
+    summary.key.farm_id = "f"
+    summary.target_scope = "DEVICE"
+    summary.target_id = "d"
+    summary.event_type = "tracking"
+    summary.window.start.FromMilliseconds(500)
+    summary.window.end.FromMilliseconds(1500)
+    rows = []
+    for seq, stage in enumerate(["output", "dispatch", "feedback"], 1):
+        if stage == missing:
+            continue
+        row = storage.ControlRecord(
+            farm_id="other" if missing == "foreign" else "f",
+            device_id="d",
+            instance_id="producer",
+            seq=seq,
+            signal_id="p",
+            stage=stage,
+            config_hash="old" if missing == "revision" else "rev",
+            source_ns=(300 + seq * 70) * 1_000_000,
+            request_id="request",
+            command_id="command",
+            cycle_id="cycle",
+            unit="kW",
+            quality="GOOD",
+            trial_id="trial",
+            round_no=1,
+        )
+        rows.append(row)
+        if missing == "ambiguous" and stage == "dispatch":
+            rows.append(row)
+    stub = Mock()
+    stub.QueryControl.side_effect = [
+        storage.TracePage(records=rows[:1], next_cursor="more"),
+        storage.TracePage(records=rows[1:]),
+    ]
+    coverage = storage.CoveragePage()
+    if missing != "coverage":
+        coverage.items.add(
+            signal_id="p", config_hash="rev", good=3, first_ns=370000000, last_ns=510000000
+        )
+    stub.QueryCoverage.return_value = coverage
+    monkeypatch.setattr(history.wire, "StorageServiceStub", lambda _: stub)
+    reader = History("127.0.0.1:51110", "x" * 32, control=True)
+    if missing == "foreign":
+        with pytest.raises(ValueError, match="越界"):
+            reader.attach_control(fact, "rev", 0)
+        return
+    reader.attach_control(fact, "rev", 0)
+    if missing:
+        assert not summary.trial_id and not fact.detail.command_ids
+        assert fact.detail.timing_evidence[0].quality == "unavailable"
+    else:
+        assert summary.trial_id == "trial" and list(fact.detail.command_ids) == ["command"]
+        assert fact.detail.timing_evidence[0].value == 60
+        assert stub.QueryControl.call_count == 2
+        stub.QueryCoverage.assert_called_once()

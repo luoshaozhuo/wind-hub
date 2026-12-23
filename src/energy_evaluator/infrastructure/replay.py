@@ -37,7 +37,7 @@ type Job = tuple[Binding, DeviceSource, int, int]
 ACTIVE = ("QUEUED", "RUNNING", "PAUSED")
 
 
-def compute(history: History, job: Job) -> list[Fact]:
+def compute(history: History, job: Job, revision: str) -> list[Fact]:
     binding, device, left, right = job
     plan = binding.plan
     signals = {
@@ -56,13 +56,16 @@ def compute(history: History, job: Job) -> list[Fact]:
     start, end = bounds(plan, left, right)
     selector.start_time.FromMicroseconds(start)
     selector.end_time.FromMicroseconds(end + 1)
-    return [
+    facts = [
         Fact.from_event(binding.snapshot, e)
         for e in calculate(plan, left, right, history.measurements(selector, signals))
     ]
+    for fact in facts:
+        history.attach_control(fact, revision, start)
+    return facts
 
 
-def _child(history: History, pipe: Connection) -> None:
+def _child(history: History, pipe: Connection, revision: str) -> None:
     """spawn 不继承活动 SQLite 连接。每次只接收一个独立分段。"""
     with pipe:
         os.nice(10)
@@ -71,7 +74,7 @@ def _child(history: History, pipe: Connection) -> None:
                 job = pipe.recv()
                 if job is None:
                     return
-                pipe.send(compute(history, job))
+                pipe.send(compute(history, job, revision))
             except (grpc.RpcError, ValueError, RuntimeError, ArithmeticError, KeyError) as exc:
                 pipe.send(str(exc) if isinstance(exc, ValueError) else type(exc).__name__)
             except EOFError:
@@ -373,7 +376,7 @@ class Replays:
         preview: list[pb.EventSummary] = []
         try:
             if op.method == "StartReplay":
-                proc = ctx.Process(target=_child, args=(self.history, child), daemon=True)
+                proc = ctx.Process(target=_child, args=(self.history, child, version), daemon=True)
                 proc.start()
                 child.close()
             for job in jobs[op.completed_segments :]:
