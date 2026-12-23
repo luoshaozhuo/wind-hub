@@ -1,5 +1,6 @@
 """离线装配真实服务配置、EE 跟踪算法与物理引擎，不签发网络联验资格。"""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -34,6 +35,38 @@ def test_functional_world(tmp_path: Path, manager: bool) -> None:
     with pytest.raises(FileExistsError):
         prepare(root, manager=not manager)
     assert (root / "data.json").exists() is not manager
+    assert (root / "dcems-scope.json").exists() is not manager
+    if not manager:
+        from hashlib import sha256
+
+        scope = json.loads((root / "dcems-scope.json").read_text())
+        assert scope["simulation_only"] and scope["farm"] == "simulation"
+        assert scope["catalog_sha256"] == sha256((root / "data.json").read_bytes()).hexdigest()
+        assert scope["config_hash"] == (root / "config_hash.txt").read_text().strip()
+        assert [(t["gateway"], t["port"], t["simulated_device"]) for t in scope["targets"]] == [
+            ("gateway-g1", 15021, "WTG_SIM01"),
+            ("gateway-g1", 15022, "WTG_I104_SIM"),
+            ("gateway-g1", 15023, "WTG_ADS_SIM"),
+        ]
+    binding = json.loads((root / "web-ee-binding.json").read_text())
+    credentials = binding["credentials"]
+    assert credentials["SetTaskState"] == "/run/windhub/ee-task"
+    assert (
+        len(
+            {
+                credentials[key]
+                for key in (
+                    "GetTaskState",
+                    "SetTaskState",
+                    "GetConfig",
+                    "DeleteResults",
+                    "StartReplay",
+                )
+            }
+        )
+        == 5
+    )
+    assert "CancelOperation" not in credentials
     reader = ConfigurationReader(root / "configuration.sqlite3")
 
     def source(
@@ -263,3 +296,48 @@ async def test_automatic_feedback_uses_independent_simulated_telemetry(
         row["quality"] = "bad"
         samples[source.key] = json.dumps(row).encode()
         assert await guard.observe(result) is None
+
+
+def test_ee_task_controls_require_independent_capability_and_binding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    from contracts import energy_evaluator_pb2 as ee
+    from web_server.infrastructure.adapters.inbound import runtime
+
+    root = tmp_path / "world"
+    prepare(root, manager=True)
+    path = root / "configuration.sqlite3"
+    binding = json.loads((root / "web-ee-binding.json").read_text())
+    config = {"bindings": {"simulation": [binding]}}
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(config=config)))
+    methods = ["GetTaskState"]
+    status = SimpleNamespace(runtime_state=2, config_hash=runtime.business_hash(path))
+
+    def call(target, method, *args, **kwargs):
+        if method == "GetServiceStatus":
+            return status
+        if method == "GetCapabilities":
+            return SimpleNamespace(rpc_names=methods)
+        assert method == "GetTaskState"
+        return ee.TaskState(
+            key=ee.TaskKey(**args[0]), enabled=True, requested=True, state="RUNNING"
+        )
+
+    monkeypatch.setattr(runtime, "call", call)
+    monkeypatch.setattr(
+        runtime, "instance_info", lambda _: SimpleNamespace(runtime_instance_id="ee")
+    )
+
+    def state():
+        (row,) = runtime._read_states(
+            request, path, "simulation", "task_evaluation", "tracking-sim", False
+        )
+        return row
+
+    assert state()["actions"] == [] and "未声明" in state()["reason"]
+    methods.append("SetTaskState")
+    assert state()["actions"] == ["stop"]
+    del binding["credentials"]["SetTaskState"]
+    assert state()["actions"] == [] and "操作凭据" in state()["reason"]

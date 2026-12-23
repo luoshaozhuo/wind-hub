@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { evaluationStamp as label } from '../../domain/evaluationAnalysis'
 import { computed } from 'vue'
 import { timeBuckets, type Interval } from '../../domain/evaluationAnalysis'
 import type { Summary } from '../../api/evaluations'
@@ -6,10 +7,11 @@ const props = defineProps<{ items: Summary[]; range: Interval; ids: string[] }>(
 const emit = defineEmits<{ locate: [interval: Interval, device?: string] }>()
 const bins = computed(() => timeBuckets(props.items, props.range, props.ids))
 const peak = computed(() => Math.max(1, ...bins.value.map((b) => b.total)))
-const label = (ms: number) => new Date(ms).toLocaleString('sv-SE').slice(5)
 function tick(ms: number) {
   const span = props.range.end - props.range.start
-  return span >= 86400000 * 12 ? label(ms).slice(0, 5) : label(ms).slice(6, span < 720000 ? 14 : 11)
+  return span >= 86400000 * 12
+    ? label(ms).slice(5, 10)
+    : label(ms).slice(11, span < 720000 ? 19 : 16)
 }
 function segment(b: Interval) {
   return { start: b.start, end: b.end }

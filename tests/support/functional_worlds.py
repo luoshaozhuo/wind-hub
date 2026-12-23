@@ -4,6 +4,7 @@ import argparse
 import json
 import sqlite3
 from contextlib import closing
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
@@ -439,9 +440,24 @@ def prepare(output: Path, *, manager: bool) -> None:
         if not manager:
             catalog = vendor_data(vendor, count=3)
             check_listeners(db, "gateway-g1", ["192.168.50.10"])
-            for name, server in zip(
-                ("MODBUS", "IEC104", "ADS"), catalog["edgeServers"], strict=True
+            inventory = []
+            for index, (name, server, device) in enumerate(
+                zip(
+                    ("MODBUS", "IEC104", "ADS"),
+                    catalog["edgeServers"],
+                    catalog["devices"],
+                    strict=True,
+                ),
+                1,
             ):
+                if (
+                    server["serverIp1"] != "gateway-g1"
+                    or server["serverIp2"] is not None
+                    or server["port2"] is not None
+                    or device["serverId"] != index
+                    or device["deviceId"] != f"d{10000+index}"
+                ):
+                    raise ValueError("DCEMS simulation identity mismatch")
                 endpoint = db.execute(
                     """SELECT listen_port FROM task_gateway WHERE enabled=1
                     AND gateway_id='gateway-g1' AND device_id=?""",
@@ -449,6 +465,17 @@ def prepare(output: Path, *, manager: bool) -> None:
                 ).fetchone()
                 if not endpoint or server["port1"] != endpoint[0]:
                     raise ValueError("DCEMS endpoint mismatch")
+                inventory.append(
+                    {
+                        "vendor_device": device["deviceId"],
+                        "gateway": "gateway-g1",
+                        "port": server["port1"],
+                        "gateway_device": "DCEMS_G1_" + name,
+                        "simulated_device": "WTG_SIM01"
+                        if name == "MODBUS"
+                        else _TWINS[name.lower()],
+                    }
+                )
             (output / "data.json").write_text(
                 json.dumps(catalog, ensure_ascii=False), encoding="utf-8"
             )
@@ -472,7 +499,52 @@ def prepare(output: Path, *, manager: bool) -> None:
     hashes = {reader.get_runtime_config(kind, name).config_hash for kind, name in services}
     if len(hashes) != 1 or not all(hashes):
         raise ValueError("mixed runtime snapshots")
-    (output / "config_hash.txt").write_text(hashes.pop() + "\n", encoding="ascii")
+    # 仅输出路径模板。以独立只读挂载供给，禁止把 Token 写进测试目录或报告。
+    roles = {
+        "query": (
+            "GetServiceInfo",
+            "GetCapabilities",
+            "GetServiceStatus",
+            "GetTaskState",
+            "GetStatistics",
+            "ListEvents",
+            "GetEvent",
+            "GetOperation",
+            "ListOperations",
+        ),
+        "config": ("GetConfig",),
+        "task": ("SetTaskState",),
+        "replay": ("StartReplay",),
+        "delete": ("DeleteResults",),
+    }
+    binding = {
+        "id": "ee-main",
+        "service": "energy_evaluator",
+        "endpoint": "energy-evaluator:50062",
+        "private_network": True,
+        "credentials": {
+            method: f"/run/windhub/ee-{role}"
+            for role, methods in roles.items()
+            for method in methods
+        },
+    }
+    (output / "web-ee-binding.json").write_text(
+        json.dumps(binding, indent=2) + "\n", encoding="utf-8"
+    )
+    version = hashes.pop()
+    (output / "config_hash.txt").write_text(version + "\n", encoding="ascii")
+    if not manager:
+        # 只声明模拟目标及输入摘要，不代替管理员授权或实际设备核实。
+        scope = {
+            "farm": "simulation",
+            "simulation_only": True,
+            "config_hash": version,
+            "catalog_sha256": sha256((output / "data.json").read_bytes()).hexdigest(),
+            "targets": inventory,
+        }
+        (output / "dcems-scope.json").write_text(
+            json.dumps(scope, indent=2) + "\n", encoding="utf-8"
+        )
 
 
 if __name__ == "__main__":

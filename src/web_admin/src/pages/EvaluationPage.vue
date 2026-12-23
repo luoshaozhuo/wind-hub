@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { evaluationStamp as stamp } from '../domain/evaluationAnalysis'
 import GroupTrend from '../components/workbench/GroupTrend.vue'
 import EvaluationTrend from '../components/workbench/EvaluationTrend.vue'
 import { modelTypes } from '../native-config/configMap'
@@ -320,7 +321,6 @@ function reset() {
   path.value = [initial()]
 }
 watch(scope, reset)
-const stamp = (t: string) => new Date(t).toLocaleString('sv-SE').slice(5)
 function applyVerdict(key: string) {
   if (depth.value === 1) {
     const matched = new Set(

@@ -217,3 +217,8 @@ export function recentRange(months: number, end = new Date()): [Date, Date] {
   }
   return [start, end]
 }
+
+/** 事件范围及工具提示始终携带年份，跨年同月同日不能显示成同一时刻。 */
+export function evaluationStamp(t: number | string) {
+  return new Date(t).toLocaleString('sv-SE')
+}

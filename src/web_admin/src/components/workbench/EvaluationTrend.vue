@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { evaluationStamp as stamp } from '../../domain/evaluationAnalysis'
 import { computed } from 'vue'
 import type { EChartsOption, BarSeriesOption } from 'echarts'
 import type { Summary } from '../../api/evaluations'
@@ -32,7 +33,6 @@ const points = computed(() =>
     m: r.metrics.find((m) => seriesKey(m.name, m.unit) === key.value?.value),
   })),
 )
-const stamp = (ms: number) => new Date(ms).toLocaleString('sv-SE').slice(5)
 const option = computed<EChartsOption>(() => {
   const base = baseChartOption()
   const text = base.textStyle.color

@@ -230,8 +230,14 @@ def _read_states(
                         if item["enabled"] and ready and actionable
                         else [],
                     )
-                    if not capable or not revision:
-                        item["reason"] = "缺少任务操作能力、授权或可信修订"
+                    if method not in methods:
+                        item["reason"] = f"服务未声明 {method} 操作能力"
+                    elif not capable:
+                        item["reason"] = f"未配置 {method} 操作凭据"
+                    elif not revision:
+                        item["reason"] = "任务缺少可信修订"
+                    elif not ready and not item["reason"]:
+                        item["reason"] = "服务尚未就绪"
                 except RejectedError as exc:
                     if key:
                         raise

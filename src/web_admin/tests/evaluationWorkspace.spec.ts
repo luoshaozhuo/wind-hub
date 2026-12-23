@@ -159,7 +159,7 @@ it('全场保留无评价任务的光伏与储能，机型与设备分组分别�
   expect(categories[0].assets[0].group).toBe('demo_wind_devices')
 })
 
-import { recentRange } from '../src/domain/evaluationAnalysis'
+import { evaluationStamp, recentRange } from '../src/domain/evaluationAnalysis'
 it('快捷时段按日历月回退，闰日和月末不溢出', () => {
   const end = new Date(2024, 2, 31, 14, 30)
   expect(recentRange(1, end)[0]).toEqual(new Date(2024, 1, 29, 14, 30))
@@ -177,4 +177,11 @@ it('同类设备按实际分组并列，跨类型同组只出现一次', () => {
   expect(fleetGroups(inventory, ['0', '1', '2'], []).map((g) => g.assets.map((d) => d.id))).toEqual(
     [['1', '2'], ['0']],
   )
+})
+
+it('跨年同月同日下钻仍展示完整年份', () => {
+  const start = new Date(2025, 0, 2, 10)
+  const end = new Date(2026, 0, 2, 10)
+  expect(evaluationStamp(start.toISOString())).toBe('2025-01-02 10:00:00')
+  expect(evaluationStamp(+end)).toBe('2026-01-02 10:00:00')
 })
