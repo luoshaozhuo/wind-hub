@@ -1,0 +1,7 @@
+id	等级	责任	位置	触发	实际	判据	证据	根因与置信度	建议及关闭条件
+81-01	P1	Collector / G2	src/collector/infrastructure/adapters/outbound/publisher.py:342–422	原场景双 Collector 100 ms	两窗均发生多机近同时超限	每机每必需点不超过 300 ms	Apoints.tsv, Bpoints.tsv, metrics.tsv	超限实证高，共享调度或持久化归因低	按槽关联 G2、读完成、FULL 和排队，复验全窗且保持原子性
+81-02	P1	Sink	src/sink_service/infrastructure/adapters/inbound/reliable_message.py:77–128	A 业务历史本地拉取超时附近	15152–15157 及 26952 第二投递，年龄 30.064–30.196 s	及时可靠交付，1 s 仅筛选	ar8110b24754/sink.stream, out/Aslow.tsv, out/Abatch.tsv	重投高，迟到响应与退订竞态中	记录每个 inbox 关闭前后到达和额度，证明首投责任未悬空，不提前 ACK
+81-03	P1	Storage	src/storage_service/infrastructure/adapters/outbound/tdengine_backend.py:699–735	执行期间重启 TDengine	B 61827、A 55187 分区 3 未再推进	未知必须隔离且恢复资格独立	ar8155044678/storage.stream, ar8110b24754/storage.restart	驱动返回后隔离高，未确定原生写是否生效	保全原件和范围，依精确回读或受控结算恢复连续前缀，禁止盲重放
+81-04	P1	Sink / Deployment	src/sink_service/infrastructure/runtime.py:395–425, ownership.py:237	D Kafka 断连且确认在途时停 Sink	30.34 s 退出 137，重启两角色拒绝，三路积压超 9100	SINK-TC-03 与进程生命周期	raw/D, ar81f7946db7/sink.stream, ar81f7946db7/sink.restart	强停和隔离高，具体阻塞 Future 中	协调外层终止与进程排空预算，未知写必须保留，验证断连重启无丢重
+81-05	P2	EE / 性能待定	src/energy_evaluator/infrastructure/adapters/inbound/kafka.py	B 在线并发历史重算	慢分区有效水位年龄代理最大 26.573 s	独立证明在线不受影响	out/Bticks.tsv, raw/bizB	关联中，因果低	同条件加对照窗，逐分区监测水位、写锁和新事件，排除外部干扰
+81-T	P3	独立取证	scripts/after	A 在 TD 阻断时未进入 Kafka 步骤	循环变量指向下一个目标，误打印 KAFKA_UNRECOVERED	实际 FAULT 和容器命令为准	raw/A, raw/D	分支误标高	A 标签作废，D 另起项目已按实际停启取证

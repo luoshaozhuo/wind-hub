@@ -1,0 +1,7 @@
+对象	裁决	边界
+隔离软件PLC	PASS_WITH_LIMITATIONS	仅本轮仿真 RPC 和独占网络
+DCEMS	BLOCKED	仅存在镜像和许可工具，无本机许可、签发授权及受控设备清单
+INT	BLOCKED	单机 Docker，无 INT 清单
+D12	BLOCKED	未获双机环境
+FIRST	BLOCKED	无第一审批人
+SECOND	BLOCKED	无独立第二审批人

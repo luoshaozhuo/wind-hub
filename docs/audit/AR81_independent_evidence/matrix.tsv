@@ -1,0 +1,124 @@
+key	AR52	AR61	AR71	AR81	evidence	scope
+SOURCE_SHA_VERIFIED	PASS	PASS	PASS	PASS	versions.tsv, raw/versions, raw/authorized	核对提交及树，审查人仅提交审计目录
+TESTED_SHA	c050014c6dfc42fe628cf550299e169dd98e692f	4329707a99984d86bb37e235d437b337147f5392	4f385d85d3a7fd2b1c48961a0d7c565f49b98ad3	5ae0c2920ff537fe85e6a1257dfd6c91d3fbe4cd	versions.tsv	原候选，无测试修复提交
+TESTED_TREE_SHA	e072828827ae1afd12585f50513af4ab747dae53	3cf7cf984db078973a968eb8c1b62b29940ae379	458c640ee2b8dc5be81b2b79fd41f808e035cf50	57e539f5869530c16a3f29215a717487ae7a771c	versions.tsv	原候选，无测试修复提交
+AUDIT_SHA	由包含本文件的远端审计提交确定	git log -1 --format=%H -- docs/audit/AR61_independent.md	git log -1 --format=%H -- docs/audit/AR71_independent.md	git log -1 --format=%H -- docs/audit/AR81_independent.md	versions.tsv	由含报告的提交解析
+DESIGN_COMPLIANCE	FAIL	INCONCLUSIVE	PARTIAL	PARTIAL	raw/denominator.tsv, raw/reverse.tsv, legacy.tsv, carry.tsv	正文、契约及历史索引复核，尚缺逐条件语义、权限和实测关联
+FROZEN_DESIGN_UNCHANGED_BY_TESTER	PASS	PASS	PASS	PASS	versions.tsv, raw/versions, raw/authorized	核对提交及树，审查人仅提交审计目录
+STATIC_CHECK	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	FAIL	PASS_WITH_LIMITATIONS	raw/clean_*, raw/workspace_structure, raw/vue2, raw/eslint2, raw/prettier2	干净树通过，工作区有退役目录，Web 依赖使用工作区安装
+TEST_COLLECTION	PASS	PASS	PASS	PASS	raw/clean_collect, nodes.tsv	3585 个参数实例，仅收集
+ARCHITECTURE_CHECK	PASS	PASS	PASS	PASS	raw/clean_arch	26 条导入契约
+CONTRACT_CHECK	PASS_WITH_LIMITATIONS	PASS	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	raw/clean_proto, raw/clean_api	生成一致，未签发全接口行为
+MODULE_FUNCTIONAL_ACCEPTANCE	PARTIAL	PARTIAL	PARTIAL	PARTIAL	nodes.tsv	仅认可列明节点，缺 INT、设备及专项条件
+DCEMS_EE_SCENARIO	BLOCKED	BLOCKED	BLOCKED	BLOCKED	authorization.tsv, raw/authorized	缺少相应受控环境、许可或独立审批，未签发
+DCEMS_EE_600S	BLOCKED	BLOCKED	BLOCKED	BLOCKED	authorization.tsv, raw/authorized	缺少相应受控环境、许可或独立审批，未签发
+EM_EE_SCENARIO	FAIL	FAIL	FAIL	FAIL	Bpoints.tsv, Apoints.tsv, raw/B, raw/A	正常窗超过 300 ms，需同窗所有必需点合格
+EM_EE_600S	FAIL	FAIL	FAIL	FAIL	Bpoints.tsv, Apoints.tsv, raw/B, raw/A	正常窗超过 300 ms，需同窗所有必需点合格
+MODBUS_FUNCTIONAL	PARTIAL	PARTIAL	PARTIAL	PARTIAL	raw/A, raw/B, raw/modesB	有模型、任务与实值，未证实所有变量、时限及异常
+ADS_FUNCTIONAL	PARTIAL	PARTIAL	PARTIAL	PARTIAL	raw/A, raw/B, raw/modesB	有模型、任务与实值，未证实所有变量、时限及异常
+IEC104_FUNCTIONAL	PARTIAL	PARTIAL	PARTIAL	PARTIAL	raw/A, raw/B, raw/modesB	有模型、任务与实值，未证实所有变量、时限及异常
+PHYSICAL_MODEL	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	PARTIAL	raw/A, raw/B, raw/modesB	有模型、任务与实值，未证实所有变量、时限及异常
+COLLECTOR_REALTIME	PARTIAL	PARTIAL	PARTIAL	PARTIAL	raw/A, raw/B, raw/modesB	有模型、任务与实值，未证实所有变量、时限及异常
+COLLECTOR_RELIABLE	PARTIAL	FAIL	FAIL	FAIL	Bpoints.tsv, Apoints.tsv, raw/B, raw/A	正常窗超过 300 ms，需同窗所有必需点合格
+JETSTREAM_DELIVERY	PARTIAL	PARTIAL	FAIL	PARTIAL	raw/B, raw/D, raw/reconD, out/Dorder.tsv	单独重启有恢复，D 为独立诊断，A 原窗未注入，未证全部分区无损排空
+SINK_DELIVERY	PARTIAL	FAIL	FAIL	FAIL	raw/D, ar81f7946db7/sink.restart, shutdown.tsv	断连停机 137，重启后两个写入路径未释放，需证明无误确认和恢复
+REDIS_RECONCILIATION	PARTIAL	PARTIAL	PARTIAL	PARTIAL	raw/A, raw/B, raw/modesB	有模型、任务与实值，未证实所有变量、时限及异常
+KAFKA_RECONCILIATION	PARTIAL	PARTIAL	PARTIAL	PARTIAL	raw/B, raw/D, raw/reconD, out/Dorder.tsv	单独重启有恢复，D 为独立诊断，A 原窗未注入，未证全部分区无损排空
+STORAGE_PERSISTENCE	FAIL	PARTIAL	PARTIAL	PARTIAL	raw/A, raw/B, raw/d2	有双层抽读和定向测试，未全量证明组合故障后写入终态
+TDENGINE_READBACK	PARTIAL	PARTIAL	PARTIAL	PARTIAL	raw/A, raw/B, raw/d2	有双层抽读和定向测试，未全量证明组合故障后写入终态
+HISTORY_EXPORT	PASS_WITH_LIMITATIONS	PARTIAL	PARTIAL	PARTIAL	raw/A, raw/B, raw/d2	有双层抽读和定向测试，未全量证明组合故障后写入终态
+EE_MICROSECOND_TIMESTAMP	PASS	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	PARTIAL	raw/B, Bevaluation.tsv, raw/bizB	首组 3 个在线事件及重算样本、首次响应代理可核，未覆盖全部规则和输入
+EE_ONLINE_EVALUATION	PASS_WITH_LIMITATIONS	PARTIAL	PARTIAL	PARTIAL	raw/B, Bevaluation.tsv, raw/bizB	首组 3 个在线事件及重算样本、首次响应代理可核，未覆盖全部规则和输入
+EE_ALGORITHM_CORRECTNESS	PARTIAL	PARTIAL	INCONCLUSIVE	PARTIAL	raw/B, Bevaluation.tsv, raw/bizB	首组 3 个在线事件及重算样本、首次响应代理可核，未覆盖全部规则和输入
+EE_RESULT_PERSISTENCE	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	PARTIAL	raw/B, Bevaluation.tsv, raw/bizB	首组 3 个在线事件及重算样本、首次响应代理可核，未覆盖全部规则和输入
+EE_RESULT_QUERY	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	PARTIAL	raw/B, Bevaluation.tsv, raw/bizB	首组 3 个在线事件及重算样本、首次响应代理可核，未覆盖全部规则和输入
+EE_SINGLE_RESULT_TABLE	PASS	PASS	PASS_WITH_LIMITATIONS	PARTIAL	raw/B, Bevaluation.tsv, raw/bizB	首组 3 个在线事件及重算样本、首次响应代理可核，未覆盖全部规则和输入
+EE_ALGORITHM_HASH	PARTIAL	PARTIAL	INCONCLUSIVE	PARTIAL	raw/B, Bevaluation.tsv, raw/bizB	首组 3 个在线事件及重算样本、首次响应代理可核，未覆盖全部规则和输入
+EE_SAMPLE_COUNT	PARTIAL	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	PARTIAL	raw/B, Bevaluation.tsv, raw/bizB	首组 3 个在线事件及重算样本、首次响应代理可核，未覆盖全部规则和输入
+EE_HISTORY_PREVIEW	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	PARTIAL	PARTIAL	raw/B, raw/A, Bevaluation.tsv	历史操作含失败、取消及 PARTIAL，未证全范围替换、归属与回滚
+EE_HISTORY_RECALCULATION	PARTIAL	PARTIAL	PARTIAL	PARTIAL	raw/B, raw/A, Bevaluation.tsv	历史操作含失败、取消及 PARTIAL，未证全范围替换、归属与回滚
+EE_HISTORY_OVERWRITE	PARTIAL	PARTIAL	PARTIAL	PARTIAL	raw/B, raw/A, Bevaluation.tsv	历史操作含失败、取消及 PARTIAL，未证全范围替换、归属与回滚
+EE_RANGE_DELETE	PASS_WITH_LIMITATIONS	PARTIAL	PARTIAL	PARTIAL	raw/B, raw/A, Bevaluation.tsv	历史操作含失败、取消及 PARTIAL，未证全范围替换、归属与回滚
+EE_MULTI_TARGET_SCOPE	PARTIAL	PARTIAL	PARTIAL	PARTIAL	raw/B, raw/A, Bevaluation.tsv	历史操作含失败、取消及 PARTIAL，未证全范围替换、归属与回滚
+EE_OPERATION_QUEUE	PARTIAL	PARTIAL	PARTIAL	PARTIAL	raw/B, raw/A, Bevaluation.tsv	历史操作含失败、取消及 PARTIAL，未证全范围替换、归属与回滚
+EE_OPERATION_CANCELLATION	PASS_WITH_LIMITATIONS	PARTIAL	PARTIAL	PARTIAL	raw/B, raw/A, Bevaluation.tsv	历史操作含失败、取消及 PARTIAL，未证全范围替换、归属与回滚
+EE_OPERATION_RECOVERY	PARTIAL	INCONCLUSIVE	INCONCLUSIVE	PARTIAL	raw/A, raw/B, raw/missed2, nodes.tsv	观察到重启或定向回归，未完成五类输入与跨代逐项实测
+EE_ONLINE_HISTORY_ISOLATION	PARTIAL	PARTIAL	INCONCLUSIVE	INCONCLUSIVE	out/Bticks.tsv, out/Aticks.tsv, raw/bizB	有检查点推进，B 水位年龄代理 P99 超 25 秒，缺锁与持续新事件证据
+EE_COMMON_RPC	PASS_WITH_LIMITATIONS	PARTIAL	PARTIAL	PARTIAL	raw/A, raw/B, raw/missed2, nodes.tsv	观察到重启或定向回归，未完成五类输入与跨代逐项实测
+EE_WITHOUT_EM	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	PARTIAL	PARTIAL	raw/A, raw/B, raw/missed2, nodes.tsv	观察到重启或定向回归，未完成五类输入与跨代逐项实测
+EE_WITHOUT_STORAGE	PASS_WITH_LIMITATIONS	PARTIAL	NOT_EXECUTED	NOT_EXECUTED	raw/A, raw/B	未单独移除 Storage 后验证所有 EE 功能
+EM_AGC	PASS_WITH_LIMITATIONS	PARTIAL	PARTIAL	PARTIAL	Bfeedback.tsv, Bcontrol.tsv, raw/B	限仿真 AGC，有拒绝、确认与实测，正式试验和全工况未证
+EM_AVC	NOT_EXECUTED	INCONCLUSIVE	NOT_EXECUTED	BLOCKED	raw/supply, raw/negativeB	仅配置 AGC，AVC 返回 INVALID_ARGUMENT
+EM_REJECTION_RECOVERY	PARTIAL	PARTIAL	PARTIAL	PARTIAL	Bfeedback.tsv, Bcontrol.tsv, raw/B	限仿真 AGC，有拒绝、确认与实测，正式试验和全工况未证
+EM_UNKNOWN_REQUEST_ISOLATION	INCONCLUSIVE	PARTIAL	INCONCLUSIVE	INCONCLUSIVE	Bcontrol.tsv, raw/B	调节边界、有效期、丢回执与持续跟踪未完整对齐
+CONTROL_ARCHIVE	PASS_WITH_LIMITATIONS	PARTIAL	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	raw/B, raw/bizB, ar8155044678/energy-manager.restart	停控后 102273 条实测序号吻合，仅 stored 路径，未签正式试验
+CONTROL_ARCHIVE_RECONCILIATION	PARTIAL	PARTIAL	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	raw/B, raw/bizB, ar8155044678/energy-manager.restart	停控后 102273 条实测序号吻合，仅 stored 路径，未签正式试验
+COMMANDER_TASK_LIFECYCLE	PASS	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	PARTIAL	raw/A, raw/B, raw/modesB	有模型、任务与实值，未证实所有变量、时限及异常
+CONTROL_CLOSED_LOOP	PARTIAL	PARTIAL	PARTIAL	PARTIAL	Bfeedback.tsv, Bcontrol.tsv, raw/B	限仿真 AGC，有拒绝、确认与实测，正式试验和全工况未证
+CONTROL_SAFETY	PARTIAL	PARTIAL	PARTIAL	PARTIAL	Bfeedback.tsv, Bcontrol.tsv, raw/B	限仿真 AGC，有拒绝、确认与实测，正式试验和全工况未证
+CLI_FUNCTIONAL_ACCEPTANCE	PARTIAL	PARTIAL	PARTIAL	PARTIAL	raw/A, raw/B, raw/ledger, raw/pwreal, nodes.tsv	有真实页面、API、CLI 与拒绝证据。未完成配置发布、撤权及全部角色场景
+CLI_TC_06	PARTIAL	BLOCKED	PARTIAL	PARTIAL	raw/A, raw/B, raw/ledger, raw/pwreal, nodes.tsv	有真实页面、API、CLI 与拒绝证据。未完成配置发布、撤权及全部角色场景
+WEB_SERVER_FUNCTIONAL_ACCEPTANCE	PARTIAL	PARTIAL	PARTIAL	PARTIAL	raw/A, raw/B, raw/ledger, raw/pwreal, nodes.tsv	有真实页面、API、CLI 与拒绝证据。未完成配置发布、撤权及全部角色场景
+WEB_APP_FUNCTIONAL_ACCEPTANCE	PARTIAL	PARTIAL	PARTIAL	PARTIAL	raw/A, raw/B, raw/ledger, raw/pwreal, nodes.tsv	有真实页面、API、CLI 与拒绝证据。未完成配置发布、撤权及全部角色场景
+WEB_REAL_BUSINESS_OPERATIONS	PARTIAL	PARTIAL	PARTIAL	PARTIAL	raw/A, raw/B, raw/ledger, raw/pwreal, nodes.tsv	有真实页面、API、CLI 与拒绝证据。未完成配置发布、撤权及全部角色场景
+COMMON_RPC_ACCEPTANCE	PARTIAL	PARTIAL	PARTIAL	PARTIAL	raw/A, raw/B, raw/ledger, raw/pwreal, nodes.tsv	有真实页面、API、CLI 与拒绝证据。未完成配置发布、撤权及全部角色场景
+DATA_CONSISTENCY	FAIL	FAIL	FAIL	PARTIAL	raw/A, raw/B, raw/d2	有双层抽读和定向测试，未全量证明组合故障后写入终态
+AUTHORIZATION_ISOLATION	PARTIAL	PARTIAL	PARTIAL	PARTIAL	raw/A, raw/B, raw/ledger, raw/pwreal, nodes.tsv	有真实页面、API、CLI 与拒绝证据。未完成配置发布、撤权及全部角色场景
+BASIC_STABILITY	FAIL	FAIL	FAIL	FAIL	issues.tsv, shutdown.tsv, Apoints.tsv, Bpoints.tsv	存在实测阻断，不能签发。正式系统门禁未运行
+FAULT_RECOVERY	FAIL	FAIL	FAIL	FAIL	ar8155044678/storage.stream, ar8110b24754/storage.restart, raw/A, raw/B	两次分区 3 阻断，未越过未知位点，需要结算后连续推进
+GRACEFUL_SHUTDOWN	FAIL	FAIL	FAIL	FAIL	issues.tsv, shutdown.tsv, Apoints.tsv, Bpoints.tsv	存在实测阻断，不能签发。正式系统门禁未运行
+NATS_SHUTDOWN	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	PARTIAL	shutdown.tsv, raw/missed2	有容器退出和独立重启证据，信号矩阵未齐
+STORAGE_SHUTDOWN	PARTIAL	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	PARTIAL	raw/A, raw/B, raw/d2	有双层抽读和定向测试，未全量证明组合故障后写入终态
+HOST_MEMORY_PEAK	5121704 KiB (MemTotal - MemAvailable)	4766296 KiB sampled	5024756 KiB (total-available)	PASS_WITH_LIMITATIONS	resources.tsv, peaks.tsv, raw/summary, shutdown.tsv	仅三个隔离项目采样记录，非峰值上界；D 的 137 标记 false
+MINIMUM_AVAILABLE_MEMORY	2590708 KiB	2946116 KiB	2687656 KiB	PASS_WITH_LIMITATIONS	resources.tsv, peaks.tsv, raw/summary, shutdown.tsv	仅三个隔离项目采样记录，非峰值上界；D 的 137 标记 false
+SWAP_PEAK	487364 KiB	606516 KiB	539020 KiB	PASS_WITH_LIMITATIONS	resources.tsv, peaks.tsv, raw/summary, shutdown.tsv	仅三个隔离项目采样记录，非峰值上界；D 的 137 标记 false
+CONTAINER_MEMORY_PEAKS	peaks.tsv	peaks.tsv	peaks.tsv	PASS_WITH_LIMITATIONS	resources.tsv, peaks.tsv, raw/summary, shutdown.tsv	仅三个隔离项目采样记录，非峰值上界；D 的 137 标记 false
+OOM_EVENTS	0 observed	0 observed	0 observed	PASS_WITH_LIMITATIONS	resources.tsv, peaks.tsv, raw/summary, shutdown.tsv	仅三个隔离项目采样记录，非峰值上界；D 的 137 标记 false
+MEMORY_LEAK_CHECK	INCONCLUSIVE	INCONCLUSIVE	INCONCLUSIVE	INCONCLUSIVE	resources.tsv, peaks.tsv	短窗不能给出泄漏结论
+AR44_ISSUES_REVIEW	PARTIAL	PARTIAL	PARTIAL	PARTIAL	raw/denominator.tsv, raw/reverse.tsv, legacy.tsv, carry.tsv	正文、契约及历史索引复核，尚缺逐条件语义、权限和实测关联
+AR45_ISSUES_REVIEW	PARTIAL	PARTIAL	PARTIAL	PARTIAL	raw/denominator.tsv, raw/reverse.tsv, legacy.tsv, carry.tsv	正文、契约及历史索引复核，尚缺逐条件语义、权限和实测关联
+HISTORICAL_LEDGER_REVIEW	PARTIAL	PARTIAL	PARTIAL	PARTIAL	raw/denominator.tsv, raw/reverse.tsv, legacy.tsv, carry.tsv	正文、契约及历史索引复核，尚缺逐条件语义、权限和实测关联
+REMAINING_PRODUCTION_DEFECTS	52-02 / 52-03 / 52-04 / 52-06 to 52-09 (mixed attribution)	issues.tsv	52-03,52-06,61-01	FAIL	issues.tsv	生产链未达标，未将未确定根因归责为已证代码错误
+REMAINING_TEST_DEFECTS	52-05 repaired, remaining INCONCLUSIVE	NONE_CONFIRMED	71-01,71-02,71-03	PARTIAL	issues.tsv, nodes.tsv, authorization.tsv, carry.tsv	仍有供给、跟踪和授权缺口，待逐条复验
+REMAINING_FIXTURE_DEFECTS	52-01	INCONCLUSIVE	INCONCLUSIVE	PARTIAL	issues.tsv, nodes.tsv, authorization.tsv, carry.tsv	仍有供给、跟踪和授权缺口，待逐条复验
+REMAINING_DEPLOYMENT_DEFECTS	52-01 and 52-04	INCONCLUSIVE	INCONCLUSIVE	PARTIAL	issues.tsv, nodes.tsv, authorization.tsv, carry.tsv	仍有供给、跟踪和授权缺口，待逐条复验
+ENVIRONMENT_BLOCKERS	INT D12 Vendor FIRST SECOND	INT D12 / PyPI	BLOCKED	PARTIAL	issues.tsv, nodes.tsv, authorization.tsv, carry.tsv	仍有供给、跟踪和授权缺口，待逐条复验
+AUTHORIZATION_BLOCKERS	BLOCKED	DCEMS FIRST SECOND	BLOCKED	BLOCKED	authorization.tsv, raw/authorized	缺少相应受控环境、许可或独立审批，未签发
+VENDOR_LICENSE	BLOCKED	BLOCKED	BLOCKED	BLOCKED	authorization.tsv, raw/authorized	缺少相应受控环境、许可或独立审批，未签发
+DEFERRED_PERFORMANCE_ITEMS	DEFERRED	8 DEFERRED (deferred.tsv)	DEFERRED	DEFERRED	deferred.tsv	原阈值与签发条件不变
+OPEN_COVERAGE_ITEMS	carry.tsv and issues.tsv	nodes.tsv + raw.zip/denominator.tsv + carry.tsv	nodes.tsv,carry.tsv,legacy.tsv,raw.zip/denominator.tsv	PARTIAL	issues.tsv, nodes.tsv, authorization.tsv, carry.tsv	仍有供给、跟踪和授权缺口，待逐条复验
+FUNCTIONAL_READY	FAIL	NO	NO	FAIL	issues.tsv, shutdown.tsv, Apoints.tsv, Bpoints.tsv	存在实测阻断，不能签发。正式系统门禁未运行
+SYSTEM_GATE	BLOCKED	BLOCKED	FAIL	FAIL	issues.tsv, shutdown.tsv, Apoints.tsv, Bpoints.tsv	存在实测阻断，不能签发。正式系统门禁未运行
+RELEASE_GATE	BLOCKED	BLOCKED	BLOCKED	BLOCKED	authorization.tsv	无正式资格和审批，未运行发布门禁
+PRODUCTION_READY	BLOCKED	NO	NO	FAIL	issues.tsv, shutdown.tsv, Apoints.tsv, Bpoints.tsv	存在实测阻断，不能签发。正式系统门禁未运行
+READY_FOR_PHASE_7	BLOCKED	NO	NO	FAIL	issues.tsv, shutdown.tsv, Apoints.tsv, Bpoints.tsv	存在实测阻断，不能签发。正式系统门禁未运行
+AR52_ISSUES_CLOSED		NO	NO	FAIL	issues.tsv, shutdown.tsv, Apoints.tsv, Bpoints.tsv	存在实测阻断，不能签发。正式系统门禁未运行
+COLLECTION_10HZ		FAIL	FAIL	FAIL	Bpoints.tsv, Apoints.tsv, raw/B, raw/A	正常窗超过 300 ms，需同窗所有必需点合格
+RELIABLE_DELIVERY		FAIL	FAIL	FAIL	raw/D, ar81f7946db7/sink.restart, shutdown.tsv	断连停机 137，重启后两个写入路径未释放，需证明无误确认和恢复
+KAFKA_DATA_FRESHNESS		FAIL	FAIL	FAIL	Aage.tsv, Bage.tsv, out/Aslow.tsv	7 条约 30 秒聚集。1 秒仅筛查，不能按该值签 SLA
+TDENGINE_RECOVERY		FAIL	PARTIAL	FAIL	ar8155044678/storage.stream, ar8110b24754/storage.restart, raw/A, raw/B	两次分区 3 阻断，未越过未知位点，需要结算后连续推进
+EE_LATE_EVIDENCE		PASS_WITH_LIMITATIONS	PARTIAL	PARTIAL	raw/A, raw/B, raw/missed2, nodes.tsv	观察到重启或定向回归，未完成五类输入与跨代逐项实测
+EE_INPUT_RECOVERY		FAIL	PARTIAL	PARTIAL	raw/A, raw/B, raw/missed2, nodes.tsv	观察到重启或定向回归，未完成五类输入与跨代逐项实测
+EE_HISTORY_ATTRIBUTION		INCONCLUSIVE	INCONCLUSIVE	PARTIAL	raw/B, raw/A, Bevaluation.tsv	历史操作含失败、取消及 PARTIAL，未证全范围替换、归属与回滚
+DESIGN_TRACEABILITY			FAIL	PARTIAL	raw/denominator.tsv, raw/reverse.tsv, legacy.tsv, carry.tsv	正文、契约及历史索引复核，尚缺逐条件语义、权限和实测关联
+AR61_ISSUES_CLOSED			NO	FAIL	issues.tsv, shutdown.tsv, Apoints.tsv, Bpoints.tsv	存在实测阻断，不能签发。正式系统门禁未运行
+SINK_SHUTDOWN			FAIL	FAIL	raw/D, ar81f7946db7/sink.restart, shutdown.tsv	断连停机 137，重启后两个写入路径未释放，需证明无误确认和恢复
+KAFKA_RESTART_RECOVERY			FAIL	PARTIAL	raw/B, raw/D, raw/reconD, out/Dorder.tsv	单独重启有恢复，D 为独立诊断，A 原窗未注入，未证全部分区无损排空
+UNKNOWN_WRITE_SETTLEMENT			PARTIAL	PARTIAL	raw/A, raw/B, raw/d2	有双层抽读和定向测试，未全量证明组合故障后写入终态
+EE_RESULT_DELETION			PARTIAL	PARTIAL	raw/B, raw/A, Bevaluation.tsv	历史操作含失败、取消及 PARTIAL，未证全范围替换、归属与回滚
+CONTROL_RESPONSE_TIME			PARTIAL	PARTIAL	Bfeedback.tsv, Bcontrol.tsv, raw/B	限仿真 AGC，有拒绝、确认与实测，正式试验和全工况未证
+CONTROL_TRACKING_ACCURACY			INCONCLUSIVE	INCONCLUSIVE	Bcontrol.tsv, raw/B	调节边界、有效期、丢回执与持续跟踪未完整对齐
+CONTROL_FEEDBACK			PASS_WITH_LIMITATIONS	PARTIAL	Bfeedback.tsv, Bcontrol.tsv, raw/B	限仿真 AGC，有拒绝、确认与实测，正式试验和全工况未证
+COMMON_INTERFACE			PARTIAL	PARTIAL	raw/A, raw/B, raw/ledger, raw/pwreal, nodes.tsv	有真实页面、API、CLI 与拒绝证据。未完成配置发布、撤权及全部角色场景
+HOST_MIN_AVAILABLE_MEMORY			2687656 KiB	PASS_WITH_LIMITATIONS	resources.tsv, peaks.tsv, raw/summary, shutdown.tsv	仅三个隔离项目采样记录，非峰值上界；D 的 137 标记 false
+INT_ENVIRONMENT			BLOCKED	BLOCKED	authorization.tsv, raw/authorized	缺少相应受控环境、许可或独立审批，未签发
+D12_ENVIRONMENT			BLOCKED	BLOCKED	authorization.tsv, raw/authorized	缺少相应受控环境、许可或独立审批，未签发
+FIRST_APPROVAL			BLOCKED	BLOCKED	authorization.tsv, raw/authorized	缺少相应受控环境、许可或独立审批，未签发
+SECOND_APPROVAL			BLOCKED	BLOCKED	authorization.tsv, raw/authorized	缺少相应受控环境、许可或独立审批，未签发
+DCEMS				BLOCKED	authorization.tsv, raw/authorized	缺少相应受控环境、许可或独立审批，未签发
+AR71_ISSUES_CLOSED				FAIL	issues.tsv, shutdown.tsv, Apoints.tsv, Bpoints.tsv	存在实测阻断，不能签发。正式系统门禁未运行
+JETSTREAM_ACK_RECONCILIATION				PASS_WITH_LIMITATIONS	raw/reconA, raw/reconB, raw/orderA, raw/orderB, out/*batch.tsv, out/*order.tsv	限窗内 Kafka 读回源批次。缺全量反向生产分母及逐次消费序号，不能证明全程无丢失
+KAFKA_ACK_RECONCILIATION				PASS_WITH_LIMITATIONS	raw/reconA, raw/reconB, raw/orderA, raw/orderB, out/*batch.tsv, out/*order.tsv	限窗内 Kafka 读回源批次。缺全量反向生产分母及逐次消费序号，不能证明全程无丢失
+WEB_ADMIN_EE_CONFIGURATION				PARTIAL	raw/A, raw/B, raw/ledger, raw/pwreal, nodes.tsv	有真实页面、API、CLI 与拒绝证据。未完成配置发布、撤权及全部角色场景
+WEB_EE_ANALYSIS				PARTIAL	raw/A, raw/B, raw/ledger, raw/pwreal, nodes.tsv	有真实页面、API、CLI 与拒绝证据。未完成配置发布、撤权及全部角色场景
+WEB_EE_HISTORY_OPERATIONS				PARTIAL	raw/A, raw/B, raw/ledger, raw/pwreal, nodes.tsv	有真实页面、API、CLI 与拒绝证据。未完成配置发布、撤权及全部角色场景
