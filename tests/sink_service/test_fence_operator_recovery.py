@@ -310,3 +310,51 @@ def test_reliable_operator_cannot_release_with_stale_window(tmp_path: Path) -> N
     archived = recover()
     assert archived[0].exists() and not path.exists()
     assert (_fence_dir() / f"{_TOKEN}.decisions.json").is_file()
+
+
+@pytest.mark.parametrize(
+    "records", [{}, "", [{"sequence": 1, "durable": "d", "stream": "s", "config_hash": _HASH}]]
+)
+def test_invalid_window_cannot_authorize_recovery(tmp_path: Path, records: object) -> None:
+    """损坏清单不能当作空窗口或完整源责任。"""
+    from hashlib import sha256
+
+    from sink_service.infrastructure.recovery_window import approve_window
+
+    snapshot = tmp_path / f"{_TOKEN}.pending.json"
+    snapshot.write_text(
+        json.dumps(
+            {
+                "service_id": "s",
+                "config_hash": _HASH,
+                "owner_sha256": sha256(_TOKEN.encode()).hexdigest(),
+                "records": records,
+            }
+        )
+    )
+    proof = tmp_path / "proof.json"
+    decisions = (
+        [
+            {
+                "record": row,
+                "state": "NOT_WRITTEN",
+                "confirmed_not_written": True,
+                "reference": "fixture",
+            }
+            for row in records
+        ]
+        if isinstance(records, list)
+        else []
+    )
+    proof.write_text(
+        json.dumps(
+            {
+                "ticket": "test",
+                "window_sha256": sha256(snapshot.read_bytes()).hexdigest(),
+                "decisions": decisions,
+            }
+        )
+    )
+    with pytest.raises(ValueError, match="invalid reliable"):
+        approve_window(tmp_path, "s", _TOKEN, _HASH, proof, "test")
+    assert not list(tmp_path.glob("*.settled.json"))

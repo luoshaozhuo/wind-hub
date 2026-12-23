@@ -76,7 +76,27 @@ def approve_window(
         or window.get("owner_sha256") != hashlib.sha256(token.encode()).hexdigest()
     ):
         raise ValueError("recovery owner mismatch")
-    records = window["records"]
+    records = window.get("records")
+    if not isinstance(records, list):
+        raise ValueError("invalid reliable window")
+    for row in records:
+        if not isinstance(row, dict) or any(
+            not isinstance(row.get(field), str) or not row[field].strip()
+            for field in (
+                "delivery",
+                "durable",
+                "stream",
+                "config_hash",
+                "sink",
+                "topic",
+                "batch_id",
+                "record_id",
+                "sha256",
+            )
+        ):
+            raise ValueError("invalid reliable record")
+        if len(row["sha256"]) != 64 or any(c not in "0123456789abcdef" for c in row["sha256"]):
+            raise ValueError("invalid reliable record digest")
     if evidence is None:
         raise ValueError("independent reliable settlement evidence required")
     proof = OwnershipJournal.read_fence(evidence)
