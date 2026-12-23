@@ -552,3 +552,15 @@ async def test_cleanup_failure_never_retries_primary_conflict() -> None:
             await consumer.run()
         assert [type(e) for e in failure.value.exceptions] == [ConflictError, KafkaConnectionError]
         assert build.call_count == 1 and not consumer.active
+
+
+def test_replay_priority_survives_overlapping_consumers_and_fault(tmp_path: Path) -> None:
+    with closing(Ledger(tmp_path / "priority.db")) as ledger:
+        assert not ledger.online_busy()
+        with ledger.online_batch(True):
+            with pytest.raises(RuntimeError), ledger.online_batch(True):
+                raise RuntimeError("consumer lost")
+            ledger.online.set()
+            ledger.online.clear()
+            assert ledger.online_busy()
+        assert not ledger.online_busy()

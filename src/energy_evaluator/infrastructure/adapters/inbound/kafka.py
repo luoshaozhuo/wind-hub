@@ -181,7 +181,10 @@ class Consumer(ConsumerRebalanceListener):  # type: ignore[misc]
                 if epoch != self.epoch:
                     continue
                 self.peak = max(self.peak, sum(map(len, groups.values())))
-                await self._deliver(groups, epoch)
+                # 同分区多条表示有后续轮次，历史操作不得在两轮提交之间抢占。
+                queued = any(len(batch) > 1 for batch in groups.values())
+                with self.ingestion.ledger.online_batch(queued):
+                    await self._deliver(groups, epoch)
         except BaseException as primary:
             self.active.clear()
             try:

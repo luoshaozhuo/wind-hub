@@ -2,6 +2,7 @@
 
 import fcntl
 import json
+import logging
 import sqlite3
 import time
 from collections.abc import Iterator
@@ -13,7 +14,7 @@ from hashlib import sha256
 from math import isfinite
 from pathlib import Path
 from threading import Event as Signal
-from threading import RLock
+from threading import RLock, current_thread
 from uuid import uuid4
 
 from google.protobuf.json_format import MessageToDict, ParseDict
@@ -172,6 +173,8 @@ class Ledger:
     def __init__(self, path: Path) -> None:
         self.lock = RLock()
         self.online = Signal()
+        self._backlog_lock = RLock()
+        self._backlogs = 0
         self.writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ee-online")
         self._owner = path.with_name(path.name + ".lock").open("a+b")
         try:
@@ -220,11 +223,39 @@ class Ledger:
             self._owner.close()
 
     @contextmanager
+    def online_batch(self, queued: bool) -> Iterator[None]:
+        """跨分区轮次与 Broker 确认间保留积压信号，多个主题独立释放。"""
+        if not queued:
+            yield
+            return
+        with self._backlog_lock:
+            self._backlogs += 1
+        try:
+            yield
+        finally:
+            with self._backlog_lock:
+                self._backlogs -= 1
+
+    def online_busy(self) -> bool:
+        with self._backlog_lock:
+            return self._backlogs > 0 or self.online.is_set()
+
+    @contextmanager
     def write(self) -> Iterator[sqlite3.Connection]:
         """持久化成功返回后，消费方才可向 Kafka 确认。"""
+        start = time.monotonic()
         with self.lock, self.db:
+            entered = time.monotonic()
             self.db.execute("BEGIN IMMEDIATE")
             yield self.db
+        end = time.monotonic()
+        if end - start >= 0.05:
+            logging.getLogger(__name__).warning(
+                "EE slow write thread=%s wait_ms=%.3f transaction_ms=%.3f",
+                current_thread().name,
+                (entered - start) * 1000,
+                (end - entered) * 1000,
+            )
 
     def commit(
         self,

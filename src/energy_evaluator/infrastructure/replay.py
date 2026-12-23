@@ -345,7 +345,7 @@ class Replays:
                 pressure = used > limit * 0.85
             except (OSError, ValueError):
                 pressure = False
-            busy = pressure or self.ledger.online.is_set()
+            busy = pressure or self.ledger.online_busy()
             state = "PAUSED" if busy else "RUNNING"
             if op.state != state and (not busy or time.monotonic() - since > 0.5):
                 with self.ledger.write() as db:
@@ -420,7 +420,7 @@ class Replays:
                         summary.source = "PREVIEW"
                         preview.append(summary)
                 # 一次只提交一个已计算完的片段。在线提交有等待者时先让出写锁。
-                while self.ledger.online.is_set() and self._active(op):
+                while self.ledger.online_busy() and self._active(op):
                     self.stop.wait(0.02)
                 with self.ledger.write() as db:
                     if not self._active(op):
