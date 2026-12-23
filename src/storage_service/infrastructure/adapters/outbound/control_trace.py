@@ -253,16 +253,36 @@ class ControlTrace:
         lease.remaining()
         if coverage:
             return self._coverage(db, lease, query, where, key, watermark, offset)
+        # 写入锁保证 archived_at 在本库严格递增。签名游标只携带锚点，不暴露实例名。
+        if offset:
+            anchor = list(
+                db.query(
+                    f"SELECT source_ns,instance_id,seq FROM {self._stable} WHERE {where} "
+                    f"AND archived_at={offset} LIMIT 2"
+                )
+            )
+            if len(anchor) != 1:
+                raise ValueError("expired trace cursor")
+            source, instance, seq = anchor[0]
+            name = _literal(instance)
+            later = "source_ns IS NOT NULL" if source is None else f"source_ns>{int(source)}"
+            same = "source_ns IS NULL" if source is None else f"source_ns={int(source)}"
+            where += (
+                f" AND ({later} OR ({same} AND (instance_id>{name} OR "
+                f"(instance_id={name} AND (seq>{int(seq)} OR "
+                f"(seq={int(seq)} AND archived_at>{offset}))))))"
+            )
+            lease.remaining()
         rows = list(
             db.query(
-                f"SELECT {','.join((*_TAGS, *_COLUMNS))},digest FROM {self._stable} WHERE {where} "
-                f"ORDER BY source_ns,instance_id,seq,archived_at LIMIT "
-                f"{query.limit + 1} OFFSET {offset}"
+                f"SELECT {','.join((*_TAGS, *_COLUMNS))},digest,CAST(archived_at AS BIGINT) "
+                f"FROM {self._stable} WHERE {where} "
+                f"ORDER BY source_ns ASC NULLS FIRST,instance_id,seq,archived_at LIMIT {query.limit + 1}"
             )
         )
-        result = pb.TracePage(records=[_record(r) for r in rows[: query.limit]])
+        result = pb.TracePage(records=[_record(r[:-1]) for r in rows[: query.limit]])
         if len(rows) > query.limit:
-            result.next_cursor = self._cursor(key, watermark, offset + query.limit)
+            result.next_cursor = self._cursor(key, watermark, int(rows[query.limit - 1][-1]))
         if not rows and not offset:
             result.gaps.add(from_ns=query.from_ns, to_ns=query.to_ns, reason="NO_EVIDENCE")
         return result

@@ -786,10 +786,7 @@ class TDengineBackend:
                     candidate.close()
                     raise
                 statement = candidate
-            # Publish this boundary to the awaiting event loop before any
-            # write can reach TDengine. A later exception is never "safe retry"
-            # without readback/settlement evidence.
-            write_started.set()
+            # 绑定不写库。仅在首次执行前置位；后续分片失败不得重置整批的不确定状态。
             write_wide_stmt2(
                 connection,
                 driver,
@@ -797,6 +794,7 @@ class TDengineBackend:
                 records=records,
                 device_types=device_types,
                 statement=statement,
+                before_execute=write_started.set,
                 stage_seconds=stages,
             )
             self._observe_wide_write(

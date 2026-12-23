@@ -97,6 +97,7 @@ def write_wide_stmt2(
     device_types: Mapping[str, str],
     statement: WideStmt2Statement | None = None,
     stage_seconds: dict[str, float] | None = None,
+    before_execute: Callable[[], None] | None = None,
 ) -> None:
     """Write verified multi-device wide rows in one prepared STMT2 execution.
 
@@ -165,6 +166,8 @@ def write_wide_stmt2(
                 stage_seconds["bind"] = time.perf_counter() - bind_started
         execute_started = time.perf_counter()
         try:
+            if before_execute is not None:
+                before_execute()
             if active.execute() < 0:
                 raise RuntimeError("TDengine STMT2 returned a negative affected-row count")
         finally:

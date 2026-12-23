@@ -241,3 +241,24 @@ async def test_stmt2_stage_summary_is_bounded_to_256_writes(
     finally:
         await backend.close()
         metadata.close()
+
+
+@pytest.mark.asyncio
+async def test_stale_binding_discards_session_before_retry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    backend, metadata, connection, statement = await _setup(tmp_path, monkeypatch)
+    schema = _schema()
+    try:
+        await backend.insert_wide_batch(schema, [_record(schema, "wtg001", 0)])
+        statement.bind.side_effect = RuntimeError("stmt2 prepare is not called")
+        with pytest.raises(WriteNotStartedError):
+            await backend.insert_wide_batch(schema, [_record(schema, "wtg001", 1)])
+        assert not backend._wide_unknown_tables
+        statement.execute.assert_called_once()
+        statement.close.assert_called_once()
+        connection.close.assert_called_once()
+        assert not backend._wide_statements
+    finally:
+        await backend.close()
+        metadata.close()

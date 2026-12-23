@@ -59,3 +59,39 @@ def test_grouped_control_acknowledgements() -> None:
     db.execute.side_effect = TimeoutError
     with pytest.raises(TimeoutError):
         trace.append(db, Mock(), batch)
+
+
+def test_trace_pages_use_frozen_keyset_and_verify_scope() -> None:
+    import sqlite3
+
+    from storage_service.infrastructure.adapters.outbound.control_trace import _COLUMNS, _TAGS
+
+    trace = ControlTrace("simulation", "30d", b"test")
+    trace._last = 5
+    db = sqlite3.connect(":memory:")
+    db.execute(f"ATTACH ':memory:' AS {trace._database}")
+    db.execute(f"CREATE TABLE {trace._stable} ({','.join((*_TAGS,*_COLUMNS))},digest,archived_at)")
+    for seq, at in enumerate([None, 50, 40, 40, None, 25], 1):
+        item = record(seq, seq)
+        if at is not None:
+            item.source_ns = at
+        values = [
+            getattr(item, k) if k != "encoded_value" else item.value.SerializeToString()
+            for k in (*_TAGS, *_COLUMNS)
+        ]
+        values[len(_TAGS)] = at
+        values.extend([sha256(item.SerializeToString(deterministic=True)).hexdigest(), seq])
+        db.execute(f"INSERT INTO {trace._stable} VALUES ({','.join('?' for _ in values)})", values)
+    query = pb.TraceQuery(farm_id="f", device_id="d", from_ns=0, to_ns=3000, limit=1)
+    seen = []
+    for _ in range(6):
+        page = trace.read(Mock(query=db.execute), Mock(), query, "me", False)
+        seen.extend(r.seq for r in page.records)
+        if not page.next_cursor:
+            break
+        query.cursor = page.next_cursor
+        trace._last = 6
+        with pytest.raises(ValueError):
+            trace.read(Mock(query=db.execute), Mock(), query, "other", False)
+    assert seen == [1, 5, 3, 4, 2]
+    db.close()
