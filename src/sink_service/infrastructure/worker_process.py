@@ -411,6 +411,7 @@ async def _worker_loop(
             worker._settlement_dir = marker.parent
             worker._pending_matches = set(matches)
             for runtime in worker._reliable.values():
+                runtime.target_binding = (marker.parent, worker.plan.service_id)
                 runtime.recovery_matches = matches
         await worker.start()
         if marker and matches:

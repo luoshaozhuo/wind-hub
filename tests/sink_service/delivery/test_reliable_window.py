@@ -744,3 +744,23 @@ async def test_not_written_retry_cannot_survive_new_ack_loss_or_generation(engin
         writer.assert_awaited_once()
         msg.ack.assert_awaited_once()
         assert engine.stop_window() == [record]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("changed", [("other", "topic-id"), ("cluster", "replacement")])
+async def test_restart_checks_durable_identity_before_pull(engine, tmp_path, changed):
+    engine.target_binding = (tmp_path, "sink-main")
+    await engine._verify_target()
+    (anchor,) = tmp_path.glob("*.target.json")
+    original = anchor.read_bytes()
+    fresh = _worker()._reliable["delivery-rel"]
+    fresh.target_binding = engine.target_binding
+    fresh._adapter.topic_identity = AsyncMock(return_value=changed)
+    with pytest.raises(RuntimeError, match="persisted Kafka"):
+        await fresh._verify_target()
+    assert fresh._target_epoch is None and anchor.read_bytes() == original
+    fresh._adapter.topic_identity.return_value = ("cluster", "topic-id")
+    anchor.write_text("{")
+    with pytest.raises(ValueError):
+        await fresh._verify_target()
+    assert anchor.read_text() == "{"

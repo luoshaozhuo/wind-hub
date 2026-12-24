@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import json
 import os
+import stat
 import uuid
 from pathlib import Path
 from typing import Any
@@ -13,7 +14,7 @@ from typing import Any
 from sink_service.infrastructure.ownership import OwnershipJournal
 
 
-def _publish(path: Path, data: dict[str, Any]) -> None:
+def _publish(path: Path, data: dict[str, Any], *, exclusive: bool = False) -> None:
     """同目录原子发布，未完成的临时文件不能成为接管凭据。"""
     temp = path.with_suffix(f".{uuid.uuid4().hex}.tmp")
     try:
@@ -27,7 +28,13 @@ def _publish(path: Path, data: dict[str, Any]) -> None:
                 os.fchown(stream.fileno(), owner.st_uid, owner.st_gid)
             os.fchmod(stream.fileno(), 0o600)
             os.fsync(stream.fileno())
-        os.replace(temp, path)
+        if exclusive:
+            try:
+                os.link(temp, path)
+            except FileExistsError:
+                pass
+        else:
+            os.replace(temp, path)
         fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
         try:
             os.fsync(fd)
@@ -314,3 +321,30 @@ def retire_confirmed(directory: Path, service: str, confirmed: set[str]) -> None
         )
         if load_matches(directory, service) != remaining:
             raise RuntimeError("reliable retirement verification failed")
+
+
+def verify_target_binding(
+    directory: Path, service: str, sink: str, topic: str, epoch: tuple[str, str]
+) -> None:
+    """首次可信部署只创建一次，任何后继进程均须核对原目标。"""
+    expected = {
+        "service": service,
+        "sink": sink,
+        "topic": topic,
+        "cluster_id": epoch[0],
+        "topic_id": epoch[1],
+    }
+    if not all(isinstance(v, str) and v.strip() for v in expected.values()):
+        raise ValueError("incomplete Kafka identity")
+    key = hashlib.sha256(json.dumps([service, sink]).encode()).hexdigest()
+    path = directory / (key + ".target.json")
+    if not path.exists():
+        _publish(path, expected, exclusive=True)
+    meta = path.lstat()
+    if (
+        not stat.S_ISREG(meta.st_mode)
+        or meta.st_uid != directory.stat().st_uid
+        or meta.st_mode & 0o077
+        or OwnershipJournal.read_fence(path) != expected
+    ):
+        raise RuntimeError("persisted Kafka generation mismatch")

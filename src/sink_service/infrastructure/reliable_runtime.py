@@ -15,6 +15,7 @@ import logging
 import time
 from collections import deque
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import nats
@@ -44,7 +45,7 @@ from sink_service.infrastructure.adapters.outbound.kafka_wire import (
     encode_kafka_wide,
 )
 from sink_service.infrastructure.adapters.outbound.realtime_adapters import KafkaOutput
-from sink_service.infrastructure.recovery_window import confirm_offset
+from sink_service.infrastructure.recovery_window import confirm_offset, verify_target_binding
 from sink_service.infrastructure.runtime_config import (
     RuntimeDelivery,
     RuntimeSinkPlan,
@@ -143,6 +144,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         self._servers = bootstrap
         self._topic = str(ext["topic"])
         self._source_epoch = ""
+        self.target_binding: tuple[Path, str] | None = None
         self._target_epoch: tuple[str, str] | None = None
         self.confirmed_keys: set[str] = set()
         self.recovery_matches: dict[str, dict[str, Any]] = {}
@@ -234,6 +236,25 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         """每次读取 Broker 身份；连接重建、停止再启动均不自动改绑。"""
         target = await self._adapter.topic_identity()
         if self._target_epoch is None:
+            if self.target_binding:
+                if any(
+                    row["delivery"] == self._definition.delivery_id
+                    and (
+                        row["topic"] != self._topic
+                        or (row["cluster_id"], row["topic_id"]) != target
+                    )
+                    for row in self.recovery_matches.values()
+                ):
+                    raise RuntimeError("reliable settlement target generation mismatch")
+                directory, service = self.target_binding
+                await asyncio.to_thread(
+                    verify_target_binding,
+                    directory,
+                    service,
+                    self._definition.sink_id,
+                    self._topic,
+                    target,
+                )
             self._target_epoch = target
         if target != self._target_epoch:
             raise RuntimeError("Kafka generation mismatch")
