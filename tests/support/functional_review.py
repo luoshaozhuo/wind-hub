@@ -19,7 +19,7 @@ def _stamp(value: str) -> float:
     return instant.timestamp()
 
 
-def review(log: Path, grab: Path) -> dict[str, Any]:
+def review(log: Path, grab: Path, *, avc: bool = False) -> dict[str, Any]:
     orders: dict[str, dict[str, Any]] = {}
     scopes: dict[str, dict[str, Any]] = {}
     intervals: list[tuple[float, float, float]] = []
@@ -58,7 +58,7 @@ def review(log: Path, grab: Path) -> dict[str, Any]:
                     or (intervals and start <= intervals[-1][0])
                 ):
                     raise ValueError("invalid target receipt or chronology")
-                intervals.append((start, end, order["target"]["p_agc_kw"]))
+                intervals.append((start, end, order["target"]["q_avc_kvar" if avc else "p_agc_kw"]))
             elif kind == "control_execution":
                 update = data["data"]
                 for item in update["items"]:
@@ -83,7 +83,9 @@ def review(log: Path, grab: Path) -> dict[str, Any]:
                 return target if t < min(end, cutoff) else None
         return None
 
-    levels = (1500, 2250, 1200)
+    levels = (300, -300, 0) if avc else (1500, 2250, 1200)
+    unit = "kvar" if avc else "kw"
+    grid_point = "sim_reactive_power__grid_sim" if avc else "sim_active_power__grid_sim"
     grid: dict[int, list[tuple[float, float]]] = {k: [] for k in levels}
     bad = 0
     with grab.open(encoding="utf8") as capture:
@@ -94,7 +96,7 @@ def review(log: Path, grab: Path) -> dict[str, Any]:
             if device != "GRID_SIM01":
                 continue
             point = json.loads(body)
-            if point["point_id"] != "sim_active_power__grid_sim":
+            if point["point_id"] != grid_point:
                 continue
             t = _stamp(point["sample_time"])
             power = active(t)
@@ -121,12 +123,12 @@ def review(log: Path, grab: Path) -> dict[str, Any]:
             {
                 "start": start,
                 "end": stop,
-                "target_kw": level,
+                f"target_{unit}": level,
                 "samples": len(points),
-                "mae_kw": fmean(errors) if errors else None,
-                "max_error_kw": max(errors, default=None),
+                f"mae_{unit}": fmean(errors) if errors else None,
+                f"max_error_{unit}": max(errors, default=None),
                 "tail_samples": len(tail),
-                "tail_grid_kw": fmean(tail) if tail else None,
+                f"tail_grid_{unit}": fmean(tail) if tail else None,
             }
         )
     stages = []
@@ -138,7 +140,11 @@ def review(log: Path, grab: Path) -> dict[str, Any]:
             rows = a["allocations"]
             if len(rows) != 3 or {r["device_id"] for r in rows} != set(DEVICES):
                 raise ValueError("incomplete turbine allocation")
-            limits.append(sum(r.get("p_upper_kw", 0) for r in rows))
+            if avc:
+                bound = "q_lower_kvar" if k < 0 else "q_upper_kvar"
+                limits.append(sum(r[bound] for r in rows))
+            else:
+                limits.append(sum(r.get("p_upper_kw", 0) for r in rows))
         ends = [
             min(end, cutoff, intervals[i + 1][0] if i + 1 < len(intervals) else end)
             for i, (_, end, target) in enumerate(intervals)
@@ -148,13 +154,17 @@ def review(log: Path, grab: Path) -> dict[str, Any]:
         tail = [v for t, v in grid[k] if last and max(last[0], last[1] - 5) <= t < last[1]]
         stages.append(
             {
-                "target_kw": k,
+                f"target_{unit}": k,
                 "receipts": len(ends),
                 "cycles": len(limits),
-                "below_target": sum(x < k for x in limits),
-                "mean_upper_kw": fmean(limits) if limits else None,
+                ("above_target" if k < 0 else "below_target"): sum(
+                    (x > k if k < 0 else x < k) for x in limits
+                ),
+                (f"mean_lower_{unit}" if k < 0 else f"mean_upper_{unit}"): fmean(limits)
+                if limits
+                else None,
                 "tail_samples": len(tail),
-                "tail_grid_kw": fmean(tail) if tail else None,
+                f"tail_grid_{unit}": fmean(tail) if tail else None,
             }
         )
     return {
@@ -173,5 +183,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
     parser.add_argument("grab", type=Path)
+    parser.add_argument("--avc", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(review(args.log, args.grab), allow_nan=False))
+    print(json.dumps(review(args.log, args.grab, avc=args.avc), allow_nan=False))

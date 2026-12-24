@@ -787,3 +787,82 @@ def test_vendor_isolation():
         with pytest.raises(ValueError):
             verify(server, gateway, network, "new")
         obj[key] = old
+
+
+def test_chain_requires_same_model_and_execution(tmp_path):
+    from tests.support.functional_chain import _FIELDS, check
+
+    command = {
+        "command": "c",
+        "device": "WTG_SIM01",
+        "request": "r",
+        "cycle": "t",
+        "terminal": "CONFIRMED_SUCCESS",
+        "feedback": "CONFIRMED",
+        "applied": True,
+        "model": ["WTG_SIM01", "APPLIED", "3", "g"],
+    }
+    path = tmp_path / "trace"
+    rows = []
+    for (stage, signal), marks in _FIELDS.items():
+        info = dict.fromkeys(marks, "100")
+        info.update(
+            channel="q",
+            step=3,
+            generation_id="g",
+            execution_id="e",
+            state="SUCCEEDED" if signal == "T24" else "CONFIRMED",
+        )
+        rows.append(
+            {
+                "farm_id": "simulation",
+                "device_id": "WTG_SIM01",
+                "request_id": "r",
+                "cycle_id": "t",
+                "command_id": "c" if signal != "submit" else "",
+                "quality": "GOOD",
+                "config_hash": "h",
+                "instance_id": stage,
+                "stage": stage,
+                "signal_id": signal,
+                "value": {"value_text": json.dumps(info)},
+            }
+        )
+
+    def verify():
+        path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+        return check(path, [command])[0]["issues"]
+
+    assert not verify()
+    command["model"][-1] = "old"
+    assert "model" in verify()
+    rows.append(rows[0])
+    assert "binding=2" in verify()
+    rows[:] = [r for r in rows if r["signal_id"] != "feedback"]
+    assert "feedback=0" in verify()
+
+
+def test_snapshot_conflicts_are_not_drain_success(tmp_path):
+    from hashlib import sha256
+
+    from google.protobuf.json_format import MessageToJson
+
+    from contracts import storage_service_pb2 as storage
+    from tests.support.functional_snapshots import compare
+
+    broker, db = tmp_path / "k", tmp_path / "t"
+    row = storage.ControlRecord(
+        farm_id="simulation", stage="em_timing", instance_id="i", seq=1, evidence_id="id"
+    )
+    digest = sha256(row.SerializeToString(deterministic=True)).hexdigest()
+    line = f"0 0 key i 1 em_timing id {digest}\n"
+    broker.write_text(line + "END 1\n")
+    db.write_text("")
+    assert compare(broker, db)["missing"] == 1
+    for seq in (1, 2):
+        row.seq = seq
+        db.write_text(MessageToJson(row, preserving_proto_field_name=True, indent=None))
+        assert compare(broker, db)["conflicts"] == seq - 1
+    broker.write_text(line * 2 + "END 2\n")
+    with pytest.raises(ValueError, match="duplicate"):
+        compare(broker, db)

@@ -1,0 +1,81 @@
+"""固定同一源窗口，在原窗、停产和排空分别核对诊断 Kafka 及 Storage 导出。"""
+
+import argparse
+import json
+from hashlib import sha256
+from pathlib import Path
+
+from google.protobuf.json_format import ParseDict
+
+from contracts import storage_service_pb2 as pb
+
+
+def compare(kafka: Path, storage: Path) -> dict[str, int]:
+    expected = {}
+    positions = set()
+    complete = False
+    with kafka.open() as stream:
+        for line in stream:
+            if complete:
+                raise ValueError("trailing Kafka data")
+            if line.startswith("END "):
+                complete = int(line.split()[1]) == len(expected)
+                if not complete:
+                    raise ValueError("incomplete Kafka snapshot")
+                continue
+            partition, offset, _, instance, seq, stage, key, digest = line.split()
+            position = int(partition), int(offset)
+            if (
+                position in positions
+                or min(position) < 0
+                or key in expected
+                or not stage.endswith("_timing")
+            ):
+                raise ValueError("invalid or duplicate Kafka identity")
+            positions.add(position)
+            expected[key] = (digest, instance, seq, stage)
+    if not complete or not expected:
+        raise ValueError("missing Kafka records or terminator")
+    seen = set()
+    conflicts = extra = 0
+    with storage.open() as stream:
+        for line in stream:
+            data = json.loads(line)
+            if not data["stage"].endswith("_timing"):
+                continue
+            key = data["evidence_id"]
+            if data["farm_id"] != "simulation" or key in seen:
+                raise ValueError("invalid or duplicate Storage identity")
+            seen.add(key)
+            if key not in expected:
+                extra += 1
+                continue
+            payload = ParseDict(data, pb.ControlRecord()).SerializeToString(deterministic=True)
+            actual = (
+                sha256(payload).hexdigest(),
+                data["instance_id"],
+                str(data["seq"]),
+                data["stage"],
+            )
+            conflicts += actual != expected.pop(key)
+    return {
+        "kafka": len(positions),
+        "storage": len(seen),
+        "missing": len(expected),
+        "extra": extra,
+        "conflicts": conflicts,
+    }
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("window", "stop", "drain"):
+        parser.add_argument(name, nargs=2, type=Path, metavar="FILE")
+    args = parser.parse_args()
+    failed = False
+    for phase, files in vars(args).items():
+        result = compare(*files)
+        print(json.dumps({phase: result}), flush=True)
+        failed |= any(result[k] for k in ("missing", "extra", "conflicts"))
+    if failed:
+        raise SystemExit(2)
