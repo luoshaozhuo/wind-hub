@@ -926,3 +926,24 @@ def test_clock_window_separates_rate_and_padding(tmp_path: Path) -> None:
     assert not window["jumps"] and window["review_required"]
     with pytest.raises(ValueError, match="cover"):
         diagnose(path, begin_ns=100_000_000_000)
+
+
+def test_simulation_cleanup(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.support import functional_environment as env
+
+    assert env.resources(62 << 30, 20, "functional")["AR150_TD_MIB"] == 2048
+    assert env.resources(62 << 30, 20, "baseline")["AR150_GUARD_MIB"] == 690
+    commands = []
+
+    def invoke(*args: str) -> str:
+        commands.append(args)
+        if "inspect" in args:
+            return '{"id":{"Name":"unlisted"}}'
+        return "plant_control" if args[0] == "network" else ""
+
+    monkeypatch.setattr(env, "docker", invoke)
+    with pytest.raises(ValueError, match="unlisted"):
+        env.clean(["dc-ems"], ["plant_control"], True)
+    with pytest.raises(ValueError, match="invalid"):
+        env.clean(["production"], [], True)
+    assert all("rm" not in cmd for cmd in commands)

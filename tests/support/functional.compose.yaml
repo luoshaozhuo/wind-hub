@@ -59,7 +59,10 @@ services:
     <<: *limits
     environment:
       KAFKA_HEAP_OPTS: "-Xms128m -Xmx384m"
-  tdengine: *limits
+  tdengine:
+    <<: *limits
+    mem_limit: ${AR150_TD_MIB:-2048}m
+    cpus: ${AR150_TD_CPUS:-4}
   storage:
     stop_grace_period: 30s
     <<: *limits
