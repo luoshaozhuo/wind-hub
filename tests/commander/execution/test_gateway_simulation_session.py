@@ -36,6 +36,7 @@ from contracts import commander_pb2 as cmd
 from contracts import commander_pb2_grpc as cmd_rpc
 from contracts import common_pb2 as common
 from contracts import industrial_gateway_pb2 as gw
+from contracts.execution_identity import expected_execution, new_command_id
 from core.application.protocol_contract import WriteOutcome
 from tests.commander.component_helpers import prepare_write
 from tests.support.gateway import reserve_port
@@ -103,7 +104,7 @@ class ScriptedGatewayService:
         return gw.SimulationCommandResponse(
             request_id=self._execute_response_request_id or request.request_id,
             accepted=self._execute_accepted,
-            execution_id="exec-1",
+            execution_id=expected_execution(request.request_id, request.gateway_id) or "exec-1",
             state=self._execute_state,
             effective_step=9,
         )
@@ -121,7 +122,7 @@ class ScriptedGatewayService:
         return gw.SimulationCommandResponse(
             request_id=request.request_id,
             accepted=True,
-            execution_id="exec-1",
+            execution_id=expected_execution(request.request_id, request.gateway_id) or "exec-1",
             state="APPLIED",
             effective_step=9,
         )
@@ -453,7 +454,7 @@ async def test_settlement_query_never_reexecutes(tmp_path: Path) -> None:
     )
     session, peer, server = await _start(tmp_path, service)
     try:
-        assert [await session.write_settled("old") for _ in range(7)] == [False] * 5 + [True, True]
+        assert [await session.write_settled("old") for _ in range(7)] == [False] * 7
         assert [q.request_id for q in peer.query_calls] == ["old"] * 7
         assert not peer.execute_calls
     finally:
@@ -574,7 +575,10 @@ async def test_kill_during_gateway_write_and_reconcile(
         (old,) = peer.execute_calls
         peer._evidence.append(
             gw.SimulationCommandResponse(
-                request_id=old.request_id, accepted=True, state="PENDING", execution_id="exec-1"
+                request_id=old.request_id,
+                accepted=True,
+                state="APPLIED",
+                execution_id="wrong-nonempty-id",
             )
         )
         async with _dispatcher(path, target) as (executor, control):
@@ -622,6 +626,26 @@ async def test_applied_requires_original_execution(tmp_path: Path, execution: st
         assert result.outcome is WriteOutcome.UNKNOWN
         assert result.message == "SIMULATION_EXECUTION_ID_MISMATCH"
         assert len(service.execute_calls) == 1
+    finally:
+        await session.close()
+        await server.stop(1.0)
+
+
+async def test_prebound_settlement_rejects_wrong_execution(tmp_path: Path) -> None:
+    session, peer, server = await _start(tmp_path, ScriptedGatewayService())
+    try:
+        key = new_command_id()
+        expected = expected_execution(key, session._target.gateway_id)
+        assert expected and expected != expected_execution(key, "another")
+        for state in ("APPLIED", "REJECTED"):
+            for eid in ("", "wrong", expected):
+                peer._evidence.append(
+                    gw.SimulationCommandResponse(
+                        request_id=key, accepted=state == "APPLIED", state=state, execution_id=eid
+                    )
+                )
+                assert await session.write_settled(key) == (eid == expected)
+        assert not peer.execute_calls
     finally:
         await session.close()
         await server.stop(1.0)

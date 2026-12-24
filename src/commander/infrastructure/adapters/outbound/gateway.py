@@ -16,6 +16,7 @@ from commander.domain.command import AcceptedCommand
 from contracts import common_pb2
 from contracts import industrial_gateway_pb2 as gateway
 from contracts import industrial_gateway_pb2_grpc as gateway_rpc
+from contracts.execution_identity import expected_execution
 from contracts.scalar_codec import encode_scalar
 from core.application.protocol_contract import (
     ProtocolCapability,
@@ -146,6 +147,11 @@ class GatewaySimulationSession:
             return ProtocolWriteResult(
                 spec.point_id, WriteOutcome.UNKNOWN, "SIMULATION_REQUEST_ID_MISMATCH"
             )
+        expected = expected_execution(command.command_id, self._target.gateway_id)
+        if expected and response.execution_id != expected:
+            return ProtocolWriteResult(
+                spec.point_id, WriteOutcome.UNKNOWN, "SIMULATION_EXECUTION_ID_MISMATCH"
+            )
         if not response.accepted and response.state == "REJECTED":
             return ProtocolWriteResult(
                 spec.point_id, WriteOutcome.CONFIRMED_FAILURE, response.error_code
@@ -219,6 +225,9 @@ class GatewaySimulationSession:
             timeout=3.0,
             metadata=self._metadata,
         )
+        expected = expected_execution(command_id, self._target.gateway_id)
+        if expected is None or response.execution_id != expected:
+            return False
         return response.request_id == command_id and (
             (
                 response.accepted

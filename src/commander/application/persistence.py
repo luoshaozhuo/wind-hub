@@ -27,6 +27,7 @@ from commander.domain.command import (
     utc_now,
     validate_transition,
 )
+from contracts.execution_identity import new_command_id
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,7 +112,7 @@ class BufferedJournal:
         for index, (spec, value) in enumerate(zip(specs, encoded, strict=True)):
             self._sequence += 1
             command = AcceptedCommand(
-                str(uuid4()), request_id, caller_id, spec, now, self._sequence
+                new_command_id(), request_id, caller_id, spec, now, self._sequence
             )
             self._reserved[command.command_id] = 4
             self._reserved_total += 4

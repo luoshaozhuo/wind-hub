@@ -11,6 +11,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+from contracts.execution_identity import expected_execution
 from industrial_gateway.application.ports.simulation import (
     ExecutionJournal,
     SimulationInputPort,
@@ -86,6 +87,9 @@ class SimulationController:
         if row is None:
             return None
         digest, execution, generation = row
+        expected = expected_execution(key[2], key[1])
+        if expected and (execution != expected or not generation.strip()):
+            return SimulationOutcome(key[2], False, "", "UNKNOWN", "EXECUTION_BINDING_MISMATCH")
         if command is not None and self._digest(command) != digest:
             return SimulationOutcome(key[2], False, "", "REJECTED", "IDEMPOTENCY_CONFLICT")
         return SimulationOutcome(
@@ -139,7 +143,9 @@ class SimulationController:
                     )
                 target = (command.gateway_id, command.device_id)
                 lock = self._target_locks.setdefault(target, asyncio.Lock())
-                execution_id = uuid4().hex
+                execution_id = (
+                    expected_execution(command.request_id, command.gateway_id) or uuid4().hex
+                )
                 task = asyncio.create_task(self._apply(command, execution_id, lock))
                 self._requests[key] = (command, execution_id, task)
         # Transport cancellation cannot cancel a possibly submitted Generator input.
