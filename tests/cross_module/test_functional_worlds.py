@@ -456,3 +456,27 @@ def test_capture_uses_complete_broker_metadata():
     rows[1]["partitions"][0]["partition"] = 0
     with pytest.raises(ValueError, match="incomplete"):
         capture_partitions(rows)
+
+
+def test_agc_observer_retains_unsettled_command():
+    from contracts import energy_manager_pb2 as em
+    from tests.support.functional_agc import DEVICES, observe
+
+    pending = set()
+    update = em.CommandExecutionUpdate()
+    item = update.items.add(
+        command_id="old",
+        device_id=DEVICES[0],
+        channel=em.CONTROL_CHANNEL_P,
+        progress=em.COMMAND_PROGRESS_PENDING,
+    )
+    observe(update, pending)
+    assert pending == {"old"}
+    item.progress = em.COMMAND_PROGRESS_APPLIED
+    item.outcome = "CONFIRMED_SUCCESS"
+    with pytest.raises(RuntimeError, match="unconfirmed"):
+        observe(update, pending)
+    assert pending == {"old"}
+    item.io_settled = True
+    observe(update, pending)
+    assert not pending

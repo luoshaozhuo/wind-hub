@@ -50,6 +50,27 @@ def record(kind: str, message: Message) -> None:
     )
 
 
+def observe(update: em.CommandExecutionUpdate, pending: set[str]) -> None:
+    """只有原命令已执行且 I/O 已结算，才从本次旁路清单移除。"""
+    for item in update.items:
+        if (
+            not item.command_id
+            or item.device_id not in DEVICES
+            or item.channel != em.CONTROL_CHANNEL_P
+        ):
+            raise RuntimeError("unexpected control identity")
+        pending.add(item.command_id)
+        if item.progress in (em.COMMAND_PROGRESS_PENDING, em.COMMAND_PROGRESS_ACCEPTED):
+            continue
+        if (
+            item.progress != em.COMMAND_PROGRESS_APPLIED
+            or not item.io_settled
+            or item.outcome != "CONFIRMED_SUCCESS"
+        ):
+            raise RuntimeError("unconfirmed control execution")
+        pending.remove(item.command_id)
+
+
 async def run(revision: str) -> None:
     if not re.fullmatch("[0-9a-f]{64}", revision) or os.getenv("AR100_ISOLATED") != "simulation":
         raise ValueError("requires isolated simulation and verified config hash")
@@ -70,6 +91,9 @@ async def run(revision: str) -> None:
         record("instance", info)
         record("status", status)
 
+        pending: set[str] = set()
+        unanswered: set[str] = set()
+
         async def watch(topic: str, selection: Message, ready: asyncio.Event) -> None:
             request = common.WatchRequest(topic="energy_manager." + topic)
             request.filter.Pack(selection)
@@ -84,9 +108,16 @@ async def run(revision: str) -> None:
                     or frame.runtime_instance_id != info.runtime_instance_id
                 ):
                     raise RuntimeError("Watch discontinuity")
+                if topic == "control_execution" and frame.HasField("data"):
+                    update = em.CommandExecutionUpdate()
+                    if not frame.data.Unpack(update):
+                        raise RuntimeError("unexpected execution frame")
+                    observe(update, pending)
             raise RuntimeError("unexpected Watch end")
 
         async def enable(request: em.SetControlEnabledRequest) -> None:
+            record("scope_order", request)
+            unanswered.add(request.request_id)
             response = await api.SetControlEnabled(request, metadata=control, timeout=3)
             record("scope", response)
             if (
@@ -95,79 +126,96 @@ async def run(revision: str) -> None:
                 or response.effective_enabled != request.enabled
             ):
                 raise RuntimeError("control scope not confirmed")
+            unanswered.remove(request.request_id)
 
-        async with asyncio.TaskGroup() as group:
-            watching = []
-            for topic, selection in (
-                (
-                    "device_control",
-                    em.DeviceControlWatchFilter(
-                        scope=em.SUBSCRIPTION_SCOPE_DEVICE,
-                        device_ids=DEVICES,
-                        channel=em.CONTROL_CHANNEL_P,
-                        include_inputs=True,
-                        include_intermediate=True,
-                        include_output=True,
+        try:
+            async with asyncio.TaskGroup() as group:
+                watching = []
+                for topic, selection in (
+                    (
+                        "device_control",
+                        em.DeviceControlWatchFilter(
+                            scope=em.SUBSCRIPTION_SCOPE_DEVICE,
+                            device_ids=DEVICES,
+                            channel=em.CONTROL_CHANNEL_P,
+                            include_inputs=True,
+                            include_intermediate=True,
+                            include_output=True,
+                        ),
                     ),
-                ),
-                (
-                    "control_execution",
-                    em.ControlExecutionWatchFilter(
-                        farm_id="simulation", device_ids=DEVICES, channel=em.CONTROL_CHANNEL_P
+                    (
+                        "control_execution",
+                        em.ControlExecutionWatchFilter(
+                            farm_id="simulation", device_ids=DEVICES, channel=em.CONTROL_CHANNEL_P
+                        ),
                     ),
-                ),
-            ):
-                ready = asyncio.Event()
-                watching.append(group.create_task(watch(topic, selection, ready)))
-                await asyncio.wait_for(ready.wait(), 5)
-            try:
-                await enable(
-                    em.SetControlEnabledRequest(
-                        request_id=uuid4().hex, scope=em.CONTROL_SCOPE_SERVICE, enabled=True
+                ):
+                    ready = asyncio.Event()
+                    watching.append(group.create_task(watch(topic, selection, ready)))
+                    await asyncio.wait_for(ready.wait(), 5)
+                try:
+                    await enable(
+                        em.SetControlEnabledRequest(
+                            request_id=uuid4().hex, scope=em.CONTROL_SCOPE_SERVICE, enabled=True
+                        )
                     )
-                )
-                await enable(
-                    em.SetControlEnabledRequest(
-                        request_id=uuid4().hex,
-                        scope=em.CONTROL_SCOPE_MODE,
-                        control_mode=em.CONTROL_MODE_AGC,
-                        enabled=True,
-                    )
-                )
-                for device in DEVICES:
                     await enable(
                         em.SetControlEnabledRequest(
                             request_id=uuid4().hex,
-                            scope=em.CONTROL_SCOPE_DEVICE,
-                            device_id=device,
-                            channel=em.CONTROL_CHANNEL_P,
+                            scope=em.CONTROL_SCOPE_MODE,
+                            control_mode=em.CONTROL_MODE_AGC,
                             enabled=True,
                         )
                     )
-                for power in (1500, 2250, 1200):
-                    for _ in range(15):
-                        start = time.monotonic()
-                        order = target(power, datetime.now(UTC))
-                        record("order", order)
-                        reply = await api.SetControlTarget(order, metadata=control, timeout=2)
-                        record("receipt", reply)
-                        if (
-                            not reply.accepted
-                            or not reply.target_valid
-                            or reply.request_id != order.request_id
-                            or reply.accepted_target != order.target
-                        ):
-                            raise RuntimeError("unconfirmed control target")
-                        await asyncio.sleep(max(0, 2 - (time.monotonic() - start)))
-            finally:
-                await enable(
-                    em.SetControlEnabledRequest(
-                        request_id=uuid4().hex, scope=em.CONTROL_SCOPE_SERVICE, enabled=False
+                    for device in DEVICES:
+                        await enable(
+                            em.SetControlEnabledRequest(
+                                request_id=uuid4().hex,
+                                scope=em.CONTROL_SCOPE_DEVICE,
+                                device_id=device,
+                                channel=em.CONTROL_CHANNEL_P,
+                                enabled=True,
+                            )
+                        )
+                    for power in (1500, 2250, 1200):
+                        for _ in range(15):
+                            start = time.monotonic()
+                            order = target(power, datetime.now(UTC))
+                            record("order", order)
+                            unanswered.add(order.request_id)
+                            reply = await api.SetControlTarget(order, metadata=control, timeout=2)
+                            record("receipt", reply)
+                            if (
+                                not reply.accepted
+                                or not reply.target_valid
+                                or reply.request_id != order.request_id
+                                or reply.accepted_target != order.target
+                            ):
+                                raise RuntimeError("unconfirmed control target")
+                            unanswered.remove(order.request_id)
+                            await asyncio.sleep(max(0, 2 - (time.monotonic() - start)))
+                finally:
+                    await enable(
+                        em.SetControlEnabledRequest(
+                            request_id=uuid4().hex, scope=em.CONTROL_SCOPE_SERVICE, enabled=False
+                        )
                     )
-                )
-            await asyncio.sleep(6)
-            for task in watching:
-                task.cancel()
+                await asyncio.sleep(6)
+                for task in watching:
+                    task.cancel()
+            if pending or unanswered:
+                raise RuntimeError("unresolved AGC execution or scope")
+        finally:
+            print(
+                json.dumps(
+                    {
+                        "kind": "unresolved",
+                        "at_ns": time.time_ns(),
+                        "data": {"commands": sorted(pending), "requests": sorted(unanswered)},
+                    }
+                ),
+                flush=True,
+            )
 
 
 if __name__ == "__main__":

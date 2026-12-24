@@ -41,7 +41,10 @@ def source_lines(seq: int, subject: str, msg_id: str, data: bytes) -> list[str]:
         f"{qualities} {len(clocks)} {mismatch}",
     ]
     for point in samples:
-        if "power" in point["point_id"] or "feedback" in point["point_id"]:
+        if any(
+            key in point["point_id"]
+            for key in ("power", "feedback", "pitch", "wind_speed", "rotor_speed", "torque")
+        ):
             result.append(f"V {seq} {device} " + json.dumps(point, separators=(",", ":")))
     return result
 
