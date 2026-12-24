@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+from collections import Counter
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -20,34 +21,46 @@ Writer = Callable[[pb.ControlBatch], Awaitable[pb.ArchiveAck]]
 
 
 async def consume_page(consumer: Any, write: Writer, farm: str, keys: dict[str, bytes]) -> None:
-    """每分区独立提交，写入失败或确认不全必须从已提交位置重新开始。"""
-    pages = await consumer.getmany(timeout_ms=500, max_records=64)
+    """整页有效项均结算后一次提交各分区，失败时由原组从已提交位置重读。"""
+    pages = await consumer.getmany(timeout_ms=500, max_records=128)
+    offsets = {}
+    batch = pb.ControlBatch()
     for partition, items in pages.items():
         if not items:
             continue
-        batch = pb.ControlBatch()
-        rejected = 0
+        rejected: Counter[str] = Counter()
         for item in items:
+            reason = "payload"
             try:
                 if not isinstance(item.value, bytes):
                     raise ValueError("missing trace")
+                reason = "signature_or_scope"
                 row = decode(item.value, farm, keys)
+                reason = "partition_key"
                 if item.key != f"{farm}/{row.instance_id}/{row.device_id}".encode():
                     raise ValueError("invalid trace key")
+                reason = "fields"
                 _fields(row)
             except (ValueError, DecodeError):
-                rejected += 1
+                rejected[reason] += 1
                 continue
             batch.records.append(row)
         if rejected:
-            _LOG.warning("Timing storage rejected=%d partition=%s", rejected, partition)
-        if batch.records:
-            ack = await write(batch)
-            if len(ack.item_status) != len(batch.records) or any(
-                s not in {"stored", "duplicate"} for s in ack.item_status
-            ):
-                raise RuntimeError("unsettled timing write")
-        await consumer.commit({partition: items[-1].offset + 1})
+            _LOG.warning(
+                "Timing storage rejected=%d partition=%s reasons=%s",
+                rejected.total(),
+                partition,
+                dict(rejected),
+            )
+        offsets[partition] = items[-1].offset + 1
+    if batch.records:
+        ack = await write(batch)
+        if len(ack.item_status) != len(batch.records) or any(
+            s not in {"stored", "duplicate"} for s in ack.item_status
+        ):
+            raise RuntimeError("unsettled timing write")
+    if offsets:
+        await consumer.commit(offsets)
 
 
 async def run_consumer(

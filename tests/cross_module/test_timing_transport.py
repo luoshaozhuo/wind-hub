@@ -203,3 +203,25 @@ async def test_stage_pair_limited_to_batch_and_connection(role: str, first: str,
     publisher._client = MagicMock(is_connected=True)
     send(last, "c")
     assert first not in publisher._queue.get_nowait().detail
+
+
+@pytest.mark.asyncio
+async def test_mixed_partition_page_never_commits_partial_ack() -> None:
+    _, data = encoded()
+    from core.infrastructure.timing_stream import decode
+
+    keys = {"EM": b"k" * 32}
+    row = decode(data, "simulation", keys)
+    key = f"simulation/{row.instance_id}/{row.device_id}".encode()
+    consumer = AsyncMock()
+    consumer.getmany.return_value = {
+        0: [SimpleNamespace(key=key, value=data, offset=10)],
+        1: [SimpleNamespace(key=key, value=data, offset=2)],
+    }
+    write = AsyncMock(return_value=pb.ArchiveAck(item_status=["stored"]))
+    with pytest.raises(RuntimeError):
+        await consume_page(consumer, write, "simulation", keys)
+    consumer.commit.assert_not_called()
+    write.return_value = pb.ArchiveAck(item_status=["stored", "duplicate"])
+    await consume_page(consumer, write, "simulation", keys)
+    consumer.commit.assert_awaited_once_with({0: 11, 1: 3})

@@ -115,3 +115,19 @@ def test_trace_pages_use_frozen_keyset_and_verify_scope() -> None:
     with pytest.raises(ValueError):
         trace.read(Mock(query=db.execute), Mock(), query, "me", False)
     db.close()
+
+
+def test_diagnostic_insert_combines_device_tables() -> None:
+    trace = ControlTrace("simulation", "30d", b"test")
+    db = Mock()
+    db.query.return_value = []
+    batch = pb.ControlBatch()
+    for i in range(1, 4):
+        item = record(i, i)
+        item.stage = "em_timing"
+        item.device_id = f"d{i}"
+        batch.records.append(item)
+    ack = trace.append(db, Mock(), batch)
+    assert list(ack.item_status) == ["stored"] * 3
+    sql = [c.args[0] for c in db.execute.call_args_list if c.args[0].startswith("INSERT")]
+    assert len(sql) == 1 and sql[0].count(" USING ") == 3

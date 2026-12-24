@@ -183,14 +183,30 @@ class ControlTrace:
                         self._last = max(time.time_ns(), self._last + 1)
                         blocks.setdefault(tags, []).append(f"({self._last},{body},'{digest}')")
                         ack.item_status[index] = "stored"
-                    # 同一子表合并写入，保持 WAL 同步。异常时不返回部分成功回执。
+                    # 仅诊断批次合并跨表 SQL。异常不返回部分回执，重读按原摘要去重。
+                    sql = ""
+                    size = 0
                     for tags, rows in blocks.items():
-                        lease.remaining()
                         table = self._database + ".c_" + hashlib.sha256(tags.encode()).hexdigest()
-                        db.execute(
-                            f"INSERT INTO {table} USING {self._stable} TAGS({tags}) VALUES "
-                            + " ".join(rows)
-                        )
+                        prefix = f" {table} USING {self._stable} TAGS({tags}) VALUES"
+                        head = prefix
+                        for row in rows:
+                            piece = head + " " + row
+                            if sql and (
+                                size + len(piece.encode()) > 256 * 1024
+                                or (head and not batch.records[offset].stage.endswith("_timing"))
+                            ):
+                                lease.remaining()
+                                db.execute("INSERT INTO" + sql)
+                                sql = ""
+                                size = 0
+                                piece = prefix + " " + row
+                            sql += piece
+                            size += len(piece.encode())
+                            head = ""
+                    if sql:
+                        lease.remaining()
+                        db.execute("INSERT INTO" + sql)
         return ack
 
     def _cursor(self, key: bytes, watermark: int, offset: int) -> str:
