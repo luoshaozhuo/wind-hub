@@ -162,7 +162,7 @@ def test_functional_world(tmp_path: Path, manager: bool) -> None:
     current = ConfigSource(raw.config_hash, raw)
     generator = generator_plan(current)
     scenarios = generator_settings(generator, generator_shared_domain(current, generator)).scenarios
-    assert len(scenarios) == (1 if manager else 3)
+    assert len(scenarios) == 1
     fields: dict[str, dict[str, str]] = {d: {} for d in turbines}
     for signal in task.options.signal_bindings:
         (point,) = [
@@ -176,6 +176,7 @@ def test_functional_world(tmp_path: Path, manager: bool) -> None:
     for scenario in scenarios.values():
         engine = PhysicalEngine(scenario)
         members = turbines.intersection(scenario.devices)
+        assert members == turbines and "GRID_SIM01" in scenario.devices
         for name in members:
             engine.set_inputs(
                 name,
@@ -192,13 +193,15 @@ def test_functional_world(tmp_path: Path, manager: bool) -> None:
                         name, {"active_power_setpoint": 500000.0 if step == 600 else 1000000.0}
                     )
             output = engine.advance(0.05, step)
-            if manager:
-                for name, echo in (
-                    ("WTG_SIM01", "sim_demand_feedback"),
-                    ("WTG_ADS_SIM", "ads_demand_feedback"),
-                    ("WTG_I104_SIM", "demand_feedback"),
-                ):
-                    assert output[name, echo] == output[name, fields[name]["target"]]
+            assert output["GRID_SIM01", "sim_active_power__grid_sim"] == pytest.approx(
+                sum(float(output[n, fields[n]["actual"]]) for n in members)
+            )
+            for name, echo in (
+                ("WTG_SIM01", "sim_demand_feedback"),
+                ("WTG_ADS_SIM", "ads_demand_feedback"),
+                ("WTG_I104_SIM", "demand_feedback"),
+            ):
+                assert output[name, echo] == output[name, fields[name]["target"]]
             if step % 2:
                 continue
             for name in members:
@@ -644,3 +647,43 @@ def test_clock_step_and_rate_are_separate(tmp_path: Path) -> None:
     path.write_text(header + "".join(rows[:-1]) + "180000000000\t180000000000\t200000000000\n")
     result = diagnose(path)
     assert result["review_required"] and not result["jumps"]
+
+
+@pytest.mark.parametrize("mode", [1, 2])
+def test_rated_wind_transient_and_protection(tmp_path: Path, mode: int) -> None:
+    """保持发行参数，覆盖原第 2382 步超速、长窗阵风和真实超速锁存。"""
+    from data_generator.domain.services.turbine import Turbine
+
+    root = tmp_path / "rated"
+    prepare(root, manager=False)
+    reader = ConfigurationReader(root / "configuration.sqlite3")
+    raw = reader.get_runtime_config(pb.SERVICE_DATA_GENERATOR, "data-generator")
+    current = ConfigSource(raw.config_hash, raw)
+    plan = generator_plan(current)
+    (scenario,) = generator_settings(
+        plan, generator_shared_domain(current, plan)
+    ).scenarios.values()
+    engine = PhysicalEngine(scenario)
+    turbines = [(name, m) for name, m in engine.models.items() if isinstance(m, Turbine)]
+    assert len(turbines) == 3
+    for name, _ in turbines:
+        engine.set_inputs(
+            name,
+            {
+                "control_mode": mode,
+                "remote_control_enabled": 1,
+                "active_power_setpoint": 2000000.0,
+                "power_limit_setpoint": 2000000.0,
+            },
+        )
+    for step in range(1, 12001):
+        engine.advance(0.05, step)
+        for name, m in turbines:
+            assert not m.fault and 0 < m.omega <= float(m.p["max_rotor_speed_rad_s"])
+            assert 0 <= engine.last[name]["active_power"] <= 2000000.01
+    for name, m in turbines:
+        assert engine.last[name]["active_power"] > 0
+        m.omega = float(m.p["max_rotor_speed_rad_s"]) + 0.01
+    for step in (12001, 12002):
+        engine.advance(0.05, step)
+        assert all(m.fault and engine.last[name]["active_power"] == 0 for name, m in turbines)

@@ -192,6 +192,9 @@ class Turbine:
         demand = clamp(float(controls.get("active_power_setpoint", rated)), 0, rated)
         limit = clamp(float(controls.get("power_limit_setpoint", rated)), 0, rated)
         requested = captured if mode == 0 else min(captured, demand if mode == 1 else limit)
+        inertia = require_number(p, "rotor_inertia_kg_m2") + n**2 * require_number(
+            p, "generator_inertia_kg_m2"
+        )
         if mode == 0:
             k_opt = (
                 weather.air_density
@@ -202,11 +205,14 @@ class Turbine:
             )
             torque_target = k_opt * self.omega**2 / n
         else:
-            # Curtailment cannot step the generator torque down faster than the
-            # pitch actuator can shed aerodynamic power. While feathering, take
-            # the available power electrically; only settle at the requested
-            # power once capture has decreased to the requested level.
-            torque_target = captured / max(eta * n * self.omega, 0.01)
+            # 仅在高于额定转速时回收多余动能。转矩不能一直紧随气动输入，
+            # 否则变桨卸载时电磁转矩也同步减小，阵风累积的转动能无法释放。
+            rated_speed = require_number(p, "rated_rotor_speed_rad_s")
+            excess = 0.5 * inertia * max(0.0, self.omega**2 - rated_speed**2)
+            reserve = eta * excess / max(dt, require_number(p, "torque_tau_s"))
+            commanded_power = demand if mode == 1 else limit
+            electrical = max(captured, min(commanded_power, captured + reserve))
+            torque_target = electrical / max(eta * n * self.omega, 0.01)
         torque_cap = min(
             require_number(p, "max_generator_torque_nm"), rated / max(eta * n * self.omega, 0.01)
         )
@@ -243,10 +249,17 @@ class Turbine:
             # Use the commanded limit, not min(available, limit).
             # Otherwise a unit already feathered to a low output cannot
             # unfeather when dispatch raises the setpoint.
-            commanded_power = demand if mode == 1 else limit
             equilibrium_power = commanded_power / eta
             fraction = clamp(equilibrium_power / max(unpitched_power, 1.0), 0, 1)
-            pitch_target = self.min_pitch + (self.feather - self.min_pitch) * (1 - fraction)
+            # 反算桨距只平衡稳态功率。阵风中额定转矩受限，须保留转速反馈。
+            speed_error = max(0.0, self.omega - require_number(p, "rated_rotor_speed_rad_s"))
+            pitch_target = clamp(
+                self.min_pitch
+                + (self.feather - self.min_pitch) * (1 - fraction)
+                + require_number(p, "pitch_speed_gain_s") * speed_error,
+                self.min_pitch,
+                self.feather,
+            )
         if self.fault or not active:
             pitch_target = self.feather
         rates = []
@@ -259,9 +272,6 @@ class Turbine:
             self.pitch[i] = clamp(beta + dt * rate, self.min_pitch, self.feather)
             rates.append(rate)
         ta = pa / self.omega if self.omega > 0.01 and active else 0.0
-        inertia = require_number(p, "rotor_inertia_kg_m2") + n**2 * require_number(
-            p, "generator_inertia_kg_m2"
-        )
         damping = require_number(p, "shaft_damping_nm_s_rad", minimum=0)
         old_omega = self.omega
         # A stopped rotor cannot be driven into negative speed by numerical torque lag.

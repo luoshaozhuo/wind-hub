@@ -19,7 +19,7 @@ from scripts.deployment.align_dcems_seed import _contract, apply
 from scripts.rehearse_configuration_schema import rehearse
 from tests.cross_module.prepare_control_wiring import provision
 from tests.cross_module.prepare_control_world import supply_control_world
-from tests.e2e.provision_energy_manager import _STATUS, _install
+from tests.e2e.provision_energy_manager import _STATUS, _install, _single_wtg_grid
 from tests.support.joint_runtime import check_listeners, install_evaluation
 from tests.support.prepare_control_e2e_supply import vendor_data
 
@@ -149,7 +149,7 @@ def _evaluation(db: sqlite3.Connection, manager: bool) -> None:
     install_evaluation(db, config.SerializeToString(deterministic=True))
 
 
-def _extend_twin(db: sqlite3.Connection, protocol: str, manager: bool) -> dict[str, Any]:
+def _extend_twin(db: sqlite3.Connection, protocol: str) -> dict[str, Any]:
     device = _TWINS[protocol]
     table = db.execute(
         "SELECT point_table_name FROM inst_device_view WHERE id=?", (device,)
@@ -164,15 +164,14 @@ def _extend_twin(db: sqlite3.Connection, protocol: str, manager: bool) -> dict[s
         db.execute("""INSERT INTO pt_business_point VALUES
             ('i104_demand_feedback','float32','watt','IEC104 有功目标回读')""")
         signals["demand_feedback"] = ("active_power_setpoint", "i104_demand_feedback")
-    if manager:
-        signals.update(
-            reactive_power=("reactive_power", "sim_reactive_power"),
-            available_power=("available_power", "sim_available_power"),
-        )
-        signals.update({"em_wtg_" + role: value for role, value in _STATUS.items()})
-        if protocol == "ads":
-            db.execute("""INSERT INTO meta_protocol_datatype VALUES
-                ('ads','bool',1,'ADS BOOL canonical alias')""")
+    signals.update(
+        reactive_power=("reactive_power", "sim_reactive_power"),
+        available_power=("available_power", "sim_available_power"),
+    )
+    signals.update({"em_wtg_" + role: value for role, value in _STATUS.items()})
+    if protocol == "ads":
+        db.execute("""INSERT INTO meta_protocol_datatype VALUES
+            ('ads','bool',1,'ADS BOOL canonical alias')""")
     for ioa, (point, (variable, business)) in enumerate(signals.items(), 1002):
         dtype, unit = db.execute(
             "SELECT dtype,unit FROM pt_business_point WHERE name=?", (business,)
@@ -246,7 +245,7 @@ def _bind_twin(db: sqlite3.Connection, device: str) -> None:
         )
 
 
-def _feedback(db: sqlite3.Connection, plant: dict[str, Any]) -> None:
+def _feedback(db: sqlite3.Connection, plant: dict[str, Any], manager: bool) -> None:
     """隔离仿真专用只读绑定，遥测由物理模型经独立地址送入 Collector。"""
     signals = []
     for device, prefix in (("WTG_SIM01", "sim"), ("WTG_ADS_SIM", "ads"), ("WTG_I104_SIM", "i104")):
@@ -294,6 +293,8 @@ def _feedback(db: sqlite3.Connection, plant: dict[str, Any]) -> None:
         spec.role = "feedback:" + point
         spec.device_id, spec.point, spec.unit, spec.max_skew_ms = device, business, "watt", 1000
         signals.append(signal)
+    if not manager:
+        return
     binding = pb.DomainPolicy(
         id="commander-feedback",
         farm_id="simulation",
@@ -344,58 +345,44 @@ def _feedback(db: sqlite3.Connection, plant: dict[str, Any]) -> None:
 
 
 def _plant(db: sqlite3.Connection, manager: bool) -> None:
+    plan = json.loads(
+        (_ROOT / "tests/e2e/energy_manager_plan.example.json").read_text(encoding="utf-8")
+    )
     if manager:
-        _install(
-            db,
-            json.loads(
-                (_ROOT / "tests/e2e/energy_manager_plan.example.json").read_text(encoding="utf-8")
-            ),
-        )
+        _install(db, plan)
         db.execute(
             "UPDATE task_delivery SET enabled=0 WHERE sink_id IN "
             "(SELECT id FROM inst_sink WHERE target_type='gateway')"
         )
         db.execute("UPDATE task_gateway SET enabled=0 WHERE gateway_id='gateway-g1'")
         db.execute("UPDATE serv_gateway SET enabled=0 WHERE id='gateway-g1'")
-        db.execute("UPDATE task_data_generator SET enabled=0 WHERE id<>?", (_PHYSICAL,))
-        plant = json.loads(
-            db.execute(
-                "SELECT scenario FROM task_data_generator WHERE id=?", (_PHYSICAL,)
-            ).fetchone()[0]
-        )
     else:
-        plant = json.loads(
-            db.execute(
-                "SELECT scenario FROM task_data_generator WHERE id='wind-plant-modbus'"
-            ).fetchone()[0]
-        )
-        plant["devices"][0]["points"].append(
-            {"point_id": "wind_speed", "variable_id": "wind_speed"}
-        )
-        plant["gateways"][0]["variable_mapping"]["wind_speed"] = "wind_speed"
-        db.execute(
-            "UPDATE task_data_generator SET scenario=? WHERE id='wind-plant-modbus'",
-            (json.dumps(plant),),
-        )
-        db.execute("UPDATE task_data_generator SET enabled=0 WHERE id=?", (_PHYSICAL,))
+        # 仅共用物理拓扑，A 场保留 G1 和厂商独占控制，不装配 EM。
+        _single_wtg_grid(db, plan)
+    db.execute("UPDATE task_data_generator SET enabled=0 WHERE id<>?", (_PHYSICAL,))
+    plant = json.loads(
+        db.execute("SELECT scenario FROM task_data_generator WHERE id=?", (_PHYSICAL,)).fetchone()[
+            0
+        ]
+    )
     for protocol, device in _TWINS.items():
-        twin = _extend_twin(db, protocol, manager)
-        if manager:
-            turbine = twin["devices"][0]
-            turbine.update(model_ref="wtg_sim_physical", controller_mode="local")
-            plant["devices"].append(turbine)
-            plant["gateways"].extend(twin["gateways"])
-            db.execute(
-                """UPDATE task_gateway SET control=json_set(control,'$.simulation.scenario_id',?)
-                WHERE device_id=? AND gateway_id='gateway-g2'""",
-                (_PHYSICAL, device),
-            )
-            _bind_twin(db, device)
-    if manager:
-        _feedback(db, plant)
+        twin = _extend_twin(db, protocol)
+        turbine = twin["devices"][0]
+        turbine.update(model_ref="wtg_sim_physical", controller_mode="local")
+        plant["devices"].append(turbine)
+        plant["gateways"].extend(twin["gateways"])
         db.execute(
-            "UPDATE task_data_generator SET scenario=? WHERE id=?", (json.dumps(plant), _PHYSICAL)
+            """UPDATE task_gateway SET control=json_set(control,'$.simulation.scenario_id',?)
+                    WHERE device_id=? AND gateway_id='gateway-g2'""",
+            (_PHYSICAL, device),
         )
+        if manager:
+            _bind_twin(db, device)
+    _feedback(db, plant, manager)
+    db.execute(
+        "UPDATE task_data_generator SET scenario=? WHERE id=?", (json.dumps(plant), _PHYSICAL)
+    )
+    if manager:
         assemble_energy_manager(db, _MANAGER)
 
 
