@@ -1,0 +1,6 @@
+ID	类别	根因	修正	commit	raw	独立审批
+110-01	生产 Sink	序号布尔或浮点与整数相等	严格整数类型	bfcaea10db0a5b067914b0a027c74fc2255b18a6	before fixed	BLOCKED
+110-02	测试 AGC	未配对撤控截窗	按服务请求配对	b2e32ec5594e6d6d9759c687ff30b76fb4cb9157	reviewbefore reviewafter	BLOCKED
+110-03	生产 Sink	缺失代次仍能审批	要求源及消费者代次	6396c6fb3da0499aad20fb66d9cafbd2f8a74f5e	epochbefore epochafter	BLOCKED
+110-04	生产 Commander	空白执行ID真值	去空白后判非空	3d08d68eae4d2cf5a51148694773a23bf9ad9b71	latebefore lateafter U	BLOCKED
+110-05	生产 Web	停用风场不在已启用列表	原库查停用记录并保持原选择	de4336b8ce6ebacc523306cc3b0508378a080e94	W farmbefore farmafter W2 W3	BLOCKED

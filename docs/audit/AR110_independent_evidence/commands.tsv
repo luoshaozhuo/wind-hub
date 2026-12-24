@@ -1,0 +1,128 @@
+start	end	rc	log	command
+2026-12-24T10:43:40+08:00	2026-12-24T10:43:40+08:00	0	env	python3 scripts/dev.py env
+2026-12-24T10:43:40+08:00	2026-12-24T10:43:40+08:00	2	frontend_env	python3 scripts/dev.py env --frontend
+2026-12-24T10:43:41+08:00	2026-12-24T10:43:42+08:00	0	previous	python /tmp/ar110x/verify.py
+2026-12-24T10:43:42+08:00	2026-12-24T10:43:43+08:00	0	vendorcheck	sha256sum --quiet -c MANIFEST.sha256
+2026-12-24T10:43:43+08:00	2026-12-24T10:43:43+08:00	0	lint	ruff check .
+2026-12-24T10:43:43+08:00	2026-12-24T10:43:43+08:00	0	format	ruff format --check .
+2026-12-24T10:43:43+08:00	2026-12-24T10:43:43+08:00	0	arch	lint-imports
+2026-12-24T10:43:43+08:00	2026-12-24T10:43:47+08:00	0	mypy	python -m mypy src tests/commander/execution/test_gateway_simulation_session.py tests/cross_module/test_functional_worlds.py tests/data_generator/models/test_turbine.py tests/industrial_gateway/control/test_simulation_controller.py tests/sink_service/delivery/test_reliable_window.py tests/sink_service/test_fence_operator_recovery.py tests/sink_service/test_p1_idempotence_and_redis_db.py tests/sink_service/test_shutdown_reconciliation.py tests/support/functional_agc.py tests/support/functional_capture.py tests/support/functional_review.py tests/support/gateway.py
+2026-12-24T10:43:47+08:00	2026-12-24T10:43:47+08:00	0	worldem	python -m tests.support.functional_worlds em /tmp/ar110x/em
+2026-12-24T10:43:47+08:00	2026-12-24T10:43:48+08:00	0	worlddcems	python -m tests.support.functional_worlds dcems /tmp/ar110x/dcems
+2026-12-24T10:44:35+08:00	2026-12-24T10:44:35+08:00	0	remap	python /tmp/ar110x/remap.py
+2026-12-24T10:45:22+08:00	2026-12-24T10:45:24+08:00	1	before	python -m pytest -q tests/sink_service/test_fence_operator_recovery.py -k exact_sequence_type
+2026-12-24T10:43:48+08:00	2026-12-24T10:45:26+08:00	0	focus	python -m pytest -vv -rs --tb=short tests/commander/execution/test_gateway_simulation_session.py tests/cross_module/test_functional_worlds.py tests/data_generator/models/test_turbine.py tests/industrial_gateway/control/test_simulation_controller.py tests/sink_service/delivery/test_reliable_window.py tests/sink_service/test_fence_operator_recovery.py tests/sink_service/test_p1_idempotence_and_redis_db.py tests/sink_service/test_shutdown_reconciliation.py tests/sink_service/delivery/test_jetstream_dlq_real.py tests/storage_service/ingestion/test_backend_multitable_real.py
+2026-12-24T10:45:32+08:00	2026-12-24T10:45:33+08:00	0	after	python -m pytest -q tests/sink_service/test_fence_operator_recovery.py tests/sink_service/test_shutdown_reconciliation.py
+2026-12-24T10:45:47+08:00	2026-12-24T10:45:48+08:00	0	fixed	python -m pytest -q tests/sink_service/test_fence_operator_recovery.py tests/sink_service/test_shutdown_reconciliation.py
+2026-12-24T10:45:48+08:00	2026-12-24T10:45:49+08:00	1	reviewbefore	python -m pytest -q tests/cross_module/test_functional_worlds.py -k unpaired
+2026-12-24T10:45:57+08:00	2026-12-24T10:46:03+08:00	0	reviewafter	python -m pytest -q tests/cross_module/test_functional_worlds.py
+2026-12-24T10:46:03+08:00	2026-12-24T10:46:05+08:00	0	finaltypes	python -m mypy src tests/commander/execution/test_gateway_simulation_session.py tests/cross_module/test_functional_worlds.py tests/data_generator/models/test_turbine.py tests/industrial_gateway/control/test_simulation_controller.py tests/sink_service/delivery/test_reliable_window.py tests/sink_service/test_fence_operator_recovery.py tests/sink_service/test_p1_idempotence_and_redis_db.py tests/sink_service/test_shutdown_reconciliation.py tests/support/functional_agc.py tests/support/functional_capture.py tests/support/functional_review.py tests/support/gateway.py
+2026-12-24T10:46:05+08:00	2026-12-24T10:46:09+08:00	0	imagerun	docker build --network=none --pull=false -t wh110audit:run -f /tmp/ar110x/run.dockerfile .
+2026-12-24T10:46:09+08:00	2026-12-24T10:46:12+08:00	0	imageweb	docker build --network=none --pull=false -t wh110audit:web -f /tmp/ar110x/web.dockerfile .
+2026-12-24T10:46:05+08:00	2026-12-24T10:46:13+08:00	0	build	bash /tmp/ar110x/build
+2026-12-24T10:46:28+08:00	2026-12-24T11:01:04+08:00	0	B	python -u /tmp/ar110x/lastB em normal
+2026-12-24T11:01:05+08:00	2026-12-24T11:01:12+08:00	0	verifyB	python -m tests.support.functional_archive verify em /tmp/ar110x/ar110a8d66cad/trace /tmp/ar110x/ar110a8d66cad/commander.stream /tmp/ar110x/ar110a8d66cad/energy-manager.stream
+2026-12-24T11:01:12+08:00	2026-12-24T11:01:13+08:00	0	reviewBagc	python -m tests.support.functional_review /tmp/ar110x/ar110a8d66cad/agc /tmp/ar110x/ar110a8d66cad/grab
+2026-12-24T11:01:13+08:00	2026-12-24T11:01:13+08:00	0	summaryBagc	python agc_report.py B
+2026-12-24T11:01:13+08:00	2026-12-24T11:01:13+08:00	0	reviewBagc2	python -m tests.support.functional_review /tmp/ar110x/ar110a8d66cad/agc2 /tmp/ar110x/ar110a8d66cad/grab
+2026-12-24T11:01:13+08:00	2026-12-24T11:01:14+08:00	0	summaryBagc2	python agc_report.py B 2
+2026-12-24T11:01:14+08:00	2026-12-24T11:01:18+08:00	0	normalB	python auditdata.py B
+2026-12-24T11:01:18+08:00	2026-12-24T11:01:18+08:00	0	eeB	python compare.py B
+2026-12-24T11:01:18+08:00	2026-12-24T11:15:54+08:00	0	A	python -u /tmp/ar110x/lastB dcems normal
+2026-12-24T11:15:56+08:00	2026-12-24T11:16:03+08:00	0	normalA	python auditdata.py A
+2026-12-24T11:16:03+08:00	2026-12-24T11:16:03+08:00	0	eeA	python compare.py A
+2026-12-24T11:16:03+08:00	2026-12-24T11:16:07+08:00	0	digests	python digests.py
+2026-12-24T11:16:07+08:00	2026-12-24T11:16:08+08:00	0	turbine	python turbine.py
+2026-12-24T11:16:08+08:00	2026-12-24T11:16:08+08:00	0	design	python /tmp/ar110x/design.py
+2026-12-24T11:16:14+08:00	2026-12-24T11:16:15+08:00	1	epochbefore	python -m pytest -q tests/sink_service/test_fence_operator_recovery.py -k exact_sequence_type
+2026-12-24T11:16:24+08:00	2026-12-24T11:16:30+08:00	0	epochafter	python -m pytest -q tests/sink_service/test_fence_operator_recovery.py tests/sink_service/delivery/test_reliable_window.py tests/sink_service/test_shutdown_reconciliation.py
+2026-12-24T11:16:30+08:00	2026-12-24T11:16:33+08:00	0	types2	python -m mypy src tests/commander/execution/test_gateway_simulation_session.py tests/cross_module/test_functional_worlds.py tests/data_generator/models/test_turbine.py tests/industrial_gateway/control/test_simulation_controller.py tests/sink_service/delivery/test_reliable_window.py tests/sink_service/test_fence_operator_recovery.py tests/sink_service/test_p1_idempotence_and_redis_db.py tests/sink_service/test_shutdown_reconciliation.py tests/support/functional_agc.py tests/support/functional_capture.py tests/support/functional_review.py tests/support/gateway.py
+2026-12-24T11:17:03+08:00	2026-12-24T11:17:06+08:00	0	finalimagerun	docker build --network=none --pull=false -t wh110audit:run -f /tmp/ar110x/run.dockerfile .
+2026-12-24T11:17:07+08:00	2026-12-24T11:17:08+08:00	0	finalimageweb	docker build --network=none --pull=false -t wh110audit:web -f /tmp/ar110x/web.dockerfile .
+2026-12-24T11:17:03+08:00	2026-12-24T11:17:09+08:00	0	finalbuild	bash /tmp/ar110x/build2
+2026-12-24T11:17:19+08:00	2026-12-24T11:31:57+08:00	0	F	python -u /tmp/ar110x/lastB em normal
+2026-12-24T11:31:57+08:00	2026-12-24T11:32:04+08:00	0	verifyF	python -m tests.support.functional_archive verify em /tmp/ar110x/ar1102b9fed11/trace /tmp/ar110x/ar1102b9fed11/commander.stream /tmp/ar110x/ar1102b9fed11/energy-manager.stream
+2026-12-24T11:32:04+08:00	2026-12-24T11:32:05+08:00	0	reviewFagc	python -m tests.support.functional_review /tmp/ar110x/ar1102b9fed11/agc /tmp/ar110x/ar1102b9fed11/grab
+2026-12-24T11:32:05+08:00	2026-12-24T11:32:05+08:00	0	summaryFagc	python agc_report.py F
+2026-12-24T11:32:05+08:00	2026-12-24T11:32:06+08:00	0	reviewFagc2	python -m tests.support.functional_review /tmp/ar110x/ar1102b9fed11/agc2 /tmp/ar110x/ar1102b9fed11/grab
+2026-12-24T11:32:06+08:00	2026-12-24T11:32:06+08:00	0	summaryFagc2	python agc_report.py F 2
+2026-12-24T11:32:06+08:00	2026-12-24T11:32:10+08:00	0	normalF	python auditdata.py F
+2026-12-24T11:32:10+08:00	2026-12-24T11:32:10+08:00	0	eeF	python compare.py F
+2026-12-24T11:32:10+08:00	2026-12-24T11:46:44+08:00	0	L	python -u /tmp/ar110x/lastB dcems normal
+2026-12-24T11:46:44+08:00	2026-12-24T11:46:52+08:00	0	normalL	python auditdata.py L
+2026-12-24T11:46:52+08:00	2026-12-24T11:46:52+08:00	0	eeL	python compare.py L
+2026-12-24T11:46:57+08:00	2026-12-24T11:50:59+08:00	0	C	python -u /tmp/ar110x/lastB em gc
+2026-12-24T11:50:59+08:00	2026-12-24T11:55:01+08:00	0	G	python -u /tmp/ar110x/lastB dcems g100
+2026-12-24T11:55:05+08:00	2026-12-24T11:55:06+08:00	0	remap2	python /tmp/ar110x/map2.py
+2026-12-24T11:55:06+08:00	2026-12-24T11:55:07+08:00	0	remap3	python /tmp/ar110x/map3.py
+2026-12-24T11:55:07+08:00	2026-12-24T11:59:47+08:00	0	D	python -u /tmp/ar110x/lastB dcems dfault
+2026-12-24T11:59:47+08:00	2026-12-24T12:02:12+08:00	0	H	python -u /tmp/ar110x/net2 dcems hg
+2026-12-24T12:02:12+08:00	2026-12-24T12:04:38+08:00	0	M	python -u /tmp/ar110x/net3 dcems hm
+2026-12-24T12:04:40+08:00	2026-12-24T12:04:40+08:00	1	concile	python concile.py D H M
+2026-12-24T12:04:40+08:00	2026-12-24T12:04:43+08:00	0	finaldigest	python digests.py F L
+2026-12-24T12:04:47+08:00	2026-12-24T12:04:47+08:00	0	bound_env	python scripts/dev.py env
+2026-12-24T12:04:47+08:00	2026-12-24T12:04:47+08:00	0	reconcile	python concile.py D H M
+2026-12-24T12:04:47+08:00	2026-12-24T12:05:14+08:00	0	bound_dlq	python -m pytest -vv --tb=short tests/sink_service/delivery/test_jetstream_dlq_real.py tests/scripts/ci/test_test_structure.py
+2026-12-24T12:05:14+08:00	2026-12-24T12:05:27+08:00	0	bound_collection	python -m pytest --collect-only -q
+2026-12-24T12:05:27+08:00	2026-12-24T12:05:27+08:00	0	bound_rpc	python scripts/generate_rpc.py --check
+2026-12-24T12:05:27+08:00	2026-12-24T12:05:29+08:00	0	bound_api	python scripts/generate_api_contract.py --check
+2026-12-24T12:05:29+08:00	2026-12-24T12:05:29+08:00	0	bound_js	node --check tests/support/functional_web.cjs
+2026-12-24T12:05:45+08:00	2026-12-24T12:05:45+08:00	0	align	python alignment.py
+2026-12-24T12:05:29+08:00	2026-12-24T12:05:47+08:00	0	bound_mypy	python -m mypy src tests/support/functional_archive.py tests/support/functional_agc.py tests/support/functional_capture.py tests/sink_service/test_fence_operator_recovery.py tests/sink_service/delivery/test_jetstream_dlq_real.py
+2026-12-24T12:05:59+08:00	2026-12-24T12:05:59+08:00	0	summary	python summary.py
+2026-12-24T12:05:59+08:00	2026-12-24T12:05:59+08:00	0	metrics	python metrics100.py
+2026-12-24T12:05:47+08:00	2026-12-24T12:17:54+08:00	1	bound_release	python3 scripts/dev.py python scripts/ci_gate.py release --evidence-dir /tmp/ar110x/boundjunit
+2026-12-24T12:17:54+08:00	2026-12-24T12:17:54+08:00	1	bound_ready	python scripts/ci_gate.py system --part readiness
+2026-12-24T12:17:54+08:00	2026-12-24T12:19:38+08:00	0	bound_d2	bash /tmp/ar110x/d2test
+2026-12-24T12:19:38+08:00	2026-12-24T12:20:10+08:00	0	bound_private	unshare -rmfp --mount-proc bash -c unshare -m --propagation private python -m pytest -vv -rs --tb=short tests/storage_service/lifecycle/test_offline_recovery_chain_real.py -k "startup_guard_rejects or old_instance_drain_timeout or startup_sigterm_during_native_open"; code=$?; exit $code
+2026-12-24T12:20:10+08:00	2026-12-24T12:24:35+08:00	1	bound_reliable	python -m pytest -vv --tb=short -rs tests -m reliability and not hardware and not e2e and not load and not overload --junitxml=/tmp/ar110x/boundjunit/reliability.xml
+2026-12-24T12:24:35+08:00	2026-12-24T12:27:22+08:00	1	bound_safety	python scripts/ci_gate.py system --part safety
+2026-12-24T12:27:22+08:00	2026-12-24T12:28:47+08:00	1	bound_xmod	python scripts/ci_gate.py system --part cross-module
+2026-12-24T12:28:47+08:00	2026-12-24T12:28:49+08:00	1	bound_e2e	python scripts/ci_gate.py system --part e2e
+2026-12-24T12:28:49+08:00	2026-12-24T12:28:57+08:00	0	light	python -m pytest -vv -rs --tb=short tests/collector/publishing/test_batch_pipeline_load.py tests/collector/performance/test_batch_throughput.py tests/contracts/test_kafka_wire_codec_performance.py tests/core/lifecycle/test_st_30_observability_assembly.py tests/data_generator/models/test_metrics.py tests/data_generator/scenarios/test_output_backpressure.py
+2026-12-24T12:28:57+08:00	2026-12-24T12:29:10+08:00	0	supplement	unshare -rmfp --mount-proc bash -c unshare -m --propagation private python -m pytest -vv -rs --tb=short tests/storage_service/lifecycle/test_identity_archive_migration.py tests/storage_service/lifecycle/test_instance_recovery_preflight_tdengine.py; code=$?; exit $code
+2026-12-24T12:29:10+08:00	2026-12-24T12:29:10+08:00	0	remaining	python nodes100.py
+2026-12-24T12:29:10+08:00	2026-12-24T12:29:29+08:00	0	vue	node_modules/.bin/vue-tsc --noEmit
+2026-12-24T12:29:29+08:00	2026-12-24T12:29:41+08:00	0	eslint	node_modules/.bin/eslint .
+2026-12-24T12:29:41+08:00	2026-12-24T12:29:53+08:00	0	prettier	node_modules/.bin/prettier --check .
+2026-12-24T12:29:53+08:00	2026-12-24T12:31:15+08:00	0	vitest	node_modules/.bin/vitest run --maxWorkers=1
+2026-12-24T12:31:15+08:00	2026-12-24T12:31:36+08:00	0	webbuild	node_modules/.bin/vite build --outDir node_modules/.wind-preview/ar110-check
+2026-12-24T12:31:36+08:00	2026-12-24T12:31:43+08:00	0	pwreal	npm run test:e2e:real -- --workers=1 --output=/tmp/ar110x/pwreal
+2026-12-24T12:31:43+08:00	2026-12-24T12:31:51+08:00	0	pwmock	npm run test:e2e:mock -- --workers=1 --output=/tmp/ar110x/pwmock
+2026-12-24T12:31:52+08:00	2026-12-24T12:31:53+08:00	1	latebefore	python -m pytest -vv --tb=short tests/commander/execution/test_gateway_simulation_session.py -k settlement_query_never_reexecutes
+2026-12-24T12:31:53+08:00	2026-12-24T12:31:56+08:00	0	lateafter	python -m pytest -vv --tb=short tests/commander/execution/test_gateway_simulation_session.py tests/commander/reliability/test_safe_shutdown.py
+2026-12-24T12:31:56+08:00	2026-12-24T12:31:58+08:00	0	latetypes	python -m mypy src tests/commander/execution/test_gateway_simulation_session.py tests/cross_module/test_functional_worlds.py tests/data_generator/models/test_turbine.py tests/industrial_gateway/control/test_simulation_controller.py tests/sink_service/delivery/test_reliable_window.py tests/sink_service/test_fence_operator_recovery.py tests/sink_service/test_p1_idempotence_and_redis_db.py tests/sink_service/test_shutdown_reconciliation.py tests/support/functional_agc.py tests/support/functional_capture.py tests/support/functional_review.py tests/support/gateway.py
+2026-12-24T12:31:58+08:00	2026-12-24T12:32:02+08:00	0	lateimagerun	docker build --network=none --pull=false -t wh110audit:run -f /tmp/ar110x/run.dockerfile .
+2026-12-24T12:32:03+08:00	2026-12-24T12:32:05+08:00	0	lateimageweb	docker build --network=none --pull=false -t wh110audit:web -f /tmp/ar110x/web.dockerfile .
+2026-12-24T12:31:58+08:00	2026-12-24T12:32:06+08:00	0	latebuild	bash /tmp/ar110x/build3
+2026-12-24T12:32:06+08:00	2026-12-24T12:32:12+08:00	0	latecollect	python -m pytest -q --collect-only
+2026-12-24T12:32:12+08:00	2026-12-24T12:32:12+08:00	0	latelint	ruff check .
+2026-12-24T12:32:12+08:00	2026-12-24T12:32:12+08:00	0	lateformat	ruff format --check .
+2026-12-24T12:32:12+08:00	2026-12-24T12:32:12+08:00	0	latearch	lint-imports
+2026-12-24T12:32:12+08:00	2026-12-24T12:32:12+08:00	1	lateready	python scripts/ci_gate.py system --part readiness
+2026-12-24T12:32:12+08:00	2026-12-24T12:32:55+08:00	1	W	python -u /tmp/ar110x/webhost em admin
+2026-12-24T12:35:25+08:00	2026-12-24T12:35:25+08:00	0	remap4	python /tmp/ar110x/map4.py
+2026-12-24T12:35:26+08:00	2026-12-24T12:37:50+08:00	0	U	python -u /tmp/ar110x/net4 em unknown
+2026-12-24T12:37:52+08:00	2026-12-24T12:37:55+08:00	1	farmbefore	node_modules/.bin/vitest run tests/nativeConfig.spec.ts -t accepts a newly
+2026-12-24T12:37:59+08:00	2026-12-24T12:38:03+08:00	0	farmafter	node_modules/.bin/vitest run tests/nativeConfig.spec.ts
+2026-12-24T12:38:03+08:00	2026-12-24T12:38:21+08:00	0	farmvue	node_modules/.bin/vue-tsc --noEmit
+2026-12-24T12:38:21+08:00	2026-12-24T12:38:33+08:00	0	farmeslint	node_modules/.bin/eslint .
+2026-12-24T12:38:33+08:00	2026-12-24T12:38:44+08:00	0	farmprettier	node_modules/.bin/prettier --check .
+2026-12-24T12:38:44+08:00	2026-12-24T12:40:06+08:00	0	farmvitest	node_modules/.bin/vitest run --maxWorkers=1
+2026-12-24T12:40:06+08:00	2026-12-24T12:40:27+08:00	0	farmwebbuild	node_modules/.bin/vite build --outDir /tmp/ar110x/static
+2026-12-24T12:40:27+08:00	2026-12-24T12:40:33+08:00	1	farmpwreal	npm run test:e2e:real -- --workers=1 --output=/tmp/ar110x/farmpwreal
+2026-12-24T12:40:33+08:00	2026-12-24T12:40:42+08:00	0	farmpwmock	npm run test:e2e:mock -- --workers=1 --output=/tmp/ar110x/farmpwmock
+2026-12-24T12:40:49+08:00	2026-12-24T12:40:56+08:00	0	farmpwretry	npm run test:e2e:real -- --workers=1 --output=/tmp/ar110x/farmpwretry
+2026-12-24T12:40:56+08:00	2026-12-24T12:40:58+08:00	0	farmimagerun	docker build --network=none --pull=false -t wh110audit:run -f /tmp/ar110x/farmrun.dockerfile /tmp/ar110x/static
+2026-12-24T12:40:59+08:00	2026-12-24T12:41:00+08:00	0	farmimageweb	docker build --network=none --pull=false -t wh110audit:web -f /tmp/ar110x/farmweb.dockerfile /tmp/ar110x/static
+2026-12-24T12:40:56+08:00	2026-12-24T12:41:02+08:00	0	farmbuild	bash /tmp/ar110x/farmbuild
+2026-12-24T12:41:02+08:00	2026-12-24T12:41:45+08:00	1	W2	python -u /tmp/ar110x/webhost em admin
+2026-12-24T12:41:45+08:00	2026-12-24T12:42:38+08:00	0	lastcommander	python -m pytest -vv tests/commander --tb=short
+2026-12-24T12:42:38+08:00	2026-12-24T12:42:38+08:00	1	lastready	python scripts/ci_gate.py system --part readiness
+2026-12-24T12:42:38+08:00	2026-12-24T12:42:44+08:00	0	lastcollect	python -m pytest -q --collect-only
+2026-12-24T12:42:44+08:00	2026-12-24T12:42:44+08:00	0	lastdiff	git diff --stat d573ff48..HEAD
+2026-12-24T12:42:44+08:00	2026-12-24T12:42:46+08:00	1	laststructure	python scripts/check_test_structure.py
+2026-12-24T12:47:19+08:00	2026-12-24T12:47:20+08:00	0	cleanstructure	python scripts/check_test_structure.py
+2026-12-24T12:47:03+08:00	2026-12-24T12:47:42+08:00	0	W3	python -u /tmp/ar110x/webhost em admin
+2026-12-24T12:48:16+08:00	2026-12-24T12:48:16+08:00	0	summaryfinal	python summary.py
+2026-12-24T12:48:16+08:00	2026-12-24T12:48:16+08:00	0	metricsfinal	python metrics100.py
