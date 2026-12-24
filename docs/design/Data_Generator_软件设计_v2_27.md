@@ -3567,3 +3567,7 @@ DG-UR06-E02 由 DG-UC-03 的 TC-03 在生成任务执行中停止和重启，检
 
 
 **独立裁决边界**：`MODULE_DESIGN_COMPLIANCE`、`MODULE_STATIC_CHECK`、`MODULE_TEST` 和适用的本模块真实 Adapter/资源安全证据共同决定 `MODULE_ACCEPTANCE`；本模块缺陷不能用跨模块 PASS 抵消。其他业务模块或全链路环境缺失只影响相应 `CROSS_MODULE_ACCEPTANCE`/`FULL_CHAIN_E2E`，不得作为单模块不通过的唯一理由；系统生产准入另需真实跨模块及完整 E2E 通过。测试实现须提供本模块 TC→pytest nodeid、marker、Fixture 契约、真实对端及执行状态的可核查映射。
+
+## 附录 AR112 控制链路追溯与安全边界
+
+按原请求、代次、实际生效步关联设定和回执。G01～G04 分别为网关收到、校验完成、模型收到及应用，G05～G09 为响应起点、首次采集、EM 采用、进入允许范围和稳定。没有物理时间证明的步号不转换为墙钟。后五项由遥测和评价规则离线判断。

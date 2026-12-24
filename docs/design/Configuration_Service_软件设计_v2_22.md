@@ -5060,3 +5060,7 @@ CFG-UR01-E04 由 CFG-UC-01 的 TC-01 注入主机名冲突和 DNS 中断，确�
 逐 TC 及其关联 UC/SC 工况分别记录设计覆盖、测试实现、收集、实际执行和裁决；PASS/FAIL/BLOCKED/NOT_RUN 均需环境与源码 SHA、真实输入、异常/恢复时刻、实际 RPC/数据库输出作为证据。任何事务原子性、身份授权或数据完整性门禁失败均不得 PASS；未执行不算通过。
 
 **独立裁决边界**：`MODULE_DESIGN_COMPLIANCE`、`MODULE_STATIC_CHECK`、`MODULE_TEST` 和适用的本模块真实 Adapter/资源安全证据共同决定 `MODULE_ACCEPTANCE`；本模块缺陷不能用跨模块 PASS 抵消。其他业务模块或全链路环境缺失只影响相应 `CROSS_MODULE_ACCEPTANCE`/`FULL_CHAIN_E2E`，不得作为单模块不通过的唯一理由；系统生产准入另需真实跨模块及完整 E2E 通过。测试实现须提供本模块 TC→pytest nodeid、marker、Fixture 契约、真实对端及执行状态的可核查映射。
+
+## 附录 AR112 控制链路追溯与安全边界
+
+设备状态、目标、分配、发送、回查周期分别校验。Redis 读取采用状态更新固定时基，不添加隐含 200 ms 下限。event_triggers 按模式和方向校验，空列表保持周期行为。无效、重复或上下调冲突拒绝整份配置。运行时切换需在安全边界完成，撤权即时生效。

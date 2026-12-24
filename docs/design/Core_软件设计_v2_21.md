@@ -4136,3 +4136,7 @@ Core 的独立测试应完整记录真实接口、独立工业对端或缺失原
 
 
 **独立裁决边界**：`MODULE_DESIGN_COMPLIANCE`、`MODULE_STATIC_CHECK`、`MODULE_TEST` 和适用的本模块真实 Adapter/资源安全证据共同决定 `MODULE_ACCEPTANCE`；本模块缺陷不能用跨模块 PASS 抵消。其他业务模块或全链路环境缺失只影响相应 `CROSS_MODULE_ACCEPTANCE`/`FULL_CHAIN_E2E`，不得作为单模块不通过的唯一理由；系统生产准入另需真实跨模块及完整 E2E 通过。测试实现须提供本模块 TC→pytest nodeid、marker、Fixture 契约、真实对端及执行状态的可核查映射。
+
+## 附录 AR112 控制链路追溯与安全边界
+
+各运行实例使用独立有界非阻塞追溯队列，后台批量归档。基础模式记录关键控制和关联，完整模式按批扩展，异常模式保留有限前窗。禁用状态不启动任务。拥塞统计缺口，诊断不得挤占必要业务审计或阻塞安全动作。

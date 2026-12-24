@@ -3632,3 +3632,7 @@ CLI 经 Configuration 完成整库 `RestoreDatabase` 后，应另行调用 Sink 
 
 
 **独立裁决边界**：`MODULE_DESIGN_COMPLIANCE`、`MODULE_STATIC_CHECK`、`MODULE_TEST` 和适用的本模块真实 Adapter/资源安全证据共同决定 `MODULE_ACCEPTANCE`；本模块缺陷不能用跨模块 PASS 抵消。其他业务模块或全链路环境缺失只影响相应 `CROSS_MODULE_ACCEPTANCE`/`FULL_CHAIN_E2E`，不得作为单模块不通过的唯一理由；系统生产准入另需真实跨模块及完整 E2E 通过。测试实现须提供本模块 TC→pytest nodeid、marker、Fixture 契约、真实对端及执行状态的可核查映射。
+
+## 附录 AR112 控制链路追溯与安全边界
+
+实时接收、校验、Redis 批写和确认按批记录 T06～T09。最新值连同 batch_id、sample_id 原子写入，禁止确认后回写旧值。可靠恢复逐项绑定流及消费者代次、配置、序列、内容和 Kafka 位置。落盘及加载均复核身份和位置类型。未知保持隔离，未写须独立证明，命中须原位回读，同代 ACK 已证实才收缩台账。审批不替代实栈恢复。
