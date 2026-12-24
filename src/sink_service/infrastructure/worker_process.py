@@ -296,6 +296,9 @@ class SinkDataWorker:
                 }
         return details
 
+    _settlement_dir: Path | None = None
+    _pending_matches: set[str]
+
     async def run_metrics(self) -> None:
         """Non-reentrant process-local measurement loop."""
         interval = self._metric_sampler.period_ms / 1000
@@ -318,6 +321,25 @@ class SinkDataWorker:
                                 timeout=1.0,
                             )
                             runtime._backlog = info.num_pending + info.num_ack_pending
+                            if self._settlement_dir and self._pending_matches:
+                                stream = await asyncio.wait_for(
+                                    client.jetstream().stream_info(
+                                        runtime._nats["reliable_stream"]
+                                    ),
+                                    1,
+                                )
+                                keys = runtime.acknowledged_matches(
+                                    stream.created, info.created, info.ack_floor.stream_seq
+                                )
+                                keys.intersection_update(self._pending_matches)
+                                if keys:
+                                    await asyncio.to_thread(
+                                        retire_confirmed,
+                                        self._settlement_dir,
+                                        self.plan.service_id,
+                                        keys,
+                                    )
+                                    self._pending_matches.difference_update(keys)
                         except Exception:
                             # No verified Broker snapshot: omit the gauge.
                             runtime._backlog = None
@@ -378,6 +400,13 @@ async def _worker_loop(
         marker = Path(marker_paths[0]) if marker_paths and role == "reliable" else None
         if marker:
             matches = await asyncio.to_thread(load_matches, marker.parent, worker.plan.service_id)
+            if any(
+                row["delivery"] not in worker._reliable or row["config_hash"] != config_hash
+                for row in matches.values()
+            ):
+                raise RuntimeError("unbound reliable settlement")
+            worker._settlement_dir = marker.parent
+            worker._pending_matches = set(matches)
             for runtime in worker._reliable.values():
                 runtime.recovery_matches = matches
         await worker.start()
@@ -389,6 +418,7 @@ async def _worker_loop(
                 await asyncio.to_thread(
                     retire_confirmed, marker.parent, worker.plan.service_id, confirmed
                 )
+                worker._pending_matches.difference_update(confirmed)
         metric_task = asyncio.create_task(worker.run_metrics(), name=f"sink-metrics:{role}")
         _send(connection, {"type": "READY", "role": role, **worker.status()})
         while True:

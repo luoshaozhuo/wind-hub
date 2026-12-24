@@ -65,6 +65,9 @@ def load_matches(directory: Path, service: str) -> dict[str, dict[str, Any]]:
         data = OwnershipJournal.read_fence(_ledger(directory, service))
     except FileNotFoundError:
         return {}
+    stat = _ledger(directory, service).stat()
+    if stat.st_uid != directory.stat().st_uid or stat.st_mode & 0o777 != 0o600:
+        raise PermissionError("invalid reliable settlement owner or mode")
     if data.get("service_id") != service or not isinstance(data.get("matches"), dict):
         raise RuntimeError("invalid reliable settlement ledger")
     matches = data["matches"]
@@ -80,11 +83,45 @@ def _checksum(matches: dict[str, dict[str, Any]]) -> str:
     ).hexdigest()
 
 
+def _validate_source(row: dict[str, Any]) -> None:
+    if not isinstance(row, dict) or any(
+        not isinstance(row.get(field), str) or not row[field].strip()
+        for field in (
+            "delivery",
+            "durable",
+            "stream",
+            "config_hash",
+            "sink",
+            "topic",
+            "batch_id",
+            "record_id",
+            "sha256",
+        )
+    ):
+        raise ValueError("invalid reliable record")
+    # 源流和 Durable 均须有创建代次，旧窗口缺失的身份不可推断。
+    epoch = row.get("source_epoch")
+    parts = epoch.split("/") if isinstance(epoch, str) else []
+    if len(parts) != 2 or any(part.strip() in {"", "None"} for part in parts):
+        raise ValueError("invalid reliable source epoch")
+    if len(row["sha256"]) != 64 or any(c not in "0123456789abcdef" for c in row["sha256"]):
+        raise ValueError("invalid reliable record digest")
+
+
 def _validate_positions(matches: dict[str, dict[str, Any]]) -> None:
     positions = set()
     for key, row in matches.items():
+        _validate_source(row)
+        if (
+            any(
+                type(row.get(k)) is not int or not 0 <= row[k] < 2**bits
+                for k, bits in (("partition", 31), ("offset", 63), ("sequence", 64))
+            )
+            or row["sequence"] == 0
+        ):
+            raise ValueError("invalid reliable position")
         pos = (row["sink"], row["topic"], row["partition"], row["offset"])
-        if pos in positions or key != f'{row["durable"]}/{row["stream"]}/{row["sequence"]}':
+        if pos in positions or key != f"{row['durable']}/{row['stream']}/{row['sequence']}":
             raise ValueError("conflicting reliable position")
         positions.add(pos)
 
@@ -111,28 +148,9 @@ def approve_window(
     ):
         raise ValueError("invalid reliable window")
     for row in records:
-        if not isinstance(row, dict) or any(
-            not isinstance(row.get(field), str) or not row[field].strip()
-            for field in (
-                "delivery",
-                "durable",
-                "stream",
-                "config_hash",
-                "sink",
-                "topic",
-                "batch_id",
-                "record_id",
-                "sha256",
-            )
-        ):
-            raise ValueError("invalid reliable record")
-        # 源流和 Durable 均须有创建代次，旧窗口缺失的身份不可推断。
-        epoch = row.get("source_epoch")
-        parts = epoch.split("/") if isinstance(epoch, str) else []
-        if len(parts) != 2 or any(part.strip() in {"", "None"} for part in parts):
-            raise ValueError("invalid reliable source epoch")
-        if len(row["sha256"]) != 64 or any(c not in "0123456789abcdef" for c in row["sha256"]):
-            raise ValueError("invalid reliable record digest")
+        _validate_source(row)
+    if not ticket.strip():
+        raise ValueError("empty reliable settlement ticket")
     if evidence is None:
         raise ValueError("independent reliable settlement evidence required")
     proof = OwnershipJournal.read_fence(evidence)
@@ -148,7 +166,7 @@ def approve_window(
     matches = load_matches(directory, service)
     seen: set[str] = set()
     for row, decision in zip(records, decisions, strict=True):
-        key = f'{row["durable"]}/{row["stream"]}/{row["sequence"]}'
+        key = f"{row['durable']}/{row['stream']}/{row['sequence']}"
         if (
             key in seen
             or type(row["sequence"]) is not int
@@ -225,3 +243,5 @@ def retire_confirmed(directory: Path, service: str, confirmed: set[str]) -> None
             _ledger(directory, service),
             {"service_id": service, "matches": remaining, "sha256": _checksum(remaining)},
         )
+        if load_matches(directory, service) != remaining:
+            raise RuntimeError("reliable retirement verification failed")

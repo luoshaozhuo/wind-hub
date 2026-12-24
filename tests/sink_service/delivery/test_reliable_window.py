@@ -546,6 +546,21 @@ async def test_fenced_window_requires_independent_exact_reconciliation(
     with pytest.raises(RuntimeError, match="checksum"):
         load_matches(tmp_path, "s")
     ledger.write_bytes(original)
+    row = next(iter(engine.recovery_matches.values()))
+    created, durable_created = row["source_epoch"].split("/")
+    floor = row["sequence"]
+    assert not engine.acknowledged_matches(created, "other", floor)
+    assert not engine.acknowledged_matches(created, durable_created, floor - 1)
+    assert not engine.acknowledged_matches(created, durable_created, True)
+    assert engine.acknowledged_matches(created, durable_created, floor) == set(
+        engine.recovery_matches
+    )
+    from sink_service.infrastructure.recovery_window import _validate_positions
+
+    key = next(iter(engine.recovery_matches))
+    for field in ("sequence", "partition", "offset"):
+        with pytest.raises(ValueError):
+            _validate_positions({key: {**row, field: True}})
     engine._stop.clear()
     readback = AsyncMock(side_effect=TimeoutError)
     monkeypatch.setattr(reliable_runtime, "confirm_offset", readback)

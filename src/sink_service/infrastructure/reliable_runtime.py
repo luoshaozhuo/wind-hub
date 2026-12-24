@@ -206,6 +206,29 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
     def _durable_id(delivery_id: str) -> str:
         return "wh_" + hashlib.sha256(delivery_id.encode("utf-8")).hexdigest()[:36]
 
+    def acknowledged_matches(
+        self, stream_created: object, consumer_created: object, floor: int
+    ) -> set[str]:
+        """仅凭同代连续 ACK 水位收缩，不用本地发送结果替代。"""
+        if (
+            stream_created is None
+            or consumer_created is None
+            or type(floor) is not int
+            or floor < 0
+        ):
+            return set()
+        epoch = f"{stream_created}/{consumer_created}"
+        if epoch != self._source_epoch:
+            return set()
+        return {
+            key
+            for key, row in self.recovery_matches.items()
+            if row["delivery"] == self._definition.delivery_id
+            and row["source_epoch"] == epoch
+            and row["config_hash"] == self._config_hash
+            and row["sequence"] <= floor
+        }
+
     async def start(self) -> None:
         if self._task is not None:
             raise RuntimeError("Reliable consumer already started")
@@ -294,22 +317,26 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             if not matches(actual.config) or actual.config.max_ack_pending != limit:
                 raise ValueError("JetStream Durable did not bind requested source")
             self._source_epoch = (
-                f"{getattr(stream,'created',None)}/{getattr(actual,'created',None)}"
+                f"{getattr(stream, 'created', None)}/{getattr(actual, 'created', None)}"
             )
             self.confirmed_keys.clear()
             for key, row in self.recovery_matches.items():
                 if row["delivery"] == self._definition.delivery_id and (
-                    row["durable"] != durable
+                    row["config_hash"] != self._config_hash
+                    or row["sink"] != self._definition.sink_id
+                    or row["topic"] != self._topic
+                    or row["durable"] != durable
                     or row["stream"] != stream_name
                     or row.get("source_epoch") != self._source_epoch
                     or None in (getattr(stream, "created", None), getattr(actual, "created", None))
                 ):
                     raise RuntimeError("reliable settlement source generation mismatch")
-                if (
-                    row["delivery"] == self._definition.delivery_id
-                    and row["sequence"] <= actual.ack_floor.stream_seq
-                ):
-                    self.confirmed_keys.add(key)
+            if self.recovery_matches:
+                self.confirmed_keys.update(
+                    self.acknowledged_matches(
+                        stream.created, actual.created, actual.ack_floor.stream_seq
+                    )
+                )
             self._subscription = BoundedPull(
                 client,
                 stream_name,
@@ -420,13 +447,13 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         if not self.recovery_matches:
             return False
         durable = self._durable_id(self._definition.delivery_id)
-        key = f'{durable}/{self._nats["reliable_stream"]}/{message.metadata.stream_sequence}'
+        key = f"{durable}/{self._nats['reliable_stream']}/{message.metadata.stream_sequence}"
         return key in self.recovery_matches
 
     async def _previously_written(self, message: ReliableMessagePort, payload: bytes) -> bool:
         durable = self._durable_id(self._definition.delivery_id)
         match = self.recovery_matches.get(
-            f'{durable}/{self._nats["reliable_stream"]}/{message.metadata.stream_sequence}'
+            f"{durable}/{self._nats['reliable_stream']}/{message.metadata.stream_sequence}"
         )
         if match is None:
             return False
