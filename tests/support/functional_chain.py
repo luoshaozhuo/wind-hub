@@ -3,9 +3,11 @@
 import argparse
 import json
 from collections import Counter, defaultdict
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from tests.support.functional_clock import diagnose
 from tests.support.functional_feedback import audit
 from tests.support.functional_lineage import _rows
 
@@ -97,14 +99,58 @@ def check(trace: Path, commands: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return commands
 
 
+def diagnose_timeouts(results: list[dict[str, Any]], clock: Path, grab: Path) -> None:
+    """只附加诊断证据，可靠支路不能代替实时确认。"""
+    report = diagnose(clock)
+    points = {
+        "WTG_SIM01": ("sim_demand_feedback", "sim_q_feedback"),
+        "WTG_ADS_SIM": ("ads_demand_feedback", "ads_q_feedback"),
+        "WTG_I104_SIM": ("demand_feedback", "i104_q_feedback"),
+    }
+    windows = defaultdict(list)
+    for row in results:
+        if row["feedback"] != "TIMEOUT" or not row["sent"]:
+            continue
+        sent = round(datetime.fromisoformat(row["sent"]).timestamp() * 1e6) * 1000
+        end = sent + 10**9
+        row["clock_covered"] = report["start_ns"] <= sent and report["end_ns"] >= end
+        row["clock_overlap"] = any(
+            min(a, b) <= end and max(a, b) >= sent for a, b, *_ in report["jumps"]
+        )
+        g04 = row["marks"].get("G04")
+        row["reliable_after_model"] = None
+        if g04 and row["device"] in points:
+            point = points[row["device"]][int("reactive_power" in row["point"])]
+            row["reliable_after_model"] = False
+            windows[row["device"], point].append((max(g04, sent), end, row))
+    with grab.open() as stream:
+        for line in stream:
+            if not line.startswith("V ") or "_feedback" not in line:
+                continue
+            _, _, device, raw = line.split(maxsplit=3)
+            sample = json.loads(raw)
+            if sample["quality"] != "good" or type(sample["value"]) not in (float, int):
+                continue
+            stamp = round(datetime.fromisoformat(sample["sample_time"]).timestamp() * 1e6) * 1000
+            for start, stop, item in windows.get((device, sample["point_id"]), []):
+                if (
+                    start < stamp <= stop
+                    and abs(item["target"] - sample["value"]) <= abs(item["target"]) * 2**-24
+                ):
+                    item["reliable_after_model"] = True
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("trace", type=Path)
     parser.add_argument("run", type=Path)
     parser.add_argument("logs", nargs="+", type=Path)
     parser.add_argument("--expected", type=int, required=True)
+    parser.add_argument("--diagnose", nargs=2, type=Path, metavar=("CLOCK", "GRAB"))
     args = parser.parse_args()
     results = check(args.trace, audit(args.run, args.logs))
+    if args.diagnose:
+        diagnose_timeouts(results, *args.diagnose)
     for result in results:
         print(json.dumps(result))
     counts = Counter(i for c in results for i in c["issues"])

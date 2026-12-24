@@ -108,6 +108,10 @@ def audit(run: Path, logs: list[Path]) -> list[dict[str, Any]]:
                 "cycle": cycle,
                 "terminal": completed["outcome"],
                 "feedback": feedback,
+                "point": accepted["point_id"],
+                "target": float(accepted["requested_value"]),
+                "sent": sent,
+                "feedback_events": [e.get("occurred_at") for e in records["FEEDBACK"]],
                 "applied": applied,
                 "model": model,
             }
