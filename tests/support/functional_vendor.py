@@ -14,7 +14,7 @@ def inspect(kind: str, identity: str) -> dict[str, Any]:
     if not re.fullmatch("[a-f0-9]{64}", identity):
         raise ValueError("full Docker ID required")
     (item,) = json.loads(subprocess.check_output(["docker", kind, "inspect", identity], timeout=15))
-    if item["Id"] != identity:
+    if not isinstance(item, dict) or item.get("Id") != identity:
         raise ValueError("object identity changed")
     return item
 

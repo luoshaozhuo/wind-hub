@@ -77,7 +77,7 @@ def diagnose(path: Path) -> dict[str, Any]:
 
 def correlate(report: dict[str, Any], grab: Path) -> list[dict[str, Any]]:
     """按源序保留长间隔和回退，跳变区间仅作交叠证据，不据此自动归因。"""
-    previous = {}
+    previous: dict[str, int] = {}
     gaps = []
     epoch = datetime(1970, 1, 1, tzinfo=UTC)
     with grab.open() as stream:

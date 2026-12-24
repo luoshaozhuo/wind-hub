@@ -24,6 +24,7 @@ def feedback_state(events: list[dict[str, Any]], sent: str, target: float) -> st
     value = event.get("feedback_value")
     if (
         state != "CONFIRMED"
+        or value is None
         or type(value) not in (int, float)
         or not math.isfinite(value)
         or not math.isfinite(target)
@@ -45,7 +46,7 @@ def feedback_state(events: list[dict[str, Any]], sent: str, target: float) -> st
 
 def audit(run: Path, logs: list[Path]) -> list[dict[str, Any]]:
     """从两轮执行流取分母，以事件 ID 去重，拒绝冲突回执。"""
-    commands = {}
+    commands: dict[str, tuple[str, str, str]] = {}
     for log in logs:
         with log.open() as stream:
             for line in stream:
@@ -61,9 +62,9 @@ def audit(run: Path, logs: list[Path]) -> list[dict[str, Any]]:
                             raise ValueError("conflicting command")
     if not commands:
         raise ValueError("no observed commands")
-    seen = {}
+    seen: dict[str, dict[str, Any]] = {}
     events: dict[str, dict[str, list[dict[str, Any]]]] = defaultdict(lambda: defaultdict(list))
-    actual = {}
+    actual: dict[str, list[str]] = {}
     with run.open() as stream:
         for line in stream:
             if "windhub.commander.audit b" in line:

@@ -11,7 +11,7 @@ from contracts import storage_service_pb2 as pb
 
 
 def compare(kafka: Path, storage: Path) -> dict[str, int]:
-    expected = {}
+    expected: dict[str, tuple[str, str, str, str]] = {}
     positions = set()
     complete = False
     with kafka.open() as stream:

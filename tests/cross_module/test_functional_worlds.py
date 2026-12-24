@@ -710,10 +710,12 @@ def test_rated_wind_transient_and_protection(tmp_path: Path, mode: int) -> None:
     for step in range(1, 12001):
         engine.advance(0.05, step)
         for name, m in turbines:
+            assert isinstance(m.p["max_rotor_speed_rad_s"], float | int)
             assert not m.fault and 0 < m.omega <= float(m.p["max_rotor_speed_rad_s"])
             assert 0 <= engine.last[name]["active_power"] <= 2000000.01
     for name, m in turbines:
         assert engine.last[name]["active_power"] > 0
+        assert isinstance(m.p["max_rotor_speed_rad_s"], float | int)
         m.omega = float(m.p["max_rotor_speed_rad_s"]) + 0.01
     for step in (12001, 12002):
         engine.advance(0.05, step)
@@ -792,7 +794,7 @@ def test_vendor_isolation():
 def test_chain_requires_same_model_and_execution(tmp_path):
     from tests.support.functional_chain import _FIELDS, check
 
-    command = {
+    command: dict[str, Any] = {
         "command": "c",
         "device": "WTG_SIM01",
         "request": "r",
@@ -805,7 +807,7 @@ def test_chain_requires_same_model_and_execution(tmp_path):
     path = tmp_path / "trace"
     rows = []
     for (stage, signal), marks in _FIELDS.items():
-        info = dict.fromkeys(marks, "100")
+        info: dict[str, str | int] = dict.fromkeys(marks, "100")
         info.update(
             channel="q",
             step=3,
