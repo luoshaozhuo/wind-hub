@@ -40,7 +40,12 @@ def test_em_supply_is_atomic_and_validates_units(tmp_path: Path) -> None:
     with closing(sqlite3.connect(output)) as db:
         db.row_factory = sqlite3.Row
         runtime = assemble_energy_manager(db, "energy-manager-main")
-        assert runtime.enabled and len(runtime.point_bindings) == 12
+        assert runtime.enabled and len(runtime.point_bindings) == 14
+        assert {
+            (point.device_id, point.point_role, point.unit)
+            for point in runtime.point_bindings
+            if point.point_role in {"q_enabled", "q_external"}
+        } == {("WTG_SIM01", "q_enabled", "none"), ("WTG_SIM01", "q_external", "none")}
         assert len(runtime.device_bindings) == 1
     with pytest.raises(FileExistsError):
         provision(seed, output, plan)
