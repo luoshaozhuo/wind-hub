@@ -106,12 +106,8 @@ class AuthorizationPolicy:
             )
         self.producers: dict[str, frozenset[str]] = {}
         for name, stages in (
-            ("EM", frozenset({"sample", "compute", "output", "em_timing"})),
-            ("COLLECTOR", frozenset({"collector_timing"})),
-            ("SINK", frozenset({"sink_timing"})),
-            ("GATEWAY", frozenset({"gateway_timing"})),
-            ("GENERATOR", frozenset({"generator_timing"})),
-            ("COMMANDER", frozenset({"dispatch", "feedback", "commander_timing"})),
+            ("EM", frozenset({"sample", "compute", "output"})),
+            ("COMMANDER", frozenset({"dispatch", "feedback"})),
         ):
             key = f"WIND_HUB_STORAGE_{name}_TOKEN"
             if not os.environ.get(key):
@@ -428,7 +424,7 @@ class StorageServicer(rpc.StorageServiceServicer):
         trace_periods: dict[tuple[str, str, str, str], int] | None = None,
     ) -> None:
         self._backend = backend
-        self._trace = ControlTrace(
+        self.trace = ControlTrace(
             config.service_id,
             config.tdengine.database.keep,
             cursor_secret,
@@ -530,7 +526,7 @@ class StorageServicer(rpc.StorageServiceServicer):
             for r in request.records
         ):
             raise AuthorizationError("invalid control producer scope")
-        return await self._backend.run_trace(self._trace.append, request)
+        return await self._backend.run_trace(self.trace.append, request)
 
     @guarded
     async def QueryControl(
@@ -538,7 +534,7 @@ class StorageServicer(rpc.StorageServiceServicer):
     ) -> pb.TracePage:
         """Return a farm-scoped frozen trace page."""
         owner = self._auth.require(context, permission="storage.read", farm=request.farm_id)
-        result = await self._backend.run_trace(self._trace.read, request, owner, False)
+        result = await self._backend.run_trace(self.trace.read, request, owner, False)
         assert isinstance(result, pb.TracePage)
         return result
 
@@ -548,7 +544,7 @@ class StorageServicer(rpc.StorageServiceServicer):
     ) -> pb.CoveragePage:
         """Report observed signal coverage by configuration generation."""
         owner = self._auth.require(context, permission="storage.read", farm=request.farm_id)
-        result = await self._backend.run_trace(self._trace.read, request, owner, True)
+        result = await self._backend.run_trace(self.trace.read, request, owner, True)
         assert isinstance(result, pb.CoveragePage)
         return result
 

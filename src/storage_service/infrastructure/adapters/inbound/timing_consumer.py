@@ -1,0 +1,98 @@
+"""独立消费诊断主题，不参与可靠测量分区与原控制审计权限。"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+from collections.abc import Awaitable, Callable
+from typing import Any
+
+from google.protobuf.message import DecodeError
+
+from contracts import storage_service_pb2 as pb
+from core.infrastructure.timing_stream import ROLES, TOPIC, decode, timing_key
+from storage_service.infrastructure.adapters.outbound.control_trace import ControlTrace, _fields
+from storage_service.infrastructure.adapters.outbound.tdengine_backend import TDengineBackend
+
+_LOG = logging.getLogger(__name__)
+Writer = Callable[[pb.ControlBatch], Awaitable[pb.ArchiveAck]]
+
+
+async def consume_page(consumer: Any, write: Writer, farm: str, keys: dict[str, bytes]) -> None:
+    """每分区独立提交，写入失败或确认不全必须从已提交位置重新开始。"""
+    pages = await consumer.getmany(timeout_ms=500, max_records=64)
+    for partition, items in pages.items():
+        if not items:
+            continue
+        batch = pb.ControlBatch()
+        rejected = 0
+        for item in items:
+            try:
+                if not isinstance(item.value, bytes):
+                    raise ValueError("missing trace")
+                row = decode(item.value, farm, keys)
+                if item.key != f"{farm}/{row.instance_id}/{row.device_id}".encode():
+                    raise ValueError("invalid trace key")
+                _fields(row)
+            except (ValueError, DecodeError):
+                rejected += 1
+                continue
+            batch.records.append(row)
+        if rejected:
+            _LOG.warning("Timing storage rejected=%d partition=%s", rejected, partition)
+        if batch.records:
+            ack = await write(batch)
+            if len(ack.item_status) != len(batch.records) or any(
+                s not in {"stored", "duplicate"} for s in ack.item_status
+            ):
+                raise RuntimeError("unsettled timing write")
+        await consumer.commit({partition: items[-1].offset + 1})
+
+
+async def run_consumer(
+    backend: TDengineBackend, trace: ControlTrace, farms: set[str], service: str
+) -> None:
+    """诊断配置不完整时仅停用本消费者。"""
+    brokers = os.getenv("WIND_HUB_TRACE_KAFKA")
+    if not brokers:
+        return
+    farm = os.getenv("WIND_HUB_TRACE_FARM_ID", "")
+    try:
+        keys = {r: timing_key(r) for r in ROLES if os.getenv(f"WIND_HUB_TIMING_{r}_KEY")}
+        if farm not in farms or not keys or len(set(keys.values())) != len(keys):
+            raise ValueError("invalid timing scope")
+    except ValueError:
+        _LOG.error("Timing consumer disabled: invalid role keys or scope")
+        return
+
+    async def write(batch: pb.ControlBatch) -> pb.ArchiveAck:
+        return await backend.run_trace(trace.append, batch)
+
+    from aiokafka import AIOKafkaConsumer
+
+    errors = 0
+    while True:
+        try:
+            consumer = AIOKafkaConsumer(
+                TOPIC,
+                bootstrap_servers=brokers,
+                group_id=f"wh-trace-{service}-{farm}",
+                enable_auto_commit=False,
+                auto_offset_reset="earliest",
+                max_partition_fetch_bytes=2**20,
+            )
+            try:
+                await consumer.start()
+                while True:
+                    await consume_page(consumer, write, farm, keys)
+            finally:
+                async with asyncio.timeout(0.5):
+                    await consumer.stop()
+        except Exception as exc:
+            errors += 1
+            if not errors & (errors - 1):
+                _LOG.warning(
+                    "Timing consumer unavailable count=%d error=%s", errors, type(exc).__name__
+                )
+        await asyncio.sleep(2)

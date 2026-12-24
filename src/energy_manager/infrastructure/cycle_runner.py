@@ -375,7 +375,7 @@ class EnergyCycleRunner:
         selected = out.selected
         calculation = out.calculation
         candidate = out.allocation
-        if self._archive and out.marks:
+        if self._archive and self._archive.timing_enabled and out.marks:
             record_cycle(self._archive, out, self._engine.observed_slots, self._state_ns)
         if calculation is not None:
             packet = em.EnergyControlObservation(

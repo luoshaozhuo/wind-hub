@@ -1,0 +1,258 @@
+"""独立诊断传输。连接代次拥有自己的队列，发布前的失败不产生补发责任。"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import hmac
+import json
+import logging
+import os
+import re
+import time
+from collections import Counter, deque
+from dataclasses import dataclass
+from typing import Any
+from uuid import uuid4
+
+from nats.aio.client import Client
+from nats.js.client import JetStreamContext
+
+from contracts import storage_service_pb2 as pb
+
+_LOG = logging.getLogger(__name__)
+ROLES = ("COLLECTOR", "SINK", "EM", "COMMANDER", "GATEWAY", "GENERATOR")
+TOPIC = "control_trace"
+
+
+def component(value: str) -> str:
+    """只接受单个安全的主题分段。"""
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", value):
+        raise ValueError("invalid trace subject component")
+    return value
+
+
+def stream_name(farm: str) -> str:
+    """隔离不同风场的消费位点。"""
+    return "CONTROL_TRACE_" + component(farm)
+
+
+def subject(row: pb.ControlRecord) -> str:
+    """从记录身份生成精确主题，禁止通配及跨风场替换。"""
+    role = row.stage.removesuffix("_timing")
+    if role.upper() not in ROLES or row.stage != role.lower() + "_timing":
+        raise ValueError("invalid timing stage")
+    return f"wh.trace.{component(row.farm_id)}.{role}.{component(row.device_id)}"
+
+
+def timing_key(role: str) -> bytes:
+    """凭据只用于该角色的时序记录，不授予 RPC 权限。"""
+    key = os.getenv(f"WIND_HUB_TIMING_{role}_KEY", "")
+    if len(key) < 32 or not key.isascii() or not key.isprintable() or " " in key:
+        raise ValueError("invalid trace key")
+    if any(
+        key == value
+        for name, value in os.environ.items()
+        if name.startswith("WIND_HUB_") and name.endswith("_TOKEN")
+    ):
+        raise ValueError("trace key shared with service credential")
+    return key.encode()
+
+
+def decode(payload: bytes, farm: str, keys: dict[str, bytes] | None = None) -> pb.ControlRecord:
+    """中转校验范围，存储端另做强制验签。"""
+    if not 32 < len(payload) <= 8192:
+        raise ValueError("invalid timing size")
+    row = pb.ControlRecord.FromString(payload[32:])
+    subject(row)
+    if row.farm_id != farm or row.unit != "json" or not row.HasField("source_ns"):
+        raise ValueError("invalid timing scope")
+    if keys is not None:
+        key = keys.get(row.stage.removesuffix("_timing").upper())
+        if not key or not hmac.compare_digest(
+            payload[:32], hmac.digest(key, payload[32:], "sha256")
+        ):
+            raise ValueError("invalid timing signature")
+    return row
+
+
+async def quiet_error(error: Exception) -> None:
+    """由连接任务汇总故障，不在每次重连打印地址或令牌。"""
+
+
+@dataclass(frozen=True, slots=True)
+class Mark:
+    """入队后调用方不再修改本次事件字段。"""
+
+    device: str
+    signal: str
+    at: int
+    revision: str
+    cycle: str
+    request: str
+    command: str
+    detail: dict[str, Any]
+    received: int
+
+
+class TimingPublisher:
+    """队列与网络只服务诊断，调用者不等待连接、发送或清空。"""
+
+    def __init__(self, role: str, farm: str, mode: str) -> None:
+        self.role = role
+        self.farm = farm
+        self.mode = mode
+        self.instance = uuid4().hex
+        self.sequence = 0
+        self.confirmed = 0
+        self.loss: Counter[str] = Counter()
+        self._client: Client | None = None
+        self._queue: asyncio.Queue[Mark] = asyncio.Queue(1024)
+        self._recent: deque[Mark] = deque(maxlen=256)
+        self._until = 0.0
+        self._task: asyncio.Task[None] | None = None
+        self._key = b""
+
+    def start(self) -> bool:
+        """只有显式配置且有效的诊断发布端才启动后台任务。"""
+        url = os.getenv("WIND_HUB_TRACE_NATS", "")
+        if self.mode == "off" or not url or self._task:
+            return False
+        try:
+            component(self.farm)
+            self._key = timing_key(self.role)
+        except ValueError:
+            _LOG.warning("Timing disabled: invalid scope or credential role=%s", self.role)
+            return False
+        self._task = asyncio.create_task(self._run(url), name="timing-publisher")
+        return True
+
+    def offer(self, item: Mark, verbose: bool, abnormal: bool) -> None:
+        """只入队，不做网络 I/O、编码或持久化。"""
+        if self._client is None or not self._client.is_connected:
+            self.loss["offline"] += 1
+            return
+        if self.mode == "incident":
+            if abnormal:
+                self._until = time.monotonic() + 5
+                while self._recent and self._queue.qsize() < self._queue.maxsize - 1:
+                    self._queue.put_nowait(self._recent.popleft())
+                self.loss["full"] += len(self._recent)
+                self._recent.clear()
+            elif verbose and time.monotonic() > self._until:
+                self._recent.append(item)
+                return
+        try:
+            self._queue.put_nowait(item)
+        except asyncio.QueueFull:
+            self.loss["full"] += 1
+
+    def _discard(self, reason: str) -> None:
+        self._client = None
+        self.loss[reason] += self._queue.qsize()
+        self._queue = asyncio.Queue(1024)
+        self._recent.clear()
+        self._until = 0
+
+    def _encode(self, item: Mark) -> tuple[str, bytes]:
+        value = json.dumps(item.detail, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        if len(value.encode()) > 4000:
+            raise ValueError("oversize diagnostic")
+        n = self.sequence + 1
+        row = pb.ControlRecord(
+            farm_id=self.farm,
+            device_id=item.device,
+            instance_id=self.instance,
+            stage=self.role.lower() + "_timing",
+            source_ns=item.at,
+            received_ns=item.received,
+            seq=n,
+            clock_source="UTC",
+            sync_quality="UNKNOWN",
+            resolution_ns=1000,
+            config_hash=item.revision,
+            cycle_id=item.cycle,
+            request_id=item.request,
+            command_id=item.command,
+            signal_id=item.signal,
+            unit="json",
+            quality="GOOD",
+            evidence_id=hashlib.sha256(f"{self.instance}:{n}:{item.signal}".encode()).hexdigest(),
+        )
+        row.value.value_text = value
+        topic = subject(row)
+        data = row.SerializeToString(deterministic=True)
+        if len(data) > 8160:
+            raise ValueError("oversize diagnostic")
+        self.sequence = n
+        return topic, hmac.digest(self._key, data, "sha256") + data
+
+    async def _send(self, js: JetStreamContext, item: Mark) -> None:
+        try:
+            topic, data = self._encode(item)
+        except (ValueError, TypeError, OverflowError, RecursionError):
+            self.loss["encoding"] += 1
+            return
+        try:
+            async with asyncio.timeout(0.25):
+                ack = await js.publish(topic, data, timeout=0.2, stream=stream_name(self.farm))
+                if ack.stream != stream_name(self.farm):
+                    raise ValueError("unexpected timing stream")
+        except (Exception, asyncio.CancelledError):
+            self.loss["unconfirmed"] += 1
+            raise
+        self.confirmed += 1
+
+    async def _run(self, url: str) -> None:
+        while True:
+            client = Client()
+            try:
+                async with asyncio.timeout(2):
+                    await client.connect(
+                        url,
+                        allow_reconnect=False,
+                        connect_timeout=1,
+                        error_cb=quiet_error,
+                        ping_interval=2,
+                        max_outstanding_pings=1,
+                        pending_size=131072,
+                    )
+                js = client.jetstream()
+                self._client = client
+                while client.is_connected:
+                    try:
+                        item = await asyncio.wait_for(self._queue.get(), timeout=0.25)
+                    except TimeoutError:
+                        continue
+                    if not client.is_connected:
+                        self.loss["offline"] += 1
+                        break
+                    await self._send(js, item)
+            except Exception:
+                self.loss["connection_errors"] += 1
+            finally:
+                self._discard("disconnected")
+                try:
+                    async with asyncio.timeout(0.25):
+                        await client.close()
+                except Exception:
+                    self.loss["close_errors"] += 1
+            await asyncio.sleep(1)
+
+    async def close(self) -> None:
+        """取消连接代次，绝不等待排空。"""
+        if self._task is None:
+            return
+        self._discard("shutdown")
+        self._task.cancel()
+        await asyncio.wait({self._task}, timeout=0.35)
+        self._task = None
+        _LOG.info(
+            "Timing final role=%s instance=%s attempted=%d confirmed=%d dropped=%d counters=%s",
+            self.role,
+            self.instance,
+            self.sequence,
+            self.confirmed,
+            sum(v for k, v in self.loss.items() if not k.endswith("_errors")),
+            dict(self.loss),
+        )

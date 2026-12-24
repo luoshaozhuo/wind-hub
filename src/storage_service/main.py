@@ -38,6 +38,7 @@ from storage_service.infrastructure.adapters.inbound.grpc_server import (
     AuthorizationPolicy,
     StorageServicer,
 )
+from storage_service.infrastructure.adapters.inbound.timing_consumer import run_consumer
 from storage_service.infrastructure.adapters.outbound.kafka_consumer import KafkaStorageConsumer
 from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
 from storage_service.infrastructure.adapters.outbound.tdengine_backend import TDengineBackend
@@ -274,24 +275,22 @@ async def serve() -> None:
                     ("grpc.max_send_message_length", 4 * 1024 * 1024),
                 ],
             )
-            storage_service_pb2_grpc.add_StorageServiceServicer_to_server(
-                StorageServicer(
-                    backend=backend,
-                    trace_periods=periods,
-                    config=config,
-                    metadata=metadata,
-                    wide_query=query,
-                    wide_aggregation=aggregate,
-                    grouped_query=grouped,
-                    jobs=tasks,
-                    point_tables=resolver,
-                    consumer=consumer,
-                    cursor_secret=secret,
-                    config_status=lambda: ("RECOVERING" if consumer.recovering else "READY"),
-                    metrics=metrics,
-                ),
-                server,
+            storage_rpc = StorageServicer(
+                backend=backend,
+                trace_periods=periods,
+                config=config,
+                metadata=metadata,
+                wide_query=query,
+                wide_aggregation=aggregate,
+                grouped_query=grouped,
+                jobs=tasks,
+                point_tables=resolver,
+                consumer=consumer,
+                cursor_secret=secret,
+                config_status=lambda: ("RECOVERING" if consumer.recovering else "READY"),
+                metrics=metrics,
             )
+            storage_service_pb2_grpc.add_StorageServiceServicer_to_server(storage_rpc, server)
             common_pb2_grpc.add_CommonServiceServicer_to_server(
                 StorageCommonService(
                     bootstrap.service_id,
@@ -311,6 +310,12 @@ async def serve() -> None:
             if server.add_insecure_port(bind_endpoint) == 0:
                 raise RuntimeError("Storage management gRPC bind failed")
             await consumer.start()
+            timing = asyncio.create_task(
+                run_consumer(
+                    backend, storage_rpc.trace, set(config.allowed_wind_farms), config.service_id
+                ),
+                name="timing-consumer",
+            )
             server_started = False
             ingestion_task: asyncio.Task[None] | None = None
             waiter: asyncio.Task[bool] | None = None
@@ -328,6 +333,7 @@ async def serve() -> None:
                     await waiter
             finally:
                 stop.set()
+                timing.cancel()
                 consumer.request_stop()
                 if server_started:
                     await server.stop(grace=3)
@@ -348,6 +354,7 @@ async def serve() -> None:
                 else:
                     await consumer.stop()
                 await tasks.close()
+                await asyncio.wait({timing}, timeout=0.1)
         finally:
             await backend.close()
 

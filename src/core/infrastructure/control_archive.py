@@ -4,11 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import json
 import logging
 import os
 import time
-from collections import deque
 from typing import Any
 from uuid import uuid4
 
@@ -17,6 +15,7 @@ import grpc
 from contracts import storage_service_pb2 as pb
 from contracts import storage_service_pb2_grpc as rpc
 from core.infrastructure.service_endpoint import validate_service_endpoint
+from core.infrastructure.timing_stream import Mark, TimingPublisher
 
 _LOG = logging.getLogger(__name__)
 
@@ -28,17 +27,22 @@ class ControlArchive:
         self.role = role
         self.mode = os.getenv("WIND_HUB_TRACE_MODE", "basic")
         if self.mode not in ("basic", "full", "incident", "off"):
-            raise ValueError("invalid trace mode")
-        self._recent: deque[dict[str, Any]] = deque(maxlen=256)
-        self._until = 0.0
+            _LOG.warning("Unknown diagnostic mode, timing disabled")
+            self.mode = "off"
+        self.diagnostics = TimingPublisher(role, farm, self.mode)
+        self._enabled = False
         self.farm = farm
         self.instance = uuid4().hex
         self.sequence = 0
         self.dropped = 0
         self.confirmed = 0
         self._audit_ack = os.getenv("WIND_HUB_TRACE_LOG_ACK") == "1"
-        self._endpoint = os.getenv("WIND_HUB_TRACE_ENDPOINT", "")
-        self._token = os.getenv(f"WIND_HUB_STORAGE_{role}_TOKEN", "")
+        self._endpoint = (
+            os.getenv("WIND_HUB_TRACE_ENDPOINT", "") if role in {"EM", "COMMANDER"} else ""
+        )
+        self._token = (
+            os.getenv(f"WIND_HUB_STORAGE_{role}_TOKEN", "") if role in {"EM", "COMMANDER"} else ""
+        )
         self._queue: asyncio.Queue[pb.ControlRecord] = asyncio.Queue(4096)
         self._task: asyncio.Task[None] | None = None
         if self._endpoint or self._token:
@@ -50,10 +54,16 @@ class ControlArchive:
         """启用时在控制循环之外启动唯一发送任务。"""
         if self._endpoint and self._task is None:
             self._task = asyncio.create_task(self._run(), name="control-archive")
-            if self.mode != "off":
-                _active[asyncio.get_running_loop(), self.role] = self
+        if self.diagnostics.start():
+            self._enabled = True
+            _active[asyncio.get_running_loop(), self.role] = self
         elif not self._endpoint:
             _LOG.info("Control archive disabled for instance %s", self.instance)
+
+    @property
+    def timing_enabled(self) -> bool:
+        """使上游可跳过关闭状态下的详细输入组装。"""
+        return self._enabled
 
     def timing(
         self,
@@ -69,40 +79,16 @@ class ControlArchive:
         verbose: bool = False,
         abnormal: bool = False,
     ) -> None:
-        """记录一组同批时标。诊断拥塞时预留至少一半队列给原有业务证据。"""
-        if self._task is None or self.mode == "off" or (verbose and self.mode == "basic"):
+        """只提交当前阶段的字段快照，所有编码与传输在后台执行。"""
+        if not self._enabled or (verbose and self.mode == "basic"):
             return
-        try:
-            value = json.dumps(detail, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-            if len(value.encode()) > 4000 or self._queue.qsize() >= self._queue.maxsize // 2:
-                self.dropped += 1
-                if self.dropped & (self.dropped - 1) == 0:
-                    _LOG.warning("Timing gap instance=%s dropped=%d", self.instance, self.dropped)
-                return
-            item: dict[str, Any] = {
-                "device": device,
-                "stage": self.role.lower() + "_timing",
-                "signal": signal,
-                "value": value,
-                "source_ns": at,
-                "unit": "json",
-                "revision": revision,
-                "cycle": cycle,
-                "request": request,
-                "command": command,
-            }
-            if self.mode == "incident":
-                if abnormal:
-                    self._until = time.monotonic() + 5
-                    while self._recent and self._queue.qsize() < self._queue.maxsize // 2:
-                        self.offer(**self._recent.popleft())
-                elif verbose and time.monotonic() > self._until:
-                    self._recent.append(item)
-                    return
-            self.offer(**item)
-        except (ValueError, TypeError, OverflowError):
-            self.dropped += 1
-            _LOG.warning("Timing encoding gap instance=%s", self.instance)
+        self.diagnostics.offer(
+            Mark(
+                device, signal, at, revision, cycle, request, command, detail.copy(), time.time_ns()
+            ),
+            verbose,
+            abnormal,
+        )
 
     def offer(
         self,
@@ -241,12 +227,13 @@ class ControlArchive:
 
     async def close(self) -> None:
         """Bound shutdown even when the archive is unreachable."""
-        if self._task is None:
-            return
         key = (asyncio.get_running_loop(), self.role)
         if _active.get(key) is self:
             del _active[key]
-        self._recent.clear()
+        self._enabled = False
+        await self.diagnostics.close()
+        if self._task is None:
+            return
         try:
             await asyncio.wait_for(self._queue.join(), timeout=5)
         except TimeoutError:
@@ -280,11 +267,9 @@ def timing_sink(role: str) -> ControlArchive | None:
 
 def start_timing(role: str, farm: str = "") -> ControlArchive | None:
     """仅对显式配置独立生产者凭据的适配器打开追溯。"""
-    if not os.getenv(f"WIND_HUB_STORAGE_{role}_TOKEN") or os.getenv("WIND_HUB_TRACE_MODE") == "off":
+    if not os.getenv("WIND_HUB_TRACE_NATS") or os.getenv("WIND_HUB_TRACE_MODE") == "off":
         return None
-    scope = farm or os.environ["WIND_HUB_TRACE_FARM_ID"]
-    if not scope or scope == "*":
-        raise ValueError("invalid timing farm")
+    scope = farm or os.getenv("WIND_HUB_TRACE_FARM_ID", "")
     archive = ControlArchive(role, scope)
     archive.start()
-    return archive
+    return archive if archive._enabled else None
