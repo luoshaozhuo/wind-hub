@@ -251,6 +251,11 @@ class SinkRuntime:
                 "new_hash": new_hash,
                 "offset": offset,
             }
+            if deadline is not None:
+                # 子进程与本机主进程共用单调时钟。保留一秒报告未决并自主退出。
+                request["drain_until"] = (
+                    time.monotonic() + deadline - asyncio.get_running_loop().time() - 1.0
+                )
             encoded = json.dumps(request, separators=(",", ":")).encode()
             if len(encoded) > MAX_IPC_FRAME_BYTES:
                 raise ValueError("Sink IPC command exceeds frame budget")

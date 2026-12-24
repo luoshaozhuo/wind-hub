@@ -152,6 +152,23 @@ class SinkDataWorker:
             raise
         self._started = True
 
+    async def drain_reliable(self, marker: Path, deadline: float) -> None:
+        """停拉、原子保全整窗，再等待原任务。超期交回进程边界，不生成 clean 回执。"""
+        records = [row for runtime in self._reliable.values() for row in runtime.stop_window()]
+        snapshot = await asyncio.to_thread(save_window, marker, records)
+        tasks = {r._task for r in self._reliable.values() if r._task is not None}
+        if tasks:
+            _, pending = await asyncio.wait(tasks, timeout=max(0.0, deadline - time.monotonic()))
+            if pending:
+                self._shutdown_failed = True
+                raise RuntimeError(
+                    f"UNSETTLED: {len(pending)} reliable runners pending, "
+                    f"{len(records)} candidate records retained, operator review required"
+                )
+        await self.stop()
+        # 只有所有原生句柄已安全关闭才可撤销临时清单。
+        await asyncio.to_thread(snapshot.unlink)
+
     async def stop(self) -> None:
         failures: list[Exception] = []
         if self._realtime is not None:
@@ -402,17 +419,10 @@ async def _worker_loop(
                     worker.repin_hash(str(request.get("new_hash", "")))
                     result = worker.status()
                 elif command == "SHUTDOWN":
-                    pending = None
                     if marker:
-                        records = [
-                            row
-                            for runtime in worker._reliable.values()
-                            for row in runtime.stop_window()
-                        ]
-                        pending = await asyncio.to_thread(save_window, marker, records)
-                    await worker.stop()
-                    if pending:
-                        await asyncio.to_thread(pending.unlink)
+                        await worker.drain_reliable(marker, float(request["drain_until"]))
+                    else:
+                        await worker.stop()
                     _send(connection, {"request_id": request_id, "ok": True})
                     return
                 else:

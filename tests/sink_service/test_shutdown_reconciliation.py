@@ -101,3 +101,48 @@ async def test_blocked_reliable_does_not_withhold_realtime_shutdown():
     assert str(caught.value.exceptions[0]) == "unknown native outcome"
     assert runtime.journal.unsafe_roles == {"reliable"}
     runtime.journal.release_fence.assert_called_once_with("realtime")
+
+
+@pytest.mark.parametrize("blocked", [True, False])
+async def test_drain_preserves_owner_until_native_settlement(tmp_path, blocked):
+    import time
+    from unittest.mock import AsyncMock
+    from uuid import uuid4
+
+    from sink_service.infrastructure.worker_process import SinkDataWorker
+
+    marker = tmp_path / "reliable.owner"
+    token = uuid4().hex
+    marker.write_text(
+        json.dumps(
+            {
+                "role": "reliable",
+                "phase": "active",
+                "token": token,
+                "service_id": "s",
+                "config_hash": "a" * 64,
+            }
+        )
+    )
+    pending = tmp_path / f"{token}.pending.json"
+    worker = object.__new__(SinkDataWorker)
+    gate = asyncio.Event()
+    task = asyncio.create_task(gate.wait())
+    worker._reliable = {"x": SimpleNamespace(_task=task, stop_window=lambda: [{"sequence": 7}])}
+    worker.stop = AsyncMock()
+    try:
+        if blocked:
+            with pytest.raises(RuntimeError, match="UNSETTLED"):
+                await worker.drain_reliable(marker, time.monotonic())
+            worker.stop.assert_not_awaited()
+            assert worker._shutdown_failed and not task.done()
+            assert json.loads(pending.read_bytes())["records"] == [{"sequence": 7}]
+            assert json.loads(marker.read_bytes())["phase"] == "active"
+        else:
+            gate.set()
+            await worker.drain_reliable(marker, time.monotonic() + 2)
+            worker.stop.assert_awaited_once()
+            assert not pending.exists()
+    finally:
+        gate.set()
+        await task

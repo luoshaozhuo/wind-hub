@@ -392,7 +392,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
     def stop_window(self) -> list[dict[str, Any]]:
         """与当前事件循环同步冻结接纳，仅保存未完成源确认的候选记录。"""
         self._stop.set()
-        pending = {id(item): item for item in self._window if item.payload and not item.finished}
+        pending = {id(item): item for item in self._window if item.submitted and not item.finished}
         pending.update((id(item), item) for item in self._unresolved)
         return [self._identity(item.message, item.payload) for item in pending.values()]
 

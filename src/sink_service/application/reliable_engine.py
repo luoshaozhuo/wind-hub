@@ -27,6 +27,7 @@ class _Source:
     """仅在当前拉取批次内保留源责任和对应的 Kafka 位置。"""
 
     message: ReliableMessagePort
+    submitted: bool = False
     payload: bytes = b""
     sample_id: str = ""
     device_id: str = ""
@@ -211,6 +212,10 @@ class ReliableDeliveryEngine:
         """按设备提交完整序列。超时只报告 UNKNOWN，不取消仍持有设备的原生写入。"""
         started = time.monotonic()
         try:
+            if self._stop.is_set():
+                return
+            for item in items:
+                item.submitted = True
             task = asyncio.create_task(
                 self._adapter.write_encoded_batch(
                     tuple(item.payload for item in items), key=key, stripe=stripe
@@ -245,6 +250,8 @@ class ReliableDeliveryEngine:
         except Exception as exc:
             for item in items:
                 item.error = f"Kafka write failed: {exc}"
+                if item.submitted:
+                    self._unresolved.append(item)
             return
         finally:
             self.reliable_write_seconds_total += time.monotonic() - started
