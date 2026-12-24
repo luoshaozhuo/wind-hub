@@ -1,0 +1,83 @@
+"""分层只读采时，记录原始三钟。只诊断，不改变运行时钟或采样判据。"""
+
+import argparse
+import csv
+import json
+import time
+from pathlib import Path
+
+
+def capture(path: Path, seconds: int) -> None:
+    """单调钟定长观测，独占新文件，缺失原始单调钟时留空。"""
+    if seconds < 180:
+        raise ValueError("minimum observation is 180 seconds")
+    raw = getattr(time, "CLOCK_MONOTONIC_RAW", None)
+    with path.open("x", encoding="ascii", newline="", buffering=1) as stream:
+        writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
+        writer.writerow(["wall_ns", "monotonic_ns", "raw_ns"])
+        start = time.monotonic_ns()
+        while True:
+            wall = time.time_ns()
+            mono = time.monotonic_ns()
+            writer.writerow([wall, mono, time.clock_gettime_ns(raw) if raw is not None else None])
+            if mono - start >= seconds * 10**9:
+                break
+            time.sleep(0.1)
+
+
+def diagnose(path: Path) -> dict[str, object]:
+    """输出完整跳变区间；100 ms 为诊断标记，不能替代逐槽验收。"""
+    with path.open(encoding="ascii") as stream:
+        rows = [
+            (int(x["wall_ns"]), int(x["monotonic_ns"]), int(x["raw_ns"]) if x["raw_ns"] else None)
+            for x in csv.DictReader(stream, delimiter="\t")
+        ]
+    if len(rows) < 2:
+        raise ValueError("incomplete clock evidence")
+    jumps = []
+    stalls = []
+    for i, (a, b) in enumerate(zip(rows, rows[1:], strict=False), 1):
+        delta = b[1] - a[1]
+        if (
+            delta <= 0
+            or (a[2] is None) != (b[2] is None)
+            or (a[2] is not None and b[2] is not None and b[2] <= a[2])
+        ):
+            raise ValueError("invalid clock chronology")
+        if delta > 300_000_000:
+            stalls.append(i)
+        skew = b[0] - a[0] - delta
+        if abs(skew) >= 100_000_000:
+            jumps.append([a[0], b[0], delta, skew])
+    m = rows[-1][1] - rows[0][1]
+    w = rows[-1][0] - rows[0][0]
+    first, last = rows[0][2], rows[-1][2]
+    r = last - first if last is not None and first is not None else None
+    return {
+        "samples": len(rows),
+        "wall_ns": w,
+        "mono_ns": m,
+        "raw_ns": r,
+        "jumps": jumps,
+        "stalls": stalls,
+        "review_required": bool(
+            jumps
+            or stalls
+            or m < 180_000_000_000
+            or abs(w - m) >= 100_000_000
+            or r is None
+            or abs(m - r) >= 100_000_000
+        ),
+    }
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("path", type=Path)
+    parser.add_argument("--seconds", type=int)
+    args = parser.parse_args()
+    if args.seconds is not None:
+        capture(args.path, args.seconds)
+    report = diagnose(args.path)
+    print(json.dumps(report))
+    raise SystemExit(2 if report["review_required"] else 0)

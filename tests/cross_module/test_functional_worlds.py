@@ -607,3 +607,40 @@ def test_functional_world_keeps_reliable_ack_evidence(service: str) -> None:
     overlay = Path(__file__).parents[1] / "support" / "functional.compose.yaml"
     env = yaml.safe_load(overlay.read_text())["services"][service]["environment"]
     assert env.get("WIND_HUB_TRACE_LOG_ACK") == "1"
+
+
+def test_feedback_state_is_independent_of_success() -> None:
+    from tests.support.functional_feedback import feedback_state
+
+    sent = "2026-12-24T00:00:00Z"
+    timeout = {"state": "SUCCEEDED", "feedback_state": "TIMEOUT"}
+    confirmed = {
+        "state": "SUCCEEDED",
+        "feedback_state": "CONFIRMED",
+        "feedback_value": 1.0,
+        "feedback_at": "2026-12-24T00:00:00.10Z",
+    }
+    assert feedback_state([timeout], sent, 1) == "TIMEOUT"
+    assert feedback_state([confirmed], sent, 1) == "CONFIRMED"
+    assert feedback_state([confirmed], sent, 2) == "INVALID"
+    assert feedback_state([confirmed, timeout], sent, 1) == "CONFLICT"
+    assert feedback_state([], sent, 1) == "MISSING"
+    assert (
+        feedback_state([{**confirmed, "feedback_at": "2026-12-24T00:00:01.01Z"}], sent, 1)
+        == "INVALID"
+    )
+
+
+def test_clock_step_and_rate_are_separate(tmp_path: Path) -> None:
+    from tests.support.functional_clock import diagnose
+
+    path = tmp_path / "clock.tsv"
+    header = "wall_ns\tmonotonic_ns\traw_ns\n"
+    rows = [f"{i*100000000}\t{i*100000000}\t{i*100000000}\n" for i in range(1801)]
+    path.write_text(header + "".join(rows))
+    assert not diagnose(path)["review_required"]
+    path.write_text(header + "".join(rows[:-1]) + "182225617000\t180000000000\t180011249000\n")
+    assert len(diagnose(path)["jumps"]) == 1
+    path.write_text(header + "".join(rows[:-1]) + "180000000000\t180000000000\t200000000000\n")
+    result = diagnose(path)
+    assert result["review_required"] and not result["jumps"]
