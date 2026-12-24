@@ -164,3 +164,42 @@ def test_timing_revision_fits_storage_without_losing_identity(
     assert row.config_hash == digest
     assert json.loads(row.value.value_text) == {"T02": "100", field: prefix + digest}
     assert mark.detail == {"T02": "100"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "role,first,last",
+    [
+        ("COLLECTOR", "event", "publish"),
+        ("COLLECTOR", "read", "publish"),
+        ("SINK", "receive", "redis_write"),
+    ],
+)
+async def test_stage_pair_limited_to_batch_and_connection(role: str, first: str, last: str) -> None:
+    import asyncio
+    from unittest.mock import MagicMock
+
+    publisher = TimingPublisher(role, "farm", "full")
+    publisher._client = MagicMock(is_connected=True)
+
+    def send(signal: str, batch: str) -> None:
+        publisher.offer(
+            Mark("d", signal, 100, "r", batch, "", "", {"mode": "realtime", signal: "1"}, 101),
+            True,
+            False,
+        )
+
+    send(first, "a")
+    send(first, "b")
+    send(last, "a")
+    assert publisher._queue.qsize() == 1
+    pair = publisher._queue.get_nowait()
+    assert pair.cycle == "a" and pair.detail[first] == pair.detail[last] == "1"
+    await asyncio.sleep(0.08)
+    assert publisher._queue.get_nowait().cycle == "b"
+    send(first, "c")
+    publisher._discard("disconnected")
+    assert publisher.loss["disconnected"] == 1
+    publisher._client = MagicMock(is_connected=True)
+    send(last, "c")
+    assert first not in publisher._queue.get_nowait().detail

@@ -14,7 +14,7 @@ from typing import Literal
 import nats
 from nats.aio.client import Client
 
-from collector.application.acquisition import read_timing
+from collector.application.acquisition import event_timing, read_timing
 from collector.application.batch_builder import BatchBuilder
 from collector.application.telemetry import CollectorTelemetry
 from collector.infrastructure.adapters.outbound.reliable_outbox import ReliableOutbox
@@ -301,7 +301,25 @@ class CollectorPublisher:
             # Invalid samples must not be reported as an accepted acquisition
             # batch. The owning task reports the failure and can recover.
             raise ValueError(f"acquisition batch rejected: {exc}") from exc
-        if self._timing and (clock := read_timing.get()):
+        if self._timing and (entered := event_timing.get()):
+            end = time.time_ns()
+            for batch in batches:
+                if batch.wind_farm_id == self._timing.farm:
+                    self._timing.timing(
+                        device=device_id,
+                        signal="event",
+                        at=entered,
+                        cycle=batch.batch_id,
+                        revision=device_config_id,
+                        verbose=True,
+                        detail={
+                            "callback_ns": str(entered),
+                            "T04": str(end),
+                            "mode": self._delivery,
+                            "count": len(batch.samples),
+                        },
+                    )
+        elif self._timing and (clock := read_timing.get()):
             end = time.time_ns()
             for batch in batches:
                 if batch.wind_farm_id == self._timing.farm:

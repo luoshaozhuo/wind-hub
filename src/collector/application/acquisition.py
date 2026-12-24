@@ -35,6 +35,7 @@ from .telemetry import CollectorTelemetry
 T = TypeVar("T")
 
 logger = logging.getLogger(__name__)
+event_timing: ContextVar[int | None] = ContextVar("event_timing", default=None)
 read_timing: ContextVar[tuple[int, int, int, int, int] | None] = ContextVar(
     "read_timing", default=None
 )
@@ -289,7 +290,7 @@ class DeviceWorker:
             if ProtocolCapability.SUBSCRIBE not in caps:
                 raise ValueError("driver does not support native subscriptions")
             subscription = self.driver.subscribe(
-                point_ids, self._on_samples, interval=self.plan.interval
+                point_ids, self._on_event, interval=self.plan.interval
             )
             self._subscription = subscription
             # Session establishment is protocol I/O too: an unbounded handshake
@@ -299,7 +300,7 @@ class DeviceWorker:
             if ProtocolCapability.LISTEN not in caps:
                 raise ValueError("driver does not support native listening")
             self._listener = await self._bounded(
-                self.driver.listen(point_ids, self._on_samples), self.connect_timeout
+                self.driver.listen(point_ids, self._on_event), self.connect_timeout
             )
         else:
             raise ValueError(f"unsupported acquisition mode: {mode}")
@@ -319,6 +320,14 @@ class DeviceWorker:
                 )
             self._recovery_started = None
         self.actual_state = "RUNNING"
+
+    async def _on_event(self, samples: tuple[ProtocolSample, ...]) -> None:
+        """记录驱动回调入口，不能将它当作主动读取或设备时刻。"""
+        token = event_timing.set(time.time_ns())
+        try:
+            await self._on_samples(samples)
+        finally:
+            event_timing.reset(token)
 
     async def _on_samples(
         self, samples: tuple[ProtocolSample, ...], *, sample_time: datetime | None = None

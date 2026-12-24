@@ -11,7 +11,7 @@ import os
 import re
 import time
 from collections import Counter, deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 from uuid import uuid4
 
@@ -112,6 +112,7 @@ class TimingPublisher:
         self._until = 0.0
         self._task: asyncio.Task[None] | None = None
         self._key = b""
+        self._pending: dict[tuple[str, str], tuple[Mark, asyncio.TimerHandle]] = {}
 
     def start(self) -> bool:
         """只有显式配置且有效的诊断发布端才启动后台任务。"""
@@ -142,6 +143,40 @@ class TimingPublisher:
             elif verbose and time.monotonic() > self._until:
                 self._recent.append(item)
                 return
+        if self.role in {"COLLECTOR", "SINK"} and item.cycle:
+            key = (item.device, item.cycle)
+            first = (self.role == "SINK" and item.signal == "receive") or (
+                self.role == "COLLECTOR"
+                and item.signal in {"read", "event"}
+                and item.detail.get("mode") == "realtime"
+            )
+            if first and not abnormal and key not in self._pending and len(self._pending) < 256:
+                handle = asyncio.get_running_loop().call_later(0.05, self._expire, key)
+                self._pending[key] = item, handle
+                return
+            if item.signal == ("publish" if self.role == "COLLECTOR" else "redis_write"):
+                pending = self._pending.pop(key, None)
+                if pending:
+                    start, timer = pending
+                    timer.cancel()
+                    if self.role == "COLLECTOR" and start.revision != item.revision:
+                        self._enqueue(start)
+                    else:
+                        detail = {**start.detail, **item.detail}
+                        if self.role == "SINK":
+                            detail["device_config_id"] = start.revision
+                        item = replace(item, detail=detail)
+        self._enqueue(item)
+
+    def _expire(self, key: tuple[str, str]) -> None:
+        """写入未发生或超过归并窗口时，独立发出已观察阶段。"""
+        start, _ = self._pending.pop(key)
+        if self._client is None or not self._client.is_connected:
+            self.loss["offline"] += 1
+            return
+        self._enqueue(start)
+
+    def _enqueue(self, item: Mark) -> None:
         try:
             self._queue.put_nowait(item)
         except asyncio.QueueFull:
@@ -149,7 +184,10 @@ class TimingPublisher:
 
     def _discard(self, reason: str) -> None:
         self._client = None
-        self.loss[reason] += self._queue.qsize()
+        self.loss[reason] += self._queue.qsize() + len(self._pending)
+        for _, timer in self._pending.values():
+            timer.cancel()
+        self._pending.clear()
         self._queue = asyncio.Queue(1024)
         self._recent.clear()
         self._until = 0
