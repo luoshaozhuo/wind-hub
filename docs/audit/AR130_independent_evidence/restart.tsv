@@ -1,0 +1,3 @@
+source 4713 unique 4713 PubAck True durable exact ACK sets [('wh_b3266eb64778b9cf4a8c5f80cffdff12aaa3', 4713, True), ('wh_82eec1fc023a5a3cb8d3980685d8564bd2fb', 4713, True), ('wh_c29a96a1d5cba6cca53fe1aad7d34f048873', 4713, True)]
+kafka 14139 records 14139 unchanged 4920 source equals kafka True
+Counter({(('windhub-evaluation', 'business'), ('windhub-history', 'business'), ('windhub-history', 'protocol')): 4713})

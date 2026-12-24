@@ -1,0 +1,20 @@
+set -ex
+docker inspect --format '{{.Id}} {{json .Mounts}}' "$n"
+docker logs "$n" 2>&1|grep -E 'log.dirs =|metadata.log.dir ='
+docker exec -i "$n" bash -s "$1" <<'K'
+set -ex
+cd /opt/kafka/bin
+id
+test -w /var/lib/kafka/data
+cat /var/lib/kafka/data/meta.properties
+b='--bootstrap-server kafka:9092'
+if [ "$1" = before ];then
+./kafka-topics.sh $b --create --topic ar130 --partitions 3 --replication-factor 1
+seq 1 60|sed 's/^/ropjd9-/'|./kafka-console-producer.sh $b --topic ar130 --producer-property partitioner.class=org.apache.kafka.clients.producer.RoundRobinPartitioner
+./kafka-consumer-groups.sh $b --group audit --topic ar130 --reset-offsets --to-latest --execute
+fi
+./kafka-topics.sh $b --describe --topic ar130
+./kafka-consumer-groups.sh $b --group audit --describe
+./kafka-console-consumer.sh $b --topic ar130 --from-beginning --max-messages 60 --timeout-ms 10000 --property print.partition=true --property print.offset=true|sort
+cat /sys/fs/cgroup/memory.events
+K

@@ -1,0 +1,11 @@
+export D=$d/tools AR120_TRACE_ALL=1
+source "$D/check"
+for w in B6 A; do
+ p=$d/$(head -1 "$d/$w"|cut -d' ' -f1)
+ scene=$(head -1 "$d/$w"|cut -d' ' -f2)
+ set -- "$p"/{commander,collector-realtime,collector-reliable,data-generator,gateway-g2,sink}.stream
+ if [ "$w" = B6 ];then set -- "$@" "$p/energy-manager.stream";else set -- "$@" "$p/gateway-g1.stream";fi
+ record valid$w python -m tests.support.functional_archive verify "$scene" "$p/trace" "$@"
+done
+(cd docs/audit; for v in 120 110 100 91;do sha256sum -c AR${v}_independent_evidence/sha256.txt;done) >$e/legacy-check.log 2>&1
+sha256sum docs/audit/AR{120,110,100,91}_functional.txt docs/audit/AR120_preflight.txt docs/audit/AR119_validation.txt docs/design/*.md >$e/docs.sha256

@@ -1,0 +1,3 @@
+[{"Type":"bind","Source":"/tmp/ar130.ropJD9/tools/n6/dcems/data.json","Destination":"/app/data.json","Mode":"ro","RW":false,"Propagation":"rprivate"}]
+7e443fe1d33f6a59d212f9bf442beccaa0570257b73c5fa6358a4c0a8824f998  /tmp/ar130.ropJD9/mounted
+7e443fe1d33f6a59d212f9bf442beccaa0570257b73c5fa6358a4c0a8824f998  /tmp/ar130.ropJD9/tools/n6/dcems/data.json

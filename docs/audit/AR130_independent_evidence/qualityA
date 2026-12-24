@@ -1,0 +1,18 @@
+CAPTURE 1798112170901938047 780
+JEND 39930
+KEND
+END 1798113038377940906
+WINDOW_US 1798112183701302 1798112783701302 600000000
+WTG_I104_SIM 3 5399 [100033, 100903, 101542, 2387585] Counter({(5399, 0, 0, 0): 3})
+WTG_ADS_SIM 3 5399 [100004, 102153, 102827, 2387966] Counter({(5399, 0, 0, 0): 3})
+BESS_SIM01 20 5399 [100001, 100416, 100756, 2387942] Counter({(5399, 0, 0, 0): 20})
+GRID_SIM01 15 5399 [100000, 100410, 100790, 2388246] Counter({(5399, 0, 0, 0): 15})
+PPC_SIM01 20 5399 [99997, 100414, 100793, 2388487] Counter({(5399, 0, 0, 0): 20})
+PV_SIM01 16 5399 [100001, 100416, 100792, 2388519] Counter({(5399, 0, 0, 0): 16})
+WTG_SIM01 81 5399 [100000, 100411, 100805, 2388243] Counter({(5399, 0, 0, 0): 81})
+BATCH Counter({(1, 3, 3, 1, 3, 1, 1, 1, 3, 3): 37793})
+select count(*),count(distinct i),count(distinct b),max(i) from j [(39930, 39930, 39930, 39930)]
+select count(*) from k left join j using(b) where j.i is null [(0,)]
+select count(*) from (select 1 from k group by topic,p,o having count(*)<>1) [(0,)]
+select count(*) from k where t>=? and t<? [(113379,)]
+select c,count(*),max(n) from ack group by c [('wh_82eec1fc023a5a3cb8d3980685d8564bd2fb', 39930, 1), ('wh_b3266eb64778b9cf4a8c5f80cffdff12aaa3', 39930, 1), ('wh_c29a96a1d5cba6cca53fe1aad7d34f048873', 39930, 1)]

@@ -1,0 +1,95 @@
+key	AR120	AR130	evidence
+SOURCE_SHA_VERIFIED	PASS	PASS	versions.tsv base.tsv changes.tsv docs.sha256
+FROZEN_ACCEPTANCE_UNCHANGED	-	PASS	versions.tsv base.tsv changes.tsv docs.sha256
+STATIC_CHECK	PASS	PASS	gate/raw/release2 gate/raw/mypy gate/raw/api gate/raw/proto gate/ui.log
+ARCHITECTURE_CONTRACT	PASS	PASS	gate/raw/release2 gate/raw/mypy gate/raw/api gate/raw/proto gate/ui.log
+DESIGN_COMPLIANCE	PARTIAL	PARTIAL	nodes.tsv issues.tsv prior-open.tsv
+MODULE_FUNCTIONAL_ACCEPTANCE	PARTIAL	PARTIAL	nodes.tsv issues.tsv prior-open.tsv
+KAFKA_PERSISTENCE	-	PASS_WITH_LIMITATIONS	kafka.before kafka.after kafka.compare recreate.log
+KAFKA_CONTAINER_RECREATION	-	PASS_WITH_LIMITATIONS	kafka.before kafka.after kafka.compare recreate.log
+KAFKA_RESTART_RECOVERY	FAIL	PASS_WITH_LIMITATIONS	D/run.log restart.tsv
+DCEMS_EE_BUSINESS_CLOSED_LOOP	BLOCKED	BLOCKED	authorization.tsv vendor.log A/run.log
+EM_EE_BUSINESS_CLOSED_LOOP	PARTIAL	PARTIAL	B6control.tsv B62control.tsv tracking.tsv B6ee.jsonl
+DCEMS_EE_600S	BLOCKED	BLOCKED	authorization.tsv vendor.log A/run.log
+EM_EE_600S	PARTIAL	FAIL	qualityB6 qualityA gaps.tsv tracking.tsv
+COLLECTION_10HZ	FAIL	FAIL	qualityB6 qualityA gaps.tsv tracking.tsv
+SAMPLE_DATA_QUALITY	FAIL	FAIL	qualityB6 qualityA gaps.tsv tracking.tsv
+RELIABLE_DELIVERY	PARTIAL	PARTIAL	restart.tsv qualityB6 qualityA E/run.log sink_reconciliation.tsv
+SINK_MATCHED_RECOVERY	BLOCKED	BLOCKED	sink_reconciliation.tsv authorization.tsv N/run.log H/run.log M2/run.log
+SINK_NOT_WRITTEN_RECOVERY	BLOCKED	BLOCKED	sink_reconciliation.tsv authorization.tsv N/run.log H/run.log M2/run.log
+SINK_MIXED_RECOVERY	BLOCKED	BLOCKED	sink_reconciliation.tsv authorization.tsv N/run.log H/run.log M2/run.log
+SINK_PARTIAL_SETTLEMENT	-	PARTIAL	nodes.tsv sink_reconciliation.tsv sink_help
+SINK_RECOVERY_LEDGER	BLOCKED	PARTIAL	nodes.tsv sink_reconciliation.tsv sink_help
+SINK_RESTART_RECOVERY	FAIL	PARTIAL	restart.tsv qualityB6 qualityA E/run.log sink_reconciliation.tsv
+COMMANDER_CONTROL_SAFETY	PARTIAL	PARTIAL	U/run.log full/run.log nodes.tsv
+COMMANDER_UNKNOWN_IO_SETTLEMENT	PARTIAL	PASS_WITH_LIMITATIONS	U/run.log
+GATEWAY_EXECUTION_PERSISTENCE	PARTIAL	PARTIAL	U/run.log full/run.log nodes.tsv
+GATEWAY_VOLUME_IDENTITY	PARTIAL	PARTIAL	U/run.log full/run.log nodes.tsv
+PHYSICAL_EXECUTION_COUNT	-	PARTIAL	B6control.tsv B62control.tsv U/run.log
+EM_SEND_ERROR	-	INCONCLUSIVE	prior-open.tsv nodes.tsv tracking.tsv
+EM_CANDIDATE_SUPERSESSION	-	PASS_WITH_LIMITATIONS	nodes.tsv
+EM_AGC	PARTIAL	PARTIAL	B6control.tsv B62control.tsv tracking.tsv B6ee.jsonl
+EM_AGC_TRACKING	PARTIAL	INCONCLUSIVE	prior-open.tsv nodes.tsv tracking.tsv
+EM_AVC	NOT_RUN	BLOCKED	issues.tsv B6cycles.tsv
+DCEMS_CONTROL	BLOCKED	BLOCKED	authorization.tsv vendor.log A/run.log
+TRACE_NON_BLOCKING	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	nodes.tsv modes.tsv
+TRACE_DISCONNECT_DROP	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	nodes.tsv modes.tsv
+TRACE_NO_REPLAY	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	nodes.tsv modes.tsv
+TRACE_BATCH_COALESCING	-	PASS_WITH_LIMITATIONS	nodes.tsv modes.tsv
+TRACE_VOLUME	-	PARTIAL	modes.tsv reconcileB6 reconcileA validA validB6
+TRACE_STORAGE_PERSISTENCE	FAIL	PARTIAL	modes.tsv reconcileB6 reconcileA validA validB6
+TRACE_INPUT_CORRELATION	-	PASS_WITH_LIMITATIONS	lineageB6 reconcileB6
+TRACE_END_TO_END_CORRELATION	PARTIAL	PARTIAL	modes.tsv reconcileB6 reconcileA validA validB6
+TRACE_PHYSICAL_RESPONSE	-	PARTIAL	B6control.tsv B62control.tsv U/run.log
+EE_ONLINE_EVALUATION	PARTIAL	PARTIAL	B6ee.jsonl compareB6 A/run.log B6/run.log
+EE_HISTORY_RECALCULATION	PARTIAL	FAIL	B6ee.jsonl gaps.tsv
+EE_ONLINE_HISTORY_ISOLATION	PARTIAL	PARTIAL	B6ee.jsonl compareB6 A/run.log B6/run.log
+EE_HISTORY_ATTRIBUTION	INCONCLUSIVE	PARTIAL	B6ee.jsonl compareB6 A/run.log B6/run.log
+TDENGINE_RECOVERY	PARTIAL	PARTIAL	nodes.tsv d2ports.tsv
+CONTROL_ARCHIVE_RECONCILIATION	PARTIAL	PARTIAL	modes.tsv reconcileB6 reconcileA validA validB6
+CLI_FUNCTIONAL_ACCEPTANCE	PARTIAL	PARTIAL	A/run.log B6/run.log gate/raw/pwreal
+WEB_REAL_BUSINESS_OPERATIONS	PARTIAL	PARTIAL	A/run.log B6/run.log gate/raw/pwreal
+CONFIGURATION_PUBLISH	NOT_RUN	NOT_RUN	issues.tsv
+CONTROL_SAFETY	PARTIAL	PARTIAL	U/run.log full/run.log nodes.tsv
+AUTHORIZATION_ISOLATION	PARTIAL	PARTIAL	A/run.log B6/run.log gate/raw/pwreal
+DATA_CONSISTENCY	FAIL	PARTIAL	restart.tsv gaps.tsv validB6 validA shutdown.tsv
+FAULT_RECOVERY	PARTIAL	PARTIAL	restart.tsv qualityB6 qualityA E/run.log sink_reconciliation.tsv
+GRACEFUL_SHUTDOWN	FAIL	PARTIAL	restart.tsv gaps.tsv validB6 validA shutdown.tsv
+OOM_EVENTS	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	resources.tsv peaks.tsv shutdown.tsv
+MEMORY_LEAK_CHECK	INCONCLUSIVE	INCONCLUSIVE	resources.tsv peaks.tsv
+DEFERRED_PERFORMANCE_ITEMS	DEFERRED	DEFERRED	deferred.tsv
+REMAINING_PRODUCTION_DEFECTS	FAIL	INCONCLUSIVE	issues.tsv nodes.tsv
+REMAINING_TEST_DEFECTS	INCONCLUSIVE	INCONCLUSIVE	issues.tsv nodes.tsv
+REMAINING_FIXTURE_DEFECTS	INCONCLUSIVE	PARTIAL	fixes.tsv issues.tsv
+ENVIRONMENT_BLOCKERS	BLOCKED	BLOCKED	authorization.tsv gate/raw/cross-module2 gate/raw/e2e2
+INT_GATE	BLOCKED	BLOCKED	authorization.tsv gate/raw/cross-module2 gate/raw/e2e2
+D12_GATE	BLOCKED	BLOCKED	authorization.tsv gate/raw/cross-module2 gate/raw/e2e2
+INDEPENDENT_APPROVAL	BLOCKED	BLOCKED	authorization.tsv gate/raw/cross-module2 gate/raw/e2e2
+FUNCTIONAL_READY	FAIL	FAIL	gate/raw/release2 gate/raw/safety2 ready issues.tsv
+SYSTEM_GATE	FAIL	FAIL	gate/raw/release2 gate/raw/safety2 ready issues.tsv
+RELEASE_GATE	FAIL	FAIL	gate/raw/release2 gate/raw/safety2 ready issues.tsv
+PRODUCTION_READY	FAIL	FAIL	gate/raw/release2 gate/raw/safety2 ready issues.tsv
+READY_FOR_PHASE_7	FAIL	FAIL	gate/raw/release2 gate/raw/safety2 ready issues.tsv
+TRACE_JETSTREAM_DELIVERY	PASS_WITH_LIMITATIONS	INCONCLUSIVE	AR120_independent_evidence/verdicts.txt 未单独复签
+TRACE_KAFKA_DELIVERY	PASS_WITH_LIMITATIONS	INCONCLUSIVE	AR120_independent_evidence/verdicts.txt 未单独复签
+TRACE_BUSINESS_ISOLATION	PARTIAL	INCONCLUSIVE	AR120_independent_evidence/verdicts.txt 未单独复签
+TRACE_WEB_QUERY	PARTIAL	INCONCLUSIVE	AR120_independent_evidence/verdicts.txt 未单独复签
+TRACE_PERFORMANCE_IMPACT	PARTIAL	INCONCLUSIVE	AR120_independent_evidence/verdicts.txt 未单独复签
+EM_PERIODIC_TRIGGER	PASS_WITH_LIMITATIONS	INCONCLUSIVE	AR120_independent_evidence/verdicts.txt 未单独复签
+EM_EVENT_TRIGGER	PARTIAL	INCONCLUSIVE	AR120_independent_evidence/verdicts.txt 未单独复签
+EM_TRIGGER_COORDINATION	PARTIAL	INCONCLUSIVE	AR120_independent_evidence/verdicts.txt 未单独复签
+TURBINE_AVAILABLE_POWER	PARTIAL	INCONCLUSIVE	AR120_independent_evidence/verdicts.txt 未单独复签
+TURBINE_PHYSICAL_RESPONSE	PARTIAL	INCONCLUSIVE	AR120_independent_evidence/verdicts.txt 未单独复签
+FROZEN_DESIGN_UNCHANGED	PASS	INCONCLUSIVE	AR120_independent_evidence/verdicts.txt 未单独复签
+DCEMS_EE_SCENARIO	BLOCKED	INCONCLUSIVE	AR120_independent_evidence/verdicts.txt 未单独复签
+EM_EE_SCENARIO	PARTIAL	INCONCLUSIVE	AR120_independent_evidence/verdicts.txt 未单独复签
+SINK_NORMAL_DELIVERY	PASS_WITH_LIMITATIONS	INCONCLUSIVE	AR120_independent_evidence/verdicts.txt 未单独复签
+SINK_DRAIN	PARTIAL	INCONCLUSIVE	AR120_independent_evidence/verdicts.txt 未单独复签
+SINK_GRACEFUL_SHUTDOWN	PARTIAL	INCONCLUSIVE	AR120_independent_evidence/verdicts.txt 未单独复签
+SINK_UNKNOWN_IO_FENCING	PARTIAL	INCONCLUSIVE	AR120_independent_evidence/verdicts.txt 未单独复签
+SINK_DATA_RECONCILIATION	PARTIAL	INCONCLUSIVE	AR120_independent_evidence/verdicts.txt 未单独复签
+NATS_RESTART_RECOVERY	PARTIAL	INCONCLUSIVE	AR120_independent_evidence/verdicts.txt 未单独复签
+STORAGE_UNKNOWN_WRITE_RECOVERY	PARTIAL	INCONCLUSIVE	AR120_independent_evidence/verdicts.txt 未单独复签
+COMMANDER_RESTART_RECOVERY	PARTIAL	INCONCLUSIVE	AR120_independent_evidence/verdicts.txt 未单独复签
+GATEWAY_GENERATION_FENCING	PARTIAL	INCONCLUSIVE	AR120_independent_evidence/verdicts.txt 未单独复签
+CONTROL_DUPLICATE_PREVENTION	PARTIAL	INCONCLUSIVE	AR120_independent_evidence/verdicts.txt 未单独复签

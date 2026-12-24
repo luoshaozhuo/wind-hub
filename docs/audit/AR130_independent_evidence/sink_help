@@ -1,0 +1,22 @@
+usage: fence_recovery.py [-h] --fence-dir FENCE_DIR --service-id SERVICE_ID
+                         --role {realtime,reliable} --token TOKEN
+                         --config-hash CONFIG_HASH --ticket TICKET
+                         [--confirm-target-fenced] [--confirm-no-inflight-io]
+                         [--stopped-container-id STOPPED_CONTAINER_ID]
+                         [--settlement-evidence SETTLEMENT_EVIDENCE]
+
+Recover a Sink active owner only after externally fenced target I/O has been
+independently verified settled.
+
+options:
+  -h, --help            show this help message and exit
+  --fence-dir FENCE_DIR
+  --service-id SERVICE_ID
+  --role {realtime,reliable}
+  --token TOKEN
+  --config-hash CONFIG_HASH
+  --ticket TICKET
+  --confirm-target-fenced
+  --confirm-no-inflight-io
+  --stopped-container-id STOPPED_CONTAINER_ID
+  --settlement-evidence SETTLEMENT_EVIDENCE

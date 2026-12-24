@@ -1,0 +1,87 @@
+def tool(svc,name,filename,*args):
+ with open(p/filename,'wb') as out,open('tests/support/functional_'+name+'.py','rb') as src:
+  return sp.Popen(['docker','exec','-i','-e','AR120_TRACE_ALL=1','-e','AR100_ISOLATED=simulation',ids[svc],'python','-',*args],stdin=src,stdout=out,stderr=open(p/(filename+".err"),"wb"))
+capture=tool('energy-evaluator','capture','grab','780')
+pre('start')
+call("inspect","--format","{{range .Mounts}}{{.Name}} {{.Destination}} {{end}}",ids["gateway-g2"]);script("journal","gateway-g2")
+assert py('data-generator',(d/'mode').read_text()).count('state: "APPLIED"')==3
+sp.run(['bash',str(d/'modes'),run])
+script('ee','energy-evaluator');script('taskprobe','energy-evaluator')
+if w=='em':
+ from configuration_service.infrastructure.persistence.sqlite_repository import ConfigurationReader
+ from contracts import configuration_pb2 as cfg
+ rev=ConfigurationReader(p/'live'/'configuration.sqlite3').get_runtime_config(cfg.SERVICE_ENERGY_MANAGER,'energy-manager-main').config_hash
+ status('energy-manager')
+elif 'vendor' in globals():gate()
+else:script('g1','gateway-g1')
+begin=time.time()
+print('BEGIN',begin)
+def action(name):
+ try:exec((d/name).read_text(),globals())
+ except Exception:
+  import traceback;traceback.print_exc()
+def probe(name,k):script(name,k)
+def snap():sp.run(['bash',str(d/'snap'),run])
+snap()
+if w=='em':ag=tool('energy-manager','agc','agc',rev)
+elif 'vendor' in globals():stepvendor(500)
+cli()
+script('match3','storage')
+while True:
+ if w=="em" and ag.poll() is not None and not (p/"observed").exists():
+  (p/"observed").touch();print("FIRST_EXIT",ag.poll());script("journal","gateway-g2");status("energy-manager")
+  if ag.poll()!=0:
+   call("stop","-t","30",ids["energy-manager"]);pre("stop");raise RuntimeError("control incomplete")
+ elapsed=time.time()-begin;print('WINDOW',elapsed)
+ if w=="em" and elapsed>155 and not (p/"second").exists():
+  (p/"second").touch();exec((d/'again').read_text(),globals())
+ if w=="em" and "ag2" in globals() and ag2.poll() is not None and not (p/"second_end").exists():
+  (p/"second_end").touch();print("SECOND_EXIT",ag2.poll());action("physical2");script("journal","gateway-g2")
+  if ag2.poll()!=0:
+   call("stop","-t","30",ids["energy-manager"]);pre("stop");raise RuntimeError("repeat incomplete")
+  safe("agc2")
+ if elapsed>=605 or (p/'end').exists():break
+ if elapsed>110 and not (p/"biz").exists():
+  (p/"biz").touch()
+  if w=="em":action("physical")
+  script("evidence","energy-evaluator")
+  action("webtest")
+ if w=="dcems" and elapsed>40 and not (p/"route").exists():
+  (p/"route").touch();script("g1route","gateway-g1");script("g1","gateway-g1")
+ if elapsed>245 and not (p/"hist").exists():
+  (p/"hist").touch();action("hist100")
+ if elapsed>360 and not (p/'supp').exists():
+  (p/'supp').touch();action("supplement")
+ if (p/'do').exists():
+  (p/'do').rename(p/str(time.time_ns()));action('extra100')
+ if w=='dcems' and 'vendor' in globals() and elapsed>45 and not (p/'second').exists():
+  (p/'second').touch();stepvendor(750)
+ for k,svc in [('jet','configuration'),('lag','energy-evaluator'),('ee','energy-evaluator')]:script(k,svc)
+ script('tracejs','configuration');snap()
+ time.sleep(9)
+print('END',time.time())
+if w=='em':
+ print('AGC',ag.poll());call('stop','-t','30',ids['energy-manager'])
+if 'vendor' in globals():remove_vendor()
+pre('stop')
+script('auditempty','commander')
+call('stop','-t','30',ids['commander'])
+for k in ['collector-realtime','collector-reliable']:call('stop','-t','30',ids[k])
+script('jet','configuration')
+script('stop','data-generator')
+for i in ['data-generator','gateway-g1','gateway-g2']:
+ if i in ids:call('stop','-t','30',ids[i])
+time.sleep(4)
+script('tracejs','configuration')
+call('stop','-t','30',ids['sink'])
+with open(p/'kread','wb') as f,open(d/'kread','rb') as src:
+ print('KREAD',sp.run(['docker','exec','-i',ids['energy-evaluator'],'python','-'],stdin=src,stdout=f).returncode)
+print('GRAB',capture.wait())
+cut=str(time.time_ns())
+with open(p/'tdread','wb') as f,open(d/'tdread','rb') as src:
+ print('TDREAD',sp.run(['docker','exec','-i',ids['storage'],'python','-'],stdin=src,stdout=f).returncode)
+script('tracejs','configuration')
+
+trace=tool('energy-evaluator','archive','trace','export',w,str(epoch),cut)
+print('TRACE',trace.wait())
+py("storage",(d/"archive").read_text().replace("BEGIN52",str(epoch/1e9+70)))

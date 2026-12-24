@@ -1,0 +1,22 @@
+export PYTHONPATH=$PWD/src:$PWD D=$d/tools
+source $D/check
+w=$1
+p=$d/$(head -1 "$d/$w"|cut -d' ' -f1)
+ln -s "$d/$w" "$D/raw/$w"
+cp "$p/stats" "$e/runs/$w.stats"
+for a in agc agc2;do
+ if test -s "$p/$a"; then
+ record review$w$a python -m tests.support.functional_review "$p/$a" "$p/grab"
+ (cd "$D"; record summary$w$a python agc_report.py "$w" "${a#agc}")
+ fi
+done
+if test -s "$p/tdread" && test -s "$D/out/${w}2control.tsv"; then
+ record lineage$w python -m tests.support.functional_lineage "$p/tdread" "$D/out/${w}control.tsv" "$D/out/${w}2control.tsv"
+fi
+if test -s "$p/trace"; then
+ export AR120_TRACE_ALL=1
+ record verify$w python -m tests.support.functional_archive verify "$(head -1 "$d/$w"|cut -d' ' -f2)" "$p/trace" "$p"/*.stream
+fi
+(cd "$D"; record quality$w python auditdata.py "$w")
+(cd "$D"; record compare$w python compare.py "$w")
+if test -s "$p/tdread";then record reconcile$w python $d/reconcile.py "$p" "$w" "$D/out";fi

@@ -1,0 +1,4 @@
+END 297308 {TopicPartition(topic='control_trace', partition=0): 142818, TopicPartition(topic='control_trace', partition=1): 46318, TopicPartition(topic='control_trace', partition=2): 108172}
+stats Counter({'sink_timing': 147197, 'collector_timing': 143745, 'sample': 88184, 'em_timing': 4221, 'commander_timing': 1602, 'compute': 1092, 'generator_timing': 273, 'output': 270, 'dispatch': 270, 'gateway_timing': 270, 'feedback': 252}) protobuf_bytes Counter({'collector_timing': 83571666, 'sink_timing': 76756953, 'em_timing': 3105708, 'commander_timing': 717367, 'gateway_timing': 154715, 'generator_timing': 127966})
+Kafka 297308 TD 297308 missing 0 extra 0 bad 0 duplicates 0
+independent binding match Counter({1: 270})

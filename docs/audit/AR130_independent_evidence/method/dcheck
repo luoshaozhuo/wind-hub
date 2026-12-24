@@ -1,0 +1,21 @@
+from pathlib import Path
+import re,collections,sys
+p=Path(sys.argv[1])
+s={int(l.split()[0]):l.split()[1] for l in open(p/'sources') if l[0].isdigit()}
+seen=collections.defaultdict(list);k={};rec=set();prior={}
+for name in ('before','after'):
+ for l in open(p/name):
+  if not l.startswith('K '):continue
+  a=l.split();pos=(a[1],a[2],a[3])
+  if name=='before':prior[pos]=a[4];continue
+  assert pos not in k;k[pos]=a[4]
+  seen[a[5]].append((a[1],a[7]));rec.add((a[1],a[6]))
+assert prior.items()<=k.items()
+ack=collections.defaultdict(set);pub={}
+for l in open(p/'sink.stream'):
+ if m:=re.search(r'AckSync stream=WH_HISTORY seq=(\d+) consumer=(\w+) attempt=(\d+)',l):ack[m[2]].add(int(m[1]))
+for l in open(p/'collector-reliable.stream'):
+ if m:=re.search(r'PubAck batch=(\w+) stream=WH_HISTORY seq=(\d+)',l):pub[int(m[2])]=m[1]
+print('source',len(s),'unique',len(set(s.values())),'PubAck',s==pub,'durable exact ACK sets',[(n,len(v),v==set(s)) for n,v in ack.items()])
+print('kafka',len(k),'records',len(rec),'unchanged',len(prior),'source equals kafka',set(s.values())==seen.keys())
+print(collections.Counter(tuple(sorted(l)) for l in seen.values()))

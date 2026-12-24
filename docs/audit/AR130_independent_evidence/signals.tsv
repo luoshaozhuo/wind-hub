@@ -1,0 +1,100 @@
+scene	stage	device	signal	count	jsonl_bytes	max_per_utc_sec	marks
+B6	collector_timing	BESS_SIM01	publish	5776	5517008	11	{"T02": 5776, "T03": 5776, "T04": 5776, "T05": 5776}
+B6	collector_timing	BESS_SIM01	read	5790	5093658	11	{"T02": 5790, "T03": 5790, "T04": 5790}
+B6	collector_timing	GRID_SIM01	publish	5775	5516692	11	{"T02": 5775, "T03": 5775, "T04": 5775, "T05": 5775}
+B6	collector_timing	GRID_SIM01	read	5791	5094850	11	{"T02": 5791, "T03": 5791, "T04": 5791}
+B6	collector_timing	PPC_SIM01	publish	5775	5511076	11	{"T02": 5775, "T03": 5775, "T04": 5775, "T05": 5775}
+B6	collector_timing	PPC_SIM01	read	5791	5089179	10	{"T02": 5791, "T03": 5791, "T04": 5791}
+B6	collector_timing	PV_SIM01	publish	5775	5505446	11	{"T02": 5775, "T03": 5775, "T04": 5775, "T05": 5775}
+B6	collector_timing	PV_SIM01	read	5791	5083443	10	{"T02": 5791, "T03": 5791, "T04": 5791}
+B6	collector_timing	WTG_ADS_SIM	publish	5776	5518667	11	{"T02": 5776, "T03": 5776, "T04": 5776, "T05": 5776}
+B6	collector_timing	WTG_ADS_SIM	read	5792	5097849	10	{"T02": 5792, "T03": 5792, "T04": 5792}
+B6	collector_timing	WTG_I104_SIM	event	2	1602	2	{"T04": 2, "callback_ns": 2}
+B6	collector_timing	WTG_I104_SIM	publish	68554	59979512	120	{"T04": 68554, "T05": 68554, "callback_ns": 68554}
+B6	collector_timing	WTG_I104_SIM	read	5791	5107598	11	{"T02": 5791, "T03": 5791, "T04": 5791}
+B6	collector_timing	WTG_SIM01	publish	5774	5511084	11	{"T02": 5774, "T03": 5774, "T04": 5774, "T05": 5774}
+B6	collector_timing	WTG_SIM01	read	5792	5090289	11	{"T02": 5792, "T03": 5792, "T04": 5792}
+B6	commander_timing	WTG_ADS_SIM	T20	90	65907	1	{"T20": 90}
+B6	commander_timing	WTG_ADS_SIM	T21	90	65999	1	{"T21": 90}
+B6	commander_timing	WTG_ADS_SIM	T24	90	65999	1	{"T24": 90}
+B6	commander_timing	WTG_ADS_SIM	admission	90	68696	1	{"T19": 90}
+B6	commander_timing	WTG_ADS_SIM	feedback	84	63786	1	{"T25": 84}
+B6	commander_timing	WTG_ADS_SIM	gateway_rpc	90	76616	1	{"T22": 90, "T23": 90}
+B6	commander_timing	WTG_I104_SIM	T20	90	65997	1	{"T20": 90}
+B6	commander_timing	WTG_I104_SIM	T21	90	66089	1	{"T21": 90}
+B6	commander_timing	WTG_I104_SIM	T24	90	66089	1	{"T24": 90}
+B6	commander_timing	WTG_I104_SIM	admission	90	68786	1	{"T19": 90}
+B6	commander_timing	WTG_I104_SIM	feedback	84	63869	1	{"T25": 84}
+B6	commander_timing	WTG_I104_SIM	gateway_rpc	90	76707	1	{"T22": 90, "T23": 90}
+B6	commander_timing	WTG_SIM01	T20	90	65727	1	{"T20": 90}
+B6	commander_timing	WTG_SIM01	T21	90	65819	1	{"T21": 90}
+B6	commander_timing	WTG_SIM01	T24	90	65819	1	{"T24": 90}
+B6	commander_timing	WTG_SIM01	admission	90	68516	1	{"T19": 90}
+B6	commander_timing	WTG_SIM01	feedback	84	63619	1	{"T25": 84}
+B6	commander_timing	WTG_SIM01	gateway_rpc	90	76437	1	{"T22": 90, "T23": 90}
+B6	em_timing	WTG_ADS_SIM	allocation	92	87604	2	{"T16": 92, "T17": 92}
+B6	em_timing	WTG_ADS_SIM	binding	90	67160	1	{}
+B6	em_timing	WTG_ADS_SIM	inputs	286	476572	2	{"T01": 286, "T10": 286, "T11": 286, "T12": 286, "T13": 286}
+B6	em_timing	WTG_ADS_SIM	submit	90	66440	1	{"T18": 90}
+B6	em_timing	WTG_I104_SIM	allocation	92	87695	2	{"T16": 92, "T17": 92}
+B6	em_timing	WTG_I104_SIM	binding	90	67250	1	{}
+B6	em_timing	WTG_I104_SIM	inputs	1820	2058079	20	{"T01": 1820, "T10": 1820, "T11": 1820, "T12": 1820, "T13": 1820}
+B6	em_timing	WTG_I104_SIM	submit	90	66530	1	{"T18": 90}
+B6	em_timing	WTG_SIM01	allocation	92	87421	2	{"T16": 92, "T17": 92}
+B6	em_timing	WTG_SIM01	binding	90	66980	1	{}
+B6	em_timing	WTG_SIM01	inputs	354	541638	4	{"T01": 175, "T10": 354, "T11": 354, "T12": 354, "T13": 354}
+B6	em_timing	WTG_SIM01	submit	90	66260	1	{"T18": 90}
+B6	em_timing	simulation	decision	581	401048	1	{}
+B6	em_timing	simulation	inputs	182	199237	2	{"T01": 182, "T10": 182, "T11": 182, "T13": 182}
+B6	em_timing	simulation	target	182	170971	2	{"T13": 182, "T14": 182, "T15": 182}
+B6	gateway_timing	WTG_ADS_SIM	simulation	90	79688	1	{"G01": 90, "G02": 90}
+B6	gateway_timing	WTG_I104_SIM	simulation	90	79778	1	{"G01": 90, "G02": 90}
+B6	gateway_timing	WTG_SIM01	simulation	90	79508	1	{"G01": 90, "G02": 90}
+B6	generator_timing	WTG_ADS_SIM	model_input	91	70174	1	{"G03": 91, "G04": 91}
+B6	generator_timing	WTG_I104_SIM	model_input	91	70265	1	{"G03": 91, "G04": 91}
+B6	generator_timing	WTG_SIM01	model_input	91	69992	1	{"G03": 91, "G04": 91}
+B6	sink_timing	BESS_SIM01	receive	5740	4329377	11	{"T06": 5740, "T07": 5740}
+B6	sink_timing	BESS_SIM01	redis_write	3046	2528395	8	{"T06": 36, "T07": 36, "T08": 3046, "T09": 3046}
+B6	sink_timing	GRID_SIM01	receive	387	291845	10	{"T06": 387, "T07": 387}
+B6	sink_timing	GRID_SIM01	redis_write	9296	8536763	20	{"T06": 5388, "T07": 5388, "T08": 9296, "T09": 9296}
+B6	sink_timing	PPC_SIM01	receive	5741	4324391	11	{"T06": 5741, "T07": 5741}
+B6	sink_timing	PPC_SIM01	redis_write	3044	2523415	8	{"T06": 34, "T07": 34, "T08": 3044, "T09": 3044}
+B6	sink_timing	PV_SIM01	receive	5741	4318650	11	{"T06": 5741, "T07": 5741}
+B6	sink_timing	PV_SIM01	redis_write	3039	2516259	8	{"T06": 34, "T07": 34, "T08": 3039, "T09": 3039}
+B6	sink_timing	WTG_ADS_SIM	receive	4160	3141870	10	{"T06": 4160, "T07": 4160}
+B6	sink_timing	WTG_ADS_SIM	redis_write	6629	5743682	16	{"T06": 1616, "T07": 1616, "T08": 6629, "T09": 6629}
+B6	sink_timing	WTG_I104_SIM	receive	48195	36447251	120	{"T06": 48195, "T07": 48195}
+B6	sink_timing	WTG_I104_SIM	redis_write	41457	37613722	91	{"T06": 20359, "T07": 20359, "T08": 41457, "T09": 41457}
+B6	sink_timing	WTG_SIM01	receive	1109	835483	9	{"T06": 1109, "T07": 1109}
+B6	sink_timing	WTG_SIM01	redis_write	9613	8675033	21	{"T06": 4665, "T07": 4665, "T08": 9613, "T09": 9613}
+A	collector_timing	BESS_SIM01	publish	5678	5422563	11	{"T02": 5678, "T03": 5678, "T04": 5678, "T05": 5678}
+A	collector_timing	BESS_SIM01	read	5705	5018147	11	{"T02": 5705, "T03": 5705, "T04": 5705}
+A	collector_timing	GRID_SIM01	publish	5676	5421194	11	{"T02": 5676, "T03": 5676, "T04": 5676, "T05": 5676}
+A	collector_timing	GRID_SIM01	read	5707	5020547	11	{"T02": 5707, "T03": 5707, "T04": 5707}
+A	collector_timing	PPC_SIM01	publish	5676	5415664	11	{"T02": 5676, "T03": 5676, "T04": 5676, "T05": 5676}
+A	collector_timing	PPC_SIM01	read	5707	5014916	11	{"T02": 5707, "T03": 5707, "T04": 5707}
+A	collector_timing	PV_SIM01	publish	5677	5411080	11	{"T02": 5677, "T03": 5677, "T04": 5677, "T05": 5677}
+A	collector_timing	PV_SIM01	read	5706	5008365	11	{"T02": 5706, "T03": 5706, "T04": 5706}
+A	collector_timing	WTG_ADS_SIM	publish	5678	5420301	11	{"T02": 5678, "T03": 5678, "T04": 5678, "T05": 5678}
+A	collector_timing	WTG_ADS_SIM	read	5707	5020147	11	{"T02": 5707, "T03": 5707, "T04": 5707}
+A	collector_timing	WTG_I104_SIM	publish	16899	14782942	30	{"T04": 16899, "T05": 16899, "callback_ns": 16899}
+A	collector_timing	WTG_I104_SIM	read	5705	5025154	10	{"T02": 5705, "T03": 5705, "T04": 5705}
+A	collector_timing	WTG_SIM01	publish	5676	5416183	11	{"T02": 5676, "T03": 5676, "T04": 5676, "T05": 5676}
+A	collector_timing	WTG_SIM01	read	5707	5015120	11	{"T02": 5707, "T03": 5707, "T04": 5707}
+A	generator_timing	WTG_ADS_SIM	model_input	1	744	1	{"G03": 1, "G04": 1}
+A	generator_timing	WTG_I104_SIM	model_input	1	745	1	{"G03": 1, "G04": 1}
+A	generator_timing	WTG_SIM01	model_input	1	742	1	{"G03": 1, "G04": 1}
+A	sink_timing	BESS_SIM01	receive	5501	4146884	11	{"T06": 5501, "T07": 5501}
+A	sink_timing	BESS_SIM01	redis_write	2966	2483198	10	{"T06": 177, "T07": 177, "T08": 2966, "T09": 2966}
+A	sink_timing	GRID_SIM01	receive	5170	3897338	10	{"T06": 5170, "T07": 5170}
+A	sink_timing	GRID_SIM01	redis_write	2980	2546806	10	{"T06": 506, "T07": 506, "T08": 2980, "T09": 2980}
+A	sink_timing	PPC_SIM01	receive	4787	3603799	10	{"T06": 4787, "T07": 4787}
+A	sink_timing	PPC_SIM01	redis_write	2967	2593640	10	{"T06": 889, "T07": 889, "T08": 2967, "T09": 2967}
+A	sink_timing	PV_SIM01	receive	4361	3278718	10	{"T06": 4361, "T07": 4361}
+A	sink_timing	PV_SIM01	redis_write	2951	2644955	7	{"T06": 1316, "T07": 1316, "T08": 2951, "T09": 2951}
+A	sink_timing	WTG_ADS_SIM	receive	1193	900638	8	{"T06": 1193, "T07": 1193}
+A	sink_timing	WTG_ADS_SIM	redis_write	7409	6836307	20	{"T06": 4485, "T07": 4485, "T08": 7409, "T09": 7409}
+A	sink_timing	WTG_I104_SIM	receive	9276	7011596	28	{"T06": 9276, "T07": 9276}
+A	sink_timing	WTG_I104_SIM	redis_write	11127	10424156	27	{"T06": 7623, "T07": 7623, "T08": 11127, "T09": 11127}
+A	sink_timing	WTG_SIM01	receive	758	570684	8	{"T06": 758, "T07": 758}
+A	sink_timing	WTG_SIM01	redis_write	6882	6455480	19	{"T06": 4918, "T07": 4918, "T08": 6882, "T09": 6882}

@@ -1,0 +1,3 @@
+services:
+  tdengine:
+    mem_limit: 768m

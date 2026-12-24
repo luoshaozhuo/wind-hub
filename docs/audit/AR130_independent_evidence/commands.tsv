@@ -1,0 +1,71 @@
+1798110931	1798110931	0	reviewB5agc	python -m tests.support.functional_review /tmp/ar130.ropJD9/ar130452b0b03/agc /tmp/ar130.ropJD9/ar130452b0b03/grab
+1798110931	1798110931	0	summaryB5agc	python agc_report.py B5
+1798110931	1798110932	0	reviewB5agc2	python -m tests.support.functional_review /tmp/ar130.ropJD9/ar130452b0b03/agc2 /tmp/ar130.ropJD9/ar130452b0b03/grab
+1798110932	1798110932	0	summaryB5agc2	python agc_report.py B5 2
+1798110932	1798110933	0	qualityB5	python auditdata.py B5
+1798112063	1798112063	0	reviewB6agc	python -m tests.support.functional_review /tmp/ar130.ropJD9/ar130cb3dc2b4/agc /tmp/ar130.ropJD9/ar130cb3dc2b4/grab
+1798112063	1798112063	0	summaryB6agc	python agc_report.py B6
+1798112063	1798112063	0	reviewB6agc2	python -m tests.support.functional_review /tmp/ar130.ropJD9/ar130cb3dc2b4/agc2 /tmp/ar130.ropJD9/ar130cb3dc2b4/grab
+1798112063	1798112063	0	summaryB6agc2	python agc_report.py B6 2
+1798112063	1798112066	0	lineageB6	python -m tests.support.functional_lineage /tmp/ar130.ropJD9/ar130cb3dc2b4/tdread /tmp/ar130.ropJD9/tools/out/B6control.tsv /tmp/ar130.ropJD9/tools/out/B62control.tsv
+1798112066	1798112066	1	verifyB6	python -m tests.support.functional_archive verify em /tmp/ar130.ropJD9/ar130cb3dc2b4/trace /tmp/ar130.ropJD9/ar130cb3dc2b4/collector-realtime.stream /tmp/ar130.ropJD9/ar130cb3dc2b4/collector-reliable.stream /tmp/ar130.ropJD9/ar130cb3dc2b4/commander.stream /tmp/ar130.ropJD9/ar130cb3dc2b4/data-generator.stream /tmp/ar130.ropJD9/ar130cb3dc2b4/energy-evaluator.stream /tmp/ar130.ropJD9/ar130cb3dc2b4/energy-manager.stream /tmp/ar130.ropJD9/ar130cb3dc2b4/gateway-g2.stream /tmp/ar130.ropJD9/ar130cb3dc2b4/sink.stream /tmp/ar130.ropJD9/ar130cb3dc2b4/storage.stream
+1798112066	1798112068	0	qualityB6	python auditdata.py B6
+1798112068	1798112068	0	compareB6	python compare.py B6
+1798112068	1798112079	0	reconcileB6	python /tmp/ar130.ropJD9/reconcile.py /tmp/ar130.ropJD9/ar130cb3dc2b4 B6 /tmp/ar130.ropJD9/tools/out
+1798113073	1798113073	1	verifyA	python -m tests.support.functional_archive verify dcems /tmp/ar130.ropJD9/ar13039b6264c/trace /tmp/ar130.ropJD9/ar13039b6264c/collector-realtime.stream /tmp/ar130.ropJD9/ar13039b6264c/collector-reliable.stream /tmp/ar130.ropJD9/ar13039b6264c/commander.stream /tmp/ar130.ropJD9/ar13039b6264c/data-generator.stream /tmp/ar130.ropJD9/ar13039b6264c/energy-evaluator.stream /tmp/ar130.ropJD9/ar13039b6264c/gateway-g1.stream /tmp/ar130.ropJD9/ar13039b6264c/gateway-g2.stream /tmp/ar130.ropJD9/ar13039b6264c/sink.stream /tmp/ar130.ropJD9/ar13039b6264c/storage.stream
+1798113073	1798113076	0	qualityA	python auditdata.py A
+1798113076	1798113076	0	compareA	python compare.py A
+1798113076	1798113081	0	reconcileA	python /tmp/ar130.ropJD9/reconcile.py /tmp/ar130.ropJD9/ar13039b6264c A /tmp/ar130.ropJD9/tools/out
+1798113097	1798113110	0	validB6	python -m tests.support.functional_archive verify em /tmp/ar130.ropJD9/ar130cb3dc2b4/trace /tmp/ar130.ropJD9/ar130cb3dc2b4/commander.stream /tmp/ar130.ropJD9/ar130cb3dc2b4/collector-realtime.stream /tmp/ar130.ropJD9/ar130cb3dc2b4/collector-reliable.stream /tmp/ar130.ropJD9/ar130cb3dc2b4/data-generator.stream /tmp/ar130.ropJD9/ar130cb3dc2b4/gateway-g2.stream /tmp/ar130.ropJD9/ar130cb3dc2b4/sink.stream /tmp/ar130.ropJD9/ar130cb3dc2b4/energy-manager.stream
+1798113110	1798113110	1	validA	python -m tests.support.functional_archive verify dcems /tmp/ar130.ropJD9/ar13039b6264c/trace /tmp/ar130.ropJD9/ar13039b6264c/commander.stream /tmp/ar130.ropJD9/ar13039b6264c/collector-realtime.stream /tmp/ar130.ropJD9/ar13039b6264c/collector-reliable.stream /tmp/ar130.ropJD9/ar13039b6264c/data-generator.stream /tmp/ar130.ropJD9/ar13039b6264c/gateway-g2.stream /tmp/ar130.ropJD9/ar13039b6264c/sink.stream /tmp/ar130.ropJD9/ar13039b6264c/gateway-g1.stream
+1798113115	1798113115	2	frontend_env	python3 scripts/dev.py env --frontend
+1798113115	1798113115	0	gate_env	python3 scripts/dev.py env
+1798113115	1798113116	0	structure	python scripts/check_test_structure.py
+1798113116	1798113116	0	proto	python scripts/generate_rpc.py --check
+1798113116	1798113117	0	api	python scripts/generate_api_contract.py --check
+1798113117	1798113125	0	mypy	python -m mypy --strict src tests/cli/deployment/test_shared_deployment_service.py tests/cross_module/test_functional_worlds.py tests/cross_module/test_timing_transport.py tests/energy_manager/test_p0_regressions.py tests/energy_manager/test_runtime_service.py tests/sink_service/delivery/test_reliable_window.py tests/sink_service/test_fence_operator_recovery.py tests/storage_service/queries/test_control_batch.py tests/support/functional_lineage.py tests/support/functional_preflight.py tests/support/functional_review.py
+1798113125	1798113125	0	sink_help	python -m sink_service.infrastructure.fence_recovery --help
+1798113125	1798113125	1	ready	python scripts/ci_gate.py system --part readiness
+1798113125	1798113125	1	release	python3 scripts/dev.py python scripts/ci_gate.py release --evidence-dir /tmp/ar130.ropJD9/junit
+1798113125	1798113125	1	safety	python scripts/ci_gate.py system --part safety
+1798113125	1798113125	1	cross-module	python scripts/ci_gate.py system --part cross-module
+1798113125	1798113125	1	e2e	python scripts/ci_gate.py system --part e2e
+1798113125	1798113130	0	eslint	node_modules/.bin/eslint .
+1798113130	1798113135	0	prettier	node_modules/.bin/prettier --check .
+1798113135	1798113176	0	vitest	node_modules/.bin/vitest run --maxWorkers=1
+1798113176	1798113180	0	pwreal	npm run test:e2e:real -- --workers=1 --output=/tmp/ar130.ropJD9/pwreal
+1798113180	1798113190	0	pwmock	npm run test:e2e:mock -- --workers=1 --output=/tmp/ar130.ropJD9/pwmock
+1798113193	1798113913	1	release2	python3 scripts/dev.py python scripts/ci_gate.py release --evidence-dir /tmp/ar130.ropJD9/results130
+1798113913	1798114096	1	safety2	python scripts/ci_gate.py system --part safety
+1798114096	1798114172	1	cross-module2	python scripts/ci_gate.py system --part cross-module
+1798114172	1798114174	1	e2e2	python scripts/ci_gate.py system --part e2e
+1798114174	1798114177	0	collected	python -m pytest --collect-only -q
+1798114182	1798114344	0	D	python -u /tmp/ar130.ropJD9/tools/runner dcems restart full
+1798114344	1798114479	0	E	python -u /tmp/ar130.ropJD9/tools/runner dcems early full
+1798114479	1798114614	0	N	python -u /tmp/ar130.ropJD9/tools/runner dcems noWrite full
+1798114614	1798114749	0	H	python -u /tmp/ar130.ropJD9/tools/runner dcems hg full
+1798114749	1798114884	0	M2	python -u /tmp/ar130.ropJD9/tools/runner dcems hm2 full
+1798114884	1798115017	0	U	python -u /tmp/ar130.ropJD9/tools/runner em unknown full
+1798115017	1798115242	0	off	python -u /tmp/ar130.ropJD9/tools/runner em contrast off
+1798115242	1798115467	0	basic	python -u /tmp/ar130.ropJD9/tools/runner em contrast basic
+1798115467	1798115693	0	incident	python -u /tmp/ar130.ropJD9/tools/runner em contrast incident
+1798115693	1798115947	0	full	python -u /tmp/ar130.ropJD9/tools/runner em contrast full
+1798115950	1798116130	2	d2	python -m pytest -vv --tb=short -rs tests/storage_service/ingestion/test_tdengine_wide_probe.py -m not performance and not soak and not hardware --junitxml=/tmp/ar130.ropJD9/results130/d2.xml
+1798116131	1798116400	1	reliable	python -m pytest -vv --tb=short -rs tests -m reliability and not hardware and not e2e and not load and not overload and not soak --junitxml=/tmp/ar130.ropJD9/results130/reliable.xml
+1798116402	1798116501	0	fixedD2	python -m pytest -vv --tb=short -rs tests/storage_service/ingestion/test_tdengine_wide_probe.py -m not performance and not soak and not hardware --junitxml=/tmp/ar130.ropJD9/results130/fixedD2.xml
+1798116572	1798116575	0	light	python -m pytest -vv --tb=short tests/contracts/test_kafka_wire_codec_performance.py tests/core/lifecycle/test_st_30_observability_assembly.py tests/data_generator/models/test_metrics.py tests/data_generator/scenarios/test_output_backpressure.py --junitxml=/tmp/ar130.ropJD9/results130/light.xml
+1798109947	1798109949	1	B	python -u world em normalF
+1798109959	1798109961	1	B2	python -u world em normalF
+1798109970	1798110132	1	B3	python -u world em normalF
+1798110141	1798110229	130	B4	python -u world em normalF
+1798110248	1798110925	130	B5	python -u world em normalF
+1798110982	1798112060	0	B6	python -u world em normalF
+1798112081	1798113073	0	A	python -u world dcems normalF
+-	-	0	kafka	bash k && bash check before
+-	-	0	recreate	cold backup, same volume rebuild, bash check after, resume audit
+-	-	0	negative	python negative.py
+-	-	0	vendor	python -m tests.support.functional_preflight dcems vendor-mount --mounted mounted
+-	-	0	worlds	python -m tests.support.functional_worlds em/dcems then map.py
+-	-	0	ui	vue-tsc --noEmit && vite build --outDir temporary
+-	-	0	reconcile	python concile.py N H M2
+-	-	0	profile	python profile_window.py

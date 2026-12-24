@@ -1,0 +1,102 @@
++ docker inspect --format '{{.Id}} {{json .Mounts}}' ar130.ropjd9
+444f36a22275ad2481408bde57f35f13a045801c16897286659aa86da4a4762e [{"Destination":"/var/lib/kafka/data","Driver":"local","Mode":"z","Name":"ar130.ropjd9","Propagation":"","RW":true,"Source":"/var/lib/docker/volumes/ar130.ropjd9/_data","Type":"volume"},{"Destination":"/etc/kafka/secrets","Driver":"local","Mode":"","Name":"1f033b4bb35e86c242334e11f98616bbcc7cb44cf590ad8afd4c6df856dea8e5","Propagation":"","RW":true,"Source":"/var/lib/docker/volumes/1f033b4bb35e86c242334e11f98616bbcc7cb44cf590ad8afd4c6df856dea8e5/_data","Type":"volume"},{"Destination":"/mnt/shared/config","Driver":"local","Mode":"","Name":"2aedddad08dd783af8a01ec6f684950f566d47dfac7ac75579eb846d3f762ee3","Propagation":"","RW":true,"Source":"/var/lib/docker/volumes/2aedddad08dd783af8a01ec6f684950f566d47dfac7ac75579eb846d3f762ee3/_data","Type":"volume"}]
++ docker logs ar130.ropjd9
++ grep -E 'log.dirs =|metadata.log.dir ='
+	log.dirs = /var/lib/kafka/data
+	metadata.log.dir = /var/lib/kafka/data
++ docker exec -i ar130.ropjd9 bash -s after
++ cd /opt/kafka/bin
++ id
+uid=1000(appuser) gid=1000(appuser) groups=1000(appuser)
++ test -w /var/lib/kafka/data
++ cat /var/lib/kafka/data/meta.properties
+#
+#Thu Dec 24 10:57:50 GMT 2026
+cluster.id=hzDQ9irSiPxvQoAcZr3Sag
+directory.id=Q19yC_qXVh0WQo2drj31TA
+node.id=1
+version=1
++ b='--bootstrap-server kafka:9092'
++ '[' after = before ']'
++ ./kafka-topics.sh --bootstrap-server kafka:9092 --describe --topic ar130
+Topic: ar130	TopicId: 2J3_KAHrT6WW0Z3pIknZxw	PartitionCount: 3	ReplicationFactor: 1	Configs:
+	Topic: ar130	Partition: 0	Leader: 1	Replicas: 1	Isr: 1	Elr: 	LastKnownElr:
+	Topic: ar130	Partition: 1	Leader: 1	Replicas: 1	Isr: 1	Elr: 	LastKnownElr:
+	Topic: ar130	Partition: 2	Leader: 1	Replicas: 1	Isr: 1	Elr: 	LastKnownElr:
++ ./kafka-consumer-groups.sh --bootstrap-server kafka:9092 --group audit --describe
+
+Consumer group 'audit' has no active members.
+
+GROUP           TOPIC           PARTITION  CURRENT-OFFSET  LOG-END-OFFSET  LAG             CONSUMER-ID     HOST            CLIENT-ID
+audit           ar130           0          30              30              0               -               -               -
+audit           ar130           1          30              30              0               -               -               -
+audit           ar130           2          0               0               0               -               -               -+ ./kafka-console-consumer.sh --bootstrap-server kafka:9092 --topic ar130 --from-beginning --max-messages 60 --timeout-ms 10000 --property print.partition=true --property print.offset=true
++ sort
+Processed a total of 60 messages
+Partition:0	Offset:0	ropjd9-2
+Partition:0	Offset:1	ropjd9-4
+Partition:0	Offset:10	ropjd9-22
+Partition:0	Offset:11	ropjd9-24
+Partition:0	Offset:12	ropjd9-26
+Partition:0	Offset:13	ropjd9-28
+Partition:0	Offset:14	ropjd9-30
+Partition:0	Offset:15	ropjd9-32
+Partition:0	Offset:16	ropjd9-34
+Partition:0	Offset:17	ropjd9-36
+Partition:0	Offset:18	ropjd9-38
+Partition:0	Offset:19	ropjd9-40
+Partition:0	Offset:2	ropjd9-6
+Partition:0	Offset:20	ropjd9-42
+Partition:0	Offset:21	ropjd9-44
+Partition:0	Offset:22	ropjd9-46
+Partition:0	Offset:23	ropjd9-48
+Partition:0	Offset:24	ropjd9-50
+Partition:0	Offset:25	ropjd9-52
+Partition:0	Offset:26	ropjd9-54
+Partition:0	Offset:27	ropjd9-56
+Partition:0	Offset:28	ropjd9-58
+Partition:0	Offset:29	ropjd9-60
+Partition:0	Offset:3	ropjd9-8
+Partition:0	Offset:4	ropjd9-10
+Partition:0	Offset:5	ropjd9-12
+Partition:0	Offset:6	ropjd9-14
+Partition:0	Offset:7	ropjd9-16
+Partition:0	Offset:8	ropjd9-18
+Partition:0	Offset:9	ropjd9-20
+Partition:1	Offset:0	ropjd9-1
+Partition:1	Offset:1	ropjd9-3
+Partition:1	Offset:10	ropjd9-21
+Partition:1	Offset:11	ropjd9-23
+Partition:1	Offset:12	ropjd9-25
+Partition:1	Offset:13	ropjd9-27
+Partition:1	Offset:14	ropjd9-29
+Partition:1	Offset:15	ropjd9-31
+Partition:1	Offset:16	ropjd9-33
+Partition:1	Offset:17	ropjd9-35
+Partition:1	Offset:18	ropjd9-37
+Partition:1	Offset:19	ropjd9-39
+Partition:1	Offset:2	ropjd9-5
+Partition:1	Offset:20	ropjd9-41
+Partition:1	Offset:21	ropjd9-43
+Partition:1	Offset:22	ropjd9-45
+Partition:1	Offset:23	ropjd9-47
+Partition:1	Offset:24	ropjd9-49
+Partition:1	Offset:25	ropjd9-51
+Partition:1	Offset:26	ropjd9-53
+Partition:1	Offset:27	ropjd9-55
+Partition:1	Offset:28	ropjd9-57
+Partition:1	Offset:29	ropjd9-59
+Partition:1	Offset:3	ropjd9-7
+Partition:1	Offset:4	ropjd9-9
+Partition:1	Offset:5	ropjd9-11
+Partition:1	Offset:6	ropjd9-13
+Partition:1	Offset:7	ropjd9-15
+Partition:1	Offset:8	ropjd9-17
+Partition:1	Offset:9	ropjd9-19
++ cat /sys/fs/cgroup/memory.events
+low 0
+high 0
+max 0
+oom 0
+oom_kill 0
+oom_group_kill 0

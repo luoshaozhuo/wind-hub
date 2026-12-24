@@ -1,0 +1,16 @@
+exec((d/'basefault').read_text(),globals())
+exec((d/'readonly').read_text(),globals())
+try:
+ time.sleep(10);checkready();observe()
+ capturek('before')
+ stop('kafka');time.sleep(5);observe();start('kafka')
+ for _ in range(5):
+  time.sleep(5);print('CONTINUOUS',time.time(),jetstate());observe()
+ assert stop('collector-reliable')==0
+ for _ in range(6):
+  a=jetstate();print('AFTER_PRODUCTION',time.time(),a)
+  if all(x==y==0 and i==a[0] for x,y,i in a[1].values()):break
+  time.sleep(5)
+ capturek('after');capturej()
+ print("DRAIN",drain())
+finally:pre('stop')

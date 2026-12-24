@@ -1,0 +1,4 @@
+END 159235 {TopicPartition(topic='control_trace', partition=0): 84425, TopicPartition(topic='control_trace', partition=1): 25214, TopicPartition(topic='control_trace', partition=2): 49596}
+stats Counter({'collector_timing': 90904, 'sink_timing': 68328, 'generator_timing': 3}) protobuf_bytes Counter({'collector_timing': 53709873, 'sink_timing': 36409027, 'generator_timing': 1328})
+Kafka 159235 TD 159235 missing 0 extra 0 bad 0 duplicates 0
+independent binding match Counter()

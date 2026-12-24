@@ -1,0 +1,15 @@
+CAPTURE 1798110329481044490 780
+WINDOW_US 1798110337944725 1798110896018462 558073737
+WTG_I104_SIM 12 5016 [100022, 101112, 101711, 2310962] Counter({(5016, 0, 0, 0): 12})
+WTG_ADS_SIM 13 5016 [100002, 100814, 112424, 2310357] Counter({(5016, 0, 0, 0): 13})
+BESS_SIM01 20 5016 [100017, 101098, 101727, 2310821] Counter({(5016, 0, 0, 0): 20})
+GRID_SIM01 15 5016 [100020, 101089, 101738, 2310824] Counter({(5016, 0, 0, 0): 15})
+PPC_SIM01 20 5016 [100023, 101094, 101735, 2310822] Counter({(5016, 0, 0, 0): 20})
+PV_SIM01 16 5016 [100022, 101091, 101740, 2310823] Counter({(5016, 0, 0, 0): 16})
+WTG_SIM01 89 5016 [100023, 101094, 101735, 2310823] Counter({(5016, 0, 0, 0): 89})
+BATCH Counter({(1, 3, 3, 1, 3, 1, 1, 1, 3, 3): 35112})
+select count(*),count(distinct i),count(distinct b),max(i) from j [(36955, 36955, 36955, 36955)]
+select count(*) from k left join j using(b) where j.i is null [(0,)]
+select count(*) from (select 1 from k group by topic,p,o having count(*)<>1) [(0,)]
+select count(*) from k where t>=? and t<? [(105336,)]
+select c,count(*),max(n) from ack group by c [('wh_82eec1fc023a5a3cb8d3980685d8564bd2fb', 36955, 1), ('wh_b3266eb64778b9cf4a8c5f80cffdff12aaa3', 36955, 1), ('wh_c29a96a1d5cba6cca53fe1aad7d34f048873', 36955, 1)]

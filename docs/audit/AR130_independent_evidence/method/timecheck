@@ -1,0 +1,17 @@
+import csv,datetime,sys,bisect,collections
+cl=list(csv.reader(open(sys.argv[1]),delimiter='\t'))[1:]
+t=[int(i[0])//1000 for i in cl]
+points=collections.defaultdict(list)
+for line in open(sys.argv[2]):
+ if line.startswith('P '):
+  a=line.split(None,4)
+  x=int(datetime.datetime.fromisoformat(a[3]).timestamp()*1e6)
+  if t[0]<x<t[-1]:points[a[2]].append(x)
+print('device\tprevious_us\tcurrent_us\tgap_us\twall_delta_us\tmono_delta_us\traw_delta_us')
+for dev,v in points.items():
+ for a,b in zip(v,v[1:]):
+  if b-a<=300000:continue
+  i=bisect.bisect_right(t,a)
+  j=bisect.bisect_left(t,b)
+  k=max(range(max(1,i-1),min(len(t),j+2)),key=lambda q:t[q]-t[q-1])
+  print(dev,a,b,b-a,*[(int(x)-int(y))//1000 for x,y in zip(cl[k],cl[k-1])],sep='\t')

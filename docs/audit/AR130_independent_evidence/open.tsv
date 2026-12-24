@@ -1,0 +1,34 @@
+id	module	category	severity	reproduce	expected	actual	evidence	cause_or_hypothesis	scope	remedy	fix_sha	retest	risk	close	owner	source
+130-01	Collector	E	P0	B6/A前600秒	每点6000有效槽	5400/5399	gaps.tsv qualityB6 qualityA	重叠观测中墙钟跳变且单调钟与原始钟速率不同，未覆盖全部异常	采样和回放	只读取证	-	FAIL	时序断裂	稳定时基后整窗复验	平台与采集	19d0640a8974d151596147b991a88ddad83ebed0
+130-02	EM	F	P0	B6双轮AGC	连续有效	第二轮3处间断，存在偏差	tracking.tsv reviewB6agc2	需分离时钟跳变和调度延迟	目标跟踪	保留有效期	-	FAIL	目标失效	时钟合格后核实每段及限幅	EM	19d0640a8974d151596147b991a88ddad83ebed0
+130-03	EE	F	P0	B6三机106秒	非空试算	首段失败	B6ee.jsonl	源时标间隔超过300ms	历史业务	保留原窗	-	FAIL	重算链未完成	重跑原规格全流程	EE与采集	19d0640a8974d151596147b991a88ddad83ebed0
+130-04	DCEMS	G	P0	A全场	许可和真实控制	无新项目匹配许可	vendor.log A/run.log	许可未证	六条手控和自动控制	只验配套	-	BLOCKED	实控未知	授权实例完整600秒	厂商与用户	19d0640a8974d151596147b991a88ddad83ebed0
+130-05	Sink	G	P0	N H M2隔离卷	有证结算后恢复	6未写、21匹配、3匹配12未知	sink_reconciliation.tsv	无独立批准且仍有未知项	重投和ACK	保留owner	-	BLOCKED	误投或提前释放	同票据全证和审批后验账	运维	19d0640a8974d151596147b991a88ddad83ebed0
+130-06	Sink	H	P0	同名Kafka换代且内容位置相同	排除跨代	原位读回仅核主题分区位置内容	review.tsv	缺少可核对的Kafka主题代次字段，未实证错误确认	可靠恢复	保留隔离	-	INCONCLUSIVE	无法单以内容证明未换代	确定可信代次证明与旧台账迁移边界	设计负责人	19d0640a8974d151596147b991a88ddad83ebed0
+130-07	Commander	F	P0	换卷及写前后崩溃矩阵	无重复执行	仅同卷和迟到响应部分取证	U/run.log full/run.log	实栈矩阵不足	控制安全	原身份查询	-	PARTIAL	重复风险不能排除	补齐独立物理计数和换卷矩阵	控制组	19d0640a8974d151596147b991a88ddad83ebed0
+130-08	Storage	E	P1	B5满追溯	正常完成	内存保护中止	peaks.tsv B5/run.log	匿名内存越线	归档	新项目限制TD核数及分配器	-	B6完成	工作集仍接近上限	原窗与排空分别对账且资源稳定	存储与运维	19d0640a8974d151596147b991a88ddad83ebed0
+130-09	Web	F	P1	四层导航、发布和历史操作	全业务一致	试算失败，发布撤权未完整实测	B6/run.log A/run.log	原窗失败和取证缺口	Web及CLI	隔离代理	-	PARTIAL	权限和历史操作未闭环	发布回读及撤权重测	Web	19d0640a8974d151596147b991a88ddad83ebed0
+130-10	系统	G	P0	INT与D12	真实环境证明	缺两份清单	gate/raw/cross-module2 gate/raw/e2e2	正式清单未提供	系统与发布	不自签	-	BLOCKED	无法签发	有效清单与新鲜实测	验收方	19d0640a8974d151596147b991a88ddad83ebed0
+130-11	追溯	F	P1	全量逐命令跨阶段查询	全时标及原窗入库	输入完整，缺全段独立证明	lineageB6 validB6 reconcileB6	排空后累计量不代表原窗	诊断及时性	分开核对	-	PARTIAL	迟到及错关联未全排除	复算各阶段和三时点差集	存储与Web	19d0640a8974d151596147b991a88ddad83ebed0
+130-12	部署	D	P0	历史实例重建	保全日志与位点	只验证新卷	kafka.compare	存量路径可能在容器层	既有实例	未迁移	-	BLOCKED	重建丢失	停机双备份及批准后迁移验证	运维	19d0640a8974d151596147b991a88ddad83ebed0
+130-13	EM	F	P1	AR120 p-38/p-19 及AVC	有边界证据和无功反馈	原异常不可唯一归因，未实证Q闭环	nodes.tsv B6cycles.tsv	旧日志缺阶段，当前三机实测仅P	EM	未改算法	-	INCONCLUSIVE	不能签发AVC	补有效Q映射、命令及独立反馈	EM	19d0640a8974d151596147b991a88ddad83ebed0
+130-14	测试夹具	C	P1	归档校验及Web代理	无工具异常	误带非生产者和代理回收异常	verifyB6 validB6 B6/run.log	生产者范围和子进程回收	取证	按生产者清单重验	-	PARTIAL	A无实控产出	独立复核并验证清理	测试	19d0640a8974d151596147b991a88ddad83ebed0
+130-15	验收	F	P1	设计反查和故障矩阵	全覆盖	部分未执行	prior-open.tsv carry.tsv nodes.tsv	缺逐项复核与全量故障证据	历史准入	继承	-	PARTIAL	遗漏风险	逐项独立复签	验收方	19d0640a8974d151596147b991a88ddad83ebed0
+AR120-R1	生产行为待归因 Collector	F	继承	双 Collector 100ms同窗	对齐逐槽调度、协议和资源，消除丢槽后双场同版全窗复验	INCONCLUSIVE	prior-open.tsv R1	有未采和少时标，协议耗时与调度迟到共同出现	Fpoints.tsv Lpoints.tsv raw/normalF	继承原关闭条件	-	INCONCLUSIVE	未复签	对齐逐槽调度、协议和资源，消除丢槽后双场同版全窗复验	生产行为待归因 Collector	b362d3d
+AR120-R2	测试及取证	F	继承	执行最后修复的反例	独立复核时间边界并补未运行节点	INCONCLUSIVE	prior-open.tsv R2	已修诊断配对，残余测试缺陷未证清零	raw/reviewbefore reviewafter	继承原关闭条件	-	INCONCLUSIVE	未复签	独立复核时间边界并补未运行节点	测试及取证	b362d3d
+AR120-R3	夹具	F	继承	执行真实DLQ及外部节点	按正式清单复验阻断及跳过项，不替换真实中间件	INCONCLUSIVE	prior-open.tsv R3	本机夹具通过，正式外部依赖不齐	raw/focus nodes.tsv	继承原关闭条件	-	INCONCLUSIVE	未复签	按正式清单复验阻断及跳过项，不替换真实中间件	夹具	b362d3d
+AR120-R4	配置与部署	F	继承	同卷重启后核实例和代次	受控备用环境核挂载、失败关闭和原属主权限	INCONCLUSIVE	prior-open.tsv R4	自定义卷丢失与异UID未覆盖，不能以新空库接管	raw/C U D	继承原关闭条件	-	INCONCLUSIVE	未复签	受控备用环境核挂载、失败关闭和原属主权限	配置与部署	b362d3d
+AR120-R5	授权及许可	F	继承	按厂商流程检查有效实例	取得已授权且匹配的实例，完整A重测	INCONCLUSIVE	prior-open.tsv R5	L无匹配许可，六组及自动均无证据	raw/vendorcheck L	继承原关闭条件	-	INCONCLUSIVE	未复签	取得已授权且匹配的实例，完整A重测	授权及许可	b362d3d
+AR120-R6	硬件	F	继承	串行长窗监测	独立资源充足环境跑八类专项，核RSS趋势及OOM	INCONCLUSIVE	prior-open.tsv R6	交换可耗尽，长稳未知	peaks.tsv resources.tsv	继承原关闭条件	-	INCONCLUSIVE	未复签	独立资源充足环境跑八类专项，核RSS趋势及OOM	硬件	b362d3d
+AR120-R7	验收证据 EE及应用	F	继承	106秒原窗与补证场景	两场补齐非空事件、范围外不变、权限及部署状态	INCONCLUSIVE	prior-open.tsv R7	缺完整扩展封窗、跨年、取消、撤权、持续下游加载	raw/F L W2 W3	继承原关闭条件	-	INCONCLUSIVE	未复签	两场补齐非空事件、范围外不变、权限及部署状态	验收证据 EE及应用	b362d3d
+AR120-R8	运维审批 Sink	F	继承	按D H M注入断连与冻结	真实工单与双重证明后正式入口逐项核验、恢复、连续ACK及台账收缩	INCONCLUSIVE	prior-open.tsv R8	未决责任不能解除	sink_reconciliation.tsv	继承原关闭条件	-	INCONCLUSIVE	未复签	真实工单与双重证明后正式入口逐项核验、恢复、连续ACK及台账收缩	运维审批 Sink	b362d3d
+AR120-R9	控制及设计决策	F	继承	按C U复核重启、原代查询	决定是否另存执行标识，批准后补原卷失效、撤权、p-223/241和物理次数	INCONCLUSIVE	prior-open.tsv R9	缺独立跨重启非空错配校验和全部崩溃序列	raw/C U lateafter	继承原关闭条件	-	INCONCLUSIVE	未复签	决定是否另存执行标识，批准后补原卷失效、撤权、p-223/241和物理次数	控制及设计决策	b362d3d
+AR120-R10	验收证据 Storage	F	继承	按G重启TD	按写入阶段逐点中断、原位读回、重复及归档全量核验	INCONCLUSIVE	prior-open.tsv R10	分阶段未知写与断点无全证	raw/G bound_d2	继承原关闭条件	-	INCONCLUSIVE	未复签	按写入阶段逐点中断、原位读回、重复及归档全量核验	验收证据 Storage	b362d3d
+AR120-R11	验收与独立审批	F	继承	按bound运行门禁	独立审批、补真实环境和历史反查，最终同版全量重跑	INCONCLUSIVE	prior-open.tsv R11	INT D12缺清单，历史逐条语义和五项自修未签	raw/bound_release lastready	继承原关闭条件	-	INCONCLUSIVE	未复签	独立审批、补真实环境和历史反查，最终同版全量重跑	验收与独立审批	b362d3d
+AR120-R12	控制性能归因	F	继承	按F两轮阶跃	按正式试验分离各电源、风况、调度和物理响应，补AVC，不调正式增益	INCONCLUSIVE	prior-open.tsv R12	全段偏差仍大，含其他电源与动态过程	agc_tracking.tsv	继承原关闭条件	-	INCONCLUSIVE	未复签	按正式试验分离各电源、风况、调度和物理响应，补AVC，不调正式增益	控制性能归因	b362d3d
+AR120-120-A	部署 Kafka	F	继承	原容器停机仅复制声明卷	核实旧日志和元数据、备份、演练回滚后批准迁移	FAIL	prior-open.tsv 120-A	实际日志目录未挂载，重建有丢失风险	raw/kafka-path recovery recovery2	继承原关闭条件	-	FAIL	未复签	核实旧日志和元数据、备份、演练回滚后批准迁移	部署 Kafka	b362d3d
+AR120-120-B	EM 调度	F	继承	Fem seq111	取得异常详情和同槽事件对照	INCONCLUSIVE	prior-open.tsv 120-B	SEND_ERROR 未知异常	Fem.tsv	继承原关闭条件	-	INCONCLUSIVE	未复签	取得异常详情和同槽事件对照	EM 调度	b362d3d
+AR120-120-C	Storage 与诊断	F	继承	F 收尾	正常窗内持久化和确认未知分账，保护线不变	FAIL	prior-open.tsv 120-C	122849 条滞后，确认未知误差	timing_delivery.tsv	继承原关闭条件	-	FAIL	未复签	正常窗内持久化和确认未知分账，保护线不变	Storage 与诊断	b362d3d
+AR120-120-D	采集及EE	F	继承	F L	全点有效并同窗回读	FAIL	prior-open.tsv 120-D	缺采，三机原窗试算失败	collection_quality.tsv	继承原关闭条件	-	FAIL	未复签	全点有效并同窗回读	采集及EE	b362d3d
+AR120-120-E	测试脚本	F	继承	短窗及冻结	M2及离线只读补证，短窗不可作为长窗	PARTIAL	prior-open.tsv 120-E	取证拒绝及文件竞态	raw/M raw/qualityoff	继承原关闭条件	-	PARTIAL	未复签	M2及离线只读补证，短窗不可作为长窗	测试脚本	b362d3d
+AR120-120-F	夹具与门禁	F	继承	release	使用干净目录和正式签发清单	BLOCKED	prior-open.tsv 120-F	旧工作区缓存及真实清单缺失	raw/postRelease	继承原关闭条件	-	BLOCKED	未复签	使用干净目录和正式签发清单	夹具与门禁	b362d3d

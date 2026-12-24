@@ -1,0 +1,7 @@
+scope	状态	边界
+simulation	PASS_WITH_LIMITATIONS	用户委托仅限全新隔离网和新卷。三机仿真 RPC，未接现场
+DCEMS	BLOCKED	未取得适用于新项目的许可。只在无网络的独立容器验证目录，未操作现有厂商实例
+Sink	BLOCKED	N/H/M2 停机留证。没有独立签批和正式票据，不解锁、不重投
+Kafka	BLOCKED	重建仅覆盖新卷 ar130.ropjd9。历史数据迁移与回滚仍需审批
+INT/D12	BLOCKED	缺 WIND_HUB_INT_MANIFEST、WIND_HUB_D12_MANIFEST 及正式环境证明
+review	BLOCKED	四项既有自修和本轮取证调整均须独立复核

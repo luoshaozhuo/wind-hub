@@ -1,0 +1,7 @@
+ID	类型	失败原件	原因及处理	复验	修复SHA	审批
+130-F1	C	B2/run.log B3/run.log	本地依赖层缺 Gateway 和 EE 目录及 transitions、jsonlogic。在新镜像按部署 UID 建目录，增补本地环境依赖	B6 A 成功启动	无，临时镜像	I
+130-F2	C	B3/run.log	Compose 注入的服务身份不匹配。关闭隐式环境文件	新项目使用 sink-main 并连接配置服务	无，临时环境	I
+130-F3	C	B4/run.log	40/50 网段已占用，原监听地址与隔离网络不符。仅在创建夹具时映射为46/56	remap.log B6 A 实测	无，临时夹具	I
+130-F4	C	B5/run.log	内部网络没有映射端口，通过本地 TLS 与 docker exec 流转发	Web 登录和导航可用，代理回收仍有事件循环异常	无，临时工具	I
+130-F5	B	gate/raw/release gate/raw/safety	初次使用历史解包目录内已有的 junit 和未跟踪交付目录，改为新输出路径和干净工作区	gate/raw/release2 gate/raw/safety2	无，临时工具	I
+130-F6	C	d2ports.tsv gate/raw/d2	专用容器随机端口在重启后重分配，改用专属固定回环端口	gate/raw/fixedD2	无，临时夹具	I

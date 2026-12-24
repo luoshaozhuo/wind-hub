@@ -1,0 +1,80 @@
+def start(name,image,args,opts=(),values=None):
+    env=dict(os.environ,**(values or {}))
+    opts=list(opts)
+    for k in values or {}:opts.extend(['-e',k])
+    print('START',name,flush=True)
+    live[name]=docker('run','-d','--pull=never','--name',prefix+'-'+name,'--network',network,'--network-alias',name,'--hostname',name,'--cpus','1','--memory','768m','--pids-limit','512',*opts,image,*args,env=env).splitlines()[-1]
+def inspect(k):logs(k)
+def docker(*args,ok=True,**kw):
+ return call(*args,check=ok)
+import socket,ssl,asyncio
+sid="collector-realtime"
+prefix=run+'ui'
+base=d
+live=ids
+network=run+"-management"
+vals=private
+try:
+    work=p/"webRetry";work.mkdir();print('WORK',work,flush=True)
+    data=work/'bootstrap';data.mkdir();data.chmod(0o755)
+    def put(name,content):
+        p=data/name;p.write_text(content);p.chmod(0o444)
+    password=secrets.token_hex(32)
+    put('identity.secret',secrets.token_hex(32));put('initial.password',password)
+    put('grant',vals['WIND_HUB_COLLECTOR_QUERY_TOKEN'])
+    sp.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=localhost','-keyout',work/'tls.key','-out',work/'tls.crt'],check=True,stderr=sp.DEVNULL)
+    sock=socket.socket();sock.bind(('127.0.0.1',0));sock.listen()
+    url='https://127.0.0.1:'+str(sock.getsockname()[1])
+    cfg=json.loads(Path('deploy/web.example.json').read_text())
+    cfg.update(origin=url,original_path='/app/bootstrap/seed.db',bindings={'simulation':[dict(id=sid,service='collector',private_network=True,endpoint=sid+':53051',credentials={k:'/run/windhub/grant' for k in ('GetServiceInfo','GetServiceStatus','GetCapabilities','GetTask')})]})
+    binding=json.loads((d/"n6"/w/"web-ee-binding.json").read_text())
+    for path in set(binding["credentials"].values()):
+        put(Path(path).name,vals["WIND_HUB_ENERGY_EVALUATOR_"+path.split("-")[-1].upper()+"_TOKEN"])
+    print("EE_BINDING",binding,flush=True)
+    cfg["bindings"]["simulation"].append(binding)
+    put('storage-query',vals['WIND_HUB_STORAGE_CLI_TOKEN'])
+    cfg['bindings']['simulation'].append(dict(id='storage-main',service='storage_service',private_network=True,endpoint='storage:51110',credentials={'QueryControl':'/run/windhub/storage-query','QuerySamples':'/run/windhub/storage-query'}))
+    put('web.json',json.dumps(cfg))
+    docker('network','create','--internal',prefix+'-front')
+    docker('exec',live['configuration'],'python','-c',"import sqlite3;sqlite3.connect('file:/app/data/configuration/configuration.sqlite3?mode=ro',uri=True).backup(sqlite3.connect('/tmp/readback.db'))")
+    seed=work/'readback.db'
+    docker('cp',live['configuration']+':/tmp/readback.db',str(seed));seed.chmod(0o444)
+    from web_server.infrastructure.persistence.workspace import business_hash
+    print('snapshot',business_hash(seed))
+    start('web','ar130.ropjd9:ui',[],['--network',prefix+'-front','-v',str(data)+':/run/windhub:ro','-v',str(seed)+':/app/bootstrap/seed.db:ro','-p','127.0.0.1::8080'])
+    time.sleep(4);inspect('web')
+    async def webmain():
+        ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);ctx.load_cert_chain(work/'tls.crt',work/'tls.key')
+        async def pipe(r,w):
+            try:
+                while chunk:=await r.read(65536):
+                    w.write(chunk);await w.drain()
+            except OSError:pass
+            finally:w.close()
+        async def proxy(r,w):
+            proc=await asyncio.create_subprocess_exec('docker','exec','-i',live['web'],'python','-c',"import socket,os,threading\ns=socket.create_connection(('127.0.0.1',8080))\ndef send():\n try:\n  while part:=os.read(0,65536):s.sendall(part)\n finally:s.shutdown(socket.SHUT_WR)\nthreading.Thread(target=send,daemon=True).start()\nwhile part:=s.recv(65536):\n while part:part=part[os.write(1,part):]\n",stdin=-1,stdout=-1)
+            r2,w2=proc.stdout,proc.stdin
+            await asyncio.gather(pipe(r,w2),pipe(r2,w))
+            await proc.wait()
+        async with await asyncio.start_server(proxy,sock=sock,ssl=ctx):
+            env=dict(os.environ,LD_LIBRARY_PATH=str(d/'deb/usr/lib/x86_64-linux-gnu'),NODE_PATH=str(Path.cwd()/'src/web_admin/node_modules'),TEST_URL=url,R1_PASS=password,OUT=str(work),COLLECTOR=live[sid])
+            if (p/'range').exists():
+                L,R=(p/'range').read_text().split()
+                env.update(AR100_ISOLATED="disposable-simulation",BEGIN_UTC=L,END_UTC=R,PROJECT_DIGEST=__import__("hashlib").sha256(seed.read_bytes()).hexdigest())
+                proc=await asyncio.create_subprocess_exec('node','tests/support/functional_web.cjs',env=env)
+                print('WEB_HISTORY',await proc.wait())
+            proc=await asyncio.create_subprocess_exec('node',str(base/'eeweb.cjs'),env=env)
+            assert await asyncio.wait_for(proc.wait(),140)==0
+            await asyncio.sleep(1)
+
+    docker('restart',live['web']);time.sleep(4);inspect('web')
+    asyncio.run(webmain())
+    out=docker('exec','-e','WIND_HUB_CLI_SERVICE_TARGETS='+json.dumps({sid:dict(endpoint='127.0.0.1:53051',auth_token_ref='WIND_HUB_COLLECTOR_QUERY_TOKEN',rpc_timeout=5)}),live[sid],'python','-m','cli','call',sid,'GetTask','--request',json.dumps(dict(id='collector-sim:simulation_all')),ok=False)
+    task=json.loads(out.splitlines()[0])['task']
+    row=next(x for x in json.loads((work/'task.json').read_text())['items'] if x['id']==task['task_id'])
+    assert row['actual']==task['actual_state'] and row['revision']==task['revision']
+    print('MATCH',row['actual'],row['revision'])
+finally:
+ if "web" in ids:
+  wid=ids.pop("web");call("stop",wid,check=False)
+ call("network","rm",prefix+"-front",check=False)

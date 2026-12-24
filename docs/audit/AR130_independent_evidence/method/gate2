@@ -1,0 +1,8 @@
+export PATH="$d/bin:$PATH" D=$d/tools COMPOSE_DISABLE_ENV_FILE=1 RAYON_NUM_THREADS=2 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+source "$D/check"
+export WIND_GATE_NODES=$d/nodes130 WIND_GATE_SOURCE=$(git rev-parse HEAD)
+mkdir "$WIND_GATE_NODES"
+record release2 python3 scripts/dev.py python scripts/ci_gate.py release --evidence-dir "$d/results130"
+for part in safety cross-module e2e;do record "${part}2" python scripts/ci_gate.py system --part "$part";done
+unset WIND_GATE_NODES WIND_GATE_SOURCE
+record collected python -m pytest --collect-only -q

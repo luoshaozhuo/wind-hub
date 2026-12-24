@@ -1,0 +1,6 @@
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/luosh/wind-hub/tests/support/functional_archive.py", line 192, in <module>
+    raise ValueError(f"no completed production in {path}")
+ValueError: no completed production in /tmp/ar130.ropJD9/ar13039b6264c/commander.stream

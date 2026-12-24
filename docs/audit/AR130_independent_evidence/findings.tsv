@@ -1,0 +1,16 @@
+id	module	category	severity	reproduce	expected	actual	evidence	cause_or_hypothesis	scope	remedy	fix_sha	retest	risk	close	owner	source
+130-01	Collector	E	P0	B6/A前600秒	每点6000有效槽	5400/5399	gaps.tsv qualityB6 qualityA	重叠观测中墙钟跳变且单调钟与原始钟速率不同，未覆盖全部异常	采样和回放	只读取证	-	FAIL	时序断裂	稳定时基后整窗复验	平台与采集	19d0640a8974d151596147b991a88ddad83ebed0
+130-02	EM	F	P0	B6双轮AGC	连续有效	第二轮3处间断，存在偏差	tracking.tsv reviewB6agc2	需分离时钟跳变和调度延迟	目标跟踪	保留有效期	-	FAIL	目标失效	时钟合格后核实每段及限幅	EM	19d0640a8974d151596147b991a88ddad83ebed0
+130-03	EE	F	P0	B6三机106秒	非空试算	首段失败	B6ee.jsonl	源时标间隔超过300ms	历史业务	保留原窗	-	FAIL	重算链未完成	重跑原规格全流程	EE与采集	19d0640a8974d151596147b991a88ddad83ebed0
+130-04	DCEMS	G	P0	A全场	许可和真实控制	无新项目匹配许可	vendor.log A/run.log	许可未证	六条手控和自动控制	只验配套	-	BLOCKED	实控未知	授权实例完整600秒	厂商与用户	19d0640a8974d151596147b991a88ddad83ebed0
+130-05	Sink	G	P0	N H M2隔离卷	有证结算后恢复	6未写、21匹配、3匹配12未知	sink_reconciliation.tsv	无独立批准且仍有未知项	重投和ACK	保留owner	-	BLOCKED	误投或提前释放	同票据全证和审批后验账	运维	19d0640a8974d151596147b991a88ddad83ebed0
+130-06	Sink	H	P0	同名Kafka换代且内容位置相同	排除跨代	原位读回仅核主题分区位置内容	review.tsv	缺少可核对的Kafka主题代次字段，未实证错误确认	可靠恢复	保留隔离	-	INCONCLUSIVE	无法单以内容证明未换代	确定可信代次证明与旧台账迁移边界	设计负责人	19d0640a8974d151596147b991a88ddad83ebed0
+130-07	Commander	F	P0	换卷及写前后崩溃矩阵	无重复执行	仅同卷和迟到响应部分取证	U/run.log full/run.log	实栈矩阵不足	控制安全	原身份查询	-	PARTIAL	重复风险不能排除	补齐独立物理计数和换卷矩阵	控制组	19d0640a8974d151596147b991a88ddad83ebed0
+130-08	Storage	E	P1	B5满追溯	正常完成	内存保护中止	peaks.tsv B5/run.log	匿名内存越线	归档	新项目限制TD核数及分配器	-	B6完成	工作集仍接近上限	原窗与排空分别对账且资源稳定	存储与运维	19d0640a8974d151596147b991a88ddad83ebed0
+130-09	Web	F	P1	四层导航、发布和历史操作	全业务一致	试算失败，发布撤权未完整实测	B6/run.log A/run.log	原窗失败和取证缺口	Web及CLI	隔离代理	-	PARTIAL	权限和历史操作未闭环	发布回读及撤权重测	Web	19d0640a8974d151596147b991a88ddad83ebed0
+130-10	系统	G	P0	INT与D12	真实环境证明	缺两份清单	gate/raw/cross-module2 gate/raw/e2e2	正式清单未提供	系统与发布	不自签	-	BLOCKED	无法签发	有效清单与新鲜实测	验收方	19d0640a8974d151596147b991a88ddad83ebed0
+130-11	追溯	F	P1	全量逐命令跨阶段查询	全时标及原窗入库	输入完整，缺全段独立证明	lineageB6 validB6 reconcileB6	排空后累计量不代表原窗	诊断及时性	分开核对	-	PARTIAL	迟到及错关联未全排除	复算各阶段和三时点差集	存储与Web	19d0640a8974d151596147b991a88ddad83ebed0
+130-12	部署	D	P0	历史实例重建	保全日志与位点	只验证新卷	kafka.compare	存量路径可能在容器层	既有实例	未迁移	-	BLOCKED	重建丢失	停机双备份及批准后迁移验证	运维	19d0640a8974d151596147b991a88ddad83ebed0
+130-13	EM	F	P1	AR120 p-38/p-19 及AVC	有边界证据和无功反馈	原异常不可唯一归因，未实证Q闭环	nodes.tsv B6cycles.tsv	旧日志缺阶段，当前三机实测仅P	EM	未改算法	-	INCONCLUSIVE	不能签发AVC	补有效Q映射、命令及独立反馈	EM	19d0640a8974d151596147b991a88ddad83ebed0
+130-14	测试夹具	C	P1	归档校验及Web代理	无工具异常	误带非生产者和代理回收异常	verifyB6 validB6 B6/run.log	生产者范围和子进程回收	取证	按生产者清单重验	-	PARTIAL	A无实控产出	独立复核并验证清理	测试	19d0640a8974d151596147b991a88ddad83ebed0
+130-15	验收	F	P1	设计反查和故障矩阵	全覆盖	部分未执行	prior-open.tsv carry.tsv nodes.tsv	缺逐项复核与全量故障证据	历史准入	继承	-	PARTIAL	遗漏风险	逐项独立复签	验收方	19d0640a8974d151596147b991a88ddad83ebed0

@@ -1,0 +1,13 @@
+import subprocess as s,time,os,signal,shutil
+from pathlib import Path
+p=Path(os.environ['d'])
+with (p/'host').open('w') as f:
+ for name in ('verify','gate'):
+  proc=s.Popen(['bash',str(p/name)],start_new_session=True)
+  while proc.poll() is None:
+   m=dict((r.split(':')[0],int(r.split()[1])) for r in open('/proc/meminfo') if r.startswith(('MemAvailable','SwapFree','SwapTotal')))
+   print(time.time(),m,shutil.disk_usage(p).free,open('/proc/stat').readline().strip(),[r.strip() for r in open('/proc/vmstat') if 'oom_kill' in r],file=f)
+   for k in ('memory','io','cpu'):print(k,Path('/proc/pressure',k).read_text().strip(),file=f,flush=True)
+   if m['MemAvailable']<1800000 or m['SwapFree']<786432 or float(Path('/proc/pressure/memory').read_text().split('full avg10=')[1].split()[0])>2:
+    os.killpg(proc.pid,signal.SIGINT);raise SystemExit(1)
+   time.sleep(3)
