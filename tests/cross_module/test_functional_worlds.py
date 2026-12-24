@@ -580,3 +580,10 @@ def test_unpaired_scope_cannot_truncate_agc_measurements(tmp_path):
     result = review(log, grab)
     assert not result["disarm_confirmed"]
     assert result["stages"][0]["tail_samples"] == 1
+
+
+@pytest.mark.parametrize("service", ["collector-reliable", "sink"])
+def test_functional_world_keeps_reliable_ack_evidence(service: str) -> None:
+    overlay = Path(__file__).parents[1] / "support" / "functional.compose.yaml"
+    env = yaml.safe_load(overlay.read_text())["services"][service]["environment"]
+    assert env.get("WIND_HUB_TRACE_LOG_ACK") == "1"

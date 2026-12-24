@@ -41,11 +41,13 @@ services:
   collector-reliable:
     <<: *limits
     environment:
+      WIND_HUB_TRACE_LOG_ACK: "1"
       WIND_HUB_TRACE_MODE: ${WIND_HUB_TRACE_MODE-basic}
       WIND_HUB_TRACE_FARM_ID: simulation
   sink:
     <<: *limits
     environment:
+      WIND_HUB_TRACE_LOG_ACK: "1"
       WIND_HUB_TRACE_MODE: ${WIND_HUB_TRACE_MODE-basic}
       WIND_HUB_TRACE_FARM_ID: simulation
     stop_grace_period: 30s
