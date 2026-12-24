@@ -220,7 +220,11 @@ class GatewaySimulationSession:
             metadata=self._metadata,
         )
         return response.request_id == command_id and (
-            (response.accepted and response.state == "APPLIED" and bool(response.execution_id))
+            (
+                response.accepted
+                and response.state == "APPLIED"
+                and bool(response.execution_id.strip())
+            )
             or (not response.accepted and response.state == "REJECTED")
         )
 

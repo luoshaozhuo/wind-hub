@@ -441,6 +441,9 @@ async def test_settlement_query_never_reexecutes(tmp_path: Path) -> None:
             ),
             gw.SimulationCommandResponse(request_id="old", accepted=True, state="PENDING"),
             gw.SimulationCommandResponse(request_id="old", accepted=False, state="UNKNOWN"),
+            gw.SimulationCommandResponse(
+                request_id="old", accepted=True, state="APPLIED", execution_id="   "
+            ),
             gw.SimulationCommandResponse(request_id="old", accepted=True, state="APPLIED"),
             gw.SimulationCommandResponse(
                 request_id="old", accepted=True, state="APPLIED", execution_id="x"
@@ -450,8 +453,8 @@ async def test_settlement_query_never_reexecutes(tmp_path: Path) -> None:
     )
     session, peer, server = await _start(tmp_path, service)
     try:
-        assert [await session.write_settled("old") for _ in range(6)] == [False] * 4 + [True, True]
-        assert [q.request_id for q in peer.query_calls] == ["old"] * 6
+        assert [await session.write_settled("old") for _ in range(7)] == [False] * 5 + [True, True]
+        assert [q.request_id for q in peer.query_calls] == ["old"] * 7
         assert not peer.execute_calls
     finally:
         await session.close()
