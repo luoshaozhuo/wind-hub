@@ -27,6 +27,8 @@ _UNITS = {
     "local_state_rep": "1",
     "p_enabled": "1",
     "p_external": "1",
+    "q_enabled": "1",
+    "q_external": "1",
 }
 
 
@@ -37,6 +39,8 @@ _STATUS = {
     "is_test": ("test_mode", "sim_wtg_test_mode"),
     "local_state_rep": ("remote_control_enabled", "device_remote_control_enabled"),
     "p_enabled": ("active_control_enabled", "sim_wtg_active_control_enabled"),
+    "q_enabled": ("reactive_control_enabled", "sim_wtg_reactive_control_enabled"),
+    "q_external": ("external_reactive_control", "sim_wtg_external_reactive_control"),
     "p_external": ("external_active_control", "sim_wtg_external_active_control"),
 }
 
@@ -143,7 +147,7 @@ def _single_wtg_grid(db: sqlite3.Connection, plan: dict[str, Any]) -> None:
     )
 
 
-def _install(db: sqlite3.Connection, plan: dict[str, Any]) -> None:
+def _install(db: sqlite3.Connection, plan: dict[str, Any], *, avc: bool = False) -> None:
     device = plan["device_id"]
     if any("REPLACE" in str(value) for value in plan.values()):
         raise ValueError("unresolved simulation plan")
@@ -210,6 +214,14 @@ def _install(db: sqlite3.Connection, plan: dict[str, Any]) -> None:
         "INSERT INTO serv_energy_manager_mode(service_id,control_mode,options) VALUES (?,?,?)",
         (_SERVICE, "AGC", mode.SerializeToString()),
     )
+    if avc:
+        mode.mode = em.CONTROL_MODE_AVC
+        mode.channel = em.CONTROL_CHANNEL_Q
+        mode.target_kind = "reactive"
+        db.execute(
+            "INSERT INTO serv_energy_manager_mode(service_id,control_mode,options) VALUES (?,?,?)",
+            (_SERVICE, "AVC", mode.SerializeToString()),
+        )
     for name, direction in (("UP", cfg.ENERGY_DIRECTION_UP), ("DOWN", cfg.ENERGY_DIRECTION_DOWN)):
         policy = cfg.EnergyAllocationPolicyOptions(
             control_mode=agc,
@@ -230,6 +242,14 @@ def _install(db: sqlite3.Connection, plan: dict[str, Any]) -> None:
             "(service_id,control_mode,channel,direction,options) VALUES (?,?,?,?,?)",
             (_SERVICE, "AGC", "P", name, policy.SerializeToString()),
         )
+        if avc:
+            policy.control_mode = em.CONTROL_MODE_AVC
+            policy.channel = em.CONTROL_CHANNEL_Q
+            db.execute(
+                "INSERT INTO serv_energy_manager_policy "
+                "(service_id,control_mode,channel,direction,options) VALUES (?,?,?,?,?)",
+                (_SERVICE, "AVC", "Q", name, policy.SerializeToString()),
+            )
     binding = cfg.EnergyDeviceBinding(
         device_id=device,
         model_id=model,
@@ -253,26 +273,32 @@ def _install(db: sqlite3.Connection, plan: dict[str, Any]) -> None:
             measurement_offset=0,
         ),
     )
+    if avc:
+        binding.dispatch_policy_q = "participate"
+        binding.command_q.CopyFrom(binding.command_p)
     db.execute(
         "INSERT INTO serv_energy_manager_device(service_id,device_id,options) VALUES (?,?,?)",
         (_SERVICE, device, binding.SerializeToString()),
     )
     keys: set[str] = set()
-    for key in ["farm_p_meas", *_UNITS, "p_set"]:
-        scope = "FARM" if key == "farm_p_meas" else "DEVICE"
-        role = "p_meas" if scope == "FARM" else key
-        channel = "Q" if role == "q_meas" else "P"
+    keys_to_bind = ["farm_p_meas", *_UNITS, "p_set"]
+    if avc:
+        keys_to_bind.extend(["farm_q_meas", "q_set"])
+    for key in keys_to_bind:
+        scope = "FARM" if key.startswith("farm_") else "DEVICE"
+        role = key.removeprefix("farm_")
+        channel = "Q" if role.startswith("q_") else "P"
         point = cfg.EnergyPointBinding(
             device_id=device if scope == "DEVICE" else "",
             point_role=role,
             scope=scope,
             channel=p if channel == "P" else em.CONTROL_CHANNEL_Q,
-            unit="kW" if role == "p_set" else _UNITS[role],
+            unit="kW" if role == "p_set" else "kvar" if role == "q_set" else _UNITS[role],
         )
         entry = plan["points"][key]
         if entry["unit"] != point.unit:
             raise ValueError(f"{key}: unit mismatch, provision the actual engineering unit")
-        if role == "p_set":
+        if role in {"p_set", "q_set"}:
             point.commander_point_id = entry["point_id"]
             point.expected_commander_revision = entry["revision"]
         else:

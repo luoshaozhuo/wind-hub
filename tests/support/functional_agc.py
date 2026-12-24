@@ -23,14 +23,18 @@ from contracts import energy_manager_pb2_grpc as rpc
 DEVICES = ("WTG_SIM01", "WTG_I104_SIM", "WTG_ADS_SIM")
 
 
-def target(power: int, now: datetime) -> em.SetControlTargetRequest:
+def _steps(avc: bool) -> tuple[int, int, int]:
+    return (300, -300, 0) if avc else (1500, 2250, 1200)
+
+
+def target(power: int, now: datetime, *, avc: bool = False) -> em.SetControlTargetRequest:
     """每次续期使用独立请求，保留五秒有效期。"""
-    if power not in (1500, 2250, 1200) or now.tzinfo is None:
+    if power not in _steps(avc) or now.tzinfo is None:
         raise ValueError("invalid simulation step")
     order = em.SetControlTargetRequest(
         request_id=uuid4().hex,
-        control_mode=em.CONTROL_MODE_AGC,
-        target=em.ControlTarget(p_agc_kw=power),
+        control_mode=em.CONTROL_MODE_AVC if avc else em.CONTROL_MODE_AGC,
+        target=em.ControlTarget(q_avc_kvar=power) if avc else em.ControlTarget(p_agc_kw=power),
     )
     order.target_timestamp.FromDatetime(now)
     order.expires_at.FromDatetime(now + timedelta(seconds=5))
@@ -50,13 +54,13 @@ def record(kind: str, message: Message) -> None:
     )
 
 
-def observe(update: em.CommandExecutionUpdate, pending: set[str]) -> None:
+def observe(update: em.CommandExecutionUpdate, pending: set[str], *, avc: bool = False) -> None:
     """只有原命令已执行且 I/O 已结算，才从本次旁路清单移除。"""
     for item in update.items:
         if (
             not item.command_id
             or item.device_id not in DEVICES
-            or item.channel != em.CONTROL_CHANNEL_P
+            or item.channel != (em.CONTROL_CHANNEL_Q if avc else em.CONTROL_CHANNEL_P)
         ):
             raise RuntimeError("unexpected control identity")
         pending.add(item.command_id)
@@ -71,7 +75,8 @@ def observe(update: em.CommandExecutionUpdate, pending: set[str]) -> None:
         pending.remove(item.command_id)
 
 
-async def run(revision: str) -> None:
+async def run(revision: str, *, avc: bool = False) -> None:
+    axis = em.CONTROL_CHANNEL_Q if avc else em.CONTROL_CHANNEL_P
     if not re.fullmatch("[0-9a-f]{64}", revision) or os.getenv("AR100_ISOLATED") != "simulation":
         raise ValueError("requires isolated simulation and verified config hash")
     query = (("authorization", "Bearer " + os.environ["WIND_HUB_ENERGY_MANAGER_QUERY_TOKEN"]),)
@@ -112,7 +117,7 @@ async def run(revision: str) -> None:
                     update = em.CommandExecutionUpdate()
                     if not frame.data.Unpack(update):
                         raise RuntimeError("unexpected execution frame")
-                    observe(update, pending)
+                    observe(update, pending, avc=avc)
             raise RuntimeError("unexpected Watch end")
 
         async def enable(request: em.SetControlEnabledRequest) -> None:
@@ -137,7 +142,7 @@ async def run(revision: str) -> None:
                         em.DeviceControlWatchFilter(
                             scope=em.SUBSCRIPTION_SCOPE_DEVICE,
                             device_ids=DEVICES,
-                            channel=em.CONTROL_CHANNEL_P,
+                            channel=axis,
                             include_inputs=True,
                             include_intermediate=True,
                             include_output=True,
@@ -146,7 +151,7 @@ async def run(revision: str) -> None:
                     (
                         "control_execution",
                         em.ControlExecutionWatchFilter(
-                            farm_id="simulation", device_ids=DEVICES, channel=em.CONTROL_CHANNEL_P
+                            farm_id="simulation", device_ids=DEVICES, channel=axis
                         ),
                     ),
                 ):
@@ -163,7 +168,7 @@ async def run(revision: str) -> None:
                         em.SetControlEnabledRequest(
                             request_id=uuid4().hex,
                             scope=em.CONTROL_SCOPE_MODE,
-                            control_mode=em.CONTROL_MODE_AGC,
+                            control_mode=em.CONTROL_MODE_AVC if avc else em.CONTROL_MODE_AGC,
                             enabled=True,
                         )
                     )
@@ -173,14 +178,14 @@ async def run(revision: str) -> None:
                                 request_id=uuid4().hex,
                                 scope=em.CONTROL_SCOPE_DEVICE,
                                 device_id=device,
-                                channel=em.CONTROL_CHANNEL_P,
+                                channel=axis,
                                 enabled=True,
                             )
                         )
-                    for power in (1500, 2250, 1200):
+                    for power in _steps(avc):
                         for _ in range(15):
                             start = time.monotonic()
-                            order = target(power, datetime.now(UTC))
+                            order = target(power, datetime.now(UTC), avc=avc)
                             record("order", order)
                             unanswered.add(order.request_id)
                             reply = await api.SetControlTarget(order, metadata=control, timeout=2)
@@ -204,7 +209,7 @@ async def run(revision: str) -> None:
                 for task in watching:
                     task.cancel()
             if pending or unanswered:
-                raise RuntimeError("unresolved AGC execution or scope")
+                raise RuntimeError("unresolved control execution or scope")
         finally:
             print(
                 json.dumps(
@@ -221,4 +226,6 @@ async def run(revision: str) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("revision")
-    asyncio.run(run(parser.parse_args().revision))
+    parser.add_argument("--avc", action="store_true", help="仅用于隔离 B 场独立无功试验")
+    args = parser.parse_args()
+    asyncio.run(run(args.revision, avc=args.avc))

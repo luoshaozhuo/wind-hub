@@ -217,7 +217,9 @@ def _bind_twin(db: sqlite3.Connection, device: str) -> None:
     ).fetchall():
         point = em.EnergyPointBinding.FromString(row["options"])
         point.device_id = device
-        if point.point_role == "p_set":
+        if point.point_role == "q_set":
+            point.commander_point_id = "reactive_power_setpoint"
+        elif point.point_role == "p_set":
             point.commander_point_id = "active_power_setpoint"
         else:
             name = {
@@ -243,6 +245,64 @@ def _bind_twin(db: sqlite3.Connection, device: str) -> None:
                 point.SerializeToString(),
             ),
         )
+
+
+def _reactive(
+    db: sqlite3.Connection, plant: dict[str, Any], device: str, prefix: str
+) -> pb.DomainPolicy:
+    """无功指令和模型接受值独立编址。只为 B 场增加 G2 写入口。"""
+    table, protocol = db.execute(
+        "SELECT point_table_name,protocol FROM inst_device_view WHERE id=?", (device,)
+    ).fetchone()
+    group = "wtg_sim" if prefix == "sim" else table
+    (model,) = [d for d in plant["devices"] if d["device_id"] == device]
+    (gateway,) = [g for g in plant["gateways"] if g["device_id"] == device]
+    echo = prefix + "_q_feedback"
+    target = (
+        "sim_reactive_power_setpoint__wtg_sim" if prefix == "sim" else "reactive_power_setpoint"
+    )
+    for point in [echo] if prefix == "sim" else [echo, target]:
+        business = echo if point == echo else prefix + "_reactive_power_setpoint"
+        db.execute("INSERT INTO pt_business_point VALUES(?,'float32','var',?)", (business, point))
+        db.execute(
+            "INSERT INTO pt_point VALUES(?,?,?,'float32',?,'var',1,0,?)",
+            (point, group, protocol, business, point),
+        )
+        if prefix == "sim":
+            db.execute("INSERT INTO pt_point_ext_modbus VALUES(?,?,'input',58,2,1)", (point, group))
+        elif prefix == "ads":
+            db.execute(
+                "INSERT INTO pt_point_ext_ads VALUES(?,?,?,NULL,NULL)", (point, group, point)
+            )
+        else:
+            address, kind = (1099, "M_ME_NC_1") if point == echo else (2002, "C_SE_NC_1")
+            db.execute(
+                "INSERT INTO pt_point_ext_iec104 VALUES(?,?,1,?,?,NULL,NULL)",
+                (point, group, address, kind),
+            )
+        db.execute("INSERT INTO pt_point_group VALUES(?,?,'all')", (point, group))
+        db.execute("INSERT INTO pt_member VALUES(?,?,?)", (table, point, group))
+        model["points"].append({"point_id": point, "variable_id": "reactive_power_setpoint"})
+        gateway["variable_mapping"][point] = point
+    mapping = json.dumps({"target_point_id": target, "variable_id": target})
+    db.execute(
+        "UPDATE task_gateway SET control=json_insert(control,'$.mappings[#]',json(?)) "
+        "WHERE gateway_id='gateway-g2' AND device_id=?",
+        (mapping, device),
+    )
+    signal = pb.DomainPolicy(
+        id=echo,
+        farm_id="simulation",
+        scope="device",
+        object_id=device,
+        kind="signal",
+        name=echo,
+        revision=1,
+    )
+    spec = signal.signal_spec
+    spec.role = "feedback:" + target
+    spec.device_id, spec.point, spec.unit, spec.max_skew_ms = device, echo, "var", 1000
+    return signal
 
 
 def _feedback(db: sqlite3.Connection, plant: dict[str, Any], manager: bool) -> None:
@@ -293,6 +353,8 @@ def _feedback(db: sqlite3.Connection, plant: dict[str, Any], manager: bool) -> N
         spec.role = "feedback:" + point
         spec.device_id, spec.point, spec.unit, spec.max_skew_ms = device, business, "watt", 1000
         signals.append(signal)
+        if manager:
+            signals.append(_reactive(db, plant, device, prefix))
     if not manager:
         return
     binding = pb.DomainPolicy(
@@ -330,7 +392,11 @@ def _feedback(db: sqlite3.Connection, plant: dict[str, Any], manager: bool) -> N
     validate_policies(db, evidence=evidence)
     for signal in signals:
         proof = evidence[signal.id]
-        if proof["direction"] != "read" or proof["point"] != signal.id or proof["unit"] != "watt":
+        if (
+            proof["direction"] != "read"
+            or proof["point"] != signal.id
+            or proof["unit"] != signal.signal_spec.unit
+        ):
             raise ValueError("unexpected simulation feedback mapping")
         signal.signal_spec.approved_digest = str(proof["digest"])
         signal.signal_spec.reviewer_id = "simulation-fixture-only"
@@ -349,7 +415,7 @@ def _plant(db: sqlite3.Connection, manager: bool) -> None:
         (_ROOT / "tests/e2e/energy_manager_plan.example.json").read_text(encoding="utf-8")
     )
     if manager:
-        _install(db, plan)
+        _install(db, plan, avc=True)
         db.execute(
             "UPDATE task_delivery SET enabled=0 WHERE sink_id IN "
             "(SELECT id FROM inst_sink WHERE target_type='gateway')"

@@ -156,7 +156,7 @@ def test_functional_world(tmp_path: Path, manager: bool) -> None:
                 if p.point_name == command.commander_point_id
             ]
             assert business_number(1000.0, command.unit, target.business_unit) == 1000000.0
-        assert len(commands) == 3 and {p.device_id for p in commands} == turbines
+        assert len(commands) == 6 and {p.device_id for p in commands} == turbines
         assert all(p.expected_commander_revision == sink.config_hash for p in commands)
     raw = reader.get_runtime_config(pb.SERVICE_DATA_GENERATOR, "data-generator")
     current = ConfigSource(raw.config_hash, raw)
@@ -192,7 +192,26 @@ def test_functional_world(tmp_path: Path, manager: bool) -> None:
                     engine.set_inputs(
                         name, {"active_power_setpoint": 500000.0 if step == 600 else 1000000.0}
                     )
+            q_steps = {3000: 100000, 3200: -100000, 3400: 0}
+            if manager and step in q_steps:
+                for name in members:
+                    engine.set_inputs(name, {"reactive_power_setpoint": q_steps[step]})
             output = engine.advance(0.05, step)
+            if manager and step - 150 in q_steps:
+                requested = q_steps[step - 150]
+                for name, prefix in (
+                    ("WTG_SIM01", "sim"),
+                    ("WTG_ADS_SIM", "ads"),
+                    ("WTG_I104_SIM", "i104"),
+                ):
+                    assert output[name, prefix + "_q_feedback"] == requested
+                    measurement = (
+                        "sim_reactive_power__wtg_sim" if prefix == "sim" else "reactive_power"
+                    )
+                    assert output[name, measurement] == pytest.approx(requested, abs=1)
+                assert output["GRID_SIM01", "sim_reactive_power__grid_sim"] == pytest.approx(
+                    3 * requested, abs=3
+                )
             assert output["GRID_SIM01", "sim_active_power__grid_sim"] == pytest.approx(
                 sum(float(output[n, fields[n]["actual"]]) for n in members)
             )
@@ -230,9 +249,20 @@ def test_functional_world(tmp_path: Path, manager: bool) -> None:
                     binding.unit,
                 )
                 assert (device_id, point_id) in values
-                if binding.point_role in {"local_state_rep", "p_enabled", "is_grid_connected"}:
+                if binding.point_role in {
+                    "local_state_rep",
+                    "p_enabled",
+                    "q_enabled",
+                    "is_grid_connected",
+                }:
                     assert values[device_id, point_id] is True
-                if binding.point_role in {"p_external", "is_fault", "is_maintenance", "is_test"}:
+                if binding.point_role in {
+                    "p_external",
+                    "q_external",
+                    "is_fault",
+                    "is_maintenance",
+                    "is_test",
+                }:
                     assert values[device_id, point_id] is False
     for device, samples in traces.items():
         tracking = prepare_tracking(
@@ -277,7 +307,7 @@ async def test_automatic_feedback_uses_independent_simulated_telemetry(
     bootstrap = RuntimeBootstrap("commander-main", "localhost:1")
     current = await fetch(bootstrap, pb.SERVICE_COMMANDER)
     guard = await load_operations(bootstrap, current, simulation_plan(root), ("sink-main",))
-    assert len(guard.sources) == 3
+    assert len(guard.sources) == 6
     samples: dict[str, bytes] = {}
 
     async def read(self, keys):
@@ -304,7 +334,7 @@ async def test_automatic_feedback_uses_independent_simulated_telemetry(
             "point_id": source.point,
             "point_table_id": source.table,
             "business_point_id": signal.point,
-            "unit": "watt",
+            "unit": signal.unit,
             "data_level": "business",
             "quality": "good",
             "sample_id": "s",
@@ -687,3 +717,20 @@ def test_rated_wind_transient_and_protection(tmp_path: Path, mode: int) -> None:
     for step in (12001, 12002):
         engine.advance(0.05, step)
         assert all(m.fault and engine.last[name]["active_power"] == 0 for name, m in turbines)
+
+
+def test_avc_exclusive_targets():
+    from datetime import UTC, datetime
+
+    from contracts import energy_manager_pb2 as em
+    from tests.support.functional_agc import target
+
+    now = datetime.now(UTC)
+    for step in (300, -300, 0):
+        request = target(step, now, avc=True)
+        assert request.control_mode == em.CONTROL_MODE_AVC
+        assert request.target.HasField("q_avc_kvar") and request.target.q_avc_kvar == step
+        with pytest.raises(ValueError):
+            target(step, now)
+    with pytest.raises(ValueError):
+        target(1500, now, avc=True)

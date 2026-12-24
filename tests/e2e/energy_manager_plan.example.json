@@ -63,6 +63,26 @@
       "unit": "kW",
       "point_id": "sim_active_power_setpoint__wtg_sim",
       "revision": "@config_hash"
+    },
+    "q_enabled": {
+      "unit": "1",
+      "redis_key": "windhub:simulation:collector-realtime:WTG_SIM01:em_wtg_q_enabled",
+      "business_point_id": "sim_wtg_reactive_control_enabled"
+    },
+    "q_external": {
+      "unit": "1",
+      "redis_key": "windhub:simulation:collector-realtime:WTG_SIM01:em_wtg_q_external",
+      "business_point_id": "sim_wtg_external_reactive_control"
+    },
+    "farm_q_meas": {
+      "unit": "kvar",
+      "redis_key": "windhub:simulation:collector-realtime:GRID_SIM01:sim_reactive_power__grid_sim",
+      "business_point_id": "sim_reactive_power"
+    },
+    "q_set": {
+      "unit": "kvar",
+      "point_id": "sim_reactive_power_setpoint__wtg_sim",
+      "revision": "@config_hash"
     }
   }
 }

@@ -225,6 +225,14 @@ class PhysicalEngine:
                         and not maintenance
                         and not testing
                     ),
+                    reactive_control_enabled=(
+                        bool(state["running_status"])
+                        and bool(self._grid_ids)
+                        and grid_online
+                        and not maintenance
+                        and not testing
+                    ),
+                    external_reactive_control=self.controller_modes[device] == "ppc",
                     external_active_control=self.controller_modes[device] == "ppc",
                 )
         participants = [
