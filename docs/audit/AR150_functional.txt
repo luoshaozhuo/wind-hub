@@ -1,0 +1,33 @@
+wind-hub　第六阶段 AR150 独立审查及集中复测委托　2026-12-25
+
+一　基线与授权
+仓库 luoshaozhuo/wind-hub，分支 feat/system-implementation-20261218。首先获取 GitHub 当前 HEAD，核对 AR140 审计 7c3a75a54779bd718b40671944a14637c8c14314 至 AR149 候选 8733e1330387ee76384959489dd6da117ba7d65d，Tree 66684decfd5b6ca7169f3d3458210d86fb7ed132。交接提交仅增加本文及 AR149_validation.txt。如另有差异先核对，记录实际被测 SHA/Tree。保护已有改动。只在当前分支提交、普通推送并回读。禁止新分支、PR、强推、合并、进入第七阶段。
+先读 AGENTS.md、CLAUDE.md、路由、规范、AR149_validation.txt、九份修订设计和冻结判据。激活并验证 wind-hub Python 3.12。完整执行 AR140_functional.txt、AR130_functional.txt、AR120_functional.txt 继承的所有业务、静态、资源、故障、历史台账及审计要求。读 AR140_independent.md 及原始证据，验外层、分卷、成员及重组摘要。逐项核 20 条 issues.tsv 和 106 项 verdicts.txt。新版本、文件名、授权和补充要求以本文为准。
+沿用 AR120 第二节自主整改权限。先留原始失败，最小复现，分类，补反例，按根因小幅修复，逐项提交，同条件复验。允许修测试、夹具、取证、隔离部署及设计内有充分证据的生产缺陷。禁止改冻结设计、验收标准、物理参数、增益、采样和时间阈值、凭证规则、围栏及 ACK 语义。测试前后按第二节清场。不得接入现场、操作生产或其他项目数据、删除 owner、自签恢复票据或正式审批。独立复核开发方修改。自修项保留外部复核要求。一次冻结最终代码，同一版本重新跑受影响项目和双场。某一外部条件阻断时继续其余安全项目。
+本次用户明确授权 Codex 使用 third_party/dc-ems/gen-license.sh 为本轮新隔离仿真实例生成许可。这一项取代 AR120、AR130 的禁签许可条款，不扩展到其他实例、真实场站或恢复审批。
+
+二　资源、环境和时基（130-01、08、10、12、14、15）
+本轮使用高性能专用仿真电脑的单套 Docker 引擎。取消历次另启第二引擎、同名旧测试容器不得清理和笔记本资源规则。不要启动 RootlessKit、DinD、另一个 daemon。先核 docker context 和引擎身份，盘点全部容器、卷、网络和项目标签。开测前清空该机测试容器，包括旧 dc-ems 及关联测试项目，清除旧测试网络及测试卷。无标签的测试容器按实际 ID 清理。测试结束含异常路径均先撤控、停产、取证、导出并核验必要的故障现场副本，再执行相同清理和空清单复查。保留镜像、构建缓存及仓库。不得在同卷、重启或恢复测试中间清卷，不手工抹除未决责任。不得清无关数据。
+执行 python -m tests.support.functional_environment --project dc-ems --project 实际测试项目 --network plant_control，按实际项目、外部网络重复参数。先出清单再加 --apply 自动执行，无须再次询问。无标签或非标准名称按核实的测试身份独立处理。若网络还有其他测试端点，先纳入清单。回收临时配置、许可、转发和测试目录。证据保留在独立目录。
+按 docker info、cgroup 和宿主实际资源核定。AR140 参考约 62.7 GiB、20 逻辑 CPU。执行 python -m tests.support.functional_environment --profile functional 将三项输出放入专用项目环境，显式载入 tests/support/functional.compose.yaml。TDengine 功能组 2048 MiB、4 CPU，匿名内存保护线 1843 MiB。监控脚本显式读取 AR150_GUARD_MIB，禁止旧 run-limits.yaml 或硬编码 690 覆盖。渲染和实际 inspect 双核。baseline 单独对照 768 MiB、2 CPU、690 MiB。必要时 comparison 4096 MiB、4 CPU、3686 MiB。基线不被大内存组覆盖。持续监视工作集、匿名内存、PSI、Swap、节流、磁盘和 OOM，危险时撤控取证。暂缓八类重型性能专项。
+复核 AR140 全部临时夹具调整。校验镜像目录、锁定依赖及实际镜像摘要。禁用无关 Compose .env 自动加载，显式传项目环境。若网段冲突只在本轮隔离配置同步变更网络、监听、寻址和校验清单，再审渲染及实际端点。Web 代理完整回收，门禁使用独占新输出目录，TDengine 重启核实固定端口。核 INT/D12 正式清单及授权，不自签。只允许新卷做持久化重建。存量留待另行授权、冷备和迁移。
+宿主、虚拟机和容器分别记录时钟源、系统同步服务、虚拟化集成校时、休眠与恢复日志和资源时间线。执行 python -m tests.support.functional_clock CLOCK.tsv --seconds 180，随后另开新文件覆盖每个完整实测窗及前后缓冲。采集后用同模块 CLOCK.tsv --grab GRAB 关联长间隔。退出 2 表示需调查。核对相邻墙钟、单调、原始单调增量，区分跳变、速率差、调度漏槽、协议延迟和暂停。未覆盖部分单列。需要时在另一获授权稳定隔离环境同版对照。禁止改系统时间、合成时间戳、缩短窗口或插补。时钟异常不得签发连续资格，许可和控制期限不可信时停控。禁止把离线 12000 步当作实栈 600 秒。
+同时在 Windows 原生、WSL 和业务容器执行采时，Windows 可直接运行 tests/support/functional_clock.py，缺 RAW 留空。Linux 上执行 python -m tests.support.functional_clock CLOCK.tsv --grab GRAB --begin-ns 原窗UTC纳秒 --peer HOST.tsv --peer CONTAINER.tsv。记录 w32tm 状态及来源、Windows 时间服务事件、WSL 内核与时钟源、虚拟化同步和 chrony 跟踪日志。区分墙钟跳变、MONOTONIC 相对 RAW 速率偏差及进程暂停。若 WSL 持续不稳定，优先在已授权稳定的原生 Linux 测试环境串行同版对照，任一时刻只有一套测试引擎。保留失败原窗，禁止调大 TTL、修改主机钟、虚构 6000 点、降低 10 Hz 或重写时标。生产场景优先于额外性能专项。
+先按 AR130 做新 Kafka 同卷重建、六类错误拒绝与身份检查。启动 Sink 前显式建齐历史、评价和追溯主题，核分区、保留、ACL、集群和主题 ID，禁止运行中删建。隔离故障专用项目除外。
+
+三　先跑通 B 再跑 A（130-02、03、04、07、09、13）
+分别 python -m tests.support.functional_worlds em 新目录 和 dcems 新目录。配置、挂载与实时快照三方核对。每场独立三机 Modbus、ADS、IEC104 共用物理 GRID_SIM01，核完整三机实际功率之和，分开列其他采集通道。用授权 RPC 设置并回读 control_mode=1 和 remote_control_enabled=1，核每台实际运行、并网、保护、桨距、转速、功率、转矩、可用量和独立目标回读。核原第 2382、8722 步附近和持续零值区间，真实超速仍须锁存。每场预热后同版本连续正常至少 600 秒，前 600 秒每点 6000 槽，逐点质量、缺失、重复和回退另报。留运行前后原始数据，故障另开窗。
+B 按原流程做两轮 AGC 1500、2250、1200 kW。另在无有功控制残留的独立 B 实例执行 python -m tests.support.functional_agc REVISION --avc，300、-300、0 kvar。按原隔离开关、身份及权限执行，撤控确认后方可切换。两种模式分别执行 functional_review LOG GRAB（无功加 --avc）。查有效期、三机分配、能力限幅、kW/W 和 kvar/var、真实写入、回读及独立实际响应。不可凭目标回执或 APPLIED 签发。补测续期、失权、变值、撤控、过期和 SEND_ERROR，历史不可唯一归因继续保留。
+A 禁止启动 EM。单引擎清场后执行 python -m tests.support.functional_environment --create-plant，保存输出为 AR91_PLANT_NETWORK_ID，叠加 tests/support/functional.dcems.compose.yaml，固定项目 dc-ems。按厂商 README 在受限临时发行副本核 MANIFEST、镜像和配置。外部 plant_control 必须新建 internal，仅 G1 与厂商服务接入。默认网络隔绝现场和外部出口，HTTPS 仅绑定回环。显式 DEPLOY_DATA_JSON 指向本轮 data.json 普通文件，不覆盖发行模板。部署前核渲染和路由，禁止业务写入。按官方 deploy.sh --mode containerized 流程取得该实例机器码，核身份后在私有临时目录 umask 077、关闭命令跟踪，按 README 使用 gen-license.sh - 1 从标准输入接收机器码，为本次仿真选最短支持年限 1 年。仅在本实例受限 .env 设置 LICENSE_CODE，再按官方流程安装。禁止在命令参数、对话、报告、仓库或归档中留下机器码、密钥、许可、令牌、完整 inspect 或环境文件。不能通过验证则停止厂商控制并记录具体阻断，不绕过。
+启动控制前及安装后执行 python -m tests.support.functional_vendor 场景目录 dc-ems 服务器完整ID G1完整ID plant_control完整ID，另查实际挂载来源、网络路由、实例及授权生效。验证业务初始化、真实登录、三机 G1 15021～15023、六条手控、自动控制、撤控、模型及独立遥测、非空在线 EE。仅容器运行不计通过。 核验 gateway 独立凭证、配置摘要、目标绑定及真实派发时刻。禁止代用 energy_manager。逐请求查 G1、Commander 登记、观察和查询、G2、模型、独立回读、实测功率和 EE。分别注入旧时标、坏质量、错设备、缺映射与单项超时，核其他项正常结算且不重复下发。
+两场按原规格做 EE 在线、封窗、迟到、原始 106 秒试算、重算、冲突、取消、断点、删除恢复与 Web/CLI 复查。保留 AR130 长间隔失败反例。覆盖真实浏览器、四层导航、曲线分页导出、权限撤销、Admin 隔离发布及配置服务回读。Commander 按原矩阵做写前后崩溃、同卷与新卷、模型换代、UNKNOWN 隔离、迟到结算、原身份查询与独立物理执行计数。不得重发未知控制。
+
+四　恢复及追溯（130-05、06、11）
+新隔离实例按 AR130 注入独立重启、TERM、持续离线与 N/H/M2。区分提交前拦截和提交后未知，不能把提交前没写当作未知写入复现。保留原始 owner、pending、源代次、配置和目标双 ID。在专用可丢弃测试主题验证同集群同名换代、换集群、同内容同分区同位点、元数据不可用、提交前后及原位读取中换代。核未误 ACK、未误重投、未提前收缩。旧非空记录缺 ID 必须拒绝，不得按现值回填。验证重复中断、部分结算、冲突、未写重投后 ACK 失败。审批前只读取证，正式流程执行 AR130 第三节第 5 项，未知不放行。禁止以查询空集、临时票据或开发测试代替批准。
+启动前独立核实可信目标，记录围栏卷中每目标 .target.json 的摘要。验证相同卷新进程、新配置摘要、错集群、同名新主题、损坏绑定、并发删建和新卷缺失信任起点。拒绝前核源未拉取、目标无误写，保留原绑定。N、H、M2 按真实提交阶段设置可重复的暂停点，等非空受理、提交及 ACK 状态命中后再断开。未命中需重做。H/M2 用 AR140 格式保存 run.log、sources、after，执行 python -m tests.support.functional_pending 目录。逐批复核三个出口、源流及 durable 代次，另核分区连续性和末端位点。缺目标不得推断未写。可在隔离副本演练模拟工单，但正式审批缺失保留 BLOCKED。
+沿用 AR130 四种追溯模式和 functional_lineage。实际生产者逐实例归档，缺必需生产者保留失败。B 保存原始 Watch 日志、Commander audit 与 ACTUAL，执行 python -m tests.support.functional_chain TDREAD RUN.LOG AGC AGC2 --expected N。N 取独立命令清单分母，禁止倒算。AVC 单列。输出逐命令 T18～T25、G01～G04，复核执行身份、代次、实际步、反馈及异常。G05～G09 由实测遥测及原判据独立判读，禁止套用设定值、用步号推算墙钟或为超时补 T25。A 按厂商入口单独关联。 functional_review 增加 --clock CLOCK.tsv，functional_chain 增加 --diagnose CLOCK.tsv GRAB。逐次核查间断及超时。可靠支路同值仅为旁证，独立查实时支路样本、质量、到达、读取与失配原因。
+分别在原窗、停产、排空固定取证界限，保存各时点独立 Kafka 和 Storage 原件及导出时间、分区水位。用 AR130 kread 格式（分区 位点 键摘要 实例 序号 阶段 evidence_id protobuf摘要，末行 END 数量 水位）和 tdread 格式执行 python -m tests.support.functional_snapshots K1 T1 K2 T2 K3 T3。核每阶段差集、重复、内容、迟到及 SQL 分项。不得把排空后结果复用为前两次。
+在 Storage 容器内以测试脚本 tests/support/functional_tdread.py 有界导出。标准输出先写临时文件，另存标准错误的 END 上界 数量。退出零、行数吻合及摘要完整后方可发布快照。核 Kafka 原始 END 和水位、每分区 Timing page 日志及组真实提交位置。时点非原子，记录先后顺序。按同一固定源边界分别核中段、尾部、冲突、额外项和重启追赶，重点复现 Q2。停止导出和停止消费分别记录，不得把冷读差集直接判为丢失。
+
+五　交付
+完整跑原静态、模块、跨模块、系统、安全、E2E 与发布门禁。保留首次失败、去重分母、未执行、跳过、阻断和历史关闭条件。逐项反查 2716 条设计定位，未完明确列出。依据报告模板交付 docs/audit/AR150_independent.md 及 docs/audit/AR150_independent_evidence/。附 20 项逐条责任、106 项及继承裁决、版本树、证据摘要、命令与可复现步骤、修复及外部审批需求。独立回读远端及重组原件。业务闭环、可靠恢复、控制安全、时钟、10 Hz、连续运行、系统、发布、生产和第七阶段分开裁决。一次集中反馈，不自行放行。

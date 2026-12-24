@@ -1,0 +1,29 @@
+wind-hub　第六阶段 AR142 至 AR149 开发核验　2026-12-25
+
+分支 feat/system-implementation-20261218
+AR140 审计 7c3a75a54779bd718b40671944a14637c8c14314
+AR149 候选 8733e1330387ee76384959489dd6da117ba7d65d
+候选 Tree 66684decfd5b6ca7169f3d3458210d86fb7ed132
+下一提交仅交付本文和 AR150_functional.txt。35 个文件涉及设计、生产、测试。未更改验收判据。
+
+一　变更及边界
+42d1009b4c4f8903b0f5367380c9267b4b2947fd 先修订 Collector、Commander、Common、Deployment、EM、Sink、Storage、工业网关和集成验收九份设计。
+6c5b8df4866877290812c9072fa1796e16687314 AR142 三钟覆盖与续期缺口。
+f1bde7f84f6d13ae8f1ac669e3f4a0d87fb78ff1 AR143 单引擎项目清理及资源配置。
+f3d12c666b55ccf82402a676c528021a54dfeb07 AR144 诊断分区进度、限页导出和三时点对账。
+c2b50fcf0728043851223372af3fd95cf6fc9f15 AR145 首次可信部署绑定服务、目标、集群、主题名和主题代次。
+01cc9d11fc4d4d35ab931aae59e61e0c3c443361 AR146 认证 G1 与 EM 的普通命令进入同一独立反馈流程，隔离单项观察异常。
+e6bd17b4bc9a0d8256682dd021b67edbf2e7e960 AR147 关联命令、反馈、模型执行和可靠流旁证。
+37ad68dad4a72ff0cb0bc9a9ab75017b69c27eaf AR148 联合取证测试显式引入依赖、注册单方法 RPC 和收窄类型。
+8733e1330387ee76384959489dd6da117ba7d65d AR149 分区独立采样、时钟对照、故障窗口复核、清理与有界查询反例。
+
+二　对 AR140 原件的回放
+按 B2、A2、Q2 原始 BEGIN 起算 UTC 600 秒，取首个达到两端的真实样本，未插补。单调时长对应 5400.36、5400.07、5794.60 个调度周期，跳变 36、36、19 次。保留边界误差。两轮有功间断分别 341.79、332.58、346.35 ms 和 326.53、351.25、341.26 ms。每个前次受理至下次受理区间均交叠两次跳变。未确定具体宿主校时责任。
+B2 与 Q2 按原执行清单分别复核 270 和 102 条，11 和 6 条超时均交叠跳变且缺少归档反馈标记。G04 及派发之后、派发一秒内可靠流存在独立同值样本分别为 10 和 0。两组 functional_chain 均按预期退出 2。不得据此推定实时 Redis 已可读或补签反馈。
+Q2/kread2 与 coldQ/restored2 复算 348147 对 265687，额外 0，内容冲突 0。缺 82460，其中 sink_timing 41491，collector_timing 40969。分区 2 连续缺 [180863,263118]，分区 1 在 [65655,65876] 缺 204，分区 0 无缺。必须查停产、实际提交位置和全部积压。只改取证和可观测性，未证明实时写入达标。
+H/run.log、sources、after 中 14 条 pending 均同代、同源序号、同设备和时标、同批次与摘要唯一匹配。仍有 216 个源批次没有可见目标，保留阻断。匹配不能证明每批三个出口完整。首次绑定依赖可信部署和保留围栏卷，不解决全新卷被替换、并发管理面换代或原审批缺失。无实际放行。
+
+三　开发端核验
+Python 3.12.16，scripts/dev.py env 和 pip check 通过。Ruff check 及 format --check 覆盖 src tests scripts 共 1100 文件。mypy src tests/support/functional*.py tests/cross_module/test_functional_worlds.py tests/scripts/ci/test_joint_evidence.py 共 609 文件通过。旧联合证据 20 个错误已清零。首轮出现外部驱动缺少类型声明和 mypy 内部错误，沿用现有驱动动态导入，重建检查缓存并复验。新增 pending 工具两项标注错误修正后复验。架构契约 26 项无破坏，结构 355 个测试文件，最终全收集 3690 项。
+AR148 后八模块及 cross_module、e2e、联合证据，排除 docker、real_service、performance、requires_int_manifest、hardware、e2e，1752 通过、19 跳过、430 未选，6 条 protobuf 弃用警告。AR149 最终版本定向复跑 test_functional_worlds、test_timing_transport、test_reliable_window、test_request_idempotency_real_sqlite、test_joint_evidence，排除 docker、real_service、performance、hardware，117 通过、4 未选。两组有交集。
+开发机无 Docker，未执行实机校时定位、单引擎实际清理、厂商部署许可、双场控制、真实 TDengine SQL、真实跨进程换代、正式审批、浏览器、完整 INT/D12 和发布门禁。当前仅可提交独立复测。第六阶段维持，生产及第七阶段未准入。
