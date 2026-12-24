@@ -866,3 +866,46 @@ def test_snapshot_conflicts_are_not_drain_success(tmp_path):
     broker.write_text(line * 2 + "END 2\n")
     with pytest.raises(ValueError, match="duplicate"):
         compare(broker, db)
+
+
+def test_clock_coverage_excludes_partial_intervals(tmp_path):
+    from tests.support.functional_clock import correlate
+
+    grab = tmp_path / "grab"
+    grab.write_text(
+        "".join(f"P {i} d 1970-01-01T00:00:0{t}Z body\n" for i, t in enumerate((0, 2, 4, 3)))
+    )
+    report = {"start_ns": 1, "end_ns": 5000000000, "jumps": [[1200000000, 3100000000, 1, 2]]}
+    gaps = correlate(report, grab)
+    assert [g["covered"] for g in gaps] == [False, True, True]
+    assert gaps[0]["overlap"] == [0] and gaps[-1]["gap_us"] == -1000000
+
+
+def test_zero_reactive_target_is_observed(tmp_path):
+    from tests.support.functional_review import review
+
+    log = tmp_path / "avc"
+    grab = tmp_path / "samples"
+    request = {"request_id": "r", "target": {"q_avc_kvar": 0}, "expires_at": "2026-12-24T00:00:05Z"}
+    receipt = {
+        "accepted": True,
+        "target_valid": True,
+        "accepted_target": request["target"],
+        "request_id": "r",
+        "processed_at": "2026-12-24T00:00:01Z",
+    }
+    log.write_text(
+        "".join(
+            json.dumps({"kind": kind, "data": data}) + "\n"
+            for kind, data in [("order", request), ("receipt", receipt)]
+        )
+    )
+    point = {
+        "point_id": "sim_reactive_power__grid_sim",
+        "quality": "good",
+        "value": -1000,
+        "sample_time": "2026-12-24T00:00:03Z",
+    }
+    grab.write_text("V 1 GRID_SIM01 " + json.dumps(point) + "\n")
+    result = review(log, grab, avc=True)
+    assert result["tracking_windows"][0]["mae_kvar"] == 1

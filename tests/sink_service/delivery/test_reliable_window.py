@@ -713,3 +713,34 @@ async def test_exact_record_on_replaced_topic_cannot_be_confirmed(monkeypatch, a
     assert consumer.getone.await_count == int(after)
     consumer.stop.assert_awaited_once()
     consumer.commit.assert_not_called()
+
+
+@pytest.mark.parametrize("replace_target", [False, True])
+async def test_not_written_retry_cannot_survive_new_ack_loss_or_generation(engine, replace_target):
+    """授权重投必须仍为同代，写后丢失源 ACK 不得沿用旧证明再次写入。"""
+    msg = _source(4)
+    msg.metadata.stream_sequence = 73
+    engine._source_epoch = "stream/consumer"
+    engine._adapter.write_encoded_batch = AsyncMock(
+        return_value=BatchOutcome((), (), "unknown", native_unknown=True)
+    )
+    assert not await engine._process_window([msg], 0)
+    (record,) = engine.stop_window()
+    engine._unresolved.clear()
+    engine._stop.clear()
+    key = f"{record['durable']}/{record['stream']}/73"
+    engine.recovery_matches = {key: {**record, "state": "NOT_WRITTEN"}}
+    writer = engine._adapter.write_encoded_batch = AsyncMock(
+        return_value=BatchOutcome((0,), (0,), "")
+    )
+    if replace_target:
+        engine._adapter.topic_identity.return_value = ("cluster", "replacement")
+    msg.ack.side_effect = TimeoutError
+    assert not await engine._process_window([msg], 0)
+    if replace_target:
+        writer.assert_not_awaited()
+        msg.ack.assert_not_awaited()
+    else:
+        writer.assert_awaited_once()
+        msg.ack.assert_awaited_once()
+        assert engine.stop_window() == [record]

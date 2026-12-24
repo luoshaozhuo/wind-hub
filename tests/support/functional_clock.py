@@ -4,7 +4,9 @@ import argparse
 import csv
 import json
 import time
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 
 def capture(path: Path, seconds: int) -> None:
@@ -25,7 +27,7 @@ def capture(path: Path, seconds: int) -> None:
             time.sleep(0.1)
 
 
-def diagnose(path: Path) -> dict[str, object]:
+def diagnose(path: Path) -> dict[str, Any]:
     """输出完整跳变区间；100 ms 为诊断标记，不能替代逐槽验收。"""
     with path.open(encoding="ascii") as stream:
         rows = [
@@ -55,6 +57,8 @@ def diagnose(path: Path) -> dict[str, object]:
     r = last - first if last is not None and first is not None else None
     return {
         "samples": len(rows),
+        "start_ns": rows[0][0],
+        "end_ns": rows[-1][0],
         "wall_ns": w,
         "mono_ns": m,
         "raw_ns": r,
@@ -71,13 +75,53 @@ def diagnose(path: Path) -> dict[str, object]:
     }
 
 
+def correlate(report: dict[str, Any], grab: Path) -> list[dict[str, Any]]:
+    """按源序保留长间隔和回退，跳变区间仅作交叠证据，不据此自动归因。"""
+    previous = {}
+    gaps = []
+    epoch = datetime(1970, 1, 1, tzinfo=UTC)
+    with grab.open() as stream:
+        for line in stream:
+            if not line.startswith("P "):
+                continue
+            _, sequence, device, instant, _ = line.split(" ", 4)
+            delta = datetime.fromisoformat(instant) - epoch
+            end = ((delta.days * 86400 + delta.seconds) * 1000000 + delta.microseconds) * 1000
+            start = previous.get(device)
+            previous[device] = end
+            if start is None or 0 < end - start <= 300000000:
+                continue
+            low, high = sorted((start, end))
+            gaps.append(
+                {
+                    "device": device,
+                    "seq": int(sequence),
+                    "from_ns": start,
+                    "to_ns": end,
+                    "gap_us": (end - start) // 1000,
+                    "covered": report["start_ns"] <= low and high <= report["end_ns"],
+                    "overlap": [
+                        i
+                        for i, (a, b, *_) in enumerate(report["jumps"])
+                        if max(low, min(a, b)) < min(high, max(a, b))
+                    ],
+                }
+            )
+    if not previous:
+        raise ValueError("empty capture")
+    return gaps
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("path", type=Path)
     parser.add_argument("--seconds", type=int)
+    parser.add_argument("--grab", type=Path)
     args = parser.parse_args()
     if args.seconds is not None:
         capture(args.path, args.seconds)
     report = diagnose(args.path)
+    if args.grab:
+        report["source_gaps"] = correlate(report, args.grab)
     print(json.dumps(report))
     raise SystemExit(2 if report["review_required"] else 0)

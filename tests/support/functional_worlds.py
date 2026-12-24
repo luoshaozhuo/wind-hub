@@ -132,7 +132,7 @@ def _evaluation(db: sqlite3.Connection, manager: bool) -> None:
         for role, point, unit in (
             (
                 "target",
-                "i104_demand_feedback" if prefix == "i104" else prefix + "_active_power_setpoint",
+                prefix + "_demand_feedback",
                 "watt",
             ),
             ("actual", prefix + "_active_power", "watt"),

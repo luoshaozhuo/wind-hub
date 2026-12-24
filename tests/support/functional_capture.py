@@ -43,7 +43,18 @@ def source_lines(seq: int, subject: str, msg_id: str, data: bytes) -> list[str]:
     for point in samples:
         if any(
             key in point["point_id"]
-            for key in ("power", "feedback", "pitch", "wind_speed", "rotor_speed", "torque")
+            for key in (
+                "power",
+                "feedback",
+                "pitch",
+                "wind_speed",
+                "rotor_speed",
+                "torque",
+                "fault",
+                "running_status",
+                "control_mode",
+                "grid_connected",
+            )
         ):
             result.append(f"V {seq} {device} " + json.dumps(point, separators=(",", ":")))
     return result
