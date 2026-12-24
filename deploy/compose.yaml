@@ -338,6 +338,9 @@ services:
     profiles: [infrastructure]
     environment:
       CLUSTER_ID: ${KAFKA_CLUSTER_ID:-REPLACE_KAFKA_CLUSTER_ID}
+      # 旧容器若仍使用 /tmp/kafka-logs，须先停机冷备并验证迁移，禁止直接重建。
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_METADATA_LOG_DIR: /var/lib/kafka/data
       KAFKA_NODE_ID: "1"
       KAFKA_PROCESS_ROLES: broker,controller
       KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093

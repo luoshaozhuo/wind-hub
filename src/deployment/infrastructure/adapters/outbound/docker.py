@@ -58,7 +58,24 @@ def _container(command: list[str], name: str) -> dict[str, Any] | None:
         or not obj["Id"].startswith(ids[0])
     ):
         raise DeploymentError("container ownership mismatch")
+    storage: dict[str, Any] = {}
+    if name == "kafka" or any(
+        e.startswith("KAFKA_LOG_DIRS=") for e in obj["Config"].get("Env") or []
+    ):
+        storage["kafka_env"] = {
+            k: v
+            for entry in obj["Config"].get("Env") or []
+            for k, _, v in [entry.partition("=")]
+            if k in {"KAFKA_LOG_DIRS", "KAFKA_METADATA_LOG_DIR", "CLUSTER_ID"}
+        }
+        storage["kafka_mounts"] = [
+            (m["Destination"], m.get("Name"), m.get("Type"), m.get("RW"))
+            for m in obj.get("Mounts", [])
+            if m["Destination"].rstrip("/") == "/var/lib/kafka/data"
+            or m["Destination"].startswith("/var/lib/kafka/data/")
+        ]
     return {
+        **storage,
         "id": obj["Id"],
         "image": obj["Image"],
         "state": obj["State"]["Status"],

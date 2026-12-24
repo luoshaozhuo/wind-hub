@@ -429,3 +429,32 @@ def test_stopped_local_containers_cannot_hide_stale_compose_identity(
     )
     with pytest.raises(ValueError, match=message):
         service._check_local_business_owners({"storage": "storage-main"}, ["docker"])
+
+
+def test_managed_kafka_volume_and_legacy_container() -> None:
+    from deployment.application.use_cases.plan import DeploymentError, _validate_kafka_storage
+
+    compose = yaml.safe_load(Path("deploy/compose.yaml").read_text())
+    kafka = compose["services"]["kafka"]
+    root = "/var/lib/kafka/data"
+    assert f"kafka-data:{root}" in kafka["volumes"]
+    env = {
+        key: kafka["environment"][key]
+        for key in ("CLUSTER_ID", "KAFKA_LOG_DIRS", "KAFKA_METADATA_LOG_DIR")
+    }
+    mount = dict(type="volume", source="kafka-data", target=root)
+    volumes = {"kafka-data": {"name": "project_kafka-data"}}
+    spec = {"environment": env, "volumes": [mount]}
+    current = {"kafka_env": env, "kafka_mounts": [(root, "project_kafka-data", "volume", True)]}
+    _validate_kafka_storage(spec, volumes, None)
+    _validate_kafka_storage(spec, volumes, current)
+    for changed in (
+        {"kafka_env": {}},
+        {"kafka_mounts": []},
+        {"kafka_mounts": [(root, "other", "volume", True)]},
+    ):
+        with pytest.raises(DeploymentError):
+            _validate_kafka_storage(spec, volumes, {**current, **changed})
+    for bad in ([], [dict(mount, read_only=True)], [mount, dict(mount, target=root + "/meta")]):
+        with pytest.raises(DeploymentError):
+            _validate_kafka_storage(dict(spec, volumes=bad), volumes, None)

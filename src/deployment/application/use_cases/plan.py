@@ -24,6 +24,33 @@ class HostSnapshot:
     writable: frozenset[str]
 
 
+def _validate_kafka_storage(
+    spec: dict[str, Any], volumes: dict[str, Any], current: dict[str, Any] | None
+) -> None:
+    """拒绝容器层日志、覆盖挂载和未经迁移的旧实例。"""
+    root = "/var/lib/kafka/data"
+    env = spec.get("environment", {})
+    keys = ("KAFKA_LOG_DIRS", "KAFKA_METADATA_LOG_DIR")
+    mounts = [m for m in spec.get("volumes", []) if Path(m.get("target", "")).is_relative_to(root)]
+    if (
+        any(env.get(key) != root for key in keys)
+        or len(mounts) != 1
+        or mounts[0].get("target") != root
+        or mounts[0].get("type") != "volume"
+        or mounts[0].get("read_only")
+        or (mounts[0].get("volume") or {}).get("subpath")
+    ):
+        raise DeploymentError("Kafka log and metadata require a dedicated writable volume")
+    name = (volumes.get(mounts[0].get("source")) or {}).get("name")
+    if not name:
+        raise DeploymentError("unresolved Kafka volume")
+    if current is not None and (
+        current.get("kafka_env") != {k: env[k] for k in (*keys, "CLUSTER_ID")}
+        or current.get("kafka_mounts") != [(root, name, "volume", True)]
+    ):
+        raise DeploymentError("Kafka storage migration required before recreation")
+
+
 def build_plan(
     *,
     names: list[str],
@@ -62,6 +89,10 @@ def build_plan(
                 in (None, "", "REPLACE_KAFKA_CLUSTER_ID")
             ):
                 raise DeploymentError("unconfigured Kafka cluster")
+            if dict(managed_infrastructure)[name] == "kafka":
+                _validate_kafka_storage(
+                    spec, manifest.get("volumes", {}), snapshot.containers[name]
+                )
         if not re.fullmatch(r"[^\s]+@sha256:[a-f0-9]{64}", spec["image"]):
             raise DeploymentError("managed image must use immutable digest")
         if spec.get("privileged") or spec.get("network_mode") == "host":
