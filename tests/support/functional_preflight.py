@@ -2,7 +2,9 @@
 
 import argparse
 import asyncio
+import json
 import os
+from hashlib import sha256
 from pathlib import Path
 from uuid import uuid4
 
@@ -34,6 +36,33 @@ def simulation_plan(root: Path) -> CommanderPlan:
     ):
         raise ValueError("unexpected simulation routes")
     return plan
+
+
+def check_vendor_mount(root: Path, mounted: Path) -> None:
+    """对照本次三机配置核验厂商实际挂载文件，不签发许可或启动控制。"""
+    plan = simulation_plan(root)
+    scope = json.loads((root / "dcems-scope.json").read_bytes())
+    data = mounted.read_bytes()
+    catalog = json.loads(data)
+    expected = [("gateway-g1", port) for port in (15021, 15022, 15023)]
+    if (
+        scope.get("simulation_only") is not True
+        or scope.get("farm") != plan.farm_id
+        or scope.get("config_hash") != plan.config_hash
+        or data != (root / "data.json").read_bytes()
+        or sha256(data).hexdigest() != scope.get("catalog_sha256")
+        or [(x["serverIp1"], x["port1"]) for x in catalog["edgeServers"]] != expected
+        or any(x["serverIp2"] is not None or x["port2"] is not None for x in catalog["edgeServers"])
+        or [(x["deviceId"], x["serverId"]) for x in catalog["devices"]]
+        != [(f"d{10000+i}", i) for i in range(1, 4)]
+        or [(x["gateway"], x["port"], x["simulated_device"]) for x in scope["targets"]]
+        != [
+            ("gateway-g1", 15021, "WTG_SIM01"),
+            ("gateway-g1", 15022, "WTG_I104_SIM"),
+            ("gateway-g1", 15023, "WTG_ADS_SIM"),
+        ]
+    ):
+        raise ValueError("DCEMS mounted catalog or simulation scope mismatch")
 
 
 async def prepare(root: Path, action: str) -> None:
@@ -85,6 +114,12 @@ async def prepare(root: Path, action: str) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("root", type=Path)
-    parser.add_argument("action", choices=["audit", "start", "stop"])
+    parser.add_argument("action", choices=["audit", "start", "stop", "vendor-mount"])
+    parser.add_argument("--mounted", type=Path)
     options = parser.parse_args()
-    asyncio.run(prepare(options.root, options.action))
+    if options.action == "vendor-mount":
+        if not options.mounted:
+            parser.error("--mounted is required")
+        check_vendor_mount(options.root, options.mounted)
+    else:
+        asyncio.run(prepare(options.root, options.action))

@@ -11,6 +11,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from threading import RLock
 
+from energy_manager.application.dto.commander import submission_trace
 from energy_manager.application.dto.control_input import (
     Mode,
 )
@@ -46,7 +47,7 @@ from energy_manager.domain.value_objects.device import (
 )
 
 
-class CandidateSuperseded(PermissionError):
+class CandidateSupersededError(PermissionError):
     """提交前候选已被更新或失效，必须重新计算。"""
 
 
@@ -416,6 +417,18 @@ class ControlEngine:
         """元数据 RPC 返回后再次核实授权、来源版本及联合能力。"""
         with self._lock:
             config, rev, states = self._cycle.current_state()
+            trace = submission_trace.get()
+            if trace:
+                trace.marks["checked_revision"] = str(rev)
+                for channel, cycle in (("p", expected.p_cycle_id), ("q", expected.q_cycle_id)):
+                    if not cycle:
+                        continue
+                    calculated = self._cycle.last_calculation(channel)
+                    selected = self._inputs.selected(channel, now=now)
+                    if calculated:
+                        trace.marks[channel + "_calculated_input"] = str(calculated.input_timestamp)
+                    if selected:
+                        trace.marks[channel + "_current_input"] = str(selected.input.timestamp)
             current = self._output_pipeline.process(
                 p_candidate=self._cycle.latest_candidate("p", now=now),
                 q_candidate=self._cycle.latest_candidate("q", now=now),
@@ -426,7 +439,7 @@ class ControlEngine:
                 now=now,
             )
             if current != expected or now >= expected.expires_at:
-                raise CandidateSuperseded("control candidate superseded before submit")
+                raise CandidateSupersededError("control candidate superseded before submit")
 
     def tick_send(
         self,

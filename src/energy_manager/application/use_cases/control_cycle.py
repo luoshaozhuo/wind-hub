@@ -24,7 +24,11 @@ from energy_manager.application.services.control_cycle import (
     Calculation,
     ControlCalculator,
 )
-from energy_manager.application.services.control_engine import ControlEngine, EngineSettings
+from energy_manager.application.services.control_engine import (
+    CandidateSupersededError,
+    ControlEngine,
+    EngineSettings,
+)
 from energy_manager.application.services.mode_signals import ModeSignalBank
 from energy_manager.application.use_cases.command_dispatch import (
     CommandDispatchUseCase,
@@ -271,7 +275,11 @@ class ControlCycleUseCase(Generic[ResultT]):
                 )
                 decision = self._dispatcher.reason
             except Exception as exc:
-                decision = "SEND_ERROR"
+                decision = (
+                    "CANDIDATE_SUPERSEDED"
+                    if isinstance(exc, CandidateSupersededError) and not trace.rpc_started
+                    else "SEND_ERROR"
+                )
                 errors.append(("send", exc))
                 send_failure = {
                     "failure_stage": trace.stage,

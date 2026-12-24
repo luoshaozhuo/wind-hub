@@ -103,6 +103,32 @@ def review(log: Path, grab: Path) -> dict[str, Any]:
                     grid[int(power)].append((t, point["value"] / 1000))
                 else:
                     bad += 1
+    # 同值续期仅在有效期连续时合并，重新出现的阶跃必须独立计算。
+    windows: list[tuple[float, float, float]] = []
+    for index, (start, end, level) in enumerate(intervals):
+        stop = min(end, cutoff, intervals[index + 1][0] if index + 1 < len(intervals) else end)
+        if stop <= start:
+            continue
+        if windows and windows[-1][1] == start and windows[-1][2] == level:
+            start = windows.pop()[0]
+        windows.append((start, stop, level))
+    tracking = []
+    for start, stop, level in windows:
+        points = [(t, v) for t, v in grid[int(level)] if start <= t < stop]
+        errors = [abs(v - level) for _, v in points]
+        tail = [v for t, v in points if t >= stop - 5]
+        tracking.append(
+            {
+                "start": start,
+                "end": stop,
+                "target_kw": level,
+                "samples": len(points),
+                "mae_kw": fmean(errors) if errors else None,
+                "max_error_kw": max(errors, default=None),
+                "tail_samples": len(tail),
+                "tail_grid_kw": fmean(tail) if tail else None,
+            }
+        )
     stages = []
     for k in levels:
         limits = []
@@ -118,7 +144,8 @@ def review(log: Path, grab: Path) -> dict[str, Any]:
             for i, (_, end, target) in enumerate(intervals)
             if target == k
         ]
-        tail = [v for t, v in grid[k] if t >= max(ends) - 5]
+        last = next(((start, stop) for start, stop, level in reversed(windows) if level == k), None)
+        tail = [v for t, v in grid[k] if last and max(last[0], last[1] - 5) <= t < last[1]]
         stages.append(
             {
                 "target_kw": k,
@@ -132,6 +159,7 @@ def review(log: Path, grab: Path) -> dict[str, Any]:
         )
     return {
         "stages": stages,
+        "tracking_windows": tracking,
         "invalid_samples": bad,
         "malformed_lines": malformed,
         "unconfirmed_requests": sorted([*orders, *scopes]),

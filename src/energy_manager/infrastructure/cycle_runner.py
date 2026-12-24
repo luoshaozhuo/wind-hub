@@ -331,7 +331,8 @@ class EnergyCycleRunner:
                             "errors": [scope for scope, _ in result.errors],
                             "missed": dict(self._engine.missed_slots()),
                         },
-                        abnormal=result.decision in {"IN_FLIGHT", "SAFETY_BLOCKED", "SEND_ERROR"},
+                        abnormal=result.decision
+                        in {"IN_FLIGHT", "SAFETY_BLOCKED", "SEND_ERROR", "CANDIDATE_SUPERSEDED"},
                     )
                 if (
                     trials

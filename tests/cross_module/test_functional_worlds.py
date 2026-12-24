@@ -24,7 +24,7 @@ from energy_manager.infrastructure.config.runtime_config import prepare_runtime
 from industrial_gateway.infrastructure.runtime_config import build_gateway_runtime
 from sink_service.infrastructure.runtime_config import sink_plan
 from storage_service.infrastructure.adapters.inbound.config_adapter import current_storage_config
-from tests.support.functional_preflight import simulation_plan
+from tests.support.functional_preflight import check_vendor_mount, simulation_plan
 from tests.support.functional_worlds import prepare
 
 pytestmark = [pytest.mark.cross_module, pytest.mark.functional]
@@ -59,6 +59,12 @@ def test_functional_world(tmp_path: Path, manager: bool) -> None:
         assert "plant_control" in base["services"]["gateway-g1"]["networks"]
         assert "plant_control" in vendor["services"]["dc-ems-server"]["networks"]
         assert overlay["networks"]["plant_control"] == vendor["networks"]["plant_control"]
+        mounted = tmp_path / "mounted.json"
+        mounted.write_bytes((root / "data.json").read_bytes())
+        check_vendor_mount(root, mounted)
+        mounted.write_text("{}")
+        with pytest.raises(ValueError, match="DCEMS mounted"):
+            check_vendor_mount(root, mounted)
         catalog = json.loads((root / "data.json").read_text())
         assert [(s["serverIp1"], s["port1"]) for s in catalog["edgeServers"]] == [
             (t["gateway"], t["port"]) for t in scope["targets"]
@@ -580,6 +586,20 @@ def test_unpaired_scope_cannot_truncate_agc_measurements(tmp_path):
     result = review(log, grab)
     assert not result["disarm_confirmed"]
     assert result["stages"][0]["tail_samples"] == 1
+    assert result["tracking_windows"][0]["mae_kw"] == 100
+    assert result["stages"][1]["tail_grid_kw"] is None
+    # 同值目标在过期后重新生效，末段统计不得混入首段样本。
+    with log.open("a") as out:
+        for kind, data in frames[:2]:
+            assert isinstance(data, dict)
+            row = {**data, "request_id": "r2"}
+            row["expires_at" if kind == "order" else "processed_at"] = (
+                "2026-12-23T00:00:07Z" if kind == "order" else "2026-12-23T00:00:06Z"
+            )
+            print(json.dumps({"kind": kind, "data": row}), file=out)
+    result = review(log, grab)
+    assert len(result["tracking_windows"]) == 2 and result["expiry_gaps"] == 1
+    assert result["stages"][0]["tail_samples"] == 0
 
 
 @pytest.mark.parametrize("service", ["collector-reliable", "sink"])

@@ -131,7 +131,7 @@ def _state(
 
 def _settings(
     *,
-    strategy: object = Objective.MIN_SQUARED_ADJUSTMENT,
+    strategy: AllocationStrategy | Objective = Objective.MIN_SQUARED_ADJUSTMENT,
     weights: dict[str, float] | None = None,
     weight_basis: WeightBasis = WeightBasis.EQUAL,
     eta: float | None = None,
@@ -642,7 +642,9 @@ def test_joint_transition_checks_inflight_corners_and_candidate_identity() -> No
         CapabilityKind.APPARENT_CIRCLE, Interval(0, 10), Interval(-10, 10), 10
     )
     definition = replace(
-        _definition("d", p_hi=10), capability=capability, capability_policy="apparent_circle"
+        _definition("d", p_hi=10),
+        capability=capability,
+        capability_policy=CapabilityPolicy.ACTIVE_PRIORITY,
     )
     state = _state(definition, measured=3, bounds=Interval(0, 10))
     state = replace(
@@ -756,7 +758,8 @@ def test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change() 
         (state,) = engine.current_states()
         assert state.pending_p == Interval(19, 23) and state.pending_q == Interval(-2, 1)
         if tick:
-            assert 20 < state.signals["p_filt"].value < 24
+            filtered = state.signals["p_filt"].value
+            assert isinstance(filtered, float) and 20 < filtered < 24
         cycles = []
         for channel in ("p", "q"):
             calculated = engine.tick_target(
@@ -779,8 +782,18 @@ def test_joint_cycle_preserves_pending_filter_and_integral_across_hash_change() 
         assert joint.config_hash == digest and [joint.p_cycle_id, joint.q_cycle_id] == cycles
         (setting,) = joint.setpoints
         assert (setting.p_set, setting.q_set) == pytest.approx((25 + tick, -4))
+        assert setting.p_set is not None and setting.q_set is not None
         assert state.safe_pair(setting.p_set, setting.q_set, now)
         assert engine.tick_send(now_monotonic=tick, now_utc=now) is None
+    # 元数据 RPC 期间同值续期也改变输入版本，旧 P/Q 联合候选不得下发。
+    from energy_manager.application.services.control_engine import CandidateSupersededError
+
+    engine.validate_submission(joint, NOW + 1.01)
+    inputs.accept(
+        ControlInput(Mode.AGC, Source.GRPC, "absolute", 25.0, NOW + 1.02, NOW + 21), now=NOW + 1.02
+    )
+    with pytest.raises(CandidateSupersededError):
+        engine.validate_submission(joint, NOW + 1.03)
     engine.set_pending("wtg", p=Interval(19, 51), q=None)
     engine.tick_state(now_monotonic=2, now_utc=NOW + 2)
     assert "UNSAFE_PQ_TRANSITION" in engine.current_states()[0].diagnostics

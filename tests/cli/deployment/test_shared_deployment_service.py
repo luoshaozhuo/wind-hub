@@ -16,6 +16,8 @@ from typer.testing import CliRunner
 
 from cli.main import app
 from deployment import service
+from deployment.infrastructure import configuration_client
+from deployment.infrastructure.adapters.outbound.docker import _check_local_business_owners
 
 pytestmark = [pytest.mark.unit, pytest.mark.functional]
 
@@ -234,7 +236,7 @@ def test_guarded_up_holds_compose_file_lock_through_docker_mutation(
     ]
     seen: list[list[str]] = []
     monkeypatch.setattr(service, "_configuration_ready", lambda *_args: "a" * 64)
-    monkeypatch.setattr(service.configuration_client, "check_hash", lambda *_args: None)
+    monkeypatch.setattr(configuration_client, "check_hash", lambda *_args: None)
     with settings.compose_file.open("rb") as second_handle:
 
         def guarded_execute(args: list[str]) -> None:
@@ -288,7 +290,7 @@ def _fake_local_docker(
         ]
         return subprocess.CompletedProcess(command, 0, "\n".join(entries), "")
 
-    monkeypatch.setattr(service.subprocess, "run", run)
+    monkeypatch.setattr(subprocess, "run", run)
     return commands
 
 
@@ -320,10 +322,10 @@ def test_local_single_instance_preflight_covers_storage_and_foreign_projects(
     commands = _fake_local_docker(monkeypatch, containers)
     selected = {"storage": "storage-main"}
     if allowed:
-        service._check_local_business_owners(selected, ["docker"])
+        _check_local_business_owners(selected, ["docker"])
     else:
         with pytest.raises(ValueError, match=message):
-            service._check_local_business_owners(selected, ["docker"])
+            _check_local_business_owners(selected, ["docker"])
     assert commands[0][:2] == ["docker", "ps"]
     assert all(command[0] == "docker" for command in commands)
 
@@ -340,16 +342,14 @@ def test_local_owner_preflight_rejects_incomplete_docker_inspection(
         incomplete=True,
     )
     with pytest.raises(ValueError, match="incomplete"):
-        service._check_local_business_owners(
-            {"storage": "storage-main", "sink": "sink-main"}, ["docker"]
-        )
+        _check_local_business_owners({"storage": "storage-main", "sink": "sink-main"}, ["docker"])
 
 
 def test_local_owner_preflight_does_not_require_cli_configuration(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _fake_local_docker(monkeypatch, [("windhub-business", "collector-realtime", "collector-a")])
-    service._check_local_business_owners({"collector-realtime": "collector-a"}, ["docker"])
+    _check_local_business_owners({"collector-realtime": "collector-a"}, ["docker"])
 
 
 def test_configuration_preflight_checks_all_selected_local_owners(
@@ -397,10 +397,10 @@ def test_configuration_preflight_checks_all_selected_local_owners(
         assert docker == ["docker"]
         observed.append(selection)
 
-    monkeypatch.setattr(service.subprocess, "run", run)
+    monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setattr(service, "_check_local_business_owners", observe)
     monkeypatch.setattr(
-        service.configuration_client,
+        configuration_client,
         "verify_runtime_configuration",
         lambda *_args: "a" * 64,
     )
@@ -428,11 +428,12 @@ def test_stopped_local_containers_cannot_hide_stale_compose_identity(
         running=False,
     )
     with pytest.raises(ValueError, match=message):
-        service._check_local_business_owners({"storage": "storage-main"}, ["docker"])
+        _check_local_business_owners({"storage": "storage-main"}, ["docker"])
 
 
 def test_managed_kafka_volume_and_legacy_container() -> None:
-    from deployment.application.use_cases.plan import DeploymentError, _validate_kafka_storage
+    from deployment.application.use_cases.plan import _validate_kafka_storage
+    from deployment.domain.services.policy import DeploymentError
 
     compose = yaml.safe_load(Path("deploy/compose.yaml").read_text())
     kafka = compose["services"]["kafka"]
@@ -442,17 +443,18 @@ def test_managed_kafka_volume_and_legacy_container() -> None:
         key: kafka["environment"][key]
         for key in ("CLUSTER_ID", "KAFKA_LOG_DIRS", "KAFKA_METADATA_LOG_DIR")
     }
-    mount = dict(type="volume", source="kafka-data", target=root)
+    mount = {"type": "volume", "source": "kafka-data", "target": root}
     volumes = {"kafka-data": {"name": "project_kafka-data"}}
     spec = {"environment": env, "volumes": [mount]}
     current = {"kafka_env": env, "kafka_mounts": [(root, "project_kafka-data", "volume", True)]}
     _validate_kafka_storage(spec, volumes, None)
     _validate_kafka_storage(spec, volumes, current)
-    for changed in (
+    changes: tuple[dict[str, object], ...] = (
         {"kafka_env": {}},
         {"kafka_mounts": []},
         {"kafka_mounts": [(root, "other", "volume", True)]},
-    ):
+    )
+    for changed in changes:
         with pytest.raises(DeploymentError):
             _validate_kafka_storage(spec, volumes, {**current, **changed})
     for bad in ([], [dict(mount, read_only=True)], [mount, dict(mount, target=root + "/meta")]):

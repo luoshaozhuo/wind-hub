@@ -431,3 +431,88 @@ def test_decision_requires_exact_sequence_type(
         approve_window(tmp_path, "s", _TOKEN, _HASH, proof, "test")
     assert not list(tmp_path.glob("*.settled.json"))
     assert not list(tmp_path.glob("*.decisions.json"))
+
+
+def test_mixed_operator_recovery_keeps_owner_until_all_decisions(tmp_path: Path) -> None:
+    """正式入口分次核验，不允许未知责任放行或覆盖已证实位置。"""
+    from hashlib import sha256
+
+    from sink_service.infrastructure.recovery_window import load_matches, save_window
+
+    runtime = _runtime()
+    marker = _paths(runtime)[0]
+    pid, start = _dead_identity()
+    _marker(
+        marker,
+        phase="active",
+        role="reliable",
+        token=_TOKEN,
+        owner_pid=pid,
+        owner_start=start,
+        worker_pid=pid,
+        worker_start=start,
+    )
+    records = [
+        {
+            "delivery": "history",
+            "durable": "d",
+            "stream": "s",
+            "config_hash": _HASH,
+            "sink": "k",
+            "topic": "t",
+            "batch_id": f"b{i}",
+            "record_id": f"r{i}",
+            "sha256": sha256(str(i).encode()).hexdigest(),
+            "sequence": i,
+            "source_epoch": "stream/durable",
+        }
+        for i in (1, 2)
+    ]
+    snapshot = save_window(marker, records)
+    ticket = "INC-20261224-002"
+    decisions: list[dict[str, object]] = [
+        {
+            "record": records[0],
+            "state": "MATCHED",
+            "partition": 1,
+            "offset": 0,
+            "reference": "readback",
+        },
+        {"record": records[1], "state": "UNKNOWN", "reference": "investigating"},
+    ]
+    proof = tmp_path / "proof.json"
+    service = runtime.plan.service_id
+
+    def recover() -> tuple[Path, ...]:
+        proof.write_text(
+            json.dumps(
+                {
+                    "window_sha256": sha256(snapshot.read_bytes()).hexdigest(),
+                    "ticket": ticket,
+                    "decisions": decisions,
+                }
+            )
+        )
+        return recover_operator_active_fences(
+            _fence_dir(),
+            service_id=service,
+            role="reliable",
+            expected_token=_TOKEN,
+            expected_config_hash=_HASH,
+            ticket=ticket,
+            confirm_target_fenced=True,
+            confirm_no_inflight_io=True,
+            settlement_evidence=proof,
+        )
+
+    with pytest.raises(ValueError, match="unknown reliable"):
+        recover()
+    assert marker.exists() and not load_matches(_fence_dir(), service)
+    decisions[1].update(state="NOT_WRITTEN", confirmed_not_written=True, reference="independent")
+    decisions[0]["offset"] = 1
+    with pytest.raises(ValueError, match="conflicting reliable"):
+        recover()
+    assert marker.exists() and not load_matches(_fence_dir(), service)
+    decisions[0]["offset"] = 0
+    assert recover()[0].exists() and not marker.exists()
+    assert set(load_matches(_fence_dir(), service)) == {"d/s/1"}
