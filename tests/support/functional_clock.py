@@ -71,6 +71,9 @@ def diagnose(path: Path, *, begin_ns: int | None = None) -> dict[str, Any]:
         "samples": len(rows),
         "requested_begin_ns": begin_ns,
         "mono_to_raw": m / r if r else None,
+        "wall_minus_mono_ns": w - m,
+        "raw_minus_mono_ns": None if r is None else r - m,
+        "wall_minus_raw_ns": None if r is None else w - r,
         "scheduled_periods": m / 100_000_000,
         "boundary_error_ns": None
         if begin_ns is None
@@ -134,9 +137,37 @@ def correlate(report: dict[str, Any], grab: Path) -> list[dict[str, Any]]:
     return gaps
 
 
+def compare_layers(report: dict[str, Any], peer: dict[str, Any]) -> dict[str, Any]:
+    """只统计双方共同覆盖的 UTC 区间，不能用同窗代替因果判定。"""
+    first = max(report["start_ns"], peer["start_ns"])
+    last = min(report["end_ns"], peer["end_ns"])
+    if last <= first:
+        raise ValueError("no shared clock window")
+
+    def intervals(data: dict[str, Any]) -> list[tuple[int, int]]:
+        return [
+            (min(a, b), max(a, b))
+            for a, b, *_ in data["jumps"]
+            if first <= min(a, b) and max(a, b) <= last
+        ]
+
+    local, remote = intervals(report), intervals(peer)
+    return {
+        "common_ns": last - first,
+        "local_jumps": len(local),
+        "peer_jumps": len(remote),
+        "local_with_peer_overlap": sum(
+            any(max(a, c) < min(b, d) for c, d in remote) for a, b in local
+        ),
+        "peer_raw_available": peer["raw_ns"] is not None,
+        "peer_review_required": peer["review_required"],
+    }
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("path", type=Path)
+    parser.add_argument("--peer", action="append", type=Path, default=[])
     parser.add_argument("--seconds", type=int)
     parser.add_argument("--grab", type=Path)
     parser.add_argument("--begin-ns", type=int, help="原始 BEGIN 的 UTC 纳秒值，独立计算 600 秒窗")
@@ -144,6 +175,9 @@ if __name__ == "__main__":
     if args.seconds is not None:
         capture(args.path, args.seconds)
     report = diagnose(args.path)
+    if args.peer:
+        report["layers"] = [compare_layers(report, diagnose(path)) for path in args.peer]
+        report["review_required"] |= any(layer["peer_jumps"] for layer in report["layers"])
     if args.begin_ns is not None:
         window = diagnose(args.path, begin_ns=args.begin_ns)
         report["window"] = window

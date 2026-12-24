@@ -1,5 +1,5 @@
-# 仅作为场景 A 第三层覆盖。在独占测试引擎新建同名 internal 网络后使用。
-# 传入本轮网络 ID 供容器身份复核，禁止复用已有网络。见 AR91_functional.txt。
+# 仅作为场景 A 第三层覆盖。在单套测试引擎清理后新建同名 internal 网络。
+# 传入本轮网络 ID 供容器身份复核，禁止复用已有网络。见 AR150_functional.txt。
 networks:
   plant_control:
     external: true

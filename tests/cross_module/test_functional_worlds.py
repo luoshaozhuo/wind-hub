@@ -957,3 +957,124 @@ def test_simulation_cleanup(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(ValueError, match="invalid"):
         env.clean(["production"], [], True)
     assert all("rm" not in cmd for cmd in commands)
+
+
+def test_clock_layers_do_not_claim_uncovered_jumps():
+    from tests.support.functional_clock import compare_layers
+
+    base = {"start_ns": 0, "end_ns": 60, "jumps": [[1, 9], [11, 18], [33, 45]]}
+    peer = {
+        "start_ns": 10,
+        "end_ns": 50,
+        "jumps": [[15, 20]],
+        "raw_ns": None,
+        "review_required": True,
+    }
+    result = compare_layers(base, peer)
+    assert result["local_jumps"] == 2 and result["local_with_peer_overlap"] == 1
+    with pytest.raises(ValueError, match="shared"):
+        compare_layers(base, {**peer, "start_ns": 61, "end_ns": 65})
+
+
+def test_pending_window_requires_actual_rows_and_same_generation(tmp_path):
+    from tests.support.functional_pending import review
+
+    log, source, broker = (tmp_path / n for n in ("run", "source", "broker"))
+    log.write_text("PENDING owner 1 0\n")
+    with pytest.raises(ValueError, match="pending"):
+        review(log, source, broker)
+    row = dict.fromkeys(
+        (
+            "delivery durable stream config_hash sink topic "
+            "cluster_id topic_id batch_id record_id"
+        ).split(),
+        "v",
+    )
+    row.update(sha256="a" * 64, source_epoch="stream/group")
+    log.write_text("PENDING owner 1 1\nRECORD " + json.dumps({**row, "sequence": 1}) + "\n")
+    source.write_text("START 0 1 1\n1 v dev t digest\nEND 1\n")
+    data = "START 0 1\nK v 0 0 " + "a" * 64 + " v v business dev t\nEND 1\n"
+    broker.write_text('EPOCH {"v":["v","other"]}\n' + data)
+    with pytest.raises(ValueError, match="generation"):
+        review(log, source, broker)
+    broker.write_text('EPOCH {"v":["v","v"]}\n' + data)
+    assert review(log, source, broker)["states"] == {"unique": 1}
+
+
+def test_bounded_archive_stops_on_truncation(monkeypatch):
+    import io
+    from unittest.mock import Mock
+
+    from contracts import storage_service_pb2 as storage
+    from tests.support import functional_tdread as reader
+
+    db = Mock()
+    monkeypatch.setattr(reader, "_record", lambda _: storage.ControlRecord(farm_id="simulation"))
+    name = "c_" + "a" * 64
+    db.query.side_effect = [[(4,)], [(2,)], [(name,)], [(3,)], [(4,)], []]
+    assert reader.export(db, io.StringIO(), 1) == (4, 2)
+    assert "archived_at>3 AND archived_at<=4" in db.query.call_args_list[4].args[0]
+    db.query.side_effect = [[(4,)], [(2,)], [(name,)], [(3,)], []]
+    with pytest.raises(ValueError, match="incomplete"):
+        reader.export(db, io.StringIO(), 1)
+
+
+def test_clean_then_create_single_engine_plant(monkeypatch):
+    from tests.support import functional_environment as env
+
+    calls = []
+
+    def fake(*args):
+        calls.append(args)
+        if args[1] == "create":
+            return "a" * 64
+        if args[1] == "inspect":
+            return "plant_control true"
+        return ""
+
+    monkeypatch.setattr(env, "docker", fake)
+    assert env.create_plant() == "a" * 64
+    assert "--internal" in calls[1]
+
+
+@pytest.mark.asyncio
+async def test_feedback_read_failure_is_local_to_one_command():
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from commander.application.feedback import observe_feedback
+    from commander.domain.command import Feedback
+
+    control = AsyncMock()
+    items = [SimpleNamespace(command=SimpleNamespace(command_id=key)) for key in ("error", "ok")]
+    control.feedback_pending.side_effect = [items, asyncio.CancelledError()]
+    reply = Feedback("TIMEOUT")
+    observe = AsyncMock(side_effect=[TimeoutError(), reply])
+    with pytest.raises(asyncio.CancelledError):
+        await observe_feedback(control, observe)
+    control.append_feedback.assert_awaited_once_with("ok", reply)
+
+
+def test_environment_cleanup_order_and_empty_recheck(monkeypatch):
+    from unittest.mock import Mock
+
+    from tests.support import functional_environment as env
+
+    snapshot = {
+        "container": ["dc-ems-server"],
+        "network": ["plant_control"],
+        "volume": ["dc-ems_logs"],
+    }
+    read = Mock(side_effect=[snapshot, {k: [] for k in snapshot}])
+    run = Mock()
+    monkeypatch.setattr(env, "inventory", read)
+    monkeypatch.setattr(env, "docker", run)
+    env.clean(["dc-ems"], ["plant_control"], True)
+    assert read.call_count == 2
+    assert [call.args[:2] for call in run.call_args_list] == [
+        ("container", "stop"),
+        ("container", "rm"),
+        ("network", "rm"),
+        ("volume", "rm"),
+    ]

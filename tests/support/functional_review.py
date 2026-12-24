@@ -194,5 +194,20 @@ if __name__ == "__main__":
     parser.add_argument("log", type=Path)
     parser.add_argument("grab", type=Path)
     parser.add_argument("--avc", action="store_true")
+    parser.add_argument("--clock", type=Path)
     args = parser.parse_args()
-    print(json.dumps(review(args.log, args.grab, avc=args.avc), allow_nan=False))
+    result = review(args.log, args.grab, avc=args.avc)
+    if args.clock:
+        from tests.support.functional_clock import diagnose
+
+        clocks = diagnose(args.clock)
+        for gap in result["expiry_intervals"]:
+            begin = round(gap["previous_start"] * 1e9)
+            end = round(gap["next_start"] * 1e9)
+            gap["covered"] = clocks["start_ns"] <= begin and clocks["end_ns"] >= end
+            gap["jumps"] = [
+                i
+                for i, (a, b, *_) in enumerate(clocks["jumps"])
+                if max(begin, min(a, b)) < min(end, max(a, b))
+            ]
+    print(json.dumps(result, allow_nan=False))

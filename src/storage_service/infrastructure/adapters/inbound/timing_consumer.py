@@ -22,7 +22,12 @@ Writer = Callable[[pb.ControlBatch], Awaitable[pb.ArchiveAck]]
 
 
 async def consume_page(
-    consumer: Any, write: Writer, farm: str, keys: dict[str, bytes], *, report: bool = False
+    consumer: Any,
+    write: Writer,
+    farm: str,
+    keys: dict[str, bytes],
+    *,
+    next_report: dict[Any, float] | None = None,
 ) -> None:
     """整页有效项均结算后一次提交各分区，失败时由原组从已提交位置重读。"""
     pages = await consumer.getmany(timeout_ms=500, max_records=128)
@@ -70,9 +75,13 @@ async def consume_page(
         except Exception:
             _LOG.warning("Timing commit outcome unknown next=%s", offsets)
             raise
-        if report:
-            elapsed = time.monotonic() - written
+        if next_report is not None:
+            now = time.monotonic()
+            elapsed = now - written
             for partition, offset in offsets.items():
+                if now < next_report.get(partition, 0.0):
+                    continue
+                next_report[partition] = now + 10
                 try:
                     high = consumer.highwater(partition)
                     lag = high - offset if high is not None else None
@@ -125,12 +134,9 @@ async def run_consumer(
             )
             try:
                 await consumer.start()
-                next_report = 0.0
+                next_report: dict[Any, float] = {}
                 while True:
-                    now = time.monotonic()
-                    await consume_page(consumer, write, farm, keys, report=now >= next_report)
-                    if now >= next_report:
-                        next_report = now + 10
+                    await consume_page(consumer, write, farm, keys, next_report=next_report)
             finally:
                 async with asyncio.timeout(0.5):
                     await consumer.stop()

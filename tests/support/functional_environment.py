@@ -77,12 +77,30 @@ def clean(projects: list[str], networks: list[str], apply: bool) -> None:
             raise RuntimeError("test resources remain")
 
 
+def create_plant() -> str:
+    """按原厂固定名称新建专用网络，禁止接管同名旧网络。"""
+    if "plant_control" in docker("network", "ls", "--format", "{{.Name}}").splitlines():
+        raise ValueError("plant_control already exists")
+    identity = docker(
+        "network", "create", "--internal", "--label", "windhub.test=dc-ems", "plant_control"
+    )
+    if (
+        not re.fullmatch("[0-9a-f]{64}", identity)
+        or docker("network", "inspect", "--format", "{{.Name}} {{.Internal}}", identity)
+        != "plant_control true"
+    ):
+        raise RuntimeError("plant network not isolated")
+    return identity
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--project", action="append")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--project", action="append")
+    mode.add_argument("--create-plant", action="store_true")
     parser.add_argument("--network", action="append", default=[])
     parser.add_argument("--apply", action="store_true")
-    parser.add_argument("--profile", choices=("functional", "baseline", "comparison"))
+    mode.add_argument("--profile", choices=("functional", "baseline", "comparison"))
     args = parser.parse_args()
     if args.profile:
         mem, cpu = map(int, docker("info", "--format", "{{.MemTotal}} {{.NCPU}}").split())
@@ -91,4 +109,4 @@ if __name__ == "__main__":
     elif args.project:
         clean(args.project, args.network, args.apply)
     else:
-        parser.error("select profile or project")
+        print(create_plant())

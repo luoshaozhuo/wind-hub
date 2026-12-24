@@ -51,6 +51,8 @@ def verify(
     (mount,) = [m for m in server["Mounts"] if m["Destination"] == "/opt/dc-ems/data.json"]
     if mount["Type"] != "bind" or mount["RW"] is not False:
         raise ValueError("invalid vendor mount")
+    if not any(server["NetworkSettings"]["Ports"].values()):
+        raise ValueError("missing local vendor port")
     for bindings in server["NetworkSettings"]["Ports"].values():
         if any(b["HostIp"] not in {"127.0.0.1", "::1"} for b in bindings or []):
             raise ValueError("non-local vendor port")
