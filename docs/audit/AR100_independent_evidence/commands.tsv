@@ -1,0 +1,117 @@
+start	end	rc	log	command
+2026-12-24T07:24:39+08:00	2026-12-24T07:24:39+08:00	0	lint	ruff check .
+2026-12-24T07:24:39+08:00	2026-12-24T07:24:39+08:00	0	format	ruff format --check .
+2026-12-24T07:24:39+08:00	2026-12-24T07:24:41+08:00	0	struct	python scripts/check_test_structure.py
+2026-12-24T07:24:41+08:00	2026-12-24T07:24:41+08:00	0	proto	python scripts/generate_rpc.py --check
+2026-12-24T07:24:41+08:00	2026-12-24T07:24:43+08:00	1	api	python scripts/generate_api_contract.py --check
+2026-12-24T07:24:43+08:00	2026-12-24T07:24:43+08:00	0	arch	lint-imports
+2026-12-24T07:24:43+08:00	2026-12-24T07:24:58+08:00	0	types	python -m mypy src tests/support/functional_agc.py tests/support/functional_capture.py tests/support/functional_archive.py
+2026-12-24T07:24:58+08:00	2026-12-24T07:24:58+08:00	0	js	node --check tests/support/functional_web.cjs
+2026-12-24T07:24:58+08:00	2026-12-24T07:25:10+08:00	0	collect	python -m pytest --collect-only -q
+2026-12-24T07:25:10+08:00	2026-12-24T07:25:10+08:00	0	worldem	python -m tests.support.functional_worlds em /tmp/ar100x/em
+2026-12-24T07:25:10+08:00	2026-12-24T07:25:11+08:00	0	worlddcems	python -m tests.support.functional_worlds dcems /tmp/ar100x/dcems
+2026-12-24T07:25:16+08:00	2026-12-24T07:25:17+08:00	1	before	python -m pytest -q tests/sink_service/test_fence_operator_recovery.py -k invalid_window
+2026-12-24T07:25:11+08:00	2026-12-24T07:25:19+08:00	0	focus	python -m pytest -vv --tb=short tests/sink_service/test_fence_operator_recovery.py tests/sink_service/delivery/test_reliable_window.py tests/commander/reliability/test_safe_shutdown.py tests/cross_module/test_functional_worlds.py
+2026-12-24T07:25:27+08:00	2026-12-24T07:25:30+08:00	0	after	python -m pytest -q tests/sink_service/test_fence_operator_recovery.py tests/sink_service/delivery/test_reliable_window.py -k window or invalid
+2026-12-24T07:25:45+08:00	2026-12-24T07:25:47+08:00	0	api2	python scripts/generate_api_contract.py --check
+2026-12-24T07:25:47+08:00	2026-12-24T07:25:47+08:00	0	lint2	ruff check .
+2026-12-24T07:25:47+08:00	2026-12-24T07:25:48+08:00	0	format2	ruff format --check .
+2026-12-24T07:25:48+08:00	2026-12-24T07:26:00+08:00	0	collect2	python -m pytest --collect-only -q
+2026-12-24T07:26:00+08:00	2026-12-24T07:27:22+08:00	130	image	docker build -f deploy/Dockerfile --build-arg WIND_HUB_SOURCE_SHA=9c1cb77c117cd7d18528fdb673596f6a4ffc0f8e -t wh100audit:run .
+2026-12-24T07:27:25+08:00	2026-12-24T07:27:29+08:00	0	layerrun	docker build --network=none -t wh100audit:run -f /tmp/ar100x/run.dockerfile .
+2026-12-24T07:27:29+08:00	2026-12-24T07:27:32+08:00	0	layerweb	docker build --network=none -t wh100audit:web -f /tmp/ar100x/web.dockerfile .
+2026-12-24T07:27:32+08:00	2026-12-24T07:27:41+08:00	0	focus2	python -m pytest -vv --tb=short tests/sink_service/test_fence_operator_recovery.py tests/sink_service/delivery/test_reliable_window.py tests/commander/reliability/test_safe_shutdown.py tests/cross_module/test_functional_worlds.py
+2026-12-24T07:27:56+08:00	2026-12-24T07:32:14+08:00	130	B	python -u /tmp/ar100x/lastB em normal
+2026-12-24T07:32:18+08:00	2026-12-24T07:32:25+08:00	0	capturetest	python -m pytest -vv tests/cross_module/test_functional_worlds.py
+2026-12-24T07:32:25+08:00	2026-12-24T07:32:29+08:00	0	captype	python -m mypy src tests/support/functional_archive.py tests/support/functional_agc.py tests/support/functional_capture.py
+2026-12-24T07:32:41+08:00	2026-12-24T07:32:42+08:00	0	design	python /tmp/ar100x/design.py
+2026-12-24T07:32:42+08:00	2026-12-24T07:32:44+08:00	0	finalstruct	python scripts/check_test_structure.py
+2026-12-24T07:32:44+08:00	2026-12-24T07:32:44+08:00	0	finallint	ruff check .
+2026-12-24T07:32:44+08:00	2026-12-24T07:32:44+08:00	0	finalformat	ruff format --check .
+2026-12-24T07:32:44+08:00	2026-12-24T07:32:44+08:00	0	finalarch	lint-imports
+2026-12-24T07:32:44+08:00	2026-12-24T07:32:45+08:00	0	finalproto	python scripts/generate_rpc.py --check
+2026-12-24T07:32:45+08:00	2026-12-24T07:32:47+08:00	0	finalapi	python scripts/generate_api_contract.py --check
+2026-12-24T07:32:47+08:00	2026-12-24T07:32:49+08:00	0	finaltypes	python -m mypy src tests/support/functional_agc.py tests/support/functional_capture.py tests/support/functional_archive.py tests/sink_service/test_fence_operator_recovery.py
+2026-12-24T07:32:49+08:00	2026-12-24T07:33:01+08:00	0	finalcollect	python -m pytest --collect-only -q
+2026-12-24T07:33:01+08:00	2026-12-24T07:33:11+08:00	0	finalfocus	python -m pytest -vv --tb=short tests/sink_service/test_fence_operator_recovery.py tests/sink_service/delivery/test_reliable_window.py tests/commander/reliability/test_safe_shutdown.py tests/cross_module/test_functional_worlds.py
+2026-12-24T07:33:12+08:00	2026-12-24T07:33:14+08:00	0	finalrun	docker build --network=none -t wh100audit:run -f /tmp/ar100x/run.dockerfile /tmp/ar100x/tree
+2026-12-24T07:33:15+08:00	2026-12-24T07:33:15+08:00	0	finalweb	docker build --network=none -t wh100audit:web -f /tmp/ar100x/web.dockerfile /tmp/ar100x/tree
+2026-12-24T07:33:16+08:00	2026-12-24T07:33:17+08:00	0	warm	node /tmp/ar100x/warm.cjs
+2026-12-24T07:33:17+08:00	2026-12-24T07:42:10+08:00	130	B2	python -u /tmp/ar100x/lastB em normal
+2026-12-24T07:42:22+08:00	2026-12-24T07:42:24+08:00	0	vendorcheck	sha256sum --quiet -c MANIFEST.sha256
+2026-12-24T07:42:30+08:00	2026-12-24T07:42:36+08:00	130	A	python -u /tmp/ar100x/lastB dcems normal
+2026-12-24T07:42:58+08:00	2026-12-24T07:47:21+08:00	130	A2	python -u /tmp/ar100x/lastB dcems normal
+2026-12-24T07:47:55+08:00	2026-12-24T07:47:55+08:00	0	recovery_help	python scripts/sink_fence_recover.py --help
+2026-12-24T07:47:55+08:00	2026-12-24T07:51:59+08:00	1	D	python -u /tmp/ar100x/lastB dcems fault100
+2026-12-24T07:52:10+08:00	2026-12-24T07:52:11+08:00	0	fixuid	docker run --rm -i --network none --memory 96m --user 0:0 -v ar100e8349df3_sink-data:/volume --entrypoint python wh100audit:run -
+2026-12-24T07:52:37+08:00	2026-12-24T07:52:38+08:00	1	D2	python -u /tmp/ar100x/lastB dcems fault2
+2026-12-24T07:52:59+08:00	2026-12-24T07:53:00+08:00	0	empty_networks	docker network rm 11af30b1effa820ffbc480c1878b4216c8650246f1de947702a5addd5c53bb1c ab79b30146b347d5226965a83205a7e9faa12803c743d284f7a17574e93f27ad
+2026-12-24T07:56:59+08:00	2026-12-24T07:56:59+08:00	1	jD1	docker exec -i ar1009183ca26-configuration-1 python -
+2026-12-24T07:57:41+08:00	2026-12-24T07:57:41+08:00	1	jD2	docker exec -i ar1009183ca26-configuration-1 python -
+2026-12-24T07:57:44+08:00	2026-12-24T07:57:53+08:00	0	jD3	docker exec -i ar1009183ca26cfg-configuration-1 python -
+2026-12-24T07:53:00+08:00	2026-12-24T07:58:03+08:00	0	D3	python -u /tmp/ar100x/lastB dcems fault2
+2026-12-24T07:58:10+08:00	2026-12-24T07:58:10+08:00	0	reconD	python dcheck.py
+2026-12-24T07:58:10+08:00	2026-12-24T07:58:13+08:00	0	reconB	python auditdata.py B2
+2026-12-24T07:58:13+08:00	2026-12-24T07:58:14+08:00	0	reconA	python auditdata.py A2
+2026-12-24T07:58:14+08:00	2026-12-24T07:58:15+08:00	0	agcB	python agc_report.py B
+2026-12-24T07:58:15+08:00	2026-12-24T07:58:15+08:00	0	agcB2	python agc_report.py B2
+2026-12-24T07:58:24+08:00	2026-12-24T07:58:26+08:00	0	normalB2	python auditdata.py B2
+2026-12-24T07:58:26+08:00	2026-12-24T07:58:27+08:00	0	normalA2	python auditdata.py A2
+2026-12-24T07:58:27+08:00	2026-12-24T07:58:27+08:00	2	frontend_env	python3 scripts/dev.py env --frontend
+2026-12-24T07:58:27+08:00	2026-12-24T07:58:27+08:00	0	gate_env	python3 scripts/dev.py env
+2026-12-24T07:58:27+08:00	2026-12-24T08:10:26+08:00	1	gate_release	python3 scripts/dev.py python scripts/ci_gate.py release --evidence-dir /tmp/ar100x/junit
+2026-12-24T08:10:26+08:00	2026-12-24T08:10:26+08:00	1	readiness	python scripts/ci_gate.py system --part readiness
+2026-12-24T08:10:26+08:00	2026-12-24T08:13:08+08:00	1	safety	python scripts/ci_gate.py system --part safety
+2026-12-24T08:13:08+08:00	2026-12-24T08:14:48+08:00	0	d2	bash /tmp/ar100x/d2test
+2026-12-24T08:14:48+08:00	2026-12-24T08:15:09+08:00	0	vue	node_modules/.bin/vue-tsc --noEmit
+2026-12-24T08:15:09+08:00	2026-12-24T08:15:21+08:00	0	eslint	node_modules/.bin/eslint .
+2026-12-24T08:15:21+08:00	2026-12-24T08:15:32+08:00	0	prettier	node_modules/.bin/prettier --check .
+2026-12-24T08:15:32+08:00	2026-12-24T08:16:53+08:00	0	vitest	node_modules/.bin/vitest run --maxWorkers=1
+2026-12-24T08:16:53+08:00	2026-12-24T08:17:15+08:00	0	webbuild	node_modules/.bin/vite build --outDir node_modules/.wind-preview/ar100-check
+2026-12-24T08:17:15+08:00	2026-12-24T08:17:22+08:00	0	pwreal	npm run test:e2e:real -- --workers=1 --output=/tmp/ar100x/pwreal
+2026-12-24T08:17:22+08:00	2026-12-24T08:17:30+08:00	0	pwmock	npm run test:e2e:mock -- --workers=1 --output=/tmp/ar100x/pwmock
+2026-12-24T08:17:36+08:00	2026-12-24T08:17:40+08:00	0	fixture_after	python -m pytest -vv --tb=short tests/sink_service/delivery/test_jetstream_dlq_real.py -k blocked_dlq or lost_dlq
+2026-12-24T08:17:54+08:00	2026-12-24T08:17:54+08:00	0	final_env	python scripts/dev.py env
+2026-12-24T08:17:54+08:00	2026-12-24T08:18:16+08:00	0	final_dlq	python -m pytest -vv --tb=short tests/sink_service/delivery/test_jetstream_dlq_real.py tests/scripts/ci/test_test_structure.py
+2026-12-24T08:18:16+08:00	2026-12-24T08:18:28+08:00	0	final_collection	python -m pytest --collect-only -q
+2026-12-24T08:18:28+08:00	2026-12-24T08:18:28+08:00	0	final_rpc	python scripts/generate_rpc.py --check
+2026-12-24T08:18:28+08:00	2026-12-24T08:18:30+08:00	0	final_api	python scripts/generate_api_contract.py --check
+2026-12-24T08:18:30+08:00	2026-12-24T08:18:30+08:00	0	final_js	node --check tests/support/functional_web.cjs
+2026-12-24T08:18:30+08:00	2026-12-24T08:18:47+08:00	1	final_mypy	python -m mypy src tests/support/functional_archive.py tests/support/functional_agc.py tests/support/functional_capture.py tests/sink_service/test_fence_operator_recovery.py tests/sink_service/delivery/test_jetstream_dlq_real.py
+2026-12-24T08:18:47+08:00	2026-12-24T08:30:34+08:00	1	final_release	python3 scripts/dev.py python scripts/ci_gate.py release --evidence-dir /tmp/ar100x/finaljunit
+2026-12-24T08:30:34+08:00	2026-12-24T08:30:34+08:00	1	final_ready	python scripts/ci_gate.py system --part readiness
+2026-12-24T08:30:34+08:00	2026-12-24T08:33:15+08:00	1	final_safety	python scripts/ci_gate.py system --part safety
+2026-12-24T08:33:15+08:00	2026-12-24T08:33:17+08:00	1	final_e2e	python scripts/ci_gate.py system --part e2e
+2026-12-24T08:33:17+08:00	2026-12-24T08:34:57+08:00	0	final_d2	bash /tmp/ar100x/d2test
+2026-12-24T08:34:57+08:00	2026-12-24T08:34:58+08:00	0	final_private	unshare -rmfp --mount-proc bash -c unshare -m --propagation private python -m pytest -vv -rs --tb=short tests/storage_service/lifecycle/test_offline_recovery_chain_real.py -k "startup_guard_rejects or old_instance_drain_timeout or startup_sigterm_during_native_open"
+2026-12-24T08:35:03+08:00	2026-12-24T08:35:06+08:00	0	previous	python /tmp/ar100x/recheck.py
+2026-12-24T08:35:06+08:00	2026-12-24T08:35:09+08:00	0	typed_after	python -m mypy src tests/support/functional_agc.py tests/support/functional_capture.py tests/support/functional_archive.py tests/sink_service/test_fence_operator_recovery.py tests/sink_service/delivery/test_jetstream_dlq_real.py
+2026-12-24T08:35:09+08:00	2026-12-24T08:35:26+08:00	0	typed_dlq	python -m pytest -vv --tb=short tests/sink_service/delivery/test_jetstream_dlq_real.py
+2026-12-24T08:35:28+08:00	2026-12-24T08:35:28+08:00	0	bound_env	python scripts/dev.py env
+2026-12-24T08:35:28+08:00	2026-12-24T08:35:49+08:00	0	bound_dlq	python -m pytest -vv --tb=short tests/sink_service/delivery/test_jetstream_dlq_real.py tests/scripts/ci/test_test_structure.py
+2026-12-24T08:35:49+08:00	2026-12-24T08:36:00+08:00	0	bound_collection	python -m pytest --collect-only -q
+2026-12-24T08:36:00+08:00	2026-12-24T08:36:00+08:00	0	bound_rpc	python scripts/generate_rpc.py --check
+2026-12-24T08:36:00+08:00	2026-12-24T08:36:02+08:00	0	bound_api	python scripts/generate_api_contract.py --check
+2026-12-24T08:36:02+08:00	2026-12-24T08:36:02+08:00	0	bound_js	node --check tests/support/functional_web.cjs
+2026-12-24T08:36:28+08:00	2026-12-24T08:36:44+08:00	0	bound_mypy	python -m mypy src tests/support/functional_archive.py tests/support/functional_agc.py tests/support/functional_capture.py tests/sink_service/test_fence_operator_recovery.py tests/sink_service/delivery/test_jetstream_dlq_real.py
+2026-12-24T08:36:44+08:00	2026-12-24T08:48:29+08:00	1	bound_release	python3 scripts/dev.py python scripts/ci_gate.py release --evidence-dir /tmp/ar100x/boundjunit
+2026-12-24T08:48:29+08:00	2026-12-24T08:48:29+08:00	1	bound_ready	python scripts/ci_gate.py system --part readiness
+2026-12-24T08:48:29+08:00	2026-12-24T08:50:10+08:00	0	bound_d2	bash /tmp/ar100x/d2test
+2026-12-24T08:50:10+08:00	2026-12-24T08:50:39+08:00	0	bound_private	unshare -rmfp --mount-proc bash -c unshare -m --propagation private python -m pytest -vv -rs --tb=short tests/storage_service/lifecycle/test_offline_recovery_chain_real.py -k "startup_guard_rejects or old_instance_drain_timeout or startup_sigterm_during_native_open"; code=$?; exit $code
+2026-12-24T08:50:39+08:00	2026-12-24T08:55:01+08:00	1	bound_reliable	python -m pytest -vv --tb=short -rs tests -m reliability and not hardware and not e2e and not load and not overload --junitxml=/tmp/ar100x/boundjunit/reliability.xml
+2026-12-24T08:55:01+08:00	2026-12-24T08:55:02+08:00	1	bound_safety	python scripts/ci_gate.py system --part safety
+2026-12-24T08:55:02+08:00	2026-12-24T08:55:02+08:00	1	bound_xmod	python scripts/ci_gate.py system --part cross-module
+2026-12-24T08:55:02+08:00	2026-12-24T08:55:03+08:00	1	bound_e2e	python scripts/ci_gate.py system --part e2e
+2026-12-24T08:55:13+08:00	2026-12-24T08:57:57+08:00	1	safety2	python scripts/ci_gate.py system --part safety
+2026-12-24T08:57:57+08:00	2026-12-24T08:59:32+08:00	1	xmod2	python scripts/ci_gate.py system --part cross-module
+2026-12-24T08:59:32+08:00	2026-12-24T08:59:33+08:00	1	e2e2	python scripts/ci_gate.py system --part e2e
+2026-12-24T08:59:40+08:00	2026-12-24T08:59:48+08:00	0	light	python -m pytest -vv -rs --tb=short tests/collector/publishing/test_batch_pipeline_load.py tests/collector/performance/test_batch_throughput.py tests/contracts/test_kafka_wire_codec_performance.py tests/core/lifecycle/test_st_30_observability_assembly.py tests/data_generator/models/test_metrics.py tests/data_generator/scenarios/test_output_backpressure.py
+2026-12-24T08:59:48+08:00	2026-12-24T09:00:02+08:00	0	supplement	unshare -rmfp --mount-proc bash -c unshare -m --propagation private python -m pytest -vv -rs --tb=short tests/storage_service/lifecycle/test_identity_archive_migration.py tests/storage_service/lifecycle/test_instance_recovery_preflight_tdengine.py; code=$?; exit $code
+2026-12-24T09:00:02+08:00	2026-12-24T09:00:04+08:00	0	finalrun	docker build --network=none -t wh100audit:run -f /tmp/ar100x/run.dockerfile /home/luo/.wh100audit/export-7018bfb36cc8b6fdd98118fa50d857cf44c5f21c
+2026-12-24T09:00:05+08:00	2026-12-24T09:00:06+08:00	0	finalweb	docker build --network=none -t wh100audit:web -f /tmp/ar100x/web.dockerfile /home/luo/.wh100audit/export-7018bfb36cc8b6fdd98118fa50d857cf44c5f21c
+2026-12-24T09:00:19+08:00	2026-12-24T09:04:35+08:00	0	C	python -u /tmp/ar100x/lastB em controlproof
+2026-12-24T09:04:42+08:00	2026-12-24T09:04:43+08:00	0	verifyC	python -m tests.support.functional_archive verify em /tmp/ar100x/ar10016dee940/trace /tmp/ar100x/ar10016dee940/commander.stream /tmp/ar100x/ar10016dee940/energy-manager.stream
+2026-12-24T09:04:43+08:00	2026-12-24T09:04:43+08:00	0	analyzeC	python agcC.py C
+2026-12-24T09:04:48+08:00	2026-12-24T09:08:44+08:00	0	G	python -u /tmp/ar100x/lastB dcems g100
+2026-12-24T09:12:23+08:00	2026-12-24T09:14:41+08:00	1	H	python -u /tmp/ar100x/lastB dcems h100
+2026-12-24T09:14:56+08:00	2026-12-24T09:14:57+08:00	0	Hread	docker run --rm --network none --memory 128m --user 65532:65532 -v ar100eff3dec5_sink-data:/vol:ro -v /home/luo/.wh100audit/ar100eff3dec5/before:/before:ro -i --entrypoint python wh100audit:run -
