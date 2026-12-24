@@ -1,0 +1,18 @@
+AR109 开发验证记录　2026-12-24
+基线 d573ff48a516ea24552afbfdd552fa74c8f73fb8
+代码与测试提交 778e20f837efb62c550fdf83b8498051fb0e7462
+代码与测试 Tree 191c7c7c78d654d7659d6538dea72f3db48e3035
+交接候选为首次加入本记录和 AR110_functional.txt 的后继提交，仅增加这两个文本文件。正式测试绑定交接候选及实际修复后版本。
+
+开发环境 Python 3.12.16，micromamba wind-hub，python scripts/dev.py env 通过。依赖按需安装，非完整锁文件重建。ruff check . 通过，ruff format --check . 1102 文件通过，lint-imports 26 项保持，python scripts/check_test_structure.py 354 个测试文件通过。生产 mypy 586 个文件通过。扩展检查曾发现测试夹具类型错误，整改后 python -m mypy src 加全部 12 个改动测试及辅助文件共 598 文件通过。
+
+本轮分阶段 pytest 结果，均为开发验证，存在交叉，不累加。筛选 -m 'not docker and not hardware and not performance'。
+AR105 Commander 和 Industrial Gateway 425 通过、2 跳过。
+AR106 Data Generator、Energy Manager 及双场景装配 419 通过、12 未选，6 条 protobuf label 弃用警告。
+AR107 Sink、部署契约 tests/contracts/test_full_chain_deployment_contract.py、tests/scripts/deployment、双场景装配 378 通过、16 跳过、6 未选。
+AR109 最终 8 个改动的 test_*.py 首次 112 通过、4 跳过。使用仅监听回环的独立 NATS Server 2.10.27 JetStream 和 Redis 8.0.2，设置 WIND_HUB_TEST_NATS 和 WIND_HUB_TEST_REDIS 后重跑同范围，116 通过，0 跳过。已停止测试进程。涉及可控 Producer 的用例不能签发真实 Kafka 资格。
+
+AR106 反例：固定 11 m/s，50 ms 积分，按上一时刻上报可用功率限幅，每级 30 秒。原实现 500/750/400 kW 三级末实发为 500.013/501.108/400.010 kW，第一段末上限 500.039 kW，第二级无法上调。整改后首段末上限大于 750 kW，三级末实发均在模型回归断言的 2% 内。仅用于验证反馈自限机制，不修改正式 AGC 跟踪判据。
+AR108 对既有 AR100 B2 记录离线核对，2250 kW 时 15 个分配周期的总上限全部低于目标，平均 1332.407 kW。第二轮识别到一个无确认请求、p-223 三条未决命令和 42 行非 JSON 输出。旧记录无 scope_order，不能由本工具单独认定撤控。离线诊断不代表整改后的场景结果。
+
+本环境没有 Docker CLI 和引擎。未完成真实 Kafka 断连停机、跨 UID Docker 恢复、同代 ACK 收缩、G2 挂卷重启、双场各 600 秒、浏览器、全量门禁、许可与资源复验。G2 自定义部署必须核实原持久卷，执行关联暂不按时间删除，需监测容量。历史未决责任、不兼容或缺字段的旧台账保持隔离，不进行自动升级。功能、系统、发布、生产和第七阶段均未签发。
