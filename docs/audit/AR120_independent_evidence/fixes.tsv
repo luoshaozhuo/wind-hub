@@ -1,0 +1,5 @@
+id	类别	证据	根因与修正	回归	审批
+120-01	生产	原窗U/storage.stream raw/before	带类型的配置ID超过64字节，索引保留完整摘要，原始带类型身份留在签名明细	d563dc7f2 raw/after 3失败到11通过，F/L 接纳	BLOCKED
+120-02	联验配置	raw/normalB ackbefore	两个服务未传ACK日志开关，恢复传递和断言	61891124d ackafter 2失败到13通过，F/L逐批对账	BLOCKED
+120-03	测试台账	raw/release CMD-TC-01	旧无参节点未被收集，False作代表、True在独立恢复回归断言，维持6项限制	dd94e56c0 afterLedger 78通过，3652节点	BLOCKED
+120-04	测试夹具	postRelease cancelMypy	模拟立即确认与取消竞态，明确阻塞PubAck再取消，核对原批次ID，清理失效的类型忽略	ba12efe91 cancelFixed 27通过，cancelTen 10个独立进程通过	BLOCKED

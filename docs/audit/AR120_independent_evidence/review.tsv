@@ -1,0 +1,15 @@
+revision	审查对象	证据定位	范围及复核结论
+110-01	严格序号类型	AR110 raw/before fixed	2失败到22通过，拒绝布尔及浮点同值，未覆盖正式审批
+110-02	按请求配对撤控	AR110 reviewbefore reviewafter	1失败到11通过，F两轮按正式review口径复核
+110-03	源及消费者代次	AR110 epochbefore epochafter	4失败到43通过，缺代拒绝，未证明在线收缩
+110-04	空白执行身份	AR110 latebefore lateafter	1失败到27通过，仍需错非空与预留身份比对
+110-05	停用风场原选择	AR110 farmbefore farmafter W2 W3	1失败到5通过，未在最终候选重做完整发布
+112	设计补充	2e9f2cca7	采用恢复、身份、时序与调度边界，冻结门槛不变
+113	同代ACK连续前缀	838348711 sink_recovery	正向审批阻断，不以lag替代floor
+114	执行预绑定	775aeebcf raw/U	可查迟到结算，缺崩溃矩阵
+115	跨模块时标与权限	aa2409546 timing_matrix	有缺口，索引超长已修
+116	同槽合并和真实快照	ed30bf194 Fem em_cycles	可追周期，未逐项证明竞态
+117	模型步与归档	de1676b3b Fchains	267条应用可查，物理阈值未签
+118	Web追溯	441a6174b raw/F UI_TIMING	真实API分页和冲突，页面来源不可用
+119	卷身份及核验	89cc220de verifyF verifyL	校验器真实拒绝，未按空闲放宽
+120	诊断独立发送	cd3267338 294f91dc0 aprobe timing_drops	异步有界，确认未知不能等同丢失，未签业务无影响

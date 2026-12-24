@@ -1,0 +1,9 @@
+item	status
+EE 五档三轮150分钟剩余及复验	DEFERRED
+Kafka 2850行每秒 64/128/256复验	DEFERRED
+Storage 30×500×10Hz 600秒复验	DEFERRED
+P3额定与高吞吐联验	DEFERRED
+大规模并发	DEFERRED
+极限负载与过载	DEFERRED
+大规模长稳	DEFERRED
+高资源组合故障	DEFERRED

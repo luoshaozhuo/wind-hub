@@ -1,0 +1,8 @@
+case	status	fact	remaining
+D	FAIL	Kafka单重启，末次seq10516三路pending+ack分别1364/966/1378，未回就绪阈值	核对断连在途和长尾，需同代完整对账
+E	FAIL	floor2177排空后停Kafka，Sink TERM后2秒重启Broker，13.82秒退出0，重启后末次seq8024仍有322/308/161	退出成功未证明重启恢复
+N	BLOCKED	排空2298后Broker退出，新消息6条确证未写，Sink18.58秒退出1	不得无票重投
+H	BLOCKED	中断确认，174条源和Kafka位置摘要全匹配，退出1	同代连续floor和已写台账收缩需真实审批
+M	INCONCLUSIVE	取证读取owner与清理竞态，未冻结，退出0	原失败保留
+M2	BLOCKED	冻结106条，4条唯一匹配，102未知，退出1	不得据查空认定未写，另需确证混合、二次中断和同名换代反例
+G	PARTIAL	Sink Storage NATS TDengine EE G2分别重启并恢复抽样条件	需各通道同代全量对账

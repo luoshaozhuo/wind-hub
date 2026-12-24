@@ -1,0 +1,7 @@
+scope	status	boundary
+simulation	PASS_WITH_LIMITATIONS	仅隔离网、独立卷、授权RPC、正式任务身份、只读旁路，未接现场
+DCEMS	BLOCKED	未确认有效匹配许可，不调用gen-license，不公开机器码
+Sink	BLOCKED	无独立审批及恢复票据，历史D/H/M和本轮未决现场均不得释放
+G2	PARTIAL	新卷初始化后单独注入绑定，同卷查询，未对未决卷执行替换
+Kafka	BLOCKED	仅停止后只读复制到隔离环境，既有实例需迁移方案和停机决策
+review	BLOCKED	自修自验须另行独立审核

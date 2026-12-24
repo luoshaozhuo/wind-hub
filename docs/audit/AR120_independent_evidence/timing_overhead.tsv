@@ -1,0 +1,7 @@
+mode	project	commandCount	completionP95ms	maxPointGapUs	invalidPoints	allocationP50ms	allocationP95ms	peakOneMiB	peakOneCPU	maxJetPending	maxAckPending	scope
+F	ar1201f00d075	267	280.761	190916	1000	2000.104	2007.364	768.0	106.74	196	323	600s points / full process / allocation first AGC
+L	ar120a08b2447	0	-	215228	6	-	-	679.5	106.5	162	217	600s points / full process / allocation first AGC
+off	ar1208d80725f	135	244.827	109507	0	2000.232	2003.495	537.0	106.85	7	14	90s points / full process
+basic	ar1202c0553f9	135	246.713	147602	0	1999.827	2003.501	552.3	106.21	7	15	90s points / full process
+incident	ar12056358034	135	266.444	143119	0	1999.726	2003.734	563.2	103.57	21	15	90s points / full process
+full	ar1203ecb18d8	135	268.699	149488	0	1999.825	2002.322	597.1	108.39	191	190	90s points / full process

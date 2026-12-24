@@ -1,0 +1,168 @@
+startEpoch	endEpoch	rc	raw	command
+1798094785	1798094785	0	env	python scripts/dev.py env
+1798094785	1798094785	0	lint	ruff check src tests
+1798094785	1798094785	0	format	ruff format --check src tests
+1798094785	1798094786	UNKNOWN_FAILED	arch	lint-imports
+1798094786	1798094793	0	types	python -m mypy src tests/commander/execution/test_gateway_simulation_session.py tests/commander/reliability/test_safe_shutdown.py tests/core/lifecycle/test_control_archive.py tests/cross_module/test_timing_transport.py tests/energy_manager/test_fixed_slots.py tests/industrial_gateway/control/test_simulation_controller.py tests/sink_service/delivery/test_reliable_window.py tests/storage_service/queries/test_control_batch.py tests/support/functional_archive.py
+1798094793	1798094794	0	rpc	python scripts/generate_rpc.py --check
+1798094794	1798094797	0	api	python scripts/generate_api_contract.py --check
+1798094797	1798094798	UNKNOWN_FAILED	collect	python -m pytest --collect-only -q
+1798094812	1798094821	0	nodes	python -m pytest --collect-only -q
+1798094821	1798094821	0	em	python -m tests.support.functional_worlds em /tmp/ar120r/n4/em
+1798094821	1798094821	0	dcems	python -m tests.support.functional_worlds dcems /tmp/ar120r/n4/dcems
+1798094821	1798094827	0	vendor	sha256sum -c --quiet MANIFEST.sha256
+1798094827	1798094838	0	imagerun	docker build --network=none --pull=false -t wh120audit:run -f /tmp/ar120r/run.dockerfile .
+1798094838	1798094848	0	imageweb	docker build --network=none --pull=false -t wh120audit:web -f /tmp/ar120r/web.dockerfile .
+1798094848	1798095109	0	suite	python -m pytest -vv -rs --tb=short tests/collector tests/sink_service tests/commander tests/industrial_gateway/control tests/core/lifecycle/test_control_archive.py tests/energy_manager tests/data_generator/models tests/cross_module/test_functional_worlds.py tests/cross_module/test_timing_transport.py tests/contracts tests/energy_evaluator/test_history.py tests/storage_service/queries/test_control_batch.py
+1798095110	1798095110	0	arch2	lint-imports
+1798095110	1798095111	0	rpc2	python scripts/generate_rpc.py --check
+1798095111	1798095114	0	api2	python scripts/generate_api_contract.py --check
+1798095114	1798095118	0	verifyvendor	bash -c cd third_party/dc-ems && sha256sum --quiet -c MANIFEST.sha256
+1798095118	1798095118	0	checkdiff	git diff --check 2f6575bf1 HEAD
+1798095119	1798095119	0	verifyweb	sha256sum -c /tmp/ar120r/raw/web.sha
+1798095120	1798095120	0	verifyrun	sha256sum -c /tmp/ar120r/raw/run.sha
+1798095120	1798095143	0	vue	node_modules/.bin/vue-tsc --noEmit
+1798095143	1798095167	0	vite	node_modules/.bin/vite build --outDir /tmp/ar120r/static
+1798095167	1798095170	0	webfinal	docker build --network=none --pull=false -t wh120audit:ui -f /tmp/ar120r/static.dockerfile /tmp/ar120r/static
+1798095170	1798095171	0	images	"docker image inspect wh120audit:ui wh120audit:run --format {{.Id}} {{index .Config.Labels ""org.opencontainers.image.revision""}}"
+1798095172	1798095177	0	hist	python /tmp/ar120r/hist.py
+1798095177	1798095184	0	probe	python /tmp/ar120r/probe.py
+1798095184	1798095187	0	ar110	"bash -c cd docs/audit && python ""$D/old/verify110.py"""
+1798095187	1798095187	0	ar100	bash -c cd docs/audit && sha256sum --quiet -c AR100_independent_evidence/sha256.txt
+1798095187	1798095188	0	pre	"bash -c free -m; cat /proc/pressure/{memory,io,cpu}; df -h .; docker ps; docker volume ls --format ""{{.Name}}""|grep -i dcems || true; grep oom_kill /proc/vmstat"
+1798095197	1798095369	0	U	python -u /tmp/ar120r/world em unknown
+1798095405	1798095407	1	before	python -m pytest -q --tb=short tests/cross_module/test_timing_transport.py -k revision
+1798095417	1798095417	0	fmtfix	ruff format src/core/infrastructure/timing_stream.py tests/cross_module/test_timing_transport.py
+1798095417	1798095417	0	fixlint	ruff check src/core/infrastructure/timing_stream.py tests/cross_module/test_timing_transport.py
+1798095417	1798095419	0	fixmy	python -m mypy src/core/infrastructure/timing_stream.py tests/cross_module/test_timing_transport.py
+1798095419	1798095424	0	after	python -m pytest -vv --tb=short tests/cross_module/test_timing_transport.py tests/core/lifecycle/test_control_archive.py tests/storage_service/queries/test_control_batch.py
+1798095434	1798095436	0	buildrun	docker build --network=none --pull=false -t wh120fix:run -f /tmp/ar120r/fixrun.dockerfile .
+1798095437	1798095437	0	verifyfixrun	sha256sum -c /tmp/ar120r/raw/fixrun.sha
+1798095437	1798095439	0	buildui	docker build --network=none --pull=false -t wh120fix:ui -f /tmp/ar120r/fixui.dockerfile .
+1798095439	1798095439	0	verifyfixui	sha256sum -c /tmp/ar120r/raw/fixui.sha
+1798095439	1798095440	0	fiximages	"docker image inspect wh120fix:ui wh120fix:run --format {{.Id}} {{index .Config.Labels ""org.opencontainers.image.revision""}}"
+1798095440	1798095447	0	finalnodes	python -m pytest --collect-only -q
+1798095447	1798095453	0	fixprobe	python /tmp/ar120r/probe.py
+1798095458	1798096283	130	B	python -u /tmp/ar120r/world em normal
+1798096287	1798096289	1	ackbefore	python -m pytest -q --tb=short tests/cross_module/test_functional_worlds.py -k reliable_ack_evidence
+1798096289	1798096298	0	ackafter	python -m pytest -vv --tb=short tests/cross_module/test_functional_worlds.py
+1798096298	1798096298	0	alint	ruff check src tests
+1798096298	1798096298	0	afmt	ruff format --check src tests
+1798096298	1798096300	0	amy	python -m mypy src tests/cross_module/test_functional_worlds.py tests/cross_module/test_timing_transport.py
+1798096300	1798096300	0	aarch	lint-imports
+1798096300	1798096301	0	agen	python scripts/generate_rpc.py --check
+1798096301	1798096303	0	aapi	python scripts/generate_api_contract.py --check
+1798096303	1798096303	0	acheck	git diff --check
+1798096312	1798096315	0	finalbuildrun	docker build --network=none --pull=false -t wh120final:run -f /tmp/ar120r/finalrun.dockerfile .
+1798096315	1798096315	0	verifyfinalrun	sha256sum -c /tmp/ar120r/raw/finalrun.sha
+1798096315	1798096317	0	finalbuildui	docker build --network=none --pull=false -t wh120final:ui -f /tmp/ar120r/finalui.dockerfile .
+1798096318	1798096318	0	verifyfinalui	sha256sum -c /tmp/ar120r/raw/finalui.sha
+1798096318	1798096319	0	finalimages	"docker image inspect wh120final:ui wh120final:run --format {{.Id}} {{index .Config.Labels ""org.opencontainers.image.revision""}}"
+1798096319	1798096326	0	allnodes	python -m pytest --collect-only -q
+1798096326	1798096332	0	aprobe	python /tmp/ar120r/probe.py
+1798096332	1798096333	1	verifyB	python -m tests.support.functional_archive verify em /tmp/ar120r/ar1208cd1a7ba/trace /tmp/ar120r/ar1208cd1a7ba/commander.stream /tmp/ar120r/ar1208cd1a7ba/collector-realtime.stream /tmp/ar120r/ar1208cd1a7ba/collector-reliable.stream /tmp/ar120r/ar1208cd1a7ba/data-generator.stream /tmp/ar120r/ar1208cd1a7ba/gateway-g2.stream /tmp/ar120r/ar1208cd1a7ba/sink.stream /tmp/ar120r/ar1208cd1a7ba/energy-manager.stream
+1798096333	1798096333	0	reviewBagc	python -m tests.support.functional_review /tmp/ar120r/ar1208cd1a7ba/agc /tmp/ar120r/ar1208cd1a7ba/grab
+1798096333	1798096334	0	summaryBagc	python agc_report.py B
+1798096334	1798096334	0	reviewBagc2	python -m tests.support.functional_review /tmp/ar120r/ar1208cd1a7ba/agc2 /tmp/ar120r/ar1208cd1a7ba/grab
+1798096334	1798096335	0	summaryBagc2	python agc_report.py B 2
+1798096335	1798096338	0	normalB	python auditdata.py B
+1798096338	1798096338	0	eeB	python compare.py B
+1798096352	1798097276	130	F	python -u /tmp/ar120r/world em normal
+1798097282	1798097282	0	reviewFagc	python -m tests.support.functional_review /tmp/ar120r/ar1201f00d075/agc /tmp/ar120r/ar1201f00d075/grab
+1798097282	1798097283	0	summaryFagc	python agc_report.py F
+1798097283	1798097283	0	reviewFagc2	python -m tests.support.functional_review /tmp/ar120r/ar1201f00d075/agc2 /tmp/ar120r/ar1201f00d075/grab
+1798097283	1798097284	0	summaryFagc2	python agc_report.py F 2
+1798097284	1798097288	0	normalF	python auditdata.py F
+1798097288	1798097288	0	eeF	python compare.py F
+1798097297	1798098975	130	A	python -u /tmp/ar120r/world dcems normal
+1798098978	1798099864	0	L	python -u /tmp/ar120r/world dcems normal
+1798099868	1798099873	0	normalL	python auditdata.py L
+1798099873	1798099873	0	eeL	python compare.py L
+1798099873	1798099911	130	attemptcopyF	python -u /tmp/ar120r/copyread F
+1798099931	1798100177	0	copyF	python -u /tmp/ar120r/copyread F
+1798100177	1798100178	1	verifyF	python -m tests.support.functional_archive verify em /tmp/ar120r/ar120bc87e7a1/trace /tmp/ar120r/ar1201f00d075/commander.stream /tmp/ar120r/ar1201f00d075/collector-realtime.stream /tmp/ar120r/ar1201f00d075/collector-reliable.stream /tmp/ar120r/ar1201f00d075/data-generator.stream /tmp/ar120r/ar1201f00d075/gateway-g2.stream /tmp/ar120r/ar1201f00d075/sink.stream /tmp/ar120r/ar1201f00d075/energy-manager.stream
+1798100178	1798100178	1	tdverifyF	python -m tests.support.functional_archive verify em /tmp/ar120r/ar1201f00d075/recovered /tmp/ar120r/ar1201f00d075/commander.stream /tmp/ar120r/ar1201f00d075/collector-realtime.stream /tmp/ar120r/ar1201f00d075/collector-reliable.stream /tmp/ar120r/ar1201f00d075/data-generator.stream /tmp/ar120r/ar1201f00d075/gateway-g2.stream /tmp/ar120r/ar1201f00d075/sink.stream /tmp/ar120r/ar1201f00d075/energy-manager.stream
+1798100178	1798100199	0	timingF	python timing.py F
+1798100199	1798100347	0	copyL	python -u /tmp/ar120r/copyread L
+1798100347	1798100347	1	verifyL	python -m tests.support.functional_archive verify dcems /tmp/ar120r/ar1202c1f13b4/trace /tmp/ar120r/ar120a08b2447/commander.stream /tmp/ar120r/ar120a08b2447/collector-realtime.stream /tmp/ar120r/ar120a08b2447/collector-reliable.stream /tmp/ar120r/ar120a08b2447/data-generator.stream /tmp/ar120r/ar120a08b2447/gateway-g2.stream /tmp/ar120r/ar120a08b2447/sink.stream /tmp/ar120r/ar120a08b2447/gateway-g1.stream
+1798100347	1798100347	1	tdverifyL	python -m tests.support.functional_archive verify dcems /tmp/ar120r/ar120a08b2447/recovered /tmp/ar120r/ar120a08b2447/commander.stream /tmp/ar120r/ar120a08b2447/collector-realtime.stream /tmp/ar120r/ar120a08b2447/collector-reliable.stream /tmp/ar120r/ar120a08b2447/data-generator.stream /tmp/ar120r/ar120a08b2447/gateway-g2.stream /tmp/ar120r/ar120a08b2447/sink.stream /tmp/ar120r/ar120a08b2447/gateway-g1.stream
+1798100347	1798100364	0	timingL	python timing.py L
+1798100369	1798100435	1	recovery	python -u /tmp/ar120r/recover F
+1798100445	1798101062	0	recovery2	python -u /tmp/ar120r/recover2 F
+1798101067	1798101096	0	afterF	python after.py F
+1798101096	1798101104	0	setsF	python checksets.py F
+1798101104	1798101109	0	setsL	python checksets.py L
+1798101109	1798101362	1	D	python -u /tmp/ar120r/world dcems dfault
+1798101371	1798101531	0	N	python -u /tmp/ar120r/world dcems dclean
+1798101539	1798101699	0	H	python -u /tmp/ar120r/world dcems hg
+1798101707	1798101847	0	M	python -u /tmp/ar120r/world dcems hm
+1798101878	1798101878	0	reconcile	python concile.py N H M
+1798101855	1798102185	0	G	python -u /tmp/ar120r/world dcems g100
+1798102185	1798102188	0	derive	python derive.py
+1798102188	1798102188	2	frontend_env	python3 scripts/dev.py env --frontend
+1798102188	1798102188	0	gate_env	python3 scripts/dev.py env
+1798102188	1798102188	1	ready	python scripts/ci_gate.py system --part readiness
+1798102291	1798102293	0	cleanStructure	bash -c set -e; mkdir -p ~/.wh120audit/source; git archive HEAD scripts tests |tar -xC ~/.wh120audit/source; cd ~/.wh120audit/source; python scripts/check_test_structure.py
+1798102293	1798102294	0	webTools	bash -c cd src/web_admin; node -v; npm -v; npm ls --depth=0
+1798102188	1798102940	1	release	python3 scripts/dev.py python scripts/ci_gate.py release --evidence-dir /tmp/ar120r/junit
+1798102940	1798103118	1	safety	python scripts/ci_gate.py system --part safety
+1798103118	1798103227	1	cross-module	python scripts/ci_gate.py system --part cross-module
+1798103227	1798103230	1	e2e	python scripts/ci_gate.py system --part e2e
+1798103230	1798103506	1	reliable	python -m pytest -vv --tb=short -rs tests -m reliability and not hardware and not e2e and not load and not overload --junitxml=/tmp/ar120r/junit/reliability.xml
+1798103506	1798103518	0	eslint	node_modules/.bin/eslint .
+1798103518	1798103530	0	prettier	node_modules/.bin/prettier --check .
+1798103530	1798103610	0	vitest	node_modules/.bin/vitest run --maxWorkers=1
+1798103610	1798103617	0	pwreal	npm run test:e2e:real -- --workers=1 --output=/tmp/ar120r/pwreal
+1798103617	1798103626	0	pwmock	npm run test:e2e:mock -- --workers=1 --output=/tmp/ar120r/pwmock
+1798103633	1798103795	0	M2	python -u /tmp/ar120r/world dcems hm2
+1798103840	1798103840	0	reconcile2	python concile.py N H M M2
+1798103803	1798104028	1	E	python -u /tmp/ar120r/world dcems early
+1798104036	1798104272	0	off	python -u /tmp/ar120r/worldmode em short off
+1798104272	1798104272	1	qualityoff	python quality90 off
+1798104272	1798104273	0	agcoff	python agc_report.py off
+1798104281	1798104518	0	basic	python -u /tmp/ar120r/worldmode em short basic
+1798104518	1798104518	1	qualitybasic	python quality90 basic
+1798104518	1798104518	0	agcbasic	python agc_report.py basic
+1798104526	1798104763	0	incident	python -u /tmp/ar120r/worldmode em short incident
+1798104763	1798104764	1	qualityincident	python quality90 incident
+1798104764	1798104764	0	agcincident	python agc_report.py incident
+1798104772	1798105009	0	full	python -u /tmp/ar120r/worldmode em short full
+1798105009	1798105010	1	qualityfull	python quality90 full
+1798105010	1798105010	0	agcfull	python agc_report.py full
+1798105018	1798105075	0	packlogs	python -u pack.py logs
+1798105079	1798105095	0	readoff	bash /tmp/ar120r/offline off
+1798105095	1798105096	0	measureoff	python measure off
+1798105096	1798105096	0	magcoff	python measuredagc off
+1798105096	1798105112	0	readbasic	bash /tmp/ar120r/offline basic
+1798105112	1798105113	0	measurebasic	python measure basic
+1798105113	1798105114	0	magcbasic	python measuredagc basic
+1798105114	1798105130	0	readincident	bash /tmp/ar120r/offline incident
+1798105130	1798105131	0	measureincident	python measure incident
+1798105131	1798105131	0	magcincident	python measuredagc incident
+1798105131	1798105148	0	readfull	bash /tmp/ar120r/offline full
+1798105148	1798105149	0	measurefull	python measure full
+1798105149	1798105149	0	magcfull	python measuredagc full
+1798105152	1798105162	0	afterLedger	python -m pytest -vv --tb=short tests/scripts/ci/test_module_tc_ledger.py tests/commander/execution/test_gateway_simulation_session.py --junitxml=/tmp/ar120r/post.xml
+1798105162	1798105162	0	ledgerRuff	ruff check tests/scripts/ci/test_module_tc_ledger.py
+1798105162	1798105162	0	ledgerFormat	ruff format --check tests/scripts/ci/test_module_tc_ledger.py
+1798105162	1798105163	0	ledgerMypy	mypy tests/scripts/ci/test_module_tc_ledger.py
+1798105163	1798105168	0	finalCollection	python -m pytest --collect-only -q tests
+1798105193	1798105193	0	postEnv	python3 scripts/dev.py env
+1798105193	1798105193	1	postReady	python scripts/ci_gate.py system --part readiness
+1798105193	1798105974	1	postRelease	python3 scripts/dev.py python scripts/ci_gate.py release --evidence-dir /tmp/ar120r/postjunit
+1798105999	1798105999	0	cancelRuff	ruff check tests/collector/publishing/test_reliable_outbox.py
+1798105999	1798105999	0	cancelFmt	ruff format --check tests/collector/publishing/test_reliable_outbox.py
+1798105999	1798106001	1	cancelMypy	mypy tests/collector/publishing/test_reliable_outbox.py
+1798106001	1798106011	0	cancelAfter	python -m pytest -vv --tb=short tests/collector/publishing/test_reliable_outbox.py
+1798106027	1798106028	0	cancelFixedMypy	env MYPYPATH=src mypy tests/collector/publishing/test_reliable_outbox.py
+1798106028	1798106028	0	cancelFixedRuff	ruff check tests/collector/publishing/test_reliable_outbox.py
+1798106028	1798106028	0	cancelFixedFmt	ruff format --check tests/collector/publishing/test_reliable_outbox.py
+1798106028	1798106037	0	cancelFixed	python -m pytest -vv --tb=short tests/collector/publishing/test_reliable_outbox.py
+1798106037	1798106038	0	cancelRepeat	python -m pytest -vv --keep-duplicates tests/collector/publishing/test_reliable_outbox.py::test_cancelled_publisher_task_leaves_outbox_intact tests/collector/publishing/test_reliable_outbox.py::test_cancelled_publisher_task_leaves_outbox_intact tests/collector/publishing/test_reliable_outbox.py::test_cancelled_publisher_task_leaves_outbox_intact tests/collector/publishing/test_reliable_outbox.py::test_cancelled_publisher_task_leaves_outbox_intact tests/collector/publishing/test_reliable_outbox.py::test_cancelled_publisher_task_leaves_outbox_intact tests/collector/publishing/test_reliable_outbox.py::test_cancelled_publisher_task_leaves_outbox_intact tests/collector/publishing/test_reliable_outbox.py::test_cancelled_publisher_task_leaves_outbox_intact tests/collector/publishing/test_reliable_outbox.py::test_cancelled_publisher_task_leaves_outbox_intact tests/collector/publishing/test_reliable_outbox.py::test_cancelled_publisher_task_leaves_outbox_intact tests/collector/publishing/test_reliable_outbox.py::test_cancelled_publisher_task_leaves_outbox_intact
+1798106049	1798106057	0	cancelTen	bash -ec for i in {1..10};do python -m pytest -q tests/collector/publishing/test_reliable_outbox.py::test_cancelled_publisher_task_leaves_outbox_intact;done
+1798106057	1798106058	0	endEnv	python3 scripts/dev.py env
+1798106058	1798106058	1	endReady	python scripts/ci_gate.py system --part readiness
+1798106058	1798106840	1	endRelease	python3 scripts/dev.py python scripts/ci_gate.py release --evidence-dir /tmp/ar120r/endjunit
+1798106860	1798106861	0	nodesReport2	python nodes.py
+1798106861	1798106861	0	endNodes	python endnodes.py
+1798106861	1798106861	0	postNodes	python postnodes.py

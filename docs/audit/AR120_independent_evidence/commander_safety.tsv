@@ -1,0 +1,7 @@
+case	status	evidence	remaining
+G2初始化	PASS_WITH_LIMITATIONS	world执行前检查新项目卷并调用execution_journal、独立绑定，F journal	未对原卷破坏注入
+原身份	PARTIAL	Fcontrol F2control Fchains	真实错非空ID、撤权竞态需专窗
+未知写	PARTIAL	raw/U EVENT COMPLETED及SETTLEMENT，启动版本	最终版本需重复崩溃矩阵
+原代查询	PARTIAL	raw/U once重启后查询，F 267次按模型代次查步号	不能推出每条物理执行恰好一次
+换卷或换代	INCONCLUSIVE	节点见nodes.tsv	需可丢弃副本分别空卷、异卷、丢卷和新代
+持久化边界	INCONCLUSIVE	节点见nodes.tsv	需断在落盘前、落盘后及设备动作后回执前，强杀双端，验证隔离和禁重发
