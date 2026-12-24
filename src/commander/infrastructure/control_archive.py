@@ -105,6 +105,21 @@ async def _follow(
                     continue
                 device, point = initial["device_id"], initial["point_id"]
                 stamp = datetime.fromisoformat(instant)
+                if feedback:
+                    observed = int(stamp.timestamp()) * 10**9 + stamp.microsecond * 1000
+                    sink.timing(
+                        device=device,
+                        signal="feedback",
+                        at=observed,
+                        revision=initial["config_reference"],
+                        request=initial["request_id"],
+                        command=initial["command_id"],
+                        detail={
+                            "T25": str(observed),
+                            "state": event["feedback_state"],
+                            "value": value,
+                        },
+                    )
                 sink.offer(
                     device=device,
                     stage="feedback" if feedback else "dispatch",

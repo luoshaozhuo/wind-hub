@@ -44,7 +44,10 @@ def records(r: Request, farm_id: str, device_ids: str, page_size: int = 100) -> 
         "to_ns": ns(q["to"]),
         "cursor": cursor(r, version),
     }
-    for field in ("trial_id", "signal_id"):
+    if "timing_only" in q:
+        require(q["timing_only"] == "true" and not r.url.path.endswith("coverage"))
+        query["timing_only"] = True
+    for field in ("trial_id", "signal_id", "cycle_id", "command_id", "request_id", "stage"):
         if field in q:
             query[field] = q[field]
     coverage = r.url.path.endswith("coverage")
@@ -59,6 +62,11 @@ def records(r: Request, farm_id: str, device_ids: str, page_size: int = 100) -> 
     items = []
     for row in response.records:
         require(row.farm_id == farm_id and row.device_id == device_ids, Reason.INVALID_RECEIPT)
+        for field in ("signal_id", "cycle_id", "command_id", "request_id", "stage"):
+            if field in query:
+                require(getattr(row, field) == query[field], Reason.INVALID_RECEIPT)
+        if query.get("timing_only"):
+            require(row.stage.endswith("_timing"), Reason.INVALID_RECEIPT)
         data = message(row)
         data.setdefault("source_ns", None)
         data["value"] = scalar(row.value)

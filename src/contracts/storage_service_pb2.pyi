@@ -924,6 +924,12 @@ class TraceQuery(_message.Message):
     TRIAL_ID_FIELD_NUMBER: _builtins.int
     CURSOR_FIELD_NUMBER: _builtins.int
     LIMIT_FIELD_NUMBER: _builtins.int
+    STAGE_FIELD_NUMBER: _builtins.int
+    CYCLE_ID_FIELD_NUMBER: _builtins.int
+    REQUEST_ID_FIELD_NUMBER: _builtins.int
+    COMMAND_ID_FIELD_NUMBER: _builtins.int
+    TIMING_ONLY_FIELD_NUMBER: _builtins.int
+    INCLUDE_TIMING_FIELD_NUMBER: _builtins.int
     farm_id: _builtins.str
     device_id: _builtins.str
     from_ns: _builtins.int
@@ -932,6 +938,13 @@ class TraceQuery(_message.Message):
     trial_id: _builtins.str
     cursor: _builtins.str
     limit: _builtins.int
+    stage: _builtins.str
+    """默认仅返回原控制业务证据。时序独立分页，完整对账可显式合并。"""
+    cycle_id: _builtins.str
+    request_id: _builtins.str
+    command_id: _builtins.str
+    timing_only: _builtins.bool
+    include_timing: _builtins.bool
     def __init__(
         self,
         *,
@@ -943,17 +956,39 @@ class TraceQuery(_message.Message):
         trial_id: _builtins.str | None = ...,
         cursor: _builtins.str = ...,
         limit: _builtins.int = ...,
+        stage: _builtins.str | None = ...,
+        cycle_id: _builtins.str | None = ...,
+        request_id: _builtins.str | None = ...,
+        command_id: _builtins.str | None = ...,
+        timing_only: _builtins.bool = ...,
+        include_timing: _builtins.bool = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["_signal_id", b"_signal_id", "_trial_id", b"_trial_id", "signal_id", b"signal_id", "trial_id", b"trial_id"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_command_id", b"_command_id", "_cycle_id", b"_cycle_id", "_request_id", b"_request_id", "_signal_id", b"_signal_id", "_stage", b"_stage", "_trial_id", b"_trial_id", "command_id", b"command_id", "cycle_id", b"cycle_id", "request_id", b"request_id", "signal_id", b"signal_id", "stage", b"stage", "trial_id", b"trial_id"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["_signal_id", b"_signal_id", "_trial_id", b"_trial_id", "cursor", b"cursor", "device_id", b"device_id", "farm_id", b"farm_id", "from_ns", b"from_ns", "limit", b"limit", "signal_id", b"signal_id", "to_ns", b"to_ns", "trial_id", b"trial_id"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_command_id", b"_command_id", "_cycle_id", b"_cycle_id", "_request_id", b"_request_id", "_signal_id", b"_signal_id", "_stage", b"_stage", "_trial_id", b"_trial_id", "command_id", b"command_id", "cursor", b"cursor", "cycle_id", b"cycle_id", "device_id", b"device_id", "farm_id", b"farm_id", "from_ns", b"from_ns", "include_timing", b"include_timing", "limit", b"limit", "request_id", b"request_id", "signal_id", b"signal_id", "stage", b"stage", "timing_only", b"timing_only", "to_ns", b"to_ns", "trial_id", b"trial_id"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType__command_id: _TypeAlias = _typing.Literal["command_id"]  # noqa: Y015
+    _WhichOneofArgType__command_id: _TypeAlias = _typing.Literal["_command_id", b"_command_id"]  # noqa: Y015
+    _WhichOneofReturnType__cycle_id: _TypeAlias = _typing.Literal["cycle_id"]  # noqa: Y015
+    _WhichOneofArgType__cycle_id: _TypeAlias = _typing.Literal["_cycle_id", b"_cycle_id"]  # noqa: Y015
+    _WhichOneofReturnType__request_id: _TypeAlias = _typing.Literal["request_id"]  # noqa: Y015
+    _WhichOneofArgType__request_id: _TypeAlias = _typing.Literal["_request_id", b"_request_id"]  # noqa: Y015
     _WhichOneofReturnType__signal_id: _TypeAlias = _typing.Literal["signal_id"]  # noqa: Y015
     _WhichOneofArgType__signal_id: _TypeAlias = _typing.Literal["_signal_id", b"_signal_id"]  # noqa: Y015
+    _WhichOneofReturnType__stage: _TypeAlias = _typing.Literal["stage"]  # noqa: Y015
+    _WhichOneofArgType__stage: _TypeAlias = _typing.Literal["_stage", b"_stage"]  # noqa: Y015
     _WhichOneofReturnType__trial_id: _TypeAlias = _typing.Literal["trial_id"]  # noqa: Y015
     _WhichOneofArgType__trial_id: _TypeAlias = _typing.Literal["_trial_id", b"_trial_id"]  # noqa: Y015
     @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__command_id) -> _WhichOneofReturnType__command_id | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__cycle_id) -> _WhichOneofReturnType__cycle_id | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__request_id) -> _WhichOneofReturnType__request_id | None: ...
+    @_typing.overload
     def WhichOneof(self, oneof_group: _WhichOneofArgType__signal_id) -> _WhichOneofReturnType__signal_id | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__stage) -> _WhichOneofReturnType__stage | None: ...
     @_typing.overload
     def WhichOneof(self, oneof_group: _WhichOneofArgType__trial_id) -> _WhichOneofReturnType__trial_id | None: ...
 

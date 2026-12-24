@@ -10,6 +10,7 @@ import math
 import time
 import uuid
 from collections import defaultdict, deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -52,7 +53,9 @@ class GenerationState:
     physical_engine: PhysicalEngine | None = None
     current_step: int = 0
     completed_step: int = 0
-    pending_inputs: list[tuple[int, str, dict[str, float | int]]] = field(default_factory=list)
+    pending_inputs: list[tuple[int, str, dict[str, float | int], str, int]] = field(
+        default_factory=list
+    )
     request_history: dict[tuple[str, str], tuple[bytes, int]] = field(default_factory=dict)
 
 
@@ -76,7 +79,9 @@ class Runtime:
         recorder: RecordingPort | None = None,
         *,
         history_reader: HistoryReaderPort,
+        observe_input: Callable[[str, str, str, int, int, int], None] | None = None,
     ) -> None:
+        self._observe_input = observe_input
         self.settings = settings
         self.writer = writer
         self._recorder = recorder
@@ -222,6 +227,7 @@ class Runtime:
         values: dict[str, Scalar],
     ) -> int:
         """Validate the entire batch and reserve exactly one future step."""
+        received_ns = time.time_ns()
         async with self._lock:
             state = self.generations.get(generation_id)
             if state is None:
@@ -278,7 +284,9 @@ class Runtime:
             if not verified:
                 raise GeneratorError("input batch must not be empty")
             effective_step = state.current_step + 1
-            state.pending_inputs.append((effective_step, device_id, verified))
+            state.pending_inputs.append(
+                (effective_step, device_id, verified, request_id, received_ns)
+            )
             state.request_history[history_key] = (fingerprint, effective_step)
             return effective_step
 
@@ -289,7 +297,7 @@ class Runtime:
             return
         due = [item for item in generation.pending_inputs if item[0] <= step]
         generation.pending_inputs = [item for item in generation.pending_inputs if item[0] > step]
-        for _, device, values in due:
+        for _, device, values, request_id, received_ns in due:
             weather_id = engine.weather_refs.get(device)
             external = {key: float(value) for key, value in values.items() if key in WEATHER_INPUTS}
             model = {
@@ -301,6 +309,18 @@ class Runtime:
                 engine.set_weather_inputs(weather_id, external)
             if model:
                 engine.set_inputs(device, model)
+            if self._observe_input:
+                try:
+                    self._observe_input(
+                        generation.generation_id,
+                        device,
+                        request_id,
+                        step,
+                        received_ns,
+                        time.time_ns(),
+                    )
+                except Exception:
+                    logging.getLogger(__name__).exception("Input timing observation failed")
         generation.current_step = step
 
     def _prune_terminal_generations(self) -> None:

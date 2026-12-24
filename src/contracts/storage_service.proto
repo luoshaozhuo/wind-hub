@@ -195,6 +195,13 @@ message ArchiveAck { repeated string item_status = 1; }
 message TraceQuery {
   string farm_id = 1; string device_id = 2; int64 from_ns = 3; int64 to_ns = 4;
   optional string signal_id = 5; optional string trial_id = 6; string cursor = 7; uint32 limit = 8;
+  // 默认仅返回原控制业务证据。时序独立分页，完整对账可显式合并。
+  optional string stage = 9;
+  optional string cycle_id = 10;
+  optional string request_id = 11;
+  optional string command_id = 12;
+  bool timing_only = 13;
+  bool include_timing = 14;
 }
 message Gap { int64 from_ns = 1; int64 to_ns = 2; string reason = 3; }
 message TracePage { repeated ControlRecord records = 1; repeated Gap gaps = 2; string next_cursor = 3; }

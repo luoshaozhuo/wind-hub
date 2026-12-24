@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from datetime import datetime
+from time import time_ns
 
 import grpc
 from google.protobuf.timestamp_pb2 import Timestamp
@@ -12,6 +13,7 @@ from contracts import commander_pb2 as pb
 from contracts import commander_pb2_grpc as rpc
 from contracts import common_pb2 as common
 from contracts.scalar_codec import encode_scalar
+from core.infrastructure.control_archive import timing_sink
 from core.infrastructure.service_endpoint import validate_service_endpoint
 from industrial_gateway.application.forwarding import CommandQuery, SubmissionReceipt
 from industrial_gateway.application.variable_store import Scalar
@@ -67,6 +69,7 @@ class CommanderRpcClient:
     ) -> SubmissionReceipt:
         stamp = Timestamp()
         stamp.FromDatetime(expires_at)
+        sent = time_ns()
         response = await self._ready().SubmitCommand(
             pb.SubmitCommandRequest(
                 device_id=device_id,
@@ -79,6 +82,21 @@ class CommanderRpcClient:
             timeout=timeout,
             metadata=self._metadata,
         )
+        if archive := timing_sink("GATEWAY"):
+            archive.timing(
+                device=device_id,
+                signal="external_submit",
+                at=sent,
+                command=response.command_id,
+                request=request_id,
+                revision=expected_revision,
+                detail={
+                    "T18": str(sent),
+                    "accepted": response.accepted,
+                    "returned_ns": str(time_ns()),
+                    "source": "G1",
+                },
+            )
         return SubmissionReceipt(
             accepted=response.accepted,
             command_id=response.command_id,

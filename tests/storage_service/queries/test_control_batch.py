@@ -94,4 +94,20 @@ def test_trace_pages_use_frozen_keyset_and_verify_scope() -> None:
         with pytest.raises(ValueError):
             trace.read(Mock(query=db.execute), Mock(), query, "other", False)
     assert seen == [1, 5, 3, 4, 2]
+    query.ClearField("cursor")
+    query.timing_only = True
+    assert not trace.read(Mock(query=db.execute), Mock(), query, "me", False).records
+    query.timing_only = False
+    query.stage = "output"
+    page = trace.read(Mock(query=db.execute), Mock(), query, "me", False)
+    assert page.records and page.next_cursor
+    query.cursor = page.next_cursor
+    query.command_id = "unrelated"
+    with pytest.raises(ValueError):
+        trace.read(Mock(query=db.execute), Mock(), query, "me", False)
+    query.ClearField("cursor")
+    assert not trace.read(Mock(query=db.execute), Mock(), query, "me", False).records
+    query.command_id = "x' OR 1=1"
+    with pytest.raises(ValueError):
+        trace.read(Mock(query=db.execute), Mock(), query, "me", False)
     db.close()

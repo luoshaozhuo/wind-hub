@@ -16,7 +16,16 @@ from google.protobuf.json_format import MessageToJson, Parse
 from contracts import storage_service_pb2 as pb
 from contracts import storage_service_pb2_grpc as rpc
 
-_SCOPE = ("simulation", "WTG_SIM01", "WTG_I104_SIM", "WTG_ADS_SIM", "GRID_SIM01")
+_SCOPE = (
+    "simulation",
+    "WTG_SIM01",
+    "WTG_I104_SIM",
+    "WTG_ADS_SIM",
+    "GRID_SIM01",
+    "BESS_SIM01",
+    "PPC_SIM01",
+    "PV_SIM01",
+)
 _FINAL = re.compile(
     r"Control archive final instance=(\w+) produced=(\d+) confirmed=(\d+) dropped=(\d+)"
 )
@@ -29,13 +38,33 @@ def export_trace(begin: int, end: int, scene: str) -> Iterator[pb.ControlRecord]
     with grpc.insecure_channel("storage-main:51110") as channel:
         client = rpc.StorageServiceStub(channel)
         # EM 的并网点读数以 farm 为归档对象，A 只有 Commander 的设备记录。
-        for device in _SCOPE[1:4] if scene == "dcems" else _SCOPE[:4]:
+        extra = bool(
+            os.getenv("WIND_HUB_STORAGE_COLLECTOR_TOKEN")
+            or os.getenv("WIND_HUB_STORAGE_SINK_TOKEN")
+            or os.getenv("AR120_TRACE_ALL")
+        )
+        devices = _SCOPE if extra else (_SCOPE[1:4] if scene == "dcems" else _SCOPE[:4])
+        for device in devices:
             query = pb.TraceQuery(
-                farm_id="simulation", device_id=device, from_ns=begin, to_ns=end, limit=500
+                farm_id="simulation",
+                device_id=device,
+                from_ns=begin,
+                to_ns=end,
+                limit=500,
+                include_timing=True,
             )
             seen: set[str] = set()
             while True:
                 page = client.QueryControl(query, metadata=metadata, timeout=10)
+                if (
+                    device == "simulation"
+                    and scene == "dcems"
+                    and not query.cursor
+                    and not page.records
+                    and len(page.gaps) == 1
+                    and page.gaps[0].reason == "NO_EVIDENCE"
+                ):
+                    break
                 if page.gaps:
                     raise ValueError(f"Storage reports gaps for {device}")
                 for row in page.records:

@@ -110,6 +110,7 @@ class AuthorizationPolicy:
             ("COLLECTOR", frozenset({"collector_timing"})),
             ("SINK", frozenset({"sink_timing"})),
             ("GATEWAY", frozenset({"gateway_timing"})),
+            ("GENERATOR", frozenset({"generator_timing"})),
             ("COMMANDER", frozenset({"dispatch", "feedback", "commander_timing"})),
         ):
             key = f"WIND_HUB_STORAGE_{name}_TOKEN"

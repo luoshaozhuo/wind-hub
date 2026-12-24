@@ -18,17 +18,53 @@ services:
     <<: *limits
     volumes:
       - ${AR45_DB:?}:/app/bootstrap/windhub_configuration.sqlite3:ro
-  gateway-g1: *limits
-  gateway-g2: *limits
-  data-generator: *limits
-  collector-realtime: *limits
+  gateway-g1:
+    <<: *limits
+    environment:
+      WIND_HUB_TRACE_MODE: ${WIND_HUB_TRACE_MODE-basic}
+      WIND_HUB_STORAGE_GATEWAY_TOKEN: ${WIND_HUB_STORAGE_GATEWAY_TOKEN-}
+      WIND_HUB_TRACE_ENDPOINT: storage-main:51110
+      WIND_HUB_TRACE_FARM_ID: simulation
+      WIND_HUB_TRACE_LOG_ACK: "1"
+  gateway-g2:
+    <<: *limits
+    environment:
+      WIND_HUB_TRACE_MODE: ${WIND_HUB_TRACE_MODE-basic}
+      WIND_HUB_STORAGE_GATEWAY_TOKEN: ${WIND_HUB_STORAGE_GATEWAY_TOKEN-}
+      WIND_HUB_TRACE_ENDPOINT: storage-main:51110
+      WIND_HUB_TRACE_FARM_ID: simulation
+      WIND_HUB_TRACE_LOG_ACK: "1"
+  data-generator:
+    <<: *limits
+    environment:
+      WIND_HUB_TRACE_MODE: ${WIND_HUB_TRACE_MODE-basic}
+      WIND_HUB_STORAGE_GENERATOR_TOKEN: ${WIND_HUB_STORAGE_GENERATOR_TOKEN-}
+      WIND_HUB_TRACE_ENDPOINT: storage-main:51110
+      WIND_HUB_TRACE_FARM_ID: simulation
+      WIND_HUB_TRACE_LOG_ACK: "1"
+  collector-realtime:
+    <<: *limits
+    environment:
+      WIND_HUB_TRACE_MODE: ${WIND_HUB_TRACE_MODE-basic}
+      WIND_HUB_STORAGE_COLLECTOR_TOKEN: ${WIND_HUB_STORAGE_COLLECTOR_TOKEN-}
+      WIND_HUB_TRACE_ENDPOINT: storage-main:51110
+      WIND_HUB_TRACE_FARM_ID: simulation
+      WIND_HUB_TRACE_LOG_ACK: "1"
   collector-reliable:
     <<: *limits
     environment:
+      WIND_HUB_TRACE_MODE: ${WIND_HUB_TRACE_MODE-basic}
+      WIND_HUB_STORAGE_COLLECTOR_TOKEN: ${WIND_HUB_STORAGE_COLLECTOR_TOKEN-}
+      WIND_HUB_TRACE_ENDPOINT: storage-main:51110
+      WIND_HUB_TRACE_FARM_ID: simulation
       WIND_HUB_TRACE_LOG_ACK: "1"
   sink:
     <<: *limits
     environment:
+      WIND_HUB_TRACE_MODE: ${WIND_HUB_TRACE_MODE-basic}
+      WIND_HUB_STORAGE_SINK_TOKEN: ${WIND_HUB_STORAGE_SINK_TOKEN-}
+      WIND_HUB_TRACE_ENDPOINT: storage-main:51110
+      WIND_HUB_TRACE_FARM_ID: simulation
       WIND_HUB_TRACE_LOG_ACK: "1"
     stop_grace_period: 30s
   nats:
@@ -47,6 +83,10 @@ services:
       windhub:
         aliases: [storage-main]
     environment:
+      WIND_HUB_STORAGE_COLLECTOR_TOKEN: ${WIND_HUB_STORAGE_COLLECTOR_TOKEN-}
+      WIND_HUB_STORAGE_SINK_TOKEN: ${WIND_HUB_STORAGE_SINK_TOKEN-}
+      WIND_HUB_STORAGE_GATEWAY_TOKEN: ${WIND_HUB_STORAGE_GATEWAY_TOKEN-}
+      WIND_HUB_STORAGE_GENERATOR_TOKEN: ${WIND_HUB_STORAGE_GENERATOR_TOKEN-}
       WIND_HUB_STORAGE_EE_FARM_ID: simulation
       WIND_HUB_STORAGE_EE_TOKEN: ${WIND_HUB_STORAGE_EE_TOKEN:?}
       WIND_HUB_STORAGE_COMMANDER_TOKEN: ${WIND_HUB_STORAGE_COMMANDER_TOKEN:?}
@@ -56,6 +96,7 @@ services:
     stop_grace_period: 30s
     <<: *limits
     environment:
+      WIND_HUB_TRACE_MODE: ${WIND_HUB_TRACE_MODE-basic}
       WIND_HUB_TRACE_LOG_ACK: "1"
       WIND_HUB_STORAGE_COMMANDER_TOKEN: ${WIND_HUB_STORAGE_COMMANDER_TOKEN:?}
       WIND_HUB_COMMANDER_SINK_IDS: sink-main
@@ -64,6 +105,7 @@ services:
     stop_grace_period: 30s
     <<: *limits
     environment:
+      WIND_HUB_TRACE_MODE: ${WIND_HUB_TRACE_MODE-basic}
       WIND_HUB_TRACE_LOG_ACK: "1"
       WIND_HUB_TRACE_ENDPOINT: storage-main:51110
   energy-evaluator:

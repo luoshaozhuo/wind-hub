@@ -43,3 +43,46 @@ async def test_partial_retry_preserves_ack_denominator(
     assert [r.seq for r in call.await_args.args[0].records] == [2]
     assert "2:duplicate" in caplog.text and "produced=3 confirmed=2 dropped=1" in caplog.text
     assert "x" * 32 not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_timing_preserves_business_capacity_and_origin(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asyncio
+    import json
+
+    monkeypatch.setenv("WIND_HUB_TRACE_ENDPOINT", "localhost:51110")
+    monkeypatch.setenv("WIND_HUB_STORAGE_SINK_TOKEN", "a" * 32)
+    monkeypatch.setenv("WIND_HUB_TRACE_MODE", "full")
+    call = AsyncMock(return_value=pb.ArchiveAck(item_status=["stored"] * 3))
+    monkeypatch.setattr(archive.rpc, "StorageServiceStub", lambda _: Mock(AppendControl=call))
+    sink = archive.ControlArchive("SINK", "farm")
+    sink._queue = asyncio.Queue(4)
+    sink.start()
+    assert archive.timing_sink("SINK") is sink
+    for n in range(3):
+        sink.timing(
+            device="d",
+            signal="receive",
+            at=100 + n,
+            cycle="batch",
+            revision="v",
+            detail={"T06": str(100 + n)},
+            verbose=True,
+        )
+    assert sink.dropped == 1 and sink._queue.qsize() == 2
+    sink.offer(
+        device="d",
+        stage="sink_timing",
+        signal="other",
+        source_ns=999,
+        unit="s",
+        value=1,
+        revision="v",
+    )
+    await sink.close()
+    assert archive.timing_sink("SINK") is None
+    records = call.await_args.args[0].records
+    assert json.loads(records[0].value.value_text) == {"T06": "100"}
+    assert records[0].cycle_id == "batch" and records[-1].signal_id == "other"

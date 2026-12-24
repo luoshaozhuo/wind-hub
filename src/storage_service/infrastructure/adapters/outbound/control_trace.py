@@ -232,6 +232,22 @@ class ControlTrace:
             f"AND ((source_ns>={query.from_ns} AND source_ns<{query.to_ns}) OR "
             f"(source_ns IS NULL AND received_ns>={query.from_ns} AND received_ns<{query.to_ns}))"
         )
+        if query.timing_only and query.include_timing:
+            raise ValueError("conflicting timing filters")
+        if coverage and (query.timing_only or query.include_timing):
+            raise ValueError("timing is not sample coverage")
+        if not query.include_timing:
+            timing = (
+                "('collector_timing','sink_timing','em_timing',"
+                "'commander_timing','gateway_timing','generator_timing')"
+            )
+            where += (" AND stage IN " if query.timing_only else " AND stage NOT IN ") + timing
+        for field in ("stage", "cycle_id", "request_id", "command_id"):
+            if query.HasField(field):
+                text = getattr(query, field)
+                if not text.strip():
+                    raise ValueError("empty trace filter")
+                where += " AND " + field + "=" + _literal(text, _LIMITS.get(field, 128))
         if query.trial_id:
             trial = _literal(query.trial_id)
             requests = list(
