@@ -368,3 +368,59 @@ def test_invalid_window_cannot_authorize_recovery(tmp_path: Path, records: objec
     with pytest.raises(ValueError, match="invalid reliable"):
         approve_window(tmp_path, "s", _TOKEN, _HASH, proof, "test")
     assert not list(tmp_path.glob("*.settled.json"))
+
+
+@pytest.mark.parametrize("sequence", [True, 1.0, 1])
+def test_decision_requires_exact_sequence_type(tmp_path: Path, sequence: object) -> None:
+    """JSON 布尔或浮点值不能作为同序源记录的结算证明。"""
+    from hashlib import sha256
+
+    from sink_service.infrastructure.recovery_window import approve_window
+
+    row = {
+        "delivery": "history",
+        "durable": "d",
+        "stream": "s",
+        "config_hash": _HASH,
+        "sink": "k",
+        "topic": "t",
+        "batch_id": "b",
+        "record_id": "r",
+        "sha256": "a" * 64,
+        "sequence": 1,
+    }
+    snapshot = tmp_path / f"{_TOKEN}.pending.json"
+    snapshot.write_text(
+        json.dumps(
+            {
+                "service_id": "s",
+                "config_hash": _HASH,
+                "owner_sha256": sha256(_TOKEN.encode()).hexdigest(),
+                "record_count": 1,
+                "records": [row],
+            }
+        )
+    )
+    proof = tmp_path / "proof.json"
+    decision = {
+        "record": {**row, "sequence": sequence},
+        "state": "NOT_WRITTEN",
+        "confirmed_not_written": True,
+        "reference": "fixture",
+    }
+    proof.write_text(
+        json.dumps(
+            {
+                "ticket": "test",
+                "window_sha256": sha256(snapshot.read_bytes()).hexdigest(),
+                "decisions": [decision],
+            }
+        )
+    )
+    if type(sequence) is int:
+        assert approve_window(tmp_path, "s", _TOKEN, _HASH, proof, "test")
+        return
+    with pytest.raises(ValueError, match="record identity"):
+        approve_window(tmp_path, "s", _TOKEN, _HASH, proof, "test")
+    assert not list(tmp_path.glob("*.settled.json"))
+    assert not list(tmp_path.glob("*.decisions.json"))

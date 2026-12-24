@@ -150,6 +150,8 @@ def approve_window(
             or row["sequence"] <= 0
             or row["config_hash"] != config_hash
             or not isinstance(decision, dict)
+            or not isinstance(decision.get("record"), dict)
+            or type(decision["record"].get("sequence")) is not int
             or decision.get("record") != row
             or not isinstance(decision.get("reference"), str)
             or not decision["reference"].strip()
