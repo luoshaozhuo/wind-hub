@@ -143,6 +143,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         self._servers = bootstrap
         self._topic = str(ext["topic"])
         self._source_epoch = ""
+        self._target_epoch: tuple[str, str] | None = None
         self.confirmed_keys: set[str] = set()
         self.recovery_matches: dict[str, dict[str, Any]] = {}
         self._adapter = KafkaOutput(
@@ -229,12 +230,21 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             and row["sequence"] <= floor
         }
 
+    async def _verify_target(self) -> None:
+        """每次读取 Broker 身份；连接重建、停止再启动均不自动改绑。"""
+        target = await self._adapter.topic_identity()
+        if self._target_epoch is None:
+            self._target_epoch = target
+        if target != self._target_epoch:
+            raise RuntimeError("Kafka generation mismatch")
+
     async def start(self) -> None:
         if self._task is not None:
             raise RuntimeError("Reliable consumer already started")
         await self._adapter.open()
         client: Client | None = None
         try:
+            await self._verify_target()
             client = await nats.connect(
                 servers=self._nats["servers"],
                 allow_reconnect=True,
@@ -325,6 +335,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
                     row["config_hash"] != self._config_hash
                     or row["sink"] != self._definition.sink_id
                     or row["topic"] != self._topic
+                    or (row["cluster_id"], row["topic_id"]) != self._target_epoch
                     or row["durable"] != durable
                     or row["stream"] != stream_name
                     or row.get("source_epoch") != self._source_epoch
@@ -420,6 +431,8 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         return await self._subscription.fetch()
 
     def _identity(self, message: ReliableMessagePort, payload: bytes) -> dict[str, Any]:
+        if self._target_epoch is None:
+            raise RuntimeError("unbound Kafka generation")
         record = json.loads(payload)
         delivery = self._definition.delivery_id
         return {
@@ -427,6 +440,8 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             "durable": self._durable_id(delivery),
             "stream": self._nats["reliable_stream"],
             "source_epoch": self._source_epoch,
+            "cluster_id": self._target_epoch[0],
+            "topic_id": self._target_epoch[1],
             "sequence": message.metadata.stream_sequence,
             "config_hash": self._config_hash,
             "sink": self._definition.sink_id,
@@ -456,10 +471,12 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             f"{durable}/{self._nats['reliable_stream']}/{message.metadata.stream_sequence}"
         )
         if match is None:
-            return False
+            raise RuntimeError("recovery proof disappeared")
         row = self._identity(message, payload)
         if any(match.get(k) != v for k, v in row.items()):
             raise RuntimeError("reliable settlement identity mismatch")
+        if match["state"] == "NOT_WRITTEN":
+            return False
         try:
             await confirm_offset(self._servers, match, payload)
         except Exception as exc:

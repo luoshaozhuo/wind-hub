@@ -29,6 +29,11 @@ class SharedKafkaOutput:
     def handle(self) -> KafkaDeliveryHandle:
         return KafkaDeliveryHandle(self)
 
+    async def topic_identity(self) -> tuple[str, str]:
+        if self._references <= 0:
+            raise RuntimeError("Kafka producer is not acquired")
+        return await self._writer.topic_identity()
+
     async def acquire(self) -> None:
         async with self._lock:
             if self._references == 0:
@@ -71,6 +76,11 @@ class KafkaDeliveryHandle:
     def __init__(self, shared: SharedKafkaOutput) -> None:
         self._shared = shared
         self._open = False
+
+    async def topic_identity(self) -> tuple[str, str]:
+        if not self._open:
+            raise RuntimeError("Kafka Delivery is stopped")
+        return await self._shared.topic_identity()
 
     async def open(self) -> None:
         if not self._open:

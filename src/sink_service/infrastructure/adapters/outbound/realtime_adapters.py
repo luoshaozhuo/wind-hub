@@ -428,6 +428,14 @@ class KafkaOutput:
         """Never reuse a partition selected from obsolete broker metadata."""
         self._partition_cache.clear()
 
+    async def topic_identity(self) -> tuple[str, str]:
+        """从当前生产者连接独立查询，拒绝已关闭连接。"""
+        from sink_service.infrastructure.adapters.outbound.kafka_identity import topic_identity
+
+        if self._producer is None or self._closing:
+            raise RuntimeError("Kafka producer not active")
+        return await topic_identity(self._producer.client, self._topic)
+
     async def open(self) -> None:
         if self._producer is not None:
             return

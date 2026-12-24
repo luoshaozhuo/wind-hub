@@ -334,6 +334,7 @@ class SinkDataWorker:
                                 )
                                 keys.intersection_update(self._pending_matches)
                                 if keys:
+                                    await runtime._verify_target()
                                     await asyncio.to_thread(
                                         retire_confirmed,
                                         self._settlement_dir,

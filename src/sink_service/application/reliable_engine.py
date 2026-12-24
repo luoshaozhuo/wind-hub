@@ -94,6 +94,10 @@ class ReliableDeliveryEngine:
         self._window: list[_Source] = []
         self._unresolved: list[_Source] = []
 
+    async def _verify_target(self) -> None:
+        """可靠实现必须验证目标代次。"""
+        raise NotImplementedError
+
     def _requires_readback(self, message: ReliableMessagePort) -> bool:
         return False
 
@@ -171,9 +175,7 @@ class ReliableDeliveryEngine:
             item.payload = records[0]
             item.sample_id = selected.items[0].sample_id
             item.device_id = batch.device_id
-            if protected:
-                if not await self._previously_written(message, item.payload):
-                    raise RuntimeError("recovery proof disappeared")
+            if protected and await self._previously_written(message, item.payload):
                 item.terminal = True
                 return
             groups.setdefault((selected.key, selected.stripe), []).append(item)
@@ -292,6 +294,9 @@ class ReliableDeliveryEngine:
         try:
             await item.message.ack(timeout=5)
         except Exception as exc:
+            if item.submitted and self._requires_readback(item.message):
+                # 经授权重投已产生新写入，不可再次使用原来的未写证明。
+                self._unresolved.append(item)
             item.error = f"source ACK unknown: {exc}"
             return
         finally:
@@ -345,13 +350,31 @@ class ReliableDeliveryEngine:
                 if item.error and self._requires_readback(item.message):
                     groups.clear()
                     break
-            if not self._stop.is_set():
+            if groups and not self._stop.is_set():
+                try:
+                    await self._verify_target()
+                except Exception as exc:
+                    for group in groups.values():
+                        for item in group:
+                            item.error = f"Kafka identity unavailable: {exc}"
+                    groups.clear()
+            if groups and not self._stop.is_set():
                 await asyncio.gather(
                     *(
                         self._write_group(key, stripe, items)
                         for (key, stripe), items in groups.items()
                     )
                 )
+            if any(item.terminal and item.payload for item in sources):
+                try:
+                    await self._verify_target()
+                except Exception as exc:
+                    for item in sources:
+                        if item.terminal and item.payload:
+                            item.terminal = False
+                            item.error = f"Kafka confirmation generation unknown: {exc}"
+                            if item.submitted:
+                                self._unresolved.append(item)
             for start in range(0, len(sources), 64):
                 await asyncio.gather(
                     *(

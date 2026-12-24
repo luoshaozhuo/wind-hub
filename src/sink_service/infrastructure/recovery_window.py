@@ -93,6 +93,8 @@ def _validate_source(row: dict[str, Any]) -> None:
             "config_hash",
             "sink",
             "topic",
+            "cluster_id",
+            "topic_id",
             "batch_id",
             "record_id",
             "sha256",
@@ -110,18 +112,29 @@ def _validate_source(row: dict[str, Any]) -> None:
 
 def _validate_positions(matches: dict[str, dict[str, Any]]) -> None:
     positions = set()
+    targets: dict[tuple[str, str], tuple[str, str]] = {}
     for key, row in matches.items():
         _validate_source(row)
+        epoch = (row["cluster_id"], row["topic_id"])
+        if targets.setdefault((row["sink"], row["topic"]), epoch) != epoch:
+            raise ValueError("mixed Kafka target generations")
         if (
-            any(
-                type(row.get(k)) is not int or not 0 <= row[k] < 2**bits
-                for k, bits in (("partition", 31), ("offset", 63), ("sequence", 64))
-            )
-            or row["sequence"] == 0
+            type(row.get("sequence")) is not int
+            or not 0 < row["sequence"] < 2**64
+            or key != f"{row['durable']}/{row['stream']}/{row['sequence']}"
+        ):
+            raise ValueError("invalid reliable source position")
+        if row.get("state") == "NOT_WRITTEN" and "partition" not in row and "offset" not in row:
+            continue
+        if row.get("state") != "MATCHED":
+            raise ValueError("invalid reliable settlement state")
+        if any(
+            type(row.get(k)) is not int or not 0 <= row[k] < 2**bits
+            for k, bits in (("partition", 31), ("offset", 63))
         ):
             raise ValueError("invalid reliable position")
-        pos = (row["sink"], row["topic"], row["partition"], row["offset"])
-        if pos in positions or key != f"{row['durable']}/{row['stream']}/{row['sequence']}":
+        pos = (*epoch, row["partition"], row["offset"])
+        if pos in positions:
             raise ValueError("conflicting reliable position")
         positions.add(pos)
 
@@ -209,15 +222,27 @@ def approve_window(
         if decision.get("state") == "UNKNOWN":
             unresolved += 1
             continue
+        prior_row = matches.get(key)
+        if prior_row and prior_row.get("state") == "NOT_WRITTEN":
+            if prior_row != {**row, "state": "NOT_WRITTEN"}:
+                raise ValueError("conflicting retry identity")
+            # 授权重投后再次中断，新窗口可以证明同一源已写。
+            del matches[key]
         if decision.get("state") == "NOT_WRITTEN" and key not in matches:
             if decision.get("confirmed_not_written") is not True:
                 raise ValueError("non-write must be independently proven")
+            matches[key] = {**row, "state": "NOT_WRITTEN"}
             continue
         if decision.get("state") != "MATCHED" or any(
             type(decision.get(k)) is not int or decision[k] < 0 for k in ("partition", "offset")
         ):
             raise ValueError("unknown reliable target outcome")
-        value = {**row, "partition": decision["partition"], "offset": decision["offset"]}
+        value = {
+            **row,
+            "state": "MATCHED",
+            "partition": decision["partition"],
+            "offset": decision["offset"],
+        }
         if matches.setdefault(key, value) != value:
             raise ValueError("conflicting reliable settlement")
     _validate_positions(matches)
@@ -243,6 +268,15 @@ async def confirm_offset(servers: list[str], match: dict[str, Any], payload: byt
     """用无消费组只读客户端复核实际记录，不提交任何位点。"""
     from aiokafka import AIOKafkaConsumer, TopicPartition
 
+    from sink_service.infrastructure.adapters.outbound.kafka_identity import topic_identity
+
+    async def check() -> None:
+        if await topic_identity(client._client, match["topic"]) != (
+            match["cluster_id"],
+            match["topic_id"],
+        ):
+            raise RuntimeError("Kafka generation mismatch")
+
     tp = TopicPartition(match["topic"], match["partition"])
     client = AIOKafkaConsumer(
         bootstrap_servers=servers,
@@ -254,9 +288,11 @@ async def confirm_offset(servers: list[str], match: dict[str, Any], payload: byt
     try:
         async with asyncio.timeout(5):
             await client.start()
+            await check()
             client.assign([tp])
             client.seek(tp, match["offset"])
             value = await client.getone(tp)
+            await check()
             if (value.topic, value.partition, value.offset) != (
                 tp.topic,
                 tp.partition,

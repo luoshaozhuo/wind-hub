@@ -36,6 +36,7 @@ def engine(tmp_path, monkeypatch):
         collector_id="collector-reliable",
         points_by_device={"WTG_I104_SIM": {"power", "running", "frequency"}},
     )
+    runtime._adapter.topic_identity = AsyncMock(return_value=("cluster", "topic-id"))
     return runtime
 
 
@@ -206,6 +207,7 @@ async def test_existing_durable_preserves_cursor_and_rejects_wrong_discard(engin
             dlq_max_age_seconds=300,
         )
         engine._adapter = AsyncMock()
+        engine._adapter.topic_identity.return_value = ("cluster", "topic-id")
         with pytest.raises(ValueError, match="DiscardOld"):
             await engine.start()
         await js.update_stream(config=history.config.evolve(discard=DiscardPolicy.OLD))
@@ -563,7 +565,10 @@ async def test_fenced_window_requires_independent_exact_reconciliation(
     assert not engine.acknowledged_matches(created, "other", floor)
     assert not engine.acknowledged_matches(created, durable_created, floor - 1)
     assert not engine.acknowledged_matches(created, durable_created, True)
-    assert engine.acknowledged_matches(created, durable_created, floor) == set(
+    assert engine.acknowledged_matches(created, durable_created, floor) == {
+        next(iter(engine.recovery_matches))
+    }
+    assert engine.acknowledged_matches(created, durable_created, floor + 1) == set(
         engine.recovery_matches
     )
     from sink_service.infrastructure.recovery_window import _validate_positions
@@ -619,7 +624,21 @@ async def test_recovery_reads_exact_kafka_position_without_committing(
     )
     factory = Mock(return_value=client)
     monkeypatch.setattr(aiokafka, "AIOKafkaConsumer", factory)
-    operation = confirm_offset(["server"], {"topic": "t", "partition": 1, "offset": 22}, b"same")
+    monkeypatch.setattr(
+        "sink_service.infrastructure.adapters.outbound.kafka_identity.topic_identity",
+        AsyncMock(return_value=("cluster", "topic-id")),
+    )
+    operation = confirm_offset(
+        ["server"],
+        {
+            "cluster_id": "cluster",
+            "topic_id": "topic-id",
+            "topic": "t",
+            "partition": 1,
+            "offset": 22,
+        },
+        b"same",
+    )
     if valid:
         await operation
     else:
@@ -641,3 +660,56 @@ async def test_unknown_after_window_retains_source_for_shutdown(engine):
     assert not engine._window
     msg.ack.assert_not_awaited()
     assert [row["sequence"] for row in engine.stop_window()] == [5988]
+
+
+@pytest.mark.parametrize("changed", [("other", "topic-id"), ("cluster", "new-id")])
+async def test_generation_change_after_submit_retains_owner(engine, changed):
+    message = _source(0)
+    message.metadata.stream_sequence = 9
+    engine._source_epoch = "s/d"
+    engine._adapter.write_encoded_batch = AsyncMock(return_value=BatchOutcome((0,), (0,)))
+    engine._adapter.topic_identity.side_effect = [("cluster", "topic-id"), changed]
+    assert not await engine._process_window([message], 0)
+    message.ack.assert_not_awaited()
+    assert engine._unresolved
+    (record,) = engine.stop_window()
+    assert (record["cluster_id"], record["topic_id"]) == ("cluster", "topic-id")
+
+
+async def test_pre_submit_generation_change_blocks_write(engine):
+    message = _source(0)
+    engine._target_epoch = ("cluster", "previous")
+    engine._adapter.write_encoded_batch = AsyncMock()
+    assert not await engine._process_window([message], 0)
+    engine._adapter.write_encoded_batch.assert_not_awaited()
+    message.ack.assert_not_awaited()
+
+
+@pytest.mark.parametrize("after", [False, True])
+async def test_exact_record_on_replaced_topic_cannot_be_confirmed(monkeypatch, after):
+    import aiokafka
+
+    from sink_service.infrastructure.recovery_window import confirm_offset
+
+    consumer = Mock(
+        start=AsyncMock(),
+        stop=AsyncMock(),
+        getone=AsyncMock(
+            return_value=SimpleNamespace(topic="t", partition=0, offset=0, value=b"same")
+        ),
+    )
+    monkeypatch.setattr(aiokafka, "AIOKafkaConsumer", Mock(return_value=consumer))
+    old = ("cluster", "old")
+    probe = AsyncMock(side_effect=([old] if after else []) + [("cluster", "recreated")])
+    monkeypatch.setattr(
+        "sink_service.infrastructure.adapters.outbound.kafka_identity.topic_identity", probe
+    )
+    with pytest.raises(RuntimeError, match="generation mismatch"):
+        await confirm_offset(
+            ["broker"],
+            {"topic": "t", "partition": 0, "offset": 0, "cluster_id": "cluster", "topic_id": "old"},
+            b"same",
+        )
+    assert consumer.getone.await_count == int(after)
+    consumer.stop.assert_awaited_once()
+    consumer.commit.assert_not_called()

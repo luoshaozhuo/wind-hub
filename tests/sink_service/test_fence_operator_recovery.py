@@ -389,6 +389,8 @@ def test_decision_requires_exact_sequence_type(
         "config_hash": _HASH,
         "sink": "k",
         "topic": "t",
+        "cluster_id": "cluster",
+        "topic_id": "topic-id",
         "batch_id": "b",
         "record_id": "r",
         "sha256": "a" * 64,
@@ -460,6 +462,8 @@ def test_mixed_operator_recovery_keeps_owner_until_all_decisions(tmp_path: Path)
             "config_hash": _HASH,
             "sink": "k",
             "topic": "t",
+            "cluster_id": "cluster",
+            "topic_id": "topic-id",
             "batch_id": f"b{i}",
             "record_id": f"r{i}",
             "sha256": sha256(str(i).encode()).hexdigest(),
@@ -515,4 +519,32 @@ def test_mixed_operator_recovery_keeps_owner_until_all_decisions(tmp_path: Path)
     assert marker.exists() and not load_matches(_fence_dir(), service)
     decisions[0]["offset"] = 0
     assert recover()[0].exists() and not marker.exists()
-    assert set(load_matches(_fence_dir(), service)) == {"d/s/1"}
+    ledger = load_matches(_fence_dir(), service)
+    assert {k: v["state"] for k, v in ledger.items()} == {
+        "d/s/1": "MATCHED",
+        "d/s/2": "NOT_WRITTEN",
+    }
+
+
+@pytest.mark.parametrize("field", ["cluster_id", "topic_id"])
+def test_legacy_window_never_infers_kafka_generation(field):
+    from sink_service.infrastructure.recovery_window import _validate_source
+
+    row = {
+        "delivery": "delivery",
+        "durable": "consumer",
+        "stream": "s",
+        "config_hash": _HASH,
+        "sink": "k",
+        "topic": "t",
+        "cluster_id": "cluster",
+        "topic_id": "topic-id",
+        "batch_id": "b",
+        "record_id": "r",
+        "sha256": "a" * 64,
+        "source_epoch": "s/d",
+    }
+    _validate_source(row)
+    del row[field]
+    with pytest.raises(ValueError, match="invalid reliable record"):
+        _validate_source(row)
