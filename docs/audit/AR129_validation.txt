@@ -1,0 +1,23 @@
+wind-hub 第六阶段 AR122–129 开发交接与验证记录　2026-12-24
+
+开发分支 feat/system-implementation-20261218。基准 b362d3d55f2dd86bb06c7220da805a69acbaf1fc。
+以下为 GitHub 提交，逐棵树与开发工作区比对。正式交接仅新增本文件和 AR130_functional.txt。
+AR122 d0edb23659ffdb8b4bd7c61244cfe14b3512a1c5 先修订八份现有设计，冻结验收设计 v1_1 未改。
+AR123 1fd3c343139da3c0fea38e1dc8dee9fc32343305 Kafka 日志及元数据显式进入命名卷，受管部署拦截配置与存量挂载不符。
+AR124 c72c56ce0a57ce65809d6a2f5a3344de692ab555 订阅/监听回调记录入口和转换完成。Collector 与 Sink 同一实时批次在连接代次内限量配对，断连或停机丢弃。50 ms 仅用于诊断定时器，采集和控制不等待。未合并记录仍按各自时标关联。
+AR125 32c6da2d5dc9c932bed34910299e9187b2f31247 诊断分页上限 128，跨分区批写，SQL 按 256 KiB 分组，整页有效项确认后提交，分类记录拒收。
+AR126 c50559ce00313d4b1958323806fd3aa2ef98ebcd 按计算、分配和输入快照筛选 Web 关联，按真实来源核批次与样本分片。
+AR127 ae4ae4440a75eacbd5936f8f389022f8ceb2c258 EM 记录发送阶段、异常类型及提交边界。
+AR128 f23761cacd535a12f31b5627431cc9171fd413f1 Sink 原始窗口分次留证，已核实结论冲突时拒绝，未知责任不放行。
+AR129 8797bf0be46254a915b0674cd16d6e9f10e87e7c 补候选失效分类、续期前后输入版本、三机挂载检查、AGC 连续区间统计、独立关联复算与恢复回归。最终候选 Tree 7f2d3e5a42646143b3e211cf1b536018bcd9d21c。中间提交不单独签发。
+AR120 同值续期只是待验证解释。已用控制引擎固定参数复现续期使旧候选被拒，另用本地 gRPC 证明复核拒绝没有下发。不得把旧窗 SEND_ERROR 改签成已证实的特定异常。保留原授权、控制策略、实验中止和 UNKNOWN 隔离语义。
+
+开发验证。各组有交叠，不跨组累计。
+Python 3.12.11，wind-hub Conda。python scripts/dev.py env 通过。ruff check src tests、ruff format --check src tests（1059 文件）、mypy src 和本次修改或新增的 Python 测试及取证脚本（602 文件）、lint-imports（26 项）、python scripts/generate_rpc.py --check、python scripts/generate_api_contract.py --check、git diff --check 均通过。
+本机临时回环 JetStream 2.10.27。169 项定向回归通过，包括双场配置、实际 NATS 连接代次、诊断、恢复、部署、Commander 同卷重启及错执行身份、EM 复核、Collector 真实协议热加载。后续扩展回归使用同一应用代码，包含最后补充的 AGC 分段测试。
+python -m pytest -q -rs tests/collector tests/sink_service tests/energy_manager tests/commander tests/core/lifecycle tests/storage_service/queries tests/cross_module/test_functional_worlds.py tests/cross_module/test_timing_transport.py tests/cli/deployment/test_shared_deployment_service.py tests/scripts/ci/test_test_structure.py -m "not docker and not hardware and not performance and not soak"
+扩展回归 1151 通过、11 跳过（未配置 Redis）、18 未选中。未运行整套发布门禁。
+后续在临时回环 Redis 7.4.2 配置 WIND_HUB_TEST_REDIS，原跳过的 tests/sink_service/redis/test_redis_ttl.py、Redis 逻辑库选择和 Commander 操作证据共 11 项复验通过。
+Web 在 src/web_admin 运行 npm ci、变更文件 Prettier 格式化和 ESLint、vue-tsc、npm run build 通过。首次 Vitest 261 通过、3 跳过，因浅克隆缺历史数据库。补取 e4a2236685a4faa95aba5f1c4cbf8dd1fc8e9444 后 npm test -- --maxWorkers=2，76 文件 264 项通过。Vite 保留已有浏览器外部化及大块告警。
+用 tests.support.functional_lineage 两遍读取 AR120 recovery2 的 TDengine 原始 JSONL 477882 条及同窗 Fcontrol、F2control 两份独立命令清单。267 条命令逐条输出。复现 IEC104 89 条存在旧读取时标缺口、18 条命令涉及并网点 T06～T09 缺口。旧数据仅用于验证脚本，不能签发本版闭环。
+本环境没有 Docker。未执行实栈 Kafka 重建、TDengine 跨表写和积压消化、真实 Sink 票据、双场 600 秒、真实浏览器联验、AVC、INT、D12、正式审批或八类暂缓项目。未操作存量环境、历史卷、许可证和审批。不得把本记录当作正式验收。
