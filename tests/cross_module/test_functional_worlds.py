@@ -545,3 +545,38 @@ def test_review_uses_live_interval_and_requires_disarm_receipt(tmp_path):
         assert result["unconfirmed_requests"] == ([] if confirmed else ["stop"])
         assert result["unresolved_commands"] == {"old": "p-223"}
         assert result["stages"][0]["tail_grid_kw"] == (1.5 if confirmed else 2.5)
+
+
+def test_unpaired_scope_cannot_truncate_agc_measurements(tmp_path):
+    """无对应意图的回执不能缩短目标观测区间。"""
+    from tests.support.functional_review import review
+
+    target = {"p_agc_kw": 1500}
+    at = "2026-12-23T00:00:01Z"
+    frames = [
+        ("order", {"request_id": "r", "target": target, "expires_at": "2026-12-23T00:00:05Z"}),
+        (
+            "receipt",
+            {
+                "request_id": "r",
+                "accepted_target": target,
+                "accepted": True,
+                "target_valid": True,
+                "processed_at": at,
+            },
+        ),
+        ("scope", {"request_id": "orphan", "accepted": True, "processed_at": at}),
+    ]
+    log = tmp_path / "log"
+    log.write_text("".join(json.dumps({"kind": k, "data": v}) + "\n" for k, v in frames))
+    grab = tmp_path / "grab"
+    point = {
+        "point_id": "sim_active_power__grid_sim",
+        "sample_time": "2026-12-23T00:00:02Z",
+        "value": 1400000,
+        "quality": "good",
+    }
+    grab.write_text("V 1 GRID_SIM01 " + json.dumps(point) + "\n")
+    result = review(log, grab)
+    assert not result["disarm_confirmed"]
+    assert result["stages"][0]["tail_samples"] == 1

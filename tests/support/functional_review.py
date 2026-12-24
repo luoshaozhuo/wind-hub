@@ -45,8 +45,8 @@ def review(log: Path, grab: Path) -> dict[str, Any]:
                     disarmed = scope["scope"] == "CONTROL_SCOPE_SERVICE" and not scope.get(
                         "enabled"
                     )
-                if not data.get("effective_enabled"):
-                    cutoff = _stamp(data["processed_at"])
+                    if disarmed:
+                        cutoff = _stamp(data["processed_at"])
             elif kind == "order":
                 orders[data["request_id"]] = data
             elif kind == "receipt" and data.get("accepted") and data.get("target_valid"):
