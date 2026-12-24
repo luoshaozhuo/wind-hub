@@ -533,3 +533,35 @@ it('lists only enabled farms in database order without deleting disabled records
   expect((await getTable(reopened, 'dev_farm', '', '', 1)).total).toBe(3)
   expect(reopened.hash).toBe(file.hash)
 })
+
+it('accepts a newly created disabled farm without making it selectable', async () => {
+  const api = await import('../src/api/resource')
+  const store = await import('../src/native-config/store')
+  const seed = await newConfig('2.3.0')
+  const input = { id: 'new-site', name: 'New', source: '', basis: 'blank' as const }
+  const file = await editConfig(seed, {
+    table: 'dev_farm',
+    input: { id: input.id, name: input.name, enabled: '0' },
+  })
+  const headers = vi.spyOn(api, 'writeHeaders').mockReturnValue({
+    'X-CSRF-Token': 'test',
+    'Idempotency-Key': 'test',
+  })
+  try {
+    const reply = (db: typeof seed) =>
+      new Response(Uint8Array.from(db.bytes), {
+        status: 201,
+        headers: { ETag: '"' + db.hash + '"' },
+      })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce(reply(seed)).mockResolvedValueOnce(reply(file)),
+    )
+    await expect(store.requestFarmCreation(input, seed.hash)).rejects.toThrow('缺少新增风场')
+    await store.requestFarmCreation(input, seed.hash)
+    expect(store.nativeDraft.value?.hash).toBe(file.hash)
+    expect(store.projectFarms.value).toEqual([])
+  } finally {
+    headers.mockRestore()
+  }
+})

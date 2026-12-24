@@ -89,10 +89,9 @@ async function createFarm() {
       { id, name, basis, source: basis === 'current' ? source : '' },
       previous.hash,
     )
-    activeSite.value = id
     auditAttempt('新增风场', id, '修改')('成功')
     creatingFarm.value = false
-    feedback.success('已新增风场。')
+    feedback.success('已新增风场，默认停用。')
   } catch (e) {
     reportError(e, '新增风场未完成。')
   } finally {

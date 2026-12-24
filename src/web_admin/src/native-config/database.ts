@@ -211,6 +211,14 @@ function enabledFarms(db: Database) {
     ([id, name]) => ({ id: String(id), name: String(name) }),
   )
 }
+export async function hasDisabledFarm(file: Snapshot, id: string, name: string) {
+  return withDb(
+    file,
+    (db) =>
+      query(db, 'SELECT 1 FROM dev_farm WHERE id=? AND name=? AND enabled=0', [id, name]).length ===
+      1,
+  )
+}
 export async function refreshEnabledFarms(file: Snapshot) {
   return { ...file, farms: await withDb(file, (db) => enabledFarms(db)) }
 }
