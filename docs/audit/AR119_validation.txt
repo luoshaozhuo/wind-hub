@@ -1,0 +1,16 @@
+wind-hub 第六阶段 AR112～119 开发验证记录  2026-12-24
+分支 feat/system-implementation-20261218
+基线 2f6575bf1bb25be0edd2c0c518d2a4ca342124fb
+代码 89cc220dec3488d37fca990b3194e57e0d2c6195
+Tree d51acae8189c7397e82fb0e23b573c1613283b12
+交接候选为首次加入 AR120_functional.txt 的提交。代码与上述版本一致。
+
+先修订 15 份设计，再实施可靠恢复、执行身份、控制追溯、EM 调度、查询和 Web 交互。G2 卷绑定需用独立部署标识和新增覆盖文件启用。旧执行身份无充分证据时维持隔离。未审批任何真实未决写入，未修改验收阈值。EM 事件只在配置声明、满足时槽和发送限制时生效。
+开发环境 wind-hub Python 3.12.16。python scripts/dev.py env 通过。ruff check src tests、ruff format --check src tests（1054 文件）、mypy src 加本次修改的 Python 测试和支持文件（596 文件）、lint-imports（26 契约）、scripts/generate_rpc.py --check、scripts/generate_api_contract.py --check、git diff --check 均通过。类型检查中发现测试未收窄联合类型与模拟调用，已修正并重跑。
+联合测试命令 python -m pytest -q -rs tests/collector tests/sink_service tests/commander tests/industrial_gateway/control tests/core/lifecycle/test_control_archive.py tests/energy_manager tests/data_generator/models tests/cross_module/test_functional_worlds.py tests/contracts tests/energy_evaluator/test_history.py tests/storage_service/queries/test_control_batch.py
+开发中途联合结果 1520 通过、32 跳过、2 失败、1 Starlette 弃用告警。tests/sink_service/delivery/test_jetstream_dlq_real.py::test_dead_letter_survives_dedicated_broker_restart 明确断言隔离 Docker，当前无 Docker，原失败保留待线下执行。tests/commander/reliability/test_safe_shutdown.py::test_final_archive_reads_after_service_stops 的夹具缺生产事件的 occurred_at 和 state，已补齐，增加终态与发送间隔断言。此前开发中发现的 EM 快照时间与 SQL 引号问题均修正后复验。
+修正后 Commander、工业网关 control、Core 归档、Storage 控制批写、functional_worlds 复测 320 通过、2 跳过。再补 T22 调用失败时标及反例，相关 Commander 文件 29 通过。最终代码复测下列八个文件 78 通过、3 跳过，未将多轮叠加计数，未重跑完整联合或全仓套件。
+python -m pytest -q tests/sink_service/delivery/test_reliable_window.py tests/energy_manager/test_fixed_slots.py tests/commander/execution/test_gateway_simulation_session.py tests/commander/reliability/test_safe_shutdown.py tests/industrial_gateway/control/test_simulation_controller.py tests/core/lifecycle/test_control_archive.py tests/storage_service/queries/test_control_batch.py tests/cross_module/test_functional_worlds.py
+src/web_admin 的 npm run lint、format:check、build（vue-tsc 和 Vite）通过。npm test -- --maxWorkers=2 首轮 260 通过、3 跳过，补取测试引用的 e4a2236685a4faa95aba5f1c4cbf8dd1fc8e9444 历史库后 76 文件 263 项全部通过。构建含 sql.js 浏览器外置和包体积警告。未跑实际浏览器联验。
+单机合成测量仅覆盖 ControlArchive.timing 入口。每种模式 10000 次 Collector verbose 读记录，每次调用后立即取走队列项，未启网络、存储和并发。off/basic/full 中位数分别 0.277/0.287/6.926 微秒，P99 分别 0.507/0.346/79.990 微秒，full 10000 入队零丢弃。不能据此认定对 10 Hz 或实控无影响。
+未签发真实许可、未恢复历史 D/H/M、未执行真实双场 600 秒、INT、D12、正式门禁或独立审批。原采集缺口、动态 AGC、AVC、EE 历史与故障窗口、实际跨进程时延和资源稳定性须按 AR120 取证。未知同步质量不得签发跨主机精确耗时。第六阶段仍未验收。
