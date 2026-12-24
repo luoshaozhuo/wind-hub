@@ -262,7 +262,7 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/commander/audit/test_recovery_repository.py"
             "::test_unknown_retained_until_settlement_and_audit",
             "tests/commander/execution/test_gateway_simulation_session.py"
-            "::test_kill_during_gateway_write_and_reconcile",
+            "::test_kill_during_gateway_write_and_reconcile[False]",
         ),
         "CMD-TC-02": (
             "tests/commander/admission/test_request_idempotency_real_sqlite.py"
@@ -1085,6 +1085,12 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "energy_evaluator",
             "TC-07",
             "tests/energy_evaluator/test_ingest.py::test_late_assignment_does_not_restore_revoked_partition",
+        ),
+        (
+            "commander",
+            "CMD-TC-01",
+            "tests/commander/execution/test_gateway_simulation_session.py"
+            "::test_kill_during_gateway_write_and_reconcile[True]",
         ),
     ],
 )
