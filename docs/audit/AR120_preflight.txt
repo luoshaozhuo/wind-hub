@@ -1,0 +1,12 @@
+wind-hub 第六阶段 AR120 集中复测候选补充验证  2026-12-24
+本次交接替代 60f28e3a64d35bd3d28cb5332a5a01d7af76478b 的原委托入口。AR119_validation.txt 保留原版验证历史，原 gRPC 诊断入口的耗时数据不适用于本版。
+先修改 7 份设计，后修改诊断传输、Sink、Storage、部署配置、测试和取证脚本。实际代码树 e7d57d61665c2b4543f0949e874a8baf554c8ce8。首次加入本文件的提交为 AR120 最新交接候选。
+本次只迁移新增 *_timing。原 EM sample、compute、output 和 Commander dispatch、feedback 仍由既有 AppendControl 和独立业务凭据传输。控制安全审计、可靠采集及未决写入围栏不采用诊断丢弃策略。Web 历史追溯沿用 QueryControl，实时观测沿用原 Watch。
+各实例使用独立连接和 1024 条有界队列。业务只提交字段快照。后台编码、摘要、签名及发布。每连接同时至多一个发布，单次确认等待 200 ms，外层 250 ms。建连期间、断连、满队列、超时、关闭及失败均不补发。断连废弃整个队列和异常前窗，停机不排空诊断。JetStream 接纳后走独立 Sink 拉取、Kafka、Storage，已接纳后的消息允许按原证据身份重投和去重。确认丢失可能出现已落库但生产者未获确认的记录，单列核对，禁止伪造确认。
+开发验证（各组有重叠，不能相加）：
+Python 3.12.16 wind-hub。Ruff、格式检查 1058 文件、mypy src 和本轮 3 个修改或新增的测试与取证文件 594 文件、架构契约 26 项、测试结构 355 文件、RPC 和 API 生成物检查、git diff --check 通过。Compose 两份 YAML 语法读取通过，未执行 Docker 解析及启动。
+开发中途扩展回归 929 通过、13 跳过、1 告警。命令如下。
+python -m pytest -q -rs tests/core/lifecycle tests/commander/reliability tests/commander/execution/test_gateway_simulation_session.py tests/sink_service/test_worker_process_ipc.py tests/sink_service/test_shutdown_reconciliation.py tests/sink_service/delivery/test_reliable_window.py tests/sink_service/delivery/test_realtime_outlet_faults.py tests/collector tests/energy_manager tests/storage_service/queries tests/storage_service/lifecycle/test_reload_restart_decision.py tests/cross_module/test_functional_worlds.py tests/cross_module/test_timing_transport.py tests/contracts
+提供本地独立 nats-server 2.10.27 后，重跑 tests/sink_service/delivery/test_reliable_window.py 和 tests/collector/configuration/test_collector_hot_reload_real_protocol.py 共 23 通过，覆盖上述 6 个 NATS 跳过项。余下 7 个 Collector 真实发布用例明确要求 Docker。
+启用本地 JetStream 后，tests/core/lifecycle/test_control_archive.py、tests/cross_module/test_timing_transport.py、tests/cross_module/test_functional_worlds.py、tests/storage_service/queries/test_control_batch.py、tests/energy_manager、tests/commander/reliability/test_safe_shutdown.py、tests/commander/audit/test_real_jetstream.py 共 184 通过。补充停机积压用例后前两文件复验 6 通过。独立进程重启实验按顺序提交 1、2、3、4，启动前和断线时分别丢弃 1、3，JetStream 实收 2、4，重连没有补发。测试另覆盖断连接口、拒绝错签、超时、丢弃前窗、队列满、重复与提交顺序。
+本地没有 Docker，Kafka 与 TDengine 此次只对适配和确认边界做定向验证。真实 Kafka、TDengine 全链、网络隔离、性能开销、两场 600 秒、授权恢复、独立审批和正式门禁均留给线下集中复测。未恢复历史责任、未签发许可、未合并。第六阶段仍未验收。
