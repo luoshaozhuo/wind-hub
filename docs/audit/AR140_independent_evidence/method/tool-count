@@ -1,0 +1,6 @@
+import hashlib,os,taosws
+from storage_service.infrastructure.adapters.outbound.control_trace import _TAGS,_COLUMNS,_record
+from google.protobuf.json_format import MessageToJson
+db=taosws.connect(user=os.environ['WIND_HUB_TDENGINE_USER'],password=os.environ['TDENGINE_PASSWORD'],host='tdengine',port=6041,read_timeout='5')
+table='wh_ctl_'+hashlib.sha256(b'storage-main').hexdigest()[:24]+'.control_trace'
+print(list(db.query(f"SELECT stage,count(*) FROM {table} GROUP BY stage")))

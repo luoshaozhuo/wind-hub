@@ -1,0 +1,7 @@
+import sys,ast,json,collections
+events={}
+for line in open(sys.argv[1]):
+ if 'windhub.commander.audit b' in line:
+  data=json.loads(ast.literal_eval(line.split('windhub.commander.audit ',1)[1]))
+  if data['event_type']=='ACCEPTED':events[data['command_id']]=data
+for k,e in sorted(events.items()):print(k,e['device_id'],e['request_id'],e['requested_value'],sep='\t')

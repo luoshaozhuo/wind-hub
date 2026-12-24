@@ -1,0 +1,15 @@
+copy140lf6
+262.1M	/from
+262.0M	/to
+fcfd7dcd41c2b4e7e7e90978b50ba09a280c8d8b04f024a76e0a5f02bd1647a4
+[('generator_timing', 3), ('collector_timing', 156506), ('sink_timing', 140245)]
+380379136
+586067968
+586072064
+433459200
+542662656
+440721408
+440737792
+{'kafka': 296754, 'storage': 296754, 'missing': 0, 'extra': 0, 'conflicts': 0}
+06a1de0cc06e71c8deb8e6ebb3e437148a53368523fe31052177d5512192b2af
+143 false

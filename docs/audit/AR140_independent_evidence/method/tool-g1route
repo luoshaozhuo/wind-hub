@@ -1,0 +1,29 @@
+import os,grpc,json
+from contracts import common_pb2 as c,common_pb2_grpc as cm,configuration_pb2 as cfg,commander_pb2 as cp,commander_pb2_grpc as cg
+from contracts.scalar_codec import decode_scalar
+g=cm.CommonServiceStub(grpc.insecure_channel('127.0.0.1:50073'))
+ch=grpc.insecure_channel('commander:53052')
+def auth(k):return (('authorization','Bearer '+os.environ['WIND_HUB_GATEWAY_CLI_TOKEN' if k=='CLI' else 'WIND_HUB_COMMANDER_GATEWAY_TOKEN']),)
+a=g.GetConfig(c.Empty(),metadata=auth('CLI'),timeout=5)
+b=cm.CommonServiceStub(ch).GetConfig(c.Empty(),metadata=auth('COMMANDER'),timeout=5)
+assert a.config_hash==b.config_hash
+print('ACTIVE_HASH',a.config_hash)
+dto=cfg.GatewayRuntimeConfig();assert a.applied_config.Unpack(dto)
+expected={'DCEMS_G1_MODBUS':'WTG_SIM01','DCEMS_G1_IEC104':'WTG_I104_SIM','DCEMS_G1_ADS':'WTG_ADS_SIM'}
+for t in dto.tasks:
+ if t.device_id not in expected:continue
+ x=json.loads(next(decode_scalar(f.value) for f in t.control_parameters if f.column=='control'))
+ assert t.effective_enabled and x['enabled'] and x['target']['endpoint'].endswith(':53052')
+ assert x['target']['token_env']=='WIND_HUB_COMMANDER_GATEWAY_TOKEN'
+ m=[m for m in x['mappings'] if m['variable_id']=='ctrlActPow']
+ assert len(m)==1 and m[0]['target_device_id']==expected[t.device_id]
+ print('ROUTE',t.id,t.device_id,m[0]['target_device_id'],m[0]['target_point_id'])
+events=g.GetEvents(c.GetEventsRequest(page_size=500,filter='protocol write event'),metadata=auth('CLI'),timeout=5)
+for event in list(events.events)[:30]:
+ if ' protocol write event ' in event.message:
+  rid=event.message.split(' protocol write event ')[-1]
+  print('INGRESS',event.source,event.timestamp.ToJsonString(),rid)
+  try:
+   res=cg.CommanderServiceStub(ch).GetRequestResult(cp.GetRequestResultRequest(request_id=rid),metadata=auth('COMMANDER'),timeout=4)
+   for item in res.commands:print('TERMINAL',rid,res.state,res.io_settled,item.command_id,item.device_id,item.point_id,item.state,item.outcome)
+  except grpc.RpcError as e:print('RESULT',rid,e.code())

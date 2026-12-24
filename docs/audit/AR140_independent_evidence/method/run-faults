@@ -1,0 +1,4 @@
+set -e
+python -m tests.support.functional_clock $e/Q2.tsv --seconds 1320 >$e/Q2clock &
+python -u $D/world em avc >$d/Q2 2>&1
+bash $d/runfaults

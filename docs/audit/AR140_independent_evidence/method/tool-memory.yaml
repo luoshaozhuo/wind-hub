@@ -1,0 +1,6 @@
+services:
+  tdengine:
+    environment:
+      MALLOC_ARENA_MAX: '2'
+      TAOS_NUM_OF_CORES: '2'
+      GOMAXPROCS: '1'

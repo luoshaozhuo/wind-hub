@@ -1,0 +1,11 @@
+def snapshot():
+ sk=ids['sink']
+ m=json.loads(call('inspect','--format','{{json .Mounts}}',sk))
+ vol,=[v for v in m if v['Destination']=='/app/data/sink']
+ assert vol['Name']==run+'_sink-data' and vol['Source']=='/var/lib/docker/volumes/'+vol['Name']+'/_data'
+ assert call('inspect','--format','{{.Id}} {{.State.Status}} {{.State.Pid}}',sk)==sk+' exited 0'
+ call('run','--rm','-i','--network','none','--memory','128m','--user','65532:65532','-v',vol['Name']+':/vol:ro','--entrypoint','python',e['WINDHUB_IMAGE'],'-',inp=(d/'inspectf').read_text())
+def capturek(key):
+ with open(p/key,'wb') as f:sp.run(['docker','exec','-i',ids['energy-evaluator'],'python','-'],stdin=open(d/'kcheck','rb'),stdout=f,stderr=f,check=True)
+def capturej():
+ with open(p/'sources','wb') as f:sp.run(['docker','exec','-i',ids['configuration'],'python','-'],stdin=open(d/'jcheck','rb'),stdout=f,stderr=f,check=True)

@@ -1,0 +1,11 @@
+#!/bin/bash
+if [[ $1 == compose && $2 == -f && $3 == */tests/fixtures/services/docker-compose*.yml && $4 == -p ]]; then
+ f=$3
+ cfg=$d/net-$5.yaml
+ if [[ $f == *.r5.yml ]];then cat "$d/limits.yaml" >"$cfg";else : >"$cfg";fi
+ n=$(printf '%s' "$5"|cksum|cut -d' ' -f1)
+ printf 'networks:\n  default:\n    ipam:\n      config:\n        - subnet: 10.%s.%s.0/24\n' "$((180+n%40))" "$((n/40%255))" >>"$cfg"
+ shift 3
+ exec /usr/bin/docker compose -f "$f" -f "$cfg" "$@"
+fi
+exec "$d/bin/docker" "$@"

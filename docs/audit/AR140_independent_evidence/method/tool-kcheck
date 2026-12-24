@@ -1,0 +1,26 @@
+import asyncio, time,hashlib,json,sys
+from aiokafka import AIOKafkaConsumer,TopicPartition
+async def main():
+ c=AIOKafkaConsumer(bootstrap_servers='kafka:9092',group_id=None,enable_auto_commit=False,isolation_level='read_committed')
+ await c.start()
+ try:
+  from sink_service.infrastructure.adapters.outbound.kafka_identity import topic_identity
+  topics=('windhub-evaluation','windhub-history')
+  epoch={t:await topic_identity(c._client,t) for t in topics}
+  print('EPOCH',json.dumps(epoch))
+  parts=[TopicPartition(t,i) for t in ('windhub-evaluation','windhub-history') for i in range(12)]
+  ends=await c.end_offsets(parts)
+  c.assign(parts)
+  for tp in parts:c.seek(tp,0)
+  print('START',time.time(),sum(ends.values()))
+  while True:
+   for tp,batch in (await c.getmany(timeout_ms=500,max_records=300)).items():
+    for r in batch:
+     if r.offset>=ends[tp]:break
+     x=json.loads(r.value)
+     print('K',tp.topic,tp.partition,r.offset,hashlib.sha256(r.value).hexdigest(),x['batch_id'],x['record_id'],x['data_level'],x['device_id'],x['sample_time'])
+   if all([await c.position(t)>=n for t,n in ends.items()]):break
+  assert epoch=={t:await topic_identity(c._client,t) for t in topics}
+  print('END',time.time())
+ finally:await c.stop()
+asyncio.run(main())

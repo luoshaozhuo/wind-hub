@@ -1,0 +1,109 @@
+1798120899	1798120899	2	frontend_env	python3 scripts/dev.py env --frontend
+1798120899	1798120899	0	gate_env	python3 scripts/dev.py env
+1798120899	1798120900	0	structure	python scripts/check_test_structure.py
+1798120900	1798120901	0	proto	python scripts/generate_rpc.py --check
+1798120901	1798120901	0	api	python scripts/generate_api_contract.py --check
+1798120901	1798120902	1	mypy	python -m mypy --strict src tests/cross_module/test_functional_worlds.py tests/e2e/provision_energy_manager.py tests/sink_service/delivery/test_reliable_window.py tests/sink_service/test_fence_operator_recovery.py tests/support/energy_redis.py tests/support/functional_agc.py tests/support/functional_capture.py tests/support/functional_chain.py tests/support/functional_clock.py tests/support/functional_feedback.py tests/support/functional_review.py tests/support/functional_snapshots.py tests/support/functional_vendor.py tests/support/functional_worlds.py
+1798120902	1798120902	0	sink_help	python -m sink_service.infrastructure.fence_recovery --help
+1798120902	1798120903	1	ready	python scripts/ci_gate.py system --part readiness
+1798120936	1798120937	0	mypyfix	python -m mypy --strict src tests/cross_module/test_functional_worlds.py tests/e2e/provision_energy_manager.py tests/sink_service/delivery/test_reliable_window.py tests/sink_service/test_fence_operator_recovery.py tests/support/energy_redis.py tests/support/functional_agc.py tests/support/functional_capture.py tests/support/functional_chain.py tests/support/functional_clock.py tests/support/functional_feedback.py tests/support/functional_review.py tests/support/functional_snapshots.py tests/support/functional_vendor.py tests/support/functional_worlds.py
+1798121128	1798121219	0	fixedD2	python -m pytest -vv --tb=short -rs tests/storage_service/ingestion/test_tdengine_wide_probe.py -m not performance and not soak and not hardware --junitxml=/tmp/ar140.Lf3i61/results140/fixedD2.xml
+1798121221	1798121359	1	reliable	python -m pytest -vv --tb=short -rs tests -m reliability and not hardware and not e2e and not load and not overload and not soak --junitxml=/tmp/ar140.Lf3i61/results140/reliable.xml
+1798121359	1798121363	0	light	python -m pytest -vv --tb=short tests/contracts/test_kafka_wire_codec_performance.py tests/core/lifecycle/test_st_30_observability_assembly.py tests/data_generator/models/test_metrics.py tests/data_generator/scenarios/test_output_backpressure.py --junitxml=/tmp/ar140.Lf3i61/results140/light.xml
+1798120903	1798121542	1	release2	python3 scripts/dev.py python scripts/ci_gate.py release --evidence-dir /tmp/ar140.Lf3i61/results140
+1798121542	1798121542	1	safety2	python scripts/ci_gate.py system --part safety
+1798121542	1798121542	1	cross-module2	python scripts/ci_gate.py system --part cross-module
+1798121542	1798121542	1	e2e2	python scripts/ci_gate.py system --part e2e
+1798121542	1798121548	0	collected	python -m pytest --collect-only -q
+1798121548	1798121561	0	eslint	node_modules/.bin/eslint .
+1798121561	1798121571	0	prettier	node_modules/.bin/prettier --check .
+1798121571	1798121649	0	vitest	node_modules/.bin/vitest run --maxWorkers=1
+1798121649	1798121663	0	pwreal	npm run test:e2e:real -- --workers=1 --output=/tmp/ar140.Lf3i61/pwreal
+1798121663	1798121680	0	pwmock	npm run test:e2e:mock -- --workers=1 --output=/tmp/ar140.Lf3i61/pwmock
+1798121869	1798121869	2	firstfeedback	python -m tests.support.functional_feedback /tmp/ar140.Lf3i61/B2 /tmp/ar140.Lf3i61/tools/ar1408f7b286e/agc /tmp/ar140.Lf3i61/tools/ar1408f7b286e/agc2 --expected 270
+1798122135	1798122135	2	B2clocks	python -m tests.support.functional_clock /tmp/ar140.Lf3i61/ev/B2.tsv --grab /tmp/ar140.Lf3i61/tools/ar1408f7b286e/grab
+1798122135	1798122136	0	B2review	python -m tests.support.functional_review /tmp/ar140.Lf3i61/tools/ar1408f7b286e/agc /tmp/ar140.Lf3i61/tools/ar1408f7b286e/grab
+1798122136	1798122136	0	B2review2	python -m tests.support.functional_review /tmp/ar140.Lf3i61/tools/ar1408f7b286e/agc2 /tmp/ar140.Lf3i61/tools/ar1408f7b286e/grab
+1798122136	1798122178	2	B2snap	python -m tests.support.functional_snapshots /tmp/ar140.Lf3i61/tools/ar1408f7b286e/kread1 /tmp/ar140.Lf3i61/tools/ar1408f7b286e/tdread1 /tmp/ar140.Lf3i61/tools/ar1408f7b286e/kread2 /tmp/ar140.Lf3i61/tools/ar1408f7b286e/tdread2 /tmp/ar140.Lf3i61/tools/ar1408f7b286e/kread /tmp/ar140.Lf3i61/tools/ar1408f7b286e/tdread
+1798121399	1798122296	1	releaseFinal	python3 scripts/dev.py python scripts/ci_gate.py release --evidence-dir /tmp/ar140.Lf3i61/resultsfinal
+1798122296	1798122296	1	safetyFinal	python scripts/ci_gate.py system --part safety
+1798122296	1798122296	1	cross-moduleFinal	python scripts/ci_gate.py system --part cross-module
+1798122296	1798122296	1	e2eFinal	python scripts/ci_gate.py system --part e2e
+1798122296	1798122301	0	collectedFinal	python -m pytest --collect-only -q
+1798122342	1798122342	1	validB2	python -m tests.support.functional_archive verify em /tmp/ar140.Lf3i61/ar1408f7b286e/trace /tmp/ar140.Lf3i61/ar1408f7b286e/commander.stream /tmp/ar140.Lf3i61/ar1408f7b286e/collector-realtime.stream /tmp/ar140.Lf3i61/ar1408f7b286e/collector-reliable.stream /tmp/ar140.Lf3i61/ar1408f7b286e/data-generator.stream /tmp/ar140.Lf3i61/ar1408f7b286e/gateway-g2.stream /tmp/ar140.Lf3i61/ar1408f7b286e/sink.stream /tmp/ar140.Lf3i61/ar1408f7b286e/energy-manager.stream
+1798122342	1798122342	2	clockB2	python -m tests.support.functional_clock /tmp/ar140.Lf3i61/ev/B2.tsv --grab /tmp/ar140.Lf3i61/ar1408f7b286e/grab
+1798122342	1798122343	0	reviewB2agc	python -m tests.support.functional_review /tmp/ar140.Lf3i61/ar1408f7b286e/agc /tmp/ar140.Lf3i61/ar1408f7b286e/grab
+1798122343	1798122343	0	summaryB2agc	python agc_report.py B2 
+1798122343	1798122343	0	reviewB2agc2	python -m tests.support.functional_review /tmp/ar140.Lf3i61/ar1408f7b286e/agc2 /tmp/ar140.Lf3i61/ar1408f7b286e/grab
+1798122343	1798122343	0	summaryB2agc2	python agc_report.py B2 2
+1798122343	1798122343	2	feedbackB2	python -m tests.support.functional_feedback /tmp/ar140.Lf3i61/B2 /tmp/ar140.Lf3i61/ar1408f7b286e/agc /tmp/ar140.Lf3i61/ar1408f7b286e/agc2 --expected 270
+1798122343	1798122345	2	chainB2	python -m tests.support.functional_chain /tmp/ar140.Lf3i61/ar1408f7b286e/tdread /tmp/ar140.Lf3i61/B2 /tmp/ar140.Lf3i61/ar1408f7b286e/agc /tmp/ar140.Lf3i61/ar1408f7b286e/agc2 --expected 270
+1798122345	1798122348	0	lineageB2	python -m tests.support.functional_lineage /tmp/ar140.Lf3i61/ar1408f7b286e/tdread /tmp/ar140.Lf3i61/tools/out/B22control.tsv /tmp/ar140.Lf3i61/tools/out/B2control.tsv
+1798122348	1798122351	0	qualityB2	python auditdata.py B2
+1798122351	1798122351	0	compareB2	python compare.py B2
+1798122351	1798122370	0	reconcileB2	python /tmp/ar140.Lf3i61/reconcile.py /tmp/ar140.Lf3i61/ar1408f7b286e B2 /tmp/ar140.Lf3i61/tools/out
+1798122370	1798122412	2	snapshotsB2	python -m tests.support.functional_snapshots /tmp/ar140.Lf3i61/ar1408f7b286e/kread1 /tmp/ar140.Lf3i61/ar1408f7b286e/tdread1 /tmp/ar140.Lf3i61/ar1408f7b286e/kread2 /tmp/ar140.Lf3i61/ar1408f7b286e/tdread2 /tmp/ar140.Lf3i61/ar1408f7b286e/kread /tmp/ar140.Lf3i61/ar1408f7b286e/tdread
+1798122412	1798122454	2	drainedB2	python -m tests.support.functional_snapshots /tmp/ar140.Lf3i61/ar1408f7b286e/kread1 /tmp/ar140.Lf3i61/ar1408f7b286e/tdread1 /tmp/ar140.Lf3i61/ar1408f7b286e/kread2 /tmp/ar140.Lf3i61/ar1408f7b286e/tdread2 /tmp/ar140.Lf3i61/ar1408f7b286e/kfinal /tmp/ar140.Lf3i61/ar1408f7b286e/tfinal
+1798121643	1798122566	1	releaseGold	python3 scripts/dev.py python scripts/ci_gate.py release --evidence-dir /tmp/ar140.Lf3i61/resultsgold
+1798122301	1798122598	1	reliableFinal	python -m pytest -vv --tb=short -rs tests -m reliability and not hardware and not e2e and not load and not overload and not soak --junitxml=/tmp/ar140.Lf3i61/resultsfinal/reliable.xml
+1798122814	1798122824	0	validQ	python -m tests.support.functional_archive verify em /tmp/ar140.Lf3i61/ar140ae4f16d9/trace /tmp/ar140.Lf3i61/ar140ae4f16d9/commander.stream /tmp/ar140.Lf3i61/ar140ae4f16d9/collector-realtime.stream /tmp/ar140.Lf3i61/ar140ae4f16d9/collector-reliable.stream /tmp/ar140.Lf3i61/ar140ae4f16d9/data-generator.stream /tmp/ar140.Lf3i61/ar140ae4f16d9/gateway-g2.stream /tmp/ar140.Lf3i61/ar140ae4f16d9/sink.stream /tmp/ar140.Lf3i61/ar140ae4f16d9/energy-manager.stream
+1798122824	1798122824	1	clockQ	python -m tests.support.functional_clock /tmp/ar140.Lf3i61/ev/Q.tsv --grab /tmp/ar140.Lf3i61/ar140ae4f16d9/grab
+1798122824	1798122825	0	reviewQagc	python -m tests.support.functional_review /tmp/ar140.Lf3i61/ar140ae4f16d9/agc /tmp/ar140.Lf3i61/ar140ae4f16d9/grab --avc
+1798122825	1798122825	0	summaryQagc	python agc_report.py Q 
+1798122825	1798122825	0	feedbackQ	python -m tests.support.functional_feedback /tmp/ar140.Lf3i61/Q /tmp/ar140.Lf3i61/ar140ae4f16d9/agc --expected 111
+1798122825	1798122825	0	chainQ	python -m tests.support.functional_chain /tmp/ar140.Lf3i61/ar140ae4f16d9/tdread /tmp/ar140.Lf3i61/Q /tmp/ar140.Lf3i61/ar140ae4f16d9/agc --expected 111
+1798122825	1798122827	0	lineageQ	python -m tests.support.functional_lineage /tmp/ar140.Lf3i61/ar140ae4f16d9/tdread /tmp/ar140.Lf3i61/tools/out/Qcontrol.tsv
+1798122827	1798122827	1	qualityQ	python auditdata.py Q
+1798122827	1798122827	0	compareQ	python compare.py Q
+1798122566	1798122830	1	safetyGold	python scripts/ci_gate.py system --part safety
+1798122827	1798122833	0	reconcileQ	python /tmp/ar140.Lf3i61/reconcile.py /tmp/ar140.Lf3i61/ar140ae4f16d9 Q /tmp/ar140.Lf3i61/tools/out
+1798122833	1798122846	2	snapshotsQ	python -m tests.support.functional_snapshots /tmp/ar140.Lf3i61/ar140ae4f16d9/kread1 /tmp/ar140.Lf3i61/ar140ae4f16d9/tdread1 /tmp/ar140.Lf3i61/ar140ae4f16d9/kread2 /tmp/ar140.Lf3i61/ar140ae4f16d9/tdread2 /tmp/ar140.Lf3i61/ar140ae4f16d9/kread /tmp/ar140.Lf3i61/ar140ae4f16d9/tdread
+1798122846	1798122862	2	drainedQ	python -m tests.support.functional_snapshots /tmp/ar140.Lf3i61/ar140ae4f16d9/kread1 /tmp/ar140.Lf3i61/ar140ae4f16d9/tdread1 /tmp/ar140.Lf3i61/ar140ae4f16d9/kread2 /tmp/ar140.Lf3i61/ar140ae4f16d9/tdread2 /tmp/ar140.Lf3i61/ar140ae4f16d9/kfinal /tmp/ar140.Lf3i61/ar140ae4f16d9/tfinal
+1798122830	1798122935	1	cross-moduleGold	python scripts/ci_gate.py system --part cross-module
+1798122935	1798122937	1	e2eGold	python scripts/ci_gate.py system --part e2e
+1798122937	1798122942	0	collectedGold	python -m pytest --collect-only -q
+1798122960	1798122960	1	validA	python -m tests.support.functional_archive verify dcems /tmp/ar140.Lf3i61/ar140798d4531/trace /tmp/ar140.Lf3i61/ar140798d4531/commander.stream /tmp/ar140.Lf3i61/ar140798d4531/collector-realtime.stream /tmp/ar140.Lf3i61/ar140798d4531/collector-reliable.stream /tmp/ar140.Lf3i61/ar140798d4531/data-generator.stream /tmp/ar140.Lf3i61/ar140798d4531/gateway-g2.stream /tmp/ar140.Lf3i61/ar140798d4531/sink.stream /tmp/ar140.Lf3i61/ar140798d4531/gateway-g1.stream
+1798122960	1798122960	2	clockA	python -m tests.support.functional_clock /tmp/ar140.Lf3i61/ev/A.tsv --grab /tmp/ar140.Lf3i61/ar140798d4531/grab
+1798122960	1798122960	1	qualityA	python auditdata.py A
+1798122960	1798122960	0	compareA	python compare.py A
+1798122960	1798122960	1	reconcileA	python /tmp/ar140.Lf3i61/reconcile.py /tmp/ar140.Lf3i61/ar140798d4531 A /tmp/ar140.Lf3i61/tools/out
+1798122960	1798122960	1	snapshotsA	python -m tests.support.functional_snapshots /tmp/ar140.Lf3i61/ar140798d4531/kread1 /tmp/ar140.Lf3i61/ar140798d4531/tdread1 /tmp/ar140.Lf3i61/ar140798d4531/kread2 /tmp/ar140.Lf3i61/ar140798d4531/tdread2 /tmp/ar140.Lf3i61/ar140798d4531/kread /tmp/ar140.Lf3i61/ar140798d4531/tdread
+1798122942	1798123248	1	reliableGold	python -m pytest -vv --tb=short -rs tests -m reliability and not hardware and not e2e and not load and not overload and not soak --junitxml=/tmp/ar140.Lf3i61/resultsgold/reliable.xml
+1798123262	1798123371	0	fixedD2Gold	python -m pytest -vv --tb=short -rs tests/storage_service/ingestion/test_tdengine_wide_probe.py -m not performance and not soak and not hardware --junitxml=/tmp/ar140.Lf3i61/resultsgold/fixedD2.xml
+1798123373	1798123376	0	lightGold	python -m pytest -vv --tb=short tests/contracts/test_kafka_wire_codec_performance.py tests/core/lifecycle/test_st_30_observability_assembly.py tests/data_generator/models/test_metrics.py tests/data_generator/scenarios/test_output_backpressure.py --junitxml=/tmp/ar140.Lf3i61/resultsgold/light.xml
+1798123734	1798123938	0	D	python -u /tmp/ar140.Lf3i61/tools/runner7 dcems restart full
+1798123960	1798123960	2	clockA2	python -m tests.support.functional_clock /tmp/ar140.Lf3i61/ev/A2.tsv --grab /tmp/ar140.Lf3i61/ar1404f9a2240/grab
+1798123960	1798123962	0	qualityA2	python auditdata.py A2
+1798123962	1798123962	0	compareA2	python compare.py A2
+1798123962	1798124003	2	drainedA2	python -m tests.support.functional_snapshots /tmp/ar140.Lf3i61/ar1404f9a2240/kread1 /tmp/ar140.Lf3i61/ar1404f9a2240/tdread1 /tmp/ar140.Lf3i61/ar1404f9a2240/kread2 /tmp/ar140.Lf3i61/ar1404f9a2240/tdread2 /tmp/ar140.Lf3i61/ar1404f9a2240/kfinal /tmp/ar140.Lf3i61/ar1404f9a2240/tfinal
+1798124730	1798124731	1	validQ2	python -m tests.support.functional_archive verify em /tmp/ar140.Lf3i61/ar14013c3d9bc/trace /tmp/ar140.Lf3i61/ar14013c3d9bc/commander.stream /tmp/ar140.Lf3i61/ar14013c3d9bc/collector-realtime.stream /tmp/ar140.Lf3i61/ar14013c3d9bc/collector-reliable.stream /tmp/ar140.Lf3i61/ar14013c3d9bc/data-generator.stream /tmp/ar140.Lf3i61/ar14013c3d9bc/gateway-g2.stream /tmp/ar140.Lf3i61/ar14013c3d9bc/sink.stream /tmp/ar140.Lf3i61/ar14013c3d9bc/energy-manager.stream
+1798124731	1798124731	2	clockQ2	python -m tests.support.functional_clock /tmp/ar140.Lf3i61/ev/Q2.tsv --grab /tmp/ar140.Lf3i61/ar14013c3d9bc/grab
+1798124731	1798124731	0	reviewQ2agc	python -m tests.support.functional_review /tmp/ar140.Lf3i61/ar14013c3d9bc/agc /tmp/ar140.Lf3i61/ar14013c3d9bc/grab --avc
+1798124731	1798124732	0	summaryQ2agc	python agc_report.py Q2 
+1798124732	1798124732	2	feedbackQ2	python -m tests.support.functional_feedback /tmp/ar140.Lf3i61/Q2 /tmp/ar140.Lf3i61/ar14013c3d9bc/agc --expected 102
+1798124732	1798124732	1	chainQ2	python -m tests.support.functional_chain /tmp/ar140.Lf3i61/ar14013c3d9bc/tdread /tmp/ar140.Lf3i61/Q2 /tmp/ar140.Lf3i61/ar14013c3d9bc/agc --expected 102
+1798124732	1798124732	1	lineageQ2	python -m tests.support.functional_lineage /tmp/ar140.Lf3i61/ar14013c3d9bc/tdread /tmp/ar140.Lf3i61/tools/out/Q2control.tsv
+1798124732	1798124734	0	qualityQ2	python auditdata.py Q2
+1798124734	1798124734	0	compareQ2	python compare.py Q2
+1798124734	1798124734	1	reconcileQ2	python /tmp/ar140.Lf3i61/reconcile.py /tmp/ar140.Lf3i61/ar14013c3d9bc Q2 /tmp/ar140.Lf3i61/tools/out
+1798124734	1798124753	1	snapshotsQ2	python -m tests.support.functional_snapshots /tmp/ar140.Lf3i61/ar14013c3d9bc/kread1 /tmp/ar140.Lf3i61/ar14013c3d9bc/tdread1 /tmp/ar140.Lf3i61/ar14013c3d9bc/kread2 /tmp/ar140.Lf3i61/ar14013c3d9bc/tdread2 /tmp/ar140.Lf3i61/ar14013c3d9bc/kread /tmp/ar140.Lf3i61/ar14013c3d9bc/tdread
+1798124761	1798124762	2	qWindow	python -m tests.support.functional_chain /tmp/ar140.Lf3i61/ar14013c3d9bc/tdread1 /tmp/ar140.Lf3i61/Q2 /tmp/ar140.Lf3i61/ar14013c3d9bc/agc --expected 102
+1798124810	1798124812	2	qCold	python -m tests.support.functional_chain /tmp/ar140.Lf3i61/ar14013c3d9bc/restored2 /tmp/ar140.Lf3i61/Q2 /tmp/ar140.Lf3i61/ar14013c3d9bc/agc --expected 102
+1798124812	1798124816	0	qLineage	python -m tests.support.functional_lineage /tmp/ar140.Lf3i61/ar14013c3d9bc/restored2 /tmp/ar140.Lf3i61/tools/out/Q2control.tsv
+1798124702	1798124893	0	E	python -u /tmp/ar140.Lf3i61/tools/runner7 dcems early full
+1798124746	1798124940	0	U	python -u /tmp/ar140.Lf3i61/tools/runner em unknown full
+1798124893	1798125124	0	N	python -u /tmp/ar140.Lf3i61/tools/runner7 dcems noWrite full
+1798124940	1798125205	0	off	python -u /tmp/ar140.Lf3i61/tools/runner em contrast off
+1798125124	1798125307	0	H	python -u /tmp/ar140.Lf3i61/tools/runner7 dcems hg full
+1798125307	1798125475	0	M2	python -u /tmp/ar140.Lf3i61/tools/runner7 dcems hm2 full
+1798125205	1798125475	0	basic	python -u /tmp/ar140.Lf3i61/tools/runner em contrast basic
+1798125476	1798125737	0	incident	python -u /tmp/ar140.Lf3i61/tools/runner em contrast incident
+1798125488	1798125742	0	R	python -u /tmp/ar140.Lf3i61/tools/runner7 dcems secondFault full
+1798125767	1798125767	0	finalStrict	python -m mypy --strict src
+1798125767	1798125767	1	finalReady	python scripts/ci_gate.py system --part readiness
+1798125767	1798125768	0	finalProto	python scripts/generate_rpc.py --check
+1798125768	1798125768	1	finalAPI	python scripts/generate_api_contract.py --check
+1798125768	1798125777	0	vue	node_modules/.bin/vue-tsc --noEmit
+1798125777	1798125787	0	production	node_modules/.bin/vite build --outDir /tmp/ar140.Lf3i61/verification-dist
+1798125878	1798125879	0	finalAPI2	python scripts/generate_api_contract.py --check
+1798125738	1798126010	0	full	python -u /tmp/ar140.Lf3i61/tools/runner em contrast full

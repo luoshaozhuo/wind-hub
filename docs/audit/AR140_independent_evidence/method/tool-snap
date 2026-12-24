@@ -1,0 +1,5 @@
+r=$1
+for item in WTG_SIM01:sim_demand_feedback WTG_ADS_SIM:ads_demand_feedback WTG_SIM01:sim_active_power__wtg_sim WTG_SIM01:sim_active_power_setpoint__wtg_sim WTG_ADS_SIM:active_power WTG_ADS_SIM:active_power_setpoint WTG_I104_SIM:active_power WTG_I104_SIM:demand_feedback GRID_SIM01:sim_active_power__grid_sim;do
+date -Ins
+docker exec $r-redis-1 redis-cli get "windhub:simulation:collector-realtime:$item"
+done

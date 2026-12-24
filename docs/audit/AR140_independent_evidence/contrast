@@ -1,0 +1,19 @@
+copy140lf4
+314.9M	/from
+314.8M	/to
+a723b33cef43dfa907087fc1841ca2c045e75c5fdfdb2b3dce94810089dd90f3
+[('gateway_timing', 270), ('commander_timing', 1609), ('feedback', 259), ('output', 270), ('generator_timing', 273), ('compute', 1274), ('sample', 88821), ('em_timing', 4677), ('dispatch', 270), ('collector_timing', 165417), ('sink_timing', 177163)]
+433668096
+703438848
+704421888
+524079104
+530796544
+544731136
+544747520
+763424768
+557723648
+557809664
+557641728
+{'kafka': 349409, 'storage': 349409, 'missing': 0, 'extra': 0, 'conflicts': 0}
+af9904951760a963b955524583d34776ef646f009af32b2240bfa214863406dc
+143 false

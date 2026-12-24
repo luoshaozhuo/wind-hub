@@ -1,0 +1,13 @@
+import hashlib,os,pathlib,csv,zipfile,subprocess
+P=pathlib.Path;d=P(os.environ['d']);e=d/'ev';a=P('docs/audit');old=a/'AR130_independent_evidence'
+with (e/'read.tsv').open('w') as f:
+ for p in sorted([*P('docs/design').glob('*.md'),*a.glob('AR*_independent.md'),*a.glob('AR*_functional.txt'),*old.glob('*.tsv'),*old.glob('*.txt'),*P('third_party/dc-ems').glob('*.sh'),P('third_party/dc-ems/README.md'),P('third_party/dc-ems/runtime/containerized/compose.yaml')]):
+  b=p.read_bytes();print(p,len(b.splitlines()),hashlib.sha256(b).hexdigest(),sep='\t',file=f)
+with (e/'review.tsv').open('w') as f:
+ for commit in subprocess.check_output('git rev-list --reverse e8739bd..HEAD'.split()).decode().split():
+  for name in subprocess.check_output(['git','diff','--name-only','-z',commit+'^',commit]).decode().strip('\0').split('\0'):
+   b=subprocess.check_output(['git','diff',commit+'^',commit,'--',name]);print(commit,name,len(b),hashlib.sha256(b).hexdigest(),sep='\t',file=f)
+h=d/'historic';h.mkdir(exist_ok=True)
+for row in csv.DictReader((old/'B6.members.tsv').open(),delimiter='\t'):
+ if row['whole'] in ['agc','agc2','tdread','run.log']:
+  with zipfile.ZipFile(old/row['archive']) as z,(h/row['whole']).open('ab') as dest:dest.write(z.read(row['member']))

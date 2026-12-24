@@ -1,0 +1,13 @@
+版本	审查依据	结果或风险	证据
+d563dc7f2	旧 raw/before 三次 invalid trace text，保留原始带类型身份并分离索引摘要	B6 实测完整，独立审批未签	节点 timing_revision_fits_storage 和 validB6
+61891124d	旧 raw/ackbefore 两个服务缺开关，隔离配置只传 ACK 日志开关	本次逐批可对账，审批未签	B6batch.tsv Abatch.tsv
+dd94e56c0	旧 raw/release 中无参数节点失效，检查参数化和六项入口约束	本轮完整收集与台账验证，审批未签	nodes.tsv test_module_tc_ledger
+ba12efe91	旧 postRelease 取消竞态，阻塞 PubAck 后取消并复核原批	回归见节点，审批未签	nodes.tsv test_reliable_outbox
+AR122	八份模块设计有变化，冻结系统验收设计未变	不能据开发方修订签发总体符合	changes.tsv docs.sha256
+AR123	计划比较命名卷、只读标记、挂载和集群环境	新卷可重建，不能证明旧卷已迁移	kafka.compare
+AR124	事件入口 ContextVar 在 finally 恢复，配对按设备和周期限256，断连清队列	定时器调度和实际墙钟间隔需区分	lineageB6 modes.tsv
+AR125	每页最多128，所有有效条目返回 stored 或 duplicate 后提交；拒收项按原因分类	排空后对齐，缺原窗同时点与所有部分失败注入	reconcileB6 nodes.tsv
+AR126	实例、配置、通道及输入快照约束	脚本输入无缺口，Web 逐命令独立重查仍未覆盖	lineageB6 reconcileB6
+AR127	命令前复核与 RPC 边界分开，finally 复原上下文	可识别提交通道，AR120旧窗缺异常类型不能补判	nodes.tsv
+AR128	同票据窗口逐条比对，未知不写放行台账；confirm_offset 比较topic partition offset payload	源流及 durable 有代次，Kafka 同名换代身份尚不能由此证明	sink_reconciliation.tsv nodes.tsv
+AR129	输入复算按原始批次，分段统计有效期，挂载预检	未用末段均值替代全窗，未将同值复核分类视作历史归因	tracking.tsv vendor.log

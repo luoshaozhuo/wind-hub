@@ -1,0 +1,109 @@
++ docker inspect --format '{{.Id}} {{json .Mounts}}' ar140.lf3i61
+2401376aea2d500b7501b0373442093cbe2fb30a4f3137800f0868dffd7e6763 [{"Destination":"/var/lib/kafka/data","Driver":"local","Mode":"z","Name":"ar140.lf3i61","Propagation":"","RW":true,"Source":"/var/lib/docker/volumes/ar140.lf3i61/_data","Type":"volume"},{"Destination":"/etc/kafka/secrets","Driver":"local","Mode":"","Name":"ca88d802cf126a2e1623879ed2cfd7d2942f152cf0ab10060af3e311bade724e","Propagation":"","RW":true,"Source":"/var/lib/docker/volumes/ca88d802cf126a2e1623879ed2cfd7d2942f152cf0ab10060af3e311bade724e/_data","Type":"volume"},{"Destination":"/mnt/shared/config","Driver":"local","Mode":"","Name":"bcc1cb344430fa9ff1bd0c9ef26971d0f011ac3ab4d4051f608ef3f371701988","Propagation":"","RW":true,"Source":"/var/lib/docker/volumes/bcc1cb344430fa9ff1bd0c9ef26971d0f011ac3ab4d4051f608ef3f371701988/_data","Type":"volume"}]
++ docker logs ar140.lf3i61
++ grep -E 'log.dirs =|metadata.log.dir ='
+	log.dirs = /var/lib/kafka/data
+	metadata.log.dir = /var/lib/kafka/data
++ docker exec -i ar140.lf3i61 bash -s before
++ cd /opt/kafka/bin
++ id
+uid=1000(appuser) gid=1000(appuser) groups=1000(appuser)
++ test -w /var/lib/kafka/data
++ cat /var/lib/kafka/data/meta.properties
+#
+#Thu Dec 24 14:01:22 GMT 2026
+cluster.id=TlkcKdIqfbihsxgJISSBDg
+directory.id=qHi3w5WjCh4kU6Q-8lbYmg
+node.id=1
+version=1
++ b='--bootstrap-server kafka:9092'
++ '[' before = before ']'
++ ./kafka-topics.sh --bootstrap-server kafka:9092 --create --topic ar140 --partitions 3 --replication-factor 1
+Created topic ar140.
++ seq 1 60
++ sed 's/^/lf3i61-/'
++ ./kafka-console-producer.sh --bootstrap-server kafka:9092 --topic ar140 --producer-property partitioner.class=org.apache.kafka.clients.producer.RoundRobinPartitioner
++ ./kafka-consumer-groups.sh --bootstrap-server kafka:9092 --group audit --topic ar140 --reset-offsets --to-latest --execute
+
+GROUP                          TOPIC                          PARTITION  NEW-OFFSET     audit                          ar140                          2          30             audit                          ar140                          0          30             audit                          ar140                          1          0              + ./kafka-topics.sh --bootstrap-server kafka:9092 --describe --topic ar140
+Topic: ar140	TopicId: pWOKRujYRTu6uqO8LGcRcg	PartitionCount: 3	ReplicationFactor: 1	Configs: 
+	Topic: ar140	Partition: 0	Leader: 1	Replicas: 1	Isr: 1	Elr: 	LastKnownElr: 
+	Topic: ar140	Partition: 1	Leader: 1	Replicas: 1	Isr: 1	Elr: 	LastKnownElr: 
+	Topic: ar140	Partition: 2	Leader: 1	Replicas: 1	Isr: 1	Elr: 	LastKnownElr: 
++ ./kafka-consumer-groups.sh --bootstrap-server kafka:9092 --group audit --describe
+
+Consumer group 'audit' has no active members.
+
+GROUP           TOPIC           PARTITION  CURRENT-OFFSET  LOG-END-OFFSET  LAG             CONSUMER-ID     HOST            CLIENT-ID
+audit           ar140           2          30              30              0               -               -               -
+audit           ar140           0          30              30              0               -               -               -
+audit           ar140           1          0               0               0               -               -               -+ ./kafka-console-consumer.sh --bootstrap-server kafka:9092 --topic ar140 --from-beginning --max-messages 60 --timeout-ms 10000 --property print.partition=true --property print.offset=true
++ sort
+Processed a total of 60 messages
+Partition:0	Offset:0	lf3i61-1
+Partition:0	Offset:1	lf3i61-3
+Partition:0	Offset:10	lf3i61-21
+Partition:0	Offset:11	lf3i61-23
+Partition:0	Offset:12	lf3i61-25
+Partition:0	Offset:13	lf3i61-27
+Partition:0	Offset:14	lf3i61-29
+Partition:0	Offset:15	lf3i61-31
+Partition:0	Offset:16	lf3i61-33
+Partition:0	Offset:17	lf3i61-35
+Partition:0	Offset:18	lf3i61-37
+Partition:0	Offset:19	lf3i61-39
+Partition:0	Offset:2	lf3i61-5
+Partition:0	Offset:20	lf3i61-41
+Partition:0	Offset:21	lf3i61-43
+Partition:0	Offset:22	lf3i61-45
+Partition:0	Offset:23	lf3i61-47
+Partition:0	Offset:24	lf3i61-49
+Partition:0	Offset:25	lf3i61-51
+Partition:0	Offset:26	lf3i61-53
+Partition:0	Offset:27	lf3i61-55
+Partition:0	Offset:28	lf3i61-57
+Partition:0	Offset:29	lf3i61-59
+Partition:0	Offset:3	lf3i61-7
+Partition:0	Offset:4	lf3i61-9
+Partition:0	Offset:5	lf3i61-11
+Partition:0	Offset:6	lf3i61-13
+Partition:0	Offset:7	lf3i61-15
+Partition:0	Offset:8	lf3i61-17
+Partition:0	Offset:9	lf3i61-19
+Partition:2	Offset:0	lf3i61-2
+Partition:2	Offset:1	lf3i61-4
+Partition:2	Offset:10	lf3i61-22
+Partition:2	Offset:11	lf3i61-24
+Partition:2	Offset:12	lf3i61-26
+Partition:2	Offset:13	lf3i61-28
+Partition:2	Offset:14	lf3i61-30
+Partition:2	Offset:15	lf3i61-32
+Partition:2	Offset:16	lf3i61-34
+Partition:2	Offset:17	lf3i61-36
+Partition:2	Offset:18	lf3i61-38
+Partition:2	Offset:19	lf3i61-40
+Partition:2	Offset:2	lf3i61-6
+Partition:2	Offset:20	lf3i61-42
+Partition:2	Offset:21	lf3i61-44
+Partition:2	Offset:22	lf3i61-46
+Partition:2	Offset:23	lf3i61-48
+Partition:2	Offset:24	lf3i61-50
+Partition:2	Offset:25	lf3i61-52
+Partition:2	Offset:26	lf3i61-54
+Partition:2	Offset:27	lf3i61-56
+Partition:2	Offset:28	lf3i61-58
+Partition:2	Offset:29	lf3i61-60
+Partition:2	Offset:3	lf3i61-8
+Partition:2	Offset:4	lf3i61-10
+Partition:2	Offset:5	lf3i61-12
+Partition:2	Offset:6	lf3i61-14
+Partition:2	Offset:7	lf3i61-16
+Partition:2	Offset:8	lf3i61-18
+Partition:2	Offset:9	lf3i61-20
++ cat /sys/fs/cgroup/memory.events
+low 0
+high 0
+max 0
+oom 0
+oom_kill 0
+oom_group_kill 0

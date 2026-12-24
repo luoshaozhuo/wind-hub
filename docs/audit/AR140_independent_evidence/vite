@@ -1,0 +1,24 @@
+vite v7.3.6 building client environment for production...
+transforming...
+[plugin vite:resolve] Module "fs" has been externalized for browser compatibility, imported by "/home/luosh/wind-hub/src/web_admin/node_modules/sql.js/dist/sql-wasm.js". See https://vite.dev/guide/troubleshooting.html#module-externalized-for-browser-compatibility for more details.
+[plugin vite:resolve] Module "path" has been externalized for browser compatibility, imported by "/home/luosh/wind-hub/src/web_admin/node_modules/sql.js/dist/sql-wasm.js". See https://vite.dev/guide/troubleshooting.html#module-externalized-for-browser-compatibility for more details.
+[plugin vite:resolve] Module "crypto" has been externalized for browser compatibility, imported by "/home/luosh/wind-hub/src/web_admin/node_modules/sql.js/dist/sql-wasm.js". See https://vite.dev/guide/troubleshooting.html#module-externalized-for-browser-compatibility for more details.
+✓ 3025 modules transformed.
+
+(!) outDir /tmp/ar140.Lf3i61/dist is not inside project root and will not be emptied.
+Use --emptyOutDir to override.
+
+rendering chunks...
+computing gzip size...
+../../../../../tmp/ar140.Lf3i61/dist/index.html                         0.48 kB │ gzip:     0.33 kB
+../../../../../tmp/ar140.Lf3i61/dist/assets/sql-wasm-C1U8OeUW.wasm    659.81 kB │ gzip:   322.99 kB
+../../../../../tmp/ar140.Lf3i61/dist/assets/index-CFtJ9qSE.css        570.22 kB │ gzip:    82.58 kB
+../../../../../tmp/ar140.Lf3i61/dist/assets/sql-wasm-D7knLs29.js        0.06 kB │ gzip:     0.08 kB
+../../../../../tmp/ar140.Lf3i61/dist/assets/sql-wasm-DMuTvpdz.js       44.12 kB │ gzip:    15.66 kB
+../../../../../tmp/ar140.Lf3i61/dist/assets/index-DfGQhQXe.js       3,582.43 kB │ gzip: 1,134.10 kB
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 7.61s

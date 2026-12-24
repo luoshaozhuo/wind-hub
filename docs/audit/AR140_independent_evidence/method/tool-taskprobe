@@ -1,0 +1,13 @@
+import grpc,os,time,uuid
+from contracts import energy_evaluator_pb2 as p,energy_evaluator_pb2_grpc as g
+api=g.EnergyEvaluatorServiceStub(grpc.insecure_channel('127.0.0.1:50062'))
+key=p.TaskKey(farm_id='simulation',task_id='tracking-sim')
+def meta(role):return (('authorization','Bearer '+os.environ['WIND_HUB_ENERGY_EVALUATOR_'+role+'_TOKEN']),)
+assert len(set(meta(k) for k in ['TASK','QUERY','DELETE','REPLAY','CONFIG']))==5
+for role,start in [('QUERY',False),('TASK',False),('TASK',True)]:
+ try:
+  r=api.SetTaskState(p.TaskAction(key=key,start=start,request_id=str(uuid.uuid4())),metadata=meta(role),timeout=6)
+  print("TASKACTION",role,start,r.state,r.requested)
+ except grpc.RpcError as e: print("TASKERROR",role,e.code(),e.details())
+ time.sleep(1)
+ print("TASKREAD",api.GetTaskState(key,metadata=meta("QUERY"),timeout=5))

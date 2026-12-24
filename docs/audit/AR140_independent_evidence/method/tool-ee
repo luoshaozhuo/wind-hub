@@ -1,0 +1,11 @@
+import grpc,os,sqlite3
+from contracts import energy_evaluator_pb2 as p,energy_evaluator_pb2_grpc as g
+api=g.EnergyEvaluatorServiceStub(grpc.insecure_channel('127.0.0.1:50062'))
+m=(('authorization','Bearer '+os.environ['WIND_HUB_ENERGY_EVALUATOR_QUERY_TOKEN']),)
+print(api.GetTaskState(p.TaskKey(farm_id='simulation',task_id='tracking-sim'),metadata=m,timeout=4))
+db=sqlite3.connect('file:/var/lib/windhub/ee/ee.db?mode=ro',uri=True)
+for t, in db.execute("select name from sqlite_master where type='table'"):
+ print(t,db.execute('select count(*) from "'+t+'"').fetchone())
+print("offsets",db.execute("select partition_id,next_offset,watermark from ee_checkpoint").fetchall())
+print('SCHEMA',db.execute('pragma user_version').fetchone(),'LATE',db.execute('select * from ee_late_sample limit 2').fetchall())
+print('ONLINE',db.execute('select object_id,source,count(*),sum(sample_count),max(end_us) from ee_event group by 1,2').fetchall())

@@ -1,0 +1,15 @@
+import json
+cmd={}
+for l in (p/'agc2').open():
+ x=json.loads(l)
+ if x['kind']=='control_execution':
+  for i in x['data']['data']['items']:cmd[i['command_id']]=i['device_id']
+body=''.join((d/'mode').read_text().splitlines(True)[:4])+'''
+devices={v.device_id:v.generation_id for v in api.ListDevices(p.ListDevicesRequest(),metadata=m('CLI'),timeout=5).devices}
+for k,v in '''+repr(cmd)+'''.items():
+ try:
+  x=api.GetInputExecution(p.GetInputExecutionRequest(generation_id=devices[v],request_id=k),metadata=m('GATEWAY'),timeout=4)
+  print('ACTUAL',k,v,x.state,x.effective_step,devices[v])
+ except grpc.RpcError as err:print(k,err.code())
+'''
+py('data-generator',body)

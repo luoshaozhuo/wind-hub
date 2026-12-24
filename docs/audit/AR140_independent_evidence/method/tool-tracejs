@@ -1,0 +1,9 @@
+import asyncio,nats,time
+async def main():
+ c=await nats.connect('nats://nats:4222')
+ js=c.jetstream()
+ print('STREAM',time.time(),(await js.stream_info('CONTROL_TRACE_simulation')))
+ for s in await js.consumers_info('CONTROL_TRACE_simulation'):
+  print('JET',time.time(),s.name,s.delivered,s.ack_floor,s.num_ack_pending,s.num_redelivered,s.num_pending,s.config.ack_wait)
+ await c.close()
+asyncio.run(main())

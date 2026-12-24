@@ -1,0 +1,8 @@
+write ('TlkcKdIqfbihsxgJISSBDg', 'Z_71D_kLT9C84GRXm5ex2w') 0 0
+matched
+rejected Kafka generation mismatch
+rejected Kafka topic identity unavailable: ar140-changing error=3
+write ('TlkcKdIqfbihsxgJISSBDg', 'NbLZQ4iMQ8isRDapXuE4mQ') 0 0
+rejected Kafka generation mismatch
+write ('TlkcKdIqfbihsxgJISSBDg', 'tUyNc5RFQWOwfbayaFCpEg') 0 0
+rejected Kafka generation mismatch

@@ -1,0 +1,7 @@
+def pair(i):
+ jobs=[]
+ for t,svc in [('kread','energy-evaluator'),('tdread','storage')]:
+  print('EXPORT',i,t,time.time_ns())
+  with open(p/(t+i),'wb') as f,open(d/t,'rb') as src:
+   jobs.append(sp.Popen(['docker','exec','-i',ids[svc],'python','-'],stdin=src,stdout=f))
+ for j in jobs:print('EXPORT_END',i,j.wait(),time.time_ns())

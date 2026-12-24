@@ -1,0 +1,8 @@
+up('redis');up('kafka');time.sleep(8);logs('kafka')
+for topic in ['windhub-history','windhub-evaluation','control_trace']:
+ ex('kafka','/opt/kafka/bin/kafka-topics.sh','--bootstrap-server','kafka:9092','--create','--topic',topic,'--partitions','3' if topic=='control_trace' else '12','--replication-factor','1')
+for k in ['tdengine','storage','sink']:
+ up(k);time.sleep(5);logs(k)
+ if k!='tdengine':status(k)
+script('tracejs','configuration')
+ex('tdengine','taos','-s','show dnode 1 variables like "numOfCores";')

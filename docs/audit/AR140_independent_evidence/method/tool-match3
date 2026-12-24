@@ -1,0 +1,34 @@
+from aiokafka import AIOKafkaConsumer,TopicPartition
+import asyncio,os,json,grpc,datetime
+from contracts import storage_service_pb2 as p,storage_service_pb2_grpc as g
+s=g.StorageServiceStub(grpc.insecure_channel('127.0.0.1:51110'))
+m=(('authorization','Bearer '+os.environ['WIND_HUB_STORAGE_CLI_TOKEN']),)
+async def run():
+ c=AIOKafkaConsumer(bootstrap_servers='kafka:9092',enable_auto_commit=False,group_id=None)
+ await c.start()
+ try:
+  ps=[TopicPartition('windhub-history',i) for i in range(12)]
+  for part,n in (await c.end_offsets(ps)).items():
+   if not n:continue
+   c.assign([part]);c.seek(part,0)
+   found=set()
+   for i in range(min(n,30)):
+    v=json.loads((await asyncio.wait_for(c.getone(),4)).value);dev=v['device_id']
+    if not dev.startswith('WTG') or v['data_level']!='protocol' or dev in found:continue
+    found.add(dev)
+    q=p.QuerySamplesRequest(page_size=5)
+    f=q.filter;f.wind_farm_id='simulation';f.device_type=v['device_type'];f.device_ids.append(dev);f.point_table_id=v['point_table_id'];f.data_level=2
+    f.start_time.FromJsonString(v['sample_time']);f.end_time.FromMicroseconds(f.start_time.ToMicroseconds()+1000)
+    print(dev,part.partition,i,v['sample_time'])
+    try:
+     result=s.QuerySamples(q,metadata=m,timeout=5)
+     print(len(result.groups),result.complete)
+     for group in result.groups:
+      values={x['point_id']:x for x in v['points']}
+      for row in group.rows:
+       pairs=[(a.point_id,values[a.point_id]['value'],getattr(b,b.WhichOneof('value') or 'value_f64'),a.physical_name) for a,b in zip(group.columns,row.values) if a.point_id in values]
+       print("diff",[(name,a,b) for name,a,b,_ in pairs if str(a)!=str(b)][:12])
+       print(row.sample_time.ToJsonString(),row.quality.hex(),len(pairs),sum(a==b for _,a,b,_ in pairs),[x for x in pairs if 'active_power' in x[0]][:4])
+    except grpc.RpcError as err:print(err.code(),err.details())
+ finally:await c.stop()
+asyncio.run(run())

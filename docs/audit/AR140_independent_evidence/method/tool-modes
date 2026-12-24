@@ -1,0 +1,2 @@
+r=$1
+docker exec "$r-redis-1" redis-cli --scan --pattern 'windhub:simulation:collector-realtime:WTG*'|grep -Ei 'mode|remote|feedback'|while read -r key; do echo "$key"; docker exec "$r-redis-1" redis-cli get "$key"; done

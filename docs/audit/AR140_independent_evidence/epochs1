@@ -1,0 +1,21 @@
+Unable connect to "127.0.0.1:39092": [Errno 111] Connect call failed ('127.0.0.1', 39092)
+Traceback (most recent call last):
+  File "/tmp/ar140.Lf3i61/epochs.py", line 39, in <module>
+    asyncio.run(main())
+  File "/home/luosh/miniconda312/envs/wind-hub/lib/python3.12/asyncio/runners.py", line 195, in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+  File "/home/luosh/miniconda312/envs/wind-hub/lib/python3.12/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/luosh/miniconda312/envs/wind-hub/lib/python3.12/asyncio/base_events.py", line 691, in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+  File "/tmp/ar140.Lf3i61/epochs.py", line 9, in main
+    a=AIOKafkaAdminClient(bootstrap_servers=s);await a.start()
+                                               ^^^^^^^^^^^^^^^
+  File "/home/luosh/miniconda312/envs/wind-hub/lib/python3.12/site-packages/aiokafka/admin/client.py", line 156, in start
+    await self._client.bootstrap()
+  File "/home/luosh/miniconda312/envs/wind-hub/lib/python3.12/site-packages/aiokafka/client.py", line 242, in bootstrap
+    raise KafkaConnectionError(f"Unable to bootstrap from {self.hosts}")
+aiokafka.errors.KafkaConnectionError: KafkaConnectionError: Unable to bootstrap from [('127.0.0.1', 39092, <AddressFamily.AF_INET: 2>)]

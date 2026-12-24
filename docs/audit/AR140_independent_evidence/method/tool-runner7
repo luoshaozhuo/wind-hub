@@ -1,0 +1,143 @@
+import os,re,subprocess as sp,json,time,secrets,sys,ast,threading,shutil,signal
+from pathlib import Path
+d=Path(os.environ['D']);w=sys.argv[1];run="ar140sink"+secrets.token_hex(4);p=d.parent/run;p.mkdir();(d/run).symlink_to(p);print(run,w,flush=True)
+db=p/'db';shutil.copyfile(d/'n7'/w/'configuration.sqlite3',db);db.chmod(0o644)
+e=dict(os.environ,COMPOSE_DISABLE_ENV_FILE="1",AR45_RUN=run,AR45_DB=str(db),G1_PLANT_IP='192.168.57.10',G2_DEVICE_IP='192.168.47.10',AR45_EM_ID='energy-manager-main' if w=='em' else '',AR45_EM_ENDPOINT='energy-manager:50061' if w=='em' else '',KAFKA_CLUSTER_ID=secrets.token_urlsafe(16),WINDHUB_IMAGE='ar140.lf3i61:runtime',NATS_IMAGE='nats:2.10-alpine',REDIS_IMAGE='redis:7-alpine',KAFKA_IMAGE='apache/kafka:3.9.1',TDENGINE_IMAGE='tdengine/tdengine:3.3.6.13')
+files=['deploy/compose.yaml','tests/support/functional.compose.yaml',str(d/'memory.yaml')]
+private={k:secrets.token_hex(32) for f in files for k in re.findall(r'\$\{(\w+_(?:TOKEN|SECRET))',Path(f).read_text())}
+private['TDENGINE_PASSWORD']=next(n.value.decode().split(':',1)[1] for n in ast.walk(ast.parse(Path('tests/fixtures/services/r5_stack.py').read_text())) if isinstance(n,ast.Constant) and isinstance(n.value,bytes) and n.value.startswith(b'root:'))
+for role in ['COLLECTOR','SINK','GATEWAY','GENERATOR','COMMANDER']+(['EM'] if w=='em' else []):
+ private['WIND_HUB_TIMING_'+role+'_KEY']=secrets.token_hex(32)
+e.update(private)
+e.update(WIND_HUB_TRACE_MODE=sys.argv[3],WIND_HUB_TRACE_NATS='nats://nats:4222',WIND_HUB_TRACE_KAFKA='kafka:9092',WIND_HUB_TRACE_FARM_ID='simulation')
+(p/'retain').touch()
+def call(*a,check=True,show=True,inp=None):
+ r=sp.run(['docker',*a],text=True,input=inp,capture_output=True,env=e,timeout=100)
+ s=r.stdout+r.stderr
+ for v in private.values():s=s.replace(v,'[private]')
+ if show or (check and r.returncode):print(time.strftime('%T'),*a,'rc',r.returncode,s.strip(),flush=True)
+ if check and r.returncode:raise RuntimeError(a[:3])
+ return r.stdout.strip()
+def co(*args,c=False,**kw):return call('compose','-p',run+('cfg' if c else ''),'-f',files[0],'-f',files[1],*sum((['-f',f] for f in files[2:]),[]),'--profile','*',*args,**kw)
+co('config','--quiet')
+services=json.loads(co('config','--format','json',show=False))['services']
+for k,s in services.items():print(k,s.get('networks'),s.get('mem_limit'),[v['target'] for v in s.get('volumes',[])])
+nets=[];ids={};done=threading.Event()
+def monitor():
+ with open(p/'stats','w') as f:
+  prev=[];pressure=0
+  while not done.is_set():
+   mem={k:int(v.split()[0]) for k,v in (x.split(':') for x in Path('/proc/meminfo').read_text().splitlines())}
+   psi=Path('/proc/pressure/memory').read_text()
+   print(time.time(),Path("/proc/pressure/cpu").read_text(),Path("/proc/pressure/io").read_text(),[x for x in Path("/proc/diskstats").read_text().splitlines() if " sdg " in x],file=f);print(time.time(),Path("/proc/stat").read_text().splitlines()[0],[x for x in Path("/proc/vmstat").read_text().splitlines() if x.startswith(("pswp","oom_kill"))],shutil.disk_usage(d).free,file=f)
+   print(time.strftime('%T'),mem['MemAvailable'],mem['SwapFree'],psi,file=f,flush=True)
+   prev=(prev+[(mem['MemAvailable'],mem['SwapFree'])])[-4:]
+   if len(prev)==4 and ((prev[0][1]-prev[-1][1]>131072 and all(x[1]>y[1] for x,y in zip(prev,prev[1:]))) or (prev[-1][0]<1800000 and prev[0][0]-prev[-1][0]>500000)):
+    print('fast pressure',flush=True);os.kill(os.getpid(),signal.SIGINT);return
+   pressure = pressure+1 if float(psi.split('full avg10=')[1].split()[0])>2 else 0
+   if mem['MemAvailable']<1050000 or (mem['SwapFree']<786432 and mem['MemAvailable']<2100000) or (mem["SwapFree"]<196608 and mem["MemAvailable"]<2400000) or pressure>=2 or float(psi.split('full avg10=')[1].split()[0])>4:
+    print('danger',flush=True);os.kill(os.getpid(),signal.SIGINT);return
+   if not hasattr(monitor,"rss") or time.monotonic()-monitor.rss>=15:
+    monitor.rss=time.monotonic()
+    for key,ident in list(ids.items()):print("RSS",time.time(),key,call("top",ident,"-eo","pid,ppid,rss,comm",show=False,check=False),file=f)
+   a=list(ids.values())
+   if a:
+    print(call('inspect','--format','{{.Name}} {{.State.Status}} {{.State.OOMKilled}} {{.State.ExitCode}} {{.RestartCount}}',*a,show=False,check=False),file=f)
+    print(call('stats','--no-stream','--format','{{.Name}} {{.MemUsage}} {{.CPUPerc}} {{.PIDs}}',*a,show=False,check=False),file=f,flush=True)
+   for svc in list(ids):
+    if svc in ids:
+     sample=call('exec',ids[svc],'sh','-c','head -3 /sys/fs/cgroup/memory.stat;cat /sys/fs/cgroup/memory.events /sys/fs/cgroup/cpu.stat',show=False,check=False)
+     print(svc,sample,file=f)
+     if sample.startswith("anon ") and int(sample.split()[1])>690*1024**2:
+      print("high RSS",svc,sample[:80],flush=True)
+      (p/'end').touch()
+      if not (p/'halt').exists():
+       (p/'halt').touch();os.kill(os.getpid(),signal.SIGINT);return
+   done.wait(1)
+def up(k):
+ assert int(Path('/proc/meminfo').read_text().split('MemAvailable:')[1].split()[0])>1572864
+ co('up','-d','--no-deps','--pull','never',k,c=k=='configuration')
+ ids[k]=co('ps','-aq',k,c=k=='configuration',show=False)
+ call('inspect','--format','{{.Image}} {{.Config.User}} {{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}',ids[k])
+ if k in ["gateway-g1","data-generator","collector-realtime","gateway-g2","collector-reliable","sink","storage","energy-evaluator","commander","energy-manager"]:threading.Thread(target=follow,args=(k,),daemon=True).start()
+def ex(k,*args,**kw):return call('exec','-i',ids[k],*args,check=False,**kw)
+def py(k,body):
+ import hashlib
+ key=hashlib.sha256(body.encode()).hexdigest()
+ print("STDIN",key,k,time.time())
+ (p/'inputs').mkdir(exist_ok=True)
+ (p/'inputs'/key).write_text(body)
+ return ex(k,'python','-',inp=body)
+def logs(k):call('logs','--tail','12',ids[k],check=False)
+def status(k):
+ port={'configuration':50051,'gateway-g1':50073,'gateway-g2':53073,'data-generator':53061,'collector-reliable':50054,'collector-realtime':53051,'sink':50053,'storage':51110,'energy-evaluator':50062,'energy-manager':50061,'commander':53052}[k]
+ py(k,f"""import os,grpc
+from contracts import common_pb2 as p,common_pb2_grpc as g
+s=g.CommonServiceStub(grpc.insecure_channel('127.0.0.1:{port}'))
+m=(('authorization','Bearer '+(os.environ.get('WIND_HUB_ENERGY_EVALUATOR_QUERY_TOKEN') or next((v for k,v in os.environ.items() if k.endswith(('QUERY_TOKEN','CLI_TOKEN','ADMIN_TOKEN'))),''))),)
+print(s.GetServiceStatus(p.Empty(),metadata=m,timeout=4))""")
+def script(name,k):py(k,(d/name).read_text().replace('WORLD',w))
+def history(body):
+ py('energy-evaluator',(d/'history').read_text().replace('BEGIN52',str(begin-2)).replace('END52',str(time.time()-5))+'\n'+body)
+def cli():
+ ex('energy-evaluator','env','WIND_HUB_CLI_SERVICE_TARGETS='+json.dumps({'ee-main':dict(endpoint='127.0.0.1:50062',auth_token_ref='WIND_HUB_ENERGY_EVALUATOR_QUERY_TOKEN',rpc_timeout=5)}),'python','-m','cli','call','ee-main','GetTaskState','--request',json.dumps(dict(farm_id='simulation',task_id='tracking-sim')))
+def watch():
+ threading.Thread(target=script,args=('mon','energy-evaluator'),daemon=True).start()
+def pre(action):
+ root=d/'n7'/w if action=='audit' else p/'live'
+ if action=='start':
+  root.mkdir()
+  py('configuration',"""import sqlite3
+s=sqlite3.connect('file:/app/data/configuration/configuration.sqlite3?mode=ro',uri=True)
+s.backup(sqlite3.connect('/tmp/live.db'))""")
+  call('cp',ids['configuration']+':/tmp/live.db',str(root/'configuration.sqlite3'))
+  from configuration_service.infrastructure.persistence.sqlite_repository import ConfigurationReader
+  from contracts import configuration_pb2 as cfg
+  rev=ConfigurationReader(root/'configuration.sqlite3').get_runtime_config(cfg.SERVICE_COMMANDER,'commander-main').config_hash
+  print('live',rev);(root/'config_hash.txt').write_text(rev)
+ call('run','--rm','--network',run+'-management','--memory','384m','--user',str(os.getuid()),'-e','WIND_HUB_COMMANDER_TASK_TOKEN','-v',str(root)+':/world:ro','-v',str(Path.cwd()/'tests')+':/opt/wind-hub/tests:ro','--entrypoint','python',e['WINDHUB_IMAGE'],'-m','tests.support.functional_preflight','/world',action,check=True)
+def follow(k):
+ with open(p/(k+".stream"),"wb") as f:sp.run(["docker","logs","--timestamps","-f",ids[k]],stdout=f,stderr=sp.STDOUT)
+def follow2(k):
+ with open(p/(k+".restart"),"wb") as f:sp.run(["docker","logs","--since","12s","--timestamps","-f",ids[k]],stdout=f,stderr=sp.STDOUT)
+def main():
+ for n,sub in [('management',['--subnet','10.241.145.0/24']),('plant',['--subnet','192.168.57.0/24']),('devices',['--subnet','192.168.47.0/24'])]:
+  net=run+'-'+n;call('network','create','--internal',*sub,net);nets.append(net)
+ assert not call('volume','ls','-q','--filter','name='+run)
+ identity=co('run','--rm','--no-deps','--entrypoint','python','gateway-g2','-m','industrial_gateway.infrastructure.execution_journal',show=False)
+ assert re.fullmatch('[0-9a-f]{32}',identity)
+ (p/'identity').write_text(identity)
+ e['WIND_HUB_GATEWAY_EXECUTION_ID']=identity
+ files.append('tests/support/functional.execution.compose.yaml')
+ co('config','--quiet')
+ up('configuration');up('nats');time.sleep(2);logs('configuration');status('configuration')
+ pre('audit');script('js','configuration')
+ if w=='dcems':
+  up('gateway-g1');time.sleep(4);status('gateway-g1')
+ exec((d/'infra').read_text(),globals())
+ for k in ['gateway-g2','data-generator']:
+  up(k);time.sleep(2);status(k);logs(k)
+  if k.startswith('gateway'):ex(k,'cat','/proc/net/tcp')
+ for k in ['commander','energy-evaluator']+(['energy-manager'] if w=='em' else []):
+  up(k);time.sleep(5);logs(k);status(k)
+ script('dg','data-generator')
+ for k in ['collector-reliable','collector-realtime']:up(k)
+ time.sleep(6)
+ for k in ['collector-reliable','collector-realtime']:status(k);logs(k)
+ if w=='dcems':assert int(ex('redis','redis-cli','dbsize'))>0
+ exec((d/sys.argv[2]).read_text(),globals())
+threading.Thread(target=monitor,daemon=True).start()
+epoch=time.time_ns();
+try:main()
+finally:
+ done.set()
+ if 'energy-manager' in ids:script('disarm','energy-manager')
+ for k in ['energy-manager','commander','collector-realtime','collector-reliable','data-generator','sink','energy-evaluator','storage','tdengine','kafka','redis','gateway-g2','gateway-g1','nats','configuration']:
+  if k not in ids:continue
+  i=ids[k]
+  print('STOPPING',k,time.time(),flush=True)
+  call('stop','-t','30',i,check=False);call('inspect','--format','{{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}}',i,check=False);logs(k)
+  if k=='sink' and call('inspect','--format','{{.State.ExitCode}}',i,show=False)!='0':(p/'retain').touch()
+  print('EXIT',k,time.time(),flush=True);print('LOGEND',k)
+ done.set()
+ for n in nets:call('network','rm',n,check=False)

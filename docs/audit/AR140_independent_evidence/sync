@@ -1,0 +1,68 @@
+Command requires systemd-timesyncd.service, but it is not available: The name org.freedesktop.timesync1 was not provided by any .service files
+-- No entries --
+Dec 21 22:01:00 boss kernel: Command line: initrd=\initrd.img WSL_ROOT_INIT=1 panic=-1 nr_cpus=20 hv_utils.timesync_implicit=1 console=hvc0 debug pty.legacy_count=0 WSL_ENABLE_CRASH_DUMP=1
+Dec 21 22:01:00 boss kernel: clocksource: hyperv_clocksource_tsc_page: mask: 0xffffffffffffffff max_cycles: 0x24e6a1710, max_idle_ns: 440795202120 ns
+Dec 21 22:01:00 boss kernel: clocksource: hyperv_clocksource_msr: mask: 0xffffffffffffffff max_cycles: 0x24e6a1710, max_idle_ns: 440795202120 ns
+Dec 21 22:01:00 boss kernel: clocksource: refined-jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645519600211568 ns
+Dec 21 22:01:00 boss kernel: Kernel command line: initrd=\initrd.img WSL_ROOT_INIT=1 panic=-1 nr_cpus=20 hv_utils.timesync_implicit=1 console=hvc0 debug pty.legacy_count=0 WSL_ENABLE_CRASH_DUMP=1
+Dec 21 22:01:00 boss kernel: clocksource: tsc-early: mask: 0xffffffffffffffff max_cycles: 0x325ea2f3ce0, max_idle_ns: 440795309930 ns
+Dec 21 22:01:00 boss kernel: clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+Dec 21 22:01:00 boss kernel: clocksource: Switched to clocksource tsc-early
+Dec 21 22:01:00 boss kernel: clocksource: acpi_pm: mask: 0xffffff max_cycles: 0xffffff, max_idle_ns: 2085701024 ns
+Dec 21 22:01:00 boss kernel: clocksource: tsc: mask: 0xffffffffffffffff max_cycles: 0x325ea2f3ce0, max_idle_ns: 440795309930 ns
+Dec 21 22:01:00 boss kernel: clocksource: Switched to clocksource tsc
+Dec 21 22:01:00 boss kernel: hv_utils: TimeSync IC version 4.0
+1798121210016543484
+1798121210118061631 241548701070405 259546005238063
+1798121210134871803
+1798121212140321630
+1798121212252298308 241550835306957 259548376612021
+1798121212271649020
+1798121214278090440
+1798121214395888697 241552978898907 259550758382028
+1798121214418804545
+1798121216424484244
+1798121216534243116 241555117254386 259553134331502
+1798121216551086253
+1798121218557355180
+1798121218663896760 241557246907358 259555500613560
+1798121218685290002
+1798121224034001170
+1798121224156734113 241559400068445 259557893014531
+1798121224179825582
+1798121226191329062
+1798121226329307187 241561572640917 259560306984527
+1798121226352424331
+1798121228358821394
+1798121228444029628 241563687365929 259562656677983
+1798121228462873532
+1798121230469948666
+1798121230605192551 241565848528092 259565057969028
+1798121230625196831
+1798121232632441582
+1798121232776635556 241568019971121 259567470683730
+1798121232798305361
+  chrony.service                           loaded active     running      chrony, an NTP client/server
+  user-runtime-dir@0.service               loaded active     exited       User Runtime Directory /run/user/0
+  user-runtime-dir@1000.service            loaded active     exited       User Runtime Directory /run/user/1000
+Reference ID    : 5BBD5B71 (ntp-nts-3.ps6.canonical.com)
+Stratum         : 3
+Ref time (UTC)  : Thu Dec 24 14:06:30 2026
+System time     : 3.692668438 seconds slow of NTP time
+Last offset     : -0.358605802 seconds
+RMS offset      : 0.557313621 seconds
+Frequency       : 27.619 ppm slow
+Residual freq   : -5722.373 ppm
+Skew            : 36.099 ppm
+Root delay      : 0.609495580 seconds
+Root dispersion : 0.756127059 seconds
+Update interval : 68.6 seconds
+Leap status     : Normal
+Dec 24 21:57:04 boss chronyd[234]: Selected source 185.125.190.122 (1.ntp.ubuntu.com)
+Dec 24 21:57:04 boss chronyd[234]: Can't synchronise: no majority (only 2 of 4 sources agree)
+Dec 24 21:57:04 boss chronyd[234]: Detected falseticker 185.125.190.122 (1.ntp.ubuntu.com)
+Dec 24 21:58:15 boss chronyd[234]: Selected source 91.189.91.112 (3.ntp.ubuntu.com)
+Dec 24 21:59:26 boss chronyd[234]: System clock wrong by -1.236429 seconds
+Dec 24 22:00:37 boss chronyd[234]: Selected source 91.189.91.111 (ntp-bootstrap.ubuntu.com)
+Dec 24 22:00:37 boss chronyd[234]: Selected source 185.125.190.123 (2.ntp.ubuntu.com)
+Dec 24 22:04:11 boss chronyd[234]: Selected source 91.189.91.113 (4.ntp.ubuntu.com)

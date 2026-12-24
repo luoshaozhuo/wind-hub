@@ -1,0 +1,20 @@
+import os,grpc,time,uuid
+from contracts import energy_manager_pb2 as em, energy_manager_pb2_grpc as rpc
+from datetime import UTC,datetime
+api=rpc.EnergyManagerServiceStub(grpc.insecure_channel('127.0.0.1:50061'))
+m=(('authorization','Bearer '+os.environ['WIND_HUB_ENERGY_MANAGER_CONTROL_TOKEN']),)
+def enable(scope,flag=True,**args):
+ q=em.SetControlEnabledRequest(scope=scope,request_id=uuid.uuid4().hex,enabled=flag,**args)
+ print('INTENT',q,flush=True)
+ a=api.SetControlEnabled(q,metadata=m,timeout=3)
+ print('RESPONSE',a,flush=True);assert a.accepted and a.effective_enabled==flag and q.request_id==a.request_id
+try:
+ enable(em.CONTROL_SCOPE_SERVICE)
+ enable(em.CONTROL_SCOPE_MODE,control_mode=em.CONTROL_MODE_AGC)
+ for dev in DEVICES:enable(em.CONTROL_SCOPE_DEVICE,device_id=dev,channel=em.CONTROL_CHANNEL_P)
+ q=target(1500,datetime.now(UTC))
+ print('ONE_TARGET',q,flush=True)
+ a=api.SetControlTarget(q,metadata=m,timeout=3);print('RECEIPT',a,flush=True)
+ assert a.accepted and a.target_valid and a.request_id==q.request_id
+ time.sleep(2)
+finally:enable(em.CONTROL_SCOPE_SERVICE,False)

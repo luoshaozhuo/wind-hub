@@ -1,0 +1,5 @@
+mixed ('M6mA4_byjQE-fXFLqL0P_g', 'xfxb2evWRS-KH0deSaynPg')
+TEST fixture withheld index 1 before producer invocation
+Kafka settlement delivery=delivery-rel device=WTG_I104_SIM first=power-sample confirmed=0/3 unknown=True reason=test: withheld result
+TEST initial unresolved 3 ack=0
+TEST index0 verified bytes, index1 withheld by fixture, index2 no independent confirmation. No settlement or replay.

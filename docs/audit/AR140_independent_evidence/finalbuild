@@ -1,0 +1,72 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 192B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/ar130.ropjd9:runtime
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 514B done
+#3 DONE 0.0s
+
+#4 [internal] load build context
+#4 transferring context: 80.14kB 0.0s done
+#4 DONE 0.1s
+
+#5 [1/2] FROM docker.io/library/ar130.ropjd9:runtime@sha256:9105ae90018c28b62c14fbedf134d57dd8ed104563610cb40d140ae5ea9b416b
+#5 resolve docker.io/library/ar130.ropjd9:runtime@sha256:9105ae90018c28b62c14fbedf134d57dd8ed104563610cb40d140ae5ea9b416b 0.0s done
+#5 DONE 0.0s
+
+#6 [2/2] COPY src /ar140/src
+#6 CACHED
+
+#7 exporting to image
+#7 exporting layers done
+#7 exporting manifest sha256:920ec774b3de828b054d47a5a7bef704baaef7a3163dcf75612e0eaecb67be76 0.0s done
+#7 exporting config sha256:9abf454967ec7be2f249b8022f4724cf5cc13c6b90b5763e094fc62f91a44e66 0.0s done
+#7 exporting attestation manifest sha256:3b5cf3c2e6d010037a357de1af908e53af8294f1c05ac18ac7368523d232d47f 0.0s done
+#7 exporting manifest list sha256:06dcbf73947f7b41cf897f876dfc0d1b7ddb6dc070c9c7f7ee29f90483714b09
+#7 exporting manifest list sha256:06dcbf73947f7b41cf897f876dfc0d1b7ddb6dc070c9c7f7ee29f90483714b09 0.0s done
+#7 naming to docker.io/library/ar140.lf3i61:runtime done
+#7 unpacking to docker.io/library/ar140.lf3i61:runtime 0.0s done
+#7 DONE 0.2s
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from ui
+#1 transferring dockerfile: 354B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/ar140.lf3i61:runtime
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [internal] load build context
+#4 transferring context: 365B done
+#4 DONE 0.0s
+
+#5 [1/3] FROM docker.io/library/ar140.lf3i61:runtime@sha256:06dcbf73947f7b41cf897f876dfc0d1b7ddb6dc070c9c7f7ee29f90483714b09
+#5 resolve docker.io/library/ar140.lf3i61:runtime@sha256:06dcbf73947f7b41cf897f876dfc0d1b7ddb6dc070c9c7f7ee29f90483714b09
+#5 resolve docker.io/library/ar140.lf3i61:runtime@sha256:06dcbf73947f7b41cf897f876dfc0d1b7ddb6dc070c9c7f7ee29f90483714b09 0.0s done
+#5 DONE 0.0s
+
+#6 [2/3] RUN mkdir -p /app/data/web/work /app/data/web/audit /app/data/web/business /app/data/web/artifact /app/data/web/backup /app/data/web/staging && chown -R 65532:65532 /app/data/web
+#6 CACHED
+
+#7 [3/3] COPY . /opt/wind-hub/static/
+#7 CACHED
+
+#8 exporting to image
+#8 exporting layers done
+#8 exporting manifest sha256:c08352060d72977038e1f5358173aba844c727e5d4708cb11e1bc30e36380505 0.0s done
+#8 exporting config sha256:cd67b52cc7c80f3d0c842355e79f638045778058fd73a5e0bac9db4501dc879b 0.0s done
+#8 exporting attestation manifest sha256:5ba6f2ce979c7b546c28cf040f67f3762d74150786e2a910a09e55c7a3e82590 0.0s done
+#8 exporting manifest list sha256:373868a0292b1be5cd64dcade82da29d1b03c65db4a851a65ad48ae102536dd3
+#8 exporting manifest list sha256:373868a0292b1be5cd64dcade82da29d1b03c65db4a851a65ad48ae102536dd3 0.0s done
+#8 naming to docker.io/library/ar140.lf3i61:ui done
+#8 unpacking to docker.io/library/ar140.lf3i61:ui 0.0s done
+#8 DONE 0.2s

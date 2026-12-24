@@ -1,0 +1,28 @@
+pre('start')
+assert py('data-generator',(d/'mode').read_text()).count('state: "APPLIED"')==3
+def diag(n,k):script(n,k)
+def jetstate():
+ s=py('configuration',(d/'jscheck').read_text());return json.loads(s)
+def observe():
+ diag('jet','configuration');diag('lag','energy-evaluator');diag('group','storage')
+def drain():
+ for _ in range(12):
+  seq,a=jetstate()
+  if len(a)==3 and all(u==v==0 and i==seq for u,v,i in a.values()):return seq
+  time.sleep(2)
+ raise RuntimeError("not drained")
+def stop(k):
+ print('SIGNAL',time.time(),k,ids[k]);call('stop','-t','30',ids[k])
+ print('STOPPED',time.time(),k)
+ return int(call('inspect','--format','{{.State.ExitCode}}',ids[k]))
+def start(k):
+ print('RESTART',time.time(),k);call('start',ids[k])
+def checkready():
+ for _ in range(9):
+  seq,a=jetstate()
+  if len(a)==3 and all(u+v<100 for u,v,i in a.values()):
+   vals=py('energy-evaluator',(d/'lag').read_text())
+   ages=[float(x.split()[6]) for x in vals.splitlines() if x.startswith('LAG ')]
+   if len(ages)>=7 and max(ages)<1:return
+  time.sleep(6)
+ raise RuntimeError('reliable age or pending not recovered')

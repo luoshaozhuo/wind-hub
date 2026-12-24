@@ -1,0 +1,29 @@
+def gv():
+ info=call('inspect','--format','{{.Id}} {{.Config.User}} {{range .Mounts}}{{.Name}} {{.Destination}} {{end}}',ids['gateway-g2'])
+ assert run+'_gateway-executions /app/data/gateway' in info
+ j=py('gateway-g2',(d/'journal').read_text())
+ m=[l.split()[1:] for l in j.splitlines() if l.startswith('ASSOC ')]
+ assert len(m)>=3 and len(m)==len({x[4] for x in m})==len({x[2] for x in m})
+ return m
+def read_g(rows,phase):
+ print('GQUERY',phase,time.time(),len(rows))
+ s=py('commander',(d/'gverify').read_text().replace('ROWS',repr(rows)))
+ print('RESULTS',phase,s.count(' APPLIED True True'),s.count(' UNKNOWN '),s.count('LOOKUP_ERROR'))
+ return s
+assert ag.poll()==0
+call('stop','-t','30',ids['energy-manager'])
+pre('stop')
+script('auditempty','commander')
+exec((d/'physical').read_text(),globals())
+rows=gv()
+read_g(rows,'original')
+for name in ['collector-realtime','collector-reliable']:call('stop','-t','30',ids[name])
+for service in ['gateway-g2','commander']:
+ print('RESTART',service,time.time());call('restart','-t','30',ids[service]);time.sleep(6);status(service)
+ assert gv()==rows
+ read_g(rows,service)
+script('stop','data-generator');time.sleep(3);script('dg','data-generator');time.sleep(6)
+assert gv()==rows
+read_g(rows,'new_generation')
+call('stop','-t','30',ids['commander'])
+print('END',time.time())

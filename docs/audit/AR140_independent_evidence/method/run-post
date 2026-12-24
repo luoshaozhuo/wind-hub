@@ -1,0 +1,29 @@
+export AR120_TRACE_ALL=1
+source $D/check
+w=$1
+read r scene < $d/$w
+p=$d/$r
+ln -sf "$d/$w" "$D/raw/$w"
+set -- "$p"/{commander,collector-realtime,collector-reliable,data-generator,gateway-g2,sink}.stream
+if [ "$scene" = em ];then set -- "$@" "$p/energy-manager.stream";else set -- "$@" "$p/gateway-g1.stream";fi
+record valid$w python -m tests.support.functional_archive verify "$scene" "$p/trace" "$@"
+record clock$w python -m tests.support.functional_clock "$e/$w.tsv" --grab "$p/grab"
+if test "$scene" = em;then
+ opts=()
+ logs=("$p/agc")
+ num=135
+ if [ "$w" = Q ] || [ "$w" = Q2 ];then opts=(--avc);else logs+=("$p/agc2");num=270;fi
+ for a in "${logs[@]}";do
+ record review$w$(basename "$a") python -m tests.support.functional_review "$a" "$p/grab" "${opts[@]}"
+ (cd "$D"; record summary$w$(basename "$a") python agc_report.py "$w" "${a##*agc}")
+ done
+ python "$d/den" "$d/$w" >"$e/$w.accepted"; num=$(wc -l <"$e/$w.accepted")
+ record feedback$w python -m tests.support.functional_feedback "$d/$w" "${logs[@]}" --expected "$num"
+ record chain$w python -m tests.support.functional_chain "$p/tdread" "$d/$w" "${logs[@]}" --expected "$num"
+ record lineage$w python -m tests.support.functional_lineage "$p/tdread" "$D/out/$w"*control.tsv
+fi
+(cd "$D"; record quality$w python auditdata.py "$w"; record compare$w python compare.py "$w")
+record reconcile$w python $d/reconcile.py "$p" "$w" "$D/out"
+record snapshots$w python -m tests.support.functional_snapshots $p/{kread1,tdread1,kread2,tdread2,kread,tdread}
+if test -s "$p/tfinal";then record drained$w python -m tests.support.functional_snapshots $p/{kread1,tdread1,kread2,tdread2,kfinal,tfinal};fi
+python $d/pack.py "$w"

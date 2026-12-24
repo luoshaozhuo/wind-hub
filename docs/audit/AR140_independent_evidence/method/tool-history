@@ -1,0 +1,50 @@
+import os,time,uuid,sqlite3,grpc,hashlib
+from contracts import energy_evaluator_pb2 as p,energy_evaluator_pb2_grpc as g,common_pb2 as c,common_pb2_grpc as h
+ch=grpc.insecure_channel("localhost:50062")
+api=g.EnergyEvaluatorServiceStub(ch);common=h.CommonServiceStub(ch)
+db=sqlite3.connect('file:/var/lib/windhub/ee/ee.db?mode=ro',uri=True)
+def show():
+ print('DB',time.time(),[(r[0],r[1],hashlib.sha256(str(r).encode()).hexdigest()) for r in db.execute('select * from ee_event order by id')])
+def rpc(name,req,role='QUERY',a=api):
+ m=(('authorization','Bearer '+os.environ['WIND_HUB_ENERGY_EVALUATOR_'+role+'_TOKEN']),) if role else ()
+ try:
+  r=getattr(a,name)(req,metadata=m,timeout=4)
+  if name=='Watch':
+   stream=r;r=next(stream);stream.cancel()
+  print(time.time(),role,name,str(r)[:2400] if name!='GetConfig' else r.ByteSize())
+  return r
+ except grpc.RpcError as err:print(role,name,err.code(),err.details())
+dev=['WTG_SIM01','WTG_ADS_SIM','WTG_I104_SIM']
+farm='simulation'
+key=p.TaskKey(farm_id=farm,task_id='tracking-sim')
+def scope(ids,left,right):
+ s=p.Scope(farm_id=farm,target_scope='DEVICE',target_ids=ids)
+ s.window.start.FromMicroseconds(round(left*1e6));s.window.end.FromMicroseconds(round(right*1e6))
+ return s
+def submit(ids,left,right,mode='preview',role=None,repeat=False):
+ req=p.RangeRequest(request_id=uuid.uuid4().hex,task_id=key.task_id,scope=scope(ids,left,right),all_targets=ids==[])
+ if mode!='delete':req.persist=mode=='replace'
+ name='DeleteResults' if mode=='delete' else 'StartReplay'
+ role=role or ('DELETE' if mode=='delete' else 'REPLAY')
+ r=rpc(name,req,role)
+ if repeat:
+  rpc(name,req,role);req.scope.window.end.seconds-=1;rpc(name,req,role)
+ return r
+def wait(r):
+ if not r:return
+ for i in range(25):
+  time.sleep(.6)
+  v=rpc('GetOperation',r.key)
+  if not v or v.state not in ('RUNNING','QUEUED','PAUSED'):break
+ show()
+left=BEGIN52
+right=END52
+def query():
+ show()
+ s=scope(dev,left,right)
+ events=rpc('ListEvents',p.EventQuery(scope=s))
+ if events and events.items:rpc('GetEvent',events.items[0].key)
+ rpc('GetStatistics',p.StatisticsQuery(scope=s,group_by='OBJECT'))
+ s.farm_id='other';rpc('ListEvents',p.EventQuery(scope=s))
+ rpc('ListOperations',p.OperationQuery(farm_id=farm,limit=10))
+ rpc('GetTaskState',key)

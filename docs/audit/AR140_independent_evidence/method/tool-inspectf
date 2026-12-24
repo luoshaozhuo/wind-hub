@@ -1,0 +1,8 @@
+import json,hashlib,os
+from pathlib import Path
+for path in Path('/vol/fences').glob('*'):
+ if path.suffix=='.owner':
+  a=json.loads(path.read_bytes());print('OWNER',a['role'],a['phase'],a['service_id'],a['config_hash'],a['container_id_prefix'],hashlib.sha256(a['token'].encode()).hexdigest(),path.stat().st_uid)
+ if path.name.endswith('.pending.json'):
+  w=json.loads(path.read_bytes());print('MODE',oct(path.stat().st_mode & 0o777));print('PENDING',hashlib.sha256(path.read_bytes()).hexdigest(),path.stat().st_uid,w.get('record_count'))
+  for x in w['records']:print('RECORD',json.dumps(x))

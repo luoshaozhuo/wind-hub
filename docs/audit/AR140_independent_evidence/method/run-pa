@@ -1,0 +1,7 @@
+source $D/check
+p=$d/ar1404f9a2240
+ln -s $d/A2 $D/raw/A2
+record clockA2 python -m tests.support.functional_clock $e/A2.tsv --grab $p/grab
+(cd $D; record qualityA2 python auditdata.py A2; record compareA2 python compare.py A2)
+record drainedA2 python -m tests.support.functional_snapshots $p/{kread1,tdread1,kread2,tdread2,kfinal,tfinal}
+python $d/pack.py A2

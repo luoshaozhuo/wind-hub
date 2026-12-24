@@ -1,0 +1,8 @@
+import grpc,os
+from contracts import data_generator_pb2 as p,data_generator_pb2_grpc as g
+m=(('authorization','Bearer '+os.environ['WIND_HUB_GENERATOR_CLI_TOKEN']),)
+api=g.DataGeneratorServiceStub(grpc.insecure_channel('127.0.0.1:53061'))
+ds=api.ListDevices(p.ListDevicesRequest(),metadata=m,timeout=5)
+print(ds)
+for i in set(x.generation_id for x in ds.devices if x.generation_id):
+ print(api.StopGeneration(p.StopGenerationRequest(generation_id=i),metadata=m,timeout=10))

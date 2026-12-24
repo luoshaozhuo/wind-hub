@@ -1,0 +1,19 @@
+from pathlib import Path
+import os,time,json,signal
+base=Path('/app/data/sink/fences')
+for path in base.glob('*.owner'):
+ m=json.loads(path.read_text())
+ if m['role']=='reliable':
+  assert m['phase']=='active' and m['container_id_prefix']==os.environ['HOSTNAME']
+  pid=m['worker_pid']
+  assert pid>1 and pid!=os.getpid() and str(m['worker_start'])==Path(f'/proc/{pid}/stat').read_text().rsplit(')',1)[1].split()[19]
+  pending=base/(m['token']+'.pending.json')
+  for _ in range(80):
+   if pending.exists():
+    rows=json.loads(pending.read_text())['records'];assert rows
+    os.kill(pid,signal.SIGSTOP)
+    print('FROZEN',time.time(),pid,len(rows))
+    raise SystemExit
+   time.sleep(.05)
+  break
+raise RuntimeError('no active reliable window')

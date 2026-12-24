@@ -1,0 +1,4 @@
+import sqlite3,time
+db=sqlite3.connect('file:/var/lib/windhub/ee/ee.db?mode=ro',uri=True)
+print('SCHEMA',db.execute('pragma user_version').fetchall(),db.execute('select sql from sqlite_master where type="table"').fetchall())
+for id,result in db.execute('select id,result from ee_event'):print('RESULT',id,result)

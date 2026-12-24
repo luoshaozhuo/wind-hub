@@ -1,0 +1,16 @@
+exec((d/'basefault').read_text(),globals())
+exec((d/'readonly').read_text(),globals())
+try:
+ time.sleep(10);checkready();observe()
+ sink=ids['sink'];broker=ids['kafka']
+ (p/'retain').touch()
+ capturek('before')
+ print('BOUNDARY',jetstate(),time.time())
+ call('pause',broker)
+ try:
+  time.sleep(1.5);call('kill','--signal=TERM',sink)
+  call('exec','-i',sink,'python','-',inp=(d/'freeze2').read_text(),check=False)
+ finally:call('unpause',broker)
+ stop('collector-reliable');print('SINK_EXIT',call('wait',sink));logs('sink')
+ snapshot();print('ENDSEQ',jetstate());capturek('after');capturej()
+finally:pre('stop')

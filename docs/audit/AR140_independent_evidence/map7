@@ -1,0 +1,12 @@
+inst_device ip 40 47 7
+inst_device ip 50 57 3
+task_gateway listen_host 40 47 7
+task_gateway listen_host 50 57 3
+em e93fb61576c026b6efaff3d4837f193aaaa8318a66ec3398eb21e9568d110dd9
+
+inst_device ip 40 47 7
+inst_device ip 50 57 3
+task_gateway listen_host 40 47 7
+task_gateway listen_host 50 57 3
+dcems 7bf4af6ccdd0341735e4e687f92f2f4117d3625e235644199f61c5ef3bd41256
+

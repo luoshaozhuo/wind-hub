@@ -1,0 +1,8 @@
+import grpc,os
+from contracts import data_generator_pb2 as p,data_generator_pb2_grpc as g
+m=(('authorization','Bearer '+os.environ['WIND_HUB_GENERATOR_CLI_TOKEN']),)
+api=g.DataGeneratorServiceStub(grpc.insecure_channel('127.0.0.1:53061'))
+for x in api.ListScenarios(p.ListScenariosRequest(),metadata=m,timeout=5).scenarios:
+ print(x.scenario_id,x.device_ids)
+ if (len(x.device_ids)==1)==('WORLD'=='dcems'):
+  print(api.StartGeneration(p.StartGenerationRequest(scenario_id=x.scenario_id),metadata=m,timeout=15))

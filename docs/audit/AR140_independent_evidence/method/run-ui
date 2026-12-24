@@ -1,0 +1,6 @@
+FROM ar140.lf3i61:runtime
+USER root
+RUN mkdir -p /app/data/web/work /app/data/web/audit /app/data/web/business /app/data/web/artifact /app/data/web/backup /app/data/web/staging && chown -R 65532:65532 /app/data/web
+COPY . /opt/wind-hub/static/
+USER 65532:65532
+CMD ["serve","web-server","--config","/run/windhub/web.json"]

@@ -1,0 +1,10 @@
+set -e
+export PYTHONPATH=$PWD/src:$PWD
+root=$d/tools/n6/dcems
+export DEPLOY_DATA_JSON=$root/data.json
+docker run --network none --memory 64m --name "$n-catalog" -v "$DEPLOY_DATA_JSON:/app/data.json:ro" busybox:latest cat /app/data.json >$d/mounted
+docker inspect "$n-catalog" --format '{{json .Mounts}}' >$e/vendor.log
+python -m tests.support.functional_preflight "$root" vendor-mount --mounted "$d/mounted" >>$e/vendor.log
+sha256sum "$d/mounted" "$DEPLOY_DATA_JSON" >>$e/vendor.log
+cp "$root/dcems-scope.json" "$e/"
+bash $d/go dcems A

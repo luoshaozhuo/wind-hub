@@ -1,0 +1,11 @@
+#!/bin/bash
+if [[ $1 == run && " $* " == *" tdengine/tdengine:3.3.6.13 "* && " $* " != *" --memory "* ]]; then
+ shift
+ exec /usr/bin/docker run --memory 768m "$@"
+fi
+if [[ $1 == compose && $2 == -f && $3 == */tests/fixtures/services/docker-compose.r5.yml ]]; then
+ f=$3
+ shift 3
+ exec /usr/bin/docker compose -f "$f" -f "$d/limits.yaml" "$@"
+fi
+exec /usr/bin/docker "$@"

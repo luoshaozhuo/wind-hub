@@ -1,0 +1,5 @@
+import os,sqlite3
+s='/app/data/gateway/execution.sqlite3'
+print('JOURNAL',os.getuid(),os.stat(s).st_uid,os.stat(s).st_size)
+db=sqlite3.connect('file:'+s+'?mode=ro',uri=True)
+for row in db.execute('select caller,gateway,request,digest,execution,generation from execution order by request'):print('ASSOC',*row)

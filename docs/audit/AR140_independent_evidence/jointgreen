@@ -1,0 +1,43 @@
+F.....................................                                   [100%]
+=================================== FAILURES ===================================
+_________________ test_em_supply_is_atomic_and_validates_units _________________
+
+tmp_path = PosixPath('/tmp/pytest-of-luosh/pytest-73/test_em_supply_is_atomic_and_v0')
+
+    def test_em_supply_is_atomic_and_validates_units(tmp_path: Path) -> None:
+        seed = Path(__file__).resolve().parents[3] / "deploy" / "windhub_configuration.sqlite3"
+        original = seed.read_bytes()
+        output = tmp_path / "copy.db"
+        example = Path(__file__).resolve().parents[2] / "e2e" / "energy_manager_plan.example.json"
+        plan = json.loads(example.read_text(encoding="utf-8"))
+        points = plan["points"]
+        points["p_set"]["unit"] = "W"
+        points["p_set"]["revision"] = "r1"
+        with pytest.raises(ValueError, match="unit mismatch"):
+            provision(seed, output, plan)
+        assert not output.exists()
+        points["p_set"]["unit"] = "kW"
+        provision(seed, output, plan)
+        with closing(sqlite3.connect(output)) as db:
+            db.row_factory = sqlite3.Row
+            runtime = assemble_energy_manager(db, "energy-manager-main")
+            assert runtime.enabled and len(runtime.point_bindings) == 14
+>           assert {
+                (point.device_id, point.point_role, point.unit)
+                for point in runtime.point_bindings
+                if point.point_role in {"q_enabled", "q_external"}
+            } == {("WTG_SIM01", "q_enabled", "1"), ("WTG_SIM01", "q_external", "1")}
+E           AssertionError: assert {('WTG_SIM01'...nal', 'none')} == {('WTG_SIM01'...ternal', '1')}
+E             
+E             Extra items in the left set:
+E             ('WTG_SIM01', 'q_enabled', 'none')
+E             ('WTG_SIM01', 'q_external', 'none')
+E             Extra items in the right set:
+E             ('WTG_SIM01', 'q_external', '1')
+E             ('WTG_SIM01', 'q_enabled', '1')
+E             Use -v to get more diff
+
+tests/scripts/ci/test_joint_evidence.py:44: AssertionError
+=========================== short test summary info ============================
+FAILED tests/scripts/ci/test_joint_evidence.py::test_em_supply_is_atomic_and_validates_units
+1 failed, 37 passed in 1.31s

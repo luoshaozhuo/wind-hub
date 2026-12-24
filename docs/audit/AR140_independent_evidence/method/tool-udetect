@@ -1,0 +1,9 @@
+import sqlite3,time
+s=sqlite3.connect('file:/app/data/gateway/execution.sqlite3?mode=ro',uri=True)
+assert not s.execute('select count(*) from execution').fetchone()[0]
+print('READY',flush=True)
+for i in range(1800):
+ rows=s.execute('select request,generation from execution').fetchall()
+ if len(rows)>=3:
+  print('PERSISTED',time.time(),rows,flush=True);break
+ time.sleep(.008)

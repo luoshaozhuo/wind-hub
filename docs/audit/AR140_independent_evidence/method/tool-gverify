@@ -1,0 +1,8 @@
+import grpc,os
+from contracts import industrial_gateway_pb2 as pb,industrial_gateway_pb2_grpc as rpc
+api=rpc.IndustrialGatewayServiceStub(grpc.insecure_channel('gateway-g2:53073'))
+for caller,gateway,request,digest,execution,generation in ROWS:
+ try:
+  a=api.GetSimulationExecutionResult(pb.SimulationExecutionQuery(gateway_id=gateway,request_id=request),timeout=3,metadata=(('authorization','Bearer '+os.environ['WIND_HUB_GATEWAY_COMMANDER_TOKEN']),))
+  print('LOOKUP',gateway,request,generation,a.state,a.execution_id==execution,a.request_id==request,a.error_code)
+ except grpc.RpcError as err:print('LOOKUP_ERROR',gateway,request,err.code())

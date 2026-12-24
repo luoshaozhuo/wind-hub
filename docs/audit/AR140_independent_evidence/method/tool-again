@@ -1,0 +1,17 @@
+import json,ast
+def safe(n):
+ rows=[json.loads(l) for l in (p/n).open()]
+ assert rows[-1]['kind']=='unresolved' and not any(rows[-1]['data'].values())
+ assert sum(x['kind']=='receipt' for x in rows)==45
+ cmd={i['command_id'] for r in rows if r['kind']=='control_execution' for i in r['data']['data']['items']}
+ assert cmd
+ print("INDEPENDENT",n,len(cmd))
+ assert 'STOP_CONFIRMED' in py('energy-manager',(d/'disarm').read_text())
+ audit=py('commander',(d/'auditempty').read_text())
+ ev=[json.loads(ast.literal_eval(l.split('windhub.commander.audit ',1)[1])) for l in audit.splitlines() if 'windhub.commander.audit b' in l]
+ assert cmd=={e['command_id'] for e in ev if e['command_id'] in cmd and e['event_type']=='COMPLETED' and e['outcome']=='CONFIRMED_SUCCESS'}
+ assert cmd=={e['command_id'] for e in ev if e['command_id'] in cmd and e['event_type']=='FEEDBACK' and e.get('feedback_state') in ('CONFIRMED','TIMEOUT')}
+ assert cmd=={e['command_id'] for e in ev if e['command_id'] in cmd and e['event_type']=='ACCEPTED'}
+ print("TERMINAL_ONLY",n,len(cmd))
+safe('agc')
+ag2=tool('energy-manager','agc','agc2',rev)

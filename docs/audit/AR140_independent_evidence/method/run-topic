@@ -1,0 +1,36 @@
+import asyncio
+from aiokafka import AIOKafkaProducer,AIOKafkaConsumer
+from aiokafka.admin import AIOKafkaAdminClient,NewTopic
+from sink_service.infrastructure.adapters.outbound.kafka_identity import topic_identity
+from sink_service.infrastructure.recovery_window import confirm_offset
+async def main():
+ s=['kafka:9092'];t='ar140-changing';v=b'lf3i61'
+ a=AIOKafkaAdminClient(bootstrap_servers=s);await a.start()
+ async def create():
+  await a.create_topics([NewTopic(t,1,1)])
+  p=AIOKafkaProducer(bootstrap_servers=s);await p.start()
+  try:
+   before=await topic_identity(p.client,t)
+   r=await p.send_and_wait(t,v,partition=0)
+   assert r.offset==0 and await topic_identity(p.client,t)==before
+   print('write',before,r.partition,r.offset)
+   return dict(topic=t,cluster_id=before[0],topic_id=before[1],partition=0,offset=0)
+  finally:await p.stop()
+ async def reject(m):
+  try:await confirm_offset(s,m,v)
+  except RuntimeError as exc:print('rejected',exc)
+  else:raise AssertionError
+ try:
+  m=await create();await confirm_offset(s,m,v);print('matched')
+  await reject(dict(m,cluster_id='other'))
+  await a.delete_topics([t]);await asyncio.sleep(1)
+  await reject(m)
+  n=await create();assert n['topic_id']!=m['topic_id']
+  await reject(m);await confirm_offset(s,n,v)
+  orig=AIOKafkaConsumer.getone
+  async def change(self,*args):
+   r=await orig(self,*args);await a.delete_topics([t]);await asyncio.sleep(1);await create();return r
+  AIOKafkaConsumer.getone=change
+  await reject(n)
+ finally:await a.close()
+asyncio.run(main())

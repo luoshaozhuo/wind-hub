@@ -1,0 +1,1 @@
+R5Stack(project='wind-hub-r5-e714e1df', nats='nats://127.0.0.1:54673', redis='127.0.0.1:36333', tdengine_rest='127.0.0.1:45269', kafka='127.0.0.1:34655', nats_monitor_port=41341)

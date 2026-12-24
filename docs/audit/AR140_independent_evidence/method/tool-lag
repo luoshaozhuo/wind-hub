@@ -1,0 +1,17 @@
+from aiokafka import AIOKafkaConsumer,TopicPartition
+import time,asyncio,sqlite3,json,datetime
+async def go():
+ c=AIOKafkaConsumer(bootstrap_servers='kafka:9092',group_id=None,enable_auto_commit=False)
+ await c.start()
+ db=sqlite3.connect('file:/var/lib/windhub/ee/ee.db?mode=ro',uri=True)
+ try:
+  for topic in ('windhub-evaluation','windhub-history'):
+   offsets=await c.end_offsets([TopicPartition(topic,i) for i in range(12)])
+   cp=dict(db.execute('select partition_id,next_offset from ee_checkpoint'))
+   for p,n in offsets.items():
+    if not n:continue
+    c.assign([p]);c.seek(p,n-1)
+    msg=await asyncio.wait_for(c.getone(),4); v=json.loads(msg.value)
+    print('LAG',time.time(),topic,p.partition,n,n-cp.get(p.partition,0) if topic.endswith('evaluation') else None,time.time()-datetime.datetime.fromisoformat(v['sample_time']).timestamp(),v['device_id'])
+ finally:await c.stop()
+asyncio.run(go())

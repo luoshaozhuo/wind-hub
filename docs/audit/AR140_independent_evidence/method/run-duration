@@ -1,0 +1,14 @@
+import json,collections,sys,os,pathlib
+d=pathlib.Path(os.environ['d'])
+for w in sys.argv[1:]:
+ p=d/(d/w).open().readline().split()[0]
+ t=round(float(next(x for x in (d/w).open() if x.startswith('BEGIN ')).split()[1])*1e9)
+ a=collections.defaultdict(list)
+ for l in (p/('restored2' if w!="Q2" else "restored2")).open():
+  if '"collector_timing"' not in l or '"read"' not in l:continue
+  x=json.loads(l);v=json.loads(x['value']['value_text'])
+  if t<=int(v['T02'])<t+600000000000:a[x['device_id'],v['mode']].append((v['duration_ns'],v['wake_ns'],v['skipped']))
+ with (d/'ev'/(w+'duration.tsv')).open('w') as out:
+  print('device mode n p99_read_ns max_read_ns max_wake_ns skipped'.replace(' ','\t'),file=out)
+  for k,b in sorted(a.items()):
+   r,s,n=zip(*sorted(b));print(*k,len(b),r[int(len(b)*.99)],max(r),max(s),sum(n),sep='\t',file=out)

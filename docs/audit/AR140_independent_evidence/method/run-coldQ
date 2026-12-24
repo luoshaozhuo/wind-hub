@@ -1,0 +1,25 @@
+set -e
+p=$d/ar14013c3d9bc
+n=copy140lf7
+test "$(docker inspect ar14013c3d9bc-tdengine-1 --format '{{.State.Running}}')" = false
+test -z "$(docker volume ls -q --filter name=$n)"
+docker volume create $n
+docker run --rm --network none -v ar14013c3d9bc_tdengine-data:/from:ro -v $n:/to busybox:latest sh -c 'cp -a /from/. /to && du -sh /from /to'
+docker network create --internal --subnet 10.241.147.0/24 $n
+i=$(docker run -d --name $n --hostname tdengine --memory 1536m --network $n --network-alias tdengine -v $n:/var/lib/taos -e TAOS_NUM_OF_CORES=2 -e MALLOC_ARENA_MAX=2 -e GOMAXPROCS=1 tdengine/tdengine:3.3.6.13)
+trap 'docker stop -t 30 $i; docker inspect --format "{{.State.ExitCode}} {{.State.OOMKilled}}" $i' EXIT
+export WIND_HUB_TDENGINE_USER=root
+export TDENGINE_PASSWORD=$(python -c "import ast;print(next(n.value.decode().split(':',1)[1] for n in ast.walk(ast.parse(open('tests/fixtures/services/r5_stack.py').read())) if isinstance(n,ast.Constant) and isinstance(n.value,bytes) and n.value.startswith(b'root:')))")
+sleep 9
+run(){ docker run -i --rm -e WIND_HUB_TDENGINE_USER -e TDENGINE_PASSWORD --network $n --entrypoint python ar140.lf3i61:runtime -; }
+run <$D/count
+run <$D/tdread >$p/restored2 &
+j=$!
+while kill -0 $j 2>/dev/null;do
+ a=$(docker exec $i head -1 /sys/fs/cgroup/memory.stat|cut -d' ' -f2)
+ echo "$a"
+ test "$a" -lt 1400000000
+ sleep 2
+done
+wait $j
+python -c "from tests.support.functional_snapshots import compare; from pathlib import Path as P;print(compare(P('$p/kread2'),P('$p/restored2')))"

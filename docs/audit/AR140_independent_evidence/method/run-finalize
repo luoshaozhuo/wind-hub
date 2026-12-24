@@ -1,0 +1,34 @@
+from pathlib import Path
+import os,json,re,csv,hashlib,collections,shutil
+d=Path(os.environ['d']);e=d/'ev';D=d/'tools';r=D/'raw';a=Path('docs/audit/AR130_independent_evidence')
+def tab(name,keys):
+ f=(e/name).open('w');w=csv.writer(f,delimiter='\t',lineterminator='\n');w.writerow(keys.split());return w.writerow
+clock=tab('clock.tsv','run samples wall_s mono_s raw_s jumps stalls gaps covered overlap')
+for w,file in [('pre',e/'pre.log'),('late',e/'late.log')]+[(w,r/('clock'+w)) for w in ('B2','A2','Q2')]:
+ if not file.exists() or not file.stat().st_size:continue
+ j=json.load(file.open());g=j.get('source_gaps',[])
+ clock([w,j['samples'],*[round(j[k+'_ns']/1e9,6) for k in ['wall','mono','raw']],len(j['jumps']),len(j['stalls']),len(g),sum(x['covered'] for x in g),sum(bool(x['overlap']) for x in g)])
+for name in ['carry.tsv','prior-open.tsv','legacy.tsv','issues.tsv','verdicts.txt','review.tsv','clock.tsv','sink_reconciliation.tsv']:
+ if (a/name).is_file():shutil.copyfile(a/name,e/('prior-'+name))
+shutil.copyfile(a/'verify_archive.py',e/'verify_archive.py')
+shutil.copyfile(D/'commands.tsv',e/'commands.tsv')
+dest=e/'method';dest.mkdir(exist_ok=True)
+for source,names in [(d,'Dockerfile ui k check persist negative.py topic epochs.py mixed.py vol slots duration sum den post pa pq pack.py nodes.py drain loc contrast restore restore3 coldA coldQ gold checkclock go doA resume faults runfaults restart sinkfaults history finalize'),(D,'map.py map7.py world runner runner7 dg dg_old infra normalF avc pair again physical physical2 agc_report.py reconcile.py auditdata.py webC webtest mode modes stop disarm history hist100 phase3 supplemental snap js journal lag ee tracejs taskprobe evidence eeweb.cjs late match3 jet g1route g1 kread tdread tdall count contrast unknown uprobe udetect uread gproof gverify basefault readonly inspectf kcheck jcheck freeze noWrite hg hm2 early restart secondFault freeze2 concile.py check memory.yaml')]:
+ for name in names.split():
+  if (source/name).is_file():shutil.copyfile(source/name,dest/(('run-' if source==d else 'tool-')+name))
+for s in ['physical','reconcile.py','bin/docker','gatebin/docker','limits.yaml']:
+ shutil.copyfile(d/s,dest/('run-'+s.replace('/','-')))
+for w in ['Q','Q2']:
+ for typ in ('grid','cycles'):
+  path=e/(w+typ+'.tsv')
+  if w=='Q' and path.is_file():path.rename(e/('initial-'+w+typ+'.tsv'))
+db=tab('storage.tsv','run window kafka storage missing extra conflicts')
+for w,f in [('B2','B2snap'),('B2_partial','drainedB2'),('A2','drainedA2'),('Q','drainedQ'),('Q2','snapshotsQ2')]:
+ if not (r/f).exists():continue
+ for line in (r/f).open():
+  if line.startswith('{'):
+   k,v=next(iter(json.loads(line).items()));db([w,k,*v.values()])
+import ast
+for w,name in [('B2','contrast'),('A2','coldA'),('Q2','coldQ')]:
+ for l in (e/name).read_text().splitlines():
+  if l.startswith("{'kafka'"):db([w,'cold1536',*ast.literal_eval(l).values()])

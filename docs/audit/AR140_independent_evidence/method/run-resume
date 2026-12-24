@@ -1,0 +1,8 @@
+set -e
+export PATH=$d/bin:$PATH
+test -z "$(docker ps -q --filter name=ar140)"
+python -m tests.support.functional_clock $e/A2.tsv --seconds 1470 >$e/A2clock &
+bash $d/go dcems A2
+bash $d/post A2 >$d/postA2 2>&1 &
+python $d/slots A2 &
+bash $d/faults

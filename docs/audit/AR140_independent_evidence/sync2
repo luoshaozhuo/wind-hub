@@ -1,0 +1,31 @@
+Reference ID    : 50484330 (PHC0)
+Stratum         : 1
+Ref time (UTC)  : Thu Dec 24 15:06:03 2026
+System time     : 0.076750301 seconds slow of NTP time
+Last offset     : -0.191835225 seconds
+RMS offset      : 0.238495290 seconds
+Frequency       : 36280.344 ppm fast
+Residual freq   : -10362.785 ppm
+Skew            : 932.547 ppm
+Root delay      : 0.000000001 seconds
+Root dispersion : 0.232593507 seconds
+Update interval : 8.0 seconds
+Leap status     : Normal
+Dec 24 22:34:03 boss chronyd[234]: Root distance of 185.125.190.122 (1.ntp.ubuntu.com) exceeds maxdistance of 3.000 seconds
+Dec 24 22:40:59 boss chronyd[234]: Forward time jump detected!
+Dec 24 22:40:59 boss chronyd[234]: Can't synchronise: no selectable sources (1 unreachable sources)
+Dec 24 22:43:22 boss chronyd[234]: Selected source 91.189.91.111 (ntp-bootstrap.ubuntu.com)
+Dec 24 22:43:22 boss chronyd[234]: System clock wrong by 1.306336 seconds
+Dec 24 22:43:22 boss chronyd[234]: Selected source 91.189.91.112 (3.ntp.ubuntu.com)
+Dec 24 22:44:33 boss chronyd[234]: Selected source 91.189.91.113 (4.ntp.ubuntu.com)
+Dec 24 22:50:24 boss chronyd[234]: Forward time jump detected!
+Dec 24 22:50:24 boss chronyd[234]: Can't synchronise: no selectable sources (0 unreachable sources)
+Dec 24 22:52:46 boss chronyd[234]: Selected source 91.189.91.113 (4.ntp.ubuntu.com)
+Dec 24 22:52:46 boss chronyd[234]: System clock wrong by 1.003991 seconds
+Dec 24 22:53:57 boss chronyd[234]: Selected source 91.189.91.111 (ntp-bootstrap.ubuntu.com)
+Dec 24 22:53:57 boss chronyd[234]: Selected source 91.189.91.113 (4.ntp.ubuntu.com)
+Dec 24 22:56:14 boss chronyd[234]: Selected source 91.189.91.112 (3.ntp.ubuntu.com)
+Dec 24 22:58:26 boss chronyd[234]: Detected falseticker 91.189.91.111 (ntp-bootstrap.ubuntu.com)
+Dec 24 22:59:32 boss chronyd[234]: Detected falseticker 91.189.91.113 (4.ntp.ubuntu.com)
+Dec 24 22:59:32 boss chronyd[234]: System clock wrong by -1.641347 seconds
+Dec 24 23:05:02 boss chronyd[234]: Selected source 91.189.91.113 (4.ntp.ubuntu.com)

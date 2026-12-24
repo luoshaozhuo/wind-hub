@@ -1,0 +1,23 @@
+set -e
+export n=ar140.lf3i61
+test -z "$(docker volume ls -q --filter name=$n)"
+docker network create --internal $n
+python - <<'PY'
+import os,yaml,secrets
+env=yaml.safe_load(open('deploy/compose.yaml'))['services']['kafka']['environment']
+env['CLUSTER_ID']=secrets.token_urlsafe(16)
+with open(os.environ['d']+'/env','w') as f:
+ for k,v in env.items():print(k,v,sep='=',file=f)
+PY
+bash $d/k
+sleep 9
+bash $d/check before >$e/kafka.before 2>&1
+docker stop -t30 "$n"
+docker run --rm --network none -v "$n:/data:ro" busybox:latest tar cf - /data >$d/cold.tar
+sha256sum $d/cold.tar
+docker rm "$n"
+bash $d/k
+sleep 9
+bash $d/check after >$e/kafka.after 2>&1
+python $d/negative.py >$e/negative
+docker exec "$n" bash -c 'cd /opt/kafka/bin; echo lf3i61-next|./kafka-console-producer.sh --bootstrap-server kafka:9092 --topic ar140; ./kafka-console-consumer.sh --bootstrap-server kafka:9092 --topic ar140 --group audit --max-messages 1 --timeout-ms 15000'

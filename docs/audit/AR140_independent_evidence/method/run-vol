@@ -1,0 +1,24 @@
+set -e
+r=ar1408f7b286e
+test "$(docker inspect $r-gateway-g2-1 --format '{{.State.Running}}')" = false
+vol=gw140lf3
+test -z "$(docker volume ls -q --filter name=$vol)"
+docker volume create $vol
+docker run --rm --network none -v $vol:/new busybox:latest chown 65532:65532 /new
+for phase in create check; do
+ docker run -i --rm --network none -v $vol:/new -v ${r}_gateway-executions:/prior:ro -v $d/$r/identity:/id:ro --entrypoint python ar140.lf3i61:runtime - "$phase" <<'PY'
+from industrial_gateway.infrastructure.execution_journal import provision,SQLiteExecutionJournal
+from pathlib import Path
+import sqlite3,sys
+ident=Path('/id').read_text()
+db=sqlite3.connect('file:/prior/execution.sqlite3?mode=ro',uri=True)
+assert db.execute('select identity from volume_identity').fetchall()==[(ident,)]
+print('original rows, distinct executions',db.execute('select count(*),count(distinct execution) from execution').fetchone())
+if sys.argv[1]=='create':
+ new=provision(Path('/new'));assert new!=ident
+ SQLiteExecutionJournal(Path('/new'),new)
+try:SQLiteExecutionJournal(Path('/new'),ident)
+except ValueError as exc:print('new volume refused',exc)
+else:raise AssertionError
+PY
+done

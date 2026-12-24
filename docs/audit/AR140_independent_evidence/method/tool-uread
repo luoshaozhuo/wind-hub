@@ -1,0 +1,12 @@
+from pathlib import Path
+import sqlite3
+for f in Path('/app/data/commander').rglob('*'):
+ if not f.is_file():continue
+ with f.open('rb') as a:
+  if not a.read(16).startswith(b'SQLite format'):continue
+ with sqlite3.connect(f.as_uri()+'?mode=ro',uri=True) as db:
+  tables=[t for t, in db.execute("SELECT name FROM sqlite_master WHERE type='table'")]
+  if 'command_events' in tables:
+   print('REPOSITORY',f)
+   for row in db.execute("select command_id,device_id,request_id,event_kind,state,io_settled,at_ms from command_events order by at_ms"):print('EVENT',*row)
+   print('BLOCKS',db.execute("select * from recovery_blocks").fetchall())

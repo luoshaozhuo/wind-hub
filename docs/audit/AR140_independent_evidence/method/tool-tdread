@@ -1,0 +1,9 @@
+import hashlib,os,taosws
+from storage_service.infrastructure.adapters.outbound.control_trace import _TAGS,_COLUMNS,_record
+from google.protobuf.json_format import MessageToJson
+db=taosws.connect(user=os.environ['WIND_HUB_TDENGINE_USER'],password=os.environ['TDENGINE_PASSWORD'],host='tdengine',port=6041,read_timeout='5')
+table='wh_ctl_'+hashlib.sha256(b'storage-main').hexdigest()[:24]+'.control_trace'
+for stage in sorted({name for name, in db.query(f"SELECT DISTINCT stage FROM {table}")}):
+ assert stage.replace('_','').isalnum()
+ for row in db.query(f"SELECT {','.join((*_TAGS,*_COLUMNS))},digest FROM {table} WHERE farm_id='simulation' and stage='{stage}'"):
+  print(MessageToJson(_record(row),indent=None,preserving_proto_field_name=True))

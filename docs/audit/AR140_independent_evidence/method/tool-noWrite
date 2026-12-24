@@ -1,0 +1,43 @@
+exec((d/'basefault').read_text(),globals())
+exec((d/'readonly').read_text(),globals())
+try:
+ time.sleep(10);checkready();observe()
+ capturek('before')
+
+ sink=ids['sink'];kafka=ids['kafka'];coll=ids['collector-reliable']
+ print('DISPOSABLE_TEST',1,time.time())
+ assert stop('collector-reliable')==0
+ boundary=drain()
+ stop('kafka')
+ assert call('inspect','--format','{{.State.Status}}',kafka)=='exited'
+ assert boundary==drain()
+ print('BROKER_OFFLINE_BEFORE_SOURCE',time.time(),boundary)
+ start('collector-reliable')
+ for _ in range(20):
+  seq,a=jetstate()
+  if seq>boundary and any(v>0 for u,v,i in a.values()):break
+  time.sleep(.4)
+ assert seq>boundary and any(v>0 for u,v,i in a.values())
+ call('top',sink,'-eo','pid,ppid,comm,nlwp')
+ (p/'retain').touch()
+ def evidence():
+  for n in (2,14,2):
+   time.sleep(n);print("INFLIGHT",time.time())
+   call('top',sink,'-eo','pid,ppid,comm,nlwp',check=False)
+   call('exec',sink,'sh','-c','for f in /app/data/sink/fences/*.pending.json;do test -f "$f" && sha256sum <"$f";done',check=False)
+ thread=threading.Thread(target=evidence,daemon=True);thread.start()
+ rc=stop('sink')
+ thread.join()
+ logs('sink');print('SINK_RC',rc)
+ if rc==0:
+  pass;start('kafka');time.sleep(8);start('sink');time.sleep(10);checkready();raise SystemExit
+ assert rc==1
+ assert stop('collector-reliable')==0
+ end,a=jetstate()
+ assert call('inspect','--format','{{.State.Status}}',kafka)=='exited'
+ m=json.loads(call('inspect','--format','{{json .Mounts}}',sink))
+ vol,=[v for v in m if v['Destination']=='/app/data/sink']
+ assert vol['Name']==run+'_sink-data' and vol['Source']=='/var/lib/docker/volumes/'+vol['Name']+'/_data'
+ snapshot();capturej()
+ print('HELD_FOR_APPROVAL',time.time())
+finally:pre('stop')

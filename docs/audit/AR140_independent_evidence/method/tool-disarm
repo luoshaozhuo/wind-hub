@@ -1,0 +1,7 @@
+import os,grpc,uuid
+from contracts import energy_manager_pb2 as em,energy_manager_pb2_grpc as rpc
+q=em.SetControlEnabledRequest(request_id=uuid.uuid4().hex,scope=em.CONTROL_SCOPE_SERVICE,enabled=False)
+print('STOP_INTENT',q.request_id)
+a=rpc.EnergyManagerServiceStub(grpc.insecure_channel('127.0.0.1:50061')).SetControlEnabled(q,metadata=(('authorization','Bearer '+os.environ['WIND_HUB_ENERGY_MANAGER_CONTROL_TOKEN']),),timeout=3)
+assert a.request_id==q.request_id and a.accepted and not a.effective_enabled
+print('STOP_CONFIRMED',a)

@@ -1,0 +1,12 @@
+from tests.cross_module import test_functional_worlds as t
+from pathlib import Path
+import tempfile,inspect,json
+source=inspect.getsource(t.test_rated_wind_transient_and_protection)
+source=source[source.index('def test_'):].replace('1200','3600').replace('        engine.advance(0.05, step)','''        engine.advance(0.05, step)
+        if step in (1,2381,2382,2383,8721,8722,8723,12000,24000,36000,36001,36002):
+            p=sum(engine.last[name]["active_power"] for name,_ in turbines)
+            g=engine.last["GRID_SIM01"]["active_power"]
+            print(mode,step,p,g,g-p,[(name,m.omega,m.fault) for name,m in turbines],flush=True)''')
+exec(source,vars(t))
+for mode in (1,2):
+ with tempfile.TemporaryDirectory() as root:t.test_rated_wind_transient_and_protection(Path(root),mode)

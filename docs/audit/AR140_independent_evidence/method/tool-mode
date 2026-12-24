@@ -1,0 +1,13 @@
+import grpc,os,time,uuid
+from contracts import data_generator_pb2 as p,data_generator_pb2_grpc as g,common_pb2 as c
+api=g.DataGeneratorServiceStub(grpc.insecure_channel('127.0.0.1:53061'))
+def m(role):return (('authorization','Bearer '+os.environ['WIND_HUB_GENERATOR_'+role+'_TOKEN']),)
+for dev in api.ListDevices(p.ListDevicesRequest(),metadata=m('CLI'),timeout=5).devices:
+ if not dev.device_id.startswith('WTG') or not dev.generation_id:continue
+ print(dev)
+ req=p.UpdateVariablesRequest(generation_id=dev.generation_id,device_id=dev.device_id,request_id=str(uuid.uuid4()),values=[p.VariableUpdate(point_id=k,value=c.ScalarValue(sint64_value=1)) for k in ('control_mode','remote_control_enabled')])
+ for role in ['CLI','GATEWAY']:
+  try:
+   print(role,api.UpdateVariables(req,metadata=m(role),timeout=5));time.sleep(.3)
+   print(api.GetInputExecution(p.GetInputExecutionRequest(generation_id=dev.generation_id,request_id=req.request_id),metadata=m(role),timeout=5))
+  except grpc.RpcError as err:print(role,err.code(),err.details())

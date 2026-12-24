@@ -1,0 +1,11 @@
+import datetime
+L=int(begin)+1;R=int(begin)+107
+rows=py('energy-evaluator',f"""import sqlite3
+s=sqlite3.connect('file:/var/lib/windhub/ee/ee.db?mode=ro',uri=True)
+s.backup(sqlite3.connect('/tmp/pre-web.db'))
+for row in s.execute('select object_id,start_us,end_us,sample_count from ee_event where start_us>=? and start_us<? and sample_count>0',({L}*1000000,{R}*1000000)):print("REAL",*row)""")
+if 'REAL ' in rows:
+ call('cp',ids['energy-evaluator']+':/tmp/pre-web.db',str(p/'pre-web.db'))
+ (p/'range').write_text(' '.join(time.strftime('%Y-%m-%dT%H:%M:%S.000Z',time.gmtime(t)) for t in (L,R)))
+action("webC")
+script('evidence','energy-evaluator')

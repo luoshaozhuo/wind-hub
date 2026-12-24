@@ -1,0 +1,8 @@
+import socket,struct,time
+for i in range(4):
+ for port in (15021,15022,15023):
+  with socket.create_connection(('192.168.56.10',port),timeout=2) as s:
+   req=struct.pack('>HHHBBHH',i,0,6,1,3,41509,2);s.sendall(req)
+   f=s.makefile('rb');h=f.read(7);n=struct.unpack('>H',h[4:6])[0];v=f.read(n-1)
+   print('G1',time.time(),port,req.hex(),h.hex(),v.hex(),struct.unpack('>f',v[2:])[0] if v[:2]==b'\x03\x04' else 'exception')
+ time.sleep(.3)

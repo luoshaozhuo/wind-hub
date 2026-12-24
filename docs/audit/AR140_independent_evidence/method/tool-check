@@ -1,0 +1,8 @@
+record(){
+ local name=$1 start=$(date +%s)
+ shift
+ "$@" >$D/raw/$name 2>&1
+ local rc=$?
+ echo -e "$start\t$(date +%s)\t$rc\t$name\t$*" >>$D/commands.tsv
+}
+export PYTHONPATH=$PWD/src:$PWD

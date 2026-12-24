@@ -1,0 +1,107 @@
+key	AR130	AR140	evidence
+SOURCE_SHA_VERIFIED	PASS	PASS	versions.tsv fixes.tsv review.tsv
+FROZEN_ACCEPTANCE_UNCHANGED	PASS	PASS	versions.tsv fixes.tsv review.tsv
+STATIC_CHECK	PASS	PARTIAL	nodes.tsv issues.tsv gate/raw/*Gold
+ARCHITECTURE_CONTRACT	PASS	PASS	nodes.tsv issues.tsv gate/raw/*Gold
+DESIGN_COMPLIANCE	PARTIAL	PARTIAL	anchors.tsv prior-carry.tsv
+MODULE_FUNCTIONAL_ACCEPTANCE	PARTIAL	PARTIAL	anchors.tsv prior-carry.tsv
+KAFKA_PERSISTENCE	PASS_WITH_LIMITATIONS	PASS	persist negative topic epochs2 D/run.log
+KAFKA_CONTAINER_RECREATION	PASS_WITH_LIMITATIONS	PASS	persist negative topic epochs2 D/run.log
+KAFKA_RESTART_RECOVERY	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	persist negative topic epochs2 D/run.log
+DCEMS_EE_BUSINESS_CLOSED_LOOP	BLOCKED	BLOCKED	probe28 engine vendor.log A2/run.log
+EM_EE_BUSINESS_CLOSED_LOOP	PARTIAL	FAIL	tracking.tsv feedbackB2 feedbackQ2
+DCEMS_EE_600S	BLOCKED	BLOCKED	probe28 engine vendor.log A2/run.log
+EM_EE_600S	FAIL	FAIL	tracking.tsv feedbackB2 feedbackQ2
+COLLECTION_10HZ	FAIL	FAIL	clock.tsv *points.tsv *slots.tsv *duration.tsv
+SAMPLE_DATA_QUALITY	FAIL	PARTIAL	clock.tsv *points.tsv *slots.tsv *duration.tsv
+RELIABLE_DELIVERY	PARTIAL	PARTIAL	sink_reconciliation.tsv N H M2 R
+SINK_MATCHED_RECOVERY	BLOCKED	BLOCKED	sink_reconciliation.tsv N H M2 R
+SINK_NOT_WRITTEN_RECOVERY	BLOCKED	BLOCKED	sink_reconciliation.tsv N H M2 R
+SINK_MIXED_RECOVERY	BLOCKED	BLOCKED	sink_reconciliation.tsv N H M2 R
+SINK_PARTIAL_SETTLEMENT	PARTIAL	PARTIAL	sink_reconciliation.tsv N H M2 R
+SINK_RECOVERY_LEDGER	PARTIAL	PARTIAL	sink_reconciliation.tsv N H M2 R
+SINK_RESTART_RECOVERY	PARTIAL	BLOCKED	sink_reconciliation.tsv N H M2 R
+COMMANDER_CONTROL_SAFETY	PARTIAL	PARTIAL	U full vol feedbackB2 feedbackQ2
+COMMANDER_UNKNOWN_IO_SETTLEMENT	PASS_WITH_LIMITATIONS	PARTIAL	U full vol feedbackB2 feedbackQ2
+GATEWAY_EXECUTION_PERSISTENCE	PARTIAL	PARTIAL	U full vol feedbackB2 feedbackQ2
+GATEWAY_VOLUME_IDENTITY	PARTIAL	PARTIAL	U full vol feedbackB2 feedbackQ2
+PHYSICAL_EXECUTION_COUNT	PARTIAL	PARTIAL	U full vol feedbackB2 feedbackQ2
+EM_SEND_ERROR	INCONCLUSIVE	INCONCLUSIVE	tracking.tsv feedbackB2 feedbackQ2
+EM_CANDIDATE_SUPERSESSION	PASS_WITH_LIMITATIONS	INCONCLUSIVE	tracking.tsv feedbackB2 feedbackQ2
+EM_AGC	PARTIAL	PARTIAL	tracking.tsv feedbackB2 feedbackQ2
+EM_AGC_TRACKING	INCONCLUSIVE	FAIL	tracking.tsv feedbackB2 feedbackQ2
+EM_AVC	BLOCKED	PARTIAL	tracking.tsv feedbackB2 feedbackQ2
+DCEMS_CONTROL	BLOCKED	BLOCKED	probe28 engine vendor.log A2/run.log
+TRACE_NON_BLOCKING	PASS_WITH_LIMITATIONS	PARTIAL	storage.tsv modes.tsv qCold chainB2
+TRACE_DISCONNECT_DROP	PASS_WITH_LIMITATIONS	INCONCLUSIVE	storage.tsv modes.tsv qCold chainB2
+TRACE_NO_REPLAY	PASS_WITH_LIMITATIONS	INCONCLUSIVE	storage.tsv modes.tsv qCold chainB2
+TRACE_BATCH_COALESCING	PASS_WITH_LIMITATIONS	INCONCLUSIVE	storage.tsv modes.tsv qCold chainB2
+TRACE_VOLUME	PARTIAL	PARTIAL	storage.tsv modes.tsv qCold chainB2
+TRACE_STORAGE_PERSISTENCE	PARTIAL	FAIL	storage.tsv modes.tsv qCold chainB2
+TRACE_INPUT_CORRELATION	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	storage.tsv modes.tsv qCold chainB2
+TRACE_END_TO_END_CORRELATION	PARTIAL	PARTIAL	storage.tsv modes.tsv qCold chainB2
+TRACE_PHYSICAL_RESPONSE	PARTIAL	PARTIAL	storage.tsv modes.tsv qCold chainB2
+EE_ONLINE_EVALUATION	PARTIAL	PARTIAL	A2 B2 gate/raw/pwreal
+EE_HISTORY_RECALCULATION	FAIL	FAIL	A2 B2 gate/raw/pwreal
+EE_ONLINE_HISTORY_ISOLATION	PARTIAL	PARTIAL	A2 B2 gate/raw/pwreal
+EE_HISTORY_ATTRIBUTION	PARTIAL	PARTIAL	A2 B2 gate/raw/pwreal
+TDENGINE_RECOVERY	PARTIAL	PARTIAL	storage.tsv modes.tsv qCold chainB2
+CONTROL_ARCHIVE_RECONCILIATION	PARTIAL	PARTIAL	storage.tsv modes.tsv qCold chainB2
+CLI_FUNCTIONAL_ACCEPTANCE	PARTIAL	PARTIAL	A2 B2 gate/raw/pwreal
+WEB_REAL_BUSINESS_OPERATIONS	PARTIAL	PARTIAL	A2 B2 gate/raw/pwreal
+CONFIGURATION_PUBLISH	NOT_RUN	BLOCKED	A2 B2 gate/raw/pwreal
+CONTROL_SAFETY	PARTIAL	PARTIAL	U full vol feedbackB2 feedbackQ2
+AUTHORIZATION_ISOLATION	PARTIAL	PARTIAL	A2 B2 gate/raw/pwreal
+DATA_CONSISTENCY	PARTIAL	PARTIAL	nodes.tsv issues.tsv gate/raw/*Gold
+FAULT_RECOVERY	PARTIAL	PARTIAL	nodes.tsv issues.tsv gate/raw/*Gold
+GRACEFUL_SHUTDOWN	PARTIAL	PARTIAL	peaks.tsv shutdown.tsv
+OOM_EVENTS	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	peaks.tsv shutdown.tsv
+MEMORY_LEAK_CHECK	INCONCLUSIVE	INCONCLUSIVE	peaks.tsv shutdown.tsv
+DEFERRED_PERFORMANCE_ITEMS	DEFERRED	DEFERRED	nodes.tsv issues.tsv gate/raw/*Gold
+REMAINING_PRODUCTION_DEFECTS	INCONCLUSIVE	INCONCLUSIVE	nodes.tsv issues.tsv gate/raw/*Gold
+REMAINING_TEST_DEFECTS	INCONCLUSIVE	PARTIAL	nodes.tsv issues.tsv gate/raw/*Gold
+REMAINING_FIXTURE_DEFECTS	PARTIAL	PARTIAL	nodes.tsv issues.tsv gate/raw/*Gold
+ENVIRONMENT_BLOCKERS	BLOCKED	BLOCKED	nodes.tsv issues.tsv gate/raw/*Gold
+INT_GATE	BLOCKED	BLOCKED	nodes.tsv issues.tsv gate/raw/*Gold
+D12_GATE	BLOCKED	BLOCKED	nodes.tsv issues.tsv gate/raw/*Gold
+INDEPENDENT_APPROVAL	BLOCKED	BLOCKED	nodes.tsv issues.tsv gate/raw/*Gold
+FUNCTIONAL_READY	FAIL	FAIL	nodes.tsv issues.tsv gate/raw/*Gold
+SYSTEM_GATE	FAIL	FAIL	nodes.tsv issues.tsv gate/raw/*Gold
+RELEASE_GATE	FAIL	FAIL	nodes.tsv issues.tsv gate/raw/*Gold
+PRODUCTION_READY	FAIL	FAIL	nodes.tsv issues.tsv gate/raw/*Gold
+READY_FOR_PHASE_7	FAIL	FAIL	nodes.tsv issues.tsv gate/raw/*Gold
+SOURCE_DIFF_VERIFIED	-	PASS	versions.tsv fixes.tsv review.tsv
+TEST_COLLECTION	-	PASS	nodes.tsv issues.tsv gate/raw/*Gold
+ENVIRONMENT_READY	-	BLOCKED	nodes.tsv issues.tsv gate/raw/*Gold
+HOST_CLOCK_STABILITY	-	FAIL	clock.tsv *points.tsv *slots.tsv *duration.tsv
+KAFKA_TOPIC_GENERATION	-	PARTIAL	persist negative topic epochs2 D/run.log
+KAFKA_SAME_NAME_RECREATION	-	PASS_WITH_LIMITATIONS	persist negative topic epochs2 D/run.log
+SINK_RELIABLE_DELIVERY	-	PARTIAL	sink_reconciliation.tsv N H M2 R
+SINK_RECOVERY_APPROVAL	-	BLOCKED	sink_reconciliation.tsv N H M2 R
+SINK_RECOVERY_RESTART	-	BLOCKED	sink_reconciliation.tsv N H M2 R
+PHYSICAL_MODEL_CORRECTNESS	-	PARTIAL	physical *physics.tsv
+PHYSICAL_MODEL_LONG_RUN	-	PASS_WITH_LIMITATIONS	physical *physics.tsv
+OVERSPEED_PROTECTION	-	PASS	physical *physics.tsv
+THREE_TURBINE_GRID_AGGREGATION	-	PASS_WITH_LIMITATIONS	physical *physics.tsv
+COMMANDER_FEEDBACK	-	FAIL	U full vol feedbackB2 feedbackQ2
+COMMANDER_UNKNOWN_SETTLEMENT	-	PARTIAL	U full vol feedbackB2 feedbackQ2
+COMMANDER_CRASH_RECOVERY	-	PARTIAL	U full vol feedbackB2 feedbackQ2
+COMMANDER_VOLUME_REPLACEMENT	-	PARTIAL	U full vol feedbackB2 feedbackQ2
+EM_AVC_TRACKING	-	PARTIAL	tracking.tsv feedbackB2 feedbackQ2
+EM_TARGET_RENEWAL	-	FAIL	tracking.tsv feedbackB2 feedbackQ2
+DCEMS_LICENSE	-	BLOCKED	probe28 engine vendor.log A2/run.log
+DCEMS_LOGIN	-	BLOCKED	probe28 engine vendor.log A2/run.log
+DCEMS_MANUAL_CONTROL	-	BLOCKED	probe28 engine vendor.log A2/run.log
+DCEMS_AUTOMATIC_CONTROL	-	BLOCKED	probe28 engine vendor.log A2/run.log
+DCEMS_CONTROL_FEEDBACK	-	BLOCKED	probe28 engine vendor.log A2/run.log
+EE_ONLINE	-	PARTIAL	A2 B2 gate/raw/pwreal
+EE_HISTORY_OPERATIONS	-	FAIL	A2 B2 gate/raw/pwreal
+TRACE_COMMAND_CORRELATION	-	PARTIAL	storage.tsv modes.tsv qCold chainB2
+TRACE_REALTIME_ARCHIVE	-	FAIL	storage.tsv modes.tsv qCold chainB2
+TRACE_FINAL_RECONCILIATION	-	PARTIAL	storage.tsv modes.tsv qCold chainB2
+STORAGE_RECOVERY	-	PARTIAL	storage.tsv modes.tsv qCold chainB2
+WEB_REAL_BACKEND	-	PARTIAL	A2 B2 gate/raw/pwreal
+WEB_CONFIGURATION_PUBLISH	-	BLOCKED	A2 B2 gate/raw/pwreal
+CLI_WEB_CONSISTENCY	-	PARTIAL	A2 B2 gate/raw/pwreal
+RESOURCE_STABILITY	-	FAIL	peaks.tsv shutdown.tsv
+E2E_GATE	-	BLOCKED	nodes.tsv issues.tsv gate/raw/*Gold

@@ -1,0 +1,10 @@
+history("""query()
+right-=36
+q=[submit(dev,left,right,'replace') for _ in range(12)]
+for x in q:
+ if x:rpc('GetOperation',x.key)
+if q[1]:
+ for role in ['DELETE','REPLAY','REPLAY']:rpc('CancelOperation',q[1].key,role)
+for x in q[2:]:
+ if x:rpc('CancelOperation',x.key,'REPLAY')
+wait(q[0]);query()""")

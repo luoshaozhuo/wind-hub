@@ -1,0 +1,8 @@
+import grpc,os
+from contracts import data_generator_pb2 as p,data_generator_pb2_grpc as g
+m=(('authorization','Bearer '+os.environ['WIND_HUB_GENERATOR_CLI_TOKEN']),)
+api=g.DataGeneratorServiceStub(grpc.insecure_channel('127.0.0.1:53061'))
+for x in api.ListScenarios(p.ListScenariosRequest(),metadata=m,timeout=5).scenarios:
+ print(x.scenario_id,x.device_ids)
+ if set(x.device_ids)=={'WTG_SIM01','GRID_SIM01','WTG_ADS_SIM','WTG_I104_SIM'}:
+  print(api.StartGeneration(p.StartGenerationRequest(scenario_id=x.scenario_id),metadata=m,timeout=15))

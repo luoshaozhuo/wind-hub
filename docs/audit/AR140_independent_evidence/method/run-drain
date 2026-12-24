@@ -1,0 +1,21 @@
+set -e
+read r scene < "$d/$1"
+p=$d/$r
+n=$(awk '/^END /{print $2}' $p/kread)
+test "$n" -gt 0
+for j in {1..65};do
+ date +%s
+ out=$(docker exec -i $r-storage-1 python - <$D/count)
+ echo "$out"
+ count=$(echo "$out"|python -c 'import ast,sys;print(sum(n for k,n in ast.literal_eval(sys.stdin.read()) if k.endswith("_timing")))')
+ if [ "$count" -ge "$n" ];then
+ docker exec -i $r-energy-evaluator-1 python - <$D/kread >$p/kfinal &
+ pid=$!
+ docker exec -i $r-storage-1 python - <$D/tdread >$p/tfinal
+ wait $pid
+ date +%s
+ exit 0
+ fi
+ sleep 6
+done
+exit 1

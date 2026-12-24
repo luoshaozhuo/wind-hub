@@ -1,0 +1,39 @@
+exec((d/'basefault').read_text(),globals())
+exec((d/'gproof').read_text().split('assert ag.poll()')[0],globals())
+(p/'retain').touch()
+try:
+ time.sleep(6);checkready();status('energy-manager')
+ sp.run(['bash',str(d/'modes'),run])
+ ctrl=Path('tests/support/functional_agc.py').read_text().split('def record(')[0]+(d/'uprobe').read_text()
+ sk=ids['gateway-g2']
+ with open(d/'udetect','rb') as f:
+  detector=sp.Popen(['docker','exec','-i',sk,'python','-u','-'],stdin=f,stdout=sp.PIPE,text=True)
+ assert detector.stdout.readline().strip()=='READY'
+ with open(p/'once','wb') as f:
+  driver=sp.Popen(['docker','exec','-i',ids['energy-manager'],'python','-u','-'],stdin=sp.PIPE,stdout=f,stderr=f)
+  driver.stdin.write(ctrl.encode());driver.stdin.close()
+  msg=detector.stdout.readline().strip(); print('DETECTED',time.time(),msg)
+  if msg.startswith('PERSISTED'):
+   call('pause',sk)
+   try:
+    time.sleep(3)
+    py('energy-manager',(d/'disarm').read_text());script('uread','commander')
+    time.sleep(3)
+   finally:call('unpause',sk)
+  print('DRIVER',driver.wait(timeout=10))
+ stop('energy-manager')
+ pre('stop')
+ time.sleep(3);script('uread','commander');script('auditempty','commander')
+ rows=gv();read_g(rows,'late')
+ cmd={}
+ for line in (p/'commander.stream').open():
+  pass
+ for _,g,r,*rest in rows:cmd[r]={'ads':'WTG_ADS_SIM','i104':'WTG_I104_SIM','sim01':'WTG_SIM01'}[g.split('-')[-1]]
+ exec('body='+(d/'physical').read_text().split('body=',1)[1],globals())
+ rc=stop('commander');print('BEFORE_RESTART',rc);logs('commander')
+ start('commander');time.sleep(7);status('commander');script('uread','commander')
+ assert gv()==rows
+ read_g(rows,'after_restart');script('uread','commander')
+ print('AFTER_RESTART',stop('commander'))
+finally:
+ if call('inspect','--format','{{.State.Running}}',ids['energy-manager'],show=False)=='true':stop('energy-manager')

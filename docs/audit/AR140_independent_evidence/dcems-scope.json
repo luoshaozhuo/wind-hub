@@ -1,0 +1,29 @@
+{
+  "farm": "simulation",
+  "simulation_only": true,
+  "config_hash": "a9338b3367e8a097ffafea8018816be0982aecbdb499e680b3150e351b83b592",
+  "catalog_sha256": "7e443fe1d33f6a59d212f9bf442beccaa0570257b73c5fa6358a4c0a8824f998",
+  "targets": [
+    {
+      "vendor_device": "d10001",
+      "gateway": "gateway-g1",
+      "port": 15021,
+      "gateway_device": "DCEMS_G1_MODBUS",
+      "simulated_device": "WTG_SIM01"
+    },
+    {
+      "vendor_device": "d10002",
+      "gateway": "gateway-g1",
+      "port": 15022,
+      "gateway_device": "DCEMS_G1_IEC104",
+      "simulated_device": "WTG_I104_SIM"
+    },
+    {
+      "vendor_device": "d10003",
+      "gateway": "gateway-g1",
+      "port": 15023,
+      "gateway_device": "DCEMS_G1_ADS",
+      "simulated_device": "WTG_ADS_SIM"
+    }
+  ]
+}

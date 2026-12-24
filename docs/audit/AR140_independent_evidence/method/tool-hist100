@@ -1,0 +1,10 @@
+history("""query()
+right=left+110
+submit(dev,left,right,'delete','QUERY')
+wait(submit(dev[:1],left+4,right,repeat=True))
+wait(submit(dev,left+4,right))
+wait(submit([],left+4,right))
+query()""")
+action("phase3")
+script("evidence","energy-evaluator")
+script("late","energy-evaluator")

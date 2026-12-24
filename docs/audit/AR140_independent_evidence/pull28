@@ -1,0 +1,68 @@
+28-dind-rootless: Pulling from library/docker
+e55df6efe515: Pulling fs layer
+c7d9ebd9203d: Pulling fs layer
+1f6a1326ae66: Pulling fs layer
+6b86625da147: Pulling fs layer
+2d35ebdb57d9: Pulling fs layer
+2c347b7f6c48: Pulling fs layer
+88b76901d48d: Pulling fs layer
+a7e375cdf889: Pulling fs layer
+2cdc9941f5a5: Pulling fs layer
+63e74fe976f8: Pulling fs layer
+527702f14b57: Pulling fs layer
+06e978cb7cb4: Pulling fs layer
+9c9790497479: Pulling fs layer
+5a6caf83dbb5: Pulling fs layer
+877e0fda86db: Pulling fs layer
+5b0d9c7cba2a: Pulling fs layer
+50f66644ced2: Pulling fs layer
+4f4fb700ef54: Pulling fs layer
+a2f216dbdd12: Pulling fs layer
+f87ff41b3afe: Pulling fs layer
+094f5b5ee160: Pulling fs layer
+4f4fb700ef54: Already exists
+a7e375cdf889: Download complete
+1f6a1326ae66: Download complete
+094f5b5ee160: Download complete
+88b76901d48d: Download complete
+5a6caf83dbb5: Download complete
+2c347b7f6c48: Download complete
+f87ff41b3afe: Download complete
+527702f14b57: Download complete
+be8f8d18f9e1: Download complete
+a2f216dbdd12: Download complete
+2d35ebdb57d9: Download complete
+2d35ebdb57d9: Pull complete
+e55df6efe515: Download complete
+877e0fda86db: Download complete
+2cdc9941f5a5: Download complete
+63e74fe976f8: Download complete
+9c9790497479: Download complete
+50f66644ced2: Download complete
+6b86625da147: Download complete
+c7d9ebd9203d: Download complete
+06e978cb7cb4: Download complete
+5b0d9c7cba2a: Download complete
+5b0d9c7cba2a: Pull complete
+4f4fb700ef54: Pull complete
+f87ff41b3afe: Pull complete
+c7d9ebd9203d: Pull complete
+9c9790497479: Pull complete
+6b86625da147: Pull complete
+1f6a1326ae66: Pull complete
+a7e375cdf889: Pull complete
+88b76901d48d: Pull complete
+06e978cb7cb4: Pull complete
+2c347b7f6c48: Pull complete
+527702f14b57: Pull complete
+50f66644ced2: Pull complete
+877e0fda86db: Pull complete
+094f5b5ee160: Pull complete
+2cdc9941f5a5: Pull complete
+5a6caf83dbb5: Pull complete
+a2f216dbdd12: Pull complete
+e55df6efe515: Pull complete
+63e74fe976f8: Pull complete
+Digest: sha256:7c3e797187e43738220462658f4586572cbd3bf009f728b21e34d9c5c06ce431
+Status: Downloaded newer image for docker:28-dind-rootless
+docker.io/library/docker:28-dind-rootless

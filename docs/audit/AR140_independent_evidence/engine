@@ -1,0 +1,166 @@
+crw-rw---- 1 root kvm 10, 232 Dec 21 22:01 /dev/kvm
+uid=1000(luosh) gid=1000(luosh) groups=1000(luosh),4(adm),24(cdrom),27(sudo),30(dip),46(plugdev),100(users),1001(docker)
+         0       1000          1
+default
+desktop-linux
+windhub-int-vendor-20261217rq35b-dc-ems-server-1
+windhub-int-vendor-20261217rq35b-dc-ems-db-1
+windhub-int-vendor-20261217rq35-dc-ems-server-1
+windhub-int-vendor-20261217rq35-dc-ems-db-1
+windhub-int-vendor-20261216rgpass-dc-ems-server-1
+windhub-int-vendor-20261216rgpass-dc-ems-db-1
+windhub-int-vendor-20261216rgfull-dc-ems-server-1
+windhub-int-vendor-20261216rgfull-dc-ems-db-1
+windhub-int-vendor-20261216rgfinal-dc-ems-server-1
+windhub-int-vendor-20261216rgfinal-dc-ems-db-1
+windhub-d12-dcems-20261216rq34ctrl07-dc-ems-server-1
+windhub-d12-dcems-20261216rq34ctrl07-dc-ems-db-1
+windhub-d12-dcems-20261216rq34ctrl01-dc-ems-server-1
+windhub-d12-dcems-20261216rq34ctrl01-dc-ems-db-1
+windhub-d12-dcems-20261216rq33ctrl07b-dc-ems-server-1
+windhub-d12-dcems-20261216rq33ctrl07b-dc-ems-db-1
+windhub-d12-dcems-20261216rq33ctrl08-dc-ems-server-1
+windhub-d12-dcems-20261216rq33ctrl08-dc-ems-db-1
+windhub-d12-dcems-20261216rq33ctrl07-dc-ems-server-1
+windhub-d12-dcems-20261216rq33ctrl07-dc-ems-db-1
+windhub-d12-dcems-20261216rq33ctrl-dc-ems-server-1
+windhub-d12-dcems-20261216rq33ctrl-dc-ems-db-1
+windhub-d12-dcems-20261216rq33dcemsserver-dc-ems-server-1
+windhub-d12-dcems-20261216rq33dcemsserver-dc-ems-db-1
+windhub-d12-dcems-20261216rq33nats-dc-ems-server-1
+windhub-d12-dcems-20261216rq33nats-dc-ems-db-1
+windhub-d12-dcems-20261216rq32ctrl08-dc-ems-server-1
+windhub-d12-dcems-20261216rq32ctrl08-dc-ems-db-1
+windhub-d12-dcems-20261216rq31ctrl08-dc-ems-server-1
+windhub-d12-dcems-20261216rq31ctrl08-dc-ems-db-1
+windhub-d12-dcems-20261216rq31ctrl07-dc-ems-server-1
+windhub-d12-dcems-20261216rq31ctrl07-dc-ems-db-1
+windhub-d12-dcems-20261216rq31ctrl-dc-ems-server-1
+windhub-d12-dcems-20261216rq31ctrl-dc-ems-db-1
+windhub-d12-dcems-20261216rq31dcemsserver-dc-ems-server-1
+windhub-d12-dcems-20261216rq31dcemsserver-dc-ems-db-1
+windhub-d12-dcems-20261216rq31gatewayg2-dc-ems-server-1
+windhub-d12-dcems-20261216rq31gatewayg2-dc-ems-db-1
+windhub-d12-dcems-20261216rq31storage-dc-ems-server-1
+windhub-d12-dcems-20261216rq31storage-dc-ems-db-1
+windhub-d12-dcems-20261216rq31collector-realtime-dc-ems-server-1
+windhub-d12-dcems-20261216rq31collector-realtime-dc-ems-db-1
+windhub-d12-dcems-20261216rq31tdengine-dc-ems-server-1
+windhub-d12-dcems-20261216rq31tdengine-dc-ems-db-1
+windhub-d12-dcems-20261216rq31kafka-dc-ems-server-1
+windhub-d12-dcems-20261216rq31kafka-dc-ems-db-1
+windhub-d12-dcems-20261216rq31nats-dc-ems-server-1
+windhub-d12-dcems-20261216rq31nats-dc-ems-db-1
+windhub-d12-dcems-20261216rq31redis-dc-ems-server-1
+windhub-d12-dcems-20261216rq31redis-dc-ems-db-1
+windhub-d12-dcems-20261216rq30dcemsserver-dc-ems-server-1
+windhub-d12-dcems-20261216rq30dcemsserver-dc-ems-db-1
+windhub-d12-dcems-20261216rq30gatewayg2-dc-ems-server-1
+windhub-d12-dcems-20261216rq30gatewayg2-dc-ems-db-1
+windhub-d12-dcems-20261216rq30storage-dc-ems-server-1
+windhub-d12-dcems-20261216rq30storage-dc-ems-db-1
+windhub-d12-dcems-20261216rq30collector-realtime-dc-ems-server-1
+windhub-d12-dcems-20261216rq30collector-realtime-dc-ems-db-1
+windhub-d12-dcems-20261216rq30sink-dc-ems-server-1
+windhub-d12-dcems-20261216rq30sink-dc-ems-db-1
+windhub-d12-dcems-20261216rq30tdengine-dc-ems-server-1
+windhub-d12-dcems-20261216rq30tdengine-dc-ems-db-1
+windhub-d12-dcems-20261216rq30redis-dc-ems-server-1
+windhub-d12-dcems-20261216rq30redis-dc-ems-db-1
+windhub-d12-dcems-20261216rq30kafka-dc-ems-server-1
+windhub-d12-dcems-20261216rq30kafka-dc-ems-db-1
+windhub-d12-dcems-20261216rq30nats-dc-ems-server-1
+windhub-d12-dcems-20261216rq30nats-dc-ems-db-1
+windhub-d12-dcems-20261216rq30d12-dc-ems-server-1
+windhub-d12-dcems-20261216rq30d12-dc-ems-db-1
+windhub-d12-dcems-20261216rq29redisagain-dc-ems-server-1
+windhub-d12-dcems-20261216rq29redisagain-dc-ems-db-1
+windhub-d12-dcems-20261216rq29dcemsserver-dc-ems-server-1
+windhub-d12-dcems-20261216rq29dcemsserver-dc-ems-db-1
+windhub-d12-dcems-20261216rq29gatewayg2-dc-ems-server-1
+windhub-d12-dcems-20261216rq29gatewayg2-dc-ems-db-1
+windhub-d12-dcems-20261216rq29storage-dc-ems-server-1
+windhub-d12-dcems-20261216rq29storage-dc-ems-db-1
+windhub-d12-dcems-20261216rq29biz-dc-ems-server-1
+windhub-d12-dcems-20261216rq29biz-dc-ems-db-1
+windhub-d12-dcems-20261216rq29td-dc-ems-server-1
+windhub-d12-dcems-20261216rq29td-dc-ems-db-1
+windhub-d12-dcems-20261216rq29infra-dc-ems-server-1
+windhub-d12-dcems-20261216rq29infra-dc-ems-db-1
+windhub-d12-dcems-20261216rq29fault-dc-ems-server-1
+windhub-d12-dcems-20261216rq29fault-dc-ems-db-1
+windhub-d12-dcems-20261216rq29d12-dc-ems-server-1
+windhub-d12-dcems-20261216rq29d12-dc-ems-db-1
+windhub-d12-dcems-20261216rq29em-dc-ems-server-1
+windhub-d12-dcems-20261216rq29em-dc-ems-db-1
+windhub-int-vendor-20261216rq29-dc-ems-server-1
+windhub-int-vendor-20261216rq29-dc-ems-db-1
+windhub-d12-dcems-20261215rq28-dc-ems-server-1
+windhub-d12-dcems-20261215rq28-dc-ems-db-1
+windhub-int-vendor-20261215rq28-dc-ems-server-1
+windhub-int-vendor-20261215rq28-dc-ems-db-1
+windhub-d12-dcems-20261215rq27a-dc-ems-server-1
+windhub-d12-dcems-20261215rq27a-dc-ems-db-1
+dc-ems-dc-ems-server-1
+dc-ems-dc-ems-db-1
+windhub-d12-dcems-20261214rq24a-dc-ems-server-1
+windhub-d12-dcems-20261214rq24a-dc-ems-db-1
+NETWORK ID     NAME                  DRIVER    SCOPE
+5b5d1796b53f   plant_control         bridge    local
+86609964700c   plant_control-rq27a   bridge    local
+29-dind-rootless: Pulling from library/docker
+a9abb140db6a: Pulling fs layer
+cea192cd8a99: Pulling fs layer
+d93431a2b4db: Pulling fs layer
+3146664cc920: Pulling fs layer
+115fa98e1dbe: Pulling fs layer
+da0a1c98e295: Pulling fs layer
+3872be361f13: Pulling fs layer
+4b39c762daae: Pulling fs layer
+2980db554ab3: Pulling fs layer
+8ace60afa326: Pulling fs layer
+4f4fb700ef54: Pulling fs layer
+c1436b17e8a7: Pulling fs layer
+03f51fa5f4b8: Pulling fs layer
+6c6bb1d036a3: Pulling fs layer
+0becb1481135: Pulling fs layer
+3b191974188a: Pulling fs layer
+5c41fb06268a: Pulling fs layer
+16f764d3a623: Pulling fs layer
+3ab97f694950: Pulling fs layer
+652dd0ebdc66: Pulling fs layer
+08b24bfea000: Pulling fs layer
+4f4fb700ef54: Already exists
+cea192cd8a99: Download complete
+08b24bfea000: Download complete
+8ace60afa326: Download complete
+16f764d3a623: Download complete
+6c6bb1d036a3: Download complete
+a9abb140db6a: Download complete
+2980db554ab3: Download complete
+3146664cc920: Download complete
+03f51fa5f4b8: Download complete
+da0a1c98e295: Download complete
+d93431a2b4db: Download complete
+c1436b17e8a7: Download complete
+3ab97f694950: Download complete
+115fa98e1dbe: Download complete
+3b191974188a: Download complete
+da0a1c98e295: Pull complete
+a8e3579a6b1c: Download complete
+5c41fb06268a: Download complete
+5c41fb06268a: Pull complete
+4f4fb700ef54: Pull complete
+8ace60afa326: Pull complete
+d93431a2b4db: Pull complete
+0becb1481135: Download complete
+3872be361f13: Download complete
+3872be361f13: Pull complete
+4b39c762daae: Download complete
+4b39c762daae: Pull complete
+6c6bb1d036a3: Pull complete
+115fa98e1dbe: Pull complete
+cea192cd8a99: Pull complete
+3146664cc920: Pull complete
+2980db554ab3: Pull complete
+c1436b17e8a7: Pull complete

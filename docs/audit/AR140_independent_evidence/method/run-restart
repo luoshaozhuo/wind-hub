@@ -1,0 +1,12 @@
+export D=$d/tools
+source "$D/check"
+for item in 'D dcems restart full';do
+ set -- $item
+ test ! -e "$D/raw/$1" || exit 1
+ test -z "$(docker ps -q --filter name=ar140sink)" || exit 2
+ test "$(awk '/MemAvailable:/{print $2}' /proc/meminfo)" -gt 3600000 || exit 3
+ free -m
+ record "$1" python -u "$D/runner7" "$2" "$3" "$4"
+ grep -E '^(high RSS|fast pressure|danger|Traceback|HELD_FOR_APPROVAL|EARLY |DRAIN |SINK_EXIT|AFTER_RESTART|RuntimeError|AssertionError)' "$D/raw/$1"|tail -6
+ if grep -Eq '^(high RSS|fast pressure|danger)' "$D/raw/$1";then exit 4;fi
+done

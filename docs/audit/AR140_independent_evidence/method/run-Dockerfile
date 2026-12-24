@@ -1,0 +1,4 @@
+FROM ar130.ropjd9:runtime
+COPY src /ar140/src
+ENV PYTHONPATH=/ar140/src:/candidate/src
+LABEL org.opencontainers.image.revision=0abdc7ed20577797fb3eadde6fea516d5791c410

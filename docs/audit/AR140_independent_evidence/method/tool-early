@@ -1,0 +1,15 @@
+exec((d/'basefault').read_text(),globals())
+exec((d/'readonly').read_text(),globals())
+try:
+ time.sleep(10);checkready();observe()
+ def resume():
+  time.sleep(2);start('kafka')
+ assert stop('collector-reliable')==0
+ print('DRAIN',drain());stop('kafka');start('collector-reliable');time.sleep(3)
+ print('PENDING_EARLY',jetstate());(p/'retain').touch()
+ t=threading.Thread(target=resume);t.start();rc=stop('sink');t.join()
+ logs('sink');print('EARLY',rc)
+ if rc:
+  snapshot();raise RuntimeError("earlier recovery unresolved")
+ start('sink');time.sleep(8);checkready();observe()
+finally:pre('stop')

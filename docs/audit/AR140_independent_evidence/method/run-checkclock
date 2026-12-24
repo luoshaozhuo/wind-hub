@@ -1,0 +1,4 @@
+timedatectl timesync-status
+journalctl --since '3 hours ago' -u systemd-timesyncd --no-pager|tail -20
+journalctl -k --no-pager|grep -Ei 'clocksource|resume|suspend|timesync|sleep'|tail -20
+for i in {1..10};do date +%s%N; docker exec ar1408f7b286e-energy-manager-1 python -c 'import time;print(time.time_ns(),time.monotonic_ns(),time.clock_gettime_ns(time.CLOCK_MONOTONIC_RAW))';date +%s%N; sleep 2;done

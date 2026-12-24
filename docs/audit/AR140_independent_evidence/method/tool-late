@@ -1,0 +1,4 @@
+import sqlite3
+db=sqlite3.connect('file:/var/lib/windhub/ee/ee.db?mode=ro',uri=True)
+for x in db.execute('select l.object_id,l.source,l.partition_id,l.offset_id,l.point_id,l.sample_id,l.record_id,l.sample_us,l.watermark_us,l.fingerprint,l.config_hash,c.next_offset from ee_late_sample l left join ee_checkpoint c using(source,partition_id) order by 3,4,5 limit 1200'):print('LATECHECK',*x)
+print('late offsets invalid',db.execute('select count(*) from ee_late_sample l left join ee_checkpoint c using(source,partition_id) where c.next_offset IS NULL OR l.offset_id>=c.next_offset').fetchone())

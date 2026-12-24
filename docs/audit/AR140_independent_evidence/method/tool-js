@@ -1,0 +1,9 @@
+import asyncio,nats
+from nats.js.api import StorageType,DiscardPolicy
+async def main():
+ c=await nats.connect('nats://nats:4222'); js=c.jetstream()
+ for name,subject,policy in [('WH_HISTORY','wh.hist.batch.>',DiscardPolicy.OLD),('WH_DLQ','wh.dlq',DiscardPolicy.NEW)]:
+  stream=await js.add_stream(name=name,subjects=[subject],max_bytes=1073741824,max_age=2592000,storage=StorageType.FILE,discard=policy)
+  print(name,stream.state.messages)
+ await c.close()
+asyncio.run(main())

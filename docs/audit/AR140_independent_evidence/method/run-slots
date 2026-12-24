@@ -1,0 +1,21 @@
+import sys,os,collections,json,datetime,statistics,pathlib
+P=pathlib.Path;d=P(os.environ['d']);w=sys.argv[1];f=d/w;r=d/f.open().readline().split()[0]
+begin=float(next(x for x in f.open() if x.startswith('BEGIN ')).split()[1]);start=round(begin*1e6)
+def t(s):return round(datetime.datetime.fromisoformat(s).timestamp()*1e6)
+pts=collections.defaultdict(list);values=collections.defaultdict(list)
+for line in (r/'grab').open():
+ if line.startswith('P '):
+  _,seq,dev,stamp,read,names,q,*rest=line.split()
+  x=t(stamp)
+  if start<=x<start+600000000:pts[dev].append((x,t(read)-x,names))
+ if line.startswith('V '):
+  _,seq,dev,j=line.split(' ',3);v=json.loads(j)
+  if start<=t(v['sample_time'])<start+600000000 and isinstance(v.get('value'),(float,int)):values[dev,v['point_id']].append(v['value'])
+with (d/'ev'/(w+'slots.tsv')).open('w') as out:
+ print('device point samples unique slots lost collisions reverse maxGapUs over300ms publishP99Us publishMaxUs'.replace(' ','\t'),file=out)
+ for dev,a in sorted(pts.items()):
+  ts=[i[0] for i in a];ds=[y-x for x,y in zip(ts,ts[1:])];slots=len({(x-start)//100000 for x in ts});read=sorted(b for _,b,_ in a)
+  assert len({x[2] for x in a})==1
+  for name in a[0][2].split(','):print(dev,name,len(ts),len(set(ts)),slots,6000-slots,len(ts)-slots,sum(x<0 for x in ds),max(ds),sum(x>300000 for x in ds),read[int(len(read)*.99)],max(read),sep='\t',file=out)
+with (d/'ev'/(w+'physics.tsv')).open('w') as out:
+ for (dev,name),a in sorted(values.items()):print(dev,name,len(a),min(a),max(a),statistics.mean(a),sum(x==0 for x in a),sep='\t',file=out)

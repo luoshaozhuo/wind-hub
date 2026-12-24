@@ -1,0 +1,10 @@
+export LD_LIBRARY_PATH=$D/deb/usr/lib/x86_64-linux-gnu NO_PROXY=127.0.0.1,127.0.0.2,localhost no_proxy=127.0.0.1,127.0.0.2,localhost
+export PATH="$d/gatebin:$d/bin:$PATH" D=$d/tools COMPOSE_DISABLE_ENV_FILE=1 RAYON_NUM_THREADS=2 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+source "$D/check"
+export WIND_GATE_NODES=$d/nodesgold WIND_GATE_SOURCE=$(git rev-parse HEAD)
+mkdir "$WIND_GATE_NODES"
+record releaseGold python3 scripts/dev.py python scripts/ci_gate.py release --evidence-dir "$d/resultsgold"
+for part in safety cross-module e2e;do record "${part}Gold" python scripts/ci_gate.py system --part "$part";done
+unset WIND_GATE_NODES WIND_GATE_SOURCE
+record collectedGold python -m pytest --collect-only -q
+record reliableGold python -m pytest -vv --tb=short -rs tests -m 'reliability and not hardware and not e2e and not load and not overload and not soak' --junitxml=$d/resultsgold/reliable.xml

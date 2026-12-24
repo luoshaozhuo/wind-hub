@@ -1,0 +1,18 @@
+exec((d/'basefault').read_text(),globals())
+exec((d/'readonly').read_text(),globals())
+try:
+ time.sleep(10);checkready();capturek('before')
+ assert stop('collector-reliable')==0
+ seq=drain();print('BASE',seq)
+ stop('kafka');start('collector-reliable');time.sleep(16);print('BACKLOG',jetstate())
+ rc=stop('sink');print('TERM_OFFLINE',rc)
+ if rc!=0:
+  print('PRESERVE');raise SystemExit(2)
+ start('kafka');time.sleep(9);start('sink');time.sleep(4)
+ print('INTERRUPT',jetstate());stop('kafka');time.sleep(6);start('kafka')
+ time.sleep(9)
+ try:checkready()
+ finally:
+  stop('collector-reliable');print('LAST',jetstate());capturek('after');capturej()
+ print('DRAIN',drain())
+finally:pre('stop')

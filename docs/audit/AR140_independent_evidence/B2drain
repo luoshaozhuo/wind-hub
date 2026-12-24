@@ -1,0 +1,32 @@
+1798122203
+[('gateway_timing', 270), ('commander_timing', 1609), ('feedback', 259), ('output', 270), ('generator_timing', 273), ('compute', 1274), ('sample', 88821), ('em_timing', 4677), ('dispatch', 270), ('collector_timing', 159679), ('sink_timing', 150637)]
+1798122209
+[('gateway_timing', 270), ('commander_timing', 1609), ('feedback', 259), ('output', 270), ('generator_timing', 273), ('compute', 1274), ('sample', 88821), ('em_timing', 4677), ('dispatch', 270), ('collector_timing', 160032), ('sink_timing', 152182)]
+1798122216
+[('gateway_timing', 270), ('commander_timing', 1609), ('feedback', 259), ('output', 270), ('generator_timing', 273), ('compute', 1274), ('sample', 88821), ('em_timing', 4677), ('dispatch', 270), ('collector_timing', 160380), ('sink_timing', 153735)]
+1798122226
+[('gateway_timing', 270), ('commander_timing', 1609), ('feedback', 259), ('output', 270), ('generator_timing', 273), ('compute', 1274), ('sample', 88821), ('em_timing', 4677), ('dispatch', 270), ('collector_timing', 160744), ('sink_timing', 155413)]
+1798122232
+[('gateway_timing', 270), ('commander_timing', 1609), ('feedback', 259), ('output', 270), ('generator_timing', 273), ('compute', 1274), ('sample', 88821), ('em_timing', 4677), ('dispatch', 270), ('collector_timing', 161107), ('sink_timing', 157025)]
+1798122239
+[('gateway_timing', 270), ('commander_timing', 1609), ('feedback', 259), ('output', 270), ('generator_timing', 273), ('compute', 1274), ('sample', 88821), ('em_timing', 4677), ('dispatch', 270), ('collector_timing', 161474), ('sink_timing', 158730)]
+1798122245
+[('gateway_timing', 270), ('commander_timing', 1609), ('feedback', 259), ('output', 270), ('generator_timing', 273), ('compute', 1274), ('sample', 88821), ('em_timing', 4677), ('dispatch', 270), ('collector_timing', 161802), ('sink_timing', 160361)]
+1798122251
+[('gateway_timing', 270), ('commander_timing', 1609), ('feedback', 259), ('output', 270), ('generator_timing', 273), ('compute', 1274), ('sample', 88821), ('em_timing', 4677), ('dispatch', 270), ('collector_timing', 162132), ('sink_timing', 161980)]
+1798122261
+[('gateway_timing', 270), ('commander_timing', 1609), ('feedback', 259), ('output', 270), ('generator_timing', 273), ('compute', 1274), ('sample', 88821), ('em_timing', 4677), ('dispatch', 270), ('collector_timing', 162497), ('sink_timing', 163795)]
+1798122268
+[('gateway_timing', 270), ('commander_timing', 1609), ('feedback', 259), ('output', 270), ('generator_timing', 273), ('compute', 1274), ('sample', 88821), ('em_timing', 4677), ('dispatch', 270), ('collector_timing', 162862), ('sink_timing', 165508)]
+1798122274
+[('gateway_timing', 270), ('commander_timing', 1609), ('feedback', 259), ('output', 270), ('generator_timing', 273), ('compute', 1274), ('sample', 88821), ('em_timing', 4677), ('dispatch', 270), ('collector_timing', 163272), ('sink_timing', 167480)]
+1798122280
+[('gateway_timing', 270), ('commander_timing', 1609), ('feedback', 259), ('output', 270), ('generator_timing', 273), ('compute', 1274), ('sample', 88821), ('em_timing', 4677), ('dispatch', 270), ('collector_timing', 163697), ('sink_timing', 169482)]
+1798122290
+[('gateway_timing', 270), ('commander_timing', 1609), ('feedback', 259), ('output', 270), ('generator_timing', 273), ('compute', 1274), ('sample', 88821), ('em_timing', 4677), ('dispatch', 270), ('collector_timing', 164142), ('sink_timing', 171373)]
+1798122297
+[('gateway_timing', 270), ('commander_timing', 1609), ('feedback', 259), ('output', 270), ('generator_timing', 273), ('compute', 1274), ('sample', 88821), ('em_timing', 4677), ('dispatch', 270), ('collector_timing', 164555), ('sink_timing', 173307)]
+1798122303
+[('gateway_timing', 270), ('commander_timing', 1609), ('feedback', 259), ('output', 270), ('generator_timing', 273), ('compute', 1274), ('sample', 88821), ('em_timing', 4677), ('dispatch', 270), ('collector_timing', 165003), ('sink_timing', 175363)]
+1798122309
+[('gateway_timing', 270), ('commander_timing', 1609), ('feedback', 259), ('output', 270), ('generator_timing', 273), ('compute', 1274), ('sample', 88821), ('em_timing', 4677), ('dispatch', 270), ('collector_timing', 165417), ('sink_timing', 177163)]

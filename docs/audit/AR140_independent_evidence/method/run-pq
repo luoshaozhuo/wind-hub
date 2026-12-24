@@ -1,0 +1,8 @@
+source $D/check
+p=$d/ar14013c3d9bc
+record qWindow python -m tests.support.functional_chain "$p/tdread1" "$d/Q2" "$p/agc" --expected 102
+bash $d/coldQ >$e/coldQ 2>&1
+record qCold python -m tests.support.functional_chain "$p/restored2" "$d/Q2" "$p/agc" --expected 102
+record qLineage python -m tests.support.functional_lineage "$p/restored2" "$D/out/Q2control.tsv"
+sed "s/if w=='coldA'/if w=='coldQ'/;s/ar1404f9a2240/ar14013c3d9bc/" $d/pack.py >$d/packq.py
+python $d/packq.py coldQ

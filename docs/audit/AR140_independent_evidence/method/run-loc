@@ -1,0 +1,12 @@
+from pathlib import Path
+import os,csv,collections
+docs={str(f):f.read_text().splitlines() for f in Path('docs/design').glob('*.md')}
+c=collections.Counter()
+with open(os.environ['e']+'/anchors.tsv','w') as f:
+ print('key\tsource\toriginal\tcurrent\tstatus',file=f)
+ for x in csv.DictReader(open('docs/audit/AR31_acceptance.tsv'),delimiter='\t'):
+  src=x['source'];lines=docs.get(src,[]);n=int(x['line']);obj=x['object'].strip()
+  found=[i for i,l in enumerate(lines,1) if obj and obj in l]
+  k='SAME' if n in found else 'MOVED' if len(found)==1 else 'MULTIPLE' if found else 'REVIEW'
+  c[k]+=1;print(x['key'],src,n,','.join(map(str,found)),k,sep='\t',file=f)
+print(c)

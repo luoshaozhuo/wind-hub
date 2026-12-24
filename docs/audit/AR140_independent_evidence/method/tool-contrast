@@ -1,0 +1,43 @@
+def tool(svc,name,filename,*args):
+ with open(p/filename,'wb') as out,open('tests/support/functional_'+name+'.py','rb') as src:
+  return sp.Popen(['docker','exec','-i','-e','AR120_TRACE_ALL=1','-e','AR100_ISOLATED=simulation',ids[svc],'python','-',*args],stdin=src,stdout=out,stderr=open(p/(filename+".err"),"wb"))
+pre('start')
+call("inspect","--format","{{range .Mounts}}{{.Name}} {{.Destination}} {{end}}",ids["gateway-g2"]);script("journal","gateway-g2")
+assert py('data-generator',(d/'mode').read_text()).count('state: "APPLIED"')==3
+sp.run(['bash',str(d/'modes'),run])
+script('ee','energy-evaluator');script('taskprobe','energy-evaluator')
+if w=='em':
+ from configuration_service.infrastructure.persistence.sqlite_repository import ConfigurationReader
+ from contracts import configuration_pb2 as cfg
+ rev=ConfigurationReader(p/'live'/'configuration.sqlite3').get_runtime_config(cfg.SERVICE_ENERGY_MANAGER,'energy-manager-main').config_hash
+ status('energy-manager')
+elif 'vendor' in globals():gate()
+else:script('g1','gateway-g1')
+begin=time.time()
+print('BEGIN',begin)
+def action(name):
+ try:exec((d/name).read_text(),globals())
+ except Exception:
+  import traceback;traceback.print_exc()
+def probe(name,k):script(name,k)
+def snap():sp.run(['bash',str(d/'snap'),run])
+snap()
+if w=='em':ag=tool('energy-manager','agc','agc',rev)
+try:
+ while ag.poll() is None:
+  print('WINDOW',time.time()-begin);script('jet','configuration')
+  time.sleep(8)
+ assert ag.wait()==0
+ exec((d/'physical').read_text(),globals())
+ script("journal","gateway-g2")
+ script('lag','energy-evaluator')
+ print('WINDOW',time.time()-begin)
+finally:
+ call('stop','-t','30',ids['energy-manager'])
+ pre('stop')
+if sys.argv[3]=="full":exec((d/"gproof").read_text().replace("pre('stop')","pass"),globals())
+script('auditempty','commander')
+for k in ['commander','collector-realtime','collector-reliable']:call('stop','-t','30',ids[k])
+script('jet','configuration')
+script('stop','data-generator')
+for k in ['data-generator','gateway-g2','sink']:call('stop','-t','30',ids[k])

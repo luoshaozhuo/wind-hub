@@ -1,0 +1,23 @@
+from aiokafka import AIOKafkaConsumer, TopicPartition
+import hashlib, asyncio
+from contracts import storage_service_pb2 as pb
+async def main():
+ c=AIOKafkaConsumer(bootstrap_servers='kafka:9092',group_id=None,enable_auto_commit=False,isolation_level='read_committed')
+ await c.start()
+ try:
+  parts=[TopicPartition("control_trace",n) for n in range(3)]
+  c.assign(parts);ends=await c.end_offsets(parts)
+  for part in parts:c.seek(part,0)
+  n=0
+  while n<sum(ends.values()):
+   batch=await c.getmany(timeout_ms=3000,max_records=512)
+   assert batch
+   for part,msgs in batch.items():
+    for msg in msgs:
+     if msg.offset>=ends[part]:continue
+     row=pb.ControlRecord.FromString(msg.value[32:])
+     print(part.partition,msg.offset,hashlib.sha256(msg.value).hexdigest(),row.instance_id,row.seq,row.stage,row.evidence_id,hashlib.sha256(msg.value[32:]).hexdigest())
+     n+=1
+  print("END",n,ends)
+ finally:await c.stop()
+asyncio.run(main())
