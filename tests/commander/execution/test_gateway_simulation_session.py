@@ -16,8 +16,8 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import patch
+from typing import Any
+from unittest.mock import Mock, patch
 
 import grpc
 import pytest
@@ -26,6 +26,7 @@ from commander.application.control import CommandControl
 from commander.application.metrics import CommandMetrics
 from commander.application.persistence import BufferedJournal, PersistenceWorker
 from commander.application.queued_executor import QueuedExecutor
+from commander.application.service_lifecycle import CommanderService
 from commander.application.settings import SimulationGatewayTarget
 from commander.domain.command import AcceptedCommand, CommandSpec
 from commander.infrastructure.adapters.inbound.grpc.server import CommanderRpc, _Authorized
@@ -35,7 +36,6 @@ from contracts import commander_pb2 as cmd
 from contracts import commander_pb2_grpc as cmd_rpc
 from contracts import common_pb2 as common
 from contracts import industrial_gateway_pb2 as gw
-from contracts import industrial_gateway_pb2_grpc as gw_rpc
 from core.application.protocol_contract import WriteOutcome
 from tests.commander.component_helpers import prepare_write
 from tests.support.gateway import reserve_port
@@ -47,7 +47,7 @@ DEVICE_ID = "WTG_SIM01"
 POINT_ID = "power_limit_setpoint"
 
 
-class ScriptedGatewayService(gw_rpc.IndustrialGatewayServiceServicer):
+class ScriptedGatewayService:
     """仅实现仿真闭环三 RPC 的脚本化 Gateway，其余方法保持 UNIMPLEMENTED。"""
 
     def __init__(
@@ -74,15 +74,17 @@ class ScriptedGatewayService(gw_rpc.IndustrialGatewayServiceServicer):
         self.query_calls: list[gw.SimulationExecutionQuery] = []
 
     @staticmethod
-    async def _authorize(context: grpc.aio.ServicerContext) -> None:
+    async def _authorize(context: grpc.aio.ServicerContext[Any, Any]) -> None:
         tokens = [
-            value for key, value in context.invocation_metadata() if key.lower() == "authorization"
+            value
+            for key, value in (context.invocation_metadata() or ())
+            if key.lower() == "authorization"
         ]
         if tokens != ["Bearer test-" + "a" * 40]:
             await context.abort(grpc.StatusCode.UNAUTHENTICATED, "Gateway token required")
 
     async def GetGateway(  # noqa: N802 - protobuf servicer 方法名由 .proto 强制
-        self, request: common.ObjectId, context: grpc.aio.ServicerContext
+        self, request: common.ObjectId, context: grpc.aio.ServicerContext[Any, Any]
     ) -> gw.GetGatewayResponse:
         await self._authorize(context)
         if self._get_gateway_error is not None:
@@ -92,7 +94,7 @@ class ScriptedGatewayService(gw_rpc.IndustrialGatewayServiceServicer):
         )
 
     async def ExecuteSimulationCommand(  # noqa: N802 - protobuf servicer 方法名由 .proto 强制
-        self, request: gw.SimulationCommandRequest, context: grpc.aio.ServicerContext
+        self, request: gw.SimulationCommandRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> gw.SimulationCommandResponse:
         await self._authorize(context)
         self.execute_calls.append(request)
@@ -107,7 +109,7 @@ class ScriptedGatewayService(gw_rpc.IndustrialGatewayServiceServicer):
         )
 
     async def GetSimulationExecutionResult(  # noqa: N802 - protobuf servicer 方法名由 .proto 强制
-        self, request: gw.SimulationExecutionQuery, context: grpc.aio.ServicerContext
+        self, request: gw.SimulationExecutionQuery, context: grpc.aio.ServicerContext[Any, Any]
     ) -> gw.SimulationCommandResponse:
         await self._authorize(context)
         self.query_calls.append(request)
@@ -130,7 +132,30 @@ async def _start(
 ) -> tuple[GatewaySimulationSession, ScriptedGatewayService, grpc.aio.Server]:
     del tmp_path
     server = grpc.aio.server()
-    gw_rpc.add_IndustrialGatewayServiceServicer_to_server(service, server)
+    handlers: dict[str, grpc.RpcMethodHandler[Any, Any]] = {
+        "GetGateway": grpc.unary_unary_rpc_method_handler(
+            service.GetGateway,
+            request_deserializer=common.ObjectId.FromString,
+            response_serializer=gw.GetGatewayResponse.SerializeToString,
+        ),
+        "ExecuteSimulationCommand": grpc.unary_unary_rpc_method_handler(
+            service.ExecuteSimulationCommand,
+            request_deserializer=gw.SimulationCommandRequest.FromString,
+            response_serializer=gw.SimulationCommandResponse.SerializeToString,
+        ),
+        "GetSimulationExecutionResult": grpc.unary_unary_rpc_method_handler(
+            service.GetSimulationExecutionResult,
+            request_deserializer=gw.SimulationExecutionQuery.FromString,
+            response_serializer=gw.SimulationCommandResponse.SerializeToString,
+        ),
+    }
+    server.add_generic_rpc_handlers(
+        (
+            grpc.method_handlers_generic_handler(
+                "windhub.gateway.v1.IndustrialGatewayService", handlers
+            ),
+        )
+    )
     port = reserve_port()
     server.add_insecure_port(f"127.0.0.1:{port}")
     await server.start()
@@ -476,7 +501,9 @@ async def _verify_recovered_rpc(
     executor: QueuedExecutor, control: CommandControl, ident: str, settled: bool
 ) -> None:
     """只读 RPC 不得重发或将已收敛的未知结果改判为成功。"""
-    service = SimpleNamespace(executor=executor, control=control, metrics=CommandMetrics())
+    service = Mock(
+        spec=CommanderService, executor=executor, control=control, metrics=CommandMetrics()
+    )
     roles = {key: (key, frozenset({"query"})) for key in ("em", "other")}
     server = grpc.aio.server()
     cmd_rpc.add_CommanderServiceServicer_to_server(
@@ -502,7 +529,7 @@ async def _verify_recovered_rpc(
                     request, metadata=(("authorization", "Bearer other"),), timeout=3
                 )
             assert denied.value.code() == grpc.StatusCode.NOT_FOUND
-            legacy = channel.unary_unary(
+            legacy: grpc.aio.UnaryUnaryMultiCallable[bytes, bytes] = channel.unary_unary(
                 "/windhub.commander.v1.CommanderService/RecoverDeviceControl"
             )
             with pytest.raises(grpc.aio.AioRpcError) as retired:

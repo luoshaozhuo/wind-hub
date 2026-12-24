@@ -264,7 +264,9 @@ def test_deployment_must_not_override_sink_container_identity() -> None:
     assert "hostname:" not in sink_section
 
 
-def test_reliable_operator_cannot_release_with_stale_window(tmp_path: Path) -> None:
+def test_reliable_operator_cannot_release_with_stale_window(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from hashlib import sha256
 
     from sink_service.infrastructure.recovery_window import save_window
@@ -307,7 +309,15 @@ def test_reliable_operator_cannot_release_with_stale_window(tmp_path: Path) -> N
     assert path.exists()
     evidence["window_sha256"] = sha256(snapshot.read_bytes()).hexdigest()
     proof.write_text(json.dumps(evidence))
+    uid = path.stat().st_uid
+    with monkeypatch.context() as changed:
+        changed.setattr(os, "geteuid", lambda: uid + 1)
+        with pytest.raises(PermissionError, match="service UID"):
+            recover()
+    assert path.exists() and not list(_fence_dir().glob("*.settled.json"))
     archived = recover()
+    ledger = next(_fence_dir().glob("*.settled.json")).stat()
+    assert ledger.st_uid == uid and ledger.st_mode & 0o777 == 0o600
     assert archived[0].exists() and not path.exists()
     assert (_fence_dir() / f"{_TOKEN}.decisions.json").is_file()
 

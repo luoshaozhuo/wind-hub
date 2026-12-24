@@ -21,6 +21,11 @@ def _publish(path: Path, data: dict[str, Any]) -> None:
         with os.fdopen(fd, "w", encoding="utf8") as stream:
             json.dump(data, stream, sort_keys=True, separators=(",", ":"))
             stream.flush()
+            # 只变更新建的私有临时文件。旧围栏、证据和挂载目录一律不改权限。
+            owner = path.parent.stat()
+            if os.geteuid() != owner.st_uid:
+                os.fchown(stream.fileno(), owner.st_uid, owner.st_gid)
+            os.fchmod(stream.fileno(), 0o600)
             os.fsync(stream.fileno())
         os.replace(temp, path)
         fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
@@ -90,6 +95,8 @@ def approve_window(
     """核对外部逐项结论。未写入必须有独立证明，不能由查询为空推断。"""
     path = directory / f"{token}.pending.json"
     window = OwnershipJournal.read_fence(path)
+    if path.stat().st_uid != directory.stat().st_uid:
+        raise PermissionError("Sink snapshot UID mismatch")
     if (
         window.get("service_id") != service
         or window.get("config_hash") != config_hash
@@ -166,6 +173,9 @@ def approve_window(
         _ledger(directory, service),
         {"service_id": service, "matches": matches, "sha256": _checksum(matches)},
     )
+    ledger = _ledger(directory, service).stat()
+    if ledger.st_uid != directory.stat().st_uid or ledger.st_mode & 0o777 != 0o600:
+        raise PermissionError("Sink settlement is not private to service UID")
     if load_matches(directory, service) != matches:
         raise RuntimeError("reliable settlement verification failed")
     return hashlib.sha256(json.dumps(proof, sort_keys=True).encode()).hexdigest()

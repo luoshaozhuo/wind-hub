@@ -130,7 +130,9 @@ class SinkRuntime:
             if not process.is_alive() or process.pid is None:
                 raise RuntimeError(f"Sink {role} preflight process exited")
             if role == "reliable":
-                await asyncio.to_thread(load_matches, self.journal.fence_dir, self.journal.service_id())
+                await asyncio.to_thread(
+                    load_matches, self.journal.fence_dir, self.journal.service_id()
+                )
             self.journal.claim_fence(role, selected)
             if not process.is_alive():
                 raise RuntimeError(f"Sink {role} preflight worker exited before activation")

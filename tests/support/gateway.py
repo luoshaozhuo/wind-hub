@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import socket
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -58,7 +59,10 @@ class FakeCommanderService(crpc.CommanderServiceServicer):
         self.results: dict[str, cpb.GetCommandResultResponse] = {}
         self.rpc_aborts: dict[tuple[str, str], grpc.StatusCode] = {}
         self.get_device_calls: list[str] = []
-        self.get_device_hook: Any = None
+        self.get_device_hook: (
+            Callable[[str, grpc.aio.ServicerContext[Any, Any]], Awaitable[cpb.GetDeviceResponse]]
+            | None
+        ) = None
         # 真实入站 SubmitCommand 次数（abort 在记录 calls 之前发生，
         # 该计数用于证明 abort 场景恰好送达一次且无重试）。
         self.submit_attempts: dict[tuple[str, str], int] = {}
@@ -83,7 +87,7 @@ class FakeCommanderService(crpc.CommanderServiceServicer):
         return self._gate.max_inflight.get(f"{device}.{point}", 0)
 
     async def get_device(
-        self, request: common.ObjectId, context: grpc.aio.ServicerContext
+        self, request: common.ObjectId, context: grpc.aio.ServicerContext[Any, Any]
     ) -> cpb.GetDeviceResponse:
         self.get_device_calls.append(request.id)
         if self.get_device_hook is not None:
@@ -99,7 +103,7 @@ class FakeCommanderService(crpc.CommanderServiceServicer):
         )
 
     async def submit_command(
-        self, request: cpb.SubmitCommandRequest, context: grpc.aio.ServicerContext
+        self, request: cpb.SubmitCommandRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> cpb.SubmitCommandResponse:
         kind = request.value.WhichOneof("kind")
         assert kind is not None

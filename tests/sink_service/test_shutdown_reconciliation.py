@@ -3,7 +3,7 @@
 import asyncio
 import json
 import multiprocessing
-from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -16,7 +16,7 @@ pytestmark = [pytest.mark.module, pytest.mark.reliability]
 @pytest.mark.parametrize("mismatch", [False, True])
 async def test_shutdown_adopts_cancelled_reader(mismatch: bool) -> None:
     runtime = object.__new__(SinkRuntime)
-    runtime.plan = SimpleNamespace(config_hash="old")
+    runtime.plan = Mock(config_hash="old")
     parent, peer = multiprocessing.Pipe()
     child = _Child("reliable", multiprocessing.current_process(), parent, "old")
     with parent, peer:
@@ -67,16 +67,14 @@ async def test_shutdown_never_reissues_unknown_operation() -> None:
 
 
 @pytest.mark.asyncio
-async def test_blocked_reliable_does_not_withhold_realtime_shutdown():
-    from unittest.mock import Mock
-
+async def test_blocked_reliable_does_not_withhold_realtime_shutdown(monkeypatch):
     runtime = object.__new__(SinkRuntime)
     runtime._closed = False
     runtime._resuming = runtime._monitor = None
     runtime._operations = asyncio.Lock()
     runtime._staging = {}
     runtime.journal = Mock(unsafe_roles=set())
-    runtime._mark_unsafe = runtime.journal.unsafe_roles.add
+    monkeypatch.setattr(runtime, "_mark_unsafe", runtime.journal.unsafe_roles.add)
     released = asyncio.Event()
     runtime.journal.release_fence.side_effect = (
         lambda role: released.set() if role == "realtime" else None
@@ -95,7 +93,7 @@ async def test_blocked_reliable_does_not_withhold_realtime_shutdown():
             raise RuntimeError("unknown native outcome")
         child.process.is_alive.return_value = False
 
-    runtime._call = shutdown
+    monkeypatch.setattr(runtime, "_call", shutdown)
     with pytest.raises(ExceptionGroup) as caught:
         await runtime.stop()
     assert str(caught.value.exceptions[0]) == "unknown native outcome"
@@ -104,7 +102,7 @@ async def test_blocked_reliable_does_not_withhold_realtime_shutdown():
 
 
 @pytest.mark.parametrize("blocked", [True, False])
-async def test_drain_preserves_owner_until_native_settlement(tmp_path, blocked):
+async def test_drain_preserves_owner_until_native_settlement(tmp_path, blocked, monkeypatch):
     import time
     from unittest.mock import AsyncMock
     from uuid import uuid4
@@ -128,20 +126,21 @@ async def test_drain_preserves_owner_until_native_settlement(tmp_path, blocked):
     worker = object.__new__(SinkDataWorker)
     gate = asyncio.Event()
     task = asyncio.create_task(gate.wait())
-    worker._reliable = {"x": SimpleNamespace(_task=task, stop_window=lambda: [{"sequence": 7}])}
-    worker.stop = AsyncMock()
+    worker._reliable = {"x": Mock(_task=task, stop_window=lambda: [{"sequence": 7}])}
+    stop = AsyncMock()
+    monkeypatch.setattr(worker, "stop", stop)
     try:
         if blocked:
             with pytest.raises(RuntimeError, match="UNSETTLED"):
                 await worker.drain_reliable(marker, time.monotonic())
-            worker.stop.assert_not_awaited()
+            stop.assert_not_awaited()
             assert worker._shutdown_failed and not task.done()
             assert json.loads(pending.read_bytes())["records"] == [{"sequence": 7}]
             assert json.loads(marker.read_bytes())["phase"] == "active"
         else:
             gate.set()
             await worker.drain_reliable(marker, time.monotonic() + 2)
-            worker.stop.assert_awaited_once()
+            stop.assert_awaited_once()
             assert not pending.exists()
     finally:
         gate.set()

@@ -6,11 +6,13 @@ import time
 from contextlib import AsyncExitStack
 from datetime import timedelta
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from typing import Any
+from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 import nats
 import pytest
+from nats.aio.client import Client
 from nats.js.api import ConsumerConfig, DiscardPolicy, StorageType
 
 from sink_service.domain.value_objects.outcome import BatchOutcome
@@ -328,7 +330,6 @@ async def test_full_window_jetstream_to_producer_confirmation(engine, nats_servi
 
 async def test_expired_pull_cannot_ack_late_response_or_reuse_inbox():
     """首窗超时后，迟到消息仍归 Broker，后续独立拉取按实际投递逐条确认。"""
-    from unittest.mock import Mock
 
     late = SimpleNamespace(
         data=b"old",
@@ -350,7 +351,8 @@ async def test_expired_pull_cannot_ack_late_response_or_reuse_inbox():
     first.next_msg.side_effect = TimeoutError()
     second = AsyncMock()
     second.next_msg.side_effect = [fresh, late]
-    client = SimpleNamespace(
+    client = Mock(
+        spec=Client,
         is_connected=True,
         flush=AsyncMock(),
         new_inbox=Mock(side_effect=["i1", "i2"]),
@@ -383,7 +385,8 @@ async def test_pull_owns_buffered_delivery_at_deadline():
         next_msg=AsyncMock(side_effect=[TimeoutError(), msg]),
         unsubscribe=AsyncMock(),
     )
-    client = SimpleNamespace(
+    client = Mock(
+        spec=Client,
         is_connected=True,
         flush=AsyncMock(),
         new_inbox=lambda: "inbox",
@@ -424,7 +427,8 @@ async def test_first_delivery_arriving_during_pull_flush():
         sub.unsubscribe.assert_not_awaited()
         sub.pending_msgs = 1
 
-    client = SimpleNamespace(
+    client = Mock(
+        spec=Client,
         is_connected=True,
         new_inbox=lambda: "i",
         subscribe=AsyncMock(return_value=sub),
@@ -439,7 +443,7 @@ async def test_first_delivery_arriving_during_pull_flush():
 
 async def test_late_pong_after_pull_deadline_keeps_reader_alive(monkeypatch):
     """本地收件截止后，迟到 PONG 仍须能完成客户端的原始等待对象。"""
-    client = nats.aio.client.Client()
+    client = Client()
     current = asyncio.current_task()
     monkeypatch.setattr(client, "_reading_task", current)
     monkeypatch.setattr(client, "_flusher_task", current)
@@ -509,7 +513,7 @@ async def test_fenced_window_requires_independent_exact_reconciliation(
     assert [x["sequence"] for x in records] == [5988, 5989]
     path = save_window(marker, records)
     evidence = tmp_path / "decisions.json"
-    proof = {
+    proof: dict[str, Any] = {
         "window_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
         "ticket": "INC-100",
         "decisions": [
@@ -575,8 +579,6 @@ async def test_fenced_window_requires_independent_exact_reconciliation(
 async def test_recovery_reads_exact_kafka_position_without_committing(
     monkeypatch, offset, body, valid
 ):
-    from unittest.mock import Mock
-
     import aiokafka
 
     from sink_service.infrastructure.recovery_window import confirm_offset

@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -442,7 +443,7 @@ def test_capture_distinguishes_invalid_samples_from_missing_times():
 def test_capture_uses_complete_broker_metadata():
     from tests.support.functional_capture import capture_partitions
 
-    rows = [
+    rows: list[dict[str, Any]] = [
         {
             "topic": name,
             "error_code": 0,
@@ -462,7 +463,7 @@ def test_agc_observer_retains_unsettled_command():
     from contracts import energy_manager_pb2 as em
     from tests.support.functional_agc import DEVICES, observe
 
-    pending = set()
+    pending: set[str] = set()
     update = em.CommandExecutionUpdate()
     item = update.items.add(
         command_id="old",

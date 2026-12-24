@@ -26,11 +26,16 @@ _TICKET = re.compile(r"[A-Za-z0-9._-]{6,128}\Z")
 
 
 @contextmanager
-def _exclusive_directory(directory: Path) -> Iterator[None]:
+def _exclusive_directory(directory: Path, *, existing_lock: bool = False) -> Iterator[None]:
     if not directory.is_dir() or directory.is_symlink():
         raise RuntimeError("Sink ownership directory must exist and cannot be a symlink")
-    fd = os.open(directory / ".ownership.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    flags = os.O_RDWR | os.O_NOFOLLOW
+    fd = os.open(
+        directory / ".ownership.lock", flags if existing_lock else flags | os.O_CREAT, 0o600
+    )
     try:
+        if existing_lock and os.fstat(fd).st_uid != directory.stat().st_uid:
+            raise PermissionError("Sink lock UID mismatch")
         fcntl.flock(fd, fcntl.LOCK_EX)
         yield
     finally:
@@ -130,9 +135,12 @@ def recover_operator_active_fences(
         raise ValueError("exact owner token and configuration hash are required")
 
     runtime = OwnershipJournal
-    if role == "reliable" and directory.stat().st_uid != os.geteuid():
+    uid = directory.stat().st_uid
+    external = role == "reliable" and uid != os.geteuid()
+    # 跨命名空间需要宿主机 Docker 见证，不向服务账户授予 Docker 权限。
+    if external and (os.geteuid() != 0 or not stopped_container_id):
         raise PermissionError("run recovery under the Sink service UID")
-    with _exclusive_directory(directory):
+    with _exclusive_directory(directory, existing_lock=external):
         boot_id, namespace = runtime.host_identity()
         if not boot_id or not namespace:
             raise RuntimeError("local process identity is not verifiable")
@@ -141,12 +149,14 @@ def recover_operator_active_fences(
             record = runtime.read_fence(path)
             if record.get("service_id") != service_id or record.get("role") != role:
                 continue
-            if role == "reliable" and path.stat().st_uid != os.geteuid():
+            if role == "reliable" and path.stat().st_uid != uid:
                 raise PermissionError("Sink owner UID mismatch")
             candidates.append((path, record))
         if not candidates:
             raise RuntimeError("matching Sink owner evidence not found")
         cross_namespace = any(record.get("pid_namespace") != namespace for _, record in candidates)
+        if external and any(record.get("pid_namespace") == namespace for _, record in candidates):
+            raise PermissionError("host recovery requires a private stopped container")
         stopped_hostname = ""
         if cross_namespace:
             if stopped_container_id is None:

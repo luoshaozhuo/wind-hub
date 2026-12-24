@@ -68,10 +68,10 @@ def _reliable_config(**overrides: Any) -> config_pb.ServiceRuntimeConfigResponse
         "dlq_max_age_seconds": 86_400,
         "connect_timeout_ms": 5_000,
     }
-    for column, value in numeric.items():
+    for column, number in numeric.items():
         entry = dto.service_parameters.fields.add()
         entry.column = column
-        entry.value.sint64_value = value
+        entry.value.sint64_value = number
     for column, value in {
         "reliable_subject": "wh.hist.batch",
         "reliable_stream": "WH_HIST",
