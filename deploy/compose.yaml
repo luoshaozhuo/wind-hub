@@ -242,12 +242,15 @@ services:
     restart: unless-stopped
 
   gateway-g2:
+    volumes:
+      - gateway-executions:/app/data/gateway
     image: *windhub-image
     hostname: gateway-g2
     command: ["serve", "gateway"]
     environment:
       <<: *business-env
       SERVICE_ID: ${G2_SERVICE_ID:-gateway-g2}
+      WIND_HUB_GATEWAY_EXECUTION_DIR: /app/data/gateway
       WIND_HUB_GATEWAY_CLI_TOKEN: ${WIND_HUB_GATEWAY_CLI_TOKEN-}
       WIND_HUB_GATEWAY_SINK_TOKEN: ${WIND_HUB_GATEWAY_SINK_TOKEN-}
       WIND_HUB_GATEWAY_COMMANDER_TOKEN: ${WIND_HUB_GATEWAY_COMMANDER_TOKEN-}
@@ -344,6 +347,7 @@ networks:
     name: plant_control
 
 volumes:
+  gateway-executions: {}
   web-work:
   web-audit:
   web-business:

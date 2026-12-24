@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -10,6 +12,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from industrial_gateway.application.ports.simulation import (
+    ExecutionJournal,
     SimulationInputPort,
     SubmissionUnknownError,
 )
@@ -50,14 +53,44 @@ class SimulationController:
         input_factory: Callable[[str], SimulationInputPort],
         *,
         capacity: int = 16384,
+        journal: ExecutionJournal | None = None,
     ) -> None:
         self._input_factory = input_factory
         self._capacity = capacity
+        self._journal = journal
         self._requests: dict[
             tuple[str, str, str], tuple[SimulationCommand, str, asyncio.Task[SimulationOutcome]]
         ] = {}
         self._mutex = asyncio.Lock()
         self._target_locks: dict[tuple[str, str], asyncio.Lock] = {}
+
+    @staticmethod
+    def _digest(command: SimulationCommand) -> str:
+        value = command.value
+        fields = [
+            command.device_id,
+            command.point_id,
+            type(value).__name__,
+            value.hex() if isinstance(value, bytes) else value,
+            command.expected_revision,
+            command.expires_at.astimezone(UTC).isoformat(),
+        ]
+        return hashlib.sha256(json.dumps(fields, allow_nan=False).encode()).hexdigest()
+
+    async def _stored(
+        self, key: tuple[str, str, str], command: SimulationCommand | None = None
+    ) -> SimulationOutcome | None:
+        if self._journal is None:
+            return None
+        row = await asyncio.to_thread(self._journal.lookup, key)
+        if row is None:
+            return None
+        digest, execution, generation = row
+        if command is not None and self._digest(command) != digest:
+            return SimulationOutcome(key[2], False, "", "REJECTED", "IDEMPOTENCY_CONFLICT")
+        return SimulationOutcome(
+            key[2], True, execution, "UNKNOWN", "SUBMISSION_UNKNOWN", generation_id=generation
+        )
 
     async def replay(self, command: SimulationCommand) -> SimulationOutcome | None:
         """Return an existing immutable request result without revalidating live state."""
@@ -65,7 +98,7 @@ class SimulationController:
         async with self._mutex:
             existing = self._requests.get(key)
             if existing is None:
-                return None
+                return await self._stored(key, command)
             original, _execution_id, task = existing
             if original != command:
                 return SimulationOutcome(
@@ -93,6 +126,9 @@ class SimulationController:
                         error_code="IDEMPOTENCY_CONFLICT",
                     )
             else:
+                stored = await self._stored(key, command)
+                if stored is not None:
+                    return stored
                 if len(self._requests) >= self._capacity:
                     return SimulationOutcome(
                         request_id=command.request_id,
@@ -114,6 +150,9 @@ class SimulationController:
         async with self._mutex:
             existing = self._requests.get(key)
         if existing is None:
+            stored = await self._stored(key)
+            if stored is not None:
+                return await self._query(gateway_id, stored)
             return SimulationOutcome(
                 request_id=request_id,
                 accepted=False,
@@ -137,6 +176,10 @@ class SimulationController:
             return SimulationOutcome(request_id, True, execution_id, "UNKNOWN", type(exc).__name__)
         if outcome.state not in {"ACCEPTED", "UNKNOWN"} or not outcome.generation_id:
             return outcome
+        return await self._query(gateway_id, outcome)
+
+    async def _query(self, gateway_id: str, outcome: SimulationOutcome) -> SimulationOutcome:
+        request_id = outcome.request_id
         client: SimulationInputPort | None = None
         try:
             client = self._input_factory(gateway_id)
@@ -185,7 +228,20 @@ class SimulationController:
             try:
                 client = self._input_factory(command.gateway_id)
                 client.start()
+
+                async def reserve(generation_id: str) -> None:
+                    # 必须在写入模型前落盘。竞争失败和存储异常均禁止下发。
+                    if self._journal is not None:
+                        await asyncio.to_thread(
+                            self._journal.reserve,
+                            (command.caller, command.gateway_id, command.request_id),
+                            self._digest(command),
+                            execution_id,
+                            generation_id,
+                        )
+
                 receipt = await client.submit(
+                    before_submit=reserve if self._journal is not None else None,
                     device_id=command.device_id,
                     point_id=command.point_id,
                     value=command.value,
@@ -213,6 +269,7 @@ class SimulationController:
                         execution_id,
                         "UNKNOWN",
                         "NO_EFFECTIVE_STEP",
+                        generation_id=receipt.generation_id,
                     )
                 return SimulationOutcome(
                     command.request_id,

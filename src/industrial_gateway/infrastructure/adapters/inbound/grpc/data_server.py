@@ -6,6 +6,7 @@ import hmac
 import logging
 import os
 from datetime import UTC, datetime
+from pathlib import Path
 from time import perf_counter
 from typing import Any
 from uuid import uuid4
@@ -28,6 +29,7 @@ from industrial_gateway.application.variable_leases import ClaimRequest, LeaseEr
 from industrial_gateway.infrastructure.adapters.outbound.grpc.generator_client import (
     GeneratorRpcClient,
 )
+from industrial_gateway.infrastructure.execution_journal import SQLiteExecutionJournal
 from industrial_gateway.infrastructure.runtime import GatewayRuntime
 
 _PAGE_LIMIT = 500
@@ -113,7 +115,11 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
 
     def __init__(self, runtime: GatewayRuntime) -> None:
         self._runtime = runtime
-        self._simulation = SimulationController(self._simulation_client)
+        directory = os.getenv("WIND_HUB_GATEWAY_EXECUTION_DIR")
+        self._simulation = SimulationController(
+            self._simulation_client,
+            journal=SQLiteExecutionJournal(Path(directory)) if directory else None,
+        )
 
     def _simulation_client(self, gateway_id: str) -> SimulationInputPort:
         instance = self._runtime.instances[gateway_id]

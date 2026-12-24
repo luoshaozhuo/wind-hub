@@ -52,7 +52,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     && rm /tmp/requirements.txt \
     && mkdir -p /app/bootstrap /app/data/configuration /app/data/collector \
         /app/data/sink /app/data/storage /app/data/commander \
-        /app/data/web /app/data/data-generator /app/data/energy-manager /var/lib/windhub/ee /opt/wind-hub/deploy \
+        /app/data/gateway /app/data/web /app/data/data-generator /app/data/energy-manager /var/lib/windhub/ee /opt/wind-hub/deploy \
     && chown -R 65532:65532 /app/data /var/lib/windhub/ee
 
 USER 65532:65532

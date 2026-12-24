@@ -258,3 +258,10 @@ configuration_endpoint 指向当前域，limits 按服务名填写 [毫核数, �
 compose 使用 doc、nodes、baseline，另配 images 与 topology。各 binding 的 compose_name
 填写受管服务名，第三方实例由 infrastructure 按服务名映射到类型。启用评价服务时
 同时设置 enable_evaluator。单个风场当前支持一个受管引擎，保留容器引擎的权限隔离。
+
+G2 仿真执行关联
+   标准 Compose 为 gateway-g2 独占挂载 gateway-executions 至
+   WIND_HUB_GATEWAY_EXECUTION_DIR=/app/data/gateway，运行账户必须可写。
+   自定义部署须提供同等持久卷和变量，否则仅有进程内查询能力，不具备重启复核资格。
+   启动前核对原卷身份，禁止空卷替换或多实例共享。保留 execution.sqlite3，
+   监测磁盘增长，未完成归档和责任核销前不得清理。卷丢失时隔离停控，禁止重发。

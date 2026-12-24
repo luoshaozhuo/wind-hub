@@ -166,10 +166,18 @@ async def test_applied_only_after_pending_polling(tmp_path: Path) -> None:
     service = ScriptedGatewayService(
         evidence=[
             gw.SimulationCommandResponse(
-                request_id="cmd-001", accepted=True, state="PENDING", effective_step=9
+                request_id="cmd-001",
+                execution_id="exec-1",
+                accepted=True,
+                state="PENDING",
+                effective_step=9,
             ),
             gw.SimulationCommandResponse(
-                request_id="cmd-001", accepted=True, state="APPLIED", effective_step=9
+                request_id="cmd-001",
+                execution_id="exec-1",
+                accepted=True,
+                state="APPLIED",
+                effective_step=9,
             ),
         ]
     )
@@ -216,6 +224,7 @@ async def test_unknown_execution_never_settles_success(tmp_path: Path) -> None:
         evidence=[
             gw.SimulationCommandResponse(
                 request_id="cmd-004",
+                execution_id="exec-1",
                 accepted=True,
                 state="UNKNOWN",
                 error_code="EXECUTION_QUERY_FAILED",
@@ -314,7 +323,9 @@ async def test_confirmation_timeout_is_unknown_without_resubmission(tmp_path: Pa
     # 网关始终回答 PENDING；命令 0.4s 过期，必须以 UNKNOWN 结束且只执行一次。
     service = ScriptedGatewayService(
         evidence=[
-            gw.SimulationCommandResponse(request_id="cmd-timeout", accepted=True, state="PENDING")
+            gw.SimulationCommandResponse(
+                request_id="cmd-timeout", execution_id="exec-1", accepted=True, state="PENDING"
+            )
         ]
         * 32
     )
@@ -564,3 +575,23 @@ async def test_kill_during_gateway_write_and_reconcile(
             process.kill()
             await asyncio.to_thread(process.join, 5)
         await server.stop(None)
+
+
+@pytest.mark.parametrize("execution", ["", "different"])
+async def test_applied_requires_original_execution(tmp_path: Path, execution: str) -> None:
+    service = ScriptedGatewayService(
+        evidence=[
+            gw.SimulationCommandResponse(
+                request_id="cmd-001", accepted=True, state="APPLIED", execution_id=execution
+            )
+        ]
+    )
+    session, service, server = await _start(tmp_path, service)
+    try:
+        result = await session.write_authorized(_command("cmd-001"))
+        assert result.outcome is WriteOutcome.UNKNOWN
+        assert result.message == "SIMULATION_EXECUTION_ID_MISMATCH"
+        assert len(service.execute_calls) == 1
+    finally:
+        await session.close()
+        await server.stop(1.0)

@@ -283,3 +283,34 @@ async def test_lost_submit_receipt_reconciles_same_generation_without_reissue() 
         assert result.state == expected
     assert port.queries == [("gen-original", request.request_id)] * 2
     assert len(port.submissions) == 1
+
+
+async def test_restart_recovers_only_original_generation(tmp_path):
+    from dataclasses import replace
+
+    from industrial_gateway.application.ports.simulation import SubmissionUnknownError
+    from industrial_gateway.infrastructure.execution_journal import SQLiteExecutionJournal
+
+    class LostReply(FakePort):
+        async def submit(self, **kwargs: Any) -> SimulationInputReceipt:
+            await kwargs["before_submit"]("gen-7")
+            raise SubmissionUnknownError("gen-7")
+
+    first = LostReply()
+    command = _command()
+    controller = SimulationController(lambda _: first, journal=SQLiteExecutionJournal(tmp_path))
+    original = await controller.execute(command)
+    assert original.state == "UNKNOWN"
+    port = FakePort(evidence=["UNKNOWN", "APPLIED"])
+    restarted = SimulationController(lambda _: port, journal=SQLiteExecutionJournal(tmp_path))
+    assert (await restarted.execute(command)).execution_id == original.execution_id
+    assert (
+        await restarted.execute(replace(command, value=2.0))
+    ).error_code == "IDEMPOTENCY_CONFLICT"
+    for state in ("UNKNOWN", "APPLIED"):
+        result = await restarted.result(
+            caller=command.caller, gateway_id=command.gateway_id, request_id=command.request_id
+        )
+        assert result.execution_id == original.execution_id and result.state == state
+    assert port.queries == [("gen-7", command.request_id)] * 2
+    assert port.submissions == []

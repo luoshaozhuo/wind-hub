@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -36,6 +37,7 @@ class SimulationInputPort(Protocol):
         value: Scalar,
         request_id: str,
         timeout: float,
+        before_submit: Callable[[str], Awaitable[None]] | None = None,
     ) -> SimulationInputReceipt: ...
 
     async def get_execution(
@@ -43,3 +45,13 @@ class SimulationInputPort(Protocol):
     ) -> str: ...
 
     async def close(self) -> None: ...
+
+
+class ExecutionJournal(Protocol):
+    """仅记录下行执行身份，不提供重发能力。"""
+
+    def lookup(self, key: tuple[str, str, str]) -> tuple[str, str, str] | None: ...
+
+    def reserve(
+        self, key: tuple[str, str, str], digest: str, execution: str, generation: str
+    ) -> None: ...

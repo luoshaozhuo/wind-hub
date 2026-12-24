@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+from collections.abc import Awaitable, Callable
 
 import grpc
 
@@ -68,6 +69,7 @@ class GeneratorRpcClient:
         value: Scalar,
         request_id: str,
         timeout: float,
+        before_submit: Callable[[str], Awaitable[None]] | None = None,
     ) -> SimulationInputReceipt:
         """Resolve and verify the Generation before each single outbound submit."""
         if not device_id.strip() or not point_id.strip() or not request_id.strip() or timeout <= 0:
@@ -133,6 +135,8 @@ class GeneratorRpcClient:
                 raise ValueError("Generator variable catalog pagination limit exceeded")
             if not writable:
                 raise ValueError("control point is not an authorized Generator input")
+            if before_submit is not None:
+                await before_submit(generation_id)
             write_timeout = remaining()
         except (grpc.aio.AioRpcError, TimeoutError) as exc:
             # 本次只执行了只读发现，尚未调用 UpdateVariables。

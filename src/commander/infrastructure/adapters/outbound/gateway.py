@@ -155,6 +155,12 @@ class GatewaySimulationSession:
                 spec.point_id, WriteOutcome.UNKNOWN, response.error_code or response.state
             )
 
+        execution_id = response.execution_id
+        if not execution_id.strip():
+            return ProtocolWriteResult(
+                spec.point_id, WriteOutcome.UNKNOWN, "SIMULATION_EXECUTION_ID_MISSING"
+            )
+
         def confirmed_handoff(
             point: str, outcome: WriteOutcome, message: str | None = None
         ) -> ProtocolWriteResult:
@@ -187,6 +193,10 @@ class GatewaySimulationSession:
             if response.request_id != command.command_id:
                 return confirmed_handoff(
                     spec.point_id, WriteOutcome.UNKNOWN, "SIMULATION_REQUEST_ID_MISMATCH"
+                )
+            if response.execution_id != execution_id:
+                return confirmed_handoff(
+                    spec.point_id, WriteOutcome.UNKNOWN, "SIMULATION_EXECUTION_ID_MISMATCH"
                 )
         if response.accepted and response.state == "APPLIED":
             return confirmed_handoff(spec.point_id, WriteOutcome.CONFIRMED_SUCCESS)
