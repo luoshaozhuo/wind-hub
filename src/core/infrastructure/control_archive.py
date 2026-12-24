@@ -79,7 +79,7 @@ class ControlArchive:
                 if self.dropped & (self.dropped - 1) == 0:
                     _LOG.warning("Timing gap instance=%s dropped=%d", self.instance, self.dropped)
                 return
-            item = {
+            item: dict[str, Any] = {
                 "device": device,
                 "stage": self.role.lower() + "_timing",
                 "signal": signal,

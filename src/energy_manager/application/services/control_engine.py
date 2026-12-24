@@ -118,6 +118,11 @@ class ControlEngine:
             calculator=calculator,
             active_config=settings.active_config,
         )
+        self._capabilities: dict[tuple[str, str], tuple[object, str]] = {}
+        self._events: dict[str, set[str]] = {}
+        self._previous: dict[str, tuple[object, ...]] = {}
+        self._allocated_at: dict[str, float] = {}
+        self.observed_slots: dict[str, tuple[int, float, int, str]] = {}
         self._slots = RuntimeSlots(anchor=monotonic_anchor, schedule=settings.schedule)
         self._output_pipeline = OutputPipeline()
 
@@ -129,6 +134,14 @@ class ControlEngine:
             changed = self._updater.ingest(device_id, role, sample)
             if changed and role in _SAFETY_ROLES:
                 self._cycle.invalidate_candidates()
+                current = (sample.value, sample.quality)
+                if self._capabilities.get((device_id, role)) != current:
+                    self._capabilities[device_id, role] = current
+                    for axis in ("p", "q"):
+                        self.notify(
+                            axis,
+                            "CAPABILITY_CHANGED" if role.endswith("_rep") else "PERMISSION_CHANGED",
+                        )
             return changed
 
     def manual_candidate(
@@ -251,6 +264,19 @@ class ControlEngine:
                 records, config_hash=self._settings.active_config.config_hash
             )
 
+    def notify(self, channel: str, reason: str) -> None:
+        """输入只置合并标志，调度器独占时槽和真实提交。"""
+        with self._lock:
+            self._events.setdefault(channel, set()).add(reason)
+
+    def send_due(self, now: float) -> bool:
+        return self._slots.due("send", now)
+
+    def _trigger(self, mode: Mode, channel: str, now: float) -> str:
+        flags = self._settings.schedule.triggers.get(mode.value, frozenset())
+        pending = self._events.get(channel, set()) & flags
+        return min(pending) if pending and self.send_due(now) else ""
+
     def tick_target(
         self,
         channel: str,
@@ -269,12 +295,36 @@ class ControlEngine:
             if selected is None:
                 self._cycle.invalidate_candidates()
                 return None
+            target = selected.input
+            key = (
+                selected.mode,
+                target.value,
+                target.target_kind,
+                target.action_active,
+                target.event_id,
+            )
+            previous = self._previous.get(channel)
+            if previous != key:
+                self.notify(
+                    channel,
+                    "MODE_CHANGED"
+                    if previous and previous[0] != selected.mode
+                    else "TARGET_UPDATED",
+                )
+                self._previous[channel] = key
+            reason = self._trigger(selected.mode, channel, now_monotonic)
             claimed = self._slots.claim(
-                f"target_{selected.mode.value}", now=now_monotonic, busy=busy
+                f"target_{selected.mode.value}", now=now_monotonic, busy=busy, event=bool(reason)
             )
             if claimed is None:
                 return None
             _, slot = claimed
+            self.observed_slots["target_" + channel] = (
+                slot.index,
+                slot.due_at,
+                slot.missed_before,
+                reason if slot.early else "PERIODIC",
+            )
             snapshot = self._cycle.capture(channel, slot, now=now_utc)
             if snapshot is None:
                 return None
@@ -296,12 +346,28 @@ class ControlEngine:
             if selected is None:
                 self._cycle.invalidate_candidates()
                 return None
+            reason = self._trigger(selected.mode, channel, now_monotonic)
+            calculation = self._cycle.last_calculation(channel)
+            valid = (
+                calculation is not None
+                and calculation.input_timestamp == selected.input.timestamp
+                and calculation.mode == selected.mode
+            )
             claimed = self._slots.claim(
-                f"allocation_{selected.mode.value}", now=now_monotonic, busy=busy
+                f"allocation_{selected.mode.value}",
+                now=now_monotonic,
+                busy=busy,
+                event=bool(reason and valid),
             )
             if claimed is None:
                 return None
             _, slot = claimed
+            self.observed_slots["allocation_" + channel] = (
+                slot.index,
+                slot.due_at,
+                slot.missed_before,
+                reason if slot.early else "PERIODIC",
+            )
             snapshot = self._cycle.capture(channel, slot, now=now_utc)
             if snapshot is None:
                 return None
@@ -319,7 +385,13 @@ class ControlEngine:
             config = self._settings.allocation.get((snapshot.selected.mode, channel, direction))
             if config is None:
                 raise EngineError("allocation policy missing for mode/direction")
-            return self._cycle.allocate(
+            last = self._allocated_at.get(channel)
+            if last is not None and config.adjustment_window_s and now_monotonic > last:
+                config = replace(
+                    config,
+                    adjustment_window_s=min(config.adjustment_window_s, now_monotonic - last),
+                )
+            candidate = self._cycle.allocate(
                 snapshot,
                 calculation,
                 settings=config,
@@ -331,6 +403,26 @@ class ControlEngine:
                     },
                 },
             )
+
+            self._events.pop(channel, None)
+            self._allocated_at[channel] = now_monotonic
+            return candidate
+
+    def validate_submission(self, expected: JointCandidate, now: float) -> None:
+        """元数据 RPC 返回后再次核实授权、来源版本及联合能力。"""
+        with self._lock:
+            config, rev, states = self._cycle.current_state()
+            current = self._output_pipeline.process(
+                p_candidate=self._cycle.latest_candidate("p", now=now),
+                q_candidate=self._cycle.latest_candidate("q", now=now),
+                states=states,
+                inputs=self._inputs,
+                config_hash=config,
+                state_revision=rev,
+                now=now,
+            )
+            if current != expected or now >= expected.expires_at:
+                raise PermissionError("control candidate superseded before submit")
 
     def tick_send(
         self,
@@ -394,6 +486,12 @@ class ControlEngine:
             if device_inputs_changed:
                 self._updater = DeviceStateUpdater()
                 self._pending.clear()
+            self._events.clear()
+            self._capabilities.clear()
+            self._previous.clear()
+            self.observed_slots.clear()
+            for channel in ("p", "q"):
+                self.notify(channel, "CONFIG_APPLIED")
             if timing_changed:
                 self._slots.reconfigure(
                     anchor=monotonic_anchor,

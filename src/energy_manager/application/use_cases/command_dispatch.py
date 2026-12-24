@@ -37,6 +37,7 @@ class CommandDispatchUseCase(Generic[ResultT]):
         self._bindings = bindings
         self._send_lock = asyncio.Lock()
         self._query_lock = asyncio.Lock()
+        self.reason = ""
         self._submitted: dict[tuple[str, str | None, str | None], float] = {}
 
     @property
@@ -58,13 +59,19 @@ class CommandDispatchUseCase(Generic[ResultT]):
         self._submitted.clear()
 
     async def submit_due(self, *, now_utc: float, now_monotonic: float) -> DispatchReceipt | None:
+        self.reason = ""
+        if not self._engine.send_due(now_monotonic):
+            return None
         if self._send_lock.locked() or self._commander.unresolved:
+            self.reason = "IN_FLIGHT"
+            self._engine.tick_send(now_monotonic=now_monotonic, now_utc=now_utc, busy=True)
             return None
         async with self._send_lock:
             if self._commander.unresolved:
                 return None
             decision = self._engine.tick_send(now_monotonic=now_monotonic, now_utc=now_utc)
             if decision is None or decision.joint is None or not decision.joint.setpoints:
+                self.reason = "NO_VALID_CANDIDATE"
                 return None
             joint = decision.joint
             key = (joint.config_hash, joint.p_cycle_id, joint.q_cycle_id)
@@ -74,10 +81,13 @@ class CommandDispatchUseCase(Generic[ResultT]):
                 if deadline > now_utc
             }
             if key in self._submitted:
+                self.reason = "DUPLICATE"
                 return None
             # Reserve before network I/O; UNKNOWN is never eligible for blind retry.
             self._submitted[key] = joint.expires_at
+            self.reason = "SUBMISSION_UNCONFIRMED"
             request = await self._commander.submit(joint, self._bindings, now_utc=now_utc)
+            self.reason = "SUBMITTED" if request.accepted else "REJECTED"
             return DispatchReceipt(request=request, config_hash=joint.config_hash)
 
     async def query_due(

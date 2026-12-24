@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import math
+import time
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -99,7 +100,12 @@ class RedisStateReader(RedisReader):
     async def read(self, bindings: tuple[RedisPoint, ...]) -> dict[tuple[str, str], Sample]:
         if not bindings:
             return {}
-        blobs = await self.mget(tuple(item.redis_key for item in bindings))
+        keys = tuple(item.redis_key for item in bindings)
+        started = time.time_ns()
+        mono = time.monotonic_ns()
+        blobs = await self.mget(keys)
+        elapsed = time.monotonic_ns() - mono
+        received = time.time_ns()
         result: dict[tuple[str, str], Sample] = {}
         for binding, blob in zip(bindings, blobs, strict=True):
             if blob is None:
@@ -126,6 +132,13 @@ class RedisStateReader(RedisReader):
                     source_timestamp=original.timestamp(),
                     quality=quality,
                     valid_for_s=binding.valid_for_s,
+                    sample_id=str(payload.get("sample_id") or ""),
+                    batch_id=str(payload.get("batch_id") or ""),
+                    source_device=str(payload.get("device_id") or ""),
+                    device_time=str(payload.get("source_time") or ""),
+                    read_ns=started,
+                    received_ns=received,
+                    read_duration_ns=elapsed,
                 )
             except (KeyError, ValueError, TypeError, OverflowError, UnicodeDecodeError) as exc:
                 raise RedisStateError(

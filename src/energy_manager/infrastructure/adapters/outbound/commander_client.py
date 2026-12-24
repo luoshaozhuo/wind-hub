@@ -98,6 +98,7 @@ class CommanderClient:
             raise CommanderAdapterError("Commander connection requires endpoint, token and timeout")
         self.trials: TrialController | None = None
         self.archive: ControlArchive | None = None
+        self.validate_submission: Callable[[JointCandidate, float], None] | None = None
         self._endpoint = endpoint
         self._metadata = (("authorization", f"Bearer {token}"),)
         self._timeout = timeout_s
@@ -428,6 +429,10 @@ class CommanderClient:
         async with self._lock:
             if request_key in self._tracked or self._unresolved:
                 raise CommanderAdapterError("unresolved or duplicate Commander request")
+            if time.time() >= joint.expires_at:
+                raise CommanderAdapterError("joint candidate expired during verification")
+            if not manual and self.validate_submission:
+                self.validate_submission(joint, time.time())
             # Record before network transmit: cancellation or timeout cannot prove no write.
             trial = self.trials.status if self.trials and operations else None
             pending = TrackedRequest(
@@ -471,10 +476,33 @@ class CommanderClient:
             if self.trials:
                 self.trials.fence(request_key, joint.expires_at)
             submitted_ns = time.time_ns()
+            if submitted_ns >= int(joint.expires_at * 1e9):
+                # 本地确定未调用 RPC，保留已写日志，按原身份结算。
+                self._settle(request_key, "ISOLATED" if manual else None)
+                self._unresolved.discard(request_key)
+                self._tracked.pop(request_key, None)
+                raise CommanderAdapterError("joint candidate expired before handoff")
             try:
-                receipt = await _rpc_reply(
-                    stub.SubmitCommands(request, timeout=self._timeout, metadata=self._metadata)
-                )
+                try:
+                    receipt = await _rpc_reply(
+                        stub.SubmitCommands(request, timeout=self._timeout, metadata=self._metadata)
+                    )
+                finally:
+                    if self.archive:
+                        for child, axis in zip(request.commands, channels, strict=True):
+                            self.archive.timing(
+                                device=child.device_id,
+                                signal="submit",
+                                at=submitted_ns,
+                                revision=joint.config_hash,
+                                cycle=pending.cycle_for(axis),
+                                request=request_key,
+                                detail={
+                                    "T18": str(submitted_ns),
+                                    "returned_ns": str(time.time_ns()),
+                                    "channel": axis,
+                                },
+                            )
             except grpc.aio.AioRpcError as exc:
                 # 仅结算明确绑定本批载荷的接纳前拒绝。传输失败仍需查询原请求。
                 fingerprint = hashlib.sha256(

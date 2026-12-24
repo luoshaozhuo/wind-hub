@@ -39,6 +39,7 @@ from energy_manager.infrastructure.adapters.inbound.observations import (
 from energy_manager.infrastructure.adapters.outbound.commander_client import CommanderClient
 from energy_manager.infrastructure.adapters.outbound.manual import ManualJournal, ManualRequest
 from energy_manager.infrastructure.config.runtime_config import PreparedRuntime
+from energy_manager.infrastructure.control_timing import record_cycle
 from energy_manager.infrastructure.trials import TrialController
 
 
@@ -109,6 +110,7 @@ class EnergyCycleRunner:
         if not farm_id:
             raise RunnerError("farm ID is required")
         self._archive = archive
+        self._state_ns = 0
         self._trials = trials
         if trials:
             trials.engine = engine
@@ -130,6 +132,7 @@ class EnergyCycleRunner:
         self._device_units = dict(device_units or {})
         self._archived_samples: dict[tuple[str, str], Sample] = {}
         self._iteration_lock = asyncio.Lock()
+        self._wake = asyncio.Event()
         self._stop = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
         self._errors: list[str] = []
@@ -278,8 +281,14 @@ class EnergyCycleRunner:
     def running(self) -> bool:
         return self._task is not None and not self._task.done()
 
+    def wake(self, channel: str = "", reason: str = "") -> None:
+        if channel:
+            self._engine.notify(channel, reason)
+        self._wake.set()
+
     async def stop(self) -> None:
         self._stop.set()
+        self._wake.set()
         if self._task is not None:
             try:
                 await self._task
@@ -290,6 +299,7 @@ class EnergyCycleRunner:
 
     async def _loop(self) -> None:
         while not self._stop.is_set():
+            self._wake.clear()
             async with self._iteration_lock:
                 if self._manual is not None:
                     self._engine.reserve_manual(
@@ -305,6 +315,23 @@ class EnergyCycleRunner:
                     now_monotonic=time.monotonic(),
                     inhibit_dispatch=bool(trials and trials.blocked),
                 )
+                now_utc = result.captured_at
+                if result.state_ns:
+                    self._state_ns = result.state_ns
+                if self._archive and result.decision:
+                    self._archive.timing(
+                        device=self._farm,
+                        signal="decision",
+                        at=result.decision_ns,
+                        revision=self._engine.config_hash(),
+                        request=result.dispatched.request.request_id if result.dispatched else "",
+                        detail={
+                            "decision": result.decision,
+                            "errors": [scope for scope, _ in result.errors],
+                            "missed": dict(self._engine.missed_slots()),
+                        },
+                        abnormal=result.decision in {"IN_FLIGHT", "SAFETY_BLOCKED", "SEND_ERROR"},
+                    )
                 if (
                     trials
                     and trials.active
@@ -337,9 +364,9 @@ class EnergyCycleRunner:
                     except Exception as exc:
                         self._record_error("publish_query", exc)
             due = self._cycle.next_due(time.monotonic())
-            seconds = max(0.01, min(1.0, due - time.monotonic()))
+            seconds = max(0.0, min(1.0, due - time.monotonic()))
             try:
-                await asyncio.wait_for(self._stop.wait(), timeout=seconds)
+                await asyncio.wait_for(self._wake.wait(), timeout=seconds)
             except TimeoutError:
                 continue
 
@@ -348,6 +375,8 @@ class EnergyCycleRunner:
         selected = out.selected
         calculation = out.calculation
         candidate = out.allocation
+        if self._archive and out.marks:
+            record_cycle(self._archive, out, self._engine.observed_slots, self._state_ns)
         if calculation is not None:
             packet = em.EnergyControlObservation(
                 calculation=em.ControlCalculationRecord(
@@ -467,7 +496,7 @@ class EnergyCycleRunner:
                     feasible=abs(candidate.plan.unmet) <= 1e-6,
                 )
             )
-            observation.allocation.snapshot_at.FromDatetime(datetime.now(UTC))
+            observation.allocation.snapshot_at.FromNanoseconds(round(candidate.generated_at * 1e9))
             for state in out.states:
                 observation.allocation.device_states.add().CopyFrom(
                     device_state_record(

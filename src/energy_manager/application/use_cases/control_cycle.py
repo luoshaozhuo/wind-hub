@@ -6,6 +6,7 @@ operations. The external runner only schedules cycles and serializes observation
 
 from __future__ import annotations
 
+import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Generic, TypeVar
@@ -45,6 +46,7 @@ class ChannelCycle:
     filtered_inputs: Mapping[str, Sample]
     raw_inputs: Mapping[str, Sample]
     states: tuple[DeviceState, ...]
+    marks: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,6 +57,10 @@ class ControlCycleResult(Generic[ResultT]):
     dispatched: DispatchReceipt | None
     queried: tuple[tuple[TrackedRequest, ResultT], ...]
     errors: tuple[tuple[str, Exception], ...]
+    decision: str = ""
+    decision_ns: int = 0
+    state_ns: int = 0
+    captured_at: float = 0.0
 
 
 class ControlCycleUseCase(Generic[ResultT]):
@@ -163,7 +169,10 @@ class ControlCycleUseCase(Generic[ResultT]):
             # Do not invalidate the other P/Q channel solely because this
             # channel has no selected mode.
             return None
+        t13 = time.time_ns()
         feedback, filtered = self._farm_feedback(selected.mode, now=now_utc)
+        t14 = time.time_ns()
+        mono = time.monotonic_ns()
         calculation = self._engine.tick_target(
             channel,
             now_monotonic=now_mono,
@@ -178,11 +187,17 @@ class ControlCycleUseCase(Generic[ResultT]):
             ),
             measured=feedback,
         )
+        t15 = time.time_ns()
+        compute_ns = time.monotonic_ns() - mono
+        t16 = time.time_ns()
+        mono = time.monotonic_ns()
         allocation = self._engine.tick_allocation(
             channel,
             now_monotonic=now_mono,
             now_utc=now_utc,
         )
+        t17 = time.time_ns()
+        alloc_ns = time.monotonic_ns() - mono
         if calculation is None and allocation is None:
             return None
         return ChannelCycle(
@@ -193,6 +208,7 @@ class ControlCycleUseCase(Generic[ResultT]):
             filtered_inputs=filtered,
             raw_inputs=dict(self._measurements),
             states=self._engine.current_states(),
+            marks=(t13, t14, t15, t16, t17, compute_ns, alloc_ns),
         )
 
     async def execute(
@@ -203,6 +219,14 @@ class ControlCycleUseCase(Generic[ResultT]):
         publish_farm = False
         dispatched: DispatchReceipt | None = None
         queried: tuple[tuple[TrackedRequest, ResultT], ...] = ()
+        before = time.monotonic()
+        try:
+            queried = await self._dispatcher.query_due(now_monotonic=now_monotonic)
+        except Exception as exc:
+            errors.append(("query", exc))
+        waited = time.monotonic() - before
+        now_monotonic += waited
+        now_utc += waited
         try:
             publish_farm = (
                 self._engine.tick_state(now_monotonic=now_monotonic, now_utc=now_utc) is not None
@@ -210,6 +234,7 @@ class ControlCycleUseCase(Generic[ResultT]):
         except Exception as exc:
             errors.append(("state", exc))
         try:
+            state_ns = time.time_ns()
             self._internal.update(self._measurements, now=now_utc)
         except Exception as exc:
             errors.append(("internal_input", exc))
@@ -223,6 +248,11 @@ class ControlCycleUseCase(Generic[ResultT]):
         # A failed state/target/allocation phase must never dispatch an old
         # candidate. Invalidate old candidates even if the next cycle recovers;
         # query still resolves earlier UNKNOWN requests.
+        decision_ns = time.time_ns()
+        decision = ""
+        if (errors or inhibit_dispatch) and self._engine.send_due(now_monotonic):
+            self._engine.tick_send(now_monotonic=now_monotonic, now_utc=now_utc, busy=True)
+            decision = "SAFETY_BLOCKED"
         if errors:
             self._engine.invalidate_candidates()
         elif not inhibit_dispatch:
@@ -230,12 +260,10 @@ class ControlCycleUseCase(Generic[ResultT]):
                 dispatched = await self._dispatcher.submit_due(
                     now_utc=now_utc, now_monotonic=now_monotonic
                 )
+                decision = self._dispatcher.reason
             except Exception as exc:
+                decision = "SEND_ERROR"
                 errors.append(("send", exc))
-        try:
-            queried = await self._dispatcher.query_due(now_monotonic=now_monotonic)
-        except Exception as exc:
-            errors.append(("query", exc))
         return ControlCycleResult(
             publish_farm=publish_farm,
             farm_samples=dict(self._measurements),
@@ -243,4 +271,8 @@ class ControlCycleUseCase(Generic[ResultT]):
             dispatched=dispatched,
             queried=queried,
             errors=tuple(errors),
+            decision=decision,
+            decision_ns=decision_ns,
+            state_ns=state_ns if publish_farm else 0,
+            captured_at=now_utc,
         )

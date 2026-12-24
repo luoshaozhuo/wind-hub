@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 
 
@@ -56,6 +56,7 @@ class ControlInput:
     expires_at: float
     event_id: str = ""
     action_active: bool = False
+    request_id: str = field(default="", compare=False)
 
     def __post_init__(self) -> None:
         if (

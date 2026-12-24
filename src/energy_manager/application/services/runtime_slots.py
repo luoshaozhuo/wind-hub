@@ -22,6 +22,8 @@ class TaskSchedule:
     mode_target_s: Mapping[str, float] = field(default_factory=dict)
     mode_allocation_s: Mapping[str, float] = field(default_factory=dict)
 
+    triggers: Mapping[str, frozenset[str]] = field(default_factory=dict)
+
     def periods(self) -> dict[str, float]:
         clocks = {
             "state": self.state_s,
@@ -60,12 +62,18 @@ class RuntimeSlots:
         with self._lock:
             return self._generation
 
-    def claim(self, task: str, *, now: float, busy: bool) -> tuple[int, SlotClaim] | None:
+    def due(self, task: str, now: float) -> bool:
+        with self._lock:
+            return self._clocks[task].due(now)
+
+    def claim(
+        self, task: str, *, now: float, busy: bool, event: bool = False
+    ) -> tuple[int, SlotClaim] | None:
         with self._lock:
             clock = self._clocks.get(task)
             if clock is None:
                 raise ValueError("unconfigured runtime task")
-            claimed = clock.claim(now=now, busy=busy)
+            claimed = clock.claim(now=now, busy=busy, event=event)
             if claimed is None:
                 return None
             return self._generation, claimed

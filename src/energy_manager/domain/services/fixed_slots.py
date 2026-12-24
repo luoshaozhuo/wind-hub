@@ -14,12 +14,13 @@ class SlotClaim:
     due_at: float
     deadline: float
     missed_before: int
+    early: bool = False
 
 
 class FixedSlotClock:
     """单任务固定时槽认领器；调用方负责互斥和任务执行。
 
-    事件只更新输入，不额外认领时槽。busy 时消耗到期槽，
+    授权事件最多提前半周期消费下一槽。busy 时消耗到期槽，
     避免在旧周期执行结束后补跑已错过的工作。
     """
 
@@ -29,6 +30,7 @@ class FixedSlotClock:
         self._anchor = anchor
         self._period = period
         self._last_seen = -1
+        self._last_run = -math.inf
         self._missed_slots = 0
 
     @property
@@ -39,15 +41,31 @@ class FixedSlotClock:
     def period(self) -> float:
         return self._period
 
-    def claim(self, *, now: float, busy: bool) -> SlotClaim | None:
+    def due(self, now: float) -> bool:
+        return (
+            now >= self._anchor
+            and math.floor((now - self._anchor) / self._period) > self._last_seen
+        )
+
+    def claim(self, *, now: float, busy: bool, event: bool = False) -> SlotClaim | None:
         """消耗所有当前到期时槽；仅空闲时认领最新槽。"""
         if not math.isfinite(now):
             raise ValueError("monotonic time must be finite")
         if now < self._anchor:
             return None
         index = math.floor((now - self._anchor) / self._period)
+        early = False
         if index <= self._last_seen:
-            return None
+            if (
+                busy
+                or not event
+                or index != self._last_seen
+                or now - self._last_run < self._period / 2
+                or now < self._anchor + (index + 0.5) * self._period
+            ):
+                return None
+            index += 1
+            early = True
         skipped = index - self._last_seen - 1
         if busy:
             skipped += 1
@@ -55,12 +73,14 @@ class FixedSlotClock:
         self._last_seen = index
         if busy:
             return None
+        self._last_run = now
         due_at = self._anchor + index * self._period
         return SlotClaim(
             index=index,
             due_at=due_at,
             deadline=due_at + self._period,
             missed_before=skipped,
+            early=early,
         )
 
     def due_after(self, *, now: float) -> float:

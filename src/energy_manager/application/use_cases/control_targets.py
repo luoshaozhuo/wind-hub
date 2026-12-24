@@ -109,6 +109,7 @@ class ControlTargetsUseCase:
         event_id: str,
         action_active: bool,
         endpoint_available: bool,
+        request_id: str = "",
     ) -> None:
         if not endpoint_available:
             raise RuntimeError("EnergyManager dependencies are unavailable")
@@ -128,6 +129,7 @@ class ControlTargetsUseCase:
                     expires_at=expires_at,
                     event_id=event_id,
                     action_active=action_active,
+                    request_id=request_id,
                 ),
                 now=now_utc,
             )

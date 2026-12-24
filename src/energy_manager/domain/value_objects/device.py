@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 
 from energy_manager.domain.exceptions import DeviceStateError
@@ -45,6 +45,13 @@ class Sample:
     source_timestamp: float
     quality: str
     valid_for_s: float
+    sample_id: str = field(default="", compare=False)
+    batch_id: str = field(default="", compare=False)
+    source_device: str = field(default="", compare=False)
+    device_time: str = field(default="", compare=False)
+    read_ns: int = field(default=0, compare=False)
+    received_ns: int = field(default=0, compare=False)
+    read_duration_ns: int = field(default=0, compare=False)
 
     def valid_at(self, now: float) -> bool:
         return (

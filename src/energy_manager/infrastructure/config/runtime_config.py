@@ -421,6 +421,7 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
     allocation: dict[tuple[Mode, str, str], AllocationSettings] = {}
     policies: dict[tuple[Mode, str], float] = {}
     directions: dict[tuple[Mode, str], set[int]] = {}
+    triggers: dict[str, frozenset[str]] = {}
     for policy in dto.allocation_policies:
         mode = _MODES.get(policy.control_mode)
         channel = (
@@ -440,6 +441,15 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
         key = (mode, channel)
         if key in policies and policies[key] != policy.cycle_s:
             raise RuntimeConfigError("direction cycle mismatch")
+        flags = frozenset(policy.event_triggers)
+        if len(flags) != len(policy.event_triggers) or not flags.issubset({1, 2, 3, 4, 5}):
+            raise RuntimeConfigError("invalid or repeated allocation trigger")
+        names = frozenset(
+            cfg.EnergyAllocationEventTrigger.Name(flag).removeprefix("ENERGY_ALLOCATION_EVENT_")
+            for flag in flags
+        )
+        if triggers.setdefault(mode.value, names) != names:
+            raise RuntimeConfigError("direction trigger mismatch")
         policies[key] = policy.cycle_s
         directions.setdefault(key, set()).add(policy.direction)
         direction = "up" if policy.direction == cfg.ENERGY_DIRECTION_UP else "down"
@@ -563,6 +573,7 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
         allocation_p_s=1.0,
         allocation_q_s=1.0,
         mode_target_s=cycles,
+        triggers=triggers,
         mode_allocation_s={mode.value: period for (mode, _channel), period in policies.items()},
         send_s=service.t_send_s,
         query_s=service.t_query_s,

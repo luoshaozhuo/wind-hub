@@ -313,6 +313,7 @@ class EnergyRpc(energy_manager_pb2_grpc.EnergyManagerServiceServicer):
     ) -> em.SetControlTargetResponse:
         try:
             self._runtime.accept_control_target(
+                request_id=request.request_id,
                 mode=mode,
                 target_kind=kind,
                 value=value,

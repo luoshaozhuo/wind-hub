@@ -301,12 +301,14 @@ class EnergyService:
         prepared = self._prepared
         if not prepared.dto.enabled or self._commander.unresolved:
             return
+        engine = prepared.new_engine(
+            self.inputs,
+            monotonic_anchor=time.monotonic(),
+            loaded_at=time.time(),
+        )
+        self._commander.validate_submission = engine.validate_submission
         runner = EnergyCycleRunner(
-            engine=prepared.new_engine(
-                self.inputs,
-                monotonic_anchor=time.monotonic(),
-                loaded_at=time.time(),
-            ),
+            engine=engine,
             inputs=self.inputs,
             mode_signals=prepared.new_signals(),
             watch=self._watch,
@@ -326,6 +328,7 @@ class EnergyService:
             await runner.ingest(self._readings)
 
     async def _poll_loop(self) -> None:
+        due = time.monotonic()
         while not self._stopping:
             try:
                 if self._commander is None:
@@ -370,7 +373,10 @@ class EnergyService:
                 except (OSError, ValueError, grpc.RpcError, TimeoutError, RuntimeError) as exc:
                     self._last_error = str(exc)
                     self.record("CONTROL_ARM_REJECTED", str(exc))
-            await asyncio.sleep(max(0.2, self._prepared.dto.service.t_state_s))
+            period = self._prepared.dto.service.t_state_s
+            now = time.monotonic()
+            due += max(1, int((now - due) / period) + 1) * period
+            await asyncio.sleep(max(0, due - now))
 
     async def read_redis_once(self) -> int:
         dto = self._prepared.dto
@@ -542,6 +548,7 @@ class EnergyService:
         expires_at: float,
         event_id: str,
         action_active: bool,
+        request_id: str = "",
     ) -> None:
         if self.trials.active:
             raise RuntimeError("trial interlock")
@@ -554,8 +561,11 @@ class EnergyService:
             expires_at=expires_at,
             event_id=event_id,
             action_active=action_active,
+            request_id=request_id,
             endpoint_available=self.state in (common.RUNTIME_READY, common.RUNTIME_DISABLED),
         )
+        if self._runner:
+            self._runner.wake()
         self.record("TARGET_ACCEPTED", f"{mode.value}:{event_id}")
 
     def set_service_enabled(self, enabled: bool) -> bool:
@@ -567,6 +577,8 @@ class EnergyService:
         value = self._targets.set_mode_enabled(
             mode, enabled, ready=self.state == common.RUNTIME_READY
         )
+        if self._runner:
+            self._runner.wake(mode.channel, "MODE_CHANGED")
         self.record("MODE_CONTROL", f"{mode.value}:enabled={value}")
         return value
 
@@ -580,6 +592,8 @@ class EnergyService:
             enabled,
             ready=self.state == common.RUNTIME_READY,
         )
+        if self._runner:
+            self._runner.wake(channel, "PERMISSION_CHANGED")
         self.record("DEVICE_CONTROL", f"{device_id}:{channel}:enabled={value}")
         return value
 
