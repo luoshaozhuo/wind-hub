@@ -1,0 +1,149 @@
+"""离线对齐 EM 受理有效期、分配上限和并网点遥测。仅作诊断，不签发通过。"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from datetime import datetime
+from pathlib import Path
+from statistics import fmean
+from typing import Any
+
+from tests.support.functional_agc import DEVICES
+
+
+def _stamp(value: str) -> float:
+    instant = datetime.fromisoformat(value)
+    if instant.tzinfo is None:
+        raise ValueError("missing timezone")
+    return instant.timestamp()
+
+
+def review(log: Path, grab: Path) -> dict[str, Any]:
+    orders: dict[str, dict[str, Any]] = {}
+    scopes: dict[str, dict[str, Any]] = {}
+    intervals: list[tuple[float, float, float]] = []
+    unresolved: dict[str, str] = {}
+    allocations: dict[str, dict[str, Any]] = {}
+    malformed = 0
+    cutoff = float("inf")
+    disarmed = False
+    with log.open(encoding="utf8") as stream:
+        for line in stream:
+            try:
+                frame = json.loads(line)
+            except json.JSONDecodeError:
+                malformed += 1
+                continue
+            kind, data = frame["kind"], frame["data"]
+            if kind == "scope_order":
+                scopes[data["request_id"]] = data
+            elif kind == "scope" and data.get("accepted"):
+                scope = scopes.get(data["request_id"])
+                if scope and bool(scope.get("enabled")) == bool(data.get("effective_enabled")):
+                    scopes.pop(data["request_id"])
+                    disarmed = scope["scope"] == "CONTROL_SCOPE_SERVICE" and not scope.get(
+                        "enabled"
+                    )
+                if not data.get("effective_enabled"):
+                    cutoff = _stamp(data["processed_at"])
+            elif kind == "order":
+                orders[data["request_id"]] = data
+            elif kind == "receipt" and data.get("accepted") and data.get("target_valid"):
+                order = orders.pop(data["request_id"])
+                start, end = _stamp(data["processed_at"]), _stamp(order["expires_at"])
+                if (
+                    order["target"] != data["accepted_target"]
+                    or end <= start
+                    or (intervals and start <= intervals[-1][0])
+                ):
+                    raise ValueError("invalid target receipt or chronology")
+                intervals.append((start, end, order["target"]["p_agc_kw"]))
+            elif kind == "control_execution":
+                update = data["data"]
+                for item in update["items"]:
+                    if (
+                        item["progress"] == "COMMAND_PROGRESS_APPLIED"
+                        and item.get("io_settled")
+                        and item.get("outcome") == "CONFIRMED_SUCCESS"
+                    ):
+                        unresolved.pop(item["command_id"], None)
+                    else:
+                        unresolved[item["command_id"]] = update["cycle_id"]
+            elif (
+                kind == "device_control"
+                and (a := data["data"].get("allocation"))
+                and allocations.setdefault(a["cycle_id"], a) != a
+            ):
+                raise ValueError("conflicting allocation")
+
+    def active(t: float) -> float | None:
+        for start, end, target in reversed(intervals):
+            if t >= start:
+                return target if t < min(end, cutoff) else None
+        return None
+
+    levels = (1500, 2250, 1200)
+    grid: dict[int, list[tuple[float, float]]] = {k: [] for k in levels}
+    bad = 0
+    with grab.open(encoding="utf8") as capture:
+        for line in capture:
+            if not line.startswith("V "):
+                continue
+            _, _, device, body = line.split(" ", 3)
+            if device != "GRID_SIM01":
+                continue
+            point = json.loads(body)
+            if point["point_id"] != "sim_active_power__grid_sim":
+                continue
+            t = _stamp(point["sample_time"])
+            power = active(t)
+            if power is not None:
+                if point["quality"] == "good":
+                    grid[int(power)].append((t, point["value"] / 1000))
+                else:
+                    bad += 1
+    stages = []
+    for k in levels:
+        limits = []
+        for a in allocations.values():
+            if active(_stamp(a["snapshot_at"])) != k:
+                continue
+            rows = a["allocations"]
+            if len(rows) != 3 or {r["device_id"] for r in rows} != set(DEVICES):
+                raise ValueError("incomplete turbine allocation")
+            limits.append(sum(r.get("p_upper_kw", 0) for r in rows))
+        ends = [
+            min(end, cutoff, intervals[i + 1][0] if i + 1 < len(intervals) else end)
+            for i, (_, end, target) in enumerate(intervals)
+            if target == k
+        ]
+        tail = [v for t, v in grid[k] if t >= max(ends) - 5]
+        stages.append(
+            {
+                "target_kw": k,
+                "receipts": len(ends),
+                "cycles": len(limits),
+                "below_target": sum(x < k for x in limits),
+                "mean_upper_kw": fmean(limits) if limits else None,
+                "tail_samples": len(tail),
+                "tail_grid_kw": fmean(tail) if tail else None,
+            }
+        )
+    return {
+        "stages": stages,
+        "invalid_samples": bad,
+        "malformed_lines": malformed,
+        "unconfirmed_requests": sorted([*orders, *scopes]),
+        "unresolved_commands": unresolved,
+        "disarm_confirmed": disarmed,
+        "expiry_gaps": sum(b[0] > a[1] for a, b in zip(intervals, intervals[1:], strict=False)),
+    }
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("log", type=Path)
+    parser.add_argument("grab", type=Path)
+    args = parser.parse_args()
+    print(json.dumps(review(args.log, args.grab), allow_nan=False))

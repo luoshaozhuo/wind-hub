@@ -480,3 +480,67 @@ def test_agc_observer_retains_unsettled_command():
     item.io_settled = True
     observe(update, pending)
     assert not pending
+
+
+def test_review_uses_live_interval_and_requires_disarm_receipt(tmp_path):
+    from tests.support.functional_review import review
+
+    log = tmp_path / "agc"
+    grab = tmp_path / "grab"
+    target = {"p_agc_kw": 1500}
+    frames = [
+        ("order", {"request_id": "r", "target": target, "expires_at": "2026-12-23T00:00:05Z"}),
+        (
+            "receipt",
+            {
+                "request_id": "r",
+                "accepted_target": target,
+                "accepted": True,
+                "target_valid": True,
+                "processed_at": "2026-12-23T00:00:01Z",
+            },
+        ),
+        ("scope_order", {"request_id": "stop", "scope": "CONTROL_SCOPE_SERVICE"}),
+        (
+            "control_execution",
+            {
+                "data": {
+                    "cycle_id": "p-223",
+                    "items": [{"command_id": "old", "progress": "COMMAND_PROGRESS_PENDING"}],
+                }
+            },
+        ),
+    ]
+    grab.write_text(
+        "".join(
+            f"V {i} GRID_SIM01 "
+            + json.dumps(
+                {
+                    "point_id": "sim_active_power__grid_sim",
+                    "sample_time": f"2026-12-23T00:00:0{i}Z",
+                    "value": 1000 * i,
+                    "quality": "good",
+                }
+            )
+            + "\n"
+            for i in range(6)
+        )
+    )
+    for confirmed in (False, True):
+        if confirmed:
+            frames.append(
+                (
+                    "scope",
+                    {
+                        "accepted": True,
+                        "request_id": "stop",
+                        "processed_at": "2026-12-23T00:00:03Z",
+                    },
+                )
+            )
+        log.write_text("".join(json.dumps({"kind": k, "data": v}) + "\n" for k, v in frames))
+        result = review(log, grab)
+        assert result["disarm_confirmed"] == confirmed
+        assert result["unconfirmed_requests"] == ([] if confirmed else ["stop"])
+        assert result["unresolved_commands"] == {"old": "p-223"}
+        assert result["stages"][0]["tail_grid_kw"] == (1.5 if confirmed else 2.5)
