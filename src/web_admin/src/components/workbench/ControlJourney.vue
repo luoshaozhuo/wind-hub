@@ -226,7 +226,17 @@ function exportRows() {
           <el-table-column prop="source_ns" label="UTC 时标 ns" width="186" />
           <el-table-column label="状态 / 触发" min-width="145"
             ><template #default="{ row }">{{
-              row.info.decision || row.info.state || row.info.slot?.[3] || '—'
+              row.info.failure_stage ||
+              row.info.decision ||
+              (row.signal_id === 'inputs' &&
+              !row.info.T01 &&
+              Array.isArray(row.info.samples) &&
+              row.info.samples.length > 1
+                ? '逐样本源时刻'
+                : '') ||
+              row.info.state ||
+              row.info.slot?.[3] ||
+              '—'
             }}</template></el-table-column
           >
           <el-table-column prop="cycle_id" label="周期 / 批次" min-width="150" />

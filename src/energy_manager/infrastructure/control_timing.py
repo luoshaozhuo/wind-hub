@@ -67,6 +67,7 @@ def record_cycle(
                 revision=candidate.config_hash,
                 cycle=candidate.cycle_id,
                 detail={
+                    "input_snapshot_ns": str(t13),
                     "T16": str(t16),
                     "T17": str(t17),
                     "duration_ns": alloc_ns,
@@ -118,7 +119,9 @@ def record_cycle(
                         "samples": rows[offset : offset + 16],
                         "target_id": target_id,
                         "channel": axis,
-                        "control_cycle_id": calculation.cycle_id if calculation else None,
+                        "control_cycle_id": candidate.control_cycle_id
+                        if candidate
+                        else operation.cycle_id,
                     },
                 )
 

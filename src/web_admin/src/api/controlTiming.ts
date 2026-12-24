@@ -21,6 +21,7 @@ export type Filter = Partial<
 >
 type Chunk = Page<Timing> & { gaps: { reason: string }[] }
 export const labels: Record<string, string> = {
+  callback_ns: '订阅或监听回调',
   T01: '设备源时刻',
   T02: '开始读取',
   T03: '完成读取',
@@ -144,12 +145,13 @@ export async function followCommand(scope: Scope, id: string, signal: AbortSigna
   const found = new Map<string, Entry>(),
     gaps = new Set<string>()
   let budget = 32
-  async function read(device: string, filter: Filter) {
+  async function read(device: string, filter: Filter, accept: (r: Entry) => boolean = () => true) {
     if (--budget < 0) throw Error('关联分支过多，请按周期缩小范围。')
     const result = await readTiming({ ...scope, device }, filter, signal)
-    result.rows.forEach((r) => found.set(r.evidence_id, r))
+    const selected = result.rows.filter(accept)
+    selected.forEach((r) => found.set(r.evidence_id, r))
     result.gaps.forEach((g) => gaps.add(device + ' · ' + g))
-    return result.rows
+    return selected
   }
   const command = await read(scope.device, { command_id: id })
   const requests = new Set(
@@ -182,14 +184,23 @@ export async function followCommand(scope: Scope, id: string, signal: AbortSigna
       gaps.add('批次存在多个通道，需按子命令核对')
       continue
     }
+    if (!submitted.length) gaps.add('缺少提交请求')
     for (const s of submitted) {
       if (!s.cycle_id) continue
       const allocations = await read(scope.device, {
         cycle_id: s.cycle_id,
         signal_id: 'allocation',
       })
+      if (allocations.length !== 1) {
+        gaps.add('缺少唯一分配周期')
+        continue
+      }
       for (const a of allocations) {
-        if (a.instance_id !== s.instance_id || a.config_hash !== s.config_hash)
+        if (
+          a.instance_id !== s.instance_id ||
+          a.config_hash !== s.config_hash ||
+          a.info.channel !== s.info.channel
+        )
           throw Error('分配周期代次变化。')
         const control = a.info.control_cycle_id
         if (typeof control !== 'string' || !control) continue
@@ -204,24 +215,84 @@ export async function followCommand(scope: Scope, id: string, signal: AbortSigna
             (t) =>
               t.instance_id !== a.instance_id ||
               t.config_hash !== a.config_hash ||
-              t.info.channel !== a.info.channel,
+              t.info.channel !== a.info.channel ||
+              !t.info.target_id ||
+              t.info.target_id !== a.info.target_id,
           )
         )
           throw Error('目标周期代次不一致。')
-        for (const device of new Set([scope.device, scope.farm])) {
-          const inputs = await read(device, { cycle_id: s.cycle_id, signal_id: 'inputs' })
-          const batches = new Set<string>()
-          for (const i of inputs) {
-            if (i.instance_id !== a.instance_id || i.config_hash !== a.config_hash)
-              throw Error('输入来源代次不一致。')
-            const origin = i.info.origin,
-              batch = i.info.batch_id
-            if (typeof origin !== 'string' || !origin || typeof batch !== 'string' || !batch)
-              continue
-            const key = JSON.stringify([origin, batch])
-            if (!batches.has(key)) {
-              batches.add(key)
-              await read(origin, { cycle_id: batch })
+        const target = targets[0]
+        if (!target || !target.info.T13) {
+          gaps.add('缺少目标快照')
+          continue
+        }
+        const snapshots = new Map([[s.cycle_id, a.info.input_snapshot_ns ?? target.info.T13]])
+        if (a.info.input_snapshot_ns && a.info.input_snapshot_ns !== target.info.T13)
+          snapshots.set(control, target.info.T13)
+        const batches = new Set<string>()
+        for (const [cycle_id, stamp] of snapshots) {
+          for (const device of new Set([scope.device, scope.farm])) {
+            const inputs = await read(
+              device,
+              { cycle_id, signal_id: 'inputs', stage: 'em_timing' },
+              (i) =>
+                i.instance_id === a.instance_id &&
+                i.config_hash === a.config_hash &&
+                i.info.channel === a.info.channel &&
+                i.info.control_cycle_id === control &&
+                i.info.target_id === a.info.target_id &&
+                i.info.T13 === stamp,
+            )
+            if (!inputs.length) gaps.add(device + ' · 缺少输入快照')
+            const fragments = new Map<string, Set<number>>()
+            for (const i of inputs) {
+              const { origin, batch_id: batch, count, part, samples } = i.info
+              if (typeof origin !== 'string' || !origin || typeof batch !== 'string' || !batch) {
+                gaps.add(device + ' · 缺少来源身份')
+                continue
+              }
+              const key = JSON.stringify([origin, batch])
+              const group = JSON.stringify([origin, batch, i.info.T10, count])
+              const parts = fragments.get(group) ?? new Set<number>()
+              fragments.set(group, parts)
+              if (
+                typeof count !== 'number' ||
+                !Number.isSafeInteger(count) ||
+                count < 1 ||
+                typeof part !== 'number' ||
+                !Number.isSafeInteger(part) ||
+                part < 0 ||
+                part * 16 >= count ||
+                parts.has(part) ||
+                !Array.isArray(samples) ||
+                samples.length !== Math.min(16, count - 16 * part)
+              ) {
+                gaps.add(origin + ' · 输入分片异常')
+                continue
+              }
+              parts.add(part)
+              if (samples.some((x) => !Array.isArray(x) || !x[1] || !x[2]))
+                gaps.add(origin + ' · 样本身份或时标缺失')
+              if (!batches.has(key)) {
+                batches.add(key)
+                const upstream = await read(
+                  origin,
+                  { cycle_id: batch },
+                  (r) => r.stage === 'collector_timing' || r.stage === 'sink_timing',
+                )
+                const marks = new Set(nodes(upstream).map((n) => n.key))
+                const expected = marks.has('callback_ns')
+                  ? ['T04', 'T05']
+                  : ['T02', 'T03', 'T04', 'T05']
+                const missing = [...expected, 'T06', 'T07', 'T08', 'T09'].filter(
+                  (k) => !marks.has(k),
+                )
+                if (missing.length) gaps.add(origin + ' · ' + batch + ' 缺 ' + missing.join('/'))
+              }
+            }
+            for (const [key, parts] of fragments) {
+              if (parts.size !== Math.ceil(Number(JSON.parse(key)[3]) / 16))
+                gaps.add(device + ' · 输入分片不全')
             }
           }
         }
@@ -230,5 +301,19 @@ export async function followCommand(scope: Scope, id: string, signal: AbortSigna
   }
   const rows = [...found.values()]
   const present = new Set(nodes(rows).map((n) => n.key))
-  return { rows, gaps: [...gaps], missing: Object.keys(labels).filter((k) => !present.has(k)) }
+  const multiSource = rows.some(
+    (r) =>
+      r.signal_id === 'inputs' &&
+      !r.info.T01 &&
+      Array.isArray(r.info.samples) &&
+      new Set(r.info.samples.map((x) => x[2])).size > 1,
+  )
+  const missing = Object.keys(labels).filter(
+    (k) =>
+      k !== 'callback_ns' &&
+      !(present.has('callback_ns') && ['T02', 'T03'].includes(k)) &&
+      !(multiSource && k === 'T01') &&
+      !present.has(k),
+  )
+  return { rows, gaps: [...gaps], missing }
 }
