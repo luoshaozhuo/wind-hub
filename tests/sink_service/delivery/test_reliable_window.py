@@ -536,6 +536,17 @@ async def test_fenced_window_requires_independent_exact_reconciliation(
     with pytest.raises(ValueError, match="unknown reliable"):
         approve()
     assert not load_matches(tmp_path, "s")
+    partial = tmp_path / f"{token}.partial.json"
+    assert json.loads(partial.read_text()) == proof
+    assert marker.exists() and not (tmp_path / f"{token}.decisions.json").exists()
+    with pytest.raises(ValueError, match="unknown reliable"):
+        approve()
+    proof["decisions"][0]["offset"] = 18
+    evidence.write_text(json.dumps(proof))
+    with pytest.raises(ValueError, match="conflicting reliable"):
+        approve()
+    assert not load_matches(tmp_path, "s")
+    proof["decisions"][0]["offset"] = 17
     proof["decisions"][1].update(state="NOT_WRITTEN", confirmed_not_written=True)
     evidence.write_text(json.dumps(proof))
     approve()

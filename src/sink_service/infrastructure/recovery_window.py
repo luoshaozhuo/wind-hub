@@ -164,13 +164,38 @@ def approve_window(
     ):
         raise ValueError("incomplete or stale reliable settlement evidence")
     matches = load_matches(directory, service)
+    partial = directory / f"{token}.partial.json"
+    final = directory / f"{token}.decisions.json"
+    for previous in (partial, final):
+        try:
+            prior = OwnershipJournal.read_fence(previous)
+        except FileNotFoundError:
+            continue
+        stat = previous.stat()
+        if stat.st_uid != directory.stat().st_uid or stat.st_mode & 0o777 != 0o600:
+            raise PermissionError("invalid reliable proof owner")
+        old = prior.get("decisions")
+        if (
+            prior.get("ticket") != ticket
+            or prior.get("window_sha256") != digest
+            or not isinstance(old, list)
+            or len(old) != len(records)
+            or any(
+                not isinstance(item, dict)
+                or item.get("record") != row
+                or (item.get("state") != "UNKNOWN" and item != new)
+                for row, item, new in zip(records, old, decisions, strict=True)
+            )
+        ):
+            raise ValueError("conflicting reliable settlement proof")
+    unresolved = 0
     seen: set[str] = set()
     for row, decision in zip(records, decisions, strict=True):
         key = f"{row['durable']}/{row['stream']}/{row['sequence']}"
         if (
             key in seen
             or type(row["sequence"]) is not int
-            or row["sequence"] <= 0
+            or not 0 < row["sequence"] < 2**64
             or row["config_hash"] != config_hash
             or not isinstance(decision, dict)
             or not isinstance(decision.get("record"), dict)
@@ -181,6 +206,9 @@ def approve_window(
         ):
             raise ValueError("unresolved reliable record identity")
         seen.add(key)
+        if decision.get("state") == "UNKNOWN":
+            unresolved += 1
+            continue
         if decision.get("state") == "NOT_WRITTEN" and key not in matches:
             if decision.get("confirmed_not_written") is not True:
                 raise ValueError("non-write must be independently proven")
@@ -193,7 +221,12 @@ def approve_window(
         if matches.setdefault(key, value) != value:
             raise ValueError("conflicting reliable settlement")
     _validate_positions(matches)
-    _publish(directory / f"{token}.decisions.json", proof)
+    if unresolved:
+        # 分次登记不写运行台账、不归档 owner，也不允许提前重投。
+        if unresolved < len(records):
+            _publish(partial, proof)
+        raise ValueError(f"unknown reliable target outcome: {unresolved} pending")
+    _publish(final, proof)
     _publish(
         _ledger(directory, service),
         {"service_id": service, "matches": matches, "sha256": _checksum(matches)},

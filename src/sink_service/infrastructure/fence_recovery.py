@@ -205,14 +205,18 @@ def recover_operator_active_fences(
             "paths": [path.name for path, _ in candidates],
         }
         if role == "reliable":
-            common["decision_sha256"] = approve_window(
-                directory,
-                service_id,
-                expected_token,
-                expected_config_hash,
-                settlement_evidence,
-                ticket,
-            )
+            try:
+                common["decision_sha256"] = approve_window(
+                    directory,
+                    service_id,
+                    expected_token,
+                    expected_config_hash,
+                    settlement_evidence,
+                    ticket,
+                )
+            except (ValueError, RuntimeError, OSError) as exc:
+                _audit(directory, {**common, "phase": "FENCED", "reason": type(exc).__name__})
+                raise
         _audit(directory, {**common, "phase": "AUTHORIZED"})
         archived: list[tuple[Path, Path]] = []
         try:
