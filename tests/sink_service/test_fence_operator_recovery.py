@@ -370,9 +370,14 @@ def test_invalid_window_cannot_authorize_recovery(tmp_path: Path, records: objec
     assert not list(tmp_path.glob("*.settled.json"))
 
 
-@pytest.mark.parametrize("sequence", [True, 1.0, 1])
-def test_decision_requires_exact_sequence_type(tmp_path: Path, sequence: object) -> None:
-    """JSON 布尔或浮点值不能作为同序源记录的结算证明。"""
+@pytest.mark.parametrize(
+    ("sequence", "epoch"),
+    [(True, "s/d"), (1.0, "s/d"), (1, "s/d"), (1, None), (1, ""), (1, "None/d"), (1, "s/None")],
+)
+def test_decision_requires_exact_sequence_type(
+    tmp_path: Path, sequence: object, epoch: str | None
+) -> None:
+    """结算要求源流和 Durable 代次完整，且证明中的序号为原整数。"""
     from hashlib import sha256
 
     from sink_service.infrastructure.recovery_window import approve_window
@@ -389,6 +394,8 @@ def test_decision_requires_exact_sequence_type(tmp_path: Path, sequence: object)
         "sha256": "a" * 64,
         "sequence": 1,
     }
+    if epoch is not None:
+        row["source_epoch"] = epoch
     snapshot = tmp_path / f"{_TOKEN}.pending.json"
     snapshot.write_text(
         json.dumps(
@@ -417,10 +424,10 @@ def test_decision_requires_exact_sequence_type(tmp_path: Path, sequence: object)
             }
         )
     )
-    if type(sequence) is int:
+    if epoch == "s/d" and type(sequence) is int:
         assert approve_window(tmp_path, "s", _TOKEN, _HASH, proof, "test")
         return
-    with pytest.raises(ValueError, match="record identity"):
+    with pytest.raises(ValueError, match="record identity|source epoch"):
         approve_window(tmp_path, "s", _TOKEN, _HASH, proof, "test")
     assert not list(tmp_path.glob("*.settled.json"))
     assert not list(tmp_path.glob("*.decisions.json"))

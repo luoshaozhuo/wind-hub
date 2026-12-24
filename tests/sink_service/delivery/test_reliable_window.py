@@ -507,6 +507,7 @@ async def test_fenced_window_requires_independent_exact_reconciliation(
         msg.metadata.stream_sequence = seq
     task = asyncio.create_task(engine._process_window(messages, 0))
     await asyncio.wait_for(pending.wait(), 3)
+    engine._source_epoch = "stream-created/durable-created"
     records = engine.stop_window()
     release.set()
     await task

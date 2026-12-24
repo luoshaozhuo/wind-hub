@@ -126,6 +126,11 @@ def approve_window(
             )
         ):
             raise ValueError("invalid reliable record")
+        # 源流和 Durable 均须有创建代次，旧窗口缺失的身份不可推断。
+        epoch = row.get("source_epoch")
+        parts = epoch.split("/") if isinstance(epoch, str) else []
+        if len(parts) != 2 or any(part.strip() in {"", "None"} for part in parts):
+            raise ValueError("invalid reliable source epoch")
         if len(row["sha256"]) != 64 or any(c not in "0123456789abcdef" for c in row["sha256"]):
             raise ValueError("invalid reliable record digest")
     if evidence is None:
