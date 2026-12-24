@@ -26,7 +26,11 @@ from contracts import commander_pb2 as cmd
 from contracts import commander_pb2_grpc as cmd_grpc
 from contracts import common_pb2 as common
 from core.infrastructure.control_archive import ControlArchive
-from energy_manager.application.dto.commander import CommandBinding, TrackedRequest
+from energy_manager.application.dto.commander import (
+    CommandBinding,
+    TrackedRequest,
+    submission_trace,
+)
 from energy_manager.application.services.joint_candidate import JointCandidate
 from energy_manager.infrastructure.adapters.outbound.manual import ManualJournal, ManualRequest
 from energy_manager.infrastructure.business_units import business_number, control_unit
@@ -371,13 +375,23 @@ class CommanderClient:
             raise CommanderAdapterError("joint candidate expired")
         # Verify every current Commander revision and PointMetadata before
         # building a new write: startup verification is not a perpetual grant.
+        trace = submission_trace.get()
+        if trace:
+            trace.enter("METADATA")
+            trace.marks["p_cycle"] = joint.p_cycle_id or ""
+            trace.marks["q_cycle"] = joint.q_cycle_id or ""
+            trace.marks["revision"] = str(joint.state_revision)
         units = await self._verified_units(bindings)
+        if trace:
+            trace.enter("PREPARE")
         index = {(item.device_id, item.channel): item for item in bindings}
         if len(index) != len(bindings):
             raise CommanderAdapterError("duplicate Commander point mapping")
         request_key = uuid.uuid4().hex if request_id is None else request_id
         if not request_key.strip():
             raise CommanderAdapterError("missing Commander request identity")
+        if trace:
+            trace.request_id = request_key
         operations: dict[str, str] = {}
         if self.trials and not manual:
             joint, operations = await self.trials.prepare(joint, request_key)
@@ -431,8 +445,12 @@ class CommanderClient:
                 raise CommanderAdapterError("unresolved or duplicate Commander request")
             if time.time() >= joint.expires_at:
                 raise CommanderAdapterError("joint candidate expired during verification")
+            if trace:
+                trace.enter("REVALIDATE")
             if not manual and self.validate_submission:
                 self.validate_submission(joint, time.time())
+            if trace:
+                trace.enter("JOURNAL")
             # Record before network transmit: cancellation or timeout cannot prove no write.
             trial = self.trials.status if self.trials and operations else None
             pending = TrackedRequest(
@@ -484,6 +502,9 @@ class CommanderClient:
                 raise CommanderAdapterError("joint candidate expired before handoff")
             try:
                 try:
+                    if trace:
+                        trace.enter("COMMAND_RPC")
+                        trace.rpc_started = True
                     receipt = await _rpc_reply(
                         stub.SubmitCommands(request, timeout=self._timeout, metadata=self._metadata)
                     )
@@ -516,6 +537,8 @@ class CommanderClient:
                 if exc.code() != grpc.StatusCode.PERMISSION_DENIED or proofs != [fingerprint]:
                     raise
                 receipt = cmd.SubmitCommandsResponse(request_id=request_key, accepted=False)
+            if trace:
+                trace.enter("RECEIPT")
             if receipt.request_id != request_key:
                 raise CommanderAdapterError("Commander receipt request identity mismatch")
             progress = "ACCEPTED" if receipt.accepted else "REJECTED"

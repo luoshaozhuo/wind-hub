@@ -11,7 +11,12 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Generic, TypeVar
 
-from energy_manager.application.dto.commander import CommandBinding, TrackedRequest
+from energy_manager.application.dto.commander import (
+    CommandBinding,
+    SubmissionTrace,
+    TrackedRequest,
+    submission_trace,
+)
 from energy_manager.application.dto.control_input import Mode, ModeAuthorization, SelectedInput
 from energy_manager.application.ports.commander import CommanderPort
 from energy_manager.application.services.control_cycle import (
@@ -61,6 +66,7 @@ class ControlCycleResult(Generic[ResultT]):
     decision_ns: int = 0
     state_ns: int = 0
     captured_at: float = 0.0
+    send_failure: Mapping[str, object] | None = None
 
 
 class ControlCycleUseCase(Generic[ResultT]):
@@ -248,6 +254,7 @@ class ControlCycleUseCase(Generic[ResultT]):
         # A failed state/target/allocation phase must never dispatch an old
         # candidate. Invalidate old candidates even if the next cycle recovers;
         # query still resolves earlier UNKNOWN requests.
+        send_failure = None
         decision_ns = time.time_ns()
         decision = ""
         if (errors or inhibit_dispatch) and self._engine.send_due(now_monotonic):
@@ -256,6 +263,8 @@ class ControlCycleUseCase(Generic[ResultT]):
         if errors:
             self._engine.invalidate_candidates()
         elif not inhibit_dispatch:
+            trace = SubmissionTrace()
+            token = submission_trace.set(trace)
             try:
                 dispatched = await self._dispatcher.submit_due(
                     now_utc=now_utc, now_monotonic=now_monotonic
@@ -264,6 +273,16 @@ class ControlCycleUseCase(Generic[ResultT]):
             except Exception as exc:
                 decision = "SEND_ERROR"
                 errors.append(("send", exc))
+                send_failure = {
+                    "failure_stage": trace.stage,
+                    "exception_type": type(exc).__name__,
+                    "failed_ns": str(time.time_ns()),
+                    "rpc_started": trace.rpc_started,
+                    "attempt_id": trace.request_id,
+                    "boundaries": dict(trace.marks),
+                }
+            finally:
+                submission_trace.reset(token)
         return ControlCycleResult(
             publish_farm=publish_farm,
             farm_samples=dict(self._measurements),
@@ -273,6 +292,7 @@ class ControlCycleUseCase(Generic[ResultT]):
             errors=tuple(errors),
             decision=decision,
             decision_ns=decision_ns,
+            send_failure=send_failure,
             state_ns=state_ns if publish_farm else 0,
             captured_at=now_utc,
         )

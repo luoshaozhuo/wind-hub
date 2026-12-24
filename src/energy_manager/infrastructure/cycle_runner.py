@@ -327,6 +327,7 @@ class EnergyCycleRunner:
                         request=result.dispatched.request.request_id if result.dispatched else "",
                         detail={
                             "decision": result.decision,
+                            **(result.send_failure or {}),
                             "errors": [scope for scope, _ in result.errors],
                             "missed": dict(self._engine.missed_slots()),
                         },

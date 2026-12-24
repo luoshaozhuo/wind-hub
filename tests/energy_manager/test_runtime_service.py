@@ -1417,6 +1417,25 @@ async def test_query_cannot_overtake_command_receipt(tmp_path: Path) -> None:
                 replace(joint, setpoints=joint.setpoints * 2), (binding,), now_utc=now
             )
         assert not server.submissions
+        from energy_manager.application.dto.commander import SubmissionTrace, submission_trace
+        from energy_manager.application.services.control_engine import CandidateSuperseded
+
+        def reject_stale(candidate: JointCandidate, checked_at: float) -> None:
+            assert candidate == joint and checked_at >= now
+            raise CandidateSuperseded("renewed")
+
+        trace = SubmissionTrace()
+        token = submission_trace.set(trace)
+        client.validate_submission = reject_stale
+        try:
+            with pytest.raises(CandidateSuperseded):
+                await client.submit(joint, (binding,), now_utc=now, request_id="stale")
+            assert trace.stage == "REVALIDATE" and not trace.rpc_started
+            assert not client.unresolved and not server.submissions
+        finally:
+            submission_trace.reset(token)
+            client.validate_submission = None
+
         server.deny_before_admission = True
         denied = await client.submit(joint, (binding,), now_utc=now, request_id="denied")
         assert not denied.accepted and not client.unresolved

@@ -46,6 +46,10 @@ from energy_manager.domain.value_objects.device import (
 )
 
 
+class CandidateSuperseded(PermissionError):
+    """提交前候选已被更新或失效，必须重新计算。"""
+
+
 class EngineError(ValueError):
     """周期前置条件、策略映射或源状态不满足控制安全要求。"""
 
@@ -422,7 +426,7 @@ class ControlEngine:
                 now=now,
             )
             if current != expected or now >= expected.expires_at:
-                raise PermissionError("control candidate superseded before submit")
+                raise CandidateSuperseded("control candidate superseded before submit")
 
     def tick_send(
         self,

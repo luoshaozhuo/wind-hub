@@ -2,7 +2,26 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import time
+from contextvars import ContextVar
+from dataclasses import dataclass, field
+
+
+@dataclass(slots=True)
+class SubmissionTrace:
+    """当前异步发送调用独享的元数据。不得放入凭据、异常正文或指令内容。"""
+
+    stage: str = "CANDIDATE"
+    rpc_started: bool = False
+    request_id: str = ""
+    marks: dict[str, str] = field(default_factory=dict)
+
+    def enter(self, stage: str) -> None:
+        self.stage = stage
+        self.marks[stage] = str(time.time_ns())
+
+
+submission_trace: ContextVar[SubmissionTrace | None] = ContextVar("submission_trace", default=None)
 
 
 @dataclass(frozen=True, slots=True)
