@@ -12,6 +12,7 @@ import { rows, withDb } from '../../native-config/database'
 import { nativeDraft } from '../../native-config/store'
 import { baseChartOption } from '../../utils/chartTheme'
 import { darkTheme } from '../../composables/theme'
+import ControlJourney from './ControlJourney.vue'
 import WorkbenchChart from './WorkbenchChart.vue'
 const props = defineProps<{ row: Summary; farm: string }>()
 const common = { retry: false, gcTime: 0, refetchOnWindowFocus: false }
@@ -67,6 +68,7 @@ const sources = computed(() =>
     ? [props.row.target_id]
     : [...new Set(taskSignals.value.map((b) => b.device_id))],
 )
+const journey = ref(false)
 const chosenDevice = ref('')
 const device = computed(() => chosenDevice.value || sources.value[0])
 const defaults = computed(() => taskSignals.value.filter((b) => b.device_id === device.value))
@@ -465,6 +467,9 @@ const quality = (s: string) =>
         <section class="curves">
           <div class="trace-head">
             <strong>历史时序</strong>
+            <el-button v-if="device" @click="journey = !journey">{{
+              journey ? '收起追溯' : '控制链路追溯'
+            }}</el-button>
             <el-select
               v-if="sources.length > 1"
               v-model="chosenDevice"
@@ -475,6 +480,17 @@ const quality = (s: string) =>
             /></el-select>
             <el-button link type="primary" @click="custom = undefined">恢复任务测点</el-button>
           </div>
+          <ControlJourney
+            v-if="journey && device"
+            :key="device"
+            :initial="record.command_ids.length === 1 ? record.command_ids[0] : ''"
+            :scope="{
+              farm,
+              device,
+              start: Date.parse(row.window.start) - 5000,
+              end: Date.parse(row.window.end) + 5000,
+            }"
+          />
           <el-select-v2
             v-model="pointIds"
             aria-label="追溯测点"

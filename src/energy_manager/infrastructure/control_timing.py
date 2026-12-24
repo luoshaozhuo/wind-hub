@@ -1,10 +1,26 @@
 """按快照及设备记录血缘，保留采集身份与测量源时标，不回读可变缓存。"""
 
 from collections.abc import Mapping
+from datetime import UTC, datetime
 
 from core.infrastructure.control_archive import ControlArchive
 from energy_manager.application.use_cases.control_cycle import ChannelCycle
 from energy_manager.domain.value_objects.device import Sample
+
+
+def _source_ns(rows: list[tuple[str, str, str]]) -> str | None:
+    """同一组样本仅在源时标明确且一致时显示公共时刻。"""
+    values = {item[2] for item in rows}
+    if len(values) != 1:
+        return None
+    try:
+        instant = datetime.fromisoformat(values.pop())
+        if instant.tzinfo is None:
+            return None
+        delta = instant - datetime(1970, 1, 1, tzinfo=UTC)
+        return str(((delta.days * 86400 + delta.seconds) * 1000000 + delta.microseconds) * 1000)
+    except (ValueError, OverflowError):
+        return None
 
 
 def record_cycle(
@@ -91,6 +107,7 @@ def record_cycle(
                     detail={
                         "origin": origin,
                         "batch_id": batch,
+                        "T01": _source_ns(rows),
                         "T10": str(start),
                         "T11": str(reading.received_ns),
                         "T12": str(state_ns) if state_ns and device != archive.farm else None,

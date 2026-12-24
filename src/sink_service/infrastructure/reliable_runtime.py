@@ -320,7 +320,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
                 f"{getattr(stream, 'created', None)}/{getattr(actual, 'created', None)}"
             )
             self.confirmed_keys.clear()
-            for key, row in self.recovery_matches.items():
+            for row in self.recovery_matches.values():
                 if row["delivery"] == self._definition.delivery_id and (
                     row["config_hash"] != self._config_hash
                     or row["sink"] != self._definition.sink_id

@@ -540,6 +540,16 @@ class CommanderClient:
                 if self.archive:
                     for child, channel, ident in zip(request.commands, channels, ids, strict=True):
                         route = index[child.device_id, channel]
+                        self.archive.timing(
+                            device=child.device_id,
+                            signal="binding",
+                            at=submitted_ns,
+                            revision=joint.config_hash,
+                            cycle=tracked.cycle_for(channel),
+                            request=request_key,
+                            command=ident,
+                            detail={"channel": channel},
+                        )
                         self.archive.offer(
                             device=child.device_id,
                             stage="output",

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ControlJourney from './ControlJourney.vue'
 import { observe, topics } from '../../api/observations'
 import { computed, ref, watch, shallowRef } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
@@ -25,12 +26,15 @@ function load() {
     range.value.to === end.value.getTime() &&
     range.value.duration === seconds.value
   ) {
-    void refetch()
+    if (!detailed.value) void refetch()
+    else refresh.value++
     return
   }
   if (end.value) range.value = { to: end.value.getTime(), duration: seconds.value }
 }
 const live = ref(false)
+const refresh = ref(0)
+const detailed = ref(false)
 const {
   data: history,
   error: historyError,
@@ -40,7 +44,7 @@ const {
   queryKey: computed(() => ['control-history', props.farm, device.value, range.value] as const),
   queryFn: ({ queryKey: [, farm, id, { to, duration }], signal }) =>
     trace(farm, id, to - duration * 1000, to, signal),
-  enabled: computed(() => !!device.value && !live.value),
+  enabled: computed(() => !!device.value && !live.value && !detailed.value),
   retry: false,
   gcTime: 0,
   refetchOnWindowFocus: false,
@@ -191,7 +195,7 @@ const option = computed<EChartsOption>(() => {
         return [
           r.signal_id + '  ' + point.value + ' ' + r.unit,
           '源时间 ' + r.source_ns + ' ns',
-          '接收时间 ' + r.received_ns + ' ns',
+          '归档接纳时间 ' + r.received_ns + ' ns',
           r.clock_source + ' · ' + r.sync_quality + ' · ' + r.quality,
           '周期 ' + (r.cycle_id || '—'),
           '请求 ' + (r.request_id || '—'),
@@ -214,6 +218,7 @@ const option = computed<EChartsOption>(() => {
         ><el-option v-for="id in devices" :key="id" :value="id" :label="id"
       /></el-select>
       <el-switch v-model="live" active-text="实时观测" inactive-text="历史查询" />
+      <el-switch v-if="!live" v-model="detailed" active-text="全流程追溯" />
       <el-date-picker
         v-if="!live"
         v-model="end"
@@ -238,6 +243,11 @@ const option = computed<EChartsOption>(() => {
       存在缺口 · {{ interrupted }} <el-button @click="reconnect++">重新订阅</el-button>
     </p>
     <el-empty v-if="!device" description="当前风场无可用设备" />
+    <ControlJourney
+      v-else-if="!live && detailed"
+      :key="[farm, device, range.to, range.duration, refresh].join('|')"
+      :scope="{ farm, device, start: range.to - range.duration * 1000, end: range.to }"
+    />
     <el-result v-else-if="error" icon="warning" :title="error.message" />
     <template v-else-if="data">
       <p class="app-caption">

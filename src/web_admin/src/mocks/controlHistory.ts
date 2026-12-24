@@ -22,6 +22,15 @@ export function historyHandler(
       end = Date.parse(q.get('to') ?? '')
     if (!farm || !device || !(start < end) || end - start > 600000)
       return failure('请选择设备和十分钟内的时段。')
+    if (q.get('timing_only') === 'true')
+      return HttpResponse.json({
+        snapshot: 'mock',
+        items: [],
+        next_cursor: null,
+        total: 0,
+        gaps: [{ reason: '无实栈时序证据' }],
+        complete: false,
+      })
     const trial = q.get('trial_id')
     if (trial) {
       const entry = trialHistory.get(farm)?.find((e) => e.status.trial_id === trial)
