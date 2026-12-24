@@ -83,9 +83,10 @@ def test_trace_pages_use_frozen_keyset_and_verify_scope() -> None:
         values.extend([sha256(item.SerializeToString(deterministic=True)).hexdigest(), seq])
         db.execute(f"INSERT INTO {trace._stable} VALUES ({','.join('?' for _ in values)})", values)
     query = pb.TraceQuery(farm_id="f", device_id="d", from_ns=0, to_ns=3000, limit=1)
-    seen = []
+    seen: list[int] = []
     for _ in range(6):
         page = trace.read(Mock(query=db.execute), Mock(), query, "me", False)
+        assert isinstance(page, pb.TracePage)
         seen.extend(r.seq for r in page.records)
         if not page.next_cursor:
             break
@@ -96,17 +97,20 @@ def test_trace_pages_use_frozen_keyset_and_verify_scope() -> None:
     assert seen == [1, 5, 3, 4, 2]
     query.ClearField("cursor")
     query.timing_only = True
-    assert not trace.read(Mock(query=db.execute), Mock(), query, "me", False).records
+    empty = trace.read(Mock(query=db.execute), Mock(), query, "me", False)
+    assert isinstance(empty, pb.TracePage) and not empty.records
     query.timing_only = False
     query.stage = "output"
     page = trace.read(Mock(query=db.execute), Mock(), query, "me", False)
+    assert isinstance(page, pb.TracePage)
     assert page.records and page.next_cursor
     query.cursor = page.next_cursor
     query.command_id = "unrelated"
     with pytest.raises(ValueError):
         trace.read(Mock(query=db.execute), Mock(), query, "me", False)
     query.ClearField("cursor")
-    assert not trace.read(Mock(query=db.execute), Mock(), query, "me", False).records
+    empty = trace.read(Mock(query=db.execute), Mock(), query, "me", False)
+    assert isinstance(empty, pb.TracePage) and not empty.records
     query.command_id = "x' OR 1=1"
     with pytest.raises(ValueError):
         trace.read(Mock(query=db.execute), Mock(), query, "me", False)

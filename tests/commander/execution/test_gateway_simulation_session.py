@@ -307,7 +307,15 @@ async def test_execute_rpc_errors_are_classified_without_retry(
     service = ScriptedGatewayService(execute_error=status)
     session, service, server = await _start(tmp_path, service)
     try:
-        result = await session.write_authorized(_command(f"cmd-exec-{status.name}"))
+        trace = Mock()
+        with patch(
+            "commander.infrastructure.adapters.outbound.gateway.timing_sink", return_value=trace
+        ):
+            result = await session.write_authorized(_command(f"cmd-exec-{status.name}"))
+        trace.timing.assert_called_once()
+        assert trace.timing.call_args is not None
+        detail = trace.timing.call_args.kwargs["detail"]
+        assert detail["rpc_error"] == status.name and "T22" in detail and "T23" not in detail
         assert result.outcome is expected
         assert result.message == status.name
         assert len(service.execute_calls) == 1
@@ -543,8 +551,9 @@ async def _verify_recovered_rpc(
         await server.stop(None)
 
 
+@pytest.mark.parametrize("pending", [False, True])
 async def test_kill_during_gateway_write_and_reconcile(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pending: bool
 ) -> None:
     """实际强杀执行器子进程，脚本化 gRPC 对端记录新旧命令次数。"""
 
@@ -573,12 +582,14 @@ async def test_kill_during_gateway_write_and_reconcile(
         await asyncio.to_thread(process.join, 5)
         assert process.exitcode is not None and process.exitcode < 0
         (old,) = peer.execute_calls
+        reserved = expected_execution(old.request_id, old.gateway_id)
+        assert reserved
         peer._evidence.append(
             gw.SimulationCommandResponse(
                 request_id=old.request_id,
                 accepted=True,
-                state="APPLIED",
-                execution_id="wrong-nonempty-id",
+                state="PENDING" if pending else "APPLIED",
+                execution_id=reserved if pending else "wrong-nonempty-id",
             )
         )
         async with _dispatcher(path, target) as (executor, control):

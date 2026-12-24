@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from contracts import storage_service_pb2 as pb
+from contracts import storage_service_pb2_grpc as rpc
 from core.infrastructure import control_archive as archive
 
 pytestmark = [pytest.mark.unit, pytest.mark.reliability]
@@ -24,7 +25,7 @@ async def test_partial_retry_preserves_ack_denominator(
             pb.ArchiveAck(item_status=["duplicate"]),
         ]
     )
-    monkeypatch.setattr(archive.rpc, "StorageServiceStub", lambda _: Mock(AppendControl=call))
+    monkeypatch.setattr(rpc, "StorageServiceStub", lambda _: Mock(AppendControl=call))
     caplog.set_level(logging.INFO, logger=archive.__name__)
     sender = archive.ControlArchive("EM", "farm")
     sender.start()
@@ -40,6 +41,7 @@ async def test_partial_retry_preserves_ack_denominator(
         )
     await sender.close()
     assert (sender.sequence, sender.confirmed, sender.dropped) == (3, 2, 1)
+    assert call.await_args is not None
     assert [r.seq for r in call.await_args.args[0].records] == [2]
     assert "2:duplicate" in caplog.text and "produced=3 confirmed=2 dropped=1" in caplog.text
     assert "x" * 32 not in caplog.text
@@ -56,7 +58,7 @@ async def test_timing_preserves_business_capacity_and_origin(
     monkeypatch.setenv("WIND_HUB_STORAGE_SINK_TOKEN", "a" * 32)
     monkeypatch.setenv("WIND_HUB_TRACE_MODE", "full")
     call = AsyncMock(return_value=pb.ArchiveAck(item_status=["stored"] * 3))
-    monkeypatch.setattr(archive.rpc, "StorageServiceStub", lambda _: Mock(AppendControl=call))
+    monkeypatch.setattr(rpc, "StorageServiceStub", lambda _: Mock(AppendControl=call))
     sink = archive.ControlArchive("SINK", "farm")
     sink._queue = asyncio.Queue(4)
     sink.start()
@@ -83,6 +85,7 @@ async def test_timing_preserves_business_capacity_and_origin(
     )
     await sink.close()
     assert archive.timing_sink("SINK") is None
+    assert call.await_args is not None
     records = call.await_args.args[0].records
     assert json.loads(records[0].value.value_text) == {"T06": "100"}
     assert records[0].cycle_id == "batch" and records[-1].signal_id == "other"

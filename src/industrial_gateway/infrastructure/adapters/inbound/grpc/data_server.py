@@ -117,9 +117,15 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
     def __init__(self, runtime: GatewayRuntime) -> None:
         self._runtime = runtime
         directory = os.getenv("WIND_HUB_GATEWAY_EXECUTION_DIR")
+        if not directory and "WIND_HUB_GATEWAY_EXECUTION_ID" in os.environ:
+            raise ValueError("gateway execution volume required")
         self._simulation = SimulationController(
             self._simulation_client,
-            journal=SQLiteExecutionJournal(Path(directory)) if directory else None,
+            journal=SQLiteExecutionJournal(
+                Path(directory), os.getenv("WIND_HUB_GATEWAY_EXECUTION_ID")
+            )
+            if directory
+            else None,
         )
 
     def _simulation_client(self, gateway_id: str) -> SimulationInputPort:

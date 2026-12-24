@@ -84,7 +84,9 @@ def export_trace(begin: int, end: int, scene: str) -> Iterator[pb.ControlRecord]
                 seen.add(query.cursor)
 
 
-def verify(logs: Iterable[str], rows: Iterable[pb.ControlRecord]) -> dict[str, int]:
+def verify(
+    logs: Iterable[str], rows: Iterable[pb.ControlRecord], *, required: frozenset[str] = frozenset()
+) -> dict[str, int]:
     """生产者、逐项终态与存储主键必须一致。拒绝无数据、缺实例及重复落库。"""
     final: dict[str, int] = {}
     ack: dict[str, set[int]] = defaultdict(set)
@@ -110,7 +112,9 @@ def verify(logs: Iterable[str], rows: Iterable[pb.ControlRecord]) -> dict[str, i
     if not sum(final.values()) or attempts.keys() - final.keys():
         raise ValueError("missing final archive evidence")
     stored: dict[str, set[int]] = defaultdict(set)
+    stages = set()
     for row in rows:
+        stages.add(row.stage)
         key = row.instance_id
         digest = hashlib.sha256(f"{key}:{row.seq}:{row.signal_id}".encode()).hexdigest()
         if (
@@ -122,6 +126,8 @@ def verify(logs: Iterable[str], rows: Iterable[pb.ControlRecord]) -> dict[str, i
         ):
             raise ValueError(f"invalid stored identity {key}/{row.seq}")
         stored[key].add(row.seq)
+    if required - stages:
+        raise ValueError(f"absent producers {sorted(required-stages)}")
     for key, count in final.items():
         expected = set(range(1, count + 1))
         if not expected == attempts[key] == ack[key] == stored[key]:
@@ -153,7 +159,17 @@ if __name__ == "__main__":
         for record in export_trace(args.begin_ns, args.end_ns, args.scene):
             print(MessageToJson(record, indent=None, preserving_proto_field_name=True))
     else:
-        if len(args.logs) != (2 if args.scene == "em" else 1):
+        full = os.getenv("AR120_TRACE_ALL") == "1"
+        required = {
+            "collector_timing",
+            "sink_timing",
+            "commander_timing",
+            "gateway_timing",
+            "generator_timing",
+        }
+        if args.scene == "em":
+            required.add("em_timing")
+        if not full and len(args.logs) != (2 if args.scene == "em" else 1):
             raise ValueError("one complete log per required producer")
         for path in args.logs:
             if not any((m := _FINAL.search(line)) and int(m[2]) for line in _lines([path])):
@@ -162,5 +178,6 @@ if __name__ == "__main__":
             verify(
                 _lines(args.logs),
                 (Parse(line, pb.ControlRecord()) for line in _lines([args.trace])),
+                required=frozenset(required) if full else frozenset(),
             )
         )

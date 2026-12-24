@@ -134,8 +134,7 @@ class GatewaySimulationSession:
                 expected_revision=revision,
                 expires_at=timestamp,
             )
-            # Timestamp the simulation transport handoff, conditional on a
-            # matching remote response. No PLC clock is inferred from the step.
+            # T22 记录交付尝试。RPC 失败保留错误，不伪造 T23 或执行结果。
             sent = datetime.now(UTC)
             begin = time.monotonic_ns()
             response = await client.ExecuteSimulationCommand(
@@ -144,6 +143,22 @@ class GatewaySimulationSession:
                 metadata=self._metadata,
             )
         except grpc.aio.AioRpcError as exc:
+            if archive := timing_sink("COMMANDER"):
+                at = int(sent.timestamp()) * 10**9 + sent.microsecond * 1000
+                archive.timing(
+                    device=spec.device_id,
+                    signal="gateway_rpc",
+                    at=at,
+                    revision=revision,
+                    command=command.command_id,
+                    request=command.request_id,
+                    detail={
+                        "T22": str(at),
+                        "rpc_error": exc.code().name,
+                        "duration_ns": time.monotonic_ns() - begin,
+                    },
+                    abnormal=True,
+                )
             # Deterministic Gateway rejections are failures; I/O stays UNKNOWN.
             return _rpc_error_result(spec.point_id, exc)
         if archive := timing_sink("COMMANDER"):

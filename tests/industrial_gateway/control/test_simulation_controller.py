@@ -314,3 +314,35 @@ async def test_restart_recovers_only_original_generation(tmp_path):
         assert result.execution_id == original.execution_id and result.state == state
     assert port.queries == [("gen-7", command.request_id)] * 2
     assert port.submissions == []
+
+
+def test_pinned_execution_volume_fails_closed(tmp_path: Any) -> None:
+    import sqlite3
+
+    from industrial_gateway.infrastructure.execution_journal import (
+        SQLiteExecutionJournal,
+        provision,
+    )
+
+    key = ("caller", "g2", "command")
+    identity = provision(tmp_path)
+    journal = SQLiteExecutionJournal(tmp_path, identity)
+    journal.reserve(key, "digest", "execution", "generation")
+    assert SQLiteExecutionJournal(tmp_path, identity).lookup(key) == (
+        "digest",
+        "execution",
+        "generation",
+    )
+    with pytest.raises(FileExistsError):
+        provision(tmp_path)
+    with pytest.raises(ValueError):
+        SQLiteExecutionJournal(tmp_path, "")
+    (tmp_path / "execution.sqlite3").rename(tmp_path / "old")
+    with pytest.raises(sqlite3.OperationalError):
+        SQLiteExecutionJournal(tmp_path, identity)
+    assert not (tmp_path / "execution.sqlite3").exists()
+    provision(tmp_path)
+    with pytest.raises(ValueError, match="volume mismatch"):
+        journal.lookup(key)
+    with pytest.raises(ValueError, match="volume mismatch"):
+        SQLiteExecutionJournal(tmp_path, identity)
