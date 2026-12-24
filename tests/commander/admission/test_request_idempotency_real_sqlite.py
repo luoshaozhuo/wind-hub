@@ -320,8 +320,9 @@ async def test_user_operation_atomic_admission_revocation_and_replay(
         await executor.close()
 
 
+@pytest.mark.parametrize("caller", ["gateway", "energy_manager"])
 async def test_automatic_dispatch_feedback_is_durable_and_unique(
-    idem_stack: _IdemStack, monkeypatch: pytest.MonkeyPatch
+    idem_stack: _IdemStack, monkeypatch: pytest.MonkeyPatch, caller: str
 ) -> None:
     from dataclasses import replace
 
@@ -338,7 +339,7 @@ async def test_automatic_dispatch_feedback_is_durable_and_unique(
     monkeypatch.setattr(session, "write_one", timed_write)
 
     accepted = await idem_stack.executor.accept(
-        [make_spec("p1", device="WT01")], caller_id="energy_manager", request_id=_rid()
+        [make_spec("p1", device="WT01")], caller_id=caller, request_id=_rid()
     )
     await _settle(idem_stack, accepted)
     await asyncio.wait_for(idem_stack.buffer.wait_persisted([accepted[0].command_id]), 2)

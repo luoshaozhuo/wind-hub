@@ -163,6 +163,10 @@ class AcceptedCommand:
     received_at: datetime
     receive_seq: int
 
+    @property
+    def automatic_feedback(self) -> bool:
+        return self.caller_id in {"energy_manager", "gateway"}
+
 
 @dataclass(frozen=True, slots=True)
 class CommandResult:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import math
 import os
 from dataclasses import dataclass
@@ -170,7 +171,9 @@ class OperationGuard:
             raise ValueError("outside approved bounds")
         return op
 
-    async def _automatic_feedback(self, spec: CommandSpec, sent: datetime) -> Feedback | None:
+    async def _automatic_feedback(
+        self, spec: CommandSpec, sent: datetime, result: CommandResult
+    ) -> Feedback | None:
         """普通自动指令只读独立目标遥测，不赋予任何写权限或试验身份。"""
         now = datetime.now(UTC)
         try:
@@ -211,19 +214,43 @@ class OperationGuard:
             end = sent + timedelta(milliseconds=signal.max_skew_ms)
         except (ValueError, OverflowError):
             return Feedback("UNAVAILABLE")
+        sample_at = None
+        reason = "outside_window"
         try:
             async with asyncio.timeout(1):
                 (blob,) = await source.reader.mget((source.key,))
             now = datetime.now(UTC)
             reading = source.parse(blob, now)
+            sample_at = reading.at
             if sent < reading.at <= end and not isinstance(reading.value, bool):
                 # 单精度遥测的表示误差不能充当并网点调节精度。
+                reason = "value_mismatch"
                 tolerance = abs(spec.value) * 2**-24 if point.business_dtype == "float32" else 0.0
                 if abs(reading.value - spec.value) <= tolerance:
                     return Feedback("CONFIRMED", reading.at, reading.value, tolerance)
-        except (ValueError, KeyError, TypeError, OverflowError, OSError, EOFError, RuntimeError):
-            pass
-        return Feedback("TIMEOUT") if datetime.now(UTC) >= end else None
+        except (
+            ValueError,
+            KeyError,
+            TypeError,
+            OverflowError,
+            OSError,
+            EOFError,
+            RuntimeError,
+        ) as exc:
+            reason = type(exc).__name__
+        observed = datetime.now(UTC)
+        if observed < end:
+            return None
+        logging.getLogger(__name__).warning(
+            "Feedback timeout command=%s sent=%s completed=%s observed=%s sample=%s reason=%s",
+            result.command.command_id,
+            sent,
+            result.completed_at,
+            observed,
+            sample_at,
+            reason,
+        )
+        return Feedback("TIMEOUT")
 
     async def observe(self, result: CommandResult) -> Feedback | None:
         """Only a fresh independent sample after dispatch can confirm business effect."""
@@ -232,11 +259,11 @@ class OperationGuard:
         if not sent:
             return None
         if not spec.operation_id:
-            if result.command.caller_id != "energy_manager":
+            if not result.command.automatic_feedback:
                 return None
             if spec.config_reference != self.plan.config_hash:
                 return Feedback("UNAVAILABLE")
-            return await self._automatic_feedback(spec, sent)
+            return await self._automatic_feedback(spec, sent, result)
         policy = self.policies.get(spec.operation_id)
         if not policy or spec.config_reference != self.plan.config_hash:
             return Feedback("UNAVAILABLE")

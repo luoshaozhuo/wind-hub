@@ -324,7 +324,9 @@ async def test_automatic_feedback_uses_independent_simulated_telemetry(
             signal.device_id, signal.role.removeprefix("feedback:"), 500000.0, current.config_hash
         )
         assert spec.point_id != source.point
-        command = AcceptedCommand("cmd", "req", "energy_manager", spec, sent, 1)
+        command = AcceptedCommand(
+            "cmd", "req", "energy_manager" if manager else "gateway", spec, sent, 1
+        )
         result = CommandResult(
             command, CommandState.SUCCEEDED, None, None, None, now, dispatched_at=sent
         )
@@ -348,6 +350,14 @@ async def test_automatic_feedback_uses_independent_simulated_telemetry(
         samples[source.key] = json.dumps(row).encode()
         evidence = await guard.observe(result)
         assert evidence and evidence.state == "CONFIRMED" and evidence.at == now
+        from dataclasses import replace
+
+        assert (
+            await guard.observe(replace(result, command=replace(command, caller_id="task_manager")))
+            is None
+        )
+        expired = await guard.observe(replace(result, dispatched_at=now - timedelta(seconds=3)))
+        assert expired and expired.state == "TIMEOUT"
         row["quality"] = "bad"
         samples[source.key] = json.dumps(row).encode()
         assert await guard.observe(result) is None

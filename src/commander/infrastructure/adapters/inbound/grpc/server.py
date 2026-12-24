@@ -289,7 +289,7 @@ class CommanderRpc(commander_pb2_grpc.CommanderServiceServicer):
         feedback = None
         observes = bool(
             result.dispatched_at
-            and (result.command.spec.operation_id or result.command.caller_id == "energy_manager")
+            and (result.command.spec.operation_id or result.command.automatic_feedback)
         )
         if observes:
             feedback = await self._boundary.service.control.feedback(result.command.command_id)

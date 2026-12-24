@@ -152,7 +152,7 @@ def insert_event(
         db.execute(
             """INSERT INTO repository_meta(name,value)
             SELECT 'feedback:'||command_id,command_id FROM command_events
-            WHERE command_id=? AND seq=0 AND (caller_id='energy_manager' OR json_extract(
+            WHERE command_id=? AND seq=0 AND (caller_id IN ('energy_manager','gateway') OR json_extract(
             json_extract(CAST(payload AS TEXT),'$.detail_json'),'$.operation_id') IS NOT NULL)""",
             (key,),
         )
