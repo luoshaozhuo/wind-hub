@@ -136,3 +136,31 @@ async def test_real_jetstream_connection_epoch(
             await js.delete_stream(stream_name(farm))
     finally:
         await broker.close()
+
+
+@pytest.mark.parametrize(
+    ("role", "prefix", "field"),
+    [
+        ("COLLECTOR", "dev_", "device_config_id"),
+        ("SINK", "dev_", "device_config_id"),
+        ("SINK", "pt_", "point_table_id"),
+    ],
+)
+def test_timing_revision_fits_storage_without_losing_identity(
+    role: str, prefix: str, field: str
+) -> None:
+    import json
+
+    from core.infrastructure.timing_stream import decode
+    from storage_service.infrastructure.adapters.outbound.control_trace import _fields
+
+    sender = TimingPublisher(role, "simulation", "full")
+    sender._key = b"k" * 32
+    digest = "a" * 64
+    mark = Mark("WTG_SIM01", "read", 100, prefix + digest, "batch", "", "", {"T02": "100"}, 101)
+    _, data = sender._encode(mark)
+    row = decode(data, "simulation", {role: sender._key})
+    _fields(row)
+    assert row.config_hash == digest
+    assert json.loads(row.value.value_text) == {"T02": "100", field: prefix + digest}
+    assert mark.detail == {"T02": "100"}

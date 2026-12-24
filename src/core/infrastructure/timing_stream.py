@@ -155,7 +155,13 @@ class TimingPublisher:
         self._until = 0
 
     def _encode(self, item: Mark) -> tuple[str, bytes]:
-        value = json.dumps(item.detail, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        revision, detail = item.revision, item.detail
+        # 配置列只容纳完整摘要，带类型前缀的原始身份随诊断明细一起签名。
+        if self.role in {"COLLECTOR", "SINK"} and re.fullmatch("(dev|pt)_[0-9a-f]{64}", revision):
+            field = "device_config_id" if revision.startswith("dev_") else "point_table_id"
+            detail = {**detail, field: revision}
+            revision = revision.split("_", 1)[1]
+        value = json.dumps(detail, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
         if len(value.encode()) > 4000:
             raise ValueError("oversize diagnostic")
         n = self.sequence + 1
@@ -170,7 +176,7 @@ class TimingPublisher:
             clock_source="UTC",
             sync_quality="UNKNOWN",
             resolution_ns=1000,
-            config_hash=item.revision,
+            config_hash=revision,
             cycle_id=item.cycle,
             request_id=item.request,
             command_id=item.command,
