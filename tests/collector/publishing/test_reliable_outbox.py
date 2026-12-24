@@ -13,9 +13,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import nats
 import pytest
 
-from collector.infrastructure.adapters.outbound import publisher as publisher_module
 from collector.infrastructure.adapters.outbound.publisher import CollectorPublisher
 from collector.infrastructure.adapters.outbound.reliable_outbox import ReliableOutbox
 from contracts.sample_batch import SampleBatch, SampleItem
@@ -208,7 +208,7 @@ def test_recover_rejects_non_reliable_mode_rows(tmp_path: Path) -> None:
     realtime_item = SampleItem(
         point_id="power",
         sample_id="wrong-mode-power",
-        value=1200,  # type: ignore[arg-type]
+        value=1200,
         quality="good",
         sample_time=_NOW,
         max_staleness_ms=500,
@@ -276,7 +276,7 @@ def test_append_rolls_back_the_whole_event_on_mid_event_failure(
 ) -> None:
     outbox = ReliableOutbox(tmp_path / "outbox.sqlite3", capacity=8)
     outbox.append((_batch("pre"),))
-    real = outbox._db  # type: ignore[attr-defined]
+    real = outbox._db
     monkeypatch.setattr(
         outbox,
         "_db",
@@ -294,7 +294,7 @@ def test_disk_full_on_append_leaves_journal_consistent(
 ) -> None:
     outbox = ReliableOutbox(tmp_path / "outbox.sqlite3", capacity=8)
     outbox.append((_batch("safe"),))
-    real = outbox._db  # type: ignore[attr-defined]
+    real = outbox._db
     monkeypatch.setattr(
         outbox,
         "_db",
@@ -347,7 +347,7 @@ def fake_nats(monkeypatch: pytest.MonkeyPatch) -> FakeNatsClient:
     async def fake_connect(**_kwargs: Any) -> FakeNatsClient:
         return client
 
-    monkeypatch.setattr(publisher_module.nats, "connect", fake_connect)
+    monkeypatch.setattr(nats, "connect", fake_connect)
     return client
 
 
@@ -477,9 +477,9 @@ async def test_queue_capacity_matches_outbox_capacity(
 ) -> None:
     spool = tmp_path / "outbox.sqlite3"
     publisher = _publisher(spool, capacity=4)
-    assert publisher._queue.maxsize == 4  # type: ignore[attr-defined]
+    assert publisher._queue.maxsize == 4
     outbox = ReliableOutbox(spool, capacity=4)
-    assert outbox._capacity == 4  # type: ignore[attr-defined]
+    assert outbox._capacity == 4
     outbox.close()
 
 
@@ -490,7 +490,7 @@ async def test_closing_publisher_rejects_new_admission(
     spool = tmp_path / "outbox.sqlite3"
     publisher = _publisher(spool)
     await publisher.start()
-    publisher._closing = True  # type: ignore[attr-defined]
+    publisher._closing = True
     with pytest.raises(RuntimeError, match="stopping"):
         await _publish(publisher)
     await publisher.stop()
@@ -498,22 +498,37 @@ async def test_closing_publisher_rejects_new_admission(
 
 @pytest.mark.asyncio
 async def test_cancelled_publisher_task_leaves_outbox_intact(
-    fake_nats: FakeNatsClient, tmp_path: Path
+    fake_nats: FakeNatsClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """在请求已发出但 PubAck 尚未返回时取消，重开后只能恢复同一批次。"""
+    started = asyncio.Event()
+    batch_ids: list[str] = []
+
+    async def hold_ack(
+        self: FakeJetStream, subject: str, payload: bytes, timeout: float, headers: dict[str, str]
+    ) -> None:
+        batch_ids.append(headers["Nats-Msg-Id"])
+        started.set()
+        await asyncio.Future[None]()
+
+    monkeypatch.setattr(FakeJetStream, "publish", hold_ack)
     spool = tmp_path / "outbox.sqlite3"
     publisher = _publisher(spool)
     await publisher.start()
     await _publish(publisher)
-    # Cancel the publisher loop while the batch is still unconfirmed.
-    assert publisher._task is not None  # type: ignore[attr-defined]
-    publisher._task.cancel()  # type: ignore[attr-defined]
+    await asyncio.wait_for(started.wait(), timeout=1.0)
+    assert publisher._task is not None
+    publisher._task.cancel()
     with pytest.raises(asyncio.CancelledError):
-        await publisher._task  # type: ignore[attr-defined]
-    publisher._task = None  # type: ignore[attr-defined]
+        await publisher._task
+    publisher._task = None
 
     outbox = ReliableOutbox(spool, capacity=8)
-    assert len(outbox.recover()) == 1
-    outbox.close()
+    try:
+        assert len(batch_ids) == 1
+        assert [batch.batch_id for batch in outbox.recover()] == batch_ids
+    finally:
+        outbox.close()
 
 
 @pytest.mark.asyncio
@@ -538,7 +553,7 @@ async def test_stop_timeout_keeps_batches_durable(
         return client
 
     monkeypatch = pytest.MonkeyPatch()
-    monkeypatch.setattr(publisher_module.nats, "connect", fake_connect)
+    monkeypatch.setattr(nats, "connect", fake_connect)
     try:
         publisher = _publisher(spool)
         await publisher.start()
