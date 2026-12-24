@@ -185,3 +185,32 @@ def test_independent_instances_do_not_share_state(make_params, make_weather) -> 
     second = Turbine(copy.deepcopy(make_params("turbine")))
     first.advance(0.05, make_weather(wind_speed=20.0), {}, 690.0)
     assert second.omega == pytest.approx(1.5)  # 第二台不受第一台跳闸影响
+
+
+def test_available_power_allows_recovery_after_curtailment(make_params, make_weather):
+    """模拟按可用功率限幅的调度器，限发后仍应有上调空间。"""
+    turbine = Turbine(make_params("turbine"))
+    weather = make_weather(wind_speed=11.0)
+    upper = 500000.0
+    readings = []
+    for target in (500000.0, 750000.0, 400000.0):
+        for _ in range(600):
+            row = turbine.advance(
+                0.05,
+                weather,
+                {"control_mode": 1, "active_power_setpoint": min(upper, target)},
+                690.0,
+            )
+            upper = float(row["available_power"])
+        readings.append((upper, row["active_power"]))
+    assert readings[0][0] > 750000.0, readings
+    assert [r[1] for r in readings] == pytest.approx([500000, 750000, 400000], rel=0.02), readings
+
+
+@pytest.mark.parametrize("wind,connected", [(0, 1), (11, 0), (30, 1)])
+def test_unavailable_turbine_has_no_dispatch_headroom(make_params, make_weather, wind, connected):
+    turbine = Turbine(make_params("turbine"))
+    row = turbine.advance(
+        0.05, make_weather(wind_speed=wind), {"_grid_connected": connected}, 690.0
+    )
+    assert row["available_power"] == 0

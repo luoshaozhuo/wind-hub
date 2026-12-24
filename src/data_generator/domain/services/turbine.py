@@ -169,14 +169,29 @@ class Turbine:
         if weather.wind_speed >= require_number(p, "cut_out_speed_m_s") or self.omega > rotor_max:
             self.fault = 1
         active = wind_ok and bool(controls.get("_grid_connected", 1)) and not self.fault
-        available = min(rated, pa * eta) if active and not self.fault else 0.0
+        # 调度上限采用同一风况、偏航、叶尖速比下解除限桨后的潜力。
+        # 执行转矩仍由当前桨距的实际捕获功率决定，不能预支尚未捕获的能量。
+        unpitched_power = (
+            0.5
+            * weather.air_density
+            * math.pi
+            * radius**2
+            * self._cp(lam, self.min_pitch)
+            * wind**3
+        )
+        available = min(
+            rated,
+            unpitched_power * eta,
+            require_number(p, "max_generator_torque_nm") * n * self.omega * eta,
+        )
+        captured = min(rated, pa * eta) if active else 0.0
         mode_value = controls.get("control_mode", 0)
         if mode_value not in (0, 1, 2):
             raise GeneratorError("unknown turbine control mode")
         mode = int(mode_value)
         demand = clamp(float(controls.get("active_power_setpoint", rated)), 0, rated)
         limit = clamp(float(controls.get("power_limit_setpoint", rated)), 0, rated)
-        requested = available if mode == 0 else min(available, demand if mode == 1 else limit)
+        requested = captured if mode == 0 else min(captured, demand if mode == 1 else limit)
         if mode == 0:
             k_opt = (
                 weather.air_density
@@ -191,7 +206,7 @@ class Turbine:
             # pitch actuator can shed aerodynamic power. While feathering, take
             # the available power electrically; only settle at the requested
             # power once capture has decreased to the requested level.
-            torque_target = available / max(eta * n * self.omega, 0.01)
+            torque_target = captured / max(eta * n * self.omega, 0.01)
         torque_cap = min(
             require_number(p, "max_generator_torque_nm"), rated / max(eta * n * self.omega, 0.01)
         )
@@ -222,14 +237,6 @@ class Turbine:
             # aerodynamic capture needed at the commanded electrical power.
             # Pitch is rate limited below; electrical torque follows captured
             # energy during this transition, preventing rotor overspeed.
-            unpitched_power = (
-                0.5
-                * weather.air_density
-                * math.pi
-                * radius**2
-                * self._cp(lam, self.min_pitch)
-                * wind**3
-            )
             # The tiny mechanical damping naturally slows the rotor during
             # deep curtailment; do not create an artificial nonzero electrical
             # production floor when the requested power is exactly zero.
@@ -324,7 +331,7 @@ class Turbine:
                 "shaft_torque": n * self.torque,
                 "aerodynamic_power": pa,
                 "aerodynamic_torque": ta,
-                "available_power": available,
+                "available_power": available if active and not self.fault else 0.0,
                 "sim_generator_torque": self.torque,
                 "active_power": power,
                 "reactive_power": self.reactive,
