@@ -911,3 +911,18 @@ def test_zero_reactive_target_is_observed(tmp_path):
     grab.write_text("V 1 GRID_SIM01 " + json.dumps(point) + "\n")
     result = review(log, grab, avc=True)
     assert result["tracking_windows"][0]["mae_kvar"] == 1
+
+
+def test_clock_window_separates_rate_and_padding(tmp_path: Path) -> None:
+    from tests.support.functional_clock import diagnose
+
+    path = tmp_path / "probe"
+    path.write_text(
+        "wall_ns\tmonotonic_ns\traw_ns\n"
+        + "".join(f"{i*100000000}\t{i*90000000}\t{i*100000000}\n" for i in range(6100))
+    )
+    window = diagnose(path, begin_ns=1_000_000_000)
+    assert window["scheduled_periods"] == 5400 and window["mono_to_raw"] == 0.9
+    assert not window["jumps"] and window["review_required"]
+    with pytest.raises(ValueError, match="cover"):
+        diagnose(path, begin_ns=100_000_000_000)

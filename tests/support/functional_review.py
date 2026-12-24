@@ -175,6 +175,16 @@ def review(log: Path, grab: Path, *, avc: bool = False) -> dict[str, Any]:
         "unconfirmed_requests": sorted([*orders, *scopes]),
         "unresolved_commands": unresolved,
         "disarm_confirmed": disarmed,
+        "expiry_intervals": [
+            {
+                "previous_start": a[0],
+                "expiry": a[1],
+                "next_start": b[0],
+                "gap_ms": (b[0] - a[1]) * 1000,
+            }
+            for a, b in zip(intervals, intervals[1:], strict=False)
+            if b[0] > a[1]
+        ],
         "expiry_gaps": sum(b[0] > a[1] for a, b in zip(intervals, intervals[1:], strict=False)),
     }
 

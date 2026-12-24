@@ -27,7 +27,7 @@ def capture(path: Path, seconds: int) -> None:
             time.sleep(0.1)
 
 
-def diagnose(path: Path) -> dict[str, Any]:
+def diagnose(path: Path, *, begin_ns: int | None = None) -> dict[str, Any]:
     """输出完整跳变区间；100 ms 为诊断标记，不能替代逐槽验收。"""
     with path.open(encoding="ascii") as stream:
         rows = [
@@ -36,6 +36,18 @@ def diagnose(path: Path) -> dict[str, Any]:
         ]
     if len(rows) < 2:
         raise ValueError("incomplete clock evidence")
+    if begin_ns is not None:
+        # 只取真实时钟样本，不将跳变内的时间按比例插值。
+        stop = begin_ns + 600_000_000_000
+        if rows[0][0] > begin_ns or rows[-1][0] < stop:
+            raise ValueError("clock does not cover requested window")
+        if any(b[0] <= a[0] for a, b in zip(rows, rows[1:], strict=False)):
+            raise ValueError("ambiguous UTC window after clock regression")
+        left = next(i for i, r0 in enumerate(rows) if r0[0] >= begin_ns)
+        right = next(i for i, r0 in enumerate(rows) if r0[0] >= stop)
+        rows = rows[left : right + 1]
+        if len(rows) < 2:
+            raise ValueError("window skipped by clock jump")
     jumps = []
     stalls = []
     for i, (a, b) in enumerate(zip(rows, rows[1:], strict=False), 1):
@@ -49,7 +61,7 @@ def diagnose(path: Path) -> dict[str, Any]:
         if delta > 300_000_000:
             stalls.append(i)
         skew = b[0] - a[0] - delta
-        if abs(skew) >= 100_000_000:
+        if b[0] <= a[0] or abs(skew) >= 100_000_000:
             jumps.append([a[0], b[0], delta, skew])
     m = rows[-1][1] - rows[0][1]
     w = rows[-1][0] - rows[0][0]
@@ -57,6 +69,12 @@ def diagnose(path: Path) -> dict[str, Any]:
     r = last - first if last is not None and first is not None else None
     return {
         "samples": len(rows),
+        "requested_begin_ns": begin_ns,
+        "mono_to_raw": m / r if r else None,
+        "scheduled_periods": m / 100_000_000,
+        "boundary_error_ns": None
+        if begin_ns is None
+        else [rows[0][0] - begin_ns, rows[-1][0] - stop],
         "start_ns": rows[0][0],
         "end_ns": rows[-1][0],
         "wall_ns": w,
@@ -67,6 +85,10 @@ def diagnose(path: Path) -> dict[str, Any]:
         "review_required": bool(
             jumps
             or stalls
+            or (
+                begin_ns is not None
+                and (rows[0][0] - begin_ns >= 100_000_000 or rows[-1][0] - stop >= 100_000_000)
+            )
             or m < 180_000_000_000
             or abs(w - m) >= 100_000_000
             or r is None
@@ -117,10 +139,15 @@ if __name__ == "__main__":
     parser.add_argument("path", type=Path)
     parser.add_argument("--seconds", type=int)
     parser.add_argument("--grab", type=Path)
+    parser.add_argument("--begin-ns", type=int, help="原始 BEGIN 的 UTC 纳秒值，独立计算 600 秒窗")
     args = parser.parse_args()
     if args.seconds is not None:
         capture(args.path, args.seconds)
     report = diagnose(args.path)
+    if args.begin_ns is not None:
+        window = diagnose(args.path, begin_ns=args.begin_ns)
+        report["window"] = window
+        report["review_required"] |= window["review_required"]
     if args.grab:
         report["source_gaps"] = correlate(report, args.grab)
     print(json.dumps(report))
