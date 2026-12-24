@@ -48,7 +48,8 @@ async def test_confirm_after_write_only() -> None:
         consumer.commit.assert_not_called()
     for success in ("stored", "duplicate"):
         write.return_value = pb.ArchiveAck(item_status=[success])
-        await consume_page(consumer, write, "simulation", keys)
+        consumer.highwater = lambda _: 12
+        await consume_page(consumer, write, "simulation", keys, report=True)
         consumer.commit.assert_awaited_with({0: 6})
     assert write.await_args is not None
     record = write.await_args.args[0].records[0]

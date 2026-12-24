@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import time
 from collections import Counter
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -20,7 +21,9 @@ _LOG = logging.getLogger(__name__)
 Writer = Callable[[pb.ControlBatch], Awaitable[pb.ArchiveAck]]
 
 
-async def consume_page(consumer: Any, write: Writer, farm: str, keys: dict[str, bytes]) -> None:
+async def consume_page(
+    consumer: Any, write: Writer, farm: str, keys: dict[str, bytes], *, report: bool = False
+) -> None:
     """整页有效项均结算后一次提交各分区，失败时由原组从已提交位置重读。"""
     pages = await consumer.getmany(timeout_ms=500, max_records=128)
     offsets = {}
@@ -53,6 +56,7 @@ async def consume_page(consumer: Any, write: Writer, farm: str, keys: dict[str, 
                 dict(rejected),
             )
         offsets[partition] = items[-1].offset + 1
+    started = time.monotonic()
     if batch.records:
         ack = await write(batch)
         if len(ack.item_status) != len(batch.records) or any(
@@ -60,7 +64,31 @@ async def consume_page(consumer: Any, write: Writer, farm: str, keys: dict[str, 
         ):
             raise RuntimeError("unsettled timing write")
     if offsets:
-        await consumer.commit(offsets)
+        written = time.monotonic()
+        try:
+            await consumer.commit(offsets)
+        except Exception:
+            _LOG.warning("Timing commit outcome unknown next=%s", offsets)
+            raise
+        if report:
+            elapsed = time.monotonic() - written
+            for partition, offset in offsets.items():
+                try:
+                    high = consumer.highwater(partition)
+                    lag = high - offset if high is not None else None
+                except Exception:
+                    high = lag = None
+                _LOG.info(
+                    "Timing page partition=%s first=%s committed_next=%s high=%s lag=%s "
+                    "write_ms=%.2f commit_ms=%.2f",
+                    partition,
+                    pages[partition][0].offset,
+                    offset,
+                    high,
+                    lag,
+                    (written - started) * 1000,
+                    elapsed * 1000,
+                )
 
 
 async def run_consumer(
@@ -97,8 +125,12 @@ async def run_consumer(
             )
             try:
                 await consumer.start()
+                next_report = 0.0
                 while True:
-                    await consume_page(consumer, write, farm, keys)
+                    now = time.monotonic()
+                    await consume_page(consumer, write, farm, keys, report=now >= next_report)
+                    if now >= next_report:
+                        next_report = now + 10
             finally:
                 async with asyncio.timeout(0.5):
                     await consumer.stop()
