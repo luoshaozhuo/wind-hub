@@ -112,7 +112,11 @@ async def _exercise_dead_letter(
                     await asyncio.sleep(0.2)
         assert info.state.messages == 2
         assert (await reader.consumer_info(source, "reader")).ack_floor.stream_seq == published.seq
-        parts = [json.loads((await reader.get_msg(dlq, seq=seq)).data) for seq in (1, 2)]
+        parts = []
+        for seq in (1, 2):
+            data = (await reader.get_msg(dlq, seq=seq)).data
+            assert data is not None
+            parts.append(json.loads(data))
         assert len({part["dead_letter_id"] for part in parts}) == 1
         assert len({part["part_id"] for part in parts}) == 2
         assert [part["part_index"] for part in parts] == [0, 1]

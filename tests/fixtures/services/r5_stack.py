@@ -24,6 +24,7 @@ import time
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 COMPOSE_FILE = Path(__file__).resolve().parent / "docker-compose.r5.yml"
 
@@ -70,7 +71,9 @@ class R5Stack:
     def container(self, service: str) -> str:
         return f"{self.project}-{service}-1"
 
-    def tdengine_sql(self, sql: str, *, database: str | None = None, timeout: float = 10.0) -> dict:
+    def tdengine_sql(
+        self, sql: str, *, database: str | None = None, timeout: float = 10.0
+    ) -> dict[str, Any]:
         """对 taosAdapter 执行 REST SQL，返回解析后的 JSON（仅测试支撑用）。"""
         suffix = f"/{database}" if database else ""
         url = f"http://{self.tdengine_rest}/rest/sql{suffix}"
