@@ -53,9 +53,9 @@ def export(db: Any, output: TextIO, limit: int = 512) -> tuple[int, int]:
 
 
 if __name__ == "__main__":
-    import taosws
+    from importlib import import_module
 
-    db = taosws.connect(
+    db = import_module("taosws").connect(
         user=os.environ["WIND_HUB_TDENGINE_USER"],
         password=os.environ["TDENGINE_PASSWORD"],
         host="tdengine",

@@ -2,18 +2,23 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import sqlite3
+import time
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import grpc
 import pytest
 
 from configuration_service.infrastructure.persistence.energy_runtime import assemble_energy_manager
 from configuration_service.infrastructure.persistence.sqlite_repository import ConfigurationReader
+from contracts import common_pb2_grpc as common_rpc
 from contracts import configuration_pb2 as pb
+from contracts import data_generator_pb2_grpc as generator_rpc
 from core.application.runtime_config_model import ConfigSource
 from energy_manager.infrastructure.config.runtime_config import prepare_runtime
 from tests.e2e import test_three_exit as exits
@@ -107,7 +112,7 @@ def test_partial_record_is_deferred_but_corruption_is_fatal(tmp_path: Path) -> N
 def test_redis_window_preserves_identity_and_phase(monkeypatch: pytest.MonkeyPatch) -> None:
     now = datetime.now(UTC)
     sample = {"sample_id": "a", "time": now, "value": 1}
-    monkeypatch.setattr(exits.time, "sleep", lambda _: None)
+    monkeypatch.setattr(time, "sleep", lambda _: None)
     monkeypatch.setattr(exits, "_redis", lambda _: [sample.copy()])
     window = exits._RedisWindow(now)
     assert window.observe({}) == [sample]
@@ -123,14 +128,13 @@ def test_receipt_lookup_only_retries_absent_request(monkeypatch: pytest.MonkeyPa
     import grpc
 
     from contracts import commander_pb2 as cmd
-    from contracts import commander_pb2_grpc as rpc
     from tests.e2e.test_dcems_control import _query_settled
 
     ids: list[str] = []
     env = "WIND_HUB_D12_RECEIPT_TEST"
     monkeypatch.setenv(env, "t" * 32)
 
-    class Peer(rpc.CommanderServiceServicer):
+    class Peer:
         def GetRequestResult(  # noqa: N802
             self, request: cmd.GetRequestResultRequest, context: grpc.ServicerContext
         ) -> cmd.GetRequestResultResponse:
@@ -145,7 +149,15 @@ def test_receipt_lookup_only_retries_absent_request(monkeypatch: pytest.MonkeyPa
 
     with ThreadPoolExecutor(max_workers=1) as pool:
         server = grpc.server(pool)
-        rpc.add_CommanderServiceServicer_to_server(Peer(), server)
+        handler = grpc.unary_unary_rpc_method_handler(
+            Peer().GetRequestResult,
+            request_deserializer=cmd.GetRequestResultRequest.FromString,
+            response_serializer=cmd.GetRequestResultResponse.SerializeToString,
+        )
+        service = cmd.DESCRIPTOR.services_by_name["CommanderService"].full_name
+        server.add_generic_rpc_handlers(
+            (grpc.method_handlers_generic_handler(service, {"GetRequestResult": handler}),)
+        )
         port = server.add_insecure_port("127.0.0.1:0")
         endpoint = f"127.0.0.1:{port}"
         server.start()
@@ -169,7 +181,7 @@ def test_generation_receipt_and_setup_cleanup(monkeypatch: pytest.MonkeyPatch) -
 
     env = "WIND_HUB_D12_GENERATION_TEST"
     monkeypatch.setenv(env, "z" * 32)
-    monkeypatch.setattr(dc.time, "sleep", lambda _: None)
+    monkeypatch.setattr(time, "sleep", lambda _: None)
     api = Mock()
     missing = grpc.RpcError()
     monkeypatch.setattr(missing, "code", lambda: grpc.StatusCode.NOT_FOUND, raising=False)
@@ -188,7 +200,7 @@ def test_generation_receipt_and_setup_cleanup(monkeypatch: pytest.MonkeyPatch) -
     api.GetInputExecution.side_effect = [denied]
     with pytest.raises(grpc.RpcError):
         dc._await_applied(api, "g", "id", env)
-    monkeypatch.setattr(dc.generator_rpc, "DataGeneratorServiceStub", lambda _: api)
+    monkeypatch.setattr(generator_rpc, "DataGeneratorServiceStub", lambda _: api)
     api.StartGeneration.return_value = dg.StartGenerationResponse(
         accepted=True, generation_id="own"
     )
@@ -203,7 +215,7 @@ def test_generation_receipt_and_setup_cleanup(monkeypatch: pytest.MonkeyPatch) -
         }
     }
     with pytest.raises(grpc.RpcError):
-        next(dc.running_generation.__wrapped__(config))
+        next(inspect.unwrap(dc.running_generation)(config))
     api.StopGeneration.assert_called_once()
     assert api.StopGeneration.call_args.args[0].generation_id == "own"
 
@@ -231,10 +243,11 @@ def test_feedback_requires_distinct_latest_samples(monkeypatch: pytest.MonkeyPat
     ):
         ticks = iter([0, 0, 2])
         monkeypatch.setattr(matrix, "_dcems", lambda _, data=samples: data)
-        monkeypatch.setattr(matrix.time, "monotonic", lambda t=ticks: next(t))
-        monkeypatch.setattr(matrix.time, "sleep", lambda _: None)
+        monkeypatch.setattr(time, "monotonic", lambda t=ticks: next(t))
+        monkeypatch.setattr(time, "sleep", lambda _: None)
         if samples[0] == rows[2]:
             result = matrix._feedback({"id": "test"}, phase, now, {})
+            assert isinstance(rows[2]["time"], datetime)
             assert result["measurements"][0]["last_time"] == rows[2]["time"].isoformat()
         else:
             with pytest.raises(AssertionError, match="actual DCEMS"):
@@ -249,7 +262,7 @@ def test_concurrent_receipts_survive_separate_event_pages(monkeypatch: pytest.Mo
     pages = Mock(side_effect=[{"second": "02"}, {"second": "02"}, {"first": "01"}])
     monkeypatch.setattr(safety, "_events", lambda *_: [])
     monkeypatch.setattr(safety, "_ingress_times", pages)
-    monkeypatch.setattr(safety.time, "sleep", lambda _: None)
+    monkeypatch.setattr(time, "sleep", lambda _: None)
     assert list(
         safety._concurrent_requests({"gateway_id": "g"}, set(), datetime.now(UTC), "p")
     ) == [
@@ -296,7 +309,7 @@ def test_gateway_event_pages_and_route(monkeypatch: pytest.MonkeyPatch) -> None:
 
     stub = Mock()
     stub.GetEvents.side_effect = query
-    monkeypatch.setattr(dc.common_rpc, "CommonServiceStub", lambda _: stub)
+    monkeypatch.setattr(common_rpc, "CommonServiceStub", lambda _: stub)
     env = "WIND_HUB_D12_EVENT_TOKEN"
     monkeypatch.setenv(env, "z" * 32)
     gateway = {"gateway_id": "g1", "endpoint": "localhost:1", "token_env": env}
@@ -385,7 +398,7 @@ def test_outage_observation_needs_continuous_scoped_history(
     monkeypatch.setattr(safety, "_docker", Mock())
     monkeypatch.setattr(safety, "_login", Mock())
     monkeypatch.setattr(safety, "docker_inspect", lambda *_: {"State": {"Paused": True}})
-    monkeypatch.setattr(safety.time, "sleep", lambda _: None)
+    monkeypatch.setattr(time, "sleep", lambda _: None)
     monkeypatch.setattr(safety, "_outage_results", Mock(return_value=[]))
     monkeypatch.setattr(
         safety,
@@ -700,7 +713,7 @@ def test_feedback_accumulates_overlapping_pages(monkeypatch: pytest.MonkeyPatch)
         "min_samples": 5,
     }
     monkeypatch.setattr(matrix, "_dcems", Mock(side_effect=[rows[:3], rows[2:]]))
-    monkeypatch.setattr(matrix.time, "sleep", lambda _: None)
+    monkeypatch.setattr(time, "sleep", lambda _: None)
     result = matrix._feedback(
         {"id": "test"}, {"measurements": [measurement], "feedback_timeout_s": 2}, now, {}
     )
@@ -722,13 +735,14 @@ def test_first_prefix_drain_cannot_be_overwritten(monkeypatch: pytest.MonkeyPatc
     from tests.e2e import test_full_chain_fault as fault
 
     clock = [0.0]
-    monkeypatch.setattr(fault.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
     stats = storage.GetStorageStatsResponse()
     p = stats.partitions.add(topic="t", partition=1, lag=4, last_confirmed_offset=-1)
     window = fault._DrainWindow({("t", 1): 3}, stats, 0)
     late = fault._DrainWindow({("t", 1): 3}, stats, 0)
     unstable = fault._DrainWindow({("t", 1): 5}, stats, 0)
-    assert window.first is None
+    initial = window.first
+    assert initial is None
     clock[0] = 120
     p.committed_next_offset = 4
     p.last_confirmed_offset = 3
@@ -740,6 +754,7 @@ def test_first_prefix_drain_cannot_be_overwritten(monkeypatch: pytest.MonkeyPatc
     assert late.first is None
     p.block_reason = "fault"
     window.observe(stats)
+    assert window.first is not None
     assert window.first["elapsed_s"] == 120
     assert window.first["progress"]["partitions"][0]["block"] == ""
     assert not fault._prefix_drained(stats, window.marks)
@@ -835,7 +850,7 @@ def test_grid_measurement_cannot_report_qualification(
 
     from tests.e2e import test_control_matrix as matrix
 
-    monkeypatch.setattr(matrix.grpc, "insecure_channel", MagicMock())
+    monkeypatch.setattr(grpc, "insecure_channel", MagicMock())
     monkeypatch.setattr(matrix, "_inject_env", lambda _: "TOKEN_ENV")
     monkeypatch.setattr(matrix, "_disturbance", lambda *_: ["id"])
     monkeypatch.setattr(
@@ -882,7 +897,7 @@ def test_physical_skew_does_not_mask_delivery_loss(tmp_path: Path) -> None:
         "quality": "good",
         "value": 123.0,
     }
-    target = {"batch": [stamp, [item], [0, 12, stamp, [item]]]}
+    target: dict[str, Any] = {"batch": [stamp, [item], [0, 12, stamp, [item]]]}
     save("target.json", target)
     row = {"time": stamp, "device_id": "d", "point_id": "p", "quality": "GOOD", "value": 123.0}
     rows = {
@@ -957,8 +972,8 @@ def test_delayed_feedback_rejects_stale_and_late_results(
     def advance(seconds: float) -> None:
         clock[0] += seconds
 
-    monkeypatch.setattr(safety.time, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(safety.time, "sleep", advance)
+    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(time, "sleep", advance)
     case = {"feedback": {}, "expected_lower": 200, "expected_upper": 300}
     sample = {"time": now + timedelta(seconds=2), "value": 250}
     pages = iter(
@@ -986,6 +1001,7 @@ def test_float32_diagnosis_excludes_ambiguous_values() -> None:
     from tests.e2e.reconcile import _float32_timing
 
     row = {"quality": "GOOD", "time": datetime.now(UTC), "value": 450000.001}
+    assert isinstance(row["time"], datetime)
     other = {**row, "time": row["time"] + timedelta(milliseconds=38), "value": 450000.0}
     result = _float32_timing([row], [other], 0.02)
     assert result["outside_tolerance"] == 1 and result["median_delta_ms"] == 38

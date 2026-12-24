@@ -8,6 +8,7 @@ import json
 import os
 import stat
 import uuid
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -29,10 +30,8 @@ def _publish(path: Path, data: dict[str, Any], *, exclusive: bool = False) -> No
             os.fchmod(stream.fileno(), 0o600)
             os.fsync(stream.fileno())
         if exclusive:
-            try:
+            with suppress(FileExistsError):
                 os.link(temp, path)
-            except FileExistsError:
-                pass
         else:
             os.replace(temp, path)
         fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)

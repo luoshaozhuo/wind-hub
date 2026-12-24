@@ -43,7 +43,7 @@ def compare(
                     if (
                         not entries
                         or canonical != footer[2]
-                        or len(set(k for k, v in entries)) != len(entries)
+                        or len({k for k, v in entries}) != len(entries)
                         or {int(k): int(v) for k, v in entries if int(v)}
                         != {k: len(v) for k, v in bounds.items()}
                         or any(min(v) != 0 for v in bounds.values())
