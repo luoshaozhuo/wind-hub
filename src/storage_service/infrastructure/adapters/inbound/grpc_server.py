@@ -106,8 +106,11 @@ class AuthorizationPolicy:
             )
         self.producers: dict[str, frozenset[str]] = {}
         for name, stages in (
-            ("EM", frozenset({"sample", "compute", "output"})),
-            ("COMMANDER", frozenset({"dispatch", "feedback"})),
+            ("EM", frozenset({"sample", "compute", "output", "em_timing"})),
+            ("COLLECTOR", frozenset({"collector_timing"})),
+            ("SINK", frozenset({"sink_timing"})),
+            ("GATEWAY", frozenset({"gateway_timing"})),
+            ("COMMANDER", frozenset({"dispatch", "feedback", "commander_timing"})),
         ):
             key = f"WIND_HUB_STORAGE_{name}_TOKEN"
             if not os.environ.get(key):

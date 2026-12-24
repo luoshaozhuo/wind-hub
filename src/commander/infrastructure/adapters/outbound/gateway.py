@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import time
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
@@ -24,6 +25,7 @@ from core.application.protocol_contract import (
     ProtocolWriteResult,
     WriteOutcome,
 )
+from core.infrastructure.control_archive import timing_sink
 from core.infrastructure.service_endpoint import validate_service_endpoint
 
 _CONFIRMED_GATEWAY_REJECTIONS = frozenset(
@@ -135,6 +137,7 @@ class GatewaySimulationSession:
             # Timestamp the simulation transport handoff, conditional on a
             # matching remote response. No PLC clock is inferred from the step.
             sent = datetime.now(UTC)
+            begin = time.monotonic_ns()
             response = await client.ExecuteSimulationCommand(
                 request,
                 timeout=max(0.001, (expiry - datetime.now(UTC)).total_seconds()),
@@ -143,6 +146,24 @@ class GatewaySimulationSession:
         except grpc.aio.AioRpcError as exc:
             # Deterministic Gateway rejections are failures; I/O stays UNKNOWN.
             return _rpc_error_result(spec.point_id, exc)
+        if archive := timing_sink("COMMANDER"):
+            end = time.time_ns()
+            at = int(sent.timestamp()) * 10**9 + sent.microsecond * 1000
+            archive.timing(
+                device=spec.device_id,
+                signal="gateway_rpc",
+                at=at,
+                revision=revision,
+                command=command.command_id,
+                request=command.request_id,
+                detail={
+                    "T22": str(at),
+                    "T23": str(end),
+                    "duration_ns": time.monotonic_ns() - begin,
+                    "execution_id": response.execution_id,
+                    "state": response.state,
+                },
+            )
         if response.request_id != command.command_id:
             return ProtocolWriteResult(
                 spec.point_id, WriteOutcome.UNKNOWN, "SIMULATION_REQUEST_ID_MISMATCH"

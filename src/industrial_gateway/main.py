@@ -18,6 +18,7 @@ from core.application.runtime_reload import (
     RestartRequiredError,
     RuntimeReloadManager,
 )
+from core.infrastructure.control_archive import start_timing
 from core.infrastructure.runtime_config import (
     CurrentRuntimeConfig,
     RuntimeBootstrap,
@@ -115,6 +116,7 @@ async def serve() -> None:
     loop = asyncio.get_running_loop()
     for signum in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(signum, stopped.set)
+    trace = start_timing("GATEWAY")
     grpc_started = False
     try:
         await runtime.start()
@@ -125,7 +127,11 @@ async def serve() -> None:
     finally:
         if grpc_started:
             await server.stop(grace=5)
-        await runtime.stop()
+        try:
+            await runtime.stop()
+        finally:
+            if trace:
+                await trace.close()
 
 
 def main() -> int:

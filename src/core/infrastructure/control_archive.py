@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import logging
 import os
 import time
+from collections import deque
+from typing import Any
 from uuid import uuid4
 
 import grpc
@@ -22,6 +25,12 @@ class ControlArchive:
     """Keep source clocks and immutable evidence keys across transport retries."""
 
     def __init__(self, role: str, farm: str) -> None:
+        self.role = role
+        self.mode = os.getenv("WIND_HUB_TRACE_MODE", "basic")
+        if self.mode not in ("basic", "full", "incident", "off"):
+            raise ValueError("invalid trace mode")
+        self._recent: deque[dict[str, Any]] = deque(maxlen=256)
+        self._until = 0.0
         self.farm = farm
         self.instance = uuid4().hex
         self.sequence = 0
@@ -41,8 +50,59 @@ class ControlArchive:
         """启用时在控制循环之外启动唯一发送任务。"""
         if self._endpoint and self._task is None:
             self._task = asyncio.create_task(self._run(), name="control-archive")
+            if self.mode != "off":
+                _active[asyncio.get_running_loop(), self.role] = self
         elif not self._endpoint:
             _LOG.info("Control archive disabled for instance %s", self.instance)
+
+    def timing(
+        self,
+        *,
+        device: str,
+        signal: str,
+        at: int,
+        detail: dict[str, Any],
+        revision: str,
+        cycle: str = "",
+        request: str = "",
+        command: str = "",
+        verbose: bool = False,
+        abnormal: bool = False,
+    ) -> None:
+        """记录一组同批时标。诊断拥塞时预留至少一半队列给原有业务证据。"""
+        if self._task is None or self.mode == "off" or (verbose and self.mode == "basic"):
+            return
+        try:
+            value = json.dumps(detail, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+            if len(value.encode()) > 4000 or self._queue.qsize() >= self._queue.maxsize // 2:
+                self.dropped += 1
+                if self.dropped & (self.dropped - 1) == 0:
+                    _LOG.warning("Timing gap instance=%s dropped=%d", self.instance, self.dropped)
+                return
+            item = {
+                "device": device,
+                "stage": self.role.lower() + "_timing",
+                "signal": signal,
+                "value": value,
+                "source_ns": at,
+                "unit": "json",
+                "revision": revision,
+                "cycle": cycle,
+                "request": request,
+                "command": command,
+            }
+            if self.mode == "incident":
+                if abnormal:
+                    self._until = time.monotonic() + 5
+                    while self._recent and self._queue.qsize() < self._queue.maxsize // 2:
+                        self.offer(**self._recent.popleft())
+                elif verbose and time.monotonic() > self._until:
+                    self._recent.append(item)
+                    return
+            self.offer(**item)
+        except (ValueError, TypeError, OverflowError):
+            self.dropped += 1
+            _LOG.warning("Timing encoding gap instance=%s", self.instance)
 
     def offer(
         self,
@@ -183,6 +243,10 @@ class ControlArchive:
         """Bound shutdown even when the archive is unreachable."""
         if self._task is None:
             return
+        key = (asyncio.get_running_loop(), self.role)
+        if _active.get(key) is self:
+            del _active[key]
+        self._recent.clear()
         try:
             await asyncio.wait_for(self._queue.join(), timeout=5)
         except TimeoutError:
@@ -204,3 +268,23 @@ class ControlArchive:
                 self.confirmed,
                 self.dropped,
             )
+
+
+_active: dict[tuple[asyncio.AbstractEventLoop, str], ControlArchive] = {}
+
+
+def timing_sink(role: str) -> ControlArchive | None:
+    """同进程同事件循环内，仅按生产角色取得独立授权的记录器。"""
+    return _active.get((asyncio.get_running_loop(), role)) if _active else None
+
+
+def start_timing(role: str, farm: str = "") -> ControlArchive | None:
+    """仅对显式配置独立生产者凭据的适配器打开追溯。"""
+    if not os.getenv(f"WIND_HUB_STORAGE_{role}_TOKEN") or os.getenv("WIND_HUB_TRACE_MODE") == "off":
+        return None
+    scope = farm or os.environ["WIND_HUB_TRACE_FARM_ID"]
+    if not scope or scope == "*":
+        raise ValueError("invalid timing farm")
+    archive = ControlArchive(role, scope)
+    archive.start()
+    return archive

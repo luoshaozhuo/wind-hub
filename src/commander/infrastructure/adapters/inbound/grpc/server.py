@@ -6,7 +6,7 @@ import hashlib
 import hmac
 from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError, version
-from time import perf_counter
+from time import perf_counter, time_ns
 from typing import Any
 
 import grpc
@@ -23,6 +23,7 @@ from contracts import commander_pb2, commander_pb2_grpc, common_pb2
 from contracts.scalar_codec import encode_scalar
 from core.application.errors import ConfigError
 from core.domain import DeviceId, PointAccess
+from core.infrastructure.control_archive import timing_sink
 
 
 def _software_version() -> str:
@@ -313,6 +314,7 @@ class CommanderRpc(commander_pb2_grpc.CommanderServiceServicer):
         )
 
     async def SubmitCommand(self, request: Any, context: Any) -> Any:
+        received_ns = time_ns()
         started = perf_counter()
         caller = await self._boundary.require(context, "control")
         try:
@@ -321,6 +323,17 @@ class CommanderRpc(commander_pb2_grpc.CommanderServiceServicer):
                 caller=caller,
                 request_id=request.request_id,
             )
+            if archive := timing_sink("COMMANDER"):
+                for item, ident in zip((request,), receipt.command_ids, strict=False):
+                    archive.timing(
+                        device=item.device_id,
+                        signal="admission",
+                        at=received_ns,
+                        request=request.request_id,
+                        command=ident,
+                        revision=item.expected_revision or "unknown",
+                        detail={"T19": str(received_ns), "admission_return_ns": str(time_ns())},
+                    )
             return commander_pb2.SubmitCommandResponse(
                 command_id=receipt.command_ids[0],
                 accepted=True,
@@ -333,6 +346,7 @@ class CommanderRpc(commander_pb2_grpc.CommanderServiceServicer):
             self._boundary.service.metrics.accept_latency((perf_counter() - started) * 1000)
 
     async def SubmitCommands(self, request: Any, context: Any) -> Any:
+        received_ns = time_ns()
         started = perf_counter()
         caller = await self._boundary.require(context, "control")
         try:
@@ -341,6 +355,17 @@ class CommanderRpc(commander_pb2_grpc.CommanderServiceServicer):
                 caller=caller,
                 request_id=request.request_id,
             )
+            if archive := timing_sink("COMMANDER"):
+                for item, ident in zip(request.commands, receipt.command_ids, strict=False):
+                    archive.timing(
+                        device=item.device_id,
+                        signal="admission",
+                        at=received_ns,
+                        request=request.request_id,
+                        command=ident,
+                        revision=item.expected_revision or "unknown",
+                        detail={"T19": str(received_ns), "admission_return_ns": str(time_ns())},
+                    )
             return commander_pb2.SubmitCommandsResponse(
                 request_id=receipt.request_id,
                 accepted=True,

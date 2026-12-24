@@ -38,6 +38,7 @@ class DeliveryPoint:
     receive_time: datetime | None
     max_staleness_ms: int | None
 
+    source_time: datetime | None = None
     raw_payload_hex: str | None = None
     data_level: str = "protocol"
     business_point_id: str | None = None
@@ -57,6 +58,7 @@ class DeliveryPoint:
             batch_id=batch.batch_id,
             point_id=item.point_id,
             sample_id=item.sample_id,
+            source_time=item.source_time,
             value=item.value,
             raw_payload_hex=item.raw_payload_hex,
             quality=item.quality,

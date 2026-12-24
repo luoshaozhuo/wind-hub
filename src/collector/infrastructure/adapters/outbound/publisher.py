@@ -14,6 +14,7 @@ from typing import Literal
 import nats
 from nats.aio.client import Client
 
+from collector.application.acquisition import read_timing
 from collector.application.batch_builder import BatchBuilder
 from collector.application.telemetry import CollectorTelemetry
 from collector.infrastructure.adapters.outbound.reliable_outbox import ReliableOutbox
@@ -24,6 +25,7 @@ from contracts.sample_batch import (
 )
 from core.application import ProtocolSample
 from core.application.runtime_reload import RestartRequiredError
+from core.infrastructure.control_archive import ControlArchive, start_timing
 
 logger = logging.getLogger(__name__)
 
@@ -99,6 +101,8 @@ class CollectorPublisher:
             raise ValueError("enqueue_timeout_s must be in (0, 300]")
         if delivery == "realtime" and max_staleness_ms <= 0:
             raise ValueError("realtime max_staleness_ms must be positive")
+        self._timing: ControlArchive | None = None
+        self._farm = site_id
         self._servers = list(servers)
         self._delivery: Literal["realtime", "reliable"] = (
             "realtime" if delivery == "realtime" else "reliable"
@@ -231,6 +235,7 @@ class CollectorPublisher:
                     raise RuntimeError("Reliable queue must be empty before outbox recovery")
                 for batch in self._outbox.recover():
                     self._queue.put_nowait(batch)
+            self._timing = start_timing("COLLECTOR", self._farm)
             self._closing = False
             self._task = asyncio.create_task(self._run())
 
@@ -296,6 +301,29 @@ class CollectorPublisher:
             # Invalid samples must not be reported as an accepted acquisition
             # batch. The owning task reports the failure and can recover.
             raise ValueError(f"acquisition batch rejected: {exc}") from exc
+        if self._timing and (clock := read_timing.get()):
+            end = time.time_ns()
+            for batch in batches:
+                if batch.wind_farm_id == self._timing.farm:
+                    self._timing.timing(
+                        device=device_id,
+                        signal="read",
+                        at=clock[0],
+                        cycle=batch.batch_id,
+                        revision=device_config_id,
+                        verbose=True,
+                        abnormal=bool(clock[3] or not samples),
+                        detail={
+                            "T02": str(clock[0]),
+                            "T03": str(clock[1]),
+                            "T04": str(end),
+                            "duration_ns": clock[2],
+                            "skipped": clock[3],
+                            "wake_ns": clock[4],
+                            "count": len(samples),
+                            "mode": self._delivery,
+                        },
+                    )
         queued_at = time.monotonic()
         prefix = f"collector.device.{device_id}.publisher."
         if self._telemetry is not None:
@@ -454,7 +482,18 @@ class CollectorPublisher:
             self._telemetry.increment("collector.publisher.attempted")
             self._telemetry.increment("collector.publisher.samples_attempted", len(batch.samples))
         if self._delivery == "realtime":
+            sent_ns = time.time_ns()
             await connection.publish(subject, payload)
+            if self._timing and self._timing.farm == batch.wind_farm_id:
+                self._timing.timing(
+                    device=batch.device_id,
+                    signal="publish",
+                    at=sent_ns,
+                    cycle=batch.batch_id,
+                    revision=batch.device_config_id,
+                    verbose=True,
+                    detail={"T05": str(sent_ns), "returned_ns": str(time.time_ns())},
+                )
             self.client_submitted += 1
             if self._telemetry is not None:
                 self._telemetry.increment("collector.publisher.client_submitted")
@@ -664,3 +703,6 @@ class CollectorPublisher:
             # Outbox is closed only after the sender has stopped and transport
             # ownership has settled; committed unacked batches remain on disk.
             self._outbox.close()
+        if self._timing:
+            await self._timing.close()
+            self._timing = None

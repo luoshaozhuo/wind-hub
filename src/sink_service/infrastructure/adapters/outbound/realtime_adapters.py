@@ -22,6 +22,7 @@ from uuid import uuid4
 
 from pymodbus.datastore import ModbusServerContext
 
+from core.infrastructure.control_archive import timing_sink
 from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.domain.value_objects.outcome import BatchOutcome
 from sink_service.infrastructure.secrets import resolve_secret
@@ -256,6 +257,10 @@ class RedisOutput:
                         "device_id": sample.device_id,
                         "point_id": sample.point_id,
                         "sample_id": sample.sample_id,
+                        "batch_id": sample.batch_id,
+                        "source_time": sample.source_time.isoformat()
+                        if sample.source_time
+                        else None,
                         "point_table_id": sample.point_table_id,
                         "data_level": sample.data_level,
                         "business_point_id": sample.business_point_id,
@@ -293,10 +298,32 @@ class RedisOutput:
                 started = time.perf_counter()
                 if not self._authorized():
                     return BatchOutcome((), (), error="Redis grant expired", failed_attempts=1)
+                write_ns = time.time_ns()
                 writer.write(command)
                 await asyncio.wait_for(writer.drain(), timeout=self._timeout)
                 results = await self._integer_array(len(samples))
                 latency_ms = (time.perf_counter() - started) * 1000
+                if sink := timing_sink("SINK"):
+                    ack_ns = time.time_ns()
+                    for dev, bid, rev in {
+                        (x.device_id, x.batch_id, x.point_table_id)
+                        for x in samples
+                        if x.wind_farm_id == sink.farm
+                    }:
+                        sink.timing(
+                            device=dev,
+                            signal="redis_write",
+                            at=write_ns,
+                            cycle=bid,
+                            revision=rev,
+                            verbose=True,
+                            detail={
+                                "T08": str(write_ns),
+                                "T09": str(ack_ns),
+                                "duration_ns": round(latency_ms * 1e6),
+                                "results": {str(i): results.count(i) for i in (-1, 0, 1, 2)},
+                            },
+                        )
                 # A deterministic same-timestamp identity conflict is
                 # settled (not retryable) but never a successful delivery.
                 # Reliable uses the error to transfer it to DLQ.

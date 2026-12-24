@@ -7,7 +7,7 @@ import logging
 import os
 from datetime import UTC, datetime
 from pathlib import Path
-from time import perf_counter
+from time import perf_counter, time_ns
 from typing import Any
 from uuid import uuid4
 
@@ -18,6 +18,7 @@ from contracts import common_pb2 as common
 from contracts import industrial_gateway_pb2 as pb
 from contracts import industrial_gateway_pb2_grpc as rpc
 from contracts.scalar_codec import decode_scalar, encode_scalar
+from core.infrastructure.control_archive import timing_sink
 from industrial_gateway.application.ports.simulation import SimulationInputPort
 from industrial_gateway.application.runtime import GatewayInstance
 from industrial_gateway.application.simulation import (
@@ -475,6 +476,7 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
         context: grpc.aio.ServicerContext[Any, Any],
     ) -> pb.SimulationCommandResponse:
         """Allow only Commander to request a model-input change."""
+        received_ns = time_ns()
         await _authorize(context, self._runtime, "simulation_execute")
         instance = await self._instance(request.gateway_id, context)
         control = instance.config.settings.control
@@ -535,7 +537,25 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
                         error_code="EXPIRED",
                     )
                 )
+            validated = time_ns()
             outcome = await self._simulation.execute(command)
+            if archive := timing_sink("GATEWAY"):
+                archive.timing(
+                    device=request.device_id,
+                    signal="simulation",
+                    at=received_ns,
+                    revision=request.expected_revision,
+                    command=request.request_id,
+                    detail={
+                        "G01": str(received_ns),
+                        "G02": str(validated),
+                        "execution_id": outcome.execution_id,
+                        "generation_id": outcome.generation_id,
+                        "step": outcome.effective_step,
+                        "state": outcome.state,
+                        "returned_ns": str(time_ns()),
+                    },
+                )
             return self._simulation_response(outcome)
 
     async def GetSimulationExecutionResult(

@@ -18,6 +18,7 @@ import nats
 from contracts import configuration_pb2 as configuration
 from contracts.scalar_codec import decode_scalar
 from core.configuration.semantic_archive import SemanticBindingArchive
+from core.infrastructure.control_archive import start_timing
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
 from sink_service.application.metrics_snapshot import DeliveryMetricSampler
 from sink_service.application.output_quota import OutputQuota
@@ -396,6 +397,7 @@ async def _worker_loop(
     response = configuration.ServiceRuntimeConfigResponse.FromString(config_bytes)
     source = CurrentRuntimeConfig(config_hash=config_hash, config=response)
     worker = SinkDataWorker(source, role, frozenset(initially_stopped))
+    timing = start_timing("SINK") if role == "realtime" else None
     try:
         marker = Path(marker_paths[0]) if marker_paths and role == "reliable" else None
         if marker:
@@ -487,8 +489,12 @@ async def _worker_loop(
         if "metric_task" in locals():
             metric_task.cancel()
             await asyncio.gather(metric_task, return_exceptions=True)
-        if worker._started and not worker._shutdown_failed:
-            await worker.stop()
+        try:
+            if worker._started and not worker._shutdown_failed:
+                await worker.stop()
+        finally:
+            if timing:
+                await timing.close()
 
 
 def _write_clean_exit_receipt(marker_paths: tuple[str, ...]) -> None:

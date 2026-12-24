@@ -9,6 +9,7 @@ import logging
 import math
 import time
 from collections.abc import Awaitable, Callable
+from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, TypeVar
@@ -34,6 +35,9 @@ from .telemetry import CollectorTelemetry
 T = TypeVar("T")
 
 logger = logging.getLogger(__name__)
+read_timing: ContextVar[tuple[int, int, int, int, int] | None] = ContextVar(
+    "read_timing", default=None
+)
 
 
 DriverFactory = Callable[[Device, PointTable], ProtocolPort]
@@ -376,8 +380,23 @@ class DeviceWorker:
             read_finished: float,
             skipped: int,
             deadline: float,
+            read_start_ns: int,
+            read_end_ns: int,
+            duration_ns: int,
         ) -> None:
-            await self._on_samples(values, sample_time=stamp)
+            token = read_timing.set(
+                (
+                    read_start_ns,
+                    read_end_ns,
+                    duration_ns,
+                    skipped,
+                    round((started - deadline + self.plan.interval) * 1e9),
+                )
+            )
+            try:
+                await self._on_samples(values, sample_time=stamp)
+            finally:
+                read_timing.reset(token)
             ended = time.monotonic()
             if skipped or read_finished >= deadline or ended >= deadline:
                 logging.getLogger(__name__).warning(
@@ -434,10 +453,14 @@ class DeviceWorker:
                         # A poll slot is a scheduling target, not the protocol I/O
                         # deadline. A slow but healthy response skips subsequent
                         # slots without forcing a reconnect or overlapping reads.
+                        read_start_ns = time.time_ns()
+                        read_mono = time.monotonic_ns()
                         if ProtocolCapability.READ_MANY in self.driver.capabilities():
                             received = await self._bounded(
                                 self.driver.read_many(point_ids), self.timeout
                             )
+                            read_end_ns = time.time_ns()
+                            duration_ns = time.monotonic_ns() - read_mono
                             samples = tuple(received)
                         else:
                             # IEC104 has no native READ_MANY. A station interrogation
@@ -445,6 +468,8 @@ class DeviceWorker:
                             received = await self._bounded(
                                 self.driver.interrogate(InterrogationRequest()), self.timeout
                             )
+                            read_end_ns = time.time_ns()
+                            duration_ns = time.monotonic_ns() - read_mono
                             by_point = {sample.point_id: sample for sample in received}
                             if len(by_point) != len(received) or set(by_point) != set(point_ids):
                                 raise ValueError(
@@ -471,7 +496,17 @@ class DeviceWorker:
                     if pending is not None:
                         await asyncio.shield(pending)
                     pending = asyncio.create_task(
-                        admit(samples, cycle_time, started, read_finished, skipped, next_slot)
+                        admit(
+                            samples,
+                            cycle_time,
+                            started,
+                            read_finished,
+                            skipped,
+                            next_slot,
+                            read_start_ns,
+                            read_end_ns,
+                            duration_ns,
+                        )
                     )
                     await asyncio.sleep(max(0.0, next_slot - time.monotonic()))
             finally:

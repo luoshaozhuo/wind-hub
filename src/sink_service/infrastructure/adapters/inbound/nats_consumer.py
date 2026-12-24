@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from collections import OrderedDict
 from collections.abc import Mapping
 from datetime import UTC, datetime
@@ -14,6 +15,7 @@ from nats.aio.msg import Msg
 from nats.aio.subscription import Subscription
 
 from contracts.sample_batch import SampleBatch
+from core.infrastructure.control_archive import timing_sink
 from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.application.realtime import RealtimeEngine
 
@@ -122,6 +124,7 @@ class NatsRealtimeIngress:
 
     async def _on_message(self, msg: Msg) -> None:
         """Decode one source batch, then route only matching measurement points."""
+        received_ns = time.time_ns()
         try:
             batch = SampleBatch.decode(
                 msg.data,
@@ -147,6 +150,16 @@ class NatsRealtimeIngress:
         routes = self._routes.get(source)
         if not routes:
             return
+        if (sink := timing_sink("SINK")) and sink.farm == batch.wind_farm_id:
+            sink.timing(
+                device=batch.device_id,
+                signal="receive",
+                cycle=batch.batch_id,
+                at=received_ns,
+                revision=batch.device_config_id,
+                verbose=True,
+                detail={"T06": str(received_ns), "T07": str(time.time_ns())},
+            )
         now = datetime.now(UTC)
         cache_limit = max(16384, len(self._engines) * 4096)
         for item in batch.samples:

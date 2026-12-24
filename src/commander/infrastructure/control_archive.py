@@ -21,8 +21,8 @@ def _read(path: Path, after: int) -> list[tuple[int, bytes, bytes]]:
         return db.execute(
             """SELECT e.rowid, a.payload, e.payload FROM command_events e
             JOIN command_events a ON a.command_id=e.command_id AND a.seq=0
-            WHERE e.rowid>? AND e.event_kind IN ('COMPLETED','FEEDBACK')
-            AND e.dispatched_ms IS NOT NULL ORDER BY e.rowid LIMIT 128""",
+            WHERE e.rowid>? AND e.event_kind IN ('ACCEPTED','EXECUTING','COMPLETED','FEEDBACK')
+            ORDER BY e.rowid LIMIT 128""",
             (after,),
         ).fetchall()
 
@@ -73,6 +73,24 @@ async def _follow(
             for sequence, raw, payload in rows:
                 cursor = sequence
                 initial, event = json.loads(raw), json.loads(payload)
+                node = {"ACCEPTED": "T20", "EXECUTING": "T21", "COMPLETED": "T24"}.get(
+                    event["event_type"]
+                )
+                if node:
+                    stamp = datetime.fromisoformat(event["occurred_at"])
+                    at = int(stamp.timestamp()) * 10**9 + stamp.microsecond * 1000
+                    sink.timing(
+                        device=initial["device_id"],
+                        signal=node,
+                        at=at,
+                        revision=initial["config_reference"],
+                        request=initial["request_id"],
+                        command=initial["command_id"],
+                        detail={node: str(at), "state": event["state"]},
+                        abnormal=event["state"] == "UNKNOWN",
+                    )
+                    if node != "T24":
+                        continue
                 feedback = event["event_type"] == "FEEDBACK"
                 if feedback:
                     # 过程观测保留在命令日志，归因只接收一次终态反馈。
