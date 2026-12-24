@@ -130,6 +130,8 @@ def recover_operator_active_fences(
         raise ValueError("exact owner token and configuration hash are required")
 
     runtime = OwnershipJournal
+    if role == "reliable" and directory.stat().st_uid != os.geteuid():
+        raise PermissionError("run recovery under the Sink service UID")
     with _exclusive_directory(directory):
         boot_id, namespace = runtime.host_identity()
         if not boot_id or not namespace:
@@ -139,6 +141,8 @@ def recover_operator_active_fences(
             record = runtime.read_fence(path)
             if record.get("service_id") != service_id or record.get("role") != role:
                 continue
+            if role == "reliable" and path.stat().st_uid != os.geteuid():
+                raise PermissionError("Sink owner UID mismatch")
             candidates.append((path, record))
         if not candidates:
             raise RuntimeError("matching Sink owner evidence not found")

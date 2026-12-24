@@ -313,7 +313,7 @@ def test_reliable_operator_cannot_release_with_stale_window(tmp_path: Path) -> N
 
 
 @pytest.mark.parametrize(
-    "records", [{}, "", [{"sequence": 1, "durable": "d", "stream": "s", "config_hash": _HASH}]]
+    "records", [[], {}, "", [{"sequence": 1, "durable": "d", "stream": "s", "config_hash": _HASH}]]
 )
 def test_invalid_window_cannot_authorize_recovery(tmp_path: Path, records: object) -> None:
     """损坏清单不能当作空窗口或完整源责任。"""

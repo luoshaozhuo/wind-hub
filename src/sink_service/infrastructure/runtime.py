@@ -19,6 +19,7 @@ from core.application.runtime_reload import RestartRequiredError
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
 from sink_service.infrastructure.ipc import wait_response
 from sink_service.infrastructure.ownership import OwnershipJournal
+from sink_service.infrastructure.recovery_window import load_matches
 from sink_service.infrastructure.runtime_config import RuntimeSinkPlan, sink_plan
 from sink_service.infrastructure.worker_process import (
     MAX_IPC_FRAME_BYTES,
@@ -128,6 +129,8 @@ class SinkRuntime:
                 raise RuntimeError(f"Sink {role} preflight failed: {prepared}")
             if not process.is_alive() or process.pid is None:
                 raise RuntimeError(f"Sink {role} preflight process exited")
+            if role == "reliable":
+                await asyncio.to_thread(load_matches, self.journal.fence_dir, self.journal.service_id())
             self.journal.claim_fence(role, selected)
             if not process.is_alive():
                 raise RuntimeError(f"Sink {role} preflight worker exited before activation")

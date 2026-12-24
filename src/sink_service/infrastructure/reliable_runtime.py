@@ -142,6 +142,8 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         self.output_quota: OutputQuota | None = None
         self._servers = bootstrap
         self._topic = str(ext["topic"])
+        self._source_epoch = ""
+        self.confirmed_keys: set[str] = set()
         self.recovery_matches: dict[str, dict[str, Any]] = {}
         self._adapter = KafkaOutput(
             servers=bootstrap,
@@ -291,6 +293,23 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             actual = await js.consumer_info(stream_name, durable)
             if not matches(actual.config) or actual.config.max_ack_pending != limit:
                 raise ValueError("JetStream Durable did not bind requested source")
+            self._source_epoch = (
+                f"{getattr(stream,'created',None)}/{getattr(actual,'created',None)}"
+            )
+            self.confirmed_keys.clear()
+            for key, row in self.recovery_matches.items():
+                if row["delivery"] == self._definition.delivery_id and (
+                    row["durable"] != durable
+                    or row["stream"] != stream_name
+                    or row.get("source_epoch") != self._source_epoch
+                    or None in (getattr(stream, "created", None), getattr(actual, "created", None))
+                ):
+                    raise RuntimeError("reliable settlement source generation mismatch")
+                if (
+                    row["delivery"] == self._definition.delivery_id
+                    and row["sequence"] <= actual.ack_floor.stream_seq
+                ):
+                    self.confirmed_keys.add(key)
             self._subscription = BoundedPull(
                 client,
                 stream_name,
@@ -380,6 +399,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             "delivery": delivery,
             "durable": self._durable_id(delivery),
             "stream": self._nats["reliable_stream"],
+            "source_epoch": self._source_epoch,
             "sequence": message.metadata.stream_sequence,
             "config_hash": self._config_hash,
             "sink": self._definition.sink_id,

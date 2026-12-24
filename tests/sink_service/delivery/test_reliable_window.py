@@ -535,6 +535,12 @@ async def test_fenced_window_requires_independent_exact_reconciliation(
     evidence.write_text(json.dumps(proof))
     approve()
     engine.recovery_matches = load_matches(tmp_path, "s")
+    ledger = next(tmp_path.glob("*.settled.json"))
+    original = ledger.read_bytes()
+    ledger.write_text(json.dumps({**json.loads(original), "matches": {}}))
+    with pytest.raises(RuntimeError, match="checksum"):
+        load_matches(tmp_path, "s")
+    ledger.write_bytes(original)
     engine._stop.clear()
     readback = AsyncMock(side_effect=TimeoutError)
     monkeypatch.setattr(reliable_runtime, "confirm_offset", readback)
@@ -554,6 +560,13 @@ async def test_fenced_window_requires_independent_exact_reconciliation(
     messages[0].ack.assert_awaited_once()
     messages[1].ack.assert_awaited_once()
     assert len(engine._adapter.write_encoded_batch.await_args.args[0]) == 1
+    from sink_service.infrastructure.recovery_window import retire_confirmed
+
+    retire_confirmed(tmp_path, "s", {"other"})
+    assert load_matches(tmp_path, "s") == engine.recovery_matches
+    retire_confirmed(tmp_path, "s", set(engine.recovery_matches))
+    assert not load_matches(tmp_path, "s")
+    assert (tmp_path / f"{token}.decisions.json").exists()
 
 
 @pytest.mark.parametrize(

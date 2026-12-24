@@ -24,7 +24,7 @@ from sink_service.application.output_quota import OutputQuota
 from sink_service.infrastructure.adapters.outbound.kafka_pool import SharedKafkaOutput
 from sink_service.infrastructure.quota_config import worker_output_quota
 from sink_service.infrastructure.realtime_runtime import CurrentSinkRealtime
-from sink_service.infrastructure.recovery_window import load_matches, save_window
+from sink_service.infrastructure.recovery_window import load_matches, retire_confirmed, save_window
 from sink_service.infrastructure.reliable_runtime import (
     CurrentReliableDeliveryRuntime,
     _historical_readable_points,
@@ -381,6 +381,14 @@ async def _worker_loop(
             for runtime in worker._reliable.values():
                 runtime.recovery_matches = matches
         await worker.start()
+        if marker and matches:
+            confirmed = {
+                key for runtime in worker._reliable.values() for key in runtime.confirmed_keys
+            }
+            if confirmed:
+                await asyncio.to_thread(
+                    retire_confirmed, marker.parent, worker.plan.service_id, confirmed
+                )
         metric_task = asyncio.create_task(worker.run_metrics(), name=f"sink-metrics:{role}")
         _send(connection, {"type": "READY", "role": role, **worker.status()})
         while True:

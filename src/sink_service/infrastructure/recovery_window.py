@@ -44,6 +44,7 @@ def save_window(marker: Path, records: list[dict[str, Any]]) -> Path:
             "owner_sha256": hashlib.sha256(token.encode()).hexdigest(),
             "service_id": owner["service_id"],
             "config_hash": owner["config_hash"],
+            "record_count": len(records),
             "records": records,
         },
     )
@@ -61,7 +62,26 @@ def load_matches(directory: Path, service: str) -> dict[str, dict[str, Any]]:
         return {}
     if data.get("service_id") != service or not isinstance(data.get("matches"), dict):
         raise RuntimeError("invalid reliable settlement ledger")
-    return dict(data["matches"])
+    matches = data["matches"]
+    if data.get("sha256") != _checksum(matches):
+        raise RuntimeError("invalid reliable settlement checksum")
+    _validate_positions(matches)
+    return dict(matches)
+
+
+def _checksum(matches: dict[str, dict[str, Any]]) -> str:
+    return hashlib.sha256(
+        json.dumps(matches, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+
+
+def _validate_positions(matches: dict[str, dict[str, Any]]) -> None:
+    positions = set()
+    for key, row in matches.items():
+        pos = (row["sink"], row["topic"], row["partition"], row["offset"])
+        if pos in positions or key != f'{row["durable"]}/{row["stream"]}/{row["sequence"]}':
+            raise ValueError("conflicting reliable position")
+        positions.add(pos)
 
 
 def approve_window(
@@ -77,7 +97,11 @@ def approve_window(
     ):
         raise ValueError("recovery owner mismatch")
     records = window.get("records")
-    if not isinstance(records, list):
+    if (
+        not isinstance(records, list)
+        or type(window.get("record_count")) is not int
+        or window["record_count"] != len(records)
+    ):
         raise ValueError("invalid reliable window")
     for row in records:
         if not isinstance(row, dict) or any(
@@ -136,8 +160,14 @@ def approve_window(
         value = {**row, "partition": decision["partition"], "offset": decision["offset"]}
         if matches.setdefault(key, value) != value:
             raise ValueError("conflicting reliable settlement")
+    _validate_positions(matches)
     _publish(directory / f"{token}.decisions.json", proof)
-    _publish(_ledger(directory, service), {"service_id": service, "matches": matches})
+    _publish(
+        _ledger(directory, service),
+        {"service_id": service, "matches": matches, "sha256": _checksum(matches)},
+    )
+    if load_matches(directory, service) != matches:
+        raise RuntimeError("reliable settlement verification failed")
     return hashlib.sha256(json.dumps(proof, sort_keys=True).encode()).hexdigest()
 
 
@@ -167,3 +197,14 @@ async def confirm_offset(servers: list[str], match: dict[str, Any], payload: byt
                 raise RuntimeError("reliable settlement Kafka readback mismatch")
     finally:
         await client.stop()
+
+
+def retire_confirmed(directory: Path, service: str, confirmed: set[str]) -> None:
+    """仅持有活动围栏的单一工作进程可按同代 Durable 的连续确认位点缩减台账。"""
+    matches = load_matches(directory, service)
+    remaining = {key: row for key, row in matches.items() if key not in confirmed}
+    if len(remaining) < len(matches):
+        _publish(
+            _ledger(directory, service),
+            {"service_id": service, "matches": remaining, "sha256": _checksum(remaining)},
+        )
