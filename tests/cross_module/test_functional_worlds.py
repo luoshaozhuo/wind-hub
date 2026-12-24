@@ -282,8 +282,9 @@ def test_functional_world(tmp_path: Path, manager: bool) -> None:
 
 @pytest.mark.asyncio
 @pytest.mark.mock_service
+@pytest.mark.parametrize("manager", [True, False])
 async def test_automatic_feedback_uses_independent_simulated_telemetry(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manager: bool
 ) -> None:
     import json
     from datetime import UTC, datetime, timedelta
@@ -294,7 +295,7 @@ async def test_automatic_feedback_uses_independent_simulated_telemetry(
     from core.infrastructure.runtime_config import CurrentRuntimeConfig, RuntimeBootstrap
 
     root = tmp_path / "em"
-    prepare(root, manager=True)
+    prepare(root, manager=manager)
     reader = ConfigurationReader(root / "configuration.sqlite3")
 
     async def fetch(boot, kind):
@@ -307,7 +308,7 @@ async def test_automatic_feedback_uses_independent_simulated_telemetry(
     bootstrap = RuntimeBootstrap("commander-main", "localhost:1")
     current = await fetch(bootstrap, pb.SERVICE_COMMANDER)
     guard = await load_operations(bootstrap, current, simulation_plan(root), ("sink-main",))
-    assert len(guard.sources) == 6
+    assert len(guard.sources) == (6 if manager else 3)
     samples: dict[str, bytes] = {}
 
     async def read(self, keys):
@@ -734,3 +735,55 @@ def test_avc_exclusive_targets():
             target(step, now)
     with pytest.raises(ValueError):
         target(1500, now, avc=True)
+
+
+def test_vendor_isolation():
+    from tests.support.functional_vendor import verify
+
+    def container(role):
+        return {
+            "Id": role,
+            "State": {"Running": True},
+            "HostConfig": {"Privileged": False},
+            "Config": {
+                "Labels": {
+                    "com.docker.compose.service": role,
+                    "com.docker.compose.project": "new",
+                    "windhub.test.plant-id": "isolated",
+                }
+            },
+            "NetworkSettings": {
+                "Networks": {
+                    "plant_control": {
+                        "NetworkID": "isolated",
+                        "EndpointID": role,
+                        "Aliases": [role],
+                    },
+                    "new_default": {},
+                },
+                "Ports": {"443/tcp": [{"HostIp": "127.0.0.1"}]},
+            },
+            "Mounts": [{"Destination": "/opt/dc-ems/data.json", "Type": "bind", "RW": False}],
+        }
+
+    server = container("dc-ems-server")
+    gateway = container("gateway-g1")
+    network = {
+        "Id": "isolated",
+        "Name": "plant_control",
+        "Internal": True,
+        "Containers": {c["Id"]: {"EndpointID": c["Id"]} for c in (server, gateway)},
+    }
+    verify(server, gateway, network, "new")
+    for obj, key, bad in (
+        (network, "Internal", False),
+        (server["Mounts"][0], "RW", True),
+        (server["NetworkSettings"]["Ports"]["443/tcp"][0], "HostIp", "0.0.0.0"),
+        (network, "Containers", {}),
+        (gateway["Config"]["Labels"], "windhub.test.plant-id", "old"),
+    ):
+        old = obj[key]
+        obj[key] = bad
+        with pytest.raises(ValueError):
+            verify(server, gateway, network, "new")
+        obj[key] = old

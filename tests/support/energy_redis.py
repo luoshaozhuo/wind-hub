@@ -5,11 +5,11 @@ import sqlite3
 from contracts import configuration_pb2 as config
 
 
-def bind_redis(db: sqlite3.Connection, service_id: str, farm: str) -> None:
+def bind_redis(db: sqlite3.Connection, service_id: str | None, farm: str) -> None:
     instance, index, prefix = db.execute("""SELECT d.infrastructure_id,r.db_index,r.key_prefix
         FROM inst_dependency d JOIN inst_sink_ext_redis r ON r.sink_id=d.sink_id
         WHERE r.sink_id='ems_redis'""").fetchone()
-    for kind in ("resource", "binding"):
+    for kind in ("resource", "binding") if service_id else ("resource",):
         policy = config.DomainPolicy(
             id=kind,
             farm_id=farm,
@@ -35,7 +35,7 @@ def bind_redis(db: sqlite3.Connection, service_id: str, farm: str) -> None:
             policy.binding_spec.CopyFrom(
                 config.BindingSpec(
                     resource_id="resource",
-                    consumer=service_id,
+                    consumer=service_id or "",
                     purpose="realtime",
                     access="read",
                 )

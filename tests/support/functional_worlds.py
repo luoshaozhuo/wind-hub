@@ -20,6 +20,7 @@ from scripts.rehearse_configuration_schema import rehearse
 from tests.cross_module.prepare_control_wiring import provision
 from tests.cross_module.prepare_control_world import supply_control_world
 from tests.e2e.provision_energy_manager import _STATUS, _install, _single_wtg_grid
+from tests.support.energy_redis import bind_redis
 from tests.support.joint_runtime import check_listeners, install_evaluation
 from tests.support.prepare_control_e2e_supply import vendor_data
 
@@ -356,7 +357,7 @@ def _feedback(db: sqlite3.Connection, plant: dict[str, Any], manager: bool) -> N
         if manager:
             signals.append(_reactive(db, plant, device, prefix))
     if not manager:
-        return
+        bind_redis(db, None, "simulation")
     binding = pb.DomainPolicy(
         id="commander-feedback",
         farm_id="simulation",
