@@ -1533,3 +1533,7 @@ Deployment 不拥有启动配置文件：调用方必须显式注入 DeploymentS
 ## 10.5 验收结果与证据要求
 
 每项测试记录独立 nodeid、工况、入参、实际 OCI/Compose 身份、Configuration `config_hash`、执行命令与退出码、环境故障和恢复结果；`PASS/FAIL/BLOCKED/NOT_RUN` 只在独立验收报告中裁决。设计书不得写入历史检查状态。当前单实例验收不得因尚未实现自动跨主机接管而错误标记 P0；但人工迁移未确认旧实例已停止或隔离时必须拒绝继续。未来高可用能力须另设验收边界，不得以单实例 PASS 推定主备、双活或多实例安全。
+
+## 附录 AR120 集中复测前的诊断传输约束
+
+按风场独立部署诊断。WIND_HUB_TRACE_NATS 指向受控 JetStream，WIND_HUB_TRACE_KAFKA 指定 Kafka 地址，WIND_HUB_TRACE_FARM_ID 限定风场，WIND_HUB_TIMING_<ROLE>_KEY 为独立随机凭据，仅对应生产者与 Storage 持有。禁止与原服务令牌复用。仅在受限网络启用，预建 control_trace 主题并限定读写权限与容量。业务实例无追溯配置时可独立运行。诊断流限容、文件存储、满时拒绝新消息，禁止抢占测量配额。
