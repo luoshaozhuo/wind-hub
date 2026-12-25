@@ -1,0 +1,10 @@
+source /tmp/ar170/final/lib
+p=$1;dir=$D/$2
+for mode in avc pfr inr;do
+ args=(--frequency "$mode");if [[ $mode == avc ]];then args=(--avc);fi
+ docker exec -i -e AR100_ISOLATED=simulation $p-energy-manager-1 python - "$(cat $D/${p}live/config_hash.txt)" "${args[@]}" <tests/support/functional_agc.py >$dir/$mode 2>$dir/$mode.err
+ echo "$mode $?"
+ sleep 5
+done
+gen=$(awk '/^generation_id:/{gsub(/"/,"",$2);print $2;exit}' "$D/$p.gen")
+docker exec -i "$p-data-generator-1" python - "$gen" <$D/audit.py >$dir/all.log

@@ -1,0 +1,16 @@
+from collections import defaultdict
+from statistics import mean
+for name in ['worker','pure']:
+ groups=defaultdict(list)
+ for line in open(name+'.tsv'):
+  k,t,*rest=line.split()
+  groups[k].append((int(t),rest))
+ assert len(groups)==7
+ start=max(g[0][0] for g in groups.values())+2050000000
+ print(name,start,'samples unique slots nonempty skips mean_ms max_ms over300 regress')
+ for k,g in sorted(groups.items()):
+  assert g[-1][0]>=start+600000000000
+  a=[(t,r) for t,r in g if start<=t<start+600000000000]
+  ts=[t for t,r in a]
+  delta=[(y-x)/1e6 for x,y in zip(ts,ts[1:])]
+  print(k,len(a),len(set(ts)),len({(t-start)//100000000 for t in ts}),sum(int(r[0])>0 for t,r in a) if name=='worker' else '-',sum(int(r[-2 if name=='worker' else -1]) for t,r in a),mean(delta),max(delta),sum(v>300 for v in delta),sum(v<0 for v in delta))

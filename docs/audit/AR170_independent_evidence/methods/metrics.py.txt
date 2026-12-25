@@ -1,0 +1,15 @@
+from pathlib import Path
+import json,collections
+for scenario,idx in [('A',170),('B',170)]:
+ d=Path(__file__).parent/scenario
+ def items(k):
+  return [r for l in (d/f'{idx}-{k}-list.log').read_text().splitlines() for r in json.loads(l).get('items',[])]
+ a=items(1)
+ print(scenario,len(a),collections.Counter(r['original_verdict'] for r in a),'deleted',len(items(5)))
+ for j in (3,7):
+  b={r['event_id']:r for r in items(j)}
+  print('identity',set(b)==set(r['event_id'] for r in a),'differences',dict(collections.Counter(k for x in a for k in set(x)|set(b[x['event_id']]) if x.get(k)!=b[x['event_id']].get(k))))
+ if scenario=='B':
+  for f in sorted(d.glob('*.review')):
+   r=json.loads(f.read_text())
+   print(f.name,'disarmed',r['disarm_confirmed'],'unresolved',len(r['unresolved_commands']),'gaps',len(r['expiry_intervals']),'tail',[(x['receipts'],round(x.get('tail_grid_kw',x.get('tail_grid_kvar')),2)) for x in r['stages']])

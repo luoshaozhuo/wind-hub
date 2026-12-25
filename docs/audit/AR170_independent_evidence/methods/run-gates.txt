@@ -1,0 +1,17 @@
+source ai_shared/agent_config/activate-env.sh
+export PATH=$HOME/.nvm/versions/node/v24.24.0/bin:$PATH
+D=/tmp/ar170/final
+mkdir -p "$D/gates"
+runstage(){
+ local stage=$1;shift
+ date -u >>"$D/gates/progress"
+ printf '%q ' "$@" >>"$D/gates/progress";echo >>"$D/gates/progress"
+ "$@" >"$D/gates/$stage" 2>&1
+ echo "$stage $?" >>"$D/gates/progress"
+}
+runstage env python3 scripts/dev.py env
+runstage node node --version
+runstage npm npm --version
+runstage release python3 scripts/dev.py python scripts/ci_gate.py release --evidence-dir "$D/gates/release-xml"
+runstage system bash /tmp/ar170/run/private python3 scripts/dev.py python scripts/ci_gate.py system
+runstage reliability python -m pytest tests -m 'reliability and not hardware and not performance and not soak' -q --junitxml="$D/gates/reliability.xml"

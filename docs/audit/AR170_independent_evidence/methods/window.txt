@@ -1,0 +1,25 @@
+set -eu
+source /tmp/ar170/final/lib
+p=$1;world=${p}live; dir=$D/$2;mkdir -m700 $dir
+export AR150_GUARD_MIB=$(sed -n 's/^AR150_GUARD_MIB=//p' $D/$p.env)
+python -m tests.support.functional_clock $dir/host.tsv --seconds 660 >$dir/host.json & h=$!
+docker exec -i $p-collector-reliable-1 python - /tmp/$2.tsv --seconds 660 < tests/support/functional_clock.py >$dir/peer.json & j=$!
+probe grab -m tests.support.functional_capture 640 >$dir/grab 2>$dir/grab.err & g=$!
+(
+while kill -0 $h 2>/dev/null;do
+ date +%s%N; docker exec $p-tdengine-1 sh -c 'cd /sys/fs/cgroup; cat memory.current memory.swap.current memory.events cpu.stat memory.pressure; grep -E "^(anon|inactive_file) " memory.stat'
+ sleep 5
+done
+) >$dir/resource & m=$!
+sleep 15
+kill -0 $g; grep -q '^P ' $dir/grab
+date +%s%N |tee $dir/BEGIN
+sleep 600
+date +%s%N |tee $dir/END
+docker exec -i $p-sink-1 python - <$D/js.py >$dir/js.end
+k consumer-groups --all-groups --describe >$dir/groups.end 2>&1
+wait $g && echo grabOK
+wait $h && echo hostOK
+wait $j && echo peerOK
+docker cp $p-collector-reliable-1:/tmp/$2.tsv $dir/peer.tsv
+python -m tests.support.functional_clock $dir/host.tsv --peer $dir/peer.tsv --begin-ns $(cat $dir/BEGIN) --grab $dir/grab >$dir/clock.json

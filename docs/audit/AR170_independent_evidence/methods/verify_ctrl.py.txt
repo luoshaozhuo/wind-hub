@@ -1,0 +1,30 @@
+from pathlib import Path
+import json,collections,sys
+s=Path(sys.argv[1])
+f=s/('run.log' if s.name=='A' else 'all.log')
+applied=collections.Counter();dev=collections.Counter()
+for l in f.open():
+ if l.startswith('ACTUAL '):
+  _,cmd,id,state,*_=l.split()
+  applied[cmd]+=1;dev[id,state]+=1
+print('physical',len(applied),dev,'multiple',sum(n>1 for n in applied.values()))
+commands=set()
+if s.name=='A':
+ rows=list(map(json.loads,(s/'events').open().readlines()))
+ print('G1',len(rows),collections.Counter((r[1],r[2]) for r in rows))
+ commands={x for _,_,_,a in rows for x,out in a if out=='CONFIRMED_SUCCESS'}
+ for file in ('d10001','d10002','d10003'):
+  v=[x.split('|') for x in (s/file).read_text().splitlines()]
+  print(file,len(v),[(min(col),max(col)) for i in (1,2,3,4) if (col:=[float(x[i]) for x in v if x[i]])],collections.Counter(x[5] for x in v))
+else:
+ for mode in ('agc1','agc2','avc','pfr','inr'):
+  values=list(map(json.loads,(s/mode).open().readlines()))
+  print(mode,collections.Counter(x['kind'] for x in values),values[-1]['kind'])
+  def collect(v):
+   if isinstance(v,list):
+    for row in v:collect(row)
+   if isinstance(v,dict):
+    if v.get('command_id') and v.get('outcome')=='CONFIRMED_SUCCESS':commands.add(v['command_id'])
+    for sub in v.values():collect(sub)
+  collect(values)
+print('confirmed',len(commands),'unmatched',len(commands-set(applied)),len(set(applied)-commands))

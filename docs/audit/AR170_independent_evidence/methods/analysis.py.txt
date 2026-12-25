@@ -1,0 +1,21 @@
+import json,pathlib,sys,statistics,collections
+d=pathlib.Path(sys.argv[1])
+if (d/'web.log').exists():
+ w=[json.loads(x) for x in open(d/'web.log')]
+ if len(w)==9:
+  cli=json.load(open(d/'cli2'))['items']
+  print('CLI_WEB_MATCH',cli==w[-1]['rows'])
+  print('TRIAL_UNCHANGED',w[0]['rows']==w[2]['rows'])
+  def state(i):return sorted([json.dumps({k:v for k,v in r.items() if k not in ('key','batch_id','computed_at')},sort_keys=True) for r in w[i]['rows']])
+  print('REPLAY_RESTORE',state(4)==state(8),len(state(4)),len(state(6)),len(state(8)))
+if (d/'line').exists():print('LINEAGE',collections.Counter(tuple(json.loads(l)['issues']) for l in open(d/'line')))
+for f in d.glob('agc?.review'):
+ x=json.load(f.open());print(f.name,x['expiry_gaps'],x['disarm_confirmed'],[list(s.values()) for s in x['stages']])
+print('GUARD_PEAK_MIB',max(int(l.split()[1]) for l in open(d/'guard') if l[:1].isdigit())/2**20)
+print('COUNTS')
+for name in ('window','stop','drain','restart'):
+ for ext in ['.k','.te']:
+  f=d/(name+ext)
+  if not f.exists():continue
+  with f.open('rb') as h:
+   h.seek(max(0,f.stat().st_size-360));print(name,ext,h.read().splitlines()[-1][:230])

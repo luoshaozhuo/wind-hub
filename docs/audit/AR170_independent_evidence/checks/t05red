@@ -1,0 +1,11 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+__________________ test_unified_puback_preserves_publish_mark __________________
+tests/collector/publishing/test_publisher.py:449: in test_unified_puback_preserves_publish_mark
+    timing.timing.assert_called_once()
+../miniconda3/envs/wind-hub/lib/python3.12/unittest/mock.py:928: in assert_called_once
+    raise AssertionError(msg)
+E   AssertionError: Expected 'timing' to have been called once. Called 0 times.
+=========================== short test summary info ============================
+FAILED tests/collector/publishing/test_publisher.py::test_unified_puback_preserves_publish_mark
+1 failed, 14 deselected in 0.28s

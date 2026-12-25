@@ -1,0 +1,28 @@
+from tests.support.functional_capture import read_layouts
+from contracts import acquisition_frame as frame
+from dataclasses import replace
+from pathlib import Path
+import asyncio,nats,statistics,timeit
+async def main():
+ layouts=read_layouts(Path('/world/configuration.sqlite3'))
+ c=await nats.connect('nats://nats:4222');js=c.jetstream();seen=set()
+ for i in range(1,100):
+  m=await js.get_msg('WH_HISTORY',seq=i);route=m.subject
+  if route in seen:continue
+  seen.add(route)
+  l=layouts[route];kw=dict(max_samples=1000,max_bytes=4000000)
+  b=frame.decode(route,m.data,l,mode='reliable',**kw)
+  for count in ([len(l.names),500] if len(seen)==1 else [len(l.names)]):
+   if count==500:
+    items=tuple(b.samples[0].model_copy(update=dict(point_id='point_%03d'%i,sample_id=b.batch_id+'.'+str(i),value=float(i))) for i in range(500))
+    b=b.model_copy(update={'samples':items});l=replace(l,names=tuple(x.point_id for x in items))
+   old=lambda:b.encode(**kw)
+   new=lambda:frame.encode(b,ttl=5000,**kw)
+   a=old();z=new()
+   od=lambda:b.decode(a,'reliable',**kw)
+   nd=lambda:frame.decode(route,z,l,mode='reliable',**kw)
+   assert od().samples==nd().samples
+   print(b.device_id,count,len(a),len(z),*[round(1e6*statistics.median(timeit.repeat(f,number=10,repeat=5))/10,2) for f in (old,new,od,nd)],flush=True)
+  if len(seen)==len(layouts):break
+ await c.close()
+asyncio.run(main())

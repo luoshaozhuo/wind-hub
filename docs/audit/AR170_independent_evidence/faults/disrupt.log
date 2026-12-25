@@ -1,0 +1,248 @@
+1798216538169744881
+COMMAND_AUDIT ['windhub.commander.audit'] file -1 limits old 0 0
+CONTROL_TRACE_simulation ['wh.trace.simulation.*.*'] file 134217728 workqueue new 1 121779
+timing_kafka explicit 0 1 121778
+WH_DLQ ['wh.dlq'] file 1073741824 limits new 0 0
+WH_HISTORY ['wh.hist.batch.>'] file 4294967296 limits old 47448 47448
+wh_0447abfd05a4269f1802292b0883b4b82abb explicit 0 1 47439
+wh_085e960b0a928c9ca001bdd58c0effcca0d9 explicit 0 1 47441
+wh_08dfbf4509e38c1080867190c58d96c95562 explicit 0 1 47437
+wh_33516ec206bdd58ff728f250d46709c24f9d explicit 0 1 47441
+wh_4b6485dbd6619d23acd50d6c202e89f4737c explicit 0 0 47443
+wh_4f80814381e0e9c583b1dbe1fa74085a9a37 explicit 0 1 47439
+wh_55f1f35b851257263dd04d414ee2836557bd explicit 0 0 47446
+wh_669ce1dba13ab4d5a979192eeb47f7ab181d explicit 0 1 47441
+wh_66d2094adcfb30d9fa40911d562dfa8ec0e7 explicit 0 1 47438
+wh_6f72f76921a6f7df5e7bd3dbee9b1dee02f7 explicit 0 1 47440
+wh_8f06f0ad69cbe780d3f644ff1b56c6b85cca explicit 0 1 47440
+wh_9675bb31e48445e84b3aa49bbeb65dc8ab8a explicit 0 1 47440
+wh_9e3c56bf6c56192e9542264045cc461e03c2 explicit 0 0 47445
+wh_a9261f443d53105a9edc8b7838fdcfb7811b explicit 0 1 47435
+wh_c7092c5dc85c8f9fc060b0aea5570605b0dc explicit 0 1 47435
+wh_c91f572bce5713c7a567e807c9b1a74fe387 explicit 0 1 47437
+wh_ccf1b16cfedeaf1be62546c218cace5f7a6d explicit 0 1 47436
+nats-interruption
+ Container ar170r-nats-1 Stopping 
+ Container ar170r-nats-1 Stopped 
+ Container ar170r-nats-1 Starting 
+ Container ar170r-nats-1 Started 
+1798216556394688341
+COMMAND_AUDIT ['windhub.commander.audit'] file -1 limits old 0 0
+CONTROL_TRACE_simulation ['wh.trace.simulation.*.*'] file 134217728 workqueue new 0 123880
+timing_kafka explicit 0 0 123880
+WH_DLQ ['wh.dlq'] file 1073741824 limits new 0 0
+WH_HISTORY ['wh.hist.batch.>'] file 4294967296 limits old 48736 48736
+wh_0447abfd05a4269f1802292b0883b4b82abb explicit 0 1 47453
+wh_085e960b0a928c9ca001bdd58c0effcca0d9 explicit 0 1 48728
+wh_08dfbf4509e38c1080867190c58d96c95562 explicit 0 0 48732
+wh_33516ec206bdd58ff728f250d46709c24f9d explicit 0 0 48735
+wh_4b6485dbd6619d23acd50d6c202e89f4737c explicit 0 0 48731
+wh_4f80814381e0e9c583b1dbe1fa74085a9a37 explicit 0 1 48727
+wh_55f1f35b851257263dd04d414ee2836557bd explicit 0 0 48734
+wh_669ce1dba13ab4d5a979192eeb47f7ab181d explicit 0 0 48735
+wh_66d2094adcfb30d9fa40911d562dfa8ec0e7 explicit 0 1 48726
+wh_6f72f76921a6f7df5e7bd3dbee9b1dee02f7 explicit 0 1 48729
+wh_8f06f0ad69cbe780d3f644ff1b56c6b85cca explicit 0 1 48729
+wh_9675bb31e48445e84b3aa49bbeb65dc8ab8a explicit 0 1 48729
+wh_9e3c56bf6c56192e9542264045cc461e03c2 explicit 0 1 48726
+wh_a9261f443d53105a9edc8b7838fdcfb7811b explicit 0 0 48730
+wh_c7092c5dc85c8f9fc060b0aea5570605b0dc explicit 0 0 48730
+wh_c91f572bce5713c7a567e807c9b1a74fe387 explicit 0 0 48732
+wh_ccf1b16cfedeaf1be62546c218cace5f7a6d explicit 0 0 48731
+collector-kill
+ Container ar170r-collector-reliable-1 Killing 
+ Container ar170r-collector-reliable-1 Killed 
+ Container ar170r-collector-reliable-1 Starting 
+ Container ar170r-collector-reliable-1 Started 
+1798216565589402110
+COMMAND_AUDIT ['windhub.commander.audit'] file -1 limits old 0 0
+CONTROL_TRACE_simulation ['wh.trace.simulation.*.*'] file 134217728 workqueue new 0 125376
+timing_kafka explicit 0 0 125376
+WH_DLQ ['wh.dlq'] file 1073741824 limits new 0 0
+WH_HISTORY ['wh.hist.batch.>'] file 4294967296 limits old 49291 49291
+wh_0447abfd05a4269f1802292b0883b4b82abb explicit 0 2 47453
+wh_085e960b0a928c9ca001bdd58c0effcca0d9 explicit 0 1 49283
+wh_08dfbf4509e38c1080867190c58d96c95562 explicit 0 1 49281
+wh_33516ec206bdd58ff728f250d46709c24f9d explicit 0 1 49283
+wh_4b6485dbd6619d23acd50d6c202e89f4737c explicit 0 1 49280
+wh_4f80814381e0e9c583b1dbe1fa74085a9a37 explicit 0 1 49279
+wh_55f1f35b851257263dd04d414ee2836557bd explicit 0 1 49279
+wh_669ce1dba13ab4d5a979192eeb47f7ab181d explicit 0 1 49283
+wh_66d2094adcfb30d9fa40911d562dfa8ec0e7 explicit 0 1 49282
+wh_6f72f76921a6f7df5e7bd3dbee9b1dee02f7 explicit 0 1 49284
+wh_8f06f0ad69cbe780d3f644ff1b56c6b85cca explicit 0 1 49284
+wh_9675bb31e48445e84b3aa49bbeb65dc8ab8a explicit 0 1 49284
+wh_9e3c56bf6c56192e9542264045cc461e03c2 explicit 0 0 49289
+wh_a9261f443d53105a9edc8b7838fdcfb7811b explicit 0 1 49278
+wh_c7092c5dc85c8f9fc060b0aea5570605b0dc explicit 0 0 49286
+wh_c91f572bce5713c7a567e807c9b1a74fe387 explicit 0 1 49281
+wh_ccf1b16cfedeaf1be62546c218cace5f7a6d explicit 0 1 49280
+kafka-restart
+ Container ar170r-kafka-1 Stopping 
+ Container ar170r-kafka-1 Stopped 
+1798216573216439566
+COMMAND_AUDIT ['windhub.commander.audit'] file -1 limits old 0 0
+CONTROL_TRACE_simulation ['wh.trace.simulation.*.*'] file 134217728 workqueue new 1372 126784
+timing_kafka explicit 1373 1 125412
+WH_DLQ ['wh.dlq'] file 1073741824 limits new 0 0
+WH_HISTORY ['wh.hist.batch.>'] file 4294967296 limits old 49823 49823
+wh_0447abfd05a4269f1802292b0883b4b82abb explicit 63 12 47453
+wh_085e960b0a928c9ca001bdd58c0effcca0d9 explicit 74 1 49298
+wh_08dfbf4509e38c1080867190c58d96c95562 explicit 74 1 49295
+wh_33516ec206bdd58ff728f250d46709c24f9d explicit 74 1 49298
+wh_4b6485dbd6619d23acd50d6c202e89f4737c explicit 74 1 49293
+wh_4f80814381e0e9c583b1dbe1fa74085a9a37 explicit 74 1 49294
+wh_55f1f35b851257263dd04d414ee2836557bd explicit 74 1 49294
+wh_669ce1dba13ab4d5a979192eeb47f7ab181d explicit 74 1 49298
+wh_66d2094adcfb30d9fa40911d562dfa8ec0e7 explicit 74 1 49296
+wh_6f72f76921a6f7df5e7bd3dbee9b1dee02f7 explicit 74 1 49297
+wh_8f06f0ad69cbe780d3f644ff1b56c6b85cca explicit 74 1 49297
+wh_9675bb31e48445e84b3aa49bbeb65dc8ab8a explicit 74 1 49297
+wh_9e3c56bf6c56192e9542264045cc461e03c2 explicit 74 1 49296
+wh_a9261f443d53105a9edc8b7838fdcfb7811b explicit 63 11 49300
+wh_c7092c5dc85c8f9fc060b0aea5570605b0dc explicit 74 1 49292
+wh_c91f572bce5713c7a567e807c9b1a74fe387 explicit 74 1 49295
+wh_ccf1b16cfedeaf1be62546c218cace5f7a6d explicit 74 1 49293
+ Container ar170r-kafka-1 Starting 
+ Container ar170r-kafka-1 Started 
+__consumer_offsets
+control_trace
+windhub-evaluation
+windhub-history
+1798216594171838370
+COMMAND_AUDIT ['windhub.commander.audit'] file -1 limits old 0 0
+CONTROL_TRACE_simulation ['wh.trace.simulation.*.*'] file 134217728 workqueue new 6 130687
+timing_kafka explicit 1 5 125412
+WH_DLQ ['wh.dlq'] file 1073741824 limits new 0 0
+WH_HISTORY ['wh.hist.batch.>'] file 4294967296 limits old 51300 51300
+wh_0447abfd05a4269f1802292b0883b4b82abb explicit 0 0 51294
+wh_085e960b0a928c9ca001bdd58c0effcca0d9 explicit 0 1 51292
+wh_08dfbf4509e38c1080867190c58d96c95562 explicit 0 1 51290
+wh_33516ec206bdd58ff728f250d46709c24f9d explicit 0 1 51292
+wh_4b6485dbd6619d23acd50d6c202e89f4737c explicit 0 0 51296
+wh_4f80814381e0e9c583b1dbe1fa74085a9a37 explicit 0 0 51294
+wh_55f1f35b851257263dd04d414ee2836557bd explicit 0 1 51288
+wh_669ce1dba13ab4d5a979192eeb47f7ab181d explicit 0 1 51292
+wh_66d2094adcfb30d9fa40911d562dfa8ec0e7 explicit 0 0 51298
+wh_6f72f76921a6f7df5e7bd3dbee9b1dee02f7 explicit 0 0 51300
+wh_8f06f0ad69cbe780d3f644ff1b56c6b85cca explicit 0 1 51293
+wh_9675bb31e48445e84b3aa49bbeb65dc8ab8a explicit 0 1 51293
+wh_9e3c56bf6c56192e9542264045cc461e03c2 explicit 0 1 51291
+wh_a9261f443d53105a9edc8b7838fdcfb7811b explicit 0 0 51295
+wh_c7092c5dc85c8f9fc060b0aea5570605b0dc explicit 0 1 51287
+wh_c91f572bce5713c7a567e807c9b1a74fe387 explicit 0 0 51297
+wh_ccf1b16cfedeaf1be62546c218cace5f7a6d explicit 0 1 51289
+ Container ar170r-collector-reliable-1 Stopping 
+ Container ar170r-collector-reliable-1 Stopped 
+1798216595272177438
+COMMAND_AUDIT ['windhub.commander.audit'] file -1 limits old 0 0
+CONTROL_TRACE_simulation ['wh.trace.simulation.*.*'] file 134217728 workqueue new 1 130739
+timing_kafka explicit 0 1 125412
+WH_DLQ ['wh.dlq'] file 1073741824 limits new 0 0
+WH_HISTORY ['wh.hist.batch.>'] file 4294967296 limits old 51307 51307
+wh_0447abfd05a4269f1802292b0883b4b82abb explicit 0 0 51301
+wh_085e960b0a928c9ca001bdd58c0effcca0d9 explicit 0 0 51306
+wh_08dfbf4509e38c1080867190c58d96c95562 explicit 0 0 51304
+wh_33516ec206bdd58ff728f250d46709c24f9d explicit 0 0 51306
+wh_4b6485dbd6619d23acd50d6c202e89f4737c explicit 0 0 51303
+wh_4f80814381e0e9c583b1dbe1fa74085a9a37 explicit 0 0 51301
+wh_55f1f35b851257263dd04d414ee2836557bd explicit 0 0 51301
+wh_669ce1dba13ab4d5a979192eeb47f7ab181d explicit 0 0 51306
+wh_66d2094adcfb30d9fa40911d562dfa8ec0e7 explicit 0 0 51305
+wh_6f72f76921a6f7df5e7bd3dbee9b1dee02f7 explicit 0 0 51307
+wh_8f06f0ad69cbe780d3f644ff1b56c6b85cca explicit 0 0 51307
+wh_9675bb31e48445e84b3aa49bbeb65dc8ab8a explicit 0 0 51307
+wh_9e3c56bf6c56192e9542264045cc461e03c2 explicit 0 0 51305
+wh_a9261f443d53105a9edc8b7838fdcfb7811b explicit 0 0 51302
+wh_c7092c5dc85c8f9fc060b0aea5570605b0dc explicit 0 0 51302
+wh_c91f572bce5713c7a567e807c9b1a74fe387 explicit 0 0 51304
+wh_ccf1b16cfedeaf1be62546c218cace5f7a6d explicit 0 0 51303
+ Container ar170r-sink-1 Restarting 
+ Container ar170r-sink-1 Started 
+ Container ar170r-collector-reliable-1 Starting 
+ Container ar170r-collector-reliable-1 Started 
+1798216616664823002
+COMMAND_AUDIT ['windhub.commander.audit'] file -1 limits old 0 0
+CONTROL_TRACE_simulation ['wh.trace.simulation.*.*'] file 134217728 workqueue new 0 132725
+timing_kafka explicit 0 0 132725
+WH_DLQ ['wh.dlq'] file 1073741824 limits new 0 0
+WH_HISTORY ['wh.hist.batch.>'] file 4294967296 limits old 52142 52142
+wh_0447abfd05a4269f1802292b0883b4b82abb explicit 0 0 52138
+wh_085e960b0a928c9ca001bdd58c0effcca0d9 explicit 0 0 52142
+wh_08dfbf4509e38c1080867190c58d96c95562 explicit 0 1 52132
+wh_33516ec206bdd58ff728f250d46709c24f9d explicit 0 0 52142
+wh_4b6485dbd6619d23acd50d6c202e89f4737c explicit 0 1 52131
+wh_4f80814381e0e9c583b1dbe1fa74085a9a37 explicit 0 0 52138
+wh_55f1f35b851257263dd04d414ee2836557bd explicit 0 0 52138
+wh_669ce1dba13ab4d5a979192eeb47f7ab181d explicit 0 0 52142
+wh_66d2094adcfb30d9fa40911d562dfa8ec0e7 explicit 0 1 52133
+wh_6f72f76921a6f7df5e7bd3dbee9b1dee02f7 explicit 0 0 52141
+wh_8f06f0ad69cbe780d3f644ff1b56c6b85cca explicit 0 0 52141
+wh_9675bb31e48445e84b3aa49bbeb65dc8ab8a explicit 0 1 52135
+wh_9e3c56bf6c56192e9542264045cc461e03c2 explicit 0 0 52140
+wh_a9261f443d53105a9edc8b7838fdcfb7811b explicit 0 0 52136
+wh_c7092c5dc85c8f9fc060b0aea5570605b0dc explicit 0 1 52130
+wh_c91f572bce5713c7a567e807c9b1a74fe387 explicit 0 1 52132
+wh_ccf1b16cfedeaf1be62546c218cace5f7a6d explicit 0 1 52131
+kafka-down-stop-sink
+ Container ar170r-kafka-1 Stopping 
+ Container ar170r-kafka-1 Stopped 
+1798216624513967721
+COMMAND_AUDIT ['windhub.commander.audit'] file -1 limits old 0 0
+CONTROL_TRACE_simulation ['wh.trace.simulation.*.*'] file 134217728 workqueue new 1275 134023
+timing_kafka explicit 1274 1 132748
+WH_DLQ ['wh.dlq'] file 1073741824 limits new 0 0
+WH_HISTORY ['wh.hist.batch.>'] file 4294967296 limits old 52681 52681
+wh_0447abfd05a4269f1802292b0883b4b82abb explicit 75 1 52143
+wh_085e960b0a928c9ca001bdd58c0effcca0d9 explicit 75 1 52149
+wh_08dfbf4509e38c1080867190c58d96c95562 explicit 75 1 52146
+wh_33516ec206bdd58ff728f250d46709c24f9d explicit 75 1 52149
+wh_4b6485dbd6619d23acd50d6c202e89f4737c explicit 75 1 52145
+wh_4f80814381e0e9c583b1dbe1fa74085a9a37 explicit 75 1 52143
+wh_55f1f35b851257263dd04d414ee2836557bd explicit 75 1 52143
+wh_669ce1dba13ab4d5a979192eeb47f7ab181d explicit 75 1 52149
+wh_66d2094adcfb30d9fa40911d562dfa8ec0e7 explicit 75 1 52147
+wh_6f72f76921a6f7df5e7bd3dbee9b1dee02f7 explicit 75 1 52148
+wh_8f06f0ad69cbe780d3f644ff1b56c6b85cca explicit 75 1 52148
+wh_9675bb31e48445e84b3aa49bbeb65dc8ab8a explicit 75 1 52148
+wh_9e3c56bf6c56192e9542264045cc461e03c2 explicit 75 1 52147
+wh_a9261f443d53105a9edc8b7838fdcfb7811b explicit 75 1 52144
+wh_c7092c5dc85c8f9fc060b0aea5570605b0dc explicit 75 1 52144
+wh_c91f572bce5713c7a567e807c9b1a74fe387 explicit 75 1 52146
+wh_ccf1b16cfedeaf1be62546c218cace5f7a6d explicit 75 1 52145
+ Container ar170r-sink-1 Stopping 
+ Container ar170r-sink-1 Stopped 
+ Container ar170r-collector-reliable-1 Stopping 
+ Container ar170r-collector-reliable-1 Stopped 
+ Container ar170r-kafka-1 Starting 
+ Container ar170r-kafka-1 Started 
+__consumer_offsets
+control_trace
+windhub-evaluation
+windhub-history
+ Container ar170r-sink-1 Starting 
+ Container ar170r-sink-1 Started 
+1798216657491116784
+COMMAND_AUDIT ['windhub.commander.audit'] file -1 limits old 0 0
+CONTROL_TRACE_simulation ['wh.trace.simulation.*.*'] file 134217728 workqueue new 0 135331
+timing_kafka explicit 0 0 135331
+WH_DLQ ['wh.dlq'] file 1073741824 limits new 0 0
+WH_HISTORY ['wh.hist.batch.>'] file 4294967296 limits old 53973 53973
+wh_0447abfd05a4269f1802292b0883b4b82abb explicit 260 1 52143
+wh_085e960b0a928c9ca001bdd58c0effcca0d9 explicit 259 1 52149
+wh_08dfbf4509e38c1080867190c58d96c95562 explicit 260 1 52146
+wh_33516ec206bdd58ff728f250d46709c24f9d explicit 259 1 52149
+wh_4b6485dbd6619d23acd50d6c202e89f4737c explicit 260 1 52145
+wh_4f80814381e0e9c583b1dbe1fa74085a9a37 explicit 260 1 52143
+wh_55f1f35b851257263dd04d414ee2836557bd explicit 260 1 52143
+wh_669ce1dba13ab4d5a979192eeb47f7ab181d explicit 259 1 52149
+wh_66d2094adcfb30d9fa40911d562dfa8ec0e7 explicit 259 1 52147
+wh_6f72f76921a6f7df5e7bd3dbee9b1dee02f7 explicit 259 1 52148
+wh_8f06f0ad69cbe780d3f644ff1b56c6b85cca explicit 259 1 52148
+wh_9675bb31e48445e84b3aa49bbeb65dc8ab8a explicit 259 1 52148
+wh_9e3c56bf6c56192e9542264045cc461e03c2 explicit 259 1 52147
+wh_a9261f443d53105a9edc8b7838fdcfb7811b explicit 260 1 52144
+wh_c7092c5dc85c8f9fc060b0aea5570605b0dc explicit 260 1 52144
+wh_c91f572bce5713c7a567e807c9b1a74fe387 explicit 260 1 52146
+wh_ccf1b16cfedeaf1be62546c218cace5f7a6d explicit 260 1 52145
+running 0

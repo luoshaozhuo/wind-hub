@@ -1,0 +1,31 @@
+interval_ms rejected 同设备存在冲突采集周期、范围或状态
+rollback verified
+point_group rejected 拆分任务后存在未重绑引用，拒绝发布
+rollback verified
+enabled rejected 同设备存在冲突采集周期、范围或状态
+rollback verified
+version ('2.4.0',)
+task_delivery retained immutable task
+task_delivery retained immutable task
+task_collector retained immutable task
+task_collector retained immutable task
+ar170alive ('2.4.0',) ('ok',) []
+[('collector-reliable:simulation_all-bess_sim_physical', 3, 2), ('collector-reliable:simulation_all-grid_sim_physical', 3, 2), ('collector-reliable:simulation_all-plant_controller_sim_physical', 3, 2), ('collector-reliable:simulation_all-pv_sim_physical', 3, 2), ('collector-reliable:simulation_all-wtg_ads_twin', 5, 2), ('collector-reliable:simulation_all-wtg_i104_twin', 5, 2), ('collector-reliable:simulation_all-wtg_sim_physical', 5, 2)]
+(7,)
+collector-reliable:simulation_all-bess_sim_physical caab0aefe715261d8236d23ab8a1c6af1df249417d78e6f27a0103cae5bf8dc6
+collector-reliable:simulation_all-grid_sim_physical 84f2606218bda8da06a360720b681cb0d1772169ebbb9ae25ac2be80b2883cef
+collector-reliable:simulation_all-plant_controller_sim_physical c8b36a741da03a668a858f710e1e8a78b2a6e9e734f7ccb33e47b1b85471bdd3
+collector-reliable:simulation_all-pv_sim_physical ae9b23592b0c395875d7cbc5ca2b7ac3a175ddf6069c98581bb4a63ff2964076
+collector-reliable:simulation_all-wtg_ads_twin 38c28f0487893e23520000ade4920a414a24b5cb87d815d7dd3292455c924b8f
+collector-reliable:simulation_all-wtg_i104_twin f278f4952be35900f73f34f10c0ed46b1d1fec83c0d28ed25d1dca8cda226650
+collector-reliable:simulation_all-wtg_sim_physical 61cd5eb6651b6f38943f9aa9f7ca2f64e90397e697cea9f8a4144e1113a6494d
+ar170blive ('2.4.0',) ('ok',) []
+[('collector-reliable:simulation_all-bess_sim_physical', 3, 2), ('collector-reliable:simulation_all-grid_sim_physical', 3, 2), ('collector-reliable:simulation_all-plant_controller_sim_physical', 3, 2), ('collector-reliable:simulation_all-pv_sim_physical', 3, 2), ('collector-reliable:simulation_all-wtg_ads_twin', 4, 2), ('collector-reliable:simulation_all-wtg_i104_twin', 4, 2), ('collector-reliable:simulation_all-wtg_sim_physical', 4, 2)]
+(7,)
+collector-reliable:simulation_all-bess_sim_physical caab0aefe715261d8236d23ab8a1c6af1df249417d78e6f27a0103cae5bf8dc6
+collector-reliable:simulation_all-grid_sim_physical 84f2606218bda8da06a360720b681cb0d1772169ebbb9ae25ac2be80b2883cef
+collector-reliable:simulation_all-plant_controller_sim_physical c8b36a741da03a668a858f710e1e8a78b2a6e9e734f7ccb33e47b1b85471bdd3
+collector-reliable:simulation_all-pv_sim_physical ae9b23592b0c395875d7cbc5ca2b7ac3a175ddf6069c98581bb4a63ff2964076
+collector-reliable:simulation_all-wtg_ads_twin 38c28f0487893e23520000ade4920a414a24b5cb87d815d7dd3292455c924b8f
+collector-reliable:simulation_all-wtg_i104_twin f278f4952be35900f73f34f10c0ed46b1d1fec83c0d28ed25d1dca8cda226650
+collector-reliable:simulation_all-wtg_sim_physical 61cd5eb6651b6f38943f9aa9f7ca2f64e90397e697cea9f8a4144e1113a6494d

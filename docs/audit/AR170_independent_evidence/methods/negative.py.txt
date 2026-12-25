@@ -1,0 +1,36 @@
+from contracts.ordered_values import encode_values,decode_values
+from contracts.quality_bitmap import pack_quality_bitmap,unpack_quality_bitmap
+from contracts import acquisition_frame as frame
+from tests.support.functional_capture import read_layouts,source_lines
+from pathlib import Path
+import base64,math,dataclasses
+d=Path(__file__).parent/'run'
+layouts=read_layouts(d/'ar170blive/configuration.sqlite3')
+def reject(call):
+ try:call()
+ except (ValueError,KeyError,OverflowError):return
+ raise AssertionError
+for n in range(1,18):
+ q=[i%4 for i in range(n)]
+ b=pack_quality_bitmap(q)
+ assert list(unpack_quality_bitmap(b,n))==q
+ if n%4:reject(lambda:unpack_quality_bitmap(b[:-1]+bytes([b[-1]|128]),n))
+for v,q in [([None]*7,['not_collected']*7),([1.,None,2],['good','not_collected','bad']),([True,'text',b'x',2**64-1,-2**63],['good','bad','uncertain','good','good'])]:
+ assert decode_values(encode_values(v,q),len(v))==(tuple(v),tuple(q))
+for x in [math.nan,math.inf,-math.inf,2**64,-2**63-1]:reject(lambda:encode_values([x],['good']))
+print('bitmap,lengths=1..17; padding,missing,typed,nonfinite ok')
+for line in (d/'rawsim/events').read_text().splitlines():
+ route,z=line.split();raw=base64.b64decode(z);layout=layouts[route]
+ def decode(r=route,b=raw,l=layout,limit=len(raw)):
+  return frame.decode(r,b,l,mode='reliable',max_samples=10000,max_bytes=limit)
+ a=decode()
+ assert source_lines(1,route,a.batch_id,raw,layouts)
+ for i in (3,5,6):
+  parts=route.split('.');parts[i]+='X';reject(lambda:decode('.'.join(parts)))
+ reject(lambda:decode(b=raw[:-1]))
+ reject(lambda:decode(limit=len(raw)-1))
+ reject(lambda:decode(b=raw[:-1]+bytes([raw[-1]^1])))
+ reject(lambda:dataclasses.replace(layout,names=layout.names[::-1]))
+ reject(lambda:decode(l=dataclasses.replace(layout,device_config_id='dev_'+'a'*64)))
+ reject(lambda:source_lines(1,route,'bad',raw,layouts))
+print('21 real frames,9 negative checks per frame ok')

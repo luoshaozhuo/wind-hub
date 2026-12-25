@@ -1,0 +1,3 @@
+{"container": ["ar170fm2-kafka-1", "ar170fm2-nats-1"], "network": ["ar170fm2-management"], "volume": ["ar170fm2_kafka-data", "ar170fm2_nats-data"]}
+{"container": ["ar170fm2-kafka-1", "ar170fm2-nats-1"], "network": ["ar170fm2-management"], "volume": ["ar170fm2_kafka-data", "ar170fm2_nats-data"]}
+{"container": [], "network": [], "volume": []}

@@ -1,0 +1,22 @@
+COMMAND_AUDIT ['windhub.commander.audit'] file -1 limits old 0 0
+CONTROL_TRACE_simulation ['wh.trace.simulation.*.*'] file 134217728 workqueue new 0 135331
+timing_kafka explicit 0 0 135331
+WH_DLQ ['wh.dlq'] file 1073741824 limits new 0 0
+WH_HISTORY ['wh.hist.batch.>'] file 4294967296 limits old 53973 53973
+wh_0447abfd05a4269f1802292b0883b4b82abb explicit 260 1 52143
+wh_085e960b0a928c9ca001bdd58c0effcca0d9 explicit 259 1 52149
+wh_08dfbf4509e38c1080867190c58d96c95562 explicit 260 1 52146
+wh_33516ec206bdd58ff728f250d46709c24f9d explicit 259 1 52149
+wh_4b6485dbd6619d23acd50d6c202e89f4737c explicit 260 1 52145
+wh_4f80814381e0e9c583b1dbe1fa74085a9a37 explicit 260 1 52143
+wh_55f1f35b851257263dd04d414ee2836557bd explicit 260 1 52143
+wh_669ce1dba13ab4d5a979192eeb47f7ab181d explicit 259 1 52149
+wh_66d2094adcfb30d9fa40911d562dfa8ec0e7 explicit 259 1 52147
+wh_6f72f76921a6f7df5e7bd3dbee9b1dee02f7 explicit 259 1 52148
+wh_8f06f0ad69cbe780d3f644ff1b56c6b85cca explicit 259 1 52148
+wh_9675bb31e48445e84b3aa49bbeb65dc8ab8a explicit 259 1 52148
+wh_9e3c56bf6c56192e9542264045cc461e03c2 explicit 259 1 52147
+wh_a9261f443d53105a9edc8b7838fdcfb7811b explicit 260 1 52144
+wh_c7092c5dc85c8f9fc060b0aea5570605b0dc explicit 260 1 52144
+wh_c91f572bce5713c7a567e807c9b1a74fe387 explicit 260 1 52146
+wh_ccf1b16cfedeaf1be62546c218cace5f7a6d explicit 260 1 52145

@@ -1,0 +1,7 @@
+check:api 0
+test 0
+lint 0
+format:check 0
+build 0
+test:e2e:mock 0
+test:e2e:real 0

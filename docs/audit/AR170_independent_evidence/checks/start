@@ -1,0 +1,32 @@
+On branch feat/system-implementation-20261218
+Your branch is up to date with 'origin/feat/system-implementation-20261218'.
+
+nothing to commit, working tree clean
+feat/system-implementation-20261218
+343c8cbd4 test(AR169): 校验 EE 业务值、微秒时间及跨任务错投拒绝
+3e5ae70ae feat(AR162-169): 集成增量任务、单次采集双消费、有序值帧及配置编辑和回归测试
+cf5483b0c fix(AR164/167): 移除采集本地写前日志，按整帧淘汰并限时排空诊断，隔离 DCEMS 本地发行件
+03aa1c11d docs(AR161): 冻结增量任务、采集帧、交付边界与本地构建验收契约
+b711f6489 docs(AR160): 交付独立审查、容量反例、逐项裁决与回归证据
+317e1cd8f docs(AR160): 保存最终候选并发负载下的三机闭环原件
+Already on 'feat/system-implementation-20261218'
+Your branch is up to date with 'origin/feat/system-implementation-20261218'.
+From github.com:luoshaozhuo/wind-hub
+ * branch                feat/system-implementation-20261218 -> FETCH_HEAD
+Already up to date.
+343c8cbd450f7265978c9cc1118c334558bf4604
+b3c3fd760d15e0ed21d3614b271fc47e7b3d080e
+20
+               total        used        free      shared  buff/cache   available
+Mem:           123Gi       7.1Gi        49Gi       329Mi        68Gi       116Gi
+Swap:          8.0Gi        65Mi       7.9Gi
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/nvme0n1p7  410G   46G  343G  12% /
+tmpfs            62G  152M   62G   1% /tmp
+TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
+Images          21        0         5.329GB   3.151GB (59%)
+Containers      0         0         0B        0B
+Local Volumes   0         0         0B        0B
+Build Cache     75        0         2.764GB   801.6MB
+CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES
+DRIVER    VOLUME NAME

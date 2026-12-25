@@ -1,0 +1,14 @@
+from pathlib import Path
+import json,sys,collections
+d=Path(sys.argv[1]);num=sys.argv[2]
+sets=[]
+for f in sorted(d.glob(num+'-*.log')):
+ events=[];ops=[]
+ for line in f.open():
+  if not line.startswith('{'):continue
+  x=json.loads(line)
+  events+=x.get('items',[])
+  if x.get('method'):ops.append(x['state'])
+ print(f.name,len(events),collections.Counter(r['target_id'] for r in events),collections.Counter(ops))
+ if 'list' in f.name:sets.append({(r['target_id'],r['event_id']) for r in events})
+print('identity_equal',sets[0]==sets[1]==sets[3],len(sets[0]),len(sets[3]),'removed',len(sets[2]))

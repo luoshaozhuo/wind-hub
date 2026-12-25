@@ -1,0 +1,43 @@
+import sqlite3,hashlib,json
+from pathlib import Path
+from scripts.deployment.compile_tasks import compile_tasks,compile_copy
+from configuration_service.infrastructure.persistence.task_revision import validate_bindings
+d=Path(__file__).parent
+def clone(src):
+ db=sqlite3.connect(':memory:')
+ sqlite3.connect(src.as_uri()+'?mode=ro',uri=True).backup(db)
+ db.execute('PRAGMA foreign_keys=ON')
+ return db
+src=d/'world/configuration.sqlite3'
+for field,value in [('interval_ms',101),('point_group','all'),('enabled',0)]:
+ db=clone(src)
+ if field!='point_group':
+  db.execute("update task_collector set "+field+"=? where id='collector-sim:simulation_all'",(value,))
+ db.commit()
+ dump=list(db.iterdump())
+ try:compile_tasks(db)
+ except (ValueError,sqlite3.Error) as e:print(field,'rejected',str(e))
+ else:raise AssertionError
+ assert list(db.iterdump())==dump and db.execute('pragma foreign_keys').fetchone()[0]
+ print('rollback verified')
+db=clone(d/'configuration-2.4.sqlite3')
+print('version',db.execute('select version from meta_db_version').fetchone())
+validate_bindings(db)
+for table in ('task_delivery','task_collector'):
+ k=db.execute('select id from '+table+' where enabled limit 1').fetchone()[0]
+ for enabled in (0,1):
+  db.execute('update '+table+' set enabled=? where id=?',(enabled,k))
+ db.execute('update '+table+' set enabled=0,retired=1 where id=?',(k,))
+ for stmt in ['delete from '+table+' where id=?','update '+table+' set retired=0,enabled=1 where id=?']:
+  try:db.execute(stmt,(k,))
+  except sqlite3.IntegrityError as e:print(table,'retained',e)
+  else:raise AssertionError
+ db.rollback()
+for name in ('ar170alive','ar170blive'):
+ db=clone(d/'run'/name/'configuration.sqlite3')
+ validate_bindings(db)
+ print(name,db.execute('select version from meta_db_version').fetchone(),db.execute('pragma integrity_check').fetchone(),db.execute('pragma foreign_key_check').fetchall())
+ print(db.execute('select collector_task_id,count(*),count(distinct delivery_mode) from task_delivery where enabled group by 1').fetchall())
+ print(db.execute('select count(*) from task_collector where enabled').fetchone())
+ for k,blob in db.execute('select id,point_snapshot from task_collector where enabled'):
+  print(k,hashlib.sha256(blob).hexdigest())

@@ -1,0 +1,14 @@
+import math, collections
+def stats(v):
+ a=sorted(v)
+ return [round(a[math.ceil(len(a)*p)-1],4) for p in (.5,.95,.99,1)]
+for kind in ['pure','worker','protocol']:
+ series=collections.defaultdict(list)
+ for l in open(kind+'.tsv'):
+  k,t,*r=l.split()
+  series[k].append((int(t),r))
+ start=max(a[0][0] for a in series.values())+2050000000
+ for k,a in sorted(series.items()):
+  rows=[(t,r) for t,r in a if start<=t<start+600000000000]
+  print(kind,k,'interval_ms',*stats([(b[0]-x[0])/1e6 for x,b in zip(rows,rows[1:])]))
+  if kind!='pure':print(kind,k,'read_ms',*stats([int(r[-3])/1e6 for t,r in rows]))

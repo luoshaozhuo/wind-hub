@@ -1,0 +1,4 @@
+records 28 ['batch_id', 'cluster_id', 'config_hash', 'delivery', 'durable', 'record_id', 'sequence', 'sha256', 'sink', 'source_epoch', 'stream', 'topic', 'topic_id'] unique 28
+Counter({'evaluation_sim': 14, 'business_history_sim': 7, 'power_history_sim': 7})
+ValueError independent reliable settlement evidence required
+unchanged 5

@@ -1,0 +1,41 @@
+old/gates/sigterm1.xml 2026-12-25T20:33:32.386492+08:00 8.532 {'PASS': 1}
+old/gates/sigterm2.xml 2026-12-25T20:33:41.265944+08:00 8.459 {'PASS': 1}
+old/gates/sigterm3.xml 2026-12-25T20:33:50.063173+08:00 9.483 {'PASS': 1}
+old/gates/target.xml 2026-12-25T20:33:59.871554+08:00 92.062 {'PASS': 502}
+old/gates/reliability.xml 2026-12-25T20:47:43.866080+08:00 214.242 {'PASS': 476, 'BLOCKED': 31}
+old/gates/live.xml 2026-12-25T20:51:18.969798+08:00 64.482 {'BLOCKED': 95, 'PASS': 76}
+old/gates/safety.xml 2026-12-25T20:52:23.906174+08:00 111.947 {'PASS': 150, 'skipped': 18}
+old/gates/residual.xml 2026-12-25T20:54:16.476529+08:00 2.037 {}
+old/gates/mount2.xml 2026-12-25T21:09:19.945934+08:00 844.354 {'PASS': 21, 'failure': 1}
+old/gates/d2fix.xml 2026-12-25T21:46:09.647654+08:00 125.793 {'PASS': 28}
+old/gates/private.xml 2026-12-25T21:45:53.469404+08:00 184.835 {'PASS': 168}
+old/gates/perf.xml 2026-12-25T21:24:22.587221+08:00 1819.031 {'PASS': 70}
+old/gates/capacity2.xml 2026-12-25T22:04:49.695763+08:00 789.140 {'failure': 1}
+old/gates/release-xml/backend-full.xml 2026-12-25T20:35:40.041649+08:00 543.878 {'PASS': 3119, 'BLOCKED': 38, 'skipped': 64}
+old/gates/release-xml/e2e-matrix-contract.xml 2026-12-25T20:44:44.996828+08:00 0.039 {'PASS': 17}
+run/gates/live.xml 2026-12-26T00:02:21.523084+08:00 78.411 {'BLOCKED': 95, 'PASS': 85}
+run/gates/ordered.xml 2026-12-26T00:00:58.970070+08:00 10.587 {'PASS': 42}
+run/gates/safety.xml 2026-12-26T00:03:40.613667+08:00 109.879 {'PASS': 168}
+run/gates/residual.xml 2026-12-26T00:05:31.290756+08:00 2.142 {}
+run/gates/release-xml/backend-full.xml 2026-12-25T23:56:39.440283+08:00 539.262 {'PASS': 3090, 'BLOCKED': 38, 'failure': 6, 'skipped': 64}
+run/gates/release-xml/e2e-matrix-contract.xml 2026-12-26T00:05:40.138727+08:00 0.041 {'PASS': 17}
+run/gates/d2fix.xml 2026-12-26T00:05:23.288880+08:00 76.818 {'PASS': 28}
+run/gates/intermediate.xml 2026-12-26T00:06:47.555953+08:00 13.262 {'PASS': 80, 'failure': 1}
+run/gates/retest.xml 2026-12-26T00:07:12.122332+08:00 13.175 {'PASS': 81}
+run/gates/reliability.xml 2026-12-26T00:08:36.811823+08:00 208.761 {'PASS': 476, 'failure': 1, 'BLOCKED': 31}
+run/gates/drainfix.xml 2026-12-26T00:12:37.315917+08:00 0.599 {'PASS': 5}
+run/gates/final/reliability.xml 2026-12-26T00:12:46.345425+08:00 211.733 {'PASS': 477, 'BLOCKED': 31}
+run/gates/final/release/backend-full.xml 2026-12-26T00:07:42.192775+08:00 522.192 {'PASS': 3099, 'failure': 1, 'BLOCKED': 38, 'skipped': 64}
+run/gates/final/release/e2e-matrix-contract.xml 2026-12-26T00:16:25.775487+08:00 0.041 {'PASS': 17}
+run/gates/t05.xml 2026-12-26T00:24:34.539979+08:00 12.064 {'PASS': 133}
+run/gates/perf.xml 2026-12-26T00:08:44.620308+08:00 1310.424 {'PASS': 70}
+final/gates/perfcollect.xml 2026-12-26T00:30:51.208001+08:00 1.899 {'PASS': 3}
+final/gates/release-xml/backend-full.xml 2026-12-26T00:26:20.596756+08:00 593.053 {'PASS': 3101, 'BLOCKED': 38, 'skipped': 64}
+final/gates/release-xml/e2e-matrix-contract.xml 2026-12-26T00:36:14.968035+08:00 0.049 {'PASS': 17}
+run/gates/final/candidate/backend-full.xml 2026-12-26T00:12:50.898728+08:00 1407.016 {'PASS': 3128, 'BLOCKED': 38, 'skipped': 28, 'failure': 8}
+run/gates/final/candidate/e2e-matrix-contract.xml 2026-12-26T00:36:19.257606+08:00 0.040 {'PASS': 17}
+run/gates/mount2.xml 2026-12-26T00:21:57.364738+08:00 893.677 {'PASS': 21, 'failure': 1}
+run/gates/kafkarecheck.xml 2026-12-26T00:37:29.962140+08:00 25.335 {'failure': 1}
+final/gates/kafkafix1.xml 2026-12-26T00:41:27.751044+08:00 26.878 {'PASS': 1}
+final/gates/kafkafix2.xml 2026-12-26T00:41:54.925936+08:00 30.393 {'PASS': 1}
+final/gates/reliability.xml 2026-12-26T00:39:40.329496+08:00 216.284 {'PASS': 477, 'BLOCKED': 31}

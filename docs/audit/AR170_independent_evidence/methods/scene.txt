@@ -1,0 +1,25 @@
+set -eu
+source /tmp/ar170/final/lib
+p=$1;scene=$2;world=$3
+while ! docker image inspect windhub-web:ar170final >/dev/null 2>&1;do sleep 2;done
+if [[ ! -s $D/$p.gen ]];then bash $D/launch "$p" "$world" >$D/$scene.launch 2>&1;fi
+gen=$(awk '/^generation_id:/{gsub(/"/,"",$2);print $2;exit}' "$D/$p.gen")
+test -n "$gen"
+dir=$D/$scene
+bash $D/window "$p" "$scene" >$D/$scene.window 2>&1 & w=$!
+until test -d "$dir";do sleep .2;done
+bash $D/io "$p" >$dir/collector-resource 2>&1 &
+bash $D/guard "$p" "$scene" >$dir/guard 2>&1 & guard=$!
+bash $D/endcheck "$p" "$scene" >$dir/endcheck.log 2>&1 & e=$!
+bash $D/post "$p" "$scene" "$gen" >$dir/post.log 2>&1 & j=$!
+until test -s "$dir/BEGIN"; do kill -0 $w; sleep 1; done
+args=()
+if [[ $scene == Q ]];then args+=(--avc);fi
+if [[ $scene != A ]];then
+ bash $D/agc "$p" "$scene" "${args[@]}" >$dir/ctrl.out 2>&1 || echo control-error
+fi
+if [[ $scene == A ]];then python /tmp/ar170/final/control.py run >$dir/control 2>$dir/control.err;fi
+bash $D/checkctrl "$p" "$scene" "$gen" "${args[@]}" >$dir/checkctrl.log 2>&1 || echo check-error
+if [[ $scene == B ]];then bash $D/frequency "$p" "$scene" >$dir/frequency-status 2>&1;fi
+wait $w;wait $e;wait $j
+bash $D/finish "$p" "$scene" >$dir/finish.log 2>&1

@@ -1,0 +1,13 @@
+[PASS] test-structure
+[PASS] standard-seed
+[PASS] dcems-seed
+[PASS] ruff
+[PASS] ruff-format
+[PASS] mypy
+[PASS] import-linter
+[PASS] test-collection
+3101 passed, 64 skipped, 415 deselected, 7 warnings, 38 errors in 593.08s (0:09:53)
+[BLOCKED] backend-full: {'tests': 3203, 'failures': 0, 'errors': 0, 'skipped': 64, 'blocked': 38}
+17 passed in 0.05s
+[PASS] e2e-matrix-contract: {'tests': 17, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 0}
+GATE RESULT: FAIL
