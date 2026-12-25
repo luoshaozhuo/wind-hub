@@ -131,3 +131,71 @@ def test_diagnostic_insert_combines_device_tables() -> None:
     assert list(ack.item_status) == ["stored"] * 3
     sql = [c.args[0] for c in db.execute.call_args_list if c.args[0].startswith("INSERT")]
     assert len(sql) == 1 and sql[0].count(" USING ") == 3
+
+
+def test_control_multi_table_unknown_write_rechecks_each_key() -> None:
+    trace = ControlTrace("simulation", "30d", b"test")
+    batch = pb.ControlBatch()
+    for seq in range(1, 65):
+        item = record(seq, seq)
+        item.device_id = f"d{seq % 4}"
+        batch.records.append(item)
+    db = Mock()
+    db.query.return_value = []
+    db.execute.side_effect = [None, None, TimeoutError()]
+    with pytest.raises(TimeoutError):
+        trace.append(db, Mock(), batch)
+    assert db.execute.call_args.args[0].count(" USING ") == 4
+
+    # 模拟只有两张子表实际写入，重读后只补写另外两张。
+    db.execute.reset_mock(side_effect=True)
+    db.query.return_value = [
+        (r.evidence_id, sha256(r.SerializeToString(deterministic=True)).hexdigest())
+        for r in batch.records
+        if r.seq % 2
+    ]
+    ack = trace.append(db, Mock(), batch)
+    assert list(ack.item_status) == ["duplicate", "stored"] * 32
+    db.execute.assert_called_once()
+    sql = db.execute.call_args.args[0]
+    assert sql.count(" USING ") == 2
+    assert all((r.evidence_id in sql) == (r.seq % 2 == 0) for r in batch.records)
+
+
+def test_trace_splits_large_table_at_sql_byte_limit() -> None:
+    trace = ControlTrace("simulation", "30d", b"test")
+    batch = pb.ControlBatch()
+    for seq in range(1, 129):
+        item = record(seq, seq)
+        item.value.value_text = "风" * 1300
+        batch.records.append(item)
+    db = Mock()
+    db.query.return_value = []
+    assert list(trace.append(db, Mock(), batch).item_status) == ["stored"] * 128
+    sql = [c.args[0] for c in db.execute.call_args_list if c.args[0].startswith("INSERT")]
+    assert len(sql) > 1
+    assert all(len(s.encode()) <= 256 * 1024 and s.count(" USING ") == 1 for s in sql)
+    assert all(sum(s.count(r.evidence_id) for s in sql) == 1 for r in batch.records)
+
+
+def test_timing_page_keeps_instance_lookups_separate_and_combines_writes() -> None:
+    trace = ControlTrace("simulation", "30d", b"test")
+    db = Mock()
+    db.query.return_value = []
+    batch = pb.ControlBatch()
+    for seq in range(1, 65):
+        for instance in ("a", "b"):
+            item = record(seq, seq)
+            item.stage = "em_timing"
+            item.instance_id = instance
+            item.evidence_id = sha256(f"{instance}:{seq}:p".encode()).hexdigest()
+            batch.records.append(item)
+    ack = trace.append(db, Mock(), batch)
+    assert list(ack.item_status) == ["stored"] * 128
+    queries = [c.args[0] for c in db.query.call_args_list if "evidence_id IN" in c.args[0]]
+    assert len(queries) == 2
+    for query, instance in zip(queries, ("a", "b"), strict=True):
+        assert f"instance_id='{instance}'" in query
+        assert all((r.evidence_id in query) == (r.instance_id == instance) for r in batch.records)
+    inserts = [c.args[0] for c in db.execute.call_args_list if c.args[0].startswith("INSERT")]
+    assert len(inserts) == 1 and inserts[0].count(" USING ") == 2

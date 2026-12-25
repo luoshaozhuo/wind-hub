@@ -67,13 +67,17 @@ def review(run: Path, source: Path, broker: Path) -> dict[str, Any]:
             raise ValueError("duplicate identity or generation mismatch")
         seen.add(key)
         sequence, device, stamp = batches[row["batch_id"]]
-        if sequence != row["sequence"]:
+        if type(row.get("sequence")) is not int or sequence != row["sequence"]:
             raise ValueError("source sequence mismatch")
         hits = locations[key]
         unique = len(hits) == 1 and hits[0][:4] == (row["batch_id"], row["sha256"], device, stamp)
         results.append(
             {
                 "sequence": sequence,
+                "delivery": row["delivery"],
+                "record_id": row["record_id"],
+                "topic": topic,
+                "observations": len(hits),
                 "position": hits[0][-1] if unique else None,
                 "state": "unique" if unique else "unresolved",
             }

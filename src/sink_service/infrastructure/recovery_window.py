@@ -168,6 +168,8 @@ def approve_window(
         raise ValueError("invalid reliable window")
     for row in records:
         _validate_source(row)
+        if type(row.get("sequence")) is not int or not 0 < row["sequence"] < 2**64:
+            raise ValueError("invalid reliable source position")
     if not ticket.strip():
         raise ValueError("empty reliable settlement ticket")
     if evidence is None:
@@ -213,8 +215,6 @@ def approve_window(
         key = f"{row['durable']}/{row['stream']}/{row['sequence']}"
         if (
             key in seen
-            or type(row["sequence"]) is not int
-            or not 0 < row["sequence"] < 2**64
             or row["config_hash"] != config_hash
             or not isinstance(decision, dict)
             or not isinstance(decision.get("record"), dict)
@@ -225,7 +225,12 @@ def approve_window(
         ):
             raise ValueError("unresolved reliable record identity")
         seen.add(key)
-        if decision.get("state") == "UNKNOWN":
+        state = decision.get("state")
+        if state != "MATCHED" and ("partition" in decision or "offset" in decision):
+            raise ValueError("unexpected reliable target position")
+        if state != "NOT_WRITTEN" and decision.get("confirmed_not_written") is True:
+            raise ValueError("contradictory reliable settlement")
+        if state == "UNKNOWN":
             unresolved += 1
             continue
         prior_row = matches.get(key)
@@ -234,12 +239,12 @@ def approve_window(
                 raise ValueError("conflicting retry identity")
             # 授权重投后再次中断，新窗口可以证明同一源已写。
             del matches[key]
-        if decision.get("state") == "NOT_WRITTEN" and key not in matches:
+        if state == "NOT_WRITTEN" and key not in matches:
             if decision.get("confirmed_not_written") is not True:
                 raise ValueError("non-write must be independently proven")
             matches[key] = {**row, "state": "NOT_WRITTEN"}
             continue
-        if decision.get("state") != "MATCHED" or any(
+        if state != "MATCHED" or any(
             type(decision.get(k)) is not int or decision[k] < 0 for k in ("partition", "offset")
         ):
             raise ValueError("unknown reliable target outcome")

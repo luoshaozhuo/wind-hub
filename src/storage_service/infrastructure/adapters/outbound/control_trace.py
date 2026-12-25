@@ -148,9 +148,9 @@ class ControlTrace:
         with self._lock:
             lease.remaining()
             self._open(db)
-            for offset in range(0, len(batch.records), 64):
+            for offset in range(0, len(batch.records), 128):
                 groups: dict[tuple[str, str], list[tuple[int, str, str, str, str]]] = {}
-                for item in batch.records[offset : offset + 64]:
+                for item in batch.records[offset : offset + 128]:
                     index = len(ack.item_status)
                     ack.item_status.append("invalid")
                     try:
@@ -162,6 +162,7 @@ class ControlTrace:
                     groups.setdefault((item.farm_id, item.instance_id), []).append(
                         (index, item.evidence_id, digest, tags, body)
                     )
+                blocks: dict[str, list[str]] = {}
                 for (farm, instance), entries in groups.items():
                     lease.remaining()
                     keys = ",".join(_literal(entry[1]) for entry in entries)
@@ -172,7 +173,6 @@ class ControlTrace:
                             f"AND evidence_id IN ({keys})"
                         )
                     )
-                    blocks: dict[str, list[str]] = {}
                     for index, key, digest, tags, body in entries:
                         if key in known:
                             ack.item_status[index] = (
@@ -183,30 +183,25 @@ class ControlTrace:
                         self._last = max(time.time_ns(), self._last + 1)
                         blocks.setdefault(tags, []).append(f"({self._last},{body},'{digest}')")
                         ack.item_status[index] = "stored"
-                    # 仅诊断批次合并跨表 SQL。异常不返回部分回执，重读按原摘要去重。
-                    sql = ""
-                    size = 0
-                    for tags, rows in blocks.items():
-                        table = self._database + ".c_" + hashlib.sha256(tags.encode()).hexdigest()
-                        prefix = f" {table} USING {self._stable} TAGS({tags}) VALUES"
-                        head = prefix
-                        for row in rows:
-                            piece = head + " " + row
-                            if sql and (
-                                size + len(piece.encode()) > 256 * 1024
-                                or (head and not batch.records[offset].stage.endswith("_timing"))
-                            ):
-                                lease.remaining()
-                                db.execute("INSERT INTO" + sql)
-                                sql = ""
-                                size = 0
-                                piece = prefix + " " + row
-                            sql += piece
-                            size += len(piece.encode())
-                            head = ""
-                    if sql:
-                        lease.remaining()
-                        db.execute("INSERT INTO" + sql)
+                # 每组独立查重，整页写完才返回回执。部分写入后按原键重读。
+                sql = "INSERT INTO"
+                size = len(sql)
+                for tags, rows in blocks.items():
+                    table = self._database + ".c_" + hashlib.sha256(tags.encode()).hexdigest()
+                    prefix = f" {table} USING {self._stable} TAGS({tags}) VALUES"
+                    for number, row in enumerate(rows):
+                        piece = (prefix if number == 0 else "") + " " + row
+                        if size + len(piece.encode()) > 256 * 1024:
+                            lease.remaining()
+                            db.execute(sql)
+                            sql = "INSERT INTO"
+                            size = len(sql)
+                            piece = prefix + " " + row
+                        sql += piece
+                        size += len(piece.encode())
+                if blocks:
+                    lease.remaining()
+                    db.execute(sql)
         return ack
 
     def _cursor(self, key: bytes, watermark: int, offset: int) -> str:

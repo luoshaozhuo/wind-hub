@@ -36,6 +36,7 @@ class ControlArchive:
         self.sequence = 0
         self.dropped = 0
         self.confirmed = 0
+        self._peak_queued = 0
         self._audit_ack = os.getenv("WIND_HUB_TRACE_LOG_ACK") == "1"
         self._endpoint = (
             os.getenv("WIND_HUB_TRACE_ENDPOINT", "") if role in {"EM", "COMMANDER"} else ""
@@ -149,6 +150,7 @@ class ControlArchive:
             return
         try:
             self._queue.put_nowait(record)
+            self._peak_queued = max(self._peak_queued, self._queue.qsize())
         except asyncio.QueueFull:
             self._gap([record])
 
@@ -234,6 +236,8 @@ class ControlArchive:
         await self.diagnostics.close()
         if self._task is None:
             return
+        started = time.monotonic()
+        outstanding = self.sequence - self.confirmed - self.dropped
         try:
             await asyncio.wait_for(self._queue.join(), timeout=5)
         except TimeoutError:
@@ -248,6 +252,13 @@ class ControlArchive:
                     remaining.append(self._queue.get_nowait())
                     self._queue.task_done()
                 self._gap(remaining)
+            _LOG.info(
+                "Control archive drain instance=%s peak_queued=%d outstanding=%d elapsed_ms=%.3f",
+                self.instance,
+                self._peak_queued,
+                outstanding,
+                (time.monotonic() - started) * 1000,
+            )
             _LOG.info(
                 "Control archive final instance=%s produced=%d confirmed=%d dropped=%d",
                 self.instance,

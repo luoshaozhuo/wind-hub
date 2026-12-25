@@ -258,6 +258,10 @@ class _FailingConnection:
         self._message = message
         self._fail_times = fail_times
 
+    @property
+    def in_transaction(self) -> bool:
+        return self._inner.in_transaction
+
     def execute(self, *args: Any, **kwargs: Any) -> Any:
         return self._inner.execute(*args, **kwargs)
 
@@ -652,5 +656,23 @@ async def test_retire_group_requires_every_confirmed_identity(tmp_path: Path) ->
         assert [b.batch_id for b in outbox.recover()] == ["a", "b", "c"]
         await outbox.retire(("a", "c"))
         assert [b.batch_id for b in outbox.recover()] == ["b"]
+    finally:
+        outbox.close()
+
+
+def test_sqlite_automatic_rollback_preserves_original_error(tmp_path: Path) -> None:
+    path = tmp_path / "outbox.sqlite3"
+    outbox = ReliableOutbox(path, capacity=8)
+    try:
+        with sqlite3.connect(path) as db:
+            db.execute(
+                "CREATE TRIGGER reject_second BEFORE INSERT ON pending "
+                "WHEN NEW.batch_id='bad' BEGIN SELECT RAISE(ROLLBACK,'source rejected'); END"
+            )
+        with pytest.raises(sqlite3.IntegrityError, match="source rejected"):
+            outbox.append((_batch("first"), _batch("bad")))
+        assert not outbox.recover()
+        outbox.append((_batch("next"),))
+        assert [item.batch_id for item in outbox.recover()] == ["next"]
     finally:
         outbox.close()

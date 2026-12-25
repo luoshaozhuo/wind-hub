@@ -59,6 +59,9 @@ def test_functional_world(tmp_path: Path, manager: bool) -> None:
         assert "plant_control" in base["services"]["gateway-g1"]["networks"]
         assert "plant_control" in vendor["services"]["dc-ems-server"]["networks"]
         assert overlay["networks"]["plant_control"] == vendor["networks"]["plant_control"]
+        services = overlay["services"]
+        assert services["sink"]["depends_on"]["gateway-g1"]["condition"] == "service_healthy"
+        assert "50073" in services["gateway-g1"]["healthcheck"]["test"][-1]
         mounted = tmp_path / "mounted.json"
         mounted.write_bytes((root / "data.json").read_bytes())
         check_vendor_mount(root, mounted)
@@ -999,6 +1002,9 @@ def test_pending_window_requires_actual_rows_and_same_generation(tmp_path):
         review(log, source, broker)
     broker.write_text('EPOCH {"v":["v","v"]}\n' + data)
     assert review(log, source, broker)["states"] == {"unique": 1}
+    log.write_text(log.read_text().replace('"sequence": 1', '"sequence": true'))
+    with pytest.raises(ValueError, match="sequence"):
+        review(log, source, broker)
 
 
 def test_bounded_archive_stops_on_truncation(monkeypatch):

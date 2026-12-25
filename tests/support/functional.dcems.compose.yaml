@@ -8,3 +8,12 @@ services:
   gateway-g1:
     labels:
       windhub.test.plant-id: ${AR91_PLANT_NETWORK_ID:?}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 50073), 1).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  sink:
+    depends_on:
+      gateway-g1:
+        condition: service_healthy

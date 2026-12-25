@@ -465,8 +465,16 @@ class CollectorPublisher:
                         raise
                 finally:
                     self._persisting = False
+                    elapsed = (time.monotonic() - started) * 1000
+                    if elapsed >= 50 or started - queued_at >= 0.05:
+                        logger.warning(
+                            "Collector admission batches=%d wait_ms=%.3f persist_ms=%.3f depth=%d",
+                            len(batches),
+                            (started - queued_at) * 1000,
+                            elapsed,
+                            self._queue.qsize(),
+                        )
                     if self._telemetry is not None:
-                        elapsed = (time.monotonic() - started) * 1000
                         self._telemetry.observe_milliseconds(
                             "collector.publisher.persist_ms", elapsed
                         )

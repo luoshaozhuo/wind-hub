@@ -549,6 +549,15 @@ async def test_fenced_window_requires_independent_exact_reconciliation(
         approve()
     assert not load_matches(tmp_path, "s")
     proof["decisions"][0]["offset"] = 17
+    for extra in (
+        {"state": "NOT_WRITTEN", "confirmed_not_written": True, "offset": 0},
+        {"state": "MATCHED", "partition": 0, "offset": 1, "confirmed_not_written": True},
+    ):
+        bad = [proof["decisions"][0], {**proof["decisions"][1], **extra}]
+        evidence.write_text(json.dumps({**proof, "decisions": bad}))
+        with pytest.raises(ValueError, match="unexpected reliable|contradictory reliable"):
+            approve()
+        assert not load_matches(tmp_path, "s")
     proof["decisions"][1].update(state="NOT_WRITTEN", confirmed_not_written=True)
     evidence.write_text(json.dumps(proof))
     approve()

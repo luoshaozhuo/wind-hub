@@ -3,13 +3,19 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import sqlite3
+import time
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 from threading import get_ident
 
 from contracts.sample_batch import SampleBatch
 from core.application.runtime_reload import RestartRequiredError
+
+_LOG = logging.getLogger(__name__)
 
 
 class ReliableOutbox:
@@ -89,33 +95,46 @@ class ReliableOutbox:
         values = tuple(
             (batch.batch_id, batch.model_dump_json().encode("utf-8")) for batch in batches
         )
-        self._db.execute("BEGIN IMMEDIATE")
-        try:
+        with self._transaction("append", len(values)):
             count = int(self._db.execute("SELECT COUNT(*) FROM pending").fetchone()[0])
             if count + len(values) > self._capacity:
                 raise RuntimeError("Reliable outbox capacity exhausted")
             self._db.executemany("INSERT INTO pending(batch_id,body) VALUES(?,?)", values)
-            self._db.execute("COMMIT")
-        except BaseException:
-            self._db.execute("ROLLBACK")
-            raise
 
     def acknowledge(self, batch_id: str) -> None:
         """Retire only a broker-confirmed immutable batch."""
         self._owner.submit(self._retire, (batch_id,)).result()
 
     def _retire(self, batch_ids: tuple[str, ...]) -> None:
-        self._db.execute("BEGIN IMMEDIATE")
-        try:
+        with self._transaction("retire", len(batch_ids)):
             cursor = self._db.executemany(
                 "DELETE FROM pending WHERE batch_id=?", [(key,) for key in batch_ids]
             )
             if cursor.rowcount != len(batch_ids):
                 raise RuntimeError("Reliable outbox confirmation identity missing")
+
+    @contextmanager
+    def _transaction(self, operation: str, count: int) -> Iterator[None]:
+        """在连接线程区分事务耗时和 FULL 提交耗时，避免混入事件循环调度。"""
+        started = time.monotonic()
+        self._db.execute("BEGIN IMMEDIATE")
+        try:
+            yield
+            committing = time.monotonic()
             self._db.execute("COMMIT")
         except BaseException:
-            self._db.execute("ROLLBACK")
+            if self._db.in_transaction:
+                self._db.execute("ROLLBACK")
             raise
+        finished = time.monotonic()
+        if finished - started >= 0.05:
+            _LOG.warning(
+                "Collector WAL operation=%s batches=%d transaction_ms=%.3f commit_ms=%.3f",
+                operation,
+                count,
+                (finished - started) * 1000,
+                (finished - committing) * 1000,
+            )
 
     def close(self) -> None:
         try:
