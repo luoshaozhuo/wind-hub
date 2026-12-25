@@ -307,6 +307,10 @@ pre code {
   - 10.4 需求—用例—测试用例追溯矩阵
   - 10.5 验收结果与证据要求
 
+> **AR172 冻结修订 · 2026-12-26**　同主题冲突条款以本段为准。
+>
+> 内部 PFR 只使用有效、单调更新的滤波频率。频差为配置额定频率减实测频率，按绝对频差触发和释放，死区不大于释放阈值。超出死区的有符号频差乘以显式正增益（kW/Hz）形成事件增量，沿用既有事件基准、限幅及优先级。外部目标和内部来源互斥。INR 由滤波频率变化率触发。不得由外部绝对功率阶跃推断内部触发合格。
+
 # 1. 软件需求
 
 **全局配置 Hash 契约。** EnergyManager 从 Configuration 获取类型化业务配置及由全部正式业务 View 计算的唯一全局 `config_hash`；启动及显式 Reload 只有在配置和控制安全约束完整校验、资源安全切换成功后，才更新最后生效 Hash。失败或需重启时保留原配置和 Hash。全局 Hash 变化不必然代表本模块计算参数变化，但要求当前生效状态与 Configuration 权威状态明确区分。Common GetConfig/ReloadConfig/GetServiceStatus 均按《Common_接口设计_v1_9.md》返回活动全局 Hash；业务控制命令的 Commander 设备修订号 `expected_revision` 独立存在，不得取消。Configuration 的数据库结构版本只由 `meta_db_version.version` 管理；不使用 `meta_config_revision`、全局配置修订号或模块专属 Hash，统一使用 Configuration 生成的全局 `config_hash`。

@@ -206,6 +206,10 @@ pre code {
 >
 > 逻辑采集帧由任务 ID、设备 ID、UTC 微秒采集时间、有序数值数组和 `quality_bitmap` 组成。主题已唯一确定的身份无需重复。点序按冻结的物理测点名称 UTF-8 字节升序。每字节从低位起按两位排列，未采集为 0，正常为 1，异常为 2，可疑为 3，尾部填零，全正常可省略。空值、布尔、带符号及无符号整数、浮点、文本和原始字节必须无损区分。独立源时标、接收时标及 RAW 采用可选扩展。拒绝未知任务、错序、长度冲突、非有限数和非法填充。禁止逐点传输名称、单位、随机样本 ID 及额外点表版本字段。协议格式标志与传输幂等标识独立于业务采样身份。
 
+> **AR172 冻结修订 · 2026-12-26**　同主题冲突条款以本段为准。
+>
+> Commander 的反馈状态增加 SUPERSEDED，区别于执行状态与 CONFIRMED。无量测的反馈终态沿用 feedback 阶段，quality 为终态，value_text 承载判定原因，source_ns 为事件判定时间，不作为量测时刻。EnergyControlModeOptions 新增 internal_reference_frequency_hz 与 internal_droop_kw_per_hz，仅用于显式启用的内部 PFR。
+
 # 1. 软件需求
 
 ## 1.1 原始需求
