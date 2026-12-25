@@ -1,0 +1,10 @@
+audit a2e0085a1b8ba5d94ff6b0e8411e10c455b03f2e
+tree cd38860248be13fdee3cdb069780799fb7d4183a
+sha256 below refers to the audit commit before this receipt
+9e4dc38cee72b5d62806e3a974586fb6d3fdc0ed6951ad69770494753bdafbc8  docs/audit/AR170_independent.md
+01376fae56123237e292c6dae09124928b2ecc9483dff7d1baabbe469e91915c  docs/audit/AR170_independent_evidence/sha256.txt
+verified A
+verified B
+verified rerun/A
+verified rerun/B
+VERIFIED
