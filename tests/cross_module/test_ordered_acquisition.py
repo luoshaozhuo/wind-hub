@@ -17,8 +17,10 @@ from contracts import acquisition_frame as frame
 from contracts import configuration_pb2 as pb
 from contracts.ordered_values import decode_values, encode_values, micros
 from core.application import ProtocolSample
-from core.domain.ordered_record import OrderedRecord
+from core.domain.kafka_wire import WideDataLevel, WideIdentity
+from core.domain.ordered_record import OrderedRecord, ordered_payload
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
+from energy_evaluator.infrastructure.adapters.inbound.business import DeviceSource, decode_business
 from scripts.deployment.compile_tasks import compile_copy
 from sink_service.infrastructure.worker_process import SinkDataWorker
 from storage_service.domain.wide_record import WideRecord
@@ -148,3 +150,21 @@ async def test_single_publish_dual_consumers(
         await pub.stop()
         await js.delete_stream(stream)
         await client.close()
+
+
+def test_ordered_business_rejects_wrong_source() -> None:
+    revision = "dev_" + "a" * 64
+    identity = WideIdentity("farm", revision, "wtg", WideDataLevel.BUSINESS)
+    binding = DeviceSource(
+        "collector", frozenset({"task"}), revision, "table", "wind", {"p": ("power", "kW")}, "dist"
+    )
+    at = 1760000000123456
+    for delivery, task in (("dist", "task"), ("other", "task"), ("dist", "old")):
+        payload = ordered_payload(identity, delivery, "collector", task, at, [12.5], ["good"])
+        if delivery == "dist" and task == "task":
+            row = decode_business("farm", {"wtg": binding}, b"farm:wtg", payload)
+            assert row.sample_time_us == at
+            assert row.points["p"]["value"] == 12.5 and row.points["p"]["unit"] == "kW"
+        else:
+            with pytest.raises(ValueError):
+                decode_business("farm", {"wtg": binding}, b"farm:wtg", payload)
