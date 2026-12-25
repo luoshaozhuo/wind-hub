@@ -1,0 +1,8 @@
+170-1-list.log 0 Counter() Counter()
+170-2-persist.log 0 Counter() Counter({'QUEUED': 3, 'COMPLETED': 3})
+170-3-list.log 0 Counter() Counter()
+170-4-delete.log 0 Counter() Counter({'QUEUED': 3, 'COMPLETED': 3})
+170-5-list.log 0 Counter() Counter()
+170-6-persist.log 0 Counter() Counter({'QUEUED': 3, 'COMPLETED': 3})
+170-7-list.log 0 Counter() Counter()
+identity_equal True 0 0 removed 0

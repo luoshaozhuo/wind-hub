@@ -1,0 +1,7 @@
+physical 675 Counter({('WTG_ADS_SIM', 'APPLIED'): 225, ('WTG_I104_SIM', 'APPLIED'): 225, ('WTG_SIM01', 'APPLIED'): 225}) multiple 0
+agc1 Counter({'device_control': 137, 'control_execution': 90, 'order': 45, 'receipt': 45, 'scope_order': 6, 'scope': 6, 'instance': 1, 'status': 1, 'unresolved': 1}) unresolved
+agc2 Counter({'device_control': 137, 'control_execution': 90, 'order': 45, 'receipt': 45, 'scope_order': 6, 'scope': 6, 'instance': 1, 'status': 1, 'unresolved': 1}) unresolved
+avc Counter({'device_control': 137, 'control_execution': 90, 'order': 45, 'receipt': 45, 'scope_order': 6, 'scope': 6, 'instance': 1, 'status': 1, 'unresolved': 1}) unresolved
+pfr Counter({'device_control': 137, 'control_execution': 90, 'order': 45, 'receipt': 45, 'scope_order': 6, 'scope': 6, 'instance': 1, 'status': 1, 'unresolved': 1}) unresolved
+inr Counter({'device_control': 137, 'control_execution': 90, 'order': 45, 'receipt': 45, 'scope_order': 6, 'scope': 6, 'instance': 1, 'status': 1, 'unresolved': 1}) unresolved
+confirmed 675 unmatched 0 0

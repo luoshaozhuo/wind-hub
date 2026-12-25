@@ -1,0 +1,9 @@
+fixed window 149193 {'2': 50461, '1': 59157, '0': 39575}
+fixed stop 149193 {'2': 50461, '1': 59157, '0': 39575}
+fixed drain 149193 {'2': 50461, '1': 59157, '0': 39575}
+fixed restart 149193 {'2': 50461, '1': 59157, '0': 39575}
+window missing 285 newer 0 conflicts 0 partitions Counter({'1': 119, '2': 86, '0': 80})
+stop missing 0 newer 11552 conflicts see-recon partitions Counter()
+drain missing 0 newer 11552 conflicts see-recon partitions Counter()
+settled2 missing 0 newer 11552 conflicts 0 partitions Counter()
+restart missing 0 newer 11552 conflicts 0 partitions Counter()
