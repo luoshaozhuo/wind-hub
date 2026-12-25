@@ -2,7 +2,7 @@
 
 import sqlite3
 
-from contracts import configuration_pb2 as config
+import contracts.configuration_pb2 as config
 
 
 def bind_redis(db: sqlite3.Connection, service_id: str | None, farm: str) -> None:

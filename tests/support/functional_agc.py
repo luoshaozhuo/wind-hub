@@ -27,7 +27,9 @@ def _steps(avc: bool) -> tuple[int, int, int]:
     return (300, -300, 0) if avc else (1500, 2250, 1200)
 
 
-def target(power: int, now: datetime, *, avc: bool = False) -> em.SetControlTargetRequest:
+def target(
+    power: int, now: datetime, *, avc: bool = False, frequency: str = "", event_id: str = ""
+) -> em.SetControlTargetRequest:
     """每次续期使用独立请求，保留五秒有效期。"""
     if power not in _steps(avc) or now.tzinfo is None:
         raise ValueError("invalid simulation step")
@@ -36,6 +38,17 @@ def target(power: int, now: datetime, *, avc: bool = False) -> em.SetControlTarg
         control_mode=em.CONTROL_MODE_AVC if avc else em.CONTROL_MODE_AGC,
         target=em.ControlTarget(q_avc_kvar=power) if avc else em.ControlTarget(p_agc_kw=power),
     )
+    if frequency:
+        if avc or not event_id or frequency not in ("pfr", "inr"):
+            raise ValueError("invalid frequency event")
+        order.control_mode = em.CONTROL_MODE_PFR if frequency == "pfr" else em.CONTROL_MODE_INR
+        order.event_id = event_id
+        order.action_active = True
+        order.target.CopyFrom(
+            em.ControlTarget(p_pfr_kw=power)
+            if frequency == "pfr"
+            else em.ControlTarget(p_inr_kw=power)
+        )
     order.target_timestamp.FromDatetime(now)
     order.expires_at.FromDatetime(now + timedelta(seconds=5))
     return order
@@ -75,7 +88,11 @@ def observe(update: em.CommandExecutionUpdate, pending: set[str], *, avc: bool =
         pending.remove(item.command_id)
 
 
-async def run(revision: str, *, avc: bool = False) -> None:
+async def run(revision: str, *, avc: bool = False, frequency: str = "") -> None:
+    event_id = uuid4().hex if frequency else ""
+    mode = target(
+        _steps(avc)[0], datetime.now(UTC), avc=avc, frequency=frequency, event_id=event_id
+    ).control_mode
     axis = em.CONTROL_CHANNEL_Q if avc else em.CONTROL_CHANNEL_P
     if not re.fullmatch("[0-9a-f]{64}", revision) or os.getenv("AR100_ISOLATED") != "simulation":
         raise ValueError("requires isolated simulation and verified config hash")
@@ -168,7 +185,7 @@ async def run(revision: str, *, avc: bool = False) -> None:
                         em.SetControlEnabledRequest(
                             request_id=uuid4().hex,
                             scope=em.CONTROL_SCOPE_MODE,
-                            control_mode=em.CONTROL_MODE_AVC if avc else em.CONTROL_MODE_AGC,
+                            control_mode=mode,
                             enabled=True,
                         )
                     )
@@ -185,7 +202,13 @@ async def run(revision: str, *, avc: bool = False) -> None:
                     for power in _steps(avc):
                         for _ in range(15):
                             start = time.monotonic()
-                            order = target(power, datetime.now(UTC), avc=avc)
+                            order = target(
+                                power,
+                                datetime.now(UTC),
+                                avc=avc,
+                                frequency=frequency,
+                                event_id=event_id,
+                            )
                             record("order", order)
                             unanswered.add(order.request_id)
                             reply = await api.SetControlTarget(order, metadata=control, timeout=2)
@@ -227,5 +250,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("revision")
     parser.add_argument("--avc", action="store_true", help="仅用于隔离 B 场独立无功试验")
+    parser.add_argument("--frequency", choices=("pfr", "inr"), default="")
     args = parser.parse_args()
-    asyncio.run(run(args.revision, avc=args.avc))
+    asyncio.run(run(args.revision, avc=args.avc, frequency=args.frequency))

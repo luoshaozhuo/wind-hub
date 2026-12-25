@@ -15,7 +15,9 @@ from configuration_service.infrastructure.persistence.sqlite_repository import C
 from contracts import configuration_pb2 as pb
 from contracts import energy_evaluator_config_pb2 as ee
 from contracts import energy_manager_config_pb2 as em
+from contracts import energy_manager_pb2 as control
 from scripts.deployment.align_dcems_seed import _contract, apply
+from scripts.deployment.compile_tasks import compile_tasks
 from scripts.rehearse_configuration_schema import rehearse
 from tests.cross_module.prepare_control_wiring import provision
 from tests.cross_module.prepare_control_world import supply_control_world
@@ -61,7 +63,7 @@ def _business_delivery(db: sqlite3.Connection) -> None:
             raise ValueError("缺少可靠协议历史分发模板")
 
 
-def _evaluation(db: sqlite3.Connection, manager: bool) -> None:
+def _evaluation(db: sqlite3.Connection, manager: bool, ordered: bool) -> None:
     config = ee.EnergyEvaluatorServiceConfig(
         service_id="ee-main",
         farm_id="simulation",
@@ -146,7 +148,29 @@ def _evaluation(db: sqlite3.Connection, manager: bool) -> None:
                 period_ms=100,
                 max_gap_ms=300,
             )
-    config.sources.append(_source(db, config.farm_id, task))
+    if ordered:
+        template = config.tasks.pop()
+        for device in template.options.target_ids:
+            (delivery,) = db.execute(
+                """SELECT d.id FROM task_delivery d
+                JOIN task_collector a ON a.id=d.collector_task_id
+                JOIN inst_device i ON i.model_id=a.model_id AND i."group"=a.device_group
+                WHERE i.id=? AND d.sink_id='evaluation_kafka' AND d.enabled""",
+                (device,),
+            ).fetchall()
+            item = config.tasks.add()
+            item.CopyFrom(template)
+            item.id = "tracking-" + device
+            item.kafka_delivery_id = delivery[0]
+            del item.options.target_ids[:]
+            item.options.target_ids.append(device)
+            del item.options.signal_bindings[:]
+            item.options.signal_bindings.extend(
+                b for b in template.options.signal_bindings if b.device_id == device
+            )
+        config.tasks.sort(key=lambda x: x.id)
+    for source_task in sorted(config.tasks, key=lambda x: x.kafka_delivery_id):
+        config.sources.append(_source(db, config.farm_id, source_task))
     install_evaluation(db, config.SerializeToString(deterministic=True))
 
 
@@ -251,7 +275,7 @@ def _bind_twin(db: sqlite3.Connection, device: str) -> None:
 def _reactive(
     db: sqlite3.Connection, plant: dict[str, Any], device: str, prefix: str
 ) -> pb.DomainPolicy:
-    """无功指令和模型接受值独立编址。只为 B 场增加 G2 写入口。"""
+    """无功指令和模型接受值独立编址。为有无功控制的场次增加 G2 写入口。"""
     table, protocol = db.execute(
         "SELECT point_table_name,protocol FROM inst_device_view WHERE id=?", (device,)
     ).fetchone()
@@ -306,7 +330,7 @@ def _reactive(
     return signal
 
 
-def _feedback(db: sqlite3.Connection, plant: dict[str, Any], manager: bool) -> None:
+def _feedback(db: sqlite3.Connection, plant: dict[str, Any], manager: bool, ordered: bool) -> None:
     """隔离仿真专用只读绑定，遥测由物理模型经独立地址送入 Collector。"""
     signals = []
     for device, prefix in (("WTG_SIM01", "sim"), ("WTG_ADS_SIM", "ads"), ("WTG_I104_SIM", "i104")):
@@ -354,7 +378,7 @@ def _feedback(db: sqlite3.Connection, plant: dict[str, Any], manager: bool) -> N
         spec.role = "feedback:" + point
         spec.device_id, spec.point, spec.unit, spec.max_skew_ms = device, business, "watt", 1000
         signals.append(signal)
-        if manager:
+        if manager or ordered:
             signals.append(_reactive(db, plant, device, prefix))
     if not manager:
         bind_redis(db, None, "simulation")
@@ -411,7 +435,7 @@ def _feedback(db: sqlite3.Connection, plant: dict[str, Any], manager: bool) -> N
     validate_policies(db)
 
 
-def _plant(db: sqlite3.Connection, manager: bool) -> None:
+def _plant(db: sqlite3.Connection, manager: bool, ordered: bool) -> None:
     plan = json.loads(
         (_ROOT / "tests/e2e/energy_manager_plan.example.json").read_text(encoding="utf-8")
     )
@@ -445,7 +469,7 @@ def _plant(db: sqlite3.Connection, manager: bool) -> None:
         )
         if manager:
             _bind_twin(db, device)
-    _feedback(db, plant, manager)
+    _feedback(db, plant, manager, ordered)
     db.execute(
         "UPDATE task_data_generator SET scenario=? WHERE id=?", (json.dumps(plant), _PHYSICAL)
     )
@@ -453,7 +477,115 @@ def _plant(db: sqlite3.Connection, manager: bool) -> None:
         assemble_energy_manager(db, _MANAGER)
 
 
-def prepare(output: Path, *, manager: bool) -> None:
+def _frequency_modes(db: sqlite3.Connection) -> None:
+    """外部事件给定绝对有功目标，复用同一机组边界及双向有功分配策略。"""
+    (raw,) = db.execute(
+        "SELECT options FROM serv_energy_manager_mode WHERE service_id=? AND control_mode='AGC'",
+        (_MANAGER,),
+    ).fetchone()
+    policies = db.execute(
+        "SELECT direction,options FROM serv_energy_manager_policy "
+        "WHERE service_id=? AND control_mode='AGC' AND channel='P'",
+        (_MANAGER,),
+    ).fetchall()
+    if sorted(row[0] for row in policies) != ["DOWN", "UP"]:
+        raise ValueError("incomplete frequency allocation policies")
+    for name, code in (("PFR", control.CONTROL_MODE_PFR), ("INR", control.CONTROL_MODE_INR)):
+        mode = em.EnergyControlModeOptions.FromString(raw)
+        mode.mode = code
+        db.execute(
+            "INSERT INTO serv_energy_manager_mode VALUES(?,?,?)",
+            (_MANAGER, name, mode.SerializeToString()),
+        )
+        for direction, payload in policies:
+            policy = em.EnergyAllocationPolicyOptions.FromString(payload)
+            policy.control_mode = code
+            db.execute(
+                "INSERT INTO serv_energy_manager_policy VALUES(?,?,'P',?,?)",
+                (_MANAGER, name, direction, policy.SerializeToString()),
+            )
+    assemble_energy_manager(db, _MANAGER)
+
+
+def _ordered_world(db: sqlite3.Connection, manager: bool) -> None:
+    """在独立场景中先配置网关，再按型号冻结采集、分发和评价来源。"""
+    if not manager:
+        for delivery, raw in db.execute(
+            "SELECT id,target_mappings FROM task_delivery "
+            "WHERE enabled AND target_mappings IS NOT NULL"
+        ).fetchall():
+            mappings = json.loads(raw)
+            device = mappings[0]["source_device_id"]
+            sim = device == "WTG_SIM01"
+            for name, point, conversion in [
+                (
+                    "emsPowReact",
+                    "sim_reactive_power__wtg_sim" if sim else "reactive_power",
+                    "var_to_kvar",
+                ),
+                ("emsWinSpd", "wind_speed", ""),
+                ("emsFaultState", "em_wtg_is_fault", ""),
+                ("emsReactCanCtrl", "em_wtg_q_enabled", ""),
+                ("emsLocalActPowerEnableState", "em_wtg_p_enabled", ""),
+            ]:
+                mapping = {
+                    "source_device_id": device,
+                    "source_point_id": point,
+                    "variable_id": name,
+                }
+                if conversion:
+                    mapping["conversion"] = conversion
+                mappings.append(mapping)
+            db.execute(
+                "UPDATE task_delivery SET target_mappings=? WHERE id=?",
+                (json.dumps(mappings), delivery),
+            )
+        for name, raw in db.execute(
+            "SELECT id,control FROM task_gateway WHERE gateway_id='gateway-g1' AND enabled"
+        ).fetchall():
+            control = json.loads(raw)
+            active = next(x for x in control["mappings"] if x["variable_id"] == "ctrlActPow")
+            target = (
+                "sim_reactive_power_setpoint__wtg_sim"
+                if active["target_device_id"] == "WTG_SIM01"
+                else "reactive_power_setpoint"
+            )
+            control["mappings"].append(
+                dict(active, variable_id="ctrlReActPow", target_point_id=target)
+            )
+            db.execute("UPDATE task_gateway SET control=? WHERE id=?", (json.dumps(control), name))
+    db.commit()
+    compile_tasks(db)
+    db.execute("BEGIN IMMEDIATE")
+    db.execute("""UPDATE task_delivery SET enabled=0 WHERE sink_id='evaluation_kafka'
+        AND collector_task_id NOT IN (SELECT a.id FROM task_collector a JOIN inst_device i
+        ON i.model_id=a.model_id AND i."group"=a.device_group
+        WHERE i.id IN ('WTG_SIM01','WTG_ADS_SIM','WTG_I104_SIM'))""")
+    redis = db.execute("""SELECT d.id,d.collector_id FROM task_delivery d
+        JOIN task_collector a ON d.collector_task_id=a.id
+        JOIN inst_device i ON i.model_id=a.model_id AND i."group"=a.device_group
+        WHERE i.id='WTG_SIM01' AND d.sink_id='ems_redis' AND d.enabled""").fetchone()
+    policy = pb.DomainPolicy.FromString(
+        db.execute("SELECT payload FROM serv_domain_policy WHERE id='resource'").fetchone()[0]
+    )
+    policy.resource_spec.delivery_id = redis[0]
+    db.execute(
+        "UPDATE serv_domain_policy SET payload=? WHERE id='resource'", (policy.SerializeToString(),)
+    )
+    for ident, raw in db.execute("SELECT id,options FROM serv_energy_manager_point").fetchall():
+        binding = em.EnergyPointBinding.FromString(raw)
+        if binding.redis_key:
+            binding.redis_key = binding.redis_key.replace(
+                ":collector-realtime:", ":" + redis[1] + ":"
+            )
+            db.execute(
+                "UPDATE serv_energy_manager_point SET options=? WHERE id=?",
+                (binding.SerializeToString(), ident),
+            )
+    validate_policies(db)
+
+
+def prepare(output: Path, *, manager: bool, ordered: bool = False) -> None:
     """只创建一个新场景。部署前检查各服务能读取同一配置快照。"""
     output.mkdir(mode=0o700)
     target = output / "configuration.sqlite3"
@@ -466,7 +598,7 @@ def prepare(output: Path, *, manager: bool) -> None:
         db.execute("BEGIN IMMEDIATE")
         supply_control_world(db)
         provision(db, feedback_points={"iec104": "active_power", "ads": "active_power"})
-        _plant(db, manager)
+        _plant(db, manager, ordered)
         # 出站身份由接收服务校验，不能复用 Gateway 自己的入站凭据。
         for field, receiver in (("target", "COMMANDER"), ("simulation", "GENERATOR")):
             path = f"$.{field}.token_env"
@@ -488,7 +620,11 @@ def prepare(output: Path, *, manager: bool) -> None:
             != 2
         ):
             raise ValueError("expected both simulation collectors")
-        _evaluation(db, manager)
+        if ordered:
+            _ordered_world(db, manager)
+            if manager:
+                _frequency_modes(db)
+        _evaluation(db, manager, ordered)
         if len(check_listeners(db, "gateway-g2", ["192.168.40.10"])) != 7:
             raise ValueError("invalid G2 supply")
         if not manager:
@@ -550,6 +686,8 @@ def prepare(output: Path, *, manager: bool) -> None:
         (pb.SERVICE_ENERGY_EVALUATOR, "ee-main"),
         (pb.SERVICE_ENERGY_MANAGER, _MANAGER) if manager else (pb.SERVICE_GATEWAY, "gateway-g1"),
     ]
+    if ordered:
+        services.remove((pb.SERVICE_COLLECTOR, "collector-realtime"))
     hashes = {reader.get_runtime_config(kind, name).config_hash for kind, name in services}
     if len(hashes) != 1 or not all(hashes):
         raise ValueError("mixed runtime snapshots")
@@ -605,5 +743,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scenario", choices=("dcems", "em"))
     parser.add_argument("output", type=Path)
+    parser.add_argument("--ordered", action="store_true")
     args = parser.parse_args()
-    prepare(args.output, manager=args.scenario == "em")
+    prepare(args.output, manager=args.scenario == "em", ordered=args.ordered)

@@ -8,19 +8,48 @@ import json
 import os
 import sys
 import time
+from pathlib import Path
 from typing import Any
 
 import nats
 from aiokafka import AIOKafkaConsumer, TopicPartition
 from aiokafka.admin import AIOKafkaAdminClient
 
+from configuration_service.infrastructure.persistence.sqlite_repository import ConfigurationReader
+from contracts import acquisition_frame as frame
+from contracts import configuration_pb2 as pb
+from contracts.ordered_values import instant as utc_stamp
+from core.application.runtime_config_model import ConfigSource
+from core.domain.ordered_record import PREFIX, OrderedRecord
+from sink_service.infrastructure.runtime_config import sink_plan
+
 _STREAM = "WH_HISTORY"
 _TOPICS = ("windhub-history", "windhub-evaluation")
 
 
-def source_lines(seq: int, subject: str, msg_id: str, data: bytes) -> list[str]:
+def read_layouts(path: Path) -> dict[str, frame.Layout]:
+    dto = ConfigurationReader(path).get_runtime_config(pb.SERVICE_SINK, "sink-main")
+    plan = sink_plan(ConfigSource(dto.config_hash, dto))
+    layouts: dict[str, frame.Layout] = {}
+    for delivery in plan.deliveries:
+        if delivery.enabled:
+            for route, layout in delivery.layouts(dto.sink).items():
+                if layouts.setdefault(route, layout) != layout:
+                    raise ValueError("ambiguous layout")
+    return layouts
+
+
+def source_lines(
+    seq: int, subject: str, msg_id: str, data: bytes, layouts: dict[str, frame.Layout] | None = None
+) -> list[str]:
     """保留批次身份、点质量和独立功率反馈，禁止仅以时标齐全代表有效。"""
-    batch = json.loads(data)
+    if layouts:
+        decoded = frame.decode(
+            subject, data, layouts[subject], mode="reliable", max_samples=65535, max_bytes=16777216
+        )
+        batch = decoded.model_dump(mode="json")
+    else:
+        batch = json.loads(data)
     device = batch["device_id"]
     instant = batch["sample_time"]
     samples = batch["samples"]
@@ -28,7 +57,7 @@ def source_lines(seq: int, subject: str, msg_id: str, data: bytes) -> list[str]:
         not msg_id
         or msg_id != batch["batch_id"]
         or not samples
-        or subject != f"wh.hist.batch.simulation.collector-reliable.{device}"
+        or (not layouts and subject != f"wh.hist.batch.simulation.collector-reliable.{device}")
     ):
         raise ValueError("unexpected source identity")
     names = ",".join(x["point_id"] for x in samples)
@@ -61,6 +90,7 @@ def source_lines(seq: int, subject: str, msg_id: str, data: bytes) -> list[str]:
 
 
 async def jetstream(end: float) -> None:
+    layouts = read_layouts(Path("/world/configuration.sqlite3"))
     client = await nats.connect("nats://nats:4222")
     try:
         js = client.jetstream()
@@ -74,7 +104,9 @@ async def jetstream(end: float) -> None:
                 msg = await js.get_msg(_STREAM, seq=seq)
                 if msg.seq != seq or not msg.data or not msg.subject or not msg.headers:
                     raise ValueError(f"invalid JetStream readback {seq}")
-                for line in source_lines(seq, msg.subject, msg.headers["Nats-Msg-Id"], msg.data):
+                for line in source_lines(
+                    seq, msg.subject, msg.headers["Nats-Msg-Id"], msg.data, layouts
+                ):
                     print(line)
                 seq += 1
             sys.stdout.flush()
@@ -133,7 +165,21 @@ async def kafka(end: float) -> None:
                 for row in records:
                     if ends is not None and row.offset >= ends[tp]:
                         break
-                    v = json.loads(row.value)
+                    if row.value.startswith(PREFIX):
+                        record = OrderedRecord.decode(row.value)
+                        identity = record.identity
+                        route = frame.subject(
+                            identity.wind_farm_id, record.collector, record.task, identity.device_id
+                        )
+                        v = {
+                            "device_id": identity.device_id,
+                            "data_level": identity.data_level.value,
+                            "batch_id": frame.origin(route, record.at),
+                            "sample_time": utc_stamp(record.at).isoformat(),
+                            "record_id": record.record_id,
+                        }
+                    else:
+                        v = json.loads(row.value)
                     print(
                         "K",
                         tp.topic,
