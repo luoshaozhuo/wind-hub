@@ -1,0 +1,37 @@
+6e9edea86130b1b12231ee836c61c9e855e82240	refs/heads/feat/system-implementation-20261218
+6e9edea86130b1b12231ee836c61c9e855e82240 317fb3e3639cebcfbb338f3836031e71e892a335 4fbecbd67ce2b0321253ad16986925f9192eabf2
+317fb3e3639cebcfbb338f3836031e71e892a335 9788fb61ae9129d685ca686e4fc123cd9fc2b362 f792837c303c1bec125a31b31c2f6afab7023495
+9788fb61ae9129d685ca686e4fc123cd9fc2b362 2f43fbda64eb66551cdd44b044de1105ac8d162e 5999b16d75f8e0fbe8542b1f20d5aa2853cf2a5a
+ third_party/dc-ems/build.sh            | 72 ++++++++++++++++++++++++++++++++++
+ third_party/dc-ems/images/LOCAL.sha256 |  2 +
+ 2 files changed, 74 insertions(+)
+91b34c2d3c72ea73fb6a253b8b08c096f8a450614ac1232d58eccbde3d05f0dd  docs/audit/AR150_functional.txt
+default
+CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES
+DRIVER    VOLUME NAME
+NETWORK ID     NAME      DRIVER    SCOPE
+b72c32d3a691   bridge    bridge    local
+23cc83738851   host      host      local
+16f82895d499   none      null      local
+20
+               total        used        free      shared  buff/cache   available
+Mem:           123Gi       7.5Gi        97Gi       420Mi        19Gi       115Gi
+Swap:          8.0Gi          0B       8.0Gi
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/nvme0n1p7  410G   41G  348G  11% /
+tmpfs            62G  176M   62G   1% /tmp
+Repository: /home/luo/wind-hub
+Python executable: /home/luo/miniconda3/envs/wind-hub/bin/python3
+[PASS] Python 3.12.x: 3.12.16
+[PASS] pytest
+[PASS] ruff
+[PASS] mypy
+[PASS] importlinter
+RESULT: PASS
+5d847bc66668baaa81f8cc48cdc2135a4ce2af7158b51cdd242d4b0da9ded0c8  images/dc-ems-server.tar
+8a44f00542a0436b7aa6f4361c5ea003063d51fa9c60119310aff898d881d917  images/timescaledb.tar
+./images/dc-ems-server.tar: FAILED
+./images/timescaledb.tar: FAILED
+sha256sum: WARNING: 2 computed checksums did NOT match
+.gitignore:62:*.tar	images/dc-ems-server.tar
+.gitignore:62:*.tar	images/timescaledb.tar

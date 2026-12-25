@@ -1,0 +1,9 @@
+BESS_SIM01 - 6000 6000 6000 0 0 0 100.889 0 0
+GRID_SIM01 - 6000 6000 6000 0 0 0 100.997 0 0
+PPC_SIM01 - 6000 6000 6000 0 0 0 101.046 0 0
+PV_SIM01 - 6000 6000 6000 0 0 0 101.103 0 0
+WTG_ADS_SIM - 6000 6000 6000 0 0 0 101.821 0 0
+WTG_I104_SIM - 6000 6000 6000 0 0 0 101.931 0 0
+WTG_SIM01 - 6000 6000 6000 0 0 0 101.17 0 0
+points 195 bad 0 source 42000 targets [((('windhub-evaluation', 'business'), ('windhub-history', 'business'), ('windhub-history', 'protocol')), 42000)]
+mistimed 0

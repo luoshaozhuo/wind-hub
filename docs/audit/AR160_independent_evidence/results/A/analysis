@@ -1,0 +1,10 @@
+GUARD_PEAK_MIB 1064.6328125
+COUNTS
+window .k b"END 326462 {TopicPartition(topic='control_trace', partition=0): 65369, TopicPartition(topic='control_trace', partition=1): 224725, TopicPartition(topic='control_trace', partition=2): 36368}"
+window .te b'END 1798200088369182412 325836'
+stop .k b"END 350999 {TopicPartition(topic='control_trace', partition=0): 70277, TopicPartition(topic='control_trace', partition=1): 241628, TopicPartition(topic='control_trace', partition=2): 39094}"
+stop .te b'END 1798200136539713359 350996'
+drain .k b"END 350999 {TopicPartition(topic='control_trace', partition=0): 70277, TopicPartition(topic='control_trace', partition=1): 241628, TopicPartition(topic='control_trace', partition=2): 39094}"
+drain .te b'END 1798200136609107647 350999'
+restart .k b"END 350999 {TopicPartition(topic='control_trace', partition=0): 70277, TopicPartition(topic='control_trace', partition=1): 241628, TopicPartition(topic='control_trace', partition=2): 39094}"
+restart .te b'END 1798200136609107647 350999'

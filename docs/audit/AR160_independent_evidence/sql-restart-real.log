@@ -1,0 +1,20 @@
+select 1 0.0030548150007234653
+select 64 0.0025357599988637958
+['duplicate', 'duplicate']
+select 64 0.002272105999509222
+repeat Counter({'duplicate': 64})
+select 64 0.0020353700001578545
+conflict conflict
+select 64 0.002042791000349098
+['duplicate', 'duplicate']
+select 64 0.00197678600125073
+repeat Counter({'duplicate': 64})
+select 64 0.0020691030003945343
+conflict conflict
+select 64 0.0020449580006243195
+['duplicate', 'duplicate']
+select 64 0.0019201689992769388
+repeat Counter({'duplicate': 64})
+select 64 0.002097754000715213
+conflict conflict
+[(192,)]

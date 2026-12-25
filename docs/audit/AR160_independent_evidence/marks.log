@@ -1,0 +1,4 @@
+B 270 confirmed
+Q 81 confirmed
+web.log.first Counter({'NOT_APPLICABLE': 6, 'PASS': 3, 'INCOMPLETE': 3})
+second/web.log Counter({'PASS': 6})

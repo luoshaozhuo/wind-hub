@@ -1,0 +1,123 @@
+key	AR130	AR140	AR140_evidence	AR150	AR150_evidence	AR160	AR160_evidence
+SOURCE_SHA_VERIFIED	PASS	PASS	versions.tsv fixes.tsv review.tsv	PASS	versions.tsv configs.tsv delta.txt	PASS	start.log technical/changes.diff
+FROZEN_ACCEPTANCE_UNCHANGED	PASS	PASS	versions.tsv fixes.tsv review.tsv	PASS	versions.tsv configs.tsv delta.txt	PASS	start.log technical/changes.diff
+STATIC_CHECK	PASS	PARTIAL	nodes.tsv issues.tsv gate/raw/*Gold	PASS	technical/gates/release strict collection	PASS	technical/gates nodes.tsv issues.tsv
+ARCHITECTURE_CONTRACT	PASS	PASS	nodes.tsv issues.tsv gate/raw/*Gold	PASS	technical/gates/release strict collection	PASS	technical/gates nodes.tsv issues.tsv
+DESIGN_COMPLIANCE	PARTIAL	PARTIAL	anchors.tsv prior-carry.tsv	PARTIAL	issues.tsv technical/review/anchors.tsv nodes.tsv	PARTIAL	technical/gates nodes.tsv issues.tsv
+MODULE_FUNCTIONAL_ACCEPTANCE	PARTIAL	PARTIAL	anchors.tsv prior-carry.tsv	PARTIAL	issues.tsv technical/review/anchors.tsv nodes.tsv	FAIL	technical/gates nodes.tsv issues.tsv
+KAFKA_PERSISTENCE	PASS_WITH_LIMITATIONS	PASS	persist negative topic epochs2 D/run.log	PASS_WITH_LIMITATIONS	technical/checks/kcheck.log k.before k.after	PASS	technical/krun.log final/R final/S
+KAFKA_CONTAINER_RECREATION	PASS_WITH_LIMITATIONS	PASS	persist negative topic epochs2 D/run.log	PASS_WITH_LIMITATIONS	technical/checks/kcheck.log k.before k.after	PASS	technical/krun.log final/R final/S
+KAFKA_RESTART_RECOVERY	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	persist negative topic epochs2 D/run.log	PARTIAL	R technical/fault nodes.tsv	PASS	technical/krun.log final/R final/S
+DCEMS_EE_BUSINESS_CLOSED_LOOP	BLOCKED	BLOCKED	probe28 engine vendor.log A2/run.log	BLOCKED	technical/checks/vendor-manifest A2/g1	BLOCKED	start.log A
+EM_EE_BUSINESS_CLOSED_LOOP	PARTIAL	FAIL	tracking.tsv feedbackB2 feedbackQ2	PARTIAL	B Q line chain web.log	PARTIAL	B Q results nodes.tsv
+DCEMS_EE_600S	BLOCKED	BLOCKED	probe28 engine vendor.log A2/run.log	BLOCKED	technical/checks/vendor-manifest A2/g1	BLOCKED	start.log A
+EM_EE_600S	FAIL	FAIL	tracking.tsv feedbackB2 feedbackQ2	PASS_WITH_LIMITATIONS	B summary clock.json web.log	PARTIAL	B Q results nodes.tsv
+COLLECTION_10HZ	FAIL	FAIL	clock.tsv *points.tsv *slots.tsv *duration.tsv	FAIL	A2 Q summary duration points.tsv	FAIL	results control.tar.gz
+SAMPLE_DATA_QUALITY	FAIL	PARTIAL	clock.tsv *points.tsv *slots.tsv *duration.tsv	PARTIAL	B A2 Q points.tsv summary	PARTIAL	results control.tar.gz
+RELIABLE_DELIVERY	PARTIAL	PARTIAL	sink_reconciliation.tsv N H M2 R	PARTIAL	R technical/fault nodes.tsv	PARTIAL	technical/fault final/R final/S nodes.tsv
+SINK_MATCHED_RECOVERY	BLOCKED	BLOCKED	sink_reconciliation.tsv N H M2 R	PARTIAL	R technical/fault nodes.tsv	PARTIAL	technical/fault final/R final/S nodes.tsv
+SINK_NOT_WRITTEN_RECOVERY	BLOCKED	BLOCKED	sink_reconciliation.tsv N H M2 R	PARTIAL	R technical/fault nodes.tsv	NOT_RUN	technical/fault final/R final/S nodes.tsv
+SINK_MIXED_RECOVERY	BLOCKED	BLOCKED	sink_reconciliation.tsv N H M2 R	PARTIAL	R technical/fault nodes.tsv	PARTIAL	technical/fault final/R final/S nodes.tsv
+SINK_PARTIAL_SETTLEMENT	PARTIAL	PARTIAL	sink_reconciliation.tsv N H M2 R	PARTIAL	R technical/fault nodes.tsv	PARTIAL	technical/fault final/R final/S nodes.tsv
+SINK_RECOVERY_LEDGER	PARTIAL	PARTIAL	sink_reconciliation.tsv N H M2 R	PARTIAL	R technical/fault nodes.tsv	PARTIAL	technical/fault final/R final/S nodes.tsv
+SINK_RESTART_RECOVERY	PARTIAL	BLOCKED	sink_reconciliation.tsv N H M2 R	PARTIAL	R technical/fault nodes.tsv	PARTIAL	technical/fault final/R final/S nodes.tsv
+COMMANDER_CONTROL_SAFETY	PARTIAL	PARTIAL	U full vol feedbackB2 feedbackQ2	PARTIAL	nodes.tsv technical/gates/controls	PARTIAL	B Q results nodes.tsv
+COMMANDER_UNKNOWN_IO_SETTLEMENT	PASS_WITH_LIMITATIONS	PARTIAL	U full vol feedbackB2 feedbackQ2	PARTIAL	nodes.tsv technical/gates/controls	PARTIAL	B Q results nodes.tsv
+GATEWAY_EXECUTION_PERSISTENCE	PARTIAL	PARTIAL	U full vol feedbackB2 feedbackQ2	PARTIAL	nodes.tsv technical/gates/controls	PARTIAL	technical/gates nodes.tsv issues.tsv
+GATEWAY_VOLUME_IDENTITY	PARTIAL	PARTIAL	U full vol feedbackB2 feedbackQ2	PARTIAL	nodes.tsv technical/gates/controls	PARTIAL	technical/gates nodes.tsv issues.tsv
+PHYSICAL_EXECUTION_COUNT	PARTIAL	PARTIAL	U full vol feedbackB2 feedbackQ2	PARTIAL	B Q line chain web.log	PARTIAL	B Q results nodes.tsv
+EM_SEND_ERROR	INCONCLUSIVE	INCONCLUSIVE	tracking.tsv feedbackB2 feedbackQ2	INCONCLUSIVE	AR140 Q2; Q feedback	INCONCLUSIVE	B Q results nodes.tsv
+EM_CANDIDATE_SUPERSESSION	PASS_WITH_LIMITATIONS	INCONCLUSIVE	tracking.tsv feedbackB2 feedbackQ2	PARTIAL	nodes.tsv technical/gates/controls	PARTIAL	B Q results nodes.tsv
+EM_AGC	PARTIAL	PARTIAL	tracking.tsv feedbackB2 feedbackQ2	PASS	B Q agc*.review feedback	PASS	B Q results nodes.tsv
+EM_AGC_TRACKING	INCONCLUSIVE	FAIL	tracking.tsv feedbackB2 feedbackQ2	PARTIAL	B Q agc*.review review/physical-*	PARTIAL	B Q results nodes.tsv
+EM_AVC	BLOCKED	PARTIAL	tracking.tsv feedbackB2 feedbackQ2	PASS	B Q agc*.review feedback	PASS	B Q results nodes.tsv
+DCEMS_CONTROL	BLOCKED	BLOCKED	probe28 engine vendor.log A2/run.log	BLOCKED	technical/checks/vendor-manifest A2/g1	BLOCKED	start.log A
+TRACE_NON_BLOCKING	PASS_WITH_LIMITATIONS	PARTIAL	storage.tsv modes.tsv qCold chainB2	NOT_RUN	未完成独立四模式矩阵	PARTIAL	B Q results nodes.tsv
+TRACE_DISCONNECT_DROP	PASS_WITH_LIMITATIONS	INCONCLUSIVE	storage.tsv modes.tsv qCold chainB2	NOT_RUN	未完成独立四模式矩阵	PARTIAL	B Q results nodes.tsv
+TRACE_NO_REPLAY	PASS_WITH_LIMITATIONS	INCONCLUSIVE	storage.tsv modes.tsv qCold chainB2	NOT_RUN	未完成独立四模式矩阵	PARTIAL	B Q results nodes.tsv
+TRACE_BATCH_COALESCING	PASS_WITH_LIMITATIONS	INCONCLUSIVE	storage.tsv modes.tsv qCold chainB2	NOT_RUN	未完成独立四模式矩阵	PASS	B Q results nodes.tsv
+TRACE_VOLUME	PARTIAL	PARTIAL	storage.tsv modes.tsv qCold chainB2	NOT_RUN	未完成独立四模式矩阵	PARTIAL	B Q results nodes.tsv
+TRACE_STORAGE_PERSISTENCE	PARTIAL	FAIL	storage.tsv modes.tsv qCold chainB2	PARTIAL	technical/checks/q2.result technical/cold Q settled-result	PASS	B Q results nodes.tsv
+TRACE_INPUT_CORRELATION	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	storage.tsv modes.tsv qCold chainB2	PARTIAL	B Q line chain web.log	PARTIAL	B Q results nodes.tsv
+TRACE_END_TO_END_CORRELATION	PARTIAL	PARTIAL	storage.tsv modes.tsv qCold chainB2	PARTIAL	B Q line chain web.log	PARTIAL	B Q results nodes.tsv
+TRACE_PHYSICAL_RESPONSE	PARTIAL	PARTIAL	storage.tsv modes.tsv qCold chainB2	PARTIAL	B Q line chain web.log	PARTIAL	B Q results nodes.tsv
+EE_ONLINE_EVALUATION	PARTIAL	PARTIAL	A2 B2 gate/raw/pwreal	PARTIAL	B web.log A2 persist.2 Q ee1	PARTIAL	B Q results nodes.tsv
+EE_HISTORY_RECALCULATION	FAIL	FAIL	A2 B2 gate/raw/pwreal	PARTIAL	B web.log A2 persist.2 Q ee1	PARTIAL	B Q results nodes.tsv
+EE_ONLINE_HISTORY_ISOLATION	PARTIAL	PARTIAL	A2 B2 gate/raw/pwreal	PARTIAL	B web.log A2 persist.2 Q ee1	PARTIAL	B Q results nodes.tsv
+EE_HISTORY_ATTRIBUTION	PARTIAL	PARTIAL	A2 B2 gate/raw/pwreal	PARTIAL	B web.log A2 persist.2 Q ee1	PARTIAL	B Q results nodes.tsv
+TDENGINE_RECOVERY	PARTIAL	PARTIAL	storage.tsv modes.tsv qCold chainB2	PARTIAL	technical/checks/q2.result technical/cold Q settled-result	PARTIAL	B Q A technical/remount.out
+CONTROL_ARCHIVE_RECONCILIATION	PARTIAL	PARTIAL	storage.tsv modes.tsv qCold chainB2	FAIL	Q recon fixed verify.log log/energy-manager-1	PASS	B Q results nodes.tsv
+CLI_FUNCTIONAL_ACCEPTANCE	PARTIAL	PARTIAL	A2 B2 gate/raw/pwreal	PARTIAL	technical/admin B web.log cli2	PARTIAL	technical/configcheck B Q
+WEB_REAL_BUSINESS_OPERATIONS	PARTIAL	PARTIAL	A2 B2 gate/raw/pwreal	PARTIAL	technical/admin B web.log cli2	PARTIAL	technical/configcheck B Q
+CONFIGURATION_PUBLISH	NOT_RUN	BLOCKED	A2 B2 gate/raw/pwreal	PASS_WITH_LIMITATIONS	technical/admin admin2 admin4 curve-match B cli2	PARTIAL	technical/configcheck B Q
+CONTROL_SAFETY	PARTIAL	PARTIAL	U full vol feedbackB2 feedbackQ2	PARTIAL	nodes.tsv technical/gates/controls	PARTIAL	technical/gates nodes.tsv issues.tsv
+AUTHORIZATION_ISOLATION	PARTIAL	PARTIAL	A2 B2 gate/raw/pwreal	PARTIAL	technical/admin B web.log cli2	PARTIAL	technical/configcheck B Q
+DATA_CONSISTENCY	PARTIAL	PARTIAL	nodes.tsv issues.tsv gate/raw/*Gold	PARTIAL	B A2 Q points.tsv summary	PARTIAL	technical/gates nodes.tsv issues.tsv
+FAULT_RECOVERY	PARTIAL	PARTIAL	nodes.tsv issues.tsv gate/raw/*Gold	PARTIAL	R technical/fault nodes.tsv	PARTIAL	technical/gates nodes.tsv issues.tsv
+GRACEFUL_SHUTDOWN	PARTIAL	PARTIAL	peaks.tsv shutdown.tsv	FAIL	Q recon fixed verify.log log/energy-manager-1	FAIL	technical/gates nodes.tsv issues.tsv
+OOM_EVENTS	PASS_WITH_LIMITATIONS	PASS_WITH_LIMITATIONS	peaks.tsv shutdown.tsv	PASS_WITH_LIMITATIONS	B A2 Q end-instances resource	PARTIAL	technical/gates nodes.tsv issues.tsv
+MEMORY_LEAK_CHECK	INCONCLUSIVE	INCONCLUSIVE	peaks.tsv shutdown.tsv	INCONCLUSIVE	B A2 Q guard	INCONCLUSIVE	technical/gates nodes.tsv issues.tsv
+DEFERRED_PERFORMANCE_ITEMS	DEFERRED	DEFERRED	nodes.tsv issues.tsv gate/raw/*Gold	DEFERRED	nodes.tsv technical/gates/perf	PARTIAL	technical/gates nodes.tsv issues.tsv
+REMAINING_PRODUCTION_DEFECTS	INCONCLUSIVE	INCONCLUSIVE	nodes.tsv issues.tsv gate/raw/*Gold	PARTIAL	issues.tsv technical/review/anchors.tsv nodes.tsv	PARTIAL	technical/gates nodes.tsv issues.tsv
+REMAINING_TEST_DEFECTS	INCONCLUSIVE	PARTIAL	nodes.tsv issues.tsv gate/raw/*Gold	PARTIAL	issues.tsv technical/review/anchors.tsv nodes.tsv	PARTIAL	technical/gates nodes.tsv issues.tsv
+REMAINING_FIXTURE_DEFECTS	PARTIAL	PARTIAL	nodes.tsv issues.tsv gate/raw/*Gold	PARTIAL	issues.tsv technical/review/anchors.tsv nodes.tsv	PARTIAL	technical/gates nodes.tsv issues.tsv
+ENVIRONMENT_BLOCKERS	BLOCKED	BLOCKED	nodes.tsv issues.tsv gate/raw/*Gold	BLOCKED	technical/gates/system live	BLOCKED	technical/gates nodes.tsv issues.tsv
+INT_GATE	BLOCKED	BLOCKED	nodes.tsv issues.tsv gate/raw/*Gold	BLOCKED	technical/gates/system live	BLOCKED	technical/gates nodes.tsv issues.tsv
+D12_GATE	BLOCKED	BLOCKED	nodes.tsv issues.tsv gate/raw/*Gold	BLOCKED	technical/gates/system live	BLOCKED	technical/gates nodes.tsv issues.tsv
+INDEPENDENT_APPROVAL	BLOCKED	BLOCKED	nodes.tsv issues.tsv gate/raw/*Gold	BLOCKED	technical/gates/system live	BLOCKED	technical/gates nodes.tsv issues.tsv
+FUNCTIONAL_READY	FAIL	FAIL	nodes.tsv issues.tsv gate/raw/*Gold	FAIL	technical/gates/progress system release Q verify.log	FAIL	technical/gates nodes.tsv issues.tsv
+SYSTEM_GATE	FAIL	FAIL	nodes.tsv issues.tsv gate/raw/*Gold	FAIL	technical/gates/progress system release Q verify.log	BLOCKED	technical/gates nodes.tsv issues.tsv
+RELEASE_GATE	FAIL	FAIL	nodes.tsv issues.tsv gate/raw/*Gold	FAIL	technical/gates/progress system release Q verify.log	BLOCKED	technical/gates nodes.tsv issues.tsv
+PRODUCTION_READY	FAIL	FAIL	nodes.tsv issues.tsv gate/raw/*Gold	FAIL	technical/gates/progress system release Q verify.log	FAIL	technical/gates nodes.tsv issues.tsv
+READY_FOR_PHASE_7	FAIL	FAIL	nodes.tsv issues.tsv gate/raw/*Gold	FAIL	technical/gates/progress system release Q verify.log	FAIL	technical/gates nodes.tsv issues.tsv
+SOURCE_DIFF_VERIFIED	-	PASS	versions.tsv fixes.tsv review.tsv	PASS	versions.tsv configs.tsv delta.txt	PASS	start.log technical/changes.diff
+TEST_COLLECTION	-	PASS	nodes.tsv issues.tsv gate/raw/*Gold	PASS	technical/gates/release strict collection	PASS	technical/gates nodes.tsv issues.tsv
+ENVIRONMENT_READY	-	BLOCKED	nodes.tsv issues.tsv gate/raw/*Gold	PARTIAL	issues.tsv technical/review/anchors.tsv nodes.tsv	PARTIAL	technical/gates nodes.tsv issues.tsv
+HOST_CLOCK_STABILITY	-	FAIL	clock.tsv *points.tsv *slots.tsv *duration.tsv	PASS	control.tar.gz B/A2/Q clock.json	PASS	control.tar.gz
+KAFKA_TOPIC_GENERATION	-	PARTIAL	persist negative topic epochs2 D/run.log	PARTIAL	technical/checks/epoch.log nodes.tsv	PARTIAL	technical/krun.log final/R final/S
+KAFKA_SAME_NAME_RECREATION	-	PASS_WITH_LIMITATIONS	persist negative topic epochs2 D/run.log	PASS_WITH_LIMITATIONS	technical/checks/epoch.log	PASS	technical/krun.log final/R final/S
+SINK_RELIABLE_DELIVERY	-	PARTIAL	sink_reconciliation.tsv N H M2 R	PARTIAL	R technical/fault nodes.tsv	PARTIAL	technical/fault final/R final/S nodes.tsv
+SINK_RECOVERY_APPROVAL	-	BLOCKED	sink_reconciliation.tsv N H M2 R	BLOCKED	issues.tsv 130-05	BLOCKED	technical/fault final/R final/S nodes.tsv
+SINK_RECOVERY_RESTART	-	BLOCKED	sink_reconciliation.tsv N H M2 R	PARTIAL	R technical/fault nodes.tsv	PARTIAL	technical/fault final/R final/S nodes.tsv
+PHYSICAL_MODEL_CORRECTNESS	-	PARTIAL	physical *physics.tsv	PASS_WITH_LIMITATIONS	physical.log review/signals*	PARTIAL	technical/model.log
+PHYSICAL_MODEL_LONG_RUN	-	PASS_WITH_LIMITATIONS	physical *physics.tsv	PASS	technical/checks/physical.log	PASS	technical/model.log
+OVERSPEED_PROTECTION	-	PASS	physical *physics.tsv	PASS	technical/checks/physical.log	PASS	technical/model.log
+THREE_TURBINE_GRID_AGGREGATION	-	PASS_WITH_LIMITATIONS	physical *physics.tsv	PASS	technical/checks/physical.log	PASS	technical/model.log
+COMMANDER_FEEDBACK	-	FAIL	U full vol feedbackB2 feedbackQ2	PARTIAL	B Q line chain web.log	PARTIAL	B Q results nodes.tsv
+COMMANDER_UNKNOWN_SETTLEMENT	-	PARTIAL	U full vol feedbackB2 feedbackQ2	PARTIAL	nodes.tsv technical/gates/controls	PARTIAL	B Q results nodes.tsv
+COMMANDER_CRASH_RECOVERY	-	PARTIAL	U full vol feedbackB2 feedbackQ2	PARTIAL	nodes.tsv technical/gates/controls	PARTIAL	B Q results nodes.tsv
+COMMANDER_VOLUME_REPLACEMENT	-	PARTIAL	U full vol feedbackB2 feedbackQ2	PARTIAL	nodes.tsv technical/gates/controls	PARTIAL	B Q results nodes.tsv
+EM_AVC_TRACKING	-	PARTIAL	tracking.tsv feedbackB2 feedbackQ2	PARTIAL	B Q agc*.review review/physical-*	PARTIAL	B Q results nodes.tsv
+EM_TARGET_RENEWAL	-	FAIL	tracking.tsv feedbackB2 feedbackQ2	PASS	B Q agc*.review feedback	PASS	B Q results nodes.tsv
+DCEMS_LICENSE	-	BLOCKED	probe28 engine vendor.log A2/run.log	BLOCKED	technical/checks/vendor-manifest A2/g1	BLOCKED	start.log A
+DCEMS_LOGIN	-	BLOCKED	probe28 engine vendor.log A2/run.log	BLOCKED	technical/checks/vendor-manifest A2/g1	BLOCKED	start.log A
+DCEMS_MANUAL_CONTROL	-	BLOCKED	probe28 engine vendor.log A2/run.log	BLOCKED	technical/checks/vendor-manifest A2/g1	BLOCKED	start.log A
+DCEMS_AUTOMATIC_CONTROL	-	BLOCKED	probe28 engine vendor.log A2/run.log	BLOCKED	technical/checks/vendor-manifest A2/g1	BLOCKED	start.log A
+DCEMS_CONTROL_FEEDBACK	-	BLOCKED	probe28 engine vendor.log A2/run.log	BLOCKED	technical/checks/vendor-manifest A2/g1	BLOCKED	start.log A
+EE_ONLINE	-	PARTIAL	A2 B2 gate/raw/pwreal	PARTIAL	B web.log A2 persist.2 Q ee1	PARTIAL	B Q results nodes.tsv
+EE_HISTORY_OPERATIONS	-	FAIL	A2 B2 gate/raw/pwreal	PARTIAL	B web.log A2 persist.2 Q ee1	PARTIAL	B Q results nodes.tsv
+TRACE_COMMAND_CORRELATION	-	PARTIAL	storage.tsv modes.tsv qCold chainB2	PARTIAL	B Q line chain web.log	PARTIAL	B Q results nodes.tsv
+TRACE_REALTIME_ARCHIVE	-	FAIL	storage.tsv modes.tsv qCold chainB2	FAIL	Q recon fixed verify.log log/energy-manager-1	FAIL	B Q results nodes.tsv
+TRACE_FINAL_RECONCILIATION	-	PARTIAL	storage.tsv modes.tsv qCold chainB2	FAIL	Q recon fixed verify.log log/energy-manager-1	FAIL	B Q results nodes.tsv
+STORAGE_RECOVERY	-	PARTIAL	storage.tsv modes.tsv qCold chainB2	PARTIAL	technical/checks/q2.result technical/cold Q settled-result	PARTIAL	B Q A technical/remount.out
+WEB_REAL_BACKEND	-	PARTIAL	A2 B2 gate/raw/pwreal	PASS_WITH_LIMITATIONS	technical/admin admin2 admin4 curve-match B cli2	PARTIAL	technical/configcheck B Q
+WEB_CONFIGURATION_PUBLISH	-	BLOCKED	A2 B2 gate/raw/pwreal	PASS_WITH_LIMITATIONS	technical/admin admin2 admin4 curve-match B cli2	PARTIAL	technical/configcheck B Q
+CLI_WEB_CONSISTENCY	-	PARTIAL	A2 B2 gate/raw/pwreal	PASS_WITH_LIMITATIONS	technical/admin admin2 admin4 curve-match B cli2	PARTIAL	technical/configcheck B Q
+RESOURCE_STABILITY	-	FAIL	peaks.tsv shutdown.tsv	PARTIAL	technical/checks/q2.result technical/cold Q settled-result	PARTIAL	technical/gates nodes.tsv issues.tsv
+E2E_GATE	-	BLOCKED	nodes.tsv issues.tsv gate/raw/*Gold	BLOCKED	technical/gates/system live	BLOCKED	technical/gates nodes.tsv issues.tsv
+NATIVE_LINUX_CLOCK_STABILITY				PASS	control.tar.gz B/A2/Q clock.json	PASS	control.tar.gz
+COLLECTOR_600S				FAIL	A2 Q summary duration points.tsv	FAIL	results control.tar.gz
+PHYSICAL_SIMULATION				PASS_WITH_LIMITATIONS	physical.log review/signals*	PARTIAL	B Q results nodes.tsv
+GRID_AGGREGATION				PASS	technical/checks/physical.log	PASS	technical/model.log
+COMMANDER_GATEWAY_FEEDBACK				BLOCKED	technical/checks/vendor-manifest A2/g1	BLOCKED	B Q results nodes.tsv
+KAFKA_GENERATION_SAFETY				PARTIAL	technical/checks/epoch.log nodes.tsv	PARTIAL	technical/krun.log final/R final/S
+KAFKA_CROSS_PROCESS_IDENTITY				PARTIAL	technical/checks/epoch.log nodes.tsv	PARTIAL	technical/krun.log final/R final/S
+SINK_RELIABLE_RECOVERY				PARTIAL	R technical/fault nodes.tsv	PARTIAL	technical/fault final/R final/S nodes.tsv
+SINK_FORMAL_RECOVERY				BLOCKED	issues.tsv 130-05	BLOCKED	technical/fault final/R final/S nodes.tsv
+STORAGE_REALTIME				FAIL	Q recon fixed verify.log log/energy-manager-1	FAIL	B Q A technical/remount.out
+STORAGE_DRAIN				PASS_WITH_LIMITATIONS	B A2 Q settled-result fixed	FAIL	B Q A technical/remount.out
+WEB_BUSINESS				PARTIAL	technical/admin B web.log cli2	PARTIAL	technical/configcheck B Q
+CLI_BUSINESS				PARTIAL	technical/admin B web.log cli2	PARTIAL	technical/configcheck B Q
+CONFIGURATION_PUBLICATION				PASS_WITH_LIMITATIONS	technical/admin admin2 admin4 curve-match B cli2	PARTIAL	technical/configcheck B Q
+TEST_ENVIRONMENT_CLEANUP				PASS	technical/review/finaldocker R S clean	PASS	cleanup.log
+CONTROL_ARCHIVE_COMPLETENESS						PASS	B Q results nodes.tsv

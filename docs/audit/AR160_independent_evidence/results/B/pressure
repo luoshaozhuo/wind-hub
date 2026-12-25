@@ -1,0 +1,4 @@
+relative_s operation txn_ms commit_ms throttle_delta cpu_us io_us host_io_us host_cpu_us
+-21.997 append 267.570 264.380 outside
+-3.987 append 374.940 373.233 0 20 340569 130387 781
+121.08 append 743.027 742.972 0 28 687846 433610 1813

@@ -1,0 +1,14 @@
+4300 4300 1689 5067
+Counter({'WTG_I104_SIM': 615, 'WTG_ADS_SIM': 615, 'BESS_SIM01': 614, 'GRID_SIM01': 614, 'PPC_SIM01': 614, 'PV_SIM01': 614, 'WTG_SIM01': 614})
+[((), 2611), ((('windhub-evaluation', 'business'), ('windhub-history', 'business'), ('windhub-history', 'protocol')), 1689)]
+('windhub-history', '0') 2412 0 2411
+('windhub-history', '2') 484 0 483
+('windhub-history', '1') 482 0 481
+('windhub-evaluation', '0') 1206 0 1205
+('windhub-evaluation', '2') 242 0 241
+('windhub-evaluation', '1') 241 0 240
+Traceback (most recent call last):
+  File "/tmp/ar160/rrecon.py", line 23, in <module>
+    assert all(sorted(got[b])==[('windhub-evaluation','business'),('windhub-history','business'),('windhub-history','protocol')] for b in src.values())
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError

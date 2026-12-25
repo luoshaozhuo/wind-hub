@@ -1,0 +1,9 @@
+28f7d436a164ad741936ba9bac7058eafc09b8b44969fb4b6a9f124001d2693b
+3b3bef15953336223c346fc0a81bac112276f3f4d730d2c3716467be136156ef
+off [] 0 {}
+basic ['plain', 'alarm'] 2 {'shutdown': 0, 'disconnected': 0}
+full ['plain', 'detail', 'alarm', 'after'] 4 {'shutdown': 0, 'disconnected': 0}
+incident ['plain', 'detail', 'alarm', 'after'] 4 {'full': 0, 'shutdown': 0, 'disconnected': 0}
+ar160-modes
+ar160-modes
+ar160-modes-net

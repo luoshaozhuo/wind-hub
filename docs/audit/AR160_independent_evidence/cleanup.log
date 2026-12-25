@@ -1,0 +1,15 @@
+Fri Dec 25 14:18:23 UTC 2026
+644 /tmp/ar160/technical/removed
+CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES
+NETWORK ID     NAME      DRIVER    SCOPE
+b72c32d3a691   bridge    bridge    local
+23cc83738851   host      host      local
+16f82895d499   none      null      local
+DRIVER    VOLUME NAME
+ar160fh-private.tgz: OK
+ar160fm2-private.tgz: OK
+ar160fn-private.tgz: OK
+r-private.tgz: OK
+r2-private.tgz: OK
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/nvme0n1p7  410G   46G  343G  12% /

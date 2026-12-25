@@ -1,0 +1,47 @@
+......F                                                                  [100%]
+=================================== FAILURES ===================================
+__________ test_cancel_queued_status_does_not_wait_for_unsent_request __________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x79118438b5f0>
+
+    @pytest.mark.asyncio
+    async def test_cancel_queued_status_does_not_wait_for_unsent_request(monkeypatch) -> None:
+        import threading
+        from concurrent.futures import ThreadPoolExecutor
+
+        runtime = object.__new__(SinkRuntime)
+        runtime.plan = Mock(config_hash="old")
+        parent, peer = multiprocessing.Pipe()
+        child = _Child("reliable", multiprocessing.current_process(), parent, "old")
+        loop = asyncio.get_running_loop()
+        run = loop.run_in_executor
+        occupied = threading.Event()
+        queued = asyncio.Event()
+        with parent, peer, ThreadPoolExecutor(max_workers=1) as pool:
+            blocker = pool.submit(occupied.wait, 5)
+
+            def queue(executor, func, *args):
+                queued.set()
+                return run(pool, func, *args)
+
+            with monkeypatch.context() as patch:
+                patch.setattr(loop, "run_in_executor", queue)
+                first = asyncio.create_task(runtime._call(child, "STATUS"))
+                try:
+                    await asyncio.wait_for(queued.wait(), 1)
+                    first.cancel()
+                    with pytest.raises(asyncio.CancelledError):
+                        await first
+                finally:
+                    occupied.set()
+            blocker.result(timeout=1)
+            await run(pool, lambda: None)
+            assert not peer.poll()
+>           assert not child.uncertain_request_id
+E           AssertionError: assert not '7deb98c7367d4e1cb034252101b45abd'
+E            +  where '7deb98c7367d4e1cb034252101b45abd' = _Child(role='reliable', process=<_MainProcess name='MainProcess' parent=None started>, connection=<multiprocessing.con...367d4e1cb034252101b45abd', reader=None, pending_command='STATUS', pending_new_hash='', status={}, metrics={}, error='').uncertain_request_id
+
+tests/sink_service/test_shutdown_reconciliation.py:183: AssertionError
+=========================== short test summary info ============================
+FAILED tests/sink_service/test_shutdown_reconciliation.py::test_cancel_queued_status_does_not_wait_for_unsent_request
+1 failed, 6 passed in 0.28s

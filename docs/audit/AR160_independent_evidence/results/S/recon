@@ -1,0 +1,9 @@
+3446 3446 3446 10338
+Counter({'WTG_I104_SIM': 493, 'WTG_ADS_SIM': 493, 'BESS_SIM01': 492, 'GRID_SIM01': 492, 'PPC_SIM01': 492, 'PV_SIM01': 492, 'WTG_SIM01': 492})
+[((('windhub-evaluation', 'business'), ('windhub-history', 'business'), ('windhub-history', 'protocol')), 3446)]
+('windhub-evaluation', '1') 492 0 491
+('windhub-evaluation', '0') 2461 0 2460
+('windhub-evaluation', '2') 493 0 492
+('windhub-history', '0') 4922 0 4921
+('windhub-history', '1') 984 0 983
+('windhub-history', '2') 986 0 985

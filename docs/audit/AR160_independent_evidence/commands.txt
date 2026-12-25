@@ -1,0 +1,8 @@
+本轮在仓库根激活 source ai_shared/agent_config/activate-env.sh。D=/tmp/ar160，technical 对应 technical.tar.zst 解包目录。环境文件、私有冷备、TLS 密钥和外部二进制依赖不随包发布。脚本是执行记录，复跑需要重建隔离实例和配置副本。
+基线 git ls-remote、git show、sha256sum、docker context 见 start.log。差异 git diff 9788fb61a 6e9edea86 与 git diff 6e9edea86 183e7f3f3 -- src tests 分见 technical/changes.diff 和 fixes.diff。
+python3 scripts/dev.py env；env --frontend 无对应参数，改用 env 和 node、npm 单独检查。
+定向、反例与实库用例见根目录 red、green、ipc-red、ipc-green、target、expanded、sql、modes 的日志和已有返回码。初次失败未替换。
+业务操作 bash $D/scene ar160b B em，Q 和 A 使用 ar160q Q qworld、ar160a A a2world，脚本及各场命令返回码见分卷和 technical/scripts。业务脚本独立运行。R/S 与故障场见 fault、fault2、ftrial、rfault、sfault 相关记录。最终 B 见 scripts/blast 与 final/second。scene 退出0表示采集流程结束，内层 recon、trace、web 需单独判读。
+门禁 bash $D/recheck、bash $D/finalgate、bash $D/run-gates、bash $D/aux。原命令及退出见 technical/gates/progress、aux、各 rc 和 technical/ui/status。第一次候选门禁见 technical/first-gates。SIGTERM 定向 3 次分别通过。额外 python -m mypy --strict src 加 git diff --name-only 9788fb61a 183e7f3f3 -- tests 去重的 Python 文件。首次重复参数错误保留。
+串行脚本 major、controlrun、remount、finalextra、ordercmp、perf，见 major.log。前端、Safety、Kafka 及物理模型见 parallel、d2parallel。性能矩阵和追加场并行部分见报告。容量单独重跑见 capacity-repeat。门禁节点以 pytest XML 为准，缺清单的错误独立统计。
+技术包中原始日志保留，外部 TSV 展示副本用 LF、尾部空字段写成双引号，ipc-red.log 展示副本去行尾空白。完整性核验见报告。

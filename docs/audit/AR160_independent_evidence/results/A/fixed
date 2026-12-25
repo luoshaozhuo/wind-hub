@@ -1,0 +1,9 @@
+fixed window 326462 {'1': 224725, '2': 36368, '0': 65369}
+fixed stop 326462 {'1': 224725, '2': 36368, '0': 65369}
+fixed drain 326462 {'1': 224725, '2': 36368, '0': 65369}
+fixed restart 326462 {'1': 224725, '2': 36368, '0': 65369}
+window missing 626 newer 0 conflicts 0 partitions Counter({'1': 423, '0': 132, '2': 71})
+stop missing 0 newer 24534 conflicts see-recon partitions Counter()
+drain missing 0 newer 24537 conflicts see-recon partitions Counter()
+settled2 missing 0 newer 24537 conflicts 0 partitions Counter()
+restart missing 0 newer 24537 conflicts 0 partitions Counter()

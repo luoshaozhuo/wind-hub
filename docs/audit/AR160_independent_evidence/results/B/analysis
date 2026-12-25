@@ -1,0 +1,13 @@
+LINEAGE Counter({(): 270})
+agc2.review 0 True [[1500, 15, 16, 0, 5932.4854375, 50, 1398.3585200000002], [2250, 15, 15, 0, 5770.073541666667, 50, 2156.488165], [1200, 15, 15, 0, 5923.826841666667, 50, 1196.77317]]
+agc1.review 0 True [[1500, 15, 16, 0, 3720.22412890625, 50, 1403.0507625], [2250, 15, 15, 0, 5536.704516666667, 50, 2230.2624475000002], [1200, 15, 15, 0, 5094.736566666667, 50, 1270.28109]]
+GUARD_PEAK_MIB 1063.375
+COUNTS
+window .k b"END 340996 {TopicPartition(topic='control_trace', partition=0): 53695, TopicPartition(topic='control_trace', partition=1): 20643, TopicPartition(topic='control_trace', partition=2): 266658}"
+window .te b'END 1798198267736757565 460570'
+stop .k b"END 368685 {TopicPartition(topic='control_trace', partition=0): 57932, TopicPartition(topic='control_trace', partition=1): 22254, TopicPartition(topic='control_trace', partition=2): 288499}"
+stop .te b'END 1798198321280706218 499083'
+drain .k b"END 368685 {TopicPartition(topic='control_trace', partition=0): 57932, TopicPartition(topic='control_trace', partition=1): 22254, TopicPartition(topic='control_trace', partition=2): 288499}"
+drain .te b'END 1798198321280706218 499083'
+restart .k b"END 368685 {TopicPartition(topic='control_trace', partition=0): 57932, TopicPartition(topic='control_trace', partition=1): 22254, TopicPartition(topic='control_trace', partition=2): 288499}"
+restart .te b'END 1798198321280706218 499083'

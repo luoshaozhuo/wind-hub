@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "/home/luo/wind-hub/docs/audit/AR160_independent_evidence/sql.py", line 7, in <module>
+    db=connect()
+       ^^^^^^^^^
+  File "/home/luo/wind-hub/docs/audit/AR160_independent_evidence/sql.py", line 6, in connect
+    return taosws.connect(f'taosws://root:{pw}@127.0.0.1:{sys.argv[1]}')
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_taosws.ConnectionError: [0xE001] Internal error: `WebSocket internal error: IO error: Connection refused (os error 111)`

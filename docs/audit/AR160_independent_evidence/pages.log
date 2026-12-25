@@ -1,0 +1,12 @@
+B partition sampled_pages max_lag write_p50_ms write_max_ms commit_p50_ms commit_max_ms
+B 0 68 16.0 81.71 140.85 0.39 5.52
+B 1 68 6.0 88.07 180.32 0.41 7.66
+B 2 68 94.0 86.5 392.06 0.39 20.02
+A partition sampled_pages max_lag write_p50_ms write_max_ms commit_p50_ms commit_max_ms
+A 0 67 20.0 96.18 194.71 0.39 12.43
+A 1 67 62.0 29.26 171.75 0.37 7.94
+A 2 67 12.0 38.27 194.71 0.37 5.87
+Q partition sampled_pages max_lag write_p50_ms write_max_ms commit_p50_ms commit_max_ms
+Q 0 68 83.0 32.64 283.32 0.37 76.22
+Q 1 68 95.0 29.08 195.2 0.41 43.82
+Q 2 68 247.0 34.65 195.2 0.39 9.85

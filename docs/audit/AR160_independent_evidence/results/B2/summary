@@ -1,0 +1,9 @@
+BESS_SIM01 - 5983 5983 5981 19 0 0 568.321 5 0
+GRID_SIM01 - 5983 5983 5981 19 0 0 568.979 5 0
+PPC_SIM01 - 5983 5983 5981 19 0 0 569.468 5 0
+PV_SIM01 - 5983 5983 5981 19 0 0 569.781 5 0
+WTG_ADS_SIM - 5983 5983 5981 19 0 0 575.253 5 0
+WTG_I104_SIM - 5983 5983 5981 19 0 0 570.224 5 0
+WTG_SIM01 - 5983 5983 5981 19 0 0 572.605 5 0
+points 195 bad 92 source 41881 targets [((('windhub-evaluation', 'business'), ('windhub-history', 'business'), ('windhub-history', 'protocol')), 41881)]
+mistimed 0

@@ -1,0 +1,12 @@
+select 0 0.0014318619996629423
+select 0 0.0012952209999639308
+Traceback (most recent call last):
+  File "/home/luo/wind-hub/docs/audit/AR160_independent_evidence/sql.py", line 30, in <module>
+    try:print(trace.append(m,Lease(),batch).item_status[:2])
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/luo/wind-hub/src/storage_service/infrastructure/adapters/outbound/control_trace.py", line 204, in append
+    db.execute(sql)
+  File "/home/luo/wind-hub/docs/audit/AR160_independent_evidence/sql.py", line 21, in execute
+    t=time.monotonic();n=db.execute(q);print('insert',len(q.encode()),n,time.monotonic()-t,flush=True)
+                         ^^^^^^^^^^^^^
+_taosws.QueryError: [0x2617] Internal error: `Invalid identifier name: invalid table name`
