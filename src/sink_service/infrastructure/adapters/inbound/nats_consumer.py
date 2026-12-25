@@ -14,6 +14,7 @@ from nats.aio.client import Client
 from nats.aio.msg import Msg
 from nats.aio.subscription import Subscription
 
+from contracts import acquisition_frame as frame
 from contracts.sample_batch import SampleBatch
 from core.infrastructure.control_archive import timing_sink
 from sink_service.application.delivery_point import DeliveryPoint
@@ -33,19 +34,24 @@ class NatsRealtimeIngress:
         max_samples: int,
         max_bytes: int,
         identities: Mapping[str, tuple[str, str]],
+        layouts: dict[str, frame.Layout] | None = None,
+        tasks: dict[str, str] | None = None,
     ) -> None:
         self._servers = servers
         self._subject_prefix = subject_prefix.rstrip(".")
         self._max_samples = max_samples
         self._max_bytes = max_bytes
         self._identities = dict(identities)
+        self._layouts = layouts or {}
+        self._tasks = tasks or {}
+        self._latest: dict[str, datetime] = {}
         self._client: Client | None = None
         self._subscriptions: dict[tuple[str, str], Subscription] = {}
         self._engines: dict[str, RealtimeEngine] = {}
         self._routes: dict[tuple[str, str], dict[str, RealtimeEngine]] = {}
-        self._target_cache: OrderedDict[tuple[str, str, str, str], tuple[RealtimeEngine, ...]] = (
-            OrderedDict()
-        )
+        self._target_cache: OrderedDict[
+            tuple[str, str, str, str, str], tuple[RealtimeEngine, ...]
+        ] = OrderedDict()
         self._lock = asyncio.Lock()
         self.last_error = ""
         self.received_batches_total = 0
@@ -126,13 +132,29 @@ class NatsRealtimeIngress:
         """Decode one source batch, then route only matching measurement points."""
         received_ns = time.time_ns()
         try:
-            batch = SampleBatch.decode(
-                msg.data,
-                mode="realtime",
-                subject=msg.subject,
-                max_samples=self._max_samples,
-                max_bytes=self._max_bytes,
-            )
+            if self._layouts:
+                layout = self._layouts.get(msg.subject)
+                if layout is None:
+                    return
+                batch = frame.decode(
+                    msg.subject,
+                    msg.data,
+                    layout,
+                    mode="realtime",
+                    max_samples=self._max_samples,
+                    max_bytes=self._max_bytes,
+                )
+                if msg.subject in self._latest and batch.sample_time <= self._latest[msg.subject]:
+                    return
+                self._latest[msg.subject] = batch.sample_time
+            else:
+                batch = SampleBatch.decode(
+                    msg.data,
+                    mode="realtime",
+                    subject=msg.subject,
+                    max_samples=self._max_samples,
+                    max_bytes=self._max_bytes,
+                )
         except (ValueError, UnicodeError) as exc:
             self.last_error = str(exc)
             self.rejected_batches_total += 1
@@ -166,6 +188,7 @@ class NatsRealtimeIngress:
             identity = (
                 batch.wind_farm_id,
                 batch.collector_id,
+                batch.task_id,
                 batch.device_id,
                 item.point_id,
             )
@@ -173,7 +196,8 @@ class NatsRealtimeIngress:
             if targets is None:
                 targets = tuple(
                     engine
-                    for engine in routes.values()
+                    for key, engine in routes.items()
+                    if not self._tasks.get(key) or self._tasks[key] == batch.task_id
                     if engine.accepts(batch.device_id, item.point_id)
                 )
                 if len(self._target_cache) >= cache_limit:

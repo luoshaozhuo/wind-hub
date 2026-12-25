@@ -61,7 +61,8 @@ const choices = computed(() =>
     (t) =>
       !t.startsWith('serv_energy_manager') ||
       nativeDraft.value?.version === '2.1.0' ||
-      nativeDraft.value?.version === '2.3.0',
+      nativeDraft.value?.version === '2.3.0' ||
+      nativeDraft.value?.version === '2.4.0',
   ),
 )
 const selected = ref<Table>()
@@ -164,6 +165,12 @@ const fieldOptions = computed(() => {
     fields['serv_collector.id'] = [...new Set(deliveryPairs.value.map((p) => p.collector))]
     fields['dev_group.group'] = collectorGroups.value
     fields['inst_sink.id'] = outputChoices.value
+    if (editingVersion.value?.version === '2.4.0')
+      fields['task_collector.id'] = deliveryPairs.value
+        .filter(
+          (p) => p.collector === form.value.collector_id && p.group === form.value.device_group,
+        )
+        .map((p) => p.id)
   }
   return fields
 })
@@ -186,6 +193,11 @@ const relationshipIssue = computed(() => {
     ) {
       return '请选择已有采集任务的采集服务和设备分组。'
     }
+    if (
+      editingVersion.value?.version === '2.4.0' &&
+      !fieldOptions.value['task_collector.id']?.includes(form.value.collector_task_id ?? '')
+    )
+      return '请选择与采集服务和设备分组对应的来源任务。'
     if (!form.value.delivery_mode) return '请先选择传输模式。'
     if (!outputChoices.value.length) return '当前风场没有与传输模式匹配的输出目标。'
     if (form.value.sink_id && !outputChoices.value.includes(form.value.sink_id))
@@ -228,10 +240,21 @@ const titles = computed(() => {
     readonly string[] | undefined
   if (dictionary) return dictionary.flatMap((name) => cols.value.filter((c) => c.name === name))
   const taskColumns: Partial<Record<Table, string[]>> = {
-    task_collector: ['id', 'collector_id', 'device_group', 'point_group', 'interval_ms', 'enabled'],
+    task_collector: [
+      'id',
+      'model_id',
+      'retired',
+      'collector_id',
+      'device_group',
+      'point_group',
+      'interval_ms',
+      'enabled',
+    ],
     task_delivery: [
       'id',
       'sink_service_id',
+      'collector_task_id',
+      'retired',
       'collector_id',
       'device_group',
       'point_group',
@@ -1074,7 +1097,7 @@ async function remove(row: Row) {
       </p>
       <NativeConfigFields
         :table="editingTable"
-        :columns="editingCols"
+        :columns="editingCols.filter((c) => c.name !== 'point_snapshot')"
         :presets="guided"
         v-model:values="form"
         :options="fieldOptions"
@@ -1083,6 +1106,13 @@ async function remove(row: Row) {
         :editing="!!current && editingTable !== 'pt_point'"
         :locked="[
           'farm_id',
+          ...(current &&
+          editingVersion?.version === '2.4.0' &&
+          (editingTable === 'task_collector' || editingTable === 'task_delivery')
+            ? editingCols
+                .filter((c) => !['enabled', 'description', 'retired'].includes(c.name))
+                .map((c) => c.name)
+            : []),
           ...(editingTable === 'inst_device' ? ['protocol'] : []),
           ...(editingTable === 'task_delivery' && !form.collector_id ? ['device_group'] : []),
           ...(guided && editingTable === 'inst_broker' ? ['type'] : []),

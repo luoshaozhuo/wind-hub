@@ -53,10 +53,10 @@ def test_restore_post_replace_verification_failure_rolls_back(
     target = str(migrated_seed.resolve())
     real_check = backup_module._check_db
 
-    def flaky_check(path: Path) -> None:
+    def flaky_check(path: Path) -> str:
         if str(path.resolve()) == target:
             raise ValueError("injected post-replace verification failure")
-        real_check(path)
+        return real_check(path)
 
     monkeypatch.setattr(backup_module, "_check_db", flaky_check)
     with pytest.raises(ValueError, match="injected"):

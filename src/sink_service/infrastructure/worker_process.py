@@ -101,7 +101,11 @@ class SinkDataWorker:
                 raise ValueError("Reliable Sink target does not exist")
             points: dict[str, frozenset[str]] = {}
             for device in devices.values():
-                if device.group != task.device_group or not device.enabled:
+                if (
+                    device.group != task.device_group
+                    or not device.enabled
+                    or (task.model_id and device.model_id != task.model_id)
+                ):
                     continue
                 table = tables.get(device.point_table_name)
                 if table is None:
@@ -126,6 +130,7 @@ class SinkDataWorker:
                 delivery=task,
                 target=target,
                 points_by_device=points,
+                layouts=task.layouts(dto),
                 archive=archive,
             )
             shared = pooled.get(task.sink_id)

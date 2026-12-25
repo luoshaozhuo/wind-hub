@@ -7,6 +7,7 @@ from contracts import energy_evaluator_config_pb2 as ee
 from core.configuration.iec104_history import historical_point_readable
 from core.configuration.semantic_identity import device_config_identity, point_table_identity
 from core.domain.kafka_wire import ParsedWideEnvelope, WideDataLevel, parse_wide_envelope
+from core.domain.ordered_record import PREFIX, OrderedRecord
 from core.infrastructure.runtime_config import (
     CurrentRuntimeConfig,
     RuntimeBootstrap,
@@ -24,6 +25,7 @@ class DeviceSource:
     table_id: str
     device_type: str
     points: dict[str, tuple[str, str]]
+    delivery_id: str = ""
 
 
 def bind_source(
@@ -40,7 +42,9 @@ def bind_source(
     tables = {table.table_name: table for table in collector.point_tables}
     result = {}
     for device in collector.devices:
-        if device.group != group:
+        if device.group != group or (
+            device.device_id not in source.device_ids and any(t.model_id for t in collector.tasks)
+        ):
             continue
         if device.farm_id != farm or device.device_id in result:
             raise ValueError("设备身份冲突")
@@ -49,6 +53,7 @@ def bind_source(
             t.id
             for t in collector.tasks
             if t.device_group == group
+            and (not t.model_id or t.model_id == device.model_id)
             and t.collector_id == collector.service.service_id
             and t.effective_enabled
         )
@@ -66,6 +71,7 @@ def bind_source(
             point_table_identity(table),
             device.device_type,
             points,
+            source.delivery_id,
         )
     if sorted(result) != sorted(source.device_ids) or {d.table_id for d in result.values()} != set(
         source.point_table_ids
@@ -111,6 +117,11 @@ async def resolve_sources(
             sources[delivery.id] = bind_source(
                 cfg.farm_id, descriptor[delivery.id], collectors[cid], delivery.device_group
             )
+            if delivery.collector_task_id and any(
+                binding.tasks != frozenset({delivery.collector_task_id})
+                for binding in sources[delivery.id].values()
+            ):
+                raise ValueError("评价设备未绑定指定采集任务")
     if active != sources.keys():
         raise ValueError("任务缺少分发源")
     return sources
@@ -120,7 +131,18 @@ def decode_business(
     farm: str, devices: dict[str, DeviceSource], key: bytes, raw: bytes
 ) -> ParsedWideEnvelope:
     """仅接受绑定设备的完整业务值记录，时间保持原始微秒精度。"""
-    row = parse_wide_envelope(raw)
+    if raw.startswith(PREFIX):
+        ordered = OrderedRecord.decode(raw)
+        binding = devices.get(ordered.identity.device_id)
+        if (
+            binding is None
+            or binding.delivery_id != ordered.delivery
+            or binding.device_config_id != ordered.identity.device_config_id
+        ):
+            raise ValueError("历史分发绑定不匹配")
+        row = ordered.business(binding.points, binding.table_id, binding.device_type)
+    else:
+        row = parse_wide_envelope(raw)
     identity = row.identity
     device = devices.get(identity.device_id)
     if (

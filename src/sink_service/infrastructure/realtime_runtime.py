@@ -160,7 +160,15 @@ class CurrentSinkRealtime:
         settings = self._plan.service_settings
         self._ingress = NatsRealtimeIngress(
             servers=[f"nats://{self._plan.broker_address}"],
-            subject_prefix=str(settings["realtime_subject"]),
+            subject_prefix=str(
+                settings["reliable_subject"]
+                if any(d.collector_task_id for d in enabled)
+                else settings["realtime_subject"]
+            ),
+            layouts={
+                k: v for d in enabled if d.mode == "realtime" for k, v in d.layouts(dto).items()
+            },
+            tasks={d.delivery_id: d.collector_task_id for d in enabled if d.mode == "realtime"},
             max_samples=int(settings["max_samples_per_batch"]),
             max_bytes=int(settings["max_batch_bytes"]),
             identities=identities,
@@ -175,10 +183,16 @@ class CurrentSinkRealtime:
         self._unsettled_targets: set[str] = set()
         self._build(enabled, identities)
 
-    def _allowed(self, device_group: str, point_group: str) -> dict[str, frozenset[str]]:
+    def _allowed(
+        self, device_group: str, point_group: str, model_id: str = ""
+    ) -> dict[str, frozenset[str]]:
         allowed: dict[str, frozenset[str]] = {}
         for device in self._devices.values():
-            if device.group != device_group or not device.enabled:
+            if (
+                device.group != device_group
+                or not device.enabled
+                or (model_id and device.model_id != model_id)
+            ):
                 continue
             table = self._tables.get(device.point_table_name)
             if table is None or table.protocol != device.protocol:
@@ -289,7 +303,7 @@ class CurrentSinkRealtime:
                 if delivery.sink_id != target_id:
                     continue
                 for device_id, point_ids in self._allowed(
-                    delivery.device_group, delivery.point_group
+                    delivery.device_group, delivery.point_group, delivery.model_id
                 ).items():
                     source_points.update(
                         (self._plan.farm_id, delivery.collector_id, device_id, point_id)
@@ -373,7 +387,7 @@ class CurrentSinkRealtime:
         for delivery in deliveries:
             if delivery.mode != "realtime":
                 continue
-            allowed = self._allowed(delivery.device_group, delivery.point_group)
+            allowed = self._allowed(delivery.device_group, delivery.point_group, delivery.model_id)
             tables = {}
             for device_id, names in allowed.items():
                 # Gateway 按目标变量排他，允许同一源点分发到不同变量。

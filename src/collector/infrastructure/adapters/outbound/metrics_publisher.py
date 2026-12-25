@@ -36,7 +36,7 @@ class CollectorMetricsPublisher:
         if not servers or not collector_id:
             raise ValueError("metrics transport requires servers and collector identity")
         self._servers = list(servers)
-        if delivery_mode not in {"realtime", "reliable"}:
+        if delivery_mode not in {"realtime", "reliable", "unified"}:
             raise ValueError("unknown Collector metrics delivery mode")
         self._delivery_mode = delivery_mode
         self._collector_id = validate_subject_token(collector_id)

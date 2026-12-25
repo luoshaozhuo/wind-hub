@@ -77,6 +77,13 @@ def _validate_point_identity(db: sqlite3.Connection) -> None:
 
 def _validate_cross_resource_contracts(db: sqlite3.Connection) -> None:
     """Reject resource graphs that satisfy FKs but violate service boundaries."""
+    from configuration_service.infrastructure.persistence.task_revision import validate_bindings
+
+    compiled = any(
+        row[1] == "collector_task_id" for row in db.execute("PRAGMA table_info(task_delivery)")
+    )
+    if compiled:
+        validate_bindings(db)
     validate_infrastructure(db)
     validate_sink_ownership(db)
     checks = (
@@ -129,8 +136,12 @@ def _validate_cross_resource_contracts(db: sqlite3.Connection) -> None:
             """,
         ),
         (
-            "Delivery mode must match source Collector mode",
-            """
+            "Delivery must match source Collector binding",
+            """SELECT t.id FROM task_delivery t LEFT JOIN task_collector c
+               ON c.id=t.collector_task_id AND c.collector_id=t.collector_id
+               AND c.device_group=t.device_group WHERE c.id IS NULL LIMIT 1"""
+            if compiled
+            else """
             SELECT t.id FROM task_delivery t
             JOIN serv_collector c ON c.id=t.collector_id
             WHERE t.delivery_mode<>c.delivery_mode LIMIT 1
@@ -261,6 +272,12 @@ def transact(
                 if any(name in values and values[name] != value for name, value in keys.items()):
                     raise ValueError("CREATE resource key conflicts with record fields")
                 values = {**values, **keys}
+                if "point_snapshot" in columns and table == "task_collector":
+                    from configuration_service.infrastructure.persistence.task_revision import (
+                        snapshot,
+                    )
+
+                    values["point_snapshot"] = snapshot(db, str(values["model_id"]))
                 names = sorted(values)
                 columns_sql = ", ".join(_quote(name) for name in names)
                 placeholders = ", ".join("?" for _ in names)

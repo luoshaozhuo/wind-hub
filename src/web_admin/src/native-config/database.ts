@@ -23,7 +23,8 @@ import template10 from './template-1.0.0.sql?raw'
 import template21 from './template-2.1.0.sql?raw'
 
 import template23 from './template-2.3.0.sql?raw'
-export type Version = '1.0.0' | '2.1.0' | '2.3.0'
+import taskSchema from './template-2.4.0.sql?raw'
+export type Version = '1.0.0' | '2.1.0' | '2.3.0' | '2.4.0'
 export type Row = Record<string, Value>
 export type Input = Record<string, string | null>
 export type Column = {
@@ -96,10 +97,11 @@ const schema = (db: Database) =>
   )
 function versionOf(db: Database): Version {
   const value = query(db, 'SELECT version FROM meta_db_version')
+  if (same(value, [['2.4.0']])) return '2.4.0'
   if (same(value, [['2.3.0']])) return '2.3.0'
   if (same(value, [['2.1.0']])) return '2.1.0'
   if (same(value, [['1.0.0']])) return '1.0.0'
-  throw Error('此文件不是受支持的 WindHub 配置库（1.0.0 / 2.1.0 / 2.3.0）。')
+  throw Error('此文件不是受支持的 WindHub 配置库（1.0.0 / 2.1.0 / 2.3.0 / 2.4.0）。')
 }
 function basicIntegrity(db: Database) {
   if (hasInventory(db) && query(db, 'SELECT 1 FROM infrastructure_conflict LIMIT 1').length)
@@ -369,11 +371,13 @@ export async function openConfig(bytes: Uint8Array<ArrayBuffer>) {
     const version = versionOf(db)
     const actual = schema(db)
     const candidates =
-      version === '2.3.0'
-        ? [template23]
-        : version === '2.1.0'
-          ? [template21Pull, template21]
-          : [template10]
+      version === '2.4.0'
+        ? [template23 + '\n' + taskSchema]
+        : version === '2.3.0'
+          ? [template23]
+          : version === '2.1.0'
+            ? [template21Pull, template21]
+            : [template10]
     const recognized = candidates.some((ddl) => {
       const template = new Database()
       try {
@@ -617,6 +621,19 @@ function keyWhere(cols: Column[], input: Input) {
 }
 function updateRow(db: Database, table: Table, input: Input, current?: Input) {
   const cols = tableColumns(db, table)
+  if (table === 'task_collector' && cols.some((c) => c.name === 'point_snapshot')) {
+    input = { ...input }
+    delete input.point_snapshot
+    if (!current) {
+      const pinned = query(
+        db,
+        'SELECT hex(point_snapshot) FROM task_collector WHERE model_id=? AND NOT retired LIMIT 1',
+        [input.model_id ?? null],
+      )[0]?.[0]
+      if (!pinned) throw Error('当前型号尚无冻结点表，请先通过配置服务发布采集定义。')
+      input.point_snapshot = String(pinned)
+    }
+  }
   let chosen = cols.filter(
     (c) =>
       Object.prototype.hasOwnProperty.call(input, c.name) &&
@@ -750,11 +767,16 @@ export async function getDeliveryCollectorPairs(file: Snapshot, farm: string) {
   return withDb(file, (db) =>
     query(
       db,
-      'SELECT DISTINCT t.collector_id, t.device_group FROM task_collector t ' +
+      'SELECT DISTINCT t.collector_id, t.device_group,t.id FROM task_collector t ' +
         'JOIN serv_collector c ON c.id=t.collector_id WHERE c.farm_id=? ' +
+        (file.version === '2.4.0' ? 'AND NOT t.retired ' : '') +
         'ORDER BY t.collector_id, t.device_group',
       [farm],
-    ).map(([collector, group]) => ({ collector: String(collector), group: String(group) })),
+    ).map(([collector, group, id]) => ({
+      collector: String(collector),
+      group: String(group),
+      id: String(id),
+    })),
   )
 }
 export function getDeliveryOutputs(file: Snapshot, farm: string) {
@@ -1198,7 +1220,7 @@ serv_energy_manager_point task_gateway pt_member task_commander
   .trim()
   .split(/\s+/)
 export async function previewDatabase(file: Snapshot) {
-  if (file.version === '2.3.0') return file
+  if (file.version === '2.3.0' || file.version === '2.4.0') return file
   if (file.version !== '2.1.0') throw Error('预览初始化需要 2.1.0 或 2.3.0 部署库。')
   return withDb(file, async (source) => {
     source.run('PRAGMA query_only=ON')

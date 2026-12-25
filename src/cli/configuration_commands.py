@@ -288,7 +288,7 @@ def database_export(
                             if part != "header":
                                 raise ValueError("first export frame must be header")
                             declared = chunk.header
-                            if declared.schema_version != "2.3.0":
+                            if declared.schema_version not in {"2.3.0", "2.4.0"}:
                                 raise ValueError("unexpected exported SQLite schema version")
                         elif part == "data":
                             size += len(chunk.data)
@@ -343,12 +343,20 @@ def database_restore(
         stream.seek(0)
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
 
+    import sqlite3
+    from contextlib import closing
+
+    with closing(sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        version = db.execute("SELECT version FROM meta_db_version").fetchone()[0]
+    if version not in {"2.3.0", "2.4.0"}:
+        raise ValueError("不支持的配置版本")
+
     async def chunks() -> AsyncIterator[config_pb.DatabaseChunk]:
         yield config_pb.DatabaseChunk(
             header=config_pb.DatabaseFileHeader(
                 total_size_bytes=size,
                 sha256_hex=digest,
-                schema_version="2.3.0",
+                schema_version=version,
             )
         )
         with source.open("rb") as stream:
@@ -362,7 +370,7 @@ def database_restore(
         ) as channel:
             stub = config_rpc.ConfigurationServiceStub(channel)
             result = await stub.RestoreDatabase(chunks(), timeout=180, metadata=_admin_metadata())
-            if not result.restored or result.schema_version != "2.3.0":
+            if not result.restored or result.schema_version != version:
                 raise ValueError("Configuration did not confirm successful restore")
             _output(result)
 

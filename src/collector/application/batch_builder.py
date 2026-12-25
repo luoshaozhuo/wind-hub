@@ -5,8 +5,9 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime
 from typing import Literal
-from uuid import uuid4
 
+from contracts import acquisition_frame as frame
+from contracts.ordered_values import micros
 from contracts.sample_batch import SampleBatch, SampleItem, validate_subject_token
 from core.application import ProtocolSample
 
@@ -23,6 +24,7 @@ class BatchBuilder:
         max_staleness_ms: int,
         max_samples_per_batch: int,
         max_batch_bytes: int,
+        confirmed_tasks: frozenset[str] | None = None,
     ) -> None:
         if delivery not in {"realtime", "reliable"}:
             raise ValueError("unsupported delivery mode")
@@ -33,6 +35,7 @@ class BatchBuilder:
         self._site_id = validate_subject_token(site_id)
         self.collector_id = validate_subject_token(collector_id)
         self._delivery = delivery
+        self._confirmed_tasks = confirmed_tasks
         self._staleness = max_staleness_ms
         self._max_samples = max_samples_per_batch
         self._max_bytes = max_batch_bytes
@@ -51,10 +54,10 @@ class BatchBuilder:
     def update_site(self, site_id: str) -> None:
         self._site_id = validate_subject_token(site_id)
 
-    def _item(self, sample: ProtocolSample, sample_time: datetime) -> SampleItem:
+    def _item(self, sample: ProtocolSample, sample_time: datetime, evidence: str) -> SampleItem:
         return SampleItem(
             point_id=sample.point_id,
-            sample_id=uuid4().hex,
+            sample_id=evidence,
             value=sample.value,
             quality=sample.quality.value,
             sample_time=sample_time,
@@ -75,7 +78,11 @@ class BatchBuilder:
         samples: tuple[SampleItem, ...],
     ) -> SampleBatch:
         return SampleBatch(
-            batch_id=uuid4().hex,
+            batch_id=(
+                samples[0].sample_id.rsplit(".", 1)[0]
+                if self._delivery == "reliable"
+                else samples[0].sample_id
+            ),
             mode=self._delivery,
             wind_farm_id=self._site_id,
             collector_id=self.collector_id,
@@ -113,15 +120,24 @@ class BatchBuilder:
             raise ValueError("immutable point_table_id required")
         if not expected_point_ids or len(set(expected_point_ids)) != len(expected_point_ids):
             raise ValueError("complete physical PointTable point set required")
-        if any(sample.point_id not in expected_point_ids for sample in samples):
+        expected = set(expected_point_ids)
+        if any(sample.point_id not in expected for sample in samples):
             raise ValueError("acquired point is not in the immutable PointTable")
-        by_point = {sample.point_id: self._item(sample, sample_time) for sample in samples}
+        route = frame.subject(self._site_id, self.collector_id, task_id, device_id)
+        key = frame.origin(route, micros(sample_time))
+        if self._confirmed_tasks is not None:
+            expected_point_ids = tuple(sorted(expected, key=str.encode))
+        evidence_ids = {name: f"{key}.{i}" for i, name in enumerate(expected_point_ids)}
+        by_point = {
+            sample.point_id: self._item(sample, sample_time, evidence_ids[sample.point_id])
+            for sample in samples
+        }
         if self._delivery == "reliable":
             for point_id in expected_point_ids:
                 if point_id not in by_point:
                     by_point[point_id] = SampleItem(
                         point_id=point_id,
-                        sample_id=uuid4().hex,
+                        sample_id=evidence_ids[point_id],
                         value=None,
                         quality="not_collected",
                         sample_time=sample_time,
@@ -132,6 +148,23 @@ class BatchBuilder:
         batches: list[SampleBatch] = []
         if self._delivery == "reliable" and len(items) > self._max_samples:
             raise ValueError("reliable full device sample exceeds max_samples")
+        if self._confirmed_tasks is not None:
+            candidate = self._batch(
+                device_id,
+                task_id,
+                device_type,
+                point_table_id,
+                device_config_id,
+                sample_time,
+                items,
+            )
+            candidate._frame = frame.encode(
+                candidate,
+                max_samples=self._max_samples,
+                max_bytes=self._max_bytes,
+                ttl=self._staleness,
+            )
+            return [candidate]
         start = 0
         while start < len(items):
             count = min(self._max_samples, len(items) - start)

@@ -82,7 +82,11 @@ watch(
 const endpointInfo = computed(() =>
   endpoints.find((item) => item.key && item.key === endpoint.value),
 )
-const evaluationAvailable = computed(() => props.native && nativeDraft.value?.version === '2.3.0')
+const evaluationAvailable = computed(
+  () =>
+    props.native &&
+    (nativeDraft.value?.version === '2.3.0' || nativeDraft.value?.version === '2.4.0'),
+)
 const drawerOpen = computed({
   get: () => !!(endpoint.value || props.task),
   set: (isOpen: boolean) => {

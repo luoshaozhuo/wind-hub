@@ -12,7 +12,7 @@ import re
 from datetime import UTC, datetime
 from typing import Literal, NoReturn
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
 
 DeliveryMode = Literal["realtime", "reliable"]
 DEFAULT_MAX_SAMPLES_PER_BATCH = 500
@@ -136,6 +136,7 @@ class SampleBatch(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
+    _frame: bytes = PrivateAttr(default=b"")
     schema_version: Literal[4] = 4
     batch_id: str
     mode: DeliveryMode

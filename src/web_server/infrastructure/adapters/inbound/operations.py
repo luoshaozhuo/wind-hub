@@ -90,12 +90,22 @@ def lineage(r: Request, farm_id: str) -> dict[str, Any]:
             "WHERE c.farm_id=?",
             (farm_id,),
         ):
+            if "retired" in tuple(task.keys()) and task["retired"]:
+                continue
             names = []
+            linked = "model_id" in tuple(task.keys())
+            clause = (
+                "d.collector_task_id=? AND NOT d.retired"
+                if linked
+                else "d.collector_id=? AND d.device_group=? AND d.point_group=?"
+            )
             for delivery in db.execute(
                 "SELECT d.*,s.target_type,s.enabled AS active FROM "
                 "task_delivery d JOIN inst_sink s "
-                "ON s.id=d.sink_id WHERE d.collector_id=? AND d.device_group=? AND d.point_group=?",
-                (task["collector_id"], task["device_group"], task["point_group"]),
+                "ON s.id=d.sink_id WHERE " + clause,
+                (task["id"],)
+                if linked
+                else (task["collector_id"], task["device_group"], task["point_group"]),
             ):
                 ident = delivery["sink_id"]
                 names.append(ident)
@@ -116,6 +126,7 @@ def lineage(r: Request, farm_id: str) -> dict[str, Any]:
             tasks.append(
                 {
                     "task_id": task["id"],
+                    "model_id": task["model_id"] if linked else None,
                     "device": "",
                     "device_group": task["device_group"],
                     "point_group": task["point_group"],

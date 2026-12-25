@@ -1606,6 +1606,8 @@ class RuntimeCollectorTask(_message.Message):
     INTERVAL_MS_FIELD_NUMBER: _builtins.int
     ENABLED_FIELD_NUMBER: _builtins.int
     EFFECTIVE_ENABLED_FIELD_NUMBER: _builtins.int
+    MODEL_ID_FIELD_NUMBER: _builtins.int
+    REQUIRES_ACK_FIELD_NUMBER: _builtins.int
     id: _builtins.str
     collector_id: _builtins.str
     device_group: _builtins.str
@@ -1613,6 +1615,8 @@ class RuntimeCollectorTask(_message.Message):
     interval_ms: _builtins.int
     enabled: _builtins.bool
     effective_enabled: _builtins.bool
+    model_id: _builtins.str
+    requires_ack: _builtins.bool
     def __init__(
         self,
         *,
@@ -1623,10 +1627,12 @@ class RuntimeCollectorTask(_message.Message):
         interval_ms: _builtins.int = ...,
         enabled: _builtins.bool = ...,
         effective_enabled: _builtins.bool = ...,
+        model_id: _builtins.str = ...,
+        requires_ack: _builtins.bool = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["collector_id", b"collector_id", "device_group", b"device_group", "effective_enabled", b"effective_enabled", "enabled", b"enabled", "id", b"id", "interval_ms", b"interval_ms", "point_group", b"point_group"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["collector_id", b"collector_id", "device_group", b"device_group", "effective_enabled", b"effective_enabled", "enabled", b"enabled", "id", b"id", "interval_ms", b"interval_ms", "model_id", b"model_id", "point_group", b"point_group", "requires_ack", b"requires_ack"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -1647,6 +1653,10 @@ class RuntimeDeliveryTask(_message.Message):
     ENABLED_FIELD_NUMBER: _builtins.int
     EFFECTIVE_ENABLED_FIELD_NUMBER: _builtins.int
     DELIVERY_PARAMETERS_FIELD_NUMBER: _builtins.int
+    COLLECTOR_TASK_ID_FIELD_NUMBER: _builtins.int
+    MODEL_ID_FIELD_NUMBER: _builtins.int
+    SOURCE_POINT_GROUP_FIELD_NUMBER: _builtins.int
+    SOURCE_REQUIRES_ACK_FIELD_NUMBER: _builtins.int
     id: _builtins.str
     sink_service_id: _builtins.str
     collector_id: _builtins.str
@@ -1657,6 +1667,10 @@ class RuntimeDeliveryTask(_message.Message):
     delivery_mode: _builtins.str
     enabled: _builtins.bool
     effective_enabled: _builtins.bool
+    collector_task_id: _builtins.str
+    model_id: _builtins.str
+    source_point_group: _builtins.str
+    source_requires_ack: _builtins.bool
     @_builtins.property
     def delivery_parameters(self) -> _containers.RepeatedCompositeFieldContainer[Global___ScalarField]: ...
     def __init__(
@@ -1673,10 +1687,14 @@ class RuntimeDeliveryTask(_message.Message):
         enabled: _builtins.bool = ...,
         effective_enabled: _builtins.bool = ...,
         delivery_parameters: _abc.Iterable[Global___ScalarField] | None = ...,
+        collector_task_id: _builtins.str = ...,
+        model_id: _builtins.str = ...,
+        source_point_group: _builtins.str = ...,
+        source_requires_ack: _builtins.bool = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["collector_id", b"collector_id", "data_level", b"data_level", "delivery_mode", b"delivery_mode", "delivery_parameters", b"delivery_parameters", "device_group", b"device_group", "effective_enabled", b"effective_enabled", "enabled", b"enabled", "id", b"id", "point_group", b"point_group", "sink_id", b"sink_id", "sink_service_id", b"sink_service_id"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["collector_id", b"collector_id", "collector_task_id", b"collector_task_id", "data_level", b"data_level", "delivery_mode", b"delivery_mode", "delivery_parameters", b"delivery_parameters", "device_group", b"device_group", "effective_enabled", b"effective_enabled", "enabled", b"enabled", "id", b"id", "model_id", b"model_id", "point_group", b"point_group", "sink_id", b"sink_id", "sink_service_id", b"sink_service_id", "source_point_group", b"source_point_group", "source_requires_ack", b"source_requires_ack"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 

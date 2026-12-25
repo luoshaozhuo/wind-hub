@@ -15,6 +15,9 @@ import pytest
 from nats.aio.client import Client
 from nats.js.api import ConsumerConfig, DiscardPolicy, StorageType
 
+from contracts.ordered_values import micros
+from contracts.sample_batch import SampleBatch
+from core.domain.ordered_record import OrderedRecord
 from sink_service.domain.value_objects.outcome import BatchOutcome
 from sink_service.infrastructure.adapters.inbound.reliable_message import BoundedPull
 from tests.sink_service.kafka.kafka_producer_fake import build_producer_env
@@ -67,7 +70,9 @@ async def test_one_device_one_submit_partial_confirmations(engine):
     writer.assert_awaited_once()
     records = writer.await_args.args[0]
     assert len(records) == 3
-    assert all(f"window-{i}".encode() in record for i, record in enumerate(records))
+    assert [OrderedRecord.decode(record).at for record in records] == [
+        micros(SampleBatch.decode(msg.data, mode="reliable").sample_time) for msg in messages
+    ]
     assert [item.ack.await_count for item in messages] == [1, 0, 1]
     messages[1].retry.assert_awaited_once_with(delay=0.25)
     assert engine.acknowledged_batches_total == 2 and engine.retry_total == 1
@@ -312,11 +317,11 @@ async def test_full_window_jetstream_to_producer_confirmation(engine, nats_servi
                         pytest.fail("Kafka window ended before confirmations")
                     await asyncio.sleep(0.005)
             ids = [
-                json.loads(record)["batch_id"]
+                OrderedRecord.decode(record).at
                 for builder, _, _ in env["producer"].submissions
                 for _, record in builder.records
             ]
-            assert ids == [f"source-{i}" for i in range(1024)]
+            assert ids == [micros(source.sample_time) - (1024 - i) * 1000 for i in range(1024)]
             before = await js.consumer_info(name, "window")
             assert before.num_ack_pending == 1024 and before.ack_floor.stream_seq == 0
         finally:

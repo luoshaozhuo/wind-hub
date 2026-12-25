@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import NoReturn, Protocol
 
 from core.domain.kafka_wire import WideIdentity, parse_wide_envelope
+from core.domain.ordered_record import PREFIX, OrderedRecord
 from storage_service.application.config import TypeMapping
 from storage_service.application.ingestion_contract import (
     ConfigHistoryUnavailableError,
@@ -126,7 +127,11 @@ class WideIngestionService:
         )
 
     async def _resolve(self, source: KafkaRecord) -> _Validated:
-        parsed = parse_wide_envelope(source.value)
+        parsed = (
+            OrderedRecord.decode(source.value)
+            if source.value.startswith(PREFIX)
+            else parse_wide_envelope(source.value)
+        )
         identity = parsed.identity
         if identity.wind_farm_id not in self._allowed_wind_farms:
             raise ValueError("Kafka wind farm is not authorized for Storage")
@@ -144,6 +149,12 @@ class WideIngestionService:
                 raise
             schema = await self._resolver.resolve_wide_schema(
                 identity, type_mapping=self._mapping, max_row_bytes=self._max_row_bytes
+            )
+        if isinstance(parsed, OrderedRecord):
+            row = WideRecord.from_ordered(parsed, schema.point_ids)
+            bind_wide_row(row, schema)
+            return _Validated(
+                source, parsed.record_id, row, schema, self._resolver.wide_device_type(identity)
             )
         if parsed.point_table_id != schema.point_table_id:
             raise ValueError("Kafka point_table_id differs from immutable schema")

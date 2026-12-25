@@ -212,7 +212,7 @@ async def test_ingress_routes_single_and_multi_delivery_fanout() -> None:
     await ingress._on_message(other)
     assert len(wide.offers) == 2
     assert len(narrow.offers) == 1
-    cached = ingress._target_cache[(FARM, COLLECTOR, "WT002", "active_power")]
+    cached = ingress._target_cache[(FARM, COLLECTOR, "task-1", "WT002", "active_power")]
     assert cached == (wide,)
 
     # A single-Delivery registration still resolves through the same cache.
@@ -221,7 +221,7 @@ async def test_ingress_routes_single_and_multi_delivery_fanout() -> None:
     _register(solo, only)
     await solo._on_message(_batch_msg("s-3"))
     assert len(only.offers) == 1
-    assert solo._target_cache[(FARM, COLLECTOR, "WT001", "active_power")] == (only,)
+    assert solo._target_cache[(FARM, COLLECTOR, "task-1", "WT001", "active_power")] == (only,)
 
 
 async def test_ingress_filters_source_device_and_point_and_negative_caches() -> None:
@@ -237,7 +237,7 @@ async def test_ingress_filters_source_device_and_point_and_negative_caches() -> 
     # before the point cache and must not fabricate a negative record.
     await ingress._on_message(_batch_msg("foreign", farm="farm-b"))
     assert engine.offers == []
-    foreign_key = ("farm-b", COLLECTOR, "WT001", "active_power")
+    foreign_key = ("farm-b", COLLECTOR, "task-1", "WT001", "active_power")
     assert foreign_key not in ingress._target_cache
 
     # Rejected device identity is negative-cached: while the topology is
@@ -245,7 +245,7 @@ async def test_ingress_filters_source_device_and_point_and_negative_caches() -> 
     # re-evaluating every engine.
     await ingress._on_message(_batch_msg("other-device", device="WT009"))
     assert engine.offers == []
-    assert ingress._target_cache[(FARM, COLLECTOR, "WT009", "active_power")] == ()
+    assert ingress._target_cache[(FARM, COLLECTOR, "task-1", "WT009", "active_power")] == ()
     await ingress._on_message(_batch_msg("other-device-repeat", device="WT009"))
     assert engine.offers == []
 
@@ -265,7 +265,7 @@ async def test_ingress_filters_source_device_and_point_and_negative_caches() -> 
     point_filtered = _batch_msg("bad-point", device="WT001", point="wind_speed")
     await ingress._on_message(point_filtered)
     assert len(engine.offers) == 1
-    assert ingress._target_cache[(FARM, COLLECTOR, "WT001", "wind_speed")] == ()
+    assert ingress._target_cache[(FARM, COLLECTOR, "task-1", "WT001", "wind_speed")] == ()
 
 
 async def test_target_cache_evicts_oldest_identity_at_lru_capacity() -> None:
@@ -279,7 +279,7 @@ async def test_target_cache_evicts_oldest_identity_at_lru_capacity() -> None:
     for index in range(limit):
         await ingress._on_message(_batch_msg(f"cap-{index}", device=f"WT{index:05d}"))
     assert len(ingress._target_cache) == limit
-    oldest_key = (FARM, COLLECTOR, "WT00000", "active_power")
+    oldest_key = (FARM, COLLECTOR, "task-1", "WT00000", "active_power")
     assert ingress._target_cache[oldest_key] == (engine,)
 
     # The (limit+1)th distinct identity evicts only the oldest FIFO entry;
@@ -288,7 +288,7 @@ async def test_target_cache_evicts_oldest_identity_at_lru_capacity() -> None:
     await ingress._on_message(_batch_msg("cap-overflow", device=overflow_device))
     assert len(ingress._target_cache) == limit
     assert oldest_key not in ingress._target_cache
-    overflow_key = (FARM, COLLECTOR, overflow_device, "active_power")
+    overflow_key = (FARM, COLLECTOR, "task-1", overflow_device, "active_power")
     assert ingress._target_cache[overflow_key] == (engine,)
     assert len(engine.offers) == limit + 1
 
@@ -304,7 +304,7 @@ async def test_cache_has_no_stale_routes_after_remove_and_hot_update() -> None:
     _register(ingress, wide)
     await ingress._on_message(_batch_msg("before", device="WT009"))
     assert len(wide.offers) == 1
-    assert (FARM, COLLECTOR, "WT009", "active_power") in ingress._target_cache
+    assert (FARM, COLLECTOR, "task-1", "WT009", "active_power") in ingress._target_cache
 
     # Production removal path must invalidate every cached route decision and
     # tear the source subscription down once the last engine leaves.

@@ -16,6 +16,7 @@ from nats.aio.client import Client
 from collector.application.acquisition import event_timing, read_timing
 from collector.application.batch_builder import BatchBuilder
 from collector.application.telemetry import CollectorTelemetry
+from contracts import acquisition_frame as frame
 from contracts.sample_batch import (
     DEFAULT_MAX_BATCH_BYTES,
     DEFAULT_MAX_SAMPLES_PER_BATCH,
@@ -87,6 +88,7 @@ class CollectorPublisher:
         max_batch_bytes: int = DEFAULT_MAX_BATCH_BYTES,
         enqueue_timeout_s: float = 2.0,
         telemetry: CollectorTelemetry | None = None,
+        confirmed_tasks: frozenset[str] | None = None,
     ) -> None:
         if delivery not in {"realtime", "reliable"}:
             raise ValueError("unsupported delivery mode")
@@ -104,12 +106,14 @@ class CollectorPublisher:
         self._delivery: Literal["realtime", "reliable"] = (
             "realtime" if delivery == "realtime" else "reliable"
         )
+        self._confirmed_tasks = confirmed_tasks
         self._telemetry = telemetry
         self._closing = False
         self._builder = BatchBuilder(
             site_id=site_id,
             collector_id=collector_id,
             delivery=self._delivery,
+            confirmed_tasks=confirmed_tasks,
             max_staleness_ms=max_staleness_ms,
             max_samples_per_batch=max_samples_per_batch,
             max_batch_bytes=max_batch_bytes,
@@ -189,7 +193,14 @@ class CollectorPublisher:
             pending.append(self._active_batch)
         for batch in {item.batch_id: item for item in pending}.values():
             try:
-                batch.encode(max_samples=max_samples_per_batch, max_bytes=max_batch_bytes)
+                if batch._frame:
+                    if (
+                        len(batch.samples) > max_samples_per_batch
+                        or len(batch._frame) > max_batch_bytes
+                    ):
+                        raise ValueError("待发送帧超出新配置")
+                else:
+                    batch.encode(max_samples=max_samples_per_batch, max_bytes=max_batch_bytes)
             except ValueError as exc:
                 raise RestartRequiredError(
                     "pending immutable batch exceeds new transport limits"
@@ -354,16 +365,27 @@ class CollectorPublisher:
         )
         return self._connection
 
+    def _needs_ack(self, batch: SampleBatch) -> bool:
+        if self._confirmed_tasks is None:
+            return self._delivery == "reliable"
+        return batch.task_id in self._confirmed_tasks
+
     async def _send(self, batch: SampleBatch) -> None:
         connection = await self._connect()
-        payload = batch.encode(max_samples=self._max_samples, max_bytes=self._max_bytes)
-        subject = batch.subject()
+        payload = batch._frame or batch.encode(
+            max_samples=self._max_samples, max_bytes=self._max_bytes
+        )
+        subject = (
+            frame.subject(batch.wind_farm_id, batch.collector_id, batch.task_id, batch.device_id)
+            if batch._frame
+            else batch.subject()
+        )
         self.attempted += 1
         self.attempted_samples += len(batch.samples)
         if self._telemetry is not None:
             self._telemetry.increment("collector.publisher.attempted")
             self._telemetry.increment("collector.publisher.samples_attempted", len(batch.samples))
-        if self._delivery == "realtime":
+        if not self._needs_ack(batch):
             sent_ns = time.time_ns()
             await connection.publish(subject, payload)
             if self._timing and self._timing.farm == batch.wind_farm_id:
@@ -449,11 +471,12 @@ class CollectorPublisher:
             # One source acquisition event remains one transport batch (or
             # capacity-limited fragments). Stamp once at first send attempt;
             # JetStream retries preserve exactly this identity and timestamp.
-            batch = batch.model_copy(update={"publish_time": datetime.now(UTC)})
+            if not batch._frame:
+                batch = batch.model_copy(update={"publish_time": datetime.now(UTC)})
             try:
                 delay = 0.2
                 while True:
-                    if self._delivery == "realtime":
+                    if not self._needs_ack(batch) and not batch._frame:
                         now = datetime.now(UTC)
                         if all(
                             (now - sample.sample_time).total_seconds() * 1000
@@ -502,7 +525,7 @@ class CollectorPublisher:
                             if self._telemetry is not None:
                                 self._telemetry.increment("collector.publisher.connection_failed")
                         logger.warning("Batch publication not confirmed: %s", exc)
-                        if self._delivery == "realtime":
+                        if not self._needs_ack(batch):
                             self.dropped += 1
                             if self._telemetry is not None:
                                 self._telemetry.increment("collector.publisher.dropped")

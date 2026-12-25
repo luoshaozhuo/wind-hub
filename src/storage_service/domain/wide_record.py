@@ -12,6 +12,7 @@ from core.domain.kafka_wire import (
     decode_value,
     parse_wide_envelope,
 )
+from core.domain.ordered_record import OrderedRecord
 from storage_service.domain.quality_bitmap import pack_quality_bitmap
 
 
@@ -25,6 +26,24 @@ class WideRecord:
     point_ids: tuple[str, ...]
     values: tuple[int | float | bool | str | None, ...]
     quality_bitmap: bytes
+
+    @classmethod
+    def from_ordered(cls, record: OrderedRecord, ordered: tuple[str, ...]) -> WideRecord:
+        """按归档点表绑定整行，不创建逐点字典。"""
+        if not ordered or any(a >= b for a, b in zip(ordered, ordered[1:], strict=False)):
+            raise ValueError("物理列顺序无效")
+        values, qualities = record.values(len(ordered))
+        h = record.identity
+        return cls(
+            h.wind_farm_id,
+            h.device_config_id,
+            h.device_id,
+            h.data_level,
+            record.at,
+            ordered,
+            tuple(v.hex() if isinstance(v, bytes) else v for v in values),
+            pack_quality_bitmap([QUALITY_BITS[q] for q in qualities]),
+        )
 
     @classmethod
     def from_kafka_json(cls, raw: bytes, *, physical_points: Sequence[str]) -> WideRecord:

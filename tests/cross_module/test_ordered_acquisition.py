@@ -1,0 +1,150 @@
+"""配置副本、真实 NATS 双消费、Kafka 编解码和 Storage 绑定。"""
+
+import sqlite3
+from contextlib import closing
+from datetime import UTC, datetime
+from pathlib import Path
+from uuid import uuid4
+
+import nats
+import pytest
+
+from collector.infrastructure.adapters.outbound.publisher import CollectorPublisher
+from collector.infrastructure.runtime_config import collector_plan
+from configuration_service.infrastructure.persistence.backup import _check_db
+from configuration_service.infrastructure.persistence.sqlite_repository import ConfigurationReader
+from contracts import acquisition_frame as frame
+from contracts import configuration_pb2 as pb
+from contracts.ordered_values import decode_values, encode_values, micros
+from core.application import ProtocolSample
+from core.domain.ordered_record import OrderedRecord
+from core.infrastructure.runtime_config import CurrentRuntimeConfig
+from scripts.deployment.compile_tasks import compile_copy
+from sink_service.infrastructure.worker_process import SinkDataWorker
+from storage_service.domain.wide_record import WideRecord
+
+pytestmark = [pytest.mark.cross_module, pytest.mark.functional]
+
+
+@pytest.fixture
+def config(tmp_path: Path) -> Path:
+    target = tmp_path / "instance.sqlite3"
+    compile_copy(Path("deploy/windhub_configuration.sqlite3"), target)
+    return target
+
+
+def test_immutable_definitions(config: Path) -> None:
+    assert _check_db(config) == "2.4.0"
+    with closing(sqlite3.connect(config)) as db:
+        assert db.execute("SELECT count(*) FROM task_collector WHERE enabled").fetchone() == (5,)
+        assert db.execute("SELECT count(*) FROM task_delivery WHERE enabled").fetchone() == (11,)
+        for sql in (
+            "UPDATE task_collector SET interval_ms=17",
+            "DELETE FROM task_delivery",
+            "UPDATE task_collector SET point_snapshot=x'11'",
+            "UPDATE task_delivery SET data_level='raw'",
+        ):
+            with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+                db.execute(sql)
+        assert not db.execute("PRAGMA foreign_key_check").fetchall()
+
+
+def test_typed_vectors() -> None:
+    values = (True, None, -(2**63), 2**64 - 1, 0.25, "风", b"\x00")
+    quality = ("good", "not_collected", "uncertain", "good", "bad", "good", "good")
+    payload = encode_values(values, quality)
+    assert decode_values(payload, len(values)) == (values, quality)
+    for invalid in (payload[:-1], payload + b"x", payload[:6] + b"\xff" + payload[7:]):
+        with pytest.raises(ValueError):
+            decode_values(invalid, len(values))
+    with pytest.raises(ValueError):
+        encode_values([1], ["not_collected"])
+    assert len(encode_values([2.0] * 500, ["good"] * 500)) == 4505
+
+
+@pytest.mark.asyncio
+@pytest.mark.real_service
+@pytest.mark.parametrize("nonempty", [False, True])
+async def test_single_publish_dual_consumers(
+    nonempty: bool, nats_service: str, config: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("WIND_HUB_SINK_SEMANTICS_DIR", str(tmp_path / "pins"))
+    reader = ConfigurationReader(config)
+    c = reader.get_runtime_config(pb.SERVICE_COLLECTOR, "collector-reliable")
+    s = reader.get_runtime_config(pb.SERVICE_SINK, "sink-main")
+    assert c.config_hash == s.config_hash
+    plan = collector_plan(c)
+    source = CurrentRuntimeConfig(config_hash=s.config_hash, config=s)
+    history = SinkDataWorker(source, "reliable")
+    live = SinkDataWorker(source, "realtime")._realtime
+    assert live
+    selected = next(p for p in plan.devices if str(p.device.device_id) == "WTG_SIM01")
+    device = str(selected.device.device_id)
+    farm = c.collector.farm.farm_id
+    route = frame.subject(farm, c.service_id, selected.task_id, device)
+    runtime = next(r for r in history._reliable.values() if route in r._selector["layouts"])
+    layout = runtime._selector["layouts"][route]
+    assert layout == live._ingress._layouts[route]
+    client = await nats.connect(nats_service)
+    js = client.jetstream()
+    stream = "AR161_" + uuid4().hex
+    await js.add_stream(name=stream, subjects=[route])
+    pub = CollectorPublisher(
+        servers=[nats_service],
+        site_id=farm,
+        collector_id=c.service_id,
+        delivery="reliable",
+        confirmed_tasks=frozenset(t.id for t in c.collector.tasks if t.requires_ack),
+    )
+    try:
+        sub = await client.subscribe(route)
+        await client.flush()
+        await pub.start()
+        stamp = datetime.now(UTC)
+        name = "sim_active_power__wtg_sim"
+        sample = ProtocolSample(name, 23.0, stamp, receive_time=stamp, raw_payload=b"abc")
+        await pub.publish(
+            device,
+            (sample,) if nonempty else (),
+            device_type=selected.device_type,
+            point_table_id=selected.point_table_id,
+            task_id=selected.task_id,
+            device_config_id=selected.device_config_id,
+            sample_time=stamp,
+            expected_point_ids=tuple(selected.point_table.points),
+        )
+        await pub.stop()
+        msg = await sub.next_msg(timeout=2)
+        assert pub.pubacked == 1 and (await js.stream_info(stream)).state.messages == 1
+        stored = await js.get_msg(stream, seq=1)
+        assert stored.data == msg.data
+        assert b"sample_id" not in msg.data and layout.names[0].encode() not in msg.data
+        await live._ingress._on_message(msg)
+        await live._ingress._on_message(msg)
+        assert live._ingress.received_batches_total == 1
+        batch = frame.decode(
+            route, msg.data, layout, mode="reliable", max_samples=500, max_bytes=1048576
+        )
+        assert batch.sample_time == stamp
+        assert sum(p.quality == "not_collected" for p in batch.samples) == len(layout.names) - int(
+            nonempty
+        )
+        (encoded,) = await runtime._encode_kafka_wide(batch, batch.samples)
+        record = OrderedRecord.decode(encoded)
+        row = WideRecord.from_ordered(record, layout.names)
+        assert row.sample_time_us == micros(stamp)
+        if nonempty:
+            idx = layout.names.index(name)
+            assert row.values[idx] == 23.0
+            assert batch.samples[idx].raw_payload_hex == b"abc".hex()
+        else:
+            assert not any(row.quality_bitmap)
+            assert row.values == (None,) * len(layout.names)
+        with pytest.raises(ValueError):
+            frame.decode(
+                route + "bad", msg.data, layout, mode="reliable", max_samples=500, max_bytes=1048576
+            )
+    finally:
+        await pub.stop()
+        await js.delete_stream(stream)
+        await client.close()

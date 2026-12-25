@@ -289,7 +289,7 @@ describe('authorable native SQLite', () => {
       await write('pt_group', { group: 'qa_delivery_points' })
       await write('task_delivery', { ...delivery, point_group: 'qa_delivery_points' })
       expect(await getDeliveryCollectorPairs(file, 'qa_farm')).toEqual([
-        { collector: 'qa_collector', group: 'qa_devices' },
+        { id: 'qa_collect', collector: 'qa_collector', group: 'qa_devices' },
       ])
       expect(await getDeliveryCollectorPairs(file, 'other_farm')).toEqual([])
       await expect(

@@ -1,4 +1,4 @@
-"""Strict frozen Kafka JSON v3 complete-device producer contract."""
+"""按任务冻结的物理点序生成 Kafka 完整设备记录。"""
 
 from __future__ import annotations
 
@@ -10,6 +10,9 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import cast
 
+from contracts.ordered_values import Scalar, micros
+from core.domain.kafka_wire import WideDataLevel, WideIdentity
+from core.domain.ordered_record import ordered_payload
 from sink_service.application.delivery_point import DeliveryCycle
 
 _QUALITY = {"not_collected", "good", "bad", "uncertain"}
@@ -88,6 +91,7 @@ def encode_kafka_wide(
     device_config_id: str,
     physical_points: tuple[str, ...],
     point_types: Mapping[str, str],
+    delivery_id: str | None = None,
 ) -> bytes:
     """One immutable device-cycle record; always retain original point IDs."""
     batch = cycle.batch
@@ -112,6 +116,34 @@ def encode_kafka_wide(
         raise ValueError("Kafka point set incomplete or duplicated")
     if any(item.sample_time != batch.sample_time for item in items):
         raise ValueError("Kafka source samples have inconsistent timestamps")
+    if delivery_id is not None:
+        if not delivery_id.strip():
+            raise ValueError("缺少分发任务")
+        ordered: list[Scalar] = []
+        qualities: list[str] = []
+        for name in sorted(physical_points, key=str.encode):
+            item = by_point[name]
+            projected = cycle.values[name]
+            scalar = projected.value
+            if projected.binary != (data_level == "raw"):
+                raise ValueError("原始负载与数据等级冲突")
+            if projected.binary:
+                ordered.append(None if scalar is None else bytes.fromhex(cast(str, scalar)))
+            else:
+                tag, checked = _typed_value(scalar, point_types[name])
+                ordered.append(cast(float, checked) if tag == "f64" else scalar)
+            qualities.append(item.quality)
+        return ordered_payload(
+            WideIdentity(
+                batch.wind_farm_id, device_config_id, batch.device_id, WideDataLevel(data_level)
+            ),
+            delivery_id,
+            batch.collector_id,
+            batch.task_id,
+            micros(batch.sample_time),
+            ordered,
+            qualities,
+        )
     points: list[dict[str, object]] = []
     for point_id in sorted(physical_points, key=lambda name: name.encode()):
         sample = by_point[point_id]

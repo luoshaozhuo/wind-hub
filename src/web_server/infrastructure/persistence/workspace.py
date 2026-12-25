@@ -266,6 +266,10 @@ def apply_change(
         for k, v in values.items()
     }
     if action == "create":
+        if kind == "task_collector" and "point_snapshot" in types:
+            from configuration_service.offline import task_snapshot
+
+            data["point_snapshot"] = task_snapshot(db, str(data["model_id"]))
         insert(db, kind, key | data)
         return
     where = " AND ".join(f"{quote(k)} IS ?" for k in key)

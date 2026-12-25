@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
@@ -10,6 +9,8 @@ import pytest
 
 from contracts import configuration_pb2 as pb
 from contracts.sample_batch import SampleBatch, SampleItem
+from core.domain.ordered_record import OrderedRecord
+from sink_service.domain.value_objects.delivery_definition import DeliveryDefinition
 from sink_service.infrastructure.reliable_runtime import (
     CurrentReliableDeliveryRuntime,
     _historical_readable_points,
@@ -82,8 +83,11 @@ def _runtime(table: pb.RuntimePointTable) -> CurrentReliableDeliveryRuntime:
     binding = SimpleNamespace(device=device, point_table=table)
     runtime = object.__new__(CurrentReliableDeliveryRuntime)
     runtime._archive = SimpleNamespace(load=lambda *_args: binding)  # type: ignore[assignment]
+    runtime._definition = DeliveryDefinition(
+        delivery_id="delivery-rel", sink_id="target", channel="reliable", desired_state="START"
+    )
     runtime._data_level = "protocol"
-    runtime._selector = {"point_group": "all"}
+    runtime._selector = {"point_group": "all", "collector_task_id": "collect"}
     runtime._reliable = {"max_record_bytes": 131072}
     return runtime
 
@@ -106,17 +110,15 @@ async def test_stock_mixed_iec104_gi_batch_encodes_real_kafka_wide_row() -> None
     batch = _batch()
     payloads = await _runtime(_table())._encode_kafka_wide(batch, batch.samples)
     assert len(payloads) == 1
-    record = json.loads(payloads[0])
-    assert record["point_table_id"] == batch.point_table_id
-    assert record["device_config_id"] == batch.device_config_id
-    assert {p["point_id"] for p in record["points"]} == {
-        "power",
-        "running",
-        "frequency",
-    }
-    assert "setpoint" not in {p["point_id"] for p in record["points"]}
-    frequency = next(p for p in record["points"] if p["point_id"] == "frequency")
-    assert frequency["quality"] == "bad"
+    record = OrderedRecord.decode(payloads[0])
+    assert record.identity.device_config_id == batch.device_config_id
+    names = sorted(_historical_readable_points(_table()))
+    assert names == ["frequency", "power", "running"]
+    values, quality = record.values(len(names))
+    assert quality[0] == "bad" and values[0] is None
+    assert values[1:] == tuple(p.value for p in batch.samples[:2])
+    with pytest.raises(ValueError):
+        record.values(4)
 
 
 async def test_missing_monitoring_point_remains_invalid() -> None:

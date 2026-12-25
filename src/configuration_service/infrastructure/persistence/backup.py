@@ -47,7 +47,7 @@ def _required_views() -> set[str]:
     return set(official_views())
 
 
-def _check_db(path: Path) -> None:
+def _check_db(path: Path) -> str:
     with closing(sqlite3.connect(f"file:{path.resolve()}?mode=ro", uri=True)) as db:
         db.execute("PRAGMA foreign_keys=ON")
         if db.execute("PRAGMA integrity_check").fetchone() != ("ok",):
@@ -55,8 +55,8 @@ def _check_db(path: Path) -> None:
         if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
             raise ValueError("SQLite foreign key check failed")
         versions = db.execute("SELECT version FROM meta_db_version").fetchall()
-        if versions != [("2.3.0",)]:
-            raise ValueError("SQLite schema version must be uniquely 2.3.0")
+        if versions not in ([("2.3.0",)], [("2.4.0",)]):
+            raise ValueError("SQLite schema version must be uniquely 2.3.0 or 2.4.0")
         tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         if not _required_tables().issubset(tables):
             raise ValueError("SQLite Configuration source schema is incomplete")
@@ -70,6 +70,7 @@ def _check_db(path: Path) -> None:
         db.row_factory = sqlite3.Row
         validate_energy_configs(db)
         validate_policies(db)
+        return str(versions[0][0])
 
 
 class DatabaseTransfer:
@@ -88,7 +89,7 @@ class DatabaseTransfer:
                 closing(sqlite3.connect(target)) as destination,
             ):
                 source.backup(destination)
-            _check_db(target)
+            version = _check_db(target)
             total = target.stat().st_size
             digest = hashlib.sha256()
             with target.open("rb") as stream:
@@ -98,7 +99,7 @@ class DatabaseTransfer:
                 header=pb.DatabaseFileHeader(
                     total_size_bytes=total,
                     sha256_hex=digest.hexdigest(),
-                    schema_version="2.3.0",
+                    schema_version=version,
                 )
             )
             with target.open("rb") as stream:
@@ -135,7 +136,7 @@ class DatabaseTransfer:
                 else:
                     specification = header.header
                 if (
-                    specification.schema_version != "2.3.0"
+                    specification.schema_version not in {"2.3.0", "2.4.0"}
                     or not 0 < specification.total_size_bytes <= _MAX_RESTORE_BYTES
                     or len(specification.sha256_hex) != 64
                 ):
@@ -159,7 +160,9 @@ class DatabaseTransfer:
                     raise ValueError("database restore SHA-256 does not match")
                 temporary.flush()
                 os.fsync(temporary.fileno())
-            _check_db(temporary_path)
+            version = _check_db(temporary_path)
+            if version != specification.schema_version:
+                raise ValueError("schema version does not match backup")
             with self._lock:
                 # Keep the previously valid database available for rollback
                 # until the replacement has been reopened and verified.
@@ -215,7 +218,7 @@ class DatabaseTransfer:
                         rollback_path.unlink(missing_ok=True)
             return pb.DatabaseRestoreResult(
                 restored=True,
-                schema_version="2.3.0",
+                schema_version=version,
                 message="database restored; business Service reload remains explicit",
             )
         finally:

@@ -102,6 +102,7 @@ def _static_signature(source: CurrentRuntimeConfig) -> tuple[object, ...]:
         base.farm_id,
         dto.broker.SerializeToString(deterministic=True),
         tuple(sorted(params.items())),
+        tuple(sorted((t.id, t.requires_ack) for t in dto.tasks if t.model_id)),
     )
 
 
@@ -138,7 +139,12 @@ async def serve(bootstrap: RuntimeBootstrap | None = None) -> None:
         servers=[f"nats://{config.broker.hostname}:{config.broker.port}"],
         site_id=config.farm.farm_id,
         collector_id=bootstrap.service_id,
-        delivery=str(settings["delivery_mode"]),
+        delivery=str(settings.get("delivery_mode", "reliable")),
+        confirmed_tasks=(
+            frozenset(t.id for t in config.tasks if t.requires_ack)
+            if "delivery_mode" not in settings
+            else None
+        ),
         max_staleness_ms=int(settings.get("max_staleness_ms", 500)),
         capacity=int(settings["queue_capacity"]),
         max_samples_per_batch=int(settings["max_samples_per_batch"]),
@@ -159,7 +165,7 @@ async def serve(bootstrap: RuntimeBootstrap | None = None) -> None:
         collector_id=bootstrap.service_id,
         site_id=config.farm.farm_id,
         telemetry=telemetry,
-        delivery_mode=str(settings["delivery_mode"]),
+        delivery_mode=str(settings.get("delivery_mode", "unified")),
     )
     acquisition = CollectorAcquisition(
         driver, publisher, telemetry=telemetry, metrics_subject=metrics_publisher

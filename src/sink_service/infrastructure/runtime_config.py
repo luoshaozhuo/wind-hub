@@ -5,8 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from contracts import acquisition_frame as frame
 from contracts import configuration_pb2 as pb
 from contracts.scalar_codec import decode_scalar
+from core.configuration.iec104_history import historical_point_readable
+from core.configuration.semantic_identity import device_config_identity, point_table_identity
 from core.configuration.typed_domain import build_runtime_domain
 from core.domain import DeviceId
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
@@ -48,6 +51,38 @@ class RuntimeDelivery:
     mode: str
     enabled: bool
     options: dict[str, Any]
+    collector_task_id: str = ""
+    model_id: str = ""
+    source_group: str = ""
+
+    def layouts(self, dto: pb.SinkRuntimeConfig) -> dict[str, frame.Layout]:
+        """在启动时解析来源点序，控制列不进入监测帧。"""
+        if not self.collector_task_id:
+            return {}
+        tables = {t.table_name: t for t in dto.point_tables}
+        result = {}
+        for d in dto.devices:
+            if not d.enabled or d.group != self.device_group or d.model_id != self.model_id:
+                continue
+            table = tables[d.point_table_name]
+            names = tuple(
+                sorted(
+                    (
+                        p.point_name
+                        for p in table.points
+                        if historical_point_readable(table.protocol, p)
+                        and (self.source_group == "all" or self.source_group in p.point_groups)
+                    ),
+                    key=str.encode,
+                )
+            )
+            route = frame.subject(d.farm_id, self.collector_id, self.collector_task_id, d.device_id)
+            result[route] = frame.Layout(
+                d.device_type, device_config_identity(d, table), point_table_identity(table), names
+            )
+        if not result:
+            raise ValueError("无有效采集来源")
+        return result
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,6 +165,9 @@ def sink_plan(source: CurrentRuntimeConfig) -> RuntimeSinkPlan:
                     and dto.farm.enabled
                 ),
                 options=options,
+                collector_task_id=task.collector_task_id,
+                model_id=task.model_id,
+                source_group=task.source_point_group,
             )
         )
     return RuntimeSinkPlan(

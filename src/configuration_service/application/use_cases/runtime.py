@@ -28,7 +28,7 @@ def read_runtime(
 ) -> T:
     if kind not in _SERVICE_TABLES or not service_id.strip():
         raise ValueError("invalid service type or identity")
-    if version != "2.3.0":
+    if version not in {"2.3.0", "2.4.0"}:
         raise ValueError("unsupported Configuration SQLite schema version")
     validate()
     if kind == "SERVICE_SINK":

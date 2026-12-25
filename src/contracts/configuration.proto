@@ -405,6 +405,8 @@ message RuntimeCollectorTask {
   uint32 interval_ms = 5;
   bool enabled = 6;
   bool effective_enabled = 7;
+  string model_id = 8;
+  bool requires_ack = 9;
 }
 message RuntimeDeliveryTask {
   string id = 1;
@@ -418,6 +420,10 @@ message RuntimeDeliveryTask {
   bool enabled = 9;
   bool effective_enabled = 10;
   repeated ScalarField delivery_parameters = 11;
+  string collector_task_id = 12;
+  string model_id = 13;
+  string source_point_group = 14;
+  bool source_requires_ack = 15;
 }
 message RuntimeGatewayTask {
   string id = 1;

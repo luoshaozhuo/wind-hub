@@ -23,6 +23,7 @@ from configuration_service.infrastructure.persistence.runtime_tables import (
 from configuration_service.infrastructure.persistence.runtime_tables import rows as _rows
 from configuration_service.infrastructure.persistence.runtime_tables import scalar as _scalar
 from configuration_service.infrastructure.persistence.sink_ownership import validate_sink_ownership
+from configuration_service.infrastructure.persistence.task_revision import validate_bindings
 from configuration_service.infrastructure.persistence.view_snapshot import global_config_hash
 from contracts import configuration_pb2 as pb
 
@@ -148,6 +149,9 @@ def _assemble(
             if point.commander_point_id and point.expected_commander_revision == "@config_hash":
                 point.expected_commander_revision = response.config_hash
         return response
+    compiled = _one(db, "SELECT version FROM meta_db_version")[0] == "2.4.0"
+    if compiled and service_type in (pb.SERVICE_COLLECTOR, pb.SERVICE_SINK):
+        validate_bindings(db)
     config = getattr(response, branch)
     _base(config.service, service)
     _parameters(config.service_parameters, table, service)
@@ -185,6 +189,13 @@ def _assemble(
             f'WHERE "{_TASK_TABLES[service_type][1]}"=? ORDER BY id',
             service_id,
         )
+        if compiled and service_type in (pb.SERVICE_COLLECTOR, pb.SERVICE_SINK):
+            tasks = [row for row in tasks if not row["retired"]]
+            confirmed = {
+                r[0]
+                for r in db.execute("""SELECT collector_task_id FROM task_delivery_view
+                WHERE delivery_mode='reliable' AND effective_enabled AND NOT retired""")
+            }
         effective = bool(service["enabled"]) and bool(config.farm.enabled)
         if service_type == pb.SERVICE_COLLECTOR:
             _broker(db, service["broker_id"], config.broker)
@@ -195,6 +206,9 @@ def _assemble(
                 item.device_group = row["device_group"]
                 item.point_group = row["point_group"]
                 item.interval_ms = row["interval_ms"]
+                if compiled:
+                    item.model_id = row["model_id"]
+                    item.requires_ack = item.id in confirmed
                 item.enabled = bool(row["enabled"])
                 item.effective_enabled = bool(row["enabled"]) and effective
             devices = _devices(db, service["farm_id"], {t["device_group"] for t in tasks})
@@ -221,6 +235,18 @@ def _assemble(
                 item.point_group = row["point_group"] or ""
                 item.data_level = row["data_level"]
                 item.delivery_mode = row["delivery_mode"]
+                if compiled:
+                    binding = _one(
+                        db,
+                        "SELECT * FROM task_collector_view WHERE id=? AND NOT retired",
+                        row["collector_task_id"],
+                    )
+                    item.model_id = binding["model_id"]
+                    item.collector_task_id = binding["id"]
+                    item.source_point_group = binding["point_group"]
+                    item.source_requires_ack = binding["id"] in confirmed
+                    if row["enabled"] and effective and not binding["effective_enabled"]:
+                        raise ValueError("启用分发缺少活动采集来源")
                 item.enabled = bool(row["enabled"])
                 item.effective_enabled = bool(row["enabled"]) and effective
                 for column in sorted(row.keys()):
@@ -235,6 +261,8 @@ def _assemble(
                             "point_group",
                             "data_level",
                             "delivery_mode",
+                            "retired",
+                            "collector_task_id",
                             "enabled",
                             "description",
                         }

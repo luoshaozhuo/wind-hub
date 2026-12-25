@@ -24,11 +24,13 @@ from nats.aio.client import Client
 from nats.js.api import AckPolicy, ConsumerConfig
 from nats.js.errors import NotFoundError
 
+from contracts import acquisition_frame as frame
 from contracts import configuration_pb2 as pb
 from contracts.sample_batch import SampleBatch, SampleItem
 from contracts.scalar_codec import decode_scalar
 from core.configuration.iec104_history import historical_point_readable
 from core.configuration.semantic_archive import SemanticBindingArchive
+from core.domain.ordered_record import PREFIX, OrderedRecord
 from core.domain.protocol_types import normalize_protocol_scalar_type
 from sink_service.application.business_projection import HistoricalPointTable
 from sink_service.application.delivery_point import DeliveryPoint, project_cycle
@@ -84,6 +86,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
         target: pb.RuntimeSinkTarget,
         points_by_device: dict[str, frozenset[str]],
         archive: SemanticBindingArchive,
+        layouts: dict[str, frame.Layout] | None = None,
     ) -> None:
         if delivery.mode != "reliable" or target.target_type != "kafka":
             raise ValueError("Reliable source must target Kafka")
@@ -97,6 +100,8 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             "wind_farm_id": source.farm_id,
             "collector_id": delivery.collector_id,
             "points_by_device": points_by_device,
+            "layouts": layouts or {},
+            "collector_task_id": delivery.collector_task_id,
             "point_group": delivery.point_group,
         }
         self._data_level = delivery.data_level
@@ -303,7 +308,9 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
                 f"{prefix}.{self._selector['wind_farm_id']}.{self._selector['collector_id']}.>"
             )
             devices = tuple(self._selector["points_by_device"])
-            if len(devices) == 1:
+            if task := self._selector.get("collector_task_id"):
+                subject = subject.removesuffix(">") + f"{task}.*"
+            elif len(devices) == 1:
                 subject = (
                     f"{prefix}.{self._selector['wind_farm_id']}."
                     f"{self._selector['collector_id']}.{devices[0]}"
@@ -454,7 +461,11 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
     def _identity(self, message: ReliableMessagePort, payload: bytes) -> dict[str, Any]:
         if self._target_epoch is None:
             raise RuntimeError("unbound Kafka generation")
-        record = json.loads(payload)
+        if payload.startswith(PREFIX):
+            decoded = OrderedRecord.decode(payload)
+            record = {"record_id": decoded.record_id, "batch_id": decoded.origin}
+        else:
+            record = json.loads(payload)
         delivery = self._definition.delivery_id
         return {
             "delivery": delivery,
@@ -582,13 +593,16 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             except Exception as exc:
                 raise ValueError(f"permanent BUSINESS projection failure: {exc}") from exc
         # The Kafka point_id always identifies the immutable source column.
-        # Business identity and unit travel in separate point members.
+        # 业务身份与单位由消费端的不可变任务解析。
         names = tuple(sorted(point_types, key=str.encode))
         payload = encode_kafka_wide(
             project_cycle(batch, items, self._data_level, business_values),
             device_config_id=batch.device_config_id,
             physical_points=names,
             point_types=point_types,
+            delivery_id=(
+                self._definition.delivery_id if self._selector.get("collector_task_id") else None
+            ),
         )
         # The Kafka Producer's physical Builder has a stricter ceiling than
         # the Collector's source NATS batch. Detect a permanently impossible

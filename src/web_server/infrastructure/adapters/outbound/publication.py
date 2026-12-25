@@ -14,7 +14,7 @@ def check_database(target: dict[str, Any]) -> str:
     check = call(target, "CheckDatabase")
     require(
         info.ready
-        and info.schema_version == "2.3.0"
+        and info.schema_version in {"2.3.0", "2.4.0"}
         and check.integrity_ok
         and check.foreign_keys_ok
         and check.schema_complete
@@ -25,20 +25,28 @@ def check_database(target: dict[str, Any]) -> str:
 
 
 def restore(target: dict[str, Any], data: bytes, base: str, expected: str) -> str:
+    import sqlite3
+    from contextlib import closing
+
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.deserialize(data)
+        db.execute("PRAGMA trusted_schema=OFF")
+        version = db.execute("SELECT version FROM meta_db_version").fetchone()[0]
+    require(version in {"2.3.0", "2.4.0"}, Reason.PRECONDITION)
     with connection(target, "RestoreDatabase") as (rpc, factory, metadata):
 
         def blocks() -> Iterator[Any]:
             file = {
                 "total_size_bytes": len(data),
                 "sha256_hex": base,
-                "schema_version": "2.3.0",
+                "schema_version": version,
             }
             yield factory(conditional_header={"file": file, "expected_config_hash": expected})
             for pos in range(0, len(data), 1048576):
                 yield factory(data=data[pos : pos + 1048576])
 
         receipt = rpc(blocks(), timeout=60, metadata=metadata)
-        require(receipt.restored and receipt.schema_version == "2.3.0", Reason.INVALID_RECEIPT)
+        require(receipt.restored and receipt.schema_version == version, Reason.INVALID_RECEIPT)
     return check_database(target)
 
 
@@ -49,7 +57,7 @@ def fetch_snapshot(target: dict[str, Any], settings: dict[str, Any]) -> bytes:
         header = next(stream).header
         limit = settings.get("upload_limit_mib", 256) * 1024**2
         require(
-            0 < header.total_size_bytes <= limit and header.schema_version == "2.3.0",
+            0 < header.total_size_bytes <= limit and header.schema_version in {"2.3.0", "2.4.0"},
             Reason.PRECONDITION,
         )
         data = bytearray()

@@ -119,6 +119,13 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
         if not matches:
             continue
         for task in matches:
+            if task.model_id and task.model_id != item.model_id:
+                continue
+            requires_ack = (
+                task.requires_ack
+                if task.model_id
+                else parameters.get("delivery_mode") == "reliable"
+            )
             point_table = tables.get(item.point_table_name)
             if point_table is None:
                 raise ValueError("Device model refers to an unknown PointTable")
@@ -135,7 +142,7 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
                 enabled=bool(item.enabled),
             )
             readable_table = _points(point_table, task.point_group)
-            if parameters["delivery_mode"] == "reliable":
+            if requires_ack:
                 expected = sum(
                     point_table.protocol != "iec104" or _iec104_monitoring(point)
                     for point in point_table.points
@@ -149,7 +156,7 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
                     interval=task.interval_ms / 1000.0,
                     desired_state=("START" if task.effective_enabled and item.enabled else "STOP"),
                     mode=(
-                        ("poll" if parameters["delivery_mode"] == "reliable" else "listen")
+                        ("poll" if requires_ack else "listen")
                         if item.protocol == "iec104"
                         else "subscribe"
                         if (
@@ -179,16 +186,22 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
     keys = [str(item.device.device_id) for item in devices]
     if len(keys) != len(set(keys)):
         raise ValueError("Collector cannot assign one Device to multiple Tasks")
-    if parameters["delivery_mode"] == "reliable" and any(plan.mode != "poll" for plan in devices):
+    confirmed = frozenset(
+        t.id
+        for t in config.tasks
+        if t.requires_ack or parameters.get("delivery_mode") == "reliable"
+    )
+    if any(plan.mode != "poll" and plan.task_id in confirmed for plan in devices):
         raise ValueError(
             "Reliable Collector requires synchronized polling; "
             "subscribe/listen tasks must use realtime"
         )
-    if parameters["delivery_mode"] == "reliable":
+    if confirmed or "delivery_mode" not in parameters:
         builder = BatchBuilder(
             site_id=config.farm.farm_id,
             collector_id=config.service.service_id,
             delivery="reliable",
+            confirmed_tasks=confirmed if "delivery_mode" not in parameters else None,
             max_staleness_ms=int(parameters.get("max_staleness_ms", 500)),
             max_samples_per_batch=int(parameters["max_samples_per_batch"]),
             max_batch_bytes=int(parameters["max_batch_bytes"]),

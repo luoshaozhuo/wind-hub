@@ -5,6 +5,7 @@ import secrets
 import shutil
 import sqlite3
 from contextlib import closing
+from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter, Request, Response
@@ -24,6 +25,11 @@ from web_server.infrastructure.persistence.workspace import apply_change, insert
 router = APIRouter(route_class=Protected)
 
 
+def _version(path: Path) -> str:
+    with closing(read(path)) as db:
+        return str(db.execute("SELECT version FROM meta_db_version").fetchone()[0])
+
+
 @router.get("/project")
 def summary(r: Request) -> dict[str, Any]:
     project = r.app.state.project
@@ -33,7 +39,7 @@ def summary(r: Request) -> dict[str, Any]:
         return {"recovery": fault, "farms": [], "can_backup": False}
     return {
         "base_digest": digest(project.path.read_bytes()),
-        "schema_version": "2.3.0",
+        "schema_version": _version(project.path),
         "can_backup": admin(r),
         "farms": [
             {"id": k, "name": v}
@@ -265,7 +271,7 @@ async def stage(r: Request, base_digest: str = "") -> dict[str, Any]:
             "base_digest": base_digest,
             "candidate_digest": digest(data),
             "size_bytes": len(data),
-            "schema_version": "2.3.0",
+            "schema_version": _version(path),
             "expires_at": stamp(expiry),
             "added": sorted(new - old),
             "removed": sorted(old - new),

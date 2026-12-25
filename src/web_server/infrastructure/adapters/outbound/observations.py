@@ -10,7 +10,9 @@ from typing import Any
 from nats.aio.msg import Msg
 from starlette.datastructures import State
 
+from contracts import acquisition_frame as frame
 from contracts.sample_batch import SampleBatch
+from core.configuration.iec104_history import historical_point_readable
 from web_server.domain.exceptions import Reason, require
 from web_server.infrastructure.adapters.outbound.config_codec import device_identity
 from web_server.infrastructure.persistence.store import encode, now
@@ -53,9 +55,14 @@ def subscriptions(
             (infra, farm),
         ):
             for device, row in devices.items():
-                if row["group"] != task["device_group"]:
+                ordered = "model_id" in tuple(task.keys())
+                if row["group"] != task["device_group"] or (
+                    ordered and task["model_id"] != row["model_id"]
+                ):
                     continue
                 subject = f"wh.rt.batch.{farm}.{task['collector_id']}.{device}"
+                if ordered:
+                    subject = frame.subject(farm, task["collector_id"], task["id"], device)
                 require(not set(subject).intersection("*> \t\n"), Reason.PRECONDITION)
                 table = next(
                     t
@@ -63,8 +70,22 @@ def subscriptions(
                     if t.protocol == row["protocol"] and t.table_name == row["point_table_name"]
                 )
                 points = {
-                    p.point_name for p in table.points if task["point_group"] in p.point_groups
+                    p.point_name
+                    for p in table.points
+                    if (task["point_group"] in p.point_groups or task["point_group"] == "all")
+                    and historical_point_readable(table.protocol, p)
                 }
+                if ordered:
+                    kind = db.execute(
+                        "SELECT device_type FROM dev_model WHERE id=?", (task["model_id"],)
+                    ).fetchone()[0]
+                    routes.setdefault((endpoint["endpoint"], token), {})[subject] = frame.Layout(
+                        kind,
+                        device_identity(db, row, table),
+                        point_table_identity(table),
+                        tuple(sorted(points, key=str.encode)),
+                    )
+                    continue
                 routes.setdefault((endpoint["endpoint"], token), {}).setdefault(subject, {})[
                     task["id"]
                 ] = (device_identity(db, row, table), point_table_identity(table), points)
@@ -130,8 +151,24 @@ async def listen(
 
     async def receive(msg: Msg) -> None:
         try:
-            batch = SampleBatch.decode(msg.data, mode="realtime", subject=msg.subject)
-            device, table, points = routes[msg.subject][batch.task_id]
+            layout = routes[msg.subject]
+            if isinstance(layout, frame.Layout):
+                batch = frame.decode(
+                    msg.subject,
+                    msg.data,
+                    layout,
+                    mode="realtime",
+                    max_samples=100000,
+                    max_bytes=1048576,
+                )
+                device, table, points = (
+                    layout.device_config_id,
+                    layout.point_table_id,
+                    set(layout.names),
+                )
+            else:
+                batch = SampleBatch.decode(msg.data, mode="realtime", subject=msg.subject)
+                device, table, points = routes[msg.subject][batch.task_id]
             if (batch.device_config_id, batch.point_table_id) != (
                 device,
                 table,
