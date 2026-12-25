@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import multiprocessing
+import threading
 import time
 import uuid
 from collections import deque
@@ -268,10 +269,33 @@ class SinkRuntime:
             child.uncertain_request_id = request_id
             child.pending_command = command
             child.pending_new_hash = new_hash
-            await asyncio.wait_for(
-                asyncio.to_thread(child.connection.send_bytes, encoded),
-                timeout=2.0 if deadline is None else min(2.0, deadline - time.monotonic()),
-            )
+            # 线程池排队时取消可能根本没有发帧。发送与撤回必须互斥，
+            # 一旦线程接手，仍按原请求号等待回执，不能据取消推断未写。
+            gate = threading.Lock()
+            claimed = False
+            withdrawn = False
+
+            def send() -> None:
+                nonlocal claimed
+                with gate:
+                    if withdrawn:
+                        return
+                    claimed = True
+                child.connection.send_bytes(encoded)
+
+            try:
+                await asyncio.wait_for(
+                    asyncio.to_thread(send),
+                    timeout=2.0 if deadline is None else min(2.0, deadline - time.monotonic()),
+                )
+            except (asyncio.CancelledError, TimeoutError):
+                with gate:
+                    if not claimed:
+                        withdrawn = True
+                        child.uncertain_request_id = ""
+                        child.pending_command = ""
+                        child.pending_new_hash = ""
+                raise
             remaining = timeout if deadline is None else deadline - time.monotonic()
             async with asyncio.timeout(remaining if deadline is not None else None):
                 response = await self._receive(child, remaining)
