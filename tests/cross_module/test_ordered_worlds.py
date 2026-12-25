@@ -81,3 +81,23 @@ def test_generator_speed_units(tmp_path: Path) -> None:
             )
             with pytest.raises(ValueError):
                 target_value(2 * math.pi, m["conversion"], "revolution_per_minute")
+
+
+@pytest.mark.parametrize("kind", ["pfr", "inr"])
+def test_internal_mode_binding(tmp_path: Path, kind: str) -> None:
+    from configuration_service.infrastructure.persistence.sqlite_repository import (
+        ConfigurationReader,
+    )
+    from contracts import configuration_pb2 as pb
+    from core.infrastructure.runtime_config import CurrentRuntimeConfig
+    from energy_manager.infrastructure.config.runtime_config import prepare_runtime
+
+    root = tmp_path / "frequency"
+    prepare(root, manager=True, ordered=True, internal=kind)
+    raw = ConfigurationReader(root / "configuration.sqlite3").get_runtime_config(
+        pb.SERVICE_ENERGY_MANAGER, "energy-manager-main"
+    )
+    plan = prepare_runtime(CurrentRuntimeConfig(config_hash=raw.config_hash, config=raw))
+    (mode,) = plan.internal_modes()
+    assert mode.mode.value.lower() == kind
+    assert plan.farm_units()["f_meas"] == "Hz"

@@ -481,8 +481,23 @@ def _plant(db: sqlite3.Connection, manager: bool, ordered: bool) -> None:
         assemble_energy_manager(db, _MANAGER)
 
 
-def _frequency_modes(db: sqlite3.Connection) -> None:
-    """外部事件给定绝对有功目标，复用同一机组边界及双向有功分配策略。"""
+def _frequency_modes(db: sqlite3.Connection, internal: str) -> None:
+    """隔离仿真使用显式试验参数。未选择扰动时沿用外部绝对功率目标。"""
+    if internal:
+        binding = em.EnergyPointBinding.FromString(
+            db.execute(
+                "SELECT options FROM serv_energy_manager_point WHERE id='em-farm_p_meas'"
+            ).fetchone()[0]
+        )
+        binding.point_role = "f_meas"
+        binding.unit = "hertz"
+        binding.business_point_id = "grid_frequency"
+        binding.redis_key = binding.redis_key.rsplit(":", 1)[0] + ":grid_frequency_2"
+        db.execute(
+            "INSERT INTO serv_energy_manager_point "
+            "VALUES('em-farm_f_meas',?,'FARM',NULL,'f_meas','P',?)",
+            (_MANAGER, binding.SerializeToString()),
+        )
     (raw,) = db.execute(
         "SELECT options FROM serv_energy_manager_mode WHERE service_id=? AND control_mode='AGC'",
         (_MANAGER,),
@@ -497,6 +512,21 @@ def _frequency_modes(db: sqlite3.Connection) -> None:
     for name, code in (("PFR", control.CONTROL_MODE_PFR), ("INR", control.CONTROL_MODE_INR)):
         mode = em.EnergyControlModeOptions.FromString(raw)
         mode.mode = code
+        if name.lower() == internal:
+            mode.target_source = em.ENERGY_TARGET_SOURCE_INTERNAL
+            mode.filter.activation_threshold = 0.1
+            mode.filter.release_threshold = 0.04
+            mode.cycle_s = 0.1
+            if name == "PFR":
+                mode.target_kind = "increment"
+                mode.internal_reference_frequency_hz = 50.0
+                mode.internal_droop_kw_per_hz = 1000.0
+                mode.filter.deadband = 0.02
+                mode.pfr_target_mode = 1
+            else:
+                mode.target_kind = "rocof"
+                mode.inr_baseline_mode = "event_locked"
+                mode.k_j = 500.0
         db.execute(
             "INSERT INTO serv_energy_manager_mode VALUES(?,?,?)",
             (_MANAGER, name, mode.SerializeToString()),
@@ -590,8 +620,10 @@ def _ordered_world(db: sqlite3.Connection, manager: bool) -> None:
     validate_policies(db)
 
 
-def prepare(output: Path, *, manager: bool, ordered: bool = False) -> None:
+def prepare(output: Path, *, manager: bool, ordered: bool = False, internal: str = "") -> None:
     """只创建一个新场景。部署前检查各服务能读取同一配置快照。"""
+    if internal and (not manager or not ordered or internal not in {"pfr", "inr"}):
+        raise ValueError("频率扰动需要独立的有序 EM 场景")
     output.mkdir(mode=0o700)
     target = output / "configuration.sqlite3"
     vendor = _ROOT / "third_party/dc-ems/app/server/data.json"
@@ -628,7 +660,7 @@ def prepare(output: Path, *, manager: bool, ordered: bool = False) -> None:
         if ordered:
             _ordered_world(db, manager)
             if manager:
-                _frequency_modes(db)
+                _frequency_modes(db, internal)
         _evaluation(db, manager, ordered)
         if len(check_listeners(db, "gateway-g2", ["192.168.40.10"])) != 7:
             raise ValueError("invalid G2 supply")
@@ -749,5 +781,11 @@ if __name__ == "__main__":
     parser.add_argument("scenario", choices=("dcems", "em"))
     parser.add_argument("output", type=Path)
     parser.add_argument("--ordered", action="store_true")
+    parser.add_argument("--internal-frequency", choices=("pfr", "inr"), default="")
     args = parser.parse_args()
-    prepare(args.output, manager=args.scenario == "em", ordered=args.ordered)
+    prepare(
+        args.output,
+        manager=args.scenario == "em",
+        ordered=args.ordered,
+        internal=args.internal_frequency,
+    )

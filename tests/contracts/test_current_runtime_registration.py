@@ -56,8 +56,10 @@ def test_single_oci_entrypoint_matches_compose_business_roles() -> None:
     import yaml
 
     compose = yaml.safe_load((ROOT / "deploy" / "compose.yaml").read_text(encoding="utf-8"))
+    assert {key for key in compose["services"] if key.startswith("collector")} == {
+        "collector-reliable"
+    }
     roles = {
-        "collector-realtime": "collector",
         "collector-reliable": "collector",
         "sink": "sink",
         "storage": "storage",
