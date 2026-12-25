@@ -201,7 +201,29 @@ async def test_native_write_order_and_request_replay(control, protocol):
         assert await read() == expected
 
 
-def _writer_process(path, pipe, port):
+def _writer_process(path, pipe, port, cut=None, reached=None, *, recovering=False):
+    def make_session(_):
+        driver = modbus_driver(port, timeout=10)
+        if cut is None:
+            return driver
+        native_write = driver.write_one
+
+        async def interrupted(write):
+            if cut == "before_write":
+                reached.set()
+                await asyncio.Event().wait()
+            result = await native_write(write)
+            if cut == "after_ack":
+                from core.application.protocol_contract import WriteOutcome
+
+                assert result.outcome is WriteOutcome.CONFIRMED_SUCCESS
+                reached.set()
+                await asyncio.Event().wait()
+            return result
+
+        driver.write_one = interrupted
+        return driver
+
     async def run():
         loop = asyncio.get_running_loop()
         stop = asyncio.Event()
@@ -222,7 +244,7 @@ def _writer_process(path, pipe, port):
             blocked = await loop.run_in_executor(writer, journal.recovery_blocked_devices)
             executor = QueuedExecutor(
                 control,
-                lambda _: modbus_driver(port, timeout=10),
+                make_session,
                 lambda _: True,
                 prepare_write,
                 write_timeout=12,
@@ -238,7 +260,9 @@ def _writer_process(path, pipe, port):
                 await stop.wait()
                 pipe.send("stopping")
             finally:
-                assert not await executor.close(grace_seconds=10)
+                expected = frozenset({"WT01"}) if recovering else frozenset()
+                assert blocked == expected
+                assert await executor.close(grace_seconds=10) == expected
                 assert await persistence.stop(5)
                 await loop.run_in_executor(writer, journal.close)
 
@@ -291,19 +315,29 @@ async def test_sigterm_inflight_and_exclusive_writer_handoff(tmp_path):
 
 
 async def test_late_native_write_after_kill_cannot_be_replayed(tmp_path):
+    await _kill_at_write_boundary(tmp_path, None)
+
+
+@pytest.mark.parametrize("cut", ["before_write", "after_ack"])
+async def test_crash_on_either_side_of_native_write(tmp_path, cut):
+    await _kill_at_write_boundary(tmp_path, cut)
+
+
+async def _kill_at_write_boundary(tmp_path, cut):
     import sqlite3
 
     path = tmp_path / "late.sqlite3"
-    async with _peer("modbus", blocked=True) as (port, read, entered, release):
+    async with _peer("modbus", blocked=cut is None) as (port, read, entered, release):
+        reached = entered if cut is None else _CTX.Event()
         parent, child = _CTX.Pipe()
-        writer = _CTX.Process(target=_writer_process, args=(path, child, port))
+        writer = _CTX.Process(target=_writer_process, args=(path, child, port, cut, reached))
         writer.start()
         child.close()
         try:
             assert await _receive(parent) == "owner"
             parent.send("submit")
             identity = await _receive(parent)
-            assert await asyncio.to_thread(entered.wait, 5)
+            assert await asyncio.to_thread(reached.wait, 5)
             db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
             try:
                 async with asyncio.timeout(4):
@@ -326,15 +360,40 @@ async def test_late_native_write_after_kill_cannot_be_replayed(tmp_path):
                 observer = modbus_driver(port)
                 await observer.connect()
                 try:
-                    assert (await observer.read_one("command")).value == 19.5
+                    observed = (await observer.read_one("command")).value
+                    if cut == "before_write":
+                        assert observed != 19.5
+                    else:
+                        assert observed == 19.5
                 finally:
                     await observer.close()
                 assert journal.recover() == ()
                 assert journal.get(identity).state is CommandState.UNKNOWN
                 assert not journal.has_settlement(identity)
-                assert await read() == [19.5]
+                assert await read() == ([] if cut == "before_write" else [19.5])
             finally:
                 journal.close()
+
+            # 重新打开同一日志并重交相同请求。原命令身份必须保留，禁止再次写入。
+            successor, channel = _CTX.Pipe()
+            restarted = _CTX.Process(
+                target=_writer_process, args=(path, channel, port), kwargs={"recovering": True}
+            )
+            restarted.start()
+            channel.close()
+            try:
+                assert await _receive(successor) == "owner"
+                successor.send("submit")
+                assert await _receive(successor) == identity
+                restarted.terminate()
+                assert await _receive(successor) == "stopping"
+                await _join(restarted)
+                assert await read() == ([] if cut == "before_write" else [19.5])
+            finally:
+                successor.close()
+                if restarted.is_alive():
+                    restarted.kill()
+                await asyncio.to_thread(restarted.join, 5)
         finally:
             parent.close()
             release.set()
