@@ -145,3 +145,82 @@ async def test_drain_preserves_owner_until_native_settlement(tmp_path, blocked, 
     finally:
         gate.set()
         await task
+
+
+@pytest.mark.asyncio
+async def test_cancel_queued_status_does_not_wait_for_unsent_request(monkeypatch) -> None:
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    runtime = object.__new__(SinkRuntime)
+    runtime.plan = Mock(config_hash="old")
+    parent, peer = multiprocessing.Pipe()
+    child = _Child("reliable", multiprocessing.current_process(), parent, "old")
+    loop = asyncio.get_running_loop()
+    run = loop.run_in_executor
+    occupied = threading.Event()
+    queued = asyncio.Event()
+    with parent, peer, ThreadPoolExecutor(max_workers=1) as pool:
+        blocker = pool.submit(occupied.wait, 5)
+
+        def queue(executor, func, *args):
+            queued.set()
+            return run(pool, func, *args)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(loop, "run_in_executor", queue)
+            first = asyncio.create_task(runtime._call(child, "STATUS"))
+            try:
+                await asyncio.wait_for(queued.wait(), 1)
+                first.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await first
+            finally:
+                occupied.set()
+        blocker.result(timeout=1)
+        await run(pool, lambda: None)
+        assert not peer.poll()
+        assert not child.uncertain_request_id
+        stop = asyncio.create_task(runtime._call(child, "SHUTDOWN", timeout=2))
+        assert await asyncio.to_thread(peer.poll, 1)
+        message = json.loads(peer.recv_bytes())
+        assert message["command"] == "SHUTDOWN"
+        peer.send_bytes(json.dumps({"request_id": message["request_id"], "ok": True}).encode())
+        await stop
+
+
+@pytest.mark.asyncio
+async def test_cancel_after_sender_starts_keeps_uncertain_request() -> None:
+    import threading
+
+    runtime = object.__new__(SinkRuntime)
+    runtime.plan = Mock(config_hash="old")
+    parent, peer = multiprocessing.Pipe()
+    started = asyncio.Event()
+    release = threading.Event()
+    loop = asyncio.get_running_loop()
+
+    def send(frame):
+        loop.call_soon_threadsafe(started.set)
+        if release.wait(2):
+            parent.send_bytes(frame)
+
+    connection = Mock(wraps=parent)
+    connection.send_bytes.side_effect = send
+    child = _Child("reliable", multiprocessing.current_process(), connection, "old")
+    with parent, peer:
+        first = asyncio.create_task(runtime._call(child, "STATUS"))
+        try:
+            await asyncio.wait_for(started.wait(), 1)
+            first.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await first
+            assert child.uncertain_request_id
+        finally:
+            release.set()
+        assert await asyncio.to_thread(peer.poll, 1)
+        message = json.loads(peer.recv_bytes())
+        assert child.uncertain_request_id == message["request_id"]
+        peer.send_bytes(json.dumps({"request_id": message["request_id"], "ok": True}).encode())
+        await runtime._reap_uncertain(child, loop.time() + 1)
+        assert not child.uncertain_request_id
