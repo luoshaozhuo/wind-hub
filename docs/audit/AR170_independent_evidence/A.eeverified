@@ -1,0 +1,8 @@
+170-1-list.log 7 Counter({'WTG_ADS_SIM': 3, 'WTG_SIM01': 2, 'WTG_I104_SIM': 2}) Counter()
+170-2-persist.log 0 Counter() Counter({'QUEUED': 3, 'COMPLETED': 3})
+170-3-list.log 7 Counter({'WTG_ADS_SIM': 3, 'WTG_SIM01': 2, 'WTG_I104_SIM': 2}) Counter()
+170-4-delete.log 0 Counter() Counter({'QUEUED': 3, 'COMPLETED': 3})
+170-5-list.log 0 Counter() Counter()
+170-6-persist.log 0 Counter() Counter({'QUEUED': 3, 'COMPLETED': 3})
+170-7-list.log 7 Counter({'WTG_ADS_SIM': 3, 'WTG_SIM01': 2, 'WTG_I104_SIM': 2}) Counter()
+identity_equal True 7 7 removed 0
