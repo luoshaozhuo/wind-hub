@@ -1,0 +1,12 @@
+set -eu
+F=/tmp/ar170/final
+for s in A B;do
+ p=ar170${s,,}2
+ until test -d $F/$s;do sleep 3;done
+ pid=$(docker inspect -f '{{.State.Pid}}' "$p-collector-reliable-1")
+ cg=/sys/fs/cgroup$(cut -d: -f3 /proc/$pid/cgroup)
+ while test -d /proc/$pid && ! test -s $F/$s/END;do
+  echo $(date +%s%N) $(cat "$cg/memory.current") $(awk '/^usage_usec/{print $2}' "$cg/cpu.stat") $(df -B1 /tmp|tail -1|awk '{print $3}') $(awk '{for(i=1;i<=NF;i++)if($i~/^wbytes=/){split($i,a,"=");w+=a[2]}}END{print w+0}' "$cg/io.stat")
+  sleep 2
+ done >$F/$s/utilization
+done

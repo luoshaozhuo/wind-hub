@@ -1,0 +1,22 @@
+from pathlib import Path
+import sys,datetime,collections
+d=Path(sys.argv[1]);start=int((d/'BEGIN').read_text())//1000
+def us(t):
+ a=datetime.datetime.fromisoformat(t)
+ return int(a.timestamp())*10**6+a.microsecond
+k={};td=collections.Counter()
+for l in open(d/'grab'):
+ if not l.startswith('K windhub-history '):continue
+ _,topic,p,o,h,dev,level,batch,t,ms,key=l.split()
+ if start<=us(t)<start+600000000:
+  assert key not in k
+  k[key]=(h,topic,p,o)
+  td[dev,level,str(us(t))]+=1
+print('kafka',len(k),'td keys',len(td))
+for phase in ['window','stop','drain','restart']:
+ m={};rows=collections.Counter()
+ for l in open(d/(phase+'.history')):
+  t,*r=l.split()
+  if t=='metadata':m[r[0]]=tuple(r[1:])
+  if t=='td' and start<=int(r[2])<start+600000000:rows[tuple(r[:3])]+=1
+ print(phase,'absent',len(k.keys()-m.keys()),'conflicts',sum(k[x]!=m[x] for x in k.keys()&m.keys()),'td_missing',sum((td-rows).values()),'td_extra',sum((rows-td).values()))

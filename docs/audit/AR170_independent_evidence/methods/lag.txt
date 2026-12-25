@@ -1,0 +1,15 @@
+import sqlite3,os,taosws,sys
+db=taosws.connect(user=os.environ["WIND_HUB_TDENGINE_USER"],password=os.environ["TDENGINE_PASSWORD"],host="tdengine",port=6041,read_timeout="15")
+c=sqlite3.connect("file:/app/data/storage/cache/storage_metadata.sqlite3?mode=ro",uri=True)
+tables=list(c.execute("select distinct physical_database,table_name from storage_objects where state='READY' and table_name!=''"))
+import json,time,statistics,math
+out=[]
+for a,b in sorted(tables):
+ x=json.loads(c.execute("select identity_json from storage_objects where table_name=?",(b,)).fetchone()[0])
+ out.append((a,b,x[1],x[3]))
+assert len(out)==14
+while time.time_ns()<int(sys.argv[1]):
+ for a,b,device,level in out:
+  t=time.time_ns();stamp=next(iter(db.query(f'select cast(last(ts) as bigint) from {a}.{b}')))[0]
+  print(device,level,t,stamp,time.time_ns(),flush=True)
+ time.sleep(2)

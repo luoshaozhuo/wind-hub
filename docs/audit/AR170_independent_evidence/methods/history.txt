@@ -1,0 +1,15 @@
+import sqlite3,os,taosws,sys
+db=taosws.connect(user=os.environ["WIND_HUB_TDENGINE_USER"],password=os.environ["TDENGINE_PASSWORD"],host="tdengine",port=6041,read_timeout="15")
+c=sqlite3.connect("file:/app/data/storage/cache/storage_metadata.sqlite3?mode=ro",uri=True)
+tables=list(c.execute("select distinct physical_database,table_name from storage_objects where state='READY' and table_name!=''"))
+import json,hashlib,re,time
+print('begin',time.time_ns())
+for r in c.execute('select * from kafka_record_identities order by first_partition,first_offset'):
+ print('metadata',*r)
+for a,b in sorted(tables):
+ assert re.fullmatch('[a-zA-Z0-9_]+',a+b)
+ ident=json.loads(c.execute("select identity_json from storage_objects where table_name=?",(b,)).fetchone()[0])
+ for r in db.query(f"select cast(ts as bigint),quality from {a}.{b} order by ts"):
+  print('td',ident[1],ident[3],r[0],r[1].hex())
+print('end',time.time_ns())
+db.close()

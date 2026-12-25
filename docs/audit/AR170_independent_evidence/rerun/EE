@@ -1,0 +1,14 @@
+A 170 7 Counter({'PASS': 5, 'NOT_APPLICABLE': 2}) deleted 0
+identity True differences {'source': 7, 'key': 7, 'computed_at': 7, 'batch_id': 7}
+identity True differences {'source': 7, 'key': 7, 'computed_at': 7, 'batch_id': 7}
+B 170 0 Counter() deleted 0
+identity True differences {}
+identity True differences {}
+B 1 12 Counter({'NOT_APPLICABLE': 9, 'PASS': 3}) deleted 0
+identity True differences {'source': 8, 'key': 12, 'computed_at': 12, 'batch_id': 12}
+identity True differences {'source': 8, 'key': 12, 'computed_at': 12, 'batch_id': 12}
+agc1.review disarmed True unresolved 0 gaps 0 tail [(15, 1417.24), (15, 2207.56), (15, 1261.97)]
+agc2.review disarmed True unresolved 0 gaps 0 tail [(15, 1404.06), (15, 2184.23), (15, 1208.19)]
+avc.review disarmed True unresolved 0 gaps 0 tail [(15, 300.16), (15, -299.99), (15, -0.17)]
+inr.review disarmed True unresolved 0 gaps 0 tail [(15, 1443.19), (15, 2517.22), (15, 1165.68)]
+pfr.review disarmed True unresolved 0 gaps 0 tail [(15, 1497.04), (15, 2068.08), (15, 1230.18)]

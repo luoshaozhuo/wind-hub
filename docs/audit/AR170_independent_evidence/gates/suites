@@ -39,3 +39,6 @@ run/gates/kafkarecheck.xml 2026-12-26T00:37:29.962140+08:00 25.335 {'failure': 1
 final/gates/kafkafix1.xml 2026-12-26T00:41:27.751044+08:00 26.878 {'PASS': 1}
 final/gates/kafkafix2.xml 2026-12-26T00:41:54.925936+08:00 30.393 {'PASS': 1}
 final/gates/reliability.xml 2026-12-26T00:39:40.329496+08:00 216.284 {'PASS': 477, 'BLOCKED': 31}
+final/gates/physical-red.xml 2026-12-26T01:04:05.042038+08:00 7.305 {'PASS': 5, 'failure': 3}
+final/gates/physical.xml 2026-12-26T01:04:25.373122+08:00 51.503 {'PASS': 248}
+final/gates/physical-clean.xml 2026-12-26T01:06:12.426705+08:00 50.981 {'PASS': 248}

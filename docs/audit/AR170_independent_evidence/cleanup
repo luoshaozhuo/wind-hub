@@ -1,0 +1,37 @@
+Fri Dec 25 17:16:00 UTC 2026
+708 /tmp/ar170/removed
+cdbca5607d15a38fabe8ec18983e06598ed999759325b6c26ef19595801c2b4d  /tmp/ar170/removed
+Untagged: windhub:ar170dev
+Deleted: sha256:ef299c39da0ac2b97c55d94066637c2443229d95a999dd6335e82469112430b3
+Untagged: windhub-web:ar170dev
+Deleted: sha256:b58ccde43233c951b56b557d5ef4d8a0f054148b5d600fe66fc5529891dfc56e
+Untagged: windhub:ar170final
+Deleted: sha256:f7f96eb1925f917508b1c55da34b861101d921c7c40ea60b5f584598c2b3b96c
+Untagged: windhub-web:ar170final
+Deleted: sha256:707160212295fa91d95f2798362656ffd413224b20c03bd17a376d5faaf2698a
+TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
+Images          21        0         5.329GB   3.151GB (59%)
+Containers      0         0         0B        0B
+Local Volumes   0         0         0B        0B
+Build Cache     80        0         2.829GB   866.9MB
+bridge
+host
+none
+deploy/windhub_configuration.sqlite3: OK
+dc-ems-server.tar: OK
+timescaledb.tar: OK
+dcems/config_hash.txt: OK
+dcems/configuration.sqlite3: OK
+dcems/data.json: OK
+dcems/web-ee-binding.json: OK
+em/config_hash.txt: OK
+em/configuration.sqlite3: OK
+em/web-ee-binding.json: OK
+dcems/runtime/config_hash.txt: OK
+dcems/runtime/configuration.sqlite3: OK
+em/runtime/config_hash.txt: OK
+em/runtime/configuration.sqlite3: OK
+R-private.tgz: OK
+ar170fh-private.tgz: OK
+ar170fm2-private.tgz: OK
+ar170fn-private.tgz: OK

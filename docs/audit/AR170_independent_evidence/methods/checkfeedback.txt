@@ -1,0 +1,9 @@
+import sqlite3,json,csv,collections
+d='/tmp/ar170/'
+c=sqlite3.connect('file:'+d+'commA/events.db?mode=ro',uri=True)
+k={x['command'] for x in csv.DictReader(open(d+'final/A/dcphysical.tsv'),delimiter='\t') if not x['feedback']}
+for key in k:
+ for seq,kind,p in c.execute('select seq,event_kind,payload from command_events where command_id=? order by seq',(key,)):
+  obj=json.loads(p)
+  print(key,seq,kind,*[obj.get(x) for x in ['state','feedback_state','feedback_at','feedback_value','error_code']])
+print(collections.Counter(json.loads(x[0]).get('feedback_state') for x in c.execute("select payload from command_events where event_kind='FEEDBACK'")))

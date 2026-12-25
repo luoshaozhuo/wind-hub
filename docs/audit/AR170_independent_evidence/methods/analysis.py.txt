@@ -4,7 +4,8 @@ if (d/'web.log').exists():
  w=[json.loads(x) for x in open(d/'web.log')]
  if len(w)==9:
   cli=json.load(open(d/'cli2'))['items']
-  print('CLI_WEB_MATCH',cli==w[-1]['rows'])
+  print('CLI_WEB_ALL_SCOPES',len(cli),len(w[-1]['rows']))
+  print('CLI_WEB_MATCH_ADS',[r for r in cli if r['task_id']=='tracking-WTG_ADS_SIM']==w[-1]['rows'])
   print('TRIAL_UNCHANGED',w[0]['rows']==w[2]['rows'])
   def state(i):return sorted([json.dumps({k:v for k,v in r.items() if k not in ('key','batch_id','computed_at')},sort_keys=True) for r in w[i]['rows']])
   print('REPLAY_RESTORE',state(4)==state(8),len(state(4)),len(state(6)),len(state(8)))

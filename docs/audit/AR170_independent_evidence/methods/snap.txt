@@ -1,0 +1,10 @@
+set -eu
+source /tmp/ar170/final/lib
+p=$1;base=$D/$2/$3
+date +%s%N >$base.time
+docker exec -i "$p-storage-1" python - <$D/kread.py >$base.k.tmp 2>$base.ke & kpid=$!
+docker exec -i "$p-storage-1" python - <tests/support/functional_tdread.py >$base.t.tmp 2>$base.te & tpid=$!
+wait $kpid && mv $base.k.tmp $base.k
+wait $tpid && test "$(wc -l <$base.t.tmp)" = "$(awk '/^END /{print $3}' $base.te)" && mv $base.t.tmp $base.t
+date +%s%N >>$base.time
+docker exec -i "$p-storage-1" python - <$D/history >$base.history 2>$base.hist.err || echo history-error

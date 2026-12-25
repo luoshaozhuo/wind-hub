@@ -1,0 +1,12 @@
+import json,collections
+from pathlib import Path
+d=Path(__file__).parent/'B'
+def events(k):
+ l=[x for row in open(d/k) for x in json.loads(row).get('items',[])]
+ a={x['event_id']:x for x in l}
+ assert len(a)==len(l)>0
+ return a
+a=events('list.log')
+for f in ('1-3-list.log','1-7-list.log'):
+ b=events(f)
+ print(f,len(a),len(b),'missing',len(a.keys()-b.keys()),'extra',len(b.keys()-a.keys()),'differences',collections.Counter(k for i in a.keys()&b.keys() for k in a[i].keys()|b[i].keys() if a[i].get(k)!=b[i].get(k)))
