@@ -9,7 +9,6 @@ import logging
 import signal
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any
 
 import grpc
@@ -146,11 +145,6 @@ async def serve(bootstrap: RuntimeBootstrap | None = None) -> None:
         max_batch_bytes=int(settings["max_batch_bytes"]),
         enqueue_timeout_s=float(settings["enqueue_timeout_s"]),
         telemetry=telemetry,
-        reliable_spool=(
-            Path("/app/data/collector/reliable-outbox.sqlite3")
-            if settings["delivery_mode"] == "reliable"
-            else None
-        ),
     )
     registry = ProtocolRegistry()
     registry.register("ads", ADSDriver)

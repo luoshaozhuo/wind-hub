@@ -231,7 +231,7 @@ async def test_realtime_backpressure_drops_without_raising(fake_nats: FakeNatsCl
 
 
 @pytest.mark.asyncio
-async def test_reliable_enqueue_timeout_is_failure_not_silent_drop(
+async def test_overflow_discards_oldest_unsent_frame(
     fake_nats: FakeNatsClient,
 ) -> None:
     publisher = _publisher("reliable", capacity=1, enqueue_timeout_s=0.05)
@@ -243,17 +243,18 @@ async def test_reliable_enqueue_timeout_is_failure_not_silent_drop(
         point_table_id=POINT_TABLE,
         task_id="task-component",
     )
-    with pytest.raises(RuntimeError, match="not accepted"):
-        await _publish(
-            publisher,
-            "wtg-01",
-            (_sample("p2"),),
-            device_type=DEVICE_TYPE,
-            point_table_id=POINT_TABLE,
-            task_id="task-component",
-        )
+    await _publish(
+        publisher,
+        "wtg-01",
+        (_sample("p2"),),
+        device_type=DEVICE_TYPE,
+        point_table_id=POINT_TABLE,
+        task_id="task-component",
+    )
+    assert publisher.dropped == 1
+    assert publisher._queue.pending()[0].samples[0].point_id == "p2"
     assert publisher.not_attempted >= 1
-    assert publisher.failed >= 1
+    assert publisher.backpressure == 1
 
 
 @pytest.mark.asyncio
@@ -304,7 +305,7 @@ async def test_reliable_oversized_rejection_preserves_other_queued_events(
 
 
 @pytest.mark.asyncio
-async def test_reliable_split_waits_for_space_for_the_complete_event(
+async def test_overflow_replaces_complete_event_without_waiting(
     fake_nats: FakeNatsClient,
 ) -> None:
     publisher = _publisher("reliable", capacity=1, max_samples_per_batch=2, enqueue_timeout_s=1.0)
@@ -321,23 +322,21 @@ async def test_reliable_split_waits_for_space_for_the_complete_event(
         )
     )
     await asyncio.sleep(0)
-    assert not accepted.done(), "an event was admitted into a full queue"
+    assert accepted.done() and publisher.dropped == 1
 
     await publisher.start()
     await asyncio.wait_for(accepted, timeout=1)
     await publisher.stop()
-    assert len(fake_nats.jetstream_calls) == 2
-    assert [call["subject"].rsplit(".", 1)[-1] for call in fake_nats.jetstream_calls] == [
-        "wtg-existing",
-        "wtg-split",
-    ]
+    assert len(fake_nats.jetstream_calls) == 1
+    assert fake_nats.jetstream_calls[0]["subject"].endswith(".wtg-split")
+    assert publisher.pubacked_samples == 2
 
 
 @pytest.mark.asyncio
 async def test_reliable_concurrent_publishers_and_stop_drain_complete_events(
     fake_nats: FakeNatsClient,
 ) -> None:
-    publisher = _publisher("reliable", capacity=2, max_samples_per_batch=2, enqueue_timeout_s=1.0)
+    publisher = _publisher("reliable", capacity=4, max_samples_per_batch=2, enqueue_timeout_s=1.0)
     publications = [
         asyncio.create_task(
             _publish(

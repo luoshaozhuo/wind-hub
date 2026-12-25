@@ -96,7 +96,7 @@ class Mark:
 
 
 class TimingPublisher:
-    """队列与网络只服务诊断，调用者不等待连接、发送或清空。"""
+    """队列与网络只服务诊断，业务上报不等待发送，关闭时限时排空。"""
 
     def __init__(self, role: str, farm: str, mode: str) -> None:
         self.role = role
@@ -109,6 +109,7 @@ class TimingPublisher:
         self._client: Client | None = None
         self._queue: asyncio.Queue[Mark] = asyncio.Queue(1024)
         self._recent: deque[Mark] = deque(maxlen=256)
+        self._closing = False
         self._until = 0.0
         self._task: asyncio.Task[None] | None = None
         self._key = b""
@@ -125,12 +126,13 @@ class TimingPublisher:
         except ValueError:
             _LOG.warning("Timing disabled: invalid scope or credential role=%s", self.role)
             return False
+        self._closing = False
         self._task = asyncio.create_task(self._run(url), name="timing-publisher")
         return True
 
     def offer(self, item: Mark, verbose: bool, abnormal: bool) -> None:
         """只入队，不做网络 I/O、编码或持久化。"""
-        if self._client is None or not self._client.is_connected:
+        if self._closing or self._client is None or not self._client.is_connected:
             self.loss["offline"] += 1
             return
         if self.mode == "incident":
@@ -171,7 +173,7 @@ class TimingPublisher:
     def _expire(self, key: tuple[str, str]) -> None:
         """写入未发生或超过归并窗口时，独立发出已观察阶段。"""
         start, _ = self._pending.pop(key)
-        if self._client is None or not self._client.is_connected:
+        if self._closing or self._client is None or not self._client.is_connected:
             self.loss["offline"] += 1
             return
         self._enqueue(start)
@@ -188,7 +190,9 @@ class TimingPublisher:
         for _, timer in self._pending.values():
             timer.cancel()
         self._pending.clear()
-        self._queue = asyncio.Queue(1024)
+        while not self._queue.empty():
+            self._queue.get_nowait()
+            self._queue.task_done()
         self._recent.clear()
         self._until = 0
 
@@ -268,10 +272,13 @@ class TimingPublisher:
                         item = await asyncio.wait_for(self._queue.get(), timeout=0.25)
                     except TimeoutError:
                         continue
-                    if not client.is_connected:
-                        self.loss["offline"] += 1
-                        break
-                    await self._send(js, item)
+                    try:
+                        if not client.is_connected:
+                            self.loss["offline"] += 1
+                            break
+                        await self._send(js, item)
+                    finally:
+                        self._queue.task_done()
             except Exception:
                 self.loss["connection_errors"] += 1
             finally:
@@ -284,9 +291,18 @@ class TimingPublisher:
             await asyncio.sleep(1)
 
     async def close(self) -> None:
-        """取消连接代次，绝不等待排空。"""
+        """停止接收，结算待配对事件，限时等待发送确认。"""
         if self._task is None:
             return
+        self._closing = True
+        for mark, timer in self._pending.values():
+            timer.cancel()
+            self._enqueue(mark)
+        self._pending.clear()
+        try:
+            await asyncio.wait_for(self._queue.join(), timeout=0.35)
+        except TimeoutError:
+            self.loss["drain_errors"] += 1
         self._discard("shutdown")
         self._task.cancel()
         await asyncio.wait({self._task}, timeout=0.35)
