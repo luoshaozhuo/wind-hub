@@ -8,7 +8,6 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BUSINESS = {
-    "collector-realtime",
     "collector-reliable",
     "sink",
     "storage",

@@ -62,3 +62,38 @@ async def test_final_archive_reads_after_service_stops(
     sink.offer.assert_called_once()
     assert sink.offer.call_args.kwargs["command"] == "c"
     sink.close.assert_awaited_once()
+
+
+@pytest.mark.parametrize("state", ["SUPERSEDED", "TIMEOUT", "UNAVAILABLE"])
+async def test_archive_without_measurement_keeps_decision(tmp_path, monkeypatch, state):
+    finish = asyncio.Event()
+    finish.set()
+    sink = Mock(close=AsyncMock())
+    initial = json.dumps(
+        {
+            "device_id": "d",
+            "point_id": "p",
+            "config_reference": "v",
+            "request_id": "r",
+            "command_id": "c",
+        }
+    )
+    event = json.dumps(
+        {
+            "event_type": "FEEDBACK",
+            "feedback_state": state,
+            "feedback_reason": "decision",
+            "occurred_at": "2026-12-24T00:00:00.123456+00:00",
+        }
+    )
+    monkeypatch.setattr(control_archive, "_read", lambda *_: [(1, initial, event)])
+    await control_archive._follow(sink, tmp_path, {}, 0, finish)
+    sink.timing.assert_not_called()
+    sink.offer.assert_called_once()
+    args = sink.offer.call_args.kwargs
+    assert (args["quality"], args["value"], args["stage"], args["unit"]) == (
+        state,
+        "decision",
+        "feedback",
+        "",
+    )

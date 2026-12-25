@@ -250,7 +250,7 @@ class OperationGuard:
             sample_at,
             reason,
         )
-        return Feedback("TIMEOUT")
+        return Feedback("TIMEOUT", reason=reason, deadline=end)
 
     async def observe(self, result: CommandResult) -> Feedback | None:
         """Only a fresh independent sample after dispatch can confirm business effect."""

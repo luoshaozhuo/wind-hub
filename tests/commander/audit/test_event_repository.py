@@ -530,3 +530,50 @@ def test_feedback_is_append_only_and_separate_from_protocol(
         assert repo.cleanup() == 1
     finally:
         repo.close()
+
+
+@pytest.mark.parametrize(
+    "point,delay,confirm,expected",
+    [
+        ("setpoint", 50, True, "SUPERSEDED"),
+        ("setpoint", 100, True, "SUPERSEDED"),
+        ("setpoint", 150, True, "SUPERSEDED"),
+        ("other", 50, True, "TIMEOUT"),
+        ("setpoint", 1100, True, "TIMEOUT"),
+        ("setpoint", 50, False, "TIMEOUT"),
+    ],
+)
+def test_feedback_supersession_requires_same_output_and_proof(
+    repo, point, delay, confirm, expected
+):
+    from datetime import timedelta
+
+    from commander.domain.command import Feedback
+
+    buffer = BufferedJournal(task_ids={"WT01": "cmd-task"})
+    (first,) = buffer.accept([_spec()], caller_id="gateway", request_id="one")
+    sent = first.received_at
+
+    def dispatch(key, stamp):
+        buffer.transition(key, CommandState.EXECUTING)
+        buffer.record_dispatch(key, stamp)
+        buffer.transition(key, CommandState.SUCCEEDED, outcome=CommandOutcome.CONFIRMED_SUCCESS)
+
+    dispatch(first.command_id, sent)
+    (second,) = buffer.accept(
+        [_spec(point=point, value=99.0)], caller_id="gateway", request_id="two"
+    )
+    later = sent + timedelta(milliseconds=delay)
+    dispatch(second.command_id, later)
+    repo.append_events(buffer.snapshot(100))
+    if confirm:
+        repo.append_feedback(
+            second.command_id, Feedback("CONFIRMED", later + timedelta(milliseconds=1), 99.0)
+        )
+    repo.append_feedback(
+        first.command_id,
+        Feedback("TIMEOUT", reason="value_mismatch", deadline=sent + timedelta(seconds=1)),
+    )
+    evidence = repo.feedback(first.command_id)
+    assert evidence.state == expected and evidence.value is None
+    assert evidence.reason == (second.command_id if expected == "SUPERSEDED" else "value_mismatch")

@@ -1,6 +1,6 @@
 """Cross-module explicit reload: real Configuration -> real business CommonService.
 
-A real Configuration gRPC service over a Schema 2.3.0 seed copy, the real
+A real Configuration gRPC service over a Schema 2.4.0 seed copy, the real
 ``get_runtime_config`` fetch, the real ``collector_plan`` conversion, the real
 ``RuntimeReloadManager`` lifecycle and the real ``CollectorCommonService``
 gRPC surface. The reload contract is judged from the business service's
@@ -56,7 +56,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SEED = ROOT / "deploy" / "windhub_configuration.sqlite3"
 REHEARSE = ROOT / "scripts" / "rehearse_configuration_schema.py"
 ADMIN_TOKEN = "e2e-reload-admin-token-0123456789abcdef"
-SERVICE = "collector-realtime"
+SERVICE = "collector-reliable"
 
 
 class _StubWorker:
@@ -94,7 +94,11 @@ def _migrated_seed(tmp_path: Path) -> Path:
         timeout=60,
     )
     assert result.returncode == 0, result.stderr
-    return seed
+    from scripts.deployment.compile_tasks import compile_copy
+
+    ordered = tmp_path / "seed-2.4.sqlite3"
+    compile_copy(seed, ordered)
+    return ordered
 
 
 @asynccontextmanager

@@ -406,7 +406,43 @@ class EventRepository:
                 datetime.fromisoformat(at) if at else None,
                 data["feedback_value"],
                 data["tolerance"],
+                data.get("feedback_reason", ""),
+                datetime.fromisoformat(data["feedback_deadline"])
+                if data.get("feedback_deadline")
+                else None,
             )
+
+    def _successor(self, result: CommandResult, deadline: datetime) -> str | None:
+        """仅以同一物理输出的后续成功写入及独立回读证明覆盖。"""
+        spec = result.command.spec
+        sent = result.dispatched_at
+        if not sent or not result.command.automatic_feedback:
+            return None
+        rows = self._db.execute(
+            """SELECT command_id FROM command_events
+            WHERE rowid > (SELECT rowid FROM command_events WHERE command_id=? AND seq=0)
+            AND device_id=? AND point_id=? AND event_kind='COMPLETED' AND state='SUCCEEDED'
+            ORDER BY rowid""",
+            (result.command.command_id, spec.device_id, spec.point_id),
+        )
+        for (key,) in rows:
+            newer = self.get(key)
+            if not newer or not newer.dispatched_at or not newer.command.automatic_feedback:
+                continue
+            target = newer.command.spec
+            if target.config_reference != spec.config_reference or target.value == spec.value:
+                continue
+            if not sent < newer.dispatched_at < deadline:
+                continue
+            observed = self.feedback(key)
+            if (
+                observed
+                and observed.state == "CONFIRMED"
+                and observed.at
+                and newer.dispatched_at < observed.at <= deadline
+            ):
+                return str(key)
+        return None
 
     def append_feedback(self, command_id: str, evidence: Feedback) -> None:
         def append() -> None:
@@ -418,9 +454,12 @@ class EventRepository:
                 or (not result.command.spec.operation_id and not result.command.automatic_feedback)
             ):
                 raise RepositoryError("feedback requires a dispatched operation")
+            if evidence.state == "SUPERSEDED":
+                raise RepositoryError("only the journal may establish supersession")
             previous = self.feedback(command_id)
             if previous and (previous.state != "PENDING" or previous == evidence):
                 return
+            successor = self._successor(result, evidence.deadline) if evidence.deadline else None
             if evidence.at and evidence.at <= result.dispatched_at:
                 raise RepositoryError("feedback predates dispatch")
             if (
@@ -432,7 +471,8 @@ class EventRepository:
             ):
                 return
             if (
-                previous
+                not successor
+                and previous
                 and evidence.state == "TIMEOUT"
                 and (not evidence.at or (previous.at and evidence.at <= previous.at))
             ):
@@ -447,7 +487,11 @@ class EventRepository:
                     "event_id": str(uuid4()),
                     "occurred_at": utc_now().isoformat(),
                     "state": result.state.value,
-                    "feedback_state": evidence.state,
+                    "feedback_state": "SUPERSEDED" if successor else evidence.state,
+                    "feedback_reason": successor or evidence.reason,
+                    "feedback_deadline": evidence.deadline.isoformat()
+                    if evidence.deadline and not successor
+                    else None,
                     "feedback_at": instant.isoformat() if instant else None,
                     "feedback_value": value,
                     "tolerance": evidence.tolerance,

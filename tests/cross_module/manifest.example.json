@@ -154,7 +154,7 @@
           "nats": {
             "url_env": "WIND_HUB_INT_NATS_URL",
             "stream": "REPLACE_REAL_COLLECTOR_HISTORY_STREAM",
-            "subject": "wh.hist.batch.REPLACE_FARM.REPLACE_COLLECTOR.REPLACE_MODBUS_DEVICE"
+            "subject": "wh.hist.batch.REPLACE_FARM.REPLACE_COLLECTOR.REPLACE_TASK.REPLACE_MODBUS_DEVICE"
           },
           "gateway_g2": {
             "gateway_id": "REPLACE_REAL_MODBUS_GATEWAY_ID",
@@ -192,7 +192,7 @@
           "nats": {
             "url_env": "WIND_HUB_INT_NATS_URL",
             "stream": "REPLACE_REAL_COLLECTOR_HISTORY_STREAM",
-            "subject": "wh.hist.batch.REPLACE_FARM.REPLACE_COLLECTOR.REPLACE_IEC104_DEVICE"
+            "subject": "wh.hist.batch.REPLACE_FARM.REPLACE_COLLECTOR.REPLACE_TASK.REPLACE_IEC104_DEVICE"
           },
           "gateway_g2": {
             "gateway_id": "REPLACE_REAL_IEC104_GATEWAY_ID",
@@ -230,7 +230,7 @@
           "nats": {
             "url_env": "WIND_HUB_INT_NATS_URL",
             "stream": "REPLACE_REAL_COLLECTOR_HISTORY_STREAM",
-            "subject": "wh.hist.batch.REPLACE_FARM.REPLACE_COLLECTOR.REPLACE_ADS_DEVICE"
+            "subject": "wh.hist.batch.REPLACE_FARM.REPLACE_COLLECTOR.REPLACE_TASK.REPLACE_ADS_DEVICE"
           },
           "gateway_g2": {
             "gateway_id": "REPLACE_REAL_ADS_GATEWAY_ID",
@@ -279,7 +279,7 @@
           "nats": {
             "url_env": "WIND_HUB_INT_NATS_URL",
             "stream": "REPLACE_REAL_COLLECTOR_HISTORY_STREAM",
-            "subject": "wh.hist.batch.REPLACE_FARM.REPLACE_COLLECTOR.REPLACE_MODBUS_DEVICE"
+            "subject": "wh.hist.batch.REPLACE_FARM.REPLACE_COLLECTOR.REPLACE_TASK.REPLACE_MODBUS_DEVICE"
           },
           "gateway_g2": {
             "gateway_id": "REPLACE_REAL_MODBUS_GATEWAY_ID",
@@ -325,7 +325,7 @@
           "nats": {
             "url_env": "WIND_HUB_INT_NATS_URL",
             "stream": "REPLACE_REAL_COLLECTOR_HISTORY_STREAM",
-            "subject": "wh.hist.batch.REPLACE_FARM.REPLACE_COLLECTOR.REPLACE_IEC104_DEVICE"
+            "subject": "wh.hist.batch.REPLACE_FARM.REPLACE_COLLECTOR.REPLACE_TASK.REPLACE_IEC104_DEVICE"
           },
           "gateway_g2": {
             "gateway_id": "REPLACE_REAL_IEC104_GATEWAY_ID",
@@ -371,7 +371,7 @@
           "nats": {
             "url_env": "WIND_HUB_INT_NATS_URL",
             "stream": "REPLACE_REAL_COLLECTOR_HISTORY_STREAM",
-            "subject": "wh.hist.batch.REPLACE_FARM.REPLACE_COLLECTOR.REPLACE_ADS_DEVICE"
+            "subject": "wh.hist.batch.REPLACE_FARM.REPLACE_COLLECTOR.REPLACE_TASK.REPLACE_ADS_DEVICE"
           },
           "gateway_g2": {
             "gateway_id": "REPLACE_REAL_ADS_GATEWAY_ID",

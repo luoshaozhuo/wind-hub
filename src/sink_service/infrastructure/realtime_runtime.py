@@ -354,7 +354,13 @@ class CurrentSinkRealtime:
                     if not variable_id:
                         raise ValueError("Gateway target variable name is empty")
                     conversion = item.get("conversion", "")
-                    if conversion not in ("", "int01_to_bool", "w_to_kw", "var_to_kvar"):
+                    if conversion not in (
+                        "",
+                        "int01_to_bool",
+                        "w_to_kw",
+                        "var_to_kvar",
+                        "rad_s_to_rpm",
+                    ):
                         raise ValueError("unsupported Gateway target conversion")
                     mappings.setdefault(source_key, []).append((variable_id, conversion))
                     all_targets.append(variable_id)
@@ -409,6 +415,12 @@ class CurrentSinkRealtime:
                 allowed=allowed,
                 data_level=delivery.data_level,
                 tables=tables,
+                raw_units={
+                    (device_id, point.point_name): point.raw_unit
+                    for device_id in allowed
+                    for point in self._tables[self._devices[device_id].point_table_name].points
+                    if (device_id, point.point_name) in self._routes.get(delivery.delivery_id, {})
+                },
                 mappings={
                     key: tuple(values)
                     for key, values in self._routes.get(delivery.delivery_id, {}).items()

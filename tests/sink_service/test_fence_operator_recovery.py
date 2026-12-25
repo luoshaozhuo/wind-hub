@@ -548,3 +548,28 @@ def test_legacy_window_never_infers_kafka_generation(field):
     del row[field]
     with pytest.raises(ValueError, match="invalid reliable record"):
         _validate_source(row)
+
+
+def test_consumer_epoch_drift_cannot_authorize_mixed_window():
+    from sink_service.infrastructure.recovery_window import _validate_positions
+
+    row = {
+        "delivery": "history",
+        "durable": "d",
+        "stream": "s",
+        "config_hash": _HASH,
+        "sink": "k",
+        "topic": "t",
+        "cluster_id": "cluster",
+        "topic_id": "topic-id",
+        "batch_id": "b",
+        "record_id": "r",
+        "sha256": "a" * 64,
+        "state": "NOT_WRITTEN",
+        "source_epoch": "stream/12:31:58.337581",
+    }
+    matches = {"d/s/1": dict(row, sequence=1), "d/s/2": dict(row, sequence=2)}
+    _validate_positions(matches)
+    matches["d/s/2"]["source_epoch"] = "stream/12:31:58.337671"
+    with pytest.raises(ValueError, match="mixed JetStream"):
+        _validate_positions(matches)

@@ -1,4 +1,4 @@
-"""Internal INR/PVR action lifecycle, independent of protobuf and network I/O."""
+"""Internal PFR/INR/PVR action lifecycle, independent of protobuf and network I/O."""
 
 from __future__ import annotations
 
@@ -21,9 +21,17 @@ class InternalModeOptions:
     activation_threshold: float
     release_threshold: float
     internal_reference_voltage_v: float | None = None
+    frequency_hz: float = 0.0
+    gain_kw_per_hz: float = 0.0
+    deadband_hz: float = 0.0
 
     def __post_init__(self) -> None:
-        if self.mode not in (Mode.INR, Mode.PVR):
+        if self.mode is Mode.PFR and (
+            not all(math.isfinite(x) and x > 0 for x in (self.frequency_hz, self.gain_kw_per_hz))
+            or not 0 <= self.deadband_hz <= self.release_threshold
+        ):
+            raise ValueError("invalid internal PFR calibration")
+        if self.mode not in (Mode.PFR, Mode.INR, Mode.PVR):
             raise ValueError("unsupported internal control mode")
         if (
             not all(
@@ -47,7 +55,7 @@ class InternalModeOptions:
 
 
 class InternalTargetUseCase:
-    """Issue exactly one event identity per active INR/PVR excursion."""
+    """Issue exactly one event identity per active PFR/INR/PVR excursion."""
 
     def __init__(
         self,
@@ -71,7 +79,7 @@ class InternalTargetUseCase:
     def update(self, measurements: Mapping[str, Sample], *, now: float) -> None:
         """Generate fast-action inputs only from fresh, mode-filtered farm samples."""
         for mode, options in self._modes.items():
-            role = "f_meas" if mode is Mode.INR else "u_meas"
+            role = "u_meas" if mode is Mode.PVR else "f_meas"
             source = measurements.get(role)
             if source is None or not source.valid_at(now):
                 continue
@@ -79,14 +87,23 @@ class InternalTargetUseCase:
                 continue
             signals = self._signals.prepare(mode, measurements, now=now)
             values = signals.values_at(now)
-            measured = values.get("df_dt_filt" if mode is Mode.INR else "u_filt")
+            measured = values.get(
+                {Mode.PFR: "f_filt", Mode.INR: "df_dt_filt", Mode.PVR: "u_filt"}[mode]
+            )
             if measured is None:
                 continue
             voltage_reference = options.internal_reference_voltage_v
             if mode is Mode.PVR and voltage_reference is None:
                 raise ValueError("PVR voltage reference is not verified")
             voltage_target = float(voltage_reference) if voltage_reference is not None else 0.0
-            delta = measured if mode is Mode.INR else voltage_target - measured
+            if mode is Mode.PFR:
+                delta = options.frequency_hz - measured
+                excess = max(0.0, abs(delta) - options.deadband_hz)
+                kind, target = "increment", math.copysign(excess * options.gain_kw_per_hz, delta)
+            elif mode is Mode.INR:
+                delta, kind, target = measured, "rocof", measured
+            else:
+                delta, kind, target = voltage_target - measured, "voltage", voltage_target
             magnitude = abs(delta)
             active_id = self._internal_events.get(mode)
             active = bool(active_id)
@@ -115,8 +132,8 @@ class InternalTargetUseCase:
                 ControlInput(
                     mode=mode,
                     source=Source.INTERNAL,
-                    target_kind="rocof" if mode is Mode.INR else "voltage",
-                    value=measured if mode is Mode.INR else voltage_target,
+                    target_kind=kind,
+                    value=target,
                     timestamp=source.source_timestamp,
                     expires_at=expires,
                     event_id=active_id or "",

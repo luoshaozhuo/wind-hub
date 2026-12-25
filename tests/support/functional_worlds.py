@@ -194,6 +194,7 @@ def _extend_twin(db: sqlite3.Connection, protocol: str) -> dict[str, Any]:
         available_power=("available_power", "sim_available_power"),
     )
     signals.update({"em_wtg_" + role: value for role, value in _STATUS.items()})
+    signals["generator_speed"] = ("sim_generator_speed", "generator_speed")
     if protocol == "ads":
         db.execute("""INSERT INTO meta_protocol_datatype VALUES
             ('ads','bool',1,'ADS BOOL canonical alias')""")
@@ -201,6 +202,9 @@ def _extend_twin(db: sqlite3.Connection, protocol: str) -> dict[str, Any]:
         dtype, unit = db.execute(
             "SELECT dtype,unit FROM pt_business_point WHERE name=?", (business,)
         ).fetchone()
+        # 模型发电机角速度以 rad/s 输出，业务点采用 rpm，不能直接复用业务单位。
+        if variable == "sim_generator_speed":
+            unit = "radian_per_second"
         db.execute(
             "INSERT INTO pt_point VALUES(?,?,?,?,?,?,1,0,?)",
             (point, table, protocol, dtype, business, unit, variable),
@@ -524,6 +528,7 @@ def _ordered_world(db: sqlite3.Connection, manager: bool) -> None:
                     "var_to_kvar",
                 ),
                 ("emsWinSpd", "wind_speed", ""),
+                ("emsGenRotateSpd", "generator_speed", "rad_s_to_rpm"),
                 ("emsFaultState", "em_wtg_is_fault", ""),
                 ("emsReactCanCtrl", "em_wtg_q_enabled", ""),
                 ("emsLocalActPowerEnableState", "em_wtg_p_enabled", ""),

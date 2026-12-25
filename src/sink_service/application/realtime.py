@@ -42,6 +42,7 @@ class RealtimeEngine:
         data_level: str = "protocol",
         tables: Mapping[str, HistoricalPointTable] | None = None,
         mappings: Mapping[tuple[str, str], tuple[tuple[str, str], ...]] | None = None,
+        raw_units: Mapping[tuple[str, str], str] | None = None,
         preserve_upstream_sample: bool = False,
         metrics_window_ms: int = 60000,
     ) -> None:
@@ -56,6 +57,7 @@ class RealtimeEngine:
         if data_level == "business" and not tables:
             raise ValueError("business Delivery requires pinned PointTables")
         self._mappings = dict(mappings or {})
+        self._raw_units = dict(raw_units or {})
         self._level = data_level
         self._tables = dict(tables or {})
         self._writer = writer
@@ -170,8 +172,13 @@ class RealtimeEngine:
             return sample
         mapped: tuple[tuple[str, float | int | bool | str], ...] = ()
         if targets and result.value is not None:
+            unit = (
+                self._raw_units.get((sample.device_id, sample.point_id))
+                if self._level == "protocol"
+                else result.unit
+            )
             mapped = tuple(
-                (variable, target_value(result.value, conversion, result.unit))
+                (variable, target_value(result.value, conversion, unit))
                 for variable, conversion in targets
             )
         return replace(

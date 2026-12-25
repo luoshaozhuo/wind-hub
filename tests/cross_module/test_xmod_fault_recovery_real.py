@@ -18,7 +18,11 @@ from tests.cross_module.real_nats_observer import (
     read_collector_batches_window,
     read_last_collector_batch,
 )
-from tests.cross_module.real_plc_contract import verify_plc_protocol, verify_reliable_collector
+from tests.cross_module.real_plc_contract import (
+    collector_observation,
+    verify_plc_protocol,
+    verify_reliable_collector,
+)
 from tests.cross_module.test_xmod_tc_001_003_real import _observe_generation
 from tests.e2e.conftest import docker_inspect, require_token
 from tests.e2e.reconcile import reconcile_persisted
@@ -56,6 +60,7 @@ def _fault_window(
     assert (
         initial["State"]["Running"] and not initial["State"]["Paused"]
     ), f"{fault}: refusing to alter a previously stopped or paused container"
+    segment = {**segment, "nats": collector_observation(manifest, segment)}
     generator = segment["generator"]
     metadata = (("authorization", f"Bearer {require_token(generator['token_env'])}"),)
     recovery = segment["recovery"]

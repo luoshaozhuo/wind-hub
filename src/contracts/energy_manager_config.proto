@@ -128,6 +128,8 @@ message EnergyControlModeOptions {
   EnergyPfrTargetBias pfr_target_bias = 22;
   EnergyPfrTargetRateLimit pfr_target_rate_limit = 23;
   optional double internal_reference_voltage_v = 24; // PVR internal droop only
+  optional double internal_reference_frequency_hz = 25;
+  optional double internal_droop_kw_per_hz = 26;
 }
 enum EnergyPfrBiasKind {
   ENERGY_PFR_BIAS_UNSPECIFIED = 0;

@@ -8,8 +8,11 @@ from typing import Any
 
 import grpc
 
+from contracts import acquisition_frame as frame
 from contracts import configuration_pb2 as cfg
 from contracts import configuration_pb2_grpc as cfg_rpc
+from core.configuration.iec104_history import historical_point_readable
+from core.configuration.semantic_identity import device_config_identity, point_table_identity
 
 
 def verify_plc_protocol(manifest: dict[str, Any], segment: dict[str, Any]) -> str:
@@ -59,7 +62,7 @@ def verify_plc_protocol(manifest: dict[str, Any], segment: dict[str, Any]) -> st
     return response.config_hash
 
 
-def verify_reliable_collector(manifest: dict[str, Any], segment: dict[str, Any]) -> str:
+def collector_observation(manifest: dict[str, Any], segment: dict[str, Any]) -> dict[str, Any]:
     """Verify the claimed history subject has a live reliable Collector owner.
 
     A realtime IEC104 listener can serve Redis, but it cannot certify the
@@ -95,7 +98,8 @@ def verify_reliable_collector(manifest: dict[str, Any], segment: dict[str, Any])
         for field in dto.service_parameters.fields
         if field.column == "delivery_mode" and field.value.WhichOneof("kind") == "string_value"
     ]
-    assert delivery == [
+    ordered = any(t.model_id for t in dto.tasks)
+    assert ordered or delivery == [
         "reliable"
     ], "BLOCKED: claimed history Collector is not configured for reliable delivery"
     device_id = segment["source_device_id"]
@@ -114,8 +118,45 @@ def verify_reliable_collector(manifest: dict[str, Any], segment: dict[str, Any])
         and task.point_group in ("all", "")
         for task in dto.tasks
     ), "BLOCKED: no enabled complete-point reliable acquisition task for device"
+    if ordered:
+        owners = [
+            t
+            for t in dto.tasks
+            if t.collector_id == collector["service_id"]
+            and t.effective_enabled
+            and t.requires_ack
+            and t.model_id == device.model_id
+            and t.device_group == device.group
+            and t.point_group == "all"
+        ]
+        assert len(owners) == 1, "BLOCKED: expected one acknowledged acquisition task"
+        expected = frame.subject(dto.farm.farm_id, collector["service_id"], owners[0].id, device_id)
+        assert expected == segment["nats"]["subject"], "BLOCKED: task subject mismatch"
+        (table,) = (t for t in dto.point_tables if t.table_name == device.point_table_name)
+        names = tuple(
+            sorted(
+                (
+                    p.point_name
+                    for p in table.points
+                    if historical_point_readable(table.protocol, p)
+                ),
+                key=str.encode,
+            )
+        )
+        layout = frame.Layout(
+            device.device_type,
+            device_config_identity(device, table),
+            point_table_identity(table),
+            names,
+        )
+        return {**segment["nats"], "layout": layout}
     expected_subject = f"wh.hist.batch.{dto.farm.farm_id}.{collector['service_id']}.{device_id}"
     assert (
         segment["nats"]["subject"] == expected_subject
     ), "BLOCKED: manifest history subject is not owned by the reliable Collector"
-    return response.config_hash
+    return {**segment["nats"], "layout": None}
+
+
+def verify_reliable_collector(manifest: dict[str, Any], segment: dict[str, Any]) -> str:
+    collector_observation(manifest, segment)
+    return str(manifest["config_hash"])

@@ -118,9 +118,13 @@ def _validate_source(row: dict[str, Any]) -> None:
 
 def _validate_positions(matches: dict[str, dict[str, Any]]) -> None:
     positions = set()
+    sources: dict[tuple[str, str], str] = {}
     targets: dict[tuple[str, str], tuple[str, str]] = {}
     for key, row in matches.items():
         _validate_source(row)
+        source = (row["stream"], row["durable"])
+        if sources.setdefault(source, row["source_epoch"]) != row["source_epoch"]:
+            raise ValueError("mixed JetStream source generations")
         epoch = (row["cluster_id"], row["topic_id"])
         if targets.setdefault((row["sink"], row["topic"]), epoch) != epoch:
             raise ValueError("mixed Kafka target generations")

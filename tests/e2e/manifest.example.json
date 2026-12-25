@@ -83,7 +83,7 @@
   "configuration": {
     "endpoint": "127.0.0.1:PORT",
     "container": "test-owned-configuration",
-    "schema_version": "2.3.0",
+    "schema_version": "2.4.0",
     "token_env": "WIND_HUB_D12_CONFIGURATION_TOKEN",
     "expected_config_hash": "REPLACE_ACTUAL_GLOBAL_CONFIG_HASH"
   },
@@ -120,16 +120,11 @@
         "device_id": "WTG_SIM01",
         "point_id": "sim_active_power__wtg_sim",
         "business_point_id": "sim_active_power",
-        "key": "windhub:simulation:collector-realtime:WTG_SIM01:sim_active_power__wtg_sim",
+        "key": "windhub:simulation:collector-reliable:WTG_SIM01:sim_active_power__wtg_sim",
         "unit": "kW",
         "url_env": "WIND_HUB_D12_REDIS_URL",
         "tolerance_kw": "REPLACE_WITH_APPROVED_TOLERANCE"
       }
-    },
-    "collector-realtime": {
-      "endpoint": "127.0.0.1:PORT",
-      "container": "test-owned-collector-realtime",
-      "token_env": "WIND_HUB_D12_COLLECTOR_TOKEN"
     },
     "collector-reliable": {
       "endpoint": "127.0.0.1:PORT",
@@ -173,7 +168,7 @@
           "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
           "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
         },
-        "collector-realtime": {
+        "collector-reliable": {
           "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
           "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
         },
@@ -228,7 +223,7 @@
           "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
           "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
         },
-        "collector-realtime": {
+        "collector-reliable": {
           "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
           "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
         },
@@ -283,7 +278,7 @@
           "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
           "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
         },
-        "collector-realtime": {
+        "collector-reliable": {
           "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
           "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
         },
@@ -1584,7 +1579,7 @@
     }
   },
   "reload_case": {
-    "business_service": "collector-realtime",
+    "business_service": "collector-reliable",
     "resource_type": "RESOURCE_TASK_COLLECTOR",
     "key_fields": {
       "id": "REPLACE_WITH_ISOLATED_COLLECTOR_TASK_ID"
@@ -1601,13 +1596,13 @@
     "min_persisted_fraction": "REPLACE_APPROVED_PERSISTENCE_FRACTION",
     "max_partition_lag": "REPLACE_APPROVED_MAX_PARTITION_LAG",
     "monitored_services": [
-      "collector-realtime",
+      "collector-reliable",
       "sink",
       "storage",
       "gateway_g2"
     ],
     "resource_bounds": {
-      "collector-realtime": {
+      "collector-reliable": {
         "max_cpu_percent": "REPLACE_APPROVED_MAX_CPU",
         "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
       },
@@ -1684,7 +1679,6 @@
         "gateway-g1": "test-manual-gateway-g1",
         "gateway-g2": "test-manual-gateway-g2",
         "data-generator": "test-manual-data-generator",
-        "collector-realtime": "test-manual-collector-realtime",
         "collector-reliable": "test-manual-collector-reliable",
         "sink": "test-manual-sink"
       },
@@ -1706,10 +1700,6 @@
           "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
         },
         "data-generator": {
-          "endpoint": "127.0.0.1:PORT",
-          "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
-        },
-        "collector-realtime": {
           "endpoint": "127.0.0.1:PORT",
           "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
         },
@@ -1798,7 +1788,6 @@
         "gateway-g1": "test-cli-gateway-g1",
         "gateway-g2": "test-cli-gateway-g2",
         "data-generator": "test-cli-data-generator",
-        "collector-realtime": "test-cli-collector-realtime",
         "collector-reliable": "test-cli-collector-reliable",
         "sink": "test-cli-sink"
       },
@@ -1820,10 +1809,6 @@
           "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
         },
         "data-generator": {
-          "endpoint": "127.0.0.1:PORT",
-          "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
-        },
-        "collector-realtime": {
           "endpoint": "127.0.0.1:PORT",
           "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
         },

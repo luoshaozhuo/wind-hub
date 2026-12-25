@@ -21,6 +21,7 @@ from configuration_service.domain.services.capability import (
 from configuration_service.domain.services.capability import finite as _finite
 from contracts import energy_manager_config_pb2 as config_pb
 from contracts import energy_manager_pb2 as energy_pb
+from contracts.frequency_control import validate_frequency_options
 
 _VALID_TRIGGERS = frozenset(
     {
@@ -268,11 +269,13 @@ def assemble_energy_manager(
         if mode_option.channel == energy_pb.CONTROL_CHANNEL_UNSPECIFIED:
             raise ValueError("EnergyManager mode channel is unspecified")
         _pfr_options(mode_option)
+        validate_frequency_options(mode_option)
         if mode_option.enabled:
             if mode_option.target_source == config_pb.ENERGY_TARGET_SOURCE_INTERNAL:
                 if (
-                    name not in {"INR", "PVR"}
-                    or mode_option.target_kind != ("rocof" if name == "INR" else "voltage")
+                    name not in {"PFR", "INR", "PVR"}
+                    or mode_option.target_kind
+                    != {"PFR": "increment", "INR": "rocof", "PVR": "voltage"}[name]
                     or not math.isfinite(mode_option.filter.activation_threshold)
                     or mode_option.filter.activation_threshold <= 0
                     or not math.isfinite(mode_option.filter.release_threshold)
@@ -289,7 +292,7 @@ def assemble_energy_manager(
                     ):
                         raise ValueError("internal PVR requires verified reference voltage")
                 elif mode_option.HasField("internal_reference_voltage_v"):
-                    raise ValueError("INR cannot declare voltage reference")
+                    raise ValueError("frequency modes cannot declare voltage reference")
             elif mode_option.HasField("internal_reference_voltage_v"):
                 raise ValueError("unexpected internal voltage reference")
             _positive(mode_option.cycle_s, "mode cycle")

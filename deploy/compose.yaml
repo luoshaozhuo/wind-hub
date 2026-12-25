@@ -39,6 +39,7 @@ services:
     profiles: [configuration]
     user: "65532:65532"
     environment:
+      WIND_HUB_REQUIRE_ORDERED_TASKS: "1"
       WIND_HUB_CONFIGURATION_ADMIN_TOKEN: ${WIND_HUB_CONFIGURATION_ADMIN_TOKEN:?Set a unique Configuration administrator token}
     networks: [windhub]
     volumes:
@@ -87,25 +88,6 @@ services:
       - ${WIND_HUB_DEPLOY_ROOT:-/srv/wind-hub}:/srv/wind-hub:ro
       - /var/run/docker.sock:/var/run/docker.sock
     profiles: [management]
-
-  collector-realtime:
-    image: *windhub-image
-    hostname: collector-realtime
-    command: ["serve", "collector"]
-    environment:
-      <<: *business-env
-      WIND_HUB_TRACE_NATS: ${WIND_HUB_TRACE_NATS-}
-      WIND_HUB_TIMING_COLLECTOR_KEY: ${WIND_HUB_TIMING_COLLECTOR_KEY-}
-      WIND_HUB_TRACE_MODE: ${WIND_HUB_TRACE_MODE-basic}
-      WIND_HUB_TRACE_FARM_ID: ${WIND_HUB_TRACE_FARM_ID-}
-      SERVICE_ID: ${COLLECTOR_RT_ID:-collector-realtime}
-      WIND_HUB_COLLECTOR_QUERY_TOKEN: ${WIND_HUB_COLLECTOR_QUERY_TOKEN:?}
-      WIND_HUB_COLLECTOR_CONTROL_TOKEN: ${WIND_HUB_COLLECTOR_CONTROL_TOKEN:?}
-      WIND_HUB_COLLECTOR_CONFIG_TOKEN: ${WIND_HUB_COLLECTOR_CONFIG_TOKEN:?}
-    networks: [windhub, device_field]
-    volumes:
-      - collector-data:/app/data/collector
-    restart: unless-stopped
 
   collector-reliable:
     image: *windhub-image
@@ -403,7 +385,6 @@ volumes:
   tdengine-data:
   configuration-data:
   sink-data:
-  collector-data:
   collector-reliable-data:
   commander-data:
   storage-data:

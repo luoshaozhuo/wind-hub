@@ -101,11 +101,16 @@ async def _follow(
                 else:
                     instant = json.loads(event.get("detail_json") or "{}").get("dispatched_at")
                     value = json.loads(initial["requested_value"])
+                decision = feedback and not instant and value is None
+                if decision:
+                    # 无量测时保留判定事件。不得用目标值冒充反馈或生成 T25。
+                    instant = event["occurred_at"]
+                    value = event.get("feedback_reason") or event["feedback_state"]
                 if not instant or value is None:
                     continue
                 device, point = initial["device_id"], initial["point_id"]
                 stamp = datetime.fromisoformat(instant)
-                if feedback:
+                if feedback and not decision:
                     observed = int(stamp.timestamp()) * 10**9 + stamp.microsecond * 1000
                     sink.timing(
                         device=device,
@@ -125,7 +130,7 @@ async def _follow(
                     stage="feedback" if feedback else "dispatch",
                     signal=point,
                     value=value,
-                    unit=units.get((device, point), ""),
+                    unit="" if decision else units.get((device, point), ""),
                     revision=initial["config_reference"],
                     request=initial["request_id"],
                     command=initial["command_id"],

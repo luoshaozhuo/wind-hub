@@ -49,3 +49,35 @@ def test_frequency_event(kind: str) -> None:
     assert getattr(first.target, "p_" + kind + "_kw") == 1500
     with pytest.raises(ValueError):
         target(1500, stamp, frequency=kind)
+
+
+def test_generator_speed_units(tmp_path: Path) -> None:
+    import json
+    import math
+
+    from sink_service.application.delivery_point import target_value
+
+    root = tmp_path / "speed"
+    prepare(root, manager=False, ordered=True)
+    with closing(sqlite3.connect(root / "configuration.sqlite3")) as db:
+        rows = db.execute(
+            """SELECT protocol,raw_unit FROM pt_point WHERE name='generator_speed'"""
+        ).fetchall()
+        assert sorted(rows) == [(x, "radian_per_second") for x in ("ads", "iec104", "modbus")]
+        mappings = [
+            m
+            for (raw,) in db.execute(
+                "SELECT target_mappings FROM task_delivery "
+                "WHERE enabled AND target_mappings IS NOT NULL"
+            )
+            for m in json.loads(raw)
+            if m["variable_id"] == "emsGenRotateSpd"
+        ]
+        assert len({m["source_device_id"] for m in mappings}) == 3
+        for m in mappings:
+            assert m["source_point_id"] == "generator_speed"
+            assert target_value(2 * math.pi, m["conversion"], "radian_per_second") == pytest.approx(
+                60.0
+            )
+            with pytest.raises(ValueError):
+                target_value(2 * math.pi, m["conversion"], "revolution_per_minute")

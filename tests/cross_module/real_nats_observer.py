@@ -14,10 +14,21 @@ from typing import Any
 import nats
 from nats.js.errors import NotFoundError
 
+from contracts import acquisition_frame as frame
 from contracts.sample_batch import SampleBatch
 
 
-async def _read_last(config: dict[str, str]) -> tuple[str, list[dict[str, Any]]]:
+def _decode(config: dict[str, Any], payload: bytes) -> SampleBatch:
+    layout = config.get("layout")
+    subject = config["subject"]
+    if layout is not None:
+        return frame.decode(
+            subject, payload, layout, mode="reliable", max_samples=65535, max_bytes=16777216
+        )
+    return SampleBatch.decode(payload, "reliable", subject=subject)
+
+
+async def _read_last(config: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
     url = os.environ[config["url_env"]]
     assert url.startswith(("nats://127.0.0.1:", "nats://localhost:"))
     stream = config["stream"]
@@ -29,7 +40,7 @@ async def _read_last(config: dict[str, str]) -> tuple[str, list[dict[str, Any]]]
             message = await connection.jetstream().get_last_msg(stream, subject)
         except NotFoundError:
             return "", []
-        batch = SampleBatch.decode(message.data, "reliable", subject=subject)
+        batch = _decode(config, message.data)
         samples = [
             {
                 "device_id": batch.device_id,
@@ -47,13 +58,13 @@ async def _read_last(config: dict[str, str]) -> tuple[str, list[dict[str, Any]]]
 
 
 def read_last_collector_batch(
-    config: dict[str, str],
+    config: dict[str, Any],
 ) -> tuple[str, list[dict[str, Any]]]:
     """Read the actual durable Collector batch without touching its consumer."""
     return asyncio.run(_read_last(config))
 
 
-async def _stream_last_sequence(config: dict[str, str]) -> int:
+async def _stream_last_sequence(config: dict[str, Any]) -> int:
     url = os.environ[config["url_env"]]
     assert url.startswith(("nats://127.0.0.1:", "nats://localhost:"))
     connection = await nats.connect(servers=[url], connect_timeout=5)
@@ -64,13 +75,13 @@ async def _stream_last_sequence(config: dict[str, str]) -> int:
         await connection.drain()
 
 
-def collector_stream_last_sequence(config: dict[str, str]) -> int:
+def collector_stream_last_sequence(config: dict[str, Any]) -> int:
     """Capture a read-only sequence fence before fault injection."""
     return asyncio.run(_stream_last_sequence(config))
 
 
 async def _read_window(
-    config: dict[str, str],
+    config: dict[str, Any],
     *,
     after_sequence: int,
     since: datetime,
@@ -102,7 +113,7 @@ async def _read_window(
                 raise AssertionError(f"missing JetStream sequence {sequence}") from None
             if message.subject != subject:
                 continue
-            batch = SampleBatch.decode(message.data, "reliable", subject=subject)
+            batch = _decode(config, message.data)
             selected = [
                 {
                     "device_id": batch.device_id,
@@ -129,7 +140,7 @@ async def _read_window(
 
 
 def read_collector_batches_window(
-    config: dict[str, str],
+    config: dict[str, Any],
     *,
     after_sequence: int,
     since: datetime,

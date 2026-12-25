@@ -13,7 +13,6 @@ _ROOT = Path(__file__).resolve().parents[3]
 _SEED = _ROOT / "deploy" / "windhub_configuration.sqlite3"
 _ENV = _ROOT / "deploy" / "env.example"
 _SERVICE_TARGETS = (
-    ("COLLECTOR_RT_ID", "serv_collector"),
     ("COLLECTOR_REL_ID", "serv_collector"),
     ("SINK_ID", "serv_sink"),
     ("STORAGE_ID", "serv_storage"),

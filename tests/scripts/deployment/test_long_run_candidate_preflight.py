@@ -28,7 +28,6 @@ def test_candidate_uses_one_image_and_explicit_configuration_owner() -> None:
     assert len(services) == len(set(services))
     assert {
         "configuration",
-        "collector-realtime",
         "collector-reliable",
         "sink",
         "storage",
@@ -42,7 +41,6 @@ def test_candidate_uses_one_image_and_explicit_configuration_owner() -> None:
     assert "management" in services["cli"]["profiles"]
     first_party = {
         "configuration",
-        "collector-realtime",
         "collector-reliable",
         "sink",
         "storage",

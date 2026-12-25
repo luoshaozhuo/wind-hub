@@ -186,10 +186,18 @@ class Feedback:
     at: datetime | None = None
     value: bool | float | int | None = None
     tolerance: float | None = None
+    reason: str = ""
+    deadline: datetime | None = None
 
     def __post_init__(self) -> None:
-        if self.state not in {"CONFIRMED", "TIMEOUT", "UNAVAILABLE", "PENDING"}:
+        if self.state not in {"CONFIRMED", "TIMEOUT", "UNAVAILABLE", "PENDING", "SUPERSEDED"}:
             raise ValueError("invalid feedback state")
+        if self.deadline is not None and (
+            self.state != "TIMEOUT" or self.deadline.utcoffset() is None
+        ):
+            raise ValueError("invalid feedback deadline")
+        if self.state == "SUPERSEDED" and (not self.reason or self.at is not None):
+            raise ValueError("supersession requires a successor, not a measurement")
         if (self.at is None) != (self.value is None) or (
             self.at is None and self.state in {"CONFIRMED", "PENDING"}
         ):

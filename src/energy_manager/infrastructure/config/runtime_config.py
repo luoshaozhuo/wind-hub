@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 from contracts import energy_manager_config_pb2 as cfg
 from contracts import energy_manager_pb2 as em
+from contracts.frequency_control import validate_frequency_options
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
 from energy_manager.application.dto.control_input import (
     Mode,
@@ -154,6 +155,9 @@ class PreparedRuntime:
                 target_max_age_s=item.target_max_age_s,
                 activation_threshold=item.filter.activation_threshold,
                 release_threshold=item.filter.release_threshold,
+                frequency_hz=item.internal_reference_frequency_hz,
+                gain_kw_per_hz=item.internal_droop_kw_per_hz,
+                deadband_hz=item.filter.deadband if item.mode == em.CONTROL_MODE_PFR else 0.0,
                 internal_reference_voltage_v=(
                     item.internal_reference_voltage_v
                     if item.HasField("internal_reference_voltage_v")
@@ -162,7 +166,7 @@ class PreparedRuntime:
             )
             for item in self.dto.control_modes
             if item.enabled
-            and item.mode in (em.CONTROL_MODE_INR, em.CONTROL_MODE_PVR)
+            and item.mode in (em.CONTROL_MODE_PFR, em.CONTROL_MODE_INR, em.CONTROL_MODE_PVR)
             and item.target_source == cfg.ENERGY_TARGET_SOURCE_INTERNAL
         )
 
@@ -279,6 +283,10 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
         if mode is None or mode in configured:
             raise RuntimeConfigError("unknown or duplicate control mode")
         configured.add(mode)
+        try:
+            validate_frequency_options(item)
+        except ValueError as exc:
+            raise RuntimeConfigError(str(exc)) from exc
         channel = (
             "p"
             if item.channel == em.CONTROL_CHANNEL_P
@@ -328,7 +336,7 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
         if not math.isfinite(item.filter.time_constant_s) or item.filter.time_constant_s < 0:
             raise RuntimeConfigError("invalid mode signal filter")
         if source_kind is Source.INTERNAL:
-            expected = {Mode.INR: "rocof", Mode.PVR: "voltage"}
+            expected = {Mode.PFR: "increment", Mode.INR: "rocof", Mode.PVR: "voltage"}
             if mode not in expected or item.target_kind != expected[mode]:
                 raise RuntimeConfigError("unsupported internal target generator")
             if (
@@ -346,7 +354,7 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
                 ):
                     raise RuntimeConfigError("internal PVR requires a verified voltage reference")
             elif item.HasField("internal_reference_voltage_v"):
-                raise RuntimeConfigError("INR cannot carry internal voltage reference")
+                raise RuntimeConfigError("frequency modes cannot carry internal voltage reference")
         elif item.HasField("internal_reference_voltage_v"):
             raise RuntimeConfigError("unexpected internal voltage reference")
         # Each enabled mode owns its own fixed target cycle, even when P/Q

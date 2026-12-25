@@ -19,7 +19,11 @@ from tests.cross_module.real_nats_observer import (
     read_collector_batches_window,
     read_last_collector_batch,
 )
-from tests.cross_module.real_plc_contract import verify_plc_protocol, verify_reliable_collector
+from tests.cross_module.real_plc_contract import (
+    collector_observation,
+    verify_plc_protocol,
+    verify_reliable_collector,
+)
 from tests.e2e.conftest import require_token
 from tests.e2e.reconcile import reconcile_persisted
 from tests.e2e.test_three_exit import _matching, _redis, _storage, _tdengine, _truth
@@ -73,6 +77,7 @@ def _observe_generation(
     *,
     persistent: bool,
 ) -> dict[str, Any]:
+    segment = {**segment, "nats": collector_observation(manifest, segment)}
     generator = segment["generator"]
     assert generator["device_id"] == segment["source_device_id"]
     assert generator["point_id"] == segment["source_point_id"]

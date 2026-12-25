@@ -56,9 +56,18 @@ def _peer_process(protocol, pipe, entered, release):
             server = MeteredModbus(port=free_port())
             port = server.port
         elif protocol == "iec104":
+            from collections import deque
+
             from tests.fixtures.servers.iec104_control_server import IEC104ControlServer
 
+            class Witness(deque):
+                def append(self, record):
+                    super().append(record)
+                    entered.set()
+                    assert release.wait(12)
+
             server = IEC104ControlServer()
+            server.control_history = Witness()
             port = server.port
         else:
             from core.domain.value_objects import DataType
@@ -85,6 +94,8 @@ def _peer_process(protocol, pipe, entered, release):
                 def observed(value, *args, **kwargs):
                     result = write(value, *args, **kwargs)
                     writes.append(struct.unpack("<f", value)[0])
+                    entered.set()
+                    assert release.wait(12)
                     return result
 
                 variable.write = observed
@@ -137,26 +148,33 @@ async def _peer(protocol, *, blocked=False):
             await _join(process)
 
 
+async def _native(protocol, port):
+    if protocol == "ads":
+        from core.application.settings import ADSLocalConfig
+        from core.domain import ConnectionEndpoint
+        from core.infrastructure.protocol.ads import ADSDriver
+        from tests.core.protocol.conftest import make_table
+
+        driver = ADSDriver(
+            ConnectionEndpoint("127.0.0.38", 851),
+            make_table("ads", _ads_point()),
+            {"target_net_id": "127.0.0.38.1.1"},
+        )
+        await ADSDriver.initialize_local(ADSLocalConfig("127.0.0.1.1.1", "127.0.0.1"))
+        point = "power"
+    elif protocol == "iec104":
+        driver, point = iec104_driver(port), "switch"
+    else:
+        driver, point = modbus_driver(port), "command"
+    return driver, point
+
+
 @pytest.mark.parametrize("protocol", ["modbus", "ads", "iec104"])
 async def test_native_write_order_and_request_replay(control, protocol):
     async with _peer(protocol) as (port, read, _, _):
-        if protocol == "ads":
-            from core.application.settings import ADSLocalConfig
-            from core.domain import ConnectionEndpoint
-            from core.infrastructure.protocol.ads import ADSDriver
-            from tests.core.protocol.conftest import make_table
+        from core.infrastructure.protocol.ads import ADSDriver
 
-            driver = ADSDriver(
-                ConnectionEndpoint("127.0.0.38", 851),
-                make_table("ads", _ads_point()),
-                {"target_net_id": "127.0.0.38.1.1"},
-            )
-            await ADSDriver.initialize_local(ADSLocalConfig("127.0.0.1.1.1", "127.0.0.1"))
-            point = "power"
-        elif protocol == "iec104":
-            driver, point = iec104_driver(port), "switch"
-        else:
-            driver, point = modbus_driver(port), "command"
+        driver, point = await _native(protocol, port)
         executor = QueuedExecutor(
             control,
             lambda _: driver,
@@ -201,9 +219,11 @@ async def test_native_write_order_and_request_replay(control, protocol):
         assert await read() == expected
 
 
-def _writer_process(path, pipe, port, cut=None, reached=None, *, recovering=False):
+def _writer_process(
+    path, pipe, port, cut=None, reached=None, *, recovering=False, protocol="modbus"
+):
     def make_session(_):
-        driver = modbus_driver(port, timeout=10)
+        driver = native if protocol != "modbus" else modbus_driver(port, timeout=10)
         if cut is None:
             return driver
         native_write = driver.write_one
@@ -224,7 +244,13 @@ def _writer_process(path, pipe, port, cut=None, reached=None, *, recovering=Fals
         driver.write_one = interrupted
         return driver
 
+    native = None
+
     async def run():
+        nonlocal native
+        point = {"ads": "power", "iec104": "switch", "modbus": "command"}[protocol]
+        if not recovering and protocol != "modbus":
+            native, point = await _native(protocol, port)
         loop = asyncio.get_running_loop()
         stop = asyncio.Event()
         loop.add_signal_handler(signal.SIGTERM, stop.set)
@@ -254,7 +280,9 @@ def _writer_process(path, pipe, port, cut=None, reached=None, *, recovering=Fals
                 pipe.send("owner")
                 assert await asyncio.to_thread(pipe.recv) == "submit"
                 (command,) = await executor.accept(
-                    [make_spec("command", value=19.5)], caller_id="op", request_id="handoff"
+                    [make_spec(point, value=True if protocol == "iec104" else 19.5)],
+                    caller_id="op",
+                    request_id="handoff",
                 )
                 pipe.send(command.command_id)
                 await stop.wait()
@@ -323,14 +351,29 @@ async def test_crash_on_either_side_of_native_write(tmp_path, cut):
     await _kill_at_write_boundary(tmp_path, cut)
 
 
-async def _kill_at_write_boundary(tmp_path, cut):
+@pytest.mark.parametrize("protocol", ["ads", "iec104"])
+@pytest.mark.parametrize("cut", ["before_write", None, "after_ack"])
+async def test_other_protocol_crash_and_restart(tmp_path, protocol, cut):
+    await _kill_at_write_boundary(tmp_path, cut, protocol)
+
+
+async def _kill_at_write_boundary(tmp_path, cut, protocol="modbus"):
     import sqlite3
 
     path = tmp_path / "late.sqlite3"
-    async with _peer("modbus", blocked=cut is None) as (port, read, entered, release):
+    expected = (
+        []
+        if cut == "before_write"
+        else ([("C_SC_NA_1", 1001, True)] if protocol == "iec104" else [19.5])
+    )
+    async with _peer(protocol, blocked=cut is None) as (port, read, entered, release):
         reached = entered if cut is None else _CTX.Event()
         parent, child = _CTX.Pipe()
-        writer = _CTX.Process(target=_writer_process, args=(path, child, port, cut, reached))
+        writer = _CTX.Process(
+            target=_writer_process,
+            args=(path, child, port, cut, reached),
+            kwargs={"protocol": protocol},
+        )
         writer.start()
         child.close()
         try:
@@ -357,27 +400,30 @@ async def _kill_at_write_boundary(tmp_path, cut):
                 assert journal.recovery_blocked_devices() == frozenset({"WT01"})
                 assert journal.get(identity).state is CommandState.UNKNOWN
                 release.set()
-                observer = modbus_driver(port)
-                await observer.connect()
-                try:
-                    observed = (await observer.read_one("command")).value
-                    if cut == "before_write":
-                        assert observed != 19.5
-                    else:
-                        assert observed == 19.5
-                finally:
-                    await observer.close()
+                if protocol == "modbus":
+                    observer = modbus_driver(port)
+                    await observer.connect()
+                    try:
+                        observed = (await observer.read_one("command")).value
+                        if cut == "before_write":
+                            assert observed != 19.5
+                        else:
+                            assert observed == 19.5
+                    finally:
+                        await observer.close()
                 assert journal.recover() == ()
                 assert journal.get(identity).state is CommandState.UNKNOWN
                 assert not journal.has_settlement(identity)
-                assert await read() == ([] if cut == "before_write" else [19.5])
+                assert await read() == expected
             finally:
                 journal.close()
 
             # 重新打开同一日志并重交相同请求。原命令身份必须保留，禁止再次写入。
             successor, channel = _CTX.Pipe()
             restarted = _CTX.Process(
-                target=_writer_process, args=(path, channel, port), kwargs={"recovering": True}
+                target=_writer_process,
+                args=(path, channel, port),
+                kwargs={"recovering": True, "protocol": protocol},
             )
             restarted.start()
             channel.close()
@@ -388,7 +434,7 @@ async def _kill_at_write_boundary(tmp_path, cut):
                 restarted.terminate()
                 assert await _receive(successor) == "stopping"
                 await _join(restarted)
-                assert await read() == ([] if cut == "before_write" else [19.5])
+                assert await read() == expected
             finally:
                 successor.close()
                 if restarted.is_alive():

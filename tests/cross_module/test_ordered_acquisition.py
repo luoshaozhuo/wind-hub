@@ -168,3 +168,32 @@ def test_ordered_business_rejects_wrong_source() -> None:
         else:
             with pytest.raises(ValueError):
                 decode_business("farm", {"wtg": binding}, b"farm:wtg", payload)
+
+
+def test_default_bootstrap_and_history(
+    config: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from configuration_service.infrastructure.persistence.task_revision import check_history
+    from configuration_service.main import _initialize_database
+
+    monkeypatch.setenv("WIND_HUB_REQUIRE_ORDERED_TASKS", "1")
+    seed = Path("deploy/windhub_configuration.sqlite3")
+    path = tmp_path / "new.sqlite3"
+    _initialize_database(path, seed)
+    assert _check_db(path) == "2.4.0"
+    _initialize_database(path, seed)
+    with closing(sqlite3.connect(path)) as current, closing(sqlite3.connect(config)) as candidate:
+        check_history(current, candidate)
+        current.execute("UPDATE task_delivery SET enabled=0,retired=1 WHERE enabled=1")
+        with pytest.raises(ValueError, match="复活"):
+            check_history(current, candidate)
+        current.rollback()
+        candidate.execute("DROP TRIGGER task_collector_immutable")
+        candidate.execute("UPDATE task_collector SET interval_ms=interval_ms+1")
+        with pytest.raises(ValueError, match="覆盖"):
+            check_history(current, candidate)
+    old = tmp_path / "old.sqlite3"
+    old.write_bytes(seed.read_bytes())
+    with pytest.raises(ValueError, match="停机备份"):
+        _initialize_database(old, seed)
+    assert old.read_bytes() == seed.read_bytes()

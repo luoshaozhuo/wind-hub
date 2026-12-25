@@ -699,6 +699,8 @@ class EnergyControlModeOptions(_message.Message):
     PFR_TARGET_BIAS_FIELD_NUMBER: _builtins.int
     PFR_TARGET_RATE_LIMIT_FIELD_NUMBER: _builtins.int
     INTERNAL_REFERENCE_VOLTAGE_V_FIELD_NUMBER: _builtins.int
+    INTERNAL_REFERENCE_FREQUENCY_HZ_FIELD_NUMBER: _builtins.int
+    INTERNAL_DROOP_KW_PER_HZ_FIELD_NUMBER: _builtins.int
     mode: _energy_manager_pb2.ControlMode.ValueType
     channel: _energy_manager_pb2.ControlChannel.ValueType
     enabled: _builtins.bool
@@ -717,6 +719,8 @@ class EnergyControlModeOptions(_message.Message):
     q_direction: _builtins.int
     internal_reference_voltage_v: _builtins.float
     """PVR internal droop only"""
+    internal_reference_frequency_hz: _builtins.float
+    internal_droop_kw_per_hz: _builtins.float
     @_builtins.property
     def law_params(self) -> Global___EnergyControlLawParams: ...
     @_builtins.property
@@ -749,13 +753,24 @@ class EnergyControlModeOptions(_message.Message):
         pfr_target_bias: Global___EnergyPfrTargetBias | None = ...,
         pfr_target_rate_limit: Global___EnergyPfrTargetRateLimit | None = ...,
         internal_reference_voltage_v: _builtins.float | None = ...,
+        internal_reference_frequency_hz: _builtins.float | None = ...,
+        internal_droop_kw_per_hz: _builtins.float | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["_internal_reference_voltage_v", b"_internal_reference_voltage_v", "filter", b"filter", "internal_reference_voltage_v", b"internal_reference_voltage_v", "law_params", b"law_params", "pfr_target_bias", b"pfr_target_bias", "pfr_target_rate_limit", b"pfr_target_rate_limit"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_internal_droop_kw_per_hz", b"_internal_droop_kw_per_hz", "_internal_reference_frequency_hz", b"_internal_reference_frequency_hz", "_internal_reference_voltage_v", b"_internal_reference_voltage_v", "filter", b"filter", "internal_droop_kw_per_hz", b"internal_droop_kw_per_hz", "internal_reference_frequency_hz", b"internal_reference_frequency_hz", "internal_reference_voltage_v", b"internal_reference_voltage_v", "law_params", b"law_params", "pfr_target_bias", b"pfr_target_bias", "pfr_target_rate_limit", b"pfr_target_rate_limit"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["_internal_reference_voltage_v", b"_internal_reference_voltage_v", "channel", b"channel", "control_law", b"control_law", "cycle_s", b"cycle_s", "enabled", b"enabled", "filter", b"filter", "input_validity_s", b"input_validity_s", "inr_baseline_mode", b"inr_baseline_mode", "internal_reference_voltage_v", b"internal_reference_voltage_v", "k_agc_set", b"k_agc_set", "k_j", b"k_j", "k_qu", b"k_qu", "k_u", b"k_u", "law_params", b"law_params", "mode", b"mode", "pfr_target_bias", b"pfr_target_bias", "pfr_target_mode", b"pfr_target_mode", "pfr_target_rate_limit", b"pfr_target_rate_limit", "q_direction", b"q_direction", "target_kind", b"target_kind", "target_max_age_s", b"target_max_age_s", "target_source", b"target_source"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_internal_droop_kw_per_hz", b"_internal_droop_kw_per_hz", "_internal_reference_frequency_hz", b"_internal_reference_frequency_hz", "_internal_reference_voltage_v", b"_internal_reference_voltage_v", "channel", b"channel", "control_law", b"control_law", "cycle_s", b"cycle_s", "enabled", b"enabled", "filter", b"filter", "input_validity_s", b"input_validity_s", "inr_baseline_mode", b"inr_baseline_mode", "internal_droop_kw_per_hz", b"internal_droop_kw_per_hz", "internal_reference_frequency_hz", b"internal_reference_frequency_hz", "internal_reference_voltage_v", b"internal_reference_voltage_v", "k_agc_set", b"k_agc_set", "k_j", b"k_j", "k_qu", b"k_qu", "k_u", b"k_u", "law_params", b"law_params", "mode", b"mode", "pfr_target_bias", b"pfr_target_bias", "pfr_target_mode", b"pfr_target_mode", "pfr_target_rate_limit", b"pfr_target_rate_limit", "q_direction", b"q_direction", "target_kind", b"target_kind", "target_max_age_s", b"target_max_age_s", "target_source", b"target_source"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType__internal_droop_kw_per_hz: _TypeAlias = _typing.Literal["internal_droop_kw_per_hz"]  # noqa: Y015
+    _WhichOneofArgType__internal_droop_kw_per_hz: _TypeAlias = _typing.Literal["_internal_droop_kw_per_hz", b"_internal_droop_kw_per_hz"]  # noqa: Y015
+    _WhichOneofReturnType__internal_reference_frequency_hz: _TypeAlias = _typing.Literal["internal_reference_frequency_hz"]  # noqa: Y015
+    _WhichOneofArgType__internal_reference_frequency_hz: _TypeAlias = _typing.Literal["_internal_reference_frequency_hz", b"_internal_reference_frequency_hz"]  # noqa: Y015
     _WhichOneofReturnType__internal_reference_voltage_v: _TypeAlias = _typing.Literal["internal_reference_voltage_v"]  # noqa: Y015
     _WhichOneofArgType__internal_reference_voltage_v: _TypeAlias = _typing.Literal["_internal_reference_voltage_v", b"_internal_reference_voltage_v"]  # noqa: Y015
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__internal_droop_kw_per_hz) -> _WhichOneofReturnType__internal_droop_kw_per_hz | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__internal_reference_frequency_hz) -> _WhichOneofReturnType__internal_reference_frequency_hz | None: ...
+    @_typing.overload
     def WhichOneof(self, oneof_group: _WhichOneofArgType__internal_reference_voltage_v) -> _WhichOneofReturnType__internal_reference_voltage_v | None: ...
 
 Global___EnergyControlModeOptions: _TypeAlias = EnergyControlModeOptions  # noqa: Y015

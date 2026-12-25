@@ -20,6 +20,7 @@ from configuration_service.infrastructure.persistence.mutations import (
     _validate_point_identity,
     validate_energy_configs,
 )
+from configuration_service.infrastructure.persistence.task_revision import check_history
 from configuration_service.infrastructure.persistence.view_snapshot import (
     SCHEMA_RESOURCES,
     global_config_hash,
@@ -186,6 +187,7 @@ class DatabaseTransfer:
                             raise sqlite3.OperationalError("database WAL checkpoint is busy")
                         with closing(sqlite3.connect(temporary_path)) as candidate:
                             current.row_factory = candidate.row_factory = sqlite3.Row
+                            check_history(current, candidate)
                             check_policy_transition(
                                 validate_policies(current),
                                 validate_policies(candidate),

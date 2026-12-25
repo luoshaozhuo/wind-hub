@@ -75,3 +75,24 @@ def validate_bindings(db: sqlite3.Connection) -> None:
                 raise ValueError("分发点集不符合来源点表")
     finally:
         db.row_factory = old
+
+
+def check_history(current: sqlite3.Connection, candidate: sqlite3.Connection) -> None:
+    """在线恢复不得用旧快照撤销退役状态或重新解释历史任务。"""
+    if current.execute("SELECT version FROM meta_db_version").fetchone()[0] != "2.4.0":
+        return
+    if candidate.execute("SELECT version FROM meta_db_version").fetchone()[0] != "2.4.0":
+        raise ValueError("禁止在线降级增量任务库")
+    for table in ("task_collector", "task_delivery"):
+        fixed = [
+            col[1]
+            for col in current.execute(f"PRAGMA table_info({table})")
+            if col[1] not in {"description", "enabled", "retired"}
+        ]
+        columns = ",".join('"' + name.replace('"', '""') + '"' for name in fixed)
+        query = f"SELECT id,retired,{columns} FROM {table}"
+        new = {row[0]: tuple(row[1:]) for row in candidate.execute(query)}
+        for row in current.execute(query):
+            match = new.get(row[0])
+            if match is None or match[1:] != tuple(row[2:]) or match[0] < row[1]:
+                raise ValueError(f"禁止删除、覆盖或复活历史任务 {table}/{row[0]}")
