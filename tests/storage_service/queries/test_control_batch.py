@@ -41,6 +41,7 @@ def test_grouped_control_acknowledgements() -> None:
     batch = pb.ControlBatch(
         records=[stored, record(2, 2), record(1, 2), record(2, 2), pb.ControlRecord(), record(3, 3)]
     )
+    db.execute.return_value = 2
     ack = trace.append(db, Mock(), batch)
     assert list(ack.item_status) == [
         "duplicate",
@@ -127,6 +128,7 @@ def test_diagnostic_insert_combines_device_tables() -> None:
         item.stage = "em_timing"
         item.device_id = f"d{i}"
         batch.records.append(item)
+    db.execute.return_value = 3
     ack = trace.append(db, Mock(), batch)
     assert list(ack.item_status) == ["stored"] * 3
     sql = [c.args[0] for c in db.execute.call_args_list if c.args[0].startswith("INSERT")]
@@ -154,6 +156,7 @@ def test_control_multi_table_unknown_write_rechecks_each_key() -> None:
         for r in batch.records
         if r.seq % 2
     ]
+    db.execute.return_value = 32
     ack = trace.append(db, Mock(), batch)
     assert list(ack.item_status) == ["duplicate", "stored"] * 32
     db.execute.assert_called_once()
@@ -171,6 +174,7 @@ def test_trace_splits_large_table_at_sql_byte_limit() -> None:
         batch.records.append(item)
     db = Mock()
     db.query.return_value = []
+    db.execute.side_effect = lambda sql: sum(r.evidence_id in sql for r in batch.records)
     assert list(trace.append(db, Mock(), batch).item_status) == ["stored"] * 128
     sql = [c.args[0] for c in db.execute.call_args_list if c.args[0].startswith("INSERT")]
     assert len(sql) > 1
@@ -190,6 +194,7 @@ def test_timing_page_keeps_instance_lookups_separate_and_combines_writes() -> No
             item.instance_id = instance
             item.evidence_id = sha256(f"{instance}:{seq}:p".encode()).hexdigest()
             batch.records.append(item)
+    db.execute.return_value = 128
     ack = trace.append(db, Mock(), batch)
     assert list(ack.item_status) == ["stored"] * 128
     queries = [c.args[0] for c in db.query.call_args_list if "evidence_id IN" in c.args[0]]
@@ -199,3 +204,23 @@ def test_timing_page_keeps_instance_lookups_separate_and_combines_writes() -> No
         assert all((r.evidence_id in query) == (r.instance_id == instance) for r in batch.records)
     inserts = [c.args[0] for c in db.execute.call_args_list if c.args[0].startswith("INSERT")]
     assert len(inserts) == 1 and inserts[0].count(" USING ") == 2
+
+
+@pytest.mark.parametrize("affected", [0, 1, 3, True, None])
+def test_control_rejects_unconfirmed_affected_rows(affected: object) -> None:
+    trace = ControlTrace("simulation", "30d", b"test")
+    batch = pb.ControlBatch(records=[record(1, 1), record(2, 2)])
+    batch.records[1].device_id = "other"
+    db = Mock()
+    db.query.return_value = []
+    db.execute.return_value = affected
+    with pytest.raises(RuntimeError, match="affected rows"):
+        trace.append(db, Mock(), batch)
+    db.query.return_value = [
+        (
+            batch.records[0].evidence_id,
+            sha256(batch.records[0].SerializeToString(deterministic=True)).hexdigest(),
+        )
+    ]
+    db.execute.return_value = 1
+    assert list(trace.append(db, Mock(), batch).item_status) == ["duplicate", "stored"]
