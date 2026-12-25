@@ -129,6 +129,15 @@ def _service(
 
 async def _shutdown_leaked_resources(service: CommanderService) -> None:
     # FAILED 早退路径按设计把进程交还给外部监督者重启；测试内显式回收线程/连接。
+    # 先结束本测试实例的后台协程，避免其在事件循环关闭后访问已关闭的日志。
+    for worker in (service._persistence, service._audit):  # noqa: SLF001
+        if worker is None:
+            continue
+        task = worker._task  # noqa: SLF001
+        if task is not None and not task.done():
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
     writer = service._writer  # noqa: SLF001
     journal = service._journal  # noqa: SLF001
     if writer is not None:
