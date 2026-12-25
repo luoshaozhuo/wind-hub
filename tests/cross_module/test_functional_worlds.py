@@ -1035,6 +1035,7 @@ def test_clean_then_create_single_engine_plant(monkeypatch):
     monkeypatch.setattr(env, "docker", fake)
     assert env.create_plant() == "a" * 64
     assert "--internal" in calls[1]
+    assert calls[1][calls[1].index("--subnet") + 1] == "192.168.50.0/24"
 
 
 @pytest.mark.asyncio

@@ -82,7 +82,14 @@ def create_plant() -> str:
     if "plant_control" in docker("network", "ls", "--format", "{{.Name}}").splitlines():
         raise ValueError("plant_control already exists")
     identity = docker(
-        "network", "create", "--internal", "--label", "windhub.test=dc-ems", "plant_control"
+        "network",
+        "create",
+        "--internal",
+        "--subnet",
+        "192.168.50.0/24",
+        "--label",
+        "windhub.test=dc-ems",
+        "plant_control",
     )
     if (
         not re.fullmatch("[0-9a-f]{64}", identity)
