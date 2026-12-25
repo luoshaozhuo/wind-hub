@@ -431,3 +431,30 @@ async def test_stop_releases_connection(fake_nats: FakeNatsClient) -> None:
     )
     await publisher.stop()
     assert fake_nats.drained and fake_nats.closed
+
+
+@pytest.mark.asyncio
+async def test_unified_puback_preserves_publish_mark(fake_nats: FakeNatsClient) -> None:
+    """有序帧经 JetStream 同时分发给实时消费者时，保留真实发布调用时刻。"""
+    from unittest.mock import AsyncMock, Mock
+
+    publisher = _publisher("reliable", confirmed_tasks=frozenset({"task-component"}))
+    await publisher.start()
+    timing = Mock(farm="farm-a", close=AsyncMock())
+    publisher._timing = timing
+    before = publisher_module.time.time_ns()
+    await _publish(publisher, "wtg-01", (_sample("p1"),))
+    await publisher.stop()
+    after = publisher_module.time.time_ns()
+    timing.timing.assert_called_once()
+    event = timing.timing.call_args.kwargs
+    assert event["cycle"] == fake_nats.jetstream_calls[0]["headers"]["Nats-Msg-Id"]
+    assert event["signal"] == "publish"
+    assert (
+        before
+        <= event["at"]
+        == int(event["detail"]["T05"])
+        <= int(event["detail"]["returned_ns"])
+        <= after
+    )
+    assert publisher.pubacked == 1 and len(fake_nats.jetstream_calls) == 1

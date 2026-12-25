@@ -370,6 +370,19 @@ class CollectorPublisher:
             return self._delivery == "reliable"
         return batch.task_id in self._confirmed_tasks
 
+    def _mark_publish(self, batch: SampleBatch, sent_ns: int) -> None:
+        """T05 是调用传输的时刻，返回时间单独保留。"""
+        if self._timing and self._timing.farm == batch.wind_farm_id:
+            self._timing.timing(
+                device=batch.device_id,
+                signal="publish",
+                at=sent_ns,
+                cycle=batch.batch_id,
+                revision=batch.device_config_id,
+                verbose=True,
+                detail={"T05": str(sent_ns), "returned_ns": str(time.time_ns())},
+            )
+
     async def _send(self, batch: SampleBatch) -> None:
         connection = await self._connect()
         payload = batch._frame or batch.encode(
@@ -388,16 +401,7 @@ class CollectorPublisher:
         if not self._needs_ack(batch):
             sent_ns = time.time_ns()
             await connection.publish(subject, payload)
-            if self._timing and self._timing.farm == batch.wind_farm_id:
-                self._timing.timing(
-                    device=batch.device_id,
-                    signal="publish",
-                    at=sent_ns,
-                    cycle=batch.batch_id,
-                    revision=batch.device_config_id,
-                    verbose=True,
-                    detail={"T05": str(sent_ns), "returned_ns": str(time.time_ns())},
-                )
+            self._mark_publish(batch, sent_ns)
             self.client_submitted += 1
             if self._telemetry is not None:
                 self._telemetry.increment("collector.publisher.client_submitted")
@@ -405,12 +409,17 @@ class CollectorPublisher:
             # Retries, if initiated by the broker or an operator, retain the
             # original batch_id. PubAck is the only publication confirmation.
             started = time.monotonic()
-            receipt = await connection.jetstream().publish(
+            stream = connection.jetstream()
+            sent_ns = time.time_ns()
+            receipt = await stream.publish(
                 subject,
                 payload,
                 timeout=2,
                 headers={"Nats-Msg-Id": batch.batch_id},
             )
+            # 统一主题的实时消费者也使用此次调用，不能用 PubAck 时间代替 T05。
+            if batch._frame:
+                self._mark_publish(batch, sent_ns)
             if self._trace_ack:
                 logger.info(
                     "Collector PubAck batch=%s stream=%s seq=%s duplicate=%s",
