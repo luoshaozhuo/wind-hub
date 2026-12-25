@@ -186,6 +186,7 @@ class ControlTrace:
                 # 每组独立查重，整页写完才返回回执。部分写入后按原键重读。
                 sql = "INSERT INTO"
                 size = len(sql)
+                pending = 0
                 for tags, rows in blocks.items():
                     table = self._database + ".c_" + hashlib.sha256(tags.encode()).hexdigest()
                     prefix = f" {table} USING {self._stable} TAGS({tags}) VALUES"
@@ -193,16 +194,27 @@ class ControlTrace:
                         piece = (prefix if number == 0 else "") + " " + row
                         if size + len(piece.encode()) > 256 * 1024:
                             lease.remaining()
-                            db.execute(sql)
+                            self._insert(db, sql, pending)
+                            pending = 0
                             sql = "INSERT INTO"
                             size = len(sql)
                             piece = prefix + " " + row
+                        pending += 1
                         sql += piece
                         size += len(piece.encode())
                 if blocks:
                     lease.remaining()
-                    db.execute(sql)
+                    self._insert(db, sql, pending)
         return ack
+
+    @staticmethod
+    def _insert(db: Any, sql: str, expected: int) -> None:
+        # 影响行数异常时无法确定已落库的子表，保留原键供重试查重。
+        affected = db.execute(sql)
+        if type(affected) is not int or affected != expected:
+            raise RuntimeError(
+                f"control archive affected rows: expected {expected}, got {affected!r}"
+            )
 
     def _cursor(self, key: bytes, watermark: int, offset: int) -> str:
         body = f"{watermark}.{offset}"
