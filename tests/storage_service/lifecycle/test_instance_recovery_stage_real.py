@@ -452,8 +452,8 @@ async def _read_committed(bootstrap: str, group: str, topic: str) -> dict[int, i
     consumer = AIOKafkaConsumer(
         bootstrap_servers=bootstrap, group_id=group, enable_auto_commit=False
     )
-    await consumer.start()
     try:
+        await consumer.start()
         result: dict[int, int | None] = {}
         for partition in (0, 1):
             value = await consumer.committed(TopicPartition(topic, partition))
@@ -688,9 +688,12 @@ async def test_kafka_interruption_during_staging_is_isolated(
     while time.monotonic() < deadline:
         try:
             offsets = await _read_committed(set_["bootstrap"], set_["group"], set_["topic"])
-            break
+            # Broker 可连接时 Group 元数据可能仍在加载。部分缺失或值错误应立即失败。
+            if offsets != {0: None, 1: None}:
+                break
         except Exception:  # noqa: BLE001 - broker 重启窗口
-            time.sleep(2)
+            pass
+        await asyncio.sleep(2)
     assert offsets == {0: 2, 1: 1}
 
 
