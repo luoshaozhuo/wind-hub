@@ -1,0 +1,32 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 2.51kB done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/docker:cli
+#2 ...
+
+#3 [internal] load metadata for docker.io/library/python:3.12.16-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+#3 ...
+
+#2 [internal] load metadata for docker.io/library/docker:cli
+#2 ERROR: failed to authorize: DeadlineExceeded: context deadline exceeded
+
+#3 [internal] load metadata for docker.io/library/python:3.12.16-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+#3 ERROR: failed to authorize: DeadlineExceeded: context deadline exceeded
+------
+ > [internal] load metadata for docker.io/library/python:3.12.16-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016:
+------
+------
+ > [internal] load metadata for docker.io/library/docker:cli:
+------
+Dockerfile:3
+--------------------
+   1 |     # Shared OCI image for wind-hub business services and CLI.
+   2 |     # No service configuration, credentials or mutable runtime state is baked in.
+   3 | >>> FROM docker:cli AS docker-client
+   4 |     
+   5 |     FROM python:3.12.16-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS python-base
+--------------------
+ERROR: failed to build: failed to solve: DeadlineExceeded: context deadline exceeded

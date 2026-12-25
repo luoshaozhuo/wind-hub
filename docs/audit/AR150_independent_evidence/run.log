@@ -1,0 +1,1044 @@
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ sleep 1
++ test -s pre.rc
++ date -u
+Fri Dec 25 08:30:46 UTC 2026
++ c=223
++ sleep 2
++ python -m tests.support.functional_clock full.tsv --seconds 620
++ w=225
++ python probe.py worker 605
++ p=226
++ kill -0 225
++ python probe.py pure 605
++ date -u
+Fri Dec 25 08:30:48 UTC 2026
++ cat /proc/loadavg
+1.12 0.88 0.61 4/1675 228
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:30:53 UTC 2026
++ cat /proc/loadavg
+1.11 0.88 0.61 2/1673 231
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:30:58 UTC 2026
++ cat /proc/loadavg
+1.10 0.88 0.61 1/1674 234
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:31:03 UTC 2026
++ cat /proc/loadavg
+1.01 0.87 0.61 1/1676 237
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:31:08 UTC 2026
++ cat /proc/loadavg
+0.93 0.85 0.61 1/1683 240
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:31:13 UTC 2026
++ cat /proc/loadavg
+0.86 0.84 0.60 1/1680 243
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:31:18 UTC 2026
++ cat /proc/loadavg
+0.79 0.83 0.60 1/1690 246
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:31:23 UTC 2026
++ cat /proc/loadavg
+0.81 0.83 0.60 2/1706 249
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:31:28 UTC 2026
++ cat /proc/loadavg
+0.74 0.81 0.60 3/1703 252
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:31:33 UTC 2026
++ cat /proc/loadavg
+0.68 0.80 0.60 2/1715 255
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:31:38 UTC 2026
++ cat /proc/loadavg
+0.63 0.79 0.59 1/1715 258
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:31:43 UTC 2026
++ cat /proc/loadavg
+0.58 0.77 0.59 4/1712 261
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:31:48 UTC 2026
++ cat /proc/loadavg
+0.61 0.78 0.59 1/1712 264
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:31:53 UTC 2026
++ cat /proc/loadavg
+0.56 0.77 0.59 1/1709 267
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:31:58 UTC 2026
++ cat /proc/loadavg
+0.60 0.77 0.59 1/1712 270
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:32:03 UTC 2026
++ cat /proc/loadavg
+0.55 0.76 0.59 1/1701 273
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:32:08 UTC 2026
++ cat /proc/loadavg
+0.50 0.74 0.58 1/1697 276
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:32:13 UTC 2026
++ cat /proc/loadavg
+0.46 0.73 0.58 2/1696 279
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:32:18 UTC 2026
++ cat /proc/loadavg
+0.43 0.72 0.58 1/1666 282
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:32:23 UTC 2026
++ cat /proc/loadavg
+0.47 0.72 0.58 6/1680 285
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:32:28 UTC 2026
++ cat /proc/loadavg
+0.43 0.71 0.58 4/1681 288
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:32:33 UTC 2026
++ cat /proc/loadavg
+0.40 0.70 0.57 1/1691 291
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:32:38 UTC 2026
++ cat /proc/loadavg
+0.53 0.72 0.58 2/1702 294
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:32:43 UTC 2026
++ cat /proc/loadavg
+0.73 0.76 0.59 3/1705 297
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:32:48 UTC 2026
++ cat /proc/loadavg
+0.75 0.76 0.60 4/1707 300
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:32:53 UTC 2026
++ cat /proc/loadavg
+0.77 0.77 0.60 2/1700 303
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:32:58 UTC 2026
++ cat /proc/loadavg
+0.87 0.79 0.61 3/1684 306
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:33:03 UTC 2026
++ cat /proc/loadavg
+0.96 0.81 0.61 1/1686 309
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:33:08 UTC 2026
++ cat /proc/loadavg
+0.88 0.79 0.61 5/1765 312
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:33:13 UTC 2026
++ cat /proc/loadavg
+0.81 0.78 0.61 1/1735 315
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:33:18 UTC 2026
++ cat /proc/loadavg
+0.83 0.79 0.61 1/1736 318
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:33:23 UTC 2026
++ cat /proc/loadavg
+0.84 0.79 0.61 2/1775 321
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:33:28 UTC 2026
++ cat /proc/loadavg
+0.85 0.79 0.61 2/1803 324
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:33:33 UTC 2026
++ cat /proc/loadavg
+0.87 0.80 0.62 2/1785 327
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:33:38 UTC 2026
++ cat /proc/loadavg
+0.96 0.82 0.62 2/1715 330
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:33:43 UTC 2026
++ cat /proc/loadavg
+0.88 0.80 0.62 3/1797 333
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:33:48 UTC 2026
++ cat /proc/loadavg
+0.81 0.79 0.62 2/1789 336
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:33:53 UTC 2026
++ cat /proc/loadavg
+0.74 0.78 0.61 1/1823 339
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:33:58 UTC 2026
++ cat /proc/loadavg
+0.68 0.76 0.61 1/1832 342
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:34:03 UTC 2026
++ cat /proc/loadavg
+0.63 0.75 0.61 2/1827 345
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:34:08 UTC 2026
++ cat /proc/loadavg
+0.58 0.74 0.60 2/1815 348
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:34:14 UTC 2026
++ cat /proc/loadavg
+0.53 0.72 0.60 1/1792 351
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:34:19 UTC 2026
++ cat /proc/loadavg
+0.49 0.71 0.60 3/1779 354
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:34:24 UTC 2026
++ cat /proc/loadavg
+0.53 0.72 0.60 2/1827 357
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:34:29 UTC 2026
++ cat /proc/loadavg
+0.57 0.72 0.60 4/1789 360
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:34:34 UTC 2026
++ cat /proc/loadavg
+0.60 0.73 0.60 1/1780 363
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:34:39 UTC 2026
++ cat /proc/loadavg
+0.63 0.73 0.61 1/1828 366
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:34:44 UTC 2026
++ cat /proc/loadavg
+0.66 0.74 0.61 2/1780 369
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:34:49 UTC 2026
++ cat /proc/loadavg
+0.77 0.76 0.62 2/1803 372
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:34:54 UTC 2026
++ cat /proc/loadavg
+0.79 0.76 0.62 4/1826 375
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:34:59 UTC 2026
++ cat /proc/loadavg
+0.81 0.77 0.62 2/1826 378
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:35:04 UTC 2026
++ cat /proc/loadavg
+0.74 0.75 0.62 1/1819 381
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:35:09 UTC 2026
++ cat /proc/loadavg
+0.68 0.74 0.62 1/1790 384
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:35:14 UTC 2026
++ cat /proc/loadavg
+0.71 0.75 0.62 1/1793 387
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:35:19 UTC 2026
++ cat /proc/loadavg
+0.65 0.73 0.61 1/1820 390
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:35:24 UTC 2026
++ cat /proc/loadavg
+0.68 0.74 0.62 1/1820 393
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:35:29 UTC 2026
++ cat /proc/loadavg
+0.71 0.74 0.62 2/1818 396
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:35:34 UTC 2026
++ cat /proc/loadavg
+0.73 0.75 0.62 1/1801 399
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:35:39 UTC 2026
++ cat /proc/loadavg
+0.75 0.75 0.62 1/1809 402
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:35:44 UTC 2026
++ cat /proc/loadavg
+0.69 0.74 0.62 3/1809 405
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:35:49 UTC 2026
++ cat /proc/loadavg
+0.64 0.73 0.62 1/1806 408
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:35:54 UTC 2026
++ cat /proc/loadavg
+0.74 0.75 0.63 2/1804 411
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:35:59 UTC 2026
++ cat /proc/loadavg
+0.68 0.73 0.62 1/1803 414
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:36:04 UTC 2026
++ cat /proc/loadavg
+0.63 0.72 0.62 1/1803 417
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:36:09 UTC 2026
++ cat /proc/loadavg
+0.58 0.71 0.62 2/1804 420
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:36:14 UTC 2026
++ cat /proc/loadavg
+0.53 0.70 0.61 2/1810 423
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:36:19 UTC 2026
++ cat /proc/loadavg
+0.57 0.70 0.61 3/1884 426
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:36:24 UTC 2026
++ cat /proc/loadavg
+0.60 0.71 0.62 2/1871 429
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:36:29 UTC 2026
++ cat /proc/loadavg
+0.64 0.71 0.62 1/1860 432
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:36:34 UTC 2026
++ cat /proc/loadavg
+0.58 0.70 0.62 2/1852 435
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:36:39 UTC 2026
++ cat /proc/loadavg
+0.70 0.72 0.62 1/1820 438
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:36:44 UTC 2026
++ cat /proc/loadavg
+0.64 0.71 0.62 2/1801 441
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:36:49 UTC 2026
++ cat /proc/loadavg
+0.67 0.72 0.62 2/1802 444
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:36:54 UTC 2026
++ cat /proc/loadavg
+0.78 0.74 0.63 1/1805 447
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:36:59 UTC 2026
++ cat /proc/loadavg
+1.12 0.81 0.65 2/1918 450
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:37:04 UTC 2026
++ cat /proc/loadavg
+1.19 0.83 0.66 1/1817 453
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:37:09 UTC 2026
++ cat /proc/loadavg
+1.25 0.85 0.67 2/1821 456
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:37:14 UTC 2026
++ cat /proc/loadavg
+1.23 0.85 0.67 4/1817 459
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:37:19 UTC 2026
++ cat /proc/loadavg
+1.21 0.85 0.67 1/1903 462
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:37:24 UTC 2026
++ cat /proc/loadavg
+1.12 0.84 0.67 3/1846 465
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:37:29 UTC 2026
++ cat /proc/loadavg
+1.19 0.86 0.68 6/1862 468
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:37:34 UTC 2026
++ cat /proc/loadavg
+1.41 0.91 0.69 1/1864 471
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:37:39 UTC 2026
++ cat /proc/loadavg
+1.54 0.95 0.71 6/1925 474
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:37:44 UTC 2026
++ cat /proc/loadavg
+1.50 0.95 0.71 2/1914 477
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:37:49 UTC 2026
++ cat /proc/loadavg
+1.62 0.98 0.72 2/1916 480
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:37:54 UTC 2026
++ cat /proc/loadavg
+1.49 0.96 0.72 3/1904 483
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:37:59 UTC 2026
++ cat /proc/loadavg
+1.45 0.97 0.72 4/1938 486
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:38:04 UTC 2026
++ cat /proc/loadavg
+1.57 1.00 0.73 2/1944 489
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:38:09 UTC 2026
++ cat /proc/loadavg
+1.53 1.00 0.73 1/1898 492
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:38:14 UTC 2026
++ cat /proc/loadavg
+1.40 0.98 0.73 4/1907 495
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:38:19 UTC 2026
++ cat /proc/loadavg
+1.53 1.02 0.74 4/1896 498
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:38:24 UTC 2026
++ cat /proc/loadavg
+1.41 1.00 0.74 3/1998 501
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:38:29 UTC 2026
++ cat /proc/loadavg
+1.30 0.98 0.73 1/1984 504
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:38:34 UTC 2026
++ cat /proc/loadavg
+1.19 0.97 0.73 2/2008 507
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:38:39 UTC 2026
++ cat /proc/loadavg
+1.10 0.95 0.72 1/1980 510
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:38:44 UTC 2026
++ cat /proc/loadavg
+1.01 0.93 0.72 1/1987 513
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:38:49 UTC 2026
++ cat /proc/loadavg
+1.01 0.94 0.72 2/1976 516
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:38:54 UTC 2026
++ cat /proc/loadavg
+1.01 0.94 0.72 1/1978 519
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:38:59 UTC 2026
++ cat /proc/loadavg
+1.09 0.96 0.73 1/1970 522
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:39:04 UTC 2026
++ cat /proc/loadavg
+1.08 0.96 0.73 4/1984 525
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:39:09 UTC 2026
++ cat /proc/loadavg
+1.15 0.97 0.74 3/1983 528
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:39:14 UTC 2026
++ cat /proc/loadavg
+1.30 1.01 0.75 2/1941 531
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:39:19 UTC 2026
++ cat /proc/loadavg
+1.28 1.01 0.75 1/1935 534
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:39:24 UTC 2026
++ cat /proc/loadavg
+1.25 1.01 0.75 1/1929 537
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:39:29 UTC 2026
++ cat /proc/loadavg
+1.23 1.01 0.76 2/1929 540
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:39:34 UTC 2026
++ cat /proc/loadavg
+1.21 1.01 0.76 2/1928 543
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:39:39 UTC 2026
++ cat /proc/loadavg
+1.20 1.01 0.76 1/1926 546
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:39:44 UTC 2026
++ cat /proc/loadavg
+1.18 1.00 0.76 2/1934 549
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:39:50 UTC 2026
++ cat /proc/loadavg
+1.17 1.00 0.76 2/1967 552
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:39:55 UTC 2026
++ cat /proc/loadavg
+1.15 1.00 0.76 1/1932 555
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:40:00 UTC 2026
++ cat /proc/loadavg
+1.14 1.00 0.77 2/1933 558
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:40:05 UTC 2026
++ cat /proc/loadavg
+1.13 1.00 0.77 1/1933 561
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:40:10 UTC 2026
++ cat /proc/loadavg
+1.12 1.00 0.77 2/1953 564
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:40:15 UTC 2026
++ cat /proc/loadavg
+1.03 0.99 0.76 2/1954 567
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:40:20 UTC 2026
++ cat /proc/loadavg
+0.95 0.97 0.76 2/1942 570
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:40:25 UTC 2026
++ cat /proc/loadavg
+0.87 0.95 0.75 1/1931 573
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:40:30 UTC 2026
++ cat /proc/loadavg
+0.80 0.94 0.75 1/1932 576
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:40:35 UTC 2026
++ cat /proc/loadavg
+0.82 0.94 0.75 2/1932 579
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:40:40 UTC 2026
++ cat /proc/loadavg
+0.75 0.92 0.75 2/1903 582
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:40:45 UTC 2026
++ cat /proc/loadavg
+0.69 0.91 0.74 3/1916 585
++ sleep 5
++ kill -0 225
++ date -u
+Fri Dec 25 08:40:50 UTC 2026
++ cat /proc/loadavg
+0.79 0.93 0.75 1/1916 588
++ sleep 5
++ kill -0 225
++ wait 225
++ echo worker 0
+worker 0
++ wait 226
++ echo pure 0
+pure 0
++ wait 223
++ echo clock 0
+clock 0
++ date -u
+Fri Dec 25 08:41:06 UTC 2026

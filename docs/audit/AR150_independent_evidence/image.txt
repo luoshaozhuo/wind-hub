@@ -1,0 +1,10 @@
+#21 exporting layers
+#21 exporting layers 3.3s done
+#21 exporting manifest sha256:aa186afba433319f64f17e54d567bd663843eef66b88c955828ea5f88298da83 done
+#21 exporting config sha256:ed15067c0d888aa8b2e9a7d02e3cdc699f6fd84711fa959113e9dbe7a5ed6b72 done
+#21 exporting attestation manifest sha256:93b8fc1772a669664f279bb16c954823bf6f4f35c92be0ff950c15f197e7f854 done
+#21 exporting manifest list sha256:fc119779b0d2c670d8d0763f7609264f69f213f99d49756331ad84218d3a7665 done
+#21 naming to docker.io/library/windhub:ar150-4042a43f0 done
+#21 unpacking to docker.io/library/windhub:ar150-4042a43f0
+#21 unpacking to docker.io/library/windhub:ar150-4042a43f0 0.9s done
+#21 DONE 4.3s

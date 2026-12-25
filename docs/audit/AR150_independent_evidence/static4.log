@@ -1,0 +1,6 @@
+tests/e2e/conftest.py:210: error: Returning Any from function declared to return "dict[str, Any]"  [no-any-return]
+tests/e2e/test_three_exit.py:59: error: Argument 1 to "float" has incompatible type "object"; expected "str | Buffer | SupportsFloat | SupportsIndex"  [arg-type]
+tests/e2e/test_three_exit.py:66: error: Argument 1 to "float" has incompatible type "object"; expected "str | Buffer | SupportsFloat | SupportsIndex"  [arg-type]
+tests/e2e/test_three_exit.py:266: error: Returning Any from function declared to return "int | float | None"  [no-any-return]
+tests/e2e/test_dcems_control.py:159: error: Returning Any from function declared to return "str"  [no-any-return]
+Found 5 errors in 3 files (checked 609 source files)

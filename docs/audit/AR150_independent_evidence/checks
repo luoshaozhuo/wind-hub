@@ -1,0 +1,8 @@
+ruff check .
+1
+ruff format --check .
+1
+python -m pytest --collect-only -q
+0
+python -m pytest -q tests/commander/admission/test_request_idempotency_real_sqlite.py tests/cross_module/test_functional_worlds.py tests/cross_module/test_timing_transport.py tests/scripts/ci/test_joint_evidence.py tests/sink_service/delivery/test_reliable_window.py
+143

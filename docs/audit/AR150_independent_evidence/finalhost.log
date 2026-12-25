@@ -1,0 +1,16 @@
+.................................................s...................... [ 59%]
+...........................ss..s..................                       [100%]
+=========================== short test summary info ============================
+SKIPPED [1] tests/cross_module/test_timing_transport.py:76: BLOCKED: cannot provision real NATS: docker: Error response from daemon: No such image: nats:2.10
+
+Run 'docker run --help' for more information
+SKIPPED [1] tests/sink_service/delivery/test_reliable_window.py:114: BLOCKED: cannot provision real NATS: docker: Error response from daemon: No such image: nats:2.10
+
+Run 'docker run --help' for more information
+SKIPPED [1] tests/sink_service/delivery/test_reliable_window.py:155: BLOCKED: cannot provision real NATS: docker: Error response from daemon: No such image: nats:2.10
+
+Run 'docker run --help' for more information
+SKIPPED [1] tests/sink_service/delivery/test_reliable_window.py:261: BLOCKED: cannot provision real NATS: docker: Error response from daemon: No such image: nats:2.10
+
+Run 'docker run --help' for more information
+118 passed, 4 skipped in 11.29s
