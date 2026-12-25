@@ -1,0 +1,19 @@
+measurements mean_cores peak_MiB hostDiskDelta_MiB cgroupWriteBytes 298 0.122 104.1 229.92 393216
+window {'kafka': 155881, 'storage': 155626, 'missing': 255, 'extra': 0, 'conflicts': 0}
+stop {'kafka': 166533, 'storage': 166533, 'missing': 0, 'extra': 0, 'conflicts': 0}
+drain {'kafka': 166533, 'storage': 166533, 'missing': 0, 'extra': 0, 'conflicts': 0}
+online initial 0
+freshness_ms BESS_SIM01 business 261 117.14 187.91 199.824 239.691
+freshness_ms BESS_SIM01 protocol 261 115.588 182.467 198.979 238.244
+freshness_ms GRID_SIM01 business 261 118.226 184.649 201.73 204.241
+freshness_ms GRID_SIM01 protocol 261 113.955 182.299 192.549 200.539
+freshness_ms PPC_SIM01 business 261 117.16 175.936 198.313 204.594
+freshness_ms PPC_SIM01 protocol 261 121.67 185.442 203.314 243.848
+freshness_ms PV_SIM01 business 261 119.092 180.422 204.504 207.203
+freshness_ms PV_SIM01 protocol 261 119.738 181.332 202.149 246.656
+freshness_ms WTG_ADS_SIM business 261 121.508 184.826 197.808 203.467
+freshness_ms WTG_ADS_SIM protocol 261 120.93 186.165 199.085 203.85
+freshness_ms WTG_I104_SIM business 261 109.038 176.769 197.199 213.273
+freshness_ms WTG_I104_SIM protocol 261 112.671 179.541 205.871 214.467
+freshness_ms WTG_SIM01 business 261 121.354 179.581 201.604 215.502
+freshness_ms WTG_SIM01 protocol 261 122.709 185.927 203.037 216.876
