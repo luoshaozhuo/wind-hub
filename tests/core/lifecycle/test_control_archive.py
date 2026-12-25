@@ -177,7 +177,10 @@ async def test_stalled_publish_does_not_hold_shutdown(monkeypatch: pytest.Monkey
     async with asyncio.timeout(1):
         await entered.wait()
         await sink.close()
-    assert sink.diagnostics.loss["shutdown"] == 19
+    # 单次发布的 250 ms 期限先于 350 ms 排空期限，断连清理尚未发送的记录。
+    assert sink.diagnostics.loss["disconnected"] == 19
+    assert sink.diagnostics.loss["shutdown"] == 0
+    assert sink.diagnostics.loss["connection_errors"] == 1
     assert sink.diagnostics.loss["unconfirmed"] == 1
     assert sink.diagnostics.confirmed == 0
     client.jetstream.return_value.publish.assert_awaited_once()
