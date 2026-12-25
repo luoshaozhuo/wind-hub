@@ -314,6 +314,11 @@ pre code {
   - 10.4 需求—用例—测试用例追溯矩阵
   - 10.5 验收结果与证据要求
 
+
+> **AR161 冻结修订 · 2026-12-25**　以下约束替代本文件涉及旧采集双通道、逐点 JSON、采样日志及固定镜像版本的条款。其余约束继续有效。跨模块定义以总体架构、Common 接口及 Configuration 任务定义为准。
+>
+> 移除服务级交付模式和本地 SQLite 采样日志。按任务完整点序生成一帧，未采集位置填空，保留协议源时标、接收时标与原始字节。一次逻辑发布供所有分发任务消费。可靠订阅启用前确认流覆盖，发送方异步等待 PubAck，重试保持原消息身份与内容。实时消费者按有效期及来源去重。队列同时受帧数与单帧字节上限约束，满时淘汰最旧未发送整帧并告警，禁止覆盖在途帧。正常关闭先停源，再限时排空，未决须显式报告。异常退出允许丢失未持久化帧，确认超时单列为结果未知。旧日志迁移前排空或独立封存。
+
 # 1. 软件需求
 
 Collector 通过 Core Driver 取得工业协议已解码的测点标量，规范采样身份、质量与时间后形成正式 SampleBatch 并发布到 NATS；工程缩放、单位换算及业务点映射由下游负责。Collector 不执行设备写控制，不承担 Sink 分发或历史入库。
@@ -595,7 +600,7 @@ flowchart TD
 | R-01 | Collector 只发布原始测点样本，不承担 Delivery 选择、重采样、TDengine 写入或其他 Sink 业务。 |
 | R-02 | realtime 通过 NATS Core Publish；本机提交成功不代表订阅方已接收。 |
 | R-03 | reliable 通过 JetStream Publish 并以 PubAck 作为 Collector 可证实的交付边界；不代表 Sink 入库。 |
-| R-04 | Realtime 允许有界丢弃并计数；Reliable 来源事件必须先原子提交至独立 SQLite Outbox 才承担跨重启恢复责任；JetStream PubAck 是后续 Broker 接收的独立证据。容量不足拒绝或反压，PubAck 不确定时保持 Outbox 待发记录。 |
+| R-04 | 统一采集，内存排队，JetStream 持久确认后由可靠消费者承担交付责任 |
 | R-05 | 样本与独立 Metrics 采用各自 Subject；发布通道故障不得无限积压或阻塞 PLC 采集。 |
 | R-06 | 发送内容必须包含源批次身份和各测点身份、值、质量及时间，不跨采样事件合并。 |
 
@@ -617,7 +622,7 @@ flowchart TD
 
 #### 1.1.4.5 可配置参数
 
-NATS 主题、发布策略、确认期限、背压与 Outbox 容量遵照已生效配置与第 8 章。
+NATS 主题、发布策略、确认期限、背压与 内存队列容量遵照已生效配置与第 8 章。
 
 #### 1.1.4.6 异常及处理
 
@@ -626,7 +631,7 @@ NATS 主题、发布策略、确认期限、背压与 Outbox 容量遵照已生�
 | 异常 ID | 类型 | 判定条件 | 处置与业务影响 | 恢复条件 | 用例关联 |
 |---|---|---|---|---|---|
 | COL-UR04-E01 | 依赖或输入 | NATS 不可达或 ACK 未确认 | 保留可追踪发布状态，不伪报持久成功 | 重新连接并确认 | `COL-SC-003-E01` |
-| COL-UR04-E02 | 并发或可靠性 | Outbox 积压超过资源预算 | 有界拒绝或受控恢复；不无限积压 | 下游恢复并确认重放状态 | `COL-SC-003-E02` |
+| COL-UR04-E02 | 并发或可靠性 | 内存队列积压超过资源预算 | 有界拒绝或受控恢复；不无限积压 | 下游恢复并确认重放状态 | `COL-SC-003-E02` |
 
 ### 1.1.5 UR-05 gRPC 服务接口实现
 
@@ -1053,7 +1058,7 @@ flowchart TB
 | UC-01-S02 | 设备不可达、旧会话未释放 | 无冲突会话或错误新采样；恢复后重新连接 | COL-UR01-E01/E02 |
 | UC-01-S03 | 任务禁用、并发启停 | 拒绝禁用任务；同设备最多一个采集句柄 | COL-UR02-E01/E02 |
 | UC-01-S04 | 质量异常、点表失配 | 保留缺测质量，不填零、不混合身份；恢复后新样本正确 | COL-UR03-E01/E02 |
-| UC-01-S05 | NATS 断联、PubAck 未确认、Outbox 满 | 有界丢弃或拒绝；已持久受理批次原样恢复 | COL-UR04-E01/E02 |
+| UC-01-S05 | NATS 断联、PubAck 未确认、内存队列满 | 有界丢弃或拒绝；已持久帧从流恢复 | COL-UR04-E01/E02 |
 
 ### 2.2.2 UC-02 采集任务与配置安全管理
 
@@ -1611,7 +1616,7 @@ sequenceDiagram
     else 有效配置
         M->>R: 装配活动配置和资源
         R->>D: 初始化 Core 并建立许可设备会话
-        R->>P: 打开发布器，可靠模式恢复 Outbox
+        R->>P: 打开发布器，初始化有界内存队列
         R->>T: 建立有效许可内的采集计划
         R-->>M: 资源实际状态
         M->>G: 启动 Common 与专属 RPC
@@ -1698,7 +1703,7 @@ flowchart TB
 | 多设备候选准备时单设备失败 | 记录逐设备准备、失败及未收敛证据；撤销候选资源 | 不提交任何部分新 DTO/Hash；保留旧活动配置，未安全收敛资源隔离 |
 | 设备断线与正在读操作交叉 | Driver 协议生命周期、Watchdog 恢复；采集前查询连接可用性 | 无重复恢复、失败分类正确 |
 | 取消任务与同步协议 I/O | 协议 Driver 保有底层在途操作所有权；Collector 等待句柄退出 | 不将取消视作底层操作已经完成 |
-| NATS 故障和持续采集并发 | Realtime 有界丢弃计数；Reliable 先提交 Outbox 后重试，Outbox 满时拒绝/反压 | 不无限缓冲，不丢已持久受理的可靠批次 |
+| NATS 故障和持续采集并发 | Realtime 有界丢弃计数；Reliable 先提交 Outbox 后重试，内存队列满时拒绝/反压 | 不无限缓冲，不丢已持久受理的可靠批次 |
 
 **注意：**表中规定目标机制和独立验收约束；不能以`asyncio.Lock` 的存在替代底层协议取消/关闭测试。
 
@@ -1898,17 +1903,16 @@ flowchart LR
 
 **背压要求：**按实际发布器行为建立有界容量和丢弃统计；不得将 Core配置字段的存在等同于 Collector 已具备相应队列策略。
 
-**可靠交付边界：**Realtime 使用 NATS Core；Reliable 使用单进程、有界 SQLite WAL/FULL Outbox 持久保存不可变来源批次。整个采样事件原子入队，成功提交后才承担恢复责任；未获 PubAck 的批次保留原 `batch_id/sample_id` 和内容，退避重试。仅 PubAck 后删除对应待发记录。启动按持久顺序恢复并校验身份、模式、内容及容量，损坏或超限须拒绝可靠通道就绪。不得因重启、Reload 或配置变更清除未确认批次。容量不足明确拒绝或反压，不得伪报接受。该业务日志不是配置快照，也不承担下游最终入库保证。
+**可靠交付边界** 由 JetStream 持久确认确定。
 
-<p class="table-caption">表 4-5 Reliable Outbox 验收边界</p>
+<p class="table-caption">表 4-5 内存队列与持久确认验收边界</p>
 
 | 场景 | 预期结果 |
 |---|---|
-| 原子受理失败或容量耗尽 | 整个事件未受理，记录错误，无部分持久化 |
-| PubAck 超时或断连 | 保持原批次身份及内容，允许可靠重投 |
-| 进程重启 | 恢复所有已提交未确认批次，按原身份发送 |
-| PubAck 后删除失败 | 不宣称已清理，恢复时允许重复投递；下游按契约去重 |
-| 日志损坏 | 拒绝可靠通道就绪，不跳过损坏记录 |
+| 队列满 | 整帧淘汰并计数，在途帧不受影响 |
+| 确认超时 | 结果未知，保持幂等键和原始数据 |
+| 异常重启 | 记录可观测缺口，从持久流继续消费 |
+| 正常停机 | 限时排空，未决不得判为成功 |
 
 发布器不建立第二个固定周期，不跨 Task 采集周期或原生回调等待凑批。
 
@@ -1967,7 +1971,6 @@ src/collector/
 │   │   │   ├── __init__.py
 │   │   │   ├── metrics_publisher.py
 │   │   │   ├── publisher.py
-│   │   │   └── reliable_outbox.py
 │   │   └── __init__.py
 │   ├── __init__.py
 │   └── runtime_config.py
@@ -2481,7 +2484,6 @@ StartTask/StopTask 的独立运行期控制时序见4.5.2，不通过 Configurat
 | NATS | nats-py ^2.10 | NATS publish、jetstream().publish、drain；可靠通道必须取得 PubAck | TC-01、04 |
 | 异步调度 | Python 3.12 asyncio | create_task、sleep、Lock、Queue(maxsize)；fixed-rate、不重入、有界背压 | TC-01、04 |
 | 阻塞原生 I/O | concurrent.futures.ThreadPoolExecutor | 宿主受管执行器、run_in_executor；不得因取消等待释放在途原生资源 | TC-01、04 |
-| Reliable Outbox | SQLite，标准库 sqlite3 | WAL、synchronous=FULL、事务原子受理、唯一 batch_id、PubAck 后删除；单一受管连接所有者 | TC-01、04 |
 | 时间 | time.monotonic、datetime UTC | 周期及期限使用单调时钟，采样和发布时刻使用带时区 UTC | TC-01、03 |
 | 观测 | Core 横切能力及 Collector 有界内存计数 | 真实事件及窗口，不阻塞采样，不新增长期指标数据库 | TC-03 |
 
@@ -2749,7 +2751,6 @@ python -m collector --configuration-endpoint configuration:51060 --service-id co
 | service.service_id / hostname / bind_host / port / enabled / farm_id | string / uint32 / bool | 非空身份及地址，端口1～65535；enabled 来自权威 DTO | 身份/监听变化需要重启；许可安全切换 |
 | farm | RuntimeFarm | 与 service.farm_id 匹配，正式有效许可 | 启动或安全 Reload |
 | broker.id / hostname / port / enabled | string / uint32 / bool | 有效 Broker 引用、端口1～65535 | 安全 Reload 或 RESTART_REQUIRED |
-| service_parameters.delivery_mode | string | realtime 或 reliable，必填 | 不清除旧 Outbox；不能安全切换则需重启 |
 | service_parameters.max_staleness_ms | integer / ms | realtime 正整数、reliable NULL；配置提供，基线500 ms | 安全 Reload |
 | service_parameters.max_samples_per_batch / max_batch_bytes / queue_capacity | integer / 点、B、批 | 正整数，配置提供；前两项设计基线500、1048576 | 安全 Reload，可靠批次不可拆 |
 | service_parameters.enqueue_timeout_s | float / s | 正有限值，配置提供 | 安全 Reload |
