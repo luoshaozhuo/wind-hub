@@ -1,21 +1,30 @@
-id	status	finding	evidence	closure	AR150
-130-01	FAIL	B2/A2每点5399或5400，Q2为5795。可靠读取无需插值，长缺口与跳变重叠	clock.tsv *slots.tsv *duration.tsv	平台校时后原配置复测	NOT_RUN
-130-02	FAIL	两轮各3次有效期中断，分段跟踪	tracking.tsv gate/raw/reviewB2agc*	稳定时基后复验原目标寿命	NOT_RUN
-130-03	FAIL	三机原始106秒试算因时标不连续失败	B2/A2 run.log	保留原失败，以新连续数据验证重算全周期	NOT_RUN
-130-04	BLOCKED	固定名冲突，新引擎子进程被拒，未签发	engine probe28 vendor.log	独占引擎完成官方部署与真实控制	NOT_RUN
-130-05	BLOCKED	真实审批未提供，未代签或清理责任	D E N H M2 原件及 sink_reconciliation.tsv	运维逐条同代取证审批后恢复	NOT_RUN
-130-06	PARTIAL	同名重建、读回中换代、提交前后已拒绝错误确认，管理面隔离和跨进程锚点待证	topic epochs2	验证禁止删建的权限及换集群重启	NOT_RUN
-130-07	PARTIAL	迟到查询与重启、错卷拒绝已测，未覆盖所有崩溃位置	U full vol	逐故障点独立物理计数	NOT_RUN
-130-08	FAIL	原资源下多次触发保护，放宽资源仅为冷读对照	peaks.tsv restore restore3 contrast coldA	约束查询峰值并重测	NOT_RUN
-130-09	FAIL	真实导航、状态、导出有证，历史试算失败，发布撤权不足	B2 A2 run.log	补完整浏览器发布回读及撤权重启	NOT_RUN
-130-10	BLOCKED	INT和D12无已验证清单	gate/raw/*Gold	环境负责人提供并独立审核	NOT_RUN
-130-11	FAIL	输入关联已有，反馈超时、原窗缺口、全链未齐	storage.tsv chainB2 qWindow	补G05至G09与实时时标	NOT_RUN
-130-12	BLOCKED	只对新卷同卷重建，存量未操作	persist kafka.before kafka.after	另行授权备份迁移与回滚验证	NOT_RUN
-130-13	PARTIAL	AVC独立三段执行，6反馈超时，历史SEND_ERROR归因仍未定	Q2.accepted feedbackQ2 reviewQ2agc	按原身份补足实栈异常归因	NOT_RUN
-130-14	PARTIAL	B2代理退出异常，A2修正后剩余0，生产者按场筛选，导出中断未齐	validB2 validQ A2/run.log	重跑完整安全关闭与归档	NOT_RUN
-130-15	PARTIAL	2716行逐项文本查找，269待复核、104多处匹配	anchors.tsv prior-carry.tsv	设计负责人逐行确认语义和原判据	NOT_RUN
-140-01	PASS	取证与跨模块严格类型12错误已修复	gate/raw/mypy strict reg fixes.tsv	独立复核待办	NOT_RUN
-140-02	PASS	旧断言只要求12绑定，改为14并检查两个无量纲权限点	gate/raw/release2 jointfix jointfinal	独立复核待办	NOT_RUN
-140-03	PARTIAL	首次容器遗漏依赖路径，旧场景选择器、默认网段耗尽、短采集参数已调整	B A Q 原件与 method	外部复核隔离夹具并保留失败	NOT_RUN
-140-04	FAIL	Q2触发内存保护，冷读仍少82460条，未完成排空	Q2/run.log coldQ	保留卷，另做受控续消费与核账	NOT_RUN
-140-05	PARTIAL	扩展严格检查在旧联合证据测试模块另报20处类型问题，超出新增绑定断言	strict2	分开整理原有测试类型，不影响src严格检查	NOT_RUN
+id	status	finding	evidence	closure	AR150	责任范围	复查及证据
+130-01	FAIL	B2/A2每点5399或5400，Q2为5795。可靠读取无需插值，长缺口与跳变重叠	clock.tsv *slots.tsv *duration.tsv	平台校时后原配置复测	FAIL	采集与平台	B全槽，A2、Q接纳迟滞。见summary、duration及Q/collector-resource
+130-02	FAIL	两轮各3次有效期中断，分段跟踪	tracking.tsv gate/raw/reviewB2agc*	稳定时基后复验原目标寿命	PASS_WITH_LIMITATIONS	EM	B两轮、Q独立续期均无间隙，跟踪另判。见agc*.review
+130-03	FAIL	三机原始106秒试算因时标不连续失败	B2/A2 run.log	保留原失败，以新连续数据验证重算全周期	PARTIAL	EE	B原106秒完成删除恢复，A2无事件。见web.log与persist.2
+130-04	BLOCKED	固定名冲突，新引擎子进程被拒，未签发	engine probe28 vendor.log	独占引擎完成官方部署与真实控制	BLOCKED	发行管理	缺两份发行包，见technical/checks/vendor-manifest
+130-05	BLOCKED	真实审批未提供，未代签或清理责任	D E N H M2 原件及 sink_reconciliation.tsv	运维逐条同代取证审批后恢复	BLOCKED	运维审批	模拟台账未触碰历史责任。见technical/fault
+130-06	PARTIAL	同名重建、读回中换代、提交前后已拒绝错误确认，管理面隔离和跨进程锚点待证	topic epochs2	验证禁止删建的权限及换集群重启	PARTIAL	部署与Sink	同名换代和异集群拒绝，缺正式ACL证明。见epoch.log
+130-07	PARTIAL	迟到查询与重启、错卷拒绝已测，未覆盖所有崩溃位置	U full vol	逐故障点独立物理计数	PARTIAL	Commander	UNKNOWN及恢复节点有证，物理计数矩阵未全。见nodes.tsv
+130-08	FAIL	原资源下多次触发保护，放宽资源仅为冷读对照	peaks.tsv restore restore3 contrast coldA	约束查询峰值并重测	PARTIAL	Storage	2GiB三场排空回读，768MiB独立记录，历史不销项。见guard
+130-09	FAIL	真实导航、状态、导出有证，历史试算失败，发布撤权不足	B2 A2 run.log	补完整浏览器发布回读及撤权重启	PARTIAL	Web	配置回读、会话撤权、导航与导出有证，未补齐所有逐按钮业务。见technical/admin
+130-10	BLOCKED	INT和D12无已验证清单	gate/raw/*Gold	环境负责人提供并独立审核	BLOCKED	环境负责人	INT与D12未提供独立验证清单。见gates/system
+130-11	FAIL	输入关联已有，反馈超时、原窗缺口、全链未齐	storage.tsv chainB2 qWindow	补G05至G09与实时时标	PARTIAL	追溯	B与Q时序链完整，A2缺Commander，逐项物理稳定性未全。见chain及verify.log
+130-12	BLOCKED	只对新卷同卷重建，存量未操作	persist kafka.before kafka.after	另行授权备份迁移与回滚验证	DEFERRED	存量运维	新卷重建验证，未改存量。见kcheck.log
+130-13	PARTIAL	AVC独立三段执行，6反馈超时，历史SEND_ERROR归因仍未定	Q2.accepted feedbackQ2 reviewQ2agc	按原身份补足实栈异常归因	PARTIAL	EM	新Q无未决，历史SEND_ERROR仍不能唯一归因。见Q/feedback
+130-14	PARTIAL	B2代理退出异常，A2修正后剩余0，生产者按场筛选，导出中断未齐	validB2 validQ A2/run.log	重跑完整安全关闭与归档	PARTIAL	运行管理	新场停产排空，首次A保留owner。见A/owners及各场finish.log
+130-15	PARTIAL	2716行逐项文本查找，269待复核、104多处匹配	anchors.tsv prior-carry.tsv	设计负责人逐行确认语义和原判据	PARTIAL	设计审核	逐项文本反查，177待核和150多处，语义未全。见review/anchors.tsv
+140-01	PASS	取证与跨模块严格类型12错误已修复	gate/raw/mypy strict reg fixes.tsv	独立复核待办	PASS	测试	609文件严格检查及相关回归。见gates/strict
+140-02	PASS	旧断言只要求12绑定，改为14并检查两个无量纲权限点	gate/raw/release2 jointfix jointfinal	独立复核待办	PASS	测试	14绑定及权限点复核。见network-green和nodes.tsv
+140-03	PARTIAL	首次容器遗漏依赖路径，旧场景选择器、默认网段耗尽、短采集参数已调整	B A Q 原件与 method	外部复核隔离夹具并保留失败	PARTIAL	部署夹具	修正固定子网、引导顺序，保留首次故障。见A与technical/run
+140-04	FAIL	Q2触发内存保护，冷读仍少82460条，未完成排空	Q2/run.log coldQ	保留卷，另做受控续消费与核账	PARTIAL	Storage	Q2原差集复现，当前Q已排空，原卷未续消费。见q2.result及Q/recon
+140-05	PARTIAL	扩展严格检查在旧联合证据测试模块另报20处类型问题，超出新增绑定断言	strict2	分开整理原有测试类型，不影响src严格检查	PASS	测试	扩展严格检查覆盖旧联合测试。见gates/strict
+150-01	NEW	联合证据类型和布尔值误收	static4.log	严格检查及回归	PASS	测试	4042a43f0
+150-02	NEW	G1固定IP与动态网段冲突	network-red	实容器连通及回归	PASS	夹具	609cbc27a
+150-03	NEW	A启动时实时owner未清洁退出	A/owners	保留现场核原身份，确认受控接管	PARTIAL	部署与运维	A2仅证明新场启动
+150-04	NEW	三钟稳定仍跳槽	Q/collector-resource	原配置并发压力下逐点6000槽	FAIL	采集与平台	Q丢三周期，接纳等待与IO压力重合
+150-05	NEW	原窗追溯消费落后	Q/fixed	核分区吞吐及实时完整性	FAIL	Storage	排空通过不能覆盖原窗
+150-06	NEW	D2重启随机端口漂移	gates/d2changed	固定端口复验	PASS	夹具	d2fix 28通过
+150-07	NEW	EM 关停丢弃 694 条诊断记录	Q/verify.log	生产与 RPC 按每实例完整序号相等	FAIL	EM 与归档	直写队列在五秒期限后仍有 630 条和 64 条在途
+150-08	NEW	Kafka 离线 TERM 留有 21 条未决	R/verdict	逐项独立核账获批并复测重启追赶	PARTIAL	Sink 与运维	2 匹配，19 未决，围栏拒绝接管
+150-09	NEW	768 MiB 冷读触发保护	technical/cold/guard	原规格完整读回	FAIL	资源与归档	停机无 OOM，临时导出不能验收
