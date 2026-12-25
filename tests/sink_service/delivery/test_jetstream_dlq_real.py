@@ -188,6 +188,7 @@ async def _restart_delivery(nats_service: str, *, lose_confirmation: bool) -> No
             ReliableDeliveryEngine.__init__(engine, engine)
             # 本夹具跳过运行时构造，首次投递与重启均无人工结算记录。
             engine.recovery_matches = {}
+            engine._selector = {"layouts": {}}
             engine.output_quota = OutputQuota(
                 global_capacity=1, sink_capacities={"sink": 1}, endpoints={"sink": "isolated"}
             )

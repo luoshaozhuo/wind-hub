@@ -15,6 +15,7 @@ import pytest
 from nats.aio.client import Client
 from nats.js.api import ConsumerConfig, DiscardPolicy, StorageType
 
+from contracts import acquisition_frame as frame
 from contracts.ordered_values import micros
 from contracts.sample_batch import SampleBatch
 from core.domain.ordered_record import OrderedRecord
@@ -58,6 +59,7 @@ def _source(index, *, redelivery=False):
 
 
 async def test_one_device_one_submit_partial_confirmations(engine):
+    engine._selector["collector_task_id"] = _batch().task_id
     messages = [_source(i, redelivery=True) for i in range(3)]
     engine._adapter.write_encoded_batch = AsyncMock(
         return_value=BatchOutcome((0, 2), (0, 2), "missing 1")
@@ -274,13 +276,22 @@ async def test_full_window_jetstream_to_producer_confirmation(engine, nats_servi
     name = f"RQ_{uuid4().hex}"
     engine._selector["collector_id"] = name
     source = _batch().model_copy(update={"collector_id": name})
+    route = frame.subject(source.wind_farm_id, name, source.task_id, source.device_id)
+    layout = frame.Layout(
+        source.device_type,
+        source.device_config_id,
+        source.point_table_id,
+        tuple(sorted(x.point_id for x in source.samples)),
+    )
+    engine._selector["layouts"] = {route: layout}
+    engine._selector["collector_task_id"] = source.task_id
     async with AsyncExitStack() as stack:
         client = await nats.connect(nats_service, max_reconnect_attempts=0)
         stack.push_async_callback(client.close)
         js = client.jetstream()
         await js.add_stream(
             name=name,
-            subjects=[source.subject()],
+            subjects=[route],
             storage=StorageType.FILE,
             discard=DiscardPolicy.OLD,
             max_bytes=16777216,
@@ -301,7 +312,12 @@ async def test_full_window_jetstream_to_producer_confirmation(engine, nats_servi
             batch = source.model_copy(
                 update={"batch_id": f"source-{i}", "sample_time": stamp, "samples": points}
             )
-            await client.publish(batch.subject(), batch.encode())
+            ordered = batch.model_copy(
+                update={"samples": tuple(sorted(points, key=lambda x: x.point_id))}
+            )
+            await client.publish(
+                route, frame.encode(ordered, max_samples=100, max_bytes=100000, ttl=500)
+            )
         await client.flush()
         pull = BoundedPull(client, name, "window", messages=1024, size=16777216, wait_ms=1000)
         messages = await pull.fetch()

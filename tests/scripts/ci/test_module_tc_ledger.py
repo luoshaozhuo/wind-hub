@@ -199,8 +199,8 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "::test_split_order_unique_identities_and_update_site",
             "tests/collector/publishing/test_publisher.py"
             "::test_reliable_uses_jetstream_with_stable_nats_msg_id",
-            "tests/collector/publishing/test_reliable_outbox.py"
-            "::test_restart_replays_and_publishes_exactly_once",
+            "tests/collector/publishing/test_publisher.py"
+            "::test_reliable_retry_keeps_original_batch_identity",
             "tests/collector/publishing/test_batch_nats_real_link.py"
             "::test_reliable_source_puback_is_observed_in_real_jetstream",
             "tests/collector/publishing/test_batch_nats_real_link.py"
@@ -239,8 +239,8 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "::test_health_timeout_never_reopens_unsettled_session",
             "tests/collector/acquisition/test_switch_task_state.py"
             "::test_failed_runtime_policy_rolls_back_the_acquisition_plan",
-            "tests/collector/publishing/test_reliable_outbox.py::test_whole_acquisition_event_is_a"
-            "tomic",
+            "tests/collector/publishing/test_publisher.py"
+            "::test_overflow_discards_oldest_unsent_frame",
             "tests/collector/publishing/test_batch_pipeline_load.py"
             "::test_realtime_30_devices_10hz_load_counts_close_and_tasks_released",
             "tests/collector/publishing/test_batch_pipeline_load.py"
@@ -808,7 +808,6 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/collector/acquisition/test_acquisition_runtime.py",
             "tests/collector/publishing/test_batch_builder.py",
             "tests/collector/publishing/test_publisher.py",
-            "tests/collector/publishing/test_reliable_outbox.py",
             "tests/collector/publishing/test_batch_nats_real_link.py",
         ),
         "COL-TC-02": (
@@ -833,7 +832,7 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/cross_module/configuration_runtime/test_unavailable_startup.py",
             "tests/collector/acquisition/test_acquisition_runtime.py",
             "tests/collector/acquisition/test_switch_task_state.py",
-            "tests/collector/publishing/test_reliable_outbox.py",
+            "tests/collector/publishing/test_publisher.py",
             "tests/collector/publishing/test_batch_pipeline_load.py",
         ),
     },
