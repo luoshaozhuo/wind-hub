@@ -25,15 +25,17 @@ describe('single-host deployment plan', () => {
     expect(candidateError({ hostname: 'host-08', address: '192.0.2.999' }, hosts)).toContain('IPv4')
     expect(candidateError({ hostname: 'host-08', address: '192.0.2.51' }, hosts)).toBe('')
   })
-  it('uses Compose roles once and keeps both Collector inputs locked to devices', () => {
+  it('uses Compose roles once and keeps the Collector input locked to devices', () => {
     const { plan } = defaultDeployment()
     expect(validateDeployment(plan)).toEqual([])
     expect(new Set(deploymentRoles.map(([id]) => id)).size).toBe(deploymentRoles.length)
-    for (const role of ['collector-realtime', 'collector-reliable']) {
-      expect(
-        currentPlanLinks(plan).find(({ to, label }) => to === role && label.includes('采集')),
-      ).toMatchObject({ from: 'devices', fixed: true })
-    }
+    expect(plan.roles.filter((role) => role.startsWith('collector'))).toEqual([
+      'collector-reliable',
+    ])
+    const role = 'collector-reliable'
+    expect(
+      currentPlanLinks(plan).find(({ to, label }) => to === role && label.includes('采集')),
+    ).toMatchObject({ from: 'devices', fixed: true })
     expect(validateDeployment({ ...plan, roles: [...plan.roles, 'sink'] })[0]).toContain('最多一个')
     expect(validateDeployment({ ...plan, links: [...plan.links, 'sink-tdengine'] })[0]).toContain(
       '未获支持',

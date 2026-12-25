@@ -1,8 +1,7 @@
 import { validAddress } from '../native-config/inventory'
 // Compose service roles, not Gateway-internal protocol server instances.
 export const deploymentRoles = [
-  ['collector-realtime', 'Collector · 实时'],
-  ['collector-reliable', 'Collector · 可靠'],
+  ['collector-reliable', 'Collector'],
   ['sink', 'Sink'],
   ['storage', 'Storage'],
   ['commander', 'Commander'],
@@ -35,25 +34,17 @@ export type PlanLink = {
 }
 export const planLinks: readonly PlanLink[] = [
   {
-    id: 'device-rt',
-    from: 'devices',
-    to: 'collector-realtime',
-    label: '实时 · 设备采集',
-    fixed: true,
-  },
-  {
     id: 'device-rel',
     from: 'devices',
     to: 'collector-reliable',
-    label: '可靠 · 设备采集',
+    label: '设备采集',
     fixed: true,
   },
-  { id: 'rt-nats', from: 'collector-realtime', to: 'nats', label: '实时 · NATS Core', fixed: true },
   {
     id: 'rel-nats',
     from: 'collector-reliable',
     to: 'nats',
-    label: '可靠 · JetStream',
+    label: 'NATS · JetStream',
     fixed: true,
   },
   { id: 'nats-sink', from: 'nats', to: 'sink', label: '数据 · 实时／可靠输入', fixed: true },
@@ -116,7 +107,7 @@ const roleNames = new Map<PeerId, string>(deploymentRoles)
 export const peerName = (id: PeerId) =>
   roleNames.get(id) ?? endpointLabels[id as keyof typeof endpointLabels]
 export const isRole = (id: PeerId): id is DeploymentRole => roleNames.has(id)
-export const roleForUnit = (id: string) => (id === 'collector' ? 'collector-realtime' : id)
+export const roleForUnit = (id: string) => (id === 'collector' ? 'collector-reliable' : id)
 const seededLinks = ['sink-redis', 'sink-g1', 'sink-kafka', 'command-g2', 'dcems-g1', 'g1-command']
 
 export function defaultDeployment(): DeploymentDraft {

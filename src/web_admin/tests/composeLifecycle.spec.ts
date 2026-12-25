@@ -63,15 +63,15 @@ it('supports Configuration but blocks operations on hosts without management acc
 
 it('installs and starts Collector after adding it to another READY host, and deletes that assignment', async () => {
   const plan = sampleCompose()
-  const index = plan.nodes.findIndex((node) => node.hostname === 'host-02')
+  const index = plan.nodes.findIndex((node) => node.hostname === 'host-03')
   plan.nodes[index]!.services = plan.nodes[index]!.services.filter(
-    (name) => name !== 'collector-realtime',
+    (name) => name !== 'collector-reliable',
   )
   saveCompose(plan)
-  const id = 'collector-realtime@host-01'
+  const id = 'collector-reliable@host-01'
   const address = '192.168.10.20'
   expect(await runtime(id)).toBeUndefined()
-  expect((await add('host-01', address, 'collector-realtime')).ok).toBe(true)
+  expect((await add('host-01', address, 'collector-reliable')).ok).toBe(true)
   expect(await runtime(id)).toBe('stopped')
   expect((await operate(id, address, 'start')).ok).toBe(true)
   expect(await runtime(id)).toBe('running')
@@ -84,7 +84,7 @@ it('does not create a deployment assignment when a host is unready or a role con
   const original = sampleCompose()
   saveCompose(original)
   expect((await add('host-09', '192.168.10.28', 'nats')).status).toBe(409)
-  expect((await add('host-10', '192.168.10.29', 'collector-realtime')).status).toBe(409)
+  expect((await add('host-10', '192.168.10.29', 'collector-reliable')).status).toBe(409)
   expect(readCompose().nodes).toEqual(original.nodes)
 })
 

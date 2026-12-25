@@ -34,9 +34,7 @@ describe('overview Mock API', () => {
     expect(host.managementReachability).toBe('reachable')
     expect(snapshot.hosts).toHaveLength(1)
     expect(new Set(snapshot.units.map((unit) => unit.hostId))).toEqual(new Set([host.id]))
-    expect(snapshot.units.find(({ id }) => id === 'collector-reliable')?.hostname).toBe(
-      'collector-reliable',
-    )
+    expect(snapshot.units.find(({ id }) => id === 'collector')?.hostname).toBe('collector-reliable')
     const disconnected = {
       ...snapshot,
       hosts: [{ ...host, managementReachability: 'unreachable' as const }],
@@ -91,15 +89,7 @@ describe('overview Mock API', () => {
       const second: Overview = await (await get()).json()
       expect(second.hosts[0]?.usage).not.toEqual(first.hosts[0]?.usage)
       expect(second.hosts[0]?.lastRetryAt).toBeUndefined()
-      for (const id of [
-        'collector',
-        'collector-reliable',
-        'sink',
-        'redis',
-        'nats',
-        'gateway-g2',
-        'storage',
-      ]) {
+      for (const id of ['collector', 'sink', 'redis', 'nats', 'gateway-g2', 'storage']) {
         const old = first.units.find((unit) => unit.id === id)
         const current = second.units.find((unit) => unit.id === id)
         expect(current?.runtime).toBe(old?.runtime)

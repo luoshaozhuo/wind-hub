@@ -107,7 +107,7 @@ const nodes = computed(() =>
           installedUnits.value.find(
             (item) =>
               topologyRole(item, props.compose) ===
-              (node.id === 'collector' ? 'collector-realtime' : node.id),
+              (node.id === 'collector' ? 'collector-reliable' : node.id),
           ))
         : props.data.endpoints.find((item) => item.id === node.id)
     return entry ? [{ ...node, id: entry.id, entry }] : []

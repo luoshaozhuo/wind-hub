@@ -15,7 +15,7 @@ import {
 it('assigns roles across ten hosts and limits only wind-hub roles across hosts', () => {
   const plan = sampleCompose()
   expect(plan.nodes).toHaveLength(10)
-  expect(canAdd(plan, 'host-10', 'collector-realtime')).toBe(false)
+  expect(canAdd(plan, 'host-10', 'collector-reliable')).toBe(false)
   expect(canAdd(plan, 'host-10', 'redis')).toBe(true)
   const added = addModule(plan, 'host-10', 'redis')
   expect(added.nodes[9]?.services).toEqual(['redis-host-10'])

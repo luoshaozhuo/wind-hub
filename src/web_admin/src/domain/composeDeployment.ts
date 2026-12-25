@@ -44,7 +44,7 @@ const newService = (role: Role, baseline: string) => ({
 })
 const seedRows = [
   ['configuration'],
-  ['collector-realtime', 'nats'],
+  ['nats'],
   ['collector-reliable'],
   ['sink', 'redis'],
   ['storage', 'tdengine'],
@@ -345,7 +345,7 @@ export function hostStatus(node: RegisteredHost): HostStatus {
   return !ping ? 'offline' : !ssh ? 'ssh' : engine !== 'ready' ? 'engine' : 'ready'
 }
 const seed = sampleNodes()
-export const runtimeId = (role: string) => (role === 'collector-realtime' ? 'collector' : role)
+export const runtimeId = (role: string) => (role === 'collector-reliable' ? 'collector' : role)
 export const instanceKey = (host: string, address: string, service: string) =>
   JSON.stringify([host, address, service])
 export function projectOverview(

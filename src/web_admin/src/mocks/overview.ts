@@ -96,8 +96,7 @@ const networks: Network[] = [
   { name: 'plant_control', driver: 'macvlan' },
 ]
 const modules = [
-  ['collector', 'Collector · 实时', 11],
-  ['collector-reliable', 'Collector · 可靠', 12],
+  ['collector', 'Collector', 11],
   ['sink', 'Sink', 23],
   ['redis', 'Redis', 24],
   ['nats', 'NATS / JetStream', 25],
@@ -117,7 +116,6 @@ const metricProfiles: Record<
   readonly [label: string, unit: string, center: number, spread: number]
 > = {
   collector: ['采集速率', '条/s', 1240, 110],
-  'collector-reliable': ['采集速率', '条/s', 1120, 90],
   sink: ['投递速率', '条/s', 1170, 90],
   redis: ['操作速率', '次/s', 920, 70],
   nats: ['消息速率', '条/s', 1510, 140],
@@ -221,7 +219,7 @@ const snapshot: Overview = {
             { label: 'Kafka 投递任务', value: '等待状态', tone: 'info' as const },
             { label: 'Redis 投递任务', value: '运行中', tone: 'success' as const },
           ]
-        : id === 'collector' || id === 'collector-reliable'
+        : id === 'collector'
           ? [{ label: 'NATS 发布', value: '就绪', tone: 'success' as const }]
           : id === 'gateway-g1' || id === 'gateway-g2'
             ? [{ label: '工业协议监听实例', value: '就绪', tone: 'success' as const }]
@@ -283,8 +281,6 @@ const snapshot: Overview = {
       labelY: 188,
     },
     edge('g2-collector', 'gateway-g2', 'collector', 'M315 220H345', 330, 188),
-    edge('g2-collector-reliable', 'gateway-g2', 'collector-reliable', 'M258 189V110H336', 297, 97),
-    edge('collector-reliable-nats', 'collector-reliable', 'nats', 'M464 110H559V189', 506, 97),
     edge('collector-nats', 'collector', 'nats', 'M455 220H486', 470, 188),
     edge('nats-sink', 'nats', 'sink', 'M632 220H663', 648, 188),
     edge('sink-kafka', 'sink', 'kafka', 'M705 189V106H736', 705, 93, 'not-checked'),
