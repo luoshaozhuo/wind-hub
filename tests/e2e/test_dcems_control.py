@@ -156,6 +156,8 @@ def _require_control_token_pair(
         assert (
             len(entries) == 1 and len(entries[0]) >= 32
         ), f"BLOCKED: isolated container credential {name} is not provisioned"
+        if not isinstance(entries[0], str):
+            raise AssertionError("Invalid credential type")
         return entries[0]
 
     source = credential(gateway, "WIND_HUB_GATEWAY_COMMANDER_TOKEN")

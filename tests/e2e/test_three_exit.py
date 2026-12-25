@@ -55,7 +55,7 @@ def _timestamp(value: object) -> datetime:
 def _sample(
     value: object, timestamp: object, quality: object, *, device_id: str, point_id: str
 ) -> dict[str, Any]:
-    assert type(value) in (int, float), value
+    assert type(value) is int or type(value) is float, value
     assert math.isfinite(float(value))
     assert quality in ("GOOD", "good", 1, "1"), quality
     assert isinstance(device_id, str) and device_id
@@ -263,7 +263,9 @@ def _storage_good_value(value: Any, quality: PointQuality) -> int | float | None
     if quality != PointQuality.GOOD:
         return None
     assert kind in {"value_i64", "value_u64", "value_f64"}
-    return getattr(value, kind)
+    number = getattr(value, kind)
+    assert type(number) is int or type(number) is float
+    return number
 
 
 def _storage(config: dict[str, Any], since: datetime, until: datetime) -> list[dict[str, Any]]:

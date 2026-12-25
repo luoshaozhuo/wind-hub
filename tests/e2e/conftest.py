@@ -203,6 +203,7 @@ def docker_inspect(container: str, project: str) -> dict[str, Any]:
         timeout=20,
     )
     payload = json.loads(proc.stdout)
+    assert isinstance(payload, dict)
     labels = payload["Config"]["Labels"]
     assert (
         labels["com.docker.compose.project"] == project

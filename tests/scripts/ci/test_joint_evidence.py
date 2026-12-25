@@ -9,6 +9,7 @@ import time
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import grpc
@@ -21,6 +22,7 @@ from contracts import configuration_pb2 as pb
 from contracts import data_generator_pb2_grpc as generator_rpc
 from core.application.runtime_config_model import ConfigSource
 from energy_manager.infrastructure.config.runtime_config import prepare_runtime
+from storage_service.domain.quality_bitmap import PointQuality
 from tests.e2e import test_three_exit as exits
 from tests.e2e.provision_energy_manager import provision
 from tests.e2e.test_energy_manager_loop import _target_lifetime
@@ -1047,3 +1049,11 @@ def test_steady_wind_isolated_tracking(tmp_path: Path) -> None:
         )
         if step >= 300:
             assert 405000 <= out["active_power"] <= 495000
+
+
+def test_storage_numeric_evidence_rejects_boolean() -> None:
+    value = SimpleNamespace(WhichOneof=lambda _: "value_i64", value_i64=True)
+    with pytest.raises(AssertionError):
+        exits._storage_good_value(value, PointQuality.GOOD)
+    value.value_i64 = 1
+    assert exits._storage_good_value(value, PointQuality.GOOD) == 1
