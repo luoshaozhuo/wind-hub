@@ -1,0 +1,8 @@
+1-1-list.log 12 Counter({'WTG_SIM01': 4, 'WTG_ADS_SIM': 4, 'WTG_I104_SIM': 4}) Counter()
+1-2-persist.log 0 Counter() Counter({'QUEUED': 3, 'RUNNING': 3, 'COMPLETED': 3})
+1-3-list.log 12 Counter({'WTG_SIM01': 4, 'WTG_ADS_SIM': 4, 'WTG_I104_SIM': 4}) Counter()
+1-4-delete.log 0 Counter() Counter({'QUEUED': 3, 'COMPLETED': 3})
+1-5-list.log 0 Counter() Counter()
+1-6-persist.log 0 Counter() Counter({'QUEUED': 3, 'RUNNING': 3, 'COMPLETED': 3})
+1-7-list.log 12 Counter({'WTG_SIM01': 4, 'WTG_ADS_SIM': 4, 'WTG_I104_SIM': 4}) Counter()
+identity_equal True 12 12 removed 0
