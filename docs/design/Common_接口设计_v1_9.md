@@ -210,6 +210,10 @@ pre code {
 >
 > Commander 的反馈状态增加 SUPERSEDED，区别于执行状态与 CONFIRMED。无量测的反馈终态沿用 feedback 阶段，quality 为终态，value_text 承载判定原因，source_ns 为事件判定时间，不作为量测时刻。EnergyControlModeOptions 新增 internal_reference_frequency_hz 与 internal_droop_kw_per_hz，仅用于显式启用的内部 PFR。
 
+> **AR182 冻结修订 · 2026-12-26**　2.5.0 同主题条款以本段为准。
+>
+> 运行配置携带来源采样周期和正整数 sampling_multiplier。采集帧保持任务、设备、时标及有序载荷，不增加批号或逐点 ID。以 UTC 纪元为共同相位，分发按采集槽号整除倍数选帧。重放与实时选帧一致。传输心跳不能改变采样选择。
+
 # 1. 软件需求
 
 ## 1.1 原始需求
