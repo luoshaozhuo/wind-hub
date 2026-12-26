@@ -1,0 +1,155 @@
+"""实际隔离运行库、供给边界及技术执行门禁回归。"""
+
+from __future__ import annotations
+
+import sqlite3
+import struct
+from contextlib import closing
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+from hat.drivers.iec101 import common as wire
+
+from scripts import ci_gate
+from tests.cross_module.requirements import DATA_SEGMENTS, segment_issues
+from tests.e2e import test_dcems_control as control
+from tests.e2e.test_three_exit import _modbus_float
+from tests.support.qualification_cases import cases
+from tests.support.qualification_inputs import inputs
+from tests.support.qualification_quality import measurement
+from tests.support.qualification_stack import INFRA, SERVICES, world_for
+from tests.support.qualification_vendor import vendor_project
+
+pytestmark = [pytest.mark.unit, pytest.mark.functional]
+
+
+@pytest.mark.parametrize(
+    "profile",
+    [
+        "data",
+        "common",
+        "storage_levels",
+        "energy_manager_loop",
+        "storage_quality",
+        "capacity",
+        "control",
+    ],
+)
+def test_isolated_configuration(tmp_path: Path, profile: str) -> None:
+    from configuration_service.infrastructure.persistence.sqlite_repository import (
+        ConfigurationReader,
+    )
+    from contracts import configuration_pb2 as cfg
+    from tests.support.functional_preflight import simulation_plan
+
+    world = world_for(tmp_path, profile, 30)
+    source = world / "configuration.sqlite3"
+    expected = (world / "config_hash.txt").read_text().strip()
+    reader = ConfigurationReader(source)
+    roles = [
+        (cfg.SERVICE_COLLECTOR, "collector"),
+        (cfg.SERVICE_SINK, "sink-main"),
+        (cfg.SERVICE_GATEWAY, "gateway-g2"),
+        (cfg.SERVICE_STORAGE, "storage-main"),
+        (cfg.SERVICE_DATA_GENERATOR, "data-generator"),
+    ]
+    if profile == "common":
+        roles.append((cfg.SERVICE_GATEWAY, "gateway-g1"))
+    if profile in {"common", "energy_manager_loop", "control"}:
+        simulation_plan(world, single=profile == "energy_manager_loop")
+    assert {reader.get_runtime_config(r, k).config_hash for r, k in roles} == {expected}
+    entries = {r: {"token_env": "WIND_HUB_INT_TEST_TOKEN"} for r in [*INFRA, *SERVICES]}
+    data = cases(world, tmp_path, entries, "WIND_HUB_INT_", profile)
+    if profile == "data":
+        assert not segment_issues(entries, data["segments"], DATA_SEGMENTS)
+        rows = data["segments"][DATA_SEGMENTS[0]]["protocols"].values()
+        assert len({x["nats"]["subject"] for x in rows}) == 3
+        assert len({x["redis"]["key"] for x in rows}) == 3
+        assert len({x["generator"]["scenario_id"] for x in rows}) == 1
+        assert all(x["tdengine"]["sql"].startswith("SELECT ") for x in rows)
+    if profile == "storage_levels":
+        assert len({v["tdengine_sql"] for v in data["storage_levels"].values()}) == 3
+    if profile == "capacity":
+        assert data["generator"]["device_id"] == "WTG_CAP001"
+        with closing(sqlite3.connect(source)) as db:
+            assert db.execute(
+                "SELECT count(*) FROM inst_device WHERE model_id='wtg_capacity' AND enabled=1"
+            ).fetchone() == (30,)
+    if profile == "energy_manager_loop":
+        em = data["services"]["energy-manager"]
+        assert em["exclusive_simulation"] and em["query_token_env"] != em["control_token_env"]
+
+
+def test_execution_continues_after_block(monkeypatch: pytest.MonkeyPatch) -> None:
+    called = []
+
+    def stage(name: str, *args: Any, **kwargs: Any) -> tuple[str, dict[str, int]]:
+        called.append(name)
+        return ("BLOCKED" if len(called) == 1 else "PASS"), {}
+
+    monkeypatch.setattr(ci_gate, "_run_pytest_verdict", stage)
+    assert not ci_gate.system_gate("execution", None)
+    assert called == ["cross-module-test", "full-chain-e2e", "system-safety"]
+
+
+def test_reject_unowned_vendor(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("WIND_HUB_INT_VENDOR_PROJECT", "dc-ems")
+    with pytest.raises(pytest.fail.Exception, match="isolated"):
+        vendor_project("int", "control")
+
+
+def test_explicit_invalid_input_never_triggers_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "input"
+    path.write_text('{"isolated":false}')
+    monkeypatch.setenv("WIND_HUB_INT_COMMON_MANIFEST", str(path))
+    with pytest.raises(ValueError, match="isolated"), inputs("int", "test_common_real"):
+        pytest.fail("invalid input accepted")
+
+
+def test_quality_observation_uses_real_point_only() -> None:
+    q = wire.MeasurementQuality(False, False, False, False, False)
+    msg = wire.DataMsg(
+        False,
+        0,
+        1,
+        1001,
+        wire.FloatingData(wire.FloatingValue(430.5), q),
+        None,
+        wire.DataResCause.INTERROGATED_STATION,
+    )
+    assert measurement(msg, "BAD").data.quality.invalid
+    assert measurement(msg, "UNCERTAIN").data.quality.not_topical
+    assert measurement(msg, "BAD").data.value == msg.data.value
+    other = msg._replace(io_address=1002)
+    assert measurement(other, "BAD") == other
+    assert measurement(msg, "GOOD") == msg
+
+
+def test_raw_input_register_order() -> None:
+    wire_data = struct.pack(">f", 134.5)
+    assert _modbus_float(wire_data) == _modbus_float("\\x" + wire_data.hex()) == 134.5
+    with pytest.raises(struct.error):
+        _modbus_float(b"\x00")
+
+
+def test_feedback_verifies_setpoint_and_observed_power_independently(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = datetime.now(UTC)
+
+    def truth(spec: dict[str, Any], *args: Any, **kwargs: Any) -> list[dict[str, Any]]:
+        return [
+            {"sequence": 8, "time": now, "value": 450000 if spec["point_id"] == "set" else 412000}
+        ]
+
+    monkeypatch.setattr(control, "_truth", truth)
+    monkeypatch.setattr(control, "_power_feedback", lambda _: [{"value": 412000, "time": now}])
+    source = {"device_id": "WTG_SIM01", "point_id": "power"}
+    dcems = {"source_device_id": "WTG_SIM01", "source_point_id": "power"}
+    assert control._verified_feedback(dcems, source, "g", ("WTG_SIM01", "set"), 8, now, 450, 1)
+    with pytest.raises(AssertionError):
+        control._verified_feedback(dcems, source, "g", ("WTG_SIM01", "set"), 8, now, -450, 1)

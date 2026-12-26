@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -13,6 +14,13 @@ from tests.cross_module import attest_manifest
 from tests.cross_module.requirements import DATA_SEGMENTS, REQUIRED_ROLES
 
 pytestmark = [pytest.mark.unit, pytest.mark.functional, pytest.mark.safety]
+
+
+@pytest.fixture(autouse=True)
+def isolated_inputs(monkeypatch: pytest.MonkeyPatch) -> None:
+    for key in tuple(os.environ):
+        if key.startswith(("WIND_HUB_INT_", "WIND_HUB_D12_", "WIND_HUB_TEST_TDENGINE_")):
+            monkeypatch.delenv(key)
 
 
 def _draft() -> dict[str, Any]:

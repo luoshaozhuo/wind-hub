@@ -322,14 +322,15 @@ def provision(suite: str, profile: str, count: int = 0) -> Iterator[dict[str, An
         cleanup.callback(
             preserve, recordings, Path(os.environ[prefix + "EVIDENCE_DIR"]) / "recordings"
         )
-        env = environment(world, "windhub-" + run, image)
+        tag = f"windhub-int:{sha[:12]}"
+        env = environment(world, "windhub-" + run, tag)
         services = model(env, recordings, roles)
         if profile == "storage_quality":
             roles.add("quality_source")
             services["quality_source"] = (
                 "quality-source",
                 {
-                    "image": image,
+                    "image": tag,
                     "entrypoint": ["python", "/opt/quality.py"],
                     "volumes": [
                         {
@@ -342,6 +343,8 @@ def provision(suite: str, profile: str, count: int = 0) -> Iterator[dict[str, An
                     "networks": {"device_field": {"ipv4_address": "192.168.40.11"}},
                 },
             )
+        for role in roles - set(INFRA):
+            services[role][1]["pull_policy"] = "never"
         vendor = vendor_resources(vendor_name, world, prefix, profile) if vendor_name else {}
         networks = {}
         for key, subnet in (
