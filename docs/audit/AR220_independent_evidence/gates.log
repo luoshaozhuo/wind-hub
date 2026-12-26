@@ -1,0 +1,41 @@
+tech a5d894edcac0155564e3f2eb6b590e9e2ca299066270e682605601deb346ecc8
+[PASS] cross-module-test: {'tests': 166, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 0}
+[FAIL] full-chain-e2e: {'tests': 50, 'failures': 17, 'errors': 0, 'skipped': 0, 'blocked': 8}
+[PASS] system-safety: {'tests': 168, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 0}
+CROSS_MODULE_TEST = PASS
+SYSTEM_SAFETY = PASS
+GATE RESULT: FAIL
+formal 775a7835d4cb806eff25b5ea2919b754920475ab11cc3f462e1598714dfd394f
+[PASS] cross-module-test: {'tests': 166, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 0}
+[FAIL] full-chain-e2e: {'tests': 50, 'failures': 13, 'errors': 4, 'skipped': 0, 'blocked': 6}
+[PASS] system-safety: {'tests': 168, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 0}
+ALL_MODULES_ACCEPTED = NO
+ARCHITECTURE_REVIEW = BLOCKED
+CROSS_MODULE_TEST = PASS
+SYSTEM_SAFETY = PASS
+PRODUCTION_READINESS = NO
+GATE RESULT: FAIL
+release 03d33de3dce67b515b1ba5932bbacab07420cce794bae5b66986e0d686085499
+[PASS] test-structure
+[PASS] standard-seed
+[PASS] dcems-seed
+[PASS] ruff
+[PASS] ruff-format
+[PASS] mypy
+[PASS] import-linter
+[PASS] test-collection
+[FAIL] backend-full: {'tests': 3382, 'failures': 0, 'errors': 3, 'skipped': 0, 'blocked': 0}
+[PASS] e2e-matrix-contract: {'tests': 17, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 0}
+GATE RESULT: FAIL
+release2 34138f90a3ab906ff704be97d3f5c58ebab60f324692d2789c0b3ee757510b0b
+[PASS] test-structure
+[PASS] standard-seed
+[PASS] dcems-seed
+[PASS] ruff
+[PASS] ruff-format
+[PASS] mypy
+[PASS] import-linter
+[PASS] test-collection
+[PASS] backend-full: {'tests': 3382, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 0}
+[PASS] e2e-matrix-contract: {'tests': 17, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 0}
+GATE RESULT: PASS

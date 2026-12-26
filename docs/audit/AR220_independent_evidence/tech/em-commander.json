@@ -1,0 +1,17 @@
+{
+  "request_id": "5a96dafc026a4b59b9c8ffecd166438e",
+  "state": "FAILED",
+  "io_settled": true,
+  "commands": [
+    {
+      "command_id": "wh2-0e0588f6939686df64b2bd42-12e2203a36b7ed085ac1dd9fe1a3f1d7",
+      "device": "WTG_SIM01",
+      "point": "sim_active_power_setpoint__wtg_sim",
+      "state": "FAILED",
+      "outcome": "CONFIRMED_FAILURE",
+      "error_code": "DEVICE_REJECTED",
+      "io_settled": true,
+      "updated_at": "2026-12-26T18:34:54.461146Z"
+    }
+  ]
+}

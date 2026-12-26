@@ -1,0 +1,38 @@
+{
+  "steps": {
+    "duplicate": 0,
+    "in_window": 11991,
+    "execution_only": 579,
+    "wrong_width": 0,
+    "nonconsecutive": 0,
+    "matched_step": 1794,
+    "step_value_exact": 1794,
+    "step_feedback_exact": 1794,
+    "no_recorded_step": 0,
+    "empty_windows": 88,
+    "multiple_steps": 4605
+  },
+  "1": {
+    "online": 12,
+    "verdict": {
+      "NOT_APPLICABLE": 9,
+      "PASS": 3
+    },
+    "replay": 12,
+    "difference": 0
+  },
+  "170": {
+    "online": 6,
+    "verdict": {
+      "NOT_APPLICABLE": 6
+    },
+    "replay": 6,
+    "difference": 0
+  },
+  "310": {
+    "online": 0,
+    "verdict": {},
+    "replay": 0,
+    "difference": 0
+  }
+}

@@ -1,0 +1,592 @@
+{
+  "input_counts": {
+    "agc_permit": 6000,
+    "agc_target": 6000,
+    "avc_permit": 6000,
+    "avc_power_factor_target": 6000,
+    "avc_reactive_target": 6000,
+    "avc_voltage_target": 6000,
+    "central_active_target": 6000,
+    "central_reactive_target": 6000,
+    "storage_single_enabled": 6000,
+    "inr_active": 6000,
+    "inr_event_id": 6000,
+    "inr_permit": 6000,
+    "inr_target": 6000,
+    "pfr_active": 6000,
+    "pfr_event_id": 6000,
+    "pfr_increment": 6000,
+    "pfr_permit": 6000,
+    "pfr_target": 6000,
+    "pvr_active": 6000,
+    "pvr_event_id": 6000,
+    "pvr_permit": 6000,
+    "pvr_reactive_target": 6000
+  },
+  "changes": {
+    "agc_permit": [
+      [
+        0.094738851,
+        true,
+        "good"
+      ]
+    ],
+    "agc_target": [
+      [
+        0.094738851,
+        1800.0,
+        "good"
+      ],
+      [
+        1.394738851,
+        1200.0,
+        "good"
+      ],
+      [
+        31.294738851,
+        1800.0,
+        "good"
+      ],
+      [
+        141.294738851,
+        1050.0,
+        "good"
+      ]
+    ],
+    "avc_permit": [
+      [
+        0.095702851,
+        true,
+        "good"
+      ]
+    ],
+    "avc_power_factor_target": [
+      [
+        0.095702851,
+        0.9800000190734863,
+        "good"
+      ]
+    ],
+    "avc_reactive_target": [
+      [
+        0.095702851,
+        300.0,
+        "good"
+      ],
+      [
+        1.395702851,
+        0.0,
+        "good"
+      ],
+      [
+        31.295702851,
+        300.0,
+        "good"
+      ],
+      [
+        101.295702851,
+        -300.0,
+        "good"
+      ],
+      [
+        141.295702851,
+        0.0,
+        "good"
+      ]
+    ],
+    "avc_voltage_target": [
+      [
+        0.095702851,
+        690.0,
+        "good"
+      ]
+    ],
+    "central_active_target": [
+      [
+        0.095756851,
+        1350.0,
+        "good"
+      ]
+    ],
+    "central_reactive_target": [
+      [
+        0.095756851,
+        120.0,
+        "good"
+      ]
+    ],
+    "storage_single_enabled": [
+      [
+        0.095756851,
+        false,
+        "good"
+      ]
+    ],
+    "inr_active": [
+      [
+        0.096751851,
+        true,
+        "good"
+      ],
+      [
+        1.396751851,
+        false,
+        "good"
+      ],
+      [
+        66.296751851,
+        true,
+        "good"
+      ],
+      [
+        67.196751851,
+        null,
+        "not_collected"
+      ],
+      [
+        67.296751851,
+        true,
+        "good"
+      ],
+      [
+        72.296751851,
+        false,
+        "good"
+      ],
+      [
+        72.496751851,
+        null,
+        "not_collected"
+      ],
+      [
+        72.596751851,
+        false,
+        "good"
+      ]
+    ],
+    "inr_event_id": [
+      [
+        0.096751851,
+        1,
+        "good"
+      ],
+      [
+        1.396751851,
+        0,
+        "good"
+      ],
+      [
+        66.296751851,
+        1,
+        "good"
+      ],
+      [
+        67.196751851,
+        null,
+        "not_collected"
+      ],
+      [
+        67.296751851,
+        1,
+        "good"
+      ],
+      [
+        72.496751851,
+        null,
+        "not_collected"
+      ],
+      [
+        72.596751851,
+        1,
+        "good"
+      ]
+    ],
+    "inr_permit": [
+      [
+        0.096751851,
+        true,
+        "good"
+      ],
+      [
+        67.196751851,
+        null,
+        "not_collected"
+      ],
+      [
+        67.296751851,
+        true,
+        "good"
+      ],
+      [
+        72.496751851,
+        null,
+        "not_collected"
+      ],
+      [
+        72.596751851,
+        true,
+        "good"
+      ]
+    ],
+    "inr_target": [
+      [
+        0.096751851,
+        1950.0,
+        "good"
+      ],
+      [
+        67.196751851,
+        null,
+        "not_collected"
+      ],
+      [
+        67.296751851,
+        1950.0,
+        "good"
+      ],
+      [
+        72.496751851,
+        null,
+        "not_collected"
+      ],
+      [
+        72.596751851,
+        1950.0,
+        "good"
+      ]
+    ],
+    "pfr_active": [
+      [
+        0.096751851,
+        true,
+        "good"
+      ],
+      [
+        1.396751851,
+        false,
+        "good"
+      ],
+      [
+        61.296751851,
+        true,
+        "good"
+      ],
+      [
+        67.196751851,
+        null,
+        "not_collected"
+      ],
+      [
+        67.296751851,
+        true,
+        "good"
+      ],
+      [
+        72.496751851,
+        null,
+        "not_collected"
+      ],
+      [
+        72.596751851,
+        true,
+        "good"
+      ],
+      [
+        81.296751851,
+        false,
+        "good"
+      ],
+      [
+        181.296751851,
+        true,
+        "good"
+      ],
+      [
+        186.296751851,
+        false,
+        "good"
+      ]
+    ],
+    "pfr_event_id": [
+      [
+        0.096751851,
+        1,
+        "good"
+      ],
+      [
+        1.396751851,
+        0,
+        "good"
+      ],
+      [
+        61.296751851,
+        1,
+        "good"
+      ],
+      [
+        67.196751851,
+        null,
+        "not_collected"
+      ],
+      [
+        67.296751851,
+        1,
+        "good"
+      ],
+      [
+        72.496751851,
+        null,
+        "not_collected"
+      ],
+      [
+        72.596751851,
+        1,
+        "good"
+      ],
+      [
+        181.296751851,
+        2,
+        "good"
+      ]
+    ],
+    "pfr_increment": [
+      [
+        0.096751851,
+        150.0,
+        "good"
+      ],
+      [
+        67.196751851,
+        null,
+        "not_collected"
+      ],
+      [
+        67.296751851,
+        150.0,
+        "good"
+      ],
+      [
+        72.496751851,
+        null,
+        "not_collected"
+      ],
+      [
+        72.596751851,
+        150.0,
+        "good"
+      ]
+    ],
+    "pfr_permit": [
+      [
+        0.096751851,
+        true,
+        "good"
+      ],
+      [
+        67.196751851,
+        null,
+        "not_collected"
+      ],
+      [
+        67.296751851,
+        true,
+        "good"
+      ],
+      [
+        72.496751851,
+        null,
+        "not_collected"
+      ],
+      [
+        72.596751851,
+        true,
+        "good"
+      ]
+    ],
+    "pfr_target": [
+      [
+        0.096751851,
+        1650.0,
+        "good"
+      ],
+      [
+        67.196751851,
+        null,
+        "not_collected"
+      ],
+      [
+        67.296751851,
+        1650.0,
+        "good"
+      ],
+      [
+        72.496751851,
+        null,
+        "not_collected"
+      ],
+      [
+        72.596751851,
+        1650.0,
+        "good"
+      ]
+    ],
+    "pvr_active": [
+      [
+        0.096751851,
+        false,
+        "good"
+      ],
+      [
+        0.196751851,
+        true,
+        "good"
+      ],
+      [
+        1.396751851,
+        false,
+        "good"
+      ],
+      [
+        67.196751851,
+        null,
+        "not_collected"
+      ],
+      [
+        67.296751851,
+        false,
+        "good"
+      ],
+      [
+        69.296751851,
+        true,
+        "good"
+      ],
+      [
+        72.496751851,
+        null,
+        "not_collected"
+      ],
+      [
+        72.596751851,
+        true,
+        "good"
+      ],
+      [
+        76.296751851,
+        false,
+        "good"
+      ]
+    ],
+    "pvr_event_id": [
+      [
+        0.096751851,
+        0,
+        "good"
+      ],
+      [
+        0.196751851,
+        1,
+        "good"
+      ],
+      [
+        1.396751851,
+        0,
+        "good"
+      ],
+      [
+        67.196751851,
+        null,
+        "not_collected"
+      ],
+      [
+        67.296751851,
+        0,
+        "good"
+      ],
+      [
+        69.296751851,
+        1,
+        "good"
+      ],
+      [
+        72.496751851,
+        null,
+        "not_collected"
+      ],
+      [
+        72.596751851,
+        1,
+        "good"
+      ]
+    ],
+    "pvr_permit": [
+      [
+        0.096751851,
+        true,
+        "good"
+      ],
+      [
+        67.196751851,
+        null,
+        "not_collected"
+      ],
+      [
+        67.296751851,
+        true,
+        "good"
+      ],
+      [
+        72.496751851,
+        null,
+        "not_collected"
+      ],
+      [
+        72.596751851,
+        true,
+        "good"
+      ]
+    ],
+    "pvr_reactive_target": [
+      [
+        0.096751851,
+        -240.0,
+        "good"
+      ],
+      [
+        67.196751851,
+        null,
+        "not_collected"
+      ],
+      [
+        67.296751851,
+        -240.0,
+        "good"
+      ],
+      [
+        72.496751851,
+        null,
+        "not_collected"
+      ],
+      [
+        72.596751851,
+        -240.0,
+        "good"
+      ]
+    ]
+  },
+  "modes": {},
+  "timestamps": 1034,
+  "executions": {
+    "same": 104,
+    "step_exact": 1031,
+    "feedback_exact": 1013,
+    "past_limit": 2,
+    "SUCCEEDED": 1019,
+    "extra_generation": 5,
+    "execution_only": 90,
+    "flat": 926,
+    "baseline": 1,
+    "unchanged": 3,
+    "UNKNOWN": 15
+  }
+}
