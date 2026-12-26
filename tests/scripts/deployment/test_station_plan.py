@@ -8,7 +8,7 @@ import pytest
 
 from scripts.deployment.station_plan import _check, plan
 
-_ROOT = Path(__file__).resolve().parents[2]
+_ROOT = Path(__file__).resolve().parents[3]
 
 
 @pytest.mark.parametrize("count", [1, 3, 30])
