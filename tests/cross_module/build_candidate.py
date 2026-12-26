@@ -6,8 +6,10 @@ No deployment, Docker prune, production image tag or Vendor modification.
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
+import tempfile
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[2]
@@ -32,17 +34,45 @@ def build() -> tuple[str, str]:
         "git", "status", "--porcelain"
     ), "BLOCKED: INT image must be built from a clean committed tree"
     tag = f"windhub-int:{sha[:12]}"
-    _run(
-        "docker",
-        "build",
-        "-f",
-        "deploy/Dockerfile",
-        "--build-arg",
-        f"WIND_HUB_SOURCE_SHA={sha}",
-        "-t",
-        tag,
-        ".",
-    )
+    with tempfile.TemporaryDirectory(prefix="windhub-build-") as tmp:
+        recipe = "deploy/Dockerfile"
+        extra: list[str] = []
+        wheels = os.environ.get("WIND_HUB_QUALIFICATION_WHEELS")
+        if wheels:
+            # 仅替换依赖下载来源，保留生产配方、锁文件哈希校验及实际源码构建。
+            path = Path(wheels).resolve(strict=True)
+            if not path.is_dir() or any(
+                f.is_symlink() or not f.is_file() or f.suffix != ".whl" for f in path.iterdir()
+            ):
+                raise ValueError("dedicated wheel directory required")
+            original = (_ROOT / recipe).read_text()
+            install = "python -m pip install --require-hashes"
+            if original.count(install) != 1:
+                raise ValueError("unrecognized locked install step")
+            local = Path(tmp) / "Dockerfile"
+            local.write_text(
+                original.replace(
+                    install,
+                    "--mount=type=bind,from=wh-wheels,target=/wheels "
+                    "python -m pip install --no-index --find-links=/wheels --require-hashes",
+                )
+            )
+            recipe = str(local)
+            extra = ["--build-context", f"wh-wheels={path}"]
+        _run(
+            "docker",
+            "build",
+            *extra,
+            "-f",
+            recipe,
+            "--build-arg",
+            f"WIND_HUB_SOURCE_SHA={sha}",
+            "-t",
+            tag,
+            ".",
+        )
+    if _run("git", "rev-parse", "HEAD") != sha or _run("git", "status", "--porcelain"):
+        raise RuntimeError("candidate changed during build")
     image_id = _run("docker", "image", "inspect", "--format", "{{.Id}}", tag)
     revision = _run(
         "docker",
