@@ -14,9 +14,9 @@ export const mockDataPathRecords: DataPathRecord[] = [
     id: 'member',
     table: 'pt_member',
     category: 'association',
-    key: 'modbus_wtg_v1 / demo_active_power / demo',
+    key: 'modbus_wtg / demo_active_power / demo',
     title: '点表成员',
-    summary: 'modbus_wtg_v1 → demo_active_power（复合主键）',
+    summary: 'modbus_wtg → demo_active_power（复合主键）',
     fields: {},
   },
   {

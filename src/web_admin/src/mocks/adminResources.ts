@@ -45,7 +45,7 @@ function fail(error: unknown, status = 400) {
     status === 409 ? 'CONFLICT' : 'INVALID_REQUEST',
   )
 }
-const api = '*/api/v1'
+const api = '*/api'
 const root = api + '/admin'
 export const adminResources = [
   ...policyHandlers(currentFile, write),
@@ -131,7 +131,7 @@ export const adminResources = [
     once(request, async () => {
       try {
         const file = await currentFile()
-        if (typeof file.bytes === 'string') throw Error('新建风场需要 2.1.0 或 2.3.0 工作库。')
+        if (typeof file.bytes === 'string') throw Error('新建风场需要 原生 工作库。')
         if (request.headers.get('If-Match') !== '"' + file.hash + '"')
           throw new Conflict('工作库已变化，请核对后重试。')
         const body = (await request.json()) as FarmCreation
@@ -215,7 +215,7 @@ const binary = (file: WorkingFile) =>
 const demoWorkspace = import.meta.env.MODE === 'mock' && import.meta.env.VITE_DEMO_WORKSPACE === '1'
 function previousDatabase(): FarmDraft | undefined {
   try {
-    return JSON.parse(localStorage.getItem('wind-hub.mock.open-database.v1') ?? 'null') ?? undefined
+    return JSON.parse(localStorage.getItem('wind-hub.mock.open-database') ?? 'null') ?? undefined
   } catch {
     return undefined
   }
@@ -254,7 +254,7 @@ function getStore() {
       return
     }
     const req = indexedDB.open(
-      demoWorkspace ? 'windhub-demo-ee-config-2.4' : 'windhub-native-config-v1',
+      demoWorkspace ? 'windhub-demo-ee-config' : 'windhub-native-config',
       1,
     )
     req.onupgradeneeded = () => req.result.createObjectStore('files')

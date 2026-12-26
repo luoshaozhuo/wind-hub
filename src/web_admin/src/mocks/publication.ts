@@ -76,7 +76,7 @@ function targetsFor(value: DeploymentSnapshot | undefined, id: string): Deployme
     })
 }
 
-const url = '*/api/v1/publications'
+const url = '*/api/publications'
 function status(request: Request) {
   const q = new URL(request.url).searchParams
   const id = q.get('farm_id') ?? ''
@@ -117,7 +117,7 @@ export const publicationHandlers = [
       targets: targets.map((t) => moduleVersionStatus(t, state, hash)),
     } satisfies Publication)
   }),
-  http.post('*/api/v1/confirmations', async ({ request }) => {
+  http.post('*/api/confirmations', async ({ request }) => {
     const body = (await request.clone().json()) as { action: string }
     if (!['publications.create', 'publications.reload'].includes(body?.action)) return
     return change(request, body.action === 'publications.reload', true)

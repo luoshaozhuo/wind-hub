@@ -2,7 +2,7 @@ import { shallowRef } from 'vue'
 import type { WindFarmOption } from '../domain/projectConfig'
 import type { DeviceInst } from '../domain/types'
 
-const key = 'wind-hub.mock.farm-catalog.v1'
+const key = 'wind-hub.mock.farm-catalog'
 type AddedDevice = Omit<DeviceInst, 'online'>
 type Catalog = {
   farms: WindFarmOption[]

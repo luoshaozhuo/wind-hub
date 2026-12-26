@@ -6,7 +6,7 @@ import type { DeploymentSnapshot } from '../api/deployment'
 import { authorize, failure, once, sessionHeaders } from './authorization'
 import type { TaskState, Receipt } from '../api/taskRuntime'
 
-const path = '*/api/v1/admin/runtime/tasks'
+const path = '*/api/admin/runtime/tasks'
 export function activeTask(table: string, id: unknown) {
   for (const key of active.keys()) {
     const [, kind, task] = JSON.parse(key)
@@ -183,7 +183,7 @@ export function taskHandlers(snapshot: (farm: string) => DeploymentSnapshot) {
       results.set(operation_id, { session, receipt })
       return HttpResponse.json(accepted, {
         status: 202,
-        headers: { Location: '/api/v1/operations/' + operation_id },
+        headers: { Location: '/api/operations/' + operation_id },
       })
     }
     return HttpResponse.json({ items: states.map((i) => i.state) })
@@ -191,10 +191,10 @@ export function taskHandlers(snapshot: (farm: string) => DeploymentSnapshot) {
   return [
     http.get(path, ({ request }) => handle(request)),
     http.post(path, ({ request }) => once(request, () => handle(request))),
-    http.post('*/api/v1/confirmations', ({ request }) =>
+    http.post('*/api/confirmations', ({ request }) =>
       once(request, () => handle(request, true)),
     ),
-    http.get('*/api/v1/operations/:id', ({ request, params }) => {
+    http.get('*/api/operations/:id', ({ request, params }) => {
       const result = results.get(String(params.id))
       if (!result) return
       return (

@@ -2,7 +2,7 @@ import type { paths } from './generated/schema'
 type Route<S extends string> = S extends `${infer Start}{${string}}${infer End}`
   ? `${Start}${string}${Route<End>}`
   : S
-type ApiPath<S> = S extends `/api/v1/${infer Path}` ? Route<Path> : never
+type ApiPath<S> = S extends `/api/${infer Path}` ? Route<Path> : never
 export type ResourcePath = ApiPath<keyof paths>
 import { API_BASE, ApiError, normalizeApiError } from './client'
 
@@ -23,7 +23,7 @@ export async function resource<T>(
   const timeout = AbortSignal.timeout(15000)
   const login = path === 'sessions' && method === 'POST'
   const restore = path === 'sessions/current' && method === 'GET'
-  const response = await fetch(API_BASE + '/api/v1/' + path, {
+  const response = await fetch(API_BASE + '/api/' + path, {
     method,
     cache: 'no-store',
     credentials: 'include',

@@ -3,8 +3,8 @@ import { getFarmDraft } from '../native-config/configDraft'
 import {
   mockDatabaseBase64,
   mockDatabaseSha,
-  mockDatabaseV2Base64,
-  mockDatabaseV2Sha,
+  alternateDatabaseBase64,
+  alternateDatabaseSha,
 } from './configBackupFixture'
 
 export type ProjectDatabase = {
@@ -15,11 +15,11 @@ export type ProjectDatabase = {
   reconstructed?: boolean
 }
 const fixtures = [
-  { version: 'v1', hash: mockDatabaseSha, bytes: mockDatabaseBase64 },
-  { version: 'v2', hash: mockDatabaseV2Sha, bytes: mockDatabaseV2Base64 },
+  { version: 'primary', hash: mockDatabaseSha, bytes: mockDatabaseBase64 },
+  { version: 'alternate', hash: alternateDatabaseSha, bytes: alternateDatabaseBase64 },
 ]
-const seeded = { version: 'v1', hash: mockDatabaseSha }
-const key = 'wind-hub.mock.project-databases.v1'
+const seeded = { version: 'primary', hash: mockDatabaseSha }
+const key = 'wind-hub.mock.project-databases'
 function readBindings(): Record<string, ProjectDatabase> {
   try {
     const entries = Object.entries(JSON.parse(localStorage.getItem(key) ?? '{}'))
@@ -42,7 +42,7 @@ export function projectDatabase(siteId: string, seededSite: boolean) {
       ? bindings.value[siteId]
       : undefined) ?? (seededSite ? seeded : undefined)
   return database
-    ? { ...database, tables: 1, records: database.version === 'v2' ? 3 : 2 }
+    ? { ...database, tables: 1, records: database.version === 'alternate' ? 3 : 2 }
     : undefined
 }
 export function bindProjectDatabase(siteId: string, database: ProjectDatabase) {
@@ -66,7 +66,7 @@ export async function inspectMockDatabase(bytes: ArrayBuffer): Promise<ProjectDa
     .join('')
   const fixture = fixtures.find((fixture) => fixture.hash === hash)
   if (!fixture) throw Error('无法导入：只接受本预览提供的 SQLite 样例，未更改当前风场。')
-  return { version: fixture.version, hash, tables: 1, records: fixture.version === 'v2' ? 3 : 2 }
+  return { version: fixture.version, hash, tables: 1, records: fixture.version === 'alternate' ? 3 : 2 }
 }
 export function mockDatabaseFile(version: string) {
   const fixture = fixtures.find((item) => item.version === version)
@@ -74,8 +74,8 @@ export function mockDatabaseFile(version: string) {
   return Uint8Array.from(atob(fixture.bytes), (char) => char.charCodeAt(0))
 }
 const imageHashes = new Map([
-  ['wind-hub:0.1.0', mockDatabaseSha],
-  ['wind-hub:0.2.0-rc.1', mockDatabaseV2Sha],
+  ['wind-hub:local', mockDatabaseSha],
+  ['wind-hub:alternate', alternateDatabaseSha],
 ])
 export function databaseCheck(database: ProjectDatabase | undefined, image: string) {
   const expected = imageHashes.get(image)

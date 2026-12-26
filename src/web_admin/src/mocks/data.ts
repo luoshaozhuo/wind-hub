@@ -101,7 +101,7 @@ export const deviceModelsSeed: Record<string, MockDeviceModel> = {
     manufacturer: 'Beckhoff',
     model: 'TwinCAT 2 WTG',
     protocol: 'ads',
-    point_table: 'beckhoff_wtg_v1',
+    point_table: 'beckhoff_wtg',
     connection_defaults: { port: 801, twincat_version: '2', timeout: 5.0 },
   },
   modbus_wtg: {
@@ -109,7 +109,7 @@ export const deviceModelsSeed: Record<string, MockDeviceModel> = {
     manufacturer: '',
     model: 'Modbus WTG',
     protocol: 'modbus',
-    point_table: 'modbus_wtg_v1',
+    point_table: 'modbus_wtg',
     connection_defaults: {
       port: 502,
       slave_id: 1,
@@ -123,7 +123,7 @@ export const deviceModelsSeed: Record<string, MockDeviceModel> = {
     manufacturer: '',
     model: 'IEC 60870-5-104 WTG',
     protocol: 'iec104',
-    point_table: 'iec104_wtg_v1',
+    point_table: 'iec104_wtg',
     connection_defaults: {
       port: 2404,
       k: 12,
@@ -139,7 +139,7 @@ export const deviceModelsSeed: Record<string, MockDeviceModel> = {
     manufacturer: '',
     model: 'PCS Modbus A',
     protocol: 'modbus',
-    point_table: 'pcs_modbus_v1',
+    point_table: 'pcs_modbus',
     connection_defaults: { port: 502, slave_id: 1, mode: 'tcp', timeout: 5.0 },
   },
 }
@@ -231,31 +231,31 @@ export interface MockPointTable {
 
 // 主要业务点表每张 100+ 点（验证分页 / 搜索 / Data / Trend / Diagnostics）。
 export const pointTablesSeed: Record<string, MockPointTable> = {
-  beckhoff_base_v1: {
+  beckhoff_base: {
     protocol: 'ads',
     extends: '',
     remove_points: [],
     points: adsPoints('base', 12),
   },
-  beckhoff_wtg_v1: {
+  beckhoff_wtg: {
     protocol: 'ads',
-    extends: 'beckhoff_base_v1',
+    extends: 'beckhoff_base',
     remove_points: [],
     points: adsPoints('wtg_ads', 120),
   },
-  modbus_wtg_v1: {
+  modbus_wtg: {
     protocol: 'modbus',
     extends: '',
     remove_points: [],
     points: modbusPoints('wtg_mb', 120),
   },
-  iec104_wtg_v1: {
+  iec104_wtg: {
     protocol: 'iec104',
     extends: '',
     remove_points: [],
     points: iec104Points('wtg_104', 100),
   },
-  pcs_modbus_v1: {
+  pcs_modbus: {
     protocol: 'modbus',
     extends: '',
     remove_points: [],

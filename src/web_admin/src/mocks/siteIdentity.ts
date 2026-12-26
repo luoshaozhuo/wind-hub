@@ -1,4 +1,4 @@
-const key = 'wind-hub.mock.configured-site.v1'
+const key = 'wind-hub.mock.configured-site'
 type Identity = { site_id: string; site_name: string }
 
 export function savedSiteIdentity(): Identity | Record<string, never> {

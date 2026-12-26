@@ -6,21 +6,21 @@ export type SinkDto = components['schemas']['SinkResponse']
 export type SinkTestResult = components['schemas']['SinkTestResponse']
 
 export function fetchSinks(): Promise<SinkDto[]> {
-  return call(client.GET('/api/v1/sinks'))
+  return call(client.GET('/api/sinks'))
 }
 
 export function fetchSink(name: string): Promise<SinkDto> {
-  return call(client.GET('/api/v1/sinks/{name}', { params: { path: { name } } }))
+  return call(client.GET('/api/sinks/{name}', { params: { path: { name } } }))
 }
 
 export function verifySink(name: string): Promise<SinkTestResult> {
-  return call(client.POST('/api/v1/sinks/{name}/verify', { params: { path: { name } } }))
+  return call(client.POST('/api/sinks/{name}/verify', { params: { path: { name } } }))
 }
 
 export type SinkOperation = 'start' | 'stop' | 'restart' | 'clear'
 
 export async function manageSink(name: string, operation: SinkOperation): Promise<void> {
-  const endpoint = `${API_BASE}/api/v1/sinks/${encodeURIComponent(name)}/${operation}`
+  const endpoint = `${API_BASE}/api/sinks/${encodeURIComponent(name)}/${operation}`
   let response: Response
   try {
     response = await fetch(endpoint, { method: 'POST' })

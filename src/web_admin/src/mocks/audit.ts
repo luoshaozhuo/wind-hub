@@ -6,7 +6,7 @@ import { useAccountPreview } from '../stores/accountPreview'
 import { serializeAuditCsv } from '../utils/auditExport'
 import type { AuditEvent } from '../domain/admin'
 
-const root = '*/api/v1/audit'
+const root = '*/api/audit'
 const admins = ['管理员']
 const reports = new Map<string, { owner: string; session: string; expires: number; csv: string }>()
 async function prepare(request: Request) {

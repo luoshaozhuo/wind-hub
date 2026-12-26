@@ -2,10 +2,10 @@
 import createClient from 'openapi-fetch'
 import type { paths } from '../mocks/preview'
 
-// 生成路径已含 /api/v1 前缀；VITE_API_BASE 允许指向其他主机（可含 /api/v1 后缀，
+// 生成路径已含 /api 前缀；VITE_API_BASE 允许指向其他主机（可含 /api 后缀，
 // 这里剥掉以避免重复）。
 export const API_BASE = (import.meta.env.VITE_API_BASE || '')
-  .replace(/\/api\/v1\/?$/, '')
+  .replace(/\/api\/?$/, '')
   .replace(/\/$/, '')
 
 export class ApiError extends Error {

@@ -4,7 +4,7 @@ import type { ConfigurationSnapshot, ConfigUpdateResult } from '../domain/projec
 
 async function request(siteId: string, operation: string, options: RequestInit = {}) {
   const response = await fetch(
-    API_BASE + '/api/v1/project-config/' + encodeURIComponent(siteId) + '/' + operation,
+    API_BASE + '/api/project-config/' + encodeURIComponent(siteId) + '/' + operation,
     { ...options, signal: options.signal ?? AbortSignal.timeout(8000) },
   )
   if (!response.ok) {

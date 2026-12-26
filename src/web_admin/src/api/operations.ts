@@ -13,7 +13,7 @@ const TERMINAL_STATES = ['success', 'partial', 'failed', 'cancelled']
 
 export function fetchOperation(operationId: string): Promise<OperationDto> {
   return call(
-    client.GET('/api/v1/operations/{operation_id}', {
+    client.GET('/api/operations/{operation_id}', {
       params: { path: { operation_id: operationId } },
     }),
   )

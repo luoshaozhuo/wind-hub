@@ -20,7 +20,7 @@ type Plan = {
   version: number
   params: { parameter: number }
 }
-const root = '*/api/v1/analysis/'
+const root = '*/api/analysis/'
 const owner = () => sessionHeaders()['X-CSRF-Token']
 const checked = (request: Request) => new URL(request.url).searchParams.get('farm_id')
 export function analysisHandlers(available: (farm: string) => Promise<boolean>) {

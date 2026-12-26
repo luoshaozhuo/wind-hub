@@ -7,7 +7,7 @@ import { monitoringFleet } from './monitoring'
 import { useAccountPreview } from '../stores/accountPreview'
 import { accountRoles } from '../domain/admin'
 
-const root = '*/api/v1/'
+const root = '*/api/'
 const acknowledgments = new WeakMap<DeviceMonitorAlarm, { actor: string; comment: string }>()
 const captures = new WeakMap<
   DeviceMonitorAlarm,

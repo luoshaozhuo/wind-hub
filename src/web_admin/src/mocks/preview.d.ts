@@ -4,7 +4,7 @@
  */
 
 export interface paths {
-  '/api/v1/admin-state': {
+  '/api/admin-state': {
     parameters: {
       query?: never
       header?: never
@@ -21,7 +21,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/config/apply': {
+  '/api/config/apply': {
     parameters: {
       query?: never
       header?: never
@@ -38,7 +38,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/config/backup': {
+  '/api/config/backup': {
     parameters: {
       query?: never
       header?: never
@@ -55,7 +55,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/config/files': {
+  '/api/config/files': {
     parameters: {
       query?: never
       header?: never
@@ -72,7 +72,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/config/files/{name}': {
+  '/api/config/files/{name}': {
     parameters: {
       query?: never
       header?: never
@@ -89,7 +89,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/config/history': {
+  '/api/config/history': {
     parameters: {
       query?: never
       header?: never
@@ -106,7 +106,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/config/history/{revision}/restore': {
+  '/api/config/history/{revision}/restore': {
     parameters: {
       query?: never
       header?: never
@@ -123,7 +123,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/config/import': {
+  '/api/config/import': {
     parameters: {
       query?: never
       header?: never
@@ -143,7 +143,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/config/validate': {
+  '/api/config/validate': {
     parameters: {
       query?: never
       header?: never
@@ -160,7 +160,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/definitions': {
+  '/api/definitions': {
     parameters: {
       query?: never
       header?: never
@@ -177,7 +177,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/definitions/{kind}/{name}': {
+  '/api/definitions/{kind}/{name}': {
     parameters: {
       query?: never
       header?: never
@@ -195,7 +195,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/devices': {
+  '/api/devices': {
     parameters: {
       query?: never
       header?: never
@@ -215,7 +215,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/devices/{device_id}': {
+  '/api/devices/{device_id}': {
     parameters: {
       query?: never
       header?: never
@@ -235,7 +235,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/devices/{device_id}/commands': {
+  '/api/devices/{device_id}/commands': {
     parameters: {
       query?: never
       header?: never
@@ -255,7 +255,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/devices/{device_id}/data': {
+  '/api/devices/{device_id}/data': {
     parameters: {
       query?: never
       header?: never
@@ -275,7 +275,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/devices/{device_id}/trend': {
+  '/api/devices/{device_id}/trend': {
     parameters: {
       query?: never
       header?: never
@@ -295,7 +295,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/diagnostics/ping': {
+  '/api/diagnostics/ping': {
     parameters: {
       query?: never
       header?: never
@@ -312,7 +312,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/diagnostics/point-table': {
+  '/api/diagnostics/point-table': {
     parameters: {
       query?: never
       header?: never
@@ -329,7 +329,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/diagnostics/ports': {
+  '/api/diagnostics/ports': {
     parameters: {
       query?: never
       header?: never
@@ -346,7 +346,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/diagnostics/protocol/check': {
+  '/api/diagnostics/protocol/check': {
     parameters: {
       query?: never
       header?: never
@@ -363,7 +363,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/diagnostics/protocol/read': {
+  '/api/diagnostics/protocol/read': {
     parameters: {
       query?: never
       header?: never
@@ -380,7 +380,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/diagnostics/protocol/write': {
+  '/api/diagnostics/protocol/write': {
     parameters: {
       query?: never
       header?: never
@@ -397,7 +397,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/diagnostics/subnet-scan': {
+  '/api/diagnostics/subnet-scan': {
     parameters: {
       query?: never
       header?: never
@@ -414,7 +414,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/logs': {
+  '/api/logs': {
     parameters: {
       query?: never
       header?: never
@@ -431,7 +431,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/logs/sources': {
+  '/api/logs/sources': {
     parameters: {
       query?: never
       header?: never
@@ -448,7 +448,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/operations/{operation_id}': {
+  '/api/operations/{operation_id}': {
     parameters: {
       query?: never
       header?: never
@@ -468,7 +468,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/operations/{operation_id}/cancel': {
+  '/api/operations/{operation_id}/cancel': {
     parameters: {
       query?: never
       header?: never
@@ -488,7 +488,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/overview': {
+  '/api/overview': {
     parameters: {
       query?: never
       header?: never
@@ -508,7 +508,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/quality': {
+  '/api/quality': {
     parameters: {
       query?: never
       header?: never
@@ -525,7 +525,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/quality/check': {
+  '/api/quality/check': {
     parameters: {
       query?: never
       header?: never
@@ -545,7 +545,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/settings': {
+  '/api/settings': {
     parameters: {
       query?: never
       header?: never
@@ -563,7 +563,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/sinks': {
+  '/api/sinks': {
     parameters: {
       query?: never
       header?: never
@@ -580,7 +580,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/sinks/{name}': {
+  '/api/sinks/{name}': {
     parameters: {
       query?: never
       header?: never
@@ -599,7 +599,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/sinks/{name}/verify': {
+  '/api/sinks/{name}/verify': {
     parameters: {
       query?: never
       header?: never
@@ -616,7 +616,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/sinks/{name}/{operation}': {
+  '/api/sinks/{name}/{operation}': {
     parameters: {
       query?: never
       header?: never
@@ -636,7 +636,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/system-health': {
+  '/api/system-health': {
     parameters: {
       query?: never
       header?: never
@@ -653,7 +653,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/tasks': {
+  '/api/tasks': {
     parameters: {
       query?: never
       header?: never
@@ -673,7 +673,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/tasks/{task_id}': {
+  '/api/tasks/{task_id}': {
     parameters: {
       query?: never
       header?: never
@@ -693,7 +693,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/tasks/{task_id}/instances': {
+  '/api/tasks/{task_id}/instances': {
     parameters: {
       query?: never
       header?: never
@@ -713,7 +713,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/tasks/{task_id}/start': {
+  '/api/tasks/{task_id}/start': {
     parameters: {
       query?: never
       header?: never
@@ -733,7 +733,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/tasks/{task_id}/stop': {
+  '/api/tasks/{task_id}/stop': {
     parameters: {
       query?: never
       header?: never
@@ -753,7 +753,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/workers': {
+  '/api/workers': {
     parameters: {
       query?: never
       header?: never
@@ -773,7 +773,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/workers/{worker_id}': {
+  '/api/workers/{worker_id}': {
     parameters: {
       query?: never
       header?: never

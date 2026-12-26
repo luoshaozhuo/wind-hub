@@ -181,7 +181,7 @@ async function downloadExport(
     throw Error('文件已过期或样本数量不匹配。')
   const response = await fetch(
     API_BASE +
-      '/api/v1/files/' +
+      '/api/files/' +
       encodeURIComponent(report.file_id) +
       '?farm_id=' +
       encodeURIComponent(farm),

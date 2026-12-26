@@ -38,7 +38,7 @@ export async function exportAudit(rows: AuditEvent[], signal: AbortSignal) {
   if (!report.id || report.count !== rows.length || !(Date.parse(report.expires_at) > Date.now()))
     throw Error('审计导出范围不匹配或已过期。')
   const response = await fetch(
-    API_BASE + '/api/v1/audit/exports/' + encodeURIComponent(report.id),
+    API_BASE + '/api/audit/exports/' + encodeURIComponent(report.id),
     {
       credentials: 'include',
       cache: 'no-store',

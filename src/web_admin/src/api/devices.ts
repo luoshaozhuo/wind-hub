@@ -11,13 +11,13 @@ export type CommandResult = components['schemas']['DeviceCommandResponse']
 
 export function fetchDevices(pageSize = 200): Promise<DevicePageDto> {
   return call(
-    client.GET('/api/v1/devices', { params: { query: { page: 1, page_size: pageSize } } }),
+    client.GET('/api/devices', { params: { query: { page: 1, page_size: pageSize } } }),
   )
 }
 
 export function fetchDevice(deviceId: string): Promise<DeviceDto> {
   return call(
-    client.GET('/api/v1/devices/{device_id}', { params: { path: { device_id: deviceId } } }),
+    client.GET('/api/devices/{device_id}', { params: { path: { device_id: deviceId } } }),
   )
 }
 
@@ -28,7 +28,7 @@ export function fetchDeviceDataPage(
   signal?: AbortSignal,
 ): Promise<DeviceDataPage> {
   return call(
-    client.GET('/api/v1/devices/{device_id}/data', {
+    client.GET('/api/devices/{device_id}/data', {
       params: { path: { device_id: deviceId }, query: { page, page_size: pageSize } },
       signal,
     }),
@@ -42,7 +42,7 @@ export async function fetchAllDeviceData(deviceId: string): Promise<DeviceDataIt
   let total = Number.POSITIVE_INFINITY
   while (items.length < total) {
     const page = await call(
-      client.GET('/api/v1/devices/{device_id}/data', {
+      client.GET('/api/devices/{device_id}/data', {
         params: { path: { device_id: deviceId }, query: { page: pageNumber, page_size: 200 } },
       }),
     )
@@ -60,7 +60,7 @@ export function fetchDeviceTrend(
   windowSeconds: number,
 ): Promise<TrendSeries[]> {
   return call(
-    client.GET('/api/v1/devices/{device_id}/trend', {
+    client.GET('/api/devices/{device_id}/trend', {
       params: {
         path: { device_id: deviceId },
         query: { point_id: pointIds, window_seconds: windowSeconds, limit_per_point: 3600 },
@@ -75,7 +75,7 @@ export function sendDeviceCommand(
   value: number | boolean,
 ): Promise<CommandResult> {
   return call(
-    client.POST('/api/v1/devices/{device_id}/commands', {
+    client.POST('/api/devices/{device_id}/commands', {
       params: { path: { device_id: deviceId } },
       // timeout 与后端 DeviceCommandRequest 默认值一致（5s，范围 0–30）；
       // 生成契约把带 default 的字段标为必填，这里显式传默认值保持既有行为。

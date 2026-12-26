@@ -5,7 +5,7 @@ import { handlers } from './handlers'
 
 export const worker = setupWorker(
   ...handlers,
-  http.all('*/api/v1/*', () =>
+  http.all('*/api/*', () =>
     HttpResponse.json({ error: { message: '模拟服务未提供此接口。' } }, { status: 404 }),
   ),
 )

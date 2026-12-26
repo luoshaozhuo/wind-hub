@@ -6,7 +6,7 @@ import type { TableFilters, TableSort } from '../domain/tableControls'
 
 export function rowHandlers(current: () => Promise<Snapshot | { bytes: string }>) {
   return ['dictionary', 'resources'].map((group) =>
-    http.get('*/api/v1/project/' + group + '/:kind', async ({ request, params }) => {
+    http.get('*/api/project/' + group + '/:kind', async ({ request, params }) => {
       const kind = String(params.kind)
       if (!allowed(kind)) return
       const denied = authorize(request, ['管理员'])

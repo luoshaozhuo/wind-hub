@@ -24,7 +24,7 @@ export async function stageDatabase(base_digest: string, source: File | string) 
       throw Error('请选择不超过 16 MiB 的 SQLite 配置库。')
     const bytes = await source.arrayBuffer()
     const response = await fetch(
-      API_BASE + '/api/v1/project/imports?' + new URLSearchParams({ base_digest }),
+      API_BASE + '/api/project/imports?' + new URLSearchParams({ base_digest }),
       {
         method: 'POST',
         credentials: 'include',
@@ -72,7 +72,7 @@ export async function checkImport(stage: StagedImport) {
   return { ...payload, confirmation_id: check.confirmation_id }
 }
 export async function backupDatabase(expected?: string) {
-  const response = await fetch(API_BASE + '/api/v1/project/backup', {
+  const response = await fetch(API_BASE + '/api/project/backup', {
     cache: 'no-store',
     credentials: 'include',
     redirect: 'error',

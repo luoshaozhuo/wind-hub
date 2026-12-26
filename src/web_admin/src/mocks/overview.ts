@@ -43,7 +43,7 @@ import {
 } from '../domain/composeDeployment'
 import { deploymentHost, readDeployment, roleForUnit } from '../domain/deploymentPlan'
 
-const deploymentPath = '*/api/v1/deployment'
+const deploymentPath = '*/api/deployment'
 async function digest(farm: string, plan: Compose) {
   const bytes = new TextEncoder().encode(JSON.stringify([farm, plan]))
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (b) =>
@@ -88,7 +88,7 @@ export function deploymentSnapshot(farm: string) {
     ),
   }
 }
-const base = '*/api/v1/admin/runtime/overview'
+const base = '*/api/admin/runtime/overview'
 const sampledAt = new Date().toISOString()
 const networks: Network[] = [
   { name: 'windhub', driver: 'bridge', address: '172.28.10.0/24' },
@@ -149,7 +149,7 @@ function simulateTelemetry(id: string, time: string): UnitTelemetry | null {
 const middleware = new Set<string>(['redis', 'nats', 'kafka', 'tdengine'])
 const logEntries: Record<string, Log[]> = {}
 const logCache = new Map<string, Log[]>()
-const archiveKey = (key: string) => 'wind-hub.mock.logs.v1:' + key
+const archiveKey = (key: string) => 'wind-hub.mock.logs:' + key
 function readLogs(key: string): Log[] {
   const cached = logCache.get(key)
   if (cached) return cached
@@ -482,7 +482,7 @@ function latestLogs(id: string): Log[] {
 // Scope is carried by every request, not read from the active selector after an await.
 const farmStates = new Map<string, Record<string, Runtime>>()
 const farmInstallIds = new Map<string, Record<string, string>>()
-const runtimeStorageKey = (farm: string) => 'wind-hub.mock.instances.v1:' + encodeURIComponent(farm)
+const runtimeStorageKey = (farm: string) => 'wind-hub.mock.instances:' + encodeURIComponent(farm)
 function instanceRuntime(farm: string) {
   if (!farmStates.has(farm)) {
     let saved: { states?: Record<string, Runtime>; installs?: Record<string, string> } = {}
@@ -695,7 +695,7 @@ function historicalRows(search: URLSearchParams) {
 
 export const overviewHandlers = [
   ...taskHandlers(deploymentSnapshot),
-  http.post('*/api/v1/admin/runtime/registration', async ({ request }) => {
+  http.post('*/api/admin/runtime/registration', async ({ request }) => {
     const { farm, node, previous } = (await request.json()) as {
       farm: string
       node: Node
@@ -719,7 +719,7 @@ export const overviewHandlers = [
   http.get(base, ({ request }) =>
     HttpResponse.json(readFarmSnapshot(new URL(request.url).searchParams.get('farm') ?? '', true)),
   ),
-  http.get('*/api/v1/logs', ({ request }) => {
+  http.get('*/api/logs', ({ request }) => {
     const params = new URL(request.url).searchParams
     if (!params.has('farm_id')) return
     return authorize(request) ?? paginate(request, historicalRows(params))

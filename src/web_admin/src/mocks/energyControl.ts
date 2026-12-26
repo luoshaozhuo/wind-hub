@@ -173,13 +173,13 @@ export function energyControlHandlers(
     })
   }
   return [
-    http.post('*/api/v1/confirmations', async ({ request }) => {
+    http.post('*/api/confirmations', async ({ request }) => {
       const action = ((await request.clone().json()) as { action: string })?.action
       if (action !== 'energy.enable' && action !== 'energy.target') return
       return once(request, () => process(request, action, true))
     }),
     ...['enable', 'target'].map((kind) =>
-      http.post('*/api/v1/energy/' + kind, ({ request }) =>
+      http.post('*/api/energy/' + kind, ({ request }) =>
         once(request, () => process(request, 'energy.' + kind, false)),
       ),
     ),

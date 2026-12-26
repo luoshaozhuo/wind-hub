@@ -27,7 +27,7 @@ export function getSamples(selection: Selection, device = selection.device): Sam
 export function mockSeries(selection: Selection): AnalysisSeries {
   return {
     source: 'mock',
-    datasetVersion: 'wind-hub-synthetic-v1',
+    datasetVersion: 'wind-hub-synthetic',
     samples: getSamples(selection),
     comparison: getSamples(selection, selection.device === 'WTG-01' ? 'WTG-02' : 'WTG-01'),
   }

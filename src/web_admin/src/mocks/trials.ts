@@ -52,7 +52,7 @@ function published(state: EnergyState, hash: string, farm: string): TrialPlan[] 
       plan_id: n === 0 ? 'P-增益扫描' : n === 1 ? 'P-单机阶跃' : 'P-群控阶跃',
       device_ids,
       channel: 'P',
-      algorithm_id: 'demo-proportional-v1',
+      algorithm_id: 'demo-proportional',
       repeats: 2,
       max_wait_ms: 10000,
       hold_ms: 25000,
@@ -165,7 +165,7 @@ export function trialLocked(farm: string, state: EnergyState, hash: string) {
   advance(active, state, hash, Date.now())
   return !!trialActive(farm)
 }
-const root = '*/api/v1/'
+const root = '*/api/'
 export function trialHandlers(
   energy: (farm: string) => Promise<EnergyState | undefined>,
   version: () => string,
@@ -313,7 +313,7 @@ export function trialHandlers(
         state: 'ACCEPTED',
         items: [{ trial_id, target_id: trial_id, state: 'ACCEPTED', observed_at: iso(now) }],
       },
-      { status: 202, headers: { Location: '/api/v1/operations/' + operation_id } },
+      { status: 202, headers: { Location: '/api/operations/' + operation_id } },
     )
   }
   return [

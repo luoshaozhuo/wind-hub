@@ -30,7 +30,7 @@ type FarmVersions = {
   loaded: Record<string, string>
   notifications?: { versionId: string; outcomes: Outcome[] }
 }
-const storageKey = 'wind-hub.mock.database-versions.v1'
+const storageKey = 'wind-hub.mock.database-versions'
 const empty = (): FarmVersions => ({ versions: [], loaded: {} })
 function restore(): Record<string, FarmVersions> {
   try {

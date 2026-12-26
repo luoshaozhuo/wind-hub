@@ -15,7 +15,7 @@ import type {
 } from '../domain/siteDiagnostics'
 import type { AdminOperation, AdminSnapshot, EnergyState, StorageStats } from '../domain/workbench'
 
-const ADMIN_BASE = API_BASE + '/api/v1/admin/runtime'
+const ADMIN_BASE = API_BASE + '/api/admin/runtime'
 async function operationRequest<T>(
   path: string,
   body?: unknown,

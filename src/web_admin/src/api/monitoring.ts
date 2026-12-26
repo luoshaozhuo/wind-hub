@@ -13,16 +13,16 @@ export type QualityWindowParam = '1h' | '24h' | '7d'
 export type HealthRangeParam = '1h' | '24h' | '7d' | '30d'
 
 export function fetchOverview(): Promise<OverviewDto> {
-  return call(client.GET('/api/v1/overview'))
+  return call(client.GET('/api/overview'))
 }
 
 export function fetchWorkers(): Promise<WorkerDto[]> {
-  return call(client.GET('/api/v1/workers'))
+  return call(client.GET('/api/workers'))
 }
 
 export function fetchWorker(workerId: string): Promise<WorkerDto> {
   return call(
-    client.GET('/api/v1/workers/{worker_id}', { params: { path: { worker_id: workerId } } }),
+    client.GET('/api/workers/{worker_id}', { params: { path: { worker_id: workerId } } }),
   )
 }
 
@@ -47,7 +47,7 @@ export interface LogQueryParams {
 
 export function fetchLogs(params: LogQueryParams): Promise<LogPageDto> {
   return call(
-    client.GET('/api/v1/logs', {
+    client.GET('/api/logs', {
       params: {
         query: {
           page: params.page,
@@ -62,11 +62,11 @@ export function fetchLogs(params: LogQueryParams): Promise<LogPageDto> {
 }
 
 export function fetchLogSources(): Promise<string[]> {
-  return call(client.GET('/api/v1/logs/sources'))
+  return call(client.GET('/api/logs/sources'))
 }
 
 export function fetchSystemHealth(range: HealthRangeParam): Promise<SystemHealthDto> {
-  return call(client.GET('/api/v1/system-health', { params: { query: { range } } })).then(
+  return call(client.GET('/api/system-health', { params: { query: { range } } })).then(
     // openapi-fetch 的 Readable 工具类型会把元组展宽为数组；wire 数据不变，
     // 按生成契约收窄 load_average。
     (data) => ({ ...data, load_average: data.load_average as SystemHealthDto['load_average'] }),

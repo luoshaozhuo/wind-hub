@@ -5,7 +5,7 @@ import { workingDatabase } from '../native-config/store'
 import { authorize, failure, once, sessionHeaders } from './authorization'
 import { paginate } from './pagination'
 
-const root = '*/api/v1/'
+const root = '*/api/'
 const roles = accountRoles.map((name, index) => ({
   name,
   id: ['admin', 'operator', 'viewer'][index],

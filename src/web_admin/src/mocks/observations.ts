@@ -8,7 +8,7 @@ export function observationHandler(
   energy: (farm: string) => Promise<EnergyState | undefined>,
   version: () => string,
 ) {
-  return http.get('*/api/v1/observations', async ({ request }) => {
+  return http.get('*/api/observations', async ({ request }) => {
     const denied = authorize(request, accountRoles)
     if (denied) return denied
     const q = new URL(request.url).searchParams

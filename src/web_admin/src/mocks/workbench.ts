@@ -263,8 +263,8 @@ const storage: StorageStats = {
   ],
 }
 
-const api = '*/api/v1/admin/runtime'
-const project = '*/api/v1/project-config/:siteId'
+const api = '*/api/admin/runtime'
+const project = '*/api/project-config/:siteId'
 const backupBytes = () => Uint8Array.from(atob(mockDatabaseBase64), (char) => char.charCodeAt(0))
 
 function configService() {
@@ -346,7 +346,7 @@ function consoleSnapshot(
 export const workbenchHandlers = [
   ...historyResources(sampleFarm),
   ...analysisHandlers(sampleFarm),
-  http.get('*/api/v1/lineage', ({ request }) => {
+  http.get('*/api/lineage', ({ request }) => {
     const denied = authorize(request, accountRoles)
     if (denied) return denied
     const farm = new URL(request.url).searchParams.get('farm_id') ?? ''
@@ -368,7 +368,7 @@ export const workbenchHandlers = [
   }),
 
   ...parameterDraftHandlers(knownFarm, configDigest),
-  http.post('*/api/v1/exploration/series', async ({ request }) => {
+  http.post('*/api/exploration/series', async ({ request }) => {
     const denied = authorize(request, accountRoles)
     if (denied) return denied
     const { farm_id: farm, selection } = (await request.json()) as {
@@ -379,14 +379,14 @@ export const workbenchHandlers = [
     return HttpResponse.json(mockSeries(selection))
   }),
 
-  http.get('*/api/v1/assets', async ({ request }) => {
+  http.get('*/api/assets', async ({ request }) => {
     const denied = authorize(request, accountRoles)
     if (denied) return denied
     const farm = new URL(request.url).searchParams.get('farm_id') ?? ''
     if (!farm) return failure('请选择风场。')
     return HttpResponse.json(summarizeInventory(inventoryForSite(farm, await sampleFarm(farm))))
   }),
-  http.post('*/api/v1/exploration/live', async ({ request }) => {
+  http.post('*/api/exploration/live', async ({ request }) => {
     const { farm, minutes, devices, points } = (await request.json()) as {
       farm: string
       minutes: 10 | 30 | 60
@@ -513,7 +513,7 @@ export const workbenchHandlers = [
   historyHandler(energyForFarm, () => nativeDraft.value?.hash ?? 'demo'),
   ...trialHandlers(energyForFarm, () => nativeDraft.value?.hash ?? 'demo'),
   ...commandHandlers(energyForFarm, () => nativeDraft.value?.hash ?? 'demo'),
-  http.get('*/api/v1/monitor', async ({ request }) => {
+  http.get('*/api/monitor', async ({ request }) => {
     const denied = authorize(request, accountRoles)
     if (denied) return denied
     const query = new URL(request.url).searchParams
@@ -536,7 +536,7 @@ export const workbenchHandlers = [
       writable: !authorize(request),
     })
   }),
-  http.get('*/api/v1/devices/:id', async ({ request, params }) => {
+  http.get('*/api/devices/:id', async ({ request, params }) => {
     const denied = authorize(request, accountRoles)
     if (denied) return denied
     const q = new URL(request.url).searchParams
@@ -563,7 +563,7 @@ export const workbenchHandlers = [
     })
   }),
   ...energyControlHandlers(energyForFarm, () => nativeDraft.value?.hash ?? 'demo'),
-  http.get('*/api/v1/energy', async ({ request }) => {
+  http.get('*/api/energy', async ({ request }) => {
     const denied = authorize(request, accountRoles)
     if (denied) return denied
     const energy = await energyForFarm(new URL(request.url).searchParams.get('farm_id') ?? '')

@@ -25,57 +25,57 @@ export type AdminStateRequestDto = components['schemas']['AdminStateRequest']
 export type AdminDefinitionsRequestDto = components['schemas']['AdminDefinitionsStateRequest']
 
 export function fetchConfigFiles(): Promise<ConfigFileDto[]> {
-  return call(client.GET('/api/v1/config/files'))
+  return call(client.GET('/api/config/files'))
 }
 
 export function fetchConfigFile(name: string): Promise<ConfigContentDto> {
-  return call(client.GET('/api/v1/config/files/{name}', { params: { path: { name } } }))
+  return call(client.GET('/api/config/files/{name}', { params: { path: { name } } }))
 }
 
 export function validateConfig(name: string, content: string): Promise<ConfigReviewDto> {
-  return call(client.POST('/api/v1/config/validate', { body: { name, content, comment: '' } }))
+  return call(client.POST('/api/config/validate', { body: { name, content, comment: '' } }))
 }
 
 export function applyConfig(name: string, content: string, comment = ''): Promise<ConfigApplyDto> {
-  return call(client.POST('/api/v1/config/apply', { body: { name, content, comment } }))
+  return call(client.POST('/api/config/apply', { body: { name, content, comment } }))
 }
 
 export function importConfig(name: string, content: string, comment = ''): Promise<ConfigApplyDto> {
-  return call(client.POST('/api/v1/config/import', { body: { name, content, comment } }))
+  return call(client.POST('/api/config/import', { body: { name, content, comment } }))
 }
 
 export function restoreConfig(revision: number): Promise<ConfigApplyDto> {
   return call(
-    client.POST('/api/v1/config/history/{revision}/restore', {
+    client.POST('/api/config/history/{revision}/restore', {
       params: { path: { revision } },
     }),
   )
 }
 
 export function fetchConfigHistory(): Promise<ConfigRevisionDto[]> {
-  return call(client.GET('/api/v1/config/history'))
+  return call(client.GET('/api/config/history'))
 }
 
 export function downloadConfigBackup(): Promise<Blob> {
-  return downloadBlob('/api/v1/config/backup')
+  return downloadBlob('/api/config/backup')
 }
 
 export function fetchSettings(): Promise<SettingsDto> {
-  return call(client.GET('/api/v1/settings'))
+  return call(client.GET('/api/settings'))
 }
 
 export function updateSettings(
   body: components['schemas']['SettingsRequest'],
 ): Promise<ConfigApplyDto> {
-  return call(client.PUT('/api/v1/settings', { body }))
+  return call(client.PUT('/api/settings', { body }))
 }
 
 export function fetchDefinitions(): Promise<DefinitionsDto> {
-  return call(client.GET('/api/v1/definitions'))
+  return call(client.GET('/api/definitions'))
 }
 
 export function replaceAdminState(body: AdminStateRequestDto): Promise<ConfigApplyDto> {
-  return call(client.PUT('/api/v1/admin-state', { body }))
+  return call(client.PUT('/api/admin-state', { body }))
 }
 
 // -- Edit Model → Wire DTO 序列化 -------------------------------------------

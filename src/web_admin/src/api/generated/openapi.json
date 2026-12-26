@@ -505,9 +505,9 @@
   },
   "openapi": "3.1.0",
   "paths": {
-    "/api/v1/admin/farms": {
+    "/api/admin/farms": {
       "post": {
-        "operationId": "add_farm_api_v1_admin_farms_post",
+        "operationId": "add_farm_api_admin_farms_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -541,9 +541,9 @@
         "summary": "Add Farm"
       }
     },
-    "/api/v1/admin/runtime/admin": {
+    "/api/admin/runtime/admin": {
       "get": {
-        "operationId": "modules_api_v1_admin_runtime_admin_get",
+        "operationId": "modules_api_admin_runtime_admin_get",
         "parameters": [
           {
             "in": "query",
@@ -561,7 +561,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Modules Api V1 Admin Runtime Admin Get",
+                  "title": "Response Modules Api Admin Runtime Admin Get",
                   "type": "object"
                 }
               }
@@ -582,7 +582,7 @@
         "summary": "Modules"
       },
       "post": {
-        "operationId": "module_action_api_v1_admin_runtime_admin_post",
+        "operationId": "module_action_api_admin_runtime_admin_post",
         "parameters": [
           {
             "in": "query",
@@ -612,7 +612,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Module Action Api V1 Admin Runtime Admin Post",
+                  "title": "Response Module Action Api Admin Runtime Admin Post",
                   "type": "object"
                 }
               }
@@ -633,9 +633,9 @@
         "summary": "Module Action"
       }
     },
-    "/api/v1/admin/runtime/overview": {
+    "/api/admin/runtime/overview": {
       "get": {
-        "operationId": "overview_api_v1_admin_runtime_overview_get",
+        "operationId": "overview_api_admin_runtime_overview_get",
         "parameters": [
           {
             "in": "query",
@@ -653,7 +653,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Overview Api V1 Admin Runtime Overview Get",
+                  "title": "Response Overview Api Admin Runtime Overview Get",
                   "type": "object"
                 }
               }
@@ -674,9 +674,9 @@
         "summary": "Overview"
       }
     },
-    "/api/v1/admin/runtime/overview/instance-logs/{key}": {
+    "/api/admin/runtime/overview/instance-logs/{key}": {
       "get": {
-        "operationId": "recent_api_v1_admin_runtime_overview_instance_logs__key__get",
+        "operationId": "recent_api_admin_runtime_overview_instance_logs__key__get",
         "parameters": [
           {
             "in": "path",
@@ -704,7 +704,7 @@
               "application/json": {
                 "schema": {
                   "items": {},
-                  "title": "Response Recent Api V1 Admin Runtime Overview Instance Logs  Key  Get",
+                  "title": "Response Recent Api Admin Runtime Overview Instance Logs  Key  Get",
                   "type": "array"
                 }
               }
@@ -725,9 +725,9 @@
         "summary": "Recent"
       }
     },
-    "/api/v1/admin/runtime/overview/logs/{key}": {
+    "/api/admin/runtime/overview/logs/{key}": {
       "get": {
-        "operationId": "recent_api_v1_admin_runtime_overview_logs__key__get",
+        "operationId": "recent_api_admin_runtime_overview_logs__key__get",
         "parameters": [
           {
             "in": "path",
@@ -755,7 +755,7 @@
               "application/json": {
                 "schema": {
                   "items": {},
-                  "title": "Response Recent Api V1 Admin Runtime Overview Logs  Key  Get",
+                  "title": "Response Recent Api Admin Runtime Overview Logs  Key  Get",
                   "type": "array"
                 }
               }
@@ -776,9 +776,9 @@
         "summary": "Recent"
       }
     },
-    "/api/v1/admin/runtime/registration": {
+    "/api/admin/runtime/registration": {
       "post": {
-        "operationId": "registration_api_v1_admin_runtime_registration_post",
+        "operationId": "registration_api_admin_runtime_registration_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -797,7 +797,7 @@
               "application/json": {
                 "schema": {
                   "items": {},
-                  "title": "Response Registration Api V1 Admin Runtime Registration Post",
+                  "title": "Response Registration Api Admin Runtime Registration Post",
                   "type": "array"
                 }
               }
@@ -818,9 +818,9 @@
         "summary": "Registration"
       }
     },
-    "/api/v1/admin/runtime/storage": {
+    "/api/admin/runtime/storage": {
       "get": {
-        "operationId": "storage_stats_api_v1_admin_runtime_storage_get",
+        "operationId": "storage_stats_api_admin_runtime_storage_get",
         "parameters": [
           {
             "in": "query",
@@ -838,7 +838,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Storage Stats Api V1 Admin Runtime Storage Get",
+                  "title": "Response Storage Stats Api Admin Runtime Storage Get",
                   "type": "object"
                 }
               }
@@ -859,9 +859,9 @@
         "summary": "Storage Stats"
       }
     },
-    "/api/v1/admin/runtime/tasks": {
+    "/api/admin/runtime/tasks": {
       "get": {
-        "operationId": "tasks_api_v1_admin_runtime_tasks_get",
+        "operationId": "tasks_api_admin_runtime_tasks_get",
         "parameters": [
           {
             "in": "query",
@@ -897,7 +897,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Tasks Api V1 Admin Runtime Tasks Get",
+                  "title": "Response Tasks Api Admin Runtime Tasks Get",
                   "type": "object"
                 }
               }
@@ -918,7 +918,7 @@
         "summary": "Tasks"
       },
       "post": {
-        "operationId": "act_api_v1_admin_runtime_tasks_post",
+        "operationId": "act_api_admin_runtime_tasks_post",
         "parameters": [
           {
             "in": "query",
@@ -966,7 +966,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Act Api V1 Admin Runtime Tasks Post",
+                  "title": "Response Act Api Admin Runtime Tasks Post",
                   "type": "object"
                 }
               }
@@ -987,9 +987,9 @@
         "summary": "Act"
       }
     },
-    "/api/v1/alarms": {
+    "/api/alarms": {
       "get": {
-        "operationId": "events_api_v1_alarms_get",
+        "operationId": "events_api_alarms_get",
         "parameters": [
           {
             "in": "query",
@@ -1059,7 +1059,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Events Api V1 Alarms Get",
+                  "title": "Response Events Api Alarms Get",
                   "type": "object"
                 }
               }
@@ -1080,9 +1080,9 @@
         "summary": "Events"
       }
     },
-    "/api/v1/alarms/{key}": {
+    "/api/alarms/{key}": {
       "get": {
-        "operationId": "detail_api_v1_alarms__key__get",
+        "operationId": "detail_api_alarms__key__get",
         "parameters": [
           {
             "in": "path",
@@ -1109,7 +1109,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Detail Api V1 Alarms  Key  Get",
+                  "title": "Response Detail Api Alarms  Key  Get",
                   "type": "object"
                 }
               }
@@ -1130,9 +1130,9 @@
         "summary": "Detail"
       }
     },
-    "/api/v1/alarms/{key}/ack": {
+    "/api/alarms/{key}/ack": {
       "post": {
-        "operationId": "acknowledge_api_v1_alarms__key__ack_post",
+        "operationId": "acknowledge_api_alarms__key__ack_post",
         "parameters": [
           {
             "in": "path",
@@ -1162,7 +1162,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Acknowledge Api V1 Alarms  Key  Ack Post",
+                  "title": "Response Acknowledge Api Alarms  Key  Ack Post",
                   "type": "object"
                 }
               }
@@ -1183,9 +1183,9 @@
         "summary": "Acknowledge"
       }
     },
-    "/api/v1/analysis/jobs": {
+    "/api/analysis/jobs": {
       "post": {
-        "operationId": "submit_api_v1_analysis_jobs_post",
+        "operationId": "submit_api_analysis_jobs_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1204,7 +1204,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Submit Api V1 Analysis Jobs Post",
+                  "title": "Response Submit Api Analysis Jobs Post",
                   "type": "object"
                 }
               }
@@ -1225,9 +1225,9 @@
         "summary": "Submit"
       }
     },
-    "/api/v1/analysis/jobs/{key}": {
+    "/api/analysis/jobs/{key}": {
       "get": {
-        "operationId": "status_api_v1_analysis_jobs__key__get",
+        "operationId": "status_api_analysis_jobs__key__get",
         "parameters": [
           {
             "in": "path",
@@ -1254,7 +1254,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Status Api V1 Analysis Jobs  Key  Get",
+                  "title": "Response Status Api Analysis Jobs  Key  Get",
                   "type": "object"
                 }
               }
@@ -1275,9 +1275,9 @@
         "summary": "Status"
       }
     },
-    "/api/v1/analysis/jobs/{key}/cancel": {
+    "/api/analysis/jobs/{key}/cancel": {
       "post": {
-        "operationId": "cancel_api_v1_analysis_jobs__key__cancel_post",
+        "operationId": "cancel_api_analysis_jobs__key__cancel_post",
         "parameters": [
           {
             "in": "path",
@@ -1307,7 +1307,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Cancel Api V1 Analysis Jobs  Key  Cancel Post",
+                  "title": "Response Cancel Api Analysis Jobs  Key  Cancel Post",
                   "type": "object"
                 }
               }
@@ -1328,9 +1328,9 @@
         "summary": "Cancel"
       }
     },
-    "/api/v1/analysis/plans": {
+    "/api/analysis/plans": {
       "get": {
-        "operationId": "plans_api_v1_analysis_plans_get",
+        "operationId": "plans_api_analysis_plans_get",
         "parameters": [
           {
             "in": "query",
@@ -1348,7 +1348,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Plans Api V1 Analysis Plans Get",
+                  "title": "Response Plans Api Analysis Plans Get",
                   "type": "object"
                 }
               }
@@ -1369,7 +1369,7 @@
         "summary": "Plans"
       },
       "post": {
-        "operationId": "save_plan_api_v1_analysis_plans_post",
+        "operationId": "save_plan_api_analysis_plans_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1388,7 +1388,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Save Plan Api V1 Analysis Plans Post",
+                  "title": "Response Save Plan Api Analysis Plans Post",
                   "type": "object"
                 }
               }
@@ -1409,9 +1409,9 @@
         "summary": "Save Plan"
       }
     },
-    "/api/v1/assets": {
+    "/api/assets": {
       "get": {
-        "operationId": "assets_api_v1_assets_get",
+        "operationId": "assets_api_assets_get",
         "parameters": [
           {
             "in": "query",
@@ -1429,7 +1429,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Assets Api V1 Assets Get",
+                  "title": "Response Assets Api Assets Get",
                   "type": "object"
                 }
               }
@@ -1450,16 +1450,16 @@
         "summary": "Assets"
       }
     },
-    "/api/v1/audit": {
+    "/api/audit": {
       "get": {
-        "operationId": "history_api_v1_audit_get",
+        "operationId": "history_api_audit_get",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response History Api V1 Audit Get",
+                  "title": "Response History Api Audit Get",
                   "type": "object"
                 }
               }
@@ -1470,9 +1470,9 @@
         "summary": "History"
       }
     },
-    "/api/v1/audit/exports": {
+    "/api/audit/exports": {
       "post": {
-        "operationId": "export_api_v1_audit_exports_post",
+        "operationId": "export_api_audit_exports_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1489,7 +1489,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Export Api V1 Audit Exports Post",
+                  "title": "Response Export Api Audit Exports Post",
                   "type": "object"
                 }
               }
@@ -1510,9 +1510,9 @@
         "summary": "Export"
       }
     },
-    "/api/v1/audit/exports/{key}": {
+    "/api/audit/exports/{key}": {
       "get": {
-        "operationId": "download_api_v1_audit_exports__key__get",
+        "operationId": "download_api_audit_exports__key__get",
         "parameters": [
           {
             "in": "path",
@@ -1547,9 +1547,9 @@
         "summary": "Download"
       }
     },
-    "/api/v1/commands": {
+    "/api/commands": {
       "post": {
-        "operationId": "command_api_v1_commands_post",
+        "operationId": "command_api_commands_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1568,7 +1568,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Command Api V1 Commands Post",
+                  "title": "Response Command Api Commands Post",
                   "type": "object"
                 }
               }
@@ -1589,9 +1589,9 @@
         "summary": "Command"
       }
     },
-    "/api/v1/commands/{key}": {
+    "/api/commands/{key}": {
       "get": {
-        "operationId": "command_result_api_v1_commands__key__get",
+        "operationId": "command_result_api_commands__key__get",
         "parameters": [
           {
             "in": "path",
@@ -1618,7 +1618,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Command Result Api V1 Commands  Key  Get",
+                  "title": "Response Command Result Api Commands  Key  Get",
                   "type": "object"
                 }
               }
@@ -1639,9 +1639,9 @@
         "summary": "Command Result"
       }
     },
-    "/api/v1/confirmations": {
+    "/api/confirmations": {
       "post": {
-        "operationId": "confirm_api_v1_confirmations_post",
+        "operationId": "confirm_api_confirmations_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1658,7 +1658,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Confirm Api V1 Confirmations Post",
+                  "title": "Response Confirm Api Confirmations Post",
                   "type": "object"
                 }
               }
@@ -1679,9 +1679,9 @@
         "summary": "Confirm"
       }
     },
-    "/api/v1/control/history": {
+    "/api/control/history": {
       "get": {
-        "operationId": "records_api_v1_control_history_get",
+        "operationId": "records_api_control_history_get",
         "parameters": [
           {
             "in": "query",
@@ -1718,7 +1718,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Records Api V1 Control History Get",
+                  "title": "Response Records Api Control History Get",
                   "type": "object"
                 }
               }
@@ -1739,9 +1739,9 @@
         "summary": "Records"
       }
     },
-    "/api/v1/coverage": {
+    "/api/coverage": {
       "get": {
-        "operationId": "records_api_v1_coverage_get",
+        "operationId": "records_api_coverage_get",
         "parameters": [
           {
             "in": "query",
@@ -1778,7 +1778,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Records Api V1 Coverage Get",
+                  "title": "Response Records Api Coverage Get",
                   "type": "object"
                 }
               }
@@ -1799,9 +1799,9 @@
         "summary": "Records"
       }
     },
-    "/api/v1/deployment": {
+    "/api/deployment": {
       "get": {
-        "operationId": "deployment_api_v1_deployment_get",
+        "operationId": "deployment_api_deployment_get",
         "parameters": [
           {
             "in": "query",
@@ -1819,7 +1819,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Deployment Api V1 Deployment Get",
+                  "title": "Response Deployment Api Deployment Get",
                   "type": "object"
                 }
               }
@@ -1840,9 +1840,9 @@
         "summary": "Deployment"
       }
     },
-    "/api/v1/deployment/actions": {
+    "/api/deployment/actions": {
       "post": {
-        "operationId": "operate_api_v1_deployment_actions_post",
+        "operationId": "operate_api_deployment_actions_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1861,7 +1861,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Operate Api V1 Deployment Actions Post",
+                  "title": "Response Operate Api Deployment Actions Post",
                   "type": "object"
                 }
               }
@@ -1882,9 +1882,9 @@
         "summary": "Operate"
       }
     },
-    "/api/v1/deployment/plans": {
+    "/api/deployment/plans": {
       "post": {
-        "operationId": "save_api_v1_deployment_plans_post",
+        "operationId": "save_api_deployment_plans_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1903,7 +1903,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Save Api V1 Deployment Plans Post",
+                  "title": "Response Save Api Deployment Plans Post",
                   "type": "object"
                 }
               }
@@ -1924,9 +1924,9 @@
         "summary": "Save"
       }
     },
-    "/api/v1/devices/{device}": {
+    "/api/devices/{device}": {
       "get": {
-        "operationId": "snapshot_api_v1_devices__device__get",
+        "operationId": "snapshot_api_devices__device__get",
         "parameters": [
           {
             "in": "path",
@@ -1953,7 +1953,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Snapshot Api V1 Devices  Device  Get",
+                  "title": "Response Snapshot Api Devices  Device  Get",
                   "type": "object"
                 }
               }
@@ -1974,9 +1974,9 @@
         "summary": "Snapshot"
       }
     },
-    "/api/v1/diagnostics": {
+    "/api/diagnostics": {
       "post": {
-        "operationId": "diagnose_api_v1_diagnostics_post",
+        "operationId": "diagnose_api_diagnostics_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1995,7 +1995,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Diagnose Api V1 Diagnostics Post",
+                  "title": "Response Diagnose Api Diagnostics Post",
                   "type": "object"
                 }
               }
@@ -2016,9 +2016,9 @@
         "summary": "Diagnose"
       }
     },
-    "/api/v1/diagnostics/catalog": {
+    "/api/diagnostics/catalog": {
       "get": {
-        "operationId": "catalog_api_v1_diagnostics_catalog_get",
+        "operationId": "catalog_api_diagnostics_catalog_get",
         "parameters": [
           {
             "in": "query",
@@ -2036,7 +2036,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Catalog Api V1 Diagnostics Catalog Get",
+                  "title": "Response Catalog Api Diagnostics Catalog Get",
                   "type": "object"
                 }
               }
@@ -2057,9 +2057,9 @@
         "summary": "Catalog"
       }
     },
-    "/api/v1/diagnostics/{key}": {
+    "/api/diagnostics/{key}": {
       "get": {
-        "operationId": "report_api_v1_diagnostics__key__get",
+        "operationId": "report_api_diagnostics__key__get",
         "parameters": [
           {
             "in": "path",
@@ -2086,7 +2086,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Report Api V1 Diagnostics  Key  Get",
+                  "title": "Response Report Api Diagnostics  Key  Get",
                   "type": "object"
                 }
               }
@@ -2107,9 +2107,9 @@
         "summary": "Report"
       }
     },
-    "/api/v1/energy": {
+    "/api/energy": {
       "get": {
-        "operationId": "snapshot_api_v1_energy_get",
+        "operationId": "snapshot_api_energy_get",
         "parameters": [
           {
             "in": "query",
@@ -2137,7 +2137,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Snapshot Api V1 Energy Get",
+                  "title": "Response Snapshot Api Energy Get",
                   "type": "object"
                 }
               }
@@ -2158,9 +2158,9 @@
         "summary": "Snapshot"
       }
     },
-    "/api/v1/energy/draft": {
+    "/api/energy/draft": {
       "get": {
-        "operationId": "draft_api_v1_energy_draft_get",
+        "operationId": "draft_api_energy_draft_get",
         "parameters": [
           {
             "in": "query",
@@ -2187,7 +2187,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Draft Api V1 Energy Draft Get",
+                  "title": "Response Draft Api Energy Draft Get",
                   "type": "object"
                 }
               }
@@ -2208,7 +2208,7 @@
         "summary": "Draft"
       },
       "post": {
-        "operationId": "save_draft_api_v1_energy_draft_post",
+        "operationId": "save_draft_api_energy_draft_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2227,7 +2227,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Save Draft Api V1 Energy Draft Post",
+                  "title": "Response Save Draft Api Energy Draft Post",
                   "type": "object"
                 }
               }
@@ -2248,9 +2248,9 @@
         "summary": "Save Draft"
       }
     },
-    "/api/v1/energy/enable": {
+    "/api/energy/enable": {
       "post": {
-        "operationId": "control_api_v1_energy_enable_post",
+        "operationId": "control_api_energy_enable_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2269,7 +2269,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Control Api V1 Energy Enable Post",
+                  "title": "Response Control Api Energy Enable Post",
                   "type": "object"
                 }
               }
@@ -2290,9 +2290,9 @@
         "summary": "Control"
       }
     },
-    "/api/v1/energy/target": {
+    "/api/energy/target": {
       "post": {
-        "operationId": "control_api_v1_energy_target_post",
+        "operationId": "control_api_energy_target_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2311,7 +2311,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Control Api V1 Energy Target Post",
+                  "title": "Response Control Api Energy Target Post",
                   "type": "object"
                 }
               }
@@ -2332,9 +2332,9 @@
         "summary": "Control"
       }
     },
-    "/api/v1/evaluation-deletions": {
+    "/api/evaluation-deletions": {
       "post": {
-        "operationId": "operation_api_v1_evaluation_deletions_post",
+        "operationId": "operation_api_evaluation_deletions_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2353,7 +2353,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Operation Api V1 Evaluation Deletions Post",
+                  "title": "Response Operation Api Evaluation Deletions Post",
                   "type": "object"
                 }
               }
@@ -2374,9 +2374,9 @@
         "summary": "Operation"
       }
     },
-    "/api/v1/evaluation-operations": {
+    "/api/evaluation-operations": {
       "get": {
-        "operationId": "list_operations_api_v1_evaluation_operations_get",
+        "operationId": "list_operations_api_evaluation_operations_get",
         "parameters": [
           {
             "in": "query",
@@ -2394,7 +2394,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response List Operations Api V1 Evaluation Operations Get",
+                  "title": "Response List Operations Api Evaluation Operations Get",
                   "type": "object"
                 }
               }
@@ -2415,9 +2415,9 @@
         "summary": "List Operations"
       }
     },
-    "/api/v1/evaluation-operations/{key}": {
+    "/api/evaluation-operations/{key}": {
       "get": {
-        "operationId": "get_operation_api_v1_evaluation_operations__key__get",
+        "operationId": "get_operation_api_evaluation_operations__key__get",
         "parameters": [
           {
             "in": "path",
@@ -2444,7 +2444,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Get Operation Api V1 Evaluation Operations  Key  Get",
+                  "title": "Response Get Operation Api Evaluation Operations  Key  Get",
                   "type": "object"
                 }
               }
@@ -2465,9 +2465,9 @@
         "summary": "Get Operation"
       }
     },
-    "/api/v1/evaluation-operations/{key}/cancel": {
+    "/api/evaluation-operations/{key}/cancel": {
       "post": {
-        "operationId": "cancel_operation_api_v1_evaluation_operations__key__cancel_post",
+        "operationId": "cancel_operation_api_evaluation_operations__key__cancel_post",
         "parameters": [
           {
             "in": "path",
@@ -2497,7 +2497,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Cancel Operation Api V1 Evaluation Operations  Key  Cancel Post",
+                  "title": "Response Cancel Operation Api Evaluation Operations  Key  Cancel Post",
                   "type": "object"
                 }
               }
@@ -2518,9 +2518,9 @@
         "summary": "Cancel Operation"
       }
     },
-    "/api/v1/evaluation-tasks": {
+    "/api/evaluation-tasks": {
       "get": {
-        "operationId": "evaluation_tasks_api_v1_evaluation_tasks_get",
+        "operationId": "evaluation_tasks_api_evaluation_tasks_get",
         "parameters": [
           {
             "in": "query",
@@ -2538,7 +2538,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Evaluation Tasks Api V1 Evaluation Tasks Get",
+                  "title": "Response Evaluation Tasks Api Evaluation Tasks Get",
                   "type": "object"
                 }
               }
@@ -2559,9 +2559,9 @@
         "summary": "Evaluation Tasks"
       }
     },
-    "/api/v1/evaluations": {
+    "/api/evaluations": {
       "get": {
-        "operationId": "results_api_v1_evaluations_get",
+        "operationId": "results_api_evaluations_get",
         "parameters": [
           {
             "in": "query",
@@ -2589,7 +2589,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Results Api V1 Evaluations Get",
+                  "title": "Response Results Api Evaluations Get",
                   "type": "object"
                 }
               }
@@ -2610,9 +2610,9 @@
         "summary": "Results"
       }
     },
-    "/api/v1/evaluations/{key}": {
+    "/api/evaluations/{key}": {
       "get": {
-        "operationId": "event_api_v1_evaluations__key__get",
+        "operationId": "event_api_evaluations__key__get",
         "parameters": [
           {
             "in": "path",
@@ -2639,7 +2639,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Event Api V1 Evaluations  Key  Get",
+                  "title": "Response Event Api Evaluations  Key  Get",
                   "type": "object"
                 }
               }
@@ -2660,9 +2660,9 @@
         "summary": "Event"
       }
     },
-    "/api/v1/exploration/live": {
+    "/api/exploration/live": {
       "post": {
-        "operationId": "wave_api_v1_exploration_live_post",
+        "operationId": "wave_api_exploration_live_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2681,7 +2681,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Wave Api V1 Exploration Live Post",
+                  "title": "Response Wave Api Exploration Live Post",
                   "type": "object"
                 }
               }
@@ -2702,9 +2702,9 @@
         "summary": "Wave"
       }
     },
-    "/api/v1/exploration/series": {
+    "/api/exploration/series": {
       "post": {
-        "operationId": "series_api_v1_exploration_series_post",
+        "operationId": "series_api_exploration_series_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2723,7 +2723,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Series Api V1 Exploration Series Post",
+                  "title": "Response Series Api Exploration Series Post",
                   "type": "object"
                 }
               }
@@ -2744,9 +2744,9 @@
         "summary": "Series"
       }
     },
-    "/api/v1/exports": {
+    "/api/exports": {
       "post": {
-        "operationId": "create_export_api_v1_exports_post",
+        "operationId": "create_export_api_exports_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2765,7 +2765,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Create Export Api V1 Exports Post",
+                  "title": "Response Create Export Api Exports Post",
                   "type": "object"
                 }
               }
@@ -2786,9 +2786,9 @@
         "summary": "Create Export"
       }
     },
-    "/api/v1/exports/{key}": {
+    "/api/exports/{key}": {
       "get": {
-        "operationId": "export_status_api_v1_exports__key__get",
+        "operationId": "export_status_api_exports__key__get",
         "parameters": [
           {
             "in": "path",
@@ -2815,7 +2815,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Export Status Api V1 Exports  Key  Get",
+                  "title": "Response Export Status Api Exports  Key  Get",
                   "type": "object"
                 }
               }
@@ -2836,9 +2836,9 @@
         "summary": "Export Status"
       }
     },
-    "/api/v1/faults": {
+    "/api/faults": {
       "get": {
-        "operationId": "events_api_v1_faults_get",
+        "operationId": "events_api_faults_get",
         "parameters": [
           {
             "in": "query",
@@ -2908,7 +2908,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Events Api V1 Faults Get",
+                  "title": "Response Events Api Faults Get",
                   "type": "object"
                 }
               }
@@ -2929,9 +2929,9 @@
         "summary": "Events"
       }
     },
-    "/api/v1/files/{key}": {
+    "/api/files/{key}": {
       "get": {
-        "operationId": "download_api_v1_files__key__get",
+        "operationId": "download_api_files__key__get",
         "parameters": [
           {
             "in": "path",
@@ -2975,9 +2975,9 @@
         "summary": "Download"
       }
     },
-    "/api/v1/lineage": {
+    "/api/lineage": {
       "get": {
-        "operationId": "lineage_api_v1_lineage_get",
+        "operationId": "lineage_api_lineage_get",
         "parameters": [
           {
             "in": "query",
@@ -2995,7 +2995,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Lineage Api V1 Lineage Get",
+                  "title": "Response Lineage Api Lineage Get",
                   "type": "object"
                 }
               }
@@ -3016,9 +3016,9 @@
         "summary": "Lineage"
       }
     },
-    "/api/v1/logs": {
+    "/api/logs": {
       "get": {
-        "operationId": "logs_api_v1_logs_get",
+        "operationId": "logs_api_logs_get",
         "parameters": [
           {
             "in": "query",
@@ -3036,7 +3036,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Logs Api V1 Logs Get",
+                  "title": "Response Logs Api Logs Get",
                   "type": "object"
                 }
               }
@@ -3057,9 +3057,9 @@
         "summary": "Logs"
       }
     },
-    "/api/v1/monitor": {
+    "/api/monitor": {
       "get": {
-        "operationId": "snapshot_api_v1_monitor_get",
+        "operationId": "snapshot_api_monitor_get",
         "parameters": [
           {
             "in": "query",
@@ -3087,7 +3087,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Snapshot Api V1 Monitor Get",
+                  "title": "Response Snapshot Api Monitor Get",
                   "type": "object"
                 }
               }
@@ -3108,9 +3108,9 @@
         "summary": "Snapshot"
       }
     },
-    "/api/v1/observations": {
+    "/api/observations": {
       "get": {
-        "operationId": "subscribe_api_v1_observations_get",
+        "operationId": "subscribe_api_observations_get",
         "parameters": [
           {
             "in": "query",
@@ -3154,9 +3154,9 @@
         "summary": "Subscribe"
       }
     },
-    "/api/v1/operations/{key}": {
+    "/api/operations/{key}": {
       "get": {
-        "operationId": "operation_api_v1_operations__key__get",
+        "operationId": "operation_api_operations__key__get",
         "parameters": [
           {
             "in": "path",
@@ -3174,7 +3174,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Operation Api V1 Operations  Key  Get",
+                  "title": "Response Operation Api Operations  Key  Get",
                   "type": "object"
                 }
               }
@@ -3195,16 +3195,16 @@
         "summary": "Operation"
       }
     },
-    "/api/v1/project": {
+    "/api/project": {
       "get": {
-        "operationId": "summary_api_v1_project_get",
+        "operationId": "summary_api_project_get",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Summary Api V1 Project Get",
+                  "title": "Response Summary Api Project Get",
                   "type": "object"
                 }
               }
@@ -3215,9 +3215,9 @@
         "summary": "Summary"
       }
     },
-    "/api/v1/project/approvals": {
+    "/api/project/approvals": {
       "post": {
-        "operationId": "approve_api_v1_project_approvals_post",
+        "operationId": "approve_api_project_approvals_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3236,7 +3236,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Approve Api V1 Project Approvals Post",
+                  "title": "Response Approve Api Project Approvals Post",
                   "type": "object"
                 }
               }
@@ -3257,9 +3257,9 @@
         "summary": "Approve"
       }
     },
-    "/api/v1/project/backup": {
+    "/api/project/backup": {
       "get": {
-        "operationId": "backup_api_v1_project_backup_get",
+        "operationId": "backup_api_project_backup_get",
         "responses": {
           "200": {
             "content": {
@@ -3273,9 +3273,9 @@
         "summary": "Backup"
       }
     },
-    "/api/v1/project/changes": {
+    "/api/project/changes": {
       "post": {
-        "operationId": "changes_api_v1_project_changes_post",
+        "operationId": "changes_api_project_changes_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3292,7 +3292,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Changes Api V1 Project Changes Post",
+                  "title": "Response Changes Api Project Changes Post",
                   "type": "object"
                 }
               }
@@ -3313,9 +3313,9 @@
         "summary": "Changes"
       }
     },
-    "/api/v1/project/dictionary/{kind}": {
+    "/api/project/dictionary/{kind}": {
       "get": {
-        "operationId": "resources_api_v1_project_dictionary__kind__get",
+        "operationId": "resources_api_project_dictionary__kind__get",
         "parameters": [
           {
             "in": "path",
@@ -3393,7 +3393,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Resources Api V1 Project Dictionary  Kind  Get",
+                  "title": "Response Resources Api Project Dictionary  Kind  Get",
                   "type": "object"
                 }
               }
@@ -3414,9 +3414,9 @@
         "summary": "Resources"
       }
     },
-    "/api/v1/project/import": {
+    "/api/project/import": {
       "post": {
-        "operationId": "replace_api_v1_project_import_post",
+        "operationId": "replace_api_project_import_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3433,7 +3433,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Replace Api V1 Project Import Post",
+                  "title": "Response Replace Api Project Import Post",
                   "type": "object"
                 }
               }
@@ -3454,9 +3454,9 @@
         "summary": "Replace"
       }
     },
-    "/api/v1/project/imports": {
+    "/api/project/imports": {
       "post": {
-        "operationId": "stage_api_v1_project_imports_post",
+        "operationId": "stage_api_project_imports_post",
         "parameters": [
           {
             "in": "query",
@@ -3475,7 +3475,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Stage Api V1 Project Imports Post",
+                  "title": "Response Stage Api Project Imports Post",
                   "type": "object"
                 }
               }
@@ -3496,9 +3496,9 @@
         "summary": "Stage"
       }
     },
-    "/api/v1/project/recovery": {
+    "/api/project/recovery": {
       "post": {
-        "operationId": "recover_api_v1_project_recovery_post",
+        "operationId": "recover_api_project_recovery_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3517,7 +3517,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Recover Api V1 Project Recovery Post",
+                  "title": "Response Recover Api Project Recovery Post",
                   "type": "object"
                 }
               }
@@ -3538,9 +3538,9 @@
         "summary": "Recover"
       }
     },
-    "/api/v1/project/resources/{kind}": {
+    "/api/project/resources/{kind}": {
       "get": {
-        "operationId": "resources_api_v1_project_resources__kind__get",
+        "operationId": "resources_api_project_resources__kind__get",
         "parameters": [
           {
             "in": "path",
@@ -3618,7 +3618,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Resources Api V1 Project Resources  Kind  Get",
+                  "title": "Response Resources Api Project Resources  Kind  Get",
                   "type": "object"
                 }
               }
@@ -3639,9 +3639,9 @@
         "summary": "Resources"
       }
     },
-    "/api/v1/publications": {
+    "/api/publications": {
       "post": {
-        "operationId": "publish_api_v1_publications_post",
+        "operationId": "publish_api_publications_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3660,7 +3660,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Publish Api V1 Publications Post",
+                  "title": "Response Publish Api Publications Post",
                   "type": "object"
                 }
               }
@@ -3681,9 +3681,9 @@
         "summary": "Publish"
       }
     },
-    "/api/v1/publications/{key}": {
+    "/api/publications/{key}": {
       "get": {
-        "operationId": "status_api_v1_publications__key__get",
+        "operationId": "status_api_publications__key__get",
         "parameters": [
           {
             "in": "path",
@@ -3719,7 +3719,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Status Api V1 Publications  Key  Get",
+                  "title": "Response Status Api Publications  Key  Get",
                   "type": "object"
                 }
               }
@@ -3740,9 +3740,9 @@
         "summary": "Status"
       }
     },
-    "/api/v1/publications/{key}/reload": {
+    "/api/publications/{key}/reload": {
       "post": {
-        "operationId": "reload_services_api_v1_publications__key__reload_post",
+        "operationId": "reload_services_api_publications__key__reload_post",
         "parameters": [
           {
             "in": "path",
@@ -3772,7 +3772,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Reload Services Api V1 Publications  Key  Reload Post",
+                  "title": "Response Reload Services Api Publications  Key  Reload Post",
                   "type": "object"
                 }
               }
@@ -3793,9 +3793,9 @@
         "summary": "Reload Services"
       }
     },
-    "/api/v1/quality": {
+    "/api/quality": {
       "get": {
-        "operationId": "quality_api_v1_quality_get",
+        "operationId": "quality_api_quality_get",
         "parameters": [
           {
             "in": "query",
@@ -3822,7 +3822,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Quality Api V1 Quality Get",
+                  "title": "Response Quality Api Quality Get",
                   "type": "object"
                 }
               }
@@ -3843,9 +3843,9 @@
         "summary": "Quality"
       }
     },
-    "/api/v1/quality/check": {
+    "/api/quality/check": {
       "post": {
-        "operationId": "check_api_v1_quality_check_post",
+        "operationId": "check_api_quality_check_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3864,7 +3864,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Check Api V1 Quality Check Post",
+                  "title": "Response Check Api Quality Check Post",
                   "type": "object"
                 }
               }
@@ -3885,9 +3885,9 @@
         "summary": "Check"
       }
     },
-    "/api/v1/recordings/{key}": {
+    "/api/recordings/{key}": {
       "get": {
-        "operationId": "recording_api_v1_recordings__key__get",
+        "operationId": "recording_api_recordings__key__get",
         "parameters": [
           {
             "in": "path",
@@ -3914,7 +3914,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Recording Api V1 Recordings  Key  Get",
+                  "title": "Response Recording Api Recordings  Key  Get",
                   "type": "object"
                 }
               }
@@ -3935,9 +3935,9 @@
         "summary": "Recording"
       }
     },
-    "/api/v1/replays": {
+    "/api/replays": {
       "post": {
-        "operationId": "operation_api_v1_replays_post",
+        "operationId": "operation_api_replays_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3956,7 +3956,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Operation Api V1 Replays Post",
+                  "title": "Response Operation Api Replays Post",
                   "type": "object"
                 }
               }
@@ -3977,16 +3977,16 @@
         "summary": "Operation"
       }
     },
-    "/api/v1/roles": {
+    "/api/roles": {
       "get": {
-        "operationId": "roles_api_v1_roles_get",
+        "operationId": "roles_api_roles_get",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Roles Api V1 Roles Get",
+                  "title": "Response Roles Api Roles Get",
                   "type": "object"
                 }
               }
@@ -3997,9 +3997,9 @@
         "summary": "Roles"
       }
     },
-    "/api/v1/samples": {
+    "/api/samples": {
       "get": {
-        "operationId": "query_api_v1_samples_get",
+        "operationId": "query_api_samples_get",
         "parameters": [
           {
             "in": "query",
@@ -4027,7 +4027,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Query Api V1 Samples Get",
+                  "title": "Response Query Api Samples Get",
                   "type": "object"
                 }
               }
@@ -4048,9 +4048,9 @@
         "summary": "Query"
       }
     },
-    "/api/v1/sessions": {
+    "/api/sessions": {
       "post": {
-        "operationId": "login_api_v1_sessions_post",
+        "operationId": "login_api_sessions_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4067,7 +4067,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Login Api V1 Sessions Post",
+                  "title": "Response Login Api Sessions Post",
                   "type": "object"
                 }
               }
@@ -4088,16 +4088,16 @@
         "summary": "Login"
       }
     },
-    "/api/v1/sessions/current": {
+    "/api/sessions/current": {
       "delete": {
-        "operationId": "logout_api_v1_sessions_current_delete",
+        "operationId": "logout_api_sessions_current_delete",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Logout Api V1 Sessions Current Delete",
+                  "title": "Response Logout Api Sessions Current Delete",
                   "type": "object"
                 }
               }
@@ -4108,14 +4108,14 @@
         "summary": "Logout"
       },
       "get": {
-        "operationId": "current_api_v1_sessions_current_get",
+        "operationId": "current_api_sessions_current_get",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Current Api V1 Sessions Current Get",
+                  "title": "Response Current Api Sessions Current Get",
                   "type": "object"
                 }
               }
@@ -4126,9 +4126,9 @@
         "summary": "Current"
       }
     },
-    "/api/v1/sessions/current/farm": {
+    "/api/sessions/current/farm": {
       "put": {
-        "operationId": "preference_api_v1_sessions_current_farm_put",
+        "operationId": "preference_api_sessions_current_farm_put",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4145,7 +4145,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Preference Api V1 Sessions Current Farm Put",
+                  "title": "Response Preference Api Sessions Current Farm Put",
                   "type": "object"
                 }
               }
@@ -4166,9 +4166,9 @@
         "summary": "Preference"
       }
     },
-    "/api/v1/sessions/current/preferences": {
+    "/api/sessions/current/preferences": {
       "patch": {
-        "operationId": "preference_api_v1_sessions_current_preferences_patch",
+        "operationId": "preference_api_sessions_current_preferences_patch",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4185,7 +4185,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Preference Api V1 Sessions Current Preferences Patch",
+                  "title": "Response Preference Api Sessions Current Preferences Patch",
                   "type": "object"
                 }
               }
@@ -4206,9 +4206,9 @@
         "summary": "Preference"
       }
     },
-    "/api/v1/statistics": {
+    "/api/statistics": {
       "get": {
-        "operationId": "results_api_v1_statistics_get",
+        "operationId": "results_api_statistics_get",
         "parameters": [
           {
             "in": "query",
@@ -4236,7 +4236,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Results Api V1 Statistics Get",
+                  "title": "Response Results Api Statistics Get",
                   "type": "object"
                 }
               }
@@ -4257,9 +4257,9 @@
         "summary": "Results"
       }
     },
-    "/api/v1/trials": {
+    "/api/trials": {
       "get": {
-        "operationId": "trials_api_v1_trials_get",
+        "operationId": "trials_api_trials_get",
         "parameters": [
           {
             "in": "query",
@@ -4297,7 +4297,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Trials Api V1 Trials Get",
+                  "title": "Response Trials Api Trials Get",
                   "type": "object"
                 }
               }
@@ -4318,7 +4318,7 @@
         "summary": "Trials"
       },
       "post": {
-        "operationId": "start_api_v1_trials_post",
+        "operationId": "start_api_trials_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4337,7 +4337,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Start Api V1 Trials Post",
+                  "title": "Response Start Api Trials Post",
                   "type": "object"
                 }
               }
@@ -4358,9 +4358,9 @@
         "summary": "Start"
       }
     },
-    "/api/v1/trials/{trial}": {
+    "/api/trials/{trial}": {
       "get": {
-        "operationId": "trial_detail_api_v1_trials__trial__get",
+        "operationId": "trial_detail_api_trials__trial__get",
         "parameters": [
           {
             "in": "path",
@@ -4387,7 +4387,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Trial Detail Api V1 Trials  Trial  Get",
+                  "title": "Response Trial Detail Api Trials  Trial  Get",
                   "type": "object"
                 }
               }
@@ -4408,9 +4408,9 @@
         "summary": "Trial Detail"
       }
     },
-    "/api/v1/trials/{trial}/abort": {
+    "/api/trials/{trial}/abort": {
       "post": {
-        "operationId": "abort_api_v1_trials__trial__abort_post",
+        "operationId": "abort_api_trials__trial__abort_post",
         "parameters": [
           {
             "in": "path",
@@ -4440,7 +4440,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Abort Api V1 Trials  Trial  Abort Post",
+                  "title": "Response Abort Api Trials  Trial  Abort Post",
                   "type": "object"
                 }
               }
@@ -4461,9 +4461,9 @@
         "summary": "Abort"
       }
     },
-    "/api/v1/trials/{trial}/rounds": {
+    "/api/trials/{trial}/rounds": {
       "get": {
-        "operationId": "trials_api_v1_trials__trial__rounds_get",
+        "operationId": "trials_api_trials__trial__rounds_get",
         "parameters": [
           {
             "in": "path",
@@ -4500,7 +4500,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Trials Api V1 Trials  Trial  Rounds Get",
+                  "title": "Response Trials Api Trials  Trial  Rounds Get",
                   "type": "object"
                 }
               }
@@ -4521,16 +4521,16 @@
         "summary": "Trials"
       }
     },
-    "/api/v1/users": {
+    "/api/users": {
       "get": {
-        "operationId": "users_api_v1_users_get",
+        "operationId": "users_api_users_get",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Users Api V1 Users Get",
+                  "title": "Response Users Api Users Get",
                   "type": "object"
                 }
               }
@@ -4541,7 +4541,7 @@
         "summary": "Users"
       },
       "post": {
-        "operationId": "create_api_v1_users_post",
+        "operationId": "create_api_users_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4558,7 +4558,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Create Api V1 Users Post",
+                  "title": "Response Create Api Users Post",
                   "type": "object"
                 }
               }
@@ -4579,9 +4579,9 @@
         "summary": "Create"
       }
     },
-    "/api/v1/users/{uid}": {
+    "/api/users/{uid}": {
       "patch": {
-        "operationId": "update_api_v1_users__uid__patch",
+        "operationId": "update_api_users__uid__patch",
         "parameters": [
           {
             "in": "path",
@@ -4609,7 +4609,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Update Api V1 Users  Uid  Patch",
+                  "title": "Response Update Api Users  Uid  Patch",
                   "type": "object"
                 }
               }
@@ -4630,9 +4630,9 @@
         "summary": "Update"
       }
     },
-    "/api/v1/users/{uid}/roles": {
+    "/api/users/{uid}/roles": {
       "put": {
-        "operationId": "assign_api_v1_users__uid__roles_put",
+        "operationId": "assign_api_users__uid__roles_put",
         "parameters": [
           {
             "in": "path",
@@ -4660,7 +4660,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Assign Api V1 Users  Uid  Roles Put",
+                  "title": "Response Assign Api Users  Uid  Roles Put",
                   "type": "object"
                 }
               }

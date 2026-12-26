@@ -50,7 +50,7 @@ import { deviceConnected, deviceRuntimeState } from './scenarios'
 import { registerOperation, taskPhase, sinkRuntimeOf } from './state'
 import { epochSecNow } from './values'
 
-const API = '*/api/v1' // 通配 host：浏览器同源与 Node 测试（VITE_API_BASE 绝对 URL）都匹配
+const API = '*/api' // 通配 host：浏览器同源与 Node 测试（VITE_API_BASE 绝对 URL）都匹配
 
 function pageMeta(total: number, page = 1, pageSize = 200) {
   return { page, page_size: pageSize, total }

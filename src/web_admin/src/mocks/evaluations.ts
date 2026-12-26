@@ -5,7 +5,7 @@ import { accountRoles } from '../domain/admin'
 import { authorize, failure } from './authorization'
 import { paginate } from './pagination'
 
-const root = '*/api/v1/'
+const root = '*/api/'
 function demo(farm_id: string, config_hash: string) {
   const end = Math.floor(Date.now() / 60000) * 60000
   const simulation = isDemo(farm_id)

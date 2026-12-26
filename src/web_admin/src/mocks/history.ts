@@ -12,7 +12,7 @@ type Scope = {
   from: string
   to: string
 }
-const root = '*/api/v1/'
+const root = '*/api/'
 const owner = () => sessionHeaders()['X-CSRF-Token']
 async function sha(bytes: Uint8Array<ArrayBuffer>) {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (v) =>

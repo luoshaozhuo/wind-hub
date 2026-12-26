@@ -63,7 +63,7 @@ export async function observe(
 ) {
   const query = new URLSearchParams({ farm_id, device_ids: device })
   for (const topic of topics) query.append('topics', topic)
-  const response = await fetch(API_BASE + '/api/v1/observations?' + query, {
+  const response = await fetch(API_BASE + '/api/observations?' + query, {
     credentials: 'include',
     redirect: 'error',
     cache: 'no-store',

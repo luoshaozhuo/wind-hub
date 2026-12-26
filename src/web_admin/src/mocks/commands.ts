@@ -183,16 +183,16 @@ export function commandHandlers(
           },
         ],
       },
-      { status: 202, headers: { Location: '/api/v1/operations/' + operation_id } },
+      { status: 202, headers: { Location: '/api/operations/' + operation_id } },
     )
   }
   return [
-    http.post('*/api/v1/confirmations', async ({ request }) => {
+    http.post('*/api/confirmations', async ({ request }) => {
       if (((await request.clone().json()) as { action?: string })?.action !== 'commands') return
       return once(request, () => perform(request, true))
     }),
-    http.post('*/api/v1/commands', ({ request }) => once(request, () => perform(request, false))),
-    http.get('*/api/v1/operations/:id', ({ request, params }) => {
+    http.post('*/api/commands', ({ request }) => once(request, () => perform(request, false))),
+    http.get('*/api/operations/:id', ({ request, params }) => {
       const entry = results.get(String(params.id))
       if (!entry) return
       if (entry.session !== sessionHeaders()['X-CSRF-Token']) return failure('无访问权限。', 403)
@@ -211,7 +211,7 @@ export function commandHandlers(
         })
       )
     }),
-    http.get('*/api/v1/commands/:id', ({ request, params }) => {
+    http.get('*/api/commands/:id', ({ request, params }) => {
       const entry = Array.from(results.values()).find((r) => r.result.command_id === params.id)
       if (
         !entry ||

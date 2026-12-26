@@ -16,7 +16,7 @@ import { engineeringValue, protocolReadPoint, writeDevicePoint } from './service
 import { mockState } from './state'
 import { pointBoolAt, pointValueAt } from './values'
 
-const root = '*/api/v1/'
+const root = '*/api/'
 const version = () => nativeDraft.value?.hash ?? 'demo'
 const session = () => sessionHeaders()['X-CSRF-Token']
 const records = new Map<

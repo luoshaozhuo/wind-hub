@@ -4,7 +4,7 @@
  */
 
 export interface paths {
-    "/api/v1/admin/farms": {
+    "/api/admin/farms": {
         parameters: {
             query?: never;
             header?: never;
@@ -14,14 +14,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Add Farm */
-        post: operations["add_farm_api_v1_admin_farms_post"];
+        post: operations["add_farm_api_admin_farms_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/runtime/admin": {
+    "/api/admin/runtime/admin": {
         parameters: {
             query?: never;
             header?: never;
@@ -29,17 +29,17 @@ export interface paths {
             cookie?: never;
         };
         /** Modules */
-        get: operations["modules_api_v1_admin_runtime_admin_get"];
+        get: operations["modules_api_admin_runtime_admin_get"];
         put?: never;
         /** Module Action */
-        post: operations["module_action_api_v1_admin_runtime_admin_post"];
+        post: operations["module_action_api_admin_runtime_admin_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/runtime/overview": {
+    "/api/admin/runtime/overview": {
         parameters: {
             query?: never;
             header?: never;
@@ -47,7 +47,7 @@ export interface paths {
             cookie?: never;
         };
         /** Overview */
-        get: operations["overview_api_v1_admin_runtime_overview_get"];
+        get: operations["overview_api_admin_runtime_overview_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -56,7 +56,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/runtime/overview/instance-logs/{key}": {
+    "/api/admin/runtime/overview/instance-logs/{key}": {
         parameters: {
             query?: never;
             header?: never;
@@ -64,7 +64,7 @@ export interface paths {
             cookie?: never;
         };
         /** Recent */
-        get: operations["recent_api_v1_admin_runtime_overview_instance_logs__key__get"];
+        get: operations["recent_api_admin_runtime_overview_instance_logs__key__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -73,7 +73,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/runtime/overview/logs/{key}": {
+    "/api/admin/runtime/overview/logs/{key}": {
         parameters: {
             query?: never;
             header?: never;
@@ -81,7 +81,7 @@ export interface paths {
             cookie?: never;
         };
         /** Recent */
-        get: operations["recent_api_v1_admin_runtime_overview_logs__key__get"];
+        get: operations["recent_api_admin_runtime_overview_logs__key__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -90,7 +90,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/runtime/registration": {
+    "/api/admin/runtime/registration": {
         parameters: {
             query?: never;
             header?: never;
@@ -100,14 +100,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Registration */
-        post: operations["registration_api_v1_admin_runtime_registration_post"];
+        post: operations["registration_api_admin_runtime_registration_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/runtime/storage": {
+    "/api/admin/runtime/storage": {
         parameters: {
             query?: never;
             header?: never;
@@ -115,7 +115,7 @@ export interface paths {
             cookie?: never;
         };
         /** Storage Stats */
-        get: operations["storage_stats_api_v1_admin_runtime_storage_get"];
+        get: operations["storage_stats_api_admin_runtime_storage_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -124,7 +124,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/runtime/tasks": {
+    "/api/admin/runtime/tasks": {
         parameters: {
             query?: never;
             header?: never;
@@ -132,17 +132,17 @@ export interface paths {
             cookie?: never;
         };
         /** Tasks */
-        get: operations["tasks_api_v1_admin_runtime_tasks_get"];
+        get: operations["tasks_api_admin_runtime_tasks_get"];
         put?: never;
         /** Act */
-        post: operations["act_api_v1_admin_runtime_tasks_post"];
+        post: operations["act_api_admin_runtime_tasks_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/alarms": {
+    "/api/alarms": {
         parameters: {
             query?: never;
             header?: never;
@@ -150,7 +150,7 @@ export interface paths {
             cookie?: never;
         };
         /** Events */
-        get: operations["events_api_v1_alarms_get"];
+        get: operations["events_api_alarms_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -159,7 +159,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/alarms/{key}": {
+    "/api/alarms/{key}": {
         parameters: {
             query?: never;
             header?: never;
@@ -167,7 +167,7 @@ export interface paths {
             cookie?: never;
         };
         /** Detail */
-        get: operations["detail_api_v1_alarms__key__get"];
+        get: operations["detail_api_alarms__key__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -176,7 +176,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/alarms/{key}/ack": {
+    "/api/alarms/{key}/ack": {
         parameters: {
             query?: never;
             header?: never;
@@ -186,14 +186,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Acknowledge */
-        post: operations["acknowledge_api_v1_alarms__key__ack_post"];
+        post: operations["acknowledge_api_alarms__key__ack_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/analysis/jobs": {
+    "/api/analysis/jobs": {
         parameters: {
             query?: never;
             header?: never;
@@ -203,14 +203,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Submit */
-        post: operations["submit_api_v1_analysis_jobs_post"];
+        post: operations["submit_api_analysis_jobs_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/analysis/jobs/{key}": {
+    "/api/analysis/jobs/{key}": {
         parameters: {
             query?: never;
             header?: never;
@@ -218,7 +218,7 @@ export interface paths {
             cookie?: never;
         };
         /** Status */
-        get: operations["status_api_v1_analysis_jobs__key__get"];
+        get: operations["status_api_analysis_jobs__key__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -227,7 +227,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/analysis/jobs/{key}/cancel": {
+    "/api/analysis/jobs/{key}/cancel": {
         parameters: {
             query?: never;
             header?: never;
@@ -237,14 +237,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Cancel */
-        post: operations["cancel_api_v1_analysis_jobs__key__cancel_post"];
+        post: operations["cancel_api_analysis_jobs__key__cancel_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/analysis/plans": {
+    "/api/analysis/plans": {
         parameters: {
             query?: never;
             header?: never;
@@ -252,17 +252,17 @@ export interface paths {
             cookie?: never;
         };
         /** Plans */
-        get: operations["plans_api_v1_analysis_plans_get"];
+        get: operations["plans_api_analysis_plans_get"];
         put?: never;
         /** Save Plan */
-        post: operations["save_plan_api_v1_analysis_plans_post"];
+        post: operations["save_plan_api_analysis_plans_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/assets": {
+    "/api/assets": {
         parameters: {
             query?: never;
             header?: never;
@@ -270,7 +270,7 @@ export interface paths {
             cookie?: never;
         };
         /** Assets */
-        get: operations["assets_api_v1_assets_get"];
+        get: operations["assets_api_assets_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -279,7 +279,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/audit": {
+    "/api/audit": {
         parameters: {
             query?: never;
             header?: never;
@@ -287,7 +287,7 @@ export interface paths {
             cookie?: never;
         };
         /** History */
-        get: operations["history_api_v1_audit_get"];
+        get: operations["history_api_audit_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -296,7 +296,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/audit/exports": {
+    "/api/audit/exports": {
         parameters: {
             query?: never;
             header?: never;
@@ -306,14 +306,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Export */
-        post: operations["export_api_v1_audit_exports_post"];
+        post: operations["export_api_audit_exports_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/audit/exports/{key}": {
+    "/api/audit/exports/{key}": {
         parameters: {
             query?: never;
             header?: never;
@@ -321,7 +321,7 @@ export interface paths {
             cookie?: never;
         };
         /** Download */
-        get: operations["download_api_v1_audit_exports__key__get"];
+        get: operations["download_api_audit_exports__key__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -330,7 +330,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/commands": {
+    "/api/commands": {
         parameters: {
             query?: never;
             header?: never;
@@ -340,14 +340,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Command */
-        post: operations["command_api_v1_commands_post"];
+        post: operations["command_api_commands_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/commands/{key}": {
+    "/api/commands/{key}": {
         parameters: {
             query?: never;
             header?: never;
@@ -355,7 +355,7 @@ export interface paths {
             cookie?: never;
         };
         /** Command Result */
-        get: operations["command_result_api_v1_commands__key__get"];
+        get: operations["command_result_api_commands__key__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -364,7 +364,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/confirmations": {
+    "/api/confirmations": {
         parameters: {
             query?: never;
             header?: never;
@@ -374,14 +374,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Confirm */
-        post: operations["confirm_api_v1_confirmations_post"];
+        post: operations["confirm_api_confirmations_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/control/history": {
+    "/api/control/history": {
         parameters: {
             query?: never;
             header?: never;
@@ -389,7 +389,7 @@ export interface paths {
             cookie?: never;
         };
         /** Records */
-        get: operations["records_api_v1_control_history_get"];
+        get: operations["records_api_control_history_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -398,7 +398,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/coverage": {
+    "/api/coverage": {
         parameters: {
             query?: never;
             header?: never;
@@ -406,7 +406,7 @@ export interface paths {
             cookie?: never;
         };
         /** Records */
-        get: operations["records_api_v1_coverage_get"];
+        get: operations["records_api_coverage_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -415,7 +415,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/deployment": {
+    "/api/deployment": {
         parameters: {
             query?: never;
             header?: never;
@@ -423,7 +423,7 @@ export interface paths {
             cookie?: never;
         };
         /** Deployment */
-        get: operations["deployment_api_v1_deployment_get"];
+        get: operations["deployment_api_deployment_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -432,7 +432,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/deployment/actions": {
+    "/api/deployment/actions": {
         parameters: {
             query?: never;
             header?: never;
@@ -442,14 +442,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Operate */
-        post: operations["operate_api_v1_deployment_actions_post"];
+        post: operations["operate_api_deployment_actions_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/deployment/plans": {
+    "/api/deployment/plans": {
         parameters: {
             query?: never;
             header?: never;
@@ -459,14 +459,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Save */
-        post: operations["save_api_v1_deployment_plans_post"];
+        post: operations["save_api_deployment_plans_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/devices/{device}": {
+    "/api/devices/{device}": {
         parameters: {
             query?: never;
             header?: never;
@@ -474,7 +474,7 @@ export interface paths {
             cookie?: never;
         };
         /** Snapshot */
-        get: operations["snapshot_api_v1_devices__device__get"];
+        get: operations["snapshot_api_devices__device__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -483,7 +483,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/diagnostics": {
+    "/api/diagnostics": {
         parameters: {
             query?: never;
             header?: never;
@@ -493,14 +493,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Diagnose */
-        post: operations["diagnose_api_v1_diagnostics_post"];
+        post: operations["diagnose_api_diagnostics_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/diagnostics/catalog": {
+    "/api/diagnostics/catalog": {
         parameters: {
             query?: never;
             header?: never;
@@ -508,7 +508,7 @@ export interface paths {
             cookie?: never;
         };
         /** Catalog */
-        get: operations["catalog_api_v1_diagnostics_catalog_get"];
+        get: operations["catalog_api_diagnostics_catalog_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -517,7 +517,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/diagnostics/{key}": {
+    "/api/diagnostics/{key}": {
         parameters: {
             query?: never;
             header?: never;
@@ -525,7 +525,7 @@ export interface paths {
             cookie?: never;
         };
         /** Report */
-        get: operations["report_api_v1_diagnostics__key__get"];
+        get: operations["report_api_diagnostics__key__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -534,7 +534,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/energy": {
+    "/api/energy": {
         parameters: {
             query?: never;
             header?: never;
@@ -542,7 +542,7 @@ export interface paths {
             cookie?: never;
         };
         /** Snapshot */
-        get: operations["snapshot_api_v1_energy_get"];
+        get: operations["snapshot_api_energy_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -551,7 +551,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/energy/draft": {
+    "/api/energy/draft": {
         parameters: {
             query?: never;
             header?: never;
@@ -559,17 +559,17 @@ export interface paths {
             cookie?: never;
         };
         /** Draft */
-        get: operations["draft_api_v1_energy_draft_get"];
+        get: operations["draft_api_energy_draft_get"];
         put?: never;
         /** Save Draft */
-        post: operations["save_draft_api_v1_energy_draft_post"];
+        post: operations["save_draft_api_energy_draft_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/energy/enable": {
+    "/api/energy/enable": {
         parameters: {
             query?: never;
             header?: never;
@@ -579,14 +579,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Control */
-        post: operations["control_api_v1_energy_enable_post"];
+        post: operations["control_api_energy_enable_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/energy/target": {
+    "/api/energy/target": {
         parameters: {
             query?: never;
             header?: never;
@@ -596,14 +596,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Control */
-        post: operations["control_api_v1_energy_target_post"];
+        post: operations["control_api_energy_target_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/evaluation-deletions": {
+    "/api/evaluation-deletions": {
         parameters: {
             query?: never;
             header?: never;
@@ -613,14 +613,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Operation */
-        post: operations["operation_api_v1_evaluation_deletions_post"];
+        post: operations["operation_api_evaluation_deletions_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/evaluation-operations": {
+    "/api/evaluation-operations": {
         parameters: {
             query?: never;
             header?: never;
@@ -628,7 +628,7 @@ export interface paths {
             cookie?: never;
         };
         /** List Operations */
-        get: operations["list_operations_api_v1_evaluation_operations_get"];
+        get: operations["list_operations_api_evaluation_operations_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -637,7 +637,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/evaluation-operations/{key}": {
+    "/api/evaluation-operations/{key}": {
         parameters: {
             query?: never;
             header?: never;
@@ -645,7 +645,7 @@ export interface paths {
             cookie?: never;
         };
         /** Get Operation */
-        get: operations["get_operation_api_v1_evaluation_operations__key__get"];
+        get: operations["get_operation_api_evaluation_operations__key__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -654,7 +654,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/evaluation-operations/{key}/cancel": {
+    "/api/evaluation-operations/{key}/cancel": {
         parameters: {
             query?: never;
             header?: never;
@@ -664,14 +664,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Cancel Operation */
-        post: operations["cancel_operation_api_v1_evaluation_operations__key__cancel_post"];
+        post: operations["cancel_operation_api_evaluation_operations__key__cancel_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/evaluation-tasks": {
+    "/api/evaluation-tasks": {
         parameters: {
             query?: never;
             header?: never;
@@ -679,7 +679,7 @@ export interface paths {
             cookie?: never;
         };
         /** Evaluation Tasks */
-        get: operations["evaluation_tasks_api_v1_evaluation_tasks_get"];
+        get: operations["evaluation_tasks_api_evaluation_tasks_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -688,7 +688,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/evaluations": {
+    "/api/evaluations": {
         parameters: {
             query?: never;
             header?: never;
@@ -696,7 +696,7 @@ export interface paths {
             cookie?: never;
         };
         /** Results */
-        get: operations["results_api_v1_evaluations_get"];
+        get: operations["results_api_evaluations_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -705,7 +705,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/evaluations/{key}": {
+    "/api/evaluations/{key}": {
         parameters: {
             query?: never;
             header?: never;
@@ -713,7 +713,7 @@ export interface paths {
             cookie?: never;
         };
         /** Event */
-        get: operations["event_api_v1_evaluations__key__get"];
+        get: operations["event_api_evaluations__key__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -722,7 +722,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/exploration/live": {
+    "/api/exploration/live": {
         parameters: {
             query?: never;
             header?: never;
@@ -732,14 +732,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Wave */
-        post: operations["wave_api_v1_exploration_live_post"];
+        post: operations["wave_api_exploration_live_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/exploration/series": {
+    "/api/exploration/series": {
         parameters: {
             query?: never;
             header?: never;
@@ -749,14 +749,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Series */
-        post: operations["series_api_v1_exploration_series_post"];
+        post: operations["series_api_exploration_series_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/exports": {
+    "/api/exports": {
         parameters: {
             query?: never;
             header?: never;
@@ -766,14 +766,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Create Export */
-        post: operations["create_export_api_v1_exports_post"];
+        post: operations["create_export_api_exports_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/exports/{key}": {
+    "/api/exports/{key}": {
         parameters: {
             query?: never;
             header?: never;
@@ -781,7 +781,7 @@ export interface paths {
             cookie?: never;
         };
         /** Export Status */
-        get: operations["export_status_api_v1_exports__key__get"];
+        get: operations["export_status_api_exports__key__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -790,7 +790,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/faults": {
+    "/api/faults": {
         parameters: {
             query?: never;
             header?: never;
@@ -798,7 +798,7 @@ export interface paths {
             cookie?: never;
         };
         /** Events */
-        get: operations["events_api_v1_faults_get"];
+        get: operations["events_api_faults_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -807,7 +807,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/files/{key}": {
+    "/api/files/{key}": {
         parameters: {
             query?: never;
             header?: never;
@@ -815,7 +815,7 @@ export interface paths {
             cookie?: never;
         };
         /** Download */
-        get: operations["download_api_v1_files__key__get"];
+        get: operations["download_api_files__key__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -824,7 +824,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/lineage": {
+    "/api/lineage": {
         parameters: {
             query?: never;
             header?: never;
@@ -832,7 +832,7 @@ export interface paths {
             cookie?: never;
         };
         /** Lineage */
-        get: operations["lineage_api_v1_lineage_get"];
+        get: operations["lineage_api_lineage_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -841,7 +841,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/logs": {
+    "/api/logs": {
         parameters: {
             query?: never;
             header?: never;
@@ -849,7 +849,7 @@ export interface paths {
             cookie?: never;
         };
         /** Logs */
-        get: operations["logs_api_v1_logs_get"];
+        get: operations["logs_api_logs_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -858,7 +858,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/monitor": {
+    "/api/monitor": {
         parameters: {
             query?: never;
             header?: never;
@@ -866,7 +866,7 @@ export interface paths {
             cookie?: never;
         };
         /** Snapshot */
-        get: operations["snapshot_api_v1_monitor_get"];
+        get: operations["snapshot_api_monitor_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -875,7 +875,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/observations": {
+    "/api/observations": {
         parameters: {
             query?: never;
             header?: never;
@@ -883,7 +883,7 @@ export interface paths {
             cookie?: never;
         };
         /** Subscribe */
-        get: operations["subscribe_api_v1_observations_get"];
+        get: operations["subscribe_api_observations_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -892,7 +892,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/operations/{key}": {
+    "/api/operations/{key}": {
         parameters: {
             query?: never;
             header?: never;
@@ -900,7 +900,7 @@ export interface paths {
             cookie?: never;
         };
         /** Operation */
-        get: operations["operation_api_v1_operations__key__get"];
+        get: operations["operation_api_operations__key__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -909,7 +909,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/project": {
+    "/api/project": {
         parameters: {
             query?: never;
             header?: never;
@@ -917,7 +917,7 @@ export interface paths {
             cookie?: never;
         };
         /** Summary */
-        get: operations["summary_api_v1_project_get"];
+        get: operations["summary_api_project_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -926,7 +926,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/project/approvals": {
+    "/api/project/approvals": {
         parameters: {
             query?: never;
             header?: never;
@@ -936,14 +936,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Approve */
-        post: operations["approve_api_v1_project_approvals_post"];
+        post: operations["approve_api_project_approvals_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/project/backup": {
+    "/api/project/backup": {
         parameters: {
             query?: never;
             header?: never;
@@ -951,7 +951,7 @@ export interface paths {
             cookie?: never;
         };
         /** Backup */
-        get: operations["backup_api_v1_project_backup_get"];
+        get: operations["backup_api_project_backup_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -960,7 +960,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/project/changes": {
+    "/api/project/changes": {
         parameters: {
             query?: never;
             header?: never;
@@ -970,14 +970,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Changes */
-        post: operations["changes_api_v1_project_changes_post"];
+        post: operations["changes_api_project_changes_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/project/dictionary/{kind}": {
+    "/api/project/dictionary/{kind}": {
         parameters: {
             query?: never;
             header?: never;
@@ -985,7 +985,7 @@ export interface paths {
             cookie?: never;
         };
         /** Resources */
-        get: operations["resources_api_v1_project_dictionary__kind__get"];
+        get: operations["resources_api_project_dictionary__kind__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -994,7 +994,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/project/import": {
+    "/api/project/import": {
         parameters: {
             query?: never;
             header?: never;
@@ -1004,14 +1004,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Replace */
-        post: operations["replace_api_v1_project_import_post"];
+        post: operations["replace_api_project_import_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/project/imports": {
+    "/api/project/imports": {
         parameters: {
             query?: never;
             header?: never;
@@ -1021,14 +1021,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Stage */
-        post: operations["stage_api_v1_project_imports_post"];
+        post: operations["stage_api_project_imports_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/project/recovery": {
+    "/api/project/recovery": {
         parameters: {
             query?: never;
             header?: never;
@@ -1038,14 +1038,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Recover */
-        post: operations["recover_api_v1_project_recovery_post"];
+        post: operations["recover_api_project_recovery_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/project/resources/{kind}": {
+    "/api/project/resources/{kind}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1053,7 +1053,7 @@ export interface paths {
             cookie?: never;
         };
         /** Resources */
-        get: operations["resources_api_v1_project_resources__kind__get"];
+        get: operations["resources_api_project_resources__kind__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1062,7 +1062,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/publications": {
+    "/api/publications": {
         parameters: {
             query?: never;
             header?: never;
@@ -1072,14 +1072,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Publish */
-        post: operations["publish_api_v1_publications_post"];
+        post: operations["publish_api_publications_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/publications/{key}": {
+    "/api/publications/{key}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1087,7 +1087,7 @@ export interface paths {
             cookie?: never;
         };
         /** Status */
-        get: operations["status_api_v1_publications__key__get"];
+        get: operations["status_api_publications__key__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1096,7 +1096,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/publications/{key}/reload": {
+    "/api/publications/{key}/reload": {
         parameters: {
             query?: never;
             header?: never;
@@ -1106,14 +1106,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Reload Services */
-        post: operations["reload_services_api_v1_publications__key__reload_post"];
+        post: operations["reload_services_api_publications__key__reload_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/quality": {
+    "/api/quality": {
         parameters: {
             query?: never;
             header?: never;
@@ -1121,7 +1121,7 @@ export interface paths {
             cookie?: never;
         };
         /** Quality */
-        get: operations["quality_api_v1_quality_get"];
+        get: operations["quality_api_quality_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1130,7 +1130,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/quality/check": {
+    "/api/quality/check": {
         parameters: {
             query?: never;
             header?: never;
@@ -1140,14 +1140,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Check */
-        post: operations["check_api_v1_quality_check_post"];
+        post: operations["check_api_quality_check_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/recordings/{key}": {
+    "/api/recordings/{key}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1155,7 +1155,7 @@ export interface paths {
             cookie?: never;
         };
         /** Recording */
-        get: operations["recording_api_v1_recordings__key__get"];
+        get: operations["recording_api_recordings__key__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1164,7 +1164,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/replays": {
+    "/api/replays": {
         parameters: {
             query?: never;
             header?: never;
@@ -1174,14 +1174,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Operation */
-        post: operations["operation_api_v1_replays_post"];
+        post: operations["operation_api_replays_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/roles": {
+    "/api/roles": {
         parameters: {
             query?: never;
             header?: never;
@@ -1189,7 +1189,7 @@ export interface paths {
             cookie?: never;
         };
         /** Roles */
-        get: operations["roles_api_v1_roles_get"];
+        get: operations["roles_api_roles_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1198,7 +1198,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/samples": {
+    "/api/samples": {
         parameters: {
             query?: never;
             header?: never;
@@ -1206,7 +1206,7 @@ export interface paths {
             cookie?: never;
         };
         /** Query */
-        get: operations["query_api_v1_samples_get"];
+        get: operations["query_api_samples_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1215,7 +1215,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/sessions": {
+    "/api/sessions": {
         parameters: {
             query?: never;
             header?: never;
@@ -1225,14 +1225,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Login */
-        post: operations["login_api_v1_sessions_post"];
+        post: operations["login_api_sessions_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/sessions/current": {
+    "/api/sessions/current": {
         parameters: {
             query?: never;
             header?: never;
@@ -1240,17 +1240,17 @@ export interface paths {
             cookie?: never;
         };
         /** Current */
-        get: operations["current_api_v1_sessions_current_get"];
+        get: operations["current_api_sessions_current_get"];
         put?: never;
         post?: never;
         /** Logout */
-        delete: operations["logout_api_v1_sessions_current_delete"];
+        delete: operations["logout_api_sessions_current_delete"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/sessions/current/farm": {
+    "/api/sessions/current/farm": {
         parameters: {
             query?: never;
             header?: never;
@@ -1259,7 +1259,7 @@ export interface paths {
         };
         get?: never;
         /** Preference */
-        put: operations["preference_api_v1_sessions_current_farm_put"];
+        put: operations["preference_api_sessions_current_farm_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1267,7 +1267,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/sessions/current/preferences": {
+    "/api/sessions/current/preferences": {
         parameters: {
             query?: never;
             header?: never;
@@ -1281,10 +1281,10 @@ export interface paths {
         options?: never;
         head?: never;
         /** Preference */
-        patch: operations["preference_api_v1_sessions_current_preferences_patch"];
+        patch: operations["preference_api_sessions_current_preferences_patch"];
         trace?: never;
     };
-    "/api/v1/statistics": {
+    "/api/statistics": {
         parameters: {
             query?: never;
             header?: never;
@@ -1292,7 +1292,7 @@ export interface paths {
             cookie?: never;
         };
         /** Results */
-        get: operations["results_api_v1_statistics_get"];
+        get: operations["results_api_statistics_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1301,7 +1301,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/trials": {
+    "/api/trials": {
         parameters: {
             query?: never;
             header?: never;
@@ -1309,17 +1309,17 @@ export interface paths {
             cookie?: never;
         };
         /** Trials */
-        get: operations["trials_api_v1_trials_get"];
+        get: operations["trials_api_trials_get"];
         put?: never;
         /** Start */
-        post: operations["start_api_v1_trials_post"];
+        post: operations["start_api_trials_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/trials/{trial}": {
+    "/api/trials/{trial}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1327,7 +1327,7 @@ export interface paths {
             cookie?: never;
         };
         /** Trial Detail */
-        get: operations["trial_detail_api_v1_trials__trial__get"];
+        get: operations["trial_detail_api_trials__trial__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1336,7 +1336,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/trials/{trial}/abort": {
+    "/api/trials/{trial}/abort": {
         parameters: {
             query?: never;
             header?: never;
@@ -1346,14 +1346,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Abort */
-        post: operations["abort_api_v1_trials__trial__abort_post"];
+        post: operations["abort_api_trials__trial__abort_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/trials/{trial}/rounds": {
+    "/api/trials/{trial}/rounds": {
         parameters: {
             query?: never;
             header?: never;
@@ -1361,7 +1361,7 @@ export interface paths {
             cookie?: never;
         };
         /** Trials */
-        get: operations["trials_api_v1_trials__trial__rounds_get"];
+        get: operations["trials_api_trials__trial__rounds_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1370,7 +1370,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/users": {
+    "/api/users": {
         parameters: {
             query?: never;
             header?: never;
@@ -1378,17 +1378,17 @@ export interface paths {
             cookie?: never;
         };
         /** Users */
-        get: operations["users_api_v1_users_get"];
+        get: operations["users_api_users_get"];
         put?: never;
         /** Create */
-        post: operations["create_api_v1_users_post"];
+        post: operations["create_api_users_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/users/{uid}": {
+    "/api/users/{uid}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1402,10 +1402,10 @@ export interface paths {
         options?: never;
         head?: never;
         /** Update */
-        patch: operations["update_api_v1_users__uid__patch"];
+        patch: operations["update_api_users__uid__patch"];
         trace?: never;
     };
-    "/api/v1/users/{uid}/roles": {
+    "/api/users/{uid}/roles": {
         parameters: {
             query?: never;
             header?: never;
@@ -1414,7 +1414,7 @@ export interface paths {
         };
         get?: never;
         /** Assign */
-        put: operations["assign_api_v1_users__uid__roles_put"];
+        put: operations["assign_api_users__uid__roles_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1622,7 +1622,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    add_farm_api_v1_admin_farms_post: {
+    add_farm_api_admin_farms_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -1655,7 +1655,7 @@ export interface operations {
             };
         };
     };
-    modules_api_v1_admin_runtime_admin_get: {
+    modules_api_admin_runtime_admin_get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -1688,7 +1688,7 @@ export interface operations {
             };
         };
     };
-    module_action_api_v1_admin_runtime_admin_post: {
+    module_action_api_admin_runtime_admin_post: {
         parameters: {
             query: {
                 farm_id: string;
@@ -1727,7 +1727,7 @@ export interface operations {
             };
         };
     };
-    overview_api_v1_admin_runtime_overview_get: {
+    overview_api_admin_runtime_overview_get: {
         parameters: {
             query: {
                 farm: string;
@@ -1760,7 +1760,7 @@ export interface operations {
             };
         };
     };
-    recent_api_v1_admin_runtime_overview_instance_logs__key__get: {
+    recent_api_admin_runtime_overview_instance_logs__key__get: {
         parameters: {
             query?: {
                 farm?: string;
@@ -1793,7 +1793,7 @@ export interface operations {
             };
         };
     };
-    recent_api_v1_admin_runtime_overview_logs__key__get: {
+    recent_api_admin_runtime_overview_logs__key__get: {
         parameters: {
             query?: {
                 farm?: string;
@@ -1826,7 +1826,7 @@ export interface operations {
             };
         };
     };
-    registration_api_v1_admin_runtime_registration_post: {
+    registration_api_admin_runtime_registration_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -1861,7 +1861,7 @@ export interface operations {
             };
         };
     };
-    storage_stats_api_v1_admin_runtime_storage_get: {
+    storage_stats_api_admin_runtime_storage_get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -1894,7 +1894,7 @@ export interface operations {
             };
         };
     };
-    tasks_api_v1_admin_runtime_tasks_get: {
+    tasks_api_admin_runtime_tasks_get: {
         parameters: {
             query: {
                 farm: string;
@@ -1929,7 +1929,7 @@ export interface operations {
             };
         };
     };
-    act_api_v1_admin_runtime_tasks_post: {
+    act_api_admin_runtime_tasks_post: {
         parameters: {
             query: {
                 farm: string;
@@ -1970,7 +1970,7 @@ export interface operations {
             };
         };
     };
-    events_api_v1_alarms_get: {
+    events_api_alarms_get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -2007,7 +2007,7 @@ export interface operations {
             };
         };
     };
-    detail_api_v1_alarms__key__get: {
+    detail_api_alarms__key__get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -2042,7 +2042,7 @@ export interface operations {
             };
         };
     };
-    acknowledge_api_v1_alarms__key__ack_post: {
+    acknowledge_api_alarms__key__ack_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -2081,7 +2081,7 @@ export interface operations {
             };
         };
     };
-    submit_api_v1_analysis_jobs_post: {
+    submit_api_analysis_jobs_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -2118,7 +2118,7 @@ export interface operations {
             };
         };
     };
-    status_api_v1_analysis_jobs__key__get: {
+    status_api_analysis_jobs__key__get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -2153,7 +2153,7 @@ export interface operations {
             };
         };
     };
-    cancel_api_v1_analysis_jobs__key__cancel_post: {
+    cancel_api_analysis_jobs__key__cancel_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -2192,7 +2192,7 @@ export interface operations {
             };
         };
     };
-    plans_api_v1_analysis_plans_get: {
+    plans_api_analysis_plans_get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -2225,7 +2225,7 @@ export interface operations {
             };
         };
     };
-    save_plan_api_v1_analysis_plans_post: {
+    save_plan_api_analysis_plans_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -2262,7 +2262,7 @@ export interface operations {
             };
         };
     };
-    assets_api_v1_assets_get: {
+    assets_api_assets_get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -2295,7 +2295,7 @@ export interface operations {
             };
         };
     };
-    history_api_v1_audit_get: {
+    history_api_audit_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -2317,7 +2317,7 @@ export interface operations {
             };
         };
     };
-    export_api_v1_audit_exports_post: {
+    export_api_audit_exports_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -2352,7 +2352,7 @@ export interface operations {
             };
         };
     };
-    download_api_v1_audit_exports__key__get: {
+    download_api_audit_exports__key__get: {
         parameters: {
             query?: never;
             header?: never;
@@ -2383,7 +2383,7 @@ export interface operations {
             };
         };
     };
-    command_api_v1_commands_post: {
+    command_api_commands_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -2420,7 +2420,7 @@ export interface operations {
             };
         };
     };
-    command_result_api_v1_commands__key__get: {
+    command_result_api_commands__key__get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -2455,7 +2455,7 @@ export interface operations {
             };
         };
     };
-    confirm_api_v1_confirmations_post: {
+    confirm_api_confirmations_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -2490,7 +2490,7 @@ export interface operations {
             };
         };
     };
-    records_api_v1_control_history_get: {
+    records_api_control_history_get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -2525,7 +2525,7 @@ export interface operations {
             };
         };
     };
-    records_api_v1_coverage_get: {
+    records_api_coverage_get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -2560,7 +2560,7 @@ export interface operations {
             };
         };
     };
-    deployment_api_v1_deployment_get: {
+    deployment_api_deployment_get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -2593,7 +2593,7 @@ export interface operations {
             };
         };
     };
-    operate_api_v1_deployment_actions_post: {
+    operate_api_deployment_actions_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -2630,7 +2630,7 @@ export interface operations {
             };
         };
     };
-    save_api_v1_deployment_plans_post: {
+    save_api_deployment_plans_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -2667,7 +2667,7 @@ export interface operations {
             };
         };
     };
-    snapshot_api_v1_devices__device__get: {
+    snapshot_api_devices__device__get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -2702,7 +2702,7 @@ export interface operations {
             };
         };
     };
-    diagnose_api_v1_diagnostics_post: {
+    diagnose_api_diagnostics_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -2739,7 +2739,7 @@ export interface operations {
             };
         };
     };
-    catalog_api_v1_diagnostics_catalog_get: {
+    catalog_api_diagnostics_catalog_get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -2772,7 +2772,7 @@ export interface operations {
             };
         };
     };
-    report_api_v1_diagnostics__key__get: {
+    report_api_diagnostics__key__get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -2807,7 +2807,7 @@ export interface operations {
             };
         };
     };
-    snapshot_api_v1_energy_get: {
+    snapshot_api_energy_get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -2841,7 +2841,7 @@ export interface operations {
             };
         };
     };
-    draft_api_v1_energy_draft_get: {
+    draft_api_energy_draft_get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -2875,7 +2875,7 @@ export interface operations {
             };
         };
     };
-    save_draft_api_v1_energy_draft_post: {
+    save_draft_api_energy_draft_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -2912,7 +2912,7 @@ export interface operations {
             };
         };
     };
-    control_api_v1_energy_enable_post: {
+    control_api_energy_enable_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -2949,7 +2949,7 @@ export interface operations {
             };
         };
     };
-    control_api_v1_energy_target_post: {
+    control_api_energy_target_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -2986,7 +2986,7 @@ export interface operations {
             };
         };
     };
-    operation_api_v1_evaluation_deletions_post: {
+    operation_api_evaluation_deletions_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -3023,7 +3023,7 @@ export interface operations {
             };
         };
     };
-    list_operations_api_v1_evaluation_operations_get: {
+    list_operations_api_evaluation_operations_get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -3056,7 +3056,7 @@ export interface operations {
             };
         };
     };
-    get_operation_api_v1_evaluation_operations__key__get: {
+    get_operation_api_evaluation_operations__key__get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -3091,7 +3091,7 @@ export interface operations {
             };
         };
     };
-    cancel_operation_api_v1_evaluation_operations__key__cancel_post: {
+    cancel_operation_api_evaluation_operations__key__cancel_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -3130,7 +3130,7 @@ export interface operations {
             };
         };
     };
-    evaluation_tasks_api_v1_evaluation_tasks_get: {
+    evaluation_tasks_api_evaluation_tasks_get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -3163,7 +3163,7 @@ export interface operations {
             };
         };
     };
-    results_api_v1_evaluations_get: {
+    results_api_evaluations_get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -3197,7 +3197,7 @@ export interface operations {
             };
         };
     };
-    event_api_v1_evaluations__key__get: {
+    event_api_evaluations__key__get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -3232,7 +3232,7 @@ export interface operations {
             };
         };
     };
-    wave_api_v1_exploration_live_post: {
+    wave_api_exploration_live_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -3269,7 +3269,7 @@ export interface operations {
             };
         };
     };
-    series_api_v1_exploration_series_post: {
+    series_api_exploration_series_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -3306,7 +3306,7 @@ export interface operations {
             };
         };
     };
-    create_export_api_v1_exports_post: {
+    create_export_api_exports_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -3343,7 +3343,7 @@ export interface operations {
             };
         };
     };
-    export_status_api_v1_exports__key__get: {
+    export_status_api_exports__key__get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -3378,7 +3378,7 @@ export interface operations {
             };
         };
     };
-    events_api_v1_faults_get: {
+    events_api_faults_get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -3415,7 +3415,7 @@ export interface operations {
             };
         };
     };
-    download_api_v1_files__key__get: {
+    download_api_files__key__get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -3448,7 +3448,7 @@ export interface operations {
             };
         };
     };
-    lineage_api_v1_lineage_get: {
+    lineage_api_lineage_get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -3481,7 +3481,7 @@ export interface operations {
             };
         };
     };
-    logs_api_v1_logs_get: {
+    logs_api_logs_get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -3514,7 +3514,7 @@ export interface operations {
             };
         };
     };
-    snapshot_api_v1_monitor_get: {
+    snapshot_api_monitor_get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -3548,7 +3548,7 @@ export interface operations {
             };
         };
     };
-    subscribe_api_v1_observations_get: {
+    subscribe_api_observations_get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -3580,7 +3580,7 @@ export interface operations {
             };
         };
     };
-    operation_api_v1_operations__key__get: {
+    operation_api_operations__key__get: {
         parameters: {
             query?: never;
             header?: never;
@@ -3613,7 +3613,7 @@ export interface operations {
             };
         };
     };
-    summary_api_v1_project_get: {
+    summary_api_project_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -3635,7 +3635,7 @@ export interface operations {
             };
         };
     };
-    approve_api_v1_project_approvals_post: {
+    approve_api_project_approvals_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -3672,7 +3672,7 @@ export interface operations {
             };
         };
     };
-    backup_api_v1_project_backup_get: {
+    backup_api_project_backup_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -3692,7 +3692,7 @@ export interface operations {
             };
         };
     };
-    changes_api_v1_project_changes_post: {
+    changes_api_project_changes_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -3727,7 +3727,7 @@ export interface operations {
             };
         };
     };
-    resources_api_v1_project_dictionary__kind__get: {
+    resources_api_project_dictionary__kind__get: {
         parameters: {
             query?: {
                 base_digest?: string;
@@ -3767,7 +3767,7 @@ export interface operations {
             };
         };
     };
-    replace_api_v1_project_import_post: {
+    replace_api_project_import_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -3802,7 +3802,7 @@ export interface operations {
             };
         };
     };
-    stage_api_v1_project_imports_post: {
+    stage_api_project_imports_post: {
         parameters: {
             query?: {
                 base_digest?: string;
@@ -3835,7 +3835,7 @@ export interface operations {
             };
         };
     };
-    recover_api_v1_project_recovery_post: {
+    recover_api_project_recovery_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -3872,7 +3872,7 @@ export interface operations {
             };
         };
     };
-    resources_api_v1_project_resources__kind__get: {
+    resources_api_project_resources__kind__get: {
         parameters: {
             query?: {
                 base_digest?: string;
@@ -3912,7 +3912,7 @@ export interface operations {
             };
         };
     };
-    publish_api_v1_publications_post: {
+    publish_api_publications_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -3949,7 +3949,7 @@ export interface operations {
             };
         };
     };
-    status_api_v1_publications__key__get: {
+    status_api_publications__key__get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -3985,7 +3985,7 @@ export interface operations {
             };
         };
     };
-    reload_services_api_v1_publications__key__reload_post: {
+    reload_services_api_publications__key__reload_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -4024,7 +4024,7 @@ export interface operations {
             };
         };
     };
-    quality_api_v1_quality_get: {
+    quality_api_quality_get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -4058,7 +4058,7 @@ export interface operations {
             };
         };
     };
-    check_api_v1_quality_check_post: {
+    check_api_quality_check_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -4095,7 +4095,7 @@ export interface operations {
             };
         };
     };
-    recording_api_v1_recordings__key__get: {
+    recording_api_recordings__key__get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -4130,7 +4130,7 @@ export interface operations {
             };
         };
     };
-    operation_api_v1_replays_post: {
+    operation_api_replays_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -4167,7 +4167,7 @@ export interface operations {
             };
         };
     };
-    roles_api_v1_roles_get: {
+    roles_api_roles_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -4189,7 +4189,7 @@ export interface operations {
             };
         };
     };
-    query_api_v1_samples_get: {
+    query_api_samples_get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -4223,7 +4223,7 @@ export interface operations {
             };
         };
     };
-    login_api_v1_sessions_post: {
+    login_api_sessions_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -4258,7 +4258,7 @@ export interface operations {
             };
         };
     };
-    current_api_v1_sessions_current_get: {
+    current_api_sessions_current_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -4280,7 +4280,7 @@ export interface operations {
             };
         };
     };
-    logout_api_v1_sessions_current_delete: {
+    logout_api_sessions_current_delete: {
         parameters: {
             query?: never;
             header?: never;
@@ -4302,7 +4302,7 @@ export interface operations {
             };
         };
     };
-    preference_api_v1_sessions_current_farm_put: {
+    preference_api_sessions_current_farm_put: {
         parameters: {
             query?: never;
             header?: never;
@@ -4337,7 +4337,7 @@ export interface operations {
             };
         };
     };
-    preference_api_v1_sessions_current_preferences_patch: {
+    preference_api_sessions_current_preferences_patch: {
         parameters: {
             query?: never;
             header?: never;
@@ -4372,7 +4372,7 @@ export interface operations {
             };
         };
     };
-    results_api_v1_statistics_get: {
+    results_api_statistics_get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -4406,7 +4406,7 @@ export interface operations {
             };
         };
     };
-    trials_api_v1_trials_get: {
+    trials_api_trials_get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -4441,7 +4441,7 @@ export interface operations {
             };
         };
     };
-    start_api_v1_trials_post: {
+    start_api_trials_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -4478,7 +4478,7 @@ export interface operations {
             };
         };
     };
-    trial_detail_api_v1_trials__trial__get: {
+    trial_detail_api_trials__trial__get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -4513,7 +4513,7 @@ export interface operations {
             };
         };
     };
-    abort_api_v1_trials__trial__abort_post: {
+    abort_api_trials__trial__abort_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -4552,7 +4552,7 @@ export interface operations {
             };
         };
     };
-    trials_api_v1_trials__trial__rounds_get: {
+    trials_api_trials__trial__rounds_get: {
         parameters: {
             query: {
                 farm_id: string;
@@ -4588,7 +4588,7 @@ export interface operations {
             };
         };
     };
-    users_api_v1_users_get: {
+    users_api_users_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -4610,7 +4610,7 @@ export interface operations {
             };
         };
     };
-    create_api_v1_users_post: {
+    create_api_users_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -4645,7 +4645,7 @@ export interface operations {
             };
         };
     };
-    update_api_v1_users__uid__patch: {
+    update_api_users__uid__patch: {
         parameters: {
             query?: never;
             header?: never;
@@ -4682,7 +4682,7 @@ export interface operations {
             };
         };
     };
-    assign_api_v1_users__uid__roles_put: {
+    assign_api_users__uid__roles_put: {
         parameters: {
             query?: never;
             header?: never;

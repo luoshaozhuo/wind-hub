@@ -18,7 +18,7 @@ type Change = {
 }
 export const policyTables = new Set(['serv_domain_policy', ...Object.values(identifiers)])
 function requireFarm(file: Snapshot, farm: string) {
-  if (file.version !== '2.3.0' || !file.farms.some((f) => f.id === farm))
+  if (file.version !== 'wind-hub' || !file.farms.some((f) => f.id === farm))
     throw Error('请核对风场及配置库版本。')
 }
 export async function policyCatalog(file: Draft, farm: string): Promise<Catalog> {
@@ -162,7 +162,7 @@ export function changePolicies(file: Draft, farm: string, changes: Change[], rev
   })
 }
 export async function checkPublication(file: Draft) {
-  if (file.version !== '2.3.0') return
+  if (file.version !== 'wind-hub') return
   await withDb(file, async (db) => {
     for (const { id } of rows(db, 'SELECT id FROM dev_farm')) {
       const all = readAll(db, String(id))
@@ -174,7 +174,7 @@ export function policyHandlers(
   current: () => Promise<Draft | { bytes: string }>,
   write: (f: Draft, expected: string) => Promise<void>,
 ) {
-  const path = '*/api/v1/'
+  const path = '*/api/'
   const admin = ['管理员']
   async function approve(request: Request, preview: boolean) {
     return once(

@@ -5,7 +5,7 @@ import { previewUserId, useAccountPreview } from '../stores/accountPreview'
 import type { Preferences } from '../stores/session'
 import { failure, once } from './authorization'
 
-const root = '*/api/v1/sessions/current/'
+const root = '*/api/sessions/current/'
 const key = (id: string) => 'windhub.mock.preferences.' + encodeURIComponent(id)
 export function preferences(id?: string): Preferences {
   if (!id) return {}

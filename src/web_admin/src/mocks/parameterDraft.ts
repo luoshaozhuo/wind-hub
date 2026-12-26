@@ -25,7 +25,7 @@ function valid(groups: Groups) {
   })
 }
 export function parameterDraftHandlers(knownFarm: (id: string) => boolean, digest: () => string) {
-  const route = '*/api/v1/energy/draft'
+  const route = '*/api/energy/draft'
   function access(
     farm_id: string,
     base_digest: string,
@@ -33,7 +33,7 @@ export function parameterDraftHandlers(knownFarm: (id: string) => boolean, diges
   ) {
     if (!farm_id || !knownFarm(farm_id) || base_digest !== digest())
       return failure('当前风场或工作库版本已变化，请重新打开。', 409, 'CONFLICT')
-    const key = JSON.stringify(['windhub.energy-parameter-flow.v3', farm_id, base_digest])
+    const key = JSON.stringify(['windhub.energy-parameter-flow', farm_id, base_digest])
     try {
       const current = JSON.parse(localStorage.getItem(key) ?? '{"revision":0,"groups":{}}')
       if (!Number.isSafeInteger(current.revision) || current.revision < 0 || !valid(current.groups))
