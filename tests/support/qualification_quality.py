@@ -21,6 +21,8 @@ def measurement(message: Any, mode: str) -> Any:
         or not isinstance(message.data, iec101.FloatingData)
     ):
         return message
+    if mode == "NOT_COLLECTED":
+        return None
     if mode not in ("BAD", "UNCERTAIN"):
         return message
     q = message.data.quality._replace(invalid=mode == "BAD", not_topical=mode == "UNCERTAIN")
@@ -36,13 +38,16 @@ async def session(client: iec104.Connection) -> None:
                     if not isinstance(request, iec101.InterrogationMsg) or request.request != 20:
                         return
                     mode = MODE.read_text().strip() if MODE.exists() else ""
-                    if mode == "NOT_COLLECTED":
-                        return
                     await source.send([request])
                     async with asyncio.timeout(5):
                         while True:
                             batch = await source.receive()
-                            await client.send([measurement(msg, mode) for msg in batch])
+                            # 缺测只移除指定遥测点，保留其余数据及总召结束帧。
+                            forwarded = [
+                                row for msg in batch if (row := measurement(msg, mode)) is not None
+                            ]
+                            if forwarded:
+                                await client.send(forwarded)
                             if any(
                                 isinstance(msg, iec101.InterrogationMsg)
                                 and msg.cause == iec101.CommandResCause.ACTIVATION_TERMINATION

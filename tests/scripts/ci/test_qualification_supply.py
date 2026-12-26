@@ -124,7 +124,9 @@ def test_quality_observation_uses_real_point_only() -> None:
     assert measurement(msg, "BAD").data.quality.invalid
     assert measurement(msg, "UNCERTAIN").data.quality.not_topical
     assert measurement(msg, "BAD").data.value == msg.data.value
+    assert measurement(msg, "NOT_COLLECTED") is None
     other = msg._replace(io_address=1002)
+    assert measurement(other, "NOT_COLLECTED") == other
     assert measurement(other, "BAD") == other
     assert measurement(msg, "GOOD") == msg
 

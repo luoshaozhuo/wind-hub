@@ -376,6 +376,10 @@ def provision(suite: str, profile: str, count: int = 0) -> Iterator[dict[str, An
         )
         tag = f"windhub-int:{sha[:12]}"
         env = environment(world, "windhub-" + run, tag)
+        # 厂商场景没有 EM 运行配置，Storage 只解析实际参与者的周期。
+        if vendor_name:
+            env.pop("AR45_EM_ID")
+            env.pop("AR45_EM_ENDPOINT")
         services = model(env, recordings, roles)
         if profile == "storage_quality":
             roles.add("quality_source")
@@ -489,6 +493,21 @@ def provision(suite: str, profile: str, count: int = 0) -> Iterator[dict[str, An
         for role in roles - set(INFRA) - {"quality_source"}:
             with grpc.insecure_channel(entries[role]["endpoint"]) as channel:
                 grpc.channel_ready_future(channel).result(timeout=65)
+        # 建立 gRPC 通道不代表 Kafka 位点已经恢复，等待同一实例报告可读。
+        from contracts import common_pb2_grpc as common_rpc
+
+        storage = entries["storage"]
+        with grpc.insecure_channel(storage["endpoint"]) as channel:
+            stub = common_rpc.CommonServiceStub(channel)
+            metadata = (("authorization", "Bearer " + os.environ[storage["token_env"]]),)
+            deadline = time.monotonic() + 90
+            while True:
+                status = stub.GetServiceStatus(common.Empty(), metadata=metadata, timeout=5)
+                if status.runtime_state == common.RUNTIME_READY:
+                    break
+                if time.monotonic() >= deadline:
+                    raise RuntimeError(f"Storage not ready: {status.health}/{status.runtime_state}")
+                time.sleep(0.5)
         os.environ[prefix + "GENERATOR_INJECT_TOKEN"] = env["WIND_HUB_GENERATOR_GATEWAY_TOKEN"]
         if profile == "energy_manager_loop":
             for key in ("ENERGY_MANAGER_CONTROL_TOKEN", "COMMANDER_ENERGY_MANAGER_TOKEN"):
