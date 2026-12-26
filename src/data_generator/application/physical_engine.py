@@ -330,6 +330,24 @@ class PhysicalEngine:
                 raise GeneratorError(f"physical model does not provide output: {device}.{point}")
             kind = str(metadata["data_type"])
             value = output[output_key]
+            # 场站时序以 kW、kvar 表示功率，IEC104 物理量编码器接收 W、var。
+            # Modbus 调度点直接输出现场量，电压、功率因数和状态保持原值。
+            if (
+                device in self._peers
+                and ("iec104_float" in metadata or "iec104_scaled" in metadata)
+                and output_key
+                in {
+                    "agc_target",
+                    "avc_reactive_target",
+                    "central_active_target",
+                    "central_reactive_target",
+                    "pfr_target",
+                    "pfr_increment",
+                    "inr_target",
+                    "pvr_reactive_target",
+                }
+            ):
+                value = float(value) * 1000
             derived = metadata.get("derived")
             if derived is not None:
                 # Each channel follows the actual turbine state; a deterministic

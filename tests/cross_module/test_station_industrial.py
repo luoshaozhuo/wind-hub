@@ -216,6 +216,17 @@ async def test_industrial_input(mode: str, tmp_path: Path) -> None:
                     )
                     assert owner(sample.point_id) == source and sample.point_id not in raw
                     raw[sample.point_id] = sample.value
+            # 独立核对现场量纲，避免只验证转发两边收到相同的错误倍率。
+            assert raw["agc_target"] == pytest.approx(
+                1200 if step < 600 else 1800 if step < 2800 else 1050
+            )
+            assert raw["avc_reactive_target"] == pytest.approx(
+                0 if step < 600 or step >= 2800 else 300 if step < 2000 else -300
+            )
+            assert raw["central_active_target"] == pytest.approx(1350)
+            assert raw["central_reactive_target"] == pytest.approx(120)
+            assert raw["pfr_target"] == pytest.approx(1650)
+            assert raw["pvr_reactive_target"] == pytest.approx(-240)
             return raw
 
         if mode == "dcems":
@@ -241,7 +252,7 @@ async def test_industrial_input(mode: str, tmp_path: Path) -> None:
                     assert (
                         await client.read_holding_registers(42001, count=2, device_id=1)
                     ).isError()
-                    for step in (1, 1360, 1600):
+                    for step in (1, 1360, 1600, 2000, 2800):
                         raw = await read(step)
                         for mapping in routes:
                             await view.update(
