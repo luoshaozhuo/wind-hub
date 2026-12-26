@@ -65,7 +65,13 @@ from storage_service.infrastructure.schema_resolver import CurrentStorageResolve
 from tests.fixtures.services import r5_stack
 from tests.fixtures.services.r5_stack import R5Stack
 from tests.storage_service.config_factory import build_storage_config
-from tests.support.kafka_wire_v3 import build_record, encode_record, point_entry, wire_record_id
+from tests.support.kafka_wire import (
+    binary_record,
+    build_record,
+    encode_record,
+    point_entry,
+    wire_record_id,
+)
 
 pytestmark = [
     pytest.mark.module,
@@ -201,7 +207,7 @@ def target() -> Iterator[_Target]:
 # ---------------------------------------------------------------------------
 
 
-def _migrated_seed(output: Path) -> Path:
+def _isolated_seed(output: Path) -> Path:
     result = subprocess.run(
         [
             sys.executable,
@@ -622,7 +628,7 @@ async def _prepare_chain(
     grpc_port = _free_port()
     config_port = _free_port()
     seed_copy = tmp_path / "configuration.sqlite3"
-    _migrated_seed(seed_copy)
+    _isolated_seed(seed_copy)
     source_host, source_port = stack.tdengine_rest.split(":")
     _configure_seed(
         seed_copy,
@@ -1109,7 +1115,7 @@ def test_startup_guard_rejects_incomplete_and_mismatched_roots(
 ) -> None:
     """PREPARING/异常标记/端点不符必须拒绝启动（§5.D/§5.F）。"""
     seed_copy = tmp_path / "configuration.sqlite3"
-    _migrated_seed(seed_copy)
+    _isolated_seed(seed_copy)
     grpc_port = _free_port()
     source_host, source_port = stack.tdengine_rest.split(":")
     for name, state, endpoint_text, expected in (
@@ -1339,7 +1345,7 @@ async def test_old_instance_drain_timeout_never_claims_safety(
 
     grpc_port = _free_port()
     seed_copy = tmp_path / "configuration.sqlite3"
-    _migrated_seed(seed_copy)
+    _isolated_seed(seed_copy)
     source_host, source_port = stack.tdengine_rest.split(":")
     _configure_seed(
         seed_copy,
@@ -1443,7 +1449,7 @@ async def test_startup_sigterm_during_native_open_converges(
         metadata.close()
     grpc_port = _free_port()
     seed_copy = tmp_path / "configuration.sqlite3"
-    _migrated_seed(seed_copy)
+    _isolated_seed(seed_copy)
     source_host, source_port = stack.tdengine_rest.split(":")
     _configure_seed(
         seed_copy,
@@ -1614,7 +1620,7 @@ async def test_formal_600s_capacity_30x500x10hz(
 
     grpc_port = _free_port()
     seed_copy = tmp_path / "configuration.sqlite3"
-    _migrated_seed(seed_copy)
+    _isolated_seed(seed_copy)
     source_host, source_port = stack.tdengine_rest.split(":")
     _configure_seed(
         seed_copy,
@@ -1653,33 +1659,28 @@ async def test_formal_600s_capacity_30x500x10hz(
             for cycle in range(cycles):
                 await asyncio.sleep(max(0.0, started + cycle / rate_hz - time.monotonic()))
                 instant = start_time + timedelta(milliseconds=100 * cycle)
-                stamp = instant.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+                at = (instant - datetime(1970, 1, 1, tzinfo=UTC)) // timedelta(microseconds=1)
                 pending = []
                 for index, (device_id, config_id) in enumerate(identities.items()):
-                    batch = f"cap-{index}-{cycle}"
-                    entries = [
-                        point_entry(
-                            f"p{point:03d}",
-                            index * 10_000_000 + cycle * 1000 + point + 0.5,
-                            sample_id=f"{batch}-{point}",
-                        )
-                        for point in range(point_count)
-                    ]
-                    payload = build_record(
-                        entries,
-                        batch_id=batch,
-                        wind_farm_id=farm,
-                        device_id=device_id,
-                        device_config_id=config_id,
-                        point_table_id=table_id,
-                        data_level=WideDataLevel.PROTOCOL.value,
-                        sample_time=stamp,
-                        publish_time=stamp,
+                    payload = binary_record(
+                        farm=farm,
+                        device=device_id,
+                        config=config_id,
+                        level="protocol",
+                        delivery="history",
+                        collector="collector",
+                        task="capacity",
+                        at=at,
+                        values=[
+                            index * 10_000_000 + cycle * 1000 + point + 0.5
+                            for point in range(point_count)
+                        ],
+                        qualities=["good"] * point_count,
                     )
                     pending.append(
                         await producer.send(
                             topic,
-                            encode_record(payload),
+                            payload,
                             partition=0,
                             key=f"{farm}:{device_id}".encode(),
                         )

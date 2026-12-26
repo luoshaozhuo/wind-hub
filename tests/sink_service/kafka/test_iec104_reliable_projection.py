@@ -44,7 +44,7 @@ def _batch() -> SampleBatch:
         batch_id="find-o-source-batch",
         mode="reliable",
         wind_farm_id="simulation",
-        collector_id="collector-reliable",
+        collector_id="collector",
         task_id="int_i104_reliable",
         device_id="WTG_I104_SIM",
         device_type="turbine",

@@ -6,57 +6,57 @@
   "points": {
     "farm_p_meas": {
       "unit": "kW",
-      "redis_key": "windhub:simulation:collector-realtime:GRID_SIM01:sim_active_power__grid_sim",
+      "redis_key": "windhub:simulation:collector:GRID_SIM01:sim_active_power__grid_sim",
       "business_point_id": "sim_active_power"
     },
     "p_meas": {
       "unit": "kW",
-      "redis_key": "windhub:simulation:collector-realtime:WTG_SIM01:sim_active_power__wtg_sim",
+      "redis_key": "windhub:simulation:collector:WTG_SIM01:sim_active_power__wtg_sim",
       "business_point_id": "sim_active_power"
     },
     "q_meas": {
       "unit": "kvar",
-      "redis_key": "windhub:simulation:collector-realtime:WTG_SIM01:sim_reactive_power__wtg_sim",
+      "redis_key": "windhub:simulation:collector:WTG_SIM01:sim_reactive_power__wtg_sim",
       "business_point_id": "sim_reactive_power"
     },
     "p_avail_rep": {
       "unit": "kW",
-      "redis_key": "windhub:simulation:collector-realtime:WTG_SIM01:sim_available_power",
+      "redis_key": "windhub:simulation:collector:WTG_SIM01:sim_available_power",
       "business_point_id": "sim_available_power"
     },
     "is_fault": {
       "unit": "1",
-      "redis_key": "windhub:simulation:collector-realtime:WTG_SIM01:em_wtg_is_fault",
+      "redis_key": "windhub:simulation:collector:WTG_SIM01:em_wtg_is_fault",
       "business_point_id": "device_fault_active"
     },
     "is_maintenance": {
       "unit": "1",
-      "redis_key": "windhub:simulation:collector-realtime:WTG_SIM01:em_wtg_is_maintenance",
+      "redis_key": "windhub:simulation:collector:WTG_SIM01:em_wtg_is_maintenance",
       "business_point_id": "device_maintenance_mode"
     },
     "is_grid_connected": {
       "unit": "1",
-      "redis_key": "windhub:simulation:collector-realtime:WTG_SIM01:em_wtg_is_grid_connected",
+      "redis_key": "windhub:simulation:collector:WTG_SIM01:em_wtg_is_grid_connected",
       "business_point_id": "sim_wtg_grid_connected"
     },
     "is_test": {
       "unit": "1",
-      "redis_key": "windhub:simulation:collector-realtime:WTG_SIM01:em_wtg_is_test",
+      "redis_key": "windhub:simulation:collector:WTG_SIM01:em_wtg_is_test",
       "business_point_id": "sim_wtg_test_mode"
     },
     "local_state_rep": {
       "unit": "1",
-      "redis_key": "windhub:simulation:collector-realtime:WTG_SIM01:em_wtg_local_state_rep",
+      "redis_key": "windhub:simulation:collector:WTG_SIM01:em_wtg_local_state_rep",
       "business_point_id": "device_remote_control_enabled"
     },
     "p_enabled": {
       "unit": "1",
-      "redis_key": "windhub:simulation:collector-realtime:WTG_SIM01:em_wtg_p_enabled",
+      "redis_key": "windhub:simulation:collector:WTG_SIM01:em_wtg_p_enabled",
       "business_point_id": "sim_wtg_active_control_enabled"
     },
     "p_external": {
       "unit": "1",
-      "redis_key": "windhub:simulation:collector-realtime:WTG_SIM01:em_wtg_p_external",
+      "redis_key": "windhub:simulation:collector:WTG_SIM01:em_wtg_p_external",
       "business_point_id": "sim_wtg_external_active_control"
     },
     "p_set": {
@@ -66,17 +66,17 @@
     },
     "q_enabled": {
       "unit": "1",
-      "redis_key": "windhub:simulation:collector-realtime:WTG_SIM01:em_wtg_q_enabled",
+      "redis_key": "windhub:simulation:collector:WTG_SIM01:em_wtg_q_enabled",
       "business_point_id": "sim_wtg_reactive_control_enabled"
     },
     "q_external": {
       "unit": "1",
-      "redis_key": "windhub:simulation:collector-realtime:WTG_SIM01:em_wtg_q_external",
+      "redis_key": "windhub:simulation:collector:WTG_SIM01:em_wtg_q_external",
       "business_point_id": "sim_wtg_external_reactive_control"
     },
     "farm_q_meas": {
       "unit": "kvar",
-      "redis_key": "windhub:simulation:collector-realtime:GRID_SIM01:sim_reactive_power__grid_sim",
+      "redis_key": "windhub:simulation:collector:GRID_SIM01:sim_reactive_power__grid_sim",
       "business_point_id": "sim_reactive_power"
     },
     "q_set": {

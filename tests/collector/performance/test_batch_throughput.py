@@ -18,7 +18,6 @@ import pytest
 from collector.application.batch_builder import BatchBuilder
 from collector.infrastructure.adapters.outbound import publisher as publisher_module
 from collector.infrastructure.adapters.outbound.publisher import CollectorPublisher
-from contracts.sample_batch import SampleBatch
 from core.application import ProtocolSample
 
 # 合成语义身份：线协议只接受内容哈希 ID，不使用已退役的版本字符串。
@@ -107,11 +106,20 @@ def test_batch_encode_decode_throughput_baseline(
         )
         assert len(batch) == 1
         t0 = time.perf_counter()
-        payload = batch[0].encode()
+        from tests.support.frame import frame, layout, route, wire
+
+        payload = wire(batch[0])
         encode_latency_ms.append((time.perf_counter() - t0) * 1000)
         encoded.append(payload)
         t1 = time.perf_counter()
-        decoded = SampleBatch.decode(payload, mode)  # type: ignore[arg-type]
+        decoded = frame.decode(
+            route(batch[0]),
+            payload,
+            layout(batch[0]),
+            mode=batch[0].mode,
+            max_samples=500,
+            max_bytes=1048576,
+        )
         decode_latency_ms.append((time.perf_counter() - t1) * 1000)
         assert len(decoded.samples) == points_per_batch
     elapsed = time.perf_counter() - started

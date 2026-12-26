@@ -137,10 +137,10 @@ describe('point editor catalog from an imported SQLite file', () => {
     db.close()
     const rows = emptyDraftRows()
     rows.point_tables.push({ id: 'old-only', protocol: 'ads' })
-    const prior = await saveFarmDraft('catalog-v157', rows)
-    await expect(importFarmDraft('catalog-v157', bytes)).rejects.toThrow('仅字典')
-    expect(getFarmDraft('catalog-v157')?.hash).toBe(prior.hash)
-    expect(getFarmDraft('catalog-v157')?.rows.point_tables[0]?.id).toBe('old-only')
+    const prior = await saveFarmDraft('catalog', rows)
+    await expect(importFarmDraft('catalog', bytes)).rejects.toThrow('仅字典')
+    expect(getFarmDraft('catalog')?.hash).toBe(prior.hash)
+    expect(getFarmDraft('catalog')?.rows.point_tables[0]?.id).toBe('old-only')
   })
 
   it('updates source without overwriting local points and rejects cycles', () => {
@@ -201,7 +201,7 @@ describe('complete native SQLite restore', () => {
   it.skipIf(release.status !== 0)(
     'replaces all business data, preserves bytes, and edits only supported groups in place',
     async () => {
-      const farm = 'native-v160'
+      const farm = 'native'
       const prior = emptyDraftRows()
       prior.point_tables.push({ id: 'old-only', protocol: 'ads' })
       await saveFarmDraft(farm, prior)

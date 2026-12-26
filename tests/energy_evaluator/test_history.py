@@ -97,6 +97,7 @@ async def test_history_replay(tmp_path: Path) -> None:
             "pt_" + "a" * 64,
             "wind_turbine",
             POINTS,
+            "k",
         )
         feeds = prepare(dto, {"k": {"wtg_001": device}}, "test")
         feed = feeds[("c", "topic")]
@@ -117,7 +118,7 @@ async def test_history_replay(tmp_path: Path) -> None:
                         0,
                         i,
                         b"farm:wtg_001",
-                        record(i).replace(f"00.{i}00Z".encode(), f"{i//10:02}.{i%10}00Z".encode()),
+                        record(i),
                     )
                 old = ledger.db.execute("SELECT id FROM ee_event").fetchone()[0]
                 detail = ledger.detail("farm", old)

@@ -19,9 +19,9 @@ const server = setupServer(...handlers)
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterAll(() => server.close())
 
-const root = 'http://wind-hub-mock.test/api/v1/admin/runtime'
+const root = 'http://wind-hub-mock.test/api/admin/runtime'
 async function diagnostics(farm: string, path: string, value?: unknown) {
-  const url = 'http://wind-hub-mock.test/api/v1/diagnostics'
+  const url = 'http://wind-hub-mock.test/api/diagnostics'
   if (path === 'catalog') return fetch(url + '/catalog?farm_id=' + farm)
   const response = await fetch(url, {
     method: 'POST',
@@ -87,7 +87,7 @@ it('keeps each farm empty until populated and resolves shared IDs only within th
   expect(data.items.length).toBeGreaterThan(0)
   const read = await diagnostics(id, 'protocol', {
     deviceId: seed.device_id,
-    tableId: 'modbus_wtg_v1',
+    tableId: 'modbus_wtg',
   })
   expect(read.status).toBe(200)
   const base = await diagnostics(baseId, 'catalog').then((r) => r.json())

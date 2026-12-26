@@ -1,4 +1,4 @@
-"""Sink Kafka JSON v3 complete-device encoding matches Storage's wide decoder."""
+"""Sink Kafka binary complete-device encoding matches Storage's wide decoder."""
 
 from __future__ import annotations
 
@@ -9,13 +9,15 @@ import pytest
 from collector.application.batch_builder import BatchBuilder
 from contracts.sample_batch import SampleBatch, SampleItem
 from core.application.protocol_contract import ProtocolSample
-from core.domain.kafka_wire import WideDataLevel, parse_wide_envelope
+from core.domain.kafka_wire import WideDataLevel
+from core.domain.ordered_record import OrderedRecord
 from sink_service.application.business_projection import BusinessValue
 from sink_service.application.delivery_point import project_cycle
 from sink_service.infrastructure.adapters.outbound.kafka_wire import encode_kafka_wide
 from storage_service.domain.wide_record import WideRecord
 from storage_service.domain.wide_row import bind_wide_row
 from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
+from tests.support.frame import roundtrip
 from tests.support.semantic_identity import synthetic_device_config_id, synthetic_point_table_id
 
 pytestmark = [pytest.mark.module, pytest.mark.functional]
@@ -43,7 +45,7 @@ def _batch(raw_payload_hex: str | None = None) -> SampleBatch:
         task_id="task-f6",
         device_type="WTG",
         device_id="WTG-f6",
-        point_table_id=synthetic_point_table_id("point_table_storage-points_v1.0.0"),
+        point_table_id=synthetic_point_table_id("point_table_storage-points.0.0"),
         device_config_id=_DEVICE_ID,
         sample_time=_MOMENT,
         publish_time=_MOMENT,
@@ -60,6 +62,7 @@ def _wire(
 ) -> bytes:
     return encode_kafka_wide(
         project_cycle(batch, items, level, projection),
+        delivery_id="history",
         device_config_id=_DEVICE_ID,
         # point_id 保持源物理点身份；BUSINESS 业务身份只进 business_point_id。
         physical_points=(_POINT,),
@@ -68,7 +71,7 @@ def _wire(
 
 
 def _decode(wire: bytes, *, level: WideDataLevel) -> WideRecord:
-    row = WideRecord.from_kafka_json(wire, physical_points=(_POINT,))
+    row = WideRecord.from_wire(wire, physical_points=(_POINT,))
     assert row.data_level is level
     assert row.device_config_id == _DEVICE_ID
     assert row.device_id == "WTG-f6"
@@ -93,7 +96,11 @@ def test_business_roundtrip_requires_verified_projection() -> None:
         )
     }
     wire = _wire(batch, batch.samples, level="business", projection=projection)
-    entry = parse_wide_envelope(wire).points[_POINT]
+    entry = (
+        OrderedRecord.decode(wire)
+        .business({_POINT: ("bp.active_power", "kW")}, batch.point_table_id, batch.device_type)
+        .points[_POINT]
+    )
     assert entry["point_id"] == _POINT
     assert entry["business_point_id"] == "bp.active_power"
     assert entry["unit"] == "kW"
@@ -145,14 +152,14 @@ def test_collector_preserves_driver_payload_through_wide_wire() -> None:
         "WTG-f6",
         (sample,),
         device_type="WTG",
-        point_table_id=synthetic_point_table_id("point_table_storage-points_v1.0.0"),
+        point_table_id=synthetic_point_table_id("point_table_storage-points.0.0"),
         task_id="collector-task-f6",
         device_config_id=_DEVICE_ID,
         sample_time=_MOMENT,
         expected_point_ids=(_POINT,),
     )
     assert len(built) == 1
-    decoded = SampleBatch.decode(built[0].encode(), "reliable", subject=built[0].subject())
+    decoded = roundtrip(built[0])
     row = _decode(_wire(decoded, decoded.samples, level="raw"), level=WideDataLevel.RAW)
     assert row.values == (original.hex(),)
 
@@ -161,8 +168,8 @@ def test_old_point_record_and_engineering_level_are_rejected() -> None:
     batch = _batch()
     with pytest.raises(ValueError, match="data level"):
         _wire(batch, batch.samples, level="engineering")
-    with pytest.raises(ValueError, match="Kafka JSON v3 envelope mismatch"):
-        WideRecord.from_kafka_json(
+    with pytest.raises(ValueError, match="无效 Kafka 有序记录"):
+        WideRecord.from_wire(
             b'{"schema_version":2,"wind_farm_id":"farm"}',
             physical_points=(_POINT,),
         )

@@ -152,7 +152,7 @@ def test_deploy_all_selects_only_services_present_in_compose(
                 "services": {
                     "configuration": {},
                     "cli": {},
-                    "collector-realtime": {},
+                    "collector": {},
                     "sink": {},
                 }
             }
@@ -210,7 +210,7 @@ def test_deploy_all_selects_only_services_present_in_compose(
         "-d",
         "--no-deps",
         "--no-recreate",
-        "collector-realtime",
+        "collector",
         "sink",
     ]
     assert "configuration" not in recorded[1]

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emptyDraftRows } from '../src/domain/configDraftSchema'
 import { emptyPointCatalog } from '../src/domain/pointCatalog'
-import { compatibleCatalog } from '../src/native-config/compatibleCatalog'
+import { pointCatalogViews } from '../src/native-config/pointCatalogViews'
 import { resolveAdminPreviewLocation, previewRoute } from '../src/domain/workspaces'
 
 describe('configuration graph with a selected compatible DB', () => {
@@ -12,14 +12,14 @@ describe('configuration graph with a selected compatible DB', () => {
       ...emptyPointCatalog(),
       business: [{ id: 'qa_business', unit: 'qa_units', dtype: 'f32' }],
     }
-    const result = compatibleCatalog(rows, saved)
+    const result = pointCatalogViews(rows, saved)
     expect(result.counts).toEqual({ pt_business_point: 1 })
     expect(result.byEntity.brokers?.[0]?.source).toBe('unavailable')
     expect(result.byEntity.outputs?.[0]).toMatchObject({
       source: 'observed',
       rows: [{ id: 'custom_export', target_type: 'redis', target: 'redis.test' }],
     })
-    expect(compatibleCatalog(rows, saved, { inst_broker: [], inst_sink: [] }).counts).toMatchObject(
+    expect(pointCatalogViews(rows, saved, { inst_broker: [], inst_sink: [] }).counts).toMatchObject(
       { inst_broker: 0, inst_sink: 0 },
     )
   })
@@ -35,7 +35,7 @@ describe('configuration graph with a selected compatible DB', () => {
     }
     rows.point_tables = [{ id: 'iec', protocol: 'iec104' }]
     rows.points = [{ id: 'p', table_id: 'iec', address: '{"type":"M_ME_NC_1"}' }]
-    const result = compatibleCatalog(rows, undefined, {}, release)
+    const result = pointCatalogViews(rows, undefined, {}, release)
     expect(result.byEntity.standards?.map((v) => v.title)).toEqual([
       '数据类型',
       '协议',
@@ -50,7 +50,7 @@ describe('configuration graph with a selected compatible DB', () => {
       rows: release.meta_iec104_type,
     })
     expect(result.counts.meta_iec104_type).toBeUndefined()
-    const current = compatibleCatalog(rows, undefined, { meta_iec104_type: [] }, release)
+    const current = pointCatalogViews(rows, undefined, { meta_iec104_type: [] }, release)
     expect(current.byEntity.standards?.find((v) => v.key === 'meta_iec104_type')).toMatchObject({
       source: 'current',
       rows: [],

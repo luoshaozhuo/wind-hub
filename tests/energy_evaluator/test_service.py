@@ -9,6 +9,7 @@ import pytest
 from contracts import energy_evaluator_config_pb2 as cfg
 from contracts import energy_evaluator_pb2 as pb
 from contracts import energy_evaluator_pb2_grpc as wire
+from core.domain.ordered_record import OrderedRecord
 from energy_evaluator.application.use_cases.access import Grant
 from energy_evaluator.infrastructure.adapters.inbound.rpc import Access, EvaluationRpc
 from energy_evaluator.infrastructure.adapters.inbound.tasks import Tasks
@@ -191,7 +192,6 @@ async def test_version_boundary_reload_and_trace(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """热加载只替换完整候选。两个版本各封存一项并从查询端反查输入关联。"""
-    import json
     from datetime import UTC, datetime
     from unittest.mock import AsyncMock
 
@@ -243,7 +243,7 @@ async def test_version_boundary_reload_and_trace(
         def run(left: int, right: int) -> None:
             for i in range(left, right):
                 raw = payload("wtg_001", i, base)
-                recorded[i] = json.loads(raw)["record_id"]
+                recorded[i] = OrderedRecord.decode(raw).record_id
                 service.ingestion.consume(consumer.feed, 0, i, b"farm:wtg_001", raw)
 
         try:
@@ -379,8 +379,8 @@ async def test_execution_feed_has_only_observation_calls() -> None:
     try:
         await asyncio.wait_for(entered.wait(), 5)
         assert seen == [
-            "/windhub.common.v1.CommonService/GetServiceInfo",
-            "/windhub.common.v1.CommonService/Watch",
+            "/windhub.common.CommonService/GetServiceInfo",
+            "/windhub.common.CommonService/Watch",
         ]
     finally:
         runner.cancel()

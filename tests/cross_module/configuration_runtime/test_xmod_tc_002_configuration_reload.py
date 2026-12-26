@@ -38,7 +38,7 @@ pytestmark = [pytest.mark.cross_module, pytest.mark.functional]
 ROOT = Path(__file__).resolve().parents[3]
 SEED = ROOT / "deploy" / "windhub_configuration.sqlite3"
 ADMIN_TOKEN = "xmod-reload-admin-token"
-SERVICE = "collector-realtime"
+SERVICE = "collector"
 
 
 def _field(column: str, value: Any) -> config.ScalarField:
@@ -54,9 +54,9 @@ def _field(column: str, value: Any) -> config.ScalarField:
     return config.ScalarField(column=column, value=scalar)
 
 
-def _migrated_seed(tmp_path: Path) -> Path:
-    """Schema 2.3.0 copy of the shipped seed; the shipped seed is never modified."""
-    output = tmp_path / "windhub_configuration_2_1_0.sqlite3"
+def _isolated_seed(tmp_path: Path) -> Path:
+    """native copy of the shipped seed; the shipped seed is never modified."""
+    output = tmp_path / "windhub_configuration.sqlite3"
     result = subprocess.run(
         [
             sys.executable,
@@ -78,7 +78,7 @@ def _migrated_seed(tmp_path: Path) -> Path:
 @pytest.fixture
 def configuration_endpoint(tmp_path: Path) -> Any:
     database = tmp_path / "configuration.sqlite3"
-    shutil.copyfile(_migrated_seed(tmp_path), database)
+    shutil.copyfile(_isolated_seed(tmp_path), database)
     executor = ThreadPoolExecutor(max_workers=4)
     server = grpc.server(executor)
     config_rpc.add_ConfigurationServiceServicer_to_server(

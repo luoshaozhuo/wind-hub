@@ -21,7 +21,7 @@ from core.domain.kafka_wire import WideDataLevel
 from storage_service.domain.quality_bitmap import unpack_quality_bitmap
 from storage_service.domain.wide_record import WideRecord
 from tests.fixtures.services.r5_stack import R5Stack, docker_available, down_stack, up_stack
-from tests.support.kafka_wire_v3 import wire_record_id
+from tests.support.kafka_wire import wire_record_id
 from tests.support.semantic_identity import synthetic_device_config_id, synthetic_point_table_id
 
 pytestmark = [
@@ -77,7 +77,7 @@ async def kafka_stack() -> AsyncIterator[tuple[R5Stack, str]]:
 
 def _verify_sample(raw: bytes, *, device: str, cycle: int, sample_time_us: int) -> None:
     """严格解码抽检行，并逐点核对值、顺序和 500 个 GOOD 质量位。"""
-    record = WideRecord.from_kafka_json(raw, physical_points=_POINT_IDS)
+    record = WideRecord.from_wire(raw, physical_points=_POINT_IDS)
     assert record.wind_farm_id == _WIND_FARM_ID
     assert record.device_config_id == _DEVICE_CONFIG_ID
     assert record.device_id == device

@@ -31,7 +31,7 @@ from storage_service.application.wide_ingestion import WideIngestionService
 from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
 from storage_service.infrastructure.adapters.outbound.metadata_store import MetadataStore
 from storage_service.infrastructure.schema_resolver import CurrentStorageResolver
-from tests.support.kafka_wire_v3 import build_record, encode_record, point_entry
+from tests.support.kafka_wire import build_record, encode_record, point_entry
 
 pytestmark = [pytest.mark.module]
 

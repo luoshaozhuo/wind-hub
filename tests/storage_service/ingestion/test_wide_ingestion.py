@@ -1,8 +1,7 @@
-"""Ordered Kafka v3 ingestion: complete rows, record-id fences, safe commits."""
+"""Ordered Kafka ingestion: complete rows, record-id fences, safe commits."""
 
 import asyncio
 import hashlib
-import json
 from collections.abc import Sequence
 from unittest.mock import AsyncMock, Mock
 
@@ -18,11 +17,11 @@ from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
 from storage_service.infrastructure.adapters.outbound.tdengine_backend import (
     TDengineSchemaConflictError,
 )
-from tests.support.kafka_wire_v3 import build_record, encode_record, point_entry
+from tests.support.kafka_wire import build_record, encode_record, point_entry
 from tests.support.semantic_identity import synthetic_point_table_id
 
-_BASE_POINT_TABLE_ID = synthetic_point_table_id("point_table_wtg_v1.0.0")
-_V2_POINT_TABLE_ID = synthetic_point_table_id("point_table_wtg_v2.0.0")
+_BASE_POINT_TABLE_ID = synthetic_point_table_id("point_table_wtg.0.0")
+_V2_POINT_TABLE_ID = synthetic_point_table_id("point_table_wtg_changed.0.0")
 
 
 def _vary_point_table_id(device: str) -> str:
@@ -54,7 +53,7 @@ def _record(
     value: int,
     second: int = 0,
     device: str = "wtg001",
-    device_config_id: str = "device_wtg_v1.0.0",
+    device_config_id: str = "device_wtg.0.0",
     batch_id: str | None = None,
     point_table_id: str | None = None,
 ) -> KafkaRecord:
@@ -68,7 +67,7 @@ def _record(
         batch_id=batch_id if batch_id is not None else f"batch-{offset}",
         wind_farm_id="farm",
         collector_id="collector",
-        task_id="task",
+        task_id=batch_id or f"task-{offset}",
         device_id=device,
         device_type="wind",
         device_config_id=device_config_id,
@@ -203,11 +202,7 @@ async def test_invalid_partial_record_blocks_without_offset_confirmation() -> No
     service, backend, evidence, _metrics = _service()
     offsets = PartitionOffsets(partition=2, generation=5, next_commit_offset=0)
     record = _record(0, value=1)
-    payload = json.loads(record.value)
-    payload["points"] = [entry for entry in payload["points"] if entry["point_id"] != "wind_speed"]
-    bad = KafkaRecord(
-        record.topic, record.partition, record.offset, record.key, encode_record(payload)
-    )
+    bad = KafkaRecord(record.topic, record.partition, record.offset, record.key, record.value[:-1])
     with pytest.raises(IngestionBlockedError):
         await service.process(generation=5, offsets=offsets, records=[bad])
     assert offsets.next_commit_offset == 0
@@ -427,8 +422,8 @@ async def test_writer_count_bounds_parallel_group_writes(writer_count: int) -> N
 @pytest.mark.asyncio
 async def test_mixed_devices_and_schemas_group_deduplicate_and_parallelize() -> None:
     service, backend, _evidence, _metrics = _service(writer_count=2)
-    schema_v1 = service._resolver.resolve_wide_schema.return_value
-    schema_v2 = WideSchema.build(
+    original_schema = service._resolver.resolve_wide_schema.return_value
+    revised_schema = WideSchema.build(
         point_table_id=_V2_POINT_TABLE_ID,
         data_level=WideDataLevel.PROTOCOL,
         points=(PhysicalPoint("power", "INT"), PhysicalPoint("wind_speed", "FLOAT")),
@@ -436,9 +431,9 @@ async def test_mixed_devices_and_schemas_group_deduplicate_and_parallelize() -> 
     )
 
     async def resolve(identity: WideIdentity, **_kwargs: object) -> WideSchema:
-        if identity.device_config_id == "device_wtg_v2.0.0":
-            return schema_v2
-        return schema_v1
+        if identity.device_config_id == "device_wtg_changed.0.0":
+            return revised_schema
+        return original_schema
 
     service._resolver.resolve_wide_schema.side_effect = resolve
     release = asyncio.Event()
@@ -471,7 +466,7 @@ async def test_mixed_devices_and_schemas_group_deduplicate_and_parallelize() -> 
                 _record(
                     4,
                     value=5,
-                    device_config_id="device_wtg_v2.0.0",
+                    device_config_id="device_wtg_changed.0.0",
                     point_table_id=_V2_POINT_TABLE_ID,
                 ),
             ],
@@ -487,11 +482,11 @@ async def test_mixed_devices_and_schemas_group_deduplicate_and_parallelize() -> 
     grouped = {
         call.args[0].fingerprint: call.args[1] for call in backend.insert_wide_batch.await_args_list
     }
-    original_group = grouped[schema_v1.fingerprint]
+    original_group = grouped[original_schema.fingerprint]
     assert tuple(row.values[0] for row in original_group) == (2, 3, 4)
     assert {row.device_id for row in original_group} == {"wtg001", "wtg002"}
     assert len(grouped) == 2
-    assert grouped[schema_v2.fingerprint][0].device_id == "wtg001"
+    assert grouped[revised_schema.fingerprint][0].device_id == "wtg001"
     assert started_before_release == 2
     assert peak == 2
     assert backend.insert_wide_batch.await_count == 2

@@ -111,11 +111,11 @@ def test_real_protocol_failure_produces_correct_persisted_quality(
     manifest = live_e2e
     case = manifest["storage_quality_cases"][quality]
     assert case["expected_quality"] == quality
-    assert case["fault_role"] in {"gateway_g1", "collector-reliable"}
+    assert case["fault_role"] in {"gateway_g1", "collector"}
     if case["fault_role"] == "gateway_g1":
         container = manifest["gateway_g1"]["container"]
     else:
-        container = manifest["services"]["collector-reliable"]["container"]
+        container = manifest["services"]["collector"]["container"]
     docker_inspect(container, manifest["business_project"])
     hold = int(case["hold_seconds"])
     assert 5 <= hold <= 30

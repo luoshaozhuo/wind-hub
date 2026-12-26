@@ -27,7 +27,7 @@ it('binds publication to both revisions and reload to the target list', async ()
   const send = async (path: string, body?: unknown) =>
     (await getResponse(
       publicationHandlers,
-      new Request('http://mock/api/v1/' + path, {
+      new Request('http://mock/api/' + path, {
         method: body ? 'POST' : 'GET',
         headers: {
           ...sessionHeaders(),

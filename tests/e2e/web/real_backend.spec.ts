@@ -3,13 +3,13 @@ import { tour } from './routes'
 test('HTTPS login, authenticated preferences and navigation', async ({ page }) => {
   test.setTimeout(120000)
   expect((await page.request.get('/openapi.json')).status()).toBe(404)
-  const current = '/api/v1/sessions/current'
+  const current = '/api/sessions/current'
   expect((await page.request.get(current)).status()).toBe(401)
   await page.goto('/')
   await page.locator('input').first().fill('admin')
   await page.locator('input[type=password]').fill(process.env.WH_E2E_PASSWORD!)
   const login = page.waitForResponse(
-    (r) => r.url().endsWith('/api/v1/sessions') && r.request().method() === 'POST',
+    (r) => r.url().endsWith('/api/sessions') && r.request().method() === 'POST',
   )
   await page.locator('button[type=submit]').click()
   const response = await login

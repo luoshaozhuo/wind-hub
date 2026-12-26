@@ -484,7 +484,7 @@ LEDGER: dict[str, tuple[str, ...]] = {
     ),
     "E2E-TC-005-04": (
         "tests/e2e/test_business_fault.py"
-        "::test_real_business_outage_does_not_make_stale_three_exit_data_new[collector-reliable]",
+        "::test_real_business_outage_does_not_make_stale_three_exit_data_new[collector]",
         "tests/e2e/test_business_fault.py"
         "::test_real_business_outage_does_not_make_stale_three_exit_data_new[sink]",
         "tests/e2e/test_business_fault.py"

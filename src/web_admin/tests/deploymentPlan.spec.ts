@@ -30,9 +30,9 @@ describe('single-host deployment plan', () => {
     expect(validateDeployment(plan)).toEqual([])
     expect(new Set(deploymentRoles.map(([id]) => id)).size).toBe(deploymentRoles.length)
     expect(plan.roles.filter((role) => role.startsWith('collector'))).toEqual([
-      'collector-reliable',
+      'collector',
     ])
-    const role = 'collector-reliable'
+    const role = 'collector'
     expect(
       currentPlanLinks(plan).find(({ to, label }) => to === role && label.includes('采集')),
     ).toMatchObject({ from: 'devices', fixed: true })

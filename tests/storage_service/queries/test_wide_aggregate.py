@@ -21,7 +21,7 @@ from tests.support.semantic_identity import synthetic_point_table_id
 
 def _schema() -> WideSchema:
     return WideSchema.build(
-        point_table_id=synthetic_point_table_id("point_table_wtg_v1.0.0"),
+        point_table_id=synthetic_point_table_id("point_table_wtg.0.0"),
         data_level=WideDataLevel.PROTOCOL,
         points=(
             PhysicalPoint("counter", "BIGINT UNSIGNED"),
@@ -35,7 +35,7 @@ def _filter() -> WideHistoryFilter:
     return WideHistoryFilter(
         wind_farm_id="farm",
         device_id="wtg001",
-        device_config_id="device_farm_v1.0.0",
+        device_config_id="device_farm.0.0",
         data_level=WideDataLevel.PROTOCOL,
         start_time_us=1,
         end_time_us=200_000_000,
@@ -239,7 +239,7 @@ async def test_wide_numeric_aggregate_rejects_invalid_physical_values(
     value: object,
 ) -> None:
     schema = WideSchema.build(
-        point_table_id=synthetic_point_table_id("point_table_wtg_v1.0.0"),
+        point_table_id=synthetic_point_table_id("point_table_wtg.0.0"),
         data_level=WideDataLevel.PROTOCOL,
         points=(PhysicalPoint("counter", sql_type),),
         max_row_bytes=65536,
@@ -247,7 +247,7 @@ async def test_wide_numeric_aggregate_rejects_invalid_physical_values(
     filter_ = WideHistoryFilter(
         wind_farm_id="farm",
         device_id="wtg001",
-        device_config_id="device_farm_v1.0.0",
+        device_config_id="device_farm.0.0",
         data_level=WideDataLevel.PROTOCOL,
         start_time_us=1,
         end_time_us=2_000_000,
@@ -279,7 +279,7 @@ async def test_wide_numeric_aggregate_rejects_invalid_physical_values(
 @pytest.mark.asyncio
 async def test_bad_uncertain_and_not_collected_are_excluded_from_good_count() -> None:
     schema = WideSchema.build(
-        point_table_id=synthetic_point_table_id("point_table_wtg_v1.0.0"),
+        point_table_id=synthetic_point_table_id("point_table_wtg.0.0"),
         data_level=WideDataLevel.PROTOCOL,
         points=(PhysicalPoint("power", "INT"),),
         max_row_bytes=65536,
@@ -287,7 +287,7 @@ async def test_bad_uncertain_and_not_collected_are_excluded_from_good_count() ->
     filter_ = WideHistoryFilter(
         wind_farm_id="farm",
         device_id="wtg001",
-        device_config_id="device_farm_v1.0.0",
+        device_config_id="device_farm.0.0",
         data_level=WideDataLevel.PROTOCOL,
         start_time_us=1,
         end_time_us=10_000_000,
@@ -328,7 +328,7 @@ async def test_bad_uncertain_and_not_collected_are_excluded_from_good_count() ->
 @pytest.mark.asyncio
 async def test_quality_aggregate_keeps_diagnostic_rows_and_binds_cursor() -> None:
     schema = WideSchema.build(
-        point_table_id=synthetic_point_table_id("point_table_wtg_v1.0.0"),
+        point_table_id=synthetic_point_table_id("point_table_wtg.0.0"),
         data_level=WideDataLevel.PROTOCOL,
         points=(PhysicalPoint("power", "INT"),),
         max_row_bytes=65536,
@@ -336,7 +336,7 @@ async def test_quality_aggregate_keeps_diagnostic_rows_and_binds_cursor() -> Non
     request = WideHistoryFilter(
         wind_farm_id="farm",
         device_id="wtg001",
-        device_config_id="device_farm_v1.0.0",
+        device_config_id="device_farm.0.0",
         data_level=WideDataLevel.PROTOCOL,
         start_time_us=1,
         end_time_us=100_000_000,
@@ -397,7 +397,7 @@ async def test_quality_aggregate_keeps_diagnostic_rows_and_binds_cursor() -> Non
 @pytest.mark.asyncio
 async def test_signed_bigint_min_preserves_negative_64_bit_boundary() -> None:
     schema = WideSchema.build(
-        point_table_id=synthetic_point_table_id("point_table_wtg_v1.0.0"),
+        point_table_id=synthetic_point_table_id("point_table_wtg.0.0"),
         data_level=WideDataLevel.PROTOCOL,
         points=(PhysicalPoint("counter", "BIGINT"),),
         max_row_bytes=65536,
@@ -405,7 +405,7 @@ async def test_signed_bigint_min_preserves_negative_64_bit_boundary() -> None:
     request = WideHistoryFilter(
         wind_farm_id="farm",
         device_id="wtg001",
-        device_config_id="device_farm_v1.0.0",
+        device_config_id="device_farm.0.0",
         data_level=WideDataLevel.PROTOCOL,
         start_time_us=1,
         end_time_us=10_000_000,

@@ -28,7 +28,7 @@ def test_candidate_uses_one_image_and_explicit_configuration_owner() -> None:
     assert len(services) == len(set(services))
     assert {
         "configuration",
-        "collector-reliable",
+        "collector",
         "sink",
         "storage",
         "commander",
@@ -41,7 +41,7 @@ def test_candidate_uses_one_image_and_explicit_configuration_owner() -> None:
     assert "management" in services["cli"]["profiles"]
     first_party = {
         "configuration",
-        "collector-reliable",
+        "collector",
         "sink",
         "storage",
         "commander",
@@ -87,7 +87,7 @@ def test_sqlite_seed_schema_is_queryable_and_consistent() -> None:
         names = {(kind, name) for kind, name in objects}
         assert ("table", "meta_db_version") in names
         version = db.execute("SELECT version FROM meta_db_version").fetchall()
-        assert version == [("2.3.0",)]
+        assert version == [("wind-hub",)]
         tables = {name for kind, name in names if kind == "table"}
         for prefix in ("meta_", "pt_", "dev_", "inst_", "serv_", "task_"):
             assert any(name.startswith(prefix) for name in tables), prefix

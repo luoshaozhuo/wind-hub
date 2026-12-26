@@ -39,7 +39,7 @@ CONFIG_TOKEN = "collector-config-token-0123456789a"
 
 # Mirrors the scope map production main.py installs for CollectorService.
 _SCOPES = method_scopes(
-    "windhub.collector.v1.CollectorService",
+    "windhub.collector.CollectorService",
     {
         "ListDevices",
         "GetDevice",
@@ -147,11 +147,11 @@ def _meta(token: str) -> tuple[tuple[str, str], ...]:
 
 
 async def test_production_scope_map_requires_config_role_for_reload() -> None:
-    assert _SCOPES["/windhub.common.v1.CommonService/ReloadConfig"] == "config"
-    assert _SCOPES["/windhub.common.v1.CommonService/GetConfig"] == "query"
-    assert _SCOPES["/windhub.collector.v1.CollectorService/StartTask"] == "control"
-    assert _SCOPES["/windhub.collector.v1.CollectorService/StopTask"] == "control"
-    assert _SCOPES["/windhub.collector.v1.CollectorService/InterrogateDevice"] == "control"
+    assert _SCOPES["/windhub.common.CommonService/ReloadConfig"] == "config"
+    assert _SCOPES["/windhub.common.CommonService/GetConfig"] == "query"
+    assert _SCOPES["/windhub.collector.CollectorService/StartTask"] == "control"
+    assert _SCOPES["/windhub.collector.CollectorService/StopTask"] == "control"
+    assert _SCOPES["/windhub.collector.CollectorService/InterrogateDevice"] == "control"
 
 
 async def test_anonymous_common_calls_are_rejected_without_side_effects(
@@ -228,7 +228,7 @@ async def test_unlisted_rpc_scope_is_denied(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setenv("WIND_HUB_COLLECTOR_CONFIG_TOKEN", CONFIG_TOKEN)
     intent = _RecordingIntent()
     incomplete = dict(_SCOPES)
-    incomplete.pop("/windhub.collector.v1.CollectorService/ListDevices")
+    incomplete.pop("/windhub.collector.CollectorService/ListDevices")
     server = grpc.aio.server(
         interceptors=[
             ScopedBearerInterceptor(

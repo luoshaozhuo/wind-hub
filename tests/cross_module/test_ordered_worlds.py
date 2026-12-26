@@ -18,7 +18,7 @@ pytestmark = [pytest.mark.cross_module, pytest.mark.functional]
 @pytest.mark.parametrize("manager", [False, True])
 def test_ordered_world(tmp_path: Path, manager: bool) -> None:
     root = tmp_path / "world"
-    prepare(root, manager=manager, ordered=True)
+    prepare(root, manager=manager)
     path = root / "configuration.sqlite3"
     layouts = read_layouts(path)
     assert len(layouts) == 7
@@ -27,7 +27,7 @@ def test_ordered_world(tmp_path: Path, manager: bool) -> None:
         assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
         assert db.execute(
             "SELECT DISTINCT collector_id FROM task_collector WHERE enabled"
-        ).fetchall() == [("collector-reliable",)]
+        ).fetchall() == [("collector",)]
         if manager:
             assert dict(
                 db.execute(
@@ -58,7 +58,7 @@ def test_generator_speed_units(tmp_path: Path) -> None:
     from sink_service.application.delivery_point import target_value
 
     root = tmp_path / "speed"
-    prepare(root, manager=False, ordered=True)
+    prepare(root, manager=False)
     with closing(sqlite3.connect(root / "configuration.sqlite3")) as db:
         rows = db.execute(
             """SELECT protocol,raw_unit FROM pt_point WHERE name='generator_speed'"""
@@ -93,7 +93,7 @@ def test_internal_mode_binding(tmp_path: Path, kind: str) -> None:
     from energy_manager.infrastructure.config.runtime_config import prepare_runtime
 
     root = tmp_path / "frequency"
-    prepare(root, manager=True, ordered=True, internal=kind)
+    prepare(root, manager=True, internal=kind)
     raw = ConfigurationReader(root / "configuration.sqlite3").get_runtime_config(
         pb.SERVICE_ENERGY_MANAGER, "energy-manager-main"
     )

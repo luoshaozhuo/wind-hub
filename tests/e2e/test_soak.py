@@ -67,7 +67,7 @@ def test_real_30_device_ten_hz_soak_with_all_outlets_and_resource_bounds(
     source = manifest["generator"]
     monitored = settings["monitored_services"]
     assert isinstance(monitored, list) and {
-        "collector-reliable",
+        "collector",
         "sink",
         "storage",
         "gateway_g2",

@@ -312,7 +312,7 @@ def _fleet(db: sqlite3.Connection, count: int) -> None:
     # Higher fanout is explicitly test-only. Production limits stay untouched.
     db.execute(
         "UPDATE task_collector SET interval_ms=100 "
-        "WHERE collector_id IN ('collector-realtime','collector-reliable') "
+        "WHERE collector_id IN ('collector','collector') "
         "AND device_group=?",
         (_GROUP,),
     )
@@ -324,7 +324,7 @@ def _fleet(db: sqlite3.Connection, count: int) -> None:
     db.execute(
         "UPDATE serv_collector SET max_samples_per_batch=1000, "
         "max_batch_bytes=MAX(max_batch_bytes, 1048576), max_workers=64 "
-        "WHERE id IN ('collector-realtime','collector-reliable')"
+        "WHERE id IN ('collector','collector')"
     )
     db.execute("UPDATE serv_gateway SET max_active_rpcs=256 WHERE id='gateway-g2'")
     if (

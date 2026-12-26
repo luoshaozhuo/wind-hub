@@ -24,7 +24,7 @@ it('joins grouped preview pages and exports original rows only for the confirmed
     expect(result.series.map((g) => g.rows.length)).toEqual([240, 240, 240, 240])
     expect(result.rowCount).toBe(2400)
     expect(result.complete).toBe(true)
-    const url = 'http://wind-hub-mock.test/api/v1/'
+    const url = 'http://wind-hub-mock.test/api/'
     const request = (snapshot: string) =>
       fetch(url + 'exports', {
         method: 'POST',

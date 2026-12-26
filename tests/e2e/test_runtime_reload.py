@@ -1,6 +1,6 @@
 """Cross-module explicit reload: real Configuration -> real business CommonService.
 
-A real Configuration gRPC service over a Schema 2.4.0 seed copy, the real
+A real Configuration gRPC service over a native seed copy, the real
 ``get_runtime_config`` fetch, the real ``collector_plan`` conversion, the real
 ``RuntimeReloadManager`` lifecycle and the real ``CollectorCommonService``
 gRPC surface. The reload contract is judged from the business service's
@@ -56,7 +56,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SEED = ROOT / "deploy" / "windhub_configuration.sqlite3"
 REHEARSE = ROOT / "scripts" / "rehearse_configuration_schema.py"
 ADMIN_TOKEN = "e2e-reload-admin-token-0123456789abcdef"
-SERVICE = "collector-reliable"
+SERVICE = "collector"
 
 
 class _StubWorker:
@@ -84,7 +84,7 @@ class _StubTelemetry:
     pass
 
 
-def _migrated_seed(tmp_path: Path) -> Path:
+def _isolated_seed(tmp_path: Path) -> Path:
     seed = tmp_path / "seed_2_1_0.sqlite3"
     result = subprocess.run(
         [sys.executable, str(REHEARSE), "--source", str(SEED), "--output", str(seed)],
@@ -94,17 +94,13 @@ def _migrated_seed(tmp_path: Path) -> Path:
         timeout=60,
     )
     assert result.returncode == 0, result.stderr
-    from scripts.deployment.compile_tasks import compile_copy
-
-    ordered = tmp_path / "seed-2.4.sqlite3"
-    compile_copy(seed, ordered)
-    return ordered
+    return seed
 
 
 @asynccontextmanager
 async def _stack(tmp_path: Path) -> AsyncIterator[dict[str, Any]]:
     """Real Configuration gRPC plus a real Collector Common service."""
-    seed = _migrated_seed(tmp_path)
+    seed = _isolated_seed(tmp_path)
     config_server = grpc.aio.server()
     owner = ConfigurationRpcService(seed, ADMIN_TOKEN)
     config_rpc.add_ConfigurationServiceServicer_to_server(owner, config_server)

@@ -7,7 +7,7 @@ import { useAccountPreview } from '../src/stores/accountPreview'
 
 it('审计导出按当前授权和已选记录生成，禁止重放扩展范围、跨会话下载和超期读取', async () => {
   setActivePinia(createPinia())
-  const root = 'http://mock/api/v1/audit'
+  const root = 'http://mock/api/audit'
   const read = (url: string) => getResponse(auditHandlers, new Request(url))
   const page = await (await read(root + '?page_size=1'))!.json()
   expect(page.items).toHaveLength(1)

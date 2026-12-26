@@ -107,7 +107,7 @@ def _database(
         scenario["description"] += " (steady 10 m/s)"
 
     # 实时和可靠链按同一物理周期取样，不用抽稀后的样本作持久化分母。
-    for collector in ("collector-realtime", "collector-reliable"):
+    for collector in ("collector", "collector"):
         changed = db.execute(
             "UPDATE task_collector SET interval_ms=? WHERE collector_id=? AND enabled=1 "
             "AND device_group='simulation' AND point_group='all'",

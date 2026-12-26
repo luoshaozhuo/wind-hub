@@ -39,7 +39,7 @@ def test_evaluator_discovery_and_replay_lookup(monkeypatch: pytest.MonkeyPatch) 
         server.add_generic_rpc_handlers(
             (
                 grpc.method_handlers_generic_handler(
-                    "windhub.energy_evaluator.v1.EnergyEvaluatorService",
+                    "windhub.energy_evaluator.EnergyEvaluatorService",
                     {
                         "GetOperation": grpc.unary_unary_rpc_method_handler(
                             lookup,
@@ -72,7 +72,7 @@ def test_evaluator_discovery_and_replay_lookup(monkeypatch: pytest.MonkeyPatch) 
             methods = json.loads(result.stdout)["methods"]
             assert len(methods) == 19
             assert [m["method"] for m in methods if m["advertised"]] == [
-                "windhub.energy_evaluator.v1.EnergyEvaluatorService/GetOperation"
+                "windhub.energy_evaluator.EnergyEvaluatorService/GetOperation"
             ]
             result = runner.invoke(
                 app,

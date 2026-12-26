@@ -15,7 +15,7 @@ it('授权校验主体、风场、版本与核对单，拒绝自行提权和过�
   const send = (path: string, body: unknown, method = 'POST') =>
     getResponse(
       grantHandlers,
-      new Request('http://mock/api/v1/' + path, {
+      new Request('http://mock/api/' + path, {
         method,
         headers: {
           ...sessionHeaders(),

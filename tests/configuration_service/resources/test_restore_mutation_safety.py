@@ -1,6 +1,6 @@
 """本轮整改专项：Restore 回退安全、非有限 REAL 拒绝、类型化过滤游标（§五.A/C/D）。
 
-全部在隔离 Schema 2.3.0 副本上执行；标准 Seed 与生产库零接触。
+全部在隔离 native 副本上执行；标准 Seed 与生产库零接触。
 """
 
 from __future__ import annotations
@@ -25,12 +25,12 @@ def _chunks(transfer: DatabaseTransfer) -> list[pb.DatabaseChunk]:
     return list(transfer.export())
 
 
-def test_restore_rejected_stream_leaves_original_untouched(migrated_seed: Path) -> None:
-    transfer = DatabaseTransfer(migrated_seed, __import__("threading").RLock())
-    original = migrated_seed.read_bytes()
+def test_restore_rejected_stream_leaves_original_untouched(isolated_seed: Path) -> None:
+    transfer = DatabaseTransfer(isolated_seed, __import__("threading").RLock())
+    original = isolated_seed.read_bytes()
     with pytest.raises(ValueError):
         transfer.restore(iter([pb.DatabaseChunk(data=b"not a database stream")]))
-    assert migrated_seed.read_bytes() == original  # 非法流不得留下部分替换
+    assert isolated_seed.read_bytes() == original  # 非法流不得留下部分替换
 
     chunks = _chunks(transfer)
     bad_sha = list(chunks)
@@ -40,17 +40,17 @@ def test_restore_rejected_stream_leaves_original_untouched(migrated_seed: Path) 
     bad_sha[0] = header
     with pytest.raises(ValueError):
         transfer.restore(iter(bad_sha))  # SHA 不符拒绝
-    assert migrated_seed.read_bytes() == original
+    assert isolated_seed.read_bytes() == original
 
 
 def test_restore_post_replace_verification_failure_rolls_back(
-    migrated_seed: Path, monkeypatch: pytest.MonkeyPatch
+    isolated_seed: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """替换后验证失败必须真实回退旧库（§五.A 回退机制）。"""
-    transfer = DatabaseTransfer(migrated_seed, __import__("threading").RLock())
-    original = migrated_seed.read_bytes()
+    transfer = DatabaseTransfer(isolated_seed, __import__("threading").RLock())
+    original = isolated_seed.read_bytes()
     chunks = _chunks(transfer)
-    target = str(migrated_seed.resolve())
+    target = str(isolated_seed.resolve())
     real_check = backup_module._check_db
 
     def flaky_check(path: Path) -> str:
@@ -62,15 +62,15 @@ def test_restore_post_replace_verification_failure_rolls_back(
     with pytest.raises(ValueError, match="injected"):
         transfer.restore(iter(chunks))
     monkeypatch.undo()
-    assert migrated_seed.read_bytes() == original  # 旧库完整恢复，非不可识别状态
-    real_check(migrated_seed)  # 恢复后的库真实可用
+    assert isolated_seed.read_bytes() == original  # 旧库完整恢复，非不可识别状态
+    real_check(isolated_seed)  # 恢复后的库真实可用
 
 
 def test_restore_rollback_failure_reports_unavailable(
-    migrated_seed: Path, monkeypatch: pytest.MonkeyPatch
+    isolated_seed: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """回退本身失败时必须明确报错，不得假装原库有效。"""
-    transfer = DatabaseTransfer(migrated_seed, __import__("threading").RLock())
+    transfer = DatabaseTransfer(isolated_seed, __import__("threading").RLock())
     chunks = _chunks(transfer)
     real_check = backup_module._check_db
 
@@ -81,12 +81,12 @@ def test_restore_rollback_failure_reports_unavailable(
     with pytest.raises(ValueError, match="unavailable"):
         transfer.restore(iter(chunks))
     monkeypatch.undo()
-    real_check(migrated_seed)  # 至少库文件仍是可校验 SQLite（回退已尽力）
+    real_check(isolated_seed)  # 至少库文件仍是可校验 SQLite（回退已尽力）
 
 
-def test_restore_refuses_symlink_database(tmp_path: Path, migrated_seed: Path) -> None:
+def test_restore_refuses_symlink_database(tmp_path: Path, isolated_seed: Path) -> None:
     link = tmp_path / "link.sqlite3"
-    link.symlink_to(migrated_seed)
+    link.symlink_to(isolated_seed)
     transfer = DatabaseTransfer(link, __import__("threading").RLock())
     with pytest.raises(ValueError, match="symlink"):
         transfer.restore(iter(_chunks(transfer)))
@@ -94,7 +94,7 @@ def test_restore_refuses_symlink_database(tmp_path: Path, migrated_seed: Path) -
 
 
 def test_restore_refuses_wal_checkpoint_busy(
-    migrated_seed: Path, monkeypatch: pytest.MonkeyPatch
+    isolated_seed: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     class _Busy:
         def fetchone(self):
@@ -110,11 +110,11 @@ def test_restore_refuses_wal_checkpoint_busy(
         def close(self):
             return None
 
-    transfer = DatabaseTransfer(migrated_seed, __import__("threading").RLock())
+    transfer = DatabaseTransfer(isolated_seed, __import__("threading").RLock())
     chunks = _chunks(transfer)
-    original = migrated_seed.read_bytes()
+    original = isolated_seed.read_bytes()
     real_connect = backup_module.sqlite3.connect
-    target = str(migrated_seed.resolve())
+    target = str(isolated_seed.resolve())
 
     def busy_for_target(*args, **kwargs):
         if target in str(args[0]):
@@ -125,12 +125,12 @@ def test_restore_refuses_wal_checkpoint_busy(
     with pytest.raises(Exception, match="busy|WAL|checkpoint"):
         transfer.restore(iter(chunks))
     monkeypatch.undo()
-    assert migrated_seed.read_bytes() == original
+    assert isolated_seed.read_bytes() == original
 
 
-def test_nonfinite_real_mutation_rejected_atomically(migrated_seed: Path) -> None:
+def test_nonfinite_real_mutation_rejected_atomically(isolated_seed: Path) -> None:
     """NaN/Inf REAL 写入必须整笔拒绝（§五.C）。"""
-    writer = ConfigurationWriter(migrated_seed)
+    writer = ConfigurationWriter(isolated_seed)
 
     def request(value: float, request_id: str) -> pb.UpdateResourcesRequest:
         key = pb.ResourceKey(
@@ -220,7 +220,7 @@ def test_nonfinite_real_mutation_rejected_atomically(migrated_seed: Path) -> Non
     for index, bad in enumerate((math.nan, math.inf, -math.inf)):
         with pytest.raises(ValueError, match="finite"):
             writer.update(request(bad, f"nan-{index}"))
-    with sqlite3.connect(f"file:{migrated_seed}?mode=ro", uri=True) as check:
+    with sqlite3.connect(f"file:{isolated_seed}?mode=ro", uri=True) as check:
         assert (
             check.execute("SELECT COUNT(*) FROM serv_energy_manager WHERE id='em-nan'").fetchone()[
                 0
@@ -229,9 +229,9 @@ def test_nonfinite_real_mutation_rejected_atomically(migrated_seed: Path) -> Non
         )  # 整笔回滚，不残留
 
 
-def test_pagination_cursor_binds_typed_filter_values(migrated_seed: Path) -> None:
+def test_pagination_cursor_binds_typed_filter_values(isolated_seed: Path) -> None:
     """游标绑定过滤值的真实类型：1(int) 与 '1'(string) 不得互相顶用（§五.D）。"""
-    reader = ResourceReader(migrated_seed)
+    reader = ResourceReader(isolated_seed)
 
     def request(value: common.ScalarValue, token: str = "") -> pb.ListSourceResourcesRequest:
         return pb.ListSourceResourcesRequest(

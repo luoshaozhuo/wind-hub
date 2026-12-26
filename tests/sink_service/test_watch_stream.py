@@ -135,7 +135,7 @@ async def test_illegal_topic_or_filter_is_rejected() -> None:
             )
         assert wrong_topic.value.code() == grpc.StatusCode.INVALID_ARGUMENT
         filtered = common.WatchRequest(topic="service.status")
-        filtered.filter.type_url = "type.googleapis.com/windhub.common.v1.Empty"
+        filtered.filter.type_url = "type.googleapis.com/windhub.common.Empty"
         with pytest.raises(grpc.RpcError) as wrong_filter:
             await stream_first(stub.Watch(filtered, metadata=_metadata()))
         assert wrong_filter.value.code() == grpc.StatusCode.INVALID_ARGUMENT

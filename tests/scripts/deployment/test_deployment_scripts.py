@@ -56,7 +56,7 @@ def test_release_inputs_match_shipped_compose_and_configuration() -> None:
         "commander",
         "storage",
         "sink",
-        "collector-reliable",
+        "collector",
         "web-server",
     } <= set(document["services"])
     assert "configuration" in document["services"]["configuration"]["profiles"]
@@ -112,10 +112,10 @@ def test_release_does_not_embed_third_party_images_or_secrets() -> None:
     assert not any("secret" in name for name in module._FILES)
 
 
-def test_release_seed_is_migrated_on_private_copy_without_modifying_source(
+def test_release_seed_is_copied_without_modifying_source(
     tmp_path: Path,
 ) -> None:
-    """The release input must be Schema 2.5 with validated standard/DCEMS mappings."""
+    """The release input requires validated standard/DCEMS mappings."""
     import sqlite3
 
     source = DEPLOY / "windhub_configuration.sqlite3"
@@ -123,7 +123,7 @@ def test_release_seed_is_migrated_on_private_copy_without_modifying_source(
     output = tmp_path / "release-seed.sqlite3"
     _release_module()._prepare_release_seed(source, output)
     with sqlite3.connect(f"file:{output.resolve()}?mode=ro", uri=True) as db:
-        assert db.execute("SELECT version FROM meta_db_version").fetchall() == [("2.5.0",)]
+        assert db.execute("SELECT version FROM meta_db_version").fetchall() == [("wind-hub",)]
         assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []
         dg = db.execute(
@@ -149,7 +149,7 @@ def test_release_seed_is_migrated_on_private_copy_without_modifying_source(
             assert control["target"]["endpoint"] == f"{commander[0]}:{commander[1]}", task_id
         assert observed_tasks == expected_tasks
     assert hashlib.sha256(source.read_bytes()).hexdigest() == original_hash
-    assert hashlib.sha256(output.read_bytes()).hexdigest() != original_hash
+    assert hashlib.sha256(output.read_bytes()).hexdigest() == original_hash
 
 
 def test_release_seed_rejects_existing_destination_without_altering_it(
@@ -250,36 +250,19 @@ def test_d10_endpoint_alignment_rejects_non_commander_binding() -> None:
             _align_control_endpoints(db)
 
 
-def test_release_builder_upgrades_only_private_legacy_copy(tmp_path: Path) -> None:
-    """从现行 Seed 构造旧版表集合，保留旧版离线升级路径的实际覆盖。"""
-    source = tmp_path / "legacy.sqlite3"
+def test_release_builder_rejects_incompatible_seed(tmp_path: Path) -> None:
+    source = tmp_path / "invalid.sqlite3"
     source.write_bytes((DEPLOY / "windhub_configuration.sqlite3").read_bytes())
     with sqlite3.connect(source) as db:
-        for table in (
-            "task_evaluation",
-            "serv_evaluation_rule",
-            "serv_evaluation_basis",
-            "serv_energy_evaluator",
-            "serv_domain_policy",
-            "serv_energy_trial",
-        ):
-            db.execute(f"DROP VIEW {table}_view")
-            db.execute(f"DROP TABLE {table}")
-        ddl = db.execute("SELECT sql FROM sqlite_schema WHERE name='meta_db_version'").fetchone()[0]
         db.execute("DROP TABLE meta_db_version")
-        db.execute(ddl.replace("2.3.0", "2.1.0"))
-        db.execute("INSERT INTO meta_db_version VALUES ('2.1.0')")
+        db.execute("CREATE TABLE meta_db_version(version TEXT)")
+        db.execute("INSERT INTO meta_db_version VALUES ('unsupported')")
     before = source.read_bytes()
-    output = tmp_path / "upgraded.sqlite3"
-    _release_module()._prepare_release_seed(source, output)
+    output = tmp_path / "release.sqlite3"
+    with pytest.raises(ValueError, match="Schema"):
+        _release_module()._prepare_release_seed(source, output)
     assert source.read_bytes() == before
-    with sqlite3.connect(output) as db:
-        assert db.execute("SELECT version FROM meta_db_version").fetchall() == [("2.5.0",)]
-        assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
-        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
-        assert db.execute("SELECT count(*) FROM sqlite_schema WHERE type='trigger'").fetchone() == (
-            64,
-        )
+    assert not output.exists()
 
 
 def test_functional_overlays_only_extend_deployed_services() -> None:

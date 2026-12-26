@@ -36,7 +36,7 @@ def test_all_e2e_and_control_cases_have_real_test_entrypoints() -> None:
     assert len(E2E_COVERAGE) == 10
     assert len(CONTROL_COVERAGE) == 10
     manifest = _manifest()
-    assert manifest["configuration"]["schema_version"] == "2.5.0"
+    assert manifest["configuration"]["schema_version"] == "wind-hub"
     for name, path in E2E_COVERAGE.items():
         assert (HERE / path).is_file(), name
         if name <= "E2E-06":

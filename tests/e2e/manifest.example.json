@@ -83,7 +83,7 @@
   "configuration": {
     "endpoint": "127.0.0.1:PORT",
     "container": "test-owned-configuration",
-    "schema_version": "2.5.0",
+    "schema_version": "wind-hub",
     "token_env": "WIND_HUB_D12_CONFIGURATION_TOKEN",
     "expected_config_hash": "REPLACE_ACTUAL_GLOBAL_CONFIG_HASH"
   },
@@ -120,15 +120,15 @@
         "device_id": "WTG_SIM01",
         "point_id": "sim_active_power__wtg_sim",
         "business_point_id": "sim_active_power",
-        "key": "windhub:simulation:collector-reliable:WTG_SIM01:sim_active_power__wtg_sim",
+        "key": "windhub:simulation:collector:WTG_SIM01:sim_active_power__wtg_sim",
         "unit": "kW",
         "url_env": "WIND_HUB_D12_REDIS_URL",
         "tolerance_kw": "REPLACE_WITH_APPROVED_TOLERANCE"
       }
     },
-    "collector-reliable": {
+    "collector": {
       "endpoint": "127.0.0.1:PORT",
-      "container": "test-owned-collector-reliable",
+      "container": "test-owned-collector",
       "token_env": "WIND_HUB_D12_COLLECTOR_RELIABLE_TOKEN"
     },
     "storage": {
@@ -168,7 +168,7 @@
           "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
           "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
         },
-        "collector-reliable": {
+        "collector": {
           "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
           "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
         },
@@ -223,7 +223,7 @@
           "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
           "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
         },
-        "collector-reliable": {
+        "collector": {
           "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
           "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
         },
@@ -278,7 +278,7 @@
           "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
           "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
         },
-        "collector-reliable": {
+        "collector": {
           "max_cpu_percent": "REPLACE_APPROVED_CPU_PERCENT",
           "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
         },
@@ -1579,7 +1579,7 @@
     }
   },
   "reload_case": {
-    "business_service": "collector-reliable",
+    "business_service": "collector",
     "resource_type": "RESOURCE_TASK_COLLECTOR",
     "key_fields": {
       "id": "REPLACE_WITH_ISOLATED_COLLECTOR_TASK_ID"
@@ -1596,13 +1596,13 @@
     "min_persisted_fraction": "REPLACE_APPROVED_PERSISTENCE_FRACTION",
     "max_partition_lag": "REPLACE_APPROVED_MAX_PARTITION_LAG",
     "monitored_services": [
-      "collector-reliable",
+      "collector",
       "sink",
       "storage",
       "gateway_g2"
     ],
     "resource_bounds": {
-      "collector-reliable": {
+      "collector": {
         "max_cpu_percent": "REPLACE_APPROVED_MAX_CPU",
         "max_rss_mib": "REPLACE_APPROVED_RSS_MIB"
       },
@@ -1679,7 +1679,7 @@
         "gateway-g1": "test-manual-gateway-g1",
         "gateway-g2": "test-manual-gateway-g2",
         "data-generator": "test-manual-data-generator",
-        "collector-reliable": "test-manual-collector-reliable",
+        "collector": "test-manual-collector",
         "sink": "test-manual-sink"
       },
       "business_services": {
@@ -1703,7 +1703,7 @@
           "endpoint": "127.0.0.1:PORT",
           "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
         },
-        "collector-reliable": {
+        "collector": {
           "endpoint": "127.0.0.1:PORT",
           "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
         },
@@ -1788,7 +1788,7 @@
         "gateway-g1": "test-cli-gateway-g1",
         "gateway-g2": "test-cli-gateway-g2",
         "data-generator": "test-cli-data-generator",
-        "collector-reliable": "test-cli-collector-reliable",
+        "collector": "test-cli-collector",
         "sink": "test-cli-sink"
       },
       "business_services": {
@@ -1812,7 +1812,7 @@
           "endpoint": "127.0.0.1:PORT",
           "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
         },
-        "collector-reliable": {
+        "collector": {
           "endpoint": "127.0.0.1:PORT",
           "token_env": "WIND_HUB_D12_BUSINESS_TOKEN"
         },

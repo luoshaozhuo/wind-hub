@@ -20,7 +20,7 @@ const server = setupServer(...overviewHandlers, ...workbenchHandlers)
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterAll(() => server.close())
 function get(path = '') {
-  return fetch('http://wind-hub-mock.test/api/v1/admin/runtime/overview' + path)
+  return fetch('http://wind-hub-mock.test/api/admin/runtime/overview' + path)
 }
 async function operate(id: string, action: import('../src/domain/overview').Lifecycle) {
   const message = mockLifecycle(id, action)
@@ -34,7 +34,7 @@ describe('overview Mock API', () => {
     expect(host.managementReachability).toBe('reachable')
     expect(snapshot.hosts).toHaveLength(1)
     expect(new Set(snapshot.units.map((unit) => unit.hostId))).toEqual(new Set([host.id]))
-    expect(snapshot.units.find(({ id }) => id === 'collector')?.hostname).toBe('collector-reliable')
+    expect(snapshot.units.find(({ id }) => id === 'collector')?.hostname).toBe('collector')
     const disconnected = {
       ...snapshot,
       hosts: [{ ...host, managementReachability: 'unreachable' as const }],
@@ -141,12 +141,12 @@ describe('overview Mock API', () => {
     expect(afterStop.units.find(({ id }) => id === 'sink')?.runtime).toBe('stopped')
     expect(afterStop.edges.find(({ id }) => id === 'nats-sink')?.state).toBe('not-checked')
     expect((await operate('sink', 'stop')).status).toBe(409)
-    const admin = await fetch('http://wind-hub-mock.test/api/v1/admin/runtime/admin')
+    const admin = await fetch('http://wind-hub-mock.test/api/admin/runtime/admin')
     const adminState = await admin.json()
     expect(adminState.modules.find((row: { id: string }) => row.id === 'sink')?.state).toBe(
       'stopped',
     )
-    const reload = await fetch('http://wind-hub-mock.test/api/v1/admin/runtime/admin', {
+    const reload = await fetch('http://wind-hub-mock.test/api/admin/runtime/admin', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: 'sink', action: 'reload' }),

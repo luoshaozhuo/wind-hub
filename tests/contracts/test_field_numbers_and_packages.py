@@ -131,16 +131,16 @@ def test_snapshot_contract_retired_from_common() -> None:
 
 def test_all_package_versions() -> None:
     assert {file_desc.package for file_desc in ALL_FILES} == {
-        "windhub.common.v1",
-        "windhub.configuration.v1",
-        "windhub.energy_manager.v1",
-        "windhub.energy_evaluator.v1",
-        "windhub.storage.v2",
-        "windhub.collector.v1",
-        "windhub.commander.v1",
-        "windhub.sink.v1",
-        "windhub.gateway.v1",
-        "windhub.data_generator.v1",
+        "windhub.common",
+        "windhub.configuration",
+        "windhub.energy_manager",
+        "windhub.energy_evaluator",
+        "windhub.storage",
+        "windhub.collector",
+        "windhub.commander",
+        "windhub.sink",
+        "windhub.gateway",
+        "windhub.data_generator",
     }
 
 
@@ -174,9 +174,10 @@ def test_no_fault_injection_rpcs_or_messages() -> None:
 
 
 def test_no_retired_packages_or_services() -> None:
-    retired_packages = ("windhub.collector.v2", "windhub.sink.v0", "windhub.gateway.v0")
     for file_desc in ALL_FILES:
-        assert file_desc.package not in retired_packages
+        assert not any(
+            part.startswith("v") and part[1:].isdigit() for part in file_desc.package.split(".")
+        )
         service_names = set(file_desc.services_by_name)
         assert service_names.isdisjoint(
             {
@@ -193,4 +194,4 @@ def test_no_google_empty_substitute() -> None:
     get_info = common_pb2.DESCRIPTOR.services_by_name["CommonService"].methods_by_name[
         "GetServiceInfo"
     ]
-    assert get_info.input_type.full_name == "windhub.common.v1.Empty"
+    assert get_info.input_type.full_name == "windhub.common.Empty"

@@ -49,8 +49,8 @@ def _insert(db: sqlite3.Connection, p: pb.DomainPolicy) -> None:
     )
 
 
-def test_projection_and_rejected_revision(migrated_seed: Path) -> None:
-    with closing(sqlite3.connect(migrated_seed)) as db:
+def test_projection_and_rejected_revision(isolated_seed: Path) -> None:
+    with closing(sqlite3.connect(isolated_seed)) as db:
         db.row_factory = sqlite3.Row
         resource = _policy("r", "resource")
         resource.resource_spec.CopyFrom(
@@ -87,12 +87,12 @@ def test_projection_and_rejected_revision(migrated_seed: Path) -> None:
             deterministic=True
         )
         with pytest.raises(ValueError, match="new revision"):
-            ConfigurationWriter(migrated_seed).update(request)
+            ConfigurationWriter(isolated_seed).update(request)
         assert validate_policies(db)["r"].resource_spec.rate_limit == 5
 
 
-def test_reference_cycle_and_noncanonical_payload(migrated_seed: Path) -> None:
-    with closing(sqlite3.connect(migrated_seed)) as db:
+def test_reference_cycle_and_noncanonical_payload(isolated_seed: Path) -> None:
+    with closing(sqlite3.connect(isolated_seed)) as db:
         db.row_factory = sqlite3.Row
         for name, dep in (("one", "two"), ("two", "one")):
             p = _policy(name, "signal")
@@ -109,8 +109,8 @@ def test_reference_cycle_and_noncanonical_payload(migrated_seed: Path) -> None:
             validate_policies(db)
 
 
-def test_intervals_and_scope(migrated_seed: Path) -> None:
-    with closing(sqlite3.connect(migrated_seed)) as db:
+def test_intervals_and_scope(isolated_seed: Path) -> None:
+    with closing(sqlite3.connect(isolated_seed)) as db:
         db.row_factory = sqlite3.Row
         p = _policy("a", "parameter")
         p.parameter_spec.CopyFrom(pb.ParameterSpec(value=1, minimum=0, maximum=2, unit="kilowatt"))

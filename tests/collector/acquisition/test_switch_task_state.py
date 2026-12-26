@@ -108,9 +108,7 @@ class RecordingPublisher:
         self.batches.append((device_id, point_table_id, tuple(s.point_id for s in samples)))
 
 
-def _table(
-    point_ids: tuple[str, ...] = ("p1",), *, table_id: str = "pt_component_v1"
-) -> PointTable:
+def _table(point_ids: tuple[str, ...] = ("p1",), *, table_id: str = "pt_component") -> PointTable:
     return PointTable(
         point_table_id=table_id,
         protocol=Protocol(name="modbus"),
@@ -129,7 +127,7 @@ def _table(
 def _device(name: str = "device_farm-a_1") -> Device:
     return Device(
         device_id=DeviceId(name),
-        device_model_id="model_component_v1",
+        device_model_id="model_component",
         endpoint=ConnectionEndpoint(host="127.0.0.1", port=1502),
         device_group_ids=("group_farm-a",),
     )
@@ -155,7 +153,7 @@ def _plan(
                 device_type="device_type_component",
                 point_table_id=point_table_id or table.point_table_id,
                 task_id="task-component",
-                device_config_id="device_farm-a_v1.0.0",
+                device_config_id="device_farm-a.0.0",
             ),
         ),
         0.5,
@@ -308,7 +306,7 @@ async def test_switch_reuses_an_inflight_stop_instead_of_doubling_it() -> None:
                 device_type="device_type_component",
                 point_table_id=table.point_table_id,
                 task_id="task-component",
-                device_config_id="device_farm-a_v1.0.0",
+                device_config_id="device_farm-a.0.0",
             ),
             DevicePlan(
                 second,
@@ -319,7 +317,7 @@ async def test_switch_reuses_an_inflight_stop_instead_of_doubling_it() -> None:
                 device_type="device_type_component",
                 point_table_id=table.point_table_id,
                 task_id="task-component",
-                device_config_id="device_farm-a_v1.0.0",
+                device_config_id="device_farm-a.0.0",
             ),
         ),
         0.5,

@@ -289,23 +289,21 @@ def test_cross_proto_references_resolve_to_common_messages() -> None:
 
     assert (
         message_full_name(collector_pb2, "ListPointsResponse", "points")
-        == "windhub.common.v1.PointMetadata"
+        == "windhub.common.PointMetadata"
     )
     assert (
-        message_full_name(collector_pb2, "ReadPointsResponse", "samples")
-        == "windhub.common.v1.Sample"
+        message_full_name(collector_pb2, "ReadPointsResponse", "samples") == "windhub.common.Sample"
     )
     assert (
         message_full_name(commander_pb2, "ListPointsResponse", "points")
-        == "windhub.common.v1.PointMetadata"
+        == "windhub.common.PointMetadata"
     )
     assert (
         message_full_name(industrial_gateway_pb2, "ReadVariablesResponse", "values")
-        == "windhub.common.v1.Sample"
+        == "windhub.common.Sample"
     )
     assert (
-        message_full_name(sink_service_pb2, "Delivery", "config")
-        == "windhub.common.v1.AddressField"
+        message_full_name(sink_service_pb2, "Delivery", "config") == "windhub.common.AddressField"
     )
 
 
@@ -418,7 +416,7 @@ def test_gateway_update_variables_field_numbers_and_types_frozen() -> None:
 
     assert fields("VariableUpdate") == [
         (1, "variable_id", proto.TYPE_STRING, "singular", None),
-        (2, "value", proto.TYPE_MESSAGE, "singular", "windhub.common.v1.ScalarValue"),
+        (2, "value", proto.TYPE_MESSAGE, "singular", "windhub.common.ScalarValue"),
     ]
     assert fields("UpdateVariablesRequest") == [
         (1, "gateway_id", proto.TYPE_STRING, "singular", None),
@@ -427,7 +425,7 @@ def test_gateway_update_variables_field_numbers_and_types_frozen() -> None:
             "values",
             proto.TYPE_MESSAGE,
             "repeated",
-            "windhub.gateway.v1.VariableUpdate",
+            "windhub.gateway.VariableUpdate",
         ),
         (3, "lease_token", proto.TYPE_STRING, "singular", None),
     ]
@@ -457,7 +455,7 @@ def test_gateway_update_variables_field_numbers_and_types_frozen() -> None:
             "results",
             proto.TYPE_MESSAGE,
             "repeated",
-            "windhub.gateway.v1.VariableUpdateResult",
+            "windhub.gateway.VariableUpdateResult",
         ),
     ]
 

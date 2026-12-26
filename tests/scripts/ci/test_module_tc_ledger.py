@@ -390,7 +390,7 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "::test_filtered_pages_do_not_skip_first_qualifying_lookahead",
             "tests/storage_service/queries/test_wide_export.py"
             "::test_grouped_export_quota_failure_cannot_publish_partial_artifact",
-            "tests/storage_service/ingestion/test_no_legacy_history_paths.py"
+            "tests/storage_service/ingestion/test_history_boundaries.py"
             "::test_servicer_exposes_grouped_samples_and_no_legacy_point_query",
         ),
         "STO-TC-005-01": (
@@ -685,7 +685,7 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "::test_registration_exposes_all_nine_common_rpcs[collector]",
             "tests/contracts/test_service_matrix.py::test_rpc_total_is_92",
             "tests/contracts/test_service_matrix.py"
-            "::test_rpc_name_io_types_and_streaming[windhub.common.v1.CommonService.GetMetrics]",
+            "::test_rpc_name_io_types_and_streaming[windhub.common.CommonService.GetMetrics]",
             "tests/contracts/test_message_semantics.py"
             "::test_diagnose_response_expresses_stage_evidence_time_source_limits",
         ),
@@ -917,7 +917,7 @@ MODULE_TC_FILES: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/storage_service/queries/test_wide_query_service.py",
             "tests/storage_service/quality/test_wide_quality_filter.py",
             "tests/storage_service/queries/test_wide_export.py",
-            "tests/storage_service/ingestion/test_no_legacy_history_paths.py",
+            "tests/storage_service/ingestion/test_history_boundaries.py",
         ),
         "STO-TC-005-01": (
             "tests/storage_service/ingestion/test_missing_wide_table_real.py",

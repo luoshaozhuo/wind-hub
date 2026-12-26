@@ -87,14 +87,14 @@ async def test_configuration_recovery_serves_pinned_hash_until_sigterm(
     from contracts import configuration_pb2 as cfg
     from tests.cross_module.configuration_runtime.test_xmod_tc_002_configuration_reload import (
         SERVICE,
-        _migrated_seed,
+        _isolated_seed,
     )
     from tests.sink_service.test_realtime_real_link import _config
     from tests.support.process import free_port
 
     business_port = free_port()
     if module == "collector":
-        response = ConfigurationReader(_migrated_seed(tmp_path)).get_runtime_config(
+        response = ConfigurationReader(_isolated_seed(tmp_path)).get_runtime_config(
             cfg.SERVICE_COLLECTOR, SERVICE
         )
         dto = response.collector

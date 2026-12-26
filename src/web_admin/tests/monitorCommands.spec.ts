@@ -13,7 +13,7 @@ it('核对绑定设备、动作和版本，协议成功不推断独立反馈', a
     async (farm) => (farm === 'sample' ? state : undefined),
     () => 'published',
   )
-  const root = 'http://mock/api/v1/'
+  const root = 'http://mock/api/'
   const send = (path: string, body?: unknown, key: string = crypto.randomUUID()) =>
     getResponse(
       handlers,

@@ -18,7 +18,7 @@ beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterAll(() => server.close())
 function request(endpoint: string, body?: unknown) {
   return fetch(
-    `http://wind-hub-mock.test/api/v1/${endpoint.startsWith('energy') ? endpoint : 'admin/runtime/' + endpoint}`,
+    `http://wind-hub-mock.test/api/${endpoint.startsWith('energy') ? endpoint : 'admin/runtime/' + endpoint}`,
     body === undefined
       ? undefined
       : {
@@ -74,7 +74,7 @@ describe('workbench Mock boundary', () => {
   async function control(op: EnergyOperation, farm = settingsSeed.site_id) {
     const intent = energyIntent(farm, op)
     const post = (path: string, data: unknown, key: string = crypto.randomUUID()) =>
-      fetch('http://wind-hub-mock.test/api/v1/' + path, {
+      fetch('http://wind-hub-mock.test/api/' + path, {
         method: 'POST',
         headers: {
           ...sessionHeaders(),
@@ -156,7 +156,7 @@ describe('workbench Mock boundary', () => {
       endTime: '2026-12-10T00:01:00Z',
     }
     const url =
-      'http://wind-hub-mock.test/api/v1/samples?' +
+      'http://wind-hub-mock.test/api/samples?' +
       new URLSearchParams({
         farm_id: settingsSeed.site_id,
         device_ids: filter.deviceId,

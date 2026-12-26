@@ -1,7 +1,7 @@
-"""EnergyManager typed DTO assembly and write-path validation over a migrated copy.
+"""EnergyManager typed DTO assembly and write-path validation over a verified copy.
 
 Reuses the shipped seed's real Farm/Device/PointTable identities on an isolated
-Schema 2.3.0 copy; the shipped seed is never modified.
+native copy; the shipped seed is never modified.
 """
 
 from __future__ import annotations
@@ -195,9 +195,9 @@ def _install_valid_service(db: sqlite3.Connection) -> None:
 
 
 @pytest.fixture
-def seeded_db(migrated_seed: Path, tmp_path: Path) -> Iterator[sqlite3.Connection]:
+def seeded_db(isolated_seed: Path, tmp_path: Path) -> Iterator[sqlite3.Connection]:
     database = tmp_path / "em.sqlite3"
-    database.write_bytes(migrated_seed.read_bytes())
+    database.write_bytes(isolated_seed.read_bytes())
     db = sqlite3.connect(database)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
@@ -342,10 +342,10 @@ def test_point_type_or_unit_mismatch_is_rejected(seeded_db: sqlite3.Connection) 
 
 
 def test_invalid_energy_manager_graph_rolls_back_the_whole_update(
-    migrated_seed: Path, tmp_path: Path
+    isolated_seed: Path, tmp_path: Path
 ) -> None:
     database = tmp_path / "writer.sqlite3"
-    database.write_bytes(migrated_seed.read_bytes())
+    database.write_bytes(isolated_seed.read_bytes())
     writer = ConfigurationWriter(database)
     from contracts import configuration_pb2 as pb
 

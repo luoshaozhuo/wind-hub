@@ -10,8 +10,8 @@ vi.mock('../src/native-config/database', () => ({
   taskBindings: async () => [
     {
       id: 'live',
-      service_id: 'collector-realtime',
-      hostname: 'collector-realtime',
+      service_id: 'collector',
+      hostname: 'collector',
       enabled: 1,
       effective_enabled: 1,
       farm_enabled: 1,
@@ -19,8 +19,8 @@ vi.mock('../src/native-config/database', () => ({
     },
     {
       id: 'history',
-      service_id: 'collector-reliable',
-      hostname: 'collector-reliable',
+      service_id: 'collector-other',
+      hostname: 'collector-other',
       enabled: 1,
       effective_enabled: 1,
       farm_enabled: 1,
@@ -29,12 +29,12 @@ vi.mock('../src/native-config/database', () => ({
   ],
 }))
 
-it('checks readiness again on both commands and isolates collector roles', async () => {
+it('checks readiness again on both commands and isolates different collection services', async () => {
   setActivePinia(createPinia())
   const unit = {
-    id: 'collector-realtime@server',
+    id: 'collector@server',
     hostId: 'server',
-    hostname: 'collector-realtime',
+    hostname: 'collector',
     runtime: 'running',
     health: { summary: 'STARTING', checks: [] },
   }
@@ -43,10 +43,10 @@ it('checks readiness again on both commands and isolates collector roles', async
       ({
         units: [unit],
         checks: { server: { status: 'ready' } },
-        compose: { doc: { services: { 'collector-realtime': {} } } },
+        compose: { doc: { services: { 'collector': {} } } },
       }) as unknown as DeploymentSnapshot,
   )
-  const base = 'http://mock/api/v1/'
+  const base = 'http://mock/api/'
   const path = 'admin/runtime/tasks?farm=test&table=task_collector&hash=working'
   const post = (url: string, body: unknown, key: string = crypto.randomUUID()) =>
     getResponse(
@@ -79,7 +79,7 @@ it('checks readiness again on both commands and isolates collector roles', async
   const payload = { ...input, confirmation_id: check.confirmation_id }
   const accepted = await post(path, payload, 'start1')
   expect(accepted?.status).toBe(202)
-  expect(accepted?.headers.get('Location')).toBe('/api/v1/operations/start1')
+  expect(accepted?.headers.get('Location')).toBe('/api/operations/start1')
   expect((await post(path, payload, 'start1'))?.status).toBe(202)
   expect((await post(path, { ...payload, action: 'stop' }, 'start1'))?.status).toBe(409)
   expect(await (await read('operations/start1'))!.json()).toMatchObject({ state: 'SUCCEEDED' })

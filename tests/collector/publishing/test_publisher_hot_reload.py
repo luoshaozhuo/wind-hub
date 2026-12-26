@@ -145,8 +145,10 @@ async def test_sample_limit_change_takes_effect_on_new_batches() -> None:
             max_batch_bytes=1_048_576,
             enqueue_timeout_s=5.0,
         )
-        await _publish(realtime, ("a", "b", "c"))
-        assert [len(batch.samples) for batch in realtime._queue.pending()] == [2, 1]
+        with pytest.raises(ValueError, match="max_samples"):
+            await _publish(realtime, ("a", "b", "c"))
+        await _publish(realtime, ("a", "b"))
+        assert [len(batch.samples) for batch in realtime._queue.pending()] == [2]
     finally:
         await realtime.stop()
 
@@ -197,7 +199,7 @@ async def test_shrink_preserves_latest_full_cycle_and_rejects_after_close() -> N
     )
     await _publish(publisher, ("third", "fourth"))
     assert publisher.dropped == 1
-    assert [item.point_id for item in publisher._queue.pending()[0].samples] == ["third", "fourth"]
+    assert [item.point_id for item in publisher._queue.pending()[0].samples] == ["fourth", "third"]
     await publisher.stop()
     with pytest.raises(RuntimeError, match="stopping"):
         await _publish(publisher, ("first",))

@@ -48,7 +48,7 @@ from storage_service.infrastructure.instance_recovery_preflight import (
 from tests.fixtures.services import r5_stack
 from tests.fixtures.services.r5_stack import R5Stack
 from tests.storage_service.config_factory import build_storage_config
-from tests.support.kafka_wire_v3 import build_record, encode_record, point_entry
+from tests.support.kafka_wire import build_record, encode_record, point_entry
 
 pytestmark = [
     pytest.mark.module,

@@ -32,11 +32,11 @@ from collector.infrastructure.adapters.inbound.grpc.service import (
 )
 from collector.infrastructure.adapters.outbound.publisher import CollectorPublisher
 from collector.infrastructure.runtime_config import collector_plan
+from contracts import acquisition_frame as frame
 from contracts import collector_pb2 as col
 from contracts import collector_pb2_grpc, common_pb2_grpc
 from contracts import common_pb2 as common
 from contracts import configuration_pb2 as pb
-from contracts.sample_batch import SampleBatch
 from core.application import ConnectionHealth, ProtocolPort, ProtocolSample, WatchdogUseCase
 from core.configuration.semantic_identity import device_config_identity, point_table_identity
 from core.domain import ConnectionEndpoint, Device, DeviceId, Point, PointAccess, PointTable
@@ -127,11 +127,11 @@ async def test_point_table_change_is_applied_against_a_real_modbus_peer(
     modbus_server: ModbusMockServer,
 ) -> None:
     """A real protocol session is rebuilt and publishes under the new identity."""
-    old_table = _table(_point("speed", 100), _point("power", 102), table_id="pt_old_table_v1")
-    new_table = _table(_point("speed", 100), table_id="pt_new_table_v1")
+    old_table = _table(_point("speed", 100), _point("power", 102), table_id="pt_old_table")
+    new_table = _table(_point("speed", 100), table_id="pt_new_table")
     device = Device(
         device_id=DeviceId("device_farm-a_1"),
-        device_model_id="model_component_v1",
+        device_model_id="model_component",
         endpoint=ConnectionEndpoint(host="127.0.0.1", port=modbus_server.port),
         device_group_ids=("group_farm-a",),
     )
@@ -162,7 +162,7 @@ async def test_point_table_change_is_applied_against_a_real_modbus_peer(
                     device_type="device_type_component",
                     point_table_id=table.point_table_id,
                     task_id="task-component",
-                    device_config_id="device_farm-a_v1.0.0",
+                    device_config_id="device_farm-a.0.0",
                 ),
             ),
             2.0,
@@ -174,23 +174,23 @@ async def test_point_table_change_is_applied_against_a_real_modbus_peer(
     try:
         key = (str(device.device_id), "task-component")
         await _wait_until(lambda: bool(publisher.batches))
-        assert publisher.batches[-1][0] == "pt_old_table_v1"
+        assert publisher.batches[-1][0] == "pt_old_table"
         first = drivers[0]
 
         # UC-02-S03: a PointTable change must come back APPLIED.
         await runtime.switch_task_state(_plan(new_table), revision="r2")
 
-        assert runtime.workers[key].plan.point_table_id == "pt_new_table_v1"
+        assert runtime.workers[key].plan.point_table_id == "pt_new_table"
         assert len(drivers) == 2
         assert not first.is_open()
         await _wait_until(
-            lambda: any(identity == "pt_new_table_v1" for identity, _ in publisher.batches)
+            lambda: any(identity == "pt_new_table" for identity, _ in publisher.batches)
         )
         assert all(identity == str(device.device_id) for _, identity in publisher.batches)
         words = await modbus_server.read_holding(1, 100, 4)
         for table_id, ids in (
-            ("pt_old_table_v1", ("speed", "power")),
-            ("pt_new_table_v1", ("speed",)),
+            ("pt_old_table", ("speed", "power")),
+            ("pt_new_table", ("speed",)),
         ):
             samples = publisher.samples[table_id]
             assert tuple(item.point_id for item in samples) == ids
@@ -204,8 +204,8 @@ async def test_point_table_change_is_applied_against_a_real_modbus_peer(
         assert modbus_server.write_count == 0
         # Every batch is bound to exactly one point table identity.
         assert {identity for identity, _ in publisher.batches} == {
-            "pt_old_table_v1",
-            "pt_new_table_v1",
+            "pt_old_table",
+            "pt_new_table",
         }
     finally:
         await runtime.stop()
@@ -216,10 +216,10 @@ async def test_unchanged_plan_keeps_the_live_real_session(
     modbus_server: ModbusMockServer,
 ) -> None:
     """An APPLIED reload of an identical plan must not rebuild the protocol session."""
-    table = _table(_point("speed", 100), table_id="pt_stable_v1")
+    table = _table(_point("speed", 100), table_id="pt_stable")
     device = Device(
         device_id=DeviceId("device_farm-a_1"),
-        device_model_id="model_component_v1",
+        device_model_id="model_component",
         endpoint=ConnectionEndpoint(host="127.0.0.1", port=modbus_server.port),
         device_group_ids=("group_farm-a",),
     )
@@ -248,7 +248,7 @@ async def test_unchanged_plan_keeps_the_live_real_session(
                 device_type="device_type_component",
                 point_table_id=table.point_table_id,
                 task_id="task-component",
-                device_config_id="device_farm-a_v1.0.0",
+                device_config_id="device_farm-a.0.0",
             ),
         ),
         2.0,
@@ -274,7 +274,7 @@ async def test_unchanged_plan_keeps_the_live_real_session(
 async def test_watchdog_reconnect_preserves_modbus_read_plan(
     modbus_server: ModbusMockServer, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    table = _table(_point("speed", 100), table_id="pt_watchdog_v1")
+    table = _table(_point("speed", 100), table_id="pt_watchdog")
     driver = ModbusDriver(ConnectionEndpoint("127.0.0.1", modbus_server.port), table, {})
 
     async def health() -> ConnectionHealth:
@@ -325,7 +325,7 @@ def _wire_plan(port: int):
         "shutdown_timeout_s",
     ):
         fields.add(column=column).value.double_value = 3.0
-    table = config.point_tables.add(table_name="pt_registers_v1", protocol="modbus")
+    table = config.point_tables.add(table_name="pt_registers", protocol="modbus")
     for name, address in (("speed", 100), ("power", 102)):
         point = table.points.add(
             point_name=name,
@@ -346,7 +346,7 @@ def _wire_plan(port: int):
         device_id="device-proof",
         farm_id=config.farm.farm_id,
         group="group-proof",
-        model_id="model_component_v1",
+        model_id="model_component",
         protocol=table.protocol,
         ip="127.0.0.1",
         port=port,
@@ -389,19 +389,31 @@ async def test_real_modbus_registers_match_nats_sample_batch(
     runtime = CollectorAcquisition(factory, publisher)
     client = await nats.connect(servers=[nats_service])
     try:
-        subject = "wh.rt.batch.farm-proof.collector-proof.device-proof"
+        subject = "wh.hist.batch.farm-proof.collector-proof.task-proof.device-proof"
         subscription = await client.subscribe(subject)
         await client.flush()
         await runtime.start(collector_plan(response), revision="r1")
         try:
             message = await subscription.next_msg(timeout=10)
-            batch = SampleBatch.decode(message.data, "realtime", subject=subject)
+            batch = frame.decode(
+                subject,
+                message.data,
+                frame.Layout(
+                    "turbine",
+                    device_config_identity(device, table),
+                    point_table_identity(table),
+                    ("power", "speed"),
+                ),
+                mode="realtime",
+                max_samples=500,
+                max_bytes=1048576,
+            )
             assert batch.point_table_id == point_table_identity(table)
             assert batch.device_config_id == device_config_identity(device, table)
             assert batch.task_id == task.id and batch.device_id == device.device_id
-            assert [item.point_id for item in batch.samples] == ["speed", "power"]
+            assert [item.point_id for item in batch.samples] == ["power", "speed"]
             words = await modbus_server.read_holding(1, 100, 4)
-            for index, sample in enumerate(batch.samples):
+            for index, sample in enumerate(reversed(batch.samples)):
                 payload = struct.pack(">HH", *words[2 * index : 2 * index + 2])
                 assert sample.raw_payload_hex == payload.hex()
                 assert sample.value == pytest.approx(struct.unpack(">f", payload)[0])
@@ -571,7 +583,7 @@ async def test_sigterm_drains_admitted_modbus_cycle(modbus_server, nats_service)
     args = (modbus_server.port, nats_service, child)
     proc = context.Process(target=_collector_process, args=args)
     client = await nats.connect(servers=[nats_service])
-    subject = "wh.rt.batch.farm-proof.collector-proof.device-proof"
+    subject = "wh.hist.batch.farm-proof.collector-proof.task-proof.device-proof"
     try:
         subscription = await client.subscribe(subject)
         await client.flush()
@@ -582,9 +594,22 @@ async def test_sigterm_drains_admitted_modbus_cycle(modbus_server, nats_service)
         assert subscription.pending_msgs == 0
         proc.terminate()
         msg = await subscription.next_msg(timeout=8)
-        batch = SampleBatch.decode(msg.data, "realtime", subject=subject)
+        _, _, table, device, _, _ = _wire_plan(modbus_server.port)
+        batch = frame.decode(
+            subject,
+            msg.data,
+            frame.Layout(
+                "turbine",
+                device_config_identity(device, table),
+                point_table_identity(table),
+                ("power", "speed"),
+            ),
+            mode="realtime",
+            max_samples=500,
+            max_bytes=1048576,
+        )
         assert batch.batch_id == batch_id
-        assert [item.point_id for item in batch.samples] == ["speed", "power"]
+        assert [item.point_id for item in batch.samples] == ["power", "speed"]
         assert await asyncio.to_thread(parent.poll, 10)
         assert parent.recv() == (1, 2, 0)
         await asyncio.to_thread(proc.join, 10)

@@ -29,7 +29,7 @@ def _filter(limit: int = 2) -> WideHistoryFilter:
     return WideHistoryFilter(
         wind_farm_id="farm",
         device_id="wtg001",
-        device_config_id="device_wtg_v1.0.0",
+        device_config_id="device_wtg.0.0",
         data_level=WideDataLevel.PROTOCOL,
         start_time_us=1,
         end_time_us=1000,

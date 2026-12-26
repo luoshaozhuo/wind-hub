@@ -36,9 +36,9 @@ def _reference(db: sqlite3.Connection) -> str:
     names = sorted(
         name[5:].lower() + "_view" for name, code in pb.ViewType.items() if 1 <= code <= 28
     )
-    assert len(names) == 28  # 发行库 2.3.0 的正式业务视图。
-    document = bytearray(_frame(b"windhub.configuration.views.v1"))
-    for name in names:
+    assert len(names) == 28  # 发行库 wind-hub 的正式业务视图。
+    document = bytearray(_frame(b"windhub.configuration.views"))
+    for name in [*names, "dev_group_member"]:
         columns = db.execute(f'PRAGMA table_info("{name}")').fetchall()
         assert columns
         document.extend(_frame(name.encode()))
@@ -57,12 +57,12 @@ def _reference(db: sqlite3.Connection) -> str:
 
 
 def test_concurrent_commit_does_not_mix_view_hash_and_runtime_dto(
-    migrated_seed: Path, monkeypatch: pytest.MonkeyPatch
+    isolated_seed: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    service = "collector-realtime"
-    reader = sqlite_repository.ConfigurationReader(migrated_seed)
+    service = "collector"
+    reader = sqlite_repository.ConfigurationReader(isolated_seed)
     original = global_config_hash
-    with closing(sqlite3.connect(migrated_seed)) as writer:
+    with closing(sqlite3.connect(isolated_seed)) as writer:
         assert writer.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal"
         before = _reference(writer)
         port = writer.execute("SELECT port FROM serv_collector WHERE id=?", (service,)).fetchone()[

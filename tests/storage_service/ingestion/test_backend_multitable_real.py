@@ -35,7 +35,7 @@ from storage_service.infrastructure.adapters.outbound.metadata_store import Meta
 from storage_service.infrastructure.adapters.outbound.tdengine_backend import TDengineBackend
 from tests.fixtures.services.r5_stack import R5Stack, docker_available, down_stack, up_stack
 from tests.storage_service.config_factory import build_storage_config
-from tests.support.kafka_wire_v3 import build_record, encode_record, point_entry
+from tests.support.kafka_wire import build_record, encode_record, point_entry
 
 _SEMANTIC_TABLES: dict[str, configuration_pb.RuntimePointTable] = {}
 
@@ -771,7 +771,7 @@ async def test_concurrent_connections_never_share_cached_statement(
             )
         driver.execute_hook = synchronized_execute
         rows = [
-            WideRecord.from_kafka_json(
+            WideRecord.from_wire(
                 _record(
                     schema,
                     farm=farm,

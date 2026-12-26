@@ -20,7 +20,7 @@ import { overviewHandlers } from '../src/mocks/overview'
 const server = setupServer(...overviewHandlers)
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterAll(() => server.close())
-const url = 'http://wind-hub-mock.test/api/v1/admin/runtime/overview'
+const url = 'http://wind-hub-mock.test/api/admin/runtime/overview'
 const operate = (id: string, address: string, action: Lifecycle, farm = '') =>
   postDeployment(farm, { action, targets: [{ id, address }] })
 const add = (hostname: string, address: string, role: string, farm = '') =>
@@ -65,13 +65,13 @@ it('installs and starts Collector after adding it to another READY host, and del
   const plan = sampleCompose()
   const index = plan.nodes.findIndex((node) => node.hostname === 'host-03')
   plan.nodes[index]!.services = plan.nodes[index]!.services.filter(
-    (name) => name !== 'collector-reliable',
+    (name) => name !== 'collector',
   )
   saveCompose(plan)
-  const id = 'collector-reliable@host-01'
+  const id = 'collector@host-01'
   const address = '192.168.10.20'
   expect(await runtime(id)).toBeUndefined()
-  expect((await add('host-01', address, 'collector-reliable')).ok).toBe(true)
+  expect((await add('host-01', address, 'collector')).ok).toBe(true)
   expect(await runtime(id)).toBe('stopped')
   expect((await operate(id, address, 'start')).ok).toBe(true)
   expect(await runtime(id)).toBe('running')
@@ -84,7 +84,7 @@ it('does not create a deployment assignment when a host is unready or a role con
   const original = sampleCompose()
   saveCompose(original)
   expect((await add('host-09', '192.168.10.28', 'nats')).status).toBe(409)
-  expect((await add('host-10', '192.168.10.29', 'collector-reliable')).status).toBe(409)
+  expect((await add('host-10', '192.168.10.29', 'collector')).status).toBe(409)
   expect(readCompose().nodes).toEqual(original.nodes)
 })
 

@@ -1,4 +1,4 @@
-"""Sink→Storage Kafka JSON v3 线契约编解码性能基线（无 broker/TDengine I/O）。
+"""Sink→Storage Kafka binary 线契约编解码性能基线（无 broker/TDengine I/O）。
 
 被测对象是 Sink 编码器与 Storage 严格解码器这一对冻结线契约实现（跨两个
 模块的公共契约表面），不含 Collector 管线。按 testing.md §6：无正式 SLA
@@ -44,7 +44,7 @@ def _percentiles(values: list[float]) -> dict[str, float]:
     return {"p50": pct(0.50), "p95": pct(0.95), "p99": pct(0.99)}
 
 
-def test_kafka_v3_encode_and_storage_validation_baseline(record_property: Any) -> None:
+def test_kafka_binary_encode_and_storage_validation_baseline(record_property: Any) -> None:
     """Isolate actual 500-point Sink JSON encoding and Storage validation."""
     points = 500
     batches = 600
@@ -76,6 +76,7 @@ def test_kafka_v3_encode_and_storage_validation_baseline(record_property: Any) -
         started = time.perf_counter()
         payload = encode_kafka_wide(
             project_cycle(batch, batch.samples, "protocol"),
+            delivery_id="history",
             device_config_id=batch.device_config_id,
             physical_points=physical_points,
             point_types=point_types,
@@ -85,7 +86,7 @@ def test_kafka_v3_encode_and_storage_validation_baseline(record_property: Any) -
     decode_started = time.perf_counter()
     for _ in range(batches):
         started = time.perf_counter()
-        decoded = WideRecord.from_kafka_json(payload, physical_points=physical_points)
+        decoded = WideRecord.from_wire(payload, physical_points=physical_points)
         decode_latency_ms.append((time.perf_counter() - started) * 1000)
         assert decoded.values == tuple(sample.value for sample in batch.samples)
     decode_elapsed = time.perf_counter() - decode_started

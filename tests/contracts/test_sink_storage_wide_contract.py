@@ -1,4 +1,4 @@
-"""Sink Kafka v3 device record round trips through Storage's strict decoder."""
+"""Sink Kafka device record round trips through Storage's strict decoder."""
 
 from datetime import UTC, datetime
 
@@ -51,11 +51,12 @@ def test_sink_storage_wide_contract() -> None:
     columns = ("active_power", "wind_speed")
     wire = encode_kafka_wide(
         project_cycle(batch, batch.samples, "protocol"),
+        delivery_id="history",
         device_config_id=_DEVICE_CONFIG_ID,
         physical_points=columns,
         point_types={"active_power": "float64", "wind_speed": "float64"},
     )
-    decoded = WideRecord.from_kafka_json(wire, physical_points=columns)
+    decoded = WideRecord.from_wire(wire, physical_points=columns)
     assert decoded.values == (None, 8.2)
     assert decoded.point_ids == columns
     assert decoded.sample_time_us == 1795608000100000

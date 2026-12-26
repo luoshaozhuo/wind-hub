@@ -6,7 +6,7 @@ from core.domain.kafka_wire import WideDataLevel
 from storage_service.domain.wide_record import WideRecord
 from storage_service.domain.wide_row import bind_wide_row
 from storage_service.domain.wide_schema import PhysicalPoint, WideSchema
-from tests.support.kafka_wire_v3 import AUTO, build_record, encode_record, point_entry
+from tests.support.kafka_wire import AUTO, build_record, encode_record, point_entry
 from tests.support.semantic_identity import synthetic_point_table_id
 
 pytestmark = [pytest.mark.unit, pytest.mark.functional]
@@ -41,13 +41,13 @@ def _row(
         entries,
         batch_id="batch-row",
         wind_farm_id="farm_a",
-        device_config_id="device_test_v1.0.0",
+        device_config_id="device_test.0.0",
         device_id="wtg_001",
         data_level=level.value,
         sample_time="2026-11-25T12:00:00Z",
         publish_time="2026-11-25T12:00:01Z",
     )
-    row = WideRecord.from_kafka_json(encode_record(payload), physical_points=columns)
+    row = WideRecord.from_wire(encode_record(payload), physical_points=columns)
     return row, schema
 
 

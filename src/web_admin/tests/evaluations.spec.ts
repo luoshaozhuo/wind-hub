@@ -14,7 +14,7 @@ it('预览拒绝历史写入，非合格与不合格状态不进分母', async (
     getResponse(
       handlers,
       new Request(
-        'http://mock/api/v1/' + path,
+        'http://mock/api/' + path,
         input
           ? {
               method: 'POST',

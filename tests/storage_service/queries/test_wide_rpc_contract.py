@@ -8,8 +8,8 @@ from contracts import storage_service_pb2 as pb
 def test_grouped_history_rpc_registered_with_exact_message_contract() -> None:
     service = pb.DESCRIPTOR.services_by_name["StorageService"]
     method = service.methods_by_name["QuerySamples"]
-    assert method.input_type.full_name == "windhub.storage.v2.QuerySamplesRequest"
-    assert method.output_type.full_name == "windhub.storage.v2.QuerySamplesResponse"
+    assert method.input_type.full_name == "windhub.storage.QuerySamplesRequest"
+    assert method.output_type.full_name == "windhub.storage.QuerySamplesResponse"
     assert "QueryWideRows" not in service.methods_by_name
 
 
@@ -21,7 +21,7 @@ def test_typed_grouped_row_roundtrip_keeps_unsigned_null_and_quality() -> None:
                 wind_farm_id="farm",
                 device_id="wtg1",
                 device_type="turbine",
-                point_table_id="point_table_wtg_v1.0.0",
+                point_table_id="point_table_wtg.0.0",
                 data_level=pb.STORAGE_DATA_LEVEL_PROTOCOL,
                 schema_fingerprint="a" * 64,
                 columns=[

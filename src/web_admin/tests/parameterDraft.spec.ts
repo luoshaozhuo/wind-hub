@@ -19,7 +19,7 @@ it('binds draft updates to a farm, configuration digest and revision, replaying 
       () => 'v1',
     )
     const scope = { farm_id: 'f', base_digest: 'v1' }
-    const url = 'http://mock/api/v1/energy/draft'
+    const url = 'http://mock/api/energy/draft'
     const read = async () =>
       (await getResponse(handlers, new Request(url + '?' + new URLSearchParams(scope))))!.json()
     const write = async (body: unknown, key: string = crypto.randomUUID()) =>

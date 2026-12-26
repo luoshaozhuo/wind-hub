@@ -100,7 +100,7 @@ def test_unknown_retained_until_settlement_and_audit(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("broken", [False, True])
-def test_upgrade_unversioned_journal_is_atomic(tmp_path: Path, broken: bool) -> None:
+def test_reject_unknown_journal_without_rewriting_events(tmp_path: Path, broken: bool) -> None:
     path = tmp_path / "legacy.db"
     with sqlite3.connect(path) as db:
         db.executescript("""
@@ -120,27 +120,12 @@ def test_upgrade_unversioned_journal_is_atomic(tmp_path: Path, broken: bool) -> 
         """)
         if broken:
             db.execute("UPDATE command_events SET event_type='INVALID'")
-    if broken:
-        with pytest.raises(sqlite3.IntegrityError):
-            EventRepository(path)
-        with sqlite3.connect(path) as db:
-            assert db.execute("PRAGMA user_version").fetchone() == (0,)
-            assert db.execute("SELECT event_id FROM command_events").fetchall() == [("event",)]
-        return
-    repository = EventRepository(path)
-    try:
-        assert repository.latest_receive_seq() == 32
-        assert repository.pending_events()[0]["attempts"] == 2
-        assert repository.task_intents("svc") == {"task": ("wt", "gw", True)}
-        assert not repository.set_task_intent("svc", "task", "wt", "gw", True, "ops", "run", "rev")
-        assert repository.recover() == ("cmd",)
-        assert repository.recovery_blocked_devices() == {"wt"}
-        assert repository.get_request("req", "ops")[0].command.spec.value == 42
-        with sqlite3.connect(path) as db:
-            assert db.execute("PRAGMA user_version").fetchone() == (1,)
-            assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
-            assert db.execute(
-                "SELECT seq,event_kind,task_id FROM command_events ORDER BY seq"
-            ).fetchall() == [(0, "ACCEPTED", ""), (1, "COMPLETED", "")]
-    finally:
-        repository.close()
+    with pytest.raises(ValueError, match="unsupported Commander journal"):
+        EventRepository(path)
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT event_id,event_type FROM command_events").fetchall() == [
+            ("event", "INVALID" if broken else "ACCEPTED")
+        ]
+        assert db.execute(
+            "SELECT value FROM repository_meta WHERE key='receive_seq'"
+        ).fetchone() == ("32",)

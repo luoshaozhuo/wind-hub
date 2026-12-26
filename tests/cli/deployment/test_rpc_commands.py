@@ -194,7 +194,7 @@ def test_interfaces(peer):
     ]
     with pytest.raises(ValueError, match="AMBIGUOUS_METHOD"):
         _select(matching, "ListDevices")
-    assert _select(matching, "windhub.commander.v1.CommanderService/ListDevices") == matching[1]
+    assert _select(matching, "windhub.commander.CommanderService/ListDevices") == matching[1]
 
 
 def test_submit_once(peer, tmp_path):
@@ -220,7 +220,7 @@ def test_submit_once(peer, tmp_path):
 
 
 def test_common_call(peer, monkeypatch):
-    (reply,) = _invoke("call", "cmd", "windhub.common.v1.CommonService/GetCapabilities")
+    (reply,) = _invoke("call", "cmd", "windhub.common.CommonService/GetCapabilities")
     assert "SubmitCommands" in reply["rpc_names"]
     peer.version = "2"
     _invoke("call", "cmd", "SubmitCommands", code=2)

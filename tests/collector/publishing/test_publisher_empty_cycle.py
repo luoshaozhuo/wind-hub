@@ -56,7 +56,7 @@ async def test_reliable_empty_cycle_is_packed_as_not_collected() -> None:
     )
     # The empty reliable cycle is admitted and packed, not silently dropped.
     batch = publisher._queue.get_nowait()
-    assert [point.point_id for point in batch.samples] == ["wind_speed", "active_power"]
+    assert [point.point_id for point in batch.samples] == ["active_power", "wind_speed"]
     assert all(point.quality == "not_collected" for point in batch.samples)
 
 

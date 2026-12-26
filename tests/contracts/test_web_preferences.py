@@ -37,7 +37,7 @@ def session(
     with TestClient(create_app(config), base_url=origin) as client:
         client.headers["Origin"] = origin
         assert client.get("/health/ready").status_code == 200
-        login = client.post("/api/v1/sessions", json={"id": "admin", "password": password})
+        login = client.post("/api/sessions", json={"id": "admin", "password": password})
         assert login.status_code == 200
         client.headers["X-CSRF-Token"] = login.headers["X-CSRF-Token"]
         client.headers["Idempotency-Key"] = secrets.token_hex(16)
@@ -46,7 +46,7 @@ def session(
 
 @pytest.mark.parametrize("settings", [{"theme": "dark"}, {"language": "zh-CN"}, {"layout": 0}])
 def test_display_preference(session: TestClient, settings: dict[str, object]) -> None:
-    current = "/api/v1/sessions/current"
+    current = "/api/sessions/current"
     response = session.patch(current + "/preferences", json=settings)
     assert response.status_code == 200, response.text
     stored = session.get(current).json()["preferences"]
@@ -69,14 +69,14 @@ def test_display_preference(session: TestClient, settings: dict[str, object]) ->
     ],
 )
 def test_reject_invalid_display_update(session: TestClient, settings: dict[str, object]) -> None:
-    current = "/api/v1/sessions/current"
+    current = "/api/sessions/current"
     before = session.get(current).json()["preferences"]
     assert session.patch(current + "/preferences", json=settings).status_code == 400
     assert session.get(current).json()["preferences"] == before
 
 
 def test_preference_merge_and_farm_clear(session: TestClient) -> None:
-    current = "/api/v1/sessions/current"
+    current = "/api/sessions/current"
     path = current + "/preferences"
     display = {"theme": "light", "language": "zh-CN"}
     assert session.patch(path, json=display).status_code == 200
@@ -97,7 +97,7 @@ def test_preference_merge_and_farm_clear(session: TestClient) -> None:
 
 def test_operation_replay_checks_grant_snapshot(session: TestClient) -> None:
     """相同请求在撤权后不能凭旧操作编号取得历史成功回执。"""
-    url = "/api/v1/sessions/current/preferences"
+    url = "/api/sessions/current/preferences"
     payload = {"theme": "dark"}
     first = session.patch(url, json=payload)
     assert first.status_code == 200
@@ -146,10 +146,10 @@ def test_remote_read_rechecks_revocation(
     monkeypatch.setattr(energy, "call_data", remote)
     monkeypatch.setattr(energy, "status", lambda row: row)
     with ThreadPoolExecutor(max_workers=2) as pool:
-        query = pool.submit(session.get, "/api/v1/trials/trial1?farm_id=farm")
+        query = pool.submit(session.get, "/api/trials/trial1?farm_id=farm")
         try:
             assert entered.wait(5)
-            logout = pool.submit(session.delete, "/api/v1/sessions/current")
+            logout = pool.submit(session.delete, "/api/sessions/current")
             assert logout.result(timeout=4).is_success
         finally:
             release.set()
@@ -173,16 +173,16 @@ def test_runtime_read_does_not_serialize_sessions(
         return []
 
     monkeypatch.setattr(runtime, "states", slow)
-    base = session.get("/api/v1/project").json()["base_digest"]
+    base = session.get("/api/project").json()["base_digest"]
     with ThreadPoolExecutor(2) as pool:
         pending = pool.submit(
             session.get,
-            "/api/v1/admin/runtime/tasks",
+            "/api/admin/runtime/tasks",
             params={"farm": "f", "table": "t", "hash": base},
         )
         try:
             assert entered.wait(3)
-            assert pool.submit(session.get, "/api/v1/sessions/current").result(3).status_code == 200
+            assert pool.submit(session.get, "/api/sessions/current").result(3).status_code == 200
         finally:
             release.set()
         assert pending.result(3).status_code == 200
@@ -205,14 +205,14 @@ def test_command_wait_releases_lock_and_rechecks_owner(
     first = dict(session.cookies)
     calls = []
     session.cookies.clear()
-    second = session.post("/api/v1/sessions", json={"id": "admin", "password": initial_password})
+    second = session.post("/api/sessions", json={"id": "admin", "password": initial_password})
     assert second.status_code == 200 and dict(session.cookies) != first
     state = session.app.state
     state.config["bindings"] = {"f": [{"id": "svc", "service": "commander"}]}
     with state.db as db:
         db.execute(
             "INSERT INTO operation VALUES(?,?,?,?,?,?,?,?,NULL)",
-            ("web", "op", "admin", "POST /api/v1/commands", "f", "abc", "pending", 1),
+            ("web", "op", "admin", "POST /api/commands", "f", "abc", "pending", 1),
         )
         db.execute(
             "INSERT INTO operation_item VALUES(?,?,?,?,?,?,?,?)",
@@ -231,17 +231,17 @@ def test_command_wait_releases_lock_and_rechecks_owner(
     with ThreadPoolExecutor(2) as pool:
         pending = pool.submit(
             session.get,
-            "/api/v1/commands/cmd",
+            "/api/commands/cmd",
             params={"farm_id": "f"},
             headers={"cookie": "; ".join(f"{k}={v}" for k, v in first.items())},
         )
         try:
             assert entered.wait(3)
-            assert pool.submit(session.get, "/api/v1/sessions/current").result(3).status_code == 200
+            assert pool.submit(session.get, "/api/sessions/current").result(3).status_code == 200
             if change == "revoke":
                 revoked = pool.submit(
                     session.delete,
-                    "/api/v1/sessions/current",
+                    "/api/sessions/current",
                     headers={"cookie": "; ".join(f"{k}={v}" for k, v in first.items())},
                 )
                 assert revoked.result(3).is_success
@@ -278,7 +278,7 @@ def test_snapshot_requires_live_session_at_return(
             )
 
     monkeypatch.setattr(access, "snapshot", revoke_after_read)
-    response = session.get("/api/v1" + path)
+    response = session.get("/api" + path)
     assert response.status_code == 401
     assert "X-CSRF-Token" not in response.headers
     assert set(response.json()) == {"error"}
@@ -302,7 +302,7 @@ def test_invalid_ee_mutation_is_rejected_before_rpc(
     from web_server.infrastructure.adapters.inbound import energy
 
     request = Mock()
-    request.url.path = "/api/v1/evaluation-deletions"
+    request.url.path = "/api/evaluation-deletions"
     monkeypatch.setattr(energy, "authorize", lambda *_: None)
     monkeypatch.setattr(energy, "evaluator", lambda *_: pytest.fail("invalid range reached RPC"))
     body = {

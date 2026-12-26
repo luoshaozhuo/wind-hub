@@ -45,7 +45,7 @@ BUSINESS_SERVICES = (
     "gateway-g1",
     "gateway-g2",
     "data-generator",
-    "collector-reliable",
+    "collector",
     "sink",
 )
 

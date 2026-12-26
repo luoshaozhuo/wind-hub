@@ -44,7 +44,7 @@ def _sample(
         task_id=task,
         device_type="wind_turbine",
         device_id=device,
-        point_table_id="point_table_wtg_sim_v1.0.0",
+        point_table_id="point_table_wtg_sim.0.0",
         batch_id="batch-test",
         point_id=point,
         sample_id=sample_id,

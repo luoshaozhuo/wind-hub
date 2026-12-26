@@ -318,7 +318,7 @@ async def _build(
             ScopedBearerInterceptor(
                 load_role_tokens("COLLECTOR", ("query", "control", "config")),
                 method_scopes(
-                    "windhub.collector.v1.CollectorService",
+                    "windhub.collector.CollectorService",
                     {
                         "ListDevices",
                         "GetDevice",
@@ -365,7 +365,7 @@ async def _build(
         authorization = ScopedBearerInterceptor(
             load_role_tokens("SINK", ("query", "control", "config")),
             method_scopes(
-                "windhub.sink.v1.SinkService",
+                "windhub.sink.SinkService",
                 {"ListDeliveries", "GetDelivery"},
                 {"StartDelivery", "StopDelivery"},
             ),
@@ -798,7 +798,7 @@ async def test_cli_common_active_hash_and_authorized_reload(
             frame = await invoke("Watch", topic="service.status", code=130)
         assert frame["config_hash"] == "a" * 64
         assert frame["topic"] == "service.status" and frame["sequence"] == "1"
-        assert frame["data"]["@type"].endswith("/windhub.common.v1.GetServiceStatusResponse")
+        assert frame["data"]["@type"].endswith("/windhub.common.GetServiceStatusResponse")
         assert frame["data"]["config_hash"] == frame["config_hash"]
         if module in {"collector", "sink"}:
             # 发现成功不能让只读身份获得配置权限。

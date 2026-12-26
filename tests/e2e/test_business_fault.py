@@ -37,7 +37,7 @@ pytestmark = [
 ]
 
 FAULT_ROLES = (
-    "collector-reliable",
+    "collector",
     "sink",
     "storage",
     "gateway_g2",

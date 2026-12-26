@@ -15,7 +15,7 @@ import nats
 import pytest
 
 from collector.infrastructure.adapters.outbound.publisher import CollectorPublisher
-from contracts.sample_batch import SampleBatch
+from contracts import acquisition_frame as frame
 from core.application import ProtocolSample
 from tests.support.process import free_port
 from tests.support.semantic_identity import (
@@ -99,7 +99,7 @@ async def test_realtime_preserves_one_message_per_source_cycle(
     nats_url: str,
 ) -> None:
     client = await nats.connect(servers=[nats_url])
-    subject = "wh.rt.batch.farm-a.collector-1.wtg-01"
+    subject = "wh.hist.batch.farm-a.collector-1.task-wtg.wtg-01"
     subscription = await client.subscribe(subject)
     publisher = CollectorPublisher(
         servers=[nats_url],
@@ -115,7 +115,20 @@ async def test_realtime_preserves_one_message_per_source_cycle(
         await publisher.stop()
         messages = [await subscription.next_msg(timeout=5.0) for _ in range(3)]
         batch_ids = {
-            SampleBatch.decode(msg.data, "realtime", subject=subject).batch_id for msg in messages
+            frame.decode(
+                subject,
+                msg.data,
+                frame.Layout(
+                    "wtg",
+                    synthetic_device_config_id("device-wtg-01"),
+                    synthetic_point_table_id("point-table-wtg"),
+                    (f"p{i}",),
+                ),
+                mode="realtime",
+                max_samples=500,
+                max_bytes=1048576,
+            ).batch_id
+            for i, msg in enumerate(messages)
         }
         assert len(batch_ids) == 3
     finally:
@@ -131,7 +144,7 @@ async def test_reliable_source_puback_is_observed_in_real_jetstream(
     stream = f"WH_{uuid.uuid4().hex[:10].upper()}"
     js = client.jetstream()
     await js.add_stream(name=stream, subjects=["wh.hist.batch.>"])
-    subject = "wh.hist.batch.farm-a.collector-1.wtg-02"
+    subject = "wh.hist.batch.farm-a.collector-1.task-wtg.wtg-02"
     publisher = CollectorPublisher(
         servers=[nats_url],
         site_id="farm-a",
@@ -148,7 +161,19 @@ async def test_reliable_source_puback_is_observed_in_real_jetstream(
         subscriber = await js.pull_subscribe(subject, stream=stream)
         items = await subscriber.fetch(1, timeout=5)
         assert len(items) == 1
-        parsed = SampleBatch.decode(items[0].data, "reliable", subject=subject)
+        parsed = frame.decode(
+            subject,
+            items[0].data,
+            frame.Layout(
+                "wtg",
+                synthetic_device_config_id("device-wtg-02"),
+                synthetic_point_table_id("point-table-wtg"),
+                ("p1",),
+            ),
+            mode="reliable",
+            max_samples=500,
+            max_bytes=1048576,
+        )
         assert parsed.device_id == "wtg-02"
         assert parsed.samples[0].point_id == "p1"
         await items[0].ack()
@@ -165,7 +190,7 @@ async def test_jetstream_message_identity_deduplicates_real_publication(
     js = client.jetstream()
     stream = f"WH_{uuid.uuid4().hex[:10].upper()}"
     await js.add_stream(name=stream, subjects=["wh.hist.batch.>"])
-    subject = "wh.hist.batch.farm-a.collector-1.wtg-03"
+    subject = "wh.hist.batch.farm-a.collector-1.task-wtg.wtg-03"
     try:
         first = await js.publish(
             subject,

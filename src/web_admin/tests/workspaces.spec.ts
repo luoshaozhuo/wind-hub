@@ -3,7 +3,7 @@ import {
   adminPreviewMenu,
   defaultPage,
   governancePages,
-  legacyConfigurationTab,
+  configurationTabForPage,
   resolveAdminPreviewLocation,
   resolveLocation,
   previewRoute,
@@ -61,9 +61,9 @@ it('keeps governance observational tabs and maps both old configuration bookmark
     'DataLineage',
     'DataAudit',
   ])
-  expect(legacyConfigurationTab(resolveLocation('#/admin/Pipeline').page)).toBe('device-types')
-  expect(legacyConfigurationTab(resolveLocation('#/admin/Points').page)).toBe('points')
-  expect(legacyConfigurationTab(resolveLocation('#/admin/Storage').page)).toBeNull()
+  expect(configurationTabForPage(resolveLocation('#/admin/Pipeline').page)).toBe('device-types')
+  expect(configurationTabForPage(resolveLocation('#/admin/Points').page)).toBe('points')
+  expect(configurationTabForPage(resolveLocation('#/admin/Storage').page)).toBeNull()
 })
 
 it.each([

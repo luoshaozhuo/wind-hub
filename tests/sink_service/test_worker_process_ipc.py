@@ -113,7 +113,11 @@ def _sink_config(service_id: str = "sink-main") -> config_pb.ServiceRuntimeConfi
     realtime.data_level = "protocol"
     realtime.delivery_mode = "realtime"
     realtime.enabled = True
-    for column, value in (("policy", "periodic"), ("period_ms", 1000)):
+    for column, value in (
+        ("policy", "periodic"),
+        ("sampling_multiplier", 1),
+        ("source_interval_ms", 1000),
+    ):
         option = realtime.delivery_parameters.add()
         option.column = column
         if isinstance(value, int):
@@ -129,6 +133,13 @@ def _sink_config(service_id: str = "sink-main") -> config_pb.ServiceRuntimeConfi
     reliable.data_level = "business"
     reliable.delivery_mode = "reliable"
     reliable.enabled = True
+    for task in dto.deliveries:
+        task.collector_task_id = "collect"
+        task.model_id = "model-1"
+        task.source_point_group = "all"
+        if task.delivery_mode == "reliable":
+            task.delivery_parameters.add(column="sampling_multiplier").value.sint64_value = 1
+            task.delivery_parameters.add(column="source_interval_ms").value.sint64_value = 1000
     return response
 
 

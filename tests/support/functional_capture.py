@@ -1,4 +1,4 @@
-"""隔离双场景只读旁路。持续输出兼容 AR91 的 J/P/K 行，不加入业务消费组。"""
+"""隔离双场景只读旁路。持续输出J/P/K 行，不加入业务消费组。"""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from contracts import acquisition_frame as frame
 from contracts import configuration_pb2 as pb
 from contracts.ordered_values import instant as utc_stamp
 from core.application.runtime_config_model import ConfigSource
-from core.domain.ordered_record import PREFIX, OrderedRecord
+from core.domain.ordered_record import OrderedRecord
 from sink_service.infrastructure.runtime_config import sink_plan
 
 _STREAM = "WH_HISTORY"
@@ -40,25 +40,17 @@ def read_layouts(path: Path) -> dict[str, frame.Layout]:
 
 
 def source_lines(
-    seq: int, subject: str, msg_id: str, data: bytes, layouts: dict[str, frame.Layout] | None = None
+    seq: int, subject: str, msg_id: str, data: bytes, layouts: dict[str, frame.Layout]
 ) -> list[str]:
     """保留批次身份、点质量和独立功率反馈，禁止仅以时标齐全代表有效。"""
-    if layouts:
-        decoded = frame.decode(
-            subject, data, layouts[subject], mode="reliable", max_samples=65535, max_bytes=16777216
-        )
-        batch = decoded.model_dump(mode="json")
-    else:
-        batch = json.loads(data)
+    decoded = frame.decode(
+        subject, data, layouts[subject], mode="reliable", max_samples=65535, max_bytes=16777216
+    )
+    batch = decoded.model_dump(mode="json")
     device = batch["device_id"]
     instant = batch["sample_time"]
     samples = batch["samples"]
-    if (
-        not msg_id
-        or msg_id != batch["batch_id"]
-        or not samples
-        or (not layouts and subject != f"wh.hist.batch.simulation.collector-reliable.{device}")
-    ):
+    if not msg_id or msg_id != batch["batch_id"] or not samples:
         raise ValueError("unexpected source identity")
     names = ",".join(x["point_id"] for x in samples)
     qualities = "".join(x["quality"][0] for x in samples)
@@ -167,21 +159,18 @@ async def kafka(end: float) -> None:
                 for row in records:
                     if ends is not None and row.offset >= ends[tp]:
                         break
-                    if row.value.startswith(PREFIX):
-                        record = OrderedRecord.decode(row.value)
-                        identity = record.identity
-                        route = frame.subject(
-                            identity.wind_farm_id, record.collector, record.task, identity.device_id
-                        )
-                        v = {
-                            "device_id": identity.device_id,
-                            "data_level": identity.data_level.value,
-                            "batch_id": frame.origin(route, record.at),
-                            "sample_time": utc_stamp(record.at).isoformat(),
-                            "record_id": record.record_id,
-                        }
-                    else:
-                        v = json.loads(row.value)
+                    record = OrderedRecord.decode(row.value)
+                    identity = record.identity
+                    route = frame.subject(
+                        identity.wind_farm_id, record.collector, record.task, identity.device_id
+                    )
+                    v = {
+                        "device_id": identity.device_id,
+                        "data_level": identity.data_level.value,
+                        "batch_id": frame.origin(route, record.at),
+                        "sample_time": utc_stamp(record.at).isoformat(),
+                        "record_id": record.record_id,
+                    }
                     print(
                         "K",
                         tp.topic,

@@ -74,7 +74,7 @@ def _populate(store: MetadataStore) -> None:
     connection.execute("INSERT INTO semantic_pins VALUES (?,?)", ("pt_" + "c" * 64, "e" * 64))
     connection.execute(
         "INSERT INTO device_binding_pins VALUES (?,?,?,?)",
-        ("farm", "wtg001", "device_v1.0.0", "pt_" + "c" * 64),
+        ("farm", "wtg001", "device.0.0", "pt_" + "c" * 64),
     )
     connection.execute(
         "INSERT INTO tasks VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",

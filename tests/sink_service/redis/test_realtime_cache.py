@@ -27,6 +27,7 @@ from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.application.realtime import RealtimeEngine
 from sink_service.domain.value_objects.outcome import BatchOutcome
 from sink_service.infrastructure.adapters.inbound.nats_consumer import NatsRealtimeIngress
+from tests.support.frame import frame, layout, route, wire
 
 pytestmark = [pytest.mark.unit, pytest.mark.functional, pytest.mark.mock_service]
 
@@ -75,10 +76,14 @@ def _sample(
     )
 
 
+_layouts: dict[str, frame.Layout] = {}
+
+
 class _Msg:
     def __init__(self, batch: SampleBatch) -> None:
-        self.data = batch.encode()
-        self.subject = batch.subject()
+        self.data = wire(batch)
+        self.subject = route(batch)
+        _layouts[self.subject] = layout(batch)
 
 
 def _batch_msg(
@@ -158,7 +163,8 @@ def _ingress() -> NatsRealtimeIngress:
     # use remove(), whose NATS teardown is skipped while no client exists.
     return NatsRealtimeIngress(
         servers=["nats://127.0.0.1:1"],
-        subject_prefix="wh.rt.batch",
+        subject_prefix="wh.hist.batch",
+        layouts=_layouts,
         max_samples=500,
         max_bytes=1048576,
         identities=_identities(),
@@ -200,8 +206,8 @@ async def test_ingress_routes_single_and_multi_delivery_fanout() -> None:
     await ingress._on_message(sample)
 
     assert [engine for engine in (wide, narrow) if engine.offers] == [wide, narrow]
-    assert wide.offers[0][0].sample_id == "s-1"
-    assert narrow.offers[0][0].sample_id == "s-1"
+    assert wide.offers[0][0].sample_id.endswith(".0")
+    assert narrow.offers[0][0].sample_id.endswith(".0")
     # Cache hits carry routed=True and share one freshness clock.
     assert wide.offers[0][1:] == (wide.offers[0][1], True)
     assert narrow.offers[0][1] is wide.offers[0][1]
@@ -256,11 +262,11 @@ async def test_ingress_filters_source_device_and_point_and_negative_caches() -> 
     assert ingress._target_cache == {}
     await ingress._on_message(_batch_msg("other-device-2", device="WT009"))
     assert len(late.offers) == 1
-    assert late.offers[0][0].sample_id == "other-device-2"
+    assert late.offers[0][0].sample_id.endswith(".0")
     # A fresh identity is unaffected by the evicted negative entry.
     await ingress._on_message(_batch_msg("allowed", device="WT001"))
     assert len(engine.offers) == 1
-    assert engine.offers[0][0].sample_id == "allowed"
+    assert engine.offers[0][0].sample_id.endswith(".0")
 
     point_filtered = _batch_msg("bad-point", device="WT001", point="wind_speed")
     await ingress._on_message(point_filtered)
@@ -321,7 +327,7 @@ async def test_cache_has_no_stale_routes_after_remove_and_hot_update() -> None:
     assert narrow.offers == []
     await ingress._on_message(_batch_msg("after-accept", device="WT001"))
     assert len(narrow.offers) == 1
-    assert narrow.offers[0][0].sample_id == "after-accept"
+    assert narrow.offers[0][0].sample_id.endswith(".0")
 
 
 # --- Tests 5-8: scheduler coalescing (commits 50463da2, 8543acba) -----------

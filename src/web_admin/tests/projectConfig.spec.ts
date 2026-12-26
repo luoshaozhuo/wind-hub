@@ -10,7 +10,7 @@ const server = setupServer(...workbenchHandlers)
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterAll(() => server.close())
 function request(operation: string, init?: RequestInit, site = mockState.settings.site_id) {
-  return fetch('http://wind-hub-mock.test/api/v1/project-config/' + site + '/' + operation, init)
+  return fetch('http://wind-hub-mock.test/api/project-config/' + site + '/' + operation, init)
 }
 function status(): Promise<ConfigurationSnapshot> {
   return request('status').then((response) => response.json())

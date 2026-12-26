@@ -51,16 +51,18 @@ def test_reliable_full_cycle_preserves_original_timestamp_and_missing_points() -
     batches = _pack(_builder(), (sample,), now)
     assert len(batches) == 1
     batch = batches[0]
-    assert batch.schema_version == 4
+    from tests.support.frame import roundtrip
+
+    assert batch._frame
     assert batch.device_config_id == _DEVICE_CONFIG_ID
     assert batch.sample_time == now
-    assert [point.point_id for point in batch.samples] == ["wind_speed", "active_power"]
-    assert batch.samples[0].source_time == source_time
-    assert batch.samples[0].raw_payload_hex == "0102"
-    assert batch.samples[1].quality == "not_collected"
-    assert batch.samples[1].value is None
-    assert batch.samples[1].raw_payload_hex is None
-    assert batch.decode(batch.encode(), mode="reliable") == batch
+    decoded = roundtrip(batch)
+    assert [point.point_id for point in decoded.samples] == ["active_power", "wind_speed"]
+    assert decoded.samples[1].source_time == source_time
+    assert decoded.samples[1].raw_payload_hex == "0102"
+    assert decoded.samples[0].quality == "not_collected"
+    assert decoded.samples[0].value is None
+    assert decoded.samples[0].raw_payload_hex is None
 
 
 def test_empty_reliable_cycle_is_complete_not_collected_batch() -> None:

@@ -17,13 +17,13 @@ from nats.js.api import ConsumerConfig, DiscardPolicy, StorageType
 
 from contracts import acquisition_frame as frame
 from contracts.ordered_values import micros
-from contracts.sample_batch import SampleBatch
 from core.domain.ordered_record import OrderedRecord
 from sink_service.domain.value_objects.outcome import BatchOutcome
 from sink_service.infrastructure.adapters.inbound.reliable_message import BoundedPull
 from tests.sink_service.kafka.kafka_producer_fake import build_producer_env
 from tests.sink_service.kafka.test_iec104_reliable_projection import _batch, _runtime, _table
 from tests.sink_service.test_p1_idempotence_and_redis_db import _worker
+from tests.support.frame import layout, route, wire
 
 pytestmark = [pytest.mark.module, pytest.mark.functional]
 
@@ -35,9 +35,12 @@ def engine(tmp_path, monkeypatch):
     binding = _runtime(_table())
     runtime._archive = binding._archive
     runtime._data_level = "protocol"
+    source = _batch()
     runtime._selector.update(
+        collector_task_id=source.task_id,
+        layouts={route(source): layout(source)},
         wind_farm_id="simulation",
-        collector_id="collector-reliable",
+        collector_id="collector",
         points_by_device={"WTG_I104_SIM": {"power", "running", "frequency"}},
     )
     runtime._adapter.topic_identity = AsyncMock(return_value=("cluster", "topic-id"))
@@ -47,8 +50,8 @@ def engine(tmp_path, monkeypatch):
 def _source(index, *, redelivery=False):
     batch = _batch().model_copy(update={"batch_id": f"window-{index}"})
     return SimpleNamespace(
-        data=batch.encode(),
-        subject=batch.subject(),
+        data=wire(batch),
+        subject=route(batch),
         metadata=SimpleNamespace(
             num_pending=0, num_delivered=2 if redelivery else 1, timestamp=batch.sample_time
         ),
@@ -73,7 +76,7 @@ async def test_one_device_one_submit_partial_confirmations(engine):
     records = writer.await_args.args[0]
     assert len(records) == 3
     assert [OrderedRecord.decode(record).at for record in records] == [
-        micros(SampleBatch.decode(msg.data, mode="reliable").sample_time) for msg in messages
+        micros(msg.metadata.timestamp) for msg in messages
     ]
     assert [item.ack.await_count for item in messages] == [1, 0, 1]
     messages[1].retry.assert_awaited_once_with(delay=0.25)
@@ -176,7 +179,7 @@ async def test_existing_durable_preserves_cursor_and_rejects_wrong_discard(engin
     name = f"RQ_{uuid4().hex}"
     dlq = f"DLQ_{name}"
     durable = engine._durable_id(engine._definition.delivery_id)
-    subject = f"{name}.simulation.collector-reliable.WTG_I104_SIM"
+    subject = f"{name}.simulation.collector.WTG_I104_SIM"
     async with AsyncExitStack() as stack:
         client = await nats.connect(nats_service, max_reconnect_attempts=0)
         stack.push_async_callback(client.close)

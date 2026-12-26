@@ -20,7 +20,7 @@ it('本人偏好不能越权选择风场或夹带授权，失败保留原值', a
     (
       await getResponse(
         preferenceHandlers,
-        new Request('http://mock/api/v1/sessions/current/' + (farm ? 'farm' : 'preferences'), {
+        new Request('http://mock/api/sessions/current/' + (farm ? 'farm' : 'preferences'), {
           method: farm ? 'PUT' : 'PATCH',
           headers: {
             ...sessionHeaders(),

@@ -28,7 +28,7 @@ it('暂存不写工作库，重复上传检查字节摘要，替换重新校验�
   const send = async (path: string, input: string | object, key: string = crypto.randomUUID()) =>
     (await getResponse(
       handlers,
-      new Request('http://mock/api/v1/' + path, {
+      new Request('http://mock/api/' + path, {
         method: 'POST',
         headers: {
           ...sessionHeaders(),

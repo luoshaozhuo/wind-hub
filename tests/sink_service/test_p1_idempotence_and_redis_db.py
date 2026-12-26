@@ -111,6 +111,7 @@ def _reliable_config(**overrides: Any) -> config_pb.ServiceRuntimeConfigResponse
 
     delivery = dto.deliveries.add()
     delivery.id = "delivery-rel"
+    delivery.collector_id = "collector"
     delivery.sink_service_id = "sink-main"
     delivery.sink_id = "kafka-main"
     delivery.device_group = "group-a"
@@ -122,6 +123,8 @@ def _reliable_config(**overrides: Any) -> config_pb.ServiceRuntimeConfigResponse
 
     device = dto.devices.add()
     device.device_id = "device-1"
+    device.model_id = "model-1"
+    device.device_type = "turbine"
     device.farm_id = "farm-a"
     device.group = "group-a"
     device.enabled = True
@@ -140,6 +143,13 @@ def _reliable_config(**overrides: Any) -> config_pb.ServiceRuntimeConfigResponse
     point.raw_scale_to_base = 1.0
     point.scale = 1.0
     point.point_groups.append("all")
+    for task in dto.deliveries:
+        task.collector_task_id = "collect"
+        task.model_id = "model-1"
+        task.source_point_group = "all"
+        if task.delivery_mode == "reliable":
+            task.delivery_parameters.add(column="sampling_multiplier").value.sint64_value = 1
+            task.delivery_parameters.add(column="source_interval_ms").value.sint64_value = 1000
     return response
 
 

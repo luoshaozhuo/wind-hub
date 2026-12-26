@@ -27,7 +27,7 @@ from energy_evaluator.infrastructure.adapters.outbound.ledger import Ledger
 from energy_evaluator.infrastructure.ingestion import Feed, Ingestion, position, prepare
 from tests.energy_evaluator.test_ingest import POINTS, setup_config
 from tests.fixtures.services.r5_stack import docker_available, down_stack, up_stack
-from tests.support.kafka_wire_v3 import build_record, encode_record, point_entry
+from tests.support.kafka_wire import build_record, encode_record, point_entry
 
 pytestmark = [
     pytest.mark.module,
@@ -60,6 +60,7 @@ def equipment(count: int, topic: str) -> tuple[cfg.EnergyEvaluatorServiceConfig,
             "pt_" + "a" * 64,
             "wind_turbine",
             POINT_TABLE,
+            "k",
         )
     return config, prepare(config, {"k": sources}, "trial")[("c", topic)]
 

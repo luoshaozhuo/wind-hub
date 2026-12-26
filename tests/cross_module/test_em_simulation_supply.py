@@ -58,7 +58,7 @@ def test_simulated_wtg_permissions_follow_measured_state(tmp_path: Path) -> None
     assert delivery._level == "business"
     for kind, service in (
         (pb.SERVICE_COMMANDER, "commander-main"),
-        (pb.SERVICE_COLLECTOR, "collector-realtime"),
+        (pb.SERVICE_COLLECTOR, "collector"),
     ):
         assert read(kind, service).config_hash == dg.config_hash == em.source.config_hash
     updater = DeviceStateUpdater()
@@ -71,7 +71,7 @@ def test_simulated_wtg_permissions_follow_measured_state(tmp_path: Path) -> None
             if not binding.redis_key:
                 continue
             prefix, farm, collector, source, point = binding.redis_key.split(":")
-            assert (prefix, farm, collector) == ("windhub", em.dto.farm_id, "collector-realtime")
+            assert (prefix, farm, collector) == ("windhub", em.dto.farm_id, "collector")
             assert delivery.accepts(source, point)
             target = targets[source, point]
             server = gateway.servers[target.gateway_id]

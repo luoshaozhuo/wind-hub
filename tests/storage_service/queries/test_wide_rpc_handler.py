@@ -22,7 +22,7 @@ async def test_exact_grouped_rpc_binds_auth_schema_quality_and_unsigned_value() 
     service._auth = Mock()
     service._consumer = SimpleNamespace(recovering=False)
     schema = WideSchema.build(
-        point_table_id=synthetic_point_table_id("point_table_wtg_v1.0.0"),
+        point_table_id=synthetic_point_table_id("point_table_wtg.0.0"),
         data_level=WideDataLevel.PROTOCOL,
         points=(
             PhysicalPoint("power", "BIGINT UNSIGNED"),
@@ -30,7 +30,7 @@ async def test_exact_grouped_rpc_binds_auth_schema_quality_and_unsigned_value() 
         ),
         max_row_bytes=65536,
     )
-    identity = WideIdentity("farm", "device_farm_v1.0.0", "wtg1", WideDataLevel.PROTOCOL)
+    identity = WideIdentity("farm", "device_farm.0.0", "wtg1", WideDataLevel.PROTOCOL)
     service._point_tables = Mock()
     service._point_tables.get_wide_column_metadata = AsyncMock(
         side_effect=[
@@ -68,7 +68,7 @@ async def test_exact_grouped_rpc_binds_auth_schema_quality_and_unsigned_value() 
             wind_farm_id="farm",
             device_type="turbine",
             device_ids=("wtg1",),
-            point_table_id=synthetic_point_table_id("point_table_wtg_v1.0.0"),
+            point_table_id=synthetic_point_table_id("point_table_wtg.0.0"),
             data_level=pb.STORAGE_DATA_LEVEL_PROTOCOL,
             start_time=Timestamp(seconds=1795607900),
             end_time=Timestamp(seconds=1795608100),
@@ -80,7 +80,7 @@ async def test_exact_grouped_rpc_binds_auth_schema_quality_and_unsigned_value() 
     service._auth.require.assert_called_once_with(context, permission="storage.read", farm="farm")
     assert len(result.groups) == 1
     group = result.groups[0]
-    assert group.point_table_id == synthetic_point_table_id("point_table_wtg_v1.0.0")
+    assert group.point_table_id == synthetic_point_table_id("point_table_wtg.0.0")
     assert group.schema_fingerprint == schema.fingerprint
     assert group.device_type == "turbine"
     assert group.rows[0].values[0].value_u64 == 2**64 - 1
@@ -95,4 +95,4 @@ async def test_exact_grouped_rpc_binds_auth_schema_quality_and_unsigned_value() 
     selector = service._grouped_query.query.await_args.kwargs["selector"]
     assert selector.device_ids == ("wtg1",)
     assert selector.device_type == "turbine"
-    assert selector.point_table_id == synthetic_point_table_id("point_table_wtg_v1.0.0")
+    assert selector.point_table_id == synthetic_point_table_id("point_table_wtg.0.0")

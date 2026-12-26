@@ -1,8 +1,4 @@
-"""Explicit, delivery-scoped JetStream DLQ replay. Defaults to dry-run.
-
-Never consumes or ACKs DLQ records. Successful republishing is not proof of
-downstream delivery; the original source identity is preserved.
-"""
+"""只读核对死信与当前分发绑定，不发布、不确认、不改变源消费者。"""
 
 from __future__ import annotations
 
@@ -11,38 +7,44 @@ import asyncio
 import base64
 import hashlib
 import json
+from pathlib import Path
 
 import nats
 from nats.js.errors import NotFoundError
 
-from contracts.sample_batch import SampleBatch
+from configuration_service.infrastructure.persistence.sqlite_repository import ConfigurationReader
+from contracts import acquisition_frame as frame
+from contracts import configuration_pb2 as pb
+from core.application.runtime_config_model import ConfigSource
+from sink_service.infrastructure.runtime_config import sink_plan
 
 
-async def replay(
+async def inspect_records(
     *,
     servers: list[str],
     dlq_stream: str,
     delivery_id: str,
     after_sequence: int,
     limit: int,
-    max_rate: float,
-    execute: bool,
+    configuration: Path,
+    service: str,
     max_samples: int = 500,
     max_bytes: int = 1_048_576,
 ) -> tuple[int, int]:
-    """Inspect bounded DLQ sequences and publish only confirmed target replays."""
-    if (
-        not delivery_id
-        or limit < 1
-        or max_rate <= 0
-        or after_sequence < 0
-        or max_samples <= 0
-        or max_bytes <= 0
-    ):
+    """Inspect bounded DLQ sequences without altering the stream."""
+    if not delivery_id or limit < 1 or after_sequence < 0 or max_samples <= 0 or max_bytes <= 0:
         raise ValueError("invalid replay bounds")
+    dto = ConfigurationReader(configuration).get_runtime_config(pb.SERVICE_SINK, service)
+    plan = sink_plan(ConfigSource(dto.config_hash, dto))
+    delivery = next(
+        (d for d in plan.deliveries if d.delivery_id == delivery_id and d.mode == "reliable"), None
+    )
+    if delivery is None:
+        raise ValueError("unknown reliable delivery")
+    layouts = delivery.layouts(dto.sink)
     client = await nats.connect(servers=servers)
     scanned = 0
-    published = 0
+    verified = 0
     seen_ids: set[str] = set()
     try:
         js = client.jetstream()
@@ -66,39 +68,31 @@ async def replay(
                 continue
             seen_ids.add(dead_letter_id)
             subject = record["subject"]
-            if record.get("part_count", 1) != 1:
+            if record.get("part_count") != 1 or record.get("part_index") != 0:
                 print(f"SKIP multipart source={sequence}; manual repair required")
                 continue
             payload = base64.b64decode(record["payload_base64"], validate=True)
             try:
-                SampleBatch.decode(
+                if (
+                    record.get("config_revision") != dto.config_hash
+                    or subject not in layouts
+                    or hashlib.sha256(payload).hexdigest() != record.get("payload_sha256")
+                ):
+                    raise ValueError("unproven delivery")
+                frame.decode(
                     payload,
                     mode="reliable",
-                    subject=subject,
+                    route=subject,
+                    layout=layouts[subject],
                     max_samples=max_samples,
                     max_bytes=max_bytes,
                 )
             except ValueError:
                 print(f"SKIP invalid batch={sequence}; manual repair required")
                 continue
-            if execute:
-                stable_id = hashlib.sha256(
-                    f"{dlq_stream}:{dead_letter_id}:{delivery_id}".encode()
-                ).hexdigest()
-                await js.publish(
-                    subject,
-                    payload,
-                    headers={
-                        "Nats-Msg-Id": f"sink-replay-{stable_id}",
-                        "Wh-Replay-Delivery": delivery_id,
-                    },
-                    timeout=5.0,
-                )
-                published += 1
-                await asyncio.sleep(1.0 / max_rate)
-            else:
-                print(f"DRY_RUN DLQ sequence={sequence} delivery={delivery_id}")
-        return scanned, published
+            print(f"VERIFIED DLQ sequence={sequence} delivery={delivery_id}")
+            verified += 1
+        return scanned, verified
     finally:
         await client.close()
 
@@ -110,27 +104,25 @@ def main() -> None:
     parser.add_argument("--delivery-id", required=True)
     parser.add_argument("--after-sequence", type=int, default=0)
     parser.add_argument("--limit", type=int, default=100)
-    parser.add_argument("--max-rate", type=float, default=50.0)
     parser.add_argument("--max-samples", type=int, default=500)
     parser.add_argument("--max-bytes", type=int, default=1_048_576)
-    parser.add_argument(
-        "--execute", action="store_true", help="Publish replays; without this only inspect"
-    )
+    parser.add_argument("--configuration", type=Path, required=True)
+    parser.add_argument("--service", required=True)
     args = parser.parse_args()
-    scanned, published = asyncio.run(
-        replay(
+    scanned, verified = asyncio.run(
+        inspect_records(
             servers=args.server,
             dlq_stream=args.dlq_stream,
             delivery_id=args.delivery_id,
             after_sequence=args.after_sequence,
             limit=args.limit,
-            max_rate=args.max_rate,
-            execute=args.execute,
+            configuration=args.configuration,
+            service=args.service,
             max_samples=args.max_samples,
             max_bytes=args.max_bytes,
         )
     )
-    print(f"scanned={scanned} published={published}")
+    print(f"scanned={scanned} verified={verified}")
 
 
 if __name__ == "__main__":

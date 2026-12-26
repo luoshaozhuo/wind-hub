@@ -48,7 +48,7 @@ async def test_all_rpc_methods_require_scope(
     server.add_generic_rpc_handlers(
         (
             grpc.method_handlers_generic_handler(
-                "windhub.common.v1.CommonService",
+                "windhub.common.CommonService",
                 {
                     name: handler
                     for name in (
@@ -69,7 +69,7 @@ async def test_all_rpc_methods_require_scope(
     try:
         async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
             call = channel.unary_unary(
-                f"/windhub.common.v1.CommonService/{method}",
+                f"/windhub.common.CommonService/{method}",
                 request_serializer=lambda value: value,
                 response_deserializer=lambda value: value,
             )

@@ -36,7 +36,7 @@ from tests.support.semantic_identity import synthetic_point_table_id
 
 def _schema() -> WideSchema:
     return WideSchema.build(
-        point_table_id=synthetic_point_table_id("point_table_wtg_v1.0.0"),
+        point_table_id=synthetic_point_table_id("point_table_wtg.0.0"),
         data_level=WideDataLevel.BUSINESS,
         points=(PhysicalPoint("power", "DOUBLE"), PhysicalPoint("status", "VARCHAR(64)")),
         max_row_bytes=65536,
@@ -44,7 +44,7 @@ def _schema() -> WideSchema:
 
 
 def _identity() -> WideIdentity:
-    return WideIdentity("farm", "device_farm_v1.0.0", "wtg1", WideDataLevel.BUSINESS)
+    return WideIdentity("farm", "device_farm.0.0", "wtg1", WideDataLevel.BUSINESS)
 
 
 def _selector(*, schema_fingerprint: str = "") -> GroupedWideSelector:
@@ -52,7 +52,7 @@ def _selector(*, schema_fingerprint: str = "") -> GroupedWideSelector:
         wind_farm_id="farm",
         device_ids=("wtg1",),
         device_type="wind",
-        point_table_id=synthetic_point_table_id("point_table_wtg_v1.0.0"),
+        point_table_id=synthetic_point_table_id("point_table_wtg.0.0"),
         data_level=WideDataLevel.BUSINESS,
         start_time_us=1,
         end_time_us=1_000,
@@ -127,7 +127,7 @@ async def test_atomic_grouped_csv_zip_with_semantic_columns_and_quality(
         assert set(archive.namelist()) == {"manifest.json", "group_0000.csv"}
         manifest = json.loads(archive.read("manifest.json"))
         rows = list(csv.reader(io.StringIO(archive.read("group_0000.csv").decode("utf-8"))))
-    assert manifest[0]["point_table_id"] == synthetic_point_table_id("point_table_wtg_v1.0.0")
+    assert manifest[0]["point_table_id"] == synthetic_point_table_id("point_table_wtg.0.0")
     assert manifest[0]["schema_fingerprint"] == _schema().fingerprint
     assert rows[0][7] == _schema().columns[0].column_name
     assert rows[1][9] == "'=HYPERLINK(1)"
@@ -135,7 +135,7 @@ async def test_atomic_grouped_csv_zip_with_semantic_columns_and_quality(
     assert rows[2][8] == "0"
     assert rows[2][10] == "2"
     assert rows[0][2] == "device_config_id"
-    assert rows[1][2] == "device_farm_v1.0.0"
+    assert rows[1][2] == "device_farm.0.0"
     assert rows[1][4] == str(WideDataLevel.BUSINESS.value)
     assert rows[1][5] == _schema().fingerprint
 

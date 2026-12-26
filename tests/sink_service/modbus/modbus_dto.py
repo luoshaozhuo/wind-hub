@@ -12,7 +12,7 @@ from sink_service.application.delivery_point import DeliveryPoint
 
 FARM = "simulation"
 SINK_ID = "sink-main"
-COLLECTOR = "collector-realtime"
+COLLECTOR = "collector"
 DEVICE = "wtg-1"
 TABLE = "pt-modbus"
 UNIT = 7
@@ -84,7 +84,8 @@ def modbus_sink_source(
     if delivery_options is None:
         delivery_options = [
             field("policy", "periodic"),
-            field("period_ms", 1000),
+            field("sampling_multiplier", 1),
+            field("source_interval_ms", 1000),
         ]
     table = config.RuntimePointTable(
         table_name=TABLE,
@@ -108,6 +109,9 @@ def modbus_sink_source(
     deliveries = [
         config.RuntimeDeliveryTask(
             id=f"delivery-{index}",
+            collector_task_id="collect",
+            model_id="model-1",
+            source_point_group=point_group,
             sink_service_id=SINK_ID,
             collector_id=COLLECTOR,
             sink_id=TARGET,
@@ -135,7 +139,7 @@ def modbus_sink_source(
         service_parameters=config.ResourceRecord(
             type=config.RESOURCE_SERV_SINK,
             fields=[
-                field("realtime_subject", "windhub.realtime"),
+                field("reliable_subject", "wh.hist.batch"),
                 field("max_samples_per_batch", 500),
                 field("max_batch_bytes", 1_048_576),
                 field("max_pending_points", 10_000),

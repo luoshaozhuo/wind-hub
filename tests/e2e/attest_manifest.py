@@ -25,7 +25,7 @@ _IMAGE = re.compile(r"sha256:[a-f0-9]{64}")
 _HASH = re.compile(r"[a-f0-9]{64}")
 _PROJECT = re.compile(r"windhub-d12-[a-z0-9-]{6,}")
 _RUN = re.compile(r"d10-[a-z0-9-]{12,}")
-_REQUIRED_BUSINESS = frozenset({"collector-reliable", "sink", "storage"})
+_REQUIRED_BUSINESS = frozenset({"collector", "sink", "storage"})
 _FIRST_PARTY = ("configuration", "generator", "commander", "gateway_g1", "gateway_g2")
 _INFRASTRUCTURE = ("nats", "kafka", "redis", "tdengine")
 

@@ -54,7 +54,7 @@ def test_release_and_test_share_one_sqlite_schema() -> None:
         }
         assert not set(_SOURCE_TABLES).difference(source_tables)
         version = connection.execute("SELECT version FROM meta_db_version").fetchall()
-        assert version == [("2.3.0",)]
+        assert version == [("wind-hub",)]
         assert "meta_config_revision" not in source_tables
         point_columns = {row[1] for row in connection.execute("PRAGMA table_info(pt_table)")}
         assert "name" in point_columns

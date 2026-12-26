@@ -30,7 +30,7 @@ async def test_authorized_interrogation_returns_exact_station_samples() -> None:
     endpoint = ConnectionEndpoint(host="127.0.0.1", port=station.port)
     device = Device(
         device_id=DeviceId("device_farm-a_1"),
-        device_model_id="model_component_v1",
+        device_model_id="model_component",
         endpoint=endpoint,
         device_group_ids=("group_farm-a",),
     )

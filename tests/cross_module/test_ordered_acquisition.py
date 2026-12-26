@@ -13,9 +13,6 @@ from collector.infrastructure.adapters.outbound.publisher import CollectorPublis
 from collector.infrastructure.runtime_config import collector_plan
 from configuration_service.infrastructure.persistence.backup import _check_db
 from configuration_service.infrastructure.persistence.sqlite_repository import ConfigurationReader
-from configuration_service.infrastructure.persistence.task_compiler import compile_tasks
-from configuration_service.infrastructure.persistence.task_revision import validate_bindings
-from configuration_service.infrastructure.persistence.view_snapshot import global_config_hash
 from contracts import acquisition_frame as frame
 from contracts import configuration_pb2 as pb
 from contracts import energy_evaluator_config_pb2 as ee
@@ -31,7 +28,7 @@ from energy_evaluator.infrastructure.adapters.inbound.business import (
     bind_source,
     decode_business,
 )
-from scripts.deployment.compile_tasks import compile_copy
+from scripts.rehearse_configuration_schema import rehearse
 from sink_service.domain.services.reliable_policy import select_reliable
 from sink_service.infrastructure.worker_process import SinkDataWorker
 from storage_service.domain.wide_record import WideRecord
@@ -43,12 +40,12 @@ pytestmark = [pytest.mark.cross_module, pytest.mark.functional]
 @pytest.fixture
 def config(tmp_path: Path) -> Path:
     target = tmp_path / "instance.sqlite3"
-    compile_copy(Path("deploy/windhub_configuration.sqlite3"), target)
+    rehearse(Path("deploy/windhub_configuration.sqlite3"), target)
     return target
 
 
 def test_immutable_definitions(config: Path) -> None:
-    assert _check_db(config) == "2.5.0"
+    assert _check_db(config) == "wind-hub"
     with closing(sqlite3.connect(config)) as db:
         assert db.execute("SELECT count(*) FROM task_collector WHERE enabled").fetchone() == (5,)
         assert db.execute("SELECT count(*) FROM task_delivery WHERE enabled").fetchone() == (11,)
@@ -109,7 +106,7 @@ async def test_single_publish_dual_consumers(
             )
             db.commit()
     reader = ConfigurationReader(config)
-    c = reader.get_runtime_config(pb.SERVICE_COLLECTOR, "collector-reliable")
+    c = reader.get_runtime_config(pb.SERVICE_COLLECTOR, "collector")
     s = reader.get_runtime_config(pb.SERVICE_SINK, "sink-main")
     assert c.config_hash == s.config_hash
     plan = collector_plan(c)
@@ -250,11 +247,10 @@ def test_default_bootstrap_and_history(
     from configuration_service.infrastructure.persistence.task_revision import check_history
     from configuration_service.main import _initialize_database
 
-    monkeypatch.setenv("WIND_HUB_REQUIRE_ORDERED_TASKS", "1")
     seed = Path("deploy/windhub_configuration.sqlite3")
     path = tmp_path / "new.sqlite3"
     _initialize_database(path, seed)
-    assert _check_db(path) == "2.5.0"
+    assert _check_db(path) == "wind-hub"
     _initialize_database(path, seed)
     with closing(sqlite3.connect(path)) as current, closing(sqlite3.connect(config)) as candidate:
         check_history(current, candidate)
@@ -266,62 +262,33 @@ def test_default_bootstrap_and_history(
         candidate.execute("UPDATE task_collector SET interval_ms=interval_ms+1")
         with pytest.raises(ValueError, match="覆盖"):
             check_history(current, candidate)
-    old = tmp_path / "old.sqlite3"
-    old.write_bytes(seed.read_bytes())
-    with pytest.raises(ValueError, match="停机备份"):
-        _initialize_database(old, seed)
-    assert old.read_bytes() == seed.read_bytes()
+    damaged = tmp_path / "damaged.sqlite3"
+    damaged.write_bytes(seed.read_bytes())
+    with closing(sqlite3.connect(damaged)) as db:
+        db.execute("DROP TABLE dev_group_member")
+    before = damaged.read_bytes()
+    with pytest.raises((ValueError, sqlite3.DatabaseError)):
+        _initialize_database(damaged, seed)
+    assert damaged.read_bytes() == before
 
 
-def test_multi_group_conflict(config: Path) -> None:
+@pytest.mark.parametrize("multiple", [0, -1, 1.5, 2147483648])
+def test_invalid_sampling_multiplier(config: Path, multiple: float) -> None:
     with closing(sqlite3.connect(config)) as db:
         db.row_factory = sqlite3.Row
-        db.execute("INSERT INTO dev_group VALUES('second','second','simulation')")
-        previous = global_config_hash(db)
-        db.execute("INSERT INTO dev_group_member VALUES('simulation','second','WTG_SIM01')")
-        assert previous != global_config_hash(db)
-        task = dict(
-            db.execute("SELECT * FROM task_collector WHERE model_id='wtg_sim_physical'").fetchone()
-        )
-        task.update(id="other", device_group="second", enabled=0)
-        db.execute(
-            f"INSERT INTO task_collector VALUES({','.join('?' for _ in task)})",
-            tuple(task.values()),
-        )
-        validate_bindings(db)
-        db.execute("UPDATE task_collector SET enabled=1 WHERE id='other'")
-        with pytest.raises(ValueError, match="WTG_SIM01.*other"):
-            validate_bindings(db)
-
-
-def test_slot_phase() -> None:
-    start = datetime(2026, 1, 1, tzinfo=UTC)
-    for i in [0, 1, 5, 6, 12, 11, 6]:
-        assert selected_slot(start + timedelta(milliseconds=i * 100 + 99), 100, 3) == (i % 3 == 0)
-    for n in [0, -1, True, 2147483648]:
-        with pytest.raises(ValueError):
-            selected_slot(start, 100, n)
-
-
-def test_bad_period_rolls_back_whole_upgrade() -> None:
-    with (
-        closing(sqlite3.connect("deploy/windhub_configuration.sqlite3")) as seed,
-        closing(sqlite3.connect(":memory:")) as db,
-    ):
-        seed.backup(db)
-        db.execute(
-            "UPDATE task_delivery SET policy='periodic',period_ms=17 "
-            "WHERE policy='change_with_heartbeat'"
-        )
-        db.commit()
-        with pytest.raises(ValueError, match="正整数倍"):
-            compile_tasks(db)
-        assert db.execute("SELECT version FROM meta_db_version").fetchone()[0] == "2.3.0"
+        row = dict(db.execute("select * from task_delivery where enabled limit 1").fetchone())
+        row.update(id="invalid", sampling_multiplier=multiple)
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute(
+                f"insert into task_delivery values({','.join('?' for _ in row)})",
+                tuple(row.values()),
+            )
+        assert not db.execute("select 1 from task_delivery where id='invalid'").fetchall()
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
 
 
 def test_web_template_matches_runtime(config: Path) -> None:
-    sql = Path("src/web_admin/src/native-config/template-2.5.0.sql").read_text()
+    sql = Path("src/web_admin/src/native-config/configuration.sql").read_text()
     with closing(sqlite3.connect(config)) as actual, closing(sqlite3.connect(":memory:")) as web:
         web.executescript(sql)
         query = "SELECT name,sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY name"

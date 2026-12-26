@@ -73,7 +73,7 @@ def test_farm_and_device_quality_windows() -> None:
             p.number = 20000
         if p.name == "observe_ms":
             p.number = 21000
-    snapshot = Snapshot(config.bases[0], config.rules[0], task, "tracking-v1")
+    snapshot = Snapshot(config.bases[0], config.rules[0], task, "tracking")
     device = prepare_tracking(snapshot, "wtg_001")
     task.options.target_ids[:] = ["farm"]
     task.options.target_scope = "farm"

@@ -137,8 +137,8 @@ def test_capacity_scenario_against_independent_persisted_points(
         "storage": (config["storage"]["container"], project),
         "gateway_g1": (config["gateway_g1"]["container"], project),
         "gateway_g2": (config["gateway_g2"]["container"], project),
-        "collector-reliable": (
-            config["services"]["collector-reliable"]["container"],
+        "collector": (
+            config["services"]["collector"]["container"],
             project,
         ),
         "sink": (config["services"]["sink"]["container"], project),

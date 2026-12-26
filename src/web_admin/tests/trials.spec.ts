@@ -21,7 +21,7 @@ it('试验启动核对生效范围，跨轮次查证，丢失依赖仍可中止'
       getResponse(
         handlers,
         new Request(
-          'http://mock/api/v1/' + path,
+          'http://mock/api/' + path,
           body
             ? {
                 method: 'POST',

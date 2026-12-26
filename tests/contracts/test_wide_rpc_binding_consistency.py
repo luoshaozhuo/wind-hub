@@ -18,13 +18,13 @@ from contracts import (
 def test_query_samples_grpc_endpoint_and_types_are_generated() -> None:
     service = storage_pb.DESCRIPTOR.services_by_name["StorageService"]
     method = service.methods_by_name["QuerySamples"]
-    assert method.input_type.full_name == "windhub.storage.v2.QuerySamplesRequest"
-    assert method.output_type.full_name == "windhub.storage.v2.QuerySamplesResponse"
+    assert method.input_type.full_name == "windhub.storage.QuerySamplesRequest"
+    assert method.output_type.full_name == "windhub.storage.QuerySamplesResponse"
 
     channel = Mock()
     storage_rpc.StorageServiceStub(channel)
     routes = [call.args[0] for call in channel.unary_unary.call_args_list]
-    assert routes.count("/windhub.storage.v2.StorageService/QuerySamples") == 1
+    assert routes.count("/windhub.storage.StorageService/QuerySamples") == 1
 
 
 def test_wide_filter_types_and_versions_are_explicit() -> None:

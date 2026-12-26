@@ -24,11 +24,11 @@ class _Context:
 @pytest.mark.asyncio
 async def test_collector_self_diagnosis_observes_broker_without_device_lookup() -> None:
     service = object.__new__(CollectorCommonService)
-    service._service_id = "collector-realtime"
+    service._service_id = "collector"
     service._acquisition = SimpleNamespace(workers={})
     service._publisher = SimpleNamespace(connected=True)
     result = await service.Diagnose(
-        common.DiagnoseRequest(target_id="collector-realtime", timeout_ms=5000),
+        common.DiagnoseRequest(target_id="collector", timeout_ms=5000),
         _Context(),
     )
     assert {stage.stage for stage in result.stages} == {"NATS_CONNECTION", "NATS_PUBLISH"}

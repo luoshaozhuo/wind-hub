@@ -61,16 +61,16 @@ class _SlowStream:
         return self._chunks.pop(0)
 
 
-def test_upload_does_not_block_reads_of_the_old_database(migrated_seed: Path) -> None:
+def test_upload_does_not_block_reads_of_the_old_database(isolated_seed: Path) -> None:
     """慢速上传期间，读侧必须继续拿到完整的旧配置（设计：上传在校验前不暂停读写）。"""
     lock = threading.RLock()
-    source = DatabaseTransfer(migrated_seed, lock)
+    source = DatabaseTransfer(isolated_seed, lock)
     chunks = _chunks(source)
     gate = threading.Event()
     stream = _SlowStream(chunks, gate)
 
-    original_rows = _rows(migrated_seed)
-    original_hash = _hash(migrated_seed)
+    original_rows = _rows(isolated_seed)
+    original_hash = _hash(isolated_seed)
     observed: list[tuple[list[tuple[object, ...]], str]] = []
     errors: list[BaseException] = []
 
@@ -81,12 +81,12 @@ def test_upload_does_not_block_reads_of_the_old_database(migrated_seed: Path) ->
                 time.sleep(0.005)
             # 此时 restore 正在上传，尚未进入切换临界区
             for _ in range(5):
-                observed.append((_rows(migrated_seed), _hash(migrated_seed)))
+                observed.append((_rows(isolated_seed), _hash(isolated_seed)))
                 time.sleep(0.01)
         except BaseException as exc:  # noqa: BLE001 - surfaced to the test thread
             errors.append(exc)
 
-    target = DatabaseTransfer(migrated_seed, lock)
+    target = DatabaseTransfer(isolated_seed, lock)
     reader = threading.Thread(target=_reader)
     reader.start()
     try:
@@ -108,15 +108,15 @@ def test_upload_does_not_block_reads_of_the_old_database(migrated_seed: Path) ->
         assert config_hash == original_hash
 
 
-def test_upload_does_not_hold_the_global_lock(migrated_seed: Path) -> None:
+def test_upload_does_not_hold_the_global_lock(isolated_seed: Path) -> None:
     """上传期间其他查询不得因整个上传持锁而被阻塞。"""
     lock = threading.RLock()
-    source = DatabaseTransfer(migrated_seed, lock)
+    source = DatabaseTransfer(isolated_seed, lock)
     chunks = _chunks(source)
     gate = threading.Event()
     stream = _SlowStream(chunks, gate)
 
-    target = DatabaseTransfer(migrated_seed, lock)
+    target = DatabaseTransfer(isolated_seed, lock)
     restore = threading.Thread(target=lambda: target.restore(iter(stream)))
     restore.start()
     try:
@@ -132,16 +132,16 @@ def test_upload_does_not_hold_the_global_lock(migrated_seed: Path) -> None:
 
 
 def test_swap_serializes_reads_between_old_and_new_database(
-    migrated_seed: Path, tmp_path: Path
+    isolated_seed: Path, tmp_path: Path
 ) -> None:
     """切换阶段读到的要么是完整旧库、要么是完整新库，绝不撕裂。"""
     lock = threading.RLock()
-    old_rows = _rows(migrated_seed)
-    old_hash = _hash(migrated_seed)
+    old_rows = _rows(isolated_seed)
+    old_hash = _hash(isolated_seed)
 
     # Build a distinguishable replacement snapshot.
     donor = tmp_path / "donor.sqlite3"
-    donor.write_bytes(migrated_seed.read_bytes())
+    donor.write_bytes(isolated_seed.read_bytes())
     with sqlite3.connect(donor) as connection:
         connection.execute("UPDATE serv_collector SET enabled = NOT enabled")
         connection.commit()
@@ -150,7 +150,7 @@ def test_swap_serializes_reads_between_old_and_new_database(
     assert (new_rows, new_hash) != (old_rows, old_hash)
 
     chunks = _chunks(DatabaseTransfer(donor, lock))
-    target = DatabaseTransfer(migrated_seed, lock)
+    target = DatabaseTransfer(isolated_seed, lock)
     stop = threading.Event()
     seen: set[tuple[tuple[tuple[object, ...], ...], str]] = set()
     errors: list[BaseException] = []
@@ -166,7 +166,7 @@ def test_swap_serializes_reads_between_old_and_new_database(
         try:
             while not stop.is_set():
                 # 两次独立打开文件可能跨越原子替换，必须与运行 DTO 一样使用单读事务。
-                with closing(sqlite3.connect(migrated_seed.as_uri() + "?mode=ro", uri=True)) as db:
+                with closing(sqlite3.connect(isolated_seed.as_uri() + "?mode=ro", uri=True)) as db:
                     db.execute("BEGIN")
                     rows = tuple(db.execute("SELECT id, enabled FROM serv_collector ORDER BY id"))
                     pair = (rows, global_config_hash(db))
@@ -196,11 +196,11 @@ def test_swap_serializes_reads_between_old_and_new_database(
             (old_rows, old_hash),
             (new_rows, new_hash),
         }, "reader observed a torn database state"
-    assert (_rows(migrated_seed), _hash(migrated_seed)) == (new_rows, new_hash)
+    assert (_rows(isolated_seed), _hash(isolated_seed)) == (new_rows, new_hash)
 
 
 def test_concurrent_restores_leave_one_complete_database(
-    migrated_seed: Path, tmp_path: Path
+    isolated_seed: Path, tmp_path: Path
 ) -> None:
     """并发 Restore 不得留下部分数据库或错误状态。"""
     from configuration_service.infrastructure.persistence.backup import _check_db
@@ -209,7 +209,7 @@ def test_concurrent_restores_leave_one_complete_database(
     donors = []
     for index in range(2):
         donor = tmp_path / f"donor-{index}.sqlite3"
-        donor.write_bytes(migrated_seed.read_bytes())
+        donor.write_bytes(isolated_seed.read_bytes())
         with sqlite3.connect(donor) as connection:
             connection.execute("UPDATE serv_collector SET enabled = NOT enabled")
             connection.commit()
@@ -219,7 +219,7 @@ def test_concurrent_restores_leave_one_complete_database(
 
     def _restore(chunks: list[pb.DatabaseChunk]) -> None:
         try:
-            DatabaseTransfer(migrated_seed, lock).restore(iter(chunks))
+            DatabaseTransfer(isolated_seed, lock).restore(iter(chunks))
         except BaseException as exc:  # noqa: BLE001
             errors.append(exc)
 
@@ -234,9 +234,9 @@ def test_concurrent_restores_leave_one_complete_database(
         assert not thread.is_alive()
 
     # 无论哪一次胜出，最终库必须是完整可校验的快照。
-    assert _rows(migrated_seed), "restored database lost its service rows"
-    assert _hash(migrated_seed)
-    _check_db(migrated_seed)
+    assert _rows(isolated_seed), "restored database lost its service rows"
+    assert _hash(isolated_seed)
+    _check_db(isolated_seed)
     for exc in errors:
         # 允许因并发序列化产生的显式失败，但不得留下部分数据库。
         assert isinstance(exc, Exception), exc

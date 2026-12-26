@@ -57,8 +57,8 @@ def _pack(
     )
 
 
-def test_split_order_unique_identities_and_update_site() -> None:
-    builder = _builder()
+def test_full_frame_order_unique_identities_and_update_site() -> None:
+    builder = _builder(max_samples_per_batch=5)
     batches = _pack(
         builder,
         "wtg-01",
@@ -67,13 +67,13 @@ def test_split_order_unique_identities_and_update_site() -> None:
         point_table_id=POINT_TABLE,
         task_id="task-wtg-01",
     )
-    assert [len(batch.samples) for batch in batches] == [2, 2, 1]
+    assert [len(batch.samples) for batch in batches] == [5]
     assert [item.point_id for batch in batches for item in batch.samples] == [
         f"p{i}" for i in range(5)
     ]
     sample_ids = [item.sample_id for batch in batches for item in batch.samples]
     assert len(set(sample_ids)) == 5
-    assert len({batch.batch_id for batch in batches}) == 3
+    assert len({batch.batch_id for batch in batches}) == 1
     original = batches[0]
     builder.update_site("farm-b")
     following = _pack(

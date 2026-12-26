@@ -23,13 +23,13 @@ def _inputs() -> tuple[dict[str, Any], dict[str, Any]]:
                 "endpoint": "127.0.0.1:50051",
                 "token_env": "WIND_HUB_INT_CONFIGURATION_TOKEN",
             },
-            "collector": {"service_id": "collector-reliable"},
+            "collector": {"service_id": "collector"},
         },
     }
     segment = {
         "source_device_id": "device-1",
         "protocol": "modbus",
-        "nats": {"subject": "wh.hist.batch.farm-a.collector-reliable.device-1"},
+        "nats": {"subject": "wh.hist.batch.farm-a.collector.device-1"},
     }
     return manifest, segment
 
@@ -47,7 +47,7 @@ def _configure_stub(monkeypatch: pytest.MonkeyPatch, response: Any) -> None:
             pass
 
         def get_service_runtime_config(self, request: Any, **kwargs: Any) -> Any:
-            assert request.service_id == "collector-reliable"
+            assert request.service_id == "collector"
             assert request.service_type == real_plc_contract.cfg.SERVICE_COLLECTOR
             assert kwargs["timeout"] == 15
             return response
@@ -87,7 +87,7 @@ def test_history_preflight_rejects_false_claims(
     elif failure == "disabled_task":
         response.collector.tasks[0].effective_enabled = False
     elif failure == "wrong_subject":
-        segment["nats"]["subject"] = "wh.hist.batch.farm-a.collector-realtime.device-1"
+        segment["nats"]["subject"] = "wh.hist.batch.farm-a.collector.device-1"
     elif failure == "stale_hash":
         response.config_hash = "f" * 64
     _configure_stub(monkeypatch, response)

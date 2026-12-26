@@ -28,7 +28,7 @@ def _bootstrap_file(tmp_path: Path) -> Path:
         yaml.safe_dump(
             {
                 "services": {
-                    "collector-realtime": {"image": "test:image"},
+                    "collector": {"image": "test:image"},
                     "sink": {"image": "test:image"},
                     "configuration": {"image": "test:image"},
                 }
@@ -65,7 +65,7 @@ def test_plan_never_includes_configuration_or_external_services(tmp_path: Path) 
     path = _bootstrap_file(tmp_path)
     assert service.plan(_settings(path)) == {
         "project": "windhub-business",
-        "services": ["collector-realtime", "sink"],
+        "services": ["collector", "sink"],
     }
 
 
@@ -94,7 +94,7 @@ def test_up_routes_only_authorized_selection_through_preflight(
 
     monkeypatch.setattr(service, "_guarded_business_up", guarded)
     service.up([], all_services=True, settings=_settings(path))
-    assert accepted == [["collector-realtime", "sink"]]
+    assert accepted == [["collector", "sink"]]
 
 
 def test_single_service_start_cannot_bypass_guarded_preflight(
@@ -348,8 +348,8 @@ def test_local_owner_preflight_rejects_incomplete_docker_inspection(
 def test_local_owner_preflight_does_not_require_cli_configuration(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _fake_local_docker(monkeypatch, [("windhub-business", "collector-realtime", "collector-a")])
-    _check_local_business_owners({"collector-realtime": "collector-a"}, ["docker"])
+    _fake_local_docker(monkeypatch, [("windhub-business", "collector", "collector-a")])
+    _check_local_business_owners({"collector": "collector-a"}, ["docker"])
 
 
 def test_configuration_preflight_checks_all_selected_local_owners(

@@ -1,7 +1,7 @@
 """真实 NATS Core → Redis 交付链路证据（真实服务，非 Mock）。
 
 Sink Service 冻结设计要求 Realtime 经真实 NATS Core 落到真实 Redis。这些用例
-驱动生产 `CurrentSinkRealtime`，向真实 NATS 发布 SampleBatch v4，并用独立 RESP
+驱动生产 `CurrentSinkRealtime`，向真实 NATS 发布 有序采集帧，并用独立 RESP
 客户端在真实 Redis 中核对落地，不以 Mock 冒充端到端验证。
 """
 
@@ -23,6 +23,7 @@ from core.configuration.semantic_identity import (
     point_table_identity,
 )
 from sink_service.infrastructure.realtime_runtime import CurrentSinkRealtime
+from tests.support.frame import wire
 from tests.support.redis_client import RedisTestClient, parse_address
 
 pytestmark = [
@@ -84,7 +85,7 @@ def _config(redis_address: str, nats_url: str) -> config_pb.ServiceRuntimeConfig
         "max_inflight_global": 8,
         "max_inflight_per_sink": 4,
     }
-    textual = {"realtime_subject": "wh.rt.batch"}
+    textual = {"reliable_subject": "wh.hist.batch"}
     for column, value in numeric.items():
         entry = dto.service_parameters.fields.add()
         entry.column = column
@@ -96,6 +97,9 @@ def _config(redis_address: str, nats_url: str) -> config_pb.ServiceRuntimeConfig
 
     delivery = dto.deliveries.add()
     delivery.id = "delivery-rt"
+    delivery.collector_task_id = "task-1"
+    delivery.model_id = "model-1"
+    delivery.source_point_group = "all"
     delivery.sink_service_id = "sink-main"
     delivery.collector_id = "collector-rt"
     delivery.sink_id = "redis-main"
@@ -105,7 +109,11 @@ def _config(redis_address: str, nats_url: str) -> config_pb.ServiceRuntimeConfig
     delivery.delivery_mode = "realtime"
     delivery.enabled = True
     delivery.effective_enabled = True
-    for column, value in (("policy", "periodic"), ("period_ms", 1000)):
+    for column, value in (
+        ("policy", "periodic"),
+        ("sampling_multiplier", 1),
+        ("source_interval_ms", 1000),
+    ):
         option = delivery.delivery_parameters.add()
         option.column = column
         if isinstance(value, int):
@@ -200,31 +208,19 @@ async def test_realtime_batch_lands_in_real_redis_through_real_nats(
     client = await nats.connect(servers=[nats_service])
     try:
         batch = _batch(config)
-        subject = "wh.rt.batch.farm-a.collector-rt.device-1"
+        subject = "wh.hist.batch.farm-a.collector-rt.task-1.device-1"
         key = f"{prefix}:farm-a:collector-rt:device-1:p1"
         assert await redis.get(key) is None
-        history = batch.model_copy(
-            update={
-                "mode": "reliable",
-                "batch_id": "misrouted-history",
-                "samples": (
-                    batch.samples[0].model_copy(
-                        update={"sample_id": "old", "max_staleness_ms": None, "value": 91.0}
-                    ),
-                ),
-            }
-        )
-        payload_bytes = history.encode()
-        assert SampleBatch.decode(payload_bytes, mode="reliable") == history
+        payload_bytes = wire(batch)[:-1]
         await client.publish(subject, payload_bytes)
         await client.flush()
         async with asyncio.timeout(5):
             while not runtime.delivery_error("delivery-rt"):
                 await asyncio.sleep(0.02)
-        assert "batch mode differs" in runtime.delivery_error("delivery-rt")
+        assert runtime.delivery_error("delivery-rt")
         assert runtime._ingress.routed_values_total == 0
         assert await redis.get(key) is None
-        await client.publish(subject, batch.encode())
+        await client.publish(subject, wire(batch))
         await client.flush()
 
         found = None
@@ -256,7 +252,7 @@ async def test_supervised_stop_reload_and_diagnose_preserve_delivery_ownership(
     directory.mkdir()
     monkeypatch.setenv("WIND_HUB_SINK_SEMANTICS_DIR", str(directory))
     prefix = f"rt-{uuid4().hex}"
-    subject = "wh.rt.batch.farm-a.collector-rt.device-1"
+    subject = "wh.hist.batch.farm-a.collector-rt.task-1.device-1"
     delivery = "delivery-rt"
 
     def source(version: str):
@@ -281,7 +277,7 @@ async def test_supervised_stop_reload_and_diagnose_preserve_delivery_ownership(
         batch = _batch(runtime.source.config)
         item = batch.samples[0].model_copy(update={"sample_id": uuid4().hex, "value": value})
         updated = batch.model_copy(update={"batch_id": uuid4().hex, "samples": (item,)})
-        await client.publish(subject, updated.encode())
+        await client.publish(subject, wire(updated))
         await client.flush()
 
     async def require_value(version: str, value: float) -> None:

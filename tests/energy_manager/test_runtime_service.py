@@ -4,7 +4,7 @@ Drives the production ``energy_manager.main.serve()`` assembly end to end:
 bootstrap retry, fail-closed typed config validation, real gRPC remote
 control/adjust/Watch with role-scoped Bearer auth, dependency fault
 handling and shutdown convergence. Configuration is the real production
-reader/assembler over a migrated Schema 2.3.0 seed copy; Redis is a real
+reader/assembler over a native seed copy; Redis is a real
 RESP-speaking stand-in; Commander is a real gRPC stand-in that records
 outbound submissions. No EnergyManager production logic is mocked.
 """
@@ -268,7 +268,7 @@ class _CommanderDouble(cmd_grpc.CommanderServiceServicer):
 
 
 class _ConfigurationDouble(RuntimeConfigurationPeer):
-    """Serves the real production assembly over a Schema 2.3.0 seed copy.
+    """Serves the real production assembly over a native seed copy.
 
     The authoritative ``dev_model.device_type`` projection is passed through
     unchanged: the EnergyManager taxonomy accepts the authoritative values
@@ -387,7 +387,7 @@ def _seeded_database(tmp_path: Path, *, bind_port: int, redis_port: int, cmd_por
                     channel=energy_pb.CONTROL_CHANNEL_Q
                     if channel == "Q"
                     else energy_pb.CONTROL_CHANNEL_P,
-                    redis_key=f"windhub:{FARM_ID}:collector-realtime:{owner}:{role}",
+                    redis_key=f"windhub:{FARM_ID}:collector:{owner}:{role}",
                 )
                 db.execute(
                     "INSERT INTO serv_energy_manager_point "
@@ -1220,26 +1220,25 @@ async def test_unknown_batch_survives_restart_until_complete_settlement(
         ("EXPIRED", "NOT_SENT", "NOT_SENT"),
     ],
 )
-async def test_legacy_pending_request_keeps_fence_until_verified(
+async def test_unconfirmed_pending_request_keeps_fence_until_verified(
     tmp_path: Path, state: str, outcome: str, aggregate: str
 ) -> None:
-    """旧日志只含设备序列，首次完整查询后固定命令和点位，重启不丢失。"""
+    """丢失回执时保留请求，核验后恢复。"""
     path = tmp_path / "pending.sqlite3"
+    init = CommanderClient("127.0.0.1:1", token=COMMANDER_TOKEN, timeout_s=1, journal_path=path)
+    await init.open()
+    await init.close()
     with contextlib.closing(sqlite3.connect(path)) as db, db:
         db.execute(
-            "CREATE TABLE pending(request_id TEXT PRIMARY KEY NOT NULL,"
-            "cycle_ids TEXT NOT NULL,command_devices TEXT NOT NULL,"
-            "accepted INTEGER NOT NULL,progress TEXT NOT NULL)"
-        )
-        db.execute(
-            "INSERT INTO pending VALUES(?,?,?,?,?)",
-            ("legacy", '["cycle"]', json.dumps([DEVICE_ID]), 1, "UNKNOWN"),
+            "INSERT INTO pending(request_id,cycle_ids,command_devices,"
+            "accepted,progress,point_ids,command_ids) VALUES(?,?,?,?,?,?,?)",
+            ("unconfirmed", '["cycle"]', json.dumps([DEVICE_ID]), 1, "UNKNOWN", '["p"]', '["old"]'),
         )
     stack = _Stack()
     stack._commander_port = _free_port()
     server = stack.commander
-    server.submissions.append(cmd.SubmitCommandsRequest(request_id="legacy"))
-    result = cmd.GetRequestResultResponse(request_id="legacy", state="UNKNOWN")
+    server.submissions.append(cmd.SubmitCommandsRequest(request_id="unconfirmed"))
+    result = cmd.GetRequestResultResponse(request_id="unconfirmed", state="UNKNOWN")
     item = result.commands.add(
         command_id="old", device_id=DEVICE_ID, point_id="p", state="UNKNOWN", outcome="UNKNOWN"
     )
@@ -1255,7 +1254,7 @@ async def test_legacy_pending_request_keeps_fence_until_verified(
             )
             try:
                 await client.open()
-                assert client.unresolved == {"legacy"}
+                assert client.unresolved == {"unconfirmed"}
                 if not restart:
                     ((tracked, _),) = await client.poll_unresolved()
                     assert tracked.accepted and not tracked.io_settled
@@ -1267,7 +1266,7 @@ async def test_legacy_pending_request_keeps_fence_until_verified(
                 item.point_id = "q"
                 with pytest.raises(CommanderAdapterError, match="batch identity mismatch"):
                     await client.poll_unresolved()
-                assert client.unresolved == {"legacy"}
+                assert client.unresolved == {"unconfirmed"}
                 item.point_id = "p"
                 ((tracked, _),) = await client.poll_unresolved()
                 assert tracked.io_settled and tracked.progress == aggregate
@@ -1374,7 +1373,8 @@ async def test_corrupt_journal_restore_is_atomic(tmp_path: Path) -> None:
     with contextlib.closing(sqlite3.connect(path)) as db, db:
         for ident, devices in (("good", '["d"]'), ("bad", '"d"')):
             db.execute(
-                "INSERT INTO pending(request_id,cycle_ids,command_devices,accepted,progress,"
+                "INSERT INTO pending(request_id,cycle_ids,command_devices,"
+                "accepted,progress,"
                 "point_ids,command_ids) VALUES(?,?,?,?,?,?,?)",
                 (ident, '["cycle"]', devices, 0, "UNKNOWN", '["p"]', "[]"),
             )

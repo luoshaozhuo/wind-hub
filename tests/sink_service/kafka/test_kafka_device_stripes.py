@@ -186,6 +186,7 @@ def _encoded(device: str, count: int = 1) -> tuple[bytes, ...]:
         records.append(
             encode_kafka_wide(
                 project_cycle(batch, batch.samples, "protocol"),
+                delivery_id="history",
                 device_config_id=DEVICE_CONFIG,
                 physical_points=("power",),
                 point_types={"power": "float64"},

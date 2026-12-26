@@ -1,6 +1,5 @@
 import { Buffer } from 'node:buffer'
 import initSqlJs from 'sql.js'
-import previous21 from '../src/native-config/template-2.1.0.sql?raw'
 import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -10,16 +9,16 @@ import {
   openConfig,
   validateForExport,
 } from '../src/native-config/database'
-import { releaseFixtureBytes, newConfig, releasePreset } from './releaseFixture'
+import { releaseFixtureBytes, newReleaseConfig, releasePreset } from './releaseFixture'
 
 vi.mock('sql.js/dist/sql-wasm.wasm?url', () => ({
   default: resolve(process.cwd(), 'node_modules/sql.js/dist/sql-wasm.wasm'),
 }))
 afterEach(() => vi.unstubAllGlobals())
 
-describe('release baseline for 2.3.0', () => {
+describe('release baseline for native configuration', () => {
   it('uses the exact release bytes, and leaves them unchanged when a farm is created in a copy', async () => {
-    const original = await newConfig('2.3.0')
+    const original = await newReleaseConfig()
     expect(original.hash).toBe(releasePreset.original_db_sha256)
     expect(original.farms).toEqual([])
     const tables = [
@@ -55,26 +54,24 @@ describe('release baseline for 2.3.0', () => {
     expect(Buffer.compare(original.bytes, releaseFixtureBytes())).toBe(0)
   })
 
-  it('preserves both released 2.1.0 schema shapes and their original bytes', async () => {
+  it('rejects unrelated schemas and preserves native fields', async () => {
     const sql = await initSqlJs({
       locateFile: () => resolve('node_modules/sql.js/dist/sql-wasm.wasm'),
     })
     const db = new sql.Database()
     try {
-      db.run(previous21)
-      const bytes = db.export()
-      const previous = await openConfig(bytes)
-      const current = await newConfig('2.1.0')
-      const readColumns = async (snapshot: typeof previous) =>
+      const current=await newReleaseConfig()
+      db.run("CREATE TABLE meta_db_version(version TEXT); INSERT INTO meta_db_version VALUES ('foreign');")
+      const bytes=db.export()
+      await expect(openConfig(bytes)).rejects.toThrow()
+      const readColumns = async (snapshot: typeof current) =>
         (await getTable(snapshot, 'serv_sink', '', '', 1)).columns.map((c) => c.name)
-      expect((await readColumns(previous)).some((name) => name.startsWith('pull_max_'))).toBe(false)
       expect((await readColumns(current)).slice(-3)).toEqual([
         'pull_max_messages',
         'pull_max_bytes',
         'pull_max_wait_ms',
       ])
-      expect(previous.bytes).toBe(bytes)
-      for (const snapshot of [previous, current]) {
+      for (const snapshot of [current]) {
         const copy = await editConfig(snapshot, {
           table: 'dev_farm',
           input: { id: 'shape_qa', name: 'Shape QA', enabled: '1' },
@@ -83,17 +80,19 @@ describe('release baseline for 2.3.0', () => {
         expect(await readColumns(reopened)).toEqual(await readColumns(snapshot))
         await validateForExport(reopened)
       }
-      db.run('ALTER TABLE serv_sink ADD COLUMN unsupported_shape TEXT')
-      await expect(openConfig(db.export())).rejects.toThrow('结构与当前版本模板不一致')
+      const altered = new sql.Database(current.bytes)
+      altered.run('ALTER TABLE serv_sink ADD COLUMN unsupported_shape TEXT')
+      await expect(openConfig(altered.export())).rejects.toThrow('结构与配置模板不一致')
+      altered.close()
     } finally {
       db.close()
     }
   })
 
-  it('opens older local files without fetching a preset', async () => {
+  it('opens native local files without fetching a preset', async () => {
     const fetcher = vi.fn()
     vi.stubGlobal('fetch', fetcher)
-    expect((await newConfig('1.0.0')).version).toBe('1.0.0')
+    expect((await newReleaseConfig()).version).toBe('wind-hub')
     expect((await openConfig(releaseFixtureBytes())).hash).toBe(releasePreset.original_db_sha256)
     expect(fetcher).not.toHaveBeenCalled()
   })

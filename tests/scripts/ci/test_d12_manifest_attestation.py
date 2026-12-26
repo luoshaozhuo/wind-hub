@@ -30,7 +30,7 @@ def _draft() -> dict[str, Any]:
             "container": "config",
             "endpoint": "127.0.0.1:50123",
             "token_env": "WIND_HUB_D12_CONFIGURATION_TOKEN",
-            "schema_version": "2.5.0",
+            "schema_version": "wind-hub",
             "expected_config_hash": "REPLACE_ACTUAL_CONFIG_HASH",
         },
         "generator": {
@@ -50,9 +50,7 @@ def _draft() -> dict[str, Any]:
             "device_id": "wtg-1",
             "point_id": "p-1",
         },
-        "services": {
-            name: {"container": name} for name in ("collector-reliable", "sink", "storage")
-        },
+        "services": {name: {"container": name} for name in ("collector", "sink", "storage")},
         "nats": {"container": "nats"},
         "kafka": {"container": "kafka"},
         "redis": {"container": "redis"},
@@ -87,7 +85,7 @@ def _observations(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
     monkeypatch.setattr(
         signer,
         "_configuration_identity",
-        lambda _entry: ("2.5.0", "d" * 64),
+        lambda _entry: ("wind-hub", "d" * 64),
     )
     return calls
 
@@ -104,7 +102,7 @@ def test_d12_attestation_binds_all_real_roles_and_live_hash(
     assert signed["configuration"]["expected_config_hash"] == "d" * 64
     assert draft["source_sha"] == "REPLACE_COMMIT_SHA"
     assert len(calls) == 14
-    assert ("collector-reliable", draft["business_project"]) in calls
+    assert ("collector", draft["business_project"]) in calls
     assert ("config", draft["configuration_project"]) in calls
     assert ("vendor-server", draft["dcems"]["compose_project"]) in calls
     assert ("vendor-db", draft["dcems"]["compose_project"]) in calls

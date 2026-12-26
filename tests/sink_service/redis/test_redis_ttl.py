@@ -40,7 +40,7 @@ def _sample(
 ) -> DeliveryPoint:
     return DeliveryPoint(
         wind_farm_id="simulation",
-        collector_id="collector-realtime",
+        collector_id="collector",
         task_id="task-1",
         device_type="turbine",
         device_id="wtg-1",
@@ -74,7 +74,7 @@ class _Chain:
         await self.writer.close()
 
     def key(self) -> str:
-        return f"{self.namespace}:simulation:collector-realtime:wtg-1:p1"
+        return f"{self.namespace}:simulation:collector:wtg-1:p1"
 
     async def value(self) -> float | None:
         raw = await self.reader.get(self.key())

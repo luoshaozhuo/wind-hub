@@ -129,7 +129,7 @@ def live_e2e() -> dict[str, Any]:
     }
     services = manifest.get("services")
     assert isinstance(services, dict), "BLOCKED: missing real business service manifest"
-    required = {"collector-reliable", "sink", "storage"}
+    required = {"collector", "sink", "storage"}
     assert required <= set(
         services
     ), f"BLOCKED: full-chain production services missing: {sorted(required - set(services))}"

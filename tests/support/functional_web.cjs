@@ -19,7 +19,7 @@ async function run(browser) {
   await page.route('**/*', async route => {
     const req = route.request()
     if (new URL(req.url()).origin !== TEST_URL) return route.abort()
-    if (['GET', 'HEAD'].includes(req.method()) || req.url() === TEST_URL + '/api/v1/sessions')
+    if (['GET', 'HEAD'].includes(req.method()) || req.url() === TEST_URL + '/api/sessions')
       return route.continue()
     return route.abort()
   })
@@ -29,7 +29,7 @@ async function run(browser) {
   await page.locator('button[type=submit]').click()
   await page.locator('main.app-main').waitFor()
   async function read(path) {
-    const r = await page.request.get(TEST_URL + '/api/v1/' + path, { maxRedirects: 0 })
+    const r = await page.request.get(TEST_URL + '/api/' + path, { maxRedirects: 0 })
     assert.equal(r.status(), 200)
     return r.json()
   }
@@ -59,7 +59,7 @@ async function run(browser) {
   await scope.locator('h3').first().click()
   async function submit(action, persist) {
     const path = persist === undefined ? 'evaluation-deletions' : 'replays'
-    const url = TEST_URL + '/api/v1/' + path
+    const url = TEST_URL + '/api/' + path
     await button(scope, action).click()
     await page.route(url, async route => {
       const req = route.request()

@@ -53,7 +53,7 @@ def _single_wtg_grid(db: sqlite3.Connection, plan: dict[str, Any]) -> None:
     delivery = db.execute(
         "SELECT d.collector_id,x.key_prefix FROM task_delivery d "
         "JOIN inst_sink_ext_redis x ON x.sink_id=d.sink_id "
-        "WHERE d.id='ems_power_sim' AND d.enabled=1 AND d.data_level='business' "
+        "WHERE d.id='ems_power_sim-wtg_sim_physical' AND d.enabled=1 AND d.data_level='business' "
         "AND d.device_group='simulation' AND d.point_group='all'"
     ).fetchone()
     if not delivery:

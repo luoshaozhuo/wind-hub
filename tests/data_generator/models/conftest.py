@@ -17,27 +17,27 @@ import yaml
 from data_generator.domain.services.weather import Weather
 
 CONFIG_ROOT = Path(__file__).resolve().parents[2] / "fixtures" / "physical_models"
-SCENARIO_PATH = CONFIG_ROOT / "instances" / "scenarios_sim_v1.0.4.yaml"
+SCENARIO_PATH = CONFIG_ROOT / "instances" / "scenarios_sim.yaml"
 DEVICE_MODEL_DIR = CONFIG_ROOT / "templates" / "device_models"
 POINT_TABLE_DIR = CONFIG_ROOT / "templates" / "point_tables"
-UNITS_PATH = CONFIG_ROOT / "templates" / "units_standard_v1.2.0.yaml"
+UNITS_PATH = CONFIG_ROOT / "templates" / "units_standard.yaml"
 
 # 测试历史引用名 → 权威物理仿真设备型号模板（固定物理参数的唯一归属）。
 PHYSICAL_MODEL_FILES = {
-    "battery": "device_model_bess_sim_physical_v1.2.0.yaml",
-    "solar": "device_model_pv_sim_physical_v1.2.0.yaml",
-    "turbine": "device_model_wtg_sim_physical_v1.2.0.yaml",
-    "grid": "device_model_grid_sim_physical_v1.2.0.yaml",
-    "plant": "device_model_plant_controller_sim_physical_v1.2.0.yaml",
+    "battery": "device_model_bess_sim_physical.yaml",
+    "solar": "device_model_pv_sim_physical.yaml",
+    "turbine": "device_model_wtg_sim_physical.yaml",
+    "grid": "device_model_grid_sim_physical.yaml",
+    "plant": "device_model_plant_controller_sim_physical.yaml",
 }
 
 # 出厂场景五台设备 → 共享 Modbus 点表文件（ppc 点表模板名为 plant_controller）。
 DEVICE_TABLES = {
-    "WTG_SIM01": "point_table_modbus_wtg_sim_v1.2.0.yaml",
-    "PV_SIM01": "point_table_modbus_pv_sim_v1.2.0.yaml",
-    "BESS_SIM01": "point_table_modbus_bess_sim_v1.2.0.yaml",
-    "GRID_SIM01": "point_table_modbus_grid_sim_v1.2.0.yaml",
-    "PPC_SIM01": "point_table_modbus_plant_controller_sim_v1.2.0.yaml",
+    "WTG_SIM01": "point_table_modbus_wtg_sim.yaml",
+    "PV_SIM01": "point_table_modbus_pv_sim.yaml",
+    "BESS_SIM01": "point_table_modbus_bess_sim.yaml",
+    "GRID_SIM01": "point_table_modbus_grid_sim.yaml",
+    "PPC_SIM01": "point_table_modbus_plant_controller_sim.yaml",
 }
 
 

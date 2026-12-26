@@ -39,8 +39,8 @@ async def test_modbus_delivery_from_runtime_dto_starts_a_real_server() -> None:
     assert writer._image._value_start == 0
     assert writer._image._quality_start == 100
     assert list(writer._image._positions) == [
-        ("simulation", "collector-realtime", "wtg-1", "p1"),
-        ("simulation", "collector-realtime", "wtg-1", "p2"),
+        ("simulation", "collector", "wtg-1", "p1"),
+        ("simulation", "collector", "wtg-1", "p2"),
     ]
     await writer.open()
     try:
@@ -154,7 +154,8 @@ def test_gateway_realtime_dispatch_is_unchanged() -> None:
         target_type="gateway",
         delivery_options=[
             field("policy", "periodic"),
-            field("period_ms", 1000),
+            field("sampling_multiplier", 1),
+            field("source_interval_ms", 1000),
             field(
                 "target_mappings",
                 '[{"source_device_id": "wtg-1", "source_point_id": "p1", ' '"variable_id": "v1"}]',
@@ -178,7 +179,10 @@ def test_gateway_realtime_dispatch_is_unchanged() -> None:
 
 def test_reliable_kafka_delivery_parses_unchanged_and_realtime_kafka_is_refused() -> None:
     source = modbus_sink_source(
-        port=9092, target_type="kafka", delivery_mode="reliable", delivery_options=[]
+        port=9092,
+        target_type="kafka",
+        delivery_mode="reliable",
+        delivery_options=[field("sampling_multiplier", 1), field("source_interval_ms", 1000)],
     )
     runtime = CurrentSinkRealtime(source)
     assert runtime._writers == {}

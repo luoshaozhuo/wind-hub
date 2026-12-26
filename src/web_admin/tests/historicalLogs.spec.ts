@@ -8,7 +8,7 @@ setActivePinia(createPinia())
 const server = setupServer(...overviewHandlers)
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterAll(() => server.close())
-const endpoint = 'http://wind-hub-mock.test/api/v1/logs'
+const endpoint = 'http://wind-hub-mock.test/api/logs'
 async function find(filters: Record<string, string> = {}) {
   const result = await fetch(endpoint + '?' + new URLSearchParams({ farm_id: '', ...filters }))
   expect(result.ok).toBe(true)

@@ -51,7 +51,7 @@ class _Recorder:
     """Minimal engine surface for NatsRealtimeIngress routing."""
 
     def __init__(self) -> None:
-        self.source_identity = ("simulation", "collector-realtime")
+        self.source_identity = ("simulation", "collector")
         self.offers: list[object] = []
 
     def accepts(self, device_id: str, point_id: str) -> bool:
@@ -64,8 +64,10 @@ class _Recorder:
 
 class _Msg:
     def __init__(self, batch: SampleBatch) -> None:
-        self.data = batch.encode()
-        self.subject = batch.subject()
+        from tests.support.frame import route, wire
+
+        self.data = wire(batch)
+        self.subject = route(batch)
 
 
 def _batch(
@@ -82,7 +84,7 @@ def _batch(
             batch_id="b-1",
             mode="realtime",
             wind_farm_id="simulation",
-            collector_id="collector-realtime",
+            collector_id="collector",
             task_id="task-1",
             device_type="turbine",
             device_id=device_id,
@@ -106,11 +108,19 @@ def _batch(
 
 async def test_swapped_device_identity_is_rejected_before_routing() -> None:
     """交换两设备：把 A 的数据标成 B 必须被语义身份门禁拒绝。"""
+    from contracts import acquisition_frame as frame
+
     identity_a = _identity("wtg-1", "pt-a", "p1")
     identity_b = _identity("wtg-2", "pt-b", "p2")
     ingress = NatsRealtimeIngress(
         servers=["nats://127.0.0.1:1"],
-        subject_prefix="wh.rt.batch",
+        subject_prefix="wh.hist.batch",
+        layouts={
+            frame.subject("simulation", "collector", "task-1", dev): frame.Layout(
+                "turbine", *identity, (pt,)
+            )
+            for dev, identity, pt in [("wtg-1", identity_a, "p1"), ("wtg-2", identity_b, "p2")]
+        },
         max_samples=500,
         max_bytes=1_048_576,
         identities={"wtg-1": identity_a, "wtg-2": identity_b},
@@ -127,7 +137,7 @@ async def test_swapped_device_identity_is_rejected_before_routing() -> None:
     await ingress._on_message(_batch("wtg-2", *identity_a))
     assert len(recorder.offers) == 1
     assert ingress.rejected_batches_total == 1
-    assert "semantic identity" in ingress.last_error
+    assert "帧校验失败" in ingress.last_error
 
     # Stale (rotated) identity is rejected the same way; the batch model only
     # accepts canonical dev_*/pt_* forms, so the attack uses a well-formed but

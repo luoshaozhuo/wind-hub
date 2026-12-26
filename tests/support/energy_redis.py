@@ -28,7 +28,7 @@ def bind_redis(db: sqlite3.Connection, service_id: str | None, farm: str) -> Non
                     db_index=index,
                     key_prefix=prefix,
                     sink_id="ems_redis",
-                    delivery_id="ems_power_sim",
+                    delivery_id="ems_power_sim-wtg_sim_physical",
                 )
             )
         else:

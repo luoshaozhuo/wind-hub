@@ -1,4 +1,4 @@
-"""以独立 Kafka v3 编码器覆盖多任务原子落库与重启恢复。"""
+"""以独立 Kafka 编码器覆盖多任务原子落库与重启恢复。"""
 
 import json
 from contextlib import closing
@@ -11,7 +11,7 @@ from energy_evaluator.infrastructure.adapters.inbound.business import DeviceSour
 from energy_evaluator.infrastructure.adapters.inbound.tasks import Tasks
 from energy_evaluator.infrastructure.adapters.outbound.ledger import ConflictError, Ledger
 from energy_evaluator.infrastructure.ingestion import Ingestion, position, prepare
-from tests.support.kafka_wire_v3 import build_record, point_entry
+from tests.support.kafka_wire import build_record, encode_record, point_entry
 
 pytestmark = pytest.mark.module
 POINTS = {"target": ("target", "kW"), "actual": ("actual", "kW"), "wind": ("wind", "m/s")}
@@ -80,26 +80,26 @@ def setup_config() -> cfg.EnergyEvaluatorServiceConfig:
     return c
 
 
-def record(i: int) -> bytes:
+def record(i: int, fraction: int = 0, *, stamp: str | None = None) -> bytes:
     values = {"target": 10 if i < 2 else 20, "actual": 10 if i < 4 else 20, "wind": 10}
     points = [
         point_entry(k, values[k], unit=unit, business_point_id=k, sample_id=f"{k}-{i}")
         for k, (_, unit) in POINTS.items()
     ]
-    return json.dumps(
+    return encode_record(
         build_record(
             points,
             data_level="business",
             batch_id=str(i),
-            sample_time=f"2026-11-25T12:00:00.{i}00Z",
+            sample_time=stamp or f"2026-11-25T12:00:{i//10:02}.{i%10}00{fraction:03d}Z",
         )
-    ).encode()
+    )
 
 
 @pytest.mark.parametrize("fraction", [0, 479, 999])
 def test_recovery(tmp_path: Path, fraction: int) -> None:
     def payload(i: int) -> bytes:
-        return record(i).replace(f".{i}00Z".encode(), f".{i}00{fraction:03d}Z".encode())
+        return record(i, fraction)
 
     config = setup_config()
     device = DeviceSource(
@@ -109,6 +109,7 @@ def test_recovery(tmp_path: Path, fraction: int) -> None:
         "pt_" + "a" * 64,
         "wind_turbine",
         POINTS,
+        "k",
     )
     feed = prepare(config, {"k": {"wtg_001": device}}, "test")[("c", "topic")]
     key = b"farm:wtg_001"
@@ -147,6 +148,7 @@ def test_stop_seals_only_affected_task(tmp_path: Path) -> None:
         "pt_" + "a" * 64,
         "wind_turbine",
         POINTS,
+        "k",
     )
     feed = prepare(config, {"k": {"wtg_001": device}}, "test")[("c", "topic")]
     with closing(Ledger(tmp_path / "result.db")) as ledger:
@@ -191,6 +193,7 @@ async def test_kafka_group_recovers_pending_window(tmp_path: Path) -> None:
         "pt_" + "a" * 64,
         "wind_turbine",
         POINTS,
+        "k",
     )
     feed = prepare(config, {"k": {"wtg_001": device}}, "test")[("c", "topic")]
     stack = up_stack()
@@ -259,6 +262,7 @@ async def test_late_assignment_does_not_restore_revoked_partition(tmp_path: Path
         "pt_" + "a" * 64,
         "wind_turbine",
         POINTS,
+        "k",
     )
     feed = prepare(config, {"k": {"wtg_001": source}}, "test")[("c", "topic")]
     tp = TopicPartition("topic", 0)
@@ -430,6 +434,7 @@ def test_sealed_sample_audit_is_atomic_and_durable(tmp_path: Path) -> None:
         "pt_" + "a" * 64,
         "wind_turbine",
         POINTS,
+        "k",
     )
     config = setup_config()
     feed = prepare(config, {"k": {"wtg_001": device}}, "test")[("c", "topic")]
@@ -440,7 +445,7 @@ def test_sealed_sample_audit_is_atomic_and_durable(tmp_path: Path) -> None:
         for i in range(9):
             ingestion.consume(feed, 0, i, key, record(i))
         original = list(ledger.db.execute("SELECT * FROM ee_event"))
-        late = record(9).replace(b".900Z", b".250001Z")
+        late = record(9, stamp="2026-11-25T12:00:00.250001Z")
         with pytest.raises(ValueError):
             ingestion.consume_round(feed, [(0, 9, key, late), (1, 0, key, b"invalid")])
         assert ledger.db.execute("SELECT count(*) FROM ee_late_sample").fetchone()[0] == 0
@@ -494,6 +499,7 @@ def test_input_gap_restarts_from_fresh_baseline(tmp_path: Path, quality: str) ->
         "pt_" + "a" * 64,
         "wind_turbine",
         POINTS,
+        "k",
     )
     feed = prepare(config, {"k": {"wtg_001": device}}, "test")[("c", "topic")]
     path = tmp_path / "result.db"
@@ -518,7 +524,7 @@ def test_input_gap_restarts_from_fresh_baseline(tmp_path: Path, quality: str) ->
                             sample_id=None if q == "not_collected" else f"{k}-{i}",
                         )
                     )
-                raw = json.dumps(
+                raw = encode_record(
                     build_record(
                         points,
                         data_level="business",
@@ -526,7 +532,7 @@ def test_input_gap_restarts_from_fresh_baseline(tmp_path: Path, quality: str) ->
                         sample_time=t,
                         publish_time=t,
                     )
-                ).encode()
+                )
                 assert handler.consume(feed, 0, i, b"farm:wtg_001", raw) == i + 1
             events = list(ledger.db.execute("SELECT id FROM ee_event"))
             assert len(events) == (2 if end == 70 else 0)

@@ -99,7 +99,7 @@ def test_functional_world(tmp_path: Path, manager: bool) -> None:
         response = reader.get_runtime_config(kind, name)
         return ConfigSource(response.config_hash, response)
 
-    for name in ("collector-realtime", "collector-reliable"):
+    for name in ("collector",):
         acquisition = collector_plan(reader.get_runtime_config(pb.SERVICE_COLLECTOR, name))
         assert len(acquisition.devices) == 7
         assert all(d.interval == 0.1 for d in acquisition.devices)
@@ -122,27 +122,32 @@ def test_functional_world(tmp_path: Path, manager: bool) -> None:
     sink = reader.get_runtime_config(pb.SERVICE_SINK, "sink-main")
     plan = sink_plan(ConfigSource(sink.config_hash, sink))
     active = {d.delivery_id: d for d in plan.deliveries if d.enabled}
-    assert active["power_history_sim"].data_level == "protocol"
-    archived = active["business_history_sim"]
-    assert (archived.mode, archived.data_level) == ("reliable", "business")
-    assert archived.sink_id == active["power_history_sim"].sink_id
-    assert archived.collector_id == active["evaluation_sim"].collector_id
-    assert active["ems_power_sim"].mode == "realtime"
+    history_routes = [d for k, d in active.items() if k.startswith("power_history_sim-")]
+    business_routes = [d for k, d in active.items() if k.startswith("business_history_sim-")]
+    realtime_routes = [d for k, d in active.items() if k.startswith("ems_power_sim-")]
+    assert len(history_routes) == len(business_routes) == len(realtime_routes) == 7
+    assert all(d.data_level == "protocol" for d in history_routes)
+    assert all((d.mode, d.data_level) == ("reliable", "business") for d in business_routes)
+    assert all(d.mode == "realtime" for d in realtime_routes)
+    assert len({d.sink_id for d in history_routes + business_routes}) == 1
     assert sum(d.target_type == "gateway" for d in active.values()) == (0 if manager else 3)
     evaluator = reader.get_runtime_config(pb.SERVICE_ENERGY_EVALUATOR, "ee-main").energy_evaluator
-    (business,) = evaluator.sources
-    assert business.topic == "windhub-evaluation"
-    delivery = active[business.delivery_id]
-    assert (delivery.mode, delivery.data_level) == ("reliable", "business")
-    assert delivery.sink_id != active["power_history_sim"].sink_id
-    collector = reader.get_runtime_config(pb.SERVICE_COLLECTOR, delivery.collector_id).collector
-    devices = bind_source(evaluator.farm_id, business, collector, delivery.device_group)
-    (task,) = evaluator.tasks
+    assert len(evaluator.tasks) == len(evaluator.sources) == 3
+    devices = {}
+    for business in evaluator.sources:
+        assert business.topic == "windhub-evaluation"
+        delivery = active[business.delivery_id]
+        assert (delivery.mode, delivery.data_level) == ("reliable", "business")
+        assert delivery.sink_id != history_routes[0].sink_id
+        assert delivery.collector_id == "collector"
+        collector = reader.get_runtime_config(pb.SERVICE_COLLECTOR, delivery.collector_id).collector
+        selected = bind_source(evaluator.farm_id, business, collector, delivery.device_group)
+        devices.update(selected)
     turbines = {"WTG_SIM01", "WTG_ADS_SIM", "WTG_I104_SIM"}
     assert set(routes) == turbines
     assert {r.protocol for r in routes.values()} == {"modbus", "ads", "iec104"}
-    assert set(task.options.target_ids) == turbines
-    assert task.start_on_boot and task.enabled
+    assert {t for task in evaluator.tasks for t in task.options.target_ids} == turbines
+    assert all(t.start_on_boot and t.enabled for t in evaluator.tasks)
     assert evaluator.options.HasField("energy_manager_id") == manager
     if manager:
         config = reader.get_runtime_config(
@@ -167,7 +172,7 @@ def test_functional_world(tmp_path: Path, manager: bool) -> None:
     scenarios = generator_settings(generator, generator_shared_domain(current, generator)).scenarios
     assert len(scenarios) == 1
     fields: dict[str, dict[str, str]] = {d: {} for d in turbines}
-    for signal in task.options.signal_bindings:
+    for signal in (item for task in evaluator.tasks for item in task.options.signal_bindings):
         (point,) = [
             name
             for name, identity in devices[signal.device_id].points.items()
@@ -245,9 +250,16 @@ def test_functional_world(tmp_path: Path, manager: bool) -> None:
                 assert binding.redis_key not in keys
                 keys.add(binding.redis_key)
                 prefix, device_id, point_id = binding.redis_key.rsplit(":", 2)
-                assert prefix == "windhub:simulation:collector-realtime"
+                assert prefix == "windhub:simulation:collector"
                 assert device_id == (binding.device_id or "GRID_SIM01")
-                assert devices[device_id].points[point_id] == (
+                runtime_device = next(d for d in collector.devices if d.device_id == device_id)
+                physical = next(
+                    t
+                    for t in collector.point_tables
+                    if t.table_name == runtime_device.point_table_name
+                )
+                point = next(p for p in physical.points if p.point_name == point_id)
+                assert (point.business_point_name, point.business_unit) == (
                     binding.business_point_id,
                     binding.unit,
                 )
@@ -268,6 +280,7 @@ def test_functional_world(tmp_path: Path, manager: bool) -> None:
                 }:
                     assert values[device_id, point_id] is False
     for device, samples in traces.items():
+        (task,) = (t for t in evaluator.tasks if device in t.options.target_ids)
         tracking = prepare_tracking(
             Snapshot(evaluator.bases[0], evaluator.rules[0], task, "tracking"), device
         )
@@ -311,7 +324,7 @@ async def test_automatic_feedback_uses_independent_simulated_telemetry(
     bootstrap = RuntimeBootstrap("commander-main", "localhost:1")
     current = await fetch(bootstrap, pb.SERVICE_COMMANDER)
     guard = await load_operations(bootstrap, current, simulation_plan(root), ("sink-main",))
-    assert len(guard.sources) == (6 if manager else 3)
+    assert len(guard.sources) == 6
     samples: dict[str, bytes] = {}
 
     async def read(self, keys):
@@ -405,7 +418,7 @@ def test_ee_task_controls_require_independent_capability_and_binding(
 
     def state():
         (row,) = runtime._read_states(
-            request, path, "simulation", "task_evaluation", "tracking-sim", False
+            request, path, "simulation", "task_evaluation", "tracking-WTG_SIM01", False
         )
         return row
 
@@ -468,29 +481,30 @@ def test_archive_requires_matching_sets_for_each_instance():
 
 
 def test_capture_distinguishes_invalid_samples_from_missing_times():
-    import json
-
     import pytest
 
+    from tests.sink_service.kafka.test_iec104_reliable_projection import _batch
+    from tests.support.frame import layout, roundtrip, route, wire
     from tests.support.functional_capture import source_lines
 
-    subject = "wh.hist.batch.simulation.collector-reliable.GRID_SIM01"
-    data = json.dumps(
-        {
-            "batch_id": "b",
-            "device_id": "GRID_SIM01",
-            "sample_time": "t",
-            "publish_time": "p",
-            "samples": [
-                {"point_id": "active_power", "quality": "not_collected", "sample_time": "t"}
-            ],
+    b = _batch()
+    b = b.model_copy(
+        update={
+            "samples": (
+                b.samples[0].model_copy(
+                    update={"point_id": "active_power", "quality": "not_collected", "value": None}
+                ),
+            )
         }
-    ).encode()
-    lines = source_lines(13, subject, "b", data)
+    )
+    subject = route(b)
+    data = wire(b)
+    layouts = {subject: layout(b)}
+    lines = source_lines(13, subject, roundtrip(b).batch_id, data, layouts)
     assert lines[1].endswith("active_power n 1 0")
     assert "not_collected" in lines[2]
     with pytest.raises(ValueError):
-        source_lines(13, subject, "other", data)
+        source_lines(13, subject, "other", data, layouts)
 
 
 def test_capture_uses_complete_broker_metadata():
@@ -649,7 +663,7 @@ def test_unpaired_scope_cannot_truncate_agc_measurements(tmp_path):
     assert result["stages"][0]["tail_samples"] == 0
 
 
-@pytest.mark.parametrize("service", ["collector-reliable", "sink"])
+@pytest.mark.parametrize("service", ["collector", "sink"])
 def test_functional_world_keeps_reliable_ack_evidence(service: str) -> None:
     overlay = Path(__file__).parents[1] / "support" / "functional.compose.yaml"
     env = yaml.safe_load(overlay.read_text())["services"][service]["environment"]

@@ -40,7 +40,7 @@ class _Backend:
 
 def _schema() -> WideSchema:
     return WideSchema.build(
-        point_table_id=synthetic_point_table_id("point_table_test_v1.0.0"),
+        point_table_id=synthetic_point_table_id("point_table_test.0.0"),
         data_level=WideDataLevel.PROTOCOL,
         points=(PhysicalPoint("p", "DOUBLE"),),
         max_row_bytes=65536,
@@ -51,7 +51,7 @@ def _filter(*, quality: bool) -> WideHistoryFilter:
     return WideHistoryFilter(
         wind_farm_id="farm",
         device_id="WT001",
-        device_config_id="device_test_v1.0.0",
+        device_config_id="device_test.0.0",
         data_level=WideDataLevel.PROTOCOL,
         start_time_us=1,
         end_time_us=10_000_000,

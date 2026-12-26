@@ -13,7 +13,7 @@ it('同码事件按设备隔离，确认校验版本，录波摘要与下载一�
     getResponse(
       handlers,
       new Request(
-        'http://mock/api/v1/' + path,
+        'http://mock/api/' + path,
         body
           ? {
               method: 'POST',

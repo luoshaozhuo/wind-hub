@@ -20,7 +20,7 @@ it('解除单机手动覆盖不传目标，不伪造设备零反馈，拦截篡�
   const post = async (path: string, body: unknown, key: string = crypto.randomUUID()) =>
     (await getResponse(
       handlers,
-      new Request('http://mock/api/v1/' + path, {
+      new Request('http://mock/api/' + path, {
         method: 'POST',
         headers: {
           ...sessionHeaders(),

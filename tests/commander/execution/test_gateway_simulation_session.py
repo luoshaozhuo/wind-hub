@@ -153,7 +153,7 @@ async def _start(
     server.add_generic_rpc_handlers(
         (
             grpc.method_handlers_generic_handler(
-                "windhub.gateway.v1.IndustrialGatewayService", handlers
+                "windhub.gateway.IndustrialGatewayService", handlers
             ),
         )
     )
@@ -542,7 +542,7 @@ async def _verify_recovered_rpc(
                 )
             assert denied.value.code() == grpc.StatusCode.NOT_FOUND
             legacy: grpc.aio.UnaryUnaryMultiCallable[bytes, bytes] = channel.unary_unary(
-                "/windhub.commander.v1.CommanderService/RecoverDeviceControl"
+                "/windhub.commander.CommanderService/RecoverDeviceControl"
             )
             with pytest.raises(grpc.aio.AioRpcError) as retired:
                 await legacy(b"", metadata=metadata, timeout=3)

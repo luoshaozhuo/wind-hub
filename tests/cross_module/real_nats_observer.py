@@ -19,13 +19,14 @@ from contracts.sample_batch import SampleBatch
 
 
 def _decode(config: dict[str, Any], payload: bytes) -> SampleBatch:
-    layout = config.get("layout")
-    subject = config["subject"]
-    if layout is not None:
-        return frame.decode(
-            subject, payload, layout, mode="reliable", max_samples=65535, max_bytes=16777216
-        )
-    return SampleBatch.decode(payload, "reliable", subject=subject)
+    return frame.decode(
+        config["subject"],
+        payload,
+        config["layout"],
+        mode="reliable",
+        max_samples=65535,
+        max_bytes=16777216,
+    )
 
 
 async def _read_last(config: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:

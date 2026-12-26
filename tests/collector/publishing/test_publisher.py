@@ -146,7 +146,7 @@ async def test_realtime_source_batch_becomes_one_nats_publish(fake_nats: FakeNat
     await publisher.stop()
     assert len(fake_nats.published) == 1
     record = fake_nats.published[0]
-    assert record["subject"] == "wh.rt.batch.farm-a.collector-1.wtg-01"
+    assert record["subject"] == "wh.hist.batch.farm-a.collector-1.task-component.wtg-01"
     assert publisher.published == 1
     assert publisher.published_samples == 2
     assert publisher.client_submitted == 1
@@ -170,7 +170,7 @@ async def test_reliable_uses_jetstream_with_stable_nats_msg_id(
     await publisher.stop()
     assert len(fake_nats.jetstream_calls) == 1
     call = fake_nats.jetstream_calls[0]
-    assert call["subject"] == "wh.hist.batch.farm-a.collector-1.wtg-01"
+    assert call["subject"] == "wh.hist.batch.farm-a.collector-1.task-component.wtg-01"
     assert call["headers"]["Nats-Msg-Id"]
     assert publisher.pubacked == 1
     assert publisher.pubacked_samples == 1
@@ -398,23 +398,23 @@ async def test_duplicate_point_id_rejected_before_queueing(
 
 
 @pytest.mark.asyncio
-async def test_oversized_source_event_is_split_into_multiple_batches(
+async def test_oversized_source_event_is_rejected_intact(
     fake_nats: FakeNatsClient,
 ) -> None:
     publisher = _publisher(max_samples_per_batch=2)
     await publisher.start()
-    await _publish(
-        publisher,
-        "wtg-01",
-        tuple(_sample(f"p{i}") for i in range(5)),
-        device_type=DEVICE_TYPE,
-        point_table_id=POINT_TABLE,
-        task_id="task-component",
-    )
+    with pytest.raises(ValueError, match="max_samples"):
+        await _publish(
+            publisher,
+            "wtg-01",
+            tuple(_sample(f"p{i}") for i in range(5)),
+            device_type=DEVICE_TYPE,
+            point_table_id=POINT_TABLE,
+            task_id="task-component",
+        )
     await publisher.stop()
-    assert len(fake_nats.published) == 3
-    assert sum(len(call["payload"]) for call in fake_nats.published) > 0
-    assert publisher.published_samples == 5
+    assert not fake_nats.published
+    assert publisher.published_samples == 0
 
 
 @pytest.mark.asyncio

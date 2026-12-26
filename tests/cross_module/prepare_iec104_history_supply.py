@@ -31,7 +31,7 @@ def augment_history_supply(database: sqlite3.Connection) -> tuple[str, str]:
     farm_id, group = rows[0]
     tasks = database.execute(
         "SELECT collector_id, interval_ms FROM task_collector "
-        "WHERE collector_id='collector-reliable' AND point_group='all' AND enabled=1 "
+        "WHERE collector_id='collector' AND point_group='all' AND enabled=1 "
         "ORDER BY id LIMIT 1"
     ).fetchall()
     if not tasks:

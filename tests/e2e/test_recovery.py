@@ -92,7 +92,7 @@ def test_configuration_disconnect_and_recovery_is_independent(
         _recover(container, project)
 
     _healthy(configuration, seconds=60)
-    for key in ("collector-reliable", "storage"):
+    for key in ("collector", "storage"):
         # Business identity/address must be selected from the exact isolated stack.
         business = live_e2e["services"][key]
         docker_inspect(business["container"], live_e2e["business_project"])

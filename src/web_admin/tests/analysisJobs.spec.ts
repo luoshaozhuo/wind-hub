@@ -10,7 +10,7 @@ it('limits jobs to a session, farm, plan version and dataset and rejects repeate
   const call = async (path: string, body?: unknown) =>
     (await getResponse(
       handlers,
-      new Request('http://mock/api/v1/analysis/' + path, {
+      new Request('http://mock/api/analysis/' + path, {
         method: body ? 'POST' : 'GET',
         headers: {
           ...sessionHeaders(),
@@ -29,7 +29,7 @@ it('limits jobs to a session, farm, plan version and dataset and rejects repeate
     plan_id: plan.plan_id,
     version: plan.version,
     selection: { device: 'WTG-01', signal: 'power', start: 0, length: 120 },
-    dataset_version: 'wind-hub-synthetic-v1',
+    dataset_version: 'wind-hub-synthetic',
   }
   expect((await call('jobs', { ...input, version: 2 })).status).toBe(409)
   expect((await call('jobs', { ...input, dataset_version: 'changed' })).status).toBe(409)

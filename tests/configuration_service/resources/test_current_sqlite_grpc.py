@@ -102,11 +102,11 @@ class _AttachBearer(
 
 @pytest.fixture
 def live_configuration(
-    migrated_seed: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    isolated_seed: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> Iterator[LiveConfiguration]:
-    """Serve a Schema 2.3.0 copy of the shipped SQLite seed through actual gRPC."""
+    """Serve a Schema wind-hub copy of the shipped SQLite seed through actual gRPC."""
     database = tmp_path / "configuration.sqlite3"
-    shutil.copyfile(migrated_seed, database)
+    shutil.copyfile(isolated_seed, database)
     executor = ThreadPoolExecutor(max_workers=4)
     server = grpc.server(executor)
     owner = ConfigurationRpcService(database, ADMIN_TOKEN)
@@ -150,7 +150,7 @@ def test_shipped_database_info_and_check_via_real_rpc(
     configuration, common_stub, _ = live_configuration
     info = configuration.GetDatabaseInfo(common.Empty(), timeout=10)
     assert info.ready
-    assert info.schema_version == "2.3.0"
+    assert info.schema_version == "wind-hub"
     check = configuration.CheckDatabase(common.Empty(), timeout=20)
     assert check.integrity_ok, check.errors
     assert check.foreign_keys_ok, check.errors
@@ -208,10 +208,10 @@ def test_database_export_restore_roundtrip_via_real_rpc(
     payload = b"".join(item.data for item in chunks[1:])
     assert len(payload) == header.total_size_bytes
     assert hashlib.sha256(payload).hexdigest() == header.sha256_hex
-    assert header.schema_version == "2.3.0"
+    assert header.schema_version == "wind-hub"
     restored = configuration.RestoreDatabase(iter(chunks), timeout=60)
     assert restored.restored
-    assert restored.schema_version == "2.3.0"
+    assert restored.schema_version == "wind-hub"
     assert "reload" in restored.message.lower()
     after = configuration.GetDatabaseInfo(common.Empty(), timeout=10)
     assert after.config_hash == before.config_hash
@@ -772,7 +772,7 @@ def test_runtime_dtos_match_the_same_database_revision(
     revision = configuration.GetDatabaseInfo(common.Empty(), timeout=10).config_hash
     assert len(revision) == 64
     for service_id, kind, branch in (
-        ("collector-realtime", config.SERVICE_COLLECTOR, "collector"),
+        ("collector", config.SERVICE_COLLECTOR, "collector"),
         ("commander-main", config.SERVICE_COMMANDER, "commander"),
         ("sink-main", config.SERVICE_SINK, "sink"),
         ("storage-main", config.SERVICE_STORAGE, "storage"),
@@ -882,12 +882,12 @@ def test_evaluator_requires_business_delivery(
                 role=role,
                 business_point_id=point,
                 unit=unit,
-                period_ms=100,
-                max_gap_ms=300,
+                period_ms=1000,
+                max_gap_ms=3000,
             )
         db.execute(
             """INSERT INTO task_evaluation VALUES
-            ('task','ee-01','rule','power_history_sim',0,0,?)""",
+            ('task','ee-01','rule','power_history_sim-wtg_sim_physical',0,0,?)""",
             (task.SerializeToString(),),
         )
         db.commit()
@@ -895,7 +895,20 @@ def test_evaluator_requires_business_delivery(
             configuration.GetServiceRuntimeConfig(request, timeout=5)
         assert error.value.code() == grpc.StatusCode.FAILED_PRECONDITION
         assert "business" in error.value.details()
-        db.execute("UPDATE task_delivery SET data_level='business' WHERE id='power_history_sim'")
+        db.row_factory = sqlite3.Row
+        delivery = dict(
+            db.execute(
+                "SELECT * FROM task_delivery WHERE id='power_history_sim-wtg_sim_physical'"
+            ).fetchone()
+        )
+        delivery.update(id="evaluation-history", data_level="business")
+        db.execute(
+            f"INSERT INTO task_delivery VALUES({','.join('?' for _ in delivery)})",
+            tuple(delivery.values()),
+        )
+        db.execute(
+            "UPDATE task_evaluation SET kafka_delivery_id='evaluation-history' WHERE id='task'"
+        )
         db.commit()
         dto = configuration.GetServiceRuntimeConfig(request, timeout=5).energy_evaluator
         assert dto.tasks[0].options == task
@@ -912,7 +925,7 @@ def test_evaluator_requires_business_delivery(
             decode_business,
             resolve_sources,
         )
-        from tests.support.kafka_wire_v3 import build_record, point_entry
+        from tests.support.kafka_wire import build_record, point_entry
 
         db.execute("UPDATE task_evaluation SET enabled=1 WHERE id='task'")
         db.commit()
@@ -922,7 +935,7 @@ def test_evaluator_requires_business_delivery(
             active = await get_runtime_config(boot, config.SERVICE_ENERGY_EVALUATOR)
             return await resolve_sources(boot, active, ("sink-main",))
 
-        devices = asyncio.run(resolve())["power_history_sim"]
+        devices = asyncio.run(resolve())["evaluation-history"]
         device = devices["WTG_SIM01"]
         record = build_record(
             [
@@ -938,14 +951,21 @@ def test_evaluator_requires_business_delivery(
             task_id=next(iter(device.tasks)),
             device_type=device.device_type,
         )
-        raw = json.dumps(record).encode()
+        from core.domain.ordered_record import OrderedRecord
+        from tests.support.kafka_wire import encode_record
+
+        record["delivery_id"] = device.delivery_id
+        raw = encode_record(record)
         key = b"simulation:WTG_SIM01"
-        assert decode_business("simulation", devices, key, raw).record_id == record["record_id"]
+        assert (
+            decode_business("simulation", devices, key, raw).record_id
+            == OrderedRecord.decode(raw).record_id
+        )
         with pytest.raises(ValueError):
             decode_business("simulation", devices, b"wrong", raw)
-        record["points"][0]["unit"] = "wrong"
+        record["delivery_id"] = "unbound"
         with pytest.raises(ValueError):
-            decode_business("simulation", devices, key, json.dumps(record).encode())
+            decode_business("simulation", devices, key, encode_record(record))
         task.signal_bindings[0].unit = "kilowatt"
         db.execute("UPDATE task_evaluation SET options=?", (task.SerializeToString(),))
         db.commit()

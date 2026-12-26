@@ -73,11 +73,11 @@ def config_endpoint(tmp_path: Path):
     """真实 Configuration gRPC（生产 ConfigurationRpcService）。"""
     from tests.storage_service.lifecycle.test_offline_recovery_chain_real import (
         _ConfigService,
-        _migrated_seed,
+        _isolated_seed,
     )
 
     database = tmp_path / "configuration.sqlite3"
-    _migrated_seed(database)
+    _isolated_seed(database)
     # 独立身份避免与本机既有停机实例冲突，保留真实 Docker 归属检查。
     service_id = f"collector-{uuid4().hex}"
     with closing(sqlite3.connect(database)) as db, db:
@@ -87,7 +87,7 @@ def config_endpoint(tmp_path: Path):
             ("task_delivery", "collector_id"),
         ):
             db.execute(
-                f"UPDATE {table} SET {column}=? WHERE {column}='collector-realtime'",
+                f"UPDATE {table} SET {column}=? WHERE {column}='collector'",
                 (service_id,),
             )
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
@@ -105,16 +105,14 @@ def test_compose_duplicate_service_ids_rejected_even_for_partial_selection(
     _compose(
         tmp_path,
         {
-            "collector-realtime": "dup-id",
-            "collector-reliable": "dup-id",
+            "collector": "dup-id",
+            "commander": "dup-id",
             "sink": "sink-main",
         },
     )
     bootstrap = tmp_path / "cli.yaml"
     with pytest.raises(deployment_service.DeploymentError, match="duplicate Service IDs"):
-        deployment_service._configuration_ready(
-            _deployment_settings(bootstrap), ["collector-realtime"]
-        )
+        deployment_service._configuration_ready(_deployment_settings(bootstrap), ["collector"])
 
 
 def test_missing_service_id_in_resolved_compose_is_rejected(tmp_path: Path) -> None:
@@ -122,7 +120,7 @@ def test_missing_service_id_in_resolved_compose_is_rejected(tmp_path: Path) -> N
     endpoint = "127.0.0.1:1"
     compose = tmp_path / "compose.yaml"
     compose.write_text(
-        yaml.safe_dump({"services": {"collector-realtime": {"image": "redis:7-alpine"}}}),
+        yaml.safe_dump({"services": {"collector": {"image": "redis:7-alpine"}}}),
         encoding="utf-8",
     )
     (tmp_path / ".env").write_text(
@@ -143,16 +141,14 @@ def test_missing_service_id_in_resolved_compose_is_rejected(tmp_path: Path) -> N
     with pytest.raises(
         deployment_service.DeploymentError
     ):  # fail-closed（消息含 KeyError 面，见 P3）
-        deployment_service._configuration_ready(
-            _deployment_settings(bootstrap), ["collector-realtime"]
-        )
+        deployment_service._configuration_ready(_deployment_settings(bootstrap), ["collector"])
 
 
 def test_guards_reject_input_drift_during_preflight(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """预检期间 compose/.env/bootstrap 被修改必须拒绝 up（§4 TOCTOU）。"""
-    compose, bootstrap = _compose(tmp_path, {"collector-realtime": "collector-realtime"})
+    compose, bootstrap = _compose(tmp_path, {"collector": "collector"})
 
     def drift_then_ready(config: Path | None, selected: list[str]) -> str:
         compose.write_text(compose.read_text() + "\n# drifted\n", encoding="utf-8")
@@ -172,7 +168,7 @@ def test_guards_reject_input_drift_during_preflight(
                 "-p",
                 "windhub-business",
             ],
-            ["collector-realtime"],
+            ["collector"],
             _deployment_settings(bootstrap),
         )
 
@@ -182,9 +178,7 @@ def test_configuration_hash_recheck_rejects_midflight_changes(
 ) -> None:
     """DTO 读取期间全局 Hash 变化必须拒绝部署（§4 Hash TOCTOU）。"""
     assert docker_available(), "BLOCKED: 部署预检需要查询真实 Docker daemon"
-    compose, bootstrap = _compose(
-        tmp_path, {"collector-realtime": config_endpoint[1]}, config_endpoint[0]
-    )
+    compose, bootstrap = _compose(tmp_path, {"collector": config_endpoint[1]}, config_endpoint[0])
     import grpc
 
     from contracts import configuration_pb2_grpc as config_rpc
@@ -234,7 +228,7 @@ def test_configuration_hash_recheck_rejects_midflight_changes(
                 "-p",
                 "windhub-business",
             ],
-            ["collector-realtime"],
+            ["collector"],
             _deployment_settings(bootstrap),
         )
 
@@ -272,9 +266,7 @@ def test_up_and_start_both_pass_through_preflight(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, config_endpoint: tuple[str, str], action: str
 ) -> None:
     """deploy up 与 service compose up/start 均经正式预检（§4）。"""
-    compose, bootstrap = _compose(
-        tmp_path, {"collector-realtime": config_endpoint[1]}, config_endpoint[0]
-    )
+    compose, bootstrap = _compose(tmp_path, {"collector": config_endpoint[1]}, config_endpoint[0])
     recorded: list[str] = []
     import grpc as grpc_lib
 
@@ -310,7 +302,7 @@ def test_up_and_start_both_pass_through_preflight(
             "-p",
             "windhub-business",
         ],
-        ["collector-realtime"],
+        ["collector"],
         _deployment_settings(bootstrap),
         action=action,
     )

@@ -104,11 +104,11 @@ it('preserves zero bounds and false switches on parameter readback', async () =>
 
 it('keeps the mock policy wire definitions aligned with both design sources', () => {
   const configuration = readFileSync(
-    resolve('../../docs/design/Configuration_Service_软件设计_v2_22.md'),
+    resolve('../../docs/design/Configuration_Service_软件设计.md'),
     'utf8',
   )
   const evaluator = readFileSync(
-    resolve('../../docs/design/EnergyEvaluator_软件设计_v1_3.md'),
+    resolve('../../docs/design/EnergyEvaluator_软件设计.md'),
     'utf8',
   )
   const start = configuration.indexOf('message DomainPolicy {')

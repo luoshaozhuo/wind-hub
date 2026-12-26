@@ -27,11 +27,11 @@ def _reliable_config(
 ) -> config_pb.ServiceRuntimeConfigResponse:
     response = config_pb.ServiceRuntimeConfigResponse(
         service_type=config_pb.SERVICE_COLLECTOR,
-        service_id="collector-reliable",
+        service_id="collector",
         config_hash="a" * 64,
     )
     dto = response.collector
-    dto.service.service_id = "collector-reliable"
+    dto.service.service_id = "collector"
     dto.service.hostname = "collector"
     dto.service.bind_host = "0.0.0.0"
     dto.service.port = 50051
@@ -47,7 +47,6 @@ def _reliable_config(
     broker.enabled = True
 
     parameters = {
-        "delivery_mode": "reliable",
         "read_timeout_s": 5.0,
         "connect_timeout_s": 10.0,
         "watchdog_interval_s": 5.0,
@@ -72,7 +71,9 @@ def _reliable_config(
 
     task = dto.tasks.add()
     task.id = "task-a"
-    task.collector_id = "collector-reliable"
+    task.model_id = "model-1"
+    task.requires_ack = True
+    task.collector_id = "collector"
     task.device_group = "group-a"
     task.point_group = "all"
     task.interval_ms = 1000
@@ -129,7 +130,7 @@ def test_stop_plan_exceeding_max_samples_is_rejected() -> None:
 def test_start_plan_exceeding_max_bytes_is_rejected() -> None:
     """字节界也必须在计划期拦截，不能只看条数。"""
     with pytest.raises(ValueError, match="cannot fit"):
-        collector_plan(_reliable_config(points=3, max_samples=100, max_bytes=120))
+        collector_plan(_reliable_config(points=3, max_samples=100, max_bytes=32))
 
 
 def test_stop_plan_exceeding_max_bytes_is_rejected() -> None:
@@ -138,7 +139,7 @@ def test_stop_plan_exceeding_max_bytes_is_rejected() -> None:
             _reliable_config(
                 points=3,
                 max_samples=100,
-                max_bytes=120,
+                max_bytes=32,
                 task_enabled=False,
                 device_enabled=False,
             )
@@ -168,7 +169,7 @@ def test_runtime_payload_above_the_static_floor_is_wholly_rejected_and_not_persi
     # 运行期：同样 3 点但带大体积原始载荷，编码后超过 max_bytes。
     builder = BatchBuilder(
         site_id="farm-a",
-        collector_id="collector-reliable",
+        collector_id="collector",
         delivery="reliable",
         max_staleness_ms=500,
         max_samples_per_batch=100,
@@ -179,7 +180,9 @@ def test_runtime_payload_above_the_static_floor_is_wholly_rejected_and_not_persi
     from core.application import ProtocolSample
 
     samples = tuple(
-        ProtocolSample(point_id=f"p{index}", value=1.0, timestamp=datetime.now(UTC))
+        ProtocolSample(
+            point_id=f"p{index}", value=1.0, timestamp=datetime.now(UTC), raw_payload=bytes(512)
+        )
         for index in range(3)
     )
     with pytest.raises(ValueError):
@@ -210,9 +213,7 @@ def test_iec104_realtime_keeps_native_listen() -> None:
     response = _reliable_config(points=2)
     response.collector.devices[0].protocol = "iec104"
     response.collector.point_tables[0].protocol = "iec104"
-    for field in response.collector.service_parameters.fields:
-        if field.column == "delivery_mode":
-            field.value.string_value = "realtime"
+    response.collector.tasks[0].requires_ack = False
     plan = collector_plan(response)
     assert plan.devices[0].mode == "listen"
 
@@ -256,9 +257,7 @@ def test_iec104_mixed_table_rejects_missing_monitoring_point_group() -> None:
 
 def test_iec104_mixed_table_realtime_excludes_control_points_too() -> None:
     response = _iec104_mixed_monitoring_and_controls()
-    for field in response.collector.service_parameters.fields:
-        if field.column == "delivery_mode":
-            field.value.string_value = "realtime"
+    response.collector.tasks[0].requires_ack = False
     plan = collector_plan(response)
     assert plan.devices[0].mode == "listen"
     assert tuple(plan.devices[0].point_table.points) == ("p0", "p1")

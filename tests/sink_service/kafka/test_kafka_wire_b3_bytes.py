@@ -1,16 +1,17 @@
-"""Complete device-wide Kafka v3 payload size, ordering and determinism gates."""
+"""Complete device-wide Kafka payload size, ordering and determinism gates."""
 
 from __future__ import annotations
 
-import json
 from datetime import UTC, datetime
 
 import pytest
 
 from contracts.sample_batch import SampleBatch, SampleItem
+from core.domain.ordered_record import OrderedRecord
 from sink_service.application.delivery_point import project_cycle
 from sink_service.infrastructure.adapters.outbound.kafka_wire import encode_kafka_wide
 from storage_service.domain.wide_record import WideRecord
+from tests.support.frame import roundtrip
 
 pytestmark = [pytest.mark.unit, pytest.mark.functional]
 
@@ -50,13 +51,7 @@ def _batch(size: int) -> SampleBatch:
         publish_time=PUBLISH,
         samples=tuple(_item(i) for i in range(size)),
     )
-    return SampleBatch.decode(
-        batch.encode(max_samples=LIMIT_SAMPLES, max_bytes=LIMIT_BYTES),
-        "reliable",
-        subject=batch.subject(),
-        max_samples=LIMIT_SAMPLES,
-        max_bytes=LIMIT_BYTES,
-    )
+    return roundtrip(batch)
 
 
 def _point_type(value: object) -> str:
@@ -70,6 +65,7 @@ def _point_type(value: object) -> str:
 def _encoded(batch: SampleBatch) -> bytes:
     return encode_kafka_wide(
         project_cycle(batch, batch.samples, "protocol"),
+        delivery_id="history",
         device_config_id=DEVICE_CONFIG,
         physical_points=tuple(item.point_id for item in batch.samples),
         point_types={item.point_id: _point_type(item.value) for item in batch.samples},
@@ -80,22 +76,13 @@ def _encoded(batch: SampleBatch) -> bytes:
 def test_all_points_form_exactly_one_complete_wide_record(size: int) -> None:
     batch = _batch(size)
     encoded = _encoded(batch)
-    payload = json.loads(encoded)
-    assert payload["schema_version"] == 3
-    assert payload["device_config_id"] == DEVICE_CONFIG
-    assert payload["data_level"] == "protocol"
-    assert len(payload["points"]) == size
-    assert [entry["point_id"] for entry in payload["points"]] == [f"p{i:04d}" for i in range(size)]
-    for index, entry in enumerate(payload["points"]):
-        assert entry["sample_id"] == f"s-b3-{index}"
-        assert entry["business_point_id"] is None
-        assert entry["unit"] is None
-        assert entry["quality"] == "good"
-        assert entry["value_type"] == "f64"
-        assert entry["value"] == 1.0
-    decoded = WideRecord.from_kafka_json(
+    data = OrderedRecord.decode(encoded)
+    assert data.identity.data_level.value == "protocol"
+    assert data.values(size) == ((1.0,) * size, ("good",) * size)
+    assert len(data.body) == 5 + size * 9
+    decoded = WideRecord.from_wire(
         encoded,
-        physical_points=tuple(entry["point_id"] for entry in payload["points"]),
+        physical_points=tuple(item.point_id for item in batch.samples),
     )
     assert len(decoded.values) == size
 
@@ -105,6 +92,7 @@ def test_subset_is_rejected_instead_of_emitting_partial_history() -> None:
     with pytest.raises(ValueError, match="immutable device source batch"):
         encode_kafka_wide(
             project_cycle(batch, batch.samples[:2], "protocol"),
+            delivery_id="history",
             device_config_id=DEVICE_CONFIG,
             physical_points=tuple(item.point_id for item in batch.samples),
             point_types={item.point_id: "float64" for item in batch.samples},
@@ -116,18 +104,18 @@ def test_empty_device_row_is_rejected() -> None:
     with pytest.raises(ValueError, match="immutable device source batch"):
         encode_kafka_wide(
             project_cycle(batch, (), "protocol"),
+            delivery_id="history",
             device_config_id=DEVICE_CONFIG,
             physical_points=(),
             point_types={},
         )
 
 
-def test_wide_json_v3_is_deterministic_for_repeated_encoding() -> None:
+def test_wide_record_is_deterministic_for_repeated_encoding() -> None:
     batch = _batch(128)
     assert _encoded(batch) == _encoded(batch)
-    parsed = json.loads(_encoded(batch))
-    assert parsed["wind_farm_id"] == FARM
-    assert parsed["device_id"] == DEVICE
+    parsed = OrderedRecord.decode(_encoded(batch))
+    assert parsed.identity.wind_farm_id == FARM and parsed.identity.device_id == DEVICE
 
 
 @pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])

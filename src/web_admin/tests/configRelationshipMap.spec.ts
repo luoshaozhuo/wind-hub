@@ -25,7 +25,7 @@ import {
 
 import { graphDictionaryFields } from '../src/native-config/catalog'
 import { readGraphDictionary, related } from '../src/native-config/database'
-import { releaseFixtureBytes, newConfig, newReleaseConfig } from './releaseFixture'
+import { releaseFixtureBytes, newReleaseConfig } from './releaseFixture'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -73,7 +73,7 @@ describe('configuration relationship map', () => {
   })
 
   it('covers every configuration table in the release dictionary with exact field names', async () => {
-    const file = await newConfig('2.1.0')
+    const file = await newReleaseConfig()
     const graph = await readGraphDictionary(releaseFixtureBytes())
     for (const [table, fields] of Object.entries(graphDictionaryFields)) {
       const result = await getTable(file, table as keyof typeof graphDictionaryFields, '', '', 1)
@@ -190,7 +190,7 @@ describe('configuration relationship map', () => {
 
   it('gates the real release baseline and prevents existing downstream rows from bypassing prerequisites', async () => {
     const file = await newReleaseConfig()
-    expect(file.version).toBe('2.3.0')
+    expect(file.version).toBe('wind-hub')
     expect(file.farms).toEqual([])
     expect((await getUnitSymbols(file)).kilowatt).toBe('kW')
     const totals = await getConfigCounts(
@@ -261,10 +261,10 @@ describe('configuration relationship map', () => {
     expect([...first.data, ...second.data].map((row) => row.size)).toEqual([8, 8, 8, 8])
   })
 
-  it.each(['1.0.0', '2.1.0', '2.3.0'] as const)(
-    'builds relationships in valid native %s SQLite',
-    async (version) => {
-      let file = await newConfig(version)
+  it(
+    'builds relationships in valid native SQLite',
+    async () => {
+      let file = await newReleaseConfig()
       const write = async (edit: Edit) => {
         file = await editConfig(file, edit)
       }

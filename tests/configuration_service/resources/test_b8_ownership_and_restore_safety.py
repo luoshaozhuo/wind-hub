@@ -89,9 +89,20 @@ def _add_delivery(
     db.execute(
         f"INSERT INTO task_delivery (id, sink_service_id, collector_id, "
         f"device_group, point_group, sink_id, data_level, delivery_mode, "
-        f"policy, period_ms, enabled) "
-        f"VALUES (?, ?, ?, ?, 'all', ?, 'protocol', ?, {policy}, 1)",
-        (delivery_id, service_id, collector_id, device_group, sink_id, mode),
+        f"policy, heartbeat_ms, enabled,collector_task_id) "
+        f"VALUES (?, ?, ?, ?, 'all', ?, 'protocol', ?, {policy}, 1,"
+        "(SELECT id FROM task_collector "
+        "WHERE collector_id=? AND device_group=? ORDER BY id LIMIT 1))",
+        (
+            delivery_id,
+            service_id,
+            collector_id,
+            device_group,
+            sink_id,
+            mode,
+            collector_id,
+            device_group,
+        ),
     )
 
 
@@ -139,9 +150,11 @@ def test_disjoint_bootstrap_subsets_of_one_cluster_still_coexist(
         _add_kafka_target(connection, "kafka-a2", ["kafka:9092"])
         connection.execute(
             "INSERT INTO task_delivery (id, sink_service_id, collector_id, "
-            "device_group, point_group, sink_id, data_level, delivery_mode, enabled) "
-            "VALUES ('hist-a2', 'sink-main', 'collector-reliable', 'simulation', "
-            "'all', 'kafka-a2', 'protocol', 'reliable', 1)"
+            "device_group, point_group, sink_id, data_level, delivery_mode, "
+            "enabled,collector_task_id) "
+            "VALUES ('hist-a2', 'sink-main', 'collector', 'simulation', "
+            "'all', 'kafka-a2', 'protocol', 'reliable', 1,"
+            "'collector:simulation_all-wtg_sim_physical')"
         )
         connection.commit()
         # kafka:9092 与 kafka2:9092 互不重叠但可为同一集群：静态校验无法证明
@@ -171,7 +184,7 @@ def test_hostname_ip_alias_across_targets_of_two_services_is_compared(
             connection,
             delivery_id="meter-x",
             service_id="sink-main",
-            collector_id="collector-reliable",
+            collector_id="collector",
             device_group="simulation",
             sink_id="modbus-x",
             mode="reliable",
@@ -201,7 +214,7 @@ def test_same_service_multiple_deliveries_may_share_target(tmp_path: Path) -> No
             connection,
             delivery_id="hist-dup",
             service_id="sink-main",
-            collector_id="collector-reliable",
+            collector_id="collector",
             device_group="simulation",
             sink_id="history_kafka",
             mode="reliable",
@@ -258,11 +271,12 @@ def test_restore_rejects_collector_group_without_devices(tmp_path: Path) -> None
         )
         connection.execute(
             "INSERT INTO task_collector (id, collector_id, device_group, point_group, "
-            "interval_ms, enabled) VALUES ('b8-no-device', 'collector-reliable', "
-            "'b8-empty', 'all', 1000, 1)"
+            "interval_ms, enabled,model_id,point_snapshot) SELECT 'b8-no-device', 'collector', "
+            "'b8-empty', 'all', 1000, 1,model_id,point_snapshot "
+            "FROM task_collector WHERE enabled LIMIT 1"
         )
         connection.commit()
-        with pytest.raises(ValueError, match="DeviceGroup|Farm"):
+        with pytest.raises(ValueError, match="设备组与型号不匹配"):
             _validate_cross_resource_contracts(connection)
     finally:
         connection.close()

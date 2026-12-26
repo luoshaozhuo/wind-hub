@@ -18,7 +18,7 @@ from tests.support.semantic_identity import synthetic_point_table_id
 
 def _schema() -> WideSchema:
     return WideSchema.build(
-        point_table_id=synthetic_point_table_id("point_table_wind_v1.0.0"),
+        point_table_id=synthetic_point_table_id("point_table_wind.0.0"),
         data_level=WideDataLevel.PROTOCOL,
         points=(PhysicalPoint("wind_speed", "FLOAT"),),
         max_row_bytes=65536,
@@ -29,7 +29,7 @@ def _filter(*, quality: int = 1, limit: int = 2) -> WideHistoryFilter:
     return WideHistoryFilter(
         wind_farm_id="farm_a",
         device_id="wtg_001",
-        device_config_id="device_farm-a_v1.0.0",
+        device_config_id="device_farm-a.0.0",
         data_level=WideDataLevel.PROTOCOL,
         start_time_us=1,
         end_time_us=1000,

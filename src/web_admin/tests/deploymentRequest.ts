@@ -1,6 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { sessionHeaders } from '../src/mocks/authorization'
-const url = 'http://wind-hub-mock.test/api/v1/deployment'
+const url = 'http://wind-hub-mock.test/api/deployment'
 export function readDeployment(farm: string) {
   setActivePinia(createPinia())
   return fetch(url + '?farm_id=' + encodeURIComponent(farm))

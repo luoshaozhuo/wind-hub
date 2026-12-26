@@ -1140,7 +1140,7 @@ def test_td14_production_five_tag_multitable_stmt2(wide_probe: Probe) -> None:
                         tags=[
                             probe.driver.varchar_to_tag(f"wtg_{device:03d}"),
                             probe.driver.varchar_to_tag("wind"),
-                            probe.driver.varchar_to_tag("point_table_v1"),
+                            probe.driver.varchar_to_tag("point_table"),
                             probe.driver.int_to_tag(2),
                             probe.driver.varchar_to_tag("a" * 64),
                         ],

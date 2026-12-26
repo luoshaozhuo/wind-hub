@@ -22,7 +22,7 @@ from tests.support.semantic_identity import synthetic_point_table_id
 
 def _schema(sql_type: str) -> WideSchema:
     return WideSchema.build(
-        point_table_id=synthetic_point_table_id("point_table_wtg_v1.0.0"),
+        point_table_id=synthetic_point_table_id("point_table_wtg.0.0"),
         data_level=WideDataLevel.PROTOCOL,
         points=(PhysicalPoint("value", sql_type),),
         max_row_bytes=65536,
@@ -39,7 +39,7 @@ async def _read(
     service._auth = Mock()
     service._consumer = SimpleNamespace(recovering=False)
     schema = _schema(sql_type)
-    identity = WideIdentity("farm", "device_farm_v1.0.0", "wtg1", WideDataLevel.PROTOCOL)
+    identity = WideIdentity("farm", "device_farm.0.0", "wtg1", WideDataLevel.PROTOCOL)
     service._point_tables = Mock()
     service._point_tables.get_wide_column_metadata = AsyncMock(
         return_value=("value", "business_value", "native", "")
@@ -70,7 +70,7 @@ async def _read(
         filter=pb.StorageFilter(
             wind_farm_id="farm",
             device_ids=("wtg1",),
-            point_table_id=synthetic_point_table_id("point_table_wtg_v1.0.0"),
+            point_table_id=synthetic_point_table_id("point_table_wtg.0.0"),
             data_level=pb.STORAGE_DATA_LEVEL_PROTOCOL,
             start_time=Timestamp(seconds=1795607900),
             end_time=Timestamp(seconds=1795608100),

@@ -1,17 +1,9 @@
-"""测试专用的冻结 Kafka JSON v3 设备级完整 Record 构造器。
-
-字段、类型、编码与 record_id 公式来自冻结设计：
-- docs/design/Sink_Service_软件设计_v2_29.md §8.10.1.6
-- docs/design/Storage_Service_软件设计_v2_18.md §8.6.1
-
-本模块只实现设计规定的线格式形状，不调用任何生产编码/解码实现；
-测试可以用它独立构造合法或被刻意破坏的 Record。
-"""
-
-from __future__ import annotations
+"""独立构建设备记录，点名和业务元数据只用于安排测试输入。"""
 
 import hashlib
 import json
+import struct
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 #: 传入该哨兵表示按冻结规则自动推导 sample_id / value_type。
@@ -129,7 +121,6 @@ def build_record(
             point_table_id=point_table_id,
         )
     return {
-        "schema_version": 3,
         "record_id": record_id,
         "batch_id": batch_id,
         "wind_farm_id": wind_farm_id,
@@ -146,8 +137,87 @@ def build_record(
     }
 
 
+def binary_record(
+    *,
+    farm: str,
+    device: str,
+    config: str,
+    level: str,
+    delivery: str,
+    collector: str,
+    task: str,
+    at: int,
+    values: list[object],
+    qualities: list[str],
+) -> bytes:
+    """独立实现记录契约，禁止调用被测编码器。"""
+    header = json.dumps(
+        [farm, device, config, level, delivery, collector, task, at],
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode()
+    count = len(values)
+    if not 0 < count == len(qualities):
+        raise ValueError("invalid column count")
+    bits = bytearray((count + 3) // 4)
+    for index, q in enumerate(qualities):
+        code = ("not_collected", "good", "bad", "uncertain").index(q)
+        bits[index // 4] |= code << (2 * (index % 4))
+    if all(q == "good" for q in qualities):
+        bits.clear()
+    prefix = (
+        b"WHKR"
+        + struct.pack(">H", len(header))
+        + header
+        + struct.pack(">IB", count, bool(bits))
+        + bits
+    )
+    if all(type(v) is float for v in values):
+        return prefix + bytes([5]) * count + struct.pack(f">{count}d", *values)
+    tags = bytearray()
+    body = bytearray()
+    for v in values:
+        if v is None:
+            tags.append(0)
+        elif type(v) is bool:
+            tags.append(2 if v else 1)
+        elif type(v) is int:
+            tags.append(3 if v < 0 else 4)
+            body.extend(v.to_bytes(8, "big", signed=v < 0))
+        elif type(v) is float:
+            tags.append(5)
+            body.extend(struct.pack(">d", v))
+        elif isinstance(v, str | bytes):
+            data = v.encode() if isinstance(v, str) else v
+            tags.append(6 if isinstance(v, str) else 7)
+            body.extend(struct.pack(">I", len(data)) + data)
+        else:
+            raise ValueError("invalid scalar")
+    return prefix + tags + body
+
+
 def encode_record(record: dict[str, Any]) -> bytes:
-    """冻结编码：UTF-8 紧凑 JSON，保留非 ASCII，拒绝 NaN/Inf。"""
-    return json.dumps(record, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode(
-        "utf-8"
+    delta = datetime.fromisoformat(record["sample_time"]) - datetime(1970, 1, 1, tzinfo=UTC)
+    points = record["points"]
+    values = []
+    for p in points:
+        value = p["value"]
+        if p["value_type"] in ("i64", "u64"):
+            value = int(value)
+        if p["value_type"] == "bytes":
+            value = bytes.fromhex(value)
+        values.append(value)
+    return binary_record(
+        farm=record["wind_farm_id"],
+        device=record["device_id"],
+        config=record["device_config_id"],
+        level=record["data_level"],
+        delivery=record.get(
+            "delivery_id", "k" if record["data_level"] == "business" else "history"
+        ),
+        collector=record["collector_id"],
+        task=record["task_id"],
+        at=delta // timedelta(microseconds=1),
+        values=values,
+        qualities=[p["quality"] for p in points],
     )

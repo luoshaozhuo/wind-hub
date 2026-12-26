@@ -13,7 +13,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.functional]
 def test_collector_plan_requires_complete_configuration_dto() -> None:
     response = config_pb.ServiceRuntimeConfigResponse(
         service_type=config_pb.SERVICE_COLLECTOR,
-        service_id="collector-realtime",
+        service_id="collector",
     )
     response.collector.SetInParent()
     with pytest.raises(ValueError, match="Collector service or Farm is missing"):

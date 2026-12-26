@@ -1,19 +1,20 @@
-"""Independent Sink Kafka JSON v3 encoding parity with physical wide records."""
+"""Independent Sink Kafka binary encoding parity with physical wide records."""
 
 from __future__ import annotations
 
-import hashlib
-import json
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
+from contracts import acquisition_frame as frame
 from contracts.sample_batch import SampleBatch, SampleItem
-from core.domain.kafka_wire import parse_wide_envelope
+from core.domain.ordered_record import OrderedRecord
 from sink_service.application.business_projection import BusinessValue
 from sink_service.application.delivery_point import project_cycle
 from sink_service.infrastructure.adapters.outbound.kafka_wire import encode_kafka_wide
 from storage_service.domain.wide_record import WideRecord
+from tests.support.frame import layout, roundtrip, route
+from tests.support.kafka_wire import binary_record
 
 pytestmark = [pytest.mark.unit, pytest.mark.functional]
 
@@ -97,38 +98,12 @@ def _encode(
 ) -> bytes:
     return encode_kafka_wide(
         project_cycle(batch, batch.samples, level, projection),
+        delivery_id="history",
         device_config_id=CONFIG_ID,
         # point_id 始终是源物理点身份；BUSINESS 业务身份只进 business_point_id。
         physical_points=("p000",),
         point_types={"p000": declared_type},
     )
-
-
-def _reference_typed(value: int | float | bool | str | None) -> tuple[str | None, object]:
-    """独立于生产实现的冻结原生类型映射。"""
-    if value is None:
-        return None, None
-    if type(value) is bool:
-        return "bool", value
-    if type(value) is int:
-        return "i64", str(value)
-    if type(value) is float:
-        return "f64", value
-    return "text", value
-
-
-def _reference_record_id() -> str:
-    identity = json.dumps(
-        [3, "b-parity", "protocol", FARM, DEVICE, CONFIG_ID, POINT_TABLE],
-        ensure_ascii=False,
-        separators=(",", ":"),
-        allow_nan=False,
-    ).encode("utf-8")
-    return "rec_" + hashlib.sha256(identity).hexdigest()
-
-
-def _reference_timestamp(value: datetime) -> str:
-    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
 @pytest.mark.parametrize("value", VALUES)
@@ -138,77 +113,33 @@ def test_wide_protocol_bytes_match_independent_reference(
     sample_time: datetime,
 ) -> None:
     batch = _batch(value, sample_time)
-    decoded = SampleBatch.decode(batch.encode(), "reliable", subject=batch.subject())
-    wire = _encode(decoded, declared_type=_declared_type(value))
-    value_type, wire_value = _reference_typed(value)
-    expected = {
-        "schema_version": 3,
-        "record_id": _reference_record_id(),
-        "batch_id": "b-parity",
-        "wind_farm_id": FARM,
-        "collector_id": "collector-1",
-        "task_id": "task-r9",
-        "device_id": DEVICE,
-        "device_type": "wind_turbine",
-        "device_config_id": CONFIG_ID,
-        "point_table_id": POINT_TABLE,
-        "data_level": "protocol",
-        "sample_time": _reference_timestamp(sample_time),
-        "publish_time": _reference_timestamp(NOW),
-        "points": [
-            {
-                "point_id": "p000",
-                "sample_id": "s-parity-0",
-                "business_point_id": None,
-                "unit": None,
-                "quality": "good",
-                "value_type": value_type,
-                "value": wire_value,
-            }
-        ],
-    }
-    reference = json.dumps(
-        expected,
-        ensure_ascii=False,
-        allow_nan=False,
-        separators=(",", ":"),
-    ).encode("utf-8")
-    assert wire == reference
-    row = WideRecord.from_kafka_json(wire, physical_points=("p000",))
+    decoded = roundtrip(batch)
+    data = _encode(decoded, declared_type=_declared_type(value))
+    delta = sample_time - datetime(1970, 1, 1, tzinfo=UTC)
+    assert data == binary_record(
+        farm=FARM,
+        device=DEVICE,
+        config=CONFIG_ID,
+        level="protocol",
+        delivery="history",
+        collector="collector-1",
+        task="task-r9",
+        at=delta // timedelta(microseconds=1),
+        values=[value],
+        qualities=["good"],
+    )
+    row = WideRecord.from_wire(data, physical_points=("p000",))
     assert row.values == (value,)
+    assert type(row.values[0]) is type(value)
 
 
-def test_wide_wire_has_the_frozen_fourteen_member_envelope() -> None:
-    payload = json.loads(_encode(_batch(1.5, TIMES[0])))
-    assert list(payload) == [
-        "schema_version",
-        "record_id",
-        "batch_id",
-        "wind_farm_id",
-        "collector_id",
-        "task_id",
-        "device_id",
-        "device_type",
-        "device_config_id",
-        "point_table_id",
-        "data_level",
-        "sample_time",
-        "publish_time",
-        "points",
-    ]
-    assert payload["schema_version"] == 3
-    assert payload["record_id"] == _reference_record_id()
-    assert payload["points"] == [
-        {
-            "point_id": "p000",
-            "sample_id": "s-parity-0",
-            "business_point_id": None,
-            "unit": None,
-            "quality": "good",
-            "value_type": "f64",
-            "value": 1.5,
-        }
-    ]
+def test_header_does_not_repeat_point_metadata() -> None:
+    data = _encode(_batch(1.5, NOW))
+    assert b"p000" not in data and b"s-parity" not in data
+    h = OrderedRecord.decode(data)
+    assert h.delivery == "history" and h.task == "task-r9" and h.collector == "collector-1"
+    assert h.identity.device_id == DEVICE and h.identity.device_config_id == CONFIG_ID
+    assert h.encode() == data
 
 
 def test_protocol_rejects_business_projection() -> None:
@@ -240,13 +171,15 @@ def test_business_projection_uses_business_point_identity() -> None:
         ),
     }
     raw = _encode(batch, level="business", projection=projection)
-    parsed = parse_wide_envelope(raw)
+    parsed = OrderedRecord.decode(raw).business(
+        {"p000": ("bp.p000", "kilowatt")}, POINT_TABLE, "wind_turbine"
+    )
     assert tuple(parsed.points) == ("p000",)
     entry = parsed.points["p000"]
     assert entry["point_id"] == "p000"
     assert entry["business_point_id"] == "bp.p000"
     assert entry["unit"] == "kilowatt"
-    row = WideRecord.from_kafka_json(raw, physical_points=("p000",))
+    row = WideRecord.from_wire(raw, physical_points=("p000",))
     assert row.values == (2.5,)
     assert row.point_ids == ("p000",)
 
@@ -254,7 +187,14 @@ def test_business_projection_uses_business_point_identity() -> None:
 @pytest.mark.parametrize("bad_payload", [b"not-json", b'{"schema_version":3,"points":NaN}'])
 def test_invalid_sample_batch_is_rejected_upstream(bad_payload: bytes) -> None:
     with pytest.raises(Exception):  # noqa: BLE001, B017 - strict upstream payload boundary
-        SampleBatch.decode(bad_payload, mode="reliable")
+        frame.decode(
+            route(_batch(1, NOW)),
+            bad_payload,
+            layout(_batch(1, NOW)),
+            mode="reliable",
+            max_samples=500,
+            max_bytes=1048576,
+        )
 
 
 def test_sink_exposes_only_device_wide_history_encoder() -> None:

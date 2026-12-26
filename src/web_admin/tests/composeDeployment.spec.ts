@@ -15,7 +15,7 @@ import {
 it('assigns roles across ten hosts and limits only wind-hub roles across hosts', () => {
   const plan = sampleCompose()
   expect(plan.nodes).toHaveLength(10)
-  expect(canAdd(plan, 'host-10', 'collector-reliable')).toBe(false)
+  expect(canAdd(plan, 'host-10', 'collector')).toBe(false)
   expect(canAdd(plan, 'host-10', 'redis')).toBe(true)
   const added = addModule(plan, 'host-10', 'redis')
   expect(added.nodes[9]?.services).toEqual(['redis-host-10'])
@@ -25,14 +25,14 @@ it('assigns roles across ten hosts and limits only wind-hub roles across hosts',
 
 it('reads Compose anchors, matches image, preserves unrelated values and never invents host placement', () => {
   const src =
-    'x-image: &image wind-hub:0.2.0-rc.1\nservices:\n  sink:\n    image: *image\n  storage:\n    image: *image\nvolumes:\n  data: {}\n'
+    'x-image: &image wind-hub:alternate\nservices:\n  sink:\n    image: *image\n  storage:\n    image: *image\nvolumes:\n  data: {}\n'
   const parsed = parseCompose(src, sampleCompose().nodes)
-  expect(parsed.baseline).toBe('wind-hub:0.2.0-rc.1')
+  expect(parsed.baseline).toBe('wind-hub:alternate')
   expect(baselineStatus(parsed)).toBe('通过')
-  expect(baselineStatus({ ...parsed, baseline: 'wind-hub:0.1.0' })).toBe('未通过')
+  expect(baselineStatus({ ...parsed, baseline: 'wind-hub:local' })).toBe('未通过')
   expect(parsed.nodes.every((host) => host.services.length === 0)).toBe(true)
   expect(parseCompose(exportCompose(parsed)).doc.volumes).toEqual({ data: {} })
-  expect(parseCompose(src.replace('wind-hub:0.2.0-rc.1', 'wind-hub:unknown')).baseline).toBe('')
+  expect(parseCompose(src.replace('wind-hub:alternate', 'wind-hub:unknown')).baseline).toBe('')
 })
 
 it('rejects duplicate input, repeated scale and cyclic YAML without taking any action', () => {

@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { linkPath, linkPlacements, linkSides } from '../src/domain/linkViewLayout'
 
 it('places the data backbone in reading order and routes control back along the outside', () => {
-  const ordered = ['devices', 'collector-reliable', 'nats', 'sink', 'kafka', 'storage', 'tdengine']
+  const ordered = ['devices', 'collector', 'nats', 'sink', 'kafka', 'storage', 'tdengine']
   const x = ordered.map((role) => linkPlacements[role]![0])
   expect(x).toEqual([...x].sort((a, b) => a - b))
   expect(linkSides('g1-dcems')).toEqual(['right', 'left'])
@@ -19,5 +19,5 @@ it('gives acquisition and delivery branches their own handles and corridors', ()
   const [x] = linkPlacements.nats!
   expect(linkPlacements.sink![0] - x).toBeGreaterThan(200)
   expect(linkPath('device-rel', { x: 174, y: 278 }, { x: 230, y: 275 })).toContain('L219,278')
-  expect(linkPath('g2-collector', { x: 174, y: 470 }, { x: 230, y: 325 })).toContain('L196,470')
+  expect(linkPath('g2-collector', { x: 174, y: 470 }, { x: 230, y: 325 })).toContain('L186,470')
 })

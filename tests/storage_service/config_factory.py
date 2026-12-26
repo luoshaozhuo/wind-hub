@@ -3,7 +3,7 @@
 旧 ``load_storage_config`` 与 ``configs/services/*.yaml`` service envelope
 已随统一 Configuration 设计退役（生产现从 Configuration 运行配置经
 ``StorageConfig.model_validate`` 构造）。本工厂以相同方式构造合法基础
-配置，参数值取自退役前 ``service_storage-main_v2.0.0.yaml``；其中
+配置，参数值取自退役前 ``service_storage-main.yaml``；其中
 ``ingestion.batch_wait_ms`` 因模型边界收紧（≤5000）取现行允许的最大值，
 其余与退役配置逐值一致。
 """
