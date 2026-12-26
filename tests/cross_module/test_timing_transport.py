@@ -78,7 +78,7 @@ async def test_confirm_after_write_only() -> None:
 async def test_real_jetstream_connection_epoch(
     nats_service: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """以独立随机风场验证新连接不补发，仅清理本测试创建的流。"""
+    """首次连接及重连前尚未发送的时序应按序发出，已确认的记录不得重投。"""
     import asyncio
     import secrets
 
@@ -116,22 +116,20 @@ async def test_real_jetstream_connection_epoch(
 
             try:
                 offer(1)
-                for i in (2, 4):
-                    async with asyncio.timeout(6):
-                        while not diag._client or not diag._client.is_connected:
-                            await asyncio.sleep(0.01)
-                    offer(i)
+                for i in range(1, 5):
+                    if i == 3:
+                        assert diag._client is not None
+                        await diag._client.close()
+                    if i != 1:
+                        offer(i)
                     (msg,) = await sub.fetch(1, timeout=3)
                     row = decode(msg.data, farm, {"SINK": secret.encode()})
                     assert row.cycle_id == str(i)
                     await msg.ack_sync()
                     async with asyncio.timeout(2):
-                        while diag.confirmed != i // 2:
+                        while diag.confirmed != i:
                             await asyncio.sleep(0.01)
-                    if i == 2:
-                        await diag._client.close()
-                        offer(3)
-                assert diag.loss["offline"] == 2 and diag.confirmed == diag.sequence == 2
+                assert diag.loss["offline"] == 0 and diag.confirmed == diag.sequence == 4
                 assert (await js.stream_info(stream_name(farm))).state.messages == 0
             finally:
                 await sender.close()
