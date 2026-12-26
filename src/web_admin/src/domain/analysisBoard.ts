@@ -2,7 +2,7 @@ import { explorationMethods, windowSizes } from './exploration'
 import type { AnalysisResult, Method, Selection } from './exploration'
 
 export type AnalysisSnapshot = { selection: Selection; method: Method; parameter: number }
-const key = 'wind-hub:explore:v1'
+const key = 'wind-hub:explore'
 // Separate the reusable range from the next navigation's preconfigured card.
 export function writeAnalysisSnapshot(snapshot: AnalysisSnapshot, handoff = false, farm = '') {
   try {

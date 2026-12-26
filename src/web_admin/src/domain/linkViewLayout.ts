@@ -17,7 +17,7 @@ export const linkPlacements: Record<string, [number, number]> = {
   devices: [24, 208],
   'gateway-g2': [24, 394],
   'data-generator': [24, 538],
-  'collector-reliable': [232, 90],
+  'collector': [232, 90],
   nats: [440, 167],
   sink: [648, 167],
   kafka: [860, 28],
@@ -32,8 +32,7 @@ export const linkPlacements: Record<string, [number, number]> = {
 
 const verticalRoutes: Record<string, [Side, Side]> = {
   'device-rel': ['right-high', 'left-high'],
-  'g2-collector': ['right-low', 'left-low'],
-  'g2-collector-reliable': ['right-high', 'left-low'],
+  'g2-collector': ['right-high', 'left-low'],
   'rel-nats': ['right', 'left-high'],
   'sink-kafka': ['right-high', 'left'],
   'sink-g1': ['right-low', 'left'],
@@ -91,12 +90,10 @@ export function linkPath(id: string, a: Point, b: Point): string | undefined {
     case 'command-g2':
       return path([a, xy(b.x + 17, a.y), xy(b.x + 17, b.y), b])
     case 'device-rel':
-    case 'g2-collector':
-    case 'g2-collector-reliable': {
+    case 'g2-collector': {
       const lanes = {
         'device-rel': 45,
-        'g2-collector': 22,
-        'g2-collector-reliable': 12,
+        'g2-collector': 12,
       }
       const lane = a.x + lanes[id]
       return path([a, xy(lane, a.y), xy(lane, b.y), b])

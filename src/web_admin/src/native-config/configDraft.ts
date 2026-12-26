@@ -1,7 +1,7 @@
 import { shallowRef } from 'vue'
 import type { WindFarmOption } from '../domain/projectConfig'
 import { normalizeFarmId, validFarmId } from '../domain/projectConfig'
-import { legacyPointCatalog, type PointCatalog } from '../domain/pointCatalog'
+import { observedPointCatalog, type PointCatalog } from '../domain/pointCatalog'
 import { decodePointCatalog } from './sqlitePointCatalog'
 import {
   applyNativePointGroupEdit,
@@ -21,8 +21,7 @@ import {
   type DraftTable,
 } from '../domain/configDraftSchema'
 
-const oldMarker = 'wind-hub-web-admin-mock-draft-v1'
-const marker = 'wind-hub-web-admin-mock-draft-v2'
+const marker = 'wind-hub-web-admin-mock-draft'
 const openKey = ':working-database:'
 const locks = new Set<string>()
 export type FarmDraft = {
@@ -482,7 +481,6 @@ export async function inspectFarmDatabase(farm: string, bytes: ArrayBuffer) {
   const rows = emptyDraftRows()
   let version = 'Mock 草稿'
   let fileFarm: string
-  let legacy = false
   let registry: Registry | undefined
   let pointCatalog: PointCatalog | undefined
   let counts: { tables: number; records: number }
@@ -520,11 +518,8 @@ export async function inspectFarmDatabase(farm: string, bytes: ArrayBuffer) {
       db.exec('SELECT key, value FROM metadata')[0]?.values as [string, string][] | undefined,
     )
     fileFarm = meta.get('farm_id') ?? ''
-    legacy = meta.get('format') === oldMarker
-    if (!legacy && meta.get('format') !== marker) throw Error('不是本预览导出的 SQLite 配置库。')
-    const expected = legacy
-      ? draftTables.filter((t) => t !== 'device_models' && t !== 'device_groups')
-      : draftTables
+    if(meta.get('format') !== marker) throw Error('不是本预览导出的 SQLite 配置库。')
+    const expected=draftTables
     if (
       schema.length !== expected.length + 1 ||
       expected.some((t) => !schema.some(([n]) => n === t))
@@ -538,9 +533,7 @@ export async function inspectFarmDatabase(farm: string, bytes: ArrayBuffer) {
     const savedCatalog = meta.get('point_catalog')
     if (savedCatalog) pointCatalog = decodePointCatalog(savedCatalog)
     for (const name of expected) {
-      const fields = draftSchema[name].fields.filter(
-        (f) => !legacy || !['derived_from', 'group_id'].includes(f.id),
-      )
+      const fields=draftSchema[name].fields
       const result = db.exec(
         'SELECT ' +
           fields.map((f) => quote(f.id)).join(',') +
@@ -558,9 +551,9 @@ export async function inspectFarmDatabase(farm: string, bytes: ArrayBuffer) {
   // Validate against a trusted schema, but do not rewrite imported file bytes.
   const checked = await buildFarmDatabase(
     farm,
-    legacy ? upgradeV1(rows) : rows,
+    rows,
     version,
-    pointCatalog ?? legacyPointCatalog(rows),
+    pointCatalog ?? observedPointCatalog(rows),
     registry,
   )
   return {
@@ -574,38 +567,9 @@ export async function inspectFarmDatabase(farm: string, bytes: ArrayBuffer) {
   }
 }
 
-/** Older files stored a free-text model and task group; retain their values as catalog IDs. */
-function upgradeV1(old: DraftRows): DraftRows {
-  const next = {
-    ...emptyDraftRows(),
-    ...old,
-    device_models: [] as DraftRow[],
-    device_groups: [] as DraftRow[],
-  }
-  const used = new Map<string, string>()
-  next.instances = (next.instances ?? []).map((row) => {
-    const model = row.model || 'legacy-model'
-    let id = model
-    while (used.has(id) && used.get(id) !== row.type_id) id += '-' + (row.type_id || 'legacy')
-    if (!used.has(id)) {
-      used.set(id, row.type_id!)
-      next.device_models.push({
-        id,
-        name: model,
-        type_id: row.type_id!,
-        table_id: row.table_id || '',
-      })
-    }
-    return { ...row, model: id }
-  })
-  for (const id of new Set(next.collector_tasks.map((row) => row.device_group).filter(Boolean)))
-    next.device_groups.push({ id: id!, name: id! })
-  return next
-}
-
 export function workingFarmRows(farm: string): DraftRows {
   const stored = getFarmDraft(farm)
   if (!stored) return emptyDraftRows()
   if (opened.value) return rowsForFarm(stored, farm)
-  return Array.isArray(stored.rows.device_models) ? stored.rows : upgradeV1(stored.rows)
+  return stored.rows
 }

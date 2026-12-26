@@ -20,7 +20,7 @@ const unique = (items: (string | undefined)[]) =>
   [...new Set(items.filter((id): id is string => !!id))].map((id) => ({ id }))
 
 /** Backward compatibility for previews exported before the named dictionaries were embedded. */
-export function legacyPointCatalog(rows: DraftRows): PointCatalog {
+export function observedPointCatalog(rows: DraftRows): PointCatalog {
   const protocols = new Map(rows.point_tables.map((row) => [row.id, row.protocol]))
   const rawTypes = [
     ...new Map(

@@ -22,9 +22,9 @@ export type Role = (typeof roles)[number][0]
 export type Node = RegisteredHost & { services: string[] }
 type MapValue = Record<string, unknown>
 export type Compose = { doc: MapValue; nodes: Node[]; baseline: string }
-export const images = ['wind-hub:0.1.0', 'wind-hub:0.2.0-rc.1'] as const
+export const images = ['wind-hub:local', 'wind-hub:alternate'] as const
 const extension = 'x-wind-hub-deployment'
-const key = 'wind-hub:compose-mock-v1'
+const key = 'wind-hub:compose-mock'
 const roleNames = new Map<string, string>(roles)
 export const roleName = (role: string) => roleNames.get(role) ?? role
 const map = (value: unknown): value is MapValue =>
@@ -45,7 +45,7 @@ const newService = (role: Role, baseline: string) => ({
 const seedRows = [
   ['configuration'],
   ['nats'],
-  ['collector-reliable'],
+  ['collector'],
   ['sink', 'redis'],
   ['storage', 'tdengine'],
   ['gateway-g1'],
@@ -345,7 +345,7 @@ export function hostStatus(node: RegisteredHost): HostStatus {
   return !ping ? 'offline' : !ssh ? 'ssh' : engine !== 'ready' ? 'engine' : 'ready'
 }
 const seed = sampleNodes()
-export const runtimeId = (role: string) => (role === 'collector-reliable' ? 'collector' : role)
+export const runtimeId = (role: string) => (role === 'collector' ? 'collector' : role)
 export const instanceKey = (host: string, address: string, service: string) =>
   JSON.stringify([host, address, service])
 export function projectOverview(

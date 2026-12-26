@@ -1,9 +1,12 @@
-CREATE TABLE dev_model(id TEXT PRIMARY KEY NOT NULL,
-name TEXT NOT NULL,
-device_type TEXT NOT NULL,
-point_table_name TEXT NOT NULL,
-description TEXT,
-FOREIGN KEY(point_table_name) REFERENCES pt_table(name) ON DELETE RESTRICT);
+CREATE TABLE inst_broker (
+ id TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id))>0),
+ name TEXT NOT NULL CHECK(length(trim(name))>0),
+ type TEXT NOT NULL CHECK(type='nats'),
+ hostname TEXT NOT NULL CHECK(length(trim(hostname))>0),
+ port INTEGER NOT NULL CHECK(port BETWEEN 1 AND 65535),
+ enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN(0,1)),
+ description TEXT
+) STRICT;
 CREATE TABLE "inst_dev_ext_ads" (device_id TEXT PRIMARY KEY,
 target_net_id TEXT NOT NULL CHECK(length(trim(target_net_id))>0),
 twincat_version TEXT CHECK(twincat_version IN ('2','3')),
@@ -90,6 +93,17 @@ symbol TEXT NOT NULL,
 quantity TEXT NOT NULL REFERENCES "meta_quantity"(name),
 scale_to_base REAL NOT NULL,
 offset_to_base REAL NOT NULL) STRICT;
+CREATE TABLE "dev_farm"(id TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id))>0),
+name TEXT NOT NULL CHECK(length(trim(name))>0),
+description TEXT, enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN(0,1)));
+CREATE TABLE "dev_group" ("group" TEXT NOT NULL CHECK(length(trim("group"))>0),
+description TEXT, farm_id TEXT NOT NULL REFERENCES dev_farm(id) ON DELETE RESTRICT, PRIMARY KEY(farm_id,"group"));
+CREATE TABLE dev_model(id TEXT PRIMARY KEY NOT NULL,
+name TEXT NOT NULL,
+device_type TEXT NOT NULL,
+point_table_name TEXT NOT NULL,
+description TEXT,
+FOREIGN KEY(point_table_name) REFERENCES pt_table(name) ON DELETE RESTRICT);
 CREATE TABLE pt_business_point(name TEXT PRIMARY KEY NOT NULL,
 dtype TEXT NOT NULL REFERENCES "meta_datatype"(dtype),
 unit TEXT NOT NULL REFERENCES "meta_unit"(unit),
@@ -149,35 +163,6 @@ description TEXT) STRICT;
 CREATE TABLE pt_table(name TEXT PRIMARY KEY NOT NULL,
 protocol TEXT NOT NULL REFERENCES meta_protocol(protocol),
 description TEXT) STRICT;
-CREATE TABLE serv_collector("id" TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id))>0),
-"name" TEXT NOT NULL CHECK(name IS NULL OR length(trim(name))>0),
-"configuration_id" TEXT NOT NULL REFERENCES serv_configuration("id") ON DELETE RESTRICT ON UPDATE RESTRICT,
-"hostname" TEXT NOT NULL CHECK(length(trim(hostname))>0),
-"port" INTEGER NOT NULL CHECK(port BETWEEN 1 AND 65535),
-"bind_host" TEXT NOT NULL CHECK(bind_host IS NULL OR length(trim(bind_host))>0),
-"enabled" INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0,1)),
-"description" TEXT CHECK(description IS NULL OR length(trim(description))>0),
-"farm_id" TEXT NOT NULL REFERENCES dev_farm("id") ON DELETE RESTRICT ON UPDATE RESTRICT,
-broker_id TEXT NOT NULL REFERENCES inst_broker(id) ON DELETE RESTRICT,
-"delivery_mode" TEXT NOT NULL CHECK(delivery_mode IN ('realtime','reliable')),
-"max_staleness_ms" INTEGER CHECK(max_staleness_ms>0),
-"max_samples_per_batch" INTEGER NOT NULL CHECK(max_samples_per_batch>0),
-"max_batch_bytes" INTEGER NOT NULL CHECK(max_batch_bytes>0),
-"queue_capacity" INTEGER NOT NULL CHECK(queue_capacity>0),
-"enqueue_timeout_s" REAL NOT NULL CHECK(enqueue_timeout_s>0),
-"shutdown_timeout_s" REAL NOT NULL CHECK(shutdown_timeout_s>0),
-"connect_timeout_s" REAL NOT NULL CHECK(connect_timeout_s>0),
-"read_timeout_s" REAL NOT NULL CHECK(read_timeout_s>0),
-"max_workers" INTEGER NOT NULL CHECK(max_workers>0),
-"watchdog_interval_s" REAL NOT NULL CHECK(watchdog_interval_s>0),
-"health_timeout_s" REAL NOT NULL CHECK(health_timeout_s>0),
-"metrics_enabled" INTEGER NOT NULL DEFAULT 1 CHECK(metrics_enabled IN (0,1)),
-"metrics_windows_s" TEXT NOT NULL CHECK(CASE WHEN json_valid(metrics_windows_s) THEN json_type(metrics_windows_s)='array' AND json_array_length(metrics_windows_s)>0 ELSE 0 END),
-"metrics_publish_interval_s" INTEGER NOT NULL CHECK(metrics_publish_interval_s>0),
-"metrics_max_staleness_s" INTEGER NOT NULL CHECK(metrics_max_staleness_s>0),
-"metrics_event_capacity" INTEGER NOT NULL CHECK(metrics_event_capacity>0),
-"metrics_pending_capacity" INTEGER NOT NULL CHECK(metrics_pending_capacity>0),
-CHECK((delivery_mode='realtime' AND max_staleness_ms IS NOT NULL) OR (delivery_mode='reliable' AND max_staleness_ms IS NULL))) STRICT;
 CREATE TABLE serv_commander("id" TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id))>0),
 "name" TEXT NOT NULL CHECK(name IS NULL OR length(trim(name))>0),
 "configuration_id" TEXT NOT NULL REFERENCES serv_configuration("id") ON DELETE RESTRICT ON UPDATE RESTRICT,
@@ -327,100 +312,15 @@ broker_id TEXT NOT NULL REFERENCES inst_broker(id) ON DELETE RESTRICT,
 "overrun_policy" TEXT NOT NULL CHECK(overrun_policy IN ('skip')),
 "config_apply_timeout_ms" INTEGER NOT NULL CHECK(config_apply_timeout_ms>0),
 "shutdown_grace_s" INTEGER NOT NULL CHECK(shutdown_grace_s>0),
+"pull_max_messages" INTEGER NOT NULL DEFAULT 1024 CHECK(pull_max_messages BETWEEN 1 AND 4096),
+"pull_max_bytes" INTEGER NOT NULL DEFAULT 16777216 CHECK(pull_max_bytes BETWEEN 1024 AND 67108864),
+"pull_max_wait_ms" INTEGER NOT NULL DEFAULT 100 CHECK(pull_max_wait_ms BETWEEN 1 AND 1000),
 CHECK(max_inflight_per_sink<=max_inflight_global),
 CHECK(retry_max_ms>=retry_base_ms),
 CHECK(watchdog_interval_ms BETWEEN 500 AND 60000),
 CHECK(max_event_records<=10000),
 CHECK(max_samples_per_batch<=10000),
 CHECK(max_batch_bytes<=16777216)) STRICT;
-CREATE TABLE inst_broker (
- id TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id))>0),
- name TEXT NOT NULL CHECK(length(trim(name))>0),
- type TEXT NOT NULL CHECK(type='nats'),
- hostname TEXT NOT NULL CHECK(length(trim(hostname))>0),
- port INTEGER NOT NULL CHECK(port BETWEEN 1 AND 65535),
- enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN(0,1)),
- description TEXT
-) STRICT;
-CREATE TABLE "dev_farm"(id TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id))>0),
-name TEXT NOT NULL CHECK(length(trim(name))>0),
-description TEXT, enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN(0,1)));
-CREATE TABLE "dev_group" ("group" TEXT NOT NULL CHECK(length(trim("group"))>0),
-description TEXT, farm_id TEXT NOT NULL REFERENCES dev_farm(id) ON DELETE RESTRICT, PRIMARY KEY(farm_id,"group"));
-CREATE TABLE "inst_device"(id TEXT PRIMARY KEY NOT NULL,
-name TEXT NOT NULL,
-model_id TEXT NOT NULL REFERENCES dev_model(id) ON DELETE RESTRICT,
-farm_id TEXT NOT NULL REFERENCES dev_farm(id) ON DELETE RESTRICT,
-"group" TEXT NOT NULL,
-protocol TEXT NOT NULL REFERENCES "meta_protocol"(protocol) ON DELETE RESTRICT,
-ip TEXT NOT NULL CHECK(length(trim(ip))>0),
-port INTEGER NOT NULL CHECK(typeof(port)='integer' AND port BETWEEN 1 AND 65535),
-enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN(0,1)),
-description TEXT,
-FOREIGN KEY(farm_id,"group") REFERENCES dev_group(farm_id,"group") ON DELETE RESTRICT);
-CREATE TABLE "task_collector" (
- id TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id))>0),
- collector_id TEXT NOT NULL REFERENCES serv_collector(id) ON DELETE RESTRICT,
- device_group TEXT NOT NULL,
- point_group TEXT NOT NULL REFERENCES pt_group("group") ON DELETE RESTRICT,
- interval_ms INTEGER NOT NULL CHECK(interval_ms>0),
- enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN(0,1)),
- description TEXT,
- UNIQUE(collector_id,device_group,point_group)
-) STRICT;
-CREATE TABLE "task_delivery" (
- id TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id))>0),
- sink_service_id TEXT NOT NULL REFERENCES serv_sink(id) ON DELETE RESTRICT,
- collector_id TEXT NOT NULL REFERENCES serv_collector(id) ON DELETE RESTRICT,
- device_group TEXT NOT NULL,
- point_group TEXT REFERENCES pt_group("group") ON DELETE RESTRICT,
- sink_id TEXT NOT NULL REFERENCES inst_sink(id) ON DELETE RESTRICT,
- data_level TEXT NOT NULL CHECK(data_level IN ('raw','protocol','business')),
- delivery_mode TEXT NOT NULL CHECK(delivery_mode IN ('realtime','reliable')),
- policy TEXT CHECK(policy IN('periodic','on_change','change_with_heartbeat')),
- period_ms INTEGER CHECK(period_ms>0),
- absolute_threshold REAL CHECK(absolute_threshold>=0),
- relative_threshold REAL CHECK(relative_threshold>=0),
- max_age_ms INTEGER CHECK(max_age_ms>0),
- retry_base_ms INTEGER CHECK(retry_base_ms>0),
- retry_max_ms INTEGER CHECK(retry_max_ms>=retry_base_ms),
- dead_letter_subject TEXT,
- target_mappings TEXT CHECK(target_mappings IS NULL OR (json_valid(target_mappings) AND json_type(target_mappings)='array')),
- enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN(0,1)),
- description TEXT,
- CHECK(enabled=0 OR (point_group IS NOT NULL AND point_group!='unclassified')),
- CHECK((delivery_mode='realtime' AND policy IS NOT NULL AND period_ms IS NOT NULL) OR (delivery_mode='reliable' AND policy IS NULL AND period_ms IS NULL)),
- CHECK((delivery_mode='realtime' AND retry_base_ms IS NULL AND retry_max_ms IS NULL) OR delivery_mode='reliable')
-) STRICT;
-CREATE TABLE "task_gateway" (
- id TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id))>0),
- gateway_id TEXT NOT NULL REFERENCES serv_gateway(id) ON DELETE RESTRICT,
- device_id TEXT NOT NULL REFERENCES inst_device(id) ON DELETE RESTRICT,
- listen_host TEXT NOT NULL CHECK(length(trim(listen_host))>0),
- listen_port INTEGER NOT NULL CHECK(listen_port BETWEEN 1 AND 65535),
- control TEXT NOT NULL CHECK(json_valid(control) AND json_type(control)='object'),
- enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN(0,1)),
- description TEXT,
- UNIQUE(gateway_id,device_id), UNIQUE(gateway_id,listen_host,listen_port)
- ) STRICT;
-CREATE TABLE "task_commander" (
- id TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id))>0),
- commander_id TEXT NOT NULL REFERENCES serv_commander(id) ON DELETE RESTRICT,
- device_id TEXT NOT NULL REFERENCES inst_device(id) ON DELETE RESTRICT,
- gateway_task_id TEXT NOT NULL REFERENCES task_gateway(id) ON DELETE RESTRICT,
- enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN(0,1)),
- description TEXT,
- UNIQUE(commander_id,device_id)
- ) STRICT;
-CREATE TABLE "task_data_generator" (
- id TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id))>0),
- generator_id TEXT NOT NULL REFERENCES serv_data_generator(id) ON DELETE RESTRICT,
- scenario TEXT NOT NULL CHECK(json_valid(scenario) AND json_type(scenario)='object'),
- model_parameters TEXT NOT NULL CHECK(json_valid(model_parameters) AND json_type(model_parameters)='object'),
- enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN(0,1)),
- description TEXT,
- UNIQUE(generator_id,scenario)
- ) STRICT;
 CREATE TABLE "serv_storage"("id" TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id))>0),
 "name" TEXT NOT NULL CHECK(name IS NULL OR length(trim(name))>0),
 "configuration_id" TEXT NOT NULL REFERENCES serv_configuration("id") ON DELETE RESTRICT ON UPDATE RESTRICT,
@@ -541,467 +441,247 @@ CREATE TABLE serv_energy_manager_point (
  options BLOB NOT NULL CHECK(length(options)>0),
  CHECK((scope='FARM' AND device_id IS NULL) OR (scope='DEVICE' AND device_id IS NOT NULL))
 ) STRICT;
-CREATE TABLE "meta_db_version" (
-            version TEXT PRIMARY KEY NOT NULL CHECK(version='2.1.0')) STRICT;
-INSERT INTO "meta_datatype" VALUES
-('bool','boolean',1,'业务布尔值'),
-('bytes','bytes',NULL,'字节序列'),
-('float32','float',32,'32 位浮点数'),
-('float64','float',64,'64 位浮点数'),
-('int16','signed_integer',16,'16 位有符号整数'),
-('int32','signed_integer',32,'32 位有符号整数'),
-('int64','signed_integer',64,'64 位有符号整数'),
-('int8','signed_integer',8,'8 位有符号整数'),
-('string','string',NULL,'文本'),
-('uint16','unsigned_integer',16,'16 位无符号整数'),
-('uint32','unsigned_integer',32,'32 位无符号整数'),
-('uint64','unsigned_integer',64,'64 位无符号整数'),
-('uint8','unsigned_integer',8,'8 位无符号整数');
-INSERT INTO "meta_iec104_cot" VALUES
-(1,'periodic','周期传送'),
-(2,'background','背景扫描'),
-(3,'spontaneous','突发／自发传送'),
-(4,'initialized','初始化'),
-(5,'request','请求或被请求'),
-(6,'activation','激活'),
-(7,'activation_confirmation','激活确认'),
-(8,'deactivation','停止激活'),
-(9,'deactivation_confirmation','停止激活确认'),
-(10,'activation_termination','激活终止'),
-(11,'remote_command_feedback','远方命令引起的信息返回'),
-(12,'local_command_feedback','当地命令引起的信息返回'),
-(13,'file_transfer','文件传送'),
-(20,'station_interrogation','总召唤响应'),
-(21,'group_1_interrogation','第 1 组召唤响应'),
-(22,'group_2_interrogation','第 2 组召唤响应'),
-(23,'group_3_interrogation','第 3 组召唤响应'),
-(24,'group_4_interrogation','第 4 组召唤响应'),
-(25,'group_5_interrogation','第 5 组召唤响应'),
-(26,'group_6_interrogation','第 6 组召唤响应'),
-(27,'group_7_interrogation','第 7 组召唤响应'),
-(28,'group_8_interrogation','第 8 组召唤响应'),
-(29,'group_9_interrogation','第 9 组召唤响应'),
-(30,'group_10_interrogation','第 10 组召唤响应'),
-(31,'group_11_interrogation','第 11 组召唤响应'),
-(32,'group_12_interrogation','第 12 组召唤响应'),
-(33,'group_13_interrogation','第 13 组召唤响应'),
-(34,'group_14_interrogation','第 14 组召唤响应'),
-(35,'group_15_interrogation','第 15 组召唤响应'),
-(36,'group_16_interrogation','第 16 组召唤响应'),
-(37,'counter_interrogation','累计量总召唤响应'),
-(38,'counter_group_1_interrogation','第 1 组累计量召唤响应'),
-(39,'counter_group_2_interrogation','第 2 组累计量召唤响应'),
-(40,'counter_group_3_interrogation','第 3 组累计量召唤响应'),
-(41,'counter_group_4_interrogation','第 4 组累计量召唤响应'),
-(44,'unknown_type','未知类型标识'),
-(45,'unknown_cot','未知传送原因'),
-(46,'unknown_ca','未知公共地址'),
-(47,'unknown_ioa','未知信息对象地址');
-INSERT INTO "meta_iec104_type" VALUES
-('M_SP_NA_1',1,'单点遥信（不带时标）'),
-('M_DP_NA_1',3,'双点遥信（不带时标）'),
-('M_ME_NA_1',9,'归一化遥测值'),
-('M_ME_NB_1',11,'标度化遥测值'),
-('M_ME_NC_1',13,'短浮点遥测值'),
-('M_IT_NA_1',15,'累计量'),
-('M_SP_TB_1',30,'单点遥信（CP56Time2a 时标）'),
-('M_ME_TD_1',34,'归一化遥测值（CP56Time2a 时标）'),
-('M_ME_TE_1',35,'标度化遥测值（CP56Time2a 时标）'),
-('M_ME_TF_1',36,'短浮点遥测值（CP56Time2a 时标）'),
-('C_SC_NA_1',45,'单点命令'),
-('C_DC_NA_1',46,'双点命令'),
-('C_SE_NA_1',48,'归一化设定值命令'),
-('C_SE_NB_1',49,'标度化设定值命令'),
-('C_SE_NC_1',50,'短浮点设定值命令'),
-('C_IC_NA_1',100,'总召唤命令'),
-('C_CI_NA_1',101,'累计量召唤命令'),
-('C_RD_NA_1',102,'读命令'),
-('C_CS_NA_1',103,'时钟同步命令'),
-('C_TS_NA_1',104,'测试命令'),
-('C_RP_NA_1',105,'复位进程命令');
-INSERT INTO "meta_protocol" VALUES
-('ads','ADS（Automation Device Specification）是 Beckhoff TwinCAT 使用的工业设备通信协议，支持符号变量访问与通知。'),
-('modbus','Modbus 是常见工业通信协议，通过寄存器和线圈组织数据；此处用于 Modbus TCP 类型测点。'),
-('iec104','IEC 60870-5-104 是电力远动通信协议，基于 TCP/IP 传输遥测、遥信和控制报文。');
-INSERT INTO "meta_protocol_datatype" VALUES
-('modbus','float32',4,'原始类型属性；字节长度按原数据和通用类型宽度推导，须依据协议规范复核'),
-('ads','REAL',4,'ADS 原始数据类型；长度来自原 ADS 扩展数据'),
-('ads','BOOL',1,'ADS 原始数据类型；长度来自原 ADS 扩展数据'),
-('modbus','uint16',2,'原始类型属性；字节长度按原数据和通用类型宽度推导，须依据协议规范复核'),
-('modbus','int32',4,'原始类型属性；字节长度按原数据和通用类型宽度推导，须依据协议规范复核'),
-('modbus','int16',2,'原始类型属性；字节长度按原数据和通用类型宽度推导，须依据协议规范复核'),
-('iec104','bool',1,'原始类型属性；字节长度按原数据和通用类型宽度推导，须依据协议规范复核'),
-('ads','DINT',4,'ADS 原始数据类型；长度来自原 ADS 扩展数据'),
-('ads','INT',2,'ADS 原始数据类型；长度来自原 ADS 扩展数据'),
-('iec104','int32',4,'原始类型属性；字节长度按原数据和通用类型宽度推导，须依据协议规范复核'),
-('iec104','float32',4,'原始类型属性；字节长度按原数据和通用类型宽度推导，须依据协议规范复核'),
-('ads','BYTE',1,'无符号 8 位'),
-('ads','SINT',1,'有符号 8 位'),
-('ads','USINT',1,'无符号 8 位'),
-('ads','UINT',2,'无符号 16 位'),
-('ads','WORD',2,'16 位位模式'),
-('ads','UDINT',4,'无符号 32 位'),
-('ads','DWORD',4,'32 位位模式'),
-('ads','LREAL',8,'64 位浮点'),
-('ads','LINT',8,'有符号 64 位'),
-('ads','ULINT',8,'无符号 64 位'),
-('ads','LWORD',8,'64 位位模式'),
-('modbus','bool',1,'原始类型属性；字节长度按原数据和通用类型宽度推导，须依据协议规范复核');
-INSERT INTO "meta_quantity" VALUES
-('dimensionless','none'),
-('ratio','ratio_one'),
-('angle','radian'),
-('solid_angle','steradian'),
-('length','meter'),
-('area','square_meter'),
-('volume','cubic_meter'),
-('time','second'),
-('frequency','hertz'),
-('angular_velocity','radian_per_second'),
-('angular_acceleration','radian_per_second_squared'),
-('velocity','meter_per_second'),
-('acceleration','meter_per_second_squared'),
-('jerk','meter_per_second_cubed'),
-('mass','kilogram'),
-('mass_flow','kilogram_per_second'),
-('volume_flow','cubic_meter_per_second'),
-('density','kilogram_per_cubic_meter'),
-('specific_volume','cubic_meter_per_kilogram'),
-('force','newton'),
-('torque','newton_meter_torque'),
-('moment_of_inertia','kilogram_square_meter'),
-('pressure','pascal'),
-('stress','pascal_stress'),
-('strain','strain_one'),
-('strain_rate','per_second_strain'),
-('stiffness','newton_per_meter'),
-('damping','newton_second_per_meter'),
-('dynamic_viscosity','pascal_second'),
-('kinematic_viscosity','square_meter_per_second'),
-('surface_tension','newton_per_meter_surface'),
-('energy','joule'),
-('active_energy','watt_hour'),
-('reactive_energy','var_hour'),
-('apparent_energy','volt_ampere_hour'),
-('power','watt_generic'),
-('active_power','watt'),
-('reactive_power','var'),
-('apparent_power','volt_ampere'),
-('power_factor','power_factor_one'),
-('efficiency','efficiency_one'),
-('temperature','kelvin'),
-('temperature_difference','kelvin_difference'),
-('heat_flow','watt_heat'),
-('specific_heat_capacity','joule_per_kilogram_kelvin'),
-('thermal_conductivity','watt_per_meter_kelvin'),
-('heat_transfer_coefficient','watt_per_square_meter_kelvin'),
-('thermal_resistance','kelvin_per_watt'),
-('thermal_expansion_coefficient','per_kelvin'),
-('specific_energy','joule_per_kilogram'),
-('energy_density','joule_per_cubic_meter'),
-('electric_current','ampere'),
-('electric_voltage','volt'),
-('electrical_resistance','ohm'),
-('electrical_conductance','siemens'),
-('resistivity','ohm_meter'),
-('conductivity','siemens_per_meter'),
-('electric_charge','coulomb'),
-('capacitance','farad'),
-('inductance','henry'),
-('magnetic_flux','weber'),
-('magnetic_flux_density','tesla'),
-('magnetic_field_strength','ampere_per_meter'),
-('magnetomotive_force','ampere_turn'),
-('permeability','henry_per_meter'),
-('permittivity','farad_per_meter'),
-('electric_field_strength','volt_per_meter'),
-('current_density','ampere_per_square_meter'),
-('charge_density','coulomb_per_cubic_meter'),
-('electric_flux_density','coulomb_per_square_meter'),
-('frequency_rate','hertz_per_second'),
-('voltage_rate','volt_per_second'),
-('current_rate','ampere_per_second'),
-('rotational_inertia','kilogram_square_meter_rotational'),
-('information','bit'),
-('data_rate','bit_per_second'),
-('luminous_flux','lumen'),
-('illuminance','lux'),
-('humidity_ratio','kilogram_per_kilogram_dry_air'),
-('relative_humidity','relative_humidity_one');
-INSERT INTO "meta_unit" VALUES
-('none','','dimensionless',1.0,0.0),
-('ratio_one','','ratio',1.0,0.0),
-('percent','%','ratio',0.01,0.0),
-('permille','‰','ratio',0.001,0.0),
-('ppm','ppm','ratio',1.0e-06,0.0),
-('ppb','ppb','ratio',1.0e-09,0.0),
-('radian','rad','angle',1.0,0.0),
-('degree','°','angle',0.017453292519943296,0.0),
-('arcminute','′','angle',0.00029088820866572158,0.0),
-('arcsecond','″','angle',4.8481368110953598e-06,0.0),
-('revolution','rev','angle',6.2831853071795862,0.0),
-('steradian','sr','solid_angle',1.0,0.0),
-('meter','m','length',1.0,0.0),
-('millimeter','mm','length',0.001,0.0),
-('micrometer','µm','length',1.0e-06,0.0),
-('nanometer','nm','length',1.0e-09,0.0),
-('centimeter','cm','length',0.01,0.0),
-('kilometer','km','length',1000.0,0.0),
-('inch','in','length',0.0254,0.0),
-('foot','ft','length',0.3048,0.0),
-('yard','yd','length',0.9144,0.0),
-('mile','mi','length',1609.344,0.0),
-('nautical_mile','nmi','length',1852.0,0.0),
-('square_meter','m²','area',1.0,0.0),
-('square_millimeter','mm²','area',1.0e-06,0.0),
-('square_centimeter','cm²','area',0.0001,0.0),
-('square_kilometer','km²','area',1000000.0,0.0),
-('hectare','ha','area',10000.0,0.0),
-('square_inch','in²','area',0.00064516,0.0),
-('square_foot','ft²','area',0.09290304,0.0),
-('cubic_meter','m³','volume',1.0,0.0),
-('cubic_millimeter','mm³','volume',1.0e-09,0.0),
-('cubic_centimeter','cm³','volume',1.0e-06,0.0),
-('liter','L','volume',0.001,0.0),
-('milliliter','mL','volume',1.0e-06,0.0),
-('cubic_foot','ft³','volume',0.028316846592,0.0),
-('us_gallon','gal(US)','volume',0.003785411784,0.0),
-('second','s','time',1.0,0.0),
-('millisecond','ms','time',0.001,0.0),
-('microsecond','µs','time',1.0e-06,0.0),
-('nanosecond','ns','time',1.0e-09,0.0),
-('minute','min','time',60.0,0.0),
-('hour','h','time',3600.0,0.0),
-('day','d','time',86400.0,0.0),
-('week','wk','time',604800.0,0.0),
-('hertz','Hz','frequency',1.0,0.0),
-('millihertz','mHz','frequency',0.001,0.0),
-('kilohertz','kHz','frequency',1000.0,0.0),
-('megahertz','MHz','frequency',1000000.0,0.0),
-('gigahertz','GHz','frequency',1000000000.0,0.0),
-('rpm','r/min','frequency',0.016666666666666666,0.0),
-('radian_per_second','rad/s','angular_velocity',1.0,0.0),
-('degree_per_second','°/s','angular_velocity',0.017453292519943296,0.0),
-('revolution_per_minute','rev/min','angular_velocity',0.10471975511965977,0.0),
-('radian_per_second_squared','rad/s²','angular_acceleration',1.0,0.0),
-('degree_per_second_squared','°/s²','angular_acceleration',0.017453292519943296,0.0),
-('meter_per_second','m/s','velocity',1.0,0.0),
-('millimeter_per_second','mm/s','velocity',0.001,0.0),
-('kilometer_per_hour','km/h','velocity',0.27777777777777779,0.0),
-('mile_per_hour','mph','velocity',0.44704,0.0),
-('knot','kn','velocity',0.51444444444444448,0.0),
-('foot_per_second','ft/s','velocity',0.3048,0.0),
-('meter_per_second_squared','m/s²','acceleration',1.0,0.0),
-('millimeter_per_second_squared','mm/s²','acceleration',0.001,0.0),
-('standard_gravity','g₀','acceleration',9.80665,0.0),
-('galileo','Gal','acceleration',0.01,0.0),
-('meter_per_second_cubed','m/s³','jerk',1.0,0.0),
-('kilogram','kg','mass',1.0,0.0),
-('gram','g','mass',0.001,0.0),
-('milligram','mg','mass',1.0e-06,0.0),
-('microgram','µg','mass',1.0e-09,0.0),
-('tonne','t','mass',1000.0,0.0),
-('pound_mass','lb','mass',0.45359237,0.0),
-('ounce','oz','mass',0.028349523125,0.0),
-('kilogram_per_second','kg/s','mass_flow',1.0,0.0),
-('kilogram_per_hour','kg/h','mass_flow',0.00027777777777777778,0.0),
-('tonne_per_hour','t/h','mass_flow',0.27777777777777779,0.0),
-('gram_per_second','g/s','mass_flow',0.001,0.0),
-('cubic_meter_per_second','m³/s','volume_flow',1.0,0.0),
-('cubic_meter_per_hour','m³/h','volume_flow',0.00027777777777777778,0.0),
-('liter_per_second','L/s','volume_flow',0.001,0.0),
-('liter_per_minute','L/min','volume_flow',1.6666666666666668e-05,0.0),
-('us_gallon_per_minute','gpm','volume_flow',6.30901964e-05,0.0),
-('kilogram_per_cubic_meter','kg/m³','density',1.0,0.0),
-('gram_per_cubic_centimeter','g/cm³','density',1000.0,0.0),
-('kilogram_per_liter','kg/L','density',1000.0,0.0),
-('cubic_meter_per_kilogram','m³/kg','specific_volume',1.0,0.0),
-('newton','N','force',1.0,0.0),
-('millinewton','mN','force',0.001,0.0),
-('kilonewton','kN','force',1000.0,0.0),
-('meganewton','MN','force',1000000.0,0.0),
-('kilogram_force','kgf','force',9.80665,0.0),
-('pound_force','lbf','force',4.4482216152605,0.0),
-('newton_meter_torque','N·m','torque',1.0,0.0),
-('kilonewton_meter_torque','kN·m','torque',1000.0,0.0),
-('newton_millimeter_torque','N·mm','torque',0.001,0.0),
-('pound_force_foot','lbf·ft','torque',1.3558179483314004,0.0),
-('kilogram_square_meter','kg·m²','moment_of_inertia',1.0,0.0),
-('gram_square_centimeter','g·cm²','moment_of_inertia',1.0e-07,0.0),
-('pascal','Pa','pressure',1.0,0.0),
-('kilopascal','kPa','pressure',1000.0,0.0),
-('megapascal','MPa','pressure',1000000.0,0.0),
-('gigapascal','GPa','pressure',1000000000.0,0.0),
-('bar','bar','pressure',100000.0,0.0),
-('millibar','mbar','pressure',100.0,0.0),
-('standard_atmosphere','atm','pressure',101325.0,0.0),
-('torr','Torr','pressure',133.32236842105263,0.0),
-('psi','psi','pressure',6894.757293168,0.0),
-('pascal_stress','Pa','stress',1.0,0.0),
-('megapascal_stress','MPa','stress',1000000.0,0.0),
-('gigapascal_stress','GPa','stress',1000000000.0,0.0),
-('strain_one','1','strain',1.0,0.0),
-('microstrain','µε','strain',1.0e-06,0.0),
-('millistrain','mε','strain',0.001,0.0),
-('percent_strain','%','strain',0.01,0.0),
-('per_second_strain','s⁻¹','strain_rate',1.0,0.0),
-('newton_per_meter','N/m','stiffness',1.0,0.0),
-('kilonewton_per_meter','kN/m','stiffness',1000.0,0.0),
-('newton_per_millimeter','N/mm','stiffness',1000.0,0.0),
-('newton_second_per_meter','N·s/m','damping',1.0,0.0),
-('kilonewton_second_per_meter','kN·s/m','damping',1000.0,0.0),
-('pascal_second','Pa·s','dynamic_viscosity',1.0,0.0),
-('millipascal_second','mPa·s','dynamic_viscosity',0.001,0.0),
-('centipoise','cP','dynamic_viscosity',0.001,0.0),
-('poise','P','dynamic_viscosity',0.1,0.0),
-('square_meter_per_second','m²/s','kinematic_viscosity',1.0,0.0),
-('centistokes','cSt','kinematic_viscosity',1.0e-06,0.0),
-('stokes','St','kinematic_viscosity',0.0001,0.0),
-('newton_per_meter_surface','N/m','surface_tension',1.0,0.0),
-('millinewton_per_meter_surface','mN/m','surface_tension',0.001,0.0),
-('joule','J','energy',1.0,0.0),
-('millijoule','mJ','energy',0.001,0.0),
-('kilojoule','kJ','energy',1000.0,0.0),
-('megajoule','MJ','energy',1000000.0,0.0),
-('gigajoule','GJ','energy',1000000000.0,0.0),
-('calorie_thermochemical','cal','energy',4.184,0.0),
-('kilocalorie_thermochemical','kcal','energy',4184.0,0.0),
-('btu_it','BTU','energy',1055.05585262,0.0),
-('electronvolt','eV','energy',1.602176634e-19,0.0),
-('watt_hour','Wh','active_energy',1.0,0.0),
-('kilowatt_hour','kWh','active_energy',1000.0,0.0),
-('megawatt_hour','MWh','active_energy',1000000.0,0.0),
-('gigawatt_hour','GWh','active_energy',1000000000.0,0.0),
-('joule_active_energy','J','active_energy',0.00027777777777777778,0.0),
-('var_hour','varh','reactive_energy',1.0,0.0),
-('kilovar_hour','kvarh','reactive_energy',1000.0,0.0),
-('megavar_hour','Mvarh','reactive_energy',1000000.0,0.0),
-('volt_ampere_hour','VAh','apparent_energy',1.0,0.0),
-('kilovolt_ampere_hour','kVAh','apparent_energy',1000.0,0.0),
-('megavolt_ampere_hour','MVAh','apparent_energy',1000000.0,0.0),
-('watt_generic','W','power',1.0,0.0),
-('kilowatt_generic','kW','power',1000.0,0.0),
-('megawatt_generic','MW','power',1000000.0,0.0),
-('horsepower_mechanical','hp','power',745.69987158227025,0.0),
-('watt','W','active_power',1.0,0.0),
-('milliwatt','mW','active_power',0.001,0.0),
-('kilowatt','kW','active_power',1000.0,0.0),
-('megawatt','MW','active_power',1000000.0,0.0),
-('gigawatt','GW','active_power',1000000000.0,0.0),
-('var','var','reactive_power',1.0,0.0),
-('kilovar','kvar','reactive_power',1000.0,0.0),
-('megavar','Mvar','reactive_power',1000000.0,0.0),
-('volt_ampere','VA','apparent_power',1.0,0.0),
-('kilovolt_ampere','kVA','apparent_power',1000.0,0.0),
-('megavolt_ampere','MVA','apparent_power',1000000.0,0.0),
-('power_factor_one','1','power_factor',1.0,0.0),
-('power_factor_percent','%','power_factor',0.01,0.0),
-('efficiency_one','1','efficiency',1.0,0.0),
-('efficiency_percent','%','efficiency',0.01,0.0),
-('kelvin','K','temperature',1.0,0.0),
-('celsius','°C','temperature',1.0,273.15),
-('fahrenheit','°F','temperature',0.55555555555555558,255.37222222222221),
-('rankine','°R','temperature',0.55555555555555558,0.0),
-('kelvin_difference','K','temperature_difference',1.0,0.0),
-('celsius_difference','°C','temperature_difference',1.0,0.0),
-('fahrenheit_difference','°F','temperature_difference',0.55555555555555558,0.0),
-('watt_heat','W','heat_flow',1.0,0.0),
-('kilowatt_heat','kW','heat_flow',1000.0,0.0),
-('btu_per_hour','BTU/h','heat_flow',0.29307107017222223,0.0),
-('joule_per_kilogram_kelvin','J/(kg·K)','specific_heat_capacity',1.0,0.0),
-('kilojoule_per_kilogram_kelvin','kJ/(kg·K)','specific_heat_capacity',1000.0,0.0),
-('watt_per_meter_kelvin','W/(m·K)','thermal_conductivity',1.0,0.0),
-('watt_per_square_meter_kelvin','W/(m²·K)','heat_transfer_coefficient',1.0,0.0),
-('kelvin_per_watt','K/W','thermal_resistance',1.0,0.0),
-('per_kelvin','K⁻¹','thermal_expansion_coefficient',1.0,0.0),
-('micro_per_kelvin','µ/K','thermal_expansion_coefficient',1.0e-06,0.0),
-('joule_per_kilogram','J/kg','specific_energy',1.0,0.0),
-('kilojoule_per_kilogram','kJ/kg','specific_energy',1000.0,0.0),
-('watt_hour_per_kilogram','Wh/kg','specific_energy',3600.0,0.0),
-('joule_per_cubic_meter','J/m³','energy_density',1.0,0.0),
-('watt_hour_per_liter','Wh/L','energy_density',3600000.0,0.0),
-('ampere','A','electric_current',1.0,0.0),
-('microampere','µA','electric_current',1.0e-06,0.0),
-('milliampere','mA','electric_current',0.001,0.0),
-('kiloampere','kA','electric_current',1000.0,0.0),
-('volt','V','electric_voltage',1.0,0.0),
-('microvolt','µV','electric_voltage',1.0e-06,0.0),
-('millivolt','mV','electric_voltage',0.001,0.0),
-('kilovolt','kV','electric_voltage',1000.0,0.0),
-('megavolt','MV','electric_voltage',1000000.0,0.0),
-('ohm','Ω','electrical_resistance',1.0,0.0),
-('milliohm','mΩ','electrical_resistance',0.001,0.0),
-('microohm','µΩ','electrical_resistance',1.0e-06,0.0),
-('kiloohm','kΩ','electrical_resistance',1000.0,0.0),
-('megaohm','MΩ','electrical_resistance',1000000.0,0.0),
-('siemens','S','electrical_conductance',1.0,0.0),
-('millisiemens','mS','electrical_conductance',0.001,0.0),
-('microsiemens','µS','electrical_conductance',1.0e-06,0.0),
-('ohm_meter','Ω·m','resistivity',1.0,0.0),
-('ohm_millimeter_squared_per_meter','Ω·mm²/m','resistivity',1.0e-06,0.0),
-('siemens_per_meter','S/m','conductivity',1.0,0.0),
-('millisiemens_per_centimeter','mS/cm','conductivity',0.1,0.0),
-('coulomb','C','electric_charge',1.0,0.0),
-('millicoulomb','mC','electric_charge',0.001,0.0),
-('ampere_hour','Ah','electric_charge',3600.0,0.0),
-('milliampere_hour','mAh','electric_charge',3.6,0.0),
-('farad','F','capacitance',1.0,0.0),
-('millifarad','mF','capacitance',0.001,0.0),
-('microfarad','µF','capacitance',1.0e-06,0.0),
-('nanofarad','nF','capacitance',1.0e-09,0.0),
-('picofarad','pF','capacitance',1.0e-12,0.0),
-('henry','H','inductance',1.0,0.0),
-('millihenry','mH','inductance',0.001,0.0),
-('microhenry','µH','inductance',1.0e-06,0.0),
-('nanohenry','nH','inductance',1.0e-09,0.0),
-('weber','Wb','magnetic_flux',1.0,0.0),
-('milliweber','mWb','magnetic_flux',0.001,0.0),
-('tesla','T','magnetic_flux_density',1.0,0.0),
-('millitesla','mT','magnetic_flux_density',0.001,0.0),
-('microtesla','µT','magnetic_flux_density',1.0e-06,0.0),
-('gauss','G','magnetic_flux_density',0.0001,0.0),
-('ampere_per_meter','A/m','magnetic_field_strength',1.0,0.0),
-('kiloampere_per_meter','kA/m','magnetic_field_strength',1000.0,0.0),
-('oersted','Oe','magnetic_field_strength',79.577471545947674,0.0),
-('ampere_turn','A·turn','magnetomotive_force',1.0,0.0),
-('kiloampere_turn','kA·turn','magnetomotive_force',1000.0,0.0),
-('henry_per_meter','H/m','permeability',1.0,0.0),
-('farad_per_meter','F/m','permittivity',1.0,0.0),
-('volt_per_meter','V/m','electric_field_strength',1.0,0.0),
-('kilovolt_per_meter','kV/m','electric_field_strength',1000.0,0.0),
-('kilovolt_per_millimeter','kV/mm','electric_field_strength',1000000.0,0.0),
-('ampere_per_square_meter','A/m²','current_density',1.0,0.0),
-('ampere_per_square_millimeter','A/mm²','current_density',1000000.0,0.0),
-('coulomb_per_cubic_meter','C/m³','charge_density',1.0,0.0),
-('coulomb_per_square_meter','C/m²','electric_flux_density',1.0,0.0),
-('hertz_per_second','Hz/s','frequency_rate',1.0,0.0),
-('millihertz_per_second','mHz/s','frequency_rate',0.001,0.0),
-('volt_per_second','V/s','voltage_rate',1.0,0.0),
-('kilovolt_per_second','kV/s','voltage_rate',1000.0,0.0),
-('ampere_per_second','A/s','current_rate',1.0,0.0),
-('kilogram_square_meter_rotational','kg·m²','rotational_inertia',1.0,0.0),
-('bit','bit','information',1.0,0.0),
-('byte','B','information',8.0,0.0),
-('kilobit','kbit','information',1000.0,0.0),
-('megabit','Mbit','information',1000000.0,0.0),
-('kilobyte','kB','information',8000.0,0.0),
-('megabyte','MB','information',8000000.0,0.0),
-('kibibyte','KiB','information',8192.0,0.0),
-('mebibyte','MiB','information',8388608.0,0.0),
-('bit_per_second','bit/s','data_rate',1.0,0.0),
-('kilobit_per_second','kbit/s','data_rate',1000.0,0.0),
-('megabit_per_second','Mbit/s','data_rate',1000000.0,0.0),
-('gigabit_per_second','Gbit/s','data_rate',1000000000.0,0.0),
-('lumen','lm','luminous_flux',1.0,0.0),
-('lux','lx','illuminance',1.0,0.0),
-('kilogram_per_kilogram_dry_air','kg/kg','humidity_ratio',1.0,0.0),
-('gram_per_kilogram_dry_air','g/kg','humidity_ratio',0.001,0.0),
-('relative_humidity_one','1','relative_humidity',1.0,0.0),
-('relative_humidity_percent','%RH','relative_humidity',0.01,0.0);
-INSERT INTO "serv_configuration" VALUES
-('configuration','configuration','configuration',51060,'127.0.0.1','main 72face1226c8713f477efa57ad58d2954a09fd71：deploy/configuration/service_configuration_v1.1.0.yaml；本地 SQLite 引导设计；设计样例，非实际激活证明。','/var/lib/wind-hub/configuration/configuration.db','/var/backups/wind-hub/configuration',1048576,10000,1,32,100,16);
-INSERT INTO "meta_db_version" VALUES
-('2.1.0');
+CREATE UNIQUE INDEX ux_energy_manager_point_scope_role
+ ON serv_energy_manager_point(service_id,scope,COALESCE(device_id,''),point_role,channel);
+CREATE TABLE "task_commander" (
+ id TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id))>0),
+ commander_id TEXT NOT NULL REFERENCES serv_commander(id) ON DELETE RESTRICT,
+ device_id TEXT NOT NULL REFERENCES inst_device(id) ON DELETE RESTRICT,
+ gateway_task_id TEXT NOT NULL REFERENCES task_gateway(id) ON DELETE RESTRICT,
+ enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN(0,1)),
+ description TEXT,
+ UNIQUE(commander_id,device_id)
+ ) STRICT;
+CREATE TABLE "task_data_generator" (
+ id TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id))>0),
+ generator_id TEXT NOT NULL REFERENCES serv_data_generator(id) ON DELETE RESTRICT,
+ scenario TEXT NOT NULL CHECK(json_valid(scenario) AND json_type(scenario)='object'),
+ model_parameters TEXT NOT NULL CHECK(json_valid(model_parameters) AND json_type(model_parameters)='object'),
+ enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN(0,1)),
+ description TEXT,
+ UNIQUE(generator_id,scenario)
+ ) STRICT;
+CREATE TABLE "task_gateway" (
+ id TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id))>0),
+ gateway_id TEXT NOT NULL REFERENCES serv_gateway(id) ON DELETE RESTRICT,
+ device_id TEXT NOT NULL REFERENCES inst_device(id) ON DELETE RESTRICT,
+ listen_host TEXT NOT NULL CHECK(length(trim(listen_host))>0),
+ listen_port INTEGER NOT NULL CHECK(listen_port BETWEEN 1 AND 65535),
+ control TEXT NOT NULL CHECK(json_valid(control) AND json_type(control)='object'),
+ enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN(0,1)),
+ description TEXT,
+ UNIQUE(gateway_id,device_id), UNIQUE(gateway_id,listen_host,listen_port)
+ ) STRICT;
+CREATE TABLE serv_energy_evaluator (
+ id TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id))>0),
+ configuration_id TEXT NOT NULL REFERENCES serv_configuration(id),
+ farm_id TEXT NOT NULL UNIQUE REFERENCES dev_farm(id),
+ hostname TEXT NOT NULL CHECK(length(trim(hostname))>0),
+ bind_host TEXT NOT NULL CHECK(length(trim(bind_host))>0),
+ port INTEGER NOT NULL CHECK(port BETWEEN 1 AND 65535),
+ enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0,1)),
+ options BLOB NOT NULL CHECK(length(options)>0)
+) STRICT;
+CREATE TABLE serv_evaluation_basis (
+ id TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id))>0),
+ farm_id TEXT NOT NULL REFERENCES dev_farm(id),
+ document_key TEXT NOT NULL CHECK(length(trim(document_key))>0),
+ version TEXT NOT NULL CHECK(length(trim(version))>0),
+ effective_from_ms INTEGER NOT NULL,
+ effective_to_ms INTEGER CHECK(effective_to_ms>effective_from_ms),
+ options BLOB NOT NULL CHECK(length(options)>0),
+ UNIQUE(farm_id,document_key,version)
+) STRICT;
+CREATE TABLE serv_evaluation_rule (
+ id TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id))>0),
+ basis_id TEXT NOT NULL REFERENCES serv_evaluation_basis(id),
+ clause_id TEXT NOT NULL CHECK(length(trim(clause_id))>0),
+ algorithm_id TEXT NOT NULL CHECK(length(trim(algorithm_id))>0),
+ options BLOB NOT NULL CHECK(length(options)>0)
+) STRICT;
+CREATE TABLE task_evaluation (
+ id TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id))>0),
+ service_id TEXT NOT NULL REFERENCES serv_energy_evaluator(id),
+ rule_id TEXT NOT NULL REFERENCES serv_evaluation_rule(id),
+ kafka_delivery_id TEXT NOT NULL REFERENCES task_delivery(id),
+ enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0,1)),
+ start_on_boot INTEGER NOT NULL DEFAULT 0 CHECK(start_on_boot IN (0,1)),
+ options BLOB NOT NULL CHECK(length(options)>0),
+ CHECK(start_on_boot<=enabled)
+) STRICT;
+CREATE TABLE serv_energy_trial (
+ id TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id))>0),
+ service_id TEXT NOT NULL REFERENCES serv_energy_manager(id),
+ enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0,1)),
+ options BLOB NOT NULL CHECK(length(options)>0)
+) STRICT;
+CREATE TABLE inst_server (
+ id TEXT PRIMARY KEY NOT NULL CHECK(length(id) BETWEEN 1 AND 63),
+ address TEXT NOT NULL COLLATE NOCASE UNIQUE CHECK(length(trim(address)) BETWEEN 1 AND 253),
+ managed INTEGER NOT NULL DEFAULT 0 CHECK(managed IN (0,1)),
+ UNIQUE(id, managed)
+) STRICT;
+CREATE TABLE inst_server_farm (
+ server_id TEXT NOT NULL REFERENCES inst_server(id) ON DELETE RESTRICT,
+ farm_id TEXT NOT NULL REFERENCES dev_farm(id) ON DELETE RESTRICT,
+ PRIMARY KEY(server_id, farm_id)
+) STRICT;
+CREATE TABLE inst_infrastructure (
+ id TEXT PRIMARY KEY NOT NULL CHECK(length(id) BETWEEN 1 AND 63),
+ server_id TEXT NOT NULL REFERENCES inst_server(id) ON DELETE RESTRICT,
+ kind TEXT NOT NULL CHECK(kind IN ('nats','kafka','redis','tdengine')),
+ port INTEGER NOT NULL CHECK(port BETWEEN 1 AND 65535),
+ managed INTEGER NOT NULL DEFAULT 0 CHECK(managed IN (0,1)),
+ alias TEXT CHECK(alias IS NULL OR (managed=1 AND length(trim(alias)) BETWEEN 1 AND 253)),
+ requires_control INTEGER GENERATED ALWAYS AS (CASE WHEN managed=1 THEN 1 END) VIRTUAL,
+ FOREIGN KEY(server_id,requires_control) REFERENCES inst_server(id,managed),
+ UNIQUE(server_id,port)
+) STRICT;
+CREATE TABLE inst_dependency (
+ infrastructure_id TEXT NOT NULL REFERENCES inst_infrastructure(id) ON DELETE RESTRICT,
+ broker_id TEXT UNIQUE REFERENCES inst_broker(id) ON DELETE CASCADE,
+ sink_id TEXT UNIQUE REFERENCES inst_sink(id) ON DELETE CASCADE,
+ storage_id TEXT UNIQUE REFERENCES serv_storage(id) ON DELETE CASCADE,
+ commander_id TEXT UNIQUE REFERENCES serv_commander(id) ON DELETE CASCADE,
+ CHECK((broker_id IS NOT NULL)+(sink_id IS NOT NULL)+(storage_id IS NOT NULL)+(commander_id IS NOT NULL)=1)
+) STRICT;
+CREATE VIEW infrastructure_endpoint AS
+ SELECT i.id,i.kind,COALESCE(i.alias,s.address) AS host,i.port
+ FROM inst_infrastructure i JOIN inst_server s ON s.id=i.server_id;
+CREATE TRIGGER dependency_connect AFTER INSERT ON inst_dependency BEGIN
+ SELECT CASE WHEN (SELECT kind FROM inst_infrastructure WHERE id=NEW.infrastructure_id)
+  IS NOT (CASE WHEN NEW.broker_id IS NOT NULL OR NEW.commander_id IS NOT NULL THEN 'nats'
+   WHEN NEW.storage_id IS NOT NULL THEN 'tdengine'
+   ELSE (SELECT target_type FROM inst_sink WHERE id=NEW.sink_id) END)
+  THEN RAISE(ABORT,'incompatible infrastructure') END;
+ UPDATE inst_broker SET (hostname,port)=(SELECT host,port FROM infrastructure_endpoint WHERE id=NEW.infrastructure_id) WHERE id=NEW.broker_id;
+ UPDATE inst_sink SET (hostname,ip,port)=(SELECT host,NULL,port FROM infrastructure_endpoint WHERE id=NEW.infrastructure_id) WHERE id=NEW.sink_id;
+ UPDATE inst_sink_ext_kafka SET bootstrap_servers=(SELECT json_array(host||':'||port) FROM infrastructure_endpoint WHERE id=NEW.infrastructure_id) WHERE sink_id=NEW.sink_id;
+ UPDATE serv_storage SET (tdengine_hostname,tdengine_ip,tdengine_port)=(SELECT host,NULL,port FROM infrastructure_endpoint WHERE id=NEW.infrastructure_id) WHERE id=NEW.storage_id;
+ UPDATE serv_commander SET audit_nats_servers=(SELECT json_array('nats://'||host||':'||port) FROM infrastructure_endpoint WHERE id=NEW.infrastructure_id) WHERE id=NEW.commander_id;
+END;
+CREATE TRIGGER dependency_rebind BEFORE UPDATE ON inst_dependency BEGIN
+ SELECT RAISE(ABORT,'replace dependency binding');
+END;
+CREATE TRIGGER infrastructure_bound BEFORE UPDATE OF server_id,kind,port,alias ON inst_infrastructure
+ WHEN EXISTS(SELECT 1 FROM inst_dependency WHERE infrastructure_id=OLD.id)
+ BEGIN SELECT RAISE(ABORT,'infrastructure is bound'); END;
+CREATE TRIGGER server_bound BEFORE UPDATE OF address ON inst_server
+ WHEN EXISTS(SELECT 1 FROM inst_infrastructure WHERE server_id=OLD.id)
+ BEGIN SELECT RAISE(ABORT,'server has infrastructure'); END;
+CREATE VIEW infrastructure_conflict AS
+ SELECT d.infrastructure_id FROM inst_dependency d
+ LEFT JOIN infrastructure_endpoint e ON e.id=d.infrastructure_id
+ LEFT JOIN inst_broker b ON b.id=d.broker_id
+ LEFT JOIN inst_sink s ON s.id=d.sink_id
+ LEFT JOIN inst_sink_ext_kafka k ON k.sink_id=d.sink_id
+ LEFT JOIN serv_storage t ON t.id=d.storage_id
+ LEFT JOIN serv_commander c ON c.id=d.commander_id
+ WHERE e.id IS NULL
+ OR (d.broker_id IS NOT NULL AND (e.kind IS NOT 'nats' OR b.hostname IS NOT e.host OR b.port IS NOT e.port))
+ OR (d.sink_id IS NOT NULL AND (s.target_type IS NOT e.kind OR s.hostname IS NOT e.host OR s.ip IS NOT NULL OR s.port IS NOT e.port
+   OR (e.kind='kafka' AND json(k.bootstrap_servers) IS NOT json_array(e.host||':'||e.port))))
+ OR (d.storage_id IS NOT NULL AND (e.kind IS NOT 'tdengine' OR t.tdengine_hostname IS NOT e.host OR t.tdengine_ip IS NOT NULL OR t.tdengine_port IS NOT e.port))
+ OR (d.commander_id IS NOT NULL AND (e.kind IS NOT 'nats' OR json(c.audit_nats_servers) IS NOT json_array('nats://'||e.host||':'||e.port)));
+CREATE TABLE serv_domain_policy(
+ id TEXT PRIMARY KEY CHECK(length(trim(id))>0),
+ farm_id TEXT NOT NULL REFERENCES dev_farm(id),
+ scope TEXT NOT NULL CHECK(scope IN ('farm','model','device')),
+ object_id TEXT NOT NULL CHECK(length(trim(object_id))>0),
+ kind TEXT NOT NULL CHECK(kind IN ('alarm','state','parameter','curve','signal','quality','operation','recording','resource','binding')),
+ name TEXT NOT NULL CHECK(length(trim(name))>0),
+ revision INTEGER NOT NULL CHECK(revision BETWEEN 1 AND 4294967295),
+ from_ms INTEGER NOT NULL, to_ms INTEGER CHECK(to_ms>from_ms),
+ enabled INTEGER NOT NULL CHECK(enabled IN(0,1)),
+ payload BLOB NOT NULL CHECK(length(payload) BETWEEN 1 AND 1048576),
+ UNIQUE(farm_id,scope,object_id,kind,name,revision)
+) STRICT;
+CREATE INDEX policy_active ON serv_domain_policy(farm_id,kind,enabled,from_ms,to_ms);
+CREATE VIEW dev_farm_view AS
+            SELECT f.id AS farm_id, f.name AS farm_name, f.enabled,
+            count(d.id) AS device_count,
+            count(CASE WHEN d.enabled=1 THEN 1 END) AS enabled_device_count
+            FROM dev_farm f LEFT JOIN inst_device d ON d.farm_id=f.id
+            GROUP BY f.id;
+CREATE VIEW inst_sink_view AS SELECT s.id AS sink_id,s.target_type,s.hostname,s.ip,s.port,s.enabled,k.bootstrap_servers,k.topic,k.acks,k.enable_idempotence,k.write_timeout_ms AS kafka_write_timeout_ms,k.key_field,k.business_duplicate_policy,k.dedup_identity_fields,r.db_index,r.key_prefix,r.write_timeout_ms AS redis_write_timeout_ms,g.gateway_id,g.write_timeout_ms AS gateway_write_timeout_ms,g.lease_ms,g.max_batch_size,b.unit_id,b.register_start,b.value_encoding,b.quality_register_start,b.quality_encoding,b.quality_codes,b.write_timeout_ms AS modbus_write_timeout_ms,s.description FROM inst_sink s LEFT JOIN inst_sink_ext_kafka k ON k.sink_id=s.id AND s.target_type='kafka' LEFT JOIN inst_sink_ext_redis r ON r.sink_id=s.id AND s.target_type='redis' LEFT JOIN inst_sink_ext_gateway g ON g.sink_id=s.id AND s.target_type='gateway' LEFT JOIN inst_sink_ext_modbus b ON b.sink_id=s.id AND s.target_type='modbus_tcp';
+CREATE VIEW pt_table_view AS
+SELECT m.table_name AS table_name,p.name AS point_name,p.set_id AS point_set_id,p.protocol,p.raw_dtype,b.dtype,
+ p.business_point_name,p.raw_unit,b.unit,u.symbol AS unit_symbol,
+ p.scale,p.offset,p.description,(SELECT group_concat(g."group",',') FROM (SELECT "group" FROM pt_point_group WHERE point_name=p.name AND point_set_id=p.set_id ORDER BY "group") g) AS point_groups,dt.size AS raw_size,
+ a.symbol,a.index_group,a.index_offset,
+ mb.register_type,mb.address,mb.count,mb.slave_id,
+ ie.ca,ie.ioa,ie.type AS type_name,it.code AS type_code,ie.command_mode,ie.confirmation
+FROM pt_member m
+JOIN pt_point p ON p.name=m.point_name AND p.set_id=m.point_set_id
+JOIN pt_business_point b ON b.name=p.business_point_name
+JOIN meta_unit u ON u.unit=b.unit
+JOIN meta_protocol_datatype dt ON dt.protocol=p.protocol AND dt.raw_dtype=p.raw_dtype
+LEFT JOIN pt_point_ext_ads a ON a.point_name=p.name AND a.point_set_id=p.set_id
+LEFT JOIN pt_point_ext_modbus mb ON mb.point_name=p.name AND mb.point_set_id=p.set_id
+LEFT JOIN pt_point_ext_iec104 ie ON ie.point_name=p.name AND ie.point_set_id=p.set_id
+LEFT JOIN meta_iec104_type it ON it.name=ie.type;
+CREATE VIEW serv_commander_view AS
+                SELECT s.*, f.name AS farm_name, f.enabled AS farm_enabled,
+                  (s.enabled=1 AND f.enabled=1) AS effective_enabled
+                FROM serv_commander s JOIN dev_farm f ON f.id=s.farm_id;
+CREATE VIEW serv_configuration_view AS SELECT s.* FROM serv_configuration s;
+CREATE VIEW serv_data_generator_view AS
+                SELECT s.*, f.name AS farm_name, f.enabled AS farm_enabled,
+                  (s.enabled=1 AND f.enabled=1) AS effective_enabled
+                FROM serv_data_generator s JOIN dev_farm f ON f.id=s.farm_id;
+CREATE VIEW serv_gateway_view AS
+                SELECT s.*, f.name AS farm_name, f.enabled AS farm_enabled,
+                  (s.enabled=1 AND f.enabled=1) AS effective_enabled
+                FROM serv_gateway s JOIN dev_farm f ON f.id=s.farm_id;
+CREATE VIEW serv_sink_view AS
+                SELECT s.*, f.name AS farm_name, f.enabled AS farm_enabled,
+                  (s.enabled=1 AND f.enabled=1) AS effective_enabled
+                FROM serv_sink s JOIN dev_farm f ON f.id=s.farm_id;
+CREATE VIEW serv_storage_farm_view AS
+            SELECT sf.storage_id,sf.farm_id,f.name AS farm_name,
+            f.enabled AS farm_enabled, s.enabled AS storage_enabled,
+            (f.enabled=1 AND s.enabled=1) AS accept_new_data
+            FROM serv_storage_farm sf
+            JOIN dev_farm f ON f.id=sf.farm_id
+            JOIN serv_storage s ON s.id=sf.storage_id;
+CREATE VIEW serv_storage_view AS SELECT s.* FROM serv_storage s;
+CREATE VIEW task_commander_view AS
+            SELECT t.*,s.farm_id,f.enabled AS farm_enabled,s.enabled AS service_enabled,
+            (f.enabled=1 AND s.enabled=1 AND t.enabled=1) AS effective_enabled,
+            g.gateway_id AS gateway_service_id
+            FROM task_commander t JOIN serv_commander s ON s.id=t.commander_id
+            JOIN dev_farm f ON f.id=s.farm_id
+            JOIN task_gateway g ON g.id=t.gateway_task_id;
+CREATE VIEW task_data_generator_view AS
+            SELECT t.*,s.farm_id,f.enabled AS farm_enabled,s.enabled AS service_enabled,
+            (f.enabled=1 AND s.enabled=1 AND t.enabled=1) AS effective_enabled
+            FROM task_data_generator t JOIN serv_data_generator s ON s.id=t.generator_id
+            JOIN dev_farm f ON f.id=s.farm_id;
+CREATE VIEW task_gateway_view AS
+            SELECT t.*,s.farm_id,f.enabled AS farm_enabled,s.enabled AS service_enabled,
+            (f.enabled=1 AND s.enabled=1 AND t.enabled=1) AS effective_enabled,
+            d.protocol AS device_protocol FROM task_gateway t
+            JOIN serv_gateway s ON s.id=t.gateway_id
+            JOIN dev_farm f ON f.id=s.farm_id
+            JOIN inst_device d ON d.id=t.device_id;
+CREATE VIEW serv_energy_manager_view AS
+ SELECT s.*, f.name AS farm_name, f.enabled AS farm_enabled,
+ (s.enabled=1 AND f.enabled=1) AS effective_enabled
+ FROM serv_energy_manager s JOIN dev_farm f ON f.id=s.farm_id;
+CREATE VIEW serv_energy_manager_mode_view AS SELECT m.*,s.farm_id
+ FROM serv_energy_manager_mode m JOIN serv_energy_manager s ON s.id=m.service_id;
+CREATE VIEW serv_energy_manager_policy_view AS SELECT p.*,s.farm_id
+ FROM serv_energy_manager_policy p JOIN serv_energy_manager s ON s.id=p.service_id;
+CREATE VIEW serv_energy_manager_device_view AS SELECT d.*,s.farm_id
+ FROM serv_energy_manager_device d JOIN serv_energy_manager s ON s.id=d.service_id;
+CREATE VIEW serv_energy_manager_point_view AS SELECT p.*,s.farm_id
+ FROM serv_energy_manager_point p JOIN serv_energy_manager s ON s.id=p.service_id;
+CREATE VIEW serv_energy_evaluator_view AS SELECT * FROM serv_energy_evaluator;
+CREATE VIEW serv_evaluation_basis_view AS SELECT * FROM serv_evaluation_basis;
+CREATE VIEW serv_evaluation_rule_view AS SELECT * FROM serv_evaluation_rule;
+CREATE VIEW task_evaluation_view AS SELECT * FROM task_evaluation;
+CREATE VIEW serv_domain_policy_view AS SELECT * FROM serv_domain_policy;
+CREATE VIEW serv_energy_trial_view AS SELECT * FROM serv_energy_trial;
 CREATE TRIGGER dev_model_update_guard BEFORE UPDATE OF point_table_name ON dev_model
  WHEN EXISTS(SELECT 1 FROM inst_device WHERE model_id=OLD.id)
  BEGIN SELECT RAISE(ABORT,'model referenced by device'); END;
@@ -1108,34 +788,16 @@ BEGIN SELECT RAISE(ABORT, 'serv_storage: type_mapping'); END;
 CREATE TRIGGER serv_storage_type_mapping_update_guard BEFORE UPDATE ON serv_storage
 WHEN EXISTS(SELECT 1 FROM json_each(NEW.type_mapping) j WHERE j.type!='text' OR NOT EXISTS(SELECT 1 FROM meta_datatype m WHERE m.dtype=j.key)) OR EXISTS(SELECT 1 FROM meta_datatype m WHERE NOT EXISTS(SELECT 1 FROM json_each(NEW.type_mapping) j WHERE j.key=m.dtype)) OR (SELECT count(*) FROM json_each(NEW.type_mapping))!=(SELECT count(DISTINCT key) FROM json_each(NEW.type_mapping))
 BEGIN SELECT RAISE(ABORT, 'serv_storage: type_mapping'); END;
-CREATE TRIGGER inst_device_scope_insert
-                BEFORE INSERT ON inst_device BEGIN
-                SELECT RAISE(ABORT,'device/farm group mismatch')
-                WHERE NOT EXISTS(SELECT 1 FROM dev_group g WHERE g.farm_id=NEW.farm_id AND g."group"=NEW."group");
-                END;
-CREATE TRIGGER task_collector_scope_insert
-                BEFORE INSERT ON task_collector BEGIN
-                SELECT RAISE(ABORT,'collector/device group farm mismatch')
-                WHERE NOT EXISTS(SELECT 1 FROM serv_collector c JOIN dev_group g
-                ON c.farm_id=g.farm_id WHERE c.id=NEW.collector_id AND g."group"=NEW.device_group);
-                END;
-CREATE TRIGGER task_delivery_scope_insert
-                BEFORE INSERT ON task_delivery BEGIN
-                SELECT RAISE(ABORT,'delivery farm mismatch') WHERE NOT EXISTS(
-                SELECT 1 FROM serv_sink s JOIN serv_collector c ON c.farm_id=s.farm_id
-                JOIN dev_group g ON g.farm_id=s.farm_id
-                WHERE s.id=NEW.sink_service_id AND c.id=NEW.collector_id
-                  AND g."group"=NEW.device_group AND NEW.delivery_mode=c.delivery_mode
-                  AND s.broker_id=c.broker_id);
-                END;
-CREATE TRIGGER task_gateway_scope_insert
-                BEFORE INSERT ON task_gateway BEGIN
-                SELECT RAISE(ABORT,'gateway/device farm mismatch') WHERE NOT EXISTS(
-                SELECT 1 FROM serv_gateway g JOIN inst_device d ON g.farm_id=d.farm_id
-                WHERE g.id=NEW.gateway_id AND d.id=NEW.device_id);
-                END;
 CREATE TRIGGER task_commander_scope_insert
                 BEFORE INSERT ON task_commander BEGIN
+                SELECT RAISE(ABORT,'commander/gateway/device farm mismatch') WHERE NOT EXISTS(
+                SELECT 1 FROM serv_commander c JOIN task_gateway t ON t.id=NEW.gateway_task_id
+                JOIN serv_gateway g ON g.id=t.gateway_id AND g.farm_id=c.farm_id
+                JOIN inst_device d ON d.id=t.device_id AND d.farm_id=c.farm_id
+                WHERE c.id=NEW.commander_id AND d.id=NEW.device_id);
+                END;
+CREATE TRIGGER task_commander_scope_update
+                BEFORE UPDATE ON task_commander BEGIN
                 SELECT RAISE(ABORT,'commander/gateway/device farm mismatch') WHERE NOT EXISTS(
                 SELECT 1 FROM serv_commander c JOIN task_gateway t ON t.id=NEW.gateway_task_id
                 JOIN serv_gateway g ON g.id=t.gateway_id AND g.farm_id=c.farm_id
@@ -1147,25 +809,16 @@ CREATE TRIGGER task_data_generator_scope_insert
                 SELECT RAISE(ABORT,'scenario id must be task id')
                 WHERE json_type(NEW.scenario,'$.id') IS NOT NULL;
                 END;
-CREATE TRIGGER inst_device_scope_update
-                BEFORE UPDATE ON inst_device BEGIN
-                SELECT RAISE(ABORT,'device/farm group mismatch')
-                WHERE NOT EXISTS(SELECT 1 FROM dev_group g WHERE g.farm_id=NEW.farm_id AND g."group"=NEW."group");
+CREATE TRIGGER task_data_generator_scope_update
+                BEFORE UPDATE ON task_data_generator BEGIN
+                SELECT RAISE(ABORT,'scenario id must be task id')
+                WHERE json_type(NEW.scenario,'$.id') IS NOT NULL;
                 END;
-CREATE TRIGGER task_collector_scope_update
-                BEFORE UPDATE ON task_collector BEGIN
-                SELECT RAISE(ABORT,'collector/device group farm mismatch')
-                WHERE NOT EXISTS(SELECT 1 FROM serv_collector c JOIN dev_group g
-                ON c.farm_id=g.farm_id WHERE c.id=NEW.collector_id AND g."group"=NEW.device_group);
-                END;
-CREATE TRIGGER task_delivery_scope_update
-                BEFORE UPDATE ON task_delivery BEGIN
-                SELECT RAISE(ABORT,'delivery farm mismatch') WHERE NOT EXISTS(
-                SELECT 1 FROM serv_sink s JOIN serv_collector c ON c.farm_id=s.farm_id
-                JOIN dev_group g ON g.farm_id=s.farm_id
-                WHERE s.id=NEW.sink_service_id AND c.id=NEW.collector_id
-                  AND g."group"=NEW.device_group AND NEW.delivery_mode=c.delivery_mode
-                  AND s.broker_id=c.broker_id);
+CREATE TRIGGER task_gateway_scope_insert
+                BEFORE INSERT ON task_gateway BEGIN
+                SELECT RAISE(ABORT,'gateway/device farm mismatch') WHERE NOT EXISTS(
+                SELECT 1 FROM serv_gateway g JOIN inst_device d ON g.farm_id=d.farm_id
+                WHERE g.id=NEW.gateway_id AND d.id=NEW.device_id);
                 END;
 CREATE TRIGGER task_gateway_scope_update
                 BEFORE UPDATE ON task_gateway BEGIN
@@ -1173,75 +826,47 @@ CREATE TRIGGER task_gateway_scope_update
                 SELECT 1 FROM serv_gateway g JOIN inst_device d ON g.farm_id=d.farm_id
                 WHERE g.id=NEW.gateway_id AND d.id=NEW.device_id);
                 END;
-CREATE TRIGGER task_commander_scope_update
-                BEFORE UPDATE ON task_commander BEGIN
-                SELECT RAISE(ABORT,'commander/gateway/device farm mismatch') WHERE NOT EXISTS(
-                SELECT 1 FROM serv_commander c JOIN task_gateway t ON t.id=NEW.gateway_task_id
-                JOIN serv_gateway g ON g.id=t.gateway_id AND g.farm_id=c.farm_id
-                JOIN inst_device d ON d.id=t.device_id AND d.farm_id=c.farm_id
-                WHERE c.id=NEW.commander_id AND d.id=NEW.device_id);
-                END;
-CREATE TRIGGER task_data_generator_scope_update
-                BEFORE UPDATE ON task_data_generator BEGIN
-                SELECT RAISE(ABORT,'scenario id must be task id')
-                WHERE json_type(NEW.scenario,'$.id') IS NOT NULL;
-                END;
+CREATE TABLE "task_collector" (
+ id TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id))>0),
+ collector_id TEXT NOT NULL REFERENCES serv_collector(id) ON DELETE RESTRICT,
+ device_group TEXT NOT NULL,
+ point_group TEXT NOT NULL REFERENCES pt_group("group") ON DELETE RESTRICT,
+ interval_ms INTEGER NOT NULL CHECK(interval_ms>0),
+ enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN(0,1)),
+ description TEXT,
+ model_id TEXT NOT NULL REFERENCES dev_model(id), point_snapshot BLOB NOT NULL, retired INTEGER NOT NULL DEFAULT 0 CHECK(retired IN(0,1) AND retired+enabled<=1)
+) STRICT;
+CREATE TABLE serv_collector("id" TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id))>0),
+"name" TEXT NOT NULL CHECK(name IS NULL OR length(trim(name))>0),
+"configuration_id" TEXT NOT NULL REFERENCES serv_configuration("id") ON DELETE RESTRICT ON UPDATE RESTRICT,
+"hostname" TEXT NOT NULL CHECK(length(trim(hostname))>0),
+"port" INTEGER NOT NULL CHECK(port BETWEEN 1 AND 65535),
+"bind_host" TEXT NOT NULL CHECK(bind_host IS NULL OR length(trim(bind_host))>0),
+"enabled" INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0,1)),
+"description" TEXT CHECK(description IS NULL OR length(trim(description))>0),
+"farm_id" TEXT NOT NULL REFERENCES dev_farm("id") ON DELETE RESTRICT ON UPDATE RESTRICT,
+broker_id TEXT NOT NULL REFERENCES inst_broker(id) ON DELETE RESTRICT,
+"max_staleness_ms" INTEGER CHECK(max_staleness_ms>0),
+"max_samples_per_batch" INTEGER NOT NULL CHECK(max_samples_per_batch>0),
+"max_batch_bytes" INTEGER NOT NULL CHECK(max_batch_bytes>0),
+"queue_capacity" INTEGER NOT NULL CHECK(queue_capacity>0),
+"enqueue_timeout_s" REAL NOT NULL CHECK(enqueue_timeout_s>0),
+"shutdown_timeout_s" REAL NOT NULL CHECK(shutdown_timeout_s>0),
+"connect_timeout_s" REAL NOT NULL CHECK(connect_timeout_s>0),
+"read_timeout_s" REAL NOT NULL CHECK(read_timeout_s>0),
+"max_workers" INTEGER NOT NULL CHECK(max_workers>0),
+"watchdog_interval_s" REAL NOT NULL CHECK(watchdog_interval_s>0),
+"health_timeout_s" REAL NOT NULL CHECK(health_timeout_s>0),
+"metrics_enabled" INTEGER NOT NULL DEFAULT 1 CHECK(metrics_enabled IN (0,1)),
+"metrics_windows_s" TEXT NOT NULL CHECK(CASE WHEN json_valid(metrics_windows_s) THEN json_type(metrics_windows_s)='array' AND json_array_length(metrics_windows_s)>0 ELSE 0 END),
+"metrics_publish_interval_s" INTEGER NOT NULL CHECK(metrics_publish_interval_s>0),
+"metrics_max_staleness_s" INTEGER NOT NULL CHECK(metrics_max_staleness_s>0),
+"metrics_event_capacity" INTEGER NOT NULL CHECK(metrics_event_capacity>0),
+"metrics_pending_capacity" INTEGER NOT NULL CHECK(metrics_pending_capacity>0)) STRICT;
 CREATE VIEW serv_collector_view AS
                 SELECT s.*, f.name AS farm_name, f.enabled AS farm_enabled,
                   (s.enabled=1 AND f.enabled=1) AS effective_enabled
                 FROM serv_collector s JOIN dev_farm f ON f.id=s.farm_id;
-CREATE VIEW serv_sink_view AS
-                SELECT s.*, f.name AS farm_name, f.enabled AS farm_enabled,
-                  (s.enabled=1 AND f.enabled=1) AS effective_enabled
-                FROM serv_sink s JOIN dev_farm f ON f.id=s.farm_id;
-CREATE VIEW serv_commander_view AS
-                SELECT s.*, f.name AS farm_name, f.enabled AS farm_enabled,
-                  (s.enabled=1 AND f.enabled=1) AS effective_enabled
-                FROM serv_commander s JOIN dev_farm f ON f.id=s.farm_id;
-CREATE VIEW serv_gateway_view AS
-                SELECT s.*, f.name AS farm_name, f.enabled AS farm_enabled,
-                  (s.enabled=1 AND f.enabled=1) AS effective_enabled
-                FROM serv_gateway s JOIN dev_farm f ON f.id=s.farm_id;
-CREATE VIEW serv_data_generator_view AS
-                SELECT s.*, f.name AS farm_name, f.enabled AS farm_enabled,
-                  (s.enabled=1 AND f.enabled=1) AS effective_enabled
-                FROM serv_data_generator s JOIN dev_farm f ON f.id=s.farm_id;
-CREATE VIEW serv_storage_view AS SELECT s.* FROM serv_storage s;
-CREATE VIEW serv_configuration_view AS SELECT s.* FROM serv_configuration s;
-CREATE VIEW serv_storage_farm_view AS
-            SELECT sf.storage_id,sf.farm_id,f.name AS farm_name,
-            f.enabled AS farm_enabled, s.enabled AS storage_enabled,
-            (f.enabled=1 AND s.enabled=1) AS accept_new_data
-            FROM serv_storage_farm sf
-            JOIN dev_farm f ON f.id=sf.farm_id
-            JOIN serv_storage s ON s.id=sf.storage_id;
-CREATE VIEW dev_farm_view AS
-            SELECT f.id AS farm_id, f.name AS farm_name, f.enabled,
-            count(d.id) AS device_count,
-            count(CASE WHEN d.enabled=1 THEN 1 END) AS enabled_device_count
-            FROM dev_farm f LEFT JOIN inst_device d ON d.farm_id=f.id
-            GROUP BY f.id;
-CREATE VIEW inst_device_view AS
-            SELECT d.*, f.name AS farm_name,m.device_type,m.point_table_name
-            FROM inst_device d JOIN dev_farm f ON f.id=d.farm_id
-            JOIN dev_model m ON m.id=d.model_id;
-CREATE VIEW inst_sink_view AS SELECT s.id AS sink_id,s.target_type,s.hostname,s.ip,s.port,s.enabled,k.bootstrap_servers,k.topic,k.acks,k.enable_idempotence,k.write_timeout_ms AS kafka_write_timeout_ms,k.key_field,k.business_duplicate_policy,k.dedup_identity_fields,r.db_index,r.key_prefix,r.write_timeout_ms AS redis_write_timeout_ms,g.gateway_id,g.write_timeout_ms AS gateway_write_timeout_ms,g.lease_ms,g.max_batch_size,b.unit_id,b.register_start,b.value_encoding,b.quality_register_start,b.quality_encoding,b.quality_codes,b.write_timeout_ms AS modbus_write_timeout_ms,s.description FROM inst_sink s LEFT JOIN inst_sink_ext_kafka k ON k.sink_id=s.id AND s.target_type='kafka' LEFT JOIN inst_sink_ext_redis r ON r.sink_id=s.id AND s.target_type='redis' LEFT JOIN inst_sink_ext_gateway g ON g.sink_id=s.id AND s.target_type='gateway' LEFT JOIN inst_sink_ext_modbus b ON b.sink_id=s.id AND s.target_type='modbus_tcp';
-CREATE VIEW pt_table_view AS
-SELECT m.table_name AS table_name,p.name AS point_name,p.set_id AS point_set_id,p.protocol,p.raw_dtype,b.dtype,
- p.business_point_name,p.raw_unit,b.unit,u.symbol AS unit_symbol,
- p.scale,p.offset,p.description,(SELECT group_concat(g."group",',') FROM (SELECT "group" FROM pt_point_group WHERE point_name=p.name AND point_set_id=p.set_id ORDER BY "group") g) AS point_groups,dt.size AS raw_size,
- a.symbol,a.index_group,a.index_offset,
- mb.register_type,mb.address,mb.count,mb.slave_id,
- ie.ca,ie.ioa,ie.type AS type_name,it.code AS type_code,ie.command_mode,ie.confirmation
-FROM pt_member m
-JOIN pt_point p ON p.name=m.point_name AND p.set_id=m.point_set_id
-JOIN pt_business_point b ON b.name=p.business_point_name
-JOIN meta_unit u ON u.unit=b.unit
-JOIN meta_protocol_datatype dt ON dt.protocol=p.protocol AND dt.raw_dtype=p.raw_dtype
-LEFT JOIN pt_point_ext_ads a ON a.point_name=p.name AND a.point_set_id=p.set_id
-LEFT JOIN pt_point_ext_modbus mb ON mb.point_name=p.name AND mb.point_set_id=p.set_id
-LEFT JOIN pt_point_ext_iec104 ie ON ie.point_name=p.name AND ie.point_set_id=p.set_id
-LEFT JOIN meta_iec104_type it ON it.name=ie.type;
 CREATE VIEW task_collector_view AS
             SELECT t.*,c.farm_id,f.name AS farm_name,f.enabled AS farm_enabled,
             c.enabled AS service_enabled,
@@ -1256,36 +881,91 @@ CREATE VIEW task_delivery_view AS
             JOIN serv_sink s ON s.id=t.sink_service_id
             JOIN dev_farm f ON f.id=s.farm_id
             JOIN inst_sink k ON k.id=t.sink_id;
-CREATE VIEW task_gateway_view AS
-            SELECT t.*,s.farm_id,f.enabled AS farm_enabled,s.enabled AS service_enabled,
-            (f.enabled=1 AND s.enabled=1 AND t.enabled=1) AS effective_enabled,
-            d.protocol AS device_protocol FROM task_gateway t
-            JOIN serv_gateway s ON s.id=t.gateway_id
-            JOIN dev_farm f ON f.id=s.farm_id
-            JOIN inst_device d ON d.id=t.device_id;
-CREATE VIEW task_commander_view AS
-            SELECT t.*,s.farm_id,f.enabled AS farm_enabled,s.enabled AS service_enabled,
-            (f.enabled=1 AND s.enabled=1 AND t.enabled=1) AS effective_enabled,
-            g.gateway_id AS gateway_service_id
-            FROM task_commander t JOIN serv_commander s ON s.id=t.commander_id
-            JOIN dev_farm f ON f.id=s.farm_id
-            JOIN task_gateway g ON g.id=t.gateway_task_id;
-CREATE VIEW task_data_generator_view AS
-            SELECT t.*,s.farm_id,f.enabled AS farm_enabled,s.enabled AS service_enabled,
-            (f.enabled=1 AND s.enabled=1 AND t.enabled=1) AS effective_enabled
-            FROM task_data_generator t JOIN serv_data_generator s ON s.id=t.generator_id
-            JOIN dev_farm f ON f.id=s.farm_id;
-CREATE UNIQUE INDEX ux_energy_manager_point_scope_role
- ON serv_energy_manager_point(service_id,scope,COALESCE(device_id,''),point_role,channel);
-CREATE VIEW serv_energy_manager_view AS
- SELECT s.*, f.name AS farm_name, f.enabled AS farm_enabled,
- (s.enabled=1 AND f.enabled=1) AS effective_enabled
- FROM serv_energy_manager s JOIN dev_farm f ON f.id=s.farm_id;
-CREATE VIEW serv_energy_manager_mode_view AS SELECT m.*,s.farm_id
- FROM serv_energy_manager_mode m JOIN serv_energy_manager s ON s.id=m.service_id;
-CREATE VIEW serv_energy_manager_policy_view AS SELECT p.*,s.farm_id
- FROM serv_energy_manager_policy p JOIN serv_energy_manager s ON s.id=p.service_id;
-CREATE VIEW serv_energy_manager_device_view AS SELECT d.*,s.farm_id
- FROM serv_energy_manager_device d JOIN serv_energy_manager s ON s.id=d.service_id;
-CREATE VIEW serv_energy_manager_point_view AS SELECT p.*,s.farm_id
- FROM serv_energy_manager_point p JOIN serv_energy_manager s ON s.id=p.service_id;
+CREATE TRIGGER task_collector_scope_insert
+                BEFORE INSERT ON task_collector BEGIN
+                SELECT RAISE(ABORT,'collector/device group farm mismatch')
+                WHERE NOT EXISTS(SELECT 1 FROM serv_collector c JOIN dev_group g
+                ON c.farm_id=g.farm_id WHERE c.id=NEW.collector_id AND g."group"=NEW.device_group);
+                END;
+CREATE TRIGGER task_collector_scope_update
+                BEFORE UPDATE ON task_collector BEGIN
+                SELECT RAISE(ABORT,'collector/device group farm mismatch')
+                WHERE NOT EXISTS(SELECT 1 FROM serv_collector c JOIN dev_group g
+                ON c.farm_id=g.farm_id WHERE c.id=NEW.collector_id AND g."group"=NEW.device_group);
+                END;
+CREATE TRIGGER task_collector_immutable BEFORE UPDATE OF id,collector_id,device_group,point_group,interval_ms,model_id,point_snapshot ON task_collector BEGIN SELECT RAISE(ABORT,'immutable task'); END;
+CREATE TRIGGER task_collector_retain BEFORE DELETE ON task_collector BEGIN SELECT RAISE(ABORT,'immutable task'); END;
+CREATE TRIGGER task_collector_retired BEFORE UPDATE ON task_collector WHEN OLD.retired=1 BEGIN SELECT RAISE(ABORT,'immutable task'); END;
+CREATE TABLE "inst_device"(id TEXT PRIMARY KEY NOT NULL,
+name TEXT NOT NULL,
+model_id TEXT NOT NULL REFERENCES dev_model(id) ON DELETE RESTRICT,
+farm_id TEXT NOT NULL REFERENCES dev_farm(id) ON DELETE RESTRICT,
+
+protocol TEXT NOT NULL REFERENCES "meta_protocol"(protocol) ON DELETE RESTRICT,
+ip TEXT NOT NULL CHECK(length(trim(ip))>0),
+port INTEGER NOT NULL CHECK(typeof(port)='integer' AND port BETWEEN 1 AND 65535),
+enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN(0,1)),
+description TEXT,
+UNIQUE(farm_id,id));
+CREATE TABLE "task_delivery" (
+ id TEXT PRIMARY KEY NOT NULL CHECK(length(trim(id))>0),
+ sink_service_id TEXT NOT NULL REFERENCES serv_sink(id) ON DELETE RESTRICT,
+ collector_id TEXT NOT NULL REFERENCES serv_collector(id) ON DELETE RESTRICT,
+ device_group TEXT NOT NULL,
+ point_group TEXT REFERENCES pt_group("group") ON DELETE RESTRICT,
+ sink_id TEXT NOT NULL REFERENCES inst_sink(id) ON DELETE RESTRICT,
+ data_level TEXT NOT NULL CHECK(data_level IN ('raw','protocol','business')),
+ delivery_mode TEXT NOT NULL CHECK(delivery_mode IN ('realtime','reliable')),
+ policy TEXT CHECK(policy IN('periodic','on_change','change_with_heartbeat')),
+ heartbeat_ms INTEGER CHECK(heartbeat_ms>0), sampling_multiplier INTEGER NOT NULL DEFAULT 1 CHECK(sampling_multiplier BETWEEN 1 AND 2147483647),
+ absolute_threshold REAL CHECK(absolute_threshold>=0),
+ relative_threshold REAL CHECK(relative_threshold>=0),
+ max_age_ms INTEGER CHECK(max_age_ms>0),
+ retry_base_ms INTEGER CHECK(retry_base_ms>0),
+ retry_max_ms INTEGER CHECK(retry_max_ms>=retry_base_ms),
+ dead_letter_subject TEXT,
+ target_mappings TEXT CHECK(target_mappings IS NULL OR (json_valid(target_mappings) AND json_type(target_mappings)='array')),
+ enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN(0,1)),
+ description TEXT,
+ collector_task_id TEXT NOT NULL REFERENCES task_collector(id), retired INTEGER NOT NULL DEFAULT 0 CHECK(retired IN(0,1) AND retired+enabled<=1), CHECK(enabled=0 OR (point_group IS NOT NULL AND point_group!='unclassified')),
+ CHECK((delivery_mode='realtime' AND policy IS NOT NULL AND ((policy='change_with_heartbeat')=(heartbeat_ms IS NOT NULL))) OR (delivery_mode='reliable' AND policy IS NULL AND heartbeat_ms IS NULL)),
+ CHECK((delivery_mode='realtime' AND retry_base_ms IS NULL AND retry_max_ms IS NULL) OR delivery_mode='reliable')
+) STRICT;
+CREATE TRIGGER task_delivery_scope_insert
+                BEFORE INSERT ON task_delivery BEGIN
+                SELECT RAISE(ABORT,'delivery farm mismatch') WHERE NOT EXISTS(
+                SELECT 1 FROM serv_sink s JOIN serv_collector c ON c.farm_id=s.farm_id
+                JOIN dev_group g ON g.farm_id=s.farm_id
+                WHERE s.id=NEW.sink_service_id AND c.id=NEW.collector_id
+                  AND g."group"=NEW.device_group AND EXISTS(SELECT 1 FROM task_collector a WHERE a.id=NEW.collector_task_id AND a.collector_id=c.id AND a.device_group=NEW.device_group)
+                  AND s.broker_id=c.broker_id);
+                END;
+CREATE TRIGGER task_delivery_scope_update
+                BEFORE UPDATE ON task_delivery BEGIN
+                SELECT RAISE(ABORT,'delivery farm mismatch') WHERE NOT EXISTS(
+                SELECT 1 FROM serv_sink s JOIN serv_collector c ON c.farm_id=s.farm_id
+                JOIN dev_group g ON g.farm_id=s.farm_id
+                WHERE s.id=NEW.sink_service_id AND c.id=NEW.collector_id
+                  AND g."group"=NEW.device_group AND EXISTS(SELECT 1 FROM task_collector a WHERE a.id=NEW.collector_task_id AND a.collector_id=c.id AND a.device_group=NEW.device_group)
+                  AND s.broker_id=c.broker_id);
+                END;
+CREATE TRIGGER task_delivery_immutable BEFORE UPDATE OF id,sink_service_id,collector_id,device_group,point_group,sink_id,data_level,delivery_mode,policy,heartbeat_ms,sampling_multiplier,absolute_threshold,relative_threshold,max_age_ms,retry_base_ms,retry_max_ms,dead_letter_subject,target_mappings,collector_task_id ON task_delivery BEGIN SELECT RAISE(ABORT,'immutable task'); END;
+CREATE TRIGGER task_delivery_retain BEFORE DELETE ON task_delivery BEGIN SELECT RAISE(ABORT,'immutable task'); END;
+CREATE TRIGGER task_delivery_retired BEFORE UPDATE ON task_delivery WHEN OLD.retired=1 BEGIN SELECT RAISE(ABORT,'immutable task'); END;
+CREATE TABLE dev_group_member(
+        farm_id TEXT NOT NULL,device_group TEXT NOT NULL,device_id TEXT NOT NULL,
+        PRIMARY KEY(farm_id,device_group,device_id),
+        FOREIGN KEY(farm_id,device_group) REFERENCES dev_group(farm_id,"group"),
+        FOREIGN KEY(farm_id,device_id) REFERENCES inst_device(farm_id,id) ON DELETE CASCADE
+        ) STRICT;
+CREATE INDEX member_device ON dev_group_member(device_id);
+CREATE VIEW inst_device_view AS
+        SELECT d.*,f.name AS farm_name,m.device_type,m.point_table_name,
+        COALESCE((SELECT g.device_group FROM dev_group_member g
+          JOIN task_collector t ON t.device_group=g.device_group AND t.model_id=d.model_id
+          JOIN serv_collector c ON c.id=t.collector_id AND c.farm_id=g.farm_id
+          WHERE g.device_id=d.id AND t.enabled AND NOT t.retired AND c.enabled
+          ORDER BY t.id LIMIT 1),'') AS "group"
+        FROM inst_device d JOIN dev_farm f ON f.id=d.farm_id JOIN dev_model m ON m.id=d.model_id;
+CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
+                  CHECK(version='wind-hub')) STRICT;

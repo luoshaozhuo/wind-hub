@@ -56,10 +56,7 @@ const moduleRole = ref<Role>()
 const editor = ref<'服务器' | '基础设施实例'>()
 const hasInventory = computed(
   () =>
-    nativeDraft.value?.version === '2.1.0' ||
-    nativeDraft.value?.version === '2.3.0' ||
-    nativeDraft.value?.version === '2.4.0' ||
-    nativeDraft.value?.version === '2.5.0',
+    nativeDraft.value?.version === 'wind-hub',
 )
 const deploying = ref(false)
 const setting = ref<{ name: string; plan: Compose; source: string }>()

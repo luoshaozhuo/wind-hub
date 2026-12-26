@@ -1,7 +1,7 @@
 import { validAddress } from '../native-config/inventory'
 // Compose service roles, not Gateway-internal protocol server instances.
 export const deploymentRoles = [
-  ['collector-reliable', 'Collector'],
+  ['collector', 'Collector'],
   ['sink', 'Sink'],
   ['storage', 'Storage'],
   ['commander', 'Commander'],
@@ -36,13 +36,13 @@ export const planLinks: readonly PlanLink[] = [
   {
     id: 'device-rel',
     from: 'devices',
-    to: 'collector-reliable',
+    to: 'collector',
     label: '设备采集',
     fixed: true,
   },
   {
     id: 'rel-nats',
-    from: 'collector-reliable',
+    from: 'collector',
     to: 'nats',
     label: 'NATS · JetStream',
     fixed: true,
@@ -102,12 +102,12 @@ export const planLinks: readonly PlanLink[] = [
 ]
 export type DeploymentPlan = { roles: DeploymentRole[]; links: string[] }
 export type DeploymentDraft = { registered: RegisteredHost[]; plan: DeploymentPlan }
-const storageKey = 'wind-hub:single-host-deployment-v1'
+const storageKey = 'wind-hub:single-host-deployment'
 const roleNames = new Map<PeerId, string>(deploymentRoles)
 export const peerName = (id: PeerId) =>
   roleNames.get(id) ?? endpointLabels[id as keyof typeof endpointLabels]
 export const isRole = (id: PeerId): id is DeploymentRole => roleNames.has(id)
-export const roleForUnit = (id: string) => (id === 'collector' ? 'collector-reliable' : id)
+export const roleForUnit = (id: string) => (id === 'collector' ? 'collector' : id)
 const seededLinks = ['sink-redis', 'sink-g1', 'sink-kafka', 'command-g2', 'dcems-g1', 'g1-command']
 
 export function defaultDeployment(): DeploymentDraft {

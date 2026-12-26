@@ -83,7 +83,7 @@ async function download() {
   controller = new AbortController()
   try {
     const response = await fetch(
-      API_BASE + '/api/v1/files/' + encodeURIComponent(file.file_id) + '?' + scope.value,
+      API_BASE + '/api/files/' + encodeURIComponent(file.file_id) + '?' + scope.value,
       {
         credentials: 'include',
         redirect: 'error',

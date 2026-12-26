@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
 import type { AuditEvent, EventInput, AuditResult, DataAuditKind } from '../domain/admin'
-const key = 'wind-hub:preview-audit-v1'
+const key = 'wind-hub:preview-audit'
 const samples: AuditEvent[] = [
   {
     id: 'sample-governance-access',

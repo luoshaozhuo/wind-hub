@@ -117,7 +117,7 @@ export async function initializeNative(preferredFarm?: string | null) {
     await reloadNative()
     if (token !== generation) return
     if (typeof BroadcastChannel !== 'undefined') {
-      channel = new BroadcastChannel('windhub-native-config-v1')
+      channel = new BroadcastChannel('windhub-native-config')
       channel.onmessage = () =>
         void reloadNative().catch((e) => {
           nativeError.value = String(e)
@@ -183,7 +183,7 @@ export async function persistNative(file: Snapshot | FarmDraft, expected: string
 export type FarmCreation = { id: string; name: string; source: string; basis: 'current' | 'blank' }
 export async function requestFarmCreation(input: FarmCreation, expected: string) {
   const token = generation
-  const response = await fetch(API_BASE + '/api/v1/admin/farms', {
+  const response = await fetch(API_BASE + '/api/admin/farms', {
     method: 'POST',
     credentials: 'include',
     redirect: 'error',

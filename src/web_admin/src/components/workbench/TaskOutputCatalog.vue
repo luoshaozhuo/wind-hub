@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { getFarmDraft, workingFarmRows } from '../../native-config/configDraft'
-import { compatibleCatalog } from '../../native-config/compatibleCatalog'
+import { pointCatalogViews } from '../../native-config/pointCatalogViews'
 import { readGraphDictionary, type GraphDictionaryData } from '../../native-config/database'
-import CompatibleCatalogPanel from '../../native-config/CompatibleCatalogPanel.vue'
+import PointCatalogPanel from '../../native-config/PointCatalogPanel.vue'
 
 const props = defineProps<{ farm: string; base: string }>()
 const draft = computed(() => getFarmDraft(props.farm))
@@ -34,7 +34,7 @@ watch(
 )
 const views = computed(
   () =>
-    compatibleCatalog(
+    pointCatalogViews(
       workingFarmRows(props.farm),
       draft.value?.pointCatalog,
       loaded.value?.hash === draft.value?.hash ? loaded.value?.data : undefined,
@@ -43,5 +43,5 @@ const views = computed(
 </script>
 
 <template>
-  <CompatibleCatalogPanel v-loading="loading" :views="views" />
+  <PointCatalogPanel v-loading="loading" :views="views" />
 </template>

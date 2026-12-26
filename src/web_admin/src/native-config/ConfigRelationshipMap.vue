@@ -17,8 +17,8 @@ import { getFarmDraft, workingFarmRows } from './configDraft'
 import type { DraftTable } from '../domain/configDraftSchema'
 import ConfigDraftEditor from '../components/workbench/ConfigDraftEditor.vue'
 import NativeConfigTable from './NativeConfigTable.vue'
-import CompatibleCatalogPanel from './CompatibleCatalogPanel.vue'
-import { compatibleCatalog } from './compatibleCatalog'
+import PointCatalogPanel from './PointCatalogPanel.vue'
+import { pointCatalogViews } from './pointCatalogViews'
 import { useDrawerContent } from '../composables/useDrawerContent'
 import { badgeText, entities, entityBadge, entityStatus, links } from './configMap'
 import { getConfigCounts, readGraphDictionary, type GraphDictionaryData } from './database'
@@ -56,7 +56,7 @@ const releaseDictionary =
   typeof __WINDHUB_DICTIONARY__ === 'undefined' ? {} : __WINDHUB_DICTIONARY__
 const compatible = computed(() =>
   oldRows.value
-    ? compatibleCatalog(
+    ? pointCatalogViews(
         oldRows.value,
         compatDraft.value?.pointCatalog,
         actualDictionary.value?.hash === compatDraft.value?.hash
@@ -286,9 +286,7 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
           <PolicyEditor
             v-if="
               native &&
-              (nativeDraft?.version === '2.3.0' ||
-                nativeDraft?.version === '2.4.0' ||
-                nativeDraft?.version === '2.5.0') &&
+              (nativeDraft?.version === 'wind-hub') &&
               farm
             "
             :key="farm"
@@ -441,7 +439,7 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
         guided
         :drill-points="['sets', 'points', 'tables'].includes(selected)"
       />
-      <CompatibleCatalogPanel
+      <PointCatalogPanel
         v-else-if="compatibleViews"
         :key="activeEntity.id"
         :views="compatibleViews"

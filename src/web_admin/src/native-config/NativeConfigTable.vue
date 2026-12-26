@@ -62,10 +62,7 @@ const choices = computed(() =>
   props.tables.filter(
     (t) =>
       !t.startsWith('serv_energy_manager') ||
-      nativeDraft.value?.version === '2.1.0' ||
-      nativeDraft.value?.version === '2.3.0' ||
-      nativeDraft.value?.version === '2.4.0' ||
-      nativeDraft.value?.version === '2.5.0',
+      nativeDraft.value?.version === 'wind-hub',
   ),
 )
 const selected = ref<Table>()
@@ -176,11 +173,11 @@ const fieldOptions = computed(() => {
     fields['serv_collector.id'] = [...new Set(deliveryPairs.value.map((p) => p.collector))]
     fields['dev_group.group'] = collectorGroups.value
     fields['inst_sink.id'] = outputChoices.value
-    if (editingVersion.value?.version === '2.4.0' || editingVersion.value?.version === '2.5.0')
+    if (editingVersion.value?.version === 'wind-hub')
       fields['task_collector.id'] = deliveryPairs.value
         .filter(
           (p) =>
-            editingVersion.value?.version === '2.5.0' ||
+            editingVersion.value?.version === 'wind-hub' ||
             (p.collector === form.value.collector_id && p.group === form.value.device_group),
         )
         .map((p) => p.id)
@@ -199,7 +196,7 @@ const relationshipIssue = computed(() => {
   }
   if (editingTable.value === 'task_delivery') {
     if (
-      editingVersion.value?.version === '2.5.0' &&
+      editingVersion.value?.version === 'wind-hub' &&
       (!/^[1-9]\d*$/.test(form.value.sampling_multiplier ?? '') ||
         Number(form.value.sampling_multiplier) > 2147483647)
     )
@@ -213,7 +210,7 @@ const relationshipIssue = computed(() => {
       return '请选择已有采集任务的采集服务和设备分组。'
     }
     if (
-      (editingVersion.value?.version === '2.4.0' || editingVersion.value?.version === '2.5.0') &&
+      (editingVersion.value?.version === 'wind-hub') &&
       !fieldOptions.value['task_collector.id']?.includes(form.value.collector_task_id ?? '')
     )
       return '请选择与采集服务和设备分组对应的来源任务。'
@@ -226,7 +223,7 @@ const relationshipIssue = computed(() => {
 })
 function onFieldChange(name: string, value: string | null | undefined) {
   if (
-    editingVersion.value?.version === '2.5.0' &&
+    editingVersion.value?.version === 'wind-hub' &&
     editingTable.value === 'task_delivery' &&
     name === 'collector_task_id'
   ) {
@@ -240,7 +237,7 @@ function onFieldChange(name: string, value: string | null | undefined) {
     if (name === 'model_id') {
       const model = deviceModels.value.find((item) => item.id === value)
       form.value.protocol = model?.protocol ?? ''
-      if (!groupManuallySet.value && editingVersion.value?.version !== '2.5.0') {
+      if (!groupManuallySet.value && editingVersion.value?.version !== 'wind-hub') {
         const suggestion = model ? modelGroupName(model.id) : ''
         form.value.group = fieldsContainGroup(suggestion) ? suggestion : ''
       }
@@ -490,7 +487,7 @@ function start(row?: Row, trigger?: EventTarget | null) {
   deviceModels.value = []
   assignedGroups.value = []
   groupChoices.value = []
-  if (!row && nativeDraft.value.version === '2.5.0') {
+  if (!row && nativeDraft.value.version === 'wind-hub') {
     if (table.value === 'task_delivery') form.value.sampling_multiplier = '1'
     if (table.value === 'task_collector') form.value.point_group = 'all'
   }
@@ -525,11 +522,11 @@ watch(
         c.reference ? [c.reference] : [],
       )
       const matches =
-        t === 'task_collector' && draft.version === '2.5.0'
+        t === 'task_collector' && draft.version === 'wind-hub'
           ? await collectionMembers(draft, editFarm.value)
           : []
       const memberships =
-        t === 'inst_device' && draft.version === '2.5.0'
+        t === 'inst_device' && draft.version === 'wind-hub'
           ? await deviceMembership(draft, editFarm.value, form.value.id ?? '')
           : []
       const [next, models, pairs, outputs, symbols] = await Promise.all([
@@ -613,7 +610,7 @@ async function save() {
       table: t,
       input: form.value,
       deviceGroups:
-        t === 'inst_device' && draft.version === '2.5.0' ? assignedGroups.value : undefined,
+        t === 'inst_device' && draft.version === 'wind-hub' ? assignedGroups.value : undefined,
       current: current.value,
       child: children.value ? extra.value : undefined,
       pointGroups: props.guided && t === 'pt_point' ? pointGroups.value : undefined,
@@ -1152,7 +1149,7 @@ async function remove(row: Row) {
         }}」分组。
       </p>
       <el-form-item
-        v-if="editingVersion?.version === '2.5.0' && editingTable === 'inst_device'"
+        v-if="editingVersion?.version === 'wind-hub' && editingTable === 'inst_device'"
         label="所属设备组"
       >
         <el-select multiple v-model="assignedGroups" placeholder="可加入多个设备组"
@@ -1161,7 +1158,7 @@ async function remove(row: Row) {
       </el-form-item>
       <p
         v-if="
-          editingVersion?.version === '2.5.0' &&
+          editingVersion?.version === 'wind-hub' &&
           editingTable === 'task_delivery' &&
           form.collector_task_id
         "
@@ -1175,7 +1172,7 @@ async function remove(row: Row) {
         }}
         ms
       </p>
-      <p v-if="editingVersion?.version === '2.5.0' && editingTable === 'task_collector'">
+      <p v-if="editingVersion?.version === 'wind-hub' && editingTable === 'task_collector'">
         匹配设备（{{ matchingMembers.length }}）
         <span v-for="m in matchingMembers" :key="m.id"
           >{{ m.id }}{{ m.task && m.task !== form.id ? '（已由 ' + m.task + ' 采集）' : '' }}
@@ -1192,7 +1189,7 @@ async function remove(row: Row) {
         :editing="!!current && editingTable !== 'pt_point'"
         :locked="[
           'farm_id',
-          ...(editingVersion?.version === '2.5.0'
+          ...(editingVersion?.version === 'wind-hub'
             ? editingTable === 'task_delivery'
               ? ['collector_id', 'device_group']
               : editingTable === 'task_collector'
@@ -1200,7 +1197,7 @@ async function remove(row: Row) {
                 : []
             : []),
           ...(current &&
-          (editingVersion?.version === '2.4.0' || editingVersion?.version === '2.5.0') &&
+          (editingVersion?.version === 'wind-hub') &&
           (editingTable === 'task_collector' || editingTable === 'task_delivery')
             ? editingCols
                 .filter((c) => !['enabled', 'description', 'retired'].includes(c.name))

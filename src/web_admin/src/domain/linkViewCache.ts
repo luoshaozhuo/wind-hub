@@ -15,7 +15,7 @@ export type LinkView = {
   links: { id: string; from: string; to: string; kind: 'data' | 'control'; state: Reachability }[]
 }
 
-const key = (farm: string) => 'wind-hub:link-view:v2:' + JSON.stringify(farm)
+const key = (farm: string) => 'wind-hub:link-view:' + JSON.stringify(farm)
 
 export function readLinkView(farm: string): LinkView | undefined {
   try {

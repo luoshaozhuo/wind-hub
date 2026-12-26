@@ -17,7 +17,7 @@ function installReviewFetch() {
   const fetchResource = window.fetch.bind(window)
   window.fetch = async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input, document.baseURI)
-    if (!url.pathname.startsWith('/api/v1/')) {
+    if (!url.pathname.startsWith('/api/')) {
       return fetchResource(input, init)
     }
     const request = new Request(input, init)

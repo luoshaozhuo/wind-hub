@@ -18,7 +18,7 @@ export const governancePages = [
   ['DataAudit', '数据审计'],
 ] as const
 
-export function legacyConfigurationTab(page: string) {
+export function configurationTabForPage(page: string) {
   switch (page) {
     case 'Pipeline':
       return 'device-types'
@@ -58,7 +58,7 @@ export const taskConfigTabs = [
 export type TaskConfigTab = (typeof taskConfigTabs)[number][0]
 
 export function resolveAdminPreviewLocation(hash: string): ReturnType<typeof resolveLocation> & {
-  configurationTab?: NonNullable<ReturnType<typeof legacyConfigurationTab>> | 'map'
+  configurationTab?: NonNullable<ReturnType<typeof configurationTabForPage>> | 'map'
   taskTab?: TaskConfigTab
   node?: string
   outputs?: boolean
@@ -84,7 +84,7 @@ export function resolveAdminPreviewLocation(hash: string): ReturnType<typeof res
       return { ...next, page: 'TaskConfig' as const, taskTab }
     }
     const configurationTab =
-      next.page === 'Config' && tab === 'map' ? tab : legacyConfigurationTab(next.page)
+      next.page === 'Config' && tab === 'map' ? tab : configurationTabForPage(next.page)
     if (configurationTab) return { ...next, page: 'Config' as const, configurationTab }
   }
   return next

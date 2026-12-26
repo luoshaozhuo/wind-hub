@@ -1,5 +1,5 @@
 {
-  "base_sha256": "1ac3cbc3c16864004883e65af825fcd247d7d3a4b96e47922c5da991697d8c45",
+  "base_sha256": "a051afd28f07a376fe57ee2ce2f25f6595ced312d4e18dca3e9ecb6ae4fd697b",
   "farm_id": "demo_hybrid",
   "kind": "offline_demo",
   "name": "海岬风光储示例场",
@@ -14,13 +14,13 @@
     "pt_point": 24,
     "pt_set": 14,
     "pt_table": 3,
-    "task_collector": 6,
+    "task_collector": 3,
     "task_commander": 3,
     "task_data_generator": 1,
     "task_delivery": 6,
     "task_gateway": 3
   },
-  "schema_version": "2.3.0",
-  "sha256": "560c5366f572b67d0c09a0c0387d16238d3255ecc444c67bb38eb3a84c8df04c",
-  "size": 749568
+  "schema_version": "wind-hub",
+  "sha256": "85481597dd0c0d2687eab343fde0c94139ba8ba59da21b62e0767e1e8c7c8775",
+  "size": 774144
 }

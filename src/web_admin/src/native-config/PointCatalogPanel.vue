@@ -11,7 +11,7 @@ import {
 } from '../domain/tableControls'
 import { graphFieldTitle } from './catalog'
 import { valueText } from './database'
-import type { CatalogView } from './compatibleCatalog'
+import type { CatalogView } from './pointCatalogViews'
 const props = defineProps<{
   views: CatalogView[]
   referenceStatus?: '' | 'loading' | 'unavailable'

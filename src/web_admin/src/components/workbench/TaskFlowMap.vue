@@ -85,9 +85,7 @@ const endpointInfo = computed(() =>
 const evaluationAvailable = computed(
   () =>
     props.native &&
-    (nativeDraft.value?.version === '2.3.0' ||
-      nativeDraft.value?.version === '2.4.0' ||
-      nativeDraft.value?.version === '2.5.0'),
+    (nativeDraft.value?.version === 'wind-hub'),
 )
 const drawerOpen = computed({
   get: () => !!(endpoint.value || props.task),
@@ -395,7 +393,7 @@ function lit(kind: TaskConfigTab) {
     </template>
     <el-empty
       v-else-if="task === 'evaluation'"
-      description="评价任务需要 2.3.0 工作库，请先在项目设定中加载。"
+      description="评价任务需要 原生工作库，请先在项目设定中加载。"
     />
     <template v-else-if="task">
       <p v-if="!native || !dataReady" class="app-caption drawer-intro">

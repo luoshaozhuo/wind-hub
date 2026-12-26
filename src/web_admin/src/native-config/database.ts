@@ -1,4 +1,3 @@
-import infrastructureDDL from './infrastructure.sql?raw'
 import {
   changeInventory,
   hasInventory,
@@ -19,13 +18,8 @@ import {
 } from './catalog'
 import { modelGroupName } from './configMap'
 import resourceContracts from './contracts.json'
-import template10 from './template-1.0.0.sql?raw'
-import template21 from './template-2.1.0.sql?raw'
-
-import template23 from './template-2.3.0.sql?raw'
-import graphSchema from './template-2.5.0.sql?raw'
-import taskSchema from './template-2.4.0.sql?raw'
-export type Version = '1.0.0' | '2.1.0' | '2.3.0' | '2.4.0' | '2.5.0'
+import graphSchema from './configuration.sql?raw'
+export type Version = 'wind-hub'
 export type Row = Record<string, Value>
 export type Input = Record<string, string | null>
 export type Column = {
@@ -43,15 +37,6 @@ export type Snapshot = {
   bytes: Uint8Array<ArrayBuffer>
   farms: { id: string; name: string }[]
 }
-// Two released schema shapes share the same user-facing version.
-const sinkCheck = 'CHECK(max_inflight_per_sink<=max_inflight_global),'
-const template21Pull = template21.replace(
-  ',\n' + sinkCheck,
-  ', "pull_max_messages" INTEGER NOT NULL DEFAULT 1024 CHECK(pull_max_messages BETWEEN 1 AND 4096), ' +
-    '"pull_max_bytes" INTEGER NOT NULL DEFAULT 16777216 CHECK(pull_max_bytes BETWEEN 1024 AND 67108864), ' +
-    '"pull_max_wait_ms" INTEGER NOT NULL DEFAULT 100 CHECK(pull_max_wait_ms BETWEEN 1 AND 1000),\n' +
-    sinkCheck,
-)
 const quote = (x: string) => '"' + x.replace(/"/g, '""') + '"'
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 let engine: ReturnType<typeof init> | undefined
@@ -98,12 +83,8 @@ const schema = (db: Database) =>
   )
 function versionOf(db: Database): Version {
   const value = query(db, 'SELECT version FROM meta_db_version')
-  if (same(value, [['2.5.0']])) return '2.5.0'
-  if (same(value, [['2.4.0']])) return '2.4.0'
-  if (same(value, [['2.3.0']])) return '2.3.0'
-  if (same(value, [['2.1.0']])) return '2.1.0'
-  if (same(value, [['1.0.0']])) return '1.0.0'
-  throw Error('此文件不是受支持的 WindHub 配置库（1.0.0 / 2.1.0 / 2.3.0 / 2.4.0 / 2.5.0）。')
+  if (!same(value, [['wind-hub']])) throw Error('此文件不是 Wind Hub 配置库。')
+  return 'wind-hub'
 }
 function basicIntegrity(db: Database) {
   if (hasInventory(db) && query(db, 'SELECT 1 FROM infrastructure_conflict LIMIT 1').length)
@@ -191,16 +172,9 @@ function validateOwners(db: Database) {
   if (conflict) throw Error('设备 ' + conflict[0] + ' 的采集任务冲突，涉及 ' + conflict[1])
 }
 function validateResourceContracts(db: Database) {
-  if (versionOf(db) === '2.5.0') validateOwners(db)
+  validateOwners(db)
   for (const [message, sql] of resourceContracts) {
-    const statement =
-      ['2.4.0', '2.5.0'].includes(versionOf(db)) && sql!.includes('c.delivery_mode')
-        ? 'SELECT t.id FROM task_delivery t LEFT JOIN task_collector c ON c.id=t.collector_task_id AND c.collector_id=t.collector_id AND c.device_group=t.device_group WHERE c.id IS NULL LIMIT 1'
-        : versionOf(db) === '2.5.0' && sql!.includes('d."group"=t.device_group')
-          ? sql!
-              .replace('FROM inst_device d', 'FROM dev_group_member d')
-              .replace('d."group"=t.device_group', 'd.device_group=t.device_group')
-          : sql!
+    const statement=sql!
     const bad = query(db, statement)[0]?.[0]
     if (bad !== undefined) throw Error(message + '：' + String(bad))
   }
@@ -220,7 +194,7 @@ function validateResourceContracts(db: Database) {
       if (bad !== undefined) throw Error('协议扩展与主记录不一致：' + String(bad))
     }
   }
-  if (versionOf(db) !== '1.0.0') {
+  {
     const owners = new Map<string, string>()
     const targets = query(
       db,
@@ -308,7 +282,7 @@ function copyFarmSettings(db: Database, source: string, id: string) {
   )
   copy('dev_group', 'farm_id=?1')
   copy('inst_device', 'farm_id=?1', ['id'])
-  if (versionOf(db) === '2.5.0') copy('dev_group_member', 'farm_id=?1', ['device_id'])
+  copy('dev_group_member', 'farm_id=?1', ['device_id'])
   for (const type of ['ads', 'iec104', 'modbus'])
     copy('inst_dev_ext_' + type, `device_id IN (${owned('inst_device')})`, ['device_id'])
   // A second active owner of an output endpoint would violate the runtime contract.
@@ -358,17 +332,15 @@ function copyFarmSettings(db: Database, source: string, id: string) {
     `sink_service_id IN (${owned('serv_sink')})`,
     ['id', 'sink_service_id', 'collector_id'],
     {
-      ...(versionOf(db) === '2.5.0' || versionOf(db) === '2.4.0'
-        ? { collector_task_id: "?2 || ':' || collector_task_id" }
-        : {}),
+      collector_task_id: "?2 || ':' || collector_task_id",
       sink_id: `CASE WHEN sink_id IN (${gatewayOutputs}) THEN ?2 || ':' || sink_id ELSE sink_id END`,
     },
   )
 }
 
 export async function editInventory(file: Snapshot, farm: string, change: Change) {
-  if (file.version === '1.0.0' || !file.farms.some((f) => f.id === farm))
-    throw Error('请先选择 2.1.0 或 2.3.0 工作库中的风场。')
+  if (!file.farms.some((f) => f.id === farm))
+    throw Error('请先选择 原生 工作库中的风场。')
   return withDb(file, async (db) => {
     db.run('PRAGMA foreign_keys=ON; BEGIN')
     changeInventory(db, farm, change)
@@ -386,7 +358,6 @@ export async function appendFarm(
   name: string,
   basis: 'current' | 'blank',
 ) {
-  if (file.version === '1.0.0') throw Error('新建风场需要 2.1.0 或 2.3.0 工作库。')
   return withDb(file, async (db) => {
     if (query(db, 'SELECT 1 FROM dev_farm WHERE id=?', [id]).length) throw Error('风场 ID 已存在。')
     if (basis === 'current' && !enabledFarms(db).some((f) => f.id === source))
@@ -422,27 +393,11 @@ export async function openConfig(bytes: Uint8Array<ArrayBuffer>) {
       throw Error('缺少有效的配置库版本表。')
     const version = versionOf(db)
     const actual = schema(db)
-    const candidates =
-      version === '2.5.0'
-        ? [graphSchema]
-        : version === '2.4.0'
-          ? [template23 + '\n' + taskSchema]
-          : version === '2.3.0'
-            ? [template23]
-            : version === '2.1.0'
-              ? [template21Pull, template21]
-              : [template10]
-    const recognized = candidates.some((ddl) => {
-      const template = new Database()
-      try {
-        template.run(ddl)
-        if (version === '2.1.0' && hasInventory(db)) template.run(infrastructureDDL)
-        return same(actual, schema(template))
-      } finally {
-        template.close()
-      }
-    })
-    if (!recognized) throw Error('结构与当前版本模板不一致，未替换原生草稿。')
+    const template = new Database()
+    try {
+      template.run(graphSchema)
+      if (!same(actual,schema(template))) throw Error('结构与配置模板不一致，未替换原生草稿。')
+    } finally { template.close() }
     basicIntegrity(db)
     const result = await snapshot(db, version)
     const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (x) =>
@@ -823,11 +778,11 @@ export async function getDeliveryCollectorPairs(file: Snapshot, farm: string) {
       db,
       'SELECT DISTINCT t.collector_id, t.device_group,t.id,t.interval_ms FROM task_collector t ' +
         'JOIN serv_collector c ON c.id=t.collector_id WHERE c.farm_id=? ' +
-        (file.version === '2.4.0' || file.version === '2.5.0' ? 'AND NOT t.retired ' : '') +
+        'AND NOT t.retired ' +
         'ORDER BY t.collector_id, t.device_group',
       [farm],
     ).map(([collector, group, id, interval]) => ({
-      ...(file.version === '2.5.0' ? { intervalMs: Number(interval) } : {}),
+      intervalMs: Number(interval),
       collector: String(collector),
       group: String(group),
       id: String(id),
@@ -966,7 +921,7 @@ export async function editConfig(file: Snapshot, edit: Edit) {
           )
         if (edit.members && (table === 'pt_table' || table === 'pt_group'))
           saveMembers(db, table, current ?? input, edit.members)
-        if (table === 'inst_device' && edit.deviceGroups && file.version === '2.5.0') {
+        if (table === 'inst_device' && edit.deviceGroups) {
           const id = input.id ?? current?.id ?? ''
           db.run('DELETE FROM dev_group_member WHERE device_id=?', [id])
           for (const group of edit.deviceGroups)
@@ -982,7 +937,7 @@ export async function editConfig(file: Snapshot, edit: Edit) {
         db.run('ROLLBACK')
         return file
       }
-      if (file.version === '2.5.0') validateOwners(db)
+      validateOwners(db)
       for (const rule of relationships) {
         const target =
           edit.remove || rule.recordTable !== table ? undefined : (input.id ?? current?.id)
@@ -990,8 +945,6 @@ export async function editConfig(file: Snapshot, edit: Edit) {
         if (invalid !== undefined) throw Error(rule.message + '：' + invalid)
       }
       basicIntegrity(db)
-      if (file.version === '1.0.0')
-        db.run('UPDATE meta_config_revision SET revision=revision+1 WHERE singleton=1')
       db.run('COMMIT')
       return await snapshot(db, file.version)
     } catch (error) {
@@ -1103,8 +1056,6 @@ export function editPointBatch(
         return file
       }
       basicIntegrity(db)
-      if (file.version === '1.0.0')
-        db.run('UPDATE meta_config_revision SET revision=revision+1 WHERE singleton=1')
       db.run('COMMIT')
       return await snapshot(db, file.version)
     } catch (error) {
@@ -1286,60 +1237,7 @@ serv_energy_manager_point task_gateway pt_member task_commander
   .trim()
   .split(/\s+/)
 export async function previewDatabase(file: Snapshot) {
-  if (file.version === '2.3.0' || file.version === '2.4.0' || file.version === '2.5.0') return file
-  if (file.version !== '2.1.0') throw Error('预览初始化需要 2.1.0 或 2.3.0 部署库。')
-  return withDb(file, async (source) => {
-    source.run('PRAGMA query_only=ON')
-    const { Database } = await getEngine()
-    const target = new Database()
-    try {
-      target.run(template23)
-      target.run(
-        "PRAGMA foreign_keys=ON; BEGIN; PRAGMA defer_foreign_keys=ON; INSERT INTO meta_db_version(version) VALUES ('2.3.0')",
-      )
-      const existing = new Set(
-        query(
-          source,
-          "SELECT name FROM sqlite_schema WHERE type='table' AND name NOT GLOB 'sqlite_*' AND name<>'meta_db_version'",
-        ).map((r) => String(r[0])),
-      )
-      const projections = new Map<string, string>()
-      for (const name of copyOrder) {
-        if (!existing.delete(name)) continue
-        const table = quote(name)
-        const cols = query(source, 'PRAGMA table_info(' + table + ')').map((r) =>
-          quote(String(r[1])),
-        )
-        const projection =
-          'SELECT ' + cols.join(',') + ' FROM ' + table + ' ORDER BY ' + cols.join(',')
-        projections.set(name, projection)
-        const stmt = target.prepare(
-          'INSERT INTO ' +
-            table +
-            ' (' +
-            cols.join(',') +
-            ') VALUES (' +
-            cols.map(() => '?').join(',') +
-            ')',
-        )
-        try {
-          for (const row of query(source, projection)) stmt.run(row)
-        } finally {
-          stmt.free()
-        }
-      }
-      if (existing.size) throw Error('部署库存在未复制表。')
-      for (const [name, sql] of projections)
-        if (!same(query(source, sql), query(target, sql))) throw Error('预览库记录不一致：' + name)
-      basicIntegrity(target)
-      validateResourceContracts(target)
-      target.run('COMMIT')
-      const result = await snapshot(target, '2.3.0')
-      return await openConfig(result.bytes)
-    } finally {
-      target.close()
-    }
-  })
+  return openConfig(file.bytes)
 }
 
 type Fields = Record<string, string | number | null>

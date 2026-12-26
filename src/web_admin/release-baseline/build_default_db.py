@@ -212,13 +212,13 @@ def populate(db: sqlite3.Connection) -> dict[str, int]:
                 name=f"{title} {i:02}",
                 model_id=model,
                 farm_id=FARM,
-                group=group,
                 protocol=protocol,
                 ip=ip,
                 port=port,
                 enabled=0,
                 description=DESCRIPTION,
             )
+            insert(db, "dev_group_member", farm_id=FARM, device_id=identifier, device_group=group)
             extensions: dict[str, dict[str, object]] = {
                 "modbus": {"slave_id": 1, "word_order": "big_endian"},
                 "ads": {"target_net_id": ip + ".1.1", "twincat_version": "3"},
@@ -254,20 +254,10 @@ def populate(db: sqlite3.Connection) -> dict[str, int]:
 
     service(
         "serv_collector",
-        "demo_collector_rt",
-        "示例实时采集",
+        "demo_collector",
+        "示例采集",
         50054,
         broker_id="demo_nats",
-        delivery_mode="realtime",
-    )
-    service(
-        "serv_collector",
-        "demo_collector_hist",
-        "示例可靠采集",
-        50054,
-        broker_id="demo_nats",
-        delivery_mode="reliable",
-        max_staleness_ms=None,
     )
     service("serv_sink", "demo_sink", "示例分发服务", 50053, broker_id="demo_nats")
     service("serv_gateway", "demo_gateway", "示例网关", 50055)
@@ -349,18 +339,30 @@ def populate(db: sqlite3.Connection) -> dict[str, int]:
         for mode, collector in (("realtime", "rt"), ("reliable", "hist")):
             group = f"demo_{tech}_devices"
             points = f"demo_{tech}_metrics"
-            service_id = f"demo_collector_{collector}"
-            insert(
-                db,
-                "task_collector",
-                id=f"demo_collect_{tech}_{collector}",
-                collector_id=service_id,
-                device_group=group,
-                point_group=points,
-                interval_ms=1000 if collector == "rt" else 5000,
-                enabled=0,
-                description=DESCRIPTION,
-            )
+            service_id = "demo_collector"
+            model = f"demo_{tech}_model"
+            task = f"demo_collect_{tech}-{model}"
+            if mode == "realtime":
+                from configuration_service.infrastructure.persistence.task_revision import snapshot
+
+                db.row_factory = sqlite3.Row
+                try:
+                    data = snapshot(db, model)
+                finally:
+                    db.row_factory = None
+                insert(
+                    db,
+                    "task_collector",
+                    id=task,
+                    collector_id=service_id,
+                    device_group=group,
+                    point_group=points,
+                    interval_ms=1000,
+                    enabled=0,
+                    description=DESCRIPTION,
+                    model_id=model,
+                    point_snapshot=data,
+                )
             insert(
                 db,
                 "task_delivery",
@@ -373,7 +375,8 @@ def populate(db: sqlite3.Connection) -> dict[str, int]:
                 data_level="business",
                 delivery_mode=mode,
                 policy="periodic" if collector == "rt" else None,
-                period_ms=1000 if collector == "rt" else None,
+                collector_task_id=task,
+                sampling_multiplier=1 if collector == "rt" else 5,
                 enabled=0,
                 description=DESCRIPTION,
             )

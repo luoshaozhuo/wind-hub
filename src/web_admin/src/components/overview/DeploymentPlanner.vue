@@ -38,9 +38,9 @@ const hostIp = ref('')
 const error = ref('')
 const editorOpen = ref(false)
 const draft = ref<DeploymentPlan>({ roles: [], links: [] })
-const focus = ref<PeerId>('collector-reliable')
+const focus = ref<PeerId>('collector')
 const issues = computed(() => validateDeployment(draft.value))
-const collector = computed(() => focus.value === 'collector-reliable')
+const collector = computed(() => focus.value === 'collector')
 const peerOptions = computed(() => [
   ...deploymentRoles.filter(([role]) => draft.value.roles.includes(role)),
   ...(['configuration', 'nats', 'kafka', 'redis', 'tdengine'] as const).map(

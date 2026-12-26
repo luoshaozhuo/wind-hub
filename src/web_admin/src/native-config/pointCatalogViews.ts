@@ -1,5 +1,5 @@
 import type { DraftRows } from '../domain/configDraftSchema'
-import { legacyPointCatalog, type PointCatalog } from '../domain/pointCatalog'
+import { observedPointCatalog, type PointCatalog } from '../domain/pointCatalog'
 import {
   configTables,
   graphDictionaryFields,
@@ -16,13 +16,13 @@ export type CatalogView = {
   source: 'current' | 'release' | 'observed' | 'unavailable'
 }
 
-export function compatibleCatalog(
+export function pointCatalogViews(
   rows: DraftRows,
   saved?: PointCatalog,
   current: GraphDictionaryData = {},
   release: GraphDictionaryData = {},
 ) {
-  const catalog = saved ?? legacyPointCatalog(rows)
+  const catalog = saved ?? observedPointCatalog(rows)
   const view = (
     key: GraphDictionaryTable,
     data = current[key],

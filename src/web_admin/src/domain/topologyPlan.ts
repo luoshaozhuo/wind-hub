@@ -14,7 +14,7 @@ export const editableLinks = planLinks.filter((link) => !link.fixed)
 
 export function topologyRole(unit: Unit, compose: Compose): string {
   const def = definitions(compose)[unit.hostname]
-  return def ? roleOf(unit.hostname, def) : unit.id === 'collector' ? 'collector-reliable' : unit.id
+  return def ? roleOf(unit.hostname, def) : unit.id === 'collector' ? 'collector' : unit.id
 }
 
 export function topologyInstances(role: PeerId, units: Unit[], compose: Compose) {

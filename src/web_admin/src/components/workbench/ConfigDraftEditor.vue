@@ -23,7 +23,7 @@ import { type CheckResult } from '../../domain/hostRegistration'
 import WorkbenchPanel from './WorkbenchPanel.vue'
 import {
   dataTypesForProtocol,
-  legacyPointCatalog,
+  observedPointCatalog,
   readPointAddress,
   validatePointEdit,
 } from '../../domain/pointCatalog'
@@ -186,7 +186,7 @@ const pointsInEditedTable = computed(
 const pointCatalog = computed(() => {
   const saved = getFarmDraft(props.farm)?.pointCatalog
   if (saved) return saved
-  const catalog = legacyPointCatalog(data.value)
+  const catalog = observedPointCatalog(data.value)
   if (props.farm && props.farm === props.base && !getFarmDraft(props.farm)) {
     catalog.units = Object.entries(store.units).map(([id, value]) => ({ id, label: value.name }))
   }

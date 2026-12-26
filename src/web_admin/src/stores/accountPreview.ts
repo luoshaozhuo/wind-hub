@@ -18,7 +18,7 @@ const demoUsers: AdminUser[] = [
   },
   { id: 'mock-viewer', name: '演示观察员', phone: '', email: '', role: '只读用户', enabled: false },
 ]
-const key = 'wind-hub:preview-account-v1'
+const key = 'wind-hub:preview-account'
 
 function initialState() {
   const defaults = {

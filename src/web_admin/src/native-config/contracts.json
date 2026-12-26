@@ -1,11 +1,11 @@
 [
   [
     "采集任务的设备分组不属于其服务风场",
-    "SELECT t.id FROM task_collector t\n            JOIN serv_collector c ON c.id=t.collector_id\n            WHERE NOT EXISTS (\n                SELECT 1 FROM inst_device d\n                WHERE d.farm_id=c.farm_id AND d.\"group\"=t.device_group\n            ) LIMIT 1"
+    "SELECT t.id FROM task_collector t\n            JOIN serv_collector c ON c.id=t.collector_id\n            WHERE NOT EXISTS (\n                SELECT 1 FROM dev_group_member d\n                WHERE d.farm_id=c.farm_id AND d.device_group=t.device_group\n            ) LIMIT 1"
   ],
   [
     "分发服务、采集服务、消息代理或设备分组不匹配",
-    "SELECT t.id FROM task_delivery t\n            JOIN serv_collector c ON c.id=t.collector_id\n            JOIN serv_sink s ON s.id=t.sink_service_id\n            WHERE s.farm_id<>c.farm_id OR s.broker_id<>c.broker_id\n               OR NOT EXISTS (\n                   SELECT 1 FROM inst_device d\n                   WHERE d.farm_id=s.farm_id AND d.\"group\"=t.device_group\n               )\n            LIMIT 1"
+    "SELECT t.id FROM task_delivery t\n            JOIN serv_collector c ON c.id=t.collector_id\n            JOIN serv_sink s ON s.id=t.sink_service_id\n            WHERE s.farm_id<>c.farm_id OR s.broker_id<>c.broker_id\n               OR NOT EXISTS (\n                   SELECT 1 FROM dev_group_member d\n                   WHERE d.farm_id=s.farm_id AND d.device_group=t.device_group\n               )\n            LIMIT 1"
   ],
   [
     "分发任务缺少对应设备分组的采集任务",
@@ -17,7 +17,7 @@
   ],
   [
     "分发模式与采集服务不一致",
-    "SELECT t.id FROM task_delivery t\n            JOIN serv_collector c ON c.id=t.collector_id\n            WHERE t.delivery_mode<>c.delivery_mode LIMIT 1"
+    "SELECT t.id FROM task_delivery t LEFT JOIN task_collector c ON c.id=t.collector_task_id AND c.collector_id=t.collector_id AND c.device_group=t.device_group WHERE c.id IS NULL LIMIT 1"
   ],
   [
     "网关任务的设备不属于该风场",

@@ -140,7 +140,7 @@ watch(
     try {
       const file = nativeDraft.value
       const options =
-        file?.version === '2.3.0' || file?.version === '2.4.0' || file?.version === '2.5.0'
+        file?.version === 'wind-hub'
           ? await evaluationOptions(file, props.farm)
           : undefined
       if (controller.signal.aborted) return
