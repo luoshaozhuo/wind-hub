@@ -122,7 +122,11 @@ def cases(
             },
             "settle_seconds": 120,
             "storage_time_tolerance_seconds": 0.02,
-            "recovery": {"fault_seconds": 5, "settle_seconds": 180},
+            "recovery": {
+                "fault_seconds": 5,
+                "settle_seconds": 180,
+                "minimum_storage_fraction": 1.0,
+            },
         }
     if profile in {"data", "control"}:
         return {"segments": {tc: {"protocols": variants} for tc in DATA_SEGMENTS}}

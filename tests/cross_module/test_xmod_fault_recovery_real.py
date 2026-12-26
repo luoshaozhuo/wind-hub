@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import time
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -36,6 +37,16 @@ pytestmark = [
     pytest.mark.docker,
     pytest.mark.slow,
 ]
+
+
+@pytest.fixture
+def int_manifest(request: pytest.FixtureRequest) -> Iterator[dict[str, Any]]:
+    """故障用例独立部署，避免上一轮 NATS 中断的未决责任污染下一轮基线。"""
+    from tests.cross_module.conftest import validate_int
+    from tests.support.qualification_inputs import inputs
+
+    with inputs("int", request.path.stem) as manifest:
+        yield validate_int(manifest)
 
 
 def _storage_time_tolerance(segment: dict[str, Any]) -> float:
