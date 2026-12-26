@@ -103,6 +103,11 @@ def test_seed_must_be_integer(make_weather_config) -> None:
 
 def test_writable_inputs_cover_five_kinds_and_unknown_is_empty() -> None:
     assert set(writable_inputs("wtg")) == {
+        "start_pulse",
+        "stop_pulse",
+        "inertia_target",
+        "inertia_mode",
+        "reactive_blocked",
         "maintenance_mode",
         "test_mode",
         "remote_control_enabled",
@@ -134,7 +139,10 @@ def test_validate_weather_input_scales_and_rejects_out_of_range() -> None:
         validate_weather_input(3.0, spec)
 
 
-@pytest.mark.parametrize("name", ["maintenance_mode", "test_mode", "remote_control_enabled"])
+@pytest.mark.parametrize(
+    "name",
+    ["maintenance_mode", "test_mode", "remote_control_enabled", "inertia_mode", "reactive_blocked"],
+)
 def test_binary_turbine_controls_reject_nonbinary_values(name: str) -> None:
     spec = writable_inputs("wtg")[name]
     assert validate_input(0, spec) == 0 and validate_input(1, spec) == 1

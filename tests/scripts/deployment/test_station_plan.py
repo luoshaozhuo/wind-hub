@@ -85,6 +85,16 @@ def test_isolated_bundle(count: int, tmp_path: Path) -> None:
         with closing(sqlite3.connect(folder / "configuration.sqlite3")) as db:
             assert not db.execute("PRAGMA foreign_key_check").fetchall()
             assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+            tasks = db.execute(
+                "SELECT id FROM task_collector WHERE enabled AND NOT retired"
+            ).fetchall()
+            for (task,) in tasks:
+                assert db.execute(
+                    "SELECT data_level,sampling_multiplier FROM task_delivery "
+                    "WHERE collector_task_id=? AND sink_id='history_kafka' "
+                    "AND enabled AND NOT retired AND delivery_mode='reliable' ORDER BY data_level",
+                    (task,),
+                ).fetchall() == [("business", 1), ("protocol", 1)]
             assert db.execute(
                 "select count(*) from task_gateway where enabled and gateway_id='gateway-g2'"
             ).fetchone() == (count + 7,)
@@ -93,6 +103,9 @@ def test_isolated_bundle(count: int, tmp_path: Path) -> None:
             ).fetchone() == ((count + 1 if mode == "dcems" else 0),)
         assert (folder / "data.json").exists() == (mode == "dcems")
     vendor = json.loads((output / "candidate/dcems/data.json").read_text())
+    config = {r["varPath"]: r["val"] for r in vendor["emsConfig"]}
+    assert int(config["iWTUnits"]) == count
+    assert int(config["fWFContractCapacity"]) == count * 2000
     assert len(vendor["devices"]) == count + 1
     assert len(vendor["edgeaddrset"]) == 63
     for item in vendor["emsConfig"]:

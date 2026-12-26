@@ -395,6 +395,15 @@ def _tasks(db: sqlite3.Connection) -> None:
                 description="场站" + sink,
                 **options,
             )
+        # 在线评价主题不进入历史库，保留协议级记录并单独归档业务级样本。
+        _copy(
+            db,
+            "task_delivery",
+            task + "-history",
+            id=task + "-business-history",
+            data_level="business",
+            description="场站业务历史",
+        )
     for device in SOURCES:
         model = source_group(device)
         task = "station-" + model
@@ -406,7 +415,7 @@ def _tasks(db: sqlite3.Connection) -> None:
             model_id=model,
             point_snapshot=snapshot(db, model),
         )
-        for suffix in ("-redis", "-history"):
+        for suffix in ("-redis", "-history", "-business-history"):
             _copy(
                 db,
                 "task_delivery",
@@ -721,6 +730,8 @@ def _vendor(root: Path, count: int, *, simulate_remote: bool) -> Json:
             row["unit"] = "kVar"
     # 外部调度从电网读，启动时调节退出。经许可后才能单独投入。
     values = {
+        "iWTUnits": str(count),
+        "fWFContractCapacity": str(sum(d["capacity"] for d in wiring["devices"][1:])),
         "dispatchTypeAct": "1",
         "dispatchTypeReAct": "1",
         "emsActPowerEnable": "false",
