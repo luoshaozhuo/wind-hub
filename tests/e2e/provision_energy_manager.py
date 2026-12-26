@@ -358,6 +358,9 @@ def provision(source: Path, output: Path, plan: dict[str, Any]) -> None:
             db.execute("PRAGMA foreign_keys=ON")
             with db:
                 _install(db, plan)
+                from tests.support.simulation_tasks import publish_simulation
+
+                publish_simulation(db)
     except BaseException:
         output.unlink(missing_ok=True)
         raise

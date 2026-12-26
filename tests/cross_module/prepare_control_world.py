@@ -176,11 +176,12 @@ def supply_control_world(db: sqlite3.Connection, *, gateway_ip: str = "192.168.4
         ("WTG_ADS_SIM", "wtg_ads_twin", "ads", 48898),
     ):
         db.execute(
-            'INSERT INTO inst_device (id,name,model_id,farm_id,"group",protocol,ip,port,'
-            "enabled,description) VALUES (?,?,?,'simulation','simulation',?,?,?,1,"
+            "INSERT INTO inst_device (id,name,model_id,farm_id,protocol,ip,port,"
+            "enabled,description) VALUES (?,?,?,'simulation',?,?,?,1,"
             "'INT test supply physical PLC twin')",
             (dev_id, dev_id, model_id, proto, gateway_ip, port),
         )
+        db.execute("INSERT INTO dev_group_member VALUES ('simulation','simulation',?)", (dev_id,))
     db.execute("INSERT INTO inst_dev_ext_iec104 (device_id) VALUES ('WTG_I104_SIM')")
     db.execute(
         "INSERT INTO inst_dev_ext_ads (device_id,target_net_id,twincat_version) "

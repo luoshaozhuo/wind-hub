@@ -63,7 +63,7 @@ def _database(
     cmd = _get(db, "task_commander", "device_id", "WTG_SIM01")
     target = _get(db, "inst_sink", "id", "gateway_view")
     target_ext = _get(db, "inst_sink_ext_gateway", "sink_id", "gateway_view")
-    delivery = _get(db, "task_delivery", "id", "gateway_meter_sim")
+    delivery = _get(db, "task_delivery", "id", "gateway_meter_sim-wtg_sim_physical")
     base = _get(db, "task_data_generator", "id", "data-generator-sim:wind-plant-physical")
     baseline = _object(base["scenario"])
     parameters = _object(base["model_parameters"])
@@ -107,14 +107,6 @@ def _database(
         scenario["description"] += " (steady 10 m/s)"
 
     # 实时和可靠链按同一物理周期取样，不用抽稀后的样本作持久化分母。
-    for collector in ("collector", "collector"):
-        changed = db.execute(
-            "UPDATE task_collector SET interval_ms=? WHERE collector_id=? AND enabled=1 "
-            "AND device_group='simulation' AND point_group='all'",
-            (round(scenario["source"]["interval_seconds"] * 1000), collector),
-        )
-        if changed.rowcount != 1:
-            raise ValueError("control supply requires a unique simulation collector task")
     # The old G1 15021 listener must not race the new DCEMS first turbine.
     # UNIQUE(gateway_id,listen_host,listen_port) 不受 enabled 影响：旧行改绑
     # 空闲端口让出 15021 槽位，同时保留行本身以免孤儿化 sink 扩展引用。
@@ -134,6 +126,9 @@ def _database(
             description="Separate E2E physical wind turbine instance",
         )
         _add(db, "inst_device", row)
+        db.execute(
+            "INSERT INTO dev_group_member VALUES ('simulation','simulation',?)", (device_id,)
+        )
 
         ext = dict(device_ext)
         ext["device_id"] = device_id
@@ -356,6 +351,9 @@ def create(
             db.execute("BEGIN IMMEDIATE")
             try:
                 _database(db, reactive_unit=reactive_unit, steady_wind=steady_wind)
+                from tests.support.simulation_tasks import publish_simulation
+
+                publish_simulation(db, interval=100)
                 if db.execute("PRAGMA foreign_key_check").fetchall():
                     raise ValueError("test control configuration has FK violations")
                 db.commit()

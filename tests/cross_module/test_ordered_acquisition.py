@@ -304,3 +304,26 @@ def test_generator_group_without_active_collector(config: Path) -> None:
     runtime = reader.get_runtime_config(pb.SERVICE_DATA_GENERATOR, "data-generator")
     device = next(d for d in runtime.data_generator.devices if d.device_id == "WTG_SIM01")
     assert device.group == "simulation"
+
+
+def test_disabled_collector_preserves_one_stop_per_device(config: Path) -> None:
+    """两个停用定义不得让设备消失或下发两次 STOP。"""
+    with closing(sqlite3.connect(config)) as db:
+        db.row_factory = sqlite3.Row
+        db.execute("UPDATE task_collector SET enabled=0 WHERE model_id='wtg_sim_physical'")
+        task = dict(
+            db.execute("SELECT * FROM task_collector WHERE model_id='wtg_sim_physical'").fetchone()
+        )
+        task["id"] = "inactive-copy"
+        db.execute(
+            f"INSERT INTO task_collector VALUES ({','.join('?' for _ in task)})",
+            tuple(task.values()),
+        )
+        db.commit()
+    runtime = ConfigurationReader(config).get_runtime_config(pb.SERVICE_COLLECTOR, "collector")
+    states = [
+        d.desired_state
+        for d in collector_plan(runtime).devices
+        if str(d.device.device_id) == "WTG_SIM01"
+    ]
+    assert states == ["STOP"]

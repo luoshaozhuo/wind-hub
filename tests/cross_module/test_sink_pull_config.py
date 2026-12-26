@@ -18,7 +18,7 @@ def test_history_delivery_uses_bounded_seed_settings(tmp_path, monkeypatch):
     config = ConfigurationReader(seed).get_runtime_config(pb.SERVICE_SINK, "sink-main")
     source = ConfigSource(config_hash=config.config_hash, config=config)
     worker = SinkDataWorker(source, "reliable")
-    settings = worker._reliable["power_history_sim"]._reliable
+    settings = worker._reliable["power_history_sim-wtg_sim_physical"]._reliable
     assert settings["pull_max_messages"] == 1024
     assert settings["pull_max_bytes"] == 16 * 1024 * 1024
     assert settings["pull_max_wait_ms"] == 100

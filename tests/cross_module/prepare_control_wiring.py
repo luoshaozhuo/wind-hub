@@ -203,14 +203,17 @@ def _clone_modbus_interface(
     )
     existing = db.execute(
         'SELECT id,name,model_id,farm_id,"group",protocol,ip,port,enabled '
-        "FROM inst_device WHERE id=?",
+        "FROM inst_device_view WHERE id=?",
         (interface_id,),
     ).fetchone()
     if existing is None:
         db.execute(
-            'INSERT INTO inst_device(id,name,model_id,farm_id,"group",protocol,ip,port,'
-            "enabled,description) VALUES (?,?,?,?,?,?,?,?,?,?)",
-            (*expected, "isolated DCEMS Modbus interface (not a simulated PLC)"),
+            "INSERT INTO inst_device(id,name,model_id,farm_id,protocol,ip,port,"
+            "enabled,description) VALUES (?,?,?,?,?,?,?,?,?)",
+            (*expected[:4], *expected[5:], "isolated DCEMS Modbus interface (not a simulated PLC)"),
+        )
+        db.execute(
+            "INSERT INTO dev_group_member VALUES (?,?,?)", (source["farm_id"], group, interface_id)
         )
     elif tuple(existing) != expected:
         raise ValueError(f"conflicting DCEMS G1 interface device: {interface_id}")
@@ -256,7 +259,7 @@ def _clone_feedback_delivery(
     gateway_task_id: str,
 ) -> None:
     """通过真实 Sink→G1 路径向对应 DCEMS 接口写入测量值，禁止直接注入。"""
-    template = _row(db, "SELECT * FROM task_delivery WHERE id='gateway_meter_sim'")
+    template = _row(db, "SELECT * FROM task_delivery WHERE id='gateway_meter_sim-wtg_sim_physical'")
     target = _row(db, "SELECT * FROM inst_sink WHERE id=?", template["sink_id"])
     if (
         target["target_type"] != "gateway"
@@ -264,7 +267,7 @@ def _clone_feedback_delivery(
         or template["delivery_mode"] != "realtime"
     ):
         raise ValueError("DCEMS feedback requires an enabled realtime Gateway Delivery")
-    physical = _row(db, 'SELECT "group" FROM inst_device WHERE id=?', device_id)
+    physical = _row(db, 'SELECT "group" FROM inst_device_view WHERE id=?', device_id)
     if physical["group"] != template["device_group"]:
         raise ValueError("DCEMS feedback source lies outside template Collector group")
     if source_point in {"active_power_setpoint", "sim_active_power_setpoint__wtg_sim"}:
@@ -340,18 +343,21 @@ def _clone_feedback_delivery(
         db.execute(
             "INSERT INTO task_delivery "
             "(id,sink_service_id,collector_id,device_group,point_group,sink_id,"
-            "data_level,delivery_mode,policy,period_ms,absolute_threshold,"
+            "data_level,delivery_mode,policy,heartbeat_ms,sampling_multiplier,absolute_threshold,"
             "relative_threshold,max_age_ms,retry_base_ms,retry_max_ms,"
-            "dead_letter_subject,target_mappings,enabled,description) "
+            "dead_letter_subject,target_mappings,enabled,description,collector_task_id) "
             "SELECT ?,sink_service_id,collector_id,device_group,point_group,?,"
-            "data_level,delivery_mode,policy,period_ms,absolute_threshold,"
+            "data_level,delivery_mode,policy,heartbeat_ms,sampling_multiplier,absolute_threshold,"
             "relative_threshold,max_age_ms,retry_base_ms,retry_max_ms,"
-            "dead_letter_subject,?,enabled,? FROM task_delivery WHERE id=?",
+            "dead_letter_subject,?,enabled,?,(SELECT t.id FROM task_collector t JOIN "
+            "inst_device d ON t.model_id=d.model_id WHERE d.id=? AND t.enabled AND NOT "
+            "t.retired AND collector_id='collector') FROM task_delivery WHERE id=?",
             (
                 task_id,
                 sink_id,
                 mapping,
                 f"isolated DCEMS {protocol} true measurement",
+                device_id,
                 template["id"],
             ),
         )
@@ -474,15 +480,30 @@ def provision(
                 _G1_TEMPLATE,
             ),
         )
-    base_meter = _row(db, "SELECT target_mappings FROM task_delivery WHERE id='gateway_meter_sim'")
+    base_meter = _row(
+        db,
+        "SELECT target_mappings FROM task_delivery WHERE id='gateway_meter_sim-wtg_sim_physical'",
+    )
     mappings = json.loads(base_meter["target_mappings"])
     mapped = [mapping for mapping in mappings if mapping["variable_id"] in known]
     if not any(mapping["variable_id"] == "emsPowAct" for mapping in mapped):
         raise ValueError("DCEMS G1 source power measurement mapping is missing")
     if mappings != mapped:
+        route = dict(
+            _row(
+                db,
+                "SELECT * FROM task_delivery WHERE id='gateway_meter_sim-wtg_sim_physical' "
+                "AND enabled=1",
+            )
+        )
+        db.execute("UPDATE task_delivery SET enabled=0,retired=1 WHERE id=?", (route["id"],))
+        route.update(
+            id="gateway_meter_int",
+            target_mappings=json.dumps(mapped, separators=(",", ":"), sort_keys=True),
+        )
         db.execute(
-            "UPDATE task_delivery SET target_mappings=? WHERE id='gateway_meter_sim'",
-            (json.dumps(mapped, separators=(",", ":"), sort_keys=True),),
+            f"INSERT INTO task_delivery VALUES ({','.join('?' for _ in route)})",
+            tuple(route.values()),
         )
     for protocol, device_id, g2_task, port, scenario in _G2:
         if _protocol(db, device_id) != protocol:

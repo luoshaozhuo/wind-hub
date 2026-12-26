@@ -425,7 +425,10 @@ def test_14_one_unsafe_role_does_not_block_the_other_role() -> None:
         kafka.target_parameters.append(field(column, value))
     source.config.sink.deliveries[1].delivery_mode = "reliable"
     source.config.sink.deliveries[1].sink_id = "kafka-main"
-    del source.config.sink.deliveries[1].delivery_parameters[:]
+    parameters = source.config.sink.deliveries[1].delivery_parameters
+    for item in list(parameters):
+        if item.column not in {"sampling_multiplier", "source_interval_ms"}:
+            parameters.remove(item)
     runtime = SinkRuntime(source)
     runtime._mark_unsafe("realtime")
     # reliable 角色仍可正常预约真实端点归属。

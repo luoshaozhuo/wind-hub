@@ -81,15 +81,12 @@ def config_endpoint(tmp_path: Path):
     # 独立身份避免与本机既有停机实例冲突，保留真实 Docker 归属检查。
     service_id = f"collector-{uuid4().hex}"
     with closing(sqlite3.connect(database)) as db, db:
-        for table, column in (
-            ("serv_collector", "id"),
-            ("task_collector", "collector_id"),
-            ("task_delivery", "collector_id"),
-        ):
-            db.execute(
-                f"UPDATE {table} SET {column}=? WHERE {column}='collector'",
-                (service_id,),
-            )
+        db.row_factory = sqlite3.Row
+        row = dict(db.execute("SELECT * FROM serv_collector WHERE id='collector'").fetchone())
+        row.update(id=service_id, name=service_id, hostname=service_id)
+        db.execute(
+            f"INSERT INTO serv_collector VALUES ({','.join('?' for _ in row)})", tuple(row.values())
+        )
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
     service = _ConfigService(database)
     try:

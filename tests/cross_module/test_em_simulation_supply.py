@@ -54,8 +54,6 @@ def test_simulated_wtg_permissions_follow_measured_state(tmp_path: Path) -> None
     gateway = build_gateway_runtime(read(pb.SERVICE_GATEWAY, "gateway-g2"))
     targets = {(m.device_id, m.point_id): m.target for m in scenario.mappings}
     sink = CurrentSinkRealtime(read(pb.SERVICE_SINK, "sink-main"))
-    delivery = sink._engines["ems_power_sim"]
-    assert delivery._level == "business"
     for kind, service in (
         (pb.SERVICE_COMMANDER, "commander-main"),
         (pb.SERVICE_COLLECTOR, "collector"),
@@ -72,7 +70,12 @@ def test_simulated_wtg_permissions_follow_measured_state(tmp_path: Path) -> None
                 continue
             prefix, farm, collector, source, point = binding.redis_key.split(":")
             assert (prefix, farm, collector) == ("windhub", em.dto.farm_id, "collector")
-            assert delivery.accepts(source, point)
+            (delivery,) = [
+                engine
+                for name, engine in sink._engines.items()
+                if name.startswith("ems_power_sim-") and engine.accepts(source, point)
+            ]
+            assert delivery._level == "business"
             target = targets[source, point]
             server = gateway.servers[target.gateway_id]
             (register,) = [r for r in server.registers if r.point_id == target.variable_id]

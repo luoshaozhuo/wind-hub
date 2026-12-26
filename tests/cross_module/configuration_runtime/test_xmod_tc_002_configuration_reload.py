@@ -165,15 +165,24 @@ async def test_configuration_mutation_activates_only_after_explicit_reload(
         # The mutation is persisted, but the running business resource must
         # stay untouched until an explicit reload.
         assert manager.current.source.config_hash == initial.config_hash
-        assert manager.current.resource.devices[0].desired_state == "START"
+        assert (
+            next(d.desired_state for d in manager.current.resource.devices if d.task_id == task_id)
+            == "START"
+        )
         assert applied == [] and closed == []
 
         outcome = await manager.reload()
         assert outcome.result == "APPLIED"
         assert outcome.config_hash == disabled.config_hash
-        assert manager.current.resource.devices[0].desired_state == "STOP"
+        assert (
+            next(d.desired_state for d in manager.current.resource.devices if d.task_id == task_id)
+            == "STOP"
+        )
         assert manager.current.source.config_hash == disabled.config_hash
-        assert len(applied) == 1 and applied[0].devices[0].desired_state == "STOP"
+        assert (
+            len(applied) == 1
+            and next(d.desired_state for d in applied[0].devices if d.task_id == task_id) == "STOP"
+        )
         assert closed == [initial_plan]
 
         unchanged = await manager.reload()
@@ -205,7 +214,10 @@ async def test_configuration_mutation_activates_only_after_explicit_reload(
         round_trip = await manager.reload()
         assert round_trip.result == "APPLIED"
         assert round_trip.config_hash == restored.config_hash
-        assert manager.current.resource.devices[0].desired_state == "START"
+        assert (
+            next(d.desired_state for d in manager.current.resource.devices if d.task_id == task_id)
+            == "START"
+        )
 
         # 恢复含 STOP 的数据库时，在线资源和代次不得随数据库一同切换。
         running = manager.current.resource
@@ -214,13 +226,19 @@ async def test_configuration_mutation_activates_only_after_explicit_reload(
         assert result.restored
         assert (await fetch()).config_hash == disabled.config_hash
         assert manager.current.resource is running
-        assert manager.current.resource.devices[0].desired_state == "START"
+        assert (
+            next(d.desired_state for d in manager.current.resource.devices if d.task_id == task_id)
+            == "START"
+        )
         assert manager.current.source.config_hash == restored.config_hash
         assert (len(applied), len(closed)) == changes
         reload_result = await manager.reload()
         assert reload_result.result == "APPLIED"
         assert reload_result.config_hash == disabled.config_hash
-        assert manager.current.resource.devices[0].desired_state == "STOP"
+        assert (
+            next(d.desired_state for d in manager.current.resource.devices if d.task_id == task_id)
+            == "STOP"
+        )
         assert closed[-1] is running
     finally:
         channel.close()
@@ -261,7 +279,7 @@ async def test_restart_required_error_maps_to_restart_outcome(
                         action=config.MUTATION_SET_ENABLED,
                         key=config.ResourceKey(
                             type=config.RESOURCE_TASK_COLLECTOR,
-                            key_fields=[_field("id", "collector-sim:simulation_all")],
+                            key_fields=[_field("id", "collector:simulation_all-wtg_sim_physical")],
                         ),
                         record=config.ResourceRecord(
                             type=config.RESOURCE_TASK_COLLECTOR,
