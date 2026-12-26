@@ -21,6 +21,48 @@ _TWINS = {"ads": "WTG_ADS_SIM", "iec104": "WTG_I104_SIM"}
 _MANAGER = "energy-manager-main"
 
 
+def _work_modes(db: sqlite3.Connection) -> None:
+    """三种原生协议均从风机运行状态生成 G1 工作模式，保留历史点表。"""
+    from tests.support.simulation_tasks import publish_simulation
+
+    point = "dcems_work_mode"
+    db.execute(
+        "INSERT INTO pt_business_point VALUES (?, 'int32','none','DCEMS 工作模式')", (point,)
+    )
+    db.execute("INSERT INTO meta_protocol_datatype VALUES ('ads','int32',4,'DINT')")
+    tables = (
+        ("modbus", "wtg_sim", "modbus_wtg_sim"),
+        ("ads", "int_ads_twin", "int_ads_twin"),
+        ("iec104", "int_i104_twin", "int_i104_twin"),
+    )
+    for protocol, group, _ in tables:
+        db.execute(
+            """INSERT INTO pt_point VALUES (?,?,?,'int32',?,'none',1,0,'DCEMS 工作模式')""",
+            (point, group, protocol, point),
+        )
+        db.execute("INSERT INTO pt_point_group VALUES (?,?,'all')", (point, group))
+    db.execute("INSERT INTO pt_point_ext_modbus VALUES (?,'wtg_sim','input',60,2,1)", (point,))
+    db.execute("INSERT INTO pt_point_ext_ads VALUES (?,'int_ads_twin',?,NULL,NULL)", (point, point))
+    db.execute(
+        """INSERT INTO pt_point_ext_iec104 VALUES
+               (?,'int_i104_twin',1,1020,'M_ME_NB_1',NULL,NULL)""",
+        (point,),
+    )
+    for _, group, table in tables:
+        db.execute("INSERT INTO pt_member VALUES (?,?,?)", (table, point, group))
+    (raw,) = db.execute(
+        "SELECT scenario FROM task_data_generator WHERE id=?", (_PHYSICAL,)
+    ).fetchone()
+    scenario = json.loads(raw)
+    for dev in scenario["devices"]:
+        if dev["device_id"] in {"WTG_SIM01", *_TWINS.values()}:
+            dev["points"].append({"point_id": point, "variable_id": point})
+    db.execute(
+        "UPDATE task_data_generator SET scenario=? WHERE id=?", (json.dumps(scenario), _PHYSICAL)
+    )
+    publish_simulation(db, work_mode=True)
+
+
 def _frequency_modes(db: sqlite3.Connection, internal: str) -> None:
     """隔离仿真使用显式试验参数。未选择扰动时沿用外部绝对功率目标。"""
     if internal:
@@ -102,6 +144,7 @@ def prepare(output: Path, *, manager: bool, internal: str = "") -> None:
         if len(check_listeners(db, "gateway-g2", ["192.168.40.10"])) != 7:
             raise ValueError("invalid G2 supply")
         if not manager:
+            _work_modes(db)
             catalog = vendor_data(vendor, count=3)
             check_listeners(db, "gateway-g1", ["192.168.50.10"])
             inventory = []

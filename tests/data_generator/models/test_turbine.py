@@ -230,3 +230,25 @@ def test_rotor_buffers_curtailment_below_rated_speed(make_params, make_weather):
     assert low.omega > 0.96 * rated
     assert 0 < low.torque < high.torque
     assert low.last_power != 400000
+
+
+@pytest.mark.parametrize(
+    ("fault", "maintenance", "online", "running", "power", "expected"),
+    [
+        (False, False, True, True, 1.0, 32),
+        (False, False, True, True, 0.0, 4),
+        (False, False, True, False, 20.0, 2),
+        (False, False, False, True, 1.0, 2),
+        (False, True, True, True, 1.0, 64),
+        (True, True, True, True, 1.0, 96),
+    ],
+)
+def test_dcems_mode_follows_measured_state(fault, maintenance, online, running, power, expected):
+    from data_generator.application.output_mapping import dcems_work_mode
+
+    assert (
+        dcems_work_mode(
+            fault=fault, maintenance=maintenance, online=online, running=running, power=power
+        )
+        == expected
+    )
