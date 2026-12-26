@@ -55,7 +55,7 @@ def _insert(
 
 def _levels(db: sqlite3.Connection) -> None:
     """每个真实可靠 Delivery 有独立 Durable；原 PROTOCOL 任务保持不变。"""
-    source = _row(db, "SELECT * FROM task_delivery WHERE id='power_history_sim'")
+    source = _row(db, "SELECT * FROM task_delivery WHERE id='power_history_sim-wtg_sim_physical'")
     if (
         source["delivery_mode"] != "reliable"
         or source["data_level"] != "protocol"
@@ -75,8 +75,8 @@ def _levels(db: sqlite3.Connection) -> None:
             db.execute(
                 "SELECT COUNT(*) FROM task_delivery "
                 "WHERE delivery_mode='reliable' AND enabled=1 "
-                "AND data_level=? AND sink_id='history_kafka' AND device_group=?",
-                (level, _GROUP),
+                "AND data_level=? AND sink_id='history_kafka' AND collector_task_id=?",
+                (level, source["collector_task_id"]),
             ).fetchone()[0]
             != 1
         ):
@@ -219,7 +219,6 @@ def _fleet(db: sqlite3.Connection, count: int) -> None:
                 "name",
                 "model_id",
                 "farm_id",
-                "group",
                 "protocol",
                 "ip",
                 "port",
@@ -231,7 +230,6 @@ def _fleet(db: sqlite3.Connection, count: int) -> None:
                 f"Capacity WTG {index:03d}",
                 _MODEL,
                 _FARM,
-                _GROUP,
                 "modbus",
                 _GATEWAY_HOST,
                 port,
@@ -239,6 +237,7 @@ def _fleet(db: sqlite3.Connection, count: int) -> None:
                 "Isolated test supply",
             ),
         )
+        db.execute("INSERT INTO dev_group_member VALUES (?,?,?)", (_FARM, _GROUP, device_id))
         _insert(
             db,
             "inst_dev_ext_modbus",
@@ -296,7 +295,7 @@ def _fleet(db: sqlite3.Connection, count: int) -> None:
     )
     # Only the capacity source is used for the DCEMS power readback. Do not
     # substitute a value in DCEMS or fake physical feedback.
-    mapping = _row(db, "SELECT target_mappings FROM task_delivery WHERE id='gateway_meter_sim'")
+    mapping = _row(db, "SELECT * FROM task_delivery WHERE id='gateway_meter_sim-wtg_sim_physical'")
     targets = json.loads(str(mapping["target_mappings"]))
     if not isinstance(targets, list):
         raise ValueError("G1 mapping must contain a JSON list")
@@ -305,17 +304,17 @@ def _fleet(db: sqlite3.Connection, count: int) -> None:
             target["source_device_id"] = "WTG_CAP001"
             target["source_point_id"] = "cap_sensor_001"
             target["conversion"] = "w_to_kw"
-    db.execute(
-        "UPDATE task_delivery SET target_mappings=? WHERE id='gateway_meter_sim'",
-        (json.dumps(targets, separators=(",", ":")),),
+    from tests.support.simulation_tasks import publish_simulation
+
+    publish_simulation(db, interval=100, only_model=_MODEL)
+    db.execute("UPDATE task_delivery SET enabled=0,retired=1 WHERE id=?", (mapping["id"],))
+    route = dict(mapping)
+    route.update(
+        id="gateway_meter_capacity",
+        collector_task_id=f"simulation:{_MODEL}",
+        target_mappings=json.dumps(targets, separators=(",", ":")),
     )
-    # Higher fanout is explicitly test-only. Production limits stay untouched.
-    db.execute(
-        "UPDATE task_collector SET interval_ms=100 "
-        "WHERE collector_id IN ('collector','collector') "
-        "AND device_group=?",
-        (_GROUP,),
-    )
+    _insert(db, "task_delivery", tuple(route), tuple(route.values()))
     db.execute(
         "UPDATE serv_data_generator SET "
         "output_max_inflight=64, max_points_per_batch=1000 "
@@ -324,7 +323,7 @@ def _fleet(db: sqlite3.Connection, count: int) -> None:
     db.execute(
         "UPDATE serv_collector SET max_samples_per_batch=1000, "
         "max_batch_bytes=MAX(max_batch_bytes, 1048576), max_workers=64 "
-        "WHERE id IN ('collector','collector')"
+        "WHERE id='collector'"
     )
     db.execute("UPDATE serv_gateway SET max_active_rpcs=256 WHERE id='gateway-g2'")
     if (

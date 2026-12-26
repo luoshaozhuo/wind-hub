@@ -15,63 +15,55 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any
 
+from configuration_service.infrastructure.persistence.task_revision import validate_bindings
+from contracts.acquisition_frame import subject
+
 _DEVICE = "WTG_I104_SIM"
-_HISTORY_TASK = "int_i104_reliable"
 _HISTORY_ROUTE = "int_i104_history"
 
 
-def augment_history_supply(database: sqlite3.Connection) -> tuple[str, str]:
-    """Add a second, independent Collector owner for the existing IEC104 group."""
+def augment_history_supply(database: sqlite3.Connection) -> tuple[str, str, str]:
+    """复用唯一采集任务，只为缺少协议历史分发的独立 IEC104 设备增加出口。"""
+    validate_bindings(database)
     rows = database.execute(
-        'SELECT farm_id, "group" FROM inst_device WHERE id=? AND protocol=? AND enabled=1',
-        (_DEVICE, "iec104"),
+        """
+        SELECT d.farm_id,c.id,t.id,t.device_group FROM inst_device d
+        JOIN dev_group_member g ON d.id=g.device_id AND d.farm_id=g.farm_id
+        JOIN serv_collector c ON c.farm_id=d.farm_id
+        JOIN task_collector t ON t.model_id=d.model_id AND t.device_group=g.device_group
+            AND t.collector_id=c.id
+        WHERE d.id=? AND d.protocol='iec104' AND d.enabled AND c.enabled
+            AND t.enabled AND NOT t.retired AND t.point_group='all'
+        """,
+        (_DEVICE,),
     ).fetchall()
-    if len(rows) != 1 or rows[0][1] != "simulation-listen":
-        raise ValueError("expected one enabled IEC104 realtime device in simulation-listen")
-    farm_id, group = rows[0]
-    tasks = database.execute(
-        "SELECT collector_id, interval_ms FROM task_collector "
-        "WHERE collector_id='collector' AND point_group='all' AND enabled=1 "
-        "ORDER BY id LIMIT 1"
-    ).fetchall()
-    if not tasks:
-        raise ValueError("no enabled complete-point reliable Collector task to clone")
-    collector_id, interval_ms = tasks[0]
+    if len(rows) != 1:
+        raise ValueError("expected one IEC104 acquisition owner")
+    farm, collector, task, group = rows[0]
     routes = database.execute(
-        "SELECT id FROM task_delivery WHERE collector_id=? AND delivery_mode='reliable' "
-        "AND enabled=1 ORDER BY id LIMIT 1",
-        (collector_id,),
-    ).fetchall()
-    if not routes:
+        """SELECT * FROM task_delivery WHERE collector_id=?
+        AND delivery_mode='reliable' AND data_level='protocol' AND point_group='all'
+        AND device_group=? AND enabled AND NOT retired ORDER BY id""",
+        (collector, group),
+    )
+    names = [field[0] for field in routes.description]
+    templates = [dict(zip(names, r, strict=True)) for r in routes]
+    if not templates:
         raise ValueError("no enabled reliable Sink history route to clone")
-    if (
-        database.execute("SELECT 1 FROM task_collector WHERE id=?", (_HISTORY_TASK,)).fetchone()
-        or database.execute("SELECT 1 FROM task_delivery WHERE id=?", (_HISTORY_ROUTE,)).fetchone()
-    ):
+    if any(t["collector_task_id"] == task for t in templates):
         raise ValueError("IEC104 history supply already provisioned")
+    route = templates[0]
+    route.update(id=_HISTORY_ROUTE, collector_task_id=task)
     database.execute(
-        "INSERT INTO task_collector "
-        "(id, collector_id, device_group, point_group, interval_ms, enabled, description) "
-        "VALUES (?, ?, ?, 'all', ?, 1, 'Isolated IEC104 reliable GI history')",
-        (_HISTORY_TASK, collector_id, group, interval_ms),
+        f"INSERT INTO task_delivery VALUES ({','.join('?' for _ in route)})", tuple(route.values())
     )
-    database.execute(
-        "INSERT INTO task_delivery "
-        "(id, sink_service_id, collector_id, device_group, point_group, sink_id, "
-        "data_level, delivery_mode, policy, period_ms, absolute_threshold, "
-        "relative_threshold, max_age_ms, retry_base_ms, retry_max_ms, "
-        "dead_letter_subject, target_mappings, enabled, description) "
-        "SELECT ?, sink_service_id, ?, ?, 'all', sink_id, data_level, delivery_mode, "
-        "policy, period_ms, absolute_threshold, relative_threshold, max_age_ms, "
-        "retry_base_ms, retry_max_ms, dead_letter_subject, target_mappings, 1, "
-        "'Isolated IEC104 reliable history outlet' "
-        "FROM task_delivery WHERE id=?",
-        (_HISTORY_ROUTE, collector_id, group, routes[0][0]),
-    )
-    return str(farm_id), str(collector_id)
+    validate_bindings(database)
+    return farm, collector, task
 
 
-def rewrite_draft(draft: dict[str, Any], farm_id: str, collector_id: str) -> dict[str, Any]:
+def rewrite_draft(
+    draft: dict[str, Any], farm_id: str, collector_id: str, task_id: str
+) -> dict[str, Any]:
     if draft.get("isolated") is not True:
         raise ValueError("only isolated INT manifests may be prepared")
     result = json.loads(json.dumps(draft))
@@ -79,7 +71,7 @@ def rewrite_draft(draft: dict[str, Any], farm_id: str, collector_id: str) -> dic
         variant = result["segments"][tc]["protocols"]["iec104"]
         if variant["source_device_id"] != _DEVICE or variant["protocol"] != "iec104":
             raise ValueError(f"{tc}: IEC104 source identity mismatch")
-        variant["nats"]["subject"] = f"wh.hist.batch.{farm_id}.{collector_id}.{_DEVICE}"
+        variant["nats"]["subject"] = subject(farm_id, collector_id, task_id, _DEVICE)
     return result
 
 
@@ -117,8 +109,9 @@ def main() -> int:
             target.flush()
             os.fsync(target.fileno())
         with closing(sqlite3.connect(args.output_db)) as database, database:
-            farm_id, collector_id = augment_history_supply(database)
-            updated = rewrite_draft(draft, farm_id, collector_id)
+            database.execute("PRAGMA foreign_keys=ON")
+            farm_id, collector_id, task_id = augment_history_supply(database)
+            updated = rewrite_draft(draft, farm_id, collector_id, task_id)
         with args.output_draft.open("x", encoding="utf-8") as stream:
             created_draft = True
             stream.write(json.dumps(updated, ensure_ascii=False, indent=2) + "\n")

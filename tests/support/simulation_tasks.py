@@ -9,7 +9,9 @@ from configuration_service.infrastructure.persistence.task_revision import (
 from contracts import configuration_pb2 as pb
 
 
-def publish_simulation(db: sqlite3.Connection, *, interval: int | None = None) -> None:
+def publish_simulation(
+    db: sqlite3.Connection, *, interval: int | None = None, only_model: str | None = None
+) -> None:
     """为新增型号复用风机采集策略，保留原点表和历史任务身份。"""
     original = db.row_factory
     db.row_factory = sqlite3.Row
@@ -27,6 +29,8 @@ def publish_simulation(db: sqlite3.Connection, *, interval: int | None = None) -
             "g.device_group='simulation'"
         ).fetchall()
         for (model,) in models:
+            if only_model and model != only_model:
+                continue
             template = tasks.get(model, tasks["wtg_sim_physical"])
             task = dict(template)
             frozen = snapshot(db, model)
