@@ -68,10 +68,20 @@ def config_db() -> Iterator[sqlite3.Connection]:
             description TEXT,FOREIGN KEY(point_table_name) REFERENCES pt_table(name)
         );
         CREATE TABLE inst_device(
-            id TEXT PRIMARY KEY,name TEXT,model_id TEXT,farm_id TEXT,"group" TEXT,
+            id TEXT PRIMARY KEY,name TEXT,model_id TEXT,farm_id TEXT,
             protocol TEXT,ip TEXT,port INTEGER,enabled INTEGER,description TEXT,
-            FOREIGN KEY(farm_id,"group") REFERENCES dev_group(farm_id,"group"),
             FOREIGN KEY(model_id) REFERENCES dev_model(id)
+        );
+        CREATE TABLE dev_group_member(
+            farm_id TEXT, device_group TEXT, device_id TEXT REFERENCES inst_device(id),
+            PRIMARY KEY(farm_id,device_group,device_id),
+            FOREIGN KEY(farm_id,device_group) REFERENCES dev_group(farm_id,"group")
+        );
+        CREATE VIEW inst_device_view AS
+            SELECT d.*,g.device_group AS "group" FROM inst_device d
+            JOIN dev_group_member g ON d.id=g.device_id AND d.farm_id=g.farm_id;
+        CREATE TABLE task_collector(
+            id TEXT PRIMARY KEY,model_id TEXT,collector_id TEXT,enabled INTEGER,retired INTEGER
         );
         CREATE TABLE inst_dev_ext_modbus(
             device_id TEXT PRIMARY KEY,slave_id INTEGER,word_order TEXT,
@@ -103,10 +113,11 @@ def config_db() -> Iterator[sqlite3.Connection]:
         CREATE TABLE task_delivery(
             id TEXT PRIMARY KEY,sink_service_id TEXT,collector_id TEXT,
             device_group TEXT,point_group TEXT,sink_id TEXT,data_level TEXT,
-            delivery_mode TEXT,policy TEXT,period_ms INTEGER,
+            delivery_mode TEXT,policy TEXT,heartbeat_ms INTEGER,sampling_multiplier INTEGER,
             absolute_threshold REAL,relative_threshold REAL,max_age_ms INTEGER,
             retry_base_ms INTEGER,retry_max_ms INTEGER,dead_letter_subject TEXT,
             target_mappings TEXT,enabled INTEGER,description TEXT,
+            collector_task_id TEXT NOT NULL REFERENCES task_collector(id),retired INTEGER DEFAULT 0,
             FOREIGN KEY(sink_id) REFERENCES inst_sink(id)
         );
         INSERT INTO dev_group VALUES ('simulation-listen','farm-1','real source devices');
@@ -121,12 +132,14 @@ def config_db() -> Iterator[sqlite3.Connection]:
             ('ads','ADS','turbine','ads_wtg_sim','source'),
             ('i104','IEC104','turbine','iec104_wtg_sim','source');
         INSERT INTO inst_device VALUES
-            ('WTG_SIM01','Modbus wind turbine','mod','farm-1','simulation-listen',
+            ('WTG_SIM01','Modbus wind turbine','mod','farm-1',
              'modbus','127.0.0.1',15021,1,'source'),
-            ('WTG_ADS_SIM','ADS wind turbine','ads','farm-1','simulation-listen',
+            ('WTG_ADS_SIM','ADS wind turbine','ads','farm-1',
              'ads','127.0.0.1',18002,1,'source'),
-            ('WTG_I104_SIM','IEC104 wind turbine','i104','farm-1','simulation-listen',
+            ('WTG_I104_SIM','IEC104 wind turbine','i104','farm-1',
              'iec104','127.0.0.1',18003,1,'source');
+        INSERT INTO dev_group_member SELECT farm_id,'simulation-listen',id FROM inst_device;
+        INSERT INTO task_collector SELECT model_id,model_id,'collector',1,0 FROM inst_device;
         INSERT INTO inst_dev_ext_modbus VALUES ('WTG_SIM01',1,'big_endian',0,64);
         INSERT INTO serv_commander VALUES ('commander-main','commander',53052);
         INSERT INTO serv_data_generator VALUES ('data-generator','data-generator',53061);
@@ -235,9 +248,9 @@ def config_db() -> Iterator[sqlite3.Connection]:
             ),
         )
     db.execute(
-        "INSERT INTO task_delivery VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO task_delivery VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (
-            "gateway_meter_sim",
+            "gateway_meter_sim-wtg_sim_physical",
             "sink-main",
             "collector",
             "simulation-listen",
@@ -247,6 +260,7 @@ def config_db() -> Iterator[sqlite3.Connection]:
             "realtime",
             "periodic",
             1000,
+            1,
             0.0,
             0.0,
             5000,
@@ -270,6 +284,8 @@ def config_db() -> Iterator[sqlite3.Connection]:
             ),
             1,
             "G1 meter",
+            "mod",
+            0,
         ),
     )
     try:
@@ -295,7 +311,7 @@ def test_three_independent_g1_interfaces_and_real_feedback(
     assert [item["variable_id"] for item in base_control["mappings"]] == ["ctrlActPow"]
     assert base_control["mappings"][0]["target_device_id"] == "WTG_SIM01"
     cleaned = config_db.execute(
-        "SELECT target_mappings FROM task_delivery WHERE id='gateway_meter_sim'"
+        "SELECT target_mappings FROM task_delivery WHERE id='gateway_meter_int'"
     ).fetchone()
     assert cleaned is not None
     assert [item["variable_id"] for item in json.loads(cleaned[0])] == ["emsPowAct"]
@@ -348,19 +364,18 @@ def test_three_independent_g1_interfaces_and_real_feedback(
     assert all(row[2].startswith("gateway:gw-g1-wtg-") for row in delivery_rows)
     provision(config_db, feedback_points=_FEEDBACK)
     assert config_db.execute("SELECT COUNT(*) FROM task_gateway").fetchone()[0] == 6
-    assert config_db.execute("SELECT COUNT(*) FROM task_delivery").fetchone()[0] == 3
+    assert config_db.execute("SELECT COUNT(*) FROM task_delivery WHERE enabled").fetchone()[0] == 3
     assert not config_db.execute("PRAGMA foreign_key_check").fetchall()
 
 
 def test_conflicting_listen_port_fails_closed(config_db: sqlite3.Connection) -> None:
     config_db.execute(
-        "INSERT INTO inst_device VALUES (?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO inst_device VALUES (?,?,?,?,?,?,?,?,?)",
         (
             "DCEMS_CONFLICT",
             "conflicting interface",
             "mod",
             "farm-1",
-            "simulation-listen",
             "modbus",
             "127.0.0.1",
             15022,

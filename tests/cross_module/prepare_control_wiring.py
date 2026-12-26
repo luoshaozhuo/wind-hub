@@ -260,7 +260,11 @@ def _clone_feedback_delivery(
     gateway_task_id: str,
 ) -> None:
     """通过真实 Sink→G1 路径向对应 DCEMS 接口写入测量值，禁止直接注入。"""
-    template = _row(db, "SELECT * FROM task_delivery WHERE id='gateway_meter_sim-wtg_sim_physical'")
+    template = _row(
+        db,
+        "SELECT * FROM task_delivery WHERE id IN "
+        "('gateway_meter_sim-wtg_sim_physical','gateway_meter_int') AND enabled AND NOT retired",
+    )
     target = _row(db, "SELECT * FROM inst_sink WHERE id=?", template["sink_id"])
     if (
         target["target_type"] != "gateway"
