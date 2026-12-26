@@ -536,6 +536,11 @@ def test_feedback_is_append_only_and_separate_from_protocol(
     "point,delay,confirm,expected",
     [
         ("setpoint", 50, True, "SUPERSEDED"),
+        ("setpoint", 20, True, "SUPERSEDED"),
+        ("setpoint", 99, True, "SUPERSEDED"),
+        ("setpoint", 101, True, "SUPERSEDED"),
+        ("setpoint", 300, True, "SUPERSEDED"),
+        ("setpoint", 1000, True, "TIMEOUT"),
         ("setpoint", 100, True, "SUPERSEDED"),
         ("setpoint", 150, True, "SUPERSEDED"),
         ("other", 50, True, "TIMEOUT"),

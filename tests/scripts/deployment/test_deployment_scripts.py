@@ -280,3 +280,11 @@ def test_release_builder_upgrades_only_private_legacy_copy(tmp_path: Path) -> No
         assert db.execute("SELECT count(*) FROM sqlite_schema WHERE type='trigger'").fetchone() == (
             66,
         )
+
+
+def test_functional_overlays_only_extend_deployed_services() -> None:
+    """阻止叠加配置复活已移除且没有镜像的服务。"""
+    services = yaml.safe_load((DEPLOY / "compose.yaml").read_text())["services"]
+    for path in (ROOT / "tests/support").glob("functional*.compose.yaml"):
+        overrides = yaml.safe_load(path.read_text())["services"]
+        assert set(overrides) <= set(services), path

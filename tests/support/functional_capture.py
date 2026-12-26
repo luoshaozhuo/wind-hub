@@ -78,6 +78,8 @@ def source_lines(
                 "pitch",
                 "wind_speed",
                 "rotor_speed",
+                "generator_speed",
+                "frequency",
                 "torque",
                 "fault",
                 "running_status",
