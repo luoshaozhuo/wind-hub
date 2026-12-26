@@ -15,7 +15,6 @@ import re
 import shutil
 import sqlite3
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
@@ -63,85 +62,24 @@ def _docker_image_ref(image: str) -> str:
 
 
 def _prepare_release_seed(source: Path, destination: Path) -> None:
-    """Build a verified Schema 2.1 release Seed without mutating the committed source."""
+    """Build a verified native release Seed without mutating the committed source."""
     if source.is_symlink() or not source.is_file():
         raise ValueError("release Seed must be a regular source file")
     source_digest = _file_digest(source)
     if destination.exists() or destination.is_symlink():
         raise FileExistsError("refusing to overwrite a release Seed")
 
-    with sqlite3.connect(f"file:{source.resolve()}?mode=ro", uri=True) as db:
-        versions = db.execute("SELECT version FROM meta_db_version").fetchall()
-    if versions == [("2.1.0",)]:
-        subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "scripts.rehearse_configuration_schema",
-                "--source",
-                str(source),
-                "--output",
-                str(destination),
-            ],
-            cwd=_ROOT,
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-    elif versions == [("2.3.0",)]:
-        _copy_regular(source, destination)
-    else:
-        raise ValueError(f"unsupported release Seed Schema: {versions!r}")
-    for command in ("align_standard_seed", "align_dcems_seed"):
-        subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                f"scripts.deployment.{command}",
-                "--source",
-                str(destination),
-                "--apply",
-            ],
-            cwd=_ROOT,
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-        subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                f"scripts.deployment.{command}",
-                "--source",
-                str(destination),
-                "--verify",
-            ],
-            cwd=_ROOT,
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-    subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "scripts.deployment.compile_tasks",
-            str(destination),
-            str(destination.with_suffix(".ordered")),
-        ],
-        cwd=_ROOT,
-        check=True,
-        timeout=120,
-    )
-    destination.with_suffix(".ordered").replace(destination)
+    with sqlite3.connect(f"{source.resolve().as_uri()}?mode=ro", uri=True) as db:
+        if db.execute("SELECT version FROM meta_db_version").fetchall() != [("wind-hub",)]:
+            raise ValueError("unsupported release Seed Schema")
+    _copy_regular(source, destination)
+    if _file_digest(destination) != source_digest:
+        raise ValueError("release seed copy mismatch")
     if _file_digest(source) != source_digest:
         raise ValueError("release source Seed changed during packaging")
     with sqlite3.connect(f"file:{destination.resolve()}?mode=ro", uri=True) as db:
-        if db.execute("SELECT version FROM meta_db_version").fetchall() != [("2.5.0",)]:
-            raise ValueError("release Seed Schema version differs from 2.5.0")
+        if db.execute("SELECT version FROM meta_db_version").fetchall() != [("wind-hub",)]:
+            raise ValueError("release Seed Schema version differs from wind-hub")
         if db.execute("PRAGMA integrity_check").fetchone() != ("ok",):
             raise ValueError("release Seed failed SQLite integrity validation")
         if db.execute("PRAGMA foreign_key_check").fetchall():

@@ -72,7 +72,7 @@ Configuration 启动先从 seed 创建 SQLite（仅在第一次、持久 DB 不�
    禁止硬编码 Configuration IP、从业务 SQLite View 自举地址，或利用
    bind_host / 127.0.0.1 / 容器临时 IP 代替跨容器 DNS 名称。
 2. 业务容器的 Docker hostname / 管理网络逻辑地址：
-   collector-reliable、sink、storage、commander、
+   collector、sink、storage、commander、
    energy-manager、energy-evaluator（可选）、gateway-g1、gateway-g2、data-generator。
    每项均在 windhub 共享 Bridge 中 DNS 解析；实际 Bridge IP 动态分配，
    不作为跨模块配置契约。SERVICE_ID 是 Configuration 服务实例 ID，
@@ -139,7 +139,7 @@ CLI 通过正式 Configuration Resource CRUD 修改 SQLite；不得使用已废�
 六、按需部署业务模块
 ------------------
 sudo docker compose --env-file .env -p windhub-business -f compose.yaml \
-  up -d --no-deps collector-reliable sink storage \
+  up -d --no-deps collector sink storage \
       commander gateway-g1 gateway-g2 data-generator
 不需要的模块从命令行删去，或在 Compose 中注释相关服务及参数。
 业务进程只提供 SERVICE_ID、CONFIGURATION_ENDPOINT，角色由镜像
@@ -266,11 +266,6 @@ G2 仿真执行关联
    启动前核对原卷身份，禁止空卷替换或多实例共享。保留 execution.sqlite3，
    监测磁盘增长，未完成归档和责任核销前不得清理。卷丢失时隔离停控，禁止重发。
 
-统一采集部署（2.5）
-默认 Compose 在空卷内从只读 2.3 种子编译 2.5，发行包直接带 2.5 种子。
-collector-reliable 为统一采集服务的既有网络名，实时和可靠均由分发任务选择。
-旧卷不会自动覆盖。先停止写入，保存原卷、镜像和未决交付记录，在仓库根目录运行
-PYTHONPATH=src python scripts/deployment/compile_tasks.py <原库备份> <新库路径>
-核对任务、设备组、网关、Redis 和 EE 绑定后，将新库装入独立配置卷。
-若存在无法唯一解析的引用，先在副本中完成绑定。禁止清除旧卷或重置游标。
-回滚须停止新栈，恢复旧版 Compose、镜像、原卷及其对应的消息代际。
+统一采集部署
+空卷从只读种子初始化。已有库结构或任务绑定不匹配时拒绝启动。保留原卷、消息位点和待确认责任。
+服务名为 collector，实时与可靠出口由分发任务选择。恢复前核对配置、设备及消息代际，禁止覆盖原件。
