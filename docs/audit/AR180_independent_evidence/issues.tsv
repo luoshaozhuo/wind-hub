@@ -1,0 +1,10 @@
+类别	问题	证据	处置
+测试代码	旧双 Collector 覆盖残留导致解析失败	overlay.red	已修正，见 1ec95665c
+部署配置	Sink 先于 G1 启动触发 DNS 失败后旧实时责任无法自动释放	clean、good	先验证 G1 就绪，再启动 Sink，禁止直接移除 owner
+厂商集成	自动无功非零目标未分配	A/identity、A/speeds	需确认厂商工作模式、反馈及可调判据
+控制与仿真	有功尾段偏差可复现	B/errors、tracking	区分内环动态与限幅，补恒风对照
+生产可观测性	断连期间离线及队列丢弃	A/jumps、A/trace.full	补诊断与恢复测试
+可靠恢复	45 条历史责任和新故障 17 条待确认	cold、faults	保持围栏，独立核实后审批
+门禁环境	INT、D12 清单及真实 ADS 未供给	nonpasses.tsv	补合规独立环境
+容量	600 秒持久化速度 281.672 小于 285	final/supp.xml	保留原失败，不调优
+静态诊断	附加不可达分析 13 项	checks/strict.log	区分防御分支和类型声明偏差

@@ -1,0 +1,30 @@
+工作目录为仓库根目录。D 指本轮临时工作区 /tmp/ar180。测试结束后临时环境销毁，复用库与冷备索引见 local.sha256。以下为主要命令和复算路径，私有凭据不随报告分发。
+source ai_shared/agent_config/activate-env.sh
+export PYTHONPATH=$PWD/src:$PWD
+python scripts/dev.py env
+python scripts/generate_rpc.py --check
+python -m pytest tests --collect-only -q
+python scripts/dev.py python scripts/ci_gate.py release --evidence-dir "$D/final/release"
+python scripts/dev.py python scripts/ci_gate.py system
+python -m mypy --strict --extra-checks src
+python -m mypy --strict --extra-checks --warn-unreachable src
+python -m pytest tests/commander/audit/test_event_repository.py tests/scripts/deployment/test_deployment_scripts.py tests/commander/execution/test_protocol_process.py
+python -m pytest tests/cross_module tests/e2e -m 'not hardware'
+python -m pytest tests/storage_service/lifecycle -m 'functional and not hardware'
+python -m pytest tests -m '(reliability or safety) and not hardware and not performance and not soak'
+python -m pytest tests/{contracts,collector,data_generator,energy_evaluator,storage_service/ingestion/test_storage_capacity_publisher.py} -m 'performance and not soak and not hardware'
+前端进入 src/web_admin，按 checks/ui-status 的脚本名执行 npm run。
+python scripts/deployment/compile_tasks.py "$D/upgrade/old.db" "$D/upgrade/new.db"
+python deploy/build_release.py --image windhub@sha256:ad4633a6c32c2ff94c94dcb05a72a0e635aea556680b15ea75f45b4cf5c94b42 --destination "$D/bundle"
+python -m tests.support.functional_worlds dcems "$D/dcems" --ordered
+python -m tests.support.functional_worlds em "$D/em" --ordered
+python -m tests.support.functional_worlds em "$D/pfr" --ordered --internal-frequency pfr
+python -m tests.support.functional_worlds em "$D/inr" --ordered --internal-frequency inr
+现场步骤见 methods 中 launch、vendorstart、window、go、eerun、post、reboot、internal、fault。均为取证脚本快照，依赖隔离网络及私有环境，不能直接在生产库上运行。
+离线复核在本证据目录执行，先准备有至少 6 GiB 可用空间的空目录。
+sha256sum -c --quiet sha256.txt
+for s in A B; do mkdir "$D/$s"; cat "$s".zst.* | zstd -dc | tar xf - -C "$D/$s"; (cd "$D/$s" && sha256sum -c --quiet members.sha256 && python rows.py .); done
+for s in A B; do for m in fan hcompare archive.py auditcheck compare; do python "methods/$m.txt" "$D/$s"; done; done
+python methods/settle.py.txt "$D/B"
+for m in pfr inr; do mkdir "$D/${m}run"; zstd -dc "$m.tar.zst" | tar xf - -C "$D/${m}run"; python methods/internalreview.txt "$D/${m}run"; done
+cp methods/actualf.txt "$D/actualf"; python "$D/actualf"

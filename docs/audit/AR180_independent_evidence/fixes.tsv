@@ -1,0 +1,4 @@
+提交	类别	变更	验证
+1ec95665c367b29924b5361b09f1858f0e53c36d	测试配置	移除无镜像的旧采集器覆盖并检查部署服务集合	overlay.red、overlay.green、final/direct.xml
+1ec95665c367b29924b5361b09f1858f0e53c36d	测试补充	覆盖判定时序边界，补转速和频率采样	final/direct.xml、A/speeds、input-check
+隔离副本	场景配置	厂商机组数和合同容量匹配仿真，记录初值	vendor-changes、local.sha256

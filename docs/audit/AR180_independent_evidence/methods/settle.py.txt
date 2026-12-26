@@ -1,0 +1,29 @@
+import json,sys,datetime,statistics,collections
+from pathlib import Path
+d=Path(sys.argv[1]);points=collections.defaultdict(list)
+for l in open(d/'grab'):
+ if not l.startswith('V ') or 'GRID_SIM01' not in l:continue
+ a=json.loads(l.split(' ',3)[3])
+ if a['quality']=='good':points[a['point_id']].append((datetime.datetime.fromisoformat(a['sample_time']).timestamp(),a['value']/1000))
+print('mode target observations upper_or_lower_limited total_alloc mean_available diagnostic_band t_last_outside_s')
+for mode in ['agc1','agc2','avc','pfr','inr']:
+ q=mode=='avc';u='kvar' if q else 'kw';pt='sim_reactive_power__grid_sim' if q else 'sim_active_power__grid_sim'
+ cycles={}
+ for l in open(d/mode):
+  r=json.loads(l)
+  if r['kind']=='device_control' and (x:=r['data']['data'].get('allocation')):
+   cycles[x['cycle_id']]=x
+ for a in json.load(open(d/(mode+'.review')))['tracking_windows']:
+  start=a['start'];stop=a['end'];target=a['target_'+u]
+  series=[(t,y) for t,y in points[pt] if start<=t<stop]
+  band=abs(target)*.05 or 15
+  outside=[t for t,y in series if abs(y-target)>band]
+  t=0 if not outside else next((round(t-start,4) for t,y in series if t>max(outside)),None)
+  n=m=0;available=[]
+  for x in cycles.values():
+   if not start<=datetime.datetime.fromisoformat(x['snapshot_at']).timestamp()<stop:continue
+   if not q:available.append(sum(v.get('p_avail',{}).get('value',{}).get('double_value',0) for v in x.get('device_states',[])))
+   for v in x.get('allocations',[]):
+    key='q' if q else 'p';y=v.get(key+'_set_'+u,0)
+    n+=1;m+=any(abs(y-v.get(key+'_'+s+'_'+u,0))<1e-8 for s in ['lower','upper'])
+  print(mode,target,len(series),m,n,round(statistics.mean(available),3) if available else '-',band,t)
