@@ -44,7 +44,7 @@ def cases(
     levels = {}
     devices = {"modbus": ("WTG_CAP001", "cap_sensor_001")} if fleet else DEVICES
     for protocol, (device, point) in devices.items():
-        if profile == "energy_manager_loop" and protocol != "modbus":
+        if profile in {"energy_manager_loop", "control_matrix"} and protocol != "modbus":
             continue
         ((task, table),) = (
             (task, t)

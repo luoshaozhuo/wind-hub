@@ -12,10 +12,30 @@ import math
 import struct
 from collections import Counter
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from statistics import median
 from typing import Any
+
+
+def execution_windows(samples: Sequence[dict[str, Any]], anchor: datetime) -> list[list[int]]:
+    """按实际时标归集执行步，保留窗内顺序、空窗及重复取证错误。"""
+    width = timedelta(milliseconds=100)
+    windows: list[list[int]] = []
+    previous = None
+    for row in sorted(samples, key=lambda item: item["sequence"]):
+        step = row["sequence"]
+        stamp = row["time"]
+        if stamp < anchor:
+            continue
+        if previous is not None and (step != previous[0] + 1 or stamp < previous[1]):
+            raise ValueError("missing, duplicate or out-of-order execution step")
+        slot = (stamp - anchor) // width
+        while len(windows) <= slot:
+            windows.append([])
+        windows[slot].append(step)
+        previous = step, stamp
+    return windows
 
 
 def reconcile_persisted(
@@ -110,6 +130,59 @@ def reconcile_persisted(
             }
             for item in unmatched[:20]
         ],
+    }
+
+
+def reconcile_fault_slots(
+    source: Sequence[dict[str, Any]],
+    persisted: Sequence[dict[str, Any]],
+    *,
+    anchor: datetime,
+    start: datetime,
+    end: datetime,
+    max_time_error_seconds: float,
+    relative_value_error: float,
+) -> dict[str, Any]:
+    """D12 十赫兹，按故障前的实时相位展开应采槽，逐槽检查历史值与独立源。"""
+    period = timedelta(milliseconds=100)
+    if not anchor < start < end or not source:
+        raise ValueError("invalid fault window or empty recording")
+    first = anchor + ((start - anchor) // period) * period
+    if first < start:
+        first += period
+    expected = set()
+    while first < end:
+        expected.add(first)
+        first += period
+    if not expected:
+        raise ValueError("empty acquisition window")
+    rows = [r for r in persisted if start <= r["time"] < end]
+    counts = Counter(r["time"] for r in rows)
+    unique = [r for r in rows if r["time"] in expected and counts[r["time"]] == 1]
+    # 反向检查每个已采值有唯一的生成来源，绝不把 DG 全步数当作应采数。
+    # 先按采集相位核对键，再按冻结容差核对点值，最多允许相邻一个采集周期。
+    comparison = (
+        reconcile_persisted(
+            unique,
+            source,
+            max_time_error_seconds=min(max_time_error_seconds, period.total_seconds()),
+            relative_value_error=relative_value_error,
+        )
+        if unique
+        else {"matched": 0}
+    )
+    matched = comparison["matched"]
+    return {
+        "phase_anchor": anchor.isoformat(),
+        "expected_slots": len(expected),
+        "persisted_count": len(rows),
+        "matched": matched,
+        "missing": len(expected) - matched,
+        "missing_slots": [s.isoformat() for s in sorted(expected - counts.keys())],
+        "duplicate_persisted": sum(v - 1 for v in counts.values()),
+        "off_grid": sum(v for k, v in counts.items() if k not in expected),
+        "coverage_fraction": matched / len(expected),
+        "value_check": comparison,
     }
 
 

@@ -384,7 +384,9 @@ def _verified_feedback(
     assert math.isfinite(command_kw) and 0 < timeout <= 180
     end = time.monotonic() + timeout
     while time.monotonic() < end:
-        settings = _truth({**source, "point_id": route[1]}, generation, issued, with_sequence=True)
+        settings = _truth(
+            {**source, "point_id": route[1]}, generation, issued, with_sequence=True, execution=True
+        )
         hits = [row for row in settings if row["sequence"] == step]
         if hits:
             assert len(hits) == 1 and hits[0]["value"] == command_kw * 1000

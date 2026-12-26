@@ -17,7 +17,7 @@ from contracts import data_generator_pb2_grpc as dg_rpc
 from contracts import storage_service_pb2 as storage
 from contracts import storage_service_pb2_grpc as storage_rpc
 from tests.e2e.conftest import docker_inspect, evidence_directory, live_environment, require_token
-from tests.e2e.reconcile import reconcile_persisted
+from tests.e2e.reconcile import reconcile_fault_slots
 from tests.e2e.test_recovery import _docker, _recover
 from tests.e2e.test_three_exit import (
     _dcems,
@@ -262,7 +262,7 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
         )
         assert started.accepted and started.generation_id, started
         try:
-            _wait_common(
+            _, pre_fault = _wait_common(
                 config,
                 started.generation_id,
                 beginning,
@@ -270,6 +270,7 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
                 evidence_dir / f"{fault}-baseline.json",
             )
 
+            phase = max(r["time"] for r in pre_fault["redis"])
             baseline = _storage_stats(storage_cfg)
             baseline_progress = _progress(baseline)
             container = config[fault]["container"]
@@ -317,7 +318,9 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
         source_during_fault = [
             item
             for item in _truth(source, started.generation_id, beginning)
-            if injected_at <= item["time"] <= recovered_at
+            if injected_at - timedelta(milliseconds=100)
+            <= item["time"]
+            < recovered_at + timedelta(milliseconds=100)
         ]
         assert source_during_fault, "physical Generator produced no fault-window truth"
         threshold = float(config["recovery"]["min_source_persisted_fraction"][fault])
@@ -336,9 +339,12 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
                 injected_at - timedelta(seconds=2),
                 recovered_at + timedelta(seconds=2),
             )
-            reconciliation = reconcile_persisted(
+            reconciliation = reconcile_fault_slots(
                 source_during_fault,
                 durable,
+                anchor=phase,
+                start=injected_at,
+                end=recovered_at,
                 max_time_error_seconds=float(config["tolerance"]["storage_seconds"]),
                 relative_value_error=float(config["tolerance"]["value_relative"]),
             )
@@ -384,4 +390,7 @@ def test_fault_recovers_every_final_exit_without_replacing_source(
         )
         assert drained, _progress(after)
         assert after.persisted_points_total >= before.persisted_points_total
+        assert (
+            not reconciliation["off_grid"] and not reconciliation["duplicate_persisted"]
+        ), reconciliation
         assert reconciliation["coverage_fraction"] >= threshold, reconciliation

@@ -161,7 +161,22 @@ def model(env: dict[str, str], recordings: Path, roles: set[str]) -> dict[str, A
 
 def world_for(root: Path, profile: str, count: int = 0) -> Path:
     world = root / "world"
-    if profile in {"capacity", "soak"}:
+    if profile == "control_matrix":
+        from scripts.deployment.station_bundle import build as build_station
+        from tests.support.functional_preflight import matrix_targets
+
+        with tempfile.TemporaryDirectory(dir=root) as staging:
+            bundle = Path(staging) / "station"
+            build_station(bundle, count=10, simulate_remote=True)
+            (bundle / "candidate/dcems").rename(world)
+        matrix_scope = {
+            "simulation_only": True,
+            "farm": "simulation",
+            "catalog_sha256": hashlib.sha256((world / "data.json").read_bytes()).hexdigest(),
+            "targets": matrix_targets(),
+        }
+        (world / "dcems-scope.json").write_text(json.dumps(matrix_scope))
+    elif profile in {"capacity", "soak"}:
         from tests.support.prepare_control_e2e_supply import vendor_data
         from tests.support.prepare_e2e_supply import create
 
@@ -226,6 +241,11 @@ def world_for(root: Path, profile: str, count: int = 0) -> Path:
         catalog = json.loads(scope.read_bytes())
         catalog["config_hash"] = view.config_hash
         scope.write_text(json.dumps(catalog, indent=2))
+    manifest = world / "manifest.json"
+    if profile == "control_matrix":
+        metadata = json.loads(manifest.read_bytes())
+        metadata["sha256"][db.name] = hashlib.sha256(db.read_bytes()).hexdigest()
+        manifest.write_text(json.dumps(metadata, indent=2) + "\n")
     db.chmod(0o644)
     return world
 
@@ -491,6 +511,7 @@ def provision(suite: str, profile: str, count: int = 0) -> Iterator[dict[str, An
                                     "audit",
                                     nats_url=os.environ[prefix + "NATS_URL"],
                                     single=profile == "energy_manager_loop",
+                                    matrix=profile == "control_matrix",
                                 )
                             )
                             break
@@ -533,7 +554,12 @@ def provision(suite: str, profile: str, count: int = 0) -> Iterator[dict[str, An
             if profile in CONTROL:
                 os.environ["WIND_HUB_COMMANDER_TASK_TOKEN"] = env["WIND_HUB_COMMANDER_TASK_TOKEN"]
                 asyncio.run(
-                    audit(world, "start", commander_endpoint=entries["commander"]["endpoint"])
+                    audit(
+                        world,
+                        "start",
+                        commander_endpoint=entries["commander"]["endpoint"],
+                        matrix=profile == "control_matrix",
+                    )
                 )
         data.update(run_id=run, isolated=True, source_sha=sha)
         if suite == "int":

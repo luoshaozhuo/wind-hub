@@ -331,6 +331,7 @@ def _storage(config: dict[str, Any], since: datetime, until: datetime) -> list[d
                 index = indexes[0]
                 for row in group.rows:
                     qualities = unpack_quality_bitmap(row.quality, len(group.columns))
+                    value: int | float | None
                     if config.get("raw_modbus_float") and qualities[index] == PointQuality.GOOD:
                         assert row.values[index].WhichOneof("value") == "payload_bytes"
                         value = _modbus_float(row.values[index].payload_bytes)
@@ -357,7 +358,12 @@ def _storage(config: dict[str, Any], since: datetime, until: datetime) -> list[d
 
 
 def _truth(
-    config: dict[str, Any], generation_id: str, since: datetime, *, with_sequence: bool = False
+    config: dict[str, Any],
+    generation_id: str,
+    since: datetime,
+    *,
+    with_sequence: bool = False,
+    execution: bool = False,
 ) -> list[dict[str, Any]]:
     root = Path(config["recording_dir"])
     assert root.is_dir() and not root.is_symlink(), root
@@ -373,6 +379,9 @@ def _truth(
             if not line.strip():
                 continue
             record = json.loads(line)
+            # 控制取证读取全部实际步。出口测试仅使用参与发布的样本。
+            if record.get("execution_only") and not execution:
+                continue
             if not filename_matches and record.get("generation_id") != generation_id:
                 continue
             if filename_matches and record.get("generation_id", generation_id) != generation_id:

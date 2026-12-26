@@ -446,6 +446,7 @@ def test_oem_control_physical_response_and_recovery_matrix(
             limits[index] = _response_limit(phase)
     baselines: dict[tuple[tuple[str, str, str, str], ...], float] = {}
 
+    prior_values = baselines.copy()
     with grpc.insecure_channel(generator["endpoint"]) as channel:
         dg_stub = dg_rpc.DataGeneratorServiceStub(channel)
         for phase_index, phase in enumerate(phases):
@@ -510,6 +511,7 @@ def test_oem_control_physical_response_and_recovery_matrix(
                         running_generation,
                         issued_at,
                         with_sequence=True,
+                        execution=True,
                     )
                     steps = sorted((row["sequence"], row["time"], row["value"]) for row in rows)
                     rejection = {
@@ -631,13 +633,18 @@ def test_oem_control_physical_response_and_recovery_matrix(
                     measurement["measurements"][0]["last_value"],
                 )
             )
+            reference = observed_value
             if phase_index == 0:
                 baselines[channels] = observed_value
                 assert phase["expected_direction"] == "BASELINE"
             else:
                 direction = phase["expected_direction"]
                 limit = limits[phase_index]
-                delta = observed_value - baselines[channels]
+                # 连续升降以同一测量通道的前次有效响应为准，恢复仍回到原始基线。
+                reference = baselines[channels]
+                if case_id == "CTRL-01" and direction in {"UP", "DOWN"}:
+                    reference = prior_values.get(channels, reference)
+                delta = observed_value - reference
                 if direction == "UP":
                     assert delta >= limit, (case_id, phase_index, delta)
                 elif direction == "DOWN":
@@ -645,12 +652,14 @@ def test_oem_control_physical_response_and_recovery_matrix(
                 else:
                     assert direction in {"LIMITED", "RECOVER"}
                     assert abs(delta) <= limit, (case_id, phase_index, delta)
+            prior_values[channels] = observed_value
             evidence.append(
                 {
                     "phase": phase_index,
                     "phase_kind": phase["phase_kind"],
                     "observed_value": observed_value,
                     "baseline_value": baselines[channels],
+                    "direction_reference": reference,
                     "method": method,
                     "issued_at": issued_at.isoformat(),
                     "control_entry_gateway": "gateway_g1",

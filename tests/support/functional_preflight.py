@@ -1,4 +1,4 @@
-"""仅在隔离的三机模拟网络内显式建立审计流、启停 Commander 任务。"""
+"""仅在隔离模拟网络内显式建立审计流、启停 Commander 任务。"""
 
 import argparse
 import asyncio
@@ -21,30 +21,68 @@ from contracts import configuration_pb2 as cfg
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
 
 
-def simulation_plan(root: Path, *, single: bool = False) -> CommanderPlan:
+def matrix_targets() -> list[dict[str, object]]:
+    """固定的隔离十机白名单，不从待核验的目录推断允许范围。"""
+    return [
+        {
+            "vendor_device": f"d{10000+i}",
+            "gateway": "gateway-g1",
+            "port": 15020 + i,
+            "gateway_device": f"g1-WTG_SIM{i:02d}",
+            "simulated_device": f"WTG_SIM{i:02d}",
+        }
+        for i in range(1, 11)
+    ]
+
+
+def simulation_plan(root: Path, *, single: bool = False, matrix: bool = False) -> CommanderPlan:
     """校验场景配置，拒绝实际场站、额外路由及非本轮版本。"""
     dto = ConfigurationReader(root / "configuration.sqlite3").get_runtime_config(
         cfg.SERVICE_COMMANDER, "commander-main"
     )
     plan = commander_plan(CurrentRuntimeConfig(dto.config_hash, dto))
     enabled = [r.device_id for r in plan.routes if r.enabled]
+    if single and matrix:
+        raise ValueError("conflicting simulation profiles")
+    expected = ["WTG_SIM01"] if single else ["WTG_ADS_SIM", "WTG_I104_SIM", "WTG_SIM01"]
+    if matrix:
+        expected = [f"WTG_SIM{i:02d}" for i in range(1, 11)]
     if (
         plan.farm_id != "simulation"
         or plan.bind_address != "0.0.0.0:53052"
         or plan.config_hash != (root / "config_hash.txt").read_text(encoding="ascii").strip()
-        or sorted(enabled)
-        != (["WTG_SIM01"] if single else ["WTG_ADS_SIM", "WTG_I104_SIM", "WTG_SIM01"])
+        or sorted(enabled) != expected
     ):
         raise ValueError("unexpected simulation routes")
     return plan
 
 
-def check_vendor_mount(root: Path, mounted: Path) -> None:
-    """对照本次三机配置核验厂商实际挂载文件，不签发许可或启动控制。"""
-    plan = simulation_plan(root)
+def check_vendor_mount(root: Path, mounted: Path, *, matrix: bool = False) -> None:
+    """对照本次模拟配置核验厂商实际挂载文件，不签发许可或启动控制。"""
+    plan = simulation_plan(root, matrix=matrix)
     scope = json.loads((root / "dcems-scope.json").read_bytes())
     data = mounted.read_bytes()
     catalog = json.loads(data)
+    if matrix:
+        targets = matrix_targets()
+        devices = ["fp", *(t["vendor_device"] for t in targets)]
+        if (
+            scope.get("simulation_only") is not True
+            or scope.get("farm") != plan.farm_id
+            or scope.get("config_hash") != plan.config_hash
+            or scope.get("targets") != targets
+            or data != (root / "data.json").read_bytes()
+            or sha256(data).hexdigest() != scope.get("catalog_sha256")
+            or [
+                (s["serverIp1"], s["port1"], s["serverIp2"], s["port2"])
+                for s in catalog["edgeServers"]
+            ]
+            != [("gateway-g1", 15020 + i, None, None) for i in range(11)]
+            or [(d["deviceId"], d["serverId"]) for d in catalog["devices"]]
+            != list(zip(devices, range(1, 12), strict=True))
+        ):
+            raise ValueError("unexpected station matrix mount")
+        return
     expected = [("gateway-g1", port) for port in (15021, 15022, 15023)]
     if (
         scope.get("simulation_only") is not True
@@ -72,9 +110,10 @@ async def prepare(
     *,
     nats_url: str = "nats://nats:4222",
     single: bool = False,
+    matrix: bool = False,
     commander_endpoint: str = "commander:53052",
 ) -> None:
-    plan = simulation_plan(root, single=single)
+    plan = simulation_plan(root, single=single, matrix=matrix)
     settings = dict(plan.settings)
     if action == "audit":
         stream, subject = settings["audit_stream"], settings["audit_subject"]
@@ -124,10 +163,11 @@ if __name__ == "__main__":
     parser.add_argument("root", type=Path)
     parser.add_argument("action", choices=["audit", "start", "stop", "vendor-mount"])
     parser.add_argument("--mounted", type=Path)
+    parser.add_argument("--matrix", action="store_true", help="只允许十机工业矩阵")
     options = parser.parse_args()
     if options.action == "vendor-mount":
         if not options.mounted:
             parser.error("--mounted is required")
-        check_vendor_mount(options.root, options.mounted)
+        check_vendor_mount(options.root, options.mounted, matrix=options.matrix)
     else:
-        asyncio.run(prepare(options.root, options.action))
+        asyncio.run(prepare(options.root, options.action, matrix=options.matrix))

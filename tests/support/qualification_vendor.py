@@ -88,7 +88,7 @@ def vendor_resources(project: str, world: Path, prefix: str, profile: str) -> di
         ):
             raise ValueError("DCEMS capacity catalog mismatch")
     else:
-        check_vendor_mount(world, Path(mount["Source"]))
+        check_vendor_mount(world, Path(mount["Source"]), matrix=profile == "control_matrix")
     ports = [p for group in server["NetworkSettings"]["Ports"].values() for p in group or []]
     assert ports and all(p["HostIp"] in {"127.0.0.1", "::1"} for p in ports)
     if profile in CONTROL:
@@ -120,7 +120,7 @@ def bind(
     prefix: str,
     profile: str,
 ) -> None:
-    """只接受白名单三机映射。SQL 必须取自本轮实库，返回 W 和带时区的采样时间。"""
+    """只接受已核验的模拟映射。SQL 必须取自本轮实库，返回 W 和带时区的采样时间。"""
     verify(
         inspect("container", vendor["server_container"]),
         inspect("container", entries["gateway_g1"]["container"]),
@@ -229,3 +229,12 @@ def bind(
                     "BLOCKED: missing selected stimuli " + prefix + section.upper(), pytrace=False
                 )
             data[section] = json.loads(Path(location).read_bytes())
+            if profile == "control_safety":
+                # 厂商启动时验证许可，数据库仅证明唯一非空配置，禁止输出许可内容。
+                data[section]["CTRL-10"] = {
+                    "license_sql": (
+                        "SELECT count(*) = 1 AND count(NULLIF(btrim(val), '')) = 1 "
+                        "FROM ems_config WHERE var_path = 'license'"
+                    ),
+                    "expected_license_state": "t",
+                }

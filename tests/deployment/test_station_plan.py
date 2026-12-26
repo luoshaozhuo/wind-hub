@@ -1,0 +1,272 @@
+"""核查独立接线草案及拒绝路径。"""
+
+import json
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from scripts.deployment.station_plan import _check, plan
+
+_ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.mark.parametrize("count", [1, 3, 30])
+def test_wiring(count: int) -> None:
+    slots = {i: f"192.0.2.{i}" for i in range(1, count + 1)}
+    result = plan(slots)
+    assert result["production_ready"] is False
+    assert result["routes"] == plan(dict(reversed(list(slots.items()))))["routes"]
+    assert all(not x["commands_enabled"] for x in result["routes"])
+    data = result["vendor_fragment"]
+    assert [x["port1"] for x in data["edgeServers"]] == list(range(15020, 15021 + count))
+    assert len(data["edgeaddrset"]) == 63
+    assert "192.0.2." not in json.dumps(data)
+    assert data["devices"][0]["deviceId"] == "fp"
+
+
+def test_sparse_shrink() -> None:
+    slots = {1: "192.0.2.1", 3: "192.0.2.3"}
+    assert plan(slots)["routes"][-1] == plan({**slots, 2: "192.0.2.2"})["routes"][-1]
+
+
+@pytest.mark.parametrize(
+    "slots",
+    [{}, {0: "192.0.2.1"}, {1: "invalid"}, {1: "192.0.2.1", 2: "192.0.2.1"}, {1: "127.0.0.1"}],
+)
+def test_bad_inventory(slots: dict[int, str]) -> None:
+    with pytest.raises(ValueError):
+        plan(slots)
+
+
+@pytest.mark.parametrize(
+    ("index", "field", "value"),
+    [
+        (50, "addr", "1.4.42002"),
+        (49, "isCtrl", True),
+        (0, "addr", "1.4.42002"),
+        (49, "highBit", 1),
+        (49, "addr", "1.4.65535"),
+    ],
+)
+def test_bad_contract(index: int, field: str, value: object) -> None:
+    points = json.loads(
+        (_ROOT / "scripts/deployment/station_points.json").read_text(encoding="utf-8")
+    )["points"]
+    points[index]["edge"][field] = value
+    db = sqlite3.connect(
+        (_ROOT / "deploy/windhub_configuration.sqlite3").as_uri() + "?mode=ro", uri=True
+    )
+    try:
+        with pytest.raises(ValueError):
+            _check(db, points)
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize("count", [1, 3, 30])
+def test_isolated_bundle(count: int, tmp_path: Path) -> None:
+    import hashlib
+    from contextlib import closing
+
+    from scripts.deployment.station_bundle import build
+
+    output = tmp_path / "preview"
+    build(output, count=count)
+    for mode in ("em", "dcems"):
+        folder = output / "candidate" / mode
+        info = json.loads((folder / "manifest.json").read_text())
+        assert info["turbines"] == count
+        assert not info["production_ready"] and not info["initial_control"]
+        for name, digest in info["sha256"].items():
+            path = folder / name
+            assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
+            assert path.stat().st_mode & 0o077 == 0
+        with closing(sqlite3.connect(folder / "configuration.sqlite3")) as db:
+            assert not db.execute("PRAGMA foreign_key_check").fetchall()
+            assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+            assert db.execute(
+                "select count(*) from task_gateway where enabled and gateway_id='gateway-g2'"
+            ).fetchone() == (count + 7,)
+            assert db.execute(
+                "select count(*) from task_gateway where enabled and gateway_id='gateway-g1'"
+            ).fetchone() == ((count + 1 if mode == "dcems" else 0),)
+        assert (folder / "data.json").exists() == (mode == "dcems")
+    vendor = json.loads((output / "candidate/dcems/data.json").read_text())
+    assert len(vendor["devices"]) == count + 1
+    assert len(vendor["edgeaddrset"]) == 63
+    for item in vendor["emsConfig"]:
+        if item["varPath"] in {
+            "emsActPowerEnable",
+            "emsReactPowerEnable",
+            "actInertiaModeEnable",
+            "freReactModEnable",
+        }:
+            assert item["val"] == item["initVal"] == "false"
+    with pytest.raises(FileExistsError):
+        build(output, count=count)
+
+
+def test_reject_register_overlap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from scripts.deployment.station_bundle import build
+
+    read = Path.read_text
+
+    def changed(path: Path, *args: object, **kwargs: object) -> str:
+        if path.name == "station_points.json":
+            data = json.loads(read(path))
+            data["points"][49]["g2"]["address"] = 1
+            return json.dumps(data)
+        return read(path, encoding="utf-8")
+
+    monkeypatch.setattr(Path, "read_text", changed)
+    with pytest.raises(ValueError, match="overlapping"):
+        build(tmp_path / "bad", count=1)
+    assert not (tmp_path / "bad").exists()
+
+
+def test_field_inventory(tmp_path: Path) -> None:
+    from contextlib import closing
+
+    from scripts.deployment.station_inventory import preview
+
+    ips = ["192.0.2.17", "192.0.2.3"]
+    output = tmp_path / "field"
+    preview(output, ips, "192.0.2.10")
+    for mode in ("em", "dcems"):
+        folder = output / "preview" / mode
+        manifest = json.loads((folder / "manifest.json").read_text())
+        assert manifest["services_enabled"] is False
+        with closing(sqlite3.connect(folder / "configuration.sqlite3")) as db:
+            assert db.execute(
+                "SELECT ip,port FROM inst_device "
+                "WHERE model_id='wtg_sim_physical' AND enabled ORDER BY id"
+            ).fetchall() == [(ip, 502) for ip in ips]
+            assert not db.execute("SELECT 1 FROM task_data_generator").fetchall()
+            assert not db.execute(
+                "SELECT 1 FROM task_gateway WHERE " "json_type(control,'$.simulation') IS NOT NULL"
+            ).fetchall()
+            assert db.execute(
+                "SELECT id,protocol,port FROM inst_device WHERE id IN "
+                "('AGC01','AVC01','FAST01','SUB01') ORDER BY id"
+            ).fetchall() == [
+                ("AGC01", "iec104", 2404),
+                ("AVC01", "iec104", 2404),
+                ("FAST01", "modbus", 502),
+                ("SUB01", "iec104", 2404),
+            ]
+            for table in (
+                "serv_data_generator",
+                "serv_gateway",
+                "serv_commander",
+                "serv_energy_manager",
+                "serv_collector",
+                "serv_sink",
+                "serv_energy_evaluator",
+                "serv_storage",
+                "task_commander",
+            ):
+                assert not db.execute(f"SELECT 1 FROM {table} WHERE enabled").fetchall()
+    with pytest.raises(ValueError):
+        preview(tmp_path / "conflict", ips, ips[1])
+    assert not (tmp_path / "conflict").exists()
+
+
+@pytest.mark.parametrize("remote", [False, True])
+def test_vendor_control_contract(tmp_path: Path, remote: bool) -> None:
+    """厂商写定位器逐机与 G1 控制授权一致，保留轮询不代表允许写入。"""
+    from contextlib import closing
+
+    from scripts.deployment.station_bundle import build
+
+    folder = tmp_path / "bundle"
+    build(folder, count=3, simulate_remote=remote)
+    folder = folder / "candidate" / "dcems"
+    data = json.loads((folder / "data.json").read_text())
+    for section in ("emsPoint", "pagepoints"):
+        assert {r["unit"] for r in data[section] if r["varPath"] == "freReactDst"} == {"kVar"}
+    settings = {r["varPath"]: r for r in data["emsConfig"]}
+    for key, value in (("iInertiaDstModel", "0"), ("fcWTIneriaWType", "0"), ("actInertiaCoe", "1")):
+        assert settings[key]["val"] == settings[key]["initVal"] == value
+    points = {row["varPath"]: row for row in data["edgeaddrset"]}
+    pvr = points["freReactDst"]
+    assert (pvr["addr"], pvr["dataType"], pvr["coe"], pvr["plus"]) == ("1.4.42015", "F", None, None)
+    expected = {"ctrlActPow", "ctrlReActPow"}
+    if remote:
+        expected.update(
+            {
+                "ctrlStart",
+                "ctrlStop",
+                "emsActPowerSetInertia",
+                "emsActCtrlMode",
+                "emsReactPowerSetStatusWrite",
+            }
+        )
+    assert {key for key, r in points.items() if r["isCtrl"]} == expected
+    assert not points["ctrlReset"]["isCtrl"] and not points["emsActPowerChangeRate"]["isCtrl"]
+    with closing(sqlite3.connect(folder / "configuration.sqlite3")) as db:
+        assert db.execute(
+            "SELECT raw_unit,scale,offset FROM pt_point WHERE name='freReactDst' "
+            "AND set_id='station_g1'"
+        ).fetchone() == ("kilovar", 1, 0)
+        controls = db.execute(
+            "SELECT control FROM task_gateway WHERE enabled AND "
+            "gateway_id='gateway-g1' AND device_id LIKE 'g1-WTG%'"
+        ).fetchall()
+        assert len(controls) == 3
+        for (raw,) in controls:
+            mappings = json.loads(raw)["mappings"]
+            assert {m["variable_id"] for m in mappings} == expected
+            for entry in mappings:
+                assert entry["value_scale"] == (
+                    1000
+                    if entry["variable_id"]
+                    in {"ctrlActPow", "ctrlReActPow", "emsActPowerSetInertia"}
+                    else 1
+                )
+
+
+def test_ten_turbine_control_supply(tmp_path: Path) -> None:
+    """独立验证十机与三机供给不可混用，G1 仅向同号风机转发。"""
+    from contextlib import closing
+
+    from tests.support.functional_preflight import check_vendor_mount, simulation_plan
+    from tests.support.qualification_cases import cases
+    from tests.support.qualification_stack import INFRA, SERVICES, world_for
+
+    world = world_for(tmp_path, "control_matrix")
+    check_vendor_mount(world, world / "data.json", matrix=True)
+    with pytest.raises(ValueError):
+        simulation_plan(world)
+    wrong = tmp_path / "wrong.json"
+    wrong.write_text("{}")
+    with pytest.raises(ValueError):
+        check_vendor_mount(world, wrong, matrix=True)
+    data = cases(
+        world,
+        tmp_path,
+        {name: {} for name in [*INFRA, *SERVICES]},
+        "WIND_HUB_D12_",
+        "control_matrix",
+    )
+    assert data["generator"]["device_id"] == "WTG_SIM01"
+    with closing(sqlite3.connect(world / "configuration.sqlite3")) as db:
+        for index in range(1, 11):
+            device = f"WTG_SIM{index:02d}"
+            ((raw,),) = db.execute(
+                "SELECT control FROM task_gateway WHERE enabled "
+                "AND gateway_id='gateway-g1' AND listen_port=?",
+                (15020 + index,),
+            )
+            control = json.loads(raw)
+            assert control["enabled"]
+            assert {m["target_device_id"] for m in control["mappings"]} == {device}
+            assert {m["variable_id"] for m in control["mappings"]} == {
+                "ctrlActPow",
+                "ctrlReActPow",
+                "ctrlStart",
+                "ctrlStop",
+                "emsActCtrlMode",
+                "emsActPowerSetInertia",
+                "emsReactPowerSetStatusWrite",
+            }

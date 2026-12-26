@@ -21,6 +21,7 @@ from contracts import commander_pb2_grpc as commander_rpc
 from contracts import data_generator_pb2 as dg
 from contracts import data_generator_pb2_grpc as dg_rpc
 from tests.e2e.conftest import docker_inspect
+from tests.e2e.reconcile import execution_windows
 from tests.e2e.test_dcems_control import (
     _api,
     _await_applied,
@@ -376,6 +377,7 @@ def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
             running_generation,
             issued_at,
             with_sequence=True,
+            execution=True,
         )
         if set(steps) <= {r["sequence"] for r in samples}:
             break
@@ -383,6 +385,8 @@ def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
         time.sleep(0.2)
     physical = _physical_writes(records, audit, case["commands"], samples)
     evidence["physical_writes"] = physical
+    evidence["window_anchor"] = issued_at.isoformat()
+    evidence["execution_windows"] = execution_windows(samples, issued_at)
     proof.write_text(json.dumps(evidence, default=str, indent=2), encoding="utf-8")
     feedback = _wait_feedback(
         dcems, case, physical[-1]["time"], end, evidence_dir / "ctrl07-feedback.json"
@@ -523,11 +527,15 @@ def test_ctrl08_paused_gateway_cannot_apply_stale_oem_write(
                     }
                 )
     trace = evidence_dir / "stamp.jsonl"
-    sent = (
-        _paused_writes(_observer_rows(trace), case, issued_at, resume_requested_at)
-        if trace.exists()
-        else 0
-    )
+    observed_rows = _observer_rows(trace) if trace.exists() else []
+    sent = _paused_writes(observed_rows, case, issued_at, resume_requested_at)
+    target_frames = [
+        {k: row[k] for k in ("time", "function", "register", "words")}
+        for row in observed_rows
+        if row["time"] >= issued_at.timestamp()
+        and row["function"] == 16
+        and row["register"] == case["vendor_register"]
+    ]
     (evidence_dir / "ctrl08-ingress.json").write_text(
         json.dumps(
             {
@@ -539,6 +547,10 @@ def test_ctrl08_paused_gateway_cannot_apply_stale_oem_write(
                 "recovered_at": recovered_at.isoformat(),
                 "history_retained": retained,
                 "vendor_writes_during_pause": sent,
+                "target_frames": target_frames,
+                "vendor_writes_after_resume": _paused_writes(
+                    observed_rows, case, resume_requested_at, datetime.now(UTC)
+                ),
                 "api_finished_at": api_finished_at.isoformat(),
                 "resume_requested_at": resume_requested_at.isoformat(),
                 "ingress_times": _ingress_times(
@@ -561,7 +573,9 @@ def test_ctrl08_paused_gateway_cannot_apply_stale_oem_write(
     generator = {**config["generator"], "device_id": route[0], "point_id": route[1]}
     steps = sorted(
         (row["sequence"], row["time"], row["value"])
-        for row in _truth(generator, running_generation, issued_at, with_sequence=True)
+        for row in _truth(
+            generator, running_generation, issued_at, with_sequence=True, execution=True
+        )
     )
     (evidence_dir / "ctrl08-steps.json").write_text(
         json.dumps(steps, default=str), encoding="utf-8"
@@ -628,6 +642,8 @@ def test_ctrl10_actual_vendor_license_database_and_server_are_live(
             "PGPASSWORD",
             dcems["db_container"],
             "psql",
+            "-v",
+            "ON_ERROR_STOP=1",
             "-X",
             "-A",
             "-t",
@@ -651,6 +667,7 @@ def test_ctrl10_actual_vendor_license_database_and_server_are_live(
         json.dumps(
             {
                 "licensed": True,
+                "unique_nonempty_license_row": True,
                 "vendor_server_authenticated": True,
                 "vendor_db_container": dcems["db_container"],
                 "vendor_server_container": dcems["server_container"],
