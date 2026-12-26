@@ -232,7 +232,23 @@ def _assemble(
                 item.requires_ack = item.id in confirmed
                 item.enabled = bool(row["enabled"])
                 item.effective_enabled = bool(row["enabled"]) and effective
-            devices = _devices(db, service["farm_id"], {t["device_group"] for t in tasks})
+            # 停用任务仍需下发 STOP。按本服务的型号和成员关系选组，启用任务优先。
+            devices = _rows(
+                db,
+                """WITH candidates AS (
+                    SELECT g.device_id,g.device_group,
+                           ROW_NUMBER() OVER (PARTITION BY g.device_id ORDER BY t.enabled
+                               DESC,t.id) AS priority
+                    FROM dev_group_member g JOIN inst_device d ON d.id=g.device_id AND
+                        d.farm_id=g.farm_id
+                    JOIN task_collector t ON t.device_group=g.device_group AND t.model_id=d.model_id
+                    WHERE g.farm_id=? AND t.collector_id=? AND NOT t.retired
+                )
+                SELECT d.*,c.device_group AS "group" FROM inst_device d
+                JOIN candidates c ON c.device_id=d.id AND c.priority=1 ORDER BY d.id""",
+                service["farm_id"],
+                service_id,
+            )
         elif service_type == pb.SERVICE_SINK:
             _broker(db, service["broker_id"], config.broker)
             sink_ids = set()

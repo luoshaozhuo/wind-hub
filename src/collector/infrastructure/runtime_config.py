@@ -121,7 +121,7 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
         active = [t for t in matches if t.effective_enabled]
         if len(active) > 1:
             raise ValueError(f"设备 {item.device_id} 重复采集")
-        for task in active or matches:
+        for task in active or matches[:1]:
             requires_ack = task.requires_ack
             point_table = tables.get(item.point_table_name)
             if point_table is None:
