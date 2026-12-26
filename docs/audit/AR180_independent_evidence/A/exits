@@ -1,0 +1,13 @@
+/ar180a-collector-reliable-1 0 false
+/ar180a-energy-evaluator-1 0 false
+/ar180a-data-generator-1 0 false
+/ar180a-gateway-g2-1 0 false
+/ar180a-commander-1 0 false
+/ar180a-storage-1 0 false
+/ar180a-sink-1 0 false
+/ar180a-gateway-g1-1 0 false
+/ar180a-redis-1 0 false
+/ar180a-nats-1 0 false
+/ar180a-configuration-1 0 false
+/ar180a-kafka-1 143 false
+/ar180a-tdengine-1 143 false

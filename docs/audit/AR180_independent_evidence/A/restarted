@@ -1,0 +1,15 @@
+ar180a-collector-reliable-1 running 0
+ar180a-energy-evaluator-1 running 0
+ar180a-data-generator-1 running 0
+ar180a-gateway-g2-1 running 0
+ERROR:industrial_gateway.infrastructure.adapters.inbound.iec104.server:IEC104 client session failed
+ar180a-commander-1 running 0
+ar180a-storage-1 running 0
+ar180a-sink-1 running 0
+ar180a-gateway-g1-1 running 0
+ar180a-redis-1 running 0
+ar180a-nats-1 running 0
+ar180a-configuration-1 running 0
+ar180a-kafka-1 running 0
+ar180a-tdengine-1 running 0
+12/26 00:55:51.025397 00000349 C VND ERROR vgId:8, msg:0x7c1854009da8, failed to process since , type:sync-timer, QID:0x0:0x0

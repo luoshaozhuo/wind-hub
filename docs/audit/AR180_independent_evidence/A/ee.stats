@@ -1,0 +1,9 @@
+A 1 0 Counter() deleted 0
+identity True differences {}
+identity True differences {}
+A 170 0 Counter() deleted 0
+identity True differences {}
+identity True differences {}
+A 310 23 Counter({'NOT_APPLICABLE': 13, 'INCOMPLETE': 9, 'PASS': 1}) deleted 0
+identity True differences {'computed_at': 23, 'key': 23, 'source': 23, 'batch_id': 23}
+identity True differences {'computed_at': 23, 'key': 23, 'source': 23, 'batch_id': 23}
