@@ -15,7 +15,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.functional, pytest.mark.safety]
 _SHA = "a" * 40
 _IMAGE = "sha256:" + "b" * 64
 _VENDOR = "sha256:" + "c" * 64
-_RUN = "d10-abcdefghijkl"
+_RUN = "d12-abcdefghijkl"
 _SUFFIX = "abcdefghijkl"
 
 

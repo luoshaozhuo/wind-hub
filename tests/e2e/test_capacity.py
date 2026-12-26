@@ -106,11 +106,12 @@ def _verify_actual_fleet(
     return device_ids
 
 
-@pytest.mark.parametrize("device_count", [30, 100, 300])
+@pytest.mark.parametrize("live_e2e", [30, 100, 300], indirect=True, scope="module")
 def test_capacity_scenario_against_independent_persisted_points(
-    live_e2e: dict[str, Any], evidence_dir: Path, device_count: int
+    live_e2e: dict[str, Any], evidence_dir: Path
 ) -> None:
     config = live_e2e
+    device_count = config["selected_count"]
     scenario = config["capacity"][str(device_count)]
     assert scenario["device_count"] == device_count
     assert scenario["point_count_per_device"] == 500
@@ -151,7 +152,8 @@ def test_capacity_scenario_against_independent_persisted_points(
             config["dcems"]["compose_project"],
         ),
     }
-    assert set(monitored) == set(scenario["resource_bounds"])
+    if scenario["resource_bounds"]:
+        assert set(monitored) == set(scenario["resource_bounds"])
     with grpc.insecure_channel(generator_config["endpoint"]) as channel:
         client = generator_rpc.DataGeneratorServiceStub(channel)
         response = client.StartGeneration(
@@ -188,7 +190,7 @@ def test_capacity_scenario_against_independent_persisted_points(
                             "cpu_percent": cpu,
                             "rss_mib": rss,
                         }
-                        if device_count <= 100:
+                        if device_count <= 100 and scenario["resource_bounds"]:
                             bounds = scenario["resource_bounds"][name]
                             assert cpu <= float(bounds["max_cpu_percent"])
                             assert rss <= float(bounds["max_rss_mib"])
@@ -270,3 +272,7 @@ def test_capacity_scenario_against_independent_persisted_points(
         # 300-device workload is boundary characterization, not an invented
         # production-capacity PASS requirement.
         assert delta_points > 0 and not after.replay_in_progress
+    if device_count <= 100 and not scenario["resource_bounds"]:
+        pytest.fail(
+            "BLOCKED: capacity measured, resource limits pending qualification", pytrace=False
+        )

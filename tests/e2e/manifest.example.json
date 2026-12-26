@@ -48,7 +48,6 @@
     "device_id": "WTG01",
     "control_point": "ctrlActPow",
     "command_value_kw": 450,
-    "expected_feedback_w": 450000,
     "feedback_sql_unit": "W",
     "feedback_point": "REAL_DCEMS_FEEDBACK",
     "feedback_sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
@@ -122,8 +121,7 @@
         "business_point_id": "sim_active_power",
         "key": "windhub:simulation:collector:WTG_SIM01:sim_active_power__wtg_sim",
         "unit": "kW",
-        "url_env": "WIND_HUB_D12_REDIS_URL",
-        "tolerance_kw": "REPLACE_WITH_APPROVED_TOLERANCE"
+        "url_env": "WIND_HUB_D12_REDIS_URL"
       }
     },
     "collector": {
@@ -1659,7 +1657,7 @@
       "expected_license_state": "VALID"
     }
   },
-  "run_id": "REPLACE_D10_RUN_ID",
+  "run_id": "REPLACE_D12_RUN_ID",
   "source_sha": "REPLACE_COMMIT_SHA",
   "first_party_image_id": "REPLACE_SHA256_PIN",
   "vendor_image_id": "REPLACE_VENDOR_SHA256_PIN",
@@ -1667,7 +1665,6 @@
     "manual": {
       "mode": "manual",
       "docker_host_env": "WIND_HUB_D12_MANUAL_DOCKER_HOST",
-      "engine_name": "windhub-d12-manual-engine",
       "business_project": "windhub-d12-manual-sample",
       "configuration_project": "windhub-d12-manual-config",
       "configuration_container": "test-manual-configuration",
@@ -1747,7 +1744,6 @@
           "device_id": "WTG01",
           "control_point": "ctrlActPow",
           "command_value_kw": 450,
-          "expected_feedback_w": 450000,
           "feedback_point": "REAL_DCEMS_FEEDBACK",
           "feedback_sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
           "source_device_id": "REAL_DEVICE",
@@ -1771,12 +1767,15 @@
           "value_relative": 0.005,
           "storage_seconds": 0.02
         }
+      },
+      "configuration": {
+        "endpoint": "127.0.0.1:PORT",
+        "token_env": "WIND_HUB_D12_MANUAL_CONFIGURATION_TOKEN"
       }
     },
     "cli": {
       "mode": "cli",
       "docker_host_env": "WIND_HUB_D12_CLI_DOCKER_HOST",
-      "engine_name": "windhub-d12-cli-engine",
       "business_project": "windhub-business",
       "configuration_project": "windhub-d12-cli-config",
       "configuration_container": "test-cli-configuration",
@@ -1856,7 +1855,6 @@
           "device_id": "WTG01",
           "control_point": "ctrlActPow",
           "command_value_kw": 450,
-          "expected_feedback_w": 450000,
           "feedback_point": "REAL_DCEMS_FEEDBACK",
           "feedback_sql": "SELECT device_id, point_id, sample_time, actual_value, quality FROM real_dcems_test_table WHERE ...",
           "source_device_id": "REAL_DEVICE",
@@ -1880,6 +1878,10 @@
           "value_relative": 0.005,
           "storage_seconds": 0.02
         }
+      },
+      "configuration": {
+        "endpoint": "127.0.0.1:PORT",
+        "token_env": "WIND_HUB_D12_CLI_CONFIGURATION_TOKEN"
       }
     }
   },
@@ -1921,17 +1923,17 @@
   "storage_quality_cases": {
     "BAD": {
       "expected_quality": "BAD",
-      "fault_role": "REPLACE_WITH_APPROVED_REAL_FAULT_ROLE",
+      "fault_role": "quality_source",
       "hold_seconds": 10
     },
     "UNCERTAIN": {
       "expected_quality": "UNCERTAIN",
-      "fault_role": "REPLACE_WITH_APPROVED_REAL_FAULT_ROLE",
+      "fault_role": "quality_source",
       "hold_seconds": 10
     },
     "NOT_COLLECTED": {
       "expected_quality": "NOT_COLLECTED",
-      "fault_role": "REPLACE_WITH_APPROVED_REAL_FAULT_ROLE",
+      "fault_role": "quality_source",
       "hold_seconds": 10
     }
   }

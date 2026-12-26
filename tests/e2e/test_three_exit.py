@@ -9,6 +9,7 @@ import json
 import math
 import os
 import socket
+import struct
 import subprocess
 import time
 from datetime import UTC, datetime, timedelta
@@ -81,6 +82,19 @@ def _sql(query: str) -> str:
     return stripped
 
 
+def _binary(value: Any) -> bytes:
+    if isinstance(value, str):
+        return bytes.fromhex(value.removeprefix("\\x").removeprefix("0x"))
+    return bytes(value)
+
+
+def _modbus_float(value: Any) -> float:
+    """隔离夹具 WTG_SIM01 的两个大端输入寄存器。"""
+    (number,) = struct.unpack(">f", _binary(value))
+    assert math.isfinite(number)
+    return float(number)
+
+
 def _tdengine(config: dict[str, Any]) -> list[dict[str, Any]]:
     endpoint = os.environ[config["url_env"]]
     secret = os.environ[config["auth_env"]]
@@ -105,14 +119,15 @@ def _tdengine(config: dict[str, Any]) -> list[dict[str, Any]]:
     index = int(config["quality_point_index"])
     out = []
     for row in rows:
-        bitmap = bytes.fromhex(row[4]) if isinstance(row[4], str) else bytes(row[4])
+        bitmap = _binary(row[4])
         quality = (bitmap[index // 4] >> (2 * (index % 4))) & 0b11
         if quality == PointQuality.NOT_COLLECTED:
             assert row[3] is None, "TDengine NOT_COLLECTED must not contain a value"
             continue
         if quality != PointQuality.GOOD:
             continue
-        out.append(_sample(row[3], row[2], "GOOD", device_id=row[0], point_id=row[1]))
+        reading = _modbus_float(row[3]) if config.get("raw_modbus_float") else row[3]
+        out.append(_sample(reading, row[2], "GOOD", device_id=row[0], point_id=row[1]))
     return out
 
 
@@ -122,13 +137,19 @@ def _dcems(config: dict[str, Any]) -> list[dict[str, Any]]:
     assert password_env.startswith(("WIND_HUB_D12_", "WIND_HUB_INT_"))
     password = os.environ.get(password_env, "")
     assert password, "BLOCKED: missing isolated DCEMS database credential"
-    environment = {**os.environ, "PGPASSWORD": password}
+    environment = {
+        **os.environ,
+        "PGPASSWORD": password,
+        "PGOPTIONS": "-c default_transaction_read_only=on",
+    }
     result = subprocess.run(
         [
             "docker",
             "exec",
             "-e",
             "PGPASSWORD",
+            "-e",
+            "PGOPTIONS",
             config["db_container"],
             "psql",
             "-X",
@@ -310,7 +331,11 @@ def _storage(config: dict[str, Any], since: datetime, until: datetime) -> list[d
                 index = indexes[0]
                 for row in group.rows:
                     qualities = unpack_quality_bitmap(row.quality, len(group.columns))
-                    value = _storage_good_value(row.values[index], qualities[index])
+                    if config.get("raw_modbus_float") and qualities[index] == PointQuality.GOOD:
+                        assert row.values[index].WhichOneof("value") == "payload_bytes"
+                        value = _modbus_float(row.values[index].payload_bytes)
+                    else:
+                        value = _storage_good_value(row.values[index], qualities[index])
                     if value is None:
                         continue
                     evidence.append(

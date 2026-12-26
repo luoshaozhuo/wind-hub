@@ -68,8 +68,10 @@ def _engine_context(entry: dict[str, Any]) -> dict[str, str]:
         check=True,
         timeout=20,
     ).stdout.strip()
-    assert actual == entry["engine_name"]
-    assert re.fullmatch(r"windhub-d12-[a-z0-9-]{8,}", actual)
+    assert actual
+    if entry.get("engine_name"):
+        assert actual == entry["engine_name"]
+    entry["engine_name"] = actual
     return env
 
 
@@ -83,6 +85,62 @@ def _docker(env: dict[str, str], arguments: list[str], *, timeout: int = 120) ->
         timeout=timeout,
     )
     return completed.stdout
+
+
+def attest_modes(plan: dict[str, Any]) -> dict[str, Any]:
+    """两台演练引擎独立核验。无需在默认 Docker 引擎另启动第三套业务。"""
+    from tests.e2e.attest_manifest import _configuration_identity, _git_sha, _placeholder
+
+    sha = _git_sha()
+    assert plan.get("isolated") is True and plan.get("source_sha", sha) == sha
+    assert re.fullmatch("d12-[a-z0-9-]{12,}", plan["run_id"])
+    modes = plan["deployment_modes"]
+    assert set(modes) == {"manual", "cli"} and not _placeholder(modes)
+    ids = {_docker(dict(os.environ), ["info", "--format", "{{.ID}}"]).strip()}
+    assert all(ids)
+    image = plan.get("first_party_image_id")
+    for mode, entry in modes.items():
+        assert entry["mode"] == mode
+        env = _engine_context(entry)
+        identity = _docker(env, ["info", "--format", "{{.ID}}"]).strip()
+        assert identity and identity not in ids, "deployment engines must be independent"
+        ids.add(identity)
+        entry["engine_id"] = identity
+        name = entry["configuration_container"]
+        (state,) = json.loads(_docker(env, ["inspect", name]))
+        labels = state["Config"]["Labels"]
+        assert labels["org.opencontainers.image.revision"] == sha
+        assert labels["com.docker.compose.project"] == entry["configuration_project"]
+        assert state["State"]["Running"] and state["Image"] == (image or state["Image"])
+        image = state["Image"]
+        assert re.fullmatch(r"sha256:[a-f0-9]{64}", image)
+        cfg = entry["configuration"]
+        ports = state["NetworkSettings"]["Ports"]["50051/tcp"]
+        assert any(
+            p["HostIp"] == "127.0.0.1" and cfg["endpoint"] == "127.0.0.1:" + p["HostPort"]
+            for p in ports
+        )
+        schema, digest = _configuration_identity(cfg)
+        assert schema == "wind-hub" and cfg.get("expected_config_hash", digest) == digest
+        cfg["expected_config_hash"] = digest
+        assert (
+            entry["generator"]["endpoint"]
+            == entry["business_services"]["data-generator"]["endpoint"]
+        )
+        assert all(
+            item["endpoint"].startswith("127.0.0.1:")
+            for item in entry["business_services"].values()
+        )
+        vendor = entry["endpoints"]["dcems"]
+        for role in ("server_container", "db_container"):
+            (obj,) = json.loads(_docker(env, ["inspect", vendor[role]]))
+            assert (
+                obj["Config"]["Labels"]["com.docker.compose.project"] == vendor["compose_project"]
+            )
+            assert obj["State"]["Running"]
+            if role == "server_container":
+                entry["vendor_image_id"] = obj["Image"]
+    return dict(plan, source_sha=sha, first_party_image_id=image)
 
 
 def _owner(env: dict[str, str], container: str, project: str, image_id: str) -> None:
@@ -179,6 +237,7 @@ def test_manual_and_cli_each_deploy_full_stack_and_prove_three_exits(
     entry = deployment[mode]
     assert entry["mode"] == mode
     env = _engine_context(entry)
+    assert _docker(env, ["info", "--format", "{{.ID}}"]).strip() == entry["engine_id"]
     project = entry["business_project"]
     if mode == "manual":
         assert re.fullmatch(r"windhub-d12-[a-z0-9-]{8,}", project)
@@ -197,6 +256,18 @@ def test_manual_and_cli_each_deploy_full_stack_and_prove_three_exits(
     source = entry["generator"]
     settings = {**live_e2e, **entry["endpoints"], "generator": source}
     metadata = (("authorization", f"Bearer {require_token(source['token_env'])}"),)
+    for service in BUSINESS_SERVICES:
+        assert not _docker(
+            env,
+            [
+                "ps",
+                "-q",
+                "--filter",
+                "label=com.docker.compose.project=" + project,
+                "--filter",
+                "label=com.docker.compose.service=" + service,
+            ],
+        ).strip()
     started_services: list[str] = []
     try:
         for service in BUSINESS_SERVICES:

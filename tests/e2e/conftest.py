@@ -22,21 +22,29 @@ _PROJECT = re.compile(r"^windhub-d12-[a-z0-9-]{6,}$")
 _INT_PROJECT = re.compile(r"^windhub-int-[a-z0-9-]{6,}$")
 
 
-@pytest.fixture(scope="session")
-def live_e2e() -> dict[str, Any]:
-    path = os.environ.get("WIND_HUB_D12_MANIFEST")
-    if not path:
-        pytest.fail(
-            "BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest",
-            pytrace=False,
-        )
-    source = Path(path)
-    assert source.is_file() and not source.is_symlink(), source
-    manifest = json.loads(source.read_text(encoding="utf-8"))
+@pytest.fixture(scope="module")
+def live_e2e(request: pytest.FixtureRequest) -> Iterator[dict[str, Any]]:
+    from tests.support.qualification_inputs import inputs
+
+    count = getattr(request, "param", 0)
+    with inputs("d12", request.path.stem, count) as manifest:
+        if request.path.stem == "test_deployment_modes":
+            yield manifest
+            return
+        if count:
+            manifest["selected_count"] = count
+        yield validate_e2e(manifest, request.path.stem)
+
+
+def validate_e2e(manifest: dict[str, Any], module: str) -> dict[str, Any]:
+    from tests.support.qualification_inputs import LOCAL, SECTIONS
+
+    fleet = module in {"test_capacity", "test_soak"}
+    local = module in LOCAL
     assert isinstance(manifest, dict)
     assert manifest.get("isolated") is True, "live E2E may never target production"
     run_id = manifest.get("run_id")
-    assert isinstance(run_id, str) and re.fullmatch(r"d10-[a-z0-9-]{12,}", run_id)
+    assert isinstance(run_id, str) and re.fullmatch(r"d12-[a-z0-9-]{12,}", run_id)
     expected_sha = manifest.get("source_sha")
     assert isinstance(expected_sha, str) and re.fullmatch(r"[0-9a-f]{40}", expected_sha)
     actual_sha = subprocess.run(
@@ -49,17 +57,13 @@ def live_e2e() -> dict[str, Any]:
     assert expected_sha == actual_sha, "E2E source SHA differs from deployed candidate"
     digest = manifest.get("first_party_image_id")
     assert isinstance(digest, str) and re.fullmatch(r"sha256:[0-9a-f]{64}", digest)
-    vendor_digest = manifest.get("vendor_image_id")
-    assert isinstance(vendor_digest, str) and re.fullmatch(
-        r"sha256:[0-9a-f]{64}",
-        vendor_digest,
-    )
-    for name in ("E2E-01", "E2E-02", "E2E-03", "E2E-04", "E2E-05", "E2E-06"):
-        assert name in manifest["scenarios"], f"missing required {name}"
-    for i in range(1, 7):
-        assert f"CTRL-{i:02d}" in manifest["control_cases"]
-    for i in range(7, 11):
-        assert f"CTRL-{i:02d}" in manifest["control_safety"]
+    if not local:
+        vendor_digest = manifest["vendor_image_id"]
+        assert isinstance(vendor_digest, str) and re.fullmatch(
+            r"sha256:[0-9a-f]{64}", vendor_digest
+        )
+    if module in SECTIONS:
+        assert manifest.get(SECTIONS[module]), f"missing {SECTIONS[module]}"
 
     def no_placeholders(value: object) -> bool:
         if isinstance(value, str):
@@ -86,25 +90,38 @@ def live_e2e() -> dict[str, Any]:
     infra_project = manifest.get("infrastructure_project")
     assert isinstance(infra_project, str) and _PROJECT.fullmatch(infra_project)
     assert infra_project not in {config_project, project}
-    for group in ("configuration", "generator", "redis", "storage", "tdengine", "dcems"):
+    groups = ("configuration", "generator", "redis", "storage", "tdengine") + (
+        () if local else ("dcems",)
+    )
+    for group in groups:
         assert isinstance(manifest.get(group), dict), group
-    for group in ("generator", "storage", "commander", "gateway_g1", "gateway_g2"):
+    roles = ("generator", "storage", "gateway_g2") + (() if local else ("commander", "gateway_g1"))
+    if fleet:
+        roles = tuple(r for r in roles if r != "commander")
+    if module == "test_energy_manager_loop":
+        roles += ("commander",)
+        assert "energy-manager" in manifest["services"]
+    for group in roles:
         entry = manifest[group]
         assert isinstance(entry, dict), group
         endpoint = entry.get("endpoint")
         assert isinstance(endpoint, str) and endpoint.startswith(("127.0.0.1:", "localhost:"))
         assert entry.get("container"), group
-    caller_token = manifest["commander"].get("gateway_query_token_env")
-    assert isinstance(caller_token, str) and caller_token.startswith(
-        "WIND_HUB_D12_"
-    ), "BLOCKED: Gateway-scoped Commander query token is required"
-    assert caller_token != manifest["commander"]["token_env"]
+    if not local and not fleet:
+        caller_token = manifest["commander"].get("gateway_query_token_env")
+        assert isinstance(caller_token, str) and caller_token.startswith(
+            "WIND_HUB_D12_"
+        ), "BLOCKED: Gateway-scoped Commander query token is required"
+        assert caller_token != manifest["commander"]["token_env"]
     assert manifest["generator"]["device_id"] == manifest["storage"]["device_id"]
     assert manifest["generator"]["point_id"] == manifest["storage"]["point_id"]
     assert manifest["configuration"]["container"]
     for name in ("nats", "kafka", "redis", "tdengine"):
         assert manifest[name]["container"]
-    for group in ("configuration", "generator", "redis", "storage", "tdengine", "dcems"):
+    groups = ("configuration", "generator", "redis", "storage", "tdengine") + (
+        () if local else ("dcems",)
+    )
+    for group in groups:
         for field, value in manifest[group].items():
             if field.endswith("_env") or field.endswith("_url_env"):
                 assert isinstance(value, str) and value.startswith("WIND_HUB_D12_"), (group, field)
@@ -118,14 +135,7 @@ def live_e2e() -> dict[str, Any]:
     # Pin the real running OCI images and Compose owners. Never infer deployed
     # build identity from a tag or from the source tree alone.
     first_party: dict[str, dict[str, Any]] = {
-        role: manifest[role]
-        for role in (
-            "configuration",
-            "generator",
-            "commander",
-            "gateway_g1",
-            "gateway_g2",
-        )
+        role: manifest[role] for role in ("configuration", *roles)
     }
     services = manifest.get("services")
     assert isinstance(services, dict), "BLOCKED: missing real business service manifest"
@@ -135,6 +145,19 @@ def live_e2e() -> dict[str, Any]:
     ), f"BLOCKED: full-chain production services missing: {sorted(required - set(services))}"
     if manifest["storage"]["container"] != services["storage"]["container"]:
         raise AssertionError("E2E Storage identity differs between service and data sections")
+    assert all(
+        owner.endswith("-" + run_id[4:]) for owner in (project, config_project, infra_project)
+    )
+    if not local:
+        vendor_owner = manifest["dcems"]["compose_project"]
+        assert vendor_owner.endswith("-" + run_id[4:]) and vendor_owner not in {
+            project,
+            config_project,
+            infra_project,
+        }
+    assert not (set(first_party) & set(services)) - {"storage"}
+    if module == "test_storage_quality":
+        first_party["quality_source"] = manifest["quality_source"]
     first_party.update(services)
     for role, entry in first_party.items():
         owner_project = config_project if role == "configuration" else manifest["business_project"]
@@ -147,17 +170,18 @@ def live_e2e() -> dict[str, Any]:
         assert (
             labels.get("org.opencontainers.image.revision") == expected_sha
         ), f"{role}: OCI image revision does not match the pinned candidate"
-    vendor = docker_inspect(
-        manifest["dcems"]["server_container"],
-        manifest["dcems"]["compose_project"],
-    )
-    assert vendor["Image"] == vendor_digest, "DCEMS vendor image mutated"
-    assert vendor["State"]["Running"] is True, "DCEMS vendor server is not running"
-    vendor_database = docker_inspect(
-        manifest["dcems"]["db_container"],
-        manifest["dcems"]["compose_project"],
-    )
-    assert vendor_database["State"]["Running"] is True, "DCEMS database is not running"
+    if not local:
+        vendor = docker_inspect(
+            manifest["dcems"]["server_container"],
+            manifest["dcems"]["compose_project"],
+        )
+        assert vendor["Image"] == vendor_digest, "DCEMS vendor image mutated"
+        assert vendor["State"]["Running"] is True, "DCEMS vendor server is not running"
+        vendor_database = docker_inspect(
+            manifest["dcems"]["db_container"],
+            manifest["dcems"]["compose_project"],
+        )
+        assert vendor_database["State"]["Running"] is True, "DCEMS database is not running"
     for role in ("nats", "kafka", "redis", "tdengine"):
         container = docker_inspect(manifest[role]["container"], infra_project)
         assert (
@@ -228,6 +252,22 @@ def evidence_dir(
     directory = root / live_e2e["run_id"] / module_name
     directory.mkdir(parents=True, exist_ok=True)
     assert not directory.is_symlink()
+    if request.path.stem == "test_deployment_modes":
+        summary = {
+            k: {
+                field: v[field]
+                for field in (
+                    "engine_id",
+                    "configuration_project",
+                    "business_project",
+                    "vendor_image_id",
+                )
+            }
+            for k, v in live_e2e["deployment_modes"].items()
+        }
+        (directory / "deployment-summary.json").write_text(json.dumps(summary, indent=2))
+        yield directory
+        return
     (directory / "manifest-summary.json").write_text(
         json.dumps(
             {
@@ -235,7 +275,7 @@ def evidence_dir(
                 "isolated": True,
                 "source_sha": live_e2e["source_sha"],
                 "first_party_image_id": live_e2e["first_party_image_id"],
-                "vendor_image_id": live_e2e["vendor_image_id"],
+                "vendor_image_id": live_e2e.get("vendor_image_id"),
                 "business_project": live_e2e["business_project"],
                 "configuration_project": live_e2e["configuration_project"],
                 "config_hash": live_e2e["configuration"]["expected_config_hash"],

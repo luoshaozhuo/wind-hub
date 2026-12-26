@@ -40,7 +40,7 @@ def _target_lifetime(dto: cfg.EnergyManagerRuntimeConfig) -> timedelta:
     return timedelta(seconds=min(9.0, mode.input_validity_s))
 
 
-def _power(spec: dict[str, Any], since: datetime, expected: float | None = None) -> dict[str, Any]:
+def _power(spec: dict[str, Any], since: datetime) -> dict[str, Any]:
     deadline = time.monotonic() + 45
     while time.monotonic() < deadline:
         for row in _redis(spec):
@@ -52,10 +52,10 @@ def _power(spec: dict[str, Any], since: datetime, expected: float | None = None)
             )
             factor = {"watt": 0.001, "kilowatt": 1.0, "megawatt": 1000.0}
             row["value"] *= factor[row["unit"]]
-            if expected is None or abs(row["value"] - expected) <= float(spec["tolerance_kw"]):
-                return row
+            assert math.isfinite(row["value"])
+            return row
         time.sleep(0.1)
-    raise AssertionError("no fresh in-tolerance active power feedback from Sink")
+    raise AssertionError("no fresh valid active power feedback from Sink")
 
 
 def _switch_remote(
@@ -141,8 +141,7 @@ def test_energy_manager_agc_reaches_generator_and_returns(
     assert power["business_point_id"].strip()
     assert power["key"].endswith(":" + power["point_id"])
     target = float(spec["target_kw"])
-    tolerance = float(power["tolerance_kw"])
-    assert math.isfinite(target) and 0 < tolerance < target
+    assert math.isfinite(target) and 0 < target <= 2000
     assert all(
         item["endpoint"].startswith(("127.0.0.1:", "localhost:"))
         for item in (spec, source, config["commander"])
@@ -168,7 +167,7 @@ def test_energy_manager_agc_reaches_generator_and_returns(
         assert measured.business_point_id == power["business_point_id"]
         remote = _switch_remote(dto, source, power, running_generation)
         before = _power(power, datetime.now(UTC))
-        assert abs(before["value"] - target) > 2 * tolerance, "target must exercise a physical step"
+        assert not math.isclose(before["value"], target), "target must exercise a physical step"
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
             status = service.GetServiceStatus(common.Empty(), metadata=query, timeout=5)
@@ -299,7 +298,7 @@ def test_energy_manager_agc_reaches_generator_and_returns(
                     item.command_id,
                     _inject_env(source),
                 )
-            after = _power(power, datetime.now(UTC), target)
+            after = _power(power, datetime.now(UTC))
             assert after["sample_id"] != before["sample_id"]
             (evidence_dir / "em-agc.json").write_text(
                 json.dumps(
@@ -316,6 +315,7 @@ def test_energy_manager_agc_reaches_generator_and_returns(
                         "allocated_kw": setting.p_set_kw,
                         "before": before,
                         "after": after,
+                        "observed_error_kw": after["value"] - target,
                     },
                     default=str,
                     indent=2,

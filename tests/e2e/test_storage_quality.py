@@ -21,7 +21,6 @@ from contracts import storage_service_pb2_grpc as storage_rpc
 from storage_service.domain.quality_bitmap import PointQuality, unpack_quality_bitmap
 from tests.e2e.conftest import docker_inspect, require_token
 from tests.e2e.test_dcems_control import running_generation
-from tests.e2e.test_recovery import _docker, _recover
 
 # running_generation 是跨模块 pytest fixture：导入即在本模块注册，供参数注入。
 __all__ = ["running_generation"]
@@ -111,21 +110,35 @@ def test_real_protocol_failure_produces_correct_persisted_quality(
     manifest = live_e2e
     case = manifest["storage_quality_cases"][quality]
     assert case["expected_quality"] == quality
-    assert case["fault_role"] in {"gateway_g1", "collector"}
-    if case["fault_role"] == "gateway_g1":
-        container = manifest["gateway_g1"]["container"]
-    else:
-        container = manifest["services"]["collector"]["container"]
-    docker_inspect(container, manifest["business_project"])
+    from tests.support.qualification_stack import docker
+
+    role = case["fault_role"]
+    assert role == "quality_source"
+    container = manifest[role]["container"]
+    state = docker_inspect(container, manifest["business_project"])
+    assert state["Config"]["Labels"]["com.docker.compose.service"] == "quality-source"
+    assert state["Image"] == manifest["first_party_image_id"]
     hold = int(case["hold_seconds"])
     assert 5 <= hold <= 30
-    started_at = datetime.now(UTC)
+
+    def switch(value: str) -> None:
+        assert value in {*QUALITY, "GOOD"}
+        docker(
+            "exec",
+            container,
+            "python",
+            "-c",
+            "from pathlib import Path; import sys; p=Path('/tmp/qualification-mode'); "
+            "p.write_text(sys.argv[1]); assert p.read_text()==sys.argv[1]",
+            value,
+        )
+
     try:
-        _docker("pause", container)
-        assert docker_inspect(container, manifest["business_project"])["State"]["Paused"]
+        switch(quality)
+        started_at = datetime.now(UTC)
         time.sleep(hold)
     finally:
-        _recover(container, manifest["business_project"])
+        switch("GOOD")
     ended_at = datetime.now(UTC)
     deadline = time.monotonic() + 90
     evidence: list[dict[str, Any]] = []
@@ -138,8 +151,7 @@ def test_real_protocol_failure_produces_correct_persisted_quality(
         evidence = [
             item
             for item in rows
-            if started_at <= item["time"] <= ended_at + timedelta(seconds=10)
-            and item["quality"] == int(QUALITY[quality])
+            if started_at <= item["time"] <= ended_at and item["quality"] == int(QUALITY[quality])
         ]
         if evidence:
             break

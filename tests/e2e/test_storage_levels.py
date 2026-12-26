@@ -61,6 +61,12 @@ def test_source_identity_conversion_and_independent_tdengine_persistence(
         "data_level": LEVELS[level],
     }
     tdengine = {**live_e2e["tdengine"], "sql": scenario["tdengine_sql"]}
+    if level == "RAW":
+        assert (config["device_id"], config["point_id"]) == (
+            "WTG_SIM01",
+            "sim_active_power__wtg_sim",
+        )
+        config["raw_modbus_float"] = tdengine["raw_modbus_float"] = True
     timeout = time.monotonic() + 90
     result: dict[str, Any] | None = None
     while time.monotonic() < timeout:

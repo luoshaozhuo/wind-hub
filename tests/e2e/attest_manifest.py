@@ -24,7 +24,7 @@ _SHA = re.compile(r"[a-f0-9]{40}")
 _IMAGE = re.compile(r"sha256:[a-f0-9]{64}")
 _HASH = re.compile(r"[a-f0-9]{64}")
 _PROJECT = re.compile(r"windhub-d12-[a-z0-9-]{6,}")
-_RUN = re.compile(r"d10-[a-z0-9-]{12,}")
+_RUN = re.compile(r"d12-[a-z0-9-]{12,}")
 _REQUIRED_BUSINESS = frozenset({"collector", "sink", "storage"})
 _FIRST_PARTY = ("configuration", "generator", "commander", "gateway_g1", "gateway_g2")
 _INFRASTRUCTURE = ("nats", "kafka", "redis", "tdengine")
@@ -89,12 +89,17 @@ def _configuration_identity(entry: dict[str, Any]) -> tuple[str, str]:
     return response.schema_version, response.config_hash
 
 
-def attest(draft: dict[str, Any]) -> dict[str, Any]:
+def attest(draft: dict[str, Any], *, module: str | None = None) -> dict[str, Any]:
     """Pin existing real containers and Configuration; fail before signing gaps."""
     if draft.get("isolated") is not True:
         raise ValueError("D12 stack must be explicitly isolated")
     if not isinstance(draft.get("run_id"), str) or not _RUN.fullmatch(draft["run_id"]):
         raise ValueError("invalid isolated D12 run ID")
+    from tests.support.qualification_inputs import LOCAL, SECTIONS
+
+    local = module in LOCAL
+    if module is not None and module in SECTIONS and not draft.get(SECTIONS[module]):
+        raise ValueError(f"missing {SECTIONS[module]} for selected group")
     operator_fields = {
         key: value
         for key, value in draft.items()
@@ -116,7 +121,7 @@ def attest(draft: dict[str, Any]) -> dict[str, Any]:
     if len(set(projects)) != len(projects):
         raise ValueError("D12 business, Configuration and infrastructure must be separate")
     suffix = draft["run_id"][4:]
-    if any(not p.endswith("-" + suffix) for p in projects):
+    if any(not isinstance(p, str) or not p.endswith("-" + suffix) for p in projects):
         raise ValueError("D12 Compose projects must belong to the same isolated run")
     services = draft.get("services")
     if not isinstance(services, dict) or not set(services) >= _REQUIRED_BUSINESS:
@@ -141,23 +146,40 @@ def attest(draft: dict[str, Any]) -> dict[str, Any]:
         ("control_cases", {f"CTRL-{i:02d}" for i in range(1, 7)}),
         ("control_safety", {f"CTRL-{i:02d}" for i in range(7, 11)}),
     ):
+        if module is not None and SECTIONS.get(module) != key:
+            continue
         section = draft.get(key)
         if not isinstance(section, dict) or not required <= set(section):
             raise ValueError(f"D12 manifest lacks required {key} scenarios")
     sha = _git_sha()
     first_party_image: str | None = None
-    roles = {role: draft.get(role) for role in _FIRST_PARTY}
+    roles = {
+        role: draft.get(role)
+        for role in _FIRST_PARTY
+        if not local or role in {"configuration", "generator", "gateway_g2"}
+    }
+    if module == "test_energy_manager_loop":
+        roles["commander"] = draft.get("commander")
+        if "energy-manager" not in services:
+            raise ValueError("missing EM")
+    if module == "test_storage_quality":
+        roles["quality_source"] = draft.get("quality_source")
+    if (roles.keys() & services.keys()) - {"storage"}:
+        raise ValueError("duplicate participant role")
     roles.update(services)
-    commander_entry = draft.get("commander")
-    if not isinstance(commander_entry, dict):
-        raise ValueError("D12 Commander is required")
-    gateway_query = commander_entry.get("gateway_query_token_env")
-    if (
-        not isinstance(gateway_query, str)
-        or not gateway_query.startswith("WIND_HUB_D12_")
-        or gateway_query == commander_entry.get("token_env")
-    ):
-        raise ValueError("D12 requires a separate Gateway-scoped Commander query credential")
+    if module in {"test_capacity", "test_soak"}:
+        roles.pop("commander", None)
+    elif not local:
+        commander_entry = draft.get("commander")
+        if not isinstance(commander_entry, dict):
+            raise ValueError("D12 Commander is required")
+        gateway_query = commander_entry.get("gateway_query_token_env")
+        if (
+            not isinstance(gateway_query, str)
+            or not gateway_query.startswith("WIND_HUB_D12_")
+            or gateway_query == commander_entry.get("token_env")
+        ):
+            raise ValueError("D12 requires a separate Gateway-scoped Commander query credential")
     for role, entry in roles.items():
         if not isinstance(entry, dict) or not isinstance(entry.get("container"), str):
             raise ValueError(f"{role}: missing deployed container")
@@ -177,20 +199,21 @@ def attest(draft: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(entry, dict) or not isinstance(entry.get("container"), str):
             raise ValueError(f"{role}: missing real infrastructure container")
         _image_identity(entry["container"], draft["infrastructure_project"])
-    vendor = draft.get("dcems")
-    if not isinstance(vendor, dict):
-        raise ValueError("D12 requires a real external DCEMS")
-    vendor_project = vendor.get("compose_project")
-    if not isinstance(vendor_project, str) or not _PROJECT.fullmatch(vendor_project):
-        raise ValueError("DCEMS must use an isolated D12 Compose project")
-    if vendor_project in projects or not vendor_project.endswith("-" + suffix):
-        raise ValueError("DCEMS must use a separate project owned by this run")
-    server_container = vendor.get("server_container")
-    db_container = vendor.get("db_container")
-    if not isinstance(server_container, str) or not isinstance(db_container, str):
-        raise ValueError("DCEMS server and database containers are required")
-    vendor_image, _ = _image_identity(server_container, vendor_project)
-    _image_identity(db_container, vendor_project)
+    if not local:
+        vendor = draft.get("dcems")
+        if not isinstance(vendor, dict):
+            raise ValueError("D12 requires a real external DCEMS")
+        vendor_project = vendor.get("compose_project")
+        if not isinstance(vendor_project, str) or not _PROJECT.fullmatch(vendor_project):
+            raise ValueError("DCEMS must use an isolated D12 Compose project")
+        if vendor_project in projects or not vendor_project.endswith("-" + suffix):
+            raise ValueError("DCEMS must use a separate project owned by this run")
+        server_container = vendor.get("server_container")
+        db_container = vendor.get("db_container")
+        if not isinstance(server_container, str) or not isinstance(db_container, str):
+            raise ValueError("DCEMS server and database containers are required")
+        vendor_image, _ = _image_identity(server_container, vendor_project)
+        _image_identity(db_container, vendor_project)
     configuration = draft.get("configuration")
     if not isinstance(configuration, dict):
         raise ValueError("missing Configuration manifest")
@@ -200,7 +223,8 @@ def attest(draft: dict[str, Any]) -> dict[str, Any]:
     result = dict(draft)
     result["source_sha"] = sha
     result["first_party_image_id"] = first_party_image
-    result["vendor_image_id"] = vendor_image
+    if not local:
+        result["vendor_image_id"] = vendor_image
     result["configuration"] = {
         **configuration,
         "expected_config_hash": config_hash,

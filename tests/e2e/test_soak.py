@@ -149,9 +149,10 @@ def test_real_30_device_ten_hz_soak_with_all_outlets_and_resource_bounds(
                         "rss_mib": rss_mib,
                         "metrics": _metrics(endpoint),
                     }
-                    limit = settings["resource_bounds"][role]
-                    assert cpu <= float(limit["max_cpu_percent"]), (role, cpu)
-                    assert rss_mib <= float(limit["max_rss_mib"]), (role, rss_mib)
+                    if settings["resource_bounds"]:
+                        limit = settings["resource_bounds"][role]
+                        assert cpu <= float(limit["max_cpu_percent"]), (role, cpu)
+                        assert rss_mib <= float(limit["max_rss_mib"]), (role, rss_mib)
                 measurements.append(
                     {
                         "elapsed_s": time.monotonic() - start,
@@ -178,11 +179,6 @@ def test_real_30_device_ten_hz_soak_with_all_outlets_and_resource_bounds(
     after = _stats(manifest["storage"])
     assert len(measurements) >= duration // interval - 1
     persisted = after.persisted_points_total - before.persisted_points_total
-    assert persisted >= float(settings["min_persisted_fraction"]) * (30 * 500 * 10 * duration)
-    assert not after.replay_in_progress
-    assert all(
-        item["storage_partitions_lag"] <= settings["max_partition_lag"] for item in measurements
-    )
     lag = [float(m["storage_partitions_lag"]) for m in measurements]
     (evidence_dir / "d10-soak-30x500x10hz.json").write_text(
         json.dumps(
@@ -203,4 +199,17 @@ def test_real_30_device_ten_hz_soak_with_all_outlets_and_resource_bounds(
             indent=2,
         ),
         encoding="utf-8",
+    )
+    if (
+        not settings["resource_bounds"]
+        or settings["min_persisted_fraction"] is None
+        or settings["max_partition_lag"] is None
+    ):
+        pytest.fail(
+            "BLOCKED: soak measured, acceptance limits pending qualification", pytrace=False
+        )
+    assert persisted >= float(settings["min_persisted_fraction"]) * (30 * 500 * 10 * duration)
+    assert not after.replay_in_progress
+    assert all(
+        item["storage_partitions_lag"] <= settings["max_partition_lag"] for item in measurements
     )
