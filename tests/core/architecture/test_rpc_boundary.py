@@ -286,7 +286,7 @@ def test_adapter_data_flow_boundaries() -> None:
 def test_component_entry_points() -> None:
     """开发视图列出的运行职责应当可定位到实际实现。"""
     for module, prefix in (("web_server", "Web_Server"), ("energy_evaluator", "EnergyEvaluator")):
-        (design,) = (REPO_ROOT / "docs/design").glob(f"{prefix}_软件设计_v*.md")
+        (design,) = (REPO_ROOT / "docs/design").glob(f"{prefix}_软件设计.md")
         view = design.read_text(encoding="utf-8").split("\n## 5.4 ", 1)[1].split("\n#", 1)[0]
         paths = re.findall(r"\| `([^\x60]+\.py)` \|", view)
         assert paths and len(paths) == len(set(paths))

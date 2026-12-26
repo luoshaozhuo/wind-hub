@@ -32,9 +32,6 @@ def prepare(
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("BEGIN IMMEDIATE")
         supply_control_world(db)
-        from tests.support.simulation_tasks import publish_simulation
-
-        publish_simulation(db)
         provision(db, feedback_points={"iec104": "active_power", "ads": "active_power"})
         if (
             db.execute("PRAGMA foreign_key_check").fetchone()

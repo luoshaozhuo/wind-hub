@@ -256,3 +256,6 @@ def supply_control_world(db: sqlite3.Connection, *, gateway_ip: str = "192.168.4
         raise ValueError("isolated real PLC world has foreign-key violations")
     if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
         raise ValueError("isolated real PLC world failed integrity_check")
+    from tests.support.simulation_tasks import publish_simulation
+
+    publish_simulation(db)

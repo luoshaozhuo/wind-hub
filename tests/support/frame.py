@@ -24,7 +24,7 @@ def wire(batch: SampleBatch) -> bytes:
         ),
         max_samples=100000,
         max_bytes=16777216,
-        ttl=500,
+        ttl=min((item.max_staleness_ms or 500) for item in batch.samples),
     )
 
 

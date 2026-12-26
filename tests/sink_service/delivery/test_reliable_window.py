@@ -179,7 +179,8 @@ async def test_existing_durable_preserves_cursor_and_rejects_wrong_discard(engin
     name = f"RQ_{uuid4().hex}"
     dlq = f"DLQ_{name}"
     durable = engine._durable_id(engine._definition.delivery_id)
-    subject = f"{name}.simulation.collector.WTG_I104_SIM"
+    prefix = f"{name}.simulation.collector.{engine._selector['collector_task_id']}"
+    subject = f"{prefix}.WTG_I104_SIM"
     async with AsyncExitStack() as stack:
         client = await nats.connect(nats_service, max_reconnect_attempts=0)
         stack.push_async_callback(client.close)
@@ -206,7 +207,7 @@ async def test_existing_durable_preserves_cursor_and_rejects_wrong_discard(engin
             name,
             config=ConsumerConfig(
                 durable_name=durable,
-                filter_subject=subject,
+                filter_subject=f"{prefix}.*",
                 max_ack_pending=1,
                 ack_wait=30,
                 max_deliver=-1,

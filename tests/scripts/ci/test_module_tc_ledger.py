@@ -196,7 +196,7 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/collector/acquisition/test_acquisition_runtime.py"
             "::test_poll_starts_and_stops_with_owned_session",
             "tests/collector/publishing/test_batch_builder.py"
-            "::test_split_order_unique_identities_and_update_site",
+            "::test_full_frame_order_unique_identities_and_update_site",
             "tests/collector/publishing/test_publisher.py"
             "::test_reliable_uses_jetstream_with_stable_nats_msg_id",
             "tests/collector/publishing/test_publisher.py"
@@ -312,7 +312,7 @@ MODULE_TC_LEDGER: dict[str, dict[str, tuple[str, ...]]] = {
             "tests/sink_service/kafka/test_kafka_wide.py::test_one_device_record_with_complete_poi"
             "nts",
             "tests/sink_service/kafka/test_kafka_wire_parity.py"
-            "::test_wide_wire_has_the_frozen_fourteen_member_envelope",
+            "::test_header_does_not_repeat_point_metadata",
             "tests/sink_service/delivery/test_capacity_audit_shutdown.py"
             "::test_caller_cancel_does_not_ack_or_close_unsettled_work",
             "tests/sink_service/test_history_error_classification.py"

@@ -47,7 +47,7 @@ async def test_fault_window_scans_every_sequence_and_retains_sample_identity(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     now = datetime.now(UTC)
-    subject = "wh.hist.batch.farm.collector.device"
+    subject = "wh.hist.batch.farm.collector.task.device"
     messages = {
         2: SimpleNamespace(subject="another.subject", data=b"2"),
         3: SimpleNamespace(subject=subject, data=b"3"),
@@ -59,8 +59,8 @@ async def test_fault_window_scans_every_sequence_and_retains_sample_identity(
         assert kwargs["servers"] == ["nats://127.0.0.1:4222"]
         return conn
 
-    def decode(data: bytes, delivery: str, *, subject: str) -> Any:
-        assert data == b"3" and delivery == "reliable"
+    def decode(route: str, data: bytes, layout: object, **opts: Any) -> Any:
+        assert data == b"3" and route == subject and layout == "test" and opts["mode"] == "reliable"
         return SimpleNamespace(
             device_id="device",
             batch_id="batch-3",
@@ -77,9 +77,9 @@ async def test_fault_window_scans_every_sequence_and_retains_sample_identity(
 
     monkeypatch.setenv("TEST_NATS_URL", "nats://127.0.0.1:4222")
     monkeypatch.setattr(observer.nats, "connect", connect)
-    monkeypatch.setattr(observer, "SampleBatch", SimpleNamespace(decode=decode))
+    monkeypatch.setattr(observer.frame, "decode", decode)
     ids, rows = await observer._read_window(
-        {"url_env": "TEST_NATS_URL", "stream": "WH_HISTORY", "subject": subject},
+        {"url_env": "TEST_NATS_URL", "stream": "WH_HISTORY", "subject": subject, "layout": "test"},
         after_sequence=1,
         since=now - timedelta(seconds=1),
         until=now + timedelta(seconds=1),
@@ -106,7 +106,7 @@ async def test_pruned_fault_window_fails_closed(monkeypatch: pytest.MonkeyPatch)
             {
                 "url_env": "TEST_NATS_URL",
                 "stream": "WH_HISTORY",
-                "subject": "wh.hist.batch.farm.collector.device",
+                "subject": "wh.hist.batch.farm.collector.task.device",
             },
             after_sequence=1,
             since=now,

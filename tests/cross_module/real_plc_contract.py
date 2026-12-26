@@ -93,15 +93,6 @@ def collector_observation(manifest: dict[str, Any], segment: dict[str, Any]) -> 
     ), "BLOCKED: Collector does not use the signed Configuration version"
     dto = response.collector
     assert dto.service.service_id == collector["service_id"]
-    delivery = [
-        field.value.string_value
-        for field in dto.service_parameters.fields
-        if field.column == "delivery_mode" and field.value.WhichOneof("kind") == "string_value"
-    ]
-    ordered = any(t.model_id for t in dto.tasks)
-    assert ordered or delivery == [
-        "reliable"
-    ], "BLOCKED: claimed history Collector is not configured for reliable delivery"
     device_id = segment["source_device_id"]
     devices = [device for device in dto.devices if device.device_id == device_id and device.enabled]
     assert (
@@ -111,50 +102,33 @@ def collector_observation(manifest: dict[str, Any], segment: dict[str, Any]) -> 
     assert (
         device.protocol == segment["protocol"]
     ), "BLOCKED: Collector source device protocol differs from the real G2 protocol"
-    assert any(
-        task.collector_id == collector["service_id"]
-        and task.device_group == device.group
-        and task.effective_enabled
-        and task.point_group in ("all", "")
-        for task in dto.tasks
-    ), "BLOCKED: no enabled complete-point reliable acquisition task for device"
-    if ordered:
-        owners = [
-            t
-            for t in dto.tasks
-            if t.collector_id == collector["service_id"]
-            and t.effective_enabled
-            and t.requires_ack
-            and t.model_id == device.model_id
-            and t.device_group == device.group
-            and t.point_group == "all"
-        ]
-        assert len(owners) == 1, "BLOCKED: expected one acknowledged acquisition task"
-        expected = frame.subject(dto.farm.farm_id, collector["service_id"], owners[0].id, device_id)
-        assert expected == segment["nats"]["subject"], "BLOCKED: task subject mismatch"
-        (table,) = (t for t in dto.point_tables if t.table_name == device.point_table_name)
-        names = tuple(
-            sorted(
-                (
-                    p.point_name
-                    for p in table.points
-                    if historical_point_readable(table.protocol, p)
-                ),
-                key=str.encode,
-            )
+    owners = [
+        t
+        for t in dto.tasks
+        if t.collector_id == collector["service_id"]
+        and t.effective_enabled
+        and t.requires_ack
+        and t.model_id == device.model_id
+        and t.device_group == device.group
+        and t.point_group == "all"
+    ]
+    assert len(owners) == 1, "BLOCKED: expected one acknowledged acquisition task"
+    expected = frame.subject(dto.farm.farm_id, collector["service_id"], owners[0].id, device_id)
+    assert expected == segment["nats"]["subject"], "BLOCKED: task subject mismatch"
+    (table,) = (t for t in dto.point_tables if t.table_name == device.point_table_name)
+    names = tuple(
+        sorted(
+            (p.point_name for p in table.points if historical_point_readable(table.protocol, p)),
+            key=str.encode,
         )
-        layout = frame.Layout(
-            device.device_type,
-            device_config_identity(device, table),
-            point_table_identity(table),
-            names,
-        )
-        return {**segment["nats"], "layout": layout}
-    expected_subject = f"wh.hist.batch.{dto.farm.farm_id}.{collector['service_id']}.{device_id}"
-    assert (
-        segment["nats"]["subject"] == expected_subject
-    ), "BLOCKED: manifest history subject is not owned by the reliable Collector"
-    return {**segment["nats"], "layout": None}
+    )
+    layout = frame.Layout(
+        device.device_type,
+        device_config_identity(device, table),
+        point_table_identity(table),
+        names,
+    )
+    return {**segment["nats"], "layout": layout}
 
 
 def verify_reliable_collector(manifest: dict[str, Any], segment: dict[str, Any]) -> str:

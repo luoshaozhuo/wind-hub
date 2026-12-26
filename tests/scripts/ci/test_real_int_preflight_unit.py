@@ -29,7 +29,7 @@ def _inputs() -> tuple[dict[str, Any], dict[str, Any]]:
     segment = {
         "source_device_id": "device-1",
         "protocol": "modbus",
-        "nats": {"subject": "wh.hist.batch.farm-a.collector.device-1"},
+        "nats": {"subject": "wh.hist.batch.farm-a.collector.task-a.device-1"},
     }
     return manifest, segment
 
@@ -76,12 +76,7 @@ def test_history_preflight_rejects_false_claims(
     response = _reliable_config(points=2)
     manifest, segment = _inputs()
     if failure == "realtime":
-        delivery = next(
-            field
-            for field in response.collector.service_parameters.fields
-            if field.column == "delivery_mode"
-        )
-        delivery.value.string_value = "realtime"
+        response.collector.tasks[0].requires_ack = False
     elif failure == "missing_device":
         response.collector.devices[0].device_id = "different-device"
     elif failure == "disabled_task":

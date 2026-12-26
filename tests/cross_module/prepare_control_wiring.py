@@ -202,9 +202,10 @@ def _clone_modbus_interface(
         1,
     )
     existing = db.execute(
-        'SELECT id,name,model_id,farm_id,"group",protocol,ip,port,enabled '
-        "FROM inst_device_view WHERE id=?",
-        (interface_id,),
+        "SELECT d.id,d.name,d.model_id,d.farm_id,g.device_group,d.protocol,d.ip,d.port,d.enabled "
+        "FROM inst_device d JOIN dev_group_member g ON g.device_id=d.id AND g.farm_id=d.farm_id "
+        "WHERE d.id=? AND g.device_group=?",
+        (interface_id, group),
     ).fetchone()
     if existing is None:
         db.execute(
@@ -482,7 +483,8 @@ def provision(
         )
     base_meter = _row(
         db,
-        "SELECT target_mappings FROM task_delivery WHERE id='gateway_meter_sim-wtg_sim_physical'",
+        "SELECT target_mappings FROM task_delivery WHERE id IN "
+        "('gateway_meter_sim-wtg_sim_physical','gateway_meter_int') AND enabled=1",
     )
     mappings = json.loads(base_meter["target_mappings"])
     mapped = [mapping for mapping in mappings if mapping["variable_id"] in known]

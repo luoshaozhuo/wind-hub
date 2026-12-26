@@ -316,7 +316,8 @@ def _wire_plan(port: int):
     config.service.farm_id = config.farm.farm_id = "farm-proof"
     config.service.enabled = config.farm.enabled = config.broker.enabled = True
     fields = config.service_parameters.fields
-    fields.add(column="delivery_mode").value.string_value = "realtime"
+    fields.add(column="max_samples_per_batch").value.sint64_value = 500
+    fields.add(column="max_batch_bytes").value.sint64_value = 1048576
     for column in (
         "connect_timeout_s",
         "read_timeout_s",
@@ -358,6 +359,7 @@ def _wire_plan(port: int):
         id="task-proof",
         collector_id=config.service.service_id,
         device_group=device.group,
+        model_id=device.model_id,
         point_group="all",
         interval_ms=60000,
         enabled=True,
@@ -496,7 +498,7 @@ async def _verify_collector_rpc(
             partial = await diagnostics.Diagnose(
                 common.DiagnoseRequest(target_id=device, stages=selected), **query
             )
-            assert partial.overall_status == "PASS" and not partial.limitations
+            assert partial.overall_status == "PASS" and not partial.limitations, str(partial)
             expected = [(name, "PASS") for name in selected]
             assert [(stage.stage, stage.status) for stage in partial.stages] == expected
             diag = await diagnostics.Diagnose(common.DiagnoseRequest(target_id=device), **query)
