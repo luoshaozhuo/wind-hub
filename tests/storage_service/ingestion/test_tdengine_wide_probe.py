@@ -41,6 +41,17 @@ class Probe:
     buffer_mb: int = 256
 
 
+@pytest.fixture(scope="module", autouse=True)
+def isolated_probe() -> Iterator[None]:
+    if os.environ.get("WIND_HUB_QUALIFICATION") == "1":
+        from tests.support.qualification_storage import wide_instance
+
+        with wide_instance():
+            yield
+    else:
+        yield
+
+
 @pytest.fixture
 def wide_probe(request: pytest.FixtureRequest) -> Iterator[Probe]:
     """Require explicit opt-in and the exact server and driver versions."""

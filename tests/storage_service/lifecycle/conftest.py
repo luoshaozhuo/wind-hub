@@ -29,9 +29,13 @@ def volume() -> Iterator[dict[str, Any]]:
     需要可挂载命名空间（`unshare -rm` 下执行）；无法挂载时按 NOT_RUN 跳过，
     不以同一文件系统冒充独立卷。
     """
-    meta_base = Path(os.getenv("WIND_TEST_META_ROOT", "/tmp")).resolve(strict=True)
+    from tests.support.qualification_storage import meta_directory, mount_issues
+
+    if issues := mount_issues():
+        pytest.skip("NOT_RUN: " + ", ".join(issues))
     archive_base = Path(os.getenv("WIND_TEST_ARCHIVE_ROOT", str(Path.home() / "wind-hub-testdata")))
     archive_base.mkdir(parents=True, exist_ok=True, mode=0o700)
+    meta_base = meta_directory(archive_base)
     if meta_base.stat().st_dev == archive_base.stat().st_dev:
         pytest.skip("NOT_RUN: archive volume is not a separate filesystem")
     meta_root = meta_base / f"sb-final-meta-{uuid4().hex}"

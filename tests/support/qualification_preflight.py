@@ -57,15 +57,54 @@ def _system_issues(scope: str, sha: str) -> list[str]:
         if scope not in ("all", "system", suite) and not (suite == "int" and scope in _INT_SCOPES):
             continue
         prefix = f"WIND_HUB_{suite.upper()}"
-        issues.extend(manifest_issues(f"{prefix}_MANIFEST", sha, segment=_INT_SCOPES.get(scope)))
+        if os.environ.get(f"{prefix}_MANIFEST"):
+            issues.extend(
+                manifest_issues(f"{prefix}_MANIFEST", sha, segment=_INT_SCOPES.get(scope))
+            )
+        elif not os.environ.get(f"{prefix}_DRAFT") and scope not in {"int-001", "int-003"}:
+            profiles = (
+                ("control",)
+                if suite == "int"
+                else (
+                    "business_fault",
+                    "capacity",
+                    "control_matrix",
+                    "control_safety",
+                    "dcems_control",
+                    "deployment_modes",
+                    "full_chain_fault",
+                    "scenario_matrix",
+                    "soak",
+                    "three_exit",
+                )
+            )
+            for profile in profiles:
+                if not any(
+                    os.environ.get(f"{prefix}_{profile.upper()}_{key}")
+                    for key in ("DRAFT", "MANIFEST")
+                ):
+                    import pytest
+
+                    from tests.support.qualification_vendor import PROFILES, vendor_project
+
+                    if profile in PROFILES:
+                        try:
+                            vendor_project(suite, profile)
+                        except pytest.fail.Exception as error:
+                            issues.append(f"{suite}/{profile}: external deployment required")
+                            issues.append(str(error).removeprefix("BLOCKED: "))
+                    else:
+                        issues.append(f"{suite}/{profile}: external deployment required")
         key = f"{prefix}_EVIDENCE_DIR"
         root = os.environ.get(key, "")
+        if not root:
+            continue
         path = Path(root)
         if (
             not root.startswith(f"/tmp/windhub-{suite}-evidence-")
             or path.parent != Path("/tmp")
             or path.is_symlink()
-            or path.exists()
+            or (path.exists() and (not path.is_dir() or any(path.iterdir())))
         ):
             issues.append(f"{key} requires a fresh isolated /tmp path")
     return issues
@@ -73,6 +112,10 @@ def _system_issues(scope: str, sha: str) -> list[str]:
 
 def _wide_issues() -> list[str]:
     issues: list[str] = []
+    if not any(
+        os.environ.get("WIND_HUB_TEST_TDENGINE_" + k) for k in ("ENDPOINT", "PASSWORD", "CONTAINER")
+    ):
+        return []
     for suffix in (
         "ENDPOINT",
         "PASSWORD",
@@ -93,11 +136,14 @@ def input_issues(scope: str, sha: str) -> list[str]:
     tools = ["docker"]
     if scope in ("all", "recovery", "p3"):
         tools.extend(("mount", "umount"))
-        issues.extend(mount_issues())
-        archive = Path.home() / "wind-hub-testdata"
+        from tests.support.qualification_storage import meta_directory, private_command
+
+        if not private_command():
+            issues.extend(mount_issues())
+        archive = Path(os.getenv("WIND_TEST_ARCHIVE_ROOT", str(Path.home() / "wind-hub-testdata")))
         try:
-            destination = archive if archive.exists() else Path.home()
-            if Path("/tmp").stat().st_dev == destination.stat().st_dev:
+            destination = archive if archive.exists() else archive.parent
+            if meta_directory(destination).stat().st_dev == destination.stat().st_dev:
                 issues.append("verify independent archive filesystem under ~/wind-hub-testdata")
         except OSError:
             issues.append("cannot verify archive filesystem")

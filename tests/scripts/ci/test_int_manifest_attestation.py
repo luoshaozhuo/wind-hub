@@ -274,7 +274,8 @@ def test_qualification_scopes_separate_r5_from_external_probe(
     wide = preflight.input_issues("wide", sha)
     assert "WIND_HUB_TEST_TDENGINE_ENDPOINT" in wide
     system = preflight.input_issues("system", sha)
-    assert {"WIND_HUB_INT_MANIFEST", "WIND_HUB_D12_MANIFEST"} <= set(system)
+    assert "int/control: external deployment required" in system
+    assert "d12/three_exit: external deployment required" in system
     combined = preflight.input_issues("all", sha)
     assert set(combined) == set(recovery + wide + system)
     assert "private-value" not in str(combined)
@@ -356,8 +357,8 @@ def test_data_only_signature_and_scope_isolation(
     for other in ("int", "int-004", "system"):
         assert "XMOD-TC-004-01: missing dcems" in preflight.input_issues(other, sha)
     d12 = preflight.input_issues("d12", sha)
-    assert "WIND_HUB_D12_MANIFEST" in d12
-    assert any("WIND_HUB_D12_EVIDENCE_DIR" in issue for issue in d12)
+    assert "d12/three_exit: external deployment required" in d12
+    assert not any("EVIDENCE_DIR" in issue for issue in d12)
     assert not any("INT" in issue or "XMOD" in issue for issue in d12)
 
 

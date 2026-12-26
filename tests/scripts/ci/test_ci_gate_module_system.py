@@ -252,6 +252,7 @@ def test_pr_keeps_contract_directory_when_matrix_is_requested(monkeypatch) -> No
 
     monkeypatch.setattr(ci_gate, "_run", capture)
     assert ci_gate.pr_gate("integration-rpc,system-e2e")
+    assert commands[0][-2:] == ["-m", "not hardware"]
     assert "tests/contracts" in commands[0]
     assert "tests/configuration_service" in commands[0]
     assert not any(arg.startswith("tests/contracts/") for arg in commands[0])

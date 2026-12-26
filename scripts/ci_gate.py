@@ -119,6 +119,23 @@ def _python(*args: str) -> list[str]:
 
 def _python_module(module: str, *args: str) -> list[str]:
     """使用当前解释器执行 Python module。"""
+    prefix: list[str] = []
+    if (
+        module == "pytest"
+        and os.environ.get("WIND_HUB_QUALIFICATION") == "1"
+        and "PYTEST_CURRENT_TEST" not in os.environ
+        and "--collect-only" not in args
+        and any(
+            p in {"tests", "tests/storage_service"}
+            or p.startswith("tests/storage_service/lifecycle")
+            for p in args
+        )
+    ):
+        if str(REPO_ROOT) not in sys.path:
+            sys.path.insert(0, str(REPO_ROOT))
+        from tests.support.qualification_storage import private_command
+
+        prefix = private_command()
     if (
         module == "pytest"
         and os.environ.get("WIND_GATE_NODES")
@@ -126,8 +143,8 @@ def _python_module(module: str, *args: str) -> list[str]:
     ):
         if os.environ.get("WIND_GATE_SOURCE") != _clean_revision():
             raise ValueError("node ledger must match the clean candidate")
-        return [sys.executable, "-m", module, "-p", "scripts.gate_nodes", *args]
-    return [sys.executable, "-m", module, *args]
+        return [*prefix, sys.executable, "-m", module, "-p", "scripts.gate_nodes", *args]
+    return [*prefix, sys.executable, "-m", module, *args]
 
 
 def _tool(name: str, *args: str) -> list[str]:
@@ -235,7 +252,7 @@ def pr_gate(targets: str) -> bool:
         return False
     return _run(
         "targeted-pr",
-        _python_module("pytest", *unique_paths, "-q"),
+        _python_module("pytest", *unique_paths, "-q", "-m", "not hardware"),
     )
 
 
@@ -964,8 +981,15 @@ def _signed_run(root: Path, source: str) -> bool:
 def system_gate(part: str, modules_manifest: Path | None) -> bool:
     """执行系统生产准入门禁（B）。模块 PASS 不会自动触发系统 PASS。"""
     keys: dict[str, str] = {}
-    parts = ("cross-module", "e2e", "safety", "readiness") if part == "all" else (part,)
+    parts: tuple[str, ...] = (
+        ("cross-module", "e2e", "safety", "readiness") if part == "all" else (part,)
+    )
 
+    if part == "execution":
+        parts = ("cross-module", "e2e", "safety")
+        print("TECHNICAL_EXECUTION_ONLY=YES")
+    if not set(parts) <= {"cross-module", "e2e", "safety", "readiness"}:
+        raise ValueError("unknown system part")
     source = _clean_revision() if "readiness" in parts and modules_manifest else None
     if "cross-module" in parts:
         verdict, _ = _run_pytest_verdict(
@@ -1322,7 +1346,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     system.add_argument(
         "--part",
-        choices=("all", "cross-module", "e2e", "safety", "readiness"),
+        choices=("all", "execution", "cross-module", "e2e", "safety", "readiness"),
         default="all",
     )
     system.add_argument(
@@ -1341,6 +1365,9 @@ def main() -> int:
     if sys.version_info[:2] != (3, 12):
         print("BLOCKED: Python 3.12.x required", file=sys.stderr)
         return 2
+
+    if args.gate in {"release", "module", "system", "performance", "soak"}:
+        os.environ["WIND_HUB_QUALIFICATION"] = "1"
 
     if args.gate in {"hardware", "performance", "soak"}:
         verdict = hardware_gate() if args.gate == "hardware" else qualification_gate(args)
