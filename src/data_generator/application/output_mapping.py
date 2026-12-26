@@ -42,3 +42,18 @@ def encode_iec104_physical(value: Scalar, metadata: Mapping[str, object]) -> Sca
             return bool(value)
         raise GeneratorError("IEC104 single-point measurement requires boolean state")
     return value
+
+
+def dcems_work_mode(
+    *, fault: bool, maintenance: bool, online: bool, running: bool, power: Scalar
+) -> int:
+    """由模拟机组状态投影厂商 workModes，停机滑行时的残余功率不能表示发电。"""
+    if fault:
+        return 96  # 故障
+    if maintenance:
+        return 64  # 维护
+    if not online or not running:
+        return 2  # 停机
+    if not isinstance(power, float | int) or isinstance(power, bool) or not math.isfinite(power):
+        raise GeneratorError("invalid active power for turbine mode")
+    return 32 if power > 0 else 4  # 正常发电或待机

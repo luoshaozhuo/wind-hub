@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 
-from data_generator.application.output_mapping import encode_iec104_physical
+from data_generator.application.output_mapping import dcems_work_mode, encode_iec104_physical
 from data_generator.domain.model import GeneratorError, Scalar, validate_scalar
 from data_generator.domain.scenario import Scenario
 from data_generator.domain.services.bess import BESS
@@ -214,6 +214,13 @@ class PhysicalEngine:
                 maintenance = bool(controls.get("maintenance_mode", 0))
                 testing = bool(controls.get("test_mode", 0))
                 state.update(
+                    dcems_work_mode=dcems_work_mode(
+                        fault=bool(state["fault_status"]),
+                        maintenance=maintenance,
+                        online=bool(self._grid_ids) and grid_online,
+                        running=bool(state["running_status"]),
+                        power=state["active_power"],
+                    ),
                     fault_active=bool(state["fault_status"]),
                     maintenance_mode=maintenance,
                     grid_connected=bool(self._grid_ids) and grid_online,
