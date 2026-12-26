@@ -33,7 +33,7 @@ _GATEWAY_PORT_START = 16000
 
 def _row(db: sqlite3.Connection, sql: str, *args: object) -> sqlite3.Row:
     row = db.execute(sql, args).fetchone()
-    if row is None:
+    if not isinstance(row, sqlite3.Row):
         raise ValueError(f"standard E2E baseline is missing required data: {sql}")
     return row
 
@@ -65,6 +65,13 @@ def _levels(db: sqlite3.Connection) -> None:
         raise ValueError("canonical PROTOCOL Kafka Delivery is not active")
     fields = tuple(source.keys())
     for level in ("raw", "business"):
+        existing = db.execute(
+            "SELECT id FROM task_delivery WHERE collector_task_id=? AND data_level=? "
+            "AND sink_id='history_kafka' AND delivery_mode='reliable' AND enabled=1",
+            (source["collector_task_id"], level),
+        ).fetchall()
+        if existing:
+            continue
         values = dict(source)
         values["id"] = f"power_history_{level}_sim"
         values["data_level"] = level

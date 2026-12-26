@@ -142,43 +142,54 @@ class CurrentStorageResolver:
         cached = self._schemas.get(key)
         if cached is not None:
             return cached
-        mapping = type_mapping.model_dump()
-        points: list[PhysicalPoint] = []
-        unique: set[str] = set()
-        for point in binding.point_table.points:
-            if not historical_point_readable(binding.point_table.protocol, point):
-                continue
-            # Kafka keeps the immutable source point_id at every level.
-            # BUSINESS adds business_point_id as point metadata, not as the
-            # physical source column identity.
-            logical_name = point.point_name
-            if record.data_level is WideDataLevel.BUSINESS:
-                scalar = DataType(point.dtype)
-            else:
-                scalar = normalize_protocol_scalar_type(
-                    binding.point_table.protocol, point.raw_dtype
-                )
-            if logical_name in unique or not logical_name:
-                raise ConfigHistoryUnavailableError("duplicate historical physical point")
-            unique.add(logical_name)
-            if record.data_level is WideDataLevel.RAW:
-                sql_type = f"VARBINARY({self._width(point, WideDataLevel.RAW)})"
-            else:
-                dtype = "string" if scalar.value == "str" else scalar.value
-                sql_type = str(mapping[dtype])
-                if sql_type in ("VARCHAR", "VARBINARY"):
-                    sql_type += f"({self._width(point, record.data_level)})"
-            points.append(PhysicalPoint(logical_name, sql_type))
-        schema = WideSchema.build(
-            point_table_id=binding.point_table_id,
-            data_level=record.data_level,
-            points=tuple(points),
-            max_row_bytes=max_row_bytes,
+        schema = self.physical_schema(
+            binding.point_table, record.data_level, type_mapping, max_row_bytes
         )
         if len(self._schemas) > 512:
             self._schemas.clear()
         self._schemas[key] = schema
         return schema
+
+    @classmethod
+    def physical_schema(
+        cls,
+        table: config_pb.RuntimePointTable,
+        level: WideDataLevel,
+        type_mapping: TypeMapping,
+        max_row_bytes: int,
+    ) -> WideSchema:
+        """按冻结点表推导物理列，供写入与独立只读查询定位同一历史表。"""
+        mapping = type_mapping.model_dump()
+        points: list[PhysicalPoint] = []
+        unique: set[str] = set()
+        for point in table.points:
+            if not historical_point_readable(table.protocol, point):
+                continue
+            # Kafka keeps the immutable source point_id at every level.
+            # BUSINESS adds business_point_id as point metadata, not as the
+            # physical source column identity.
+            logical_name = point.point_name
+            if level is WideDataLevel.BUSINESS:
+                scalar = DataType(point.dtype)
+            else:
+                scalar = normalize_protocol_scalar_type(table.protocol, point.raw_dtype)
+            if logical_name in unique or not logical_name:
+                raise ConfigHistoryUnavailableError("duplicate historical physical point")
+            unique.add(logical_name)
+            if level is WideDataLevel.RAW:
+                sql_type = f"VARBINARY({cls._width(point, WideDataLevel.RAW)})"
+            else:
+                dtype = "string" if scalar.value == "str" else scalar.value
+                sql_type = str(mapping[dtype])
+                if sql_type in ("VARCHAR", "VARBINARY"):
+                    sql_type += f"({cls._width(point, level)})"
+            points.append(PhysicalPoint(logical_name, sql_type))
+        return WideSchema.build(
+            point_table_id=point_table_identity(table),
+            data_level=level,
+            points=tuple(points),
+            max_row_bytes=max_row_bytes,
+        )
 
     def wide_device_type(self, identity: WideIdentity) -> str:
         return self._binding(identity).device.device_type

@@ -21,7 +21,7 @@ from contracts import configuration_pb2 as cfg
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
 
 
-def simulation_plan(root: Path) -> CommanderPlan:
+def simulation_plan(root: Path, *, single: bool = False) -> CommanderPlan:
     """校验场景配置，拒绝实际场站、额外路由及非本轮版本。"""
     dto = ConfigurationReader(root / "configuration.sqlite3").get_runtime_config(
         cfg.SERVICE_COMMANDER, "commander-main"
@@ -32,7 +32,8 @@ def simulation_plan(root: Path) -> CommanderPlan:
         plan.farm_id != "simulation"
         or plan.bind_address != "0.0.0.0:53052"
         or plan.config_hash != (root / "config_hash.txt").read_text(encoding="ascii").strip()
-        or sorted(enabled) != ["WTG_ADS_SIM", "WTG_I104_SIM", "WTG_SIM01"]
+        or sorted(enabled)
+        != (["WTG_SIM01"] if single else ["WTG_ADS_SIM", "WTG_I104_SIM", "WTG_SIM01"])
     ):
         raise ValueError("unexpected simulation routes")
     return plan
@@ -65,12 +66,19 @@ def check_vendor_mount(root: Path, mounted: Path) -> None:
         raise ValueError("DCEMS mounted catalog or simulation scope mismatch")
 
 
-async def prepare(root: Path, action: str) -> None:
-    plan = simulation_plan(root)
+async def prepare(
+    root: Path,
+    action: str,
+    *,
+    nats_url: str = "nats://nats:4222",
+    single: bool = False,
+    commander_endpoint: str = "commander:53052",
+) -> None:
+    plan = simulation_plan(root, single=single)
     settings = dict(plan.settings)
     if action == "audit":
         stream, subject = settings["audit_stream"], settings["audit_subject"]
-        client = await nats.connect("nats://nats:4222", allow_reconnect=False)
+        client = await nats.connect(nats_url, allow_reconnect=False)
         try:
             js = client.jetstream()
             try:
@@ -88,7 +96,7 @@ async def prepare(root: Path, action: str) -> None:
     token = os.environ["WIND_HUB_COMMANDER_TASK_TOKEN"]
     metadata = (("authorization", "Bearer " + token),)
     running = action == "start"
-    async with grpc.aio.insecure_channel("commander:53052") as channel:
+    async with grpc.aio.insecure_channel(commander_endpoint) as channel:
         stub = wire.CommanderServiceStub(channel)
         for route in plan.routes:
             if not route.enabled:

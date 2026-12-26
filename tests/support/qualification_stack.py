@@ -1,0 +1,460 @@
+"""为真实集成用例创建本轮独占的 Compose 工程。只发布回环端口。"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import gzip
+import hashlib
+import json
+import os
+import secrets
+import shutil
+import sqlite3
+import subprocess
+import tempfile
+import time
+from collections.abc import Iterator
+from contextlib import ExitStack, closing, contextmanager
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+from unittest.mock import patch
+
+import grpc
+import pytest
+from nats.errors import NoServersError
+
+from contracts import common_pb2 as common
+from contracts import configuration_pb2_grpc as rpc
+from tests.cross_module.build_candidate import build
+from tests.support.functional_preflight import prepare as audit
+from tests.support.functional_worlds import prepare
+
+ROOT = Path(__file__).resolve().parents[2]
+INFRA = {"redis": 6379, "nats": 4222, "tdengine": 6041, "kafka": 9092}
+SERVICES = {
+    "configuration": ("configuration", 50051, "CONFIGURATION_ADMIN"),
+    "generator": ("data-generator", 53061, "GENERATOR_CLI"),
+    "gateway_g1": ("gateway-g1", 50073, "GATEWAY_CLI"),
+    "gateway_g2": ("gateway-g2", 53073, "GATEWAY_CLI"),
+    "commander": ("commander-main", 53052, "COMMANDER_CLI"),
+    "energy_manager": ("energy-manager-main", 50061, "ENERGY_MANAGER_QUERY"),
+    "collector": ("collector", 50054, "COLLECTOR_QUERY"),
+    "sink": ("sink-main", 50053, "SINK_QUERY"),
+    "storage": ("storage-main", 51110, "STORAGE_CLI"),
+}
+IMAGES = {
+    "TDENGINE_IMAGE": "tdengine/tdengine:3.3.6.13",
+    "NATS_IMAGE": "nats:2.10-alpine",
+    "REDIS_IMAGE": "redis:7-alpine",
+    "KAFKA_IMAGE": "apache/kafka:3.9.1",
+}
+candidate = lru_cache(maxsize=1)(build)
+
+
+def docker(*args: str, env: dict[str, str] | None = None) -> str:
+    """不把含部署秘密的 Compose 输出带入 JUnit。"""
+    result = subprocess.run(
+        ["docker", *args], cwd=ROOT, env=env, capture_output=True, text=True, timeout=300
+    )
+    if result.returncode:
+        raise RuntimeError(f"docker {args[0]} {args[-1]} failed ({result.returncode})")
+    return result.stdout.strip()
+
+
+def ensure_engine() -> None:
+    """供给前独立识别不可用的容器引擎，不掩盖构建或运行失败。"""
+    try:
+        docker("info", "--format", "{{.ServerVersion}}")
+        docker("compose", "version")
+    except (OSError, subprocess.TimeoutExpired, RuntimeError):
+        pytest.fail(
+            "BLOCKED: Docker daemon or Compose unavailable for isolated stack", pytrace=False
+        )
+
+
+def preserve(recordings: Path, directory: Path) -> None:
+    """仅封存本轮模型录制和内容摘要，不归档含认证信息的 Compose 文件。"""
+    directory.mkdir(mode=0o700)
+    hashes = {}
+    for source in recordings.glob("*.jsonl"):
+        if source.is_symlink() or not source.is_file():
+            raise ValueError("unsafe recording")
+        destination = directory / (source.name + ".gz")
+        with source.open("rb") as original, gzip.open(destination, "xb") as archive:
+            shutil.copyfileobj(original, archive)
+        with destination.open("rb") as stream:
+            hashes[destination.name] = hashlib.file_digest(stream, "sha256").hexdigest()
+    (directory / "digests.json").write_text(json.dumps(hashes, indent=2))
+
+
+def environment(world: Path, run: str, image: str) -> dict[str, str]:
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k in {"HOME", "PATH", "DOCKER_CONFIG", "XDG_RUNTIME_DIR"}
+    }
+    for line in (ROOT / "deploy/env.example").read_text().splitlines():
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, val = line.partition("=")
+        if key.endswith(("_TOKEN", "_SECRET", "_KEY")):
+            env[key] = secrets.token_hex(32)
+        elif key.endswith(("_ID", "_IP")) and val:
+            env[key] = val
+    env.update(
+        IMAGES,
+        WINDHUB_IMAGE=image,
+        AR45_RUN=run,
+        AR45_DB=str(world / "configuration.sqlite3"),
+        AR45_EM_ID="energy-manager-main",
+        AR45_EM_ENDPOINT="energy-manager:50061",
+        TDENGINE_PASSWORD="taosdata",
+        WIND_HUB_TDENGINE_USER="root",
+        KAFKA_CLUSTER_ID=secrets.token_urlsafe(16),
+    )
+    return env
+
+
+def model(env: dict[str, str], recordings: Path, roles: set[str]) -> dict[str, Any]:
+    """展开生产编排，再仅选取本组服务。命名卷由各自的临时工程管理。"""
+    config = json.loads(
+        docker(
+            "compose",
+            "--env-file",
+            "/dev/null",
+            "-p",
+            env["AR45_RUN"],
+            "--profile",
+            "*",
+            "-f",
+            "deploy/compose.yaml",
+            "-f",
+            "tests/support/functional.compose.yaml",
+            "config",
+            "--format",
+            "json",
+            env=env,
+        )
+    )
+    services = {}
+    for role in sorted(roles):
+        name = "data-generator" if role == "generator" else role.replace("_", "-")
+        spec = config["services"][name]
+        for key in ("depends_on", "profiles", "container_name"):
+            spec.pop(key, None)
+        if role == "generator":
+            spec["volumes"].append(
+                {
+                    "type": "bind",
+                    "source": str(recordings),
+                    "target": "/app/data/data-generator/recordings",
+                }
+            )
+        port = INFRA[role] if role in INFRA else SERVICES[role][1]
+        if role != "kafka":
+            spec["ports"] = [{"target": port, "host_ip": "127.0.0.1", "protocol": "tcp"}]
+        services[role] = (name, spec)
+    return services
+
+
+def world_for(root: Path, profile: str, count: int = 0) -> Path:
+    world = root / "world"
+    if profile in {"capacity", "soak"}:
+        from tests.support.prepare_control_e2e_supply import vendor_data
+        from tests.support.prepare_e2e_supply import create
+
+        world.mkdir(mode=0o700)
+        create(
+            ROOT / "deploy/windhub_configuration.sqlite3",
+            world / "configuration.sqlite3",
+            30 if profile == "soak" else count,
+        )
+        catalog = vendor_data(ROOT / "third_party/dc-ems/app/server/data.json", count=1)
+        (world / "data.json").write_text(json.dumps(catalog))
+    elif profile == "energy_manager_loop":
+        from tests.e2e.provision_energy_manager import provision as single_world
+
+        world.mkdir(mode=0o700)
+        single_world(
+            ROOT / "deploy/windhub_configuration.sqlite3",
+            world / "configuration.sqlite3",
+            json.loads((ROOT / "tests/e2e/energy_manager_plan.example.json").read_bytes()),
+        )
+    else:
+        from tests.support.qualification_vendor import PROFILES
+
+        prepare(world, manager=profile not in PROFILES)
+    db = world / "configuration.sqlite3"
+    if profile in {
+        "capacity",
+        "soak",
+        "common",
+        "storage_levels",
+        "energy_manager_loop",
+        "storage_quality",
+    }:
+        from configuration_service.infrastructure.persistence.sqlite_repository import (
+            ConfigurationReader,
+        )
+        from contracts import configuration_pb2 as cfg
+
+        with closing(sqlite3.connect(db)) as conn, conn:
+            if profile == "common":
+                conn.execute("UPDATE serv_gateway SET enabled=1 WHERE id='gateway-g1'")
+                conn.execute("UPDATE task_gateway SET enabled=1 WHERE gateway_id='gateway-g1'")
+            if profile == "storage_levels":
+                from tests.support.prepare_e2e_supply import _levels
+
+                conn.row_factory = sqlite3.Row
+                conn.execute("PRAGMA foreign_keys=ON")
+                _levels(conn)
+            if profile == "storage_quality":
+                conn.execute("UPDATE inst_device SET ip='192.168.40.11' WHERE id='WTG_I104_SIM'")
+        view = ConfigurationReader(db).get_runtime_config(cfg.SERVICE_GATEWAY, "gateway-g2")
+        (world / "config_hash.txt").write_text(view.config_hash + "\n")
+    db.chmod(0o644)
+    return world
+
+
+def wait_config(entry: dict[str, Any], expected: str) -> None:
+    with grpc.insecure_channel(entry["endpoint"]) as channel:
+        api = rpc.ConfigurationServiceStub(channel)
+        token = os.environ[entry["token_env"]]
+        info = api.GetDatabaseInfo(
+            common.Empty(),
+            metadata=(("authorization", "Bearer " + token),),
+            timeout=60,
+            wait_for_ready=True,
+        )
+        if not info.ready or info.config_hash != expected or info.schema_version != "wind-hub":
+            raise AssertionError("Configuration live identity differs from test world")
+
+
+def start_group(
+    root: Path, project: str, group: dict[str, Any], networks: dict[str, str], cleanup: ExitStack
+) -> dict[str, Any]:
+    specs = dict(group.values())
+    volumes: dict[str, dict[str, str]] = {
+        v["source"]: {}
+        for spec in specs.values()
+        for v in spec.get("volumes", [])
+        if v["type"] == "volume"
+    }
+    file = root / (project + ".json")
+    file.touch(mode=0o600, exist_ok=False)
+    file.write_text(
+        json.dumps(
+            {
+                "services": specs,
+                "volumes": volumes,
+                "networks": {key: {"external": True, "name": val} for key, val in networks.items()},
+            }
+        )
+    )
+    command = ("compose", "--env-file", "/dev/null", "-p", project, "-f", str(file))
+    if docker(*command, "ps", "-aq"):
+        raise RuntimeError("existing qualification project")
+    cleanup.callback(docker, *command, "down", "--volumes", "--timeout", "25")
+    docker(*command, "up", "-d", "--no-build")
+    entries = {}
+    for role, (name, spec) in group.items():
+        container = docker(*command, "ps", "-q", name)
+        if not container:
+            raise RuntimeError(f"{role} did not start")
+        state = json.loads(docker("inspect", container))[0]
+        if (
+            state["Config"]["Labels"]["com.docker.compose.project"] != project
+            or not state["State"]["Running"]
+        ):
+            raise AssertionError(f"{role} ownership or state mismatch")
+        entry = {"container": container, "image_id": state["Image"], "project": project}
+        if spec.get("ports"):
+            endpoint = docker(*command, "port", name, str(spec["ports"][0]["target"]))
+            if not endpoint.startswith("127.0.0.1:"):
+                raise AssertionError("nonlocal port")
+            entry["endpoint"] = endpoint
+        entries[role] = entry
+    return entries
+
+
+@contextmanager
+def provision(suite: str, profile: str, count: int = 0) -> Iterator[dict[str, Any]]:
+    """配置、基础设施和业务分属独立工程。异常时也仅清理当前轮资源。"""
+    from tests.support.qualification_cases import cases
+    from tests.support.qualification_vendor import (
+        CONTROL,
+        PROFILES,
+        bind,
+        vendor_project,
+        vendor_resources,
+    )
+
+    vendor_name = vendor_project(suite, profile) if profile in PROFILES else ""
+    ensure_engine()
+    image, sha = candidate()
+    suffix = vendor_name.rsplit("-", 1)[1] if vendor_name else secrets.token_hex(10)
+    run = f"{suite}-{suffix}"
+    prefix = f"WIND_HUB_{suite.upper()}_"
+    roles = set(INFRA) | {
+        "configuration",
+        "generator",
+        "collector",
+        "gateway_g2",
+        "storage",
+        "sink",
+    }
+    if profile in {"common", "energy_manager_loop"}:
+        roles.update(("energy_manager", "commander"))
+    if profile == "common" or vendor_name:
+        roles.add("gateway_g1")
+        if profile not in {"capacity", "soak"}:
+            roles.add("commander")
+    with tempfile.TemporaryDirectory(prefix="windhub-" + run) as tmp, ExitStack() as cleanup:
+        root = Path(tmp)
+        world = world_for(root, profile, count)
+        expected = (world / "config_hash.txt").read_text().strip()
+        recordings = root / "recordings"
+        recordings.mkdir()
+        recordings.chmod(0o777)
+        # 外层临时目录为 0700。先关闭工程，随后封存，最后删除工作副本。
+        cleanup.callback(
+            preserve, recordings, Path(os.environ[prefix + "EVIDENCE_DIR"]) / "recordings"
+        )
+        env = environment(world, "windhub-" + run, image)
+        services = model(env, recordings, roles)
+        if profile == "storage_quality":
+            roles.add("quality_source")
+            services["quality_source"] = (
+                "quality-source",
+                {
+                    "image": image,
+                    "entrypoint": ["python", "/opt/quality.py"],
+                    "volumes": [
+                        {
+                            "type": "bind",
+                            "source": str(ROOT / "tests/support/qualification_quality.py"),
+                            "target": "/opt/quality.py",
+                            "read_only": True,
+                        }
+                    ],
+                    "networks": {"device_field": {"ipv4_address": "192.168.40.11"}},
+                },
+            )
+        vendor = vendor_resources(vendor_name, world, prefix, profile) if vendor_name else {}
+        networks = {}
+        for key, subnet in (
+            ("windhub", ""),
+            ("device_field", "192.168.40.0/24"),
+            ("plant_control", "192.168.50.0/24"),
+        ):
+            if not any(key in spec["networks"] for _, spec in services.values()):
+                continue
+            if vendor and key == "plant_control":
+                networks[key] = key
+                services["gateway_g1"][1]["labels"] = {"windhub.test.plant-id": vendor["plant_id"]}
+                continue
+            name = "windhub-" + run + "-" + key
+            ident = docker(
+                "network",
+                "create",
+                "--internal",
+                "--label",
+                "windhub.run=" + run,
+                *(["--subnet", subnet] if subnet else []),
+                name,
+            )
+            cleanup.callback(docker, "network", "rm", ident)
+            networks[key] = name
+        entries: dict[str, Any] = {}
+        projects = {}
+        cleanup.enter_context(patch.dict(os.environ, {}))
+        for group, selected in (
+            ("config", {"configuration"}),
+            ("infra", set(INFRA)),
+            ("business", roles - set(INFRA) - {"configuration"}),
+        ):
+            project = f"windhub-{suite}-{group}-{secrets.token_hex(4)}-{suffix}"
+            projects[group] = project
+            entries.update(
+                start_group(root, project, {r: services[r] for r in selected}, networks, cleanup)
+            )
+            for role in selected - set(INFRA):
+                entry = entries[role]
+                if entry["image_id"] != image:
+                    raise AssertionError("unexpected application image")
+                if role == "quality_source":
+                    continue
+                service, _, identity = SERVICES[role]
+                entry.update(
+                    service_id=service,
+                    auth_required=True,
+                    reload_authorized=True,
+                    token_env=prefix + identity + "_TOKEN",
+                )
+                os.environ[entry["token_env"]] = env["WIND_HUB_" + identity + "_TOKEN"]
+                if role in {"collector", "sink", "energy_manager"}:
+                    key = role.upper() + "_CONFIG_TOKEN"
+                    entry["config_token_env"] = prefix + key
+                    os.environ[prefix + key] = env["WIND_HUB_" + key]
+            if group == "config":
+                wait_config(entries["configuration"], expected)
+            if group == "infra":
+                os.environ[prefix + "NATS_URL"] = "nats://" + entries["nats"]["endpoint"]
+                os.environ[prefix + "REDIS_URL"] = "redis://" + entries["redis"]["endpoint"]
+                os.environ[prefix + "TDENGINE_URL"] = (
+                    "http://" + entries["tdengine"]["endpoint"] + "/rest/sql"
+                )
+                os.environ[prefix + "TDENGINE_BASIC"] = base64.b64encode(b"root:taosdata").decode()
+                if "commander" in roles:
+                    deadline = time.monotonic() + 45
+                    while True:
+                        try:
+                            asyncio.run(
+                                audit(
+                                    world,
+                                    "audit",
+                                    nats_url=os.environ[prefix + "NATS_URL"],
+                                    single=profile == "energy_manager_loop",
+                                )
+                            )
+                            break
+                        except (OSError, TimeoutError, NoServersError):
+                            if time.monotonic() >= deadline:
+                                raise
+                            time.sleep(1)
+        for role in roles - set(INFRA) - {"quality_source"}:
+            with grpc.insecure_channel(entries[role]["endpoint"]) as channel:
+                grpc.channel_ready_future(channel).result(timeout=65)
+        os.environ[prefix + "GENERATOR_INJECT_TOKEN"] = env["WIND_HUB_GENERATOR_GATEWAY_TOKEN"]
+        if profile == "energy_manager_loop":
+            for key in ("ENERGY_MANAGER_CONTROL_TOKEN", "COMMANDER_ENERGY_MANAGER_TOKEN"):
+                os.environ[prefix + key] = env["WIND_HUB_" + key]
+            os.environ["WIND_HUB_COMMANDER_TASK_TOKEN"] = env["WIND_HUB_COMMANDER_TASK_TOKEN"]
+            asyncio.run(
+                audit(
+                    world, "start", single=True, commander_endpoint=entries["commander"]["endpoint"]
+                )
+            )
+        data = cases(world, recordings, entries, prefix, profile)
+        if vendor:
+            os.environ[prefix + "COMMANDER_GATEWAY_TOKEN"] = env["WIND_HUB_COMMANDER_GATEWAY_TOKEN"]
+            bind(world, data, entries, vendor, prefix, profile)
+            if profile in CONTROL:
+                os.environ["WIND_HUB_COMMANDER_TASK_TOKEN"] = env["WIND_HUB_COMMANDER_TASK_TOKEN"]
+                asyncio.run(
+                    audit(world, "start", commander_endpoint=entries["commander"]["endpoint"])
+                )
+        data.update(run_id=run, isolated=True, source_sha=sha)
+        if suite == "int":
+            data.update(project=projects["business"], config_hash=expected, roles=entries)
+        else:
+            data.update(
+                first_party_image_id=image,
+                business_project=projects["business"],
+                configuration_project=projects["config"],
+                infrastructure_project=projects["infra"],
+            )
+            data["configuration"].update(expected_config_hash=expected, schema_version="wind-hub")
+        yield data
