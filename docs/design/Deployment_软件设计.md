@@ -1338,6 +1338,12 @@ Configuration、Collector、Sink、Storage、Commander 和 Data Generator 的业
 
 # 9. 配置设计
 
+**成套交付。** 发布时同时提供可直接初始化的 `deploy/windhub_configuration.sqlite3` 和 `third_party/dc-ems/app/server/data.json`。Deployment 从已验证的配置快照及厂商模板产生项目副本。保留厂商原生字段、风机 49 项地址契约和所需初始化内容。厂商源仓库、程序包、许可和现场存量库均受保护。生成过程不得依赖测试目录、人工 SQL 或临时脚本。
+
+**一致性与切换。** 预生成双方设备及端点清单、公共点表、每个 Modbus 地址与业务点的双向索引，记录输入摘要、两份产物摘要及适用型号。先静态核对，再在空卷初始化并读取实际生效的配置、监听端点和工业变量。厂商库已初始化时，文件替换及重启不能证明配置生效。存量变更先备份并验证恢复，按厂商支持方式应用或使用新隔离实例验证后切换。禁止自动覆盖旧库。未证明双方一致时禁止新增控制授权，保留可回退的上一套及原故障证据。
+
+**发行边界。** 标准部署与开发模拟使用独立实例和凭据。正式包不得包含模拟目标自动启动、现场密钥或默认写授权。提供标准型号支持清单、现场必填项、端口和网络要求、许可步骤、逐点核验与回退操作。缺少已验证映射的型号明确标记未支持。
+
 ## 9.1 Service 配置
 
 Deployment 不拥有启动配置文件：调用方必须显式注入 DeploymentSettings（configuration_endpoint、compose_file、project、input_files）。CLI 可从自己的 `deploy/cli.yaml` 构造该对象，其他入口可通过自身受控配置构造，不依赖 CLI 引导格式。Configuration 独立使用 `deploy/configuration.yaml`。业务运行配置仍属于 Configuration SQLite View 和同事务 Hash。

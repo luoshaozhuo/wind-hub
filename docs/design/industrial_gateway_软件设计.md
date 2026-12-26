@@ -1726,6 +1726,24 @@ G1 与 G2 为独立工业网络、进程、Task/设备身份和配置闭包；Ga
 
 # 7. 对外接口与通信契约
 
+**场站与风机接口。** G1 按各厂商配置提供工业协议服务。DCEMS 标准模板统一使用 Modbus TCP。下表为外部变量绑定要求，厂商点名不得扩散至通用处理逻辑。
+
+| 输入组 | 厂商目的变量或对象 | 验证重点 |
+|---|---|---|
+| 电网有功与无功 | `fp.emsGridDispatchAct`、`fp.emsGridDispatchReact` | 电网调度模式、kW 与 kvar、正负方向 |
+| 集控有功与无功 | `fp.emsJkDispatchAct`、`fp.emsJkDispatchReact` | 集控模式与本地设定隔离 |
+| PFR | `fp.emsIsFreMod`、`fp.emsFreDst`、`fp.emsDeltapValue` | 区分绝对目标和增量，验证零值与缺失 |
+| PVR | `fp.freReactMod`、`fp.freReactDst` | 有符号场站无功绝对目标，单位 kvar，倍率 1、偏移 0。动作位和功能使能同时有效时参与无功分配 |
+| INR | `fp.actInertiaMode`、`fp.actInertiaDst` | 标准配置按场站绝对目标和机组绝对目标传递，单位 kW，厂商输出系数 1 |
+| 升压站及场站 | 升压站设备的 `powAct`、`powReact` 及已支持的场站测量 | 核实并网点来源、符号、线损边界，避免覆盖内部计算量 |
+| 储能协调 | `fp.energyStorageEnableSingle` | 参与状态与计算所得可调量分离 |
+
+公共区地址、设备身份和端口在发行模板中固定，扩缩风机不得漂移。每一绑定给出端点、单元、区、逻辑地址与线上偏移、类型、宽度、字序、倍率、时效、失效表现和访问方向。测量及上游目标只供 DCEMS 读取，设备写入只开放批准的命令点。按同一有效快照提供成组读取，跨请求混读必须可检测。过期或失联时不得将零值当作有效目标。
+
+**厂商写入边界。** 保留风机 49 个轮询地址。派生配置的可写集合与 G1 命令映射一致。标准候选仅映射有功、无功设定，控制默认退出。隔离远方调试另映射启动、停机、惯量有功、惯量模式及无功闭锁状态写入。启动和停机为真值触发，惯量模式 1 投入、0 退出。厂商自动无功路径在满足条件时写 0 解除闭锁。复位线圈为保留地址，变化率为只读参数（kW/min），两者均不转发。通用写入口不能证明算法使用了该命令。实际执行必须独立核对设定反馈和量测。
+
+**原生接入验证。** 对实际交付包先验证 Edge 采集能把 G1 读值送到场站算法实际使用的对象。一次调频设备的动作位不代表目标已绑定。分别核实工业读值、内部选源、厂商计算、真实下发及独立反馈。若目标对象不可绑定，明确列出不支持的变量和原因，禁止以 Web 写入、直接改库、填充缓存或未验证的地址代替。其他设备继续验证。
+
 **Core 及工业 Server 边界：**冻结《最新版《Core 软件设计》》规定工业协议客户端驱动、Session/ProtocolPort、映射、原生 I/O 安全关闭及三协议客户端选型（`pyads`、`pymodbus`、`hat-drivers`）。Gateway **Server** 的库与实现边界固定在 §8.5.1：Modbus TCP 使用 `pymodbus.server.ModbusTcpServer`，IEC104 使用 `hat.drivers.iec104`；ADS 现有受限自研 Server 不等于完整工业协议库，必须独立 TwinCAT/ADS 互操作验收后才能公布对应能力。不得直接将上述 Core 客户端对象包装成 Server。Gateway Application 只依赖协议 Server Port，具体 Server、线程和关闭资源由 Infrastructure/Assembly 所有。
 
 
