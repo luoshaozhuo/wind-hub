@@ -1167,9 +1167,7 @@ async function remove(row: Row) {
         "
       >
         来源周期
-        {{
-          deliveryPairs.find((p) => p.id === form.collector_task_id)?.intervalMs
-        }}
+        {{ deliveryPairs.find((p) => p.id === form.collector_task_id)?.intervalMs }}
         ms，分发采样周期
         {{
           (deliveryPairs.find((p) => p.id === form.collector_task_id)?.intervalMs ?? 0) *
