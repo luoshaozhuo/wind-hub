@@ -86,6 +86,7 @@ export type Publication = {
   farm_id: string
   base_digest: string
   publication_id?: string
+  rollback_digest?: string
   service: { ready: boolean; reason: string }
   pushedId?: string
   notifiedId?: string

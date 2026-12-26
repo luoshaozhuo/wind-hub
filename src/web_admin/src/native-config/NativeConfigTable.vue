@@ -19,6 +19,7 @@ import WorkbenchPanel from '../components/workbench/WorkbenchPanel.vue'
 import { modelGroupName, modelTypes } from './configMap'
 import serviceDefaults from './defaults.json'
 import NativeEditorShell from './NativeEditorShell.vue'
+import { gatewayCatalog, decodeRoutes, validateRoutes, type Catalog } from './gatewayMapping'
 import NativeConfigFields from './NativeConfigFields.vue'
 import {
   configTables,
@@ -220,6 +221,12 @@ const relationshipIssue = computed(() => {
   return ''
 })
 function onFieldChange(name: string, value: string | null | undefined) {
+  if (
+    editingTable.value === 'task_delivery' &&
+    !current.value &&
+    ['sink_id', 'collector_task_id', 'data_level', 'delivery_mode'].includes(name)
+  )
+    form.value.target_mappings = null
   if (
     editingVersion.value?.version === 'wind-hub' &&
     editingTable.value === 'task_delivery' &&
@@ -435,6 +442,31 @@ watch(
 )
 
 let inlineTrigger: HTMLElement | undefined
+const gateway = ref<Catalog>()
+watch(
+  [
+    opened,
+    editingTable,
+    editingVersion,
+    () => form.value.sink_id,
+    () => form.value.collector_task_id,
+    () => form.value.data_level,
+  ],
+  async ([open, t, file], _, cleanup) => {
+    gateway.value = undefined
+    if (!open || !file || (t !== 'task_gateway' && t !== 'task_delivery')) return
+    let active = true
+    cleanup(() => {
+      active = false
+    })
+    try {
+      const catalog = await gatewayCatalog(file, editFarm.value, form.value)
+      if (active) gateway.value = catalog
+    } catch (e) {
+      if (active) conflict.value = String(e)
+    }
+  },
+)
 watch(opened, async (value) => {
   if (value || !props.inDrawer) return
   const trigger = inlineTrigger
@@ -604,6 +636,10 @@ async function save() {
     return
   busy.value = true
   try {
+    if (t === 'task_delivery') {
+      const catalog = await gatewayCatalog(draft, editFarm.value, form.value)
+      if (catalog.gateway) validateRoutes(decodeRoutes(form.value.target_mappings), catalog)
+    }
     const next = await editConfig(draft, {
       table: t,
       input: form.value,
@@ -1177,6 +1213,7 @@ async function remove(row: Row) {
         </span>
       </p>
       <NativeConfigFields
+        :gateway="gateway"
         :table="editingTable"
         :columns="editingCols.filter((c) => c.name !== 'point_snapshot')"
         :presets="guided"

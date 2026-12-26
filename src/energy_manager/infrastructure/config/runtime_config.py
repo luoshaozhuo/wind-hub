@@ -28,7 +28,11 @@ from energy_manager.application.services.control_engine import ControlEngine, En
 from energy_manager.application.services.mode_signals import ModeSignalBank, ModeSignalConfig
 from energy_manager.application.services.runtime_slots import TaskSchedule
 from energy_manager.application.use_cases.control_input import ControlInputManager
-from energy_manager.application.use_cases.control_targets import REDIS_TARGET_ROLES, TargetRoute
+from energy_manager.application.use_cases.control_targets import (
+    FAST_MODES,
+    REDIS_TARGET_ROLES,
+    TargetRoute,
+)
 from energy_manager.application.use_cases.internal_targets import InternalModeOptions
 from energy_manager.domain.services.allocation_planner import AllocationSettings
 from energy_manager.domain.services.control_law import ControllerParameters, Law
@@ -177,6 +181,10 @@ class PreparedRuntime:
                 source=_SOURCES[item.target_source],
                 target_kind=item.target_kind,
                 validity_s=item.input_validity_s,
+                require_permit=any(
+                    p.scope == "FARM" and p.point_role == _MODES[item.mode].value + "_permit"
+                    for p in self.dto.point_bindings
+                ),
                 redis_role=(
                     REDIS_TARGET_ROLES[_MODES[item.mode]][item.target_kind][0]
                     if item.target_source == cfg.ENERGY_TARGET_SOURCE_REDIS
@@ -309,30 +317,44 @@ def prepare_runtime(source: CurrentRuntimeConfig) -> PreparedRuntime:
             mapping = REDIS_TARGET_ROLES.get(mode, {})
             target_role = mapping.get(item.target_kind)
             if target_role is None:
-                raise RuntimeConfigError(
-                    "Redis target requires an explicitly supported non-event mode and kind"
-                )
+                raise RuntimeConfigError("unsupported Redis mode or target kind")
             role, unit = target_role
-            matches = [
-                point
-                for point in dto.point_bindings
-                if point.scope == "FARM"
-                and not point.device_id
-                and point.point_role == role
-                and point.redis_key
-                and not point.commander_point_id
-                and control_unit(point.unit) == unit
-                and point.channel
-                in (
-                    em.CONTROL_CHANNEL_BOTH,
-                    em.CONTROL_CHANNEL_P if mode.channel == "p" else em.CONTROL_CHANNEL_Q,
+            required = {role: unit}
+            permit = mode.value + "_permit"
+            if mode in FAST_MODES:
+                required.update(
+                    {mode.value + "_active": "1", mode.value + "_event_id": "1", permit: "1"}
                 )
-                and point.valid_for_s > 0
-            ]
-            if len(matches) != 1:
-                raise RuntimeConfigError(
-                    "Redis control target must have exactly one verified Farm point"
-                )
+            elif any(x.scope == "FARM" and x.point_role == permit for x in dto.point_bindings):
+                required[permit] = "1"
+            keys: set[str] = set()
+            for binding_role, expected_unit in required.items():
+                matches = [
+                    p
+                    for p in dto.point_bindings
+                    if p.scope == "FARM" and not p.device_id and p.point_role == binding_role
+                ]
+                if len(matches) != 1:
+                    raise RuntimeConfigError(
+                        "Redis target must have exactly one verified Farm point"
+                    )
+                point = matches[0]
+                if (
+                    not point.redis_key
+                    or point.commander_point_id
+                    or control_unit(point.unit) != expected_unit
+                    or point.channel
+                    not in (
+                        em.CONTROL_CHANNEL_BOTH,
+                        em.CONTROL_CHANNEL_P if mode.channel == "p" else em.CONTROL_CHANNEL_Q,
+                    )
+                    or not math.isfinite(point.valid_for_s)
+                    or point.valid_for_s <= 0
+                ):
+                    raise RuntimeConfigError("invalid industrial binding: " + binding_role)
+                keys.add(point.redis_key)
+            if len(keys) != len(required) or len({k.rsplit(":", 1)[0] for k in keys}) != 1:
+                raise RuntimeConfigError("industrial mode must use distinct points from one device")
         if not math.isfinite(item.filter.time_constant_s) or item.filter.time_constant_s < 0:
             raise RuntimeConfigError("invalid mode signal filter")
         if source_kind is Source.INTERNAL:

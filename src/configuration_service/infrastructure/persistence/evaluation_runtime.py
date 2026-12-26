@@ -112,14 +112,17 @@ def _source(db: sqlite3.Connection, farm: str, task: ee.EvaluationTask) -> ee.De
     if binding is None:
         raise ValueError("无有效分发绑定")
     model, period = binding["model_id"], binding["period"]
+    # 停用采集时视图不再显示活动组，离线评价定义仍按明确的成员关系校验。
+    # 已启用任务继续要求有效采集归属，不能以静态分组替代运行条件。
     devices = {
         r["id"]: r["point_table_name"]
         for r in db.execute(
-            "SELECT id,point_table_name,model_id FROM inst_device_view "
-            'WHERE farm_id=? AND "group"=?',
-            (farm, row["device_group"]),
+            "SELECT d.id,d.point_table_name FROM inst_device_view d "
+            "JOIN dev_group_member g ON g.device_id=d.id AND g.farm_id=d.farm_id "
+            "WHERE d.farm_id=? AND g.device_group=? AND d.model_id=? "
+            'AND (?=0 OR d."group"=g.device_group)',
+            (farm, row["device_group"], model, int(task.enabled)),
         )
-        if r["model_id"] == model
     }
     opts = task.options
     targets = set(opts.target_ids)

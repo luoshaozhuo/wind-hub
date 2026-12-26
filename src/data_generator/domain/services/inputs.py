@@ -20,6 +20,11 @@ class InputSpec:
 
 _INPUTS: dict[str, dict[str, InputSpec]] = {
     "wtg": {
+        "start_pulse": InputSpec("bool", "none"),
+        "stop_pulse": InputSpec("bool", "none"),
+        "inertia_target": InputSpec("float32", "watt", 0),
+        "inertia_mode": InputSpec("int32", "none", 0, 1),
+        "reactive_blocked": InputSpec("int32", "none", 0, 1),
         "remote_control_enabled": InputSpec("uint16", "none", 0, 1),
         "maintenance_mode": InputSpec("uint16", "none", 0, 1),
         "test_mode": InputSpec("uint16", "none", 0, 1),
@@ -65,6 +70,8 @@ def writable_inputs(kind: str) -> Mapping[str, InputSpec]:
 
 def validate_input(value: Scalar, spec: InputSpec) -> float | int:
     checked = validate_scalar(value, spec.data_type, spec.minimum, spec.maximum)
+    if spec.data_type == "bool" and isinstance(checked, bool):
+        return int(checked)
     if not is_real_number(checked):
         raise GeneratorError("model input must be a numeric scalar")
     return checked

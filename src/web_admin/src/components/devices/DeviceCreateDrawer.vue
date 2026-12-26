@@ -327,10 +327,19 @@ function createBatchDevices() {
             <el-form-item label="Device ID Pattern"
               ><el-input v-model="batch.id_pattern" placeholder="wtg-{num:03}"
             /></el-form-item>
-            <el-form-item label="Host Pattern"
+            <el-form-item label="风机 IP 清单"
+              ><el-input
+                v-model="batch.host_list"
+                type="textarea"
+                :rows="3"
+                placeholder="按机号顺序粘贴，每行一个。留空使用地址模板。"
+            /></el-form-item>
+            <el-form-item v-if="!batch.host_list?.trim()" label="Host Pattern"
               ><el-input v-model="batch.host_pattern" placeholder="192.168.151.{num}"
             /></el-form-item>
-            <el-form-item v-if="batchModel?.protocol === 'ads'" label="Target AMS Net ID Pattern"
+            <el-form-item
+              v-if="batchModel?.protocol === 'ads' && !batch.host_list?.trim()"
+              label="Target AMS Net ID Pattern"
               ><el-input v-model="batch.netid_pattern" placeholder="192.168.151.{num}.1.1"
             /></el-form-item>
           </div>

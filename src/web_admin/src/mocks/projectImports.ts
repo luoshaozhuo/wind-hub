@@ -10,6 +10,7 @@ type Entry = { stage: StagedImport; file: Snapshot; owner: string; confirmation?
 const root = '*/api/'
 const admin = ['管理员']
 const owner = () => sessionHeaders()['X-CSRF-Token']
+export const rollbackFiles = new Map<string, { current: string; hash: string; bytes: string }>()
 export function projectImports(
   current: () => Promise<{ version?: string; hash: string; farms?: { id: string }[] }>,
   replace: (file: Snapshot, expected: string) => Promise<void>,
@@ -34,10 +35,11 @@ export function projectImports(
         farm_id: string
         base_digest: string
         source: string
+        publication_id?: string
       }
       if (
-        input?.source !== 'configuration' ||
-        Object.keys(input).length !== 3 ||
+        !['configuration', 'rollback'].includes(input?.source) ||
+        Object.keys(input).length !== (input.source === 'rollback' ? 4 : 3) ||
         !input.farm_id ||
         new URL(request.url).search
       )
@@ -47,7 +49,19 @@ export function projectImports(
         return failure('配置服务不可用。', 409)
       const version = serviceVersion(input.farm_id)
       if (!version) return failure('没有已确认版本。', 404)
-      bytes = Uint8Array.from(atob(version.database.bytes), (c) => c.charCodeAt(0))
+      const previous = rollbackFiles.get(input.farm_id)
+      if (
+        input.source === 'rollback' &&
+        (!previous ||
+          previous.current !== version.id ||
+          input.publication_id !== version.id ||
+          before.hash !== version.id)
+      )
+        return failure('发布记录已变化。', 409)
+      bytes = Uint8Array.from(
+        atob(input.source === 'rollback' ? previous!.bytes : version.database.bytes),
+        (c) => c.charCodeAt(0),
+      )
     }
     if (
       bytes.length > 16 * 1024 * 1024 ||

@@ -66,3 +66,13 @@ it('解除单机手动覆盖不传目标，不伪造设备零反馈，拦截篡�
   expect(unit.measuredKw).toBe(before)
   expect((await post('energy/target', { ...d, release: false }, d.request_id)).status).toBe(409)
 })
+
+it('工业模式投退使用实际 P / Q 通道', () => {
+  for (const strategy of ['agc', 'avc', 'pfr', 'pvr', 'inr'] as const) {
+    const command = energyIntent('farm', { action: 'set-strategy', strategy, enabled: true })
+    expect(command.payload).toMatchObject({
+      channel: ['avc', 'pvr'].includes(strategy) ? 'CONTROL_CHANNEL_Q' : 'CONTROL_CHANNEL_P',
+      control_mode: 'CONTROL_MODE_' + strategy.toUpperCase(),
+    })
+  }
+})

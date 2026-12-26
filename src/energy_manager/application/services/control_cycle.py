@@ -158,15 +158,19 @@ class ControlCalculator:
         self._pfr_event_id: str | None = None
         self._last_selected: dict[str, Mode] = {}
 
+    def release_pfr(self) -> None:
+        """结束调频事件并释放限速锚点。惯量暂时抢占不代表事件结束。"""
+        self._events.clear("pfr")
+        self._pfr_event_id = None
+
     def deactivate(self, channel: str) -> None:
         """输入失效或动作结束时释放通道所属事件及控制器状态。"""
         previous = self._last_selected.pop(channel, None)
         if previous is not None:
             self._controllers[previous].reset()
-            if previous in {Mode.PFR, Mode.INR}:
-                self._events.clear(previous.value)
-                if previous is Mode.PFR:
-                    self._pfr_event_id = None
+        if channel == "p":
+            self.release_pfr()
+            self._events.clear("inr")
 
     def reset(self) -> None:
         for controller in self._controllers.values():
@@ -197,10 +201,10 @@ class ControlCalculator:
             raise CycleError("invalid control calculation time")
         previous = self._last_selected.get(mode.channel)
         if previous is not mode:
-            if previous in {Mode.PFR, Mode.INR}:
-                self._events.clear(previous.value)
-                if previous is Mode.PFR:
-                    self._pfr_event_id = None
+            if previous is Mode.INR:
+                self._events.clear("inr")
+            if mode is Mode.AGC:
+                self.release_pfr()
             self._controllers[mode].reset()
             self._last_selected[mode.channel] = mode
 
@@ -391,12 +395,24 @@ class CycleCoordinator:
             elif controls_changed:
                 self._calculator.reset()
 
+    def deactivate(self, channel: str) -> None:
+        """仅释放退出通道的计算结果，保留另一个通道的有效状态。"""
+        with self._lock:
+            self._latest_candidates.pop(channel, None)
+            self._last_calculation.pop(channel, None)
+            self._calculator.deactivate(channel)
+
+    def observe_preemption(self, *, now: float) -> None:
+        """在目标槽调度前观察失效，避免抢占期间无空闲槽而保留过期基准。"""
+        with self._lock:
+            if self._inputs.available(Mode.PFR, now=now) is None:
+                self._calculator.release_pfr()
+
     def capture(self, channel: str, slot: SlotClaim, *, now: float) -> CycleSnapshot | None:
         with self._lock:
             selected = self._inputs.selected(channel, now=now)
             if selected is None:
-                self._latest_candidates.pop(channel, None)
-                self._calculator.deactivate(channel)
+                self.deactivate(channel)
                 return None
             if not self._states:
                 raise CycleError("no device state snapshot")

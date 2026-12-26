@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 
 from pymodbus.constants import ExcCodes
 from pymodbus.simulator import DataType, SimData, SimDevice
@@ -55,11 +56,17 @@ class DeviceModbusServer:
         on_write: WriteCallback | None = None,
         allowed_writes: frozenset[str] | None = None,
         control_timeout_ms: int | None = None,
+        read_stale_after_ms: int | None = None,
     ) -> None:
         if not 1 <= unit_id <= 247:
             raise ValueError("Modbus Unit ID out of range")
         if control_timeout_ms is not None and control_timeout_ms <= 0:
             raise ValueError("invalid Modbus control timeout")
+        if read_stale_after_ms is not None and (
+            type(read_stale_after_ms) is not int or read_stale_after_ms <= 0
+        ):
+            raise ValueError("invalid Modbus freshness interval")
+        self._read_stale_after_ms = read_stale_after_ms
         self._control_timeout_ms = control_timeout_ms
         self._host = host
         self._port = port
@@ -200,10 +207,22 @@ class DeviceModbusServer:
             return ExcCodes.ILLEGAL_ADDRESS
         updated = current_registers[offset : offset + count]
         bits = SimUtils.registersToBits(updated) if is_bit else None
+        read_at = datetime.now(UTC) if self._read_stale_after_ms is not None else None
         for mapping in relevant:
-            stored: bool | int | float | str | bytes | None = self._store.read(
-                mapping.point_id
-            ).value
+            snapshot = self._store.read(mapping.point_id)
+            # 未接收、时间倒退或过期不能用数值零冒充实测。
+            if (
+                read_at is not None
+                and self._read_stale_after_ms is not None
+                and (
+                    snapshot.updated_at is None
+                    or not 0
+                    <= (read_at - snapshot.updated_at).total_seconds() * 1000
+                    < self._read_stale_after_ms
+                )
+            ):
+                return ExcCodes.DEVICE_FAILURE
+            stored: bool | int | float | str | bytes | None = snapshot.value
             if stored is None:
                 stored = False if is_bit else 0
             elif not isinstance(stored, bool | int | float):

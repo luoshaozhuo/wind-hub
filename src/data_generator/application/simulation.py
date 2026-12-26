@@ -37,6 +37,7 @@ class SimulationCoordinator:
         interval: float,
         seed: int,
         install_inputs: Callable[[int], None],
+        record_intermediate: Callable[[int, PointValues], None] | None = None,
     ) -> tuple[PointValues, int | None]:
         """Evaluate an entire effective step with one deterministic output contract."""
         physical = self.physical
@@ -52,6 +53,8 @@ class SimulationCoordinator:
         for index in range(step - skipped, step + 1):
             install_inputs(index)
             values = physical.advance(interval, index)
+            if index < step and record_intermediate is not None:
+                record_intermediate(index, values)
         if self._random_points:
             values.update(generate_configured_random(step, self._random_points))
         return values, step

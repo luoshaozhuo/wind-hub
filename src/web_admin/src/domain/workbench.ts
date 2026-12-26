@@ -100,6 +100,7 @@ export const energyStrategies = [
   { id: 'avc', label: 'AVC' },
   { id: 'pfr', label: '一次调频' },
   { id: 'inr', label: '惯量响应' },
+  { id: 'pvr', label: '一次调压' },
 ] as const
 export type EnergyStrategy = (typeof energyStrategies)[number]['id']
 export type EnergyChannel = 'P' | 'Q'

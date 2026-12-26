@@ -35,6 +35,7 @@ def _make_listener(
                 else None
             ),
             mappings=resolved.registers,
+            read_stale_after_ms=resolved.settings.read_stale_after_ms,
             store=store,
             on_write=on_write,
             allowed_writes=(

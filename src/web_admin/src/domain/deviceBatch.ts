@@ -8,6 +8,7 @@ export interface BatchTemplate {
   to: number
   exclude: string
   id_pattern: string
+  host_list?: string
   host_pattern: string
   netid_pattern: string
 }
@@ -39,6 +40,8 @@ export function excludedBatchNumbers(exclude: string): Set<number> {
     if (range) {
       const a = Number(range[1])
       const b = Number(range[2])
+      if (!Number.isSafeInteger(a) || !Number.isSafeInteger(b) || Math.max(a, b) > 9999)
+        throw new Error('编号超出范围')
       for (let n = Math.min(a, b); n <= Math.max(a, b); n++) result.add(n)
     } else if (/^\d+$/.test(token)) result.add(Number(token))
   }
@@ -52,7 +55,29 @@ export function buildBatchPreview(
   existingDevices: DeviceInst[],
 ): BatchRow[] {
   if (!model || template.from > template.to || template.to - template.from > 999) return []
-  const excluded = excludedBatchNumbers(template.exclude)
+  if (
+    !Number.isSafeInteger(template.from) ||
+    !Number.isSafeInteger(template.to) ||
+    template.from < 0 ||
+    template.to > 9999
+  )
+    return []
+  let excluded: Set<number>
+  try {
+    excluded = excludedBatchNumbers(template.exclude)
+  } catch {
+    return []
+  }
+  const manual =
+    template.host_list
+      ?.trim()
+      .split(/[\s,，]+/)
+      .filter(Boolean) ?? []
+  const expected =
+    template.to -
+    template.from +
+    1 -
+    [...excluded].filter((x) => x >= template.from && x <= template.to).length
   const rows: BatchRow[] = []
   const seenIds = new Set<string>()
   const seenHosts = new Set<string>()
@@ -61,9 +86,25 @@ export function buildBatchPreview(
   for (let num = template.from; num <= template.to; num++) {
     if (excluded.has(num)) continue
     const id = renderBatchPattern(template.id_pattern, num)
-    const host = renderBatchPattern(template.host_pattern, num)
-    const netid = model.protocol === 'ads' ? renderBatchPattern(template.netid_pattern, num) : ''
+    const host = manual.length
+      ? (manual[rows.length] ?? '')
+      : renderBatchPattern(template.host_pattern, num)
+    const netid =
+      model.protocol === 'ads'
+        ? manual.length
+          ? host + '.1.1'
+          : renderBatchPattern(template.netid_pattern, num)
+        : ''
     const errors: string[] = []
+    if (manual.length && manual.length !== expected) errors.push('IP 数量与有效机位数不一致')
+    if (
+      manual.length &&
+      (host.split('.').length !== 4 ||
+        host.split('.').some((v) => !/^(0|[1-9]\d{0,2})$/.test(v) || Number(v) > 255) ||
+        [0, 127].includes(Number(host.split('.')[0])) ||
+        Number(host.split('.')[0]) >= 224)
+    )
+      errors.push('无效单播 IPv4')
     if (!id || !host) errors.push('empty ID/host')
     if (existingDevices.some((d) => d.device_id === id) || seenIds.has(id))
       errors.push('duplicate device ID')

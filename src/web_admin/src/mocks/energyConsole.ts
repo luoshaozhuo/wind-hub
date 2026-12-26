@@ -111,7 +111,7 @@ export function makeEnergyState(at = Date.now()): EnergyState {
   const state = {
     enabled: false,
     automatic: false,
-    strategies: { agc: false, avc: false, pfr: false, inr: false },
+    strategies: { agc: false, avc: false, pfr: false, inr: false, pvr: false },
     controlDevices: devices.filter(({ ready }) => ready).map(({ id }) => id),
     targetKw: null,
     targetKvar: null,

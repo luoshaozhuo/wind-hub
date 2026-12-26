@@ -1,7 +1,7 @@
 import { checkPublication } from './policies'
 import { authorize, once, failure } from './authorization'
 import { issueCheck, consumeCheck } from './confirmation'
-import { projectImports } from './projectImports'
+import { projectImports, rollbackFiles } from './projectImports'
 import { http, HttpResponse } from 'msw'
 import { currentFile, write } from './adminResources'
 import { deploymentSnapshot } from './overview'
@@ -110,6 +110,10 @@ export const publicationHandlers = [
       farm_id: id,
       base_digest: hash,
       publication_id: pushedId,
+      rollback_digest:
+        pushedId && pushedId === hash && rollbackFiles.get(id)?.current === pushedId
+          ? rollbackFiles.get(id)?.hash
+          : undefined,
       service,
       configs,
       pushedId,
@@ -175,7 +179,14 @@ function change(request: Request, reload: boolean, preview: boolean, publication
         typeof file.bytes === 'string'
           ? (file as FarmDraft)
           : { ...file, bytes: toBase64(file.bytes), rows: emptyDraftRows(), tables: 0, records: 0 }
+      const previous = serviceVersion(id)
       pushCurrentDatabase(id, draft, true)
+      if (previous && previous.id !== hash)
+        rollbackFiles.set(id, {
+          current: hash,
+          hash: previous.database.hash,
+          bytes: previous.database.bytes,
+        })
       return HttpResponse.json({ publication_id: hash, base_digest: hash }, { status: 201 })
     } catch (e) {
       return failure(e instanceof Error ? e.message : '发布失败。', 409, 'CONFLICT')

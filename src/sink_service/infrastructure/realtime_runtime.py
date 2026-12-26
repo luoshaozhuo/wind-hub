@@ -390,6 +390,16 @@ class CurrentSinkRealtime:
             if delivery.mode != "realtime":
                 continue
             allowed = self._allowed(delivery.device_group, delivery.point_group, delivery.model_id)
+            writer = self._target_writer(delivery.sink_id)
+            routes = self._routes.get(delivery.delivery_id, {})
+            if delivery.target_type == "gateway":
+                # 同型号机组共用采集任务。仅将显式绑定到该出口的源点送入实时缓存。
+                selected: dict[str, set[str]] = {}
+                for device_id, point_id in routes:
+                    if device_id not in allowed or point_id not in allowed[device_id]:
+                        raise ValueError("Gateway mapping outside delivery source scope")
+                    selected.setdefault(device_id, set()).add(point_id)
+                allowed = {key: frozenset(points) for key, points in selected.items()}
             tables = {}
             for device_id, names in allowed.items():
                 # Gateway 按目标变量排他，允许同一源点分发到不同变量。
@@ -406,7 +416,6 @@ class CurrentSinkRealtime:
                             device, self._tables[device.point_table_name], revision, table_id
                         )
                     tables[table_id] = projections[table_id]
-            writer = self._target_writer(delivery.sink_id)
             engine = _ScopedRealtimeEngine(
                 allowed=allowed,
                 data_level=delivery.data_level,
@@ -415,12 +424,9 @@ class CurrentSinkRealtime:
                     (device_id, point.point_name): point.raw_unit
                     for device_id in allowed
                     for point in self._tables[self._devices[device_id].point_table_name].points
-                    if (device_id, point.point_name) in self._routes.get(delivery.delivery_id, {})
+                    if (device_id, point.point_name) in routes
                 },
-                mappings={
-                    key: tuple(values)
-                    for key, values in self._routes.get(delivery.delivery_id, {}).items()
-                },
+                mappings={key: tuple(values) for key, values in routes.items()},
                 writer=writer,
                 wind_farm_id=self._plan.farm_id,
                 collector_id=delivery.collector_id,

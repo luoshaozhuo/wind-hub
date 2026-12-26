@@ -17,7 +17,9 @@ from data_generator.domain.services.common import (
 from data_generator.domain.services.grid import Grid
 from data_generator.domain.services.ppc import PPC
 from data_generator.domain.services.pv import PV
+from data_generator.domain.services.station import StationDispatch
 from data_generator.domain.services.turbine import Turbine
+from data_generator.domain.services.turbine_signals import TurbineSignals
 from data_generator.domain.services.weather import Weather, WeatherModel
 
 
@@ -26,6 +28,7 @@ class PhysicalEngine:
 
     def __init__(self, scenario: Scenario) -> None:
         self.scenario = scenario
+        self.auxiliary: dict[str, TurbineSignals] = {}
         self.weather = {
             name: WeatherModel(name, require_mapping(raw, f"weather.{name}"))
             for name, raw in scenario.weather.items()
@@ -38,6 +41,8 @@ class PhysicalEngine:
         self.inputs: dict[str, dict[str, float]] = {}
         self.last: dict[str, dict[str, float | int]] = {}
         self._ppc_ids: list[str] = []
+        self.dispatch: StationDispatch | None = None
+        self._peers: set[str] = set()
         self._grid_ids: list[str] = []
         factories: Mapping[str, type[Turbine | PV | BESS | Grid | PPC]] = {
             "wtg": Turbine,
@@ -60,6 +65,9 @@ class PhysicalEngine:
             if definition.get("kind") != "physical":
                 raise GeneratorError("unsupported configured model kind")
             kind = str(definition.get("device_kind"))
+            if kind == "dispatch":
+                self._peers.add(device)
+                continue
             factory = factories.get(kind)
             if factory is None:
                 raise GeneratorError(f"unsupported physical model kind: {kind}")
@@ -72,6 +80,16 @@ class PhysicalEngine:
             self.controller_modes[device] = str(definition.get("controller_mode", "local"))
             if self.controller_modes[device] not in {"local", "ppc"}:
                 raise GeneratorError("invalid model control ownership")
+            if "simulate_remote" in params:
+                if (
+                    kind != "wtg"
+                    or type(params["simulate_remote"]) is not bool
+                    or self.controller_modes[device] != "local"
+                ):
+                    raise GeneratorError("invalid simulated remote configuration")
+                self.auxiliary[device] = TurbineSignals()
+                if params["simulate_remote"]:
+                    self.inputs[device].update(control_mode=1.0, remote_control_enabled=1.0)
             if kind in {"wtg", "pv", "bess"}:
                 weather_ref = definition.get("weather_ref")
                 if not isinstance(weather_ref, str) or weather_ref not in self.weather:
@@ -79,6 +97,8 @@ class PhysicalEngine:
                 self.weather_refs[device] = weather_ref
             elif kind == "grid":
                 self._grid_ids.append(device)
+                if "dispatch_steps" in params:
+                    self.dispatch = StationDispatch(params["dispatch_steps"])
             else:
                 self._ppc_ids.append(device)
             self.last[device] = {
@@ -100,6 +120,10 @@ class PhysicalEngine:
             }
         if len(self._grid_ids) > 1 or len(self._ppc_ids) > 1:
             raise GeneratorError("one grid equivalent and one PPC per physical scenario")
+        if self._peers and not self.dispatch:
+            raise GeneratorError("dispatch device requires a schedule")
+        if self.dispatch and self._ppc_ids:
+            raise GeneratorError("conflicting plant controllers")
         controlled: set[str] = set()
         for ppc_id in self._ppc_ids:
             ppc = self.models[ppc_id]
@@ -205,6 +229,27 @@ class PhysicalEngine:
                 controls.update(dispatch[device])
                 if kind == "wtg":
                     controls["control_mode"] = 1.0
+            if device in self.auxiliary:
+                auxiliary = self.auxiliary[device]
+                if controls.get("stop_pulse") == 1:
+                    auxiliary.stopped = True
+                elif (
+                    controls.get("start_pulse") == 1
+                    and controls.get("remote_control_enabled") == 1
+                    and not controls.get("maintenance_mode")
+                    and not controls.get("test_mode")
+                ):
+                    auxiliary.stopped = False
+                for pulse in ("start_pulse", "stop_pulse"):
+                    self.inputs[device].pop(pulse, None)
+                if auxiliary.stopped:
+                    controls["_grid_connected"] = 0.0
+                if controls.get("inertia_mode", 0) == 1 and "inertia_target" in controls:
+                    controls["active_power_setpoint"] = controls["inertia_target"]
+                if controls.get("reactive_blocked", 0) == 1:
+                    controls["reactive_power_setpoint"] = float(
+                        self.last[device].get("reactive_power_setpoint", 0)
+                    )
             climate = climates[self.weather_refs[device]]
             if isinstance(instance, Turbine | PV | BESS):
                 results[device] = instance.advance(dt, climate, controls, voltage)
@@ -242,6 +287,18 @@ class PhysicalEngine:
                     external_reactive_control=self.controller_modes[device] == "ppc",
                     external_active_control=self.controller_modes[device] == "ppc",
                 )
+                if device in self.auxiliary:
+                    state.update(
+                        self.auxiliary[device].sample(
+                            dt,
+                            state,
+                            controls,
+                            rated=require_number(instance.p, "rated_power_w"),
+                            minimum_pitch=instance.min_pitch,
+                            ambient=climate.ambient_temperature,
+                            voltage=voltage,
+                        )
+                    )
         participants = [
             results[d] for d in sorted(results) if self.kinds[d] in {"wtg", "pv", "bess"}
         ]
@@ -249,7 +306,14 @@ class PhysicalEngine:
             grid = self.models[device]
             if not isinstance(grid, Grid):
                 raise GeneratorError("invalid grid model instance")
-            results[device] = grid.advance(dt, participants, self.inputs[device])
+            grid_controls = dict(self.inputs[device])
+            upstream = self.dispatch.values(step * dt) if self.dispatch else {}
+            if upstream:
+                for key in ("grid_frequency_input", "grid_voltage_source"):
+                    grid_controls[key] = float(upstream.pop(key))
+            results[device] = grid.advance(dt, participants, grid_controls)
+            for peer in self._peers:
+                results[peer] = upstream
             self.last_grid = {
                 **results[device],
                 "frequency_nominal": require_number(self.params[device], "nominal_frequency_hz"),
@@ -258,7 +322,7 @@ class PhysicalEngine:
             self.last[device] = {**self.last.get(device, {}), **result}
         final: dict[tuple[str, str], Scalar] = {}
         for (device, point), metadata in self.scenario.points.items():
-            if device not in self.models:
+            if device not in self.models and device not in self._peers:
                 continue
             output = results.get(device, {})
             output_key = str(metadata.get("variable_id") or point)

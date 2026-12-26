@@ -176,8 +176,7 @@ class ControlCycleUseCase(Generic[ResultT]):
     def _run_channel(self, channel: str, now_utc: float, now_mono: float) -> ChannelCycle | None:
         selected = self._inputs.selected(channel, now=now_utc)
         if selected is None:
-            # Do not invalidate the other P/Q channel solely because this
-            # channel has no selected mode.
+            self._engine.deactivate(channel)
             return None
         t13 = time.time_ns()
         feedback, filtered = self._farm_feedback(selected.mode, now=now_utc)

@@ -45,7 +45,10 @@ function decode(action: string, p: Payload): EnergyOperation | undefined {
       const strategy = energyStrategies.find(
         (s) => 'CONTROL_MODE_' + s.id.toUpperCase() === p.control_mode,
       )?.id
-      if (strategy && p.channel === 'CONTROL_CHANNEL_' + (strategy === 'avc' ? 'Q' : 'P'))
+      if (
+        strategy &&
+        p.channel === 'CONTROL_CHANNEL_' + (strategy === 'avc' || strategy === 'pvr' ? 'Q' : 'P')
+      )
         return { action: 'set-strategy', strategy, enabled }
     }
     if (

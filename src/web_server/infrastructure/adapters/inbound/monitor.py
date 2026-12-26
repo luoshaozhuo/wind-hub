@@ -240,7 +240,7 @@ def snapshot(r: Request, farm_id: str, device: str = "") -> dict[str, Any]:
         "writable": writable
         if r.url.path.endswith("/monitor")
         else (r.state.user["role"] == "管理员" or "energy.target" in grants),
-        "strategies": {k: system.get(k) for k in ("agc", "avc", "inr", "pfr")},
+        "strategies": {k: system.get(k) for k in ("agc", "avc", "inr", "pfr", "pvr")},
         "enabled": system.get("enabled"),
         "automatic": system.get("automatic"),
         "feedback": feedback.get(station),

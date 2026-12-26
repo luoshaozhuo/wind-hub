@@ -248,25 +248,37 @@ class Import(Form):
 async def stage(r: Request, base_digest: str = "") -> dict[str, Any]:
     require(admin(r), Reason.FORBIDDEN)
     project = r.app.state.project
+    rollback: dict[str, str] = {}
     data = await r.body()
     if r.headers.get("content-type") == "application/json":
         from web_server.infrastructure.adapters.inbound.runtime import export_database
 
         body = json.loads(data)
-        require(body.get("source") == "configuration")
         base_digest = body["base_digest"]
-        data = export_database(r, body["farm_id"])
+        if body.get("source") == "rollback":
+            from web_server.infrastructure.adapters.inbound.publication import rollback_bytes
+
+            require(set(body) == {"source", "base_digest", "farm_id", "publication_id"})
+            data = rollback_bytes(
+                r, body["farm_id"], body["publication_id"], base_digest, observe=False
+            )
+            rollback = {"rollback_from": body["publication_id"], "farm_id": body["farm_id"]}
+        else:
+            require(body.get("source") == "configuration")
+            data = export_database(r, body["farm_id"])
     project.check(base_digest)
     require(data.startswith(b"SQLite format 3\x00"))
     key = secrets.token_hex(16)
     path = project.staging / key
     try:
         path.write_bytes(data)
+        path.chmod(0o600)
         project.validate(path)
         old = set(project.farms())
         new = set(project.farms(path))
         expiry = now() + r.app.state.config.get("import_ttl_min", 30) * 60000
         result = {
+            **rollback,
             "import_id": key,
             "base_digest": base_digest,
             "candidate_digest": digest(data),
@@ -306,6 +318,15 @@ def replace(r: Request, form: Import) -> dict[str, Any]:
         project.check,
         lambda: digest(path.read_bytes()),
     )
+    source = "import"
+    if "rollback_from" in record:
+        from web_server.infrastructure.adapters.inbound.publication import rollback_bytes
+
+        prior = rollback_bytes(
+            r, record["farm_id"], record["rollback_from"], form.base_digest, observe=True
+        )
+        require(digest(prior) == form.candidate_digest, Reason.CONFLICT)
+        source = "rollback:" + record["rollback_from"]
     consume(r, "project.import", form.model_dump())
     with project.candidate() as candidate:
         shutil.copyfile(path, candidate)
@@ -315,7 +336,7 @@ def replace(r: Request, form: Import) -> dict[str, Any]:
                 validate_policies(before), validate_policies(after), restore=True
             )
             guard_tasks(r, after, form.base_digest)
-        project.switch(candidate, form.base_digest, r.state.actor, "import")
+        project.switch(candidate, form.base_digest, r.state.actor, source)
     meta.unlink()
     path.unlink()
     return summary(r)

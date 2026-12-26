@@ -151,7 +151,7 @@ class _RespDouble:
 
     def sample(self, key: str) -> bytes:
         _, _, _, owner, role = key.split(":")
-        device_id = "" if owner == FARM_ID else owner
+        device_id = owner
         value, unit = _READINGS[role]
         if unit == "kW":
             assert isinstance(value, float)
@@ -387,7 +387,7 @@ def _seeded_database(tmp_path: Path, *, bind_port: int, redis_port: int, cmd_por
                     channel=energy_pb.CONTROL_CHANNEL_Q
                     if channel == "Q"
                     else energy_pb.CONTROL_CHANNEL_P,
-                    redis_key=f"windhub:{FARM_ID}:collector:{owner}:{role}",
+                    redis_key=f"windhub:{FARM_ID}:collector:{device or 'GRID_SIM01'}:{role}",
                 )
                 db.execute(
                     "INSERT INTO serv_energy_manager_point "

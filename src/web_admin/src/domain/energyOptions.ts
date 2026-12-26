@@ -67,12 +67,7 @@ export { analysisDevices as demoDevices } from './workbench'
 export function fields(stage: Stage, mode: Mode, d: Draft, ch: 'P' | 'Q'): Field[] {
   switch (stage) {
     case 'input': {
-      const src =
-        mode === 'AGC' || mode === 'AVC'
-          ? sources.slice(0, 2)
-          : mode === 'INR' || mode === 'PVR'
-            ? [sources[0]!, sources[2]!]
-            : sources.slice(0, 1)
+      const src = mode === 'AGC' || mode === 'AVC' ? sources.slice(0, 2) : sources
       const internal = d.source === 'internal'
       return [
         flag('modeEnabled', '配置允许该模式'),
@@ -83,7 +78,9 @@ export function fields(stage: Stage, mode: Mode, d: Draft, ch: 'P' | 'Q'): Field
           internal
             ? mode === 'INR'
               ? [['rocof', '频率变化率']]
-              : [['voltage', '电压（V）']]
+              : mode === 'PFR'
+                ? [['increment', '有功增量（kW）']]
+                : [['voltage', '电压（V）']]
             : targetKinds[mode],
         ),
         secs('inputValidity', '输入最大有效期', 2),
@@ -93,7 +90,13 @@ export function fields(stage: Stage, mode: Mode, d: Draft, ch: 'P' | 'Q'): Field
           ? [
               number('activation', '触发阈值', 0.1, 0.001),
               number('release', '退出阈值', 0.05, 0),
-              ...(mode === 'PVR' ? [number('voltage', '参考电压（V）', 35000, 0.001)] : []),
+              ...(mode === 'PVR' ? [number('voltage', '参考电压（V）', undefined, 0.001)] : []),
+              ...(mode === 'PFR'
+                ? [
+                    number('frequency', '额定频率（Hz）', undefined, 0.001),
+                    number('droop', '调差增益（kW/Hz）', undefined, 0.001),
+                  ]
+                : []),
             ]
           : []),
       ]

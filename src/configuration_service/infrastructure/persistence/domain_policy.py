@@ -307,7 +307,8 @@ def _validate_redis_source(
         check_source(p.binding_spec.access, p.from_ms, _end(p), sources)
         sources.append((p.from_ms, _end(p)))
         row = db.execute(
-            """SELECT t.collector_id,t.device_group FROM task_delivery t
+            """SELECT t.collector_id,t.device_group,m.enabled AS manager_enabled,
+            t.collector_task_id FROM task_delivery t
             JOIN inst_sink i ON i.id=t.sink_id JOIN serv_energy_manager m ON m.farm_id=?
             WHERE t.id=? AND m.id=? AND m.redis_endpoint=coalesce(i.hostname,i.ip)||':'||i.port
             AND t.enabled AND i.enabled""",
@@ -330,8 +331,22 @@ def _validate_redis_source(
             if (
                 point.device_id
                 and not db.execute(
-                    'SELECT 1 FROM inst_device_view WHERE id=? AND farm_id=? AND "group"=?',
-                    (owner, p.farm_id, row["device_group"]),
+                    """SELECT 1 FROM inst_device_view d JOIN dev_group_member g
+                    ON g.device_id=d.id AND d.farm_id=g.farm_id
+                    WHERE d.id=? AND d.farm_id=? AND g.device_group=?
+                    AND (d."group"=g.device_group OR (?=0 AND EXISTS (
+                        SELECT 1 FROM task_collector t JOIN serv_collector c ON c.id=t.collector_id
+                        WHERE t.id=? AND c.enabled=0 AND c.farm_id=d.farm_id AND t.enabled
+                        AND NOT t.retired AND t.model_id=d.model_id
+                        AND t.device_group=g.device_group
+                    )))""",
+                    (
+                        owner,
+                        p.farm_id,
+                        row["device_group"],
+                        row["manager_enabled"],
+                        row["collector_task_id"],
+                    ),
                 ).fetchone()
             ):
                 raise ValueError("EnergyManager Redis device outside delivery")

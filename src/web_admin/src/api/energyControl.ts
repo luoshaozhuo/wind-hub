@@ -23,7 +23,8 @@ export function energyIntent(farm_id: string, op: EnergyOperation, now = Date.no
           ...base,
           scope: 'CONTROL_SCOPE_MODE',
           control_mode: 'CONTROL_MODE_' + op.strategy.toUpperCase(),
-          channel: 'CONTROL_CHANNEL_' + (op.strategy === 'avc' ? 'Q' : 'P'),
+          channel:
+            'CONTROL_CHANNEL_' + (op.strategy === 'avc' || op.strategy === 'pvr' ? 'Q' : 'P'),
           enabled: op.enabled,
         },
       }

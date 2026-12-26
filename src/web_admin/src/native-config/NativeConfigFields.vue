@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import GatewayFields from './GatewayFields.vue'
+import type { Catalog } from './gatewayMapping'
 import { modelTypes } from './configMap'
 import { fieldTitles, graphFieldTitle, type Table } from './catalog'
 import type { Input, Column } from './database'
 defineProps<{
+  gateway?: Catalog
   table?: Table
   columns: Column[]
   options: Record<string, string[]>
@@ -50,8 +53,19 @@ const longFields = new Set([
       "
       :required="c.required && c.defaultSql === null"
     >
+      <GatewayFields
+        v-if="
+          gateway &&
+          ((table === 'task_gateway' && c.name === 'device_id') ||
+            (table === 'task_delivery' && c.name === 'target_mappings' && gateway.gateway))
+        "
+        :catalog="gateway"
+        :device="table === 'task_gateway'"
+        :locked="!!locked?.includes(c.name)"
+        v-model:values="values"
+      />
       <el-select
-        v-if="c.name === 'enabled'"
+        v-else-if="c.name === 'enabled'"
         :model-value="values[c.name]"
         @update:model-value="update(c.name, $event)"
         :aria-label="fieldTitles[c.name]"

@@ -151,7 +151,12 @@ describe('EM control parameter Mock configuration', () => {
       if (!isEditable(id)) continue
       for (const mode of modeOptions(id).length ? modeOptions(id) : [undefined]) {
         const c: Context = { id, mode, device: 'WTG-01' }
-        expect(groupError(c, materialize(c)), id).toBe('')
+        const group = materialize(c)
+        if (id === 'internal' && mode === 'PFR') {
+          expect(groupError(c, group)).toContain('额定频率')
+          Object.assign(group.values, { frequency: 50, droop: 100 })
+        }
+        expect(groupError(c, group), id).toBe('')
       }
     }
   })

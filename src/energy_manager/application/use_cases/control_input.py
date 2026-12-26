@@ -164,6 +164,13 @@ class ControlInputManager:
                 return SelectedInput(channel, mode, target)
             return None
 
+    def revoke_redis(self, mode: Mode) -> None:
+        """撤销失效的工业输入，不影响软件设定及其他模式。"""
+        with self._lock:
+            target = self._targets.get(mode)
+            if target is not None and target.source is Source.REDIS:
+                del self._targets[mode]
+
     def clear_targets(self) -> None:
         """Invalidate all accepted targets after a changed control generation."""
         with self._lock:

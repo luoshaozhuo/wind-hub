@@ -11,9 +11,19 @@ export type StagedImport = {
   removed: string[]
   retained: string[]
 }
-export async function stageDatabase(base_digest: string, source: File | string) {
+export type RollbackSource = { farm_id: string; publication_id: string; rollback_digest: string }
+export async function stageDatabase(base_digest: string, source: File | string | RollbackSource) {
   let staged: StagedImport
-  if (typeof source === 'string') {
+  if (typeof source === 'object' && 'publication_id' in source) {
+    staged = await resource<StagedImport>('project/imports', {
+      base_digest,
+      source: 'rollback',
+      farm_id: source.farm_id,
+      publication_id: source.publication_id,
+    })
+    if (!source.rollback_digest || staged.candidate_digest !== source.rollback_digest)
+      throw Error('发布前备份摘要不一致。')
+  } else if (typeof source === 'string') {
     staged = await resource<StagedImport>('project/imports', {
       base_digest,
       source: 'configuration',

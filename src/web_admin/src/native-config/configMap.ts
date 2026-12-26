@@ -137,6 +137,14 @@ export const links: readonly Link[] = [
 ]
 export const modelTypes: Record<string, string> = {
   turbine: '风力发电机',
+  grid: '并网点',
+  agc: '有功调度',
+  avc: '无功调度',
+  sub: '升压站',
+  fast: '快速控制装置',
+  photovoltaic: '光伏发电',
+  energy_storage: '储能电池',
+  plant_controller: '场站控制器',
   pv: '光伏',
   pcs: '储能',
   meter: '电表',

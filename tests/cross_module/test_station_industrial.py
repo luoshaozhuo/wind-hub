@@ -1,0 +1,579 @@
+"""跨模块实测。运行在回环接口，不连接现场或共享 Redis。"""
+
+import asyncio
+import json
+import shutil
+import socket
+import time
+from collections.abc import AsyncIterator
+from contextlib import AsyncExitStack, asynccontextmanager
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+from pymodbus.client import AsyncModbusTcpClient
+
+from collector.infrastructure.runtime_config import collector_plan
+from commander.infrastructure.runtime_config import commander_plan
+from configuration_service.infrastructure.persistence.sqlite_repository import ConfigurationReader
+from contracts import configuration_pb2 as pb
+from core.application.protocol_contract import InterrogationRequest
+from core.application.runtime_config_model import ConfigSource
+from core.domain import ConnectionEndpoint
+from core.infrastructure.protocol.iec104 import IEC104Driver
+from core.infrastructure.protocol.modbus import ModbusDriver
+from data_generator.application.physical_engine import PhysicalEngine
+from data_generator.application.settings import generator_settings
+from data_generator.infrastructure.runtime_config import generator_plan, generator_shared_domain
+from energy_manager.application.dto.control_input import Mode
+from energy_manager.application.use_cases.control_targets import ControlTargetsUseCase
+from energy_manager.infrastructure.adapters.outbound.redis_state import RedisPoint, RedisStateReader
+from energy_manager.infrastructure.config.runtime_config import prepare_runtime
+from industrial_gateway.application.variable_store import Scalar, VariableStore
+from industrial_gateway.infrastructure.adapters.inbound.iec104.server import DeviceIEC104Server
+from industrial_gateway.infrastructure.adapters.inbound.modbus.codec import (
+    decode_registers,
+    encode_registers,
+)
+from industrial_gateway.infrastructure.adapters.inbound.modbus.server import (
+    DeviceModbusServer,
+    WriteCallback,
+)
+from industrial_gateway.infrastructure.config.resolution import ResolvedServer
+from industrial_gateway.infrastructure.runtime_config import build_gateway_runtime
+from scripts.deployment.station_bundle import build
+from scripts.deployment.station_sources import GRID, SOURCES, group, owner
+from sink_service.application.delivery_point import DeliveryPoint, target_value
+from sink_service.infrastructure.adapters.outbound.realtime_adapters import RedisOutput
+from sink_service.infrastructure.runtime_config import bind_projection, sink_plan
+from storage_service.infrastructure.adapters.inbound.config_adapter import current_storage_config
+
+pytestmark = [
+    pytest.mark.cross_module,
+    pytest.mark.functional,
+    pytest.mark.real_service,
+    pytest.mark.modbus,
+    pytest.mark.network,
+]
+
+
+def _port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+@asynccontextmanager
+async def _listener(
+    server: ResolvedServer, callback: WriteCallback | None = None
+) -> AsyncIterator[tuple[VariableStore, int]]:
+    store = VariableStore({k: v.data_type for k, v in server.variables.items()})
+    port = _port()
+    assert server.unit_id == 1
+    listener = DeviceModbusServer(
+        host="127.0.0.1",
+        port=port,
+        unit_id=1,
+        mappings=server.registers,
+        store=store,
+        on_write=callback,
+        allowed_writes=frozenset(x.variable_id for x in server.settings.control.mappings)
+        if callback and server.settings.control.enabled
+        else frozenset(),
+        read_stale_after_ms=server.settings.read_stale_after_ms,
+    )
+    await listener.start()
+    try:
+        yield store, port
+    finally:
+        await listener.stop()
+
+
+@asynccontextmanager
+async def _redis(path: Path) -> AsyncIterator[tuple[RedisOutput, RedisStateReader]]:
+    exe = shutil.which("redis-server")
+    if not exe:
+        pytest.skip("本机未提供 redis-server")
+    port = _port()
+    proc = await asyncio.create_subprocess_exec(
+        exe,
+        "--port",
+        str(port),
+        "--bind",
+        "127.0.0.1",
+        "--dir",
+        str(path),
+        "--save",
+        "",
+        "--appendonly",
+        "no",
+        stdout=asyncio.subprocess.DEVNULL,
+    )
+    reader = RedisStateReader(f"127.0.0.1:{port}", timeout_s=2)
+    output = RedisOutput(host="127.0.0.1", port=port, namespace="windhub", timeout_ms=2000)
+    try:
+        for _ in range(100):
+            if proc.returncode is not None:
+                raise RuntimeError("isolated Redis startup failed")
+            try:
+                await reader.ping()
+                break
+            except OSError:
+                await asyncio.sleep(0.02)
+        await output.open()
+        yield output, reader
+    finally:
+        await output.close()
+        if proc.returncode is None:
+            proc.terminate()
+        await proc.wait()
+
+
+@pytest.mark.parametrize("mode", ["dcems", "em"])
+@pytest.mark.asyncio
+async def test_industrial_input(mode: str, tmp_path: Path) -> None:
+    build(tmp_path / "bundle", count=3)
+    config = ConfigurationReader(tmp_path / "bundle" / "candidate" / mode / "configuration.sqlite3")
+    hashes = set()
+
+    def load(
+        service: pb.ServiceType.ValueType, name: str
+    ) -> ConfigSource[pb.ServiceRuntimeConfigResponse]:
+        data = config.get_runtime_config(service, name)
+        hashes.add(data.config_hash)
+        return ConfigSource(data.config_hash, data)
+
+    dg = load(pb.SERVICE_DATA_GENERATOR, "data-generator")
+    gp = generator_plan(dg)
+    gen = generator_settings(gp, generator_shared_domain(dg, gp))
+    engine = PhysicalEngine(next(iter(gen.scenarios.values())))
+    g2 = build_gateway_runtime(load(pb.SERVICE_GATEWAY, "gateway-g2"))
+    collector = load(pb.SERVICE_COLLECTOR, "collector")
+    col = collector_plan(collector.config)
+    assert len(col.devices) == 10
+    sink = sink_plan(load(pb.SERVICE_SINK, "sink-main"))
+    commander_plan(load(pb.SERVICE_COMMANDER, "commander-main"))
+    current_storage_config(load(pb.SERVICE_STORAGE, "storage-main"))
+    load(pb.SERVICE_ENERGY_EVALUATOR, "ee-main")
+    async with AsyncExitStack() as stack:
+        channels = {}
+
+        async def reject(key: str, value: Scalar) -> None:
+            raise AssertionError(key)
+
+        for source, proto in {GRID: "modbus", **SOURCES}.items():
+            server = next(s for s in g2.servers.values() if s.settings.device_id == source)
+            dev = next(d for d in col.devices if d.device.device_id == source)
+            table = bind_projection(
+                next(x for x in collector.config.collector.devices if x.device_id == source),
+                next(
+                    t
+                    for t in collector.config.collector.point_tables
+                    if t.table_name == proto + "_" + group(source)
+                ),
+                collector.config_hash,
+                dev.point_table_id,
+            )
+            if proto == "iec104":
+                port = _port()
+                store = VariableStore({k: v.data_type for k, v in server.variables.items()})
+                listener = DeviceIEC104Server(
+                    host="127.0.0.1",
+                    port=port,
+                    variables=server.variables,
+                    store=store,
+                    on_write=reject,
+                    allowed_writes=frozenset(),
+                )
+                await listener.start()
+                stack.push_async_callback(listener.stop)
+            else:
+                store, port = await stack.enter_async_context(_listener(server))
+            driver = (IEC104Driver if proto == "iec104" else ModbusDriver)(
+                ConnectionEndpoint("127.0.0.1", port), dev.point_table, dev.device.protocol_options
+            )
+            await driver.connect()
+            stack.push_async_callback(driver.close)
+            channels[source] = (dev, table, store, driver)
+
+        async def read(step: int) -> dict[str, float | int | bool]:
+            values = engine.advance(0.05, step)
+            raw = {}
+            for source, (dev, _, store, driver) in channels.items():
+                results = await store.update_many(
+                    [(key, val) for (device, key), val in values.items() if device == source]
+                )
+                assert all(x.success for x in results)
+                samples = (
+                    await driver.interrogate(InterrogationRequest())
+                    if isinstance(driver, IEC104Driver)
+                    else await driver.read_many(tuple(dev.point_table.points))
+                )
+                assert len(samples) == len(results)
+                for sample in samples:
+                    assert sample.quality.value.lower() == "good" and isinstance(
+                        sample.value, int | float
+                    )
+                    assert owner(sample.point_id) == source and sample.point_id not in raw
+                    raw[sample.point_id] = sample.value
+            return raw
+
+        if mode == "dcems":
+            upstream = build_gateway_runtime(load(pb.SERVICE_GATEWAY, "gateway-g1")).servers[
+                "g1-GRID_SIM01"
+            ]
+            routes = [
+                m
+                for t in sink.deliveries
+                if t.delivery_id.startswith("g1-GRID_SIM01")
+                for m in json.loads(t.options["target_mappings"])
+            ]
+            assert len(routes) == 14
+            assert any(
+                m["variable_id"] == "emsSyzAct"
+                and m["source_point_id"] == "sim_active_power__grid_sim"
+                for m in routes
+            )
+            async with _listener(upstream) as (view, endpoint):
+                client = AsyncModbusTcpClient("127.0.0.1", port=endpoint)
+                assert await client.connect()
+                try:
+                    assert (
+                        await client.read_holding_registers(42001, count=2, device_id=1)
+                    ).isError()
+                    for step in (1, 1360, 1600):
+                        raw = await read(step)
+                        for mapping in routes:
+                            await view.update(
+                                mapping["variable_id"],
+                                target_value(
+                                    raw[mapping["source_point_id"]],
+                                    mapping.get("conversion", ""),
+                                    None,
+                                ),
+                            )
+                        for reg in upstream.registers:
+                            if reg.area == "holding":
+                                response = await client.read_holding_registers(
+                                    reg.address, count=reg.count, device_id=1
+                                )
+                                assert not response.isError()
+                                got = decode_registers(reg, response.registers)
+                            else:
+                                response = await client.read_discrete_inputs(
+                                    reg.address, count=1, device_id=1
+                                )
+                                assert not response.isError()
+                                got = response.bits[0]
+                            assert got == pytest.approx(view.read(reg.point_id).value, abs=0.001)
+                        assert view.read("emsSyzAct").value == pytest.approx(
+                            raw["sim_active_power__grid_sim"] / 1000
+                        )
+                        assert view.read("emsSyzReact").value == pytest.approx(
+                            raw["sim_reactive_power__grid_sim"] / 1000
+                        )
+                        assert view.read("freReactDst").value == pytest.approx(-240)
+                        assert view.read("freReactMod").value is (step == 1360)
+                        assert view.read("emsIsFreMod").value is (step == 1360)
+                    assert (await client.write_registers(42001, [0, 0], device_id=1)).isError()
+                    await asyncio.sleep(1.05)
+                    assert (
+                        await client.read_discrete_inputs(12900, count=1, device_id=1)
+                    ).isError()
+                finally:
+                    client.close()
+        else:
+            prepared = prepare_runtime(load(pb.SERVICE_ENERGY_MANAGER, "energy-manager-main"))
+            inputs = prepared.new_inputs()
+            assert not inputs.service_enabled
+            inputs.set_service_enabled(True)
+            for m in Mode:
+                inputs.set_mode_enabled(m, True)
+            targets = ControlTargetsUseCase(inputs, prepared.target_routes(), frozenset())
+            bindings = tuple(
+                RedisPoint(
+                    "simulation",
+                    "",
+                    p.point_role,
+                    p.redis_key,
+                    p.valid_for_s,
+                    p.unit,
+                    p.business_point_id,
+                )
+                for p in prepared.dto.point_bindings
+                if p.scope == "FARM"
+            )
+            async with _redis(tmp_path) as (writer, reader):
+                for step, p, q in [
+                    (1, Mode.AGC, Mode.AVC),
+                    (1200, Mode.PFR, Mode.AVC),
+                    (1360, Mode.INR, Mode.PVR),
+                    (1420, Mode.PFR, Mode.PVR),
+                    (1500, Mode.PFR, Mode.AVC),
+                    (1600, Mode.AGC, Mode.AVC),
+                    (3600, Mode.PFR, Mode.AVC),
+                ]:
+                    raw = await read(step)
+                    now = datetime.now(UTC)
+                    items = []
+                    for key, value in raw.items():
+                        dev, table, _, _ = channels[owner(key)]
+                        b = table.project(key, value)
+                        items.append(
+                            DeliveryPoint(
+                                "simulation",
+                                "collector",
+                                dev.task_id,
+                                "grid",
+                                owner(key),
+                                dev.point_table_id,
+                                str(step),
+                                key,
+                                f"{step}-{key}",
+                                b.value,
+                                "good",
+                                now,
+                                now,
+                                None,
+                                3000,
+                                data_level="business",
+                                business_point_id=b.business_point_id,
+                                unit=b.unit,
+                            )
+                        )
+                    outcome = await writer.write_batch(tuple(items))
+                    assert len(outcome.delivered) == len(items), outcome.error
+                    samples = await reader.read(bindings)
+                    targets.accept_redis(samples, now=time.time())
+                    for expected in (p, q):
+                        selected = inputs.selected(expected.channel, now=time.time())
+                        assert selected and selected.mode == expected
+        assert len(hashes) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["dcems", "em"])
+async def test_turbine_modbus_feedback(tmp_path: Path, mode: str) -> None:
+    """覆盖软件设备 Modbus 写入与下一帧回读，不代替 Commander 审计。"""
+    build(tmp_path / "bundle", count=3, simulate_remote=True)
+    cfg = ConfigurationReader(tmp_path / "bundle" / "candidate" / mode / "configuration.sqlite3")
+    dg = cfg.get_runtime_config(pb.SERVICE_DATA_GENERATOR, "data-generator")
+    source = ConfigSource(dg.config_hash, dg)
+    gp = generator_plan(source)
+    settings = generator_settings(gp, generator_shared_domain(source, gp))
+    scene = next(iter(settings.scenarios.values()))
+    engine = PhysicalEngine(scene)
+    gw = cfg.get_runtime_config(pb.SERVICE_GATEWAY, "gateway-g2")
+    resolved = build_gateway_runtime(ConfigSource(gw.config_hash, gw))
+    device = "WTG_SIM03"
+    server = next(s for s in resolved.servers.values() if s.settings.device_id == device)
+    registers = {r.point_id: r for r in server.registers}
+    received: list[str] = []
+
+    async def apply_write(point: str, value: Scalar) -> None:
+        assert isinstance(value, float)
+        engine.set_inputs(device, {str(scene.points[device, point]["variable_id"]): value})
+        received.append(point)
+
+    async with _listener(server, apply_write) as (store, port):
+        client = AsyncModbusTcpClient("127.0.0.1", port=port)
+        assert await client.connect()
+        try:
+            first = engine.advance(0.05, 1)
+            assert first[device, "wtg_local_state_rep"] is True
+            for step, (kind, feedback, target) in enumerate(
+                [
+                    ("active", "sim_demand_feedback", 350000.0),
+                    ("reactive", "sim_q_feedback", -8000.0),
+                ],
+                2,
+            ):
+                key = f"sim_{kind}_power_setpoint__wtg_sim"
+                address = registers[key]
+                result = await client.write_registers(
+                    address.address, list(encode_registers(address, target)), device_id=1
+                )
+                assert not result.isError()
+                assert received[-1] == key and len(received) == step - 1
+                values = engine.advance(0.05, step)
+                assert values[device, feedback] == pytest.approx(target)
+                assert values["WTG_SIM01", feedback] != target
+                await store.update(feedback, values[device, feedback])
+                reg = registers[feedback]
+                assert reg.area == "input"
+                reply = await client.read_input_registers(reg.address, count=reg.count, device_id=1)
+                assert not reply.isError()
+                assert decode_registers(reg, reply.registers) == pytest.approx(target)
+            other = registers["sim_power_limit_setpoint"]
+            assert (await client.write_registers(other.address, [0, 0], device_id=1)).isError()
+            assert len(received) == 2
+        finally:
+            client.close()
+
+
+@pytest.mark.asyncio
+async def test_full_wind_poll(tmp_path: Path) -> None:
+    """逐点和连续读覆盖全部风机地址，核对写权限不随读映射放宽。"""
+    import sqlite3
+    from contextlib import closing
+
+    build(tmp_path / "bundle", count=1, simulate_remote=True)
+    folder = tmp_path / "bundle" / "candidate" / "dcems"
+    db = folder / "configuration.sqlite3"
+    cfg = ConfigurationReader(db)
+    dg = cfg.get_runtime_config(pb.SERVICE_DATA_GENERATOR, "data-generator")
+    src = ConfigSource(dg.config_hash, dg)
+    gp = generator_plan(src)
+    scene = next(iter(generator_settings(gp, generator_shared_domain(src, gp)).scenarios.values()))
+    engine = PhysicalEngine(scene)
+    device = "WTG_SIM01"
+
+    def gateway(name: str, identity: str) -> ResolvedServer:
+        dto = cfg.get_runtime_config(pb.SERVICE_GATEWAY, name)
+        runtime = build_gateway_runtime(ConfigSource(dto.config_hash, dto))
+        return next(s for s in runtime.servers.values() if s.settings.device_id == identity)
+
+    g1 = gateway("gateway-g1", "g1-" + device)
+    g2 = gateway("gateway-g2", device)
+    gc = cfg.get_runtime_config(pb.SERVICE_COLLECTOR, "collector")
+    dev = next(d for d in collector_plan(gc).devices if d.device.device_id == device)
+    sink = cfg.get_runtime_config(pb.SERVICE_SINK, "sink-main")
+    delivery = next(
+        x
+        for x in sink_plan(ConfigSource(sink.config_hash, sink)).deliveries
+        if x.delivery_id == "g1-" + device
+    )
+    routes = json.loads(delivery.options["target_mappings"])
+    assert len(routes) == len(g1.registers) == 49
+    with closing(sqlite3.connect(db)) as conn:
+        units = dict(conn.execute("select name,raw_unit from pt_point where set_id='wtg_sim'"))
+    names = {r["varPath"] for r in json.loads((folder / "data.json").read_text())["edgeaddrset"]}
+    assert {"emsPowReact10Sec", "emsPowReact60Sec"} <= names
+    assert not {"emsPowReact10", "emsPowReact60"} & names
+    writes = []
+
+    async def capture(point: str, value: Scalar) -> None:
+        writes.append((point, value))
+
+    async with _listener(g2) as (store, port), _listener(g1, capture) as (view, endpoint):
+        driver = ModbusDriver(
+            ConnectionEndpoint("127.0.0.1", port), dev.point_table, dev.device.protocol_options
+        )
+        client = AsyncModbusTcpClient("127.0.0.1", port=endpoint)
+        await driver.connect()
+        assert await client.connect()
+        try:
+            engine.set_inputs(
+                device, {"active_power_setpoint": 300000, "reactive_power_setpoint": -7000}
+            )
+            values = engine.advance(0.05, 1)
+            updates = await store.update_many(
+                [(k, v) for (d, k), v in values.items() if d == device]
+            )
+            assert all(x.success for x in updates)
+            raw = {
+                s.point_id: s.value
+                for s in await driver.read_many(tuple(dev.point_table.points))
+                if s.quality.value.lower() == "good"
+            }
+            for r in routes:
+                key = r["source_point_id"]
+                source_value = raw[key]
+                assert source_value is not None
+                value = target_value(source_value, r.get("conversion", ""), units[key])
+                result = await view.update(r["variable_id"], value)
+                assert result.value == value, r
+            block = await client.read_holding_registers(41501, count=76, device_id=1)
+            assert not block.isError()
+            flags = await client.read_discrete_inputs(12800, count=8, device_id=1)
+            coils = await client.read_coils(12808, count=3, device_id=1)
+            assert not flags.isError() and not coils.isError()
+            for reg in g1.registers:
+                if reg.area == "holding":
+                    start = reg.address - 41501
+                    got = decode_registers(reg, block.registers[start : start + reg.count])
+                else:
+                    got = (
+                        flags.bits[reg.address - 12800]
+                        if reg.area == "discrete_input"
+                        else coils.bits[reg.address - 12808]
+                    )
+                assert got == pytest.approx(view.read(reg.point_id).value, abs=0.0001)
+            assert not flags.bits[1]
+            assert view.read("emsActPowerChangeRate").value == 5
+            assert view.read("ctrlReset").value is False
+            assert view.read("emsActPowerRead").value == 300
+            assert view.read("emsReactPowerSet").value == -7
+            for reg in g1.registers:
+                if reg.area == "coil":
+                    assert (await client.write_coil(reg.address, True, device_id=1)).isError() == (
+                        reg.point_id == "ctrlReset"
+                    )
+                if reg.area == "holding":
+                    result_write = await client.write_registers(
+                        reg.address, list(encode_registers(reg, 0)), device_id=1
+                    )
+                    assert result_write.isError() == (
+                        reg.point_id
+                        not in {
+                            "ctrlActPow",
+                            "ctrlReActPow",
+                            "emsActPowerSetInertia",
+                            "emsActCtrlMode",
+                            "emsReactPowerSetStatusWrite",
+                        }
+                    )
+            assert len(writes) == 7
+            engine.set_inputs(device, {"stop_pulse": 1})
+            assert engine.advance(0.05, 2)[device, "wtg_limit_stop"] is True
+            assert engine.advance(0.05, 3)[device, "wtg_stop_pulse"] is False
+            engine.set_inputs(device, {"start_pulse": 1})
+            assert engine.advance(0.05, 4)[device, "wtg_limit_stop"] is False
+            engine.set_inputs(device, {"inertia_target": 375000, "inertia_mode": 1})
+            assert engine.advance(0.05, 5)[device, "sim_demand_feedback"] == 375000
+            engine.set_inputs(device, {"inertia_mode": 0})
+            assert engine.advance(0.05, 6)[device, "sim_demand_feedback"] == 300000
+        finally:
+            client.close()
+            await driver.close()
+
+
+def test_turbine_statistics() -> None:
+    from data_generator.domain.services.turbine_signals import TurbineSignals, Window
+
+    window = Window(10)
+    assert window.add(6, 2, 10, -20) == (2, 10, -20)
+    assert window.add(8, 4, 20, 5) == pytest.approx((3.6, 18, 0))
+    assert window.add(12, 3, 70, -5) == pytest.approx((3, 70, -5))
+    model = TurbineSignals()
+    values: dict[str, float | bool | int] = {
+        "wind_speed": 4,
+        "active_power": 360000,
+        "reactive_power": -10000,
+        "power_limit_setpoint": 800000,
+        "remote_control_enabled": False,
+        "control_mode": 2,
+    }
+    data = model.sample(10, values, {}, rated=1000000, minimum_pitch=0, ambient=15, voltage=690)
+    assert data["local_control"] and data["local_limited"] and not data["remote_limited"]
+    assert data["energy_total"] == 1 and data["reactive_power_avg_60s"] == -10000
+    assert data["gear_oil_temperature"] > 15 and data["nacelle_temperature"] > 15
+
+
+@pytest.mark.parametrize("internal", [frozenset({"PVR"}), frozenset({"PFR", "INR", "PVR"})])
+def test_internal_selection(tmp_path: Path, internal: frozenset[str]) -> None:
+    build(tmp_path / "bundle", count=1, internal=internal)
+    reader = ConfigurationReader(tmp_path / "bundle" / "candidate" / "em" / "configuration.sqlite3")
+    data = reader.get_runtime_config(pb.SERVICE_ENERGY_MANAGER, "energy-manager-main")
+    prepared = prepare_runtime(ConfigSource(data.config_hash, data))
+    assert {opt.mode.name for opt in prepared.internal_modes()} == internal
+    assert {r.mode.name for r in prepared.target_routes() if r.redis_role} == {
+        "AGC",
+        "AVC",
+        "PFR",
+        "PVR",
+        "INR",
+    } - internal
+    for point in prepared.dto.point_bindings:
+        if point.scope == "FARM":
+            assert all(f":{name.lower()}_" not in point.redis_key for name in internal)

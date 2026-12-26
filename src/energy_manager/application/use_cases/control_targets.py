@@ -21,10 +21,12 @@ from energy_manager.application.dto.control_input import (
 from energy_manager.application.use_cases.control_input import ControlInputManager
 from energy_manager.domain.value_objects.device import Sample
 
-# Sink Redis values contain only value, timestamp and quality. No event identity
-# or active/release flag is present. Event-driven modes are therefore disallowed
-# on this source until an explicit event contract exists.
+# 快速动作按同一采集设备、批次、源时标成组读取。
+FAST_MODES = frozenset((Mode.PFR, Mode.INR, Mode.PVR))
 REDIS_TARGET_ROLES: dict[Mode, dict[str, tuple[str, str]]] = {
+    Mode.PFR: {"absolute": ("p_pfr", "kW"), "increment": ("delta_p_pfr", "kW")},
+    Mode.INR: {"absolute": ("p_inr", "kW"), "increment": ("delta_p_inr", "kW")},
+    Mode.PVR: {"reactive": ("q_pvr", "kvar")},
     Mode.AGC: {"absolute": ("p_agc", "kW")},
     Mode.AVC: {
         "reactive": ("q_avc", "kvar"),
@@ -41,6 +43,7 @@ class TargetRoute:
     target_kind: str
     redis_role: str = ""
     validity_s: float = 0.0
+    require_permit: bool = False
 
     def __post_init__(self) -> None:
         if not self.target_kind or not math.isfinite(self.validity_s) or self.validity_s <= 0:
@@ -64,6 +67,9 @@ class ControlTargetsUseCase:
     ) -> None:
         self._inputs = inputs
         self._lock = RLock()
+        self._accepted: dict[Mode, ControlInput] = {}
+        self._closed: dict[Mode, int] = {}
+        self._armed: set[Mode] = set()
         self.replace(routes, devices)
 
     @staticmethod
@@ -78,6 +84,9 @@ class ControlTargetsUseCase:
     def replace(self, routes: tuple[TargetRoute, ...], devices: frozenset[str]) -> None:
         indexed = self._validated_routes(routes, devices)
         with self._lock:
+            self._accepted.clear()
+            self._closed.clear()
+            self._armed.clear()
             self._routes = indexed
             self._devices = devices
 
@@ -94,6 +103,9 @@ class ControlTargetsUseCase:
         with self._lock:
             self._inputs.clear_targets()
             self._inputs.replace_authorizations(authorizations, service_allowed=service_allowed)
+            self._accepted.clear()
+            self._closed.clear()
+            self._armed.clear()
             self._routes = indexed
             self._devices = devices
 
@@ -141,26 +153,103 @@ class ControlTargetsUseCase:
     def _accept_redis_locked(
         self, samples: Mapping[tuple[str, str], Sample], *, now: float
     ) -> None:
+        error: InputError | None = None
         for route in self._routes.values():
             if route.source is not Source.REDIS:
                 continue
-            sample = samples.get(("", route.redis_role))
-            if sample is None or not sample.valid_at(now) or type(sample.value) not in (float, int):
-                continue
-            value = float(sample.value)
-            if route.target_kind == "power_factor" and not 0 < abs(value) <= 1:
-                raise InputError("invalid Redis target power factor")
-            self._inputs.accept(
-                ControlInput(
-                    mode=route.mode,
-                    source=Source.REDIS,
-                    target_kind=route.target_kind,
-                    value=value,
-                    timestamp=sample.source_timestamp,
-                    expires_at=sample.source_timestamp + min(sample.valid_for_s, route.validity_s),
-                ),
-                now=now,
-            )
+            try:
+                self._receive(route, samples, now)
+            except InputError as exc:
+                self._withdraw(route.mode)
+                error = error or exc
+        if error is not None:
+            raise error
+
+    def _withdraw(self, mode: Mode) -> None:
+        self._inputs.revoke_redis(mode)
+        self._armed.discard(mode)
+        old = self._accepted.get(mode)
+        if old and old.action_active:
+            self._closed[mode] = int(old.event_id)
+
+    def _receive(
+        self, route: TargetRoute, samples: Mapping[tuple[str, str], Sample], now: float
+    ) -> None:
+        mode = route.mode
+        fast = mode in FAST_MODES
+        roles = [route.redis_role]
+        if fast:
+            roles.extend((mode.value + "_active", mode.value + "_event_id"))
+        if fast or route.require_permit:
+            roles.append(mode.value + "_permit")
+        group = []
+        for role in roles:
+            item = samples.get(("", role))
+            if item is None or not item.valid_at(now):
+                self._withdraw(mode)
+                return
+            group.append(item)
+        first = group[0]
+        if type(first.value) not in (float, int) or not math.isfinite(float(first.value)):
+            self._withdraw(mode)
+            return
+        if len(group) > 1:
+            identity = (first.source_device, first.batch_id, first.source_timestamp)
+            if (
+                not first.batch_id
+                or not first.source_device
+                or any((x.source_device, x.batch_id, x.source_timestamp) != identity for x in group)
+                or group[-1].value is not True
+            ):
+                self._withdraw(mode)
+                return
+        value = float(first.value)
+        if route.target_kind == "power_factor" and not 0 < abs(value) <= 1:
+            raise InputError("invalid Redis target power factor")
+        previous = self._accepted.get(mode)
+        stamp = first.source_timestamp
+        if previous and stamp < previous.timestamp:
+            raise InputError("out-of-order industrial input")
+        active = False
+        event = ""
+        if fast:
+            flag, seq = group[1].value, group[2].value
+            if type(flag) is not bool or type(seq) is not int or not 0 <= seq <= 2147483647:
+                raise InputError("invalid industrial action or event number")
+            active = flag
+            event = str(seq)
+            if previous and previous.expires_at <= now:
+                self._withdraw(mode)
+            floor = self._closed.get(mode, -1)
+            if active:
+                if mode not in self._armed or seq <= max(floor, 0):
+                    self._withdraw(mode)
+                    return
+                if previous and previous.action_active and previous.event_id != event:
+                    raise InputError("missing industrial event release")
+            elif seq < floor or (
+                previous and previous.action_active and previous.event_id != event
+            ):
+                raise InputError("invalid industrial release")
+        target = ControlInput(
+            mode,
+            Source.REDIS,
+            route.target_kind,
+            value,
+            stamp,
+            stamp + min(route.validity_s, *(x.valid_for_s for x in group)),
+            event,
+            active,
+        )
+        if previous and previous.timestamp == stamp:
+            if previous != target:
+                raise InputError("conflicting industrial samples")
+            return
+        self._inputs.accept(target, now=now)
+        self._accepted[mode] = target
+        if fast and not active:
+            self._closed[mode] = int(event)
+            self._armed.add(mode)
 
     def set_service_enabled(self, enabled: bool, *, ready: bool) -> bool:
         with self._lock:

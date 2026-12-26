@@ -32,6 +32,11 @@ _CONTROL_UNITS = {
         "kW",
     ),
     **dict.fromkeys(("q_meas", "q_fb", "q_min_rep", "q_max_rep", "q_avc"), "kvar"),
+    "p_pfr": "kW",
+    "delta_p_pfr": "kW",
+    "p_inr": "kW",
+    "delta_p_inr": "kW",
+    "q_pvr": "kvar",
     "u_meas": "V",
     "u_ref": "V",
     "f_meas": "Hz",
@@ -118,6 +123,11 @@ class RedisStateReader(RedisReader):
                     payload.get("wind_farm_id") != binding.farm_id
                     or (binding.device_id and payload.get("device_id") != binding.device_id)
                     or payload.get("point_id") != binding.redis_key.split(":")[-1]
+                    or (
+                        not binding.device_id
+                        and len(binding.redis_key.rsplit(":", 2)) == 3
+                        and payload.get("device_id") != binding.redis_key.rsplit(":", 2)[1]
+                    )
                 ):
                     raise RedisStateError("Redis sample identity mismatch")
                 raw = binding.business_value(payload)

@@ -18,14 +18,14 @@ describe('energy console Mock control', () => {
         applyEnergyOperation(state, { action: 'set-strategy', strategy: id, enabled: true }, at),
       ).toBeUndefined()
     }
-    expect(state.strategies).toEqual({ agc: true, avc: true, pfr: true, inr: true })
+    expect(state.strategies).toEqual({ agc: true, avc: true, pfr: true, inr: true, pvr: true })
     applyEnergyOperation(state, { action: 'set-strategy', strategy: 'avc', enabled: false }, at)
     applyEnergyOperation(state, { action: 'set-automatic', enabled: true }, at)
     expect(applyEnergyOperation(state, step, at + 1000)?.status).toBe(409)
     expect(state.feedback).toBeNull()
     expect(state.measuredKw).toBe(4860)
     applyEnergyOperation(state, { action: 'set-automatic', enabled: false }, at + 2000)
-    expect(state.strategies).toEqual({ agc: true, avc: false, pfr: true, inr: true })
+    expect(state.strategies).toEqual({ agc: true, avc: false, pfr: true, inr: true, pvr: true })
     expect(state.enabled).toBe(false)
     expect(applyEnergyOperation(state, step, at + 3000)).toBeUndefined()
     const feedback = state.feedback

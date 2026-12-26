@@ -353,12 +353,17 @@ function submitTarget() {
                   :key="strategy.id"
                   class="farm-switch-row"
                 >
-                  <span>{{ strategy.label }}</span>
+                  <span
+                    >{{ strategy.label
+                    }}{{
+                      typeof data.strategies[strategy.id] !== 'boolean' ? ' · 未回读' : ''
+                    }}</span
+                  >
                   <el-switch
                     size="small"
                     :aria-label="'开启' + strategy.label"
-                    :model-value="data.strategies[strategy.id]"
-                    :disabled="busy"
+                    :model-value="data.strategies[strategy.id] === true"
+                    :disabled="busy || typeof data.strategies[strategy.id] !== 'boolean'"
                     @change="
                       submit(
                         { action: 'set-strategy', strategy: strategy.id, enabled: $event === true },

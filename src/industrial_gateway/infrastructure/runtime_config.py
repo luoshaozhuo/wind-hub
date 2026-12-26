@@ -176,6 +176,7 @@ def build_gateway_runtime(
                 "listen_host": task.listen_host,
                 "listen_port": task.listen_port,
                 "desired_state": "START" if active else "STOP",
+                "read_stale_after_ms": controls.pop("read_stale_after_ms", None),
                 "control": controls,
             }
         )

@@ -16,6 +16,9 @@ from configuration_service.infrastructure.persistence.runtime_tables import (
 from configuration_service.infrastructure.persistence.sqlite_repository import (
     _device as populate_device,
 )
+from configuration_service.infrastructure.persistence.task_revision import (
+    check_history as check_history,
+)
 from configuration_service.infrastructure.persistence.task_revision import snapshot as task_snapshot
 from configuration_service.infrastructure.persistence.view_snapshot import (
     global_config_hash as global_config_hash,
@@ -23,6 +26,7 @@ from configuration_service.infrastructure.persistence.view_snapshot import (
 
 __all__ = [
     "task_snapshot",
+    "check_history",
     "check_database",
     "populate_device",
     "point_tables",

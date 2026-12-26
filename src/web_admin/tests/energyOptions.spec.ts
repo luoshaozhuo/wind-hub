@@ -21,6 +21,8 @@ describe('EnergyManager preview option sections', () => {
     expect(channel('PVR')).toBe('Q')
     expect(fields('input', 'PFR', {}, 'P').find((f) => f.key === 'source')?.options).toEqual([
       ['grpc', 'gRPC'],
+      ['redis', 'Redis'],
+      ['internal', '内部触发'],
     ])
     expect(
       normalizedDraft('input', 'PVR', { source: 'internal', targetKind: 'reactive' }, 'Q')

@@ -145,7 +145,7 @@ export const modeOptions = (id: PanelId): readonly Mode[] =>
     : id.startsWith('q-')
       ? QA
       : id === 'internal'
-        ? ['INR', 'PVR']
+        ? ['PFR', 'INR', 'PVR']
         : id === 'input' || id === 'global' || id === 'commands'
           ? allModes
           : []
@@ -484,7 +484,9 @@ export function parameterFields(c: Context, d: Record<string, Scalar> = {}): Fie
         [
           ['grpc', 'gRPC'],
           ['redis', 'Redis'],
-          ...(m === 'INR' || m === 'PVR' ? [['internal', '内部生成'] as [string, string]] : []),
+          ...(m === 'PFR' || m === 'INR' || m === 'PVR'
+            ? [['internal', '内部生成'] as [string, string]]
+            : []),
         ],
         m === 'INR' || m === 'PVR' ? 'internal' : 'grpc',
         true,
@@ -495,11 +497,13 @@ export function parameterFields(c: Context, d: Record<string, Scalar> = {}): Fie
         m === 'AGC'
           ? ['绝对有功']
           : m === 'PFR'
-            ? ['绝对值', '增量']
+            ? d.source === 'internal'
+              ? ['增量']
+              : ['绝对值', '增量']
             : m === 'INR'
               ? d.source === 'internal'
                 ? ['频率变化率']
-                : ['绝对值', '增量', '频率变化率']
+                : ['绝对值', '增量']
               : m === 'AVC'
                 ? ['无功目标', '电压目标', '功率因数目标']
                 : d.source === 'internal'
@@ -508,19 +512,31 @@ export function parameterFields(c: Context, d: Record<string, Scalar> = {}): Fie
         m === 'PFR' ? '增量' : undefined,
       ),
       ...(d.source === 'redis'
-        ? [str('redisPoint', 'Redis Key', 'dispatch:' + m.toLowerCase() + ':target')]
+        ? [
+            str('redisPoint', '同源目标测点', ''),
+            str('permitPoint', '外部许可测点', ''),
+            ...(['PFR', 'PVR', 'INR'].includes(m)
+              ? [str('actionPoint', '动作测点', ''), str('eventPoint', '事件序号测点', '')]
+              : []),
+          ]
         : []),
       sec('validity', '目标有效期', 2, '目标发出后允许有效的最长时间。'),
       sec('maxAge', '最大时龄', 5, '拒绝超过该时间的上游目标样本。'),
     ]
   if (c.id === 'internal') {
-    const unit = m === 'INR' ? 'Hz/s' : 'V'
+    const unit = m === 'PFR' ? 'Hz' : m === 'INR' ? 'Hz/s' : 'V'
     return [
-      sw('enabled', '启用内部目标生成', true),
+      sw('enabled', '启用内部目标生成', false),
+      ...(m === 'PFR'
+        ? [
+            n('frequency', '额定频率', 0, 'Hz', 0.001, 1000, '按场站配置填写'),
+            n('droop', '调差增益', 0, 'kW/Hz', 0.001, 1e9, '按已核准参数填写'),
+          ]
+        : []),
       n(
         'on',
         '动作阈值',
-        m === 'INR' ? 0.2 : 250,
+        m !== 'PVR' ? 0.2 : 250,
         unit,
         0.001,
         100000,
@@ -529,7 +545,7 @@ export function parameterFields(c: Context, d: Record<string, Scalar> = {}): Fie
       n(
         'off',
         '退出阈值',
-        m === 'INR' ? 0.08 : 100,
+        m !== 'PVR' ? 0.08 : 100,
         unit,
         0,
         100000,
@@ -581,7 +597,7 @@ export function parameterFields(c: Context, d: Record<string, Scalar> = {}): Fie
     if (m === 'INR')
       return [
         ...sample,
-        select('targetKind', '惯量目标口径', ['绝对值', '增量', '频率变化率'], '频率变化率', true),
+        select('targetKind', '惯量目标口径', ['绝对值', '增量'], '频率变化率', true),
         select('baseline', '响应基准', ['事件锁定', '实时基准']),
         n(
           'inertia',
@@ -855,6 +871,13 @@ export function materialize(c: Context, stored?: Group): Group {
 }
 export function groupError(c: Context, group: Group): string {
   const d = group.values
+  if (c.id === 'input' && d.source === 'redis') {
+    const keys = parameterFields(c, d)
+      .filter((f) => f.key.endsWith('Point'))
+      .map((f) => String(d[f.key] ?? '').trim())
+    if (keys.some((k) => !k)) return '请绑定完整的工业调度点组。'
+    if (new Set(keys).size !== keys.length) return '目标、许可、动作和事件序号不能共用测点。'
+  }
   for (const f of parameterFields(c, d)) {
     const v = d[f.key]
     if (

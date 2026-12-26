@@ -282,6 +282,13 @@ class ControlEngine:
         pending = self._events.get(channel, set()) & flags
         return min(pending) if pending and self.send_due(now) else ""
 
+    def deactivate(self, channel: str) -> None:
+        """撤销本通道的候选与旧触发记录，在途请求仍由 Commander 追踪。"""
+        with self._lock:
+            self._previous.pop(channel, None)
+            self._events.pop(channel, None)
+            self._cycle.deactivate(channel)
+
     def tick_target(
         self,
         channel: str,
@@ -298,8 +305,10 @@ class ControlEngine:
         with self._lock:
             selected = self._inputs.selected(channel, now=now_utc)
             if selected is None:
-                self._cycle.invalidate_candidates()
+                self.deactivate(channel)
                 return None
+            if selected.mode is Mode.INR:
+                self._cycle.observe_preemption(now=now_utc)
             target = selected.input
             key = (
                 selected.mode,
@@ -349,7 +358,7 @@ class ControlEngine:
         with self._lock:
             selected = self._inputs.selected(channel, now=now_utc)
             if selected is None:
-                self._cycle.invalidate_candidates()
+                self.deactivate(channel)
                 return None
             reason = self._trigger(selected.mode, channel, now_monotonic)
             calculation = self._cycle.last_calculation(channel)

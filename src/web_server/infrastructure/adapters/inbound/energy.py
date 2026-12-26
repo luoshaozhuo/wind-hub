@@ -57,6 +57,17 @@ def preflight(r: Request, action: str, data: dict[str, Any]) -> dict[str, Any]:
         targets = list(plan["device_ids"])
     else:
         require(action in {"energy.enable", "energy.target"})
+        if action == "energy.enable" and data.get("scope") == "CONTROL_SCOPE_MODE":
+            channels = {
+                "CONTROL_MODE_" + m: ("Q" if m in ("AVC", "PVR") else "P")
+                for m in ("AGC", "AVC", "PFR", "INR", "PVR")
+            }
+            channel = channels.get(str(data.get("control_mode")))
+            require(
+                channel and data.get("channel") == "CONTROL_CHANNEL_" + channel,
+                Reason.INVALID,
+                "控制模式与通道不一致",
+            )
         device = data.get("device_id")
         require(not device or device in model.device_ids, Reason.FORBIDDEN)
         targets = [device or farm]

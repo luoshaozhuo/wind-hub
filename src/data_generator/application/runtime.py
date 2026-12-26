@@ -264,6 +264,18 @@ class Runtime:
                         "variable_id", point_id
                     )
                 )
+                if variable_id in {
+                    "start_pulse",
+                    "stop_pulse",
+                    "inertia_target",
+                    "inertia_mode",
+                    "reactive_blocked",
+                } and (
+                    device_id not in engine.auxiliary
+                    or engine.inputs[device_id].get("remote_control_enabled") != 1
+                    or (device_id, point_id) not in state.scenario.points
+                ):
+                    raise GeneratorError("station input requires a bound remote simulator")
                 if variable_id in specs:
                     if engine.controller_modes[device_id] == "ppc" and variable_id in {
                         "active_power_setpoint",
@@ -523,6 +535,21 @@ class Runtime:
         epoch = time.monotonic()
         models = SimulationCoordinator(scenario)
         generation.physical_engine = models.physical
+        intermediate: list[DataBatch] = []
+
+        def capture(index: int, outputs: dict[tuple[str, str], Scalar]) -> None:
+            # 只保存已执行步的不可变快照。补算步不进入 Gateway 发送队列。
+            stamp = datetime.now(UTC)
+            intermediate.append(
+                DataBatch(
+                    generation.generation_id,
+                    index,
+                    stamp,
+                    tuple(DataPoint(d, p, v, stamp) for (d, p), v in outputs.items()),
+                )
+            )
+
+        recording = generation.bound_settings.service.get("recording", {})
         while generation.desired_state == "RUNNING":
             now = time.monotonic()
             next_step = max(
@@ -546,7 +573,9 @@ class Runtime:
             began = time.monotonic()
             lag = max(0.0, began - planned)
             try:
+                intermediate.clear()
                 values, last_step = models.advance(
+                    record_intermediate=capture if skipped and recording.get("enabled") else None,
                     step=sequence,
                     skipped=skipped,
                     interval=interval,
@@ -555,6 +584,8 @@ class Runtime:
                 )
                 if last_step is not None:
                     generation.completed_step = last_step
+                for snapshot in intermediate:
+                    await self._record(generation, snapshot, execution_only=True)
                 await self._emit(
                     generation,
                     sequence,
@@ -628,7 +659,9 @@ class Runtime:
         if sequence == 0:
             raise GeneratorError("EMPTY_REPLAY_WINDOW: no source records in time range")
 
-    async def _record(self, generation: GenerationState, batch: DataBatch) -> None:
+    async def _record(
+        self, generation: GenerationState, batch: DataBatch, *, execution_only: bool = False
+    ) -> None:
         """Capture generated source values before delivery; never use Gateway ACK as truth."""
         options = generation.bound_settings.service.get("recording", {})
         if not options.get("enabled", False):
@@ -661,6 +694,8 @@ class Runtime:
         # to_thread-based Recording can outlive cancellation of its awaiting task.
         # Retain ownership until the actual append has settled. A concurrent STOP
         # may report STOPPING, but must never release Generation ownership early.
+        if execution_only:
+            payload["execution_only"] = True
         append_task = asyncio.create_task(
             self._recorder.append(generation.bound_settings, generation.generation_id, payload)
         )

@@ -1,7 +1,9 @@
 """正式配置发布与重载分离。保留发布前备份、候选版本和每项通知回执。"""
 
 import json
+import re
 import secrets
+from contextlib import closing
 from functools import partial
 from typing import Any
 
@@ -21,7 +23,7 @@ from web_server.infrastructure.adapters.inbound.runtime import export_database
 from web_server.infrastructure.adapters.outbound.publication import check_database, restore
 from web_server.infrastructure.adapters.outbound.rpc import binding, call, instance_info
 from web_server.infrastructure.persistence.store import digest, encode, now
-from web_server.infrastructure.persistence.workspace import business_hash
+from web_server.infrastructure.persistence.workspace import business_hash, read
 
 router = APIRouter(route_class=Protected)
 
@@ -64,6 +66,53 @@ def _observe_versions(
     return version, items
 
 
+def rollback_bytes(r: Request, farm: str, key: str, base: str, *, observe: bool) -> bytes:
+    """回退只读最近一次成功发布的前像。文件名完全由已登记的发布标识派生。"""
+    from configuration_service.offline import check_history
+
+    require(admin(r), Reason.FORBIDDEN)
+    require(isinstance(key, str) and re.fullmatch("[0-9a-f]{32}", key))
+    project = r.app.state.project
+    project.check(base)
+    target = binding(r, farm, "configuration")
+    online = external(r, lambda: check_database(target)) if observe else None
+    row = r.app.state.db.execute(
+        "SELECT p.id,p.state,p.expected_hash,p.actual_hash,s.digest,b.digest "
+        "FROM publication p JOIN snapshot s ON s.id=p.snapshot_id "
+        "LEFT JOIN snapshot b ON b.id=p.id||'.before' "
+        "WHERE p.domain='web' AND p.targets=? ORDER BY p.rowid DESC LIMIT 1",
+        (encode([target["id"]]),),
+    ).fetchone()
+    require(
+        row
+        and row[0] == key
+        and row[1] == "published"
+        and row[4] == base
+        and row[5]
+        and row[2] != row[3]
+        and row[3] == business_hash(project.path)
+        and (not observe or online == row[3]),
+        Reason.CONFLICT,
+        "正式库或工作库已变化，请重新核对",
+    )
+    old = project.backups / (key + ".before.sqlite3")
+    require(old.is_file() and not old.is_symlink(), Reason.MISSING, "发布前备份不可用")
+    data: bytes = old.read_bytes()
+    require(
+        digest(data) == row[5] and business_hash(old) == row[2],
+        Reason.CONFLICT,
+        "发布前备份校验失败",
+    )
+    with closing(read(project.path)) as current, closing(read(old)) as candidate:
+        try:
+            check_history(current, candidate)
+        except ValueError as exc:
+            raise RejectedError(
+                Reason.PRECONDITION, "回退涉及冻结任务，需创建新的任务身份"
+            ) from exc
+    return data
+
+
 @router.get("/publications/{key}")
 def status(r: Request, key: str, farm_id: str, base_digest: str) -> dict[str, Any]:
     require(admin(r), Reason.FORBIDDEN)
@@ -103,6 +152,17 @@ def status(r: Request, key: str, farm_id: str, base_digest: str) -> dict[str, An
     }
     if row:
         result.update(publication_id=row["id"], state=row["state"])
+        if (
+            matches
+            and row["state"] == "published"
+            and row["actual_hash"] == version
+            and row["expected_hash"] != version
+        ):
+            previous = db.execute(
+                "SELECT digest FROM snapshot WHERE id=?", (row["id"] + ".before",)
+            ).fetchone()
+            if previous:
+                result["rollback_digest"] = previous[0]
     if matches and items and all(t["matches"] and t["ready"] for t in items):
         result["notifiedId"] = base_digest
     return result
@@ -122,18 +182,25 @@ def publish(r: Request, body: dict[str, Any]) -> dict[str, Any]:
     consume(r, "publications.create", body)
     key = secrets.token_hex(16)
     old = project.backups / (key + ".before.sqlite3")
-    old.write_bytes(external(r, lambda: export_database(r, farm)))
+    prior = external(r, lambda: export_database(r, farm))
+    old.write_bytes(prior)
+    old.chmod(0o600)
     require(business_hash(old) == expected, Reason.CONFLICT)
     frozen = project.backups / (key + ".sqlite3")
     data = project.path.read_bytes()
     require(digest(data) == base, Reason.CONFLICT)
     frozen.write_bytes(data)
+    frozen.chmod(0o600)
     db = r.app.state.db
     with db:
         project.check(base)
         db.execute(
             "INSERT INTO snapshot VALUES(?,'work',?,?,'publish',?,?,NULL)",
             (key, base, str(frozen), r.state.actor, now()),
+        )
+        db.execute(
+            "INSERT INTO snapshot VALUES(?,'work',?,?,'before_publish',?,?,NULL)",
+            (key + ".before", digest(prior), str(old), r.state.actor, now()),
         )
         db.execute(
             "INSERT INTO publication VALUES(?,?,'web',?,?,NULL,'pending',?)",

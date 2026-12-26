@@ -7,7 +7,7 @@ import { confirmAction } from '../composables/useEditGuard'
 import { Bell, Download, Plus, Promotion, RefreshRight, Upload } from '@element-plus/icons-vue'
 import type { WindFarmOption } from '../domain/projectConfig'
 import { normalizeFarmId, validFarmId } from '../domain/projectConfig'
-import { backupDatabase, stageDatabase, checkImport } from '../api/project'
+import { backupDatabase, stageDatabase, checkImport, type RollbackSource } from '../api/project'
 import {
   nativeDraft,
   nativeError,
@@ -163,7 +163,8 @@ watch(
   },
   { immediate: true },
 )
-async function replaceDatabase(source: File | string, target: string) {
+async function replaceDatabase(source: File | string | RollbackSource, target: string) {
+  const rollback = typeof source === 'object' && 'publication_id' in source
   const base = database.value?.hash
   if (!base) throw Error('工作库摘要不可用。')
   const valid = () => mounted && activeSite.value === target && database.value?.hash === base
@@ -179,8 +180,11 @@ async function replaceDatabase(source: File | string, target: string) {
   if (
     !valid() ||
     !(await confirmReplacement(
-      '确认整库替换',
-      '候选版本 ' +
+      rollback ? '回退到发布前的工作库' : '确认整库替换',
+      (rollback
+        ? '发布记录 ' + source.publication_id + '，备份摘要 ' + stage.candidate_digest + '。'
+        : '') +
+        '候选版本 ' +
         stage.schema_version +
         '，' +
         stage.size_bytes +
@@ -196,7 +200,11 @@ async function replaceDatabase(source: File | string, target: string) {
     return
   if (!valid()) throw Error('风场或数据库已变化，未执行替换。')
   await replaceWorkingDatabase(input)
-  feedback.success('工作库已替换并回读，未推送。')
+  feedback.success(
+    rollback
+      ? '工作库已回退并回读。请核对后推送，再通知模块加载。'
+      : '工作库已替换并回读，未推送。',
+  )
 }
 async function importDatabase(event: Event) {
   const field = event.target as HTMLInputElement
@@ -237,6 +245,22 @@ async function pull() {
     const state = await refreshOnline(id)
     if (!state.pushedId) throw Error('配置服务尚无已确认版本。')
     await replaceDatabase(id, id)
+  })
+}
+async function rollbackPublication() {
+  await run(async (id) => {
+    const state = await refreshOnline(id)
+    if (
+      !state.publication_id ||
+      !state.rollback_digest ||
+      state.base_digest !== database.value?.hash ||
+      state.pushedId !== state.base_digest
+    )
+      throw Error('当前版本没有可回退的发布记录。')
+    await replaceDatabase(
+      { farm_id: id, publication_id: state.publication_id, rollback_digest: state.rollback_digest },
+      id,
+    )
   })
 }
 async function publish(reload: boolean) {
@@ -422,6 +446,12 @@ const canNotify = computed(
             :disabled="!canNotify"
             @click="publish(true)"
             >通知模块</el-button
+          >
+          <el-button
+            size="small"
+            :disabled="!canPull || pendingPush || !context?.rollback_digest"
+            @click="rollbackPublication"
+            >回退工作库</el-button
           >
         </div>
       </div>
