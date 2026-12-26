@@ -1,0 +1,14 @@
+[PASS] test-structure
+[PASS] standard-seed
+[PASS] dcems-seed
+[PASS] ruff
+[PASS] ruff-format
+[PASS] mypy
+[PASS] import-linter
+3754 tests collected in 2.68s
+[PASS] test-collection
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+[BLOCKED] backend-full: {'tests': 3258, 'failures': 0, 'errors': 0, 'skipped': 64, 'blocked': 38}
+17 passed in 0.04s
+[PASS] e2e-matrix-contract: {'tests': 17, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 0}
+GATE RESULT: FAIL

@@ -1,0 +1,54 @@
+
+> wind-hub-admin@0.3.0 test:e2e:real
+> NODE_PATH=node_modules playwright test --config playwright.real.config.ts
+
+[WebServer] INFO:     Started server process [1379824]
+[WebServer] INFO:     Waiting for application startup.
+[WebServer] INFO:     Application startup complete.
+[WebServer] INFO:     Uvicorn running on https://127.0.0.1:15175 (Press CTRL+C to quit)
+
+Running 1 test using 1 worker
+
+(node:1380046) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 ../../tests/e2e/web/real_backend.spec.ts:3:5 › HTTPS login, authenticated preferences and navigation (20.6s)
+[WebServer] INFO:     Shutting down
+[WebServer] INFO:     Waiting for application shutdown.
+[WebServer] INFO:     Application shutdown complete.
+[WebServer] INFO:     Finished server process [1379824]
+
+
+  1) ../../tests/e2e/web/real_backend.spec.ts:3:5 › HTTPS login, authenticated preferences and navigation
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: locator('main.app-main')
+    Expected substring: "基本配置"
+    Received string:    "无法加载工作库Failed to fetch dynamically imported module: https://127.0.0.1:15175/assets/sql-wasm-D7knLs29.js重试"
+    Timeout: 20000ms
+
+    Call log:
+      - Expect "toContainText" locator('main.app-main') with timeout 20000ms
+      - waiting for locator('main.app-main')
+        - locator resolved to <main tabindex="0" aria-busy="false" data-v-80d1dc7b="" aria-label="工作区内容" class="el-main app-main">…</main>
+        - unexpected value ""
+        43 × locator resolved to <main tabindex="0" aria-busy="false" data-v-80d1dc7b="" aria-label="工作区内容" class="el-main app-main">…</main>
+           - unexpected value "无法加载工作库Failed to fetch dynamically imported module: https://127.0.0.1:15175/assets/sql-wasm-D7knLs29.js重试"
+
+
+       at routes.ts:31
+
+      29 |       await expect.poll(() => new URL(page.url()).hash).toBe(hash)
+      30 |       await expect(page.locator('main').first()).toBeVisible()
+    > 31 |       await expect(page.locator('main.app-main')).toContainText(titles[index++])
+         |                                                   ^
+      32 |       await expect
+      33 |         .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+      34 |         .toBe(true)
+        at tour (/home/luo/wind-hub/tests/e2e/web/routes.ts:31:51)
+        at /home/luo/wind-hub/tests/e2e/web/real_backend.spec.ts:28:3
+
+    Error Context: test-results/real_backend-HTTPS-login-a-db975--preferences-and-navigation/error-context.md
+
+  1 failed
+    ../../tests/e2e/web/real_backend.spec.ts:3:5 › HTTPS login, authenticated preferences and navigation

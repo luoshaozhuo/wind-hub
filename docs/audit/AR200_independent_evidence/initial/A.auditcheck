@@ -1,0 +1,29 @@
+Counter({'ACCEPTED': 413, 'EXECUTING': 413, 'COMPLETED': 413, 'FEEDBACK': 413, 'CONNECTING': 4}) cmd 413 fb 413 executed 413 repeated 0 absent_feedback 0 unapplied 0
+Counter({('WTG_ADS_SIM', 'CONFIRMED'): 139, ('WTG_I104_SIM', 'CONFIRMED'): 137, ('WTG_SIM01', 'CONFIRMED'): 134, ('WTG_SIM01', 'SUPERSEDED'): 2, ('WTG_I104_SIM', 'SUPERSEDED'): 1})
+within tolerance 410
+unproven supersession []
+auto Counter({('WTG_ADS_SIM', 'active_power', 'CONFIRMED'): 118, ('WTG_SIM01', 'active_power', 'CONFIRMED'): 118, ('WTG_I104_SIM', 'active_power', 'CONFIRMED'): 118})
+manual Counter({('WTG_ADS_SIM', 'active_power', 'CONFIRMED'): 4, ('WTG_I104_SIM', 'active_power', 'CONFIRMED'): 3, ('WTG_I104_SIM', 'reactive_power', 'CONFIRMED'): 3, ('WTG_ADS_SIM', 'reactive_power', 'CONFIRMED'): 3, ('WTG_SIM01', 'active_power', 'CONFIRMED'): 2, ('WTG_SIM01', 'reactive_power', 'CONFIRMED'): 2})
+interval(ms) WTG_SIM01 99.535 750000.0
+interval(ms) WTG_SIM01 49.858 750000.0
+interval(ms) WTG_SIM01 100.081 750000.0
+interval(ms) WTG_SIM01 99.843 750000.0
+interval(ms) WTG_SIM01 149.822 750000.0
+interval(ms) WTG_SIM01 101.528 750000.0
+interval(ms) WTG_SIM01 351.031 750000.0
+interval(ms) WTG_I104_SIM 50.386 750000.0
+interval(ms) WTG_I104_SIM 50.323 750000.0
+interval(ms) WTG_I104_SIM 99.675 750000.0
+interval(ms) WTG_I104_SIM 100.363 750000.0
+interval(ms) WTG_I104_SIM 99.633 750000.0
+interval(ms) WTG_I104_SIM 149.732 750000.0
+interval(ms) WTG_I104_SIM 300.014 750000.0
+interval(ms) WTG_ADS_SIM 99.998 750000.0
+interval(ms) WTG_ADS_SIM 100.124 750000.0
+interval(ms) WTG_ADS_SIM 100.585 750000.0
+interval(ms) WTG_ADS_SIM 100.043 750000.0
+interval(ms) WTG_ADS_SIM 148.364 750000.0
+interval(ms) WTG_ADS_SIM 99.8 750000.0
+interval(ms) WTG_ADS_SIM 300.111 750000.0
+fast Counter({('WTG_ADS_SIM', 'active_power', 'CONFIRMED'): 14, ('WTG_I104_SIM', 'active_power', 'CONFIRMED'): 13, ('WTG_SIM01', 'active_power', 'CONFIRMED'): 12, ('WTG_SIM01', 'active_power', 'SUPERSEDED'): 2, ('WTG_I104_SIM', 'active_power', 'SUPERSEDED'): 1})
+later Counter()

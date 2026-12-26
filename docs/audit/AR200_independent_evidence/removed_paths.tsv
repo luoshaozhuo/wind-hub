@@ -1,0 +1,48 @@
+状态	原路径	新路径或移除判定
+R098	docs/design/CLI_软件设计_v2_27.md	docs/design/CLI_软件设计.md
+R092	docs/design/Collector_软件设计_v2_28.md	docs/design/Collector_软件设计.md
+R098	docs/design/Commander_软件设计_v2_29.md	docs/design/Commander_软件设计.md
+R096	docs/design/Common_接口设计_v1_9.md	docs/design/Common_接口设计.md
+R095	docs/design/Configuration_Service_软件设计_v2_22.md	docs/design/Configuration_Service_软件设计.md
+R099	docs/design/Core_软件设计_v2_21.md	docs/design/Core_软件设计.md
+R099	docs/design/Data_Generator_软件设计_v2_27.md	docs/design/Data_Generator_软件设计.md
+R097	docs/design/Deployment_软件设计_v1_1.md	docs/design/Deployment_软件设计.md
+R097	docs/design/EnergyEvaluator_软件设计_v1_3.md	docs/design/EnergyEvaluator_软件设计.md
+R099	docs/design/EnergyManager_软件设计_v2_26.md	docs/design/EnergyManager_软件设计.md
+R092	docs/design/Sink_Service_软件设计_v2_30.md	docs/design/Sink_Service_软件设计.md
+R092	docs/design/Storage_Service_软件设计_v2_20.md	docs/design/Storage_Service_软件设计.md
+R099	docs/design/Web_App_页面设计规范_v1_2.md	docs/design/Web_App_页面设计规范.md
+R097	docs/design/Web_Server_软件设计_v1_2.md	docs/design/Web_Server_软件设计.md
+R098	docs/design/industrial_gateway_软件设计_v2_29.md	docs/design/industrial_gateway_软件设计.md
+R093	docs/design/wind-hub_总体逻辑架构设计_v2_9.md	docs/design/wind-hub_总体逻辑架构设计.md
+R097	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md	docs/design/wind-hub_系统集成与生产验收测试设计.md
+R099	docs/design/软件设计模板_v1_19.md	docs/design/软件设计模板.md
+R100	scripts/ads_symbol_export/ads_symbol_export_v1.0.0.yaml	scripts/ads_symbol_export/ads_symbol_export.yaml
+D	scripts/deployment/compile_tasks.py	已移除，现行原生配置及测试发现见 contract_consistency.tsv
+R058	scripts/sink_dlq_replay.py	scripts/sink_dlq_inspect.py
+D	src/configuration_service/infrastructure/persistence/task_compiler.py	已移除，现行原生配置及测试发现见 contract_consistency.tsv
+R098	src/web_admin/src/native-config/CompatibleCatalogPanel.vue	src/web_admin/src/native-config/PointCatalogPanel.vue
+R099	src/web_admin/src/native-config/template-2.5.0.sql	src/web_admin/src/native-config/configuration.sql
+R094	src/web_admin/src/native-config/compatibleCatalog.ts	src/web_admin/src/native-config/pointCatalogViews.ts
+D	src/web_admin/src/native-config/template-1.0.0.sql	已移除，现行原生配置及测试发现见 contract_consistency.tsv
+D	src/web_admin/src/native-config/template-2.1.0.sql	已移除，现行原生配置及测试发现见 contract_consistency.tsv
+D	src/web_admin/src/native-config/template-2.3.0.sql	已移除，现行原生配置及测试发现见 contract_consistency.tsv
+D	src/web_admin/src/native-config/template-2.4.0.sql	已移除，现行原生配置及测试发现见 contract_consistency.tsv
+D	src/web_admin/tests/fixtures/original-2.1.0.sqlite3	已移除，现行原生配置及测试发现见 contract_consistency.tsv
+R090	src/web_admin/tests/compatibleCatalog.spec.ts	src/web_admin/tests/pointCatalogViews.spec.ts
+R092	tests/contracts/test_field_numbers_and_legacy.py	tests/contracts/test_field_numbers_and_packages.py
+R097	tests/contracts/test_wide_rpc_v2_binding_consistency.py	tests/contracts/test_wide_rpc_binding_consistency.py
+R100	tests/fixtures/physical_models/instances/scenarios_sim_v1.0.4.yaml	tests/fixtures/physical_models/instances/scenarios_sim.yaml
+R100	tests/fixtures/physical_models/templates/device_models/device_model_bess_sim_physical_v1.2.0.yaml	tests/fixtures/physical_models/templates/device_models/device_model_bess_sim_physical.yaml
+R100	tests/fixtures/physical_models/templates/device_models/device_model_grid_sim_physical_v1.2.0.yaml	tests/fixtures/physical_models/templates/device_models/device_model_grid_sim_physical.yaml
+R100	tests/fixtures/physical_models/templates/device_models/device_model_plant_controller_sim_physical_v1.2.0.yaml	tests/fixtures/physical_models/templates/device_models/device_model_plant_controller_sim_physical.yaml
+R100	tests/fixtures/physical_models/templates/device_models/device_model_pv_sim_physical_v1.2.0.yaml	tests/fixtures/physical_models/templates/device_models/device_model_pv_sim_physical.yaml
+R100	tests/fixtures/physical_models/templates/device_models/device_model_wtg_sim_physical_v1.2.0.yaml	tests/fixtures/physical_models/templates/device_models/device_model_wtg_sim_physical.yaml
+R100	tests/fixtures/physical_models/templates/point_tables/point_table_modbus_bess_sim_v1.2.0.yaml	tests/fixtures/physical_models/templates/point_tables/point_table_modbus_bess_sim.yaml
+R100	tests/fixtures/physical_models/templates/point_tables/point_table_modbus_grid_sim_v1.2.0.yaml	tests/fixtures/physical_models/templates/point_tables/point_table_modbus_grid_sim.yaml
+R100	tests/fixtures/physical_models/templates/point_tables/point_table_modbus_plant_controller_sim_v1.2.0.yaml	tests/fixtures/physical_models/templates/point_tables/point_table_modbus_plant_controller_sim.yaml
+R100	tests/fixtures/physical_models/templates/point_tables/point_table_modbus_pv_sim_v1.2.0.yaml	tests/fixtures/physical_models/templates/point_tables/point_table_modbus_pv_sim.yaml
+R100	tests/fixtures/physical_models/templates/point_tables/point_table_modbus_wtg_sim_v1.2.0.yaml	tests/fixtures/physical_models/templates/point_tables/point_table_modbus_wtg_sim.yaml
+R100	tests/fixtures/physical_models/templates/units_standard_v1.2.0.yaml	tests/fixtures/physical_models/templates/units_standard.yaml
+R100	tests/storage_service/ingestion/test_no_legacy_history_paths.py	tests/storage_service/ingestion/test_history_boundaries.py
+R059	tests/support/kafka_wire_v3.py	tests/support/kafka_wire.py

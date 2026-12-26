@@ -1,0 +1,17 @@
+Test structure PASS: 359 test files, canonical functional directories
+[PASS] test-structure
+[PASS] standard-seed
+[PASS] dcems-seed
+[PASS] ruff
+[PASS] ruff-format
+[PASS] mypy
+[PASS] import-linter
+[PASS] test-collection
+FAILED tests/industrial_gateway/control/test_control_wiring_supply.py::test_three_independent_g1_interfaces_and_real_feedback
+FAILED tests/industrial_gateway/control/test_control_wiring_supply.py::test_conflicting_listen_port_fails_closed
+FAILED tests/industrial_gateway/control/test_control_wiring_supply.py::test_missing_feedback_point_is_rejected
+FAILED tests/industrial_gateway/control/test_control_wiring_supply.py::test_control_setpoint_is_not_accepted_as_physical_feedback
+FAILED tests/industrial_gateway/control/test_control_wiring_supply.py::test_missing_simulation_binding_requires_explicit_test_credentials
+[FAIL] backend-full: {'tests': 3252, 'failures': 5, 'errors': 0, 'skipped': 64, 'blocked': 38}
+[PASS] e2e-matrix-contract: {'tests': 17, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 0}
+GATE RESULT: FAIL

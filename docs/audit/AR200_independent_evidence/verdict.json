@@ -1,0 +1,1911 @@
+{
+  "SOURCE_SHA_VERIFIED": {
+    "status": "PASS",
+    "AR190": "PASS",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "起点与远端一致，修复未修改冻结设计",
+    "basis": "提交链和文件差异",
+    "evidence": [
+      "versions.txt"
+    ],
+    "owner": "审计",
+    "impact": "SOURCE_SHA_VERIFIED FROZEN_DESIGN_UNCHANGED",
+    "done": "逐提交核对",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "FROZEN_DESIGN_UNCHANGED": {
+    "status": "PASS",
+    "AR190": "PASS",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "起点与远端一致，修复未修改冻结设计",
+    "basis": "提交链和文件差异",
+    "evidence": [
+      "versions.txt"
+    ],
+    "owner": "审计",
+    "impact": "SOURCE_SHA_VERIFIED FROZEN_DESIGN_UNCHANGED",
+    "done": "逐提交核对",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "DESIGN_IMPLEMENTATION_CONSISTENCY": {
+    "status": "PARTIAL",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "删除两处配置路径选择，公开信封字段和待定命中仍在",
+    "basis": "不能由静态命中推断可删",
+    "evidence": [
+      "review.md",
+      "cleanup_inventory.tsv",
+      "removed_paths.tsv"
+    ],
+    "owner": "B",
+    "impact": "DESIGN_IMPLEMENTATION_CONSISTENCY OBSOLETE_CODE_CLEANUP COMPATIBILITY_REMOVAL INTERNAL_VERSION_NAMING",
+    "done": "删除证实旧路径并更换网关夹具",
+    "remaining": "逐项确认动态引用及公开字段保留边界",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": true
+  },
+  "STATIC_CHECK": {
+    "status": "PARTIAL",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "标准门禁静态阶段通过，扩展检查14处不可达",
+    "basis": "扩展命令单独保留",
+    "evidence": [
+      "checks/extended.log",
+      "checks/nativeRelease.log"
+    ],
+    "owner": "F",
+    "impact": "STATIC_CHECK",
+    "done": "核对并保留安全防御",
+    "remaining": "复核异步状态与静态类型收窄",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "BACKEND_FULL": {
+    "status": "BLOCKED",
+    "AR190": "BLOCKED",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "47 INT 和48 D12 缺正式清单，系统安全入口仍有跳过",
+    "basis": "正式门禁必须全绿",
+    "evidence": [
+      "nonpasses.tsv",
+      "checks/nativeRelease.log",
+      "checks/sys.log"
+    ],
+    "owner": "D",
+    "impact": "BACKEND_FULL SYSTEM_GATE RELEASE_GATE",
+    "done": "运行正式入口与独立平行功能链",
+    "remaining": "补授权清单和就绪依赖后重跑",
+    "external": true,
+    "is_defect": false,
+    "phase_blocking": true
+  },
+  "SYSTEM_GATE": {
+    "status": "BLOCKED",
+    "AR190": "BLOCKED",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "47 INT 和48 D12 缺正式清单，系统安全入口仍有跳过",
+    "basis": "正式门禁必须全绿",
+    "evidence": [
+      "nonpasses.tsv",
+      "checks/nativeRelease.log",
+      "checks/sys.log"
+    ],
+    "owner": "D",
+    "impact": "BACKEND_FULL SYSTEM_GATE RELEASE_GATE",
+    "done": "运行正式入口与独立平行功能链",
+    "remaining": "补授权清单和就绪依赖后重跑",
+    "external": true,
+    "is_defect": false,
+    "phase_blocking": true
+  },
+  "RELEASE_GATE": {
+    "status": "BLOCKED",
+    "AR190": "BLOCKED",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "47 INT 和48 D12 缺正式清单，系统安全入口仍有跳过",
+    "basis": "正式门禁必须全绿",
+    "evidence": [
+      "nonpasses.tsv",
+      "checks/nativeRelease.log",
+      "checks/sys.log"
+    ],
+    "owner": "D",
+    "impact": "BACKEND_FULL SYSTEM_GATE RELEASE_GATE",
+    "done": "运行正式入口与独立平行功能链",
+    "remaining": "补授权清单和就绪依赖后重跑",
+    "external": true,
+    "is_defect": false,
+    "phase_blocking": true
+  },
+  "FRONTEND_FULL": {
+    "status": "PASS",
+    "AR190": "PASS",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "七条命令通过，保留原始失败与跳过",
+    "basis": "正式命令退出码",
+    "evidence": [
+      "checks/frontend"
+    ],
+    "owner": "前端",
+    "impact": "FRONTEND_FULL WEB_REAL_BACKEND",
+    "done": "格式修复和真实浏览器重试",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "CONFIGURATION_MIGRATION": {
+    "status": "NOT_APPLICABLE",
+    "AR190": "PASS",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "项目未投产，仅维护现行配置",
+    "basis": "用户取消内部软件升级兼容",
+    "evidence": [
+      "review.md"
+    ],
+    "owner": "G",
+    "impact": "CONFIGURATION_MIGRATION CONFIGURATION_24_UPGRADE",
+    "done": "执行原生结构检查",
+    "remaining": "无需追补旧版升级",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "CONFIGURATION_24_UPGRADE": {
+    "status": "NOT_APPLICABLE",
+    "AR190": "PASS",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "项目未投产，仅维护现行配置",
+    "basis": "用户取消内部软件升级兼容",
+    "evidence": [
+      "review.md"
+    ],
+    "owner": "G",
+    "impact": "CONFIGURATION_MIGRATION CONFIGURATION_24_UPGRADE",
+    "done": "执行原生结构检查",
+    "remaining": "无需追补旧版升级",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "CONFIGURATION_ROLLBACK": {
+    "status": "PASS",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "七份DDL摘要相同，恢复缺失或替换保护触发器均拒绝，失败回滚测试通过",
+    "basis": "当前原生结构和原库保护",
+    "evidence": [
+      "contract_consistency.tsv",
+      "checks/guards.log",
+      "nodes.tsv"
+    ],
+    "owner": "配置",
+    "impact": "CONFIGURATION_ROLLBACK IMMUTABLE_TASK_HISTORY TASK_INCREMENTAL_STORAGE TASK_HISTORY_INTEGRITY SINGLE_CONFIGURATION_CONTRACT",
+    "done": "修复触发器校验、退役和不可变检查",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "TASK_INCREMENTAL_STORAGE": {
+    "status": "PASS",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "七份DDL摘要相同，恢复缺失或替换保护触发器均拒绝，失败回滚测试通过",
+    "basis": "当前原生结构和原库保护",
+    "evidence": [
+      "contract_consistency.tsv",
+      "checks/guards.log",
+      "nodes.tsv"
+    ],
+    "owner": "配置",
+    "impact": "CONFIGURATION_ROLLBACK IMMUTABLE_TASK_HISTORY TASK_INCREMENTAL_STORAGE TASK_HISTORY_INTEGRITY SINGLE_CONFIGURATION_CONTRACT",
+    "done": "修复触发器校验、退役和不可变检查",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "TASK_HISTORY_INTEGRITY": {
+    "status": "PASS",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "七份DDL摘要相同，恢复缺失或替换保护触发器均拒绝，失败回滚测试通过",
+    "basis": "当前原生结构和原库保护",
+    "evidence": [
+      "contract_consistency.tsv",
+      "checks/guards.log",
+      "nodes.tsv"
+    ],
+    "owner": "配置",
+    "impact": "CONFIGURATION_ROLLBACK IMMUTABLE_TASK_HISTORY TASK_INCREMENTAL_STORAGE TASK_HISTORY_INTEGRITY SINGLE_CONFIGURATION_CONTRACT",
+    "done": "修复触发器校验、退役和不可变检查",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "HISTORICAL_TASK_RESOLUTION": {
+    "status": "PARTIAL",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "任务回查通过，冷备跨代责任未经签认",
+    "basis": "历史身份不可猜测",
+    "evidence": [
+      "nodes.tsv",
+      "review.md"
+    ],
+    "owner": "B",
+    "impact": "HISTORICAL_TASK_RESOLUTION",
+    "done": "验证历史绑定及缺失拒绝",
+    "remaining": "补充跨代原始责任链核验",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": true
+  },
+  "TASK_DELIVERY_BINDING": {
+    "status": "PASS",
+    "AR190": "PASS",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "多组合法，重复采集报告设备和冲突任务，分发引用冻结来源",
+    "basis": "按物理设备唯一采集",
+    "evidence": [
+      "graph.log",
+      "nodes.tsv",
+      "A.fan",
+      "B.fan"
+    ],
+    "owner": "配置",
+    "impact": "TASK_DELIVERY_BINDING UNIFIED_COLLECTOR SINGLE_COLLECTOR_TOPOLOGY MULTI_GROUP_UNIQUE_OWNER SINGLE_ACQUISITION_PER_DEVICE MULTI_GROUP_MEMBERSHIP",
+    "done": "修复停采反查、验证重复拒绝",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "UNIFIED_COLLECTOR": {
+    "status": "PASS",
+    "AR190": "PASS",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "多组合法，重复采集报告设备和冲突任务，分发引用冻结来源",
+    "basis": "按物理设备唯一采集",
+    "evidence": [
+      "graph.log",
+      "nodes.tsv",
+      "A.fan",
+      "B.fan"
+    ],
+    "owner": "配置",
+    "impact": "TASK_DELIVERY_BINDING UNIFIED_COLLECTOR SINGLE_COLLECTOR_TOPOLOGY MULTI_GROUP_UNIQUE_OWNER SINGLE_ACQUISITION_PER_DEVICE MULTI_GROUP_MEMBERSHIP",
+    "done": "修复停采反查、验证重复拒绝",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "SINGLE_COLLECTOR_TOPOLOGY": {
+    "status": "PASS",
+    "AR190": "PASS",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "多组合法，重复采集报告设备和冲突任务，分发引用冻结来源",
+    "basis": "按物理设备唯一采集",
+    "evidence": [
+      "graph.log",
+      "nodes.tsv",
+      "A.fan",
+      "B.fan"
+    ],
+    "owner": "配置",
+    "impact": "TASK_DELIVERY_BINDING UNIFIED_COLLECTOR SINGLE_COLLECTOR_TOPOLOGY MULTI_GROUP_UNIQUE_OWNER SINGLE_ACQUISITION_PER_DEVICE MULTI_GROUP_MEMBERSHIP",
+    "done": "修复停采反查、验证重复拒绝",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "MULTI_GROUP_UNIQUE_OWNER": {
+    "status": "PASS",
+    "AR190": "PASS",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "多组合法，重复采集报告设备和冲突任务，分发引用冻结来源",
+    "basis": "按物理设备唯一采集",
+    "evidence": [
+      "graph.log",
+      "nodes.tsv",
+      "A.fan",
+      "B.fan"
+    ],
+    "owner": "配置",
+    "impact": "TASK_DELIVERY_BINDING UNIFIED_COLLECTOR SINGLE_COLLECTOR_TOPOLOGY MULTI_GROUP_UNIQUE_OWNER SINGLE_ACQUISITION_PER_DEVICE MULTI_GROUP_MEMBERSHIP",
+    "done": "修复停采反查、验证重复拒绝",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "ORDERED_FRAME": {
+    "status": "PASS",
+    "AR190": "PASS",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "有序帧位图、设备记录、错误身份拒绝和重放回归通过",
+    "basis": "单一生产编解码路径",
+    "evidence": [
+      "nodes.tsv",
+      "review.md",
+      "A.fan"
+    ],
+    "owner": "采集",
+    "impact": "ORDERED_FRAME QUALITY_BITMAP ORDERED_FRAME_INTEGRITY ORDERED_ACQUISITION_FRAME KAFKA_ORDERED_RECORD COLLECTOR_OUTBOX_REMOVED",
+    "done": "核查生产调用和真实帧",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "QUALITY_BITMAP": {
+    "status": "PASS",
+    "AR190": "PASS",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "有序帧位图、设备记录、错误身份拒绝和重放回归通过",
+    "basis": "单一生产编解码路径",
+    "evidence": [
+      "nodes.tsv",
+      "review.md",
+      "A.fan"
+    ],
+    "owner": "采集",
+    "impact": "ORDERED_FRAME QUALITY_BITMAP ORDERED_FRAME_INTEGRITY ORDERED_ACQUISITION_FRAME KAFKA_ORDERED_RECORD COLLECTOR_OUTBOX_REMOVED",
+    "done": "核查生产调用和真实帧",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "ORDERED_FRAME_INTEGRITY": {
+    "status": "PASS",
+    "AR190": "PASS",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "有序帧位图、设备记录、错误身份拒绝和重放回归通过",
+    "basis": "单一生产编解码路径",
+    "evidence": [
+      "nodes.tsv",
+      "review.md",
+      "A.fan"
+    ],
+    "owner": "采集",
+    "impact": "ORDERED_FRAME QUALITY_BITMAP ORDERED_FRAME_INTEGRITY ORDERED_ACQUISITION_FRAME KAFKA_ORDERED_RECORD COLLECTOR_OUTBOX_REMOVED",
+    "done": "核查生产调用和真实帧",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "SINGLE_PUBLISH_FANOUT": {
+    "status": "PASS",
+    "AR190": "PASS",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "双历史出口，三机增加评价分发",
+    "basis": "按批次和设备归并",
+    "evidence": [
+      "A.fan",
+      "B.fan"
+    ],
+    "owner": "分发",
+    "impact": "SINGLE_PUBLISH_FANOUT DISTRIBUTION_FANOUT",
+    "done": "真实源和Kafka关联",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "DISTRIBUTION_FANOUT": {
+    "status": "PASS",
+    "AR190": "PASS",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "双历史出口，三机增加评价分发",
+    "basis": "按批次和设备归并",
+    "evidence": [
+      "A.fan",
+      "B.fan"
+    ],
+    "owner": "分发",
+    "impact": "SINGLE_PUBLISH_FANOUT DISTRIBUTION_FANOUT",
+    "done": "真实源和Kafka关联",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "MULTIPLIER_PHASE": {
+    "status": "PASS",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "五组正整数倍率通过，非法倍率反例见图校验",
+    "basis": "固定相位选择",
+    "evidence": [
+      "checks/matrix.log",
+      "methods/test_matrix.py.txt",
+      "graph.log"
+    ],
+    "owner": "分发",
+    "impact": "MULTIPLIER_PHASE DELIVERY_MULTIPLIER",
+    "done": "真实JetStream输入和选择测试",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "POINT_SUBSET": {
+    "status": "PARTIAL",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "子集选择与真实出口已覆盖，组合矩阵不完整",
+    "basis": "不能由选择器推出全部出口同时落库",
+    "evidence": [
+      "checks/matrix.log",
+      "delivery_matrix.tsv"
+    ],
+    "owner": "C",
+    "impact": "POINT_SUBSET DELIVERY_POINT_SUBSET",
+    "done": "核对源及目标点集",
+    "remaining": "补齐多重倍率与三个级别交叉逐点比对",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "COLLECTOR_600S": {
+    "status": "PASS",
+    "AR190": "PASS",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "每场七设备各6000固定槽，另有120秒隔离对照",
+    "basis": "固定采样时标及重复统计",
+    "evidence": [
+      "collection_quality.tsv",
+      "A/latency",
+      "B/latency",
+      "isolated.txt"
+    ],
+    "owner": "采集",
+    "impact": "COLLECTOR_600S COLLECTION_10HZ",
+    "done": "两套独立采集，另计实际读延迟",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "COLLECTION_10HZ": {
+    "status": "PASS",
+    "AR190": "PASS",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "每场七设备各6000固定槽，另有120秒隔离对照",
+    "basis": "固定采样时标及重复统计",
+    "evidence": [
+      "collection_quality.tsv",
+      "A/latency",
+      "B/latency",
+      "isolated.txt"
+    ],
+    "owner": "采集",
+    "impact": "COLLECTOR_600S COLLECTION_10HZ",
+    "done": "两套独立采集，另计实际读延迟",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "COLLECTOR_OUTBOX_REMOVED": {
+    "status": "PASS",
+    "AR190": "PASS",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "有序帧位图、设备记录、错误身份拒绝和重放回归通过",
+    "basis": "单一生产编解码路径",
+    "evidence": [
+      "nodes.tsv",
+      "review.md",
+      "A.fan"
+    ],
+    "owner": "采集",
+    "impact": "ORDERED_FRAME QUALITY_BITMAP ORDERED_FRAME_INTEGRITY ORDERED_ACQUISITION_FRAME KAFKA_ORDERED_RECORD COLLECTOR_OUTBOX_REMOVED",
+    "done": "核查生产调用和真实帧",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "REALTIME_DELIVERY": {
+    "status": "PARTIAL",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "故障后73条未决摘要保持，局部故障注入通过",
+    "basis": "保留责任不代表已经交付",
+    "evidence": [
+      "faults",
+      "fault_matrix.tsv",
+      "checks/probes.log"
+    ],
+    "owner": "B",
+    "impact": "REALTIME_DELIVERY RELIABLE_DELIVERY SINK_RELIABLE_RECOVERY SINK_GENERATION_INTEGRITY CANDIDATE_ATOMICITY",
+    "done": "恢复保卷服务并复核冷备",
+    "remaining": "补齐集群换代、二次中断和目标不确定的联合演练",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": true
+  },
+  "RELIABLE_DELIVERY": {
+    "status": "PARTIAL",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "故障后73条未决摘要保持，局部故障注入通过",
+    "basis": "保留责任不代表已经交付",
+    "evidence": [
+      "faults",
+      "fault_matrix.tsv",
+      "checks/probes.log"
+    ],
+    "owner": "B",
+    "impact": "REALTIME_DELIVERY RELIABLE_DELIVERY SINK_RELIABLE_RECOVERY SINK_GENERATION_INTEGRITY CANDIDATE_ATOMICITY",
+    "done": "恢复保卷服务并复核冷备",
+    "remaining": "补齐集群换代、二次中断和目标不确定的联合演练",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": true
+  },
+  "SINK_RELIABLE_RECOVERY": {
+    "status": "PARTIAL",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "故障后73条未决摘要保持，局部故障注入通过",
+    "basis": "保留责任不代表已经交付",
+    "evidence": [
+      "faults",
+      "fault_matrix.tsv",
+      "checks/probes.log"
+    ],
+    "owner": "B",
+    "impact": "REALTIME_DELIVERY RELIABLE_DELIVERY SINK_RELIABLE_RECOVERY SINK_GENERATION_INTEGRITY CANDIDATE_ATOMICITY",
+    "done": "恢复保卷服务并复核冷备",
+    "remaining": "补齐集群换代、二次中断和目标不确定的联合演练",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": true
+  },
+  "SINK_GENERATION_INTEGRITY": {
+    "status": "PARTIAL",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "故障后73条未决摘要保持，局部故障注入通过",
+    "basis": "保留责任不代表已经交付",
+    "evidence": [
+      "faults",
+      "fault_matrix.tsv",
+      "checks/probes.log"
+    ],
+    "owner": "B",
+    "impact": "REALTIME_DELIVERY RELIABLE_DELIVERY SINK_RELIABLE_RECOVERY SINK_GENERATION_INTEGRITY CANDIDATE_ATOMICITY",
+    "done": "恢复保卷服务并复核冷备",
+    "remaining": "补齐集群换代、二次中断和目标不确定的联合演练",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": true
+  },
+  "CANDIDATE_ATOMICITY": {
+    "status": "PARTIAL",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "故障后73条未决摘要保持，局部故障注入通过",
+    "basis": "保留责任不代表已经交付",
+    "evidence": [
+      "faults",
+      "fault_matrix.tsv",
+      "checks/probes.log"
+    ],
+    "owner": "B",
+    "impact": "REALTIME_DELIVERY RELIABLE_DELIVERY SINK_RELIABLE_RECOVERY SINK_GENERATION_INTEGRITY CANDIDATE_ATOMICITY",
+    "done": "恢复保卷服务并复核冷备",
+    "remaining": "补齐集群换代、二次中断和目标不确定的联合演练",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": true
+  },
+  "SINK_FORMAL_RECOVERY": {
+    "status": "BLOCKED",
+    "AR190": "BLOCKED",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "原28、17、17、41项及本轮73项分列，原3814积压单列",
+    "basis": "缺原代和目标结算证据",
+    "evidence": [
+      "cold",
+      "recovery_responsibilities.tsv"
+    ],
+    "owner": "E",
+    "impact": "SINK_FORMAL_RECOVERY SINK_HISTORICAL_RESPONSIBILITY",
+    "done": "复制冷备只读核验",
+    "remaining": "责任方提供原始代际证据与处置审批",
+    "external": true,
+    "is_defect": false,
+    "phase_blocking": true
+  },
+  "SINK_HISTORICAL_RESPONSIBILITY": {
+    "status": "BLOCKED",
+    "AR190": "BLOCKED",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "原28、17、17、41项及本轮73项分列，原3814积压单列",
+    "basis": "缺原代和目标结算证据",
+    "evidence": [
+      "cold",
+      "recovery_responsibilities.tsv"
+    ],
+    "owner": "E",
+    "impact": "SINK_FORMAL_RECOVERY SINK_HISTORICAL_RESPONSIBILITY",
+    "done": "复制冷备只读核验",
+    "remaining": "责任方提供原始代际证据与处置审批",
+    "external": true,
+    "is_defect": false,
+    "phase_blocking": true
+  },
+  "KAFKA_PERSISTENCE": {
+    "status": "PASS",
+    "AR190": "PASS",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "逐键核对历史与排空、重启后时序归档",
+    "basis": "停产后核对缺失、多余和冲突",
+    "evidence": [
+      "A/compare",
+      "B/compare",
+      "A/history.stats",
+      "B/history.stats"
+    ],
+    "owner": "存储",
+    "impact": "KAFKA_PERSISTENCE STORAGE_CORRECTNESS STORAGE_DRAIN KAFKA_STORAGE_RECONCILIATION",
+    "done": "重建Kafka和存储原始行",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "STORAGE_CORRECTNESS": {
+    "status": "PASS",
+    "AR190": "PASS",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "逐键核对历史与排空、重启后时序归档",
+    "basis": "停产后核对缺失、多余和冲突",
+    "evidence": [
+      "A/compare",
+      "B/compare",
+      "A/history.stats",
+      "B/history.stats"
+    ],
+    "owner": "存储",
+    "impact": "KAFKA_PERSISTENCE STORAGE_CORRECTNESS STORAGE_DRAIN KAFKA_STORAGE_RECONCILIATION",
+    "done": "重建Kafka和存储原始行",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "STORAGE_DRAIN": {
+    "status": "PASS",
+    "AR190": "PASS",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "逐键核对历史与排空、重启后时序归档",
+    "basis": "停产后核对缺失、多余和冲突",
+    "evidence": [
+      "A/compare",
+      "B/compare",
+      "A/history.stats",
+      "B/history.stats"
+    ],
+    "owner": "存储",
+    "impact": "KAFKA_PERSISTENCE STORAGE_CORRECTNESS STORAGE_DRAIN KAFKA_STORAGE_RECONCILIATION",
+    "done": "重建Kafka和存储原始行",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "KAFKA_STORAGE_RECONCILIATION": {
+    "status": "PASS",
+    "AR190": "PASS",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "逐键核对历史与排空、重启后时序归档",
+    "basis": "停产后核对缺失、多余和冲突",
+    "evidence": [
+      "A/compare",
+      "B/compare",
+      "A/history.stats",
+      "B/history.stats"
+    ],
+    "owner": "存储",
+    "impact": "KAFKA_PERSISTENCE STORAGE_CORRECTNESS STORAGE_DRAIN KAFKA_STORAGE_RECONCILIATION",
+    "done": "重建Kafka和存储原始行",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "CONTROL_ARCHIVE_COMPLETENESS": {
+    "status": "PASS",
+    "AR190": "PASS",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "排空与重启业务阶段一致，全生产者序列核对通过",
+    "basis": "按生产者实际完整集合重核",
+    "evidence": [
+      "A/archive.stats",
+      "B/archive.stats",
+      "A/trace.full.rc",
+      "B/trace.full.rc"
+    ],
+    "owner": "控制",
+    "impact": "CONTROL_ARCHIVE_COMPLETENESS TRACE_FINAL_RECONCILIATION",
+    "done": "保留首次口径错误与复核证据",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "TRACE_FINAL_RECONCILIATION": {
+    "status": "PASS",
+    "AR190": "PASS",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "排空与重启业务阶段一致，全生产者序列核对通过",
+    "basis": "按生产者实际完整集合重核",
+    "evidence": [
+      "A/archive.stats",
+      "B/archive.stats",
+      "A/trace.full.rc",
+      "B/trace.full.rc"
+    ],
+    "owner": "控制",
+    "impact": "CONTROL_ARCHIVE_COMPLETENESS TRACE_FINAL_RECONCILIATION",
+    "done": "保留首次口径错误与复核证据",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "TIMING_OUTAGE": {
+    "status": "PARTIAL",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "覆盖部分队列、断连和关闭路径",
+    "basis": "不能用正常排空代替故障期全量计数",
+    "evidence": [
+      "fault_matrix.tsv",
+      "nodes.tsv"
+    ],
+    "owner": "B",
+    "impact": "TIMING_OUTAGE",
+    "done": "核对重启和溢出测试",
+    "remaining": "补多生产者持续停服与强杀的独立计数",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": true
+  },
+  "COMMANDER_CONTROL_SAFETY": {
+    "status": "PARTIAL",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "三协议对端已测，未穷尽全部故障时刻和配置换代组合",
+    "basis": "UNKNOWN不能重发",
+    "evidence": [
+      "nodes.tsv",
+      "fault_matrix.tsv",
+      "checks/probes.log"
+    ],
+    "owner": "B",
+    "impact": "COMMANDER_CONTROL_SAFETY COMMANDER_CRASH_RECOVERY COMMANDER_MODBUS_CRASH_RECOVERY COMMANDER_ADS_CRASH_RECOVERY COMMANDER_IEC104_CRASH_RECOVERY",
+    "done": "测试写前、在途、回执、去重及围栏",
+    "remaining": "补全切点与独立对端交叉矩阵",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": true
+  },
+  "COMMANDER_CRASH_RECOVERY": {
+    "status": "PARTIAL",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "三协议对端已测，未穷尽全部故障时刻和配置换代组合",
+    "basis": "UNKNOWN不能重发",
+    "evidence": [
+      "nodes.tsv",
+      "fault_matrix.tsv",
+      "checks/probes.log"
+    ],
+    "owner": "B",
+    "impact": "COMMANDER_CONTROL_SAFETY COMMANDER_CRASH_RECOVERY COMMANDER_MODBUS_CRASH_RECOVERY COMMANDER_ADS_CRASH_RECOVERY COMMANDER_IEC104_CRASH_RECOVERY",
+    "done": "测试写前、在途、回执、去重及围栏",
+    "remaining": "补全切点与独立对端交叉矩阵",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": true
+  },
+  "COMMANDER_MODBUS_CRASH_RECOVERY": {
+    "status": "PARTIAL",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "三协议对端已测，未穷尽全部故障时刻和配置换代组合",
+    "basis": "UNKNOWN不能重发",
+    "evidence": [
+      "nodes.tsv",
+      "fault_matrix.tsv",
+      "checks/probes.log"
+    ],
+    "owner": "B",
+    "impact": "COMMANDER_CONTROL_SAFETY COMMANDER_CRASH_RECOVERY COMMANDER_MODBUS_CRASH_RECOVERY COMMANDER_ADS_CRASH_RECOVERY COMMANDER_IEC104_CRASH_RECOVERY",
+    "done": "测试写前、在途、回执、去重及围栏",
+    "remaining": "补全切点与独立对端交叉矩阵",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": true
+  },
+  "COMMANDER_ADS_CRASH_RECOVERY": {
+    "status": "PARTIAL",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "三协议对端已测，未穷尽全部故障时刻和配置换代组合",
+    "basis": "UNKNOWN不能重发",
+    "evidence": [
+      "nodes.tsv",
+      "fault_matrix.tsv",
+      "checks/probes.log"
+    ],
+    "owner": "B",
+    "impact": "COMMANDER_CONTROL_SAFETY COMMANDER_CRASH_RECOVERY COMMANDER_MODBUS_CRASH_RECOVERY COMMANDER_ADS_CRASH_RECOVERY COMMANDER_IEC104_CRASH_RECOVERY",
+    "done": "测试写前、在途、回执、去重及围栏",
+    "remaining": "补全切点与独立对端交叉矩阵",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": true
+  },
+  "COMMANDER_IEC104_CRASH_RECOVERY": {
+    "status": "PARTIAL",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "三协议对端已测，未穷尽全部故障时刻和配置换代组合",
+    "basis": "UNKNOWN不能重发",
+    "evidence": [
+      "nodes.tsv",
+      "fault_matrix.tsv",
+      "checks/probes.log"
+    ],
+    "owner": "B",
+    "impact": "COMMANDER_CONTROL_SAFETY COMMANDER_CRASH_RECOVERY COMMANDER_MODBUS_CRASH_RECOVERY COMMANDER_ADS_CRASH_RECOVERY COMMANDER_IEC104_CRASH_RECOVERY",
+    "done": "测试写前、在途、回执、去重及围栏",
+    "remaining": "补全切点与独立对端交叉矩阵",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": true
+  },
+  "CONTROL_FEEDBACK_SUPERSESSION": {
+    "status": "PASS",
+    "AR190": "PASS",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "独立执行逐条对账，覆盖单列",
+    "basis": "每命令一次模型执行，后继需确认",
+    "evidence": [
+      "A.auditcheck",
+      "B.auditcheck",
+      "control_execution.tsv"
+    ],
+    "owner": "控制",
+    "impact": "CONTROL_PHYSICAL_EXECUTION CONTROL_FEEDBACK CONTROL_FEEDBACK_SUPERSESSION",
+    "done": "重算指令、实际执行和反馈",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "CONTROL_PHYSICAL_EXECUTION": {
+    "status": "PASS",
+    "AR190": "PASS",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "独立执行逐条对账，覆盖单列",
+    "basis": "每命令一次模型执行，后继需确认",
+    "evidence": [
+      "A.auditcheck",
+      "B.auditcheck",
+      "control_execution.tsv"
+    ],
+    "owner": "控制",
+    "impact": "CONTROL_PHYSICAL_EXECUTION CONTROL_FEEDBACK CONTROL_FEEDBACK_SUPERSESSION",
+    "done": "重算指令、实际执行和反馈",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "EE_ONLINE": {
+    "status": "PARTIAL",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "截断窗口6条不完整，另有空窗。重算与在线一致",
+    "basis": "截断判定本身非程序失败，但多代历史混合回放覆盖不足",
+    "evidence": [
+      "A/events",
+      "B/events",
+      "nodes.tsv"
+    ],
+    "owner": "C",
+    "impact": "EE_ONLINE",
+    "done": "真实在线与历史重建",
+    "remaining": "扩展多任务跨代与多子集交替回放",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "EE_INTERRUPTION_RECOVERY": {
+    "status": "PASS",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "非空窗口重算、删除、恢复的事件身份和计算字段一致",
+    "basis": "区分批次元数据和业务字段",
+    "evidence": [
+      "A/events",
+      "B/events",
+      "A/eecheck",
+      "B/eecheck"
+    ],
+    "owner": "评价",
+    "impact": "EE_HISTORY EE_HISTORY_RECALCULATION EE_INTERRUPTION_RECOVERY",
+    "done": "比较重启前后事件和水位",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "EE_HISTORY_RECALCULATION": {
+    "status": "PASS",
+    "AR190": "PASS",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "非空窗口重算、删除、恢复的事件身份和计算字段一致",
+    "basis": "区分批次元数据和业务字段",
+    "evidence": [
+      "A/events",
+      "B/events",
+      "A/eecheck",
+      "B/eecheck"
+    ],
+    "owner": "评价",
+    "impact": "EE_HISTORY EE_HISTORY_RECALCULATION EE_INTERRUPTION_RECOVERY",
+    "done": "比较重启前后事件和水位",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "DCEMS_EE_BUSINESS_CLOSED_LOOP": {
+    "status": "PASS",
+    "AR190": "FAIL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "工作模式32，无功状态1，双向目标、执行、回执和评价可见",
+    "basis": "使用厂商已有控制模式的隔离调试链",
+    "evidence": [
+      "automatic.txt",
+      "dispatch.tsv",
+      "A.auditcheck",
+      "A/events"
+    ],
+    "owner": "控制",
+    "impact": "DCEMS_AUTOMATIC_REACTIVE_DISPATCH DCEMS_EE_BUSINESS_CLOSED_LOOP",
+    "done": "修复工作模式及三协议映射",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "DCEMS_AUTOMATIC_REACTIVE_DISPATCH": {
+    "status": "PASS",
+    "AR190": "FAIL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "工作模式32，无功状态1，双向目标、执行、回执和评价可见",
+    "basis": "使用厂商已有控制模式的隔离调试链",
+    "evidence": [
+      "automatic.txt",
+      "dispatch.tsv",
+      "A.auditcheck",
+      "A/events"
+    ],
+    "owner": "控制",
+    "impact": "DCEMS_AUTOMATIC_REACTIVE_DISPATCH DCEMS_EE_BUSINESS_CLOSED_LOOP",
+    "done": "修复工作模式及三协议映射",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "DCEMS_GENERATOR_SPEED": {
+    "status": "PARTIAL",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "运行数据可按rad/s换算为rpm",
+    "basis": "未覆盖所有厂商停机零速边界",
+    "evidence": [
+      "speed.stats"
+    ],
+    "owner": "C",
+    "impact": "DCEMS_GENERATOR_SPEED",
+    "done": "比对运行时标和单位",
+    "remaining": "补现场停机与故障状态样本",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "EM_EE_BUSINESS_CLOSED_LOOP": {
+    "status": "PARTIAL",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "675预期实发660，5次AVC候选在发送前被新输入取代。实际执行和反馈全部对齐",
+    "basis": "原脚本按固定条数失败，不把安全抑制当作丢失",
+    "evidence": [
+      "B/decisions",
+      "B/chain.rc",
+      "B.auditcheck"
+    ],
+    "owner": "B",
+    "impact": "EM_EE_BUSINESS_CLOSED_LOOP EM_EXTERNAL_CONTROL",
+    "done": "核实5次REVALIDATE均未启动RPC",
+    "remaining": "确定固定节拍与输入更新竞争时的功能验收判据",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": true
+  },
+  "AGC_TRACKING": {
+    "status": "NOT_APPLICABLE",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "仅核验基本方向、执行和反馈",
+    "basis": "用户取消物理跟踪精度专项",
+    "evidence": [
+      "review.md"
+    ],
+    "owner": "G",
+    "impact": "AGC_TRACKING AVC_TRACKING PFR_PHYSICAL_RESPONSE INR_PHYSICAL_RESPONSE ROTOR_DYNAMICS",
+    "done": "保留功能原始值",
+    "remaining": "不作模型标定",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "PFR_EXTERNAL_CONTROL": {
+    "status": "PASS",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "外部PFR和INR各135条命令，执行和反馈可追溯",
+    "basis": "AGC、AVC、PFR、INR按功能裁决",
+    "evidence": [
+      "B.auditcheck",
+      "B/archive.stats",
+      "B/events"
+    ],
+    "owner": "控制",
+    "impact": "PFR_EXTERNAL_CONTROL INR_EXTERNAL_CONTROL",
+    "done": "核对模型执行、归档和评价",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "INR_EXTERNAL_CONTROL": {
+    "status": "PASS",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "外部PFR和INR各135条命令，执行和反馈可追溯",
+    "basis": "AGC、AVC、PFR、INR按功能裁决",
+    "evidence": [
+      "B.auditcheck",
+      "B/archive.stats",
+      "B/events"
+    ],
+    "owner": "控制",
+    "impact": "PFR_EXTERNAL_CONTROL INR_EXTERNAL_CONTROL",
+    "done": "核对模型执行、归档和评价",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "PFR_PHYSICAL_RESPONSE": {
+    "status": "NOT_APPLICABLE",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "仅核验基本方向、执行和反馈",
+    "basis": "用户取消物理跟踪精度专项",
+    "evidence": [
+      "review.md"
+    ],
+    "owner": "G",
+    "impact": "AGC_TRACKING AVC_TRACKING PFR_PHYSICAL_RESPONSE INR_PHYSICAL_RESPONSE ROTOR_DYNAMICS",
+    "done": "保留功能原始值",
+    "remaining": "不作模型标定",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "INR_PHYSICAL_RESPONSE": {
+    "status": "NOT_APPLICABLE",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "仅核验基本方向、执行和反馈",
+    "basis": "用户取消物理跟踪精度专项",
+    "evidence": [
+      "review.md"
+    ],
+    "owner": "G",
+    "impact": "AGC_TRACKING AVC_TRACKING PFR_PHYSICAL_RESPONSE INR_PHYSICAL_RESPONSE ROTOR_DYNAMICS",
+    "done": "保留功能原始值",
+    "remaining": "不作模型标定",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "AVC_TRACKING": {
+    "status": "NOT_APPLICABLE",
+    "AR190": "PASS",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "仅核验基本方向、执行和反馈",
+    "basis": "用户取消物理跟踪精度专项",
+    "evidence": [
+      "review.md"
+    ],
+    "owner": "G",
+    "impact": "AGC_TRACKING AVC_TRACKING PFR_PHYSICAL_RESPONSE INR_PHYSICAL_RESPONSE ROTOR_DYNAMICS",
+    "done": "保留功能原始值",
+    "remaining": "不作模型标定",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "PFR_INTERNAL_TRIGGER": {
+    "status": "PASS",
+    "AR190": "PASS",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "独立频率复算通过，执行与反馈身份一致",
+    "basis": "按实收值和时间戳计算",
+    "evidence": [
+      "frequency.txt",
+      "pfr/result",
+      "inr/result"
+    ],
+    "owner": "控制",
+    "impact": "PFR_INTERNAL_TRIGGER INR_INTERNAL_TRIGGER EM_INTERNAL_FREQUENCY_CONTROL",
+    "done": "变频输入和模型回读",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "INR_INTERNAL_TRIGGER": {
+    "status": "PASS",
+    "AR190": "PASS",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "独立频率复算通过，执行与反馈身份一致",
+    "basis": "按实收值和时间戳计算",
+    "evidence": [
+      "frequency.txt",
+      "pfr/result",
+      "inr/result"
+    ],
+    "owner": "控制",
+    "impact": "PFR_INTERNAL_TRIGGER INR_INTERNAL_TRIGGER EM_INTERNAL_FREQUENCY_CONTROL",
+    "done": "变频输入和模型回读",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "ROTOR_DYNAMICS": {
+    "status": "NOT_APPLICABLE",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "仅核验基本方向、执行和反馈",
+    "basis": "用户取消物理跟踪精度专项",
+    "evidence": [
+      "review.md"
+    ],
+    "owner": "G",
+    "impact": "AGC_TRACKING AVC_TRACKING PFR_PHYSICAL_RESPONSE INR_PHYSICAL_RESPONSE ROTOR_DYNAMICS",
+    "done": "保留功能原始值",
+    "remaining": "不作模型标定",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "GRACEFUL_SHUTDOWN": {
+    "status": "PARTIAL",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "启动、停机及重建已实测，未证明所有就绪顺序与重启时在途责任清零",
+    "basis": "进程运行不能替代业务就绪",
+    "evidence": [
+      "deployment_matrix.tsv",
+      "checks/probes.log",
+      "A/exits",
+      "B/exits"
+    ],
+    "owner": "B",
+    "impact": "GATEWAY_READINESS GRACEFUL_SHUTDOWN FULL_STACK_RESTART",
+    "done": "检查退出及服务回读",
+    "remaining": "补全启动顺序和故障在途清单",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": true
+  },
+  "FULL_STACK_RESTART": {
+    "status": "PARTIAL",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "启动、停机及重建已实测，未证明所有就绪顺序与重启时在途责任清零",
+    "basis": "进程运行不能替代业务就绪",
+    "evidence": [
+      "deployment_matrix.tsv",
+      "checks/probes.log",
+      "A/exits",
+      "B/exits"
+    ],
+    "owner": "B",
+    "impact": "GATEWAY_READINESS GRACEFUL_SHUTDOWN FULL_STACK_RESTART",
+    "done": "检查退出及服务回读",
+    "remaining": "补全启动顺序和故障在途清单",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": true
+  },
+  "WEB_CLI_CONFIGURATION": {
+    "status": "PARTIAL",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "真实后端及CLI已测，未穷举多组编辑与部署的组合",
+    "basis": "界面、API及运行配置均需验证",
+    "evidence": [
+      "checks/frontend",
+      "nodes.tsv",
+      "deployment_matrix.tsv"
+    ],
+    "owner": "C",
+    "impact": "WEB_CLI_CONFIGURATION WEB_DEPLOYMENT_CONSISTENCY",
+    "done": "对照DDL并运行端到端测试",
+    "remaining": "补多组并发发布和冲突回滚",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "WEB_DEPLOYMENT_CONSISTENCY": {
+    "status": "PARTIAL",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "真实后端及CLI已测，未穷举多组编辑与部署的组合",
+    "basis": "界面、API及运行配置均需验证",
+    "evidence": [
+      "checks/frontend",
+      "nodes.tsv",
+      "deployment_matrix.tsv"
+    ],
+    "owner": "C",
+    "impact": "WEB_CLI_CONFIGURATION WEB_DEPLOYMENT_CONSISTENCY",
+    "done": "对照DDL并运行端到端测试",
+    "remaining": "补多组并发发布和冲突回滚",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "INDEPENDENT_DEPLOYMENT": {
+    "status": "PASS",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "独立包校验通过，初始化、保卷与重建均13容器运行",
+    "basis": "按依赖顺序启动",
+    "evidence": [
+      "deployment_matrix.tsv",
+      "deploy",
+      "finalbundle.log"
+    ],
+    "owner": "部署",
+    "impact": "INDEPENDENT_DEPLOYMENT DEFAULT_DEPLOYMENT",
+    "done": "检查容器状态与持久化副本",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "DEFAULT_DEPLOYMENT": {
+    "status": "PASS",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "独立包校验通过，初始化、保卷与重建均13容器运行",
+    "basis": "按依赖顺序启动",
+    "evidence": [
+      "deployment_matrix.tsv",
+      "deploy",
+      "finalbundle.log"
+    ],
+    "owner": "部署",
+    "impact": "INDEPENDENT_DEPLOYMENT DEFAULT_DEPLOYMENT",
+    "done": "检查容器状态与持久化副本",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "GATEWAY_READINESS": {
+    "status": "PARTIAL",
+    "AR190": "PARTIAL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "启动、停机及重建已实测，未证明所有就绪顺序与重启时在途责任清零",
+    "basis": "进程运行不能替代业务就绪",
+    "evidence": [
+      "deployment_matrix.tsv",
+      "checks/probes.log",
+      "A/exits",
+      "B/exits"
+    ],
+    "owner": "B",
+    "impact": "GATEWAY_READINESS GRACEFUL_SHUTDOWN FULL_STACK_RESTART",
+    "done": "检查退出及服务回读",
+    "remaining": "补全启动顺序和故障在途清单",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": true
+  },
+  "FUNCTIONAL_READY": {
+    "status": "BLOCKED",
+    "AR190": "BLOCKED",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "存在未完成验收、责任处置及故障边界",
+    "basis": "完整验收要求",
+    "evidence": [
+      "review.md",
+      "nonpasses.tsv",
+      "recovery_responsibilities.tsv"
+    ],
+    "owner": "E",
+    "impact": "FUNCTIONAL_READY PRODUCTION_READY READY_FOR_PHASE_7",
+    "done": "完成隔离复验",
+    "remaining": "完成正式门禁和历史结算审查后再裁决",
+    "external": true,
+    "is_defect": false,
+    "phase_blocking": true
+  },
+  "PRODUCTION_READY": {
+    "status": "BLOCKED",
+    "AR190": "BLOCKED",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "存在未完成验收、责任处置及故障边界",
+    "basis": "完整验收要求",
+    "evidence": [
+      "review.md",
+      "nonpasses.tsv",
+      "recovery_responsibilities.tsv"
+    ],
+    "owner": "E",
+    "impact": "FUNCTIONAL_READY PRODUCTION_READY READY_FOR_PHASE_7",
+    "done": "完成隔离复验",
+    "remaining": "完成正式门禁和历史结算审查后再裁决",
+    "external": true,
+    "is_defect": false,
+    "phase_blocking": true
+  },
+  "READY_FOR_PHASE_7": {
+    "status": "BLOCKED",
+    "AR190": "BLOCKED",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "存在未完成验收、责任处置及故障边界",
+    "basis": "完整验收要求",
+    "evidence": [
+      "review.md",
+      "nonpasses.tsv",
+      "recovery_responsibilities.tsv"
+    ],
+    "owner": "E",
+    "impact": "FUNCTIONAL_READY PRODUCTION_READY READY_FOR_PHASE_7",
+    "done": "完成隔离复验",
+    "remaining": "完成正式门禁和历史结算审查后再裁决",
+    "external": true,
+    "is_defect": false,
+    "phase_blocking": true
+  },
+  "STORAGE_REALTIME": {
+    "status": "PASS",
+    "AR190": "FAIL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "稳态299.7627条每秒，最终18万行9000万点",
+    "basis": "30×500×10Hz×600秒，持久化至少285条每秒",
+    "evidence": [
+      "baseline.json",
+      "storage_pipeline.tsv",
+      "storage_capacity.tsv"
+    ],
+    "owner": "存储",
+    "impact": "STORAGE_REALTIME STORAGE_CAPACITY_600S STORAGE_CAPACITY STORAGE_PRODUCTION_PATH",
+    "done": "正式独占、物理回读及独立短诊断",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "STORAGE_CAPACITY_600S": {
+    "status": "PASS",
+    "AR190": "FAIL",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "稳态299.7627条每秒，最终18万行9000万点",
+    "basis": "30×500×10Hz×600秒，持久化至少285条每秒",
+    "evidence": [
+      "baseline.json",
+      "storage_pipeline.tsv",
+      "storage_capacity.tsv"
+    ],
+    "owner": "存储",
+    "impact": "STORAGE_REALTIME STORAGE_CAPACITY_600S STORAGE_CAPACITY STORAGE_PRODUCTION_PATH",
+    "done": "正式独占、物理回读及独立短诊断",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "OBSOLETE_CODE_CLEANUP": {
+    "status": "PARTIAL",
+    "AR190": "NEW",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "删除两处配置路径选择，公开信封字段和待定命中仍在",
+    "basis": "不能由静态命中推断可删",
+    "evidence": [
+      "review.md",
+      "cleanup_inventory.tsv",
+      "removed_paths.tsv"
+    ],
+    "owner": "B",
+    "impact": "DESIGN_IMPLEMENTATION_CONSISTENCY OBSOLETE_CODE_CLEANUP COMPATIBILITY_REMOVAL INTERNAL_VERSION_NAMING",
+    "done": "删除证实旧路径并更换网关夹具",
+    "remaining": "逐项确认动态引用及公开字段保留边界",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": true
+  },
+  "COMPATIBILITY_REMOVAL": {
+    "status": "PARTIAL",
+    "AR190": "NEW",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "删除两处配置路径选择，公开信封字段和待定命中仍在",
+    "basis": "不能由静态命中推断可删",
+    "evidence": [
+      "review.md",
+      "cleanup_inventory.tsv",
+      "removed_paths.tsv"
+    ],
+    "owner": "B",
+    "impact": "DESIGN_IMPLEMENTATION_CONSISTENCY OBSOLETE_CODE_CLEANUP COMPATIBILITY_REMOVAL INTERNAL_VERSION_NAMING",
+    "done": "删除证实旧路径并更换网关夹具",
+    "remaining": "逐项确认动态引用及公开字段保留边界",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": true
+  },
+  "INTERNAL_VERSION_NAMING": {
+    "status": "PARTIAL",
+    "AR190": "NEW",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "删除两处配置路径选择，公开信封字段和待定命中仍在",
+    "basis": "不能由静态命中推断可删",
+    "evidence": [
+      "review.md",
+      "cleanup_inventory.tsv",
+      "removed_paths.tsv"
+    ],
+    "owner": "B",
+    "impact": "DESIGN_IMPLEMENTATION_CONSISTENCY OBSOLETE_CODE_CLEANUP COMPATIBILITY_REMOVAL INTERNAL_VERSION_NAMING",
+    "done": "删除证实旧路径并更换网关夹具",
+    "remaining": "逐项确认动态引用及公开字段保留边界",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": true
+  },
+  "SINGLE_CONFIGURATION_CONTRACT": {
+    "status": "PASS",
+    "AR190": "NEW",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "七份DDL摘要相同，恢复缺失或替换保护触发器均拒绝，失败回滚测试通过",
+    "basis": "当前原生结构和原库保护",
+    "evidence": [
+      "contract_consistency.tsv",
+      "checks/guards.log",
+      "nodes.tsv"
+    ],
+    "owner": "配置",
+    "impact": "CONFIGURATION_ROLLBACK IMMUTABLE_TASK_HISTORY TASK_INCREMENTAL_STORAGE TASK_HISTORY_INTEGRITY SINGLE_CONFIGURATION_CONTRACT",
+    "done": "修复触发器校验、退役和不可变检查",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "SINGLE_ACQUISITION_PER_DEVICE": {
+    "status": "PASS",
+    "AR190": "NEW",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "多组合法，重复采集报告设备和冲突任务，分发引用冻结来源",
+    "basis": "按物理设备唯一采集",
+    "evidence": [
+      "graph.log",
+      "nodes.tsv",
+      "A.fan",
+      "B.fan"
+    ],
+    "owner": "配置",
+    "impact": "TASK_DELIVERY_BINDING UNIFIED_COLLECTOR SINGLE_COLLECTOR_TOPOLOGY MULTI_GROUP_UNIQUE_OWNER SINGLE_ACQUISITION_PER_DEVICE MULTI_GROUP_MEMBERSHIP",
+    "done": "修复停采反查、验证重复拒绝",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "MULTI_GROUP_MEMBERSHIP": {
+    "status": "PASS",
+    "AR190": "NEW",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "多组合法，重复采集报告设备和冲突任务，分发引用冻结来源",
+    "basis": "按物理设备唯一采集",
+    "evidence": [
+      "graph.log",
+      "nodes.tsv",
+      "A.fan",
+      "B.fan"
+    ],
+    "owner": "配置",
+    "impact": "TASK_DELIVERY_BINDING UNIFIED_COLLECTOR SINGLE_COLLECTOR_TOPOLOGY MULTI_GROUP_UNIQUE_OWNER SINGLE_ACQUISITION_PER_DEVICE MULTI_GROUP_MEMBERSHIP",
+    "done": "修复停采反查、验证重复拒绝",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "DELIVERY_MULTIPLIER": {
+    "status": "PASS",
+    "AR190": "NEW",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "五组正整数倍率通过，非法倍率反例见图校验",
+    "basis": "固定相位选择",
+    "evidence": [
+      "checks/matrix.log",
+      "methods/test_matrix.py.txt",
+      "graph.log"
+    ],
+    "owner": "分发",
+    "impact": "MULTIPLIER_PHASE DELIVERY_MULTIPLIER",
+    "done": "真实JetStream输入和选择测试",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "DELIVERY_POINT_SUBSET": {
+    "status": "PARTIAL",
+    "AR190": "NEW",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "子集选择与真实出口已覆盖，组合矩阵不完整",
+    "basis": "不能由选择器推出全部出口同时落库",
+    "evidence": [
+      "checks/matrix.log",
+      "delivery_matrix.tsv"
+    ],
+    "owner": "C",
+    "impact": "POINT_SUBSET DELIVERY_POINT_SUBSET",
+    "done": "核对源及目标点集",
+    "remaining": "补齐多重倍率与三个级别交叉逐点比对",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "IMMUTABLE_TASK_HISTORY": {
+    "status": "PASS",
+    "AR190": "NEW",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "七份DDL摘要相同，恢复缺失或替换保护触发器均拒绝，失败回滚测试通过",
+    "basis": "当前原生结构和原库保护",
+    "evidence": [
+      "contract_consistency.tsv",
+      "checks/guards.log",
+      "nodes.tsv"
+    ],
+    "owner": "配置",
+    "impact": "CONFIGURATION_ROLLBACK IMMUTABLE_TASK_HISTORY TASK_INCREMENTAL_STORAGE TASK_HISTORY_INTEGRITY SINGLE_CONFIGURATION_CONTRACT",
+    "done": "修复触发器校验、退役和不可变检查",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "ORDERED_ACQUISITION_FRAME": {
+    "status": "PASS",
+    "AR190": "NEW",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "有序帧位图、设备记录、错误身份拒绝和重放回归通过",
+    "basis": "单一生产编解码路径",
+    "evidence": [
+      "nodes.tsv",
+      "review.md",
+      "A.fan"
+    ],
+    "owner": "采集",
+    "impact": "ORDERED_FRAME QUALITY_BITMAP ORDERED_FRAME_INTEGRITY ORDERED_ACQUISITION_FRAME KAFKA_ORDERED_RECORD COLLECTOR_OUTBOX_REMOVED",
+    "done": "核查生产调用和真实帧",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "KAFKA_ORDERED_RECORD": {
+    "status": "PASS",
+    "AR190": "NEW",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "有序帧位图、设备记录、错误身份拒绝和重放回归通过",
+    "basis": "单一生产编解码路径",
+    "evidence": [
+      "nodes.tsv",
+      "review.md",
+      "A.fan"
+    ],
+    "owner": "采集",
+    "impact": "ORDERED_FRAME QUALITY_BITMAP ORDERED_FRAME_INTEGRITY ORDERED_ACQUISITION_FRAME KAFKA_ORDERED_RECORD COLLECTOR_OUTBOX_REMOVED",
+    "done": "核查生产调用和真实帧",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "STORAGE_PRODUCTION_PATH": {
+    "status": "PASS",
+    "AR190": "NEW",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "稳态299.7627条每秒，最终18万行9000万点",
+    "basis": "30×500×10Hz×600秒，持久化至少285条每秒",
+    "evidence": [
+      "baseline.json",
+      "storage_pipeline.tsv",
+      "storage_capacity.tsv"
+    ],
+    "owner": "存储",
+    "impact": "STORAGE_REALTIME STORAGE_CAPACITY_600S STORAGE_CAPACITY STORAGE_PRODUCTION_PATH",
+    "done": "正式独占、物理回读及独立短诊断",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "STORAGE_CAPACITY": {
+    "status": "PASS",
+    "AR190": "NEW",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "稳态299.7627条每秒，最终18万行9000万点",
+    "basis": "30×500×10Hz×600秒，持久化至少285条每秒",
+    "evidence": [
+      "baseline.json",
+      "storage_pipeline.tsv",
+      "storage_capacity.tsv"
+    ],
+    "owner": "存储",
+    "impact": "STORAGE_REALTIME STORAGE_CAPACITY_600S STORAGE_CAPACITY STORAGE_PRODUCTION_PATH",
+    "done": "正式独占、物理回读及独立短诊断",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "DCEMS_AUTOMATIC_ACTIVE_DISPATCH": {
+    "status": "PARTIAL",
+    "AR190": "NEW",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "选项2下三台目标持续额定，隔离选项0出现变化",
+    "basis": "仅替代选项验证成功，默认比例策略条件未证实",
+    "evidence": [
+      "dispatch.tsv",
+      "ratio/dispatch.tsv",
+      "ratio/selection"
+    ],
+    "owner": "B",
+    "impact": "DCEMS_AUTOMATIC_ACTIVE_DISPATCH",
+    "done": "保留两轮，分离自动与手动",
+    "remaining": "明确厂商比例策略所需输入及场景选型",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": true
+  },
+  "EM_EXTERNAL_CONTROL": {
+    "status": "PARTIAL",
+    "AR190": "NEW",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "675预期实发660，5次AVC候选在发送前被新输入取代。实际执行和反馈全部对齐",
+    "basis": "原脚本按固定条数失败，不把安全抑制当作丢失",
+    "evidence": [
+      "B/decisions",
+      "B/chain.rc",
+      "B.auditcheck"
+    ],
+    "owner": "B",
+    "impact": "EM_EE_BUSINESS_CLOSED_LOOP EM_EXTERNAL_CONTROL",
+    "done": "核实5次REVALIDATE均未启动RPC",
+    "remaining": "确定固定节拍与输入更新竞争时的功能验收判据",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": true
+  },
+  "EM_INTERNAL_FREQUENCY_CONTROL": {
+    "status": "PASS",
+    "AR190": "NEW",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "独立频率复算通过，执行与反馈身份一致",
+    "basis": "按实收值和时间戳计算",
+    "evidence": [
+      "frequency.txt",
+      "pfr/result",
+      "inr/result"
+    ],
+    "owner": "控制",
+    "impact": "PFR_INTERNAL_TRIGGER INR_INTERNAL_TRIGGER EM_INTERNAL_FREQUENCY_CONTROL",
+    "done": "变频输入和模型回读",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "CONTROL_FEEDBACK": {
+    "status": "PASS",
+    "AR190": "NEW",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "独立执行逐条对账，覆盖单列",
+    "basis": "每命令一次模型执行，后继需确认",
+    "evidence": [
+      "A.auditcheck",
+      "B.auditcheck",
+      "control_execution.tsv"
+    ],
+    "owner": "控制",
+    "impact": "CONTROL_PHYSICAL_EXECUTION CONTROL_FEEDBACK CONTROL_FEEDBACK_SUPERSESSION",
+    "done": "重算指令、实际执行和反馈",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "EE_HISTORY": {
+    "status": "PASS",
+    "AR190": "NEW",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "非空窗口重算、删除、恢复的事件身份和计算字段一致",
+    "basis": "区分批次元数据和业务字段",
+    "evidence": [
+      "A/events",
+      "B/events",
+      "A/eecheck",
+      "B/eecheck"
+    ],
+    "owner": "评价",
+    "impact": "EE_HISTORY EE_HISTORY_RECALCULATION EE_INTERRUPTION_RECOVERY",
+    "done": "比较重启前后事件和水位",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  },
+  "WEB_REAL_BACKEND": {
+    "status": "PASS",
+    "AR190": "NEW",
+    "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
+    "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
+    "observed": "七条命令通过，保留原始失败与跳过",
+    "basis": "正式命令退出码",
+    "evidence": [
+      "checks/frontend"
+    ],
+    "owner": "前端",
+    "impact": "FRONTEND_FULL WEB_REAL_BACKEND",
+    "done": "格式修复和真实浏览器重试",
+    "remaining": "无",
+    "external": false,
+    "is_defect": false,
+    "phase_blocking": false
+  }
+}

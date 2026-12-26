@@ -1,0 +1,16 @@
+
+> wind-hub-admin@0.3.0 test
+> vitest run
+
+
+ RUN  v5.0.3 /home/luo/wind-hub/src/web_admin
+
+
+ Test Files  76 passed (76)
+      Tests  260 passed (260)
+   Start at  15:39:12
+   Duration  6.27s (environment 50%, transform 19%, tests 18%, import 13%, worker 1%)
+
+Environment  jsdom was created 76 times · 48.66s total, 50% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments

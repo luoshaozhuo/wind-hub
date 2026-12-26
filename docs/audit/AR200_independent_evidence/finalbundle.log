@@ -1,0 +1,9 @@
+deploy/USAGE.txt: OK
+deploy/cli.yaml: OK
+deploy/compose.yaml: OK
+deploy/configuration.yaml: OK
+deploy/env.example: OK
+deploy/web.example.json: OK
+deploy/windhub_configuration.sqlite3: OK
+images/wind-hub.tar: OK
+manifest.json: OK

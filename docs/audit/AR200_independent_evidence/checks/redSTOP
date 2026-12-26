@@ -1,0 +1,83 @@
+........F.FFFF...............F..                                         [100%]
+=================================== FAILURES ===================================
+_______ test_configuration_mutation_activates_only_after_explicit_reload _______
+tests/cross_module/configuration_runtime/test_xmod_tc_002_configuration_reload.py:174: in test_configuration_mutation_activates_only_after_explicit_reload
+    assert next(d.desired_state for d in manager.current.resource.devices if d.task_id == task_id) == "STOP"
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   StopIteration
+
+The above exception was the direct cause of the following exception:
+../miniconda3/envs/wind-hub/lib/python3.12/site-packages/pytest_asyncio/plugin.py:457: in runtest
+    super().runtest()
+../miniconda3/envs/wind-hub/lib/python3.12/site-packages/pytest_asyncio/plugin.py:929: in inner
+    _loop.run_until_complete(task)
+../miniconda3/envs/wind-hub/lib/python3.12/asyncio/base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+E   RuntimeError: coroutine raised StopIteration
+__________________________ test_ten_unit_worlds[None] __________________________
+tests/cross_module/test_joint_worlds.py:25: in test_ten_unit_worlds
+    prepare(output, reactive_unit=unit)
+tests/support/prepare_joint_worlds.py:37: in prepare
+    provision(db, feedback_points={"iec104": "active_power", "ads": "active_power"})
+tests/cross_module/prepare_control_wiring.py:433: in provision
+    base_interface = _clone_modbus_interface(
+tests/cross_module/prepare_control_wiring.py:210: in _clone_modbus_interface
+    db.execute(
+E   sqlite3.OperationalError: table inst_device has no column named group
+__________________________ test_ten_unit_worlds[var] ___________________________
+tests/cross_module/test_joint_worlds.py:25: in test_ten_unit_worlds
+    prepare(output, reactive_unit=unit)
+tests/support/prepare_joint_worlds.py:37: in prepare
+    provision(db, feedback_points={"iec104": "active_power", "ads": "active_power"})
+tests/cross_module/prepare_control_wiring.py:433: in provision
+    base_interface = _clone_modbus_interface(
+tests/cross_module/prepare_control_wiring.py:210: in _clone_modbus_interface
+    db.execute(
+E   sqlite3.OperationalError: table inst_device has no column named group
+__________________________ test_ten_unit_worlds[kvar] __________________________
+tests/cross_module/test_joint_worlds.py:25: in test_ten_unit_worlds
+    prepare(output, reactive_unit=unit)
+tests/support/prepare_joint_worlds.py:37: in prepare
+    provision(db, feedback_points={"iec104": "active_power", "ads": "active_power"})
+tests/cross_module/prepare_control_wiring.py:433: in provision
+    base_interface = _clone_modbus_interface(
+tests/cross_module/prepare_control_wiring.py:210: in _clone_modbus_interface
+    db.execute(
+E   sqlite3.OperationalError: table inst_device has no column named group
+_____________ test_simulated_wtg_permissions_follow_measured_state _____________
+tests/cross_module/test_em_simulation_supply.py:46: in test_simulated_wtg_permissions_follow_measured_state
+    em = prepare_runtime(read(pb.SERVICE_ENERGY_MANAGER, "energy-manager-main"))
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/cross_module/test_em_simulation_supply.py:43: in read
+    response = reader.get_runtime_config(kind, service)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/configuration_service/infrastructure/persistence/sqlite_repository.py:445: in get_runtime_config
+    response.policies.extend(runtime_policies(db, response))
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/configuration_service/infrastructure/persistence/domain_policy.py:346: in runtime_policies
+    policies = validate_policies(db)
+               ^^^^^^^^^^^^^^^^^^^^^
+src/configuration_service/infrastructure/persistence/domain_policy.py:282: in validate_policies
+    _validate_redis_source(db, service_id, policies)
+src/configuration_service/infrastructure/persistence/domain_policy.py:317: in _validate_redis_source
+    raise ValueError("invalid EnergyManager Redis endpoint or delivery")
+E   ValueError: invalid EnergyManager Redis endpoint or delivery
+____________ test_14_one_unsafe_role_does_not_block_the_other_role _____________
+tests/sink_service/test_owner_marker_matrix.py:428: in test_14_one_unsafe_role_does_not_block_the_other_role
+    runtime = SinkRuntime(source)
+              ^^^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/runtime.py:64: in __init__
+    self.plan: RuntimeSinkPlan = sink_plan(source)
+                                 ^^^^^^^^^^^^^^^^^
+src/sink_service/infrastructure/runtime_config.py:162: in sink_plan
+    raise ValueError("reliable Delivery cannot configure realtime gating")
+E   ValueError: reliable Delivery cannot configure realtime gating
+=========================== short test summary info ============================
+FAILED tests/cross_module/configuration_runtime/test_xmod_tc_002_configuration_reload.py::test_configuration_mutation_activates_only_after_explicit_reload
+FAILED tests/cross_module/test_joint_worlds.py::test_ten_unit_worlds[None] - ...
+FAILED tests/cross_module/test_joint_worlds.py::test_ten_unit_worlds[var] - s...
+FAILED tests/cross_module/test_joint_worlds.py::test_ten_unit_worlds[kvar] - ...
+FAILED tests/cross_module/test_em_simulation_supply.py::test_simulated_wtg_permissions_follow_measured_state
+FAILED tests/sink_service/test_owner_marker_matrix.py::test_14_one_unsafe_role_does_not_block_the_other_role
+6 failed, 26 passed in 8.57s

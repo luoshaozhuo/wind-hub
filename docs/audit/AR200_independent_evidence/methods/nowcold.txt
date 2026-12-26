@@ -1,0 +1,39 @@
+from contracts import acquisition_frame as frame
+from pathlib import Path
+import json,hashlib,asyncio,nats,collections
+from aiokafka.record.memory_records import MemoryRecords
+root=Path('/cold')
+async def run():
+ c=await nats.connect();js=c.jetstream()
+ info=json.loads(next(root.glob('s/fences/*pending.json')).read_bytes())
+ recs=info['records']; assert len(recs)==info['record_count']
+ headers={};hits=collections.defaultdict(list);ids={};count=collections.Counter()
+ for part in root.glob('k/windhub-*-*'):
+  topic,p=part.name.rsplit('-',1)
+  ids[topic]=(part/'partition.metadata').read_text().split()[-1]
+  for seg in part.glob('*.log'):
+   source=MemoryRecords(seg.read_bytes())
+   while source.has_next():
+    batch=source.next_batch();assert batch.validate_crc()
+    for row in batch:
+     count[topic,p]+=1
+     if row.value.startswith(b'WHKR'):
+      hdr=json.loads(row.value[6:6+int.from_bytes(row.value[4:6],"big")])
+      headers[hdr[1],hdr[4]]=hdr
+     h=hashlib.sha256(row.value).hexdigest()
+     if any(r['sha256']==h or r['record_id'].encode() in row.value for r in recs if r['topic']==topic): hits[topic,h].append([p,row.offset])
+ print('partitions',count,flush=True)
+ for r in recs:
+  s=r['stream'];a=await js.stream_info(s);b=await js.consumer_info(s,r['durable'])
+  msg=await js.get_msg(s,seq=r['sequence'])
+  name_binary=not msg.data.startswith(b'{')
+  if name_binary:
+   farm,coll,task,dev=msg.subject.split('.')[3:]
+   hdr=headers[dev,r['delivery']].copy()
+   assert hdr[0]==farm and hdr[5:7]==[coll,task] and frame._seal(msg.subject,hdr[2],msg.data[16:])==msg.data[:16]
+   hdr[7]=int.from_bytes(msg.data[16:24],"big")
+   origin=hashlib.sha256(json.dumps(hdr,separators=(',',':')).encode()).hexdigest()
+  epoch=str(a.created)+'/'+str(b.created)
+  print(json.dumps(dict(r,owner=info.get('owner_sha256'),source_hash=hashlib.sha256(msg.data).hexdigest(),identity=(origin if name_binary else json.loads(msg.data)['batch_id'])==r['batch_id'],observed=epoch,exact=epoch==r['source_epoch'],consumer_last=b.delivered.consumer_seq,cluster=('cluster.id='+r['cluster_id']) in (root/'k/meta.properties').read_text(),topic_match=ids[r['topic']]==r['topic_id'],matches=hits[r['topic'],r['sha256']])),flush=True)
+ await c.close()
+asyncio.run(run())

@@ -1,0 +1,19 @@
+from core.application.runtime_config_model import ConfigSource
+from configuration_service.infrastructure.persistence.sqlite_repository import ConfigurationReader
+from contracts import configuration_pb2 as pb
+from collector.infrastructure.runtime_config import collector_plan
+from sink_service.infrastructure.runtime_config import sink_plan
+import sqlite3,sys
+from pathlib import Path
+for f in sys.argv[1:]:
+ p=Path(f)
+ db=sqlite3.connect(p.as_uri()+'?mode=ro',uri=True)
+ r=ConfigurationReader(p)
+ for kind,key in [(pb.SERVICE_COLLECTOR,'collector'),(pb.SERVICE_SINK,'sink-main'),(pb.SERVICE_DATA_GENERATOR,'data-generator')]:
+  response=r.get_runtime_config(kind,key)
+  if key=='collector':
+   plan=collector_plan(response)
+   caps=[x for x in plan.devices if str(x.device.device_id).startswith('WTG_CAP')]
+   print(f,len(caps),{len(x.point_table.points) for x in caps})
+  elif key=='sink-main':sink_plan(ConfigSource(response.config_hash,response))
+ print('integrity',db.execute('pragma integrity_check').fetchone(),'fk',db.execute('pragma foreign_key_check').fetchall())

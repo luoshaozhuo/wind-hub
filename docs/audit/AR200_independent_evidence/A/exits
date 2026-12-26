@@ -1,0 +1,13 @@
+/ar200a-energy-evaluator-1 0 false
+/ar200a-collector-1 0 false
+/ar200a-data-generator-1 0 false
+/ar200a-commander-1 0 false
+/ar200a-gateway-g2-1 0 false
+/ar200a-storage-1 0 false
+/ar200a-sink-1 0 false
+/ar200a-gateway-g1-1 0 false
+/ar200a-kafka-1 143 false
+/ar200a-tdengine-1 143 false
+/ar200a-configuration-1 0 false
+/ar200a-redis-1 0 false
+/ar200a-nats-1 0 false

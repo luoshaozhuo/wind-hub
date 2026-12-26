@@ -1,0 +1,7 @@
+A 1 36 persist PARTIAL no delete
+A 170 38 Counter({'NOT_APPLICABLE': 27, 'INCOMPLETE': 9, 'PASS': 2}) deleted 0
+identity True differences {'batch_id': 38, 'source': 38, 'computed_at': 38, 'key': 38}
+identity True differences {'batch_id': 38, 'source': 38, 'computed_at': 38, 'key': 38}
+A 310 28 Counter({'NOT_APPLICABLE': 15, 'INCOMPLETE': 11, 'PASS': 2}) deleted 0
+identity True differences {'batch_id': 28, 'source': 28, 'computed_at': 28, 'key': 28}
+identity True differences {'batch_id': 28, 'source': 28, 'computed_at': 28, 'key': 28}

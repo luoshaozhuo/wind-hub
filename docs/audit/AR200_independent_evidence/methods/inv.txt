@@ -1,0 +1,60 @@
+from pathlib import Path
+import subprocess,re,collections,sqlite3,hashlib
+d=Path('/tmp/ar200');e=Path('docs/audit/AR200_independent_evidence')
+def git(*a):return subprocess.check_output(['git','-c','core.quotePath=false',*a],text=True)
+def out(name,head):
+ f=(e/name).open('w');print(*head.split(),sep='\t',file=f);return lambda *args:print(*args,sep='\t',file=f)
+write=out('removed_paths.tsv','状态 原路径 新路径或移除判定')
+for row in git('diff','--name-status','-M','6c79bac03','295a50673').splitlines():
+ if row[0] in 'DR':
+  a=row.split('\t');write(*a,*(['已移除，现行原生配置及测试发现见 contract_consistency.tsv'] if len(a)==2 else []))
+write=out('test_coverage_delta.tsv','变动 节点 同模块替代或待核验')
+old=set(x.split('\t')[0] for x in (e.parent/'AR190_independent_evidence/nodes.tsv').read_text().splitlines()[1:])
+new=set(x for x in (d/'candidate/collection').read_text().splitlines() if x.startswith('tests/') and '::' in x)
+import difflib
+for key,items in [('删除或改名',old-new),('新增或改名',new-old)]:
+ for x in sorted(items):
+  candidates=difflib.get_close_matches(x,[z for z in new-old if z.split('/')[1]==x.split('/')[1]],n=1,cutoff=.60) if x in old else []
+  write(key,x,('相似节点待核实 '+candidates[0] if candidates else '原生历史、任务不可变及有序帧见 test_ordered_acquisition' if x in old else '按 nodes.tsv 裁决'))
+print('delta',len(old-new),len(new-old))
+write=out('cleanup_inventory.tsv','路径 线索 行号或文件名 分类 调用及处理 证据')
+pattern=re.compile(r'legacy|compat(?:ible)?|backward|deprecated|obsolete|fallback|migrat(?:e|ion)|upgrade|(?<![a-z])old(?![a-z])|previous|(?<![a-z])v[1-9]\d*(?![a-z0-9])|schema_version|format_version|protocol_version',re.I)
+for path in git('ls-files','src','scripts','deploy','tests','docs/design','README.md','pyproject.toml').splitlines():
+ if not Path(path).is_file():continue
+ data=Path(path).read_bytes()
+ if b'\0' in data:continue
+ hits=collections.defaultdict(list)
+ for i,line in enumerate([path]+data.decode(errors='ignore').splitlines()):
+  for match in sorted(set(pattern.findall(line))):hits[match.lower()].append(i)
+ for term,positions in hits.items():
+  kind,usage='NEEDS_DESIGN_DECISION','只作检索定位，未逐处证明语义，保留'
+  if path.endswith(('lock.json','.lock')) or 'node_modules' in path:kind,usage='REQUIRED_EXTERNAL_STANDARD','依赖锁定'
+  elif 'identity_archive' in path and term.startswith('migrat'):kind,usage='REQUIRED_BUSINESS_HISTORY','离线转存身份，非升级配置'
+  elif 'protocol/ads' in path and term in ['v2','v3']:kind,usage='REQUIRED_EXTERNAL_STANDARD','TwinCAT 外部协议'
+  elif 'sink_service/infrastructure/reliable_runtime' in path and term=='migration':kind,usage='REQUIRED_SAFETY','已有 Durable 范围不符拒绝接管'
+  elif path=='src/cli/rpc_reflection.py' and term=='v1':kind,usage='REQUIRED_EXTERNAL_STANDARD','gRPC reflection v1 与 v1alpha 协议协商'
+  elif path=='src/sink_service/infrastructure/ownership.py' and term=='legacy':kind,usage='REQUIRED_SAFETY','旧围栏存在时禁止无条件接管，保留历史所有权'
+  elif path.endswith('realtime_adapters.py') and term=='legacy':kind,usage='REQUIRED_EXTERNAL_STANDARD','上游库 API 字段解释'
+  elif term=='legacy' and path.startswith('src/') and path.endswith('.py'):kind,usage='REDUNDANT','注释说明已拒绝旧接口，未发现旧实现调用'
+  elif term=='schema_version' and path in ('src/cli/configuration_commands.py','src/configuration_service/infrastructure/persistence/backup.py','src/configuration_service/infrastructure/adapters/inbound/server.py','src/web_server/infrastructure/adapters/outbound/publication.py'):kind,usage='REQUIRED_SAFETY','应用身份 wind-hub 与发布回执一致性'
+  elif term=='schema_version' and path in ('src/cli/deployment_config.py','src/configuration_service/main.py'):usage='现行启动约束与 YAML 联动，待决策是否共同移除固定值'
+  write(path,term,','.join(map(str,positions)),kind,usage,'review.md')
+write('src/configuration_service/infrastructure/persistence/mutations.py','compiled,graph','82,143,191','CONFIRMED_COMPATIBILITY','已删除旧分组查询、投递模式分支，绑定现行成员和来源任务','d3ef9e8f1 checks/obsolete.red')
+write('tests/storage_service/ingestion/test_storage_capacity_publisher.py','JSON','180','CONFIRMED_OBSOLETE','旧发布器仍构造历史信封，改由独立有序记录编码器生成','567ee0d94 checks/publisher.red')
+write('tests/configuration_service/resources/test_sink_gateway_task_identity.py','group','30','INCONSISTENT_CALLER','内存简化结构掩盖旧查询，替换为原生隔离库','8c5c53a8a checks/guards.fixture')
+for row in (e/'checks/extended.log').read_text().splitlines():
+ if ': error:' in row:
+  p,i,*_=row.split(':');write(p,'mypy',i,'UNREACHABLE','类型分析告警，异步复查和边界防御保留','checks/extended.log')
+for sha in git('rev-list','295a50673..HEAD').splitlines()[::-1]:
+ for path in git('diff-tree','--no-commit-id','--name-only','-r',sha).splitlines():write(path,'diff','-', 'FIXED',git('log','-1','--format=%s',sha).strip(),sha+' runs.tsv')
+write=out('contract_consistency.tsv','配置 对象 结果 内容')
+for file in ['deploy/windhub_configuration.sqlite3','/tmp/ar200n/dcems/configuration.sqlite3',str(Path('/tmp/ar200n/em/configuration.sqlite3')),'/tmp/ar200n/ar200a.db','/tmp/ar200n/ar200b.db',str(d/'finalbundle/deploy/windhub_configuration.sqlite3'),'web']:
+ c=sqlite3.connect('file:'+file+'?mode=ro',uri=True) if file!='web' else sqlite3.connect(':memory:')
+ if file=='web':c.executescript(Path('src/web_admin/src/native-config/configuration.sql').read_text())
+ rows=c.execute("select type,name,sql from sqlite_schema where name not glob 'sqlite_*' order by name").fetchall()
+ write(file,'integrity_check',c.execute('pragma integrity_check').fetchone()[0],'外键错误数 '+str(len(c.execute('pragma foreign_key_check').fetchall())))
+ write(file,'DDL',hashlib.sha256(repr(rows).encode()).hexdigest(),str(collections.Counter(x[0] for x in rows)))
+ for t in ['dev_group_member','task_collector','task_delivery']:
+  write(file,t,c.execute('select count(*) from '+t).fetchone()[0],','.join(x[1] for x in c.execute('pragma table_info('+t+')')))
+ for kind,name,sql in rows:
+  if file.startswith('deploy') and sql and pattern.search(sql):write(file,kind,name,','.join(sorted(set(pattern.findall(sql)))))

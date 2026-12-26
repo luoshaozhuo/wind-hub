@@ -1,0 +1,21 @@
+from pathlib import Path
+import time,os
+d=Path(__file__).parent
+while not (d/'solo.time').exists():time.sleep(2)
+with (d/'baseline.resource').open('w') as out:
+ print('unix_ns pid comm cpu_ticks rss_bytes busy_thread_ticks HZ',file=out)
+ while not (d/'candidate/baseline.xml').exists():
+  for pid in Path('/proc').glob('[0-9]*'):
+   try:
+    comm=(pid/'comm').read_text().strip()
+    if comm not in ['python','taosd','taosadapter','java','python3.12']:continue
+    args=(pid/'cmdline').read_bytes()
+    if b'storage_service.main' in args:comm='storage-main'
+    elif b'test_formal_600s' in args:comm='driver'
+    elif comm not in ['taosd','taosadapter','java']:continue
+    def ticks(p):
+     f=(p/'stat').read_text().rsplit(')',1)[1].split()
+     return int(f[11])+int(f[12])
+    print(time.time_ns(),pid.name,comm,ticks(pid),int((pid/'statm').read_text().split()[1])*os.sysconf('SC_PAGE_SIZE'),max(ticks(t) for t in (pid/'task').iterdir()),os.sysconf('SC_CLK_TCK'),file=out,flush=True)
+   except (ValueError,OSError,IndexError):pass
+  time.sleep(10)

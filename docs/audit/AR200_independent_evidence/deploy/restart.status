@@ -1,0 +1,13 @@
+/ar200bundle-data-generator-1 running 0 0 false
+/ar200bundle-gateway-g2-1 running 0 0 false
+/ar200bundle-collector-1 running 0 0 false
+/ar200bundle-energy-manager-1 running 0 0 false
+/ar200bundle-commander-1 running 0 0 false
+/ar200bundle-storage-1 running 0 0 false
+/ar200bundle-sink-1 running 0 0 false
+/ar200bundle-gateway-g1-1 running 0 0 false
+/ar200bundle-nats-1 running 0 0 false
+/ar200bundle-kafka-1 running 0 0 false
+/ar200bundle-configuration-1 running 0 0 false
+/ar200bundle-redis-1 running 0 0 false
+/ar200bundle-tdengine-1 running 0 0 false

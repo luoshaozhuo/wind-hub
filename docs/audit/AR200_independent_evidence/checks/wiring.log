@@ -1,0 +1,49 @@
+FFFFF.....                                                               [100%]
+=================================== FAILURES ===================================
+____________ test_three_independent_g1_interfaces_and_real_feedback ____________
+tests/industrial_gateway/control/test_control_wiring_supply.py:284: in test_three_independent_g1_interfaces_and_real_feedback
+    provision(config_db, feedback_points=_FEEDBACK)
+tests/cross_module/prepare_control_wiring.py:440: in provision
+    base_interface = _clone_modbus_interface(
+tests/cross_module/prepare_control_wiring.py:204: in _clone_modbus_interface
+    existing = db.execute(
+E   sqlite3.OperationalError: no such table: dev_group_member
+__________________ test_conflicting_listen_port_fails_closed ___________________
+tests/industrial_gateway/control/test_control_wiring_supply.py:376: in test_conflicting_listen_port_fails_closed
+    provision(config_db)
+tests/cross_module/prepare_control_wiring.py:440: in provision
+    base_interface = _clone_modbus_interface(
+tests/cross_module/prepare_control_wiring.py:204: in _clone_modbus_interface
+    existing = db.execute(
+E   sqlite3.OperationalError: no such table: dev_group_member
+___________________ test_missing_feedback_point_is_rejected ____________________
+tests/industrial_gateway/control/test_control_wiring_supply.py:381: in test_missing_feedback_point_is_rejected
+    provision(config_db, feedback_points={"iec104": "missing", "ads": "actual_active_power"})
+tests/cross_module/prepare_control_wiring.py:440: in provision
+    base_interface = _clone_modbus_interface(
+tests/cross_module/prepare_control_wiring.py:204: in _clone_modbus_interface
+    existing = db.execute(
+E   sqlite3.OperationalError: no such table: dev_group_member
+__________ test_control_setpoint_is_not_accepted_as_physical_feedback __________
+tests/industrial_gateway/control/test_control_wiring_supply.py:388: in test_control_setpoint_is_not_accepted_as_physical_feedback
+    provision(
+tests/cross_module/prepare_control_wiring.py:440: in provision
+    base_interface = _clone_modbus_interface(
+tests/cross_module/prepare_control_wiring.py:204: in _clone_modbus_interface
+    existing = db.execute(
+E   sqlite3.OperationalError: no such table: dev_group_member
+______ test_missing_simulation_binding_requires_explicit_test_credentials ______
+tests/industrial_gateway/control/test_control_wiring_supply.py:411: in test_missing_simulation_binding_requires_explicit_test_credentials
+    provision(config_db)
+tests/cross_module/prepare_control_wiring.py:440: in provision
+    base_interface = _clone_modbus_interface(
+tests/cross_module/prepare_control_wiring.py:204: in _clone_modbus_interface
+    existing = db.execute(
+E   sqlite3.OperationalError: no such table: dev_group_member
+=========================== short test summary info ============================
+FAILED tests/industrial_gateway/control/test_control_wiring_supply.py::test_three_independent_g1_interfaces_and_real_feedback
+FAILED tests/industrial_gateway/control/test_control_wiring_supply.py::test_conflicting_listen_port_fails_closed
+FAILED tests/industrial_gateway/control/test_control_wiring_supply.py::test_missing_feedback_point_is_rejected
+FAILED tests/industrial_gateway/control/test_control_wiring_supply.py::test_control_setpoint_is_not_accepted_as_physical_feedback
+FAILED tests/industrial_gateway/control/test_control_wiring_supply.py::test_missing_simulation_binding_requires_explicit_test_credentials
+5 failed, 5 passed in 0.41s

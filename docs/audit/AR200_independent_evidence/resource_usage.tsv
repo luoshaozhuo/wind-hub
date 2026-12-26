@@ -1,0 +1,16 @@
+范围	指标	样本数	均值	峰值	说明
+vmstat 10	busy	821	24.57	93	%含等待
+vmstat 10	iowait	821	3.877	9	%
+vmstat 10	read	821	38.8076	5260	KiB/s
+vmstat 10	write	821	34696.7381	188842	KiB/s
+vmstat 10	swap	821	0	0	KiB/s
+driver	CPU	63	3.7638	23.173	% 单核
+driver	RSS	64	109.0926	191.3867	MiB
+taosd	CPU	63	3.0234	15.1823	% 单核
+taosd	RSS	64	774.751	1042.3594	MiB
+java	CPU	62	2.2215	5.7927	% 单核
+java	RSS	63	740.6203	926.375	MiB
+taosadapter	CPU	62	4.0355	9.7887	% 单核
+taosadapter	RSS	63	263.1265	647.707	MiB
+storage-main	CPU	62	19.9795	67.7216	% 单核
+storage-main	RSS	63	126.2823	131.3984	MiB

@@ -1,0 +1,42 @@
+.........................................................FFFF........... [ 61%]
+..............................................                           [100%]
+=================================== FAILURES ===================================
+_________ test_sink_gateway_target_accepts_real_gateway_task_identity __________
+tests/configuration_service/resources/test_sink_gateway_task_identity.py:102: in test_sink_gateway_target_accepts_real_gateway_task_identity
+    _validate_cross_resource_contracts(db)
+src/configuration_service/infrastructure/persistence/mutations.py:82: in _validate_cross_resource_contracts
+    validate_bindings(db)
+src/configuration_service/infrastructure/persistence/task_revision.py:30: in validate_bindings
+    for device, task in db.execute("""SELECT d.id,t.id FROM dev_group_member g
+E   sqlite3.OperationalError: no such table: dev_group_member
+__________ test_sink_gateway_target_rejects_gateway_service_identity ___________
+tests/configuration_service/resources/test_sink_gateway_task_identity.py:109: in test_sink_gateway_target_rejects_gateway_service_identity
+    _validate_cross_resource_contracts(db)
+src/configuration_service/infrastructure/persistence/mutations.py:82: in _validate_cross_resource_contracts
+    validate_bindings(db)
+src/configuration_service/infrastructure/persistence/task_revision.py:30: in validate_bindings
+    for device, task in db.execute("""SELECT d.id,t.id FROM dev_group_member g
+E   sqlite3.OperationalError: no such table: dev_group_member
+_______________ test_sink_gateway_target_rejects_cross_farm_task _______________
+tests/configuration_service/resources/test_sink_gateway_task_identity.py:116: in test_sink_gateway_target_rejects_cross_farm_task
+    _validate_cross_resource_contracts(db)
+src/configuration_service/infrastructure/persistence/mutations.py:82: in _validate_cross_resource_contracts
+    validate_bindings(db)
+src/configuration_service/infrastructure/persistence/task_revision.py:30: in validate_bindings
+    for device, task in db.execute("""SELECT d.id,t.id FROM dev_group_member g
+E   sqlite3.OperationalError: no such table: dev_group_member
+____________ test_sink_gateway_target_rejects_unknown_task_identity ____________
+tests/configuration_service/resources/test_sink_gateway_task_identity.py:123: in test_sink_gateway_target_rejects_unknown_task_identity
+    _validate_cross_resource_contracts(db)
+src/configuration_service/infrastructure/persistence/mutations.py:82: in _validate_cross_resource_contracts
+    validate_bindings(db)
+src/configuration_service/infrastructure/persistence/task_revision.py:30: in validate_bindings
+    for device, task in db.execute("""SELECT d.id,t.id FROM dev_group_member g
+E   sqlite3.OperationalError: no such table: dev_group_member
+------------- generated xml file: /tmp/ar200/candidate/guards.xml --------------
+=========================== short test summary info ============================
+FAILED tests/configuration_service/resources/test_sink_gateway_task_identity.py::test_sink_gateway_target_accepts_real_gateway_task_identity
+FAILED tests/configuration_service/resources/test_sink_gateway_task_identity.py::test_sink_gateway_target_rejects_gateway_service_identity
+FAILED tests/configuration_service/resources/test_sink_gateway_task_identity.py::test_sink_gateway_target_rejects_cross_farm_task
+FAILED tests/configuration_service/resources/test_sink_gateway_task_identity.py::test_sink_gateway_target_rejects_unknown_task_identity
+4 failed, 114 passed in 19.40s

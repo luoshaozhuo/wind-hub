@@ -1,0 +1,9 @@
+F.........                                                               [100%]
+=================================== FAILURES ===================================
+____________ test_three_independent_g1_interfaces_and_real_feedback ____________
+tests/industrial_gateway/control/test_control_wiring_supply.py:367: in test_three_independent_g1_interfaces_and_real_feedback
+    assert config_db.execute("SELECT COUNT(*) FROM task_delivery WHERE enabled").fetchone()[0] == 3
+E   assert 1 == 3
+=========================== short test summary info ============================
+FAILED tests/industrial_gateway/control/test_control_wiring_supply.py::test_three_independent_g1_interfaces_and_real_feedback
+1 failed, 9 passed in 0.40s

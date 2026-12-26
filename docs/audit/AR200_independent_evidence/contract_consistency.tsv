@@ -1,0 +1,55 @@
+配置	对象	结果	内容
+deploy/windhub_configuration.sqlite3	integrity_check	ok	外键错误数 0
+deploy/windhub_configuration.sqlite3	DDL	fd84666ead8e09df8ec268d2c87cfb248f487aaee440c0a0a989bcc31d6a410b	Counter({'trigger': 64, 'table': 60, 'view': 30, 'index': 3})
+deploy/windhub_configuration.sqlite3	dev_group_member	15	farm_id,device_group,device_id
+deploy/windhub_configuration.sqlite3	task_collector	7	id,collector_id,device_group,point_group,interval_ms,enabled,description,model_id,point_snapshot,retired
+deploy/windhub_configuration.sqlite3	task_delivery	11	id,sink_service_id,collector_id,device_group,point_group,sink_id,data_level,delivery_mode,policy,heartbeat_ms,sampling_multiplier,absolute_threshold,relative_threshold,max_age_ms,retry_base_ms,retry_max_ms,dead_letter_subject,target_mappings,enabled,description,collector_task_id,retired
+deploy/windhub_configuration.sqlite3	trigger	dependency_connect	compatible
+deploy/windhub_configuration.sqlite3	trigger	dev_model_update_guard	OLD
+deploy/windhub_configuration.sqlite3	trigger	infrastructure_bound	OLD
+deploy/windhub_configuration.sqlite3	trigger	inst_sink_kind_guard	OLD
+deploy/windhub_configuration.sqlite3	trigger	meta_protocol_dtype_guard	OLD
+deploy/windhub_configuration.sqlite3	trigger	meta_unit_update_guard	OLD
+deploy/windhub_configuration.sqlite3	trigger	pt_business_point_update_guard	OLD
+deploy/windhub_configuration.sqlite3	trigger	pt_member_update_guard	OLD
+deploy/windhub_configuration.sqlite3	trigger	pt_point_delete_guard	OLD
+deploy/windhub_configuration.sqlite3	trigger	pt_point_ext_ads_protect_delete	OLD
+deploy/windhub_configuration.sqlite3	trigger	pt_point_ext_ads_protect_update	OLD
+deploy/windhub_configuration.sqlite3	trigger	pt_point_ext_iec104_protect_delete	OLD
+deploy/windhub_configuration.sqlite3	trigger	pt_point_ext_iec104_protect_update	OLD
+deploy/windhub_configuration.sqlite3	trigger	pt_point_ext_modbus_protect_delete	OLD
+deploy/windhub_configuration.sqlite3	trigger	pt_point_ext_modbus_protect_update	OLD
+deploy/windhub_configuration.sqlite3	trigger	pt_table_protocol_guard	OLD
+deploy/windhub_configuration.sqlite3	trigger	server_bound	OLD
+deploy/windhub_configuration.sqlite3	trigger	task_collector_retired	OLD
+deploy/windhub_configuration.sqlite3	trigger	task_delivery_retired	OLD
+/tmp/ar200n/dcems/configuration.sqlite3	integrity_check	ok	外键错误数 0
+/tmp/ar200n/dcems/configuration.sqlite3	DDL	fd84666ead8e09df8ec268d2c87cfb248f487aaee440c0a0a989bcc31d6a410b	Counter({'trigger': 64, 'table': 60, 'view': 30, 'index': 3})
+/tmp/ar200n/dcems/configuration.sqlite3	dev_group_member	20	farm_id,device_group,device_id
+/tmp/ar200n/dcems/configuration.sqlite3	task_collector	12	id,collector_id,device_group,point_group,interval_ms,enabled,description,model_id,point_snapshot,retired
+/tmp/ar200n/dcems/configuration.sqlite3	task_delivery	46	id,sink_service_id,collector_id,device_group,point_group,sink_id,data_level,delivery_mode,policy,heartbeat_ms,sampling_multiplier,absolute_threshold,relative_threshold,max_age_ms,retry_base_ms,retry_max_ms,dead_letter_subject,target_mappings,enabled,description,collector_task_id,retired
+/tmp/ar200n/em/configuration.sqlite3	integrity_check	ok	外键错误数 0
+/tmp/ar200n/em/configuration.sqlite3	DDL	fd84666ead8e09df8ec268d2c87cfb248f487aaee440c0a0a989bcc31d6a410b	Counter({'trigger': 64, 'table': 60, 'view': 30, 'index': 3})
+/tmp/ar200n/em/configuration.sqlite3	dev_group_member	20	farm_id,device_group,device_id
+/tmp/ar200n/em/configuration.sqlite3	task_collector	9	id,collector_id,device_group,point_group,interval_ms,enabled,description,model_id,point_snapshot,retired
+/tmp/ar200n/em/configuration.sqlite3	task_delivery	31	id,sink_service_id,collector_id,device_group,point_group,sink_id,data_level,delivery_mode,policy,heartbeat_ms,sampling_multiplier,absolute_threshold,relative_threshold,max_age_ms,retry_base_ms,retry_max_ms,dead_letter_subject,target_mappings,enabled,description,collector_task_id,retired
+/tmp/ar200n/ar200a.db	integrity_check	ok	外键错误数 0
+/tmp/ar200n/ar200a.db	DDL	fd84666ead8e09df8ec268d2c87cfb248f487aaee440c0a0a989bcc31d6a410b	Counter({'trigger': 64, 'table': 60, 'view': 30, 'index': 3})
+/tmp/ar200n/ar200a.db	dev_group_member	20	farm_id,device_group,device_id
+/tmp/ar200n/ar200a.db	task_collector	12	id,collector_id,device_group,point_group,interval_ms,enabled,description,model_id,point_snapshot,retired
+/tmp/ar200n/ar200a.db	task_delivery	46	id,sink_service_id,collector_id,device_group,point_group,sink_id,data_level,delivery_mode,policy,heartbeat_ms,sampling_multiplier,absolute_threshold,relative_threshold,max_age_ms,retry_base_ms,retry_max_ms,dead_letter_subject,target_mappings,enabled,description,collector_task_id,retired
+/tmp/ar200n/ar200b.db	integrity_check	ok	外键错误数 0
+/tmp/ar200n/ar200b.db	DDL	fd84666ead8e09df8ec268d2c87cfb248f487aaee440c0a0a989bcc31d6a410b	Counter({'trigger': 64, 'table': 60, 'view': 30, 'index': 3})
+/tmp/ar200n/ar200b.db	dev_group_member	20	farm_id,device_group,device_id
+/tmp/ar200n/ar200b.db	task_collector	9	id,collector_id,device_group,point_group,interval_ms,enabled,description,model_id,point_snapshot,retired
+/tmp/ar200n/ar200b.db	task_delivery	31	id,sink_service_id,collector_id,device_group,point_group,sink_id,data_level,delivery_mode,policy,heartbeat_ms,sampling_multiplier,absolute_threshold,relative_threshold,max_age_ms,retry_base_ms,retry_max_ms,dead_letter_subject,target_mappings,enabled,description,collector_task_id,retired
+/tmp/ar200/finalbundle/deploy/windhub_configuration.sqlite3	integrity_check	ok	外键错误数 0
+/tmp/ar200/finalbundle/deploy/windhub_configuration.sqlite3	DDL	fd84666ead8e09df8ec268d2c87cfb248f487aaee440c0a0a989bcc31d6a410b	Counter({'trigger': 64, 'table': 60, 'view': 30, 'index': 3})
+/tmp/ar200/finalbundle/deploy/windhub_configuration.sqlite3	dev_group_member	15	farm_id,device_group,device_id
+/tmp/ar200/finalbundle/deploy/windhub_configuration.sqlite3	task_collector	7	id,collector_id,device_group,point_group,interval_ms,enabled,description,model_id,point_snapshot,retired
+/tmp/ar200/finalbundle/deploy/windhub_configuration.sqlite3	task_delivery	11	id,sink_service_id,collector_id,device_group,point_group,sink_id,data_level,delivery_mode,policy,heartbeat_ms,sampling_multiplier,absolute_threshold,relative_threshold,max_age_ms,retry_base_ms,retry_max_ms,dead_letter_subject,target_mappings,enabled,description,collector_task_id,retired
+web	integrity_check	ok	外键错误数 0
+web	DDL	fd84666ead8e09df8ec268d2c87cfb248f487aaee440c0a0a989bcc31d6a410b	Counter({'trigger': 64, 'table': 60, 'view': 30, 'index': 3})
+web	dev_group_member	0	farm_id,device_group,device_id
+web	task_collector	0	id,collector_id,device_group,point_group,interval_ms,enabled,description,model_id,point_snapshot,retired
+web	task_delivery	0	id,sink_service_id,collector_id,device_group,point_group,sink_id,data_level,delivery_mode,policy,heartbeat_ms,sampling_multiplier,absolute_threshold,relative_threshold,max_age_ms,retry_base_ms,retry_max_ms,dead_letter_subject,target_mappings,enabled,description,collector_task_id,retired

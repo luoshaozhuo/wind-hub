@@ -1,0 +1,7 @@
+B 1 12 persist PARTIAL no delete
+B 170 0 Counter() deleted 0
+identity True differences {}
+identity True differences {}
+B 310 9 Counter({'NOT_APPLICABLE': 6, 'PASS': 3}) deleted 0
+identity True differences {'key': 9, 'computed_at': 9, 'batch_id': 9, 'source': 9}
+identity True differences {'key': 9, 'computed_at': 9, 'batch_id': 9, 'source': 9}

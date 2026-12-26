@@ -1,0 +1,27 @@
+import sys,csv,json,collections,ast
+from pathlib import Path
+d=Path(sys.argv[1]);fb={};cmd={};ev=collections.Counter();actual=collections.Counter()
+for l in open(d/'all.log'):
+ if l.startswith('ACTUAL '):
+  _,k,dev,state,*_=l.split();actual[k]+=1;continue
+ if 'windhub.commander.audit' not in l:continue
+ a=json.loads(ast.literal_eval(l.split(' ',2)[2]))
+ if 'command_id' not in a:continue
+ k=a['command_id'];ev[a['event_type']]+=1
+ if 'feedback_state' in a:fb[k]=a
+ if 'requested_value' in a:cmd[k]=a
+print(ev,'cmd',len(cmd),'fb',len(fb),'executed',len(actual),'repeated',sum(n>1 for n in actual.values()),'absent_feedback',len(actual.keys()-fb.keys()),'unapplied',len(cmd.keys()-actual.keys()))
+print(collections.Counter((a['device_id'],a['feedback_state']) for a in fb.values()))
+print('within tolerance',sum(abs(float(cmd[k]['requested_value'])-float(x['feedback_value']))<=x['tolerance'] for k,x in fb.items() if x['feedback_value'] is not None))
+print('unproven supersession',[(k,x['feedback_reason']) for k,x in fb.items() if x['feedback_state']=='SUPERSEDED' and fb.get(x['feedback_reason'],{}).get('feedback_state')!='CONFIRMED'])
+rows=list(csv.DictReader(open(d/'dcphysical.tsv'),delimiter='\t'))
+start=int((d/'BEGIN').read_text())
+for name,lo,hi in [('auto',-1000,318),('manual',318,354),('fast',354,405),('later',405,1000)] if d.name=='A' else [('EM',-1000,1000)]:
+ c=collections.Counter();last={}
+ for x in reversed(rows):
+  dev=x['device'];axis=x['axis'];t=int(x['G04']);k=x['command']
+  if not lo<=(t-start)/1e9<hi:continue
+  c[dev,axis,fb.get(k,{}).get('feedback_state')]+=1
+  if name=='fast' and (dev,axis) in last and (t-last[dev,axis])<5e8:print('interval(ms)',dev,round((t-last[dev,axis])/1e6,3),x['target'])
+  last[dev,axis]=t
+ print(name,c)

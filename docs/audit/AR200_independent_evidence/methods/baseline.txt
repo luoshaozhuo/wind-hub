@@ -1,0 +1,5 @@
+source /tmp/ar200/env
+export PYTHONPATH=$PYTHONPATH:$D
+export PATH=$D/tools:$PATH LD_LIBRARY_PATH=$D/tools:${LD_LIBRARY_PATH:-}
+unshare --user --map-root-user --mount --pid --fork --mount-proc sh -c 'unshare --mount --propagation private "$@";exit $?' sh python -m pytest -p passive tests/storage_service/lifecycle -s -q -rs -k 'test_formal_600s_capacity_30x500x10hz' -m 'functional and not hardware' --junitxml=$D/candidate/baseline.xml >$D/baseline.log 2>&1
+wait

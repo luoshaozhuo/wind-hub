@@ -1,0 +1,9 @@
+Test structure PASS: 359 test files, canonical functional directories
+[PASS] test-structure
+[PASS] standard-seed
+[PASS] dcems-seed
+[PASS] ruff
+[PASS] ruff-format
+[PASS] mypy
+[PASS] import-linter
+[PASS] test-collection

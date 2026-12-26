@@ -1,0 +1,20 @@
+场景	来源或选择器	分发或断言	数量	证据
+A	BESS_SIM01	(('windhub-history', 'business'), ('windhub-history', 'protocol'))	6000	A.fan
+A	GRID_SIM01	(('windhub-history', 'business'), ('windhub-history', 'protocol'))	6000	A.fan
+A	PPC_SIM01	(('windhub-history', 'business'), ('windhub-history', 'protocol'))	6000	A.fan
+A	PV_SIM01	(('windhub-history', 'business'), ('windhub-history', 'protocol'))	6000	A.fan
+A	WTG_ADS_SIM	(('windhub-evaluation', 'business'), ('windhub-history', 'business'), ('windhub-history', 'protocol'))	6000	A.fan
+A	WTG_I104_SIM	(('windhub-evaluation', 'business'), ('windhub-history', 'business'), ('windhub-history', 'protocol'))	6000	A.fan
+A	WTG_SIM01	(('windhub-evaluation', 'business'), ('windhub-history', 'business'), ('windhub-history', 'protocol'))	6000	A.fan
+B	BESS_SIM01	(('windhub-history', 'business'), ('windhub-history', 'protocol'))	6000	B.fan
+B	GRID_SIM01	(('windhub-history', 'business'), ('windhub-history', 'protocol'))	6000	B.fan
+B	PPC_SIM01	(('windhub-history', 'business'), ('windhub-history', 'protocol'))	6000	B.fan
+B	PV_SIM01	(('windhub-history', 'business'), ('windhub-history', 'protocol'))	6000	B.fan
+B	WTG_ADS_SIM	(('windhub-evaluation', 'business'), ('windhub-history', 'business'), ('windhub-history', 'protocol'))	6000	B.fan
+B	WTG_I104_SIM	(('windhub-evaluation', 'business'), ('windhub-history', 'business'), ('windhub-history', 'protocol'))	6000	B.fan
+B	WTG_SIM01	(('windhub-evaluation', 'business'), ('windhub-history', 'business'), ('windhub-history', 'protocol'))	6000	B.fan
+独立JetStream	倍率1	measurement 相位及选择器	1组	checks/matrix.log methods/test_matrix.py.txt
+独立JetStream	倍率2	measurement 相位及选择器	1组	checks/matrix.log methods/test_matrix.py.txt
+独立JetStream	倍率3	measurement 相位及选择器	1组	checks/matrix.log methods/test_matrix.py.txt
+独立JetStream	倍率5	measurement 相位及选择器	1组	checks/matrix.log methods/test_matrix.py.txt
+独立JetStream	倍率10	measurement 相位及选择器	1组	checks/matrix.log methods/test_matrix.py.txt

@@ -1,0 +1,20 @@
+1:43:04 PM [vite] (client) Re-optimizing dependencies because vite config has changed
+qa [[1000,1000,1000,1000,1000]]
+qa [{"group":"second","selected":true},{"group":"simulation","selected":true}]
+qa Error: CHECK constraint failed: sampling_multiplier BETWEEN 1 AND 2147483647
+qa 0 false
+qa Error: CHECK constraint failed: sampling_multiplier BETWEEN 1 AND 2147483647
+qa -1 false
+qa Error: sampling_multiplier 的数字格式不正确。
+qa 1.5 false
+qa Error: CHECK constraint failed: sampling_multiplier BETWEEN 1 AND 2147483647
+qa 2147483648 false
+qa 1 true
+qa 2 true
+qa 3 true
+qa 5 true
+qa 10 true
+qa history Error: immutable task
+qa history Error: immutable task
+qa restored [{"group":"second","selected":true},{"group":"simulation","selected":true}]
+qa export ok

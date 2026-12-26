@@ -1,0 +1,5 @@
+[BLOCKED] cross-module-test: {'tests': 142, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 47}
+[BLOCKED] full-chain-e2e: {'tests': 50, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 48}
+[BLOCKED] system-safety: {'tests': 168, 'failures': 0, 'errors': 0, 'skipped': 18, 'blocked': 0}
+ARCHITECTURE_REVIEW = BLOCKED
+GATE RESULT: FAIL

@@ -1,0 +1,7 @@
+from tests.support.functional_snapshots import compare
+from pathlib import Path
+import sys
+d=Path(sys.argv[1])
+for m in ['window','stop','drain','restart']:
+ try:print(m,compare(d/(m+'.k'),d/(m+'.t')))
+ except Exception as e:print(m,str(e)[:200])

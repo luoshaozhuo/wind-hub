@@ -1,0 +1,5 @@
+P3_SAMPLE={"backlog": 210, "buffer": 210, "committed": 8850, "confirmed": 8730, "conflicts": 0, "persisted": 8850, "points": 4425000, "produced": 9060, "t": 30.17329847799556, "unknown": 0}
+P3_SAMPLE={"backlog": 60, "buffer": 60, "committed": 17940, "confirmed": 17910, "conflicts": 0, "persisted": 17940, "points": 8970000, "produced": 18000, "t": 60.30189270300616, "unknown": 0}
+.
+----------------- generated xml file: /tmp/ar200/diag/diag.xml -----------------
+1 passed, 5 deselected in 71.13s (0:01:11)

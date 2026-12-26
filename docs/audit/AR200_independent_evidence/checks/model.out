@@ -1,0 +1,5 @@
+gateway-g1 [('gateway:gw-g1-wtg', 0, 1), ('gateway:gw-g1-wtg-ads', 0, 1), ('gateway:gw-g1-wtg-iec104', 0, 1)]
+gateway-g2 [('gateway-sim:gw-wtg-ads', 1, 0), ('gateway-sim:gw-wtg-i104', 1, 0), ('gateway-sim:gw-wtg-sim01', 1, 1)]
+1 {'WTG_SIM01': 32, 'WTG_ADS_SIM': 32, 'WTG_I104_SIM': 32}
+20 {'WTG_SIM01': 32, 'WTG_ADS_SIM': 32, 'WTG_I104_SIM': 32}
+120 {'WTG_SIM01': 32, 'WTG_ADS_SIM': 32, 'WTG_I104_SIM': 32}

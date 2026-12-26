@@ -1,0 +1,4 @@
+window {'kafka': 154864, 'storage': 154453, 'missing': 411, 'extra': 0, 'conflicts': 0}
+stop {'kafka': 166928, 'storage': 166928, 'missing': 0, 'extra': 0, 'conflicts': 0}
+drain {'kafka': 166928, 'storage': 166928, 'missing': 0, 'extra': 0, 'conflicts': 0}
+restart {'kafka': 166928, 'storage': 166928, 'missing': 0, 'extra': 0, 'conflicts': 0}

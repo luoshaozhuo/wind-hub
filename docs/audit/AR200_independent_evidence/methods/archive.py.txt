@@ -1,0 +1,16 @@
+import sys,json,collections
+from pathlib import Path
+d=Path(sys.argv[1]);sets={}
+for phase in ['drain','restart']:
+ c=collections.defaultdict(list)
+ for l in open(d/(phase+'.t')):
+  if "_timing" in l:continue
+  x=json.loads(l)
+  if x.get("command_id"):c[x["command_id"]].append(x["stage"])
+ print(phase,len(c),collections.Counter(tuple(sorted(s)) for s in c.values()))
+ sets[phase]={k:sorted(v) for k,v in c.items()}
+print('same',sets['drain']==sets['restart'])
+for f in ['run.log','all.log']:
+ if not (d/f).exists():continue
+ actual={l.split()[1] for l in (d/f).read_text().splitlines() if l.startswith('ACTUAL ')}
+ print(f,'applied',len(actual),'absent',len(actual-set(c)),'missing stage',collections.Counter(tuple(sorted(c[k])) for k in actual))

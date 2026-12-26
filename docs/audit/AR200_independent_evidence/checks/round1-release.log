@@ -1,0 +1,34 @@
+Test structure PASS: 359 test files, canonical functional directories
+[PASS] test-structure
+[PASS] standard-seed
+[PASS] dcems-seed
+[PASS] ruff
+[PASS] ruff-format
+[PASS] mypy
+[PASS] import-linter
+[PASS] test-collection
+FAILED tests/collector/configuration/test_collector_hot_reload_real_protocol.py::test_real_modbus_registers_match_nats_sample_batch
+FAILED tests/collector/configuration/test_collector_hot_reload_real_protocol.py::test_sigterm_drains_admitted_modbus_cycle
+FAILED tests/collector/configuration/test_collector_hot_reload_real_protocol.py::test_sigterm_with_unanswered_native_read
+FAILED tests/core/architecture/test_rpc_boundary.py::test_component_entry_points
+FAILED tests/cross_module/configuration_runtime/test_xmod_tc_002_configuration_reload.py::test_configuration_mutation_activates_only_after_explicit_reload
+FAILED tests/cross_module/configuration_runtime/test_xmod_tc_002_configuration_reload.py::test_restart_required_error_maps_to_restart_outcome
+FAILED tests/cross_module/test_em_simulation_supply.py::test_simulated_wtg_permissions_follow_measured_state
+FAILED tests/cross_module/test_joint_worlds.py::test_ten_unit_worlds[None] - ...
+FAILED tests/cross_module/test_joint_worlds.py::test_ten_unit_worlds[var] - s...
+FAILED tests/cross_module/test_joint_worlds.py::test_ten_unit_worlds[kvar] - ...
+FAILED tests/cross_module/test_sink_pull_config.py::test_history_delivery_uses_bounded_seed_settings
+FAILED tests/industrial_gateway/control/test_control_wiring_supply.py::test_real_release_schema_on_disposable_copy
+FAILED tests/scripts/ci/test_joint_evidence.py::test_em_supply_is_atomic_and_validates_units
+FAILED tests/scripts/ci/test_joint_evidence.py::test_steady_wind_isolated_tracking
+FAILED tests/scripts/ci/test_module_tc_ledger.py::test_module_tc_entrypoints[collector]
+FAILED tests/scripts/ci/test_module_tc_ledger.py::test_module_tc_entrypoints[sink_service]
+FAILED tests/scripts/ci/test_real_int_preflight_unit.py::test_history_preflight_accepts_signed_reliable_owner
+FAILED tests/scripts/ci/test_real_int_preflight_unit.py::test_history_preflight_rejects_false_claims[realtime]
+FAILED tests/scripts/ci/test_real_nats_observer_unit.py::test_fault_window_scans_every_sequence_and_retains_sample_identity
+FAILED tests/sink_service/delivery/test_reliable_window.py::test_existing_durable_preserves_cursor_and_rejects_wrong_discard
+FAILED tests/sink_service/test_realtime_real_link.py::test_supervised_stop_reload_and_diagnose_preserve_delivery_ownership
+FAILED tests/storage_service/ingestion/test_backend_multitable_real.py::test_same_device_timestamp_last_kafka_offset_overwrites_complete_row
+[FAIL] backend-full: {'tests': 3251, 'failures': 21, 'errors': 3, 'skipped': 64, 'blocked': 39}
+[PASS] e2e-matrix-contract: {'tests': 17, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 0}
+GATE RESULT: FAIL

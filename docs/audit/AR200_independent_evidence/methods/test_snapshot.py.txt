@@ -1,0 +1,45 @@
+import asyncio,os,signal,json,time,uuid,statistics
+import pytest
+from types import SimpleNamespace
+from sink_service.infrastructure.worker_process import SinkDataWorker
+from sink_service.infrastructure.recovery_window import save_window
+def prepare(root):
+ marker=root/'test.owner'
+ marker.write_text(json.dumps(dict(service_id='local',phase='active',role='reliable',token=uuid.uuid4().hex,config_hash='local')))
+ return marker
+@pytest.mark.parametrize('boundary',['before','after','before_replace','after_replace'])
+def test_crash(tmp_path,boundary):
+ marker=prepare(tmp_path)
+ path=save_window(marker,[{'seq':1}])
+ for seq in (2,3):
+  pid=os.fork()
+  if not pid:
+   def hit(name):
+    if name==boundary:os.kill(os.getpid(),signal.SIGKILL)
+   original=os.replace
+   def replace(a,b):
+    hit('before_replace');original(a,b);hit('after_replace')
+   os.replace=replace
+   hit('before');save_window(marker,[{'seq':seq}]);hit('after')
+   os._exit(1)
+  _,status=os.waitpid(pid,0)
+  assert os.WTERMSIG(status)==signal.SIGKILL
+  assert json.loads(path.read_text())['records']==[{'seq':seq if boundary.startswith('after') else 1}]
+  assert path.stat().st_mode&0o777==0o600
+@pytest.mark.asyncio
+async def test_multiple(tmp_path,monkeypatch):
+ marker=prepare(tmp_path)
+ worker=object.__new__(SinkDataWorker)
+ worker._reliable={str(i):SimpleNamespace(candidates=lambda i=i:[{'durable':i}]) for i in range(17)}
+ paths=await asyncio.gather(*(worker._snapshot_window(marker) for _ in range(50)))
+ assert len(set(paths))==1
+ payload=paths[0].read_bytes()
+ assert [r['durable'] for r in json.loads(payload)['records']]==list(range(17))
+ timings=[]
+ for i in range(100):
+  t=time.perf_counter();await worker._snapshot_window(marker);timings.append((time.perf_counter()-t)*1000)
+ print('ms median p95 max',statistics.median(timings),sorted(timings)[94],max(timings))
+ def fail(fd):raise OSError(28,'no space')
+ monkeypatch.setattr(os,'fsync',fail)
+ with pytest.raises(OSError):await worker._snapshot_window(marker)
+ assert paths[0].read_bytes()==payload

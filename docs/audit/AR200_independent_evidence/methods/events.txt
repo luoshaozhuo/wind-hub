@@ -1,0 +1,14 @@
+from pathlib import Path
+import json,collections
+import sys
+for scenario,idx in [(sys.argv[1],x) for x in (1,170,310)]:
+ d=Path(__file__).parent/scenario
+ def items(k):
+  return [r for l in (d/f'{idx}-{k}-list.log').read_text().splitlines() for r in json.loads(l).get('items',[])]
+ a=items(1)
+ if not (d/f"{idx}-5-list.log").exists():
+  print(scenario,idx,len(a),"persist",json.loads((d/f"{idx}-2-persist.log").read_text().splitlines()[-1]).get("state"),"no delete");continue
+ print(scenario,idx,len(a),collections.Counter(r['original_verdict'] for r in a),'deleted',len(items(5)))
+ for j in (3,7):
+  b={r['event_id']:r for r in items(j)}
+  print('identity',set(b)==set(r['event_id'] for r in a),'differences',dict(collections.Counter(k for x in a for k in sorted(set(x)|set(b[x['event_id']])) if x.get(k)!=b[x['event_id']].get(k))))

@@ -1,0 +1,15 @@
+.......................                                                  [100%]
+=============================== warnings summary ===============================
+::test_crash[before]
+::test_crash[before]
+::test_crash[after]
+::test_crash[after]
+::test_crash[before_replace]
+::test_crash[before_replace]
+::test_crash[after_replace]
+::test_crash[after_replace]
+  /tmp/ar200/test_snapshot.py:15: DeprecationWarning: This process (pid=2476243) is multi-threaded, use of fork() may lead to deadlocks in the child.
+    pid=os.fork()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+23 passed, 8 warnings in 4.05s

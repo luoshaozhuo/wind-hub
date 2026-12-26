@@ -1,0 +1,29 @@
+Counter({'ACCEPTED': 446, 'EXECUTING': 446, 'COMPLETED': 446, 'FEEDBACK': 446, 'CONNECTING': 4}) cmd 446 fb 446 executed 446 repeated 0 absent_feedback 0 unapplied 0
+Counter({('WTG_ADS_SIM', 'CONFIRMED'): 149, ('WTG_I104_SIM', 'CONFIRMED'): 148, ('WTG_SIM01', 'CONFIRMED'): 146, ('WTG_SIM01', 'SUPERSEDED'): 1, ('WTG_I104_SIM', 'SUPERSEDED'): 1, ('WTG_ADS_SIM', 'SUPERSEDED'): 1})
+within tolerance 443
+unproven supersession []
+auto Counter({('WTG_SIM01', 'active_power', 'CONFIRMED'): 118, ('WTG_ADS_SIM', 'active_power', 'CONFIRMED'): 118, ('WTG_I104_SIM', 'active_power', 'CONFIRMED'): 118, ('WTG_ADS_SIM', 'reactive_power', 'CONFIRMED'): 11, ('WTG_SIM01', 'reactive_power', 'CONFIRMED'): 11, ('WTG_I104_SIM', 'reactive_power', 'CONFIRMED'): 11})
+manual Counter({('WTG_ADS_SIM', 'active_power', 'CONFIRMED'): 4, ('WTG_I104_SIM', 'active_power', 'CONFIRMED'): 3, ('WTG_I104_SIM', 'reactive_power', 'CONFIRMED'): 3, ('WTG_ADS_SIM', 'reactive_power', 'CONFIRMED'): 3, ('WTG_SIM01', 'active_power', 'CONFIRMED'): 2, ('WTG_SIM01', 'reactive_power', 'CONFIRMED'): 2})
+interval(ms) WTG_SIM01 50.845 750000.0
+interval(ms) WTG_SIM01 49.843 750000.0
+interval(ms) WTG_SIM01 100.339 750000.0
+interval(ms) WTG_SIM01 100.688 750000.0
+interval(ms) WTG_SIM01 149.507 750000.0
+interval(ms) WTG_SIM01 150.37 750000.0
+interval(ms) WTG_SIM01 300.433 750000.0
+interval(ms) WTG_I104_SIM 100.095 750000.0
+interval(ms) WTG_I104_SIM 49.969 750000.0
+interval(ms) WTG_I104_SIM 100.121 750000.0
+interval(ms) WTG_I104_SIM 148.527 750000.0
+interval(ms) WTG_I104_SIM 99.127 750000.0
+interval(ms) WTG_I104_SIM 150.249 750000.0
+interval(ms) WTG_I104_SIM 299.891 750000.0
+interval(ms) WTG_ADS_SIM 49.532 750000.0
+interval(ms) WTG_ADS_SIM 99.797 750000.0
+interval(ms) WTG_ADS_SIM 99.592 750000.0
+interval(ms) WTG_ADS_SIM 100.446 750000.0
+interval(ms) WTG_ADS_SIM 150.229 750000.0
+interval(ms) WTG_ADS_SIM 100.383 750000.0
+interval(ms) WTG_ADS_SIM 299.468 750000.0
+fast Counter({('WTG_SIM01', 'active_power', 'CONFIRMED'): 13, ('WTG_I104_SIM', 'active_power', 'CONFIRMED'): 13, ('WTG_ADS_SIM', 'active_power', 'CONFIRMED'): 13, ('WTG_SIM01', 'active_power', 'SUPERSEDED'): 1, ('WTG_I104_SIM', 'active_power', 'SUPERSEDED'): 1, ('WTG_ADS_SIM', 'active_power', 'SUPERSEDED'): 1})
+later Counter()

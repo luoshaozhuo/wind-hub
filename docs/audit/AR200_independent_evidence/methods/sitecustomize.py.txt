@@ -1,0 +1,61 @@
+import os
+if os.environ.get('SERVICE_ID')=='storage-main' and os.environ.get('AR200_DIAG'):
+ import time,functools,inspect,collections,json,atexit
+ from pathlib import Path
+ from storage_service.application import wide_ingestion as wi
+ from storage_service.infrastructure.adapters.outbound.tdengine_backend import TDengineBackend
+ from storage_service.infrastructure.schema_resolver import CurrentStorageResolver
+ from aiokafka import AIOKafkaConsumer
+ root=Path(__file__).parent
+ data=collections.defaultdict(list)
+ now=time.monotonic_ns
+ def wrap(cls,name):
+  func=getattr(cls,name)
+  if inspect.iscoroutinefunction(func):
+   @functools.wraps(func)
+   async def traced(*args,**kwargs):
+    started=now()
+    value=await func(*args,**kwargs)
+    end=now()
+    data[name].append([started,end])
+    if name=='insert_wide_batch':
+     rows=args[2];data['writes'].append([started,end,[[r.sample_time_us,r.device_id] for r in rows]])
+    return value
+  else:
+   @functools.wraps(func)
+   def traced(*args,**kwargs):
+    started=now()
+    value=func(*args,**kwargs)
+    data[name].append([started,now()])
+    return value
+   if isinstance(inspect.getattr_static(cls,name),classmethod):traced=staticmethod(traced)
+  setattr(cls,name,traced)
+ for cls,name in [(wi.OrderedRecord,'decode'),(wi.WideRecord,'from_ordered'),(wi,'bind_wide_row'),(CurrentStorageResolver,'resolve_wide_schema'),(wi.WideIngestionService,'_resolve'),(wi.WideIngestionService,'_flush'),(TDengineBackend,'insert_wide_batch'),(AIOKafkaConsumer,'commit')]:
+  wrap(cls,name)
+ atexit.register(lambda:(root/'stages.json').write_text(json.dumps(data,separators=(',',':'))))
+ import threading
+ def resources():
+  while True:
+   threads=[]
+   for f in Path('/proc/self/task').glob('*/stat'):
+    try:
+     fields=f.read_text().rsplit(')',1)[1].split()
+     threads.append([f.parent.name,int(fields[11])+int(fields[12])])
+    except OSError:pass
+   data['resources'].append([now(),os.sysconf('SC_CLK_TCK'),time.process_time_ns(),int(Path('/proc/self/statm').read_text().split()[1])*os.sysconf('SC_PAGE_SIZE'),threads])
+   time.sleep(2)
+ threading.Thread(target=resources,daemon=True).start()
+ from storage_service.infrastructure.adapters.outbound import wide_stmt2 as stmt
+ original=stmt.bind_wide_row
+ def bind_adapter(*args,**kwargs):
+  started=now()
+  result=original(*args,**kwargs)
+  data['adapter_row_bind'].append([started,now()])
+  return result
+ stmt.bind_wide_row=bind_adapter
+ observe=TDengineBackend._observe_wide_write
+ def observe_write(self,*,rows,devices,stages):
+  for key,seconds in stages.items():
+   data['stmt_'+key].append([0,int(seconds*1e9)])
+  return observe(self,rows=rows,devices=devices,stages=stages)
+ TDengineBackend._observe_wide_write=observe_write

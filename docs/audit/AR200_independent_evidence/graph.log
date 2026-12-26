@@ -1,0 +1,12 @@
+0 CHECK constraint failed: sampling_multiplier BETWEEN 1 AND 2147483647
+-1 CHECK constraint failed: sampling_multiplier BETWEEN 1 AND 2147483647
+1.5 cannot store REAL value in INTEGER column task_delivery.sampling_multiplier
+2147483648 CHECK constraint failed: sampling_multiplier BETWEEN 1 AND 2147483647
+NaN cannot store TEXT value in INTEGER column task_delivery.sampling_multiplier
+1e1 accepted integer
+1 accepted integer
+2 accepted integer
+3 accepted integer
+5 accepted integer
+10 accepted integer
+overlap 设备 WTG_SIM01 重复采集: collector:simulation_all-wtg_sim_physical / other-task

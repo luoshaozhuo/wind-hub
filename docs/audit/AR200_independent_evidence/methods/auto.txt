@@ -1,0 +1,15 @@
+from pathlib import Path
+import csv,collections,statistics
+d=Path(__file__).parent/'A'
+manual=min(int(l.split()[0]) for l in open(d/'control') if ' d1000' in l)
+end=int((d/'BEGIN').read_text())
+counts=collections.Counter()
+for r in csv.DictReader(open(d/'dcphysical.tsv'),delimiter='\t'):
+ t=int(r['G04'])
+ k='pre' if t<end else 'automatic' if t<manual else 'manual_or_later'
+ counts[k,r['axis'],r['device']]+=1
+print(counts)
+for i in range(1,4):
+ import datetime
+ a=[r for r in csv.reader(open(d/f'q{i}'),delimiter='|') if end<=datetime.datetime.fromisoformat(r[0]).replace(tzinfo=datetime.UTC).timestamp()*1e9<manual]
+ print(i,len(a),[(k,collections.Counter(x[k] for x in a).most_common(3)) for k in [1,2,3,6,7,8,9,10,11]])

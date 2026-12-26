@@ -1,0 +1,23 @@
+from pathlib import Path
+import datetime,collections,sys
+d=Path(sys.argv[1]);start=int((d/'BEGIN').read_text())
+ids={};kafka=collections.defaultdict(list);q=collections.Counter()
+for l in open(d/'grab'):
+ if l.startswith('J '):
+  _,seq,b,*_=l.split()
+ elif l.startswith('P '):
+  _,s,dev,stamp,pub,names,quality,n,m=l.split()
+  t=datetime.datetime.fromisoformat(stamp)
+  delta=int(t.timestamp())*1000000000+t.microsecond*1000-start
+  if 0<=delta<600000000000:
+   assert seq==s and b not in ids and len(quality)==len(names.split(','))
+   ids[b]=(dev,stamp);q[dev,len(quality),n,m,tuple(sorted(set(quality)))]+=1
+ elif l.startswith('K '):
+  _,topic,part,off,h,dev,level,batch,stamp,*_=l.split()
+  kafka[batch].append((topic,level,dev,stamp))
+print('source',len(ids),q)
+z=collections.Counter()
+for i,(dev,stamp) in ids.items():
+ x=kafka[i];assert all(a==dev and datetime.datetime.fromisoformat(b)==datetime.datetime.fromisoformat(stamp) for _,_,a,b in x)
+ z[dev,tuple(sorted((a,b) for a,b,_,_ in x))]+=1
+for k,n in sorted(z.items()):print(k,n)

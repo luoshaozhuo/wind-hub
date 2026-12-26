@@ -1,0 +1,1 @@
+Counter({('active_power', 'applied'): 426, ('active_power', 'observed'): 425, ('active_power', 'changed'): 425, ('active_power', 'exact_feedback'): 418, ('reactive_power', 'applied'): 8, ('reactive_power', 'observed'): 8, ('reactive_power', 'exact_feedback'): 8, ('reactive_power', 'changed'): 6})

@@ -1,0 +1,7 @@
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+[BLOCKED] cross-module-test: {'tests': 142, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 47}
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+2 passed, 48 errors in 0.59s
+[BLOCKED] full-chain-e2e: {'tests': 50, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 48}
+[BLOCKED] system-safety: {'tests': 168, 'failures': 0, 'errors': 0, 'skipped': 18, 'blocked': 0}
+GATE RESULT: FAIL

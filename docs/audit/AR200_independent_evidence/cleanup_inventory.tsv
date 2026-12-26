@@ -1,0 +1,750 @@
+路径	线索	行号或文件名	分类	调用及处理	证据
+deploy/build_release.py	schema_version	150	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+deploy/cli.yaml	schema_version	1	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+deploy/configuration.yaml	schema_version	1	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+deploy/env.example	fallback	54	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/CLI_软件设计.md	schema_version	1209	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/CLI_软件设计.md	v2	1518,1630	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/Collector_软件设计.md	v2	1510,1575	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/Collector_软件设计.md	v1	2076,2082,2273,2277,2350,2831	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/Commander_软件设计.md	v1	345,647,655,2312,2360,2387,2391,2466,2480	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/Commander_软件设计.md	v2	1612,1626,1638,1678	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/Commander_软件设计.md	old	2412	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/Configuration_Service_软件设计.md	v1	643,1367,2002,2007,2348,4720	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/Configuration_Service_软件设计.md	v2	931,1031,4429,4767	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/Configuration_Service_软件设计.md	obsolete	1555	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/Configuration_Service_软件设计.md	schema_version	1874,1884,1890,1900,2080,2081,2082,2085,2290,2297,2301,2306	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/Configuration_Service_软件设计.md	compatible	3405	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/Configuration_Service_软件设计.md	old	3416,3419,3535,3580,3581,3582,3583,3584,3586,3587,3588,3599,3601,3604,3607,3612,3615,3620,3623,3627,3747,3803	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/Core_软件设计.md	v1	436,3810	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/Core_软件设计.md	v2	1278,1429,2149	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/Data_Generator_软件设计.md	v2	1467,1530	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/Data_Generator_软件设计.md	v1	2122,2142,2156	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/Deployment_软件设计.md	v2	919	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/EnergyEvaluator_软件设计.md	v2	729,765	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/EnergyManager_软件设计.md	v2	1571,1693,2176,4998	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/Sink_Service_软件设计.md	schema_version	355	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/Sink_Service_软件设计.md	v2	1901,1921,1989	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/Sink_Service_软件设计.md	v1	2418,2435	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/Storage_Service_软件设计.md	v2	862,904	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/Storage_Service_软件设计.md	v1	1545,1546,1569,1571,1572,1573	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/Web_App_页面设计规范.md	v2	222,2220,2221,2222,2223,2224,2225,2226,2227,2228,2229,2230,2231,2232,2233,2234,2706,2707,2709,2712,2733,2740,2741,2742,2746,2747,2799,2800	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/Web_Server_软件设计.md	v2	781,820	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/Web_Server_软件设计.md	schema_version	1131,1133,1137	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/Web_Server_软件设计.md	previous	1231,1270	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/industrial_gateway_软件设计.md	v1	628,794,1747,1895,1945,2019,2038,2125	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/industrial_gateway_软件设计.md	v2	1340,1404	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/wind-hub_总体逻辑架构设计.md	v2	751	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/wind-hub_总体逻辑架构设计.md	schema_version	797	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/wind-hub_系统集成与生产验收测试设计.md	v2	232	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+docs/design/软件设计模板.md	v2	319,1360,1460	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+pyproject.toml	v1	237,276,456	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+scripts/ads_symbol_export/TESTING.txt	fallback	53,56,63,64	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+scripts/ads_symbol_export/ads_export/config.py	schema_version	48,51,52	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+scripts/ads_symbol_export/ads_symbol_export.yaml	schema_version	2	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+scripts/ads_symbol_export/tests/test_ads_testserver.py	fallback	188,413,458,477	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+scripts/ads_symbol_export/tests/test_ads_testserver.py	previous	218,223,466,473,488,495,563,583,607,621,820,850,853,875	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+scripts/ads_symbol_export/tests/test_config.py	schema_version	38,58	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+scripts/ads_symbol_export/tests/test_connection.py	previous	316,321	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+scripts/ads_symbol_export/tests/test_export.py	previous	65,68	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+scripts/ads_symbol_export/tests/test_export.py	fallback	105	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+scripts/ads_symbol_export/tests/test_export.py	old	128,139	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+scripts/ads_symbol_export/tests/test_strategies.py	previous	192,202,515,523	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+scripts/ads_symbol_export/tests/test_strategies.py	fallback	451	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+scripts/check_test_structure.py	legacy	67,91,104,114,136,140,166	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+scripts/check_test_structure.py	obsolete	127,166,167,168	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+scripts/deployment/align_dcems_seed.py	compatible	332	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+scripts/gate_review.py	previous	265,276,278	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+scripts/generate_rpc.py	v2	32	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/cli/configuration_commands.py	schema_version	291,359,373	REQUIRED_SAFETY	应用身份 wind-hub 与发布回执一致性	review.md
+src/cli/deployment_config.py	schema_version	22,24	NEEDS_DESIGN_DECISION	现行启动约束与 YAML 联动，待决策是否共同移除固定值	review.md
+src/cli/main.py	legacy	1	REDUNDANT	注释说明已拒绝旧接口，未发现旧实现调用	review.md
+src/cli/rpc_commands.py	previous	270,274	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/cli/rpc_reflection.py	v1	16,92	REQUIRED_EXTERNAL_STANDARD	gRPC reflection v1 与 v1alpha 协议协商	review.md
+src/collector/application/acquisition.py	old	209,750,753,802,862,869,870,877,886	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/collector/domain/value_objects/plan.py	previous	43,54	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/collector/domain/value_objects/plan.py	old	54,55,56,57	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/collector/infrastructure/adapters/outbound/metrics_publisher.py	schema_version	21,83,83	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/collector/infrastructure/adapters/outbound/metrics_publisher.py	old	178	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/collector/main.py	fallback	118	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/collector/main.py	old	190,191,202,224,225,226,227,228,231,232,233,234,235,236,250,259	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/collector/main.py	previous	205,250	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/commander/application/admission.py	previous	26,28,32	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/commander/application/persistence.py	previous	188,190,197,209,210	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/commander/application/queued_executor.py	previous	150,151,152	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/commander/domain/command.py	previous	93,97,98	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/commander/infrastructure/persistence/event_repository.py	previous	459,460,466,467,469,475,477,479,632,638	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/commander/infrastructure/persistence/event_repository.py	old	575	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/commander/infrastructure/persistence/schema.py	upgrade	58	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/commander/infrastructure/persistence/schema.py	old	68,101,106,107,177,180,181	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/commander/infrastructure/persistence/schema.py	previous	129,135,137,138,142	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/commander/main.py	previous	65,118	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/commander/main.py	old	118,131	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/configuration_service/application/use_cases/changes.py	previous	24,25,26,29	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/configuration_service/domain/services/capability.py	compatible	66	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/configuration_service/infrastructure/adapters/inbound/server.py	legacy	62	REDUNDANT	注释说明已拒绝旧接口，未发现旧实现调用	review.md
+src/configuration_service/infrastructure/adapters/inbound/server.py	old	205	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/configuration_service/infrastructure/adapters/inbound/server.py	schema_version	233,290	REQUIRED_SAFETY	应用身份 wind-hub 与发布回执一致性	review.md
+src/configuration_service/infrastructure/persistence/backup.py	schema_version	120,157,182,242	REQUIRED_SAFETY	应用身份 wind-hub 与发布回执一致性	review.md
+src/configuration_service/infrastructure/persistence/backup.py	previous	185	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/configuration_service/infrastructure/persistence/domain_policy.py	old	406,408,412,419,421	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/configuration_service/infrastructure/persistence/domain_policy.py	previous	408,409,410,414	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/configuration_service/infrastructure/persistence/energy_runtime.py	compatible	141	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/configuration_service/infrastructure/persistence/mutations.py	compatible	193	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/configuration_service/infrastructure/persistence/mutations.py	previous	246,307	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/configuration_service/infrastructure/persistence/sink_ownership.py	previous	100,101	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/configuration_service/infrastructure/persistence/sqlite_repository.py	previous	4	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/configuration_service/infrastructure/persistence/task_revision.py	old	26,88	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/configuration_service/main.py	schema_version	138,140	NEEDS_DESIGN_DECISION	现行启动约束与 YAML 联动，待决策是否共同移除固定值	review.md
+src/contracts/collector_pb2_grpc.py	upgrade	24	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/contracts/commander_pb2_grpc.py	upgrade	24	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/contracts/common_pb2_grpc.py	upgrade	23	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/contracts/configuration.proto	obsolete	186	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/contracts/configuration.proto	schema_version	517,527,533,549	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/contracts/configuration_pb2.py	schema_version	30	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/contracts/configuration_pb2.pyi	schema_version	2111,2115,2122,2129,2142,2147,2156,2161,2173,2176,2182,2186,2251,2254,2260,2265	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/contracts/configuration_pb2_grpc.py	upgrade	24	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/contracts/data_generator_pb2_grpc.py	upgrade	24	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/contracts/energy_evaluator_config_pb2_grpc.py	upgrade	22	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/contracts/energy_evaluator_pb2_grpc.py	upgrade	23	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/contracts/energy_manager_config_pb2_grpc.py	upgrade	22	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/contracts/energy_manager_pb2_grpc.py	upgrade	23	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/contracts/industrial_gateway_pb2_grpc.py	upgrade	24	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/contracts/sink_service_pb2_grpc.py	upgrade	24	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/contracts/storage_service_pb2_grpc.py	upgrade	23	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/core/application/runtime_reload.py	previous	38	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/core/application/runtime_reload.py	old	39,50,57,75,79,80,94,105,111	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/core/configuration/semantic_archive.py	fallback	4	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/core/configuration/shared_snapshot.py	compatible	67	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/core/configuration/typed_domain.py	previous	118,119	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/core/domain/unit.py	compatible	93	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/core/infrastructure/crosscutting/observability.py	previous	680,681,682,684,686,687	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/core/infrastructure/protocol/ads/codec.py	previous	82,85,86,87,89,90	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/core/infrastructure/protocol/ads/codec.py	compatible	169	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/core/infrastructure/protocol/ads/driver.py	old	350	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/core/infrastructure/protocol/iec104/driver.py	old	152,153,154,156	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/core/infrastructure/protocol/iec104/driver.py	previous	364,524,823,824	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/core/infrastructure/protocol/modbus/driver.py	previous	107,109,110,111,115,263,264,265	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/core/infrastructure/protocol/modbus/driver.py	fallback	395	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/core/infrastructure/protocol/modbus/mapping.py	previous	170,173,174,176,180	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/core/infrastructure/runtime_config.py	fallback	3	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/data_generator/application/output_coordinator.py	old	288	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/data_generator/application/physical_engine.py	previous	149,173	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/data_generator/application/runtime.py	previous	236,239,240	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/data_generator/domain/services/ppc.py	previous	77,82,83,84,85,109,130,131	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/data_generator/domain/services/random.py	compatible	90	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/data_generator/domain/services/turbine.py	old	279,281,285,291,299,301	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/data_generator/main.py	old	71,134,147	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/data_generator/main.py	previous	134	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/deployment/application/use_cases/plan.py	migration	51	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/deployment/domain/services/policy.py	old	92,93,96,99,100,101,102,103	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_evaluator/application/use_cases/ingest.py	previous	28,30,75,77	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_evaluator/application/use_cases/lifecycle.py	old	9,18	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_evaluator/application/use_cases/lifecycle.py	previous	18,19	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_evaluator/application/use_cases/replay.py	previous	31,46,48,51,55,56,59,65,71,74	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_evaluator/application/use_cases/tasks.py	previous	75,87	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_evaluator/application/use_cases/tasks.py	old	81,85,86,89,92	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_evaluator/domain/services/response.py	old	120,125,127,129	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_evaluator/domain/services/response.py	previous	166,178,179	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_evaluator/domain/services/statistics.py	previous	97,103,109	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_evaluator/domain/services/tracking.py	previous	64,66,67,68,69,71,72,73,74	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_evaluator/infrastructure/adapters/outbound/history.py	previous	60,100,106	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_evaluator/infrastructure/adapters/outbound/ledger.py	old	318,325,326	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_evaluator/infrastructure/adapters/outbound/ledger.py	previous	436,438,440	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_evaluator/infrastructure/ingestion.py	previous	197,199	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_evaluator/infrastructure/persistence/tasks.py	old	71,76,77,79	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_evaluator/infrastructure/replay.py	old	183,188,189,191	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_evaluator/infrastructure/replay.py	previous	191,192,193	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_evaluator/infrastructure/service.py	old	113,121,144	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/application/services/control_cycle.py	previous	163,164,165,166,167,168,198,199,200,201,202	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/application/services/control_engine.py	previous	128,246,247,311,312,316,319,508	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/application/services/control_engine.py	old	494,495,522	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/application/services/device_state_updater.py	previous	39,40,67,68,72,75	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/application/services/device_state_updater.py	backward	69	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/application/services/mode_signals.py	previous	116,117,120,123,140	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/application/services/mode_signals.py	backward	119	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/application/use_cases/control_cycle.py	previous	103,104	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/application/use_cases/control_cycle.py	old	133,258,259	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/application/use_cases/control_input.py	previous	95,96,97	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/application/use_cases/control_targets.py	old	92	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/bootstrap.py	fallback	62	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/domain/entities/device.py	old	151,152,153,154	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/domain/services/allocation/non_optimizing.py	fallback	35,35	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/domain/services/allocation_planner.py	compatible	140	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/domain/services/control_target.py	old	46,47,48	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/domain/services/control_target.py	compat	134	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/domain/services/filters.py	previous	38,39,41,44,46,71,72,75,77,78	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/domain/services/pfr_target_constraints.py	backward	89	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/domain/services/power_allocation.py	fallback	82,245,321,322,353	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/domain/services/signal_processing/low_pass.py	previous	17,18,25	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/domain/services/signal_processing/rate_limit.py	previous	18,22,23,24,27,28,33,38,39,42,47	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/domain/services/signal_processing/rate_limit.py	backward	29	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/domain/value_objects/device.py	compatible	126	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/infrastructure/adapters/inbound/grpc_service.py	previous	120,121,122,126,127,218,219,220,224,225,267,268,269,271,272	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/infrastructure/adapters/inbound/watch_hub.py	old	58	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/infrastructure/adapters/inbound/watch_hub.py	previous	338	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/infrastructure/adapters/outbound/commander_client.py	previous	605,606,621,626,627,637	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/infrastructure/adapters/outbound/manual.py	old	83,84,89	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/infrastructure/config/runtime_config.py	compatible	508	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/infrastructure/service.py	old	115,117,136,153,165,175	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/infrastructure/service.py	previous	471,472,473	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/infrastructure/trial_store.py	old	274,275,276,334,335,336	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/energy_manager/infrastructure/trials.py	previous	262,264	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/industrial_gateway/application/forwarding.py	previous	133,134,143	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/industrial_gateway/application/runtime.py	previous	153,158,159,161,270,299,325,330,331,341,342	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/industrial_gateway/application/runtime.py	compatible	155	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/industrial_gateway/application/runtime.py	old	266,286,287,288,321,332,336,338,340	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/industrial_gateway/application/simulation.py	previous	121,122,123	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/industrial_gateway/application/variable_leases.py	old	62,159	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/industrial_gateway/application/variable_store.py	previous	82,85,107,111	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/industrial_gateway/application/variable_store.py	compatible	83	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/industrial_gateway/domain/entities/server_lifecycle.py	previous	48	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/industrial_gateway/domain/entities/server_lifecycle.py	old	116	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/industrial_gateway/infrastructure/adapters/inbound/grpc/data_server.py	previous	517	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/industrial_gateway/infrastructure/adapters/inbound/grpc/data_server.py	old	518	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/industrial_gateway/infrastructure/adapters/inbound/grpc/service.py	legacy	1	REDUNDANT	注释说明已拒绝旧接口，未发现旧实现调用	review.md
+src/industrial_gateway/infrastructure/adapters/inbound/modbus/access.py	old	172	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/industrial_gateway/infrastructure/adapters/inbound/modbus/server.py	fallback	45	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/industrial_gateway/infrastructure/runtime_config.py	fallback	85	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/industrial_gateway/infrastructure/runtime_config.py	legacy	109	REDUNDANT	注释说明已拒绝旧接口，未发现旧实现调用	review.md
+src/industrial_gateway/main.py	old	69,81,94	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/industrial_gateway/main.py	previous	81	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/sink_service/application/realtime.py	previous	142,143,145	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/sink_service/application/reliable_engine.py	previous	107,185	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/sink_service/infrastructure/adapters/outbound/kafka_identity.py	v5	23	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/sink_service/infrastructure/adapters/outbound/realtime_adapters.py	old	52,53,54,55,56,889,890,894,902,986	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/sink_service/infrastructure/adapters/outbound/realtime_adapters.py	obsolete	428	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/sink_service/infrastructure/adapters/outbound/realtime_adapters.py	compatible	980	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/sink_service/infrastructure/adapters/outbound/realtime_adapters.py	legacy	984	REQUIRED_EXTERNAL_STANDARD	上游库 API 字段解释	review.md
+src/sink_service/infrastructure/ownership.py	legacy	38,43,123,191,197	REQUIRED_SAFETY	旧围栏存在时禁止无条件接管，保留历史所有权	review.md
+src/sink_service/infrastructure/ownership.py	previous	237	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/sink_service/infrastructure/realtime_runtime.py	migrate	5	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/sink_service/infrastructure/realtime_runtime.py	previous	96,264,265,266	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/sink_service/infrastructure/recovery_window.py	previous	194,196,199	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/sink_service/infrastructure/recovery_window.py	old	202,206,207,212	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/sink_service/infrastructure/reliable_runtime.py	compat	3	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/sink_service/infrastructure/reliable_runtime.py	fallback	3	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/sink_service/infrastructure/reliable_runtime.py	old	296	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/sink_service/infrastructure/reliable_runtime.py	migration	348	REQUIRED_SAFETY	已有 Durable 范围不符拒绝接管	review.md
+src/sink_service/infrastructure/reliable_runtime.py	previous	506	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/sink_service/infrastructure/runtime.py	old	591,592,606,607,613,616,617,647,648,663,677,690	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/sink_service/infrastructure/service.py	obsolete	35	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/sink_service/infrastructure/timing_bridge.py	compatible	51,74	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/sink_service/main.py	old	74,79,106,119	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/sink_service/main.py	previous	92,106	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/storage_service/application/wide_aggregate.py	previous	218,221,225,229,230,238	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/storage_service/application/wide_ingestion.py	fallback	143	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/storage_service/application/wide_query.py	previous	238,244,247	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/storage_service/infrastructure/adapters/inbound/grpc_server.py	legacy	248,573	REDUNDANT	注释说明已拒绝旧接口，未发现旧实现调用	review.md
+src/storage_service/infrastructure/adapters/outbound/control_trace.py	previous	371,375,376,378,382,384	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/storage_service/infrastructure/adapters/outbound/kafka_consumer.py	old	117,563	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/storage_service/infrastructure/adapters/outbound/kafka_consumer.py	previous	125,126,127,143,149,255,264,265,266	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/storage_service/infrastructure/adapters/outbound/kafka_consumer.py	compatible	363	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/storage_service/infrastructure/adapters/outbound/metadata_store.py	migration	213,226,431	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/storage_service/infrastructure/adapters/outbound/metadata_store.py	previous	426,433,442,443,447,492,497,499,581,587,588	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/storage_service/infrastructure/adapters/outbound/metadata_store.py	old	703,707,709	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/storage_service/infrastructure/adapters/outbound/tdengine_backend.py	migration	435	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/storage_service/infrastructure/adapters/outbound/tdengine_backup.py	fallback	124	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/storage_service/infrastructure/adapters/outbound/tdengine_backup.py	schema_version	334,505	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/storage_service/infrastructure/identity_archive.py	migration	3,96,105,112,226	REQUIRED_BUSINESS_HISTORY	离线转存身份，非升级配置	review.md
+src/storage_service/infrastructure/identity_archive.py	migrate	93,94,213,217	REQUIRED_BUSINESS_HISTORY	离线转存身份，非升级配置	review.md
+src/storage_service/infrastructure/instance_recovery_admission.py	old	126,149	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/storage_service/infrastructure/instance_recovery_install.py	old	4,6	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/storage_service/infrastructure/instance_recovery_install.py	backward	123	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/storage_service/infrastructure/instance_recovery_install.py	previous	216,217	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/storage_service/infrastructure/instance_recovery_stage.py	previous	207	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/storage_service/infrastructure/instance_recovery_stage.py	old	305	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/storage_service/infrastructure/schema_resolver.py	fallback	4	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/storage_service/main.py	old	98,122,135	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/storage_service/main.py	previous	122	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/README.md	v1	38	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/README.md	v2	38	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/package-lock.json	v12	4489	REQUIRED_EXTERNAL_STANDARD	依赖锁定	review.md
+src/web_admin/package-lock.json	v8	4961,4989	REQUIRED_EXTERNAL_STANDARD	依赖锁定	review.md
+src/web_admin/public/favicon.svg	v28	4	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/release-baseline/build_default_db.py	schema_version	445	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/release-baseline/build_original_db.py	schema_version	121	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/release-baseline/default_db.manifest.json	schema_version	23	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/release-baseline/original_db.manifest.json	schema_version	2	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/App.vue	legacy	119,124	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/App.vue	previous	185,190	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/api/history.ts	previous	62,68,69,72	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/api/project.ts	schema_version	8	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/api/projectRows.ts	previous	14,47,50,58	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/components/DeviceMetadataManager.vue	compatible	326,330,333,334	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/components/configuration/DeploymentServerInstances.vue	previous	27,37,48,148	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/components/configuration/InfrastructureEditor.vue	old	114,116,117	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/components/devices/DeviceDetailDrawer.vue	fallback	56,58	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/components/overview/ServiceLinkCanvas.vue	previous	44,61,63,70	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/components/overview/ServiceLinkCanvas.vue	old	63,65,66,67	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/components/overview/TopologyLinkEditor.vue	previous	51,53,54	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/components/points/PointMetadataManager.vue	migrate	313,417	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/components/points/PointMetadataManager.vue	compatible	554	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/components/workbench/ConfigDraftEditor.vue	old	267,268,329,337,338,345,354,360,363	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/components/workbench/ConfigDraftEditor.vue	previous	404,434,439,442,465,466	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/components/workbench/EvaluationReplay.vue	old	95,100	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/components/workbench/EvaluationTrace.vue	v2	494	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/components/workbench/GridPlugIcon.vue	v4	4	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/components/workbench/TablePager.vue	previous	4,22	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/components/workbench/TaskFlowMap.vue	compatible	116,197	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/components/workbench/TaskFlowMap.vue	legacy	117,195,196,202,203	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/components/workbench/TaskFlowMap.vue	v116	259	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/components/workbench/TaskFlowMap.vue	v166	260	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/components/workbench/TaskOutputCatalog.vue	compatible	28	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/components/workbench/WorkbenchChart.vue	v1	63	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/components/workbench/WorkbenchChart.vue	previous	137,138,140,155	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/composables/useDeploymentHosts.ts	previous	30,31	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/composables/useTableViewport.ts	previous	14,14,15,29,88,90	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/composables/useTrendPreference.ts	fallback	6,18,33,39	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/composables/useTrendPreference.ts	v1	37	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/domain/composeDeployment.ts	fallback	169,186	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/domain/configCatalog.ts	old	42,44,45,46,48,57,61	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/domain/deviceConnection.ts	fallback	76,78,81,82	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/domain/energyParameterFlow.ts	old	993,997,998,1001,1002	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/domain/exploration.ts	previous	136,139,142,144	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/domain/pointCatalog.ts	backward	22	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/domain/pointCatalog.ts	compat	22	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/domain/pointCatalog.ts	old	73,80,86,102,104,105,106,133	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/domain/serviceLinks.ts	previous	214,215	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/mocks/adminResources.ts	schema_version	106	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/mocks/adminResources.ts	previous	216,231,232,234,281	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/mocks/adminResources.ts	upgrade	260	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/mocks/adminResources.ts	old	305,306,307,312	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/mocks/data.ts	old	640	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/mocks/databaseVersions.ts	old	151	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/mocks/evaluationDemo.ts	v1	69,108	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/mocks/overview.ts	v373	297	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/mocks/overview.ts	v251	317,327	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/mocks/overview.ts	v423	337	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/mocks/overview.ts	previous	511,523,526,548,630,699,702,707,777,779,780	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/mocks/overview.ts	fallback	645,647	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/mocks/policies.ts	old	82,85,92,94,105,138,146,149,151,152	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/mocks/preview.d.ts	v1	16,34,49,66,83,100,119,139,156,171,189,192,209,229,251,269,289,308,325,342,359,376,393,410,425,442,462,484,502,519,541,556,558,574,591,593,596,612,632,647,667,687,707,729,749,767,787,1837,1870,1903,1923,1943,1974,1994,2025,2058,2091,2111,2147,2179,2212,2243,2278,2314,2349,2382,2415,2448,2481,2514,2547,2580,2615,2635,2666,2697,2717,2748,2779,2799,2832,2852,2883,2918,2949,2980,3014,3045,3078,3109,3140,3171,3202,3222	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/mocks/projectImports.ts	schema_version	71	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/native-config/ConfigRelationshipMap.vue	fallback	43,429,433	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/native-config/ConfigRelationshipMap.vue	compat	52,61,62,70,72,154,171	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/native-config/ConfigRelationshipMap.vue	compatible	57,85,98,169,171,187,439,441	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/native-config/ConfigRelationshipMap.vue	old	92,93,99,100,101,102,103,104	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/native-config/NativeConfigFields.vue	v2	79,132	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/native-config/NativeConfigTable.vue	previous	516,517,583,584	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/native-config/NativeConfigTable.vue	v2	1223,1244	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/native-config/PointCatalogPanel.vue	compatible	91	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/native-config/PolicyEditor.vue	old	231,234,235,236,250,257	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/native-config/PolicyEditor.vue	previous	235,238	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/native-config/configDraft.ts	previous	308,310,319,331,332,336,342,346,350,352,366,368,369,392,394,399,403,405,406,408,410,412,420,422,423,424,435,437,441,445,451,453,456	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/native-config/configDraft.ts	old	445,447	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/native-config/configMap.ts	compatible	184,192	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/native-config/configuration.sql	compatible	556	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/native-config/configuration.sql	old	567,570,686,731,732,733,734,735,737,738,739,750,752,755,758,763,766,771,774,778,898,954	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/native-config/database.ts	compatible	552	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/native-config/database.ts	previous	552,758,764,1291,1300,1301,1313	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/native-config/database.ts	old	655,656,657,726,730,971,1093,1094,1096,1274,1281,1292	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/native-config/infrastructure.sql	compatible	39	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/native-config/infrastructure.sql	old	50,53	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/native-config/nativeFarmDatabase.ts	previous	396,399	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/native-config/store.ts	schema_version	83,103	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/native-config/store.ts	previous	95,98,159,160,162,164	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/pages/ConfigPage.vue	previous	58,59	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/pages/DataLineagePreview.vue	old	45,46	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/pages/DataPathConfigurationPage.vue	previous	25,58,90,125,135,136	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/pages/DataPathConfigurationPage.vue	old	41	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/pages/DebugPage.vue	compatible	827	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/pages/DeviceOverviewPage.vue	previous	37	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/pages/EvaluationPage.vue	v2	417	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/pages/LogsPage.vue	previous	5,44	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/pages/ProjectSettingsPage.vue	fallback	49,50	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/pages/ProjectSettingsPage.vue	previous	79,84,88	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/pages/ProjectSettingsPage.vue	schema_version	184	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/stores/accountPreview.ts	fallback	109	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/stores/auditPreview.ts	upgrade	68,85	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/stores/auditPreview.ts	fallback	100	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/stores/config.ts	fallback	100,101,103,104	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/stores/config.ts	previous	376,378	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/stores/config.ts	old	378,390,391,392,395,396,397,398	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/styles/components.css	v2	419,422,424,428,435,452,474,479,480,482,486,487	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/src/utils/chartTheme.ts	fallback	16,18	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/tests/chartTheme.spec.ts	fallback	82,105	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/tests/configDraft.spec.ts	old	139,143,148,150,160,170,172,206,218	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/tests/configDraft.spec.ts	v160	247,252	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/tests/configDraft.spec.ts	v161	299	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/tests/configRelationshipMap.spec.ts	compat	151	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/tests/configRelationshipMap.spec.ts	compatible	157,176,180	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/tests/configRelationshipMap.spec.ts	previous	396,426,438,441	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/tests/dataAudit.spec.ts	old	7	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/tests/energyTelemetry.spec.ts	old	103	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/tests/historyResource.spec.ts	old	43	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/tests/monitorCommands.spec.ts	old	52	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/tests/monitorResources.spec.ts	v1	12,19,36	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/tests/monitorResources.spec.ts	v2	34	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/tests/nativeConfig.spec.ts	previous	109	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/tests/nativeConfig.spec.ts	legacy	200,201,202,203,204	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/tests/overview.spec.ts	old	93,95,96,97	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/tests/parameterDraft.spec.ts	v1	19,21	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/tests/pointCatalogViews.spec.ts	compatible	7	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/tests/pointCatalogViews.spec.ts	legacy	27,63	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/tests/projectConfig.spec.ts	previous	50,59	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/tests/projectImport.spec.ts	old	24,45	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/tests/publication.spec.ts	old	54	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/tests/serviceLinks.spec.ts	compatible	51	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/tests/serviceLinks.spec.ts	legacy	74	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/tests/tableViewport.spec.ts	previous	2,18,19	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/tests/tableViewport.spec.ts	old	17	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/tests/taskRuntime.spec.ts	old	76	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/tests/turbineMultiAxisTrend.spec.ts	compatible	10	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/tests/workspaces.spec.ts	old	26,57	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_admin/vite.config.ts	legacy	39	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_server/application/use_cases/access.py	old	36,37,44	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_server/infrastructure/adapters/inbound/deployment.py	previous	78,79,81	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_server/infrastructure/adapters/inbound/identity.py	old	219,225,228	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_server/infrastructure/adapters/inbound/policies.py	old	97,105	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_server/infrastructure/adapters/inbound/project.py	schema_version	42,274	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_server/infrastructure/adapters/inbound/project.py	old	266,276,277,278	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_server/infrastructure/adapters/inbound/publication.py	old	124,125,126	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_server/infrastructure/adapters/outbound/observations.py	previous	196,206,218	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_server/infrastructure/adapters/outbound/publication.py	schema_version	17,42,49,60	REQUIRED_SAFETY	应用身份 wind-hub 与发布回执一致性	review.md
+src/web_server/infrastructure/persistence/alarms.py	previous	28,33,35,36,39,129,140,144,146,147,148	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_server/infrastructure/persistence/management.sql	previous	19	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_server/infrastructure/persistence/monitoring.py	old	30,32,33	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_server/infrastructure/persistence/monitoring.py	previous	105,111	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_server/infrastructure/persistence/operations.py	old	55,56,57,67,68	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_server/infrastructure/persistence/replicate.py	old	87,89,93,103,126,130	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/web_server/infrastructure/persistence/store.py	previous	42,45,49,54,70,83,86	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/cli/deployment/test_b8_deployment_preflight.py	schema_version	60,130	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/cli/deployment/test_current_cli_contract.py	schema_version	73,99,169,267,309,354,426	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/cli/deployment/test_current_cli_contract.py	legacy	91	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/cli/deployment/test_rpc_commands.py	v1	268	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/cli/deployment/test_shared_deployment_service.py	schema_version	44	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/cli/deployment/test_shared_deployment_service.py	old	415	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/cli/deployment/test_shared_deployment_service.py	legacy	434	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/collector/acquisition/test_acquisition_runtime.py	old	618,835,998,999	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/collector/acquisition/test_acquisition_runtime.py	v1	1025	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/collector/acquisition/test_switch_task_state.py	old	6,207,219,222,230,232,238,240,360,364,368,379,381,382,393,394,395,396,397	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/collector/acquisition/test_switch_task_state.py	previous	250	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/collector/configuration/test_collector_hot_reload_real_protocol.py	old	130,173,177,192,207	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/collector/configuration/test_collector_hot_reload_real_protocol.py	previous	300,303	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/collector/configuration/test_static_signature.py	migrate	109	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/collector/configuration/test_static_signature.py	old	109	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/collector/configuration/test_wide_row_limits.py	v2	3	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/collector/conftest.py	v2	3	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/collector/performance/test_batch_throughput.py	v4	1	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/collector/publishing/test_batch_builder_wide.py	v4	1	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/collector/publishing/test_metrics_nats_real_link.py	schema_version	111	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/collector/publishing/test_publisher.py	v2	1	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/collector/publishing/test_publisher.py	v4	266	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/collector/publishing/test_publisher_hot_reload.py	old	6,88,103	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/commander/admission/test_ads_control_authorization.py	old	107,109,110,112,113,126,141,142	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/commander/admission/test_operation.py	v1	40,117,123,126	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/commander/admission/test_operation.py	old	182,190	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/commander/admission/test_request_idempotency_real_sqlite.py	v1	1	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/commander/audit/test_event_repository.py	v1	122,182,414	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/commander/audit/test_event_repository.py	old	286,287,288,291,309,311,314	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/commander/audit/test_recovery_repository.py	upgrade	18,19,35,37,38,42	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/commander/audit/test_recovery_repository.py	legacy	104	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/commander/audit/test_recovery_repository.py	schema_version	108	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/commander/audit/test_sqlite_writer_concurrency.py	v1	165,347,928,963,1030	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/commander/conftest.py	v1	8	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/commander/execution/test_cli_receipt.py	v1	103	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/commander/execution/test_gateway_simulation_session.py	old	451,452,454,456,458,460,465,466,505,533,536,584,585,589,597,605,610,611,614,615,616	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/commander/execution/test_gateway_simulation_session.py	legacy	544,548	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/commander/execution/test_protocol_process.py	v1	517	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/commander/execution/test_queued_executor.py	v1	368	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/commander/execution/test_unknown_settlement.py	old	52,93,94	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/commander/reliability/test_request_recovery_real_sqlite.py	v1	1,45,59,71	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/commander/routing/test_command_state.py	previous	47,68,70,80,95,97,115,127	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/commander/routing/test_command_state.py	v1	89	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/configuration_service/resources/test_b8_ownership_and_restore_safety.py	migrate	32,111,136,171,210,230,265,287,303	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/configuration_service/resources/test_b8_ownership_and_restore_safety.py	old	301	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/configuration_service/resources/test_current_sqlite_grpc.py	schema_version	153,195,211,214	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/configuration_service/resources/test_current_sqlite_grpc.py	v1	521,831	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/configuration_service/resources/test_restore_concurrency.py	v2	3	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/configuration_service/resources/test_restore_concurrency.py	old	64,107,134,139,140,150,158,174,175,184,196	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/configuration_service/runtime_config/test_energy_manager_assembly.py	legacy	636	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/configuration_service/runtime_config/test_snapshot_consistency.py	previous	80,81,82	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/configuration_service/schema/test_current_seed_initialization.py	legacy	89,91,92,93,97,100,103,104	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/configuration_service/schema/test_current_seed_initialization.py	migration	89	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/contracts/__init__.py	v1	1	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/contracts/test_d10_matrix_contract.py	schema_version	39	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/contracts/test_dcems_vendor_contract.py	legacy	1	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/contracts/test_dcems_vendor_contract.py	old	50	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/contracts/test_field_numbers_and_packages.py	v1	101	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/contracts/test_full_chain_deployment_contract.py	v1	47	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/contracts/test_generation.py	v2	60	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/contracts/test_kafka_wire_codec_performance.py	v3	94,95,110	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/contracts/test_message_semantics.py	v1	3,167,399	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/contracts/test_message_semantics.py	compatible	105	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/contracts/test_message_semantics.py	schema_version	171,177,186,192	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/contracts/test_scalar_codec.py	v1	50	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/contracts/test_server_responsibilities.py	v1	19	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/contracts/test_server_responsibilities.py	schema_version	81	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/contracts/test_service_matrix.py	v1	490	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/contracts/test_service_matrix.py	v2	511	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/contracts/test_sink_wire_contract.py	old	167	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/contracts/test_sink_wire_contract.py	schema_version	173	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/contracts/test_six_module_common_rpc.py	old	244,257	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/contracts/test_six_module_common_rpc.py	previous	244,850,860,861,864	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/contracts/test_web_preferences.py	v1	1	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/contracts/test_wide_rpc_binding_consistency.py	v2	1,81	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/core/architecture/test_core_layers.py	legacy	35	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/core/architecture/test_crosscutting_boundary.py	v1	1,69	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/core/architecture/test_crosscutting_boundary.py	old	34,48,86,90,90	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/core/architecture/test_crosscutting_boundary.py	obsolete	74,93	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/core/architecture/test_new_packages_isolation.py	legacy	39,43,44,45	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/core/architecture/test_rpc_boundary.py	legacy	87,140,145	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/core/configuration/test_runtime_hash.py	fallback	46	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/core/diagnostic/test_network.py	v1	157	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/core/diagnostic/test_protocol_diag.py	v1	9	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/core/lifecycle/test_diagnostic_result.py	compatible	28	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/core/lifecycle/test_executor.py	old	38	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/core/lifecycle/test_log_setup.py	old	114,116,126	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/core/lifecycle/test_runtime_reload.py	old	35,40,45,49,50,62,67,71,73,77,78,95,99,104,111,116,131,132,135,140,144,145,146	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/core/lifecycle/test_runtime_reload.py	previous	131	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/core/lifecycle/test_watchdog.py	v1	293	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/core/performance/read_pipeline_benchmark.py	compat	60	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/core/protocol/ads/test_codec.py	compatible	213,215	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/core/protocol/ads/test_subscription.py	v1	1,3	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/core/protocol/ads/test_subscription.py	old	259,263	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/core/protocol/iec104/test_fault_injection.py	old	29,32,33,37	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/core/protocol/iec104/test_functional.py	old	201,205,213,232,236,243	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/core/protocol/modbus/test_functional.py	fallback	281	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/core/protocol/modbus/test_strict_server_fallback.py	fallback	0,430	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/core/protocol/modbus/test_strict_server_fallback.py	previous	412	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/cross_module/configuration_runtime/test_xmod_tc_002_configuration_reload.py	old	117,133,268	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/cross_module/prepare_control_wiring.py	previous	344,347,369,662	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/cross_module/test_cli_configuration_lifecycle.py	old	103,134,149,161,167,168	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/cross_module/test_functional_worlds.py	old	536,542,547,577,613,812,814,818,866	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/cross_module/test_joint_worlds.py	previous	107,112,122	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/cross_module/test_ordered_acquisition.py	old	233	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/cross_module/test_sink_gateway_leases.py	previous	172,179,189,266	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/cross_module/test_xmod_fault_recovery_real.py	previous	62	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/data_generator/models/test_grid.py	previous	101,104,105	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/data_generator/models/test_ppc.py	previous	80,81,83,86,88,89,100,103,108,109,112,119,122,132,135,139,141,144,156,158,169,172,187,189,194,196,197,200,205	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/data_generator/models/test_random_distributions.py	compatible	151	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/data_generator/models/test_turbine.py	previous	124,128,129,130	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/data_generator/scenarios/test_generation_target_ownership.py	previous	221,224,225	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/data_generator/scenarios/test_proto_descriptor.py	v1	170	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/e2e/attest_manifest.py	schema_version	87,89,198	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/e2e/conftest.py	schema_version	175	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/e2e/manifest.example.json	schema_version	86	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/e2e/test_control_matrix.py	previous	477,480,504,506,553	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/e2e/test_control_safety.py	obsolete	251	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/e2e/test_runtime_reload.py	old	159,172,289	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/e2e/test_runtime_reload.py	previous	159,321	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/e2e/test_soak.py	previous	121,125,129	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/e2e/test_three_exit.py	previous	252,253	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/energy_evaluator/test_history.py	old	123,124,168,171,193,202,207,286,316	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/energy_evaluator/test_history.py	v1	266	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/energy_evaluator/test_ingest.py	v1	24	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/energy_evaluator/test_ingest.py	compat	308	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/energy_evaluator/test_ledger.py	v1	35	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/energy_evaluator/test_ledger.py	old	64,73,78,85,94,102	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/energy_evaluator/test_queries.py	v1	27	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/energy_evaluator/test_service.py	v1	100,116,304	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/energy_evaluator/test_service.py	v2	109,215,304	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/energy_evaluator/test_service.py	old	251,252,266,298	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/energy_manager/test_allocation_algorithms.py	fallback	237,403	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/energy_manager/test_domain_control.py	compat	52	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/energy_manager/test_domain_control.py	fallback	178,192	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/energy_manager/test_runtime_service.py	previous	890,891	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/energy_manager/test_runtime_service.py	old	1235,1243,1513,1514,1523,1525,1537	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/energy_manager/test_signal_pipeline.py	backward	67	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/energy_manager/test_trial_store.py	old	52	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/fixtures/configs/example_ads/device_models.yaml	v1	8	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/fixtures/configs/example_ads/points.yaml	v1	2,21,22	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/fixtures/configs/example_ads/system.yaml	old	7	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/fixtures/configs/example_iec104/device_models.yaml	v1	8	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/fixtures/configs/example_iec104/points.yaml	v1	2	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/fixtures/configs/example_iec104/system.yaml	old	7	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/fixtures/configs/example_modbus/device_models.yaml	v1	8	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/fixtures/configs/example_modbus/points.yaml	v1	2	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/fixtures/configs/example_modbus/system.yaml	old	7	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/fixtures/physical_models/instances/scenarios_sim.yaml	schema_version	3,6	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/fixtures/physical_models/templates/device_models/device_model_bess_sim_physical.yaml	schema_version	3	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/fixtures/physical_models/templates/device_models/device_model_grid_sim_physical.yaml	schema_version	3	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/fixtures/physical_models/templates/device_models/device_model_plant_controller_sim_physical.yaml	schema_version	3	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/fixtures/physical_models/templates/device_models/device_model_pv_sim_physical.yaml	schema_version	3	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/fixtures/physical_models/templates/device_models/device_model_wtg_sim_physical.yaml	schema_version	3	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/fixtures/physical_models/templates/point_tables/point_table_modbus_bess_sim.yaml	schema_version	6	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/fixtures/physical_models/templates/point_tables/point_table_modbus_grid_sim.yaml	schema_version	6	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/fixtures/physical_models/templates/point_tables/point_table_modbus_plant_controller_sim.yaml	schema_version	6	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/fixtures/physical_models/templates/point_tables/point_table_modbus_pv_sim.yaml	schema_version	6	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/fixtures/physical_models/templates/point_tables/point_table_modbus_wtg_sim.yaml	schema_version	6	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/fixtures/physical_models/templates/units_standard.yaml	schema_version	5	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/fixtures/servers/iec104_control_server.py	previous	110	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/industrial_gateway/control/test_control_wiring_supply.py	old	562,577	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/industrial_gateway/control/test_simulation_controller.py	old	340	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/industrial_gateway/control/test_token_security_schema.py	v1	134,142	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/industrial_gateway/lifecycle/test_reload_diagnostics.py	previous	153,162,177	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/industrial_gateway/modbus/test_modbus_server_interop.py	old	358,364,373	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/industrial_gateway/variables/test_forwarder.py	v1	4	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/industrial_gateway/variables/test_variable_leases.py	v1	1	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/industrial_gateway/variables/test_variable_leases.py	old	80,151,160,161,164	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/industrial_gateway/variables/test_variable_store.py	v1	1,3	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/industrial_gateway/variables/test_variable_store.py	compatible	119	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/industrial_gateway/variables/test_variable_store.py	old	120,125,126,130,137	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/scripts/ci/test_ci_gate_merge.py	old	203	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/scripts/ci/test_ci_gate_module_system.py	old	545,547	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/scripts/ci/test_d12_manifest_attestation.py	schema_version	33,122	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/scripts/ci/test_git_safety_hook.py	v1	45	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/scripts/ci/test_joint_evidence.py	old	296,297,302	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/scripts/ci/test_joint_evidence.py	legacy	323	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/scripts/ci/test_joint_evidence.py	previous	482,487,518	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/scripts/ci/test_module_tc_ledger.py	old	124,185,366,442	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/scripts/ci/test_module_tc_ledger.py	legacy	143,394	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/scripts/ci/test_module_tc_ledger.py	migration	143	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/scripts/ci/test_module_tc_ledger.py	compat	571	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/scripts/ci/test_module_tc_ledger.py	v1	660	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/scripts/ci/test_tc_nodeid_ledger.py	v1	1	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/scripts/ci/test_tc_nodeid_ledger.py	previous	50,119	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/scripts/ci/test_test_structure.py	legacy	37,41,48	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/scripts/ci/test_test_structure_contracts.py	old	28	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/scripts/deployment/test_deployment_scripts.py	compatible	253	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/scripts/deployment/test_image_entrypoint.py	obsolete	45	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/sink_service/delivery/test_jetstream_dlq_real.py	old	62	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/sink_service/delivery/test_output_policy.py	old	118,119,438	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/sink_service/delivery/test_output_policy.py	previous	175	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/sink_service/delivery/test_realtime_outlet_faults.py	v1	275,283,359	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/sink_service/delivery/test_realtime_outlet_faults.py	v2	359,363	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/sink_service/delivery/test_reliable_window.py	old	136,147,235,311,373,376,404,747,748,755	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/sink_service/delivery/test_reliable_window.py	previous	726	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/sink_service/kafka/test_kafka_attempt_counters.py	v1	1,3	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/sink_service/kafka/test_kafka_wire_b3_bytes.py	v4	123	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/sink_service/kafka/test_kafka_wire_parity.py	schema_version	187	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/sink_service/modbus/modbus_dto.py	v1	80	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/sink_service/modbus/test_modbus_output.py	old	130,131,132,133	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/sink_service/modbus/test_modbus_target_wiring.py	v1	161	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/sink_service/redis/test_redis_ttl.py	old	234	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/sink_service/test_fence_operator_recovery.py	old	114	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/sink_service/test_fence_operator_recovery.py	legacy	530	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/sink_service/test_owner_marker_matrix.py	legacy	357,364,366,369,370	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/sink_service/test_owner_marker_matrix.py	old	395,396,398,402	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/sink_service/test_realtime_real_link.py	previous	297,298,321	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/sink_service/test_realtime_real_link.py	old	298,323	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/sink_service/test_service_status_diagnostics.py	v2	3	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/sink_service/test_shutdown_reconciliation.py	old	19,21,40,58,156,158,197,210	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/ingestion/test_backend_multitable_real.py	previous	155,156	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/ingestion/test_history_boundaries.py	v2	1	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/ingestion/test_history_boundaries.py	legacy	83	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/ingestion/test_history_boundaries.py	compat	112	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/ingestion/test_kafka_real.py	old	163	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/ingestion/test_record_identity_fence.py	migration	172	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/ingestion/test_semantic_refresh.py	previous	120,121	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/ingestion/test_semantic_refresh.py	old	289,302,335,345,356,357,379,381,383,387,388,390,395	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/ingestion/test_tdengine_wide_probe.py	v1	93,96,102,193,235,316,351,371,619,785,852,968,1027,1062,1108	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/ingestion/test_tdengine_wide_probe.py	previous	166	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/ingestion/test_tdengine_wide_probe.py	compatible	606,610,611,626,1017,1021,1022,1040	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/ingestion/test_tdengine_wide_probe.py	legacy	885	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/ingestion/test_wide_ingestion.py	v2	24,427,470	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/ingestion/test_wide_ingestion.py	previous	109,110	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/lifecycle/test_identity_archive_migration.py	migration	0,108,131,147,316,332,541,600,612,628,629	REQUIRED_BUSINESS_HISTORY	离线转存身份，非升级配置	review.md
+tests/storage_service/lifecycle/test_identity_archive_migration.py	migrate	37,115,137,157,195,203,242,246,267,268,319,337,366,570,611	REQUIRED_BUSINESS_HISTORY	离线转存身份，非升级配置	review.md
+tests/storage_service/lifecycle/test_identity_archive_migration.py	v3	86,90,91	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/lifecycle/test_identity_archive_migration.py	legacy	520,523,525	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/lifecycle/test_instance_recovery_admission.py	old	615,626,627,632	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/lifecycle/test_instance_recovery_preflight.py	v1	70	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/lifecycle/test_instance_recovery_preflight.py	schema_version	214	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/lifecycle/test_instance_recovery_stage_real.py	migrate	51,373,374	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/lifecycle/test_instance_recovery_stage_real.py	old	1055,1058,1063	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/lifecycle/test_offline_recovery_chain_real.py	migrate	56,729	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/lifecycle/test_offline_recovery_chain_real.py	old	589,590,591,598,600,622,634,637,640,655,659,729,733,751,797,1298,1306,1307,1308,1312,1314,1334,1377,1402	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/lifecycle/test_recovery_manifest_hardening.py	schema_version	74	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/lifecycle/test_recovery_manifest_hardening.py	legacy	146	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/lifecycle/test_reload_restart_decision.py	old	22	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/queries/test_wide_query_service.py	schema_version	66	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/queries/test_wide_query_service.py	v1	109	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/queries/test_wide_rpc_contract.py	v1	33,40,60	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/replay/test_kafka_retry.py	old	354,368,381,384,410,421,831,1310,1315,1323	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/replay/test_kafka_retry.py	compatible	528	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/replay/test_partition_offsets.py	old	36,37,38,42,44,46,50	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/storage_service/schema/test_semantic_repin.py	old	37,38,40,41,43,47,48,50,55,60,65	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/support/functional_clock.py	previous	105,115,116,135	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/support/functional_preflight.py	compatible	83	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/support/functional_review.py	previous	180,205	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+tests/support/prepare_control_e2e_supply.py	old	110	NEEDS_DESIGN_DECISION	只作检索定位，未逐处证明语义，保留	review.md
+src/configuration_service/infrastructure/persistence/mutations.py	compiled,graph	82,143,191	CONFIRMED_COMPATIBILITY	已删除旧分组查询、投递模式分支，绑定现行成员和来源任务	d3ef9e8f1 checks/obsolete.red
+tests/storage_service/ingestion/test_storage_capacity_publisher.py	JSON	180	CONFIRMED_OBSOLETE	旧发布器仍构造历史信封，改由独立有序记录编码器生成	567ee0d94 checks/publisher.red
+tests/configuration_service/resources/test_sink_gateway_task_identity.py	group	30	INCONSISTENT_CALLER	内存简化结构掩盖旧查询，替换为原生隔离库	8c5c53a8a checks/guards.fixture
+src/core/infrastructure/protocol/iec104/session.py	mypy	83	UNREACHABLE	类型分析告警，异步复查和边界防御保留	checks/extended.log
+src/core/application/watchdog.py	mypy	246	UNREACHABLE	类型分析告警，异步复查和边界防御保留	checks/extended.log
+src/energy_manager/infrastructure/adapters/inbound/watch_hub.py	mypy	271	UNREACHABLE	类型分析告警，异步复查和边界防御保留	checks/extended.log
+src/core/infrastructure/crosscutting/client_correlation.py	mypy	61	UNREACHABLE	类型分析告警，异步复查和边界防御保留	checks/extended.log
+src/commander/application/queued_executor.py	mypy	183	UNREACHABLE	类型分析告警，异步复查和边界防御保留	checks/extended.log
+src/core/infrastructure/timing_stream.py	mypy	260	UNREACHABLE	类型分析告警，异步复查和边界防御保留	checks/extended.log
+src/core/infrastructure/timing_stream.py	mypy	287	UNREACHABLE	类型分析告警，异步复查和边界防御保留	checks/extended.log
+src/energy_evaluator/infrastructure/adapters/inbound/kafka.py	mypy	116	UNREACHABLE	类型分析告警，异步复查和边界防御保留	checks/extended.log
+src/energy_evaluator/infrastructure/adapters/inbound/kafka.py	mypy	145	UNREACHABLE	类型分析告警，异步复查和边界防御保留	checks/extended.log
+src/storage_service/infrastructure/adapters/inbound/grpc_server.py	mypy	469	UNREACHABLE	类型分析告警，异步复查和边界防御保留	checks/extended.log
+src/storage_service/infrastructure/adapters/inbound/grpc_server.py	mypy	498	UNREACHABLE	类型分析告警，异步复查和边界防御保留	checks/extended.log
+src/sink_service/infrastructure/adapters/outbound/realtime_adapters.py	mypy	226	UNREACHABLE	类型分析告警，异步复查和边界防御保留	checks/extended.log
+src/industrial_gateway/infrastructure/adapters/inbound/modbus/server.py	mypy	162	UNREACHABLE	类型分析告警，异步复查和边界防御保留	checks/extended.log
+src/sink_service/infrastructure/runtime.py	mypy	429	UNREACHABLE	类型分析告警，异步复查和边界防御保留	checks/extended.log
+src/web_admin/src/api/audit.ts	diff	-	FIXED	style(web): 统一现行配置与任务页面及测试的格式	ba4bde396f14dfff7399ab9e6a71a98d33080728 runs.tsv
+src/web_admin/src/api/devices.ts	diff	-	FIXED	style(web): 统一现行配置与任务页面及测试的格式	ba4bde396f14dfff7399ab9e6a71a98d33080728 runs.tsv
+src/web_admin/src/api/monitoring.ts	diff	-	FIXED	style(web): 统一现行配置与任务页面及测试的格式	ba4bde396f14dfff7399ab9e6a71a98d33080728 runs.tsv
+src/web_admin/src/api/tasks.ts	diff	-	FIXED	style(web): 统一现行配置与任务页面及测试的格式	ba4bde396f14dfff7399ab9e6a71a98d33080728 runs.tsv
+src/web_admin/src/components/overview/ComposeDeploymentGrid.vue	diff	-	FIXED	style(web): 统一现行配置与任务页面及测试的格式	ba4bde396f14dfff7399ab9e6a71a98d33080728 runs.tsv
+src/web_admin/src/components/workbench/TaskFlowMap.vue	diff	-	FIXED	style(web): 统一现行配置与任务页面及测试的格式	ba4bde396f14dfff7399ab9e6a71a98d33080728 runs.tsv
+src/web_admin/src/domain/linkViewLayout.ts	diff	-	FIXED	style(web): 统一现行配置与任务页面及测试的格式	ba4bde396f14dfff7399ab9e6a71a98d33080728 runs.tsv
+src/web_admin/src/mocks/configBackupFixture.ts	diff	-	FIXED	style(web): 统一现行配置与任务页面及测试的格式	ba4bde396f14dfff7399ab9e6a71a98d33080728 runs.tsv
+src/web_admin/src/mocks/projectDatabase.ts	diff	-	FIXED	style(web): 统一现行配置与任务页面及测试的格式	ba4bde396f14dfff7399ab9e6a71a98d33080728 runs.tsv
+src/web_admin/src/mocks/taskRuntime.ts	diff	-	FIXED	style(web): 统一现行配置与任务页面及测试的格式	ba4bde396f14dfff7399ab9e6a71a98d33080728 runs.tsv
+src/web_admin/src/native-config/ConfigRelationshipMap.vue	diff	-	FIXED	style(web): 统一现行配置与任务页面及测试的格式	ba4bde396f14dfff7399ab9e6a71a98d33080728 runs.tsv
+src/web_admin/src/native-config/NativeConfigTable.vue	diff	-	FIXED	style(web): 统一现行配置与任务页面及测试的格式	ba4bde396f14dfff7399ab9e6a71a98d33080728 runs.tsv
+src/web_admin/src/native-config/PolicyEditor.vue	diff	-	FIXED	style(web): 统一现行配置与任务页面及测试的格式	ba4bde396f14dfff7399ab9e6a71a98d33080728 runs.tsv
+src/web_admin/src/native-config/configDraft.ts	diff	-	FIXED	style(web): 统一现行配置与任务页面及测试的格式	ba4bde396f14dfff7399ab9e6a71a98d33080728 runs.tsv
+src/web_admin/src/native-config/database.ts	diff	-	FIXED	style(web): 统一现行配置与任务页面及测试的格式	ba4bde396f14dfff7399ab9e6a71a98d33080728 runs.tsv
+src/web_admin/src/native-config/evaluationOptions.ts	diff	-	FIXED	style(web): 统一现行配置与任务页面及测试的格式	ba4bde396f14dfff7399ab9e6a71a98d33080728 runs.tsv
+src/web_admin/src/pages/ProjectSettingsPage.vue	diff	-	FIXED	style(web): 统一现行配置与任务页面及测试的格式	ba4bde396f14dfff7399ab9e6a71a98d33080728 runs.tsv
+src/web_admin/tests/composeLifecycle.spec.ts	diff	-	FIXED	style(web): 统一现行配置与任务页面及测试的格式	ba4bde396f14dfff7399ab9e6a71a98d33080728 runs.tsv
+src/web_admin/tests/configRelationshipMap.spec.ts	diff	-	FIXED	style(web): 统一现行配置与任务页面及测试的格式	ba4bde396f14dfff7399ab9e6a71a98d33080728 runs.tsv
+src/web_admin/tests/databaseVersions.spec.ts	diff	-	FIXED	style(web): 统一现行配置与任务页面及测试的格式	ba4bde396f14dfff7399ab9e6a71a98d33080728 runs.tsv
+src/web_admin/tests/deploymentPlan.spec.ts	diff	-	FIXED	style(web): 统一现行配置与任务页面及测试的格式	ba4bde396f14dfff7399ab9e6a71a98d33080728 runs.tsv
+src/web_admin/tests/nativeConfig.spec.ts	diff	-	FIXED	style(web): 统一现行配置与任务页面及测试的格式	ba4bde396f14dfff7399ab9e6a71a98d33080728 runs.tsv
+src/web_admin/tests/policies.spec.ts	diff	-	FIXED	style(web): 统一现行配置与任务页面及测试的格式	ba4bde396f14dfff7399ab9e6a71a98d33080728 runs.tsv
+src/web_admin/tests/releaseOriginal.spec.ts	diff	-	FIXED	style(web): 统一现行配置与任务页面及测试的格式	ba4bde396f14dfff7399ab9e6a71a98d33080728 runs.tsv
+src/web_admin/tests/taskRuntime.spec.ts	diff	-	FIXED	style(web): 统一现行配置与任务页面及测试的格式	ba4bde396f14dfff7399ab9e6a71a98d33080728 runs.tsv
+src/collector/infrastructure/runtime_config.py	diff	-	FIXED	fix(configuration): 停采时按服务和型号保留唯一设备停止计划	950071e9b743a225c0d074b41e45212799eb8078 runs.tsv
+src/configuration_service/infrastructure/persistence/sqlite_repository.py	diff	-	FIXED	fix(configuration): 停采时按服务和型号保留唯一设备停止计划	950071e9b743a225c0d074b41e45212799eb8078 runs.tsv
+tests/cli/deployment/test_b8_deployment_preflight.py	diff	-	FIXED	test(integration): 按型号发布隔离任务并校验停采重载和协议分发	bed3dffc51bcaa399af8bfc4606038f07c5c367d runs.tsv
+tests/cross_module/configuration_runtime/test_xmod_tc_002_configuration_reload.py	diff	-	FIXED	test(integration): 按型号发布隔离任务并校验停采重载和协议分发	bed3dffc51bcaa399af8bfc4606038f07c5c367d runs.tsv
+tests/cross_module/prepare_control_wiring.py	diff	-	FIXED	test(integration): 按型号发布隔离任务并校验停采重载和协议分发	bed3dffc51bcaa399af8bfc4606038f07c5c367d runs.tsv
+tests/cross_module/prepare_control_world.py	diff	-	FIXED	test(integration): 按型号发布隔离任务并校验停采重载和协议分发	bed3dffc51bcaa399af8bfc4606038f07c5c367d runs.tsv
+tests/cross_module/test_em_simulation_supply.py	diff	-	FIXED	test(integration): 按型号发布隔离任务并校验停采重载和协议分发	bed3dffc51bcaa399af8bfc4606038f07c5c367d runs.tsv
+tests/cross_module/test_ordered_acquisition.py	diff	-	FIXED	test(integration): 按型号发布隔离任务并校验停采重载和协议分发	bed3dffc51bcaa399af8bfc4606038f07c5c367d runs.tsv
+tests/cross_module/test_sink_pull_config.py	diff	-	FIXED	test(integration): 按型号发布隔离任务并校验停采重载和协议分发	bed3dffc51bcaa399af8bfc4606038f07c5c367d runs.tsv
+tests/e2e/provision_energy_manager.py	diff	-	FIXED	test(integration): 按型号发布隔离任务并校验停采重载和协议分发	bed3dffc51bcaa399af8bfc4606038f07c5c367d runs.tsv
+tests/sink_service/test_owner_marker_matrix.py	diff	-	FIXED	test(integration): 按型号发布隔离任务并校验停采重载和协议分发	bed3dffc51bcaa399af8bfc4606038f07c5c367d runs.tsv
+tests/support/prepare_control_e2e_supply.py	diff	-	FIXED	test(integration): 按型号发布隔离任务并校验停采重载和协议分发	bed3dffc51bcaa399af8bfc4606038f07c5c367d runs.tsv
+tests/support/prepare_joint_worlds.py	diff	-	FIXED	test(integration): 按型号发布隔离任务并校验停采重载和协议分发	bed3dffc51bcaa399af8bfc4606038f07c5c367d runs.tsv
+tests/support/simulation_tasks.py	diff	-	FIXED	test(integration): 按型号发布隔离任务并校验停采重载和协议分发	bed3dffc51bcaa399af8bfc4606038f07c5c367d runs.tsv
+src/collector/application/batch_builder.py	diff	-	FIXED	fix(collector): 对齐实时帧批身份并为缺测点保留有效期	42d6ab3cd72083a81ce5f79e64fbd888f362fd62 runs.tsv
+tests/collector/configuration/test_collector_hot_reload_real_protocol.py	diff	-	FIXED	test(system): 对齐真实协议诊断、任务主题和持久消费者夹具	a8c2421951281976ee74e21974b856d63ab7b250 runs.tsv
+tests/core/architecture/test_rpc_boundary.py	diff	-	FIXED	test(system): 对齐真实协议诊断、任务主题和持久消费者夹具	a8c2421951281976ee74e21974b856d63ab7b250 runs.tsv
+tests/cross_module/prepare_control_wiring.py	diff	-	FIXED	test(system): 对齐真实协议诊断、任务主题和持久消费者夹具	a8c2421951281976ee74e21974b856d63ab7b250 runs.tsv
+tests/cross_module/prepare_control_world.py	diff	-	FIXED	test(system): 对齐真实协议诊断、任务主题和持久消费者夹具	a8c2421951281976ee74e21974b856d63ab7b250 runs.tsv
+tests/cross_module/real_plc_contract.py	diff	-	FIXED	test(system): 对齐真实协议诊断、任务主题和持久消费者夹具	a8c2421951281976ee74e21974b856d63ab7b250 runs.tsv
+tests/scripts/ci/test_module_tc_ledger.py	diff	-	FIXED	test(system): 对齐真实协议诊断、任务主题和持久消费者夹具	a8c2421951281976ee74e21974b856d63ab7b250 runs.tsv
+tests/scripts/ci/test_real_int_preflight_unit.py	diff	-	FIXED	test(system): 对齐真实协议诊断、任务主题和持久消费者夹具	a8c2421951281976ee74e21974b856d63ab7b250 runs.tsv
+tests/scripts/ci/test_real_nats_observer_unit.py	diff	-	FIXED	test(system): 对齐真实协议诊断、任务主题和持久消费者夹具	a8c2421951281976ee74e21974b856d63ab7b250 runs.tsv
+tests/sink_service/delivery/test_reliable_window.py	diff	-	FIXED	test(system): 对齐真实协议诊断、任务主题和持久消费者夹具	a8c2421951281976ee74e21974b856d63ab7b250 runs.tsv
+tests/support/frame.py	diff	-	FIXED	test(system): 对齐真实协议诊断、任务主题和持久消费者夹具	a8c2421951281976ee74e21974b856d63ab7b250 runs.tsv
+tests/support/prepare_joint_worlds.py	diff	-	FIXED	test(system): 对齐真实协议诊断、任务主题和持久消费者夹具	a8c2421951281976ee74e21974b856d63ab7b250 runs.tsv
+tests/storage_service/ingestion/test_backend_multitable_real.py	diff	-	FIXED	test(storage): 使用独立采集任务区分同刻记录并保留重放幂等断言	2dc62d886755e7bb6cd3e92ebdc1c919c25022e4 runs.tsv
+tests/storage_service/lifecycle/test_offline_recovery_chain_real.py	diff	-	FIXED	test(storage): 使用独立采集任务区分同刻记录并保留重放幂等断言	2dc62d886755e7bb6cd3e92ebdc1c919c25022e4 runs.tsv
+tests/cross_module/prepare_control_wiring.py	diff	-	FIXED	test(gateway): 由有效分发派生协议反馈并约束重复配置的活跃路由	9f8694fbd76d315f6f1bfe57675ec220a9399ae0 runs.tsv
+tests/industrial_gateway/control/test_control_wiring_supply.py	diff	-	FIXED	test(gateway): 由有效分发派生协议反馈并约束重复配置的活跃路由	9f8694fbd76d315f6f1bfe57675ec220a9399ae0 runs.tsv
+tests/cross_module/prepare_iec104_history_supply.py	diff	-	FIXED	test(supply): 按现行成员表派生规模设备并复用 IEC104 唯一采集任务	844a8d6c9c990b306c8b4448fbf16a7d7363ed10 runs.tsv
+tests/scripts/ci/test_prepare_iec104_history_supply.py	diff	-	FIXED	test(supply): 按现行成员表派生规模设备并复用 IEC104 唯一采集任务	844a8d6c9c990b306c8b4448fbf16a7d7363ed10 runs.tsv
+tests/support/prepare_e2e_supply.py	diff	-	FIXED	test(supply): 按现行成员表派生规模设备并复用 IEC104 唯一采集任务	844a8d6c9c990b306c8b4448fbf16a7d7363ed10 runs.tsv
+tests/support/simulation_tasks.py	diff	-	FIXED	test(supply): 按现行成员表派生规模设备并复用 IEC104 唯一采集任务	844a8d6c9c990b306c8b4448fbf16a7d7363ed10 runs.tsv
+src/data_generator/application/output_mapping.py	diff	-	FIXED	fix(generator): 依据故障、维护、并网及发电状态提供 DCEMS 工作模式	6bf0f398d420bb6b5161a9aaf1631e8bd9c390b4 runs.tsv
+src/data_generator/application/physical_engine.py	diff	-	FIXED	fix(generator): 依据故障、维护、并网及发电状态提供 DCEMS 工作模式	6bf0f398d420bb6b5161a9aaf1631e8bd9c390b4 runs.tsv
+tests/data_generator/models/test_turbine.py	diff	-	FIXED	test(dcems): 经三种协议发布工作模式并同步冻结任务和评价来源	8a89513f0ab7daba529d2991cdbf42a8de592131 runs.tsv
+tests/support/functional_worlds.py	diff	-	FIXED	test(dcems): 经三种协议发布工作模式并同步冻结任务和评价来源	8a89513f0ab7daba529d2991cdbf42a8de592131 runs.tsv
+tests/support/simulation_tasks.py	diff	-	FIXED	test(dcems): 经三种协议发布工作模式并同步冻结任务和评价来源	8a89513f0ab7daba529d2991cdbf42a8de592131 runs.tsv
+tests/cross_module/test_ordered_worlds.py	diff	-	FIXED	test(dcems): 补齐三个 G2 显式变量映射并逐台验证 G1 绑定	0c2cdca293d99e8e7267a54674c8ed1090527fed runs.tsv
+tests/support/functional_worlds.py	diff	-	FIXED	test(dcems): 补齐三个 G2 显式变量映射并逐台验证 G1 绑定	0c2cdca293d99e8e7267a54674c8ed1090527fed runs.tsv
+src/configuration_service/infrastructure/persistence/backup.py	diff	-	FIXED	fix(configuration): 固定现行设备成员与任务绑定并在恢复前核对历史保护触发器	d3ef9e8f1640e2b090a720388942084f2d2c4de3 runs.tsv
+src/configuration_service/infrastructure/persistence/mutations.py	diff	-	FIXED	fix(configuration): 固定现行设备成员与任务绑定并在恢复前核对历史保护触发器	d3ef9e8f1640e2b090a720388942084f2d2c4de3 runs.tsv
+tests/configuration_service/resources/test_restore_mutation_safety.py	diff	-	FIXED	test(configuration): 在原生隔离库验证网关目标和任务保护被移除或替换时的拒绝行为	8c5c53a8af5e7d8c032f98354f292e0ccde461d7 runs.tsv
+tests/configuration_service/resources/test_sink_gateway_task_identity.py	diff	-	FIXED	test(configuration): 在原生隔离库验证网关目标和任务保护被移除或替换时的拒绝行为	8c5c53a8af5e7d8c032f98354f292e0ccde461d7 runs.tsv
+tests/storage_service/ingestion/test_storage_capacity_publisher.py	diff	-	FIXED	test(storage): 独立容量发布器使用现行有序记录并保持逐条确认和完整行抽检	567ee0d945f2e18ffaa6d8f2e432591db6cd5b40 runs.tsv

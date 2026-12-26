@@ -1,0 +1,54 @@
+
+> wind-hub-admin@0.3.0 test:e2e:mock
+> NODE_PATH=node_modules playwright test --config playwright.mock.config.ts
+
+[WebServer]
+[WebServer] > wind-hub-admin@0.3.0 dev:mock
+[WebServer] > vite --mode mock --host 127.0.0.1 --port 15174 --strictPort
+[WebServer]
+[WebServer] (node:1463820) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer]
+[WebServer]   VITE v7.3.6   mock   ready in 264 ms
+[WebServer]
+[WebServer]   ➜  Local:   http://127.0.0.1:15174/
+
+Running 1 test using 1 worker
+
+(node:1464255) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+#/admin/Config
+#/admin/Debug
+#/admin/Users
+#/admin/Audit
+#/admin/Overview
+#/admin/TaskConfig
+#/admin/Pipeline
+#/monitoring/DeviceMonitor
+#/monitoring/DeviceFaults
+#/monitoring/ProductionReports
+#/monitoring/WindSolarResources
+#/monitoring/MaintenanceOrders
+#/monitoring/ElectricalTopology
+#/monitoring/NetworkTopology
+#/benefits/BenefitOverview
+#/benefits/BenefitCost
+#/benefits/BenefitRisk
+#/benefits/BenefitPerformance
+#/benefits/BenefitValue
+#/benefits/BenefitOptimization
+#/energy/EnergyControl
+#/energy/EnergyParameters
+#/energy/EnergyDebug
+#/energy/EnergyResults
+#/analysis/Explore
+#/analysis/AnalysisMethods
+#/analysis/AnalysisAnomaly
+#/analysis/AnalysisCause
+#/analysis/AnalysisCompare
+#/analysis/AnalysisFatigue
+#/analysis/AnalysisRegime
+#/analysis/AnalysisBias
+  ✓  1 ../../tests/e2e/web/mock.spec.ts:3:5 › demo navigation (6.9s)
+
+  1 passed (8.5s)

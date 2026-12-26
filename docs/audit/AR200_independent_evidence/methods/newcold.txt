@@ -1,0 +1,32 @@
+import asyncio,json,hashlib,nats,sqlite3
+from pathlib import Path
+from aiokafka.record.memory_records import MemoryRecords
+from contracts import acquisition_frame as frame
+root=Path('/cold')
+async def run():
+ c=await nats.connect();js=c.jetstream();s=await js.stream_info('WH_HISTORY')
+ db=sqlite3.connect('file:/world/configuration.sqlite3?mode=ro',uri=True)
+ sha=lambda b:hashlib.sha256(b).hexdigest()
+ ids={'wh_'+sha(k.encode())[:36]:k for k, in db.execute('select id from task_delivery where enabled')}
+ hdr={};hits={};topics={}
+ for part in root.glob('k/windhub-*-*'):
+  topic,p=part.name.rsplit('-',1);topics[topic]=(part/'partition.metadata').read_text().split()[-1]
+  for seg in part.glob('*.log'):
+   records=MemoryRecords(seg.read_bytes())
+   while records.has_next():
+    b=records.next_batch();assert b.validate_crc()
+    for row in b:
+     if row.value.startswith(b'WHK1'):
+      h=row.value[6:6+int.from_bytes(row.value[4:6],'big')]
+      v=json.loads(h);hdr[v[4]]=v
+      hits.setdefault(sha(h),[]).append([topic,p,row.offset,sha(row.value)])
+ for a in await js.consumers_info(s.config.name):
+  k=ids[a.name];seq=a.delivered.stream_seq
+  m=await js.get_msg(s.config.name,seq=seq);v=hdr[k].copy()
+  assert a.num_ack_pending==1 and m.subject.rsplit('.',1)[0]+'.*'==a.config.filter_subject
+  assert frame._seal(m.subject,v[2],m.data[16:])==m.data[:16]
+  v[7]=int.from_bytes(m.data[16:24],'big')
+  key=sha(json.dumps(v,separators=(',',':')).encode())
+  print(json.dumps(dict(stream=s.config.name,durable=a.name,delivery=k,epoch=str(s.created)+'/'+str(a.created),delivered=seq,consumer=a.delivered.consumer_seq,ack_floor=a.ack_floor.stream_seq,pending=a.num_pending,ack_pending=a.num_ack_pending,body=sha(m.data),batch=frame.origin(m.subject,v[7]),candidate='rec_'+key,hits=hits.get(key,[]),topics=topics)))
+ await c.close()
+asyncio.run(run())

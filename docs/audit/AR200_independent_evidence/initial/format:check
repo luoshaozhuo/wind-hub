@@ -1,0 +1,31 @@
+
+> wind-hub-admin@0.3.0 format:check
+> prettier --check .
+
+Checking formatting...
+[warn] src/api/audit.ts
+[warn] src/api/devices.ts
+[warn] src/api/monitoring.ts
+[warn] src/api/tasks.ts
+[warn] src/components/overview/ComposeDeploymentGrid.vue
+[warn] src/components/workbench/TaskFlowMap.vue
+[warn] src/domain/linkViewLayout.ts
+[warn] src/mocks/configBackupFixture.ts
+[warn] src/mocks/projectDatabase.ts
+[warn] src/mocks/taskRuntime.ts
+[warn] src/native-config/configDraft.ts
+[warn] src/native-config/ConfigRelationshipMap.vue
+[warn] src/native-config/database.ts
+[warn] src/native-config/evaluationOptions.ts
+[warn] src/native-config/NativeConfigTable.vue
+[warn] src/native-config/PolicyEditor.vue
+[warn] src/pages/ProjectSettingsPage.vue
+[warn] tests/composeLifecycle.spec.ts
+[warn] tests/configRelationshipMap.spec.ts
+[warn] tests/databaseVersions.spec.ts
+[warn] tests/deploymentPlan.spec.ts
+[warn] tests/nativeConfig.spec.ts
+[warn] tests/policies.spec.ts
+[warn] tests/releaseOriginal.spec.ts
+[warn] tests/taskRuntime.spec.ts
+[warn] Code style issues found in 25 files. Run Prettier with --write to fix.

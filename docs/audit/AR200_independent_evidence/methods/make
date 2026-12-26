@@ -1,0 +1,7 @@
+from pathlib import Path
+p=Path('tests/storage_service/lifecycle/test_offline_recovery_chain_real.py')
+s=p.read_text().replace('Path(__file__).resolve().parents[3]',repr(Path.cwd()).replace('PosixPath','Path'))
+a=s.index('async def test_formal_600s');b=s.index('        first, last = samples',a);c=s.index('    finally:\n        try:\n            shutdown_rc = process.stop()',b)
+s=s[:a]+s[a:b].replace('test_formal_600s_capacity_30x500x10hz','test_diagnostic').replace('duration_s = 600.0','duration_s = 60.0').replace('        ack_times:','        sends=[]\n        ack_times:').replace('                    pending.append(', '                    sends.append((at,device_id,time.monotonic_ns(),len(payload)))\n                    pending.append(')+'''        Path(__file__).with_name('sends.json').write_text(json.dumps([sends,samples,final,final_committed]))
+'''+s[c:]
+Path(__file__).with_name('test_diag.py').write_text(s)

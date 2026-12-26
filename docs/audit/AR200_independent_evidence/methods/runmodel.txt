@@ -1,0 +1,21 @@
+from tests.cross_module.test_joint_worlds import (ConfigurationReader,ConfigSource,pb,CurrentSinkRealtime,build_gateway_runtime,generator_shared_domain,generator_plan,generator_settings,PhysicalEngine)
+from pathlib import Path
+import sys
+r=ConfigurationReader(Path(sys.argv[1]))
+def read(t,k):
+ c=r.get_runtime_config(t,k)
+ return ConfigSource(c.config_hash,c)
+s=CurrentSinkRealtime(read(pb.SERVICE_SINK,'sink-main'))
+for k in ['gateway-g1','gateway-g2']:
+ g=build_gateway_runtime(read(pb.SERVICE_GATEWAY,k))
+ print(k,[(id,list(i.variables).count('dcems_work_mode'),list(i.variables).count('emsWorkMode')) for id,i in g.servers.items() if 'wtg' in id.lower()])
+dg=read(pb.SERVICE_DATA_GENERATOR,'data-generator')
+plan=generator_plan(dg)
+scenario=next(iter(generator_settings(plan,generator_shared_domain(dg,plan)).scenarios.values()))
+m=PhysicalEngine(scenario)
+for i in range(1,121):
+ v=m.advance(.1,i)
+ if i in [1,20,120]:
+  modes={k[0]:n for k,n in v.items() if k[1]=='dcems_work_mode'}
+  print(i,modes)
+  assert len(modes)==3

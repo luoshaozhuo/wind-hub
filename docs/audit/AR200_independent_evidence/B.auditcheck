@@ -1,0 +1,5 @@
+Counter({'ACCEPTED': 660, 'EXECUTING': 660, 'COMPLETED': 660, 'FEEDBACK': 660, 'CONNECTING': 3}) cmd 660 fb 660 executed 660 repeated 0 absent_feedback 0 unapplied 0
+Counter({('WTG_SIM01', 'CONFIRMED'): 220, ('WTG_ADS_SIM', 'CONFIRMED'): 220, ('WTG_I104_SIM', 'CONFIRMED'): 220})
+within tolerance 660
+unproven supersession []
+EM Counter({('WTG_ADS_SIM', 'active_power', 'CONFIRMED'): 180, ('WTG_SIM01', 'active_power', 'CONFIRMED'): 180, ('WTG_I104_SIM', 'active_power', 'CONFIRMED'): 180, ('WTG_ADS_SIM', 'reactive_power', 'CONFIRMED'): 40, ('WTG_I104_SIM', 'reactive_power', 'CONFIRMED'): 40, ('WTG_SIM01', 'reactive_power', 'CONFIRMED'): 40})

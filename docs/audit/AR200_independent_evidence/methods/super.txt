@@ -1,0 +1,23 @@
+from pathlib import Path
+import json,ast,sys,datetime,csv,collections
+d=Path(sys.argv[1]);x={};actual=collections.Counter()
+for l in open(d/'all.log'):
+ if l.startswith('ACTUAL '):actual[l.split()[1]]+=1
+ if 'windhub.commander.audit' not in l:continue
+ r=json.loads(ast.literal_eval(l.split(' ',2)[2]));k=r.get('command_id')
+ if k:x.setdefault(k,{})[r['event_type']]=r
+trace=collections.defaultdict(dict)
+for l in open(d/'drain.t'):
+ if '"command_id"' not in l:continue
+ a=json.loads(l)
+ if a.get('command_id'):trace[a['command_id']][a['stage']]=a
+for k,v in x.items():
+ r=v['FEEDBACK']
+ if r['feedback_state']!='SUPERSEDED':continue
+ z=r['feedback_reason'];y=x[z];f=y['FEEDBACK']
+ p=trace[k]['dispatch'];q=trace[z]['dispatch'];a=trace[k]['feedback']
+ assert p['config_hash']==q['config_hash'] and p['device_id']==q['device_id'] and p['signal_id']==q['signal_id']
+ assert p['value']!=q['value'] and f['feedback_state']=='CONFIRMED' and actual[z]==actual[k]==1
+ assert a['quality']=='SUPERSEDED' and a['value']=={'value_text':z} and not a.get('unit') and r['feedback_value'] is None and not r['feedback_at']
+ assert int(q["source_ns"]) > int(p["source_ns"])
+ print(k,z,p['device_id'],p['value'],q['value'],(int(q['source_ns'])-int(p['source_ns']))/1e6,f['feedback_at'],r['occurred_at'])

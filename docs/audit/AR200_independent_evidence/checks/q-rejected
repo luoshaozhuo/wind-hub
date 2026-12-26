@@ -1,0 +1,3 @@
+actual_state: "REJECTED"
+error_code: "TARGET_VALIDATION_FAILED"
+message: "Gateway gateway-sim:gw-wtg-sim01 missing targets: [\'WTG_SIM01.dcems_work_mode\']"

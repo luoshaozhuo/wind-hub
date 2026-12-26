@@ -1,0 +1,12 @@
+"""Only snapshot test-local output after the formal call. No instrumented worker or stats polling."""
+from pathlib import Path
+import pytest
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_call(item):
+    yield
+    if item.name.startswith('test_formal_600s_capacity'):
+        log=item.funcargs['chain_workspace']/'capacity-storage.log'
+        if log.exists():
+            out=Path(__file__).parent
+            (out/'baseline-private.log').write_bytes(log.read_bytes())
+            (out/'windows.log').write_text(''.join(row[row.index('Storage STMT2 256-write'):] for row in log.read_text(errors='replace').splitlines(True) if 'Storage STMT2 256-write' in row))
