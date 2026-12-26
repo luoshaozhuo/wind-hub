@@ -37,7 +37,7 @@ class Workspace:
         original = Path(config["original_path"])
         self.db = management
         self.root = Path(config["work_dir"]).resolve()
-        legacy = self.root / "working.sqlite3"
+        initial = self.root / "working.sqlite3"
         self.staging = Path(config["staging_dir"])
         self.backups = Path(config["backup_dir"])
         require(original.is_file() and self.root not in original.resolve().parents)
@@ -58,20 +58,20 @@ class Workspace:
             Reason.CONFLICT,
             "发现未登记版本，需恢复工作库",
         )
-        if legacy.exists():
-            source = "adopt"
-        else:
-            source = "original"
-            with self.candidate() as candidate:
-                shutil.copyfile(original, candidate)
-                self.validate(candidate)
-                self.install(candidate, legacy)
-        self.validate(self.safe_path(legacy))
-        base = digest(legacy.read_bytes())
-        self.backup(legacy, base)
+        require(not initial.exists(), Reason.CONFLICT, "工作库未登记，拒绝覆盖")
+        source = "original"
+        with self.candidate() as candidate:
+            shutil.copyfile(original, candidate)
+            self.validate(candidate)
+            self.install(candidate, initial)
+        self.validate(self.safe_path(initial))
+        base = digest(initial.read_bytes())
+        self.backup(initial, base)
         with self.db:
-            self.db.execute("INSERT INTO workspace VALUES('work','web',?,?,1)", (str(legacy), base))
-            self.record(legacy, base, source, "system")
+            self.db.execute(
+                "INSERT INTO workspace VALUES('work','web',?,?,1)", (str(initial), base)
+            )
+            self.record(initial, base, source, "system")
 
     def safe_path(self, path: Path) -> Path:
         require(

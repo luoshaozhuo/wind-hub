@@ -36,57 +36,57 @@ class CollectorServiceStub:
             channel: A grpc.Channel.
         """
         self.ListDevices = channel.unary_unary(
-                '/windhub.collector.v1.CollectorService/ListDevices',
+                '/windhub.collector.CollectorService/ListDevices',
                 request_serializer=contracts_dot_collector__pb2.ListDevicesRequest.SerializeToString,
                 response_deserializer=contracts_dot_collector__pb2.ListDevicesResponse.FromString,
                 _registered_method=True)
         self.GetDevice = channel.unary_unary(
-                '/windhub.collector.v1.CollectorService/GetDevice',
+                '/windhub.collector.CollectorService/GetDevice',
                 request_serializer=contracts_dot_collector__pb2.DeviceQuery.SerializeToString,
                 response_deserializer=contracts_dot_collector__pb2.GetDeviceResponse.FromString,
                 _registered_method=True)
         self.ListPoints = channel.unary_unary(
-                '/windhub.collector.v1.CollectorService/ListPoints',
+                '/windhub.collector.CollectorService/ListPoints',
                 request_serializer=contracts_dot_collector__pb2.ListPointsRequest.SerializeToString,
                 response_deserializer=contracts_dot_collector__pb2.ListPointsResponse.FromString,
                 _registered_method=True)
         self.GetPoint = channel.unary_unary(
-                '/windhub.collector.v1.CollectorService/GetPoint',
+                '/windhub.collector.CollectorService/GetPoint',
                 request_serializer=contracts_dot_collector__pb2.PointQuery.SerializeToString,
                 response_deserializer=contracts_dot_collector__pb2.GetPointResponse.FromString,
                 _registered_method=True)
         self.ReadPoints = channel.unary_unary(
-                '/windhub.collector.v1.CollectorService/ReadPoints',
+                '/windhub.collector.CollectorService/ReadPoints',
                 request_serializer=contracts_dot_collector__pb2.ReadPointsRequest.SerializeToString,
                 response_deserializer=contracts_dot_collector__pb2.ReadPointsResponse.FromString,
                 _registered_method=True)
         self.ListTasks = channel.unary_unary(
-                '/windhub.collector.v1.CollectorService/ListTasks',
+                '/windhub.collector.CollectorService/ListTasks',
                 request_serializer=contracts_dot_collector__pb2.ListTasksRequest.SerializeToString,
                 response_deserializer=contracts_dot_collector__pb2.ListTasksResponse.FromString,
                 _registered_method=True)
         self.GetTask = channel.unary_unary(
-                '/windhub.collector.v1.CollectorService/GetTask',
+                '/windhub.collector.CollectorService/GetTask',
                 request_serializer=contracts_dot_common__pb2.ObjectId.SerializeToString,
                 response_deserializer=contracts_dot_collector__pb2.GetTaskResponse.FromString,
                 _registered_method=True)
         self.StartTask = channel.unary_unary(
-                '/windhub.collector.v1.CollectorService/StartTask',
+                '/windhub.collector.CollectorService/StartTask',
                 request_serializer=contracts_dot_common__pb2.OperationRequest.SerializeToString,
                 response_deserializer=contracts_dot_common__pb2.OperationResult.FromString,
                 _registered_method=True)
         self.StopTask = channel.unary_unary(
-                '/windhub.collector.v1.CollectorService/StopTask',
+                '/windhub.collector.CollectorService/StopTask',
                 request_serializer=contracts_dot_common__pb2.OperationRequest.SerializeToString,
                 response_deserializer=contracts_dot_common__pb2.OperationResult.FromString,
                 _registered_method=True)
         self.GetPublishingStatus = channel.unary_unary(
-                '/windhub.collector.v1.CollectorService/GetPublishingStatus',
+                '/windhub.collector.CollectorService/GetPublishingStatus',
                 request_serializer=contracts_dot_collector__pb2.GetPublishingStatusRequest.SerializeToString,
                 response_deserializer=contracts_dot_collector__pb2.GetPublishingStatusResponse.FromString,
                 _registered_method=True)
         self.InterrogateDevice = channel.unary_unary(
-                '/windhub.collector.v1.CollectorService/InterrogateDevice',
+                '/windhub.collector.CollectorService/InterrogateDevice',
                 request_serializer=contracts_dot_collector__pb2.InterrogateDeviceRequest.SerializeToString,
                 response_deserializer=contracts_dot_collector__pb2.InterrogateDeviceResponse.FromString,
                 _registered_method=True)
@@ -221,9 +221,9 @@ def add_CollectorServiceServicer_to_server(servicer, server):
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
-            'windhub.collector.v1.CollectorService', rpc_method_handlers)
+            'windhub.collector.CollectorService', rpc_method_handlers)
     server.add_generic_rpc_handlers((generic_handler,))
-    server.add_registered_method_handlers('windhub.collector.v1.CollectorService', rpc_method_handlers)
+    server.add_registered_method_handlers('windhub.collector.CollectorService', rpc_method_handlers)
 
 
  # This class is part of an EXPERIMENTAL API.
@@ -244,7 +244,7 @@ class CollectorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.collector.v1.CollectorService/ListDevices',
+            '/windhub.collector.CollectorService/ListDevices',
             contracts_dot_collector__pb2.ListDevicesRequest.SerializeToString,
             contracts_dot_collector__pb2.ListDevicesResponse.FromString,
             options,
@@ -271,7 +271,7 @@ class CollectorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.collector.v1.CollectorService/GetDevice',
+            '/windhub.collector.CollectorService/GetDevice',
             contracts_dot_collector__pb2.DeviceQuery.SerializeToString,
             contracts_dot_collector__pb2.GetDeviceResponse.FromString,
             options,
@@ -298,7 +298,7 @@ class CollectorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.collector.v1.CollectorService/ListPoints',
+            '/windhub.collector.CollectorService/ListPoints',
             contracts_dot_collector__pb2.ListPointsRequest.SerializeToString,
             contracts_dot_collector__pb2.ListPointsResponse.FromString,
             options,
@@ -325,7 +325,7 @@ class CollectorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.collector.v1.CollectorService/GetPoint',
+            '/windhub.collector.CollectorService/GetPoint',
             contracts_dot_collector__pb2.PointQuery.SerializeToString,
             contracts_dot_collector__pb2.GetPointResponse.FromString,
             options,
@@ -352,7 +352,7 @@ class CollectorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.collector.v1.CollectorService/ReadPoints',
+            '/windhub.collector.CollectorService/ReadPoints',
             contracts_dot_collector__pb2.ReadPointsRequest.SerializeToString,
             contracts_dot_collector__pb2.ReadPointsResponse.FromString,
             options,
@@ -379,7 +379,7 @@ class CollectorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.collector.v1.CollectorService/ListTasks',
+            '/windhub.collector.CollectorService/ListTasks',
             contracts_dot_collector__pb2.ListTasksRequest.SerializeToString,
             contracts_dot_collector__pb2.ListTasksResponse.FromString,
             options,
@@ -406,7 +406,7 @@ class CollectorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.collector.v1.CollectorService/GetTask',
+            '/windhub.collector.CollectorService/GetTask',
             contracts_dot_common__pb2.ObjectId.SerializeToString,
             contracts_dot_collector__pb2.GetTaskResponse.FromString,
             options,
@@ -433,7 +433,7 @@ class CollectorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.collector.v1.CollectorService/StartTask',
+            '/windhub.collector.CollectorService/StartTask',
             contracts_dot_common__pb2.OperationRequest.SerializeToString,
             contracts_dot_common__pb2.OperationResult.FromString,
             options,
@@ -460,7 +460,7 @@ class CollectorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.collector.v1.CollectorService/StopTask',
+            '/windhub.collector.CollectorService/StopTask',
             contracts_dot_common__pb2.OperationRequest.SerializeToString,
             contracts_dot_common__pb2.OperationResult.FromString,
             options,
@@ -487,7 +487,7 @@ class CollectorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.collector.v1.CollectorService/GetPublishingStatus',
+            '/windhub.collector.CollectorService/GetPublishingStatus',
             contracts_dot_collector__pb2.GetPublishingStatusRequest.SerializeToString,
             contracts_dot_collector__pb2.GetPublishingStatusResponse.FromString,
             options,
@@ -514,7 +514,7 @@ class CollectorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.collector.v1.CollectorService/InterrogateDevice',
+            '/windhub.collector.CollectorService/InterrogateDevice',
             contracts_dot_collector__pb2.InterrogateDeviceRequest.SerializeToString,
             contracts_dot_collector__pb2.InterrogateDeviceResponse.FromString,
             options,

@@ -36,57 +36,57 @@ class ConfigurationServiceStub:
             channel: A grpc.Channel.
         """
         self.GetViewSchema = channel.unary_unary(
-                '/windhub.configuration.v1.ConfigurationService/GetViewSchema',
+                '/windhub.configuration.ConfigurationService/GetViewSchema',
                 request_serializer=contracts_dot_configuration__pb2.GetViewSchemaRequest.SerializeToString,
                 response_deserializer=contracts_dot_configuration__pb2.GetViewSchemaResponse.FromString,
                 _registered_method=True)
         self.GetServiceRuntimeConfig = channel.unary_unary(
-                '/windhub.configuration.v1.ConfigurationService/GetServiceRuntimeConfig',
+                '/windhub.configuration.ConfigurationService/GetServiceRuntimeConfig',
                 request_serializer=contracts_dot_configuration__pb2.GetServiceRuntimeConfigRequest.SerializeToString,
                 response_deserializer=contracts_dot_configuration__pb2.ServiceRuntimeConfigResponse.FromString,
                 _registered_method=True)
         self.GetResource = channel.unary_unary(
-                '/windhub.configuration.v1.ConfigurationService/GetResource',
+                '/windhub.configuration.ConfigurationService/GetResource',
                 request_serializer=contracts_dot_configuration__pb2.GetResourceRequest.SerializeToString,
                 response_deserializer=contracts_dot_configuration__pb2.ResourceResponse.FromString,
                 _registered_method=True)
         self.ListResources = channel.unary_unary(
-                '/windhub.configuration.v1.ConfigurationService/ListResources',
+                '/windhub.configuration.ConfigurationService/ListResources',
                 request_serializer=contracts_dot_configuration__pb2.ListResourcesRequest.SerializeToString,
                 response_deserializer=contracts_dot_configuration__pb2.ListResourcesResponse.FromString,
                 _registered_method=True)
         self.GetSourceResource = channel.unary_unary(
-                '/windhub.configuration.v1.ConfigurationService/GetSourceResource',
+                '/windhub.configuration.ConfigurationService/GetSourceResource',
                 request_serializer=contracts_dot_configuration__pb2.GetSourceResourceRequest.SerializeToString,
                 response_deserializer=contracts_dot_configuration__pb2.SourceResourceResponse.FromString,
                 _registered_method=True)
         self.ListSourceResources = channel.unary_unary(
-                '/windhub.configuration.v1.ConfigurationService/ListSourceResources',
+                '/windhub.configuration.ConfigurationService/ListSourceResources',
                 request_serializer=contracts_dot_configuration__pb2.ListSourceResourcesRequest.SerializeToString,
                 response_deserializer=contracts_dot_configuration__pb2.ListSourceResourcesResponse.FromString,
                 _registered_method=True)
         self.UpdateResources = channel.unary_unary(
-                '/windhub.configuration.v1.ConfigurationService/UpdateResources',
+                '/windhub.configuration.ConfigurationService/UpdateResources',
                 request_serializer=contracts_dot_configuration__pb2.UpdateResourcesRequest.SerializeToString,
                 response_deserializer=contracts_dot_configuration__pb2.UpdateResourcesResponse.FromString,
                 _registered_method=True)
         self.GetDatabaseInfo = channel.unary_unary(
-                '/windhub.configuration.v1.ConfigurationService/GetDatabaseInfo',
+                '/windhub.configuration.ConfigurationService/GetDatabaseInfo',
                 request_serializer=contracts_dot_common__pb2.Empty.SerializeToString,
                 response_deserializer=contracts_dot_configuration__pb2.DatabaseInfo.FromString,
                 _registered_method=True)
         self.CheckDatabase = channel.unary_unary(
-                '/windhub.configuration.v1.ConfigurationService/CheckDatabase',
+                '/windhub.configuration.ConfigurationService/CheckDatabase',
                 request_serializer=contracts_dot_common__pb2.Empty.SerializeToString,
                 response_deserializer=contracts_dot_configuration__pb2.DatabaseCheckResult.FromString,
                 _registered_method=True)
         self.ExportDatabase = channel.unary_stream(
-                '/windhub.configuration.v1.ConfigurationService/ExportDatabase',
+                '/windhub.configuration.ConfigurationService/ExportDatabase',
                 request_serializer=contracts_dot_common__pb2.Empty.SerializeToString,
                 response_deserializer=contracts_dot_configuration__pb2.DatabaseChunk.FromString,
                 _registered_method=True)
         self.RestoreDatabase = channel.stream_unary(
-                '/windhub.configuration.v1.ConfigurationService/RestoreDatabase',
+                '/windhub.configuration.ConfigurationService/RestoreDatabase',
                 request_serializer=contracts_dot_configuration__pb2.DatabaseChunk.SerializeToString,
                 response_deserializer=contracts_dot_configuration__pb2.DatabaseRestoreResult.FromString,
                 _registered_method=True)
@@ -221,9 +221,9 @@ def add_ConfigurationServiceServicer_to_server(servicer, server):
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
-            'windhub.configuration.v1.ConfigurationService', rpc_method_handlers)
+            'windhub.configuration.ConfigurationService', rpc_method_handlers)
     server.add_generic_rpc_handlers((generic_handler,))
-    server.add_registered_method_handlers('windhub.configuration.v1.ConfigurationService', rpc_method_handlers)
+    server.add_registered_method_handlers('windhub.configuration.ConfigurationService', rpc_method_handlers)
 
 
  # This class is part of an EXPERIMENTAL API.
@@ -244,7 +244,7 @@ class ConfigurationService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.configuration.v1.ConfigurationService/GetViewSchema',
+            '/windhub.configuration.ConfigurationService/GetViewSchema',
             contracts_dot_configuration__pb2.GetViewSchemaRequest.SerializeToString,
             contracts_dot_configuration__pb2.GetViewSchemaResponse.FromString,
             options,
@@ -271,7 +271,7 @@ class ConfigurationService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.configuration.v1.ConfigurationService/GetServiceRuntimeConfig',
+            '/windhub.configuration.ConfigurationService/GetServiceRuntimeConfig',
             contracts_dot_configuration__pb2.GetServiceRuntimeConfigRequest.SerializeToString,
             contracts_dot_configuration__pb2.ServiceRuntimeConfigResponse.FromString,
             options,
@@ -298,7 +298,7 @@ class ConfigurationService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.configuration.v1.ConfigurationService/GetResource',
+            '/windhub.configuration.ConfigurationService/GetResource',
             contracts_dot_configuration__pb2.GetResourceRequest.SerializeToString,
             contracts_dot_configuration__pb2.ResourceResponse.FromString,
             options,
@@ -325,7 +325,7 @@ class ConfigurationService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.configuration.v1.ConfigurationService/ListResources',
+            '/windhub.configuration.ConfigurationService/ListResources',
             contracts_dot_configuration__pb2.ListResourcesRequest.SerializeToString,
             contracts_dot_configuration__pb2.ListResourcesResponse.FromString,
             options,
@@ -352,7 +352,7 @@ class ConfigurationService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.configuration.v1.ConfigurationService/GetSourceResource',
+            '/windhub.configuration.ConfigurationService/GetSourceResource',
             contracts_dot_configuration__pb2.GetSourceResourceRequest.SerializeToString,
             contracts_dot_configuration__pb2.SourceResourceResponse.FromString,
             options,
@@ -379,7 +379,7 @@ class ConfigurationService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.configuration.v1.ConfigurationService/ListSourceResources',
+            '/windhub.configuration.ConfigurationService/ListSourceResources',
             contracts_dot_configuration__pb2.ListSourceResourcesRequest.SerializeToString,
             contracts_dot_configuration__pb2.ListSourceResourcesResponse.FromString,
             options,
@@ -406,7 +406,7 @@ class ConfigurationService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.configuration.v1.ConfigurationService/UpdateResources',
+            '/windhub.configuration.ConfigurationService/UpdateResources',
             contracts_dot_configuration__pb2.UpdateResourcesRequest.SerializeToString,
             contracts_dot_configuration__pb2.UpdateResourcesResponse.FromString,
             options,
@@ -433,7 +433,7 @@ class ConfigurationService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.configuration.v1.ConfigurationService/GetDatabaseInfo',
+            '/windhub.configuration.ConfigurationService/GetDatabaseInfo',
             contracts_dot_common__pb2.Empty.SerializeToString,
             contracts_dot_configuration__pb2.DatabaseInfo.FromString,
             options,
@@ -460,7 +460,7 @@ class ConfigurationService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.configuration.v1.ConfigurationService/CheckDatabase',
+            '/windhub.configuration.ConfigurationService/CheckDatabase',
             contracts_dot_common__pb2.Empty.SerializeToString,
             contracts_dot_configuration__pb2.DatabaseCheckResult.FromString,
             options,
@@ -487,7 +487,7 @@ class ConfigurationService:
         return grpc.experimental.unary_stream(
             request,
             target,
-            '/windhub.configuration.v1.ConfigurationService/ExportDatabase',
+            '/windhub.configuration.ConfigurationService/ExportDatabase',
             contracts_dot_common__pb2.Empty.SerializeToString,
             contracts_dot_configuration__pb2.DatabaseChunk.FromString,
             options,
@@ -514,7 +514,7 @@ class ConfigurationService:
         return grpc.experimental.stream_unary(
             request_iterator,
             target,
-            '/windhub.configuration.v1.ConfigurationService/RestoreDatabase',
+            '/windhub.configuration.ConfigurationService/RestoreDatabase',
             contracts_dot_configuration__pb2.DatabaseChunk.SerializeToString,
             contracts_dot_configuration__pb2.DatabaseRestoreResult.FromString,
             options,

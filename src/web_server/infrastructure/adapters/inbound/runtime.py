@@ -325,7 +325,7 @@ def act(
             raise
         fresh["reason"] = exc.detail
     state = "SUCCEEDED" if fresh["running"] is start else "PENDING"
-    response.headers["Location"] = "/api/v1/operations/" + r.state.op
+    response.headers["Location"] = "/api/operations/" + r.state.op
     return {
         "operation_id": r.state.op,
         "state": state,

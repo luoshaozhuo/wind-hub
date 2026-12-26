@@ -97,7 +97,7 @@ def command_receipts(
         "SELECT o.actor,o.scope,o.id,i.target FROM operation_item i JOIN operation o ON "
         "o.domain=i.domain AND o.id=i.op_id "
         "WHERE i.domain='web' AND i.action='command' AND i.instance=? AND i.receipt=? "
-        "AND o.action='POST /api/v1/commands' LIMIT 2",
+        "AND o.action='POST /api/commands' LIMIT 2",
         (service, command.encode()),
     )
     return [(actor, farm, op, device) for actor, farm, op, device in rows]
@@ -111,7 +111,7 @@ def command_intent(
         "SELECT o.actor,o.scope,i.request_id,i.target FROM operation_item i "
         "JOIN operation o ON o.domain=i.domain AND o.id=i.op_id "
         "WHERE i.domain='web' AND i.op_id=? AND i.action='command' AND i.instance=? "
-        "AND o.action='POST /api/v1/commands' LIMIT 2",
+        "AND o.action='POST /api/commands' LIMIT 2",
         (op, service),
     ).fetchall()
     if len(rows) != 1:

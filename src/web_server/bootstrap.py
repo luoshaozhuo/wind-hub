@@ -136,7 +136,7 @@ def create_app(config: dict[str, Any]) -> FastAPI:
         deployment,
         operations,
     ):
-        app.include_router(module.router, prefix="/api/v1")
+        app.include_router(module.router, prefix="/api")
 
     @app.get("/health/live")
     async def live() -> Response:

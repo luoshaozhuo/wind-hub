@@ -877,7 +877,7 @@ flowchart TD
 
 ```text
 $ windhub interfaces collector-1
-METHOD: windhub.collector.v1.CollectorService/ReadPoints
+METHOD: windhub.collector.CollectorService/ReadPoints
 FUNCTION: <module-published description, or NOT_DOCUMENTED>
 REQUEST: ReadPointsRequest
 RESPONSE: ReadPointsResponse

@@ -537,7 +537,7 @@ class TDengineBackend:
                     metadata_name,
                     digest,
                     description,
-                    "windhub-database-v1" if kind == "database" else schema.fingerprint,
+                    "windhub-database" if kind == "database" else schema.fingerprint,
                     physical_database=database_name,
                     stable_name=stable_name if kind != "database" else "",
                     table_name=table_name if kind == "table" else "",

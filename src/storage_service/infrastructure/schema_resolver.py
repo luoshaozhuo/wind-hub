@@ -148,7 +148,7 @@ class CurrentStorageResolver:
         for point in binding.point_table.points:
             if not historical_point_readable(binding.point_table.protocol, point):
                 continue
-            # Kafka v3 keeps the immutable source point_id at every level.
+            # Kafka keeps the immutable source point_id at every level.
             # BUSINESS adds business_point_id as point metadata, not as the
             # physical source column identity.
             logical_name = point.point_name

@@ -1899,7 +1899,7 @@ flowchart TD
 
 ```protobuf
 syntax = "proto3";
-package windhub.data_generator.v1;
+package windhub.data_generator;
 import "contracts/common.proto";
 import "google/protobuf/timestamp.proto";
 message ListDevicesRequest {
@@ -1958,20 +1958,20 @@ message ModelVariable {
   string source = 10;
 }
 message ListVariablesResponse {
-  repeated windhub.data_generator.v1.ModelVariable variables = 1;
+  repeated windhub.data_generator.ModelVariable variables = 1;
   string next_page_token = 2;
   string point_table_version = 3;
   string generation_state = 4;
 }
 message VariableUpdate {
   string point_id = 1;
-  windhub.common.v1.ScalarValue value = 2;
+  windhub.common.ScalarValue value = 2;
 }
 message UpdateVariablesRequest {
   string generation_id = 1;
   string device_id = 2;
   string request_id = 3;
-  repeated windhub.data_generator.v1.VariableUpdate values = 4;
+  repeated windhub.data_generator.VariableUpdate values = 4;
 }
 message UpdateVariablesResponse {
   bool accepted = 1;
@@ -1994,9 +1994,9 @@ message GetInputExecutionResponse {
 
 service DataGeneratorService {
   rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
-  rpc GetDevice(windhub.common.v1.ObjectId) returns (GetDeviceResponse);
+  rpc GetDevice(windhub.common.ObjectId) returns (GetDeviceResponse);
   rpc ListScenarios(ListScenariosRequest) returns (ListScenariosResponse);
-  rpc GetGeneration(windhub.common.v1.ObjectId) returns (GetGenerationResponse);
+  rpc GetGeneration(windhub.common.ObjectId) returns (GetGenerationResponse);
   rpc StartGeneration(StartGenerationRequest) returns (StartGenerationResponse);
   rpc StopGeneration(StopGenerationRequest) returns (StopGenerationResponse);
   rpc ListVariables(ListVariablesRequest) returns (ListVariablesResponse);
@@ -2065,16 +2065,16 @@ service DataGeneratorService {
 | `ModelVariable` | `maximum` (8) | `optional double` | 该变量 unit | optional 数值上界，存在时须有限且不小于 minimum；必须使用 presence 区分缺省与显式值 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
 | `ModelVariable` | `description` (9) | `string` | — | 场景/变量公开说明，不允许泄漏凭据和私有路径 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
 | `ModelVariable` | `source` (10) | `string` | — | 注册的物理/随机/回放来源标识，不允许任意执行字符串 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
-| `ListVariablesResponse` | `variables` (1) | `repeated windhub.data_generator.v1.ModelVariable` | — | 只返回该 Generation/设备真实有效的变量元数据，稳定分页；返回序列受有界限制，不能静默改变映射 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
+| `ListVariablesResponse` | `variables` (1) | `repeated windhub.data_generator.ModelVariable` | — | 只返回该 Generation/设备真实有效的变量元数据，稳定分页；返回序列受有界限制，不能静默改变映射 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
 | `ListVariablesResponse` | `next_page_token` (2) | `string` | — | 无后续时空串，否则必须和本查询匹配 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
 | `ListVariablesResponse` | `point_table_version` (3) | `string` | — | 已绑定 Generation 的点表身份；不能因运行期配置变化静默切换 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
 | `ListVariablesResponse` | `generation_state` (4) | `string` | — | 真实运行状态，必须与 Generation 对象一致 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
 | `VariableUpdate` | `point_id` (1) | `string` | — | 有效 PointTable 中唯一业务或协议映射点，必须按该消息的点 ID 作用域核对 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
-| `VariableUpdate` | `value` (2) | `windhub.common.v1.ScalarValue` | — | 必须满足有效场景、身份、点表和类型化输入完整性，不能以默认标量造假 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
+| `VariableUpdate` | `value` (2) | `windhub.common.ScalarValue` | — | 必须满足有效场景、身份、点表和类型化输入完整性，不能以默认标量造假 | 无权限、缺少对象或非法分页显式拒绝，查询无写入副作用 |
 | `UpdateVariablesRequest` | `generation_id` (1) | `string` | — | 服务端创建、唯一且归属当前授权客户端/运行场景 | 校验/修订/权限错误拒绝，不更改已生效 Generation；已受理操作须可按 ID 查询 |
 | `UpdateVariablesRequest` | `device_id` (2) | `string` | — | 实际配置中受权且属于当前 Generation 的设备 ID | 校验/修订/权限错误拒绝，不更改已生效 Generation；已受理操作须可按 ID 查询 |
 | `UpdateVariablesRequest` | `request_id` (3) | `string` | — | 调用者生成且在 Generation 范围内稳定去重；响应丢失同 ID 查询 | 校验/修订/权限错误拒绝，不更改已生效 Generation；已受理操作须可按 ID 查询 |
-| `UpdateVariablesRequest` | `values` (4) | `repeated windhub.data_generator.v1.VariableUpdate` | — | 非空且点 ID 不重复，所有元素均为本 Generation 当前设备可写 INPUT，合法才整批原子受理；返回序列受有界限制，不能静默改变映射 | 校验/修订/权限错误拒绝，不更改已生效 Generation；已受理操作须可按 ID 查询 |
+| `UpdateVariablesRequest` | `values` (4) | `repeated windhub.data_generator.VariableUpdate` | — | 非空且点 ID 不重复，所有元素均为本 Generation 当前设备可写 INPUT，合法才整批原子受理；返回序列受有界限制，不能静默改变映射 | 校验/修订/权限错误拒绝，不更改已生效 Generation；已受理操作须可按 ID 查询 |
 | `UpdateVariablesResponse` | `accepted` (1) | `bool` | — | 表示本层请求受理，不表示模型步完成/Gateway 已接收/下游工业读回；proto3 非 optional bool 不支持 presence | 校验/修订/权限错误拒绝，不更改已生效 Generation；已受理操作须可按 ID 查询 |
 | `UpdateVariablesResponse` | `effective_step` (2) | `uint64` | 模型步 | 仅受理时给出约定计划生效步，最终生效必须另由 GetInputExecution 的 APPLIED 证明 | 校验/修订/权限错误拒绝，不更改已生效 Generation；已受理操作须可按 ID 查询 |
 | `UpdateVariablesResponse` | `error_code` (3) | `string` | — | 明确拒绝/错误，不能用空码伪报成功 | 校验/修订/权限错误拒绝，不更改已生效 Generation；已受理操作须可按 ID 查询 |

@@ -2156,7 +2156,7 @@ Commander 作为 gRPC Server 实现 `CommonService` 九项公共 RPC（八项 Un
 
 ```protobuf
 syntax = "proto3";
-package windhub.commander.v1;
+package windhub.commander;
 import "contracts/common.proto";
 import "google/protobuf/timestamp.proto";
 message ListDevicesRequest { string filter = 1; uint32 page_size = 2; string page_token = 3; }
@@ -2168,13 +2168,13 @@ message ListDevicesResponse { repeated Device devices = 1; string next_page_toke
 message GetDeviceResponse { Device device = 1; }
 message ListPointsRequest { string device_id = 1; uint32 page_size = 2; string page_token = 3; }
 message ListPointsResponse {
-  repeated windhub.common.v1.PointMetadata points = 1;
+  repeated windhub.common.PointMetadata points = 1;
   string next_page_token = 2;
 }
 message SubmitCommandRequest {
   optional string operation_id = 7;
   string device_id = 1; string point_id = 2;
-  windhub.common.v1.ScalarValue value = 3;
+  windhub.common.ScalarValue value = 3;
   google.protobuf.Timestamp expires_at = 4; string expected_revision = 5;
   // Required by Commander for durable request-level idempotency.
   string request_id = 6;
@@ -2188,7 +2188,7 @@ message GetCommandResultRequest { string command_id = 1; }
 message GetCommandResultResponse {
   string feedback_state = 11;
   google.protobuf.Timestamp feedback_at = 12;
-  windhub.common.v1.ScalarValue feedback_value = 13;
+  windhub.common.ScalarValue feedback_value = 13;
   string command_id = 1; string state = 2; string outcome = 3;
   string error_code = 4; string message = 5; string device_id = 6;
   string point_id = 7; google.protobuf.Timestamp updated_at = 8;
@@ -2200,7 +2200,7 @@ message CommandItem {
   optional string operation_id = 6;
   string device_id = 1;
   string point_id = 2;
-  windhub.common.v1.ScalarValue value = 3;
+  windhub.common.ScalarValue value = 3;
   google.protobuf.Timestamp expires_at = 4;
   string expected_revision = 5;
 }
@@ -2233,7 +2233,7 @@ service CommanderService {
   rpc SetTaskState(CommandTaskAction) returns (CommandTaskState);
   rpc GetTaskState(CommandTaskKey) returns (CommandTaskState);
   rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
-  rpc GetDevice(windhub.common.v1.ObjectId) returns (GetDeviceResponse);
+  rpc GetDevice(windhub.common.ObjectId) returns (GetDeviceResponse);
   rpc ListPoints(ListPointsRequest) returns (ListPointsResponse);
   rpc SubmitCommand(SubmitCommandRequest) returns (SubmitCommandResponse);
   rpc SubmitCommands(SubmitCommandsRequest) returns (SubmitCommandsResponse);
@@ -2260,11 +2260,11 @@ service CommanderService {
 | `ListPointsRequest` | `device_id` (1) | `string` | — | 非空设备身份且已授权，列表可以包含只读点但可写标志必须真实；不可自动扩大写权限 | 对象非法/权限不足明确拒绝；查询不触发工业写入 |
 | `ListPointsRequest` | `page_size` (2) | `uint32` | 条 | 0 使用服务器默认分页，正数在配置的有界分页范围内 | 对象非法/权限不足明确拒绝；查询不触发工业写入 |
 | `ListPointsRequest` | `page_token` (3) | `string` | — | 不透明令牌绑定过滤、调用者与分页快照 | 对象非法/权限不足明确拒绝；查询不触发工业写入 |
-| `ListPointsResponse` | `points` (1) | `repeated windhub.common.v1.PointMetadata` | — | 当前设备 PointMetadata 的有界、稳定列表；保留读写标志和单位；列表数量有上限，不能按不可信数据扩容 | 对象非法/权限不足明确拒绝；查询不触发工业写入 |
+| `ListPointsResponse` | `points` (1) | `repeated windhub.common.PointMetadata` | — | 当前设备 PointMetadata 的有界、稳定列表；保留读写标志和单位；列表数量有上限，不能按不可信数据扩容 | 对象非法/权限不足明确拒绝；查询不触发工业写入 |
 | `ListPointsResponse` | `next_page_token` (2) | `string` | — | 空串表示无下一页；否则与原请求身份及过滤绑定 | 对象非法/权限不足明确拒绝；查询不触发工业写入 |
 | `SubmitCommandRequest` | `device_id` (1) | `string` | — | 非空、属于当前有效配置的受权设备，禁止跨 Farm/来源串用 | 不满足认证/修订/控制安全时拒绝且无写入；已持久受理后的 UNKNOWN 不得盲重发 |
 | `SubmitCommandRequest` | `point_id` (2) | `string` | — | 非空且必须属于该设备允许的控制测点；禁止以业务点名越权 | 不满足认证/修订/控制安全时拒绝且无写入；已持久受理后的 UNKNOWN 不得盲重发 |
-| `SubmitCommandRequest` | `value` (3) | `windhub.common.v1.ScalarValue` | — | 必须设置 Common.ScalarValue oneof，数值/类型/单位/上下限符合目标测点契约 | 不满足认证/修订/控制安全时拒绝且无写入；已持久受理后的 UNKNOWN 不得盲重发 |
+| `SubmitCommandRequest` | `value` (3) | `windhub.common.ScalarValue` | — | 必须设置 Common.ScalarValue oneof，数值/类型/单位/上下限符合目标测点契约 | 不满足认证/修订/控制安全时拒绝且无写入；已持久受理后的 UNKNOWN 不得盲重发 |
 | `SubmitCommandRequest` | `expires_at` (4) | `google.protobuf.Timestamp` | UTC | UTC 绝对失效时刻，必须存在并晚于受理时间；过期拒绝而不执行 | 不满足认证/修订/控制安全时拒绝且无写入；已持久受理后的 UNKNOWN 不得盲重发 |
 | `SubmitCommandRequest` | `expected_revision` (5) | `string` | — | 本命令控制领域并发前置标识，必须与当前设备/点对象匹配；不等于配置 Hash | 不满足认证/修订/控制安全时拒绝且无写入；已持久受理后的 UNKNOWN 不得盲重发 |
 | `SubmitCommandRequest` | `request_id` (6) | `string` | — | 受信调用方提供的非空稳定幂等键；响应丢失重查时不得更换 | 不满足认证/修订/控制安全时拒绝且无写入；已持久受理后的 UNKNOWN 不得盲重发 |
@@ -2288,7 +2288,7 @@ service CommanderService {
 | `GetCommandResultResponse` | `dispatched_at` (10) | `google.protobuf.Timestamp` | UTC | 首次有可核验发送证据的时刻，允许缺失 | 不得以入队、受理、结果更新或设备到位时间代填 |
 | `CommandItem` | `device_id` (1) | `string` | — | 非空、属于当前有效配置的受权设备，禁止跨 Farm/来源串用 | 不能混淆受理、设备确认和物理完成，结果必须可追溯 |
 | `CommandItem` | `point_id` (2) | `string` | — | 非空且必须属于该设备允许的控制测点；禁止以业务点名越权 | 不能混淆受理、设备确认和物理完成，结果必须可追溯 |
-| `CommandItem` | `value` (3) | `windhub.common.v1.ScalarValue` | — | 必须设置 Common.ScalarValue oneof，数值/类型/单位/上下限符合目标测点契约 | 不能混淆受理、设备确认和物理完成，结果必须可追溯 |
+| `CommandItem` | `value` (3) | `windhub.common.ScalarValue` | — | 必须设置 Common.ScalarValue oneof，数值/类型/单位/上下限符合目标测点契约 | 不能混淆受理、设备确认和物理完成，结果必须可追溯 |
 | `CommandItem` | `expires_at` (4) | `google.protobuf.Timestamp` | UTC | UTC 绝对失效时刻，必须存在并晚于受理时间；过期拒绝而不执行 | 不能混淆受理、设备确认和物理完成，结果必须可追溯 |
 | `CommandItem` | `expected_revision` (5) | `string` | — | 本命令控制领域并发前置标识，必须与当前设备/点对象匹配；不等于配置 Hash | 不能混淆受理、设备确认和物理完成，结果必须可追溯 |
 | `SubmitCommandsRequest` | `request_id` (1) | `string` | — | 受信调用方提供的非空稳定幂等键；响应丢失重查时不得更换 | 不满足认证/修订/控制安全时拒绝且无写入；已持久受理后的 UNKNOWN 不得盲重发 |

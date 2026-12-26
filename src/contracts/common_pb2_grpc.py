@@ -35,47 +35,47 @@ class CommonServiceStub:
             channel: A grpc.Channel.
         """
         self.GetServiceInfo = channel.unary_unary(
-                '/windhub.common.v1.CommonService/GetServiceInfo',
+                '/windhub.common.CommonService/GetServiceInfo',
                 request_serializer=contracts_dot_common__pb2.Empty.SerializeToString,
                 response_deserializer=contracts_dot_common__pb2.GetServiceInfoResponse.FromString,
                 _registered_method=True)
         self.GetServiceStatus = channel.unary_unary(
-                '/windhub.common.v1.CommonService/GetServiceStatus',
+                '/windhub.common.CommonService/GetServiceStatus',
                 request_serializer=contracts_dot_common__pb2.Empty.SerializeToString,
                 response_deserializer=contracts_dot_common__pb2.GetServiceStatusResponse.FromString,
                 _registered_method=True)
         self.GetCapabilities = channel.unary_unary(
-                '/windhub.common.v1.CommonService/GetCapabilities',
+                '/windhub.common.CommonService/GetCapabilities',
                 request_serializer=contracts_dot_common__pb2.Empty.SerializeToString,
                 response_deserializer=contracts_dot_common__pb2.GetCapabilitiesResponse.FromString,
                 _registered_method=True)
         self.GetMetrics = channel.unary_unary(
-                '/windhub.common.v1.CommonService/GetMetrics',
+                '/windhub.common.CommonService/GetMetrics',
                 request_serializer=contracts_dot_common__pb2.GetMetricsRequest.SerializeToString,
                 response_deserializer=contracts_dot_common__pb2.GetMetricsResponse.FromString,
                 _registered_method=True)
         self.GetEvents = channel.unary_unary(
-                '/windhub.common.v1.CommonService/GetEvents',
+                '/windhub.common.CommonService/GetEvents',
                 request_serializer=contracts_dot_common__pb2.GetEventsRequest.SerializeToString,
                 response_deserializer=contracts_dot_common__pb2.GetEventsResponse.FromString,
                 _registered_method=True)
         self.Diagnose = channel.unary_unary(
-                '/windhub.common.v1.CommonService/Diagnose',
+                '/windhub.common.CommonService/Diagnose',
                 request_serializer=contracts_dot_common__pb2.DiagnoseRequest.SerializeToString,
                 response_deserializer=contracts_dot_common__pb2.DiagnoseResponse.FromString,
                 _registered_method=True)
         self.GetConfig = channel.unary_unary(
-                '/windhub.common.v1.CommonService/GetConfig',
+                '/windhub.common.CommonService/GetConfig',
                 request_serializer=contracts_dot_common__pb2.Empty.SerializeToString,
                 response_deserializer=contracts_dot_common__pb2.GetConfigResponse.FromString,
                 _registered_method=True)
         self.ReloadConfig = channel.unary_unary(
-                '/windhub.common.v1.CommonService/ReloadConfig',
+                '/windhub.common.CommonService/ReloadConfig',
                 request_serializer=contracts_dot_common__pb2.ReloadConfigRequest.SerializeToString,
                 response_deserializer=contracts_dot_common__pb2.ReloadConfigResponse.FromString,
                 _registered_method=True)
         self.Watch = channel.unary_stream(
-                '/windhub.common.v1.CommonService/Watch',
+                '/windhub.common.CommonService/Watch',
                 request_serializer=contracts_dot_common__pb2.WatchRequest.SerializeToString,
                 response_deserializer=contracts_dot_common__pb2.WatchFrame.FromString,
                 _registered_method=True)
@@ -188,9 +188,9 @@ def add_CommonServiceServicer_to_server(servicer, server):
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
-            'windhub.common.v1.CommonService', rpc_method_handlers)
+            'windhub.common.CommonService', rpc_method_handlers)
     server.add_generic_rpc_handlers((generic_handler,))
-    server.add_registered_method_handlers('windhub.common.v1.CommonService', rpc_method_handlers)
+    server.add_registered_method_handlers('windhub.common.CommonService', rpc_method_handlers)
 
 
  # This class is part of an EXPERIMENTAL API.
@@ -211,7 +211,7 @@ class CommonService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.common.v1.CommonService/GetServiceInfo',
+            '/windhub.common.CommonService/GetServiceInfo',
             contracts_dot_common__pb2.Empty.SerializeToString,
             contracts_dot_common__pb2.GetServiceInfoResponse.FromString,
             options,
@@ -238,7 +238,7 @@ class CommonService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.common.v1.CommonService/GetServiceStatus',
+            '/windhub.common.CommonService/GetServiceStatus',
             contracts_dot_common__pb2.Empty.SerializeToString,
             contracts_dot_common__pb2.GetServiceStatusResponse.FromString,
             options,
@@ -265,7 +265,7 @@ class CommonService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.common.v1.CommonService/GetCapabilities',
+            '/windhub.common.CommonService/GetCapabilities',
             contracts_dot_common__pb2.Empty.SerializeToString,
             contracts_dot_common__pb2.GetCapabilitiesResponse.FromString,
             options,
@@ -292,7 +292,7 @@ class CommonService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.common.v1.CommonService/GetMetrics',
+            '/windhub.common.CommonService/GetMetrics',
             contracts_dot_common__pb2.GetMetricsRequest.SerializeToString,
             contracts_dot_common__pb2.GetMetricsResponse.FromString,
             options,
@@ -319,7 +319,7 @@ class CommonService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.common.v1.CommonService/GetEvents',
+            '/windhub.common.CommonService/GetEvents',
             contracts_dot_common__pb2.GetEventsRequest.SerializeToString,
             contracts_dot_common__pb2.GetEventsResponse.FromString,
             options,
@@ -346,7 +346,7 @@ class CommonService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.common.v1.CommonService/Diagnose',
+            '/windhub.common.CommonService/Diagnose',
             contracts_dot_common__pb2.DiagnoseRequest.SerializeToString,
             contracts_dot_common__pb2.DiagnoseResponse.FromString,
             options,
@@ -373,7 +373,7 @@ class CommonService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.common.v1.CommonService/GetConfig',
+            '/windhub.common.CommonService/GetConfig',
             contracts_dot_common__pb2.Empty.SerializeToString,
             contracts_dot_common__pb2.GetConfigResponse.FromString,
             options,
@@ -400,7 +400,7 @@ class CommonService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.common.v1.CommonService/ReloadConfig',
+            '/windhub.common.CommonService/ReloadConfig',
             contracts_dot_common__pb2.ReloadConfigRequest.SerializeToString,
             contracts_dot_common__pb2.ReloadConfigResponse.FromString,
             options,
@@ -427,7 +427,7 @@ class CommonService:
         return grpc.experimental.unary_stream(
             request,
             target,
-            '/windhub.common.v1.CommonService/Watch',
+            '/windhub.common.CommonService/Watch',
             contracts_dot_common__pb2.WatchRequest.SerializeToString,
             contracts_dot_common__pb2.WatchFrame.FromString,
             options,

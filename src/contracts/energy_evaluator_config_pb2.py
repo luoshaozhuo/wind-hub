@@ -24,43 +24,43 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\'contracts/energy_evaluator_config.proto\x12\x1bwindhub.energy_evaluator.v1\"\x92\x03\n\x1c\x45nergyEvaluatorServiceConfig\x12\x12\n\nservice_id\x18\x01 \x01(\t\x12\x0f\n\x07\x66\x61rm_id\x18\x02 \x01(\t\x12\x0f\n\x07\x65nabled\x18\x03 \x01(\x08\x12\x11\n\tbind_host\x18\x04 \x01(\t\x12\x0c\n\x04port\x18\x05 \x01(\r\x12<\n\x07options\x18\x06 \x01(\x0b\x32+.windhub.energy_evaluator.v1.ServiceOptions\x12:\n\x05tasks\x18\x07 \x03(\x0b\x32+.windhub.energy_evaluator.v1.EvaluationTask\x12\x30\n\x05rules\x18\x08 \x03(\x0b\x32!.windhub.energy_evaluator.v1.Rule\x12\x31\n\x05\x62\x61ses\x18\t \x03(\x0b\x32\".windhub.energy_evaluator.v1.Basis\x12<\n\x07sources\x18\n \x03(\x0b\x32+.windhub.energy_evaluator.v1.DeliverySource\"\x98\x01\n\x0eServiceOptions\x12\x13\n\x0bqueue_limit\x18\x01 \x01(\r\x12\x13\n\x0bresult_path\x18\x02 \x01(\t\x12\x1e\n\x11\x65nergy_manager_id\x18\x03 \x01(\tH\x00\x88\x01\x01\x12\x17\n\nstorage_id\x18\x04 \x01(\tH\x01\x88\x01\x01\x42\x14\n\x12_energy_manager_idB\r\n\x0b_storage_id\"\xd4\x01\n\x05\x42\x61sis\x12\n\n\x02id\x18\x01 \x01(\t\x12\x0f\n\x07\x66\x61rm_id\x18\x02 \x01(\t\x12\x14\n\x0c\x64ocument_key\x18\x03 \x01(\t\x12\x0f\n\x07version\x18\x04 \x01(\t\x12\x19\n\x11\x65\x66\x66\x65\x63tive_from_ms\x18\x05 \x01(\x03\x12\x1c\n\x0f\x65\x66\x66\x65\x63tive_to_ms\x18\x06 \x01(\x03H\x00\x88\x01\x01\x12:\n\x07options\x18\x07 \x01(\x0b\x32).windhub.energy_evaluator.v1.BasisOptionsB\x12\n\x10_effective_to_ms\"c\n\x0c\x42\x61sisOptions\x12\r\n\x05title\x18\x01 \x01(\t\x12\x0e\n\x06issuer\x18\x02 \x01(\t\x12\x10\n\x08\x63\x61tegory\x18\x03 \x01(\t\x12\x0e\n\x06region\x18\x04 \x01(\t\x12\x12\n\nsource_ref\x18\x05 \x01(\t\"\x88\x01\n\x04Rule\x12\n\n\x02id\x18\x01 \x01(\t\x12\x10\n\x08\x62\x61sis_id\x18\x02 \x01(\t\x12\x11\n\tclause_id\x18\x03 \x01(\t\x12\x14\n\x0c\x61lgorithm_id\x18\x04 \x01(\t\x12\x39\n\x07options\x18\x05 \x01(\x0b\x32(.windhub.energy_evaluator.v1.RuleOptions\"r\n\tParameter\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x0c\n\x04unit\x18\x02 \x01(\t\x12\x10\n\x06number\x18\x03 \x01(\x01H\x00\x12\x0e\n\x04text\x18\x04 \x01(\tH\x00\x12\x0e\n\x04\x66lag\x18\x05 \x01(\x08H\x00\x12\x0e\n\x06locked\x18\x06 \x01(\x08\x42\x07\n\x05value\"l\n\tPredicate\x12\x10\n\x08variable\x18\x01 \x01(\t\x12\x12\n\ncomparison\x18\x02 \x01(\t\x12\x39\n\tthreshold\x18\x03 \x01(\x0b\x32&.windhub.energy_evaluator.v1.Parameter\"\x94\x01\n\tCondition\x12;\n\tpredicate\x18\x01 \x01(\x0b\x32&.windhub.energy_evaluator.v1.PredicateH\x00\x12<\n\x05group\x18\x02 \x01(\x0b\x32+.windhub.energy_evaluator.v1.ConditionGroupH\x00\x42\x0c\n\nexpression\"U\n\x0e\x43onditionGroup\x12\x0c\n\x04mode\x18\x01 \x01(\t\x12\x35\n\x05terms\x18\x02 \x03(\x0b\x32&.windhub.energy_evaluator.v1.Condition\"Y\n\nTariffBand\x12\x0f\n\x07\x66rom_ms\x18\x01 \x01(\x03\x12\r\n\x05to_ms\x18\x02 \x01(\x03\x12\x10\n\x08lower_wh\x18\x03 \x01(\x04\x12\x19\n\x11price_micro_minor\x18\x04 \x01(\x03\"\xe0\x02\n\nSettlement\x12\x10\n\x08\x62oundary\x18\x01 \x01(\t\x12\x11\n\tdirection\x18\x02 \x01(\t\x12\r\n\x05\x63ycle\x18\x03 \x01(\t\x12\x10\n\x08\x63urrency\x18\x04 \x01(\t\x12\x36\n\x05\x62\x61nds\x18\x05 \x03(\x0b\x32\'.windhub.energy_evaluator.v1.TariffBand\x12\x16\n\tcap_minor\x18\x06 \x01(\x04H\x00\x88\x01\x01\x12\x14\n\x0cviolation_ms\x18\x07 \x01(\x04\x12\x13\n\x0brecovery_ms\x18\x08 \x01(\x04\x12\x14\n\x0cmin_coverage\x18\t \x01(\x01\x12\x12\n\nmax_gap_ms\x18\n \x01(\x04\x12\x16\n\x0e\x65vidence_roles\x18\x0b \x03(\t\x12\x17\n\x0fperiod_edges_ms\x18\x0c \x03(\x03\x12\x18\n\x0b\x66ixed_minor\x18\r \x01(\x03H\x01\x88\x01\x01\x42\x0c\n\n_cap_minorB\x0e\n\x0c_fixed_minor\"\xa3\x03\n\x0bRuleOptions\x12@\n\nsettlement\x18\x07 \x01(\x0b\x32\'.windhub.energy_evaluator.v1.SettlementH\x00\x88\x01\x01\x12\x19\n\x11\x61lgorithm_version\x18\x01 \x01(\t\x12:\n\nparameters\x18\x02 \x03(\x0b\x32&.windhub.energy_evaluator.v1.Parameter\x12:\n\nthresholds\x18\x03 \x01(\x0b\x32&.windhub.energy_evaluator.v1.Condition\x12:\n\nexemptions\x18\x04 \x01(\x0b\x32&.windhub.energy_evaluator.v1.Condition\x12\x1d\n\x10pricing_strategy\x18\x05 \x01(\tH\x01\x88\x01\x01\x12@\n\x10\x65ntry_conditions\x18\x06 \x01(\x0b\x32&.windhub.energy_evaluator.v1.ConditionB\r\n\x0b_settlementB\x13\n\x11_pricing_strategy\"\xbf\x01\n\x0e\x45valuationTask\x12\n\n\x02id\x18\x01 \x01(\t\x12\x12\n\nservice_id\x18\x02 \x01(\t\x12\x0f\n\x07rule_id\x18\x03 \x01(\t\x12\x19\n\x11kafka_delivery_id\x18\x04 \x01(\t\x12\x0f\n\x07\x65nabled\x18\x05 \x01(\x08\x12\x15\n\rstart_on_boot\x18\x06 \x01(\x08\x12\x39\n\x07options\x18\x07 \x01(\x0b\x32(.windhub.energy_evaluator.v1.TaskOptions\"\xce\x01\n\x0bTaskOptions\x12\x14\n\x0ctarget_scope\x18\x01 \x01(\t\x12\x12\n\ntarget_ids\x18\x02 \x03(\t\x12\x43\n\x0fsignal_bindings\x18\x03 \x03(\x0b\x32*.windhub.energy_evaluator.v1.SignalBinding\x12\x0f\n\x07late_ms\x18\x04 \x01(\r\x12\x13\n\x0bperiod_zone\x18\x05 \x01(\t\x12\x19\n\x0cprice_source\x18\x06 \x01(\tH\x00\x88\x01\x01\x42\x0f\n\r_price_source\"\x80\x01\n\rSignalBinding\x12\x0c\n\x04role\x18\x01 \x01(\t\x12\x19\n\x11\x62usiness_point_id\x18\x02 \x01(\t\x12\x0c\n\x04unit\x18\x03 \x01(\t\x12\x11\n\tperiod_ms\x18\x04 \x01(\r\x12\x12\n\nmax_gap_ms\x18\x05 \x01(\r\x12\x11\n\tdevice_id\x18\x06 \x01(\t\"\xbd\x01\n\x0e\x44\x65liverySource\x12\x13\n\x0b\x64\x65livery_id\x18\x01 \x01(\t\x12\r\n\x05topic\x18\x02 \x01(\t\x12\x13\n\x0b\x63luster_ref\x18\x03 \x01(\t\x12\x12\n\ndevice_ids\x18\x04 \x03(\t\x12\x12\n\ndata_level\x18\x05 \x01(\t\x12\x17\n\x0fpoint_table_ids\x18\x06 \x03(\t\x12\x16\n\x0e\x63redential_ref\x18\x07 \x01(\t\x12\x19\n\x11\x62ootstrap_servers\x18\x08 \x03(\tb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\'contracts/energy_evaluator_config.proto\x12\x18windhub.energy_evaluator\"\x83\x03\n\x1c\x45nergyEvaluatorServiceConfig\x12\x12\n\nservice_id\x18\x01 \x01(\t\x12\x0f\n\x07\x66\x61rm_id\x18\x02 \x01(\t\x12\x0f\n\x07\x65nabled\x18\x03 \x01(\x08\x12\x11\n\tbind_host\x18\x04 \x01(\t\x12\x0c\n\x04port\x18\x05 \x01(\r\x12\x39\n\x07options\x18\x06 \x01(\x0b\x32(.windhub.energy_evaluator.ServiceOptions\x12\x37\n\x05tasks\x18\x07 \x03(\x0b\x32(.windhub.energy_evaluator.EvaluationTask\x12-\n\x05rules\x18\x08 \x03(\x0b\x32\x1e.windhub.energy_evaluator.Rule\x12.\n\x05\x62\x61ses\x18\t \x03(\x0b\x32\x1f.windhub.energy_evaluator.Basis\x12\x39\n\x07sources\x18\n \x03(\x0b\x32(.windhub.energy_evaluator.DeliverySource\"\x98\x01\n\x0eServiceOptions\x12\x13\n\x0bqueue_limit\x18\x01 \x01(\r\x12\x13\n\x0bresult_path\x18\x02 \x01(\t\x12\x1e\n\x11\x65nergy_manager_id\x18\x03 \x01(\tH\x00\x88\x01\x01\x12\x17\n\nstorage_id\x18\x04 \x01(\tH\x01\x88\x01\x01\x42\x14\n\x12_energy_manager_idB\r\n\x0b_storage_id\"\xd1\x01\n\x05\x42\x61sis\x12\n\n\x02id\x18\x01 \x01(\t\x12\x0f\n\x07\x66\x61rm_id\x18\x02 \x01(\t\x12\x14\n\x0c\x64ocument_key\x18\x03 \x01(\t\x12\x0f\n\x07version\x18\x04 \x01(\t\x12\x19\n\x11\x65\x66\x66\x65\x63tive_from_ms\x18\x05 \x01(\x03\x12\x1c\n\x0f\x65\x66\x66\x65\x63tive_to_ms\x18\x06 \x01(\x03H\x00\x88\x01\x01\x12\x37\n\x07options\x18\x07 \x01(\x0b\x32&.windhub.energy_evaluator.BasisOptionsB\x12\n\x10_effective_to_ms\"c\n\x0c\x42\x61sisOptions\x12\r\n\x05title\x18\x01 \x01(\t\x12\x0e\n\x06issuer\x18\x02 \x01(\t\x12\x10\n\x08\x63\x61tegory\x18\x03 \x01(\t\x12\x0e\n\x06region\x18\x04 \x01(\t\x12\x12\n\nsource_ref\x18\x05 \x01(\t\"\x85\x01\n\x04Rule\x12\n\n\x02id\x18\x01 \x01(\t\x12\x10\n\x08\x62\x61sis_id\x18\x02 \x01(\t\x12\x11\n\tclause_id\x18\x03 \x01(\t\x12\x14\n\x0c\x61lgorithm_id\x18\x04 \x01(\t\x12\x36\n\x07options\x18\x05 \x01(\x0b\x32%.windhub.energy_evaluator.RuleOptions\"r\n\tParameter\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x0c\n\x04unit\x18\x02 \x01(\t\x12\x10\n\x06number\x18\x03 \x01(\x01H\x00\x12\x0e\n\x04text\x18\x04 \x01(\tH\x00\x12\x0e\n\x04\x66lag\x18\x05 \x01(\x08H\x00\x12\x0e\n\x06locked\x18\x06 \x01(\x08\x42\x07\n\x05value\"i\n\tPredicate\x12\x10\n\x08variable\x18\x01 \x01(\t\x12\x12\n\ncomparison\x18\x02 \x01(\t\x12\x36\n\tthreshold\x18\x03 \x01(\x0b\x32#.windhub.energy_evaluator.Parameter\"\x8e\x01\n\tCondition\x12\x38\n\tpredicate\x18\x01 \x01(\x0b\x32#.windhub.energy_evaluator.PredicateH\x00\x12\x39\n\x05group\x18\x02 \x01(\x0b\x32(.windhub.energy_evaluator.ConditionGroupH\x00\x42\x0c\n\nexpression\"R\n\x0e\x43onditionGroup\x12\x0c\n\x04mode\x18\x01 \x01(\t\x12\x32\n\x05terms\x18\x02 \x03(\x0b\x32#.windhub.energy_evaluator.Condition\"Y\n\nTariffBand\x12\x0f\n\x07\x66rom_ms\x18\x01 \x01(\x03\x12\r\n\x05to_ms\x18\x02 \x01(\x03\x12\x10\n\x08lower_wh\x18\x03 \x01(\x04\x12\x19\n\x11price_micro_minor\x18\x04 \x01(\x03\"\xdd\x02\n\nSettlement\x12\x10\n\x08\x62oundary\x18\x01 \x01(\t\x12\x11\n\tdirection\x18\x02 \x01(\t\x12\r\n\x05\x63ycle\x18\x03 \x01(\t\x12\x10\n\x08\x63urrency\x18\x04 \x01(\t\x12\x33\n\x05\x62\x61nds\x18\x05 \x03(\x0b\x32$.windhub.energy_evaluator.TariffBand\x12\x16\n\tcap_minor\x18\x06 \x01(\x04H\x00\x88\x01\x01\x12\x14\n\x0cviolation_ms\x18\x07 \x01(\x04\x12\x13\n\x0brecovery_ms\x18\x08 \x01(\x04\x12\x14\n\x0cmin_coverage\x18\t \x01(\x01\x12\x12\n\nmax_gap_ms\x18\n \x01(\x04\x12\x16\n\x0e\x65vidence_roles\x18\x0b \x03(\t\x12\x17\n\x0fperiod_edges_ms\x18\x0c \x03(\x03\x12\x18\n\x0b\x66ixed_minor\x18\r \x01(\x03H\x01\x88\x01\x01\x42\x0c\n\n_cap_minorB\x0e\n\x0c_fixed_minor\"\x94\x03\n\x0bRuleOptions\x12=\n\nsettlement\x18\x07 \x01(\x0b\x32$.windhub.energy_evaluator.SettlementH\x00\x88\x01\x01\x12\x19\n\x11\x61lgorithm_version\x18\x01 \x01(\t\x12\x37\n\nparameters\x18\x02 \x03(\x0b\x32#.windhub.energy_evaluator.Parameter\x12\x37\n\nthresholds\x18\x03 \x01(\x0b\x32#.windhub.energy_evaluator.Condition\x12\x37\n\nexemptions\x18\x04 \x01(\x0b\x32#.windhub.energy_evaluator.Condition\x12\x1d\n\x10pricing_strategy\x18\x05 \x01(\tH\x01\x88\x01\x01\x12=\n\x10\x65ntry_conditions\x18\x06 \x01(\x0b\x32#.windhub.energy_evaluator.ConditionB\r\n\x0b_settlementB\x13\n\x11_pricing_strategy\"\xbc\x01\n\x0e\x45valuationTask\x12\n\n\x02id\x18\x01 \x01(\t\x12\x12\n\nservice_id\x18\x02 \x01(\t\x12\x0f\n\x07rule_id\x18\x03 \x01(\t\x12\x19\n\x11kafka_delivery_id\x18\x04 \x01(\t\x12\x0f\n\x07\x65nabled\x18\x05 \x01(\x08\x12\x15\n\rstart_on_boot\x18\x06 \x01(\x08\x12\x36\n\x07options\x18\x07 \x01(\x0b\x32%.windhub.energy_evaluator.TaskOptions\"\xcb\x01\n\x0bTaskOptions\x12\x14\n\x0ctarget_scope\x18\x01 \x01(\t\x12\x12\n\ntarget_ids\x18\x02 \x03(\t\x12@\n\x0fsignal_bindings\x18\x03 \x03(\x0b\x32\'.windhub.energy_evaluator.SignalBinding\x12\x0f\n\x07late_ms\x18\x04 \x01(\r\x12\x13\n\x0bperiod_zone\x18\x05 \x01(\t\x12\x19\n\x0cprice_source\x18\x06 \x01(\tH\x00\x88\x01\x01\x42\x0f\n\r_price_source\"\x80\x01\n\rSignalBinding\x12\x0c\n\x04role\x18\x01 \x01(\t\x12\x19\n\x11\x62usiness_point_id\x18\x02 \x01(\t\x12\x0c\n\x04unit\x18\x03 \x01(\t\x12\x11\n\tperiod_ms\x18\x04 \x01(\r\x12\x12\n\nmax_gap_ms\x18\x05 \x01(\r\x12\x11\n\tdevice_id\x18\x06 \x01(\t\"\xbd\x01\n\x0e\x44\x65liverySource\x12\x13\n\x0b\x64\x65livery_id\x18\x01 \x01(\t\x12\r\n\x05topic\x18\x02 \x01(\t\x12\x13\n\x0b\x63luster_ref\x18\x03 \x01(\t\x12\x12\n\ndevice_ids\x18\x04 \x03(\t\x12\x12\n\ndata_level\x18\x05 \x01(\t\x12\x17\n\x0fpoint_table_ids\x18\x06 \x03(\t\x12\x16\n\x0e\x63redential_ref\x18\x07 \x01(\t\x12\x19\n\x11\x62ootstrap_servers\x18\x08 \x03(\tb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
 _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'contracts.energy_evaluator_config_pb2', _globals)
 if not _descriptor._USE_C_DESCRIPTORS:
   DESCRIPTOR._loaded_options = None
-  _globals['_ENERGYEVALUATORSERVICECONFIG']._serialized_start=73
-  _globals['_ENERGYEVALUATORSERVICECONFIG']._serialized_end=475
-  _globals['_SERVICEOPTIONS']._serialized_start=478
-  _globals['_SERVICEOPTIONS']._serialized_end=630
-  _globals['_BASIS']._serialized_start=633
-  _globals['_BASIS']._serialized_end=845
-  _globals['_BASISOPTIONS']._serialized_start=847
-  _globals['_BASISOPTIONS']._serialized_end=946
-  _globals['_RULE']._serialized_start=949
-  _globals['_RULE']._serialized_end=1085
-  _globals['_PARAMETER']._serialized_start=1087
-  _globals['_PARAMETER']._serialized_end=1201
-  _globals['_PREDICATE']._serialized_start=1203
-  _globals['_PREDICATE']._serialized_end=1311
-  _globals['_CONDITION']._serialized_start=1314
-  _globals['_CONDITION']._serialized_end=1462
-  _globals['_CONDITIONGROUP']._serialized_start=1464
-  _globals['_CONDITIONGROUP']._serialized_end=1549
-  _globals['_TARIFFBAND']._serialized_start=1551
-  _globals['_TARIFFBAND']._serialized_end=1640
-  _globals['_SETTLEMENT']._serialized_start=1643
-  _globals['_SETTLEMENT']._serialized_end=1995
-  _globals['_RULEOPTIONS']._serialized_start=1998
-  _globals['_RULEOPTIONS']._serialized_end=2417
-  _globals['_EVALUATIONTASK']._serialized_start=2420
-  _globals['_EVALUATIONTASK']._serialized_end=2611
-  _globals['_TASKOPTIONS']._serialized_start=2614
-  _globals['_TASKOPTIONS']._serialized_end=2820
-  _globals['_SIGNALBINDING']._serialized_start=2823
-  _globals['_SIGNALBINDING']._serialized_end=2951
-  _globals['_DELIVERYSOURCE']._serialized_start=2954
-  _globals['_DELIVERYSOURCE']._serialized_end=3143
+  _globals['_ENERGYEVALUATORSERVICECONFIG']._serialized_start=70
+  _globals['_ENERGYEVALUATORSERVICECONFIG']._serialized_end=457
+  _globals['_SERVICEOPTIONS']._serialized_start=460
+  _globals['_SERVICEOPTIONS']._serialized_end=612
+  _globals['_BASIS']._serialized_start=615
+  _globals['_BASIS']._serialized_end=824
+  _globals['_BASISOPTIONS']._serialized_start=826
+  _globals['_BASISOPTIONS']._serialized_end=925
+  _globals['_RULE']._serialized_start=928
+  _globals['_RULE']._serialized_end=1061
+  _globals['_PARAMETER']._serialized_start=1063
+  _globals['_PARAMETER']._serialized_end=1177
+  _globals['_PREDICATE']._serialized_start=1179
+  _globals['_PREDICATE']._serialized_end=1284
+  _globals['_CONDITION']._serialized_start=1287
+  _globals['_CONDITION']._serialized_end=1429
+  _globals['_CONDITIONGROUP']._serialized_start=1431
+  _globals['_CONDITIONGROUP']._serialized_end=1513
+  _globals['_TARIFFBAND']._serialized_start=1515
+  _globals['_TARIFFBAND']._serialized_end=1604
+  _globals['_SETTLEMENT']._serialized_start=1607
+  _globals['_SETTLEMENT']._serialized_end=1956
+  _globals['_RULEOPTIONS']._serialized_start=1959
+  _globals['_RULEOPTIONS']._serialized_end=2363
+  _globals['_EVALUATIONTASK']._serialized_start=2366
+  _globals['_EVALUATIONTASK']._serialized_end=2554
+  _globals['_TASKOPTIONS']._serialized_start=2557
+  _globals['_TASKOPTIONS']._serialized_end=2760
+  _globals['_SIGNALBINDING']._serialized_start=2763
+  _globals['_SIGNALBINDING']._serialized_end=2891
+  _globals['_DELIVERYSOURCE']._serialized_start=2894
+  _globals['_DELIVERYSOURCE']._serialized_end=3083
 # @@protoc_insertion_point(module_scope)

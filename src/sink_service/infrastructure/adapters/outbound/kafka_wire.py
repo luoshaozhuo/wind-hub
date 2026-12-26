@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 import math
 import struct
 from collections.abc import Mapping
-from datetime import UTC, datetime
 from typing import cast
 
 from contracts.ordered_values import Scalar, micros
@@ -16,16 +13,6 @@ from core.domain.ordered_record import ordered_payload
 from sink_service.application.delivery_point import DeliveryCycle
 
 _QUALITY = {"not_collected", "good", "bad", "uncertain"}
-
-
-def _json_timestamp(value: datetime) -> str:
-    if value.tzinfo is None or value.utcoffset() is None:
-        raise ValueError("wide timestamps must be timezone-aware")
-    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
-
-
-def _encode(value: object) -> bytes:
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
 
 
 def encode_kafka_wide_key(wind_farm_id: str, device_id: str) -> bytes:
@@ -91,7 +78,7 @@ def encode_kafka_wide(
     device_config_id: str,
     physical_points: tuple[str, ...],
     point_types: Mapping[str, str],
-    delivery_id: str | None = None,
+    delivery_id: str,
 ) -> bytes:
     """One immutable device-cycle record; always retain original point IDs."""
     batch = cycle.batch
@@ -116,87 +103,30 @@ def encode_kafka_wide(
         raise ValueError("Kafka point set incomplete or duplicated")
     if any(item.sample_time != batch.sample_time for item in items):
         raise ValueError("Kafka source samples have inconsistent timestamps")
-    if delivery_id is not None:
-        if not delivery_id.strip():
-            raise ValueError("缺少分发任务")
-        ordered: list[Scalar] = []
-        qualities: list[str] = []
-        for name in sorted(physical_points, key=str.encode):
-            item = by_point[name]
-            projected = cycle.values[name]
-            scalar = projected.value
-            if projected.binary != (data_level == "raw"):
-                raise ValueError("原始负载与数据等级冲突")
-            if projected.binary:
-                ordered.append(None if scalar is None else bytes.fromhex(cast(str, scalar)))
-            else:
-                tag, checked = _typed_value(scalar, point_types[name])
-                ordered.append(cast(float, checked) if tag == "f64" else scalar)
-            qualities.append(item.quality)
-        return ordered_payload(
-            WideIdentity(
-                batch.wind_farm_id, device_config_id, batch.device_id, WideDataLevel(data_level)
-            ),
-            delivery_id,
-            batch.collector_id,
-            batch.task_id,
-            micros(batch.sample_time),
-            ordered,
-            qualities,
-        )
-    points: list[dict[str, object]] = []
-    for point_id in sorted(physical_points, key=lambda name: name.encode()):
-        sample = by_point[point_id]
-        if sample.quality not in _QUALITY:
-            raise ValueError("unsupported Kafka quality")
-        missing = sample.quality == "not_collected"
-        projection = cycle.values[point_id]
-        value: object = projection.value
-        if projection.binary:
-            value_type = "bytes" if value is not None else None
+    if not delivery_id.strip():
+        raise ValueError("缺少分发任务")
+    ordered: list[Scalar] = []
+    qualities: list[str] = []
+    for name in sorted(physical_points, key=str.encode):
+        item = by_point[name]
+        projected = cycle.values[name]
+        scalar = projected.value
+        if projected.binary != (data_level == "raw"):
+            raise ValueError("原始负载与数据等级冲突")
+        if projected.binary:
+            ordered.append(None if scalar is None else bytes.fromhex(cast(str, scalar)))
         else:
-            value_type, value = _typed_value(value, point_types[point_id])
-        if missing:
-            if value is not None:
-                raise ValueError("not_collected must have NULL data")
-            value_type = None
-        points.append(
-            {
-                "point_id": point_id,
-                "sample_id": None if missing else sample.sample_id,
-                "business_point_id": projection.business_point_id,
-                "unit": projection.unit,
-                "quality": sample.quality,
-                "value_type": value_type,
-                "value": value,
-            }
-        )
-
-    identity = [
-        3,
-        batch.batch_id,
-        data_level,
-        batch.wind_farm_id,
-        batch.device_id,
-        device_config_id,
-        batch.point_table_id,
-    ]
-    record_id = "rec_" + hashlib.sha256(_encode(identity)).hexdigest()
-    return _encode(
-        {
-            "schema_version": 3,
-            "record_id": record_id,
-            "batch_id": batch.batch_id,
-            "wind_farm_id": batch.wind_farm_id,
-            "collector_id": batch.collector_id,
-            "task_id": batch.task_id,
-            "device_id": batch.device_id,
-            "device_type": batch.device_type,
-            "device_config_id": device_config_id,
-            "point_table_id": batch.point_table_id,
-            "data_level": data_level,
-            "sample_time": _json_timestamp(batch.sample_time),
-            "publish_time": _json_timestamp(batch.publish_time),
-            "points": points,
-        }
+            tag, checked = _typed_value(scalar, point_types[name])
+            ordered.append(cast(float, checked) if tag == "f64" else scalar)
+        qualities.append(item.quality)
+    return ordered_payload(
+        WideIdentity(
+            batch.wind_farm_id, device_config_id, batch.device_id, WideDataLevel(data_level)
+        ),
+        delivery_id,
+        batch.collector_id,
+        batch.task_id,
+        micros(batch.sample_time),
+        ordered,
+        qualities,
     )

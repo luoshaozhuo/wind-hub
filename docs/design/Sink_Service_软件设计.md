@@ -2444,7 +2444,7 @@ Sink 实现 Common 九项公共 RPC；其专用 Delivery 管理 RPC 及 Redis、
 
 ```protobuf
 syntax = "proto3";
-package windhub.sink.v1;
+package windhub.sink;
 import "contracts/common.proto";
 message ListDeliveriesRequest {
   string channel = 1; uint32 page_size = 2; string page_token = 3;
@@ -2453,7 +2453,7 @@ message Delivery {
   string delivery_id = 1; string channel = 2; string sink_id = 3;
   string process_role = 4; string desired_state = 5; string actual_state = 6;
   string revision = 7; string last_error = 8;
-  repeated windhub.common.v1.AddressField config = 9;
+  repeated windhub.common.AddressField config = 9;
 }
 message ListDeliveriesResponse {
   repeated Delivery deliveries = 1; string next_page_token = 2;
@@ -2461,9 +2461,9 @@ message ListDeliveriesResponse {
 message GetDeliveryResponse { Delivery delivery = 1; }
 service SinkService {
   rpc ListDeliveries(ListDeliveriesRequest) returns (ListDeliveriesResponse);
-  rpc GetDelivery(windhub.common.v1.ObjectId) returns (GetDeliveryResponse);
-  rpc StartDelivery(windhub.common.v1.OperationRequest) returns (windhub.common.v1.OperationResult);
-  rpc StopDelivery(windhub.common.v1.OperationRequest) returns (windhub.common.v1.OperationResult);
+  rpc GetDelivery(windhub.common.ObjectId) returns (GetDeliveryResponse);
+  rpc StartDelivery(windhub.common.OperationRequest) returns (windhub.common.OperationResult);
+  rpc StopDelivery(windhub.common.OperationRequest) returns (windhub.common.OperationResult);
 }
 ```
 
@@ -2475,16 +2475,16 @@ service SinkService {
 | RPC | 请求 | 返回 |
 |---|---|---|
 | `ListDeliveries` | `ListDeliveriesRequest` | `ListDeliveriesResponse` |
-| `GetDelivery` | `windhub.common.v1.ObjectId` | `GetDeliveryResponse` |
-| `StartDelivery` | `windhub.common.v1.OperationRequest` | `windhub.common.v1.OperationResult` |
-| `StopDelivery` | `windhub.common.v1.OperationRequest` | `windhub.common.v1.OperationResult` |
+| `GetDelivery` | `windhub.common.ObjectId` | `GetDeliveryResponse` |
+| `StartDelivery` | `windhub.common.OperationRequest` | `windhub.common.OperationResult` |
+| `StopDelivery` | `windhub.common.OperationRequest` | `windhub.common.OperationResult` |
 
 <p class="table-caption">表 7-3 专用 RPC 消息字段与枚举完整基线（消息、字段编号、类型与名称）</p>
 
 | 消息 | 字段编号、类型与名称 |
 |---|---|
 | `ListDeliveriesRequest` | `1: string channel`；`2: uint32 page_size`；`3: string page_token` |
-| `Delivery` | `1: string delivery_id`；`2: string channel`；`3: string sink_id`；`4: string process_role`；`5: string desired_state`；`6: string actual_state`；`7: string revision`；`8: string last_error`；`9: repeated windhub.common.v1.AddressField config` |
+| `Delivery` | `1: string delivery_id`；`2: string channel`；`3: string sink_id`；`4: string process_role`；`5: string desired_state`；`6: string actual_state`；`7: string revision`；`8: string last_error`；`9: repeated windhub.common.AddressField config` |
 | `ListDeliveriesResponse` | `1: repeated Delivery deliveries`；`2: string next_page_token` |
 | `GetDeliveryResponse` | `1: Delivery delivery` |
 
@@ -2528,7 +2528,7 @@ service SinkService {
 | `Delivery.actual_state` (6) | `string` | — | 真实 Worker 的运行状态，START/STOP 受理与 RUNNING/STOPPED 完成分开 | 查询必须来自实际配置和运行状态，不得返回伪造 RUNNING、持久化完成或已停止状态 |
 | `Delivery.revision` (7) | `string` | — | Delivery 业务对象的运行/控制并发版本，不能代替全局 config_hash | 查询必须来自实际配置和运行状态，不得返回伪造 RUNNING、持久化完成或已停止状态 |
 | `Delivery.last_error` (8) | `string` | — | 最近一次实际消费、协议输出或资源终结异常，允许无错误时空字符串 | 查询必须来自实际配置和运行状态，不得返回伪造 RUNNING、持久化完成或已停止状态 |
-| `Delivery.config` (9) | `repeated windhub.common.v1.AddressField` | — | 只包含可公开的受控配置键/值，ScalarValue 必须设置 oneof，且不能泄漏 Bearer Token/秘密地址 | 查询必须来自实际配置和运行状态，不得返回伪造 RUNNING、持久化完成或已停止状态 |
+| `Delivery.config` (9) | `repeated windhub.common.AddressField` | — | 只包含可公开的受控配置键/值，ScalarValue 必须设置 oneof，且不能泄漏 Bearer Token/秘密地址 | 查询必须来自实际配置和运行状态，不得返回伪造 RUNNING、持久化完成或已停止状态 |
 | `ListDeliveriesResponse.deliveries` (1) | `repeated Delivery` | — | 仅返回授权可见、当前已配置的 Delivery；稳定分页、无虚构历史任务 | 查询必须来自实际配置和运行状态，不得返回伪造 RUNNING、持久化完成或已停止状态 |
 | `ListDeliveriesResponse.next_page_token` (2) | `string` | — | 空串表示无后续页；非空要与原请求过滤/身份绑定 | 查询必须来自实际配置和运行状态，不得返回伪造 RUNNING、持久化完成或已停止状态 |
 | `GetDeliveryResponse.delivery` (1) | `Delivery` | — | 必须匹配请求 ObjectId.id 的已存在实体，否则 NOT_FOUND；不得返回默认空消息 | 查询必须来自实际配置和运行状态，不得返回伪造 RUNNING、持久化完成或已停止状态 |

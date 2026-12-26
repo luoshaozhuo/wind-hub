@@ -36,52 +36,52 @@ class IndustrialGatewayServiceStub:
             channel: A grpc.Channel.
         """
         self.ListGateways = channel.unary_unary(
-                '/windhub.gateway.v1.IndustrialGatewayService/ListGateways',
+                '/windhub.gateway.IndustrialGatewayService/ListGateways',
                 request_serializer=contracts_dot_industrial__gateway__pb2.ListGatewaysRequest.SerializeToString,
                 response_deserializer=contracts_dot_industrial__gateway__pb2.ListGatewaysResponse.FromString,
                 _registered_method=True)
         self.GetGateway = channel.unary_unary(
-                '/windhub.gateway.v1.IndustrialGatewayService/GetGateway',
+                '/windhub.gateway.IndustrialGatewayService/GetGateway',
                 request_serializer=contracts_dot_common__pb2.ObjectId.SerializeToString,
                 response_deserializer=contracts_dot_industrial__gateway__pb2.GetGatewayResponse.FromString,
                 _registered_method=True)
         self.StartGateway = channel.unary_unary(
-                '/windhub.gateway.v1.IndustrialGatewayService/StartGateway',
+                '/windhub.gateway.IndustrialGatewayService/StartGateway',
                 request_serializer=contracts_dot_common__pb2.OperationRequest.SerializeToString,
                 response_deserializer=contracts_dot_common__pb2.OperationResult.FromString,
                 _registered_method=True)
         self.StopGateway = channel.unary_unary(
-                '/windhub.gateway.v1.IndustrialGatewayService/StopGateway',
+                '/windhub.gateway.IndustrialGatewayService/StopGateway',
                 request_serializer=contracts_dot_common__pb2.OperationRequest.SerializeToString,
                 response_deserializer=contracts_dot_common__pb2.OperationResult.FromString,
                 _registered_method=True)
         self.ListVariables = channel.unary_unary(
-                '/windhub.gateway.v1.IndustrialGatewayService/ListVariables',
+                '/windhub.gateway.IndustrialGatewayService/ListVariables',
                 request_serializer=contracts_dot_industrial__gateway__pb2.ListVariablesRequest.SerializeToString,
                 response_deserializer=contracts_dot_industrial__gateway__pb2.ListVariablesResponse.FromString,
                 _registered_method=True)
         self.ReadVariables = channel.unary_unary(
-                '/windhub.gateway.v1.IndustrialGatewayService/ReadVariables',
+                '/windhub.gateway.IndustrialGatewayService/ReadVariables',
                 request_serializer=contracts_dot_industrial__gateway__pb2.ReadVariablesRequest.SerializeToString,
                 response_deserializer=contracts_dot_industrial__gateway__pb2.ReadVariablesResponse.FromString,
                 _registered_method=True)
         self.UpdateVariables = channel.unary_unary(
-                '/windhub.gateway.v1.IndustrialGatewayService/UpdateVariables',
+                '/windhub.gateway.IndustrialGatewayService/UpdateVariables',
                 request_serializer=contracts_dot_industrial__gateway__pb2.UpdateVariablesRequest.SerializeToString,
                 response_deserializer=contracts_dot_industrial__gateway__pb2.UpdateVariablesResponse.FromString,
                 _registered_method=True)
         self.ClaimTargets = channel.unary_unary(
-                '/windhub.gateway.v1.IndustrialGatewayService/ClaimTargets',
+                '/windhub.gateway.IndustrialGatewayService/ClaimTargets',
                 request_serializer=contracts_dot_industrial__gateway__pb2.ClaimTargetsRequest.SerializeToString,
                 response_deserializer=contracts_dot_industrial__gateway__pb2.ClaimTargetsResponse.FromString,
                 _registered_method=True)
         self.ExecuteSimulationCommand = channel.unary_unary(
-                '/windhub.gateway.v1.IndustrialGatewayService/ExecuteSimulationCommand',
+                '/windhub.gateway.IndustrialGatewayService/ExecuteSimulationCommand',
                 request_serializer=contracts_dot_industrial__gateway__pb2.SimulationCommandRequest.SerializeToString,
                 response_deserializer=contracts_dot_industrial__gateway__pb2.SimulationCommandResponse.FromString,
                 _registered_method=True)
         self.GetSimulationExecutionResult = channel.unary_unary(
-                '/windhub.gateway.v1.IndustrialGatewayService/GetSimulationExecutionResult',
+                '/windhub.gateway.IndustrialGatewayService/GetSimulationExecutionResult',
                 request_serializer=contracts_dot_industrial__gateway__pb2.SimulationExecutionQuery.SerializeToString,
                 response_deserializer=contracts_dot_industrial__gateway__pb2.SimulationCommandResponse.FromString,
                 _registered_method=True)
@@ -205,9 +205,9 @@ def add_IndustrialGatewayServiceServicer_to_server(servicer, server):
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
-            'windhub.gateway.v1.IndustrialGatewayService', rpc_method_handlers)
+            'windhub.gateway.IndustrialGatewayService', rpc_method_handlers)
     server.add_generic_rpc_handlers((generic_handler,))
-    server.add_registered_method_handlers('windhub.gateway.v1.IndustrialGatewayService', rpc_method_handlers)
+    server.add_registered_method_handlers('windhub.gateway.IndustrialGatewayService', rpc_method_handlers)
 
 
  # This class is part of an EXPERIMENTAL API.
@@ -228,7 +228,7 @@ class IndustrialGatewayService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.gateway.v1.IndustrialGatewayService/ListGateways',
+            '/windhub.gateway.IndustrialGatewayService/ListGateways',
             contracts_dot_industrial__gateway__pb2.ListGatewaysRequest.SerializeToString,
             contracts_dot_industrial__gateway__pb2.ListGatewaysResponse.FromString,
             options,
@@ -255,7 +255,7 @@ class IndustrialGatewayService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.gateway.v1.IndustrialGatewayService/GetGateway',
+            '/windhub.gateway.IndustrialGatewayService/GetGateway',
             contracts_dot_common__pb2.ObjectId.SerializeToString,
             contracts_dot_industrial__gateway__pb2.GetGatewayResponse.FromString,
             options,
@@ -282,7 +282,7 @@ class IndustrialGatewayService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.gateway.v1.IndustrialGatewayService/StartGateway',
+            '/windhub.gateway.IndustrialGatewayService/StartGateway',
             contracts_dot_common__pb2.OperationRequest.SerializeToString,
             contracts_dot_common__pb2.OperationResult.FromString,
             options,
@@ -309,7 +309,7 @@ class IndustrialGatewayService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.gateway.v1.IndustrialGatewayService/StopGateway',
+            '/windhub.gateway.IndustrialGatewayService/StopGateway',
             contracts_dot_common__pb2.OperationRequest.SerializeToString,
             contracts_dot_common__pb2.OperationResult.FromString,
             options,
@@ -336,7 +336,7 @@ class IndustrialGatewayService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.gateway.v1.IndustrialGatewayService/ListVariables',
+            '/windhub.gateway.IndustrialGatewayService/ListVariables',
             contracts_dot_industrial__gateway__pb2.ListVariablesRequest.SerializeToString,
             contracts_dot_industrial__gateway__pb2.ListVariablesResponse.FromString,
             options,
@@ -363,7 +363,7 @@ class IndustrialGatewayService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.gateway.v1.IndustrialGatewayService/ReadVariables',
+            '/windhub.gateway.IndustrialGatewayService/ReadVariables',
             contracts_dot_industrial__gateway__pb2.ReadVariablesRequest.SerializeToString,
             contracts_dot_industrial__gateway__pb2.ReadVariablesResponse.FromString,
             options,
@@ -390,7 +390,7 @@ class IndustrialGatewayService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.gateway.v1.IndustrialGatewayService/UpdateVariables',
+            '/windhub.gateway.IndustrialGatewayService/UpdateVariables',
             contracts_dot_industrial__gateway__pb2.UpdateVariablesRequest.SerializeToString,
             contracts_dot_industrial__gateway__pb2.UpdateVariablesResponse.FromString,
             options,
@@ -417,7 +417,7 @@ class IndustrialGatewayService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.gateway.v1.IndustrialGatewayService/ClaimTargets',
+            '/windhub.gateway.IndustrialGatewayService/ClaimTargets',
             contracts_dot_industrial__gateway__pb2.ClaimTargetsRequest.SerializeToString,
             contracts_dot_industrial__gateway__pb2.ClaimTargetsResponse.FromString,
             options,
@@ -444,7 +444,7 @@ class IndustrialGatewayService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.gateway.v1.IndustrialGatewayService/ExecuteSimulationCommand',
+            '/windhub.gateway.IndustrialGatewayService/ExecuteSimulationCommand',
             contracts_dot_industrial__gateway__pb2.SimulationCommandRequest.SerializeToString,
             contracts_dot_industrial__gateway__pb2.SimulationCommandResponse.FromString,
             options,
@@ -471,7 +471,7 @@ class IndustrialGatewayService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.gateway.v1.IndustrialGatewayService/GetSimulationExecutionResult',
+            '/windhub.gateway.IndustrialGatewayService/GetSimulationExecutionResult',
             contracts_dot_industrial__gateway__pb2.SimulationExecutionQuery.SerializeToString,
             contracts_dot_industrial__gateway__pb2.SimulationCommandResponse.FromString,
             options,

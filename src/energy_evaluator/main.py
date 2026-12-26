@@ -23,7 +23,7 @@ from energy_evaluator.infrastructure.adapters.outbound.ledger import Ledger
 from energy_evaluator.infrastructure.replay import Replays
 from energy_evaluator.infrastructure.service import Service, load
 
-_RPC = "windhub.energy_evaluator.v1.EnergyEvaluatorService"
+_RPC = "windhub.energy_evaluator.EnergyEvaluatorService"
 
 
 def build_server(
@@ -59,7 +59,7 @@ def build_server(
     scopes[f"/{_RPC}/SetTaskState"] = "task"
     scopes[f"/{_RPC}/DeleteResults"] = "delete"
     scopes[f"/{_RPC}/CancelOperation"] = "cancel"
-    scopes["/windhub.common.v1.CommonService/GetConfig"] = "config"
+    scopes["/windhub.common.CommonService/GetConfig"] = "config"
     if "replay" in roles:
         scopes[f"/{_RPC}/StartReplay"] = "replay"
     methods = set().union(*roles.values())

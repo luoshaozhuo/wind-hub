@@ -23,7 +23,6 @@ from configuration_service.infrastructure.adapters.inbound.server import (
     ConfigurationRpcService,
 )
 from configuration_service.infrastructure.persistence.backup import _check_db
-from configuration_service.infrastructure.persistence.task_compiler import compile_tasks
 from contracts import common_pb2_grpc, configuration_pb2_grpc
 from contracts import configuration_pb2 as config_pb
 
@@ -53,7 +52,6 @@ def _initialize_database(path: Path, seed: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.is_symlink():
         raise ValueError("Configuration database path must not be a symlink")
-    ordered = os.environ.get("WIND_HUB_REQUIRE_ORDERED_TASKS") == "1"
     if not path.exists():
         temporary_path: Path | None = None
         try:
@@ -69,11 +67,7 @@ def _initialize_database(path: Path, seed: Path) -> None:
                     shutil.copyfileobj(source, target)
                 target.flush()
                 os.fsync(target.fileno())
-            version = _check_db(temporary_path)
-            if ordered and version in {"2.3.0", "2.4.0"}:
-                with closing(sqlite3.connect(temporary_path)) as db:
-                    compile_tasks(db)
-                _check_db(temporary_path)
+            _check_db(temporary_path)
             try:
                 # Hard link provides an atomic, no-replace publication in this
                 # directory, even if another Configuration process races us.
@@ -85,8 +79,7 @@ def _initialize_database(path: Path, seed: Path) -> None:
         finally:
             if temporary_path is not None:
                 temporary_path.unlink(missing_ok=True)
-    if _check_db(path) != "2.5.0" and ordered:
-        raise ValueError("已有配置卷需要先停机备份并运行 compile_tasks.py，禁止原地升级")
+    _check_db(path)
 
 
 def _sync_own_bootstrap(

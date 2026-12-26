@@ -26,53 +26,53 @@ from contracts import common_pb2 as contracts_dot_common__pb2
 from google.protobuf import timestamp_pb2 as google_dot_protobuf_dot_timestamp__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x19\x63ontracts/collector.proto\x12\x14windhub.collector.v1\x1a\x16\x63ontracts/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\" \n\x0b\x44\x65viceQuery\x12\x11\n\tdevice_id\x18\x01 \x01(\t\"1\n\nPointQuery\x12\x11\n\tdevice_id\x18\x01 \x01(\t\x12\x10\n\x08point_id\x18\x02 \x01(\t\"K\n\x12ListDevicesRequest\x12\x0e\n\x06\x66ilter\x18\x01 \x01(\t\x12\x11\n\tpage_size\x18\x02 \x01(\r\x12\x12\n\npage_token\x18\x03 \x01(\t\"x\n\x06\x44\x65vice\x12\x11\n\tdevice_id\x18\x01 \x01(\t\x12\x10\n\x08protocol\x18\x02 \x01(\t\x12\x10\n\x08\x65ndpoint\x18\x03 \x01(\t\x12\x0f\n\x07task_id\x18\x04 \x01(\t\x12\x14\n\x0c\x61\x63tual_state\x18\x05 \x01(\t\x12\x10\n\x08revision\x18\x06 \x01(\t\"]\n\x13ListDevicesResponse\x12-\n\x07\x64\x65vices\x18\x01 \x03(\x0b\x32\x1c.windhub.collector.v1.Device\x12\x17\n\x0fnext_page_token\x18\x02 \x01(\t\"A\n\x11GetDeviceResponse\x12,\n\x06\x64\x65vice\x18\x01 \x01(\x0b\x32\x1c.windhub.collector.v1.Device\"]\n\x11ListPointsRequest\x12\x11\n\tdevice_id\x18\x01 \x01(\t\x12\x0e\n\x06\x66ilter\x18\x02 \x01(\t\x12\x11\n\tpage_size\x18\x03 \x01(\r\x12\x12\n\npage_token\x18\x04 \x01(\t\"_\n\x12ListPointsResponse\x12\x30\n\x06points\x18\x01 \x03(\x0b\x32 .windhub.common.v1.PointMetadata\x12\x17\n\x0fnext_page_token\x18\x02 \x01(\t\"C\n\x10GetPointResponse\x12/\n\x05point\x18\x01 \x01(\x0b\x32 .windhub.common.v1.PointMetadata\"M\n\x11ReadPointsRequest\x12\x11\n\tdevice_id\x18\x01 \x01(\t\x12\x11\n\tpoint_ids\x18\x02 \x03(\t\x12\x12\n\ntimeout_ms\x18\x03 \x01(\r\"\x83\x01\n\x12ReadPointsResponse\x12\x11\n\tdevice_id\x18\x01 \x01(\t\x12*\n\x07samples\x18\x02 \x03(\x0b\x32\x19.windhub.common.v1.Sample\x12.\n\nqueried_at\x18\x03 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\"}\n\x04Task\x12\x0f\n\x07task_id\x18\x01 \x01(\t\x12\x11\n\tdevice_id\x18\x02 \x01(\t\x12\x15\n\rdesired_state\x18\x03 \x01(\t\x12\x14\n\x0c\x61\x63tual_state\x18\x04 \x01(\t\x12\x10\n\x08revision\x18\x05 \x01(\t\x12\x12\n\nlast_error\x18\x06 \x01(\t\"I\n\x10ListTasksRequest\x12\x0e\n\x06\x66ilter\x18\x01 \x01(\t\x12\x11\n\tpage_size\x18\x02 \x01(\r\x12\x12\n\npage_token\x18\x03 \x01(\t\"W\n\x11ListTasksResponse\x12)\n\x05tasks\x18\x01 \x03(\x0b\x32\x1a.windhub.collector.v1.Task\x12\x17\n\x0fnext_page_token\x18\x02 \x01(\t\";\n\x0fGetTaskResponse\x12(\n\x04task\x18\x01 \x01(\x0b\x32\x1a.windhub.collector.v1.Task\"-\n\x1aGetPublishingStatusRequest\x12\x0f\n\x07\x63hannel\x18\x01 \x01(\t\"\x88\x01\n\x10PublishingStatus\x12\x0f\n\x07\x63hannel\x18\x01 \x01(\t\x12\x16\n\x0enats_connected\x18\x02 \x01(\x08\x12\x11\n\tpublished\x18\x03 \x01(\x04\x12\x0e\n\x06\x66\x61iled\x18\x04 \x01(\x04\x12\x14\n\x0c\x62\x61\x63kpressure\x18\x05 \x01(\x04\x12\x12\n\nlast_error\x18\x06 \x01(\t\"W\n\x1bGetPublishingStatusResponse\x12\x38\n\x08\x63hannels\x18\x01 \x03(\x0b\x32&.windhub.collector.v1.PublishingStatus\"q\n\x18InterrogateDeviceRequest\x12\x11\n\tdevice_id\x18\x01 \x01(\t\x12\x1b\n\x0e\x63ommon_address\x18\x02 \x01(\rH\x00\x88\x01\x01\x12\x12\n\ntimeout_ms\x18\x03 \x01(\rB\x11\n\x0f_common_address\"\x9d\x01\n\x19InterrogateDeviceResponse\x12\x0e\n\x06status\x18\x01 \x01(\t\x12*\n\x07samples\x18\x02 \x03(\x0b\x32\x19.windhub.common.v1.Sample\x12\x19\n\x11missing_point_ids\x18\x03 \x03(\t\x12\x12\n\nerror_code\x18\x04 \x01(\t\x12\x15\n\rerror_message\x18\x05 \x01(\t2\xb1\x08\n\x10\x43ollectorService\x12\x62\n\x0bListDevices\x12(.windhub.collector.v1.ListDevicesRequest\x1a).windhub.collector.v1.ListDevicesResponse\x12W\n\tGetDevice\x12!.windhub.collector.v1.DeviceQuery\x1a\'.windhub.collector.v1.GetDeviceResponse\x12_\n\nListPoints\x12\'.windhub.collector.v1.ListPointsRequest\x1a(.windhub.collector.v1.ListPointsResponse\x12T\n\x08GetPoint\x12 .windhub.collector.v1.PointQuery\x1a&.windhub.collector.v1.GetPointResponse\x12_\n\nReadPoints\x12\'.windhub.collector.v1.ReadPointsRequest\x1a(.windhub.collector.v1.ReadPointsResponse\x12\\\n\tListTasks\x12&.windhub.collector.v1.ListTasksRequest\x1a\'.windhub.collector.v1.ListTasksResponse\x12M\n\x07GetTask\x12\x1b.windhub.common.v1.ObjectId\x1a%.windhub.collector.v1.GetTaskResponse\x12T\n\tStartTask\x12#.windhub.common.v1.OperationRequest\x1a\".windhub.common.v1.OperationResult\x12S\n\x08StopTask\x12#.windhub.common.v1.OperationRequest\x1a\".windhub.common.v1.OperationResult\x12z\n\x13GetPublishingStatus\x12\x30.windhub.collector.v1.GetPublishingStatusRequest\x1a\x31.windhub.collector.v1.GetPublishingStatusResponse\x12t\n\x11InterrogateDevice\x12..windhub.collector.v1.InterrogateDeviceRequest\x1a/.windhub.collector.v1.InterrogateDeviceResponseb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x19\x63ontracts/collector.proto\x12\x11windhub.collector\x1a\x16\x63ontracts/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\" \n\x0b\x44\x65viceQuery\x12\x11\n\tdevice_id\x18\x01 \x01(\t\"1\n\nPointQuery\x12\x11\n\tdevice_id\x18\x01 \x01(\t\x12\x10\n\x08point_id\x18\x02 \x01(\t\"K\n\x12ListDevicesRequest\x12\x0e\n\x06\x66ilter\x18\x01 \x01(\t\x12\x11\n\tpage_size\x18\x02 \x01(\r\x12\x12\n\npage_token\x18\x03 \x01(\t\"x\n\x06\x44\x65vice\x12\x11\n\tdevice_id\x18\x01 \x01(\t\x12\x10\n\x08protocol\x18\x02 \x01(\t\x12\x10\n\x08\x65ndpoint\x18\x03 \x01(\t\x12\x0f\n\x07task_id\x18\x04 \x01(\t\x12\x14\n\x0c\x61\x63tual_state\x18\x05 \x01(\t\x12\x10\n\x08revision\x18\x06 \x01(\t\"Z\n\x13ListDevicesResponse\x12*\n\x07\x64\x65vices\x18\x01 \x03(\x0b\x32\x19.windhub.collector.Device\x12\x17\n\x0fnext_page_token\x18\x02 \x01(\t\">\n\x11GetDeviceResponse\x12)\n\x06\x64\x65vice\x18\x01 \x01(\x0b\x32\x19.windhub.collector.Device\"]\n\x11ListPointsRequest\x12\x11\n\tdevice_id\x18\x01 \x01(\t\x12\x0e\n\x06\x66ilter\x18\x02 \x01(\t\x12\x11\n\tpage_size\x18\x03 \x01(\r\x12\x12\n\npage_token\x18\x04 \x01(\t\"\\\n\x12ListPointsResponse\x12-\n\x06points\x18\x01 \x03(\x0b\x32\x1d.windhub.common.PointMetadata\x12\x17\n\x0fnext_page_token\x18\x02 \x01(\t\"@\n\x10GetPointResponse\x12,\n\x05point\x18\x01 \x01(\x0b\x32\x1d.windhub.common.PointMetadata\"M\n\x11ReadPointsRequest\x12\x11\n\tdevice_id\x18\x01 \x01(\t\x12\x11\n\tpoint_ids\x18\x02 \x03(\t\x12\x12\n\ntimeout_ms\x18\x03 \x01(\r\"\x80\x01\n\x12ReadPointsResponse\x12\x11\n\tdevice_id\x18\x01 \x01(\t\x12\'\n\x07samples\x18\x02 \x03(\x0b\x32\x16.windhub.common.Sample\x12.\n\nqueried_at\x18\x03 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\"}\n\x04Task\x12\x0f\n\x07task_id\x18\x01 \x01(\t\x12\x11\n\tdevice_id\x18\x02 \x01(\t\x12\x15\n\rdesired_state\x18\x03 \x01(\t\x12\x14\n\x0c\x61\x63tual_state\x18\x04 \x01(\t\x12\x10\n\x08revision\x18\x05 \x01(\t\x12\x12\n\nlast_error\x18\x06 \x01(\t\"I\n\x10ListTasksRequest\x12\x0e\n\x06\x66ilter\x18\x01 \x01(\t\x12\x11\n\tpage_size\x18\x02 \x01(\r\x12\x12\n\npage_token\x18\x03 \x01(\t\"T\n\x11ListTasksResponse\x12&\n\x05tasks\x18\x01 \x03(\x0b\x32\x17.windhub.collector.Task\x12\x17\n\x0fnext_page_token\x18\x02 \x01(\t\"8\n\x0fGetTaskResponse\x12%\n\x04task\x18\x01 \x01(\x0b\x32\x17.windhub.collector.Task\"-\n\x1aGetPublishingStatusRequest\x12\x0f\n\x07\x63hannel\x18\x01 \x01(\t\"\x88\x01\n\x10PublishingStatus\x12\x0f\n\x07\x63hannel\x18\x01 \x01(\t\x12\x16\n\x0enats_connected\x18\x02 \x01(\x08\x12\x11\n\tpublished\x18\x03 \x01(\x04\x12\x0e\n\x06\x66\x61iled\x18\x04 \x01(\x04\x12\x14\n\x0c\x62\x61\x63kpressure\x18\x05 \x01(\x04\x12\x12\n\nlast_error\x18\x06 \x01(\t\"T\n\x1bGetPublishingStatusResponse\x12\x35\n\x08\x63hannels\x18\x01 \x03(\x0b\x32#.windhub.collector.PublishingStatus\"q\n\x18InterrogateDeviceRequest\x12\x11\n\tdevice_id\x18\x01 \x01(\t\x12\x1b\n\x0e\x63ommon_address\x18\x02 \x01(\rH\x00\x88\x01\x01\x12\x12\n\ntimeout_ms\x18\x03 \x01(\rB\x11\n\x0f_common_address\"\x9a\x01\n\x19InterrogateDeviceResponse\x12\x0e\n\x06status\x18\x01 \x01(\t\x12\'\n\x07samples\x18\x02 \x03(\x0b\x32\x16.windhub.common.Sample\x12\x19\n\x11missing_point_ids\x18\x03 \x03(\t\x12\x12\n\nerror_code\x18\x04 \x01(\t\x12\x15\n\rerror_message\x18\x05 \x01(\t2\xef\x07\n\x10\x43ollectorService\x12\\\n\x0bListDevices\x12%.windhub.collector.ListDevicesRequest\x1a&.windhub.collector.ListDevicesResponse\x12Q\n\tGetDevice\x12\x1e.windhub.collector.DeviceQuery\x1a$.windhub.collector.GetDeviceResponse\x12Y\n\nListPoints\x12$.windhub.collector.ListPointsRequest\x1a%.windhub.collector.ListPointsResponse\x12N\n\x08GetPoint\x12\x1d.windhub.collector.PointQuery\x1a#.windhub.collector.GetPointResponse\x12Y\n\nReadPoints\x12$.windhub.collector.ReadPointsRequest\x1a%.windhub.collector.ReadPointsResponse\x12V\n\tListTasks\x12#.windhub.collector.ListTasksRequest\x1a$.windhub.collector.ListTasksResponse\x12G\n\x07GetTask\x12\x18.windhub.common.ObjectId\x1a\".windhub.collector.GetTaskResponse\x12N\n\tStartTask\x12 .windhub.common.OperationRequest\x1a\x1f.windhub.common.OperationResult\x12M\n\x08StopTask\x12 .windhub.common.OperationRequest\x1a\x1f.windhub.common.OperationResult\x12t\n\x13GetPublishingStatus\x12-.windhub.collector.GetPublishingStatusRequest\x1a..windhub.collector.GetPublishingStatusResponse\x12n\n\x11InterrogateDevice\x12+.windhub.collector.InterrogateDeviceRequest\x1a,.windhub.collector.InterrogateDeviceResponseb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
 _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'contracts.collector_pb2', _globals)
 if not _descriptor._USE_C_DESCRIPTORS:
   DESCRIPTOR._loaded_options = None
-  _globals['_DEVICEQUERY']._serialized_start=108
-  _globals['_DEVICEQUERY']._serialized_end=140
-  _globals['_POINTQUERY']._serialized_start=142
-  _globals['_POINTQUERY']._serialized_end=191
-  _globals['_LISTDEVICESREQUEST']._serialized_start=193
-  _globals['_LISTDEVICESREQUEST']._serialized_end=268
-  _globals['_DEVICE']._serialized_start=270
-  _globals['_DEVICE']._serialized_end=390
-  _globals['_LISTDEVICESRESPONSE']._serialized_start=392
-  _globals['_LISTDEVICESRESPONSE']._serialized_end=485
-  _globals['_GETDEVICERESPONSE']._serialized_start=487
-  _globals['_GETDEVICERESPONSE']._serialized_end=552
-  _globals['_LISTPOINTSREQUEST']._serialized_start=554
-  _globals['_LISTPOINTSREQUEST']._serialized_end=647
-  _globals['_LISTPOINTSRESPONSE']._serialized_start=649
-  _globals['_LISTPOINTSRESPONSE']._serialized_end=744
-  _globals['_GETPOINTRESPONSE']._serialized_start=746
-  _globals['_GETPOINTRESPONSE']._serialized_end=813
-  _globals['_READPOINTSREQUEST']._serialized_start=815
-  _globals['_READPOINTSREQUEST']._serialized_end=892
-  _globals['_READPOINTSRESPONSE']._serialized_start=895
-  _globals['_READPOINTSRESPONSE']._serialized_end=1026
-  _globals['_TASK']._serialized_start=1028
-  _globals['_TASK']._serialized_end=1153
-  _globals['_LISTTASKSREQUEST']._serialized_start=1155
-  _globals['_LISTTASKSREQUEST']._serialized_end=1228
-  _globals['_LISTTASKSRESPONSE']._serialized_start=1230
-  _globals['_LISTTASKSRESPONSE']._serialized_end=1317
-  _globals['_GETTASKRESPONSE']._serialized_start=1319
-  _globals['_GETTASKRESPONSE']._serialized_end=1378
-  _globals['_GETPUBLISHINGSTATUSREQUEST']._serialized_start=1380
-  _globals['_GETPUBLISHINGSTATUSREQUEST']._serialized_end=1425
-  _globals['_PUBLISHINGSTATUS']._serialized_start=1428
-  _globals['_PUBLISHINGSTATUS']._serialized_end=1564
-  _globals['_GETPUBLISHINGSTATUSRESPONSE']._serialized_start=1566
-  _globals['_GETPUBLISHINGSTATUSRESPONSE']._serialized_end=1653
-  _globals['_INTERROGATEDEVICEREQUEST']._serialized_start=1655
-  _globals['_INTERROGATEDEVICEREQUEST']._serialized_end=1768
-  _globals['_INTERROGATEDEVICERESPONSE']._serialized_start=1771
-  _globals['_INTERROGATEDEVICERESPONSE']._serialized_end=1928
-  _globals['_COLLECTORSERVICE']._serialized_start=1931
-  _globals['_COLLECTORSERVICE']._serialized_end=3004
+  _globals['_DEVICEQUERY']._serialized_start=105
+  _globals['_DEVICEQUERY']._serialized_end=137
+  _globals['_POINTQUERY']._serialized_start=139
+  _globals['_POINTQUERY']._serialized_end=188
+  _globals['_LISTDEVICESREQUEST']._serialized_start=190
+  _globals['_LISTDEVICESREQUEST']._serialized_end=265
+  _globals['_DEVICE']._serialized_start=267
+  _globals['_DEVICE']._serialized_end=387
+  _globals['_LISTDEVICESRESPONSE']._serialized_start=389
+  _globals['_LISTDEVICESRESPONSE']._serialized_end=479
+  _globals['_GETDEVICERESPONSE']._serialized_start=481
+  _globals['_GETDEVICERESPONSE']._serialized_end=543
+  _globals['_LISTPOINTSREQUEST']._serialized_start=545
+  _globals['_LISTPOINTSREQUEST']._serialized_end=638
+  _globals['_LISTPOINTSRESPONSE']._serialized_start=640
+  _globals['_LISTPOINTSRESPONSE']._serialized_end=732
+  _globals['_GETPOINTRESPONSE']._serialized_start=734
+  _globals['_GETPOINTRESPONSE']._serialized_end=798
+  _globals['_READPOINTSREQUEST']._serialized_start=800
+  _globals['_READPOINTSREQUEST']._serialized_end=877
+  _globals['_READPOINTSRESPONSE']._serialized_start=880
+  _globals['_READPOINTSRESPONSE']._serialized_end=1008
+  _globals['_TASK']._serialized_start=1010
+  _globals['_TASK']._serialized_end=1135
+  _globals['_LISTTASKSREQUEST']._serialized_start=1137
+  _globals['_LISTTASKSREQUEST']._serialized_end=1210
+  _globals['_LISTTASKSRESPONSE']._serialized_start=1212
+  _globals['_LISTTASKSRESPONSE']._serialized_end=1296
+  _globals['_GETTASKRESPONSE']._serialized_start=1298
+  _globals['_GETTASKRESPONSE']._serialized_end=1354
+  _globals['_GETPUBLISHINGSTATUSREQUEST']._serialized_start=1356
+  _globals['_GETPUBLISHINGSTATUSREQUEST']._serialized_end=1401
+  _globals['_PUBLISHINGSTATUS']._serialized_start=1404
+  _globals['_PUBLISHINGSTATUS']._serialized_end=1540
+  _globals['_GETPUBLISHINGSTATUSRESPONSE']._serialized_start=1542
+  _globals['_GETPUBLISHINGSTATUSRESPONSE']._serialized_end=1626
+  _globals['_INTERROGATEDEVICEREQUEST']._serialized_start=1628
+  _globals['_INTERROGATEDEVICEREQUEST']._serialized_end=1741
+  _globals['_INTERROGATEDEVICERESPONSE']._serialized_start=1744
+  _globals['_INTERROGATEDEVICERESPONSE']._serialized_end=1898
+  _globals['_COLLECTORSERVICE']._serialized_start=1901
+  _globals['_COLLECTORSERVICE']._serialized_end=2908
 # @@protoc_insertion_point(module_scope)

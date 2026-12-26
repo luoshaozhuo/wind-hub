@@ -1,7 +1,7 @@
 """A validated source point projected into Sink-owned delivery context.
 
 This is an output value object, not a second NATS wire protocol.
-Contracts alone decode and validate SampleBatch v3.
+Contracts alone decode and validate acquisition frames.
 """
 
 from __future__ import annotations

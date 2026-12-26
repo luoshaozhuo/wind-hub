@@ -91,7 +91,7 @@ def info(r: Request, response: Response, token: str) -> dict[str, Any]:
 def login(r: Request, response: Response, form: Login) -> dict[str, Any]:
     db = r.app.state.db
     failures = db.execute(
-        "SELECT count(*) FROM audit WHERE action='POST /api/v1/sessions' "
+        "SELECT count(*) FROM audit WHERE action='POST /api/sessions' "
         "AND result='失败' AND at_ms>?",
         (now() - 60000,),
     ).fetchone()[0]

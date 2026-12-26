@@ -44,13 +44,13 @@ async def serve() -> None:
     trials = bool(os.getenv("WIND_HUB_ENERGY_MANAGER_TRIAL_TOKEN"))
     tokens = load_role_tokens("ENERGY_MANAGER", (*roles, "trial") if trials else roles)
     scopes = method_scopes(
-        "windhub.energy_manager.v1.EnergyManagerService",
+        "windhub.energy_manager.EnergyManagerService",
         read={"GetTrial", "ListTrialRounds"},
         control={"SetControlEnabled", "SetControlTarget"},
     )
     if trials:
         for method in ("StartTrial", "AbortTrial"):
-            scopes[f"/windhub.energy_manager.v1.EnergyManagerService/{method}"] = "trial"
+            scopes[f"/windhub.energy_manager.EnergyManagerService/{method}"] = "trial"
     interceptor = ScopedBearerInterceptor(tokens, scopes)
 
     stop = asyncio.Event()

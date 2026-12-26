@@ -93,10 +93,10 @@ def operation(r: Request, key: str) -> dict[str, Any]:
         "accepted": "ACCEPTED",
     }[row["state"]]
     if row["action"] in {
-        "POST /api/v1/trials",
-        "POST /api/v1/replays",
-        "POST /api/v1/evaluation-deletions",
-        "POST /api/v1/commands",
+        "POST /api/trials",
+        "POST /api/replays",
+        "POST /api/evaluation-deletions",
+        "POST /api/commands",
     }:
         farm = row["scope"]
         authorize(r, farm)
@@ -104,10 +104,10 @@ def operation(r: Request, key: str) -> dict[str, Any]:
             from web_server.infrastructure.adapters.outbound.rpc import binding, call, message
 
             service, method = {
-                "POST /api/v1/trials": ("energy_manager", "GetTrial"),
-                "POST /api/v1/replays": ("energy_evaluator", "GetOperation"),
-                "POST /api/v1/evaluation-deletions": ("energy_evaluator", "GetOperation"),
-                "POST /api/v1/commands": ("commander", "GetRequestResult"),
+                "POST /api/trials": ("energy_manager", "GetTrial"),
+                "POST /api/replays": ("energy_evaluator", "GetOperation"),
+                "POST /api/evaluation-deletions": ("energy_evaluator", "GetOperation"),
+                "POST /api/commands": ("commander", "GetRequestResult"),
             }[row["action"]]
             target = binding(r, farm, service)
 
@@ -138,7 +138,7 @@ def operation(r: Request, key: str) -> dict[str, Any]:
             items = [dict(item, target_id=item["device_id"]) for item in result["commands"]]
         elif "key" in result:
             items = [result["key"]]
-    elif row["action"] == "POST /api/v1/admin/runtime/tasks" and items:
+    elif row["action"] == "POST /api/admin/runtime/tasks" and items:
         from urllib.parse import parse_qs
 
         from web_server.infrastructure.adapters.inbound.runtime import same_task, states
@@ -156,7 +156,7 @@ def operation(r: Request, key: str) -> dict[str, Any]:
             ):
                 state = "SUCCEEDED"
                 items = [dict(rows[0], target_id=item["id"], state=state)]
-    if row["action"] in {"POST /api/v1/deployment/actions", "POST /api/v1/admin/runtime/admin"}:
+    if row["action"] in {"POST /api/deployment/actions", "POST /api/admin/runtime/admin"}:
         require(admin(r), Reason.FORBIDDEN)
         records = r.app.state.db.execute(
             """SELECT receipt FROM operation_item

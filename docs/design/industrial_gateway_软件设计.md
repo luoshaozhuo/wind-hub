@@ -1752,7 +1752,7 @@ Gateway 实现 CommonService 九项 RPC 和 IndustrialGatewayService 十项 RPC�
 
 ```protobuf
 syntax = "proto3";
-package windhub.gateway.v1;
+package windhub.gateway;
 import "contracts/common.proto";
 import "google/protobuf/timestamp.proto";
 message ListGatewaysRequest {
@@ -1774,7 +1774,7 @@ message ListVariablesRequest {
 message Variable {
   string variable_id = 1; string name = 2; string data_type = 3;
   bool readable = 4; bool writable = 5;
-  repeated windhub.common.v1.AddressField address = 6;
+  repeated windhub.common.AddressField address = 6;
 }
 message ListVariablesResponse {
   repeated Variable variables = 1; string next_page_token = 2;
@@ -1783,14 +1783,14 @@ message ReadVariablesRequest {
   string gateway_id = 1; repeated string variable_ids = 2;
 }
 message ReadVariablesResponse {
-  string gateway_id = 1; repeated windhub.common.v1.Sample values = 2;
+  string gateway_id = 1; repeated windhub.common.Sample values = 2;
 }
 
 // Updates Gateway-owned variable state without forwarding industrial commands.
 // A failed item does not roll back independently valid variables.
 message VariableUpdate {
   string variable_id = 1;
-  windhub.common.v1.ScalarValue value = 2;
+  windhub.common.ScalarValue value = 2;
 }
 message UpdateVariablesRequest {
   string gateway_id = 1;
@@ -1833,7 +1833,7 @@ message SimulationCommandRequest {
   string gateway_id = 1;
   string device_id = 2;
   string point_id = 3;
-  windhub.common.v1.ScalarValue value = 4;
+  windhub.common.ScalarValue value = 4;
   string request_id = 5;
   string expected_revision = 6;
   google.protobuf.Timestamp expires_at = 7;
@@ -1854,9 +1854,9 @@ message SimulationExecutionQuery {
 
 service IndustrialGatewayService {
   rpc ListGateways(ListGatewaysRequest) returns (ListGatewaysResponse);
-  rpc GetGateway(windhub.common.v1.ObjectId) returns (GetGatewayResponse);
-  rpc StartGateway(windhub.common.v1.OperationRequest) returns (windhub.common.v1.OperationResult);
-  rpc StopGateway(windhub.common.v1.OperationRequest) returns (windhub.common.v1.OperationResult);
+  rpc GetGateway(windhub.common.ObjectId) returns (GetGatewayResponse);
+  rpc StartGateway(windhub.common.OperationRequest) returns (windhub.common.OperationResult);
+  rpc StopGateway(windhub.common.OperationRequest) returns (windhub.common.OperationResult);
   rpc ListVariables(ListVariablesRequest) returns (ListVariablesResponse);
   rpc ReadVariables(ReadVariablesRequest) returns (ReadVariablesResponse);
   rpc UpdateVariables(UpdateVariablesRequest) returns (UpdateVariablesResponse);
@@ -1899,9 +1899,9 @@ service IndustrialGatewayService {
 | RPC | 请求 | 返回 |
 |---|---|---|
 | `ListGateways` | `ListGatewaysRequest` | `ListGatewaysResponse` |
-| `GetGateway` | `windhub.common.v1.ObjectId` | `GetGatewayResponse` |
-| `StartGateway` | `windhub.common.v1.OperationRequest` | `windhub.common.v1.OperationResult` |
-| `StopGateway` | `windhub.common.v1.OperationRequest` | `windhub.common.v1.OperationResult` |
+| `GetGateway` | `windhub.common.ObjectId` | `GetGatewayResponse` |
+| `StartGateway` | `windhub.common.OperationRequest` | `windhub.common.OperationResult` |
+| `StopGateway` | `windhub.common.OperationRequest` | `windhub.common.OperationResult` |
 | `ListVariables` | `ListVariablesRequest` | `ListVariablesResponse` |
 | `ReadVariables` | `ReadVariablesRequest` | `ReadVariablesResponse` |
 | `UpdateVariables` | `UpdateVariablesRequest` | `UpdateVariablesResponse` |
@@ -1918,17 +1918,17 @@ service IndustrialGatewayService {
 | `ListGatewaysResponse` | `1: repeated Gateway gateways`；`2: string next_page_token` |
 | `GetGatewayResponse` | `1: Gateway gateway` |
 | `ListVariablesRequest` | `1: string gateway_id`；`2: string filter`；`3: uint32 page_size`；`4: string page_token` |
-| `Variable` | `1: string variable_id`；`2: string name`；`3: string data_type`；`4: bool readable`；`5: bool writable`；`6: repeated windhub.common.v1.AddressField address` |
+| `Variable` | `1: string variable_id`；`2: string name`；`3: string data_type`；`4: bool readable`；`5: bool writable`；`6: repeated windhub.common.AddressField address` |
 | `ListVariablesResponse` | `1: repeated Variable variables`；`2: string next_page_token` |
 | `ReadVariablesRequest` | `1: string gateway_id`；`2: repeated string variable_ids` |
-| `ReadVariablesResponse` | `1: string gateway_id`；`2: repeated windhub.common.v1.Sample values` |
-| `VariableUpdate` | `1: string variable_id`；`2: windhub.common.v1.ScalarValue value` |
+| `ReadVariablesResponse` | `1: string gateway_id`；`2: repeated windhub.common.Sample values` |
+| `VariableUpdate` | `1: string variable_id`；`2: windhub.common.ScalarValue value` |
 | `UpdateVariablesRequest` | `1: string gateway_id`；`2: repeated VariableUpdate values`；`3: string lease_token` |
 | `ClaimTargetsRequest` | `1: string gateway_id`；`2: string owner_id`；`3: repeated string variable_ids`；`4: string action`；`5: string lease_token`；`6: uint32 lease_ms` |
 | `ClaimTargetsResponse` | `1: bool accepted`；`2: string lease_token`；`3: string error_code`；`4: string message` |
 | `VariableUpdateResult` | `1: string variable_id`；`2: bool success`；`3: string error_code`；`4: string message` |
 | `UpdateVariablesResponse` | `1: repeated VariableUpdateResult results` |
-| `SimulationCommandRequest` | `1: string gateway_id`；`2: string device_id`；`3: string point_id`；`4: windhub.common.v1.ScalarValue value`；`5: string request_id`；`6: string expected_revision`；`7: google.protobuf.Timestamp expires_at` |
+| `SimulationCommandRequest` | `1: string gateway_id`；`2: string device_id`；`3: string point_id`；`4: windhub.common.ScalarValue value`；`5: string request_id`；`6: string expected_revision`；`7: google.protobuf.Timestamp expires_at` |
 | `SimulationCommandResponse` | `1: string request_id`；`2: bool accepted`；`3: string execution_id`；`4: string state`；`5: string error_code`；`6: string message`；`7: uint64 effective_step` |
 | `SimulationExecutionQuery` | `1: string gateway_id`；`2: string request_id` |
 
@@ -1970,15 +1970,15 @@ service IndustrialGatewayService {
 | `Variable.data_type` (3) | `string` | — | 必须属于已注册的类型并匹配 ScalarValue 分支 | 返回必须来自真实状态；不可把默认值当已执行 |
 | `Variable.readable` (4) | `bool` | — | 映射中的真实可读能力，false 禁止读取；proto3 未显式 optional 时不支持 presence 判断 | 返回必须来自真实状态；不可把默认值当已执行 |
 | `Variable.writable` (5) | `bool` | — | 由变量分区及权限决定，不可据此绕过 Commander；proto3 未显式 optional 时不支持 presence 判断 | 返回必须来自真实状态；不可把默认值当已执行 |
-| `Variable.address` (6) | `repeated windhub.common.v1.AddressField` | — | 只公开可授权的原生地址字段和数据类型；零元素仅在此消息业务允许空列表时合法 | 返回必须来自真实状态；不可把默认值当已执行 |
+| `Variable.address` (6) | `repeated windhub.common.AddressField` | — | 只公开可授权的原生地址字段和数据类型；零元素仅在此消息业务允许空列表时合法 | 返回必须来自真实状态；不可把默认值当已执行 |
 | `ListVariablesResponse.variables` (1) | `repeated Variable` | — | 只返回当前生效点表的变量目录；零元素仅在此消息业务允许空列表时合法 | 返回必须来自真实状态；不可把默认值当已执行 |
 | `ListVariablesResponse.next_page_token` (2) | `string` | — | 空表示结束，否则绑定原请求和权限范围 | 返回必须来自真实状态；不可把默认值当已执行 |
 | `ReadVariablesRequest.gateway_id` (1) | `string` | — | 非空，属于当前运行实例和授权可见的网关 | 请求非法 INVALID_ARGUMENT/权限错误 PERMISSION_DENIED，拒绝无副作用 |
 | `ReadVariablesRequest.variable_ids` (2) | `repeated string` | — | 空列表按当前活动点表读取全部已配置变量；非空按请求原顺序读取，重复点保留对应位置。不存在的点以同位置 Common.Sample 的 BAD/NOT_FOUND 表达，不能丢项；返回量必须有资源上限。 | 未授权请求 PERMISSION_DENIED；单点缺失不应令其他合法点丢失；查询不修改现场或 Store |
 | `ReadVariablesResponse.gateway_id` (1) | `string` | — | 非空，属于当前运行实例和授权可见的网关 | 返回必须来自真实状态；不可把默认值当已执行 |
-| `ReadVariablesResponse.values` (2) | `repeated windhub.common.v1.Sample` | — | 只读取 Gateway Store 当前真实值，Common.Sample 的 value 可缺失，质量与时标不能伪造；不是现场 PLC 主动读；零元素仅在此消息业务允许空列表时合法 | 返回必须来自真实状态；不可把默认值当已执行 |
+| `ReadVariablesResponse.values` (2) | `repeated windhub.common.Sample` | — | 只读取 Gateway Store 当前真实值，Common.Sample 的 value 可缺失，质量与时标不能伪造；不是现场 PLC 主动读；零元素仅在此消息业务允许空列表时合法 | 返回必须来自真实状态；不可把默认值当已执行 |
 | `VariableUpdate.variable_id` (1) | `string` | — | 该 Gateway 当前映射中的唯一变量身份 | 返回必须来自真实状态；不可把默认值当已执行 |
-| `VariableUpdate.value` (2) | `windhub.common.v1.ScalarValue` | — | ScalarValue.oneof 必须设置且与目标变量配置类型一致 | 返回必须来自真实状态；不可把默认值当已执行 |
+| `VariableUpdate.value` (2) | `windhub.common.ScalarValue` | — | ScalarValue.oneof 必须设置且与目标变量配置类型一致 | 返回必须来自真实状态；不可把默认值当已执行 |
 | `UpdateVariablesRequest.gateway_id` (1) | `string` | — | 非空，属于当前运行实例和授权可见的网关 | 令牌/身份/重复目标非法时整批拒绝、不更新 Store；合法租约后的单项失败逐项报告 |
 | `UpdateVariablesRequest.values` (2) | `repeated VariableUpdate` | — | 允许空数组：已验证调用身份与 Gateway 后返回空 `results`，不需要目标租约且不产生写事件；非空时不得重复变量 ID，先校验全部目标租约授权，重复目标或非法租约整批拒绝；授权通过后逐项处理值错误 | 认证、Gateway 身份、令牌或重复目标校验失败拒绝且不修改 Store；非空且获有效租约后按项报告成功或失败 |
 | `UpdateVariablesRequest.lease_token` (3) | `string` | — | 必须绑定当前 owner/Gateway/目标集合且尚未过期；RENEW/RELEASE 用原令牌 | 令牌/身份/重复目标非法时整批拒绝、不更新 Store；合法租约后的单项失败逐项报告 |
@@ -2000,7 +2000,7 @@ service IndustrialGatewayService {
 | `SimulationCommandRequest.gateway_id` (1) | `string` | — | 非空，属于当前运行实例和授权可见的网关 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
 | `SimulationCommandRequest.device_id` (2) | `string` | — | 必须引用已绑定且经 Commander 授权的真实设备 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
 | `SimulationCommandRequest.point_id` (3) | `string` | — | 必须属于对应设备可写控制映射，测量点不得转发控制 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
-| `SimulationCommandRequest.value` (4) | `windhub.common.v1.ScalarValue` | — | 必须设置有效 ScalarValue 分支，并匹配 Commander 点类型、单位和约束 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
+| `SimulationCommandRequest.value` (4) | `windhub.common.ScalarValue` | — | 必须设置有效 ScalarValue 分支，并匹配 Commander 点类型、单位和约束 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
 | `SimulationCommandRequest.request_id` (5) | `string` | — | 与一次真实工业写事件稳定绑定，重查不得生成新标识 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
 | `SimulationCommandRequest.expected_revision` (6) | `string` | — | 业务控制对象 CAS 修订，不等于配置 Hash | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
 | `SimulationCommandRequest.expires_at` (7) | `google.protobuf.Timestamp` | UTC | 绝对 UTC 过期时间；过期/缺失拒绝 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |

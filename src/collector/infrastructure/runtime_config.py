@@ -107,6 +107,8 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
         task_ids.add(task.id)
         if task.collector_id != config.service.service_id:
             raise ValueError("Collector Task references a different Service")
+        if not task.model_id or task.point_group != "all":
+            raise ValueError("Collector requires one model and complete readable PointTable")
         if task.interval_ms <= 0:
             raise ValueError("Collector Task requires a positive interval")
         tasks[task.device_group].append(task)
@@ -115,22 +117,12 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
     for item in config.devices:
         if item.farm_id != config.farm.farm_id:
             raise ValueError("Collector Device references another Farm")
-        matches = tasks.get(item.group, [])
-        if (
-            sum(t.effective_enabled and t.model_id == item.model_id for t in matches if t.model_id)
-            > 1
-        ):
+        matches = [t for t in tasks.get(item.group, []) if t.model_id == item.model_id]
+        active = [t for t in matches if t.effective_enabled]
+        if len(active) > 1:
             raise ValueError(f"设备 {item.device_id} 重复采集")
-        if not matches:
-            continue
-        for task in matches:
-            if task.model_id and (task.model_id != item.model_id or not task.effective_enabled):
-                continue
-            requires_ack = (
-                task.requires_ack
-                if task.model_id
-                else parameters.get("delivery_mode") == "reliable"
-            )
+        for task in active or matches:
+            requires_ack = task.requires_ack
             point_table = tables.get(item.point_table_name)
             if point_table is None:
                 raise ValueError("Device model refers to an unknown PointTable")
@@ -189,49 +181,44 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
     keys = [str(item.device.device_id) for item in devices]
     if len(keys) != len(set(keys)):
         raise ValueError("Collector cannot assign one Device to multiple Tasks")
-    confirmed = frozenset(
-        t.id
-        for t in config.tasks
-        if t.requires_ack or parameters.get("delivery_mode") == "reliable"
-    )
+    confirmed = frozenset(t.id for t in config.tasks if t.requires_ack)
     if any(plan.mode != "poll" and plan.task_id in confirmed for plan in devices):
         raise ValueError(
             "Reliable Collector requires synchronized polling; "
             "subscribe/listen tasks must use realtime"
         )
-    if confirmed or "delivery_mode" not in parameters:
-        builder = BatchBuilder(
-            site_id=config.farm.farm_id,
-            collector_id=config.service.service_id,
-            delivery="reliable",
-            confirmed_tasks=confirmed if "delivery_mode" not in parameters else None,
-            max_staleness_ms=int(parameters.get("max_staleness_ms", 500)),
-            max_samples_per_batch=int(parameters["max_samples_per_batch"]),
-            max_batch_bytes=int(parameters["max_batch_bytes"]),
-        )
-        # Check every configured worker, including STOP: a later StartTask
-        # must not activate an impossible wide-row plan. Encode an actual
-        # all-NOT_COLLECTED row with the exact immutable identities to
-        # establish a minimum byte requirement. Variable payloads remain
-        # subject to the live all-or-nothing BatchBuilder guard.
-        at = datetime.now(UTC)
-        for planned in devices:
-            try:
-                builder.pack(
-                    str(planned.device.device_id),
-                    (),
-                    device_type=planned.device_type,
-                    point_table_id=planned.point_table_id,
-                    task_id=planned.task_id,
-                    device_config_id=planned.device_config_id,
-                    sample_time=at,
-                    expected_point_ids=tuple(planned.point_table.points),
-                )
-            except ValueError as exc:
-                raise ValueError(
-                    f"Reliable wide row for {planned.device.device_id} cannot fit "
-                    "the configured sample/byte limits"
-                ) from exc
+    builder = BatchBuilder(
+        site_id=config.farm.farm_id,
+        collector_id=config.service.service_id,
+        delivery="reliable",
+        confirmed_tasks=confirmed,
+        max_staleness_ms=int(parameters.get("max_staleness_ms", 500)),
+        max_samples_per_batch=int(parameters["max_samples_per_batch"]),
+        max_batch_bytes=int(parameters["max_batch_bytes"]),
+    )
+    # Check every configured worker, including STOP: a later StartTask
+    # must not activate an impossible wide-row plan. Encode an actual
+    # all-NOT_COLLECTED row with the exact immutable identities to
+    # establish a minimum byte requirement. Variable payloads remain
+    # subject to the live all-or-nothing BatchBuilder guard.
+    at = datetime.now(UTC)
+    for planned in devices:
+        try:
+            builder.pack(
+                str(planned.device.device_id),
+                (),
+                device_type=planned.device_type,
+                point_table_id=planned.point_table_id,
+                task_id=planned.task_id,
+                device_config_id=planned.device_config_id,
+                sample_time=at,
+                expected_point_ids=tuple(planned.point_table.points),
+            )
+        except ValueError as exc:
+            raise ValueError(
+                f"Reliable wide row for {planned.device.device_id} cannot fit "
+                "the configured sample/byte limits"
+            ) from exc
     return AcquisitionPlan(
         site_id=config.farm.farm_id,
         devices=tuple(devices),

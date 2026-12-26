@@ -896,7 +896,7 @@ EE 容器经管理网访问 Configuration、Kafka、可选 EM 和 Storage。对�
 
 ## 7.1 接口分类与责任
 
-入站为 windhub.energy_evaluator.v1.EnergyEvaluatorService 及 CommonService。出站只读 GetServiceRuntimeConfig、独立消费组订阅的 Sink Kafka 有序记录 设备批次（仅 business）、EM Watch 与 Storage.QuerySamples；需要控制归因时还须读取 Storage.QueryControl 与 QueryCoverage，核对实例、序号、覆盖和授权，缺证不得推断执行成功。跟踪评价以 W、watt、kW、kilowatt 标识有功，var、kvar、kilovar 标识无功。在线按同一配置和采样周期内的执行帧关联。启用 EM 时历史归因要求提交、下发、确认反馈按请求、命令和信号唯一匹配，并核对配置版本和覆盖区间；歧义或缺证标记 UNRESOLVED_EXECUTION，不推定试验归属。历史读取错误中止该段，不能清空原结果。每个 Watch 独立建流。energy_manager.device_control 解包 EnergyControlObservation，energy_manager.control_execution 解包 CommandExecutionUpdate。全场统计可选订阅 energy_manager.farm_statistics。
+入站为 windhub.energy_evaluator.EnergyEvaluatorService 及 CommonService。出站只读 GetServiceRuntimeConfig、独立消费组订阅的 Sink Kafka 有序记录 设备批次（仅 business）、EM Watch 与 Storage.QuerySamples；需要控制归因时还须读取 Storage.QueryControl 与 QueryCoverage，核对实例、序号、覆盖和授权，缺证不得推断执行成功。跟踪评价以 W、watt、kW、kilowatt 标识有功，var、kvar、kilovar 标识无功。在线按同一配置和采样周期内的执行帧关联。启用 EM 时历史归因要求提交、下发、确认反馈按请求、命令和信号唯一匹配，并核对配置版本和覆盖区间；歧义或缺证标记 UNRESOLVED_EXECUTION，不推定试验归属。历史读取错误中止该段，不能清空原结果。每个 Watch 独立建流。energy_manager.device_control 解包 EnergyControlObservation，energy_manager.control_execution 解包 CommandExecutionUpdate。全场统计可选订阅 energy_manager.farm_statistics。
 
 ## 7.2 专用接口契约
 
@@ -920,7 +920,7 @@ EE 容器经管理网访问 Configuration、Kafka、可选 EM 和 Storage。对�
 
 ```protobuf
 syntax = "proto3";
-package windhub.energy_evaluator.v1;
+package windhub.energy_evaluator;
 
 import "google/protobuf/timestamp.proto";
 
@@ -1079,7 +1079,7 @@ message TaskState {
 
 ```protobuf
 syntax = "proto3";
-package windhub.energy_evaluator.v1;
+package windhub.energy_evaluator;
 
 message EnergyEvaluatorServiceConfig {
   string service_id = 1;

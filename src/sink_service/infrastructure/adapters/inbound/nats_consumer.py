@@ -15,7 +15,6 @@ from nats.aio.msg import Msg
 from nats.aio.subscription import Subscription
 
 from contracts import acquisition_frame as frame
-from contracts.sample_batch import SampleBatch
 from core.infrastructure.control_archive import timing_sink
 from sink_service.application.delivery_point import DeliveryPoint
 from sink_service.application.realtime import RealtimeEngine
@@ -42,7 +41,7 @@ class NatsRealtimeIngress:
         self._max_samples = max_samples
         self._max_bytes = max_bytes
         self._identities = dict(identities)
-        self._layouts = layouts or {}
+        self._layouts = layouts if layouts is not None else {}
         self._tasks = tasks or {}
         self._latest: dict[str, datetime] = {}
         self._client: Client | None = None
@@ -132,29 +131,20 @@ class NatsRealtimeIngress:
         """Decode one source batch, then route only matching measurement points."""
         received_ns = time.time_ns()
         try:
-            if self._layouts:
-                layout = self._layouts.get(msg.subject)
-                if layout is None:
-                    return
-                batch = frame.decode(
-                    msg.subject,
-                    msg.data,
-                    layout,
-                    mode="realtime",
-                    max_samples=self._max_samples,
-                    max_bytes=self._max_bytes,
-                )
-                if msg.subject in self._latest and batch.sample_time <= self._latest[msg.subject]:
-                    return
-                self._latest[msg.subject] = batch.sample_time
-            else:
-                batch = SampleBatch.decode(
-                    msg.data,
-                    mode="realtime",
-                    subject=msg.subject,
-                    max_samples=self._max_samples,
-                    max_bytes=self._max_bytes,
-                )
+            layout = (self._layouts or {}).get(msg.subject)
+            if layout is None:
+                return
+            batch = frame.decode(
+                msg.subject,
+                msg.data,
+                layout,
+                mode="realtime",
+                max_samples=self._max_samples,
+                max_bytes=self._max_bytes,
+            )
+            if msg.subject in self._latest and batch.sample_time <= self._latest[msg.subject]:
+                return
+            self._latest[msg.subject] = batch.sample_time
         except (ValueError, UnicodeError) as exc:
             self.last_error = str(exc)
             self.rejected_batches_total += 1

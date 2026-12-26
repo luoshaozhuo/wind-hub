@@ -1,4 +1,4 @@
-"""IndustrialGatewayService v1: device management and independent variable updates."""
+"""IndustrialGatewayService: device management and independent variable updates."""
 
 from __future__ import annotations
 

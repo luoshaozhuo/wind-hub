@@ -1,6 +1,6 @@
 """共享 RPC 标量编解码。
 
-Collector、Commander、Gateway 共用 ``windhub.common.v1.ScalarValue``
+Collector、Commander、Gateway 共用 ``windhub.common.ScalarValue``
 作为设备点值的 wire 表示；编解码逻辑归属 Contracts，供 gRPC 边界复用。
 """
 

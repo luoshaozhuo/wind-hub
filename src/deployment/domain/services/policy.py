@@ -22,8 +22,7 @@ class DeploymentExecutionError(RuntimeError):
 
 _BUSINESS = frozenset(
     {
-        "collector-realtime",
-        "collector-reliable",
+        "collector",
         "sink",
         "storage",
         "commander",
@@ -52,8 +51,7 @@ def deployment_order(
         "commander": {"gateway-g1", "gateway-g2"},
         "storage": {"sink"},
         "energy-evaluator": {"sink"},
-        "collector-realtime": {"gateway-g2"},
-        "collector-reliable": {"gateway-g2"},
+        "collector": {"gateway-g2"},
     }
     requires = {
         n: set(names).intersection(

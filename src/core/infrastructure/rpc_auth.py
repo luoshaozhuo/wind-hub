@@ -33,8 +33,8 @@ async def inactive_rpc(
 
 def method_scopes(business_service: str, read: set[str], control: set[str]) -> dict[str, str]:
     """Whitelist each registered Common and business RPC explicitly."""
-    common = {f"/windhub.common.v1.CommonService/{name}": "query" for name in _COMMON_READ}
-    common["/windhub.common.v1.CommonService/ReloadConfig"] = "config"
+    common = {f"/windhub.common.CommonService/{name}": "query" for name in _COMMON_READ}
+    common["/windhub.common.CommonService/ReloadConfig"] = "config"
     for name in read:
         common[f"/{business_service}/{name}"] = "query"
     for name in control:

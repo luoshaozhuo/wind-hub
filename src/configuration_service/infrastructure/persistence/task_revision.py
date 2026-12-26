@@ -23,25 +23,19 @@ def snapshot(db: sqlite3.Connection, model: str) -> bytes:
 
 def validate_bindings(db: sqlite3.Connection) -> None:
     """只核对当前任务。已退役记录允许引用以往的点表语义。"""
-    version = db.execute("SELECT version FROM meta_db_version").fetchone()[0]
-    graph = version == "2.5.0"
-    if version not in {"2.4.0", "2.5.0"}:
-        return
     old = db.row_factory
     db.row_factory = sqlite3.Row
     try:
         owners: dict[str, str] = {}
-        seen = set()
-        if graph:
-            for device, task in db.execute("""SELECT d.id,t.id FROM dev_group_member g
-                JOIN inst_device d ON d.id=g.device_id AND d.farm_id=g.farm_id
-                JOIN serv_collector c ON c.farm_id=d.farm_id
-                JOIN task_collector t ON t.collector_id=c.id AND t.device_group=g.device_group
-                AND d.model_id=t.model_id WHERE c.enabled AND t.enabled AND NOT t.retired
-                ORDER BY d.id,t.id"""):
-                if device in owners:
-                    raise ValueError(f"设备 {device} 重复采集: {owners[device]} / {task}")
-                owners[device] = task
+        for device, task in db.execute("""SELECT d.id,t.id FROM dev_group_member g
+            JOIN inst_device d ON d.id=g.device_id AND d.farm_id=g.farm_id
+            JOIN serv_collector c ON c.farm_id=d.farm_id
+            JOIN task_collector t ON t.collector_id=c.id AND t.device_group=g.device_group
+            AND d.model_id=t.model_id WHERE c.enabled AND t.enabled AND NOT t.retired
+            ORDER BY d.id,t.id"""):
+            if device in owners:
+                raise ValueError(f"设备 {device} 重复采集: {owners[device]} / {task}")
+            owners[device] = task
         cache: dict[str, bytes] = {}
         for row in db.execute(
             """SELECT t.*,c.farm_id FROM task_collector t
@@ -53,27 +47,19 @@ def validate_bindings(db: sqlite3.Connection) -> None:
             if row["point_snapshot"] != cache[model]:
                 raise ValueError("点表语义变化需要新增采集任务")
             key = (row["farm_id"], row["device_group"], model)
-            if graph:
-                if row["point_group"] != "all":
-                    raise ValueError("新采集任务必须读取完整点表")
-                if (
-                    row["enabled"]
-                    and not db.execute(
-                        """SELECT 1 FROM dev_group_member g
-                   JOIN inst_device d ON g.device_id=d.id
-                   WHERE g.farm_id=? AND g.device_group=? AND d.model_id=?""",
-                        key,
-                    ).fetchone()
-                ):
-                    raise ValueError("设备组与型号不匹配")
-                continue
-            if key in seen:
-                raise ValueError("设备存在重复采集任务")
-            seen.add(key)
-            if not db.execute(
-                'SELECT 1 FROM inst_device WHERE farm_id=? AND "group"=? AND model_id=?', key
-            ).fetchone():
+            if row["point_group"] != "all":
+                raise ValueError("新采集任务必须读取完整点表")
+            if (
+                row["enabled"]
+                and not db.execute(
+                    """SELECT 1 FROM dev_group_member g
+               JOIN inst_device d ON g.device_id=d.id
+               WHERE g.farm_id=? AND g.device_group=? AND d.model_id=?""",
+                    key,
+                ).fetchone()
+            ):
                 raise ValueError("设备组与型号不匹配")
+            continue
         for row in db.execute("""SELECT d.*,t.collector_id AS owner,t.device_group AS source_group,
               t.point_group AS source_points,t.retired AS inactive,t.model_id
               FROM task_delivery d JOIN task_collector t ON t.id=d.collector_task_id
@@ -84,7 +70,7 @@ def validate_bindings(db: sqlite3.Connection) -> None:
                 or row["inactive"]
             ):
                 raise ValueError("分发来源不一致或已退役")
-            if graph and not 1 <= row["sampling_multiplier"] <= 2147483647:
+            if not 1 <= row["sampling_multiplier"] <= 2147483647:
                 raise ValueError("采样周期倍数必须是正整数")
             if not row["enabled"]:
                 continue
@@ -96,15 +82,7 @@ def validate_bindings(db: sqlite3.Connection) -> None:
                 return {p.point_name for p in columns if group == "all" or group in p.point_groups}
 
             selected = select(row["point_group"])
-            if (
-                not selected
-                or not selected <= select(row["source_points"])
-                or (
-                    not graph
-                    and row["delivery_mode"] == "reliable"
-                    and len(selected) != len(readable)
-                )
-            ):
+            if not selected or not selected <= select(row["source_points"]):
                 raise ValueError("分发点集不符合来源点表")
     finally:
         db.row_factory = old
@@ -112,11 +90,6 @@ def validate_bindings(db: sqlite3.Connection) -> None:
 
 def check_history(current: sqlite3.Connection, candidate: sqlite3.Connection) -> None:
     """在线恢复不得用旧快照撤销退役状态或重新解释历史任务。"""
-    version = current.execute("SELECT version FROM meta_db_version").fetchone()[0]
-    if version not in {"2.4.0", "2.5.0"}:
-        return
-    if candidate.execute("SELECT version FROM meta_db_version").fetchone()[0] != version:
-        raise ValueError("禁止在线降级增量任务库")
     for table in ("task_collector", "task_delivery"):
         fixed = [
             col[1]

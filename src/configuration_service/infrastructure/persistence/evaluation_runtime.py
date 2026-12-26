@@ -103,25 +103,15 @@ def _source(db: sqlite3.Connection, farm: str, task: ee.EvaluationTask) -> ee.De
         or any(not isinstance(s, str) or not s.strip() or "@" in s for s in servers)
     ):
         raise ValueError("invalid Kafka endpoints or topic")
-    model = None
-    period = None
-    version = db.execute("SELECT version FROM meta_db_version").fetchone()[0]
-    if version == "2.5.0":
-        period = db.execute(
-            """SELECT a.interval_ms*d.sampling_multiplier
-            FROM task_delivery d JOIN task_collector a ON d.collector_task_id=a.id
-            WHERE d.id=?""",
-            (task.kafka_delivery_id,),
-        ).fetchone()[0]
-    if version in {"2.4.0", "2.5.0"}:
-        binding = db.execute(
-            """SELECT a.model_id FROM task_delivery d JOIN task_collector a
-            ON d.collector_task_id=a.id WHERE d.id=? AND NOT d.retired AND NOT a.retired""",
-            (task.kafka_delivery_id,),
-        ).fetchone()
-        if binding is None:
-            raise ValueError("无有效分发绑定")
-        model = binding["model_id"]
+    binding = db.execute(
+        """SELECT a.model_id,a.interval_ms*d.sampling_multiplier AS period
+           FROM task_delivery d JOIN task_collector a ON d.collector_task_id=a.id
+           WHERE d.id=? AND NOT d.retired AND NOT a.retired""",
+        (task.kafka_delivery_id,),
+    ).fetchone()
+    if binding is None:
+        raise ValueError("无有效分发绑定")
+    model, period = binding["model_id"], binding["period"]
     devices = {
         r["id"]: r["point_table_name"]
         for r in db.execute(
@@ -129,7 +119,7 @@ def _source(db: sqlite3.Connection, farm: str, task: ee.EvaluationTask) -> ee.De
             'WHERE farm_id=? AND "group"=?',
             (farm, row["device_group"]),
         )
-        if model is None or r["model_id"] == model
+        if r["model_id"] == model
     }
     opts = task.options
     targets = set(opts.target_ids)
@@ -157,7 +147,7 @@ def _source(db: sqlite3.Connection, farm: str, task: ee.EvaluationTask) -> ee.De
             or binding.device_id not in devices
             or not binding.period_ms
             or not binding.max_gap_ms
-            or (period is not None and (binding.period_ms != period or binding.max_gap_ms < period))
+            or (binding.period_ms != period or binding.max_gap_ms < period)
         ):
             raise ValueError("invalid evaluation signal binding")
         seen.add(key)

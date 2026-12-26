@@ -26,49 +26,49 @@ from contracts import common_pb2 as contracts_dot_common__pb2
 from google.protobuf import timestamp_pb2 as google_dot_protobuf_dot_timestamp__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x19\x63ontracts/commander.proto\x12\x14windhub.commander.v1\x1a\x16\x63ontracts/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"K\n\x12ListDevicesRequest\x12\x0e\n\x06\x66ilter\x18\x01 \x01(\t\x12\x11\n\tpage_size\x18\x02 \x01(\r\x12\x12\n\npage_token\x18\x03 \x01(\t\"g\n\x06\x44\x65vice\x12\x11\n\tdevice_id\x18\x01 \x01(\t\x12\x10\n\x08protocol\x18\x02 \x01(\t\x12\x10\n\x08\x65ndpoint\x18\x03 \x01(\t\x12\x10\n\x08revision\x18\x04 \x01(\t\x12\x14\n\x0c\x61vailability\x18\x05 \x01(\t\"]\n\x13ListDevicesResponse\x12-\n\x07\x64\x65vices\x18\x01 \x03(\x0b\x32\x1c.windhub.commander.v1.Device\x12\x17\n\x0fnext_page_token\x18\x02 \x01(\t\"A\n\x11GetDeviceResponse\x12,\n\x06\x64\x65vice\x18\x01 \x01(\x0b\x32\x1c.windhub.commander.v1.Device\"M\n\x11ListPointsRequest\x12\x11\n\tdevice_id\x18\x01 \x01(\t\x12\x11\n\tpage_size\x18\x02 \x01(\r\x12\x12\n\npage_token\x18\x03 \x01(\t\"_\n\x12ListPointsResponse\x12\x30\n\x06points\x18\x01 \x03(\x0b\x32 .windhub.common.v1.PointMetadata\x12\x17\n\x0fnext_page_token\x18\x02 \x01(\t\"\xf5\x01\n\x14SubmitCommandRequest\x12\x19\n\x0coperation_id\x18\x07 \x01(\tH\x00\x88\x01\x01\x12\x11\n\tdevice_id\x18\x01 \x01(\t\x12\x10\n\x08point_id\x18\x02 \x01(\t\x12-\n\x05value\x18\x03 \x01(\x0b\x32\x1e.windhub.common.v1.ScalarValue\x12.\n\nexpires_at\x18\x04 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x19\n\x11\x65xpected_revision\x18\x05 \x01(\t\x12\x12\n\nrequest_id\x18\x06 \x01(\tB\x0f\n\r_operation_id\"\x96\x01\n\x15SubmitCommandResponse\x12\x12\n\ncommand_id\x18\x01 \x01(\t\x12\x10\n\x08\x61\x63\x63\x65pted\x18\x02 \x01(\x08\x12\r\n\x05state\x18\x03 \x01(\t\x12\x0f\n\x07outcome\x18\x04 \x01(\t\x12\x12\n\nerror_code\x18\x05 \x01(\t\x12\x0f\n\x07message\x18\x06 \x01(\t\x12\x12\n\nrequest_id\x18\x07 \x01(\t\"-\n\x17GetCommandResultRequest\x12\x12\n\ncommand_id\x18\x01 \x01(\t\"\x90\x03\n\x18GetCommandResultResponse\x12\x16\n\x0e\x66\x65\x65\x64\x62\x61\x63k_state\x18\x0b \x01(\t\x12/\n\x0b\x66\x65\x65\x64\x62\x61\x63k_at\x18\x0c \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x36\n\x0e\x66\x65\x65\x64\x62\x61\x63k_value\x18\r \x01(\x0b\x32\x1e.windhub.common.v1.ScalarValue\x12\x12\n\ncommand_id\x18\x01 \x01(\t\x12\r\n\x05state\x18\x02 \x01(\t\x12\x0f\n\x07outcome\x18\x03 \x01(\t\x12\x12\n\nerror_code\x18\x04 \x01(\t\x12\x0f\n\x07message\x18\x05 \x01(\t\x12\x11\n\tdevice_id\x18\x06 \x01(\t\x12\x10\n\x08point_id\x18\x07 \x01(\t\x12.\n\nupdated_at\x18\x08 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x12\n\nio_settled\x18\t \x01(\x08\x12\x31\n\rdispatched_at\x18\n \x01(\x0b\x32\x1a.google.protobuf.Timestamp\"\xd8\x01\n\x0b\x43ommandItem\x12\x19\n\x0coperation_id\x18\x06 \x01(\tH\x00\x88\x01\x01\x12\x11\n\tdevice_id\x18\x01 \x01(\t\x12\x10\n\x08point_id\x18\x02 \x01(\t\x12-\n\x05value\x18\x03 \x01(\x0b\x32\x1e.windhub.common.v1.ScalarValue\x12.\n\nexpires_at\x18\x04 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x19\n\x11\x65xpected_revision\x18\x05 \x01(\tB\x0f\n\r_operation_id\"`\n\x15SubmitCommandsRequest\x12\x12\n\nrequest_id\x18\x01 \x01(\t\x12\x33\n\x08\x63ommands\x18\x02 \x03(\x0b\x32!.windhub.commander.v1.CommandItem\"\x87\x01\n\x16SubmitCommandsResponse\x12\x12\n\nrequest_id\x18\x01 \x01(\t\x12\x10\n\x08\x61\x63\x63\x65pted\x18\x02 \x01(\x08\x12\x13\n\x0b\x63ommand_ids\x18\x03 \x03(\t\x12\r\n\x05state\x18\x04 \x01(\t\x12\x12\n\nerror_code\x18\x05 \x01(\t\x12\x0f\n\x07message\x18\x06 \x01(\t\"-\n\x17GetRequestResultRequest\x12\x12\n\nrequest_id\x18\x01 \x01(\t\"\xc3\x01\n\x18GetRequestResultResponse\x12\x12\n\nrequest_id\x18\x01 \x01(\t\x12\r\n\x05state\x18\x02 \x01(\t\x12@\n\x08\x63ommands\x18\x03 \x03(\x0b\x32..windhub.commander.v1.GetCommandResultResponse\x12.\n\nupdated_at\x18\x04 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x12\n\nio_settled\x18\x05 \x01(\x08\"!\n\x0e\x43ommandTaskKey\x12\x0f\n\x07task_id\x18\x01 \x01(\t\"o\n\x11\x43ommandTaskAction\x12\x0f\n\x07task_id\x18\x01 \x01(\t\x12\x14\n\x07running\x18\x02 \x01(\x08H\x00\x88\x01\x01\x12\x12\n\nrequest_id\x18\x03 \x01(\t\x12\x13\n\x0b\x63onfig_hash\x18\x04 \x01(\tB\n\n\x08_running\"v\n\x10\x43ommandTaskState\x12\x0f\n\x07task_id\x18\x01 \x01(\t\x12\x0f\n\x07\x65nabled\x18\x02 \x01(\x08\x12\x0f\n\x07\x64\x65sired\x18\x03 \x01(\x08\x12\x0e\n\x06\x61\x63tual\x18\x04 \x01(\t\x12\x0f\n\x07pending\x18\x05 \x01(\r\x12\x0e\n\x06reason\x18\x06 \x01(\t2\xa6\x07\n\x10\x43ommanderService\x12_\n\x0cSetTaskState\x12\'.windhub.commander.v1.CommandTaskAction\x1a&.windhub.commander.v1.CommandTaskState\x12\\\n\x0cGetTaskState\x12$.windhub.commander.v1.CommandTaskKey\x1a&.windhub.commander.v1.CommandTaskState\x12\x62\n\x0bListDevices\x12(.windhub.commander.v1.ListDevicesRequest\x1a).windhub.commander.v1.ListDevicesResponse\x12Q\n\tGetDevice\x12\x1b.windhub.common.v1.ObjectId\x1a\'.windhub.commander.v1.GetDeviceResponse\x12_\n\nListPoints\x12\'.windhub.commander.v1.ListPointsRequest\x1a(.windhub.commander.v1.ListPointsResponse\x12h\n\rSubmitCommand\x12*.windhub.commander.v1.SubmitCommandRequest\x1a+.windhub.commander.v1.SubmitCommandResponse\x12k\n\x0eSubmitCommands\x12+.windhub.commander.v1.SubmitCommandsRequest\x1a,.windhub.commander.v1.SubmitCommandsResponse\x12q\n\x10GetCommandResult\x12-.windhub.commander.v1.GetCommandResultRequest\x1a..windhub.commander.v1.GetCommandResultResponse\x12q\n\x10GetRequestResult\x12-.windhub.commander.v1.GetRequestResultRequest\x1a..windhub.commander.v1.GetRequestResultResponseb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x19\x63ontracts/commander.proto\x12\x11windhub.commander\x1a\x16\x63ontracts/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"K\n\x12ListDevicesRequest\x12\x0e\n\x06\x66ilter\x18\x01 \x01(\t\x12\x11\n\tpage_size\x18\x02 \x01(\r\x12\x12\n\npage_token\x18\x03 \x01(\t\"g\n\x06\x44\x65vice\x12\x11\n\tdevice_id\x18\x01 \x01(\t\x12\x10\n\x08protocol\x18\x02 \x01(\t\x12\x10\n\x08\x65ndpoint\x18\x03 \x01(\t\x12\x10\n\x08revision\x18\x04 \x01(\t\x12\x14\n\x0c\x61vailability\x18\x05 \x01(\t\"Z\n\x13ListDevicesResponse\x12*\n\x07\x64\x65vices\x18\x01 \x03(\x0b\x32\x19.windhub.commander.Device\x12\x17\n\x0fnext_page_token\x18\x02 \x01(\t\">\n\x11GetDeviceResponse\x12)\n\x06\x64\x65vice\x18\x01 \x01(\x0b\x32\x19.windhub.commander.Device\"M\n\x11ListPointsRequest\x12\x11\n\tdevice_id\x18\x01 \x01(\t\x12\x11\n\tpage_size\x18\x02 \x01(\r\x12\x12\n\npage_token\x18\x03 \x01(\t\"\\\n\x12ListPointsResponse\x12-\n\x06points\x18\x01 \x03(\x0b\x32\x1d.windhub.common.PointMetadata\x12\x17\n\x0fnext_page_token\x18\x02 \x01(\t\"\xf2\x01\n\x14SubmitCommandRequest\x12\x19\n\x0coperation_id\x18\x07 \x01(\tH\x00\x88\x01\x01\x12\x11\n\tdevice_id\x18\x01 \x01(\t\x12\x10\n\x08point_id\x18\x02 \x01(\t\x12*\n\x05value\x18\x03 \x01(\x0b\x32\x1b.windhub.common.ScalarValue\x12.\n\nexpires_at\x18\x04 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x19\n\x11\x65xpected_revision\x18\x05 \x01(\t\x12\x12\n\nrequest_id\x18\x06 \x01(\tB\x0f\n\r_operation_id\"\x96\x01\n\x15SubmitCommandResponse\x12\x12\n\ncommand_id\x18\x01 \x01(\t\x12\x10\n\x08\x61\x63\x63\x65pted\x18\x02 \x01(\x08\x12\r\n\x05state\x18\x03 \x01(\t\x12\x0f\n\x07outcome\x18\x04 \x01(\t\x12\x12\n\nerror_code\x18\x05 \x01(\t\x12\x0f\n\x07message\x18\x06 \x01(\t\x12\x12\n\nrequest_id\x18\x07 \x01(\t\"-\n\x17GetCommandResultRequest\x12\x12\n\ncommand_id\x18\x01 \x01(\t\"\x8d\x03\n\x18GetCommandResultResponse\x12\x16\n\x0e\x66\x65\x65\x64\x62\x61\x63k_state\x18\x0b \x01(\t\x12/\n\x0b\x66\x65\x65\x64\x62\x61\x63k_at\x18\x0c \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x33\n\x0e\x66\x65\x65\x64\x62\x61\x63k_value\x18\r \x01(\x0b\x32\x1b.windhub.common.ScalarValue\x12\x12\n\ncommand_id\x18\x01 \x01(\t\x12\r\n\x05state\x18\x02 \x01(\t\x12\x0f\n\x07outcome\x18\x03 \x01(\t\x12\x12\n\nerror_code\x18\x04 \x01(\t\x12\x0f\n\x07message\x18\x05 \x01(\t\x12\x11\n\tdevice_id\x18\x06 \x01(\t\x12\x10\n\x08point_id\x18\x07 \x01(\t\x12.\n\nupdated_at\x18\x08 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x12\n\nio_settled\x18\t \x01(\x08\x12\x31\n\rdispatched_at\x18\n \x01(\x0b\x32\x1a.google.protobuf.Timestamp\"\xd5\x01\n\x0b\x43ommandItem\x12\x19\n\x0coperation_id\x18\x06 \x01(\tH\x00\x88\x01\x01\x12\x11\n\tdevice_id\x18\x01 \x01(\t\x12\x10\n\x08point_id\x18\x02 \x01(\t\x12*\n\x05value\x18\x03 \x01(\x0b\x32\x1b.windhub.common.ScalarValue\x12.\n\nexpires_at\x18\x04 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x19\n\x11\x65xpected_revision\x18\x05 \x01(\tB\x0f\n\r_operation_id\"]\n\x15SubmitCommandsRequest\x12\x12\n\nrequest_id\x18\x01 \x01(\t\x12\x30\n\x08\x63ommands\x18\x02 \x03(\x0b\x32\x1e.windhub.commander.CommandItem\"\x87\x01\n\x16SubmitCommandsResponse\x12\x12\n\nrequest_id\x18\x01 \x01(\t\x12\x10\n\x08\x61\x63\x63\x65pted\x18\x02 \x01(\x08\x12\x13\n\x0b\x63ommand_ids\x18\x03 \x03(\t\x12\r\n\x05state\x18\x04 \x01(\t\x12\x12\n\nerror_code\x18\x05 \x01(\t\x12\x0f\n\x07message\x18\x06 \x01(\t\"-\n\x17GetRequestResultRequest\x12\x12\n\nrequest_id\x18\x01 \x01(\t\"\xc0\x01\n\x18GetRequestResultResponse\x12\x12\n\nrequest_id\x18\x01 \x01(\t\x12\r\n\x05state\x18\x02 \x01(\t\x12=\n\x08\x63ommands\x18\x03 \x03(\x0b\x32+.windhub.commander.GetCommandResultResponse\x12.\n\nupdated_at\x18\x04 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x12\n\nio_settled\x18\x05 \x01(\x08\"!\n\x0e\x43ommandTaskKey\x12\x0f\n\x07task_id\x18\x01 \x01(\t\"o\n\x11\x43ommandTaskAction\x12\x0f\n\x07task_id\x18\x01 \x01(\t\x12\x14\n\x07running\x18\x02 \x01(\x08H\x00\x88\x01\x01\x12\x12\n\nrequest_id\x18\x03 \x01(\t\x12\x13\n\x0b\x63onfig_hash\x18\x04 \x01(\tB\n\n\x08_running\"v\n\x10\x43ommandTaskState\x12\x0f\n\x07task_id\x18\x01 \x01(\t\x12\x0f\n\x07\x65nabled\x18\x02 \x01(\x08\x12\x0f\n\x07\x64\x65sired\x18\x03 \x01(\x08\x12\x0e\n\x06\x61\x63tual\x18\x04 \x01(\t\x12\x0f\n\x07pending\x18\x05 \x01(\r\x12\x0e\n\x06reason\x18\x06 \x01(\t2\xf0\x06\n\x10\x43ommanderService\x12Y\n\x0cSetTaskState\x12$.windhub.commander.CommandTaskAction\x1a#.windhub.commander.CommandTaskState\x12V\n\x0cGetTaskState\x12!.windhub.commander.CommandTaskKey\x1a#.windhub.commander.CommandTaskState\x12\\\n\x0bListDevices\x12%.windhub.commander.ListDevicesRequest\x1a&.windhub.commander.ListDevicesResponse\x12K\n\tGetDevice\x12\x18.windhub.common.ObjectId\x1a$.windhub.commander.GetDeviceResponse\x12Y\n\nListPoints\x12$.windhub.commander.ListPointsRequest\x1a%.windhub.commander.ListPointsResponse\x12\x62\n\rSubmitCommand\x12\'.windhub.commander.SubmitCommandRequest\x1a(.windhub.commander.SubmitCommandResponse\x12\x65\n\x0eSubmitCommands\x12(.windhub.commander.SubmitCommandsRequest\x1a).windhub.commander.SubmitCommandsResponse\x12k\n\x10GetCommandResult\x12*.windhub.commander.GetCommandResultRequest\x1a+.windhub.commander.GetCommandResultResponse\x12k\n\x10GetRequestResult\x12*.windhub.commander.GetRequestResultRequest\x1a+.windhub.commander.GetRequestResultResponseb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
 _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'contracts.commander_pb2', _globals)
 if not _descriptor._USE_C_DESCRIPTORS:
   DESCRIPTOR._loaded_options = None
-  _globals['_LISTDEVICESREQUEST']._serialized_start=108
-  _globals['_LISTDEVICESREQUEST']._serialized_end=183
-  _globals['_DEVICE']._serialized_start=185
-  _globals['_DEVICE']._serialized_end=288
-  _globals['_LISTDEVICESRESPONSE']._serialized_start=290
-  _globals['_LISTDEVICESRESPONSE']._serialized_end=383
-  _globals['_GETDEVICERESPONSE']._serialized_start=385
-  _globals['_GETDEVICERESPONSE']._serialized_end=450
-  _globals['_LISTPOINTSREQUEST']._serialized_start=452
-  _globals['_LISTPOINTSREQUEST']._serialized_end=529
-  _globals['_LISTPOINTSRESPONSE']._serialized_start=531
-  _globals['_LISTPOINTSRESPONSE']._serialized_end=626
-  _globals['_SUBMITCOMMANDREQUEST']._serialized_start=629
-  _globals['_SUBMITCOMMANDREQUEST']._serialized_end=874
-  _globals['_SUBMITCOMMANDRESPONSE']._serialized_start=877
-  _globals['_SUBMITCOMMANDRESPONSE']._serialized_end=1027
-  _globals['_GETCOMMANDRESULTREQUEST']._serialized_start=1029
-  _globals['_GETCOMMANDRESULTREQUEST']._serialized_end=1074
-  _globals['_GETCOMMANDRESULTRESPONSE']._serialized_start=1077
-  _globals['_GETCOMMANDRESULTRESPONSE']._serialized_end=1477
-  _globals['_COMMANDITEM']._serialized_start=1480
-  _globals['_COMMANDITEM']._serialized_end=1696
-  _globals['_SUBMITCOMMANDSREQUEST']._serialized_start=1698
-  _globals['_SUBMITCOMMANDSREQUEST']._serialized_end=1794
-  _globals['_SUBMITCOMMANDSRESPONSE']._serialized_start=1797
-  _globals['_SUBMITCOMMANDSRESPONSE']._serialized_end=1932
-  _globals['_GETREQUESTRESULTREQUEST']._serialized_start=1934
-  _globals['_GETREQUESTRESULTREQUEST']._serialized_end=1979
-  _globals['_GETREQUESTRESULTRESPONSE']._serialized_start=1982
-  _globals['_GETREQUESTRESULTRESPONSE']._serialized_end=2177
-  _globals['_COMMANDTASKKEY']._serialized_start=2179
-  _globals['_COMMANDTASKKEY']._serialized_end=2212
-  _globals['_COMMANDTASKACTION']._serialized_start=2214
-  _globals['_COMMANDTASKACTION']._serialized_end=2325
-  _globals['_COMMANDTASKSTATE']._serialized_start=2327
-  _globals['_COMMANDTASKSTATE']._serialized_end=2445
-  _globals['_COMMANDERSERVICE']._serialized_start=2448
-  _globals['_COMMANDERSERVICE']._serialized_end=3382
+  _globals['_LISTDEVICESREQUEST']._serialized_start=105
+  _globals['_LISTDEVICESREQUEST']._serialized_end=180
+  _globals['_DEVICE']._serialized_start=182
+  _globals['_DEVICE']._serialized_end=285
+  _globals['_LISTDEVICESRESPONSE']._serialized_start=287
+  _globals['_LISTDEVICESRESPONSE']._serialized_end=377
+  _globals['_GETDEVICERESPONSE']._serialized_start=379
+  _globals['_GETDEVICERESPONSE']._serialized_end=441
+  _globals['_LISTPOINTSREQUEST']._serialized_start=443
+  _globals['_LISTPOINTSREQUEST']._serialized_end=520
+  _globals['_LISTPOINTSRESPONSE']._serialized_start=522
+  _globals['_LISTPOINTSRESPONSE']._serialized_end=614
+  _globals['_SUBMITCOMMANDREQUEST']._serialized_start=617
+  _globals['_SUBMITCOMMANDREQUEST']._serialized_end=859
+  _globals['_SUBMITCOMMANDRESPONSE']._serialized_start=862
+  _globals['_SUBMITCOMMANDRESPONSE']._serialized_end=1012
+  _globals['_GETCOMMANDRESULTREQUEST']._serialized_start=1014
+  _globals['_GETCOMMANDRESULTREQUEST']._serialized_end=1059
+  _globals['_GETCOMMANDRESULTRESPONSE']._serialized_start=1062
+  _globals['_GETCOMMANDRESULTRESPONSE']._serialized_end=1459
+  _globals['_COMMANDITEM']._serialized_start=1462
+  _globals['_COMMANDITEM']._serialized_end=1675
+  _globals['_SUBMITCOMMANDSREQUEST']._serialized_start=1677
+  _globals['_SUBMITCOMMANDSREQUEST']._serialized_end=1770
+  _globals['_SUBMITCOMMANDSRESPONSE']._serialized_start=1773
+  _globals['_SUBMITCOMMANDSRESPONSE']._serialized_end=1908
+  _globals['_GETREQUESTRESULTREQUEST']._serialized_start=1910
+  _globals['_GETREQUESTRESULTREQUEST']._serialized_end=1955
+  _globals['_GETREQUESTRESULTRESPONSE']._serialized_start=1958
+  _globals['_GETREQUESTRESULTRESPONSE']._serialized_end=2150
+  _globals['_COMMANDTASKKEY']._serialized_start=2152
+  _globals['_COMMANDTASKKEY']._serialized_end=2185
+  _globals['_COMMANDTASKACTION']._serialized_start=2187
+  _globals['_COMMANDTASKACTION']._serialized_end=2298
+  _globals['_COMMANDTASKSTATE']._serialized_start=2300
+  _globals['_COMMANDTASKSTATE']._serialized_end=2418
+  _globals['_COMMANDERSERVICE']._serialized_start=2421
+  _globals['_COMMANDERSERVICE']._serialized_end=3301
 # @@protoc_insertion_point(module_scope)

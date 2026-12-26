@@ -120,7 +120,7 @@ async def serve() -> None:
     )
     sink_service = source.config.sink.service
     scopes = method_scopes(
-        "windhub.sink.v1.SinkService",
+        "windhub.sink.SinkService",
         {"ListDeliveries", "GetDelivery"},
         {"StartDelivery", "StopDelivery"},
     )

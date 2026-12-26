@@ -104,7 +104,7 @@ class SinkDataWorker:
                 if (
                     device.group != task.device_group
                     or not device.enabled
-                    or (task.model_id and device.model_id != task.model_id)
+                    or device.model_id != task.model_id
                 ):
                     continue
                 table = tables.get(device.point_table_name)
@@ -119,10 +119,6 @@ class SinkDataWorker:
                 )
                 if not selected:
                     raise ValueError("Reliable Device PointGroup is empty")
-                if selected != full_table and not task.collector_task_id:
-                    raise ValueError(
-                        "Reliable Kafka PointGroup must match the entire historical PointTable"
-                    )
                 points[device.device_id] = selected
             if not points:
                 raise ValueError("Reliable Delivery has no eligible Devices")

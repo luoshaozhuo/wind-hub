@@ -72,7 +72,7 @@ def prepare(
             key, Feed(digest(domain, config.service_id, *key), delivery.topic, {}, {})
         )
         rule = rules[task.rule_id]
-        snapshot = Snapshot(bases[rule.basis_id], rule, task, f"{rule.algorithm_id}-v1")
+        snapshot = Snapshot(bases[rule.basis_id], rule, task, rule.algorithm_id)
         fields = evaluation_fields(snapshot.basis, rule, task)
         check_evaluation(fields)
         if snapshot.basis.farm_id != config.farm_id or task.service_id != config.service_id:
@@ -259,7 +259,7 @@ def seal_task(db: sqlite3.Connection, task_id: str) -> None:
     for row in rows:
         window = Window.restore(row["state"])
         snapshot = _snapshot(row)
-        if snapshot.engine == "continuous-v1":
+        if snapshot.engine == "continuous":
             meter = window.meter
             if meter:
                 target = row["object_id"]

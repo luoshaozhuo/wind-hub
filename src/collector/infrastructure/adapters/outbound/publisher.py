@@ -193,14 +193,12 @@ class CollectorPublisher:
             pending.append(self._active_batch)
         for batch in {item.batch_id: item for item in pending}.values():
             try:
-                if batch._frame:
-                    if (
-                        len(batch.samples) > max_samples_per_batch
-                        or len(batch._frame) > max_batch_bytes
-                    ):
-                        raise ValueError("待发送帧超出新配置")
-                else:
-                    batch.encode(max_samples=max_samples_per_batch, max_bytes=max_batch_bytes)
+                if (
+                    not batch._frame
+                    or len(batch.samples) > max_samples_per_batch
+                    or len(batch._frame) > max_batch_bytes
+                ):
+                    raise ValueError("待发送帧缺失或超出新配置")
             except ValueError as exc:
                 raise RestartRequiredError(
                     "pending immutable batch exceeds new transport limits"
@@ -236,7 +234,7 @@ class CollectorPublisher:
         sample_time: datetime,
         expected_point_ids: tuple[str, ...],
     ) -> None:
-        """Validate the actual v3 transport schema without sending it."""
+        """Validate the actual transport schema without sending it."""
         self._builder.pack(
             device_id,
             (sample,),
@@ -384,14 +382,24 @@ class CollectorPublisher:
             )
 
     async def _send(self, batch: SampleBatch) -> None:
+        ttl = batch.samples[0].max_staleness_ms
+        if (
+            not self._needs_ack(batch)
+            and ttl is not None
+            and (datetime.now(UTC) - batch.sample_time).total_seconds() * 1000 >= ttl
+        ):
+            self.expired += 1
+            self.dropped += 1
+            if self._telemetry is not None:
+                self._telemetry.increment("collector.publisher.expired")
+                self._telemetry.increment("collector.publisher.dropped")
+            return
         connection = await self._connect()
-        payload = batch._frame or batch.encode(
-            max_samples=self._max_samples, max_bytes=self._max_bytes
-        )
-        subject = (
-            frame.subject(batch.wind_farm_id, batch.collector_id, batch.task_id, batch.device_id)
-            if batch._frame
-            else batch.subject()
+        payload = batch._frame
+        if not payload:
+            raise ValueError("缺少已编码采集帧")
+        subject = frame.subject(
+            batch.wind_farm_id, batch.collector_id, batch.task_id, batch.device_id
         )
         self.attempted += 1
         self.attempted_samples += len(batch.samples)
@@ -418,8 +426,7 @@ class CollectorPublisher:
                 headers={"Nats-Msg-Id": batch.batch_id},
             )
             # 统一主题的实时消费者也使用此次调用，不能用 PubAck 时间代替 T05。
-            if batch._frame:
-                self._mark_publish(batch, sent_ns)
+            self._mark_publish(batch, sent_ns)
             if self._trace_ack:
                 logger.info(
                     "Collector PubAck batch=%s stream=%s seq=%s duplicate=%s",
@@ -477,28 +484,9 @@ class CollectorPublisher:
         while True:
             batch = await self._queue.get()
             self._active_batch = batch
-            # One source acquisition event remains one transport batch (or
-            # capacity-limited fragments). Stamp once at first send attempt;
-            # JetStream retries preserve exactly this identity and timestamp.
-            if not batch._frame:
-                batch = batch.model_copy(update={"publish_time": datetime.now(UTC)})
             try:
                 delay = 0.2
                 while True:
-                    if not self._needs_ack(batch) and not batch._frame:
-                        now = datetime.now(UTC)
-                        if all(
-                            (now - sample.sample_time).total_seconds() * 1000
-                            > (sample.max_staleness_ms or 0)
-                            for sample in batch.samples
-                        ):
-                            self.expired += 1
-                            self.dropped += 1
-                            self.not_attempted += 1
-                            if self._telemetry is not None:
-                                self._telemetry.increment("collector.publisher.expired")
-                                self._telemetry.increment("collector.publisher.dropped")
-                            break
                     attempts_before = self.attempted
                     try:
                         await self._send(batch)

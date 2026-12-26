@@ -961,7 +961,7 @@ Python 3.12。模块根目录为 `src/web_server/`。`main.py` 负责进程入�
 
 ## 7.1 接口分类与责任
 
-浏览器入口统一为 /api/v1。Web Server 以受控服务身份调用下游，独立校验最终用户和目标范围。对下游记录的服务身份与 Web 记录的个人身份，按请求 ID 建立关联。禁止把客户端自报身份作为操作者。服务地址通过已批准的部署清单解析，不接受浏览器传递任意 RPC 目标、方法名、SQL 或可执行命令。静态页面与本地健康入口独立。
+浏览器入口统一为 /api。Web Server 以受控服务身份调用下游，独立校验最终用户和目标范围。对下游记录的服务身份与 Web 记录的个人身份，按请求 ID 建立关联。禁止把客户端自报身份作为操作者。服务地址通过已批准的部署清单解析，不接受浏览器传递任意 RPC 目标、方法名、SQL 或可执行命令。静态页面与本地健康入口独立。
 
 ## 7.2 专用接口契约
 
@@ -1009,7 +1009,7 @@ POST /trials 调用 EM.StartTrial，POST /trials/{id}/abort 调用 EM.AbortTrial
 
 **控制时序。** GET /observations 使用各自的 Common.Watch 流订阅 energy_manager.device_control 与 energy_manager.control_execution，保留 runtime_instance_id、sequence、Gap、config_hash 和业务时标。对象变更先取消旧订阅，再重建授权范围。面向浏览器的慢连接只能丢弃并明示缺口或终止连接。历史详情显示已存的 timing_evidence，不能通过重新订阅恢复丢失帧。
 
-**风场和任务。** 以下路径相对 /api/v1，Mock 与正式服务共用请求校验、状态码及响应模型。POST /admin/farms 使用 If-Match 传工作库摘要，正文 id、name 为非空字符串，basis 为 blank 或 current，source 分别为空字符串或有权读取的当前场 ID。201 返回 application/vnd.sqlite3 一致工作副本和 ETag，仅全面授权可下载整库，超范围拒绝。重复 ID 或基准冲突 409，非法引用 400。复制先分配全套新键，按风场、组、设备、服务、任务、角色和策略拓扑重写外键及强类型载荷；共享字典只引用，禁止复制运行记录、授权和凭据。新任务禁自动启动，冲突或悬空引用整笔回滚。
+**风场和任务。** 以下路径相对 /api，Mock 与正式服务共用请求校验、状态码及响应模型。POST /admin/farms 使用 If-Match 传工作库摘要，正文 id、name 为非空字符串，basis 为 blank 或 current，source 分别为空字符串或有权读取的当前场 ID。201 返回 application/vnd.sqlite3 一致工作副本和 ETag，仅全面授权可下载整库，超范围拒绝。重复 ID 或基准冲突 409，非法引用 400。复制先分配全套新键，按风场、组、设备、服务、任务、角色和策略拓扑重写外键及强类型载荷；共享字典只引用，禁止复制运行记录、授权和凭据。新任务禁自动启动，冲突或悬空引用整笔回滚。
 
 GET /admin/runtime/tasks 查询参数 farm、table、hash 分别表示风场、任务源表、工作摘要。POST 同一地址同一查询参数，正文 id 和 action（start 或 stop），需确认时附 confirmation_id。此两路以 farm 代替 farm_id。服务端从核对单或读取快照校验目标实例与业务版本。查询 200 返回 items，操作 202 返回 operation_id、state、items、Location。每项含 id、service_id、runtime_instance_id、enabled、desired、actual、ready、running、reason、observed_at、actions，缺失事实为 null。版本漂移 409、未满足依赖 412，禁止乐观置为运行。写请求遵循幂等及防伪约束。
 
@@ -1044,7 +1044,7 @@ POST /diagnostics 的 kind 为 host、port 或 protocol，参数仅接受已登�
 
 **本地编辑。** POST /project/changes 的 base_digest 和非空 changes 为必填。每项由 kind、action、key、values 组成，action 限 create、update、delete。创建由服务端按模型生成代理键，业务自然键显式提供。修改只传实际变更字段，删除不携带 values。按资源白名单、复合主键与关联风场逐项授权，整批校验外键及业务引用。未知字段、越权或任一项失败整笔回滚，错误标明项序号和字段。成功返回新 base_digest 和受影响键。新增风场统一走 /admin/farms，禁止通过普通批改重复开放创建入口。
 
-**异步操作。** 受理返回 Location 指向 /api/v1/operations/{id}。每个分项返回 target_id、state、observed_at 和可用的下游标识、原因及实际状态。下游没有请求 ID 字段时只在本地关联，不伪造协议字段。受理后超时由操作状态报告 UNKNOWN，禁止把 HTTP 超时作为重新提交许可。GET 只查证并返回已知进度，不发起新的业务变更。
+**异步操作。** 受理返回 Location 指向 /api/operations/{id}。每个分项返回 target_id、state、observed_at 和可用的下游标识、原因及实际状态。下游没有请求 ID 字段时只在本地关联，不伪造协议字段。受理后超时由操作状态报告 UNKNOWN，禁止把 HTTP 超时作为重新提交许可。GET 只查证并返回已知进度，不发起新的业务变更。
 
 ### 7.2.2 浏览器观测流
 

@@ -26,55 +26,55 @@ from contracts import common_pb2 as contracts_dot_common__pb2
 from google.protobuf import timestamp_pb2 as google_dot_protobuf_dot_timestamp__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x1e\x63ontracts/data_generator.proto\x12\x19windhub.data_generator.v1\x1a\x16\x63ontracts/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"K\n\x12ListDevicesRequest\x12\x0e\n\x06\x66ilter\x18\x01 \x01(\t\x12\x11\n\tpage_size\x18\x02 \x01(\r\x12\x12\n\npage_token\x18\x03 \x01(\t\"l\n\x06\x44\x65vice\x12\x11\n\tdevice_id\x18\x01 \x01(\t\x12\x10\n\x08protocol\x18\x02 \x01(\t\x12\x10\n\x08\x65ndpoint\x18\x03 \x01(\t\x12\x15\n\rgeneration_id\x18\x04 \x01(\t\x12\x14\n\x0c\x61\x63tual_state\x18\x05 \x01(\t\"b\n\x13ListDevicesResponse\x12\x32\n\x07\x64\x65vices\x18\x01 \x03(\x0b\x32!.windhub.data_generator.v1.Device\x12\x17\n\x0fnext_page_token\x18\x02 \x01(\t\"F\n\x11GetDeviceResponse\x12\x31\n\x06\x64\x65vice\x18\x01 \x01(\x0b\x32!.windhub.data_generator.v1.Device\"=\n\x14ListScenariosRequest\x12\x11\n\tpage_size\x18\x01 \x01(\r\x12\x12\n\npage_token\x18\x02 \x01(\t\"|\n\x08Scenario\x12\x13\n\x0bscenario_id\x18\x01 \x01(\t\x12\x16\n\x0e\x61\x63tive_version\x18\x02 \x01(\t\x12\x1a\n\x12\x61vailable_versions\x18\x03 \x03(\t\x12\x12\n\ndevice_ids\x18\x04 \x03(\t\x12\x13\n\x0b\x64\x65scription\x18\x05 \x01(\t\"h\n\x15ListScenariosResponse\x12\x36\n\tscenarios\x18\x01 \x03(\x0b\x32#.windhub.data_generator.v1.Scenario\x12\x17\n\x0fnext_page_token\x18\x02 \x01(\t\"\xc3\x01\n\nGeneration\x12\x15\n\rgeneration_id\x18\x01 \x01(\t\x12\x13\n\x0bscenario_id\x18\x02 \x01(\t\x12\x18\n\x10scenario_version\x18\x03 \x01(\t\x12\x15\n\rdesired_state\x18\x04 \x01(\t\x12\x14\n\x0c\x61\x63tual_state\x18\x05 \x01(\t\x12.\n\nstarted_at\x18\x06 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x12\n\nlast_error\x18\x07 \x01(\t\"R\n\x15GetGenerationResponse\x12\x39\n\ngeneration\x18\x01 \x01(\x0b\x32%.windhub.data_generator.v1.Generation\"|\n\x16StartGenerationRequest\x12\x13\n\x0bscenario_id\x18\x01 \x01(\t\x12\x1d\n\x10scenario_version\x18\x02 \x01(\tH\x00\x88\x01\x01\x12\x19\n\x11\x65xpected_revision\x18\x03 \x01(\tB\x13\n\x11_scenario_version\"}\n\x17StartGenerationResponse\x12\x15\n\rgeneration_id\x18\x01 \x01(\t\x12\x10\n\x08\x61\x63\x63\x65pted\x18\x02 \x01(\x08\x12\x14\n\x0c\x61\x63tual_state\x18\x03 \x01(\t\x12\x12\n\nerror_code\x18\x04 \x01(\t\x12\x0f\n\x07message\x18\x05 \x01(\t\"I\n\x15StopGenerationRequest\x12\x15\n\rgeneration_id\x18\x01 \x01(\t\x12\x19\n\x11\x65xpected_revision\x18\x02 \x01(\t\"e\n\x16StopGenerationResponse\x12\x10\n\x08\x61\x63\x63\x65pted\x18\x01 \x01(\x08\x12\x14\n\x0c\x61\x63tual_state\x18\x02 \x01(\t\x12\x12\n\nerror_code\x18\x03 \x01(\t\x12\x0f\n\x07message\x18\x04 \x01(\t\"g\n\x14ListVariablesRequest\x12\x15\n\rgeneration_id\x18\x01 \x01(\t\x12\x11\n\tdevice_id\x18\x02 \x01(\t\x12\x11\n\tpage_size\x18\x03 \x01(\r\x12\x12\n\npage_token\x18\x04 \x01(\t\"\xe6\x01\n\rModelVariable\x12\x10\n\x08point_id\x18\x01 \x01(\t\x12\x19\n\x11\x62usiness_point_id\x18\x02 \x01(\t\x12\x11\n\tdata_type\x18\x03 \x01(\t\x12\x0c\n\x04unit\x18\x04 \x01(\t\x12\x0c\n\x04role\x18\x05 \x01(\t\x12\x10\n\x08writable\x18\x06 \x01(\x08\x12\x14\n\x07minimum\x18\x07 \x01(\x01H\x00\x88\x01\x01\x12\x14\n\x07maximum\x18\x08 \x01(\x01H\x01\x88\x01\x01\x12\x13\n\x0b\x64\x65scription\x18\t \x01(\t\x12\x0e\n\x06source\x18\n \x01(\tB\n\n\x08_minimumB\n\n\x08_maximum\"\xa4\x01\n\x15ListVariablesResponse\x12;\n\tvariables\x18\x01 \x03(\x0b\x32(.windhub.data_generator.v1.ModelVariable\x12\x17\n\x0fnext_page_token\x18\x02 \x01(\t\x12\x1b\n\x13point_table_version\x18\x03 \x01(\t\x12\x18\n\x10generation_state\x18\x04 \x01(\t\"Q\n\x0eVariableUpdate\x12\x10\n\x08point_id\x18\x01 \x01(\t\x12-\n\x05value\x18\x02 \x01(\x0b\x32\x1e.windhub.common.v1.ScalarValue\"\x91\x01\n\x16UpdateVariablesRequest\x12\x15\n\rgeneration_id\x18\x01 \x01(\t\x12\x11\n\tdevice_id\x18\x02 \x01(\t\x12\x12\n\nrequest_id\x18\x03 \x01(\t\x12\x39\n\x06values\x18\x04 \x03(\x0b\x32).windhub.data_generator.v1.VariableUpdate\"|\n\x17UpdateVariablesResponse\x12\x10\n\x08\x61\x63\x63\x65pted\x18\x01 \x01(\x08\x12\x16\n\x0e\x65\x66\x66\x65\x63tive_step\x18\x02 \x01(\x04\x12\x12\n\nerror_code\x18\x03 \x01(\t\x12\x0f\n\x07message\x18\x04 \x01(\t\x12\x12\n\nrequest_id\x18\x05 \x01(\t\"E\n\x18GetInputExecutionRequest\x12\x15\n\rgeneration_id\x18\x01 \x01(\t\x12\x12\n\nrequest_id\x18\x02 \x01(\t\"V\n\x19GetInputExecutionResponse\x12\x12\n\nrequest_id\x18\x01 \x01(\t\x12\r\n\x05state\x18\x02 \x01(\t\x12\x16\n\x0e\x65\x66\x66\x65\x63tive_step\x18\x03 \x01(\x04\x32\x8f\x08\n\x14\x44\x61taGeneratorService\x12l\n\x0bListDevices\x12-.windhub.data_generator.v1.ListDevicesRequest\x1a..windhub.data_generator.v1.ListDevicesResponse\x12V\n\tGetDevice\x12\x1b.windhub.common.v1.ObjectId\x1a,.windhub.data_generator.v1.GetDeviceResponse\x12r\n\rListScenarios\x12/.windhub.data_generator.v1.ListScenariosRequest\x1a\x30.windhub.data_generator.v1.ListScenariosResponse\x12^\n\rGetGeneration\x12\x1b.windhub.common.v1.ObjectId\x1a\x30.windhub.data_generator.v1.GetGenerationResponse\x12x\n\x0fStartGeneration\x12\x31.windhub.data_generator.v1.StartGenerationRequest\x1a\x32.windhub.data_generator.v1.StartGenerationResponse\x12u\n\x0eStopGeneration\x12\x30.windhub.data_generator.v1.StopGenerationRequest\x1a\x31.windhub.data_generator.v1.StopGenerationResponse\x12r\n\rListVariables\x12/.windhub.data_generator.v1.ListVariablesRequest\x1a\x30.windhub.data_generator.v1.ListVariablesResponse\x12x\n\x0fUpdateVariables\x12\x31.windhub.data_generator.v1.UpdateVariablesRequest\x1a\x32.windhub.data_generator.v1.UpdateVariablesResponse\x12~\n\x11GetInputExecution\x12\x33.windhub.data_generator.v1.GetInputExecutionRequest\x1a\x34.windhub.data_generator.v1.GetInputExecutionResponseb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x1e\x63ontracts/data_generator.proto\x12\x16windhub.data_generator\x1a\x16\x63ontracts/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"K\n\x12ListDevicesRequest\x12\x0e\n\x06\x66ilter\x18\x01 \x01(\t\x12\x11\n\tpage_size\x18\x02 \x01(\r\x12\x12\n\npage_token\x18\x03 \x01(\t\"l\n\x06\x44\x65vice\x12\x11\n\tdevice_id\x18\x01 \x01(\t\x12\x10\n\x08protocol\x18\x02 \x01(\t\x12\x10\n\x08\x65ndpoint\x18\x03 \x01(\t\x12\x15\n\rgeneration_id\x18\x04 \x01(\t\x12\x14\n\x0c\x61\x63tual_state\x18\x05 \x01(\t\"_\n\x13ListDevicesResponse\x12/\n\x07\x64\x65vices\x18\x01 \x03(\x0b\x32\x1e.windhub.data_generator.Device\x12\x17\n\x0fnext_page_token\x18\x02 \x01(\t\"C\n\x11GetDeviceResponse\x12.\n\x06\x64\x65vice\x18\x01 \x01(\x0b\x32\x1e.windhub.data_generator.Device\"=\n\x14ListScenariosRequest\x12\x11\n\tpage_size\x18\x01 \x01(\r\x12\x12\n\npage_token\x18\x02 \x01(\t\"|\n\x08Scenario\x12\x13\n\x0bscenario_id\x18\x01 \x01(\t\x12\x16\n\x0e\x61\x63tive_version\x18\x02 \x01(\t\x12\x1a\n\x12\x61vailable_versions\x18\x03 \x03(\t\x12\x12\n\ndevice_ids\x18\x04 \x03(\t\x12\x13\n\x0b\x64\x65scription\x18\x05 \x01(\t\"e\n\x15ListScenariosResponse\x12\x33\n\tscenarios\x18\x01 \x03(\x0b\x32 .windhub.data_generator.Scenario\x12\x17\n\x0fnext_page_token\x18\x02 \x01(\t\"\xc3\x01\n\nGeneration\x12\x15\n\rgeneration_id\x18\x01 \x01(\t\x12\x13\n\x0bscenario_id\x18\x02 \x01(\t\x12\x18\n\x10scenario_version\x18\x03 \x01(\t\x12\x15\n\rdesired_state\x18\x04 \x01(\t\x12\x14\n\x0c\x61\x63tual_state\x18\x05 \x01(\t\x12.\n\nstarted_at\x18\x06 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x12\n\nlast_error\x18\x07 \x01(\t\"O\n\x15GetGenerationResponse\x12\x36\n\ngeneration\x18\x01 \x01(\x0b\x32\".windhub.data_generator.Generation\"|\n\x16StartGenerationRequest\x12\x13\n\x0bscenario_id\x18\x01 \x01(\t\x12\x1d\n\x10scenario_version\x18\x02 \x01(\tH\x00\x88\x01\x01\x12\x19\n\x11\x65xpected_revision\x18\x03 \x01(\tB\x13\n\x11_scenario_version\"}\n\x17StartGenerationResponse\x12\x15\n\rgeneration_id\x18\x01 \x01(\t\x12\x10\n\x08\x61\x63\x63\x65pted\x18\x02 \x01(\x08\x12\x14\n\x0c\x61\x63tual_state\x18\x03 \x01(\t\x12\x12\n\nerror_code\x18\x04 \x01(\t\x12\x0f\n\x07message\x18\x05 \x01(\t\"I\n\x15StopGenerationRequest\x12\x15\n\rgeneration_id\x18\x01 \x01(\t\x12\x19\n\x11\x65xpected_revision\x18\x02 \x01(\t\"e\n\x16StopGenerationResponse\x12\x10\n\x08\x61\x63\x63\x65pted\x18\x01 \x01(\x08\x12\x14\n\x0c\x61\x63tual_state\x18\x02 \x01(\t\x12\x12\n\nerror_code\x18\x03 \x01(\t\x12\x0f\n\x07message\x18\x04 \x01(\t\"g\n\x14ListVariablesRequest\x12\x15\n\rgeneration_id\x18\x01 \x01(\t\x12\x11\n\tdevice_id\x18\x02 \x01(\t\x12\x11\n\tpage_size\x18\x03 \x01(\r\x12\x12\n\npage_token\x18\x04 \x01(\t\"\xe6\x01\n\rModelVariable\x12\x10\n\x08point_id\x18\x01 \x01(\t\x12\x19\n\x11\x62usiness_point_id\x18\x02 \x01(\t\x12\x11\n\tdata_type\x18\x03 \x01(\t\x12\x0c\n\x04unit\x18\x04 \x01(\t\x12\x0c\n\x04role\x18\x05 \x01(\t\x12\x10\n\x08writable\x18\x06 \x01(\x08\x12\x14\n\x07minimum\x18\x07 \x01(\x01H\x00\x88\x01\x01\x12\x14\n\x07maximum\x18\x08 \x01(\x01H\x01\x88\x01\x01\x12\x13\n\x0b\x64\x65scription\x18\t \x01(\t\x12\x0e\n\x06source\x18\n \x01(\tB\n\n\x08_minimumB\n\n\x08_maximum\"\xa1\x01\n\x15ListVariablesResponse\x12\x38\n\tvariables\x18\x01 \x03(\x0b\x32%.windhub.data_generator.ModelVariable\x12\x17\n\x0fnext_page_token\x18\x02 \x01(\t\x12\x1b\n\x13point_table_version\x18\x03 \x01(\t\x12\x18\n\x10generation_state\x18\x04 \x01(\t\"N\n\x0eVariableUpdate\x12\x10\n\x08point_id\x18\x01 \x01(\t\x12*\n\x05value\x18\x02 \x01(\x0b\x32\x1b.windhub.common.ScalarValue\"\x8e\x01\n\x16UpdateVariablesRequest\x12\x15\n\rgeneration_id\x18\x01 \x01(\t\x12\x11\n\tdevice_id\x18\x02 \x01(\t\x12\x12\n\nrequest_id\x18\x03 \x01(\t\x12\x36\n\x06values\x18\x04 \x03(\x0b\x32&.windhub.data_generator.VariableUpdate\"|\n\x17UpdateVariablesResponse\x12\x10\n\x08\x61\x63\x63\x65pted\x18\x01 \x01(\x08\x12\x16\n\x0e\x65\x66\x66\x65\x63tive_step\x18\x02 \x01(\x04\x12\x12\n\nerror_code\x18\x03 \x01(\t\x12\x0f\n\x07message\x18\x04 \x01(\t\x12\x12\n\nrequest_id\x18\x05 \x01(\t\"E\n\x18GetInputExecutionRequest\x12\x15\n\rgeneration_id\x18\x01 \x01(\t\x12\x12\n\nrequest_id\x18\x02 \x01(\t\"V\n\x19GetInputExecutionResponse\x12\x12\n\nrequest_id\x18\x01 \x01(\t\x12\r\n\x05state\x18\x02 \x01(\t\x12\x16\n\x0e\x65\x66\x66\x65\x63tive_step\x18\x03 \x01(\x04\x32\xd9\x07\n\x14\x44\x61taGeneratorService\x12\x66\n\x0bListDevices\x12*.windhub.data_generator.ListDevicesRequest\x1a+.windhub.data_generator.ListDevicesResponse\x12P\n\tGetDevice\x12\x18.windhub.common.ObjectId\x1a).windhub.data_generator.GetDeviceResponse\x12l\n\rListScenarios\x12,.windhub.data_generator.ListScenariosRequest\x1a-.windhub.data_generator.ListScenariosResponse\x12X\n\rGetGeneration\x12\x18.windhub.common.ObjectId\x1a-.windhub.data_generator.GetGenerationResponse\x12r\n\x0fStartGeneration\x12..windhub.data_generator.StartGenerationRequest\x1a/.windhub.data_generator.StartGenerationResponse\x12o\n\x0eStopGeneration\x12-.windhub.data_generator.StopGenerationRequest\x1a..windhub.data_generator.StopGenerationResponse\x12l\n\rListVariables\x12,.windhub.data_generator.ListVariablesRequest\x1a-.windhub.data_generator.ListVariablesResponse\x12r\n\x0fUpdateVariables\x12..windhub.data_generator.UpdateVariablesRequest\x1a/.windhub.data_generator.UpdateVariablesResponse\x12x\n\x11GetInputExecution\x12\x30.windhub.data_generator.GetInputExecutionRequest\x1a\x31.windhub.data_generator.GetInputExecutionResponseb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
 _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'contracts.data_generator_pb2', _globals)
 if not _descriptor._USE_C_DESCRIPTORS:
   DESCRIPTOR._loaded_options = None
-  _globals['_LISTDEVICESREQUEST']._serialized_start=118
-  _globals['_LISTDEVICESREQUEST']._serialized_end=193
-  _globals['_DEVICE']._serialized_start=195
-  _globals['_DEVICE']._serialized_end=303
-  _globals['_LISTDEVICESRESPONSE']._serialized_start=305
-  _globals['_LISTDEVICESRESPONSE']._serialized_end=403
-  _globals['_GETDEVICERESPONSE']._serialized_start=405
-  _globals['_GETDEVICERESPONSE']._serialized_end=475
-  _globals['_LISTSCENARIOSREQUEST']._serialized_start=477
-  _globals['_LISTSCENARIOSREQUEST']._serialized_end=538
-  _globals['_SCENARIO']._serialized_start=540
-  _globals['_SCENARIO']._serialized_end=664
-  _globals['_LISTSCENARIOSRESPONSE']._serialized_start=666
-  _globals['_LISTSCENARIOSRESPONSE']._serialized_end=770
-  _globals['_GENERATION']._serialized_start=773
-  _globals['_GENERATION']._serialized_end=968
-  _globals['_GETGENERATIONRESPONSE']._serialized_start=970
-  _globals['_GETGENERATIONRESPONSE']._serialized_end=1052
-  _globals['_STARTGENERATIONREQUEST']._serialized_start=1054
-  _globals['_STARTGENERATIONREQUEST']._serialized_end=1178
-  _globals['_STARTGENERATIONRESPONSE']._serialized_start=1180
-  _globals['_STARTGENERATIONRESPONSE']._serialized_end=1305
-  _globals['_STOPGENERATIONREQUEST']._serialized_start=1307
-  _globals['_STOPGENERATIONREQUEST']._serialized_end=1380
-  _globals['_STOPGENERATIONRESPONSE']._serialized_start=1382
-  _globals['_STOPGENERATIONRESPONSE']._serialized_end=1483
-  _globals['_LISTVARIABLESREQUEST']._serialized_start=1485
-  _globals['_LISTVARIABLESREQUEST']._serialized_end=1588
-  _globals['_MODELVARIABLE']._serialized_start=1591
-  _globals['_MODELVARIABLE']._serialized_end=1821
-  _globals['_LISTVARIABLESRESPONSE']._serialized_start=1824
-  _globals['_LISTVARIABLESRESPONSE']._serialized_end=1988
-  _globals['_VARIABLEUPDATE']._serialized_start=1990
-  _globals['_VARIABLEUPDATE']._serialized_end=2071
-  _globals['_UPDATEVARIABLESREQUEST']._serialized_start=2074
-  _globals['_UPDATEVARIABLESREQUEST']._serialized_end=2219
-  _globals['_UPDATEVARIABLESRESPONSE']._serialized_start=2221
-  _globals['_UPDATEVARIABLESRESPONSE']._serialized_end=2345
-  _globals['_GETINPUTEXECUTIONREQUEST']._serialized_start=2347
-  _globals['_GETINPUTEXECUTIONREQUEST']._serialized_end=2416
-  _globals['_GETINPUTEXECUTIONRESPONSE']._serialized_start=2418
-  _globals['_GETINPUTEXECUTIONRESPONSE']._serialized_end=2504
-  _globals['_DATAGENERATORSERVICE']._serialized_start=2507
-  _globals['_DATAGENERATORSERVICE']._serialized_end=3546
+  _globals['_LISTDEVICESREQUEST']._serialized_start=115
+  _globals['_LISTDEVICESREQUEST']._serialized_end=190
+  _globals['_DEVICE']._serialized_start=192
+  _globals['_DEVICE']._serialized_end=300
+  _globals['_LISTDEVICESRESPONSE']._serialized_start=302
+  _globals['_LISTDEVICESRESPONSE']._serialized_end=397
+  _globals['_GETDEVICERESPONSE']._serialized_start=399
+  _globals['_GETDEVICERESPONSE']._serialized_end=466
+  _globals['_LISTSCENARIOSREQUEST']._serialized_start=468
+  _globals['_LISTSCENARIOSREQUEST']._serialized_end=529
+  _globals['_SCENARIO']._serialized_start=531
+  _globals['_SCENARIO']._serialized_end=655
+  _globals['_LISTSCENARIOSRESPONSE']._serialized_start=657
+  _globals['_LISTSCENARIOSRESPONSE']._serialized_end=758
+  _globals['_GENERATION']._serialized_start=761
+  _globals['_GENERATION']._serialized_end=956
+  _globals['_GETGENERATIONRESPONSE']._serialized_start=958
+  _globals['_GETGENERATIONRESPONSE']._serialized_end=1037
+  _globals['_STARTGENERATIONREQUEST']._serialized_start=1039
+  _globals['_STARTGENERATIONREQUEST']._serialized_end=1163
+  _globals['_STARTGENERATIONRESPONSE']._serialized_start=1165
+  _globals['_STARTGENERATIONRESPONSE']._serialized_end=1290
+  _globals['_STOPGENERATIONREQUEST']._serialized_start=1292
+  _globals['_STOPGENERATIONREQUEST']._serialized_end=1365
+  _globals['_STOPGENERATIONRESPONSE']._serialized_start=1367
+  _globals['_STOPGENERATIONRESPONSE']._serialized_end=1468
+  _globals['_LISTVARIABLESREQUEST']._serialized_start=1470
+  _globals['_LISTVARIABLESREQUEST']._serialized_end=1573
+  _globals['_MODELVARIABLE']._serialized_start=1576
+  _globals['_MODELVARIABLE']._serialized_end=1806
+  _globals['_LISTVARIABLESRESPONSE']._serialized_start=1809
+  _globals['_LISTVARIABLESRESPONSE']._serialized_end=1970
+  _globals['_VARIABLEUPDATE']._serialized_start=1972
+  _globals['_VARIABLEUPDATE']._serialized_end=2050
+  _globals['_UPDATEVARIABLESREQUEST']._serialized_start=2053
+  _globals['_UPDATEVARIABLESREQUEST']._serialized_end=2195
+  _globals['_UPDATEVARIABLESRESPONSE']._serialized_start=2197
+  _globals['_UPDATEVARIABLESRESPONSE']._serialized_end=2321
+  _globals['_GETINPUTEXECUTIONREQUEST']._serialized_start=2323
+  _globals['_GETINPUTEXECUTIONREQUEST']._serialized_end=2392
+  _globals['_GETINPUTEXECUTIONRESPONSE']._serialized_start=2394
+  _globals['_GETINPUTEXECUTIONRESPONSE']._serialized_end=2480
+  _globals['_DATAGENERATORSERVICE']._serialized_start=2483
+  _globals['_DATAGENERATORSERVICE']._serialized_end=3468
 # @@protoc_insertion_point(module_scope)

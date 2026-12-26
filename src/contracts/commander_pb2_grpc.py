@@ -36,47 +36,47 @@ class CommanderServiceStub:
             channel: A grpc.Channel.
         """
         self.SetTaskState = channel.unary_unary(
-                '/windhub.commander.v1.CommanderService/SetTaskState',
+                '/windhub.commander.CommanderService/SetTaskState',
                 request_serializer=contracts_dot_commander__pb2.CommandTaskAction.SerializeToString,
                 response_deserializer=contracts_dot_commander__pb2.CommandTaskState.FromString,
                 _registered_method=True)
         self.GetTaskState = channel.unary_unary(
-                '/windhub.commander.v1.CommanderService/GetTaskState',
+                '/windhub.commander.CommanderService/GetTaskState',
                 request_serializer=contracts_dot_commander__pb2.CommandTaskKey.SerializeToString,
                 response_deserializer=contracts_dot_commander__pb2.CommandTaskState.FromString,
                 _registered_method=True)
         self.ListDevices = channel.unary_unary(
-                '/windhub.commander.v1.CommanderService/ListDevices',
+                '/windhub.commander.CommanderService/ListDevices',
                 request_serializer=contracts_dot_commander__pb2.ListDevicesRequest.SerializeToString,
                 response_deserializer=contracts_dot_commander__pb2.ListDevicesResponse.FromString,
                 _registered_method=True)
         self.GetDevice = channel.unary_unary(
-                '/windhub.commander.v1.CommanderService/GetDevice',
+                '/windhub.commander.CommanderService/GetDevice',
                 request_serializer=contracts_dot_common__pb2.ObjectId.SerializeToString,
                 response_deserializer=contracts_dot_commander__pb2.GetDeviceResponse.FromString,
                 _registered_method=True)
         self.ListPoints = channel.unary_unary(
-                '/windhub.commander.v1.CommanderService/ListPoints',
+                '/windhub.commander.CommanderService/ListPoints',
                 request_serializer=contracts_dot_commander__pb2.ListPointsRequest.SerializeToString,
                 response_deserializer=contracts_dot_commander__pb2.ListPointsResponse.FromString,
                 _registered_method=True)
         self.SubmitCommand = channel.unary_unary(
-                '/windhub.commander.v1.CommanderService/SubmitCommand',
+                '/windhub.commander.CommanderService/SubmitCommand',
                 request_serializer=contracts_dot_commander__pb2.SubmitCommandRequest.SerializeToString,
                 response_deserializer=contracts_dot_commander__pb2.SubmitCommandResponse.FromString,
                 _registered_method=True)
         self.SubmitCommands = channel.unary_unary(
-                '/windhub.commander.v1.CommanderService/SubmitCommands',
+                '/windhub.commander.CommanderService/SubmitCommands',
                 request_serializer=contracts_dot_commander__pb2.SubmitCommandsRequest.SerializeToString,
                 response_deserializer=contracts_dot_commander__pb2.SubmitCommandsResponse.FromString,
                 _registered_method=True)
         self.GetCommandResult = channel.unary_unary(
-                '/windhub.commander.v1.CommanderService/GetCommandResult',
+                '/windhub.commander.CommanderService/GetCommandResult',
                 request_serializer=contracts_dot_commander__pb2.GetCommandResultRequest.SerializeToString,
                 response_deserializer=contracts_dot_commander__pb2.GetCommandResultResponse.FromString,
                 _registered_method=True)
         self.GetRequestResult = channel.unary_unary(
-                '/windhub.commander.v1.CommanderService/GetRequestResult',
+                '/windhub.commander.CommanderService/GetRequestResult',
                 request_serializer=contracts_dot_commander__pb2.GetRequestResultRequest.SerializeToString,
                 response_deserializer=contracts_dot_commander__pb2.GetRequestResultResponse.FromString,
                 _registered_method=True)
@@ -189,9 +189,9 @@ def add_CommanderServiceServicer_to_server(servicer, server):
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
-            'windhub.commander.v1.CommanderService', rpc_method_handlers)
+            'windhub.commander.CommanderService', rpc_method_handlers)
     server.add_generic_rpc_handlers((generic_handler,))
-    server.add_registered_method_handlers('windhub.commander.v1.CommanderService', rpc_method_handlers)
+    server.add_registered_method_handlers('windhub.commander.CommanderService', rpc_method_handlers)
 
 
  # This class is part of an EXPERIMENTAL API.
@@ -212,7 +212,7 @@ class CommanderService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.commander.v1.CommanderService/SetTaskState',
+            '/windhub.commander.CommanderService/SetTaskState',
             contracts_dot_commander__pb2.CommandTaskAction.SerializeToString,
             contracts_dot_commander__pb2.CommandTaskState.FromString,
             options,
@@ -239,7 +239,7 @@ class CommanderService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.commander.v1.CommanderService/GetTaskState',
+            '/windhub.commander.CommanderService/GetTaskState',
             contracts_dot_commander__pb2.CommandTaskKey.SerializeToString,
             contracts_dot_commander__pb2.CommandTaskState.FromString,
             options,
@@ -266,7 +266,7 @@ class CommanderService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.commander.v1.CommanderService/ListDevices',
+            '/windhub.commander.CommanderService/ListDevices',
             contracts_dot_commander__pb2.ListDevicesRequest.SerializeToString,
             contracts_dot_commander__pb2.ListDevicesResponse.FromString,
             options,
@@ -293,7 +293,7 @@ class CommanderService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.commander.v1.CommanderService/GetDevice',
+            '/windhub.commander.CommanderService/GetDevice',
             contracts_dot_common__pb2.ObjectId.SerializeToString,
             contracts_dot_commander__pb2.GetDeviceResponse.FromString,
             options,
@@ -320,7 +320,7 @@ class CommanderService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.commander.v1.CommanderService/ListPoints',
+            '/windhub.commander.CommanderService/ListPoints',
             contracts_dot_commander__pb2.ListPointsRequest.SerializeToString,
             contracts_dot_commander__pb2.ListPointsResponse.FromString,
             options,
@@ -347,7 +347,7 @@ class CommanderService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.commander.v1.CommanderService/SubmitCommand',
+            '/windhub.commander.CommanderService/SubmitCommand',
             contracts_dot_commander__pb2.SubmitCommandRequest.SerializeToString,
             contracts_dot_commander__pb2.SubmitCommandResponse.FromString,
             options,
@@ -374,7 +374,7 @@ class CommanderService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.commander.v1.CommanderService/SubmitCommands',
+            '/windhub.commander.CommanderService/SubmitCommands',
             contracts_dot_commander__pb2.SubmitCommandsRequest.SerializeToString,
             contracts_dot_commander__pb2.SubmitCommandsResponse.FromString,
             options,
@@ -401,7 +401,7 @@ class CommanderService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.commander.v1.CommanderService/GetCommandResult',
+            '/windhub.commander.CommanderService/GetCommandResult',
             contracts_dot_commander__pb2.GetCommandResultRequest.SerializeToString,
             contracts_dot_commander__pb2.GetCommandResultResponse.FromString,
             options,
@@ -428,7 +428,7 @@ class CommanderService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.commander.v1.CommanderService/GetRequestResult',
+            '/windhub.commander.CommanderService/GetRequestResult',
             contracts_dot_commander__pb2.GetRequestResultRequest.SerializeToString,
             contracts_dot_commander__pb2.GetRequestResultResponse.FromString,
             options,

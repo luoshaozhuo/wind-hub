@@ -132,10 +132,4 @@ def devices(db: sqlite3.Connection, farm_id: str, groups: set[str]) -> list[sqli
     if not groups:
         return []
     selected = [row for row in all_rows if row["group"] in groups]
-    present = {row["group"] for row in selected}
-    if (
-        groups - present
-        and db.execute("SELECT version FROM meta_db_version").fetchone()[0] != "2.5.0"
-    ):
-        raise ValueError("Collector/Delivery references a device group without devices")
     return selected

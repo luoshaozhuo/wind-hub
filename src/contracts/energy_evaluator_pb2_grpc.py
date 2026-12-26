@@ -35,52 +35,52 @@ class EnergyEvaluatorServiceStub:
             channel: A grpc.Channel.
         """
         self.ListEvents = channel.unary_unary(
-                '/windhub.energy_evaluator.v1.EnergyEvaluatorService/ListEvents',
+                '/windhub.energy_evaluator.EnergyEvaluatorService/ListEvents',
                 request_serializer=contracts_dot_energy__evaluator__pb2.EventQuery.SerializeToString,
                 response_deserializer=contracts_dot_energy__evaluator__pb2.EventPage.FromString,
                 _registered_method=True)
         self.GetEvent = channel.unary_unary(
-                '/windhub.energy_evaluator.v1.EnergyEvaluatorService/GetEvent',
+                '/windhub.energy_evaluator.EnergyEvaluatorService/GetEvent',
                 request_serializer=contracts_dot_energy__evaluator__pb2.EventKey.SerializeToString,
                 response_deserializer=contracts_dot_energy__evaluator__pb2.EventDetail.FromString,
                 _registered_method=True)
         self.GetStatistics = channel.unary_unary(
-                '/windhub.energy_evaluator.v1.EnergyEvaluatorService/GetStatistics',
+                '/windhub.energy_evaluator.EnergyEvaluatorService/GetStatistics',
                 request_serializer=contracts_dot_energy__evaluator__pb2.StatisticsQuery.SerializeToString,
                 response_deserializer=contracts_dot_energy__evaluator__pb2.Statistics.FromString,
                 _registered_method=True)
         self.StartReplay = channel.unary_unary(
-                '/windhub.energy_evaluator.v1.EnergyEvaluatorService/StartReplay',
+                '/windhub.energy_evaluator.EnergyEvaluatorService/StartReplay',
                 request_serializer=contracts_dot_energy__evaluator__pb2.RangeRequest.SerializeToString,
                 response_deserializer=contracts_dot_energy__evaluator__pb2.Operation.FromString,
                 _registered_method=True)
         self.DeleteResults = channel.unary_unary(
-                '/windhub.energy_evaluator.v1.EnergyEvaluatorService/DeleteResults',
+                '/windhub.energy_evaluator.EnergyEvaluatorService/DeleteResults',
                 request_serializer=contracts_dot_energy__evaluator__pb2.RangeRequest.SerializeToString,
                 response_deserializer=contracts_dot_energy__evaluator__pb2.Operation.FromString,
                 _registered_method=True)
         self.GetOperation = channel.unary_unary(
-                '/windhub.energy_evaluator.v1.EnergyEvaluatorService/GetOperation',
+                '/windhub.energy_evaluator.EnergyEvaluatorService/GetOperation',
                 request_serializer=contracts_dot_energy__evaluator__pb2.OperationKey.SerializeToString,
                 response_deserializer=contracts_dot_energy__evaluator__pb2.Operation.FromString,
                 _registered_method=True)
         self.ListOperations = channel.unary_unary(
-                '/windhub.energy_evaluator.v1.EnergyEvaluatorService/ListOperations',
+                '/windhub.energy_evaluator.EnergyEvaluatorService/ListOperations',
                 request_serializer=contracts_dot_energy__evaluator__pb2.OperationQuery.SerializeToString,
                 response_deserializer=contracts_dot_energy__evaluator__pb2.OperationPage.FromString,
                 _registered_method=True)
         self.CancelOperation = channel.unary_unary(
-                '/windhub.energy_evaluator.v1.EnergyEvaluatorService/CancelOperation',
+                '/windhub.energy_evaluator.EnergyEvaluatorService/CancelOperation',
                 request_serializer=contracts_dot_energy__evaluator__pb2.OperationKey.SerializeToString,
                 response_deserializer=contracts_dot_energy__evaluator__pb2.Operation.FromString,
                 _registered_method=True)
         self.SetTaskState = channel.unary_unary(
-                '/windhub.energy_evaluator.v1.EnergyEvaluatorService/SetTaskState',
+                '/windhub.energy_evaluator.EnergyEvaluatorService/SetTaskState',
                 request_serializer=contracts_dot_energy__evaluator__pb2.TaskAction.SerializeToString,
                 response_deserializer=contracts_dot_energy__evaluator__pb2.TaskState.FromString,
                 _registered_method=True)
         self.GetTaskState = channel.unary_unary(
-                '/windhub.energy_evaluator.v1.EnergyEvaluatorService/GetTaskState',
+                '/windhub.energy_evaluator.EnergyEvaluatorService/GetTaskState',
                 request_serializer=contracts_dot_energy__evaluator__pb2.TaskKey.SerializeToString,
                 response_deserializer=contracts_dot_energy__evaluator__pb2.TaskState.FromString,
                 _registered_method=True)
@@ -204,9 +204,9 @@ def add_EnergyEvaluatorServiceServicer_to_server(servicer, server):
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
-            'windhub.energy_evaluator.v1.EnergyEvaluatorService', rpc_method_handlers)
+            'windhub.energy_evaluator.EnergyEvaluatorService', rpc_method_handlers)
     server.add_generic_rpc_handlers((generic_handler,))
-    server.add_registered_method_handlers('windhub.energy_evaluator.v1.EnergyEvaluatorService', rpc_method_handlers)
+    server.add_registered_method_handlers('windhub.energy_evaluator.EnergyEvaluatorService', rpc_method_handlers)
 
 
  # This class is part of an EXPERIMENTAL API.
@@ -227,7 +227,7 @@ class EnergyEvaluatorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.energy_evaluator.v1.EnergyEvaluatorService/ListEvents',
+            '/windhub.energy_evaluator.EnergyEvaluatorService/ListEvents',
             contracts_dot_energy__evaluator__pb2.EventQuery.SerializeToString,
             contracts_dot_energy__evaluator__pb2.EventPage.FromString,
             options,
@@ -254,7 +254,7 @@ class EnergyEvaluatorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.energy_evaluator.v1.EnergyEvaluatorService/GetEvent',
+            '/windhub.energy_evaluator.EnergyEvaluatorService/GetEvent',
             contracts_dot_energy__evaluator__pb2.EventKey.SerializeToString,
             contracts_dot_energy__evaluator__pb2.EventDetail.FromString,
             options,
@@ -281,7 +281,7 @@ class EnergyEvaluatorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.energy_evaluator.v1.EnergyEvaluatorService/GetStatistics',
+            '/windhub.energy_evaluator.EnergyEvaluatorService/GetStatistics',
             contracts_dot_energy__evaluator__pb2.StatisticsQuery.SerializeToString,
             contracts_dot_energy__evaluator__pb2.Statistics.FromString,
             options,
@@ -308,7 +308,7 @@ class EnergyEvaluatorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.energy_evaluator.v1.EnergyEvaluatorService/StartReplay',
+            '/windhub.energy_evaluator.EnergyEvaluatorService/StartReplay',
             contracts_dot_energy__evaluator__pb2.RangeRequest.SerializeToString,
             contracts_dot_energy__evaluator__pb2.Operation.FromString,
             options,
@@ -335,7 +335,7 @@ class EnergyEvaluatorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.energy_evaluator.v1.EnergyEvaluatorService/DeleteResults',
+            '/windhub.energy_evaluator.EnergyEvaluatorService/DeleteResults',
             contracts_dot_energy__evaluator__pb2.RangeRequest.SerializeToString,
             contracts_dot_energy__evaluator__pb2.Operation.FromString,
             options,
@@ -362,7 +362,7 @@ class EnergyEvaluatorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.energy_evaluator.v1.EnergyEvaluatorService/GetOperation',
+            '/windhub.energy_evaluator.EnergyEvaluatorService/GetOperation',
             contracts_dot_energy__evaluator__pb2.OperationKey.SerializeToString,
             contracts_dot_energy__evaluator__pb2.Operation.FromString,
             options,
@@ -389,7 +389,7 @@ class EnergyEvaluatorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.energy_evaluator.v1.EnergyEvaluatorService/ListOperations',
+            '/windhub.energy_evaluator.EnergyEvaluatorService/ListOperations',
             contracts_dot_energy__evaluator__pb2.OperationQuery.SerializeToString,
             contracts_dot_energy__evaluator__pb2.OperationPage.FromString,
             options,
@@ -416,7 +416,7 @@ class EnergyEvaluatorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.energy_evaluator.v1.EnergyEvaluatorService/CancelOperation',
+            '/windhub.energy_evaluator.EnergyEvaluatorService/CancelOperation',
             contracts_dot_energy__evaluator__pb2.OperationKey.SerializeToString,
             contracts_dot_energy__evaluator__pb2.Operation.FromString,
             options,
@@ -443,7 +443,7 @@ class EnergyEvaluatorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.energy_evaluator.v1.EnergyEvaluatorService/SetTaskState',
+            '/windhub.energy_evaluator.EnergyEvaluatorService/SetTaskState',
             contracts_dot_energy__evaluator__pb2.TaskAction.SerializeToString,
             contracts_dot_energy__evaluator__pb2.TaskState.FromString,
             options,
@@ -470,7 +470,7 @@ class EnergyEvaluatorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.energy_evaluator.v1.EnergyEvaluatorService/GetTaskState',
+            '/windhub.energy_evaluator.EnergyEvaluatorService/GetTaskState',
             contracts_dot_energy__evaluator__pb2.TaskKey.SerializeToString,
             contracts_dot_energy__evaluator__pb2.TaskState.FromString,
             options,

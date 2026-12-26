@@ -1113,7 +1113,7 @@ TDengine 进程、数据目录、WAL、磁盘及副本由部署管理。单节�
 
 ```protobuf
 syntax = "proto3";
-package windhub.storage.v2;
+package windhub.storage;
 import "google/protobuf/timestamp.proto";
 
 enum StorageDataLevel {
@@ -1871,7 +1871,7 @@ STO-UR06-E01、STO-UR06-E02 由 STO-UC-04 的 TC-04 逐项注入并恢复，核�
 | ID | 独立可复核预期 |
 |---|---|
 | F01 | 空库启动建立授权场站 DB，回读参数一致；不预建表 |
-| F02–F05 | 首批、新设备、点表升级、旧版本重放：实际表族、列名、行值、TAG 与预期一致 |
+| F02–F05 | 首批、新设备、点表变更、退役任务重放：实际表族、列名、行值、TAG 与预期一致 |
 | F06–F07 | 未知设备主动 RPC、精确历史闭包；不存在/冲突不提交 |
 | F08–F11 | 三等级独立；全类型边界、RAW 字节、NULL 与质量位图独立读回 |
 | F12–F13 | 同键重放无新增行，异内容后到覆盖，NULL 覆盖，顺序不倒置 |

@@ -494,7 +494,7 @@ Web App 另验独立生产构建、静态资源版本、缓存失效和历史路
 
 逐个完成表4-1独立部署，再执行本章联合环境启动。独立部署、单机联合、双引擎和跨管理机互斥分别留证。
 
-Configuration 由运维独立通过 docker run/compose 启动，检查 SQLite `meta_db_version.version`（以 Configuration 正式设计的 `现行结构` Schema 与发行 Seed 实测值为准）、DB 完整性和 Common READY。CLI 自身独立容器，可使用 docker run --rm -it 或 docker exec -it；业务由手动 docker run/compose 或 CLI deploy up / deploy up --all 创建。--all 仅包含当前 Compose 的业务服务选择集选中的业务容器，不含 Configuration、CLI、基础设施或已注释的可选服务。共用 wind-hub 镜像的角色固定同一 digest，独立发行的 Web 制品分别锁定摘要，第三方和中间件用各自镜像。
+Configuration 由运维独立通过 docker run/compose 启动，检查 SQLite `meta_db_version.version`（以 Configuration 正式设计的 `wind-hub` Schema 与发行 Seed 实测值为准）、DB 完整性和 Common READY。CLI 自身独立容器，可使用 docker run --rm -it 或 docker exec -it；业务由手动 docker run/compose 或 CLI deploy up / deploy up --all 创建。--all 仅包含当前 Compose 的业务服务选择集选中的业务容器，不含 Configuration、CLI、基础设施或已注释的可选服务。共用 wind-hub 镜像的角色固定同一 digest，独立发行的 Web 制品分别锁定摘要，第三方和中间件用各自镜像。
 
 受 Configuration 管理的业务模块经 `SERVICE_ID`、`CONFIGURATION_ENDPOINT` 获取 `GetServiceRuntimeConfig`，同一 SQLite 读事务的当前配置决定 Farm/Service/Task 的期望启用状态和 Broker/设备/点表资源。业务 Service 保留一份有效内存配置。配置变更后 CLI 显式调用目标 `CommonService.ReloadConfig`，返回 APPLIED/UNCHANGED/FAILED/RESTART_REQUIRED；配置摘要相同返回 UNCHANGED。Configuration 仅支持通过授权 Common.ReloadConfig 重载自身 Bootstrap，不因此重载业务 View 或下游业务进程；数据库恢复也不会自动 Reload 其他业务服务。
 
@@ -1234,7 +1234,7 @@ DCEMS 的真实控制发送者必须来自 Vendor Server 的实际算法/操作�
 
 ## 10.2 页面动作及服务契约
 
-**页面与服务联合验收。** 以 Web App 表 3-1 和第 9 章为操作范围，表内路径相对 /api/v1，逐项实例化 Web Server 表 7-1、7-2 的全部方法。对同一输入分别捕获 Mock 与正式响应的状态、字段、空值、权限、分页、错误和下载头，动态 ID 按关联关系核对。浏览器本地筛选、切换、缩放、返回、草稿比较及取消确认断言零远程写入。每个远程变更均覆盖确认、重复提交、并发基准过期、失权、写后断链、回读和恢复。预留页面只验证提示与零副作用。
+**页面与服务联合验收。** 以 Web App 表 3-1 和第 9 章为操作范围，表内路径相对 /api，逐项实例化 Web Server 表 7-1、7-2 的全部方法。对同一输入分别捕获 Mock 与正式响应的状态、字段、空值、权限、分页、错误和下载头，动态 ID 按关联关系核对。浏览器本地筛选、切换、缩放、返回、草稿比较及取消确认断言零远程写入。每个远程变更均覆盖确认、重复提交、并发基准过期、失权、写后断链、回读和恢复。预留页面只验证提示与零副作用。
 
 <p class="table-caption">表 10-2 Web 操作与系统验收矩阵</p>
 

@@ -36,22 +36,22 @@ class SinkServiceStub:
             channel: A grpc.Channel.
         """
         self.ListDeliveries = channel.unary_unary(
-                '/windhub.sink.v1.SinkService/ListDeliveries',
+                '/windhub.sink.SinkService/ListDeliveries',
                 request_serializer=contracts_dot_sink__service__pb2.ListDeliveriesRequest.SerializeToString,
                 response_deserializer=contracts_dot_sink__service__pb2.ListDeliveriesResponse.FromString,
                 _registered_method=True)
         self.GetDelivery = channel.unary_unary(
-                '/windhub.sink.v1.SinkService/GetDelivery',
+                '/windhub.sink.SinkService/GetDelivery',
                 request_serializer=contracts_dot_common__pb2.ObjectId.SerializeToString,
                 response_deserializer=contracts_dot_sink__service__pb2.GetDeliveryResponse.FromString,
                 _registered_method=True)
         self.StartDelivery = channel.unary_unary(
-                '/windhub.sink.v1.SinkService/StartDelivery',
+                '/windhub.sink.SinkService/StartDelivery',
                 request_serializer=contracts_dot_common__pb2.OperationRequest.SerializeToString,
                 response_deserializer=contracts_dot_common__pb2.OperationResult.FromString,
                 _registered_method=True)
         self.StopDelivery = channel.unary_unary(
-                '/windhub.sink.v1.SinkService/StopDelivery',
+                '/windhub.sink.SinkService/StopDelivery',
                 request_serializer=contracts_dot_common__pb2.OperationRequest.SerializeToString,
                 response_deserializer=contracts_dot_common__pb2.OperationResult.FromString,
                 _registered_method=True)
@@ -109,9 +109,9 @@ def add_SinkServiceServicer_to_server(servicer, server):
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
-            'windhub.sink.v1.SinkService', rpc_method_handlers)
+            'windhub.sink.SinkService', rpc_method_handlers)
     server.add_generic_rpc_handlers((generic_handler,))
-    server.add_registered_method_handlers('windhub.sink.v1.SinkService', rpc_method_handlers)
+    server.add_registered_method_handlers('windhub.sink.SinkService', rpc_method_handlers)
 
 
  # This class is part of an EXPERIMENTAL API.
@@ -132,7 +132,7 @@ class SinkService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.sink.v1.SinkService/ListDeliveries',
+            '/windhub.sink.SinkService/ListDeliveries',
             contracts_dot_sink__service__pb2.ListDeliveriesRequest.SerializeToString,
             contracts_dot_sink__service__pb2.ListDeliveriesResponse.FromString,
             options,
@@ -159,7 +159,7 @@ class SinkService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.sink.v1.SinkService/GetDelivery',
+            '/windhub.sink.SinkService/GetDelivery',
             contracts_dot_common__pb2.ObjectId.SerializeToString,
             contracts_dot_sink__service__pb2.GetDeliveryResponse.FromString,
             options,
@@ -186,7 +186,7 @@ class SinkService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.sink.v1.SinkService/StartDelivery',
+            '/windhub.sink.SinkService/StartDelivery',
             contracts_dot_common__pb2.OperationRequest.SerializeToString,
             contracts_dot_common__pb2.OperationResult.FromString,
             options,
@@ -213,7 +213,7 @@ class SinkService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.sink.v1.SinkService/StopDelivery',
+            '/windhub.sink.SinkService/StopDelivery',
             contracts_dot_common__pb2.OperationRequest.SerializeToString,
             contracts_dot_common__pb2.OperationResult.FromString,
             options,

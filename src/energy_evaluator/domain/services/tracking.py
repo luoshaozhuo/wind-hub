@@ -1,4 +1,4 @@
-"""跟踪规则 v1 的设备采样、事件时间水位和可恢复窗口。"""
+"""跟踪规则 的设备采样、事件时间水位和可恢复窗口。"""
 
 import json
 from dataclasses import dataclass, field, fields

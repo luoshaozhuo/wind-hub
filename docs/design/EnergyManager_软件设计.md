@@ -2491,7 +2491,7 @@ sequenceDiagram
 
 ```protobuf
 syntax = "proto3";
-package windhub.energy_manager.v1;
+package windhub.energy_manager;
 
 import "contracts/common.proto";
 import "google/protobuf/timestamp.proto";
@@ -2506,7 +2506,7 @@ service EnergyManagerService {
 rpc StartTrial(TrialStart) returns (TrialStatus);
   rpc AbortTrial(TrialAbort) returns (TrialStatus);
   rpc GetTrial(TrialLookup) returns (TrialStatus);
-  // Watch 由通用 windhub.common.v1.CommonService 提供
+  // Watch 由通用 windhub.common.CommonService 提供
 }
 
 enum ControlScope { CONTROL_SCOPE_UNSPECIFIED = 0; CONTROL_SCOPE_SERVICE = 1; CONTROL_SCOPE_MODE = 2; CONTROL_SCOPE_DEVICE = 3; }
@@ -2567,7 +2567,7 @@ message SetControlTargetResponse {
 }
 
 message SampledValue {
-  windhub.common.v1.ScalarValue value = 1;
+  windhub.common.ScalarValue value = 1;
   string unit = 2;
   DataQuality quality = 3;
   google.protobuf.Timestamp source_timestamp = 4;
@@ -2822,7 +2822,7 @@ message ControlExecutionWatchFilter {
 | `SetControlTargetResponse.message` (5) | `string` | — | 脱敏诊断信息；不能代替结构化结果/状态 |
 | `SetControlTargetResponse.processed_at` (6) | `google.protobuf.Timestamp` | UTC Timestamp | 保留真实 UTC 时标；不得以封装发送时刻代替采样/计算时刻 |
 | `SetControlTargetResponse.accepted_target` (7) | `ControlTarget` | — | 仅成功受理时回显所选 oneof 目标；失败不制造已生效目标 |
-| `SampledValue.value` (1) | `windhub.common.v1.ScalarValue` | 由 unit 指定 | Common.ScalarValue oneof 必须按源类型解释；缺失不等于数字零 |
+| `SampledValue.value` (1) | `windhub.common.ScalarValue` | 由 unit 指定 | Common.ScalarValue oneof 必须按源类型解释；缺失不等于数字零 |
 | `SampledValue.unit` (2) | `string` | — | 工程单位与 PointBinding/控制律一致；不进行隐式量纲转换 |
 | `SampledValue.quality` (3) | `DataQuality` | — | 明确质量枚举；UNSPECIFIED 不表示 GOOD，缺测不得补零 |
 | `SampledValue.source_timestamp` (4) | `google.protobuf.Timestamp` | UTC Timestamp | 保留真实 UTC 时标；不得以封装发送时刻代替采样/计算时刻 |
@@ -3056,7 +3056,7 @@ message ControlExecutionWatchFilter {
 
 ```protobuf
 syntax = "proto3";
-package windhub.energy_manager.v1;
+package windhub.energy_manager;
 
 import "contracts/energy_manager.proto";
 

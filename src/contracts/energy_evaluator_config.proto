@@ -1,5 +1,5 @@
 syntax = "proto3";
-package windhub.energy_evaluator.v1;
+package windhub.energy_evaluator;
 
 message EnergyEvaluatorServiceConfig {
   string service_id = 1;

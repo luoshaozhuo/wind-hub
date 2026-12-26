@@ -1,5 +1,5 @@
 syntax = "proto3";
-package windhub.energy_manager.v1;
+package windhub.energy_manager;
 
 import "contracts/common.proto";
 import "google/protobuf/timestamp.proto";
@@ -14,7 +14,7 @@ service EnergyManagerService {
   rpc StartTrial(TrialStart) returns (TrialStatus);
   rpc AbortTrial(TrialAbort) returns (TrialStatus);
   rpc GetTrial(TrialLookup) returns (TrialStatus);
-  // Watch 由通用 windhub.common.v1.CommonService 提供
+  // Watch 由通用 windhub.common.CommonService 提供
 }
 
 enum ControlScope { CONTROL_SCOPE_UNSPECIFIED = 0; CONTROL_SCOPE_SERVICE = 1; CONTROL_SCOPE_MODE = 2; CONTROL_SCOPE_DEVICE = 3; }
@@ -75,7 +75,7 @@ message SetControlTargetResponse {
 }
 
 message SampledValue {
-  windhub.common.v1.ScalarValue value = 1;
+  windhub.common.ScalarValue value = 1;
   string unit = 2;
   DataQuality quality = 3;
   google.protobuf.Timestamp source_timestamp = 4;

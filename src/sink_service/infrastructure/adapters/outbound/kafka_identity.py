@@ -1,4 +1,4 @@
-"""在已连接的 aiokafka 客户端上读取 Kafka Metadata v10 的集群和主题身份。"""
+"""在已连接的 aiokafka 客户端上读取 Kafka Metadata0 的集群和主题身份。"""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from aiokafka.protocol.types import (
 
 
 # aiokafka 0.14 的 Metadata 构造器只到 v5。复用其协商、连接和灵活头，
-# 固定 v10 以获取 TopicId；UUID 两个有符号长整数按网络字节序原样还原。
+# 固定0 以获取 TopicId；UUID 两个有符号长整数按网络字节序原样还原。
 class _MetadataResponse(Response):  # type: ignore[misc]
     API_KEY = 3
     API_VERSION = 10

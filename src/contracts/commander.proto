@@ -1,5 +1,5 @@
 syntax = "proto3";
-package windhub.commander.v1;
+package windhub.commander;
 import "contracts/common.proto";
 import "google/protobuf/timestamp.proto";
 message ListDevicesRequest { string filter = 1; uint32 page_size = 2; string page_token = 3; }
@@ -11,13 +11,13 @@ message ListDevicesResponse { repeated Device devices = 1; string next_page_toke
 message GetDeviceResponse { Device device = 1; }
 message ListPointsRequest { string device_id = 1; uint32 page_size = 2; string page_token = 3; }
 message ListPointsResponse {
-  repeated windhub.common.v1.PointMetadata points = 1;
+  repeated windhub.common.PointMetadata points = 1;
   string next_page_token = 2;
 }
 message SubmitCommandRequest {
   optional string operation_id = 7;
   string device_id = 1; string point_id = 2;
-  windhub.common.v1.ScalarValue value = 3;
+  windhub.common.ScalarValue value = 3;
   google.protobuf.Timestamp expires_at = 4; string expected_revision = 5;
   // Required by Commander for durable request-level idempotency.
   string request_id = 6;
@@ -31,7 +31,7 @@ message GetCommandResultRequest { string command_id = 1; }
 message GetCommandResultResponse {
   string feedback_state = 11;
   google.protobuf.Timestamp feedback_at = 12;
-  windhub.common.v1.ScalarValue feedback_value = 13;
+  windhub.common.ScalarValue feedback_value = 13;
   string command_id = 1; string state = 2; string outcome = 3;
   string error_code = 4; string message = 5; string device_id = 6;
   string point_id = 7; google.protobuf.Timestamp updated_at = 8;
@@ -43,7 +43,7 @@ message CommandItem {
   optional string operation_id = 6;
   string device_id = 1;
   string point_id = 2;
-  windhub.common.v1.ScalarValue value = 3;
+  windhub.common.ScalarValue value = 3;
   google.protobuf.Timestamp expires_at = 4;
   string expected_revision = 5;
 }
@@ -76,7 +76,7 @@ service CommanderService {
   rpc SetTaskState(CommandTaskAction) returns (CommandTaskState);
   rpc GetTaskState(CommandTaskKey) returns (CommandTaskState);
   rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
-  rpc GetDevice(windhub.common.v1.ObjectId) returns (GetDeviceResponse);
+  rpc GetDevice(windhub.common.ObjectId) returns (GetDeviceResponse);
   rpc ListPoints(ListPointsRequest) returns (ListPointsResponse);
   rpc SubmitCommand(SubmitCommandRequest) returns (SubmitCommandResponse);
   rpc SubmitCommands(SubmitCommandsRequest) returns (SubmitCommandsResponse);

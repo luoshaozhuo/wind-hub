@@ -37,7 +37,7 @@ class EnergyManagerServiceStub:
     StartTrial: _grpc.UnaryUnaryMultiCallable[_energy_manager_pb2.TrialStart, _energy_manager_pb2.TrialStatus]
     AbortTrial: _grpc.UnaryUnaryMultiCallable[_energy_manager_pb2.TrialAbort, _energy_manager_pb2.TrialStatus]
     GetTrial: _grpc.UnaryUnaryMultiCallable[_energy_manager_pb2.TrialLookup, _energy_manager_pb2.TrialStatus]
-    """Watch 由通用 windhub.common.v1.CommonService 提供"""
+    """Watch 由通用 windhub.common.CommonService 提供"""
 
 @_typing.type_check_only
 class EnergyManagerServiceAsyncStub(EnergyManagerServiceStub):
@@ -48,7 +48,7 @@ class EnergyManagerServiceAsyncStub(EnergyManagerServiceStub):
     StartTrial: _aio.UnaryUnaryMultiCallable[_energy_manager_pb2.TrialStart, _energy_manager_pb2.TrialStatus]  # type: ignore[assignment]
     AbortTrial: _aio.UnaryUnaryMultiCallable[_energy_manager_pb2.TrialAbort, _energy_manager_pb2.TrialStatus]  # type: ignore[assignment]
     GetTrial: _aio.UnaryUnaryMultiCallable[_energy_manager_pb2.TrialLookup, _energy_manager_pb2.TrialStatus]  # type: ignore[assignment]
-    """Watch 由通用 windhub.common.v1.CommonService 提供"""
+    """Watch 由通用 windhub.common.CommonService 提供"""
 
 class EnergyManagerServiceServicer(metaclass=_abc_1.ABCMeta):
     @_abc_1.abstractmethod
@@ -92,6 +92,6 @@ class EnergyManagerServiceServicer(metaclass=_abc_1.ABCMeta):
         request: _energy_manager_pb2.TrialLookup,
         context: _ServicerContext,
     ) -> _typing.Union[_energy_manager_pb2.TrialStatus, _abc.Awaitable[_energy_manager_pb2.TrialStatus]]:
-        """Watch 由通用 windhub.common.v1.CommonService 提供"""
+        """Watch 由通用 windhub.common.CommonService 提供"""
 
 def add_EnergyManagerServiceServicer_to_server(servicer: EnergyManagerServiceServicer, server: _typing.Union[_grpc.Server, _aio.Server]) -> None: ...

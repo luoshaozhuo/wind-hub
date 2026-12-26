@@ -392,7 +392,7 @@ class _NotEnqueuedError(RuntimeError):
 
 
 class KafkaOutput:
-    """Broker-confirmed Kafka JSON v3 device rows with partition-local batching."""
+    """Broker-confirmed Kafka binary device rows with partition-local batching."""
 
     def __init__(
         self,
@@ -499,7 +499,7 @@ class KafkaOutput:
             self._producer = None
 
     async def write_batch(self, samples: tuple[DeliveryPoint, ...]) -> BatchOutcome:
-        """Reject non-v3 point-oriented writes; Kafka requires encoded device rows."""
+        """Reject point-oriented writes; Kafka requires encoded device rows."""
         if not samples:
             return BatchOutcome((), ())
         return BatchOutcome((), (), "Kafka requires encoded complete device-wide records")

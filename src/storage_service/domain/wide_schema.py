@@ -119,7 +119,7 @@ class WideSchema:
                 f"wide schema declared row width {row_bytes} exceeds limit {max_row_bytes}"
             )
         fingerprint = _digest(
-            "windhub-wide-v1",
+            "windhub-wide",
             "primary-key:ts:TIMESTAMP",
             "tags:device_id:VARCHAR(128),device_type:VARCHAR(64),"
             "point_table_id:VARCHAR(192),data_level:TINYINT,"

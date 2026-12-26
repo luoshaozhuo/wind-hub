@@ -197,22 +197,24 @@ class CommanderClient:
                 "cycle_ids TEXT NOT NULL,"
                 "command_devices TEXT NOT NULL,"
                 "accepted INTEGER NOT NULL,"
-                "progress TEXT NOT NULL,point_ids TEXT,command_ids TEXT,dispatch_config_hash TEXT)"
+                "progress TEXT NOT NULL,point_ids TEXT,command_ids TEXT,dispatch_config_hash TEXT,"
+                "submitted_ns INTEGER,trial_id TEXT,round_index INTEGER)"
             )
-            # 旧日志只有设备序列。加列时保留全部未结请求，绝不清表。
-            columns = {row["name"] for row in journal.execute("PRAGMA table_info(pending)")}
-            if "point_ids" not in columns:
-                journal.execute("ALTER TABLE pending ADD COLUMN point_ids TEXT")
-            if "command_ids" not in columns:
-                journal.execute("ALTER TABLE pending ADD COLUMN command_ids TEXT")
-            if "dispatch_config_hash" not in columns:
-                journal.execute("ALTER TABLE pending ADD COLUMN dispatch_config_hash TEXT")
-            if "submitted_ns" not in columns:
-                journal.execute("ALTER TABLE pending ADD COLUMN submitted_ns INTEGER")
-            if "trial_id" not in columns:
-                journal.execute("ALTER TABLE pending ADD COLUMN trial_id TEXT")
-            if "round_index" not in columns:
-                journal.execute("ALTER TABLE pending ADD COLUMN round_index INTEGER")
+            columns = {r[1] for r in journal.execute("PRAGMA table_info(pending)")}
+            if columns != {
+                "request_id",
+                "cycle_ids",
+                "command_devices",
+                "accepted",
+                "progress",
+                "point_ids",
+                "command_ids",
+                "dispatch_config_hash",
+                "submitted_ns",
+                "trial_id",
+                "round_index",
+            }:
+                raise CommanderAdapterError("unsupported pending journal structure")
             self._manual = ManualJournal(journal)
             for row in journal.execute("SELECT * FROM pending"):
                 ident = str(row["request_id"])

@@ -35,32 +35,32 @@ class EnergyManagerServiceStub:
             channel: A grpc.Channel.
         """
         self.ListTrialRounds = channel.unary_unary(
-                '/windhub.energy_manager.v1.EnergyManagerService/ListTrialRounds',
+                '/windhub.energy_manager.EnergyManagerService/ListTrialRounds',
                 request_serializer=contracts_dot_energy__manager__pb2.TrialPageRequest.SerializeToString,
                 response_deserializer=contracts_dot_energy__manager__pb2.TrialPage.FromString,
                 _registered_method=True)
         self.SetControlEnabled = channel.unary_unary(
-                '/windhub.energy_manager.v1.EnergyManagerService/SetControlEnabled',
+                '/windhub.energy_manager.EnergyManagerService/SetControlEnabled',
                 request_serializer=contracts_dot_energy__manager__pb2.SetControlEnabledRequest.SerializeToString,
                 response_deserializer=contracts_dot_energy__manager__pb2.SetControlEnabledResponse.FromString,
                 _registered_method=True)
         self.SetControlTarget = channel.unary_unary(
-                '/windhub.energy_manager.v1.EnergyManagerService/SetControlTarget',
+                '/windhub.energy_manager.EnergyManagerService/SetControlTarget',
                 request_serializer=contracts_dot_energy__manager__pb2.SetControlTargetRequest.SerializeToString,
                 response_deserializer=contracts_dot_energy__manager__pb2.SetControlTargetResponse.FromString,
                 _registered_method=True)
         self.StartTrial = channel.unary_unary(
-                '/windhub.energy_manager.v1.EnergyManagerService/StartTrial',
+                '/windhub.energy_manager.EnergyManagerService/StartTrial',
                 request_serializer=contracts_dot_energy__manager__pb2.TrialStart.SerializeToString,
                 response_deserializer=contracts_dot_energy__manager__pb2.TrialStatus.FromString,
                 _registered_method=True)
         self.AbortTrial = channel.unary_unary(
-                '/windhub.energy_manager.v1.EnergyManagerService/AbortTrial',
+                '/windhub.energy_manager.EnergyManagerService/AbortTrial',
                 request_serializer=contracts_dot_energy__manager__pb2.TrialAbort.SerializeToString,
                 response_deserializer=contracts_dot_energy__manager__pb2.TrialStatus.FromString,
                 _registered_method=True)
         self.GetTrial = channel.unary_unary(
-                '/windhub.energy_manager.v1.EnergyManagerService/GetTrial',
+                '/windhub.energy_manager.EnergyManagerService/GetTrial',
                 request_serializer=contracts_dot_energy__manager__pb2.TrialLookup.SerializeToString,
                 response_deserializer=contracts_dot_energy__manager__pb2.TrialStatus.FromString,
                 _registered_method=True)
@@ -100,7 +100,7 @@ class EnergyManagerServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def GetTrial(self, request, context):
-        """Watch 由通用 windhub.common.v1.CommonService 提供
+        """Watch 由通用 windhub.common.CommonService 提供
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -141,9 +141,9 @@ def add_EnergyManagerServiceServicer_to_server(servicer, server):
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
-            'windhub.energy_manager.v1.EnergyManagerService', rpc_method_handlers)
+            'windhub.energy_manager.EnergyManagerService', rpc_method_handlers)
     server.add_generic_rpc_handlers((generic_handler,))
-    server.add_registered_method_handlers('windhub.energy_manager.v1.EnergyManagerService', rpc_method_handlers)
+    server.add_registered_method_handlers('windhub.energy_manager.EnergyManagerService', rpc_method_handlers)
 
 
  # This class is part of an EXPERIMENTAL API.
@@ -164,7 +164,7 @@ class EnergyManagerService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.energy_manager.v1.EnergyManagerService/ListTrialRounds',
+            '/windhub.energy_manager.EnergyManagerService/ListTrialRounds',
             contracts_dot_energy__manager__pb2.TrialPageRequest.SerializeToString,
             contracts_dot_energy__manager__pb2.TrialPage.FromString,
             options,
@@ -191,7 +191,7 @@ class EnergyManagerService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.energy_manager.v1.EnergyManagerService/SetControlEnabled',
+            '/windhub.energy_manager.EnergyManagerService/SetControlEnabled',
             contracts_dot_energy__manager__pb2.SetControlEnabledRequest.SerializeToString,
             contracts_dot_energy__manager__pb2.SetControlEnabledResponse.FromString,
             options,
@@ -218,7 +218,7 @@ class EnergyManagerService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.energy_manager.v1.EnergyManagerService/SetControlTarget',
+            '/windhub.energy_manager.EnergyManagerService/SetControlTarget',
             contracts_dot_energy__manager__pb2.SetControlTargetRequest.SerializeToString,
             contracts_dot_energy__manager__pb2.SetControlTargetResponse.FromString,
             options,
@@ -245,7 +245,7 @@ class EnergyManagerService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.energy_manager.v1.EnergyManagerService/StartTrial',
+            '/windhub.energy_manager.EnergyManagerService/StartTrial',
             contracts_dot_energy__manager__pb2.TrialStart.SerializeToString,
             contracts_dot_energy__manager__pb2.TrialStatus.FromString,
             options,
@@ -272,7 +272,7 @@ class EnergyManagerService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.energy_manager.v1.EnergyManagerService/AbortTrial',
+            '/windhub.energy_manager.EnergyManagerService/AbortTrial',
             contracts_dot_energy__manager__pb2.TrialAbort.SerializeToString,
             contracts_dot_energy__manager__pb2.TrialStatus.FromString,
             options,
@@ -299,7 +299,7 @@ class EnergyManagerService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.energy_manager.v1.EnergyManagerService/GetTrial',
+            '/windhub.energy_manager.EnergyManagerService/GetTrial',
             contracts_dot_energy__manager__pb2.TrialLookup.SerializeToString,
             contracts_dot_energy__manager__pb2.TrialStatus.FromString,
             options,

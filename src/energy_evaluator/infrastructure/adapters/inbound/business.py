@@ -10,8 +10,8 @@ from core.configuration.semantic_identity import (
     device_config_identity,
     point_table_identity,
 )
-from core.domain.kafka_wire import ParsedWideEnvelope, WideDataLevel, parse_wide_envelope
-from core.domain.ordered_record import PREFIX, OrderedRecord
+from core.domain.kafka_wire import ParsedWideEnvelope, WideDataLevel
+from core.domain.ordered_record import OrderedRecord
 from core.infrastructure.runtime_config import (
     CurrentRuntimeConfig,
     RuntimeBootstrap,
@@ -143,18 +143,15 @@ def decode_business(
     farm: str, devices: dict[str, DeviceSource], key: bytes, raw: bytes
 ) -> ParsedWideEnvelope:
     """仅接受绑定设备的完整业务值记录，时间保持原始微秒精度。"""
-    if raw.startswith(PREFIX):
-        ordered = OrderedRecord.decode(raw)
-        binding = devices.get(ordered.identity.device_id)
-        if (
-            binding is None
-            or binding.delivery_id != ordered.delivery
-            or binding.device_config_id != ordered.identity.device_config_id
-        ):
-            raise ValueError("历史分发绑定不匹配")
-        row = ordered.business(binding.points, binding.table_id, binding.device_type)
-    else:
-        row = parse_wide_envelope(raw)
+    ordered = OrderedRecord.decode(raw)
+    binding = devices.get(ordered.identity.device_id)
+    if (
+        binding is None
+        or binding.delivery_id != ordered.delivery
+        or binding.device_config_id != ordered.identity.device_config_id
+    ):
+        raise ValueError("历史分发绑定不匹配")
+    row = ordered.business(binding.points, binding.table_id, binding.device_type)
     identity = row.identity
     device = devices.get(identity.device_id)
     if (

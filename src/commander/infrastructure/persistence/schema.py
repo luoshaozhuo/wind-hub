@@ -1,4 +1,4 @@
-"""Commander v1 strict journal and transactional import of pre-versioned databases."""
+"""Commander 执行日志与设备恢复围栏。"""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Any
 
 _SCHEMA = """
-PRAGMA user_version=1;
+
 CREATE TABLE repository_meta(name TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT;
 CREATE TABLE command_events(caller_id TEXT, request_id TEXT, item_no INTEGER, seq INTEGER,
 command_id TEXT NOT NULL, task_id TEXT NOT NULL, device_id TEXT NOT NULL, point_id TEXT NOT
@@ -194,82 +194,19 @@ def save_intent(
     return True
 
 
-def _import_legacy(db: sqlite3.Connection, tables: set[str]) -> None:
-    db.execute("INSERT INTO repository_meta SELECT key,value FROM prior_meta")
-    db.row_factory = sqlite3.Row
-    try:
-        for row in db.execute("SELECT * FROM prior_events ORDER BY event_seq"):
-            event = dict(row)
-            published = event.pop("published_at")
-            state = event.pop("publish_state")
-            if (state == "PUBLISHED") != bool(published):
-                raise ValueError("inconsistent legacy publication")
-            attempts = event.pop("attempts")
-            if isinstance(event["requested_value"], bytes):
-                event["requested_value"] = event["requested_value"].decode()
-            insert_event(db, event, millis(published) if published else None)
-            if attempts:
-                db.execute(
-                    "INSERT INTO repository_meta VALUES(?,?)",
-                    ("retry:" + event["event_id"], str(attempts)),
-                )
-        if "io_settlements" in tables:
-            for row in db.execute("SELECT * FROM io_settlements"):
-                event = {k: row[k] for k in ("event_id", "command_id", "device_id", "occurred_at")}
-                event.update(event_type="SETTLEMENT", state="UNKNOWN")
-                insert_event(
-                    db, event, millis(row["published_at"]) if row["published_at"] else None
-                )
-                if row["attempts"]:
-                    db.execute(
-                        "INSERT INTO repository_meta VALUES(?,?)",
-                        ("retry:" + event["event_id"], str(row["attempts"])),
-                    )
-            db.execute("DROP TABLE io_settlements")
-        if "command_task_request" in tables:
-            for row in db.execute(
-                "SELECT service,task,device,gateway,running,caller,request_id,revision "
-                "FROM command_task_request ORDER BY rowid"
-            ):
-                save_intent(
-                    db, row[0], row[1], row[2], row[3], bool(row[4]), row[5], row[6], row[7], 0
-                )
-            db.execute("DROP TABLE command_task_request")
-        db.execute("DROP TABLE prior_events")
-        db.execute("DROP TABLE prior_meta")
-    finally:
-        db.row_factory = None
-
-
 def initialize(db: sqlite3.Connection) -> None:
-    version = db.execute("PRAGMA user_version").fetchone()[0]
     tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    if version not in (0, 1):
-        raise ValueError("unsupported Commander database version")
-    legacy = version == 0 and bool(tables)
-    if legacy and (
-        not {"repository_meta", "command_events"} <= tables
-        or db.execute("SELECT value FROM repository_meta WHERE key='schema_version'").fetchone()
-        != ("1",)
+    if tables and (
+        "repository_meta" not in tables
+        or {r[1] for r in db.execute("pragma table_info(repository_meta)")} != {"name", "value"}
+        or db.execute("SELECT value FROM repository_meta WHERE name='format'").fetchone()
+        != ("commander",)
     ):
-        raise ValueError("unrecognized legacy journal")
-    rename = (
-        "ALTER TABLE command_events RENAME TO prior_events; ALTER TABLE "
-        "repository_meta RENAME TO prior_meta;"
-        if legacy
-        else ""
-    )
+        raise ValueError("unsupported Commander journal")
     try:
-        db.executescript(
-            "BEGIN IMMEDIATE;" + rename + (_SCHEMA if version == 0 else "") + _AUXILIARY
-        )
-        if legacy:
-            _import_legacy(db, tables)
-        db.execute("INSERT OR IGNORE INTO repository_meta VALUES('schema_version','1')")
-        if db.execute(
-            "SELECT value FROM repository_meta WHERE name='schema_version'"
-        ).fetchone() != ("1",):
-            raise ValueError("unsupported journal format")
+        db.executescript("BEGIN IMMEDIATE;" + (_SCHEMA if not tables else "") + _AUXILIARY)
+        if not tables:
+            db.execute("INSERT INTO repository_meta VALUES('format','commander')")
         db.execute("""INSERT OR IGNORE INTO recovery_blocks(device_id,first_unknown_at)
             SELECT device_id,json_extract(CAST(payload AS TEXT),'$.occurred_at')
             FROM command_events e

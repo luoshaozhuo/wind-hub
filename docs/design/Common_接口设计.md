@@ -474,11 +474,11 @@ src/contracts/
 
 ```protobuf
 syntax = "proto3";
-package windhub.example.v1;
+package windhub.example;
 import "contracts/common.proto";
 
 message ExampleLookupResponse {
-  windhub.common.v1.PointMetadata point = 1;
+  windhub.common.PointMetadata point = 1;
 }
 ```
 
@@ -508,7 +508,7 @@ message ExampleLookupResponse {
 
 ```protobuf
 syntax = "proto3";
-package windhub.common.v1;
+package windhub.common;
 
 import "google/protobuf/timestamp.proto";
 import "google/protobuf/any.proto";
@@ -887,7 +887,7 @@ sequenceDiagram
 | 单一权威 | `src/contracts/common.proto` 定义全项目公共 Service 和消息 |
 | 导入方向 | 每个 `src/contracts/<module>.proto` 单向导入 `contracts/common.proto` |
 | 自动生成 | 所有 `*_pb2.py`、`*_pb2_grpc.py` 统一生成到 `src/contracts/` 管理的生成物位置 |
-| 命名空间 | 公共包使用 `windhub.common.v1`，专用包按模块独立命名 |
+| 命名空间 | 公共包使用 `windhub.common`，专用包按模块独立命名 |
 | 字段号 | 既存字段保持编号和类型，删除字段保留 reserved；不在业务 Proto 重定义公共名称 |
 | 调用方 | Core、CLI、各模块全部使用同一次生成的正式消息和 Stub，不使用旧副本 |
 

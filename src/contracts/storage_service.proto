@@ -1,5 +1,5 @@
 syntax = "proto3";
-package windhub.storage.v2;
+package windhub.storage;
 import "google/protobuf/timestamp.proto";
 
 enum StorageDataLevel {

@@ -222,7 +222,7 @@ class StorageConfig(_StrictModel):
         if len(names) != len(set(names)):
             raise ValueError("caller token environment names must be unique")
         if self.service_id != self.reconciliation.owner_instance_id:
-            raise ValueError("Storage owner_instance_id must equal service_id in v1")
+            raise ValueError("Storage owner_instance_id must equal service_id")
         if self.kafka.max_poll_records > self.tdengine.ingestion.buffer_max_rows:
             raise ValueError("Kafka fetch records exceed bounded row buffer")
         if self.export.root == self.backup.root:

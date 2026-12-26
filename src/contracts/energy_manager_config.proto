@@ -1,5 +1,5 @@
 syntax = "proto3";
-package windhub.energy_manager.v1;
+package windhub.energy_manager;
 
 import "contracts/energy_manager.proto";
 

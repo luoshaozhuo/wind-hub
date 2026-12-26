@@ -123,7 +123,7 @@ class AsyncStorageTasks:
         task_id = uuid.uuid4().hex
         fingerprint = self._request_digest(
             [
-                "GROUPED_WIDE_EXPORT_V2",
+                "GROUPED_WIDE_EXPORT",
                 selector.wind_farm_id,
                 selector.device_ids,
                 selector.device_type,

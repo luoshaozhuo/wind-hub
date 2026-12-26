@@ -35,7 +35,7 @@ from core.configuration.semantic_identity import (
     device_config_identity,
     point_table_identity,
 )
-from core.domain.ordered_record import PREFIX, OrderedRecord
+from core.domain.ordered_record import OrderedRecord
 from core.domain.protocol_types import normalize_protocol_scalar_type
 from sink_service.application.business_projection import HistoricalPointTable
 from sink_service.application.delivery_point import DeliveryPoint, project_cycle
@@ -109,7 +109,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             "collector_task_id": delivery.collector_task_id,
             "point_group": delivery.point_group,
             "source_interval_ms": delivery.options.get("source_interval_ms", 0),
-            "sampling_multiplier": delivery.options.get("sampling_multiplier", 1),
+            "sampling_multiplier": delivery.options["sampling_multiplier"],
         }
         self._data_level = delivery.data_level
         self._archive = archive
@@ -314,14 +314,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             subject = (
                 f"{prefix}.{self._selector['wind_farm_id']}.{self._selector['collector_id']}.>"
             )
-            devices = tuple(self._selector["points_by_device"])
-            if task := self._selector.get("collector_task_id"):
-                subject = subject.removesuffix(">") + f"{task}.*"
-            elif len(devices) == 1:
-                subject = (
-                    f"{prefix}.{self._selector['wind_farm_id']}."
-                    f"{self._selector['collector_id']}.{devices[0]}"
-                )
+            subject = subject.removesuffix(">") + f"{self._selector['collector_task_id']}.*"
             durable = self._durable_id(self._definition.delivery_id)
             try:
                 current = await js.consumer_info(self._nats["reliable_stream"], durable)
@@ -468,12 +461,10 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
     def _identity(self, message: ReliableMessagePort, payload: bytes) -> dict[str, Any]:
         if self._target_epoch is None:
             raise RuntimeError("unbound Kafka generation")
-        if payload.startswith(PREFIX):
-            decoded = OrderedRecord.decode(payload)
-            record = {"record_id": decoded.record_id, "batch_id": decoded.origin}
-        else:
-            record = json.loads(payload)
+        decoded = OrderedRecord.decode(payload)
         delivery = self._definition.delivery_id
+        if decoded.delivery != delivery:
+            raise ValueError("投递凭据与分发任务不匹配")
         return {
             "delivery": delivery,
             "durable": self._durable_id(delivery),
@@ -485,8 +476,8 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             "config_hash": self._config_hash,
             "sink": self._definition.sink_id,
             "topic": self._topic,
-            "batch_id": record["batch_id"],
-            "record_id": record["record_id"],
+            "batch_id": decoded.origin,
+            "record_id": decoded.record_id,
             "sha256": hashlib.sha256(payload).hexdigest(),
         }
 
@@ -590,8 +581,6 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
                 or self._selector["point_group"] in point.point_groups
             )
         )
-        if historical_group != physical_points and not self._selector.get("collector_task_id"):
-            raise ValueError("Kafka Task PointGroup must cover the entire historical PointTable")
         if frozenset(item.point_id for item in items) != physical_points:
             raise ValueError("Kafka source batch is missing historical physical columns")
         if historical_group != physical_points:
@@ -631,9 +620,7 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             device_config_id=batch.device_config_id,
             physical_points=names,
             point_types=point_types,
-            delivery_id=(
-                self._definition.delivery_id if self._selector.get("collector_task_id") else None
-            ),
+            delivery_id=self._definition.delivery_id,
         )
         # The Kafka Producer's physical Builder has a stricter ceiling than
         # the Collector's source NATS batch. Detect a permanently impossible
@@ -673,15 +660,8 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             f"{sample.sample_id if sample is not None else 'invalid-batch'}"
         ).encode()
         dead_letter_id = hashlib.sha256(identity).hexdigest()
-        source: Any = None
-        try:
-            source = json.loads(native.data)
-            sample_id = source.get("sample_id", "") if isinstance(source, dict) else ""
-        except (UnicodeError, ValueError):
-            sample_id = ""
-        batch_id = source.get("batch_id", "") if isinstance(source, dict) else ""
-        if sample is not None:
-            sample_id = sample.sample_id
+        sample_id = sample.sample_id if sample is not None else ""
+        batch_id = (native.headers or {}).get("Nats-Msg-Id", "")
         payload = native.data
         observed_at = datetime.now(UTC).isoformat()
         # Invalid source batches can approach NATS MaxPayload. Split into

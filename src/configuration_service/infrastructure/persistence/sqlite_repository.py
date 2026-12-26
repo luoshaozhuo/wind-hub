@@ -161,9 +161,7 @@ def _assemble(
             if point.commander_point_id and point.expected_commander_revision == "@config_hash":
                 point.expected_commander_revision = response.config_hash
         return response
-    compiled = _one(db, "SELECT version FROM meta_db_version")[0] in {"2.4.0", "2.5.0"}
-    if compiled:
-        validate_bindings(db)
+    validate_bindings(db)
     config = getattr(response, branch)
     _base(config.service, service)
     _parameters(config.service_parameters, table, service)
@@ -193,21 +191,18 @@ def _assemble(
         for device in devices:
             _device(db, device, config.devices.add())
         _point_tables(db, devices, config.point_tables)
-        if compiled:
-            for device_id, group, delivery_id in db.execute(
-                """SELECT i.id,d.point_group,d.id
-                FROM task_delivery_view d JOIN task_collector t ON t.id=d.collector_task_id
-                JOIN serv_collector c ON c.id=t.collector_id
-                JOIN inst_device_view i ON i.farm_id=c.farm_id AND i.model_id=t.model_id
-                  AND i."group"=t.device_group
-                JOIN serv_storage_farm sf ON i.farm_id=sf.farm_id
-                WHERE sf.storage_id=? AND d.sink_id=? AND d.effective_enabled
-                  AND NOT d.retired AND d.point_group<>'all' ORDER BY i.id,d.id""",
-                (service_id, service["kafka_sink_id"]),
-            ):
-                config.projections.add(
-                    device_id=device_id, point_group=group, delivery_id=delivery_id
-                )
+        for device_id, group, delivery_id in db.execute(
+            """SELECT i.id,d.point_group,d.id
+            FROM task_delivery_view d JOIN task_collector t ON t.id=d.collector_task_id
+            JOIN serv_collector c ON c.id=t.collector_id
+            JOIN inst_device_view i ON i.farm_id=c.farm_id AND i.model_id=t.model_id
+              AND i."group"=t.device_group
+            JOIN serv_storage_farm sf ON i.farm_id=sf.farm_id
+            WHERE sf.storage_id=? AND d.sink_id=? AND d.effective_enabled
+              AND NOT d.retired AND d.point_group<>'all' ORDER BY i.id,d.id""",
+            (service_id, service["kafka_sink_id"]),
+        ):
+            config.projections.add(device_id=device_id, point_group=group, delivery_id=delivery_id)
     else:
         _farm(db, service["farm_id"], config.farm)
         tasks = _rows(
@@ -216,7 +211,7 @@ def _assemble(
             f'WHERE "{_TASK_TABLES[service_type][1]}"=? ORDER BY id',
             service_id,
         )
-        if compiled and service_type in (pb.SERVICE_COLLECTOR, pb.SERVICE_SINK):
+        if service_type in (pb.SERVICE_COLLECTOR, pb.SERVICE_SINK):
             tasks = [row for row in tasks if not row["retired"]]
             confirmed = {
                 r[0]
@@ -233,9 +228,8 @@ def _assemble(
                 item.device_group = row["device_group"]
                 item.point_group = row["point_group"]
                 item.interval_ms = row["interval_ms"]
-                if compiled:
-                    item.model_id = row["model_id"]
-                    item.requires_ack = item.id in confirmed
+                item.model_id = row["model_id"]
+                item.requires_ack = item.id in confirmed
                 item.enabled = bool(row["enabled"])
                 item.effective_enabled = bool(row["enabled"]) and effective
             devices = _devices(db, service["farm_id"], {t["device_group"] for t in tasks})
@@ -262,24 +256,22 @@ def _assemble(
                 item.point_group = row["point_group"] or ""
                 item.data_level = row["data_level"]
                 item.delivery_mode = row["delivery_mode"]
-                if compiled:
-                    binding = _one(
-                        db,
-                        "SELECT * FROM task_collector_view WHERE id=? AND NOT retired",
-                        row["collector_task_id"],
-                    )
-                    item.model_id = binding["model_id"]
-                    item.collector_task_id = binding["id"]
-                    item.source_point_group = binding["point_group"]
-                    if "sampling_multiplier" in tuple(row.keys()):
-                        _scalar(
-                            item.delivery_parameters.add(),
-                            "source_interval_ms",
-                            binding["interval_ms"],
-                        )
-                    item.source_requires_ack = binding["id"] in confirmed
-                    if row["enabled"] and effective and not binding["effective_enabled"]:
-                        raise ValueError("启用分发缺少活动采集来源")
+                binding = _one(
+                    db,
+                    "SELECT * FROM task_collector_view WHERE id=? AND NOT retired",
+                    row["collector_task_id"],
+                )
+                item.model_id = binding["model_id"]
+                item.collector_task_id = binding["id"]
+                item.source_point_group = binding["point_group"]
+                _scalar(
+                    item.delivery_parameters.add(),
+                    "source_interval_ms",
+                    binding["interval_ms"],
+                )
+                item.source_requires_ack = binding["id"] in confirmed
+                if row["enabled"] and effective and not binding["effective_enabled"]:
+                    raise ValueError("启用分发缺少活动采集来源")
                 item.enabled = bool(row["enabled"])
                 item.effective_enabled = bool(row["enabled"]) and effective
                 for column in sorted(row.keys()):

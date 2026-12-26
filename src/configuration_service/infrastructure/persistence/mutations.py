@@ -280,7 +280,7 @@ def transact(
                 if any(name in values and values[name] != value for name, value in keys.items()):
                     raise ValueError("CREATE resource key conflicts with record fields")
                 values = {**values, **keys}
-                if "point_snapshot" in columns and table == "task_collector":
+                if table == "task_collector":
                     from configuration_service.infrastructure.persistence.task_revision import (
                         snapshot,
                     )

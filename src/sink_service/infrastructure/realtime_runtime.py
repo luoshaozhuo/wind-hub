@@ -160,11 +160,7 @@ class CurrentSinkRealtime:
         settings = self._plan.service_settings
         self._ingress = NatsRealtimeIngress(
             servers=[f"nats://{self._plan.broker_address}"],
-            subject_prefix=str(
-                settings["reliable_subject"]
-                if any(d.collector_task_id for d in enabled)
-                else settings["realtime_subject"]
-            ),
+            subject_prefix=str(settings["reliable_subject"]),
             layouts={
                 k: v for d in enabled if d.mode == "realtime" for k, v in d.layouts(dto).items()
             },
@@ -431,7 +427,7 @@ class CurrentSinkRealtime:
                 devices=frozenset(allowed),
                 points=frozenset().union(*allowed.values()),
                 source_interval_ms=delivery.options.get("source_interval_ms", 0),
-                sampling_multiplier=delivery.options.get("sampling_multiplier", 1),
+                sampling_multiplier=delivery.options["sampling_multiplier"],
                 policy=str(delivery.options["policy"]),
                 period_ms=int(delivery.options["period_ms"]),
                 max_points=int(settings["max_pending_points"]),

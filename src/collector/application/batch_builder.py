@@ -35,7 +35,6 @@ class BatchBuilder:
         self._site_id = validate_subject_token(site_id)
         self.collector_id = validate_subject_token(collector_id)
         self._delivery = delivery
-        self._confirmed_tasks = confirmed_tasks
         self._staleness = max_staleness_ms
         self._max_samples = max_samples_per_batch
         self._max_bytes = max_batch_bytes
@@ -125,79 +124,37 @@ class BatchBuilder:
             raise ValueError("acquired point is not in the immutable PointTable")
         route = frame.subject(self._site_id, self.collector_id, task_id, device_id)
         key = frame.origin(route, micros(sample_time))
-        if self._confirmed_tasks is not None:
-            expected_point_ids = tuple(sorted(expected, key=str.encode))
+        expected_point_ids = tuple(sorted(expected, key=str.encode))
         evidence_ids = {name: f"{key}.{i}" for i, name in enumerate(expected_point_ids)}
         by_point = {
             sample.point_id: self._item(sample, sample_time, evidence_ids[sample.point_id])
             for sample in samples
         }
-        if self._delivery == "reliable":
-            for point_id in expected_point_ids:
-                if point_id not in by_point:
-                    by_point[point_id] = SampleItem(
-                        point_id=point_id,
-                        sample_id=evidence_ids[point_id],
-                        value=None,
-                        quality="not_collected",
-                        sample_time=sample_time,
-                    )
-            items = tuple(by_point[point_id] for point_id in expected_point_ids)
-        else:
-            items = tuple(by_point[point_id] for point_id in by_point)
-        batches: list[SampleBatch] = []
-        if self._delivery == "reliable" and len(items) > self._max_samples:
+        for point_id in expected_point_ids:
+            if point_id not in by_point:
+                by_point[point_id] = SampleItem(
+                    point_id=point_id,
+                    sample_id=evidence_ids[point_id],
+                    value=None,
+                    quality="not_collected",
+                    sample_time=sample_time,
+                )
+        items = tuple(by_point[point_id] for point_id in expected_point_ids)
+        if len(items) > self._max_samples:
             raise ValueError("reliable full device sample exceeds max_samples")
-        if self._confirmed_tasks is not None:
-            candidate = self._batch(
-                device_id,
-                task_id,
-                device_type,
-                point_table_id,
-                device_config_id,
-                sample_time,
-                items,
-            )
-            candidate._frame = frame.encode(
-                candidate,
-                max_samples=self._max_samples,
-                max_bytes=self._max_bytes,
-                ttl=self._staleness,
-            )
-            return [candidate]
-        start = 0
-        while start < len(items):
-            count = min(self._max_samples, len(items) - start)
-            candidate = self._batch(
-                device_id,
-                task_id,
-                device_type,
-                point_table_id,
-                device_config_id,
-                sample_time,
-                items[start : start + count],
-            )
-            while count:
-                try:
-                    candidate.encode(max_samples=self._max_samples, max_bytes=self._max_bytes)
-                    break
-                except ValueError:
-                    if count == 1:
-                        raise
-                    count //= 2
-                    if self._delivery == "reliable":
-                        raise ValueError(
-                            "reliable device sample exceeds transport bound; splitting forbidden"
-                        ) from None
-                    candidate = self._batch(
-                        device_id,
-                        task_id,
-                        device_type,
-                        point_table_id,
-                        device_config_id,
-                        sample_time,
-                        items[start : start + count],
-                    )
-            batches.append(candidate)
-            start += count
-        return batches
+        candidate = self._batch(
+            device_id,
+            task_id,
+            device_type,
+            point_table_id,
+            device_config_id,
+            sample_time,
+            items,
+        )
+        candidate._frame = frame.encode(
+            candidate,
+            max_samples=self._max_samples,
+            max_bytes=self._max_bytes,
+            ttl=self._staleness,
+        )
+        return [candidate]

@@ -2091,7 +2091,7 @@ Collector 为独立 Service，工业设备、Configuration 和 NATS/JetStream �
 
 ```protobuf
 syntax = "proto3";
-package windhub.collector.v1;
+package windhub.collector;
 import "contracts/common.proto";
 import "google/protobuf/timestamp.proto";
 message DeviceQuery { string device_id = 1; }
@@ -2110,14 +2110,14 @@ message ListPointsRequest {
   string page_token = 4;
 }
 message ListPointsResponse {
-  repeated windhub.common.v1.PointMetadata points = 1; string next_page_token = 2;
+  repeated windhub.common.PointMetadata points = 1; string next_page_token = 2;
 }
-message GetPointResponse { windhub.common.v1.PointMetadata point = 1; }
+message GetPointResponse { windhub.common.PointMetadata point = 1; }
 message ReadPointsRequest {
   string device_id = 1; repeated string point_ids = 2; uint32 timeout_ms = 3;
 }
 message ReadPointsResponse {
-  string device_id = 1; repeated windhub.common.v1.Sample samples = 2;
+  string device_id = 1; repeated windhub.common.Sample samples = 2;
   google.protobuf.Timestamp queried_at = 3;
 }
 message Task {
@@ -2138,7 +2138,7 @@ message InterrogateDeviceRequest {
   uint32 timeout_ms = 3;
 }
 message InterrogateDeviceResponse {
-  string status = 1; repeated windhub.common.v1.Sample samples = 2;
+  string status = 1; repeated windhub.common.Sample samples = 2;
   repeated string missing_point_ids = 3; string error_code = 4;
   string error_message = 5;
 }
@@ -2149,9 +2149,9 @@ service CollectorService {
   rpc GetPoint(PointQuery) returns (GetPointResponse);
   rpc ReadPoints(ReadPointsRequest) returns (ReadPointsResponse);
   rpc ListTasks(ListTasksRequest) returns (ListTasksResponse);
-  rpc GetTask(windhub.common.v1.ObjectId) returns (GetTaskResponse);
-  rpc StartTask(windhub.common.v1.OperationRequest) returns (windhub.common.v1.OperationResult);
-  rpc StopTask(windhub.common.v1.OperationRequest) returns (windhub.common.v1.OperationResult);
+  rpc GetTask(windhub.common.ObjectId) returns (GetTaskResponse);
+  rpc StartTask(windhub.common.OperationRequest) returns (windhub.common.OperationResult);
+  rpc StopTask(windhub.common.OperationRequest) returns (windhub.common.OperationResult);
   rpc GetPublishingStatus(GetPublishingStatusRequest) returns (GetPublishingStatusResponse);
   rpc InterrogateDevice(InterrogateDeviceRequest) returns (InterrogateDeviceResponse);
 }
@@ -2220,9 +2220,9 @@ Collector 的主动 ReadPoints、任务控制与指标诊断沿正式业务 Prot
 | `GetPoint` | `PointQuery` | `GetPointResponse` |
 | `ReadPoints` | `ReadPointsRequest` | `ReadPointsResponse` |
 | `ListTasks` | `ListTasksRequest` | `ListTasksResponse` |
-| `GetTask` | `windhub.common.v1.ObjectId` | `GetTaskResponse` |
-| `StartTask` | `windhub.common.v1.OperationRequest` | `windhub.common.v1.OperationResult` |
-| `StopTask` | `windhub.common.v1.OperationRequest` | `windhub.common.v1.OperationResult` |
+| `GetTask` | `windhub.common.ObjectId` | `GetTaskResponse` |
+| `StartTask` | `windhub.common.OperationRequest` | `windhub.common.OperationResult` |
+| `StopTask` | `windhub.common.OperationRequest` | `windhub.common.OperationResult` |
 | `GetPublishingStatus` | `GetPublishingStatusRequest` | `GetPublishingStatusResponse` |
 | `InterrogateDevice` | `InterrogateDeviceRequest` | `InterrogateDeviceResponse` |
 
@@ -2237,10 +2237,10 @@ Collector 的主动 ReadPoints、任务控制与指标诊断沿正式业务 Prot
 | `ListDevicesResponse` | `1: repeated Device devices`；`2: string next_page_token` |
 | `GetDeviceResponse` | `1: Device device` |
 | `ListPointsRequest` | `1: string device_id`；`2: string filter`；`3: uint32 page_size`；`4: string page_token` |
-| `ListPointsResponse` | `1: repeated windhub.common.v1.PointMetadata points`；`2: string next_page_token` |
-| `GetPointResponse` | `1: windhub.common.v1.PointMetadata point` |
+| `ListPointsResponse` | `1: repeated windhub.common.PointMetadata points`；`2: string next_page_token` |
+| `GetPointResponse` | `1: windhub.common.PointMetadata point` |
 | `ReadPointsRequest` | `1: string device_id`；`2: repeated string point_ids`；`3: uint32 timeout_ms` |
-| `ReadPointsResponse` | `1: string device_id`；`2: repeated windhub.common.v1.Sample samples`；`3: google.protobuf.Timestamp queried_at` |
+| `ReadPointsResponse` | `1: string device_id`；`2: repeated windhub.common.Sample samples`；`3: google.protobuf.Timestamp queried_at` |
 | `Task` | `1: string task_id`；`2: string device_id`；`3: string desired_state`；`4: string actual_state`；`5: string revision`；`6: string last_error` |
 | `ListTasksRequest` | `1: string filter`；`2: uint32 page_size`；`3: string page_token` |
 | `ListTasksResponse` | `1: repeated Task tasks`；`2: string next_page_token` |
@@ -2249,7 +2249,7 @@ Collector 的主动 ReadPoints、任务控制与指标诊断沿正式业务 Prot
 | `PublishingStatus` | `1: string channel`；`2: bool nats_connected`；`3: uint64 published`；`4: uint64 failed`；`5: uint64 backpressure`；`6: string last_error` |
 | `GetPublishingStatusResponse` | `1: repeated PublishingStatus channels` |
 | `InterrogateDeviceRequest` | `1: string device_id`；`2: optional uint32 common_address`；`3: uint32 timeout_ms` |
-| `InterrogateDeviceResponse` | `1: string status`；`2: repeated windhub.common.v1.Sample samples`；`3: repeated string missing_point_ids`；`4: string error_code`；`5: string error_message` |
+| `InterrogateDeviceResponse` | `1: string status`；`2: repeated windhub.common.Sample samples`；`3: repeated string missing_point_ids`；`4: string error_code`；`5: string error_message` |
 
 <p class="table-caption">表 7-6 专用 RPC 消息字段与枚举完整基线（枚举、数值映射）</p>
 
@@ -2299,14 +2299,14 @@ Collector 的主动 ReadPoints、任务控制与指标诊断沿正式业务 Prot
 | `ListPointsRequest.filter` (2) | `string` | — | 仅按已公布筛选字段合法过滤，空串表示未增加筛选 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
 | `ListPointsRequest.page_size` (3) | `uint32` | — | 0 采用服务默认值，其他值不得超过受控分页上限 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
 | `ListPointsRequest.page_token` (4) | `string` | — | 不透明游标，绑定调用者、过滤条件和数据快照 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `ListPointsResponse.points` (1) | `repeated windhub.common.v1.PointMetadata` | — | 必须返回合法设备 PointMetadata，保持稳定排序和分页，不包含虚构读写能力；列表必须有界，零项按该消息允许的空结果/空请求语义判定 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
+| `ListPointsResponse.points` (1) | `repeated windhub.common.PointMetadata` | — | 必须返回合法设备 PointMetadata，保持稳定排序和分页，不包含虚构读写能力；列表必须有界，零项按该消息允许的空结果/空请求语义判定 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
 | `ListPointsResponse.next_page_token` (2) | `string` | — | 有后续页时提供不透明续页标识，否则为空 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
-| `GetPointResponse.point` (1) | `windhub.common.v1.PointMetadata` | — | 对应设备下唯一可读或可写点元数据 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
+| `GetPointResponse.point` (1) | `windhub.common.PointMetadata` | — | 对应设备下唯一可读或可写点元数据 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
 | `ReadPointsRequest.device_id` (1) | `string` | — | 非空、属于当前 Farm/有效配置中的设备；跨设备/越权拒绝 | 超时/不支持协议必须明确返回缺测或错误，不改变采集 Task 的 START/STOP |
 | `ReadPointsRequest.point_ids` (2) | `repeated string` | — | 空集表示本设备全部可读点；非空按请求顺序逐点校验，整体受点数上限约束；列表必须有界，零项按该消息允许的空结果/空请求语义判定 | 超时/不支持协议必须明确返回缺测或错误，不改变采集 Task 的 START/STOP |
 | `ReadPointsRequest.timeout_ms` (3) | `uint32` | ms | 单位 ms，0 使用已配置安全默认上限，不能表示无限等待 | 超时/不支持协议必须明确返回缺测或错误，不改变采集 Task 的 START/STOP |
 | `ReadPointsResponse.device_id` (1) | `string` | — | 非空、属于当前 Farm/有效配置中的设备；跨设备/越权拒绝 | 超时/不支持协议必须明确返回缺测或错误，不改变采集 Task 的 START/STOP |
-| `ReadPointsResponse.samples` (2) | `repeated windhub.common.v1.Sample` | — | 主动执行一次真实设备协议读取；每个样本 Common.Sample 保留质量、设备时标、 queried_at 与缺值，不可来自 LatestValues；列表必须有界，零项按该消息允许的空结果/空请求语义判定 | 超时/不支持协议必须明确返回缺测或错误，不改变采集 Task 的 START/STOP |
+| `ReadPointsResponse.samples` (2) | `repeated windhub.common.Sample` | — | 主动执行一次真实设备协议读取；每个样本 Common.Sample 保留质量、设备时标、 queried_at 与缺值，不可来自 LatestValues；列表必须有界，零项按该消息允许的空结果/空请求语义判定 | 超时/不支持协议必须明确返回缺测或错误，不改变采集 Task 的 START/STOP |
 | `ReadPointsResponse.queried_at` (3) | `google.protobuf.Timestamp` | UTC | 本次主动查询的 UTC 观测时间，不得冒充设备采样时刻 | 超时/不支持协议必须明确返回缺测或错误，不改变采集 Task 的 START/STOP |
 | `Task.task_id` (1) | `string` | — | 指向真实设备归属采集任务的唯一 ID | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
 | `Task.device_id` (2) | `string` | — | 非空、属于当前 Farm/有效配置中的设备；跨设备/越权拒绝 | 非法参数 INVALID_ARGUMENT、对象缺失 NOT_FOUND、越权 PERMISSION_DENIED；只读无副作用 |
@@ -2332,7 +2332,7 @@ Collector 的主动 ReadPoints、任务控制与指标诊断沿正式业务 Prot
 | `InterrogateDeviceRequest.common_address` (2) | `optional uint32` | — | IEC104 公共地址，可选；未提供采用活动配置，明确提供的零按协议合法性验证；必须按 presence 区分显式设置与缺省 | 超时/不支持协议必须明确返回缺测或错误，不改变采集 Task 的 START/STOP |
 | `InterrogateDeviceRequest.timeout_ms` (3) | `uint32` | ms | 单位 ms，0 使用已配置安全默认上限，不能表示无限等待 | 超时/不支持协议必须明确返回缺测或错误，不改变采集 Task 的 START/STOP |
 | `InterrogateDeviceResponse.status` (1) | `string` | — | 总召真实完整/部分/失败状态，不得把响应收到误认为所有点齐全 | 超时/不支持协议必须明确返回缺测或错误，不改变采集 Task 的 START/STOP |
-| `InterrogateDeviceResponse.samples` (2) | `repeated windhub.common.v1.Sample` | — | 仅 IEC104 显式总召获得的实际样本，允许部分返回并列出缺失点，不得填零；列表必须有界，零项按该消息允许的空结果/空请求语义判定 | 超时/不支持协议必须明确返回缺测或错误，不改变采集 Task 的 START/STOP |
+| `InterrogateDeviceResponse.samples` (2) | `repeated windhub.common.Sample` | — | 仅 IEC104 显式总召获得的实际样本，允许部分返回并列出缺失点，不得填零；列表必须有界，零项按该消息允许的空结果/空请求语义判定 | 超时/不支持协议必须明确返回缺测或错误，不改变采集 Task 的 START/STOP |
 | `InterrogateDeviceResponse.missing_point_ids` (3) | `repeated string` | — | 未在期限内收到或无法有效关联的点 ID，按正式预期点集计算；列表必须有界，零项按该消息允许的空结果/空请求语义判定 | 超时/不支持协议必须明确返回缺测或错误，不改变采集 Task 的 START/STOP |
 | `InterrogateDeviceResponse.error_code` (4) | `string` | — | 封闭错误代码；成功时不得同时返回非空失败码 | 超时/不支持协议必须明确返回缺测或错误，不改变采集 Task 的 START/STOP |
 | `InterrogateDeviceResponse.error_message` (5) | `string` | — | 诊断信息必须脱敏，不得覆盖强类型 status 判定 | 超时/不支持协议必须明确返回缺测或错误，不改变采集 Task 的 START/STOP |

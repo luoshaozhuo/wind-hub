@@ -20,10 +20,10 @@ def begin_operation(
         return reply, None
     farm = None
     if action in {
-        "POST /api/v1/trials",
-        "POST /api/v1/replays",
-        "POST /api/v1/evaluation-deletions",
-        "POST /api/v1/commands",
+        "POST /api/trials",
+        "POST /api/replays",
+        "POST /api/evaluation-deletions",
+        "POST /api/commands",
     }:
         data = payload()
         require(isinstance(data, dict) and isinstance(data.get("farm_id"), str))

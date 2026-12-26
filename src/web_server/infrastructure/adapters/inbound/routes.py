@@ -43,7 +43,7 @@ HTTP_STATUS = {
 
 async def bounded_body(r: Request) -> bytes:
     limit = r.app.state.config.get("upload_limit_mib", 256) * 1024**2
-    if r.url.path != "/api/v1/project/imports":
+    if r.url.path != "/api/project/imports":
         limit = min(limit, 4 * 1024**2)
     chunks = bytearray()
     async for part in r.stream():
@@ -71,7 +71,7 @@ def begin(r: Request, body: bytes) -> Response | None:
 
     state = r.app.state
     db = state.db
-    login = r.method == "POST" and r.url.path == "/api/v1/sessions"
+    login = r.method == "POST" and r.url.path == "/api/sessions"
     if r.method != "GET":
         require(r.headers.get("origin") == state.config["origin"], Reason.FORBIDDEN, "请求来源无效")
     if not login:
@@ -200,28 +200,28 @@ class Protected(APIRoute):
                         # 鉴权刷新会话时间。只提交该短事务，业务处理尚未开始。
                         state.db.commit()
                     local_snapshot = r.method == "GET" and r.url.path in {
-                        "/api/v1/sessions/current",
-                        "/api/v1/users",
-                        "/api/v1/roles",
+                        "/api/sessions/current",
+                        "/api/users",
+                        "/api/roles",
                     }
                     if local_snapshot:
                         snapshot(r)
                     # 纯下游读不使用共享连接，离开事务后再等待网络。
                     remote_read = r.method == "GET" and self.path in {
-                        "/api/v1/admin/runtime/tasks",
-                        "/api/v1/coverage",
-                        "/api/v1/control/history",
-                        "/api/v1/trials",
-                        "/api/v1/trials/{trial}",
-                        "/api/v1/trials/{trial}/rounds",
-                        "/api/v1/evaluations",
-                        "/api/v1/evaluations/{key}",
-                        "/api/v1/evaluation-operations/{key}",
-                        "/api/v1/evaluation-operations",
-                        "/api/v1/evaluation-tasks",
-                        "/api/v1/statistics",
+                        "/api/admin/runtime/tasks",
+                        "/api/coverage",
+                        "/api/control/history",
+                        "/api/trials",
+                        "/api/trials/{trial}",
+                        "/api/trials/{trial}/rounds",
+                        "/api/evaluations",
+                        "/api/evaluations/{key}",
+                        "/api/evaluation-operations/{key}",
+                        "/api/evaluation-operations",
+                        "/api/evaluation-tasks",
+                        "/api/statistics",
                     }
-                    runtime_read = remote_read and self.path == "/api/v1/admin/runtime/tasks"
+                    runtime_read = remote_read and self.path == "/api/admin/runtime/tasks"
                     if runtime_read:
                         r.state.work_path = state.project.path
                         r.state.farm = r.query_params.get("farm", "")

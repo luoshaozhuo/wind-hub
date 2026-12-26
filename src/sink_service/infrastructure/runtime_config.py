@@ -51,14 +51,14 @@ class RuntimeDelivery:
     mode: str
     enabled: bool
     options: dict[str, Any]
-    collector_task_id: str = ""
-    model_id: str = ""
-    source_group: str = ""
+    collector_task_id: str
+    model_id: str
+    source_group: str
 
     def layouts(self, dto: pb.SinkRuntimeConfig) -> dict[str, frame.Layout]:
         """在启动时解析来源点序，控制列不进入监测帧。"""
         if not self.collector_task_id:
-            return {}
+            raise ValueError("missing collection task")
         tables = {t.table_name: t for t in dto.point_tables}
         result = {}
         for d in dto.devices:
@@ -135,21 +135,23 @@ def sink_plan(source: CurrentRuntimeConfig) -> RuntimeSinkPlan:
         ):
             raise ValueError("Sink Delivery target cannot handle its transport mode")
         options = {item.column: decode_scalar(item.value) for item in task.delivery_parameters}
-        if "sampling_multiplier" in options:
-            n = options["sampling_multiplier"]
-            interval = options.get("source_interval_ms")
-            if (
-                type(n) is not int
-                or not 1 <= n <= 2147483647
-                or type(interval) is not int
-                or interval < 1
-                or not task.collector_task_id
-                or options.get("period_ms") is not None
-            ):
-                raise ValueError("invalid sampling multiplier or source")
-            if task.delivery_mode == "realtime":
-                options["period_ms"] = options.get("heartbeat_ms") or interval * n
+        if "sampling_multiplier" not in options:
+            raise ValueError("missing sampling multiplier")
+        n = options["sampling_multiplier"]
+        interval = options.get("source_interval_ms")
+        if (
+            type(n) is not int
+            or not 1 <= n <= 2147483647
+            or type(interval) is not int
+            or interval < 1
+            or not task.collector_task_id
+            or not task.model_id
+            or not task.source_point_group
+            or options.get("period_ms") is not None
+        ):
+            raise ValueError("invalid sampling multiplier or source")
         if task.delivery_mode == "realtime":
+            options["period_ms"] = options.get("heartbeat_ms") or interval * n
             if options.get("policy") not in {
                 "periodic",
                 "on_change",

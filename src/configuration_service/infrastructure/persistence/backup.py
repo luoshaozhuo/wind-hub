@@ -20,7 +20,10 @@ from configuration_service.infrastructure.persistence.mutations import (
     _validate_point_identity,
     validate_energy_configs,
 )
-from configuration_service.infrastructure.persistence.task_revision import check_history
+from configuration_service.infrastructure.persistence.task_revision import (
+    check_history,
+    validate_bindings,
+)
 from configuration_service.infrastructure.persistence.view_snapshot import (
     SCHEMA_RESOURCES,
     global_config_hash,
@@ -56,8 +59,8 @@ def _check_db(path: Path) -> str:
         if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
             raise ValueError("SQLite foreign key check failed")
         versions = db.execute("SELECT version FROM meta_db_version").fetchall()
-        if versions not in ([("2.3.0",)], [("2.4.0",)], [("2.5.0",)]):
-            raise ValueError("SQLite schema version must be uniquely 2.3.0, 2.4.0 or 2.5.0")
+        if versions != [("wind-hub",)]:
+            raise ValueError("invalid Wind Hub database format")
         tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         if not _required_tables().issubset(tables):
             raise ValueError("SQLite Configuration source schema is incomplete")
@@ -66,6 +69,7 @@ def _check_db(path: Path) -> str:
             raise ValueError("SQLite Configuration read-only View schema is incomplete")
         # A restored database is a new authoritative configuration domain.
         # Referential FKs alone cannot prove cross-Service physical ownership.
+        validate_bindings(db)
         _validate_point_identity(db)
         _validate_cross_resource_contracts(db)
         db.row_factory = sqlite3.Row
@@ -137,7 +141,7 @@ class DatabaseTransfer:
                 else:
                     specification = header.header
                 if (
-                    specification.schema_version not in {"2.3.0", "2.4.0", "2.5.0"}
+                    specification.schema_version != "wind-hub"
                     or not 0 < specification.total_size_bytes <= _MAX_RESTORE_BYTES
                     or len(specification.sha256_hex) != 64
                 ):

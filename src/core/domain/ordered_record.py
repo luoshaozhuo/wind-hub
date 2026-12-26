@@ -11,7 +11,7 @@ from typing import Any
 from contracts.ordered_values import Scalar, decode_values, encode_values, instant
 from core.domain.kafka_wire import ParsedWideEnvelope, WideDataLevel, WideIdentity
 
-PREFIX = b"WHK1"
+PREFIX = b"WHKR"
 MAX_BYTES = 16 * 1024 * 1024
 
 

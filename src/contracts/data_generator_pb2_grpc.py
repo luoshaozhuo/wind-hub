@@ -36,47 +36,47 @@ class DataGeneratorServiceStub:
             channel: A grpc.Channel.
         """
         self.ListDevices = channel.unary_unary(
-                '/windhub.data_generator.v1.DataGeneratorService/ListDevices',
+                '/windhub.data_generator.DataGeneratorService/ListDevices',
                 request_serializer=contracts_dot_data__generator__pb2.ListDevicesRequest.SerializeToString,
                 response_deserializer=contracts_dot_data__generator__pb2.ListDevicesResponse.FromString,
                 _registered_method=True)
         self.GetDevice = channel.unary_unary(
-                '/windhub.data_generator.v1.DataGeneratorService/GetDevice',
+                '/windhub.data_generator.DataGeneratorService/GetDevice',
                 request_serializer=contracts_dot_common__pb2.ObjectId.SerializeToString,
                 response_deserializer=contracts_dot_data__generator__pb2.GetDeviceResponse.FromString,
                 _registered_method=True)
         self.ListScenarios = channel.unary_unary(
-                '/windhub.data_generator.v1.DataGeneratorService/ListScenarios',
+                '/windhub.data_generator.DataGeneratorService/ListScenarios',
                 request_serializer=contracts_dot_data__generator__pb2.ListScenariosRequest.SerializeToString,
                 response_deserializer=contracts_dot_data__generator__pb2.ListScenariosResponse.FromString,
                 _registered_method=True)
         self.GetGeneration = channel.unary_unary(
-                '/windhub.data_generator.v1.DataGeneratorService/GetGeneration',
+                '/windhub.data_generator.DataGeneratorService/GetGeneration',
                 request_serializer=contracts_dot_common__pb2.ObjectId.SerializeToString,
                 response_deserializer=contracts_dot_data__generator__pb2.GetGenerationResponse.FromString,
                 _registered_method=True)
         self.StartGeneration = channel.unary_unary(
-                '/windhub.data_generator.v1.DataGeneratorService/StartGeneration',
+                '/windhub.data_generator.DataGeneratorService/StartGeneration',
                 request_serializer=contracts_dot_data__generator__pb2.StartGenerationRequest.SerializeToString,
                 response_deserializer=contracts_dot_data__generator__pb2.StartGenerationResponse.FromString,
                 _registered_method=True)
         self.StopGeneration = channel.unary_unary(
-                '/windhub.data_generator.v1.DataGeneratorService/StopGeneration',
+                '/windhub.data_generator.DataGeneratorService/StopGeneration',
                 request_serializer=contracts_dot_data__generator__pb2.StopGenerationRequest.SerializeToString,
                 response_deserializer=contracts_dot_data__generator__pb2.StopGenerationResponse.FromString,
                 _registered_method=True)
         self.ListVariables = channel.unary_unary(
-                '/windhub.data_generator.v1.DataGeneratorService/ListVariables',
+                '/windhub.data_generator.DataGeneratorService/ListVariables',
                 request_serializer=contracts_dot_data__generator__pb2.ListVariablesRequest.SerializeToString,
                 response_deserializer=contracts_dot_data__generator__pb2.ListVariablesResponse.FromString,
                 _registered_method=True)
         self.UpdateVariables = channel.unary_unary(
-                '/windhub.data_generator.v1.DataGeneratorService/UpdateVariables',
+                '/windhub.data_generator.DataGeneratorService/UpdateVariables',
                 request_serializer=contracts_dot_data__generator__pb2.UpdateVariablesRequest.SerializeToString,
                 response_deserializer=contracts_dot_data__generator__pb2.UpdateVariablesResponse.FromString,
                 _registered_method=True)
         self.GetInputExecution = channel.unary_unary(
-                '/windhub.data_generator.v1.DataGeneratorService/GetInputExecution',
+                '/windhub.data_generator.DataGeneratorService/GetInputExecution',
                 request_serializer=contracts_dot_data__generator__pb2.GetInputExecutionRequest.SerializeToString,
                 response_deserializer=contracts_dot_data__generator__pb2.GetInputExecutionResponse.FromString,
                 _registered_method=True)
@@ -189,9 +189,9 @@ def add_DataGeneratorServiceServicer_to_server(servicer, server):
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
-            'windhub.data_generator.v1.DataGeneratorService', rpc_method_handlers)
+            'windhub.data_generator.DataGeneratorService', rpc_method_handlers)
     server.add_generic_rpc_handlers((generic_handler,))
-    server.add_registered_method_handlers('windhub.data_generator.v1.DataGeneratorService', rpc_method_handlers)
+    server.add_registered_method_handlers('windhub.data_generator.DataGeneratorService', rpc_method_handlers)
 
 
  # This class is part of an EXPERIMENTAL API.
@@ -212,7 +212,7 @@ class DataGeneratorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.data_generator.v1.DataGeneratorService/ListDevices',
+            '/windhub.data_generator.DataGeneratorService/ListDevices',
             contracts_dot_data__generator__pb2.ListDevicesRequest.SerializeToString,
             contracts_dot_data__generator__pb2.ListDevicesResponse.FromString,
             options,
@@ -239,7 +239,7 @@ class DataGeneratorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.data_generator.v1.DataGeneratorService/GetDevice',
+            '/windhub.data_generator.DataGeneratorService/GetDevice',
             contracts_dot_common__pb2.ObjectId.SerializeToString,
             contracts_dot_data__generator__pb2.GetDeviceResponse.FromString,
             options,
@@ -266,7 +266,7 @@ class DataGeneratorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.data_generator.v1.DataGeneratorService/ListScenarios',
+            '/windhub.data_generator.DataGeneratorService/ListScenarios',
             contracts_dot_data__generator__pb2.ListScenariosRequest.SerializeToString,
             contracts_dot_data__generator__pb2.ListScenariosResponse.FromString,
             options,
@@ -293,7 +293,7 @@ class DataGeneratorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.data_generator.v1.DataGeneratorService/GetGeneration',
+            '/windhub.data_generator.DataGeneratorService/GetGeneration',
             contracts_dot_common__pb2.ObjectId.SerializeToString,
             contracts_dot_data__generator__pb2.GetGenerationResponse.FromString,
             options,
@@ -320,7 +320,7 @@ class DataGeneratorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.data_generator.v1.DataGeneratorService/StartGeneration',
+            '/windhub.data_generator.DataGeneratorService/StartGeneration',
             contracts_dot_data__generator__pb2.StartGenerationRequest.SerializeToString,
             contracts_dot_data__generator__pb2.StartGenerationResponse.FromString,
             options,
@@ -347,7 +347,7 @@ class DataGeneratorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.data_generator.v1.DataGeneratorService/StopGeneration',
+            '/windhub.data_generator.DataGeneratorService/StopGeneration',
             contracts_dot_data__generator__pb2.StopGenerationRequest.SerializeToString,
             contracts_dot_data__generator__pb2.StopGenerationResponse.FromString,
             options,
@@ -374,7 +374,7 @@ class DataGeneratorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.data_generator.v1.DataGeneratorService/ListVariables',
+            '/windhub.data_generator.DataGeneratorService/ListVariables',
             contracts_dot_data__generator__pb2.ListVariablesRequest.SerializeToString,
             contracts_dot_data__generator__pb2.ListVariablesResponse.FromString,
             options,
@@ -401,7 +401,7 @@ class DataGeneratorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.data_generator.v1.DataGeneratorService/UpdateVariables',
+            '/windhub.data_generator.DataGeneratorService/UpdateVariables',
             contracts_dot_data__generator__pb2.UpdateVariablesRequest.SerializeToString,
             contracts_dot_data__generator__pb2.UpdateVariablesResponse.FromString,
             options,
@@ -428,7 +428,7 @@ class DataGeneratorService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.data_generator.v1.DataGeneratorService/GetInputExecution',
+            '/windhub.data_generator.DataGeneratorService/GetInputExecution',
             contracts_dot_data__generator__pb2.GetInputExecutionRequest.SerializeToString,
             contracts_dot_data__generator__pb2.GetInputExecutionResponse.FromString,
             options,

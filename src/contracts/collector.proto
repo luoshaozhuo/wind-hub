@@ -1,5 +1,5 @@
 syntax = "proto3";
-package windhub.collector.v1;
+package windhub.collector;
 import "contracts/common.proto";
 import "google/protobuf/timestamp.proto";
 message DeviceQuery { string device_id = 1; }
@@ -18,14 +18,14 @@ message ListPointsRequest {
   string page_token = 4;
 }
 message ListPointsResponse {
-  repeated windhub.common.v1.PointMetadata points = 1; string next_page_token = 2;
+  repeated windhub.common.PointMetadata points = 1; string next_page_token = 2;
 }
-message GetPointResponse { windhub.common.v1.PointMetadata point = 1; }
+message GetPointResponse { windhub.common.PointMetadata point = 1; }
 message ReadPointsRequest {
   string device_id = 1; repeated string point_ids = 2; uint32 timeout_ms = 3;
 }
 message ReadPointsResponse {
-  string device_id = 1; repeated windhub.common.v1.Sample samples = 2;
+  string device_id = 1; repeated windhub.common.Sample samples = 2;
   google.protobuf.Timestamp queried_at = 3;
 }
 message Task {
@@ -46,7 +46,7 @@ message InterrogateDeviceRequest {
   uint32 timeout_ms = 3;
 }
 message InterrogateDeviceResponse {
-  string status = 1; repeated windhub.common.v1.Sample samples = 2;
+  string status = 1; repeated windhub.common.Sample samples = 2;
   repeated string missing_point_ids = 3; string error_code = 4;
   string error_message = 5;
 }
@@ -57,9 +57,9 @@ service CollectorService {
   rpc GetPoint(PointQuery) returns (GetPointResponse);
   rpc ReadPoints(ReadPointsRequest) returns (ReadPointsResponse);
   rpc ListTasks(ListTasksRequest) returns (ListTasksResponse);
-  rpc GetTask(windhub.common.v1.ObjectId) returns (GetTaskResponse);
-  rpc StartTask(windhub.common.v1.OperationRequest) returns (windhub.common.v1.OperationResult);
-  rpc StopTask(windhub.common.v1.OperationRequest) returns (windhub.common.v1.OperationResult);
+  rpc GetTask(windhub.common.ObjectId) returns (GetTaskResponse);
+  rpc StartTask(windhub.common.OperationRequest) returns (windhub.common.OperationResult);
+  rpc StopTask(windhub.common.OperationRequest) returns (windhub.common.OperationResult);
   rpc GetPublishingStatus(GetPublishingStatusRequest) returns (GetPublishingStatusResponse);
   rpc InterrogateDevice(InterrogateDeviceRequest) returns (InterrogateDeviceResponse);
 }

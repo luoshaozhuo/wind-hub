@@ -132,7 +132,7 @@ def _session(
         with grpc.insecure_channel(endpoint, options=(("grpc.enable_retries", 0),)) as channel:
             common = common_pb2_grpc.CommonServiceStub(channel)
             info = common.GetServiceInfo(common_pb2.Empty(), **options)
-            version = "windhub.storage.v2" if info.process_role == "storage" else "1"
+            version = "windhub.storage" if info.process_role == "storage" else "1"
             if (
                 info.service_id != service_id
                 or info.process_role not in _SERVICES

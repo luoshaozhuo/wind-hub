@@ -64,7 +64,7 @@ def preferences(r: Request) -> dict[str, Any]:
 
 def snapshot(r: Request) -> None:
     """在会话事务内完成授权及读取，后续分页和响应编码不再访问共享连接。"""
-    if r.url.path == "/api/v1/sessions/current":
+    if r.url.path == "/api/sessions/current":
         r.state.snapshot = {
             "current": r.state.user,
             "preferences": preferences(r),
@@ -73,7 +73,7 @@ def snapshot(r: Request) -> None:
         }
     else:
         require(admin(r), Reason.FORBIDDEN)
-        if r.url.path == "/api/v1/users":
+        if r.url.path == "/api/users":
             db = r.app.state.db
             r.state.snapshot = [
                 user(db, row[0]) for row in db.execute("SELECT id FROM account ORDER BY id")

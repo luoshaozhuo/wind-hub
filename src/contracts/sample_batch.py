@@ -6,11 +6,10 @@ samples retain independent identities, timestamps, quality, and TTL.
 
 from __future__ import annotations
 
-import json
 import math
 import re
 from datetime import UTC, datetime
-from typing import Literal, NoReturn
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
 
@@ -33,32 +32,6 @@ def validate_subject_token(value: str) -> str:
     ):
         raise ValueError("invalid NATS subject token")
     return value
-
-
-def _reject_nonfinite_constant(value: str) -> NoReturn:
-    raise ValueError(f"invalid JSON constant: {value}")
-
-
-def _unique_json_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    """Reject duplicate JSON object keys instead of silently overwriting."""
-    result: dict[str, object] = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError(f"duplicate JSON key: {key}")
-        result[key] = value
-    return result
-
-
-def _require_wire_timestamp(value: object, field: str) -> None:
-    """Wire time must be a timezone-bearing ISO string, not an epoch."""
-    if not isinstance(value, str):
-        raise ValueError(f"{field} must be an ISO timestamp string")
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError as exc:
-        raise ValueError(f"{field} must be an ISO timestamp") from exc
-    if parsed.tzinfo is None or parsed.utcoffset() is None:
-        raise ValueError(f"{field} must include a UTC offset")
 
 
 def _utc(value: datetime | None) -> datetime | None:
@@ -132,12 +105,11 @@ class SampleItem(BaseModel):
 
 
 class SampleBatch(BaseModel):
-    """Versioned, bounded batch with a stable source identity."""
+    """Bounded acquisition with a stable source identity."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
     _frame: bytes = PrivateAttr(default=b"")
-    schema_version: Literal[4] = 4
     batch_id: str
     mode: DeliveryMode
     wind_farm_id: str
@@ -224,98 +196,3 @@ class SampleBatch(BaseModel):
             self.mode,
             self.batch_id,
         )
-
-    def subject(self) -> str:
-        """Use device-scoped batch subjects, never legacy point subjects."""
-        prefix = "wh.rt.batch" if self.mode == "realtime" else "wh.hist.batch"
-        return f"{prefix}.{self.wind_farm_id}.{self.collector_id}.{self.device_id}"
-
-    def encode(
-        self,
-        *,
-        max_samples: int = DEFAULT_MAX_SAMPLES_PER_BATCH,
-        max_bytes: int = DEFAULT_MAX_BATCH_BYTES,
-    ) -> bytes:
-        """Encode a bounded canonical JSON payload."""
-        if (
-            type(max_samples) is not int
-            or type(max_bytes) is not int
-            or max_samples <= 0
-            or max_bytes <= 0
-        ):
-            raise ValueError("batch limits must be positive integers")
-        if len(self.samples) > max_samples:
-            raise ValueError("batch exceeds max_samples")
-        document = self.model_dump(mode="json")
-        for item in document["samples"]:
-            if item["raw_payload_hex"] is None:
-                del item["raw_payload_hex"]
-            if item["source_time"] is None:
-                del item["source_time"]
-            if item["receive_time"] is None:
-                del item["receive_time"]
-            if item["max_staleness_ms"] is None:
-                del item["max_staleness_ms"]
-        # value=null means an explicitly absent reading, never omit it.
-        payload = json.dumps(
-            document,
-            ensure_ascii=False,
-            allow_nan=False,
-            separators=(",", ":"),
-        ).encode("utf-8")
-        if len(payload) > max_bytes:
-            raise ValueError("batch exceeds max_bytes")
-        return payload
-
-    @classmethod
-    def decode(
-        cls,
-        payload: bytes,
-        mode: DeliveryMode,
-        *,
-        subject: str | None = None,
-        max_samples: int = DEFAULT_MAX_SAMPLES_PER_BATCH,
-        max_bytes: int = DEFAULT_MAX_BATCH_BYTES,
-    ) -> SampleBatch:
-        """Reject oversized, malformed, mismatched or ambiguous payloads."""
-        if (
-            type(max_samples) is not int
-            or type(max_bytes) is not int
-            or max_samples <= 0
-            or max_bytes <= 0
-            or len(payload) > max_bytes
-        ):
-            raise ValueError("invalid batch limits or payload length")
-        try:
-            raw = json.loads(
-                payload.decode("utf-8"),
-                object_pairs_hook=_unique_json_keys,
-                parse_constant=_reject_nonfinite_constant,
-            )
-        except (UnicodeError, json.JSONDecodeError) as exc:
-            raise ValueError("invalid UTF-8 JSON batch") from exc
-        if not isinstance(raw, dict):
-            raise ValueError("batch envelope must be an object")
-        if type(raw.get("schema_version")) is not int or raw["schema_version"] != 4:
-            raise ValueError("explicit schema_version=4 required")
-        _require_wire_timestamp(raw.get("publish_time"), "publish_time")
-        _require_wire_timestamp(raw.get("sample_time"), "sample_time")
-        items = raw.get("samples")
-        if not isinstance(items, list) or not 0 < len(items) <= max_samples:
-            raise ValueError("invalid batch sample count")
-        if any(not isinstance(item, dict) or "value" not in item for item in items):
-            raise ValueError("every sample must explicitly contain value")
-        for item in items:
-            _require_wire_timestamp(item.get("sample_time"), "sample_time")
-            if "source_time" in item:
-                _require_wire_timestamp(item["source_time"], "source_time")
-            if "receive_time" in item:
-                _require_wire_timestamp(item["receive_time"], "receive_time")
-        if mode == "reliable" and any("max_staleness_ms" in item for item in items):
-            raise ValueError("reliable samples must omit max_staleness_ms")
-        batch = cls.model_validate_json(payload)
-        if batch.mode != mode:
-            raise ValueError("batch mode differs from NATS channel")
-        if subject is not None and batch.subject() != subject:
-            raise ValueError("batch source differs from NATS subject")
-        return batch

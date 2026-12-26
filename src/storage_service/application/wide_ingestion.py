@@ -1,4 +1,4 @@
-"""Reliable Kafka JSON v3 device-level Storage ingestion.
+"""Reliable Kafka binary device-level Storage ingestion.
 
 A Kafka message is one complete logical device row. All writes are ordered by
 partition offset; only fully successful durable STMT2 operations confirm offsets.
@@ -12,8 +12,8 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import NoReturn, Protocol
 
-from core.domain.kafka_wire import WideIdentity, parse_wide_envelope
-from core.domain.ordered_record import PREFIX, OrderedRecord
+from core.domain.kafka_wire import WideIdentity
+from core.domain.ordered_record import OrderedRecord
 from storage_service.application.config import TypeMapping
 from storage_service.application.ingestion_contract import (
     ConfigHistoryUnavailableError,
@@ -127,11 +127,7 @@ class WideIngestionService:
         )
 
     async def _resolve(self, source: KafkaRecord) -> _Validated:
-        parsed = (
-            OrderedRecord.decode(source.value)
-            if source.value.startswith(PREFIX)
-            else parse_wide_envelope(source.value)
-        )
+        parsed = OrderedRecord.decode(source.value)
         identity = parsed.identity
         if identity.wind_farm_id not in self._allowed_wind_farms:
             raise ValueError("Kafka wind farm is not authorized for Storage")
@@ -150,24 +146,11 @@ class WideIngestionService:
             schema = await self._resolver.resolve_wide_schema(
                 identity, type_mapping=self._mapping, max_row_bytes=self._max_row_bytes
             )
-        if isinstance(parsed, OrderedRecord):
-            row = WideRecord.from_ordered(parsed, schema.point_ids)
-            bind_wide_row(row, schema)
-            return _Validated(
-                source, parsed.record_id, row, schema, self._resolver.wide_device_type(identity)
-            )
-        if parsed.point_table_id != schema.point_table_id:
-            raise ValueError("Kafka point_table_id differs from immutable schema")
-        device_type = self._resolver.wide_device_type(identity)
-        if parsed.device_type != device_type:
-            raise ValueError("Kafka device_type differs from pinned Device identity")
-        row = WideRecord.from_parsed(
-            parsed,
-            physical_points=schema.point_ids,
-        )
-        # Fail before DDL when any physical value is invalid or truncated.
+        row = WideRecord.from_ordered(parsed, schema.point_ids)
         bind_wide_row(row, schema)
-        return _Validated(source, parsed.record_id, row, schema, device_type)
+        return _Validated(
+            source, parsed.record_id, row, schema, self._resolver.wide_device_type(identity)
+        )
 
     async def _flush(
         self,

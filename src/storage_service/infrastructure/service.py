@@ -39,7 +39,7 @@ class StorageCommonService(common_rpc.CommonServiceServicer):
             service_id=service_id,
             process_role="storage",
             software_version="0.1.0",
-            contract_version="windhub.storage.v2",
+            contract_version="windhub.storage",
         )
         self._manager = manager
         self._watch_slots = asyncio.Semaphore(8)

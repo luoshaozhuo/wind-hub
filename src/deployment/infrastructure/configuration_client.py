@@ -15,8 +15,7 @@ from core.infrastructure.runtime_config import validate_runtime_binding
 from core.infrastructure.service_endpoint import validate_service_endpoint
 
 _ROLES: dict[str, configuration_pb.ServiceType.ValueType] = {
-    "collector-realtime": configuration_pb.SERVICE_COLLECTOR,
-    "collector-reliable": configuration_pb.SERVICE_COLLECTOR,
+    "collector": configuration_pb.SERVICE_COLLECTOR,
     "sink": configuration_pb.SERVICE_SINK,
     "storage": configuration_pb.SERVICE_STORAGE,
     "commander": configuration_pb.SERVICE_COMMANDER,

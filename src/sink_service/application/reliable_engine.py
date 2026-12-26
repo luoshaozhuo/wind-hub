@@ -13,7 +13,6 @@ from datetime import UTC, datetime
 from typing import Any
 
 from contracts import acquisition_frame as frame
-from contracts.sample_batch import SampleBatch
 from sink_service.application.delivery_point import original_payload
 from sink_service.application.latency_window import LatencyWindow
 from sink_service.application.ports.reliable import ReliableIO, ReliableMessagePort, ReliableOutput
@@ -142,26 +141,17 @@ class ReliableDeliveryEngine:
         self.received_batches_total += 1
         protected = self._requires_readback(message)
         try:
-            layouts = self._selector.get("layouts")
-            if layouts:
-                if message.subject not in layouts:
-                    raise ValueError("未知采集任务或设备")
-                batch = frame.decode(
-                    message.subject,
-                    message.data,
-                    layouts[message.subject],
-                    mode="reliable",
-                    max_samples=self._nats["max_samples_per_batch"],
-                    max_bytes=self._nats["max_batch_bytes"],
-                )
-            else:
-                batch = SampleBatch.decode(
-                    message.data,
-                    mode="reliable",
-                    subject=message.subject,
-                    max_samples=self._nats["max_samples_per_batch"],
-                    max_bytes=self._nats["max_batch_bytes"],
-                )
+            layouts = self._selector.get("layouts") or {}
+            if message.subject not in layouts:
+                raise ValueError("未知采集任务或设备")
+            batch = frame.decode(
+                message.subject,
+                message.data,
+                layouts[message.subject],
+                mode="reliable",
+                max_samples=self._nats["max_samples_per_batch"],
+                max_bytes=self._nats["max_batch_bytes"],
+            )
             self.input_values_total += len(batch.samples)
             selected = select_reliable(batch, self._selector)
             if not selected.count:

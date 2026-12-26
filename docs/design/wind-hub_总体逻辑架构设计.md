@@ -495,7 +495,7 @@ flowchart TB
 
 <p class="figure-caption">图 5-3 公共与专用接口单一权威及生成关系</p>
 
-`common.proto` 不反向导入任何业务 Proto。模块专用 Proto 通过 `import "contracts/common.proto";` 引用 `windhub.common.v1` 类型。Protobuf 源码及自动生成代码均归属 `src/contracts/`，不得在业务模块复制、重定义或手工修改生成物。**正式设计先于源码**：接口必要性、消息字段、类型与业务语义必须由总体架构、Common、Configuration 和模块业务需求推导；现有 `.proto` 只能用于实施差异分析，不能作为设计正确性的依据。调整接口设计应记录后续需同步的调用方、测试和生成结果，不因现有实现复杂度削减设计契约。
+`common.proto` 不反向导入任何业务 Proto。模块专用 Proto 通过 `import "contracts/common.proto";` 引用 `windhub.common` 类型。Protobuf 源码及自动生成代码均归属 `src/contracts/`，不得在业务模块复制、重定义或手工修改生成物。**正式设计先于源码**：接口必要性、消息字段、类型与业务语义必须由总体架构、Common、Configuration 和模块业务需求推导；现有 `.proto` 只能用于实施差异分析，不能作为设计正确性的依据。调整接口设计应记录后续需同步的调用方、测试和生成结果，不因现有实现复杂度削减设计契约。
 
 通用接口以《Common 接口设计》为权威，共九项 RPC：GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose、GetConfig、ReloadConfig、Watch。业务模块实现适用接口；配置加载结果不代替 Configuration 数据权威。配置变更入口由具有权限的管理方调用，不向业务端开放配置 CRUD。
 
@@ -810,7 +810,7 @@ Python 标识符不用历史设计阶段版本后缀（如 `current_main`、`v2_
 | 性能测量 | `<subject>_benchmark.py`；测试函数可由 pytest 收集 | `allocation_benchmark.py` |
 | Fixture | `conftest.py` 或 `<resource>_fixtures.py` | `gateway_fixtures.py` |
 | Proto 源文件 | 全部在 `src/contracts/`；公共为 `common.proto` | `src/contracts/energy_manager.proto` |
-| 模块专用 Proto | `import "contracts/common.proto";` 复用公共消息 | `windhub.common.v1.Empty` |
+| 模块专用 Proto | `import "contracts/common.proto";` 复用公共消息 | `windhub.common.Empty` |
 | 生成代码 | 统一位于 `src/contracts/`，保留生成器命名 | `common_pb2.py` |
 | RPC / Message | `PascalCase`，RPC 以动作命名 | `GetServiceStatus`、`SetControlTargetRequest` |
 | Proto 字段 | `snake_case`；同义字段保持同名同单位 | `request_id`、`config_hash` |

@@ -245,7 +245,7 @@ def guarded(
 
 
 def _wide_selector(source: pb.StorageFilter) -> GroupedWideSelector:
-    """Convert the frozen v2 filter without accepting legacy narrow fields."""
+    """Convert the frozen filter without accepting legacy narrow fields."""
     levels = {
         pb.STORAGE_DATA_LEVEL_RAW: WideDataLevel.RAW,
         pb.STORAGE_DATA_LEVEL_PROTOCOL: WideDataLevel.PROTOCOL,

@@ -72,7 +72,7 @@ def algorithm_hash(engine: str) -> str:
         root / "domain" / "services" / (name + ".py")
         for name in (
             ("continuous", "energy", "intervals", "tracking")
-            if engine == "continuous-v1"
+            if engine == "continuous"
             else ("tracking", "response")
         )
     ]
@@ -403,7 +403,7 @@ class Ledger:
             or (
                 d.HasField("currency")
                 and (
-                    fact.snapshot.engine != "continuous-v1"
+                    fact.snapshot.engine != "continuous"
                     or not d.currency
                     or d.currency != fact.snapshot.rule.options.settlement.currency
                 )
