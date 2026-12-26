@@ -187,35 +187,87 @@ def world_for(root: Path, profile: str, count: int = 0) -> Path:
 
         prepare(world, manager=profile not in PROFILES)
     db = world / "configuration.sqlite3"
-    if profile in {
-        "capacity",
-        "soak",
-        "common",
-        "storage_levels",
-        "energy_manager_loop",
-        "storage_quality",
-    }:
-        from configuration_service.infrastructure.persistence.sqlite_repository import (
-            ConfigurationReader,
+    from configuration_service.infrastructure.persistence.sqlite_repository import (
+        ConfigurationReader,
+    )
+    from contracts import configuration_pb2 as cfg
+
+    with closing(sqlite3.connect(db)) as conn, conn:
+        # 按部署启动参数准备独立种子，实际 RPC 摘要仍须逐字匹配。
+        conn.execute(
+            "UPDATE serv_configuration SET hostname=id,bind_host='0.0.0.0',port=50051,"
+            "sqlite_path='/app/data/configuration/configuration.sqlite3',"
+            "backup_root='/app/data/configuration/backups',max_workers=16,"
+            "max_concurrent_queries=64 WHERE id='configuration'"
         )
-        from contracts import configuration_pb2 as cfg
+        if profile == "common":
+            conn.execute("UPDATE serv_gateway SET enabled=1 WHERE id='gateway-g1'")
+            conn.execute("UPDATE task_gateway SET enabled=1 WHERE gateway_id='gateway-g1'")
+        if profile == "storage_levels":
+            from tests.support.prepare_e2e_supply import _levels
 
-        with closing(sqlite3.connect(db)) as conn, conn:
-            if profile == "common":
-                conn.execute("UPDATE serv_gateway SET enabled=1 WHERE id='gateway-g1'")
-                conn.execute("UPDATE task_gateway SET enabled=1 WHERE gateway_id='gateway-g1'")
-            if profile == "storage_levels":
-                from tests.support.prepare_e2e_supply import _levels
-
-                conn.row_factory = sqlite3.Row
-                conn.execute("PRAGMA foreign_keys=ON")
-                _levels(conn)
-            if profile == "storage_quality":
-                conn.execute("UPDATE inst_device SET ip='192.168.40.11' WHERE id='WTG_I104_SIM'")
-        view = ConfigurationReader(db).get_runtime_config(cfg.SERVICE_GATEWAY, "gateway-g2")
-        (world / "config_hash.txt").write_text(view.config_hash + "\n")
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA foreign_keys=ON")
+            _levels(conn)
+        if profile == "storage_quality":
+            conn.execute("UPDATE inst_device SET ip='192.168.40.11' WHERE id='WTG_I104_SIM'")
+    view = ConfigurationReader(db).get_runtime_config(cfg.SERVICE_GATEWAY, "gateway-g2")
+    (world / "config_hash.txt").write_text(view.config_hash + "\n")
+    scope = world / "dcems-scope.json"
+    if scope.exists():
+        catalog = json.loads(scope.read_bytes())
+        catalog["config_hash"] = view.config_hash
+        scope.write_text(json.dumps(catalog, indent=2))
     db.chmod(0o644)
     return world
+
+
+async def prepare_streams(url: str) -> None:
+    """仅在本轮新建的 JetStream 中建立历史和死信流。"""
+    import nats
+    from nats.js.api import DiscardPolicy, StorageType
+
+    client = await nats.connect(url, allow_reconnect=False)
+    try:
+        js = client.jetstream()
+        await js.add_stream(
+            name="WH_HISTORY",
+            subjects=["wh.hist.batch.>"],
+            storage=StorageType.FILE,
+            max_bytes=4096 * 1048576,
+            max_age=86400,
+            discard=DiscardPolicy.OLD,
+        )
+        await js.add_stream(
+            name="WH_DLQ",
+            subjects=["wh.dlq"],
+            storage=StorageType.FILE,
+            max_bytes=1024 * 1048576,
+            max_age=2592000,
+            discard=DiscardPolicy.NEW,
+        )
+    finally:
+        await client.close()
+
+
+def prepare_broker(container: str) -> None:
+    """Kafka 禁止自动建主题。等待真实 broker 可以接受管理操作后再启动消费者。"""
+    for topic in ("windhub-history", "windhub-evaluation", "control_trace"):
+        docker(
+            "exec",
+            container,
+            "/opt/kafka/bin/kafka-topics.sh",
+            "--bootstrap-server",
+            "kafka:9092",
+            "--create",
+            "--if-not-exists",
+            "--topic",
+            topic,
+            "--partitions",
+            "3",
+            "--replication-factor",
+            "1",
+        )
 
 
 def wait_config(entry: dict[str, Any], expected: str) -> None:
@@ -359,10 +411,15 @@ def provision(suite: str, profile: str, count: int = 0) -> Iterator[dict[str, An
                 services["gateway_g1"][1]["labels"] = {"windhub.test.plant-id": vendor["plant_id"]}
                 continue
             name = "windhub-" + run + "-" + key
+            # 纯 internal 桥不会发布宿主机端口。仅管理网允许回环映射，关闭地址伪装。
             ident = docker(
                 "network",
                 "create",
-                "--internal",
+                *(
+                    ("--internal",)
+                    if subnet
+                    else ("--opt", "com.docker.network.bridge.enable_ip_masquerade=false")
+                ),
                 "--label",
                 "windhub.run=" + run,
                 *(["--subnet", subnet] if subnet else []),
@@ -410,6 +467,8 @@ def provision(suite: str, profile: str, count: int = 0) -> Iterator[dict[str, An
                     "http://" + entries["tdengine"]["endpoint"] + "/rest/sql"
                 )
                 os.environ[prefix + "TDENGINE_BASIC"] = base64.b64encode(b"root:taosdata").decode()
+                prepare_broker(entries["kafka"]["container"])
+                asyncio.run(prepare_streams(os.environ[prefix + "NATS_URL"]))
                 if "commander" in roles:
                     deadline = time.monotonic() + 45
                     while True:
