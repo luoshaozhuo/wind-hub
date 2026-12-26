@@ -1,0 +1,9 @@
+Storage STMT2 256-write window: rows=19830 devices=7680 prepare_mean_ms=0.017 columns_mean_ms=8.941 bind_mean_ms=3.327 execute_mean_ms=184.436
+Storage STMT2 256-write window: rows=17550 devices=7680 prepare_mean_ms=0.000 columns_mean_ms=8.586 bind_mean_ms=3.151 execute_mean_ms=172.559
+Storage STMT2 256-write window: rows=18270 devices=7680 prepare_mean_ms=0.000 columns_mean_ms=8.683 bind_mean_ms=3.201 execute_mean_ms=176.754
+Storage STMT2 256-write window: rows=15840 devices=7680 prepare_mean_ms=0.000 columns_mean_ms=8.318 bind_mean_ms=3.016 execute_mean_ms=145.618
+Storage STMT2 256-write window: rows=20340 devices=7680 prepare_mean_ms=0.000 columns_mean_ms=8.991 bind_mean_ms=3.270 execute_mean_ms=206.320
+Storage STMT2 256-write window: rows=16650 devices=7680 prepare_mean_ms=0.000 columns_mean_ms=8.371 bind_mean_ms=2.996 execute_mean_ms=152.532
+Storage STMT2 256-write window: rows=18510 devices=7680 prepare_mean_ms=0.000 columns_mean_ms=8.874 bind_mean_ms=3.062 execute_mean_ms=180.706
+Storage STMT2 256-write window: rows=20190 devices=7680 prepare_mean_ms=0.000 columns_mean_ms=9.055 bind_mean_ms=3.132 execute_mean_ms=207.026
+Storage STMT2 256-write window: rows=22380 devices=7680 prepare_mean_ms=0.000 columns_mean_ms=9.530 bind_mean_ms=3.402 execute_mean_ms=235.712

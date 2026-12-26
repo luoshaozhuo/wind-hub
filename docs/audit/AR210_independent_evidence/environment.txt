@@ -1,0 +1,46 @@
+2026-12-26T17:52:40+08:00
+8c34a9133744ef99455ac05ea750fb77526f7c1d c0c16b634affb18cfcfa077f1edceaf7ea1b7ef7 a4a0c91cb450abea7ff27cbbec101a6e69d02e67
+c0c16b634affb18cfcfa077f1edceaf7ea1b7ef7 7202ccc4d0dfaaa8997800d177fa8cd5392957cc 186cf5ef29de73cefcd5d6da3eaabf1eb174e492
+7202ccc4d0dfaaa8997800d177fa8cd5392957cc ade390723a64f2f1da9575e1fc99ee26f073c5e8 fd658cef492196afad713457976c06787e1089d1
+ade390723a64f2f1da9575e1fc99ee26f073c5e8 02ed005b700b44a50867667141f2d0fee2f0ccf9 7f72313dee4a9734fa8c5b2363327b6f4c1a0995
+02ed005b700b44a50867667141f2d0fee2f0ccf9 a4c5c504c82a5c55a5172d28d7c842d56992c780 23ad54e1bd92a7b618cdb0f7506683b8f078f249
+a4c5c504c82a5c55a5172d28d7c842d56992c780 14cf04a4cff2fb21ac028ebbb578947040275183 c86f6974ee6202df6995166f3b5bc0ee4013595d
+14cf04a4cff2fb21ac028ebbb578947040275183 0c29511f1b5b220d2c2db1cdb4a84f43494e4ec7 607dfeb416d3341ee5d379ac5a541052423cd07e
+0c29511f1b5b220d2c2db1cdb4a84f43494e4ec7 0f2d8ec38e4ac829a201e582f5da3ce0c69884e5 cefe779d2436baddbb9e55e3bb641c16efa9b039
+0f2d8ec38e4ac829a201e582f5da3ce0c69884e5 8ecb50c58d8e2cbb0ec31a97f2b8c4f2847ae311 f6387a16b942f6b591d0f2048274113afcab883b
+8ecb50c58d8e2cbb0ec31a97f2b8c4f2847ae311 c9c556fd7544fa43a72689c042c5d84459c7af90 218f94ac1faaa6bb9702823edfbf2dbd06961a11
+c9c556fd7544fa43a72689c042c5d84459c7af90 e3be48526428e44d63626b3a3460fad70a328e5b 77f0417562f5d45a5bd54a94a0b48d3f5ef4b25d
+feat/system-implementation-20261218
+7202ccc4d0dfaaa8997800d177fa8cd5392957cc	refs/heads/feat/system-implementation-20261218
+20
+               total        used        free      shared  buff/cache   available
+Mem:           123Gi        23Gi        28Gi       9.1Gi        81Gi        99Gi
+Swap:          8.0Gi        65Mi       7.9Gi
+Filesystem     Inodes IUsed IFree IUse% Mounted on
+/dev/nvme0n1p7    27M  619K   26M    3% /
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/nvme0n1p7  410G   56G  333G  15% /
+29.10.2 20 132477915136
+Docker Compose version v5.8.1
+github.com/docker/buildx v0.39.1 334b63fe2bb0f0e89a8fd067704a0d113f57ec25
+v24.24.0
+11.21.3
+Poetry (version 2.5.3)
+TDengine Community Edition
+taosdump version: 3.3.6.13
+git: 1a3a182ba16ee188c0677fb6cd637b34c52f6bd7
+build: Linux-x64 2025-06-28 22:48:07 +0800
+usage: dev.py [-h] {env,resolve,python} ...
+dev.py: error: unrecognized arguments: --frontend
+               Local time: Sat 2026-12-26 17:52:40 CST
+           Universal time: Sat 2026-12-26 09:52:40 UTC
+                 RTC time: Sat 2026-12-26 09:52:40
+                Time zone: Asia/Shanghai (CST, +0800)
+System clock synchronized: yes
+              NTP service: active
+          RTC in local TZ: no
+0::/user.slice/user-1000.slice/user@1000.service/app.slice/snap.code.code-6c6b5bd6-a6e4-417a-bb77-ed8b83a6a53b.scope
+mount-ok
+uid-gid-tools-missing
+sha256:8fdd7a789aa6819a95676d4ed003c224933ebe277d6be79581b866c1e213f6e7 7202ccc4d0dfaaa8997800d177fa8cd5392957cc
+sha256:1bf629e3d59bce312a2d4f02df0e3a93f0cd2b788a50851e41255d280edb9338 <no value>

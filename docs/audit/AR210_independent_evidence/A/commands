@@ -1,0 +1,2 @@
+Counter({'ACCEPTED': 443, 'EXECUTING': 443, 'COMPLETED': 443, 'FEEDBACK': 443, 'CONNECTING': 4}) cmd 443 fb 443 executed 443 repeated 0 absent_feedback 0 unapplied 0
+Counter({('WTG_I104_SIM', 'CONFIRMED'): 147, ('WTG_ADS_SIM', 'CONFIRMED'): 147, ('WTG_SIM01', 'CONFIRMED'): 145, ('WTG_ADS_SIM', 'SUPERSEDED'): 2, ('WTG_SIM01', 'SUPERSEDED'): 1, ('WTG_I104_SIM', 'SUPERSEDED'): 1})

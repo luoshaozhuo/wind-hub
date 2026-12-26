@@ -1,0 +1,8 @@
+source 42000 Counter({('BESS_SIM01', 20, '1', '0', ('g',)): 6000, ('GRID_SIM01', 15, '1', '0', ('g',)): 5999, ('WTG_ADS_SIM', 19, '1', '0', ('g',)): 5999, ('WTG_I104_SIM', 17, '1', '0', ('g',)): 5998, ('PPC_SIM01', 20, '1', '0', ('g',)): 5998, ('PV_SIM01', 16, '1', '0', ('g',)): 5998, ('WTG_SIM01', 93, '1', '0', ('g',)): 5996, ('WTG_SIM01', 93, '1', '0', ('n',)): 4, ('WTG_I104_SIM', 17, '1', '0', ('n',)): 2, ('PPC_SIM01', 20, '1', '0', ('n',)): 2, ('PV_SIM01', 16, '1', '0', ('n',)): 2, ('GRID_SIM01', 15, '1', '0', ('n',)): 1, ('WTG_ADS_SIM', 19, '1', '0', ('n',)): 1})
+('BESS_SIM01', (('windhub-history', 'business'), ('windhub-history', 'protocol'))) 6000
+('GRID_SIM01', (('windhub-history', 'business'), ('windhub-history', 'protocol'))) 6000
+('PPC_SIM01', (('windhub-history', 'business'), ('windhub-history', 'protocol'))) 6000
+('PV_SIM01', (('windhub-history', 'business'), ('windhub-history', 'protocol'))) 6000
+('WTG_ADS_SIM', (('windhub-evaluation', 'business'), ('windhub-history', 'business'), ('windhub-history', 'protocol'))) 6000
+('WTG_I104_SIM', (('windhub-evaluation', 'business'), ('windhub-history', 'business'), ('windhub-history', 'protocol'))) 6000
+('WTG_SIM01', (('windhub-evaluation', 'business'), ('windhub-history', 'business'), ('windhub-history', 'protocol'))) 6000

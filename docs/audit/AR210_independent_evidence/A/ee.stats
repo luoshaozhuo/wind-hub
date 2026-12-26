@@ -1,0 +1,7 @@
+A 1 0 Counter() deleted 0
+identity True differences {}
+identity True differences {}
+A 170 0 persist FAILED no delete
+A 310 24 Counter({'NOT_APPLICABLE': 17, 'INCOMPLETE': 5, 'PASS': 2}) deleted 0
+identity True differences {'key': 24, 'batch_id': 24, 'source': 24, 'computed_at': 24}
+identity True differences {'key': 24, 'batch_id': 24, 'source': 24, 'computed_at': 24}

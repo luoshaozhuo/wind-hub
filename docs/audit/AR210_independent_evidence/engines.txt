@@ -1,0 +1,5 @@
+default
+/usr/bin/dockerd-rootless.sh
+newuidmap unavailable
+newgidmap unavailable
+sudo: interactive authentication is required

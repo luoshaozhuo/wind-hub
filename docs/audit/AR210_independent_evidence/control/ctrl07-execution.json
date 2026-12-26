@@ -1,0 +1,29 @@
+{
+  "generation": "efcc3fad-43c0-4885-b939-e4c4df7fbacf",
+  "issued_at": "2026-12-26T12:47:40.537824+00:00",
+  "ingress_times": {
+    "cb1f0b8dbf5843458a2994fb7650bbc2": "2026-12-26T12:47:40.555055+00:00",
+    "523d7778c1cf4c53bfce67f0c5ccc226": "2026-12-26T12:47:40.558145+00:00"
+  },
+  "timeouts": [],
+  "same_execution_step": false,
+  "fifo_commands": [
+    "wh2-c31198561246c565b4c0bb62-b4c86f5840461916a1cda9777def5ce9",
+    "wh2-fdcbd0bc18aee26ca962f160-007e7afebf28a99bb261349becea1bb9"
+  ],
+  "physical_writes": [
+    {
+      "command_id": "wh2-c31198561246c565b4c0bb62-b4c86f5840461916a1cda9777def5ce9",
+      "step": 11,
+      "time": "2026-12-26 12:47:40.820999+00:00",
+      "watts": 450000.0
+    },
+    {
+      "command_id": "wh2-fdcbd0bc18aee26ca962f160-007e7afebf28a99bb261349becea1bb9",
+      "step": 12,
+      "time": "2026-12-26 12:47:40.871958+00:00",
+      "watts": 250000.0
+    }
+  ],
+  "raw_sha256": "e34bcd003363a2ae12d377da98d5da3fdc2a6287cd8130a9ce0fd7a54033ea9e"
+}
