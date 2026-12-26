@@ -1,0 +1,14 @@
+ar180b2-energy-manager-1 running 0
+ar180b2-energy-evaluator-1 running 0
+ar180b2-collector-reliable-1 running 0
+ar180b2-data-generator-1 running 0
+ar180b2-commander-1 running 0
+ar180b2-gateway-g2-1 running 0
+ERROR:industrial_gateway.infrastructure.adapters.inbound.iec104.server:IEC104 client session failed
+ar180b2-sink-1 running 0
+ar180b2-storage-1 running 0
+ar180b2-redis-1 running 0
+ar180b2-configuration-1 running 0
+ar180b2-nats-1 running 0
+ar180b2-kafka-1 running 0
+ar180b2-tdengine-1 running 0

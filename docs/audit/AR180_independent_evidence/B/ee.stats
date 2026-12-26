@@ -1,0 +1,11 @@
+B 310 9 Counter({'NOT_APPLICABLE': 6, 'PASS': 3}) deleted 0
+identity True differences {'batch_id': 9, 'computed_at': 9, 'source': 9, 'key': 9}
+identity True differences {'batch_id': 9, 'computed_at': 9, 'source': 9, 'key': 9}
+B 1 9 Counter({'NOT_APPLICABLE': 6, 'PASS': 3}) deleted 0
+identity True differences {'batch_id': 9, 'computed_at': 9, 'source': 9, 'key': 9}
+identity True differences {'batch_id': 9, 'computed_at': 9, 'source': 9, 'key': 9}
+agc1.review disarmed True unresolved 0 gaps 0 tail [(15, 1417.14), (15, 2207.58), (15, 1259.83)]
+agc2.review disarmed True unresolved 0 gaps 0 tail [(15, 1476.03), (15, 2040.38), (15, 1169.93)]
+avc.review disarmed True unresolved 0 gaps 0 tail [(15, 300.16), (15, -300.03), (15, -0.13)]
+inr.review disarmed True unresolved 0 gaps 0 tail [(15, 1357.8), (15, 2056.32), (15, 1074.41)]
+pfr.review disarmed True unresolved 0 gaps 0 tail [(15, 1430.76), (15, 2027.39), (15, 1170.47)]
