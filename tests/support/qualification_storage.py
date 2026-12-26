@@ -19,11 +19,28 @@ from tests.support.qualification_preflight import mount_issues
 PREFIX = "WIND_HUB_TEST_TDENGINE_"
 
 
+PRIVATE_PREFIX = (
+    "unshare",
+    "--user",
+    "--map-root-user",
+    "--mount",
+    "--pid",
+    "--fork",
+    "--mount-proc",
+    "sh",
+    "-c",
+    'unshare --mount --propagation private -- "$@"; exit $?',
+    "sh",
+)
+
+
 def private_command() -> list[str]:
     """先验证内核是否允许创建独立挂载空间。拒绝时仅限挂载夹具报告缺项。"""
     if not mount_issues() or not shutil.which("unshare"):
         return []
-    flags = ["unshare", "--user", "--map-root-user", "--mount", "--propagation", "private", "--"]
+    # 普通用户可能无权读取宿主 PID 1 的命名空间。先建立自己的 proc，
+    # 再让测试进程进入与本轮 PID 1 不同的私有挂载空间。
+    flags = list(PRIVATE_PREFIX)
     try:
         if subprocess.run([*flags, "true"], capture_output=True, timeout=10).returncode == 0:
             return flags

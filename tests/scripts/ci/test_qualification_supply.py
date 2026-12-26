@@ -155,3 +155,16 @@ def test_feedback_verifies_setpoint_and_observed_power_independently(
     assert control._verified_feedback(dcems, source, "g", ("WTG_SIM01", "set"), 8, now, 450, 1)
     with pytest.raises(AssertionError):
         control._verified_feedback(dcems, source, "g", ("WTG_SIM01", "set"), 8, now, -450, 1)
+
+
+def test_private_ledger_preserves_arguments_and_rejects_other_launchers() -> None:
+    import sys
+
+    from tests.support.qualification_storage import PRIVATE_PREFIX
+
+    args = ["-p", "scripts.gate_nodes", "tests/storage_service", "-q"]
+    command = [sys.executable, "-m", "pytest", *args]
+    assert ci_gate._pytest_argv(command) == args
+    assert ci_gate._pytest_argv([*PRIVATE_PREFIX, *command]) == args
+    with pytest.raises(ValueError, match="launcher"):
+        ci_gate._pytest_argv(["unshare", "--", *command])

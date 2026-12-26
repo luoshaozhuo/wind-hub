@@ -735,6 +735,17 @@ def _stage_env(node_file: str | None) -> dict[str, str]:
     return env
 
 
+def _pytest_argv(command: list[str]) -> list[str]:
+    """节点仅记录 pytest 参数。完整启动命令仍由阶段原件逐字校验。"""
+    from tests.support.qualification_storage import PRIVATE_PREFIX
+
+    prefix = list(PRIVATE_PREFIX)
+    argv = command[len(prefix) :] if command[: len(prefix)] == prefix else command
+    if argv[:3] != [sys.executable, "-m", "pytest"]:
+        raise ValueError("unexpected node ledger launcher")
+    return argv[3:]
+
+
 def _stage(
     root: Path, module: str, source: str, stage: str, commands: list[list[str]], *, execute: bool
 ) -> str:
@@ -802,7 +813,7 @@ def _stage(
                 actual = json.loads(raw)
                 if (
                     actual["source"] != source
-                    or actual["command"][1:] != command[3:]
+                    or actual["command"][1:] != _pytest_argv(command)
                     or actual["collection"]
                     or actual["exit"] != code
                     or actual["selected"] != len(actual["nodes"])
@@ -881,7 +892,9 @@ def module_gate(module: str, part: str, record: Path | None, review: Path | None
     """完整执行产生不可覆盖的模块原件；分项诊断不签发准入。"""
     if module not in MODULE_SUITES or (record and part != "all"):
         return False
-    source = _clean_revision() if record or review else "diagnostic"
+    source = (
+        _clean_revision() if record or review or os.environ.get("WIND_GATE_NODES") else "diagnostic"
+    )
     data: dict[str, dict[str, str]] = {}
     if record:
         record = record.resolve()

@@ -173,9 +173,11 @@ def bind(
         item["gateway_g1"] = dict(
             entries["gateway_g1"], gateway_id=task_ids[target["gateway_device"]]
         )
-        item["commander"] = dict(
-            entries["commander"], gateway_query_token_env=prefix + "COMMANDER_GATEWAY_TOKEN"
-        )
+        # 容量和长稳只测数据出口，不部署控制写入服务。
+        if not fleet:
+            item["commander"] = dict(
+                entries["commander"], gateway_query_token_env=prefix + "COMMANDER_GATEWAY_TOKEN"
+            )
     if profile == "control":
         entries["dcems"] = {
             "container": vendor["server_container"],
