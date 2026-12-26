@@ -14,7 +14,7 @@ from uuid import uuid4
 
 import pytest
 
-from tests.support.qualification_preflight import mount_issues
+from tests.support import qualification_preflight
 
 PREFIX = "WIND_HUB_TEST_TDENGINE_"
 
@@ -36,7 +36,7 @@ PRIVATE_PREFIX = (
 
 def private_command() -> list[str]:
     """先验证内核是否允许创建独立挂载空间。拒绝时仅限挂载夹具报告缺项。"""
-    if not mount_issues() or not shutil.which("unshare"):
+    if not qualification_preflight.mount_issues() or not shutil.which("unshare"):
         return []
     # 普通用户可能无权读取宿主 PID 1 的命名空间。先建立自己的 proc，
     # 再让测试进程进入与本轮 PID 1 不同的私有挂载空间。

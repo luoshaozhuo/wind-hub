@@ -30,7 +30,7 @@ from tests.e2e.test_full_chain_fault import (
     _one_source_at_every_exit,
     _outlets,
 )
-from tests.e2e.test_three_exit import _truth
+from tests.e2e.test_three_exit import _RedisWindow, _truth
 
 pytestmark = [
     pytest.mark.e2e,
@@ -128,6 +128,7 @@ def test_real_30_device_ten_hz_soak_with_all_outlets_and_resource_bounds(
                     manifest,
                     previous_time,
                     observed_at + timedelta(seconds=10),
+                    _RedisWindow(previous_time),
                 )
                 matched = _one_source_at_every_exit(
                     truth,

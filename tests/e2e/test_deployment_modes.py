@@ -30,7 +30,7 @@ from tests.e2e.test_full_chain_fault import (
     _one_source_at_every_exit,
     _outlets,
 )
-from tests.e2e.test_three_exit import _truth
+from tests.e2e.test_three_exit import _RedisWindow, _truth
 
 pytestmark = [
     pytest.mark.e2e,
@@ -202,7 +202,7 @@ def _isolated_outlets(
     # _dcems() uses docker inspect/exec: route those calls through the same
     # attested test-only daemon, never through the host's default engine.
     with patch.dict(os.environ, env, clear=True):
-        return _outlets(settings, start, end)
+        return _outlets(settings, start, end, _RedisWindow(start))
 
 
 def _healthy(entry: dict[str, Any], role: str) -> None:

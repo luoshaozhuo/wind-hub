@@ -78,6 +78,18 @@ def test_isolated_configuration(tmp_path: Path, profile: str) -> None:
                 "SELECT count(*) FROM inst_device WHERE model_id='wtg_capacity' AND enabled=1"
             ).fetchone() == (30,)
     if profile == "energy_manager_loop":
+        with closing(sqlite3.connect(source)) as db:
+            routes = set(
+                db.execute(
+                    "SELECT sink_id,delivery_mode FROM task_delivery WHERE enabled=1 AND retired=0"
+                )
+            )
+            assert ("ems_redis", "realtime") in routes
+            assert ("history_kafka", "reliable") in routes
+            assert not db.execute(
+                "SELECT 1 FROM task_delivery WHERE enabled=1 AND retired=0 "
+                "AND sink_id IN (SELECT sink_id FROM inst_sink_ext_gateway)"
+            ).fetchone()
         em = data["services"]["energy-manager"]
         assert em["exclusive_simulation"] and em["query_token_env"] != em["control_token_env"]
 

@@ -29,7 +29,8 @@ def volume() -> Iterator[dict[str, Any]]:
     需要可挂载命名空间（`unshare -rm` 下执行）；无法挂载时按 NOT_RUN 跳过，
     不以同一文件系统冒充独立卷。
     """
-    from tests.support.qualification_storage import meta_directory, mount_issues
+    from tests.support.qualification_preflight import mount_issues
+    from tests.support.qualification_storage import meta_directory
 
     if issues := mount_issues():
         pytest.skip("NOT_RUN: " + ", ".join(issues))

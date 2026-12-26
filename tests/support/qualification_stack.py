@@ -203,6 +203,14 @@ def world_for(root: Path, profile: str, count: int = 0) -> Path:
         if profile == "common":
             conn.execute("UPDATE serv_gateway SET enabled=1 WHERE id='gateway-g1'")
             conn.execute("UPDATE task_gateway SET enabled=1 WHERE gateway_id='gateway-g1'")
+        if profile == "energy_manager_loop":
+            # 单机回路不部署 G1。保留历史任务，只退役无接收端的网关分发，
+            # 否则实时进程等待 G1 超时，连同一进程的 Redis 输出也无法启动。
+            conn.execute(
+                "UPDATE task_delivery SET enabled=0,retired=1 "
+                "WHERE enabled=1 AND retired=0 AND delivery_mode='realtime' "
+                "AND sink_id IN (SELECT sink_id FROM inst_sink_ext_gateway)"
+            )
         if profile == "storage_levels":
             from tests.support.prepare_e2e_supply import _levels
 
