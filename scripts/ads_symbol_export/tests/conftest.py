@@ -16,7 +16,7 @@ from ads_export.config import Settings, load_config
 
 @pytest.fixture
 def settings() -> Settings:
-    result = load_config(Path(__file__).resolve().parents[1] / "ads_symbol_export_v1.0.0.yaml")
+    result = load_config(Path(__file__).resolve().parents[1] / "ads_symbol_export.yaml")
     result.TRY_FULL_TABLE_FIRST = False
     return result
 

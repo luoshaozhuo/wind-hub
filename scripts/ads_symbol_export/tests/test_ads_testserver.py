@@ -53,9 +53,7 @@ def _tool_dir() -> Path:
 
 def _config_with(tmp_path: Path, name: str, **overrides: object) -> Path:
     """基于正式配置生成测试配置，只覆盖指向本地 TestServer 的字段。"""
-    raw = yaml.safe_load(
-        (_tool_dir() / "ads_symbol_export_v1.0.0.yaml").read_text(encoding="utf-8")
-    )
+    raw = yaml.safe_load((_tool_dir() / "ads_symbol_export.yaml").read_text(encoding="utf-8"))
     raw.update(overrides)
     path = tmp_path / name
     path.write_text(yaml.safe_dump(raw), encoding="utf-8")
@@ -193,7 +191,7 @@ def test_full_table_error_then_chunk_fallback(
 ) -> None:
     """整表请求返回 ADS 错误后，实际 ADS/TCP 分段请求成功。"""
     handler, plc = server_and_connection
-    settings = load_config(Path(__file__).resolve().parents[1] / "ads_symbol_export_v1.0.0.yaml")
+    settings = load_config(Path(__file__).resolve().parents[1] / "ads_symbol_export.yaml")
     settings.TRY_FULL_TABLE_FIRST = True
     settings.CHUNK_SIZES = (64,)
     output = tmp_path / "symbols.txt"
@@ -213,7 +211,7 @@ def test_offset_unsupported_does_not_overwrite_file(
     """PLC 不支持偏移时，应报告失败并保留原文件。"""
     handler, plc = server_and_connection
     handler.mode = "reject_offset"
-    settings = load_config(Path(__file__).resolve().parents[1] / "ads_symbol_export_v1.0.0.yaml")
+    settings = load_config(Path(__file__).resolve().parents[1] / "ads_symbol_export.yaml")
     settings.TRY_FULL_TABLE_FIRST = False
     settings.CHUNK_SIZES = (64, 40)
     output = tmp_path / "symbols.txt"
@@ -232,7 +230,7 @@ def test_server_ignores_offset_is_detected(
 ) -> None:
     handler, plc = server_and_connection
     handler.mode = "ignore_offset"
-    settings = load_config(Path(__file__).resolve().parents[1] / "ads_symbol_export_v1.0.0.yaml")
+    settings = load_config(Path(__file__).resolve().parents[1] / "ads_symbol_export.yaml")
     settings.TRY_FULL_TABLE_FIRST = False
     settings.CHUNK_SIZES = (64,)
 
@@ -364,9 +362,7 @@ def test_file_service_over_real_ads_tcp(tmp_path: Path, method: str) -> None:
         plc = pyads.Connection(SERVER_AMS_NET_ID, SERVER_ADS_PORT, SERVER_IP)
         plc.open()
         plc.set_timeout(3000)
-        settings = load_config(
-            Path(__file__).resolve().parents[1] / "ads_symbol_export_v1.0.0.yaml"
-        )
+        settings = load_config(Path(__file__).resolve().parents[1] / "ads_symbol_export.yaml")
         settings.READ_METHOD = method
         settings.TRY_FULL_TABLE_FIRST = True
         settings.CHUNK_SIZES = (64,)
@@ -421,7 +417,7 @@ def test_full_table_success_skips_chunk_fallback(
     """验证成功时不会继续尝试分段策略。"""
     handler, plc = server_and_connection
     handler.mode = "normal"
-    settings = load_config(Path(__file__).resolve().parents[1] / "ads_symbol_export_v1.0.0.yaml")
+    settings = load_config(Path(__file__).resolve().parents[1] / "ads_symbol_export.yaml")
     settings.TRY_FULL_TABLE_FIRST = True
     settings.CHUNK_SIZES = (64,)
     output = tmp_path / "symbols.txt"
@@ -449,7 +445,7 @@ def test_explicit_runtime_method(
 ) -> None:
     handler, plc = server_and_connection
     handler.mode = "normal"
-    settings = load_config(Path(__file__).resolve().parents[1] / "ads_symbol_export_v1.0.0.yaml")
+    settings = load_config(Path(__file__).resolve().parents[1] / "ads_symbol_export.yaml")
     settings.READ_METHOD = method
     settings.CHUNK_SIZES = (64,)
     output = tmp_path / "symbols.txt"
@@ -464,7 +460,7 @@ def test_explicit_full_failure_does_not_fallback(
     tmp_path: Path,
 ) -> None:
     handler, plc = server_and_connection
-    settings = load_config(Path(__file__).resolve().parents[1] / "ads_symbol_export_v1.0.0.yaml")
+    settings = load_config(Path(__file__).resolve().parents[1] / "ads_symbol_export.yaml")
     settings.READ_METHOD = "full"
     output = tmp_path / "symbols.txt"
     output.write_text("previous\n", encoding="utf-8")
@@ -485,7 +481,7 @@ def test_explicit_chunk_failure_does_not_fallback(
     """显式 chunk 失败时不尝试整表或文件服务，并保留原输出。"""
     handler, plc = server_and_connection
     handler.mode = "reject_offset"
-    settings = load_config(_tool_dir() / "ads_symbol_export_v1.0.0.yaml")
+    settings = load_config(_tool_dir() / "ads_symbol_export.yaml")
     settings.READ_METHOD = "chunk"
     settings.CHUNK_SIZES = (64,)
     output = tmp_path / "symbols.txt"
@@ -514,7 +510,7 @@ def test_cli_file_service_without_runtime(
     server = AdsTestServer(handler=handler, ip_address=SERVER_IP, logging=False)
     try:
         server.start()
-        config = Path(__file__).resolve().parents[1] / "ads_symbol_export_v1.0.0.yaml"
+        config = Path(__file__).resolve().parents[1] / "ads_symbol_export.yaml"
         raw = yaml.safe_load(config.read_text(encoding="utf-8"))
         output = tmp_path / "symbols.txt"
         raw.update(
@@ -561,7 +557,7 @@ def test_explicit_file_failure_does_not_touch_runtime(tmp_path: Path) -> None:
 
     try:
         server.start()
-        settings = load_config(_tool_dir() / "ads_symbol_export_v1.0.0.yaml")
+        settings = load_config(_tool_dir() / "ads_symbol_export.yaml")
         settings.READ_METHOD = "file"
         output = tmp_path / "symbols.txt"
         output.write_text("previous\n", encoding="utf-8")
@@ -604,7 +600,7 @@ def test_file_service_mid_stream_failure(tmp_path: Path) -> None:
 
     try:
         server.start()
-        settings = load_config(_tool_dir() / "ads_symbol_export_v1.0.0.yaml")
+        settings = load_config(_tool_dir() / "ads_symbol_export.yaml")
         settings.CHUNK_SIZES = ()
         settings.FILE_READ_CHUNK = 64
         output = tmp_path / "symbols.txt"
@@ -778,9 +774,7 @@ def test_cli_invalid_config_makes_no_requests(tmp_path: Path) -> None:
 
     try:
         server.start()
-        raw = yaml.safe_load(
-            (_tool_dir() / "ads_symbol_export_v1.0.0.yaml").read_text(encoding="utf-8")
-        )
+        raw = yaml.safe_load((_tool_dir() / "ads_symbol_export.yaml").read_text(encoding="utf-8"))
         output = tmp_path / "symbols.txt"
         raw["OUTPUT_FILENAME"] = str(output)
         del raw["PLC_IP"]
@@ -818,7 +812,7 @@ def test_empty_runtime_table(
     handler, plc = server_and_connection
     handler.symbols = b""
     handler.count = 0
-    settings = load_config(_tool_dir() / "ads_symbol_export_v1.0.0.yaml")
+    settings = load_config(_tool_dir() / "ads_symbol_export.yaml")
     settings.READ_METHOD = method
     settings.TRY_FULL_TABLE_FIRST = try_full_first
     settings.CHUNK_SIZES = (64,)
@@ -849,7 +843,7 @@ def test_inconsistent_empty_runtime_table(
     handler, plc = server_and_connection
     handler.count = count
     handler.symbols = payload
-    settings = load_config(_tool_dir() / "ads_symbol_export_v1.0.0.yaml")
+    settings = load_config(_tool_dir() / "ads_symbol_export.yaml")
     settings.READ_METHOD = method
     settings.CHUNK_SIZES = (64,)
     output = tmp_path / "symbols.txt"

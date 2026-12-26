@@ -561,7 +561,7 @@ def test_output_bytes_identical_between_runtime_and_file(
     names = ["MAIN.temperature", "GVL.状态"]
     payload = b"".join(_entry(name) for name in names)
     expected = ("".join(name + "\n" for name in names)).encode("utf-8")
-    config = Path(__file__).resolve().parents[1] / "ads_symbol_export_v1.0.0.yaml"
+    config = Path(__file__).resolve().parents[1] / "ads_symbol_export.yaml"
 
     runtime_settings = load_config(config)
     runtime_settings.READ_METHOD = runtime_method

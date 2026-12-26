@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-DEFAULT_CONFIG = Path("ads_symbol_export_v1.0.0.yaml")
+DEFAULT_CONFIG = Path("ads_symbol_export.yaml")
 
 
 @dataclass

@@ -11,7 +11,7 @@ import yaml
 from ads_export import cli
 from ads_export.config import load_config
 
-CONFIG = Path(__file__).resolve().parents[1] / "ads_symbol_export_v1.0.0.yaml"
+CONFIG = Path(__file__).resolve().parents[1] / "ads_symbol_export.yaml"
 
 
 @pytest.mark.parametrize("method", ["auto", "full", "chunk", "file"])

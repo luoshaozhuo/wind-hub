@@ -1,6 +1,6 @@
 ADS 符号表读取方法选择（Linux）
 
-编辑 ads_symbol_export_v1.0.0.yaml，所有运行参数集中在该文件中。
+编辑 ads_symbol_export.yaml，所有运行参数集中在该文件中。
 READ_METHOD: auto
   auto  按配置尝试整表、分段、文件服务，成功即停止。
   full  仅整表读取；部分 PLC 存在内存溢出风险。
@@ -22,6 +22,6 @@ auto 模式下可回退分段。真实 PLC 兼容性仍需现场验证。
 运行：
   cd scripts/ads_symbol_export
   python -m pip install -e .
-  python export.py --config ads_symbol_export_v1.0.0.yaml
+  python export.py --config ads_symbol_export.yaml
 
 测试见 TESTING.txt。无需 wind-hub 主程序。
