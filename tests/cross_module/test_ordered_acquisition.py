@@ -326,3 +326,14 @@ def test_web_template_matches_runtime(config: Path) -> None:
         web.executescript(sql)
         query = "SELECT name,sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY name"
         assert web.execute(query).fetchall() == actual.execute(query).fetchall()
+
+
+def test_generator_group_without_active_collector(config: Path) -> None:
+    """停采设备仍保留真实组，不能因此使整个发生器拒绝启动。"""
+    with closing(sqlite3.connect(config)) as db:
+        db.execute("UPDATE task_collector SET enabled=0 WHERE model_id='wtg_sim_physical'")
+        db.commit()
+    reader = ConfigurationReader(config)
+    runtime = reader.get_runtime_config(pb.SERVICE_DATA_GENERATOR, "data-generator")
+    device = next(d for d in runtime.data_generator.devices if d.device_id == "WTG_SIM01")
+    assert device.group == "simulation"

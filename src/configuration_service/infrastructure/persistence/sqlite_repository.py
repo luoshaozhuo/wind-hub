@@ -72,7 +72,15 @@ def _device(db: sqlite3.Connection, row: sqlite3.Row, target: pb.RuntimeDevice) 
     target.group = (
         row["group"]
         if "group" in tuple(row.keys())
-        else _one(db, 'SELECT "group" FROM inst_device_view WHERE id=?', row["id"])[0]
+        # 非采集服务还会引用未启用采集的接口设备，只从同场成员中补全显示组。
+        else _one(
+            db,
+            """SELECT COALESCE(NULLIF(v."group", ''), (
+                   SELECT MIN(g.device_group) FROM dev_group_member g
+                   WHERE g.farm_id=v.farm_id AND g.device_id=v.id
+               ), '') FROM inst_device_view v WHERE v.id=?""",
+            row["id"],
+        )[0]
     )
     target.model_id = row["model_id"]
     target.protocol = row["protocol"]
