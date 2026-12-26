@@ -116,10 +116,15 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
         if item.farm_id != config.farm.farm_id:
             raise ValueError("Collector Device references another Farm")
         matches = tasks.get(item.group, [])
+        if (
+            sum(t.effective_enabled and t.model_id == item.model_id for t in matches if t.model_id)
+            > 1
+        ):
+            raise ValueError(f"设备 {item.device_id} 重复采集")
         if not matches:
             continue
         for task in matches:
-            if task.model_id and task.model_id != item.model_id:
+            if task.model_id and (task.model_id != item.model_id or not task.effective_enabled):
                 continue
             requires_ack = (
                 task.requires_ack
@@ -180,9 +185,7 @@ def collector_plan(response: pb.ServiceRuntimeConfigResponse) -> AcquisitionPlan
                     },
                 )
             )
-    # A device has one acquisition owner regardless of delivery mode or
-    # current enabled flags. Disabling a conflicting Task cannot make the
-    # same immutable device identity safe to reuse later.
+    # 只有已发布的活动归属才能生成采集器，停用的候选任务不能绕过发布直接启动。
     keys = [str(item.device.device_id) for item in devices]
     if len(keys) != len(set(keys)):
         raise ValueError("Collector cannot assign one Device to multiple Tasks")

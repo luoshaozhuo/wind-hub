@@ -116,6 +116,17 @@ async def test_ack_loss_does_not_confirm_neighbour_or_repeat_kafka(engine):
     assert len(engine._confirmed_samples) == 1
     engine._adapter.write_encoded_batch.assert_awaited_once()
     items[0].retry.assert_not_awaited()
+    assert len(engine._unresolved) == 1
+
+
+async def test_checkpoint_failure_stops_before_kafka(engine):
+    items = [_source(1)]
+    engine.checkpoint = AsyncMock(side_effect=OSError("window not durable"))
+    engine._adapter.write_encoded_batch = AsyncMock()
+    assert not await engine._process_window(items, 0.1)
+    engine.checkpoint.assert_awaited_once()
+    engine._adapter.write_encoded_batch.assert_not_awaited()
+    items[0].ack.assert_not_awaited()
 
 
 @pytest.mark.real_service

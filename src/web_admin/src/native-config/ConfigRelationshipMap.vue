@@ -286,7 +286,9 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
           <PolicyEditor
             v-if="
               native &&
-              (nativeDraft?.version === '2.3.0' || nativeDraft?.version === '2.4.0') &&
+              (nativeDraft?.version === '2.3.0' ||
+                nativeDraft?.version === '2.4.0' ||
+                nativeDraft?.version === '2.5.0') &&
               farm
             "
             :key="farm"

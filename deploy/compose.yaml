@@ -109,6 +109,10 @@ services:
     restart: unless-stopped
 
   sink:
+    depends_on:
+      gateway-g1:
+        condition: service_started
+        required: false
     image: *windhub-image
     command: ["serve", "sink"]
     environment:

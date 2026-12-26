@@ -8,6 +8,7 @@ from typing import Any
 from zlib import crc32
 
 from contracts.sample_batch import SampleBatch, SampleItem
+from contracts.sampling import selected_slot
 from sink_service.domain.value_objects.outcome import BatchOutcome
 
 
@@ -41,6 +42,10 @@ def select_reliable(batch: SampleBatch, source: Mapping[str, Any]) -> ReliableSe
         return ReliableSelection((), b"", 0, "device_mismatch")
     if not device_points[batch.device_id]:
         raise ValueError("configured Device PointGroup is empty")
+    if source.get("source_interval_ms") and not selected_slot(
+        batch.sample_time, source["source_interval_ms"], source["sampling_multiplier"]
+    ):
+        return ReliableSelection((), b"", 0, "sampling_slot")
     # 完整行按历史点表验证，不用当前点组裁剪旧消息。
     key = f"{batch.wind_farm_id}:{batch.device_id}".encode()
     return ReliableSelection(batch.samples, key, crc32(key) % 128)

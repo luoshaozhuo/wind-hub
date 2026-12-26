@@ -30,6 +30,11 @@ from contracts.sample_batch import SampleBatch, SampleItem
 from contracts.scalar_codec import decode_scalar
 from core.configuration.iec104_history import historical_point_readable
 from core.configuration.semantic_archive import SemanticBindingArchive
+from core.configuration.semantic_identity import (
+    delivery_table,
+    device_config_identity,
+    point_table_identity,
+)
 from core.domain.ordered_record import PREFIX, OrderedRecord
 from core.domain.protocol_types import normalize_protocol_scalar_type
 from sink_service.application.business_projection import HistoricalPointTable
@@ -103,6 +108,8 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             "layouts": layouts or {},
             "collector_task_id": delivery.collector_task_id,
             "point_group": delivery.point_group,
+            "source_interval_ms": delivery.options.get("source_interval_ms", 0),
+            "sampling_multiplier": delivery.options.get("sampling_multiplier", 1),
         }
         self._data_level = delivery.data_level
         self._archive = archive
@@ -486,7 +493,15 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
     def stop_window(self) -> list[dict[str, Any]]:
         """与当前事件循环同步冻结接纳，仅保存未完成源确认的候选记录。"""
         self._stop.set()
-        pending = {id(item): item for item in self._window if item.submitted and not item.finished}
+        return self.candidates()
+
+    def candidates(self) -> list[dict[str, Any]]:
+        """快照含准备提交、写入在途及回执不明的身份，不能据此认定已经写入。"""
+        pending = {
+            id(item): item
+            for item in self._window
+            if (item.staged or item.submitted) and not item.finished
+        }
         pending.update((id(item), item) for item in self._unresolved)
         return [self._identity(item.message, item.payload) for item in pending.values()]
 
@@ -570,12 +585,28 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             point.point_name
             for point in binding.point_table.points
             if point.point_name in physical_points
-            and self._selector["point_group"] in point.point_groups
+            and (
+                self._selector["point_group"] == "all"
+                or self._selector["point_group"] in point.point_groups
+            )
         )
-        if historical_group != physical_points:
+        if historical_group != physical_points and not self._selector.get("collector_task_id"):
             raise ValueError("Kafka Task PointGroup must cover the entire historical PointTable")
         if frozenset(item.point_id for item in items) != physical_points:
             raise ValueError("Kafka source batch is missing historical physical columns")
+        if historical_group != physical_points:
+            if historical_group != self._selector["points_by_device"][batch.device_id]:
+                raise ValueError("分发列与历史绑定不一致")
+            projected = delivery_table(binding.point_table, self._selector["point_group"])
+            items = tuple(item for item in items if item.point_id in historical_group)
+            point_types = {k: v for k, v in point_types.items() if k in historical_group}
+            batch = batch.model_copy(
+                update={
+                    "samples": items,
+                    "device_config_id": device_config_identity(binding.device, projected),
+                    "point_table_id": point_table_identity(projected),
+                }
+            )
         business_values = None
         if self._data_level == "business":
             # 每批仍读取并验证归档；相同语义身份无需重复构建整个运行域。

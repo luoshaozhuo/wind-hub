@@ -14,7 +14,7 @@ def check_database(target: dict[str, Any]) -> str:
     check = call(target, "CheckDatabase")
     require(
         info.ready
-        and info.schema_version in {"2.3.0", "2.4.0"}
+        and info.schema_version in {"2.3.0", "2.4.0", "2.5.0"}
         and check.integrity_ok
         and check.foreign_keys_ok
         and check.schema_complete
@@ -32,7 +32,7 @@ def restore(target: dict[str, Any], data: bytes, base: str, expected: str) -> st
         db.deserialize(data)
         db.execute("PRAGMA trusted_schema=OFF")
         version = db.execute("SELECT version FROM meta_db_version").fetchone()[0]
-    require(version in {"2.3.0", "2.4.0"}, Reason.PRECONDITION)
+    require(version in {"2.3.0", "2.4.0", "2.5.0"}, Reason.PRECONDITION)
     with connection(target, "RestoreDatabase") as (rpc, factory, metadata):
 
         def blocks() -> Iterator[Any]:
@@ -57,7 +57,8 @@ def fetch_snapshot(target: dict[str, Any], settings: dict[str, Any]) -> bytes:
         header = next(stream).header
         limit = settings.get("upload_limit_mib", 256) * 1024**2
         require(
-            0 < header.total_size_bytes <= limit and header.schema_version in {"2.3.0", "2.4.0"},
+            0 < header.total_size_bytes <= limit
+            and header.schema_version in {"2.3.0", "2.4.0", "2.5.0"},
             Reason.PRECONDITION,
         )
         data = bytearray()

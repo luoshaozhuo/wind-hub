@@ -3,9 +3,17 @@ export async function evaluationOptions(file: Snapshot, farm: string) {
   return withDb(file, (db) => {
     const devices = rows(
       db,
-      'SELECT d.id,d.name,d."group" AS grp,m.device_type AS type FROM inst_device d LEFT JOIN dev_model m ON d.model_id=m.id WHERE d.farm_id=? ORDER BY d.id',
+      `SELECT d.id,d.name,d."group" AS grp,m.device_type AS type FROM ${file.version === '2.5.0' ? 'inst_device_view' : 'inst_device'} d LEFT JOIN dev_model m ON d.model_id=m.id WHERE d.farm_id=? ORDER BY d.id`,
       [farm],
     )
+    const membership =
+      file.version === '2.5.0'
+        ? rows(
+            db,
+            'SELECT device_id AS id,device_group AS grp FROM dev_group_member WHERE farm_id=?',
+            [farm],
+          )
+        : devices
     const groups = rows(
       db,
       'SELECT "group" AS id,description FROM dev_group WHERE farm_id=? ORDER BY "group"',
@@ -27,7 +35,7 @@ export async function evaluationOptions(file: Snapshot, farm: string) {
       groups: groups.map((g) => ({
         id: String(g.id),
         label: String(g.description || g.id),
-        members: devices.filter((d) => d.grp === g.id).map((d) => String(d.id)),
+        members: membership.filter((d) => d.grp === g.id).map((d) => String(d.id)),
       })),
       deliveries: deliveries.map((d) => String(d.id)),
     }

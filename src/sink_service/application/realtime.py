@@ -9,6 +9,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from time import monotonic
 
+from contracts.sampling import selected_slot
 from sink_service.application.business_projection import HistoricalPointTable
 from sink_service.application.delivery_point import DeliveryPoint, project_value, target_value
 from sink_service.application.latency_window import LatencyWindow
@@ -44,6 +45,8 @@ class RealtimeEngine:
         mappings: Mapping[tuple[str, str], tuple[tuple[str, str], ...]] | None = None,
         raw_units: Mapping[tuple[str, str], str] | None = None,
         preserve_upstream_sample: bool = False,
+        source_interval_ms: int = 0,
+        sampling_multiplier: int = 1,
         metrics_window_ms: int = 60000,
     ) -> None:
         if policy not in {"periodic", "on_change", "change_with_heartbeat"}:
@@ -65,6 +68,9 @@ class RealtimeEngine:
         self._collector_id = collector_id
         self._devices = devices
         self._points = points
+        self._source_interval = source_interval_ms
+        self._multiple = sampling_multiplier
+        self._slot_periodic = source_interval_ms > 0 and policy == "periodic"
         self._policy = policy
         self._interval = period_ms / 1000
         self._capacity = max_points
@@ -207,6 +213,10 @@ class RealtimeEngine:
         ):
             # A sample outside the declared source is not a dropped sample.
             return False
+        if self._source_interval and not selected_slot(
+            sample.sample_time, self._source_interval, self._multiple
+        ):
+            return False
         self.received_total += 1
         admitted_at = monotonic()
         now = now if now is not None else datetime.now(UTC)
@@ -250,10 +260,9 @@ class RealtimeEngine:
                 self.dropped_total += 1
         self._latest[key] = (sample, admitted_at + remaining)
         self._authorities[key] = sample.task_id
-        if (
-            self._policy != "periodic"
-            and not self._wakeup.is_set()
-            and self._changed(sample, self._sent.get(key))
+        if not self._wakeup.is_set() and (
+            self._slot_periodic
+            or (self._policy != "periodic" and self._changed(sample, self._sent.get(key)))
         ):
             self._wakeup.set()
         return True
@@ -337,7 +346,7 @@ class RealtimeEngine:
         next_tick = loop.time() + self._interval
         while not self._stop.is_set():
             delay = max(0.0, next_tick - loop.time())
-            if self._policy == "periodic":
+            if self._policy == "periodic" and not self._slot_periodic:
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(self._stop.wait(), timeout=delay)
                 event_fired = False
@@ -369,7 +378,7 @@ class RealtimeEngine:
                     max(1, int((now_mono - next_tick) / self._interval) + 1) * self._interval
                 )
             self._evict_expired(datetime.now(UTC), monotonic())
-            if self._policy == "periodic" and not periodic_due:
+            if self._policy == "periodic" and not periodic_due and not self._slot_periodic:
                 continue
             if (
                 self._policy == "on_change"
@@ -383,7 +392,12 @@ class RealtimeEngine:
                 if (
                     self._skipped.get(key) != sample.sample_id
                     and (
-                        (self._policy == "periodic" and periodic_due)
+                        not self._slot_periodic
+                        or key not in self._sent
+                        or self._sent[key].sample_id != sample.sample_id
+                    )
+                    and (
+                        (self._policy == "periodic" and (periodic_due or self._slot_periodic))
                         or self._changed(sample, self._sent.get(key))
                         or (
                             self._policy == "change_with_heartbeat"

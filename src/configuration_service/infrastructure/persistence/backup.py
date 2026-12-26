@@ -56,8 +56,8 @@ def _check_db(path: Path) -> str:
         if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
             raise ValueError("SQLite foreign key check failed")
         versions = db.execute("SELECT version FROM meta_db_version").fetchall()
-        if versions not in ([("2.3.0",)], [("2.4.0",)]):
-            raise ValueError("SQLite schema version must be uniquely 2.3.0 or 2.4.0")
+        if versions not in ([("2.3.0",)], [("2.4.0",)], [("2.5.0",)]):
+            raise ValueError("SQLite schema version must be uniquely 2.3.0, 2.4.0 or 2.5.0")
         tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         if not _required_tables().issubset(tables):
             raise ValueError("SQLite Configuration source schema is incomplete")
@@ -137,7 +137,7 @@ class DatabaseTransfer:
                 else:
                     specification = header.header
                 if (
-                    specification.schema_version not in {"2.3.0", "2.4.0"}
+                    specification.schema_version not in {"2.3.0", "2.4.0", "2.5.0"}
                     or not 0 < specification.total_size_bytes <= _MAX_RESTORE_BYTES
                     or len(specification.sha256_hex) != 64
                 ):

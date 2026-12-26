@@ -128,11 +128,14 @@ def point_tables(
 
 def devices(db: sqlite3.Connection, farm_id: str, groups: set[str]) -> list[sqlite3.Row]:
     # All table names and SQL identifiers are static; user values are parameters.
-    all_rows = rows(db, "SELECT * FROM inst_device WHERE farm_id=? ORDER BY id", farm_id)
+    all_rows = rows(db, "SELECT * FROM inst_device_view WHERE farm_id=? ORDER BY id", farm_id)
     if not groups:
         return []
     selected = [row for row in all_rows if row["group"] in groups]
     present = {row["group"] for row in selected}
-    if groups - present:
+    if (
+        groups - present
+        and db.execute("SELECT version FROM meta_db_version").fetchone()[0] != "2.5.0"
+    ):
         raise ValueError("Collector/Delivery references a device group without devices")
     return selected

@@ -33,7 +33,8 @@ const currentEditable = computed(
   () =>
     native.value?.version === '2.1.0' ||
     native.value?.version === '2.3.0' ||
-    native.value?.version === '2.4.0',
+    native.value?.version === '2.4.0' ||
+    native.value?.version === '2.5.0',
 )
 const sourceSite = ref('')
 const sourceHash = ref('')
@@ -357,7 +358,7 @@ const canNotify = computed(
               v-if="database"
               :icon="Plus"
               :disabled="!nativeReady || operating || !currentEditable"
-              :title="currentEditable ? undefined : '请先加载 2.1.0、2.3.0 或 2.4.0 工作库'"
+              :title="currentEditable ? undefined : '请先加载 2.1.0、2.3.0 、2.4.0 或 2.5.0 工作库'"
               @click="openCreateFarm"
               >新增风场</el-button
             >

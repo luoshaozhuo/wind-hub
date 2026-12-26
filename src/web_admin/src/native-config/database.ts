@@ -23,8 +23,9 @@ import template10 from './template-1.0.0.sql?raw'
 import template21 from './template-2.1.0.sql?raw'
 
 import template23 from './template-2.3.0.sql?raw'
+import graphSchema from './template-2.5.0.sql?raw'
 import taskSchema from './template-2.4.0.sql?raw'
-export type Version = '1.0.0' | '2.1.0' | '2.3.0' | '2.4.0'
+export type Version = '1.0.0' | '2.1.0' | '2.3.0' | '2.4.0' | '2.5.0'
 export type Row = Record<string, Value>
 export type Input = Record<string, string | null>
 export type Column = {
@@ -97,11 +98,12 @@ const schema = (db: Database) =>
   )
 function versionOf(db: Database): Version {
   const value = query(db, 'SELECT version FROM meta_db_version')
+  if (same(value, [['2.5.0']])) return '2.5.0'
   if (same(value, [['2.4.0']])) return '2.4.0'
   if (same(value, [['2.3.0']])) return '2.3.0'
   if (same(value, [['2.1.0']])) return '2.1.0'
   if (same(value, [['1.0.0']])) return '1.0.0'
-  throw Error('此文件不是受支持的 WindHub 配置库（1.0.0 / 2.1.0 / 2.3.0 / 2.4.0）。')
+  throw Error('此文件不是受支持的 WindHub 配置库（1.0.0 / 2.1.0 / 2.3.0 / 2.4.0 / 2.5.0）。')
 }
 function basicIntegrity(db: Database) {
   if (hasInventory(db) && query(db, 'SELECT 1 FROM infrastructure_conflict LIMIT 1').length)
@@ -151,9 +153,55 @@ function watchedRelationships(db: Database, table: Table) {
       return { ...rule, read, before: new Set(read()) }
     })
 }
+export function collectionMembers(file: Snapshot, farm: string) {
+  return withDb(file, (db) =>
+    query(
+      db,
+      `SELECT g.device_group,d.model_id,d.id,t.id
+ FROM dev_group_member g JOIN inst_device d ON d.id=g.device_id
+ LEFT JOIN (SELECT a.id,a.device_group,a.model_id,c.farm_id FROM task_collector a JOIN serv_collector c ON a.collector_id=c.id WHERE c.enabled AND a.enabled AND NOT a.retired) t
+ ON t.model_id=d.model_id AND t.farm_id=g.farm_id AND EXISTS(SELECT 1 FROM dev_group_member m WHERE m.device_id=d.id AND m.device_group=t.device_group)
+ WHERE g.farm_id=? ORDER BY d.id,t.id`,
+      [farm],
+    ).map(([group, model, id, task]) => ({
+      group: String(group),
+      model: String(model),
+      id: String(id),
+      task: task === null ? '' : String(task),
+    })),
+  )
+}
+export function deviceMembership(file: Snapshot, farm: string, id: string) {
+  return withDb(file, (db) =>
+    query(
+      db,
+      'SELECT g."group",m.device_id FROM dev_group g LEFT JOIN dev_group_member m ON g.farm_id=m.farm_id AND g."group"=m.device_group AND m.device_id=? WHERE g.farm_id=? ORDER BY 1',
+      [id, farm],
+    ).map(([group, member]) => ({ group: String(group), selected: member !== null })),
+  )
+}
+function validateOwners(db: Database) {
+  const conflict = query(
+    db,
+    `SELECT d.id,group_concat(t.id) FROM dev_group_member g
+ JOIN inst_device d ON d.id=g.device_id JOIN serv_collector c ON c.farm_id=g.farm_id
+ JOIN task_collector t ON t.collector_id=c.id AND t.device_group=g.device_group AND t.model_id=d.model_id
+ WHERE c.enabled AND t.enabled AND NOT t.retired GROUP BY d.id HAVING count(*)>1 LIMIT 1`,
+  )[0]
+  if (conflict) throw Error('设备 ' + conflict[0] + ' 的采集任务冲突，涉及 ' + conflict[1])
+}
 function validateResourceContracts(db: Database) {
+  if (versionOf(db) === '2.5.0') validateOwners(db)
   for (const [message, sql] of resourceContracts) {
-    const bad = query(db, sql!)[0]?.[0]
+    const statement =
+      ['2.4.0', '2.5.0'].includes(versionOf(db)) && sql!.includes('c.delivery_mode')
+        ? 'SELECT t.id FROM task_delivery t LEFT JOIN task_collector c ON c.id=t.collector_task_id AND c.collector_id=t.collector_id AND c.device_group=t.device_group WHERE c.id IS NULL LIMIT 1'
+        : versionOf(db) === '2.5.0' && sql!.includes('d."group"=t.device_group')
+          ? sql!
+              .replace('FROM inst_device d', 'FROM dev_group_member d')
+              .replace('d."group"=t.device_group', 'd.device_group=t.device_group')
+          : sql!
+    const bad = query(db, statement)[0]?.[0]
     if (bad !== undefined) throw Error(message + '：' + String(bad))
   }
   for (const [table, field, key] of [
@@ -260,6 +308,7 @@ function copyFarmSettings(db: Database, source: string, id: string) {
   )
   copy('dev_group', 'farm_id=?1')
   copy('inst_device', 'farm_id=?1', ['id'])
+  if (versionOf(db) === '2.5.0') copy('dev_group_member', 'farm_id=?1', ['device_id'])
   for (const type of ['ads', 'iec104', 'modbus'])
     copy('inst_dev_ext_' + type, `device_id IN (${owned('inst_device')})`, ['device_id'])
   // A second active owner of an output endpoint would violate the runtime contract.
@@ -309,6 +358,9 @@ function copyFarmSettings(db: Database, source: string, id: string) {
     `sink_service_id IN (${owned('serv_sink')})`,
     ['id', 'sink_service_id', 'collector_id'],
     {
+      ...(versionOf(db) === '2.5.0' || versionOf(db) === '2.4.0'
+        ? { collector_task_id: "?2 || ':' || collector_task_id" }
+        : {}),
       sink_id: `CASE WHEN sink_id IN (${gatewayOutputs}) THEN ?2 || ':' || sink_id ELSE sink_id END`,
     },
   )
@@ -371,13 +423,15 @@ export async function openConfig(bytes: Uint8Array<ArrayBuffer>) {
     const version = versionOf(db)
     const actual = schema(db)
     const candidates =
-      version === '2.4.0'
-        ? [template23 + '\n' + taskSchema]
-        : version === '2.3.0'
-          ? [template23]
-          : version === '2.1.0'
-            ? [template21Pull, template21]
-            : [template10]
+      version === '2.5.0'
+        ? [graphSchema]
+        : version === '2.4.0'
+          ? [template23 + '\n' + taskSchema]
+          : version === '2.3.0'
+            ? [template23]
+            : version === '2.1.0'
+              ? [template21Pull, template21]
+              : [template10]
     const recognized = candidates.some((ddl) => {
       const template = new Database()
       try {
@@ -767,12 +821,13 @@ export async function getDeliveryCollectorPairs(file: Snapshot, farm: string) {
   return withDb(file, (db) =>
     query(
       db,
-      'SELECT DISTINCT t.collector_id, t.device_group,t.id FROM task_collector t ' +
+      'SELECT DISTINCT t.collector_id, t.device_group,t.id,t.interval_ms FROM task_collector t ' +
         'JOIN serv_collector c ON c.id=t.collector_id WHERE c.farm_id=? ' +
-        (file.version === '2.4.0' ? 'AND NOT t.retired ' : '') +
+        (file.version === '2.4.0' || file.version === '2.5.0' ? 'AND NOT t.retired ' : '') +
         'ORDER BY t.collector_id, t.device_group',
       [farm],
-    ).map(([collector, group, id]) => ({
+    ).map(([collector, group, id, interval]) => ({
+      ...(file.version === '2.5.0' ? { intervalMs: Number(interval) } : {}),
       collector: String(collector),
       group: String(group),
       id: String(id),
@@ -853,6 +908,7 @@ export type Edit = {
   child?: Input
   modelFarm?: string
   members?: PointIdentity[]
+  deviceGroups?: string[]
   pointGroups?: string[]
   remove?: boolean
 }
@@ -910,6 +966,15 @@ export async function editConfig(file: Snapshot, edit: Edit) {
           )
         if (edit.members && (table === 'pt_table' || table === 'pt_group'))
           saveMembers(db, table, current ?? input, edit.members)
+        if (table === 'inst_device' && edit.deviceGroups && file.version === '2.5.0') {
+          const id = input.id ?? current?.id ?? ''
+          db.run('DELETE FROM dev_group_member WHERE device_id=?', [id])
+          for (const group of edit.deviceGroups)
+            db.run(
+              'INSERT INTO dev_group_member(farm_id,device_id,device_group) SELECT farm_id,id,? FROM inst_device WHERE id=?',
+              [group, id],
+            )
+        }
         if (table === 'pt_point' && edit.pointGroups)
           savePointGroups(db, nextPoint ?? current ?? input, edit.pointGroups)
       }
@@ -917,6 +982,7 @@ export async function editConfig(file: Snapshot, edit: Edit) {
         db.run('ROLLBACK')
         return file
       }
+      if (file.version === '2.5.0') validateOwners(db)
       for (const rule of relationships) {
         const target =
           edit.remove || rule.recordTable !== table ? undefined : (input.id ?? current?.id)
@@ -1220,7 +1286,7 @@ serv_energy_manager_point task_gateway pt_member task_commander
   .trim()
   .split(/\s+/)
 export async function previewDatabase(file: Snapshot) {
-  if (file.version === '2.3.0' || file.version === '2.4.0') return file
+  if (file.version === '2.3.0' || file.version === '2.4.0' || file.version === '2.5.0') return file
   if (file.version !== '2.1.0') throw Error('预览初始化需要 2.1.0 或 2.3.0 部署库。')
   return withDb(file, async (source) => {
     source.run('PRAGMA query_only=ON')

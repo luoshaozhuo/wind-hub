@@ -1908,6 +1908,31 @@ class SinkRuntimeConfig(_message.Message):
 Global___SinkRuntimeConfig: _TypeAlias = SinkRuntimeConfig  # noqa: Y015
 
 @_typing.final
+class StorageProjection(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    DEVICE_ID_FIELD_NUMBER: _builtins.int
+    POINT_GROUP_FIELD_NUMBER: _builtins.int
+    DELIVERY_ID_FIELD_NUMBER: _builtins.int
+    device_id: _builtins.str
+    point_group: _builtins.str
+    delivery_id: _builtins.str
+    def __init__(
+        self,
+        *,
+        device_id: _builtins.str = ...,
+        point_group: _builtins.str = ...,
+        delivery_id: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["delivery_id", b"delivery_id", "device_id", b"device_id", "point_group", b"point_group"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___StorageProjection: _TypeAlias = StorageProjection  # noqa: Y015
+
+@_typing.final
 class StorageRuntimeConfig(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
@@ -1917,6 +1942,7 @@ class StorageRuntimeConfig(_message.Message):
     KAFKA_FIELD_NUMBER: _builtins.int
     DEVICES_FIELD_NUMBER: _builtins.int
     POINT_TABLES_FIELD_NUMBER: _builtins.int
+    PROJECTIONS_FIELD_NUMBER: _builtins.int
     @_builtins.property
     def service(self) -> Global___RuntimeServiceBase: ...
     @_builtins.property
@@ -1929,6 +1955,8 @@ class StorageRuntimeConfig(_message.Message):
     def devices(self) -> _containers.RepeatedCompositeFieldContainer[Global___RuntimeDevice]: ...
     @_builtins.property
     def point_tables(self) -> _containers.RepeatedCompositeFieldContainer[Global___RuntimePointTable]: ...
+    @_builtins.property
+    def projections(self) -> _containers.RepeatedCompositeFieldContainer[Global___StorageProjection]: ...
     def __init__(
         self,
         *,
@@ -1938,10 +1966,11 @@ class StorageRuntimeConfig(_message.Message):
         kafka: Global___RuntimeSinkTarget | None = ...,
         devices: _abc.Iterable[Global___RuntimeDevice] | None = ...,
         point_tables: _abc.Iterable[Global___RuntimePointTable] | None = ...,
+        projections: _abc.Iterable[Global___StorageProjection] | None = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["kafka", b"kafka", "service", b"service", "service_parameters", b"service_parameters"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["devices", b"devices", "farms", b"farms", "kafka", b"kafka", "point_tables", b"point_tables", "service", b"service", "service_parameters", b"service_parameters"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["devices", b"devices", "farms", b"farms", "kafka", b"kafka", "point_tables", b"point_tables", "projections", b"projections", "service", b"service", "service_parameters", b"service_parameters"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 

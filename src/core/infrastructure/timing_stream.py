@@ -132,7 +132,7 @@ class TimingPublisher:
 
     def offer(self, item: Mark, verbose: bool, abnormal: bool) -> None:
         """只入队，不做网络 I/O、编码或持久化。"""
-        if self._closing or self._client is None or not self._client.is_connected:
+        if self._closing or (self._task is None and self._client is None):
             self.loss["offline"] += 1
             return
         if self.mode == "incident":
@@ -173,7 +173,7 @@ class TimingPublisher:
     def _expire(self, key: tuple[str, str]) -> None:
         """写入未发生或超过归并窗口时，独立发出已观察阶段。"""
         start, _ = self._pending.pop(key)
-        if self._closing or self._client is None or not self._client.is_connected:
+        if self._closing or (self._task is None and self._client is None):
             self.loss["offline"] += 1
             return
         self._enqueue(start)
@@ -252,6 +252,16 @@ class TimingPublisher:
         self.confirmed += 1
 
     async def _run(self, url: str) -> None:
+        self._held: Mark | None = None
+        try:
+            await self._publish_loop(url)
+        finally:
+            if self._held is not None:
+                self.loss["shutdown"] += 1
+                self._queue.task_done()
+                self._held = None
+
+    async def _publish_loop(self, url: str) -> None:
         while True:
             client = Client()
             try:
@@ -269,26 +279,28 @@ class TimingPublisher:
                 self._client = client
                 while client.is_connected:
                     try:
-                        item = await asyncio.wait_for(self._queue.get(), timeout=0.25)
+                        if self._held is None:
+                            self._held = await asyncio.wait_for(self._queue.get(), timeout=0.25)
                     except TimeoutError:
                         continue
+                    if not client.is_connected:
+                        break
+                    item, self._held = self._held, None
                     try:
-                        if not client.is_connected:
-                            self.loss["offline"] += 1
-                            break
                         await self._send(js, item)
                     finally:
                         self._queue.task_done()
             except Exception:
                 self.loss["connection_errors"] += 1
             finally:
-                self._discard("disconnected")
+                # 已编号的在途消息按未知回执记账。尚未发送的事件保留原顺序。
+                self._client = None
                 try:
                     async with asyncio.timeout(0.25):
                         await client.close()
                 except Exception:
                     self.loss["close_errors"] += 1
-            await asyncio.sleep(1)
+            await asyncio.sleep(0.25)
 
     async def close(self) -> None:
         """停止接收，结算待配对事件，限时等待发送确认。"""

@@ -44,4 +44,8 @@ def test_frequency_disturbance(mode):
     high = step(5.0, 50.2)
     assert high and high.event_id != low.event_id
     assert high.value == pytest.approx(-180 if mode is Mode.PFR else 0.6)
-    assert inputs.available(mode, now=8.0) is None
+    if mode is Mode.PFR:
+        assert step(6.0, 50.04) is None
+        assert step(7.0, 49.9) is not None
+        assert step(8.0, 49.96) is None
+    assert inputs.available(mode, now=11.0) is None

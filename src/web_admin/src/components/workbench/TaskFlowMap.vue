@@ -85,7 +85,9 @@ const endpointInfo = computed(() =>
 const evaluationAvailable = computed(
   () =>
     props.native &&
-    (nativeDraft.value?.version === '2.3.0' || nativeDraft.value?.version === '2.4.0'),
+    (nativeDraft.value?.version === '2.3.0' ||
+      nativeDraft.value?.version === '2.4.0' ||
+      nativeDraft.value?.version === '2.5.0'),
 )
 const drawerOpen = computed({
   get: () => !!(endpoint.value || props.task),

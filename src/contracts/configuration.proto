@@ -472,6 +472,11 @@ message SinkRuntimeConfig {
   repeated RuntimePointTable point_tables = 7;
   repeated RuntimeDevice devices = 8;
 }
+message StorageProjection {
+  string device_id = 1;
+  string point_group = 2;
+  string delivery_id = 3;
+}
 message StorageRuntimeConfig {
   RuntimeServiceBase service = 1;
   repeated RuntimeFarm farms = 2;
@@ -479,6 +484,7 @@ message StorageRuntimeConfig {
   RuntimeSinkTarget kafka = 4;
   repeated RuntimeDevice devices = 5;
   repeated RuntimePointTable point_tables = 6;
+  repeated StorageProjection projections = 7;
 }
 message CommanderRuntimeConfig {
   RuntimeServiceBase service = 1;

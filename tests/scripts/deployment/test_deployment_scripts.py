@@ -115,7 +115,7 @@ def test_release_does_not_embed_third_party_images_or_secrets() -> None:
 def test_release_seed_is_migrated_on_private_copy_without_modifying_source(
     tmp_path: Path,
 ) -> None:
-    """The release input must be Schema 2.4 with validated standard/DCEMS mappings."""
+    """The release input must be Schema 2.5 with validated standard/DCEMS mappings."""
     import sqlite3
 
     source = DEPLOY / "windhub_configuration.sqlite3"
@@ -123,7 +123,7 @@ def test_release_seed_is_migrated_on_private_copy_without_modifying_source(
     output = tmp_path / "release-seed.sqlite3"
     _release_module()._prepare_release_seed(source, output)
     with sqlite3.connect(f"file:{output.resolve()}?mode=ro", uri=True) as db:
-        assert db.execute("SELECT version FROM meta_db_version").fetchall() == [("2.4.0",)]
+        assert db.execute("SELECT version FROM meta_db_version").fetchall() == [("2.5.0",)]
         assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []
         dg = db.execute(
@@ -274,11 +274,11 @@ def test_release_builder_upgrades_only_private_legacy_copy(tmp_path: Path) -> No
     _release_module()._prepare_release_seed(source, output)
     assert source.read_bytes() == before
     with sqlite3.connect(output) as db:
-        assert db.execute("SELECT version FROM meta_db_version").fetchall() == [("2.4.0",)]
+        assert db.execute("SELECT version FROM meta_db_version").fetchall() == [("2.5.0",)]
         assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []
         assert db.execute("SELECT count(*) FROM sqlite_schema WHERE type='trigger'").fetchone() == (
-            66,
+            64,
         )
 
 

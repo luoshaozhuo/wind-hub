@@ -29,6 +29,15 @@ def lineage(r: Request, farm_id: str) -> dict[str, Any]:
         tables = {}
         points: dict[str, Any] = {}
         units = {}
+        memberships: dict[str, list[str]] = {}
+        graph = db.execute("SELECT 1 FROM sqlite_schema WHERE name='dev_group_member'").fetchone()
+        if graph:
+            for device, group in db.execute(
+                "SELECT device_id,device_group FROM dev_group_member "
+                "WHERE farm_id=? ORDER BY device_group",
+                (farm_id,),
+            ):
+                memberships.setdefault(device, []).append(group)
         for d in db.execute("SELECT * FROM inst_device_view WHERE farm_id=?", (farm_id,)):
             table = d["point_table_name"]
             devices.append(
@@ -36,6 +45,7 @@ def lineage(r: Request, farm_id: str) -> dict[str, Any]:
                     "device_id": d["id"],
                     "model": d["model_id"],
                     "device_group": d["group"],
+                    "device_groups": memberships.get(d["id"], []) if graph else [d["group"]],
                     "host": d["ip"],
                     "port": d["port"],
                     "extensions": {},
@@ -120,6 +130,16 @@ def lineage(r: Request, farm_id: str) -> dict[str, Any]:
                         "to": delivery["sink_service_id"],
                         "relation": delivery["id"] + " · " + delivery["data_level"],
                         "delivery_id": delivery["id"],
+                        **(
+                            {
+                                "collector_task_id": task["id"],
+                                "sampling_multiplier": delivery["sampling_multiplier"],
+                                "interval_ms": delivery["sampling_multiplier"]
+                                * task["interval_ms"],
+                            }
+                            if graph
+                            else {}
+                        ),
                         "target": ident,
                     }
                 )

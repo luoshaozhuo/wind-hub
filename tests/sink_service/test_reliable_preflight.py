@@ -211,3 +211,39 @@ async def test_late_kafka_topic_is_retried_before_prepared(
     await _preflight_dependencies("reliable", _enabled_reliable_config(), "a" * 64, ())
     assert checks == 2
     assert stream.queries == ["WH_HIST", "WH_HIST_DLQ"] * 2
+
+
+@pytest.mark.asyncio
+async def test_gateway_application_ready_before_claim(monkeypatch: pytest.MonkeyPatch) -> None:
+    import asyncio
+
+    import grpc
+
+    from contracts import industrial_gateway_pb2 as gateway
+    from contracts import industrial_gateway_pb2_grpc as rpc
+    from sink_service.infrastructure.worker_process import _gateway_ready
+
+    calls = []
+
+    class ReadOnly(rpc.IndustrialGatewayServiceServicer):
+        async def GetGateway(self, request, context):  # noqa: N802
+            calls.append(request.id)
+            assert dict(context.invocation_metadata())["authorization"] == "Bearer " + "x" * 32
+            return gateway.GetGatewayResponse(
+                gateway=gateway.Gateway(
+                    gateway_id=request.id,
+                    actual_state="STARTING" if len(calls) == 1 else "RUNNING",
+                    revision="r1",
+                )
+            )
+
+    monkeypatch.setenv("WIND_HUB_GATEWAY_SINK_TOKEN", "x" * 32)
+    server = grpc.aio.server()
+    rpc.add_IndustrialGatewayServiceServicer_to_server(ReadOnly(), server)
+    port = server.add_insecure_port("127.0.0.1:0")
+    await server.start()
+    try:
+        await asyncio.wait_for(_gateway_ready("127.0.0.1", port, "target"), 3)
+        assert calls == ["target", "target"]
+    finally:
+        await server.stop(0)

@@ -88,6 +88,7 @@ def _reload_manager(
             candidate.config.storage.devices,
             candidate.config.storage.point_tables,
             frozenset(plan.farms),
+            tuple(candidate.config.storage.projections),
         )
         return candidate
 
@@ -109,6 +110,7 @@ def _reload_manager(
             candidate.config.storage.devices,
             candidate.config.storage.point_tables,
             frozenset(plan.farms),
+            tuple(candidate.config.storage.projections),
         )
 
         if periods is not None:
@@ -166,6 +168,7 @@ async def serve() -> None:
             initial.config.storage.devices,
             initial.config.storage.point_tables,
             frozenset(plan.farms),
+            tuple(initial.config.storage.projections),
         )
         metrics = StorageRuntimeMetrics()
         backend = TDengineBackend(config=config, metadata=metadata)

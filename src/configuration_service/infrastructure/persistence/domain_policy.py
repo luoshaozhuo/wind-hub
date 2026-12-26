@@ -330,7 +330,7 @@ def _validate_redis_source(
             if (
                 point.device_id
                 and not db.execute(
-                    'SELECT 1 FROM inst_device WHERE id=? AND farm_id=? AND "group"=?',
+                    'SELECT 1 FROM inst_device_view WHERE id=? AND farm_id=? AND "group"=?',
                     (owner, p.farm_id, row["device_group"]),
                 ).fetchone()
             ):

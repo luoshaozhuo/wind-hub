@@ -211,7 +211,11 @@ class Turbine:
             excess = 0.5 * inertia * max(0.0, self.omega**2 - rated_speed**2)
             reserve = eta * excess / max(dt, require_number(p, "torque_tau_s"))
             commanded_power = demand if mode == 1 else limit
-            electrical = max(captured, min(commanded_power, captured + reserve))
+            # 低于额定转速时，转子可以短暂吸收变桨滞后产生的富余气动能。
+            # 达到额定转速即停止蓄能，保留原超速卸载及保护逻辑。
+            room = 0.5 * inertia * max(0.0, rated_speed**2 - self.omega**2)
+            absorb = eta * room / max(dt, require_number(p, "torque_tau_s"))
+            electrical = clamp(commanded_power, max(0.0, captured - absorb), captured + reserve)
             torque_target = electrical / max(eta * n * self.omega, 0.01)
         torque_cap = min(
             require_number(p, "max_generator_torque_nm"), rated / max(eta * n * self.omega, 0.01)
@@ -241,8 +245,7 @@ class Turbine:
         else:
             # Invert the model's linear pitch reduction of Cp to find the
             # aerodynamic capture needed at the commanded electrical power.
-            # Pitch is rate limited below; electrical torque follows captured
-            # energy during this transition, preventing rotor overspeed.
+            # 桨距限速期间，转矩受上面的动能余量约束。
             # The tiny mechanical damping naturally slows the rotor during
             # deep curtailment; do not create an artificial nonzero electrical
             # production floor when the requested power is exactly zero.

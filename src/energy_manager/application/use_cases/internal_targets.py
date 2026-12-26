@@ -107,7 +107,9 @@ class InternalTargetUseCase:
             magnitude = abs(delta)
             active_id = self._internal_events.get(mode)
             active = bool(active_id)
-            if not active and magnitude >= options.activation_threshold:
+            # 频差相减的舍入误差最多按输入的一个浮点间距处理。
+            tolerance = math.ulp(options.frequency_hz) if mode is Mode.PFR else 0.0
+            if not active and magnitude + tolerance >= options.activation_threshold:
                 if mode is Mode.PVR:
                     q_sample = measurements.get("q_meas")
                     if (
@@ -119,7 +121,7 @@ class InternalTargetUseCase:
                     self._internal_q_baseline = float(q_sample.value)
                 active_id = uuid.uuid4().hex
                 active = True
-            elif active and magnitude <= options.release_threshold:
+            elif active and magnitude <= options.release_threshold + tolerance:
                 active = False
             else:
                 active = bool(active_id)

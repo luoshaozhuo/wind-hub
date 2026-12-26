@@ -5,7 +5,11 @@ from dataclasses import dataclass
 from contracts import configuration_pb2 as pb
 from contracts import energy_evaluator_config_pb2 as ee
 from core.configuration.iec104_history import historical_point_readable
-from core.configuration.semantic_identity import device_config_identity, point_table_identity
+from core.configuration.semantic_identity import (
+    delivery_table,
+    device_config_identity,
+    point_table_identity,
+)
 from core.domain.kafka_wire import ParsedWideEnvelope, WideDataLevel, parse_wide_envelope
 from core.domain.ordered_record import PREFIX, OrderedRecord
 from core.infrastructure.runtime_config import (
@@ -29,7 +33,11 @@ class DeviceSource:
 
 
 def bind_source(
-    farm: str, source: ee.DeliverySource, collector: pb.CollectorRuntimeConfig, group: str
+    farm: str,
+    source: ee.DeliverySource,
+    collector: pb.CollectorRuntimeConfig,
+    group: str,
+    point_group: str = "all",
 ) -> dict[str, DeviceSource]:
     """在配置时拒绝同名但语义不同的设备、点表和跨场分发。"""
     if (
@@ -48,7 +56,7 @@ def bind_source(
             continue
         if device.farm_id != farm or device.device_id in result:
             raise ValueError("设备身份冲突")
-        table = tables[device.point_table_name]
+        table = delivery_table(tables[device.point_table_name], point_group)
         tasks = frozenset(
             t.id
             for t in collector.tasks
@@ -115,7 +123,11 @@ async def resolve_sources(
                     raise ValueError("采集配置已改变")
                 collectors[cid] = actual.config.collector
             sources[delivery.id] = bind_source(
-                cfg.farm_id, descriptor[delivery.id], collectors[cid], delivery.device_group
+                cfg.farm_id,
+                descriptor[delivery.id],
+                collectors[cid],
+                delivery.device_group,
+                delivery.point_group or "all",
             )
             if delivery.collector_task_id and any(
                 binding.tasks != frozenset({delivery.collector_task_id})

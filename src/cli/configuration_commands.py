@@ -288,7 +288,7 @@ def database_export(
                             if part != "header":
                                 raise ValueError("first export frame must be header")
                             declared = chunk.header
-                            if declared.schema_version not in {"2.3.0", "2.4.0"}:
+                            if declared.schema_version not in {"2.3.0", "2.4.0", "2.5.0"}:
                                 raise ValueError("unexpected exported SQLite schema version")
                         elif part == "data":
                             size += len(chunk.data)
@@ -348,7 +348,7 @@ def database_restore(
 
     with closing(sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         version = db.execute("SELECT version FROM meta_db_version").fetchone()[0]
-    if version not in {"2.3.0", "2.4.0"}:
+    if version not in {"2.3.0", "2.4.0", "2.5.0"}:
         raise ValueError("不支持的配置版本")
 
     async def chunks() -> AsyncIterator[config_pb.DatabaseChunk]:

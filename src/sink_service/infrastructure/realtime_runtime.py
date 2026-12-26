@@ -430,6 +430,8 @@ class CurrentSinkRealtime:
                 collector_id=delivery.collector_id,
                 devices=frozenset(allowed),
                 points=frozenset().union(*allowed.values()),
+                source_interval_ms=delivery.options.get("source_interval_ms", 0),
+                sampling_multiplier=delivery.options.get("sampling_multiplier", 1),
                 policy=str(delivery.options["policy"]),
                 period_ms=int(delivery.options["period_ms"]),
                 max_points=int(settings["max_pending_points"]),

@@ -214,3 +214,19 @@ def test_unavailable_turbine_has_no_dispatch_headroom(make_params, make_weather,
         0.05, make_weather(wind_speed=wind), {"_grid_connected": connected}, 690.0
     )
     assert row["available_power"] == 0
+
+
+def test_rotor_buffers_curtailment_below_rated_speed(make_params, make_weather):
+    """同风、同初态的降载时，只有额定以下可以净蓄能。"""
+    p = make_params("turbine")
+    weather = make_weather(wind_speed=10.0)
+    rated = p["rated_rotor_speed_rad_s"]
+    low = Turbine(p)
+    high = Turbine(p)
+    low.omega = 0.96 * rated
+    high.omega = rated
+    for machine in (low, high):
+        machine.advance(0.01, weather, {"control_mode": 1, "active_power_setpoint": 400000}, 690)
+    assert low.omega > 0.96 * rated
+    assert 0 < low.torque < high.torque
+    assert low.last_power != 400000

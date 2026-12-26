@@ -140,8 +140,8 @@ def _prepare_release_seed(source: Path, destination: Path) -> None:
     if _file_digest(source) != source_digest:
         raise ValueError("release source Seed changed during packaging")
     with sqlite3.connect(f"file:{destination.resolve()}?mode=ro", uri=True) as db:
-        if db.execute("SELECT version FROM meta_db_version").fetchall() != [("2.4.0",)]:
-            raise ValueError("release Seed Schema version differs from 2.4.0")
+        if db.execute("SELECT version FROM meta_db_version").fetchall() != [("2.5.0",)]:
+            raise ValueError("release Seed Schema version differs from 2.5.0")
         if db.execute("PRAGMA integrity_check").fetchone() != ("ok",):
             raise ValueError("release Seed failed SQLite integrity validation")
         if db.execute("PRAGMA foreign_key_check").fetchall():

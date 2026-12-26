@@ -226,7 +226,7 @@ class ConfigurationRpcService(config_rpc.ConfigurationServiceServicer):
             ) as db:
                 db.execute("BEGIN")
                 version = db.execute("SELECT version FROM meta_db_version").fetchall()
-                if version not in ([("2.3.0",)], [("2.4.0",)]):
+                if version not in ([("2.3.0",)], [("2.4.0",)], [("2.5.0",)]):
                     context.abort(grpc.StatusCode.FAILED_PRECONDITION, "invalid Schema version")
                 current_hash = global_config_hash(db)
             return config.DatabaseInfo(
@@ -271,7 +271,11 @@ class ConfigurationRpcService(config_rpc.ConfigurationServiceServicer):
         required = _required_tables()
         missing = required - existing_tables
         missing_views = _required_views() - existing_views
-        correct_version = len(version_rows) == 1 and version_rows[0][0] in {"2.3.0", "2.4.0"}
+        correct_version = len(version_rows) == 1 and version_rows[0][0] in {
+            "2.3.0",
+            "2.4.0",
+            "2.5.0",
+        }
         errors = [] if integrity == ["ok"] else integrity
         errors.extend(f"foreign key: {row}" for row in foreign_keys)
         errors.extend(f"missing table: {name}" for name in sorted(missing))
@@ -376,7 +380,7 @@ class ConfigurationCommonService(common_rpc.CommonServiceServicer):
         with closing(sqlite3.connect(f"file:{self._database.resolve()}?mode=ro", uri=True)) as db:
             db.execute("BEGIN")
             versions = db.execute("SELECT version FROM meta_db_version").fetchall()
-            if versions not in ([("2.3.0",)], [("2.4.0",)]):
+            if versions not in ([("2.3.0",)], [("2.4.0",)], [("2.5.0",)]):
                 raise ValueError("unsupported Configuration Schema version")
             return global_config_hash(db)
 

@@ -77,6 +77,11 @@ def global_config_hash(db: sqlite3.Connection) -> str:
 
     digest = hashlib.sha256()
     digest.update(_frame(b"windhub.configuration.views.v1"))
+    # 运行视图只展示采集归属，其他分组的变化也必须使发布基线失效。
+    if db.execute(
+        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='dev_group_member'"
+    ).fetchone():
+        names = (*names, "dev_group_member")
     for name in names:
         digest.update(_frame(name.encode("ascii")))
         columns = list(db.execute(f'PRAGMA table_xinfo("{name}")'))

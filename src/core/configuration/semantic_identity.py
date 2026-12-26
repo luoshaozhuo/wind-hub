@@ -32,3 +32,22 @@ def device_config_identity(device: pb.RuntimeDevice, table: pb.RuntimePointTable
     digest.update(device.SerializeToString(deterministic=True))
     digest.update(bytes.fromhex(point_table_identity(table)[3:]))
     return "dev_" + digest.hexdigest()
+
+
+def delivery_table(table: pb.RuntimePointTable, group: str) -> pb.RuntimePointTable:
+    """按源点序冻结可读列。完整点集沿用原语义摘要。"""
+    from core.configuration.iec104_history import historical_point_readable
+
+    if group == "all":
+        return table
+    readable = [p for p in table.points if historical_point_readable(table.protocol, p)]
+    selected = [p for p in readable if group in p.point_groups]
+    if not selected:
+        raise ValueError("分发点组没有可读测点")
+    if len(selected) == len(readable):
+        return table
+    result = pb.RuntimePointTable()
+    result.CopyFrom(table)
+    del result.points[:]
+    result.points.extend(selected)
+    return result

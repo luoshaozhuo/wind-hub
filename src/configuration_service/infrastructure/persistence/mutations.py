@@ -188,7 +188,15 @@ def _validate_cross_resource_contracts(db: sqlite3.Connection) -> None:
             """,
         ),
     )
+    graph = (
+        db.execute("SELECT 1 FROM sqlite_schema WHERE name='dev_group_member'").fetchone()
+        is not None
+    )
     for message, sql in checks:
+        if graph and 'd."group"=t.device_group' in sql:
+            sql = sql.replace("inst_device d", "dev_group_member d").replace(
+                'd."group"', "d.device_group"
+            )
         if db.execute(sql).fetchone() is not None:
             raise ValueError(message)
 

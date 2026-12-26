@@ -31,6 +31,8 @@ import {
 } from './catalog'
 import {
   editConfig,
+  deviceMembership,
+  collectionMembers,
   editPointBatch,
   type PointBatchPatch,
   getOptions,
@@ -62,7 +64,8 @@ const choices = computed(() =>
       !t.startsWith('serv_energy_manager') ||
       nativeDraft.value?.version === '2.1.0' ||
       nativeDraft.value?.version === '2.3.0' ||
-      nativeDraft.value?.version === '2.4.0',
+      nativeDraft.value?.version === '2.4.0' ||
+      nativeDraft.value?.version === '2.5.0',
   ),
 )
 const selected = ref<Table>()
@@ -143,6 +146,14 @@ const memberChoices = computed(() =>
   ),
 )
 const deviceModels = ref<Awaited<ReturnType<typeof getDeviceModelChoices>>>([])
+const memberList = ref<Awaited<ReturnType<typeof collectionMembers>>>([])
+const matchingMembers = computed(() =>
+  memberList.value.filter(
+    (m) => m.model === form.value.model_id && m.group === form.value.device_group,
+  ),
+)
+const groupChoices = ref<string[]>([])
+const assignedGroups = ref<string[]>([])
 const deliveryPairs = ref<Awaited<ReturnType<typeof getDeliveryCollectorPairs>>>([])
 const deliveryOutputs = ref<Awaited<ReturnType<typeof getDeliveryOutputs>>>([])
 const outputChoices = computed(() =>
@@ -165,10 +176,12 @@ const fieldOptions = computed(() => {
     fields['serv_collector.id'] = [...new Set(deliveryPairs.value.map((p) => p.collector))]
     fields['dev_group.group'] = collectorGroups.value
     fields['inst_sink.id'] = outputChoices.value
-    if (editingVersion.value?.version === '2.4.0')
+    if (editingVersion.value?.version === '2.4.0' || editingVersion.value?.version === '2.5.0')
       fields['task_collector.id'] = deliveryPairs.value
         .filter(
-          (p) => p.collector === form.value.collector_id && p.group === form.value.device_group,
+          (p) =>
+            editingVersion.value?.version === '2.5.0' ||
+            (p.collector === form.value.collector_id && p.group === form.value.device_group),
         )
         .map((p) => p.id)
   }
@@ -185,6 +198,12 @@ const relationshipIssue = computed(() => {
     if (!model || model.protocol !== form.value.protocol) return '请选择与设备协议匹配的型号。'
   }
   if (editingTable.value === 'task_delivery') {
+    if (
+      editingVersion.value?.version === '2.5.0' &&
+      (!/^[1-9]\d*$/.test(form.value.sampling_multiplier ?? '') ||
+        Number(form.value.sampling_multiplier) > 2147483647)
+    )
+      return '采样周期倍数应为 1 至 2147483647 的整数。'
     if (!deliveryPairs.value.length) return '请先在当前风场配置对应设备分组的采集任务。'
     if (
       !form.value.collector_id ||
@@ -194,7 +213,7 @@ const relationshipIssue = computed(() => {
       return '请选择已有采集任务的采集服务和设备分组。'
     }
     if (
-      editingVersion.value?.version === '2.4.0' &&
+      (editingVersion.value?.version === '2.4.0' || editingVersion.value?.version === '2.5.0') &&
       !fieldOptions.value['task_collector.id']?.includes(form.value.collector_task_id ?? '')
     )
       return '请选择与采集服务和设备分组对应的来源任务。'
@@ -206,12 +225,22 @@ const relationshipIssue = computed(() => {
   return ''
 })
 function onFieldChange(name: string, value: string | null | undefined) {
+  if (
+    editingVersion.value?.version === '2.5.0' &&
+    editingTable.value === 'task_delivery' &&
+    name === 'collector_task_id'
+  ) {
+    const source = deliveryPairs.value.find((p) => p.id === value)
+    form.value.collector_id = source?.collector ?? ''
+    form.value.device_group = source?.group ?? ''
+    return
+  }
   if (editingTable.value === 'inst_device' && !current.value) {
     if (name === 'group') groupManuallySet.value = true
     if (name === 'model_id') {
       const model = deviceModels.value.find((item) => item.id === value)
       form.value.protocol = model?.protocol ?? ''
-      if (!groupManuallySet.value) {
+      if (!groupManuallySet.value && editingVersion.value?.version !== '2.5.0') {
         const suggestion = model ? modelGroupName(model.id) : ''
         form.value.group = fieldsContainGroup(suggestion) ? suggestion : ''
       }
@@ -259,6 +288,8 @@ const titles = computed(() => {
       'device_group',
       'point_group',
       'sink_id',
+      'data_level',
+      'sampling_multiplier',
       'delivery_mode',
       'enabled',
     ],
@@ -457,6 +488,12 @@ function start(row?: Row, trigger?: EventTarget | null) {
   options.value = {}
   unitSymbols.value = {}
   deviceModels.value = []
+  assignedGroups.value = []
+  groupChoices.value = []
+  if (!row && nativeDraft.value.version === '2.5.0') {
+    if (table.value === 'task_delivery') form.value.sampling_multiplier = '1'
+    if (table.value === 'task_collector') form.value.point_group = 'all'
+  }
   deliveryPairs.value = []
   deliveryOutputs.value = []
   groupManuallySet.value = false
@@ -487,6 +524,14 @@ watch(
       const refs = [...columns, ...(child?.columns ?? [])].flatMap((c) =>
         c.reference ? [c.reference] : [],
       )
+      const matches =
+        t === 'task_collector' && draft.version === '2.5.0'
+          ? await collectionMembers(draft, editFarm.value)
+          : []
+      const memberships =
+        t === 'inst_device' && draft.version === '2.5.0'
+          ? await deviceMembership(draft, editFarm.value, form.value.id ?? '')
+          : []
       const [next, models, pairs, outputs, symbols] = await Promise.all([
         getOptions(draft, refs, editFarm.value, form.value['protocol'] ?? undefined),
         t === 'inst_device' ? getDeviceModelChoices(draft) : [],
@@ -497,6 +542,9 @@ watch(
       if (active) {
         options.value = next
         deviceModels.value = models
+        memberList.value = matches
+        groupChoices.value = memberships.map((x) => x.group)
+        assignedGroups.value = memberships.filter((x) => x.selected).map((x) => x.group)
         deliveryPairs.value = pairs
         deliveryOutputs.value = outputs
         unitSymbols.value = symbols
@@ -564,6 +612,8 @@ async function save() {
     const next = await editConfig(draft, {
       table: t,
       input: form.value,
+      deviceGroups:
+        t === 'inst_device' && draft.version === '2.5.0' ? assignedGroups.value : undefined,
       current: current.value,
       child: children.value ? extra.value : undefined,
       pointGroups: props.guided && t === 'pt_point' ? pointGroups.value : undefined,
@@ -679,7 +729,13 @@ const closeBatch = useEditGuard(
   () => batchOpen.value && (!!batchSet.value || batchMode.value !== 'keep'),
 )
 function editorValues() {
-  return JSON.stringify([form.value, extra.value, members.value, pointGroups.value])
+  return JSON.stringify([
+    assignedGroups.value,
+    form.value,
+    extra.value,
+    members.value,
+    pointGroups.value,
+  ])
 }
 const initialValues = ref('')
 watch(
@@ -1095,6 +1151,38 @@ async function remove(row: Row) {
           form.id ? modelGroupName(form.id) : '机型 · 型号编号'
         }}」分组。
       </p>
+      <el-form-item
+        v-if="editingVersion?.version === '2.5.0' && editingTable === 'inst_device'"
+        label="所属设备组"
+      >
+        <el-select multiple v-model="assignedGroups" placeholder="可加入多个设备组"
+          ><el-option v-for="g in groupChoices" :key="g" :label="g" :value="g"
+        /></el-select>
+      </el-form-item>
+      <p
+        v-if="
+          editingVersion?.version === '2.5.0' &&
+          editingTable === 'task_delivery' &&
+          form.collector_task_id
+        "
+      >
+        来源周期
+        {{
+          deliveryPairs.find((p) => p.id === form.collector_task_id)?.intervalMs
+        }}
+        ms，分发采样周期
+        {{
+          (deliveryPairs.find((p) => p.id === form.collector_task_id)?.intervalMs ?? 0) *
+          Number(form.sampling_multiplier)
+        }}
+        ms
+      </p>
+      <p v-if="editingVersion?.version === '2.5.0' && editingTable === 'task_collector'">
+        匹配设备（{{ matchingMembers.length }}）
+        <span v-for="m in matchingMembers" :key="m.id"
+          >{{ m.id }}{{ m.task && m.task !== form.id ? '（已由 ' + m.task + ' 采集）' : '' }}
+        </span>
+      </p>
       <NativeConfigFields
         :table="editingTable"
         :columns="editingCols.filter((c) => c.name !== 'point_snapshot')"
@@ -1106,8 +1194,15 @@ async function remove(row: Row) {
         :editing="!!current && editingTable !== 'pt_point'"
         :locked="[
           'farm_id',
+          ...(editingVersion?.version === '2.5.0'
+            ? editingTable === 'task_delivery'
+              ? ['collector_id', 'device_group']
+              : editingTable === 'task_collector'
+                ? ['point_group']
+                : []
+            : []),
           ...(current &&
-          editingVersion?.version === '2.4.0' &&
+          (editingVersion?.version === '2.4.0' || editingVersion?.version === '2.5.0') &&
           (editingTable === 'task_collector' || editingTable === 'task_delivery')
             ? editingCols
                 .filter((c) => !['enabled', 'description', 'retired'].includes(c.name))

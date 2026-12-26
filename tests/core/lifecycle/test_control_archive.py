@@ -142,8 +142,8 @@ async def test_timing_drops_queued_and_incident_window_on_timeout(
         while not diag.loss["unconfirmed"]:
             await asyncio.sleep(0.001)
     send(5)
-    assert diag.loss["offline"] == 2 and diag.loss["disconnected"] == 1
-    assert diag._queue.empty() and not diag._recent
+    assert diag.loss["offline"] == diag.loss["disconnected"] == 0
+    assert diag._queue.qsize() == 3 and len(diag._recent) == 1
     pub.assert_awaited_once()
     await sink.close()
     assert sink._task is None
@@ -177,9 +177,9 @@ async def test_stalled_publish_does_not_hold_shutdown(monkeypatch: pytest.Monkey
     async with asyncio.timeout(1):
         await entered.wait()
         await sink.close()
-    # 单次发布的 250 ms 期限先于 350 ms 排空期限，断连清理尚未发送的记录。
-    assert sink.diagnostics.loss["disconnected"] == 19
-    assert sink.diagnostics.loss["shutdown"] == 0
+    # 未发送记录只在停机排空超时后才计为丢失。
+    assert sink.diagnostics.loss["disconnected"] == 0
+    assert sink.diagnostics.loss["shutdown"] == 19
     assert sink.diagnostics.loss["connection_errors"] == 1
     assert sink.diagnostics.loss["unconfirmed"] == 1
     assert sink.diagnostics.confirmed == 0

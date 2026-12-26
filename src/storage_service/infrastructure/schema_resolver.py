@@ -14,6 +14,7 @@ from contracts.scalar_codec import decode_scalar
 from core.configuration.iec104_history import historical_point_readable
 from core.configuration.semantic_archive import SemanticBinding, SemanticBindingArchive
 from core.configuration.semantic_identity import (
+    delivery_table,
     device_config_identity,
     point_table_identity,
 )
@@ -44,6 +45,7 @@ class CurrentStorageResolver:
         devices: Any,
         tables: Any,
         allowed_farms: frozenset[str],
+        projections: tuple[config_pb.StorageProjection, ...] = (),
     ) -> tuple[tuple[config_pb.RuntimeDevice, config_pb.RuntimePointTable], ...]:
         """Validate the complete candidate before any immutable pin is written."""
         catalog = {table.table_name: table for table in tables}
@@ -59,11 +61,25 @@ class CurrentStorageResolver:
             point_table_identity(table)
             device_config_identity(device, table)
             result.append((device, table))
+        indexed = {d.device_id: (d, t) for d, t in result}
+        for projection in projections:
+            if projection.device_id not in indexed or not projection.delivery_id:
+                raise ValueError("Storage 分发投影缺少设备或任务")
+            d, t = indexed[projection.device_id]
+            projected = delivery_table(t, projection.point_group)
+            if projected is not t:
+                result.append((d, projected))
         return tuple(result)
 
-    def pin_current(self, devices: Any, tables: Any, allowed_farms: frozenset[str]) -> None:
+    def pin_current(
+        self,
+        devices: Any,
+        tables: Any,
+        allowed_farms: frozenset[str],
+        projections: tuple[config_pb.StorageProjection, ...] = (),
+    ) -> None:
         """Add only validated immutable bindings; never replace historical IDs."""
-        bindings = self.validate_current(devices, tables, allowed_farms)
+        bindings = self.validate_current(devices, tables, allowed_farms, projections)
         for device, table in bindings:
             binding = self._archive.pin(device, table)
             self._metadata.register_semantic_binding(binding)

@@ -154,7 +154,7 @@ def _evaluation(db: sqlite3.Connection, manager: bool, ordered: bool) -> None:
             (delivery,) = db.execute(
                 """SELECT d.id FROM task_delivery d
                 JOIN task_collector a ON a.id=d.collector_task_id
-                JOIN inst_device i ON i.model_id=a.model_id AND i."group"=a.device_group
+                JOIN inst_device_view i ON i.model_id=a.model_id AND i."group"=a.device_group
                 WHERE i.id=? AND d.sink_id='evaluation_kafka' AND d.enabled""",
                 (device,),
             ).fetchall()
@@ -551,7 +551,14 @@ def _ordered_world(db: sqlite3.Connection, manager: bool) -> None:
             mappings = json.loads(raw)
             device = mappings[0]["source_device_id"]
             sim = device == "WTG_SIM01"
+            prefix = {"WTG_SIM01": "sim", "WTG_I104_SIM": "i104", "WTG_ADS_SIM": "ads"}[device]
             for name, point, conversion in [
+                (
+                    "emsActPowerMaxSetFeedback",
+                    "demand_feedback" if prefix == "i104" else prefix + "_demand_feedback",
+                    "w_to_kw",
+                ),
+                ("emsReactPowerMaxSetFeedback", prefix + "_q_feedback", "var_to_kvar"),
                 (
                     "emsPowReact",
                     "sim_reactive_power__wtg_sim" if sim else "reactive_power",
@@ -593,12 +600,12 @@ def _ordered_world(db: sqlite3.Connection, manager: bool) -> None:
     compile_tasks(db)
     db.execute("BEGIN IMMEDIATE")
     db.execute("""UPDATE task_delivery SET enabled=0 WHERE sink_id='evaluation_kafka'
-        AND collector_task_id NOT IN (SELECT a.id FROM task_collector a JOIN inst_device i
+        AND collector_task_id NOT IN (SELECT a.id FROM task_collector a JOIN inst_device_view i
         ON i.model_id=a.model_id AND i."group"=a.device_group
         WHERE i.id IN ('WTG_SIM01','WTG_ADS_SIM','WTG_I104_SIM'))""")
     redis = db.execute("""SELECT d.id,d.collector_id FROM task_delivery d
         JOIN task_collector a ON d.collector_task_id=a.id
-        JOIN inst_device i ON i.model_id=a.model_id AND i."group"=a.device_group
+        JOIN inst_device_view i ON i.model_id=a.model_id AND i."group"=a.device_group
         WHERE i.id='WTG_SIM01' AND d.sink_id='ems_redis' AND d.enabled""").fetchone()
     policy = pb.DomainPolicy.FromString(
         db.execute("SELECT payload FROM serv_domain_policy WHERE id='resource'").fetchone()[0]

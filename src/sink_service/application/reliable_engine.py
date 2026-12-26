@@ -7,6 +7,7 @@ import contextlib
 import logging
 import time
 from collections import deque
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -28,6 +29,7 @@ class _Source:
     """仅在当前拉取批次内保留源责任和对应的 Kafka 位置。"""
 
     message: ReliableMessagePort
+    staged: bool = False
     submitted: bool = False
     payload: bytes = b""
     sample_id: str = ""
@@ -92,6 +94,7 @@ class ReliableDeliveryEngine:
 
     def __init__(self, io: ReliableIO) -> None:
         self._io = io
+        self.checkpoint: Callable[[], Awaitable[None]] | None = None
         self._window: list[_Source] = []
         self._unresolved: list[_Source] = []
 
@@ -308,8 +311,8 @@ class ReliableDeliveryEngine:
         try:
             await item.message.ack(timeout=5)
         except Exception as exc:
-            if item.submitted and self._requires_readback(item.message):
-                # 经授权重投已产生新写入，不可再次使用原来的未写证明。
+            if item.submitted:
+                # Kafka 已接手而源 ACK 不明，不允许下一窗再次物理写入。
                 self._unresolved.append(item)
             item.error = f"source ACK unknown: {exc}"
             return
@@ -367,6 +370,11 @@ class ReliableDeliveryEngine:
             if groups and not self._stop.is_set():
                 try:
                     await self._verify_target()
+                    if self.checkpoint is not None:
+                        for group in groups.values():
+                            for item in group:
+                                item.staged = True
+                        await self.checkpoint()
                 except Exception as exc:
                     for group in groups.values():
                         for item in group:

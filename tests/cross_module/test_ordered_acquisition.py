@@ -2,7 +2,7 @@
 
 import sqlite3
 from contextlib import closing
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
@@ -13,17 +13,29 @@ from collector.infrastructure.adapters.outbound.publisher import CollectorPublis
 from collector.infrastructure.runtime_config import collector_plan
 from configuration_service.infrastructure.persistence.backup import _check_db
 from configuration_service.infrastructure.persistence.sqlite_repository import ConfigurationReader
+from configuration_service.infrastructure.persistence.task_compiler import compile_tasks
+from configuration_service.infrastructure.persistence.task_revision import validate_bindings
+from configuration_service.infrastructure.persistence.view_snapshot import global_config_hash
 from contracts import acquisition_frame as frame
 from contracts import configuration_pb2 as pb
+from contracts import energy_evaluator_config_pb2 as ee
 from contracts.ordered_values import decode_values, encode_values, micros
+from contracts.sampling import selected_slot
 from core.application import ProtocolSample
+from core.configuration.semantic_identity import point_table_identity
 from core.domain.kafka_wire import WideDataLevel, WideIdentity
 from core.domain.ordered_record import OrderedRecord, ordered_payload
 from core.infrastructure.runtime_config import CurrentRuntimeConfig
-from energy_evaluator.infrastructure.adapters.inbound.business import DeviceSource, decode_business
+from energy_evaluator.infrastructure.adapters.inbound.business import (
+    DeviceSource,
+    bind_source,
+    decode_business,
+)
 from scripts.deployment.compile_tasks import compile_copy
+from sink_service.domain.services.reliable_policy import select_reliable
 from sink_service.infrastructure.worker_process import SinkDataWorker
 from storage_service.domain.wide_record import WideRecord
+from storage_service.infrastructure.schema_resolver import CurrentStorageResolver
 
 pytestmark = [pytest.mark.cross_module, pytest.mark.functional]
 
@@ -36,7 +48,7 @@ def config(tmp_path: Path) -> Path:
 
 
 def test_immutable_definitions(config: Path) -> None:
-    assert _check_db(config) == "2.4.0"
+    assert _check_db(config) == "2.5.0"
     with closing(sqlite3.connect(config)) as db:
         assert db.execute("SELECT count(*) FROM task_collector WHERE enabled").fetchone() == (5,)
         assert db.execute("SELECT count(*) FROM task_delivery WHERE enabled").fetchone() == (11,)
@@ -66,11 +78,36 @@ def test_typed_vectors() -> None:
 
 @pytest.mark.asyncio
 @pytest.mark.real_service
-@pytest.mark.parametrize("nonempty", [False, True])
+@pytest.mark.parametrize(("nonempty", "subset"), [(False, False), (True, False), (True, True)])
 async def test_single_publish_dual_consumers(
-    nonempty: bool, nats_service: str, config: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    nonempty: bool,
+    subset: bool,
+    nats_service: str,
+    config: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("WIND_HUB_SINK_SEMANTICS_DIR", str(tmp_path / "pins"))
+    if subset:
+        with closing(sqlite3.connect(config)) as db:
+            db.row_factory = sqlite3.Row
+            task = dict(
+                db.execute(
+                    "SELECT * FROM task_delivery WHERE id='power_history_sim-wtg_sim_physical'"
+                ).fetchone()
+            )
+            db.execute("UPDATE task_delivery SET enabled=0 WHERE id=?", (task["id"],))
+            task.update(
+                id="selected",
+                point_group="measurement",
+                sampling_multiplier=3,
+                data_level="business",
+            )
+            db.execute(
+                f"INSERT INTO task_delivery VALUES({','.join('?' for _ in task)})",
+                tuple(task.values()),
+            )
+            db.commit()
     reader = ConfigurationReader(config)
     c = reader.get_runtime_config(pb.SERVICE_COLLECTOR, "collector-reliable")
     s = reader.get_runtime_config(pb.SERVICE_SINK, "sink-main")
@@ -103,6 +140,11 @@ async def test_single_publish_dual_consumers(
         await client.flush()
         await pub.start()
         stamp = datetime.now(UTC)
+        if subset:
+            interval = runtime._selector["source_interval_ms"]
+            assert runtime._selector["sampling_multiplier"] == 3
+            while not selected_slot(stamp, interval, 3):
+                stamp -= timedelta(milliseconds=interval)
         name = "sim_active_power__wtg_sim"
         sample = ProtocolSample(name, 23.0, stamp, receive_time=stamp, raw_payload=b"abc")
         await pub.publish(
@@ -133,12 +175,44 @@ async def test_single_publish_dual_consumers(
         )
         (encoded,) = await runtime._encode_kafka_wide(batch, batch.samples)
         record = OrderedRecord.decode(encoded)
-        row = WideRecord.from_ordered(record, layout.names)
+        names = layout.names
+        if subset:
+            assert select_reliable(batch, runtime._selector).items
+            off = batch.model_copy(update={"sample_time": stamp + timedelta(milliseconds=interval)})
+            assert not select_reliable(off, runtime._selector).items
+            storage = reader.get_runtime_config(pb.SERVICE_STORAGE, "storage-main").storage
+            bindings = CurrentStorageResolver.validate_current(
+                storage.devices,
+                storage.point_tables,
+                frozenset(f.farm_id for f in storage.farms),
+                tuple(storage.projections),
+            )
+            projected = [
+                t for d, t in bindings if d.device_id == device and len(t.points) < len(names)
+            ]
+            assert len(projected) == 1
+            source_ee = bind_source(
+                farm,
+                ee.DeliverySource(
+                    delivery_id="selected",
+                    data_level="business",
+                    device_ids=[device],
+                    point_table_ids=[point_table_identity(projected[0])],
+                ),
+                c.collector,
+                "simulation",
+                "measurement",
+            )[device]
+            assert point_table_identity(projected[0]) == source_ee.table_id
+            assert source_ee.device_config_id == record.identity.device_config_id
+            names = tuple(sorted(source_ee.points))
+            assert name in names and len(names) < len(layout.names)
+        row = WideRecord.from_ordered(record, names)
         assert row.sample_time_us == micros(stamp)
         if nonempty:
-            idx = layout.names.index(name)
+            idx = names.index(name)
             assert row.values[idx] == 23.0
-            assert batch.samples[idx].raw_payload_hex == b"abc".hex()
+            assert batch.samples[layout.names.index(name)].raw_payload_hex == b"abc".hex()
         else:
             assert not any(row.quality_bitmap)
             assert row.values == (None,) * len(layout.names)
@@ -180,7 +254,7 @@ def test_default_bootstrap_and_history(
     seed = Path("deploy/windhub_configuration.sqlite3")
     path = tmp_path / "new.sqlite3"
     _initialize_database(path, seed)
-    assert _check_db(path) == "2.4.0"
+    assert _check_db(path) == "2.5.0"
     _initialize_database(path, seed)
     with closing(sqlite3.connect(path)) as current, closing(sqlite3.connect(config)) as candidate:
         check_history(current, candidate)
@@ -197,3 +271,58 @@ def test_default_bootstrap_and_history(
     with pytest.raises(ValueError, match="停机备份"):
         _initialize_database(old, seed)
     assert old.read_bytes() == seed.read_bytes()
+
+
+def test_multi_group_conflict(config: Path) -> None:
+    with closing(sqlite3.connect(config)) as db:
+        db.row_factory = sqlite3.Row
+        db.execute("INSERT INTO dev_group VALUES('second','second','simulation')")
+        previous = global_config_hash(db)
+        db.execute("INSERT INTO dev_group_member VALUES('simulation','second','WTG_SIM01')")
+        assert previous != global_config_hash(db)
+        task = dict(
+            db.execute("SELECT * FROM task_collector WHERE model_id='wtg_sim_physical'").fetchone()
+        )
+        task.update(id="other", device_group="second", enabled=0)
+        db.execute(
+            f"INSERT INTO task_collector VALUES({','.join('?' for _ in task)})",
+            tuple(task.values()),
+        )
+        validate_bindings(db)
+        db.execute("UPDATE task_collector SET enabled=1 WHERE id='other'")
+        with pytest.raises(ValueError, match="WTG_SIM01.*other"):
+            validate_bindings(db)
+
+
+def test_slot_phase() -> None:
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    for i in [0, 1, 5, 6, 12, 11, 6]:
+        assert selected_slot(start + timedelta(milliseconds=i * 100 + 99), 100, 3) == (i % 3 == 0)
+    for n in [0, -1, True, 2147483648]:
+        with pytest.raises(ValueError):
+            selected_slot(start, 100, n)
+
+
+def test_bad_period_rolls_back_whole_upgrade() -> None:
+    with (
+        closing(sqlite3.connect("deploy/windhub_configuration.sqlite3")) as seed,
+        closing(sqlite3.connect(":memory:")) as db,
+    ):
+        seed.backup(db)
+        db.execute(
+            "UPDATE task_delivery SET policy='periodic',period_ms=17 "
+            "WHERE policy='change_with_heartbeat'"
+        )
+        db.commit()
+        with pytest.raises(ValueError, match="正整数倍"):
+            compile_tasks(db)
+        assert db.execute("SELECT version FROM meta_db_version").fetchone()[0] == "2.3.0"
+        assert not db.execute("PRAGMA foreign_key_check").fetchall()
+
+
+def test_web_template_matches_runtime(config: Path) -> None:
+    sql = Path("src/web_admin/src/native-config/template-2.5.0.sql").read_text()
+    with closing(sqlite3.connect(config)) as actual, closing(sqlite3.connect(":memory:")) as web:
+        web.executescript(sql)
+        query = "SELECT name,sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY name"
+        assert web.execute(query).fetchall() == actual.execute(query).fetchall()

@@ -114,11 +114,12 @@ class SinkDataWorker:
                 selected = frozenset(
                     point.point_name
                     for point in table.points
-                    if point.point_name in full_table and task.point_group in point.point_groups
+                    if point.point_name in full_table
+                    and (task.point_group == "all" or task.point_group in point.point_groups)
                 )
                 if not selected:
                     raise ValueError("Reliable Device PointGroup is empty")
-                if selected != full_table:
+                if selected != full_table and not task.collector_task_id:
                     raise ValueError(
                         "Reliable Kafka PointGroup must match the entire historical PointTable"
                     )
@@ -158,10 +159,28 @@ class SinkDataWorker:
             raise
         self._started = True
 
+    _snapshot_lock: asyncio.Lock | None = None
+
+    async def _snapshot_window(self, marker: Path, *, stop: bool = False) -> Path:
+        """同角色所有 Durable 串行生成整窗，不存载荷，不自行裁决候选。"""
+        if self._snapshot_lock is None:
+            self._snapshot_lock = asyncio.Lock()
+        async with self._snapshot_lock:
+            records = [
+                row
+                for runtime in self._reliable.values()
+                for row in (runtime.stop_window() if stop else runtime.candidates())
+            ]
+            pending = asyncio.create_task(asyncio.to_thread(save_window, marker, records))
+            try:
+                return await asyncio.shield(pending)
+            except asyncio.CancelledError:
+                await pending
+                raise
+
     async def drain_reliable(self, marker: Path, deadline: float) -> None:
         """停拉、原子保全整窗，再等待原任务。超期交回进程边界，不生成 clean 回执。"""
-        records = [row for runtime in self._reliable.values() for row in runtime.stop_window()]
-        snapshot = await asyncio.to_thread(save_window, marker, records)
+        snapshot = await self._snapshot_window(marker, stop=True)
         tasks = {r._task for r in self._reliable.values() if r._task is not None}
         if tasks:
             _, pending = await asyncio.wait(tasks, timeout=max(0.0, deadline - time.monotonic()))
@@ -169,7 +188,7 @@ class SinkDataWorker:
                 self._shutdown_failed = True
                 raise RuntimeError(
                     f"UNSETTLED: {len(pending)} reliable runners pending, "
-                    f"{len(records)} candidate records retained, operator review required"
+                    f"{snapshot.name} candidate records retained, operator review required"
                 )
         await self.stop()
         # 只有所有原生句柄已安全关闭才可撤销临时清单。
@@ -415,7 +434,13 @@ async def _worker_loop(
                 raise RuntimeError("unbound reliable settlement")
             worker._settlement_dir = marker.parent
             worker._pending_matches = set(matches)
+
+            async def checkpoint() -> None:
+                assert marker is not None
+                await worker._snapshot_window(marker)
+
             for runtime in worker._reliable.values():
+                runtime.checkpoint = checkpoint
                 runtime.target_binding = (marker.parent, worker.plan.service_id)
                 runtime.recovery_matches = matches
         await worker.start()
@@ -577,6 +602,41 @@ async def _preflight_kafka_topics(
             await admin.close()
 
 
+async def _gateway_ready(host: str, port: int, gateway_id: str) -> None:
+    """使用 Sink 现有只读权限确认目标实例已运行。不得提前申请输出租约。"""
+    import grpc
+
+    from contracts import common_pb2 as common
+    from contracts import industrial_gateway_pb2_grpc as rpc
+
+    token = os.environ.get("WIND_HUB_GATEWAY_SINK_TOKEN", "")
+    metadata = (("authorization", f"Bearer {token}"),) if token else ()
+    async with grpc.aio.insecure_channel(f"{host}:{port}") as channel:
+        client = rpc.IndustrialGatewayServiceStub(channel)
+        while True:
+            try:
+                result = await client.GetGateway(
+                    common.ObjectId(id=gateway_id),
+                    metadata=metadata,
+                    timeout=1,
+                    wait_for_ready=True,
+                )
+            except grpc.aio.AioRpcError as exc:
+                if exc.code() not in (
+                    grpc.StatusCode.UNAVAILABLE,
+                    grpc.StatusCode.DEADLINE_EXCEEDED,
+                    grpc.StatusCode.NOT_FOUND,
+                ):
+                    raise
+            else:
+                status = result.gateway
+                if status.gateway_id != gateway_id:
+                    raise ValueError("G1 实例身份不匹配")
+                if status.actual_state == "RUNNING" and status.revision:
+                    return
+            await asyncio.sleep(0.2)
+
+
 async def _preflight_dependencies(
     role: str,
     config_bytes: bytes,
@@ -584,11 +644,30 @@ async def _preflight_dependencies(
     initially_stopped: tuple[str, ...],
 ) -> None:
     """Read-only dependency discovery before any physical ownership is activated."""
-    if role != "reliable":
-        return
     response = configuration.ServiceRuntimeConfigResponse.FromString(config_bytes)
     source = CurrentRuntimeConfig(config_hash=config_hash, config=response)
     plan = sink_plan(source)
+    if role == "realtime":
+        active = {
+            d.sink_id
+            for d in plan.deliveries
+            if d.enabled
+            and d.mode == "realtime"
+            and d.delivery_id not in initially_stopped
+            and d.target_type == "gateway"
+        }
+
+        async with asyncio.timeout(12):
+            async with asyncio.TaskGroup() as checks:
+                for t in response.sink.targets:
+                    if t.id in active:
+                        params = {p.column: decode_scalar(p.value) for p in t.target_parameters}
+                        checks.create_task(
+                            _gateway_ready(t.hostname or t.ip, t.port, str(params["gateway_id"]))
+                        )
+        return
+    if role != "reliable":
+        raise ValueError("unknown Sink role")
     if not any(
         task.enabled and task.mode == "reliable" and task.delivery_id not in initially_stopped
         for task in plan.deliveries

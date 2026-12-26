@@ -70,7 +70,7 @@ def _initialize_database(path: Path, seed: Path) -> None:
                 target.flush()
                 os.fsync(target.fileno())
             version = _check_db(temporary_path)
-            if ordered and version == "2.3.0":
+            if ordered and version in {"2.3.0", "2.4.0"}:
                 with closing(sqlite3.connect(temporary_path)) as db:
                     compile_tasks(db)
                 _check_db(temporary_path)
@@ -85,7 +85,7 @@ def _initialize_database(path: Path, seed: Path) -> None:
         finally:
             if temporary_path is not None:
                 temporary_path.unlink(missing_ok=True)
-    if _check_db(path) != "2.4.0" and ordered:
+    if _check_db(path) != "2.5.0" and ordered:
         raise ValueError("已有配置卷需要先停机备份并运行 compile_tasks.py，禁止原地升级")
 
 

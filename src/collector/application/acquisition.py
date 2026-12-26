@@ -11,7 +11,7 @@ import time
 from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, TypeVar
 
 from collector.domain.value_objects.plan import AcquisitionPlan as AcquisitionPlan
@@ -434,11 +434,16 @@ class DeviceWorker:
         try:
             try:
                 next_slot = time.monotonic()
+                origin = datetime.now(UTC)
+                slot = 0
+                step = timedelta(seconds=self.plan.interval)
                 while self.desired_state == "START" and not self._closed:
                     started = time.monotonic()
                     next_slot, skipped = self._open_slot(next_slot, started, self.plan.interval)
                     next_slot += self.plan.interval
-                    cycle_time = datetime.now(UTC)
+                    slot += skipped
+                    cycle_time = origin + step * slot
+                    slot += 1
                     if self.telemetry is not None:
                         if skipped:
                             self.telemetry.increment("collector.poll.skipped_slots", skipped)

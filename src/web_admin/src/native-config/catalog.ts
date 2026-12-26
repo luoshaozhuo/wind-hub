@@ -159,6 +159,8 @@ export const fieldTitles: Record<string, string> = {
   data_level: '数据层级',
   delivery_mode: '传输模式',
   interval_ms: '采集周期（ms）',
+  sampling_multiplier: '采样周期倍数',
+  heartbeat_ms: '心跳间隔（ms）',
   period_ms: '周期（ms）',
   policy: '分发策略',
   listen_host: '监听地址',

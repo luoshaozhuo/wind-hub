@@ -258,7 +258,7 @@ export function readNativeFarmDatabase(db: Database) {
   const devices = read(
     db,
     `SELECT d.id, d.model_id, d.farm_id, d."group", d.ip, d.port, d.enabled,
-      m.device_type, m.point_table_name FROM inst_device AS d JOIN dev_model AS m ON m.id=d.model_id ORDER BY d.id`,
+      m.device_type, m.point_table_name FROM ${schema.has('dev_group_member') ? 'inst_device_view' : 'inst_device'} AS d JOIN dev_model AS m ON m.id=d.model_id ORDER BY d.id`,
   )
   scope.instances = Object.fromEntries(devices.map(([id, , farm]) => [show(id), show(farm)]))
   rows.instances = devices.map(([id, model, farm, group, ip, port, enabled, type, table]) => ({

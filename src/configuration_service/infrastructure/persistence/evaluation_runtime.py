@@ -15,7 +15,7 @@ from configuration_service.infrastructure.persistence.runtime_tables import poin
 from contracts import configuration_pb2 as pb
 from contracts import energy_evaluator_config_pb2 as ee
 from contracts.evaluation_policy import evaluation_fields
-from core.configuration.semantic_identity import point_table_identity
+from core.configuration.semantic_identity import delivery_table, point_table_identity
 from evaluation_rules import check_evaluation, register_interval
 
 
@@ -104,7 +104,16 @@ def _source(db: sqlite3.Connection, farm: str, task: ee.EvaluationTask) -> ee.De
     ):
         raise ValueError("invalid Kafka endpoints or topic")
     model = None
-    if db.execute("SELECT version FROM meta_db_version").fetchone()[0] == "2.4.0":
+    period = None
+    version = db.execute("SELECT version FROM meta_db_version").fetchone()[0]
+    if version == "2.5.0":
+        period = db.execute(
+            """SELECT a.interval_ms*d.sampling_multiplier
+            FROM task_delivery d JOIN task_collector a ON d.collector_task_id=a.id
+            WHERE d.id=?""",
+            (task.kafka_delivery_id,),
+        ).fetchone()[0]
+    if version in {"2.4.0", "2.5.0"}:
         binding = db.execute(
             """SELECT a.model_id FROM task_delivery d JOIN task_collector a
             ON d.collector_task_id=a.id WHERE d.id=? AND NOT d.retired AND NOT a.retired""",
@@ -148,6 +157,7 @@ def _source(db: sqlite3.Connection, farm: str, task: ee.EvaluationTask) -> ee.De
             or binding.device_id not in devices
             or not binding.period_ms
             or not binding.max_gap_ms
+            or (period is not None and (binding.period_ms != period or binding.max_gap_ms < period))
         ):
             raise ValueError("invalid evaluation signal binding")
         seen.add(key)
@@ -171,7 +181,7 @@ def _source(db: sqlite3.Connection, farm: str, task: ee.EvaluationTask) -> ee.De
         opts.target_scope == "device" and not targets <= {device for device, _ in seen}
     ):
         raise ValueError("missing evaluation inputs")
-    # Sink 发送的是完整物理点表的语义摘要，不能用表名代替。
+    # EE 与 Storage 共用按分发点组冻结的列布局。
     projection = pb.CollectorRuntimeConfig()
     point_tables(
         db,
@@ -184,7 +194,10 @@ def _source(db: sqlite3.Connection, farm: str, task: ee.EvaluationTask) -> ee.De
         cluster_ref=row["infrastructure_id"] or row["sink_id"],
         device_ids=sorted(devices),
         data_level="business",
-        point_table_ids=sorted(point_table_identity(t) for t in projection.point_tables),
+        point_table_ids=sorted(
+            point_table_identity(delivery_table(t, row["point_group"] or "all"))
+            for t in projection.point_tables
+        ),
         bootstrap_servers=servers,
     )
 

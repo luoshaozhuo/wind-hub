@@ -83,7 +83,7 @@
   "configuration": {
     "endpoint": "127.0.0.1:PORT",
     "container": "test-owned-configuration",
-    "schema_version": "2.4.0",
+    "schema_version": "2.5.0",
     "token_env": "WIND_HUB_D12_CONFIGURATION_TOKEN",
     "expected_config_hash": "REPLACE_ACTUAL_GLOBAL_CONFIG_HASH"
   },

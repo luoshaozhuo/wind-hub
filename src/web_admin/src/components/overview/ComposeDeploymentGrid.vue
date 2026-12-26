@@ -58,7 +58,8 @@ const hasInventory = computed(
   () =>
     nativeDraft.value?.version === '2.1.0' ||
     nativeDraft.value?.version === '2.3.0' ||
-    nativeDraft.value?.version === '2.4.0',
+    nativeDraft.value?.version === '2.4.0' ||
+    nativeDraft.value?.version === '2.5.0',
 )
 const deploying = ref(false)
 const setting = ref<{ name: string; plan: Compose; source: string }>()
