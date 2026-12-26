@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import socket
 import subprocess
 import time
 from collections.abc import Iterator
@@ -56,6 +57,10 @@ def wide_instance() -> Iterator[None]:
     ensure_engine()
 
     name = "windhub-wide-" + uuid4().hex
+    # Docker 会在重启时重分配匿名端口，必须显式绑定本轮端口，保持强杀前后的连接身份。
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
     cid = docker(
         "create",
         "--name",
@@ -63,13 +68,13 @@ def wide_instance() -> Iterator[None]:
         "--label",
         "windhub.d2.disposable=true",
         "--publish",
-        "127.0.0.1::6041",
+        f"127.0.0.1:{port}:6041",
         IMAGES["TDENGINE_IMAGE"],
     )
     try:
         docker("start", cid)
         endpoint = docker("port", cid, "6041/tcp")
-        if not endpoint.startswith("127.0.0.1:"):
+        if endpoint != f"127.0.0.1:{port}":
             raise RuntimeError("unexpected wide port")
         driver = pytest.importorskip("taosws")
         deadline = time.monotonic() + 100
