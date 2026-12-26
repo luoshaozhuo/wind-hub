@@ -293,6 +293,7 @@ def _record(
     timestamp_us: int,
     base: int,
     quality_shift: int = 0,
+    task: str = "task",
 ) -> KafkaRecord:
     entries = []
     for index, column in enumerate(schema.columns):
@@ -307,11 +308,11 @@ def _record(
             entries.append(point_entry(column.point_id, value, quality=quality))
     payload = build_record(
         entries,
-        # 每条 Record 携带独立源批身份；同一 record_id 的重放/冲突由测试显式共享 batch_id。
+        # 有序记录的身份包含采集任务和采样时刻，偏移量不参与。
         batch_id=f"batch-{offset}-{timestamp_us}",
         wind_farm_id=farm,
         collector_id="collector",
-        task_id="task",
+        task_id=task,
         device_id=device,
         device_type=DEVICE_TYPE,
         device_config_id=_config_id(schema),
@@ -612,6 +613,7 @@ async def test_same_device_timestamp_last_kafka_offset_overwrites_complete_row(
                     farm=farm,
                     device="wtg001",
                     offset=1,
+                    task="replacement",
                     timestamp_us=SAMPLE_TIME_US,
                     base=20_000,
                     quality_shift=1,

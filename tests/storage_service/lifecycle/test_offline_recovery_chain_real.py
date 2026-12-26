@@ -70,7 +70,6 @@ from tests.support.kafka_wire import (
     build_record,
     encode_record,
     point_entry,
-    wire_record_id,
 )
 
 pytestmark = [
@@ -492,7 +491,7 @@ def _wire_record(
     table: Any,
     device: Any,
     device_config_id: str,
-    batch_id: str,
+    task_id: str = "task",
     offset: int,
     values: tuple[float | None, float | None, float | None],
     ts_text: str = "2026-12-09T10:00:00Z",
@@ -505,10 +504,9 @@ def _wire_record(
         )
     payload = build_record(
         entries,
-        batch_id=batch_id,
         wind_farm_id=device.farm_id,
         collector_id="collector",
-        task_id="task",
+        task_id=task_id,
         device_id=device.device_id,
         device_type=device.device_type,
         device_config_id=device_config_id,
@@ -523,17 +521,6 @@ def _wire_record(
         offset=offset,
         key=f"{device.farm_id}:{device.device_id}".encode(),
         value=encode_record(payload),
-    )
-
-
-def _record_id(batch_id: str, table: Any, device: Any, device_config_id: str) -> str:
-    return wire_record_id(
-        batch_id=batch_id,
-        data_level=WideDataLevel.PROTOCOL.value,
-        wind_farm_id=device.farm_id,
-        device_id=device.device_id,
-        device_config_id=device_config_id,
-        point_table_id=point_table_identity(table),
     )
 
 
@@ -655,7 +642,7 @@ async def _prepare_chain(
             table=table,
             device=device,
             device_config_id=config_id,
-            batch_id=f"B0-{suffix}",
+            task_id="initial",
             offset=0,
             values=(1500.0, 1.0, 2.0),
         )
@@ -704,7 +691,6 @@ async def _prepare_chain(
         table=table,
         device=device,
         device_config_id=config_id,
-        batch_id=f"B1-{suffix}",
         offset=1,
         values=(1600.0, 1.0, 2.0),
     )
@@ -712,7 +698,6 @@ async def _prepare_chain(
         table=table,
         device=device,
         device_config_id=config_id,
-        batch_id=f"B1-{suffix}",
         offset=2,
         values=(1600.0, 1.0, 2.0),
     )
@@ -727,7 +712,6 @@ async def _prepare_chain(
             table=table,
             device=device,
             device_config_id=config_id,
-            batch_id=f"burst-{suffix}-{index}",
             offset=3 + index,
             values=(float(index), 0.5, 0.25),
             ts_text=f"2026-12-09T10:00:00.{1000 + index:06d}Z",
@@ -997,7 +981,6 @@ async def test_full_offline_recovery_chain_a_to_e(
                 table=chain.table,
                 device=chain.device,
                 device_config_id=chain.config_id,
-                batch_id=f"B1-{chain.suffix}",
                 offset=3003,
                 values=(1600.0, 1.0, 2.0),
             )
@@ -1063,7 +1046,6 @@ async def test_full_offline_recovery_chain_a_to_e(
             table=revised,
             device=chain.device,
             device_config_id=revised_config,
-            batch_id=f"revision-two-{chain.suffix}",
             offset=3004,
             values=(2300.0, 31.0, 32.0),
         )
@@ -1374,7 +1356,6 @@ async def test_old_instance_drain_timeout_never_claims_safety(
                 table=table,
                 device=device,
                 device_config_id=config_id,
-                batch_id=f"drain-{suffix}-{index}",
                 offset=index,
                 values=(float(index), 1.0, 2.0),
                 ts_text=f"2026-12-09T11:00:00.{index:06d}Z",
