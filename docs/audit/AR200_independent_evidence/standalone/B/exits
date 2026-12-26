@@ -1,0 +1,14 @@
+/ar200b-energy-manager-1 0 false
+/ar200b-collector-1 0 false
+/ar200b-energy-evaluator-1 0 false
+/ar200b-data-generator-1 0 false
+/ar200b-gateway-g2-1 0 false
+/ar200b-commander-1 0 false
+/ar200b-sink-1 0 false
+/ar200b-storage-1 0 false
+/ar200b-gateway-g1-1 0 false
+/ar200b-redis-1 0 false
+/ar200b-nats-1 0 false
+/ar200b-configuration-1 0 false
+/ar200b-kafka-1 143 false
+/ar200b-tdengine-1 143 false

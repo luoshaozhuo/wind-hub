@@ -1,0 +1,9 @@
+B 1 12 Counter({'NOT_APPLICABLE': 9, 'PASS': 3}) deleted 0
+identity True differences {'batch_id': 12, 'computed_at': 12, 'key': 12, 'source': 12}
+identity True differences {'batch_id': 12, 'computed_at': 12, 'key': 12, 'source': 12}
+B 170 0 Counter() deleted 0
+identity True differences {}
+identity True differences {}
+B 310 9 Counter({'PASS': 6, 'NOT_APPLICABLE': 3}) deleted 0
+identity True differences {'batch_id': 9, 'computed_at': 9, 'key': 9, 'source': 9}
+identity True differences {'batch_id': 9, 'computed_at': 9, 'key': 9, 'source': 9}

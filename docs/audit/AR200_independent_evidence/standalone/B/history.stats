@@ -1,0 +1,5 @@
+kafka 84000 td keys 84000
+window absent 0 conflicts 0 td_missing 0 td_extra 0
+stop absent 0 conflicts 0 td_missing 0 td_extra 0
+drain absent 0 conflicts 0 td_missing 0 td_extra 0
+restart absent 0 conflicts 0 td_missing 0 td_extra 0

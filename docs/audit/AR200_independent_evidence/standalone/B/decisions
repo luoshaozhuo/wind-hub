@@ -1,0 +1,10 @@
+agc1 receipts 45 accepted 45 allocation 46 sent 45
+2026-12-26T07:55:50.667669504Z 3b7fc9a06e5e4d11861f6744f8d8b675-p-11 [(115, 'SUBMITTED', []), (1115, 'IN_FLIGHT', [])]
+agc2 receipts 45 accepted 45 allocation 46 sent 45
+2026-12-26T07:57:33.026056192Z 3b7fc9a06e5e4d11861f6744f8d8b675-p-63 [(757, 'NO_VALID_CANDIDATE', []), (1757, 'SUBMITTED', [])]
+avc receipts 45 accepted 45 allocation 46 sent 45
+2026-12-26T07:59:15.389962752Z 3b7fc9a06e5e4d11861f6744f8d8b675-q-114 [(393, 'NO_VALID_CANDIDATE', []), (1393, 'SUBMITTED', [])]
+pfr receipts 45 accepted 45 allocation 46 sent 45
+2026-12-26T08:00:57.755955712Z 3b7fc9a06e5e4d11861f6744f8d8b675-p-165 [(26, 'NO_VALID_CANDIDATE', []), (1027, 'SUBMITTED', [])]
+inr receipts 45 accepted 45 allocation 46 sent 45
+2026-12-26T08:02:40.120104192Z 3b7fc9a06e5e4d11861f6744f8d8b675-p-216 [(663, 'SUBMITTED', []), (1662, 'IN_FLIGHT', [])]

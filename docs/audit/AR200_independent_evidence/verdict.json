@@ -1100,12 +1100,14 @@
     "AR190": "PARTIAL",
     "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
     "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
-    "observed": "675预期实发660，5次AVC候选在发送前被新输入取代。实际执行和反馈全部对齐",
+    "observed": "并行预期675实发660，5次AVC候选发送前被新输入取代。独立复测675条全部确认",
     "basis": "原脚本按固定条数失败，不把安全抑制当作丢失",
     "evidence": [
       "B/decisions",
       "B/chain.rc",
-      "B.auditcheck"
+      "B.auditcheck",
+      "standalone/B/chain.rc",
+      "standalone/B.auditcheck"
     ],
     "owner": "B",
     "impact": "EM_EE_BUSINESS_CLOSED_LOOP EM_EXTERNAL_CONTROL",
@@ -1814,12 +1816,14 @@
     "AR190": "NEW",
     "source": "8c5c53a8af5e7d8c032f98354f292e0ccde461d7",
     "scenario": "本轮隔离软件环境，历史责任按原轮次只读",
-    "observed": "675预期实发660，5次AVC候选在发送前被新输入取代。实际执行和反馈全部对齐",
+    "observed": "并行预期675实发660，5次AVC候选发送前被新输入取代。独立复测675条全部确认",
     "basis": "原脚本按固定条数失败，不把安全抑制当作丢失",
     "evidence": [
       "B/decisions",
       "B/chain.rc",
-      "B.auditcheck"
+      "B.auditcheck",
+      "standalone/B/chain.rc",
+      "standalone/B.auditcheck"
     ],
     "owner": "B",
     "impact": "EM_EE_BUSINESS_CLOSED_LOOP EM_EXTERNAL_CONTROL",
