@@ -24,6 +24,10 @@ _INT_PROJECT = re.compile(r"^windhub-int-[a-z0-9-]{6,}$")
 
 @pytest.fixture(scope="module")
 def live_e2e(request: pytest.FixtureRequest) -> Iterator[dict[str, Any]]:
+    yield from live_environment(request)
+
+
+def live_environment(request: pytest.FixtureRequest) -> Iterator[dict[str, Any]]:
     from tests.support.qualification_inputs import inputs
 
     count = getattr(request, "param", 0)
@@ -237,6 +241,13 @@ def docker_inspect(container: str, project: str) -> dict[str, Any]:
 
 @pytest.fixture(scope="module")
 def evidence_dir(
+    live_e2e: dict[str, Any],
+    request: pytest.FixtureRequest,
+) -> Iterator[Path]:
+    yield from evidence_directory(live_e2e, request)
+
+
+def evidence_directory(
     live_e2e: dict[str, Any],
     request: pytest.FixtureRequest,
 ) -> Iterator[Path]:

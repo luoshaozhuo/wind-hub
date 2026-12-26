@@ -85,21 +85,45 @@ def _verify_actual_fleet(
     ), "actual DG device count differs from capacity scenario"
 
     def check_one(device_id: str) -> None:
-        page = client.ListVariables(
-            generator.ListVariablesRequest(
-                generation_id=generation_id,
-                device_id=device_id,
-                page_size=1000,
-            ),
-            metadata=metadata,
-            timeout=20,
-        )
-        ids = {point.point_id for point in page.variables}
-        assert len(ids) == len(page.variables)
-        assert len(ids) == expected_points, (device_id, len(ids))
-        assert (
-            not page.next_page_token
-        ), "capacity points >1000 require explicit paginated validation"
+        # DG 每页最多 500 条，还会返回模型天气输入。它们不是采集点。
+        from data_generator.domain.services.inputs import WEATHER_INPUTS
+
+        points: set[str] = set()
+        weather: set[str] = set()
+        tokens: set[str] = set()
+        cursor = ""
+        version = ""
+        for _ in range(100):
+            page = client.ListVariables(
+                generator.ListVariablesRequest(
+                    generation_id=generation_id,
+                    device_id=device_id,
+                    page_size=500,
+                    page_token=cursor,
+                ),
+                metadata=metadata,
+                timeout=20,
+            )
+            assert page.point_table_version and page.generation_state == "RUNNING"
+            version = version or page.point_table_version
+            assert version == page.point_table_version
+            for point in page.variables:
+                key = point.point_id
+                assert key and key not in points and key not in weather
+                if point.source == "WEATHER_INPUT":
+                    assert point.role == "INPUT" and key in WEATHER_INPUTS
+                    weather.add(key)
+                else:
+                    assert point.source == "POINT_TABLE", point.source
+                    points.add(key)
+            cursor = page.next_page_token
+            if not cursor:
+                break
+            assert page.variables and cursor not in tokens
+            tokens.add(cursor)
+        else:
+            raise AssertionError("DG variable pagination did not terminate")
+        assert len(points) == expected_points, (device_id, len(points))
 
     with ThreadPoolExecutor(max_workers=12) as pool:
         list(pool.map(check_one, device_ids))

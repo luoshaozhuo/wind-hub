@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import time
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -15,7 +16,7 @@ from contracts import data_generator_pb2 as dg
 from contracts import data_generator_pb2_grpc as dg_rpc
 from contracts import storage_service_pb2 as storage
 from contracts import storage_service_pb2_grpc as storage_rpc
-from tests.e2e.conftest import docker_inspect, require_token
+from tests.e2e.conftest import docker_inspect, evidence_directory, live_environment, require_token
 from tests.e2e.reconcile import reconcile_persisted
 from tests.e2e.test_recovery import _docker, _recover
 from tests.e2e.test_three_exit import (
@@ -34,6 +35,19 @@ pytestmark = [
     pytest.mark.docker,
     pytest.mark.slow,
 ]
+
+
+@pytest.fixture(name="live_e2e")
+def isolated_fault_stack(request: pytest.FixtureRequest) -> Iterator[dict[str, Any]]:
+    """各故障从完整栈开始。同一用例的中断、恢复与回读使用同一代。"""
+    yield from live_environment(request)
+
+
+@pytest.fixture(name="evidence_dir")
+def isolated_fault_evidence(
+    live_e2e: dict[str, Any], request: pytest.FixtureRequest
+) -> Iterator[Path]:
+    yield from evidence_directory(live_e2e, request)
 
 
 def _storage_stats(config: dict[str, Any]) -> storage.GetStorageStatsResponse:
