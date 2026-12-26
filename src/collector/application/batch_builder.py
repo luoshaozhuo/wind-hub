@@ -77,11 +77,7 @@ class BatchBuilder:
         samples: tuple[SampleItem, ...],
     ) -> SampleBatch:
         return SampleBatch(
-            batch_id=(
-                samples[0].sample_id.rsplit(".", 1)[0]
-                if self._delivery == "reliable"
-                else samples[0].sample_id
-            ),
+            batch_id=samples[0].sample_id.rsplit(".", 1)[0],
             mode=self._delivery,
             wind_farm_id=self._site_id,
             collector_id=self.collector_id,
@@ -137,6 +133,7 @@ class BatchBuilder:
                     sample_id=evidence_ids[point_id],
                     value=None,
                     quality="not_collected",
+                    max_staleness_ms=self._staleness if self._delivery == "realtime" else None,
                     sample_time=sample_time,
                 )
         items = tuple(by_point[point_id] for point_id in expected_point_ids)
