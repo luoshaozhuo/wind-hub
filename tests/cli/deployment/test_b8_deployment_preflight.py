@@ -57,8 +57,6 @@ def _compose(
     bootstrap.write_text(
         yaml.safe_dump(
             {
-                "schema_version": "1.0.0",
-                "file_version": "1.0.0",
                 "configuration": {"endpoint": endpoint},
                 "docker": {"compose_file": str(compose), "project": "windhub-business"},
             }
@@ -127,8 +125,6 @@ def test_missing_service_id_in_resolved_compose_is_rejected(tmp_path: Path) -> N
     bootstrap.write_text(
         yaml.safe_dump(
             {
-                "schema_version": "1.0.0",
-                "file_version": "1.0.0",
                 "configuration": {"endpoint": endpoint},
                 "docker": {"compose_file": str(compose), "project": "windhub-business"},
             }

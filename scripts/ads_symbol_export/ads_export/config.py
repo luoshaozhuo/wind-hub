@@ -45,18 +45,9 @@ def load_config(path: Path) -> Settings:
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(raw, dict):
         raise ValueError("配置必须为 YAML mapping")
-    expected = {f.name for f in fields(Settings)} | {"schema_version", "file_version"}
+    expected = {f.name for f in fields(Settings)}
     if set(raw) != expected:
         raise ValueError(f"配置字段不匹配：缺少 {expected - set(raw)}，未知 {set(raw) - expected}")
-    if raw.pop("schema_version") != "1.0.0":
-        raise ValueError("schema_version 不支持")
-    version = raw.pop("file_version")
-    if (
-        not isinstance(version, str)
-        or len(version.split(".")) != 3
-        or not all(part.isdecimal() for part in version.split("."))
-    ):
-        raise ValueError("file_version 必须为三段数字版本")
     for key in (
         "ADD_LOCAL_ROUTE",
         "ADD_REMOTE_ROUTE_IF_NEEDED",

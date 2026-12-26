@@ -41,8 +41,6 @@ def _bootstrap_file(tmp_path: Path) -> Path:
     path.write_text(
         yaml.safe_dump(
             {
-                "schema_version": "1.0.0",
-                "file_version": "1",
                 "configuration": {"endpoint": "127.0.0.1:50051"},
                 "docker": {"compose_file": str(compose), "project": "windhub-business"},
             }

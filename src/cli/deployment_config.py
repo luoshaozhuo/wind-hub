@@ -19,12 +19,8 @@ def _bootstrap(path: Path) -> dict[str, Any]:
     source = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(source, dict):
         raise ValueError("CLI bootstrap must be a mapping")
-    if set(source) != {"schema_version", "file_version", "configuration", "docker"}:
+    if set(source) != {"configuration", "docker"}:
         raise ValueError("CLI bootstrap has unexpected fields")
-    if source["schema_version"] != "1.0.0":
-        raise ValueError("unsupported CLI bootstrap schema")
-    if not isinstance(source["file_version"], str):
-        raise ValueError("CLI file_version is required")
     config = source["configuration"]
     docker = source["docker"]
     if not isinstance(config, dict) or set(config) != {"endpoint"}:

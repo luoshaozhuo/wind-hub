@@ -55,7 +55,7 @@ def test_invalid_config(tmp_path: Path, key: str, value: object) -> None:
         load_config(path)
 
 
-@pytest.mark.parametrize("key", ["PLC_IP", "READ_METHOD", "schema_version", "CHUNK_SIZES"])
+@pytest.mark.parametrize("key", ["PLC_IP", "READ_METHOD", "PLC_AMS_NET_ID", "CHUNK_SIZES"])
 def test_missing_required_field_rejected(tmp_path: Path, key: str) -> None:
     raw = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
     del raw[key]

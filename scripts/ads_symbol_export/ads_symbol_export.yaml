@@ -1,6 +1,4 @@
 # ADS 符号表导出配置；时间为 ms，长度为字节。
-schema_version: "1.0.0"
-file_version: "1.0.0"
 PLC_IP: "192.168.1.10"
 PLC_AMS_NET_ID: "192.168.1.10.1.1"  # 六段 0–255
 TWINCAT_VERSION: 2  # 2 或 3

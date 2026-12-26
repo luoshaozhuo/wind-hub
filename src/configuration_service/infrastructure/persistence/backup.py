@@ -62,6 +62,10 @@ def _task_guards(db: sqlite3.Connection) -> dict[str, str]:
             if row is None:
                 raise ValueError(f"missing task history trigger: {name}")
             guards[name] = row[0]
+    # 发行种子的六条触发器按固定顺序核验。当前库与恢复件可能同时损坏。
+    digest = hashlib.sha256("\0".join(guards.values()).encode()).hexdigest()
+    if digest != "f018b33fd962a3b2f283f4f1bf27905a5ee502a8b6174988e108adfa0aba94be":
+        raise ValueError("task history trigger differs from release schema")
     return guards
 
 

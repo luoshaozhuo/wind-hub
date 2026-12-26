@@ -280,3 +280,27 @@ def test_restore_requires_task_guards(
     with pytest.raises(ValueError, match="task history trigger"):
         transfer.restore(iter([chunks[0], pb.DatabaseChunk(data=data)]))
     assert isolated_seed.read_bytes() == original
+
+
+def test_restore_rejects_identical_corruption_of_both_trigger_sets(
+    isolated_seed: Path,
+) -> None:
+    """本机库和恢复流中出现同样的空操作触发器也必须拒绝。"""
+    transfer = DatabaseTransfer(isolated_seed, __import__("threading").RLock())
+    chunks = _chunks(transfer)
+    db = sqlite3.connect(isolated_seed)
+    try:
+        db.execute("DROP TRIGGER task_delivery_immutable")
+        db.execute(
+            "CREATE TRIGGER task_delivery_immutable BEFORE UPDATE ON task_delivery "
+            "BEGIN SELECT 1; END"
+        )
+        db.commit()
+    finally:
+        db.close()
+    data = isolated_seed.read_bytes()
+    chunks[0].header.sha256_hex = hashlib.sha256(data).hexdigest()
+    chunks[0].header.total_size_bytes = len(data)
+    with pytest.raises(ValueError, match="task history trigger"):
+        transfer.restore(iter([chunks[0], pb.DatabaseChunk(data=data)]))
+    assert isolated_seed.read_bytes() == data

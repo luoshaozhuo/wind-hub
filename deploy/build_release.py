@@ -147,7 +147,6 @@ def build_release(
             for file in files
         ]
         manifest = {
-            "schema_version": "1.0.0",
             "self_image": image,
             "image_id": resolved,
             "ubuntu_packages_included": bool(packages),

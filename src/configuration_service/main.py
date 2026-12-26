@@ -135,10 +135,8 @@ def _load_bootstrap(
     settings = _required_mapping(
         root,
         "bootstrap",
-        {"schema_version", "file_version", "service_id", "grpc", "database", "runtime"},
+        {"service_id", "grpc", "database", "runtime"},
     )
-    if settings["schema_version"] != 1 or settings["file_version"] != "1.0.0":
-        raise ValueError("unsupported Configuration bootstrap format")
     service_id = settings["service_id"]
     if service_id != "configuration":
         raise ValueError("Configuration service identity must be 'configuration'")

@@ -70,8 +70,6 @@ def test_current_cli_bootstrap_accepts_only_explicit_business_compose(tmp_path: 
     compose_file = tmp_path / "compose.yaml"
     compose_file.write_text("services: {}\\n", encoding="utf-8")
     configuration = {
-        "schema_version": "1.0.0",
-        "file_version": "1.0.0",
         "configuration": {"endpoint": "configuration:50051"},
         "docker": {
             "compose_file": str(compose_file),
@@ -166,8 +164,6 @@ def test_deploy_all_selects_only_services_present_in_compose(
     bootstrap.write_text(
         yaml.safe_dump(
             {
-                "schema_version": "1.0.0",
-                "file_version": "1.0.0",
                 "configuration": {"endpoint": "configuration:50051"},
                 "docker": {"compose_file": str(compose), "project": "windhub-business"},
             }
@@ -264,8 +260,6 @@ def test_deploy_plan_reports_only_business_services(
     bootstrap.write_text(
         yaml.safe_dump(
             {
-                "schema_version": "1.0.0",
-                "file_version": "1.0.0",
                 "configuration": {"endpoint": "configuration:50051"},
                 "docker": {"compose_file": str(compose_file), "project": "windhub-business"},
             }
@@ -306,8 +300,6 @@ def test_deploy_rejects_runtime_endpoint_drift_before_network(
     bootstrap.write_text(
         yaml.safe_dump(
             {
-                "schema_version": "1.0.0",
-                "file_version": "1.0.0",
                 "configuration": {"endpoint": "configuration:50051"},
                 "docker": {"compose_file": str(compose_file), "project": "windhub-business"},
             }
@@ -351,8 +343,6 @@ def test_deploy_refuses_loopback_only_grpc_listener(
     bootstrap.write_text(
         yaml.safe_dump(
             {
-                "schema_version": "1.0.0",
-                "file_version": "1.0.0",
                 "configuration": {"endpoint": "configuration:50051"},
                 "docker": {"compose_file": str(compose_file), "project": "windhub-business"},
             }
@@ -423,8 +413,6 @@ def _gateway_compose_scaffold(tmp_path: Path) -> Path:
     bootstrap.write_text(
         yaml.safe_dump(
             {
-                "schema_version": "1.0.0",
-                "file_version": "1.0.0",
                 "configuration": {"endpoint": "configuration:50051"},
                 "docker": {"compose_file": str(compose_file), "project": "windhub-business"},
             }
