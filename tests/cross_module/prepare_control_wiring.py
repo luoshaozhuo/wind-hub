@@ -463,7 +463,7 @@ def provision(
         raise ValueError("isolated Commander management endpoint is invalid")
     # 在签发 Manifest 与启动服务前统一所有 G1 出站目标；不得继承旧端口。
     control["target"]["endpoint"] = f"{commander['hostname']}:{commander['port']}"
-    control["target"]["token_env"] = "WIND_HUB_GATEWAY_COMMANDER_TOKEN"
+    control["target"]["token_env"] = "WIND_HUB_COMMANDER_GATEWAY_TOKEN"
     base_simulation = control.get("simulation")
     if base_simulation is not None:
         if not isinstance(base_simulation, dict):

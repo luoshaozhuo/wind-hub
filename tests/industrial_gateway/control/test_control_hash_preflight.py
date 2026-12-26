@@ -154,7 +154,7 @@ def test_mismatched_live_control_token_pair_is_rejected(
     def inspect(container: str, _project: str) -> dict[str, Any]:
         if container == "g1":
             value = "a" * 40 if wrong == "gateway" else "g" * 40
-            return {"Config": {"Env": ["WIND_HUB_GATEWAY_COMMANDER_TOKEN=" + value]}}
+            return {"Config": {"Env": ["WIND_HUB_COMMANDER_GATEWAY_TOKEN=" + value]}}
         value = "b" * 40 if wrong == "commander" else "g" * 40
         return {"Config": {"Env": ["WIND_HUB_COMMANDER_GATEWAY_TOKEN=" + value]}}
 

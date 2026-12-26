@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import re
 import subprocess
@@ -19,19 +18,15 @@ _PROJECT = re.compile(r"^windhub-int-[a-z0-9-]{6,}$")
 _SHA = re.compile(r"^[a-f0-9]{40}$")
 
 
-@pytest.fixture(scope="session")
-def int_manifest() -> dict[str, Any]:
-    """Require real, running and explicitly isolated participants for each segment.
+@pytest.fixture(scope="module")
+def int_manifest(request: pytest.FixtureRequest) -> Iterator[dict[str, Any]]:
+    from tests.support.qualification_inputs import inputs
 
-    The manifest is an execution input, never an inferred deployment. A missing
-    entry must block the segment rather than promote unit/adapter evidence.
-    """
-    location = os.environ.get("WIND_HUB_INT_MANIFEST")
-    if not location:
-        pytest.fail("BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT", pytrace=False)
-    path = Path(location)
-    assert path.is_file() and not path.is_symlink(), path
-    manifest = json.loads(path.read_text(encoding="utf-8"))
+    with inputs("int", request.path.stem) as manifest:
+        yield validate_int(manifest)
+
+
+def validate_int(manifest: dict[str, Any]) -> dict[str, Any]:
     assert isinstance(manifest, dict) and manifest.get("isolated") is True
 
     def has_placeholders(value: object) -> bool:

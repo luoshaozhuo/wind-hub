@@ -35,7 +35,7 @@ from contracts import data_generator_pb2 as generator
 from contracts import data_generator_pb2_grpc as generator_rpc
 from contracts.scalar_codec import decode_scalar
 from tests.e2e.conftest import docker_inspect, require_token
-from tests.e2e.test_three_exit import _dcems, _sql
+from tests.e2e.test_three_exit import _dcems, _sql, _truth
 
 pytestmark = [
     pytest.mark.e2e,
@@ -160,7 +160,7 @@ def _require_control_token_pair(
             raise AssertionError("Invalid credential type")
         return entries[0]
 
-    source = credential(gateway, "WIND_HUB_GATEWAY_COMMANDER_TOKEN")
+    source = credential(gateway, "WIND_HUB_COMMANDER_GATEWAY_TOKEN")
     target = credential(commander_state, "WIND_HUB_COMMANDER_GATEWAY_TOKEN")
     test_caller = require_token(query_token_env)
     assert hmac.compare_digest(source, target) and hmac.compare_digest(
@@ -233,7 +233,7 @@ def _require_modbus_g1_control_mapping(
         commander_port
     ), "BLOCKED: G1 Commander target port differs from the active Commander listener"
     assert (
-        settings["target"]["token_env"] == "WIND_HUB_GATEWAY_COMMANDER_TOKEN"
+        settings["target"]["token_env"] == "WIND_HUB_COMMANDER_GATEWAY_TOKEN"
     ), "BLOCKED: G1 control must use its dedicated Commander Gateway identity"
     matches = [
         mapping for mapping in settings["mappings"] if mapping["variable_id"] == control_point
@@ -366,6 +366,41 @@ def _power_feedback(dcems: dict[str, Any]) -> list[dict[str, Any]]:
         }
     )
     return [{**item, "value": item["value"] * (1000 if unit == "kW" else 1)} for item in rows]
+
+
+def _verified_feedback(
+    dcems: dict[str, Any],
+    source: dict[str, Any],
+    generation: str,
+    route: tuple[str, str],
+    step: int,
+    issued: datetime,
+    command_kw: float,
+    timeout: float,
+) -> list[dict[str, Any]]:
+    """逐步验证目标倍率和实际执行，再将厂商反馈与同一设备的独立录制值对齐。"""
+    assert route[0] == source["device_id"] == dcems["source_device_id"]
+    assert source["point_id"] == dcems["source_point_id"]
+    assert math.isfinite(command_kw) and 0 < timeout <= 180
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        settings = _truth({**source, "point_id": route[1]}, generation, issued, with_sequence=True)
+        hits = [row for row in settings if row["sequence"] == step]
+        if hits:
+            assert len(hits) == 1 and hits[0]["value"] == command_kw * 1000
+            readings = _truth(source, generation, issued, with_sequence=True)
+            feedback = _power_feedback(dcems)
+            if any(
+                sample["sequence"] >= step
+                and row["time"] >= max(issued, hits[0]["time"])
+                and abs((row["time"] - sample["time"]).total_seconds()) <= 3
+                and math.isclose(row["value"], sample["value"], rel_tol=0.005, abs_tol=1e-6)
+                for row in feedback
+                for sample in readings
+            ):
+                return feedback
+        time.sleep(1)
+    raise AssertionError("missing exact applied setpoint or independent DCEMS measured feedback")
 
 
 def _query_settled(
@@ -538,26 +573,16 @@ def test_real_dcems_command_produces_generator_execution_and_return_feedback(
 
     # DCEMS must re-acquire actual physical feedback; control web ACK and
     # Commander/DG acknowledgements are not accepted as measurement evidence.
-    deadline = time.monotonic() + 90
-    feedback: list[dict[str, Any]] = []
-    while time.monotonic() < deadline:
-        feedback = _power_feedback(dcems)
-        candidates = [
-            item
-            for item in feedback
-            if item["time"] >= issued_at
-            and math.isclose(
-                item["value"],
-                float(dcems["expected_feedback_w"]),
-                rel_tol=0.02,
-                abs_tol=2000.0,
-            )
-        ]
-        if candidates:
-            break
-        time.sleep(2)
-    else:
-        pytest.fail("DCEMS did not independently reacquire physical-model feedback")
+    feedback = _verified_feedback(
+        dcems,
+        config["generator"],
+        generation_id,
+        route,
+        execution.effective_step,
+        issued_at,
+        command_value,
+        90,
+    )
 
     (evidence_dir / "dcems-real-control.json").write_text(
         json.dumps(

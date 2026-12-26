@@ -76,22 +76,27 @@ def _observe_generation(
     segment: dict[str, Any],
     *,
     persistent: bool,
+    shared: tuple[datetime, int, Any] | None = None,
 ) -> dict[str, Any]:
     segment = {**segment, "nats": collector_observation(manifest, segment)}
     generator = segment["generator"]
     assert generator["device_id"] == segment["source_device_id"]
     assert generator["point_id"] == segment["source_point_id"]
-    since = datetime.now(UTC)
-    sequence_fence = collector_stream_last_sequence(segment["nats"])
+    if shared is not None:
+        since, sequence_fence, started = shared
+    else:
+        since = datetime.now(UTC)
+        sequence_fence = collector_stream_last_sequence(segment["nats"])
     with grpc.insecure_channel(generator["endpoint"]) as channel:
         api = dg_rpc.DataGeneratorServiceStub(channel)
         metadata = (("authorization", f"Bearer {require_token(generator['token_env'])}"),)
-        started = api.StartGeneration(
-            dg.StartGenerationRequest(scenario_id=generator["scenario_id"]),
-            metadata=metadata,
-            timeout=20,
-        )
-        assert started.accepted and started.generation_id
+        if shared is None:
+            started = api.StartGeneration(
+                dg.StartGenerationRequest(scenario_id=generator["scenario_id"]),
+                metadata=metadata,
+                timeout=20,
+            )
+            assert started.accepted and started.generation_id
         try:
             deadline = time.monotonic() + float(segment.get("settle_seconds", 120))
             truth: list[dict[str, Any]] = []
@@ -234,12 +239,13 @@ def _observe_generation(
                 )
             )
         finally:
-            stopped = api.StopGeneration(
-                dg.StopGenerationRequest(generation_id=started.generation_id),
-                metadata=metadata,
-                timeout=20,
-            )
-            assert stopped.accepted
+            if shared is None:
+                stopped = api.StopGeneration(
+                    dg.StopGenerationRequest(generation_id=started.generation_id),
+                    metadata=metadata,
+                    timeout=20,
+                )
+                assert stopped.accepted
 
 
 @pytest.mark.parametrize("protocol", ["modbus", "iec104", "ads"])
@@ -289,12 +295,40 @@ def test_xmod_tc_001_mixed_plc_protocols_run_concurrently(
     ), "mixed PLC protocols must not alias one device, NATS subject or Redis key"
     for name in protocols:
         verify_plc_protocol(int_manifest, variants[name])
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        pending = {
-            name: pool.submit(_observe_generation, int_manifest, variants[name], persistent=False)
-            for name in protocols
-        }
-        observed = {name: pending[name].result() for name in protocols}
+    generators = [variants[name]["generator"] for name in protocols]
+    generator = generators[0]
+    assert len({(g["endpoint"], g["scenario_id"], g["token_env"]) for g in generators}) == 1
+    fences = {name: collector_stream_last_sequence(variants[name]["nats"]) for name in protocols}
+    since = datetime.now(UTC)
+    with grpc.insecure_channel(generator["endpoint"]) as channel:
+        api = dg_rpc.DataGeneratorServiceStub(channel)
+        metadata = (("authorization", f"Bearer {require_token(generator['token_env'])}"),)
+        started = api.StartGeneration(
+            dg.StartGenerationRequest(scenario_id=generator["scenario_id"]),
+            metadata=metadata,
+            timeout=20,
+        )
+        assert started.accepted and started.generation_id
+        try:
+            with ThreadPoolExecutor(max_workers=3) as pool:
+                pending = {
+                    name: pool.submit(
+                        _observe_generation,
+                        int_manifest,
+                        variants[name],
+                        persistent=False,
+                        shared=(since, fences[name], started),
+                    )
+                    for name in protocols
+                }
+                observed = {name: pending[name].result() for name in protocols}
+        finally:
+            stopped = api.StopGeneration(
+                dg.StopGenerationRequest(generation_id=started.generation_id),
+                metadata=metadata,
+                timeout=20,
+            )
+            assert stopped.accepted
     first_source_times = [
         datetime.fromisoformat(item["first_source_time"]) for item in observed.values()
     ]

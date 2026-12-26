@@ -190,7 +190,7 @@ def config_db() -> Iterator[sqlite3.Connection]:
         "target": {
             "kind": "commander",
             "endpoint": "commander:50052",
-            "token_env": "WIND_HUB_GATEWAY_COMMANDER_TOKEN",
+            "token_env": "WIND_HUB_COMMANDER_GATEWAY_TOKEN",
         },
         "mappings": [
             {"variable_id": "ctrlActPow", "target_point_id": "ctrlActPow"},

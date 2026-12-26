@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import json
-import math
 import os
-import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -26,13 +24,13 @@ from tests.e2e.test_dcems_control import (
     _inject_env,
     _login,
     _metadata,
-    _power_feedback,
     _request_id,
     _require_active_control_hash,
     _require_commander_gateway_query,
     _require_control_token_pair,
     _require_modbus_g1_control_mapping,
     _settled,
+    _verified_feedback,
     _verify_route,
 )
 
@@ -132,28 +130,16 @@ def test_xmod_tc_004_vendor_gateway_commander_real_plc(
                 api, started.generation_id, result.command_id, _inject_env(generator)
             )
             assert execution.state == "APPLIED" and execution.effective_step > 0
-            deadline = time.monotonic() + float(int_segment.get("feedback_timeout_s", 90))
-            feedback: list[dict[str, Any]] = []
-            while time.monotonic() < deadline:
-                feedback = _power_feedback(dcems)
-                if any(
-                    row["time"] >= issued_at
-                    and math.isclose(
-                        row["value"],
-                        float(dcems["expected_feedback_w"]),
-                        abs_tol=2000.0,
-                        rel_tol=0.02,
-                    )
-                    for row in feedback
-                ):
-                    break
-                time.sleep(2)
-            else:
-                fresh = [row["value"] for row in feedback if row["time"] >= issued_at]
-                pytest.fail(
-                    f"{ingress['gateway_id']}: expected {dcems['expected_feedback_w']} W, "
-                    f"fresh_count={len(fresh)}, last_w={fresh[-3:]}"
-                )
+            feedback = _verified_feedback(
+                dcems,
+                generator,
+                started.generation_id,
+                route,
+                execution.effective_step,
+                issued_at,
+                target,
+                float(int_segment.get("feedback_timeout_s", 90)),
+            )
             evidence = {
                 "tc": "XMOD-TC-004-01",
                 "run_id": int_manifest["run_id"],

@@ -84,7 +84,9 @@ def _validate_control(segments: object) -> None:
             raise ValueError(f"INT-004 {protocol} lacks Gateway-scoped Commander query identity")
 
 
-def attest(draft: dict[str, Any], *, data_only: bool = False) -> dict[str, Any]:
+def attest(
+    draft: dict[str, Any], *, data_only: bool = False, common_only: bool = False
+) -> dict[str, Any]:
     """Verify isolation and live identities; refuse incomplete operator inputs."""
     assert draft.get("isolated") is True
     run_id = draft.get("run_id")
@@ -96,7 +98,21 @@ def attest(draft: dict[str, Any], *, data_only: bool = False) -> dict[str, Any]:
     roles = draft.get("roles")
     assert isinstance(roles, dict) and "configuration" in roles
     segments = draft.get("segments")
-    if data_only:
+    if common_only:
+        required = {
+            "configuration",
+            "generator",
+            "collector",
+            "sink",
+            "storage",
+            "commander",
+            "gateway_g1",
+            "gateway_g2",
+            "energy_manager",
+        }
+        if data_only or not required <= roles.keys() or segments:
+            raise ValueError("common RPC requires all nine roles and no data or control claims")
+    elif data_only:
         if (
             not isinstance(segments, dict)
             or not segments
