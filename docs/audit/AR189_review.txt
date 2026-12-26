@@ -1,0 +1,31 @@
+wind-hub AR181 至 AR189 阶段审查和初测记录
+2026-12-26  feat/system-implementation-20261218
+
+AR181 证据复核
+基线 aafb098a4dacf4bb0bf9c5e9d190ae83585cea0e
+基线 Tree d9de2ae56aa3a4a8214a047f8a575d2f50dbfd55
+已审查 AR180 报告、独立回读、review、verdict、节点台账和两场仓内原始取证。校验 sha256.txt 的 239 个文件及 A、B 压缩包内的 138、120 个成员。复跑 rows、fan、auditcheck、hcompare、跟踪和内部频率复算。外部私有冷备与硬件未在本环境获取。
+两场各 42000 帧、84000 历史键，窗口、停止、排空、重启均无历史差异。A 场 441 次执行，437 确认、4 覆盖。B 场 675 次执行均确认。PFR 180 周期独立差为零，INR 48 周期最大差约 2.72e-6 Hz/s。历史键一致不能覆盖 A 场生产端断连损失，目标确认不能代替功率跟踪验收。三项原失败保持待复测。AR160、170、180 的 28、17、17 项不得合并到普通积压。53、82、90 微秒的消费者代次差不使用容差放行。
+AR180 节点 3715 项，3567 通过、95 阻断、51 跳过、1 未运行、1 容量失败。容量实测 281.672 条每秒，285 门槛未过，按指令暂停调优。
+
+AR182 设计冻结
+dd26a427b0a2fcdf83bfbcc3ed68900b906d8061
+16 份现有设计文件以 AR182 冻结修订明确 2.5.0 契约及冲突时适用范围。未在后续实现提交调整冻结条款。
+
+AR183 至 AR188 集成候选
+16cecc80f858032324872c0b02c43a6654a1785c
+Tree 21a41ca88f1c4d25f657107294608f54ea9db178
+AR183 统一多对多成员、归属排重及配置摘要，离线副本升级与事务回滚，保留任务历史，未改原始部署库。
+AR184 按计划采集时标进行整倍选槽。采集帧不新增身份字段。分发点集与历史语义摘要贯通 Sink、Storage、EE，评价信号校验周期。
+AR185 Web 设备多选、采集匹配清单、来源和周期预览，CLI 与服务端识别新版，构建与新卷引导同步。
+AR186 G1 启动时只读查询目标实例，进入 RUNNING 才进入后续准备。可靠角色在 Kafka 写入前串行原子保存各 Durable 当前候选身份，不存载荷。最后一窗可能含已完成或实际未发出的候选，必须独立举证。写盘开销及强杀恢复须在真实部署测量。源 ACK 不明且已提交时阻止下一窗自动重写。未清除旧责任。
+AR187 短时离线时有界排队，恢复后发送，未知回执不盲重发。队满、进程崩溃及关闭超时仍可能丢失，不能视作完整归档保证。
+AR188 增加三协议仿真有功、无功设定回读，处理 PFR 浮点阈值，风机降载受转子额定以下可蓄动能限制。未猜测厂商运行枚举、未调整生产增益。EE 保留目标覆盖导致的截断结论。
+单机探索对照使用 tests/data_generator/models/conftest.py 中 turbine 默认参数，步长 0.01 秒，密度 1.225，风向零，690 V，模式 1，500、750、400 kW 各保持 30 秒。10 m/s 恒风时最后阶跃全段平均绝对误差由 20.1 降至 12.3 kW，末 5 秒均值均约 400。风速叠加 1.5*sin(0.021*i) 且 i 每阶跃从零计数时，同阶跃全段误差由 129.5 降至 121.7 kW，末段均值由 422.3 至 419.1。12 m/s 叠加扰动和 14 m/s 起机对照两版均出现保护动作，不能外推为场站跟踪通过。需独立验证。
+
+AR189 初测与边界
+分阶段结果有交集，不累计、不视为一次完整门禁。开发中 5 个配置与部署回归已修复。扩大回归 1776 passed、19 skipped、303 deselected。随后针对停机、快照和反馈补测。独立 Sink 非真实服务集 361 passed、1 skipped、20 deselected。CLI、G1、双场景配置和部署定向 108 passed、8 deselected。
+最终代码树上使用独立 NATS Server 2.10.27 和 JetStream、真实本机 gRPC 延迟就绪服务，执行以下测试 104 passed。Kafka 部分含测试替身，不代表真实 Kafka 投递通过。
+python -m pytest tests/cross_module/test_ordered_{worlds,acquisition}.py tests/sink_service/{delivery/test_reliable_window,test_reliable_preflight,test_shutdown_reconciliation}.py tests/energy_manager/test_internal_frequency.py tests/data_generator/models/test_turbine.py tests/core/{test_timing_drain,lifecycle/test_control_archive}.py tests/scripts/deployment/test_deployment_scripts.py tests/configuration_service/resources/test_sink_gateway_task_identity.py -q --tb=short
+修改的手写 Python 文件 Ruff、格式检查通过，mypy src 599 文件通过，import-linter 26 项通过，Proto 生成检查通过。Web 修改文件 ESLint 无报错，生产构建通过，保留 Vite 大包与 sql.js 外部化提示。实际迁移副本经 sql.js 打开、导出校验、设备成员读取、来源周期读取、复制风场通过。全量 Vitest 并行 262 通过、2 超过默认 5 秒，原超时单 worker 定向复跑 nativeConfig.spec.ts 5/5，未放宽门槛。最终增加列表展示字段后重新构建。
+当前环境无 Docker，未执行真实双场景 600 秒、Kafka/TDengine 整栈、DCEMS 自动调度、正式恢复、TwinCAT、完整 Playwright 和系统发布门禁。未变更生产准入裁决。执行 AR190_assignment.txt 后再判断。
