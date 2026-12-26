@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 import { defineConfig } from '@playwright/test'
 
-// Mock 模式端到端：`npm run dev:mock` 启动的 SPA（MSW 拦截 /api/v1）。
+// Mock 模式端到端：`npm run dev:mock` 启动的 SPA（MSW 拦截 /api）。
 // 与默认 playwright.config.ts（real 模式、后端可缺席）并列，
 // 经 `npm run test:e2e:mock` 显式触发。
 

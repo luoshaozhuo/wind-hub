@@ -12,7 +12,7 @@ npm run dev:mock   # 使用 MSW mock 后端，无需启动 Server
 
 - `npm run dev`：real 模式。默认经 Vite proxy 把 `/api` 转发到 `127.0.0.1:8080`。
 - `npm run dev:mock`：mock 模式（`VITE_API_MODE=mock`，见 `.env.mock`）。MSW 在
-  HTTP 边界拦截 `/api/v1/...`，与 real 模式共用同一套 api / composable / store / page。
+  HTTP 边界拦截 `/api/...`，与 real 模式共用同一套 api / composable / store / page。
 - `VITE_API_BASE`：自定义真实后端地址（覆盖默认 proxy 目标，例如
   `VITE_API_BASE=http://192.168.1.10:8080 npm run dev`）。
 
@@ -55,6 +55,6 @@ npm run format:check
 
 服务器和基础设施实例统一在「系统监控 → 应用部署」登记。服务器与实例写入工作库，模块分配和启动选项保存为 Compose 计划。添加或导入不执行部署。单项或全部部署后在应用详情中手动启动。外部服务不参与部署或启停。相同中间件允许多个实例。
 
-「任务管理」按当前风场列出采集、分发、网关、指令和数据生成任务。启用标志与实际运行状态分开。Mock 通过 `/api/v1/admin/runtime/tasks` 模拟查询与启停，服务未就绪时禁止控制。正式服务端仍待接入。
+「任务管理」按当前风场列出采集、分发、网关、指令和数据生成任务。启用标志与实际运行状态分开。Mock 通过 `/api/admin/runtime/tasks` 模拟查询与启停，服务未就绪时禁止控制。正式服务端仍待接入。
 
-缺少前置配置时，页面说明所缺对象并提供对应入口。可用空白风场验证设备总览、能量控制台、分析工具和任务抽屉，再切回已配置风场核对恢复情况。测试仅操作独立工作库副本。详见[页面设计规范](../../docs/design/Web_App_页面设计规范_v1_0.md)。
+缺少前置配置时，页面说明所缺对象并提供对应入口。可用空白风场验证设备总览、能量控制台、分析工具和任务抽屉，再切回已配置风场核对恢复情况。测试仅操作独立工作库副本。详见[页面设计规范](../../docs/design/Web_App_页面设计规范.md)。

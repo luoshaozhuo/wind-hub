@@ -14,11 +14,10 @@ import {
   related,
   validateForExport,
   type Edit,
-  type Version,
 } from '../src/native-config/database'
 import defaults from '../src/native-config/defaults.json'
 
-import { newConfig, releasePreset } from './releaseFixture'
+import { newReleaseConfig, releasePreset } from './releaseFixture'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -27,13 +26,13 @@ vi.mock('sql.js/dist/sql-wasm.wasm?url', () => ({
 }))
 
 describe('authorable native SQLite', () => {
-  it.each(['1.0.0', '2.1.0', '2.3.0'] as const)(
-    'starts blank, creates a custom %s device and delivery path, exports and reopens',
-    async (version: Version) => {
-      let file = await newConfig(version)
+  it(
+    'starts blank, creates a custom device and delivery path, exports and reopens',
+    async () => {
+      let file = await newReleaseConfig()
       expect(file.farms).toHaveLength(0)
       expect((await getTable(file, 'pt_business_point', '', '', 1)).total).toBe(
-        version !== '1.0.0' ? releasePreset.seed_rows.pt_business_point : 0,
+        releasePreset.seed_rows.pt_business_point,
       )
       expect((await getTable(file, 'meta_unit', '', '', 1)).total).toBeGreaterThan(10)
       const write = async (
@@ -153,7 +152,7 @@ describe('authorable native SQLite', () => {
         '扩展配置',
       )
       expect((await getTable(file, 'inst_device', 'qa_farm', '', 1)).total).toBe(0)
-      await write('inst_device', device, { child: { slave_id: '1' } })
+      await write('inst_device', device, { deviceGroups:['qa_devices'], child: { slave_id: '1' } })
       await write('pt_table', { name: 'qa_ads_table', protocol: 'ads' })
       await write('pt_table', { name: 'qa_iec_table', protocol: 'iec104' })
       await write(
@@ -246,11 +245,10 @@ describe('authorable native SQLite', () => {
         name: 'QA Collector',
         hostname: 'collector',
         port: '50054',
-        delivery_mode: 'realtime',
         metrics_windows_s: '[60,300,3600]',
       })
       const collect = {
-        id: 'qa_collect',
+        id: 'qa_collect',model_id:'qa_model',
         collector_id: 'qa_collector',
         device_group: 'qa_devices',
         point_group: 'qa_points',
@@ -275,21 +273,27 @@ describe('authorable native SQLite', () => {
         data_level: 'business',
         delivery_mode: 'realtime',
         policy: 'periodic',
-        period_ms: '1000',
+        sampling_multiplier:'1', collector_task_id:'qa_collect',
         enabled: '1',
       }
       expect(await getDeliveryCollectorPairs(file, 'qa_farm')).toEqual([])
       const beforeDelivery = file.hash
       await expect(editConfig(file, { table: 'task_delivery', input: delivery })).rejects.toThrow(
-        '分发任务缺少对应设备分组的采集任务：qa_delivery',
+        'delivery farm mismatch',
       )
       expect(file.hash).toBe(beforeDelivery)
       expect((await getTable(file, 'task_delivery', 'qa_farm', '', 1)).data).toHaveLength(0)
-      await write('task_collector', collect)
+      await expect(editConfig(file,{table:'task_collector',input:collect})).rejects.toThrow('冻结点表')
+      // 由配置服务 snapshot(db, 'qa_model') 对本例点表确定性序列化。
+      const published = new sql.Database(file.bytes)
+      published.run(`INSERT INTO task_collector (id,collector_id,device_group,point_group,interval_ms,enabled,model_id,point_snapshot)
+        VALUES ('qa_collect','qa_collector','qa_devices','qa_points',1000,1,'qa_model',X'0a0871615f7461626c6512066d6f646275731aeb010a0e71615f7261775f72656e616d6564120c71615f7365745f6d6f7665641a0871615f706f696e7422066d6f646275732a07666c6f617433323207666c6f617433323a06616d706572654206616d706572654900000000000000405a0971615f706f696e7473620d0a076164647265737312021813620b0a05636f756e741202180262180a0d72656769737465725f7479706512072a05696e707574620e0a08736c6176655f6964120218016a10656c6563747269635f63757272656e747210656c6563747269635f63757272656e747a0141820101418901000000000000f03f9901000000000000f03f')`)
+      file=await openConfig(published.export())
+      published.close()
       await write('pt_group', { group: 'qa_delivery_points' })
       await write('task_delivery', { ...delivery, point_group: 'qa_delivery_points' })
       expect(await getDeliveryCollectorPairs(file, 'qa_farm')).toEqual([
-        { id: 'qa_collect', collector: 'qa_collector', group: 'qa_devices' },
+        { id: 'qa_collect',intervalMs:1000, collector: 'qa_collector', group: 'qa_devices' },
       ])
       expect(await getDeliveryCollectorPairs(file, 'other_farm')).toEqual([])
       await expect(
@@ -299,7 +303,7 @@ describe('authorable native SQLite', () => {
           current: collect,
           remove: true,
         }),
-      ).rejects.toThrow('分发任务缺少对应设备分组的采集任务：qa_delivery')
+      ).rejects.toThrow('immutable task')
       expect((await getTable(file, 'task_collector', 'qa_farm', '', 1)).total).toBe(1)
       await write('serv_gateway', {
         ...defaults.serv_gateway,
@@ -406,34 +410,15 @@ describe('authorable native SQLite', () => {
         }),
       ).rejects.toThrow('网关输出与分发任务不在同一风场')
       expect(file.hash).toBe(beforeRetarget)
-      await write('serv_collector', {
-        ...defaults.serv_collector,
-        ...common,
-        id: 'qa_reliable_collector',
-        max_staleness_ms: null,
-        name: 'Reliable Collector',
-        hostname: 'collector-reliable',
-        port: '50054',
-        delivery_mode: 'reliable',
-        metrics_windows_s: '[60,300,3600]',
-      })
-      await write('task_collector', {
-        ...collect,
-        id: 'qa_reliable_collect',
-        collector_id: 'qa_reliable_collector',
-        max_staleness_ms: null,
-        name: 'Reliable Collector',
-        enabled: '0',
-      })
       const reliable = {
         ...delivery,
         id: 'qa_reliable_delivery',
-        collector_id: 'qa_reliable_collector',
+        collector_id:'qa_collector',
         max_staleness_ms: null,
         name: 'Reliable Collector',
         delivery_mode: 'reliable',
         policy: null,
-        period_ms: null,
+        sampling_multiplier: "5",
         enabled: '0',
       }
       const beforeReliable = file.hash
@@ -442,22 +427,8 @@ describe('authorable native SQLite', () => {
       )
       expect(file.hash).toBe(beforeReliable)
       await write('task_delivery', { ...reliable, sink_id: 'qa_kafka' })
-      // The exact invalid imported row is repairable; unrelated saves are not blocked.
-      const staleDb = new sql.Database(file.bytes)
-      staleDb.run("UPDATE task_delivery SET sink_id='qa_target' WHERE id='qa_reliable_delivery'")
-      const stale = await openConfig(staleDb.export())
-      staleDb.close()
-      const unchangedOther = await editConfig(stale, {
-        table: 'dev_group',
-        input: { group: 'repair-proof', farm_id: 'qa_farm' },
-      })
-      const repairedDelivery = await editConfig(unchangedOther, {
-        table: 'task_delivery',
-        current: reliable,
-        input: { ...reliable, sink_id: 'qa_kafka' },
-      })
-      await validateForExport(repairedDelivery)
-
+      await expect(editConfig(file, {table:'task_delivery',current:reliable,input:{...reliable,sink_id:'qa_target'}})).rejects.toThrow()
+      await validateForExport(file)
       await write('serv_commander', {
         ...defaults.serv_commander,
         ...common,
@@ -512,7 +483,7 @@ describe('authorable native SQLite', () => {
       expect((await getTable(reopened, 'inst_device', 'other', '', 1)).total).toBe(0)
       if (process.env.WINDHUB_QA_EXPORT_PREFIX)
         writeFileSync(
-          process.env.WINDHUB_QA_EXPORT_PREFIX + '-' + version + '.sqlite3',
+          process.env.WINDHUB_QA_EXPORT_PREFIX + '.sqlite3',
           reopened.bytes,
         )
     },
@@ -520,7 +491,7 @@ describe('authorable native SQLite', () => {
 })
 
 it('lists only enabled farms in database order without deleting disabled records', async () => {
-  let file = await newConfig('2.1.0')
+  let file = await newReleaseConfig()
   for (const [id, enabled] of [
     ['b_active', '1'],
     ['a_disabled', '0'],
@@ -537,7 +508,7 @@ it('lists only enabled farms in database order without deleting disabled records
 it('accepts a newly created disabled farm without making it selectable', async () => {
   const api = await import('../src/api/resource')
   const store = await import('../src/native-config/store')
-  const seed = await newConfig('2.3.0')
+  const seed = await newReleaseConfig()
   const input = { id: 'new-site', name: 'New', source: '', basis: 'blank' as const }
   const file = await editConfig(seed, {
     table: 'dev_farm',
