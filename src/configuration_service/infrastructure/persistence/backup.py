@@ -22,7 +22,6 @@ from configuration_service.infrastructure.persistence.mutations import (
 )
 from configuration_service.infrastructure.persistence.task_revision import (
     check_history,
-    validate_bindings,
 )
 from configuration_service.infrastructure.persistence.view_snapshot import (
     SCHEMA_RESOURCES,
@@ -51,6 +50,21 @@ def _required_views() -> set[str]:
     return set(official_views())
 
 
+def _task_guards(db: sqlite3.Connection) -> dict[str, str]:
+    guards: dict[str, str] = {}
+    for table in ("task_collector", "task_delivery"):
+        for action in ("immutable", "retain", "retired"):
+            name = f"{table}_{action}"
+            row = db.execute(
+                "SELECT sql FROM sqlite_schema WHERE type='trigger' AND tbl_name=? AND name=?",
+                (table, name),
+            ).fetchone()
+            if row is None:
+                raise ValueError(f"missing task history trigger: {name}")
+            guards[name] = row[0]
+    return guards
+
+
 def _check_db(path: Path) -> str:
     with closing(sqlite3.connect(f"file:{path.resolve()}?mode=ro", uri=True)) as db:
         db.execute("PRAGMA foreign_keys=ON")
@@ -69,7 +83,6 @@ def _check_db(path: Path) -> str:
             raise ValueError("SQLite Configuration read-only View schema is incomplete")
         # A restored database is a new authoritative configuration domain.
         # Referential FKs alone cannot prove cross-Service physical ownership.
-        validate_bindings(db)
         _validate_point_identity(db)
         _validate_cross_resource_contracts(db)
         db.row_factory = sqlite3.Row
@@ -191,6 +204,8 @@ class DatabaseTransfer:
                             raise sqlite3.OperationalError("database WAL checkpoint is busy")
                         with closing(sqlite3.connect(temporary_path)) as candidate:
                             current.row_factory = candidate.row_factory = sqlite3.Row
+                            if _task_guards(current) != _task_guards(candidate):
+                                raise ValueError("task history trigger mismatch")
                             check_history(current, candidate)
                             check_policy_transition(
                                 validate_policies(current),

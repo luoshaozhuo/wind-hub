@@ -79,11 +79,7 @@ def _validate_cross_resource_contracts(db: sqlite3.Connection) -> None:
     """Reject resource graphs that satisfy FKs but violate service boundaries."""
     from configuration_service.infrastructure.persistence.task_revision import validate_bindings
 
-    compiled = any(
-        row[1] == "collector_task_id" for row in db.execute("PRAGMA table_info(task_delivery)")
-    )
-    if compiled:
-        validate_bindings(db)
+    validate_bindings(db)
     validate_infrastructure(db)
     validate_sink_ownership(db)
     checks = (
@@ -93,8 +89,8 @@ def _validate_cross_resource_contracts(db: sqlite3.Connection) -> None:
             SELECT t.id FROM task_collector t
             JOIN serv_collector c ON c.id=t.collector_id
             WHERE NOT EXISTS (
-                SELECT 1 FROM inst_device d
-                WHERE d.farm_id=c.farm_id AND d."group"=t.device_group
+                SELECT 1 FROM dev_group_member d
+                WHERE d.farm_id=c.farm_id AND d.device_group=t.device_group
             ) LIMIT 1
             """,
         ),
@@ -106,8 +102,8 @@ def _validate_cross_resource_contracts(db: sqlite3.Connection) -> None:
             JOIN serv_sink s ON s.id=t.sink_service_id
             WHERE s.farm_id<>c.farm_id OR s.broker_id<>c.broker_id
                OR NOT EXISTS (
-                   SELECT 1 FROM inst_device d
-                   WHERE d.farm_id=s.farm_id AND d."group"=t.device_group
+                   SELECT 1 FROM dev_group_member d
+                   WHERE d.farm_id=s.farm_id AND d.device_group=t.device_group
                )
             LIMIT 1
             """,
@@ -139,13 +135,7 @@ def _validate_cross_resource_contracts(db: sqlite3.Connection) -> None:
             "Delivery must match source Collector binding",
             """SELECT t.id FROM task_delivery t LEFT JOIN task_collector c
                ON c.id=t.collector_task_id AND c.collector_id=t.collector_id
-               AND c.device_group=t.device_group WHERE c.id IS NULL LIMIT 1"""
-            if compiled
-            else """
-            SELECT t.id FROM task_delivery t
-            JOIN serv_collector c ON c.id=t.collector_id
-            WHERE t.delivery_mode<>c.delivery_mode LIMIT 1
-            """,
+               AND c.device_group=t.device_group WHERE c.id IS NULL LIMIT 1""",
         ),
         (
             "Gateway Task device must belong to its Gateway Farm",
@@ -188,15 +178,7 @@ def _validate_cross_resource_contracts(db: sqlite3.Connection) -> None:
             """,
         ),
     )
-    graph = (
-        db.execute("SELECT 1 FROM sqlite_schema WHERE name='dev_group_member'").fetchone()
-        is not None
-    )
     for message, sql in checks:
-        if graph and 'd."group"=t.device_group' in sql:
-            sql = sql.replace("inst_device d", "dev_group_member d").replace(
-                'd."group"', "d.device_group"
-            )
         if db.execute(sql).fetchone() is not None:
             raise ValueError(message)
 
