@@ -1,6 +1,6 @@
 <h1 class="title">Commander 软件设计</h1>
 
-<p class="subtitle">v2_29 · 20261224 · Commander 软件设计</p>
+<p class="subtitle">20261226 · Commander 软件设计</p>
 
 <style>
 body {
@@ -330,11 +330,12 @@ pre code {
   - 10.4 需求—用例—测试用例追溯矩阵
   - 10.5 验收结果与证据要求
 
-> **AR172 冻结修订 · 2026-12-26**　同主题冲突条款以本段为准。
->
-> 协议成功仅表示写入结果。自动反馈须在派发后、窗口内由独立信号证实。相同配置、设备、输出点的不同后续目标在原窗口内派发且已获独立反馈，原目标到期仍未确认时记为 SUPERSEDED，保存后继指令身份。无此证据仍为 TIMEOUT 或 UNAVAILABLE。终态均归档。缺少观测时以判定时间归档状态文本及原因，单位为空，不产生 T25 或模拟反馈值。不得补发控制。
 
 # 1. 软件需求
+
+系统以唯一现行契约交付。文件、接口、服务、变量和自定义载荷使用业务名称。禁止按软件代次选择解码、迁移或启动路径。保留外部标准、依赖约束、配置发布身份、不可变任务历史及审计证据。空卷从原生种子原子初始化。非空库先验证结构、约束、完整性、外键和任务绑定，失败保持原件并拒绝启动。恢复使用同一契约下成组核验的副本。
+
+协议成功仅表示写入结果。自动反馈须在派发后、窗口内由独立信号证实。相同配置、设备、输出点的不同后续目标在原窗口内派发且已获独立反馈，原目标到期仍未确认时记为 SUPERSEDED，保存后继指令身份。无此证据仍为 TIMEOUT 或 UNAVAILABLE。终态均归档。缺少观测时以判定时间归档状态文本及原因，单位为空，不产生 T25 或模拟反馈值。不得补发控制。
 
 ## 1.1 原始需求
 
@@ -2483,7 +2484,7 @@ sequenceDiagram
 
 ## 7.9 Common.Watch 运行状态订阅与验收边界
 
-本模块按冻结《Common_接口设计_v1_9.md》实现 `Watch(WatchRequest) returns (stream WatchFrame)`。基础 Topic `service.status` 为必备，Filter 为缺失或空 `Any`，Payload 固定为 `GetServiceStatusResponse`；连接建立先发送当前可信快照，随后只在运行/依赖/已生效配置等状态变化时发送新帧。Common 公共帧、Gap、认证、容量和关闭语义不在此重新定义；未知或未授权 Topic、非空错误 Filter、异常 Payload 类型均明确拒绝，导出拥塞有界处理且不得阻塞业务控制或采样。当前不声明新的业务 Topic；未来新增必须先定义专用 Proto 中的 Filter/Payload 及验收场景。 `GetCapabilities.features` 仅在实现后如实声明 `watch:service.status`，不能将设计目标当作已发布能力。
+本模块按冻结《Common_接口设计.md》实现 `Watch(WatchRequest) returns (stream WatchFrame)`。基础 Topic `service.status` 为必备，Filter 为缺失或空 `Any`，Payload 固定为 `GetServiceStatusResponse`；连接建立先发送当前可信快照，随后只在运行/依赖/已生效配置等状态变化时发送新帧。Common 公共帧、Gap、认证、容量和关闭语义不在此重新定义；未知或未授权 Topic、非空错误 Filter、异常 Payload 类型均明确拒绝，导出拥塞有界处理且不得阻塞业务控制或采样。当前不声明新的业务 Topic；未来新增必须先定义专用 Proto 中的 Filter/Payload 及验收场景。 `GetCapabilities.features` 仅在实现后如实声明 `watch:service.status`，不能将设计目标当作已发布能力。
 
 **验证目标：**真实 Server Streaming 初始状态帧、一次真实健康/配置变化帧、无状态变化不伪造数据、未知 Topic/非法 Any/无权限拒绝、慢消费者 Gap/背压、断联取消和关闭无残留。必须实际调用已注册的 RPC，不以 Mock 或 Descriptor 代替行为验收。
 
@@ -2781,7 +2782,7 @@ CLI 通过 `RestoreDatabase` 安全替换完整运行 SQLite 后，另行调用 
 | 字段 | 必需工况与判据 |
 |---|---|
 | 用例及关联需求 | **CMD-UC-01：管理生命周期与在途责任**；UR-01～UR-03、UR-05～UR-08；关联业务场景：CMD-SC-001、CMD-SC-006、CMD-SC-007、CMD-SC-008 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Commander、SQLite/JetStream、Configuration 与独立工业协议对端；按需要选真实单模块、跨模块或完整 E2E 边界 
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Commander、SQLite/JetStream、Configuration 与独立工业协议对端；按需要选真实单模块、跨模块或完整 E2E 边界
 | 前置条件 | 以第 1 章合法输入、第 9 章已生效配置和本用例所需的真实权限/设备状态为基准；记录当前 `config_hash` |
 | 工况与输入 | 正常、边界：正常/异常启动、非法配置、故障关闭、旧 I/O 未结束、崩溃重启、旧写入收敛；异常：CMD-UR01-E07、CMD-UR01-E08、CMD-UR01-E03、CMD-UR01-E04、CMD-UR01-E05、CMD-UR01-E06、CMD-UR01-E01、CMD-UR01-E02，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程 |
 | 执行步骤 | 1）在独立 Commander 进程分别执行合法配置冷启动、无 Configuration 启动和旧账本带 UNKNOWN 的冷启动，分别核验进程状态和设备 BLOCKED；2）在实际工业协议写进行中发出 SIGTERM/强制终止，检查原生 I/O 清理证据、SQLite 请求/命令审计与审计 Outbox；3）恢复进程，重取正式 DTO 和全局 Hash，核对旧受理身份不丢且旧 UNKNOWN 不自动写；4）在隔离测试对端延迟处理旧写入，验证重启后冲突写被拒绝，未受影响的设备可独立执行。确认旧写收敛后发送新请求，对照协议帧、审计及查询结果验证旧命令零重发、新命令只写一次，历史 UNKNOWN 不被改判成功。 |
@@ -2796,7 +2797,7 @@ CLI 通过 `RestoreDatabase` 安全替换完整运行 SQLite 后，另行调用 
 | 字段 | 必需工况与判据 |
 |---|---|
 | 用例及关联需求 | **CMD-UC-02：安全受理执行及审计设备指令**；UR-02～UR-05、UR-08；关联业务场景：CMD-SC-002、CMD-SC-008 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Commander、SQLite/JetStream、Configuration 与独立工业协议对端；按需要选真实单模块、跨模块或完整 E2E 边界 
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Commander、SQLite/JetStream、Configuration 与独立工业协议对端；按需要选真实单模块、跨模块或完整 E2E 边界
 | 前置条件 | 以第 1 章合法输入、第 9 章已生效配置和本用例所需的真实权限/设备状态为基准；记录当前 `config_hash` |
 | 工况与输入 | 正常、边界：单点/批量真实控制、caller/request_id 幂等、Fencing、设备 FIFO、超时/负确认/UNKNOWN、写入恢复、Outbox 重投；异常：CMD-UR01-E07、CMD-UR01-E08、CMD-UR02-E01、CMD-UR02-E02、CMD-UR03-E01、CMD-UR03-E02、CMD-UR04-E01、CMD-UR04-E02、CMD-UR08-E03、CMD-UR08-E04、CMD-UR08-E01、CMD-UR08-E02，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程 |
 | 执行步骤 | 1）使用正式 CommanderService SubmitCommand/SubmitCommands 发送合法单点和批量控制到独立 ADS、Modbus、IEC104 对端；2）对照现场设备协议帧与读回，核验 FIFO、跨设备并行、command_id/request_id 身份和逐项终态；3）重复同一 caller+request_id（相同内容和冲突内容）并测真实现场写入次数；4）注入过期、越权、队列满、原生 I/O 取消/超时及设备拒绝，保持 UNKNOWN/Fencing 不重发；5）注入 SQLite 受理事务和审计 Outbox 故障、NATS ACK 丢失，核验可恢复审计与控制不重复执行；6）故障解除后按权威状态查询与设备写入准入条件恢复。 |
@@ -2811,7 +2812,7 @@ CLI 通过 `RestoreDatabase` 安全替换完整运行 SQLite 后，另行调用 
 | 字段 | 必需工况与判据 |
 |---|---|
 | 用例及关联需求 | **CMD-UC-03：查询设备/变量/命令及服务状态**；UR-04～UR-06；关联业务场景：CMD-SC-003、CMD-SC-004 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Commander、SQLite/JetStream、Configuration 与独立工业协议对端；按需要选真实单模块、跨模块或完整 E2E 边界 
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Commander、SQLite/JetStream、Configuration 与独立工业协议对端；按需要选真实单模块、跨模块或完整 E2E 边界
 | 前置条件 | 以第 1 章合法输入、第 9 章已生效配置和本用例所需的真实权限/设备状态为基准；记录当前 `config_hash` |
 | 工况与输入 | 正常、边界：分页设备与可写点、命令不存在/历史、Common 九项和 Watch、权限/失联、空指标窗口；异常：CMD-UR05-E03、CMD-UR05-E04、CMD-UR05-E01、CMD-UR05-E02、CMD-UR06-E03、CMD-UR06-E04、CMD-UR06-E01、CMD-UR06-E02，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程 |
 | 执行步骤 | 1）从独立客户端调用正式设备/可写点分页、GetCommandResult/GetRequestResult、全部九项 Common RPC；2）对已受理、排队、执行中、UNKNOWN、最终结果以及不存在/超时请求逐项核对 SQLite 和实际现场证据；3）调用 GetConfig/GetServiceStatus 比较最后成功生效的同一全局 Hash，Watch 首帧、状态变化与 GAP 保真；4）注入未授权、错误分页、未知 Topic、慢订阅及断流，检查有界取消和错误；5）对照查询前后工业协议写操作计数，确认绝无新增写入。 |
@@ -2826,7 +2827,7 @@ CLI 通过 `RestoreDatabase` 安全替换完整运行 SQLite 后，另行调用 
 | 字段 | 必需工况与判据 |
 |---|---|
 | 用例及关联需求 | **CMD-UC-04：安全更新配置并确认生效**；UR-01、UR-07；关联业务场景：CMD-SC-005、CMD-SC-007 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Commander、SQLite/JetStream、Configuration 与独立工业协议对端；按需要选真实单模块、跨模块或完整 E2E 边界 
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Commander、SQLite/JetStream、Configuration 与独立工业协议对端；按需要选真实单模块、跨模块或完整 E2E 边界
 | 前置条件 | 以第 1 章合法输入、第 9 章已生效配置和本用例所需的真实权限/设备状态为基准；记录当前 `config_hash` |
 | 工况与输入 | 正常、边界：同 Hash、合法映射/参数、非法 DTO、在途 FIFO/旧 Session、需重启与并发 Reload；异常：CMD-UR01-E05、CMD-UR01-E06、CMD-UR07-E03、CMD-UR07-E04、CMD-UR07-E01、CMD-UR07-E02，采用第1/2章的原始触发条件；恢复：排除故障后从正式入口重试完整业务流程 |
 | 执行步骤 | 1）由 Configuration 产生同 Hash、无关 View 改动、合法业务变更及非法 DTO，并逐次显式调用 Commander Common.ReloadConfig；2）核对 UNCHANGED/APPLIED/FAILED/RESTART_REQUIRED 四态、GetConfig 活动全局 Hash、GetServiceStatus 与 Watch 真实变化；3）在设备 FIFO 排队和原生写 I/O 在途时请求更改地址、可写点表、Fencing/授权及静态资源，验证旧命令绑定原身份、资源安全屏障和旧快照保持；4）对配置拒绝、未知原生写结果与需重启情况注入故障，核验无半更新；5）恢复后重新加载并核对 SQLite 幂等账本、审计与旧批命令均未丢失或重解释。 |
@@ -2838,7 +2839,7 @@ CLI 通过 `RestoreDatabase` 安全替换完整运行 SQLite 后，另行调用 
 
 ## 10.3 非功能验收与能力探索
 
-100 台×10 Hz×10 点参考负载；设备 FIFO 与多设备并发、受理/执行 P95/P99、SQLite 与 JetStream 积压及旧 I/O 资源占用。 **已有明确且经批准的定量要求必须优先达成**，明确硬件、采样/观察时长、负载、P50/P95/P99、内存峰值和重复次数；无可信阈值时按《软件设计模板_v1_19.md》第 2.9 节，在模板规定的限轮、限时探索预算内选定功能正确且安全的最佳方案，以同一环境重复可达的稳定能力上限作为本轮测量验收基线，不虚构性能达标。安全、数据完整性、控制不可逆操作及协议强制边界不可因此放宽。
+100 台×10 Hz×10 点参考负载；设备 FIFO 与多设备并发、受理/执行 P95/P99、SQLite 与 JetStream 积压及旧 I/O 资源占用。 **已有明确且经批准的定量要求必须优先达成**，明确硬件、采样/观察时长、负载、P50/P95/P99、内存峰值和重复次数；无可信阈值时按《软件设计模板.md》第 2.9 节，在模板规定的限轮、限时探索预算内选定功能正确且安全的最佳方案，以同一环境重复可达的稳定能力上限作为本轮测量验收基线，不虚构性能达标。安全、数据完整性、控制不可逆操作及协议强制边界不可因此放宽。
 
 <p class="table-caption">表 10-5 非功能需求与基线记录</p>
 

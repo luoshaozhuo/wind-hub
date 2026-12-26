@@ -1,6 +1,6 @@
 <h1 class="title">Deployment 软件设计</h1>
 
-<p class="subtitle">v1_1 · 20261224 · wind-hub Deployment 软件设计</p>
+<p class="subtitle">20261226 · wind-hub Deployment 软件设计</p>
 
 <style>
 body {
@@ -315,19 +315,18 @@ pre code {
   - 10.5 验收结果与证据要求
 
 
-> **AR161 冻结修订 · 2026-12-25**　以下约束替代本文件涉及旧采集双通道、逐点 JSON、采样日志及固定镜像版本的条款。其余约束继续有效。跨模块定义以总体架构、Common 接口及 Configuration 任务定义为准。
->
-> 允许加载项目本地构建的 DCEMS 和 TimescaleDB 镜像。记录构建来源、实际标签、文件摘要和加载后的镜像身份。预构建发行件遵守随附清单。本地构建产物单独登记，不以其他构建的固定版本或摘要作为准入条件。不得修改厂商清单。验证加载、许可、登录、三设备控制、撤控及 EE。切换采集前核对旧队列、流和消费位点，存在未封存责任时拒绝清理。
 
-> **AR172 冻结修订 · 2026-12-26**　同主题冲突条款以本段为准。
->
-> 默认 Compose 仅启动一个采集实例，沿用 collector-reliable 服务身份以保持设备绑定。空卷从只读种子在临时副本上编译并校验 2.4 任务后原子发布。已有旧库拒绝静默升级，停机备份后使用 compile_tasks.py 生成新库，核对分发、网关和评价引用后挂载独立卷。回滚时恢复成套旧镜像、配置与原卷，不得混用不同代际游标。
 
-> **AR182 冻结修订 · 2026-12-26**　2.5.0 同主题条款以本段为准。
->
-> 默认新卷编译为 2.5.0。只读保留种子，已有旧卷须先备份并离线升级。先核实 G1 依赖，再开放实时出口。区分 RPC 存活和数据面就绪，部署乱序及重启不得清除历史责任。联合回滚须使用原卷及对应版本。
 
 # 1. 软件需求
+
+系统以唯一现行契约交付。文件、接口、服务、变量和自定义载荷使用业务名称。禁止按软件代次选择解码、迁移或启动路径。保留外部标准、依赖约束、配置发布身份、不可变任务历史及审计证据。空卷从原生种子原子初始化。非空库先验证结构、约束、完整性、外键和任务绑定，失败保持原件并拒绝启动。恢复使用同一契约下成组核验的副本。
+
+允许加载项目本地构建的 DCEMS 和 TimescaleDB 镜像。记录构建来源、实际标签、文件摘要和加载后的镜像身份。预构建发行件遵守随附清单。本地构建产物单独登记，不以其他构建的固定版本或摘要作为准入条件。不得修改厂商清单。验证加载、许可、登录、三设备控制、撤控及 EE。切换采集前核对旧队列、流和消费位点，存在未封存责任时拒绝清理。
+
+默认 Compose 仅启动一个采集实例，沿用 collector 服务身份以保持设备绑定。空卷从只读种子在临时副本上编译并校验 2.4 任务后原子发布。已有旧库拒绝静默升级，停机备份后使用 compile_tasks.py 生成新库，核对分发、网关和评价引用后挂载独立卷。回滚时恢复成套旧镜像、配置与原卷，不得混用不同代际游标。
+
+空卷使用原生种子，已有卷严格校验。先核实 G1 依赖，再开放实时出口。区分 RPC 存活和数据面就绪，部署乱序及重启不得清除历史责任。联合回滚须使用原卷及对应版本。
 
 ## 1.1 原始需求
 
@@ -756,7 +755,7 @@ flowchart TB
 |---|---|
 | 用例、场景及关联需求 | DEP-UC-003；DEP-SC-003（正常 `DEP-SC-003-N`、异常 `DEP-SC-003-E`、恢复 `DEP-SC-003-R`）；DEP-UR-05、DEP-UR-07、DEP-UR-08 |
 | 参与者与触发 | 独立 Configuration 运维管理员；接收部署操作或现场恢复指令后触发 |
-| 输入及前置条件 | Bootstrap YAML、SQLite 2.3.0 Seed、唯一 configuration DNS、管理员令牌和持久卷；需符合当前已批准的安全权限和独立配置生命周期 |
+| 输入及前置条件 | Bootstrap YAML、SQLite 现行结构 Seed、唯一 configuration DNS、管理员令牌和持久卷；需符合当前已批准的安全权限和独立配置生命周期 |
 | 主业务流程 | 核验卷所有权及网络→独立配置 Project 启动→检查 Schema/FK、Common READY 和权威 Hash→随后允许业务启动 |
 | 输出与可观察结果 | Configuration 独立且唯一，记录真实生效配置、健康、日志和 Hash |
 | 异常与恢复 | 无令牌、无效库、DNS/IP变更后重连失败不得 READY；恢复名称解析和合法凭据后重新查询，不由 CLI 启停 Config |
@@ -1207,7 +1206,7 @@ sudo docker compose --env-file .env -p windhub-config -f compose.yaml up -d --no
 sudo docker compose --env-file .env -p windhub-config -f compose.yaml logs --tail=100 configuration
 ```
 
-SQLite 仅首次初始化；必须分别验证 `Common.GetServiceStatus`、数据库 Schema `2.3.0`、integrity/FK、当前全局 Hash 和实际配置可用性。Configuration 不由 CLI 创建、关闭或升级。
+SQLite 仅首次初始化；必须分别验证 `Common.GetServiceStatus`、数据库 Schema `现行结构`、integrity/FK、当前全局 Hash 和实际配置可用性。Configuration 不由 CLI 创建、关闭或升级。
 
 随发行物的 SQLite 是默认禁用的示例/初始化配置，不保证其 `serv_*` Service ID、Task、设备及 PointTable 与现场 Compose 服务名一致。安装时必须先通过 Configuration Resource CRUD 以事务方式补齐实际 Service/Task/Device/Sink，并与 `deploy/.env` 中的各 `*_ID` 对齐；G2/G1 必须是相互独立的有效 Gateway Service，不能复用单一示例身份。各业务管理 `bind_host` 必须是受控 Docker Bridge 可访问的监听地址，不能使用示例 SQLite 中的 `127.0.0.1` 回环地址。CLI `deploy up` 对目标服务逐一执行 RuntimeConfig 预检；预检不通过不得启动。
 
@@ -1225,7 +1224,7 @@ external 模式只验证连接和授权，不能启动、删除用户的外部�
 
 ```bash
 sudo docker compose --env-file .env -p windhub-business -f compose.yaml config --quiet
-sudo docker compose --env-file .env -p windhub-business -f compose.yaml up -d --no-deps collector-realtime collector-reliable sink storage commander gateway-g2 gateway-g1 data-generator energy-manager
+sudo docker compose --env-file .env -p windhub-business -f compose.yaml up -d --no-deps collector collector sink storage commander gateway-g2 gateway-g1 data-generator energy-manager
 sudo docker compose --env-file .env -p windhub-business -f compose.yaml ps
 ```
 

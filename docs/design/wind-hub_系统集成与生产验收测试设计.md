@@ -1,6 +1,6 @@
 <h1 class="title">wind-hub 系统集成与生产验收测试设计</h1>
 
-<p class="subtitle">v1_1 · 20261224</p>
+<p class="subtitle">20261226</p>
 
 <style>
 body {
@@ -170,19 +170,20 @@ pre code {
 ---
 
 
-> **AR161 冻结修订 · 2026-12-25**　以下约束替代本文件涉及旧采集双通道、逐点 JSON、采样日志及固定镜像版本的条款。其余约束继续有效。跨模块定义以总体架构、Common 接口及 Configuration 任务定义为准。
->
-> 以同一候选提交验证两个生产场景、七设备 10 Hz 连续 600 秒、独立和并发负载、物理响应、历史重算及正常停机逐键对账。采样故障注入以 JetStream 持久化为恢复边界，正常运行跳槽仍判失败。断电时区分未发与回执未知，核查已确认数据重放和控制不重复执行。DCEMS 本地构建可参加真实验收。保留原容量、时间、控制安全及审批要求。正式 INT、D12 清单缺失继续阻断。
 
-> **AR172 冻结修订 · 2026-12-26**　同主题冲突条款以本段为准。
->
-> AR180 须分别从空卷及已升级卷验证单采集实例、历史任务、整栈重启和回滚。快速覆盖按小于、等于和大于 100 ms 三组及跨轴反例复核；分别报告执行、反馈、归档、物理响应。三协议核对转速和实际写次数。外部指令、内部频率扰动、厂商自动无功分开验收。两组未决责任分别取证。INT、D12 须核验正式签署材料，缺失仍为阻断。
 
-> **AR182 冻结修订 · 2026-12-26**　2.5.0 同主题条款以本段为准。
->
-> AR190 分别核验跨组冲突、离线迁移与回滚、周期倍数、子集解码、错槽与重放、G1 乱序启动、可靠恢复、时序损失和双场景。全频容量单列，控制效果分层对照。AR180 的 69 项裁决逐项继承，业务、硬件、签署及审批证据分开。可隔离任务并行执行，性能基准排除共享资源干扰。
 
 # 1. 文档约定
+
+系统以唯一现行契约交付。文件、接口、服务、变量和自定义载荷使用业务名称。禁止按软件代次选择解码、迁移或启动路径。保留外部标准、依赖约束、配置发布身份、不可变任务历史及审计证据。空卷从原生种子原子初始化。非空库先验证结构、约束、完整性、外键和任务绑定，失败保持原件并拒绝启动。恢复使用同一契约下成组核验的副本。
+
+以同一候选提交验证两个生产场景、七设备 10 Hz 连续 600 秒、独立和并发负载、物理响应、历史重算及正常停机逐键对账。采样故障注入以 JetStream 持久化为恢复边界，正常运行跳槽仍判失败。断电时区分未发与回执未知，核查已确认数据重放和控制不重复执行。DCEMS 本地构建可参加真实验收。保留原容量、时间、控制安全及审批要求。正式 INT、D12 清单缺失继续阻断。
+
+AR180 须分别从空卷及已升级卷验证单采集实例、历史任务、整栈重启和回滚。快速覆盖按小于、等于和大于 100 ms 三组及跨轴反例复核；分别报告执行、反馈、归档、物理响应。三协议核对转速和实际写次数。外部指令、内部频率扰动、厂商自动无功分开验收。两组未决责任分别取证。INT、D12 须核验正式签署材料，缺失仍为阻断。
+
+容量验证分别使用独立二进制发生器直投 Kafka 和统一 Collector 全链路。两组均以 30 台设备、每台 500 点、10 Hz、600 秒生成 180000 条，稳态持久化至少 285 条每秒，原排空时限不变。按键回读，比较值、质量、时标、冲突、确认差集及端到端延迟分位数。独占资源执行，不得用分频或缩小点表代替。故障重放证明只影响批准的分发目标。无结算证明保持围栏。
+
+双场景分别核验七设备各 6000 个槽。自动无功必须证明工作模式、样机标志、理论能力、机组分配及并网点反馈的来源。手动控制单列。恒风和同种子湍流分别记录目标、可达区间、约束、执行及末段误差。内部频率扰动测量独立于外部阶跃。空窗口和截断事件不得作为完整评价。
 
 本章是全文的固定排版与表达规范。文档修订、补充和派生版本均应遵守本章，不再根据个人习惯调整字体、字号、行距、图题、表题、公式或代码样式。
 
@@ -493,7 +494,7 @@ Web App 另验独立生产构建、静态资源版本、缓存失效和历史路
 
 逐个完成表4-1独立部署，再执行本章联合环境启动。独立部署、单机联合、双引擎和跨管理机互斥分别留证。
 
-Configuration 由运维独立通过 docker run/compose 启动，检查 SQLite `meta_db_version.version`（以 Configuration 正式设计的 `2.3.0` Schema 与发行 Seed 实测值为准）、DB 完整性和 Common READY。CLI 自身独立容器，可使用 docker run --rm -it 或 docker exec -it；业务由手动 docker run/compose 或 CLI deploy up / deploy up --all 创建。--all 仅包含当前 Compose 的业务服务选择集选中的业务容器，不含 Configuration、CLI、基础设施或已注释的可选服务。共用 wind-hub 镜像的角色固定同一 digest，独立发行的 Web 制品分别锁定摘要，第三方和中间件用各自镜像。
+Configuration 由运维独立通过 docker run/compose 启动，检查 SQLite `meta_db_version.version`（以 Configuration 正式设计的 `现行结构` Schema 与发行 Seed 实测值为准）、DB 完整性和 Common READY。CLI 自身独立容器，可使用 docker run --rm -it 或 docker exec -it；业务由手动 docker run/compose 或 CLI deploy up / deploy up --all 创建。--all 仅包含当前 Compose 的业务服务选择集选中的业务容器，不含 Configuration、CLI、基础设施或已注释的可选服务。共用 wind-hub 镜像的角色固定同一 digest，独立发行的 Web 制品分别锁定摘要，第三方和中间件用各自镜像。
 
 受 Configuration 管理的业务模块经 `SERVICE_ID`、`CONFIGURATION_ENDPOINT` 获取 `GetServiceRuntimeConfig`，同一 SQLite 读事务的当前配置决定 Farm/Service/Task 的期望启用状态和 Broker/设备/点表资源。业务 Service 保留一份有效内存配置。配置变更后 CLI 显式调用目标 `CommonService.ReloadConfig`，返回 APPLIED/UNCHANGED/FAILED/RESTART_REQUIRED；配置摘要相同返回 UNCHANGED。Configuration 仅支持通过授权 Common.ReloadConfig 重载自身 Bootstrap，不因此重载业务 View 或下游业务进程；数据库恢复也不会自动 Reload 其他业务服务。
 
@@ -507,7 +508,7 @@ Configuration 由运维独立通过 docker run/compose 启动，检查 SQLite `m
 
 | 资源 | 真实启动及配置责任 | 独立观测证据 |
 |---|---|---|
-| Configuration | 运维独立容器；正式 SQLite `meta_db_version.version=2.3.0` 且实际 Seed/DB 元数据、完整性、持久卷 UID/GID 与配置身份经验证 | 当前全局 config_hash、Common READY、数据库校验；不兼容 Seed 拒绝并保留证据 |
+| Configuration | 运维独立容器；正式 SQLite `meta_db_version.version=现行结构` 且实际 Seed/DB 元数据、完整性、持久卷 UID/GID 与配置身份经验证 | 当前全局 config_hash、Common READY、数据库校验；不兼容 Seed 拒绝并保留证据 |
 | CLI | 独立 CLI 容器，可交互或单命令 | 命令退出码、配置操作与实际 Docker 状态 |
 | Generator/G1/G2/Collector/Sink/Commander/Storage | 从同一构建 SHA 的 wind-hub 镜像按角色运行 | 进程/Task、gRPC、真实协议及业务健康 |
 | NATS/JetStream、Kafka、Redis、TDengine | 按真实第三方 OCI 镜像分别启动中间件容器，隔离真实卷与网络；不得以内存 Broker、Mock、Lite 替代 | 各容器镜像 ID、健康、Broker/Offset、独立 Redis/TDengine 客户端读回 |
@@ -521,7 +522,7 @@ Configuration 由运维独立通过 docker run/compose 启动，检查 SQLite `m
 
 **跨模块配置一致性验收。** Configuration 在同一 SQLite 读事务中对全部正式业务 View 规范化计算唯一全局 `config_hash`。测试必须验证：不同 Service 在同一配置快照下取得相同 Hash；任意正式业务 View 数据变化导致全局 Hash 正确变化；整库 Restore 后新 Hash 与 View 内容一致；配置加载失败/需重启时模块保留原活动 Hash；显式 Reload 成功后模块上报新 Hash；CLI `config status` 的 SYNCED/OUTDATED/UNKNOWN 判定正确；跨无关业务 View 的变更也按全局 Hash 判定 OUTDATED。仅数据库 Schema 版本 `meta_db_version.version` 承担结构兼容性，禁止使用 `meta_config_revision`、配置 CAS 及模块专属 Hash。配置更新不自动 Reload。需检查旧契约 `config_revision` 字段迁移、Proto 保留字段号与原有业务级 expected_revision 的区分。
 
-Configuration使用独立Bootstrap，SQLite `meta_db_version.version=2.3.0`表示Schema兼容性。全部正式业务View唯一全局`config_hash`；业务Service冷启动或显式Reload获得完整类型化DTO并独立记录最后成功生效Hash。恢复数据库不隐式触发下游Reload。Configuration自身的授权Common.ReloadConfig仅重载自身Bootstrap。
+Configuration使用独立Bootstrap，SQLite `meta_db_version.version=现行结构`表示Schema兼容性。全部正式业务View唯一全局`config_hash`；业务Service冷启动或显式Reload获得完整类型化DTO并独立记录最后成功生效Hash。恢复数据库不隐式触发下游Reload。Configuration自身的授权Common.ReloadConfig仅重载自身Bootstrap。
 
 <p class="table-caption">表 4-3 冻结配置与网络身份</p>
 
@@ -665,7 +666,7 @@ CLI 按正式语法验证指定目标部署（`deploy up <services>`）、`deplo
 | 编号 | 实际协作 | 重点断言、观察点与反例 | 关联用例或接口 |
 |---|---|---|---|
 | INT-01 | G2+DG 模拟 PLC→Collector | Modbus/IEC104/ADS 真采集、身份、质量、时间 | XMOD-TC-001-01 |
-| INT-02 | Collector→NATS/JetStream→Sink | SampleBatch、实时/可靠交付、异常与恢复 | XMOD-TC-001-01 |
+| INT-02 | Collector→NATS/JetStream→Sink | 采集帧、实时/可靠交付、异常与恢复 | XMOD-TC-001-01 |
 | INT-03 | Sink→同一 Modbus G1↔DCEMS | Vendor 实际 Modbus 测量读取和寄存器映射 | XMOD-TC-004-01、E2E-TC-002 组 |
 | INT-04 | Sink→Redis→EM | 真实输入、质量、时标、周期状态 | E2E-TC-006 组 |
 | INT-05 | Sink→Kafka→Storage→TDengine | 记录身份、Offset、持久化和历史查询 | XMOD-TC-003-01 |
@@ -1329,7 +1330,7 @@ DCEMS 许可、网络或第三方实际消费者不可用时，**涉及该真实
 1. **准备**：冻结源码 SHA、镜像 digest、运行配置摘要、PointTable、协议地址/字序/单位、设备身份、DCEMS 合法镜像与许可、源 Golden Data、三个出口的最终读回方式；标明测试分母和不可用项。
 2. **启动**：独立启动 Configuration、全部必需的真实第三方中间件容器及真实 DCEMS Server/依赖容器；CLI 或手动启动 DG、相关 Gateway Task、Collector、Sink、Storage、Commander、EnergyManager、EnergyEvaluator 及正式 Web 服务；等待全部必测控制服务和 Task 的真实健康就绪，不用 sleep 代替 READY。两控制服务可在隔离设备或不同测试阶段分别执行，不能把部署同时存在解释为同设备同时拥有控制权。
 3. **统一激励**：一次改变 DG 模型输入，例如风机风速 10→12 m/s，记录 run_id、每个设备/点的源值、时间和生成序列。禁止三个出口分别注入不同“Golden”消息。
-4. **逐跳采证**：记录源工业协议值、Collector SampleBatch、NATS/JetStream PubAck、Sink Delivery 及各目标内部指标，建立源到末端的可追踪链。
+4. **逐跳采证**：记录源工业协议值、Collector 采集帧、NATS/JetStream PubAck、Sink Delivery 及各目标内部指标，建立源到末端的可追踪链。
 5. **三个末端读回**：用 DCEMS 实际工业采集与 Server/Admin/数据库观察、独立 Redis Client 读回、TDengine 独立 SQL + Storage 正式查询分别校验一致性。Kafka ACK 只是中途证据。
 6. **控制闭环**：分别运行真实 DCEMS Server 工业协议控制闭环及真实 EnergyManager（Redis 实测输入→目标与逐机 P/Q→Commander→G2→DG→再次采集）控制闭环。逐跳记录目标、执行、物理状态、再次反馈。两控制器同设备的冲突场景仅在核实正式授权边界后执行；无并行授权契约时必须隔离运行，验证无权请求拒绝，禁止双主站同时写设备。
 7. **故障/重启**：另在全链持续运行期间执行显式 Reload、容量测量和重启，分别观测三个末端、控制与评价。在整条链仍运行时注入 NATS、Gateway1、DCEMS、Redis、Kafka、Storage、TDengine、Configuration 故障，记录各末端的实际失效与恢复，不把其他出口的成功代替故障出口。
@@ -1349,7 +1350,7 @@ DCEMS 许可、网络或第三方实际消费者不可用时，**涉及该真实
 | 观察处 | 强制证据 |
 |---|---|
 | DG、源工业协议 | 真值记录、模型步与设备点、协议抓包 |
-| Collector/NATS | 正式 SampleBatch 和 JetStream PubAck、质量/时间/设备 |
+| Collector/NATS | 正式 采集帧 和 JetStream PubAck、质量/时间/设备 |
 | Sink | Realtime/Reliable Delivery、ACK/DLQ、失败重试 |
 | Gateway1/DCEMS | 工业读写、实际算法消费、控制生成、请求执行及反馈 |
 | Redis | 独立客户端完整读回 |

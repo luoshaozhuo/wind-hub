@@ -1,6 +1,6 @@
 <h1 class="title">EnergyEvaluator 软件设计</h1>
 
-<p class="subtitle">v1_3 · 20261223</p>
+<p class="subtitle">20261226</p>
 
 <style>
 body {
@@ -256,15 +256,15 @@ pre code {
   - 10.5 验收结果与证据要求
 
 
-> **AR161 冻结修订 · 2026-12-25**　以下约束替代本文件涉及旧采集双通道、逐点 JSON、采样日志及固定镜像版本的条款。其余约束继续有效。跨模块定义以总体架构、Common 接口及 Configuration 任务定义为准。
->
-> 在线及重算按原始分发任务绑定业务映射和时标。缺帧、未采集、异常、过期分别处置。验证断流恢复、窗口前置样本间隔、试算、持久重算、删除和恢复，禁止填造有效样本。
 
-> **AR182 冻结修订 · 2026-12-26**　2.5.0 同主题条款以本段为准。
->
-> 绑定分发来源时核对点集和有效周期。缺少必需输入、时标断流或窗口两端不足须说明原因。保留 TRUNCATED 证据，不以空窗口或补值计为通过。校验重算、删除、恢复及事件边界。
 
 # 1. 软件需求
+
+系统以唯一现行契约交付。文件、接口、服务、变量和自定义载荷使用业务名称。禁止按软件代次选择解码、迁移或启动路径。保留外部标准、依赖约束、配置发布身份、不可变任务历史及审计证据。空卷从原生种子原子初始化。非空库先验证结构、约束、完整性、外键和任务绑定，失败保持原件并拒绝启动。恢复使用同一契约下成组核验的副本。
+
+在线及重算按原始分发任务绑定业务映射和时标。缺帧、未采集、异常、过期分别处置。验证断流恢复、窗口前置样本间隔、试算、持久重算、删除和恢复，禁止填造有效样本。
+
+绑定分发来源时核对点集和有效周期。缺少必需输入、时标断流或窗口两端不足须说明原因。保留 TRUNCATED 证据，不以空窗口或补值计为通过。校验重算、删除、恢复及事件边界。
 
 ## 1.1 原始需求
 
@@ -896,7 +896,7 @@ EE 容器经管理网访问 Configuration、Kafka、可选 EM 和 Storage。对�
 
 ## 7.1 接口分类与责任
 
-入站为 windhub.energy_evaluator.v1.EnergyEvaluatorService 及 CommonService。出站只读 GetServiceRuntimeConfig、独立消费组订阅的 Sink Kafka JSON v3 设备批次（仅 business）、EM Watch 与 Storage.QuerySamples；需要控制归因时还须读取 Storage.QueryControl 与 QueryCoverage，核对实例、序号、覆盖和授权，缺证不得推断执行成功。跟踪评价以 W、watt、kW、kilowatt 标识有功，var、kvar、kilovar 标识无功。在线按同一配置和采样周期内的执行帧关联。启用 EM 时历史归因要求提交、下发、确认反馈按请求、命令和信号唯一匹配，并核对配置版本和覆盖区间；歧义或缺证标记 UNRESOLVED_EXECUTION，不推定试验归属。历史读取错误中止该段，不能清空原结果。每个 Watch 独立建流。energy_manager.device_control 解包 EnergyControlObservation，energy_manager.control_execution 解包 CommandExecutionUpdate。全场统计可选订阅 energy_manager.farm_statistics。
+入站为 windhub.energy_evaluator.v1.EnergyEvaluatorService 及 CommonService。出站只读 GetServiceRuntimeConfig、独立消费组订阅的 Sink Kafka 有序记录 设备批次（仅 business）、EM Watch 与 Storage.QuerySamples；需要控制归因时还须读取 Storage.QueryControl 与 QueryCoverage，核对实例、序号、覆盖和授权，缺证不得推断执行成功。跟踪评价以 W、watt、kW、kilowatt 标识有功，var、kvar、kilovar 标识无功。在线按同一配置和采样周期内的执行帧关联。启用 EM 时历史归因要求提交、下发、确认反馈按请求、命令和信号唯一匹配，并核对配置版本和覆盖区间；歧义或缺证标记 UNRESOLVED_EXECUTION，不推定试验归属。历史读取错误中止该段，不能清空原结果。每个 Watch 独立建流。energy_manager.device_control 解包 EnergyControlObservation，energy_manager.control_execution 解包 CommandExecutionUpdate。全场统计可选订阅 energy_manager.farm_statistics。
 
 ## 7.2 专用接口契约
 
@@ -1212,7 +1212,7 @@ message DeliverySource {
 
 ## 8.1 时间、数据等级与来源
 
-按 Sink 第 8.10.1.6 节消费 Kafka JSON v3，核对设备键、授权范围、任务绑定、business 等级、device_config_id、point_table_id 和单位。以记录的 sample_time 作为该批的采样时间，publish_time 只用于交付分析。消息没有逐点设备源时标或进程实例字段，不能从到达时间或发布时刻构造这些证据。EM 的时标由对应观测独立提供。服务分别保留测量身份与本地已生效规则摘要，不从消息反推全局配置摘要。
+按 Sink 第 8.10.1.6 节消费 Kafka 有序记录，核对设备键、授权范围、任务绑定、business 等级、device_config_id、point_table_id 和单位。以记录的 sample_time 作为该批的采样时间，publish_time 只用于交付分析。消息没有逐点设备源时标或进程实例字段，不能从到达时间或发布时刻构造这些证据。EM 的时标由对应观测独立提供。服务分别保留测量身份与本地已生效规则摘要，不从消息反推全局配置摘要。
 
 按数据源、record_id 和 point_id 去重；已采集点有 sample_id 时另在同一来源、设备和点内核对跨批重复。缺少该标识时不得按相同数值去重。相同点和时刻只有完全相同的有效观测可合并，出现冲突则保留两份来源并将该时刻标为不可判。not_collected 占位点允许空 sample_id，不参与数值计算，不视为新零值。缺口以该点应采周期与最大间隔判定，不因其他点采样而把正常低频点误判为漏采。重复身份内容冲突隔离。按任务、对象及规则版本独立推进事件时间水位。每个必需输入取已见的最大有效采样时刻，取其中最小值再减 late_ms，水位只前进。可选输入及其他任务不参与取最小值。失活超过容差就封存受影响窗口并留下缺证范围；恢复后从连续基线开始。晚于已封存窗口的记录仅供独立补算。墙钟只触发超时检查，不延长观测覆盖。
 

@@ -1,6 +1,6 @@
 <h1 class="title">Configuration Service 软件设计</h1>
 
-<p class="subtitle">v2_22 · 20261218 · Configuration Service 软件设计</p>
+<p class="subtitle">20261226 · Configuration Service 软件设计</p>
 
 <style>
 body {
@@ -330,25 +330,24 @@ pre code {
   - 10.5 验收结果与证据要求
 
 
-> **AR161 冻结修订 · 2026-12-25**　以下约束替代本文件涉及旧采集双通道、逐点 JSON、采样日志及固定镜像版本的条款。其余约束继续有效。跨模块定义以总体架构、Common 接口及 Configuration 任务定义为准。
->
-> 采集任务以 `model_id` 限定组内设备，分发任务以 `collector_task_id` 外键指向唯一来源，校验同场同 Broker。实时点集可取子集，可靠分发覆盖完整可读点表。对已发布的任务增量存储。点序、类型、转换、周期、来源或输出语义变化时新增任务并停用原定义，保留不可变的依赖快照和历史关联。备注和启停不换号。原子切换源及关联分发，禁止原 ID 复用、重叠采集和缺省回退。混合设备组按型号拆分，仅合并语义相同的采集，冲突拒绝并回滚。
 
-> **AR172 冻结修订 · 2026-12-26**　同主题冲突条款以本段为准。
->
-> 默认部署的运行库要求 2.4.0。升级与发布前验证活动任务冻结点序、设备型号、明确来源和全部外键。旧库、旧快照及其历史任务不可覆盖。内部一次调频必须显式配置额定频率、正调频增益、死区和触发回差，非内部一次调频模式不携带专用参数。
 
-> **AR182 冻结修订 · 2026-12-26**　2.5.0 同主题条款以本段为准。
->
-> 2.5.0 以 dev_group_member 记录同场设备成员，候选库按启用任务的风场、组、型号展开。设备在不同组、不同 Collector 重复命中时返回设备与双方任务，拒绝整次发布。停用可重启，退役不可复活。任务绑定点序、周期及分发投影不可原位改写。采集点组固定为全部可读点，分发任务由 collector_task_id 取得来源及原始周期。sampling_multiplier 为正整数，默认 1。旧周期必须整除换算，变化心跳独立保留。拒绝无法等价迁移的配置。旧版字段表仅用于读取旧库。
 
 # 1. 软件需求
 
-**统一接口基线：**公共九项 RPC 和消息语义严格遵循《Common_接口设计_v1_9.md》；专用接口按本设计第 7 章定义，线协议源码唯一归属 `src/contracts/`。公共配置接口仅管理 Configuration 自身 Bootstrap，业务模块运行配置通过专用查询接口获得。
+系统以唯一现行契约交付。文件、接口、服务、变量和自定义载荷使用业务名称。禁止按软件代次选择解码、迁移或启动路径。保留外部标准、依赖约束、配置发布身份、不可变任务历史及审计证据。空卷从原生种子原子初始化。非空库先验证结构、约束、完整性、外键和任务绑定，失败保持原件并拒绝启动。恢复使用同一契约下成组核验的副本。
+
+采集任务以 `model_id` 限定组内设备，分发任务以 `collector_task_id` 外键指向唯一来源，校验同场同 Broker。实时点集可取子集，可靠分发覆盖完整可读点表。对已发布的任务增量存储。点序、类型、转换、周期、来源或输出语义变化时新增任务并停用原定义，保留不可变的依赖快照和历史关联。备注和启停不换号。原子切换源及关联分发，禁止原 ID 复用、重叠采集和缺省回退。混合设备组按型号拆分，仅合并语义相同的采集，冲突拒绝并回滚。
+
+默认部署的运行库要求 现行结构。升级与发布前验证活动任务冻结点序、设备型号、明确来源和全部外键。旧库、旧快照及其历史任务不可覆盖。内部一次调频必须显式配置额定频率、正调频增益、死区和触发回差，非内部一次调频模式不携带专用参数。
+
+以 dev_group_member 记录同场设备成员，候选库按启用任务的风场、组、型号展开。设备在不同组、不同 Collector 重复命中时返回设备与双方任务，拒绝整次发布。停用可重启，退役不可复活。任务绑定点序、周期及分发投影不可原位改写。采集点组固定为全部可读点，分发任务由 collector_task_id 取得来源及原始周期。sampling_multiplier 为正整数，默认 1。旧周期必须整除换算，变化心跳独立保留。拒绝无法等价迁移的配置。旧版字段表仅用于读取旧库。
+
+**统一接口基线：**公共九项 RPC 和消息语义严格遵循《Common_接口设计.md》；专用接口按本设计第 7 章定义，线协议源码唯一归属 `src/contracts/`。公共配置接口仅管理 Configuration 自身 Bootstrap，业务模块运行配置通过专用查询接口获得。
 
 ## 1.1 原始需求
 
-Configuration Service 是结构化 SQLite 配置数据的唯一持久权威，**独立于 CLI 启动、停止和重启**。自身以独立 YAML 引导：检查 SQLite 文件及 `meta_db_version` 的唯一版本记录 `2.3.0`，完成完整性校验、必要的初始建库与自身参数同步，进入 READY 后服务其他模块。其生命周期不得受 CLI 控制。CLI 仅以 gRPC 访问已运行的 Configuration。
+Configuration Service 是结构化 SQLite 配置数据的唯一持久权威，**独立于 CLI 启动、停止和重启**。自身以独立 YAML 引导：检查 SQLite 文件及 `meta_db_version` 的唯一版本记录 `现行结构`，完成完整性校验、必要的初始建库与自身参数同步，进入 READY 后服务其他模块。其生命周期不得受 CLI 控制。CLI 仅以 gRPC 访问已运行的 Configuration。
 
 <p class="table-caption">表 1-1 原始需求索引</p>
 
@@ -359,7 +358,7 @@ Configuration Service 是结构化 SQLite 配置数据的唯一持久权威，**
 | UR-03 | SQLite 表 CRUD | 受约束的资源操作、写事务串行、幂等标识 | 原子更新源表、FK 与跨 Farm 校验、配置数据提交结果；不修改 View |
 | UR-04 | SQLite 数据库管理 | 启动、版本校验、完整性检查、备份文件导出、恢复文件导入 | 当前数据库可用性；一致性备份；恢复成功或原库继续有效 |
 
-本服务不提供配置历史版本查询、文件发布、Candidate、Deployment、Bundle、激活/回滚、自动广播、自动对账或应用层配置查询缓存。Common.ReloadConfig 仅负责本服务自身 Bootstrap，不触发业务数据库修改或下游服务 Reload。保留数据库结构版本 `2.3.0`、全局业务 View 摘要 `config_hash`、协议等独立业务语义版本（不含已废止的 pt_table.version）。
+本服务不提供配置历史版本查询、文件发布、Candidate、Deployment、Bundle、激活/回滚、自动广播、自动对账或应用层配置查询缓存。Common.ReloadConfig 仅负责本服务自身 Bootstrap，不触发业务数据库修改或下游服务 Reload。保留数据库结构版本 `现行结构`、全局业务 View 摘要 `config_hash`、协议等独立业务语义版本（不含已废止的 pt_table.version）。
 
 ### 1.1.1 UR-01 公共服务与健康管理
 
@@ -553,7 +552,7 @@ flowchart TD
 
 #### 1.1.4.5 可配置参数
 
-数据库路径来自 Configuration 独立引导，meta_db_version.version 为当前唯一 2.3.0；导入文件大小、SHA-256 是单次请求校验信息，不建立定时备份或恢复参数。
+数据库路径来自 Configuration 独立引导，meta_db_version.version 为当前唯一 现行结构；导入文件大小、SHA-256 是单次请求校验信息，不建立定时备份或恢复参数。
 
 #### 1.1.4.6 异常及处理
 
@@ -568,12 +567,12 @@ flowchart TD
 
 **全部 UR 共同适用的约束与安全规则**
 
-1. **启动**：数据库不存在时创建当前 Schema，版本表写入恰好一行 `2.3.0`；已有库必须严格检查版本、表和外键、基本完整性；不支持版本、缺失版本、多行版本、损坏数据库不得 READY。Configuration 自身配置文件与数据库的 `serv_configuration` 同步采用事务。
+1. **启动**：数据库不存在时创建当前 Schema，版本表写入恰好一行 `现行结构`；已有库必须严格检查版本、表和外键、基本完整性；不支持版本、缺失版本、多行版本、损坏数据库不得 READY。Configuration 自身配置文件与数据库的 `serv_configuration` 同步采用事务。
 2. **查询**：源表只读 View 由 Configuration 内部访问。Service 主 View 一行对应一个 Service；Task、设备、点表等一对多关系在明细 View 查询后组装。单次响应所有数据来自同一个 SQLite 读事务，无部分成功。
 3. **维护**：CRUD 只能操作白名单中的实体及字段；禁止暴露任意 SQL 和直接修改 View。跨 Farm 引用、Task 执行 Service 和设备、Gateway 控制目标必须同 Farm；数据冲突整笔事务拒绝。写入成功后当前正式业务 View 内容决定新的全局 Hash，不接受配置修订号 CAS。
 4. **启停**：`dev_farm.enabled`、单 Farm `serv_*.enabled`、`task_*.enabled` 均为持久期望状态，不代表运行成功。Service 生效许可为 Farm 与 Service；Task 再与 Task enabled 合取。Storage 跨 Farm 关联只约束新增生产数据；不可中断旧可靠消息确认或删除历史数据。
 5. **备份**：通过 SQLite Backup API 获取写入时刻一致的独立数据库文件；导出文件及大小与 SHA-256，不维护备份任务状态仓库。不得在 WAL 模式下仅用文件裸复制代替一致性备份。
-6. **恢复**：上传 SQLite 文件，先在隔离路径校验结构、`2.3.0`、`integrity_check`、`foreign_key_check` 与所需实体；暂停读写，安全替换并重新打开连接；失败保留或恢复原库，不留下半替换状态。**不通知任何业务 Service，不执行 Reload**。
+6. **恢复**：上传 SQLite 文件，先在隔离路径校验结构、`现行结构`、`integrity_check`、`foreign_key_check` 与所需实体；暂停读写，安全替换并重新打开连接；失败保留或恢复原库，不留下半替换状态。**不通知任何业务 Service，不执行 Reload**。
 7. **缓存**：Configuration 不建立应用层配置查询缓存。SQLite 页缓存由引擎自行管理，不提供额外 Reload。运行中的其他业务 Service 仍保留自己已生效的内存配置，只有 CLI 或授权 Web Server 显式调用它们的 Reload 才更新。
 8. **权限与资源**：GetServiceRuntimeConfig、GetDatabaseInfo、CheckDatabase 供业务运行配置/健康查询；GetViewSchema、GetSourceResource、ListSourceResources、GetResource、ListResources、UpdateResources、ExportDatabase、RestoreDatabase 均为管理接口，必须携带独立 Configuration 管理员 Bearer Token（环境变量 `WIND_HUB_CONFIGURATION_ADMIN_TOKEN`，不少于 32 个可打印 ASCII 字符）。服务启动时缺失或无效则拒绝启动；缺失、重复或错误 Authorization 返回 UNAUTHENTICATED，不执行读写、导出或恢复。仅 CLI 和授权 Web Server 管理适配器持有管理凭据，业务服务不得持有。管理 gRPC 只在可信受控 Bridge 网络暴露，不映射公网；RPC 大小、并发、分页、超时与文件校验仍保持显式边界。
 
@@ -1051,7 +1050,7 @@ stateDiagram-v2
 | 状态 | 进入条件 | 对外状态与业务准入 | 离开条件 |
 |---|---|---|---|
 | STARTING | 读取独立 YAML、初始化与检验数据库、注册 gRPC | 非 READY；不接受有效业务配置查询 | 全部有效进 READY；不可恢复失败进 FAILED |
-| READY | Bootstrap、当前 Schema 2.3.0、SQLite 完整性及 gRPC 可用 | READY；允许授权查询与管理操作 | Restore 进 RESTORING；退出进 STOPPING |
+| READY | Bootstrap、当前 Schema 现行结构、SQLite 完整性及 gRPC 可用 | READY；允许授权查询与管理操作 | Restore 进 RESTORING；退出进 STOPPING |
 | RESTORING | 合法备份文件通过隔离预校验，准备排空在途访问 | 非 READY；拒绝新配置访问，停止新写入 | 新库生效或原库恢复有效则 READY；均失效则 FAILED |
 | FAILED | 启动或恢复出现无法继续安全运行的错误 | 非 READY；不提供业务配置；保留故障信息 | 清理后退出，修复需外部重新启动 |
 | STOPPING | SIGTERM/SIGINT 或受控退出、故障清理 | 非 READY；拒绝新请求并排空在途工作 | 连接关闭并释放资源至 STOPPED |
@@ -1072,7 +1071,7 @@ flowchart TD
     B --> C{"hostname 为 configuration 且引导与身份合法？"}
     C -->|否| F["FAILED：记录原因并清理退出"]
     C -->|是| D["打开 SQLite；不存在时建立当前 Schema"]
-    D --> E{"结构版本恰一行 2.3.0、完整性与 FK 校验通过？"}
+    D --> E{"结构版本恰一行 现行结构、完整性与 FK 校验通过？"}
     E -->|否| F
     E -->|是| G["同步自身 serv_configuration 配置的受控事务"]
     G --> H{"同步提交成功？"}
@@ -1320,7 +1319,7 @@ flowchart TD
 
 Configuration 是独立 Docker/Compose Project 的服务，**不由 CLI 批量部署、停止或重建**。其自身 Bootstrap 的显式 `CommonService.ReloadConfig` 仅由具备授权的管理客户端按统一 RPC 调用，并不替代独立进程生命周期管理。使用与其他 wind-hub 模块同一 OCI 镜像，但启动入口 `serve configuration`，仅挂载自身独立 YAML 和 SQLite 单写者持久卷，不挂载业务配置快照。gRPC 管理接口经 windhub bridge 的服务 DNS 地址暴露给 CLI 和业务容器；不要求 NATS、Kafka、Redis、TDengine READY。
 
-运维负责共享 bridge 网络与必要卷准备、单独的配置服务 Compose `up -d`，确认 SQLite `meta_db_version.version=2.3.0` 且 Common READY；然后才允许其他业务容器冷启动。CLI `deploy up --all` 永远不包含 Configuration，业务部署 `down` 不能删除其容器/卷。Configuration 与 CLI 独立 YAML 是全系统仅有的独立模块引导文件，业务服务只有 SERVICE_ID/CONFIGURATION_ENDPOINT。
+运维负责共享 bridge 网络与必要卷准备、单独的配置服务 Compose `up -d`，确认 SQLite `meta_db_version.version=现行结构` 且 Common READY；然后才允许其他业务容器冷启动。CLI `deploy up --all` 永远不包含 Configuration，业务部署 `down` 不能删除其容器/卷。Configuration 与 CLI 独立 YAML 是全系统仅有的独立模块引导文件，业务服务只有 SERVICE_ID/CONFIGURATION_ENDPOINT。
 
 ## 6.1 部署拓扑及网络依赖
 
@@ -1334,14 +1333,14 @@ Configuration 的服务身份名称固定为 `configuration`，以共享 windhub
 
 # 7. 对外接口与通信契约
 
-**公共接口约束：**九项 Common RPC 及消息契约以《Common_接口设计_v1_9.md》为唯一依据。`GetConfig` 返回本模块实际生效的 Bootstrap 配置、Hash 和加载时刻；`ReloadConfig` 显式安全应用 Bootstrap 变更。业务数据 View 不属于 Common.GetConfig 的 Bootstrap 载荷。接口实现必须由真实 Protobuf Descriptor、服务端注册和独立验收核对。
+**公共接口约束：**九项 Common RPC 及消息契约以《Common_接口设计.md》为唯一依据。`GetConfig` 返回本模块实际生效的 Bootstrap 配置、Hash 和加载时刻；`ReloadConfig` 显式安全应用 Bootstrap 变更。业务数据 View 不属于 Common.GetConfig 的 Bootstrap 载荷。接口实现必须由真实 Protobuf Descriptor、服务端注册和独立验收核对。
 
 
 ## 7.1 接口分类与责任
 
 评价任务配置只定义已发布规则、对象范围、信号、分发与在线启动意图。历史操作引用已生效任务，运行队列、删除范围和试算结果均不进入配置库。
 
-公共接口以冻结的《Common_接口设计_v1_9.md》为唯一规范，旧版接口定义不得覆盖已冻结 Common 及当前正式模块契约。本模块专用接口由本章定义，不在此重新复制公共消息字段或枚举。
+公共接口以冻结的《Common_接口设计.md》为唯一规范，旧版接口定义不得覆盖已冻结 Common 及当前正式模块契约。本模块专用接口由本章定义，不在此重新复制公共消息字段或枚举。
 
 <p class="table-caption">表 7-1 公共接口的实际实现与归属（Common RPC、Configuration 的职责与适用性）</p>
 
@@ -1998,7 +1997,7 @@ Configuration 的 `UpdateResources` 仍可供正式受控资源管理客户端�
 
 ### 7.2.4 数据库检查、备份及恢复
 
-`GetDatabaseInfo` 返回数据库当前结构版本 `2.3.0` 与检查状态；`CheckDatabase` 检查结构、完整性与外键；`ExportDatabase` 通过 SQLite Backup API 获取一致性单文件导出；`RestoreDatabase` 接收经大小/哈希验证的 SQLite 文件，在隔离位置验证版本、完整性、外键、必需实体，再安全停止当前 DB 访问、替换并重开连接。失败必须保留或恢复原库。恢复**不**调用或隐式调度任何业务 Service Reload，不提供数据库级 Reload 或历史数据库版本列表；自身 Bootstrap 仅由独立 Common.ReloadConfig 处理。
+`GetDatabaseInfo` 返回数据库当前结构版本 `现行结构` 与检查状态；`CheckDatabase` 检查结构、完整性与外键；`ExportDatabase` 通过 SQLite Backup API 获取一致性单文件导出；`RestoreDatabase` 接收经大小/哈希验证的 SQLite 文件，在隔离位置验证版本、完整性、外键、必需实体，再安全停止当前 DB 访问、替换并重开连接。失败必须保留或恢复原库。恢复**不**调用或隐式调度任何业务 Service Reload，不提供数据库级 Reload 或历史数据库版本列表；自身 Bootstrap 仅由独立 Common.ReloadConfig 处理。
 
 正式 Proto 的字段、错误码、Streaming 文件分片、并发和大小上限以 Common v1_9 与模块第 7 章接口设计为准；正式实现必须满足此设计，实际能力以独立验收核验。
 
@@ -2288,23 +2287,23 @@ Configuration 的 `UpdateResources` 仍可供正式受控资源管理客户端�
 | `DataGeneratorRuntimeConfig.devices` (5) | `repeated RuntimeDevice` | — | 允许空集合仅在该业务对象可为空时；元素按定义顺序/唯一键验证，不能以丢项代替错误 | 子项非法拒绝完整配置闭包或当前受控请求 |
 | `DataGeneratorRuntimeConfig.point_tables` (6) | `repeated RuntimePointTable` | — | 允许空集合仅在该业务对象可为空时；元素按定义顺序/唯一键验证，不能以丢项代替错误 | 子项非法拒绝完整配置闭包或当前受控请求 |
 | `DataGeneratorRuntimeConfig.gateway_tasks` (7) | `repeated RuntimeGatewayTask` | — | 允许空集合仅在该业务对象可为空时；元素按定义顺序/唯一键验证，不能以丢项代替错误 | 子项非法拒绝完整配置闭包或当前受控请求 |
-| `DatabaseInfo.schema_version` (1) | `string` | — | 实际 SQLite 结构版本，设计目标 2.3.0；仅用于兼容性，不是配置变更标识 | 不兼容版本拒绝备份恢复或服务启动 |
+| `DatabaseInfo.schema_version` (1) | `string` | — | 实际 SQLite 结构版本，设计目标 现行结构；仅用于兼容性，不是配置变更标识 | 不兼容版本拒绝备份恢复或服务启动 |
 | `DatabaseInfo.database_size_bytes` (3) | `uint64` | B | 非负字节数；恢复总大小与真实接收长度精确一致，服从服务器上限 | 长度错配/过大拒绝替换原库 |
 | `DatabaseInfo.ready` (4) | `bool` | — | true/false；proto3 不区分未设置与 false，必需性由所在对象约束判定 | 不可把 false 解释为字段缺失或成功执行 |
 | `DatabaseInfo.config_hash` (5) | `string` | — | SHA-256 摘要：64 位小写十六进制；对应同一快照/完整文件内容 | 摘要计算/校验失败不得视为成功或改变已生效配置 |
 | `DatabaseCheckResult.integrity_ok` (1) | `bool` | — | 依据实际 SQLite 完整性、外键和 Schema 全项检查结果，不以请求成功代替检查通过 | 任一失败返回对应 false 和 errors，禁止假 PASS |
 | `DatabaseCheckResult.foreign_keys_ok` (2) | `bool` | — | 依据实际 SQLite 完整性、外键和 Schema 全项检查结果，不以请求成功代替检查通过 | 任一失败返回对应 false 和 errors，禁止假 PASS |
 | `DatabaseCheckResult.schema_complete` (3) | `bool` | — | 依据实际 SQLite 完整性、外键和 Schema 全项检查结果，不以请求成功代替检查通过 | 任一失败返回对应 false 和 errors，禁止假 PASS |
-| `DatabaseCheckResult.schema_version` (4) | `string` | — | 实际 SQLite 结构版本，设计目标 2.3.0；仅用于兼容性，不是配置变更标识 | 不兼容版本拒绝备份恢复或服务启动 |
+| `DatabaseCheckResult.schema_version` (4) | `string` | — | 实际 SQLite 结构版本，设计目标 现行结构；仅用于兼容性，不是配置变更标识 | 不兼容版本拒绝备份恢复或服务启动 |
 | `DatabaseCheckResult.errors` (5) | `repeated string` | — | 允许空集合仅在该业务对象可为空时；元素按定义顺序/唯一键验证，不能以丢项代替错误 | 子项非法拒绝完整配置闭包或当前受控请求 |
 | `DatabaseFileHeader.total_size_bytes` (1) | `uint64` | B | 非负字节数；恢复总大小与真实接收长度精确一致，服从服务器上限 | 长度错配/过大拒绝替换原库 |
 | `DatabaseFileHeader.sha256_hex` (2) | `string` | — | SHA-256 摘要：64 位小写十六进制；对应同一快照/完整文件内容 | 摘要计算/校验失败不得视为成功或改变已生效配置 |
-| `DatabaseFileHeader.schema_version` (3) | `string` | — | 实际 SQLite 结构版本，设计目标 2.3.0；仅用于兼容性，不是配置变更标识 | 不兼容版本拒绝备份恢复或服务启动 |
+| `DatabaseFileHeader.schema_version` (3) | `string` | — | 实际 SQLite 结构版本，设计目标 现行结构；仅用于兼容性，不是配置变更标识 | 不兼容版本拒绝备份恢复或服务启动 |
 | `DatabaseChunk.header` (1) | `DatabaseFileHeader` | — | 类型化消息；需要满足引用闭包、字段规则及同一快照一致性 | 缺失必需消息或非法嵌套值拒绝，禁止返回半份配置 |
 | `DatabaseChunk.data` (2) | `bytes` | B | 连续二进制分片，必须属于本次备份/恢复文件，大小受限 | 分片丢失、中断、越限则恢复失败且保留原库 |
 | `DatabaseChunk.conditional_header` (3) | `ConditionalRestoreHeader` | — | 条件恢复首帧携带文件头和预期配置摘要，与普通首帧互斥。提交前在写入互斥区内核对当前摘要，失配时禁止替换；后续只允许数据帧。导出使用普通文件头。 |
 | `DatabaseRestoreResult.restored` (1) | `bool` | — | 仅当完整 SQLite 备份校验、替换、重开及完整性核验成功才为 true | 中途任何失败必须报告 false/异常并保留或恢复原库 |
-| `DatabaseRestoreResult.schema_version` (2) | `string` | — | 实际 SQLite 结构版本，设计目标 2.3.0；仅用于兼容性，不是配置变更标识 | 不兼容版本拒绝备份恢复或服务启动 |
+| `DatabaseRestoreResult.schema_version` (2) | `string` | — | 实际 SQLite 结构版本，设计目标 现行结构；仅用于兼容性，不是配置变更标识 | 不兼容版本拒绝备份恢复或服务启动 |
 | `DatabaseRestoreResult.message` (3) | `string` | — | UTF-8 字符串；关键标识和筛选字段按白名单及归属验证；空串含义由业务上下文决定 | 非法标识/字段拒绝，禁止转化为任意 SQL |
 | `ConfigurationBootstrapConfig.service_id` (1) | `string` | — | 非空，必须引用已配置的当前 Service 身份且归属已校验 Farm | 不存在 NOT_FOUND；不可跨 Farm 返回其他 Service 数据 |
 | `ConfigurationBootstrapConfig.hostname` (2) | `string` | — | 必须精确为 `configuration`；是客户端访问的服务名称，不是 IP，也不等同监听地址 | 不符合固定名称时拒绝引导及 Reload，不得进入 READY |
@@ -2330,7 +2329,7 @@ Configuration 的 `UpdateResources` 仍可供正式受控资源管理客户端�
 
 ## 7.3 公共接口实现和错误映射
 
-Configuration 实现《Common_接口设计_v1_9.md》规定的九项公共 RPC，不在本设计中重定义共享 Proto 字段号。以下定义本服务**实际字段来源、取值与失败口径**，不把 SQLite 业务配置与本进程 Bootstrap 混为一谈；所有管理权限与 Bearer 访问控制均按 Common 及本模块安全需求验证。
+Configuration 实现《Common_接口设计.md》规定的九项公共 RPC，不在本设计中重定义共享 Proto 字段号。以下定义本服务**实际字段来源、取值与失败口径**，不把 SQLite 业务配置与本进程 Bootstrap 混为一谈；所有管理权限与 Bearer 访问控制均按 Common 及本模块安全需求验证。
 
 <p class="table-caption">表 7-8 Configuration 公共 RPC 实现数据来源与错误映射</p>
 
@@ -2390,7 +2389,7 @@ sequenceDiagram
 
 **普通自动控制反馈。** 复用 DomainPolicy 的只读 binding，consumer 为对应 Commander，purpose 为 command_feedback，resource_id 指向同场站的业务级实时 Redis，inputs 枚举获准的直接遥测信号。各 signal 的 role 为 `feedback:<命令点名>`，绑定同设备、同业务单位的独立回读点，max_skew_ms 同时限定读数新鲜度与发送后的反馈观察期。映射必须唯一且在有效期内，校核点表身份及审核摘要。只读绑定不授予控制权限。
 
-**数据库模型约束：**正式 Schema 版本为 `2.3.0`，包含 55 张业务源表、28 个只读 View 及对应 Trigger。`meta_db_version.version` 仅标识 Schema 兼容性；没有 `meta_config_revision` 或独立业务配置版本表。所有源表、外键、索引、Trigger、View 与标准 Seed 均须遵守本章定义，实际部署数据库必须通过 Schema 与内容完整性校验，不接受版本不兼容的 Seed。
+**数据库模型约束：**正式 Schema 版本为 `现行结构`，包含 55 张业务源表、28 个只读 View 及对应 Trigger。`meta_db_version.version` 仅标识 Schema 兼容性；没有 `meta_config_revision` 或独立业务配置版本表。所有源表、外键、索引、Trigger、View 与标准 Seed 均须遵守本章定义，实际部署数据库必须通过 Schema 与内容完整性校验，不接受版本不兼容的 Seed。
 
 ### 8.1.1 模型范围与单一权威
 
@@ -2408,7 +2407,7 @@ ID 是引用身份而非配置版本：`dev_farm` 使用可辨认的场站标识
 
 新的配置对象 ID 不追加 `_v1.0.0`、`-v2` 等配置版本尾缀。此约束不删除真正必要的 `meta_db_version.version`、协议标准版本或仿真工况自己的语义版本字段；`pt_table.version` 已废止且不可恢复。已发布 ID 的变更涉及完整引用闭包，应通过受控事务更新全部关联对象，不能在执行中的系统上直接改名。
 
-数据库结构版本只有一条 `meta_db_version.version='2.3.0'`，启动、备份恢复时检查；不存在配置修订表，业务配置内容的全局 Hash 由正式 View 规范化计算。PointTable 数据与单位映射是业务对象，不能用通用配置版本仓库管理。业务 Service 不访问 SQLite 或 View；由 Configuration 在一个读事务内组装 `GetServiceRuntimeConfig`。
+数据库结构版本只有一条 `meta_db_version.version='现行结构'`，启动、备份恢复时检查；不存在配置修订表，业务配置内容的全局 Hash 由正式 View 规范化计算。PointTable 数据与单位映射是业务对象，不能用通用配置版本仓库管理。业务 Service 不访问 SQLite 或 View；由 Configuration 在一个读事务内组装 `GetServiceRuntimeConfig`。
 
 ### 8.1.2 总体 ER 图
 
@@ -2581,7 +2580,7 @@ erDiagram
 ```
 <p class="figure-caption">图 8-8 设备协议扩展、Sink 出口及 Broker 关系</p>
 
-**部署资源扩展。** 以 `deploy/windhub_configuration.sqlite3` 为发布源。沿用 Schema 2.3.0 的服务接口、官方视图及 RPC 枚举，扩展表随完整工作库备份、恢复。扩展结构必备，允许无部署记录。缺表、悬空关联或绑定端点不一致时拒绝使用该扩展库。
+**部署资源扩展。** 以 `deploy/windhub_configuration.sqlite3` 为发布源。沿用 Schema 现行结构 的服务接口、官方视图及 RPC 枚举，扩展表随完整工作库备份、恢复。扩展结构必备，允许无部署记录。缺表、悬空关联或绑定端点不一致时拒绝使用该扩展库。
 
 ```mermaid
 %%{init: {"er": {"useMaxWidth": true}}}%%
@@ -2638,7 +2637,7 @@ erDiagram
 
 ### 8.1.7 serv_：服务与多 Farm
 
-`serv_configuration` 的配置从 `deploy/configuration.yaml` 引导并同步；每次引导、同步、受控恢复与服务有效性验证必须核验该表的 `hostname='configuration'`，不合规时拒绝对应操作。该约束由服务身份与 Bootstrap 语义校验执行，保留既有 SQLite Schema `2.3.0` 的通用字符串 CHECK，不通过改变现有 DDL 暗中变更 Schema 版本。Configuration 自身独立容器，其他 `serv_*` 通过 `configuration_id` 关联；CLI 不在 DB 中有 `serv_cli`。除 Storage 外各业务 Service 具有 `farm_id`，Storage 通过联合主键 `(storage_id,farm_id)` 的 `serv_storage_farm` 关联多个 Farm，不为 Storage 伪造 `task_storage`。各 Service 的 `hostname` 仅供 Docker bridge DNS/服务发现，设备实例为 IP/port。
+`serv_configuration` 的配置从 `deploy/configuration.yaml` 引导并同步；每次引导、同步、受控恢复与服务有效性验证必须核验该表的 `hostname='configuration'`，不合规时拒绝对应操作。该约束由服务身份与 Bootstrap 语义校验执行，保留既有 SQLite Schema `现行结构` 的通用字符串 CHECK，不通过改变现有 DDL 暗中变更 Schema 版本。Configuration 自身独立容器，其他 `serv_*` 通过 `configuration_id` 关联；CLI 不在 DB 中有 `serv_cli`。除 Storage 外各业务 Service 具有 `farm_id`，Storage 通过联合主键 `(storage_id,farm_id)` 的 `serv_storage_farm` 关联多个 Farm，不为 Storage 伪造 `task_storage`。各 Service 的 `hostname` 仅供 Docker bridge DNS/服务发现，设备实例为 IP/port。
 
 **Service/Task/View 统一建模规则：**每种受管业务 Service 使用一张 `serv_*` 主配置表及一个一行对应一个 Service 的主 View；只有存在独立业务关系时才建立 `task_*` 或 `serv_*` 明细表及相应的正式只读 View，不按模块强制相同表数。单 Farm 业务 Service 主 View 统一投影 `farm_name`、`farm_enabled` 和 `effective_enabled=(service.enabled AND farm.enabled)`，该值只代表配置许可，不代表进程 READY 或控制执行成功。`serv_configuration` 使用独立引导，无 Farm；`serv_storage` 的多 Farm 许可由 `serv_storage_farm_view.accept_new_data` 表达；EnergyManager 的模式、策略、设备、测点绑定为受控配置明细，不另设虚假的 `task_energy_manager`。所有正式 View 在同一 SQLite 只读事务参与全局 `config_hash` 计算；运行配置的主表/明细表读取、引用闭合校验和类型化 DTO 装配在同一事务完成，禁止模块直读源表或按数据库文件版本推断配置变化。
 
@@ -2672,7 +2671,7 @@ erDiagram
 
 | 类型 | 必须检查 | 事实/缺口 |
 |---|---|---|
-| Schema 版本 | `meta_db_version` 恰好一行且值 2.3.0 | 启动/Restore 由 Configuration 检验；仅存 version 列，必须在启动和恢复时检查其唯一行约束 |
+| Schema 版本 | `meta_db_version` 恰好一行且值 现行结构 | 启动/Restore 由 Configuration 检验；仅存 version 列，必须在启动和恢复时检查其唯一行约束 |
 | 全局业务 View 哈希 | 全部正式业务 View 的确定性快照 | Configuration 统一计算，不保存为独立版本表 |
 | 主键/外键 | 55 表 PK/FK、联合引用、ON DELETE 限制 | `PRAGMA foreign_keys=ON` 每连接启用，`foreign_key_check` 必须空 |
 | enabled | Farm/Service/Task/资源启用值只能 0/1 | 有效启动与业务状态分离；禁用保留可靠处理与历史数据 |
@@ -2956,7 +2955,7 @@ FOREIGN KEY(sink_id) REFERENCES inst_sink(id) ON DELETE RESTRICT);
 |---|---|---|---|
 
 | `meta_datatype` | `dtype` | — | 元数据、类型、单位及数据库修订 |
-| `meta_db_version` | `version` | — | 唯一结构版本记录；固定 2.3.0 |
+| `meta_db_version` | `version` | — | 唯一结构版本记录；固定 现行结构 |
 | `meta_iec104_cot` | `code` | — | 元数据、类型、单位及数据库修订 |
 | `meta_iec104_type` | `name` | — | 元数据、类型、单位及数据库修订 |
 | `meta_protocol` | `protocol` | — | 元数据、类型、单位及数据库修订 |
@@ -3058,7 +3057,7 @@ description TEXT NOT NULL) STRICT;
 
 -- meta_db_version
 CREATE TABLE "meta_db_version" (
-            version TEXT PRIMARY KEY NOT NULL CHECK(version='2.3.0')) STRICT;
+            version TEXT PRIMARY KEY NOT NULL CHECK(version='现行结构')) STRICT;
 
 -- meta_iec104_cot
 CREATE TABLE "meta_iec104_cot"(code INTEGER PRIMARY KEY NOT NULL,
@@ -4258,7 +4257,7 @@ CREATE TABLE "task_gateway" (
 
 #### 8.1.16.2 评价服务与主动试验配置
 
-**结构与迁移。** 正式业务模型包括前述 49 张基础源表、以下 5 张源表和一张领域策略表。单独列出的部署资源扩展不在该计数内。2.1.0 的既有库仅可在隔离副本上离线升级。先备份、验证结构及外键，按目标 DDL 新建含视图和触发器的空库，缺少的部署扩展建空结构，复制除版本表以外的既有源记录，版本表写入唯一 2.3.0 行，再校核全部对象、业务摘要、还原测试及原记录主键集合。失败回滚并保留原件。禁止启动时改写旧库或仅更改版本号。发布必须同步发行 Seed、描述符和所有消费者。
+**结构与迁移。** 正式业务模型包括前述 49 张基础源表、以下 5 张源表和一张领域策略表。单独列出的部署资源扩展不在该计数内。2.1.0 的既有库仅可在隔离副本上离线升级。先备份、验证结构及外键，按目标 DDL 新建含视图和触发器的空库，缺少的部署扩展建空结构，复制除版本表以外的既有源记录，版本表写入唯一 现行结构 行，再校核全部对象、业务摘要、还原测试及原记录主键集合。失败回滚并保留原件。禁止启动时改写旧库或仅更改版本号。发布必须同步发行 Seed、描述符和所有消费者。
 
 ```sql
 CREATE TABLE serv_energy_evaluator (
@@ -4955,7 +4954,7 @@ Bootstrap 的 `hostname` 固定值属于全系统寻址不变量；SQLite 底层
 | 下游 Service 的 Common.ReloadConfig | 不改变 | 安全应用成功后才更新其生效 Hash | 不改变 |
 | 本服务的 Common.ReloadConfig | 不改变 | 不影响其他 Service | 仅安全切换自己的 Bootstrap |
 
-数据库 Schema 版本 `2.3.0` 不充当业务配置修订标记；不提供 Candidate、自动广播或应用层配置历史仓库。
+数据库 Schema 版本 `现行结构` 不充当业务配置修订标记；不提供 Candidate、自动广播或应用层配置历史仓库。
 
 ## 9.3 配置模型与完整性
 
@@ -4967,7 +4966,7 @@ Bootstrap 的 `hostname` 固定值属于全系统寻址不变量；SQLite 底层
 
 # 10. 测试与验收
 
-遵守冻结《软件设计模板_v1_19.md》UR–UC–TC 多对多追溯要求，测试设计与实际执行结论分离。
+遵守冻结《软件设计模板.md》UR–UC–TC 多对多追溯要求，测试设计与实际执行结论分离。
 
 ## 10.1 测试范围与环境
 
@@ -4988,7 +4987,7 @@ Bootstrap 的 `hostname` 固定值属于全系统寻址不变量；SQLite 底层
 | 字段 | 必需测试和可观察判据 |
 |---|---|
 | 测试用例及关联 | CFG-TC-01；CFG-UC-01、CFG-UC-02；UR-01、UR-04 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Configuration RPC、SQLite 正式 View/Seed；适用时与真实业务 Service 跨模块测试 
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Configuration RPC、SQLite 正式 View/Seed；适用时与真实业务 Service 跨模块测试
 | 前置条件 | 隔离的数据库及业务 View、已确定权限和 Schema 标识；记录测试开始时全局 `config_hash` |
 | 工况与输入 | 正常、边界：合法 Seed/单行 Schema 版本；损坏库、版本不兼容、缺令牌、Bootstrap Reload、停止与重启；固定 hostname、错误 hostname、DNS 失效/恢复、服务重建后 IP 变化；全部异常 CFG-UR01-E01～E04，按第 1、2 章的需求及场景触发；移除异常后恢复完整用例 |
 | 执行步骤 | 1）记录原库和进程资源；2）分别启动合法、损坏与不兼容库；3）调用 Common 健康和配置 RPC；4）注入授权失败及 Bootstrap Reload；5）修复依赖、重新启动并核对连接与 Hash。 |
@@ -5003,7 +5002,7 @@ Bootstrap 的 `hostname` 固定值属于全系统寻址不变量；SQLite 底层
 | 字段 | 必需测试和可观察判据 |
 |---|---|
 | 测试用例及关联 | CFG-TC-02；CFG-UC-01、CFG-UC-02、CFG-UC-03；UR-01～UR-03 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Configuration RPC、SQLite 正式 View/Seed；适用时与真实业务 Service 跨模块测试 
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Configuration RPC、SQLite 正式 View/Seed；适用时与真实业务 Service 跨模块测试
 | 前置条件 | 隔离的数据库及业务 View、已确定权限和 Schema 标识；记录测试开始时全局 `config_hash` |
 | 工况与输入 | 正常、边界：完整 RuntimeConfig DTO/全局 View Hash；EnergyManager 能力矩形/圆域、风机曲线、光伏模型、P/Q 指令语义、点映射、PFR 偏置/变化限速、LP/QP 目标与权重；非法模型参数、旧字段 BLOB、未知 Service、跨 Farm/悬空引用、View Schema、并发修改；全部异常 CFG-UR02-E01、CFG-UR02-E02、CFG-UR02-E03、CFG-UR02-E04，按第 1、2 章的需求及场景触发；移除异常后恢复完整用例 |
 | 执行步骤 | 1）在同一事务查询正式 View 与 Service DTO；2）独立计算全局 Hash；3）注入跨 Farm、悬空引用和非法 View；4）并发修改数据库再查询；5）恢复有效数据并比较返回闭包。 |
@@ -5018,7 +5017,7 @@ Bootstrap 的 `hostname` 固定值属于全系统寻址不变量；SQLite 底层
 | 字段 | 必需测试和可观察判据 |
 |---|---|
 | 测试用例及关联 | CFG-TC-03；CFG-UC-02、CFG-UC-03；UR-02、UR-03 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Configuration RPC、SQLite 正式 View/Seed；适用时与真实业务 Service 跨模块测试 
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Configuration RPC、SQLite 正式 View/Seed；适用时与真实业务 Service 跨模块测试
 | 前置条件 | 隔离的数据库及业务 View、已确定权限和 Schema 标识；记录测试开始时全局 `config_hash` |
 | 工况与输入 | 正常、边界：合法 CRUD、EnergyManager options BLOB 原子替换/非规范或旧式 BLOB 拒绝、全局 Hash 更新、SQLite 写锁冲突/外键/值域冲突、并发写、回滚及无关 View 改变；全部异常 CFG-UR03-E01、CFG-UR03-E02、CFG-UR03-E03，按第 1、2 章的需求及场景触发；移除异常后恢复完整用例 |
 | 执行步骤 | 1）记录全部相关源表及 View；2）通过授权 RPC 执行合法 CRUD；3）分别构造唯一/FK/值域冲突、重复业务点映射、写事务锁竞争及可控 I/O 故障；4）对比事务前后的全部相关源表、View、Hash 与下游生效状态，验证失败零部分提交；5）解除故障后显式重新提交合法操作并验证一次原子提交。 |
@@ -5033,7 +5032,7 @@ Bootstrap 的 `hostname` 固定值属于全系统寻址不变量；SQLite 底层
 | 字段 | 必需测试和可观察判据 |
 |---|---|
 | 测试用例及关联 | CFG-TC-04；CFG-UC-01、CFG-UC-04；UR-01、UR-04 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Configuration RPC、SQLite 正式 View/Seed；适用时与真实业务 Service 跨模块测试 
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Configuration RPC、SQLite 正式 View/Seed；适用时与真实业务 Service 跨模块测试
 | 前置条件 | 隔离的数据库及业务 View、已确定权限和 Schema 标识；记录测试开始时全局 `config_hash` |
 | 工况与输入 | 正常、边界：Check/Backup/Restore、损坏备份、Schema/引用非法、无权限、并发事务与停止；全部异常 CFG-UR04-E01、CFG-UR04-E02、CFG-UR04-E03、CFG-UR04-E04，按第 1、2 章的需求及场景触发；移除异常后恢复完整用例 |
 | 执行步骤 | 1）对合法库做完整性检查和备份；2）隔离恢复并读回全部 View；3）注入截断、版本错误、外键损坏、权限失败、替换 I/O 故障；4）验证原库保护及状态；5）恢复后复测。 |

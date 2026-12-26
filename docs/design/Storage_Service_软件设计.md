@@ -1,6 +1,6 @@
 <h1 class="title">Storage Service 软件设计</h1>
 
-<p class="subtitle">v2_20 · 20261218 · Storage Service 软件设计</p>
+<p class="subtitle">20261226 · Storage Service 软件设计</p>
 
 <style>
 body {
@@ -243,7 +243,7 @@ pre code {
   - 8.4 写入与确认
   - 8.5 故障和覆盖顺序
   - 8.6 外部适配与集成契约
-    - 8.6.1 Kafka JSON v3 消费与跨模块契约
+    - 8.6.1 Kafka 有序记录 消费与跨模块契约
     - 8.6.2 运行配置与热更新
   - 8.7 安全、可观测与运行管理
     - 8.7.1 指标与诊断
@@ -267,19 +267,18 @@ pre code {
     - 10.6.3 单实例容量
 
 
-> **AR161 冻结修订 · 2026-12-25**　以下约束替代本文件涉及旧采集双通道、逐点 JSON、采样日志及固定镜像版本的条款。其余约束继续有效。跨模块定义以总体架构、Common 接口及 Configuration 任务定义为准。
->
-> 依据冻结分发定义解析有序数组和质量位图。保留物理结构校验、原键重放、冲突拒绝、影响行数核对及写入确认后提交位点。新旧格式在切换前排空或分区隔离。批量大小、等待与并发接受既有容量门槛验证。
 
-> **AR172 冻结修订 · 2026-12-26**　同主题冲突条款以本段为准。
->
-> 控制归档保留每条已产生的反馈终态。无独立实测的状态记录使用文本值和空单位，查询应保留质量与原因，禁止作为数值量测参与评价。归档完整性按命令和阶段对账，独立确认率单列。
 
-> **AR182 冻结修订 · 2026-12-26**　2.5.0 同主题条款以本段为准。
->
-> 正常容量与分频容量分别测试。按分发冻结点集、设备及数据等级恢复列布局，子集不得按全表顺序解码或用零填补。历史归档必须保留原语义，缺失时拒绝回退。投递身份与数据身份分开核对。全频 30 台、每台 500 点、10 Hz、600 秒的原门槛保持不变。
 
 # 1. 软件需求
+
+系统以唯一现行契约交付。文件、接口、服务、变量和自定义载荷使用业务名称。禁止按软件代次选择解码、迁移或启动路径。保留外部标准、依赖约束、配置发布身份、不可变任务历史及审计证据。空卷从原生种子原子初始化。非空库先验证结构、约束、完整性、外键和任务绑定，失败保持原件并拒绝启动。恢复使用同一契约下成组核验的副本。
+
+依据冻结分发定义解析有序数组和质量位图。保留物理结构校验、原键重放、冲突拒绝、影响行数核对及写入确认后提交位点。新旧格式在切换前排空或分区隔离。批量大小、等待与并发接受既有容量门槛验证。
+
+控制归档保留每条已产生的反馈终态。无独立实测的状态记录使用文本值和空单位，查询应保留质量与原因，禁止作为数值量测参与评价。归档完整性按命令和阶段对账，独立确认率单列。
+
+正常容量与分频容量分别测试。按分发冻结点集、设备及数据等级恢复列布局，子集不得按全表顺序解码或用零填补。历史归档必须保留原语义，缺失时拒绝回退。投递身份与数据身份分开核对。全频 30 台、每台 500 点、10 Hz、600 秒的原门槛保持不变。
 
 ## 1.1 原始需求
 
@@ -1613,7 +1612,7 @@ DDL 仅为展示表结构的示例，a1b2c3/d4e5f6 表示截短展示用的指�
 
 | 异常 | 行为 |
 |---|---|
-| JSON v3 字段缺失/非法 Record、未知测点、历史身份冲突、Schema 超限 | 阻断受影响 Partition，保留源 Offset 与消息证据，告警，不提交 |
+| 有序二进制记录 字段缺失/非法 Record、未知测点、历史身份冲突、Schema 超限 | 阻断受影响 Partition，保留源 Offset 与消息证据，告警，不提交 |
 | Configuration 暂不可用 | 可信缓存可继续；未知版本暂停并退避获取 |
 | DDL/数据库暂不可用 | 有界退避，缓冲背压 |
 | 明确写失败 | 安全结束后重试未确认批 |
@@ -1625,46 +1624,11 @@ DDL 仅为展示表结构的示例，a1b2c3/d4e5f6 表示截短展示用的指�
 
 ## 8.6 外部适配与集成契约
 
-### 8.6.1 Kafka JSON v3 消费与跨模块契约
+### 8.6.1 Kafka 有序记录 消费与跨模块契约
 
-**正式生产者—消费者边界：**Sink→Kafka 使用完整设备级 JSON v3；Storage 消费端不得把 Collector→Sink 的 SampleBatch v4 直接当作 Kafka Record，也不得依据现有生产源码建立私有 JSON Schema。Sink 正式设计须定义完整字段、精确 JSON 类型与拒绝规则，Storage 必须逐项验证。下面规定消费端必需数据及行为，最终需要对 Sink 的发送端字段表逐字段双向核验。
+按 Sink 第 8.10.1.6 节校验唯一设备记录。先校验头和分区键，再加载历史身份与不可变列序。校验失败禁止建表、写入或越过失败位点。缓存按完整配置身份隔离，更新时不得复用其他身份的列序。
 
-<p class="table-caption">表 8-4 Kafka JSON v3 设备记录消费契约</p>
-
-| 核验对象 | 必须具有的字段及业务语义 | Storage 拒绝、恢复及独立证据 |
-|---|---|---|
-| 消息版本与身份 | schema_version=3、稳定 record_id、源 batch_id，同一设备采样事件及等级的唯一身份 | 版本缺失、同 record_id 不同内容或重复/冲突身份时阻断 Partition；相同内容重放只允许安全幂等覆盖 |
-| 不可变来源 | wind_farm_id、device_id、device_type、device_config_id、point_table_id | 历史身份必须与采集当时的完整配置闭包一致；不能读取当前 View 猜测旧点表；缺归档保留 Kafka offset |
-| 数据等级 | data_level 限 raw、protocol、business，对应 StorageDataLevel 1/2/3 | 设备、同步采样时刻、数据等级各自完整一条 Record；禁止拆行、混合等级及私有兼容模式 |
-| 时间与列 | UTC sample_time、源点 ID、完整设备采样点表的有序列集合 | 未采集点必须保持位置并存 NULL；不能只凭首批出现的列创建缩水 Schema |
-| 单点身份与值 | point_id、sample_id、value 或 null、quality；BUSINESS 还需业务点身份与单位 | 重传身份不变；非有限浮点、类型/单位不符、质量与值不相容须拒绝，不填默认 0 |
-| 三级语义 | RAW 真实原始字节；PROTOCOL 经协议解码但未经工程转换的原始标量；BUSINESS 是受批准的历史映射和标准单位值 | Storage 不二次做比例偏置或单位换算，RAW 不能伪造，业务转换须有可核验的历史依赖 |
-| 质量编码 | not_collected、good、bad、uncertain 对应 00、01、10、11，列序和低位优先见 §8.3 | 逐点 2 bit 位图与列顺序严格一致；not_collected 必须 NULL；不依据零值推断质量 |
-| Kafka 确认 | Topic/Partition/Offset/Assignment Epoch、原始消息和 TDengine 真实写入结果 | 只有同代际连续前缀真实持久化才能提交 Offset；UNKNOWN、非法消息与历史身份缺失禁止越过 |
-| 查询输出 | StorageGroup/StorageColumn/StorageWideRow、schema_fingerprint | 质量、NULL、历史版本、源/业务点及顺序可逆；物理 Schema 指纹不是 point_table_id |
-
-**Kafka 传输契约。**正式 Sink §8.10.1.6 规定 Kafka JSON v3 全部字段和编码，Storage 严格消费该 Schema，拒绝未声明的额外字段。顶层必备：`schema_version`（JSON integer 3）、`points`（非空 JSON array），以及 `record_id`、`batch_id`、`wind_farm_id`、`collector_id`、`task_id`、`device_id`、`device_type`、`device_config_id`、`point_table_id`、`data_level`、`sample_time`、`publish_time`（全为非空 JSON string）。`sample_time/publish_time` 须为 UTC RFC3339 Z。逐点必备且仅允许 `point_id`、`sample_id`、`business_point_id`、`unit`、`quality`、`value_type`、`value` 七项；除允许的 null 外均不可缺失。
-
-**精确值类型：**`points` 按完整历史 PointTable 的 UTF-8 point_id 升序排列；`i64/u64` 使用无损十进制 JSON string，`f64` 使用有限 JSON number，`bool` 使用 JSON boolean，`text` 使用 JSON string，`bytes` 使用小写偶数位十六进制 JSON string。`not_collected` 时 `sample_id=null`、`quality=not_collected`、`value_type=null`、`value=null`。BUSINESS 须验证批准的 `business_point_id` 和 `unit`；RAW/PROTOCOL 这两个字段必须为 null；不可用默认 0 补缺值，不能把二进制 RAW 伪造成已解码数值。
-
-**身份验证：**Kafka Key 必须等于 `wind_farm_id:device_id`。`record_id` 必须为前缀 `rec_` 加 SHA-256 小写 hex；输入为 UTF-8 紧凑 JSON 数组 `[3,batch_id,data_level,wind_farm_id,device_id,device_config_id,point_table_id]`（标准 JSON 转义、顺序固定、不含空格）。消费端独立重算并核对；同身份不同内容、部分行、点位乱序、错质量、非法来源闭包均阻断 Partition、保留 Offset，不得容错改写 ID。`schema_fingerprint` 是 Storage 物理 Schema 指纹，不等于历史 `point_table_id`。
-
-**分级持久化与确认：**根据 data_level=raw/protocol/business 分别无损写入 StorageValue 的 i64/u64/f64/bool/text/RAW bytes oneof，NULL 不设置值分支；质量依完整列序按每点 2 bit 写入，不得依发送数组顺序臆测列布局。Sink 的真实 Kafka Broker ACK 仅为生产端交付，Storage 在 TDengine 真实持久确认后才可提交有效 Assignment Epoch 的连续 Offset 前缀；UNKNOWN 不视为成功或未执行。真实容器联测需由 Sink 生产原始消息，经 Kafka/Storage 后独立 TDengine 读回。
-
-
-
-TDengine 官方参考（公开文档可能含较新版本能力，均须在 3.3.6.13 与项目实际 taosws 上验证）：
-- https://docs.tdengine.com/quick-start/data-modeling/
-- https://docs.tdengine.com/tdengine-sql/datatype/
-- https://docs.tdengine.com/tdengine-sql/ddl/table/
-- https://docs.tdengine.com/developer-guide/stmt/
-- https://docs.tdengine.com/internals/arch/
-- https://docs.tdengine.com/tdengine-sql/system-info/meta/
-
-原生宽表、时间划分、列式绑定、连接复用、缓存关闭与二级压缩优先；不盲目增加细粒度压缩配置。WAL_LEVEL=2、WAL_FSYNC_PERIOD=0 为同步落盘可靠性测试基线，单节点仍不提供介质损坏容错。Kafka broker/topic/producer/consumer 消息大小必须共同容纳完整设备批次及封装开销；超限不拆完整行。可靠历史切换采用停源、排空旧 Topic、确认旧数据和归档、切换新 Topic/契约再启动，不允许混合 v2 与 v3 或永久兼容路径。实际 Topic 命名及切换程序需在配置阶段核验。
-
-
-**评价复盘的可用范围。** EE 通过授权的 QuerySamples 读取实际留存的业务值。沿用 StorageFilter 中对象、时间和数据等级约束，逐页跟随 next_page_token 并检查 complete。客户端按真实版本分组解释质量与时标。查询完成只说明本次查询结束，不证明要求的每一个时间点都有数据。聚合结果不能代替原始采样计算阶跃时间。无法通过既存字段还原的 EM 计算量、Commander 发出事件和试验标识由原服务或 EE 的证据记录提供，不从宽表猜测。
+容量验证分别使用独立二进制发生器直投 Kafka 和统一 Collector 全链路。两组均以 30 台设备、每台 500 点、10 Hz、600 秒生成 180000 条，稳态持久化至少 285 条每秒，原排空时限不变。按键回读，比较值、质量、时标、冲突、确认差集及端到端延迟分位数。独占资源执行，不得用分频或缩小点表代替。故障重放证明只影响批准的分发目标。无结算证明保持围栏。
 
 ### 8.6.2 运行配置与热更新
 
@@ -1777,7 +1741,7 @@ flowchart TD
 
 ## 10.1 测试范围与环境
 
-**模块独立验收（本章 TC 的默认且强制归属）**：真实 Storage 消费器、SQLite 身份账本、批写、备份/恢复、正式 RPC；Sink 上游可用符合冻结 Kafka JSON v3/历史身份契约的生产者替身。Kafka Broker 和 TDengine 的实际消费、Offset、宽表落盘/独立读回、数据库异常与恢复应使用真实第三方服务；Configuration 可通过符合 DTO/Hash 契约的受控配置替身驱动，Storage 自身元数据完整性不得 Mock。
+**模块独立验收（本章 TC 的默认且强制归属）**：真实 Storage 消费器、SQLite 身份账本、批写、备份/恢复、正式 RPC；Sink 上游可用符合冻结 Kafka 有序记录/历史身份契约的生产者替身。Kafka Broker 和 TDengine 的实际消费、Offset、宽表落盘/独立读回、数据库异常与恢复应使用真实第三方服务；Configuration 可通过符合 DTO/Hash 契约的受控配置替身驱动，Storage 自身元数据完整性不得 Mock。
 
 **系统测试责任边界**：Sink→Kafka→Storage→TDengine 的真实双模块链路归跨模块/E2E；单模块仍必须对独立构造的合法/异常 Kafka Record 进行真实 Broker 消费、身份冲突判别、事务/备份及落盘读回验证。
 
@@ -1792,7 +1756,7 @@ flowchart TD
 | 字段 | 必需工况与判据 |
 |---|---|
 | 用例及关联需求 | **STO-UC-01：初始化数据库、管理物理版本及配置**；UR-01、UR-02、UR-05 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Storage 独立进程、Kafka、TDengine、Configuration、正式 gRPC 和可信样本源 
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Storage 独立进程、Kafka、TDengine、Configuration、正式 gRPC 和可信样本源
 | 前置条件 | 已确定授权 Farm、完整设备/点表闭包、精确原始记录、活动 `config_hash` 与真实资源/权限 |
 | 工况与输入 | 空授权 Farm、首次写入、设备新增、PointTable 模型变化、同/异 Hash、无效跨 Farm/Schema、重启和恢复；第1章原始需求异常与第2章业务场景 的正常、边界、异常、恢复全覆盖 |
 | 执行与观测 | 从正式 Configuration DTO 加载，同一快照 Hash；真实 TDengine 建库、首个 Schema/子表、元数据归档及旧版本查验；执行显式 Reload |
@@ -1806,7 +1770,7 @@ flowchart TD
 | 字段 | 必需工况与判据 |
 |---|---|
 | 用例及关联需求 | **STO-UC-02：完整消费并可靠持久化设备宽表记录**；UR-02、UR-03 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Storage 独立进程、Kafka、TDengine、Configuration、正式 gRPC 和可信样本源 
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Storage 独立进程、Kafka、TDengine、Configuration、正式 gRPC 和可信样本源
 | 前置条件 | 已确定授权 Farm、完整设备/点表闭包、精确原始记录、活动 `config_hash` 与真实资源/权限 |
 | 工况与输入 | Kafka 完整设备记录 RAW/PROTOCOL/BUSINESS、质量 NULL、相同时间覆盖、重复 offset、ACK 未知、分区阻塞、重平衡及崩溃；第1章原始需求异常与第2章业务场景 的正常、边界、异常、恢复全覆盖 |
 | 执行与观测 | 真实 Sink Kafka→Storage→TDengine，以预期源记录与 TDengine SQL/Storage RPC 逐列、逐质量、逐时标对账；注入 TDengine 失联和 commit 丢失 |
@@ -1820,7 +1784,7 @@ flowchart TD
 | 字段 | 必需工况与判据 |
 |---|---|
 | 用例及关联需求 | **STO-UC-03：查询、聚合及导出真实历史数据**；UR-04、UR-02 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Storage 独立进程、Kafka、TDengine、Configuration、正式 gRPC 和可信样本源 
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Storage 独立进程、Kafka、TDengine、Configuration、正式 gRPC 和可信样本源
 | 前置条件 | 已确定授权 Farm、完整设备/点表闭包、精确原始记录、活动 `config_hash` 与真实资源/权限 |
 | 工况与输入 | 完整 Schema 分组、半开时间区间、质量筛选、分页游标和初始边界、COUNT/MIN/MAX/AVG、NULL、整数边界、流式 CSV/JSON、备份/恢复；第1章原始需求异常与第2章业务场景 的正常、边界、异常、恢复全覆盖 |
 | 执行与观测 | 以独立 SQL 查询和外部导出文件对账 gRPC 十三项专属接口；确认权限、数据大小/时限和对象生命周期 |
@@ -1834,7 +1798,7 @@ flowchart TD
 | 字段 | 必需工况与判据 |
 |---|---|
 | 用例及关联需求 | **STO-UC-04：故障恢复、管理与容量验收**；UR-03、UR-05、UR-06 |
-| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Storage 独立进程、Kafka、TDengine、Configuration、正式 gRPC 和可信样本源 
+| 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Storage 独立进程、Kafka、TDengine、Configuration、正式 gRPC 和可信样本源
 | 前置条件 | 已确定授权 Farm、完整设备/点表闭包、精确原始记录、活动 `config_hash` 与真实资源/权限 |
 | 工况与输入 | Common 九项含 Watch、Schema 与 Kafka 隔离恢复、30 台×500 点×10 Hz、持续 600s、100/300 台探索、崩溃重启；第1章原始需求异常与第2章业务场景 的正常、边界、异常、恢复全覆盖 |
 | 执行与观测 | 独立运行真实 Kafka、TDengine 3.3.6.13 和 Storage，监测 offset/lag、批次 P95/P99、资源、可靠消费；Watch 注入 Gap/取消/权限撤销 |

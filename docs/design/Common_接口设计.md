@@ -1,6 +1,6 @@
 <h1 class="title">Common 接口设计</h1>
 
-<p class="subtitle">v1_9 · 20261224</p>
+<p class="subtitle">20261226</p>
 
 <style>
 body {
@@ -202,19 +202,18 @@ pre code {
   - 7.5 证据与验收裁决
 
 
-> **AR161 冻结修订 · 2026-12-25**　以下约束替代本文件涉及旧采集双通道、逐点 JSON、采样日志及固定镜像版本的条款。其余约束继续有效。跨模块定义以总体架构、Common 接口及 Configuration 任务定义为准。
->
-> 逻辑采集帧由任务 ID、设备 ID、UTC 微秒采集时间、有序数值数组和 `quality_bitmap` 组成。主题已唯一确定的身份无需重复。点序按冻结的物理测点名称 UTF-8 字节升序。每字节从低位起按两位排列，未采集为 0，正常为 1，异常为 2，可疑为 3，尾部填零，全正常可省略。空值、布尔、带符号及无符号整数、浮点、文本和原始字节必须无损区分。独立源时标、接收时标及 RAW 采用可选扩展。拒绝未知任务、错序、长度冲突、非有限数和非法填充。禁止逐点传输名称、单位、随机样本 ID 及额外点表版本字段。协议格式标志与传输幂等标识独立于业务采样身份。
 
-> **AR172 冻结修订 · 2026-12-26**　同主题冲突条款以本段为准。
->
-> Commander 的反馈状态增加 SUPERSEDED，区别于执行状态与 CONFIRMED。无量测的反馈终态沿用 feedback 阶段，quality 为终态，value_text 承载判定原因，source_ns 为事件判定时间，不作为量测时刻。EnergyControlModeOptions 新增 internal_reference_frequency_hz 与 internal_droop_kw_per_hz，仅用于显式启用的内部 PFR。
 
-> **AR182 冻结修订 · 2026-12-26**　2.5.0 同主题条款以本段为准。
->
-> 运行配置携带来源采样周期和正整数 sampling_multiplier。采集帧保持任务、设备、时标及有序载荷，不增加批号或逐点 ID。以 UTC 纪元为共同相位，分发按采集槽号整除倍数选帧。重放与实时选帧一致。传输心跳不能改变采样选择。
 
 # 1. 软件需求
+
+系统以唯一现行契约交付。文件、接口、服务、变量和自定义载荷使用业务名称。禁止按软件代次选择解码、迁移或启动路径。保留外部标准、依赖约束、配置发布身份、不可变任务历史及审计证据。空卷从原生种子原子初始化。非空库先验证结构、约束、完整性、外键和任务绑定，失败保持原件并拒绝启动。恢复使用同一契约下成组核验的副本。
+
+逻辑采集帧由任务 ID、设备 ID、UTC 微秒采集时间、有序数值数组和 `quality_bitmap` 组成。主题已唯一确定的身份无需重复。点序按冻结的物理测点名称 UTF-8 字节升序。每字节从低位起按两位排列，未采集为 0，正常为 1，异常为 2，可疑为 3，尾部填零，全正常可省略。空值、布尔、带符号及无符号整数、浮点、文本和原始字节必须无损区分。独立源时标、接收时标及 RAW 采用可选扩展。拒绝未知任务、错序、长度冲突、非有限数和非法填充。禁止逐点传输名称、单位、随机样本 ID 及额外点表版本字段。协议格式标志与传输幂等标识独立于业务采样身份。
+
+Commander 的反馈状态增加 SUPERSEDED，区别于执行状态与 CONFIRMED。无量测的反馈终态沿用 feedback 阶段，quality 为终态，value_text 承载判定原因，source_ns 为事件判定时间，不作为量测时刻。EnergyControlModeOptions 新增 internal_reference_frequency_hz 与 internal_droop_kw_per_hz，仅用于显式启用的内部 PFR。
+
+运行配置携带来源采样周期和正整数 sampling_multiplier。采集帧保持任务、设备、时标及有序载荷，不增加批号或逐点 ID。以 UTC 纪元为共同相位，分发按采集槽号整除倍数选帧。重放与实时选帧一致。传输心跳不能改变采样选择。
 
 ## 1.1 原始需求
 
@@ -768,7 +767,7 @@ message WatchFrame {
 | Topic | Filter | Payload | 必须遵守的语义 |
 |---|---|---|---|
 | `service.status`（所有独立 gRPC Service 必须支持） | 无 `filter`，或明确空 `Any` | `GetServiceStatusResponse` | 建立订阅后首先返回当前实际运行状态快照，随后在状态变化时推送；状态不变时不要求周期发送；无有效状态时返回明确错误，不伪报 READY |
-| `collector.points`（模块示例） | `CollectorPointWatchFilter` | `CollectorPointSampleBatch` | 设备和测点集合、数据质量和真实采集时标由 Collector 定义；不触发 `ReadPoints` |
+| `collector.points`（模块示例） | `CollectorPointWatchFilter` | `CollectorPoint采集帧` | 设备和测点集合、数据质量和真实采集时标由 Collector 定义；不触发 `ReadPoints` |
 | `energy_manager.farm_statistics`（模块示例） | `FarmStatisticsWatchFilter` | `FarmStatistics` | 同一统计快照、场站范围和实际统计时标由 EnergyManager 定义 |
 | `energy_manager.device_control` | `DeviceControlWatchFilter` | `EnergyControlObservation` | 逐轮输入、设备状态、分配及输出，按授权范围裁剪 |
 | `energy_manager.control_execution` | `ControlExecutionWatchFilter` | `CommandExecutionUpdate` | 关联原周期和请求，迟到反馈不产生新控制周期 |
@@ -894,7 +893,7 @@ sequenceDiagram
 
 # 7. 测试与验收
 
-测试设计遵守《软件设计模板_v1_19.md》UR–UC–TC 多对多规则；执行结果由独立验收报告记录。
+测试设计遵守《软件设计模板.md》UR–UC–TC 多对多规则；执行结果由独立验收报告记录。
 
 ## 7.1 环境与范围
 
