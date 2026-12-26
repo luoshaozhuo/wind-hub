@@ -1,0 +1,12 @@
+import sqlite3,hashlib
+from pathlib import Path
+from scripts.deployment.compile_tasks import compile_copy
+d=Path('/tmp/ar190')
+print('file','sha256','version','integrity','fk_errors',sep='\t')
+for f in sorted([*d.glob('upgrade/*'),*d.glob('clean/*.db'),*d.glob('good/*.db')]):
+ c=sqlite3.connect(f.as_uri()+'?mode=ro',uri=True)
+ print(f.relative_to(d),hashlib.sha256(f.read_bytes()).hexdigest(),c.execute('select version from meta_db_version').fetchone()[0],c.execute('pragma integrity_check').fetchone()[0],len(c.execute('pragma foreign_key_check').fetchall()),sep='\t')
+ if f.parent.name=='upgrade' and f.suffix!='.new':
+  try:compile_copy(f,Path(str(f)+'.new'))
+  except FileExistsError:pass
+  else:raise AssertionError

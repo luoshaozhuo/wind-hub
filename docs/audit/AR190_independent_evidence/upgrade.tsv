@@ -1,0 +1,11 @@
+file	sha256	version	integrity	fk_errors
+clean/initial.db	8156a8361ed55a4bc7f3d25c377e3e0c1b0a8663c19caec85488576258d9ce54	2.5.0	ok	0
+clean/recreate.db	8156a8361ed55a4bc7f3d25c377e3e0c1b0a8663c19caec85488576258d9ce54	2.5.0	ok	0
+clean/restart.db	8156a8361ed55a4bc7f3d25c377e3e0c1b0a8663c19caec85488576258d9ce54	2.5.0	ok	0
+good/initial.db	39cdca694fd9797045c1fb9fef23521b2bff33a86bd5edb8d537598d73ec3a1b	2.5.0	ok	0
+good/recreate.db	39cdca694fd9797045c1fb9fef23521b2bff33a86bd5edb8d537598d73ec3a1b	2.5.0	ok	0
+good/restart.db	39cdca694fd9797045c1fb9fef23521b2bff33a86bd5edb8d537598d73ec3a1b	2.5.0	ok	0
+upgrade/configuration.sqlite3	ea3085354c52142cf77717a91b9fd4c1c4b4ccf344c5cbb65e40102e075e41ef	2.4.0	ok	0
+upgrade/configuration.sqlite3.new	085b8a4f6c6e87b43db6583e05725200b5101ef3d22b50e1510d69fe94b04b06	2.5.0	ok	0
+upgrade/windhub_configuration.sqlite3	212c5299c84e3bb8138a657f9c031a18b9625829f7f5eff5b5540baa2054683d	2.3.0	ok	0
+upgrade/windhub_configuration.sqlite3.new	49a7cf2f19ff38e6f196d0318f2afb40c206910c1f3169c438c05b1666f2bf2c	2.5.0	ok	0

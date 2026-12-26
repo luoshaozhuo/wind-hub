@@ -1,0 +1,2 @@
+pfr 180 maxAbs 0.0 meanAbs 0.0 within_0.001 180
+inr 49 maxAbs 6.666643186007114 meanAbs 0.35340927525381755 within_0.001 33

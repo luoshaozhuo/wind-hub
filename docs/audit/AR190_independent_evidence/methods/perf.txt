@@ -1,0 +1,2 @@
+source /tmp/ar190/env
+python -m pytest tests/{contracts,collector,data_generator,energy_evaluator,storage_service/ingestion/test_storage_capacity_publisher.py} -m 'performance and not soak and not hardware' -q -rs --junitxml=$D/candidate/perf.xml >$D/perf.log 2>&1

@@ -1,0 +1,30 @@
+from pathlib import Path
+import datetime,math,statistics,collections,csv,json,sys,bisect
+d=Path(sys.argv[1]);start=int((d/'BEGIN').read_text())/1e9
+def ts(s):return datetime.datetime.fromisoformat(s).replace(tzinfo=datetime.timezone.utc).timestamp()
+samples=collections.defaultdict(list)
+for l in open(d/'grab'):
+ if not l.startswith('V '):continue
+ _,_,dev,s=l.split(' ',3);r=json.loads(s)
+ if r['quality']!='good':continue
+ k=r['point_id']
+ if k=='generator_speed':samples[dev].append((ts(r['sample_time']),r['value']))
+ if k in ['sim_active_power__grid_sim','sim_reactive_power__grid_sim']:samples[k].append((ts(r['sample_time']),r['value']/1000))
+out=csv.writer(open(d/'speed.tsv','w'),delimiter='\t')
+out.writerow('device vendor_t rpm sample_t rad_s converted_rpm absError'.split())
+for obj in json.loads((d.parent/'dcems/dcems-scope.json').read_text())['targets']:
+ dev=obj['simulated_device'];name=obj['vendor_device'];v=samples[dev];err=[];rpm=[]
+ for l in open(d/name):
+  a=l.split('|');t=ts(a[0])
+  if not start<=t<start+600 or not a[4]:continue
+  y=float(a[4]);lo=bisect.bisect_left(v,(t-2,));hi=bisect.bisect_right(v,(t+.2,))
+  if hi<=lo:continue
+  x,z=min(v[lo:hi],key=lambda p:abs(p[1]*30/math.pi-y))
+  err.append(abs(y-z*30/math.pi));rpm.append(y);out.writerow([dev,t,y,x,z,z*30/math.pi,err[-1]])
+ print(dev,len(err),min(rpm),max(rpm),len(set(rpm)),statistics.median(err),max(err),sum(e<.01 for e in err))
+for l in open(d/'control'):
+ a=l.split()
+ if len(a)!=5 or a[1]!='fc_fCtrlReaPower':continue
+ t=int(a[0])/1e9
+ if t>=start+318:continue
+ print('station',round(t-start,2),a[2],*[round(statistics.mean(x for s,x in samples[k] if t+12<s<t+21),3) for k in ['sim_active_power__grid_sim','sim_reactive_power__grid_sim'] if samples[k][-1][0]>t+21])

@@ -1,0 +1,36 @@
+"""逐行复用字节完全相同的记录。索引使用小端 uint32，第一行索引为 0。"""
+from pathlib import Path
+import sys,hashlib,struct,json
+root=Path(sys.argv[1])
+def check(path):
+ h=hashlib.sha256()
+ with path.open('rb') as stream:
+  while chunk:=stream.read(1048576):h.update(chunk)
+ return h.hexdigest()
+if len(sys.argv)>2:
+ src=Path(sys.argv[2]);out={}
+ for typ,files in [('K',['restart.k','drain.k','stop.k','window.k','retry.k','mid.k.tmp']),('T',['restart.t','settled2.t','drain.t','stop.t','window.t','mid.t','settled.tmp','rpc.jsonl'])]:
+  pos={}
+  with (root/(typ+'.data')).open('wb') as pool:
+   for name in files:
+    path=src/name
+    if not path.exists():continue
+    with path.open('rb') as f,(root/(name+'.idx')).open('wb') as idx:
+     for l in f:
+      key=hashlib.sha256(l).digest()
+      if key not in pos:
+       pos[key]=len(pos);pool.write(l)
+      idx.write(struct.pack('<I',pos[key]))
+    out[name]=[typ,check(path)]
+ (root/'rows.json').write_text(json.dumps(out,indent=2))
+else:
+ info=json.loads((root/'rows.json').read_text())
+ for typ in ['K','T']:
+  rows=(root/(typ+'.data')).read_bytes().splitlines(keepends=True)
+  for name,(kind,expected) in info.items():
+   if kind!=typ:continue
+   target=root/name
+   with target.open('xb') as f:
+    for (i,) in struct.iter_unpack('<I',(root/(name+'.idx')).read_bytes()):f.write(rows[i])
+   if check(target)!=expected:raise ValueError(name)
+   print(name,expected)

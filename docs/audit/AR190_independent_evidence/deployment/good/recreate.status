@@ -1,0 +1,13 @@
+/ar190bundle-commander-1 running 0 0 false
+/ar190bundle-collector-reliable-1 running 0 0 false
+/ar190bundle-gateway-g2-1 running 0 0 false
+/ar190bundle-energy-manager-1 running 0 0 false
+/ar190bundle-data-generator-1 running 0 0 false
+/ar190bundle-storage-1 running 0 0 false
+/ar190bundle-sink-1 running 0 0 false
+/ar190bundle-gateway-g1-1 running 0 0 false
+/ar190bundle-configuration-1 running 0 0 false
+/ar190bundle-kafka-1 running 0 0 false
+/ar190bundle-tdengine-1 running 0 0 false
+/ar190bundle-redis-1 running 0 0 false
+/ar190bundle-nats-1 running 0 0 false

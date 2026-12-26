@@ -1,0 +1,48 @@
+from pathlib import Path
+import xml.etree.ElementTree as ET,collections
+g=Path(__file__).parent/'candidate'
+nodes=[x for x in (g.parent/'candidate/collection').read_text().splitlines() if x.startswith('tests/') and '.py::' in x]
+assert len(set(nodes))==len(nodes)>0
+lookup={}
+for x in nodes:
+ f,n=x.split('.py::',1)
+ a=n.split('[')[0].split('::')
+ lookup['.'.join([f.replace('/','.'),*a[:-1]]),n.split('::',len(a)-1)[-1]]=x
+seen=collections.defaultdict(list)
+root=Path('docs/audit/AR190_independent_evidence')
+paths=[p for folder in ('round1','final','candidate') for p in (g.parent/folder).rglob('*.xml')]
+why={}
+allstates=collections.defaultdict(list)
+details=(root/'runs.tsv').open('w')
+print('nodeid','run','state',file=details,sep='\t')
+for xml in sorted(paths,key=lambda p:p.stat().st_mtime):
+ for tc in ET.parse(xml).iter('testcase'):
+  pair=tc.get('classname'),tc.get('name')
+  if pair not in lookup:print('unmatched',pair);continue
+  state='PASS'
+  for tag in ('error','failure','skipped'):
+   row=tc.find(tag)
+   if row is not None:
+    state='BLOCKED' if 'BLOCKED:' in row.get('message','') else {'skipped':'SKIP','error':'ERROR','failure':'FAIL'}[tag]
+  n=lookup[pair]
+  run=str(xml.relative_to(g.parent))
+  print(n,run,state,file=details,sep='\t')
+  allstates[n].append(state)
+  if g in xml.parents:
+   seen[n].append((run,state))
+   if state in ['BLOCKED','SKIP','ERROR','FAIL']:
+    why[n,state]=' '.join(next(iter([e.get('message','') for e in tc if e.tag in ('error','failure','skipped')]),'').split())[:185]
+details.close()
+counts=collections.Counter()
+root=Path('docs/audit/AR190_independent_evidence')
+with (root/'nodes.tsv').open('w') as f,(root/'nonpasses.tsv').open('w') as b:
+ for out in (f,b): print('nodeid','result','observations','reason',sep='\t',file=out)
+ for n in nodes:
+  v=[s for _,s in seen[n]]
+  state=next((s for s in reversed(v) if s in ['FAIL','ERROR','PASS']),'BLOCKED' if 'BLOCKED' in v else 'SKIP' if v else 'NOT_RUN')
+  counts[state]+=1
+  for out in ((f,b) if state!='PASS' else (f,)):
+   print(n,state,','.join(k+'='+v for k,v in seen[n]),why.get((n,state),'real hardware' if state=='NOT_RUN' and 'twincat' in n.lower() else '-'),sep='\t',file=out)
+print(counts)
+print('rounds',collections.Counter(v for values in allstates.values() for v in values))
+print('unique ever',len(allstates),'ever failed',sum(any(v in ('FAIL','ERROR') for v in values) for values in allstates.values()))

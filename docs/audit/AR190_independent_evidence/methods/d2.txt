@@ -1,0 +1,9 @@
+set -eu
+source /tmp/ar190/lib
+docker network create --opt com.docker.network.bridge.enable_ip_masquerade=false ar190probex
+docker run -p 127.0.0.1:36491:6041 --label windhub.d2.disposable=true -d --name ar190tdx --network ar190probex tdengine/tdengine:3.3.6.13
+trap 'docker rm -fv ar190tdx;docker network rm ar190probex' EXIT
+sleep 10
+export WIND_HUB_TEST_TDENGINE_ENDPOINT=$(docker port ar190tdx 6041/tcp) WIND_HUB_TEST_TDENGINE_WIDE_PROBE=1 WIND_HUB_TEST_TDENGINE_PASSWORD=$(sed -n 's/^TDENGINE_PASSWORD=//p' $D/ar190a.env)
+export WIND_HUB_TEST_TDENGINE_WIDE_RESTART=1 WIND_HUB_TEST_TDENGINE_CONTAINER=ar190tdx
+python -m pytest tests/storage_service/ingestion/test_tdengine_wide_probe.py -q -rs --junitxml=$D/candidate/fixed.xml

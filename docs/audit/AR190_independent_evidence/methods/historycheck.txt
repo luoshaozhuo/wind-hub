@@ -1,0 +1,19 @@
+set -eu
+source /tmp/ar190/env
+base=$HOME/.local/share/wind-hub
+cd "$base/AR170-20261226";sha256sum --quiet -c SHA256SUMS;cd - >/dev/null
+sha256sum --quiet -c $O/cold/sha
+for a in 160 170 180;do
+ f=cold.py
+ case $a in
+ 160) file=$base/AR160-20261225-private/r2-private.tgz;;
+ 170) file=$base/AR170-20261226/cold/R-private.tgz;;
+ 180) file=$base/AR180-20261226/cold/ar180i.tgz;f=newcold;;
+ esac
+ dest=$D/cold$a;mkdir -p $dest;tar xf "$file" -C "$dest"
+ name=ar190history$a
+ docker run -d --name "$name" --network none --user 0 -v $dest/n:/data nats:2.10-alpine -js -sd /data
+ sleep 2
+ docker run --rm -i --network container:$name -v "$dest:/cold:ro" -v "$base/AR180-20261226/worlds/ar180ilive:/world:ro" --user 0 --entrypoint python windhub:ar190 - <$D/$f >$E/cold/$a.txt || docker logs "$name"
+ docker rm -fv "$name"
+done

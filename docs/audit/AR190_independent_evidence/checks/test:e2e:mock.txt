@@ -1,0 +1,8 @@
+#/analysis/AnalysisCause
+#/analysis/AnalysisCompare
+#/analysis/AnalysisFatigue
+#/analysis/AnalysisRegime
+#/analysis/AnalysisBias
+  ✓  1 ../../tests/e2e/web/mock.spec.ts:3:5 › demo navigation (2.4s)
+
+  1 passed (3.1s)

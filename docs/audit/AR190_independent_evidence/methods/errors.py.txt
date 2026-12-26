@@ -1,0 +1,27 @@
+from pathlib import Path
+import json,datetime,collections,statistics,sys
+d=Path(sys.argv[1])
+samples=collections.defaultdict(list)
+for l in open(d/'grab'):
+ if not l.startswith('V '):continue
+ _,_,dev,s=l.split(' ',3);r=json.loads(s)
+ for axis in ['active','reactive']:
+  if r['point_id'] in [axis+'_power']+['sim_'+axis+'_power__'+p+'_sim' for p in ['wtg','grid','bess','pv']] and r['quality']=='good':
+   samples[axis,dev].append((datetime.datetime.fromisoformat(r['sample_time']).timestamp(),r['value']/1000))
+print('mode target grid_tail delta percent maxAbs MAE directionalOvershoot upperMean belowTarget cycles WTG_tail PV_tail BESS_tail residual_grid_minus_sources')
+for m in ['agc1','agc2','avc','pfr','inr']:
+ a='reactive' if m=='avc' else 'active'
+ u='kvar' if m=='avc' else 'kw'
+ r=json.load(open(d/(m+'.review')))
+ last=None
+ for s in r['tracking_windows']:
+  b,e,y,z=s['start'],s['end'],s['target_'+u],s['tail_grid_'+u]
+  v=[v for t,v in samples[a,'GRID_SIM01'] if b<=t<e]
+  x=next(k for k in r['stages'] if k['target_'+u]==y)
+  tail={dev:statistics.mean(vals) for (axis,dev),p in samples.items() if axis==a and (vals:=[v for t,v in p if e-5<=t<e])}
+  w=sum(v for k,v in tail.items() if k.startswith('WTG'))
+  pv=tail.get('PV_SIM01',0);bat=tail.get('BESS_SIM01',0)
+  sign=1 if (last if last!=None else v[0])<y else -1
+  out=[y,z,z-y,100*(z-y)/abs(y) if y else 'NA',s['max_error_'+u],s['mae_'+u],max([0]+[sign*(k-y) for k in v]),x.get('mean_upper_'+u),x.get('below_target'),x['cycles'],w,pv,bat,z-w-pv-bat]
+  print(m,*[round(o,3) if isinstance(o,float) else o for o in out])
+  last=y

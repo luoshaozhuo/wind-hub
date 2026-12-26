@@ -1,0 +1,11 @@
+from pathlib import Path
+d=Path(__file__).parent
+s=Path('tests/cross_module/test_ordered_acquisition.py').read_text()
+s=s.replace('[(False, False), (True, False), (True, True)]','[(True,n) for n in (1,2,3,5,10)]').replace('sampling_multiplier=3','sampling_multiplier=subset').replace('["sampling_multiplier"] == 3','["sampling_multiplier"] == subset').replace('stamp, interval, 3','stamp, interval, subset')
+s=s.replace('assert not select_reliable(off, runtime._selector).items','''assert bool(select_reliable(off, runtime._selector).items) == (subset == 1)
+            for slot in [0,2,1,2,3,8,10,20,30,61,-1,-10,0]:
+                at = stamp+timedelta(milliseconds=slot*interval)
+                expected = (micros(at)//(interval*1000))%subset == 0
+                sample_batch=batch.model_copy(update={"sample_time": at})
+                assert bool(select_reliable(sample_batch,runtime._selector).items)==expected''')
+(d/'test_matrix.py').write_text('from tests.conftest import nats_service\n'+s)

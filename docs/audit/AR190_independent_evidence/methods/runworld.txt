@@ -1,0 +1,16 @@
+source /tmp/ar190/lib
+p=$1;s=$2
+bash $D/go $p $s >$D/$s.go 2>&1 & win=$!
+until test -s $D/$s/BEGIN;do kill -0 $win||exit 1;sleep 1;done
+if [[ $s == A ]];then
+python $D/control.py run >$D/A/control 2>$D/A/control.err &
+(sleep 410;python $D/more >$D/A/more 2>$D/A/more.err)&
+fi
+for n in 1 170 310;do bash $D/eerun $p $s $n >$D/$s.ee$n 2>&1 & done
+(sleep 520;bash $D/restartEE $p $s >$D/$s.restart 2>&1)&
+bash $D/background $s >$D/$s.bg 2>&1 &
+bash $D/post $p $s >$D/post$s 2>&1;echo $? >$D/post$s.rc
+if [[ $(cat $D/post$s.rc) == 0 ]];then
+if [[ $s == A ]];then bash $D/afterA;else bash $D/reboot $p $s;fi
+fi
+wait

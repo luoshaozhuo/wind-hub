@@ -1,0 +1,12 @@
+编号	级别	状态	现象及处置	证据
+190-01	P2	FIXED	前端模板格式单处换行，e1d4ddd39 回归七项	prettier.red prettier.green
+190-02	P0	FIXED	G1 接口无启用采集任务导致发生器启动失败，aec6a7248 限定非采集 DTO 兼容组	group.red group.green
+190-03	P1	FIXED	首连和重连旧测试要求丢弃尚未发送事件，856f153f5 校验 1 至 4 按序到达	timing.green runs.tsv
+190-04	P0	OPEN	自动无功未出现机组指令，缺真实工作模式转换依据	automatic.txt
+190-05	P0	OPEN	有功跟踪部分阶跃尾段偏离，需评审动态响应和验收判据	B/errors B.settle
+190-06	P0	BLOCKED	历史责任须独立证明和审批，现场未清除 owner	cold
+190-07	P1	PARTIAL	可靠窗口故障和时序断连存在未知回执，需保留目标侧取证	fault-matrix.tsv
+190-08	P1	BLOCKED	正式清单、独立身份和真实硬件未供给	nonpasses.tsv
+190-09	P1	OPEN	扩展不可达检查 14 处，额外工具及支持代码静态检查也有诊断	checks
+190-10	P1	PARTIAL	多组 Web 操作、三等级子集和联合回滚未覆盖全部排列	review.md
+190-11	P0	FAIL	全频原始容量复验只持久化 147922 行，未达到 285 条/秒，未作极限调优	baseline.json

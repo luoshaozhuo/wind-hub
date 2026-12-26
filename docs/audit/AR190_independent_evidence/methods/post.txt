@@ -1,0 +1,44 @@
+set -eu
+source /tmp/ar190/lib
+p=$1;s=$2;d=$D/$s
+until test -s "$d/END";do sleep 1;done
+bash $D/snap $p $s window >$d/window.log 2>&1 & win=$!
+until test -s "$d/clock.json";do sleep 1;done
+wait $win
+if [[ $s == A ]];then docker stop dc-ems-dc-ems-server-1;fi
+task stop
+if [[ $s != A ]];then c stop energy-manager;fi
+sleep 3
+dg audit.py >$d/all.log
+c stop collector-reliable
+date +%s%N >$d/production-stop
+bash $D/snap $p $s stop >$d/stop.log 2>&1 & stop=$!
+dg gen
+c stop commander data-generator gateway-g2
+docker cp $p-commander-1:/app/data/commander $D/$s-cmd
+docker cp $p-gateway-g2-1:/app/data/gateway $D/$s-gw
+for i in {1..30};do docker exec -i $p-configuration-1 python - <$D/js >$d/js.stop
+if awk '$2=="explicit" && ($3+$4)>0{bad=1}END{exit bad}' $d/js.stop;then break;fi;sleep 2;done
+c stop sink
+if [[ $s == A ]];then c stop gateway-g1;fi
+wait $stop
+for i in {1..20};do
+ k consumer-groups --all-groups --describe >$d/groups.$i 2>&1
+ if awk '$2=="control_trace"{n++;sum+=$6} END{exit !(n==3 && sum==0)}' $d/groups.$i;then cp $d/groups.$i $d/groups.drain;break;fi;sleep 2
+done
+bash $D/snap $p $s drain
+c restart storage
+sleep 9
+bash $D/snap $p $s restart
+mkdir -p $d/log
+logs=()
+for svc in collector-reliable sink commander data-generator gateway-g2 energy-evaluator storage;do docker logs $p-$svc-1 >$d/log/$svc 2>&1;logs+=("$d/log/$svc");done
+if [[ $s == A ]];then scene=dcems;svc=gateway-g1;else scene=em;svc=energy-manager;fi
+docker logs $p-$svc-1 >$d/log/$svc 2>&1;logs+=("$d/log/$svc")
+lo=$(docker inspect -f '{{.Created}}' $p-configuration-1);lo=$(date -d "$lo" +%s)000000000
+hi=$(date +%s%N)
+docker exec -i -e AR120_TRACE_ALL=1 $p-energy-evaluator-1 python - export $scene $lo $hi < tests/support/functional_archive.py >$d/rpc.jsonl 2>$d/rpc.err
+python -m tests.support.functional_archive verify "$scene" $d/rpc.jsonl "${logs[@]}" >$d/trace.log 2>&1 && echo 0 >$d/trace.rc||echo $? >$d/trace.rc
+c stop energy-evaluator storage
+c stop kafka tdengine redis nats configuration
+docker inspect -f '{{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}}' $(docker ps -aq --filter label=com.docker.compose.project=$p) >$d/exits

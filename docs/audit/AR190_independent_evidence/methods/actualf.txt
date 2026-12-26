@@ -1,0 +1,22 @@
+import csv,datetime,json,math
+from pathlib import Path
+for w in ['pfr','inr']:
+ d=Path(__file__).parent/(w+'run');last=None;measure={}
+ for l in open(d/'grab'):
+  if not l.startswith('V ') or '"point_id":"grid_frequency_2"' not in l:continue
+  r=json.loads(l.split(' ',3)[3]);t=int(datetime.datetime.fromisoformat(r['sample_time']).timestamp()*1e9);v=r['value']
+  if last:
+   delta=50-v
+   measure[t]=(v-last[1])*1e9/(t-last[0]) if w=='inr' else math.copysign(max(0,abs(delta)-.02)*1000,delta)
+  last=t,v
+ if w=="inr":
+  readings={}
+  for l in open(d/"drain.t"):
+   if "\"signal_id\": \"f_meas\"" in l:
+    r=json.loads(l);readings[int(r["source_ns"])]=r["value"]["value_f64"]
+  u=sorted(readings);print("input sampling",len(u),u[:2]);measure={y:(readings[y]-readings[x])*1e9/(y-x) for x,y in zip(u,u[1:])}
+ diffs=[]
+ for row in csv.DictReader(open(d/'cycles.tsv'),delimiter='\t'):
+  assert int(row["source_ns"]) in measure
+  diffs.append(abs(float(row['target'])-measure[min(measure,key=lambda s:abs(s-int(row["source_ns"])))]))
+ print(w,len(diffs),'maxAbs',max(diffs),'meanAbs',sum(diffs)/len(diffs),'within_0.001',sum(x<.001 for x in diffs))

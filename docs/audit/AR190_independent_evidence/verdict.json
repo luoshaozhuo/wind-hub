@@ -1,0 +1,884 @@
+{
+  "SOURCE_SHA_VERIFIED": {
+    "status": "PASS",
+    "AR180": "PASS",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "核对远端起点、父链及源码树，三个补丁均未改冻结设计",
+    "evidence": [
+      "versions.txt"
+    ],
+    "external_input": false
+  },
+  "FROZEN_DESIGN_UNCHANGED": {
+    "status": "PASS",
+    "AR180": "PASS",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "核对远端起点、父链及源码树，三个补丁均未改冻结设计",
+    "evidence": [
+      "versions.txt"
+    ],
+    "external_input": false
+  },
+  "DESIGN_IMPLEMENTATION_CONSISTENCY": {
+    "status": "PARTIAL",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "停采设备丢失组的问题已回归，厂商工作模式来源未闭合",
+    "evidence": [
+      "review.md"
+    ],
+    "external_input": false
+  },
+  "STATIC_CHECK": {
+    "status": "PARTIAL",
+    "AR180": "PASS",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "Ruff、格式、导入边界、生成物、strict 通过，额外不可达检查仍报 14 处",
+    "evidence": [
+      "checks"
+    ],
+    "external_input": false
+  },
+  "BACKEND_FULL": {
+    "status": "BLOCKED",
+    "AR180": "BLOCKED",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "正式 INT 和 D12 缺供给，门禁未通过",
+    "evidence": [
+      "nonpasses.tsv"
+    ],
+    "external_input": true
+  },
+  "SYSTEM_GATE": {
+    "status": "BLOCKED",
+    "AR180": "BLOCKED",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "正式 INT 和 D12 缺供给，门禁未通过",
+    "evidence": [
+      "nonpasses.tsv"
+    ],
+    "external_input": true
+  },
+  "RELEASE_GATE": {
+    "status": "BLOCKED",
+    "AR180": "BLOCKED",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "正式 INT 和 D12 缺供给，门禁未通过",
+    "evidence": [
+      "nonpasses.tsv"
+    ],
+    "external_input": true
+  },
+  "FRONTEND_FULL": {
+    "status": "PASS",
+    "AR180": "PASS",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "修正单处模板格式后七个前端命令均返回 0",
+    "evidence": [
+      "checks"
+    ],
+    "external_input": false
+  },
+  "CONFIGURATION_MIGRATION": {
+    "status": "PASS",
+    "AR180": "PASS",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "原始 2.3 和历史 2.4 副本离线升级，原库不变，重复输出拒绝",
+    "evidence": [
+      "upgrade.tsv"
+    ],
+    "external_input": false
+  },
+  "CONFIGURATION_24_UPGRADE": {
+    "status": "PASS",
+    "AR180": "PASS",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "原始 2.3 和历史 2.4 副本离线升级，原库不变，重复输出拒绝",
+    "evidence": [
+      "upgrade.tsv"
+    ],
+    "external_input": false
+  },
+  "CONFIGURATION_ROLLBACK": {
+    "status": "PARTIAL",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "可回读旧库，未证明旧镜像与历史中间件卷的联合回滚",
+    "evidence": [
+      "upgrade.tsv"
+    ],
+    "external_input": false
+  },
+  "TASK_INCREMENTAL_STORAGE": {
+    "status": "PARTIAL",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "原位改写与删除被拒绝，未覆盖所有历史快照丢失及跨代重放组合",
+    "evidence": [
+      "nodes.tsv"
+    ],
+    "external_input": false
+  },
+  "TASK_HISTORY_INTEGRITY": {
+    "status": "PARTIAL",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "原位改写与删除被拒绝，未覆盖所有历史快照丢失及跨代重放组合",
+    "evidence": [
+      "nodes.tsv"
+    ],
+    "external_input": false
+  },
+  "HISTORICAL_TASK_RESOLUTION": {
+    "status": "PARTIAL",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "原位改写与删除被拒绝，未覆盖所有历史快照丢失及跨代重放组合",
+    "evidence": [
+      "nodes.tsv"
+    ],
+    "external_input": false
+  },
+  "TASK_DELIVERY_BINDING": {
+    "status": "PASS",
+    "AR180": "PASS",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "同机第二组合法，跨 Collector 同时命中返回设备和两项任务",
+    "evidence": [
+      "graph.log"
+    ],
+    "external_input": false
+  },
+  "UNIFIED_COLLECTOR": {
+    "status": "PASS",
+    "AR180": "PASS",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "同机第二组合法，跨 Collector 同时命中返回设备和两项任务",
+    "evidence": [
+      "graph.log"
+    ],
+    "external_input": false
+  },
+  "SINGLE_COLLECTOR_TOPOLOGY": {
+    "status": "PASS",
+    "AR180": "PASS",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "同机第二组合法，跨 Collector 同时命中返回设备和两项任务",
+    "evidence": [
+      "graph.log"
+    ],
+    "external_input": false
+  },
+  "MULTI_GROUP_UNIQUE_OWNER": {
+    "status": "PASS",
+    "AR180": "NEW",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "同机第二组合法，跨 Collector 同时命中返回设备和两项任务",
+    "evidence": [
+      "graph.log"
+    ],
+    "external_input": false
+  },
+  "ORDERED_FRAME": {
+    "status": "PASS",
+    "AR180": "PASS",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "真实 JetStream 帧与实时消费一致，定序解码和质量位图验证通过",
+    "evidence": [
+      "matrix.log"
+    ],
+    "external_input": false
+  },
+  "QUALITY_BITMAP": {
+    "status": "PASS",
+    "AR180": "PASS",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "真实 JetStream 帧与实时消费一致，定序解码和质量位图验证通过",
+    "evidence": [
+      "matrix.log"
+    ],
+    "external_input": false
+  },
+  "ORDERED_FRAME_INTEGRITY": {
+    "status": "PASS",
+    "AR180": "PASS",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "真实 JetStream 帧与实时消费一致，定序解码和质量位图验证通过",
+    "evidence": [
+      "matrix.log"
+    ],
+    "external_input": false
+  },
+  "SINGLE_PUBLISH_FANOUT": {
+    "status": "PASS",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "每场 42000 个唯一来源，七设备各双历史出口，三机各增加评价出口",
+    "evidence": [
+      "A.fan",
+      "B.fan"
+    ],
+    "external_input": false
+  },
+  "DISTRIBUTION_FANOUT": {
+    "status": "PASS",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "每场 42000 个唯一来源，七设备各双历史出口，三机各增加评价出口",
+    "evidence": [
+      "A.fan",
+      "B.fan"
+    ],
+    "external_input": false
+  },
+  "MULTIPLIER_PHASE": {
+    "status": "PARTIAL",
+    "AR180": "NEW",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "五种倍数真实发布及选择器重放通过，未覆盖三等级多子集同时落库全部边界",
+    "evidence": [
+      "matrix.log"
+    ],
+    "external_input": false
+  },
+  "POINT_SUBSET": {
+    "status": "PARTIAL",
+    "AR180": "NEW",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "五种倍数真实发布及选择器重放通过，未覆盖三等级多子集同时落库全部边界",
+    "evidence": [
+      "matrix.log"
+    ],
+    "external_input": false
+  },
+  "COLLECTOR_600S": {
+    "status": "PASS",
+    "AR180": "PASS",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "两场七设备各 6000 槽，实际读耗时见 latency，计划时标不代表零调度抖动",
+    "evidence": [
+      "A/quality.tsv",
+      "B/quality.tsv"
+    ],
+    "external_input": false
+  },
+  "COLLECTION_10HZ": {
+    "status": "PASS",
+    "AR180": "PASS",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "两场七设备各 6000 槽，实际读耗时见 latency，计划时标不代表零调度抖动",
+    "evidence": [
+      "A/quality.tsv",
+      "B/quality.tsv"
+    ],
+    "external_input": false
+  },
+  "COLLECTOR_OUTBOX_REMOVED": {
+    "status": "PASS",
+    "AR180": "PASS",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "生产采集时序只用内存队列，未恢复 SQLite Outbox",
+    "evidence": [
+      "review.md"
+    ],
+    "external_input": false
+  },
+  "REALTIME_DELIVERY": {
+    "status": "PARTIAL",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "双历史出口逐行一致，未证明每个实时出口的全部故障边界",
+    "evidence": [
+      "A/history.stats",
+      "B/history.stats"
+    ],
+    "external_input": false
+  },
+  "RELIABLE_DELIVERY": {
+    "status": "PARTIAL",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "双历史出口逐行一致，未证明每个实时出口的全部故障边界",
+    "evidence": [
+      "A/history.stats",
+      "B/history.stats"
+    ],
+    "external_input": false
+  },
+  "SINK_RELIABLE_RECOVERY": {
+    "status": "PARTIAL",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "强杀前后 41 条候选摘要一致，未证明目标未知时全部换代和二次中断路径",
+    "evidence": [
+      "faults",
+      "snapshot.log"
+    ],
+    "external_input": false
+  },
+  "SINK_GENERATION_INTEGRITY": {
+    "status": "PARTIAL",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "强杀前后 41 条候选摘要一致，未证明目标未知时全部换代和二次中断路径",
+    "evidence": [
+      "faults",
+      "snapshot.log"
+    ],
+    "external_input": false
+  },
+  "CANDIDATE_ATOMICITY": {
+    "status": "PARTIAL",
+    "AR180": "NEW",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "强杀前后 41 条候选摘要一致，未证明目标未知时全部换代和二次中断路径",
+    "evidence": [
+      "faults",
+      "snapshot.log"
+    ],
+    "external_input": false
+  },
+  "SINK_FORMAL_RECOVERY": {
+    "status": "BLOCKED",
+    "AR180": "BLOCKED",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "62 条历史责任只读复核，3814 积压另列，缺原代独立证明和审批",
+    "evidence": [
+      "cold"
+    ],
+    "external_input": true
+  },
+  "SINK_HISTORICAL_RESPONSIBILITY": {
+    "status": "BLOCKED",
+    "AR180": "BLOCKED",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "62 条历史责任只读复核，3814 积压另列，缺原代独立证明和审批",
+    "evidence": [
+      "cold"
+    ],
+    "external_input": true
+  },
+  "KAFKA_PERSISTENCE": {
+    "status": "PASS",
+    "AR180": "PASS",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "停产排空和 Storage 重启对齐，每场 84000 历史记录无缺失冲突",
+    "evidence": [
+      "A/compare",
+      "B/compare"
+    ],
+    "external_input": false
+  },
+  "STORAGE_CORRECTNESS": {
+    "status": "PASS",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "停产排空和 Storage 重启对齐，每场 84000 历史记录无缺失冲突",
+    "evidence": [
+      "A/compare",
+      "B/compare"
+    ],
+    "external_input": false
+  },
+  "STORAGE_DRAIN": {
+    "status": "PASS",
+    "AR180": "PASS",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "停产排空和 Storage 重启对齐，每场 84000 历史记录无缺失冲突",
+    "evidence": [
+      "A/compare",
+      "B/compare"
+    ],
+    "external_input": false
+  },
+  "KAFKA_STORAGE_RECONCILIATION": {
+    "status": "PASS",
+    "AR180": "PASS",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "停产排空和 Storage 重启对齐，每场 84000 历史记录无缺失冲突",
+    "evidence": [
+      "A/compare",
+      "B/compare"
+    ],
+    "external_input": false
+  },
+  "CONTROL_ARCHIVE_COMPLETENESS": {
+    "status": "PASS",
+    "AR180": "PASS",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "410 和 675 个业务命令的归档在重启前后一致",
+    "evidence": [
+      "A/archive.stats",
+      "B/archive.stats"
+    ],
+    "external_input": false
+  },
+  "TRACE_FINAL_RECONCILIATION": {
+    "status": "PASS",
+    "AR180": "FAIL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "全生产者口径校验通过，排空后时序分别 180336 和 191247 条",
+    "evidence": [
+      "A/trace.full.rc",
+      "B/trace.full.rc"
+    ],
+    "external_input": false
+  },
+  "TIMING_OUTAGE": {
+    "status": "PARTIAL",
+    "AR180": "NEW",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "断连 1.2 秒有未知回执，超过队列上限和停机均有可计数丢弃",
+    "evidence": [
+      "time.log"
+    ],
+    "external_input": false
+  },
+  "COMMANDER_CONTROL_SAFETY": {
+    "status": "PARTIAL",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "真实协议软件对端进程切点回归通过，未穷尽三协议与全部在途时刻组合",
+    "evidence": [
+      "nodes.tsv"
+    ],
+    "external_input": false
+  },
+  "COMMANDER_CRASH_RECOVERY": {
+    "status": "PARTIAL",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "真实协议软件对端进程切点回归通过，未穷尽三协议与全部在途时刻组合",
+    "evidence": [
+      "nodes.tsv"
+    ],
+    "external_input": false
+  },
+  "COMMANDER_MODBUS_CRASH_RECOVERY": {
+    "status": "PARTIAL",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "真实协议软件对端进程切点回归通过，未穷尽三协议与全部在途时刻组合",
+    "evidence": [
+      "nodes.tsv"
+    ],
+    "external_input": false
+  },
+  "COMMANDER_ADS_CRASH_RECOVERY": {
+    "status": "PARTIAL",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "真实协议软件对端进程切点回归通过，未穷尽三协议与全部在途时刻组合",
+    "evidence": [
+      "nodes.tsv"
+    ],
+    "external_input": false
+  },
+  "COMMANDER_IEC104_CRASH_RECOVERY": {
+    "status": "PARTIAL",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "真实协议软件对端进程切点回归通过，未穷尽三协议与全部在途时刻组合",
+    "evidence": [
+      "nodes.tsv"
+    ],
+    "external_input": false
+  },
+  "CONTROL_FEEDBACK_SUPERSESSION": {
+    "status": "PASS",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "两场每命令一次模型执行，覆盖反馈均有后继证据，未重复执行",
+    "evidence": [
+      "A.auditcheck",
+      "B.auditcheck"
+    ],
+    "external_input": false
+  },
+  "CONTROL_PHYSICAL_EXECUTION": {
+    "status": "PASS",
+    "AR180": "PASS",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "两场每命令一次模型执行，覆盖反馈均有后继证据，未重复执行",
+    "evidence": [
+      "A.auditcheck",
+      "B.auditcheck"
+    ],
+    "external_input": false
+  },
+  "EE_ONLINE": {
+    "status": "PARTIAL",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "自动窗口存在非空记录，部分结果不适用或不完整，B 的 170 秒窗口为空",
+    "evidence": [
+      "A/ee.stats",
+      "B/ee.stats"
+    ],
+    "external_input": false
+  },
+  "EE_INTERRUPTION_RECOVERY": {
+    "status": "PARTIAL",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "自动窗口存在非空记录，部分结果不适用或不完整，B 的 170 秒窗口为空",
+    "evidence": [
+      "A/ee.stats",
+      "B/ee.stats"
+    ],
+    "external_input": false
+  },
+  "EE_HISTORY_RECALCULATION": {
+    "status": "PASS",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "已观测事件的重算及删除后恢复身份一致，业务字段一致",
+    "evidence": [
+      "A/ee.stats",
+      "B/ee.stats"
+    ],
+    "external_input": false
+  },
+  "DCEMS_EE_BUSINESS_CLOSED_LOOP": {
+    "status": "FAIL",
+    "AR180": "FAIL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "自动阶段三机无无功命令，工作模式为 0，厂商进入固定分支",
+    "evidence": [
+      "automatic.txt"
+    ],
+    "external_input": true
+  },
+  "DCEMS_AUTOMATIC_REACTIVE_DISPATCH": {
+    "status": "FAIL",
+    "AR180": "FAIL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "自动阶段三机无无功命令，工作模式为 0，厂商进入固定分支",
+    "evidence": [
+      "automatic.txt"
+    ],
+    "external_input": true
+  },
+  "DCEMS_GENERATOR_SPEED": {
+    "status": "PARTIAL",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "三机各 600 个运行段读数符合单位换算，未覆盖厂商停机零速",
+    "evidence": [
+      "speed.stats"
+    ],
+    "external_input": false
+  },
+  "EM_EE_BUSINESS_CLOSED_LOOP": {
+    "status": "PARTIAL",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "命令有反馈，有功尾段仍偏离，部分阶跃观察期内未稳定",
+    "evidence": [
+      "B/errors",
+      "B.settle"
+    ],
+    "external_input": false
+  },
+  "AGC_TRACKING": {
+    "status": "PARTIAL",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "命令有反馈，有功尾段仍偏离，部分阶跃观察期内未稳定",
+    "evidence": [
+      "B/errors",
+      "B.settle"
+    ],
+    "external_input": false
+  },
+  "PFR_EXTERNAL_CONTROL": {
+    "status": "PARTIAL",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "命令有反馈，有功尾段仍偏离，部分阶跃观察期内未稳定",
+    "evidence": [
+      "B/errors",
+      "B.settle"
+    ],
+    "external_input": false
+  },
+  "INR_EXTERNAL_CONTROL": {
+    "status": "PARTIAL",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "命令有反馈，有功尾段仍偏离，部分阶跃观察期内未稳定",
+    "evidence": [
+      "B/errors",
+      "B.settle"
+    ],
+    "external_input": false
+  },
+  "PFR_PHYSICAL_RESPONSE": {
+    "status": "PARTIAL",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "命令有反馈，有功尾段仍偏离，部分阶跃观察期内未稳定",
+    "evidence": [
+      "B/errors",
+      "B.settle"
+    ],
+    "external_input": false
+  },
+  "INR_PHYSICAL_RESPONSE": {
+    "status": "PARTIAL",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "命令有反馈，有功尾段仍偏离，部分阶跃观察期内未稳定",
+    "evidence": [
+      "B/errors",
+      "B.settle"
+    ],
+    "external_input": false
+  },
+  "AVC_TRACKING": {
+    "status": "PASS",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "三个目标尾段最大绝对误差 0.144 kvar，限本轮模拟场景",
+    "evidence": [
+      "B/errors"
+    ],
+    "external_input": false
+  },
+  "PFR_INTERNAL_TRIGGER": {
+    "status": "PASS",
+    "AR180": "PASS",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "按 EM 实收时标复算 180 和 49 个周期，最大偏差分别为 0 和 0.000002604",
+    "evidence": [
+      "frequency.txt"
+    ],
+    "external_input": false
+  },
+  "INR_INTERNAL_TRIGGER": {
+    "status": "PASS",
+    "AR180": "PASS",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "按 EM 实收时标复算 180 和 49 个周期，最大偏差分别为 0 和 0.000002604",
+    "evidence": [
+      "frequency.txt"
+    ],
+    "external_input": false
+  },
+  "ROTOR_DYNAMICS": {
+    "status": "PARTIAL",
+    "AR180": "NEW",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "恒风跟踪改善，同种子湍流部分阶跃仍未稳定",
+    "evidence": [
+      "rotor.log"
+    ],
+    "external_input": false
+  },
+  "GRACEFUL_SHUTDOWN": {
+    "status": "PARTIAL",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "保卷重启服务运行，重启后在线抽样有在途责任，不能据此证明整体零遗留",
+    "evidence": [
+      "A/exits",
+      "B/exits"
+    ],
+    "external_input": false
+  },
+  "FULL_STACK_RESTART": {
+    "status": "PARTIAL",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "保卷重启服务运行，重启后在线抽样有在途责任，不能据此证明整体零遗留",
+    "evidence": [
+      "A/exits",
+      "B/exits"
+    ],
+    "external_input": false
+  },
+  "WEB_CLI_CONFIGURATION": {
+    "status": "PARTIAL",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "真实后端及 CLI 测试通过，未覆盖全部多组编辑与跨版回滚操作",
+    "evidence": [
+      "checks",
+      "nodes.tsv"
+    ],
+    "external_input": false
+  },
+  "WEB_DEPLOYMENT_CONSISTENCY": {
+    "status": "PARTIAL",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "真实后端及 CLI 测试通过，未覆盖全部多组编辑与跨版回滚操作",
+    "evidence": [
+      "checks",
+      "nodes.tsv"
+    ],
+    "external_input": false
+  },
+  "INDEPENDENT_DEPLOYMENT": {
+    "status": "PARTIAL",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "独立打包、空卷、保卷及重建，应用就绪负例另测，缺全部启动排列下的物理租约证明",
+    "evidence": [
+      "deployment",
+      "ready.log"
+    ],
+    "external_input": false
+  },
+  "DEFAULT_DEPLOYMENT": {
+    "status": "PARTIAL",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "独立打包、空卷、保卷及重建，应用就绪负例另测，缺全部启动排列下的物理租约证明",
+    "evidence": [
+      "deployment",
+      "ready.log"
+    ],
+    "external_input": false
+  },
+  "GATEWAY_READINESS": {
+    "status": "PARTIAL",
+    "AR180": "NEW",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "独立打包、空卷、保卷及重建，应用就绪负例另测，缺全部启动排列下的物理租约证明",
+    "evidence": [
+      "deployment",
+      "ready.log"
+    ],
+    "external_input": false
+  },
+  "FUNCTIONAL_READY": {
+    "status": "BLOCKED",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "自动无功和有功动态未闭合，正式门禁未通过",
+    "evidence": [
+      "issues.tsv"
+    ],
+    "external_input": false
+  },
+  "PRODUCTION_READY": {
+    "status": "BLOCKED",
+    "AR180": "BLOCKED",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "自动无功和有功动态未闭合，正式门禁未通过",
+    "evidence": [
+      "issues.tsv"
+    ],
+    "external_input": true
+  },
+  "READY_FOR_PHASE_7": {
+    "status": "BLOCKED",
+    "AR180": "BLOCKED",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "自动无功和有功动态未闭合，正式门禁未通过",
+    "evidence": [
+      "issues.tsv"
+    ],
+    "external_input": true
+  },
+  "STORAGE_REALTIME": {
+    "status": "FAIL",
+    "AR180": "PARTIAL",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "原始基准稳态持久化 187.245 条/秒，未在排空截止前写完。独立观察轮也未达标。",
+    "evidence": [
+      "baseline.json",
+      "observed.json"
+    ],
+    "external_input": false
+  },
+  "STORAGE_CAPACITY_600S": {
+    "status": "FAIL",
+    "AR180": "NEW",
+    "source": "856f153f5e9d944605e4a0cc333eecb6ad41ea8a",
+    "scenario": "aec6a7248 (src identical)",
+    "observed": "原始基准稳态持久化 187.245 条/秒，未在排空截止前写完。独立观察轮也未达标。",
+    "evidence": [
+      "baseline.json",
+      "observed.json"
+    ],
+    "external_input": false
+  }
+}

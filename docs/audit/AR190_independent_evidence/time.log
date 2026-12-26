@@ -1,0 +1,12 @@
+ar190time
+ar190time
+1.2 False 50 0.0002315599995199591 COLLECTOR 50 49 {'unconfirmed': 1, 'connection_errors': 1, 'shutdown': 0} 100
+1.2 False 50 0.0002315599995199591 SINK 50 49 {'unconfirmed': 1, 'connection_errors': 1, 'shutdown': 0} 100
+ar190time
+ar190time
+2.5 False 1200 0.020406527997693047 COLLECTOR 1024 1023 {'full': 176, 'unconfirmed': 1, 'connection_errors': 2, 'shutdown': 0} 2048
+2.5 False 1200 0.020406527997693047 SINK 1024 1023 {'full': 176, 'unconfirmed': 1, 'connection_errors': 2, 'shutdown': 0} 2048
+ar190time
+ar190time
+1.2 True 100 0.000396032992284745 COLLECTOR 1 0 {'unconfirmed': 1, 'connection_errors': 2, 'drain_errors': 1, 'shutdown': 99} 2
+1.2 True 100 0.000396032992284745 SINK 1 0 {'unconfirmed': 1, 'connection_errors': 2, 'drain_errors': 1, 'shutdown': 99} 2

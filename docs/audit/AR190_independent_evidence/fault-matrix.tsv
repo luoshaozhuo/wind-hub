@@ -1,0 +1,14 @@
+对象	切点	结果	范围与证据
+Modbus	写前/在途/回执后 SIGKILL	PASS	软件对端写入 0/1/1，UNKNOWN 同身份重交不再写，见 nodes.tsv 的 test_protocol_process
+ADS	写前/在途/回执后 SIGKILL	PASS	软件对端写入 0/1/1，UNKNOWN 同身份重交不再写，真实 TwinCAT 另列
+IEC104	写前/在途/回执后 SIGKILL	PASS	软件对端写入 0/1/1，UNKNOWN 同身份重交不再写
+Commander	快速有功覆盖及后继确认	PARTIAL	A.auditcheck、B.auditcheck，动作次数与命令逐一核对，未覆盖所有反馈乱序组合
+G1	仅端口/身份错/拒权/STARTING/空修订/异常退出/迟到运行	PASS	七种就绪探针见 ready.log，不能外推每个切点均已核实物理写和租约
+Sink	暂停 Kafka 3 秒和恢复	PARTIAL	faults/initial.js 和 short.js，消费推进
+Sink	停 Kafka、强杀 Sink、保卷恢复	PARTIAL	faults/long.pending 和 restored.pending，41 条候选，恢复后 3752 待投、41 待确认
+Sink	替换前后和保存前后 SIGKILL	PASS	snapshot.log，双次故障读回原文件或新文件，无半文件
+Sink	17 Durable 并发、fsync 失败	PASS	50 个并发快照，旧文件在故障注入后完整，临时文件系统耗时不能代表生产盘
+Sink	Kafka 已写未 ACK、ACK 丢失、同名主题新代	PARTIAL	可靠窗口单测和历史源只读复算，缺这些切点逐条目标独立证明
+历史责任	AR160/170/180	BLOCKED	cold 逐条核对，未改变任何原代 owner
+Collector 和 Sink	1.2 秒暂停、2.5 秒暂停、停机	PARTIAL	time.log，逐角色按 50/1200/100 尝试，含未知回执，非完整 Kafka 故障栈
+EE	历史删除和恢复、保卷重启	PARTIAL	A 和 B 的 ee.stats、eecheck，保留空窗和 INCOMPLETE

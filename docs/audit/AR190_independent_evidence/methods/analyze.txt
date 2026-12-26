@@ -1,0 +1,18 @@
+source /tmp/ar190/lib
+d=$D/$1
+python $D/quality.py $d &
+python $D/verify_metrics $d >$d/latency &
+python $D/hcompare $d >$d/history.stats &
+python $D/dcphysical.py $d >$d/physical.stats &
+if [[ $1 == B ]];then
+ files=($d/agc1 $d/agc2 $d/avc $d/pfr $d/inr)
+ python -m tests.support.functional_chain $d/drain.t $d/all.log "${files[@]}" --expected 675 --diagnose $d/host.tsv $d/grab >$d/chain &
+ python -m tests.support.functional_feedback $d/all.log "${files[@]}" --expected 675 >$d/all.feedback &
+ for m in agc1 agc2 avc pfr inr;do
+ args=();[[ $m == avc ]] && args=(--avc)
+ case $m in pfr|inr)sed "s/p_agc_kw/p_${m}_kw/g" tests/support/functional_review.py >$D/$m.py;python $D/$m.py $d/$m $d/grab >$d/$m.review &;;
+ *) python -m tests.support.functional_review $d/$m $d/grab "${args[@]}" >$d/$m.review &;;esac
+ done
+fi
+wait
+if [[ $1 == B ]];then python $D/errors.py $d >$d/errors;fi

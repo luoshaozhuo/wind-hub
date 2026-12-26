@@ -1,0 +1,26 @@
+"""只读观察正式工况的计数和 ACK 时间，不替换测试函数。"""
+import threading,time,gc,types,json
+from pathlib import Path
+d=Path(__file__).parent
+def observe(mod):
+ for _ in range(150):
+  time.sleep(1)
+  for obj in gc.get_objects():
+   if isinstance(obj,types.CoroutineType) and obj.cr_code.co_name=='test_formal_600s_capacity_30x500x10hz' and obj.cr_frame:
+    loc=obj.cr_frame.f_locals
+    if loc.get('ack_times'):
+     return sample(mod,loc['grpc_port'],loc['started'],loc['ack_times'])
+def sample(mod,port,start,acks):
+ with (d/'latency.jsonl').open('w') as stream:
+  while time.monotonic()-start<790:
+   t=time.monotonic()-start
+   try:stats=mod._capacity_stats(port)
+   except Exception:return
+   print(json.dumps([t,time.monotonic()-start,len(acks),stats['persisted'],stats['confirmed']]),file=stream,flush=True)
+   if stats['persisted']==180000 or len(acks)==6000:
+    (d/'acks.json').write_text(json.dumps(list(acks)))
+    if stats['persisted']==180000:return
+   time.sleep(.25)
+def pytest_runtest_call(item):
+ if item.name=='test_formal_600s_capacity_30x500x10hz':
+  threading.Thread(target=observe,args=(item.module,),daemon=True).start()

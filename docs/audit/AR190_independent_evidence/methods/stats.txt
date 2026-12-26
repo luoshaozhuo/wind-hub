@@ -1,0 +1,17 @@
+import json,math
+from pathlib import Path
+d=Path(__file__).parent
+acks=json.loads((d/'acks.json').read_text())
+samples=[json.loads(s) for s in (d/'latency.jsonl').read_text().splitlines()]
+assert len(acks)==6000
+lo=[];hi=[];last=0;prev=0
+for t,end,n,rows,confirmed in samples:
+ assert rows>=last
+ for i in range(last,rows):
+  lo.append(max(0,prev-acks[i//30]))
+  hi.append(max(0,end-acks[i//30]))
+ last=rows;prev=t
+print('confirmed cycles',len(acks),'read observations',len(samples),'matched rows',last)
+for a in (lo,hi):
+ a.sort()
+ print('seconds nearest rank p50 p95 p99 max',*(round(a[math.ceil(p*len(a))-1],6) for p in (.5,.95,.99,1)))

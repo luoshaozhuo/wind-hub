@@ -1,0 +1,30 @@
+from tests.commander.audit.test_event_repository import repo,_spec,CommandSpec,BufferedJournal,CommandState,CommandOutcome
+from commander.domain.command import Feedback
+from datetime import timedelta
+import pytest
+@pytest.mark.parametrize('case','late same other config failed unknown noexec first triple deadline missing'.split())
+def test_more(repo,case):
+ b=BufferedJournal(task_ids={'WT01':'a','WT02':'b'})
+ x,=b.accept([_spec()],caller_id='gateway',request_id='1')
+ t=x.received_at;end=t+timedelta(seconds=1)
+ def do(x,s,st=CommandState.SUCCEEDED,out=CommandOutcome.CONFIRMED_SUCCESS):
+  b.transition(x.command_id,CommandState.EXECUTING)
+  b.record_dispatch(x.command_id,s)
+  b.transition(x.command_id,st,outcome=out)
+ do(x,t)
+ y,=b.accept([CommandSpec('WT02' if case=='other' else 'WT01','setpoint',12.5 if case=='same' else 99.,'ref-x' if case=='config' else 'ref-abc')],caller_id='gateway',request_id='2')
+ s=t+timedelta(milliseconds=30)
+ if case=='failed':do(y,s,CommandState.FAILED,CommandOutcome.CONFIRMED_FAILURE)
+ elif case=='unknown':do(y,s,CommandState.UNKNOWN,CommandOutcome.UNKNOWN)
+ elif case!='noexec':do(y,s)
+ if case=='triple':
+  z,=b.accept([_spec(value=55.)],caller_id='gateway',request_id='3')
+  do(z,s+timedelta(milliseconds=5))
+ repo.append_events(b.snapshot(100))
+ if case=='first':repo.append_feedback(x.command_id,Feedback('CONFIRMED',t+timedelta(milliseconds=1),12.5))
+ if case=='triple':repo.append_feedback(z.command_id,Feedback('CONFIRMED',s+timedelta(milliseconds=10),55.))
+ elif case not in ('failed','unknown','noexec','missing'):
+  repo.append_feedback(y.command_id,Feedback('CONFIRMED',end+timedelta(milliseconds=1) if case=='late' else end,12.5 if case=='same' else 99.))
+ repo.append_feedback(x.command_id,Feedback('TIMEOUT',reason='value_mismatch',deadline=end))
+ f=repo.feedback(x.command_id)
+ assert f.state==('CONFIRMED' if case=='first' else 'SUPERSEDED' if case in ('deadline','triple') else 'TIMEOUT')

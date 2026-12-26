@@ -1,0 +1,20 @@
+from configuration_service.infrastructure.persistence.task_revision import validate_bindings
+import sqlite3
+def db():
+ c=sqlite3.connect(':memory:');sqlite3.connect('file:/tmp/ar190/upgrade/windhub_configuration.sqlite3.new?mode=ro',uri=True).backup(c);c.row_factory=sqlite3.Row;c.execute('pragma foreign_keys=on');return c
+def copy(c,table,row,**kwargs):
+ x=dict(row);x.update(kwargs);c.execute(f"insert into {table} values({','.join('?' for _ in x)})",tuple(x.values()))
+for n in [0,-1,1.5,2147483648,'NaN','1e1',1,2,3,5,10]:
+ c=db()
+ try:
+  copy(c,'task_delivery',c.execute("select * from task_delivery where id='power_history_sim-wtg_sim_physical'").fetchone(),id='other',sampling_multiplier=n,enabled=0)
+  validate_bindings(c);print(n,'accepted',c.execute("select typeof(sampling_multiplier) from task_delivery where id='other'").fetchone()[0])
+ except Exception as ex:print(n,str(ex)[:100])
+c=db()
+r=c.execute("select * from serv_collector where id='collector-reliable'").fetchone()
+copy(c,'serv_collector',r,id='other',name='other',hostname='other',port=58888)
+c.execute("INSERT INTO dev_group VALUES('second','second','simulation')")
+c.execute("INSERT INTO dev_group_member VALUES('simulation','second','WTG_SIM01')")
+copy(c,'task_collector',c.execute("select * from task_collector where model_id='wtg_sim_physical'").fetchone(),id='other-task',collector_id='other',device_group='second')
+try:validate_bindings(c);print('overlap accepted')
+except Exception as ex:print('overlap',str(ex)[:180])

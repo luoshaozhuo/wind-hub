@@ -1,0 +1,20 @@
+from pathlib import Path
+import json,subprocess,collections
+d=Path(__file__).parent;e=Path("docs/audit/AR190_independent_evidence")
+old=json.loads((e.parent/'AR180_independent_evidence/verdict.json').read_text())
+sha=subprocess.check_output(['git','rev-parse','856f153f5'],text=True).strip()
+result={}
+for line in (d/'decisions').read_text().splitlines():
+ status,keys,link,reason=line.split('|')
+ for key in keys.split():
+  assert key not in result
+  cites=link.split()
+  for a in cites:assert (e/a).exists(),a
+  result[key]=dict(status=status,AR180=old.get(key,{}).get('status','NEW'),source=sha,scenario='aec6a7248 (src identical)',observed=reason,evidence=cites,external_input=key in 'SINK_FORMAL_RECOVERY SINK_HISTORICAL_RESPONSIBILITY BACKEND_FULL SYSTEM_GATE RELEASE_GATE PRODUCTION_READY READY_FOR_PHASE_7 DCEMS_AUTOMATIC_REACTIVE_DISPATCH DCEMS_EE_BUSINESS_CLOSED_LOOP'.split())
+assert set(old)<=set(result),set(old)-set(result)
+(e/'verdict.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
+with open(e/'comparison.tsv','w') as f:
+ print('项目','AR180','AR190','证据','观测及缺口',sep='\t',file=f)
+ for k in [*old,*sorted(result.keys()-old.keys())]:
+  r=result[k];print(k,r['AR180'],r['status'],' '.join(r['evidence']),r['observed'],sep='\t',file=f)
+print(len(result),collections.Counter(r['status'] for r in result.values()))

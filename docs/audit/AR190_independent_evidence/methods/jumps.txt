@@ -1,0 +1,12 @@
+import sys,collections,json
+from pathlib import Path
+d=Path(sys.argv[1])
+x=collections.defaultdict(dict)
+for l in open(d/'drain.t'):
+ r=json.loads(l)
+ if not r['stage'].endswith('timing'):continue
+ x[r['stage'],r['instance_id']][int(r['seq'])]=int(r['source_ns'])
+for k,v in x.items():
+ keys=sorted(v)
+ gaps=[(a,b,v[a],v[b],round((v[b]-v[a])/1e6,1)) for a,b in zip(keys,keys[1:]) if b!=a+1 or v[b]-v[a]>500000000]
+ print(k,len(keys),min(keys),max(keys),len(gaps),sorted(gaps,key=lambda a:-a[-1])[:6])

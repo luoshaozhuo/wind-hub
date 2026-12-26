@@ -1,0 +1,23 @@
+在仓库根目录激活 wind-hub。D 为本轮私有临时工作区。浏览器使用 Node 24。自动凭据与私有环境变量不入库。
+source ai_shared/agent_config/activate-env.sh
+export PYTHONPATH=$PWD/src:$PWD
+python scripts/dev.py env
+python scripts/generate_rpc.py --check
+python scripts/generate_api_contract.py --check
+python -m mypy --strict --extra-checks src
+python -m mypy --strict --extra-checks --warn-unreachable src
+MYPYPATH=src python -m mypy --strict --explicit-package-bases scripts tests/support
+python -m pytest tests --collect-only -q
+python scripts/dev.py python scripts/ci_gate.py release --evidence-dir "$D/candidate/release"
+python scripts/dev.py python scripts/ci_gate.py system
+python -m pytest tests/cross_module tests/e2e -q -m 'not hardware'
+python -m pytest tests/commander/execution/test_protocol_process.py tests/commander/execution/test_gateway_simulation_session.py tests/sink_service/delivery/test_reliable_window.py tests/sink_service/test_fence_operator_recovery.py tests/scripts/deployment/test_deployment_scripts.py
+python scripts/deployment/compile_tasks.py "$D/upgrade/configuration.sqlite3" "$D/upgrade/configuration.sqlite3.new"
+python deploy/build_release.py --image windhub@sha256:47c84711e71170d2935ff73dbef645ab80470697982a34ce740f4c4d8f41fa1c --destination "$D/bundle"
+python -m tests.support.functional_worlds em "$D/em" --ordered
+python -m tests.support.functional_worlds dcems "$D/dcems" --ordered
+python -m tests.support.functional_worlds em "$D/pfr" --ordered --internal-frequency pfr
+python -m tests.support.functional_worlds em "$D/inr" --ordered --internal-frequency inr
+在 src/web_admin 依次执行 npm run build、check:api、lint、format:check、test -- --maxWorkers=4、test:e2e:mock、test:e2e:real。另用 node --input-type=module 读取 browser.mjs.txt。
+methods 中命令快照依赖专有隔离环境，禁止直接指向在役资源。supp2 和 capacity 分开运行以隔离容量，extra3 避免重复执行已覆盖的生命周期用例。D2 的固定回环端点和销毁标签由本轮创建。perf 与正式 Storage 基准串行。
+离线复核时在激活的仓库根目录运行 bash docs/audit/AR190_independent_evidence/methods/readback.sh。将解压到新建临时目录并打印目录名，需预留至少 6 GiB 空间。检查摘要、分片成员、还原文件、扇出、物理执行、历史对账、跟踪与内部频率。

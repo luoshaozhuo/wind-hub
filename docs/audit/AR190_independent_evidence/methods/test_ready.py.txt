@@ -1,0 +1,31 @@
+import asyncio,grpc,pytest
+from contracts import industrial_gateway_pb2 as gateway,industrial_gateway_pb2_grpc as rpc
+from sink_service.infrastructure.worker_process import _gateway_ready
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case",['port','wrong','denied','starting','revision','exit','late'])
+async def test_ready(case,monkeypatch):
+ monkeypatch.setenv('WIND_HUB_GATEWAY_SINK_TOKEN','x'*32)
+ calls=[]
+ class G(rpc.IndustrialGatewayServiceServicer):
+  async def GetGateway(self, request, context):
+   calls.append(request.id)
+   if case=='denied':await context.abort(grpc.StatusCode.PERMISSION_DENIED,'denied')
+   if case=='exit':await context.abort(grpc.StatusCode.UNAVAILABLE,'stopped')
+   return gateway.GetGatewayResponse(gateway=gateway.Gateway(gateway_id='x' if case=='wrong' else request.id,actual_state='STARTING' if case=='starting' or (case=='late' and len(calls)<3) else 'RUNNING',revision='' if case=='revision' else 'r'))
+ host='127.0.0.1'
+ if case=='port':
+  sock=await asyncio.start_server(lambda r,w:w.close(),host,0)
+  port=sock.sockets[0].getsockname()[1]
+ else:
+  server=grpc.aio.server();rpc.add_IndustrialGatewayServiceServicer_to_server(G(),server)
+  port=server.add_insecure_port(host+':0');await server.start()
+ try:
+  task=_gateway_ready(host,port,'target')
+  if case=='late':
+   await asyncio.wait_for(task,3);assert len(calls)==3
+  else:
+   with pytest.raises({'wrong':ValueError,'denied':grpc.aio.AioRpcError}.get(case,TimeoutError)) as exc:await asyncio.wait_for(task,.8)
+   if case=='denied':assert exc.value.code()==grpc.StatusCode.PERMISSION_DENIED
+ finally:
+  if case=='port':sock.close();await sock.wait_closed()
+  else:await server.stop(0)

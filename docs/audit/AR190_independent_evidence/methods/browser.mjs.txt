@@ -1,0 +1,44 @@
+import {createServer} from 'vite'
+import {chromium} from 'playwright'
+const v=await createServer({server:{host:'127.0.0.1',port:0,open:false}})
+await v.listen()
+let b
+try{
+ b=await chromium.launch()
+ const p=await b.newPage()
+ await p.route('**/fixture',r=>r.fulfill({path:'/tmp/ar190/upgrade/windhub_configuration.sqlite3.new'}))
+ await p.route('**/qa.html',r=>r.fulfill({contentType:'text/html',body:'<html></html>'}))
+ await p.goto(v.resolvedUrls.local[0]+'qa.html')
+ p.on('console',m=>{if(m.text().startsWith('qa '))console.log(m.text())})
+ await p.evaluate(async()=>{
+ const d=await import('/src/native-config/database.ts')
+ let f=await d.openConfig(new Uint8Array(await (await fetch('/fixture')).arrayBuffer()))
+ const farm='simulation',id='WTG_SIM01'
+ const get=async t=>(await d.getTable(f,t,farm,'',1,500)).data.map(o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,String(v??'')])))
+ console.log('qa '+JSON.stringify([f.version,(await d.getDeliveryCollectorPairs(f,farm)).map(x=>x.intervalMs)]))
+ const device=(await get('inst_device')).find(x=>x.id===id)
+ if(!device) throw Error('device missing')
+ f=await d.editConfig(f,{table:'dev_group',input:{group:'second',description:'second',farm_id:farm}})
+ f=await d.editConfig(f,{table:'inst_device',current:device,input:device,child:Object.fromEntries(Object.entries((await d.related(f,'inst_device',device,true)).previous).map(([k,v])=>[k,String(v??'')])),deviceGroups:['simulation','second']})
+ const groups=(await d.deviceMembership(f,farm,id)).filter(x=>x.selected)
+ console.log('qa '+JSON.stringify(groups))
+ if(groups.length!==2) throw Error('membership')
+ const old=(await get('task_delivery')).find(x=>x.id==='power_history_sim-wtg_sim_physical')
+ for(const n of [0,-1,1.5,2147483648,1,2,3,5,10]){
+ let ok=true
+ try{await d.editConfig(f,{table:'task_delivery',input:{...old,id:'check'+String(n).replace('.',''),sampling_multiplier:String(n)}})}
+ catch(e){ok=false;console.log('qa '+String(e).slice(0,110))}
+ console.log('qa '+n+' '+ok)
+ if(ok!==[1,2,3,5,10].includes(n))throw Error('wrong acceptance')
+ }
+ for(const edit of [{input:{...old,sampling_multiplier:'9'}},{remove:true,input:old}]){
+ let rejected=false
+ try{await d.editConfig(f,{table:'task_delivery',current:old,...edit})}catch(e){console.log('qa history '+e);rejected=true}
+ if(!rejected)throw Error('overwritten')
+ }
+ const restored=await d.openConfig(f.bytes)
+ console.log('qa restored '+JSON.stringify(await d.deviceMembership(restored,farm,id)))
+ await d.validateForExport(restored)
+ console.log('qa export ok')
+ })
+}finally{await b?.close();await v.close()}

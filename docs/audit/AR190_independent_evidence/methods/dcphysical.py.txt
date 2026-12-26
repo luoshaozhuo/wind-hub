@@ -1,0 +1,39 @@
+from pathlib import Path
+import sys,collections,json,datetime,bisect,csv
+d=Path(sys.argv[1])
+applied={};marks={};targets={};feedback={};samples=collections.defaultdict(list)
+for l in open(d/'all.log'):
+ if l.startswith('ACTUAL '):
+  _,cmd,device,state,step,gen=l.split()
+  assert state=='APPLIED' and cmd not in applied
+  applied[cmd]=(device,step,gen)
+for l in open(d/'drain.t'):
+ if 'G04' in l:
+  r=json.loads(l);m=json.loads(r['value']['value_text'])
+  marks[r['device_id'],str(m['step']),m['generation_id']]=int(m['G04'])
+ elif '"dispatch"' in l or '"feedback"' in l:
+  r=json.loads(l);k=r.get('command_id')
+  if k not in applied:continue
+  if r['stage']=='dispatch':targets[k]=('reactive_power' if 'reactive' in r['signal_id'] else 'active_power',r['value']['value_f64'])
+  if r['stage']=='feedback':feedback[k]=r['value'].get('value_f64')
+for l in open(d/'grab'):
+ if not l.startswith('V '):continue
+ _,_,dev,s=l.split(' ',3);r=json.loads(s)
+ for signal in ['active_power','reactive_power']:
+  if r['point_id'] in (signal,'sim_'+signal+'__wtg_sim') and r['quality']=='good':
+   dt=datetime.datetime.fromisoformat(r['sample_time'])
+   samples[dev,signal].append((int(dt.timestamp())*10**9+dt.microsecond*1000,r['value']))
+counts=collections.Counter()
+ends={}
+with open(d/'dcphysical.tsv','w') as f:
+ out=csv.writer(f,delimiter='\t')
+ out.writerow('command device axis G04 next target feedback before first_ns first last changed'.split())
+ for k,x in sorted(applied.items(),key=lambda kv:marks[kv[1]],reverse=True):
+  axis,target=targets[k];dev=x[0];start=marks[x];end=ends.get((dev,axis),10**20);ends[dev,axis]=start
+  a=samples[dev,axis];i=bisect.bisect_left(a,(start,));j=bisect.bisect_left(a,(end,));v=a[i:j]
+  before=a[i-1][1] if i else None
+  changed=i>0 and any(y!=before for _,y in v)
+  counts[axis,'applied']+=1;counts[axis,'observed']+=bool(v);counts[axis,'changed']+=changed
+  counts[axis,'exact_feedback']+=feedback.get(k)==target
+  out.writerow([k,dev,axis,start,end,target,feedback.get(k),before,*(v[0] if v else ('','')),v[-1][1] if v else '',changed])
+print(counts)

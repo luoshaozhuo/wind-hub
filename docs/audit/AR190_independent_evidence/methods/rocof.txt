@@ -1,0 +1,15 @@
+import csv,datetime,json,math
+from pathlib import Path
+for w in ['pfr','inr']:
+ d=Path(__file__).parent/(w+'run');last=None;measure={}
+ for l in open(d/'grab'):
+  if not l.startswith('V ') or '"point_id":"grid_frequency_2"' not in l:continue
+  r=json.loads(l.split(' ',3)[3]);t=int(datetime.datetime.fromisoformat(r['sample_time']).timestamp()*1e9);v=r['value']
+  if last:
+   delta=50-v
+   measure[t]=(v-last[1])*1e9/(t-last[0]) if w=='inr' else math.copysign(max(0,abs(delta)-.02)*1000,delta)
+  last=t,v
+ diffs=[]
+ for row in csv.DictReader(open(d/'cycles.tsv'),delimiter='\t'):
+  diffs.append(abs(float(row['target'])-measure[int(row['f_sample_ns'])]))
+ print(w,len(diffs),'maxAbs',max(diffs),'meanAbs',sum(diffs)/len(diffs),'within_0.001',sum(x<.001 for x in diffs))

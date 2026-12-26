@@ -1,0 +1,18 @@
+set -eu
+source /tmp/ar190/lib
+p=$1;d=$D/$2
+c up -d configuration kafka nats redis tdengine
+sleep 9
+c up -d sink storage
+sleep 7
+if [[ $2 == A ]];then c up -d gateway-g1;else c up -d energy-manager;fi
+c up -d gateway-g2 data-generator commander collector-reliable energy-evaluator
+sleep 11
+bash $D/status $p >$d/restarted
+docker exec -i $p-configuration-1 python - <$D/js >$d/js.reboot
+docker inspect -f '{{.Name}} {{.Image}} {{.RestartCount}}' $(docker ps -aq --filter label=com.docker.compose.project=$p) >$d/images
+if [[ $2 == A ]];then exit;fi
+c stop collector-reliable energy-manager energy-evaluator
+c stop commander data-generator gateway-g2
+c stop sink storage
+c stop kafka tdengine redis nats configuration

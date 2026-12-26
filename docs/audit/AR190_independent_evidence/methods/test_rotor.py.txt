@@ -1,0 +1,31 @@
+from tests.data_generator.models.conftest import *
+from tests.data_generator.models.test_turbine import Turbine,_weather_sequence
+import csv,gzip,statistics
+@pytest.mark.parametrize('n,turb',[(1,False),(3,False),(3,True)])
+def test_layers(make_params,make_weather,make_weather_config,n,turb):
+ p=make_params("turbine")
+ machines=[Turbine(p.copy()) for _ in range(n)]
+ inertia=p['rotor_inertia_kg_m2']+p['gear_ratio']**2*p['generator_inertia_kg_m2']
+ climates=_weather_sequence(make_weather_config,2400) if turb else [make_weather(wind_speed=11.0)]*2400
+ with gzip.open(Path(__file__).parent/f'rotor{n}{turb}.csv.gz','wt') as f:
+  w=csv.writer(f);keys='available_power aerodynamic_power sim_generator_torque sim_rotor_speed pitch_angle_1 active_power converter_losses fault_status'.split()
+  w.writerow(['step','machine','wind','target','applied',*keys,'energy_residual_J'])
+  last=0
+  for j,target in enumerate([500000,750000,400000,0]):
+   power=[];err=0;lim=0
+   for i in range(j*600,(j+1)*600):
+    val=0
+    for k,t in enumerate(machines):
+     old=t.omega
+     applied=min(target,upper[k]) if i else target
+     if not i and not k:upper=[target]*n
+     o=t.advance(.05,climates[i],{'control_mode':1,'active_power_setpoint':applied},690.)
+     upper[k]=o['available_power'];lim+=applied<target
+     residual=.05*(o['aerodynamic_power']-o['active_power']-o['converter_losses']-p['shaft_damping_nm_s_rad']*old**2)-.5*inertia*(t.omega**2-old**2)
+     err+=residual;val+=o['active_power']
+     w.writerow([i,k,climates[i].wind_speed,target,applied,*[o[x] for x in keys],residual])
+    power.append(val/n)
+   overshoot=max(0,max((x-target)*(1 if target>last else -1) for x in power))
+   settled=1+max((i for i,x in enumerate(power) if abs(x-target)>max(target*.02,1)),default=-1)
+   print(n,turb,target,statistics.mean(power[-100:]),statistics.mean(power[-100:])-target,overshoot,settled*.05 if settled<600 else 'unsettled',lim,err)
+   last=target

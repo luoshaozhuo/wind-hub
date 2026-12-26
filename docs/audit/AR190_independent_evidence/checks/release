@@ -1,0 +1,10 @@
+[PASS] test-structure
+[PASS] standard-seed
+[PASS] dcems-seed
+[PASS] ruff
+[PASS] ruff-format
+[PASS] mypy
+[PASS] import-linter
+[PASS] test-collection
+[BLOCKED] backend-full: {'tests': 3229, 'failures': 0, 'errors': 0, 'skipped': 64, 'blocked': 38}
+[PASS] e2e-matrix-contract: {'tests': 17, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 0}

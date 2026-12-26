@@ -1,0 +1,31 @@
+import asyncio,time,os,secrets,nats,subprocess
+from core.infrastructure.timing_stream import TimingPublisher,Mark,stream_name
+from sink_service.infrastructure.timing_bridge import bind
+async def run():
+ url='nats://'+os.environ['ENDPOINT']
+ os.environ['WIND_HUB_TRACE_NATS']=url
+ for delay,count,stop in [(1.2,50,False),(2.5,1200,False),(1.2,100,True)]:
+  farm='local'+secrets.token_hex(6)
+  conn=await nats.connect(url);js=conn.jetstream()
+  await bind(js,farm)
+  publishers=[]
+  for role in ('COLLECTOR','SINK'):
+   os.environ['WIND_HUB_TIMING_'+role+'_KEY']=secrets.token_hex(32)
+   p=TimingPublisher(role,farm,'full');assert p.start();publishers.append(p)
+  await asyncio.sleep(.5)
+  subprocess.run(['docker','pause','ar190time'],check=True)
+  try:
+   t=time.monotonic()
+   for i in range(count):
+    for p in publishers:p.offer(Mark('d','publish' if p.role=='COLLECTOR' else 'redis_write',i+1,'r',str(i),'','',{'T03':str(i+1)},i+1),True,False)
+   wall=time.monotonic()-t
+   await asyncio.sleep(delay)
+   if stop:await asyncio.gather(*(p.close() for p in publishers))
+  finally:subprocess.run(['docker','unpause','ar190time'],check=True)
+  if not stop:
+   await asyncio.sleep(3)
+   await asyncio.gather(*(p.close() for p in publishers))
+  size=(await js.stream_info(stream_name(farm))).state.messages
+  for p in publishers:print(delay,stop,count,wall,p.role,p.sequence,p.confirmed,dict(p.loss),size,flush=True)
+  await conn.close()
+asyncio.run(run())

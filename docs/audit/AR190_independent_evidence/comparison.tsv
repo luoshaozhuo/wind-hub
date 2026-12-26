@@ -1,0 +1,78 @@
+项目	AR180	AR190	证据	观测及缺口
+SOURCE_SHA_VERIFIED	PASS	PASS	versions.txt	核对远端起点、父链及源码树，三个补丁均未改冻结设计
+FROZEN_DESIGN_UNCHANGED	PASS	PASS	versions.txt	核对远端起点、父链及源码树，三个补丁均未改冻结设计
+DESIGN_IMPLEMENTATION_CONSISTENCY	PARTIAL	PARTIAL	review.md	停采设备丢失组的问题已回归，厂商工作模式来源未闭合
+STATIC_CHECK	PASS	PARTIAL	checks	Ruff、格式、导入边界、生成物、strict 通过，额外不可达检查仍报 14 处
+BACKEND_FULL	BLOCKED	BLOCKED	nonpasses.tsv	正式 INT 和 D12 缺供给，门禁未通过
+FRONTEND_FULL	PASS	PASS	checks	修正单处模板格式后七个前端命令均返回 0
+CONFIGURATION_MIGRATION	PASS	PASS	upgrade.tsv	原始 2.3 和历史 2.4 副本离线升级，原库不变，重复输出拒绝
+TASK_INCREMENTAL_STORAGE	PARTIAL	PARTIAL	nodes.tsv	原位改写与删除被拒绝，未覆盖所有历史快照丢失及跨代重放组合
+TASK_DELIVERY_BINDING	PASS	PASS	graph.log	同机第二组合法，跨 Collector 同时命中返回设备和两项任务
+HISTORICAL_TASK_RESOLUTION	PARTIAL	PARTIAL	nodes.tsv	原位改写与删除被拒绝，未覆盖所有历史快照丢失及跨代重放组合
+UNIFIED_COLLECTOR	PASS	PASS	graph.log	同机第二组合法，跨 Collector 同时命中返回设备和两项任务
+COLLECTOR_OUTBOX_REMOVED	PASS	PASS	review.md	生产采集时序只用内存队列，未恢复 SQLite Outbox
+ORDERED_FRAME	PASS	PASS	matrix.log	真实 JetStream 帧与实时消费一致，定序解码和质量位图验证通过
+QUALITY_BITMAP	PASS	PASS	matrix.log	真实 JetStream 帧与实时消费一致，定序解码和质量位图验证通过
+SINGLE_PUBLISH_FANOUT	PARTIAL	PASS	A.fan B.fan	每场 42000 个唯一来源，七设备各双历史出口，三机各增加评价出口
+COLLECTOR_600S	PASS	PASS	A/quality.tsv B/quality.tsv	两场七设备各 6000 槽，实际读耗时见 latency，计划时标不代表零调度抖动
+COLLECTION_10HZ	PASS	PASS	A/quality.tsv B/quality.tsv	两场七设备各 6000 槽，实际读耗时见 latency，计划时标不代表零调度抖动
+REALTIME_DELIVERY	PARTIAL	PARTIAL	A/history.stats B/history.stats	双历史出口逐行一致，未证明每个实时出口的全部故障边界
+RELIABLE_DELIVERY	PARTIAL	PARTIAL	A/history.stats B/history.stats	双历史出口逐行一致，未证明每个实时出口的全部故障边界
+SINK_RELIABLE_RECOVERY	PARTIAL	PARTIAL	faults snapshot.log	强杀前后 41 条候选摘要一致，未证明目标未知时全部换代和二次中断路径
+SINK_FORMAL_RECOVERY	BLOCKED	BLOCKED	cold	62 条历史责任只读复核，3814 积压另列，缺原代独立证明和审批
+KAFKA_PERSISTENCE	PASS	PASS	A/compare B/compare	停产排空和 Storage 重启对齐，每场 84000 历史记录无缺失冲突
+STORAGE_CORRECTNESS	PARTIAL	PASS	A/compare B/compare	停产排空和 Storage 重启对齐，每场 84000 历史记录无缺失冲突
+STORAGE_REALTIME	PARTIAL	FAIL	baseline.json observed.json	原始基准稳态持久化 187.245 条/秒，未在排空截止前写完。独立观察轮也未达标。
+STORAGE_DRAIN	PASS	PASS	A/compare B/compare	停产排空和 Storage 重启对齐，每场 84000 历史记录无缺失冲突
+CONTROL_ARCHIVE_COMPLETENESS	PASS	PASS	A/archive.stats B/archive.stats	410 和 675 个业务命令的归档在重启前后一致
+TRACE_FINAL_RECONCILIATION	FAIL	PASS	A/trace.full.rc B/trace.full.rc	全生产者口径校验通过，排空后时序分别 180336 和 191247 条
+COMMANDER_CONTROL_SAFETY	PARTIAL	PARTIAL	nodes.tsv	真实协议软件对端进程切点回归通过，未穷尽三协议与全部在途时刻组合
+COMMANDER_CRASH_RECOVERY	PARTIAL	PARTIAL	nodes.tsv	真实协议软件对端进程切点回归通过，未穷尽三协议与全部在途时刻组合
+EE_ONLINE	PARTIAL	PARTIAL	A/ee.stats B/ee.stats	自动窗口存在非空记录，部分结果不适用或不完整，B 的 170 秒窗口为空
+EE_HISTORY_RECALCULATION	PARTIAL	PASS	A/ee.stats B/ee.stats	已观测事件的重算及删除后恢复身份一致，业务字段一致
+DCEMS_EE_BUSINESS_CLOSED_LOOP	FAIL	FAIL	automatic.txt	自动阶段三机无无功命令，工作模式为 0，厂商进入固定分支
+EM_EE_BUSINESS_CLOSED_LOOP	PARTIAL	PARTIAL	B/errors B.settle	命令有反馈，有功尾段仍偏离，部分阶跃观察期内未稳定
+GRACEFUL_SHUTDOWN	PARTIAL	PARTIAL	A/exits B/exits	保卷重启服务运行，重启后在线抽样有在途责任，不能据此证明整体零遗留
+WEB_CLI_CONFIGURATION	PARTIAL	PARTIAL	checks nodes.tsv	真实后端及 CLI 测试通过，未覆盖全部多组编辑与跨版回滚操作
+INDEPENDENT_DEPLOYMENT	PARTIAL	PARTIAL	deployment ready.log	独立打包、空卷、保卷及重建，应用就绪负例另测，缺全部启动排列下的物理租约证明
+FUNCTIONAL_READY	PARTIAL	BLOCKED	issues.tsv	自动无功和有功动态未闭合，正式门禁未通过
+SYSTEM_GATE	BLOCKED	BLOCKED	nonpasses.tsv	正式 INT 和 D12 缺供给，门禁未通过
+RELEASE_GATE	BLOCKED	BLOCKED	nonpasses.tsv	正式 INT 和 D12 缺供给，门禁未通过
+PRODUCTION_READY	BLOCKED	BLOCKED	issues.tsv	自动无功和有功动态未闭合，正式门禁未通过
+READY_FOR_PHASE_7	BLOCKED	BLOCKED	issues.tsv	自动无功和有功动态未闭合，正式门禁未通过
+DEFAULT_DEPLOYMENT	PARTIAL	PARTIAL	deployment ready.log	独立打包、空卷、保卷及重建，应用就绪负例另测，缺全部启动排列下的物理租约证明
+CONFIGURATION_24_UPGRADE	PASS	PASS	upgrade.tsv	原始 2.3 和历史 2.4 副本离线升级，原库不变，重复输出拒绝
+CONFIGURATION_ROLLBACK	PARTIAL	PARTIAL	upgrade.tsv	可回读旧库，未证明旧镜像与历史中间件卷的联合回滚
+TASK_HISTORY_INTEGRITY	PARTIAL	PARTIAL	nodes.tsv	原位改写与删除被拒绝，未覆盖所有历史快照丢失及跨代重放组合
+SINGLE_COLLECTOR_TOPOLOGY	PASS	PASS	graph.log	同机第二组合法，跨 Collector 同时命中返回设备和两项任务
+WEB_DEPLOYMENT_CONSISTENCY	PARTIAL	PARTIAL	checks nodes.tsv	真实后端及 CLI 测试通过，未覆盖全部多组编辑与跨版回滚操作
+ORDERED_FRAME_INTEGRITY	PASS	PASS	matrix.log	真实 JetStream 帧与实时消费一致，定序解码和质量位图验证通过
+DISTRIBUTION_FANOUT	PARTIAL	PASS	A.fan B.fan	每场 42000 个唯一来源，七设备各双历史出口，三机各增加评价出口
+KAFKA_STORAGE_RECONCILIATION	PASS	PASS	A/compare B/compare	停产排空和 Storage 重启对齐，每场 84000 历史记录无缺失冲突
+CONTROL_FEEDBACK_SUPERSESSION	PARTIAL	PASS	A.auditcheck B.auditcheck	两场每命令一次模型执行，覆盖反馈均有后继证据，未重复执行
+CONTROL_PHYSICAL_EXECUTION	PASS	PASS	A.auditcheck B.auditcheck	两场每命令一次模型执行，覆盖反馈均有后继证据，未重复执行
+DCEMS_GENERATOR_SPEED	PARTIAL	PARTIAL	speed.stats	三机各 600 个运行段读数符合单位换算，未覆盖厂商停机零速
+DCEMS_AUTOMATIC_REACTIVE_DISPATCH	FAIL	FAIL	automatic.txt	自动阶段三机无无功命令，工作模式为 0，厂商进入固定分支
+AGC_TRACKING	PARTIAL	PARTIAL	B/errors B.settle	命令有反馈，有功尾段仍偏离，部分阶跃观察期内未稳定
+AVC_TRACKING	PARTIAL	PASS	B/errors	三个目标尾段最大绝对误差 0.144 kvar，限本轮模拟场景
+PFR_EXTERNAL_CONTROL	PARTIAL	PARTIAL	B/errors B.settle	命令有反馈，有功尾段仍偏离，部分阶跃观察期内未稳定
+INR_EXTERNAL_CONTROL	PARTIAL	PARTIAL	B/errors B.settle	命令有反馈，有功尾段仍偏离，部分阶跃观察期内未稳定
+PFR_INTERNAL_TRIGGER	PASS	PASS	frequency.txt	按 EM 实收时标复算 180 和 49 个周期，最大偏差分别为 0 和 0.000002604
+INR_INTERNAL_TRIGGER	PASS	PASS	frequency.txt	按 EM 实收时标复算 180 和 49 个周期，最大偏差分别为 0 和 0.000002604
+PFR_PHYSICAL_RESPONSE	PARTIAL	PARTIAL	B/errors B.settle	命令有反馈，有功尾段仍偏离，部分阶跃观察期内未稳定
+INR_PHYSICAL_RESPONSE	PARTIAL	PARTIAL	B/errors B.settle	命令有反馈，有功尾段仍偏离，部分阶跃观察期内未稳定
+COMMANDER_MODBUS_CRASH_RECOVERY	PARTIAL	PARTIAL	nodes.tsv	真实协议软件对端进程切点回归通过，未穷尽三协议与全部在途时刻组合
+COMMANDER_ADS_CRASH_RECOVERY	PARTIAL	PARTIAL	nodes.tsv	真实协议软件对端进程切点回归通过，未穷尽三协议与全部在途时刻组合
+COMMANDER_IEC104_CRASH_RECOVERY	PARTIAL	PARTIAL	nodes.tsv	真实协议软件对端进程切点回归通过，未穷尽三协议与全部在途时刻组合
+SINK_GENERATION_INTEGRITY	PARTIAL	PARTIAL	faults snapshot.log	强杀前后 41 条候选摘要一致，未证明目标未知时全部换代和二次中断路径
+SINK_HISTORICAL_RESPONSIBILITY	BLOCKED	BLOCKED	cold	62 条历史责任只读复核，3814 积压另列，缺原代独立证明和审批
+EE_INTERRUPTION_RECOVERY	PARTIAL	PARTIAL	A/ee.stats B/ee.stats	自动窗口存在非空记录，部分结果不适用或不完整，B 的 170 秒窗口为空
+FULL_STACK_RESTART	PARTIAL	PARTIAL	A/exits B/exits	保卷重启服务运行，重启后在线抽样有在途责任，不能据此证明整体零遗留
+CANDIDATE_ATOMICITY	NEW	PARTIAL	faults snapshot.log	强杀前后 41 条候选摘要一致，未证明目标未知时全部换代和二次中断路径
+GATEWAY_READINESS	NEW	PARTIAL	deployment ready.log	独立打包、空卷、保卷及重建，应用就绪负例另测，缺全部启动排列下的物理租约证明
+MULTIPLIER_PHASE	NEW	PARTIAL	matrix.log	五种倍数真实发布及选择器重放通过，未覆盖三等级多子集同时落库全部边界
+MULTI_GROUP_UNIQUE_OWNER	NEW	PASS	graph.log	同机第二组合法，跨 Collector 同时命中返回设备和两项任务
+POINT_SUBSET	NEW	PARTIAL	matrix.log	五种倍数真实发布及选择器重放通过，未覆盖三等级多子集同时落库全部边界
+ROTOR_DYNAMICS	NEW	PARTIAL	rotor.log	恒风跟踪改善，同种子湍流部分阶跃仍未稳定
+STORAGE_CAPACITY_600S	NEW	FAIL	baseline.json observed.json	原始基准稳态持久化 187.245 条/秒，未在排空截止前写完。独立观察轮也未达标。
+TIMING_OUTAGE	NEW	PARTIAL	time.log	断连 1.2 秒有未知回执，超过队列上限和停机均有可计数丢弃
