@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import math
 import sqlite3
 from pathlib import Path
@@ -251,3 +252,31 @@ def test_pagination_cursor_binds_typed_filter_values(isolated_seed: Path) -> Non
             reader.list_source(request(common.ScalarValue(bool_value=True), token))
         reused = reader.list_source(request(common.ScalarValue(string_value="simulation"), token))
         assert reused is not None  # 同类型同值可续页
+
+
+@pytest.mark.parametrize("table", ["task_collector", "task_delivery"])
+@pytest.mark.parametrize("guard", ["immutable", "retain", "retired"])
+@pytest.mark.parametrize("replace", [False, True])
+def test_restore_requires_task_guards(
+    isolated_seed: Path, tmp_path: Path, table: str, guard: str, replace: bool
+) -> None:
+    transfer = DatabaseTransfer(isolated_seed, __import__("threading").RLock())
+    chunks = _chunks(transfer)
+    original = isolated_seed.read_bytes()
+    candidate = tmp_path / "altered.sqlite3"
+    candidate.write_bytes(b"".join(c.data for c in chunks[1:]))
+    name = f"{table}_{guard}"
+    db = sqlite3.connect(candidate)
+    try:
+        db.execute(f"DROP TRIGGER {name}")
+        if replace:
+            db.execute(f"CREATE TRIGGER {name} BEFORE UPDATE ON {table} BEGIN SELECT 1; END")
+        db.commit()
+    finally:
+        db.close()
+    data = candidate.read_bytes()
+    chunks[0].header.sha256_hex = hashlib.sha256(data).hexdigest()
+    chunks[0].header.total_size_bytes = len(data)
+    with pytest.raises(ValueError, match="task history trigger"):
+        transfer.restore(iter([chunks[0], pb.DatabaseChunk(data=data)]))
+    assert isolated_seed.read_bytes() == original
