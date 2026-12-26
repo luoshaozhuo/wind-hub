@@ -54,10 +54,7 @@ const moduleHost = ref('')
 const moduleOpen = ref(false)
 const moduleRole = ref<Role>()
 const editor = ref<'服务器' | '基础设施实例'>()
-const hasInventory = computed(
-  () =>
-    nativeDraft.value?.version === 'wind-hub',
-)
+const hasInventory = computed(() => nativeDraft.value?.version === 'wind-hub')
 const deploying = ref(false)
 const setting = ref<{ name: string; plan: Compose; source: string }>()
 function configure(node: Node, name: string) {

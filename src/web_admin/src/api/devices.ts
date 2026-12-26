@@ -10,15 +10,11 @@ export type TrendSeries = components['schemas']['TrendSeriesResponse']
 export type CommandResult = components['schemas']['DeviceCommandResponse']
 
 export function fetchDevices(pageSize = 200): Promise<DevicePageDto> {
-  return call(
-    client.GET('/api/devices', { params: { query: { page: 1, page_size: pageSize } } }),
-  )
+  return call(client.GET('/api/devices', { params: { query: { page: 1, page_size: pageSize } } }))
 }
 
 export function fetchDevice(deviceId: string): Promise<DeviceDto> {
-  return call(
-    client.GET('/api/devices/{device_id}', { params: { path: { device_id: deviceId } } }),
-  )
+  return call(client.GET('/api/devices/{device_id}', { params: { path: { device_id: deviceId } } }))
 }
 
 export function fetchDeviceDataPage(

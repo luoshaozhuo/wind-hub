@@ -21,13 +21,9 @@ export function fetchTaskInstances(taskId: string): Promise<TaskInstanceDto[]> {
 }
 
 export function startTask(taskId: string): Promise<TaskDto> {
-  return call(
-    client.POST('/api/tasks/{task_id}/start', { params: { path: { task_id: taskId } } }),
-  )
+  return call(client.POST('/api/tasks/{task_id}/start', { params: { path: { task_id: taskId } } }))
 }
 
 export function stopTask(taskId: string): Promise<TaskDto> {
-  return call(
-    client.POST('/api/tasks/{task_id}/stop', { params: { path: { task_id: taskId } } }),
-  )
+  return call(client.POST('/api/tasks/{task_id}/stop', { params: { path: { task_id: taskId } } }))
 }

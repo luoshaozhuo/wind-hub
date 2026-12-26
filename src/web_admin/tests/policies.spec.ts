@@ -107,10 +107,7 @@ it('keeps the mock policy wire definitions aligned with both design sources', ()
     resolve('../../docs/design/Configuration_Service_软件设计.md'),
     'utf8',
   )
-  const evaluator = readFileSync(
-    resolve('../../docs/design/EnergyEvaluator_软件设计.md'),
-    'utf8',
-  )
+  const evaluator = readFileSync(resolve('../../docs/design/EnergyEvaluator_软件设计.md'), 'utf8')
   const start = configuration.indexOf('message DomainPolicy {')
   const service = evaluator.indexOf('message EnergyEvaluatorServiceConfig {')
   const proto =

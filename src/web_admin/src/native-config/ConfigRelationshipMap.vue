@@ -284,11 +284,7 @@ function edgePath(edge: Parameters<typeof getSmoothStepPath>[0] & { id: string }
           <el-icon><Connection /></el-icon>
           <h2 class="app-panel-title">配置关系图</h2>
           <PolicyEditor
-            v-if="
-              native &&
-              (nativeDraft?.version === 'wind-hub') &&
-              farm
-            "
+            v-if="native && nativeDraft?.version === 'wind-hub' && farm"
             :key="farm"
             :farm="farm"
           />

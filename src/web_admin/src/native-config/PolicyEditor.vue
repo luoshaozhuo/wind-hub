@@ -140,9 +140,7 @@ watch(
     try {
       const file = nativeDraft.value
       const options =
-        file?.version === 'wind-hub'
-          ? await evaluationOptions(file, props.farm)
-          : undefined
+        file?.version === 'wind-hub' ? await evaluationOptions(file, props.farm) : undefined
       if (controller.signal.aborted) return
       eeOptions.value = options
       const result = await readPolicies(props.farm, hash, controller.signal)

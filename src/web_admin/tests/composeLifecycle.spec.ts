@@ -64,9 +64,7 @@ it('supports Configuration but blocks operations on hosts without management acc
 it('installs and starts Collector after adding it to another READY host, and deletes that assignment', async () => {
   const plan = sampleCompose()
   const index = plan.nodes.findIndex((node) => node.hostname === 'host-03')
-  plan.nodes[index]!.services = plan.nodes[index]!.services.filter(
-    (name) => name !== 'collector',
-  )
+  plan.nodes[index]!.services = plan.nodes[index]!.services.filter((name) => name !== 'collector')
   saveCompose(plan)
   const id = 'collector@host-01'
   const address = '192.168.10.20'

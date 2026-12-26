@@ -66,7 +66,12 @@ export async function inspectMockDatabase(bytes: ArrayBuffer): Promise<ProjectDa
     .join('')
   const fixture = fixtures.find((fixture) => fixture.hash === hash)
   if (!fixture) throw Error('无法导入：只接受本预览提供的 SQLite 样例，未更改当前风场。')
-  return { version: fixture.version, hash, tables: 1, records: fixture.version === 'alternate' ? 3 : 2 }
+  return {
+    version: fixture.version,
+    hash,
+    tables: 1,
+    records: fixture.version === 'alternate' ? 3 : 2,
+  }
 }
 export function mockDatabaseFile(version: string) {
   const fixture = fixtures.find((item) => item.version === version)

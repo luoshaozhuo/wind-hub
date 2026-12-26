@@ -21,9 +21,7 @@ export function fetchWorkers(): Promise<WorkerDto[]> {
 }
 
 export function fetchWorker(workerId: string): Promise<WorkerDto> {
-  return call(
-    client.GET('/api/workers/{worker_id}', { params: { path: { worker_id: workerId } } }),
-  )
+  return call(client.GET('/api/workers/{worker_id}', { params: { path: { worker_id: workerId } } }))
 }
 
 export function fetchQuality(window: QualityWindowParam, farm_id: string, signal?: AbortSignal) {

@@ -17,7 +17,7 @@ export const linkPlacements: Record<string, [number, number]> = {
   devices: [24, 208],
   'gateway-g2': [24, 394],
   'data-generator': [24, 538],
-  'collector': [232, 90],
+  collector: [232, 90],
   nats: [440, 167],
   sink: [648, 167],
   kafka: [860, 28],

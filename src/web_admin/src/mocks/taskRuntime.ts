@@ -191,9 +191,7 @@ export function taskHandlers(snapshot: (farm: string) => DeploymentSnapshot) {
   return [
     http.get(path, ({ request }) => handle(request)),
     http.post(path, ({ request }) => once(request, () => handle(request))),
-    http.post('*/api/confirmations', ({ request }) =>
-      once(request, () => handle(request, true)),
-    ),
+    http.post('*/api/confirmations', ({ request }) => once(request, () => handle(request, true))),
     http.get('*/api/operations/:id', ({ request, params }) => {
       const result = results.get(String(params.id))
       if (!result) return

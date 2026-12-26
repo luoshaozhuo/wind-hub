@@ -518,8 +518,8 @@ export async function inspectFarmDatabase(farm: string, bytes: ArrayBuffer) {
       db.exec('SELECT key, value FROM metadata')[0]?.values as [string, string][] | undefined,
     )
     fileFarm = meta.get('farm_id') ?? ''
-    if(meta.get('format') !== marker) throw Error('不是本预览导出的 SQLite 配置库。')
-    const expected=draftTables
+    if (meta.get('format') !== marker) throw Error('不是本预览导出的 SQLite 配置库。')
+    const expected = draftTables
     if (
       schema.length !== expected.length + 1 ||
       expected.some((t) => !schema.some(([n]) => n === t))
@@ -533,7 +533,7 @@ export async function inspectFarmDatabase(farm: string, bytes: ArrayBuffer) {
     const savedCatalog = meta.get('point_catalog')
     if (savedCatalog) pointCatalog = decodePointCatalog(savedCatalog)
     for (const name of expected) {
-      const fields=draftSchema[name].fields
+      const fields = draftSchema[name].fields
       const result = db.exec(
         'SELECT ' +
           fields.map((f) => quote(f.id)).join(',') +

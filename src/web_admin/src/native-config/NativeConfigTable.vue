@@ -60,9 +60,7 @@ const props = defineProps<{
 }>()
 const choices = computed(() =>
   props.tables.filter(
-    (t) =>
-      !t.startsWith('serv_energy_manager') ||
-      nativeDraft.value?.version === 'wind-hub',
+    (t) => !t.startsWith('serv_energy_manager') || nativeDraft.value?.version === 'wind-hub',
   ),
 )
 const selected = ref<Table>()
@@ -210,7 +208,7 @@ const relationshipIssue = computed(() => {
       return '请选择已有采集任务的采集服务和设备分组。'
     }
     if (
-      (editingVersion.value?.version === 'wind-hub') &&
+      editingVersion.value?.version === 'wind-hub' &&
       !fieldOptions.value['task_collector.id']?.includes(form.value.collector_task_id ?? '')
     )
       return '请选择与采集服务和设备分组对应的来源任务。'
@@ -1197,7 +1195,7 @@ async function remove(row: Row) {
                 : []
             : []),
           ...(current &&
-          (editingVersion?.version === 'wind-hub') &&
+          editingVersion?.version === 'wind-hub' &&
           (editingTable === 'task_collector' || editingTable === 'task_delivery')
             ? editingCols
                 .filter((c) => !['enabled', 'description', 'retired'].includes(c.name))

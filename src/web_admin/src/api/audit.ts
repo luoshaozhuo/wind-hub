@@ -37,15 +37,12 @@ export async function exportAudit(rows: AuditEvent[], signal: AbortSignal) {
   )
   if (!report.id || report.count !== rows.length || !(Date.parse(report.expires_at) > Date.now()))
     throw Error('审计导出范围不匹配或已过期。')
-  const response = await fetch(
-    API_BASE + '/api/audit/exports/' + encodeURIComponent(report.id),
-    {
-      credentials: 'include',
-      cache: 'no-store',
-      redirect: 'error',
-      signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
-    },
-  )
+  const response = await fetch(API_BASE + '/api/audit/exports/' + encodeURIComponent(report.id), {
+    credentials: 'include',
+    cache: 'no-store',
+    redirect: 'error',
+    signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+  })
   if (!response.ok || !response.headers.get('Content-Type')?.startsWith('text/csv'))
     throw Error('请核对审计导出权限及有效期。')
   const blob = await response.blob()

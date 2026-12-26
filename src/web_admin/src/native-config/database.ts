@@ -174,7 +174,7 @@ function validateOwners(db: Database) {
 function validateResourceContracts(db: Database) {
   validateOwners(db)
   for (const [message, sql] of resourceContracts) {
-    const statement=sql!
+    const statement = sql!
     const bad = query(db, statement)[0]?.[0]
     if (bad !== undefined) throw Error(message + '：' + String(bad))
   }
@@ -339,8 +339,7 @@ function copyFarmSettings(db: Database, source: string, id: string) {
 }
 
 export async function editInventory(file: Snapshot, farm: string, change: Change) {
-  if (!file.farms.some((f) => f.id === farm))
-    throw Error('请先选择 原生 工作库中的风场。')
+  if (!file.farms.some((f) => f.id === farm)) throw Error('请先选择 原生 工作库中的风场。')
   return withDb(file, async (db) => {
     db.run('PRAGMA foreign_keys=ON; BEGIN')
     changeInventory(db, farm, change)
@@ -396,8 +395,10 @@ export async function openConfig(bytes: Uint8Array<ArrayBuffer>) {
     const template = new Database()
     try {
       template.run(graphSchema)
-      if (!same(actual,schema(template))) throw Error('结构与配置模板不一致，未替换原生草稿。')
-    } finally { template.close() }
+      if (!same(actual, schema(template))) throw Error('结构与配置模板不一致，未替换原生草稿。')
+    } finally {
+      template.close()
+    }
     basicIntegrity(db)
     const result = await snapshot(db, version)
     const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (x) =>

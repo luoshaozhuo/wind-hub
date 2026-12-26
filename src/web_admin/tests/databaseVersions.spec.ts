@@ -48,9 +48,9 @@ describe('versioned configuration promotion', () => {
     expect(() => notifyModules('east', initial.id, true, fixture)).toThrow('尚未确认')
     expect(() => notifyModules('east', updated.id, false, fixture)).toThrow('不可用')
     const retried = fixture.map((t) => ({ ...t, ready: true }))
-    expect(notifyModules('east', updated.id, true, retried).every((t) => t.state === 'confirmed')).toBe(
-      true,
-    )
+    expect(
+      notifyModules('east', updated.id, true, retried).every((t) => t.state === 'confirmed'),
+    ).toBe(true)
     expect(serviceVersion('east')?.database.bytes).toBe(btoa('updated-hash'))
   })
   it('protects the current DB before reselecting without updating the server version', () => {

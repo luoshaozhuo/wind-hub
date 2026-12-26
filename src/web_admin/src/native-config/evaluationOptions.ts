@@ -6,12 +6,11 @@ export async function evaluationOptions(file: Snapshot, farm: string) {
       `SELECT d.id,d.name,d."group" AS grp,m.device_type AS type FROM inst_device_view d LEFT JOIN dev_model m ON d.model_id=m.id WHERE d.farm_id=? ORDER BY d.id`,
       [farm],
     )
-    const membership =
-      rows(
-            db,
-            'SELECT device_id AS id,device_group AS grp FROM dev_group_member WHERE farm_id=?',
-            [farm],
-          )
+    const membership = rows(
+      db,
+      'SELECT device_id AS id,device_group AS grp FROM dev_group_member WHERE farm_id=?',
+      [farm],
+    )
 
     const groups = rows(
       db,
@@ -28,7 +27,11 @@ export async function evaluationOptions(file: Snapshot, farm: string) {
         id: String(d.id),
         name: String(d.name || d.id),
         type: String(d.type || 'other'),
-        group: membership.filter((m)=>m.id===d.id).map((m)=>String(m.grp)).sort().join("、"),
+        group: membership
+          .filter((m) => m.id === d.id)
+          .map((m) => String(m.grp))
+          .sort()
+          .join('、'),
       })),
       devices: devices.map((d) => String(d.id)),
       groups: groups.map((g) => ({

@@ -83,9 +83,7 @@ const endpointInfo = computed(() =>
   endpoints.find((item) => item.key && item.key === endpoint.value),
 )
 const evaluationAvailable = computed(
-  () =>
-    props.native &&
-    (nativeDraft.value?.version === 'wind-hub'),
+  () => props.native && nativeDraft.value?.version === 'wind-hub',
 )
 const drawerOpen = computed({
   get: () => !!(endpoint.value || props.task),

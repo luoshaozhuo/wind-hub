@@ -43,7 +43,7 @@ it('checks readiness again on both commands and isolates different collection se
       ({
         units: [unit],
         checks: { server: { status: 'ready' } },
-        compose: { doc: { services: { 'collector': {} } } },
+        compose: { doc: { services: { collector: {} } } },
       }) as unknown as DeploymentSnapshot,
   )
   const base = 'http://mock/api/'

@@ -29,10 +29,7 @@ const activeSite = defineModel<string>({ required: true })
 const farm = computed(() => props.farms.find(({ id }) => id === activeSite.value))
 const native = computed(() => (nativeMode.value ? nativeDraft.value : undefined))
 const database = workingDatabase
-const currentEditable = computed(
-  () =>
-    native.value?.version === 'wind-hub',
-)
+const currentEditable = computed(() => native.value?.version === 'wind-hub')
 const sourceSite = ref('')
 const sourceHash = ref('')
 const context = ref<Publication>()

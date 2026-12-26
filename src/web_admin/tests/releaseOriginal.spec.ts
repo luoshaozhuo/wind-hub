@@ -60,9 +60,11 @@ describe('release baseline for native configuration', () => {
     })
     const db = new sql.Database()
     try {
-      const current=await newReleaseConfig()
-      db.run("CREATE TABLE meta_db_version(version TEXT); INSERT INTO meta_db_version VALUES ('foreign');")
-      const bytes=db.export()
+      const current = await newReleaseConfig()
+      db.run(
+        "CREATE TABLE meta_db_version(version TEXT); INSERT INTO meta_db_version VALUES ('foreign');",
+      )
+      const bytes = db.export()
       await expect(openConfig(bytes)).rejects.toThrow()
       const readColumns = async (snapshot: typeof current) =>
         (await getTable(snapshot, 'serv_sink', '', '', 1)).columns.map((c) => c.name)
