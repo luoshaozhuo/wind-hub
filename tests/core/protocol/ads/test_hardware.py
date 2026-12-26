@@ -20,7 +20,7 @@ pytestmark = [pytest.mark.module, pytest.mark.functional, pytest.mark.hardware]
 async def test_twincat_read_real_symbol() -> None:
     """仅在操作员明确启用时，使用生产驱动读回指定实机测点。"""
     if os.environ.get("WIND_HUB_ENABLE_ADS_HARDWARE") != "1":
-        pytest.fail("BLOCKED: isolated ADS hardware run not enabled", pytrace=False)
+        pytest.skip("HARDWARE_NOT_RUN: isolated ADS hardware run not enabled")
     config = ads_config_from_env()
     if not config or not all(config[key] for key in ("read_symbol", "local_net_id", "local_ip")):
         pytest.fail("BLOCKED: missing ADS target, REAL symbol or local AMS identity", pytrace=False)
