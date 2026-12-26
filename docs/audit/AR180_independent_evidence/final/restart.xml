@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="2" time="8.648" timestamp="2026-12-26T08:57:33.690562+08:00" hostname="Bors"><testcase classname="tests.storage_service.ingestion.test_tdengine_wide_probe" name="test_td07_acknowledged_rows_survive_container_restart" time="3.555"><failure message="AssertionError: refuse non-test container&#10;assert None == 'true'&#10; +  where None = &lt;built-in method get of dict object at 0x7f603a06a540&gt;('windhub.d2.disposable')&#10; +    where &lt;built-in method get of dict object at 0x7f603a06a540&gt; = {'org.opencontainers.image.ref.name': 'ubuntu', 'org.opencontainers.image.version': '22.04'}.get">wide_probe = Probe(driver=&lt;module 'taosws' from '/home/luo/miniconda3/envs/wind-hub/lib/python3.12/site-packages/taosws/__init__.py...ltins.Connection object at 0x63a53b6d0dd0&gt;, database='whd2_65fc59fa6c1849af9dadf7917bd0d44d', vgroups=4, buffer_mb=256)
+
+    @pytest.mark.fault_injection
+    @pytest.mark.restart
+    def test_td07_acknowledged_rows_survive_container_restart(wide_probe: Probe) -&gt; None:
+        """Check acknowledged WAL persistence on an explicitly dedicated container."""
+        if os.environ.get("WIND_HUB_TEST_TDENGINE_WIDE_RESTART") != "1":
+            pytest.skip("enable dedicated destructive restart experiment explicitly")
+        container = os.environ.get("WIND_HUB_TEST_TDENGINE_CONTAINER")
+        if not container:
+            pytest.fail("dedicated TDengine container name is required")
+        probe = wide_probe
+        _create_family(probe, "protocol", "BIGINT")
+        ts = time.time_ns() // 1000
+        statement = _single_statement(probe, "protocol_d0")
+        try:
+            statement.bind([_bind(probe, table=None, timestamps=[ts], base=123)])
+            assert statement.execute() &gt;= 0
+        finally:
+            statement.close()
+&gt;       _restart_dedicated_container(probe, container)
+
+tests/storage_service/ingestion/test_tdengine_wide_probe.py:547:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+probe = Probe(driver=&lt;module 'taosws' from '/home/luo/miniconda3/envs/wind-hub/lib/python3.12/site-packages/taosws/__init__.py...ltins.Connection object at 0x63a53b6d0dd0&gt;, database='whd2_65fc59fa6c1849af9dadf7917bd0d44d', vgroups=4, buffer_mb=256)
+container = 'ar180td'
+
+    def _restart_dedicated_container(probe: Probe, container: str) -&gt; None:
+        """Require an explicitly labelled disposable container and a matching endpoint."""
+        import json
+
+        inspected = subprocess.run(
+            ["docker", "inspect", container],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        details = json.loads(inspected.stdout)[0]
+        labels = details["Config"].get("Labels") or {}
+&gt;       assert labels.get("windhub.d2.disposable") == "true", "refuse non-test container"
+E       AssertionError: refuse non-test container
+E       assert None == 'true'
+E        +  where None = &lt;built-in method get of dict object at 0x7f603a06a540&gt;('windhub.d2.disposable')
+E        +    where &lt;built-in method get of dict object at 0x7f603a06a540&gt; = {'org.opencontainers.image.ref.name': 'ubuntu', 'org.opencontainers.image.version': '22.04'}.get
+
+tests/storage_service/ingestion/test_tdengine_wide_probe.py:591: AssertionError</failure></testcase><testcase classname="tests.storage_service.ingestion.test_tdengine_wide_probe" name="test_td07_partial_success_and_ordered_replay" time="5.033" /></testsuite></testsuites>

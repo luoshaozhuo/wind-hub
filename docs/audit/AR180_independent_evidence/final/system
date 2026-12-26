@@ -1,0 +1,335 @@
+
+==> cross-module-test
+$ /home/luo/miniconda3/envs/wind-hub/bin/python3 -m pytest tests/cross_module -q --junitxml /tmp/ci-gate-j9o8a7qw/junit.xml -m not hardware
+EEEEEEEEEEEEEEEEEEEEEEEEEEEE............................................ [ 53%]
+...........................................EEEEEEEEEEEEEEEEEEE           [100%]
+==================================== ERRORS ====================================
+_ ERROR at setup of test_int11_common_nine_methods_and_watch_first_frame[configuration] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_nine_methods_and_watch_first_frame[collector] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_nine_methods_and_watch_first_frame[sink] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_nine_methods_and_watch_first_frame[storage] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_nine_methods_and_watch_first_frame[commander] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_nine_methods_and_watch_first_frame[gateway_g1] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_nine_methods_and_watch_first_frame[gateway_g2] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_nine_methods_and_watch_first_frame[generator] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_nine_methods_and_watch_first_frame[energy_manager] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_rejects_unauthorized_config[configuration] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+__ ERROR at setup of test_int11_common_rejects_unauthorized_config[collector] __
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+____ ERROR at setup of test_int11_common_rejects_unauthorized_config[sink] _____
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+___ ERROR at setup of test_int11_common_rejects_unauthorized_config[storage] ___
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+__ ERROR at setup of test_int11_common_rejects_unauthorized_config[commander] __
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_rejects_unauthorized_config[gateway_g1] __
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_rejects_unauthorized_config[gateway_g2] __
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+__ ERROR at setup of test_int11_common_rejects_unauthorized_config[generator] __
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_rejects_unauthorized_config[energy_manager] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_rejects_invalid_watch_topic[configuration] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+__ ERROR at setup of test_int11_common_rejects_invalid_watch_topic[collector] __
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+____ ERROR at setup of test_int11_common_rejects_invalid_watch_topic[sink] _____
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+___ ERROR at setup of test_int11_common_rejects_invalid_watch_topic[storage] ___
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+__ ERROR at setup of test_int11_common_rejects_invalid_watch_topic[commander] __
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_rejects_invalid_watch_topic[gateway_g1] __
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_rejects_invalid_watch_topic[gateway_g2] __
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+__ ERROR at setup of test_int11_common_rejects_invalid_watch_topic[generator] __
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_int11_common_rejects_invalid_watch_topic[energy_manager] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_commander_query_pages_match_cli_without_command_submission _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_xmod_001_nats_outage_and_source_driven_recovery[modbus] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_xmod_001_nats_outage_and_source_driven_recovery[iec104] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_xmod_001_nats_outage_and_source_driven_recovery[ads] __
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_xmod_003_storage_backpressure_and_replay[kafka-modbus] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_xmod_003_storage_backpressure_and_replay[kafka-iec104] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+__ ERROR at setup of test_xmod_003_storage_backpressure_and_replay[kafka-ads] __
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_xmod_003_storage_backpressure_and_replay[storage-modbus] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_xmod_003_storage_backpressure_and_replay[storage-iec104] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_xmod_003_storage_backpressure_and_replay[storage-ads] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+___ ERROR at setup of test_xmod_tc_001_real_plc_collector_nats_sink[modbus] ____
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+___ ERROR at setup of test_xmod_tc_001_real_plc_collector_nats_sink[iec104] ____
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_____ ERROR at setup of test_xmod_tc_001_real_plc_collector_nats_sink[ads] _____
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_xmod_tc_003_real_sink_kafka_storage_tdengine[modbus] __
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_xmod_tc_003_real_sink_kafka_storage_tdengine[iec104] __
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+___ ERROR at setup of test_xmod_tc_003_real_sink_kafka_storage_tdengine[ads] ___
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+___ ERROR at setup of test_xmod_tc_001_mixed_plc_protocols_run_concurrently ____
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_xmod_tc_004_vendor_gateway_commander_real_plc[modbus] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+_ ERROR at setup of test_xmod_tc_004_vendor_gateway_commander_real_plc[iec104] _
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+__ ERROR at setup of test_xmod_tc_004_vendor_gateway_commander_real_plc[ads] ___
+BLOCKED: WIND_HUB_INT_MANIFEST is required for real INT
+=============================== warnings summary ===============================
+tests/cross_module/test_kafka_storage_commit.py::test_sink_ack_precedes_storage_commit_and_physical_readback
+  tests/cross_module/test_kafka_storage_commit.py:45: PytestWarning: record_property is incompatible with junit_family 'xunit2' (use 'legacy' or 'xunit1')
+    @pytest.mark.asyncio
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+------------- generated xml file: /tmp/ci-gate-j9o8a7qw/junit.xml --------------
+=========================== short test summary info ============================
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[configuration]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[collector]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[sink]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[storage]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[commander]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[gateway_g1]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[gateway_g2]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[generator]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[energy_manager]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[configuration]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[collector]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[sink]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[storage]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[commander]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[gateway_g1]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[gateway_g2]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[generator]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[energy_manager]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[configuration]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[collector]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[sink]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[storage]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[commander]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[gateway_g1]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[gateway_g2]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[generator]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[energy_manager]
+ERROR tests/cross_module/common_rpc/test_common_real.py::test_commander_query_pages_match_cli_without_command_submission
+ERROR tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_001_nats_outage_and_source_driven_recovery[modbus]
+ERROR tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_001_nats_outage_and_source_driven_recovery[iec104]
+ERROR tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_001_nats_outage_and_source_driven_recovery[ads]
+ERROR tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[kafka-modbus]
+ERROR tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[kafka-iec104]
+ERROR tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[kafka-ads]
+ERROR tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[storage-modbus]
+ERROR tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[storage-iec104]
+ERROR tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[storage-ads]
+ERROR tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_real_plc_collector_nats_sink[modbus]
+ERROR tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_real_plc_collector_nats_sink[iec104]
+ERROR tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_real_plc_collector_nats_sink[ads]
+ERROR tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[modbus]
+ERROR tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[iec104]
+ERROR tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[ads]
+ERROR tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_mixed_plc_protocols_run_concurrently
+ERROR tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[modbus]
+ERROR tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[iec104]
+ERROR tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[ads]
+87 passed, 1 warning, 47 errors in 80.64s (0:01:20)
+[BLOCKED] cross-module-test: {'tests': 134, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 47}
+
+==> full-chain-e2e
+$ /home/luo/miniconda3/envs/wind-hub/bin/python3 -m pytest tests/e2e -q --junitxml /tmp/ci-gate-5r8qhx6x/junit.xml -m not hardware
+EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE..EEEEEEEEEEEEEEEEE                       [100%]
+==================================== ERRORS ====================================
+_ ERROR at setup of test_real_business_outage_does_not_make_stale_three_exit_data_new[collector-reliable] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_real_business_outage_does_not_make_stale_three_exit_data_new[sink] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_real_business_outage_does_not_make_stale_three_exit_data_new[storage] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_real_business_outage_does_not_make_stale_three_exit_data_new[gateway_g2] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_real_business_outage_does_not_make_stale_three_exit_data_new[dcems_server] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_capacity_scenario_against_independent_persisted_points[30] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_capacity_scenario_against_independent_persisted_points[100] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_capacity_scenario_against_independent_persisted_points[300] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_oem_control_physical_response_and_recovery_matrix[CTRL-01] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_oem_control_physical_response_and_recovery_matrix[CTRL-02] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_oem_control_physical_response_and_recovery_matrix[CTRL-03] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_oem_control_physical_response_and_recovery_matrix[CTRL-04] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_oem_control_physical_response_and_recovery_matrix[CTRL-05] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_oem_control_physical_response_and_recovery_matrix[CTRL-06] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+__ ERROR at setup of test_ctrl08_paused_gateway_cannot_apply_stale_oem_write ___
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_ctrl09_command_receipt_cannot_claim_unexecuted_physical_input _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_ctrl10_actual_vendor_license_database_and_server_are_live _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_real_dcems_command_produces_generator_execution_and_return_feedback _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_manual_and_cli_each_deploy_full_stack_and_prove_three_exits[manual] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_manual_and_cli_each_deploy_full_stack_and_prove_three_exits[cli] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+___ ERROR at setup of test_energy_manager_agc_reaches_generator_and_returns ____
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_fault_recovers_every_final_exit_without_replacing_source[nats] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_fault_recovers_every_final_exit_without_replacing_source[kafka] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_fault_recovers_every_final_exit_without_replacing_source[redis] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_fault_recovers_every_final_exit_without_replacing_source[tdengine] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_configuration_disconnect_and_recovery_is_independent __
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_infrastructure_fault_is_confined_and_recoverable[nats] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_infrastructure_fault_is_confined_and_recoverable[kafka] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_infrastructure_fault_is_confined_and_recoverable[redis] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_infrastructure_fault_is_confined_and_recoverable[tdengine] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_physical_scenario_reaches_all_three_actual_outlets[E2E-01] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_physical_scenario_reaches_all_three_actual_outlets[E2E-02] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_physical_scenario_reaches_all_three_actual_outlets[E2E-03] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_physical_scenario_reaches_all_three_actual_outlets[E2E-04] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_physical_scenario_reaches_all_three_actual_outlets[E2E-05] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_physical_scenario_reaches_all_three_actual_outlets[E2E-06] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_real_30_device_ten_hz_soak_with_all_outlets_and_resource_bounds _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_source_identity_conversion_and_independent_tdengine_persistence[RAW] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_source_identity_conversion_and_independent_tdengine_persistence[PROTOCOL] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_source_identity_conversion_and_independent_tdengine_persistence[BUSINESS] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_all_four_storage_aggregates_match_real_persisted_samples _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+______ ERROR at setup of test_storage_export_has_real_completed_artifact _______
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+____ ERROR at setup of test_storage_backup_enforces_actual_enabled_contract ____
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_real_protocol_failure_produces_correct_persisted_quality[BAD] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_real_protocol_failure_produces_correct_persisted_quality[UNCERTAIN] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_real_protocol_failure_produces_correct_persisted_quality[NOT_COLLECTED] _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+_ ERROR at setup of test_one_generation_reaches_dcems_redis_and_persisted_tdengine _
+BLOCKED: set WIND_HUB_D12_MANIFEST to an isolated, verified live stack manifest
+------------- generated xml file: /tmp/ci-gate-5r8qhx6x/junit.xml --------------
+=========================== short test summary info ============================
+ERROR tests/e2e/test_business_fault.py::test_real_business_outage_does_not_make_stale_three_exit_data_new[collector-reliable]
+ERROR tests/e2e/test_business_fault.py::test_real_business_outage_does_not_make_stale_three_exit_data_new[sink]
+ERROR tests/e2e/test_business_fault.py::test_real_business_outage_does_not_make_stale_three_exit_data_new[storage]
+ERROR tests/e2e/test_business_fault.py::test_real_business_outage_does_not_make_stale_three_exit_data_new[gateway_g2]
+ERROR tests/e2e/test_business_fault.py::test_real_business_outage_does_not_make_stale_three_exit_data_new[dcems_server]
+ERROR tests/e2e/test_capacity.py::test_capacity_scenario_against_independent_persisted_points[30]
+ERROR tests/e2e/test_capacity.py::test_capacity_scenario_against_independent_persisted_points[100]
+ERROR tests/e2e/test_capacity.py::test_capacity_scenario_against_independent_persisted_points[300]
+ERROR tests/e2e/test_control_matrix.py::test_oem_control_physical_response_and_recovery_matrix[CTRL-01]
+ERROR tests/e2e/test_control_matrix.py::test_oem_control_physical_response_and_recovery_matrix[CTRL-02]
+ERROR tests/e2e/test_control_matrix.py::test_oem_control_physical_response_and_recovery_matrix[CTRL-03]
+ERROR tests/e2e/test_control_matrix.py::test_oem_control_physical_response_and_recovery_matrix[CTRL-04]
+ERROR tests/e2e/test_control_matrix.py::test_oem_control_physical_response_and_recovery_matrix[CTRL-05]
+ERROR tests/e2e/test_control_matrix.py::test_oem_control_physical_response_and_recovery_matrix[CTRL-06]
+ERROR tests/e2e/test_control_safety.py::test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity
+ERROR tests/e2e/test_control_safety.py::test_ctrl08_paused_gateway_cannot_apply_stale_oem_write
+ERROR tests/e2e/test_control_safety.py::test_ctrl09_command_receipt_cannot_claim_unexecuted_physical_input
+ERROR tests/e2e/test_control_safety.py::test_ctrl10_actual_vendor_license_database_and_server_are_live
+ERROR tests/e2e/test_dcems_control.py::test_real_dcems_command_produces_generator_execution_and_return_feedback
+ERROR tests/e2e/test_deployment_modes.py::test_manual_and_cli_each_deploy_full_stack_and_prove_three_exits[manual]
+ERROR tests/e2e/test_deployment_modes.py::test_manual_and_cli_each_deploy_full_stack_and_prove_three_exits[cli]
+ERROR tests/e2e/test_energy_manager_loop.py::test_energy_manager_agc_reaches_generator_and_returns
+ERROR tests/e2e/test_full_chain_fault.py::test_fault_recovers_every_final_exit_without_replacing_source[nats]
+ERROR tests/e2e/test_full_chain_fault.py::test_fault_recovers_every_final_exit_without_replacing_source[kafka]
+ERROR tests/e2e/test_full_chain_fault.py::test_fault_recovers_every_final_exit_without_replacing_source[redis]
+ERROR tests/e2e/test_full_chain_fault.py::test_fault_recovers_every_final_exit_without_replacing_source[tdengine]
+ERROR tests/e2e/test_recovery.py::test_configuration_disconnect_and_recovery_is_independent
+ERROR tests/e2e/test_recovery.py::test_infrastructure_fault_is_confined_and_recoverable[nats]
+ERROR tests/e2e/test_recovery.py::test_infrastructure_fault_is_confined_and_recoverable[kafka]
+ERROR tests/e2e/test_recovery.py::test_infrastructure_fault_is_confined_and_recoverable[redis]
+ERROR tests/e2e/test_recovery.py::test_infrastructure_fault_is_confined_and_recoverable[tdengine]
+ERROR tests/e2e/test_scenario_matrix.py::test_physical_scenario_reaches_all_three_actual_outlets[E2E-01]
+ERROR tests/e2e/test_scenario_matrix.py::test_physical_scenario_reaches_all_three_actual_outlets[E2E-02]
+ERROR tests/e2e/test_scenario_matrix.py::test_physical_scenario_reaches_all_three_actual_outlets[E2E-03]
+ERROR tests/e2e/test_scenario_matrix.py::test_physical_scenario_reaches_all_three_actual_outlets[E2E-04]
+ERROR tests/e2e/test_scenario_matrix.py::test_physical_scenario_reaches_all_three_actual_outlets[E2E-05]
+ERROR tests/e2e/test_scenario_matrix.py::test_physical_scenario_reaches_all_three_actual_outlets[E2E-06]
+ERROR tests/e2e/test_soak.py::test_real_30_device_ten_hz_soak_with_all_outlets_and_resource_bounds
+ERROR tests/e2e/test_storage_levels.py::test_source_identity_conversion_and_independent_tdengine_persistence[RAW]
+ERROR tests/e2e/test_storage_levels.py::test_source_identity_conversion_and_independent_tdengine_persistence[PROTOCOL]
+ERROR tests/e2e/test_storage_levels.py::test_source_identity_conversion_and_independent_tdengine_persistence[BUSINESS]
+ERROR tests/e2e/test_storage_operations.py::test_all_four_storage_aggregates_match_real_persisted_samples
+ERROR tests/e2e/test_storage_operations.py::test_storage_export_has_real_completed_artifact
+ERROR tests/e2e/test_storage_operations.py::test_storage_backup_enforces_actual_enabled_contract
+ERROR tests/e2e/test_storage_quality.py::test_real_protocol_failure_produces_correct_persisted_quality[BAD]
+ERROR tests/e2e/test_storage_quality.py::test_real_protocol_failure_produces_correct_persisted_quality[UNCERTAIN]
+ERROR tests/e2e/test_storage_quality.py::test_real_protocol_failure_produces_correct_persisted_quality[NOT_COLLECTED]
+ERROR tests/e2e/test_three_exit.py::test_one_generation_reaches_dcems_redis_and_persisted_tdengine
+2 passed, 48 errors in 0.69s
+[BLOCKED] full-chain-e2e: {'tests': 50, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 48}
+
+==> system-safety
+$ /home/luo/miniconda3/envs/wind-hub/bin/python3 -m pytest tests -q --junitxml /tmp/ci-gate-tfsr59r0/junit.xml -m safety and not hardware
+........................................................................ [ 42%]
+.........ssssssssssssssssss............................................. [ 85%]
+........................                                                 [100%]
+=============================== warnings summary ===============================
+../miniconda3/envs/wind-hub/lib/python3.12/site-packages/starlette/testclient.py:37
+  /home/luo/miniconda3/envs/wind-hub/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+------------- generated xml file: /tmp/ci-gate-tfsr59r0/junit.xml --------------
+150 passed, 18 skipped, 3547 deselected, 1 warning in 110.14s (0:01:50)
+[BLOCKED] system-safety: {'tests': 168, 'failures': 0, 'errors': 0, 'skipped': 18, 'blocked': 0}
+
+# system gate
+ALL_MODULES_ACCEPTED = NO
+ARCHITECTURE_REVIEW = BLOCKED
+CROSS_MODULE_TEST = BLOCKED
+FULL_CHAIN_E2E = BLOCKED
+SYSTEM_SAFETY = BLOCKED
+PRODUCTION_READINESS = NO
+
+GATE RESULT: FAIL

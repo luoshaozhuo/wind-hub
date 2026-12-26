@@ -1,0 +1,23 @@
+set -eu
+source /tmp/ar180/lib
+root=$PWD
+export DEPLOY_DATA_JSON=$D/dcems/data.json PATH=$D/bin:$PATH
+verify_vendor(){
+ (cd "$root";python -m tests.support.functional_vendor "$D/dcems" dc-ems "$(docker inspect -f '{{.Id}}' dc-ems-dc-ems-server-1)" "$(docker inspect -f '{{.Id}}' ar180a-gateway-g1-1)" "$(docker network inspect -f '{{.Id}}' plant_control)")
+}
+cd $D/vendor
+bash deploy.sh --mode containerized >$D/vendor1 2>&1 || grep -q '^------机器码------' $D/vendor1
+verify_vendor >$D/verify1
+awk '/^------机器码------/{getline;print;exit}' $D/vendor1 |bash "$root"/third_party/dc-ems/gen-license.sh - 1 >$D/issued 2>$D/issue.err
+python - <<'PY'
+from pathlib import Path
+import base64,re
+v=Path('../issued').read_text().strip()
+assert base64.b64decode(v,validate=True)
+p=Path('.env');p.write_text(re.sub('(?m)^LICENSE_CODE=.*','LICENSE_CODE='+v,p.read_text()))
+PY
+bash deploy.sh --mode containerized >$D/vendor2 2>&1
+sleep 16
+verify_vendor >$D/verify2
+printf '\n'|docker exec -i dc-ems-dc-ems-server-1 /opt/java/openjdk/bin/keytool -list -rfc -keystore /opt/dc-ems/ssl/dc-ems.jks 2>/dev/null|sed -n '/BEGIN CERTIFICATE/,/END CERTIFICATE/p' >$D/ca.pem
+python $D/control.py

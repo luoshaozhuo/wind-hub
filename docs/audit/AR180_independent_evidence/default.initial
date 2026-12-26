@@ -1,0 +1,17 @@
+ar180base-commander-1 restarting 1
+ERROR:commander.main:Commander startup/operation failed: service endpoint is required
+ar180base-data-generator-1 running 0
+ar180base-storage-1 restarting 1
+ERROR:asyncio:Unclosed AIOKafkaConsumer
+ar180base-collector-reliable-1 running 0
+WARNING:pymodbus.logging:Failed to connect [Errno 111] Connect call failed ('192.168.40.10', 15321)
+ar180base-gateway-g2-1 running 0
+ar180base-energy-manager-1 running 0
+ar180base-gateway-g1-1 running 0
+ar180base-sink-1 running 0
+RuntimeError: Sink reliable preflight timed out: JetStream:NotFoundError
+ar180base-redis-1 running 0
+ar180base-nats-1 running 0
+ar180base-tdengine-1 running 0
+ar180base-kafka-1 running 0
+ar180base-configuration-1 running 0

@@ -1,0 +1,12 @@
+import asyncio,nats,sys
+from nats.js.api import StorageType,DiscardPolicy
+async def main():
+ c=await nats.connect('nats://nats:4222');js=c.jetstream()
+ if 'init' in sys.argv:
+  for name,subject,size in [('WH_HISTORY','wh.hist.batch.>',4096),('WH_DLQ','wh.dlq',1024),('COMMAND_AUDIT','windhub.commander.audit',128)]:
+   if name not in [s.config.name for s in await js.streams_info()]:await js.add_stream(name=name,subjects=[subject],storage=StorageType.FILE,max_bytes=size*1048576,max_age=2592000 if name=='WH_DLQ' else 86400,discard=DiscardPolicy.NEW if name=='WH_DLQ' else DiscardPolicy.OLD)
+ for s in await js.streams_info():
+  print(s.config.name,s.state.messages,s.state.last_seq)
+  for a in await js.consumers_info(s.config.name):print(a.name,'explicit',a.num_pending,a.num_ack_pending,a.ack_floor.stream_seq)
+ await c.close()
+asyncio.run(main())

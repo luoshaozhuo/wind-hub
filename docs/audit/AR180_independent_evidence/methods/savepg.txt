@@ -1,0 +1,4 @@
+set -eu
+D=/tmp/ar180;d=$D/A
+for id in d10001 d10002 d10003;do bash $D/db "select tm,ems_pow_act,ems_pow_react,ems_win_spd,ems_gen_rotate_spd,ems_com_state,ems_fault_state,forbid_act_power from data.d_$id order by tm" >$d/$id;done
+bash $D/db "select tm,ems_dispatch_act,ems_fac_dispatch_act_enabled,ems_dispatch_rea_act,ems_fac_dispatch_react_enabled,ems_factory_set_react,ems_factory_react_sum,ems_react_send,ems_react_ctrl_low,ems_react_ctrl_top from data.d_fp order by tm" >$d/fp

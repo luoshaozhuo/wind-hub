@@ -1,0 +1,27 @@
+import os,grpc,time,json,sys,uuid
+from google.protobuf.json_format import MessageToDict
+from contracts import energy_evaluator_pb2 as p,energy_evaluator_pb2_grpc as g
+api=g.EnergyEvaluatorServiceStub(grpc.insecure_channel("localhost:50062"))
+def call(name,req,role='QUERY'):
+ tok=os.environ[f'WIND_HUB_ENERGY_EVALUATOR_{role}_TOKEN']
+ r=getattr(api,name)(req,metadata=(('authorization','Bearer '+tok),),timeout=20)
+ print(json.dumps(MessageToDict(r,preserving_proto_field_name=True)),flush=True)
+ return r
+op,start,end=sys.argv[1:]
+for dev in ['WTG_SIM01','WTG_ADS_SIM','WTG_I104_SIM']:
+ task='tracking-'+dev;farm='simulation'
+ s=p.Scope(farm_id=farm,target_ids=[dev],target_scope='DEVICE')
+ s.window.start.FromSeconds(int(start));s.window.end.FromSeconds(int(end))
+ call('GetTaskState',p.TaskKey(farm_id=farm,task_id=task))
+ if op=='list':
+  page=call('ListEvents',p.EventQuery(scope=s,page_size=100))
+  assert not page.next_page_token
+  continue
+ delete=op=='delete'
+ req=p.RangeRequest(request_id=uuid.uuid4().hex,scope=s,task_id=task,persist=op!='trial')
+ if delete:req.ClearField("persist")
+ r=call('DeleteResults' if delete else 'StartReplay',req,'DELETE' if delete else 'REPLAY')
+ for i in range(90):
+  if r.state not in ('QUEUED','RUNNING'):break
+  time.sleep(.5);r=call('GetOperation',r.key)
+ assert r.state=='COMPLETED',r.state

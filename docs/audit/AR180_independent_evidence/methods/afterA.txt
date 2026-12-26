@@ -1,0 +1,20 @@
+set -eu
+source /tmp/ar180/lib
+p=ar180a
+until test -s $D/postA.rc;do sleep 2;done
+test "$(cat $D/postA.rc)" = 0
+bash $D/savepg
+bash $D/qlog
+docker stop dc-ems-dc-ems-db-1
+bash $D/reboot ar180a A
+docker start dc-ems-dc-ems-db-1
+sleep 9
+docker start dc-ems-dc-ems-server-1
+sleep 18
+python $D/control.py >$D/A/relogin
+bash $D/status ar180a >$D/A/recheck
+docker stop dc-ems-dc-ems-server-1 dc-ems-dc-ems-db-1
+c stop collector-reliable energy-evaluator
+c stop commander gateway-g2 data-generator
+c stop sink storage gateway-g1
+c stop kafka nats redis tdengine configuration

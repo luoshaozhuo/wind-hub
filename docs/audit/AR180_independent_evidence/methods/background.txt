@@ -1,0 +1,6 @@
+source /tmp/ar180/lib
+d=$D/$1
+until test -s $D/post$1.rc;do sleep 2;done
+bash $D/analyze $1 >$D/$1.analyzed 2>&1 &
+python $D/compare $d >$d/compare &
+wait

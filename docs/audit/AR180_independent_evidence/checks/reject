@@ -1,0 +1,6 @@
+Traceback (most recent call last):
+  File "/home/luo/wind-hub/scripts/deployment/compile_tasks.py", line 39, in <module>
+    compile_copy(args.source, args.target)
+  File "/home/luo/wind-hub/scripts/deployment/compile_tasks.py", line 20, in compile_copy
+    raise FileExistsError(target)
+FileExistsError: /tmp/ar180/upgrade/new.db

@@ -1,0 +1,36 @@
+set -eu
+source /tmp/ar180/lib
+p=ar180i;d=$D/faults;mkdir -p $d
+sample(){
+ date +%s%N >$d/$1.time
+ docker exec -i $p-configuration-1 python - <$D/js >$d/$1.js
+ docker exec -i $p-sink-1 python - <<'PY' >$d/$1.pending
+from pathlib import Path
+import json,hashlib
+for path in Path('/app/data').rglob('*.pending.json'):
+ a=json.loads(path.read_bytes());print(path.name,hashlib.sha256(path.read_bytes()).hexdigest(),a.get('record_count'))
+PY
+}
+task start
+sleep 6
+sample initial
+docker pause $p-kafka-1
+sleep 3
+docker unpause $p-kafka-1
+sleep 15
+sample short
+c stop kafka
+sleep 19
+sample long
+docker kill -s KILL $p-sink-1
+c stop sink
+c stop collector-reliable
+c restart nats
+c start kafka
+sleep 9
+c start sink
+sleep 16
+sample restored
+bash $D/status $p >$d/status
+docker logs $p-sink-1 >$D/sink-private 2>&1
+bash $D/shutdown $p

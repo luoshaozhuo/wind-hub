@@ -1,0 +1,33 @@
+[feat/system-implementation-20261218 464cd1a21] audit: 保存 AR180 场景 B 逐键对账与可复算原始记录
+ 22 files changed, 316 insertions(+)
+ create mode 100644 docs/audit/AR180_independent_evidence/B.zst.000
+ create mode 100644 docs/audit/AR180_independent_evidence/B.zst.001
+ create mode 100644 docs/audit/AR180_independent_evidence/B.zst.002
+ create mode 100644 docs/audit/AR180_independent_evidence/B/B.members
+ create mode 100644 docs/audit/AR180_independent_evidence/B/archive.stats
+ create mode 100644 docs/audit/AR180_independent_evidence/B/clock.json
+ create mode 100644 docs/audit/AR180_independent_evidence/B/compare
+ create mode 100644 docs/audit/AR180_independent_evidence/B/ee.stats
+ create mode 100644 docs/audit/AR180_independent_evidence/B/errors
+ create mode 100644 docs/audit/AR180_independent_evidence/B/exits
+ create mode 100644 docs/audit/AR180_independent_evidence/B/history.stats
+ create mode 100644 docs/audit/AR180_independent_evidence/B/identity
+ create mode 100644 docs/audit/AR180_independent_evidence/B/images
+ create mode 100644 docs/audit/AR180_independent_evidence/B/js.reboot
+ create mode 100644 docs/audit/AR180_independent_evidence/B/js.stop
+ create mode 100644 docs/audit/AR180_independent_evidence/B/latency
+ create mode 100644 docs/audit/AR180_independent_evidence/B/physical.stats
+ create mode 100644 docs/audit/AR180_independent_evidence/B/quality.tsv
+ create mode 100644 docs/audit/AR180_independent_evidence/B/reconstructed
+ create mode 100644 docs/audit/AR180_independent_evidence/B/restarted
+ create mode 100644 docs/audit/AR180_independent_evidence/B/trace.full
+ create mode 100644 docs/audit/AR180_independent_evidence/B/trace.full.rc
+To github.com:luoshaozhuo/wind-hub.git
+   1ec95665c..464cd1a21  HEAD -> feat/system-implementation-20261218
+From github.com:luoshaozhuo/wind-hub
+   1ec95665c..464cd1a21  feat/system-implementation-20261218 -> origin/feat/system-implementation-20261218
+From github.com:luoshaozhuo/wind-hub
+   1ec9566..464cd1a  feat/system-implementation-20261218 -> review
+464cd1a21c5a4da7d5747bf7741d389740999c5f	refs/heads/feat/system-implementation-20261218
+464cd1a21c5a4da7d5747bf7741d389740999c5f
+1b1a694563c4e764461c9b4e533bab9e96c3c07d

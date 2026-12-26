@@ -1,0 +1,16 @@
+import sqlite3,hashlib,sys,pathlib,json
+d=pathlib.Path('/tmp/ar180')
+for f in ['upgrade/old.db','upgrade/new.db','base.db','stop.db','recreate.db','good/initial.db','good/restart.db','good/recreate.db','clean/initial.db','clean/restart.db','clean/recreate.db','ar180a.db','ar180b2.db','ar180p.db','ar180i.db']:
+ path=d/f
+ if not path.exists():continue
+ c=sqlite3.connect('file:'+str(path)+'?mode=ro',uri=True)
+ h=lambda b:hashlib.sha256(b).hexdigest()
+ print(f,h(path.read_bytes()),c.execute('pragma integrity_check').fetchone(),len(c.execute('pragma foreign_key_check').fetchall()),c.execute('select * from meta_db_version').fetchone())
+ for t in ['task_collector','task_delivery','task_gateway','task_commander','task_evaluation']:
+  if not c.execute('select count(*) from sqlite_master where name=?',(t,)).fetchone()[0]:continue
+  items=c.execute('select * from '+t+' order by id').fetchall()
+  print(t,len(items),h(repr(items).encode()))
+ for r in c.execute('select id,enabled,collector_id,interval_ms from task_collector order by id'):print(*r)
+ if 'old.db' not in f:
+  print('delivery',c.execute('select sink_id,data_level,enabled,count(*) from task_delivery group by sink_id,data_level,enabled').fetchall())
+  print('dangling',c.execute('select count(*) from task_delivery d left join task_collector c on d.collector_task_id=c.id where d.enabled and (c.id is null or not c.enabled or c.retired)').fetchone())

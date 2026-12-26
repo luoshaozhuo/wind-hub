@@ -1,0 +1,22 @@
+COMMAND_AUDIT 87 87
+CONTROL_TRACE_simulation 0 30605
+timing_kafka explicit 0 0 30605
+WH_DLQ 0 0
+WH_HISTORY 8633 8633
+wh_0447abfd05a4269f1802292b0883b4b82abb explicit 0 1 8620
+wh_085e960b0a928c9ca001bdd58c0effcca0d9 explicit 0 1 8626
+wh_08dfbf4509e38c1080867190c58d96c95562 explicit 0 1 8623
+wh_33516ec206bdd58ff728f250d46709c24f9d explicit 0 1 8626
+wh_4b6485dbd6619d23acd50d6c202e89f4737c explicit 0 1 8622
+wh_4f80814381e0e9c583b1dbe1fa74085a9a37 explicit 0 1 8620
+wh_55f1f35b851257263dd04d414ee2836557bd explicit 0 1 8620
+wh_669ce1dba13ab4d5a979192eeb47f7ab181d explicit 0 1 8626
+wh_66d2094adcfb30d9fa40911d562dfa8ec0e7 explicit 0 1 8624
+wh_6f72f76921a6f7df5e7bd3dbee9b1dee02f7 explicit 0 1 8625
+wh_8f06f0ad69cbe780d3f644ff1b56c6b85cca explicit 0 1 8625
+wh_9675bb31e48445e84b3aa49bbeb65dc8ab8a explicit 0 1 8625
+wh_9e3c56bf6c56192e9542264045cc461e03c2 explicit 0 1 8624
+wh_a9261f443d53105a9edc8b7838fdcfb7811b explicit 0 1 8621
+wh_c7092c5dc85c8f9fc060b0aea5570605b0dc explicit 0 1 8621
+wh_c91f572bce5713c7a567e807c9b1a74fe387 explicit 0 1 8623
+wh_ccf1b16cfedeaf1be62546c218cace5f7a6d explicit 0 1 8622

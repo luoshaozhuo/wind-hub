@@ -1,0 +1,5 @@
+source /tmp/ar180/env
+export PATH=$D/tools:$PATH LD_LIBRARY_PATH=$D/tools:${LD_LIBRARY_PATH:-}
+python -m pytest tests/cross_module tests/e2e -q -m 'not hardware' --junitxml=$D/final/int.xml >$D/int.log 2>&1 &
+unshare --user --map-root-user --mount --pid --fork --mount-proc sh -c 'unshare --mount --propagation private "$@";exit $?' sh python -m pytest tests -m '(reliability or safety) and not hardware and not performance and not soak' -q -rs --junitxml=$D/final/extra.xml >$D/extra.log 2>&1
+wait

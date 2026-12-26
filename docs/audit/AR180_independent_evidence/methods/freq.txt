@@ -1,0 +1,15 @@
+import os,sys,grpc
+from contracts import data_generator_pb2 as p,data_generator_pb2_grpc as g
+api=g.DataGeneratorServiceStub(grpc.insecure_channel('localhost:53061'));kw=dict(metadata=(('authorization','Bearer '+os.environ['WIND_HUB_GENERATOR_GATEWAY_TOKEN']),),timeout=15)
+import uuid
+import time
+v=[(50,5),(49.99,3),(49.9,3),(49.8,8),(49.96,3),(50,4),(50.25,9),(50,4),(49.55,8),(50,4),(50.5,8),(50,6)]
+if sys.argv[2]=='inr':
+ v=[(50,4)]
+ for delta in [-.05,.09,-.5,.5,-.25,.25]:
+  v.extend([(50+delta*i/10,.1) for i in range(1,21)]+[(50+delta*2,3),(50,5)])
+for f,t in v:
+ r=p.UpdateVariablesRequest(generation_id=sys.argv[1],device_id='GRID_SIM01',request_id=uuid.uuid4().hex)
+ r.values.add(point_id='grid_frequency_input').value.double_value=f
+ print(time.time_ns(),f,api.UpdateVariables(r,**kw),flush=True)
+ time.sleep(t)

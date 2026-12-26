@@ -1,0 +1,24 @@
+import asyncio,hashlib,sys
+from aiokafka import AIOKafkaConsumer,TopicPartition
+from core.infrastructure.timing_stream import decode
+async def main():
+ c=AIOKafkaConsumer(bootstrap_servers='kafka:9092',group_id=None,enable_auto_commit=False,auto_offset_reset='none',isolation_level='read_committed')
+ await c.start()
+ try:
+  await c.topics()
+  parts=[TopicPartition('control_trace',i) for i in range(3)]
+  c.assign(parts);end=await c.end_offsets(parts)
+  for p in parts:c.seek(p,0)
+  count=0
+  while count<sum(end.values()):
+   a=await c.getmany(timeout_ms=5000,max_records=5000)
+   if not a:raise ValueError('incomplete')
+   for p,rows in a.items():
+    for r in rows:
+     if r.offset>=end[p]:continue
+     m=decode(r.value,'simulation')
+     print(p.partition,r.offset,hashlib.sha256(r.key).hexdigest(),m.instance_id,m.seq,m.stage,m.evidence_id,hashlib.sha256(m.SerializeToString(deterministic=True)).hexdigest())
+     count+=1
+  print('END',count,end)
+ finally:await c.stop()
+asyncio.run(main())

@@ -1,0 +1,7 @@
+set -eu
+source /tmp/ar180/lib
+until test -e $D/defaultclean.done;do sleep 2;done
+bash $D/shutdown ar180base
+bash $D/internal ar180p pfr
+bash $D/shutdown ar180p
+bash $D/internal ar180i inr

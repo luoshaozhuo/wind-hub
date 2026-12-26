@@ -1,0 +1,149 @@
+nodeid	result	observations	说明
+tests/core/protocol/ads/test_hardware.py::test_twincat_read_real_symbol	NOT_RUN		未连接真实 ADS 硬件
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[configuration]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[collector]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[sink]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[storage]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[commander]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[gateway_g1]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[gateway_g2]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[generator]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_nine_methods_and_watch_first_frame[energy_manager]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[configuration]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[collector]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[sink]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[storage]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[commander]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[gateway_g1]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[gateway_g2]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[generator]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_unauthorized_config[energy_manager]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[configuration]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[collector]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[sink]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[storage]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[commander]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[gateway_g1]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[gateway_g2]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[generator]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/common_rpc/test_common_real.py::test_int11_common_rejects_invalid_watch_topic[energy_manager]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/common_rpc/test_common_real.py::test_commander_query_pages_match_cli_without_command_submission	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_001_nats_outage_and_source_driven_recovery[modbus]	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_001_nats_outage_and_source_driven_recovery[iec104]	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_001_nats_outage_and_source_driven_recovery[ads]	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[kafka-modbus]	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[kafka-iec104]	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[kafka-ads]	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[storage-modbus]	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[storage-iec104]	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/test_xmod_fault_recovery_real.py::test_xmod_003_storage_backpressure_and_replay[storage-ads]	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_real_plc_collector_nats_sink[modbus]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_real_plc_collector_nats_sink[iec104]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_real_plc_collector_nats_sink[ads]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[modbus]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[iec104]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_003_real_sink_kafka_storage_tdengine[ads]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/test_xmod_tc_001_003_real.py::test_xmod_tc_001_mixed_plc_protocols_run_concurrently	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[modbus]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[iec104]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/cross_module/test_xmod_tc_004_real.py::test_xmod_tc_004_vendor_gateway_commander_real_plc[ads]	BLOCKED	gate/release/backend-full.xml=BLOCKED,final/int.xml=BLOCKED,final/release/backend-full.xml=BLOCKED	缺 WIND_HUB_INT_MANIFEST
+tests/e2e/test_business_fault.py::test_real_business_outage_does_not_make_stale_three_exit_data_new[collector-reliable]	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_business_fault.py::test_real_business_outage_does_not_make_stale_three_exit_data_new[sink]	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_business_fault.py::test_real_business_outage_does_not_make_stale_three_exit_data_new[storage]	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_business_fault.py::test_real_business_outage_does_not_make_stale_three_exit_data_new[gateway_g2]	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_business_fault.py::test_real_business_outage_does_not_make_stale_three_exit_data_new[dcems_server]	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_capacity.py::test_capacity_scenario_against_independent_persisted_points[30]	BLOCKED	final/int.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_capacity.py::test_capacity_scenario_against_independent_persisted_points[100]	BLOCKED	final/int.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_capacity.py::test_capacity_scenario_against_independent_persisted_points[300]	BLOCKED	final/int.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_control_matrix.py::test_oem_control_physical_response_and_recovery_matrix[CTRL-01]	BLOCKED	final/int.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_control_matrix.py::test_oem_control_physical_response_and_recovery_matrix[CTRL-02]	BLOCKED	final/int.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_control_matrix.py::test_oem_control_physical_response_and_recovery_matrix[CTRL-03]	BLOCKED	final/int.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_control_matrix.py::test_oem_control_physical_response_and_recovery_matrix[CTRL-04]	BLOCKED	final/int.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_control_matrix.py::test_oem_control_physical_response_and_recovery_matrix[CTRL-05]	BLOCKED	final/int.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_control_matrix.py::test_oem_control_physical_response_and_recovery_matrix[CTRL-06]	BLOCKED	final/int.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_control_safety.py::test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_control_safety.py::test_ctrl08_paused_gateway_cannot_apply_stale_oem_write	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_control_safety.py::test_ctrl09_command_receipt_cannot_claim_unexecuted_physical_input	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_control_safety.py::test_ctrl10_actual_vendor_license_database_and_server_are_live	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_dcems_control.py::test_real_dcems_command_produces_generator_execution_and_return_feedback	BLOCKED	final/int.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_deployment_modes.py::test_manual_and_cli_each_deploy_full_stack_and_prove_three_exits[manual]	BLOCKED	final/int.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_deployment_modes.py::test_manual_and_cli_each_deploy_full_stack_and_prove_three_exits[cli]	BLOCKED	final/int.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_energy_manager_loop.py::test_energy_manager_agc_reaches_generator_and_returns	BLOCKED	final/int.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_full_chain_fault.py::test_fault_recovers_every_final_exit_without_replacing_source[nats]	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_full_chain_fault.py::test_fault_recovers_every_final_exit_without_replacing_source[kafka]	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_full_chain_fault.py::test_fault_recovers_every_final_exit_without_replacing_source[redis]	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_full_chain_fault.py::test_fault_recovers_every_final_exit_without_replacing_source[tdengine]	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_recovery.py::test_configuration_disconnect_and_recovery_is_independent	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_recovery.py::test_infrastructure_fault_is_confined_and_recoverable[nats]	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_recovery.py::test_infrastructure_fault_is_confined_and_recoverable[kafka]	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_recovery.py::test_infrastructure_fault_is_confined_and_recoverable[redis]	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_recovery.py::test_infrastructure_fault_is_confined_and_recoverable[tdengine]	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_scenario_matrix.py::test_physical_scenario_reaches_all_three_actual_outlets[E2E-01]	BLOCKED	final/int.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_scenario_matrix.py::test_physical_scenario_reaches_all_three_actual_outlets[E2E-02]	BLOCKED	final/int.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_scenario_matrix.py::test_physical_scenario_reaches_all_three_actual_outlets[E2E-03]	BLOCKED	final/int.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_scenario_matrix.py::test_physical_scenario_reaches_all_three_actual_outlets[E2E-04]	BLOCKED	final/int.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_scenario_matrix.py::test_physical_scenario_reaches_all_three_actual_outlets[E2E-05]	BLOCKED	final/int.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_scenario_matrix.py::test_physical_scenario_reaches_all_three_actual_outlets[E2E-06]	BLOCKED	final/int.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_soak.py::test_real_30_device_ten_hz_soak_with_all_outlets_and_resource_bounds	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_storage_levels.py::test_source_identity_conversion_and_independent_tdengine_persistence[RAW]	BLOCKED	final/int.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_storage_levels.py::test_source_identity_conversion_and_independent_tdengine_persistence[PROTOCOL]	BLOCKED	final/int.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_storage_levels.py::test_source_identity_conversion_and_independent_tdengine_persistence[BUSINESS]	BLOCKED	final/int.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_storage_operations.py::test_all_four_storage_aggregates_match_real_persisted_samples	BLOCKED	final/int.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_storage_operations.py::test_storage_export_has_real_completed_artifact	BLOCKED	final/int.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_storage_operations.py::test_storage_backup_enforces_actual_enabled_contract	BLOCKED	final/int.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_storage_quality.py::test_real_protocol_failure_produces_correct_persisted_quality[BAD]	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_storage_quality.py::test_real_protocol_failure_produces_correct_persisted_quality[UNCERTAIN]	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_storage_quality.py::test_real_protocol_failure_produces_correct_persisted_quality[NOT_COLLECTED]	BLOCKED	final/int.xml=BLOCKED,final/extra.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/e2e/test_three_exit.py::test_one_generation_reaches_dcems_redis_and_persisted_tdengine	BLOCKED	final/int.xml=BLOCKED	缺 WIND_HUB_D12_MANIFEST
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_single_table_native_baseline	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[False-1-1-wide_probe0]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[False-1-1-wide_probe1]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[False-1-1-wide_probe2]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[False-1-1-wide_probe3]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[False-1-1-wide_probe4]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[False-10-1-wide_probe0]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[False-10-1-wide_probe1]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[False-10-1-wide_probe2]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[False-10-1-wide_probe3]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[False-10-1-wide_probe4]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[False-10-2-wide_probe0]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[False-10-2-wide_probe1]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[False-10-2-wide_probe2]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[False-10-2-wide_probe3]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[False-10-2-wide_probe4]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[False-10-4-wide_probe0]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[False-10-4-wide_probe1]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[False-10-4-wide_probe2]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[False-10-4-wide_probe3]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[False-10-4-wide_probe4]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[True-1-1-wide_probe0]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[True-1-1-wide_probe1]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[True-1-1-wide_probe2]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[True-1-1-wide_probe3]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[True-1-1-wide_probe4]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[True-10-1-wide_probe0]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[True-10-1-wide_probe1]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[True-10-1-wide_probe2]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[True-10-1-wide_probe3]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[True-10-1-wide_probe4]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[True-10-2-wide_probe0]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[True-10-2-wide_probe1]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[True-10-2-wide_probe2]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[True-10-2-wide_probe3]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[True-10-2-wide_probe4]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[True-10-4-wide_probe0]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[True-10-4-wide_probe1]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[True-10-4-wide_probe2]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[True-10-4-wide_probe3]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td01_td04_td05_td06_td10_capacity_matrix[True-10-4-wide_probe4]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td09_compression_measurement	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td13_stmt2_dynamic_subtable_stage_matrix[1-30]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td13_stmt2_dynamic_subtable_stage_matrix[1-100]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td13_stmt2_dynamic_subtable_stage_matrix[1-300]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td13_stmt2_dynamic_subtable_stage_matrix[2-30]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td13_stmt2_dynamic_subtable_stage_matrix[2-100]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td13_stmt2_dynamic_subtable_stage_matrix[2-300]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td13_stmt2_dynamic_subtable_stage_matrix[4-30]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td13_stmt2_dynamic_subtable_stage_matrix[4-100]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/ingestion/test_tdengine_wide_probe.py::test_td13_stmt2_dynamic_subtable_stage_matrix[4-300]	SKIP	final/additional.xml=SKIP	隔离 D2 极限容量矩阵未启用
+tests/storage_service/lifecycle/test_offline_recovery_chain_real.py::test_formal_600s_capacity_30x500x10hz	FAIL	gate/release/backend-full.xml=SKIP,final/release/backend-full.xml=SKIP,final/supp.xml=FAIL	600 秒容量 281.672 < 285

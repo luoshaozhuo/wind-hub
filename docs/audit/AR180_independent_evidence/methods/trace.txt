@@ -1,0 +1,18 @@
+source /tmp/ar180/lib
+d=$D/$1;scene=dcems
+if [[ $1 == B ]];then
+ scene=em
+ python - "$d" <<'PY'
+from pathlib import Path
+import json,csv,sys
+d=Path(sys.argv[1]);f=open(d/'controls.tsv','w');w=csv.writer(f,delimiter='\t')
+keys='command device cycle request'.split();w.writerow(keys)
+for l in open(d/'chain'):
+ r=json.loads(l)
+ if 'command' in r:w.writerow([r[k] for k in keys])
+PY
+ python -m tests.support.functional_lineage $d/drain.t $d/controls.tsv >$d/line 2>$d/line.err &
+fi
+grep -hE 'Timing final |Control archive (final|ack) |Timing ack ' $d/log/* >$d/finals
+AR120_TRACE_ALL=1 python -m tests.support.functional_archive verify "$scene" $d/rpc.jsonl $d/finals >$d/trace.full 2>&1;echo $? >$d/trace.full.rc
+wait

@@ -1,0 +1,8 @@
+gateway-g1
+gateway-g2
+sink
+storage
+collector-reliable
+commander
+data-generator
+energy-manager

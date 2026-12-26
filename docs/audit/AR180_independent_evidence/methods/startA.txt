@@ -1,0 +1,6 @@
+source /tmp/ar180/lib
+bash $D/go ar180a A >$D/A.go 2>&1 & win=$!
+until test -s $D/A/BEGIN;do kill -0 $win||exit 1;sleep 1;done
+python $D/control.py run >$D/A/control 2>$D/A/control.err &
+for n in 1 170 310;do bash $D/eerun ar180a A $n >$D/A.ee$n 2>&1 & done
+bash $D/post ar180a A >$D/postA 2>&1;echo $? >$D/postA.rc;wait

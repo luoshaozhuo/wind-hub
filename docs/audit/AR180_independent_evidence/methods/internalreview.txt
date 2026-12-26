@@ -1,0 +1,29 @@
+from pathlib import Path
+import json,collections,datetime,sys,bisect,csv
+d=Path(sys.argv[1])
+def ns(t):return int(datetime.datetime.fromisoformat(t).timestamp()*1e9)
+f={};grid={};cycles=[];cmd={};feedback={};count=collections.Counter()
+for l in open(d/('history.grab' if (d/'history.grab').exists() else 'grab')):
+ if not l.startswith('V ') or 'GRID_SIM01' not in l:continue
+ k=json.loads(l.split(' ',3)[3]);t=ns(k['sample_time'])
+ if k['point_id']=='grid_frequency_2':f[t]=k['value']
+ if k['point_id']=='sim_active_power__grid_sim':grid[t]=k['value']/1000
+for l in open(d/'drain.t'):
+ r=json.loads(l);s=r.get('signal_id');stage=r['stage']
+ if stage=='em_timing' and s=='target':
+  a=json.loads(r['value']['value_text'])
+  cycles.append((int(a['source_ns']),a['mode'],a['target'],a['output'],r['cycle_id']))
+ if stage=='output':cmd[r['command_id']]=r['device_id']
+ if stage=='feedback':feedback[r['command_id']]=r['quality']
+actual=[l.split()[1] for l in open(d/'all.log') if l.startswith('ACTUAL ')]
+print('outputs',collections.Counter(cmd.values()),'feedback',collections.Counter(feedback.values()),'actual',len(actual),'unique',len(set(actual)),'differences',len(set(actual)^cmd.keys()),len(feedback.keys()^cmd.keys()))
+a=sorted(f);print('freq',min(f.values()),max(f.values()),len(f),'cycles',len(cycles))
+w=csv.writer(open(d/'cycles.tsv','w'),delimiter='\t',lineterminator='\n')
+w.writerow('source_ns mode target output cycle f_sample_ns frequency grid_kw'.split())
+for t,mode,target,out,cycle in sorted(cycles):
+ i=bisect.bisect_left(a,t)
+ j=min(a[max(0,i-1):i+1],key=lambda x:abs(t-x))
+ w.writerow([t,mode,target,out,cycle,j,f[j],grid.get(j)])
+ count[mode,round(f[j],3),round(target,3)]+=1
+print('top',count.most_common(12))
+print('limits',min((k[2] for k in cycles),default=None),max((k[2] for k in cycles),default=None))

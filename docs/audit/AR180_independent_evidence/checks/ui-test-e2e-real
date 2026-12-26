@@ -1,0 +1,52 @@
+
+> wind-hub-admin@0.3.0 test:e2e:real
+> NODE_PATH=node_modules playwright test --config playwright.real.config.ts
+
+[WebServer] INFO:     Started server process [3900608]
+[WebServer] INFO:     Waiting for application startup.
+[WebServer] INFO:     Application startup complete.
+[WebServer] INFO:     Uvicorn running on https://127.0.0.1:15175 (Press CTRL+C to quit)
+
+Running 1 test using 1 worker
+
+(node:3900616) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+#/admin/Config
+#/admin/Debug
+#/admin/Users
+#/admin/Audit
+#/admin/Overview
+#/admin/TaskConfig
+#/admin/Pipeline
+#/monitoring/DeviceMonitor
+#/monitoring/DeviceFaults
+#/monitoring/ProductionReports
+#/monitoring/WindSolarResources
+#/monitoring/MaintenanceOrders
+#/monitoring/ElectricalTopology
+#/monitoring/NetworkTopology
+#/benefits/BenefitOverview
+#/benefits/BenefitCost
+#/benefits/BenefitRisk
+#/benefits/BenefitPerformance
+#/benefits/BenefitValue
+#/benefits/BenefitOptimization
+#/energy/EnergyControl
+#/energy/EnergyParameters
+#/energy/EnergyDebug
+#/energy/EnergyResults
+#/analysis/Explore
+#/analysis/AnalysisMethods
+#/analysis/AnalysisAnomaly
+#/analysis/AnalysisCause
+#/analysis/AnalysisCompare
+#/analysis/AnalysisFatigue
+#/analysis/AnalysisRegime
+#/analysis/AnalysisBias
+  ✓  1 ../../tests/e2e/web/real_backend.spec.ts:3:5 › HTTPS login, authenticated preferences and navigation (1.3s)
+[WebServer] INFO:     Shutting down
+[WebServer] INFO:     Waiting for application shutdown.
+[WebServer] INFO:     Application shutdown complete.
+[WebServer] INFO:     Finished server process [3900608]
+
+  1 passed (2.6s)

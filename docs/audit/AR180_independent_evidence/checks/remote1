@@ -1,0 +1,25 @@
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: will change to "main" in Git 3.0. To configure the initial branch name
+hint: to use in all of your new repositories, which will suppress this warning,
+hint: call:
+hint:
+hint: 	git config --global init.defaultBranch <name>
+hint:
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint:
+hint: 	git branch -m <name>
+hint:
+hint: Disable this message with "git config set advice.defaultBranchName false"
+Initialized empty Git repository in /tmp/ar180/read/
+From file:///home/luo/wind-hub
+ * [new ref]         9b679050955bf1fea0e1baee7a08002fa0a257ba -> review
+To github.com:luoshaozhuo/wind-hub.git
+   9b6790509..1ec95665c  HEAD -> feat/system-implementation-20261218
+From github.com:luoshaozhuo/wind-hub
+   9b6790509..1ec95665c  feat/system-implementation-20261218 -> origin/feat/system-implementation-20261218
+From github.com:luoshaozhuo/wind-hub
+   9b67905..1ec9566  feat/system-implementation-20261218 -> review
+1ec95665c367b29924b5361b09f1858f0e53c36d	refs/heads/feat/system-implementation-20261218
+1ec95665c367b29924b5361b09f1858f0e53c36d
+e2ff43e71aad761b7796920c6d3b64a4fda9bcfd

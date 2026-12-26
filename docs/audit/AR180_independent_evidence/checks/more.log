@@ -1,0 +1,8 @@
+...........                                                              [100%]
+=============================== warnings summary ===============================
+tests/commander/audit/test_event_repository.py:30
+  /home/luo/wind-hub/tests/commander/audit/test_event_repository.py:30: PytestUnknownMarkWarning: Unknown pytest.mark.module - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    pytestmark = pytest.mark.module
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+11 passed, 1 warning in 0.05s

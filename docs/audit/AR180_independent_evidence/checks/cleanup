@@ -1,0 +1,11 @@
+Untagged: windhub-web:ar180
+Deleted: sha256:1e71679c7f4bbb288744f5111c12c84606871687411fd7d1f7190a758367a918
+Untagged: windhub:ar180
+Deleted: sha256:ad4633a6c32c2ff94c94dcb05a72a0e635aea556680b15ea75f45b4cf5c94b42
+bridge
+host
+none
+0
+  516 /tmp/ar180/vol_ids
+  516 /tmp/ar180/removed
+ 1032 total

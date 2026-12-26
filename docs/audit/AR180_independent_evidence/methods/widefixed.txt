@@ -1,0 +1,9 @@
+set -eu
+source /tmp/ar180/lib
+docker network create --opt com.docker.network.bridge.enable_ip_masquerade=false ar180probex
+docker run -p 127.0.0.1:36491:6041 --label windhub.d2.disposable=true -d --name ar180tdx --network ar180probex tdengine/tdengine:3.3.6.13
+trap 'docker rm -fv ar180tdx;docker network rm ar180probex' EXIT
+sleep 10
+export WIND_HUB_TEST_TDENGINE_ENDPOINT=$(docker port ar180tdx 6041/tcp) WIND_HUB_TEST_TDENGINE_WIDE_PROBE=1 WIND_HUB_TEST_TDENGINE_PASSWORD=$(sed -n 's/^TDENGINE_PASSWORD=//p' $D/ar180a.env)
+export WIND_HUB_TEST_TDENGINE_WIDE_RESTART=1 WIND_HUB_TEST_TDENGINE_CONTAINER=ar180tdx
+python -m pytest -k td07 tests/storage_service/ingestion/test_tdengine_wide_probe.py -m 'not performance' -q -rs --junitxml=$D/final/fixed.xml

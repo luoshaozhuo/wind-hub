@@ -1,0 +1,8 @@
+import os,sys,grpc
+from contracts import data_generator_pb2 as p,data_generator_pb2_grpc as g
+api=g.DataGeneratorServiceStub(grpc.insecure_channel('localhost:53061'));kw=dict(metadata=(('authorization','Bearer '+os.environ['WIND_HUB_GENERATOR_GATEWAY_TOKEN']),),timeout=15)
+import uuid
+for dev in ['WTG_SIM01','WTG_ADS_SIM','WTG_I104_SIM']:
+ r=p.UpdateVariablesRequest(generation_id=sys.argv[1],device_id=dev,request_id=uuid.uuid4().hex)
+ r.values.add(point_id=sys.argv[2]).value.sint64_value=1
+ print(dev,api.UpdateVariables(r,**kw))

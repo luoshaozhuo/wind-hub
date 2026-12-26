@@ -1,0 +1,49 @@
+{
+  "files": [
+    {
+      "path": "deploy/USAGE.txt",
+      "sha256": "397afd83a200136398656876adbde05833f44e3c231c9691761267cd1bd9a03e",
+      "size": 19665
+    },
+    {
+      "path": "deploy/cli.yaml",
+      "sha256": "7e9c0d6b52f446bf7048543a572a31c9e374cd4beefa648242ca7a87f9f569f0",
+      "size": 185
+    },
+    {
+      "path": "deploy/compose.yaml",
+      "sha256": "9cc8af27322ed7849f6a42eb85395c6dfc0c9e88e4b5122e3e8316757406e21b",
+      "size": 16686
+    },
+    {
+      "path": "deploy/configuration.yaml",
+      "sha256": "194998778bcb2b06eff50fe2dc7ef4256b31144e77d1c2fd9942e0774404f7b6",
+      "size": 380
+    },
+    {
+      "path": "deploy/env.example",
+      "sha256": "9395f4ba10b5b88d43a8a398ac9ef1e64f3e0dd1028cddb087e9f04eac605f6b",
+      "size": 4235
+    },
+    {
+      "path": "deploy/web.example.json",
+      "sha256": "772dbb0f17e38a1c2a5fae6da0e21a5fef1cd194139141e9e50afa7efb16d566",
+      "size": 917
+    },
+    {
+      "path": "deploy/windhub_configuration.sqlite3",
+      "sha256": "0488cfcce855553e6cd3d4052bb60cadb4099f40e545cb586c7e1558f3198292",
+      "size": 1036288
+    },
+    {
+      "path": "images/wind-hub.tar",
+      "sha256": "e004acb5096876028ef0b1925f9222627c114e290ec7a0737b63ec0a007d2179",
+      "size": 116303872
+    }
+  ],
+  "image_id": "sha256:ad4633a6c32c2ff94c94dcb05a72a0e635aea556680b15ea75f45b4cf5c94b42",
+  "schema_version": "1.0.0",
+  "self_image": "windhub@sha256:ad4633a6c32c2ff94c94dcb05a72a0e635aea556680b15ea75f45b4cf5c94b42",
+  "third_party_images_included": false,
+  "ubuntu_packages_included": false
+}

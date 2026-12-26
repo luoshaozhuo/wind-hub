@@ -1,0 +1,4 @@
+source /tmp/ar180/env
+export PATH=$D/tools:$PATH LD_LIBRARY_PATH=$D/tools:${LD_LIBRARY_PATH:-}
+unshare --user --map-root-user --mount --pid --fork --mount-proc sh -c 'unshare --mount --propagation private "$@";exit $?' sh python -m pytest tests/storage_service/lifecycle -q -rs -m 'functional and not hardware' --junitxml=$D/final/supp.xml >$D/supp.log 2>&1
+wait

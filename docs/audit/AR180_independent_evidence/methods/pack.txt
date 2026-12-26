@@ -1,0 +1,18 @@
+set -euo pipefail
+source /tmp/ar180/lib
+s=$1;d=$D/$s;o=$D/pack$s;e=$PWD/docs/audit/AR180_independent_evidence
+mkdir -p $o $e/$s
+for f in "$d"/*;do
+ case $f in *.jsonl|*.k|*.t|*.tmp|*/log) continue;;esac
+ test -f "$f" && cp "$f" "$o/"
+done
+cp $D/rows.py $o/
+python $D/rows.py $o $d
+(cd $o;sha256sum * >../$s.members;cp ../$s.members members.sha256)
+cp $D/$s.members $e/$s/
+for f in quality.tsv compare latency physical.stats errors history.stats ee.stats archive.stats js.stop js.reboot trace.full.rc exits restarted images clock.json;do if test -f "$d/$f";then cp "$d/$f" "$e/$s/";fi;done
+python $D/scan $o
+tar -C "$o" -cf - .|zstd -T6 -q -6|split -b 40M -d -a 3 - $e/$s.zst.
+mkdir -p $D/verify$s
+cat $e/$s.zst.*|zstd -dq|tar xf - -C $D/verify$s
+(cd $D/verify$s;sha256sum -c --quiet members.sha256;python rows.py .) >$e/$s/reconstructed

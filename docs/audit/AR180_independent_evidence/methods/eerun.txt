@@ -1,0 +1,9 @@
+source /tmp/ar180/lib
+p=$1;dir=$D/$2;idx=$3
+start=$(( $(cat $dir/BEGIN)/1000000000 + idx ))
+until (( $(date +%s)>start+155 ));do sleep 3;done
+i=0
+for op in list persist list delete list persist list;do
+ file=$dir/$idx-$((i+=1))-$op
+ docker exec -i $p-energy-evaluator-1 python - "$op" "$start" "$((start+106))" <$D/ee >$file.log 2>$file.err || { echo "$op failed";exit 2; }
+done

@@ -1,0 +1,15 @@
+ar180base-energy-manager-1 running 0
+ar180base-collector-reliable-1 running 0
+ar180base-data-generator-1 running 0
+ar180base-commander-1 running 0
+ar180base-gateway-g2-1 running 0
+ar180base-gateway-g1-1 running 0
+ar180base-storage-1 running 0
+ERROR:aiokafka.consumer.group_coordinator:Group Coordinator Request failed: [Error 15] GroupCoordinatorNotAvailableError
+ar180base-sink-1 running 0
+grpc.aio._call.AioRpcError: <AioRpcError of RPC that terminated with:
+ar180base-redis-1 running 0
+ar180base-nats-1 running 0
+ar180base-kafka-1 running 0
+ar180base-configuration-1 running 0
+ar180base-tdengine-1 running 0

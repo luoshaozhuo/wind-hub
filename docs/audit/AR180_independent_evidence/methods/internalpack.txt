@@ -1,0 +1,16 @@
+set -eu
+source /tmp/ar180/lib
+E=$PWD/docs/audit/AR180_independent_evidence
+for m in pfr inr;do
+ d=$D/${m}run
+ python $D/internalreview $d >$d/result
+ mkdir -p $E/$m
+ cp $d/{cycles.tsv,result,stimulus,manager.err,grab.err} $E/$m/
+ (cd $d;sha256sum * >$E/$m/local.sha256)
+ python $D/scan $d
+ (cd $d;tar cf - --exclude=manager.log * |zstd -T4 -q -6 >$E/$m.tar.zst)
+ zstd -qt $E/$m.tar.zst
+ mkdir -p $D/verified$m
+ zstd -dq -c $E/$m.tar.zst|tar xf - -C $D/verified$m
+ (cd $D/verified$m;grep -v '  manager.log$' $E/$m/local.sha256|sha256sum -c --quiet -)
+done

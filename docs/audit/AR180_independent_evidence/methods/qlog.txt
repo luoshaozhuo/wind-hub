@@ -1,0 +1,3 @@
+set -eu
+source /tmp/ar180/lib
+for n in 1 2 3;do bash $D/db "select tm,ems_react_can_ctrl,ems_rea_run,ems_react_power_set,ems_pow_react,ems_com_state,ems_act_power_set,ems_run,ems_work_mode,ems_local_on_off,ems_act_power_max_set_feedback,ems_react_power_max_set_feedback from data.d_d1000$n order by tm" >$D/A/s$n;done

@@ -1,0 +1,6 @@
+
+> wind-hub-admin@0.3.0 check:api
+> python3 ../../scripts/generate_api_contract.py --check
+
+✨ openapi-typescript 7.13.0
+🚀 /tmp/tmpd7h6526r/openapi.json → /tmp/tmpd7h6526r/schema.d.ts [57.2ms]

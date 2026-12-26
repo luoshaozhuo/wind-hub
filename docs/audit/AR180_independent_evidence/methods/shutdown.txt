@@ -1,0 +1,15 @@
+set -eu
+source /tmp/ar180/lib
+p=$1
+c stop collector-reliable energy-manager energy-evaluator
+c stop commander data-generator gateway-g2
+c stop sink storage
+c stop nats kafka tdengine redis configuration
+R=$HOME/.local/share/wind-hub/AR180-20261226
+docker run --rm --user 0 --network none --entrypoint tar -v ${p}_sink-data:/s:ro -v ${p}_nats-data:/n:ro -v ${p}_kafka-data:/k:ro windhub:ar180 -cf - -C / s n k |gzip -1 >$R/cold/$p.tgz
+tar tf $R/cold/$p.tgz >$D/$p.cold
+grep -q 'meta.properties' $D/$p.cold
+if [[ $p == ar180base ]];then
+ c --profile configuration --profile infrastructure down -v
+ docker network rm windhub device_field plant_control
+else bash $D/down $p;fi

@@ -1,0 +1,133 @@
+9b679050955bf1fea0e1baee7a08002fa0a257ba d18adc1e1df1220d861e90eab7b284b08f761d76 55ae026eb8df9e8b5c5fc7e9c51aff280a4a1c32
+55ae026eb8df9e8b5c5fc7e9c51aff280a4a1c32 631dd5d1f8b5f748b129e6db015aa282c1813cc8 8d3d23c6283870ddfae5cebdb2b1cda479bc9702
+8d3d23c6283870ddfae5cebdb2b1cda479bc9702 d59753ca42c7a835d6257a03759d2cd935803b76 a84b0728499f351a8d8a96a4d1fb78830508dee0
+a84b0728499f351a8d8a96a4d1fb78830508dee0 9dfbd5117da41014c4eaceb78aeb8397f4471fb9 74834e0b7241dbe35cbb652cfe728cd2094083f5
+74834e0b7241dbe35cbb652cfe728cd2094083f5 5aeb229d5d31417c3931f8ef426c938168768f7b a2e0085a1b8ba5d94ff6b0e8411e10c455b03f2e
+9b679050955bf1fea0e1baee7a08002fa0a257ba	refs/heads/feat/system-implementation-20261218
+## feat/system-implementation-20261218...origin/feat/system-implementation-20261218
+?? docs/audit/AR180_independent_evidence/
+Sat Dec 26 08:19:09 CST 2026
+Linux Bors 7.0.0-56-generic #56-Ubuntu SMP PREEMPT_DYNAMIC Mon Dec  7 15:38:14 UTC 2026 x86_64 GNU/Linux
+20
+               total        used        free      shared  buff/cache   available
+Mem:           123Gi       7.0Gi        49Gi       368Mi        68Gi       116Gi
+Swap:          8.0Gi        65Mi       7.9Gi
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/nvme0n1p7  410G   47G  342G  12% /
+TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
+Images          21        0         5.329GB   3.151GB (59%)
+Containers      0         0         0B        0B
+Local Volumes   0         0         0B        0B
+Build Cache     80        0         2.829GB   866.9MB
+DRIVER    VOLUME NAME
+NETWORK ID     NAME      DRIVER    SCOPE
+b72c32d3a691   bridge    bridge    local
+23cc83738851   host      host      local
+16f82895d499   none      null      local
+IMAGE                                                                            ID             DISK USAGE   CONTENT SIZE   EXTRA
+apache/kafka:3.9.1                                                               4ceccc577f03        563MB          204MB
+dc-ems-local-java:8-39e88709ef8f                                                 39e88709ef8f        341MB         92.3MB
+dc-ems-server:1.1.4-583d5da                                                      1bf629e3d59b        425MB          128MB
+dc-ems-server:1.1.4-583d5da-local                                                1bf629e3d59b        425MB          128MB
+dc-ems-timescaledb:2.7.0-pg14                                                    16adc61266db        435MB          120MB
+docker:cli                                                                       cc8dfc3346c6        225MB         59.7MB
+eclipse-temurin:8-jre-jammy                                                      39e88709ef8f        341MB         92.3MB
+hello-world:latest                                                               8c1bdbe92e92       25.9kB         9.49kB
+nats:2.10                                                                        5498ba57b947       22.4MB         6.19MB
+nats:2.10-alpine                                                                 b83efabe3e7d       38.7MB         10.5MB
+node:24-bookworm-slim                                                            57701ab7c5e9        333MB         83.9MB
+python:3.12.16-slim                                                              5b5fe805d367        179MB         45.4MB
+python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016   5b5fe805d367        179MB         45.4MB
+redis:7-alpine                                                                   7f7d30b7fdd0       58.5MB         16.9MB
+tdengine/tdengine:3.3.6.13                                                       79d32ce8a42f       1.47GB          492MB
+timescale/timescaledb:2.7.0-pg14                                                 16adc61266db        435MB          120MB
+windhub-ar150-python:5b5fe805                                                    5b5fe805d367        179MB         45.4MB
+windhub-web:ar150                                                                4410c5ac6d80       1.43GB          328MB
+windhub-web:ar160                                                                7e701be15450       1.44GB          328MB
+windhub-web:ar160-183e7f3f3                                                      730683c9ab17       1.44GB          328MB
+windhub-web:ar160local                                                           7e701be15450       1.44GB          328MB
+windhub:ar150-4042a43f0                                                          fc119779b0d2        495MB          114MB
+windhub:ar150-local-4042a43f0                                                    bec373aa4b5d        495MB          114MB
+windhub:ar160-02577ff94                                                          cda71cf14196        495MB          114MB
+windhub:ar160-183e7f3f3                                                          e8ef0eb03808        495MB          114MB
+windhub:ar160-6e9edea86                                                          8757de614d22        495MB          114MB
+212c5299c84e3bb8138a657f9c031a18b9625829f7f5eff5b5540baa2054683d  deploy/windhub_configuration.sqlite3
+M	deploy/USAGE.txt
+M	deploy/build_release.py
+M	deploy/compose.yaml
+M	deploy/env.example
+M	docs/design/Commander_软件设计_v2_29.md
+M	docs/design/Common_接口设计_v1_9.md
+M	docs/design/Configuration_Service_软件设计_v2_22.md
+M	docs/design/Data_Generator_软件设计_v2_27.md
+M	docs/design/Deployment_软件设计_v1_1.md
+M	docs/design/EnergyManager_软件设计_v2_26.md
+M	docs/design/Sink_Service_软件设计_v2_30.md
+M	docs/design/Storage_Service_软件设计_v2_20.md
+M	docs/design/industrial_gateway_软件设计_v2_29.md
+M	docs/design/wind-hub_总体逻辑架构设计_v2_9.md
+M	docs/design/wind-hub_系统集成与生产验收测试设计_v1_1.md
+M	scripts/deployment/compile_tasks.py
+M	src/commander/domain/command.py
+M	src/commander/infrastructure/adapters/outbound/operations.py
+M	src/commander/infrastructure/control_archive.py
+M	src/commander/infrastructure/persistence/event_repository.py
+M	src/configuration_service/infrastructure/persistence/backup.py
+M	src/configuration_service/infrastructure/persistence/energy_runtime.py
+A	src/configuration_service/infrastructure/persistence/task_compiler.py
+M	src/configuration_service/infrastructure/persistence/task_revision.py
+M	src/configuration_service/main.py
+M	src/contracts/energy_manager_config.proto
+M	src/contracts/energy_manager_config_pb2.py
+M	src/contracts/energy_manager_config_pb2.pyi
+A	src/contracts/frequency_control.py
+M	src/energy_manager/application/use_cases/internal_targets.py
+M	src/energy_manager/infrastructure/config/runtime_config.py
+M	src/sink_service/application/delivery_point.py
+M	src/sink_service/application/realtime.py
+M	src/sink_service/infrastructure/realtime_runtime.py
+M	src/sink_service/infrastructure/recovery_window.py
+M	src/web_admin/src/components/overview/CommunicationMap.vue
+M	src/web_admin/src/components/overview/DeploymentPlanner.vue
+M	src/web_admin/src/domain/composeDeployment.ts
+M	src/web_admin/src/domain/deploymentPlan.ts
+M	src/web_admin/src/domain/linkViewLayout.ts
+M	src/web_admin/src/domain/overview.ts
+M	src/web_admin/src/domain/topologyPlan.ts
+M	src/web_admin/src/mocks/overview.ts
+M	src/web_admin/tests/composeDeployment.spec.ts
+M	src/web_admin/tests/composeLifecycle.spec.ts
+M	src/web_admin/tests/deploymentPlan.spec.ts
+M	src/web_admin/tests/linkViewLayout.spec.ts
+M	src/web_admin/tests/overview.spec.ts
+M	tests/commander/audit/test_event_repository.py
+M	tests/commander/execution/test_protocol_process.py
+M	tests/commander/reliability/test_safe_shutdown.py
+M	tests/configuration_service/runtime_config/test_standard_service_inventory.py
+M	tests/contracts/test_current_runtime_registration.py
+M	tests/contracts/test_d10_matrix_contract.py
+M	tests/contracts/test_full_chain_deployment_contract.py
+M	tests/cross_module/manifest.example.json
+M	tests/cross_module/real_nats_observer.py
+M	tests/cross_module/real_plc_contract.py
+M	tests/cross_module/test_ordered_acquisition.py
+M	tests/cross_module/test_ordered_worlds.py
+M	tests/cross_module/test_xmod_fault_recovery_real.py
+M	tests/cross_module/test_xmod_tc_001_003_real.py
+M	tests/e2e/attest_manifest.py
+M	tests/e2e/conftest.py
+M	tests/e2e/manifest.example.json
+M	tests/e2e/test_business_fault.py
+M	tests/e2e/test_capacity.py
+M	tests/e2e/test_deployment_modes.py
+M	tests/e2e/test_recovery.py
+M	tests/e2e/test_runtime_reload.py
+M	tests/e2e/test_soak.py
+M	tests/e2e/test_storage_quality.py
+A	tests/energy_manager/test_internal_frequency.py
+M	tests/scripts/ci/test_d12_manifest_attestation.py
+M	tests/scripts/ci/test_tc_nodeid_ledger.py
+M	tests/scripts/deployment/test_deployment_scripts.py
+M	tests/scripts/deployment/test_long_run_candidate_preflight.py
+M	tests/sink_service/test_fence_operator_recovery.py
+M	tests/support/functional_worlds.py

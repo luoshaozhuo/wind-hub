@@ -1,0 +1,18 @@
+from pathlib import Path
+import collections,sys,datetime,math,csv
+d=Path(sys.argv[1])
+start=int((d/'BEGIN').read_text())
+series=collections.defaultdict(list)
+for line in (d/'grab').open():
+ if not line.startswith('P '):continue
+ dev,t=line.split()[2:4]
+ dt=datetime.datetime.fromisoformat(t)
+ ns=int(dt.timestamp())*10**9+dt.microsecond*1000-start
+ if 0<=ns<600*10**9:series[dev].append(ns)
+with (d/'quality.tsv').open('w') as f:
+ w=csv.writer(f,delimiter='\t')
+ w.writerow('device theoretical actual slots collisions duplicates max_ms p50_ms p95_ms p99_ms p999_ms'.split())
+ for dev,v in sorted(series.items()):
+  gaps=sorted((y-x)/1e6 for x,y in zip(v,v[1:]))
+  slots=len(set(t//100000000 for t in v))
+  w.writerow([dev,6000,len(v),slots,len(v)-slots,len(v)-len(set(v)),max(gaps),*[gaps[math.ceil(len(gaps)*p)-1] for p in (.50,.95,.99,.999)]])

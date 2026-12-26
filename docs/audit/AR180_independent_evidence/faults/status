@@ -1,0 +1,19 @@
+ar180i-energy-manager-1 running 0
+ar180i-energy-evaluator-1 running 0
+Failed fetch messages from 1: NodeNotReadyError: Attempt to send a request to node which is not ready (node id 1).
+ar180i-collector-reliable-1 exited 0
+ar180i-commander-1 running 0
+ConnectionRefusedError: [Errno 111] Connect call failed ('172.18.0.6', 4222)
+ar180i-data-generator-1 running 0
+ar180i-gateway-g2-1 running 0
+ERROR:industrial_gateway.infrastructure.adapters.inbound.iec104.server:IEC104 client session failed
+ar180i-storage-1 running 0
+ERROR:aiokafka.consumer.group_coordinator:Heartbeat session expired - marking coordinator dead
+ar180i-sink-1 running 0
+ERROR:sink_service.infrastructure.runtime:Sink reliable data plane unavailable: Sink reliable previous I/O not released
+ar180i-redis-1 running 0
+ar180i-kafka-1 running 0
+ar180i-configuration-1 running 0
+ar180i-nats-1 running 0
+ar180i-tdengine-1 running 0
+12/26 01:04:36.365469 00000460 C VND ERROR vgId:4, msg:0x750754007c68, failed to process since , type:sync-timer, QID:0x0:0x0

@@ -1,0 +1,233 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="152" time="950.940" timestamp="2026-12-26T08:45:14.047173+08:00" hostname="Bors"><testcase classname="tests.storage_service.lifecycle.test_identity_archive_migration" name="test_unbound_store_never_creates_archive_and_keeps_v3" time="0.007" /><testcase classname="tests.storage_service.lifecycle.test_identity_archive_migration" name="test_migration_keeps_user_version_and_marks_application_id" time="0.016" /><testcase classname="tests.storage_service.lifecycle.test_identity_archive_migration" name="test_migration_refuses_while_storage_holds_the_lock" time="0.005" /><testcase classname="tests.storage_service.lifecycle.test_identity_archive_migration" name="test_migration_preserves_count_hash_and_first_origin" time="0.018" /><testcase classname="tests.storage_service.lifecycle.test_identity_archive_migration" name="test_each_batch_is_durably_archived_before_active_deletion" time="0.014" /><testcase classname="tests.storage_service.lifecycle.test_identity_archive_migration" name="test_archive_write_failure_never_deletes_active_identities" time="0.011" /><testcase classname="tests.storage_service.lifecycle.test_identity_archive_migration" name="test_real_process_crash_between_archive_commit_and_deletion_is_safe" time="0.084" /><testcase classname="tests.storage_service.lifecycle.test_identity_archive_migration" name="test_replay_and_conflict_semantics_survive_migration" time="0.008" /><testcase classname="tests.storage_service.lifecycle.test_identity_archive_migration" name="test_missing_archive_is_fatal_once_marked" time="0.010" /><testcase classname="tests.storage_service.lifecycle.test_identity_archive_migration" name="test_corrupt_symlink_and_hardlinked_archive_fail_closed" time="0.011" /><testcase classname="tests.storage_service.lifecycle.test_identity_archive_migration" name="test_replaced_or_unmounted_archive_volume_blocks_reservations" time="0.011" /><testcase classname="tests.storage_service.lifecycle.test_identity_archive_migration" name="test_both_volumes_enforce_their_own_safety_watermarks" time="0.012" /><testcase classname="tests.storage_service.lifecycle.test_identity_archive_migration" name="test_instance_backup_closes_over_main_ledger_and_archive" time="0.019" /><testcase classname="tests.storage_service.lifecycle.test_identity_archive_migration" name="test_unbound_backup_keeps_the_legacy_two_file_format" time="0.007" /><testcase classname="tests.storage_service.lifecycle.test_identity_archive_migration" name="test_blocked_and_unconfirmed_responsibilities_survive_migration" time="0.018" /><testcase classname="tests.storage_service.lifecycle.test_identity_archive_migration" name="test_migration_measurements" time="0.229" /><testcase classname="tests.storage_service.lifecycle.test_identity_archive_migration" name="test_archive_journal_mode_contract_is_enforced" time="0.013" /><testcase classname="tests.storage_service.lifecycle.test_identity_archive_migration" name="test_post_commit_archive_identity_change_is_rejected" time="0.013" /><testcase classname="tests.storage_service.lifecycle.test_instance_ledger_backup" name="test_backup_refuses_while_store_holds_the_exclusive_lock" time="0.003" /><testcase classname="tests.storage_service.lifecycle.test_instance_ledger_backup" name="test_backup_includes_committed_wal_frames_after_unclean_stop" time="0.067" /><testcase classname="tests.storage_service.lifecycle.test_instance_ledger_backup" name="test_real_restore_roundtrip_preserves_all_tables_and_replay_fence" time="0.003" /><testcase classname="tests.storage_service.lifecycle.test_instance_ledger_backup" name="test_artifact_is_strictly_instance_scoped" time="0.002" /><testcase classname="tests.storage_service.lifecycle.test_instance_ledger_backup" name="test_farm_scoped_backup_never_carries_the_instance_ledger" time="0.000" /><testcase classname="tests.storage_service.lifecycle.test_instance_ledger_backup" name="test_verify_rejects_unsafe_artifacts[symlink-ledger]" time="0.002" /><testcase classname="tests.storage_service.lifecycle.test_instance_ledger_backup" name="test_verify_rejects_unsafe_artifacts[corrupt-ledger]" time="0.002" /><testcase classname="tests.storage_service.lifecycle.test_instance_ledger_backup" name="test_verify_rejects_unsafe_artifacts[hash-mismatch]" time="0.002" /><testcase classname="tests.storage_service.lifecycle.test_instance_ledger_backup" name="test_verify_rejects_unsafe_artifacts[scope-mismatch]" time="0.002" /><testcase classname="tests.storage_service.lifecycle.test_instance_ledger_backup" name="test_verify_rejects_unsafe_artifacts[permissions]" time="0.002" /><testcase classname="tests.storage_service.lifecycle.test_instance_ledger_backup" name="test_failed_backup_leaves_no_misleading_artifact" time="0.001" /><testcase classname="tests.storage_service.lifecycle.test_instance_ledger_backup" name="test_backup_rejects_symlinked_or_existing_destinations" time="0.001" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_admission" name="test_identical_history_verifies_with_real_taosws_types" time="7.188" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_admission" name="test_source_and_target_endpoint_must_differ" time="6.353" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_admission" name="test_schema_mismatch_is_rejected" time="6.975" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_admission" name="test_tag_mismatch_is_rejected" time="6.732" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_admission" name="test_same_row_count_with_different_value_is_rejected" time="6.855" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_admission" name="test_missing_and_extra_rows_are_rejected" time="6.986" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_admission" name="test_null_and_quality_bitmap_differences_are_rejected" time="7.116" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_admission" name="test_row_budget_exhaustion_rejects_instead_of_truncating" time="7.255" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_admission" name="test_invalid_table_identifiers_and_sql_errors_fail_closed" time="7.293" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_admission" name="test_source_write_during_comparison_is_detected" time="6.708" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_admission" name="test_comparison_closes_both_connections_on_any_path" time="7.554" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_admission" name="test_empty_group_shape_and_retained_offsets_pass" time="6.848" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_admission" name="test_active_consumer_is_rejected" time="0.152" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_admission" name="test_unknown_group_is_rejected_as_ambiguous" time="0.004" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_admission" name="test_rebalance_states_are_rejected_not_misjudged_safe" time="7.169" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_admission" name="test_check_has_no_commit_seek_or_membership_side_effects" time="0.123" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_admission" name="test_rejoined_old_owner_is_caught_by_the_second_check" time="0.123" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_admission" name="test_empty_group_is_not_a_tdengine_writer_fence" time="6.886" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_admission" name="test_cli_rejects_newline_credentials" time="0.137" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_admission" name="test_real_kafka_broker_exposes_stable_cluster_identity" time="0.959" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_preflight_accepts_consistent_recovery_set_and_never_authorizes_restore" time="0.005" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_preflight_accepts_multiple_farms_with_exact_scopes" time="0.007" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_blocked_boundary_committed_at_blocked_offset_is_allowed" time="0.004" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_reservation_at_last_existing_offset_is_allowed" time="0.004" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_checkpoint_rejects_malformed_payload_shapes[missing-key]" time="0.003" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_checkpoint_rejects_malformed_payload_shapes[extra-key]" time="0.002" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_checkpoint_rejects_malformed_payload_shapes[bad-format]" time="0.002" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_checkpoint_rejects_malformed_payload_shapes[bad-scope]" time="0.003" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_checkpoint_rejects_malformed_payload_shapes[empty-group]" time="0.002" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_checkpoint_rejects_malformed_payload_shapes[empty-partitions]" time="0.002" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_checkpoint_rejects_malformed_payload_shapes[non-dict-partition]" time="0.003" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_checkpoint_rejects_malformed_payload_shapes[duplicate-partition]" time="0.003" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_checkpoint_rejects_malformed_payload_shapes[partition-missing-field]" time="0.003" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_checkpoint_rejects_malformed_payload_shapes[partition-extra-field]" time="0.003" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_checkpoint_rejects_malformed_payload_shapes[negative-offset]" time="0.002" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_checkpoint_rejects_malformed_payload_shapes[bool-offset]" time="0.002" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_checkpoint_rejects_malformed_payload_shapes[string-partition]" time="0.002" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_checkpoint_rejects_malformed_payload_shapes[empty-topic]" time="0.002" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_checkpoint_rejects_malformed_payload_shapes[beginning-after-committed]" time="0.002" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_checkpoint_rejects_malformed_payload_shapes[committed-after-end]" time="0.003" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_checkpoint_must_match_the_approved_consumer_group" time="0.009" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_checkpoint_file_must_be_a_regular_file" time="0.000" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_identity_partition_missing_from_checkpoint_is_rejected" time="0.003" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_blocked_partition_missing_from_checkpoint_is_rejected" time="0.006" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_blocked_prefix_must_not_be_crossed" time="0.004" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_identity_reservation_beyond_log_end_is_rejected" time="0.004" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_committed_position_beyond_reserved_identities_is_rejected" time="0.005" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_provenance_rows_are_not_manifest_entries_but_still_guarded" time="0.006" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_unconfirmed_physical_schema_reservation_is_rejected" time="0.003" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_missing_or_extra_farm_archives_are_rejected" time="0.004" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_cross_farm_archive_mixing_is_rejected" time="0.003" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_semantic_pin_drift_is_rejected" time="0.003" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_historical_binding_closure_mismatch_is_rejected" time="0.003" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_physical_schema_closure_mismatch_is_rejected" time="0.003" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_tampered_or_partial_farm_artifacts_fail_closed[payload-tamper]" time="0.003" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_tampered_or_partial_farm_artifacts_fail_closed[payload-missing]" time="0.003" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_tampered_or_partial_farm_artifacts_fail_closed[stray-file]" time="0.003" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_tampered_or_partial_farm_artifacts_fail_closed[manifest-missing]" time="0.003" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_tampered_or_partial_farm_artifacts_fail_closed[manifest-truncated]" time="0.003" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_tampered_instance_ledger_artifacts_fail_closed[hash]" time="0.002" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_tampered_instance_ledger_artifacts_fail_closed[permissions]" time="0.002" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_tampered_instance_ledger_artifacts_fail_closed[extra-file]" time="0.002" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_symlink_farm_scope_is_untrusted" time="0.003" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_write_checkpoint_creates_restricted_exclusive_file" time="0.008" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_write_checkpoint_failure_leaves_no_partial_file" time="0.000" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_cli_rejects_duplicate_farm_arguments" time="0.132" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_cli_preflight_prints_only_preflight_only_json" time="0.142" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_module_source_contains_no_restore_or_offset_write_paths" time="0.000" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight" name="test_checkpoint_evidence_rejects_non_integer_partition_identity" time="0.000" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight_real" name="test_capture_reads_stable_committed_positions_without_side_effects" time="6.447" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight_real" name="test_capture_rejects_group_without_committed_prefix" time="0.147" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight_real" name="test_capture_rejects_missing_topic" time="0.004" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight_real" name="test_capture_rejects_invalid_inputs" time="0.001" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight_real" name="test_capture_rejects_positions_changing_during_capture" time="0.188" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight_real" name="test_cli_capture_kafka_writes_evidence_and_live_recheck_detects_drift" time="1.572" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_preflight_tdengine" name="test_genuine_three_evidence_joint_preflight_and_tamper_rejection" time="8.088" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_stage_real" name="test_full_isolated_physical_recovery_evidence" time="12.147" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_stage_real" name="test_native_restore_interruption_leaves_failed_state" time="5.728" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_stage_real" name="test_sqlite_copy_interruption_leaves_failed_state" time="6.958" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_stage_real" name="test_kafka_interruption_during_staging_is_isolated" time="12.480" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_stage_real" name="test_stage_rejects_tampered_mixed_wrong_target_and_incomplete_set" time="7.017" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_stage_real" name="test_restore_dump_timeout_kills_native_process" time="2.008" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_stage_real" name="test_storage_target_load_capacity_probe" time="20.071" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_stage_real" name="test_activation_admission_over_real_staged_history" time="8.653" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_stage_real" name="test_activation_admission_rejects_marker_drift_and_active_group" time="9.431" /><testcase classname="tests.storage_service.lifecycle.test_instance_recovery_stage_real" name="test_stage_rejects_cross_farm_semantic_binding_conflict" time="10.304" /><testcase classname="tests.storage_service.lifecycle.test_kafka_cluster_identity" name="test_equal_cluster_identity_across_disjoint_bootstrap_endpoints" time="0.001" /><testcase classname="tests.storage_service.lifecycle.test_kafka_cluster_identity" name="test_disjoint_bootstrap_endpoints_cannot_conceal_distinct_clusters" time="0.001" /><testcase classname="tests.storage_service.lifecycle.test_kafka_cluster_identity" name="test_invalid_bootstrap_inputs_are_rejected[endpoints0]" time="0.001" /><testcase classname="tests.storage_service.lifecycle.test_kafka_cluster_identity" name="test_invalid_bootstrap_inputs_are_rejected[endpoints1]" time="0.001" /><testcase classname="tests.storage_service.lifecycle.test_kafka_cluster_identity" name="test_missing_live_cluster_identity_is_rejected[metadata0]" time="0.001" /><testcase classname="tests.storage_service.lifecycle.test_kafka_cluster_identity" name="test_missing_live_cluster_identity_is_rejected[metadata1]" time="0.001" /><testcase classname="tests.storage_service.lifecycle.test_kafka_cluster_identity" name="test_missing_live_cluster_identity_is_rejected[metadata2]" time="0.000" /><testcase classname="tests.storage_service.lifecycle.test_kafka_cluster_identity" name="test_cluster_metadata_failure_does_not_leave_admin_connection_open" time="0.000" /><testcase classname="tests.storage_service.lifecycle.test_offline_recovery_chain_real" name="test_full_offline_recovery_chain_a_to_e" time="18.436" /><testcase classname="tests.storage_service.lifecycle.test_offline_recovery_chain_real" name="test_startup_guard_rejects_incomplete_and_mismatched_roots" time="1.358" /><testcase classname="tests.storage_service.lifecycle.test_offline_recovery_chain_real" name="test_install_fault_matrix_never_publishes_partial_history" time="21.024" /><testcase classname="tests.storage_service.lifecycle.test_offline_recovery_chain_real" name="test_old_instance_drain_timeout_never_claims_safety" time="10.866" /><testcase classname="tests.storage_service.lifecycle.test_offline_recovery_chain_real" name="test_startup_sigterm_during_native_open_converges" time="3.227" /><testcase classname="tests.storage_service.lifecycle.test_offline_recovery_chain_real" name="test_formal_600s_capacity_30x500x10hz" time="642.305"><failure message="assert 281.6721579072157 &gt;= (0.95 * 300)">stack = R5Stack(project='wind-hub-r5-081d8eab', nats='nats://127.0.0.1:52225', redis='127.0.0.1:42503', tdengine_rest='127.0.0.1:35799', kafka='127.0.0.1:57725', nats_monitor_port=35849)
+volume = {'meta_root': PosixPath('/tmp/sb-final-meta-f7aef7a56a7e4a79b128993d35aafd04'), 'mountpoint': PosixPath('/tmp/sb-final...8e1bf248720&gt;, 'volume_root': PosixPath('/home/luo/wind-hub-testdata/archive-8dc0f72faca544d3915b09545e136657/primary')}
+chain_workspace = PosixPath('/tmp/pytest-of-luo/pytest-45/test_formal_600s_capacity_30x50')
+namespace = PosixPath('/tmp/pytest-of-luo/pytest-45/storage-dns0/hosts')
+
+    async def test_formal_600s_capacity_30x500x10hz(
+        stack: R5Stack, volume: dict[str, Any], chain_workspace: Path, namespace: Path
+    ) -&gt; None:
+        """正式 600 秒工况：真实 serve 消费写入，每 30 秒采样吞吐/位点/积压/资源。"""
+        tmp_path = chain_workspace
+        suffix = uuid4().hex[:8]
+        topic = f"capacity-{suffix}"
+        group = f"grp-cap-{suffix}"
+        farm = "simulation"
+        device_count = 30
+        point_count = 500
+        duration_s = 600.0
+        sample_interval_s = 30.0
+        rate_hz = 10  # 每设备
+
+        from contracts import configuration_pb2 as configuration_pb
+
+        table = configuration_pb.RuntimePointTable(table_name=f"cap_pt_{suffix}", protocol="modbus")
+        for index in range(point_count):
+            table.points.add(
+                point_name=f"p{index:03d}",
+                protocol="modbus",
+                raw_dtype="float64",
+                dtype="float64",
+            )
+        table_id = point_table_identity(table)
+        schema = WideSchema.build(
+            point_table_id=table_id,
+            data_level=WideDataLevel.PROTOCOL,
+            points=tuple(PhysicalPoint(f"p{index:03d}", "DOUBLE") for index in range(point_count)),
+            max_row_bytes=65536,
+        )
+
+        root = tmp_path / "capacity-instance"
+        root.mkdir(mode=0o700)
+        volume["provision"](root)
+        identities: dict[str, str] = {}
+        archive = SemanticBindingArchive(root / "semantic-bindings")
+        metadata = MetadataStore(root / "storage_metadata.sqlite3")
+        metadata.open()
+        try:
+            for index in range(device_count):
+                device = configuration_pb.RuntimeDevice(
+                    device_id=f"wtg-cap-{index:03d}",
+                    farm_id=farm,
+                    protocol=table.protocol,
+                    point_table_name=table.table_name,
+                    device_type="wind_turbine",
+                )
+                archive.pin(device, table)
+                identities[device.device_id] = device_config_identity(device, table)
+                metadata.register_semantic_binding(
+                    SemanticBinding(
+                        device=device,
+                        point_table=table,
+                        device_config_id=identities[device.device_id],
+                        point_table_id=table_id,
+                    )
+                )
+        finally:
+            metadata.close()
+
+        grpc_port = _free_port()
+        seed_copy = tmp_path / "configuration.sqlite3"
+        _migrated_seed(seed_copy)
+        source_host, source_port = stack.tdengine_rest.split(":")
+        _configure_seed(
+            seed_copy,
+            data_root=root,
+            kafka_servers=stack.kafka,
+            kafka_topic=topic,
+            kafka_group=group,
+            tdengine_host=source_host,
+            tdengine_port=int(source_port),
+            grpc_port=grpc_port,
+            farms=(farm,),
+        )
+        config_service = _ConfigService(seed_copy)
+        process = _start_storage(
+            config_port=config_service.port,
+            grpc_port=grpc_port,
+            log_path=tmp_path / "capacity-storage.log",
+        )
+        samples: list[dict[str, Any]] = []
+        cycles = int(duration_s * rate_hz)
+        target_rate = device_count * rate_hz
+        start_time = datetime.now(UTC).replace(microsecond=0) - timedelta(seconds=duration_s)
+        load_task: asyncio.Task[None] | None = None
+        try:
+            _wait_serving(process)
+            producer = AIOKafkaProducer(
+                bootstrap_servers=stack.kafka, acks="all", max_batch_size=800_000
+            )
+            await producer.start()
+            produced = 0
+            ack_times: list[float] = []
+            started = time.monotonic()
+
+            async def produce_load() -&gt; None:
+                nonlocal produced
+                for cycle in range(cycles):
+                    await asyncio.sleep(max(0.0, started + cycle / rate_hz - time.monotonic()))
+                    instant = start_time + timedelta(milliseconds=100 * cycle)
+                    stamp = instant.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+                    pending = []
+                    for index, (device_id, config_id) in enumerate(identities.items()):
+                        batch = f"cap-{index}-{cycle}"
+                        entries = [
+                            point_entry(
+                                f"p{point:03d}",
+                                index * 10_000_000 + cycle * 1000 + point + 0.5,
+                                sample_id=f"{batch}-{point}",
+                            )
+                            for point in range(point_count)
+                        ]
+                        payload = build_record(
+                            entries,
+                            batch_id=batch,
+                            wind_farm_id=farm,
+                            device_id=device_id,
+                            device_config_id=config_id,
+                            point_table_id=table_id,
+                            data_level=WideDataLevel.PROTOCOL.value,
+                            sample_time=stamp,
+                            publish_time=stamp,
+                        )
+                        pending.append(
+                            await producer.send(
+                                topic,
+                                encode_record(payload),
+                                partition=0,
+                                key=f"{farm}:{device_id}".encode(),
+                            )
+                        )
+                    confirmed = await asyncio.gather(*pending)
+                    assert [item.offset for item in confirmed] == list(
+                        range(produced, produced + device_count)
+                    )
+                    produced += device_count
+                    ack_times.append(time.monotonic() - started)
+
+            try:
+                load_task = asyncio.create_task(produce_load())
+                for tick in range(1, int(duration_s / sample_interval_s) + 1):
+                    due = started + tick * sample_interval_s
+                    await asyncio.wait({load_task}, timeout=max(0.0, due - time.monotonic()))
+                    if load_task.done():
+                        await load_task
+                        await asyncio.sleep(max(0.0, due - time.monotonic()))
+                    sample = await asyncio.to_thread(_capacity_stats, grpc_port)
+                    committed = await _read_committed(stack.kafka, group, topic)
+                    samples.append(
+                        {
+                            **sample,
+                            "t": time.monotonic() - started,
+                            "produced": produced,
+                            "committed": committed,
+                            "backlog": produced - (committed or 0),
+                        }
+                    )
+                    print("P3_SAMPLE=" + json.dumps(samples[-1], sort_keys=True))
+                assert load_task.done(), f"600 秒内未完成全部发送，已确认 {produced} 行"
+                await load_task
+                assert ack_times[-1] &lt;= duration_s
+            finally:
+                if load_task is not None and not load_task.done():
+                    load_task.cancel()
+                    await asyncio.gather(load_task, return_exceptions=True)
+                await producer.stop()
+
+            settle = started + duration_s + 180
+            while True:
+                final_committed = await _read_committed(stack.kafka, group, topic)
+                final = _capacity_stats(grpc_port)
+                if (
+                    final_committed == produced
+                    and final["confirmed"] == produced
+                    and not final["buffer"]
+                ):
+                    break
+                if time.monotonic() &gt;= settle:
+                    break
+                await asyncio.sleep(2)
+            drain_seconds = time.monotonic() - started - duration_s
+            first, last = samples[1], samples[-3]  # 60 s 到 540 s
+            elapsed = last["t"] - first["t"]
+            rates = {
+                key: (last[key] - first[key]) / elapsed for key in ("persisted", "backlog", "buffer")
+            }
+            # 按固定窗口内实际获得 Kafka 确认的周期计数，避免 RPC 采样抖动改变分母。
+            steady_cycles = sum(60.0 &lt;= instant &lt; 540.0 for instant in ack_times)
+            rates["produced"] = steady_cycles * device_count / 480.0
+            report = {
+                "target": {
+                    "devices": device_count,
+                    "points": point_count,
+                    "hz": rate_hz,
+                    "seconds": duration_s,
+                },
+                "produced": produced,
+                "final_committed": final_committed,
+                "final": final,
+                "samples": samples,
+                "steady_rates": rates,
+                "drain_seconds": drain_seconds,
+                "three_outlets": "NOT_RUN (需 D12 部署栈)",
+            }
+            evidence = json.dumps(report, sort_keys=True)
+            print("\nFORMAL_600S_CAPACITY=" + evidence)
+            (tmp_path / "formal_600s_capacity.json").write_text(evidence, encoding="utf-8")
+            # 先冻结截止时刻的确认数和斜率，再做物理核对。迟到的排空不能回填快照。
+            _verify_capacity_rows(
+                process,
+                stack.tdengine_rest,
+                schema,
+                tuple(identities),
+                int(start_time.timestamp()) * 1_000_000,
+                cycles,
+            )
+            assert final_committed == produced == device_count * cycles
+            assert final["persisted"] == final["confirmed"] == produced
+            assert final["points"] == produced * point_count
+            assert final["buffer"] == final["unknown"] == final["conflicts"] == 0
+            assert rates["produced"] &gt;= target_rate
+&gt;           assert rates["persisted"] &gt;= 0.95 * target_rate
+E           assert 281.6721579072157 &gt;= (0.95 * 300)
+
+tests/storage_service/lifecycle/test_offline_recovery_chain_real.py:1777: AssertionError</failure></testcase><testcase classname="tests.storage_service.lifecycle.test_recovery_manifest_hardening" name="test_manifest_requires_database_ddl_and_rejects_malformed" time="0.004" /><testcase classname="tests.storage_service.lifecycle.test_recovery_manifest_hardening" name="test_stage_rejects_ddl_identity_mismatch_and_injection" time="0.001" /><testcase classname="tests.storage_service.lifecycle.test_recovery_manifest_hardening" name="test_legacy_manifest_without_ddl_is_rejected" time="0.001" /><testcase classname="tests.storage_service.lifecycle.test_recovery_manifest_hardening" name="test_restore_dump_total_timeout_budget_and_cleanup" time="3.012" /><testcase classname="tests.storage_service.lifecycle.test_recovery_manifest_hardening" name="test_failed_marker_bytes_and_permissions" time="0.001" /><testcase classname="tests.storage_service.lifecycle.test_reload_restart_decision" name="test_storage_reload_restart_decision[unchanged-False]" time="0.000" /><testcase classname="tests.storage_service.lifecycle.test_reload_restart_decision" name="test_storage_reload_restart_decision[hash-False]" time="0.000" /><testcase classname="tests.storage_service.lifecycle.test_reload_restart_decision" name="test_storage_reload_restart_decision[farm-True]" time="0.000" /><testcase classname="tests.storage_service.lifecycle.test_reload_restart_decision" name="test_storage_reload_restart_decision[kafka-True]" time="0.000" /><testcase classname="tests.storage_service.lifecycle.test_reload_restart_decision" name="test_storage_reload_restart_decision[settings-True]" time="0.000" /><testcase classname="tests.storage_service.lifecycle.test_reload_restart_decision" name="test_storage_reload_restart_decision[config-True]" time="0.000" /><testcase classname="tests.storage_service.lifecycle.test_reload_restart_decision" name="test_storage_reload_restart_decision[data_root-True]" time="0.000" /><testcase classname="tests.storage_service.lifecycle.test_tdengine_open_lifecycle" name="test_open_failure_and_timeout_are_bounded" time="17.059" /><testcase classname="tests.storage_service.lifecycle.test_tdengine_open_lifecycle" name="test_late_native_connect_never_reactivates_closed_backend" time="20.020" /><testcase classname="tests.storage_service.lifecycle.test_tdengine_open_lifecycle" name="test_partial_init_hung_connect_is_daemon_bounded" time="0.857" /><testcase classname="tests.storage_service.lifecycle.test_tdengine_timeouts" name="test_timeout_discards_late_connection_and_allows_bounded_replacement" time="0.203" /><testcase classname="tests.storage_service.lifecycle.test_tdengine_timeouts" name="test_stmt2_stages_obey_same_deadline[prepare]" time="0.104" /><testcase classname="tests.storage_service.lifecycle.test_tdengine_timeouts" name="test_stmt2_stages_obey_same_deadline[bind]" time="0.103" /><testcase classname="tests.storage_service.lifecycle.test_tdengine_timeouts" name="test_stmt2_stages_obey_same_deadline[execute]" time="0.104" /><testcase classname="tests.storage_service.lifecycle.test_tdengine_timeouts" name="test_stmt2_stages_obey_same_deadline[close]" time="0.103" /><testcase classname="tests.storage_service.lifecycle.test_tdengine_timeouts" name="test_connection_error_discards_connection" time="0.003" /><testcase classname="tests.storage_service.lifecycle.test_tdengine_timeouts" name="test_connect_timeout_closes_late_socket" time="0.103" /></testsuite></testsuites>

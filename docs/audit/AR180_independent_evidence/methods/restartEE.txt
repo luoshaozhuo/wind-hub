@@ -1,0 +1,15 @@
+set -eu
+source /tmp/ar180/lib
+p=$1;d=$D/$2
+start=$(( $(cat $d/BEGIN)/1000000000+310 ))
+query(){ docker exec -i $p-energy-evaluator-1 python - "$1" "$start" "$((start+106))" <$D/ee >$d/$2; }
+query list interrupted.before
+k consumer-groups --all-groups --describe >$d/groups.before 2>&1
+c stop energy-evaluator
+sleep 7
+c start energy-evaluator
+sleep 10
+query list interrupted.after
+k consumer-groups --all-groups --describe >$d/groups.after 2>&1
+query trial trial.log
+query list interrupted.verify

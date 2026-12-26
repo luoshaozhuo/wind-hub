@@ -1,0 +1,8 @@
+set -eu
+source /tmp/ar180/lib
+docker network create --internal ar180probeperf
+docker run --rm -d --name ar180tdperf --network ar180probeperf tdengine/tdengine:3.3.6.13
+trap 'docker stop ar180tdperf;docker network rm ar180probeperf' EXIT
+sleep 10
+export WIND_HUB_TEST_TDENGINE_ENDPOINT=$(docker inspect -f "{{.NetworkSettings.Networks.ar180probeperf.IPAddress}}" ar180tdperf):6041 WIND_HUB_TEST_TDENGINE_WIDE_PROBE=1 WIND_HUB_TEST_TDENGINE_PASSWORD=$(sed -n 's/^TDENGINE_PASSWORD=//p' $D/ar180a.env)
+python -m pytest tests/storage_service/ingestion/test_tdengine_wide_probe.py -m 'performance' -q -rs --junitxml=$D/final/additional.xml

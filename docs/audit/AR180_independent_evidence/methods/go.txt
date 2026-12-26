@@ -1,0 +1,14 @@
+source /tmp/ar180/lib
+p=$1;s=$2;d=$D/$s
+bash $D/window $p $s >$D/$s.window 2>&1 & win=$!
+until test -s $d/BEGIN;do kill -0 $win||exit 2;sleep 1;done
+if [[ $s == B ]];then
+for m in agc1 agc2 avc pfr inr;do
+args=()
+case $m in avc)args=(--avc);;pfr|inr)args=(--frequency $m);;esac
+docker exec -i -e AR100_ISOLATED=simulation $p-energy-manager-1 python - "$(cat $D/${p}live/config_hash.txt)" "${args[@]}" <tests/support/functional_agc.py >$d/$m 2>$d/$m.err
+echo "$m $?"
+sleep 6
+done
+fi
+wait $win

@@ -1,0 +1,34 @@
+set -eu
+source /tmp/ar180/lib
+p=$1;w=$2
+python $D/mkenv $p $w
+setfacl -m u:65532:r "$D/$w/configuration.sqlite3"
+docker network create --internal $p-management
+docker network create --internal --subnet 192.168.40.0/24 $p-devices
+if [[ $w == dcems ]];then
+id=$(docker network create --internal --subnet 192.168.50.0/24 plant_control)
+echo AR91_PLANT_NETWORK_ID=$id >>$D/$p.env
+else docker network create --internal --subnet 192.168.50.0/24 $p-plant;fi
+c up -d configuration nats kafka redis tdengine
+id=$(c run --rm -T --no-deps --entrypoint python gateway-g2 -m industrial_gateway.infrastructure.execution_journal)
+echo WIND_HUB_GATEWAY_EXECUTION_ID=$id >>$D/$p.env
+sleep 5
+init
+docker cp "$p-configuration-1:/app/data/configuration/configuration.sqlite3" $D/$p.db
+python $D/live.py $p $w
+chmod 755 $D/${p}live;chmod 644 $D/${p}live/*
+task audit
+if [[ $w == dcems ]];then c up -d gateway-g1;fi
+c up -d sink storage
+sleep 7
+docker exec -i "$p-configuration-1" python - <$D/js
+c up -d gateway-g2 data-generator commander
+sleep 5
+docker exec -i $p-data-generator-1 python - <$D/gen >$D/$p.gen
+sleep 1
+dg input remote_control_enabled >$D/$p.remote
+dg input control_mode >>$D/$p.remote
+c up -d collector-reliable energy-evaluator
+if [[ $w != dcems ]];then c up -d energy-manager;fi
+sleep 7
+task start

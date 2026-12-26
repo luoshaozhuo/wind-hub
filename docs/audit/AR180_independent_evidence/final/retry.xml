@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="2" failures="1" skipped="0" tests="2" time="139.179" timestamp="2026-12-26T08:58:23.390034+08:00" hostname="Bors"><testcase classname="tests.storage_service.ingestion.test_tdengine_wide_probe" name="test_td07_acknowledged_rows_survive_container_restart" time="124.541"><failure message="_taosws.ConnectionError: [0xE001] Internal error: `WebSocket internal error: IO error: Connection refused (os error 111)`">wide_probe = Probe(driver=&lt;module 'taosws' from '/home/luo/miniconda3/envs/wind-hub/lib/python3.12/site-packages/taosws/__init__.py...ltins.Connection object at 0x5f15bacc6380&gt;, database='whd2_0bbf89b9dfea41f48f66d05e24b5dc3a', vgroups=4, buffer_mb=256)
+
+    @pytest.mark.fault_injection
+    @pytest.mark.restart
+    def test_td07_acknowledged_rows_survive_container_restart(wide_probe: Probe) -&gt; None:
+        """Check acknowledged WAL persistence on an explicitly dedicated container."""
+        if os.environ.get("WIND_HUB_TEST_TDENGINE_WIDE_RESTART") != "1":
+            pytest.skip("enable dedicated destructive restart experiment explicitly")
+        container = os.environ.get("WIND_HUB_TEST_TDENGINE_CONTAINER")
+        if not container:
+            pytest.fail("dedicated TDengine container name is required")
+        probe = wide_probe
+        _create_family(probe, "protocol", "BIGINT")
+        ts = time.time_ns() // 1000
+        statement = _single_statement(probe, "protocol_d0")
+        try:
+            statement.bind([_bind(probe, table=None, timestamps=[ts], base=123)])
+            assert statement.execute() &gt;= 0
+        finally:
+            statement.close()
+        _restart_dedicated_container(probe, container)
+        deadline = time.monotonic() + 120
+        while True:
+            try:
+&gt;               connection = probe.driver.connect(**probe.connection_options)
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E               _taosws.ConnectionError: [0xE001] Internal error: `WebSocket internal error: IO error: Connection refused (os error 111)`
+
+tests/storage_service/ingestion/test_tdengine_wide_probe.py:551: ConnectionError</failure></testcase><testcase classname="tests.storage_service.ingestion.test_tdengine_wide_probe" name="test_td07_acknowledged_rows_survive_container_restart" time="7.225"><error message="failed on teardown with &quot;_taosws.ConnectionError: [0xE001] Internal error: `WebSocket internal error: IO error: Connection refused (os error 111)`&quot;">request = &lt;SubRequest 'wide_probe' for &lt;Function test_td07_acknowledged_rows_survive_container_restart&gt;&gt;
+
+    @pytest.fixture
+    def wide_probe(request: pytest.FixtureRequest) -&gt; Iterator[Probe]:
+        """Require explicit opt-in and the exact server and driver versions."""
+        if os.environ.get("WIND_HUB_TEST_TDENGINE_WIDE_PROBE") != "1":
+            pytest.skip("enable isolated D2 probe explicitly")
+        endpoint = os.environ.get("WIND_HUB_TEST_TDENGINE_ENDPOINT")
+        password = os.environ.get("WIND_HUB_TEST_TDENGINE_PASSWORD")
+        if not endpoint or password is None:
+            pytest.fail("D2 requires a dedicated endpoint and credential")
+        host, separator, port = endpoint.rpartition(":")
+        if not separator or not host or not port.isdecimal():
+            pytest.fail("expected TDengine host:port")
+        driver = pytest.importorskip("taosws")
+        assert version("taos-ws-py") == "0.7.1"
+        options = {
+            "user": os.environ.get("WIND_HUB_TDENGINE_USER", "root"),
+            "password": password,
+            "host": host,
+            "port": int(port),
+            "read_timeout": "10",
+        }
+        connection = driver.connect(**options)
+        vgroups, buffer_mb = getattr(request, "param", (4, 256))
+        assert vgroups in (2, 4, 8) and buffer_mb in (128, 256, 512)
+        database = "whd2_" + uuid.uuid4().hex
+        created = False
+        try:
+            assert list(connection.query("SELECT SERVER_VERSION()"))[0][0] == "3.3.6.13"
+            connection.execute(
+                f"CREATE DATABASE {database} PRECISION 'us' DURATION 30d KEEP 1095d "
+                f"VGROUPS {vgroups} BUFFER {buffer_mb} REPLICA 1 COMP 2 CACHEMODEL 'none' "
+                "WAL_LEVEL 2 WAL_FSYNC_PERIOD 0"
+            )
+            created = True
+            yield Probe(driver, connection, database, options, vgroups, buffer_mb)
+        finally:
+            try:
+                if created:
+&gt;                   cleanup = driver.connect(**options)
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^
+E                   _taosws.ConnectionError: [0xE001] Internal error: `WebSocket internal error: IO error: Connection refused (os error 111)`
+
+tests/storage_service/ingestion/test_tdengine_wide_probe.py:82: ConnectionError</error></testcase><testcase classname="tests.storage_service.ingestion.test_tdengine_wide_probe" name="test_td07_partial_success_and_ordered_replay" time="7.337"><error message="failed on setup with &quot;_taosws.ConnectionError: [0xE001] Internal error: `WebSocket internal error: IO error: Connection refused (os error 111)`&quot;">request = &lt;SubRequest 'wide_probe' for &lt;Function test_td07_partial_success_and_ordered_replay&gt;&gt;
+
+    @pytest.fixture
+    def wide_probe(request: pytest.FixtureRequest) -&gt; Iterator[Probe]:
+        """Require explicit opt-in and the exact server and driver versions."""
+        if os.environ.get("WIND_HUB_TEST_TDENGINE_WIDE_PROBE") != "1":
+            pytest.skip("enable isolated D2 probe explicitly")
+        endpoint = os.environ.get("WIND_HUB_TEST_TDENGINE_ENDPOINT")
+        password = os.environ.get("WIND_HUB_TEST_TDENGINE_PASSWORD")
+        if not endpoint or password is None:
+            pytest.fail("D2 requires a dedicated endpoint and credential")
+        host, separator, port = endpoint.rpartition(":")
+        if not separator or not host or not port.isdecimal():
+            pytest.fail("expected TDengine host:port")
+        driver = pytest.importorskip("taosws")
+        assert version("taos-ws-py") == "0.7.1"
+        options = {
+            "user": os.environ.get("WIND_HUB_TDENGINE_USER", "root"),
+            "password": password,
+            "host": host,
+            "port": int(port),
+            "read_timeout": "10",
+        }
+&gt;       connection = driver.connect(**options)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       _taosws.ConnectionError: [0xE001] Internal error: `WebSocket internal error: IO error: Connection refused (os error 111)`
+
+tests/storage_service/ingestion/test_tdengine_wide_probe.py:65: ConnectionError</error></testcase></testsuite></testsuites>

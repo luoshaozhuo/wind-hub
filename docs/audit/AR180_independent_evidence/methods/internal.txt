@@ -1,0 +1,15 @@
+set -eu
+source /tmp/ar180/lib
+p=$1;w=$2;d=$D/${w}run;mkdir -p $d
+bash $D/launch $p $w >$d/launch 2>&1
+probe -c 'from tests.support.functional_capture import jetstream,asyncio,time;asyncio.run(jetstream(time.monotonic()+102))' >$d/grab 2>$d/grab.err & g=$!
+sleep 6
+docker exec -i -e AR100_ISOLATED=simulation $p-energy-manager-1 python - "$(cat $D/${p}live/config_hash.txt)" --frequency $w <$D/arm >$d/manager 2>$d/manager.err & a=$!
+sleep 3
+dg freq $w >$d/stimulus 2>$d/freq.err
+wait $a || echo armbad
+task stop
+dg audit.py >$d/all.log
+wait $g || echo grabbad
+bash $D/snap $p ${w}run drain
+docker logs $p-energy-manager-1 >$d/manager.log 2>&1

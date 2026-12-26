@@ -1,0 +1,227 @@
+upgrade/old.db 212c5299c84e3bb8138a657f9c031a18b9625829f7f5eff5b5540baa2054683d ('ok',) 0 ('2.3.0',)
+task_collector 3 91c357e54f9c75086e0c989d193927e1fa6a0314c85da2bcff72f5791e4d2cf8
+task_delivery 3 9dc6d948827a1341a11bdf83d9e140894e23583bf27c18a5a3efeb84b1209627
+task_gateway 6 8b6c9040bda14181416985382ed40547f14e73e84c08eb06e5863324300f7b8b
+task_commander 2 f032ac800685315753e6e827c91dfb75baea0988d19d4755a8f46562296f2787
+task_evaluation 0 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+collector-realtime:turbine_all 0 collector-farm-a 1000
+collector-reliable:simulation_all 1 collector-reliable 1000
+collector-sim:simulation_all 1 collector-realtime 1000
+upgrade/new.db 0488cfcce855553e6cd3d4052bb60cadb4099f40e545cb586c7e1558f3198292 ('ok',) 0 ('2.4.0',)
+task_collector 7 09f9c10a91781c1f972f7bc8b6ab740231fcf2bdce6ef1fd6be72f25d671d80c
+task_delivery 11 9e12819b9c2a3465edebdd9221cb0ab23f02ef627b57029acc3dcb46d8d95cc0
+task_gateway 6 8b6c9040bda14181416985382ed40547f14e73e84c08eb06e5863324300f7b8b
+task_commander 2 f032ac800685315753e6e827c91dfb75baea0988d19d4755a8f46562296f2787
+task_evaluation 0 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+collector-realtime:turbine_all-wtg_gw2mw 0 collector-farm-a 1000
+collector-realtime:turbine_all-wtg_tz2mw 0 collector-farm-a 1000
+collector-reliable:simulation_all-bess_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-grid_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-plant_controller_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-pv_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-wtg_sim_physical 1 collector-reliable 1000
+delivery [('ems_redis', 'business', 1, 5), ('gateway_view', 'protocol', 1, 1), ('history_kafka', 'protocol', 1, 5)]
+dangling (0,)
+base.db 2ac51f3af01002312514176af3095ed3a7cc590922592b3598f5ffdb1cfbdfde ('ok',) 0 ('2.4.0',)
+task_collector 7 09f9c10a91781c1f972f7bc8b6ab740231fcf2bdce6ef1fd6be72f25d671d80c
+task_delivery 11 9e12819b9c2a3465edebdd9221cb0ab23f02ef627b57029acc3dcb46d8d95cc0
+task_gateway 6 8b6c9040bda14181416985382ed40547f14e73e84c08eb06e5863324300f7b8b
+task_commander 2 f032ac800685315753e6e827c91dfb75baea0988d19d4755a8f46562296f2787
+task_evaluation 0 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+collector-realtime:turbine_all-wtg_gw2mw 0 collector-farm-a 1000
+collector-realtime:turbine_all-wtg_tz2mw 0 collector-farm-a 1000
+collector-reliable:simulation_all-bess_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-grid_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-plant_controller_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-pv_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-wtg_sim_physical 1 collector-reliable 1000
+delivery [('ems_redis', 'business', 1, 5), ('gateway_view', 'protocol', 1, 1), ('history_kafka', 'protocol', 1, 5)]
+dangling (0,)
+stop.db 2ac51f3af01002312514176af3095ed3a7cc590922592b3598f5ffdb1cfbdfde ('ok',) 0 ('2.4.0',)
+task_collector 7 09f9c10a91781c1f972f7bc8b6ab740231fcf2bdce6ef1fd6be72f25d671d80c
+task_delivery 11 9e12819b9c2a3465edebdd9221cb0ab23f02ef627b57029acc3dcb46d8d95cc0
+task_gateway 6 8b6c9040bda14181416985382ed40547f14e73e84c08eb06e5863324300f7b8b
+task_commander 2 f032ac800685315753e6e827c91dfb75baea0988d19d4755a8f46562296f2787
+task_evaluation 0 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+collector-realtime:turbine_all-wtg_gw2mw 0 collector-farm-a 1000
+collector-realtime:turbine_all-wtg_tz2mw 0 collector-farm-a 1000
+collector-reliable:simulation_all-bess_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-grid_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-plant_controller_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-pv_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-wtg_sim_physical 1 collector-reliable 1000
+delivery [('ems_redis', 'business', 1, 5), ('gateway_view', 'protocol', 1, 1), ('history_kafka', 'protocol', 1, 5)]
+dangling (0,)
+recreate.db 2ac51f3af01002312514176af3095ed3a7cc590922592b3598f5ffdb1cfbdfde ('ok',) 0 ('2.4.0',)
+task_collector 7 09f9c10a91781c1f972f7bc8b6ab740231fcf2bdce6ef1fd6be72f25d671d80c
+task_delivery 11 9e12819b9c2a3465edebdd9221cb0ab23f02ef627b57029acc3dcb46d8d95cc0
+task_gateway 6 8b6c9040bda14181416985382ed40547f14e73e84c08eb06e5863324300f7b8b
+task_commander 2 f032ac800685315753e6e827c91dfb75baea0988d19d4755a8f46562296f2787
+task_evaluation 0 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+collector-realtime:turbine_all-wtg_gw2mw 0 collector-farm-a 1000
+collector-realtime:turbine_all-wtg_tz2mw 0 collector-farm-a 1000
+collector-reliable:simulation_all-bess_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-grid_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-plant_controller_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-pv_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-wtg_sim_physical 1 collector-reliable 1000
+delivery [('ems_redis', 'business', 1, 5), ('gateway_view', 'protocol', 1, 1), ('history_kafka', 'protocol', 1, 5)]
+dangling (0,)
+good/initial.db 2ac51f3af01002312514176af3095ed3a7cc590922592b3598f5ffdb1cfbdfde ('ok',) 0 ('2.4.0',)
+task_collector 7 09f9c10a91781c1f972f7bc8b6ab740231fcf2bdce6ef1fd6be72f25d671d80c
+task_delivery 11 9e12819b9c2a3465edebdd9221cb0ab23f02ef627b57029acc3dcb46d8d95cc0
+task_gateway 6 8b6c9040bda14181416985382ed40547f14e73e84c08eb06e5863324300f7b8b
+task_commander 2 f032ac800685315753e6e827c91dfb75baea0988d19d4755a8f46562296f2787
+task_evaluation 0 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+collector-realtime:turbine_all-wtg_gw2mw 0 collector-farm-a 1000
+collector-realtime:turbine_all-wtg_tz2mw 0 collector-farm-a 1000
+collector-reliable:simulation_all-bess_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-grid_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-plant_controller_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-pv_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-wtg_sim_physical 1 collector-reliable 1000
+delivery [('ems_redis', 'business', 1, 5), ('gateway_view', 'protocol', 1, 1), ('history_kafka', 'protocol', 1, 5)]
+dangling (0,)
+good/restart.db 2ac51f3af01002312514176af3095ed3a7cc590922592b3598f5ffdb1cfbdfde ('ok',) 0 ('2.4.0',)
+task_collector 7 09f9c10a91781c1f972f7bc8b6ab740231fcf2bdce6ef1fd6be72f25d671d80c
+task_delivery 11 9e12819b9c2a3465edebdd9221cb0ab23f02ef627b57029acc3dcb46d8d95cc0
+task_gateway 6 8b6c9040bda14181416985382ed40547f14e73e84c08eb06e5863324300f7b8b
+task_commander 2 f032ac800685315753e6e827c91dfb75baea0988d19d4755a8f46562296f2787
+task_evaluation 0 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+collector-realtime:turbine_all-wtg_gw2mw 0 collector-farm-a 1000
+collector-realtime:turbine_all-wtg_tz2mw 0 collector-farm-a 1000
+collector-reliable:simulation_all-bess_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-grid_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-plant_controller_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-pv_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-wtg_sim_physical 1 collector-reliable 1000
+delivery [('ems_redis', 'business', 1, 5), ('gateway_view', 'protocol', 1, 1), ('history_kafka', 'protocol', 1, 5)]
+dangling (0,)
+good/recreate.db 2ac51f3af01002312514176af3095ed3a7cc590922592b3598f5ffdb1cfbdfde ('ok',) 0 ('2.4.0',)
+task_collector 7 09f9c10a91781c1f972f7bc8b6ab740231fcf2bdce6ef1fd6be72f25d671d80c
+task_delivery 11 9e12819b9c2a3465edebdd9221cb0ab23f02ef627b57029acc3dcb46d8d95cc0
+task_gateway 6 8b6c9040bda14181416985382ed40547f14e73e84c08eb06e5863324300f7b8b
+task_commander 2 f032ac800685315753e6e827c91dfb75baea0988d19d4755a8f46562296f2787
+task_evaluation 0 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+collector-realtime:turbine_all-wtg_gw2mw 0 collector-farm-a 1000
+collector-realtime:turbine_all-wtg_tz2mw 0 collector-farm-a 1000
+collector-reliable:simulation_all-bess_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-grid_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-plant_controller_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-pv_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-wtg_sim_physical 1 collector-reliable 1000
+delivery [('ems_redis', 'business', 1, 5), ('gateway_view', 'protocol', 1, 1), ('history_kafka', 'protocol', 1, 5)]
+dangling (0,)
+clean/initial.db 2ac51f3af01002312514176af3095ed3a7cc590922592b3598f5ffdb1cfbdfde ('ok',) 0 ('2.4.0',)
+task_collector 7 09f9c10a91781c1f972f7bc8b6ab740231fcf2bdce6ef1fd6be72f25d671d80c
+task_delivery 11 9e12819b9c2a3465edebdd9221cb0ab23f02ef627b57029acc3dcb46d8d95cc0
+task_gateway 6 8b6c9040bda14181416985382ed40547f14e73e84c08eb06e5863324300f7b8b
+task_commander 2 f032ac800685315753e6e827c91dfb75baea0988d19d4755a8f46562296f2787
+task_evaluation 0 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+collector-realtime:turbine_all-wtg_gw2mw 0 collector-farm-a 1000
+collector-realtime:turbine_all-wtg_tz2mw 0 collector-farm-a 1000
+collector-reliable:simulation_all-bess_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-grid_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-plant_controller_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-pv_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-wtg_sim_physical 1 collector-reliable 1000
+delivery [('ems_redis', 'business', 1, 5), ('gateway_view', 'protocol', 1, 1), ('history_kafka', 'protocol', 1, 5)]
+dangling (0,)
+clean/restart.db 2ac51f3af01002312514176af3095ed3a7cc590922592b3598f5ffdb1cfbdfde ('ok',) 0 ('2.4.0',)
+task_collector 7 09f9c10a91781c1f972f7bc8b6ab740231fcf2bdce6ef1fd6be72f25d671d80c
+task_delivery 11 9e12819b9c2a3465edebdd9221cb0ab23f02ef627b57029acc3dcb46d8d95cc0
+task_gateway 6 8b6c9040bda14181416985382ed40547f14e73e84c08eb06e5863324300f7b8b
+task_commander 2 f032ac800685315753e6e827c91dfb75baea0988d19d4755a8f46562296f2787
+task_evaluation 0 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+collector-realtime:turbine_all-wtg_gw2mw 0 collector-farm-a 1000
+collector-realtime:turbine_all-wtg_tz2mw 0 collector-farm-a 1000
+collector-reliable:simulation_all-bess_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-grid_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-plant_controller_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-pv_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-wtg_sim_physical 1 collector-reliable 1000
+delivery [('ems_redis', 'business', 1, 5), ('gateway_view', 'protocol', 1, 1), ('history_kafka', 'protocol', 1, 5)]
+dangling (0,)
+clean/recreate.db 2ac51f3af01002312514176af3095ed3a7cc590922592b3598f5ffdb1cfbdfde ('ok',) 0 ('2.4.0',)
+task_collector 7 09f9c10a91781c1f972f7bc8b6ab740231fcf2bdce6ef1fd6be72f25d671d80c
+task_delivery 11 9e12819b9c2a3465edebdd9221cb0ab23f02ef627b57029acc3dcb46d8d95cc0
+task_gateway 6 8b6c9040bda14181416985382ed40547f14e73e84c08eb06e5863324300f7b8b
+task_commander 2 f032ac800685315753e6e827c91dfb75baea0988d19d4755a8f46562296f2787
+task_evaluation 0 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+collector-realtime:turbine_all-wtg_gw2mw 0 collector-farm-a 1000
+collector-realtime:turbine_all-wtg_tz2mw 0 collector-farm-a 1000
+collector-reliable:simulation_all-bess_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-grid_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-plant_controller_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-pv_sim_physical 1 collector-reliable 1000
+collector-reliable:simulation_all-wtg_sim_physical 1 collector-reliable 1000
+delivery [('ems_redis', 'business', 1, 5), ('gateway_view', 'protocol', 1, 1), ('history_kafka', 'protocol', 1, 5)]
+dangling (0,)
+ar180a.db ea3085354c52142cf77717a91b9fd4c1c4b4ccf344c5cbb65e40102e075e41ef ('ok',) 0 ('2.4.0',)
+task_collector 9 7dc4f8bfdfd3dbe57cd9cbb6c2e85bca2ad93861169f70e113eaf479ed74df93
+task_delivery 31 11660b75e2a4de5480267a23d070c8962264c0d920d220d99210efa963201e26
+task_gateway 10 e362812b4c4da75ff0f9700bc5d285e4b9630a67ff66b137cab7ea10b67c5483
+task_commander 4 b61568fdcffd36df95edd32d1996da3e1a346692bf1b4b4ace0f43cf5060b60b
+task_evaluation 3 f6ce72301a9a6185a34b72d721c37fa7c23b1040da745e3de179b229a50cb5ab
+collector-realtime:turbine_all-wtg_gw2mw 0 collector-farm-a 1000
+collector-realtime:turbine_all-wtg_tz2mw 0 collector-farm-a 1000
+collector-reliable:simulation_all-bess_sim_physical 1 collector-reliable 100
+collector-reliable:simulation_all-grid_sim_physical 1 collector-reliable 100
+collector-reliable:simulation_all-plant_controller_sim_physical 1 collector-reliable 100
+collector-reliable:simulation_all-pv_sim_physical 1 collector-reliable 100
+collector-reliable:simulation_all-wtg_ads_twin 1 collector-reliable 100
+collector-reliable:simulation_all-wtg_i104_twin 1 collector-reliable 100
+collector-reliable:simulation_all-wtg_sim_physical 1 collector-reliable 100
+delivery [('ems_redis', 'business', 1, 7), ('evaluation_kafka', 'business', 0, 4), ('evaluation_kafka', 'business', 1, 3), ('gateway_view', 'protocol', 1, 1), ('history_kafka', 'business', 1, 7), ('history_kafka', 'protocol', 1, 7), ('int-dcems-g1-ads', 'protocol', 1, 1), ('int-dcems-g1-iec104', 'protocol', 1, 1)]
+dangling (0,)
+ar180b2.db 524361fab9ec837aabd1f04be9ff8df24860d49ca08016862515aa52d426b1d6 ('ok',) 0 ('2.4.0',)
+task_collector 9 7dc4f8bfdfd3dbe57cd9cbb6c2e85bca2ad93861169f70e113eaf479ed74df93
+task_delivery 31 27dcb5f580a96b71603588ea950cf873a97dc21fc690c494fd7576283c0ae59d
+task_gateway 10 dd4eb79f8d8d83804876119c31c977e597fb2a5325c9fd84a1c1b3b7fe2ba92a
+task_commander 4 b61568fdcffd36df95edd32d1996da3e1a346692bf1b4b4ace0f43cf5060b60b
+task_evaluation 3 f6ce72301a9a6185a34b72d721c37fa7c23b1040da745e3de179b229a50cb5ab
+collector-realtime:turbine_all-wtg_gw2mw 0 collector-farm-a 1000
+collector-realtime:turbine_all-wtg_tz2mw 0 collector-farm-a 1000
+collector-reliable:simulation_all-bess_sim_physical 1 collector-reliable 100
+collector-reliable:simulation_all-grid_sim_physical 1 collector-reliable 100
+collector-reliable:simulation_all-plant_controller_sim_physical 1 collector-reliable 100
+collector-reliable:simulation_all-pv_sim_physical 1 collector-reliable 100
+collector-reliable:simulation_all-wtg_ads_twin 1 collector-reliable 100
+collector-reliable:simulation_all-wtg_i104_twin 1 collector-reliable 100
+collector-reliable:simulation_all-wtg_sim_physical 1 collector-reliable 100
+delivery [('ems_redis', 'business', 1, 7), ('evaluation_kafka', 'business', 0, 4), ('evaluation_kafka', 'business', 1, 3), ('gateway_view', 'protocol', 0, 1), ('history_kafka', 'business', 1, 7), ('history_kafka', 'protocol', 1, 7), ('int-dcems-g1-ads', 'protocol', 0, 1), ('int-dcems-g1-iec104', 'protocol', 0, 1)]
+dangling (0,)
+ar180p.db 65ed4aec97c5bf5956dce38dc1679b4eaa5851e46ec77178e647659871cedbab ('ok',) 0 ('2.4.0',)
+task_collector 9 7dc4f8bfdfd3dbe57cd9cbb6c2e85bca2ad93861169f70e113eaf479ed74df93
+task_delivery 31 27dcb5f580a96b71603588ea950cf873a97dc21fc690c494fd7576283c0ae59d
+task_gateway 10 dd4eb79f8d8d83804876119c31c977e597fb2a5325c9fd84a1c1b3b7fe2ba92a
+task_commander 4 b61568fdcffd36df95edd32d1996da3e1a346692bf1b4b4ace0f43cf5060b60b
+task_evaluation 3 f6ce72301a9a6185a34b72d721c37fa7c23b1040da745e3de179b229a50cb5ab
+collector-realtime:turbine_all-wtg_gw2mw 0 collector-farm-a 1000
+collector-realtime:turbine_all-wtg_tz2mw 0 collector-farm-a 1000
+collector-reliable:simulation_all-bess_sim_physical 1 collector-reliable 100
+collector-reliable:simulation_all-grid_sim_physical 1 collector-reliable 100
+collector-reliable:simulation_all-plant_controller_sim_physical 1 collector-reliable 100
+collector-reliable:simulation_all-pv_sim_physical 1 collector-reliable 100
+collector-reliable:simulation_all-wtg_ads_twin 1 collector-reliable 100
+collector-reliable:simulation_all-wtg_i104_twin 1 collector-reliable 100
+collector-reliable:simulation_all-wtg_sim_physical 1 collector-reliable 100
+delivery [('ems_redis', 'business', 1, 7), ('evaluation_kafka', 'business', 0, 4), ('evaluation_kafka', 'business', 1, 3), ('gateway_view', 'protocol', 0, 1), ('history_kafka', 'business', 1, 7), ('history_kafka', 'protocol', 1, 7), ('int-dcems-g1-ads', 'protocol', 0, 1), ('int-dcems-g1-iec104', 'protocol', 0, 1)]
+dangling (0,)
+ar180i.db e53e30b443f70801808b5ac0ea208f3d301f6ae3512c5370b4aebb8a20e1df70 ('ok',) 0 ('2.4.0',)
+task_collector 9 7dc4f8bfdfd3dbe57cd9cbb6c2e85bca2ad93861169f70e113eaf479ed74df93
+task_delivery 31 27dcb5f580a96b71603588ea950cf873a97dc21fc690c494fd7576283c0ae59d
+task_gateway 10 dd4eb79f8d8d83804876119c31c977e597fb2a5325c9fd84a1c1b3b7fe2ba92a
+task_commander 4 b61568fdcffd36df95edd32d1996da3e1a346692bf1b4b4ace0f43cf5060b60b
+task_evaluation 3 f6ce72301a9a6185a34b72d721c37fa7c23b1040da745e3de179b229a50cb5ab
+collector-realtime:turbine_all-wtg_gw2mw 0 collector-farm-a 1000
+collector-realtime:turbine_all-wtg_tz2mw 0 collector-farm-a 1000
+collector-reliable:simulation_all-bess_sim_physical 1 collector-reliable 100
+collector-reliable:simulation_all-grid_sim_physical 1 collector-reliable 100
+collector-reliable:simulation_all-plant_controller_sim_physical 1 collector-reliable 100
+collector-reliable:simulation_all-pv_sim_physical 1 collector-reliable 100
+collector-reliable:simulation_all-wtg_ads_twin 1 collector-reliable 100
+collector-reliable:simulation_all-wtg_i104_twin 1 collector-reliable 100
+collector-reliable:simulation_all-wtg_sim_physical 1 collector-reliable 100
+delivery [('ems_redis', 'business', 1, 7), ('evaluation_kafka', 'business', 0, 4), ('evaluation_kafka', 'business', 1, 3), ('gateway_view', 'protocol', 0, 1), ('history_kafka', 'business', 1, 7), ('history_kafka', 'protocol', 1, 7), ('int-dcems-g1-ads', 'protocol', 0, 1), ('int-dcems-g1-iec104', 'protocol', 0, 1)]
+dangling (0,)

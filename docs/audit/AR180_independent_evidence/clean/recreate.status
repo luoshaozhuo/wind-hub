@@ -1,0 +1,14 @@
+ar180base-energy-manager-1 running 0
+ar180base-gateway-g2-1 running 0
+ar180base-collector-reliable-1 running 0
+ar180base-data-generator-1 running 0
+ar180base-commander-1 running 0
+ar180base-gateway-g1-1 running 0
+ar180base-sink-1 running 0
+ERROR:sink_service.infrastructure.runtime:Sink realtime data plane unavailable: Sink realtime previous I/O not released
+ar180base-storage-1 running 0
+ar180base-configuration-1 running 0
+ar180base-kafka-1 running 0
+ar180base-tdengine-1 running 0
+ar180base-redis-1 running 0
+ar180base-nats-1 running 0

@@ -1,0 +1,37 @@
+set -eu
+source /tmp/ar180/lib
+p=ar180base
+d=$D/clean;mkdir -p $d
+docker network create --internal windhub
+docker network create --internal --subnet 192.168.40.0/24 device_field
+docker network create --internal --subnet 192.168.50.0/24 plant_control
+c up -d configuration nats kafka redis tdengine
+sleep 7
+init
+c up -d sink storage
+sleep 8
+c --profile configuration --profile infrastructure up -d
+sleep 12
+bash $D/status $p >$d/initial
+docker exec -i $p-data-generator-1 python - <$D/gen >$D/$p.gen
+sleep 20
+docker exec -i $p-configuration-1 python - <$D/js >$d/active
+dg gen
+for step in initial restart recreate;do
+ if [[ $step != initial ]];then
+  c stop collector-reliable energy-manager
+  c stop commander data-generator gateway-g1 gateway-g2
+  c stop sink storage
+  c stop kafka tdengine redis nats configuration
+  args=();if [[ $step == recreate ]];then args=(--force-recreate);fi
+  c up -d "${args[@]}" configuration nats kafka redis tdengine
+  sleep 8
+  c up -d "${args[@]}" sink storage
+  sleep 6
+  c up -d "${args[@]}" --no-deps collector-reliable energy-manager commander data-generator gateway-g1 gateway-g2
+  sleep 12
+ fi
+ bash $D/status $p >$d/$step.status
+ docker cp $p-configuration-1:/app/data/configuration/configuration.sqlite3 $d/$step.db
+ docker exec -i $p-configuration-1 python - <$D/js >$d/$step.js
+done

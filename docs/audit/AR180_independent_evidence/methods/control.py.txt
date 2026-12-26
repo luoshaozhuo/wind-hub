@@ -1,0 +1,29 @@
+import base64,time,json,ssl,urllib.request,urllib.parse,sys,pathlib
+d=pathlib.Path('/tmp/ar180')
+client=urllib.request.build_opener(urllib.request.ProxyHandler({}),urllib.request.HTTPSHandler(context=ssl.create_default_context(cafile=str(d/'ca.pem'))))
+a=json.load(open(d/'dcems/data.json'));r=next(x for x in a['userInfos'] if x['role']=='admin')
+auth=base64.b64encode(f"{int(time.time()*1000)}/{r['userAcount']}/{r['passwd']}".encode()).decode()
+base='https://localhost:19443/api/'
+try:reply=json.load(client.open(base+'login?'+urllib.parse.urlencode({'auth':auth}),timeout=18))
+except Exception as e: print('connection',type(e).__name__);sys.exit(1)
+print('login',reply['code'],flush=True);assert str(reply['code'])=='200'
+token=next(iter(reply['data']))
+def send(k,v):
+ request=urllib.request.Request(base+'config/setParam',data=json.dumps({'param':{k:v}}).encode(),headers={'token':token,'Content-Type':'application/json'})
+ now=time.time_ns()
+ res=json.load(client.open(request,timeout=12))
+ print(now,k,v,res['code'],time.time_ns(),flush=True);assert str(res['code'])=='200'
+if len(sys.argv)<2:sys.exit()
+for p,q in [(1500,120),(2250,1200),(1200,-1200),(1500,1500),(2250,-1500),(1200,0)]:
+ send('fc_fCtrlActPower',p);send('fc_fCtrlReaPower',q);time.sleep(30)
+ send('fc_fCtrlActPower',p);send('fc_fCtrlReaPower',q);time.sleep(23)
+for v in [450,600]:
+ for i in range(3):
+  send(f'd1000{i+1}_ctrlActPow',v+50*i);time.sleep(3)
+ for i in range(3):
+  send(f'd1000{i+1}_ctrlReActPow',v//5+10*i);time.sleep(3)
+for i in range(3):
+ for delay in [20,50,99,100,101,150,300]:
+  k=f'd1000{i+1}_ctrlActPow'
+  send(k,600);time.sleep(delay/1000);send(k,750);time.sleep(2)
+send('fc_fCtrlReaPower',0);send('fc_fCtrlActPower',1500)

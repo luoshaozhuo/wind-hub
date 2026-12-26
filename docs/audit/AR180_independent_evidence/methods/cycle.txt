@@ -1,0 +1,10 @@
+set -eu
+source /tmp/ar180/lib
+until test -s $D/afterA.rc;do sleep 2;done
+test "$(cat $D/afterA.rc)" = 0
+for svc in server db;do name=dc-ems-dc-ems-$svc-1;test "$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project" }}' $name)" = dc-ems;docker rm -v $name;done
+docker network rm dc-ems_default
+docker volume ls -q --filter label=com.docker.compose.project=dc-ems |xargs -r docker volume rm
+bash $D/down ar180a
+bash $D/defaultclean >$D/defaultclean.log 2>&1
+echo done >$D/defaultclean.done

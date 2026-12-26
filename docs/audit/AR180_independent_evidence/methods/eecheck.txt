@@ -1,0 +1,11 @@
+from pathlib import Path
+import json,sys,collections
+d=Path(sys.argv[1])
+for k in ('before','after','verify'):
+ f=d/('interrupted.'+k)
+ if not f.exists():continue
+ a=list(map(json.loads,open(f)))
+ print(k,[(row.get('state'),row.get('watermark')) for row in a if 'state' in row])
+ b={r['event_id']:r for row in a for r in row.get('items',[])}
+ if k=='before':base=b
+ print(len(b),len(set(b)^set(base)),sum(r!=base.get(i) for i,r in b.items()))
