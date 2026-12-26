@@ -54,6 +54,12 @@ def _work_modes(db: sqlite3.Connection) -> None:
         "SELECT scenario FROM task_data_generator WHERE id=?", (_PHYSICAL,)
     ).fetchone()
     scenario = json.loads(raw)
+    for gateway in scenario["gateways"]:
+        if (
+            gateway["device_id"] in {"WTG_SIM01", *_TWINS.values()}
+            and "variable_mapping" in gateway
+        ):
+            gateway["variable_mapping"][point] = point
     for dev in scenario["devices"]:
         if dev["device_id"] in {"WTG_SIM01", *_TWINS.values()}:
             dev["points"].append({"point_id": point, "variable_id": point})

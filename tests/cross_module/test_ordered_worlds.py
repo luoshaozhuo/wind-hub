@@ -1,5 +1,6 @@
 """隔离场景从真实种子构造有序采集和四类控制。"""
 
+import json
 import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime
@@ -37,6 +38,23 @@ def test_ordered_world(tmp_path: Path, manager: bool) -> None:
             ) == {"AGC": 2, "AVC": 2, "PFR": 2, "INR": 2}
         else:
             assert (root / "data.json").exists()
+            (raw,) = db.execute("SELECT scenario FROM task_data_generator WHERE enabled").fetchone()
+            devices = {
+                g["device_id"]
+                for g in json.loads(raw)["gateways"]
+                if g.get("variable_mapping", {}).get("dcems_work_mode") == "dcems_work_mode"
+            }
+            assert devices == {"WTG_SIM01", "WTG_I104_SIM", "WTG_ADS_SIM"}
+            mapped = [
+                m["source_device_id"]
+                for (routes,) in db.execute(
+                    "SELECT target_mappings FROM task_delivery "
+                    "WHERE enabled AND target_mappings IS NOT NULL"
+                )
+                for m in json.loads(routes)
+                if m["variable_id"] == "emsWorkMode" and m["source_point_id"] == "dcems_work_mode"
+            ]
+            assert sorted(mapped) == sorted(devices)
 
 
 @pytest.mark.parametrize("kind", ["pfr", "inr"])
