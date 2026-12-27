@@ -1,0 +1,5 @@
+AR251 证据审查，基线 45ecfb51eecca3cc566bb8037c0834057023c145，候选 ee8604bbe77142de0630d8e58c019e4d56ddc14f。
+git archive 取 AR250_independent_evidence。sha256sum -c SHA256SUMS 262 项；verify.py、checks.py、windows.py 独立复算。未取得原机 AR250-private.tar.zst，缺项留原机复核。审计提交无 src 变更。保持原 System、Release 失败。
+3952 节点最差 3850/17/7，77 未跑，1 范围外。原 29 项 11/11/7，96 项 35 通过、44 部分、13 失败、2 阻塞、2 范围外。逐项沿用原 causes、comparison、issues29、delta 和 nodes，不合并覆盖原结果。8 项保留所有权，须先区分 DG 目标租约、Commander 未决写及 Sink 原生 I/O，不允许自动清理。CTRL-05/06 隔离样本缺预批。CTRL-08 新旧写身份关联未证。其余含 30/100 出口不全、300 RPC 超时、长稳、Redis BAD、两级身份及聚合 31/30。5 项输入、2 项独立引擎阻塞。
+两场各 60000 槽、1788000 良好点。B 1800 确认，十机 1160 安装但 20 超时。A 1402 命令，1346 确认，29 过期，5 中断。22 UNKNOWN 全为 execution_unconfirmed，按命令关联 commands/feedback，发送时距截止 9.56–57.63 ms，14 DG 过期、8 已应用；后者仍余 13.13–15.24 ms。21 条无功，约每 100 ms 三个请求，每次接纳约 52 ms。SQLite 批量合并持锁等待与首次 50 ms 执行查询叠加。PFR 事件 2 解释 5 组 1650。A 170/420 无有效设定跃变，保持未证。
+八切点冷读完整。离线启动 16726 齐全。另场 offline/fence.log 记录原生任务未收束，42426 责任中 15895 命中、26531 未命中；不得定性永久丢失或重新投递。独占容量 300.0004 条/秒已通过。原件授权、私有资产和独立签署没有由本轮代办。
