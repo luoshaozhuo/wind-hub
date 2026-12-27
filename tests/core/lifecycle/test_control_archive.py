@@ -41,6 +41,7 @@ async def test_partial_retry_preserves_ack_denominator(
         )
     await sender.close()
     assert (sender.sequence, sender.confirmed, sender.dropped) == (3, 2, 1)
+    assert sender.failed and not sender.complete
     assert call.await_args is not None
     assert [r.seq for r in call.await_args.args[0].records] == [2]
     assert "2:duplicate" in caplog.text and "produced=3 confirmed=2 dropped=1" in caplog.text
@@ -184,3 +185,34 @@ async def test_stalled_publish_does_not_hold_shutdown(monkeypatch: pytest.Monkey
     assert sink.diagnostics.loss["unconfirmed"] == 1
     assert sink.diagnostics.confirmed == 0
     client.jetstream.return_value.publish.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_control_burst_survives_diagnostics_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("WIND_HUB_TRACE_ENDPOINT", "localhost:51110")
+    monkeypatch.setenv("WIND_HUB_STORAGE_EM_TOKEN", "x" * 32)
+    monkeypatch.setenv("WIND_HUB_TRACE_MODE", "off")
+    ids: list[str] = []
+
+    def append(batch: pb.ControlBatch, **kwargs: object) -> pb.ArchiveAck:
+        assert 0 < len(batch.records) <= 512
+        ids.extend(r.evidence_id for r in batch.records)
+        return pb.ArchiveAck(item_status=["stored"] * len(batch.records))
+
+    call = AsyncMock(side_effect=append)
+    monkeypatch.setattr(rpc, "StorageServiceStub", lambda _: Mock(AppendControl=call))
+    sender = archive.ControlArchive("EM", "farm")
+    sender.start()
+    for i in range(8193):
+        sender.offer(
+            device="d",
+            stage="compute",
+            signal="p",
+            value=i,
+            source_ns=i + 1,
+            unit="W",
+            revision="a" * 64,
+        )
+    assert not sender.complete
+    await sender.close()
+    assert sender.complete and len(set(ids)) == 8193 and call.await_count == 17

@@ -195,6 +195,8 @@ class SimulationController:
                 request_id=request_id,
                 timeout=2.0,
             )
+            if state == "EXPIRED":
+                return replace(outcome, accepted=False, state="REJECTED", error_code="EXPIRED")
             return replace(
                 outcome,
                 state=state,
@@ -253,6 +255,11 @@ class SimulationController:
                     value=command.value,
                     request_id=command.request_id,
                     timeout=remaining,
+                    expires_ns=(
+                        command.expires_at.astimezone(UTC) - datetime(1970, 1, 1, tzinfo=UTC)
+                    )
+                    // timedelta(microseconds=1)
+                    * 1000,
                 )
                 if not receipt.accepted:
                     return SimulationOutcome(

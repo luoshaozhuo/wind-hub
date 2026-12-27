@@ -259,6 +259,13 @@ class PhysicalEngine:
                 maintenance = bool(controls.get("maintenance_mode", 0))
                 testing = bool(controls.get("test_mode", 0))
                 state.update(
+                    # 原始写寄存器独立于惯量覆盖和无功闭锁后的生效值。
+                    active_request=self.inputs[device].get(
+                        "active_power_setpoint", state["active_power_setpoint"]
+                    ),
+                    reactive_request=self.inputs[device].get(
+                        "reactive_power_setpoint", state["reactive_power_setpoint"]
+                    ),
                     dcems_work_mode=dcems_work_mode(
                         fault=bool(state["fault_status"]),
                         maintenance=maintenance,

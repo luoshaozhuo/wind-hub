@@ -1,13 +1,14 @@
 """GeneratorRpcClient 组件测试：真实 Bearer 令牌 loopback 通道 + 脚本化 Data Generator Servicer。
 
 覆盖 submit 的 Generation 绑定裁决链、get_execution 的证据白名单
-（仅 PENDING/APPLIED 直通，其余与 request_id 不匹配一律 UNKNOWN），
+（仅 PENDING/APPLIED/EXPIRED 直通，其余与 request_id 不匹配一律 UNKNOWN），
 以及无令牌和非法远程目标拒绝。不使用任何 Mock 通道。
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import grpc
 import pytest
@@ -52,16 +53,23 @@ class ScriptedGeneratorService(dg_rpc.DataGeneratorServiceServicer):
         self.update_calls: list[dg.UpdateVariablesRequest] = []
         self.execution_calls: list[dg.GetInputExecutionRequest] = []
 
+    async def unsupported(self, request: Any, context: grpc.aio.ServicerContext[Any, Any]) -> Any:
+        await context.abort(grpc.StatusCode.UNIMPLEMENTED, "unexpected method")
+
+    ListDevices = ListScenarios = StartGeneration = StopGeneration = unsupported
+
     @staticmethod
-    async def _authorize(context: grpc.aio.ServicerContext) -> None:
+    async def _authorize(context: grpc.aio.ServicerContext[Any, Any]) -> None:
         tokens = [
-            value for key, value in context.invocation_metadata() if key.lower() == "authorization"
+            value
+            for key, value in (context.invocation_metadata() or ())
+            if key.lower() == "authorization"
         ]
         if tokens != [f"Bearer {TOKEN}"]:
             await context.abort(grpc.StatusCode.UNAUTHENTICATED, "Generator token required")
 
     async def GetDevice(  # noqa: N802 - protobuf servicer 方法名由 .proto 强制
-        self, request: common.ObjectId, context: grpc.aio.ServicerContext
+        self, request: common.ObjectId, context: grpc.aio.ServicerContext[Any, Any]
     ) -> dg.GetDeviceResponse:
         await self._authorize(context)
         return dg.GetDeviceResponse(
@@ -73,7 +81,7 @@ class ScriptedGeneratorService(dg_rpc.DataGeneratorServiceServicer):
         )
 
     async def GetGeneration(  # noqa: N802 - protobuf servicer 方法名由 .proto 强制
-        self, request: common.ObjectId, context: grpc.aio.ServicerContext
+        self, request: common.ObjectId, context: grpc.aio.ServicerContext[Any, Any]
     ) -> dg.GetGenerationResponse:
         await self._authorize(context)
         return dg.GetGenerationResponse(
@@ -86,7 +94,7 @@ class ScriptedGeneratorService(dg_rpc.DataGeneratorServiceServicer):
         )
 
     async def ListVariables(  # noqa: N802 - protobuf servicer 方法名由 .proto 强制
-        self, request: dg.ListVariablesRequest, context: grpc.aio.ServicerContext
+        self, request: dg.ListVariablesRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> dg.ListVariablesResponse:
         await self._authorize(context)
         return dg.ListVariablesResponse(
@@ -102,9 +110,13 @@ class ScriptedGeneratorService(dg_rpc.DataGeneratorServiceServicer):
         )
 
     async def UpdateVariables(  # noqa: N802 - protobuf servicer 方法名由 .proto 强制
-        self, request: dg.UpdateVariablesRequest, context: grpc.aio.ServicerContext
+        self, request: dg.UpdateVariablesRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> dg.UpdateVariablesResponse:
         await self._authorize(context)
+        assert (
+            dict(context.invocation_metadata() or ())["x-windhub-expires-ns"]
+            == "4000000000000000000"
+        )
         self.update_calls.append(request)
         if request.request_id == "lost-1":
             await context.abort(grpc.StatusCode.UNAVAILABLE, "lost receipt")
@@ -115,7 +127,7 @@ class ScriptedGeneratorService(dg_rpc.DataGeneratorServiceServicer):
         )
 
     async def GetInputExecution(  # noqa: N802 - protobuf servicer 方法名由 .proto 强制
-        self, request: dg.GetInputExecutionRequest, context: grpc.aio.ServicerContext
+        self, request: dg.GetInputExecutionRequest, context: grpc.aio.ServicerContext[Any, Any]
     ) -> dg.GetInputExecutionResponse:
         await self._authorize(context)
         self.execution_calls.append(request)
@@ -160,6 +172,7 @@ async def test_submit_resolves_generation_and_preserves_request_identity(tmp_pat
             value=1500.0,
             request_id="req-submit-1",
             timeout=3.0,
+            expires_ns=4_000_000_000_000_000_000,
         )
         assert receipt.accepted is True
         assert receipt.effective_step == 12
@@ -261,6 +274,7 @@ async def test_rejected_update_returns_not_accepted_receipt(tmp_path: Path) -> N
             value=1500.0,
             request_id="req-reject-1",
             timeout=3.0,
+            expires_ns=4_000_000_000_000_000_000,
         )
         assert receipt.accepted is False
         assert receipt.error_code == "INPUT_REJECTED"
@@ -284,6 +298,7 @@ async def test_lost_rpc_receipt_keeps_original_generation(tmp_path: Path) -> Non
                 value=1000.0,
                 request_id="lost-1",
                 timeout=3.0,
+                expires_ns=4_000_000_000_000_000_000,
             )
         assert caught.value.generation_id == GENERATION_ID
         assert (

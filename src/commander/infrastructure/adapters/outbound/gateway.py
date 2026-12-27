@@ -219,7 +219,9 @@ class GatewaySimulationSession:
             await asyncio.sleep(min(0.05, remaining))
             remaining = (expiry - datetime.now(UTC)).total_seconds()
             if remaining <= 0:
-                break
+                return confirmed_handoff(
+                    spec.point_id, WriteOutcome.UNKNOWN, "EXECUTION_CONFIRMATION_TIMEOUT"
+                )
             try:
                 response = await client.GetSimulationExecutionResult(
                     gateway.SimulationExecutionQuery(
@@ -231,7 +233,13 @@ class GatewaySimulationSession:
                 )
             except grpc.aio.AioRpcError as exc:
                 # Once accepted, a query failure cannot prove command rejection.
-                return confirmed_handoff(spec.point_id, WriteOutcome.UNKNOWN, exc.code().name)
+                message = (
+                    "EXECUTION_CONFIRMATION_TIMEOUT"
+                    if exc.code() == grpc.StatusCode.DEADLINE_EXCEEDED
+                    and datetime.now(UTC) >= expiry
+                    else exc.code().name
+                )
+                return confirmed_handoff(spec.point_id, WriteOutcome.UNKNOWN, message)
             if response.request_id != command.command_id:
                 return confirmed_handoff(
                     spec.point_id, WriteOutcome.UNKNOWN, "SIMULATION_REQUEST_ID_MISMATCH"

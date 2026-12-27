@@ -588,3 +588,221 @@ def test_internal_selection(tmp_path: Path, internal: frozenset[str]) -> None:
     for point in prepared.dto.point_bindings:
         if point.scope == "FARM":
             assert all(f":{name.lower()}_" not in point.redis_key for name in internal)
+
+
+@pytest.mark.parametrize("mode", ["dcems", "em"])
+@pytest.mark.asyncio
+async def test_automatic_register_feedback(
+    tmp_path: Path, mode: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """真实候选、风机模型与隔离 Redis。只替代配置服务的网络发现。"""
+    from commander.domain.command import AcceptedCommand, CommandResult, CommandSpec, CommandState
+    from commander.infrastructure.adapters.outbound import operations
+    from core.infrastructure.runtime_config import CurrentRuntimeConfig, RuntimeBootstrap
+
+    build(tmp_path / "review", count=3, simulate_remote=True)
+    reviews = {}
+    for name, count in [("dcems", 15), ("em", 6)]:
+        feedback = json.loads(
+            (tmp_path / "review" / "candidate" / name / "manifest.json").read_text()
+        )["feedback"]
+        assert not feedback["enabled"] and len(feedback["points"]) == count
+        assert all(
+            p["direction"] == "read" and p["purpose"] == "binding" for p in feedback["points"]
+        )
+        reviews[name] = feedback["digest"]
+    build(tmp_path / "bundle", count=3, simulate_remote=True, feedback_reviews=reviews)
+    cfg = ConfigurationReader(tmp_path / "bundle" / "candidate" / mode / "configuration.sqlite3")
+
+    def source(kind: pb.ServiceType.ValueType, identity: str) -> CurrentRuntimeConfig:
+        data = cfg.get_runtime_config(kind, identity)
+        return ConfigSource(data.config_hash, data)
+
+    current = source(pb.SERVICE_COMMANDER, "commander-main")
+    plan = commander_plan(current)
+    dg = source(pb.SERVICE_DATA_GENERATOR, "data-generator")
+    gp = generator_plan(dg)
+    settings = generator_settings(gp, generator_shared_domain(dg, gp))
+    engine = PhysicalEngine(next(iter(settings.scenarios.values())))
+    device = "WTG_SIM03"
+    engine.set_inputs(
+        device, {"active_power_setpoint": 300000, "inertia_mode": 1, "inertia_target": 375000}
+    )
+    sent = datetime.now(UTC)
+    values = engine.advance(0.05, 1)
+    assert values[device, "sim_demand_feedback"] == 375000
+    assert values[device, "readback_active"] == 300000
+    async with _redis(tmp_path) as (writer, _):
+        snapshot = source(pb.SERVICE_SINK, "sink-main")
+
+        async def resolve(
+            boot: RuntimeBootstrap, kind: pb.ServiceType.ValueType
+        ) -> CurrentRuntimeConfig:
+            assert kind == pb.SERVICE_SINK and boot.service_id == "sink-main"
+            return snapshot
+
+        monkeypatch.setattr(operations, "get_runtime_config", resolve)
+        guard = await operations.load_operations(
+            RuntimeBootstrap(plan.service_id, "localhost:1"), current, plan, ("sink-main",)
+        )
+        assert len(guard.sources) == (15 if mode == "dcems" else 6)
+        assert all(len(rows) == 1 for rows in guard.sources.values())
+        src = next(
+            rows[0]
+            for rows in guard.sources.values()
+            if rows[0].point == "readback_active" and rows[0].signal.signal_spec.device_id == device
+        )
+        src.reader._host = "127.0.0.1"
+        src.reader._port = writer._port
+        spec = CommandSpec(device, "sim_active_power_setpoint__wtg_sim", 300000.0, plan.config_hash)
+        command = AcceptedCommand(
+            "cmd", "req", "gateway" if mode == "dcems" else "energy_manager", spec, sent, 1
+        )
+        result = CommandResult(
+            command, CommandState.SUCCEEDED, None, None, None, datetime.now(UTC), dispatched_at=sent
+        )
+        assert await guard.observe(result) is None
+        now = datetime.now(UTC)
+        point = DeliveryPoint(
+            "simulation",
+            src.collector,
+            "station-wtg_sim_physical",
+            "simulation",
+            device,
+            src.table,
+            "1",
+            src.point,
+            "sample",
+            float(values[device, src.point]),
+            "good",
+            now,
+            now,
+            None,
+            3000,
+            data_level="business",
+            business_point_id=src.point,
+            unit="watt",
+        )
+        assert (await writer.write_batch((point,))).delivered
+        feedback = await guard.observe(result)
+        assert feedback and feedback.state == "CONFIRMED" and feedback.value == 300000
+
+
+@pytest.mark.asyncio
+async def test_generation_deadline_before_install(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """真实 Generation 和模型跨过截止点后，不能用完成步推进冒充写入。"""
+    from unittest.mock import Mock
+
+    from data_generator.application.runtime import GenerationState, Runtime
+    from data_generator.domain.model import GeneratorError
+
+    build(tmp_path / "bundle", count=1, simulate_remote=True)
+    cfg = ConfigurationReader(tmp_path / "bundle" / "candidate" / "dcems" / "configuration.sqlite3")
+    data = cfg.get_runtime_config(pb.SERVICE_DATA_GENERATOR, "data-generator")
+    src = ConfigSource(data.config_hash, data)
+    gp = generator_plan(src)
+    settings = generator_settings(gp, generator_shared_domain(src, gp))
+    scene = next(iter(settings.scenarios.values()))
+    engine = PhysicalEngine(scene)
+    runtime = Runtime(settings, Mock(), history_reader=Mock())
+    state = GenerationState("gen", scene, settings, actual_state="RUNNING", physical_engine=engine)
+    runtime.generations["gen"] = state
+    runtime._tasks["gen"] = asyncio.create_task(asyncio.sleep(0))
+    device = "WTG_SIM01"
+    cmd: dict[str, Scalar] = {"sim_active_power_setpoint__wtg_sim": 300000.0, "wtg_inertia_mode": 1}
+    with monkeypatch.context() as patch:
+        patch.setattr(time, "time_ns", lambda: 100)
+        assert (
+            await runtime.update_inputs("gen", device, "gateway", "late", b"a", cmd, expires_ns=101)
+            == 1
+        )
+        assert (
+            await runtime.update_inputs(
+                "gen",
+                device,
+                "gateway",
+                "valid",
+                b"b",
+                {"wtg_inertia_target": 377000.0},
+                expires_ns=102,
+            )
+            == 1
+        )
+        patch.setattr(time, "time_ns", lambda: 101)
+        runtime._install_inputs(state, 1)
+        assert await runtime.get_input_execution("gen", "gateway", "valid") == ("PENDING", 1)
+        engine.advance(0.05, 1)
+        state.completed_step = 1
+        assert await runtime.get_input_execution("gen", "gateway", "late") == ("EXPIRED", 1)
+        assert await runtime.get_input_execution("gen", "gateway", "valid") == ("APPLIED", 1)
+        assert await runtime.get_input_execution("gen", "other", "late") == ("UNKNOWN", 0)
+        with pytest.raises(GeneratorError, match="expired"):
+            await runtime.update_inputs("gen", device, "gateway", "late", b"a", cmd, expires_ns=300)
+        with pytest.raises(GeneratorError, match="expired"):
+            await runtime.update_inputs(
+                "gen", device, "gateway", "early", b"c", cmd, expires_ns=101
+            )
+        await runtime.update_inputs(
+            "gen", device, "gateway", "preempted", b"d", cmd, expires_ns=102
+        )
+        clock = iter((101, 102))
+        patch.setattr(time, "time_ns", lambda: next(clock))
+        runtime._install_inputs(state, 2)
+        assert await runtime.get_input_execution("gen", "gateway", "preempted") == ("EXPIRED", 2)
+    assert "active_power_setpoint" not in engine.inputs[device]
+    assert "inertia_mode" not in engine.inputs[device]
+    assert engine.inputs[device]["inertia_target"] == 377000.0 and not state.pending_inputs
+    await runtime._tasks["gen"]
+
+
+def test_internal_station_disturbances(tmp_path: Path) -> None:
+    """内部模式直接消费生成模型的实测量，检查扰动与稳态阶段的抢占及退出。"""
+    from energy_manager.application.services.mode_signals import ModeSignalBank
+    from energy_manager.application.use_cases.internal_targets import InternalTargetUseCase
+    from energy_manager.domain.value_objects.device import Sample
+
+    build(
+        tmp_path / "bundle",
+        count=3,
+        simulate_remote=True,
+        internal=frozenset({"PFR", "INR", "PVR"}),
+    )
+    cfg = ConfigurationReader(tmp_path / "bundle" / "candidate" / "em" / "configuration.sqlite3")
+    data = cfg.get_runtime_config(pb.SERVICE_DATA_GENERATOR, "data-generator")
+    src = ConfigSource(data.config_hash, data)
+    gp = generator_plan(src)
+    settings = generator_settings(gp, generator_shared_domain(src, gp))
+    engine = PhysicalEngine(next(iter(settings.scenarios.values())))
+    em = cfg.get_runtime_config(pb.SERVICE_ENERGY_MANAGER, "energy-manager-main")
+    prepared = prepare_runtime(ConfigSource(em.config_hash, em))
+    inputs = prepared.new_inputs()
+    inputs.set_service_enabled(True)
+    for mode in Mode:
+        inputs.set_mode_enabled(mode, True)
+    internal = InternalTargetUseCase(
+        prepared.internal_modes(), inputs, ModeSignalBank(prepared.signal_options)
+    )
+    for step in (1196, 1198, 1200, 1202, 1360, 1362, 1500, 1600, 1602, 7800, 7802, 8200, 8202):
+        row = engine.advance(0.05, step)
+        now = step * 0.05
+        internal.update(
+            {
+                k: Sample(float(row[GRID, v]), now, "GOOD", 1)
+                for k, v in (
+                    ("f_meas", "grid_frequency_2"),
+                    ("u_meas", "grid_voltage"),
+                    ("q_meas", "sim_reactive_power__grid_sim"),
+                )
+            },
+            now=now,
+        )
+        if step in (1200, 1202, 7802):
+            selected = inputs.selected("p", now=now)
+            assert selected and selected.mode == (Mode.INR if step == 1200 else Mode.PFR)
+            pfr = inputs.available(Mode.PFR, now=now)
+            assert pfr and (pfr.value > 0) == (step < 7800)
+        if step in (1198, 1602, 8202):
+            assert inputs.selected("p", now=now) is None
+        assert (inputs.available(Mode.PVR, now=now) is not None) == (1360 <= step < 1500)

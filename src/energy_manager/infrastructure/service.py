@@ -197,7 +197,7 @@ class EnergyService:
             return common.RUNTIME_STARTING
         if not self._prepared.dto.enabled:
             return common.RUNTIME_DISABLED
-        if self.trials.status.phase == "UNRESOLVED":
+        if self.trials.status.phase == "UNRESOLVED" or self._archive.failed:
             return common.RUNTIME_DEGRADED
         if not self._redis_ok or not self._commander_ok or self._cycle_failed:
             return common.RUNTIME_DEGRADED
@@ -236,6 +236,13 @@ class EnergyService:
     def metrics(self) -> dict[str, float]:
         result = {
             "control_archive_dropped": float(self._archive.dropped),
+            "control_archive_produced": float(self._archive.sequence),
+            "control_archive_confirmed": float(self._archive.confirmed),
+            "control_archive_pending": float(
+                self._archive.sequence - self._archive.confirmed - self._archive.dropped
+            ),
+            "control_archive_failed": float(self._archive.failed),
+            "control_archive_complete": float(self._archive.complete),
             "redis_dependency_healthy": float(self._redis_ok),
             "commander_dependency_healthy": float(self._commander_ok),
             "configured_devices": float(len(self._prepared.device_config.definitions)),

@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+import os
 import sqlite3
+import time
 
 from google.protobuf.message import Message
 
+from configuration_service.infrastructure.persistence.domain_policy import validate_policies
 from configuration_service.infrastructure.persistence.energy_runtime import assemble_energy_manager
 from configuration_service.infrastructure.persistence.evaluation_runtime import assemble_evaluator
 from contracts import configuration_pb2 as co
@@ -235,6 +240,121 @@ def manager(
         point(device, "q_fb", "sim_q_feedback", "Q")
         point(device, "p_avail_rep", "sim_available_power", "P")
     assemble_energy_manager(db, EM)
+
+
+def simulation_feedback(
+    db: sqlite3.Connection, devices: list[str], delivery: str, *, managed: bool, review: str | None
+) -> dict[str, object]:
+    """只为隔离远方调试模型验证只读回路。现场预览不调用此规则。"""
+
+    def save(p: co.DomainPolicy) -> None:
+        db.execute(
+            "INSERT INTO serv_domain_policy VALUES (?,?,?,?,?,?,1,0,NULL,?,?)",
+            (p.id, p.farm_id, p.scope, p.object_id, p.kind, p.name, p.enabled, encode(p)),
+        )
+
+    def policy(key: str, kind: str, device: str = "") -> co.DomainPolicy:
+        return co.DomainPolicy(
+            id=key,
+            farm_id="simulation",
+            scope="device" if device else "farm",
+            object_id=device or "simulation",
+            kind=kind,
+            name=key,
+            revision=1,
+            enabled=True,
+        )
+
+    if not managed:
+        resource = policy("resource", "resource")
+        r = resource.resource_spec
+        r.infrastructure_id = "redis"
+        r.kind = "redis"
+        r.db_index = 0
+        r.key_prefix = "windhub"
+        r.sink_id = "ems_redis"
+        r.delivery_id = delivery
+        save(resource)
+    auth = policy("automatic-feedback", "binding")
+    b = auth.binding_spec
+    b.resource_id = "resource"
+    b.consumer = "commander-main"
+    b.purpose = "command_feedback"
+    b.access = "read"
+    auth.enabled = False
+    addresses: dict[str, int] = {}
+    signals = []
+    for device in devices:
+        for i, (command, name, unit) in enumerate(
+            (
+                ("sim_active_power_setpoint__wtg_sim", "active", "watt"),
+                ("sim_reactive_power_setpoint__wtg_sim", "reactive", "var"),
+                ("wtg_inertia_target", "inertia_target", "watt"),
+                ("wtg_inertia_mode", "inertia_mode", "none"),
+                ("wtg_reactive_blocked", "reactive_blocked", "none"),
+            )
+        ):
+            if managed and i >= 2:
+                continue
+            signal = policy("readback-" + device + "-" + name, "signal", device)
+            signal.enabled = False
+            spec = signal.signal_spec
+            spec.device_id = device
+            spec.role = "feedback:" + command
+            spec.point = "readback_" + name
+            spec.unit = unit
+            spec.operator = "direct"
+            spec.max_skew_ms = 1000
+            row = db.execute(
+                """SELECT t.register_type,t.address,t.unit,t.scale,t.offset FROM
+                inst_device_view d JOIN pt_table_view t
+                ON d.point_table_name=t.table_name AND d.protocol=t.protocol
+                WHERE d.farm_id='simulation' AND d.model_id='wtg_sim_physical' AND d.id=?
+                AND t.table_name='modbus_wtg_sim' AND t.point_name=? AND t.business_point_name=?""",
+                (device, spec.point, spec.point),
+            ).fetchall()
+            if [tuple(rw) for rw in row] != [("input", 100 + 2 * i, unit, 1, 0)]:
+                raise ValueError("unexpected simulator readback register")
+            addresses[signal.id] = 100 + 2 * i
+            auth.inputs.append(signal.id)
+            save(signal)
+            signals.append(signal)
+    save(auth)
+    evidence: dict[str, dict[str, object]] = {}
+    validate_policies(db, evidence=evidence)
+    rows = [
+        {
+            "device": s.object_id,
+            "role": s.signal_spec.role,
+            "max_skew_ms": s.signal_spec.max_skew_ms,
+            "input_register": addresses[s.id],
+            **{k: v for k, v in evidence[s.id].items() if k != "approved"},
+        }
+        for s in signals
+    ]
+    digest = hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()
+    report: dict[str, object] = {"points": rows, "digest": digest, "enabled": False}
+    if review is None:
+        return report
+    if review != digest:
+        raise ValueError("simulation feedback review mismatch")
+    # 仅接受本次离线事务显式核对的摘要，不从数据库或随包文件导入审核人。
+    reviewer = "simulation-uid-" + str(os.getuid())
+    now = time.time_ns() // 1_000_000
+    for item in signals:
+        check = evidence[item.id]
+        if check["direction"] != "read" or check["purpose"] != "binding":
+            raise ValueError("unexpected simulator signal use")
+        item.signal_spec.approved_digest = str(check["digest"])
+        item.signal_spec.reviewer_id = reviewer
+        item.signal_spec.reviewed_ms = now
+    for item in [*signals, auth]:
+        item.enabled = True
+        db.execute(
+            "UPDATE serv_domain_policy SET enabled=1,payload=? WHERE id=?", (encode(item), item.id)
+        )
+    validate_policies(db)
+    return {**report, "enabled": True, "reviewer": reviewer, "reviewed_ms": now}
 
 
 def evaluator(db: sqlite3.Connection, devices: list[str], *, managed: bool) -> None:

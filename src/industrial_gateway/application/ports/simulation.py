@@ -37,6 +37,7 @@ class SimulationInputPort(Protocol):
         value: Scalar,
         request_id: str,
         timeout: float,
+        expires_ns: int,
         before_submit: Callable[[str], Awaitable[None]] | None = None,
     ) -> SimulationInputReceipt: ...
 

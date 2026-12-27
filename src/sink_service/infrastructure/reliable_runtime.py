@@ -244,6 +244,29 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             and row["sequence"] <= floor
         }
 
+    async def _source_floor(self) -> int:
+        """断线后重新核对流与持久消费者，禁止跨代补确认。"""
+        client = self._client
+        if client is None or not client.is_connected:
+            raise ConnectionError("JetStream disconnected")
+        js = client.jetstream()
+        name = self._nats["reliable_stream"]
+        durable = self._durable_id(self._definition.delivery_id)
+        async with asyncio.timeout(5):
+            stream = await js.stream_info(name)
+            consumer = await js.consumer_info(name, durable)
+        floor = consumer.ack_floor.stream_seq
+        if (
+            stream.created is None
+            or consumer.created is None
+            or consumer.name != durable
+            or f"{stream.created}/{consumer.created}" != self._source_epoch
+            or type(floor) is not int
+            or floor < 0
+        ):
+            raise RuntimeError("reliable source identity or ACK floor invalid")
+        return floor
+
     async def _verify_target(self) -> None:
         """每次读取 Broker 身份；连接重建、停止再启动均不自动改绑。"""
         target = await self._adapter.topic_identity()

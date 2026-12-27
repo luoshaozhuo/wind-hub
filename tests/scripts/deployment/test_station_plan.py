@@ -283,3 +283,20 @@ def test_ten_turbine_control_supply(tmp_path: Path) -> None:
                 "emsActPowerSetInertia",
                 "emsReactPowerSetStatusWrite",
             }
+
+
+def test_feedback_review_is_bound_to_simulation_and_devices(tmp_path: Path) -> None:
+    from scripts.deployment.station_bundle import build
+
+    build(tmp_path / "check", count=1, simulate_remote=True)
+    reviews = {
+        m: json.loads((tmp_path / "check" / "candidate" / m / "manifest.json").read_text())[
+            "feedback"
+        ]["digest"]
+        for m in ("em", "dcems")
+    }
+    with pytest.raises(ValueError, match="both simulation feedback"):
+        build(tmp_path / "field", count=1, feedback_reviews=reviews)
+    with pytest.raises(ValueError, match="review mismatch"):
+        build(tmp_path / "changed", count=2, simulate_remote=True, feedback_reviews=reviews)
+    assert not (tmp_path / "changed").exists()

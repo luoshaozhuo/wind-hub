@@ -18,6 +18,9 @@ from core.infrastructure.service_endpoint import validate_service_endpoint
 from core.infrastructure.timing_stream import Mark, TimingPublisher
 
 _LOG = logging.getLogger(__name__)
+# 与 Storage.AppendControl 上限一致。短时积压只占用固定数量的批次。
+_BATCH_SIZE = 512
+_QUEUE_BATCHES = 32
 
 
 class ControlArchive:
@@ -44,7 +47,7 @@ class ControlArchive:
         self._token = (
             os.getenv(f"WIND_HUB_STORAGE_{role}_TOKEN", "") if role in {"EM", "COMMANDER"} else ""
         )
-        self._queue: asyncio.Queue[pb.ControlRecord] = asyncio.Queue(4096)
+        self._queue: asyncio.Queue[pb.ControlRecord] = asyncio.Queue(_BATCH_SIZE * _QUEUE_BATCHES)
         self._task: asyncio.Task[None] | None = None
         if self._endpoint or self._token:
             validate_service_endpoint(self._endpoint)
@@ -55,11 +58,33 @@ class ControlArchive:
         """启用时在控制循环之外启动唯一发送任务。"""
         if self._endpoint and self._task is None:
             self._task = asyncio.create_task(self._run(), name="control-archive")
+            self._task.add_done_callback(self._observe_sender)
         if self.diagnostics.start():
             self._enabled = True
             _active[asyncio.get_running_loop(), self.role] = self
         elif not self._endpoint:
             _LOG.info("Control archive disabled for instance %s", self.instance)
+
+    def _observe_sender(self, task: asyncio.Task[None]) -> None:
+        if not task.cancelled() and (exc := task.exception()) is not None:
+            _LOG.error(
+                "Control archive stopped instance=%s error=%s", self.instance, type(exc).__name__
+            )
+
+    @property
+    def failed(self) -> bool:
+        """关键记录丢失或发送任务意外退出时保留故障，不能由后续成功覆盖。"""
+        return self.dropped > 0 or (self._task is not None and self._task.done())
+
+    @property
+    def complete(self) -> bool:
+        """只按逐条确认判定，诊断流的采样和丢失不影响控制归档。"""
+        return (
+            bool(self._endpoint)
+            and self.sequence > 0
+            and self.sequence == self.confirmed
+            and not self.failed
+        )
 
     @property
     def timing_enabled(self) -> bool:
@@ -156,7 +181,7 @@ class ControlArchive:
 
     def _gap(self, records: list[pb.ControlRecord]) -> None:
         self.dropped += len(records)
-        _LOG.warning(
+        _LOG.error(
             "Control evidence gap instance=%s first=%d last=%d count=%d",
             self.instance,
             records[0].seq,
@@ -169,7 +194,7 @@ class ControlArchive:
             stub = rpc.StorageServiceStub(channel)
             while True:
                 batch = [await self._queue.get()]
-                while not self._queue.empty() and len(batch) < 64:
+                while not self._queue.empty() and len(batch) < _BATCH_SIZE:
                     batch.append(self._queue.get_nowait())
                 pending = batch
                 try:
@@ -201,6 +226,7 @@ class ControlArchive:
                             _LOG.error("Control archive rejected: %s", exc.code())
                             break
                         if len(ack.item_status) != len(pending):
+                            _LOG.error("Control archive acknowledgement count mismatch")
                             break
                         if self._audit_ack:
                             allowed = {"stored", "duplicate", "retryable", "conflict"}
@@ -239,7 +265,7 @@ class ControlArchive:
         started = time.monotonic()
         outstanding = self.sequence - self.confirmed - self.dropped
         try:
-            await asyncio.wait_for(self._queue.join(), timeout=5)
+            await asyncio.wait_for(self._queue.join(), timeout=30)
         except TimeoutError:
             _LOG.warning("Control archive shutdown backlog=%d", self._queue.qsize())
         finally:
@@ -248,7 +274,7 @@ class ControlArchive:
             self._task = None
             while not self._queue.empty():
                 remaining: list[pb.ControlRecord] = []
-                while not self._queue.empty() and len(remaining) < 64:
+                while not self._queue.empty() and len(remaining) < _BATCH_SIZE:
                     remaining.append(self._queue.get_nowait())
                     self._queue.task_done()
                 self._gap(remaining)
@@ -259,7 +285,8 @@ class ControlArchive:
                 outstanding,
                 (time.monotonic() - started) * 1000,
             )
-            _LOG.info(
+            log = _LOG.error if self.dropped or self.sequence != self.confirmed else _LOG.info
+            log(
                 "Control archive final instance=%s produced=%d confirmed=%d dropped=%d",
                 self.instance,
                 self.sequence,

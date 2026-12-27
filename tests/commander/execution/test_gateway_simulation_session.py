@@ -367,9 +367,8 @@ async def test_confirmation_timeout_is_unknown_without_resubmission(tmp_path: Pa
     try:
         result = await session.write_authorized(_command("cmd-timeout", ttl_seconds=0.4))
         assert result.outcome is WriteOutcome.UNKNOWN
-        # 轮询窗口在 sleep 后耗尽时走 break 分支：终态 UNKNOWN 确定，
-        # 消息保留最后观测状态 PENDING（专属超时码仅在 sleep 前判定时产生）。
-        assert result.message in {"EXECUTION_CONFIRMATION_TIMEOUT", "PENDING"}
+        # 预算在轮询间隔或在途查询中耗尽，均保留同一未决原因。
+        assert result.message == "EXECUTION_CONFIRMATION_TIMEOUT"
         assert len(service.execute_calls) == 1
         assert {call.request_id for call in service.execute_calls} == {"cmd-timeout"}
     finally:

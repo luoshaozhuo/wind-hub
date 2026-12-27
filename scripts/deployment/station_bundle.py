@@ -21,7 +21,7 @@ from configuration_service.infrastructure.persistence.task_revision import (
 from configuration_service.offline import check_database
 from scripts.deployment.station_plan import POWER_WRITES, REMOTE_WRITES
 from scripts.deployment.station_plan import wiring as station_wiring
-from scripts.deployment.station_services import STATUS, evaluator, manager
+from scripts.deployment.station_services import STATUS, evaluator, manager, simulation_feedback
 from scripts.deployment.station_sources import (
     GRID,
     SOURCES,
@@ -73,6 +73,21 @@ def schedule(count: int) -> list[Json]:
             (140, {"agc_target": 350.0 * count, "avc_reactive_target": 0.0}),
             (180, {"pfr_active": True}),
             (185, {"pfr_active": False}),
+            # 后半场单因素切换，识别厂商实际采用的来源、倍率和退出后的继承。
+            (210, {"central_active_target": 475.0 * count}),
+            (230, {"agc_target": 500.0 * count}),
+            (255, {"avc_reactive_target": 60.0 * count}),
+            (275, {"pfr_active": True, "grid_frequency_input": 49.75}),
+            (295, {"pfr_active": False, "grid_frequency_input": 50.0}),
+            (320, {"inr_active": True, "inr_target": 600.0 * count}),
+            (330, {"inr_active": False}),
+            (350, {"pvr_active": True, "grid_voltage_source": 680.0}),
+            (370, {"pvr_active": False, "grid_voltage_source": 690.0}),
+            (390, {"grid_frequency_input": 50.25}),
+            (410, {"grid_frequency_input": 50.0}),
+            (430, {"avc_reactive_target": -60.0 * count}),
+            (455, {"agc_target": 400.0 * count}),
+            (480, {"avc_reactive_target": 0.0}),
         ]
     ]
 
@@ -264,6 +279,16 @@ def _prepare_points(db: sqlite3.Connection, scene: Json, steps: list[Json]) -> N
         _point(db, "wtg_sim", key, dtype, unit, 8 + 2 * i, area="holding")
         devices[_WTG]["points"].append({"point_id": key, "variable_id": var})
         routes[_WTG]["variable_mapping"][key] = key
+    for i, (name, var, dtype, unit) in enumerate(
+        (
+            ("active", "active_request", "float32", "watt"),
+            ("reactive", "reactive_request", "float32", "var"),
+            ("inertia_target", "inertia_target", "float32", "watt"),
+            ("inertia_mode", "inertia_mode", "int32", "none"),
+            ("reactive_blocked", "reactive_blocked", "int32", "none"),
+        )
+    ):
+        expose(_WTG, "readback_" + name, var, dtype, unit, 100 + 2 * i)
     fields = {
         k: ("bool" if isinstance(v, bool) else "float32")
         for k, v in steps[0]["values"].items()
@@ -614,7 +639,8 @@ def configure(
     *,
     simulate_remote: bool = False,
     internal: frozenset[str] = frozenset(),
-) -> None:
+    review: str | None = None,
+) -> dict[str, object] | None:
     """在未发布的数据库副本中生成互斥控制拓扑。"""
     db.row_factory = sqlite3.Row
     scene, params = map(
@@ -644,6 +670,9 @@ def configure(
             row["controller_mode"] = "local"
     models[_MODEL]["parameters"]["simulate_remote"] = simulate_remote
     models[_GRID_MODEL]["parameters"]["dispatch_steps"] = steps
+    if managed and "PVR" in internal:
+        # 内部动作专项用刚性电源，独立施加电压阶跃，避免负载压升遮蔽退出。
+        models[_GRID_MODEL]["parameters"].update(grid_r_ohm=0.0, grid_x_ohm=0.0)
     split_sources(db, scene, models)
     first = "gateway-sim:gw-wtg-sim01"
     ctrl = json.loads(
@@ -700,6 +729,11 @@ def configure(
     else:
         for i, device in enumerate([GRID, *devices]):
             _gateway(db, device, i, simulate_remote=simulate_remote)
+    report = None
+    if simulate_remote:
+        report = simulation_feedback(
+            db, devices, "station-" + _MODEL + "-redis", managed=managed, review=review
+        )
     evaluator(db, devices, managed=managed)
     validate_bindings(db)
     if (
@@ -707,6 +741,7 @@ def configure(
         or db.execute("PRAGMA integrity_check").fetchone()[0] != "ok"
     ):
         raise ValueError("inconsistent station configuration")
+    return report
 
 
 def _vendor(root: Path, count: int, *, simulate_remote: bool) -> Json:
@@ -823,8 +858,15 @@ def build(
     root: Path = _ROOT,
     simulate_remote: bool = False,
     internal: frozenset[str] = frozenset(),
+    feedback_reviews: dict[str, str] | None = None,
 ) -> None:
     """构建两套互斥、独立的调试配置，缺项回滚整个输出。"""
+    if feedback_reviews is not None and (
+        not simulate_remote
+        or set(feedback_reviews) != {"dcems", "em"}
+        or not all(isinstance(v, str) and v for v in feedback_reviews.values())
+    ):
+        raise ValueError("both simulation feedback reviews required")
     if type(simulate_remote) is not bool:
         raise ValueError("invalid simulated remote selection")
     if type(count) is not int or not 1 <= count <= 254:
@@ -849,12 +891,13 @@ def build(
                     seed.backup(db)
                     db.execute("PRAGMA foreign_keys=ON")
                     with db:
-                        configure(
+                        feedback = configure(
                             db,
                             count,
                             mode == "em",
                             simulate_remote=simulate_remote,
                             internal=internal,
+                            review=feedback_reviews[mode] if feedback_reviews else None,
                         )
                         check_history(seed, db)
                         if mode == "dcems":
@@ -869,6 +912,7 @@ def build(
                     config.chmod(0o600)
                 info = {
                     "scenario": mode,
+                    "feedback": feedback,
                     "internal_modes": sorted(internal) if mode == "em" else [],
                     "turbines": count,
                     "production_ready": False,
@@ -900,12 +944,21 @@ def main() -> None:
         help="仅将隔离模拟风机置于远方恒功率模式，不投入控制服务",
     )
     parser.add_argument("--internal", choices=("PFR", "INR", "PVR"), nargs="+", default=[])
+    parser.add_argument(
+        "--review-feedback",
+        nargs=2,
+        metavar=("DCEMS_SHA256", "EM_SHA256"),
+        help="仅限隔离仿真，逐点核实两份 manifest.json 后显式确认反馈摘要",
+    )
     args = parser.parse_args()
     build(
         args.output,
         count=args.count,
         simulate_remote=args.simulate_remote,
         internal=frozenset(args.internal),
+        feedback_reviews=dict(zip(("dcems", "em"), args.review_feedback, strict=True))
+        if args.review_feedback
+        else None,
     )
 
 

@@ -287,6 +287,36 @@ class ReliableDeliveryEngine:
                 elif not self._stop.is_set():
                     await self._write_group(key, stripe, [item])
 
+    async def _source_floor(self) -> int:
+        raise RuntimeError("no verified source epoch")
+
+    async def _recover_ack(self) -> bool:
+        """仅补同代已交付记录的源确认。目标结果未知时保持原责任。"""
+        if not self._unresolved or any(not i.terminal or not i.submitted for i in self._unresolved):
+            return False
+        self._active_io = True
+        try:
+            await self._verify_target()
+            floor = await self._source_floor()
+            for item in tuple(self._unresolved):
+                if self._stop.is_set():
+                    return False
+                seq = item.message.metadata.stream_sequence
+                if type(seq) is not int or seq <= 0:
+                    raise RuntimeError("invalid source sequence")
+                if seq > floor:
+                    await item.message.ack(timeout=5)
+                self._record_ack(item)
+                self._unresolved.remove(item)
+            self.last_error = ""
+            return True
+        except Exception as exc:
+            self.retry_total += 1
+            self.last_error = f"source ACK recovery pending: {exc}"
+            return False
+        finally:
+            self._active_io = False
+
     async def _settle(self, item: _Source, delay: float) -> None:
         """只确认当前源消息，失败或回执丢失时允许 Broker 重投。"""
         if not item.terminal:
@@ -310,6 +340,9 @@ class ReliableDeliveryEngine:
             item.finished = True
             self.reliable_source_ack_seconds_total += time.monotonic() - started
             self.reliable_source_ack_operations_total += 1
+        self._record_ack(item)
+
+    def _record_ack(self, item: _Source) -> None:
         item.error = ""
         self.acknowledged_batches_total += 1
         self._last_backlog_progress = time.monotonic()
@@ -441,8 +474,14 @@ class ReliableDeliveryEngine:
         backoff = base_backoff
         while not self._stop.is_set():
             if self._unresolved:
-                await self._stop.wait()
-                return
+                if any(not item.terminal for item in self._unresolved):
+                    await self._stop.wait()
+                    return
+                if not await self._recover_ack():
+                    await self._retry_pause(min(backoff, max_backoff))
+                    backoff = min(backoff * 2, max_backoff)
+                    continue
+                backoff = base_backoff
             now = time.monotonic()
             self._check_replay_starvation(now)
             if now - self._last_capacity_check >= 10:

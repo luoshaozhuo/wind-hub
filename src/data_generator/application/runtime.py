@@ -53,9 +53,10 @@ class GenerationState:
     physical_engine: PhysicalEngine | None = None
     current_step: int = 0
     completed_step: int = 0
-    pending_inputs: list[tuple[int, str, dict[str, float | int], str, int]] = field(
-        default_factory=list
-    )
+    expired_inputs: set[tuple[str, str]] = field(default_factory=set)
+    pending_inputs: list[
+        tuple[int, str, dict[str, float | int], tuple[str, str], int, int | None]
+    ] = field(default_factory=list)
     request_history: dict[tuple[str, str], tuple[bytes, int]] = field(default_factory=dict)
 
 
@@ -210,6 +211,8 @@ class Runtime:
             history = generation.request_history.get((caller, request_id))
             if history is None:
                 return "UNKNOWN", 0
+            if (caller, request_id) in generation.expired_inputs:
+                return "EXPIRED", history[1]
             effective_step = history[1]
             if generation.completed_step >= effective_step:
                 return "APPLIED", effective_step
@@ -225,6 +228,8 @@ class Runtime:
         request_id: str,
         fingerprint: bytes,
         values: dict[str, Scalar],
+        *,
+        expires_ns: int | None = None,
     ) -> int:
         """Validate the entire batch and reserve exactly one future step."""
         received_ns = time.time_ns()
@@ -239,6 +244,8 @@ class Runtime:
                 previous, step = state.request_history[history_key]
                 if previous != fingerprint:
                     raise GeneratorError("request_id already used with different input")
+                if history_key in state.expired_inputs:
+                    raise GeneratorError("execution expired")
                 return step
             if (
                 generation_id not in self._tasks
@@ -296,8 +303,12 @@ class Runtime:
             if not verified:
                 raise GeneratorError("input batch must not be empty")
             effective_step = state.current_step + 1
+            if expires_ns is not None and time.time_ns() >= expires_ns:
+                state.request_history[history_key] = (fingerprint, 0)
+                state.expired_inputs.add(history_key)
+                raise GeneratorError("execution expired")
             state.pending_inputs.append(
-                (effective_step, device_id, verified, request_id, received_ns)
+                (effective_step, device_id, verified, history_key, received_ns, expires_ns)
             )
             state.request_history[history_key] = (fingerprint, effective_step)
             return effective_step
@@ -309,18 +320,37 @@ class Runtime:
             return
         due = [item for item in generation.pending_inputs if item[0] <= step]
         generation.pending_inputs = [item for item in generation.pending_inputs if item[0] > step]
-        for _, device, values, request_id, received_ns in due:
+        for _, device, values, identity, received_ns, expires_ns in due:
+            request_id = identity[1]
             weather_id = engine.weather_refs.get(device)
             external = {key: float(value) for key, value in values.items() if key in WEATHER_INPUTS}
             model = {
                 key: float(value) for key, value in values.items() if key not in WEATHER_INPUTS
             }
+            # 在同一事件循环内整批安装，最后一次检查之后不再让出执行权。
+            if expires_ns is not None and time.time_ns() >= expires_ns:
+                generation.expired_inputs.add(identity)
+                continue
+            previous = engine.inputs[device].copy() if model and expires_ns is not None else None
+            weather = engine.weather[weather_id] if external and weather_id is not None else None
+            prior_weather = (
+                (weather.mean, weather.turbulence, weather.direction) if weather else None
+            )
             if external:
                 if weather_id is None:
                     raise GeneratorError("weather input has no bound weather reference")
                 engine.set_weather_inputs(weather_id, external)
             if model:
                 engine.set_inputs(device, model)
+            installed_ns = time.time_ns()
+            if expires_ns is not None and installed_ns >= expires_ns:
+                # 若临界段内发生抢占，在模型推进或发布之前撤销本次整批变更。
+                if previous is not None:
+                    engine.inputs[device] = previous
+                if prior_weather is not None and weather is not None:
+                    weather.mean, weather.turbulence, weather.direction = prior_weather
+                generation.expired_inputs.add(identity)
+                continue
             if self._observe_input:
                 try:
                     self._observe_input(
@@ -329,7 +359,7 @@ class Runtime:
                         request_id,
                         step,
                         received_ns,
-                        time.time_ns(),
+                        installed_ns,
                     )
                 except Exception:
                     logging.getLogger(__name__).exception("Input timing observation failed")

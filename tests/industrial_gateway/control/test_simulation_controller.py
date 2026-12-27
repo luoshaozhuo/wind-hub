@@ -346,3 +346,15 @@ def test_pinned_execution_volume_fails_closed(tmp_path: Any) -> None:
         journal.lookup(key)
     with pytest.raises(ValueError, match="volume mismatch"):
         SQLiteExecutionJournal(tmp_path, identity)
+
+
+async def test_expired_install_is_a_definitive_rejection() -> None:
+    port = FakePort(evidence=["EXPIRED"])
+    controller = SimulationController(lambda _: port)
+    cmd = _command()
+    assert (await controller.execute(cmd)).accepted
+    result = await controller.result(
+        caller=cmd.caller, gateway_id=cmd.gateway_id, request_id=cmd.request_id
+    )
+    assert (result.state, result.accepted, result.error_code) == ("REJECTED", False, "EXPIRED")
+    assert len(port.submissions) == 1

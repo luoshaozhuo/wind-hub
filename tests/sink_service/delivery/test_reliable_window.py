@@ -809,3 +809,73 @@ async def test_restart_checks_durable_identity_before_pull(engine, tmp_path, cha
     with pytest.raises(ValueError):
         await fresh._verify_target()
     assert anchor.read_text() == "{"
+
+
+@pytest.mark.parametrize("floor", [10, 11])
+async def test_recover_only_lost_source_ack(engine, floor):
+    message = _source(11)
+    message.metadata.stream_sequence = 11
+    message.ack.side_effect = [TimeoutError("disconnected"), None]
+    engine._adapter.write_encoded_batch = AsyncMock(return_value=BatchOutcome((0,), (0,)))
+    assert not await engine._process_window([message], 0.1)
+    js = Mock()
+    js.stream_info = AsyncMock(return_value=SimpleNamespace(created="stream"))
+    durable = engine._durable_id(engine._definition.delivery_id)
+    info = SimpleNamespace(
+        created="replaced", name=durable, ack_floor=SimpleNamespace(stream_seq=floor)
+    )
+    js.consumer_info = AsyncMock(return_value=info)
+    engine._client = Mock(is_connected=True)
+    engine._client.jetstream.return_value = js
+    engine._source_epoch = "stream/original"
+    assert not await engine._recover_ack()
+    assert engine._unresolved and not engine.acknowledged_batches_total
+    info.created = "original"
+    assert await engine._recover_ack()
+    assert not engine._unresolved and engine.acknowledged_batches_total == 1
+    assert message.ack.await_count == (2 if floor < 11 else 1)
+    engine._adapter.write_encoded_batch.assert_awaited_once()
+    message.retry.assert_not_awaited()
+
+
+@pytest.mark.real_service
+async def test_two_ack_interruptions_against_same_durable(engine, nats_service, monkeypatch):
+    """真实 JetStream 第一次未发 ACK，第二次丢回执，均不得重写目标。"""
+    name = "ACK_" + uuid4().hex
+    durable = engine._durable_id(engine._definition.delivery_id)
+    sample = _source(1)
+    async with AsyncExitStack() as stack:
+        client = await nats.connect(nats_service, max_reconnect_attempts=0)
+        stack.push_async_callback(client.close)
+        js = client.jetstream()
+        stream = await js.add_stream(
+            name=name, subjects=[sample.subject], max_bytes=16777216, max_age=300
+        )
+        stack.push_async_callback(js.delete_stream, name)
+        consumer = await js.add_consumer(
+            name, config=ConsumerConfig(durable_name=durable, max_ack_pending=8)
+        )
+        engine._client = client
+        engine._nats["reliable_stream"] = name
+        engine._source_epoch = f"{stream.created}/{consumer.created}"
+        engine._adapter.write_encoded_batch = AsyncMock(return_value=BatchOutcome((0,), (0,)))
+        pull = BoundedPull(client, name, durable, messages=1, size=100000, wait_ms=1000)
+        for index in (1, 2):
+            await js.publish(sample.subject, _source(index).data)
+            (msg,) = await pull.fetch()
+            original = msg.ack
+
+            async def interrupted(timeout, send=index == 2, ack=original):
+                if send:
+                    await ack(timeout)
+                raise TimeoutError("interrupted")
+
+            with monkeypatch.context() as patch:
+                patch.setattr(msg, "ack", interrupted)
+                assert not await engine._process_window([msg], 0.1)
+                assert engine._unresolved
+            assert await engine._recover_ack()
+            assert engine._adapter.write_encoded_batch.await_count == index
+            check = await js.consumer_info(name, durable)
+            assert check.ack_floor.stream_seq == index and check.num_ack_pending == 0
+            assert engine.acknowledged_batches_total == index

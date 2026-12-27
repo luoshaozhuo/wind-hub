@@ -354,6 +354,20 @@ class DataGeneratorService(dg_rpc.DataGeneratorServiceServicer):
                 await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "null input not allowed")
                 raise RuntimeError("gRPC abort returned")
             values[item.point_id] = value
+        deadlines = [
+            v for k, v in context.invocation_metadata() if k.lower() == "x-windhub-expires-ns"
+        ]
+        if (deadlines or caller == "gateway") and (
+            len(deadlines) != 1
+            or not isinstance(deadlines[0], str)
+            or not deadlines[0].isascii()
+            or not deadlines[0].isdigit()
+            or len(deadlines[0]) > 19
+            or not 0 < int(deadlines[0]) < 2**63
+        ):
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid execution deadline")
+            raise RuntimeError("gRPC abort returned")
+        expires_ns = int(deadlines[0]) if deadlines else None
         fingerprint = hashlib.sha256(request.SerializeToString(deterministic=True)).digest()
         try:
             step = await self.runtime.update_inputs(
@@ -363,6 +377,7 @@ class DataGeneratorService(dg_rpc.DataGeneratorServiceServicer):
                 request.request_id,
                 fingerprint,
                 values,
+                expires_ns=expires_ns,
             )
         except GeneratorError as exc:
             if "request_id already" in str(exc):
@@ -370,7 +385,7 @@ class DataGeneratorService(dg_rpc.DataGeneratorServiceServicer):
                 raise RuntimeError("gRPC abort returned") from None
             return dg.UpdateVariablesResponse(
                 accepted=False,
-                error_code="INPUT_REJECTED",
+                error_code="EXPIRED" if str(exc) == "execution expired" else "INPUT_REJECTED",
                 message=str(exc),
                 request_id=request.request_id,
             )

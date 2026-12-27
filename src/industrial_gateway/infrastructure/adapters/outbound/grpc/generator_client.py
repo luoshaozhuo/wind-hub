@@ -69,6 +69,7 @@ class GeneratorRpcClient:
         value: Scalar,
         request_id: str,
         timeout: float,
+        expires_ns: int,
         before_submit: Callable[[str], Awaitable[None]] | None = None,
     ) -> SimulationInputReceipt:
         """Resolve and verify the Generation before each single outbound submit."""
@@ -153,7 +154,7 @@ class GeneratorRpcClient:
                     values=[dg.VariableUpdate(point_id=point_id, value=encode_scalar(value))],
                 ),
                 timeout=write_timeout,
-                metadata=self._metadata,
+                metadata=(*self._metadata, ("x-windhub-expires-ns", str(expires_ns))),
             )
         except (grpc.aio.AioRpcError, TimeoutError) as exc:
             raise SubmissionUnknownError(generation_id) from exc
@@ -177,7 +178,7 @@ class GeneratorRpcClient:
         )
         if response.request_id != request_id:
             return "UNKNOWN"
-        return response.state if response.state in {"PENDING", "APPLIED"} else "UNKNOWN"
+        return response.state if response.state in {"PENDING", "APPLIED", "EXPIRED"} else "UNKNOWN"
 
     async def close(self) -> None:
         if self._channel is not None:
