@@ -49,6 +49,12 @@ def _metadata(token_env: str) -> tuple[tuple[str, str], ...]:
     return (("authorization", f"Bearer {require_token(token_env)}"),)
 
 
+def _input_metadata(token_env: str, timeout_s: int) -> tuple[tuple[str, str], ...]:
+    """Bind each Gateway model input to the same UTC budget as its RPC."""
+    deadline = time.time_ns() + timeout_s * 1_000_000_000
+    return (*_metadata(token_env), ("x-windhub-expires-ns", str(deadline)))
+
+
 def _inject_env(generator_config: dict[str, Any]) -> str:
     """Authorized model-input credential (variables_update), never the lifecycle one."""
     return str(generator_config.get("inject_token_env") or generator_config["token_env"])
@@ -502,7 +508,7 @@ def running_generation(live_e2e: dict[str, Any]) -> Iterator[str]:
                         )
                     ],
                 ),
-                metadata=_metadata(_inject_env(config)),
+                metadata=_input_metadata(_inject_env(config), 20),
                 timeout=20,
             )
             assert accepted.accepted and accepted.request_id == mode_request, accepted

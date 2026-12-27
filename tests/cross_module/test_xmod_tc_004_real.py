@@ -22,6 +22,7 @@ from tests.e2e.test_dcems_control import (
     _command_evidence,
     _events,
     _inject_env,
+    _input_metadata,
     _login,
     _metadata,
     _request_id,
@@ -96,7 +97,7 @@ def test_xmod_tc_004_vendor_gateway_commander_real_plc(
                         )
                     ],
                 ),
-                metadata=_metadata(_inject_env(generator)),
+                metadata=_input_metadata(_inject_env(generator), 20),
                 timeout=20,
             )
             assert configured.accepted

@@ -29,8 +29,8 @@ from tests.e2e.test_dcems_control import (
     _command_evidence,
     _events,
     _inject_env,
+    _input_metadata,
     _login,
-    _metadata,
     _new_requests,
     _request_id,
     _route,
@@ -100,7 +100,7 @@ def _disturbance(
                     )
                 ],
             ),
-            metadata=_metadata(token_env),
+            metadata=_input_metadata(token_env, 10),
             timeout=10,
         )
         assert accepted.accepted and accepted.request_id == request_id, accepted

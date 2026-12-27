@@ -24,6 +24,7 @@ from tests.e2e.test_dcems_control import (
     _await_applied,
     _command_evidence,
     _inject_env,
+    _input_metadata,
     _query_settled,
     running_generation,
 )
@@ -112,7 +113,7 @@ def _switch_remote(
                     )
                 ],
             ),
-            metadata=_metadata(env),
+            metadata=_input_metadata(env, 10),
             timeout=10,
         )
         assert reply.accepted and reply.request_id == request_id
