@@ -12,12 +12,15 @@ from pathlib import Path
 import pytest
 
 _STATUS = ("PASS", "BLOCKED", "FAIL")
+_started = time.monotonic()
+_seconds: dict[str, float] = defaultdict(float)
 _results: dict[str, str] = {}
 _events: dict[str, list[dict[str, str]]] = defaultdict(list)
 
 
 def pytest_runtest_logreport(report: pytest.TestReport) -> None:
     """同一节点各阶段以及重复运行都保留最坏裁决。"""
+    _seconds[report.nodeid] += report.duration
     if report.failed:
         message = getattr(getattr(report.longrepr, "reprcrash", None), "message", "")
         state = (
@@ -48,6 +51,8 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
         "exit": exitstatus,
         "collection": collection,
         "events": _events,
+        "elapsed_s": time.monotonic() - _started,
+        "node_seconds": dict(_seconds),
         "selected": len(session.items),
         "nodes": {
             item.nodeid: ("hardware" if item.get_closest_marker("hardware") else "software")
@@ -67,6 +72,7 @@ def reconcile(directory: Path, source: str, *, explain: bool = False) -> dict[st
     """完整收集必须唯一。未运行的硬件单列，不把软件资格延伸至硬件。"""
     states: dict[str, str] = {}
     inventory: dict[str, str] = {}
+    durations: dict[str, float] = defaultdict(float)
     history: dict[str, list[str]] = defaultdict(list)
     for path in sorted(directory.glob("*.json")):
         data = json.loads(path.read_text())
@@ -92,6 +98,8 @@ def reconcile(directory: Path, source: str, *, explain: bool = False) -> dict[st
                 raise ValueError("runner failure")
             for node, status in data["nodes"].items():
                 history[node].append(status)
+                if node in data.get("node_seconds", {}):
+                    durations[node] += data["node_seconds"][node]
                 states[node] = max(states.get(node, "PASS"), status, key=_STATUS.index)
     unknown = states.keys() - inventory.keys()
     if explain:
@@ -106,6 +114,10 @@ def reconcile(directory: Path, source: str, *, explain: bool = False) -> dict[st
                     "missing": sorted(inventory.keys() - states.keys()),
                     "repeated": repeated,
                     "mixed": mixed,
+                    "more_than_three": sorted(k for k, v in history.items() if len(v) > 3),
+                    "slowest_total_seconds": sorted(durations.items(), key=lambda pair: -pair[1])[
+                        :30
+                    ],
                 }
             ),
             file=sys.stderr,

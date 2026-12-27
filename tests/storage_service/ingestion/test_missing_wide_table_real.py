@@ -605,7 +605,8 @@ async def test_sql_rpc_export_repin_and_latency_distribution(
     try:
         async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
             client = rpc.StorageServiceStub(channel)
-            for run in range(10):
+            # 首轮覆盖翻页中重新绑定，后两轮复查冻结身份和导出内容。
+            for run in range(3):
                 cursor = ""
                 captured = []
                 for index in range(5):

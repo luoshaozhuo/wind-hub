@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
@@ -99,7 +100,9 @@ def _run(label: str, command: Sequence[str], *, cwd: Path = REPO_ROOT) -> bool:
     print(f"\n==> {label}")
     print("$ " + " ".join(command), flush=True)
     try:
+        started = time.monotonic()
         completed = subprocess.run(list(command), cwd=cwd, check=False)
+        print(f"ELAPSED_SECONDS {label} {time.monotonic() - started:.3f}", flush=True)
     except OSError as exc:
         print(f"[FAIL] {label}: {exc}", file=sys.stderr)
         return False
@@ -442,7 +445,9 @@ def _run_pytest_verdict(
         command.extend(extra_args)
         print(f"\n==> {label}")
         print("$ " + " ".join(command), flush=True)
+        started = time.monotonic()
         completed = subprocess.run(list(command), cwd=REPO_ROOT, check=False)
+        print(f"ELAPSED_SECONDS {label} {time.monotonic() - started:.3f}", flush=True)
         try:
             verdict, counts = verdict_from_junit(
                 report, blocked_failure_prefixes=blocked_failure_prefixes
@@ -664,7 +669,7 @@ def _reviewed(module: str, review: Path | None, source: str | None) -> bool:
     return _review_result(module, review, source) == "PASS"
 
 
-def _plan(module: str) -> dict[str, list[list[str]]]:
+def _plan(module: str, *, standalone_tests: bool = False) -> dict[str, list[list[str]]]:
     """生成和回读共用同一执行计划，报告路径相对独立证据目录。"""
     plan: dict[str, list[list[str]]] = {k: [] for k in _KEYS}
     if module not in _REVIEWS:
@@ -706,7 +711,12 @@ def _plan(module: str) -> dict[str, list[list[str]]]:
             _tool("lint-imports"),
         ]
         for key, marker in (
-            ("tests", "not hardware"),
+            (
+                "tests",
+                "not hardware"
+                if module == "web_server" or standalone_tests
+                else "not hardware and not real_service",
+            ),
             ("adapter", "real_service and not hardware"),
         ):
             plan[key] = [
@@ -747,7 +757,14 @@ def _pytest_argv(command: list[str]) -> list[str]:
 
 
 def _stage(
-    root: Path, module: str, source: str, stage: str, commands: list[list[str]], *, execute: bool
+    root: Path,
+    module: str,
+    source: str,
+    stage: str,
+    commands: list[list[str]],
+    *,
+    execute: bool,
+    shared: dict[tuple[str, ...], Path] | None = None,
 ) -> str:
     """保留命令输出、退出码和原始节点。回读时禁止重新执行。"""
     result = "PASS"
@@ -760,8 +777,42 @@ def _stage(
         log = root / f"{stem}.log"
         ledger = os.environ.get("WIND_GATE_NODES") if "scripts.gate_nodes" in command else None
         node_file = f"{root.name}-{stem}.json"
+        # 只在同一批次复用无 JUnit 的公共命令。原始日志仍归首次执行的模块所有。
+        environment_file = os.environ.get("WIND_GATE_ENVIRONMENT_FILE")
+        fingerprint = (
+            _digest(Path(environment_file)) if shared is not None and environment_file else ""
+        )
+        key = (source, fingerprint, str(cwd), *command)
+        reusable = (
+            (
+                (stage == "static" and (command[0] != "npm" or command == ["npm", "run", "build"]))
+                or command == _python("scripts/check_test_structure.py")
+                or command == ["npm", "run", "test:e2e:real"]
+            )
+            and not ledger
+            and not any("{report}" in v for v in args)
+        )
+        origin = shared.get(key) if reusable and shared is not None else None
+        ref = root / f"{stem}.origin.json"
+        if origin is not None and (execute or ref.exists()):
+            link = {
+                "binding": binding,
+                "owner": origin.parent.name,
+                "log": origin.name,
+                "sha256": _digest(origin),
+            }
+            if execute:
+                with ref.open("x") as stream:
+                    json.dump(link, stream)
+                print(f"[REUSE] {binding} <- {origin}", flush=True)
+            elif json.loads(_original(root, ref.name).read_bytes()) != link:
+                return "FAIL"
+            continue
+        if ref.exists():
+            return "FAIL"
         if execute:
             print(binding, flush=True)
+            started = time.monotonic()
             with log.open("xb") as out:
                 out.write((binding + "\n").encode())
                 out.flush()
@@ -778,6 +829,7 @@ def _stage(
                     out.write(str(exc).encode())
                     code = 127
                 digest = _digest(report) if report.is_file() else "-"
+                out.write(f"\nelapsed_s={time.monotonic() - started:.6f}".encode())
                 out.write(f"\nreport_sha256={digest}\nexit={code}\n".encode())
             print(log.read_text(errors="replace"))
         lines = _original(root, log.name).read_text(errors="replace").splitlines()
@@ -842,6 +894,8 @@ def _stage(
                 json.dump(record, stream, ensure_ascii=False)
         elif json.loads(_original(root, receipt.name).read_bytes()) != record:
             return "FAIL"
+        if status == "PASS" and reusable and shared is not None:
+            shared.setdefault(key, log)
         if status == "FAIL" or result == "PASS":
             result = status
     return result
@@ -860,6 +914,7 @@ def _modules_accepted(data: dict[str, dict[str, str]], sha: str, base: Path | No
     if not isinstance(data, dict) or set(data) != set(MODULE_SUITES) or base is None:
         return False
     try:
+        shared: dict[tuple[str, ...], Path] = {}
         for module, entry in data.items():
             if not isinstance(entry, dict):
                 return False
@@ -877,7 +932,7 @@ def _modules_accepted(data: dict[str, dict[str, str]], sha: str, base: Path | No
                 return False
             for stage, commands in _plan(module).items():
                 status = (
-                    _stage(root, module, sha, stage, commands, execute=False)
+                    _stage(root, module, sha, stage, commands, execute=False, shared=shared)
                     if commands
                     else _review_result(module, _original(base, entry["review"]), sha)
                 )
@@ -888,8 +943,26 @@ def _modules_accepted(data: dict[str, dict[str, str]], sha: str, base: Path | No
         return False
 
 
-def module_gate(module: str, part: str, record: Path | None, review: Path | None = None) -> bool:
+def module_gate(
+    module: str,
+    part: str,
+    record: Path | None,
+    review: Path | None = None,
+    *,
+    shared: dict[tuple[str, ...], Path] | None = None,
+) -> bool:
     """完整执行产生不可覆盖的模块原件；分项诊断不签发准入。"""
+    environment = os.environ.get("WIND_GATE_ENVIRONMENT_FILE")
+    identity = _digest(Path(environment)) if record and environment else ""
+    if module == "all":
+        if not record or part != "all" or review or record.exists():
+            raise ValueError("batch requires a fresh --record and reviews in its directory")
+        batch: dict[tuple[str, ...], Path] = {}
+        passed = True
+        for name in MODULE_SUITES:
+            evidence = record.with_name(f"{name}.json") if name in _REVIEWS else None
+            passed = module_gate(name, "all", record, evidence, shared=batch) and passed
+        return passed
     if module not in MODULE_SUITES or (record and part != "all"):
         return False
     source = (
@@ -914,11 +987,12 @@ def module_gate(module: str, part: str, record: Path | None, review: Path | None
             Path(tempfile.mkdtemp(prefix=module + "-", dir=record.parent)) if record else Path(tmp)
         )
         keys = {}
-        for stage, commands in _plan(module).items():
+        plan = _plan(module, standalone_tests=True) if part == "tests" else _plan(module)
+        for stage, commands in plan.items():
             if part not in (stage, "all"):
                 continue
             keys[_KEYS[stage]] = (
-                _stage(root, module, source, stage, commands, execute=True)
+                _stage(root, module, source, stage, commands, execute=True, shared=shared)
                 if commands
                 else _review_result(module, review, source)
             )
@@ -931,7 +1005,10 @@ def module_gate(module: str, part: str, record: Path | None, review: Path | None
                 raise ValueError("module source changed during verification")
             if _digest(_original(record.parent, "attestation.json")) != expected:
                 raise ValueError("attestation changed during module run")
+            if environment and _digest(Path(environment)) != identity:
+                raise ValueError("environment identity changed during module run")
             data[module] = {
+                "environment": identity,
                 "attestation_sha256": expected,
                 **keys,
                 "SOURCE_SHA": source,
@@ -1025,6 +1102,9 @@ def system_gate(part: str, modules_manifest: Path | None) -> bool:
             "system-safety", SYSTEM_SUITES["safety"], "safety and not hardware"
         )
         keys["SYSTEM_SAFETY"] = verdict
+    if {"cross-module", "e2e", "safety"}.issubset(parts):
+        technical = "PASS" if all(v == "PASS" for v in keys.values()) else "FAIL"
+        print(f"TECHNICAL_SYSTEM_EXECUTION = {technical}")
     if "readiness" in parts:
         data: dict[str, dict[str, str]] = {}
         if modules_manifest is not None and modules_manifest.exists():
@@ -1341,7 +1421,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="模块独立门禁（A）：设计符合性/静态/本模块测试/真实 Adapter 证据",
     )
     module.add_argument("--review", type=Path, help="独立设计与真实边界的同版本 JSON 证据清单")
-    module.add_argument("--module", choices=sorted(MODULE_SUITES), required=True)
+    module.add_argument("--module", choices=["all", *sorted(MODULE_SUITES)], required=True)
     module.add_argument(
         "--part",
         choices=("all", "design", "static", "tests", "adapter"),

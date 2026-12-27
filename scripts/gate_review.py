@@ -14,12 +14,13 @@
 复核席 attest ROOT --plan PLAN --receipt FIRST 生成四份评审清单、索引及外部回执。
 受保护端只从 FIRST 取 sha256 设置 WIND_GATE_ATTESTATION_SHA256，保持至系统结束。
 同一工作树、解释器及绝对路径，设置 WIND_GATE_SOURCE 和 WIND_GATE_NODES=ROOT/nodes。
-依次运行 15 次 ci_gate.py module --part all --module NAME --record ROOT/modules.json，
-deployment、web_server、web_admin 加 --review ROOT/NAME.json。复核席核实原始记录后
+运行 python scripts/ci_gate.py module --part all --module all --record ROOT/modules.json。
+批次读取同目录评审原件，回放保留清单写入顺序。复核席核实原始记录后
 manifest ROOT --plan PLAN --receipt SECOND，受保护端从 SECOND 取 sha256 设置
 WIND_GATE_MANIFEST_SHA256。执行 verify ROOT --first FIRST --second SECOND --receipt CHECK
 独立留存比对回执。然后运行 ci_gate.py system --part all --modules-manifest
-ROOT/modules.json、release --part all（唯一正式收集）、gate_nodes.py 节点对账。
+ROOT/modules.json（同时输出技术与正式裁决）、release --part all（唯一正式收集）、
+gate_nodes.py 节点对账。
 身份、审批和只写权限须由外部受控渠道保障，回执文件本身不授予信任。
 """
 
