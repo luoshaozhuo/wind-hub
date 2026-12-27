@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import struct
@@ -59,6 +60,73 @@ def _observer_rows(path: Path) -> list[dict[str, Any]]:
     if not data.endswith("\n"):
         data = data.rpartition("\n")[0]
     return [json.loads(line) for line in data.splitlines() if line.strip()]
+
+
+async def _audit_window(
+    config: dict[str, Any],
+    anchor: tuple[str, int] | None = None,
+    owners: set[str] | None = None,
+    path: Path | None = None,
+) -> tuple[str, int]:
+    """按流创建时间和序列只读追踪本次命令，不创建消费者或改变 ACK。"""
+    import nats
+
+    source = config["nats"]
+    stream = source["command_stream"]
+    subject = source["command_subject"]
+    client = await nats.connect(os.environ[source["url_env"]], allow_reconnect=False)
+    try:
+        js = client.jetstream()
+        deadline = time.monotonic() + 5
+        completed: set[str] = set()
+        while True:
+            info = await js.stream_info(stream)
+            assert info.config.subjects == [subject] and info.created is not None
+            generation = info.created.isoformat()
+            last = info.state.last_seq
+            if anchor is None:
+                return generation, last
+            assert path and owners
+            assert generation == anchor[0], "Commander audit stream replaced"
+            assert info.state.first_seq <= anchor[1] + 1 and last >= anchor[1], "audit gap"
+            for seq in range(anchor[1] + 1, last + 1):
+                msg = await js.get_msg(stream, seq=seq)
+                assert msg.seq == seq and msg.subject == subject and msg.data
+                row = json.loads(msg.data)
+                if row["command_id"] not in owners:
+                    continue
+                assert row["event_id"] and (msg.headers or {}).get("Nats-Msg-Id") == row["event_id"]
+                row["stream_sequence"] = seq
+                row["stream_created"] = generation
+                row = {
+                    k: row[k]
+                    for k in (
+                        "stream_sequence",
+                        "stream_created",
+                        "event_id",
+                        "command_id",
+                        "event_type",
+                        "occurred_at",
+                        "state",
+                        "outcome",
+                        "request_id",
+                        "caller_id",
+                        "device_id",
+                        "point_id",
+                        "requested_value",
+                    )
+                    if k in row
+                }
+                with path.open("a", encoding="utf-8") as out:
+                    out.write(json.dumps(row) + "\n")
+                if row["event_type"] == "COMPLETED":
+                    completed.add(row["command_id"])
+            anchor = (generation, last)
+            if owners <= completed or time.monotonic() >= deadline:
+                return anchor
+            await asyncio.sleep(0.1)
+    finally:
+        await client.close()
 
 
 def _fifo_order(records: list[dict[str, Any]], events: list[dict[str, Any]]) -> list[str]:
@@ -271,6 +339,7 @@ def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
     route = _route(config, point)
     assert case["feedback"]["source_device_id"] == route[0]
     assert case["feedback"]["source_point_id"] == "sim_active_power__wtg_sim"
+    audit_anchor = asyncio.run(_audit_window(config))
     end = time.monotonic() + timeout
     issued_at = datetime.now(UTC)
     with ThreadPoolExecutor(max_workers=2) as executor:
@@ -355,16 +424,14 @@ def test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity(
         result.request_id == identity and result.io_settled and result.state == "SUCCEEDED"
         for identity, result in zip(requests, outcomes, strict=True)
     )
-    event_path = evidence_dir / "events.jsonl"
-    # 独立审计进程可能稍晚才刷出末条结算记录。
-    deadline = time.monotonic() + 5
-    while True:
-        audit = _observer_rows(event_path) if event_path.exists() else []
-        settled_ids = {e["command_id"] for e in audit if e["state"] == "SUCCEEDED"}
-        if owners.keys() <= settled_ids:
-            break
-        assert time.monotonic() < deadline, "BLOCKED: missing Commander audit trail"
-        time.sleep(0.1)
+    event_path = evidence_dir / "ctrl07-audit.jsonl"
+    event_path.touch(exist_ok=False)
+    asyncio.run(_audit_window(config, audit_anchor, set(owners), event_path))
+    audit = [
+        e
+        for e in _observer_rows(event_path)
+        if e["event_type"] in {"ACCEPTED", "EXECUTING", "COMPLETED"}
+    ]
     evidence["fifo_commands"] = _fifo_order(records, audit)
     proof.write_text(json.dumps(evidence, indent=2), encoding="utf-8")
     assert all(command.io_settled for command in applied_commands)
@@ -566,7 +633,6 @@ def test_ctrl08_paused_gateway_cannot_apply_stale_oem_write(
         ),
         encoding="utf-8",
     )
-    assert not requests, f"post-outage write on the tested G1 target: {requests}"
     assert retained, "BLOCKED: incomplete G1 history after outage"
     assert _route(config, case["point"]) == route, "G1 route changed during outage"
     assert sent > 0, "BLOCKED: no matching vendor write while paused"
@@ -580,6 +646,7 @@ def test_ctrl08_paused_gateway_cannot_apply_stale_oem_write(
     (evidence_dir / "ctrl08-steps.json").write_text(
         json.dumps(steps, default=str), encoding="utf-8"
     )
+    assert not requests, f"post-outage write on the tested G1 target: {requests}"
     _unchanged_target(steps, issued_at, recovered_at)
     if response is not None:
         assert (

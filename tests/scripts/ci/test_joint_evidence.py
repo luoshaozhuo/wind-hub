@@ -1057,3 +1057,28 @@ def test_storage_numeric_evidence_rejects_boolean() -> None:
         exits._storage_good_value(value, PointQuality.GOOD)
     value.value_i64 = 1
     assert exits._storage_good_value(value, PointQuality.GOOD) == 1
+
+
+def test_recovery_requires_applied_hash_and_dependency_readiness(monkeypatch, tmp_path):
+    from contracts import common_pb2 as common
+    from tests.e2e import test_recovery as recovery
+
+    states = iter([("stale", "READY"), ("active", "RECOVERING"), ("active", "READY")])
+
+    def status(_):
+        digest, health = next(states)
+        return common.GetServiceStatusResponse(
+            runtime_state=common.RUNTIME_READY,
+            config_hash=digest,
+            dependencies=[common.DependencyHealth(health=health)],
+        )
+
+    monkeypatch.setattr(recovery, "_service_status", status)
+    monkeypatch.setattr(time, "sleep", lambda _: None)
+    trace = tmp_path / "trace"
+    recovery._healthy({}, seconds=2, expected="active", trace=trace)
+    assert [json.loads(r)["applied_hash"] for r in trace.read_text().splitlines()] == [
+        "stale",
+        "active",
+        "active",
+    ]

@@ -88,7 +88,10 @@
   },
   "infrastructure_project": "windhub-d12-infra-unique",
   "nats": {
-    "container": "test-owned-nats"
+    "container": "test-owned-nats",
+    "url_env": "WIND_HUB_D12_NATS_URL",
+    "command_stream": "COMMAND_AUDIT",
+    "command_subject": "windhub.commander.audit"
   },
   "kafka": {
     "container": "test-owned-kafka"

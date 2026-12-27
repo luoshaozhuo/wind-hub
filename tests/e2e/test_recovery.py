@@ -57,17 +57,32 @@ def _recover(container: str, project: str) -> None:
         _docker("start", container)
 
 
-def _healthy(config: dict[str, Any], *, seconds: float) -> None:
+def _healthy(config: dict[str, Any], *, seconds: float, expected: str, trace: Path) -> None:
+    """恢复需同时证明运行状态、依赖与已生效配置，超时仍保留状态轨迹。"""
     deadline = time.monotonic() + seconds
-    last: str = ""
+    last: dict[str, Any] = {}
     while time.monotonic() < deadline:
         try:
             status = _service_status(config)
-            if status.runtime_state == common.RUNTIME_READY:
-                return
-            last = f"{status.health}/{status.runtime_state}"
+            last = {
+                "health": status.health,
+                "runtime_state": status.runtime_state,
+                "applied_hash": status.config_hash,
+                "reload": status.last_reload_result,
+                "dependencies": [[d.dependency_type, d.health] for d in status.dependencies],
+            }
+            ready = (
+                status.runtime_state == common.RUNTIME_READY
+                and status.config_hash == expected
+                and all(d.health == "READY" for d in status.dependencies)
+            )
         except grpc.RpcError as exc:
-            last = f"{exc.code().name}"
+            last = {"rpc": exc.code().name}
+            ready = False
+        with trace.open("a", encoding="utf-8") as out:
+            out.write(json.dumps(dict(last, time_ns=time.time_ns(), expected=expected)) + "\n")
+        if ready:
+            return
         time.sleep(1)
     raise AssertionError(f"service did not recover to runtime READY: {last}")
 
@@ -91,12 +106,22 @@ def test_configuration_disconnect_and_recovery_is_independent(
     finally:
         _recover(container, project)
 
-    _healthy(configuration, seconds=60)
-    for key in ("collector", "storage"):
-        # Business identity/address must be selected from the exact isolated stack.
-        business = live_e2e["services"][key]
-        docker_inspect(business["container"], live_e2e["business_project"])
-        _healthy(business, seconds=60)
+    expected = configuration["expected_config_hash"]
+    failures = []
+    for key in ("configuration", "collector", "storage"):
+        service = configuration if key == "configuration" else live_e2e["services"][key]
+        if key != "configuration":
+            docker_inspect(service["container"], live_e2e["business_project"])
+        try:
+            _healthy(
+                service,
+                seconds=60,
+                expected=expected,
+                trace=evidence_dir / f"configuration-recovery-{key}.jsonl",
+            )
+        except AssertionError as exc:
+            failures.append(f"{key}: {exc}")
+    assert not failures, failures
     (evidence_dir / "configuration-recovery.json").write_text(
         json.dumps(
             {
