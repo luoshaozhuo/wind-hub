@@ -10,7 +10,7 @@ import os
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from commander.domain.command import CommandResult, CommandSpec, Feedback
+from commander.domain.command import CommandResult, CommandSpec, CommandState, Feedback
 from commander.infrastructure.runtime_config import CommanderPlan
 from contracts import configuration_pb2 as pb
 from contracts.scalar_codec import decode_scalar
@@ -175,6 +175,8 @@ class OperationGuard:
         self, spec: CommandSpec, sent: datetime, result: CommandResult
     ) -> Feedback | None:
         """普通自动指令只读独立目标遥测，不赋予任何写权限或试验身份。"""
+        if result.state != CommandState.SUCCEEDED or not result.completed_at:
+            return Feedback("UNAVAILABLE", reason="execution_unconfirmed")
         now = datetime.now(UTC)
         try:
             (point,) = [
@@ -222,7 +224,11 @@ class OperationGuard:
             now = datetime.now(UTC)
             reading = source.parse(blob, now)
             sample_at = reading.at
-            if sent < reading.at <= end and not isinstance(reading.value, bool):
+            if (
+                sent < reading.at <= end
+                and reading.at >= result.completed_at
+                and not isinstance(reading.value, bool)
+            ):
                 # 单精度遥测的表示误差不能充当并网点调节精度。
                 reason = "value_mismatch"
                 tolerance = abs(spec.value) * 2**-24 if point.business_dtype == "float32" else 0.0

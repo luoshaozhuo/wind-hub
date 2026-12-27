@@ -454,6 +454,16 @@ class EventRepository:
                 or (not result.command.spec.operation_id and not result.command.automatic_feedback)
             ):
                 raise RepositoryError("feedback requires a dispatched operation")
+            if (
+                result.command.automatic_feedback
+                and evidence.state == "CONFIRMED"
+                and (
+                    result.state != CommandState.SUCCEEDED
+                    or not evidence.at
+                    or evidence.at < result.completed_at
+                )
+            ):
+                raise RepositoryError("automatic feedback requires prior successful completion")
             if evidence.state == "SUPERSEDED":
                 raise RepositoryError("only the journal may establish supersession")
             previous = self.feedback(command_id)

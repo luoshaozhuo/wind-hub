@@ -582,3 +582,32 @@ def test_feedback_supersession_requires_same_output_and_proof(
     evidence = repo.feedback(first.command_id)
     assert evidence.state == expected and evidence.value is None
     assert evidence.reason == (second.command_id if expected == "SUPERSEDED" else "value_mismatch")
+
+
+@pytest.mark.parametrize(
+    "state,outcome",
+    [
+        (CommandState.UNKNOWN, CommandOutcome.UNKNOWN),
+        (CommandState.FAILED, CommandOutcome.CONFIRMED_FAILURE),
+        (CommandState.SUCCEEDED, CommandOutcome.CONFIRMED_SUCCESS),
+    ],
+)
+def test_same_value_cannot_establish_automatic_execution(repo, state, outcome):
+    from datetime import timedelta
+
+    from commander.domain.command import Feedback
+
+    journal = BufferedJournal(task_ids={"WT01": "cmd-task"})
+    (command,) = journal.accept([_spec()], caller_id="energy_manager", request_id="same")
+    key = command.command_id
+    journal.transition(key, CommandState.EXECUTING)
+    journal.record_dispatch(key, command.received_at)
+    journal.transition(key, state, outcome=outcome)
+    repo.append_events(journal.snapshot(100))
+    result = repo.get(key)
+    stamp = result.completed_at + timedelta(milliseconds=2)
+    if state == CommandState.SUCCEEDED:
+        stamp = result.completed_at - timedelta(microseconds=1)
+    with pytest.raises(RepositoryError, match="prior successful completion"):
+        repo.append_feedback(key, Feedback("CONFIRMED", stamp, 12.5))
+    assert repo.feedback(key) is None
