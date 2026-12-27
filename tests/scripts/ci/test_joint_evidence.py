@@ -484,13 +484,15 @@ def test_grid_phases_require_same_step_and_current_generation(tmp_path: Path) ->
         for phase in case["phases"]:
             phase["feedback_timeout_s"] = 0.2
             hz = phase["input_updates"][0]["value"]
-            rate = (hz - previous) / 0.1
+            rate = (hz - previous) / 0.05
 
             def record(stamp: datetime, rocof: float, hz: float = hz) -> str:
                 return (
                     json.dumps(
                         {
                             "generation_id": "current",
+                            "sequence": 1 if stamp == now else 2,
+                            "execution_only": stamp == now,
                             "produced_at": stamp.isoformat(),
                             "points": [
                                 {

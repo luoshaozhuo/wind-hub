@@ -129,15 +129,28 @@ def _grid_proof(
     deadline = time.monotonic() + float(phase["feedback_timeout_s"])
     while time.monotonic() < deadline:
         rates = {
-            r["time"]: r["value"]
-            for r in _truth({**grid, "point_id": "frequency_rocof"}, generation_id, issued_at)
+            (r["sequence"], r["time"]): r["value"]
+            for r in _truth(
+                {**grid, "point_id": "frequency_rocof"},
+                generation_id,
+                issued_at,
+                execution=True,
+                with_sequence=True,
+            )
             if r["time"] >= issued_at
         }
-        for row in _truth({**grid, "point_id": "grid_frequency_2"}, generation_id, issued_at):
+        for row in _truth(
+            {**grid, "point_id": "grid_frequency_2"},
+            generation_id,
+            issued_at,
+            execution=True,
+            with_sequence=True,
+        ):
             hz, stamp = row["value"], row["time"]
-            if stamp not in rates or not math.isclose(hz, target, abs_tol=1e-5):
+            key = (row["sequence"], stamp)
+            if key not in rates or not math.isclose(hz, target, abs_tol=1e-5):
                 continue
-            rate = rates[stamp]
+            rate = rates[key]
             delta = hz - nominal
             if {
                 "deadband": abs(delta) < limit,

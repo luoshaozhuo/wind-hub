@@ -1527,7 +1527,7 @@
             {
               "device_id": "GRID_SIM01",
               "point_id": "grid_frequency_input",
-              "value": 49.85
+              "value": 49.825
             }
           ],
           "feedback_timeout_s": 60,

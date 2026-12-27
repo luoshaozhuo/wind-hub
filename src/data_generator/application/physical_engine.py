@@ -316,8 +316,9 @@ class PhysicalEngine:
             grid_controls = dict(self.inputs[device])
             upstream = self.dispatch.values(step * dt) if self.dispatch else {}
             if upstream:
+                # 先剥离电网字段；已安装的显式输入只覆盖本代同名物理量。
                 for key in ("grid_frequency_input", "grid_voltage_source"):
-                    grid_controls[key] = float(upstream.pop(key))
+                    grid_controls.setdefault(key, float(upstream.pop(key)))
             results[device] = grid.advance(dt, participants, grid_controls)
             for peer in self._peers:
                 results[peer] = upstream
