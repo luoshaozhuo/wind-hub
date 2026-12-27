@@ -180,3 +180,17 @@ def test_private_ledger_preserves_arguments_and_rejects_other_launchers() -> Non
     assert ci_gate._pytest_argv([*PRIVATE_PREFIX, *command]) == args
     with pytest.raises(ValueError, match="launcher"):
         ci_gate._pytest_argv(["unshare", "--", *command])
+
+
+def test_gateway_peer_credentials_match_only_their_own_peer(tmp_path: Path) -> None:
+    from tests.support.qualification_stack import environment
+
+    identities = []
+    for _ in range(2):
+        env = environment(tmp_path, "isolated", "candidate")
+        for peer in ("GENERATOR", "COMMANDER"):
+            token = env[f"WIND_HUB_{peer}_GATEWAY_TOKEN"]
+            assert token and env[f"WIND_HUB_GATEWAY_{peer}_TOKEN"] == token
+            identities.append(token)
+        assert env["WIND_HUB_GATEWAY_CLI_TOKEN"] not in identities
+    assert len(set(identities)) == 4

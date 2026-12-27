@@ -103,6 +103,9 @@ def environment(world: Path, run: str, image: str) -> dict[str, str]:
             env[key] = secrets.token_hex(32)
         elif key.endswith(("_ID", "_IP")) and val:
             env[key] = val
+    # 发行环境约定同一对端共享凭据，不能为两个别名独立发号。
+    for peer in ("GENERATOR", "COMMANDER"):
+        env[f"WIND_HUB_GATEWAY_{peer}_TOKEN"] = env[f"WIND_HUB_{peer}_GATEWAY_TOKEN"]
     env.update(
         IMAGES,
         WINDHUB_IMAGE=image,

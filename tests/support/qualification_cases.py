@@ -67,7 +67,9 @@ def cases(
                     table, level, TypeMapping.model_validate_json(types), 65536
                 )
                 ((level_index, level_column),) = (
-                    (i, c.column_name) for i, c in enumerate(physical.columns) if c.point_id == point
+                    (i, c.column_name)
+                    for i, c in enumerate(physical.columns)
+                    if c.point_id == point
                 )
                 levels[level.name] = {
                     "level": level.name,

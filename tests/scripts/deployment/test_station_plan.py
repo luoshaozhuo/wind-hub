@@ -344,9 +344,7 @@ def test_internal_frequency_and_ten_turbine_admission(tmp_path: Path) -> None:
                     "WHERE id='commander-main'"
                 )
                 assemble_energy_manager(db, EM)
-                db.execute(
-                    "UPDATE serv_commander SET max_batch_size=19 WHERE id='commander-main'"
-                )
+                db.execute("UPDATE serv_commander SET max_batch_size=19 WHERE id='commander-main'")
                 with pytest.raises(ValueError, match="batch capacity"):
                     assemble_energy_manager(db, EM)
                 db.rollback()
