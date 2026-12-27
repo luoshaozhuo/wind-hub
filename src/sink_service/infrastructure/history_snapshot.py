@@ -23,6 +23,11 @@ class HistorySnapshot:
     def location(root: Path, delivery: str) -> Path:
         return root / ("history-" + hashlib.sha256(delivery.encode()).hexdigest() + ".bin")
 
+    @staticmethod
+    def occupied(path: Path) -> int:
+        """同一绑定的有效快照、临时副本和隔离文件共用磁盘额度。"""
+        return sum(p.stat().st_size for p in path.parent.glob(path.name + "*"))
+
     def __init__(self, root: Path, delivery: str, binding: str, limit: int) -> None:
         self.path = self.location(root, delivery)
         self.binding = binding
@@ -49,7 +54,7 @@ class HistorySnapshot:
             raise ValueError("snapshot source or target changed")
         return Record(bytes.fromhex(key), stripe, payload, event, device, sample, points)
 
-    def _remaining(self) -> Iterator[Record]:
+    def _remaining(self, *, prefetch: bool = False) -> Iterator[Record]:
         if not self.path.exists():
             return
         with self.path.open("rb") as src:
@@ -69,7 +74,8 @@ class HistorySnapshot:
             total = 0
             while (item := self._read(src)) is not None:
                 total += 1
-                self.pending = src.tell()
+                if prefetch:
+                    self.pending = src.tell()
                 yield item
             if not self.offset and total != count:
                 raise ValueError("snapshot count mismatch")
@@ -81,7 +87,7 @@ class HistorySnapshot:
         if not self.offset:
             for _ in self._remaining():
                 pass
-        item = next(self._remaining(), None)
+        item = next(self._remaining(prefetch=True), None)
         if item is None:
             self.path.unlink(missing_ok=True)
             self.exhausted = True
@@ -93,7 +99,7 @@ class HistorySnapshot:
     def save(self, items: Iterable[Record], deadline: float) -> None:
         """临时文件和旧文件共同占用额度，失败时旧文件不变。"""
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        existing = sum(p.stat().st_size for p in self.path.parent.glob(self.path.name + "*"))
+        existing = self.occupied(self.path)
         seen: dict[tuple[str, str], bytes] = {}
         fd, name = tempfile.mkstemp(dir=self.path.parent, prefix=self.path.name + ".")
         try:
@@ -143,6 +149,9 @@ class HistorySnapshot:
                 )
                 out.flush()
                 os.fsync(out.fileno())
+            # 刷盘可能耗尽剩余时间，在替换或删除旧文件前重新核验。
+            if time.monotonic() >= deadline:
+                raise TimeoutError("history snapshot deadline")
             if seen:
                 os.replace(name, self.path)
             else:

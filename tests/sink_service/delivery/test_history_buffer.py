@@ -1,5 +1,6 @@
 """历史遥测缓存边界、限流、重启和退出失败保护。"""
 
+import os
 import time
 from pathlib import Path
 
@@ -100,3 +101,47 @@ def test_snapshot_identity_conflict_preserves_file(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="conflicting history"):
         snap.save([conflict], time.monotonic() + 5)
     assert snap.path.read_bytes() == raw
+
+
+def test_snapshot_deadline_during_sync(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """文件刷盘耗尽时间预算后保留原有效快照。"""
+    snap = HistorySnapshot(tmp_path, "task", "owner", 4096)
+    snap.save([record(1)], time.monotonic() + 5)
+    before = snap.path.read_bytes()
+    deadline = time.monotonic() + 5
+    sync = os.fsync
+
+    def slow_sync(fd: int) -> None:
+        sync(fd)
+        patch.setattr(time, "monotonic", lambda: deadline)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "fsync", slow_sync)
+        with pytest.raises(TimeoutError):
+            snap.save([record(2)], deadline)
+    assert snap.path.read_bytes() == before
+    assert list(tmp_path.iterdir()) == [snap.path]
+
+
+def test_failed_save_preserves_prefetch_cursor(tmp_path: Path) -> None:
+    """保存失败不得将已预读一条的游标推进到文件末尾。"""
+    snap = HistorySnapshot(tmp_path, "task", "owner", 4096)
+    snap.save([record(1), record(2)], time.monotonic() + 5)
+    assert snap.peek() == record(1)
+    snap.limit = snap.path.stat().st_size * 2
+    with pytest.raises(OSError, match="limit reached"):
+        snap.save([record(3)], time.monotonic() + 5)
+    snap.advance()
+    assert snap.peek() == record(2)
+
+
+def test_snapshot_shared_disk_footprint(tmp_path: Path) -> None:
+    """缩容与保存必须计算未加载文件，不能混入其他任务。"""
+    path = HistorySnapshot.location(tmp_path, "task")
+    other = HistorySnapshot.location(tmp_path, "other")
+    other.write_bytes(b"other")
+    assert HistorySnapshot.occupied(path) == 0
+    path.write_bytes(b"old")
+    path.with_suffix(".bin.temp").write_bytes(b"new")
+    path.with_suffix(".bin.quarantine").write_bytes(b"bad")
+    assert HistorySnapshot.occupied(path) == 9

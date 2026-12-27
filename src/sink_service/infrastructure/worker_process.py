@@ -192,7 +192,7 @@ class SinkDataWorker:
             if r.target_binding:
                 directory, service = r.target_binding
                 path = HistorySnapshot.location(directory, service + "/" + key)
-                if path.exists() and path.stat().st_size > budget.disk:
+                if HistorySnapshot.occupied(path) > budget.disk:
                     raise ValueError("快照超过新容量")
         for key, r in self._reliable.items():
             r.buffer.budget = budgets[key]
