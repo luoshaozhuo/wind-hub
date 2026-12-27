@@ -24,6 +24,7 @@ from sink_service.application.history_buffer import Budget
 from sink_service.application.metrics_snapshot import DeliveryMetricSampler
 from sink_service.application.output_quota import OutputQuota
 from sink_service.infrastructure.adapters.outbound.kafka_pool import SharedKafkaOutput
+from sink_service.infrastructure.history_snapshot import HistorySnapshot
 from sink_service.infrastructure.quota_config import worker_output_quota
 from sink_service.infrastructure.realtime_runtime import CurrentSinkRealtime
 from sink_service.infrastructure.reliable_runtime import (
@@ -188,12 +189,11 @@ class SinkDataWorker:
         for key, r in self._reliable.items():
             budget = budgets[key]
             r.buffer.check_resize(budget)
-            if (
-                r.snapshot
-                and r.snapshot.path.exists()
-                and r.snapshot.path.stat().st_size > budget.disk
-            ):
-                raise ValueError("快照超过新容量")
+            if r.target_binding:
+                directory, service = r.target_binding
+                path = HistorySnapshot.location(directory, service + "/" + key)
+                if path.exists() and path.stat().st_size > budget.disk:
+                    raise ValueError("快照超过新容量")
         for key, r in self._reliable.items():
             r.buffer.budget = budgets[key]
             r._reliable.update(settings)

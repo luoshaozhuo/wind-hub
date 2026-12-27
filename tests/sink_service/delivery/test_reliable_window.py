@@ -757,3 +757,54 @@ async def test_slow_snapshot_validation_allows_current_output(engine):
         engine._stop.set()
         engine._wake.set()
         await asyncio.wait_for(task, 2)
+
+
+async def test_offline_exit_uses_only_existing_verified_destination(engine, tmp_path):
+    from sink_service.application.history_buffer import Record
+    from sink_service.infrastructure.history_snapshot import HistorySnapshot
+    from sink_service.infrastructure.recovery_window import verify_target_binding
+
+    engine.target_binding = (tmp_path, "service")
+    engine._source_epoch = "stream/durable"
+    engine.scope = "frozen-route"
+    item = Record(b"k", 0, b"value", time.time(), "device", "sample", 1)
+    assert engine.buffer.admit(item, time.time())
+    await engine.save_remaining(time.monotonic() + 3)
+    assert not list(tmp_path.glob("history-*"))
+    verify_target_binding(
+        tmp_path, "service", engine._definition.sink_id, engine._topic, ("cluster", "topic-id")
+    )
+    await engine.save_remaining(time.monotonic() + 3)
+    assert engine._target_epoch is None and engine.snapshot is None
+    path = HistorySnapshot.location(tmp_path, "service/" + engine._definition.delivery_id)
+    assert path.is_file()
+    engine._adapter.topic_identity.return_value = ("cluster", "replacement")
+    with pytest.raises(RuntimeError, match="generation mismatch"):
+        await engine._verify_target()
+    assert path.is_file() and await engine._read_snapshot() is None
+    engine._adapter.topic_identity.return_value = ("cluster", "topic-id")
+    await engine._verify_target()
+    assert await engine._read_snapshot() == item
+
+
+async def test_snapshot_preload_cannot_evict_live_input(engine, tmp_path):
+    from dataclasses import replace
+
+    from sink_service.application.history_buffer import Record
+
+    engine.target_binding = (tmp_path, "service")
+    engine._source_epoch = "stream/durable"
+    await engine._verify_target()
+    buf = engine.buffer
+    buf.budget = replace(buf.budget, count=1)
+    now = time.time()
+    item = Record(b"k", 0, b"value", now, "device", "sample", 1)
+    snap = engine._snapshot_file()
+    snap.save([item], time.monotonic() + 3)
+    assert buf.admit(replace(item, sample="live"), now)
+    assert await engine._read_snapshot() is None
+    assert snap.offset == 0 and not buf.loss
+    assert not buf.take(time.monotonic(), now)
+    assert next(iter(buf.flight.values())).sample == "live"
+    buf.finish({0}, replay=False)
+    assert await engine._read_snapshot() == item

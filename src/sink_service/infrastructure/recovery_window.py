@@ -331,6 +331,41 @@ def retire_confirmed(directory: Path, service: str, confirmed: set[str]) -> None
             raise RuntimeError("reliable retirement verification failed")
 
 
+def _target_file(directory: Path, service: str, sink: str) -> Path:
+    key = hashlib.sha256(json.dumps([service, sink]).encode()).hexdigest()
+    return directory / (key + ".target.json")
+
+
+def saved_target_binding(directory: Path, service: str, sink: str, topic: str) -> tuple[str, str]:
+    """只读既有绑定供离线退出使用，不据此准许发送。"""
+    path = _target_file(directory, service, sink)
+    meta = path.lstat()
+    if (
+        not stat.S_ISREG(meta.st_mode)
+        or meta.st_uid != directory.stat().st_uid
+        or meta.st_mode & 0o077
+    ):
+        raise RuntimeError("persisted Kafka generation mismatch")
+    row = OwnershipJournal.read_fence(path)
+    cluster, target = row.get("cluster_id"), row.get("topic_id")
+    if (
+        not isinstance(cluster, str)
+        or not cluster.strip()
+        or not isinstance(target, str)
+        or not target.strip()
+        or row
+        != {
+            "service": service,
+            "sink": sink,
+            "topic": topic,
+            "cluster_id": cluster,
+            "topic_id": target,
+        }
+    ):
+        raise RuntimeError("persisted Kafka generation mismatch")
+    return cluster, target
+
+
 def verify_target_binding(
     directory: Path, service: str, sink: str, topic: str, epoch: tuple[str, str]
 ) -> None:
@@ -344,15 +379,8 @@ def verify_target_binding(
     }
     if not all(isinstance(v, str) and v.strip() for v in expected.values()):
         raise ValueError("incomplete Kafka identity")
-    key = hashlib.sha256(json.dumps([service, sink]).encode()).hexdigest()
-    path = directory / (key + ".target.json")
+    path = _target_file(directory, service, sink)
     if not path.exists():
         _publish(path, expected, exclusive=True)
-    meta = path.lstat()
-    if (
-        not stat.S_ISREG(meta.st_mode)
-        or meta.st_uid != directory.stat().st_uid
-        or meta.st_mode & 0o077
-        or OwnershipJournal.read_fence(path) != expected
-    ):
+    if saved_target_binding(directory, service, sink, topic) != epoch:
         raise RuntimeError("persisted Kafka generation mismatch")

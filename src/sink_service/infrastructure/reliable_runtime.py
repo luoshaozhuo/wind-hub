@@ -48,7 +48,7 @@ from sink_service.infrastructure.adapters.outbound.kafka_wire import (
 )
 from sink_service.infrastructure.adapters.outbound.realtime_adapters import KafkaOutput
 from sink_service.infrastructure.history_snapshot import HistorySnapshot
-from sink_service.infrastructure.recovery_window import verify_target_binding
+from sink_service.infrastructure.recovery_window import saved_target_binding, verify_target_binding
 from sink_service.infrastructure.runtime_config import (
     RuntimeDelivery,
     RuntimeSinkPlan,
@@ -401,8 +401,9 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             raise RuntimeError("JetStream Durable is not bound")
         return await self._subscription.fetch()
 
-    def _snapshot_file(self) -> HistorySnapshot | None:
-        if not self.target_binding or self._target_epoch is None:
+    def _snapshot_file(self, offline: tuple[str, str] | None = None) -> HistorySnapshot | None:
+        target = self._target_epoch or offline
+        if not self.target_binding or target is None:
             return None
         if self.snapshot is None:
             root, service = self.target_binding
@@ -413,14 +414,17 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
                     self.scope,
                     self._source_epoch,
                     self._topic,
-                    self._target_epoch,
+                    target,
                     delivery,
                 ],
                 separators=(",", ":"),
             )
-            self.snapshot = HistorySnapshot(
+            snapshot = HistorySnapshot(
                 root, service + "/" + delivery, binding, self.buffer.budget.disk
             )
+            if offline is not None:
+                return snapshot
+            self.snapshot = snapshot
         return self.snapshot
 
     async def _read_snapshot(self) -> Record | None:
@@ -432,21 +436,30 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             self._snapshot_read = True
             return None
         if record is not None:
+            # 文件读取期间当前队列可能已经占用预留空间，不能为回放淘汰实时数据。
+            buf = self.buffer
+            if record.size > buf.budget.memory:
+                raise ValueError("snapshot record exceeds memory budget")
+            if len(buf) >= buf.budget.count or buf.used + record.size > buf.budget.memory:
+                self._snapshot_read = True
+                buf.next_replay = time.monotonic() + 0.1
+                return None
             snapshot.advance()
         return record
 
     async def save_remaining(self, deadline: float) -> None:
         if not self.buffer:
             return
-        snapshot = self._snapshot_file()
-        if snapshot is None or self._snapshot_error:
-            _LOG.error(
-                "cannot safely snapshot %d records for %s",
-                len(self.buffer),
-                self._definition.delivery_id,
-            )
-            return
         try:
+            offline = None
+            if self._target_epoch is None and self.target_binding:
+                directory, service = self.target_binding
+                offline = await asyncio.to_thread(
+                    saved_target_binding, directory, service, self._definition.sink_id, self._topic
+                )
+            snapshot = self._snapshot_file(offline)
+            if snapshot is None or self._snapshot_error:
+                raise RuntimeError("no verified history snapshot binding")
             await asyncio.to_thread(
                 snapshot.save,
                 (*self.buffer.history.values(), *self.buffer.current.values()),

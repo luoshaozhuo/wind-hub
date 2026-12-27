@@ -19,8 +19,12 @@ _FRAME = Struct("!II32s")
 class HistorySnapshot:
     """一个冻结目标一份文件。游标仅存在内存，崩溃后可能重复读取。"""
 
+    @staticmethod
+    def location(root: Path, delivery: str) -> Path:
+        return root / ("history-" + hashlib.sha256(delivery.encode()).hexdigest() + ".bin")
+
     def __init__(self, root: Path, delivery: str, binding: str, limit: int) -> None:
-        self.path = root / ("history-" + hashlib.sha256(delivery.encode()).hexdigest() + ".bin")
+        self.path = self.location(root, delivery)
         self.binding = binding
         self.limit = limit
         self.offset = 0
