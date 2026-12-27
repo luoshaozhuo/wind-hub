@@ -1,0 +1,21 @@
+inside Counter({('main', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 1716, ('after', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 198, ('warmup', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 24, ('main', 'SUCCEEDED', 'TIMEOUT', 'APPLIED'): 6})
+pfr Counter({('main', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 348, ('after', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 18, ('warmup', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 12, ('warmup', 'SUCCEEDED', 'CONFIRMED', 'UNKNOWN'): 6})
+inr Counter({('main', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 348, ('after', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 18, ('warmup', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 12})
+pvr Counter({('warmup', 'SUCCEEDED', 'CONFIRMED', 'UNKNOWN'): 3, ('warmup', 'UNKNOWN', 'UNAVAILABLE', 'UNKNOWN'): 3})
+trialone Counter({('main', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 116, ('warmup', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 4, ('after', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 4})
+trialten Counter({('warmup', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 8, ('warmup', 'UNKNOWN', None, 'UNKNOWN'): 5, ('warmup', 'UNKNOWN', None, 'APPLIED'): 3, ('warmup', 'INTERRUPTED', None, 'UNKNOWN'): 3, ('warmup', 'UNKNOWN', None, 'EXPIRED'): 1})
+trialtenp Counter({('main', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 566, ('after', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 50, ('warmup', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 30, ('main', 'SUCCEEDED', 'TIMEOUT', 'APPLIED'): 4})
+trialtenq Counter({('main', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 410, ('after', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 36, ('warmup', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 30, ('after', 'SUCCEEDED', 'TIMEOUT', 'APPLIED'): 3})
+before 1798373976406794041 794 4
+nats1 1798373991900188785 2343 1540
+nats2 1798374007388857899 3893 3244
+afterNATS 1798374047829385858 7943 5693
+offline 1798374060960504739 9253 6605
+stopped 1798374079749270565 11133 10906
+resumed 1798374093348892778 12493 14034
+live 1798374125955183275 15753 21532
+prekill 1798374138197849023 16973 24338
+postkill 1798374148845185881 18043 26799
+online 1798374179431004040 21103 33837
+drained 1798374196116252191 21113 33860
+Counter({('resumed', 0): 6520, ('postkill', 0): 6120, ('nats2', 1): 4860, ('offline', 0): 3760, ('nats2', 0): 3240, ('stopped', 0): 2720, ('afterNATS', 0): 2568, ('live', 0): 2440, ('prekill', 0): 2140, ('nats1', 1): 1853, ('before', 1): 1622, ('warmup', 1): 1506, ('before', 0): 1478, ('nats1', 0): 1247, ('online', 0): 100, ('afterNATS', 1): 52})

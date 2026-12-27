@@ -1,0 +1,36 @@
+{
+  "em": {
+    "scenario": "em",
+    "feedback": null,
+    "turbines": 3,
+    "production_ready": false,
+    "initial_control": false,
+    "simulate_remote": false,
+    "commander_capacity": {
+      "required_points": 6,
+      "max_batch_size": 10
+    },
+    "disabled_wind_writes": []
+  },
+  "dcems": {
+    "scenario": "dcems",
+    "feedback": null,
+    "turbines": 3,
+    "production_ready": false,
+    "initial_control": false,
+    "simulate_remote": false,
+    "commander_capacity": {
+      "required_points": 6,
+      "max_batch_size": 10
+    },
+    "disabled_wind_writes": [
+      "ctrlReset",
+      "ctrlStart",
+      "ctrlStop",
+      "emsActCtrlMode",
+      "emsActPowerChangeRate",
+      "emsActPowerSetInertia",
+      "emsReactPowerSetStatusWrite"
+    ]
+  }
+}

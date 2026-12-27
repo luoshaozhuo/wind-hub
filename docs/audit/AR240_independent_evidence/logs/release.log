@@ -1,0 +1,29 @@
+==> test-structure
+Test structure PASS: 368 test files, canonical functional directories
+[PASS] test-structure
+==> standard-seed
+[PASS] standard-seed
+==> dcems-seed
+[PASS] dcems-seed
+==> ruff
+All checks passed!
+[PASS] ruff
+==> ruff-format
+1138 files already formatted
+[PASS] ruff-format
+==> mypy
+Success: no issues found in 602 source files
+[PASS] mypy
+==> import-linter
+[PASS] import-linter
+==> test-collection
+[PASS] test-collection
+==> backend-full
+FAILED tests/sink_service/delivery/test_jetstream_dlq_real.py::test_unavailable_dlq_does_not_hold_invalid_source
+FAILED tests/sink_service/delivery/test_jetstream_dlq_real.py::test_restart_after_lost_dlq_confirmation_is_idempotent
+2 failed, 3405 passed, 441 deselected, 8 warnings in 1526.08s (0:25:26)
+[FAIL] backend-full: {'tests': 3407, 'failures': 2, 'errors': 0, 'skipped': 0, 'blocked': 0}
+==> e2e-matrix-contract
+17 passed in 0.03s
+[PASS] e2e-matrix-contract: {'tests': 17, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 0}
+GATE RESULT: FAIL

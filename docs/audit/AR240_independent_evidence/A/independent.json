@@ -1,0 +1,50 @@
+{
+  "generation": "e0318529-fa5a-497a-ba2b-5f5ee944edc0",
+  "window_generations": [
+    "e0318529-fa5a-497a-ba2b-5f5ee944edc0"
+  ],
+  "feedback": {
+    "CONFIRMED": 1245,
+    "independent_match": 1245,
+    "UNAVAILABLE": 20,
+    "SUPERSEDED": 1,
+    "NONE": 27
+  },
+  "revisions": {
+    "246e067ed2a3c644ea57aa56a3aa3f8a28ee69d3766f69f0a9e0daeed7c60dd0": 1293
+  },
+  "archive": {
+    "commander": {
+      "produced": 2678,
+      "confirmed": 2678,
+      "dropped": 0,
+      "status": {
+        "stored": 2678
+      },
+      "max_batch": 8,
+      "duplicate": 0,
+      "missing": 0,
+      "restart.k": {
+        "instance": "4e702d4e99054c209094d75ebd986042",
+        "unique": 0,
+        "missing": 2678,
+        "extra": 0,
+        "duplicates": 0
+      },
+      "restart.t": {
+        "instance": "4e702d4e99054c209094d75ebd986042",
+        "unique": 2678,
+        "missing": 0,
+        "extra": 0,
+        "duplicates": 0
+      },
+      "rpc.jsonl": {
+        "instance": "4e702d4e99054c209094d75ebd986042",
+        "unique": 2678,
+        "missing": 0,
+        "extra": 0,
+        "duplicates": 0
+      }
+    }
+  }
+}

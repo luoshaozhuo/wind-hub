@@ -1,0 +1,24 @@
+container	line
+windhub-d12-business-1ed99ba8-932eaff9076d51f320-collector-1@fb8dd9d7c03c	2026-12-27T12:54:20.204550106Z ERROR:collector.main:Collector process stopped: Collector shutdown exceeded publication deadline
+windhub-d12-business-1ed99ba8-932eaff9076d51f320-sink-1@1862a25541c6	2026-12-27T12:52:11.618437817Z     raise ValueError("Gateway mapping outside delivery source scope")
+windhub-d12-business-1ed99ba8-932eaff9076d51f320-sink-1@1862a25541c6	2026-12-27T12:52:11.618438651Z ValueError: Gateway mapping outside delivery source scope
+windhub-d12-business-1ed99ba8-932eaff9076d51f320-sink-1@1862a25541c6	2026-12-27T12:52:11.618636199Z ERROR:sink_service.infrastructure.runtime:Sink realtime data plane unavailable: Sink realtime child did not confirm READY: {'type': 'FAILED', 'role': 'realtime', 'error': 'Gateway mapping outside delivery source scope'}
+windhub-d12-business-1ed99ba8-932eaff9076d51f320-sink-1@1862a25541c6	2026-12-27T12:52:11.618814848Z     raise ValueError("Gateway mapping outside delivery source scope")
+windhub-d12-business-1ed99ba8-932eaff9076d51f320-sink-1@1862a25541c6	2026-12-27T12:52:11.618817540Z ValueError: Gateway mapping outside delivery source scope
+windhub-d12-business-2ee57d87-932eaff9076d51f320-sink-1@1e7539249de3	2026-12-27T13:09:45.879555104Z     raise ValueError("Gateway mapping outside delivery source scope")
+windhub-d12-business-2ee57d87-932eaff9076d51f320-sink-1@1e7539249de3	2026-12-27T13:09:45.879556515Z ValueError: Gateway mapping outside delivery source scope
+windhub-d12-business-2ee57d87-932eaff9076d51f320-sink-1@1e7539249de3	2026-12-27T13:09:45.879904622Z     raise ValueError("Gateway mapping outside delivery source scope")
+windhub-d12-business-2ee57d87-932eaff9076d51f320-sink-1@1e7539249de3	2026-12-27T13:09:45.879906502Z ValueError: Gateway mapping outside delivery source scope
+windhub-d12-business-2ee57d87-932eaff9076d51f320-sink-1@1e7539249de3	2026-12-27T13:09:45.879909913Z ERROR:sink_service.infrastructure.runtime:Sink realtime data plane unavailable: Sink realtime child did not confirm READY: {'type': 'FAILED', 'role': 'realtime', 'error': 'Gateway mapping outside delivery source scope'}
+windhub-d12-business-60a265e5-932eaff9076d51f320-collector-1@6623de1340a3	2026-12-27T12:51:35.327765354Z ERROR:collector.main:Collector process stopped: Collector shutdown exceeded publication deadline
+windhub-d12-business-60a265e5-932eaff9076d51f320-sink-1@e55e00c93821	2026-12-27T12:49:47.579430918Z     raise ValueError("Gateway mapping outside delivery source scope")
+windhub-d12-business-60a265e5-932eaff9076d51f320-sink-1@e55e00c93821	2026-12-27T12:49:47.579432396Z ValueError: Gateway mapping outside delivery source scope
+windhub-d12-business-60a265e5-932eaff9076d51f320-sink-1@e55e00c93821	2026-12-27T12:49:47.579642085Z ERROR:sink_service.infrastructure.runtime:Sink realtime data plane unavailable: Sink realtime child did not confirm READY: {'type': 'FAILED', 'role': 'realtime', 'error': 'Gateway mapping outside delivery source scope'}
+windhub-d12-business-60a265e5-932eaff9076d51f320-sink-1@e55e00c93821	2026-12-27T12:49:47.579748712Z     raise ValueError("Gateway mapping outside delivery source scope")
+windhub-d12-business-60a265e5-932eaff9076d51f320-sink-1@e55e00c93821	2026-12-27T12:49:47.579749491Z ValueError: Gateway mapping outside delivery source scope
+windhub-d12-business-65979129-932eaff9076d51f320-sink-1@71ca1d85056b	2026-12-27T12:47:16.388419908Z     raise ValueError("Gateway mapping outside delivery source scope")
+windhub-d12-business-65979129-932eaff9076d51f320-sink-1@71ca1d85056b	2026-12-27T12:47:16.388420733Z ValueError: Gateway mapping outside delivery source scope
+windhub-d12-business-65979129-932eaff9076d51f320-sink-1@71ca1d85056b	2026-12-27T12:47:16.388727525Z     raise ValueError("Gateway mapping outside delivery source scope")
+windhub-d12-business-65979129-932eaff9076d51f320-sink-1@71ca1d85056b	2026-12-27T12:47:16.388728355Z ValueError: Gateway mapping outside delivery source scope
+windhub-d12-business-65979129-932eaff9076d51f320-sink-1@71ca1d85056b	2026-12-27T12:47:16.388740759Z ERROR:sink_service.infrastructure.runtime:Sink realtime data plane unavailable: Sink realtime child did not confirm READY: {'type': 'FAILED', 'role': 'realtime', 'error': 'Gateway mapping outside delivery source scope'}
+windhub-d12-business-8b96b95a-99e7e321bd5088bdc3-commander-1@3b24ae45242d	2026-12-27T12:59:45.734788691Z ERROR:commander.main:Commander startup/operation failed: Commander has unresolved in-flight device I/O: ['WTG_SIM01']

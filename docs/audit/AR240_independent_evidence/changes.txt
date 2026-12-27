@@ -1,0 +1,60 @@
+ deploy/windhub_configuration.sqlite3                                   | Bin 1044480 -> 1044480 bytes
+ docs/audit/AR240_Codex.txt                                             |  54 +++++++++
+ scripts/ci_gate.py                                                     |  96 +++++++++++++--
+ scripts/deployment/station_bundle.py                                   |  40 ++++++-
+ scripts/deployment/station_services.py                                 |   2 +
+ scripts/gate_nodes.py                                                  |  12 ++
+ scripts/gate_regression.py                                             | 220 ++++++++++++++++++++++++++++++++++
+ scripts/gate_review.py                                                 |   7 +-
+ src/commander/infrastructure/adapters/outbound/operations.py           |  10 +-
+ src/commander/infrastructure/persistence/event_repository.py           |  10 ++
+ src/configuration_service/infrastructure/persistence/energy_runtime.py |  15 +++
+ src/contracts/frequency_control.py                                     |   7 ++
+ src/sink_service/application/history_buffer.py                         | 179 ++++++++++++++++++++++++++++
+ src/sink_service/application/reliable_engine.py                        | 523 +++++++++++++++++++++++++++++++--------------------------------------------------
+ src/sink_service/application/reliable_limits.py                        |   3 +
+ src/sink_service/infrastructure/history_snapshot.py                    | 165 ++++++++++++++++++++++++++
+ src/sink_service/infrastructure/recovery_window.py                     |  46 ++++++--
+ src/sink_service/infrastructure/reliable_runtime.py                    | 246 +++++++++++++-------------------------
+ src/sink_service/infrastructure/runtime.py                             |  37 ++++--
+ src/sink_service/infrastructure/runtime_config.py                      |  15 +++
+ src/sink_service/infrastructure/worker_process.py                      | 208 ++++++++++++++------------------
+ src/web_admin/release-baseline/default_db.manifest.json                |   4 +-
+ src/web_admin/release-baseline/default_db.sqlite3                      | Bin 774144 -> 774144 bytes
+ src/web_admin/release-baseline/original_db.manifest.json               |  15 +--
+ src/web_admin/release-baseline/original_db.sqlite3                     | Bin 745472 -> 745472 bytes
+ src/web_admin/src/domain/energyOptions.ts                              |  14 ++-
+ src/web_admin/src/domain/energyParameterFlow.ts                        |  21 ++--
+ src/web_admin/src/domain/workbench.ts                                  |   7 ++
+ src/web_admin/src/native-config/NativeConfigTable.vue                  | 127 +++++++++++++++++++-
+ src/web_admin/src/native-config/configuration.sql                      |   9 +-
+ src/web_admin/src/native-config/database.ts                            |   9 ++
+ src/web_admin/src/native-config/defaults.json                          |   9 +-
+ src/web_admin/src/native-config/sinkCache.ts                           |  46 ++++++++
+ src/web_admin/tests/energyParameterFlow.spec.ts                        |  14 ++-
+ src/web_admin/tests/nativeConfig.spec.ts                               |   4 +
+ src/web_admin/tests/sinkCache.spec.ts                                  |  21 ++++
+ src/web_server/infrastructure/adapters/inbound/deployment.py           |  25 ++++
+ tests/commander/audit/test_event_repository.py                         |  29 +++++
+ tests/cross_module/test_sink_pull_config.py                            |  20 ++++
+ tests/e2e/manifest.example.json                                        |   5 +-
+ tests/e2e/test_control_safety.py                                       |  89 ++++++++++++--
+ tests/e2e/test_recovery.py                                             |  49 ++++++--
+ tests/fixtures/worlds/dcems.sqlite3                                    | Bin 1146880 -> 1146880 bytes
+ tests/fixtures/worlds/em.sqlite3                                       | Bin 1155072 -> 1155072 bytes
+ tests/scripts/ci/test_gate_regression.py                               | 209 ++++++++++++++++++++++++++++++++
+ tests/scripts/ci/test_joint_evidence.py                                |  25 ++++
+ tests/scripts/ci/test_tc_nodeid_ledger.py                              |   4 +-
+ tests/scripts/deployment/test_station_plan.py                          |  56 +++++++++
+ tests/sink_service/delivery/test_history_buffer.py                     | 147 +++++++++++++++++++++++
+ tests/sink_service/delivery/test_jetstream_dlq_real.py                 | 138 ++++++----------------
+ tests/sink_service/delivery/test_output_quota_ownership.py             |  11 +-
+ tests/sink_service/delivery/test_reliable_window.py                    | 477 ++++++++++++++++++++++++++++++++-----------------------------------------
+ tests/sink_service/test_p1_idempotence_and_redis_db.py                 |   5 +
+ tests/sink_service/test_reliable_preflight.py                          |  81 +------------
+ tests/sink_service/test_service_status_diagnostics.py                  |   1 +
+ tests/sink_service/test_shutdown_reconciliation.py                     |  10 +-
+ tests/sink_service/test_worker_process_ipc.py                          |   5 +
+ tests/storage_service/ingestion/test_missing_wide_table_real.py        |   3 +-
+ tests/support/qualification_vendor.py                                  |   5 +
+ 59 files changed, 2418 insertions(+), 1171 deletions(-)

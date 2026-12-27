@@ -1,0 +1,18 @@
+{
+  "generation": "3e752013-feb6-4710-9f42-f254b97df5a0",
+  "elapsed_ns": 115005550358,
+  "modes": {
+    "agc": 475,
+    "avc": 541,
+    "pfr": 70,
+    "inr": 30,
+    "pvr": 34
+  },
+  "raw_threshold_steps": {
+    "pfr": 400,
+    "inr": 3,
+    "pvr": 140
+  },
+  "devices": {},
+  "states": {}
+}

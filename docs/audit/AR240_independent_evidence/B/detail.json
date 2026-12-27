@@ -1,0 +1,50 @@
+{
+  "steps": {
+    "duplicate": 0,
+    "nonconsecutive": 0,
+    "in_window": 12000,
+    "execution_only": 261,
+    "wrong_width": 0,
+    "matched_step": 1800,
+    "step_value_exact": 1800,
+    "step_feedback_exact": 1800,
+    "no_recorded_step": 0,
+    "empty_windows": 1,
+    "multiple_steps": 5805
+  },
+  "1": {
+    "online": 9,
+    "verdict": {
+      "NOT_APPLICABLE": 6,
+      "PASS": 3
+    },
+    "replay": 9,
+    "difference": 0
+  },
+  "170": {
+    "online": 9,
+    "verdict": {
+      "NOT_APPLICABLE": 6,
+      "PASS": 3
+    },
+    "replay": 9,
+    "difference": 0
+  },
+  "310": {
+    "online": 6,
+    "verdict": {
+      "NOT_APPLICABLE": 3,
+      "INCOMPLETE": 3
+    },
+    "replay": 6,
+    "difference": 0
+  },
+  "420": {
+    "online": 3,
+    "verdict": {
+      "PASS": 3
+    },
+    "replay": 3,
+    "difference": 0
+  }
+}

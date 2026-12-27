@@ -1,0 +1,91 @@
+{
+  "config_hash": "936277ffa0d1513e38ec04eeb58251ce3ad381d3721d6ff4da26eeeabfb8f864",
+  "candidate": "adaba37fafa0cfa0cb20613cc3e8d616adcf87036b6a3ad4bf9c311c810bb1ac",
+  "mounted": "4067b6b20d92ba61964ff18a889c3196eae0c6846fd7ed1d3d746397690098fc",
+  "feedback": {
+    "points": [
+      {
+        "device": "WTG_SIM01",
+        "role": "feedback:sim_active_power_setpoint__wtg_sim",
+        "max_skew_ms": 1000,
+        "input_register": 100,
+        "model": "wtg_sim_physical",
+        "table": "modbus_wtg_sim",
+        "point": "readback_active",
+        "direction": "read",
+        "unit": "watt",
+        "purpose": "binding",
+        "digest": "d05b5ceac78b22664ffe2991caad836e2e0a475bdf178fb064b147cc2997bb3a"
+      },
+      {
+        "device": "WTG_SIM01",
+        "role": "feedback:sim_reactive_power_setpoint__wtg_sim",
+        "max_skew_ms": 1000,
+        "input_register": 102,
+        "model": "wtg_sim_physical",
+        "table": "modbus_wtg_sim",
+        "point": "readback_reactive",
+        "direction": "read",
+        "unit": "var",
+        "purpose": "binding",
+        "digest": "2951e6e21c9132bb90e196a37ac5ee77e553f66409f6f7504ed8d9a2848c29ec"
+      },
+      {
+        "device": "WTG_SIM02",
+        "role": "feedback:sim_active_power_setpoint__wtg_sim",
+        "max_skew_ms": 1000,
+        "input_register": 100,
+        "model": "wtg_sim_physical",
+        "table": "modbus_wtg_sim",
+        "point": "readback_active",
+        "direction": "read",
+        "unit": "watt",
+        "purpose": "binding",
+        "digest": "3ff092efa727f9df478f7a90a205e24bdb85abee5762754af66cb44c5b2067ae"
+      },
+      {
+        "device": "WTG_SIM02",
+        "role": "feedback:sim_reactive_power_setpoint__wtg_sim",
+        "max_skew_ms": 1000,
+        "input_register": 102,
+        "model": "wtg_sim_physical",
+        "table": "modbus_wtg_sim",
+        "point": "readback_reactive",
+        "direction": "read",
+        "unit": "var",
+        "purpose": "binding",
+        "digest": "4d4c99ff8ae04478089636a38c77124cb1bfcf4341d5032ef9d0cd4b8b8eb313"
+      },
+      {
+        "device": "WTG_SIM03",
+        "role": "feedback:sim_active_power_setpoint__wtg_sim",
+        "max_skew_ms": 1000,
+        "input_register": 100,
+        "model": "wtg_sim_physical",
+        "table": "modbus_wtg_sim",
+        "point": "readback_active",
+        "direction": "read",
+        "unit": "watt",
+        "purpose": "binding",
+        "digest": "1068f5ec91aa70fb2f6e16910d7973527b5fa59b806ae9ec1774639708543e43"
+      },
+      {
+        "device": "WTG_SIM03",
+        "role": "feedback:sim_reactive_power_setpoint__wtg_sim",
+        "max_skew_ms": 1000,
+        "input_register": 102,
+        "model": "wtg_sim_physical",
+        "table": "modbus_wtg_sim",
+        "point": "readback_reactive",
+        "direction": "read",
+        "unit": "var",
+        "purpose": "binding",
+        "digest": "d1b452bddb1abcd0efcc9880ac0f4de2b406df3880bc49a406e2ab342d10899b"
+      }
+    ],
+    "digest": "d4f0f89312190a5b754f6c4d2d242e5e92c31898ec64c385790a5ad1b324361c",
+    "enabled": true,
+    "reviewer": "simulation-uid-1000",
+    "reviewed_ms": 1798369113143
+  }
+}

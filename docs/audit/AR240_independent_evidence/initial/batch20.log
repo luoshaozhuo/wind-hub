@@ -1,0 +1,54 @@
+.FF.                                                                     [100%]
+=================================== FAILURES ===================================
+_____________________________ test_atomic[20-19-2] _____________________________
+
+control = <commander.application.control.CommandControl object at 0x7c34843f9fa0>
+repository = <commander.infrastructure.persistence.event_repository.EventRepository object at 0x7c34841bd280>
+sqlite_writer = <concurrent.futures.thread.ThreadPoolExecutor object at 0x7c34841bd010>
+points = 20, total = 19, per = 2
+
+    @pytest.mark.parametrize("points,total,per",[(19,20,2),(20,19,2),(20,20,1),(20,20,2)])
+    async def test_atomic(control,repository,sqlite_writer,points,total,per):
+     sessions={f"WT{i:02}":FakeSession() for i in range(1,11)}
+     executor=build_executor(control,sessions,max_batch_points=points,max_queued_batches_global=total,max_queued_batches_per_device=per)
+     items=[make_spec(p,device=d) for d in sessions for p in ('p1','p2')]
+     try:
+      if (points,total,per)==(20,20,2):
+       accepted=await executor.accept(items,request_id='batch20',caller_id='op')
+       assert len(accepted)==20
+       for cmd in accepted:
+        assert (await wait_for_result(executor,cmd,timeout=3)).state.value=='SUCCEEDED'
+      else:
+>      with pytest.raises(OverflowError):
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E      Failed: DID NOT RAISE <class 'OverflowError'>
+
+../.local/share/wind-hub/AR240.work/final/public/batch.py:17: Failed
+_____________________________ test_atomic[20-20-1] _____________________________
+
+control = <commander.application.control.CommandControl object at 0x7c34841bdbe0>
+repository = <commander.infrastructure.persistence.event_repository.EventRepository object at 0x7c34841bd6d0>
+sqlite_writer = <concurrent.futures.thread.ThreadPoolExecutor object at 0x7c34841bd9a0>
+points = 20, total = 20, per = 1
+
+    @pytest.mark.parametrize("points,total,per",[(19,20,2),(20,19,2),(20,20,1),(20,20,2)])
+    async def test_atomic(control,repository,sqlite_writer,points,total,per):
+     sessions={f"WT{i:02}":FakeSession() for i in range(1,11)}
+     executor=build_executor(control,sessions,max_batch_points=points,max_queued_batches_global=total,max_queued_batches_per_device=per)
+     items=[make_spec(p,device=d) for d in sessions for p in ('p1','p2')]
+     try:
+      if (points,total,per)==(20,20,2):
+       accepted=await executor.accept(items,request_id='batch20',caller_id='op')
+       assert len(accepted)==20
+       for cmd in accepted:
+        assert (await wait_for_result(executor,cmd,timeout=3)).state.value=='SUCCEEDED'
+      else:
+>      with pytest.raises(OverflowError):
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E      Failed: DID NOT RAISE <class 'OverflowError'>
+
+../.local/share/wind-hub/AR240.work/final/public/batch.py:17: Failed
+=========================== short test summary info ============================
+FAILED ../.local/share/wind-hub/AR240.work/final/public/batch.py::test_atomic[20-19-2]
+FAILED ../.local/share/wind-hub/AR240.work/final/public/batch.py::test_atomic[20-20-1]
+2 failed, 2 passed in 0.13s

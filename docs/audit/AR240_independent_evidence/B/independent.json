@@ -1,0 +1,80 @@
+{
+  "generation": "d119b804-9735-48ac-b288-3fe9d57a655c",
+  "window_generations": [
+    "d119b804-9735-48ac-b288-3fe9d57a655c"
+  ],
+  "feedback": {
+    "CONFIRMED": 1800,
+    "after_window": 6,
+    "independent_match": 1800
+  },
+  "revisions": {
+    "936277ffa0d1513e38ec04eeb58251ce3ad381d3721d6ff4da26eeeabfb8f864": 1800
+  },
+  "archive": {
+    "energy-manager": {
+      "produced": 306064,
+      "confirmed": 306064,
+      "dropped": 0,
+      "status": {
+        "stored": 306064
+      },
+      "max_batch": 273,
+      "duplicate": 0,
+      "missing": 0,
+      "restart.k": {
+        "instance": "127ffcfc80d44dae8d567113a1e908a7",
+        "unique": 0,
+        "missing": 306064,
+        "extra": 0,
+        "duplicates": 0
+      },
+      "restart.t": {
+        "instance": "127ffcfc80d44dae8d567113a1e908a7",
+        "unique": 306064,
+        "missing": 0,
+        "extra": 0,
+        "duplicates": 0
+      },
+      "rpc.jsonl": {
+        "instance": "127ffcfc80d44dae8d567113a1e908a7",
+        "unique": 306064,
+        "missing": 0,
+        "extra": 0,
+        "duplicates": 0
+      }
+    },
+    "commander": {
+      "produced": 4032,
+      "confirmed": 4032,
+      "dropped": 0,
+      "status": {
+        "stored": 4032
+      },
+      "max_batch": 12,
+      "duplicate": 0,
+      "missing": 0,
+      "restart.k": {
+        "instance": "fbcd649411d449bfa0ee03e3c81cf9a6",
+        "unique": 0,
+        "missing": 4032,
+        "extra": 0,
+        "duplicates": 0
+      },
+      "restart.t": {
+        "instance": "fbcd649411d449bfa0ee03e3c81cf9a6",
+        "unique": 4032,
+        "missing": 0,
+        "extra": 0,
+        "duplicates": 0
+      },
+      "rpc.jsonl": {
+        "instance": "fbcd649411d449bfa0ee03e3c81cf9a6",
+        "unique": 4032,
+        "missing": 0,
+        "extra": 0,
+        "duplicates": 0
+      }
+    }
+  }
+}

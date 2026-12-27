@@ -1,0 +1,41 @@
+c5f37abc14e4a23d7898ad9f7d5ed48d1c801ace53f60f98a1a3ec2e03b684d3  negative2.log
+=========================== short test summary info ============================
+FAILED ../.local/share/wind-hub/AR240.work/negative.py::test_snapshot_deadline_during_sync
+FAILED ../.local/share/wind-hub/AR240.work/negative.py::test_failed_save_preserves_prefetch_cursor
+2 failed, 2 warnings in 0.03s
+5fab84eaf87e0d465382bf79ccd8727ccc21cee40ec1a8f02b3af3c028706866  fix2.log
+........................                                                 [100%]
+24 passed in 1.63s
+985be5906b65a89c9b8528dd4dc3a988343cac1b258d6038c6f806d7e3687fce  shrink.log
+  File ".local/share/wind-hub/AR240.work/public/resize.py", line 28, in <module>
+    else:raise AssertionError('accepted shrink below combined snapshot footprint')
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: accepted shrink below combined snapshot footprint
+3f198aafb31fbc0aea757043b9a663e36a2efd0fb14c7da45afc34605dd537f0  shrink2.log
+17 26259990 None
+exact limit accepted, over limit rejected
+77daa580ac1c6590ea9b4c25b4ab6f3f928a7aa7500d4eb816ef92c2be940b98  swap.log
+             ^^^^^^^^^^^^^^^^^^^^
+  File "wind-hub/scripts/deployment/station_services.py", line 342, in simulation_feedback
+    raise ValueError("simulation feedback review mismatch")
+ValueError: simulation feedback review mismatch
+9930c771b174e38049ed331b7d89339ad7a392a64dea2c9dee4e9c89b47574a6  private.log
+AR230-private.tar.zst: OK
+2fe247a258e3b2fa94fe2e169f30ddbd6e248ddec785416bc9827042fc1e9146  previous.log
+pytest-460.json 300.0080009658749
+A Counter({('SUCCEEDED', 'APPLIED', 'CONFIRMED'): 1089, ('EXPIRED', 'UNKNOWN', 'NONE'): 10, ('UNKNOWN', 'EXPIRED', 'CONFIRMED'): 5, ('UNKNOWN', 'APPLIED', 'CONFIRMED'): 4, ('S
+B Counter({('SUCCEEDED', 'APPLIED', 'CONFIRMED'): 1796, ('UNKNOWN', 'APPLIED', 'NONE'): 3, ('INTERRUPTED', 'UNKNOWN', 'NONE'): 1})
+archive identities verified
+6e653f2cabe8c89e08754e38475a83580912a61614e02cf5fdb03e4f15e68867  check.log
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED ../.local/share/wind-hub/AR240.work/final/public/cuts.py::test_independent_boundary[after_peer_observation-ads]
+1 failed, 14 passed, 3 warnings in 14.06s
+fb9eab2e9be43235f832f2e1ea81774c6515d986b40a1f7f9489b4fb98f9c9bc  ads1.log
+.                                                                        [100%]
+1 passed in 1.50s
+4efdbbe03df4f2762ef1c30dab4ed7551febd707877639836e97aff70379112f  ads2.log
+    pytestmark = [pytest.mark.module, pytest.mark.real_service, pytest.mark.reliability]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 passed, 3 warnings in 1.11s

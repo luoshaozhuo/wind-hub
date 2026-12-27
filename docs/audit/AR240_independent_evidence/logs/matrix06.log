@@ -1,0 +1,2 @@
+FAILED tests/e2e/test_control_matrix.py::test_oem_control_physical_response_and_recovery_matrix[CTRL-06]
+1 failed in 126.44s (0:02:06)
