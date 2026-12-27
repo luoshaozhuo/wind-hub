@@ -28,7 +28,7 @@ from commander.application.persistence import BufferedJournal, PersistenceWorker
 from commander.application.queued_executor import QueuedExecutor
 from commander.application.service_lifecycle import CommanderService
 from commander.application.settings import SimulationGatewayTarget
-from commander.domain.command import AcceptedCommand, CommandSpec
+from commander.domain.command import AcceptedCommand, CommandOutcome, CommandSpec
 from commander.infrastructure.adapters.inbound.grpc.server import CommanderRpc, _Authorized
 from commander.infrastructure.adapters.outbound.gateway import GatewaySimulationSession
 from commander.infrastructure.persistence.event_repository import EventRepository
@@ -273,8 +273,8 @@ async def test_unknown_execution_never_settles_success(tmp_path: Path) -> None:
     [
         (grpc.StatusCode.ABORTED, WriteOutcome.CONFIRMED_FAILURE),
         (grpc.StatusCode.ALREADY_EXISTS, WriteOutcome.CONFIRMED_FAILURE),
-        (grpc.StatusCode.UNAVAILABLE, WriteOutcome.UNKNOWN),
-        (grpc.StatusCode.DEADLINE_EXCEEDED, WriteOutcome.UNKNOWN),
+        (grpc.StatusCode.UNAVAILABLE, WriteOutcome.CONFIRMED_FAILURE),
+        (grpc.StatusCode.DEADLINE_EXCEEDED, WriteOutcome.CONFIRMED_FAILURE),
     ],
 )
 async def test_get_gateway_rpc_errors_are_classified_without_execute(
@@ -470,7 +470,7 @@ async def test_settlement_query_never_reexecutes(tmp_path: Path) -> None:
 
 
 @asynccontextmanager
-async def _dispatcher(path: Path, target: SimulationGatewayTarget):
+async def _dispatcher(path: Path, target: SimulationGatewayTarget, *, write_timeout: float = 15):
     loop = asyncio.get_running_loop()
     with ThreadPoolExecutor(max_workers=1) as writer:
         journal = await loop.run_in_executor(writer, EventRepository, path)
@@ -487,7 +487,7 @@ async def _dispatcher(path: Path, target: SimulationGatewayTarget):
             lambda spec: spec.device_id == DEVICE_ID,
             prepare_write,
             initially_blocked=blocked,
-            write_timeout=15,
+            write_timeout=write_timeout,
         )
         try:
             yield executor, control
@@ -495,6 +495,99 @@ async def _dispatcher(path: Path, target: SimulationGatewayTarget):
             await executor.close()
             assert await worker.stop(5)
             await loop.run_in_executor(writer, journal.close)
+
+
+@pytest.mark.parametrize("revision", ["", "   ", "rev-42"])
+async def test_preflight_failure_does_not_isolate_device(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, revision: str
+) -> None:
+    """只读预检失败后仍能接纳新命令，不为未提交的请求查询执行结果。"""
+    peer = ScriptedGatewayService(
+        execute_state="APPLIED",
+        revision=revision,
+        get_gateway_error=grpc.StatusCode.DEADLINE_EXCEEDED if revision.strip() else None,
+    )
+    session, _, server = await _start(tmp_path, peer)
+    target = session._target
+    await session.close()
+    monkeypatch.setenv(target.token_env, "test-" + "a" * 40)
+    try:
+        async with _dispatcher(tmp_path / "preflight.db", target) as (executor, _):
+            (first,) = await executor.accept(
+                [_command("first").spec], caller_id="em", request_id="first"
+            )
+            result = await executor.wait(first.command_id)
+            assert result.state.value == "FAILED"
+            assert result.error_code == (
+                "DEADLINE_EXCEEDED" if revision.strip() else "GATEWAY_NO_REVISION"
+            )
+            assert not executor.blocked_devices()
+            assert not peer.execute_calls and not peer.query_calls
+            peer._revision = "rev-42"
+            peer._get_gateway_error = None
+            (second,) = await executor.accept(
+                [_command("second").spec], caller_id="em", request_id="second"
+            )
+            assert (await executor.wait(second.command_id)).state.value == "SUCCEEDED"
+            assert [c.request_id for c in peer.execute_calls] == [second.command_id]
+            assert not peer.query_calls
+            assert not await executor.close()
+    finally:
+        await server.stop(None)
+
+
+@pytest.mark.parametrize("after_send", [False, True])
+async def test_write_deadline_during_gateway_rpc(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, after_send: bool
+) -> None:
+    """在发送边界两侧截断同一执行预算，只有写入侧需要原身份远端结算。"""
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    class HeldGateway(ScriptedGatewayService):
+        async def GetGateway(self, request, context):  # noqa: N802
+            if not after_send:
+                entered.set()
+                await release.wait()
+            return await super().GetGateway(request, context)
+
+        async def ExecuteSimulationCommand(self, request, context):  # noqa: N802
+            reply = await super().ExecuteSimulationCommand(request, context)
+            if after_send:
+                entered.set()
+                await release.wait()
+            return reply
+
+    peer = HeldGateway(execute_state="APPLIED")
+    session, _, server = await _start(tmp_path, peer)
+    target = session._target
+    await session.close()
+    monkeypatch.setenv(target.token_env, "test-" + "a" * 40)
+    try:
+        async with _dispatcher(tmp_path / "deadline.db", target, write_timeout=0.3) as (
+            executor,
+            _,
+        ):
+            (command,) = await executor.accept(
+                [_command("held").spec], caller_id="em", request_id="held"
+            )
+            await asyncio.wait_for(entered.wait(), 2)
+            result = await executor.wait(command.command_id)
+            assert DEVICE_ID in executor.blocked_devices()
+            release.set()
+            assert result.outcome is (
+                CommandOutcome.UNKNOWN if after_send else CommandOutcome.NOT_SENT
+            )
+            async with asyncio.timeout(3):
+                while executor.blocked_devices():
+                    await asyncio.sleep(0.01)
+            expected = [command.command_id] if after_send else []
+            assert [c.request_id for c in peer.execute_calls] == expected
+            assert [q.request_id for q in peer.query_calls] == expected
+            assert not await executor.close()
+    finally:
+        release.set()
+        await server.stop(None)
 
 
 def _run_until_killed(path: Path, target: SimulationGatewayTarget) -> None:

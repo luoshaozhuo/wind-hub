@@ -339,15 +339,17 @@ def test_internal_frequency_and_ten_turbine_admission(tmp_path: Path) -> None:
                     0.0,
                 )
                 assemble_energy_manager(db, EM)
-                for assignment in (
-                    "max_batch_size=19",
-                    "max_pending_global=19",
-                    "max_pending_per_device=1",
-                ):
-                    db.execute(f"UPDATE serv_commander SET {assignment} WHERE id='commander-main'")
-                    with pytest.raises(ValueError, match="batch capacity"):
-                        assemble_energy_manager(db, EM)
-                    db.rollback()
+                db.execute(
+                    "UPDATE serv_commander SET max_pending_global=1, max_pending_per_device=1 "
+                    "WHERE id='commander-main'"
+                )
+                assemble_energy_manager(db, EM)
+                db.execute(
+                    "UPDATE serv_commander SET max_batch_size=19 WHERE id='commander-main'"
+                )
+                with pytest.raises(ValueError, match="batch capacity"):
+                    assemble_energy_manager(db, EM)
+                db.rollback()
                 mode.pfr_target_mode = 0
                 db.execute(
                     "UPDATE serv_energy_manager_mode SET options=? "

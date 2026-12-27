@@ -104,14 +104,19 @@ class GatewaySimulationSession:
         try:
             gateway_info = await client.GetGateway(
                 common_pb2.ObjectId(id=self._target.gateway_id),
-                timeout=3.0,
+                timeout=min(3.0, max(0.001, (expiry - datetime.now(UTC)).total_seconds())),
                 metadata=self._metadata,
             )
         except grpc.aio.AioRpcError as exc:
-            return _rpc_error_result(spec.point_id, exc)
+            # GetGateway 只读，尚未发起写入，远端不会有可供结算的执行记录。
+            return ProtocolWriteResult(
+                spec.point_id, WriteOutcome.CONFIRMED_FAILURE, exc.code().name
+            )
         revision = gateway_info.gateway.revision
-        if not revision:
-            return ProtocolWriteResult(spec.point_id, WriteOutcome.UNKNOWN, "GATEWAY_NO_REVISION")
+        if not revision.strip():
+            return ProtocolWriteResult(
+                spec.point_id, WriteOutcome.CONFIRMED_FAILURE, "GATEWAY_NO_REVISION"
+            )
         if expiry <= datetime.now(UTC):
             return ProtocolWriteResult(spec.point_id, WriteOutcome.CONFIRMED_FAILURE, "EXPIRED")
         if before_send is not None:

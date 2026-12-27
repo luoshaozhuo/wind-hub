@@ -8,9 +8,12 @@ import logging
 import math
 import struct
 from collections import deque
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from uuid import uuid4
+from weakref import WeakValueDictionary
 
 from industrial_gateway.application.forwarding import ForwardRecord, ForwardState
 from industrial_gateway.application.ports.runtime import (
@@ -97,16 +100,24 @@ class GatewayApplicationRuntime:
                 )
         self.write_events: deque[ProtocolWriteEvent] = deque(maxlen=1024)
         self._configuration_lock = asyncio.Lock()
+        self._device_inputs: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
         self.variable_leases = VariableLeases()
         for server_id, resolved in config.servers.items():
             self.instances[server_id] = self._make_instance(server_id, resolved, config.revision)
         self._watchdog: asyncio.Task[None] | None = None
         self._closing = False
 
-    @property
-    def configuration_lock(self) -> asyncio.Lock:
-        """Serialize externally accepted control with runtime replacement."""
-        return self._configuration_lock
+    @asynccontextmanager
+    async def simulation_slot(self, instance: GatewayInstance) -> AsyncIterator[bool]:
+        """同设备先排队，接纳时与配置切换互斥，提交期间只持有设备及实例锁。"""
+        device = instance.config.settings.device_id
+        async with self._device_inputs.setdefault(device, asyncio.Lock()):
+            async with self._configuration_lock:
+                await instance.lock.acquire()
+            try:
+                yield not self._closing
+            finally:
+                instance.lock.release()
 
     def _record_forward(self, record: ForwardRecord) -> None:
         """Count each terminal forward transition and retain a bounded event."""
@@ -237,6 +248,10 @@ class GatewayApplicationRuntime:
     ) -> tuple[list[ApplicationResult], bool]:
         """Apply Server-level differences after disk commit; report partial failure."""
         async with self._configuration_lock:
+            # 即使只切换全局修订、复用原实例，也须等旧提交结束。新接纳已被阻止。
+            for instance in self.instances.values():
+                async with instance.lock:
+                    pass
             restart = any(
                 (
                     self._process_service.grpc != new_config.service.grpc,

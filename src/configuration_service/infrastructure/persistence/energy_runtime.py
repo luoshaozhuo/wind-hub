@@ -457,7 +457,8 @@ def assemble_energy_manager(
                 (binding.device_id,),
             ):
                 demand[service_key] = demand.get(service_key, 0) + device_demand
-                if demand[service_key] > min(limit, pending) or device_demand > per_device:
+                # 同轮同服务只接纳一个请求，等待额度按批次，单批上限按写点。
+                if demand[service_key] > limit or not 1 <= per_device <= pending:
                     raise ValueError("Commander batch capacity below enabled control demand")
     for row in _rows(
         db, "SELECT * FROM serv_energy_trial_view WHERE service_id=? ORDER BY id", service_id

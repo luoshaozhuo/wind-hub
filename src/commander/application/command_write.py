@@ -123,7 +123,10 @@ class CommandWriter:
                 except PermissionError as exc:
                     raise SendDeniedError("permission revoked") from exc
 
-            started_count[0] += 1
+                # 只读预检可能先耗尽预算。通过最后一道发送检查后才有写入风险。
+                # 已返回的预检失败也占一个批次位置，不能用实际发送次数作索引。
+                started_count[0] = len(progress) + 1
+
             try:
                 if isinstance(session, AuthorizedWriteSession):
                     result = await session.write_authorized(command, before_send=check)

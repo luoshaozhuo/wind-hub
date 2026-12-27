@@ -16,6 +16,7 @@ from contracts import common_pb2_grpc as common_rpc
 from contracts import data_generator_pb2_grpc as dg_rpc
 from contracts import industrial_gateway_pb2 as gateway
 from contracts import industrial_gateway_pb2_grpc as rpc
+from contracts.execution_identity import expected_execution, new_command_id
 from industrial_gateway.application.runtime import GatewayApplicationRuntime
 from industrial_gateway.application.variable_leases import ClaimRequest, LeaseError
 from industrial_gateway.infrastructure.adapters.inbound.grpc.data_server import GatewayGrpcService
@@ -242,6 +243,22 @@ async def test_simulation_command_replay_and_execution_evidence(
         await server.start()
         async with grpc.aio.insecure_channel(endpoint) as channel:
             client = rpc.IndustrialGatewayServiceStub(channel)
+            # 首次拒绝即使丢包，也能按原身份复核，不能为过期请求触发模型写入。
+            expired = gateway.SimulationCommandRequest()
+            expired.CopyFrom(request)
+            expired.request_id = new_command_id()
+            expired.expires_at.FromDatetime(datetime.now(UTC) - timedelta(seconds=1))
+            refused = await client.ExecuteSimulationCommand(expired, **options)
+            assert not refused.accepted and refused.state == "REJECTED"
+            assert refused.error_code == "EXPIRED"
+            assert refused.execution_id == expected_execution(expired.request_id, "g1")
+            lookup = gateway.SimulationExecutionQuery(
+                gateway_id="g1", request_id=expired.request_id
+            )
+            assert await client.GetSimulationExecutionResult(lookup, **options) == refused
+            assert await client.ExecuteSimulationCommand(expired, **options) == refused
+            assert not generator.update_calls and not generator.execution_calls
+
             request.expires_at.FromDatetime(datetime.now(UTC) + timedelta(seconds=15))
             generator.expected_expires_ns = request.expires_at.ToNanoseconds()
             accepted = await client.ExecuteSimulationCommand(request, **options)

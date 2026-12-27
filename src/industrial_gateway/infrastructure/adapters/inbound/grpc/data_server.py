@@ -513,7 +513,15 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
         replay = await self._simulation.replay(command)
         if replay is not None:
             return self._simulation_response(replay)
-        async with self._runtime.configuration_lock:
+        async with self._runtime.simulation_slot(instance) as accepting:
+            if not accepting:
+                await context.abort(grpc.StatusCode.UNAVAILABLE, "Gateway stopping")
+                raise RuntimeError("abort unexpectedly returned") from None
+            # 等待同设备前驱期间可能切换了授权表，不沿用排队前的调用权限。
+            await _authorize(context, self._runtime, "simulation_execute")
+            if _trusted_identity(context, self._runtime) != command.caller:
+                await context.abort(grpc.StatusCode.PERMISSION_DENIED, "Gateway caller changed")
+                raise RuntimeError("abort unexpectedly returned") from None
             # Reconfiguration may have replaced the previously resolved instance
             # while replay evidence was queried. Never admit into an old epoch.
             if self._runtime.instances.get(request.gateway_id) is not instance:
@@ -533,16 +541,7 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
             if request.point_id not in {mapping.target_point_id for mapping in control.mappings}:
                 await context.abort(grpc.StatusCode.PERMISSION_DENIED, "control point not mapped")
                 raise RuntimeError("abort unexpectedly returned") from None
-            if expires_at <= datetime.now(UTC):
-                return self._simulation_response(
-                    SimulationOutcome(
-                        request_id=request.request_id,
-                        accepted=False,
-                        execution_id="",
-                        state="REJECTED",
-                        error_code="EXPIRED",
-                    )
-                )
+            # 由控制器在设备锁内检查截止时间，过期拒绝也须保留原身份供只读复核。
             validated = time_ns()
             outcome = await self._simulation.execute(command)
             if archive := timing_sink("GATEWAY"):

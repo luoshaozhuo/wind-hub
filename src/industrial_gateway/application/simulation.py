@@ -148,8 +148,16 @@ class SimulationController:
                 )
                 task = asyncio.create_task(self._apply(command, execution_id, lock))
                 self._requests[key] = (command, execution_id, task)
-        # Transport cancellation cannot cancel a possibly submitted Generator input.
-        return await asyncio.shield(task)
+        # RPC 取消只结束客户端等待。原提交收束前不能让调用方释放实例和配置保护。
+        try:
+            return await asyncio.shield(task)
+        except asyncio.CancelledError:
+            while not task.done():
+                try:
+                    await asyncio.wait({task})
+                except asyncio.CancelledError:
+                    continue
+            raise
 
     async def result(self, *, caller: str, gateway_id: str, request_id: str) -> SimulationOutcome:
         key = (caller, gateway_id, request_id)

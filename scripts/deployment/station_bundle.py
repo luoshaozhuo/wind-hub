@@ -655,8 +655,8 @@ def _control_capacity(db: sqlite3.Connection, devices: list[str]) -> dict[str, i
     _, service, current, pending, per_device = routes[0]
     channels = {channel for channel, *_ in MODES.values()}
     required = len(devices) * len(channels)
-    if pending < required or per_device < len(channels):
-        raise ValueError("Commander pending capacity below simultaneous demand")
+    if not 1 <= per_device <= pending:
+        raise ValueError("invalid Commander pending batch capacity")
     limit = max(current, required)
     db.execute("UPDATE serv_commander SET max_batch_size=? WHERE id=?", (limit, service))
     return {"required_points": required, "max_batch_size": limit}
