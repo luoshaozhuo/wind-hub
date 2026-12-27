@@ -1,5 +1,6 @@
 """普通历史遥测的内存预算、回放调度与过载处置。"""
 
+import logging
 from collections import Counter, OrderedDict
 from dataclasses import dataclass
 from math import ceil
@@ -95,6 +96,18 @@ class HistoryBuffer:
     def drop(self, r: Record, reason: str) -> None:
         self.loss[reason] += 1
         self.dropped_points += r.points
+        # 持续过载时按二次幂抽样，准确总量仍由逐原因计数器提供。
+        count = self.loss[reason]
+        if count & (count - 1) == 0:
+            logging.getLogger(__name__).warning(
+                "history loss reason=%s count=%d device=%s sample=%s pending=%d bytes=%d",
+                reason,
+                count,
+                r.device,
+                r.sample,
+                len(self),
+                self.used,
+            )
 
     def admit(self, r: Record, now: float, *, late: bool = False) -> bool:
         if now - r.event >= self.budget.age:

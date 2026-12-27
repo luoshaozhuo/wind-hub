@@ -447,9 +447,31 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             snapshot.advance()
         return record
 
-    async def save_remaining(self, deadline: float) -> None:
-        if not self.buffer:
-            return
+    async def save_remaining(self, deadline: float) -> bool:
+        """在事件循环内冻结确定未发记录，未决原生写仍归原任务所有。"""
+        if self._consuming or self._prefetching:
+            _LOG.error(
+                "history source or snapshot reader still active: %s", self._definition.delivery_id
+            )
+            return False
+        buf = self.buffer
+        pending = tuple(buf.flight) if self._submitted else ()
+        items = (
+            *(() if pending else buf.flight.values()),
+            *buf.history.values(),
+            *buf.current.values(),
+        )
+        if items and not await self._save_snapshot(items, deadline):
+            return False
+        if pending and self._task is not None:
+            await asyncio.wait({self._task}, timeout=max(0.0, deadline - time.monotonic()))
+            # 冻结后才明确失败的部分已回到历史队列。仅补存这些原序号，不重发未知项。
+            late = tuple(buf.history[seq] for seq in pending if seq in buf.history)
+            if late:
+                return await self._save_snapshot(late, deadline)
+        return True
+
+    async def _save_snapshot(self, items: tuple[Record, ...], deadline: float) -> bool:
         try:
             offline = None
             if self._target_epoch is None and self.target_binding:
@@ -460,17 +482,17 @@ class CurrentReliableDeliveryRuntime(ReliableDeliveryEngine):
             snapshot = self._snapshot_file(offline)
             if snapshot is None or self._snapshot_error:
                 raise RuntimeError("no verified history snapshot binding")
-            await asyncio.to_thread(
-                snapshot.save,
-                (*self.buffer.history.values(), *self.buffer.current.values()),
-                deadline,
-            )
+            await asyncio.to_thread(snapshot.save, items, deadline)
+            # 原子替换后，旧文件的预读偏移不再适用于新文件。
+            self.snapshot = None
+            return True
         except Exception:
             _LOG.exception(
                 "history snapshot failed for %s, %d records at risk",
                 self._definition.delivery_id,
-                len(self.buffer),
+                len(items),
             )
+            return False
 
     async def _encode_kafka_wide(
         self, batch: SampleBatch, items: tuple[SampleItem, ...]

@@ -80,6 +80,9 @@ class ReliableDeliveryEngine:
         self._wake = asyncio.Event()
         self._diagnostics: set[asyncio.Task[None]] = set()
         self._drain_until = 0.0
+        self._submitted = False
+        self._prefetching = False
+        self._consuming = False
         self._writer_error = ""
         self._snapshot_error = ""
         self._snapshot_read = True
@@ -256,10 +259,13 @@ class ReliableDeliveryEngine:
         first = records[0]
         self._active_io = True
         started = time.monotonic()
-        submitted = False
         try:
             await self._verify_target()
-            submitted = True
+            # 验代可能跨过退出冻结点。此时记录仍未提交，不能在快照后再交给 Kafka。
+            if self._stop.is_set() and time.monotonic() >= self._drain_until:
+                buf.finish(set(), replay=replay)
+                return False
+            self._submitted = True
             outcome = await self._adapter.write_encoded_batch(
                 tuple(r.payload for r in records), key=first.key, stripe=first.stripe
             )
@@ -267,14 +273,19 @@ class ReliableDeliveryEngine:
             if outcome.delivered:
                 await self._verify_target()
             self._record_write(outcome)
+        except asyncio.CancelledError:
+            # 取消等待不能证明 Kafka 未接收。已提交部分禁止进入退出快照。
+            buf.finish(set(), replay=replay, discard="unknown" if self._submitted else "")
+            raise
         except Exception as exc:
             self._writer_error = str(exc)
             # 原生写调用抛错不能证明 Broker 未接收；不可去重目标不得盲重发。
-            buf.finish(set(), replay=replay, discard="unknown" if submitted else "")
+            buf.finish(set(), replay=replay, discard="unknown" if self._submitted else "")
             return False
         finally:
             self.reliable_write_seconds_total += time.monotonic() - started
             self.reliable_write_operations_total += 1
+            self._submitted = False
             self._active_io = False
         delivered = set(outcome.delivered)
         for index in sorted(delivered):
@@ -307,6 +318,7 @@ class ReliableDeliveryEngine:
         except Exception as exc:
             self._snapshot_error = str(exc)
         finally:
+            self._prefetching = False
             self._wake.set()
 
     async def _write_loop(self) -> None:
@@ -327,7 +339,10 @@ class ReliableDeliveryEngine:
             if not stop and self._snapshot_read and not buf.history and buf.replay_ready(now):
                 try:
                     await self._verify_target()
+                    if self._stop.is_set():
+                        continue
                     self._snapshot_read = False
+                    self._prefetching = True
                     tasks.create_task(self._prefetch())
                 except Exception as exc:
                     self._writer_error = str(exc)
@@ -355,9 +370,11 @@ class ReliableDeliveryEngine:
     async def _run(self) -> None:
         async with asyncio.TaskGroup() as tasks:
             tasks.create_task(self._write_loop())
+            self._consuming = True
             try:
                 await self._consume()
             finally:
+                self._consuming = False
                 self._stop.set()
                 self._wake.set()
                 for task in list(self._diagnostics):

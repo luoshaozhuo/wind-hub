@@ -145,3 +145,12 @@ def test_snapshot_shared_disk_footprint(tmp_path: Path) -> None:
     path.with_suffix(".bin.temp").write_bytes(b"new")
     path.with_suffix(".bin.quarantine").write_bytes(b"bad")
     assert HistorySnapshot.occupied(path) == 9
+
+
+def test_loss_diagnostic_keeps_exact_totals(caplog: pytest.LogCaptureFixture) -> None:
+    buf = HistoryBuffer(Budget(1, 4096, 8192, 60, 500, 2))
+    for i in range(6):
+        assert buf.admit(record(i), i)
+    assert buf.loss["overflow"] == 5 and buf.dropped_points == 10
+    assert len(caplog.records) == 3
+    assert "reason=overflow count=4 device=d sample=3" in caplog.messages[-1]

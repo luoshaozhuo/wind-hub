@@ -164,19 +164,38 @@ class SinkDataWorker:
         self._started = True
 
     async def drain_reliable(self, marker: Path, deadline: float) -> None:
-        """所有任务并行停拉，收束原生操作之后才保存未发送记录。"""
+        """同时停拉，按任务冻结未发记录；任何未决写入继续阻止干净退出。"""
+        now = time.monotonic()
+        freeze_at = deadline - min(1.0, max(0.0, deadline - now) / 2)
         for r in self._reliable.values():
-            r._drain_until = min(deadline - 1, time.monotonic() + r.buffer.budget.drain_ms / 1000)
+            r._drain_until = min(freeze_at, now + r.buffer.budget.drain_ms / 1000)
             r._stop.set()
             r._wake.set()
+
+        async def persist(runtime: CurrentReliableDeliveryRuntime) -> bool:
+            task = runtime._task
+            if task is not None and not task.done():
+                await asyncio.wait(
+                    {task}, timeout=max(0.0, runtime._drain_until - time.monotonic())
+                )
+                # 来源和预读会改变待保存集合；原生写卡住时则可提前保存其余队列。
+                if not task.done() and (runtime._consuming or runtime._prefetching):
+                    await asyncio.wait({task}, timeout=max(0.0, freeze_at - time.monotonic()))
+            if time.monotonic() >= deadline:
+                return False
+            return await runtime.save_remaining(deadline)
+
+        saved = await asyncio.gather(*(persist(r) for r in self._reliable.values()))
         tasks = {r._task for r in self._reliable.values() if r._task is not None}
         if tasks:
             _, pending = await asyncio.wait(tasks, timeout=max(0.0, deadline - time.monotonic()))
             if pending:
                 self._shutdown_failed = True
                 raise RuntimeError("UNSETTLED: native tasks have not stopped")
-        await asyncio.gather(*(r.save_remaining(deadline) for r in self._reliable.values()))
         await self.stop()
+        if not all(saved):
+            self._shutdown_failed = True
+            raise RuntimeError("history snapshot incomplete")
 
     def set_budget(self, settings: dict[str, int]) -> None:
         """先核实所有任务，任何一项缩容失败均不更新。"""

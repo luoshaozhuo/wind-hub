@@ -465,6 +465,30 @@ async def test_first_delivery_arriving_during_pull_flush():
     sub.unsubscribe.assert_awaited_once()
 
 
+async def test_late_pong_after_client_flush_timeout(monkeypatch):
+    """真实 flush 自身超时后，迟到 PONG 仍不能中断后续读循环。"""
+    from nats.errors import FlushTimeoutError
+
+    client = Client()
+    current = asyncio.current_task()
+    monkeypatch.setattr(client, "_reading_task", current)
+    monkeypatch.setattr(client, "_flusher_task", current)
+
+    async def send_ping(future):
+        client._pongs.append(future)
+
+    monkeypatch.setattr(client, "_send_ping", send_ping)
+    with pytest.raises(FlushTimeoutError):
+        await client.flush(timeout=0.01)
+    assert client._pongs[0].cancelled()
+    next_ping = asyncio.get_running_loop().create_future()
+    client._pongs.append(next_ping)
+    await client._process_pong()
+    assert not next_ping.done()
+    await client._process_pong()
+    assert next_ping.result() is True
+
+
 async def test_late_pong_after_pull_deadline_keeps_reader_alive(monkeypatch):
     """本地收件截止后，迟到 PONG 仍须能完成客户端的原始等待对象。"""
     client = Client()
@@ -808,3 +832,134 @@ async def test_snapshot_preload_cannot_evict_live_input(engine, tmp_path):
     assert next(iter(buf.flight.values())).sample == "live"
     buf.finish({0}, replay=False)
     assert await engine._read_snapshot() == item
+
+
+@pytest.mark.parametrize("submitted", [False, True])
+async def test_shutdown_freezes_only_unsent_history(engine, tmp_path, submitted):
+    """另一路未决或本任务卡在验代、原生确认时，已知未发记录仍应可恢复。"""
+    from dataclasses import replace
+
+    from sink_service.application.history_buffer import Record
+    from sink_service.infrastructure.history_snapshot import HistorySnapshot
+    from sink_service.infrastructure.worker_process import SinkDataWorker
+
+    engine.target_binding = (tmp_path, "service")
+    engine._source_epoch = "stream/durable"
+    engine.scope = "frozen-route"
+    await engine._verify_target()
+    engine._snapshot_read = False
+    engine.buffer.budget = replace(engine.buffer.budget, drain_ms=30)
+    first, second = [
+        Record(b"k", 0, name.encode(), time.time(), "device", name, 1)
+        for name in ("first", "second")
+    ]
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    async def held(*args, **kwargs):
+        entered.set()
+        await release.wait()
+        return BatchOutcome((0,), (0,)) if submitted else ("cluster", "topic-id")
+
+    engine._adapter.write_encoded_batch = AsyncMock(side_effect=held if submitted else None)
+    if not submitted:
+        engine._adapter.topic_identity = AsyncMock(side_effect=held)
+    assert engine.buffer.admit(first, time.time())
+    engine._task = asyncio.create_task(engine._write_loop())
+    worker = object.__new__(SinkDataWorker)
+    sibling = Mock(_task=None, save_remaining=AsyncMock())
+    sibling.buffer.budget.drain_ms = 30
+    worker._reliable = {"blocked": engine, "sibling": sibling}
+    try:
+        await asyncio.wait_for(entered.wait(), 2)
+        assert engine.buffer.admit(second, time.time())
+        with pytest.raises(RuntimeError, match="UNSETTLED"):
+            await worker.drain_reliable(tmp_path / "owner", time.monotonic() + 0.5)
+        assert worker._shutdown_failed and not engine._task.done()
+        sibling.save_remaining.assert_awaited_once()
+        snapshot = engine._snapshot_file()
+        assert snapshot is not None and snapshot.path.exists()
+        cold = HistorySnapshot(
+            tmp_path, "service/" + engine._definition.delivery_id, snapshot.binding, snapshot.limit
+        )
+        records = []
+        while (record := cold.peek()) is not None:
+            records.append(record)
+            cold.advance()
+        assert records == ([second] if submitted else [first, second])
+    finally:
+        release.set()
+        await asyncio.wait_for(engine._task, 2)
+    assert engine._adapter.write_encoded_batch.await_count == int(submitted)
+
+
+@pytest.mark.parametrize("result", ["success", "retry", "cancel"])
+async def test_snapshot_during_native_settlement(engine, tmp_path, result):
+    """冷读应保留旧快照未读段和当前队列，仅合并迟到的可重试失败。"""
+    from sink_service.application.history_buffer import Record
+
+    engine.target_binding = (tmp_path, "service")
+    engine._source_epoch = "stream/durable"
+    engine.scope = "frozen-route"
+    await engine._verify_target()
+    old, unread, active, queued = [
+        Record(b"k", 0, name.encode(), time.time(), "device", name, 1)
+        for name in ("old", "unread", "active", "queued")
+    ]
+    snapshot = engine._snapshot_file()
+    snapshot.save((old, unread), time.monotonic() + 3)
+    assert await engine._read_snapshot() == old
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    async def write(*args, **kwargs):
+        entered.set()
+        await release.wait()
+        if result == "retry":
+            return BatchOutcome((), (), "not submitted")
+        return BatchOutcome((0,), (0,))
+
+    engine._adapter.write_encoded_batch = write
+    assert engine.buffer.admit(active, time.time())
+    engine._task = asyncio.create_task(send_one(engine))
+    await asyncio.wait_for(entered.wait(), 2)
+    assert engine.buffer.admit(queued, time.time())
+    engine._stop.set()
+    saving = asyncio.create_task(engine.save_remaining(time.monotonic() + 3))
+    try:
+        async with asyncio.timeout(2):
+            while engine.snapshot is not None:
+                await asyncio.sleep(0.005)
+        if result == "cancel":
+            engine._task.cancel()
+        release.set()
+        assert await saving
+    finally:
+        release.set()
+        await asyncio.gather(engine._task, return_exceptions=True)
+    cold = engine._snapshot_file()
+    records = []
+    while (record := cold.peek()) is not None:
+        records.append(record)
+        cold.advance()
+    assert records == [unread, queued] + ([active] if result == "retry" else [])
+    assert engine.buffer.loss["unknown"] == int(result == "cancel")
+
+
+async def test_snapshot_failure_is_not_a_clean_worker_exit(engine, tmp_path):
+    """离线且无已核验的原目标时不写无绑定快照，也不返回正常退出。"""
+    from sink_service.application.history_buffer import Record
+    from sink_service.infrastructure.worker_process import SinkDataWorker
+
+    engine.target_binding = (tmp_path, "service")
+    engine._source_epoch = "stream/durable"
+    engine.scope = "frozen-route"
+    assert engine.buffer.admit(Record(b"k", 0, b"data", time.time(), "d", "s", 1), time.time())
+    worker = object.__new__(SinkDataWorker)
+    worker._reliable = {"offline": engine}
+    worker.stop = AsyncMock()
+    with pytest.raises(RuntimeError, match="snapshot incomplete"):
+        await worker.drain_reliable(tmp_path / "owner", time.monotonic() + 3)
+    worker.stop.assert_awaited_once()
+    assert worker._shutdown_failed
+    assert not list(tmp_path.glob("history-*"))

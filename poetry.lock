@@ -1784,14 +1784,14 @@ types-protobuf = ">=4.24"
 
 [[package]]
 name = "nats-py"
-version = "2.16.0"
+version = "2.17.0"
 description = "NATS client for Python"
 optional = false
 python-versions = ">=3.7"
 groups = ["main"]
 files = [
-    {file = "nats_py-2.16.0-py3-none-any.whl", hash = "sha256:aeb1ff123966c05833d26c7df7e1d54c1c6d32b612428b21677a2e921f1fecae"},
-    {file = "nats_py-2.16.0.tar.gz", hash = "sha256:1d137ed7afc9b59033b3199324c6237df2016a5091935871344a787eba6b72fc"},
+    {file = "nats_py-2.17.0-py3-none-any.whl", hash = "sha256:fc7d01f68957462220d6bdce310cad1707eeb5fbd369903d84217b18ea341c0e"},
+    {file = "nats_py-2.17.0.tar.gz", hash = "sha256:d231b0915567777e283b3553dbe6b35df450c9ffaba65c8a6ca11e6a622bcc07"},
 ]
 
 [package.extras]
@@ -4146,4 +4146,4 @@ tracing = ["opentelemetry-api", "opentelemetry-exporter-otlp-proto-grpc", "opent
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.12,<3.13"
-content-hash = "ebd1ef39c1b46a87795f7a15cafc1e49a602e6d1a2e397ee87561073b087f516"
+content-hash = "c1ea07fc13ce78fb23791d8b74d81136d43a663a9c0d179dfc0d466c54e263ec"

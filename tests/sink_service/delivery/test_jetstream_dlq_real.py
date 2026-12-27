@@ -5,6 +5,7 @@ import base64
 import hashlib
 import json
 from contextlib import AsyncExitStack
+from pathlib import Path
 from uuid import uuid4
 
 import nats
@@ -20,6 +21,12 @@ from sink_service.infrastructure.reliable_runtime import CurrentReliableDelivery
 from tests.fixtures.services import r5_stack
 
 pytestmark = [pytest.mark.module, pytest.mark.functional, pytest.mark.real_service]
+
+
+@pytest.fixture(autouse=True)
+def _isolate_semantics(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """同一用例重启复用语义档案，不依赖容器挂载目录。"""
+    monkeypatch.setenv("WIND_HUB_SINK_SEMANTICS_DIR", str(tmp_path / "semantics"))
 
 
 @pytest.mark.asyncio
