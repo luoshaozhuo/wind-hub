@@ -1,0 +1,720 @@
+{
+  "windows": [
+    {
+      "device": "WTG_SIM01",
+      "start_s": 1,
+      "changes": 3,
+      "over_100kw": 2,
+      "peak_w": 1358094.3125
+    },
+    {
+      "device": "WTG_SIM01",
+      "start_s": 170,
+      "changes": 0,
+      "over_100kw": 0,
+      "peak_w": 0.0
+    },
+    {
+      "device": "WTG_SIM01",
+      "start_s": 310,
+      "changes": 5,
+      "over_100kw": 2,
+      "peak_w": 1001593.625
+    },
+    {
+      "device": "WTG_SIM01",
+      "start_s": 420,
+      "changes": 0,
+      "over_100kw": 0,
+      "peak_w": 0.0
+    },
+    {
+      "device": "WTG_SIM02",
+      "start_s": 1,
+      "changes": 4,
+      "over_100kw": 3,
+      "peak_w": 1350000.0
+    },
+    {
+      "device": "WTG_SIM02",
+      "start_s": 170,
+      "changes": 0,
+      "over_100kw": 0,
+      "peak_w": 0.0
+    },
+    {
+      "device": "WTG_SIM02",
+      "start_s": 310,
+      "changes": 5,
+      "over_100kw": 2,
+      "peak_w": 258099.6875
+    },
+    {
+      "device": "WTG_SIM02",
+      "start_s": 420,
+      "changes": 0,
+      "over_100kw": 0,
+      "peak_w": 0.0
+    },
+    {
+      "device": "WTG_SIM03",
+      "start_s": 1,
+      "changes": 4,
+      "over_100kw": 3,
+      "peak_w": 1350005.4375
+    },
+    {
+      "device": "WTG_SIM03",
+      "start_s": 170,
+      "changes": 0,
+      "over_100kw": 0,
+      "peak_w": 0.0
+    },
+    {
+      "device": "WTG_SIM03",
+      "start_s": 310,
+      "changes": 7,
+      "over_100kw": 3,
+      "peak_w": 249994.5625
+    },
+    {
+      "device": "WTG_SIM03",
+      "start_s": 420,
+      "changes": 0,
+      "over_100kw": 0,
+      "peak_w": 0.0
+    }
+  ],
+  "adopted_1050": [
+    {
+      "offset_s": 134.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 135.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 136.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 137.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 138.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 139.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 140.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 141.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 142.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 143.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 144.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 145.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 146.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 147.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 148.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 149.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 150.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 151.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 152.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 153.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 154.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 155.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 156.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 157.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 158.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 159.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 160.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 161.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 162.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 163.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 164.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 165.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 166.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 167.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 168.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 169.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 170.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 171.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 172.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 173.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "1"
+    },
+    {
+      "offset_s": 174.566829,
+      "send_kw": 1650.0,
+      "pfr_active": "True",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 175.566829,
+      "send_kw": 1650.0,
+      "pfr_active": "True",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 176.566829,
+      "send_kw": 1650.0,
+      "pfr_active": "True",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 177.566829,
+      "send_kw": 1650.0,
+      "pfr_active": "True",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 178.566829,
+      "send_kw": 1650.0,
+      "pfr_active": "True",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 179.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 180.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 181.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 182.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 183.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 184.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 185.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 186.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 187.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 188.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 189.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 190.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 191.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 192.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 193.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 194.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 195.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 196.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 197.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 198.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 199.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 200.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 201.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 202.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 203.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 204.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 205.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 206.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 207.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 208.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 209.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 210.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 211.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 212.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 213.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 214.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 215.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 216.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 217.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 218.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 219.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 220.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 221.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 222.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    },
+    {
+      "offset_s": 223.566829,
+      "send_kw": 1050.0,
+      "pfr_active": "False",
+      "pfr_target": "1650.0",
+      "pfr_event_id": "2"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+nodes Counter({'PASS': 3804, 'NOT_RUN': 81, 'FAIL': 22, 'BLOCKED': 7, 'OUT_OF_SCOPE': 1})
+issues26 Counter({'FAIL': 17, 'BLOCKED': 7, 'PASS': 2})
+previous95 Counter({'PASS': 69, 'FAIL': 19, 'BLOCKED': 7})
+issues28 Counter({'FAIL': 17, 'BLOCKED': 7, 'PASS': 4})
+comparison Counter({'PARTIAL': 39, 'PASS': 36, 'FAIL': 17, 'OUT_OF_SCOPE': 2, 'BLOCKED': 2})
+A 60000 1293 1256 Counter({'flat': 1129, 'same': 127})
+B 60000 1800 1800 Counter({'flat': 1198, 'same': 602})
+pytest-482.json 299.9157881170114
+A Counter({('SUCCEEDED', 'APPLIED', 'CONFIRMED'): 1245, ('EXPIRED', 'UNKNOWN', 'NONE'): 22, ('UNKNOWN', 'APPLIED', 'UNAVAILABLE'): 10, ('UNKNOWN', 'EXPIRED', 'UNAVAILABLE'): 10, ('FAILED', 'UNKNOWN', 'NONE'): 2, ('UNKNOWN', 'UNKNOWN', 'NONE'): 2, ('SUCCEEDED', 'APPLIED', 'SUPERSEDED'): 1, ('INTERRUPTED', 'UNKNOWN', 'NONE'): 1})
+B Counter({('SUCCEEDED', 'APPLIED', 'CONFIRMED'): 1800})
+archive identities verified
+cold losses Counter({'business': 5887, 'protocol': 5621})
+A decoded quality Counter({'good': 810000})
+B decoded quality Counter({'good': 810000})
+kafka-only 26706
+offstart 16646

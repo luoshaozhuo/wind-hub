@@ -1,0 +1,39 @@
+{
+  "fault": "tdengine",
+  "generation_id": "5f146d0b-279b-40d7-b121-5198238cccd6",
+  "fault_start": "2026-12-27T16:56:08.908007+00:00",
+  "fault_end": "2026-12-27T16:56:16.028592+00:00",
+  "final_outlets": {
+    "dcems": 8,
+    "redis": 72,
+    "tdengine": 131,
+    "storage_rpc": 131
+  },
+  "prefix_drained": true,
+  "tail_prefix_drained": true,
+  "global_idle": false,
+  "buffer_rows": 2,
+  "partition_lag": 2,
+  "source_durable_reconciliation": {
+    "phase_anchor": "2026-12-27T16:56:08.773827+00:00",
+    "expected_slots": 71,
+    "persisted_count": 71,
+    "matched": 71,
+    "missing": 0,
+    "missing_slots": [],
+    "duplicate_persisted": 0,
+    "off_grid": 0,
+    "coverage_fraction": 1.0,
+    "value_check": {
+      "truth_count": 71,
+      "persisted_count": 146,
+      "matched": 71,
+      "missing": 0,
+      "unmatched_persisted": 75,
+      "duplicate_persisted": 0,
+      "coverage_fraction": 1.0,
+      "missing_examples": []
+    }
+  },
+  "approved_min_fraction": 1.0
+}

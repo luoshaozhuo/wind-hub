@@ -1,0 +1,11 @@
+task	start_CST	dependency	isolation	exit
+lock	12-27T22:54:51	GitHub	read-only	versions.txt
+target	12-27T22:56	lock	10_jobs_and_serial_ADS	runs.tsv
+A	12-27T22:58:31	build+review	ar250sa+ar250v3	A/summary.json
+B	12-27T23:11:57	A_close	ar250sb	B/summary.json
+inside	12-27T23:26:38	B_close	ar250int	cold/responsibility.tsv.gz
+single_modes_one_ten	after_cold	inside_close	serial	trials.log
+channels_offline	12-28T00:00:59	ten_close	serial	extra-check.log
+system	12-28T00:15:45	offline_close	standalone	01:08:40
+release	12-28T01:09:22	system_close	standalone	01:34:54
+tenp2_CTRL05_CTRL06_tenc	after_release	release_close	fresh_serial	formal+pair.log

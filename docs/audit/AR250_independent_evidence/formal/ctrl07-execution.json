@@ -1,0 +1,110 @@
+{
+  "requests": [
+    "f2545cb634ae4375856be343e584b120",
+    "c4f237fa36fa4f0d887329657bcf4f42"
+  ],
+  "generation": "9b8392d0-76ed-46df-a201-1183e569cc22",
+  "issued_at": "2026-12-27T16:49:55.321774+00:00",
+  "ingress_times": {
+    "f2545cb634ae4375856be343e584b120": "2026-12-27T16:49:55.344588+00:00",
+    "c4f237fa36fa4f0d887329657bcf4f42": "2026-12-27T16:49:55.348097+00:00"
+  },
+  "timeouts": [],
+  "receipts": [
+    {
+      "request_id": "f2545cb634ae4375856be343e584b120",
+      "state": "SUCCEEDED",
+      "io_settled": true,
+      "commands": [
+        {
+          "command_id": "wh2-43b0a32d8a4aee8f47d591d7-3da370f63d77196bc5ab6ca1a1b9bd9c",
+          "device": "WTG_SIM01",
+          "point": "sim_active_power_setpoint__wtg_sim",
+          "state": "SUCCEEDED",
+          "outcome": "CONFIRMED_SUCCESS",
+          "error_code": "",
+          "io_settled": true,
+          "updated_at": "2026-12-27T16:49:55.474295Z"
+        }
+      ]
+    },
+    {
+      "request_id": "c4f237fa36fa4f0d887329657bcf4f42",
+      "state": "SUCCEEDED",
+      "io_settled": true,
+      "commands": [
+        {
+          "command_id": "wh2-5aace9d13ea0a3fb7bc9a75c-a2099278b6c74e794360198440597746",
+          "device": "WTG_SIM01",
+          "point": "sim_active_power_setpoint__wtg_sim",
+          "state": "SUCCEEDED",
+          "outcome": "CONFIRMED_SUCCESS",
+          "error_code": "",
+          "io_settled": true,
+          "updated_at": "2026-12-27T16:49:55.547015Z"
+        }
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "command_id": "wh2-43b0a32d8a4aee8f47d591d7-3da370f63d77196bc5ab6ca1a1b9bd9c",
+      "request_id": "f2545cb634ae4375856be343e584b120",
+      "device_id": "WTG_SIM01",
+      "point_id": "sim_active_power_setpoint__wtg_sim",
+      "settled": true,
+      "updated_at": "2026-12-27T16:49:55.474295Z",
+      "effective_step": 9
+    },
+    {
+      "command_id": "wh2-5aace9d13ea0a3fb7bc9a75c-a2099278b6c74e794360198440597746",
+      "request_id": "c4f237fa36fa4f0d887329657bcf4f42",
+      "device_id": "WTG_SIM01",
+      "point_id": "sim_active_power_setpoint__wtg_sim",
+      "settled": true,
+      "updated_at": "2026-12-27T16:49:55.547015Z",
+      "effective_step": 11
+    }
+  ],
+  "same_execution_step": false,
+  "fifo_commands": [
+    "wh2-43b0a32d8a4aee8f47d591d7-3da370f63d77196bc5ab6ca1a1b9bd9c",
+    "wh2-5aace9d13ea0a3fb7bc9a75c-a2099278b6c74e794360198440597746"
+  ],
+  "physical_writes": [
+    {
+      "command_id": "wh2-43b0a32d8a4aee8f47d591d7-3da370f63d77196bc5ab6ca1a1b9bd9c",
+      "step": 9,
+      "time": "2026-12-27 16:49:55.442152+00:00",
+      "watts": 450000.0
+    },
+    {
+      "command_id": "wh2-5aace9d13ea0a3fb7bc9a75c-a2099278b6c74e794360198440597746",
+      "step": 11,
+      "time": "2026-12-27 16:49:55.541493+00:00",
+      "watts": 250000.0
+    }
+  ],
+  "window_anchor": "2026-12-27T16:49:55.321774+00:00",
+  "execution_windows": [
+    [
+      7,
+      8
+    ],
+    [
+      9,
+      10
+    ],
+    [
+      11,
+      12
+    ],
+    [
+      13,
+      14
+    ],
+    [
+      15
+    ]
+  ]
+}

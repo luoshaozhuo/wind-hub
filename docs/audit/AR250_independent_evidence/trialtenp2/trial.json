@@ -1,0 +1,29 @@
+{
+  "generation": "ea39e8d8-6929-4ebf-a538-019f7bbc221f",
+  "elapsed_ns": 115005305313,
+  "modes": {
+    "agc": 468,
+    "pfr": 68,
+    "inr": 30
+  },
+  "raw_threshold_steps": {
+    "pfr": 400,
+    "inr": 3,
+    "pvr": 2300
+  },
+  "devices": {
+    "WTG_SIM01": 58,
+    "WTG_SIM02": 58,
+    "WTG_SIM03": 58,
+    "WTG_SIM04": 58,
+    "WTG_SIM05": 58,
+    "WTG_SIM06": 58,
+    "WTG_SIM07": 58,
+    "WTG_SIM08": 58,
+    "WTG_SIM09": 58,
+    "WTG_SIM10": 58
+  },
+  "states": {
+    "SUCCEEDED": 580
+  }
+}

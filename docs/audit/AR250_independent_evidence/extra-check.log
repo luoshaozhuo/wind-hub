@@ -1,0 +1,23 @@
+inside Counter({('main', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 1710, ('after', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 198, ('warmup', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 24, ('main', 'SUCCEEDED', 'TIMEOUT', 'APPLIED'): 12})
+pfr Counter({('main', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 342, ('after', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 24, ('warmup', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 15, ('warmup', 'FAILED', None, 'UNKNOWN'): 3})
+inr Counter({('main', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 342, ('after', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 18, ('warmup', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 15, ('warmup', 'FAILED', None, 'UNKNOWN'): 3})
+pvr Counter({('main', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 348, ('after', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 18, ('warmup', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 12})
+trialone Counter({('main', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 116, ('after', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 6, ('warmup', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 4})
+trialten Counter({('main', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 1116, ('after', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 92, ('warmup', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 27, ('warmup', 'FAILED', None, 'UNKNOWN'): 20, ('warmup', 'UNKNOWN', None, 'APPLIED'): 10, ('main', 'UNKNOWN', None, 'APPLIED'): 10, ('main', 'SUCCEEDED', 'TIMEOUT', 'APPLIED'): 9, ('after', 'SUCCEEDED', 'TIMEOUT', 'APPLIED'): 8, ('main', 'INTERRUPTED', None, 'UNKNOWN'): 5, ('warmup', 'INTERRUPTED', None, 'UNKNOWN'): 2, ('warmup', 'SUCCEEDED', 'TIMEOUT', 'APPLIED'): 1})
+trialtenp Counter({('warmup', 'UNKNOWN', 'UNAVAILABLE', 'UNKNOWN'): 7, ('warmup', 'FAILED', None, 'UNKNOWN'): 3})
+trialtenq Counter({('main', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 449, ('after', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 45, ('warmup', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 30, ('after', 'SUCCEEDED', 'TIMEOUT', 'APPLIED'): 3, ('after', 'UNKNOWN', None, 'APPLIED'): 2})
+trialtenp2 Counter({('main', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 570, ('after', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 47, ('warmup', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 20, ('main', 'SUCCEEDED', 'TIMEOUT', 'APPLIED'): 10, ('after', 'SUCCEEDED', 'TIMEOUT', 'APPLIED'): 3})
+trialtenc Counter({('main', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 1140, ('after', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 120, ('warmup', 'SUCCEEDED', 'CONFIRMED', 'APPLIED'): 40, ('main', 'SUCCEEDED', 'TIMEOUT', 'APPLIED'): 20})
+before 1798387902181768471 803 23
+nats1 1798387917679881280 2353 22
+nats2 1798387933146508745 3893 0
+afterNATS 1798387973567389472 7940 14
+offline 1798387987289437228 9313 23
+stopped 1798388006056185503 11183 4295
+resumed 1798388019656883087 12543 7423
+live 1798388052251584090 15803 14921
+prekill 1798388064811068602 17063 17819
+postkill 1798388075574542542 18133 20280
+online 1798388106165666969 21193 27318
+drained 1798388123035653205 21213 27364
+Counter({('nats2', 1): 8100, ('resumed', 0): 6520, ('postkill', 0): 6120, ('offline', 0): 3740, ('before', 1): 3100, ('nats1', 1): 3080, ('stopped', 0): 2720, ('afterNATS', 0): 2651, ('live', 0): 2520, ('prekill', 0): 2160, ('warmup', 1): 1526, ('online', 0): 100, ('afterNATS', 1): 89})

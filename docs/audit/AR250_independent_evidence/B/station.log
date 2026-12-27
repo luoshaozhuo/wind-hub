@@ -1,0 +1,88 @@
+{
+  "windows": [
+    {
+      "device": "WTG_SIM01",
+      "start_s": 1,
+      "changes": 40,
+      "over_100kw": 1,
+      "peak_w": 199883.0
+    },
+    {
+      "device": "WTG_SIM01",
+      "start_s": 170,
+      "changes": 20,
+      "over_100kw": 3,
+      "peak_w": 200172.625
+    },
+    {
+      "device": "WTG_SIM01",
+      "start_s": 310,
+      "changes": 33,
+      "over_100kw": 2,
+      "peak_w": 100097.625
+    },
+    {
+      "device": "WTG_SIM01",
+      "start_s": 420,
+      "changes": 31,
+      "over_100kw": 1,
+      "peak_w": 100124.90625
+    },
+    {
+      "device": "WTG_SIM02",
+      "start_s": 1,
+      "changes": 40,
+      "over_100kw": 1,
+      "peak_w": 199883.0
+    },
+    {
+      "device": "WTG_SIM02",
+      "start_s": 170,
+      "changes": 20,
+      "over_100kw": 3,
+      "peak_w": 200172.625
+    },
+    {
+      "device": "WTG_SIM02",
+      "start_s": 310,
+      "changes": 33,
+      "over_100kw": 2,
+      "peak_w": 100097.625
+    },
+    {
+      "device": "WTG_SIM02",
+      "start_s": 420,
+      "changes": 31,
+      "over_100kw": 1,
+      "peak_w": 100124.90625
+    },
+    {
+      "device": "WTG_SIM03",
+      "start_s": 1,
+      "changes": 40,
+      "over_100kw": 1,
+      "peak_w": 199883.0
+    },
+    {
+      "device": "WTG_SIM03",
+      "start_s": 170,
+      "changes": 20,
+      "over_100kw": 3,
+      "peak_w": 200172.625
+    },
+    {
+      "device": "WTG_SIM03",
+      "start_s": 310,
+      "changes": 33,
+      "over_100kw": 2,
+      "peak_w": 100097.625
+    },
+    {
+      "device": "WTG_SIM03",
+      "start_s": 420,
+      "changes": 31,
+      "over_100kw": 1,
+      "peak_w": 100124.90625
+    }
+  ]
+}
