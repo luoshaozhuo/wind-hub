@@ -476,6 +476,7 @@ class DeviceWorker:
                             read_end_ns = time.time_ns()
                             duration_ns = time.monotonic_ns() - read_mono
                             samples = tuple(received)
+                            validate_read_many_results(point_ids, samples)
                         else:
                             # IEC104 has no native READ_MANY. A station interrogation
                             # completes per CA; do not merge unrelated LISTEN callbacks.
@@ -485,13 +486,15 @@ class DeviceWorker:
                             read_end_ns = time.time_ns()
                             duration_ns = time.monotonic_ns() - read_mono
                             by_point = {sample.point_id: sample for sample in received}
-                            if len(by_point) != len(received) or set(by_point) != set(point_ids):
+                            if len(by_point) != len(received) or not by_point.keys() <= set(
+                                point_ids
+                            ):
                                 raise ValueError(
-                                    "IEC104 interrogation did not return exactly the "
-                                    "configured readable point set"
+                                    "IEC104 interrogation returned duplicate or foreign points"
                                 )
-                            samples = tuple(by_point[point_id] for point_id in point_ids)
-                        validate_read_many_results(point_ids, samples)
+                            # 只有正常结束的总召允许缺测。发布器按冻结点表补缺测位，
+                            # 不能把上周期的值带入，也不能抹掉本周期已返回的其他点。
+                            samples = tuple(by_point[key] for key in point_ids if key in by_point)
                     read_finished = time.monotonic()
                     if self.telemetry is not None:
                         self.telemetry.observe_milliseconds(

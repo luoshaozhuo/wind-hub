@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import subprocess
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,9 @@ from contracts import common_pb2 as common
 from contracts import common_pb2_grpc as common_rpc
 from contracts import configuration_pb2_grpc as configuration_rpc
 from tests.e2e.conftest import docker_inspect, require_token
+from tests.e2e.test_storage_operations import physical_history
+
+__all__ = ["physical_history"]
 
 pytestmark = [
     pytest.mark.e2e,
@@ -88,14 +92,23 @@ def _healthy(config: dict[str, Any], *, seconds: float, expected: str, trace: Pa
 
 
 def test_configuration_disconnect_and_recovery_is_independent(
-    live_e2e: dict[str, Any], evidence_dir: Path
+    live_e2e: dict[str, Any], evidence_dir: Path, physical_history: tuple[str, datetime]
 ) -> None:
     configuration = live_e2e["configuration"]
     container = configuration["container"]
     project = live_e2e["configuration_project"]
     docker_inspect(container, project)
-    initial = _service_status(configuration)
-    assert initial.runtime_state == common.RUNTIME_READY
+    # 故障前必须有正在运行的物理代次，且三项服务均已应用目标配置。
+    generation, _ = physical_history
+    expected = configuration["expected_config_hash"]
+    for key in ("configuration", "collector", "storage"):
+        service = configuration if key == "configuration" else live_e2e["services"][key]
+        _healthy(
+            service,
+            seconds=60,
+            expected=expected,
+            trace=evidence_dir / f"configuration-baseline-{key}.jsonl",
+        )
     beginning = time.monotonic()
     try:
         _docker("pause", container)
@@ -106,7 +119,6 @@ def test_configuration_disconnect_and_recovery_is_independent(
     finally:
         _recover(container, project)
 
-    expected = configuration["expected_config_hash"]
     failures = []
     for key in ("configuration", "collector", "storage"):
         service = configuration if key == "configuration" else live_e2e["services"][key]
@@ -126,6 +138,7 @@ def test_configuration_disconnect_and_recovery_is_independent(
         json.dumps(
             {
                 "fault": "docker pause configuration",
+                "generation_id": generation,
                 "elapsed_s": time.monotonic() - beginning,
                 "configuration_recovered": True,
                 "business_status_recovered": True,

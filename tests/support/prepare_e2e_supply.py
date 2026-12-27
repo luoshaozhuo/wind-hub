@@ -306,11 +306,20 @@ def _fleet(db: sqlite3.Connection, count: int) -> None:
     targets = json.loads(str(mapping["target_mappings"]))
     if not isinstance(targets, list):
         raise ValueError("G1 mapping must contain a JSON list")
+    # 原始功率和 EMS 功率共用一个物理源，各自保留原有单位换算。
+    if len(targets) != 2 or {item["variable_id"] for item in targets} != {
+        "sim_active_power__wtg_sim",
+        "emsPowAct",
+    }:
+        raise ValueError("unexpected capacity power targets")
     for target in targets:
-        if target.get("variable_id") == "emsPowAct":
-            target["source_device_id"] = "WTG_CAP001"
-            target["source_point_id"] = "cap_sensor_001"
-            target["conversion"] = "w_to_kw"
+        if (target["source_device_id"], target["source_point_id"]) != (
+            "WTG_SIM01",
+            "sim_active_power__wtg_sim",
+        ):
+            raise ValueError("unexpected capacity power source")
+        target["source_device_id"] = "WTG_CAP001"
+        target["source_point_id"] = "cap_sensor_001"
     from tests.support.simulation_tasks import publish_simulation
 
     publish_simulation(db, interval=100, only_model=_MODEL)

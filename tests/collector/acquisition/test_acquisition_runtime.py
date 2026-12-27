@@ -113,6 +113,7 @@ class FakePublisher:
         sample_time: datetime,
         expected_point_ids: tuple[str, ...],
     ) -> None:
+        self.expected_point_ids = expected_point_ids
         self.last_task_id = task_id
         self.received.append((device_id, samples))
         self.last_device_type = device_type
@@ -1048,22 +1049,41 @@ async def test_iec104_complete_interrogation_publishes_one_ordered_history_cycle
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("returned", [("p1",), ()])
+async def test_iec104_normal_termination_preserves_missing_points(
+    returned: tuple[str, ...],
+) -> None:
+    worker, driver, publisher = _iec104_history_worker(returned)
+    task = asyncio.create_task(worker._poll_loop(("p1", "p2")))
+    try:
+        async with asyncio.timeout(0.5):
+            while not publisher.received:
+                await asyncio.sleep(0.001)
+        assert driver.reads == 1
+        assert publisher.expected_point_ids == ("p1", "p2")
+        assert tuple(row.point_id for row in publisher.received[0][1]) == returned
+        assert worker.actual_state != "FAULTED"
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "returned",
     [
-        ("p1",),
         ("p1", "p1"),
         ("p1", "p2", "foreign"),
     ],
 )
-async def test_iec104_incomplete_or_ambiguous_interrogation_never_publishes_history(
+async def test_iec104_ambiguous_interrogation_never_publishes_history(
     returned: tuple[str, ...],
 ) -> None:
     worker, driver, publisher = _iec104_history_worker(returned)
     await asyncio.wait_for(worker._poll_loop(("p1", "p2")), timeout=0.5)
     assert driver.reads == 1
     assert worker.actual_state == "FAULTED"
-    assert "exactly the configured readable point set" in worker.last_error
+    assert "duplicate or foreign points" in worker.last_error
     assert not publisher.received
 
 
