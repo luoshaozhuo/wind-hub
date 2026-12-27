@@ -314,6 +314,7 @@ pre code {
     - 8.1.18 Trigger：完整约束定义（56）
   - 8.2 SQLite 当前配置与一致性查询
   - 8.3 全局 View Hash 与同事务类型化装配
+  - 8.4 运行状态与故障恢复
 - 9. 配置设计
   - 9.1 Service 配置
   - 9.2 业务配置
@@ -3154,12 +3155,13 @@ broker_id TEXT NOT NULL REFERENCES inst_broker(id) ON DELETE RESTRICT,
 "retry_base_ms" INTEGER NOT NULL CHECK(retry_base_ms>0),
 "retry_max_ms" INTEGER NOT NULL CHECK(retry_max_ms>0),
 "max_inflight_per_delivery" INTEGER NOT NULL CHECK(max_inflight_per_delivery=1),
-"transient_retry_policy" TEXT NOT NULL CHECK(transient_retry_policy IN ('continuous')),
-"permanent_error_action" TEXT NOT NULL CHECK(permanent_error_action IN ('dlq')),
-"replay_max_inflight" INTEGER NOT NULL CHECK(replay_max_inflight=1),
+"buffer_seconds" INTEGER NOT NULL DEFAULT 60 CHECK(buffer_seconds>0),
+"buffer_max_bytes" INTEGER NOT NULL CHECK(buffer_max_bytes>0),
+"snapshot_max_bytes" INTEGER NOT NULL CHECK(snapshot_max_bytes>0),
+"max_age_seconds" INTEGER NOT NULL CHECK(max_age_seconds>=buffer_seconds),
+"drain_timeout_ms" INTEGER NOT NULL DEFAULT 5000 CHECK(drain_timeout_ms>0),
 "replay_max_rate_per_second" INTEGER NOT NULL CHECK(replay_max_rate_per_second>0),
 "replay_starvation_alarm_seconds" INTEGER NOT NULL CHECK(replay_starvation_alarm_seconds>0),
-"dedup_key" TEXT NOT NULL CHECK(dedup_key IN ('batch_id')),
 "metrics_compute_interval_ms" INTEGER NOT NULL CHECK(metrics_compute_interval_ms>0),
 "metrics_window_ms" INTEGER NOT NULL CHECK(metrics_window_ms>0),
 "supported_window_ms" TEXT NOT NULL CHECK(CASE WHEN json_valid(supported_window_ms) THEN json_type(supported_window_ms)='array' AND json_array_length(supported_window_ms)>0 ELSE 0 END),
@@ -4337,15 +4339,16 @@ CREATE TABLE meta_db_version(version TEXT PRIMARY KEY NOT NULL
 | `retry_base_ms` | `INTEGER` | 是 | — | `—` | 以毫秒为单位的配置参数 |
 | `retry_max_ms` | `INTEGER` | 是 | — | `—` | 以毫秒为单位的配置参数 |
 | `max_inflight_per_delivery` | `INTEGER` | 是 | — | `—` | 允许的资源或数量上限 |
-| `transient_retry_policy` | `TEXT` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
-| `permanent_error_action` | `TEXT` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
-| `replay_max_inflight` | `INTEGER` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
 | `pull_max_messages` | `INTEGER` | 是 | 1024 | `pull_max_messages BETWEEN 1 AND 4096` | Reliable 单次拉取源消息数上限，同步作为 Durable 未确认额度 |
 | `pull_max_bytes` | `INTEGER` | 是 | 16777216 | `pull_max_bytes BETWEEN 1024 AND 67108864` | 单次拉取字节上限，必须大于单源批大小并预留协议开销 |
 | `pull_max_wait_ms` | `INTEGER` | 是 | 100 | `pull_max_wait_ms BETWEEN 1 AND 1000` | 单次拉取最长等待时间（ms），必须短于 ACK 租期 |
-| `replay_max_rate_per_second` | `INTEGER` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
+| `buffer_seconds` | `INTEGER` | 是 | 60 | 正整数 | 计算各任务内存条数上限的目标秒数 |
+| `buffer_max_bytes` | `INTEGER` | 是 | — | 正整数 | 实例内存字节硬限，包含待发与在途 |
+| `snapshot_max_bytes` | `INTEGER` | 是 | — | 正整数 | 实例快照目录字节硬限，包含临时文件和隔离文件 |
+| `max_age_seconds` | `INTEGER` | 是 | — | 正整数 | 从源时标计算的保留秒数，不小于 buffer_seconds |
+| `drain_timeout_ms` | `INTEGER` | 是 | 5000 | 正整数 | 停止排空预算，单位 ms，另预留保存和关闭时间 |
+| `replay_max_rate_per_second` | `INTEGER` | 是 | — | `—` | 单实例每秒回放记录数上限，与比例上限同时生效 |
 | `replay_starvation_alarm_seconds` | `INTEGER` | 是 | — | `—` | 以秒为单位的配置参数 |
-| `dedup_key` | `TEXT` | 是 | — | `—` | 业务配置字段，具体合法范围见 DDL |
 | `metrics_compute_interval_ms` | `INTEGER` | 是 | — | `—` | 以毫秒为单位的配置参数 |
 | `metrics_window_ms` | `INTEGER` | 是 | — | `—` | 以毫秒为单位的配置参数 |
 | `supported_window_ms` | `TEXT` | 是 | — | `—` | 以毫秒为单位的配置参数 |
@@ -4679,6 +4682,34 @@ Trigger 只实现实际定义过的物理约束。不能把应用层跨 Farm/协
 ## 8.3 全局 View Hash 与同事务类型化装配
 
 全局内容哈希的输入、规范化排序、空值与二进制序列化及返回语义由第 7.2.1 节唯一确定；本节只规定实现边界：在一个 SQLite 一致性只读事务内完成所有正式业务 View 的 Hash 与目标服务 DTO 组装。源表和视图必须匹配第 8.1 节的完整模型，任何 Schema 缺失或 DTO 引用不闭合均整包失败。View Schema 发现只暴露白名单元数据，不参与内容哈希。
+
+## 8.4 运行状态与故障恢复
+
+**发布前校验。** PFR 来源、目标类型、模式和 AGC 混合系数作为同一配置检查。内部仅允许增量模式 1，混合系数初始为零。对各 Commander 实例按单次最大并行请求所需写点数检查批次容量。拒绝非法组合时保留原生效配置。配置服务重连后分别检查依赖可用性与已应用摘要，未完成核对不宣称已恢复。
+
+<p class="table-caption">表 8-55 运行状态、处置与验证</p>
+
+| 状态或事件 | 处理规则与恢复依据 |
+|---|---|
+| 启动与就绪 | 从工作库装配完整有效视图，核对任务、设备、目标与资源上限。 |
+| 正常运行 | 单事务校验并发布快照，保留不可变历史任务定义。 |
+| 依赖异常与恢复 | 数据库失联停止发布，现有消费者按最后有效快照运行，恢复后核对实际摘要。 |
+| 过载与限流 | 串行处理写事务，超限显式拒绝，限制历史查询分页。 |
+| 停止与中断 | 停止新写，提交或回滚完整事务，未提交草稿不对外生效。 |
+| 重启与重放 | 只读已提交状态，结果不明先查操作及摘要，禁止启动时迁移旧库。 |
+| 配置切换 | 同批变更队列预算、目标和任务，检查总量及单位，回退重新校验并发布。 |
+| 观测与人工处置 | 报告活动摘要、失败字段、运行差异，冲突需重新装配。 |
+| 故障验证 | 提交前后中断并尝试旧字段，核对原库、工作库、视图与消费者摘要。 |
+
+**实现取舍。** 删除失效的恢复审批参数及映射、旧模板和别名，保留业务历史任务、审计与必要的外部协议标识。
+
+**Web 设置与存储。** 每个 serv_sink 实例只有一份缓存配置。内存上限映射 buffer_max_bytes，目标时长映射 buffer_seconds，快照上限映射 snapshot_max_bytes，最长保留时间映射 max_age_seconds，排空时间映射 drain_timeout_ms。容量以整数 bytes 持久化，页面使用 MiB，1 MiB 对应 1 048 576 bytes。拒绝非正值、非整字节、数值溢出、保留时间小于目标时长及超过已配置实例可用预算的变更。既有字节值在无编辑时原样保留。无可用资源观测时标记未知，不用虚构的主机容量代替配置校验。
+
+**配置与资源预算。** 以 Configuration 的 serv_sink 为进程预算权威来源，按活动历史分发的设备数、采样周期和分发倍数计算每秒预计记录数。按任务分配条数与字节，所有任务连同在途、预读及编码开销之和不得超过实例限额。启动时给出分配结果和实际可覆盖时长，不预分配全部载荷。快照目录由部署独占挂载，目标身份由现行 Kafka 绑定提供。
+
+以下为建议初始值，供带载验证，不能据此修改正式验收门槛。新增 buffer_seconds 默认 60 秒，用于推算条数上限。buffer_max_bytes 和 snapshot_max_bytes 为实例正整数字节上限，交付配置须按实例资源明确给出。max_age_seconds 为从原采样时刻计算的最大保留秒数，须显式配置且不小于缓存目标时长。超龄不能因重启或重试刷新。drain_timeout_ms 默认 5000，受总停机期限约束。
+
+继续使用 replay_max_rate_per_second 表示每秒回放记录硬上限，取该值与预计正常速率的 20% 中较小者，允许小数令牌累积到一条。新数据待发与在途占用按条数和字节较高比例计算，达到 70% 暂停，降至 30% 及以下且有空闲资源才恢复。积压本身不计入该暂停条件，避免永久停摆。另以总内存硬限约束预读，满时先释放可发送的内存积压。沿用 replay_starvation_alarm_seconds、retry_base_ms、retry_max_ms 与源侧 ack_wait_seconds，不重复引入同义参数。 单实例同时只允许一个回放小批。删除固定枚举 transient_retry_policy、permanent_error_action、replay_max_inflight、dedup_key 及其各层透传。新字段仅由 serv_sink_view 投影，统一进入运行配置、摘要、发布校验和交付库。历史任务及现行外部协议字段不随之删除。
 
 # 9. 配置设计
 
