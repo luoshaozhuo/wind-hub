@@ -106,3 +106,33 @@ def test_int_manifest_storage_tolerance_matches_strict_reconciliation() -> None:
         assert 0 <= variant["tolerance"]["seconds"] <= 1
     for variant in segments["XMOD-TC-001-01"]["protocols"].values():
         assert variant["tolerance"]["seconds"] <= 3
+
+
+@pytest.mark.parametrize("variant", ["ok", "duplicate", "missing", "off_grid", "late"])
+def test_storage_level_uses_all_acquisition_slots(variant: str) -> None:
+    from tests.e2e.reconcile import reconcile_fault_slots
+
+    dg = [sample(i + (21 if variant == "late" else 0), 42) for i in range(0, 10000, 50)]
+    rows = [sample(i, 42) for i in range(0, 10000, 100)]
+    if variant == "duplicate":
+        rows.append(rows[0])
+    elif variant == "missing":
+        rows.pop()
+    elif variant == "off_grid":
+        rows.append(sample(25, 42))
+    result = reconcile_fault_slots(
+        dg,
+        rows,
+        anchor=ORIGIN - timedelta(milliseconds=100),
+        start=ORIGIN,
+        end=ORIGIN + timedelta(seconds=10),
+        max_time_error_seconds=0.02,
+        relative_value_error=0.005,
+    )
+    assert result["expected_slots"] == 100
+    assert (
+        result["matched"]
+        == {"ok": 100, "duplicate": 99, "missing": 99, "off_grid": 100, "late": 0}[variant]
+    )
+    assert result["off_grid"] == int(variant == "off_grid")
+    assert result["duplicate_persisted"] == int(variant == "duplicate")

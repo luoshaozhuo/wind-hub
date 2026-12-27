@@ -219,6 +219,9 @@ async def serve() -> None:
                 writer_count=config.tdengine.ingestion.writer_count,
                 refresh_semantics=refresh_semantics,
             )
+            secret = os.getenv("WIND_HUB_STORAGE_CURSOR_SECRET", "").encode()
+            if len(secret) < 32:
+                raise RuntimeError("Storage pagination cursor requires 32+ secret bytes")
             consumer = KafkaStorageConsumer(
                 configuration=config,
                 bootstrap_servers=config.kafka.bootstrap_servers,
@@ -226,9 +229,6 @@ async def serve() -> None:
                 metadata=metadata,
                 metrics=metrics,
             )
-            secret = os.getenv("WIND_HUB_STORAGE_CURSOR_SECRET", "").encode()
-            if len(secret) < 32:
-                raise RuntimeError("Storage pagination cursor requires 32+ secret bytes")
             query = WideHistoryQueryService(
                 backend=backend,
                 codec=WideCursorCodec(secret),
@@ -312,7 +312,6 @@ async def serve() -> None:
             )
             if server.add_insecure_port(bind_endpoint) == 0:
                 raise RuntimeError("Storage management gRPC bind failed")
-            await consumer.start()
             timing = asyncio.create_task(
                 run_consumer(
                     backend, storage_rpc.trace, set(config.allowed_wind_farms), config.service_id
@@ -325,7 +324,9 @@ async def serve() -> None:
             try:
                 await server.start()
                 server_started = True
-                ingestion_task = asyncio.create_task(consumer.run(), name="storage-kafka-consumer")
+                ingestion_task = asyncio.create_task(
+                    consumer.start_and_run(), name="storage-kafka-consumer"
+                )
                 waiter = asyncio.create_task(stop.wait(), name="storage-stop")
                 completed, _ = await asyncio.wait(
                     {ingestion_task, waiter}, return_when=asyncio.FIRST_COMPLETED

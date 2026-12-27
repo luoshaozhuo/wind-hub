@@ -25,28 +25,45 @@ class _ModbusIllegalDataAddressError(ProtocolError):
     """Server explicitly rejected a register span containing an invalid address."""
 
 
-def _trace_packet(sending: bool, packet: bytes) -> bytes:
-    if sending:
-        mark_handoff()
-    return packet
+class _BitRead(list[bool]):
+    """保留本次 FC01/02 返回的数据区，禁止由布尔值反推原始字节。"""
+
+    def __init__(self, values: Sequence[bool], payload: bytes) -> None:
+        super().__init__(values)
+        self.payload = payload
 
 
 class _ModbusSession:
     """独占一个客户端；不对正常读写增加外部串行锁。"""
 
     def __init__(self, config: ModbusConfig) -> None:
+        self._bit_frames: dict[int, bytes] = {}
         self._client = AsyncModbusTcpClient(
             config.host,
             port=config.port,
             timeout=config.timeout,
             retries=0,
-            trace_packet=_trace_packet,
+            trace_packet=self._trace_packet,
             reconnect_delay=0.0,
         )
         self._closing = False
         self._closed = False
         self._active: set[asyncio.Task[Any]] = set()
         self._close_task: asyncio.Task[None] | None = None
+
+    def _trace_packet(self, sending: bool, packet: bytes) -> bytes:
+        """只旁路复制完整响应的数据区，事务完成仍由 PyModbus 判定。"""
+        if sending:
+            mark_handoff()
+            self._bit_frames.pop(int.from_bytes(packet[:2], "big"), None)
+        elif len(packet) >= 10 and packet[7] in (1, 2):
+            length = int.from_bytes(packet[4:6], "big")
+            if packet[2:4] == b"\0\0" and length == 3 + packet[8] and len(packet) >= 6 + length:
+                tid = int.from_bytes(packet[:2], "big")
+                if len(self._bit_frames) >= 32:
+                    self._bit_frames.pop(next(iter(self._bit_frames)))
+                self._bit_frames[tid] = packet[6 : 6 + length]
+        return packet
 
     def is_open(self) -> bool:
         return not self._closing and self._client.connected
@@ -142,6 +159,15 @@ class _ModbusSession:
             self.invalidate()
             raise ProtocolConnectionError("Modbus read response incomplete")
         if register_type in ("coil", "discrete_input"):
+            frame = self._bit_frames.pop(getattr(response, "transaction_id", -1), b"")
+            size = (count + 7) // 8
+            if (
+                frame[:3] == bytes((slave_id, expected, size))
+                and len(frame) == size + 3
+                and all(bool(frame[3 + i // 8] & (1 << (i % 8))) == raw[i] for i in range(count))
+            ):
+                return _BitRead(raw[:count], frame[3:])
+            # 没有可验证的原帧时只提供协议值，RAW 仍按原规则拒绝。
             return raw[:count]
         if len(raw) != count:
             self.invalidate()

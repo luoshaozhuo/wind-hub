@@ -106,6 +106,7 @@ async def test_modbus_fc01_fc02_and_fc05_on_real_server() -> None:
     coils = [False] * 256
     discretes = [False] * 256
     coils[40] = True
+    coils[42] = True
     discretes[41] = True
     server = ModbusMockServer(port=free_port(), coils=coils, discretes=discretes)
     driver = ModbusDriver(
@@ -113,6 +114,8 @@ async def test_modbus_fc01_fc02_and_fc05_on_real_server() -> None:
         make_table(
             "modbus",
             make_point("coil", register_type="coil", address=40, data_type="bool"),
+            make_point("middle", register_type="coil", address=41, data_type="bool"),
+            make_point("last", register_type="coil", address=42, data_type="bool"),
             make_point(
                 "discrete",
                 access=PointAccess.READ,
@@ -127,7 +130,11 @@ async def test_modbus_fc01_fc02_and_fc05_on_real_server() -> None:
     try:
         await driver.connect()
         assert (await driver.read_one("coil")).value is True
-        assert (await driver.read_one("discrete")).value is True
+        discrete = await driver.read_one("discrete")
+        assert discrete.value is True and discrete.raw_payload == b"\x01"
+        group = await driver.read_many(("coil", "middle", "last"))
+        assert [item.value for item in group] == [True, False, True]
+        assert all(item.raw_payload == b"\x05" for item in group)
         outcome = await driver.write_one(ProtocolWrite("coil", False))
         assert outcome.outcome is WriteOutcome.CONFIRMED_SUCCESS
         assert server.write_count == 1

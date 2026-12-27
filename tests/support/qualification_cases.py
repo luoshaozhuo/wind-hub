@@ -66,7 +66,9 @@ def cases(
                 physical = CurrentStorageResolver.physical_schema(
                     table, level, TypeMapping.model_validate_json(types), 65536
                 )
-                assert physical.columns[idx].point_id == point
+                ((level_index, level_column),) = (
+                    (i, c.column_name) for i, c in enumerate(physical.columns) if c.point_id == point
+                )
                 levels[level.name] = {
                     "level": level.name,
                     "source_device_id": device,
@@ -76,9 +78,12 @@ def cases(
                     "scale": 1.0,
                     "offset": 0.0,
                     "min_coverage": 1.0,
-                    "tdengine_sql": sql.replace(
-                        schema.supertable_name(), physical.supertable_name()
-                    ).replace(column, physical.columns[idx].column_name),
+                    "quality_point_index": level_index,
+                    "tdengine_sql": (
+                        f"SELECT device_id,'{point}',ts,{level_column},quality "
+                        f"FROM {physical.database_name('simulation')}.{physical.supertable_name()} "
+                        f"WHERE device_id='{device}' ORDER BY ts DESC LIMIT 2048"
+                    ),
                 }
         target = {"device_id": device, "point_id": point}
         variants[protocol] = {

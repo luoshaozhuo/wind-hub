@@ -1472,3 +1472,78 @@ async def test_progress_rejects_owner_change_during_end_query(
 
     monkeypatch.setattr(broker, "end_offsets", replace_owner)
     assert await consumer.snapshot_progress() == []
+
+
+class _Bootstrap(_Consumer):
+    def __init__(self, failure: Exception | None = None) -> None:
+        super().__init__([])
+        self.failure = failure
+        self.started = asyncio.Event()
+        self.topics: list[str] = []
+
+    def subscribe(self, *, topics: list[str], listener: object) -> None:
+        self.topics = topics
+
+    async def start(self) -> None:
+        self.started.set()
+        if self.failure:
+            raise self.failure
+
+
+@pytest.mark.asyncio
+async def test_bootstrap_replaces_failed_client(monkeypatch: pytest.MonkeyPatch) -> None:
+    first = _Bootstrap(KafkaConnectionError())
+    second = _Bootstrap()
+    consumer = _build(monkeypatch, first, object(), retry={"initial_ms": 1})
+
+    def replacement(**options: object) -> _Bootstrap:
+        assert first.stopped and not first.commits
+        assert options["enable_auto_commit"] is False
+        assert options["group_id"] == build_storage_config().kafka.group_id
+        return second
+
+    monkeypatch.setattr(
+        "storage_service.infrastructure.adapters.outbound.kafka_consumer.AIOKafkaConsumer",
+        replacement,
+    )
+    await asyncio.wait_for(consumer.start(), 1)
+    assert first.topics == second.topics == [TOPIC]
+    assert second.started.is_set() and consumer.recovering
+    await consumer.stop()
+    assert second.stopped and not second.commits
+
+
+@pytest.mark.asyncio
+async def test_stop_interrupts_bootstrap_backoff(monkeypatch: pytest.MonkeyPatch) -> None:
+    broker = _Bootstrap(KafkaConnectionError())
+    consumer = _build(monkeypatch, broker, object(), retry={"initial_ms": 30000})
+    task = asyncio.create_task(consumer.start_and_run())
+    await asyncio.wait_for(broker.started.wait(), 1)
+    consumer.request_stop()
+    await asyncio.wait_for(task, 1)
+    assert broker.stopped and not broker.commits
+
+
+@pytest.mark.asyncio
+async def test_bootstrap_fails_closed_on_offset_gap(monkeypatch: pytest.MonkeyPatch) -> None:
+    broker = _Bootstrap(RuntimeError("OFFSET_GAP"))
+    consumer = _build(monkeypatch, broker, object())
+    with pytest.raises(RuntimeError, match="OFFSET_GAP"):
+        await consumer.start()
+    assert broker.stopped and not broker.commits
+
+
+@pytest.mark.asyncio
+async def test_stop_during_kafka_join(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Joining(_Bootstrap):
+        async def start(self) -> None:
+            self.started.set()
+            await asyncio.Event().wait()
+
+    broker = Joining()
+    consumer = _build(monkeypatch, broker, object())
+    task = asyncio.create_task(consumer.start_and_run())
+    await asyncio.wait_for(broker.started.wait(), 1)
+    consumer.request_stop()
+    await asyncio.wait_for(task, 1)
+    assert broker.stopped and not broker.commits

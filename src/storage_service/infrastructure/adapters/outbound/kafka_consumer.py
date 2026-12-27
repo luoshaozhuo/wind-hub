@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from aiokafka import AIOKafkaConsumer, ConsumerRebalanceListener, TopicPartition
-from aiokafka.errors import KafkaError
+from aiokafka.errors import KafkaConnectionError, KafkaError, KafkaTimeoutError
 
 from storage_service.application.config import StorageConfig
 from storage_service.application.ingestion_contract import (
@@ -70,22 +70,8 @@ class KafkaStorageConsumer:
         self._ingestion = ingestion
         self._metadata = metadata
         self._metrics = metrics
-        self._consumer = AIOKafkaConsumer(
-            bootstrap_servers=bootstrap_servers,
-            group_id=configuration.kafka.group_id,
-            enable_auto_commit=False,
-            auto_offset_reset="earliest",
-            max_poll_records=configuration.kafka.max_poll_records,
-            fetch_max_bytes=min(
-                configuration.tdengine.ingestion.batch_max_bytes,
-                configuration.tdengine.ingestion.buffer_max_bytes // 2,
-            ),
-            max_partition_fetch_bytes=min(
-                1048576,
-                configuration.tdengine.ingestion.batch_max_bytes,
-                configuration.tdengine.ingestion.buffer_max_bytes // 2,
-            ),
-        )
+        self._bootstrap_servers = bootstrap_servers
+        self._consumer = self._new_consumer()
         self._assignments: dict[TopicPartition, _AssignedPartition] = {}
         self._retry_failures: dict[TopicPartition, int] = {}
         self._retry_tasks: dict[TopicPartition, asyncio.Task[None]] = {}
@@ -105,13 +91,76 @@ class KafkaStorageConsumer:
         """Suspend user-facing reads until every assigned replay prefix is committed."""
         return not self._assignment_ready or bool(self._replay_targets) or bool(self._retry_tasks)
 
+    def _new_consumer(self) -> AIOKafkaConsumer:
+        configuration = self._config
+        return AIOKafkaConsumer(
+            bootstrap_servers=self._bootstrap_servers,
+            group_id=configuration.kafka.group_id,
+            enable_auto_commit=False,
+            auto_offset_reset="earliest",
+            max_poll_records=configuration.kafka.max_poll_records,
+            fetch_max_bytes=min(
+                configuration.tdengine.ingestion.batch_max_bytes,
+                configuration.tdengine.ingestion.buffer_max_bytes // 2,
+            ),
+            max_partition_fetch_bytes=min(
+                1048576,
+                configuration.tdengine.ingestion.batch_max_bytes,
+                configuration.tdengine.ingestion.buffer_max_bytes // 2,
+            ),
+        )
+
+    def _retry_delay_ms(self, failures: int) -> int:
+        retry = self._config.retry
+        attempt = min(failures, retry.max_attempts) if retry.max_attempts else failures
+        return min(retry.max_ms, retry.initial_ms << min(attempt - 1, 32))
+
     async def start(self) -> None:
+        """仅重试连接和超时，失败客户端关闭后才允许重新入组。"""
         if self._consumer_closed:
             raise RuntimeError("closed Kafka consumer cannot be restarted")
-        self._consumer.subscribe(
-            topics=[self._config.kafka.topic], listener=_PartitionListener(self)
-        )
-        await self._consumer.start()
+        failures = 0
+        while not self._stop.is_set():
+            try:
+                self._consumer.subscribe(
+                    topics=[self._config.kafka.topic], listener=_PartitionListener(self)
+                )
+                await self._consumer.start()
+                return
+            except BaseException as exc:
+                await self._close_consumer()
+                self.revoke(set(self._assignments))
+                if not isinstance(exc, KafkaConnectionError | KafkaTimeoutError):
+                    raise
+                failures += 1
+                delay = self._retry_delay_ms(failures)
+                _LOG.warning("Kafka bootstrap failed, retry in %d ms: %s", delay, exc)
+            with suppress(TimeoutError):
+                await asyncio.wait_for(self._stop.wait(), delay / 1000)
+            if self._stop.is_set():
+                return
+            self._consumer = self._new_consumer()
+            self._consumer_closed = False
+        await self._close_consumer()
+
+    async def start_and_run(self) -> None:
+        """启动期间允许管理服务报告恢复状态和请求退出。"""
+        opening = asyncio.create_task(self.start())
+        stopping = asyncio.create_task(self._stop.wait())
+        opened = False
+        try:
+            await asyncio.wait({opening, stopping}, return_when=asyncio.FIRST_COMPLETED)
+            if opening.done():
+                await opening
+            opened = not self._stop.is_set()
+        finally:
+            stopping.cancel()
+            opening.cancel()
+            await asyncio.gather(opening, stopping, return_exceptions=True)
+            if not opened:
+                await self._close_consumer()
+        if opened:
+            await self.run()
 
     def revoke(self, revoked: set[TopicPartition]) -> None:
         """Fence old workers immediately; completion cannot commit old generation."""
@@ -246,12 +295,7 @@ class KafkaStorageConsumer:
         # Exhaustion of the configured retry-count budget never kills
         # unrelated partitions or management RPCs. Keep retrying with a
         # capped delay, preserving the exact uncommitted Kafka suffix.
-        maximum = self._config.retry.max_attempts
-        bounded_attempt = min(failures, maximum) if maximum else failures
-        delay_ms = min(
-            self._config.retry.max_ms,
-            self._config.retry.initial_ms * (2 ** min(bounded_attempt - 1, 32)),
-        )
+        delay_ms = self._retry_delay_ms(failures)
         # A previous flush may have advanced the in-memory cursor before
         # failing. Restore the first uncommitted offset immediately, and
         # fence already-buffered poll groups while the partition is paused.

@@ -37,7 +37,7 @@ from core.infrastructure.protocol.mapping_barrier import MappingBarrier
 from .codec import _encode_coil, _encode_registers, decode
 from .config import parse_modbus_config
 from .mapping import ModbusPoint, group_consecutive_reads, parse_modbus_point
-from .session import _ModbusIllegalDataAddressError, _ModbusSession
+from .session import _BitRead, _ModbusIllegalDataAddressError, _ModbusSession
 
 _READ_ONLY = frozenset({"discrete_input", "input"})
 
@@ -387,9 +387,7 @@ class ModbusDriver:
                         start = subgroup[0].address
                         for point in subgroup:
                             offset = point.address - start
-                            samples[point] = _sample(
-                                point, raw[offset : offset + point.count], received_at
-                            )
+                            samples[point] = _sample(point, raw, received_at, offset=offset)
             except _ModbusIllegalDataAddressError:
                 # Never retain a merged span already rejected by the server.
                 # A contiguous fallback may fail on an individually invalid
@@ -476,13 +474,18 @@ class ModbusDriver:
 
 
 def _sample(
-    point: ModbusPoint, raw: Sequence[object], received_at: datetime | None = None
+    point: ModbusPoint,
+    raw: Sequence[object],
+    received_at: datetime | None = None,
+    *,
+    offset: int = 0,
 ) -> ProtocolSample:
     """统一将单个测点原始数据解码为带质量和本地时标的协议样本。"""
     now = received_at or datetime.now(UTC)
     # FC03/04 register words are the actual received data field in wire order.
-    # Do not invent bytes for FC01/02 bits already unpacked by the client.
-    payload: bytes | None = None
+    # 位点取当前响应中实际承载该点的八位组，保留相邻位和填充位。
+    payload = raw.payload[offset // 8 : offset // 8 + 1] if isinstance(raw, _BitRead) else None
+    raw = raw[offset : offset + point.count]
     if (
         point.register_type in ("holding", "input")
         and len(raw) == point.count

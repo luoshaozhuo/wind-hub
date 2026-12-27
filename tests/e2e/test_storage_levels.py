@@ -5,14 +5,14 @@ from __future__ import annotations
 import json
 import math
 import time
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from contracts import storage_service_pb2 as storage
-from tests.e2e.reconcile import reconcile_persisted
+from tests.e2e.reconcile import reconcile_fault_slots
 from tests.e2e.test_storage_operations import physical_history
 from tests.e2e.test_three_exit import _storage, _tdengine, _truth
 
@@ -42,6 +42,7 @@ def test_source_identity_conversion_and_independent_tdengine_persistence(
 ) -> None:
     scenario = live_e2e["storage_levels"][level]
     assert scenario["level"] == level
+    assert float(scenario["min_coverage"]) == 1.0
     assert scenario["source_device_id"] == scenario["storage_device_id"]
     assert scenario["source_point_id"] and scenario["storage_point_id"]
     scale = float(scenario["scale"])
@@ -60,24 +61,34 @@ def test_source_identity_conversion_and_independent_tdengine_persistence(
         "point_id": scenario["storage_point_id"],
         "data_level": LEVELS[level],
     }
-    tdengine = {**live_e2e["tdengine"], "sql": scenario["tdengine_sql"]}
+    tdengine = {
+        **live_e2e["tdengine"],
+        "sql": scenario["tdengine_sql"],
+        "quality_point_index": scenario["quality_point_index"],
+    }
     if level == "RAW":
         assert (config["device_id"], config["point_id"]) == (
             "WTG_SIM01",
             "sim_active_power__wtg_sim",
         )
         config["raw_modbus_float"] = tdengine["raw_modbus_float"] = True
+    # 以已持久化的协议级预热槽固定相位。只选一次观察窗，不能后移跳过坏槽。
+    start = datetime.now(UTC)
+    baseline = _storage(live_e2e["storage"], beginning, start)
+    assert baseline, "missing protocol warmup anchor"
+    anchor = max(item["time"] for item in baseline)
+    end = start + timedelta(seconds=10)
     timeout = time.monotonic() + 90
     result: dict[str, Any] | None = None
+    time.sleep(10)
     while time.monotonic() < timeout:
         original = _truth(source, generation_id, beginning)
-        start = beginning - timedelta(seconds=2)
-        end = beginning + timedelta(minutes=3)
         samples = _storage(config, start, end)
-        sql_rows = _tdengine(tdengine)
-        if not original:
+        # TDengine 首条记录落库时创建对应等级的表，空结果等到超时仍为失败。
+        if not original or not samples:
             time.sleep(2)
             continue
+        sql_rows = _tdengine(tdengine)
         canonical = [
             {
                 **item,
@@ -90,11 +101,28 @@ def test_source_identity_conversion_and_independent_tdengine_persistence(
             "max_time_error_seconds": float(live_e2e["tolerance"]["storage_seconds"]),
             "relative_value_error": float(live_e2e["tolerance"]["value_relative"]),
         }
-        formal = reconcile_persisted(canonical, samples, **options)
-        independent = reconcile_persisted(canonical, sql_rows, **options)
-        if formal["coverage_fraction"] >= float(scenario["min_coverage"]) and independent[
-            "coverage_fraction"
-        ] >= float(scenario["min_coverage"]):
+        formal, independent = (
+            reconcile_fault_slots(
+                canonical,
+                rows,
+                anchor=anchor,
+                start=start,
+                end=end,
+                max_time_error_seconds=options["max_time_error_seconds"],
+                relative_value_error=options["relative_value_error"],
+            )
+            for rows in (samples, sql_rows)
+        )
+        if all(
+            check["coverage_fraction"] == 1.0
+            and not check["duplicate_persisted"]
+            and not check["off_grid"]
+            and check["expected_slots"] == 100
+            for check in (formal, independent)
+        ):
+            assert {(r["time"], r["value"]) for r in samples if start <= r["time"] < end} == {
+                (r["time"], r["value"]) for r in sql_rows if start <= r["time"] < end
+            }
             result = {
                 "level": level,
                 "generation_id": generation_id,

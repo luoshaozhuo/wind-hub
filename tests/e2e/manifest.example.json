@@ -1897,6 +1897,7 @@
       "storage_point_id": "REPLACE_STORAGE_PHYSICAL_POINT",
       "scale": "REPLACE_APPROVED_UNIT_SCALE",
       "offset": "REPLACE_APPROVED_OFFSET",
+      "quality_point_index": "REPLACE_FROZEN_LEVEL_COLUMN_INDEX",
       "tdengine_sql": "SELECT device_id, point_id, ts, value, quality FROM test_storage_table WHERE ...",
       "min_coverage": "REPLACE_APPROVED_LEVEL_COVERAGE"
     },
@@ -1908,6 +1909,7 @@
       "storage_point_id": "REPLACE_STORAGE_PHYSICAL_POINT",
       "scale": "REPLACE_APPROVED_UNIT_SCALE",
       "offset": "REPLACE_APPROVED_OFFSET",
+      "quality_point_index": "REPLACE_FROZEN_LEVEL_COLUMN_INDEX",
       "tdengine_sql": "SELECT device_id, point_id, ts, value, quality FROM test_storage_table WHERE ...",
       "min_coverage": "REPLACE_APPROVED_LEVEL_COVERAGE"
     },
@@ -1919,6 +1921,7 @@
       "storage_point_id": "REPLACE_STORAGE_PHYSICAL_POINT",
       "scale": "REPLACE_APPROVED_UNIT_SCALE",
       "offset": "REPLACE_APPROVED_OFFSET",
+      "quality_point_index": "REPLACE_FROZEN_LEVEL_COLUMN_INDEX",
       "tdengine_sql": "SELECT device_id, point_id, ts, value, quality FROM test_storage_table WHERE ...",
       "min_coverage": "REPLACE_APPROVED_LEVEL_COVERAGE"
     }
