@@ -1,0 +1,23 @@
+{
+  "generation_id": "04ffb044-ee2f-40c0-8e8c-880272021c55",
+  "since": "2026-12-27T05:05:36.651486+00:00",
+  "source_count": 2981,
+  "outlets": {
+    "dcems": {
+      "fresh": 1,
+      "any_match": true
+    },
+    "redis": {
+      "fresh": 602,
+      "any_match": true
+    },
+    "tdengine": {
+      "fresh": 0,
+      "any_match": false
+    },
+    "storage_rpc": {
+      "fresh": 0,
+      "any_match": false
+    }
+  }
+}

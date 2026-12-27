@@ -1,0 +1,29 @@
+tech 1aa2f92523a0fc25067703d6f06125a59f3bf2af09d6cb0074f7ad8e9bb74690
+[FAIL] cross-module-test: {'tests': 170, 'failures': 1, 'errors': 0, 'skipped': 0, 'blocked': 0}
+[FAIL] full-chain-e2e: {'tests': 50, 'failures': 16, 'errors': 0, 'skipped': 0, 'blocked': 9}
+[PASS] system-safety: {'tests': 168, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 0}
+CROSS_MODULE_TEST = FAIL
+SYSTEM_SAFETY = PASS
+GATE RESULT: FAIL
+formal 8a318ca82e7a3ad50f09ce7783018989809b45f6b8df9f81a3ab52c6cabaa67d
+[PASS] cross-module-test: {'tests': 170, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 0}
+[FAIL] full-chain-e2e: {'tests': 50, 'failures': 15, 'errors': 0, 'skipped': 0, 'blocked': 9}
+[PASS] system-safety: {'tests': 168, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 0}
+ALL_MODULES_ACCEPTED = NO
+ARCHITECTURE_REVIEW = BLOCKED
+CROSS_MODULE_TEST = PASS
+SYSTEM_SAFETY = PASS
+PRODUCTION_READINESS = NO
+GATE RESULT: FAIL
+release b0b9f8d5c63b19a7e91c1f24924c6552f173ab5d7b3e2204aad5c9b9b98ae52b
+[PASS] test-structure
+[PASS] standard-seed
+[PASS] dcems-seed
+[PASS] ruff
+[PASS] ruff-format
+[PASS] mypy
+[PASS] import-linter
+[PASS] test-collection
+[PASS] backend-full: {'tests': 3391, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 0}
+[PASS] e2e-matrix-contract: {'tests': 17, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 0}
+GATE RESULT: PASS

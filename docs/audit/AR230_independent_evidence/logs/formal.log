@@ -1,0 +1,39 @@
+==> cross-module-test
+170 passed, 1 warning in 603.33s (0:10:03)
+[PASS] cross-module-test: {'tests': 170, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 0}
+==> full-chain-e2e
+FAILED tests/e2e/test_capacity.py::test_capacity_scenario_against_independent_persisted_points[30]
+FAILED tests/e2e/test_capacity.py::test_capacity_scenario_against_independent_persisted_points[100]
+FAILED tests/e2e/test_capacity.py::test_capacity_scenario_against_independent_persisted_points[300]
+FAILED tests/e2e/test_control_matrix.py::test_oem_control_physical_response_and_recovery_matrix[CTRL-02]
+FAILED tests/e2e/test_control_matrix.py::test_oem_control_physical_response_and_recovery_matrix[CTRL-03]
+FAILED tests/e2e/test_control_matrix.py::test_oem_control_physical_response_and_recovery_matrix[CTRL-04]
+FAILED tests/e2e/test_control_matrix.py::test_oem_control_physical_response_and_recovery_matrix[CTRL-05]
+FAILED tests/e2e/test_control_matrix.py::test_oem_control_physical_response_and_recovery_matrix[CTRL-06]
+FAILED tests/e2e/test_control_safety.py::test_ctrl07_concurrent_dcems_issuance_obeys_fencing_and_identity
+FAILED tests/e2e/test_control_safety.py::test_ctrl08_paused_gateway_cannot_apply_stale_oem_write
+FAILED tests/e2e/test_energy_manager_loop.py::test_energy_manager_agc_reaches_generator_and_returns
+FAILED tests/e2e/test_full_chain_fault.py::test_fault_recovers_every_final_exit_without_replacing_source[nats]
+FAILED tests/e2e/test_full_chain_fault.py::test_fault_recovers_every_final_exit_without_replacing_source[kafka]
+FAILED tests/e2e/test_recovery.py::test_configuration_disconnect_and_recovery_is_independent
+FAILED tests/e2e/test_scenario_matrix.py::test_physical_scenario_reaches_all_three_actual_outlets[E2E-02]
+FAILED tests/e2e/test_scenario_matrix.py::test_physical_scenario_reaches_all_three_actual_outlets[E2E-03]
+FAILED tests/e2e/test_scenario_matrix.py::test_physical_scenario_reaches_all_three_actual_outlets[E2E-05]
+FAILED tests/e2e/test_soak.py::test_real_30_device_ten_hz_soak_with_all_outlets_and_resource_bounds
+FAILED tests/e2e/test_storage_levels.py::test_source_identity_conversion_and_independent_tdengine_persistence[RAW]
+FAILED tests/e2e/test_storage_levels.py::test_source_identity_conversion_and_independent_tdengine_persistence[PROTOCOL]
+FAILED tests/e2e/test_storage_levels.py::test_source_identity_conversion_and_independent_tdengine_persistence[BUSINESS]
+FAILED tests/e2e/test_storage_quality.py::test_real_protocol_failure_produces_correct_persisted_quality[NOT_COLLECTED]
+ERROR tests/e2e/test_deployment_modes.py::test_manual_and_cli_each_deploy_full_stack_and_prove_three_exits[manual]
+ERROR tests/e2e/test_deployment_modes.py::test_manual_and_cli_each_deploy_full_stack_and_prove_three_exits[cli]
+22 failed, 26 passed, 2 errors in 2870.33s (0:47:50)
+[FAIL] full-chain-e2e: {'tests': 50, 'failures': 15, 'errors': 0, 'skipped': 0, 'blocked': 9}
+==> system-safety
+168 passed, 3720 deselected, 1 warning in 118.68s (0:01:58)
+[PASS] system-safety: {'tests': 168, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 0}
+ALL_MODULES_ACCEPTED = NO
+ARCHITECTURE_REVIEW = BLOCKED
+CROSS_MODULE_TEST = PASS
+SYSTEM_SAFETY = PASS
+PRODUCTION_READINESS = NO
+GATE RESULT: FAIL

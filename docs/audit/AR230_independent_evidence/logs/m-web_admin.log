@@ -1,0 +1,25 @@
+report_sha256=-
+exit=0
+report_sha256=-
+exit=0
+report_sha256=-
+exit=0
+report_sha256=-
+exit=0
+report_sha256=61391207c530f572eb9067285d49a712ade6d85dfc97244b077f64c415afbf35
+exit=0
+  2 passed (2.4s)
+report_sha256=-
+exit=0
+  1 passed (3.6s)
+report_sha256=-
+exit=0
+  1 passed (2.6s)
+report_sha256=-
+exit=0
+MODULE_DESIGN_COMPLIANCE = BLOCKED
+MODULE_STATIC_CHECK = PASS
+MODULE_TEST = PASS
+MODULE_ADAPTER_VERIFICATION = PASS
+MODULE_ACCEPTANCE = NO
+GATE RESULT: FAIL

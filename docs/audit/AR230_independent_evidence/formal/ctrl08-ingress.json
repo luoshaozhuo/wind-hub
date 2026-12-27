@@ -1,0 +1,183 @@
+{
+  "generation": "287d5a5b-3bba-427c-8ede-887e4d30e5a9",
+  "issued_at": "2026-12-27T06:09:17.705077+00:00",
+  "gateway_id": "gateway:gw-g1-wtg",
+  "variable": "ctrlActPow",
+  "target": [
+    "WTG_SIM01",
+    "sim_active_power_setpoint__wtg_sim"
+  ],
+  "recovered_at": "2026-12-27T06:09:39.770080+00:00",
+  "history_retained": true,
+  "vendor_writes_during_pause": 0,
+  "target_frames": [],
+  "vendor_writes_after_resume": 0,
+  "api_finished_at": "2026-12-27T06:09:32.728118+00:00",
+  "resume_requested_at": "2026-12-27T06:09:39.728192+00:00",
+  "ingress_times": {
+    "1d1eb4d69f9948789d6c4bf23128559c": "2026-12-27T06:10:09.387939+00:00",
+    "53f0046e095f4d5692cbd14f9ea9c4ea": "2026-12-27T06:10:06.388125+00:00",
+    "3749554475ce4bdfb8af06e2d2989771": "2026-12-27T06:10:03.388251+00:00",
+    "7fafcedbec91474bb48270add0898356": "2026-12-27T06:10:00.388000+00:00",
+    "017eac0a669545dd8e94e5b6a0da380d": "2026-12-27T06:09:57.388296+00:00",
+    "bd487775961142a09e5b00cff8f751e4": "2026-12-27T06:09:54.388602+00:00"
+  },
+  "receipts": [
+    {
+      "request_id": "017eac0a669545dd8e94e5b6a0da380d",
+      "state": "SUCCEEDED",
+      "io_settled": true,
+      "commands": [
+        {
+          "command_id": "wh2-e76fbcb78e4535c69f463aea-3b7cdbd6216a35cc60038776b7f4a8d9",
+          "device": "WTG_SIM01",
+          "point": "sim_active_power_setpoint__wtg_sim",
+          "state": "SUCCEEDED",
+          "outcome": "CONFIRMED_SUCCESS",
+          "error_code": "",
+          "io_settled": true,
+          "updated_at": "2026-12-27T06:09:57.549701Z",
+          "dg_state": "APPLIED",
+          "effective_step": 802
+        }
+      ]
+    },
+    {
+      "request_id": "1d1eb4d69f9948789d6c4bf23128559c",
+      "state": "SUCCEEDED",
+      "io_settled": true,
+      "commands": [
+        {
+          "command_id": "wh2-3de5838074df79ff2799298f-12d1cbc8726c8ff33497e990589008ee",
+          "device": "WTG_SIM01",
+          "point": "sim_active_power_setpoint__wtg_sim",
+          "state": "SUCCEEDED",
+          "outcome": "CONFIRMED_SUCCESS",
+          "error_code": "",
+          "io_settled": true,
+          "updated_at": "2026-12-27T06:10:09.603546Z",
+          "dg_state": "APPLIED",
+          "effective_step": 1043
+        }
+      ]
+    },
+    {
+      "request_id": "3749554475ce4bdfb8af06e2d2989771",
+      "state": "SUCCEEDED",
+      "io_settled": true,
+      "commands": [
+        {
+          "command_id": "wh2-444fdbd206bd5e0c3810aa23-b0f019b4dcddc4aa2ed1ce87064f912f",
+          "device": "WTG_SIM01",
+          "point": "sim_active_power_setpoint__wtg_sim",
+          "state": "SUCCEEDED",
+          "outcome": "CONFIRMED_SUCCESS",
+          "error_code": "",
+          "io_settled": true,
+          "updated_at": "2026-12-27T06:10:03.551278Z",
+          "dg_state": "APPLIED",
+          "effective_step": 922
+        }
+      ]
+    },
+    {
+      "request_id": "53f0046e095f4d5692cbd14f9ea9c4ea",
+      "state": "SUCCEEDED",
+      "io_settled": true,
+      "commands": [
+        {
+          "command_id": "wh2-4f01b555adc3046d9499eb8b-b0498250a9417bedd6e0f557e3a22063",
+          "device": "WTG_SIM01",
+          "point": "sim_active_power_setpoint__wtg_sim",
+          "state": "SUCCEEDED",
+          "outcome": "CONFIRMED_SUCCESS",
+          "error_code": "",
+          "io_settled": true,
+          "updated_at": "2026-12-27T06:10:06.600447Z",
+          "dg_state": "APPLIED",
+          "effective_step": 983
+        }
+      ]
+    },
+    {
+      "request_id": "7fafcedbec91474bb48270add0898356",
+      "state": "SUCCEEDED",
+      "io_settled": true,
+      "commands": [
+        {
+          "command_id": "wh2-d44f78bbaea67adc5372e8ed-1f339d4ffa959fb120190ccd8dfde163",
+          "device": "WTG_SIM01",
+          "point": "sim_active_power_setpoint__wtg_sim",
+          "state": "SUCCEEDED",
+          "outcome": "CONFIRMED_SUCCESS",
+          "error_code": "",
+          "io_settled": true,
+          "updated_at": "2026-12-27T06:10:00.552639Z",
+          "dg_state": "APPLIED",
+          "effective_step": 862
+        }
+      ]
+    },
+    {
+      "request_id": "bd487775961142a09e5b00cff8f751e4",
+      "state": "SUCCEEDED",
+      "io_settled": true,
+      "commands": [
+        {
+          "command_id": "wh2-fada42638b08d228c287097d-8d7defb9c490cf9677ba12f5f70083ac",
+          "device": "WTG_SIM01",
+          "point": "sim_active_power_setpoint__wtg_sim",
+          "state": "SUCCEEDED",
+          "outcome": "CONFIRMED_SUCCESS",
+          "error_code": "",
+          "io_settled": true,
+          "updated_at": "2026-12-27T06:09:54.601987Z",
+          "dg_state": "APPLIED",
+          "effective_step": 743
+        }
+      ]
+    }
+  ],
+  "api_code": "TIMEOUT",
+  "all_new_writes": 43,
+  "target_request_ids": [
+    "017eac0a669545dd8e94e5b6a0da380d",
+    "1d1eb4d69f9948789d6c4bf23128559c",
+    "3749554475ce4bdfb8af06e2d2989771",
+    "53f0046e095f4d5692cbd14f9ea9c4ea",
+    "7fafcedbec91474bb48270add0898356",
+    "bd487775961142a09e5b00cff8f751e4"
+  ],
+  "forward_states": [
+    {
+      "request_id": "1d1eb4d69f9948789d6c4bf23128559c",
+      "state": "ACCEPTED",
+      "timestamp": "2026-12-27T06:10:09.544566Z"
+    },
+    {
+      "request_id": "53f0046e095f4d5692cbd14f9ea9c4ea",
+      "state": "ACCEPTED",
+      "timestamp": "2026-12-27T06:10:06.542975Z"
+    },
+    {
+      "request_id": "3749554475ce4bdfb8af06e2d2989771",
+      "state": "ACCEPTED",
+      "timestamp": "2026-12-27T06:10:03.494418Z"
+    },
+    {
+      "request_id": "7fafcedbec91474bb48270add0898356",
+      "state": "ACCEPTED",
+      "timestamp": "2026-12-27T06:10:00.494543Z"
+    },
+    {
+      "request_id": "017eac0a669545dd8e94e5b6a0da380d",
+      "state": "ACCEPTED",
+      "timestamp": "2026-12-27T06:09:57.493016Z"
+    },
+    {
+      "request_id": "bd487775961142a09e5b00cff8f751e4",
+      "state": "ACCEPTED",
+      "timestamp": "2026-12-27T06:09:54.544349Z"
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+==> test-structure
+Test structure PASS: 366 test files, canonical functional directories
+[PASS] test-structure
+==> standard-seed
+[PASS] standard-seed
+==> dcems-seed
+[PASS] dcems-seed
+==> ruff
+All checks passed!
+[PASS] ruff
+==> ruff-format
+1133 files already formatted
+[PASS] ruff-format
+==> mypy
+Success: no issues found in 600 source files
+[PASS] mypy
+==> import-linter
+[PASS] import-linter
+==> test-collection
+[PASS] test-collection
+==> backend-full
+3391 passed, 430 deselected, 8 warnings in 1517.03s (0:25:17)
+[PASS] backend-full: {'tests': 3391, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 0}
+==> e2e-matrix-contract
+17 passed in 0.03s
+[PASS] e2e-matrix-contract: {'tests': 17, 'failures': 0, 'errors': 0, 'skipped': 0, 'blocked': 0}
+GATE RESULT: PASS

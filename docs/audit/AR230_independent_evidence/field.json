@@ -1,0 +1,24 @@
+{
+  "em": {
+    "feedback": null,
+    "initial_control": false,
+    "simulate_remote": false,
+    "production_ready": false,
+    "disabled_wind_writes": []
+  },
+  "dcems": {
+    "feedback": null,
+    "initial_control": false,
+    "simulate_remote": false,
+    "production_ready": false,
+    "disabled_wind_writes": [
+      "ctrlReset",
+      "ctrlStart",
+      "ctrlStop",
+      "emsActCtrlMode",
+      "emsActPowerChangeRate",
+      "emsActPowerSetInertia",
+      "emsReactPowerSetStatusWrite"
+    ]
+  }
+}
