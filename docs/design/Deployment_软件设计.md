@@ -696,6 +696,8 @@ Deployment 只接收调用方传入的 `DeploymentSettings`（Configuration Endp
 
 ## 2.1 系统上下文图
 
+**控制与恢复约束。** 向 Commander 显式传递反馈期限配置，默认 500 ms。PLC 使用业务协议连接，G2 额外使用一次性授权，不可用管理端口代替协议端点。单写者部署保留持久目录、现场访问隔离与换代围栏。
+
 ```mermaid
 flowchart TB
   OP["授权运维用户"] --> CLI["CLI（Typer）"]

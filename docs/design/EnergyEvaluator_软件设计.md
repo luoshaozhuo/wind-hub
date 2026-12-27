@@ -579,6 +579,8 @@ flowchart TD
 
 ## 2.1 系统上下文图
 
+**控制与恢复约束。** 按有效目标和实际采集值评价控制效果。写成功、目标回读、实际出力三者分列。没有跃变不得构造评价事件，截断与方向冲突单列。
+
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TB

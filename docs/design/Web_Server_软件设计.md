@@ -619,6 +619,8 @@ UR-06-E01 来源中断、磁盘不足或计算超限时记录受影响对象及�
 
 ## 2.1 系统上下文图
 
+**控制与恢复约束。** 查询和审计保留协议写结果及独立反馈，SUPERSEDED 表示同地址后继中止观察，TIMEOUT 表示反馈窗口到期。禁止由写成功推导实际出力。
+
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TB

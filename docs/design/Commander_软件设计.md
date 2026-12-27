@@ -254,7 +254,7 @@ pre code {
     - 4.2.2 退出流程
   - 4.3 运行时执行单元与任务映射
   - 4.4 并发、同步与调度
-    - 4.4.1 多设备并发与同设备 FIFO
+    - 4.4.1 多设备并发与同连接事务顺序
     - 4.4.2 FIFO 队首与全局额度竞争
   - 4.5 资源管理与故障恢复
     - 4.5.1 RPC 断开，但命令已接受
@@ -927,7 +927,7 @@ Commander 的冻结目标接口为 CommonService 全部九项（含 GetConfig、
 |---|---|---|---|
 | RR-01 | 持久幂等准入与有界缓存 | 整批先完成权限/参数校验、执行容量预留，再使用异步 SQLite 事务持久登记请求指纹、request_id 和全部 command_id；COMMIT 确认后才返回 accepted=true；后续状态事件保持有界缓存 | UR-02、UR-03、UR-08 |
 | RR-02 | 控制请求标识 | 客户端生成 request_id，Commander 分配 command_id；调用方身份与 request_id 组成幂等键，同键同内容返回历史受理结果，同键异内容拒绝；持久登记支持跨重启恢复 | UR-02、UR-03、UR-08 |
-| RR-03 | 单设备顺序与批量结果 | 同设备 FIFO，跨设备并行；合格批次优先 write_many，否则按序 write_one；按可确认的物理粒度保留逐点证据 | UR-02、UR-03 |
+| RR-03 | 单设备顺序与批量结果 | 同连接事务顺序，跨设备并行；合格批次优先 write_many，否则按序 write_one；按可确认的物理粒度保留逐点证据 | UR-02、UR-03 |
 | RR-04 | 不确定结果 | 可能发送但结果无法确认时使用 UNKNOWN，不自动重发；已确认状态不受晚到结果覆盖 | UR-02、UR-03、UR-04、UR-01 |
 | RR-05 | I/O 所有权 | 超时或取消不代表底层 I/O 结束；在安全结束或可信隔离前保留冲突资源保护 | UR-01、UR-02、UR-03 |
 | RR-06 | 配置一致性 | 配置校验、受影响设备隔离、版本绑定与热更新规则保持不变 | UR-01、UR-07 |
@@ -944,7 +944,7 @@ Commander 的冻结目标接口为 CommonService 全部九项（含 GetConfig、
 | 编号 | 需求 | 可验证要求 | 来源原始需求 |
 |---|---|---|---|
 | SR-01 | 请求身份与授权 | 内部 gRPC 不启用 TLS；从服务端校验的受控访问令牌身份映射 caller_id，并按 Commander 已生效的正式授权策略对 control/query/reload 权限授权；认证失败与权限不足分别返回 UNAUTHENTICATED、PERMISSION_DENIED；不得信任自报 caller_id；控制前复核设备、点位、数据类型、目标值及有效期约束 | UR-02、UR-03、UR-07 |
-| SR-02 | 设备写入保护 | 只允许向生效配置声明可写的测点写入；同设备 FIFO、批量调用及热重载不得产生冲突现场操作 | UR-02、UR-03、UR-06、UR-07 |
+| SR-02 | 设备写入保护 | 只允许向生效配置声明可写的测点写入；同连接事务顺序、批量调用及热重载不得产生冲突现场操作 | UR-02、UR-03、UR-06、UR-07 |
 | SR-03 | 不确定执行的安全策略 | 状态未知时不自动重试可能已发送的写入；底层 I/O 未安全结束或隔离前不得释放冲突资源 | UR-01、UR-02、UR-03 |
 | SR-04 | 控制实例唯一性 | 启动、重启及异常恢复期间，不能在现场控制权不确定时接受可能冲突的写入 | UR-01 |
 | SR-05 | 查询信息保护 | 服务、设备列表与详情中的地址和其他敏感信息按请求方权限过滤；查询不得触发现场读取或连接 | UR-05、UR-06 |
@@ -1472,7 +1472,7 @@ sequenceDiagram
 | CMD-UC-01 | Configuration 失联、崩溃重启、在途旧 I/O 与未终结命令 | 无可信配置不 READY；尚未安全结清的 I/O 维持设备控制隔离；重启不补发历史写入 |
 | CMD-UC-02 | 有效/无效 Bearer、设备与点表权限及目标路由 | 非法身份/地址/点拒绝，G2 不发生对应非法写入；合法指令发往唯一目标设备 |
 | CMD-UC-02 | 同 caller_id/request_id 重放、不同 request_id、旧 Fencing、竞争控制者 | 同 ID 同内容幂等，不重复实际写入；冲突请求及过时控制权拒绝 |
-| CMD-UC-02 | 同设备 FIFO、并发多设备、超时、ACK 丢失、UNKNOWN | 原生 I/O 与逐点执行状态可追溯；协议 ACK 不等于物理达标，UNKNOWN 不按成功或确定失败处理 |
+| CMD-UC-02 | 同连接事务顺序、并发多设备、超时、ACK 丢失、UNKNOWN | 原生 I/O 与逐点执行状态可追溯；协议 ACK 不等于物理达标，UNKNOWN 不按成功或确定失败处理 |
 | CMD-UC-02 | 审计 SQLite/Outbox 中断、JetStream 断线/恢复、重复投递 | 已持久受理与 event_id 对账；审计可重投，但不会二次执行设备命令 |
 | CMD-UC-02 | 批量容量或内存队列触顶、已到期请求 | 整批准入按契约原子处理；不能假 ACK、静默积压或越界写入 |
 | CMD-UC-03 | 设备、点表、请求结果及 Common Watch 查询，空结果或权限失败 | 返回真实当前数据与身份、活动 Hash；未授权不泄露，查询/订阅不执行控制 |
@@ -1528,7 +1528,7 @@ flowchart TB
 |---|---|---|---|---|---|
 | P1 CommandAdmission | 授权命令、设备绑定与活动配置 | 有效受理候选或明确拒绝 | 权限、类型、幂等指纹、Fencing 与准入判定 | 请求准入临时上下文 | 不以传输 ACK 代替安全受理 |
 | P2 CommandJournal | 准入候选及执行状态 | 持久命令账本与 Outbox | 原子持久受理、状态迁移及审计 | SQLite WAL、持久命令及审计事件 | 受理 COMMIT 必须先于 accepted 返回 |
-| P3 DeviceExecutor | 已持久受理命令、设备队列 | 实际执行、失败或 UNKNOWN | 同设备 FIFO、受控协议 I/O | 设备在途请求及隔离状态 | 不盲重发 UNKNOWN，不越过设备 Fencing |
+| P3 DeviceExecutor | 已持久受理命令、设备队列 | 实际执行、失败或 UNKNOWN | 同连接事务顺序、受控协议 I/O | 设备在途请求及隔离状态 | 不盲重发 UNKNOWN，不越过设备 Fencing |
 | P4 AuditPublisher | 已提交 Outbox 事件 | NATS/JetStream PubAck 或故障 | 有界审计发布及重试 | 未交付 Outbox 游标 | PubAck 不改变已记录的现场执行事实 |
 | P5 CommandQuery | 授权查询、诊断与状态请求 | 结果、审计历史、拒绝及诊断 | 已持久化状态及真实观测查询 | 查询快照/分页上下文 | 不将查询变成现场读写或恢复操作 |
 
@@ -1785,7 +1785,7 @@ flowchart TB
 
 ## 4.4 并发、同步与调度
 
-### 4.4.1 多设备并发与同设备 FIFO
+### 4.4.1 多设备并发与同连接事务顺序
 
 <p class="figure-caption">图 4-5 两台设备并发、同设备顺序执行</p>
 
@@ -1844,7 +1844,13 @@ sequenceDiagram
 
 ## 4.5 资源管理与故障恢复
 
-**反馈责任。** 命令完成且有实际发送时标时，为指定操作策略的指令和已认证的 energy_manager、gateway 自动指令登记待观察项。后者无操作策略键时，只读 command_feedback 明确授权的独立遥测。按配置摘要、设备、点表、单位、质量及发送后时标检查。单精度目标允许半个尾数位量级的表示误差，其他目标要求相等。目标回读只证明设定进入模型，实际功率响应由独立量测评价。缺少唯一映射返回 UNAVAILABLE，期限内没有匹配观测返回 TIMEOUT，不重发控制。保留过程证据，控制归档只发送含实际值及时间的终态反馈。
+**写入与反馈分离。** 自动、周期和人工请求共用同一流程。协议明确成功记 SUCCEEDED，明确拒绝记 FAILED，交付后应答不明记 UNKNOWN 并隔离，未交付过期记 EXPIRED。禁止依据 DG 执行查询更新写结果。设定值确认与实际出力评价独立。
+
+**监视周期。** 写应答成功后开始独立观察，默认 500 ms。Commander 通过正整数毫秒参数 WIND_HUB_COMMANDER_FEEDBACK_TIMEOUT_MS 在启动时配置，手工操作同时遵守更严格的批准期限。协议超时、命令有效期和样本新鲜度单独校验。只允许配置代次、设备、单位、质量和时间均有效的独立样本。匹配记 CONFIRMED，届满记 TIMEOUT。无可用绑定或写入不明记 UNAVAILABLE。关闭观察不得确认写入，也不得解除围栏。
+
+**覆盖边界。** 每个物理输出只保留一个活动观察。以端点及协议地址判重，Modbus 含单元、区和寄存器范围，ADS 含目标与符号，IEC104 含公共地址及信息对象。歧义和交叠映射拒绝启动。准入和联锁校验通过后，临近实际协议调用时，先关闭该地址旧监视。相同值、不同调用者亦如此。已到期记 TIMEOUT，未到期记 SUPERSEDED 并关联后继身份，终态不可逆。被覆盖不计成功。观察独立执行，发送不等待采样或监视截止。配置换代禁止沿用旧样本。持续覆盖须另计并检查反馈链路健康。
+
+**并发和持久性。** 独立设备可以并行，单连接依驱动事务能力排序。未发送且可替换的同目标连续设定值不积压补投。启停、复位、联锁、已交付和原子批次不得任意折叠。接纳应立即唤醒持久化，写前必须取得持久身份。未决写入不允许无证自动释放。
 
 ### 4.5.1 RPC 断开，但命令已接受
 
@@ -2021,7 +2027,7 @@ src/commander/
 └── main.py
 ```
 
-Application 的 `ControlExecutionPort` 在真实目标通过 Core 协议 Adapter 实现，在仿真目标通过 Gateway `ExecuteSimulationCommand/GetSimulationExecutionResult` Adapter 实现。请求受理、重试准入、结果裁决和审计权威均在 Commander Application；SQLite、gRPC、JetStream 与协议 I/O 留 Infrastructure。
+Application 使用协议应答判定写结果，异步观察独立采集反馈。
 
 Commander Application 仅解析活动设备的协议连接计划（Endpoint、PointTable、ProtocolOptions）；原生 Session 的具体工厂由 `commander/assembly.py` 注入，不能在 Application 中通过 Registry 创建具体 SDK Driver。连接原生任务超时且未收敛时，终态必须为 `UNKNOWN`，不得产生 `CONFIRMED_FAILURE`；保留设备阻断和原生 I/O 所有权直至安全关闭。
 
@@ -2036,7 +2042,7 @@ Commander Application 仅解析活动设备的协议连接计划（Endpoint、Po
 | `domain/command.py` | 命令状态转换与终态裁决 | `unit/test_command_state.py` |
 | `domain/execution.py` | 设备及 I/O 安全边界 | `unit/test_execution_state.py` |
 | `application/control.py` | 请求幂等校验、持久受理登记、编号、容量预留及异步调度 | `component/test_control.py` |
-| `application/dispatcher.py` | 同设备 FIFO、全局额度、批量写入 | `component/test_dispatcher.py` |
+| `application/dispatcher.py` | 同连接事务顺序、全局额度、批量写入 | `component/test_dispatcher.py` |
 | `application/query.py` | 结果查询与事件还原 | `component/test_query.py` |
 | `application/config.py` | Core 校验、Reload 与版本报告 | `component/test_config.py` |
 | `application/session.py` | I/O 所有权与设备阻塞 | `component/test_session.py` |
@@ -2064,26 +2070,7 @@ flowchart TB
 
 ### 5.3.1 真实与仿真控制的统一执行端口
 
-**仿真控制映射与提交语义**：Commander 只通过 Configuration 类型化 `CommanderRuntimeConfig`、`RuntimeCommanderTask`、`RuntimeGatewayTask` 及关联 `RuntimeDevice` 路由仿真/真实目标；不另设缺乏正式 DTO 字段的 `simulation_targets`、endpoint 或 token_env 持久配置。所有目标设备必须属于当前显式引用的设备实例闭包，Gateway 调用须通过正式 Bearer 身份认证及受控工业网络授权；不采用跨模块 mTLS 或双向证书。控制路由取自已生效 Task/设备关联，不重复定义型号、点表和协议地址。Outbound Gateway Adapter 位于 `infrastructure/adapters/outbound/`；`application/queued_executor.py` 通过可选的命令感知执行 Port 传递持久 `AcceptedCommand`，而不是绕过 Commander 仓储。
-
-**请求身份**：Commander `SubmitCommands.request_id` 是批次事务身份，子命令 `command_id` 是单项不可重用的执行身份。Gateway 的 `SimulationCommandRequest.request_id` 与 Generator 的 `UpdateVariables.request_id` 使用同一个子命令 `command_id`，使批量请求中的多个点互不发生幂等键冲突；不能仅传递同一个批次 ID。
-
-**结果裁决**：Gateway 返回 `ACCEPTED` 及非零 `effective_step` 并非输入已在模型步实际生效，更非物理功率到位。因此 Commander 的执行 Port 仅在具备 `APPLIED` 正式证据时返回 `CONFIRMED_SUCCESS`；明确 `REJECTED` 才可判 `CONFIRMED_FAILURE`，其余（包括 ACCEPTED、UNKNOWN 和传输歧义）按 UNKNOWN 处理并保留安全隔离。Generator 正式 `GetInputExecution` 返回请求级 PENDING/APPLIED/UNKNOWN 证据，Gateway `GetSimulationExecutionResult` 调用该查询；Commander 在命令有效期限内查询 `PENDING` 直到 `APPLIED` 或超时，结果不明确则 UNKNOWN。
-
-
-
-Commander 是真实与仿真控制的唯一权威入口。协议 Client 的写事件只由 Gateway 转为 Commander `SubmitCommand`；不得直接由 Gateway 调用 Data Generator。Commander Application 执行同一授权、请求幂等、FIFO、请求结果裁决，再通过 `ControlExecutionPort` 分派：
-
-<p class="table-caption">表 5-2 真实与仿真控制的统一执行端口：热重载与设备执行竞争</p>
-
-| 目标 | Outbound Adapter | 执行边界 |
-|---|---|---|
-| 真实工业设备 | Core ProtocolPort 驱动装配 | 经既有 ADS/Modbus/IEC104 Client 写入现场 |
-| 仿真设备 | GatewaySimulationExecutionAdapter | 经 Gateway 专用仿真执行 RPC 更新 Data Generator 可写模型输入 |
-
-Gateway 两个仿真执行 RPC 已写入正式 Proto，Commander 通过受认证的 Adapter 提交并查询结果；`APPLIED` 必须源于 Generator 同一请求的实际物理计算步完成证据，`ACCEPTED` 不构成成功。不得以 Gateway 测量注入 `UpdateVariables` 或 Commander→Generator 直连替代。该链路需要真实三进程验收。Adapter 实现留在 Infrastructure，由 Bootstrap 注入；Application 不导入具体 Adapter。
-
-**控制执行 Port 契约**：Application 通过 `ControlExecutionPort` 提交真实/仿真目标的设备、测点、Scalar 值、原 request_id、期望修订与截止时间，接收明确拒绝、已受理、已生效证据或 UNKNOWN；不允许把协议/gRPC 发送成功当作执行完成。真实目标 Adapter 复用 Core `ProtocolPort`，仿真目标 Adapter 调用 Gateway 正式 `ExecuteSimulationCommand/GetSimulationExecutionResult`。Adapter 在 Infrastructure；Commander 保留统一持久请求幂等、结果查询及审计；任何结果状态提升都必须有下游真实证据，不保留旧目标直连逻辑。
+同一 Core 协议客户端写入真实 PLC 或 G2。G2 的短期许可只限定下一次工业写的身份与截止，授权不触发设备动作。管理通道失败不得尝试旁路。
 
 ## 5.4 运行时组件与源码责任映射
 
@@ -2390,7 +2377,7 @@ Commander 依冻结 Common v1_9 实现九项公共 RPC；所有返回值来自�
 | 需求 | 目标正式接口 | 业务责任 |
 |---|---|---|
 | UR-02 单点 | `SubmitCommand` | request_id 客户端生成；可恢复幂等受理；Commander 分配 command_id |
-| UR-03 批量 | `SubmitCommands` | 整批校验和持久受理、全部 command_id 一一返回、同设备 FIFO |
+| UR-03 批量 | `SubmitCommands` | 整批校验和持久受理、全部 command_id 一一返回、同连接事务顺序 |
 | UR-04 单命令查询 | `GetCommandResult` | command_id 查询，逐项结果及 io_settled |
 | UR-04 请求查询 | `GetRequestResult` | request_id 查询单点或批次全部结果，支持提交响应丢失场景 |
 | 公共配置/状态 | CommonService 九项 RPC | GetConfig/ReloadConfig/Watch 由 Common v1_9 定义，不建立独立配置控制服务 |
@@ -2437,7 +2424,7 @@ sequenceDiagram
 
 ### 7.5.2 批次执行
 
-`SubmitCommands` 输入必须是非空有序控制项列表，最大条数由服务可配置限额约束。整批校验权限、期限、点位、类型、修订及容量；任何一项不合法则整批拒绝、没有可执行命令。受理后按索引返回全部稳定 command_id；同设备 FIFO、跨设备并行。只有同一个已受理批次中同一设备符合 Core Driver 原生 `WRITE_MANY` 能力时才调用 `write_many`；其他情况顺序 `write_one`，绝不跨用户批次合并。Core ADS 原生批写不保证多个点的物理事务原子性，逐项区分确认成功、确认失败、UNKNOWN 与未发送。
+`SubmitCommands` 输入必须是非空有序控制项列表，最大条数由服务可配置限额约束。整批校验权限、期限、点位、类型、修订及容量；任何一项不合法则整批拒绝、没有可执行命令。受理后按索引返回全部稳定 command_id；同连接事务顺序、跨设备并行。只有同一个已受理批次中同一设备符合 Core Driver 原生 `WRITE_MANY` 能力时才调用 `write_many`；其他情况顺序 `write_one`，绝不跨用户批次合并。Core ADS 原生批写不保证多个点的物理事务原子性，逐项区分确认成功、确认失败、UNKNOWN 与未发送。
 
 ### 7.5.3 查询与恢复
 
@@ -2925,11 +2912,11 @@ CLI 通过 `RestoreDatabase` 安全替换完整运行 SQLite 后，另行调用 
 
 ## 附录 AR112 控制链路追溯与安全边界
 
-T19～T25 按原请求、设备命令、终态和反馈追溯。仿真命令在接纳事务内预置独立随机执行标识，随版本化命令身份持久化。G2 返回的原请求、执行身份必须匹配，首次、轮询、迟到结算及跨重启查询规则一致。缺失、冲突、旧记录无法证明时保留 UNKNOWN 与隔离，不重发，不改原终态。拒绝与实际执行分开取证。
+T19～T25 按命令、协议写事务和反馈追溯。G2 一次性许可绑定命令身份，禁止用模型查询补写协议终态。
 
 ## 附录 AR122 持久化、控制追溯与恢复约束
 
-同值续期、撤控、过期和失权均不得绕过控制授权。核对提交前拒绝没有物理执行，提交后未知保留原命令身份和隔离，跨重启只查原卷原代执行结果。换卷、代次不符或执行身份错配时拒绝结算，禁止重发。
+同值续期、撤控、过期和失权均不得绕过控制授权。核对提交前拒绝没有物理执行，提交后未知保留原命令身份和隔离，跨重启只读核查原卷原代协议证据。换卷、代次不符或执行身份错配时拒绝结算，禁止重发。
 
 ## 附录 AR132 双场联验与可靠交付
 

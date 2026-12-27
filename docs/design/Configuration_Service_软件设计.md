@@ -667,6 +667,8 @@ flowchart TD
 
 ## 2.1 系统上下文图
 
+**控制与恢复约束。** 反馈观察默认 500 ms，在 Commander 启动时读取 WIND_HUB_COMMANDER_FEEDBACK_TIMEOUT_MS，非法值拒绝启动。点表新鲜度和操作授权独立校验。可写目标要求物理地址唯一。监视开关由有效的独立反馈绑定决定。
+
 ```mermaid
 %%{init: {"flowchart": {"useMaxWidth": true}}}%%
 flowchart TD

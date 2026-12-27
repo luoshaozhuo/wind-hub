@@ -606,7 +606,7 @@ I --> J
 **公共接口：** Common.GetServiceInfo 只返回 service_id、process_role、software_version、contract_version、started_at、runtime_instance_id。Common.GetServiceStatus 返回实际 runtime_state、health、已启用 Task 的 dependencies、observed_at、**当前已生效**的 config_hash/config_loaded_at 和最近 Reload 结果。Docker Running、配置 enabled、业务 READY 和实际控制/投递成功是不同状态。
 
 
-**R04-01 目标接口全集。** CommonService 九项：GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose、GetConfig、ReloadConfig，以及 Server Streaming `Watch`；IndustrialGatewayService 十项。目标合计十九项 RPC，其中十八项 Unary、一项 Server Streaming。实现与生成 Stub 必须通过正式 Descriptor、服务注册和真实调用验收，不得仅凭设计文本宣称运行通过。
+**R04-01 目标接口全集。** CommonService 九项：GetServiceInfo、GetServiceStatus、GetCapabilities、GetMetrics、GetEvents、Diagnose、GetConfig、ReloadConfig，以及 Server Streaming `Watch`；IndustrialGatewayService 九项。目标合计十八项 RPC，其中十七项 Unary、一项 Server Streaming。实现与生成 Stub 必须通过正式 Descriptor、服务注册和真实调用验收，不得仅凭设计文本宣称运行通过。
 
 **R04-02 出站契约。** Commander 控制提交/查询使用 `SubmitCommand`、`GetCommandResult`、`GetRequestResult`；辅助映射校验可使用 `ListDevices`、`GetDevice`、`ListPoints`。这些方法属于出站客户端，不属于 Gateway Server。
 
@@ -620,7 +620,7 @@ I --> J
 
 | 约束类别 | 可验证要求 |
 |---|---|
-| 接口 | 冻结目标为 CommonService 九项和 IndustrialGatewayService 十项；十八项 Unary、一项 Watch Server Streaming。当前 6+10+1 是代码迁移前现状，不是目标数量；所有实际启用的副作用接口必须实施身份认证、授权、点表身份及租约校验。 |
+| 接口 | 冻结目标为 CommonService 九项和 IndustrialGatewayService 九项；十八项 Unary、一项 Watch Server Streaming。当前 6+10+1 是代码迁移前现状，不是目标数量；所有实际启用的副作用接口必须实施身份认证、授权、点表身份及租约校验。 |
 | 容量与错误 | 请求体最大值建议 2 MiB，单服务活跃 RPC 建议默认 64，默认期限 5000 ms；超限明确拒绝，不以截断数据伪报成功。 |
 | 资源安全 | 客户端断连不能回滚已持久化事实；停止 RPC 不等于未完成 I/O 安全结束。 |
 
@@ -792,7 +792,7 @@ flowchart TD
 | GW-FR-01 | 按 Configuration 正式 DTO 管理网关唯一变量身份和有效更新、类型校验、逐项结果；合法 gRPC 测量注入绝不调用 Commander | UR-01 |
 | GW-FR-02 | 按 `task_gateway` 对应的唯一 Device 管理真实工业 Server，每设备独立监听、健康及显式 STOP 门禁；Server 与 Core 客户端职责分离 | UR-02 |
 | GW-FR-03 | 只从真实工业 Server 请求级写事件捕获控制，冻结映射快照，每目标 FIFO 有界向 Commander 一次提交，保真 UNKNOWN | UR-03 |
-| GW-FR-04 | 按 Common v1_9 实现九项公共 RPC，按本模块正式契约提供十项专属 RPC；诊断、指标与 Watch 真实且有界 | UR-04 |
+| GW-FR-04 | 按 Common v1_9 实现九项公共 RPC，按本模块正式契约提供九项专属 RPC；诊断、指标与 Watch 真实且有界 | UR-04 |
 | GW-FR-05 | 冷启动及显式 Reload 从 Configuration 同事务取得类型化 DTO 和唯一全局 `config_hash`；全量安全校验后一次切换有效快照 | UR-05 |
 | GW-FR-06 | 服务启动、停止、重启及依赖/资源故障恢复按实际状态有界执行，未关闭原生 Server/回调不伪报 CLOSED | UR-06 |
 
@@ -867,6 +867,8 @@ G2 将原命令的绝对截止随 UpdateVariables 的 x-windhub-expires-ns 元�
 独立客户端通过三协议核对路由、写回调、断连和去重。ADS 软件互操作须实测符号、批量读写和通知注册与取消。运行、协议就绪及业务可用分别记录。设备控制映射只对已验证的能力开放，硬件资格单列。
 
 ## 2.1 系统上下文图
+
+**控制与恢复约束。** G1 接收上游写入并向 Commander 提交。G2 作为模拟 PLC，先由受认证的 PrepareProtocolWrite 登记一次性授权，绑定设备、地址映射、原值、命令身份、配置代次和截止。登记不执行，不构成写应答。仅匹配的工业帧可触发模拟输入，拒绝越期、重复或跨代消费，禁止回送 Commander。DG 受理后返回协议写应答，模型执行只用于独立取证。真实 PLC 不要求此管理接口。
 
 G1 经 ClaimTargets 与 UpdateVariables 接收 Sink 测量，向 DCEMS 提供 Modbus。协议停机先拒绝接入，再回收存量会话、订阅和读写任务，最后等待监听器释放；残帧不得依赖对端主动断开。
 
@@ -1751,7 +1753,7 @@ G1 与 G2 为独立工业网络、进程、Task/设备身份和配置闭包；Ga
 
 
 
-Gateway 实现 CommonService 九项 RPC 和 IndustrialGatewayService 十项 RPC。工业写入的协议响应、Commander 命令受理和设备实际执行分别记录，不能相互替代。
+Gateway 实现 CommonService 九项 RPC 和 IndustrialGatewayService 九项 RPC。工业写入的协议响应、Commander 命令受理和设备实际执行分别记录，不能相互替代。
 
 ## 7.1 接口分类与责任
 
@@ -1852,9 +1854,8 @@ message UpdateVariablesResponse {
 }
 
 
-// Commander-only execution path for simulation control.
-// It never replaces Gateway UpdateVariables, which only updates Gateway-owned values.
-message SimulationCommandRequest {
+// One authorization, no device write.
+message ProtocolWritePermit {
   string gateway_id = 1;
   string device_id = 2;
   string point_id = 3;
@@ -1863,19 +1864,7 @@ message SimulationCommandRequest {
   string expected_revision = 6;
   google.protobuf.Timestamp expires_at = 7;
 }
-message SimulationCommandResponse {
-  string request_id = 1;
-  bool accepted = 2;
-  string execution_id = 3;
-  string state = 4;
-  string error_code = 5;
-  string message = 6;
-  uint64 effective_step = 7;
-}
-message SimulationExecutionQuery {
-  string gateway_id = 1;
-  string request_id = 2;
-}
+message PermitResponse { string request_id = 1; bool accepted = 2; }
 
 service IndustrialGatewayService {
   rpc ListGateways(ListGatewaysRequest) returns (ListGatewaysResponse);
@@ -1886,8 +1875,7 @@ service IndustrialGatewayService {
   rpc ReadVariables(ReadVariablesRequest) returns (ReadVariablesResponse);
   rpc UpdateVariables(UpdateVariablesRequest) returns (UpdateVariablesResponse);
   rpc ClaimTargets(ClaimTargetsRequest) returns (ClaimTargetsResponse);
-  rpc ExecuteSimulationCommand(SimulationCommandRequest) returns (SimulationCommandResponse);
-  rpc GetSimulationExecutionResult(SimulationExecutionQuery) returns (SimulationCommandResponse);
+  rpc PrepareProtocolWrite(ProtocolWritePermit) returns (PermitResponse);
 }
 ```
 
@@ -1904,8 +1892,7 @@ service IndustrialGatewayService {
 | ReadVariables | `ReadVariablesRequest` → `ReadVariablesResponse` | 当前值，Sample.value 可缺失；非 PLC 现场读 |
 | UpdateVariables | `UpdateVariablesRequest` → `UpdateVariablesResponse` | `gateway_id` + `values[]` + `lease_token`；租约预检后逐项返回结果，非法租约整批拒绝 |
 | **ClaimTargets** | `ClaimTargetsRequest` → `ClaimTargetsResponse` | `ACQUIRE`/`RENEW`/`RELEASE`，Gateway 作用域原子申领、多目标隔离、过期失效及防止旧令牌写入 |
-| ExecuteSimulationCommand | `SimulationCommandRequest` → `SimulationCommandResponse` | 经受控令牌和身份校验，稳定 request_id 的模型控制执行 |
-| GetSimulationExecutionResult | `SimulationExecutionQuery` → `SimulationCommandResponse` | 查询同一子命令是否 APPLIED，UNKNOWN 不冒充成功 |
+| PrepareProtocolWrite | ProtocolWritePermit | PermitResponse | 仅登记一次许可 |
 
 正式更新消息：`VariableUpdate { variable_id, value: ScalarValue }`，不包含 `quality`、`sample_timestamp`、`expected_revision`；更新请求增加 `lease_token`；响应 `results[]` 不包含全局 `revision` 或 `gateway_id`。重复变量 ID 整批拒绝；合法租约覆盖时逐项更新，无权限/失效令牌不允许产生写入。
 
@@ -1931,8 +1918,7 @@ service IndustrialGatewayService {
 | `ReadVariables` | `ReadVariablesRequest` | `ReadVariablesResponse` |
 | `UpdateVariables` | `UpdateVariablesRequest` | `UpdateVariablesResponse` |
 | `ClaimTargets` | `ClaimTargetsRequest` | `ClaimTargetsResponse` |
-| `ExecuteSimulationCommand` | `SimulationCommandRequest` | `SimulationCommandResponse` |
-| `GetSimulationExecutionResult` | `SimulationExecutionQuery` | `SimulationCommandResponse` |
+| PrepareProtocolWrite | ProtocolWritePermit | PermitResponse | 仅登记一次许可 |
 
 <p class="table-caption">表 7-4 专用消息全量字段编号与 Wire 类型（与本章 Protobuf 代码一致）</p>
 
@@ -1953,9 +1939,8 @@ service IndustrialGatewayService {
 | `ClaimTargetsResponse` | `1: bool accepted`；`2: string lease_token`；`3: string error_code`；`4: string message` |
 | `VariableUpdateResult` | `1: string variable_id`；`2: bool success`；`3: string error_code`；`4: string message` |
 | `UpdateVariablesResponse` | `1: repeated VariableUpdateResult results` |
-| `SimulationCommandRequest` | `1: string gateway_id`；`2: string device_id`；`3: string point_id`；`4: windhub.common.ScalarValue value`；`5: string request_id`；`6: string expected_revision`；`7: google.protobuf.Timestamp expires_at` |
-| `SimulationCommandResponse` | `1: string request_id`；`2: bool accepted`；`3: string execution_id`；`4: string state`；`5: string error_code`；`6: string message`；`7: uint64 effective_step` |
-| `SimulationExecutionQuery` | `1: string gateway_id`；`2: string request_id` |
+| `ProtocolWritePermit` | `1: string gateway_id`；`2: string device_id`；`3: string point_id`；`4: windhub.common.ScalarValue value`；`5: string request_id`；`6: string expected_revision`；`7: google.protobuf.Timestamp expires_at` |
+| `PermitResponse` | `1: string request_id`、`2: bool accepted` |
 
 <p class="table-caption">表 7-5 专用 RPC 消息字段与枚举完整基线（枚举、数值映射）</p>
 
@@ -2022,22 +2007,13 @@ service IndustrialGatewayService {
 | `VariableUpdateResult.error_code` (3) | `string` | — | 明确可观察的业务错误码，不能作为成功的替代信号 | 返回必须来自真实状态；不可把默认值当已执行 |
 | `VariableUpdateResult.message` (4) | `string` | — | 诊断文本不得泄漏凭据、Token 和私有路径 | 返回必须来自真实状态；不可把默认值当已执行 |
 | `UpdateVariablesResponse.results` (1) | `repeated VariableUpdateResult` | — | 逐项关联原请求，合法租约下允许部分项失败；非法租约或重复点整批拒绝；零元素仅在此消息业务允许空列表时合法 | 令牌/身份/重复目标非法时整批拒绝、不更新 Store；合法租约后的单项失败逐项报告 |
-| `SimulationCommandRequest.gateway_id` (1) | `string` | — | 非空，属于当前运行实例和授权可见的网关 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
-| `SimulationCommandRequest.device_id` (2) | `string` | — | 必须引用已绑定且经 Commander 授权的真实设备 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
-| `SimulationCommandRequest.point_id` (3) | `string` | — | 必须属于对应设备可写控制映射，测量点不得转发控制 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
-| `SimulationCommandRequest.value` (4) | `windhub.common.ScalarValue` | — | 必须设置有效 ScalarValue 分支，并匹配 Commander 点类型、单位和约束 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
-| `SimulationCommandRequest.request_id` (5) | `string` | — | 与一次真实工业写事件稳定绑定，重查不得生成新标识 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
-| `SimulationCommandRequest.expected_revision` (6) | `string` | — | 业务控制对象 CAS 修订，不等于配置 Hash | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
-| `SimulationCommandRequest.expires_at` (7) | `google.protobuf.Timestamp` | UTC | 绝对 UTC 过期时间；过期/缺失拒绝 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
-| `SimulationCommandResponse.request_id` (1) | `string` | — | 与一次真实工业写事件稳定绑定，重查不得生成新标识 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
-| `SimulationCommandResponse.accepted` (2) | `bool` | — | 仅表示本层受理，不代表现场设备执行或模型步 APPLIED；proto3 未显式 optional 时不支持 presence 判断 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
-| `SimulationCommandResponse.execution_id` (3) | `string` | — | 仅真实接受并分配执行身份时返回，不能伪造 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
-| `SimulationCommandResponse.state` (4) | `string` | — | 与执行证据关联，不允许以 accepted 或网络返回判定 APPLIED | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
-| `SimulationCommandResponse.error_code` (5) | `string` | — | 明确可观察的业务错误码，不能作为成功的替代信号 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
-| `SimulationCommandResponse.message` (6) | `string` | — | 诊断文本不得泄漏凭据、Token 和私有路径 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
-| `SimulationCommandResponse.effective_step` (7) | `uint64` | 模型步 | 仅 DG 模型确实生效的步号；默认零不得宣称完成 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
-| `SimulationExecutionQuery.gateway_id` (1) | `string` | — | 非空，属于当前运行实例和授权可见的网关 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
-| `SimulationExecutionQuery.request_id` (2) | `string` | — | 与一次真实工业写事件稳定绑定，重查不得生成新标识 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
+| `ProtocolWritePermit.gateway_id` (1) | `string` | — | 非空，属于当前运行实例和授权可见的网关 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
+| `ProtocolWritePermit.device_id` (2) | `string` | — | 必须引用已绑定且经 Commander 授权的真实设备 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
+| `ProtocolWritePermit.point_id` (3) | `string` | — | 必须属于对应设备可写控制映射，测量点不得转发控制 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
+| `ProtocolWritePermit.value` (4) | `windhub.common.ScalarValue` | — | 必须设置有效 ScalarValue 分支，并匹配 Commander 点类型、单位和约束 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
+| `ProtocolWritePermit.request_id` (5) | `string` | — | 与一次真实工业写事件稳定绑定，重查不得生成新标识 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
+| `ProtocolWritePermit.expected_revision` (6) | `string` | — | 业务控制对象 CAS 修订，不等于配置 Hash | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
+| `ProtocolWritePermit.expires_at` (7) | `google.protobuf.Timestamp` | UTC | 绝对 UTC 过期时间；过期/缺失拒绝 | 拒绝与 UNKNOWN 必须保持真实执行状态；不得盲重发或伪造 APPLIED |
 
 ## 7.3 公共接口实现和错误映射
 
@@ -2120,7 +2096,7 @@ Gateway 在 `capture()` 将事件放入全局有界队列后，以该队列的**
 
 ## 7.7 冻结基础契约核对（规范性）
 
-本设计第 7.2 节定义的十项专用 RPC 与正式 Common 九项公共 RPC 共同构成目标接口；后续实现必须以正式契约对照生成 Stub、服务端注册、所有调用方和独立测试，不得因源码已有范围而缩减接口设计。ClaimTargets 字段为 gateway_id、owner_id、variable_ids、action、lease_token、lease_ms；UpdateVariables 字段为 gateway_id、values、lease_token，结果逐变量表示 success/error_code/message。不得自行添加质量、时间戳或批序号字段。
+本设计第 7.2 节定义的九项专用 RPC 与正式 Common 九项公共 RPC 共同构成目标接口；后续实现必须以正式契约对照生成 Stub、服务端注册、所有调用方和独立测试，不得因源码已有范围而缩减接口设计。ClaimTargets 字段为 gateway_id、owner_id、variable_ids、action、lease_token、lease_ms；UpdateVariables 字段为 gateway_id、values、lease_token，结果逐变量表示 success/error_code/message。不得自行添加质量、时间戳或批序号字段。
 
 **数据注入路径**：Data Generator 获取完整目标集合的有效租约后使用 UpdateVariables 更新 Gateway 内部变量；租约预检失败整批零修改，之后值校验允许逐点部分成功。不同 Gateway 无跨服务事务，UpdateVariables 绝不触发 Commander。
 
@@ -2144,7 +2120,7 @@ Gateway 提供 ReadVariables/UpdateVariables、ClaimTargets 等受控变量接�
 | `UpdateVariables.gateway_id` / `values[]` | string / repeated typed values | 当前网关、合法变量与点表映射 | 重复变量整批拒绝；其他项按正式逐项部分成功语义反馈 |
 | `UpdateVariables.lease_token` | string | 当前 Owner/变量空间的有效令牌 | 无效时不得更新，租约非跨变量事务 |
 | `ClaimTargets.owner_id` / `lease_ms` | string / uint32 ms | 受权限约束的控制目标与时效 | 过期、冲突拒绝 |
-| `ExecuteSimulationCommand.request_id` | string | 关联 Commander 和 DG 真实执行请求 | accepted 不表示物理反馈达标 |
+| `PrepareProtocolWrite.request_id` | string | 关联 Commander 和 DG 真实执行请求 | accepted 不表示物理反馈达标 |
 | 工业协议写事件 | 地址、值、来源及映射修订 | IEC104 Select 不等于 Execute，Modbus 多点逐点捕获 | 协议 ACK ≠ Commander APPLIED，UNKNOWN 不自动重发 |
 
 其余正式 Proto 字段号和数据类型见 §7.2.2；公共 RPC 仅遵守冻结 Common v1_9 的唯一字段规范。
@@ -2177,7 +2153,7 @@ Gateway 管理的当前字段存储是协议适配器的统一数据来源；gRP
 
 **关键协议/部署约束：**
 
-DCEMS 控制写入 ACK 不代表 Data Generator 物理执行完成，必须通过 Commander 与正式执行任务获取 APPLIED/UNKNOWN 证据。Gateway2 的源协议 Task 绑定 device_field 工业 IP，Gateway1 的 DCEMS 输出/控制 Task 绑定 plant_control 工业 IP；两者均另有管理 Bridge IP。每个 Task 只能绑定与其角色对应的工业接口，不能把管理 Bridge 的监听地址当作外部设备端点。
+G1 上游 ACK 只说明接收。Commander 以工业写应答及独立采集分别裁决，模型真实执行只用于独立测试。
 
 
 ## 8.4 数据模型与生效约束
@@ -2572,8 +2548,8 @@ Configuration 的完整 SQLite 运行库经 `RestoreDatabase` 替换后，只有
 | 用例及关联需求 | **GW-UC-04：诊断、监视与指标**；UR-04 |
 | 测试范围与环境 | **模块独立验收**：按 §10.1 使用真实当前模块及其适用 Adapter；上下游业务模块允许冻结契约替身，覆盖本 TC 全部正常/异常/恢复。**真实联合扩展**（不计入模块验收 PASS）：真实 Gateway 进程、Configuration、独立工业协议 Server/Client、Commander；按实际用例确定真实模块或跨模块边界
 | 前置条件 | 合法的 Service/Farm/Task/Device/PointTable 关联，记录活动 `config_hash`、运行实例与协议能力、权限及必要设备状态 |
-| 工况与输入 | 九项 Common RPC、十项专用 RPC；Watch 首帧、状态变化、权限与错误 Filter、慢消费 Gap；空指标、诊断超时、诊断不写现场；全部相关原始 UR 异常按 §1、§2 的触发与恢复条件逐项覆盖，不能只验证正常分支 |
-| 执行步骤 | 1）在真实 Gateway 服务上逐项调用九项 Common 及十项专属 RPC，分别核对读、状态与真实注册 Descriptor；2）通过 GetConfig/GetServiceStatus/Watch 验证活动全局 Hash、可信首帧、状态变化、sequence 与 Gap；3）以已知样本/连接事件计算 Metrics 时间窗的分母、P95/P99，并验证无数据不伪造 0；4）对注入链、Protocol Server、Commander 出站链执行分阶段 Diagnose，核对 timeout、UNKNOWN 和真实证据；5）制造无权、非法请求、错误 Topic、慢 Watch 及取消并核对有界回收与绝不触发工业设备写操作。 |
+| 工况与输入 | 九项 Common RPC、九项专用 RPC；Watch 首帧、状态变化、权限与错误 Filter、慢消费 Gap；空指标、诊断超时、诊断不写现场；全部相关原始 UR 异常按 §1、§2 的触发与恢复条件逐项覆盖，不能只验证正常分支 |
+| 执行步骤 | 1）在真实 Gateway 服务上逐项调用九项 Common 及九项专属 RPC，分别核对读、状态与真实注册 Descriptor；2）通过 GetConfig/GetServiceStatus/Watch 验证活动全局 Hash、可信首帧、状态变化、sequence 与 Gap；3）以已知样本/连接事件计算 Metrics 时间窗的分母、P95/P99，并验证无数据不伪造 0；4）对注入链、Protocol Server、Commander 出站链执行分阶段 Diagnose，核对 timeout、UNKNOWN 和真实证据；5）制造无权、非法请求、错误 Topic、慢 Watch 及取消并核对有界回收与绝不触发工业设备写操作。 |
 | 执行与观测 | 以真实 gRPC Client 调用全部公共/专用方法并建立 Watch；分别断开 NATS、工业协议 Client、Commander 与 Configuration，对照真实状态/日志/指标 |
 | 验收判据 | Watch 的强类型 status、每条流内 sequence 从 1 严格递增（含 Gap）、runtime_instance_id 与 GetServiceInfo 一致，取消及资源回收符合 Common；无证据指标不报零、Diagnose 不写现场；权限、超时及异常恢复有实际证据 |
 | 证据与结果 | 请求/响应与 WatchFrame、真实协议收发、业务日志/外部真值、全局 Hash、环境与源码 SHA、故障注入时标；**NOT_RUN** |
@@ -2606,7 +2582,7 @@ Configuration 的完整 SQLite 运行库经 `RestoreDatabase` 替换后，只有
 | FR-01、PR-01、RR-01、SR-01、CR-03 | GW-SC-001/002 | TC-01 | 真实客户端读值、租约原子申领、无 gRPC 注入触发控制 |
 | FR-02、PR-03、RR-02/05、SR-03、CR-01 | GW-SC-002/008 | TC-01/03 | 一设备一 Server、STOP 门禁、监听/回调安全回收 |
 | FR-03、PR-02、RR-03、SR-02/04 | GW-SC-003 | TC-02 | 请求级写回调、FIFO、UNKNOWN、Commander 真实结果 |
-| FR-04、SR-01、CR-02 | GW-SC-004/006/007 | TC-04 | 九项 Common/十项专属 RPC、Watch、Metrics、Diagnose |
+| FR-04、SR-01、CR-02 | GW-SC-004/006/007 | TC-04 | 九项 Common/九项专属 RPC、Watch、Metrics、Diagnose |
 | FR-05、RR-04、CR-03 | GW-SC-005 | TC-03 | DTO/Hash 同事务、Reload 四态、旧快照和 Lease 生效安全 |
 | FR-06、RR-05、CR-01 | GW-SC-008 | TC-03 | 启停/异常恢复真实资源终结与有界重试 |
 
@@ -2680,7 +2656,6 @@ Gateway 需要通过真实独立进程、真实 gRPC 与工业协议端点验证
 
 上述测试文件路径为**设计候选与正式业务场景映射**，实际 nodeid、所在路径、Marker 注册及执行状态必须按当前测试源码 `pytest --collect-only` 独立核实。模块测试按用例 UC 和协议能力收集，性能与可靠性不按单独阶段树分类。
 
-目标入站 Proto 为 CommonService 九项和 IndustrialGatewayService 十项，合计 **十九项 RPC（十八项 Unary、一项 Watch Server Streaming）**；正式 Proto 与生成 Stub 的一致性必须由独立验收核查。验收包含 UpdateVariables、ClaimTargets、ExecuteSimulationCommand、GetSimulationExecutionResult 的真实身份、授权、租约与执行结果；无令牌写入、旧 Fencing 和未收敛 I/O 必须拒绝或明确 UNKNOWN，不凭协议 ACK 声称完成。
 
 ### 10.6.3 System 场景追溯矩阵
 

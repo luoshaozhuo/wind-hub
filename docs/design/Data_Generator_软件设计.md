@@ -882,6 +882,8 @@ flowchart TD
 
 ## 2.1 系统上下文图
 
+**控制与恢复约束。** G2 获得经批准的工业写帧后提交模型输入。DG 只对模拟环境提供模型与执行记录。请求身份、截止、代次、安装步及过期证据用于独立审计，Commander 不查询这些证据。
+
 模拟风机经授权接口切换远控与控制模式，分别核验目标遥测及实际物理响应。离线时长不能替代实时时长。
 
 Level 0 DFD 只包含本服务 P0、外部实体 E1～E5 和跨边界数据流 F01～F10，箭头不表示时序。Data Generator 不负责工业协议 Server、Configuration SQLite 持久化和 Commander 决策。
@@ -1238,13 +1240,11 @@ sequenceDiagram
     participant DG as Data Generator
     DC->>G1: 控制地址的工业协议写请求
     G1->>CMD: 受控写事件
-    CMD->>G2: ExecuteSimulationCommand
+    CMD->>G2: 一次授权后进行工业协议写入
     G2->>DG: UpdateVariables(request_id, values)
     DG-->>G2: ACCEPTED (模型未必生效)
     DG->>DG: 后续模型步提交
-    G2->>DG: GetInputExecution(request_id)
-    DG-->>G2: PENDING / APPLIED / UNKNOWN
-    G2-->>CMD: 实际模型执行证据
+    G2-->>CMD: 工业协议写应答
 ```
 
 <p class="figure-caption">图 2-10 控制写入与实际模型执行证据分离</p>
@@ -2172,7 +2172,7 @@ Common 的 `ScalarValue`、`Sample.value` 和 `PointMetadata.minimum/maximum` �
 
 ### 7.4.1 Gateway G2 测量注入与租约
 
-正式 Gateway 专用设计定义的 `IndustrialGatewayService` 提供十项 Unary RPC。Data Generator 作为 Gateway 客户端，使用只读目录查询、`ClaimTargets` 租约管理和携带租约令牌的 `UpdateVariables`。Gateway 对 Commander 提供的 `ExecuteSimulationCommand`、`GetSimulationExecutionResult` 走独立控制路径。
+G2 获得经批准的工业写帧后提交模型输入。DG 只对模拟环境提供模型与执行记录。请求身份、截止、代次、安装步及过期证据用于独立审计，Commander 不查询这些证据。
 
 <p class="table-caption">表 7-7 Gateway RPC 与 Data Generator 职责</p>
 
@@ -2208,7 +2208,7 @@ Common 的 `ScalarValue`、`Sample.value` 和 `PointMetadata.minimum/maximum` �
 
 ### 7.4.3 Commander→G2→DG 控制输入与完成证据
 
-**仿真控制证据分层。** 真实控制路径为外部控制系统→G1→Commander→G2.ExecuteSimulationCommand→DataGeneratorService.UpdateVariables→模型时步提交→GetInputExecution/G2.GetSimulationExecutionResult→后续测量反馈。必须按不同观察层级判定结果：
+G2 获得经批准的工业写帧后提交模型输入。DG 只对模拟环境提供模型与执行记录。请求身份、截止、代次、安装步及过期证据用于独立审计，Commander 不查询这些证据。
 
 | 观察层级 | 可信证据 | 判定与禁止行为 |
 |---|---|---|
