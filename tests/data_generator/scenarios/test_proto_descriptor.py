@@ -1,6 +1,6 @@
 """设计 §13.2 / §9：25 个 Server RPC 逐方法 Descriptor 断言。
 
-DataGeneratorService 9 + CommonService 6 + IndustrialGatewayService 10，
+DataGeneratorService 9 + CommonService 6 + IndustrialGatewayService 9，
 全部 Unary；校验真实入参/出参消息类型、optional 字段、oneof 与枚举存在性。
 仅 Descriptor，不调用服务。Common 收敛后不含配置 Snapshot 接口。
 """
@@ -213,14 +213,10 @@ def test_industrial_gateway_service_has_ten_unary_methods() -> None:
         "ReadVariables": (gw.ReadVariablesRequest, gw.ReadVariablesResponse),
         "UpdateVariables": (gw.UpdateVariablesRequest, gw.UpdateVariablesResponse),
         "ClaimTargets": (gw.ClaimTargetsRequest, gw.ClaimTargetsResponse),
-        "ExecuteSimulationCommand": (gw.SimulationCommandRequest, gw.SimulationCommandResponse),
-        "GetSimulationExecutionResult": (
-            gw.SimulationExecutionQuery,
-            gw.SimulationCommandResponse,
-        ),
+        "PrepareProtocolWrite": (gw.ProtocolWritePermit, gw.PermitResponse),
     }
     assert {method.name for method in service.methods} == set(expected)
-    assert len(service.methods) == 10
+    assert len(service.methods) == 9
     for method in service.methods:
         request_type, response_type = expected[method.name]
         assert not method.client_streaming and not method.server_streaming

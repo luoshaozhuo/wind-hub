@@ -23,7 +23,7 @@ class SecurityCaller(StrictModel):
         allowed = {
             "read",
             "inject",
-            "simulation_execute",
+            "prepare_write",
             "lifecycle",
             "diagnose",
         }

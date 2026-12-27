@@ -16,7 +16,6 @@ from contracts import common_pb2_grpc as common_rpc
 from contracts import data_generator_pb2_grpc as dg_rpc
 from contracts import industrial_gateway_pb2 as gateway
 from contracts import industrial_gateway_pb2_grpc as rpc
-from contracts.execution_identity import expected_execution, new_command_id
 from industrial_gateway.application.runtime import GatewayApplicationRuntime
 from industrial_gateway.application.variable_leases import ClaimRequest, LeaseError
 from industrial_gateway.infrastructure.adapters.inbound.grpc.data_server import GatewayGrpcService
@@ -195,7 +194,7 @@ async def test_simulation_command_replay_and_execution_evidence(
     caller = SimpleNamespace(
         caller_id="commander",
         token_env="WIND_HUB_TEST_SIMULATION_CALLER",
-        permissions=("simulation_execute",),
+        permissions=("prepare_write",),
     )
     token = "commander-" + "c" * 40
     monkeypatch.setenv(caller.token_env, token)
@@ -208,7 +207,7 @@ async def test_simulation_command_replay_and_execution_evidence(
     view.settings.device_id = DEVICE_ID
     view.settings.control = SimpleNamespace(
         enabled=True,
-        mappings=(SimpleNamespace(target_point_id=POINT_ID),),
+        mappings=(SimpleNamespace(target_point_id=POINT_ID, variable_id="power"),),
         simulation=SimpleNamespace(endpoint=address, token_env=TOKEN_ENV, scenario_id=SCENARIO_ID),
     )
     config = SimpleNamespace(
@@ -227,7 +226,7 @@ async def test_simulation_command_replay_and_execution_evidence(
     rpc.add_IndustrialGatewayServiceServicer_to_server(GatewayGrpcService(runtime), server)
     endpoint = f"127.0.0.1:{server.add_insecure_port('127.0.0.1:0')}"
     options = {"metadata": (("authorization", f"Bearer {token}"),), "timeout": 5}
-    request = gateway.SimulationCommandRequest(
+    request = gateway.ProtocolWritePermit(
         gateway_id="g1",
         device_id=DEVICE_ID,
         point_id=POINT_ID,
@@ -235,7 +234,7 @@ async def test_simulation_command_replay_and_execution_evidence(
         expected_revision=config.revision,
         value=common.ScalarValue(double_value=1500.0),
     )
-    query = gateway.SimulationExecutionQuery(gateway_id="g1", request_id=request.request_id)
+    request.wire_value.CopyFrom(request.value)
     await upstream.start()
     try:
         await runtime.start()
@@ -243,45 +242,32 @@ async def test_simulation_command_replay_and_execution_evidence(
         await server.start()
         async with grpc.aio.insecure_channel(endpoint) as channel:
             client = rpc.IndustrialGatewayServiceStub(channel)
-            # 首次拒绝即使丢包，也能按原身份复核，不能为过期请求触发模型写入。
-            expired = gateway.SimulationCommandRequest()
-            expired.CopyFrom(request)
-            expired.request_id = new_command_id()
-            expired.expires_at.FromDatetime(datetime.now(UTC) - timedelta(seconds=1))
-            refused = await client.ExecuteSimulationCommand(expired, **options)
-            assert not refused.accepted and refused.state == "REJECTED"
-            assert refused.error_code == "EXPIRED"
-            assert refused.execution_id == expected_execution(expired.request_id, "g1")
-            lookup = gateway.SimulationExecutionQuery(
-                gateway_id="g1", request_id=expired.request_id
-            )
-            assert await client.GetSimulationExecutionResult(lookup, **options) == refused
-            assert await client.ExecuteSimulationCommand(expired, **options) == refused
-            assert not generator.update_calls and not generator.execution_calls
+            from pymodbus.client import AsyncModbusTcpClient
 
+            expired = gateway.ProtocolWritePermit()
+            expired.CopyFrom(request)
+            expired.expires_at.FromDatetime(datetime.now(UTC) - timedelta(seconds=1))
+            assert not (await client.PrepareProtocolWrite(expired, **options)).accepted
             request.expires_at.FromDatetime(datetime.now(UTC) + timedelta(seconds=15))
             generator.expected_expires_ns = request.expires_at.ToNanoseconds()
-            accepted = await client.ExecuteSimulationCommand(request, **options)
-            assert accepted.accepted and accepted.state == "ACCEPTED"
-            assert accepted.request_id == request.request_id and accepted.execution_id
-            assert accepted.effective_step == 12 and not generator.execution_calls
-            assert await client.ExecuteSimulationCommand(request, **options) == accepted
-            for state in ("PENDING", "APPLIED"):
-                generator.evidence_state = state
-                result = await client.GetSimulationExecutionResult(query, **options)
-                assert result.accepted and result.state == state
-                assert result.execution_id == accepted.execution_id
-                assert result.request_id == request.request_id and result.effective_step == 12
+            assert (await client.PrepareProtocolWrite(request, **options)).accepted
+            assert not (await client.PrepareProtocolWrite(request, **options)).accepted
+            assert not generator.update_calls
+            plc = AsyncModbusTcpClient("127.0.0.1", port=view.settings.listen_port, retries=0)
+            try:
+                assert await plc.connect()
+                assert not (await plc.write_register(0, 1500, device_id=7)).isError()
+                assert (await plc.write_register(0, 1500, device_id=7)).isError()
+            finally:
+                plc.close()
+            assert not (await client.PrepareProtocolWrite(request, **options)).accepted
             (update,) = generator.update_calls
             assert update.device_id == DEVICE_ID and update.generation_id == GENERATION_ID
             assert update.request_id == request.request_id
             (point,) = update.values
             assert point.point_id == POINT_ID and point.value == request.value
-            assert [(q.generation_id, q.request_id) for q in generator.execution_calls] == [
-                (GENERATION_ID, request.request_id),
-                (GENERATION_ID, request.request_id),
-            ]
-            assert not runtime.write_events
+            assert not generator.execution_calls
+            assert runtime.write_events
             forwarder.capture.assert_not_called()
     finally:
         await server.stop(0)

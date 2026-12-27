@@ -388,14 +388,9 @@ EXPECTED: dict[ModuleType, tuple[str, str, list[tuple[str, str, str]]]] = {
                 "windhub.gateway.ClaimTargetsResponse",
             ),
             (
-                "ExecuteSimulationCommand",
-                "windhub.gateway.SimulationCommandRequest",
-                "windhub.gateway.SimulationCommandResponse",
-            ),
-            (
-                "GetSimulationExecutionResult",
-                "windhub.gateway.SimulationExecutionQuery",
-                "windhub.gateway.SimulationCommandResponse",
+                "PrepareProtocolWrite",
+                "windhub.gateway.ProtocolWritePermit",
+                "windhub.gateway.PermitResponse",
             ),
         ],
     ),
@@ -476,9 +471,9 @@ def test_each_proto_declares_exactly_one_service_with_expected_package() -> None
         assert set(descriptor.services_by_name) == {service_name}
 
 
-def test_rpc_total_is_92() -> None:
-    assert sum(len(rpcs) for _, _, rpcs in EXPECTED.values()) == 92
-    assert len(_all_methods()) == 92
+def test_rpc_total_is_91() -> None:
+    assert sum(len(rpcs) for _, _, rpcs in EXPECTED.values()) == 91
+    assert len(_all_methods()) == 91
 
 
 def test_data_generator_rpc_count_is_nine() -> None:

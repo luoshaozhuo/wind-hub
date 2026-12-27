@@ -75,15 +75,10 @@ class IndustrialGatewayServiceStub:
                 request_serializer=contracts_dot_industrial__gateway__pb2.ClaimTargetsRequest.SerializeToString,
                 response_deserializer=contracts_dot_industrial__gateway__pb2.ClaimTargetsResponse.FromString,
                 _registered_method=True)
-        self.ExecuteSimulationCommand = channel.unary_unary(
-                '/windhub.gateway.IndustrialGatewayService/ExecuteSimulationCommand',
-                request_serializer=contracts_dot_industrial__gateway__pb2.SimulationCommandRequest.SerializeToString,
-                response_deserializer=contracts_dot_industrial__gateway__pb2.SimulationCommandResponse.FromString,
-                _registered_method=True)
-        self.GetSimulationExecutionResult = channel.unary_unary(
-                '/windhub.gateway.IndustrialGatewayService/GetSimulationExecutionResult',
-                request_serializer=contracts_dot_industrial__gateway__pb2.SimulationExecutionQuery.SerializeToString,
-                response_deserializer=contracts_dot_industrial__gateway__pb2.SimulationCommandResponse.FromString,
+        self.PrepareProtocolWrite = channel.unary_unary(
+                '/windhub.gateway.IndustrialGatewayService/PrepareProtocolWrite',
+                request_serializer=contracts_dot_industrial__gateway__pb2.ProtocolWritePermit.SerializeToString,
+                response_deserializer=contracts_dot_industrial__gateway__pb2.PermitResponse.FromString,
                 _registered_method=True)
 
 
@@ -138,13 +133,7 @@ class IndustrialGatewayServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def ExecuteSimulationCommand(self, request, context):
-        """Missing associated documentation comment in .proto file."""
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def GetSimulationExecutionResult(self, request, context):
+    def PrepareProtocolWrite(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -193,15 +182,10 @@ def add_IndustrialGatewayServiceServicer_to_server(servicer, server):
                     request_deserializer=contracts_dot_industrial__gateway__pb2.ClaimTargetsRequest.FromString,
                     response_serializer=contracts_dot_industrial__gateway__pb2.ClaimTargetsResponse.SerializeToString,
             ),
-            'ExecuteSimulationCommand': grpc.unary_unary_rpc_method_handler(
-                    servicer.ExecuteSimulationCommand,
-                    request_deserializer=contracts_dot_industrial__gateway__pb2.SimulationCommandRequest.FromString,
-                    response_serializer=contracts_dot_industrial__gateway__pb2.SimulationCommandResponse.SerializeToString,
-            ),
-            'GetSimulationExecutionResult': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetSimulationExecutionResult,
-                    request_deserializer=contracts_dot_industrial__gateway__pb2.SimulationExecutionQuery.FromString,
-                    response_serializer=contracts_dot_industrial__gateway__pb2.SimulationCommandResponse.SerializeToString,
+            'PrepareProtocolWrite': grpc.unary_unary_rpc_method_handler(
+                    servicer.PrepareProtocolWrite,
+                    request_deserializer=contracts_dot_industrial__gateway__pb2.ProtocolWritePermit.FromString,
+                    response_serializer=contracts_dot_industrial__gateway__pb2.PermitResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -431,7 +415,7 @@ class IndustrialGatewayService:
             _registered_method=True)
 
     @staticmethod
-    def ExecuteSimulationCommand(request,
+    def PrepareProtocolWrite(request,
             target,
             options=(),
             channel_credentials=None,
@@ -444,36 +428,9 @@ class IndustrialGatewayService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/windhub.gateway.IndustrialGatewayService/ExecuteSimulationCommand',
-            contracts_dot_industrial__gateway__pb2.SimulationCommandRequest.SerializeToString,
-            contracts_dot_industrial__gateway__pb2.SimulationCommandResponse.FromString,
-            options,
-            channel_credentials,
-            insecure,
-            call_credentials,
-            compression,
-            wait_for_ready,
-            timeout,
-            metadata,
-            _registered_method=True)
-
-    @staticmethod
-    def GetSimulationExecutionResult(request,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.unary_unary(
-            request,
-            target,
-            '/windhub.gateway.IndustrialGatewayService/GetSimulationExecutionResult',
-            contracts_dot_industrial__gateway__pb2.SimulationExecutionQuery.SerializeToString,
-            contracts_dot_industrial__gateway__pb2.SimulationCommandResponse.FromString,
+            '/windhub.gateway.IndustrialGatewayService/PrepareProtocolWrite',
+            contracts_dot_industrial__gateway__pb2.ProtocolWritePermit.SerializeToString,
+            contracts_dot_industrial__gateway__pb2.PermitResponse.FromString,
             options,
             channel_credentials,
             insecure,

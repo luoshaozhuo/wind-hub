@@ -7,7 +7,7 @@ import logging
 import os
 from datetime import UTC, datetime
 from pathlib import Path
-from time import perf_counter, time_ns
+from time import perf_counter
 from typing import Any
 from uuid import uuid4
 
@@ -18,13 +18,11 @@ from contracts import common_pb2 as common
 from contracts import industrial_gateway_pb2 as pb
 from contracts import industrial_gateway_pb2_grpc as rpc
 from contracts.scalar_codec import decode_scalar, encode_scalar
-from core.infrastructure.control_archive import timing_sink
 from industrial_gateway.application.ports.simulation import SimulationInputPort
 from industrial_gateway.application.runtime import GatewayInstance
 from industrial_gateway.application.simulation import (
     SimulationCommand,
     SimulationController,
-    SimulationOutcome,
 )
 from industrial_gateway.application.variable_leases import ClaimRequest, LeaseError
 from industrial_gateway.infrastructure.adapters.outbound.grpc.generator_client import (
@@ -112,7 +110,7 @@ def _page(keys: list[str], page_size: int, page_token: str) -> tuple[list[str], 
 
 
 class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
-    """The ten canonical Gateway RPCs, including authorized simulation commands."""
+    """网关管理和一次性协议写许可。"""
 
     def __init__(self, runtime: GatewayRuntime) -> None:
         self._runtime = runtime
@@ -128,6 +126,8 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
             else None,
         )
 
+        runtime.protocol_input = self._simulation.execute
+
     def _simulation_client(self, gateway_id: str) -> SimulationInputPort:
         instance = self._runtime.instances[gateway_id]
         target = instance.config.settings.control.simulation
@@ -137,18 +137,6 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
             endpoint=target.endpoint,
             token_env=target.token_env,
             scenario_id=target.scenario_id,
-        )
-
-    @staticmethod
-    def _simulation_response(outcome: SimulationOutcome) -> pb.SimulationCommandResponse:
-        return pb.SimulationCommandResponse(
-            request_id=outcome.request_id,
-            accepted=outcome.accepted,
-            execution_id=outcome.execution_id,
-            state=outcome.state,
-            error_code=outcome.error_code,
-            message=outcome.message,
-            effective_step=outcome.effective_step,
         )
 
     async def _instance(
@@ -476,28 +464,20 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
         observations.latency(request.gateway_id, (perf_counter() - start) * 1000)
         return pb.UpdateVariablesResponse(results=results)
 
-    async def ExecuteSimulationCommand(
-        self,
-        request: pb.SimulationCommandRequest,
-        context: grpc.aio.ServicerContext[Any, Any],
-    ) -> pb.SimulationCommandResponse:
-        """Allow only Commander to request a model-input change."""
-        received_ns = time_ns()
-        await _authorize(context, self._runtime, "simulation_execute")
+    async def PrepareProtocolWrite(  # noqa: N802
+        self, request: pb.ProtocolWritePermit, context: grpc.aio.ServicerContext[Any, Any]
+    ) -> pb.PermitResponse:
+        """只登记一次性许可；模型输入必须由协议监听器触发。"""
+        await _authorize(context, self._runtime, "prepare_write")
         instance = await self._instance(request.gateway_id, context)
-        control = instance.config.settings.control
         if (
             not request.request_id.strip()
-            or not request.device_id.strip()
-            or not request.point_id.strip()
-            or request.device_id != instance.config.settings.device_id
-            or not request.HasField("value")
-            or request.value.WhichOneof("kind") is None
             or not request.HasField("expires_at")
+            or not request.value.WhichOneof("kind")
+            or not request.wire_value.WhichOneof("kind")
+            or request.device_id != instance.config.settings.device_id
         ):
-            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid simulation command")
-            raise RuntimeError("abort unexpectedly returned") from None
-        expires_at = request.expires_at.ToDatetime(tzinfo=UTC)
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "invalid permit")
         command = SimulationCommand(
             caller=_trusted_identity(context, self._runtime),
             gateway_id=request.gateway_id,
@@ -506,77 +486,30 @@ class GatewayGrpcService(rpc.IndustrialGatewayServiceServicer):
             value=decode_scalar(request.value),
             request_id=request.request_id,
             expected_revision=request.expected_revision,
-            expires_at=expires_at,
+            expires_at=request.expires_at.ToDatetime(tzinfo=UTC),
         )
-        # Exact prior acceptance wins over changed runtime revision, STOP, or
-        # elapsed expiry; this must never submit the model input twice.
-        replay = await self._simulation.replay(command)
-        if replay is not None:
-            return self._simulation_response(replay)
         async with self._runtime.simulation_slot(instance) as accepting:
-            if not accepting:
-                await context.abort(grpc.StatusCode.UNAVAILABLE, "Gateway stopping")
-                raise RuntimeError("abort unexpectedly returned") from None
-            # 等待同设备前驱期间可能切换了授权表，不沿用排队前的调用权限。
-            await _authorize(context, self._runtime, "simulation_execute")
-            if _trusted_identity(context, self._runtime) != command.caller:
-                await context.abort(grpc.StatusCode.PERMISSION_DENIED, "Gateway caller changed")
-                raise RuntimeError("abort unexpectedly returned") from None
-            # Reconfiguration may have replaced the previously resolved instance
-            # while replay evidence was queried. Never admit into an old epoch.
-            if self._runtime.instances.get(request.gateway_id) is not instance:
-                await context.abort(grpc.StatusCode.ABORTED, "Gateway instance changed")
-                raise RuntimeError("abort unexpectedly returned") from None
-            if not control.enabled or control.simulation is None:
-                await context.abort(
-                    grpc.StatusCode.FAILED_PRECONDITION, "simulation not configured"
-                )
-                raise RuntimeError("abort unexpectedly returned") from None
-            if request.expected_revision != self._runtime.config.revision:
-                await context.abort(grpc.StatusCode.ABORTED, "Gateway revision changed")
-                raise RuntimeError("abort unexpectedly returned") from None
-            if instance.lifecycle.status.actual.value != "RUNNING":
-                await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "Gateway not running")
-                raise RuntimeError("abort unexpectedly returned") from None
-            if request.point_id not in {mapping.target_point_id for mapping in control.mappings}:
-                await context.abort(grpc.StatusCode.PERMISSION_DENIED, "control point not mapped")
-                raise RuntimeError("abort unexpectedly returned") from None
-            # 由控制器在设备锁内检查截止时间，过期拒绝也须保留原身份供只读复核。
-            validated = time_ns()
-            outcome = await self._simulation.execute(command)
-            if archive := timing_sink("GATEWAY"):
-                archive.timing(
-                    device=request.device_id,
-                    signal="simulation",
-                    at=received_ns,
-                    revision=request.expected_revision,
-                    command=request.request_id,
-                    detail={
-                        "G01": str(received_ns),
-                        "G02": str(validated),
-                        "execution_id": outcome.execution_id,
-                        "generation_id": outcome.generation_id,
-                        "step": outcome.effective_step,
-                        "state": outcome.state,
-                        "returned_ns": str(time_ns()),
-                    },
-                )
-            return self._simulation_response(outcome)
-
-    async def GetSimulationExecutionResult(
-        self,
-        request: pb.SimulationExecutionQuery,
-        context: grpc.aio.ServicerContext[Any, Any],
-    ) -> pb.SimulationCommandResponse:
-        """Query known execution evidence; absent records remain UNKNOWN."""
-        await _authorize(context, self._runtime, "simulation_execute")
-        await self._instance(request.gateway_id, context)
-        if not request.request_id.strip():
-            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "request_id is required")
-            raise RuntimeError("abort unexpectedly returned") from None
-        outcome = await self._simulation.result(
-            caller=_trusted_identity(context, self._runtime),
-            gateway_id=request.gateway_id,
-            request_id=request.request_id,
-        )
-        return self._simulation_response(outcome)
+            await _authorize(context, self._runtime, "prepare_write")
+            control = instance.config.settings.control
+            if (
+                not accepting
+                or self._runtime.instances.get(request.gateway_id) is not instance
+                or self._runtime.config.revision != command.expected_revision
+                or command.caller != _trusted_identity(context, self._runtime)
+                or instance.lifecycle.status.actual.value != "RUNNING"
+                or not control.enabled
+                or control.simulation is None
+            ):
+                await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "inactive route")
+            if request.point_id not in {m.target_point_id for m in control.mappings}:
+                await context.abort(grpc.StatusCode.PERMISSION_DENIED, "unmapped target")
+            now = datetime.now(UTC)
+            active = instance.permits.get(command.point_id)
+            ok = (
+                command.expires_at > now
+                and (not active or active[0].expires_at <= now)
+                and await self._simulation.replay(command) is None
+            )
+            if ok:
+                instance.permits[command.point_id] = (command, decode_scalar(request.wire_value))
+            return pb.PermitResponse(request_id=command.request_id, accepted=ok)

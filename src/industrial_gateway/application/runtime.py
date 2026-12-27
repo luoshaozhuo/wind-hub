@@ -8,7 +8,7 @@ import logging
 import math
 import struct
 from collections import deque
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -25,6 +25,7 @@ from industrial_gateway.application.ports.runtime import (
     ResolvedGatewayPort,
     ResolvedServerPort,
 )
+from industrial_gateway.application.simulation import SimulationCommand, SimulationOutcome
 from industrial_gateway.application.variable_leases import (
     ClaimRequest,
     ClaimResult,
@@ -70,6 +71,7 @@ class GatewayInstance:
     store: VariableStore
     protocol_server: ProtocolListenerPort | None
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    permits: dict[str, tuple[SimulationCommand, Scalar]] = field(default_factory=dict)
 
 
 class GatewayApplicationRuntime:
@@ -94,7 +96,7 @@ class GatewayApplicationRuntime:
         self.forwarders: dict[str, ForwarderPort] = {}
         for server_id, resolved in config.servers.items():
             control = resolved.settings.control
-            if control.enabled:
+            if control.enabled and control.simulation is None:
                 self.forwarders[server_id] = self._build_forwarder(
                     server_id, config, self._record_forward
                 )
@@ -105,6 +107,9 @@ class GatewayApplicationRuntime:
         for server_id, resolved in config.servers.items():
             self.instances[server_id] = self._make_instance(server_id, resolved, config.revision)
         self._watchdog: asyncio.Task[None] | None = None
+        self.protocol_input: Callable[[SimulationCommand], Awaitable[SimulationOutcome]] | None = (
+            None
+        )
         self._closing = False
 
     @asynccontextmanager
@@ -118,6 +123,52 @@ class GatewayApplicationRuntime:
                 yield not self._closing
             finally:
                 instance.lock.release()
+
+    async def _write_input(
+        self, server_id: str, store: VariableStore, variable: str, raw: Scalar, revision: str
+    ) -> None:
+        """以工业帧消费许可。旧监听器、错误地址和过期许可均不得提交。"""
+        instance = self.instances[server_id]
+        async with self.simulation_slot(instance) as accepting:
+            if (
+                not accepting
+                or self.instances.get(server_id) is not instance
+                or instance.store is not store
+                or instance.lifecycle.status.actual.value != "RUNNING"
+                or self.protocol_input is None
+                or self.config.revision != revision
+            ):
+                raise RuntimeError("inactive protocol target")
+            (target,) = [
+                m.target_point_id
+                for m in instance.config.settings.control.mappings
+                if m.variable_id == variable
+            ]
+            permit = instance.permits.pop(target, None)
+            if permit is None:
+                raise PermissionError("write permit required")
+            command, expected = permit
+            dtype = instance.config.variables[variable].data_type
+            if (
+                dtype == "float32"
+                and isinstance(expected, int | float)
+                and not isinstance(expected, bool)
+            ):
+                expected = struct.unpack(">f", struct.pack(">f", expected))[0]
+            if (
+                command.expires_at <= datetime.now(UTC)
+                or command.expected_revision != revision
+                or isinstance(raw, bool) != isinstance(expected, bool)
+                or raw != expected
+            ):
+                raise PermissionError("expired or mismatched write permit")
+            outcome = await self.protocol_input(command)
+            if (
+                not outcome.accepted
+                or outcome.state != "ACCEPTED"
+                or outcome.request_id != command.request_id
+            ):
+                raise RuntimeError("input acceptance not proved")
 
     def _record_forward(self, record: ForwardRecord) -> None:
         """Count each terminal forward transition and retain a bounded event."""
@@ -189,6 +240,9 @@ class GatewayApplicationRuntime:
             )
             if not resolved.settings.control.enabled:
                 return
+            if resolved.settings.control.simulation is not None:
+                await self._write_input(server_id, store, variable_id, value, self.config.revision)
+                return
             forwarder = self.forwarders.get(server_id)
             if forwarder is None:
                 self.observability.event(
@@ -251,7 +305,8 @@ class GatewayApplicationRuntime:
             # 即使只切换全局修订、复用原实例，也须等旧提交结束。新接纳已被阻止。
             for instance in self.instances.values():
                 async with instance.lock:
-                    pass
+                    if new_config.revision != self.config.revision:
+                        instance.permits.clear()
             restart = any(
                 (
                     self._process_service.grpc != new_config.service.grpc,
@@ -313,7 +368,10 @@ class GatewayApplicationRuntime:
                         new_config.revision,
                         previous,
                     )
-                    if updated.settings.control.enabled:
+                    if (
+                        updated.settings.control.enabled
+                        and updated.settings.control.simulation is None
+                    ):
                         forwarder = self._build_forwarder(
                             server_id, new_config, self._record_forward
                         )
@@ -343,7 +401,10 @@ class GatewayApplicationRuntime:
                         if active_forwarder is not None:
                             await active_forwarder.stop()
                         if previous is not None:
-                            if previous.config.settings.control.enabled:
+                            if (
+                                previous.config.settings.control.enabled
+                                and previous.config.settings.control.simulation is None
+                            ):
                                 old_forwarder = self._build_forwarder(
                                     server_id, self.config, self._record_forward
                                 )
@@ -508,6 +569,7 @@ class GatewayApplicationRuntime:
         instance = self.instances[server_id]
         async with instance.lock:
             instance.lifecycle.request_stop()
+            instance.permits.clear()
             if instance.protocol_server is None:
                 if instance.lifecycle.status.actual is not ActualState.STOPPED:
                     instance.lifecycle.mark_stopped()

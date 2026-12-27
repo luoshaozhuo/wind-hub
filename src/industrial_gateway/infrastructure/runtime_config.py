@@ -127,7 +127,7 @@ def build_gateway_runtime(
             SecurityCaller(
                 caller_id="commander",
                 token_env="WIND_HUB_GATEWAY_COMMANDER_TOKEN",
-                permissions=("read", "inject", "simulation_execute"),
+                permissions=("read", "prepare_write"),
             ),
         )
     )
